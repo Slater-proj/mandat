@@ -1,6 +1,8 @@
 /** The long run: research, city memory, and what mayors learn from their own projects. */
-import { type BType, BUILDINGS, DAYS_PER_YEAR, TECHS, TICKS_PER_DAY } from '@mandat/shared';
+import { type BType, BUILDINGS, DAYS_PER_YEAR, FUNDS, TECHS, TICKS_PER_DAY } from '@mandat/shared';
 import { clamp } from './rng.ts';
+import { partners } from './treaties.ts';
+import { modeOf } from './works.ts';
 import type { City, World } from './world.ts';
 
 export const knows = (c: City, t: string) => c.tech.done.includes(t);
@@ -10,8 +12,11 @@ export function progressDaily(w: World, c: City) {
   const t = c.tech;
   t.rate = 0;
   for (const b of w.of(c.id, 'univ'))
-    if (b.on) for (const id of b.work) t.rate += 0.8 + (w.agents.get(id)?.edu ?? 0) * 0.3;
-  t.rate = Math.round(t.rate * (c.school === 'science' ? 1.25 : 1) * 10) / 10;
+    if (b.on)
+      for (const id of b.work)
+        t.rate += (0.8 + (w.agents.get(id)?.edu ?? 0) * 0.3) * (modeOf(b).effect ?? 1) * FUNDS[b.fund].effect;
+  t.rate =
+    Math.round(t.rate * (c.school === 'science' ? 1.25 : 1) * (1 + partners(w, c.id, 'science') * 0.15) * 10) / 10;
   t.pts += t.rate;
   if (!TECHS[t.cur] || knows(c, t.cur))
     t.cur =

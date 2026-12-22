@@ -1,0 +1,138 @@
+/** God mode: the classic city builder. Same commands as a mayor, without money, borders, neighbours or voters. */
+import { type Command, cx, cy, idx, inMap, MAP, type Power, type Weather } from '@mandat/shared';
+import { apply, no, ok, type Result } from './commands.ts';
+import { addHerd } from './fauna.ts';
+import { cityNear, douse, ignite, igniteTree, quake } from './hazards.ts';
+import { clamp } from './rng.ts';
+import { speciesAt } from './terrain.ts';
+import { isWildGround } from './works.ts';
+import type { City, World } from './world.ts';
+
+const ALLOWED = new Set<Command['k']>([
+  'road',
+  'zone',
+  'build',
+  'bulldoze',
+  'terraform',
+  'tree',
+  'wall',
+  'plu',
+  'tax',
+  'policy',
+  'school',
+  'tech',
+  'tune',
+  'annex',
+]);
+/** Runs a mayor's command with divine privileges on the city closest to the cursor. */
+export function godApply(w: World, home: City, cmd: Command): Result {
+  if (!ALLOWED.has(cmd.k)) return no('Sans effet en mode dieu');
+  let c = home;
+  const cells: number[] = [];
+  if ('x0' in cmd) {
+    c = cityNear(w, cmd.x0, cmd.y0);
+    const x0 = Math.min(cmd.x0, cmd.x1),
+      y0 = Math.min(cmd.y0, cmd.y1),
+      x1 = Math.max(cmd.x0, cmd.x1),
+      y1 = Math.max(cmd.y0, cmd.y1);
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 1600)
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) cells.push(idx(x, y));
+  } else if (cmd.k === 'build') {
+    c = cityNear(w, cmd.x, cmd.y);
+    for (let y = 0; y < 2; y++)
+      for (let x = 0; x < 2; x++) if (inMap(cmd.x + x, cmd.y + y)) cells.push(idx(cmd.x + x, cmd.y + y));
+  } else if (cmd.k === 'tune') {
+    const b = w.buildings.get(cmd.id);
+    if (b) c = w.cities[b.city];
+  }
+  if (!c?.founded) return no('Aucune ville ici');
+  // Free land joins the city on the way.
+  if (cmd.k !== 'road' && cmd.k !== 'bulldoze')
+    for (const i of cells)
+      if (!w.owner[i]) {
+        w.owner[i] = c.id + 1;
+        w.touch(i);
+      }
+  const money = c.money,
+    secret = c.secret,
+    dirt = c.dirt;
+  c.money = 1e9;
+  w.divine = true;
+  const res = cmd.k === 'annex' ? ok('Terres rattachées') : apply(w, c, cmd);
+  w.divine = false;
+  Object.assign(c, { money, secret, dirt });
+  return { ...res, cost: 0 };
+}
+const SKIES: Partial<Record<Power, Weather>> = { sun: 'clear', rain: 'rain', snow: 'snow', storm: 'storm' };
+export function miracle(w: World, power: Power, x: number, y: number): Result {
+  const c = cityNear(w, x, y),
+    i = idx(x, y),
+    sky = SKIES[power];
+  if (sky) {
+    Object.assign(w.weather, { kind: sky, until: w.tick + 100, wind: sky === 'storm' ? 0.95 : 0.3 });
+    return ok('Le ciel obéit');
+  }
+  switch (power) {
+    case 'forest':
+      disc(x, y, 5, (j) => {
+        if (!isWildGround(w, j) || w.zone[j] || w.rng.chance(0.3)) return;
+        w.tree[j] = w.rng.int(1, 3);
+        w.flora[j] = speciesAt(w.height, cx(j), cy(j));
+        w.touch(j);
+      });
+      return ok('La forêt pousse d’un coup');
+    case 'herd': {
+      if (w.isWater(i)) return no('Pas sur l’eau');
+      const k = w.rng.pick(['deer', 'rabbit', 'boar', 'fox', 'bear', 'wolf'] as const);
+      addHerd(w, k, x, y);
+      return ok('Ils regardent autour d’eux, un peu surpris');
+    }
+    case 'fire': {
+      const b = w.buildings.get(w.at[i]);
+      if (b) ignite(w, b);
+      else if (!igniteTree(w, i)) return no('Rien à brûler ici');
+      return ok('Le feu prend');
+    }
+    case 'bolt': {
+      w.fx.push({ k: 'bolt', x, y, r: 1 });
+      const b = w.buildings.get(w.at[i]);
+      if (b) ignite(w, b);
+      else igniteTree(w, i);
+      return ok('Droit au but');
+    }
+    case 'quake':
+      quake(w, x, y, 0.85);
+      return ok('La terre gronde');
+    case 'flood':
+      w.wet = 100;
+      w.flood = Math.min(2, w.flood + 0.7);
+      w.weather.kind = 'rain';
+      w.weather.until = w.tick + 200;
+      return ok('Les rivières gonflent');
+    case 'calm':
+      for (const j of [...w.flames]) douse(w, j);
+      for (const b of w.buildings.values())
+        if (b.fire || (b.hp < 100 && !b.dead)) {
+          b.fire = 0;
+          if (!b.dead) b.hp = 100;
+          w.dirtyBuildings.add(b.id);
+        }
+      w.wet = 20;
+      w.flood = 0;
+      w.flooded.clear();
+      return ok('Tout s’apaise');
+    case 'gold':
+      c.money += 50000;
+      return ok(`${c.name} n’en revient pas`);
+    case 'joy':
+      c.boost += 12;
+      for (const a of w.people(c.id)) a.mood = clamp(a.mood + 20);
+      return ok(`Un sourire flotte sur ${c.name}`);
+  }
+  return no('Pouvoir inconnu');
+}
+function disc(x: number, y: number, r: number, f: (i: number) => void) {
+  for (let dy = -r; dy <= r; dy++)
+    for (let dx = -r; dx <= r; dx++)
+      if (x + dx >= 0 && x + dx < MAP && inMap(x + dx, y + dy) && Math.hypot(dx, dy) <= r) f(idx(x + dx, y + dy));
+}

@@ -3,9 +3,10 @@
 import { die } from './city.ts';
 import { openCrisis } from './crises.ts';
 import { arrest } from './mind.ts';
-import { remember } from './people.ts';
+import { mark, remember } from './people.ts';
 import { impeach } from './politics.ts';
 import { clamp } from './rng.ts';
+import { partners } from './treaties.ts';
 import type { Agent, City, World } from './world.ts';
 
 const NAMES = [
@@ -28,7 +29,7 @@ export function crimeDaily(w: World, c: City) {
   const social = c.policies.includes('mediators') ? 0.45 : 1;
   for (const a of w.people(c.id)) {
     const g = w.age(a);
-    if (a.gang || a.jail || g < 15 || g > 34 || a.tr.hon > 58) continue;
+    if (a.way || a.gang || a.jail || g < 15 || g > 34 || a.tr.hon > 58) continue;
     const h = w.buildings.get(a.home);
     if (!h) continue;
     const i = w.cellOf(h),
@@ -39,6 +40,9 @@ export function crimeDaily(w: World, c: City) {
         social *
         (a.mood < 45 ? 2 : 1) *
         (a.job ? 0.35 : 1) *
+        w.opts.crime *
+        // Glaring inequality breeds resentment.
+        (1 + Math.max(0, c.gini - 0.48) * 2.2) *
         (a.friends.some((f) => f[1] > 0 && w.agents.get(f[0])?.gang) ? 3 : 1);
     if (!r.chance(risk)) continue;
     // A divided city: some would rather found their own gang than join the closest one.
@@ -63,6 +67,7 @@ export function crimeDaily(w: World, c: City) {
     }
     gang.members.push(a.id);
     a.gang = gang.id;
+    mark(w, a, `A rejoint ${gang.name}`);
     remember(w, a, `A rejoint ${gang.name}`, 6);
   }
   for (const g of c.gangs) {
@@ -74,6 +79,7 @@ export function crimeDaily(w: World, c: City) {
       if ((a.job && r.chance(0.007)) || w.age(a) > 38 || (c.policies.includes('mediators') && r.chance(0.012))) {
         a.gang = 0;
         g.members = g.members.filter((x) => x !== id);
+        mark(w, a, `A quitté ${g.name}`);
         remember(w, a, `A quitté ${g.name}`, 9);
       }
     }
@@ -83,7 +89,7 @@ export function crimeDaily(w: World, c: City) {
     w.say(c.id, 'crime', `${g.name} n’existe plus`);
     return false;
   });
-  if (c.gangs.length > 1 && r.chance(0.04 + c.crime * 0.0015)) brawl(w, c);
+  if (c.gangs.length > 1 && r.chance((0.02 + c.crime * 0.001) * w.opts.crime)) brawl(w, c);
   mafia(w, c);
 }
 export function brawl(w: World, c: City) {
@@ -142,12 +148,15 @@ function mafia(w: World, c: City) {
       c.crime * 0.8 +
       c.gangs.reduce((s, g) => s + g.power, 0) * 0.14 +
       c.dirt * 0.3 +
+      c.drugs * 0.15 -
+      partners(w, c.id, 'police') * 6 +
       (m.pact ? 32 : 0) -
+      w.of(c.id, 'courthouse').reduce((s, b) => s + (b.on ? (b.mode === 1 ? 16 : 8) : 0), 0) -
       cop * 0.08 -
       (c.policies.includes('antimafia') ? 16 : 0) -
       (c.policies.includes('transparency') ? 8 : 0),
   );
-  m.power += (target - m.power) * 0.035;
+  m.power += (target * Math.min(1.6, w.opts.crime) - m.power) * 0.035;
   if (m.pact) {
     const cut = Math.round(m.power * 6 + c.pop * 0.6);
     c.secret += cut;

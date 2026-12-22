@@ -1,11 +1,34 @@
-import type { AnnalDTO, FxDTO, Goal, Plu, Stance, UnitDTO, UnitKind } from '@mandat/shared';
+import type {
+  Animal,
+  AnnalDTO,
+  CrewKind,
+  FxDTO,
+  Goal,
+  HouseDTO,
+  LifeGoal,
+  Options,
+  PlayMode,
+  Plu,
+  Resource,
+  Shift,
+  Society,
+  Stance,
+  Stock,
+  TreatyDTO,
+  UnitDTO,
+  UnitKind,
+  Way,
+} from '@mandat/shared';
 import {
+  ASH,
   type BType,
   BUILDINGS,
   CELLS,
   calendar,
   cx,
   cy,
+  defaultOptions,
+  emptyStock,
   type HistoryDTO,
   idx,
   inMap,
@@ -14,15 +37,17 @@ import {
   type NewsKind,
   type ServiceKey,
   TICKS_PER_DAY,
+  TICKS_PER_HOUR,
   type TripDTO,
   WATER,
   type Weather,
 } from '@mandat/shared';
 import { type Brain, newBrain } from './brain.ts';
+import { newHouse } from './house.ts';
 import { migrate2, type Save } from './migrate.ts';
 import { Rng } from './rng.ts';
 import { RoadNet } from './roads.ts';
-import { generateTerrain } from './terrain.ts';
+import { generateTerrain, reached, seedFlora } from './terrain.ts';
 
 export type Act =
   | 'sleep'
@@ -41,7 +66,13 @@ export type Act =
   | 'jail'
   | 'arrive'
   | 'brawl'
-  | 'shelter';
+  | 'shelter'
+  | 'hunt'
+  | 'forage'
+  | 'wander'
+  | 'deal'
+  | 'heist'
+  | 'rehab';
 export interface Memory {
   d: number;
   t: string;
@@ -90,6 +121,22 @@ export interface Agent {
   lw: number;
   lr: number;
   lq: number;
+  /** Life story: origin (index in ORIGINS, -1 if born here), milestones, and what they long for. */
+  origin: number;
+  story: [number, string][];
+  goal: LifeGoal | '';
+  /** Rung on the ladder of crime (0 to 5) and offences committed. */
+  crook: number;
+  deeds: number;
+  /** Life outside society, if any. */
+  way: Way | '';
+  /** Drug dependence, 0 to 100. */
+  addict: number;
+  /** Buildings owned, to live in or to let. */
+  owns: number[];
+  /** Last vote actually cast. */
+  ballot: string;
+  shift: Shift;
 }
 export interface Building {
   id: number;
@@ -113,6 +160,67 @@ export interface Building {
   e: number;
   f: number;
   hp: number;
+  /** Chosen way of running (index in MODES), daily funding (0 to 2), closed by the mayor. */
+  mode: number;
+  fund: 0 | 1 | 2;
+  shut: boolean;
+  /** Tick at which the construction site is finished. */
+  ready: number;
+  /** Day it was abandoned (0: in use) and how far nature has taken it back, 0 to 100. */
+  dead: number;
+  wild: number;
+  /** Yesterday's result, in words. */
+  out: string;
+  /** Standing of a home (index in GRADES), rent asked per adult and per day, player who lives there. */
+  q: number;
+  ask: number;
+  keep: number;
+}
+/** A group of wild animals of one species. */
+export interface Herd {
+  id: number;
+  k: Animal;
+  x: number;
+  y: number;
+  n: number;
+  tx: number;
+  ty: number;
+  /** Hunger of predators, 0 to 100. */
+  hunger: number;
+}
+/** Emergency vehicle. `base` is the building it returns to, 0 when it comes from the region. */
+export interface Crew {
+  id: number;
+  k: CrewKind;
+  city: number;
+  base: number;
+  x: number;
+  y: number;
+  /** Remaining cells to drive through (vehicles) or target cell (planes). */
+  path: number[];
+  target: number;
+  busy: boolean;
+  back: boolean;
+}
+export interface Project {
+  id: number;
+  type: BType;
+  x: number;
+  y: number;
+  cost: number;
+  paid: number;
+  rig: boolean;
+}
+/** A decision waiting on the mayor's desk: `key` points to a template in files.ts. */
+export interface Dossier {
+  id: number;
+  key: string;
+  until: number;
+  /** Building or cell concerned. */
+  at: number;
+  who: string;
+  bribe: number;
+  cost: number;
 }
 export interface Unit {
   id: number;
@@ -260,6 +368,29 @@ export interface City {
   annals: AnnalDTO[];
   lessons: Record<string, number>;
   trial: { t: string; day: number; v: number; ref: number } | null;
+  stock: Stock;
+  made: Stock;
+  used: Stock;
+  /** Money made or spent on the resource market today. */
+  trade: { imports: number; exports: number };
+  waste: number;
+  handled: number;
+  drugs: number;
+  ac: number;
+  society: Society;
+  /** 0: everything is automatic. 1: large permits need the mayor. 2: every renovation does. */
+  permits: 0 | 1 | 2;
+  files: Dossier[];
+  projects: Project[];
+  /** Housing market: price index, average rent, share of empty homes, recent sales. */
+  realty: { index: number; rent: number; empty: number; sales: number };
+  /** Inequality of wealth (Gini, 0 to 1) and adults in each class. */
+  gini: number;
+  classes: number[];
+  /** Money moved by treaties today. */
+  deals: { in: number; out: number };
+  /** Crime boss, if there is one. */
+  boss: number;
 }
 export interface Player {
   id: number;
@@ -278,6 +409,13 @@ export interface Player {
   fund: number;
   ban: number;
   cool: Record<string, number>;
+  /** Experience in each role, and shops owned. */
+  xp: Record<string, number>;
+  shops: number[];
+  mode: PlayMode;
+  /** May use the administration panel and change world settings. */
+  admin: boolean;
+  house: HouseDTO;
 }
 export interface Contract {
   id: number;
@@ -294,7 +432,7 @@ export interface Contract {
   scores: Record<number, number>;
 }
 
-const LAYERS = ['height', 'tree', 'road', 'zone', 'owner', 'wall'] as const;
+const LAYERS = ['height', 'tree', 'road', 'zone', 'owner', 'wall', 'flora', 'burn'] as const;
 
 export class World {
   tick = 0;
@@ -307,6 +445,10 @@ export class World {
   zone = new Uint8Array(CELLS);
   owner = new Uint8Array(CELLS); /** 0 nothing, otherwise rampart strength (1 to 100) */
   wall = new Uint8Array(CELLS);
+  /** Tree species (see SPECIES). */
+  flora = new Uint8Array(CELLS);
+  /** Forest fire: 1 to 60 hours of burning, 100 to 200 scorched ground. */
+  burn = new Uint8Array(CELLS);
   at = new Int32Array(CELLS); // id of the building standing on the cell
   pollution = new Float32Array(CELLS);
   value = new Float32Array(CELLS);
@@ -327,7 +469,27 @@ export class World {
     wind: 0.4,
     until: 0,
   };
+  opts: Options = defaultOptions();
+  /** Rise of the water in height steps, soaked ground, snow on the hills, dryness of the forest. */
+  flood = 0;
+  wet = 20;
+  snowpack = 0;
+  dry = 30;
+  herds: Herd[] = [];
+  crews: Crew[] = [];
+  /** Crashed cars: cell and tick of removal. */
+  wrecks: { i: number; until: number }[] = [];
+  /** Current price of each resource compared with its usual price. */
+  prices: Stock = emptyStock(1);
+  treaties: TreatyDTO[] = [];
+  /** How dramatic recent days were, 0 to 100 (see director.ts). */
+  tension = 0;
+  /** True while a god-mode command runs: no compensation, no construction delay. */
+  divine = false;
   roads: RoadNet;
+  /** Cells on fire and cells under water: derived from the layers, rebuilt on load. */
+  flames = new Set<number>();
+  flooded = new Set<number>();
   // --- transient data, broadcast then emptied by the network layer ---
   trips = new Map<number, TripDTO>();
   newTrips: TripDTO[] = [];
@@ -359,6 +521,7 @@ export class World {
       const t = generateTerrain(this.rng);
       this.height = t.height;
       this.tree = t.tree;
+      this.flora = t.flora;
       this.sites = t.sites;
     }
   }
@@ -406,12 +569,13 @@ export class World {
     this.roads.bump();
   }
 
-  /** Buildings of a city by type (index cached as long as nothing changes). */
+  /** Buildings in use of a city by type (derelict ones excluded, index cached as long as nothing changes). */
   of(city: number, type: BType): Building[] {
     if (this.typeVersion !== this.bVersion) {
       this.typeCache.clear();
       this.typeVersion = this.bVersion;
       for (const b of this.buildings.values()) {
+        if (b.dead) continue;
         const k = b.city + b.type;
         let l = this.typeCache.get(k);
         if (!l) this.typeCache.set(k, (l = []));
@@ -458,6 +622,7 @@ export class World {
       res: [],
       work: [],
       hp: 100,
+      ...buildingV3(),
       ...this.design(city, type, 1),
     };
     if (def.size > 1) {
@@ -471,6 +636,9 @@ export class World {
       if (def.cat !== 'zone') this.zone[i] = 0;
       this.touch(i);
     }
+    // Construction site: nothing works before the end of the works.
+    b.ready = this.divine ? 0 : this.tick + siteTicks(b);
+    if (b.ready > this.tick) b.why = 'En chantier';
     this.buildings.set(b.id, b);
     this.bVersion++;
     this.dirtyBuildings.add(b.id);
@@ -501,11 +669,8 @@ export class World {
           : lv;
     return { g: r.int(1, 1e6), s, e, f };
   }
-  removeBuilding(b: Building) {
-    for (const i of this.footprint(b.x, b.y, BUILDINGS[b.type].size)) {
-      this.at[i] = 0;
-      this.touch(i);
-    }
+  /** Everyone leaves the building: homes and jobs are lost. */
+  evict(b: Building) {
     for (const id of b.res) {
       const a = this.agents.get(id);
       if (a) a.home = 0;
@@ -518,15 +683,27 @@ export class World {
         a.wage = 0;
       }
     }
+    b.res = [];
+    b.work = [];
+    b.owner = 0;
+  }
+  removeBuilding(b: Building) {
+    for (const i of this.footprint(b.x, b.y, BUILDINGS[b.type].size)) {
+      this.at[i] = 0;
+      this.touch(i);
+    }
+    this.evict(b);
     this.buildings.delete(b.id);
     this.bVersion++;
     this.dirtyBuildings.delete(b.id);
     this.removed.push(b.id);
   }
   cap(b: Building) {
-    return b.type === 'res' ? BUILDINGS.res.cap[b.lv - 1] : 0;
+    if (b.dead || b.keep) return 0;
+    return b.type === 'res' ? BUILDINGS.res.cap[b.lv - 1] : b.type === 'cabin' ? BUILDINGS.cabin.cap[0] : 0;
   }
   jobsOf(b: Building) {
+    if (b.dead) return 0;
     const j = BUILDINGS[b.type].jobs;
     return j[Math.min(b.lv, j.length) - 1];
   }
@@ -539,6 +716,23 @@ export class World {
   }
 }
 
+/** Length of the works, in ticks. */
+export function siteTicks(b: Building) {
+  const d = BUILDINGS[b.type],
+    hours =
+      b.type === 'cabin'
+        ? 0
+        : d.cat === 'zone'
+          ? 5 + b.lv * 4
+          : b.type === 'park'
+            ? 4
+            : d.size === 1
+              ? 12
+              : d.cost > 15000
+                ? 36
+                : 22;
+  return hours * TICKS_PER_HOUR;
+}
 const b64 = (a: Uint8Array | Float32Array | Int32Array) =>
   Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64');
 export const encodeLayer = b64;
@@ -566,12 +760,41 @@ export function serialize(w: World): string {
     wars: w.wars,
     news: w.news,
     weather: w.weather,
+    ...Object.fromEntries(FIELDS.map((k) => [k, w[k]])),
   });
 }
+/** Plain fields of the living world, saved as they are. */
+const FIELDS = [
+  'opts',
+  'flood',
+  'wet',
+  'snowpack',
+  'dry',
+  'herds',
+  'crews',
+  'wrecks',
+  'prices',
+  'treaties',
+  'tension',
+] as const;
 export function deserialize(json: string): World {
   const d = JSON.parse(json);
   if (d.v === 1) migrate1(d);
-  if (d.v === 2) migrate2(d);
+  if (d.v === 2) {
+    migrate2(d);
+    // Everything version 0.3 brought to life starts from a sensible default.
+    for (const a of d.agents) Object.assign(a, { ...agentV3(), ...a });
+    for (const b of d.buildings) Object.assign(b, buildingV3());
+    for (const c of d.cities) Object.assign(c, cityV3());
+    d.players.forEach((p: Player, i: number) => {
+      Object.assign(p, playerV3(), { mode: p.city >= 0 ? 'mayor' : 'citizen', admin: i === 0 });
+    });
+    const height = new Uint8Array(Buffer.from(d.layers.height, 'base64'));
+    d.layers.flora = b64(seedFlora(height));
+    d.layers.burn = b64(new Uint8Array(CELLS));
+    const fresh = new World(d.seed, true);
+    for (const k of FIELDS) d[k] = fresh[k];
+  }
   if (d.v !== 3) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
@@ -585,7 +808,10 @@ export function deserialize(json: string): World {
     contracts: d.contracts,
     news: d.news,
     weather: d.weather,
+    ...Object.fromEntries(FIELDS.map((k) => [k, d[k]])),
   });
+  // Options added by later versions get their default value.
+  w.opts = { ...defaultOptions(), ...w.opts };
   w.rng.state = d.rng;
   for (const l of LAYERS) w[l] = u8(d.layers[l]);
   w.traffic = f32(d.traffic);
@@ -598,6 +824,8 @@ export function deserialize(json: string): World {
     w.buildings.set(b.id, b);
     for (const i of w.footprint(b.x, b.y, BUILDINGS[b.type].size)) w.at[i] = b.id;
   }
+  for (let i = 0; i < CELLS; i++) if (w.burn[i] && w.burn[i] < ASH) w.flames.add(i);
+  w.flooded = reached(w.height, w.wall, Math.floor(w.flood + 0.25));
   for (const u of d.units) w.units.set(u.id, u);
   w.wars = d.wars;
   w.roads.bump();
@@ -647,6 +875,69 @@ export const playerV2 = (n: number) => ({
   ban: 0,
   cool: {} as Record<string, number>,
 });
+export const agentV3 = () => ({
+  origin: -1,
+  story: [] as [number, string][],
+  goal: '' as LifeGoal | '',
+  crook: 0,
+  deeds: 0,
+  way: '' as Way | '',
+  addict: 0,
+  ballot: '',
+  owns: [] as number[],
+  shift: 'day' as Shift,
+});
+export const buildingV3 = () => ({
+  mode: 0,
+  fund: 1 as 0 | 1 | 2,
+  shut: false,
+  ready: 0,
+  dead: 0,
+  wild: 0,
+  out: '',
+  q: 1,
+  ask: 0,
+  keep: 0,
+});
+export const cityV3 = () => ({
+  stock: emptyStock(80),
+  made: emptyStock(),
+  used: emptyStock(),
+  trade: { imports: 0, exports: 0 },
+  waste: 0,
+  handled: 0,
+  drugs: 0,
+  ac: 0.05,
+  society: {
+    pupils: 0,
+    students: 0,
+    workers: 0,
+    jobless: 0,
+    retired: 0,
+    homeless: 0,
+    crooks: 0,
+    dealers: 0,
+    addicts: 0,
+    inmates: 0,
+    wild: 0,
+  } as Society,
+  permits: 0 as 0 | 1 | 2,
+  files: [] as Dossier[],
+  projects: [] as Project[],
+  realty: { index: 1, rent: 15, empty: 0.1, sales: 0 },
+  gini: 0.3,
+  classes: [0, 0, 0, 0, 0],
+  deals: { in: 0, out: 0 },
+  boss: 0,
+});
+export const playerV3 = () => ({
+  xp: {} as Record<string, number>,
+  shops: [] as number[],
+  mode: 'mayor' as PlayMode,
+  admin: false,
+  house: newHouse(-1),
+});
+export type { Resource };
 export const unitDTO = (u: Unit): UnitDTO => ({
   i: u.id,
   k: u.k,

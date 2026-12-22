@@ -1,15 +1,28 @@
 /** Connects the simulation to real time, connected players and disk. */
 import { scrypt as _s, randomBytes, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { ClientMsg, type ReportDTO, type ServerMsg, TICKS_PER_DAY } from '@mandat/shared';
+import {
+  ClientMsg,
+  OPTIONS,
+  type OptionKey,
+  type PlayMode,
+  type Power,
+  type ReportDTO,
+  type ServerMsg,
+  TICKS_PER_DAY,
+} from '@mandat/shared';
 import type { WebSocket } from 'ws';
 import { CONFIG } from './config.ts';
-import { agentDTO, buildingDTO, buildingInfo, cityDTO, layer, meDTO, people, warsDTO } from './dto.ts';
+import { agentDTO, buildingDTO, buildingInfo, cityDTO, layer, meDTO, people, warsDTO, wildDTO } from './dto.ts';
+import { Registry } from './registry.ts';
 import { petition } from './sim/actions.ts';
 import { apply, type Result, runCandidate, speak } from './sim/commands.ts';
 import { createWorld, found, step } from './sim/engine.ts';
 import { exile } from './sim/exile.ts';
-import { type City, encodeLayer, type Player, playerV2, unitDTO, type World } from './sim/world.ts';
+import { godApply, miracle } from './sim/god.ts';
+import { houseCmd, newHouse } from './sim/house.ts';
+import { roleAct } from './sim/roles.ts';
+import { type City, encodeLayer, type Player, playerV2, playerV3, unitDTO, type World } from './sim/world.ts';
 import * as store from './store.ts';
 import { talk } from './talk.ts';
 
@@ -26,6 +39,10 @@ interface Client {
 
 export class Game {
   world!: World;
+  /** Bans, whitelist, welcome message and journal of administration. */
+  house = new Registry();
+  /** Administration console, plugged in by index.ts. */
+  console?: (line: string) => Promise<string>;
   clients = new Set<Client>();
   speed = 1;
   paused = false;
@@ -73,7 +90,10 @@ export class Game {
       (this.active ? (CONFIG.daySeconds * 1000) / (this.speed || 1) : CONFIG.idleDaySeconds * 1000) / TICKS_PER_DAY
     );
   }
-  private present = (c: City) => [...this.clients].some((k) => k.player && k.player.id === c.player);
+  private present = (c: City) =>
+    [...this.clients].some(
+      (k) => k.player && (k.player.id === c.player || (k.player.mode === 'god' && k.player.home === c.id)),
+    );
 
   /** Sliced fast-forward that never blocks connections. */
   async skip(days: number, why = 'Avance rapide') {
@@ -154,6 +174,7 @@ export class Game {
       this.world.newTrips = [];
       this.flushMap();
       this.sendUnits();
+      this.sendWild();
     } else this.flushIdle();
   }
   private sendUnits(force = false) {
@@ -165,6 +186,19 @@ export class Game {
     )
       this.all({ t: 'units', u: [...w.units.values()].map(unitDTO), fx: w.fx });
     w.fx = [];
+  }
+  private sendWild() {
+    if (this.active && this.world.tick % 3 === 0) this.all({ t: 'wild', wild: wildDTO(this.world) });
+  }
+  /** Who is connected: sent whenever it changes. */
+  private sendOnline() {
+    const seen = new Set<Player>();
+    for (const c of this.clients) if (c.player) seen.add(c.player);
+    this.all({
+      t: 'online',
+      players: [...seen].map((p) => ({ name: p.name, mode: p.mode, city: p.city, admin: p.admin })),
+      motd: this.house.data.motd,
+    });
   }
   /** People visible away from home: [citizen, building, activity]. */
   private sendCrowd() {
@@ -261,7 +295,8 @@ export class Game {
     const w = this.world;
     if (w.dirtyCells.size || w.dirtyBuildings.size || w.removed.length) {
       const cells: number[] = [];
-      for (const i of w.dirtyCells) cells.push(i, w.height[i], w.tree[i], w.road[i], w.zone[i], w.owner[i], w.wall[i]);
+      for (const i of w.dirtyCells)
+        cells.push(i, w.height[i], w.tree[i], w.road[i], w.zone[i], w.owner[i], w.wall[i], w.flora[i], w.burn[i]);
       this.all({
         t: 'map',
         cells,
@@ -296,6 +331,7 @@ export class Game {
       cities: w.cities.map((k) => cityDTO(w, k, p, hist)),
       contracts: w.contracts,
       me: meDTO(w, p, this.canLapse(p)),
+      treaties: w.treaties.filter((t) => t.wait < 0 || t.a === p.city || t.b === p.city),
       weather: w.weather,
       wars: warsDTO(w),
     });
@@ -319,6 +355,7 @@ export class Game {
     ws.on('close', () => {
       this.clients.delete(c);
       if (c.player && ![...this.clients].some((k) => k.player === c.player)) this.leave(c.player);
+      this.sendOnline();
       if (!this.active) {
         this.speed = 1;
         this.due = performance.now() + this.msPerTick;
@@ -378,6 +415,9 @@ export class Game {
       case 'cmd': {
         let res: Result;
         if (this.busy) res = { ok: false, msg: 'Le monde avance, un instant…', cost: 0 };
+        else if (p.mode === 'watch') res = { ok: false, msg: 'Vous observez : choisissez un rôle pour agir', cost: 0 };
+        else if (p.mode === 'god') res = godApply(w, w.cities[p.home], m.cmd);
+        else if (m.cmd.k === 'role') res = roleAct(w, p, m.cmd.id);
         else if (m.cmd.k === 'candidate') res = runCandidate(w, p, m.cmd.city, m.cmd.promises);
         else if (m.cmd.k === 'exile') res = exile(w, p, m.cmd);
         else if (m.cmd.k === 'action' && m.cmd.id === 'petition') res = petition(w, p, m.cmd.city ?? -1);
@@ -399,6 +439,58 @@ export class Game {
         this.sendCities(c, false);
         break;
       }
+      case 'house':
+        if (p.mode === 'god' || p.mode === 'watch')
+          this.send(c, { t: 'ack', n: m.n, ok: false, msg: 'Il faut une vie en ville pour cela', cost: 0 });
+        else {
+          this.send(c, { t: 'ack', n: m.n, ...houseCmd(w, p, m.cmd as Parameters<typeof houseCmd>[2]) });
+          this.flushMap();
+          this.sendCities(c, false);
+        }
+        break;
+      case 'power':
+        this.send(c, {
+          t: 'ack',
+          n: m.n,
+          ...(p.mode === 'god'
+            ? miracle(w, m.k as Power, m.x, m.y)
+            : { ok: false, msg: 'Réservé au mode dieu', cost: 0 }),
+        });
+        this.flushMap();
+        break;
+      case 'mode': {
+        const e = this.enter(p, m.v, m.cityName ?? '');
+        if (e) this.send(c, { t: 'error', msg: e });
+        else for (const k of this.clients) if (k.player === p) this.welcome(k, null);
+        this.sendOnline();
+        break;
+      }
+      case 'option': {
+        const def = OPTIONS[m.key as OptionKey];
+        if (!p.admin || !def) {
+          this.send(c, { t: 'error', msg: 'Réservé aux administrateurs' });
+          break;
+        }
+        w.opts[m.key as OptionKey] = Math.max('min' in def ? def.min : 0, Math.min(def.max, m.v));
+        this.house.audit(p.name, `option ${m.key} = ${m.v}`);
+        this.all({ t: 'options', options: w.opts });
+        break;
+      }
+      case 'admin':
+        if (!p.admin || !this.console) {
+          this.send(c, { t: 'admin', ok: false, text: 'Réservé aux administrateurs' });
+          break;
+        }
+        this.house.audit(p.name, m.line);
+        await this.console(m.line).then(
+          (text) => this.send(c, { t: 'admin', ok: true, text }),
+          (e: Error) => this.send(c, { t: 'admin', ok: false, text: e.message }),
+        );
+        break;
+      case 'shout':
+        if (this.house.muted(p.name)) this.send(c, { t: 'error', msg: 'Un administrateur vous a rendu muet' });
+        else this.all({ t: 'shout', who: p.name, text: m.text, id: p.id });
+        break;
       case 'lapse': {
         if (!m.on) {
           if (this.lapse?.p.id === p.id) this.endLapse();
@@ -448,13 +540,46 @@ export class Game {
       }
     }
   }
+  /** Changes the way a player takes part. Returns a refusal, or ''. */
+  enter(p: Player, mode: PlayMode, cityName: string): string {
+    const w = this.world;
+    if (mode === 'god' && !(w.opts.god === 2 || (w.opts.god === 1 && p.admin)))
+      return 'Le mode dieu est réservé aux administrateurs de ce monde';
+    if (p.city >= 0 && mode !== 'mayor') {
+      const c = w.cities[p.city];
+      exile(w, p, { k: 'exile', id: 'resign', city: c.id });
+    }
+    const free = w.cities.find((q) => !q.founded);
+    if (free && (mode === 'mayor' || mode === 'god') && p.city < 0) {
+      found(w, free, cityName || 'Nouvelle-Aube', p.id);
+      w.say(free.id, 'politics', `${p.name} fonde ${free.name}`, { big: true });
+      p.home = free.id;
+      p.anchor[free.id] = 100;
+      if (mode === 'mayor') {
+        free.player = p.id;
+        free.mayorName = p.name;
+        p.city = free.id;
+        p.terms = Math.max(1, p.terms);
+      }
+    }
+    if (p.home < 0 || !w.cities[p.home]?.founded) p.home = w.rng.pick(w.cities.filter((q) => q.founded)).id;
+    if (p.house.city < 0) p.house = newHouse(p.home);
+    // Without a free site, a would-be mayor starts as a citizen and runs for office.
+    p.mode = mode === 'mayor' && p.city < 0 ? 'citizen' : mode;
+    return '';
+  }
   private async login(c: Client, m: Extract<ClientMsg, { t: 'hello' }>) {
     const f = this.fails.get(c.ip);
     if (f && f.n >= 8 && Date.now() - f.t < 300000) {
       this.send(c, { t: 'error', msg: 'Trop d’essais, patientez cinq minutes' });
       return;
     }
-    const w = this.world;
+    const w = this.world,
+      closed = this.house.refuse(m.name, c.ip);
+    if (closed) {
+      this.send(c, { t: 'error', msg: closed });
+      return;
+    }
     let p = w.players.find((q) => q.name.toLowerCase() === m.name.toLowerCase());
     if (p) {
       const h = await scrypt(m.pass, p.salt, 32);
@@ -489,26 +614,27 @@ export class Game {
         lastReal: Date.now(),
         snap: null,
         ...playerV2(w.cities.length),
+        ...playerV3(),
       };
       w.players.push(p);
-      const free = w.cities.find((q) => !q.founded);
-      if (free) {
-        free.player = p.id;
-        free.mayorName = p.name;
-        p.city = free.id;
-        p.home = free.id;
-        p.anchor[free.id] = 100;
-        p.terms = 1;
-        found(w, free, m.cityName || 'Nouvelle-Aube', p.id);
-        w.say(free.id, 'politics', `${p.name} fonde ${free.name}`, { big: true });
-      } else p.home = w.rng.pick(w.cities.filter((q) => q.founded)).id;
+      // The first player to arrive owns the world.
+      p.admin = w.players.length === 1;
+      p.fund = 900;
+      const e = this.enter(p, m.mode ?? 'mayor', m.cityName ?? '');
+      if (e) this.enter(p, 'citizen', '');
       log(`Nouveau joueur : ${p.name}`);
+    }
+    const online = new Set([...this.clients].map((k) => k.player).filter((q) => q && q !== p)).size;
+    if (online >= CONFIG.maxPlayers && !p.admin) {
+      this.send(c, { t: 'error', msg: `Serveur complet : ${CONFIG.maxPlayers} joueurs en ligne` });
+      return;
     }
     c.player = p;
     this.fails.delete(c.ip);
     this.due = Math.min(this.due, performance.now() + this.msPerTick);
     this.welcome(c, this.report(p));
     log(`${p.name} se connecte`);
+    this.sendOnline();
   }
   async hash(pass: string) {
     const salt = randomBytes(16).toString('hex');
@@ -574,6 +700,8 @@ export class Game {
         zone: encodeLayer(w.zone),
         owner: encodeLayer(w.owner),
         wall: encodeLayer(w.wall),
+        flora: encodeLayer(w.flora),
+        burn: encodeLayer(w.burn),
       },
       units: [...w.units.values()].map(unitDTO),
       wars: warsDTO(w),
@@ -582,7 +710,10 @@ export class Game {
       cities: w.cities.map((k) => cityDTO(w, k, p, true)),
       news: w.news.slice(-80),
       contracts: w.contracts,
+      treaties: w.treaties.filter((t) => t.wait < 0 || t.a === p.city || t.b === p.city),
       weather: w.weather,
+      wild: wildDTO(w),
+      options: w.opts,
       report,
     });
   }

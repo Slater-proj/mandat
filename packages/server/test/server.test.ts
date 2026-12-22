@@ -1,0 +1,141 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { ServerMsg } from '@mandat/shared';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Game } from '../src/game.ts';
+
+/** Plays through the real message handler, with fake sockets: what a browser would send, what it would receive. */
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mandat-'));
+process.env.DATA_DIR = dir;
+process.env.SEED = '42';
+process.env.DAY_SECONDS = '3600';
+class Fake {
+  readyState = 1;
+  bufferedAmount = 0;
+  got: ServerMsg[] = [];
+  closed = '';
+  private on_: Record<string, (d: unknown) => void> = {};
+  on(k: string, f: (d: unknown) => void) {
+    this.on_[k] = f;
+  }
+  send(s: string) {
+    this.got.push(JSON.parse(s));
+  }
+  close(_code?: number, why = 'fermé') {
+    this.readyState = 3;
+    this.closed = why;
+    this.on_.close?.(null);
+  }
+  last<T extends ServerMsg['t']>(t: T) {
+    return this.got.filter((m) => m.t === t).pop() as Extract<ServerMsg, { t: T }> | undefined;
+  }
+  async say(m: object, wait: ServerMsg['t']) {
+    this.got = [];
+    this.on_.message(Buffer.from(JSON.stringify(m)));
+    await expect.poll(() => this.last(wait) ?? this.last('error'), { timeout: 8000 }).toBeTruthy();
+    return this.got;
+  }
+}
+let game: Game, admin: (l: string) => Promise<string>;
+const join = async (name: string, mode?: string) => {
+  const f = new Fake();
+  game.connect(f as never, '127.0.0.1');
+  await f.say({ t: 'hello', name, pass: 'motdepasse', cityName: 'Portneuf', mode }, 'welcome');
+  return f;
+};
+beforeAll(async () => {
+  const { Game } = await import('../src/game.ts');
+  const { run } = await import('../src/admin.ts');
+  game = new Game();
+  await game.init();
+  admin = (l) => run(game, l, () => {});
+  game.console = admin;
+}, 60000);
+afterAll(async () => {
+  await game.stop();
+  fs.rmSync(dir, { recursive: true });
+});
+describe('partie à plusieurs', () => {
+  it('le premier arrivé fonde une ville et administre ; les suivants sont simples habitants', async () => {
+    const a = await join('Alix', 'mayor'),
+      me = a.last('welcome')!.me;
+    expect(me.mode).toBe('mayor');
+    expect(me.host).toBe(true);
+    expect(a.last('welcome')!.cities[me.city].name).toBe('Portneuf');
+    const b = await join('Billie', 'mayor'),
+      you = b.last('welcome')!.me;
+    expect(you.mode).toBe('citizen'); // no free site left: one has to be elected
+    expect(you.host).toBe(false);
+    expect(a.last('online')!.players.map((p) => p.name)).toEqual(['Alix', 'Billie']);
+    a.close();
+    b.close();
+  });
+  it('un observateur ne peut rien changer, un habitant non plus', async () => {
+    const f = await join('Charlie', 'watch');
+    await f.say({ t: 'cmd', n: 1, cmd: { k: 'tax', income: 1, property: 1, business: 1 } }, 'ack');
+    expect(f.last('ack')!.ok).toBe(false);
+    await f.say({ t: 'power', n: 2, k: 'quake', x: 80, y: 80 }, 'ack');
+    expect(f.last('ack')!.ok).toBe(false);
+    await f.say({ t: 'mode', v: 'god' }, 'welcome');
+    expect(f.last('error')!.msg).toContain('dieu');
+    await f.say({ t: 'admin', line: 'save' }, 'admin');
+    expect(f.last('admin')!.ok).toBe(false);
+    await f.say({ t: 'option', key: 'fires', v: 0 }, 'error');
+    expect(f.last('error')).toBeTruthy();
+    f.close();
+  });
+  it('aucun secret d’une autre ville ne part chez un joueur', async () => {
+    const f = await join('Billie');
+    for (const c of f.last('welcome')!.cities) expect(c.mine).toBeFalsy();
+    expect(JSON.stringify(f.last('welcome'))).not.toMatch(/"hash"|"salt"/);
+    f.close();
+  });
+  it('l’administrateur devient dieu, règle le monde et modère', async () => {
+    const a = await join('Alix');
+    await a.say({ t: 'mode', v: 'god' }, 'welcome');
+    expect(a.last('welcome')!.me.mode).toBe('god');
+    await a.say({ t: 'power', n: 1, k: 'snow', x: 80, y: 80 }, 'ack');
+    expect(a.last('ack')!.ok).toBe(true);
+    await a.say({ t: 'option', key: 'wars', v: 99 }, 'options');
+    expect(game.world.opts.wars).toBe(3); // clamped
+    await a.say({ t: 'admin', line: 'mute Billie' }, 'admin');
+    const b = await join('Billie');
+    await b.say({ t: 'shout', text: 'bonjour' }, 'shout');
+    expect(b.last('error')!.msg).toContain('muet');
+    await a.say({ t: 'admin', line: 'ban Billie 2 langage' }, 'admin');
+    expect(b.readyState).toBe(3);
+    const again = await join('Billie');
+    expect(again.last('error')!.msg).toContain('langage');
+    expect(await admin('unban Billie')).toContain('levée');
+    expect(await admin('log')).toContain('ban Billie');
+    a.close();
+  });
+  it('la liste d’invités ferme la porte aux autres', async () => {
+    await admin('whitelist add Alix');
+    await admin('whitelist on');
+    const f = await join('Dany', 'watch');
+    expect(f.last('error')!.msg).toContain('invités');
+    await admin('whitelist off');
+    const g = await join('Dany', 'watch');
+    expect(g.last('welcome')).toBeTruthy();
+    g.close();
+  });
+  it('les actions sensibles demandent confirmation et les mots de passe ne sont jamais journalisés', async () => {
+    await expect(admin('delete Dany')).rejects.toThrow('--oui');
+    expect(await admin('delete Dany --oui')).toContain('supprimé');
+    const { redact } = await import('../src/registry.ts');
+    expect(redact('passwd Alix secret123')).not.toContain('secret123');
+    expect(redact('passwd Jean Paul secret123')).not.toContain('secret123');
+  });
+  it('un fichier de registre abîmé est mis de côté, pas écrasé', async () => {
+    const { Registry } = await import('../src/registry.ts');
+    const f = path.join(dir, 'casse.json');
+    fs.writeFileSync(f, '{oups');
+    const r = new Registry(f);
+    expect(r.data.bans).toEqual([]);
+    expect(fs.readFileSync(`${f}.illisible`, 'utf8')).toBe('{oups');
+    r.set({ motd: 'Bienvenue' });
+    expect(new Registry(f).data.motd).toBe('Bienvenue');
+  });
+});

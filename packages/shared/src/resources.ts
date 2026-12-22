@@ -1,0 +1,201 @@
+/** Raw materials, production options of each building, and personal projects. */
+import type { BType } from './catalog.ts';
+
+export const RESOURCES = {
+  food: { name: 'Nourriture', price: 2, desc: 'Fermes, ports et marchés. Chaque habitant en mange tous les jours.' },
+  wood: { name: 'Bois', price: 5, desc: 'Scieries. Il faut de vrais arbres autour, et ils repoussent lentement.' },
+  stone: { name: 'Pierre', price: 6, desc: 'Carrières. Sert à bâtir et creuse la colline.' },
+  ore: { name: 'Minerai', price: 9, desc: 'Mines. Les usines le transforment.' },
+  goods: { name: 'Marchandises', price: 14, desc: 'Sorties des usines, vendues dans vos commerces ou exportées.' },
+} as const;
+export type Resource = keyof typeof RESOURCES;
+export const RESOURCE_KEYS = Object.keys(RESOURCES) as Resource[];
+export type Stock = Record<Resource, number>;
+export const emptyStock = (v = 0): Stock => ({ food: v, wood: v, stone: v, ore: v, goods: v });
+/** Storage without any warehouse, and what each warehouse adds. */
+export const STORAGE = 400;
+export const STORAGE_DEPOT = 900;
+
+/** Daily budget level of a public building: running costs and results follow. */
+export const FUNDS = [
+  { name: 'Réduits', cost: 0.6, effect: 0.72 },
+  { name: 'Normaux', cost: 1, effect: 1 },
+  { name: 'Renforcés', cost: 1.5, effect: 1.22 },
+] as const;
+
+export interface Mode {
+  name: string;
+  desc: string;
+  /** Multipliers, 1 by default. */
+  cost?: number;
+  effect?: number;
+  pollution?: number;
+  /** Daily income in euros per employee. */
+  income?: number;
+  /** Effect on the mood of the city, per day. */
+  mood?: number;
+}
+/** The first mode is the default one. Everything here is read by the server: see `modeOf` in sim/works.ts. */
+export const MODES: Partial<Record<BType, Mode[]>> = {
+  hall: [
+    { name: 'Horaires classiques', desc: 'Ni zèle ni scandale.' },
+    {
+      name: 'Guichets ouverts tard',
+      desc: 'Les habitants apprécient, les agents coûtent plus.',
+      cost: 1.8,
+      mood: 0.08,
+    },
+    { name: 'Mairie numérique', desc: 'Économe, mais les anciens s’y perdent.', cost: 0.5, mood: -0.05 },
+  ],
+  coal: [
+    { name: 'Régime normal', desc: 'Équilibre entre courant et fumée.' },
+    {
+      name: 'Pleine puissance',
+      desc: '25 % de courant en plus, 60 % de pollution en plus.',
+      effect: 1.25,
+      pollution: 1.6,
+      cost: 1.15,
+    },
+    {
+      name: 'Filtres renforcés',
+      desc: 'Deux fois moins de fumée, mais bien plus cher.',
+      effect: 0.92,
+      pollution: 0.5,
+      cost: 1.7,
+    },
+  ],
+  water: [
+    { name: 'Pression normale', desc: 'L’eau coule.' },
+    { name: 'Haute pression', desc: '20 % d’eau en plus, usure plus rapide.', effect: 1.2, cost: 1.5 },
+  ],
+  police: [
+    { name: 'Patrouilles mixtes', desc: 'Un peu de tout.' },
+    { name: 'Police de proximité', desc: 'Moins de coups de filet, plus de confiance.', effect: 0.92, mood: 0.1 },
+    { name: 'Manière forte', desc: 'Très efficace, très mal vécue.', effect: 1.25, mood: -0.12 },
+  ],
+  fire: [
+    { name: 'Garde classique', desc: 'Deux camions prêts à partir.' },
+    { name: 'Prévention', desc: 'Visites dans les immeubles : moins de départs de feu.', cost: 1.3 },
+    { name: 'Volontaires', desc: 'Bien moins cher, un camion de moins.', cost: 0.55, effect: 0.8 },
+  ],
+  rescue: [
+    { name: 'Alerte météo', desc: 'Les avions décollent au premier feu.' },
+    { name: 'Surveillance aérienne', desc: 'Repère les fumées plus tôt.', cost: 1.4, effect: 1.3 },
+  ],
+  clinic: [
+    { name: 'Sur rendez-vous', desc: 'Fonctionnement habituel.' },
+    { name: 'Soins gratuits', desc: 'Plus personne ne renonce à se soigner.', cost: 1.5, effect: 1.12, mood: 0.12 },
+    { name: 'Centre d’addictologie', desc: 'Aide à décrocher, un peu moins de soins courants.', effect: 0.88 },
+  ],
+  hospital: [
+    { name: 'Hôpital général', desc: 'Toutes les spécialités.' },
+    { name: 'Urgences renforcées', desc: 'Sauve plus de blessés, coûte plus.', cost: 1.35, effect: 1.15 },
+    {
+      name: 'Clinique privée',
+      desc: 'Rapporte, mais les plus modestes restent dehors.',
+      effect: 0.78,
+      income: 26,
+      mood: -0.12,
+    },
+  ],
+  school: [
+    { name: 'Classes de trente', desc: 'La norme.' },
+    { name: 'Petites classes', desc: 'Les élèves réussissent mieux.', cost: 1.5, effect: 1.2, mood: 0.06 },
+    { name: 'Ouvert le soir', desc: 'Aide aux devoirs : moins de jeunes dans la rue.', cost: 1.25, mood: 0.05 },
+  ],
+  univ: [
+    { name: 'Enseignement', desc: 'Des diplômés d’abord.' },
+    { name: 'Recherche', desc: '40 % de points de recherche en plus.', cost: 1.3, effect: 1.4 },
+  ],
+  bus: [
+    { name: 'Réseau de jour', desc: 'Du matin au soir.' },
+    { name: 'Bus de nuit', desc: 'Les travailleurs de nuit vous remercient.', cost: 1.35, mood: 0.08 },
+  ],
+  stadium: [
+    { name: 'Billets abordables', desc: 'Tout le monde vient.' },
+    { name: 'Loges de luxe', desc: 'Des recettes, moins d’ambiance.', effect: 0.8, income: 22, mood: -0.05 },
+    { name: 'Entrée gratuite', desc: 'La ville entière chante.', cost: 1.6, effect: 1.2, mood: 0.12 },
+  ],
+  culture: [
+    { name: 'Programmation variée', desc: 'Un peu pour chacun.' },
+    { name: 'Scène populaire', desc: 'Salles pleines, critiques vides.', income: 10, effect: 0.95 },
+    { name: 'Entrée libre', desc: 'La culture pour tous.', cost: 1.5, effect: 1.2, mood: 0.08 },
+  ],
+  prison: [
+    { name: 'Régime classique', desc: 'Peines exécutées.' },
+    { name: 'Réinsertion', desc: 'Deux fois moins de récidive.', cost: 1.4 },
+    { name: 'Travail forcé', desc: 'Rapporte, et endurcit les détenus.', cost: 0.6, mood: -0.05 },
+  ],
+  courthouse: [
+    { name: 'Justice ordinaire', desc: 'Les affaires suivent leur cours.' },
+    { name: 'Pôle anticorruption', desc: 'La mafia recule. Vos secrets aussi.', cost: 1.3, effect: 1.3 },
+    { name: 'Comparutions rapides', desc: 'Plus de condamnés, parfois innocents.', effect: 1.15, mood: -0.08 },
+  ],
+  farm: [
+    { name: 'Polyculture', desc: 'Rendement sûr.' },
+    {
+      name: 'Intensif',
+      desc: '40 % de récolte en plus, sols et rivières pollués.',
+      effect: 1.4,
+      pollution: 6,
+      cost: 1.1,
+    },
+    { name: 'Biologique', desc: 'Moins de volume, produits vendus plus cher.', effect: 0.75, income: 14, mood: 0.05 },
+  ],
+  lumber: [
+    { name: 'Coupe et replantation', desc: 'La forêt se renouvelle.' },
+    { name: 'Coupe rase', desc: '60 % de bois en plus, plus d’arbre derrière.', effect: 1.6 },
+    { name: 'Coupe douce', desc: 'Seulement les vieux arbres. La faune reste.', effect: 0.6, mood: 0.03 },
+  ],
+  quarry: [
+    { name: 'Extraction normale', desc: 'Rythme régulier.' },
+    {
+      name: 'Tirs de mine',
+      desc: '50 % de pierre en plus, poussière et vacarme.',
+      effect: 1.5,
+      pollution: 1.7,
+      mood: -0.06,
+    },
+  ],
+  mine: [
+    { name: 'Rythme normal', desc: 'Les équipes tournent.' },
+    {
+      name: 'Cadence maximale',
+      desc: '40 % de minerai en plus, davantage d’accidents.',
+      effect: 1.4,
+      pollution: 1.4,
+      mood: -0.05,
+    },
+  ],
+  dump: [
+    { name: 'Collecte simple', desc: 'On ramasse et on stocke.' },
+    { name: 'Incinérateur', desc: 'Traite 50 % de plus, fume beaucoup.', effect: 1.5, pollution: 2.5 },
+    {
+      name: 'Tri à la source',
+      desc: 'Moins de volume, un peu de matière récupérée.',
+      effect: 0.85,
+      cost: 1.2,
+      pollution: 0.4,
+      mood: 0.04,
+    },
+  ],
+  port: [
+    { name: 'Pêche et fret', desc: 'Moitié poissons, moitié conteneurs.' },
+    { name: 'Tout pour le fret', desc: 'Rapporte plus, nourrit moins.', income: 10, effect: 0.4 },
+    { name: 'Port de pêche', desc: 'Deux fois plus de poisson.', income: -12, effect: 2 },
+  ],
+  airport: [
+    { name: 'Lignes régulières', desc: 'Affaires et famille.' },
+    { name: 'Vols à bas coût', desc: 'Foule de touristes, bruit permanent.', income: 14, pollution: 1.5, mood: -0.06 },
+  ],
+  park: [
+    { name: 'Pelouses tondues', desc: 'Pique-niques et ballons.' },
+    { name: 'Jardin sauvage', desc: 'On laisse pousser : moins cher, la faune revient.', cost: 0.4, effect: 0.9 },
+  ],
+  reserve: [
+    { name: 'Protection stricte', desc: 'La faune d’abord.' },
+    { name: 'Écotourisme', desc: 'Des visiteurs, des bêtes plus farouches.', income: 24, effect: 0.7 },
+  ],
+};
+/** Buildings whose options can be set by the mayor. */
+export const isTunable = (type: BType) => type !== 'res' && type !== 'com' && type !== 'ind' && type !== 'cabin';

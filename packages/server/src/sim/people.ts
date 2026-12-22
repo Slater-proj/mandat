@@ -1,8 +1,20 @@
 /** Creating citizens, family ties, memory, moving. */
-import { ADULT, AXES, BUILDINGS, DAYS_PER_YEAR, FAITHS, HOBBIES, RETIRE, type Vec } from '@mandat/shared';
+import {
+  ADULT,
+  AXES,
+  BUILDINGS,
+  DAYS_PER_YEAR,
+  FAITHS,
+  HOBBIES,
+  ORIGINS,
+  type Post,
+  RETIRE,
+  rosterOf,
+  type Vec,
+} from '@mandat/shared';
 import { BRAIN_ACTS } from './brain.ts';
 import { clamp } from './rng.ts';
-import type { Agent, Building, City, World } from './world.ts';
+import { type Agent, agentV3, type Building, type City, type World } from './world.ts';
 
 const F0 =
   'Lucas,Hugo,Karim,Mehdi,Louis,Gabriel,Adam,Jules,Noé,Raphaël,Antoine,Paul,Yanis,Théo,Samuel,Victor,Marius,Ibrahim,Pierre,Mathis,Simon,Bruno,Marc,Alain,Kenji,Diego,Moussa,Étienne,Olivier,Luca,Pavel,Thierry,Rayan,Félix,Basile,Omar'.split(
@@ -90,7 +102,14 @@ export function makeAgent(
     lw: 0,
     lr: 0,
     lq: 0,
+    ...agentV3(),
   };
+  // Newcomers carry a past, which shaped them a little.
+  if (!p.length) {
+    a.origin = r.int(0, ORIGINS.length - 1);
+    const t = ORIGINS[a.origin].trait;
+    if (t) a.tr[t[0]] = clamp(a.tr[t[0]] + t[1]);
+  }
   w.agents.set(a.id, a);
   for (const q of p) q.kids.push(a.id);
   return a;
@@ -110,6 +129,11 @@ export function remember(w: World, a: Agent, t: string, v: number) {
     }
     a.mem.splice(k, 1);
   }
+}
+/** A milestone: unlike memories, it never fades. The first ones and the latest ones are kept. */
+export function mark(w: World, a: Agent, text: string) {
+  a.story.push([w.day, text]);
+  if (a.story.length > 14) a.story.splice(4, 1);
 }
 /** Alignment -100..100 between a citizen's opinions and a political direction. */
 export function align(a: Agent, v: Vec): number {
@@ -151,51 +175,60 @@ export function setJob(w: World, a: Agent, b: Building | null) {
     }
   }
   a.job = b?.id ?? 0;
+  const before = a.title;
   a.title = '';
   a.wage = 0;
   if (!b) return;
+  a.title = before; // experience: the same trade is easier to find again
   b.work.push(a.id);
   const def = BUILDINGS[b.type];
-  a.title = jobTitle(w, a, b);
-  a.wage = Math.round((52 + def.edu * 18 + a.edu * 16 + b.lv * 5) * (0.85 + a.tr.amb / 330));
+  const post = pickPost(w, a, b);
+  a.title = post.name;
+  a.shift = post.shift;
+  a.wage = Math.round((48 + def.edu * 12 + a.edu * 14 + b.lv * 5 + post.pay * 0.6) * (0.85 + a.tr.amb / 330));
 }
-const TITLES: Record<string, string[]> = {
-  com: ['vendeur·se', 'serveur·se', 'coiffeur·se', 'comptable', 'consultant·e'],
-  ind: ['ouvrier·ère', 'technicien·ne', 'soudeur·se', 'chef·fe d’équipe', 'ingénieur·e'],
-  hall: ['agent municipal', 'secrétaire de mairie', 'juriste', 'urbaniste'],
-  police: ['agent de police', 'policier·ère', 'enquêteur·rice', 'commissaire'],
-  fire: ['pompier·ère', 'pompier·ère', 'capitaine'],
-  clinic: ['aide-soignant·e', 'infirmier·ère', 'infirmier·ère', 'médecin'],
-  school: ['surveillant·e', 'instituteur·rice', 'instituteur·rice', 'professeur·e'],
-  univ: ['bibliothécaire', 'assistant·e', 'chercheur·se', 'professeur·e'],
-  prison: ['surveillant·e pénitentiaire', 'éducateur·rice'],
-  bus: ['conducteur·rice de bus', 'mécanicien·ne'],
-  culture: ['animateur·rice', 'comédien·ne', 'bibliothécaire'],
-  stadium: ['coach', 'jardinier·ère', 'billettiste'],
-  coal: ['technicien·ne', 'électricien·ne', 'ingénieur·e'],
-  wind: ['technicien·ne'],
-  solar: ['technicien·ne', 'ingénieur·e'],
-  water: ['technicien·ne', 'hydrologue'],
-  mine: ['mineur·se', 'conducteur·rice d’engins', 'géologue'],
-  port: ['docker', 'marin-pêcheur', 'capitaine de port'],
-  airport: ['bagagiste', 'hôte·sse', 'contrôleur·se aérien·ne', 'pilote'],
-  fusion: ['technicien·ne', 'physicien·ne'],
-  barracks: ['soldat', 'soldat', 'sergent', 'officier'],
-  airbase: ['mécanicien·ne', 'pilote'],
-  navy: ['matelot', 'officier de marine'],
-  sam: ['opérateur·rice radar'],
-  bunker: ['gardien·ne d’abri'],
-  temple: ['guide spirituel', 'gardien·ne'],
-};
-function jobTitle(w: World, a: Agent, b: Building) {
-  const l = TITLES[b.type] ?? ['employé·e'];
-  return l[clamp(Math.round(((a.edu + w.rng.next()) / 4) * (l.length - 1)), 0, l.length - 1)];
+/** The post that suits both the building and the person: missing posts first, then affinity of character. */
+function pickPost(w: World, a: Agent, b: Building): Post {
+  const roster = rosterOf(b.type, b.lv, b.g),
+    total = roster.reduce((s, p) => s + p.weight, 0),
+    seats = w.jobsOf(b),
+    taken = new Map<string, number>();
+  for (const id of b.work) {
+    const t = id === a.id ? '' : (w.agents.get(id)?.title ?? '');
+    taken.set(t, (taken.get(t) ?? 0) + 1);
+  }
+  let best = roster[0],
+    top = -1e9;
+  for (const p of roster) {
+    const missing = Math.max(p.weight / total, 1 / seats) * seats - (taken.get(p.name) ?? 0),
+      gap = p.edu - a.edu,
+      score =
+        Math.min(missing, 2) * 6 -
+        (gap > 0 ? gap * 9 : -gap * 1.5) +
+        (p.trait ? (a.tr[p.trait] - 50) * 0.08 : 0) +
+        (a.title === p.name ? 5 : 0) +
+        w.rng.range(0, 2);
+    if (score > top) {
+      top = score;
+      best = p;
+    }
+  }
+  return best;
 }
 
 export function removeAgent(w: World, a: Agent) {
   setHome(w, a, null);
   setJob(w, a, null);
-  const p = w.agents.get(a.partner);
+  // Property goes to the partner, or to the first child.
+  const p = w.agents.get(a.partner),
+    heir = p ?? a.kids.map((k) => w.agents.get(k)).find(Boolean);
+  for (const id of a.owns) {
+    const b = w.buildings.get(id);
+    if (!b) continue;
+    b.owner = heir?.id ?? 0;
+    heir?.owns.push(id);
+  }
+  if (heir && a.money > 0) heir.money += a.money * 0.6;
   if (p) p.partner = 0;
   for (const g of w.cities[a.city]?.gangs ?? []) g.members = g.members.filter((x) => x !== a.id);
   w.agents.delete(a.id);

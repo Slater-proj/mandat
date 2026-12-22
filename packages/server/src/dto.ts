@@ -5,22 +5,42 @@ import {
   type BuildingDTO,
   type BuildingInfoDTO,
   type CityDTO,
-  COM_NAMES,
-  IND_NAMES,
+  CLASSES,
+  CROOKS,
+  GOALS_OF_LIFE,
+  GRADES,
+  HOMES,
+  isTunable,
   type MeDTO,
+  NATIVE,
+  ORIGINS,
   type PersonLine,
   RES_NAMES,
+  SHIFTS,
+  type Stock,
+  temper,
+  tradeOf,
   UNITS,
   type UnitKind,
+  WAYS,
   type WarDTO,
+  type WildDTO,
 } from '@mandat/shared';
 import { BRAIN_ACTS } from './sim/brain.ts';
 import { crisisDTO } from './sim/crises.ts';
+import { buildingPrice, classOf } from './sim/estate.ts';
+import { fileDTO, projectDTO } from './sim/files.ts';
+import { extensionPrice, homePrice, mayorPay, resale } from './sim/house.ts';
+import { goalProgress } from './sim/lives.ts';
+import { rank, salary } from './sim/roles.ts';
 import { thought } from './sim/thoughts.ts';
 import { might, slots, unitsOf } from './sim/war.ts';
+import { runningCost, storage } from './sim/works.ts';
 import type { Agent, Building, City, Player, World } from './sim/world.ts';
 
-const r = Math.round;
+const r = Math.round,
+  r1 = (v: number) => Math.round(v * 10) / 10;
+const rounded = (s: Stock) => Object.fromEntries(Object.entries(s).map(([k, v]) => [k, r(v)])) as Stock;
 export const buildingDTO = (b: Building): BuildingDTO => ({
   id: b.id,
   type: b.type,
@@ -36,6 +56,16 @@ export const buildingDTO = (b: Building): BuildingDTO => ({
   e: b.e,
   f: b.f,
   hp: r(b.hp),
+  q: b.q,
+  st: b.dead ? 2 : b.why === 'En chantier' ? 1 : 0,
+  w: r(b.wild),
+});
+export const wildDTO = (w: World): WildDTO => ({
+  herds: w.herds.map((h) => ({ i: h.id, k: h.k, x: r1(h.x), y: r1(h.y), n: h.n })),
+  crews: w.crews.map((k) => ({ i: k.id, k: k.k, x: r1(k.x), y: r1(k.y), b: k.busy ? 1 : 0 })),
+  wrecks: w.wrecks.map((k) => k.i),
+  flood: w.flood,
+  dry: r(w.dry),
 });
 export const warsDTO = (w: World): WarDTO[] =>
   w.wars.map((k) => ({
@@ -145,6 +175,19 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     might: r(might(w, c.id)),
     allies: c.allies,
     shelter: c.shelter,
+    stock: rounded(c.stock),
+    storage: storage(w, c),
+    made: rounded(c.made),
+    used: rounded(c.used),
+    prices: w.prices,
+    realty: { ...c.realty, index: Math.round(c.realty.index * 100) / 100, rent: r1(c.realty.rent) },
+    gini: c.gini,
+    classes: c.classes,
+    waste: r(c.waste),
+    handled: c.handled,
+    drugs: r(c.drugs),
+    ac: Math.round(c.ac * 100) / 100,
+    society: c.society,
     culture: { lessons: c.lessons, steps: c.brain.steps, error: r(c.brain.err * 1000) / 1000 },
   };
   // Other cities' submarines stay secret.
@@ -162,6 +205,9 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
       secret: r(c.secret),
       dirt: r(c.dirt),
       pact: c.mafia.pact,
+      permits: c.permits,
+      files: c.files.map((f) => fileDTO(w, c, f)),
+      projects: c.projects.map(projectDTO),
       crises: c.crises.map((k) => crisisDTO(c, k)),
       deputy: c.deputy,
       cooldowns: Object.fromEntries(
@@ -186,7 +232,25 @@ export const meDTO = (w: World, p: Player, canLapse = false): MeDTO => ({
   ban: Math.max(0, p.ban - w.day),
   cooldowns: Object.fromEntries(Object.entries(p.cool).map(([k, v]) => [k, Math.max(0, v - w.day)])),
   canLapse,
+  rank: rank(p),
+  xp: p.xp[p.job] ?? 0,
+  shops: p.shops,
+  mode: p.mode,
+  house: p.house,
+  prices: housePrices(w, p),
+  host: p.admin,
+  canTake: w.opts.takeover > 0 && p.city < 0,
 });
+/** Property prices where the player lives. */
+function housePrices(w: World, p: Player) {
+  const c = w.cities[p.city >= 0 ? p.city : p.home] ?? w.cities[0];
+  return {
+    homes: HOMES.map((_, i) => homePrice(c, i)),
+    extend: p.house.city >= 0 ? extensionPrice(w.cities[p.house.city], p.house) : 0,
+    resale: p.house.city >= 0 ? resale(w, p.house) : 0,
+    pay: p.city >= 0 ? mayorPay(w.cities[p.city]) : r(salary(w, p)),
+  };
+}
 const line = (w: World, a: Agent): PersonLine => {
   const g = w.age(a),
     c = w.cities[a.city];
@@ -194,7 +258,17 @@ const line = (w: World, a: Agent): PersonLine => {
     id: a.id,
     name: w.name(a),
     age: g,
-    job: a.title || (g < 18 ? 'élève' : g >= 64 ? 'à la retraite' : 'sans emploi'),
+    job:
+      a.title ||
+      (g < 3
+        ? 'en bas âge'
+        : g < 18
+          ? 'élève'
+          : g >= 64
+            ? 'à la retraite'
+            : g < 23 && a.edu === 2 && !a.job
+              ? 'étudiant·e'
+              : 'sans emploi'),
     mood: r(a.mood),
     tag:
       a.id === c.mayorAgent
@@ -205,11 +279,17 @@ const line = (w: World, a: Agent): PersonLine => {
             ? 'candidat·e'
             : a.jail
               ? 'en prison'
-              : a.gang
-                ? 'gang'
-                : a.home
-                  ? ''
-                  : 'sans-abri',
+              : a.crook
+                ? CROOKS[a.crook]
+                : a.way
+                  ? WAYS[a.way]
+                  : a.addict > 40
+                    ? 'dépendant·e'
+                    : a.gang
+                      ? 'gang'
+                      : a.home
+                        ? ''
+                        : 'sans-abri',
   };
 };
 export function agentDTO(w: World, a: Agent | undefined): AgentDTO | null {
@@ -261,11 +341,23 @@ export function agentDTO(w: World, a: Agent | undefined): AgentDTO | null {
     record: a.record,
     alive: true,
     vote: w.cities[a.city].candidates.length ? a.vote : '',
+    ballot: a.ballot,
+    origin: a.origin < 0 ? NATIVE : ORIGINS[a.origin].text,
+    story: a.story,
+    klass: CLASSES[classOf(w, a)],
+    owns: a.owns.length,
+    rent: r(w.buildings.get(a.home)?.ask ?? 0),
+    goal: a.goal ? GOALS_OF_LIFE[a.goal] : '',
+    goalPct: r(goalProgress(w, a)),
+    temper: temper(a.tr),
+    crook: CROOKS[a.crook],
+    way: a.way ? WAYS[a.way] : '',
+    addict: r(a.addict),
+    shift: a.job ? `${SHIFTS[a.shift]} h – ${(SHIFTS[a.shift] + 8) % 24} h` : '',
   };
 }
 export const name = (b: Building) =>
-  (b.type === 'res' ? RES_NAMES : b.type === 'com' ? COM_NAMES : b.type === 'ind' ? IND_NAMES : null)?.[b.lv - 1] ??
-  BUILDINGS[b.type].name;
+  tradeOf(b.type, b.lv, b.g)?.name ?? (b.type === 'res' ? RES_NAMES : null)?.[b.lv - 1] ?? BUILDINGS[b.type].name;
 export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO | null {
   if (!b) return null;
   const L = (ids: number[]) =>
@@ -283,6 +375,15 @@ export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO
     lv: b.lv,
     on: b.on,
     why: b.fire ? 'En feu !' : b.why,
+    grade: b.type === 'res' ? GRADES[b.q] : '',
+    rent: r(b.ask),
+    price: BUILDINGS[b.type].cat === 'zone' ? buildingPrice(w, b) : 0,
+    mode: b.mode,
+    fund: b.fund,
+    shut: b.shut,
+    tunable: isTunable(b.type) && !b.dead,
+    output: b.out,
+    upkeep: r(runningCost(b)),
     residents: L(b.res),
     workers: L(b.work),
     cap: w.cap(b),

@@ -1,0 +1,71 @@
+/** The forest lives: trees grow, age, die, spread their seeds and heal burnt ground. */
+import { ASH, BIRCH, CELLS, cx, cy, idx, inMap, PINE, SPECIES, THORN } from '@mandat/shared';
+import { clamp } from './rng.ts';
+import { speciesAt } from './terrain.ts';
+import { isWildGround } from './works.ts';
+import type { World } from './world.ts';
+
+/** Cells examined each day: every cell is visited about once every eight days. */
+const SAMPLES = CELLS / 8;
+const VIGOUR = [0.15, 1.6, 1.1, 0.6];
+
+export function floraDaily(w: World) {
+  const r = w.rng,
+    k = VIGOUR[w.cal.season] * w.opts.vegetation * (w.weather.kind === 'heatwave' ? 0.4 : 1);
+  healGround(w);
+  for (let n = 0; n < SAMPLES; n++) {
+    const i = r.int(0, CELLS - 1);
+    if (w.tree[i]) {
+      if (w.tree[i] < 3) {
+        if (r.chance(0.07 * k)) grow(w, i);
+      } else if (r.chance(0.0012)) {
+        // An old tree falls; light reaches the ground and pioneers get their chance.
+        w.tree[i] = 0;
+        w.touch(i);
+      }
+    } else if (k > 0 && isWildGround(w, i) && !w.zone[i]) seed(w, i, k);
+  }
+}
+function grow(w: World, i: number) {
+  w.tree[i]++;
+  // Succession: under birches and pines, the lasting species of the place eventually takes over.
+  if (w.tree[i] === 3 && SPECIES[w.flora[i]].pioneer && w.rng.chance(0.35))
+    w.flora[i] = speciesAt(w.height, cx(i), cy(i));
+  w.touch(i);
+}
+/** Seeds come from neighbouring trees, or from birds. Mown city land stays clear unless it borders a wood. */
+function seed(w: World, i: number, k: number) {
+  const r = w.rng,
+    x = cx(i),
+    y = cy(i);
+  let trees = 0,
+    parent = 0;
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++)
+      if (inMap(x + dx, y + dy) && w.tree[idx(x + dx, y + dy)] > 1) {
+        trees++;
+        parent = w.flora[idx(x + dx, y + dy)];
+      }
+  const owned = w.owner[i] ? 0.12 : 1,
+    burnt = w.burn[i] >= ASH ? 2.5 : 1;
+  if (!r.chance((0.0006 + trees * 0.006 * (trees > 6 ? 0.4 : 1)) * k * owned * burnt)) return;
+  w.tree[i] = 1;
+  w.flora[i] =
+    burnt > 1
+      ? r.pick([BIRCH, PINE, THORN])
+      : parent && r.chance(0.6)
+        ? parent
+        : r.chance(0.2)
+          ? r.pick([BIRCH, THORN])
+          : speciesAt(w.height, x, y);
+  w.touch(i);
+}
+/** Ash turns back into meadow, one step at a time. */
+function healGround(w: World) {
+  for (let i = 0; i < CELLS; i++)
+    if (w.burn[i] >= ASH) {
+      const v = clamp(w.burn[i] - 2, 0, 200);
+      w.burn[i] = v < ASH ? 0 : v;
+      if (v < ASH || v % 20 < 2) w.touch(i);
+    }
+}

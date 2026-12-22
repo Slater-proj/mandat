@@ -1,11 +1,15 @@
 /** Out of office: what a beaten mayor does before being able to return. */
-import { ANCHOR_RUN, BAN_DAYS, type Command, EXILE_JOBS } from '@mandat/shared';
+import { ANCHOR_RUN, BAN_DAYS, type Command, ROLES } from '@mandat/shared';
 import { no, ok, type Result } from './commands.ts';
+import { houseDaily } from './house.ts';
+import { install } from './politics.ts';
 import { clamp } from './rng.ts';
+import { salary } from './roles.ts';
 import type { City, Player, World } from './world.ts';
 
 export function lose(w: World, p: Player, c: City, banned = false) {
   p.city = -1;
+  if (p.mode === 'mayor') p.mode = 'citizen';
   p.home = c.id;
   p.fund = Math.max(p.fund, 500);
   // Still known in their city, but the seat has to be earned back.
@@ -14,15 +18,16 @@ export function lose(w: World, p: Player, c: City, banned = false) {
 }
 export function exileDaily(w: World) {
   for (const p of w.players) {
+    houseDaily(w, p);
     for (const c of w.cities)
       if (c.id !== p.home && c.id !== p.city) p.anchor[c.id] = Math.max(0, (p.anchor[c.id] ?? 0) - 0.05);
-    if (p.city >= 0 || p.home < 0) continue;
+    if (p.city >= 0 || p.home < 0 || p.mode === 'watch' || p.mode === 'god') continue;
     const c = w.cities[p.home],
       j = p.job;
     p.anchor[c.id] = clamp((p.anchor[c.id] ?? 0) + 0.22 + (j === 'association' ? 0.2 : 0));
     if (j === 'advisor') p.reputation = clamp(p.reputation + 0.16);
     else if (p.reputation < 45) p.reputation += 0.04;
-    p.fund += j === 'entrepreneur' ? 85 : 18;
+    p.fund += salary(w, p);
     if (j === 'journalist' && !c.player && w.rng.chance(0.03 + c.dirt / 700)) {
       c.dirt = clamp(c.dirt + 3);
       c.boost -= 2.5;
@@ -31,8 +36,9 @@ export function exileDaily(w: World) {
     }
   }
 }
-const WAIT: Record<string, number> = { settle: 12, job: 4, oped: 4, probe: 10, canvass: 2 };
+const WAIT: Record<string, number> = { settle: 12, job: 4, oped: 4, probe: 10, canvass: 2, takeover: 6 };
 export function exile(w: World, p: Player, m: Extract<Command, { k: 'exile' }>): Result {
+  if (m.id === 'resign') return resign(w, p);
   if (p.city >= 0) return no('Vous êtes en fonction');
   const c = w.cities[m.city];
   if (!c?.founded) return no('Ville inconnue');
@@ -42,6 +48,7 @@ export function exile(w: World, p: Player, m: Extract<Command, { k: 'exile' }>):
       p.cool[m.id] = w.day + WAIT[m.id];
     },
     r = w.rng;
+  if (m.id === 'takeover') return takeOver(w, p, c);
   if (m.id === 'settle') {
     if (p.home === c.id) return no('Vous y habitez déjà');
     dn();
@@ -49,10 +56,10 @@ export function exile(w: World, p: Player, m: Extract<Command, { k: 'exile' }>):
     return ok(`Vous emménagez à ${c.name}. Tout est à refaire.`);
   }
   if (m.id === 'job') {
-    if (!m.job || !EXILE_JOBS[m.job]) return no('Activité inconnue');
+    if (!m.job || !ROLES[m.job]) return no('Activité inconnue');
     dn();
     p.job = m.job;
-    return ok(`Nouvelle activité : ${EXILE_JOBS[m.job].name.toLowerCase()}`);
+    return ok(`Nouvelle activité : ${ROLES[m.job].name.toLowerCase()}`);
   }
   if (p.home !== c.id) return no(`Il faut habiter ${c.name}`);
   const up = (v: number) => {
@@ -85,6 +92,37 @@ export function exile(w: World, p: Player, m: Extract<Command, { k: 'exile' }>):
   }
   p.reputation = clamp(p.reputation - 4);
   return ok('Rien de solide : on vous accuse d’acharnement');
+}
+/** Leaves office willingly: the deputy steps in and voters are called early. */
+function resign(w: World, p: Player): Result {
+  const c = w.cities[p.city];
+  if (!c) return no('Vous n’êtes pas en fonction');
+  const d = w.agents.get(c.deputy.agent);
+  install(w, c, 0, d?.id ?? 0, []);
+  if (!d) c.mayorName = 'Intérim';
+  c.electionDay = Math.min(c.electionDay, w.day + 14);
+  w.say(c.id, 'politics', `${p.name} démissionne. ${c.mayorName} assure l’intérim`, { big: true });
+  return ok('Vous rendez votre écharpe. Une autre vie commence.');
+}
+/**
+ * Safety net, controlled by a world option: a former mayor may take a town hall back without waiting for an election.
+ * Never against another player, and the city remembers how the seat was won.
+ */
+function takeOver(w: World, p: Player, c: City): Result {
+  if (!w.opts.takeover) return no('La reprise de mairie est désactivée dans les options du monde');
+  if (c.player) return no('Cette ville est dirigée par un autre joueur');
+  p.cool.takeover = w.day + WAIT.takeover;
+  p.ban = 0;
+  p.anchor[c.id] = Math.max(p.anchor[c.id] ?? 0, 40);
+  const old = c.mayorName;
+  install(w, c, p.id, 0, c.promises);
+  c.candidates = [];
+  c.electionDay = Math.max(c.electionDay, w.day + 40);
+  c.boost -= 5;
+  w.say(c.id, 'politics', `${p.name} remplace ${old} à la mairie de ${c.name}, sans passer par les urnes`, {
+    big: true,
+  });
+  return ok(`${c.name} est à vous. Reste à convaincre ses habitants.`);
 }
 export function mayRun(w: World, p: Player, c: City): string {
   if (p.city === c.id) return '';

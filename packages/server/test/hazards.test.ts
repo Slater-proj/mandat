@@ -1,0 +1,114 @@
+import { ASH, cx, cy, idx } from '@mandat/shared';
+import { describe, expect, it } from 'vitest';
+import { directorDaily, pace } from '../src/sim/director.ts';
+import { crash, douse, igniteTree, quake, spreadWater } from '../src/sim/hazards.ts';
+import { abandon, derelictDaily, restore } from '../src/sim/works.ts';
+import type { World } from '../src/sim/world.ts';
+import { run, withPlayer } from './helpers.ts';
+
+/** A dense wood far from any road, to burn in peace. */
+const wood = (w: World) => {
+  let best = 0,
+    top = -1;
+  for (let y = 12; y < 148; y += 4)
+    for (let x = 12; x < 148; x += 4) {
+      let n = 0;
+      for (let q = -5; q <= 5; q++)
+        for (let p = -5; p <= 5; p++) {
+          const i = idx(x + p, y + q);
+          n += w.tree[i] && !w.at[i] ? 1 : 0;
+        }
+      if (n > top && w.tree[idx(x, y)]) {
+        top = n;
+        best = idx(x, y);
+      }
+    }
+  return best;
+};
+describe('catastrophes', () => {
+  it('un feu de forêt se propage, laisse des cendres, et finit par s’éteindre', () => {
+    const { w } = withPlayer(42);
+    const i = wood(w);
+    w.dry = 95;
+    w.opts.fires = 1;
+    expect(igniteTree(w, i)).toBe(true);
+    let most = 0;
+    for (let k = 0; k < 6; k++) {
+      run(w, 0.5);
+      most = Math.max(most, w.flames.size);
+    }
+    expect(most).toBeGreaterThan(3);
+    for (const j of [...w.flames]) douse(w, j);
+    expect(w.flames.size).toBe(0);
+    expect(w.burn.some((v) => v >= ASH)).toBe(true);
+  });
+  it('la forêt brûlée repousse avec les années', () => {
+    const { w } = withPlayer(42);
+    const i = wood(w),
+      x = cx(i),
+      y = cy(i),
+      area: number[] = [];
+    for (let q = -3; q <= 3; q++)
+      for (let p = -3; p <= 3; p++) {
+        const j = idx(x + p, y + q);
+        if (w.isWater(j) || w.at[j] || w.road[j]) continue;
+        w.tree[j] = 0;
+        w.burn[j] = 200;
+        area.push(j);
+      }
+    run(w, 24 * 3);
+    expect(area.filter((j) => w.tree[j]).length).toBeGreaterThan(3);
+  });
+  it('un séisme abîme les murs et peut en faire tomber', () => {
+    const { w, c } = withPlayer(42);
+    run(w, 30);
+    const n = w.buildings.size;
+    quake(w, c.x, c.y, 1);
+    const hurt = [...w.buildings.values()].filter((b) => b.city === 0 && b.hp < 100).length;
+    expect(hurt + n - w.buildings.size).toBeGreaterThan(3);
+    expect(w.fx.some((f) => f.k === 'quake')).toBe(true);
+  });
+  it('la crue suit le relief et se retire', () => {
+    const { w } = withPlayer(42);
+    spreadWater(w, 1);
+    expect(w.flooded.size).toBeGreaterThan(20);
+    const low = Math.max(...[...w.flooded].map((i) => w.height[i]));
+    expect(low).toBeLessThanOrEqual(6);
+    spreadWater(w, 0);
+    expect(w.flooded.size).toBe(0);
+  });
+  it('un accident laisse une épave, vite dégagée', () => {
+    const { w, c } = withPlayer(42);
+    run(w, 10);
+    const a = [...w.people(0)][0],
+      r = w.road.findIndex((v, i) => v > 0 && w.owner[i] === 1);
+    crash(w, a, c, r);
+    expect(w.wrecks).toHaveLength(1);
+    run(w, 3);
+    expect(w.wrecks.every((k) => k.i !== r)).toBe(true);
+  });
+  it('un bâtiment abandonné se couvre de végétation, et peut revivre', () => {
+    const { w } = withPlayer(42);
+    run(w, 24);
+    const b = w.of(0, 'res')[0];
+    abandon(w, b);
+    expect(b.res).toHaveLength(0);
+    expect(w.of(0, 'res')).not.toContain(b);
+    w.tick += 144 * 24; // a year later
+    for (let k = 0; k < 20; k++) derelictDaily(w);
+    expect(b.wild).toBeGreaterThan(3);
+    restore(w, b);
+    expect(b.dead).toBe(0);
+    expect(b.wild).toBe(0);
+  });
+  it('après un drame, le metteur en scène laisse souffler la région', () => {
+    const { w } = withPlayer(42);
+    const calm = pace(w);
+    for (let i = 0; i < 6; i++) w.say(0, 'weather', 'Catastrophe', { big: true });
+    directorDaily(w);
+    expect(pace(w)).toBeLessThan(calm);
+    w.news = [];
+    for (let i = 0; i < 40; i++) directorDaily(w);
+    expect(pace(w)).toBeCloseTo(calm, 0);
+  });
+});

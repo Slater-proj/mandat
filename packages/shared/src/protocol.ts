@@ -2,6 +2,9 @@
 import { z } from 'zod';
 import type { BType, Goal, Plu, ServiceKey, Stance, UnitKind, Weather } from './catalog.ts';
 import { MAP } from './constants.ts';
+import type { Stock } from './resources.ts';
+import { DEAL_KINDS, FURNITURE, type HouseDTO, type PlayMode, POWERS, type TreatyDTO } from './society.ts';
+import type { Animal, Options } from './wild.ts';
 
 const c = z
   .number()
@@ -13,7 +16,36 @@ const pct = z.number().min(0).max(30);
 export const Command = z.discriminatedUnion('k', [
   z.object({ k: z.literal('road'), level: z.union([z.literal(1), z.literal(2)]), ...rect }),
   z.object({ k: z.literal('zone'), zone: z.number().int().min(0).max(3), ...rect }),
-  z.object({ k: z.literal('build'), type: z.string().max(12), x: c, y: c }),
+  z.object({
+    k: z.literal('build'),
+    type: z.string().max(12),
+    x: c,
+    y: c,
+    /** Pay for it little by little instead of at once. */
+    plan: z.boolean().optional(),
+    /** Overbill the project and pocket the difference. */
+    rig: z.boolean().optional(),
+  }),
+  z.object({ k: z.literal('dropProject'), id: z.number().int() }),
+  z.object({
+    k: z.literal('tune'),
+    id: z.number().int(),
+    mode: z.number().int().min(0).max(4).optional(),
+    fund: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
+    shut: z.boolean().optional(),
+  }),
+  z.object({ k: z.literal('permits'), v: z.union([z.literal(0), z.literal(1), z.literal(2)]) }),
+  z.object({ k: z.literal('file'), id: z.number().int(), v: z.enum(['yes', 'no', 'bribe']) }),
+  z.object({
+    k: z.literal('deal'),
+    city: z.number().int().min(0).max(15),
+    kind: z.enum(DEAL_KINDS as [string, ...string[]]),
+    sell: z.boolean(),
+    amount: z.number().min(0).max(2000),
+    price: z.number().min(0).max(20000),
+  }),
+  z.object({ k: z.literal('treaty'), id: z.number().int(), yes: z.boolean() }),
+  z.object({ k: z.literal('role'), id: z.string().max(14) }),
   z.object({ k: z.literal('bulldoze'), ...rect }),
   z.object({ k: z.literal('terraform'), mode: z.enum(['up', 'down', 'flat']), ...rect }),
   z.object({ k: z.literal('tree'), ...rect }),
@@ -37,7 +69,7 @@ export const Command = z.discriminatedUnion('k', [
   z.object({ k: z.literal('pact'), city: z.number().int().min(0).max(15), on: z.boolean() }),
   z.object({
     k: z.literal('exile'),
-    id: z.enum(['settle', 'job', 'oped', 'probe', 'canvass']),
+    id: z.enum(['settle', 'job', 'oped', 'probe', 'canvass', 'resign', 'takeover']),
     city: z.number().int().min(0).max(15),
     job: z.string().max(14).optional(),
   }),
@@ -76,12 +108,42 @@ export const Command = z.discriminatedUnion('k', [
 ]);
 export type Command = z.infer<typeof Command>;
 
+const Item = z.object({
+  k: z.enum(Object.keys(FURNITURE) as [string, ...string[]]),
+  x: z.number().int().min(0).max(30),
+  y: z.number().int().min(0).max(30),
+  r: z.union([z.literal(0), z.literal(1)]),
+});
+/** What a player does with their own home. */
+export const HouseCmd = z.discriminatedUnion('do', [
+  z.object({ do: z.literal('buy'), tier: z.number().int().min(0).max(5) }),
+  z.object({ do: z.literal('extend') }),
+  z.object({ do: z.literal('item'), item: Item }),
+  z.object({ do: z.literal('move'), n: z.number().int().min(0).max(99), item: Item }),
+  z.object({ do: z.literal('sell'), n: z.number().int().min(0).max(99) }),
+  z.object({ do: z.literal('dinner') }),
+]);
+export type HouseCmd = z.infer<typeof HouseCmd>;
+const Mode = z.enum(['mayor', 'citizen', 'watch', 'god']);
 export const ClientMsg = z.discriminatedUnion('t', [
+  z.object({ t: z.literal('house'), n: z.number().int(), cmd: HouseCmd }),
+  z.object({ t: z.literal('mode'), v: Mode, cityName: z.string().trim().max(24).optional() }),
+  z.object({
+    t: z.literal('power'),
+    n: z.number().int(),
+    k: z.enum(Object.keys(POWERS) as [string, ...string[]]),
+    x: c,
+    y: c,
+  }),
+  z.object({ t: z.literal('admin'), line: z.string().trim().min(1).max(300) }),
+  z.object({ t: z.literal('shout'), text: z.string().trim().min(1).max(200) }),
+  z.object({ t: z.literal('option'), key: z.string().max(14), v: z.number().min(0).max(5000) }),
   z.object({
     t: z.literal('hello'),
     name: z.string().trim().min(2).max(24),
     pass: z.string().min(4).max(72),
     cityName: z.string().trim().max(24).optional(),
+    mode: Mode.optional(),
   }),
   z.object({ t: z.literal('cmd'), n: z.number().int(), cmd: Command }),
   z.object({ t: z.literal('speed'), v: z.number().min(0).max(16) }),
@@ -109,6 +171,12 @@ export interface BuildingDTO {
   e: number;
   f: number;
   hp: number;
+  /** Standing of a home, 0 to 3. */
+  q: number;
+  /** 0 normal, 1 under construction, 2 derelict. */
+  st: 0 | 1 | 2;
+  /** How far nature has taken it back, 0 to 100. */
+  w: number;
 }
 /** Military unit: position in cells. */
 export interface UnitDTO {
@@ -120,8 +188,58 @@ export interface UnitDTO {
   h: number;
 }
 export type FxDTO =
-  | { k: 'boom' | 'hit' | 'down'; x: number; y: number; r: number }
+  | { k: 'boom' | 'hit' | 'down' | 'collapse' | 'bolt' | 'drop' | 'quake' | 'crash'; x: number; y: number; r: number }
   | { k: 'shot'; x: number; y: number; X: number; Y: number; u: UnitKind | 'sam' };
+/** Emergency vehicles on the move. */
+export type CrewKind = 'truck' | 'plane' | 'ambulance' | 'plow';
+/** Everything alive or urgent outside buildings. Herds: id, species, x, y, size. Crews: id, kind, x, y, busy. */
+export interface WildDTO {
+  herds: { i: number; k: Animal; x: number; y: number; n: number }[];
+  crews: { i: number; k: CrewKind; x: number; y: number; b: 0 | 1 }[];
+  /** Cells blocked by a crashed car. */
+  wrecks: number[];
+  /** Rise of the water, in height steps. */
+  flood: number;
+  /** Dryness of the forest, 0 to 100. */
+  dry: number;
+}
+/** A decision waiting on the mayor's desk. */
+export interface FileDTO {
+  id: number;
+  title: string;
+  text: string;
+  yes: string;
+  no: string;
+  bribe: number;
+  cost: number;
+  until: number;
+  x: number;
+  y: number;
+}
+export interface ProjectDTO {
+  id: number;
+  type: BType;
+  x: number;
+  y: number;
+  cost: number;
+  paid: number;
+  rig: boolean;
+}
+/** How many people live each kind of life. */
+export type Society = Record<
+  | 'pupils'
+  | 'students'
+  | 'workers'
+  | 'jobless'
+  | 'retired'
+  | 'homeless'
+  | 'crooks'
+  | 'dealers'
+  | 'addicts'
+  | 'inmates'
+  | 'wild',
+  number
+>;
 export interface WarDTO {
   id: number;
   a: number;
@@ -248,6 +366,23 @@ export interface CityDTO {
   might: number;
   allies: number[];
   shelter: number;
+  stock: Stock;
+  storage: number;
+  /** Units made and used yesterday. */
+  made: Stock;
+  used: Stock;
+  realty: { index: number; rent: number; empty: number; sales: number };
+  gini: number;
+  classes: number[];
+  /** Tons waiting in the streets, and tons handled per day. */
+  waste: number;
+  handled: number;
+  /** Market price of each resource, compared with its usual price. */
+  prices: Stock;
+  drugs: number;
+  /** Share of homes with air conditioning, 0 to 1. */
+  ac: number;
+  society: Society;
   annals?: AnnalDTO[];
   /** What the city learned: measured effect of its past facilities, and progress of its brains. */
   culture: { lessons: Record<string, number>; steps: number; error: number };
@@ -263,6 +398,9 @@ export interface CityDTO {
     rally: [number, number] | null;
     mines: number[];
     slots: Record<string, [number, number]>;
+    permits: 0 | 1 | 2;
+    files: FileDTO[];
+    projects: ProjectDTO[];
   };
 }
 export interface DeputyDTO {
@@ -325,6 +463,22 @@ export interface AgentDTO {
   record: number;
   alive: boolean;
   vote: string;
+  /** Last ballot cast, in words. */
+  ballot: string;
+  /** Origin, then the milestones of a life. */
+  origin: string;
+  story: [number, string][];
+  klass: string;
+  owns: number;
+  rent: number;
+  goal: string;
+  goalPct: number;
+  temper: string[];
+  /** Rung on the ladder of crime, and way of life outside society. */
+  crook: string;
+  way: string;
+  addict: number;
+  shift: string;
 }
 export interface PersonLine {
   id: number;
@@ -347,9 +501,19 @@ export interface BuildingInfoDTO {
   cap: number;
   jobs: number;
   owner: string;
+  grade: string;
+  rent: number;
+  price: number;
   cash: number;
   value: number;
   pollution: number;
+  mode: number;
+  fund: 0 | 1 | 2;
+  shut: boolean;
+  tunable: boolean;
+  /** What it achieved yesterday, in words. */
+  output: string;
+  upkeep: number;
 }
 export interface ReportDTO {
   days: number;
@@ -376,6 +540,17 @@ export interface MeDTO {
   ban: number;
   cooldowns: Record<string, number>;
   canLapse: boolean;
+  /** Rank in the current role (1 to 5), experience, shops owned. */
+  rank: number;
+  xp: number;
+  shops: number[];
+  mode: PlayMode;
+  house: HouseDTO;
+  /** Prices of the player's market: homes by tier, next extension, resale value, daily pay. */
+  prices: { homes: number[]; extend: number; resale: number; pay: number };
+  /** The host may change world settings. */
+  host: boolean;
+  canTake: boolean;
 }
 
 export type ServerMsg =
@@ -385,7 +560,18 @@ export type ServerMsg =
       tick: number;
       msPerTick: number;
       speed: number;
-      map: { h: string; tree: string; road: string; zone: string; owner: string; wall: string };
+      map: {
+        h: string;
+        tree: string;
+        road: string;
+        zone: string;
+        owner: string;
+        wall: string;
+        flora: string;
+        burn: string;
+      };
+      wild: WildDTO;
+      options: Options;
       units: UnitDTO[];
       wars: WarDTO[];
       buildings: BuildingDTO[];
@@ -393,12 +579,26 @@ export type ServerMsg =
       cities: CityDTO[];
       news: NewsDTO[];
       contracts: ContractDTO[];
+      treaties: TreatyDTO[];
       weather: WeatherDTO;
       report: ReportDTO | null;
     }
   | { t: 'tick'; tick: number; ms: number; speed: number; trips: TripDTO[] }
   | { t: 'map'; cells: number[]; up: BuildingDTO[]; rm: number[] }
-  | { t: 'cities'; cities: CityDTO[]; contracts: ContractDTO[]; me: MeDTO; weather: WeatherDTO; wars: WarDTO[] }
+  | {
+      t: 'cities';
+      cities: CityDTO[];
+      treaties: TreatyDTO[];
+      contracts: ContractDTO[];
+      me: MeDTO;
+      weather: WeatherDTO;
+      wars: WarDTO[];
+    }
+  | { t: 'wild'; wild: WildDTO }
+  | { t: 'admin'; text: string; ok: boolean }
+  | { t: 'shout'; who: string; text: string; id: number }
+  | { t: 'online'; players: { name: string; mode: PlayMode; city: number; admin: boolean }[]; motd: string }
+  | { t: 'options'; options: Options }
   | { t: 'units'; u: UnitDTO[]; fx: FxDTO[] }
   | { t: 'crowd'; l: number[] }
   | { t: 'lapse'; on: boolean; city: number }

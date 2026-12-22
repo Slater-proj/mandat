@@ -20,6 +20,7 @@ import { remember } from './people.ts';
 import { impeach } from './politics.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
+import { signed } from './treaties.ts';
 import type { Building, City, Unit, War, World } from './world.ts';
 
 const LAND: UnitKind[] = ['inf', 'tank', 'art'],
@@ -339,6 +340,7 @@ function wound(w: World, u: Unit, v: number) {
 
 // --- Diplomacy ---
 export function canDeclare(w: World, c: City, o: City): string {
+  if (o && signed(w, c.id, o.id, 'truce')) return 'Un pacte de non-agression vous lie';
   if (!o?.founded || o.id === c.id) return 'Choisissez une autre ville';
   if (atWar(w, c.id) || atWar(w, o.id)) return 'Une guerre est déjà en cours';
   if (c.allies.includes(o.id)) return 'Rompez d’abord votre alliance';
@@ -784,7 +786,7 @@ export function warDaily(w: World) {
     c.shelter = Math.round(100 * Math.min(1, cap / Math.max(1, c.pop)));
     for (let i = 0; i < c.rancor.length; i++) c.rancor[i] = Math.max(0, c.rancor[i] - 0.03); // it takes a generation to forget
     for (const b of w.buildings.values())
-      if (b.city === c.id && b.hp < 100 && !atWar(w, c.id)) {
+      if (b.city === c.id && b.hp < 100 && !b.dead && !b.fire && !atWar(w, c.id)) {
         b.hp = Math.min(100, b.hp + 4);
         if (b.hp === 100 || w.day % 4 === 0) w.dirtyBuildings.add(b.id);
       }
@@ -893,7 +895,7 @@ export function military(
       }
   for (const id of c.allies) if ((c.relations[id] ?? 50) < 40) breakPact(w, c, w.cities[id]);
   const hate = p.security * 0.4 - p.social * 0.25 - p.honest * 0.15;
-  if (w.day < 96 || !r.chance(0.02)) return;
+  if (w.day < 96 || !r.chance(0.02 * w.opts.wars)) return;
   for (const o of foes)
     if (
       !canDeclare(w, c, o) &&

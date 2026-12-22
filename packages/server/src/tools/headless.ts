@@ -36,10 +36,33 @@ for (let y = 1; y <= years; y++) {
           prison: `${c.prisoners}/${c.prisonCap}`,
           elec: c.power.join('/'),
           eau: c.water.join('/'),
+          gini: Math.round(c.gini * 100),
+          classes: c.classes.join(' '),
+          loyer: Math.round(c.realty.rent),
+          vide: Math.round(c.realty.empty * 100),
+          index: Math.round(c.realty.index * 100) / 100,
+          déchets: Math.round(c.waste),
+          stock: Object.values(c.stock).map(Math.round).join('/'),
+          vie: Object.values(c.society).join(' '),
           dem: c.demand.map(Math.round).join(' '),
           lien: c.linked,
         })),
     );
 }
+console.log(
+  'nature',
+  JSON.stringify({
+    arbres: w.tree.reduce((n, t) => n + (t ? 1 : 0), 0),
+    hardes: w.herds.reduce<Record<string, number>>((o, h) => ({ ...o, [h.k]: (o[h.k] ?? 0) + h.n }), {}),
+    feu: w.flames.size,
+    crue: w.flood,
+    ruines: [...w.buildings.values()].filter((b) => b.dead).length,
+    accords: w.treaties.map((t) => t.kind),
+    types: [...w.buildings.values()].reduce<Record<string, number>>(
+      (o, b) => ({ ...o, [b.type]: (o[b.type] ?? 0) + 1 }),
+      {},
+    ),
+  }),
+);
 if (process.argv.includes('--news'))
   for (const n of w.news.filter((n) => n.big).slice(-60)) console.log(Math.floor(n.tick / TICKS_PER_DAY), n.text);

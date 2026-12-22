@@ -27,7 +27,20 @@ export type BType =
   | 'airbase'
   | 'navy'
   | 'sam'
-  | 'bunker';
+  | 'bunker'
+  | 'farm'
+  | 'vfarm'
+  | 'lumber'
+  | 'quarry'
+  | 'depot'
+  | 'market'
+  | 'dump'
+  | 'recycler'
+  | 'hospital'
+  | 'courthouse'
+  | 'rescue'
+  | 'reserve'
+  | 'cabin';
 export type ServiceKey = 'police' | 'fire' | 'health' | 'edu' | 'leisure' | 'green' | 'faith' | 'transit';
 
 export interface BDef {
@@ -157,10 +170,10 @@ export const BUILDINGS: Record<BType, BDef> = {
     pollution: -4,
     desc: 'Verdure, promenades et rencontres.',
   }),
-  stadium: b('Stade', 'leisure', 2, 12000, 190, [8], {
+  stadium: b('Stade', 'leisure', 2, 12000, 190, [24], {
     service: 'leisure',
     radius: 26,
-    desc: 'Sport, concerts et fierté locale.',
+    desc: 'Sport, concerts et fierté locale. Une petite ville à lui seul.',
   }),
   culture: b('Centre culturel', 'leisure', 1, 5200, 120, [6], {
     service: 'leisure',
@@ -216,9 +229,77 @@ export const BUILDINGS: Record<BType, BDef> = {
     water: -1,
     desc: 'Protège 160 habitants des bombardements.',
   }),
+  farm: b('Ferme', 'economy', 2, 4200, 30, [10], {
+    power: -1,
+    water: -5,
+    desc: 'Nourrit environ 200 habitants. Récolte selon la saison et la pluie. Attire renards et sangliers.',
+  }),
+  vfarm: b('Ferme verticale', 'economy', 1, 14000, 160, [9], {
+    power: -22,
+    water: -4,
+    edu: 1,
+    tech: 'vertical',
+    desc: 'Récolte égale toute l’année, sans terre ni pesticides.',
+  }),
+  lumber: b('Scierie', 'economy', 1, 3600, 30, [9], {
+    power: -3,
+    radius: 9,
+    desc: 'Abat les arbres adultes dans un rayon de 9 cases. Placez-la près d’une forêt.',
+  }),
+  quarry: b('Carrière', 'economy', 2, 5200, 40, [12], {
+    power: -5,
+    pollution: 4,
+    minH: 6,
+    desc: 'Fournit la pierre des chantiers et creuse la colline. Terrain élevé obligatoire.',
+  }),
+  depot: b('Entrepôt', 'economy', 1, 3800, 35, [7], { desc: 'Conserve 900 unités de plus de chaque ressource.' }),
+  market: b('Halle du marché', 'economy', 1, 4600, 45, [10], {
+    service: 'leisure',
+    radius: 14,
+    desc: 'La nourriture se gaspille moins, les producteurs vendent mieux.',
+  }),
+  dump: b('Déchèterie', 'services', 1, 3400, 90, [8], {
+    pollution: 3,
+    desc: 'Traite les déchets d’environ 450 habitants. Sans elle, la ville se salit.',
+  }),
+  recycler: b('Centre de recyclage', 'services', 2, 15000, 210, [14], {
+    power: -12,
+    edu: 1,
+    tech: 'sorting',
+    desc: 'Traite les déchets de 1 200 habitants et en tire des marchandises.',
+  }),
+  hospital: b('Hôpital', 'services', 2, 21000, 620, [30], {
+    service: 'health',
+    radius: 40,
+    power: -14,
+    water: -10,
+    edu: 2,
+    desc: 'Chirurgie et urgences : sauve les blessés graves. Porte très loin.',
+  }),
+  courthouse: b('Tribunal', 'order', 2, 12000, 240, [13], {
+    edu: 2,
+    desc: 'Juge vite et bien : moins de récidive, mafia affaiblie.',
+  }),
+  rescue: b('Base de sécurité civile', 'order', 2, 15000, 260, [12], {
+    power: -5,
+    edu: 1,
+    desc: 'Deux bombardiers d’eau qui combattent les feux de forêt de toute la région.',
+  }),
+  reserve: b('Maison de la nature', 'leisure', 1, 4400, 80, [6], {
+    service: 'green',
+    radius: 14,
+    pollution: -4,
+    desc: 'Soigne et protège les animaux : les hardes prospèrent autour.',
+  }),
+  cabin: b('Cabane isolée', 'zone', 1, 0, 0, [0], {
+    cap: [2],
+    power: 0,
+    water: 0,
+    desc: 'Quelqu’un a choisi de vivre loin de tout.',
+  }),
 };
 export const BTYPES = Object.keys(BUILDINGS) as BType[];
-export const BUILDABLE = BTYPES.filter((t) => !['res', 'com', 'ind', 'hall'].includes(t));
+export const BUILDABLE = BTYPES.filter((t) => !['res', 'com', 'ind', 'hall', 'cabin'].includes(t));
 export const RES_NAMES = ['Maison', 'Immeuble', 'Tour d’habitation'];
 export const COM_NAMES = ['Boutique', 'Galerie marchande', 'Immeuble de bureaux'];
 export const IND_NAMES = ['Atelier', 'Usine', 'Complexe industriel'];
@@ -330,6 +411,54 @@ export const POLICIES: Record<string, PolicyDef> = {
     perCap: 0.2,
     vec: { social: 20, liberty: 20 },
   },
+  snowplows: {
+    name: 'Déneigement des rues',
+    desc: 'Des chasse-neige sortent dès les premiers flocons : trois fois moins d’accidents.',
+    perCap: 0.4,
+    vec: { social: 15, security: 10 },
+  },
+  hunting: {
+    name: 'Chasse autorisée',
+    desc: 'Du gibier pour les chasseurs, moins de sangliers en ville, des hardes réduites.',
+    perCap: 0,
+    vec: { tradition: 35, eco: -50 },
+  },
+  firebans: {
+    name: 'Feux interdits en été',
+    desc: 'Deux fois moins de départs de feu en forêt.',
+    perCap: 0.1,
+    vec: { eco: 30, liberty: -15 },
+  },
+  rentCap: {
+    name: 'Encadrement des loyers',
+    desc: 'Les loyers restent abordables, mais les promoteurs bâtissent moins.',
+    perCap: 0.1,
+    vec: { social: 45, liberty: -30 },
+  },
+  socialHousing: {
+    name: 'Logements sociaux',
+    desc: 'Quatre logements neufs sur dix ont un loyer plafonné.',
+    perCap: 0.9,
+    vec: { social: 55, tradition: -10 },
+  },
+  minWage: {
+    name: 'Salaire minimum municipal',
+    desc: 'Personne ne gagne moins de 95 € par jour. Les petits commerces souffrent.',
+    perCap: 0,
+    vec: { social: 50, liberty: -20 },
+  },
+  wealthTax: {
+    name: 'Impôt sur la fortune',
+    desc: 'Réduit les écarts et remplit les caisses. Certains riches s’en vont.',
+    perCap: 0,
+    vec: { social: 45, liberty: -35 },
+  },
+  injection: {
+    name: 'Aide au sevrage',
+    desc: 'Les toxicomanes décrochent plus vite, les dealers perdent des clients.',
+    perCap: 0.5,
+    vec: { social: 45, tradition: -30 },
+  },
 };
 
 export interface SchoolDef {
@@ -432,6 +561,10 @@ export const HOBBIES = [
   'peinture',
   'fitness',
   'bricolage',
+  'chasse',
+  'photo animalière',
+  'astronomie',
+  'vélo',
 ];
 /** Favourite place of each hobby (same order as HOBBIES). */
 export const HOBBY_PLACE: (BType | 'home')[] = [
@@ -447,6 +580,10 @@ export const HOBBY_PLACE: (BType | 'home')[] = [
   'culture',
   'stadium',
   'home',
+  'park',
+  'reserve',
+  'home',
+  'park',
 ];
 
 export const EDU = ['Sans diplôme', 'Formation de base', 'Bac', 'Université'];
@@ -468,6 +605,12 @@ export const ACTS: Record<string, string> = {
   arrive: 'Emménage',
   brawl: 'Se bat',
   shelter: 'S’abrite',
+  hunt: 'Chasse',
+  forage: 'Cueille en forêt',
+  wander: 'Marche seul·e dans la nature',
+  deal: 'Vend de la drogue',
+  heist: 'Prépare un braquage',
+  rehab: 'Suit une cure',
 };
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'heatwave' | 'fog';
 
@@ -526,6 +669,27 @@ export const TECHS: Record<string, TechDef> = {
   },
   assistant: { name: 'Assistant municipal', desc: 'Le bras droit gouverne nettement mieux.', cost: 1000, year: 2055 },
   fusion: { name: 'Fusion compacte', desc: 'Débloque le réacteur à fusion.', cost: 1800, year: 2070 },
+  solarRoofs: {
+    name: 'Tuiles solaires',
+    desc: 'Les logements produisent la moitié de leur courant. Les toits changent.',
+    cost: 300,
+    year: 2034,
+  },
+  vertical: { name: 'Agriculture verticale', desc: 'Débloque la ferme verticale.', cost: 450, year: 2038 },
+  sorting: { name: 'Tri optique', desc: 'Débloque le centre de recyclage.', cost: 400, year: 2036 },
+  autonomous: {
+    name: 'Voitures autonomes',
+    desc: 'Cinq fois moins d’accidents, circulation plus fluide.',
+    cost: 900,
+    year: 2050,
+  },
+  robotics: { name: 'Robotique souple', desc: 'Les usines produisent 50 % de plus.', cost: 850, year: 2052 },
+  sentinel: {
+    name: 'Forêt connectée',
+    desc: 'Les feux sont repérés dès la première fumée : secours deux fois plus rapides.',
+    cost: 550,
+    year: 2042,
+  },
 };
 
 // --- Army ---
@@ -625,15 +789,6 @@ export const STANCES = {
 export type Stance = keyof typeof STANCES;
 
 // --- Life of a former mayor ---
-export const EXILE_JOBS: Record<string, { name: string; desc: string }> = {
-  association: {
-    name: 'Responsable associatif',
-    desc: 'On vous connaît vite dans le quartier : implantation accélérée.',
-  },
-  journalist: { name: 'Journaliste', desc: 'Vous fouillez les dossiers du maire et le fragilisez.' },
-  entrepreneur: { name: 'Entrepreneur', desc: 'Vous amassez de quoi financer une campagne d’affichage.' },
-  advisor: { name: 'Conseiller politique', desc: 'Votre réputation personnelle se rétablit.' },
-};
 /** Minimum local roots to run for office, and to launch a petition. */
 export const ANCHOR_RUN = 25,
   ANCHOR_PETITION = 45,

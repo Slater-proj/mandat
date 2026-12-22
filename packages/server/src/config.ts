@@ -21,6 +21,8 @@ export const CONFIG = {
   llmUrl: process.env.LLM_URL ?? '',
   llmModel: process.env.LLM_MODEL || 'qwen2.5:1.5b',
   llmTimeout: Math.max(2, num('LLM_TIMEOUT_SECONDS', 20)),
+  /** Players connected at the same time. Administrators always get in. */
+  maxPlayers: Math.max(1, num('MAX_PLAYERS', 40)),
   registration: (process.env.REGISTRATION ?? 'open') !== 'closed',
 };
 export const adminPath = () =>

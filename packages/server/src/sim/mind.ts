@@ -3,15 +3,31 @@
  * At the end of each activity, a citizen scores every option from their needs, character, the hour, the weather, distance
  * and the political situation, then chooses. The three best scores are kept and visible in the game.
  */
-import { ADULT, type BType, BUILDINGS, cx, cy, HOBBY_PLACE, TICKS_PER_HOUR, type TripDTO } from '@mandat/shared';
+import {
+  ADULT,
+  type BType,
+  BUILDINGS,
+  cx,
+  cy,
+  HOBBIES,
+  HOBBY_PLACE,
+  SHIFTS,
+  TICKS_PER_DAY,
+  TICKS_PER_HOUR,
+  type TripDTO,
+} from '@mandat/shared';
 import { actIndex, advice, OUT, perceive, reflect } from './brain.ts';
-import { befriend, remember } from './people.ts';
+import { shoot } from './fauna.ts';
+import { crash, crashRisk } from './hazards.ts';
+import { climb, DRIVE, sell } from './lives.ts';
+import { befriend, mark, remember } from './people.ts';
 import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
 import type { Act, Agent, Building, City, World } from './world.ts';
 
 type Opt = [Act, number, Building | null, number]; // activity, score, place, duration in hours
 const H = TICKS_PER_HOUR;
+const HUNTING = HOBBIES.indexOf('chasse');
 
 function nearest(w: World, a: Agent, list: Building[], ok?: (b: Building) => boolean): Building | null {
   const from = w.buildings.get(a.at) ?? w.buildings.get(a.home);
@@ -74,16 +90,18 @@ export function decide(w: World, a: Agent) {
   if (a.job && a.workDay !== cal.day) {
     const b = w.buildings.get(a.job);
     if (b) {
-      const night =
-        (b.type === 'police' || b.type === 'clinic' || b.type === 'fire' || b.type === 'prison') && a.id % 3 === 0;
-      const start = night ? 20 : 7 + (a.id % 3),
-        off = cal.weekend && (b.type === 'ind' || b.type === 'hall' || b.type === 'school' || b.type === 'univ');
+      // Everyone keeps the hours of their trade, give or take an hour.
+      const start = SHIFTS[a.shift] + (a.id % 3) * 0.5 - 0.5,
+        off =
+          cal.weekend &&
+          a.shift !== 'night' &&
+          (b.type === 'ind' || b.type === 'hall' || b.type === 'school' || b.type === 'univ');
       if (!off && h >= start - 1 && h <= start + 3)
         o.push([
           'work',
           72 + a.tr.con * 0.35 - (n.health < 30 ? 60 : 0) - (c.boost < -20 ? 10 : 0),
           b,
-          night ? 8 : clamp(start + 8.5 - h, 4, 9),
+          clamp(start + 8.5 - h, 4, 9),
         ]);
     }
   }
@@ -143,6 +161,21 @@ export function decide(w: World, a: Agent) {
         1.5,
       ]);
   }
+  if (a.way) outdoors(w, a, o, h, home);
+  else if (a.hobby === HUNTING && c.policies.includes('hunting') && h > 6 && h < 19)
+    o.push(['hunt', gap(n.fun) * 0.8 + 14, home, 3]);
+  if (a.addict > 25 && h > 8 && h < 19) {
+    const k = w.of(a.city, 'clinic').find((b) => b.on && b.mode === 2);
+    if (k || c.policies.includes('injection'))
+      o.push(['rehab', a.addict * 0.55, k ?? nearest(w, a, w.of(a.city, 'clinic')) ?? home, 2]);
+  }
+  if (a.crook === 2 || a.crook === 4)
+    if (h >= 17 || h < 3)
+      o.push(['deal', 46 + a.tr.amb * 0.3, nearest(w, a, w.of(a.city, r.chance(0.5) ? 'park' : 'com')), 2.5]);
+  if (a.crook === 3 && isNight(h) && (c.cool.heist ?? 0) <= w.day) {
+    const bank = w.of(a.city, 'com').find((b) => b.lv === 3 && b.on);
+    if (bank && r.chance(0.04 * w.opts.crime)) o.push(['heist', 110, bank, 2]);
+  }
   if (c.alert > w.tick) {
     // Sirens: everyone runs for shelter, except hotheads.
     const b = nearest(w, a, w.of(a.city, 'bunker'));
@@ -151,9 +184,10 @@ export function decide(w: World, a: Agent) {
   // The city's network and personal habits nuance raw needs.
   const f = perceive(w, a, c, h, cal.weekend);
   advice(c.brain, f, a, tip);
+  const drive = a.goal ? DRIVE[a.goal] : undefined;
   for (const q of o) {
     const k = actIndex(q[0]);
-    q[1] += r.range(0, 9) + (k >= 0 ? tip[k] : 0);
+    q[1] += r.range(0, 9) + (k >= 0 ? tip[k] : 0) + (drive?.[q[0]] ?? 0);
   } // and a touch of the unexpected
   o.sort((p, q) => q[1] - p[1]);
   a.why = o.slice(0, 3).map((q) => [q[0], Math.round(q[1])]);
@@ -161,6 +195,14 @@ export function decide(w: World, a: Agent) {
   go(w, a, o[0][0], o[0][2], o[0][3]);
 }
 
+/** Days of those who live in the woods: no office hours, but game, berries and long walks. */
+function outdoors(w: World, a: Agent, o: Opt[], h: number, home: Building | null) {
+  if (h < 5 || h > 21) return;
+  const n = a.need;
+  o.push(['wander', (100 - n.fun) * 0.6 + 26, home, w.rng.range(1.5, 4)]);
+  o.push(['forage', (100 - n.food) * 0.7 + (a.way === 'forager' ? 26 : 10) - (w.cal.season === 0 ? 14 : 0), home, 2.5]);
+  if (a.way === 'hunter') o.push(['hunt', (100 - n.food) * 0.6 + 30, home, 3.5]);
+}
 /** Starts the trip (car, bus or on foot), then the activity. */
 export function go(w: World, a: Agent, act: Act, place: Building | null, hours: number, fromCell = -1) {
   a.act = act;
@@ -193,6 +235,12 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
       if (jam > 0.9 && w.rng.chance(0.05)) {
         a.need.fun = clamp(a.need.fun - 6);
         if (w.rng.chance(0.1)) remember(w, a, 'Encore coincé·e dans les bouchons', -8);
+      }
+      if (m === 1 && fromCell < 0 && w.rng.chance(crashRisk(w, c))) {
+        crash(w, a, c, path[path.length >> 1]);
+        place = null;
+        hours = 3;
+        travel = Math.max(1, travel >> 1);
       }
       const t: TripDTO = { i: a.id, m, p: RoadNet.corners(path), s: w.tick, d: travel, c: a.city };
       w.trips.set(a.id, t);
@@ -237,7 +285,8 @@ export function complete(w: World, a: Agent) {
       break;
     }
     case 'work':
-      a.workDay = w.cal.day;
+      // The day counted is the one the shift began on, so that night workers can come back the next evening.
+      a.workDay = Math.floor(a.since / TICKS_PER_DAY);
       a.lr += Math.min(0.4, a.wage / 420);
       meet(w, a, 0.4);
       n.social = clamp(n.social + 14);
@@ -300,6 +349,40 @@ export function complete(w: World, a: Agent) {
     case 'crime':
       doCrime(w, a, c, b);
       break;
+    case 'wander':
+      n.fun = clamp(n.fun + 50);
+      n.social = clamp(n.social + 22); // the forest is company enough
+      n.health = clamp(n.health + 2);
+      break;
+    case 'forage':
+      n.food = clamp(n.food + 48);
+      n.fun = clamp(n.fun + 14);
+      a.money += r.int(0, 14);
+      break;
+    case 'hunt': {
+      n.fun = clamp(n.fun + 34);
+      const home = w.buildings.get(a.home),
+        game = home ? shoot(w, home.x, home.y, a.way ? 24 : 40) : null;
+      if (game) {
+        n.food = clamp(n.food + 70);
+        a.money += game === 'rabbit' ? 12 : 45;
+        if (r.chance(0.08)) remember(w, a, 'Une belle prise en forêt', 9);
+      } else n.food = clamp(n.food + 18);
+      break;
+    }
+    case 'deal':
+      sell(w, c, a);
+      climb(w, a);
+      if (b && r.chance(0.02 + w.cover.police[w.cellOf(b)] * 0.0006)) arrest(w, a, c, 'trafic de drogue');
+      break;
+    case 'heist':
+      heist(w, a, c, b);
+      break;
+    case 'rehab':
+      a.addict = clamp(a.addict - 7);
+      n.social = clamp(n.social + 12);
+      n.health = clamp(n.health + 4);
+      break;
   }
 }
 function study(_w: World, a: Agent, c: City) {
@@ -350,10 +433,39 @@ function meet(w: World, a: Agent, p: number) {
   ) {
     a.partner = o.id;
     o.partner = a.id;
+    mark(w, a, `En couple avec ${w.name(o)}`);
+    mark(w, o, `En couple avec ${w.name(a)}`);
     remember(w, a, `S’est mis·e en couple avec ${w.name(o)}`, 28);
     remember(w, o, `S’est mis·e en couple avec ${w.name(a)}`, 28);
     if (w.rng.chance(0.15)) w.say(a.city, 'life', `${w.name(a)} et ${w.name(o)} se marient`, { who: a.id });
   }
+}
+/** Once or twice a year in the whole region, someone tries the coup of a lifetime. */
+function heist(w: World, a: Agent, c: City, b?: Building) {
+  if (!b || (c.cool.heist ?? 0) > w.day) return;
+  c.cool.heist = w.day + 20;
+  a.deeds += 5;
+  c.crimes += 4;
+  w.danger[w.cellOf(b)] = 100;
+  if (w.rng.chance(0.4 + w.cover.police[w.cellOf(b)] * 0.004)) {
+    w.say(c.id, 'crime', `Braquage déjoué à ${c.name} : ${w.name(a)} pris·e sur le fait`, {
+      x: b.x,
+      y: b.y,
+      who: a.id,
+      big: true,
+    });
+    arrest(w, a, c, 'braquage');
+    return;
+  }
+  const loot = w.rng.int(3000, 9000);
+  a.money += loot;
+  b.cash -= 900;
+  mark(w, a, `A réussi un braquage de ${loot.toLocaleString('fr-FR')} €`);
+  w.say(c.id, 'crime', `Braquage à ${c.name} : ${loot.toLocaleString('fr-FR')} € envolés`, {
+    x: b.x,
+    y: b.y,
+    big: true,
+  });
 }
 function doCrime(w: World, a: Agent, c: City, b?: Building) {
   const i = b ? w.cellOf(b) : 0,
@@ -361,6 +473,8 @@ function doCrime(w: World, a: Agent, c: City, b?: Building) {
     gain = w.rng.int(40, 260);
   a.money += gain;
   a.lr += gain / 1500;
+  a.deeds++;
+  climb(w, a);
   c.crimes++;
   w.danger[i] = Math.min(100, w.danger[i] + 14);
   if (b?.type === 'com') b.cash -= gain;
@@ -381,8 +495,9 @@ export function arrest(w: World, a: Agent, c: City, why: string) {
   a.record++;
   a.lr -= 0.5;
   if (c.prisoners < c.prisonCap) {
-    a.jail = w.day + 6 + a.record * 5;
+    a.jail = w.day + Math.round((6 + a.record * 5) * (w.of(c.id, 'courthouse').some((b) => b.on) ? 1.3 : 1));
     c.prisoners++;
+    mark(w, a, `Condamné·e à la prison pour ${why}`);
     remember(w, a, `Condamné·e pour ${why}`, -30);
     if (w.rng.chance(0.35)) w.say(c.id, 'crime', `${w.name(a)} écroué·e pour ${why}`, { who: a.id });
   } else remember(w, a, `Arrêté·e puis relâché·e faute de place en prison`, 4);

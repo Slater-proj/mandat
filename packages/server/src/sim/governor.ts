@@ -2,7 +2,20 @@
  * Autonomous mayor: runs neighbouring cities, and acts as the deputy when the player is away.
  * It sees the same data as the player and acts through the same commands.
  */
-import { type BType, BUILDINGS, CELLS, COST, cx, cy, idx, inMap, MAP, POLICIES, WATER } from '@mandat/shared';
+import {
+  type BType,
+  BUILDINGS,
+  CELLS,
+  COST,
+  cx,
+  cy,
+  idx,
+  inMap,
+  isTunable,
+  MAP,
+  POLICIES,
+  WATER,
+} from '@mandat/shared';
 import { annex, apply, siteIssue } from './commands.ts';
 import { rel } from './crises.ts';
 import { knows } from './progress.ts';
@@ -23,10 +36,17 @@ export function govern(w: World, c: City, plan: Plan) {
   const { persona: p } = plan,
     r = w.rng;
   // A less competent ruler lets days slip by.
-  if (!r.chance(0.45 + p.skill / 180)) return;
+  if (!r.chance((0.45 + p.skill / 180) * (c.player ? 1 : Math.min(1.4, w.opts.rivals)))) return;
   if (!c.linked && !connect(w, c)) return;
   military(w, c, p, (t) => place(w, c, t, plan), !!plan.military);
-  if (c.power[0] < c.power[1] * 1.25 + 45) {
+  // Plants still under construction count: no point in ordering the same one every morning.
+  const coming = (u: 'power' | 'water') => {
+    let s = 0;
+    for (const b of w.buildings.values())
+      if (b.city === c.id && b.ready > w.tick) s += Math.max(0, BUILDINGS[b.type][u]) * (b.type === 'wind' ? 0.8 : 1);
+    return s;
+  };
+  if (c.power[0] + coming('power') < c.power[1] * 1.25 + 45) {
     const t: BType =
       knows(c, 'fusion') && c.money > 45000
         ? 'fusion'
@@ -39,7 +59,7 @@ export function govern(w: World, c: City, plan: Plan) {
             : 'wind';
     place(w, c, t, plan);
   }
-  if (c.water[0] < c.water[1] * 1.25 + 30) place(w, c, 'water', plan);
+  if (c.water[0] + coming('water') < c.water[1] * 1.25 + 30) place(w, c, 'water', plan);
   const n = (t: BType) => has(w, c, t),
     P = c.pop,
     want: [BType, number][] = [
@@ -51,12 +71,24 @@ export function govern(w: World, c: City, plan: Plan) {
       ['culture', P / 420 + (P > 110 ? 0.4 : 0)],
       ['temple', P / 500 + (P > 90 ? 0.3 : 0) + p.tradition / 200],
       ['bus', P / 480 + (P > 160 ? 0.3 : 0) + p.eco / 250],
-      ['prison', P > 220 && c.crime > 14 ? 0.6 + c.prisoners / 45 : 0],
+      ['prison', P > 320 ? 0.7 + (c.prisoners + c.crime) / 60 : 0],
       ['univ', P > 260 ? 0.6 + P / 1500 : 0],
       ['stadium', P > 240 ? 0.6 + P / 1400 : 0],
       ['mine', P > 160 ? 1.2 - p.eco / 120 : 0],
       ['port', P > 200 ? 1.2 : 0],
       ['airport', P > 480 ? 1.1 : 0],
+      ['farm', P > 55 ? P / 260 + 0.45 : 0],
+      ['dump', P > 100 ? Math.max(P / 480 + 0.4, n('dump') + clamp(c.waste / P - 1.2, 0, 1)) : 0],
+      ['lumber', P > 90 ? 1.1 - p.eco / 200 : 0],
+      ['quarry', P > 160 ? 1.05 - p.eco / 200 : 0],
+      ['market', P > 180 ? P / 900 + 0.4 : 0],
+      ['depot', P > 260 ? 0.8 : 0],
+      ['hospital', P > 420 ? 0.5 + P / 1600 : 0],
+      ['courthouse', P > 340 ? 0.5 + c.crime / 80 + p.honest / 400 : 0],
+      ['rescue', P > 300 ? 0.55 + p.eco / 300 + (w.flames.size ? 0.4 : 0) : 0],
+      ['reserve', P > 200 && p.eco > 10 ? 0.8 : 0],
+      ['recycler', knows(c, 'sorting') && P > 500 ? 0.9 : 0],
+      ['vfarm', knows(c, 'vertical') && P > 500 ? 0.8 : 0],
     ];
   // Experience: a facility that made people happy here is requested earlier next time.
   for (const q of want) q[1] *= c.lessons[q[0]] ?? 1;
@@ -64,7 +96,7 @@ export function govern(w: World, c: City, plan: Plan) {
   for (const [t, q] of want)
     if (
       q - n(t) >= 0.5 &&
-      BUILDINGS[t].cat === 'economy' &&
+      (BUILDINGS[t].cat === 'economy' || t === 'prison' || t === 'univ') &&
       c.money > 2500 &&
       c.money <= BUILDINGS[t].cost + plan.reserve &&
       w.rng.chance(0.6)
@@ -74,6 +106,7 @@ export function govern(w: World, c: City, plan: Plan) {
       place(w, c, t, plan);
       break;
     }
+  if (r.chance(0.08)) tuneBuildings(w, c, p);
   // Extend the city when lots run short.
   const lots = [0, 0, 0];
   for (let i = 0; i < CELLS; i++) if (w.owner[i] === c.id + 1 && w.zone[i] && !w.at[i]) lots[w.zone[i] - 1]++;
@@ -99,6 +132,11 @@ export function govern(w: World, c: City, plan: Plan) {
         let s = 0;
         for (const k in d.vec)
           s += ((d.vec as Record<string, number>)[k] * (p as unknown as Record<string, number>)[k]) / 100;
+        if (id === 'rentCap' || id === 'socialHousing') s += (c.realty.index - 1.2) * 14;
+        if (id === 'minWage' || id === 'wealthTax') s += (c.gini - 0.5) * 60;
+        if (id === 'injection') s += c.society.addicts * 1.2;
+        if (id === 'snowplows' && w.cal.season === 0) s += 14;
+        if (id === 'firebans' && w.flames.size) s += 12;
         if (id === 'antimafia') s += (c.mafia.power * p.honest) / 90;
         if (id === 'mediators') s += c.gangs.length * 9;
         return [id, s] as [string, number];
@@ -154,6 +192,23 @@ export function govern(w: World, c: City, plan: Plan) {
       rel(w, c, o.id, r.range(-7, near ? 5 : 8));
     }
   }
+}
+/** Runs public buildings according to convictions and to the state of the treasury. */
+function tuneBuildings(w: World, c: City, p: Persona) {
+  const l = [...w.buildings.values()].filter((b) => b.city === c.id && !b.dead && isTunable(b.type));
+  if (!l.length) return;
+  const b = w.rng.pick(l),
+    fund = c.money < 2000 ? 0 : c.money > 40000 && p.social > 10 ? 2 : 1;
+  let mode = b.mode;
+  if (b.type === 'police') mode = p.security > 40 ? 2 : p.liberty > 20 ? 1 : 0;
+  else if (b.type === 'coal') mode = p.eco > 20 && c.money > 15000 ? 2 : 0;
+  else if (b.type === 'clinic')
+    mode = c.society.addicts > 12 && l.filter((q) => q.type === 'clinic').length > 1 ? 2 : p.social > 45 ? 1 : 0;
+  else if (b.type === 'prison') mode = p.social > 15 ? 1 : 0;
+  else if (b.type === 'farm') mode = p.eco > 35 ? 2 : p.eco < -35 ? 1 : 0;
+  else if (b.type === 'lumber') mode = p.eco > 45 ? 2 : 0;
+  else if (b.type === 'univ') mode = p.tradition < 0 ? 1 : 0;
+  if (mode !== b.mode || fund !== b.fund) apply(w, c, { k: 'tune', id: b.id, mode, fund });
 }
 const net = (c: City) =>
   Object.values(c.income).reduce((a, b) => a + b, 0) - Object.values(c.expense).reduce((a, b) => a + b, 0);
@@ -216,7 +271,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number }): b
   const comp = w.roads.components(),
     hall = w.of(c.id, 'hall')[0],
     main = hall?.road >= 0 ? comp[hall.road] : 0,
-    dirty = d.pollution > 9,
+    dirty = d.pollution > 2.5 || t === 'farm' || t === 'lumber' || t === 'depot',
     lay = d.service ? w.cover[d.service] : null,
     R = 46;
   let best = -1e9,
@@ -227,7 +282,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number }): b
       if (w.owner[idx(x, y)] !== c.id + 1) continue;
       const f = w.footprint(x, y, d.size);
       if (f.some((i) => w.owner[i] !== c.id + 1 || w.at[i] || w.road[i] || w.wall[i] || w.height[i] < WATER)) continue;
-      if ((d.shore || d.minH) && siteIssue(w, c, t, x, y)) continue;
+      if ((d.shore || d.minH || t === 'lumber') && siteIssue(w, c, t, x, y)) continue;
       const h = f.map((i) => w.height[i]);
       if (Math.max(...h) - Math.min(...h) > 2) continue;
       const rd = w.roadBeside(x, y, d.size);
@@ -242,7 +297,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number }): b
               ? Math.min(dist, 14)
               : -dist * (lay ? 0.7 : 1);
       if (lay) s -= lay[idx(x, y)] * 0.55;
-      s -= f.filter((i) => w.zone[i] === 1).length * 1.5;
+      s -= f.filter((i) => w.zone[i]).length * 6;
       s += w.rng.range(0, 6);
       if (s > best) {
         best = s;
@@ -250,7 +305,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number }): b
         by = y;
       }
     }
-  if (bx < 0 && (d.shore || d.minH)) {
+  if (bx < 0 && (d.shore || d.minH || t === 'lumber')) {
     c.lessons[t] = 0.6;
     return false;
   }

@@ -177,6 +177,7 @@ function vote(w: World, c: City) {
   for (const a of w.people(c.id))
     if (w.age(a) >= ADULT && !a.jail && w.rng.chance(0.55 + Math.abs(a.trust - 50) * 0.008)) {
       const k = choice(w, c, a, 7);
+      a.ballot = `${k.name} (${w.cal.year})`;
       n.set(k, (n.get(k) ?? 0) + 1);
       t++;
     }
@@ -225,6 +226,7 @@ export function install(w: World, c: City, player: number, agent: number, promis
       w.say(o.id, 'politics', `${p.name} quitte ${o.name} : ${o.mayorName} assure la suite`, { big: true });
     }
     p.city = c.id;
+    p.mode = 'mayor';
     p.home = c.id;
     p.anchor[c.id] = 100;
     p.terms++;

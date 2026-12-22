@@ -4,15 +4,23 @@ import { dailyCity, family, maps, stats, utilities } from './city.ts';
 import { contractsDaily } from './contracts.ts';
 import { crimeDaily, MAFIAS } from './crime.ts';
 import { crisesDaily } from './crises.ts';
+import { directorDaily } from './director.ts';
 import { exileDaily } from './exile.ts';
+import { faunaDaily, faunaTick, seedFauna } from './fauna.ts';
+import { filesDaily } from './files.ts';
+import { floraDaily } from './flora.ts';
 import { connect, deputyPlan, expand, govern, place } from './governor.ts';
+import { hazardsDaily, hazardsTick } from './hazards.ts';
+import { livesDaily, seedHermits } from './lives.ts';
 import { complete, decide } from './mind.ts';
-import { forestDaily, weatherHourly } from './nature.ts';
+import { weatherHourly } from './nature.ts';
 import { makeAgent } from './people.ts';
 import { install, newDeputy, personaOf, politicsDaily } from './politics.ts';
 import { progressDaily } from './progress.ts';
+import { treatiesDaily } from './treaties.ts';
 import { warDaily, warTick } from './war.ts';
-import { type City, cityV2, World } from './world.ts';
+import { derelictDaily, marketDaily } from './works.ts';
+import { type City, cityV2, cityV3, World } from './world.ts';
 
 const NAMES = [
   'Valmont',
@@ -114,6 +122,7 @@ export function createWorld(seed: number): World {
       buzz: 0,
       axis: { bx: r.int(6, 8), by: r.pick([3, 3, 4]) },
       ...cityV2(w.sites.length, i),
+      ...cityV3(),
     };
     {
       const q = c.persona;
@@ -127,6 +136,7 @@ export function createWorld(seed: number): World {
     for (let k = 0; k < CELLS; k++) if (Math.hypot(cx(k) - s.x, cy(k) - s.y) < 15) w.owner[k] = i + 1;
     if (i) found(w, c, c.name);
   });
+  seedFauna(w);
   utilities(w);
   maps(w);
   return w;
@@ -158,8 +168,11 @@ export function found(w: World, c: City, name: string, player = 0) {
     w.setRoad(i, 2);
   }
   for (const i of w.footprint(x + 1, y + 1, 2)) w.height[i] = Math.max(4, w.height[i]);
-  w.addBuilding(c.id, 'hall', x + 1, y + 1);
-  if (player) return;
+  w.addBuilding(c.id, 'hall', x + 1, y + 1).ready = 0;
+  if (player) {
+    seedHermits(w, c, (age) => makeAgent(w, c.id, age), 1);
+    return;
+  }
   connect(w, c);
   for (const z of [0, 2, 1, 0]) expand(w, c, z);
   place(w, c, 'wind', { reserve: 0 });
@@ -169,6 +182,9 @@ export function found(w: World, c: City, name: string, player = 0) {
   m.edu = 3;
   install(w, c, 0, m.id, []);
   newDeputy(w, c);
+  seedHermits(w, c, (age) => makeAgent(w, c.id, age), 2);
+  // The first buildings were ready before the game began.
+  for (const b of w.buildings.values()) if (b.city === c.id) b.ready = 0;
 }
 
 export function step(w: World, o: EngineOpts) {
@@ -182,12 +198,20 @@ export function step(w: World, o: EngineOpts) {
       if (w.agents.has(a.id)) decide(w, a);
     }
   warTick(w);
+  faunaTick(w);
+  hazardsTick(w);
   if (w.tick % (TICKS_PER_HOUR * 3) === 0) utilities(w);
   if (w.tick % TICKS_PER_DAY === 0) daily(w, o);
 }
 function daily(w: World, o: EngineOpts) {
   maps(w);
-  forestDaily(w);
+  floraDaily(w);
+  faunaDaily(w);
+  hazardsDaily(w);
+  marketDaily(w);
+  derelictDaily(w);
+  treatiesDaily(w);
+  directorDaily(w);
   contractsDaily(w);
   warDaily(w);
   exileDaily(w);
@@ -197,10 +221,14 @@ function daily(w: World, o: EngineOpts) {
     if (m && !c.player) c.persona = personaOf(m);
     if (c.player && !w.agents.has(c.deputy.agent) && c.pop > 20) newDeputy(w, c);
     dailyCity(w, c);
+    livesDaily(w, c);
     crimeDaily(w, c);
     crisesDaily(w, c);
     politicsDaily(w, c);
     progressDaily(w, c);
+    filesDaily(w, c);
+    // A god living here builds by hand: the NPC mayor only steps in when they are away.
+    if (!c.player && o.present(c)) continue;
     if (!c.player) govern(w, c, { persona: c.persona, reserve: 1500, taxes: true, policies: true, military: true });
     else {
       const here = o.present(c),

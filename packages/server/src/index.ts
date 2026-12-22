@@ -86,6 +86,7 @@ process.on('SIGTERM', stop);
 process.on('SIGINT', stop);
 
 await game.init();
+game.console = (line) => run(game, line, stop);
 adminServer(game, stop);
 server.listen(CONFIG.port, CONFIG.host, () => log(`MANDAT est ouvert sur http://localhost:${CONFIG.port}`));
 if (process.stdin.isTTY)

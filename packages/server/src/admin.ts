@@ -3,12 +3,21 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
-import { calendar } from '@mandat/shared';
+import {
+  calendar,
+  MODES_OF_PLAY,
+  OPTION_KEYS,
+  OPTIONS,
+  type OptionKey,
+  type PlayMode,
+  type Weather,
+} from '@mandat/shared';
 import { adminPath, CONFIG } from './config.ts';
 import type { Game } from './game.ts';
 import { brawl } from './sim/crime.ts';
 import { CRISES, openCrisis } from './sim/crises.ts';
-import { ignite } from './sim/nature.ts';
+import { exile } from './sim/exile.ts';
+import { ignite, igniteTree, quake, storm } from './sim/hazards.ts';
 import { impeach } from './sim/politics.ts';
 import { atWar, boom, declareWar, endWar } from './sim/war.ts';
 import * as store from './store.ts';
@@ -24,17 +33,47 @@ export const HELP = `Commandes :
   pause | resume             fige / relance le monde
   say <message>              message à tous les joueurs
   kick <joueur>              déconnecte un joueur
+  ban <joueur> [jours] [raison]  exclut un joueur (0 jour : définitif)
+  unban <joueur> | bans      lève une exclusion / liste les exclusions
+  mute <joueur> | unmute <joueur>  coupe ou rend la parole
+  whitelist on|off|add|remove|list [joueur]  liste d'invités
+  admin <joueur> on|off      donne ou retire les droits d'administration
+  mode <joueur> <mayor|citizen|watch|god>  change le rôle d'un joueur
+  delete <joueur> --oui      supprime définitivement un joueur
+  motd <message>             message d'accueil (vide : aucun)
+  options | option <clé> <valeur>  réglages du monde (villes, habitants, nature, événements)
+  weather <type> [heures]    impose le temps (clear, cloudy, rain, storm, snow, heatwave, fog)
+  log [n]                    dernières actions d'administration
   passwd <joueur> <mdp>      change un mot de passe
   money <n°ville> <montant>  crédite une ville
-  event <n°ville> <clé>      déclenche un événement (${Object.keys(CRISES).join(', ')}, incendie, rixe, bombe, paix)
+  event <n°ville> <clé>      déclenche un événement (${Object.keys(CRISES).join(', ')}, incendie, foret, seisme, tempete, crue, rixe, bombe, paix)
   destituer <n°ville>  met fin au mandat du maire
   guerre <n°attaquant> <n°défenseur>  déclenche une guerre
   new [graine] --oui         repart d'un monde neuf (sauvegarde l'ancien)
-  stop                       sauvegarde et arrête le serveur`;
+  stop [minutes]             prévient les joueurs, sauvegarde et arrête le serveur`;
 
+const kick = (g: Game, name: string, why: string) => {
+  let n = 0;
+  for (const c of g.clients)
+    if (c.player?.name.toLowerCase() === name.toLowerCase()) {
+      c.ws.close(4000, why);
+      n++;
+    }
+  return n;
+};
 export async function run(g: Game, line: string, stop: () => void): Promise<string> {
   const [cmd, ...a] = line.trim().split(/\s+/),
     w = g.world,
+    /** Takes the player's name off the front of the arguments. Names may contain spaces. */
+    player = () => {
+      for (let n = a.length; n > 0; n--) {
+        const p = w.players.find((q) => q.name.toLowerCase() === a.slice(0, n).join(' ').toLowerCase());
+        if (!p) continue;
+        a.splice(0, n);
+        return p;
+      }
+      throw new Error('Joueur inconnu (voir players)');
+    },
     city = () => {
       const c = w.cities[Number(a[0])];
       if (!c?.founded) throw new Error('Ville inconnue (voir status)');
@@ -104,13 +143,7 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
       g.say(a.join(' ').slice(0, 200));
       return 'Envoyé';
     case 'kick': {
-      let n = 0;
-      for (const c of g.clients)
-        if (c.player?.name.toLowerCase() === a.join(' ').toLowerCase()) {
-          c.ws.close(4000, 'Déconnecté par l’administrateur');
-          n++;
-        }
-      return `${n} connexion(s) fermée(s)`;
+      return `${kick(g, a.join(' '), 'Déconnecté par l’administrateur')} connexion(s) fermée(s)`;
     }
     case 'passwd': {
       const pw = a.pop() ?? '',
@@ -142,11 +175,22 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
         if (!b.length) throw new Error('Rien à viser');
         const t = w.rng.pick(b);
         boom(w, t.x + 0.5, t.y + 0.5, 2, 60);
-      } else if (a[1] === 'peace') {
+      } else if (a[1] === 'seisme') quake(w, c.x, c.y);
+      else if (a[1] === 'tempete') storm(w);
+      else if (a[1] === 'crue') {
+        w.wet = 100;
+        w.flood = 1;
+      } else if (a[1] === 'foret') {
+        const near = [...w.tree.keys()].filter(
+          (i) => w.tree[i] && Math.hypot((i % 160) - c.x, ((i / 160) | 0) - c.y) < 40,
+        );
+        if (!near.length) throw new Error('Aucun arbre à proximité');
+        for (let k = 0; k < 6; k++) igniteTree(w, w.rng.pick(near));
+      } else if (a[1] === 'paix') {
         const k = atWar(w, c.id);
         if (!k) throw new Error('Aucune guerre');
         endWar(w, k, -1, 'décision de l’administrateur');
-      } else if (CRISES[a[1]] && a[1] !== 'ultimatum' && a[1] !== 'peace') openCrisis(w, c, a[1]);
+      } else if (CRISES[a[1]] && a[1] !== 'ultimatum') openCrisis(w, c, a[1]);
       else throw new Error('Événement inconnu');
       return 'Déclenché';
     }
@@ -155,7 +199,7 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
       impeach(w, c, 'décision de l’administrateur');
       return `Le maire de ${c.name} est destitué`;
     }
-    case 'war': {
+    case 'guerre': {
       const c = city(),
         o = w.cities[Number(a[1])];
       if (!o?.founded || o === c) throw new Error('Deux villes différentes attendues');
@@ -172,9 +216,93 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
       await g.fresh(Number(a.find((x) => /^\d+$/.test(x))) || randomBytes(4).readUInt32LE());
       return `Nouveau monde. Ancien conservé : ${f}`;
     }
-    case 'stop':
-      stop();
-      return 'Arrêt en cours';
+    case 'stop': {
+      const min = Math.min(60, Number(a[0]) || 0);
+      if (!min) {
+        stop();
+        return 'Arrêt en cours';
+      }
+      g.say(`Le serveur s’arrête dans ${min} minute${min > 1 ? 's' : ''}. Tout sera sauvegardé.`);
+      setTimeout(() => g.say('Arrêt du serveur dans 15 secondes'), min * 60000 - 15000).unref();
+      setTimeout(stop, min * 60000).unref();
+      return `Arrêt dans ${min} min`;
+    }
+    case 'ban': {
+      const p = player(),
+        days = Number(a[0]) || 0;
+      g.house.ban(p.name, days, a.slice(a.length && Number.isFinite(Number(a[0])) ? 1 : 0).join(' '));
+      kick(g, p.name, 'Exclu par un administrateur');
+      return `${p.name} exclu ${days ? `pour ${days} jours réels` : 'définitivement'}`;
+    }
+    case 'unban':
+      return g.house.unban(a.join(' ')) ? 'Exclusion levée' : 'Ce nom n’est pas exclu';
+    case 'bans':
+      return (
+        g.house.data.bans
+          .map(
+            (b) =>
+              `${b.name} ${b.until ? `jusqu’au ${new Date(b.until).toLocaleDateString('fr-FR')}` : 'définitif'} ${b.why}`,
+          )
+          .join('\n') || 'Aucune exclusion'
+      );
+    case 'mute':
+    case 'unmute':
+      g.house.mute(player().name, cmd === 'mute');
+      return 'Fait';
+    case 'whitelist':
+      return g.house.whitelist(a[0] ?? 'list', a.slice(1).join(' '));
+    case 'admin': {
+      const p = player();
+      p.admin = a[0] !== 'off';
+      g.resync();
+      return `${p.name} ${p.admin ? 'administre désormais ce monde' : 'n’a plus de droits d’administration'}`;
+    }
+    case 'mode': {
+      const p = player(),
+        m = a[0] as PlayMode;
+      if (!MODES_OF_PLAY[m]) throw new Error('Rôle attendu : mayor, citizen, watch ou god');
+      const was = p.admin;
+      p.admin = true; // an administrator may grant any mode
+      const e = g.enter(p, m, '');
+      p.admin = was;
+      if (e) throw new Error(e);
+      g.resync();
+      return `${p.name} : ${MODES_OF_PLAY[p.mode].name}`;
+    }
+    case 'delete': {
+      if (!a.includes('--oui')) throw new Error('Définitif. Confirmer avec : delete <joueur> --oui');
+      const p = player();
+      kick(g, p.name, 'Compte supprimé');
+      if (p.city >= 0) exile(w, p, { k: 'exile', id: 'resign', city: p.city });
+      for (const c of w.cities) c.candidates = c.candidates.filter((k) => k.player !== p.id);
+      w.players = w.players.filter((q) => q !== p);
+      return `${p.name} est supprimé`;
+    }
+    case 'motd':
+      g.house.set({ motd: a.join(' ').slice(0, 200) });
+      return 'Message d’accueil enregistré';
+    case 'options':
+      return OPTION_KEYS.map(
+        (k) => `${k.padEnd(12)} ${String(w.opts[k]).padStart(5)}  (max ${OPTIONS[k].max}) ${OPTIONS[k].name}`,
+      ).join('\n');
+    case 'option': {
+      const k = a[0] as OptionKey,
+        d = OPTIONS[k],
+        v = Number(a[1]);
+      if (!d || !Number.isFinite(v)) throw new Error('Usage : option <clé> <valeur> (voir options)');
+      w.opts[k] = Math.max('min' in d ? d.min : 0, Math.min(d.max, v));
+      g.resync();
+      return `${d.name} : ${w.opts[k]}`;
+    }
+    case 'weather': {
+      const k = a[0] as Weather;
+      if (!['clear', 'cloudy', 'rain', 'storm', 'snow', 'heatwave', 'fog'].includes(k))
+        throw new Error('Temps inconnu');
+      Object.assign(w.weather, { kind: k, until: w.tick + 6 * Math.min(240, Number(a[1]) || 12) });
+      return 'Le ciel change';
+    }
+    case 'log':
+      return g.house.journal(Number(a[0]) || 20);
     case 'help':
     case '':
       return HELP;

@@ -1,0 +1,253 @@
+/** What buildings do: construction sites, running modes, raw materials, waste, and dereliction. */
+import {
+  ASH,
+  BUILDINGS,
+  cx,
+  cy,
+  emptyStock,
+  FUNDS,
+  idx,
+  inMap,
+  MODES,
+  type Mode,
+  RESOURCE_KEYS,
+  RESOURCES,
+  type Resource,
+  STORAGE,
+  STORAGE_DEPOT,
+  TICKS_PER_HOUR,
+} from '@mandat/shared';
+import { collapse } from './hazards.ts';
+import { remember } from './people.ts';
+import { knows } from './progress.ts';
+import { clamp } from './rng.ts';
+import type { Building, City, World } from './world.ts';
+
+const PLAIN: Mode = { name: '', desc: '' };
+export const modeOf = (b: Building): Mode => MODES[b.type]?.[b.mode] ?? PLAIN;
+/** Overall efficiency of a building: its mode, its funding and its staff. */
+export function efficiency(w: World, b: Building): number {
+  const seats = w.jobsOf(b),
+    staff = seats ? 0.45 + 0.55 * Math.min(1, b.work.length / seats) : 1;
+  return staff * (modeOf(b).effect ?? 1) * FUNDS[b.fund].effect;
+}
+export const runningCost = (b: Building) =>
+  BUILDINGS[b.type].upkeep * (modeOf(b).cost ?? 1) * FUNDS[b.fund].cost * (b.shut ? 0.1 : 1);
+export const underConstruction = (w: World, b: Building) => b.ready > w.tick;
+// --- Market -----------------------------------------------------------------
+/** Share of the market price borne by, or paid to, the city. Citizens and companies handle the rest. */
+const SHARE: Record<Resource, { imports: number; exports: number }> = {
+  food: { imports: 0.3, exports: 0.75 },
+  wood: { imports: 1.3, exports: 0.75 },
+  stone: { imports: 1.3, exports: 0.75 },
+  ore: { imports: 0, exports: 0.75 },
+  goods: { imports: 0, exports: 0.12 },
+};
+export const storage = (w: World, c: City) => STORAGE + w.of(c.id, 'depot').filter((b) => b.on).length * STORAGE_DEPOT;
+export function produce(c: City, k: Resource, n: number) {
+  c.stock[k] += n;
+  c.made[k] += n;
+}
+/** Uses a resource. What is missing is imported at once, so that nothing is ever stuck for lack of a warehouse. */
+export function consume(w: World, c: City, k: Resource, n: number, billed = true) {
+  const own = Math.min(n, c.stock[k]);
+  c.stock[k] -= own;
+  c.used[k] += n;
+  if (billed) c.trade.imports += (n - own) * RESOURCES[k].price * w.prices[k] * SHARE[k].imports;
+}
+export function marketDaily(w: World) {
+  for (const k of RESOURCE_KEYS) {
+    const scarce = k === 'food' && w.cal.season === 0 ? 1.15 : 1;
+    w.prices[k] =
+      Math.round(clamp(w.prices[k] + (scarce - w.prices[k]) * 0.08 + w.rng.range(-0.07, 0.07), 0.55, 1.8) * 100) / 100;
+  }
+}
+
+// --- Production ---------------------------------------------------------------
+/** Season and weather decide how much an open field gives. */
+const HARVEST = [0.45, 1, 1.25, 1.3];
+/** Number of grown trees around a sawmill. */
+export function grownTrees(w: World, x: number, y: number, r: number) {
+  const l: number[] = [];
+  for (let dy = -r; dy <= r; dy++)
+    for (let dx = -r; dx <= r; dx++)
+      if (inMap(x + dx, y + dy) && w.tree[idx(x + dx, y + dy)] === 3) l.push(idx(x + dx, y + dy));
+  return l;
+}
+/** Digs the hill little by little around a mine or quarry. */
+function dig(w: World, b: Building, p: number) {
+  if (!w.rng.chance(p)) return;
+  const x = b.x + w.rng.int(-2, 3),
+    y = b.y + w.rng.int(-2, 3);
+  if (!inMap(x, y)) return;
+  const i = idx(x, y);
+  if (w.at[i] || w.road[i] || w.height[i] <= 5) return;
+  w.height[i]--;
+  w.tree[i] = 0;
+  w.touch(i);
+}
+/** One day of work for every producer of the city. Returns the income of special modes. */
+export function productionDaily(w: World, c: City): number {
+  c.made = emptyStock();
+  c.used = emptyStock();
+  let income = 0,
+    handled = 0;
+  const r = w.rng,
+    list = [...w.buildings.values()].filter((b) => b.city === c.id && !b.dead);
+  for (const b of list) {
+    b.out = '';
+    if (!b.on) continue;
+    const m = modeOf(b),
+      n = b.work.length,
+      k = (m.effect ?? 1) * FUNDS[b.fund].effect;
+    if (m.income) income += m.income * n;
+    const give = (res: Resource, v: number) => {
+      const q = Math.round(v);
+      produce(c, res, q);
+      b.out = `${q} ${RESOURCES[res].name.toLowerCase()}`;
+    };
+    switch (b.type) {
+      case 'farm': {
+        const sky = w.weather.kind === 'heatwave' ? 0.6 : w.weather.kind === 'rain' ? 1.1 : 1;
+        give('food', n * 21 * k * HARVEST[w.cal.season] * sky);
+        break;
+      }
+      case 'vfarm':
+        give('food', n * 34 * k);
+        break;
+      case 'port':
+        give('food', n * 6 * k);
+        break;
+      case 'mine':
+        give('ore', n * 4 * k);
+        dig(w, b, 0.06 * k);
+        if (r.chance(0.0025 * k * (b.mode === 1 ? 3 : 1))) mineAccident(w, c, b);
+        break;
+      case 'quarry':
+        give('stone', n * 5 * k);
+        dig(w, b, 0.08 * k);
+        break;
+      case 'lumber': {
+        const trees = r.shuffle(grownTrees(w, b.x, b.y, BUILDINGS.lumber.radius!)),
+          cut = Math.min(trees.length, Math.ceil((n * 4.5 * k) / 22));
+        for (const i of trees.slice(0, cut)) {
+          // Clear cutting leaves bare ground, the other methods leave a sapling.
+          w.tree[i] = b.mode === 1 ? 0 : 1;
+          w.touch(i);
+        }
+        give('wood', cut * 22);
+        if (!cut) b.out = 'Plus aucun arbre adulte à portée';
+        break;
+      }
+      case 'ind': {
+        const q = n * 2 * (knows(c, 'robotics') ? 1.5 : 1);
+        consume(w, c, 'ore', q / 2);
+        give('goods', q);
+        break;
+      }
+      case 'com': {
+        const q = Math.min(n * 1.4, c.stock.goods);
+        consume(w, c, 'goods', q);
+        b.cash += q * 0.8; // local supply is cheaper: better margins
+        b.out = `${Math.round(q)} marchandises vendues`;
+        break;
+      }
+      case 'dump':
+        handled += 58 * n * k;
+        b.out = `${Math.round(58 * n * k)} sacs traités`;
+        if (b.mode === 2) produce(c, 'goods', n * 0.5);
+        break;
+      case 'recycler':
+        handled += 88 * n * k;
+        produce(c, 'goods', n * 1.5 * k);
+        b.out = `${Math.round(88 * n * k)} sacs traités`;
+        break;
+      case 'univ':
+        b.out = `${Math.round(n * 1.4 * k)} points de recherche`;
+        break;
+    }
+  }
+  // Food: a covered market halves what is wasted.
+  consume(w, c, 'food', c.pop * (w.of(c.id, 'market').some((b) => b.on) ? 1 : 1.12));
+  // Waste: collected, or piling up on the pavements.
+  const bags = c.pop * (c.policies.includes('recycling') ? 0.75 : 1) + c.employed * 0.2;
+  c.handled = Math.round(handled);
+  c.waste = Math.max(0, c.waste * 0.9 + bags - handled);
+  // Surplus is sold once warehouses are three-quarters full.
+  const max = storage(w, c);
+  for (const k of RESOURCE_KEYS) {
+    const extra = c.stock[k] - max * 0.75;
+    if (extra <= 0) continue;
+    const sold = Math.max(extra * 0.5, c.stock[k] - max);
+    c.stock[k] -= sold;
+    c.trade.exports += sold * RESOURCES[k].price * w.prices[k] * SHARE[k].exports;
+  }
+  return income;
+}
+/** Bags of rubbish per citizen: above 1.5, everybody notices. */
+export const filth = (c: City) => (c.pop > 60 ? clamp(c.waste / c.pop - 1.5, 0, 8) : 0);
+
+function mineAccident(w: World, c: City, b: Building) {
+  const hurt = b.work.map((id) => w.agents.get(id)!).filter((a) => a && w.rng.chance(0.4));
+  for (const a of hurt) {
+    a.need.health = clamp(a.need.health - w.rng.range(15, 55), 2);
+    remember(w, a, 'Coup de grisou au fond de la mine', -26);
+  }
+  b.hp = Math.max(20, b.hp - 30);
+  w.fx.push({ k: 'collapse', x: b.x + 1, y: b.y + 1, r: 1 });
+  w.say(c.id, 'city', `Coup de grisou à la mine : ${hurt.length} blessés`, { x: b.x, y: b.y, big: true });
+}
+
+// --- Dereliction ----------------------------------------------------------------
+/** Closes a building for good: it stays there, and nature slowly takes over. */
+export function abandon(w: World, b: Building) {
+  if (b.dead || b.type === 'hall') return;
+  w.evict(b);
+  b.dead = Math.max(1, w.day);
+  b.on = false;
+  b.why = 'Abandonné';
+  w.bVersion++;
+  w.dirtyBuildings.add(b.id);
+}
+/** Someone moves back in: works take a day. */
+export function restore(w: World, b: Building) {
+  b.dead = 0;
+  b.wild = 0;
+  b.hp = 100;
+  b.cash = 0;
+  b.why = 'En chantier';
+  b.born = w.day;
+  b.ready = w.tick + 12 * TICKS_PER_HOUR;
+  w.bVersion++;
+  w.dirtyBuildings.add(b.id);
+}
+/** Empty homes are abandoned, derelict buildings are overgrown and finally fall down. */
+export function derelictDaily(w: World) {
+  const r = w.rng,
+    lush = [0.2, 1.5, 1.2, 0.8][w.cal.season] * w.opts.vegetation;
+  for (const b of [...w.buildings.values()]) {
+    if (!b.dead) {
+      if (b.keep) continue;
+      const empty = (b.type === 'res' || b.type === 'cabin') && !b.res.length && w.day - b.born > 30;
+      if (empty && r.chance(b.type === 'cabin' ? 0.05 : 0.006 + (b.on ? 0 : 0.03))) abandon(w, b);
+      continue;
+    }
+    const before = b.wild;
+    b.wild = Math.min(100, b.wild + r.range(0.4, 1.4) * lush);
+    if (b.wild > 45) b.hp -= r.range(0, 0.9);
+    if (Math.floor(b.wild / 8) !== Math.floor(before / 8)) w.dirtyBuildings.add(b.id);
+    if (b.hp <= 0 || (b.wild >= 100 && r.chance(0.04))) {
+      const f = w.footprint(b.x, b.y, BUILDINGS[b.type].size);
+      collapse(w, b, 'la nature a eu raison des murs', false);
+      for (const i of f) {
+        w.tree[i] = r.int(1, 2);
+        w.zone[i] = 0;
+        w.touch(i);
+      }
+    }
+  }
+}
+/** Ground that can carry wild plants. */
+export const isWildGround = (w: World, i: number) =>
+  !w.road[i] && !w.at[i] && !w.wall[i] && !w.isWater(i) && !(w.burn[i] && w.burn[i] < ASH);
+export const spot = (i: number) => ({ x: cx(i), y: cy(i) });

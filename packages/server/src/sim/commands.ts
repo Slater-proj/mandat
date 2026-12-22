@@ -9,23 +9,34 @@ import {
   cy,
   idx,
   inMap,
+  isTunable,
   MAX_H,
   MAX_PROMISES,
+  MODES,
   POLICIES,
   PROMISES,
   SCHOOLS,
   STYLES,
   TECHS,
+  TICKS_PER_HOUR,
   UNITS,
   WATER,
 } from '@mandat/shared';
 import { crisisActions } from './actions.ts';
 import { CRISES, resolve } from './crises.ts';
+import { buildingPrice, expropriation, landPrice } from './estate.ts';
 import { mayRun } from './exile.ts';
+import { decideFile } from './files.ts';
+import { remember, setJob } from './people.ts';
 import { knows, watch } from './progress.ts';
 import { clamp } from './rng.ts';
+import { answer, propose } from './treaties.ts';
 import { askPeace, atWar, breakPact, canDeclare, declareWar, recruit, unitsOf } from './war.ts';
-import type { City, Player, World } from './world.ts';
+import { consume, grownTrees } from './works.ts';
+import type { Building, City, Player, World } from './world.ts';
+
+/** An overbilled project costs this much more. */
+const RIG = 1.3;
 
 export interface Result {
   ok: boolean;
@@ -64,6 +75,7 @@ export function roadLine(x0: number, y0: number, x1: number, y1: number): number
 export function siteIssue(w: World, c: City, t: BType, x: number, y: number): string {
   const d = BUILDINGS[t];
   if (d.tech && !knows(c, d.tech)) return `Recherche nécessaire : ${TECHS[d.tech].name}`;
+  if (t === 'lumber' && grownTrees(w, x, y, d.radius!).length < 12) return 'Il faut une vraie forêt à moins de 9 cases';
   if (d.minH && !w.footprint(x, y, d.size).some((i) => w.height[i] >= d.minH!)) return 'Il faut une colline à creuser';
   if (d.shore) {
     for (let b = -1; b <= d.size; b++)
@@ -122,19 +134,96 @@ export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
       if (issue) return no(issue);
       const slope = Math.max(...f.map((i) => w.height[i])) - Math.min(...f.map((i) => w.height[i]));
       if (slope > 2) return no('Terrain trop pentu : aplanissez-le');
-      const cost = d.cost + slope * COST.terra * 2;
+      if (!w.divine && w.roadBeside(cmd.x, cmd.y, d.size) < 0) return no('Doit toucher une route');
+      // Zoned plots belong to someone: the town hall buys them at market price.
+      const land = f.reduce((s, i) => s + (w.zone[i] ? landPrice(w, i, c.realty.index) : 0), 0),
+        fair = d.cost + slope * COST.terra * 2 + (w.divine ? 0 : land),
+        cost = Math.round(cmd.rig ? fair * RIG : fair);
+      if (cmd.plan) {
+        if (c.projects.length >= 4) return no('Quatre projets au maximum');
+        if (c.projects.some((q) => Math.abs(q.x - cmd.x) < 2 && Math.abs(q.y - cmd.y) < 2))
+          return no('Un projet est déjà prévu ici');
+        c.projects.push({ id: w.id(), type: t, x: cmd.x, y: cmd.y, cost, paid: 0, rig: !!cmd.rig });
+        return ok(`Projet lancé : ${d.name}, financé en huit jours`);
+      }
       if (poor(cost)) return no(`Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`);
-      if (w.roadBeside(cmd.x, cmd.y, d.size) < 0) return no('Doit toucher une route');
       pay(cost);
-      w.addBuilding(c.id, t, cmd.x, cmd.y);
+      if (cmd.rig) {
+        c.secret += Math.round((cost - fair) * 0.8);
+        c.dirt = clamp(c.dirt + 4 + fair / 4000);
+      }
+      const b = w.addBuilding(c.id, t, cmd.x, cmd.y);
+      if (t !== 'park') for (const k of ['wood', 'stone'] as const) consume(w, c, k, 10 * d.size * d.size);
       watch(w, c, t);
-      return ok(`${d.name} en service dès raccordement`, cost);
+      const hours = Math.ceil((b.ready - w.tick) / TICKS_PER_HOUR);
+      return ok(`${d.name} : chantier de ${hours} heures`, cost);
     }
+    case 'dropProject': {
+      const q = c.projects.find((k) => k.id === cmd.id);
+      if (!q) return no('Projet inconnu');
+      c.projects = c.projects.filter((k) => k !== q);
+      c.money += q.paid;
+      return ok('Projet abandonné, sommes récupérées');
+    }
+    case 'tune': {
+      const b = w.buildings.get(cmd.id);
+      if (!b || b.city !== c.id || b.dead) return no('Ce bâtiment n’est pas à vous');
+      if (!isTunable(b.type)) return no('Ce bâtiment appartient à des habitants');
+      if (cmd.mode !== undefined) {
+        if (!(MODES[b.type] ?? [])[cmd.mode]) return no('Réglage inconnu');
+        b.mode = cmd.mode;
+      }
+      if (cmd.fund !== undefined) b.fund = cmd.fund;
+      if (cmd.shut !== undefined) {
+        if (b.type === 'hall') return no('La mairie reste ouverte');
+        b.shut = cmd.shut;
+        if (b.shut) {
+          for (const id of [...b.work]) {
+            const a = w.agents.get(id);
+            if (!a) continue;
+            setJob(w, a, null);
+            remember(w, a, 'Licencié·e : la mairie a fermé l’établissement', -20);
+          }
+          b.on = false;
+          b.why = 'Fermé par la mairie';
+        }
+      }
+      w.dirtyBuildings.add(b.id);
+      return ok('Consignes transmises aux équipes');
+    }
+    case 'permits':
+      c.permits = cmd.v;
+      return ok(
+        ['Permis accordés automatiquement', 'Les grands permis passent par vous', 'Tous les permis passent par vous'][
+          cmd.v
+        ],
+      );
+    case 'file': {
+      const open = c.files.length,
+        msg = decideFile(w, c, cmd.id, cmd.v);
+      return c.files.length < open ? ok(msg) : no(msg);
+    }
+    case 'deal':
+      return propose(w, c, cmd as Parameters<typeof propose>[2]);
+    case 'treaty':
+      return answer(w, c, cmd.id, cmd.yes);
+    case 'role':
+      return no('Réservé à ceux qui ne sont pas maires');
     case 'bulldoze': {
       const l = cells(cmd, 400);
       if (!l) return no('Zone trop grande');
       let n = 0,
-        res = 0;
+        res = 0,
+        due = 0;
+      const private_ = (b: Building) => !w.divine && !b.dead && BUILDINGS[b.type].cat === 'zone';
+      // Private property is not the mayor's to take: owners must be compensated first.
+      for (const id of new Set(l.map((i) => w.at[i]))) {
+        const b = w.buildings.get(id);
+        if (b && b.city === c.id && private_(b)) due += expropriation(w, b);
+      }
+      if (due > Math.max(0, c.money))
+        return no(`Expropriation : ${due.toLocaleString('fr-FR')} € d’indemnités à verser`);
+      pay(due);
       const seen = new Set<number>();
       for (const i of l) {
         if (!mine(w, c, i) && w.owner[i]) continue;
@@ -146,10 +235,15 @@ export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
           for (const id of b.res) {
             const a = w.agents.get(id);
             if (a) {
+              if (w.divine) continue;
               a.trust = clamp(a.trust - 25);
-              a.mem.push({ d: w.day, t: 'Expulsé·e par la mairie', v: -30 });
+              a.money += 60;
+              remember(w, a, 'Exproprié·e par la mairie', -30);
             }
           }
+          const o = w.agents.get(b.owner);
+          if (o) o.money += buildingPrice(w, b);
+          if (private_(b)) c.boost -= 0.6;
           w.removeBuilding(b);
           n += 4;
         } else if (w.road[i]) {
@@ -171,7 +265,10 @@ export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
         }
       }
       pay(n * COST.bulldoze);
-      return ok(res ? `${res} habitants expulsés` : '', n * COST.bulldoze);
+      return ok(
+        res ? `${res} habitants délogés, ${due.toLocaleString('fr-FR')} € d’indemnités` : '',
+        n * COST.bulldoze + due,
+      );
     }
     case 'terraform': {
       const l = cells(cmd, 150);

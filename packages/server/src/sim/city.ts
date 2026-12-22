@@ -6,22 +6,28 @@ import {
   cx,
   cy,
   DAYS_PER_YEAR,
+  FUNDS,
   idx,
   inMap,
   MAP,
+  ORIGINS,
   POLICIES,
   RETIRE,
   ROAD_UPKEEP,
   SCHOOLS,
   type ServiceKey,
   STYLES,
+  tradeOf,
 } from '@mandat/shared';
+import { appeal, budgetOf, estateDaily, gradeFor, housingCost, landPrice, selfBuilder } from './estate.ts';
+import { openFile, upgrade } from './files.ts';
 import { go } from './mind.ts';
 import {
   befriend,
   household,
   isActive,
   makeAgent,
+  mark,
   moveCity,
   remember,
   removeAgent,
@@ -30,8 +36,19 @@ import {
 } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
+import { flow, partners } from './treaties.ts';
 import { upkeep } from './war.ts';
-import type { Agent, Building, City, World } from './world.ts';
+import {
+  abandon,
+  efficiency,
+  filth,
+  modeOf,
+  productionDaily,
+  restore,
+  runningCost,
+  underConstruction,
+} from './works.ts';
+import { type Agent, type Building, type City, cityV3, type World } from './world.ts';
 
 /** Power and water flow along roads: each connected component balances production and demand. */
 export function utilities(w: World) {
@@ -46,33 +63,57 @@ export function utilities(w: World) {
     c.power = [0, 0];
     c.water = [0, 0];
   }
-  const season = w.cal.season;
+  const season = w.cal.season,
+    heat = w.weather.kind === 'heatwave';
   for (const b of w.buildings.values()) {
     b.road = w.roadBeside(b.x, b.y, BUILDINGS[b.type].size);
-    if (b.road < 0) continue;
+    if (b.road < 0 || b.dead || b.shut || underConstruction(w, b)) continue;
     const d = BUILDINGS[b.type],
-      n = get(comp[b.road]);
+      n = get(comp[b.road]),
+      yields = (modeOf(b).effect ?? 1) * (d.jobs[0] ? FUNDS[b.fund].effect : 1);
     if (d.power > 0) {
       const p =
         d.power *
+        yields *
         (b.type === 'wind' ? 0.55 + w.weather.wind * 0.8 : b.type === 'solar' ? [0.6, 0.95, 1.15, 0.85][season] : 1) *
         (knows(w.cities[b.city], 'grid') ? 1.25 : 1);
       n.p += p;
       w.cities[b.city].power[0] += p;
     }
     if (d.water > 0) {
-      n.q += d.water;
-      w.cities[b.city].water[0] += d.water;
+      n.q += d.water * yields;
+      w.cities[b.city].water[0] += d.water * yields;
     }
+  }
+  // Energy and water sold or bought under treaties leave or enter at the town hall.
+  for (const c of w.cities) {
+    const hall = w.of(c.id, 'hall')[0];
+    if (!hall || hall.road < 0) continue;
+    const n = get(comp[hall.road]),
+      p = flow(w, c.id, 'energy'),
+      q = flow(w, c.id, 'water');
+    n.p += p;
+    n.q += q;
+    c.power[0] += p;
+    c.water[0] += q;
   }
   for (const b of w.buildings.values()) {
     const d = BUILDINGS[b.type];
+    if (b.dead) continue;
     let why = '';
-    if (b.road < 0) why = 'Aucune route';
+    if (b.type === 'cabin') why = '';
+    else if (underConstruction(w, b)) why = 'En chantier';
+    else if (b.shut) why = 'Fermé par la mairie';
+    else if (w.flooded.has(w.cellOf(b)) && b.type !== 'hall') why = 'Inondé';
+    else if (b.road < 0) why = 'Aucune route';
     else {
       const n = get(comp[b.road]),
         k = b.type === 'res' ? Math.max(1, b.res.length) : b.type === 'com' || b.type === 'ind' ? b.lv : 1;
-      const p = d.power < 0 ? -d.power * k : 0,
+      const city = w.cities[b.city],
+        // Air conditioning in summer, heating in winter, solar tiles all year long.
+        comfort =
+          b.type === 'res' ? (heat ? 1 + city.ac : season === 0 ? 1.12 : 1) * (knows(city, 'solarRoofs') ? 0.5 : 1) : 1;
+      const p = d.power < 0 ? -d.power * k * comfort : 0,
         q = d.water < 0 ? -d.water * k : 0,
         c = w.cities[b.city];
       c.power[1] += p;
@@ -119,19 +160,24 @@ export function maps(w: World) {
   for (const b of w.buildings.values()) {
     const d = BUILDINGS[b.type];
     if (d.service && b.on) {
-      const jobs = w.jobsOf(b),
-        staff = jobs ? 0.45 + 0.55 * Math.min(1, b.work.length / jobs) : 1,
+      const force = efficiency(w, b),
         lay = w.cover[d.service];
       paint(b.x, b.y, d.radius!, (i, k) => {
-        const v = Math.min(100, 125 * Math.sqrt(k) * staff);
+        const v = Math.min(100, 125 * Math.sqrt(k) * force);
         if (v > lay[i]) lay[i] = v;
       });
     }
-    if (d.pollution && (b.on || d.pollution < 0)) {
+    // Intensive farming pollutes even though a normal farm does not.
+    if (b.type === 'farm' && b.on && modeOf(b).pollution)
+      paint(b.x, b.y, 6, (i, k) => {
+        w.pollution[i] += modeOf(b).pollution! * k;
+      });
+    if (d.pollution && !b.dead && (b.on || d.pollution < 0)) {
       const c = w.cities[b.city],
         m =
           d.pollution > 0
             ? (0.6 + b.lv * 0.4) *
+              (modeOf(b).pollution ?? 1) *
               (c.policies.includes('recycling') ? 0.8 : 1) *
               (b.type === 'ind' && knows(c, 'materials') ? 0.5 : 1)
             : 1;
@@ -146,6 +192,7 @@ export function maps(w: World) {
     const oc = w.owner[i] ? w.cities[w.owner[i] - 1] : undefined;
     if (w.road[i] && w.traffic[i] > 4) w.pollution[i] += w.traffic[i] * (oc && knows(oc, 'mobility') ? 0.03 : 0.12);
     if (w.tree[i]) w.pollution[i] -= 2;
+    if (w.burn[i] && w.burn[i] < 100) w.pollution[i] += 40; // smoke
     w.pollution[i] = clamp(w.pollution[i]);
     const c = w.cover;
     w.value[i] = clamp(
@@ -168,7 +215,9 @@ export function maps(w: World) {
 export function population(w: World, c: City) {
   const r = w.rng,
     list = [...w.people(c.id)];
-  const taxAvg = (c.taxes.income * 2 + c.taxes.property) / 3;
+  const taxAvg = (c.taxes.income * 2 + c.taxes.property) / 3,
+    dirty = filth(c),
+    heat = w.weather.kind === 'heatwave';
   for (const a of list) {
     if (!w.agents.has(a.id)) continue;
     const age = w.age(a),
@@ -177,17 +226,27 @@ export function population(w: World, c: City) {
       n = a.need,
       cov = w.cover;
     if (
-      r.chance(0.014 + w.pollution[i] * 0.0003 + Math.max(0, age - 50) * 0.0004 + (w.cal.season === 0 ? 0.004 : 0)) &&
+      r.chance(
+        (0.014 +
+          dirty * 0.002 +
+          w.pollution[i] * 0.0003 +
+          Math.max(0, age - 50) * 0.0004 +
+          (w.cal.season === 0 ? 0.004 : 0)) *
+          w.opts.illness,
+      ) &&
       !(knows(c, 'medicine') && r.chance(0.5))
     )
       n.health = clamp(n.health - r.range(12, 48)); // illness
+    // Heatwaves wear out the elderly, unless their home is air-conditioned.
+    if (heat && age > 66) n.health = clamp(n.health - 1.6 * (1 - c.ac));
     n.health = clamp(
       n.health +
         0.5 -
         w.pollution[i] * 0.035 -
         Math.max(0, age - 58) * 0.035 +
         cov.health[i] * 0.018 -
-        (h ? (h.on ? 0 : 1.2) : 3) -
+        (h ? (h.on ? 0 : 1.2) : 3) +
+        (w.of(c.id, 'hospital').length ? 0.25 : 0) -
         (n.food < 25 ? 2 : 0),
       0,
       100 - Math.max(0, age - 55) * 0.5,
@@ -196,7 +255,8 @@ export function population(w: World, c: City) {
     for (const e of a.mem) m += e.v * Math.exp(-(w.day - e.d) / 22);
     const basic =
       (n.energy + n.food + n.social + n.fun + n.health) / 5 + (a.faith ? (n.faith - 60) * a.devotion * 0.0012 : 0);
-    const place = h ? (w.value[i] - 44) * 0.28 + (h.on ? 0 : -14) : -26,
+    // Those who chose the woods are at home there: no neighbours, no noise.
+    const place = a.way ? 10 : h ? (w.value[i] - 44) * 0.28 + (h.on ? 0 : -14) : -26,
       money = age >= ADULT ? clamp((a.money - 250) / 220, -9, 7) : 0;
     const target = clamp(
       basic * 0.62 +
@@ -206,15 +266,24 @@ export function population(w: World, c: City) {
         place +
         money +
         clamp(m * 0.35, -20, 16) -
-        w.danger[i] * 0.12 +
+        w.danger[i] * 0.12 -
+        dirty * 0.9 -
+        a.addict * 0.12 -
+        (heat ? 2.5 * (1 - c.ac) : 0) +
         (c.policies.includes('traditions') ? 2.5 : 0) +
         (c.policies.includes('curfew') ? -3 : 0),
     );
     a.mood += (target - a.mood) * 0.3;
     // Material life
-    if (age >= ADULT && !a.jail) {
-      if (a.job && a.workDay >= w.day - 1) a.money += a.wage * (1 - c.taxes.income / 100);
-      a.money -= h ? 26 + h.lv * 3 + c.taxes.property * 0.7 : 8;
+    if (age >= ADULT && !a.jail && !a.way) {
+      if (a.job && a.workDay >= w.day - 1)
+        a.money += Math.max(a.wage, c.policies.includes('minWage') ? 95 : 0) * (1 - c.taxes.income / 100);
+      a.money -= h ? 16 + housingCost(w, c, a, h) : 8;
+      if (c.policies.includes('wealthTax') && a.money > 18000) {
+        const due = (a.money - 18000) * 0.006;
+        a.money -= due;
+        c.trade.exports += due;
+      }
       if (age >= RETIRE) a.money += 52;
       else if (!a.job) a.money += 22;
       if (a.money < -400) {
@@ -236,14 +305,25 @@ export function population(w: World, c: City) {
     // Life stages, once a year
     if ((w.day - a.born) % DAYS_PER_YEAR === 0) birthday(w, c, a, age);
     if (a.job && (age >= RETIRE || a.jail)) {
-      if (!a.jail) remember(w, a, 'Départ à la retraite', 14);
+      if (!a.jail) {
+        mark(w, a, `Retraite, après une vie de ${a.title}`);
+        remember(w, a, 'Départ à la retraite', 14);
+      }
       setJob(w, a, null);
     }
     if (a.jail && a.jail <= w.day) {
       a.jail = 0;
       a.next = w.tick;
+      mark(w, a, 'Sortie de prison');
       remember(w, a, 'Sortie de prison', 10);
-      if (r.chance(0.25)) a.gang = leaveGang(c, a);
+      // Rehabilitation programmes give a second chance to one inmate out of two.
+      const second = w.of(c.id, 'prison').some((b) => b.on && b.mode === 1);
+      if (second && r.chance(0.5)) {
+        a.crook = 0;
+        a.deeds = 0;
+        a.tr.hon = clamp(a.tr.hon + 12);
+      }
+      if (r.chance(second ? 0.7 : 0.25)) a.gang = leaveGang(c, a);
     }
     // Birth
     const p = a.partner ? w.agents.get(a.partner) : undefined;
@@ -260,6 +340,8 @@ export function population(w: World, c: City) {
       setHome(w, k, h);
       k.at = h.id;
       k.next = w.tick + 6;
+      mark(w, a, `Naissance de ${k.first}`);
+      mark(w, p, `Naissance de ${k.first}`);
       remember(w, a, `Naissance de ${k.first}`, 34);
       remember(w, p, `Naissance de ${k.first}`, 34);
       if (r.chance(0.1)) w.say(c.id, 'life', `Naissance de ${w.name(k)}`, { who: k.id });
@@ -268,6 +350,8 @@ export function population(w: World, c: City) {
       const f = a.friends.find((q) => q[0] === p.id);
       if (f && f[1] < 4 && a.mood < 42 && r.chance(0.03)) {
         a.partner = p.partner = 0;
+        mark(w, a, `Séparation avec ${w.name(p)}`);
+        mark(w, p, `Séparation avec ${w.name(a)}`);
         remember(w, a, `Séparation avec ${w.name(p)}`, -26);
         remember(w, p, `Séparation avec ${w.name(a)}`, -26);
       } else if (!f || f[1] < 60) befriend(w, a, p, 1.5);
@@ -290,6 +374,7 @@ function birthday(w: World, c: City, a: Agent, age: number) {
     const sch = w.cover.edu[w.cellOf(w.buildings.get(a.home) ?? ({ x: c.x, y: c.y } as Building))] / 100;
     a.edu = r.chance(0.25 + sch * 0.6 + a.tr.con * 0.002) ? 2 : 1;
     a.money = r.int(100, 700);
+    mark(w, a, a.edu === 2 ? 'A obtenu son bac' : 'A quitté l’école sans diplôme');
     remember(w, a, a.edu === 2 ? 'A obtenu son bac' : 'Entre dans la vie active sans le bac', a.edu === 2 ? 16 : -4);
     if (c.school === 'trades' && r.chance(0.7)) a.tr.con = clamp(a.tr.con + 6);
   }
@@ -301,6 +386,7 @@ function birthday(w: World, c: City, a: Agent, age: number) {
     r.chance(c.school === 'science' ? 0.85 : 0.6)
   ) {
     a.edu = 3;
+    mark(w, a, 'Diplôme universitaire');
     remember(w, a, 'Diplôme universitaire en poche', 22);
   }
   // Leaving the family home
@@ -315,13 +401,16 @@ function birthday(w: World, c: City, a: Agent, age: number) {
 export function die(w: World, c: City, a: Agent, why: string) {
   for (const id of [a.partner, ...a.kids, ...a.parents]) {
     const k = w.agents.get(id);
-    if (k) remember(w, k, `Décès de ${w.name(a)}`, -38);
+    if (!k) continue;
+    mark(w, k, `Décès de ${w.name(a)}`);
+    remember(w, k, `Décès de ${w.name(a)}`, -38);
   }
   for (const [id, v] of a.friends)
     if (v > 45) {
       const k = w.agents.get(id);
       if (k) remember(w, k, `Décès de ${w.name(a)}, un proche`, -16);
     }
+  if (a.id === c.boss) c.boss = 0;
   if (a.id === c.mayorAgent) {
     w.say(c.id, 'politics', `${c.name} pleure ${w.name(a)}, maire en exercice`, { big: true });
     c.mayorAgent = 0;
@@ -381,9 +470,9 @@ export function freeHome(w: World, c: City, need: number, a?: Agent): Building |
     bs = -1e9;
   for (const b of w.of(c.id, 'res')) {
     const free = w.cap(b) - b.res.length;
-    if (free < need || !b.on) continue;
+    if (free < need || !b.on || (a && b.ask > budgetOf(w, a) * 1.6)) continue;
     const s =
-      w.value[w.cellOf(b)] +
+      (a ? appeal(w, a, b) : w.value[w.cellOf(b)] - b.ask) +
       w.rng.range(0, 14) -
       (free - need) * 0.4 -
       (a?.job ? Math.min(25, Math.abs(b.x - (w.buildings.get(a.job)?.x ?? b.x))) * 0.3 : 0);
@@ -396,6 +485,7 @@ export function freeHome(w: World, c: City, need: number, a?: Agent): Building |
 }
 function housing(w: World, c: City) {
   for (const a of w.people(c.id)) {
+    if (a.way) continue;
     const age = w.age(a);
     if (age < ADULT) {
       if (!a.home) {
@@ -413,12 +503,14 @@ function housing(w: World, c: City) {
       p = a.partner ? w.agents.get(a.partner) : undefined;
     const apart = p && p.city === c.id && p.home !== a.home;
     const crowded = h && h.res.length > w.cap(h) && w.rng.chance(0.3);
-    if (h && !apart && !crowded && !(a.mood < 34 && w.rng.chance(0.02))) continue;
+    // Rent too heavy, or means that call for something better: people move.
+    const tight = h && h.ask > budgetOf(w, a) * 1.15 && !a.owns.includes(h.id) && w.rng.chance(0.06);
+    if (h && !apart && !crowded && !tight && !w.rng.chance(a.mood < 34 ? 0.02 : 0.004)) continue;
     const fam = household(w, a),
       v = freeHome(w, c, fam.length, a);
     if (v) {
       for (const f of fam) if (f.home !== v.id) setHome(w, f, v);
-      if (h || w.rng.chance(0.3)) remember(w, a, 'Nouveau logement', 9);
+      if (h || w.rng.chance(0.3)) remember(w, a, tight ? 'Un loyer enfin raisonnable' : 'Nouveau logement', 9);
     }
   }
 }
@@ -444,14 +536,25 @@ function jobs(w: World, c: City) {
   open.sort((a, b) => BUILDINGS[b.type].edu - BUILDINGS[a.type].edu);
   const seek = [...w.people(c.id)]
     .filter(
-      (a) => !a.job && isActive(w, a) && !(w.age(a) < 22 && a.edu === 2 && w.of(c.id, 'univ').length && a.tr.con > 50),
+      (a) =>
+        !a.job &&
+        !a.way &&
+        isActive(w, a) &&
+        !(w.age(a) < 22 && a.edu === 2 && w.of(c.id, 'univ').length && a.tr.con > 50),
     )
-    .sort((a, b) => b.edu - a.edu);
+    .sort((a, b) => b.edu - a.edu || a.addict - b.addict);
   for (const a of seek) {
-    const k = open.findIndex((b) => BUILDINGS[b.type].edu <= a.edu + (w.rng.chance(0.25) ? 1 : 0));
+    // A past, a passion or a former trade makes some doors more tempting than others.
+    const drawn = ORIGINS[a.origin]?.drawn,
+      dream = a.goal === 'star' ? ['culture', 'stadium'] : [],
+      fit = open.findIndex(
+        (b) => BUILDINGS[b.type].edu <= a.edu && (drawn?.includes(b.type) || dream.includes(b.type)),
+      ),
+      k = fit >= 0 ? fit : open.findIndex((b) => BUILDINGS[b.type].edu <= a.edu + (w.rng.chance(0.25) ? 1 : 0));
     if (k < 0) continue;
     if (!w.rng.chance(0.16 + a.edu * 0.03 + (c.school === 'trades' ? 0.06 : 0))) continue;
     setJob(w, a, open.splice(k, 1)[0]);
+    if (!a.story.length || w.rng.chance(0.3)) mark(w, a, `Devient ${a.title}`);
     remember(w, a, `Embauché·e comme ${a.title}`, 12);
     if (!open.length) break;
   }
@@ -462,7 +565,8 @@ function jobs(w: World, c: City) {
       if (a && a.tr.amb > 55 && a.money > 1500) {
         b.owner = a.id;
         a.money -= 1200;
-        a.title = 'commerçant·e';
+        a.title = `à la tête de : ${tradeOf(b.type, b.lv, b.g)!.name.toLowerCase()}`;
+        mark(w, a, 'A ouvert son propre commerce');
         a.wage += 20;
         remember(w, a, 'A ouvert son propre commerce', 24);
         if (w.rng.chance(0.2)) w.say(c.id, 'economy', `${w.name(a)} ouvre son commerce`, { who: a.id, x: b.x, y: b.y });
@@ -473,9 +577,16 @@ function business(w: World, c: City): number {
   let sales = 0;
   for (const t of ['com', 'ind'] as const)
     for (const b of w.of(c.id, t)) {
-      const turn = b.work.length * 64 * (c.policies.includes('curfew') && t === 'com' ? 0.85 : 1);
+      const turn =
+        b.work.length *
+        64 *
+        (1 + partners(w, c.id, 'trade') * 0.04) *
+        (c.policies.includes('curfew') && t === 'com' ? 0.85 : 1);
       sales += turn;
-      b.cash -= b.work.length * (24 + c.taxes.business * 0.9) + 8 + c.mafia.power * (t === 'com' ? 0.12 : 0.03);
+      b.cash -=
+        b.work.length * (24 + c.taxes.business * 0.9 + (c.policies.includes('minWage') ? 5 : 0)) +
+        8 +
+        c.mafia.power * (t === 'com' ? 0.12 : 0.03);
       const o = w.agents.get(b.owner);
       if (b.cash > 600 && o) {
         const d = (b.cash - 600) * 0.3;
@@ -496,13 +607,14 @@ function business(w: World, c: City): number {
             remember(w, a, 'Licencié·e', -20);
           }
           w.dirtyBuildings.add(b.id);
-        } else w.removeBuilding(b);
+        } else abandon(w, b);
       }
     }
   return sales;
 }
 
 export function stats(w: World, c: City) {
+  const s = cityV3().society;
   let pop = 0,
     homeless = 0,
     adults = 0,
@@ -537,7 +649,18 @@ export function stats(w: World, c: City) {
     mood += a.mood;
     health += a.need.health;
     if (a.car) cars++;
-    if (a.jail) jail++;
+    if (a.jail) {
+      jail++;
+      s.inmates++;
+    } else if (a.way) s.wild++;
+    else if (a.job) s.workers++;
+    else if (g < ADULT) s.pupils++;
+    else if (g >= RETIRE) s.retired++;
+    else if (g < 23 && a.edu === 2) s.students++;
+    else s.jobless++;
+    if (a.crook || a.gang) s.crooks++;
+    if (a.crook === 2 || a.crook === 4) s.dealers++;
+    if (a.addict > 25) s.addicts++;
     if (g < ADULT) {
       kids++;
       if (g >= 4 && a.home && w.cover.edu[w.cellOf(w.buildings.get(a.home)!)] > 20) school++;
@@ -545,7 +668,7 @@ export function stats(w: World, c: City) {
       adults++;
       edu += a.edu;
       if (g >= RETIRE) sen++;
-      else if (!a.jail) act++;
+      else if (!a.jail && !a.way) act++;
       if (a.job) emp++;
     }
     if (g >= 16) {
@@ -577,6 +700,8 @@ export function stats(w: World, c: City) {
     pupils = Math.max(1, kids * 0.8);
   c.pop = pop;
   c.homeless = homeless;
+  s.homeless = homeless;
+  c.society = s;
   c.adults = adults;
   c.employed = emp;
   c.kids = kids;
@@ -586,6 +711,8 @@ export function stats(w: World, c: City) {
   c.cars = cars;
   c.prisoners = jail;
   c.land = land;
+  // Air conditioners appear on façades when it gets hot, faster where people have means.
+  if (w.weather.kind === 'heatwave') c.ac = clamp(c.ac + 0.02 + (c.employed / Math.max(1, adults)) * 0.025, 0, 0.9);
   c.prisonCap = w.of(c.id, 'prison').filter((b) => b.on).length * 40;
   c.mood = pop ? mood / P : 50;
   c.trust = trn ? tr / trn : 50;
@@ -641,7 +768,7 @@ export function stats(w: World, c: City) {
   ];
 }
 /** The world fills up: immigration slows down near the population cap. */
-export const room = (w: World) => clamp((1 - w.agents.size / LIMITS.maxAgents) * 1.6, 0, 1);
+export const room = (w: World) => clamp((1 - w.agents.size / limit(w)) * 1.6, 0, 1);
 export function attractiveness(c: City) {
   const un = c.adults ? 1 - c.employed / Math.max(1, c.adults - c.seniors) : 0;
   return clamp(
@@ -681,9 +808,32 @@ function growth(w: World, c: City) {
           w.rng.range(0, 14),
       ])
       .sort((a, b) => b[1] - a[1]);
+    // Derelict buildings in good districts are bought back first.
+    const ruin = [...w.buildings.values()].find((b) => b.city === c.id && b.dead && b.type === T[z] && b.wild < 60);
+    if (ruin && c.demand[z] > 12 && w.rng.chance(0.25)) {
+      restore(w, ruin);
+      n--;
+    }
     // Garden-city rule: some lots become squares at the developer's expense.
-    for (const [i] of l.slice(0, n))
-      w.addBuilding(c.id, z === 0 && c.pop > 60 && w.rng.chance(c.plu.green * 0.025) ? 'park' : T[z], cx(i), cy(i));
+    if (z === 0 && c.policies.includes('rentCap') && w.rng.chance(0.3)) n--;
+    for (const [i] of l.slice(0, Math.max(0, n))) {
+      if (z === 0 && c.pop > 60 && w.rng.chance(c.plu.green * 0.025)) {
+        w.addBuilding(c.id, 'park', cx(i), cy(i));
+        continue;
+      }
+      const b = w.addBuilding(c.id, T[z], cx(i), cy(i));
+      if (z) continue;
+      // A family with means builds its own house; otherwise a developer decides what sells here.
+      const owner = w.rng.chance(0.35) ? selfBuilder(w, c, i) : null;
+      b.q = gradeFor(w, c, i, owner ?? undefined);
+      if (owner) {
+        owner.money -= landPrice(w, i, c.realty.index) + 2600 + b.q * 1400;
+        b.owner = owner.id;
+        owner.owns.push(b.id);
+        c.realty.sales++;
+        mark(w, owner, b.q === 3 ? 'A fait construire une villa' : 'A fait construire sa maison');
+      }
+    }
     if (c.demand[z] > 6 && c.pop > 90 && w.rng.chance(l.length > 5 ? 0.4 : 0.85)) {
       const up = w
         .of(c.id, T[z])
@@ -698,23 +848,25 @@ function growth(w: World, c: City) {
       if (up.length) {
         up.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y));
         const b = up[w.rng.int(0, Math.min(up.length - 1, 7))];
-        b.lv++;
-        b.born = w.day;
-        b.v = w.rng.int(0, 5);
-        Object.assign(b, w.design(c.id, b.type, b.lv));
-        w.dirtyBuildings.add(b.id);
+        // The mayor may want to sign large permits personally.
+        if (c.player && (c.permits === 2 || (c.permits === 1 && b.lv === 2))) openFile(w, c, 'tower', b.id);
+        else upgrade(w, b);
       }
     }
   }
 }
+/** Hard limit of the machine (MAX_AGENTS), softened by the world option. */
+export const limit = (w: World) => Math.min(w.opts.people, Math.max(LIMITS.maxAgents, 0));
 export const LIMITS = { maxAgents: Number(process.env.MAX_AGENTS ?? 3000) };
 function migration(w: World, c: City) {
   const free = c.cap - c.pop,
     att = attractiveness(c),
     r = w.rng;
-  if (c.linked && free > 2 && c.demand[0] > -45 && att > 30 && w.agents.size < LIMITS.maxAgents) {
+  // The very first settlers do not read statistics: empty houses are enough for them.
+  const young = c.pop < 40;
+  if (c.linked && free > 2 && (young || (c.demand[0] > -45 && att > 30)) && w.agents.size < limit(w)) {
     let n = Math.min(Math.ceil(free / 5), Math.max(0, Math.floor((att - 30) / 13 + c.pop / 260 + r.next()))); // families per day
-    n = Math.max(c.pop < 40 ? 2 : 0, Math.round(n * room(w) + r.next() * 0.4)); // pioneers always come
+    n = Math.max(young && w.opts.immigration ? 2 : 0, Math.round((n * room(w) + r.next() * 0.4) * w.opts.immigration)); // pioneers always come
     while (n-- > 0) family(w, c);
   }
   // Unhappy people leave for a more welcoming neighbour.
@@ -722,6 +874,7 @@ function migration(w: World, c: City) {
     if (
       a.mood > 33 ||
       a.jail ||
+      a.way ||
       w.age(a) < ADULT ||
       a.id === c.mayorAgent ||
       a.id === c.deputy.agent ||
@@ -764,25 +917,14 @@ export function family(w: World, c: City): Agent[] {
   const exit = w.roads.exitFor(home.road);
   for (const f of fam) {
     setHome(w, f, home);
+    mark(w, f, `Arrivée à ${c.name}`);
     remember(w, f, `Arrivée à ${c.name}`, 15);
     go(w, f, 'arrive', home, 1, exit);
   }
   return fam;
 }
 
-/** The mine digs: the hill sinks little by little, over decades. */
-function dig(w: World, b: Building) {
-  if (!w.rng.chance(0.06)) return;
-  const x = b.x + w.rng.int(-2, 3),
-    y = b.y + w.rng.int(-2, 3);
-  if (!inMap(x, y)) return;
-  const i = idx(x, y);
-  if (w.at[i] || w.road[i] || w.height[i] <= 5) return;
-  w.height[i]--;
-  w.tree[i] = 0;
-  w.touch(i);
-}
-function budget(w: World, c: City, sales: number) {
+function budget(w: World, c: City, sales: number, special: number) {
   const inc: Record<string, number> = {},
     exp: Record<string, number> = {};
   let wages = 0,
@@ -791,6 +933,7 @@ function budget(w: World, c: City, sales: number) {
   for (const b of w.buildings.values())
     if (b.city === c.id) {
       const d = BUILDINGS[b.type];
+      if (b.dead) continue;
       if (d.cat === 'zone') val += b.lv * 95 * (0.6 + w.value[w.cellOf(b)] / 90);
       else {
         const k = {
@@ -801,26 +944,30 @@ function budget(w: World, c: City, sales: number) {
           economy: 'Équipements',
           defense: 'Défense',
         }[d.cat as string]!;
-        exp[k] = (exp[k] ?? 0) + d.upkeep * (b.type === 'school' ? SCHOOLS[c.school].cost : 1);
+        if (b.dead || underConstruction(w, b)) continue;
+        exp[k] = (exp[k] ?? 0) + runningCost(b) * (b.type === 'school' ? SCHOOLS[c.school].cost : 1);
       }
     }
   inc['Impôt sur le revenu'] = (wages * c.taxes.income) / 100;
   inc['Taxe foncière'] = (val * c.taxes.property) / 100;
   inc['Taxe sur les entreprises'] = (sales * c.taxes.business) / 100;
-  inc['Dotation de l’État'] = 180 + c.pop * 1.4;
+  inc['Dotation de l’État'] = 180 + c.pop * 1.7;
   const con = w.contracts.filter((k) => k.winner === c.id && k.days > 0);
   if (con.length) inc['Marchés remportés'] = con.reduce((s, k) => s + k.reward, 0);
-  let mineral = 0,
-    harbour = 0,
+  let harbour = 0,
     sky = 0;
-  for (const b of w.of(c.id, 'mine'))
-    if (b.on) {
-      mineral += b.work.length * 27;
-      dig(w, b);
-    }
-  for (const b of w.of(c.id, 'port')) if (b.on) harbour += b.work.length * 26;
+  for (const b of w.of(c.id, 'port')) if (b.on) harbour += b.work.length * 15;
   for (const b of w.of(c.id, 'airport')) if (b.on) sky += (b.work.length / 16) * (120 + c.pop * 0.55) * (c.mood / 60);
-  if (mineral) inc.Mines = mineral;
+  if (c.deals.in) inc['Accords entre villes'] = c.deals.in;
+  if (c.deals.out) exp['Accords entre villes'] = c.deals.out;
+  // Already paid when the treaties were settled: shown, not counted twice.
+  c.money += c.deals.out - c.deals.in;
+  c.deals = { in: 0, out: 0 };
+  if (c.realty.sales > 0.5) inc['Droits de mutation'] = c.realty.sales * 45 * c.realty.index;
+  if (c.trade.exports) inc['Ventes de ressources'] = c.trade.exports;
+  if (c.trade.imports) exp['Achats de ressources'] = c.trade.imports;
+  c.trade = { imports: 0, exports: 0 };
+  if (special > 0) inc['Recettes des établissements'] = special;
   if (harbour) inc.Port = harbour;
   if (sky) inc['Tourisme aérien'] = sky;
   const arm = upkeep(w, c);
@@ -854,14 +1001,27 @@ function budget(w: World, c: City, sales: number) {
 }
 
 export function dailyCity(w: World, c: City) {
+  estateDaily(w, c);
+  // Wide gaps between rich and poor wear out civic peace.
+  c.boost -= clamp((c.gini - 0.5) * 1.2, 0, 0.5);
   housing(w, c);
   jobs(w, c);
-  const sales = business(w, c);
+  const sales = business(w, c),
+    special = productionDaily(w, c);
   population(w, c);
   migration(w, c);
   stats(w, c);
   growth(w, c);
-  budget(w, c, sales);
+  budget(w, c, sales, special);
+  // The way public buildings are run is felt in the streets.
+  let feel = 0;
+  const seen = new Set<string>();
+  for (const b of w.buildings.values())
+    if (b.city === c.id && b.on && b.mode && !seen.has(b.type)) {
+      seen.add(b.type);
+      feel += modeOf(b).mood ?? 0;
+    }
+  c.boost += feel - filth(c) * 0.05;
   c.boost *= 0.955;
   c.buzz *= 0.9;
   c.boost += clamp(c.buzz * 0.02, -1, 1);
