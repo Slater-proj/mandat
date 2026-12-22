@@ -1,4 +1,4 @@
-# Étape 1 : compilation
+# Stage 1: build
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.json ./
@@ -9,7 +9,7 @@ RUN npm ci --no-audit --no-fund
 COPY packages packages
 RUN npm run build
 
-# Étape 2 : image finale. Le serveur est un seul fichier, sans node_modules.
+# Stage 2: final image. The server is a single file, without node_modules.
 FROM node:22-bookworm-slim
 ENV NODE_ENV=production DATA_DIR=/data WEB_DIR=/app/web PORT=8080
 WORKDIR /app

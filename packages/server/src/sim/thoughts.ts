@@ -21,7 +21,7 @@ export function thought(w: World, a: Agent): string {
     ]);
   if (n.food < 30) s.push([60, 'J’ai une de ces faims.']);
   if (n.energy < 25) s.push([55, 'Je tombe de fatigue.']);
-  if (age >= 18 && age < 64 && !a.job) s.push([58, 'Il me faut un travail. N’importe lequel.']);
+  if (age >= 18 && age < 64 && !a.job && !a.way) s.push([58, 'Il me faut un travail. N’importe lequel.']);
   if (age >= 18 && a.money < 50) s.push([57, 'Comment finir le mois ?']);
   if (h && w.pollution[w.cellOf(h)] > 35) s.push([50 + a.op[0] * 0.2, 'L’air est irrespirable par ici.']);
   if (h && w.danger[w.cellOf(h)] > 35) s.push([54 + a.op[1] * 0.2, 'Je n’ose plus sortir le soir.']);

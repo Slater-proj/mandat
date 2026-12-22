@@ -2,15 +2,17 @@
 
 | Niveau | Commande | Ce qu'il prouve |
 |---|---|---|
+| Style | `npm run lint` | code homogène, aucun avertissement toléré |
 | Types | `npm run typecheck` | contrat client/serveur respecté |
 | Simulation | `npm test` | règles, déterminisme, sauvegarde identique, liens cohérents, autonomie sur 5 ans, élections, toutes les crises |
 | Terrassement | `npm test` | routes plates en travers, plateformes, ponts, nature intacte au loin |
 | Apprentissage | `npm run entrainer -- --eval 901 --mode vivant` | gain du réseau (comparer à `sans` et `fige`) |
 | Équilibrage | `npm run sim -- --years 8 --every 2 --seed 7 --news` | le monde reste vivant et crédible |
 | Navigateur | `npm run build && npm run e2e -- bureau` puis `mobile` | fonder, partir, perdre du temps, revenir, arrêter proprement |
-| Gestes | `node scripts/gestes.mjs` | souris et tactile au bon endroit (serveur neuf déjà lancé) |
+| Santé du monde | `npm run sim -- --years 5 --every 5 --seed 7 --check` | échoue si une ville s'effondre ou s'emballe |
+| Gestes | `npm run gestes` | souris et tactile au bon endroit |
 
-La CI lance types, tests, compilation et démarrage du conteneur à chaque envoi. Les tests de navigateur demandent Playwright et se lancent à la main.
+À chaque envoi, la CI lance en parallèle : style et types, tests en trois parts, cinq ans de simulation sur trois graines, trois parcours dans un vrai navigateur (ordinateur, téléphone, gestes) et l'image Docker. Le contrôle `Ready` résume tout : c'est lui qu'il faut exiger avant une fusion. Les captures d'écran sont conservées sept jours. En local, les parcours demandent Playwright.
 
 ## Cibles d'équilibrage (8 ans, villes PNJ)
 | Indicateur | Sain | Alerte |

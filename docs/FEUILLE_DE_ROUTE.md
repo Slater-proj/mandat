@@ -20,7 +20,19 @@ Chaque étape tient dans une session Claude (`/etape 2.1`). Une étape est finie
 - [x] Conversation avec un habitant, modèle local facultatif
 - [x] Rendu : lumière, matières, terrassement, habitants articulés, animaux, bateaux, avions
 
-### Suite de la 0.2
+## Version 0.3 (livrée)
+- [x] Habitants : origine, projet de vie, caractère, échelle du crime, dépendances, ermites, chasseurs, métiers propres à chaque bâtiment
+- [x] Nature : neuf essences, saisons, repousse, friches, six espèces animales
+- [x] Catastrophes : feux qui se propagent, bombardiers d'eau, crues, séismes, effondrements, accidents, canicules
+- [x] Matières premières, stocks, déchets ; fonctionnement, budget et fermeture de chaque bâtiment
+- [x] Bureau du maire : dossiers, permis, projets, pots-de-vin, surfacturation
+- [x] Marché immobilier, classes sociales, inégalités, logements sociaux
+- [x] Accords entre villes : énergie, eau, déchets, denrées, science, police, jumelage, embargo
+- [x] Rôles : maire, habitant (huit métiers), observateur, dieu ; maison à acheter, agrandir et meubler
+- [x] Administration des joueurs, options du monde, discussion entre joueurs
+- [x] Code en anglais, formateur, contrôle de style, CI en cinq volets
+
+### Reste ouvert
 - [ ] 0.3a **Apprentissage continu utile**. *Critère : bat le réseau figé sur 8 graines, au-delà de l'incertitude.*
 - [ ] 0.3b **Grands équipements** (école, université, prison, port, bases) au même niveau de détail que la caserne ou la clinique.
 - [ ] 0.3c **Routes en diagonale et ronds-points**.
@@ -28,13 +40,13 @@ Chaque étape tient dans une session Claude (`/etape 2.1`). Une étape est finie
 ## Phase 2 : profondeur de la ville
 - [ ] 2.1 **Son** : ambiance par zoom et par heure, météo, notifications ; coupable. *Critère : aucun son avant un geste du joueur.*
 - [ ] 2.2 **Lignes de bus et tramway** tracées par le joueur. *Critère : une ligne bien placée réduit le trafic mesuré d'au moins 20 %.*
-- [ ] 2.3 **Déchets, cimetière, chauffage d'hiver**. *Critère : négliger les déchets fait baisser l'humeur du quartier.*
+- [ ] 2.3 **Cimetière et chauffage d'hiver** (les déchets sont livrés en 0.3).
 - [ ] 2.4 **Quartiers nommés** avec statistiques et ordonnances locales. *Critère : un couvre-feu limité à un quartier n'agit que là.*
 - [ ] 2.5 **Emprunts et obligations**. *Critère : un prêt mal remboursé conduit à la tutelle.*
 - [ ] 2.6 **Terrain et architecture** : plages, quais, ponts dessinés, trois styles régionaux.
 
 ## Phase 3 : vie des habitants
-- [ ] 3.1 **Ambitions de vie** (fonder une famille, s'enrichir, gouverner, partir). *Critère : visibles dans la fiche, elles modifient les choix.*
+- [x] 3.1 **Ambitions de vie** (fonder une famille, s'enrichir, gouverner, partir). *Critère : visibles dans la fiche, elles modifient les choix.*
 - [ ] 3.2 **Carrières** : promotions, grèves par secteur, création d'usines.
 - [ ] 3.3 **Rumeurs** qui circulent d'ami en ami et se déforment. *Critère : une rumeur traverse la ville sans intervention globale.*
 - [ ] 3.4 **Arbres généalogiques** et dynasties consultables, archives des morts.
@@ -44,7 +56,7 @@ Chaque étape tient dans une session Claude (`/etape 2.1`). Une étape est finie
 - [ ] 4.1 **Conseil municipal** : partis, votes, coalitions. *Critère : une ordonnance impopulaire peut être rejetée.*
 - [ ] 4.2 **Enquêtes** : journalistes et juges PNJ qui suivent des pistes concrètes.
 - [ ] 4.3 **Guerre des familles** entre mafias de villes différentes, racket cartographié.
-- [ ] 4.4 **Diplomatie** : traités, vente d'électricité, fusion de communes, procès de frontière.
+- [ ] 4.4 **Diplomatie, suite** : fusion de communes, procès de frontière (les traités sont livrés en 0.3).
 - [ ] 4.5 **Vingt crises de plus**, dont certaines en chaîne sur plusieurs années.
 
 ## Phase 5 : voix
@@ -55,7 +67,7 @@ Chaque étape tient dans une session Claude (`/etape 2.1`). Une étape est finie
 
 ## Phase 6 : ouverture
 - [ ] 6.1 **HTTPS et invitations** par lien. *Critère : guide testé de bout en bout sur un Debian neuf.*
-- [ ] 6.2 **Plusieurs maires humains** : fondation de nouvelles villes, échanges, messagerie.
+- [ ] 6.2 **Plus de terrains à fonder** : une seule ville est libre au départ, les autres se gagnent aux élections.
 - [ ] 6.3 **Notifications** facultatives : crise, élection proche.
 - [ ] 6.4 **Simulation dans un thread séparé** et 10 000 habitants. *Critère : tick moyen sous 4 ms.*
 - [ ] 6.5 **Traduction** : textes extraits, anglais.

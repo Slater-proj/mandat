@@ -481,7 +481,7 @@ export function quake(w: World, x = w.rng.int(20, 140), y = w.rng.int(20, 140), 
   w.say(
     c.id,
     'weather',
-    `Séisme près de ${c.name} : ${fell.length} bâtiment${fell.length > 1 ? 's' : ''} écroulé${fell.length > 1 ? 's' : ''}`,
+    `Séisme près de ${c.name} : ${fell.length ? `${fell.length} bâtiment${fell.length > 1 ? 's' : ''} écroulé${fell.length > 1 ? 's' : ''}` : 'plus de peur que de mal'}`,
     {
       x,
       y,

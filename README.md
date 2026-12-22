@@ -8,9 +8,15 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 
 ![Une rue et ses habitants](docs/images/rue.jpg)
 
+![La même région en hiver](docs/images/hiver.jpg)
+
 - **Des habitants qui apprennent** : un petit réseau de neurones par ville, entraîné sur le jeu, continue d'apprendre en jouant.
 - **Des bâtiments tous différents**, dessinés selon votre règlement d'urbanisme, l'époque et leurs voisins.
-- **Des guerres entre villes** : blindés, artillerie, aviation, sous-marins, défense antiaérienne, murs, mines, abris.
+- **Quatre façons de jouer** : maire, simple habitant avec un métier et une maison à meubler, observateur, ou mode dieu.
+- **Une nature vivante** : neuf essences d'arbres, six espèces animales, quatre saisons, incendies, crues et séismes. La forêt reprend les bâtiments abandonnés.
+- **Une vraie économie** : loyers, prix du terrain, classes sociales, matières premières, déchets, accords commerciaux entre villes.
+- **Un bureau de maire** : dossiers à trancher, enveloppes à refuser (ou pas), projets financés dans la durée.
+- **Des guerres, mais rares** : blindés, aviation, sous-marins, abris. L'intensité se règle, jusqu'à la paix éternelle.
 - **Une vie après la défaite** : un métier, une ville où s'implanter, un accéléré jusqu'à la prochaine campagne.
 
 ## Démarrer
@@ -36,6 +42,8 @@ npm run dev               # puis http://localhost:5173
 | `./serveur.sh start`, `stop`, `restart`, `logs`, `update`       | cycle de vie           |
 | `./serveur.sh status`, `players`                                | état du monde, joueurs |
 | `./serveur.sh backup`, `backups`, `restore <fichier>`, `export` | sauvegardes            |
+| `./serveur.sh ban`, `mute`, `whitelist`, `admin`, `motd`, `log` | gestion des joueurs    |
+| `./serveur.sh options`, `option wars 0`                         | réglages du monde      |
 | `./serveur.sh skip 24`                                          | avance d'un an         |
 | `./serveur.sh event 0 mafia`                                    | déclenche un événement |
 | `./serveur.sh help`                                             | toutes les commandes   |

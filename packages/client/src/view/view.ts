@@ -323,6 +323,8 @@ export class View {
   /** Fires: x, y, z, size. Matrices are rebuilt every frame so that each one flickers. */
   private hearths: [number, number, number, number][] = [];
   private water = 0;
+  /** Time of the last easing of snow and water, in seconds. */
+  private eased = 0;
   private blade: T.InstancedMesh;
   private actors: T.InstancedMesh[] = [];
   private actorIds: number[][] = [[], [], []];
@@ -1603,9 +1605,11 @@ export class View {
     this.r.shadowMap.enabled = S.opts.shadows;
     this.sun.castShadow = S.opts.shadows;
     if (live) {
-      // Snow settles and melts gradually; the ground is repainted by steps.
+      // Snow settles and melts gradually, at the same pace on slow devices; the ground is repainted by steps.
+      const ease = 1 - Math.exp(-Math.min(5, sec - this.eased) * 0.8);
+      this.eased = sec;
       const lying = Math.min(1, S.wild.snow / 22);
-      uni.snow.value += (lying * 0.88 - uni.snow.value) * 0.02;
+      uni.snow.value += (lying * 0.88 - uni.snow.value) * ease;
       const step = Math.round(uni.snow.value * 9);
       if (cal.season !== this.season || step !== this.wasSnow) {
         this.season = cal.season;
@@ -1613,7 +1617,7 @@ export class View {
         D.ground = D.tree = true;
       }
       uni.cold.value = S.weather.temp < 9 ? 1 : 0;
-      this.water += (S.wild.flood - this.water) * 0.01;
+      this.water += (S.wild.flood - this.water) * ease;
       uni.flood.value = this.water;
       this.sea.position.y = this.water * HS;
       if (D.h) {
@@ -1731,7 +1735,7 @@ export class View {
     uni.sunC.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.4);
     this.hemi.color.set('#ccdcf2').lerp(this.c.set('#6f8ad0'), nt);
     this.hemi.groundColor.set('#8d8468').lerp(this.c.set('#2c3560'), nt);
-    this.hemi.intensity = 1.55 + (1 - dim) * 0.9 - nt * 0.2;
+    this.hemi.intensity = 1.55 + (1 - dim) * 0.9 + nt * 0.75;
     this.c
       .set(
         W === 'storm' || W === 'rain'

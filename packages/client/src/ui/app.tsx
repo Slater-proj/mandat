@@ -739,17 +739,23 @@ export function App({ view }: { view: View }) {
           Quitter l’outil
         </button>
       )}
-      {!c && S.me?.mode === 'mayor' && !S.lapse && !S.panel && !S.agent && !S.building && (
-        <p class="ousted">
-          Vous n’êtes plus aux affaires.{' '}
-          <button type="button" class="link" onClick={() => setPanel('politics')}>
-            Préparer mon retour
-          </button>{' '}
-          <button type="button" class="link" onClick={() => setPanel('me')}>
-            Ma vie
-          </button>
-        </p>
-      )}
+      {!c &&
+        !!S.me?.terms &&
+        (S.me.mode === 'mayor' || S.me.mode === 'citizen') &&
+        !S.lapse &&
+        !S.panel &&
+        !S.agent &&
+        !S.building && (
+          <p class="ousted">
+            Vous n’êtes plus aux affaires.{' '}
+            <button type="button" class="link" onClick={() => setPanel('politics')}>
+              Préparer mon retour
+            </button>{' '}
+            <button type="button" class="link" onClick={() => setPanel('me')}>
+              Ma vie
+            </button>
+          </p>
+        )}
       <button type="button" class="turn" aria-label="Tourner la vue" onClick={() => view.rotate(1)}>
         <I.RotateCw size={20} />
       </button>

@@ -127,3 +127,5 @@ await ph.touchscreen.tap(q.x, q.y);
 await ph.waitForTimeout(1200);
 ok((await cell(ph, 'at', 5, 2)) > 0, 'parc posé au doigt');
 await b.close();
+// The private server is a child process: leaving stops it.
+process.exit(process.exitCode ?? 0);

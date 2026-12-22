@@ -73,6 +73,8 @@ try {
       await later.click();
     });
     await p.goto(`http://localhost:${port}`);
+    // Software rendering is slow: half resolution is enough to check a journey.
+    if (!process.argv.includes('--beau')) await p.evaluate(() => window.mandat.view.r.setPixelRatio(0.5));
     return p;
   };
   const enter = async (p, name = 'Camille', role = 'Maire') => {

@@ -45,8 +45,16 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 ## Maires PNJ et bras droit
 `governor.ts` regarde les mêmes indicateurs que le joueur, puis agit par `apply()`. Priorités : liaison extérieure, réseaux, équipements manquants, nouvel îlot, impôts, ordonnances selon ses convictions, marchés.
 
+## Monde vivant (0.3)
+- `estate.ts` : chaque logement affiche un loyer qui baisse s'il reste vide et monte s'il est plein ; les ménages cherchent le meilleur logement qu'ils peuvent payer.
+- `works.ts`, `treaties.ts` : production, stocks et accords. Un accord livre chaque jour ce que le vendeur a réellement en surplus.
+- `nature.ts`, `hazards.ts` : graines, friches, hardes, feux par case, crues et séismes.
+- `director.ts` : espace les crises après un drame et les rapproche après un long calme. Les guerres suivent la même retenue.
+- `files.ts` : dossiers du bureau du maire. `roles.ts`, `house.ts` : vie du joueur sans mandat. `god.ts` : pouvoirs et construction libre.
+- `registry.ts` (hors simulation) : exclusions, liste d'invités, journal d'administration.
+
 ## Protocole
-`shared/protocol.ts` fait foi. Entrant : `hello, cmd, speed, agent, building, people, layer`. Sortant : `welcome` (instantané complet), puis `tick, map, cities, news` (différences). S'y ajoutent `units`, `crowd`, `lapse`, `chat` et les ordres militaires. Débit limité par connexion, 16 Ko maximum par message.
+`shared/protocol.ts` fait foi. Entrant : `hello, cmd, house, mode, power, option, admin, shout, speed, agent, building, people, layer`. Sortant : `welcome` (instantané complet), puis `tick, map, cities, wild, news, online` (différences). S'y ajoutent `units`, `crowd`, `lapse`, `chat` et les ordres militaires. Débit limité par connexion, 16 Ko maximum par message.
 
 ## Sécurité
 Mots de passe dérivés par scrypt, blocage après 8 échecs, comptes stockés dans la sauvegarde (la garder privée). La console d'administration est une socket locale, jamais un port. **Il n'y a pas de chiffrement intégré** : sur Internet, placer un proxy HTTPS devant (voir Exploitation).
