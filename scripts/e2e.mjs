@@ -37,9 +37,9 @@ try {
   await pc.click('.nav button:has-text("Habitants")'); await pc.waitForSelector('.people button'); await pc.click('.people button >> nth=0'); await pc.waitForSelector('blockquote'); await pc.waitForTimeout(500); await shot(pc, '04-habitant'); ok(true, 'fiche d’un habitant');
   await pc.click('.sheet .x'); await pc.click('.cats button:has-text("Services")'); await pc.waitForTimeout(400); await shot(pc, '05-construire');
   await pc.context().close(); await until(() => logs.includes('prend le relais'), 'passation'); ok(true, 'le bras droit prend le relais');
-  console.log(cli('skip', '110').trim()); console.log(cli('status').trim());
+  console.log(cli('skip', '70').trim()); console.log(cli('status').trim());
   const back = await visit({ viewport: { width: 1180, height: 700 } }); await enter(back); await back.waitForSelector('.modal.wide'); await back.waitForTimeout(1500); await shot(back, '06-absence'); ok(true, 'le bilan d’absence s’affiche');
-  await back.click('.modal footer .btn:last-child'); if (await back.locator('.modal .link').count()) await back.click('.modal footer .link'); await back.waitForTimeout(500);
+  await back.click('.modal footer .btn:last-child'); await back.waitForTimeout(500);
   await back.evaluate(() => { const { S, view } = window.mandat, c = [...S.cities].sort((a, b) => b.pop - a.pop)[0]; view.look(c.x + 2, c.y + 2, 24); S.opts.dayNight = false; }); await back.waitForTimeout(3000); await shot(back, '07-grande-ville');
   await back.evaluate(() => { window.mandat.view.zoom = 9; }); await back.waitForTimeout(1500); await shot(back, '08-rue'); await back.evaluate(() => { window.mandat.view.zoom = 120; }); await back.waitForTimeout(1500); await shot(back, '09-region');
   for (const [n, f] of [['Politique', '10-politique'], ['Région', '11-region'], ['Ville', '12-ville'], ['Ombre', '13-ombre'], ['Lois', '14-lois'], ['Défense', '15-defense'], ['Journal', '16-journal']]) { await back.evaluate(() => { window.mandat.view.zoom = 30; }); await back.click(`.nav button:has-text("${n}")`); await back.waitForTimeout(500); await shot(back, f); }

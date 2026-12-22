@@ -29,7 +29,7 @@ export function groundMat(map: T.Texture) {
         float px = fwidth(vW.x) + fwidth(vW.y), near1 = 1.0 - smoothstep(0.02, 0.16, px), near2 = 1.0 - smoothstep(0.006, 0.05, px);
         float big = fbm(vW * 0.16), mid = fbm(vW * 1.3 + 11.0), fine = vn(vW * 13.0), blade = vn(vec2(vW.x * 46.0 + vW.y * 9.0, vW.y * 21.0));
         float lum = 0.80 + (big - 0.5) * 0.42 + 0.20 + (mid - 0.5) * 0.34 * near1 + (fine - 0.5) * 0.22 * near1 + (blade - 0.5) * 0.26 * near2;
-        diffuseColor.rgb *= lum; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.10, 1.02, 0.78), smoothstep(0.5, 0.75, fbm(vW * 0.33 + 40.0)) * 0.45);
+        lum = mix(lum, 1.0 + (lum - 1.0) * 0.3, uSnow); diffuseColor.rgb *= lum; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.10, 1.02, 0.78), smoothstep(0.5, 0.75, fbm(vW * 0.33 + 40.0)) * 0.45 * (1.0 - uSnow));
         // Touffes d'herbe et fleurs des champs, seulement sur l'herbe et de près.
         float herb = smoothstep(0.02, 0.09, diffuseColor.g - diffuseColor.b) * step(diffuseColor.r, diffuseColor.g * 1.05) * near1 * (1.0 - uSnow);
         for (int k = 0; k < 2; k++) { vec2 g0 = vW * (k == 0 ? 2.6 : 6.5) + float(k) * 17.0, c0 = floor(g0), o = vec2(h21(c0), h21(c0 + 31.7)) * 0.7 + 0.15; float rr = h21(c0 + 91.3), d0 = length(fract(g0) - o);

@@ -11,6 +11,20 @@ Chaque étape tient dans une session Claude (`/etape 2.1`). Une étape est finie
 - [x] Météo, incendies, marchés régionaux, achat de terres
 - [x] Interface ordinateur et mobile, Docker, console d'administration, tests, CI
 
+## Version 0.2 (livrée)
+- [x] Réseau de neurones par ville, entraîné puis apprenant en continu
+- [x] Règlement d'urbanisme et bâtiments procéduraux
+- [x] Recherche, annales, mines, port, aéroport, fusion
+- [x] Guerres, défense antiaérienne, murs, mines, abris, sous-sol
+- [x] Vie d'ancien maire, implantation, accéléré jusqu'à la campagne
+- [x] Conversation avec un habitant, modèle local facultatif
+- [x] Rendu : lumière, matières, terrassement, habitants articulés, animaux, bateaux, avions
+
+### Suite de la 0.2
+- [ ] 0.3a **Apprentissage continu utile**. *Critère : bat le réseau figé sur 8 graines, au-delà de l'incertitude.*
+- [ ] 0.3b **Grands équipements** (école, université, prison, port, bases) au même niveau de détail que la caserne ou la clinique.
+- [ ] 0.3c **Routes en diagonale et ronds-points**.
+
 ## Phase 2 : profondeur de la ville
 - [ ] 2.1 **Son** : ambiance par zoom et par heure, météo, notifications ; coupable. *Critère : aucun son avant un geste du joueur.*
 - [ ] 2.2 **Lignes de bus et tramway** tracées par le joueur. *Critère : une ligne bien placée réduit le trafic mesuré d'au moins 20 %.*
@@ -34,8 +48,8 @@ Chaque étape tient dans une session Claude (`/etape 2.1`). Une étape est finie
 - [ ] 4.5 **Vingt crises de plus**, dont certaines en chaîne sur plusieurs années.
 
 ## Phase 5 : voix
-- [ ] 5.1 **Interface LLM facultative**, désactivée par défaut, budget plafonné, jamais dans la boucle de simulation. *Critère : jeu identique sans clé.*
-- [ ] 5.2 **Parler à un habitant** : il répond selon ses souvenirs et ses opinions réels.
+- [x] 5.1 **Interface LLM facultative**, désactivée par défaut, budget plafonné, jamais dans la boucle de simulation. *Critère : jeu identique sans clé.*
+- [x] 5.2 **Parler à un habitant** : il répond selon ses souvenirs et ses opinions réels.
 - [ ] 5.3 **Journal local** rédigé chaque mois à partir des événements.
 - [ ] 5.4 **Débat électoral** en direct, jugé par les électeurs simulés.
 

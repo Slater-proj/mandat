@@ -4,6 +4,8 @@
 |---|---|---|
 | Types | `npm run typecheck` | contrat client/serveur respecté |
 | Simulation | `npm test` | règles, déterminisme, sauvegarde identique, liens cohérents, autonomie sur 5 ans, élections, toutes les crises |
+| Terrassement | `npm test` | routes plates en travers, plateformes, ponts, nature intacte au loin |
+| Apprentissage | `npm run entrainer -- --eval 901 --mode vivant` | gain du réseau (comparer à `sans` et `fige`) |
 | Équilibrage | `npm run sim -- --years 8 --every 2 --seed 7 --news` | le monde reste vivant et crédible |
 | Navigateur | `npm run build && npm run e2e -- bureau` puis `mobile` | fonder, partir, perdre du temps, revenir, arrêter proprement |
 | Gestes | `node scripts/gestes.mjs` | souris et tactile au bon endroit (serveur neuf déjà lancé) |

@@ -2,9 +2,16 @@
 
 **Une ville qui vit, vote et complote, même sans vous.**
 
-![Une ville après quelques années](docs/images/ville.png)
+![Une ville après quelques années](docs/images/ville.jpg)
 
 Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, quelques zones. Les familles arrivent, trouvent un travail, tombent amoureuses, montent un commerce ou rejoignent un gang. Trois villes voisines grandissent en même temps, dirigées par leurs propres maires. Déconnectez-vous : votre bras droit prend le relais. Revenez dans un mois : une quinzaine d'années ont passé, et vous n'êtes peut-être plus maire.
+
+![Une rue et ses habitants](docs/images/rue.jpg)
+
+- **Des habitants qui apprennent** : un petit réseau de neurones par ville, entraîné sur le jeu, continue d'apprendre en jouant.
+- **Des bâtiments tous différents**, dessinés selon votre règlement d'urbanisme, l'époque et leurs voisins.
+- **Des guerres entre villes** : blindés, artillerie, aviation, sous-marins, défense antiaérienne, murs, mines, abris.
+- **Une vie après la défaite** : un métier, une ville où s'implanter, un accéléré jusqu'à la prochaine campagne.
 
 ## Démarrer
 

@@ -20,9 +20,22 @@ services:
       AUTOSAVE_MINUTES: ${AUTOSAVE_MINUTES:-5}
       BACKUPS: ${BACKUPS:-14}
       CATCHUP_MAX_DAYS: ${CATCHUP_MAX_DAYS:-480}
+      LLM_URL: ${LLM_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:1.5b}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-20}
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
+  # Facultatif : modèle de langage local pour les conversations. docker compose --profile ia up -d
+  ia:
+    image: ollama/ollama
+    container_name: mandat-ia
+    profiles: [ia]
+    restart: unless-stopped
+    volumes:
+      - modeles:/root/.ollama
 volumes:
+  modeles:
+    name: mandat_modeles
   monde:
     name: mandat_monde

@@ -14,7 +14,8 @@ navigateur (Three.js + Preact)  <-- WebSocket JSON validé -->  serveur Node (un
 | TypeScript partout | types et règles partagés client/serveur | moins rapide que Rust ou Go, suffisant ici |
 | Three.js, caméra orthographique | vraie lumière, ombres, relief et rotation ; bâtiments générés par code, donc aucune licence d'image | plus exigeant qu'une 2D sur vieux téléphones |
 | Monde en mémoire + fichier compressé | cohérence immédiate, aucune base à administrer | un seul processus par monde ; perte maximale de 5 min en cas de coupure brutale |
-| IA par utilité, pas de LLM | des dizaines de milliers de décisions par seconde, gratuites et explicables | dialogues écrits par gabarits (voir phase 5) |
+| Utilité + petit réseau de neurones | décisions gratuites, explicables, et qui s'améliorent | gain mesuré modeste (voir plus bas) |
+| Géométrie procédurale, pas de voxels | façades fines, courbes, matières par shader ; un bâtiment coûte peu de triangles | terrain déformé par cases, pas creusé en 3D |
 | Preact, ws, zod seulement | image Docker légère, surface d'attaque réduite | |
 
 ## Cerveau des habitants
@@ -26,6 +27,18 @@ Un habitant ne réfléchit qu'à la fin d'une activité, 5 à 8 fois par jour (`
 
 Les **rencontres** propagent les idées (chaque discussion rapproche de 2 % les opinions), créent amitiés, couples et brouilles. Les **enfants** héritent à 55 % du caractère et des idées de leurs parents. Les **souvenirs** s'effacent avec le temps, pèsent sur l'humeur, donc sur le vote.
 
+## Apprentissage (`brain.ts`)
+Chaque ville possède un réseau 22 → 16 → 14 (606 poids). Entrées : besoins, caractère, âge, heure, météo, argent, sécurité, guerre. Sorties : ce que chaque type d'activité devrait rapporter en bien-être. Cette estimation s'ajoute à la note d'utilité, puis est corrigée par ce qui s'est réellement passé (SARSA). Chacun garde en plus ses habitudes. Les actes de conviction (crime, manifestation) sont peu influencés, sinon ils disparaissent.
+
+`npm run entrainer -- --years N --seeds N` recalcule les poids de départ. Mesure sur 8 graines jamais vues, 4 ans, bien-être sur 100 : sans réseau 91,0 ; réseau figé **+1,31 ± 0,07** ; réseau qui continue d'apprendre **+1,18 ± 0,18**. Le gain est réel mais modeste, et l'apprentissage continu n'a pas encore fait mieux que le réseau figé.
+
+## Rendu
+- `view/grade.ts` : terrassement calculé à l'affichage. Route plate en travers et régulière en long, plateforme sous chaque bâtiment, talus sur trois cases, tablier de pont séparé du fond. Le relief simulé, lui, reste en paliers.
+- `view/build.ts` : bâtiments fusionnés par îlots de 16 × 16 ; seuls les îlots touchés sont refaits.
+- `view/look.ts` : sol, eau, feuillages, puis finition (occlusion ambiante, nuages, lueurs). Le bruit est une texture précalculée.
+- `view/view.ts` : briques, tuiles, bardage et fenêtres dessinés par le shader ; passants animés par le shader.
+- Économies : ombres une image sur trois, arbres par secteurs et simplifiés au loin, finition coupée d'office si l'appareil passe sous 24 images par seconde.
+
 ## Déplacements
 Chaque destination possède un champ de distances calculé une fois (parcours en largeur sur les routes) et gardé en cache. Le serveur envoie un trajet entier au départ (`coins, départ, durée`) et le client l'anime : pas de position envoyée à chaque instant.
 
@@ -33,7 +46,7 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 `governor.ts` regarde les mêmes indicateurs que le joueur, puis agit par `apply()`. Priorités : liaison extérieure, réseaux, équipements manquants, nouvel îlot, impôts, ordonnances selon ses convictions, marchés.
 
 ## Protocole
-`shared/protocol.ts` fait foi. Entrant : `hello, cmd, speed, agent, building, people, layer`. Sortant : `welcome` (instantané complet), puis `tick, map, cities, news` (différences). Débit limité par connexion, 16 Ko maximum par message.
+`shared/protocol.ts` fait foi. Entrant : `hello, cmd, speed, agent, building, people, layer`. Sortant : `welcome` (instantané complet), puis `tick, map, cities, news` (différences). S'y ajoutent `units`, `crowd`, `lapse`, `chat` et les ordres militaires. Débit limité par connexion, 16 Ko maximum par message.
 
 ## Sécurité
 Mots de passe dérivés par scrypt, blocage après 8 échecs, comptes stockés dans la sauvegarde (la garder privée). La console d'administration est une socket locale, jamais un port. **Il n'y a pas de chiffrement intégré** : sur Internet, placer un proxy HTTPS devant (voir Exploitation).

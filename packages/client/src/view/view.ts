@@ -67,7 +67,7 @@ if (vGlow < -0.5) {
 /** Trame de fenêtres : vWin = (travée, étage, genre + hasard). Genre au-delà de 10 : coupure de courant. */
 const WINDOWS = `#include <color_fragment>
 ${SURFACE}
-{ float gr = smoothstep(0.09, 0.18, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)), lm = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, uTurf * lm / max(0.05, dot(uTurf, vec3(0.2126, 0.7152, 0.0722))) * 0.85, gr * uTurfK); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), uSnow * smoothstep(0.45, 0.8, vN0.y)); }
+{ float gr = smoothstep(0.09, 0.18, diffuseColor.g - max(diffuseColor.r, diffuseColor.b * 1.8)), lm = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, uTurf * lm / max(0.05, dot(uTurf, vec3(0.2126, 0.7152, 0.0722))) * 0.85, gr * uTurfK); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), uSnow * smoothstep(0.45, 0.8, vN0.y)); }
 if (vWin.z > 0.5) {
   float kd = floor(vWin.z), off = step(9.5, kd); kd -= off * 10.0; vec2 c = floor(vWin.xy), f = fract(vWin.xy), fw = fwidth(vWin.xy) + 1e-4;
   float rn = fract(sin(dot(c, vec2(12.9898, 78.233)) + floor(fract(vWin.z) * 512.0) * 1.7) * 43758.5453);
@@ -371,7 +371,7 @@ function roadAtlas(r: T.WebGLRenderer) {
     const n = [1, 2, 4, 8].filter((b) => m & b).length; g.strokeStyle = lv ? '#f5cf57' : 'rgba(255,255,255,.75)'; g.lineWidth = lv ? 3 : 2.5; g.setLineDash(lv ? [] : [12, 9]);
     const line = (x0: number, y0: number, x1: number, y1: number) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }, in0 = n > 2 ? a - 12 : s / 2; if (bend) { g.beginPath(); g.arc(bend[0], bend[1], s / 2, 0, 7); g.stroke(); } else { if (m & 1) line(s / 2, 0, s / 2, in0); if (m & 4) line(s / 2, s, s / 2, s - in0); if (m & 8) line(0, s / 2, in0, s / 2); if (m & 2) line(s, s / 2, s - in0, s / 2); }
     g.setLineDash([]); if (n > 2) { g.fillStyle = 'rgba(255,255,255,.82)'; for (let i = a + 5; i < a + w - 6; i += 12) { if (m & 1) g.fillRect(i, a - 14, 6, 11); if (m & 4) g.fillRect(i, s - a + 3, 6, 11); if (m & 8) g.fillRect(a - 14, i, 11, 6); if (m & 2) g.fillRect(s - a + 3, i, 11, 6); } }
-    if (lv && n <= 2) { g.fillStyle = '#6fa052'; for (const [x, y] of [[8, 8], [s - 18, 8], [8, s - 18], [s - 18, s - 18]]) { g.beginPath(); g.arc(x + 5, y + 5, 7, 0, 7); g.fill(); } } g.restore();
+    g.restore();
   }
   const im = g.getImageData(0, 0, c.width, c.height), D = im.data; for (let i = 0; i < D.length; i += 4) { const n = (hash(i * 0.37) - 0.5) * 13 + Math.sin(i * 0.0007) * 2; D[i] += n; D[i + 1] += n; D[i + 2] += n; } g.putImageData(im, 0, 0);
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = Math.min(8, r.capabilities.getMaxAnisotropy()); return t;

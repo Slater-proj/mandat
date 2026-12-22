@@ -41,6 +41,14 @@ Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait pas
 
 **Nature.** Saisons, sept météos, tempêtes, crues près de l'eau, incendies qui se propagent.
 
+**Urbanisme.** Style, hauteur et verdure sont un choix politique. Chaque bâtiment est dessiné une fois, selon ces règles, sa décennie, sa graine et ses voisins : le changement se voit au fil des chantiers.
+
+**Recherche et mémoire.** Une ville finance des technologies et tire des leçons de ce qu'elle a vécu. Ses annales restent consultables.
+
+**Guerre.** Une guerre a un but, une fatigue et un coût. Unités recrutées dans des bases, volontaires levés, combats sur la carte, cratères, sirènes, abris. Une mairie encerclée quatre jours tombe. On peut toujours demander la paix.
+
+**Traversée du désert.** Un maire battu ou destitué choisit une activité et une ville. Son implantation monte lentement ; il faut 25 sur 100 pour être candidat, 45 pour une pétition, et une destitution rend inéligible un temps. Il peut accélérer jusqu'à la prochaine campagne : le monde est vraiment simulé, pas résumé.
+
 **Villes voisines.** Trois maires PNJ avec leurs convictions. Ils appliquent les mêmes règles que le joueur, lui disputent marchés, familles et terres.
 
 ## Interface
@@ -58,4 +66,5 @@ Identité : la plaque de rue émaillée (bleu, blanc, jaune de signalisation). C
 
 ## Journal d'équilibrage
 - v0.1 : la première version était une utopie (aucun crime, 100 % des voix). Ajouts : usure du pouvoir, sympathies personnelles, chômage de rotation, maladies, charges progressives.
+- v0.2 : armées trop dispersées, l'attaquant perdait toujours. Les colonnes avancent au pas du plus lent et visent les canons d'abord. Environ une guerre par décennie.
 - v0.1 : aucune rixe sur 15 ans, car toute recrue rejoignait la même bande. Les bandes se multiplient désormais, et la mafia garde une base même sous surveillance.

@@ -6,14 +6,15 @@ Simulateur de ville persistant. Le serveur fait vivre 4 villes et jusqu'à 3 000
 - `npm run dev` : serveur (8080) + client (5173, rechargement à chaud)
 - `npm run typecheck` puis `npm test` : à passer avant de conclure
 - `npm run sim -- --years 6 --every 2 --seed 7 --news` : simulation sans interface, **obligatoire après tout changement d'équilibrage** (essayer 3 graines)
+- `npm run entrainer -- --years N --seeds N` : réentraîne le réseau de départ, **obligatoire si les entrées ou sorties de `brain.ts` changent**
 - `npm run build` puis `npm run e2e -- bureau` ou `mobile` : vrai navigateur, captures dans `screenshots/`
 - `node scripts/gestes.mjs` : souris et tactile, contre un serveur neuf déjà lancé
 
 ## Où est quoi
 - `packages/shared/src/catalog.ts` : tout le contenu (bâtiments, ordonnances, promesses). `protocol.ts` : contrat réseau, validé par zod.
-- `packages/server/src/sim/` : simulation pure. `engine.ts` (boucle), `mind.ts` (décisions), `people.ts` (création, liens), `city.ts` (journée d'une ville), `politics.ts`, `crime.ts`, `crises.ts`, `governor.ts` (maire PNJ et bras droit), `nature.ts`, `contracts.ts`, `commands.ts` (seul point d'entrée des modifications).
-- `packages/server/src/` : `game.ts` (temps réel, joueurs), `store.ts` (sauvegardes), `admin.ts` (console), `dto.ts` (ce que voit le client).
-- `packages/client/src/view/` : Three.js. `ui/` : Preact. `state.ts` : état et réseau.
+- `packages/server/src/sim/` : simulation pure. `engine.ts` (boucle), `mind.ts` (décisions), `people.ts` (création, liens), `city.ts` (journée d'une ville), `politics.ts`, `crime.ts`, `crises.ts`, `governor.ts` (maire PNJ et bras droit), `nature.ts`, `contracts.ts`, `brain.ts` (réseau de neurones), `war.ts`, `progress.ts` (recherche, annales), `exile.ts` (ancien maire), `commands.ts` (seul point d'entrée des modifications).
+- `packages/server/src/` : `game.ts` (temps réel, joueurs), `store.ts` (sauvegardes), `admin.ts` (console), `dto.ts` (ce que voit le client), `talk.ts` (conversations, modèle local facultatif), `tools/train.ts`.
+- `packages/client/src/view/` : Three.js. `grade.ts` (terrassement), `build.ts` (bâtiments procéduraux), `look.ts` (sol, eau, finition), `life.ts` (animaux, bateaux, armées). `ui/` : Preact. `state.ts` : état et réseau.
 
 ## Règles à ne pas casser
 1. `sim/` ne fait aucune entrée/sortie, n'utilise ni `Date` ni `Math.random` : seulement `w.rng`. Un test vérifie le déterminisme.
