@@ -1,7 +1,7 @@
-/** Dimensions et temps du monde. 1 tick = 10 minutes de jeu. */
+/** World dimensions and time. 1 tick = 10 game minutes. */
 export const MAP = 160;
 export const CELLS = MAP * MAP;
-export const WATER = 3; // altitude < WATER = eau
+export const WATER = 3; // altitude < WATER = water
 export const MAX_H = 14;
 export const TICKS_PER_HOUR = 6;
 export const TICKS_PER_DAY = 144;
@@ -13,7 +13,20 @@ export const CAMPAIGN_DAYS = 10;
 export const ADULT = 18;
 export const RETIRE = 64;
 
-export const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+export const MONTHS = [
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre',
+];
 export const START_YEAR = 2026;
 
 export function calendar(tick: number) {
@@ -21,9 +34,12 @@ export function calendar(tick: number) {
   const yday = day % DAYS_PER_YEAR;
   const month = Math.floor(yday / DAYS_PER_MONTH);
   return {
-    day, year: START_YEAR + Math.floor(day / DAYS_PER_YEAR), month, monthName: MONTHS[month],
+    day,
+    year: START_YEAR + Math.floor(day / DAYS_PER_YEAR),
+    month,
+    monthName: MONTHS[month],
     hour: (tick % TICKS_PER_DAY) / TICKS_PER_HOUR,
-    season: Math.floor(((month + 1) % 12) / 3), // 0 hiver 1 printemps 2 été 3 automne
+    season: Math.floor(((month + 1) % 12) / 3), // 0 winter, 1 spring, 2 summer, 3 autumn
     weekend: day % 7 >= 5,
   };
 }

@@ -1,101 +1,261 @@
-/** Image : matières du sol et de l'eau, feuillages, puis finition (occlusion ambiante, nuages, lueurs, étalonnage). */
-import * as T from 'three';
+/** Image: ground and water materials, foliage, then finishing (ambient occlusion, clouds, bloom, grading). */
+
 import { MAP } from '@mandat/shared';
+import * as T from 'three';
 import { Kit } from './models.ts';
 
-/** Valeurs partagées par toutes les matières. turf : teinte de l'herbe du moment ; snow : épaisseur visible de la neige. */
-/** Bruit raccordable, calculé une fois : R = somme d'octaves, G = une seule. Bien moins cher qu'un calcul par pixel, et sans scintillement au loin. */
+/** Values shared by every material. turf: current grass tint; snow: visible snow depth. */
+/** Tileable noise computed once: R = sum of octaves, G = a single one. Far cheaper than per-pixel noise and no distant shimmer. */
 function noiseTex() {
-  const s = 512, d = new Uint8Array(s * s * 4), rnd = (x: number, y: number, k: number) => { const v = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453; return v - Math.floor(v); };
-  const oct = (x: number, y: number, n: number) => { const X = (x / s) * n, Y = (y / s) * n, a = X | 0, b = Y | 0, q = (t: number) => t * t * (3 - 2 * t), u = q(X - a), v = q(Y - b), A = (a + 1) % n, B = (b + 1) % n; return (rnd(a, b, n) * (1 - u) + rnd(A, b, n) * u) * (1 - v) + (rnd(a, B, n) * (1 - u) + rnd(A, B, n) * u) * v; };
-  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const i = (y * s + x) * 4, g = oct(x, y, 32); d[i] = (g * 0.5 + oct(x, y, 64) * 0.27 + oct(x, y, 128) * 0.15 + oct(x, y, 256) * 0.08) * 255; d[i + 1] = g * 255; d[i + 3] = 255; }
-  const t = new T.DataTexture(d, s, s); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+  const s = 512,
+    d = new Uint8Array(s * s * 4),
+    rnd = (x: number, y: number, k: number) => {
+      const v = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453;
+      return v - Math.floor(v);
+    };
+  const oct = (x: number, y: number, n: number) => {
+    const X = (x / s) * n,
+      Y = (y / s) * n,
+      a = X | 0,
+      b = Y | 0,
+      q = (t: number) => t * t * (3 - 2 * t),
+      u = q(X - a),
+      v = q(Y - b),
+      A = (a + 1) % n,
+      B = (b + 1) % n;
+    return (rnd(a, b, n) * (1 - u) + rnd(A, b, n) * u) * (1 - v) + (rnd(a, B, n) * (1 - u) + rnd(A, B, n) * u) * v;
+  };
+  for (let y = 0; y < s; y++)
+    for (let x = 0; x < s; x++) {
+      const i = (y * s + x) * 4,
+        g = oct(x, y, 32);
+      d[i] = (g * 0.5 + oct(x, y, 64) * 0.27 + oct(x, y, 128) * 0.15 + oct(x, y, 256) * 0.08) * 255;
+      d[i + 1] = g * 255;
+      d[i + 3] = 255;
+    }
+  const t = new T.DataTexture(d, s, s);
+  t.wrapS = t.wrapT = T.RepeatWrapping;
+  t.magFilter = T.LinearFilter;
+  t.minFilter = T.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
 }
-export const uni = { noise: { value: noiseTex() as T.Texture }, night: { value: 0 }, time: { value: 0 }, awake: { value: 0.6 }, turf: { value: new T.Color() }, turfK: { value: 0.6 }, snow: { value: 0 }, sun: { value: new T.Vector3(0, 1, 0) }, eye: { value: new T.Vector3(0, 1, 0) }, sunC: { value: new T.Color() } };
+export const uni = {
+  noise: { value: noiseTex() as T.Texture },
+  night: { value: 0 },
+  time: { value: 0 },
+  awake: { value: 0.6 },
+  turf: { value: new T.Color() },
+  turfK: { value: 0.6 },
+  snow: { value: 0 },
+  sun: { value: new T.Vector3(0, 1, 0) },
+  eye: { value: new T.Vector3(0, 1, 0) },
+  sunC: { value: new T.Color() },
+};
 export const NOISE = `
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 uniform sampler2D uNoise;
 float vn(vec2 p) { return texture2D(uNoise, p / 32.0).g; }
 float fbm(vec2 p) { return texture2D(uNoise, p / 32.0).r; }`;
 
-/** Herbe, terre et sable : la texture donne la teinte, le bruit donne la matière. */
+/** Grass, soil and sand: the texture gives the tint, the noise gives the substance. */
 export function groundMat(map: T.Texture) {
   const m = new T.MeshLambertMaterial({ map });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uNoise = uni.noise; s.uniforms.uTurfK = uni.turfK; s.uniforms.uSnow = uni.snow;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vW; uniform float uTurfK, uSnow;${NOISE}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
+    s.uniforms.uNoise = uni.noise;
+    s.uniforms.uTurfK = uni.turfK;
+    s.uniforms.uSnow = uni.snow;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec2 vW; uniform float uTurfK, uSnow;${NOISE}`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
         float px = fwidth(vW.x) + fwidth(vW.y), near1 = 1.0 - smoothstep(0.02, 0.16, px), near2 = 1.0 - smoothstep(0.006, 0.05, px);
         float big = fbm(vW * 0.16), mid = fbm(vW * 1.3 + 11.0), fine = vn(vW * 13.0), blade = vn(vec2(vW.x * 46.0 + vW.y * 9.0, vW.y * 21.0));
         float lum = 0.80 + (big - 0.5) * 0.42 + 0.20 + (mid - 0.5) * 0.34 * near1 + (fine - 0.5) * 0.22 * near1 + (blade - 0.5) * 0.26 * near2;
         lum = mix(lum, 1.0 + (lum - 1.0) * 0.3, uSnow); diffuseColor.rgb *= lum; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.10, 1.02, 0.78), smoothstep(0.5, 0.75, fbm(vW * 0.33 + 40.0)) * 0.45 * (1.0 - uSnow));
-        // Touffes d'herbe et fleurs des champs, seulement sur l'herbe et de près.
+        // Grass tufts and wild flowers, on grass and up close only.
         float herb = smoothstep(0.02, 0.09, diffuseColor.g - diffuseColor.b) * step(diffuseColor.r, diffuseColor.g * 1.05) * near1 * (1.0 - uSnow);
         for (int k = 0; k < 2; k++) { vec2 g0 = vW * (k == 0 ? 2.6 : 6.5) + float(k) * 17.0, c0 = floor(g0), o = vec2(h21(c0), h21(c0 + 31.7)) * 0.7 + 0.15; float rr = h21(c0 + 91.3), d0 = length(fract(g0) - o);
           if (k == 0) diffuseColor.rgb *= 1.0 - herb * step(0.45, rr) * (1.0 - smoothstep(0.05, 0.05 + rr * 0.16, d0)) * 0.38;
-          else diffuseColor.rgb = mix(diffuseColor.rgb, rr > 0.93 ? vec3(0.62, 0.5, 0.75) : rr > 0.86 ? vec3(0.9, 0.7, 0.15) : vec3(0.88), herb * step(0.8, rr) * smoothstep(0.52, 0.66, fbm(vW * 0.4 + 9.0)) * (1.0 - smoothstep(0.08, 0.14, d0)) * step(uTurfK, 0.7)); }`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { float e = 0.05, a = fbm(vW * 2.2); vec2 g = vec2(fbm((vW + vec2(e, 0)) * 2.2) - a, fbm((vW + vec2(0, e)) * 2.2) - a) / e; normal = normalize(normal - (viewMatrix * vec4(g.x, 0.0, g.y, 0.0)).xyz * 0.10 * near1); }`);
+          else diffuseColor.rgb = mix(diffuseColor.rgb, rr > 0.93 ? vec3(0.62, 0.5, 0.75) : rr > 0.86 ? vec3(0.9, 0.7, 0.15) : vec3(0.88), herb * step(0.8, rr) * smoothstep(0.52, 0.66, fbm(vW * 0.4 + 9.0)) * (1.0 - smoothstep(0.08, 0.14, d0)) * step(uTurfK, 0.7)); }`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        { float e = 0.05, a = fbm(vW * 2.2); vec2 g = vec2(fbm((vW + vec2(e, 0)) * 2.2) - a, fbm((vW + vec2(0, e)) * 2.2) - a) / e; normal = normalize(normal - (viewMatrix * vec4(g.x, 0.0, g.y, 0.0)).xyz * 0.10 * near1); }`,
+      );
   };
   return m;
 }
 
-/** Eau : profondeur lue dans le relief, rides, reflets du soleil et écume sur la rive. `bed` = hauteurs du fond ; `level` = niveau de l'eau dans la même échelle. */
+/** Water: depth read from the relief, ripples, sun glints and shore foam. `bed` = bed heights; `level` = water level on the same scale. */
 export function waterMat(bed: T.Texture, level: number) {
   const m = new T.MeshLambertMaterial({ transparent: true });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uNoise: uni.noise, uTime: uni.time, uBed: { value: bed }, uSun: uni.sun, uEye: uni.eye, uSunC: uni.sunC, uNight: uni.night });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vW; uniform float uTime, uNight; uniform sampler2D uBed; uniform vec3 uSun, uEye, uSunC;${NOISE}
-      float wave(vec2 p) { return fbm(p * 1.5 + vec2(uTime * 0.10, uTime * 0.06)) + fbm(p * 2.3 - vec2(uTime * 0.07, uTime * 0.11)); }`)
-      .replace('#include <color_fragment>', `
+    Object.assign(s.uniforms, {
+      uNoise: uni.noise,
+      uTime: uni.time,
+      uBed: { value: bed },
+      uSun: uni.sun,
+      uEye: uni.eye,
+      uSunC: uni.sunC,
+      uNight: uni.night,
+    });
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz;');
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>\nvarying vec2 vW; uniform float uTime, uNight; uniform sampler2D uBed; uniform vec3 uSun, uEye, uSunC;${NOISE}
+      float wave(vec2 p) { return fbm(p * 1.5 + vec2(uTime * 0.10, uTime * 0.06)) + fbm(p * 2.3 - vec2(uTime * 0.07, uTime * 0.11)); }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `
         float deep = clamp((${level.toFixed(3)} - texture2D(uBed, (vW + 0.5) / ${(MAP + 1).toFixed(1)}).r * 12.75) / 2.2, 0.0, 1.0), px = fwidth(vW.x) + fwidth(vW.y), near = 1.0 - smoothstep(0.05, 0.4, px);
         float e = 0.06, a0 = wave(vW); vec2 g = vec2(wave(vW + vec2(e, 0)) - a0, wave(vW + vec2(0, e)) - a0) / e; vec3 wn = normalize(vec3(-g.x * 0.16 * near, 1.0, -g.y * 0.16 * near));
         vec3 tone = mix(vec3(0.16, 0.46, 0.46), vec3(0.018, 0.13, 0.22), smoothstep(0.0, 0.85, deep)); tone *= 0.86 + (fbm(vW * 0.22 + uTime * 0.01) - 0.5) * 0.35 + (a0 - 1.0) * 0.35 * near;
         float edge = 1.0 - smoothstep(0.0, 0.16, deep), foam = smoothstep(0.45, 0.8, edge * (0.62 + 0.38 * sin(deep * 70.0 - uTime * 1.3 + vn(vW * 2.0) * 6.0)) * (0.5 + vn(vW * 7.0 + uTime * 0.2)));
-        diffuseColor = vec4(mix(tone, vec3(0.86, 0.93, 0.92), foam * 0.7), mix(0.45, 0.95, smoothstep(0.0, 0.35, deep)) + foam * 0.3);`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        diffuseColor = vec4(mix(tone, vec3(0.86, 0.93, 0.92), foam * 0.7), mix(0.45, 0.95, smoothstep(0.0, 0.35, deep)) + foam * 0.3);`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
         vec3 hv = normalize(uSun + uEye); float sp = pow(max(dot(wn, hv), 0.0), 220.0) * 0.9 + pow(max(dot(wn, hv), 0.0), 40.0) * 0.10, fr = pow(1.0 - max(dot(wn, uEye), 0.0), 3.0);
-        totalEmissiveRadiance += (uSunC * sp * near + vec3(0.36, 0.52, 0.66) * fr * 0.55) * (1.0 - uNight * 0.75);`);
+        totalEmissiveRadiance += (uSunC * sp * near + vec3(0.36, 0.52, 0.66) * fr * 0.55) * (1.0 - uNight * 0.75);`,
+      );
   };
   return m;
 }
 
-/** Boule de feuillage : normales rayonnant du cœur de l'arbre, plus sombre dessous. Le blanc prend la couleur de l'instance. */
+/** Foliage ball: normals radiate from the heart of the tree, darker underneath. White takes the instance colour. */
 function blob(k: Kit, x: number, y: number, z: number, r: number, heart: number, seed: number, detail = 0) {
-  const g = new T.IcosahedronGeometry(r, detail), p = g.attributes.position; g.rotateY(seed * 2.1); g.rotateX(seed * 1.3);
+  const g = new T.IcosahedronGeometry(r, detail),
+    p = g.attributes.position;
+  g.rotateY(seed * 2.1);
+  g.rotateX(seed * 1.3);
   for (let i = 0; i < p.count; i++) {
-    const a = p.getX(i), b = p.getY(i), c = p.getZ(i), j = 1 + Math.sin(a * 40 + seed) * Math.cos(c * 37 + b * 29) * 0.09, X = x + a * j, Y = y + b * j * 0.92, Z = z + c * j;
-    const nx = X * 0.7 + a, ny = (Y - heart) * 0.7 + b, nz = Z * 0.7 + c, L = Math.hypot(nx, ny, nz) || 1, s = Math.min(1, 0.5 + Math.max(0, (Y - heart + 0.2) / 0.4) * 0.5);
-    k.w.push(0, 0, 0); k.p.push(X, Y, Z); k.n.push(nx / L, ny / L, nz / L); k.c.push(s, s, s * 0.97); k.g.push(0);
+    const a = p.getX(i),
+      b = p.getY(i),
+      c = p.getZ(i),
+      j = 1 + Math.sin(a * 40 + seed) * Math.cos(c * 37 + b * 29) * 0.09,
+      X = x + a * j,
+      Y = y + b * j * 0.92,
+      Z = z + c * j;
+    const nx = X * 0.7 + a,
+      ny = (Y - heart) * 0.7 + b,
+      nz = Z * 0.7 + c,
+      L = Math.hypot(nx, ny, nz) || 1,
+      s = Math.min(1, 0.5 + Math.max(0, (Y - heart + 0.2) / 0.4) * 0.5);
+    k.w.push(0, 0, 0);
+    k.p.push(X, Y, Z);
+    k.n.push(nx / L, ny / L, nz / L);
+    k.c.push(s, s, s * 0.97);
+    k.g.push(0);
   }
 }
 export function leafy(light: boolean) {
-  const k = new Kit(3).cyl(0, 0, 0, 0.034, 0.02, 0.26, '#5d4632', 5), B = light ? [[0, 0.38, 0, 0.19], [0.11, 0.3, 0.06, 0.13]] : [[0, 0.41, 0, 0.17], [0.12, 0.32, 0.05, 0.125], [-0.11, 0.33, 0.07, 0.12], [0.01, 0.31, -0.12, 0.125], [-0.03, 0.29, 0.13, 0.1]];
-  B.forEach(([x, y, z, r], i) => blob(k, x, y, z, r, 0.34, i * 1.7 + 1, !light && i === 0 ? 1 : 0)); return k.build();
+  const k = new Kit(3).cyl(0, 0, 0, 0.034, 0.02, 0.26, '#5d4632', 5),
+    B = light
+      ? [
+          [0, 0.38, 0, 0.19],
+          [0.11, 0.3, 0.06, 0.13],
+        ]
+      : [
+          [0, 0.41, 0, 0.17],
+          [0.12, 0.32, 0.05, 0.125],
+          [-0.11, 0.33, 0.07, 0.12],
+          [0.01, 0.31, -0.12, 0.125],
+          [-0.03, 0.29, 0.13, 0.1],
+        ];
+  B.forEach(([x, y, z, r], i) => {
+    blob(k, x, y, z, r, 0.34, i * 1.7 + 1, !light && i === 0 ? 1 : 0);
+  });
+  return k.build();
 }
 export function conifer(light: boolean) {
-  const k = new Kit().cyl(0, 0, 0, 0.03, 0.024, 0.16, '#57422f', 5), n = light ? 6 : 8, L = light ? [[0.1, 0.21, 0.3], [0.3, 0.15, 0.34]] : [[0.08, 0.22, 0.22], [0.22, 0.18, 0.22], [0.36, 0.135, 0.2], [0.49, 0.085, 0.2]];
+  const k = new Kit().cyl(0, 0, 0, 0.03, 0.024, 0.16, '#57422f', 5),
+    n = light ? 6 : 8,
+    L = light
+      ? [
+          [0.1, 0.21, 0.3],
+          [0.3, 0.15, 0.34],
+        ]
+      : [
+          [0.08, 0.22, 0.22],
+          [0.22, 0.18, 0.22],
+          [0.36, 0.135, 0.2],
+          [0.49, 0.085, 0.2],
+        ];
   L.forEach(([y, r, h], l) => {
     for (let i = 0; i < n; i++) {
-      const P = (q: number) => { const a = ((q + l * 0.5) / n) * Math.PI * 2, R = r * (1 + (q % 2 ? 0.1 : -0.08)); return [Math.sin(a) * R, y - (q % 2 ? 0.02 : 0), Math.cos(a) * R]; }, a = P(i), b = P(i + 1), t = [0, y + h, 0];
-      for (const [v, s] of [[a, 0.55], [b, 0.55], [t, 1.05]] as [number[], number][]) { const m = v === t ? [(a[0] + b[0]) / 2, 0, (a[2] + b[2]) / 2] : v, d = Math.hypot(m[0], m[2]) || 1; k.p.push(...v); k.n.push((m[0] / d) * 0.82, 0.57, (m[2] / d) * 0.82); k.c.push(s, s, s); k.g.push(0); }
-      for (const v of [b, a, [0, y + 0.03, 0]]) { k.p.push(...v); k.n.push(0, -1, 0); k.c.push(0.35, 0.35, 0.35); k.g.push(0); }
+      const P = (q: number) => {
+          const a = ((q + l * 0.5) / n) * Math.PI * 2,
+            R = r * (1 + (q % 2 ? 0.1 : -0.08));
+          return [Math.sin(a) * R, y - (q % 2 ? 0.02 : 0), Math.cos(a) * R];
+        },
+        a = P(i),
+        b = P(i + 1),
+        t = [0, y + h, 0];
+      for (const [v, s] of [
+        [a, 0.55],
+        [b, 0.55],
+        [t, 1.05],
+      ] as [number[], number][]) {
+        const m = v === t ? [(a[0] + b[0]) / 2, 0, (a[2] + b[2]) / 2] : v,
+          d = Math.hypot(m[0], m[2]) || 1;
+        k.p.push(...v);
+        k.n.push((m[0] / d) * 0.82, 0.57, (m[2] / d) * 0.82);
+        k.c.push(s, s, s);
+        k.g.push(0);
+      }
+      for (const v of [b, a, [0, y + 0.03, 0]]) {
+        k.p.push(...v);
+        k.n.push(0, -1, 0);
+        k.c.push(0.35, 0.35, 0.35);
+        k.g.push(0);
+      }
     }
   });
   return k.build();
 }
-/** Réverbère : le blanc cassé luit la nuit. */
-export const post = () => new Kit().box(0, 0, 0, 0.014, 0.3, 0.014, '#4a525a').box(0.035, 0.292, 0, 0.08, 0.01, 0.014, '#4a525a').box(0.066, 0.28, 0, 0.034, 0.012, 0.02, '#fff0cc', 1).build();
+/** Street lamp: the off-white part glows at night. */
+export const post = () =>
+  new Kit()
+    .box(0, 0, 0, 0.014, 0.3, 0.014, '#4a525a')
+    .box(0.035, 0.292, 0, 0.08, 0.01, 0.014, '#4a525a')
+    .box(0.066, 0.28, 0, 0.034, 0.012, 0.02, '#fff0cc', 1)
+    .build();
 
 const TRI = 'varying vec2 vU; void main() { vU = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-/** Finition d'image. Tout se calcule en espace écran : le coût ne dépend pas de la taille de la ville. */
+/** Image finishing. Everything is screen-space: the cost does not depend on city size. */
 export class Finish {
-  private main = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 4 }); private ao = new T.WebGLRenderTarget(4, 4, { depthBuffer: false }); private g1 = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, depthBuffer: false }); private g2 = this.g1.clone();
-  private scene = new T.Scene(); private cam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1); private quad = new T.Mesh(new T.PlaneGeometry(2, 2)); private size = new T.Vector2();
-  private mk(fragmentShader: string, uniforms: Record<string, T.IUniform>) { return new T.ShaderMaterial({ vertexShader: TRI, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: true }); }
-  private aoM = this.mk(`varying vec2 vU; uniform sampler2D tDepth; uniform vec2 uRes, uSpan; uniform float uRange;
+  private main = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 4 });
+  private ao = new T.WebGLRenderTarget(4, 4, { depthBuffer: false });
+  private g1 = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, depthBuffer: false });
+  private g2 = this.g1.clone();
+  private scene = new T.Scene();
+  private cam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private quad = new T.Mesh(new T.PlaneGeometry(2, 2));
+  private size = new T.Vector2();
+  private mk(fragmentShader: string, uniforms: Record<string, T.IUniform>) {
+    return new T.ShaderMaterial({
+      vertexShader: TRI,
+      fragmentShader,
+      uniforms,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: true,
+    });
+  }
+  private aoM = this.mk(
+    `varying vec2 vU; uniform sampler2D tDepth; uniform vec2 uRes, uSpan; uniform float uRange;
     vec3 P(vec2 u) { u = (floor(u * uRes + 0.25) + 0.5) / uRes; return vec3((u - 0.5) * uSpan, -texture2D(tDepth, u).r * uRange); }
     void main() {
       vec2 px = 1.0 / uRes; vec3 p = P(vU), l = p - P(vU - vec2(px.x, 0)), r = P(vU + vec2(px.x, 0)) - p, d = p - P(vU - vec2(0, px.y)), u = P(vU + vec2(0, px.y)) - p;
@@ -104,10 +264,24 @@ export class Finish {
       float R = clamp(0.62, uSpan.y * 0.006, uSpan.y * 0.09);
       for (int i = 0; i < 14; i++) { float t = (float(i) + 0.5) / 14.0, a = a0 + float(i) * 2.39996; vec3 v = P(vU + vec2(cos(a), sin(a)) * sqrt(t) * R / uSpan) - p; float q = dot(v, v); occ += max(0.0, dot(v, n) - 0.012 - uSpan.y * 0.0004) / (q + 0.02) * smoothstep(R * R * 3.0, 0.0, q) * R; }
       gl_FragColor = vec4(vec3(clamp(1.0 - occ * 0.2, 0.0, 1.0)), 1.0);
-    }`, { tDepth: { value: null }, uRes: { value: new T.Vector2() }, uSpan: { value: new T.Vector2() }, uRange: { value: 600 } });
-  private hot = this.mk('varying vec2 vU; uniform sampler2D tMap; uniform vec2 uPx; void main() { vec3 c = vec3(0.0); for (int i = 0; i < 4; i++) c += min(texture2D(tMap, vU + (vec2(i & 1, i >> 1) - 0.5) * uPx * 2.0).rgb, vec3(4.0)); c *= 0.25; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(0.55, 1.3, l), 1.0); }', { tMap: { value: null }, uPx: { value: new T.Vector2() } });
-  private blur = this.mk('varying vec2 vU; uniform sampler2D tMap; uniform vec2 uDir; void main() { vec3 c = vec3(0.0); float s = 0.0; for (int i = -7; i <= 7; i++) { float w = exp(-float(i * i) / 18.0); c += texture2D(tMap, vU + uDir * float(i)).rgb * w; s += w; } gl_FragColor = vec4(c / s, 1.0); }', { tMap: { value: null }, uDir: { value: new T.Vector2() } });
-  private out = this.mk(`varying vec2 vU; uniform sampler2D tMap, tAO, tGlow, tDepth; uniform vec2 uPx; uniform float uRange, uNight, uTime, uCloud; uniform mat4 uInv;${NOISE}
+    }`,
+    {
+      tDepth: { value: null },
+      uRes: { value: new T.Vector2() },
+      uSpan: { value: new T.Vector2() },
+      uRange: { value: 600 },
+    },
+  );
+  private hot = this.mk(
+    'varying vec2 vU; uniform sampler2D tMap; uniform vec2 uPx; void main() { vec3 c = vec3(0.0); for (int i = 0; i < 4; i++) c += min(texture2D(tMap, vU + (vec2(i & 1, i >> 1) - 0.5) * uPx * 2.0).rgb, vec3(4.0)); c *= 0.25; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(0.55, 1.3, l), 1.0); }',
+    { tMap: { value: null }, uPx: { value: new T.Vector2() } },
+  );
+  private blur = this.mk(
+    'varying vec2 vU; uniform sampler2D tMap; uniform vec2 uDir; void main() { vec3 c = vec3(0.0); float s = 0.0; for (int i = -7; i <= 7; i++) { float w = exp(-float(i * i) / 18.0); c += texture2D(tMap, vU + uDir * float(i)).rgb * w; s += w; } gl_FragColor = vec4(c / s, 1.0); }',
+    { tMap: { value: null }, uDir: { value: new T.Vector2() } },
+  );
+  private out = this.mk(
+    `varying vec2 vU; uniform sampler2D tMap, tAO, tGlow, tDepth; uniform vec2 uPx; uniform float uRange, uNight, uTime, uCloud; uniform mat4 uInv;${NOISE}
     void main() {
       vec3 c = texture2D(tMap, vU).rgb; float z = texture2D(tDepth, vU).r, a = 0.0, s = 0.0;
       for (int y = -2; y <= 1; y++) for (int x = -2; x <= 1; x++) { vec2 u = vU + (vec2(x, y) + 0.5) * uPx; float w = 1.0 / (0.05 + abs(texture2D(tDepth, u).r - z) * uRange); a += texture2D(tAO, u).r * w; s += w; }
@@ -119,19 +293,70 @@ export class Finish {
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       gl_FragColor.rgb += (h21(gl_FragCoord.xy) - 0.5) / 255.0;
-    }`, { tMap: { value: null }, tAO: { value: null }, tGlow: { value: null }, tDepth: { value: null }, uPx: { value: new T.Vector2() }, uRange: { value: 600 }, uNoise: uni.noise, uNight: uni.night, uTime: uni.time, uCloud: { value: 0.2 }, uInv: { value: new T.Matrix4() } });
+    }`,
+    {
+      tMap: { value: null },
+      tAO: { value: null },
+      tGlow: { value: null },
+      tDepth: { value: null },
+      uPx: { value: new T.Vector2() },
+      uRange: { value: 600 },
+      uNoise: uni.noise,
+      uNight: uni.night,
+      uTime: uni.time,
+      uCloud: { value: 0.2 },
+      uInv: { value: new T.Matrix4() },
+    },
+  );
   constructor(private r: T.WebGLRenderer) {
-    this.main.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType); this.quad.frustumCulled = false; this.scene.add(this.quad); const d = this.main.depthTexture;
-    this.aoM.uniforms.tDepth.value = this.out.uniforms.tDepth.value = d; this.hot.uniforms.tMap.value = this.out.uniforms.tMap.value = this.main.texture; this.out.uniforms.tAO.value = this.ao.texture; this.out.uniforms.tGlow.value = this.g1.texture;
+    this.main.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType);
+    this.quad.frustumCulled = false;
+    this.scene.add(this.quad);
+    const d = this.main.depthTexture;
+    this.aoM.uniforms.tDepth.value = this.out.uniforms.tDepth.value = d;
+    this.hot.uniforms.tMap.value = this.out.uniforms.tMap.value = this.main.texture;
+    this.out.uniforms.tAO.value = this.ao.texture;
+    this.out.uniforms.tGlow.value = this.g1.texture;
   }
-  private pass(m: T.ShaderMaterial, to: T.WebGLRenderTarget | null) { this.quad.material = m; this.r.setRenderTarget(to); this.r.render(this.scene, this.cam); }
+  private pass(m: T.ShaderMaterial, to: T.WebGLRenderTarget | null) {
+    this.quad.material = m;
+    this.r.setRenderTarget(to);
+    this.r.render(this.scene, this.cam);
+  }
   render(scene: T.Scene, cam: T.OrthographicCamera, cloud: number) {
-    this.r.getDrawingBufferSize(this.size); const w = this.size.x, h = this.size.y, W = Math.max(1, w >> 1), H = Math.max(1, h >> 1), q = Math.max(1, w >> 2), Q = Math.max(1, h >> 2);
-    if (this.main.width !== w || this.main.height !== h) { this.main.setSize(w, h); this.ao.setSize(W, H); this.g1.setSize(q, Q); this.g2.setSize(q, Q); }
-    this.r.setRenderTarget(this.main); this.r.render(scene, cam);
-    const A = this.aoM.uniforms, O = this.out.uniforms; A.uRes.value.set(w, h); A.uSpan.value.set(cam.right - cam.left, cam.top - cam.bottom); A.uRange.value = O.uRange.value = cam.far - cam.near; O.uPx.value.set(1 / W, 1 / H); O.uCloud.value = cloud; O.uInv.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse);
-    this.pass(this.aoM, this.ao); this.hot.uniforms.uPx.value.set(1 / w, 1 / h); this.pass(this.hot, this.g1);
-    const B = this.blur.uniforms; B.tMap.value = this.g1.texture; B.uDir.value.set(1 / q, 0); this.pass(this.blur, this.g2); B.tMap.value = this.g2.texture; B.uDir.value.set(0, 1 / Q); this.pass(this.blur, this.g1);
+    this.r.getDrawingBufferSize(this.size);
+    const w = this.size.x,
+      h = this.size.y,
+      W = Math.max(1, w >> 1),
+      H = Math.max(1, h >> 1),
+      q = Math.max(1, w >> 2),
+      Q = Math.max(1, h >> 2);
+    if (this.main.width !== w || this.main.height !== h) {
+      this.main.setSize(w, h);
+      this.ao.setSize(W, H);
+      this.g1.setSize(q, Q);
+      this.g2.setSize(q, Q);
+    }
+    this.r.setRenderTarget(this.main);
+    this.r.render(scene, cam);
+    const A = this.aoM.uniforms,
+      O = this.out.uniforms;
+    A.uRes.value.set(w, h);
+    A.uSpan.value.set(cam.right - cam.left, cam.top - cam.bottom);
+    A.uRange.value = O.uRange.value = cam.far - cam.near;
+    O.uPx.value.set(1 / W, 1 / H);
+    O.uCloud.value = cloud;
+    O.uInv.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse);
+    this.pass(this.aoM, this.ao);
+    this.hot.uniforms.uPx.value.set(1 / w, 1 / h);
+    this.pass(this.hot, this.g1);
+    const B = this.blur.uniforms;
+    B.tMap.value = this.g1.texture;
+    B.uDir.value.set(1 / q, 0);
+    this.pass(this.blur, this.g2);
+    B.tMap.value = this.g2.texture;
+    B.uDir.value.set(0, 1 / Q);
+    this.pass(this.blur, this.g1);
     this.pass(this.out, null);
   }
 }

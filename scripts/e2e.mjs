@@ -1,62 +1,288 @@
-/** Parcours dans un vrai navigateur. Usage : npm run build, puis npm run e2e -- [bureau|mobile] [--beau] (--beau : ombres activées, plus lent, pour les captures). */
-import { spawn, execFileSync } from 'node:child_process';
-import { execSync } from 'node:child_process';
+/** Full journey in a real browser. Usage: npm run build, then npm run e2e -- [bureau|mobile] [--beau] (--beau: shadows on, slower, for screenshots). */
+import { execFileSync, execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
+
 const req = createRequire(import.meta.url);
-let pw; try { pw = req('playwright'); } catch { try { pw = req(path.join(execSync('npm root -g', { encoding: 'utf8' }).trim(), 'playwright')); } catch { console.error('Playwright manque : npm i -D playwright && npx playwright install chromium'); process.exit(1); } }
+let pw;
+try {
+  pw = req('playwright');
+} catch {
+  try {
+    pw = req(path.join(execSync('npm root -g', { encoding: 'utf8' }).trim(), 'playwright'));
+  } catch {
+    console.error('Playwright manque : npm i -D playwright && npx playwright install chromium');
+    process.exit(1);
+  }
+}
 const { chromium, devices } = pw;
 
 const what = ['bureau', 'mobile'].find((x) => process.argv.includes(x)) ?? 'tout';
-const port = 18080 + Math.floor(Math.random() * 900), data = fs.mkdtempSync(path.join(os.tmpdir(), 'mandat-')), out = 'screenshots'; fs.mkdirSync(out, { recursive: true });
-const env = { ...process.env, PORT: String(port), DATA_DIR: data, SEED: '42', DAY_SECONDS: '60', IDLE_DAY_SECONDS: '7200' };
-const srv = spawn('node', ['packages/server/dist/index.js'], { env, stdio: ['ignore', 'pipe', 'inherit'] }); let logs = ''; srv.stdout.on('data', (d) => { logs += d; });
-const cli = (...a) => execFileSync('node', ['packages/server/dist/cli.js', ...a], { env, encoding: 'utf8', timeout: 90000 });
-const until = async (f, what, ms = 20000) => { const t = Date.now(); for (;;) { const v = await f(); if (v) return v; if (Date.now() - t > ms) throw new Error(`Délai dépassé : ${what}\n${logs}`); await new Promise((r) => setTimeout(r, 100)); } };
-const ok = (c, m) => { if (!c) throw new Error(`Échec : ${m}`); console.log('  ok', m); };
+const port = 18080 + Math.floor(Math.random() * 900),
+  data = fs.mkdtempSync(path.join(os.tmpdir(), 'mandat-')),
+  out = 'screenshots';
+fs.mkdirSync(out, { recursive: true });
+const env = {
+  ...process.env,
+  PORT: String(port),
+  DATA_DIR: data,
+  SEED: '42',
+  DAY_SECONDS: '60',
+  IDLE_DAY_SECONDS: '7200',
+};
+const srv = spawn('node', ['packages/server/dist/index.js'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+let logs = '';
+srv.stdout.on('data', (d) => {
+  logs += d;
+});
+const cli = (...a) =>
+  execFileSync('node', ['packages/server/dist/cli.js', ...a], { env, encoding: 'utf8', timeout: 90000 });
+const until = async (f, what, ms = 20000) => {
+  const t = Date.now();
+  for (;;) {
+    const v = await f();
+    if (v) return v;
+    if (Date.now() - t > ms) throw new Error(`Délai dépassé : ${what}\n${logs}`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+};
+const ok = (c, m) => {
+  if (!c) throw new Error(`Échec : ${m}`);
+  console.log('  ok', m);
+};
 let browser;
 try {
   await until(() => logs.includes('ouvert'), 'démarrage');
-  browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const errors = [], shot = (p, n) => p.screenshot({ path: `${out}/${n}.png` });
-  const visit = async (o) => { const c = await browser.newContext(o); if (!process.argv.includes('--beau')) await c.addInitScript(() => localStorage.setItem('mandat.opts', '{"shadows":false,"fine":false}')); const p = await c.newPage(); p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => m.type() === 'error' && errors.push(m.text())); 
-    // Une décision municipale peut tomber à tout moment : la reporter, comme le ferait un joueur occupé.
-    const later = p.locator('.modal footer .link', { hasText: 'Plus tard' }); await p.addLocatorHandler(later, async () => { await later.click(); });
-    await p.goto(`http://localhost:${port}`); return p; };
-  const enter = async (p, name = 'Camille') => { await p.fill('input[autocomplete=username]', name); await p.fill('input[type=password]', 'secret'); if (await p.locator('input[placeholder]').count()) await p.fill('input[placeholder]', 'Belle-Rive'); await p.click('form .btn'); await p.waitForSelector('.top', { timeout: 15000 }); };
+  browser = await chromium.launch({
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+  const errors = [],
+    shot = (p, n) => p.screenshot({ path: `${out}/${n}.png` });
+  const visit = async (o) => {
+    const c = await browser.newContext(o);
+    if (!process.argv.includes('--beau'))
+      await c.addInitScript(() => localStorage.setItem('mandat.opts', '{"shadows":false,"fine":false}'));
+    const p = await c.newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    // A municipal decision can pop up at any time: postpone it, as a busy player would.
+    const later = p.locator('.modal footer .link', { hasText: 'Plus tard' });
+    await p.addLocatorHandler(later, async () => {
+      await later.click();
+    });
+    await p.goto(`http://localhost:${port}`);
+    return p;
+  };
+  const enter = async (p, name = 'Camille') => {
+    await p.fill('input[autocomplete=username]', name);
+    await p.fill('input[type=password]', 'secret');
+    if (await p.locator('input[placeholder]').count()) await p.fill('input[placeholder]', 'Belle-Rive');
+    await p.click('form .btn');
+    await p.waitForSelector('.top', { timeout: 15000 });
+  };
   if (what !== 'mobile') {
-  const pc = await visit({ viewport: { width: 1180, height: 700 } }); await pc.waitForTimeout(500); await shot(pc, '01-accueil');
-  await enter(pc); ok(await pc.locator('.steps').count(), 'les premiers pas sont affichés'); await pc.waitForTimeout(1500); await shot(pc, '02-fondation');
-  // Fonder comme un joueur : tout passe par les commandes réseau validées par le serveur.
-  await pc.evaluate(() => { const { S, cmd } = window.mandat, c = S.cities[S.me.city], x = c.x, y = c.y, left = Math.min(x, 159 - x) === x ? 0 : 159; cmd({ k: 'road', level: 2, x0: x, y0: y, x1: left, y1: y }); for (const d of [6, 9]) cmd({ k: 'road', level: 1, x0: x - 8, y0: y + d, x1: x + 9, y1: y + d }); for (const a of [-8, 0, 9]) cmd({ k: 'road', level: 1, x0: x + a, y0: y, x1: x + a, y1: y + 9 }); cmd({ k: 'road', level: 1, x0: x - 8, y0: y, x1: x + 9, y1: y }); cmd({ k: 'build', type: 'wind', x: x + 10, y: y + 1 }); cmd({ k: 'build', type: 'wind', x: x + 10, y: y + 3 }); cmd({ k: 'build', type: 'water', x: x + 10, y: y + 5 }); cmd({ k: 'zone', zone: 1, x0: x - 7, y0: y + 7, x1: x + 8, y1: y + 8 }); cmd({ k: 'zone', zone: 2, x0: x + 4, y0: y + 1, x1: x + 8, y1: y + 1 }); cmd({ k: 'zone', zone: 3, x0: x - 7, y0: y + 1, x1: x - 3, y1: y + 1 }); });
-  await until(() => pc.evaluate(() => window.mandat.S.buildings.size && [...window.mandat.S.buildings.values()].filter((b) => b.city === window.mandat.S.me.city).length >= 4), 'bâtiments posés'); ok(true, 'routes, énergie et eau construites');
-  cli('skip', '6'); await until(() => pc.evaluate(() => { const { S } = window.mandat; return S.cities[S.me.city].pop > 5; }), 'premiers habitants'); ok(true, 'des familles s’installent');
-  await pc.evaluate(() => window.mandat.view.zoom = 20); await pc.waitForTimeout(2500); await shot(pc, '03-premiers-habitants');
-  await pc.click('.nav button:has-text("Habitants")'); await pc.waitForSelector('.people button'); await pc.click('.people button >> nth=0'); await pc.waitForSelector('blockquote'); await pc.waitForTimeout(500); await shot(pc, '04-habitant'); ok(true, 'fiche d’un habitant');
-  await pc.click('.sheet .x'); await pc.click('.cats button:has-text("Services")'); await pc.waitForTimeout(400); await shot(pc, '05-construire');
-  await pc.context().close(); await until(() => logs.includes('prend le relais'), 'passation'); ok(true, 'le bras droit prend le relais');
-  console.log(cli('skip', '70').trim()); console.log(cli('status').trim());
-  const back = await visit({ viewport: { width: 1180, height: 700 } }); await enter(back); await back.waitForSelector('.modal.wide'); await back.waitForTimeout(1500); await shot(back, '06-absence'); ok(true, 'le bilan d’absence s’affiche');
-  await back.click('.modal footer .btn:last-child'); await back.waitForTimeout(500);
-  await back.evaluate(() => { const { S, view } = window.mandat, c = [...S.cities].sort((a, b) => b.pop - a.pop)[0]; view.look(c.x + 2, c.y + 2, 24); S.opts.dayNight = false; }); await back.waitForTimeout(3000); await shot(back, '07-grande-ville');
-  await back.evaluate(() => { window.mandat.view.zoom = 9; }); await back.waitForTimeout(1500); await shot(back, '08-rue'); await back.evaluate(() => { window.mandat.view.zoom = 120; }); await back.waitForTimeout(1500); await shot(back, '09-region');
-  for (const [n, f] of [['Politique', '10-politique'], ['Région', '11-region'], ['Ville', '12-ville'], ['Ombre', '13-ombre'], ['Lois', '14-lois'], ['Défense', '15-defense'], ['Journal', '16-journal']]) { await back.evaluate(() => { window.mandat.view.zoom = 30; }); await back.click(`.nav button:has-text("${n}")`); await back.waitForTimeout(500); await shot(back, f); }
-  await back.click('.sheet .x'); await back.click('.nav button:has-text("Lois")'); await back.click('.tabs button:has-text("Urbanisme")'); await back.waitForTimeout(300); await shot(back, '17-urbanisme');
-  await back.click('.sheet .card:has-text("Bois")'); await until(() => back.evaluate(() => { const { S } = window.mandat; return S.cities[S.me.city].plu.style === 3; }), 'règlement'); ok(true, 'le règlement d’urbanisme s’applique');
-  await back.click('.nav button:has-text("Habitants")'); await back.click('.people button >> nth=0'); await back.click('.sheet .chips button:has-text("maire")'); await back.waitForSelector('.chat li:not(.me):not(.wait)'); await back.waitForTimeout(400); await shot(back, '18-conversation'); ok(true, 'un habitant répond');
-  // Destitué : vie d'ancien maire, puis accéléré jusqu'à la campagne.
-  cli('destituer', '0'); await back.click('.sheet .x'); await back.waitForSelector('.ousted', { timeout: 20000 }); await back.click('.ousted .link'); await back.click('.sheet .card:has-text("Journaliste")'); await back.waitForTimeout(900); await shot(back, '19-ancien-maire');
-  const town = await back.evaluate(() => { const { S } = window.mandat; const c = S.cities.filter((q) => q.id && q.founded && !q.election.campaign).sort((a, b) => a.election.day - b.election.day)[0]; S.viewCity = c.id; window.mandat.view.look(c.x, c.y, 30); return c.name; }); const d0 = await back.evaluate(() => window.mandat.S.tick);
-  await back.click('.sheet button:has-text("Avancer jusqu’à la campagne")'); await back.waitForSelector('.lapse'); await back.waitForTimeout(2500); await shot(back, '23-accelere'); await back.waitForSelector('.modal.wide', { timeout: 90000 }); await shot(back, '24-campagne'); ok(await back.evaluate(([n, t]) => { const { S } = window.mandat; return S.tick > t + 144 && S.cities.find((c) => c.name === n).election.campaign; }, [town, d0]), `accéléré jusqu’à la campagne de ${town}`);
-  await back.context().close();
+    const pc = await visit({ viewport: { width: 1180, height: 700 } });
+    await pc.waitForTimeout(500);
+    await shot(pc, '01-accueil');
+    await enter(pc);
+    ok(await pc.locator('.steps').count(), 'les premiers pas sont affichés');
+    await pc.waitForTimeout(1500);
+    await shot(pc, '02-fondation');
+    // Found a city like a player: everything goes through network commands validated by the server.
+    await pc.evaluate(() => {
+      const { S, cmd } = window.mandat,
+        c = S.cities[S.me.city],
+        x = c.x,
+        y = c.y,
+        left = Math.min(x, 159 - x) === x ? 0 : 159;
+      cmd({ k: 'road', level: 2, x0: x, y0: y, x1: left, y1: y });
+      for (const d of [6, 9]) cmd({ k: 'road', level: 1, x0: x - 8, y0: y + d, x1: x + 9, y1: y + d });
+      for (const a of [-8, 0, 9]) cmd({ k: 'road', level: 1, x0: x + a, y0: y, x1: x + a, y1: y + 9 });
+      cmd({ k: 'road', level: 1, x0: x - 8, y0: y, x1: x + 9, y1: y });
+      cmd({ k: 'build', type: 'wind', x: x + 10, y: y + 1 });
+      cmd({ k: 'build', type: 'wind', x: x + 10, y: y + 3 });
+      cmd({ k: 'build', type: 'water', x: x + 10, y: y + 5 });
+      cmd({ k: 'zone', zone: 1, x0: x - 7, y0: y + 7, x1: x + 8, y1: y + 8 });
+      cmd({ k: 'zone', zone: 2, x0: x + 4, y0: y + 1, x1: x + 8, y1: y + 1 });
+      cmd({ k: 'zone', zone: 3, x0: x - 7, y0: y + 1, x1: x - 3, y1: y + 1 });
+    });
+    await until(
+      () =>
+        pc.evaluate(
+          () =>
+            window.mandat.S.buildings.size &&
+            [...window.mandat.S.buildings.values()].filter((b) => b.city === window.mandat.S.me.city).length >= 4,
+        ),
+      'bâtiments posés',
+    );
+    ok(true, 'routes, énergie et eau construites');
+    cli('skip', '6');
+    await until(
+      () =>
+        pc.evaluate(() => {
+          const { S } = window.mandat;
+          return S.cities[S.me.city].pop > 5;
+        }),
+      'premiers habitants',
+    );
+    ok(true, 'des familles s’installent');
+    await pc.evaluate(() => (window.mandat.view.zoom = 20));
+    await pc.waitForTimeout(2500);
+    await shot(pc, '03-premiers-habitants');
+    await pc.click('.nav button:has-text("Habitants")');
+    await pc.waitForSelector('.people button');
+    await pc.click('.people button >> nth=0');
+    await pc.waitForSelector('blockquote');
+    await pc.waitForTimeout(500);
+    await shot(pc, '04-habitant');
+    ok(true, 'fiche d’un habitant');
+    await pc.click('.sheet .x');
+    await pc.click('.cats button:has-text("Services")');
+    await pc.waitForTimeout(400);
+    await shot(pc, '05-construire');
+    await pc.context().close();
+    await until(() => logs.includes('prend le relais'), 'passation');
+    ok(true, 'le bras droit prend le relais');
+    console.log(cli('skip', '70').trim());
+    console.log(cli('status').trim());
+    const back = await visit({ viewport: { width: 1180, height: 700 } });
+    await enter(back);
+    await back.waitForSelector('.modal.wide');
+    await back.waitForTimeout(1500);
+    await shot(back, '06-absence');
+    ok(true, 'le bilan d’absence s’affiche');
+    await back.click('.modal footer .btn:last-child');
+    await back.waitForTimeout(500);
+    await back.evaluate(() => {
+      const { S, view } = window.mandat,
+        c = [...S.cities].sort((a, b) => b.pop - a.pop)[0];
+      view.look(c.x + 2, c.y + 2, 24);
+      S.opts.dayNight = false;
+    });
+    await back.waitForTimeout(3000);
+    await shot(back, '07-grande-ville');
+    await back.evaluate(() => {
+      window.mandat.view.zoom = 9;
+    });
+    await back.waitForTimeout(1500);
+    await shot(back, '08-rue');
+    await back.evaluate(() => {
+      window.mandat.view.zoom = 120;
+    });
+    await back.waitForTimeout(1500);
+    await shot(back, '09-region');
+    for (const [n, f] of [
+      ['Politique', '10-politique'],
+      ['Région', '11-region'],
+      ['Ville', '12-ville'],
+      ['Ombre', '13-ombre'],
+      ['Lois', '14-lois'],
+      ['Défense', '15-defense'],
+      ['Journal', '16-journal'],
+    ]) {
+      await back.evaluate(() => {
+        window.mandat.view.zoom = 30;
+      });
+      await back.click(`.nav button:has-text("${n}")`);
+      await back.waitForTimeout(500);
+      await shot(back, f);
+    }
+    await back.click('.sheet .x');
+    await back.click('.nav button:has-text("Lois")');
+    await back.click('.tabs button:has-text("Urbanisme")');
+    await back.waitForTimeout(300);
+    await shot(back, '17-urbanisme');
+    await back.click('.sheet .card:has-text("Bois")');
+    await until(
+      () =>
+        back.evaluate(() => {
+          const { S } = window.mandat;
+          return S.cities[S.me.city].plu.style === 3;
+        }),
+      'règlement',
+    );
+    ok(true, 'le règlement d’urbanisme s’applique');
+    await back.click('.nav button:has-text("Habitants")');
+    await back.click('.people button >> nth=0');
+    await back.click('.sheet .chips button:has-text("maire")');
+    await back.waitForSelector('.chat li:not(.me):not(.wait)');
+    await back.waitForTimeout(400);
+    await shot(back, '18-conversation');
+    ok(true, 'un habitant répond');
+    // Impeached: life as a former mayor, then fast-forward to the campaign.
+    cli('destituer', '0');
+    await back.click('.sheet .x');
+    await back.waitForSelector('.ousted', { timeout: 20000 });
+    await back.click('.ousted .link');
+    await back.click('.sheet .card:has-text("Journaliste")');
+    await back.waitForTimeout(900);
+    await shot(back, '19-ancien-maire');
+    const town = await back.evaluate(() => {
+      const { S } = window.mandat;
+      const c = S.cities
+        .filter((q) => q.id && q.founded && !q.election.campaign)
+        .sort((a, b) => a.election.day - b.election.day)[0];
+      S.viewCity = c.id;
+      window.mandat.view.look(c.x, c.y, 30);
+      return c.name;
+    });
+    const d0 = await back.evaluate(() => window.mandat.S.tick);
+    await back.click('.sheet button:has-text("Avancer jusqu’à la campagne")');
+    await back.waitForSelector('.lapse');
+    await back.waitForTimeout(2500);
+    await shot(back, '23-accelere');
+    await back.waitForSelector('.modal.wide', { timeout: 90000 });
+    await shot(back, '24-campagne');
+    ok(
+      await back.evaluate(
+        ([n, t]) => {
+          const { S } = window.mandat;
+          return S.tick > t + 144 && S.cities.find((c) => c.name === n).election.campaign;
+        },
+        [town, d0],
+      ),
+      `accéléré jusqu’à la campagne de ${town}`,
+    );
+    await back.context().close();
   }
   if (what !== 'bureau') {
-  const ph = await visit({ ...devices['iPhone 14'] }); await enter(ph); await ph.waitForTimeout(1500); if (await ph.locator('.modal .link').count()) await ph.click('.modal footer .link'); await ph.waitForTimeout(800); await shot(ph, '20-mobile'); await ph.tap('.nav button:has-text("Ville")'); await ph.waitForTimeout(500); await shot(ph, '21-mobile-panneau');
-  ok(await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun débordement horizontal sur mobile'); await ph.tap('.sheet .x'); if (await ph.locator('.cats').count()) { await ph.tap('.cats button:has-text("Routes")'); await ph.waitForTimeout(400); } await shot(ph, '22-mobile-outil'); await ph.context().close();
+    const ph = await visit({ ...devices['iPhone 14'] });
+    await enter(ph);
+    await ph.waitForTimeout(1500);
+    if (await ph.locator('.modal .link').count()) await ph.click('.modal footer .link');
+    await ph.waitForTimeout(800);
+    await shot(ph, '20-mobile');
+    await ph.tap('.nav button:has-text("Ville")');
+    await ph.waitForTimeout(500);
+    await shot(ph, '21-mobile-panneau');
+    ok(
+      await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      'aucun débordement horizontal sur mobile',
+    );
+    await ph.tap('.sheet .x');
+    if (await ph.locator('.cats').count()) {
+      await ph.tap('.cats button:has-text("Routes")');
+      await ph.waitForTimeout(400);
+    }
+    await shot(ph, '22-mobile-outil');
+    await ph.context().close();
   }
   ok(!errors.length, `aucune erreur dans la console ${errors.slice(0, 3).join(' | ')}`);
-  const day = cli('status').match(/jour (\d+)/)[1]; srv.kill('SIGTERM'); await until(() => srv.exitCode !== null, 'arrêt'); ok(fs.existsSync(path.join(data, 'world.json.gz')) && logs.includes('Monde sauvegardé'), `arrêt propre et sauvegarde (jour ${day})`);
+  const day = cli('status').match(/jour (\d+)/)[1];
+  srv.kill('SIGTERM');
+  await until(() => srv.exitCode !== null, 'arrêt');
+  ok(
+    fs.existsSync(path.join(data, 'world.json.gz')) && logs.includes('Monde sauvegardé'),
+    `arrêt propre et sauvegarde (jour ${day})`,
+  );
   console.log('Parcours complet réussi.');
-} catch (e) { console.error(e); process.exitCode = 1; } finally { await browser?.close(); if (srv.exitCode === null) srv.kill('SIGKILL'); fs.rmSync(data, { recursive: true, force: true }); }
+} catch (e) {
+  console.error(e);
+  process.exitCode = 1;
+} finally {
+  await browser?.close();
+  if (srv.exitCode === null) srv.kill('SIGKILL');
+  fs.rmSync(data, { recursive: true, force: true });
+}

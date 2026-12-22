@@ -1,12 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { YEAR, run, withPlayer } from './helpers.ts';
+import { run, withPlayer, YEAR } from './helpers.ts';
 
 describe('autonomie', () => {
   it('sans joueur, les villes voisines et le bras droit bâtissent, votent et restent vivables', () => {
-    const { w, c } = withPlayer(11); run(w, YEAR * 5);
-    expect(c.linked).toBe(true); expect(c.pop).toBeGreaterThan(80);
-    for (const o of w.cities) { expect(o.pop, o.name).toBeGreaterThan(100); expect(o.money, o.name).toBeGreaterThan(-42000); expect(o.mood, o.name).toBeGreaterThan(35); expect(o.homeless / o.pop, o.name).toBeLessThan(0.2); expect(o.electionDay, o.name).toBeGreaterThan(w.day); }
+    const { w, c } = withPlayer(11);
+    run(w, YEAR * 5);
+    expect(c.linked).toBe(true);
+    expect(c.pop).toBeGreaterThan(80);
+    for (const o of w.cities) {
+      expect(o.pop, o.name).toBeGreaterThan(100);
+      expect(o.money, o.name).toBeGreaterThan(-42000);
+      expect(o.mood, o.name).toBeGreaterThan(35);
+      expect(o.homeless / o.pop, o.name).toBeLessThan(0.2);
+      expect(o.electionDay, o.name).toBeGreaterThan(w.day);
+    }
     expect(w.news.some((n) => /réélu·e à|remporte la mairie/.test(n.text))).toBe(true);
   });
-  it('la population mondiale respecte le plafond', () => { const { w } = withPlayer(2); run(w, YEAR * 5); expect(w.agents.size).toBeLessThan(3300); expect(w.agents.size).toBeGreaterThan(700); });
+  it('la population mondiale respecte le plafond', () => {
+    const { w } = withPlayer(2);
+    run(w, YEAR * 5);
+    expect(w.agents.size).toBeLessThan(3300);
+    expect(w.agents.size).toBeGreaterThan(700);
+  });
 });

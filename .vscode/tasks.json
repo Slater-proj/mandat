@@ -1,5 +1,26 @@
-{ "version": "2.0.0", "tasks": [
-  { "label": "Jouer (développement)", "type": "npm", "script": "dev", "isBackground": true, "problemMatcher": [], "group": { "kind": "build", "isDefault": true } },
-  { "label": "Tests", "type": "npm", "script": "test", "group": { "kind": "test", "isDefault": true }, "problemMatcher": [] },
-  { "label": "Simuler 6 ans", "type": "shell", "command": "npm run sim -- --years 6 --every 2 --news", "problemMatcher": [] }
-] }
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Jouer (développement)",
+      "type": "npm",
+      "script": "dev",
+      "isBackground": true,
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "Tests",
+      "type": "npm",
+      "script": "test",
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Simuler 6 ans",
+      "type": "shell",
+      "command": "npm run sim -- --years 6 --every 2 --news",
+      "problemMatcher": []
+    }
+  ]
+}

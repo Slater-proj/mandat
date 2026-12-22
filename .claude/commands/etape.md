@@ -1,7 +1,9 @@
 ---
-description: Réalise la prochaine étape de la feuille de route
----
+
+## description: Réalise la prochaine étape de la feuille de route
+
 Lis `docs/FEUILLE_DE_ROUTE.md`. Prends l'étape demandée ($ARGUMENTS), sinon la première non cochée.
+
 1. Résume en trois lignes ce que le joueur verra de nouveau.
 2. Écris le test qui prouve le critère de réussite.
 3. Code en respectant les règles de `CLAUDE.md`.

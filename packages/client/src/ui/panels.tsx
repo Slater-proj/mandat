@@ -1,124 +1,1102 @@
-import { useState } from 'preact/hooks';
-import { ACTS, AXES, AXIS_LABEL, EDU, FAITHS, HOBBIES, MAX_PROMISES, POLICIES, PROMISES, SCHOOLS, START_YEAR, TICKS_PER_DAY, DAYS_PER_YEAR, calendar, type CityDTO, type PersonLine } from '@mandat/shared';
+import {
+  ACTS,
+  AXES,
+  AXIS_LABEL,
+  type CityDTO,
+  calendar,
+  DAYS_PER_YEAR,
+  EDU,
+  FAITHS,
+  HOBBIES,
+  MAX_PROMISES,
+  type PersonLine,
+  POLICIES,
+  PROMISES,
+  SCHOOLS,
+  START_YEAR,
+  TICKS_PER_DAY,
+} from '@mandat/shared';
 import { Crosshair, MapPin, Search } from 'lucide-preact';
-import { S, closeInfo, cmd, logout, myCity, notify, openAgent, openBuilding, saveOpts, seenCity, send, setLayer, setPanel } from '../state.ts';
+import { useState } from 'preact/hooks';
+import {
+  closeInfo,
+  cmd,
+  logout,
+  myCity,
+  notify,
+  openAgent,
+  openBuilding,
+  S,
+  saveOpts,
+  seenCity,
+  send,
+  setLayer,
+  setPanel,
+} from '../state.ts';
 import type { View } from '../view/view.ts';
+import { Bar, Chart, eur, nf, plural, Sec, Sheet, Switch, short } from './bits.tsx';
 import { Chroniques, Defense, Exil, Habits, Recherche, Talk, Urbanisme } from './power.tsx';
-import { Bar, Chart, Sec, Sheet, Switch, eur, nf, plural, short } from './bits.tsx';
 
-const dateOf = (day: number) => { const c = calendar(day * TICKS_PER_DAY); return `${c.monthName} ${c.year}`; };
+const dateOf = (day: number) => {
+  const c = calendar(day * TICKS_PER_DAY);
+  return `${c.monthName} ${c.year}`;
+};
 export const dayNow = () => Math.floor(S.tick / TICKS_PER_DAY);
-const LAYERS: [string, string][] = [['territory', 'Territoires'], ['sousol', 'Sous-sol'], ['value', 'Attractivité'], ['pollution', 'Pollution'], ['danger', 'Insécurité'], ['traffic', 'Trafic'], ['health', 'Soins'], ['edu', 'Écoles'], ['police', 'Police'], ['fire', 'Pompiers'], ['transit', 'Bus'], ['green', 'Parcs'], ['leisure', 'Loisirs'], ['faith', 'Spirituel']];
-export const Layers = () => <div class="chips">{LAYERS.map(([k, l]) => <button key={k} class={S.layerId === k ? 'on' : ''} aria-pressed={S.layerId === k} onClick={() => setLayer(k)}>{l}</button>)}</div>;
+const LAYERS: [string, string][] = [
+  ['territory', 'Territoires'],
+  ['underground', 'Sous-sol'],
+  ['value', 'Attractivité'],
+  ['pollution', 'Pollution'],
+  ['danger', 'Insécurité'],
+  ['traffic', 'Trafic'],
+  ['health', 'Soins'],
+  ['edu', 'Écoles'],
+  ['police', 'Police'],
+  ['fire', 'Pompiers'],
+  ['transit', 'Bus'],
+  ['green', 'Parcs'],
+  ['leisure', 'Loisirs'],
+  ['faith', 'Spirituel'],
+];
+export const Layers = () => (
+  <div class="chips">
+    {LAYERS.map(([k, l]) => (
+      <button
+        type="button"
+        key={k}
+        class={S.layerId === k ? 'on' : ''}
+        aria-pressed={S.layerId === k}
+        onClick={() => setLayer(k)}
+      >
+        {l}
+      </button>
+    ))}
+  </div>
+);
 const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
 export const net = (c: CityDTO) => sum(c.income) - sum(c.expense);
 const close = () => setPanel(S.panel);
 
 function Ville({ c }: { c: CityDTO }) {
-  const [m, setM] = useState<'pop' | 'money' | 'trust' | 'mood' | 'crime'>('pop'), h = c.history, cov = c.cover;
-  return <Sheet title={c.name} sub={`${c.trend}. Maire : ${c.mayor}`} onClose={close}>
-    <div class="kpis"><div><b>{nf(c.pop)}</b><span>habitants</span></div><div><b>{c.unemployment} %</b><span>chômage</span></div><div><b>{nf(c.vacancy)}</b><span>logements libres</span></div><div><b class={c.homeless ? 'bad' : ''}>{c.homeless}</b><span>sans-abri</span></div></div>
-    <Sec t="Évolution"><div class="chips">{([['pop', 'Population'], ['money', 'Caisse'], ['trust', 'Confiance'], ['mood', 'Humeur'], ['crime', 'Criminalité']] as const).map(([k, l]) => <button key={k} class={m === k ? 'on' : ''} onClick={() => setM(k)}>{l}</button>)}</div>{h && <Chart xs={h.t} ys={h[m]} fmt={(v) => (m === 'pop' ? nf(v) : m === 'money' ? eur(v) : `${v} %`)} label={dateOf} />}</Sec>
-    <Sec t="Demande"><Bar label="Logements" v={Math.max(0, c.demand[0])} /><Bar label="Commerces" v={Math.max(0, c.demand[1])} /><Bar label="Industries" v={Math.max(0, c.demand[2])} /><p class="muted">Tracez des zones là où la demande est haute : les promoteurs s’occupent du reste.</p></Sec>
-    <Sec t="Réseaux"><Bar label="Électricité utilisée" v={c.power[1]} max={c.power[0]} bad note={`${nf(c.power[1])} / ${nf(c.power[0])} MW`} /><Bar label="Eau utilisée" v={c.water[1]} max={c.water[0]} bad note={`${nf(c.water[1])} / ${nf(c.water[0])} m³`} /></Sec>
-    <Sec t="Qualité de vie"><Bar label="Humeur" v={c.mood} /><Bar label="Santé" v={c.health} /><Bar label="Niveau d’études" v={c.edu} /><Bar label="Criminalité" v={c.crime} bad /><Bar label="Pollution" v={c.pollution} bad /><Bar label="Embouteillages" v={c.traffic} bad /></Sec>
-    <Sec t="Habitants desservis"><Bar label="Soins" v={cov.health ?? 0} /><Bar label="Enfants scolarisés" v={c.schooled} /><Bar label="Police" v={cov.police ?? 0} /><Bar label="Pompiers" v={cov.fire ?? 0} /><Bar label="Bus" v={cov.transit ?? 0} /><Bar label="Parcs" v={cov.green ?? 0} /><Bar label="Culture et sport" v={cov.leisure ?? 0} /><Bar label="Lieu spirituel" v={cov.faith ?? 0} /></Sec>
-    <Sec t="Courants spirituels">{c.faiths.map((n, i) => <Bar key={i} label={FAITHS[i]} v={n} max={Math.max(1, c.pop)} note={nf(n)} />)}</Sec>
-  </Sheet>;
+  const [m, setM] = useState<'pop' | 'money' | 'trust' | 'mood' | 'crime'>('pop'),
+    h = c.history,
+    cov = c.cover;
+  return (
+    <Sheet title={c.name} sub={`${c.trend}. Maire : ${c.mayor}`} onClose={close}>
+      <div class="kpis">
+        <div>
+          <b>{nf(c.pop)}</b>
+          <span>habitants</span>
+        </div>
+        <div>
+          <b>{c.unemployment} %</b>
+          <span>chômage</span>
+        </div>
+        <div>
+          <b>{nf(c.vacancy)}</b>
+          <span>logements libres</span>
+        </div>
+        <div>
+          <b class={c.homeless ? 'bad' : ''}>{c.homeless}</b>
+          <span>sans-abri</span>
+        </div>
+      </div>
+      <Sec t="Évolution">
+        <div class="chips">
+          {(
+            [
+              ['pop', 'Population'],
+              ['money', 'Caisse'],
+              ['trust', 'Confiance'],
+              ['mood', 'Humeur'],
+              ['crime', 'Criminalité'],
+            ] as const
+          ).map(([k, l]) => (
+            <button type="button" key={k} class={m === k ? 'on' : ''} onClick={() => setM(k)}>
+              {l}
+            </button>
+          ))}
+        </div>
+        {h && (
+          <Chart
+            xs={h.t}
+            ys={h[m]}
+            fmt={(v) => (m === 'pop' ? nf(v) : m === 'money' ? eur(v) : `${v} %`)}
+            label={dateOf}
+          />
+        )}
+      </Sec>
+      <Sec t="Demande">
+        <Bar label="Logements" v={Math.max(0, c.demand[0])} />
+        <Bar label="Commerces" v={Math.max(0, c.demand[1])} />
+        <Bar label="Industries" v={Math.max(0, c.demand[2])} />
+        <p class="muted">Tracez des zones là où la demande est haute : les promoteurs s’occupent du reste.</p>
+      </Sec>
+      <Sec t="Réseaux">
+        <Bar
+          label="Électricité utilisée"
+          v={c.power[1]}
+          max={c.power[0]}
+          bad
+          note={`${nf(c.power[1])} / ${nf(c.power[0])} MW`}
+        />
+        <Bar
+          label="Eau utilisée"
+          v={c.water[1]}
+          max={c.water[0]}
+          bad
+          note={`${nf(c.water[1])} / ${nf(c.water[0])} m³`}
+        />
+      </Sec>
+      <Sec t="Qualité de vie">
+        <Bar label="Humeur" v={c.mood} />
+        <Bar label="Santé" v={c.health} />
+        <Bar label="Niveau d’études" v={c.edu} />
+        <Bar label="Criminalité" v={c.crime} bad />
+        <Bar label="Pollution" v={c.pollution} bad />
+        <Bar label="Embouteillages" v={c.traffic} bad />
+      </Sec>
+      <Sec t="Habitants desservis">
+        <Bar label="Soins" v={cov.health ?? 0} />
+        <Bar label="Enfants scolarisés" v={c.schooled} />
+        <Bar label="Police" v={cov.police ?? 0} />
+        <Bar label="Pompiers" v={cov.fire ?? 0} />
+        <Bar label="Bus" v={cov.transit ?? 0} />
+        <Bar label="Parcs" v={cov.green ?? 0} />
+        <Bar label="Culture et sport" v={cov.leisure ?? 0} />
+        <Bar label="Lieu spirituel" v={cov.faith ?? 0} />
+      </Sec>
+      <Sec t="Courants spirituels">
+        {c.faiths.map((n, i) => (
+          <Bar key={i} label={FAITHS[i]} v={n} max={Math.max(1, c.pop)} note={nf(n)} />
+        ))}
+      </Sec>
+    </Sheet>
+  );
 }
 function Budget({ c }: { c: CityDTO }) {
-  const [t, setT] = useState(c.taxes), own = !!c.mine, n = net(c), Row = ([k, v]: [string, number]) => <tr key={k}><td>{k}</td><td>{eur(v)}</td></tr>, dirty = JSON.stringify(t) !== JSON.stringify(c.taxes);
-  return <Sheet title="Budget" sub={`${eur(c.money)} en caisse`} onClose={close}>
-    <div class={`net ${n < 0 ? 'neg' : ''}`}><b>{n >= 0 ? '+' : ''}{eur(n)}</b><span>par jour</span></div>
-    <Sec t="Impôts">{([['income', 'Revenu des habitants'], ['property', 'Foncier'], ['business', 'Entreprises']] as const).map(([k, l]) => <label class="slider" key={k}><span>{l}<b>{t[k]} %</b></span><input type="range" min="0" max="25" step="0.5" disabled={!own} value={t[k]} onInput={(e) => setT({ ...t, [k]: +e.currentTarget.value })} /></label>)}<p class="muted">Au-delà de 9 %, chaque point coûte de la confiance.</p>{own && dirty && <button class="btn" onClick={() => cmd({ k: 'tax', ...t })}>Appliquer ces taux</button>}</Sec>
-    <Sec t="Recettes du jour"><table><tbody>{Object.entries(c.income).map(Row)}<tr class="tot"><td>Total</td><td>{eur(sum(c.income))}</td></tr></tbody></table></Sec>
-    <Sec t="Dépenses du jour"><table><tbody>{Object.entries(c.expense).map(Row)}<tr class="tot"><td>Total</td><td>{eur(sum(c.expense))}</td></tr></tbody></table></Sec>
-  </Sheet>;
+  const [t, setT] = useState(c.taxes),
+    own = !!c.mine,
+    n = net(c),
+    Row = ([k, v]: [string, number]) => (
+      <tr key={k}>
+        <td>{k}</td>
+        <td>{eur(v)}</td>
+      </tr>
+    ),
+    dirty = JSON.stringify(t) !== JSON.stringify(c.taxes);
+  return (
+    <Sheet title="Budget" sub={`${eur(c.money)} en caisse`} onClose={close}>
+      <div class={`net ${n < 0 ? 'neg' : ''}`}>
+        <b>
+          {n >= 0 ? '+' : ''}
+          {eur(n)}
+        </b>
+        <span>par jour</span>
+      </div>
+      <Sec t="Impôts">
+        {(
+          [
+            ['income', 'Revenu des habitants'],
+            ['property', 'Foncier'],
+            ['business', 'Entreprises'],
+          ] as const
+        ).map(([k, l]) => (
+          <label class="slider" key={k}>
+            <span>
+              {l}
+              <b>{t[k]} %</b>
+            </span>
+            <input
+              type="range"
+              min="0"
+              max="25"
+              step="0.5"
+              disabled={!own}
+              value={t[k]}
+              onInput={(e) => setT({ ...t, [k]: +e.currentTarget.value })}
+            />
+          </label>
+        ))}
+        <p class="muted">Au-delà de 9 %, chaque point coûte de la confiance.</p>
+        {own && dirty && (
+          <button type="button" class="btn" onClick={() => cmd({ k: 'tax', ...t })}>
+            Appliquer ces taux
+          </button>
+        )}
+      </Sec>
+      <Sec t="Recettes du jour">
+        <table>
+          <tbody>
+            {Object.entries(c.income).map(Row)}
+            <tr class="tot">
+              <td>Total</td>
+              <td>{eur(sum(c.income))}</td>
+            </tr>
+          </tbody>
+        </table>
+      </Sec>
+      <Sec t="Dépenses du jour">
+        <table>
+          <tbody>
+            {Object.entries(c.expense).map(Row)}
+            <tr class="tot">
+              <td>Total</td>
+              <td>{eur(sum(c.expense))}</td>
+            </tr>
+          </tbody>
+        </table>
+      </Sec>
+    </Sheet>
+  );
 }
 function Lois({ c }: { c: CityDTO }) {
-  const own = !!c.mine, [tab, setTab] = useState<'lois' | 'plu' | 'tech'>('lois');
-  return <Sheet title="Décisions" sub={own ? 'Chaque choix plaît aux uns et irrite les autres.' : `Politique menée par ${c.mayor}`} onClose={close}>
-    <div class="chips tabs">{([['lois', 'Ordonnances'], ['plu', 'Urbanisme'], ['tech', 'Recherche']] as const).map(([k, l]) => <button key={k} class={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
-    {tab === 'plu' ? <Urbanisme c={c} /> : tab === 'tech' ? <Recherche c={c} /> : <>
-    <Sec t="Programme scolaire"><div class="cards">{Object.entries(SCHOOLS).map(([k, s]) => <button key={k} disabled={!own} class={`card ${c.school === k ? 'on' : ''}`} aria-pressed={c.school === k} onClick={() => cmd({ k: 'school', id: k })}><b>{s.name}</b><small>{s.desc}</small></button>)}</div></Sec>
-    <Sec t="Ordonnances">{Object.entries(POLICIES).map(([k, p]) => <Switch key={k} label={p.name} desc={p.desc} side={`${eur(p.perCap * c.pop)}/j`} on={c.policies.includes(k)} set={(v) => own && cmd({ k: 'policy', id: k, on: v })} />)}</Sec></>}
-  </Sheet>;
+  const own = !!c.mine,
+    [tab, setTab] = useState<'laws' | 'plu' | 'tech'>('laws');
+  return (
+    <Sheet
+      title="Décisions"
+      sub={own ? 'Chaque choix plaît aux uns et irrite les autres.' : `Politique menée par ${c.mayor}`}
+      onClose={close}
+    >
+      <div class="chips tabs">
+        {(
+          [
+            ['laws', 'Ordonnances'],
+            ['plu', 'Urbanisme'],
+            ['tech', 'Recherche'],
+          ] as const
+        ).map(([k, l]) => (
+          <button
+            type="button"
+            key={k}
+            class={tab === k ? 'on' : ''}
+            aria-pressed={tab === k}
+            onClick={() => setTab(k)}
+          >
+            {l}
+          </button>
+        ))}
+      </div>
+      {tab === 'plu' ? (
+        <Urbanisme c={c} />
+      ) : tab === 'tech' ? (
+        <Recherche c={c} />
+      ) : (
+        <>
+          <Sec t="Programme scolaire">
+            <div class="cards">
+              {Object.entries(SCHOOLS).map(([k, s]) => (
+                <button
+                  type="button"
+                  key={k}
+                  disabled={!own}
+                  class={`card ${c.school === k ? 'on' : ''}`}
+                  aria-pressed={c.school === k}
+                  onClick={() => cmd({ k: 'school', id: k })}
+                >
+                  <b>{s.name}</b>
+                  <small>{s.desc}</small>
+                </button>
+              ))}
+            </div>
+          </Sec>
+          <Sec t="Ordonnances">
+            {Object.entries(POLICIES).map(([k, p]) => (
+              <Switch
+                key={k}
+                label={p.name}
+                desc={p.desc}
+                side={`${eur(p.perCap * c.pop)}/j`}
+                on={c.policies.includes(k)}
+                set={(v) => own && cmd({ k: 'policy', id: k, on: v })}
+              />
+            ))}
+          </Sec>
+        </>
+      )}
+    </Sheet>
+  );
 }
 function Program({ city, start, label }: { city: number; start: string[]; label: string }) {
-  const [p, setP] = useState<string[]>(start), tog = (k: string) => setP(p.includes(k) ? p.filter((x) => x !== k) : p.length < MAX_PROMISES ? [...p, k] : p);
-  return <><p class="muted">{MAX_PROMISES} promesses au plus. Elles seront vérifiées à la fin du mandat.</p><div class="cards">{Object.entries(PROMISES).map(([k, d]) => <button key={k} class={`card ${p.includes(k) ? 'on' : ''}`} aria-pressed={p.includes(k)} onClick={() => tog(k)}><b>{d.name}</b><small>{d.desc}</small></button>)}</div><button class="btn" disabled={!p.length} onClick={() => cmd({ k: 'candidate', city, promises: p })}>{label}</button></>;
+  const [p, setP] = useState<string[]>(start),
+    tog = (k: string) => setP(p.includes(k) ? p.filter((x) => x !== k) : p.length < MAX_PROMISES ? [...p, k] : p);
+  return (
+    <>
+      <p class="muted">{MAX_PROMISES} promesses au plus. Elles seront vérifiées à la fin du mandat.</p>
+      <div class="cards">
+        {Object.entries(PROMISES).map(([k, d]) => (
+          <button
+            type="button"
+            key={k}
+            class={`card ${p.includes(k) ? 'on' : ''}`}
+            aria-pressed={p.includes(k)}
+            onClick={() => tog(k)}
+          >
+            <b>{d.name}</b>
+            <small>{d.desc}</small>
+          </button>
+        ))}
+      </div>
+      <button type="button" class="btn" disabled={!p.length} onClick={() => cmd({ k: 'candidate', city, promises: p })}>
+        {label}
+      </button>
+    </>
+  );
 }
-const Act = ({ id, t, d, cd }: { id: Parameters<typeof act>[0]; t: string; d: string; cd?: number }) => <button class="card" disabled={!!cd} onClick={() => act(id)}><b>{t}</b><small>{cd ? `De nouveau possible dans ${plural(cd, 'jour')}` : d}</small></button>;
+const Act = ({ id, t, d, cd }: { id: Parameters<typeof act>[0]; t: string; d: string; cd?: number }) => (
+  <button type="button" class="card" disabled={!!cd} onClick={() => act(id)}>
+    <b>{t}</b>
+    <small>{cd ? `De nouveau possible dans ${plural(cd, 'jour')}` : d}</small>
+  </button>
+);
 const act = (id: Extract<Parameters<typeof cmd>[0], { k: 'action' }>['id']) => cmd({ k: 'action', id });
 function Politique({ c }: { c: CityDTO }) {
-  const left = c.election.day - dayNow(), own = c.mine, me = c.election.candidates.find((k) => k.you), cd = own?.cooldowns ?? {}, d = own?.deputy;
-  return <Sheet title="Vie politique" sub={`${c.mayor}, ${c.mandate}${c.mandate > 1 ? 'e' : 'er'} mandat`} onClose={close}>
-    <div class="vote"><b>{Math.max(0, left)}</b><span>{left > 1 ? 'jours' : 'jour'} avant l’élection{S.ms ? '' : ' (temps figé)'}</span></div>
-    {S.me && S.me.city < 0 && <Exil c={c} />}
-    <Sec t="Confiance des habitants"><Bar label={`Envers ${c.mayor}`} v={c.trust} />{S.me && <Bar label="Votre réputation personnelle" v={S.me.reputation} />}</Sec>
-    {c.election.campaign && <Sec t="Intentions de vote">{[...c.election.candidates].sort((a, b) => b.poll - a.poll).map((k) => <div class="cand" key={k.id}><Bar label={`${k.name}${k.you ? ' (vous)' : k.incumbent ? ' (sortant)' : ''}`} v={k.poll} note={`${k.poll.toLocaleString('fr-FR')} %`} /><small>{k.promises.map((p) => PROMISES[p].name).join(', ')}</small>{k.id > 0 && <button class="link" onClick={() => openAgent(k.id)}>Voir sa vie</button>}</div>)}</Sec>}
-    {c.election.campaign && me && <Sec t="Faire campagne"><div class="cards"><Act id="meeting" t="Tenir un meeting" d="Gagne de l’élan, chaque jour" cd={cd.meeting} /><Act id="debate" t="Débat télévisé" d="Peut faire basculer la course" cd={cd.debate} /><Act id="smear" t="Lancer une rumeur" d="Blesse le favori, ou vous" cd={cd.smear} />{!own && <Act id="ads" t="Campagne d’affichage" d={`1 500 € sur vos ${eur(S.me?.fund ?? 0)} de fonds`} cd={cd.ads} />}<Act id="buyvotes" t="Acheter des voix" d="Illégal. Efficace. Dangereux." cd={cd.buyvotes} /></div></Sec>}
-    {(own || c.election.campaign) && <Sec t={own ? 'Votre programme' : 'Se présenter ici'}><Program key={`${c.id}${me ? 1 : 0}`} city={c.id} start={me?.promises ?? (own ? c.promises : [])} label={me ? 'Modifier mon programme' : c.election.campaign ? 'Déposer ma candidature' : 'Enregistrer pour la campagne'} /></Sec>}
-    {!own && S.me && S.me.city < 0 && !c.election.campaign && <Sec t="Brusquer le calendrier"><p class="muted">Les candidatures ouvrent dix jours avant l’élection. Si la population est mécontente et vous connaît bien, une pétition peut l’avancer.</p><button class="btn" onClick={() => cmd({ k: 'action', id: 'petition', city: c.id })}>Lancer une pétition</button></Sec>}
-    {!!c.promises.length && <Sec t="Promesses du mandat en cours"><ul class="list">{c.promises.map((p) => <li key={p}><b>{PROMISES[p].name}</b><small>{PROMISES[p].desc}</small></li>)}</ul></Sec>}
-    {d && <Sec t="Votre bras droit"><p><button class="link big" onClick={() => d.agent && openAgent(d.agent)}>{d.name}</button> dirige la ville dès que vous vous déconnectez.</p><Bar label="Compétence" v={d.competence} /><Bar label="Loyauté" v={d.loyalty} /><Bar label="Ambition" v={d.ambition} bad />
-      <Switch label="Gouverner en mon absence" desc="Construire, réparer, étendre la ville" on={d.active} set={(v) => cmd({ k: 'deputy', active: v, taxes: d.taxes, policies: d.policies })} /><Switch label="Peut modifier les impôts" on={d.taxes} set={(v) => cmd({ k: 'deputy', active: d.active, taxes: v, policies: d.policies })} /><Switch label="Peut changer ordonnances et école" on={d.policies} set={(v) => cmd({ k: 'deputy', active: d.active, taxes: d.taxes, policies: v })} />
-      <div class="cards"><Act id="audit" t="Faire auditer" d="Révèle un éventuel détournement (1 000 €)" cd={cd.audit} /><button class="card" onClick={() => cmd({ k: 'deputyReplace' })}><b>Remplacer</b><small>Prime de départ : 1 500 €</small></button></div></Sec>}
-    {own && <Sec t="Sur le terrain"><div class="cards"><Act id="visit" t="Visiter un quartier" d="Regagne la confiance des riverains" cd={cd.visit} /><Act id="party" t="Offrir une fête" d={`Tout le monde s’amuse (${eur(1200 + c.pop * 9)})`} cd={cd.party} /></div></Sec>}
-    <Sec t="Sensibilité de la population">{AXES.map((a, i) => <div class="axis" key={a}><span>{AXIS_LABEL[a][0]}</span><i><u style={{ left: `${50 + Math.max(-48, Math.min(48, c.opinions[i] * 1.6))}%` }} /></i><span>{AXIS_LABEL[a][1]}</span></div>)}</Sec>
-  </Sheet>;
+  const left = c.election.day - dayNow(),
+    own = c.mine,
+    me = c.election.candidates.find((k) => k.you),
+    cd = own?.cooldowns ?? {},
+    d = own?.deputy;
+  return (
+    <Sheet title="Vie politique" sub={`${c.mayor}, ${c.mandate}${c.mandate > 1 ? 'e' : 'er'} mandat`} onClose={close}>
+      <div class="vote">
+        <b>{Math.max(0, left)}</b>
+        <span>
+          {left > 1 ? 'jours' : 'jour'} avant l’élection{S.ms ? '' : ' (temps figé)'}
+        </span>
+      </div>
+      {S.me && S.me.city < 0 && <Exil c={c} />}
+      <Sec t="Confiance des habitants">
+        <Bar label={`Envers ${c.mayor}`} v={c.trust} />
+        {S.me && <Bar label="Votre réputation personnelle" v={S.me.reputation} />}
+      </Sec>
+      {c.election.campaign && (
+        <Sec t="Intentions de vote">
+          {[...c.election.candidates]
+            .sort((a, b) => b.poll - a.poll)
+            .map((k) => (
+              <div class="cand" key={k.id}>
+                <Bar
+                  label={`${k.name}${k.you ? ' (vous)' : k.incumbent ? ' (sortant)' : ''}`}
+                  v={k.poll}
+                  note={`${k.poll.toLocaleString('fr-FR')} %`}
+                />
+                <small>{k.promises.map((p) => PROMISES[p].name).join(', ')}</small>
+                {k.id > 0 && (
+                  <button type="button" class="link" onClick={() => openAgent(k.id)}>
+                    Voir sa vie
+                  </button>
+                )}
+              </div>
+            ))}
+        </Sec>
+      )}
+      {c.election.campaign && me && (
+        <Sec t="Faire campagne">
+          <div class="cards">
+            <Act id="meeting" t="Tenir un meeting" d="Gagne de l’élan, chaque jour" cd={cd.meeting} />
+            <Act id="debate" t="Débat télévisé" d="Peut faire basculer la course" cd={cd.debate} />
+            <Act id="smear" t="Lancer une rumeur" d="Blesse le favori, ou vous" cd={cd.smear} />
+            {!own && (
+              <Act
+                id="ads"
+                t="Campagne d’affichage"
+                d={`1 500 € sur vos ${eur(S.me?.fund ?? 0)} de fonds`}
+                cd={cd.ads}
+              />
+            )}
+            <Act id="buyvotes" t="Acheter des voix" d="Illégal. Efficace. Dangereux." cd={cd.buyvotes} />
+          </div>
+        </Sec>
+      )}
+      {(own || c.election.campaign) && (
+        <Sec t={own ? 'Votre programme' : 'Se présenter ici'}>
+          <Program
+            key={`${c.id}${me ? 1 : 0}`}
+            city={c.id}
+            start={me?.promises ?? (own ? c.promises : [])}
+            label={
+              me
+                ? 'Modifier mon programme'
+                : c.election.campaign
+                  ? 'Déposer ma candidature'
+                  : 'Enregistrer pour la campagne'
+            }
+          />
+        </Sec>
+      )}
+      {!own && S.me && S.me.city < 0 && !c.election.campaign && (
+        <Sec t="Brusquer le calendrier">
+          <p class="muted">
+            Les candidatures ouvrent dix jours avant l’élection. Si la population est mécontente et vous connaît bien,
+            une pétition peut l’avancer.
+          </p>
+          <button type="button" class="btn" onClick={() => cmd({ k: 'action', id: 'petition', city: c.id })}>
+            Lancer une pétition
+          </button>
+        </Sec>
+      )}
+      {!!c.promises.length && (
+        <Sec t="Promesses du mandat en cours">
+          <ul class="list">
+            {c.promises.map((p) => (
+              <li key={p}>
+                <b>{PROMISES[p].name}</b>
+                <small>{PROMISES[p].desc}</small>
+              </li>
+            ))}
+          </ul>
+        </Sec>
+      )}
+      {d && (
+        <Sec t="Votre bras droit">
+          <p>
+            <button type="button" class="link big" onClick={() => d.agent && openAgent(d.agent)}>
+              {d.name}
+            </button>{' '}
+            dirige la ville dès que vous vous déconnectez.
+          </p>
+          <Bar label="Compétence" v={d.competence} />
+          <Bar label="Loyauté" v={d.loyalty} />
+          <Bar label="Ambition" v={d.ambition} bad />
+          <Switch
+            label="Gouverner en mon absence"
+            desc="Construire, réparer, étendre la ville"
+            on={d.active}
+            set={(v) => cmd({ k: 'deputy', active: v, taxes: d.taxes, policies: d.policies })}
+          />
+          <Switch
+            label="Peut modifier les impôts"
+            on={d.taxes}
+            set={(v) => cmd({ k: 'deputy', active: d.active, taxes: v, policies: d.policies })}
+          />
+          <Switch
+            label="Peut changer ordonnances et école"
+            on={d.policies}
+            set={(v) => cmd({ k: 'deputy', active: d.active, taxes: d.taxes, policies: v })}
+          />
+          <div class="cards">
+            <Act id="audit" t="Faire auditer" d="Révèle un éventuel détournement (1 000 €)" cd={cd.audit} />
+            <button type="button" class="card" onClick={() => cmd({ k: 'deputyReplace' })}>
+              <b>Remplacer</b>
+              <small>Prime de départ : 1 500 €</small>
+            </button>
+          </div>
+        </Sec>
+      )}
+      {own && (
+        <Sec t="Sur le terrain">
+          <div class="cards">
+            <Act id="visit" t="Visiter un quartier" d="Regagne la confiance des riverains" cd={cd.visit} />
+            <Act id="party" t="Offrir une fête" d={`Tout le monde s’amuse (${eur(1200 + c.pop * 9)})`} cd={cd.party} />
+          </div>
+        </Sec>
+      )}
+      <Sec t="Sensibilité de la population">
+        {AXES.map((a, i) => (
+          <div class="axis" key={a}>
+            <span>{AXIS_LABEL[a][0]}</span>
+            <i>
+              <u style={{ left: `${50 + Math.max(-48, Math.min(48, c.opinions[i] * 1.6))}%` }} />
+            </i>
+            <span>{AXIS_LABEL[a][1]}</span>
+          </div>
+        ))}
+      </Sec>
+    </Sheet>
+  );
 }
 function Region({ view }: { view: View }) {
-  const [sub, setSub] = useState<Record<number, number>>({}), mine = myCity();
-  return <Sheet title="Région" sub="Quatre villes, un seul territoire à se partager" onClose={close}>
-    <Sec t="Villes">{S.cities.map((c) => <div class={`city ${S.viewCity === c.id ? 'on' : ''}`} key={c.id}><button class="city-h" onClick={() => { S.viewCity = c.id; view.look(c.x + 2, c.y + 2, 26); notify(); }}><MapPin size={18} /><span><b>{c.name}</b><small>{c.founded ? `${c.mayor}. ${c.trend}` : 'Terrain sans fondateur'}</small></span></button>{c.founded && <dl><div><dt>Habitants</dt><dd>{nf(c.pop)}</dd></div><div><dt>Caisse</dt><dd>{short(c.money)}</dd></div><div><dt>Humeur</dt><dd>{c.mood} %</dd></div><div><dt>Terres</dt><dd>{nf(c.land)}</dd></div>{mine && mine.id !== c.id && <div><dt>Relation</dt><dd>{mine.relations[c.id]} %</dd></div>}</dl>}</div>)}<button class="btn ghost" aria-pressed={S.layerId === 'territory'} onClick={() => setLayer('territory')}>{S.layerId === 'territory' ? 'Masquer les territoires' : 'Afficher les territoires'}</button></Sec>
-    <Sec t="Marchés et appels d’offres">{!S.contracts.length && <p class="muted">Aucun marché ouvert pour l’instant.</p>}{S.contracts.map((k) => { const open = k.winner < 0, v = sub[k.id] ?? (mine && k.bids[mine.id]) ?? 1000; return <div class="contract" key={k.id}><b>{k.title}</b><p>{k.desc}</p><p class="tags"><span>{eur(k.reward)} par jour</span><span>{plural(k.days, 'jour')}</span><span>Critère : {k.need.toLowerCase()}</span></p>{open ? <><small>Clôture dans {plural(Math.max(1, k.until - dayNow()), 'jour')}</small><ul class="rank">{S.cities.filter((c) => c.founded && c.id in k.scores).sort((a, b) => k.scores[b.id] - k.scores[a.id]).map((c) => <li key={c.id}>{c.name}<b>{c.id in k.bids ? `${k.scores[c.id]} pts` : 'n’a pas répondu'}</b></li>)}</ul>{mine && <div class="row"><label class="slider"><span>Votre mise<b>{eur(v)}</b></span><input type="range" min="0" max={Math.max(1000, Math.min(20000, mine.money))} step="250" value={v} onInput={(e) => setSub({ ...sub, [k.id]: +e.currentTarget.value })} /></label><button class="btn" onClick={() => cmd({ k: 'bid', id: k.id, subsidy: v })}>{mine.id in k.bids ? 'Réviser' : 'Répondre'}</button></div>}</> : <small>Attribué à {S.cities[k.winner]?.name ?? 'personne'}</small>}</div>; })}</Sec>
-  </Sheet>;
+  const [sub, setSub] = useState<Record<number, number>>({}),
+    mine = myCity();
+  return (
+    <Sheet title="Région" sub="Quatre villes, un seul territoire à se partager" onClose={close}>
+      <Sec t="Villes">
+        {S.cities.map((c) => (
+          <div class={`city ${S.viewCity === c.id ? 'on' : ''}`} key={c.id}>
+            <button
+              type="button"
+              class="city-h"
+              onClick={() => {
+                S.viewCity = c.id;
+                view.look(c.x + 2, c.y + 2, 26);
+                notify();
+              }}
+            >
+              <MapPin size={18} />
+              <span>
+                <b>{c.name}</b>
+                <small>{c.founded ? `${c.mayor}. ${c.trend}` : 'Terrain sans fondateur'}</small>
+              </span>
+            </button>
+            {c.founded && (
+              <dl>
+                <div>
+                  <dt>Habitants</dt>
+                  <dd>{nf(c.pop)}</dd>
+                </div>
+                <div>
+                  <dt>Caisse</dt>
+                  <dd>{short(c.money)}</dd>
+                </div>
+                <div>
+                  <dt>Humeur</dt>
+                  <dd>{c.mood} %</dd>
+                </div>
+                <div>
+                  <dt>Terres</dt>
+                  <dd>{nf(c.land)}</dd>
+                </div>
+                {mine && mine.id !== c.id && (
+                  <div>
+                    <dt>Relation</dt>
+                    <dd>{mine.relations[c.id]} %</dd>
+                  </div>
+                )}
+              </dl>
+            )}
+          </div>
+        ))}
+        <button
+          type="button"
+          class="btn ghost"
+          aria-pressed={S.layerId === 'territory'}
+          onClick={() => setLayer('territory')}
+        >
+          {S.layerId === 'territory' ? 'Masquer les territoires' : 'Afficher les territoires'}
+        </button>
+      </Sec>
+      <Sec t="Marchés et appels d’offres">
+        {!S.contracts.length && <p class="muted">Aucun marché ouvert pour l’instant.</p>}
+        {S.contracts.map((k) => {
+          const open = k.winner < 0,
+            v = sub[k.id] ?? (mine && k.bids[mine.id]) ?? 1000;
+          return (
+            <div class="contract" key={k.id}>
+              <b>{k.title}</b>
+              <p>{k.desc}</p>
+              <p class="tags">
+                <span>{eur(k.reward)} par jour</span>
+                <span>{plural(k.days, 'jour')}</span>
+                <span>Critère : {k.need.toLowerCase()}</span>
+              </p>
+              {open ? (
+                <>
+                  <small>Clôture dans {plural(Math.max(1, k.until - dayNow()), 'jour')}</small>
+                  <ul class="rank">
+                    {S.cities
+                      .filter((c) => c.founded && c.id in k.scores)
+                      .sort((a, b) => k.scores[b.id] - k.scores[a.id])
+                      .map((c) => (
+                        <li key={c.id}>
+                          {c.name}
+                          <b>{c.id in k.bids ? `${k.scores[c.id]} pts` : 'n’a pas répondu'}</b>
+                        </li>
+                      ))}
+                  </ul>
+                  {mine && (
+                    <div class="row">
+                      <label class="slider">
+                        <span>
+                          Votre mise<b>{eur(v)}</b>
+                        </span>
+                        <input
+                          type="range"
+                          min="0"
+                          max={Math.max(1000, Math.min(20000, mine.money))}
+                          step="250"
+                          value={v}
+                          onInput={(e) => setSub({ ...sub, [k.id]: +e.currentTarget.value })}
+                        />
+                      </label>
+                      <button type="button" class="btn" onClick={() => cmd({ k: 'bid', id: k.id, subsidy: v })}>
+                        {mine.id in k.bids ? 'Réviser' : 'Répondre'}
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <small>Attribué à {S.cities[k.winner]?.name ?? 'personne'}</small>
+              )}
+            </div>
+          );
+        })}
+      </Sec>
+    </Sheet>
+  );
 }
-export const People = ({ l }: { l: PersonLine[] }) => <ul class="people">{l.map((p) => <li key={p.id}><button onClick={() => openAgent(p.id)}><i class={p.mood > 62 ? 'ok' : p.mood > 42 ? 'mid' : 'low'} /><span><b>{p.name}</b><small>{p.age} ans, {p.job}</small></span>{p.tag && <em>{p.tag}</em>}</button></li>)}</ul>;
+export const People = ({ l }: { l: PersonLine[] }) => (
+  <ul class="people">
+    {l.map((p) => (
+      <li key={p.id}>
+        <button type="button" onClick={() => openAgent(p.id)}>
+          <i class={p.mood > 62 ? 'ok' : p.mood > 42 ? 'mid' : 'low'} />
+          <span>
+            <b>{p.name}</b>
+            <small>
+              {p.age} ans, {p.job}
+            </small>
+          </span>
+          {p.tag && <em>{p.tag}</em>}
+        </button>
+      </li>
+    ))}
+  </ul>
+);
 function Habitants({ c }: { c: CityDTO }) {
-  const [q, setQ] = useState(''), [init, setInit] = useState(-1); if (init !== c.id) { setInit(c.id); send({ t: 'people', city: c.id, q }); }
-  return <Sheet title="Habitants" sub={`${plural(S.people.total, 'personne')} à ${c.name}`} onClose={close}><label class="search"><Search size={18} /><input placeholder="Nom, métier, gang, candidat…" value={q} onInput={(e) => { setQ(e.currentTarget.value); send({ t: 'people', city: c.id, q: e.currentTarget.value.slice(0, 40) }); }} /></label>{S.people.list.length ? <People l={S.people.list} /> : <p class="muted">Personne ne correspond à cette recherche.</p>}</Sheet>;
+  const [q, setQ] = useState(''),
+    [init, setInit] = useState(-1);
+  if (init !== c.id) {
+    setInit(c.id);
+    send({ t: 'people', city: c.id, q });
+  }
+  return (
+    <Sheet title="Habitants" sub={`${plural(S.people.total, 'personne')} à ${c.name}`} onClose={close}>
+      <label class="search">
+        <Search size={18} />
+        <input
+          placeholder="Nom, métier, gang, candidat…"
+          value={q}
+          onInput={(e) => {
+            setQ(e.currentTarget.value);
+            send({ t: 'people', city: c.id, q: e.currentTarget.value.slice(0, 40) });
+          }}
+        />
+      </label>
+      {S.people.list.length ? (
+        <People l={S.people.list} />
+      ) : (
+        <p class="muted">Personne ne correspond à cette recherche.</p>
+      )}
+    </Sheet>
+  );
 }
 function Ombre({ c, view }: { c: CityDTO; view: View }) {
-  const m = c.mine, cd = m?.cooldowns ?? {}, nm = c.mafia.name[0].toUpperCase() + c.mafia.name.slice(1);
-  return <Sheet title="Zones d’ombre" sub="Ce que les rapports officiels ne disent pas" onClose={close}>
-    <Sec t="Grand banditisme"><Bar label={`Emprise : ${nm}`} v={c.mafia.power} bad /><Bar label="Criminalité" v={c.crime} bad /><p class="muted">Prison : {c.prison[1] ? `${c.prison[0]} détenus pour ${c.prison[1]} places` : 'aucune, les condamnés sont relâchés'}.</p></Sec>
-    <Sec t="Gangs">{!c.gangs.length && <p class="muted">Aucune bande organisée connue.</p>}<ul class="people">{c.gangs.map((g) => <li key={g.id}><button onClick={() => view.look(g.x, g.y, 14)}><i class="low" /><span><b>{g.name}</b><small>{plural(g.members, 'membre')}, influence {g.power} %</small></span><Crosshair size={16} /></button></li>)}</ul></Sec>
-    {m && <><Sec t="Vos secrets"><div class="kpis two"><div><b>{eur(m.secret)}</b><span>caisse noire</span></div><div><b class={m.dirt > 40 ? 'bad' : ''}>{m.dirt} %</b><span>preuves contre vous</span></div></div><p class="muted">Plus les preuves s’accumulent, plus un scandale devient probable. Au-delà de 82 %, il vaut destitution.</p></Sec>
-      <Sec t="Agir"><div class="cards"><Act id="raid" t="Lancer une descente" d="Frappe mafia et gangs (4 000 €)" cd={cd.raid} />{m.pact ? <Act id="breakpact" t="Rompre le pacte" d="Ils ont gardé des copies" cd={cd.breakpact} /> : <Act id="pact" t="Pactiser avec la mafia" d="Argent occulte chaque jour" cd={cd.pact} />}<Act id="embezzle" t="Détourner des fonds" d="Du budget vers la caisse noire" cd={cd.embezzle} /><Act id="launder" t="Blanchir" d="De la caisse noire vers le budget" cd={cd.launder} /></div></Sec></>}
-  </Sheet>;
+  const m = c.mine,
+    cd = m?.cooldowns ?? {},
+    nm = c.mafia.name[0].toUpperCase() + c.mafia.name.slice(1);
+  return (
+    <Sheet title="Zones d’ombre" sub="Ce que les rapports officiels ne disent pas" onClose={close}>
+      <Sec t="Grand banditisme">
+        <Bar label={`Emprise : ${nm}`} v={c.mafia.power} bad />
+        <Bar label="Criminalité" v={c.crime} bad />
+        <p class="muted">
+          Prison :{' '}
+          {c.prison[1] ? `${c.prison[0]} détenus pour ${c.prison[1]} places` : 'aucune, les condamnés sont relâchés'}.
+        </p>
+      </Sec>
+      <Sec t="Gangs">
+        {!c.gangs.length && <p class="muted">Aucune bande organisée connue.</p>}
+        <ul class="people">
+          {c.gangs.map((g) => (
+            <li key={g.id}>
+              <button type="button" onClick={() => view.look(g.x, g.y, 14)}>
+                <i class="low" />
+                <span>
+                  <b>{g.name}</b>
+                  <small>
+                    {plural(g.members, 'membre')}, influence {g.power} %
+                  </small>
+                </span>
+                <Crosshair size={16} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Sec>
+      {m && (
+        <>
+          <Sec t="Vos secrets">
+            <div class="kpis two">
+              <div>
+                <b>{eur(m.secret)}</b>
+                <span>caisse noire</span>
+              </div>
+              <div>
+                <b class={m.dirt > 40 ? 'bad' : ''}>{m.dirt} %</b>
+                <span>preuves contre vous</span>
+              </div>
+            </div>
+            <p class="muted">
+              Plus les preuves s’accumulent, plus un scandale devient probable. Au-delà de 82 %, il vaut destitution.
+            </p>
+          </Sec>
+          <Sec t="Agir">
+            <div class="cards">
+              <Act id="raid" t="Lancer une descente" d="Frappe mafia et gangs (4 000 €)" cd={cd.raid} />
+              {m.pact ? (
+                <Act id="breakpact" t="Rompre le pacte" d="Ils ont gardé des copies" cd={cd.breakpact} />
+              ) : (
+                <Act id="pact" t="Pactiser avec la mafia" d="Argent occulte chaque jour" cd={cd.pact} />
+              )}
+              <Act id="embezzle" t="Détourner des fonds" d="Du budget vers la caisse noire" cd={cd.embezzle} />
+              <Act id="launder" t="Blanchir" d="De la caisse noire vers le budget" cd={cd.launder} />
+            </div>
+          </Sec>
+        </>
+      )}
+    </Sheet>
+  );
 }
-const KIND: Record<string, string> = { vie: 'Carnet', politique: 'Politique', crime: 'Faits divers', economie: 'Économie', meteo: 'Météo', ville: 'Ville', region: 'Région', guerre: 'Guerre', savoir: 'Recherche' };
-export function NewsList({ items, view }: { items: typeof S.news; view: View }) { return <ul class="news">{items.map((n) => <li key={n.id} class={n.big ? 'big' : ''}><small>{KIND[n.kind]}, {dateOf(Math.floor(n.tick / TICKS_PER_DAY))}</small><p>{n.text}</p><span>{n.x !== undefined && <button class="link" onClick={() => { view.look(n.x!, n.y!, 13); }}>Voir sur la carte</button>}{n.who && <button class="link" onClick={() => openAgent(n.who!)}>Qui est-ce ?</button>}</span></li>)}</ul>; }
+const KIND: Record<string, string> = {
+  life: 'Carnet',
+  politics: 'Politique',
+  crime: 'Faits divers',
+  economy: 'Économie',
+  weather: 'Météo',
+  city: 'Ville',
+  region: 'Région',
+  war: 'Guerre',
+  science: 'Recherche',
+};
+export function NewsList({ items, view }: { items: typeof S.news; view: View }) {
+  return (
+    <ul class="news">
+      {items.map((n) => (
+        <li key={n.id} class={n.big ? 'big' : ''}>
+          <small>
+            {KIND[n.kind]}, {dateOf(Math.floor(n.tick / TICKS_PER_DAY))}
+          </small>
+          <p>{n.text}</p>
+          <span>
+            {n.x !== undefined && (
+              <button
+                type="button"
+                class="link"
+                onClick={() => {
+                  view.look(n.x!, n.y!, 13);
+                }}
+              >
+                Voir sur la carte
+              </button>
+            )}
+            {n.who && (
+              <button type="button" class="link" onClick={() => openAgent(n.who!)}>
+                Qui est-ce ?
+              </button>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 function Journal({ view }: { view: View }) {
-  const [k, setK] = useState(''), [old, setOld] = useState(false), c = seenCity(), l = S.news.filter((n) => !k || n.kind === k).filter((n, i, q) => q.findLastIndex((z) => z.text === n.text && z.tick === n.tick) === i).slice(-120).reverse();
-  return <Sheet title="Journal" onClose={close}><div class="chips tabs"><button class={old ? '' : 'on'} aria-pressed={!old} onClick={() => setOld(false)}>Actualité</button><button class={old ? 'on' : ''} aria-pressed={old} onClick={() => setOld(true)}>Chroniques de {c?.name}</button></div>{old && c ? <Chroniques c={c} /> : <><div class="chips"><button class={!k ? 'on' : ''} onClick={() => setK('')}>Tout</button>{Object.entries(KIND).map(([a, b]) => <button key={a} class={k === a ? 'on' : ''} onClick={() => setK(a)}>{b}</button>)}</div>{l.length ? <NewsList items={l} view={view} /> : <p class="muted">Rien à signaler.</p>}</>}</Sheet>;
+  const [k, setK] = useState(''),
+    [old, setOld] = useState(false),
+    c = seenCity(),
+    l = S.news
+      .filter((n) => !k || n.kind === k)
+      .filter((n, i, q) => q.findLastIndex((z) => z.text === n.text && z.tick === n.tick) === i)
+      .slice(-120)
+      .reverse();
+  return (
+    <Sheet title="Journal" onClose={close}>
+      <div class="chips tabs">
+        <button type="button" class={old ? '' : 'on'} aria-pressed={!old} onClick={() => setOld(false)}>
+          Actualité
+        </button>
+        <button type="button" class={old ? 'on' : ''} aria-pressed={old} onClick={() => setOld(true)}>
+          Chroniques de {c?.name}
+        </button>
+      </div>
+      {old && c ? (
+        <Chroniques c={c} />
+      ) : (
+        <>
+          <div class="chips">
+            <button type="button" class={!k ? 'on' : ''} onClick={() => setK('')}>
+              Tout
+            </button>
+            {Object.entries(KIND).map(([a, b]) => (
+              <button type="button" key={a} class={k === a ? 'on' : ''} onClick={() => setK(a)}>
+                {b}
+              </button>
+            ))}
+          </div>
+          {l.length ? <NewsList items={l} view={view} /> : <p class="muted">Rien à signaler.</p>}
+        </>
+      )}
+    </Sheet>
+  );
 }
-const Reglages = () => <Sheet title="Réglages" onClose={close}><Switch label="Finition d’image" desc="Ombres de contact, nuages, lueurs. Se coupe seule si l’appareil peine" on={S.opts.fine} set={(v) => { S.opts.fine = v; saveOpts(); }} /><Switch label="Ombres portées" desc="À couper sur un appareil ancien" on={S.opts.shadows} set={(v) => { S.opts.shadows = v; saveOpts(); }} /><Switch label="Cycle jour et nuit" on={S.opts.dayNight} set={(v) => { S.opts.dayNight = v; saveOpts(); }} /><Sec t="Commandes"><ul class="list"><li><b>Souris</b><small>Glisser pour se déplacer, molette pour zoomer, clic sur une personne ou un bâtiment.</small></li><li><b>Outil actif</b><small>Clic gauche pour tracer, clic droit pour se déplacer, Échap pour quitter.</small></li><li><b>Tactile</b><small>Deux doigts pour se déplacer et zoomer quand un outil est actif.</small></li><li><b>Clavier</b><small>Flèches, + et −, R pour tourner la vue.</small></li></ul></Sec><p class="muted">{S.me?.name}, connecté·e au monde de {START_YEAR + Math.floor(dayNow() / DAYS_PER_YEAR)}.</p><button class="btn ghost" onClick={logout}>Se déconnecter</button></Sheet>;
+const Reglages = () => (
+  <Sheet title="Réglages" onClose={close}>
+    <Switch
+      label="Finition d’image"
+      desc="Ombres de contact, nuages, lueurs. Se coupe seule si l’appareil peine"
+      on={S.opts.fine}
+      set={(v) => {
+        S.opts.fine = v;
+        saveOpts();
+      }}
+    />
+    <Switch
+      label="Ombres portées"
+      desc="À couper sur un appareil ancien"
+      on={S.opts.shadows}
+      set={(v) => {
+        S.opts.shadows = v;
+        saveOpts();
+      }}
+    />
+    <Switch
+      label="Cycle jour et nuit"
+      on={S.opts.dayNight}
+      set={(v) => {
+        S.opts.dayNight = v;
+        saveOpts();
+      }}
+    />
+    <Sec t="Commandes">
+      <ul class="list">
+        <li>
+          <b>Souris</b>
+          <small>Glisser pour se déplacer, molette pour zoomer, clic sur une personne ou un bâtiment.</small>
+        </li>
+        <li>
+          <b>Outil actif</b>
+          <small>Clic gauche pour tracer, clic droit pour se déplacer, Échap pour quitter.</small>
+        </li>
+        <li>
+          <b>Tactile</b>
+          <small>Deux doigts pour se déplacer et zoomer quand un outil est actif.</small>
+        </li>
+        <li>
+          <b>Clavier</b>
+          <small>Flèches, + et −, R pour tourner la vue.</small>
+        </li>
+      </ul>
+    </Sec>
+    <p class="muted">
+      {S.me?.name}, connecté·e au monde de {START_YEAR + Math.floor(dayNow() / DAYS_PER_YEAR)}.
+    </p>
+    <button type="button" class="btn ghost" onClick={logout}>
+      Se déconnecter
+    </button>
+  </Sheet>
+);
 
 export function Panels({ view }: { view: View }) {
-  const c = seenCity(); if (!c) return null;
-  switch (S.panel) { case 'ville': return <Ville c={c} />; case 'budget': return <Budget key={c.id} c={c} />; case 'lois': return <Lois c={c} />; case 'politique': return <Politique c={c} />; case 'defense': return <Defense key={c.id} c={c} view={view} />; case 'region': return <Region view={view} />; case 'habitants': return <Habitants c={c} />; case 'ombre': return <Ombre c={c} view={view} />; case 'journal': return <Journal view={view} />; case 'reglages': return <Reglages />; }
+  const c = seenCity();
+  if (!c) return null;
+  switch (S.panel) {
+    case 'city':
+      return <Ville c={c} />;
+    case 'budget':
+      return <Budget key={c.id} c={c} />;
+    case 'laws':
+      return <Lois c={c} />;
+    case 'politics':
+      return <Politique c={c} />;
+    case 'defense':
+      return <Defense key={c.id} c={c} view={view} />;
+    case 'region':
+      return <Region view={view} />;
+    case 'citizens':
+      return <Habitants c={c} />;
+    case 'shadow':
+      return <Ombre c={c} view={view} />;
+    case 'news':
+      return <Journal view={view} />;
+    case 'settings':
+      return <Reglages />;
+  }
   return null;
 }
-const NEED: Record<string, string> = { energy: 'Énergie', food: 'Faim', social: 'Lien social', fun: 'Loisirs', faith: 'Spirituel', health: 'Santé' }, TRAIT: Record<string, string> = { amb: 'Ambition', soc: 'Sociabilité', hon: 'Honnêteté', agr: 'Agressivité', con: 'Rigueur', cha: 'Charisme' };
+const NEED: Record<string, string> = {
+    energy: 'Énergie',
+    food: 'Faim',
+    social: 'Lien social',
+    fun: 'Loisirs',
+    faith: 'Spirituel',
+    health: 'Santé',
+  },
+  TRAIT: Record<string, string> = {
+    amb: 'Ambition',
+    soc: 'Sociabilité',
+    hon: 'Honnêteté',
+    agr: 'Agressivité',
+    con: 'Rigueur',
+    cha: 'Charisme',
+  };
 export function Info({ view }: { view: View }) {
-  const a = S.agent, b = S.building, P = ([id, n]: [number, string, ...unknown[]]) => <button class="link" key={id} onClick={() => openAgent(id)}>{n}</button>;
+  const a = S.agent,
+    b = S.building,
+    P = ([id, n]: [number, string, ...unknown[]]) => (
+      <button type="button" class="link" key={id} onClick={() => openAgent(id)}>
+        {n}
+      </button>
+    );
   if (a) {
-    const home = S.buildings.get(a.home), go = () => { S.follow = S.follow === a.id ? 0 : a.id; const at = S.buildings.get(a.at); if (S.follow && at && !S.trips.has(a.id)) view.look(at.x, at.y); if (S.follow) { S.follow = a.id; view.zoom = Math.min(view.zoom, 12); } notify(); };
-    return <Sheet title={a.name} sub={`${a.age} ans, ${a.job}, ${S.cities[a.city]?.name}`} onClose={closeInfo}>
-      <blockquote>{a.thought}</blockquote><p class="now"><b>{ACTS[a.act] ?? a.act}</b>, {a.place.toLowerCase()}</p><div class="row"><button class="btn" aria-pressed={S.follow === a.id} onClick={go}>{S.follow === a.id ? 'Ne plus suivre' : 'Suivre'}</button>{home && <button class="btn ghost" onClick={() => { view.look(home.x, home.y, 12); openBuilding(home.id); }}>Son logement</button>}</div>
-      <Talk key={a.id} a={a} />
-      <Sec t="Pourquoi ce choix ?">{a.why.map(([k, v], i) => <Bar key={k + i} label={ACTS[k]} v={v} max={Math.max(...a.why.map((x) => x[1]), 1)} note={String(v)} />)}<p class="muted">Ses trois meilleures options au moment de décider : ses besoins, son caractère, l’avis du réseau de neurones de sa ville et ses habitudes.</p></Sec>
-      <Habits a={a} />
-      <Sec t="État"><Bar label="Humeur" v={a.mood} /><Bar label="Confiance envers le maire" v={a.trust} />{Object.entries(a.needs).filter(([k]) => k !== 'faith' || a.faith).map(([k, v]) => <Bar key={k} label={k === 'food' ? 'Satiété' : NEED[k]} v={v} />)}</Sec>
-      <Sec t="Vie"><dl class="facts"><div><dt>Argent</dt><dd>{eur(a.money)}</dd></div><div><dt>Salaire</dt><dd>{a.wage ? `${eur(a.wage)} par jour` : 'aucun'}</dd></div><div><dt>Études</dt><dd>{EDU[a.edu]}</dd></div><div><dt>Voiture</dt><dd>{a.car ? 'oui' : 'non'}</dd></div><div><dt>Passion</dt><dd>{HOBBIES[a.hobby]}</dd></div><div><dt>Courant</dt><dd>{FAITHS[a.faith]}</dd></div>{a.gang && <div><dt>Gang</dt><dd>{a.gang}</dd></div>}{a.record > 0 && <div><dt>Casier</dt><dd>{plural(a.record, 'affaire')}</dd></div>}{a.vote && <div><dt>Vote prévu</dt><dd>{a.vote}</dd></div>}</dl></Sec>
-      <Sec t="Proches"><p class="kin">{a.partner && <>En couple avec {P(a.partner)}. </>}{!!a.kids.length && <>Enfants : {a.kids.map((k) => P(k))}. </>}{!!a.parents.length && <>Parents : {a.parents.map((k) => P(k))}. </>}</p><ul class="rank">{[...a.friends].sort((x, y) => y[2] - x[2]).map((f) => <li key={f[0]}>{P(f)}<b class={f[2] < 0 ? 'bad' : ''}>{f[2] < 0 ? 'rival' : f[2] > 45 ? 'ami proche' : 'connaissance'}</b></li>)}</ul></Sec>
-      <Sec t="Souvenirs"><ul class="list">{a.mem.map((m, i) => <li key={i} class={m.v < 0 ? 'neg' : 'pos'}><b>{m.t}</b><small>{dateOf(m.d)}</small></li>)}</ul></Sec>
-      <Sec t="Caractère">{Object.entries(a.traits).map(([k, v]) => <Bar key={k} label={TRAIT[k]} v={v} bad={k === 'agr'} />)}</Sec><Sec t="Idées">{AXES.map((x, i) => <div class="axis" key={x}><span>{AXIS_LABEL[x][0]}</span><i><u style={{ left: `${50 + a.op[i] * 0.48}%` }} /></i><span>{AXIS_LABEL[x][1]}</span></div>)}</Sec>
-    </Sheet>;
+    const home = S.buildings.get(a.home),
+      go = () => {
+        S.follow = S.follow === a.id ? 0 : a.id;
+        const at = S.buildings.get(a.at);
+        if (S.follow && at && !S.trips.has(a.id)) view.look(at.x, at.y);
+        if (S.follow) {
+          S.follow = a.id;
+          view.zoom = Math.min(view.zoom, 12);
+        }
+        notify();
+      };
+    return (
+      <Sheet title={a.name} sub={`${a.age} ans, ${a.job}, ${S.cities[a.city]?.name}`} onClose={closeInfo}>
+        <blockquote>{a.thought}</blockquote>
+        <p class="now">
+          <b>{ACTS[a.act] ?? a.act}</b>, {a.place.toLowerCase()}
+        </p>
+        <div class="row">
+          <button type="button" class="btn" aria-pressed={S.follow === a.id} onClick={go}>
+            {S.follow === a.id ? 'Ne plus suivre' : 'Suivre'}
+          </button>
+          {home && (
+            <button
+              type="button"
+              class="btn ghost"
+              onClick={() => {
+                view.look(home.x, home.y, 12);
+                openBuilding(home.id);
+              }}
+            >
+              Son logement
+            </button>
+          )}
+        </div>
+        <Talk key={a.id} a={a} />
+        <Sec t="Pourquoi ce choix ?">
+          {a.why.map(([k, v], i) => (
+            <Bar key={k + i} label={ACTS[k]} v={v} max={Math.max(...a.why.map((x) => x[1]), 1)} note={String(v)} />
+          ))}
+          <p class="muted">
+            Ses trois meilleures options au moment de décider : ses besoins, son caractère, l’avis du réseau de neurones
+            de sa ville et ses habitudes.
+          </p>
+        </Sec>
+        <Habits a={a} />
+        <Sec t="État">
+          <Bar label="Humeur" v={a.mood} />
+          <Bar label="Confiance envers le maire" v={a.trust} />
+          {Object.entries(a.needs)
+            .filter(([k]) => k !== 'faith' || a.faith)
+            .map(([k, v]) => (
+              <Bar key={k} label={k === 'food' ? 'Satiété' : NEED[k]} v={v} />
+            ))}
+        </Sec>
+        <Sec t="Vie">
+          <dl class="facts">
+            <div>
+              <dt>Argent</dt>
+              <dd>{eur(a.money)}</dd>
+            </div>
+            <div>
+              <dt>Salaire</dt>
+              <dd>{a.wage ? `${eur(a.wage)} par jour` : 'aucun'}</dd>
+            </div>
+            <div>
+              <dt>Études</dt>
+              <dd>{EDU[a.edu]}</dd>
+            </div>
+            <div>
+              <dt>Voiture</dt>
+              <dd>{a.car ? 'oui' : 'non'}</dd>
+            </div>
+            <div>
+              <dt>Passion</dt>
+              <dd>{HOBBIES[a.hobby]}</dd>
+            </div>
+            <div>
+              <dt>Courant</dt>
+              <dd>{FAITHS[a.faith]}</dd>
+            </div>
+            {a.gang && (
+              <div>
+                <dt>Gang</dt>
+                <dd>{a.gang}</dd>
+              </div>
+            )}
+            {a.record > 0 && (
+              <div>
+                <dt>Casier</dt>
+                <dd>{plural(a.record, 'affaire')}</dd>
+              </div>
+            )}
+            {a.vote && (
+              <div>
+                <dt>Vote prévu</dt>
+                <dd>{a.vote}</dd>
+              </div>
+            )}
+          </dl>
+        </Sec>
+        <Sec t="Proches">
+          <p class="kin">
+            {a.partner && <>En couple avec {P(a.partner)}. </>}
+            {!!a.kids.length && <>Enfants : {a.kids.map((k) => P(k))}. </>}
+            {!!a.parents.length && <>Parents : {a.parents.map((k) => P(k))}. </>}
+          </p>
+          <ul class="rank">
+            {[...a.friends]
+              .sort((x, y) => y[2] - x[2])
+              .map((f) => (
+                <li key={f[0]}>
+                  {P(f)}
+                  <b class={f[2] < 0 ? 'bad' : ''}>{f[2] < 0 ? 'rival' : f[2] > 45 ? 'ami proche' : 'connaissance'}</b>
+                </li>
+              ))}
+          </ul>
+        </Sec>
+        <Sec t="Souvenirs">
+          <ul class="list">
+            {a.mem.map((m, i) => (
+              <li key={i} class={m.v < 0 ? 'neg' : 'pos'}>
+                <b>{m.t}</b>
+                <small>{dateOf(m.d)}</small>
+              </li>
+            ))}
+          </ul>
+        </Sec>
+        <Sec t="Caractère">
+          {Object.entries(a.traits).map(([k, v]) => (
+            <Bar key={k} label={TRAIT[k]} v={v} bad={k === 'agr'} />
+          ))}
+        </Sec>
+        <Sec t="Idées">
+          {AXES.map((x, i) => (
+            <div class="axis" key={x}>
+              <span>{AXIS_LABEL[x][0]}</span>
+              <i>
+                <u style={{ left: `${50 + a.op[i] * 0.48}%` }} />
+              </i>
+              <span>{AXIS_LABEL[x][1]}</span>
+            </div>
+          ))}
+        </Sec>
+      </Sheet>
+    );
   }
-  if (b) return <Sheet title={b.name} sub={S.cities[b.city]?.name} onClose={closeInfo}><p class={`state ${b.on ? '' : 'off'}`}>{b.on ? 'En service' : b.why || 'Hors service'}</p><Bar label="Attractivité du quartier" v={b.value} /><Bar label="Pollution" v={b.pollution} bad />{b.owner && <p>Tenu par <b>{b.owner}</b>, {eur(b.cash)} de trésorerie.</p>}{b.cap > 0 && <Sec t={`Habitants (${b.residents.length} sur ${b.cap})`}><People l={b.residents} /></Sec>}{b.jobs > 0 && <Sec t={`Employés (${b.workers.length} sur ${b.jobs})`}><People l={b.workers} /></Sec>}</Sheet>;
+  if (b)
+    return (
+      <Sheet title={b.name} sub={S.cities[b.city]?.name} onClose={closeInfo}>
+        <p class={`state ${b.on ? '' : 'off'}`}>{b.on ? 'En service' : b.why || 'Hors service'}</p>
+        <Bar label="Attractivité du quartier" v={b.value} />
+        <Bar label="Pollution" v={b.pollution} bad />
+        {b.owner && (
+          <p>
+            Tenu par <b>{b.owner}</b>, {eur(b.cash)} de trésorerie.
+          </p>
+        )}
+        {b.cap > 0 && (
+          <Sec t={`Habitants (${b.residents.length} sur ${b.cap})`}>
+            <People l={b.residents} />
+          </Sec>
+        )}
+        {b.jobs > 0 && (
+          <Sec t={`Employés (${b.workers.length} sur ${b.jobs})`}>
+            <People l={b.workers} />
+          </Sec>
+        )}
+      </Sheet>
+    );
   return null;
 }

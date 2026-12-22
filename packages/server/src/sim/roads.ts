@@ -1,64 +1,141 @@
-import { CELLS, MAP, cx, cy, idx } from '@mandat/shared';
+import { CELLS, cx, cy, idx, MAP } from '@mandat/shared';
 import type { World } from './world.ts';
 
 const D = [1, -1, MAP, -MAP];
 /**
- * Réseau routier. Chaque destination a un champ de distances (BFS sur les routes), calculé à la demande et mis en cache :
- * mille habitants allant au même endroit ne coûtent qu'un seul parcours.
+ * Road network. Each destination has a distance field (BFS over roads), computed on demand and cached:
+ * a thousand citizens heading to the same place cost a single traversal.
  */
 export class RoadNet {
-  version = 1; private fields = new Map<number, Uint16Array>(); private fv = 0; private compV = 0; comp = new Int32Array(CELLS); edgeCells: number[] = []; private q = new Int32Array(CELLS);
+  version = 1;
+  private fields = new Map<number, Uint16Array>();
+  private fv = 0;
+  private compV = 0;
+  comp = new Int32Array(CELLS);
+  edgeCells: number[] = [];
+  private q = new Int32Array(CELLS);
   constructor(private w: World) {}
-  bump() { this.version++; }
-  private near(i: number, k: number) { const x = i % MAP; return !((k === 0 && x === MAP - 1) || (k === 1 && x === 0) || (k === 2 && i >= CELLS - MAP) || (k === 3 && i < MAP)); }
+  bump() {
+    this.version++;
+  }
+  private near(i: number, k: number) {
+    const x = i % MAP;
+    return !(
+      (k === 0 && x === MAP - 1) ||
+      (k === 1 && x === 0) ||
+      (k === 2 && i >= CELLS - MAP) ||
+      (k === 3 && i < MAP)
+    );
+  }
 
   field(dest: number): Uint16Array {
-    if (this.fv !== this.version) { this.fields.clear(); this.fv = this.version; }
+    if (this.fv !== this.version) {
+      this.fields.clear();
+      this.fv = this.version;
+    }
     let f = this.fields.get(dest);
     if (f) return f;
     if (this.fields.size > 700) this.fields.delete(this.fields.keys().next().value!);
     f = new Uint16Array(CELLS).fill(65535);
-    const q = this.q, road = this.w.road; let a = 0, b = 0;
-    if (road[dest]) { f[dest] = 0; q[b++] = dest; }
-    while (a < b) { const i = q[a++], d = f[i] + 1; for (let k = 0; k < 4; k++) if (this.near(i, k)) { const j = i + D[k]; if (road[j] && f[j] > d) { f[j] = d; q[b++] = j; } } }
+    const q = this.q,
+      road = this.w.road;
+    let a = 0,
+      b = 0;
+    if (road[dest]) {
+      f[dest] = 0;
+      q[b++] = dest;
+    }
+    while (a < b) {
+      const i = q[a++],
+        d = f[i] + 1;
+      for (let k = 0; k < 4; k++)
+        if (this.near(i, k)) {
+          const j = i + D[k];
+          if (road[j] && f[j] > d) {
+            f[j] = d;
+            q[b++] = j;
+          }
+        }
+    }
     this.fields.set(dest, f);
     return f;
   }
-  /** Chemin case par case, ou null si les deux points ne sont pas reliés. */
+  /** Cell-by-cell path, or null if both points are not connected. */
   path(from: number, dest: number): number[] | null {
     const f = this.field(dest);
     if (from < 0 || f[from] === 65535) return null;
-    const r = [from]; let i = from, last = -1;
+    const r = [from];
+    let i = from,
+      last = -1;
     while (i !== dest) {
-      let n = -1, nk = 0;
-      // Préfère continuer tout droit : trajets plus naturels.
-      if (last >= 0 && this.near(i, last) && f[i + D[last]] === f[i] - 1) { n = i + D[last]; nk = last; }
-      else for (let k = 0; k < 4; k++) if (this.near(i, k) && f[i + D[k]] === f[i] - 1) { n = i + D[k]; nk = k; if (this.w.road[n] === 2) break; }
+      let n = -1,
+        nk = 0;
+      // Prefers going straight on: more natural trips.
+      if (last >= 0 && this.near(i, last) && f[i + D[last]] === f[i] - 1) {
+        n = i + D[last];
+        nk = last;
+      } else
+        for (let k = 0; k < 4; k++)
+          if (this.near(i, k) && f[i + D[k]] === f[i] - 1) {
+            n = i + D[k];
+            nk = k;
+            if (this.w.road[n] === 2) break;
+          }
       if (n < 0) return null;
-      r.push(n); last = nk; i = n;
+      r.push(n);
+      last = nk;
+      i = n;
     }
     return r;
   }
-  /** Composantes connexes du réseau : électricité et eau suivent les routes. */
+  /** Connected components of the network: power and water follow roads. */
   components() {
     if (this.compV === this.version) return this.comp;
-    this.compV = this.version; this.comp.fill(0); this.edgeCells = [];
-    let c = 0; const road = this.w.road, q = this.q;
+    this.compV = this.version;
+    this.comp.fill(0);
+    this.edgeCells = [];
+    let c = 0;
+    const road = this.w.road,
+      q = this.q;
     for (let s = 0; s < CELLS; s++) {
       if (!road[s]) continue;
-      const x = cx(s), y = cy(s);
+      const x = cx(s),
+        y = cy(s);
       if (x === 0 || y === 0 || x === MAP - 1 || y === MAP - 1) this.edgeCells.push(s);
       if (this.comp[s]) continue;
-      c++; let a = 0, b = 0; q[b++] = s; this.comp[s] = c;
-      while (a < b) { const i = q[a++]; for (let k = 0; k < 4; k++) if (this.near(i, k)) { const j = i + D[k]; if (road[j] && !this.comp[j]) { this.comp[j] = c; q[b++] = j; } } }
+      c++;
+      let a = 0,
+        b = 0;
+      q[b++] = s;
+      this.comp[s] = c;
+      while (a < b) {
+        const i = q[a++];
+        for (let k = 0; k < 4; k++)
+          if (this.near(i, k)) {
+            const j = i + D[k];
+            if (road[j] && !this.comp[j]) {
+              this.comp[j] = c;
+              q[b++] = j;
+            }
+          }
+      }
     }
     return this.comp;
   }
-  /** Sortie de carte la plus proche reliée à cette case, ou -1. */
+  /** Closest map exit connected to this cell, or -1. */
   exitFor(cell: number): number {
     this.components();
-    const c = this.comp[cell]; let best = -1, bd = 1e9;
-    for (const e of this.edgeCells) if (this.comp[e] === c) { const d = Math.abs(cx(e) - cx(cell)) + Math.abs(cy(e) - cy(cell)); if (d < bd) { bd = d; best = e; } }
+    const c = this.comp[cell];
+    let best = -1,
+      bd = 1e9;
+    for (const e of this.edgeCells)
+      if (this.comp[e] === c) {
+        const d = Math.abs(cx(e) - cx(cell)) + Math.abs(cy(e) - cy(cell));
+        if (d < bd) {
+          bd = d;
+          best = e;
+        }
+      }
     return best;
   }
   static corners(p: number[]): number[] {

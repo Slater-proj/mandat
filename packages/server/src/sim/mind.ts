@@ -1,27 +1,31 @@
 /**
- * Cerveau des habitants : utility AI.
- * À chaque fin d'activité, l'habitant note toutes ses options selon ses besoins, son caractère, l'heure, la météo,
- * la distance et la situation politique, puis choisit. Les trois meilleures notes sont conservées et visibles en jeu.
+ * Citizens' mind: utility AI.
+ * At the end of each activity, a citizen scores every option from their needs, character, the hour, the weather, distance
+ * and the political situation, then chooses. The three best scores are kept and visible in the game.
  */
-import { ADULT, BUILDINGS, HOBBY_PLACE, TICKS_PER_HOUR, cx, cy, type BType, type TripDTO } from '@mandat/shared';
-import type { Act, Agent, Building, City, World } from './world.ts';
+import { ADULT, type BType, BUILDINGS, cx, cy, HOBBY_PLACE, TICKS_PER_HOUR, type TripDTO } from '@mandat/shared';
+import { actIndex, advice, OUT, perceive, reflect } from './brain.ts';
 import { befriend, remember } from './people.ts';
-import { RoadNet } from './roads.ts';
-import { advice, actIndex, perceive, reflect, OUT } from './brain.ts';
 import { clamp } from './rng.ts';
+import { RoadNet } from './roads.ts';
+import type { Act, Agent, Building, City, World } from './world.ts';
 
-type Opt = [Act, number, Building | null, number]; // activité, note, lieu, durée en heures
+type Opt = [Act, number, Building | null, number]; // activity, score, place, duration in hours
 const H = TICKS_PER_HOUR;
 
 function nearest(w: World, a: Agent, list: Building[], ok?: (b: Building) => boolean): Building | null {
   const from = w.buildings.get(a.at) ?? w.buildings.get(a.home);
-  let best: Building | null = null, bd = 1e9;
+  let best: Building | null = null,
+    bd = 1e9;
   const n = Math.min(list.length, 7);
   for (let k = 0; k < n; k++) {
     const b = list.length <= 7 ? list[k] : w.rng.pick(list);
     if (!b.on || (ok && !ok(b))) continue;
     const d = from ? Math.abs(b.x - from.x) + Math.abs(b.y - from.y) : 0;
-    if (d < bd) { bd = d; best = b; }
+    if (d < bd) {
+      bd = d;
+      best = b;
+    }
   }
   return best;
 }
@@ -29,31 +33,63 @@ const tip = new Float64Array(OUT);
 const isNight = (h: number) => h >= 22 || h < 6;
 
 export function decide(w: World, a: Agent) {
-  const c = w.cities[a.city], cal = w.cal, h = cal.hour, r = w.rng, n = a.need, age = w.age(a), home = w.buildings.get(a.home) ?? null;
-  if (a.jail) { go(w, a, 'jail', w.of(a.city, 'prison')[0] ?? null, 24); return; }
-  const bad = w.weather.kind === 'orage' || w.weather.kind === 'neige' ? 0.55 : w.weather.kind === 'pluie' || w.weather.kind === 'canicule' ? 0.8 : 1;
+  const c = w.cities[a.city],
+    cal = w.cal,
+    h = cal.hour,
+    r = w.rng,
+    n = a.need,
+    age = w.age(a),
+    home = w.buildings.get(a.home) ?? null;
+  if (a.jail) {
+    go(w, a, 'jail', w.of(a.city, 'prison')[0] ?? null, 24);
+    return;
+  }
+  const bad =
+    w.weather.kind === 'storm' || w.weather.kind === 'snow'
+      ? 0.55
+      : w.weather.kind === 'rain' || w.weather.kind === 'heatwave'
+        ? 0.8
+        : 1;
   const o: Opt[] = [];
-  const gap = (v: number) => { const g = 100 - v; return (g * g) / 100; };
-  // Dormir : la fatigue compte, la nuit encore plus.
-  o.push(['sleep', gap(n.energy) * 0.9 + (isNight(h) ? 55 : -25), home, isNight(h) ? clamp((h >= 22 ? 30.5 - h : 6.5 - h) + r.range(0, 1), 1.5, 9) : 2]);
+  const gap = (v: number) => {
+    const g = 100 - v;
+    return (g * g) / 100;
+  };
+  // Sleep: tiredness counts, night even more.
+  o.push([
+    'sleep',
+    gap(n.energy) * 0.9 + (isNight(h) ? 55 : -25),
+    home,
+    isNight(h) ? clamp((h >= 22 ? 30.5 - h : 6.5 - h) + r.range(0, 1), 1.5, 9) : 2,
+  ]);
   o.push(['home', 12 + (home ? 6 : 0) + (100 - a.tr.soc) * 0.08, home, r.range(1, 2.5)]);
   o.push(['eat', gap(n.food) * 0.95 + 4, home, 0.7]);
-  const curfew = c.policies.includes('couvrefeu') && isNight(h) ? 0.3 : 1;
+  const curfew = c.policies.includes('curfew') && isNight(h) ? 0.3 : 1;
   if (age >= 14 && h > 8 && h < 23) {
     const shop = nearest(w, a, w.of(a.city, 'com'));
-    if (shop && a.money + (age < ADULT ? 60 : 0) > 20) o.push(['shop', (gap(n.food) * 0.75 + gap(n.fun) * 0.3 + 10) * bad * curfew, shop, r.range(0.6, 1.6)]);
+    if (shop && a.money + (age < ADULT ? 60 : 0) > 20)
+      o.push(['shop', (gap(n.food) * 0.75 + gap(n.fun) * 0.3 + 10) * bad * curfew, shop, r.range(0.6, 1.6)]);
   }
-  // Travailler : les consciencieux ne ratent pas un jour.
+  // Work: conscientious people never miss a day.
   if (a.job && a.workDay !== cal.day) {
     const b = w.buildings.get(a.job);
     if (b) {
-      const night = (b.type === 'police' || b.type === 'clinic' || b.type === 'fire' || b.type === 'prison') && a.id % 3 === 0;
-      const start = night ? 20 : 7 + (a.id % 3), off = cal.weekend && (b.type === 'ind' || b.type === 'hall' || b.type === 'school' || b.type === 'univ');
-      if (!off && h >= start - 1 && h <= start + 3) o.push(['work', 72 + a.tr.con * 0.35 - (n.health < 30 ? 60 : 0) - (c.boost < -20 ? 10 : 0), b, night ? 8 : clamp(start + 8.5 - h, 4, 9)]);
+      const night =
+        (b.type === 'police' || b.type === 'clinic' || b.type === 'fire' || b.type === 'prison') && a.id % 3 === 0;
+      const start = night ? 20 : 7 + (a.id % 3),
+        off = cal.weekend && (b.type === 'ind' || b.type === 'hall' || b.type === 'school' || b.type === 'univ');
+      if (!off && h >= start - 1 && h <= start + 3)
+        o.push([
+          'work',
+          72 + a.tr.con * 0.35 - (n.health < 30 ? 60 : 0) - (c.boost < -20 ? 10 : 0),
+          b,
+          night ? 8 : clamp(start + 8.5 - h, 4, 9),
+        ]);
     }
   }
   if (age >= 4 && age < 23 && a.workDay !== cal.day && !cal.weekend && h >= 7 && h <= 11 && !a.job) {
-    const s = age < 18 ? nearest(w, a, w.of(a.city, 'school')) : a.edu === 3 ? null : nearest(w, a, w.of(a.city, 'univ'));
+    const s =
+      age < 18 ? nearest(w, a, w.of(a.city, 'school')) : a.edu === 3 ? null : nearest(w, a, w.of(a.city, 'univ'));
     if (s) o.push(['study', 82 + a.tr.con * 0.2, s, clamp(16 - h, 3, 8)]);
   }
   if (h >= 8 && h < 23.5) {
@@ -61,128 +97,297 @@ export function decide(w: World, a: Agent) {
     let p = pl === 'home' ? home : nearest(w, a, w.of(a.city, pl as BType));
     if (!p) p = nearest(w, a, w.of(a.city, 'park')) ?? nearest(w, a, w.of(a.city, 'com'));
     o.push(['leisure', (gap(n.fun) * 0.9 + 8) * (pl === 'home' ? 1 : bad) * curfew, p, r.range(1.2, 3)]);
-    if (a.faith && a.devotion > 30) { const t = nearest(w, a, w.of(a.city, 'temple')); if (t) o.push(['worship', gap(n.faith) * a.devotion * 0.009 + (cal.weekend ? 12 : 0), t, 1.2]); }
+    if (a.faith && a.devotion > 30) {
+      const t = nearest(w, a, w.of(a.city, 'temple'));
+      if (t) o.push(['worship', gap(n.faith) * a.devotion * 0.009 + (cal.weekend ? 12 : 0), t, 1.2]);
+    }
     if (a.friends.length || a.partner) {
-      const f = a.friends.length ? w.agents.get(r.pick(a.friends)[0]) : undefined, fb = f && f.city === a.city && !f.jail ? w.buildings.get(f.home) : undefined;
-      const place = r.chance(0.5) && fb ? fb : nearest(w, a, w.of(a.city, 'com')) ?? nearest(w, a, w.of(a.city, 'park')) ?? fb ?? null;
+      const f = a.friends.length ? w.agents.get(r.pick(a.friends)[0]) : undefined,
+        fb = f && f.city === a.city && !f.jail ? w.buildings.get(f.home) : undefined;
+      const place =
+        r.chance(0.5) && fb
+          ? fb
+          : (nearest(w, a, w.of(a.city, 'com')) ?? nearest(w, a, w.of(a.city, 'park')) ?? fb ?? null);
       if (place) o.push(['social', (gap(n.social) * (0.5 + a.tr.soc * 0.008) + 6) * curfew, place, r.range(1, 3)]);
     }
-    if (n.health < 60) { const k = nearest(w, a, w.of(a.city, 'clinic')); if (k) o.push(['clinic', gap(n.health) * 1.5 + 20, k, 1.5]); }
-    if (age >= 16 && h > 13 && h < 20 && a.trust < 28 && (c.boost < 0 || c.trust < 34)) { const hall = w.of(a.city, 'hall')[0]; if (hall) o.push(['protest', (45 - a.trust) * 1.3 + a.tr.agr * 0.35 - 12, hall, 2]); }
+    if (n.health < 60) {
+      const k = nearest(w, a, w.of(a.city, 'clinic'));
+      if (k) o.push(['clinic', gap(n.health) * 1.5 + 20, k, 1.5]);
+    }
+    if (age >= 16 && h > 13 && h < 20 && a.trust < 28 && (c.boost < 0 || c.trust < 34)) {
+      const hall = w.of(a.city, 'hall')[0];
+      if (hall) o.push(['protest', (45 - a.trust) * 1.3 + a.tr.agr * 0.35 - 12, hall, 2]);
+    }
     if (age >= ADULT && c.candidates.length && h > 16) {
-      const mine = c.candidates.some((k) => k.id === a.id), fan = a.vote && a.tr.soc > 62;
-      if (mine || fan) { const p2 = nearest(w, a, w.of(a.city, 'com')) ?? w.of(a.city, 'hall')[0] ?? null; o.push(['campaign', mine ? 85 : 34, p2, 2]); }
+      const mine = c.candidates.some((k) => k.id === a.id),
+        fan = a.vote && a.tr.soc > 62;
+      if (mine || fan) {
+        const p2 = nearest(w, a, w.of(a.city, 'com')) ?? w.of(a.city, 'hall')[0] ?? null;
+        o.push(['campaign', mine ? 85 : 34, p2, 2]);
+      }
     }
   }
   if (age >= 15 && isNight(h) && (a.gang || a.tr.hon < (a.job ? 22 : 38))) {
     const target = nearest(w, a, w.of(a.city, r.chance(0.6) ? 'com' : 'res'));
-    if (target) o.push(['crime', (30 - a.tr.hon) * 0.8 + a.tr.agr * 0.3 + (a.gang ? 38 : 0) + (a.money < 100 ? 25 : 0) + (a.mood < 45 ? 14 : 0) + r.range(38, 88) - w.cover.police[w.cellOf(target)] * 0.25, target, 1.5]);
+    if (target)
+      o.push([
+        'crime',
+        (30 - a.tr.hon) * 0.8 +
+          a.tr.agr * 0.3 +
+          (a.gang ? 38 : 0) +
+          (a.money < 100 ? 25 : 0) +
+          (a.mood < 45 ? 14 : 0) +
+          r.range(38, 88) -
+          w.cover.police[w.cellOf(target)] * 0.25,
+        target,
+        1.5,
+      ]);
   }
-  if (c.alert > w.tick) { // Sirènes : on court à l'abri, sauf les têtes brûlées.
-    const b = nearest(w, a, w.of(a.city, 'bunker')); o.push(['shelter', 95 + (b ? 20 : 0) - a.tr.agr * 0.35, b ?? home, 1.5]);
+  if (c.alert > w.tick) {
+    // Sirens: everyone runs for shelter, except hotheads.
+    const b = nearest(w, a, w.of(a.city, 'bunker'));
+    o.push(['shelter', 95 + (b ? 20 : 0) - a.tr.agr * 0.35, b ?? home, 1.5]);
   }
-  // Le réseau de la ville et les habitudes personnelles nuancent les besoins bruts.
-  const f = perceive(w, a, c, h, cal.weekend); advice(c.brain, f, a, tip);
-  for (const q of o) { const k = actIndex(q[0]); q[1] += r.range(0, 9) + (k >= 0 ? tip[k] : 0); } // et une part d'imprévu
+  // The city's network and personal habits nuance raw needs.
+  const f = perceive(w, a, c, h, cal.weekend);
+  advice(c.brain, f, a, tip);
+  for (const q of o) {
+    const k = actIndex(q[0]);
+    q[1] += r.range(0, 9) + (k >= 0 ? tip[k] : 0);
+  } // and a touch of the unexpected
   o.sort((p, q) => q[1] - p[1]);
   a.why = o.slice(0, 3).map((q) => [q[0], Math.round(q[1])]);
   reflect(w, a, c, f, actIndex(o[0][0]));
   go(w, a, o[0][0], o[0][2], o[0][3]);
 }
 
-/** Lance le déplacement (voiture, bus ou à pied) puis l'activité. */
+/** Starts the trip (car, bus or on foot), then the activity. */
 export function go(w: World, a: Agent, act: Act, place: Building | null, hours: number, fromCell = -1) {
-  a.act = act; a.since = w.tick; let travel = 0;
-  const from = fromCell >= 0 ? fromCell : w.buildings.get(a.at)?.road ?? -1;
+  a.act = act;
+  a.since = w.tick;
+  let travel = 0;
+  const from = fromCell >= 0 ? fromCell : (w.buildings.get(a.at)?.road ?? -1);
   if (place && place.id !== a.at && from >= 0 && place.road >= 0) {
     const path = w.roads.path(from, place.road);
     if (path && path.length > 1) {
-      const c = w.cities[a.city], len = path.length, age = w.age(a);
+      const c = w.cities[a.city],
+        len = path.length,
+        age = w.age(a);
       const bus = w.cover.transit[from] > 0 && w.cover.transit[place.road] > 0;
-      const wantCar = a.car && len > 9 && age >= ADULT && !(c.policies.includes('zfe') && w.rng.chance(0.5));
-      const m: 0 | 1 | 2 = fromCell >= 0 || (wantCar && !(bus && w.rng.chance(c.policies.includes('busgratuit') ? 0.6 : 0.3))) ? 1 : bus && len > 8 ? 2 : 0;
+      const wantCar = a.car && len > 9 && age >= ADULT && !(c.policies.includes('lowEmission') && w.rng.chance(0.5));
+      const m: 0 | 1 | 2 =
+        fromCell >= 0 || (wantCar && !(bus && w.rng.chance(c.policies.includes('freeBus') ? 0.6 : 0.3)))
+          ? 1
+          : bus && len > 8
+            ? 2
+            : 0;
       let jam = 0;
       const load = m === 1 ? 1 : m === 2 ? 0.12 : 0;
-      for (const i of path) { jam += w.traffic[i] / (w.road[i] === 2 ? 55 : 22); if (load) w.traffic[i] += load; }
+      for (const i of path) {
+        jam += w.traffic[i] / (w.road[i] === 2 ? 55 : 22);
+        if (load) w.traffic[i] += load;
+      }
       jam = Math.min(1.6, jam / len);
-      const slow = w.weather.kind === 'neige' ? 1.4 : 1;
+      const slow = w.weather.kind === 'snow' ? 1.4 : 1;
       travel = Math.max(2, Math.round((len / (m === 0 ? 4 : m === 2 ? 7 : 10)) * (m === 0 ? 1 : 1 + jam) * slow));
-      if (jam > 0.9 && w.rng.chance(0.05)) { a.need.fun = clamp(a.need.fun - 6); if (w.rng.chance(0.1)) remember(w, a, 'Encore coincé·e dans les bouchons', -8); }
+      if (jam > 0.9 && w.rng.chance(0.05)) {
+        a.need.fun = clamp(a.need.fun - 6);
+        if (w.rng.chance(0.1)) remember(w, a, 'Encore coincé·e dans les bouchons', -8);
+      }
       const t: TripDTO = { i: a.id, m, p: RoadNet.corners(path), s: w.tick, d: travel, c: a.city };
-      w.trips.set(a.id, t); w.newTrips.push(t);
+      w.trips.set(a.id, t);
+      w.newTrips.push(t);
     }
   }
-  a.lr -= Math.min(0.12, travel * 0.004); // le temps perdu en route compte
+  a.lr -= Math.min(0.12, travel * 0.004); // time lost on the road counts
   if (place) a.at = place.id;
   a.next = w.tick + travel + Math.max(3, Math.round(hours * H));
 }
 
-/** Effets de l'activité qui vient de se terminer sur l'habitant et le monde. */
+/** Effects of the activity that just ended on the citizen and the world. */
 export function complete(w: World, a: Agent) {
-  const n = a.need, hrs = Math.min(24, (w.tick - a.since) / H), c = w.cities[a.city], r = w.rng, b = w.buildings.get(a.at);
+  const n = a.need,
+    hrs = Math.min(24, (w.tick - a.since) / H),
+    c = w.cities[a.city],
+    r = w.rng,
+    b = w.buildings.get(a.at);
   const sleeping = a.act === 'sleep';
   n.energy = clamp(n.energy + (sleeping ? hrs * 13 : -hrs * (a.act === 'work' ? 5 : 4)));
-  n.food = clamp(n.food - hrs * (sleeping ? 2 : 4.5)); n.social = clamp(n.social - hrs * (0.6 + a.tr.soc * 0.014)); n.fun = clamp(n.fun - hrs * 1.7); n.faith = clamp(n.faith - hrs * 0.5);
+  n.food = clamp(n.food - hrs * (sleeping ? 2 : 4.5));
+  n.social = clamp(n.social - hrs * (0.6 + a.tr.soc * 0.014));
+  n.fun = clamp(n.fun - hrs * 1.7);
+  n.faith = clamp(n.faith - hrs * 0.5);
   switch (a.act) {
-    case 'eat': n.food = clamp(n.food + 62); a.money -= w.age(a) >= ADULT ? 5 : 0; break;
-    case 'home': n.fun = clamp(n.fun + 8); n.energy = clamp(n.energy + 6); if (a.partner || a.kids.length) n.social = clamp(n.social + 8); break;
+    case 'eat':
+      n.food = clamp(n.food + 62);
+      a.money -= w.age(a) >= ADULT ? 5 : 0;
+      break;
+    case 'home':
+      n.fun = clamp(n.fun + 8);
+      n.energy = clamp(n.energy + 6);
+      if (a.partner || a.kids.length) n.social = clamp(n.social + 8);
+      break;
     case 'shop': {
-      const spend = Math.min(Math.max(8, a.money * 0.06), 90); if (w.age(a) >= ADULT) a.money -= spend;
-      if (b?.type === 'com') b.cash += spend; n.food = clamp(n.food + 50); n.fun = clamp(n.fun + 14); meet(w, a, 0.25); break;
+      const spend = Math.min(Math.max(8, a.money * 0.06), 90);
+      if (w.age(a) >= ADULT) a.money -= spend;
+      if (b?.type === 'com') b.cash += spend;
+      n.food = clamp(n.food + 50);
+      n.fun = clamp(n.fun + 14);
+      meet(w, a, 0.25);
+      break;
     }
-    case 'work': a.workDay = w.cal.day; a.lr += Math.min(0.4, a.wage / 420); meet(w, a, 0.4); n.social = clamp(n.social + 14); if (b && (b.type === 'ind' || b.type === 'com')) b.cash += 26 + a.edu * 9 + a.tr.con * 0.12; break;
-    case 'study': a.workDay = w.cal.day; a.lr += 0.18; meet(w, a, 0.6); n.social = clamp(n.social + 24); n.fun = clamp(n.fun + (c.school === 'arts' ? 16 : 6)); study(w, a, c); break;
-    case 'leisure': n.fun = clamp(n.fun + 58); if (b && b.type !== 'res') { meet(w, a, 0.45); n.health = clamp(n.health + (b.type === 'park' || b.type === 'stadium' ? 3 : 0)); if (b.type === 'com') { const s = Math.min(30, a.money); a.money -= s; b.cash += s; } } break;
-    case 'worship': n.faith = 100; n.social = clamp(n.social + 14); a.tr.hon = clamp(a.tr.hon + 0.1); meet(w, a, 0.5); break;
-    case 'social': n.social = clamp(n.social + 60); n.fun = clamp(n.fun + 22); meet(w, a, 1); break;
-    case 'clinic': n.health = clamp(n.health + 38); a.money -= 15; break;
-    case 'protest': c.buzz -= 0.6; n.social = clamp(n.social + 10); meet(w, a, 0.6); if (a.tr.agr > 72 && r.chance(0.02)) { w.say(c.id, 'politique', `Échauffourées devant la mairie : ${w.name(a)} interpellé·e`, { who: a.id, x: b?.x, y: b?.y }); a.record++; } break;
-    case 'campaign': { const k = c.candidates.find((q) => q.id === a.id) ?? c.candidates.find((q) => q.name === a.vote); if (k) k.push += a.id === k.id ? 0.35 : 0.06; meet(w, a, 0.8); break; }
-    case 'crime': doCrime(w, a, c, b); break;
+    case 'work':
+      a.workDay = w.cal.day;
+      a.lr += Math.min(0.4, a.wage / 420);
+      meet(w, a, 0.4);
+      n.social = clamp(n.social + 14);
+      if (b && (b.type === 'ind' || b.type === 'com')) b.cash += 26 + a.edu * 9 + a.tr.con * 0.12;
+      break;
+    case 'study':
+      a.workDay = w.cal.day;
+      a.lr += 0.18;
+      meet(w, a, 0.6);
+      n.social = clamp(n.social + 24);
+      n.fun = clamp(n.fun + (c.school === 'arts' ? 16 : 6));
+      study(w, a, c);
+      break;
+    case 'leisure':
+      n.fun = clamp(n.fun + 58);
+      if (b && b.type !== 'res') {
+        meet(w, a, 0.45);
+        n.health = clamp(n.health + (b.type === 'park' || b.type === 'stadium' ? 3 : 0));
+        if (b.type === 'com') {
+          const s = Math.min(30, a.money);
+          a.money -= s;
+          b.cash += s;
+        }
+      }
+      break;
+    case 'worship':
+      n.faith = 100;
+      n.social = clamp(n.social + 14);
+      a.tr.hon = clamp(a.tr.hon + 0.1);
+      meet(w, a, 0.5);
+      break;
+    case 'social':
+      n.social = clamp(n.social + 60);
+      n.fun = clamp(n.fun + 22);
+      meet(w, a, 1);
+      break;
+    case 'clinic':
+      n.health = clamp(n.health + 38);
+      a.money -= 15;
+      break;
+    case 'protest':
+      c.buzz -= 0.6;
+      n.social = clamp(n.social + 10);
+      meet(w, a, 0.6);
+      if (a.tr.agr > 72 && r.chance(0.02)) {
+        w.say(c.id, 'politics', `Échauffourées devant la mairie : ${w.name(a)} interpellé·e`, {
+          who: a.id,
+          x: b?.x,
+          y: b?.y,
+        });
+        a.record++;
+      }
+      break;
+    case 'campaign': {
+      const k = c.candidates.find((q) => q.id === a.id) ?? c.candidates.find((q) => q.name === a.vote);
+      if (k) k.push += a.id === k.id ? 0.35 : 0.06;
+      meet(w, a, 0.8);
+      break;
+    }
+    case 'crime':
+      doCrime(w, a, c, b);
+      break;
   }
 }
-function study(w: World, a: Agent, c: City) {
+function study(_w: World, a: Agent, c: City) {
   const s = c.school;
-  if (s === 'civisme' || s === 'discipline') a.tr.agr = clamp(a.tr.agr - 0.12);
-  if (s === 'civisme') a.op[2] = clamp(a.op[2] + 0.2, -100, 100);
-  if (s === 'discipline') { a.op[3] = clamp(a.op[3] + 0.3, -100, 100); a.tr.con = clamp(a.tr.con + 0.08); }
-  if (s === 'sciences') a.op[3] = clamp(a.op[3] - 0.15, -100, 100);
+  if (s === 'civics' || s === 'discipline') a.tr.agr = clamp(a.tr.agr - 0.12);
+  if (s === 'civics') a.op[2] = clamp(a.op[2] + 0.2, -100, 100);
+  if (s === 'discipline') {
+    a.op[3] = clamp(a.op[3] + 0.3, -100, 100);
+    a.tr.con = clamp(a.tr.con + 0.08);
+  }
+  if (s === 'science') a.op[3] = clamp(a.op[3] - 0.15, -100, 100);
 }
-/** Rencontre une personne présente au même endroit : amitié, brouille, et contagion des idées. */
+/** Meets someone present in the same place: friendship, quarrel, and contagion of ideas. */
 function meet(w: World, a: Agent, p: number) {
   if (!w.rng.chance(p)) return;
-  const b = w.buildings.get(a.at); if (!b) return;
+  const b = w.buildings.get(a.at);
+  if (!b) return;
   const pool = b.type === 'res' ? b.res : b.work.length > 1 && w.rng.chance(0.6) ? b.work : a.friends.map((f) => f[0]);
-  let o = pool.length ? w.agents.get(w.rng.pick(pool)) : undefined;
+  const o = pool.length ? w.agents.get(w.rng.pick(pool)) : undefined;
   if (!o || o.id === a.id || o.city !== a.city) return;
-  let diff = 0; for (let i = 0; i < a.op.length; i++) diff += Math.abs(a.op[i] - o.op[i]);
+  let diff = 0;
+  for (let i = 0; i < a.op.length; i++) diff += Math.abs(a.op[i] - o.op[i]);
   const like = 9 - diff / 26 - Math.max(0, a.tr.agr - 55) * 0.12 + w.rng.range(-4, 4);
   befriend(w, a, o, like);
-  if (like > 0) for (let i = 0; i < a.op.length; i++) { const d = (o.op[i] - a.op[i]) * 0.02; a.op[i] += d; o.op[i] -= d; }
+  if (like > 0)
+    for (let i = 0; i < a.op.length; i++) {
+      const d = (o.op[i] - a.op[i]) * 0.02;
+      a.op[i] += d;
+      o.op[i] -= d;
+    }
   else if (like < -9 && w.rng.chance(0.12)) remember(w, a, `Dispute avec ${w.name(o)}`, -10);
-  // Célibataires : l'amour peut naître d'une vraie complicité.
-  const g = w.age(a), h = w.age(o), f = a.friends.find((q) => q[0] === o.id);
-  if (!a.partner && !o.partner && g >= 19 && h >= 19 && Math.abs(g - h) < 13 && f && f[1] > 26 && w.rng.chance(0.3) && !a.parents.some((q) => o.parents.includes(q)) && !a.kids.includes(o.id) && !o.kids.includes(a.id)) {
-    a.partner = o.id; o.partner = a.id;
-    remember(w, a, `S’est mis·e en couple avec ${w.name(o)}`, 28); remember(w, o, `S’est mis·e en couple avec ${w.name(a)}`, 28);
-    if (w.rng.chance(0.15)) w.say(a.city, 'vie', `${w.name(a)} et ${w.name(o)} se marient`, { who: a.id });
+  // Singles: love can grow out of real closeness.
+  const g = w.age(a),
+    h = w.age(o),
+    f = a.friends.find((q) => q[0] === o.id);
+  if (
+    !a.partner &&
+    !o.partner &&
+    g >= 19 &&
+    h >= 19 &&
+    Math.abs(g - h) < 13 &&
+    f &&
+    f[1] > 26 &&
+    w.rng.chance(0.3) &&
+    !a.parents.some((q) => o.parents.includes(q)) &&
+    !a.kids.includes(o.id) &&
+    !o.kids.includes(a.id)
+  ) {
+    a.partner = o.id;
+    o.partner = a.id;
+    remember(w, a, `S’est mis·e en couple avec ${w.name(o)}`, 28);
+    remember(w, o, `S’est mis·e en couple avec ${w.name(a)}`, 28);
+    if (w.rng.chance(0.15)) w.say(a.city, 'life', `${w.name(a)} et ${w.name(o)} se marient`, { who: a.id });
   }
 }
 function doCrime(w: World, a: Agent, c: City, b?: Building) {
-  const i = b ? w.cellOf(b) : 0, cop = w.cover.police[i], gain = w.rng.int(40, 260);
-  a.money += gain; a.lr += gain / 1500; c.crimes++; w.danger[i] = Math.min(100, w.danger[i] + 14);
+  const i = b ? w.cellOf(b) : 0,
+    cop = w.cover.police[i],
+    gain = w.rng.int(40, 260);
+  a.money += gain;
+  a.lr += gain / 1500;
+  c.crimes++;
+  w.danger[i] = Math.min(100, w.danger[i] + 14);
   if (b?.type === 'com') b.cash -= gain;
-  if (a.gang) { const g = c.gangs.find((q) => q.id === a.gang); if (g) g.power = clamp(g.power + 0.3); }
-  if (b?.res.length) { const v = w.agents.get(w.rng.pick(b.res)); if (v) { remember(w, v, 'Cambriolé·e pendant la nuit', -22); v.op[1] = clamp(v.op[1] + 6, -100, 100); } }
-  if (w.rng.chance(0.06 + cop * 0.0016 + (c.policies.includes('videosurveillance') ? 0.08 : 0))) arrest(w, a, c, 'trafic');
+  if (a.gang) {
+    const g = c.gangs.find((q) => q.id === a.gang);
+    if (g) g.power = clamp(g.power + 0.3);
+  }
+  if (b?.res.length) {
+    const v = w.agents.get(w.rng.pick(b.res));
+    if (v) {
+      remember(w, v, 'Cambriolé·e pendant la nuit', -22);
+      v.op[1] = clamp(v.op[1] + 6, -100, 100);
+    }
+  }
+  if (w.rng.chance(0.06 + cop * 0.0016 + (c.policies.includes('cctv') ? 0.08 : 0))) arrest(w, a, c, 'trafic');
 }
 export function arrest(w: World, a: Agent, c: City, why: string) {
-  a.record++; a.lr -= 0.5;
+  a.record++;
+  a.lr -= 0.5;
   if (c.prisoners < c.prisonCap) {
-    a.jail = w.day + 6 + a.record * 5; c.prisoners++;
+    a.jail = w.day + 6 + a.record * 5;
+    c.prisoners++;
     remember(w, a, `Condamné·e pour ${why}`, -30);
     if (w.rng.chance(0.35)) w.say(c.id, 'crime', `${w.name(a)} écroué·e pour ${why}`, { who: a.id });
   } else remember(w, a, `Arrêté·e puis relâché·e faute de place en prison`, 4);
 }
-export function coordsOf(i: number) { return { x: cx(i), y: cy(i) }; }
+export function coordsOf(i: number) {
+  return { x: cx(i), y: cy(i) };
+}
 export const placeName = (b?: Building) => (b ? BUILDINGS[b.type].name : 'Dehors');

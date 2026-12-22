@@ -1,38 +1,164 @@
 /**
- * Terrassement. Le relief simulé est en paliers ; ici on calcule le sol tel qu'un chantier le laisserait :
- *  - une route suit une pente douce dans sa longueur et reste plate dans sa largeur, quitte à entailler ou remblayer ;
- *  - un bâtiment repose sur une plateforme au niveau de sa rue ;
- *  - le terrain naturel se raccorde par un talus sur trois cases ;
- *  - au-dessus de l'eau, le tablier du pont est séparé du fond.
- * Fonction pure, en paliers de hauteur, sans dépendance à l'affichage.
+ * Earthworks. Simulated relief is stepped; this computes the ground as a building site would leave it:
+ *  - a road follows a gentle slope along its length and stays flat across, cutting or filling as needed;
+ *  - a building rests on a platform level with its street;
+ *  - natural terrain meets both through an embankment three cells wide;
+ *  - above water, the bridge deck is separate from the bed.
+ * Pure function, in height steps, independent of rendering.
  */
-export interface Graded { ground: Float32Array; deck: Float32Array }
-export function grade(h: ArrayLike<number>, road: ArrayLike<number>, at: ArrayLike<number>, size: number, water: number): Graded {
-  const n = size * size, u = new Float32Array(n), kind = new Uint8Array(n), roads: number[] = [], pads = new Map<number, number[]>(), D = [-1, 1, -size, size];
-  const near = (i: number, k: number) => (k === 0 ? i % size > 0 : k === 1 ? i % size < size - 1 : k === 2 ? i >= size : i < n - size) ? i + D[k] : -1;
+export interface Graded {
+  ground: Float32Array;
+  deck: Float32Array;
+}
+export function grade(
+  h: ArrayLike<number>,
+  road: ArrayLike<number>,
+  at: ArrayLike<number>,
+  size: number,
+  water: number,
+): Graded {
+  const n = size * size,
+    u = new Float32Array(n),
+    kind = new Uint8Array(n),
+    roads: number[] = [],
+    pads = new Map<number, number[]>(),
+    D = [-1, 1, -size, size];
+  const near = (i: number, k: number) =>
+    (k === 0 ? i % size > 0 : k === 1 ? i % size < size - 1 : k === 2 ? i >= size : i < n - size) ? i + D[k] : -1;
   for (let i = 0; i < n; i++) {
     u[i] = h[i];
-    if (road[i]) { kind[i] = h[i] < water ? 2 : 1; if (kind[i] === 2) u[i] = water + 0.8; roads.push(i); }
-    else if (at[i]) { kind[i] = 3; const l = pads.get(at[i]); if (l) l.push(i); else pads.set(at[i], [i]); }
+    if (road[i]) {
+      kind[i] = h[i] < water ? 2 : 1;
+      if (kind[i] === 2) u[i] = water + 0.8;
+      roads.push(i);
+    } else if (at[i]) {
+      kind[i] = 3;
+      const l = pads.get(at[i]);
+      if (l) l.push(i);
+      else pads.set(at[i], [i]);
+    }
   }
-  // Profil en long : chaque case tend vers la moyenne de ses voisines de route, retenue par le relief d'origine.
+  // Long profile: each cell tends to the mean of its road neighbours, held back by the original relief.
   const own = roads.map((i) => u[i]);
-  for (let t = 0; t < 48; t++) for (let q = 0; q < roads.length; q++) { const r = t & 1 ? roads.length - 1 - q : q, i = roads[r]; let s = 0, c = 0; for (let k = 0; k < 4; k++) { const j = near(i, k); if (j >= 0 && road[j]) { s += u[j]; c++; } } if (c) u[i] = own[r] * 0.03 + (s / c) * 0.97; if (kind[i] === 2) u[i] = Math.max(u[i], water + 0.6); }
+  for (let t = 0; t < 48; t++)
+    for (let q = 0; q < roads.length; q++) {
+      const r = t & 1 ? roads.length - 1 - q : q,
+        i = roads[r];
+      let s = 0,
+        c = 0;
+      for (let k = 0; k < 4; k++) {
+        const j = near(i, k);
+        if (j >= 0 && road[j]) {
+          s += u[j];
+          c++;
+        }
+      }
+      if (c) u[i] = own[r] * 0.03 + (s / c) * 0.97;
+      if (kind[i] === 2) u[i] = Math.max(u[i], water + 0.6);
+    }
   const level = new Map<number, number>();
-  for (const [id, l] of pads) { let s = 0, c = 0, g = 0; for (const i of l) { g += h[i]; for (let k = 0; k < 4; k++) { const j = near(i, k); if (j >= 0 && kind[j] === 1) { s += u[j]; c++; } } } g /= l.length; level.set(id, c ? s / c : g); }
-  for (let t = 0; t < 4; t++) for (const [id, l] of pads) { let s = 0, c = 0; for (const i of l) for (let k = 0; k < 4; k++) { const j = near(i, k); if (j >= 0 && at[j] && at[j] !== id && kind[j] === 3) { s += level.get(at[j])!; c++; } } if (c) level.set(id, level.get(id)! * 0.75 + (s / c) * 0.25); }
-  for (const [id, l] of pads) for (const i of l) u[i] = level.get(id)!;
-  // Talus : trois couronnes de terrain naturel, de moins en moins remaniées.
-  let ring = new Set<number>(); const seen = new Uint8Array(n); for (let i = 0; i < n; i++) if (kind[i] === 1 || kind[i] === 3) seen[i] = 1;
-  const grow = (from: Iterable<number>) => { const o = new Set<number>(); for (const i of from) for (let k = 0; k < 4; k++) { const j = near(i, k); if (j >= 0 && !seen[j] && !kind[j] && h[j] >= water) { seen[j] = 1; o.add(j); } } return o; };
-  const urban: number[] = []; for (let i = 0; i < n; i++) if (seen[i]) urban.push(i); ring = grow(urban); const rings = [ring, grow(ring)]; rings.push(grow(rings[1]));
-  for (let t = 0; t < 5; t++) rings.forEach((R, d) => { const w = [0.62, 0.42, 0.24][d]; for (const i of R) { let s = 0, c = 0; for (let k = 0; k < 4; k++) { const j = near(i, k); if (j >= 0 && h[j] >= water && kind[j] !== 2) { s += u[j]; c++; } } if (c) u[i] = h[i] * (1 - w) + (s / c) * w; } });
-  // Des cases aux coins : la route impose son niveau, puis la plateforme, puis la nature.
-  const m = size + 1, ground = new Float32Array(m * m), deck = new Float32Array(m * m);
-  for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) {
-    let rs = 0, rc = 0, land = 0, bs = 0, bc = 0, ns = 0, nc = 0;
-    for (let k = 0; k < 4; k++) { const X = x - (k & 1), Y = y - (k >> 1); if (X < 0 || Y < 0 || X >= size || Y >= size) continue; const i = Y * size + X, q = kind[i]; if (q === 1 || q === 2) { rs += u[i]; rc++; if (q === 1) land++; } else if (q === 3) { bs += u[i]; bc++; } ns += q === 2 ? h[i] : u[i]; nc++; }
-    const c = y * m + x; deck[c] = rc ? rs / rc : ns / nc; ground[c] = land ? deck[c] - (land < rc ? 0.15 : 0) : bc ? bs / bc : ns / nc;
+  for (const [id, l] of pads) {
+    let s = 0,
+      c = 0,
+      g = 0;
+    for (const i of l) {
+      g += h[i];
+      for (let k = 0; k < 4; k++) {
+        const j = near(i, k);
+        if (j >= 0 && kind[j] === 1) {
+          s += u[j];
+          c++;
+        }
+      }
+    }
+    g /= l.length;
+    level.set(id, c ? s / c : g);
   }
+  for (let t = 0; t < 4; t++)
+    for (const [id, l] of pads) {
+      let s = 0,
+        c = 0;
+      for (const i of l)
+        for (let k = 0; k < 4; k++) {
+          const j = near(i, k);
+          if (j >= 0 && at[j] && at[j] !== id && kind[j] === 3) {
+            s += level.get(at[j])!;
+            c++;
+          }
+        }
+      if (c) level.set(id, level.get(id)! * 0.75 + (s / c) * 0.25);
+    }
+  for (const [id, l] of pads) for (const i of l) u[i] = level.get(id)!;
+  // Embankment: three rings of natural terrain, less and less reworked.
+  let ring = new Set<number>();
+  const seen = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (kind[i] === 1 || kind[i] === 3) seen[i] = 1;
+  const grow = (from: Iterable<number>) => {
+    const o = new Set<number>();
+    for (const i of from)
+      for (let k = 0; k < 4; k++) {
+        const j = near(i, k);
+        if (j >= 0 && !seen[j] && !kind[j] && h[j] >= water) {
+          seen[j] = 1;
+          o.add(j);
+        }
+      }
+    return o;
+  };
+  const urban: number[] = [];
+  for (let i = 0; i < n; i++) if (seen[i]) urban.push(i);
+  ring = grow(urban);
+  const rings = [ring, grow(ring)];
+  rings.push(grow(rings[1]));
+  for (let t = 0; t < 5; t++)
+    rings.forEach((R, d) => {
+      const w = [0.62, 0.42, 0.24][d];
+      for (const i of R) {
+        let s = 0,
+          c = 0;
+        for (let k = 0; k < 4; k++) {
+          const j = near(i, k);
+          if (j >= 0 && h[j] >= water && kind[j] !== 2) {
+            s += u[j];
+            c++;
+          }
+        }
+        if (c) u[i] = h[i] * (1 - w) + (s / c) * w;
+      }
+    });
+  // From cells to corners: the road sets its level first, then the platform, then nature.
+  const m = size + 1,
+    ground = new Float32Array(m * m),
+    deck = new Float32Array(m * m);
+  for (let y = 0; y < m; y++)
+    for (let x = 0; x < m; x++) {
+      let rs = 0,
+        rc = 0,
+        land = 0,
+        bs = 0,
+        bc = 0,
+        ns = 0,
+        nc = 0;
+      for (let k = 0; k < 4; k++) {
+        const X = x - (k & 1),
+          Y = y - (k >> 1);
+        if (X < 0 || Y < 0 || X >= size || Y >= size) continue;
+        const i = Y * size + X,
+          q = kind[i];
+        if (q === 1 || q === 2) {
+          rs += u[i];
+          rc++;
+          if (q === 1) land++;
+        } else if (q === 3) {
+          bs += u[i];
+          bc++;
+        }
+        ns += q === 2 ? h[i] : u[i];
+        nc++;
+      }
+      const c = y * m + x;
+      deck[c] = rc ? rs / rc : ns / nc;
+      ground[c] = land ? deck[c] - (land < rc ? 0.15 : 0) : bc ? bs / bc : ns / nc;
+    }
   return { ground, deck };
 }

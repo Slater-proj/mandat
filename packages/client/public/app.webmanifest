@@ -1,1 +1,11 @@
-{"name":"MANDAT","short_name":"MANDAT","start_url":"/","display":"standalone","orientation":"any","background_color":"#a9cbe0","theme_color":"#14356f","lang":"fr","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]}
+{
+  "name": "MANDAT",
+  "short_name": "MANDAT",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#a9cbe0",
+  "theme_color": "#14356f",
+  "lang": "fr",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
