@@ -13,7 +13,7 @@ export const S = {
   cities: [] as CityDTO[], contracts: [] as ContractDTO[], news: [] as NewsDTO[], weather: { kind: 'clair', temp: 15, wind: 0.4 } as WeatherDTO, report: null as ReportDTO | null,
   agent: null as AgentDTO | null, building: null as BuildingInfoDTO | null, people: { list: [] as PersonLine[], total: 0 }, layerId: '', layer: null as Uint8Array | null,
   panel: '' as PanelId | '', tool: null as Tool | null, toasts: [] as { id: number; text: string; bad: boolean }[], follow: 0, viewCity: 0,
-  opts: { shadows: true, dayNight: true, ...JSON.parse(localStorage.getItem('mandat.opts') ?? '{}') } as { shadows: boolean; dayNight: boolean },
+  opts: { shadows: true, dayNight: true, fine: !matchMedia('(pointer: coarse)').matches, ...JSON.parse(localStorage.getItem('mandat.opts') ?? '{}') } as { shadows: boolean; dayNight: boolean; fine: boolean },
 };
 type Hook = 'fx' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
 const hooks = new Map<Hook, ((x?: unknown) => void)[]>(), subs = new Set<() => void>();

@@ -15,6 +15,8 @@ interface O { win?: Win; glow?: number; ry?: number; top?: C }
 
 export class Raw {
   p: number[] = []; n: number[] = []; c: number[] = []; g: number[] = []; w: number[] = [];
+  /** Matière du shader (voir SURFACE) associée à chaque couleur, selon le style du bâtiment en cours. */
+  mat = new Map<C, number>();
   private ox = 0; private oy = 0; private oz = 0; private cs = 1; private sn = 0; private s = 1; private f = 1; private dark = false;
   at(x: number, y: number, z: number, rot: number, seed: number, shade = 1, dark = false) { this.ox = x; this.oy = y; this.oz = z; this.cs = Math.cos(rot); this.sn = Math.sin(rot); this.s = (seed % 2147483646) + 1; this.f = shade; this.dark = dark; for (let i = 0; i < 4; i++) this.r(); return this; }
   r() { this.s = (this.s * 16807) % 2147483647; return this.s / 2147483647; }
@@ -24,8 +26,8 @@ export class Raw {
   /** Facette de 3 ou 4 sommets, sens antihoraire vu de l'extérieur. */
   face(v: number[][], c: C, glow = 0, uv?: number[][], kind = 0) {
     const [a, b, d] = v, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
-    const q = rgb(c), f = this.f, sd = kind ? kind + (this.dark ? 10 : 0) + 0.05 + this.r() * 0.9 : 0;
-    for (const i of v.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) { const e = v[i]; this.p.push(this.ox + e[0] * this.cs + e[2] * this.sn, this.oy + e[1], this.oz - e[0] * this.sn + e[2] * this.cs); this.n.push(nx * this.cs + nz * this.sn, ny, -nx * this.sn + nz * this.cs); this.c.push(q[0] * f, q[1] * f, q[2] * f); this.g.push(this.dark ? 0 : glow); if (uv) this.w.push(uv[i][0], uv[i][1], sd); else this.w.push(0, 0, 0); }
+    const q = rgb(c), f = this.f, mt = this.mat.get(c) ?? 0, sd = kind ? kind + (this.dark ? 10 : 0) + 0.05 + this.r() * 0.9 : 0;
+    for (const i of v.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) { const e = v[i]; this.p.push(this.ox + e[0] * this.cs + e[2] * this.sn, this.oy + e[1], this.oz - e[0] * this.sn + e[2] * this.cs); this.n.push(nx * this.cs + nz * this.sn, ny, -nx * this.sn + nz * this.cs); this.c.push(q[0] * f, q[1] * f, q[2] * f); this.g.push(glow ? (this.dark ? 0 : glow) : -mt); if (uv) this.w.push(uv[i][0], uv[i][1], sd); else this.w.push(0, 0, 0); }
     return this;
   }
   box(x: number, y: number, z: number, w: number, h: number, d: number, c: C, o: O = {}) {
@@ -50,7 +52,13 @@ export class Raw {
     for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, b = ((i + 1) / n) * 6.2832, A = [Math.sin(a), Math.cos(a)], B = [Math.sin(b), Math.cos(b)], W = o.win, u = W && [[i * W.u / n, 0], [(i + 1) * W.u / n, 0], [(i + 1) * W.u / n, W.v], [i * W.u / n, W.v]]; const v = [[x + A[0] * r0, y, z + A[1] * r0], [x + B[0] * r0, y, z + B[1] * r0], [x + B[0] * r1, y + h, z + B[1] * r1], [x + A[0] * r1, y + h, z + A[1] * r1]]; this.face(r1 > 0.001 ? v : v.slice(0, 3), c, o.glow ?? 0, u, W?.k); if (r1 > 0.001) this.face([v[3], v[2], [x, y + h, z]], o.top ?? c, o.glow ?? 0); }
     return this;
   }
-  tree(x: number, z: number, s: number, y = 0.02) { const c = this.pick(['#5b9a4a', '#6fae4d', '#4a8a4d', '#7cb255', '#8fbf5a']); this.cyl(x, y, z, 0.014 * s, 0.011 * s, 0.09 * s, '#7a5a3c', 4); return this.cyl(x, y + 0.07 * s, z, 0.055 * s, 0.085 * s, 0.08 * s, c, 6).cyl(x, y + 0.15 * s, z, 0.085 * s, 0, 0.11 * s, c, 6); }
+  /** Acrotère : le rebord creux d'une terrasse. */
+  rim(x: number, y: number, z: number, w: number, d: number, c: C, h = 0.045, t = 0.028) { return this.box(x, y, z + d / 2 - t / 2, w, h, t, c).box(x, y, z - d / 2 + t / 2, w, h, t, c).box(x + w / 2 - t / 2, y, z, t, h, d - t * 2, c).box(x - w / 2 + t / 2, y, z, t, h, d - t * 2, c); }
+  /** Cheminée maçonnée et ses mitrons. */
+  stack(x: number, y: number, z: number, h: number, w = 0.05, d = 0.07) { this.box(x, y, z, w, h, d, '#9a5a45').box(x, y + h, z, w + 0.014, 0.012, d + 0.014, '#cbbfae'); return this.cyl(x, y + h + 0.012, z - d * 0.22, 0.011, 0.009, 0.024, '#b8694a', 5).cyl(x, y + h + 0.012, z + d * 0.22, 0.011, 0.009, 0.024, '#b8694a', 5); }
+  /** Groupe de ventilation posé en toiture. */
+  vent(x: number, y: number, z: number, s = 1) { return this.box(x, y, z, 0.1 * s, 0.05 * s, 0.075 * s, '#c3cace', { top: '#8d979d' }).cyl(x, y + 0.05 * s, z, 0.027 * s, 0.027 * s, 0.008, '#565f66', 7); }
+  tree(x: number, z: number, s: number, y = 0.02) { const c = this.pick(['#5b9a4a', '#6fae4d', '#4a8a4d', '#7cb255', '#8fbf5a']); this.cyl(x, y, z, 0.013 * s, 0.009 * s, 0.11 * s, '#5f4934', 4); const ball = (X: number, Y: number, Z: number, R: number) => { this.cyl(X, Y - R * 0.75, Z, R * 0.6, R, R * 0.7, c, 6).cyl(X, Y - R * 0.05, Z, R, R * 0.55, R * 0.62, c, 6); }; ball(x, y + 0.2 * s, z, 0.078 * s); ball(x + 0.045 * s, y + 0.15 * s, z + 0.03 * s, 0.055 * s); ball(x - 0.04 * s, y + 0.155 * s, z + 0.025 * s, 0.05 * s); return this; }
   build() { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(this.n, 3)); g.setAttribute('color', new T.Float32BufferAttribute(this.c, 3)); g.setAttribute('glow', new T.Float32BufferAttribute(this.g, 1)); g.setAttribute('win', new T.Float32BufferAttribute(this.w, 3)); return g; }
 }
 
@@ -65,20 +73,23 @@ export const LOOK: Look[] = [
 ];
 const SHOP = ['#d8433b', '#1f6f8b', '#e8a321', '#2f7d57', '#7a4a9c', '#e2683c', '#c23a6b', '#22586e'], PAVE = '#cfcdc4', LAWN = ['#8dbb62', '#9ac46c', '#82b05c'], FH = 0.205;
 
+/** Couleur → matière, par style : pierre de taille, briques, enduit et tuiles, bardage, béton. */
+const MATTER = LOOK.map((L, i) => { const m = new Map<C, number>([[PAVE, 6], ['#b9b4a8', 6], ['#7fb060', 7], ['#a07a52', 4], ['#b08a5e', 4], ['#b46a4c', 3], ['#a35d4a', 3], ['#c98a70', 3], ['#9a5a45', 3], ['#8b98a0', 2], ['#93a3ae', 2], ['#7d8f86', 2], ['#8f9aa0', 2], ['#a5afb4', 2], ['#8d979c', 2], ['#4c8248', 7], ['#5a9150', 7], ...LAWN.map((c) => [c, 7] as [C, number])]); for (const c of L.roof) m.set(c, [2, 2, 1, 2, 8, 8][i]); for (const c of L.wall) m.set(c, [5, 3, 8, 4, 8, 8][i]); if (i === 1) m.set('#7a4438', 1); return m; });
 /** Ce que le bâtiment sait de son voisinage. */
 export interface Around { left: boolean; right: boolean; corner: number; green: number }
 const base = (k: Raw, c: C) => k.box(0, -1.2, 0, 0.98, 1.22, 0.98, c);
 /** Toiture au goût du style, renvoie la hauteur ajoutée. */
 function roof(k: Raw, L: Look, x: number, y: number, z: number, w: number, d: number, wall: C, col: C, big: boolean, era: number): number {
   const t = k.pick(L.roofs), o = 0.035;
-  if (t === 'gable') { const turn = w < d ? true : k.has(0.3), h = (turn ? w : d) * k.rng(0.36, 0.52); k.gable(x, y, z, w + (turn ? o * 2 : 0.01), h, d + (turn ? 0.01 : o * 2), col, wall, turn); if (k.has(0.6)) k.box(x + w * 0.26, y + h * 0.3, z - d * 0.16, 0.05, h * 0.95, 0.05, '#8d5a48'); return h; }
-  if (t === 'hip') { const h = Math.min(w, d) * k.rng(0.24, 0.36); k.hip(x, y, z, w + o * 2, h, d + o * 2, col, 0.02); if (k.has(0.5)) k.box(x - w * 0.22, y + h * 0.25, z, 0.05, h, 0.05, '#a5614c'); return h; }
-  if (t === 'mansard') { const h = big ? 0.19 : 0.15; k.hip(x, y, z, w + 0.02, h, d + 0.02, col, 0.76, '#8f9da8', { k: 1, u: Math.max(2, Math.round(w * 6)), v: 1 }); k.box(x - w * 0.28, y + h, z - 0.08, 0.06, 0.09, 0.14, '#a5614c'); if (k.has(0.5)) k.box(x + w * 0.27, y + h, z + 0.06, 0.06, 0.08, 0.1, '#a5614c'); return h; }
+  if (t === 'gable') { const turn = w < d ? true : k.has(0.3), h = (turn ? w : d) * k.rng(0.36, 0.52); k.gable(x, y, z, w + (turn ? o * 2 : 0.01), h, d + (turn ? 0.01 : o * 2), col, wall, turn); if (k.has(0.75)) k.stack(x + w * 0.26, y + h * 0.3, z - d * 0.16, h * 0.95); if (!turn && w > 0.42 && k.has(0.55)) for (const q of w > 0.52 ? [-0.24, 0.24] : [0]) { const dz = z + d * 0.27; k.box(x + q * w, y + h * 0.28, dz, 0.085, h * 0.42, 0.12, wall, { win: { k: 1, u: 1, v: 1, d: 1 } }).gable(x + q * w, y + h * 0.7, dz, 0.105, 0.045, 0.14, col, wall, true); } return h; }
+  if (t === 'hip') { const h = Math.min(w, d) * k.rng(0.24, 0.36); k.hip(x, y, z, w + o * 2, h, d + o * 2, col, 0.02); if (k.has(0.7)) k.stack(x - w * 0.22, y + h * 0.25, z, h); return h; }
+  if (t === 'mansard') { const h = big ? 0.19 : 0.15; k.hip(x, y, z, w + 0.02, h, d + 0.02, col, 0.76, '#8f9da8', { k: 1, u: Math.max(2, Math.round(w * 6)), v: 1 }); k.stack(x - w * 0.3, y + h, z - 0.08, 0.075, 0.05, 0.15); if (k.has(0.6)) k.stack(x + w * 0.3, y + h, z + 0.06, 0.065, 0.05, 0.12); k.box(x, y - 0.012, z, w + 0.05, 0.018, d + 0.05, '#e9e2d2'); return h; }
   // Toits plats : acrotère, puis végétation, panneaux ou locaux techniques.
-  k.box(x, y, z, w + 0.02, 0.03, d + 0.02, wall, { top: t === 'green' ? '#7fb060' : col });
+  k.box(x, y, z, w, 0.012, d, wall, { top: t === 'green' ? '#7fb060' : col }).rim(x, y, z, w + 0.02, d + 0.02, wall);
   if (t === 'green') { const n = 1 + ((k.r() * (big ? 5 : 3)) | 0); for (let i = 0; i < n; i++) k.tree(x + k.rng(-0.36, 0.36) * w, z + k.rng(-0.36, 0.36) * d, k.rng(0.45, 0.8), y + 0.03); }
-  else if (big) k.box(x + k.rng(-0.2, 0.2) * w, y + 0.03, z + k.rng(-0.2, 0.2) * d, w * 0.3, 0.08, d * 0.3, '#98a2a8');
-  if (era >= 2040 && k.has(0.55)) for (let i = 0; i < 3; i++) k.box(x - w * 0.28 + i * w * 0.28, y + 0.035, z + d * 0.22, w * 0.22, 0.012, d * 0.24, '#23406f');
+  else if (big) { const X = x + k.rng(-0.18, 0.18) * w; k.box(X, y + 0.012, z - d * 0.2, 0.17, 0.1, 0.15, wall).box(X, y + 0.112, z - d * 0.2, 0.19, 0.012, 0.17, col).box(X + 0.03, y + 0.012, z - d * 0.2 + 0.077, 0.05, 0.075, 0.006, '#4b545b'); } else { const q = k.r(); if (q < 0.25) k.box(x - w * 0.15, y + 0.012, z, w * 0.42, 0.012, d * 0.5, '#a07a52'); else if (q < 0.5) k.vent(x + w * 0.2, y + 0.012, z - d * 0.15, 0.8); else if (q < 0.7) k.box(x, y + 0.012, z, w * 0.2, 0.02, d * 0.22, '#dfe6e8', { top: '#8fb4c4' }); }
+  if (big) for (let i = 0; i < 1 + ((k.r() * 3) | 0); i++) k.vent(x + k.rng(-0.34, 0.34) * w, y + 0.012, z + k.rng(0.02, 0.32) * d, k.rng(0.8, 1.1));
+  if (era >= 2040 && k.has(0.55)) for (let i = 0; i < 3; i++) k.box(x - w * 0.28 + i * w * 0.28, y + 0.05, z + d * 0.22, w * 0.22, 0.012, d * 0.24, '#23406f');
   return 0.05;
 }
 function house(k: Raw, b: BuildingDTO, L: Look, a: Around) {
@@ -86,13 +97,15 @@ function house(k: Raw, b: BuildingDTO, L: Look, a: Around) {
   const w = k.rng(0.4, 0.6), d = k.rng(0.34, 0.46), h = b.f * 0.2 + 0.05, x = k.rng(-0.09, 0.09), z = -0.1 + k.rng(-0.05, 0.03), u = Math.max(2, Math.round(w * 6.4)), kind = L.win === 2 && k.has(0.65) ? 1 : L.win;
   k.box(x, 0.02, z, w, h, d, wall, { win: { k: kind, u, v: b.f } }); if (L.win === 2 && b.f > 1 && k.has(0.7)) k.box(x + 0.05, 0.02 + h * 0.5, z + 0.05, w * 0.8, h * 0.5, d + 0.06, k.pick(L.wall), { win: { k: 2, u: 2, v: 1 } });
   roof(k, L, x, 0.02 + h, z, w, d, wall, col, false, b.e);
+  k.box(x, 0.02, z, w + 0.016, 0.03, d + 0.016, '#b3aa9a'); if (L.win !== 2) k.box(x, 0.02 + h - 0.014, z, w + 0.03, 0.016, d + 0.03, trim);
   const s = k.has(0.5) ? 1 : -1, fz = z + d / 2;
   if (k.has(0.42)) { const ww = 0.2, dd = 0.24; k.box(x + s * (w / 2 - ww / 2), 0.02, fz + dd / 2 - 0.02, ww, h * (b.f > 1 ? 0.55 : 0.85), dd, wall, { win: { k: L.win, u: 1, v: 1 } }); k.gable(x + s * (w / 2 - ww / 2), 0.02 + h * (b.f > 1 ? 0.55 : 0.85), fz + dd / 2 - 0.02, ww + 0.05, 0.09, dd + 0.04, col, wall, true); }
-  const dx = x - s * w * 0.18; k.box(dx, 0.02, fz + 0.006, 0.075, 0.155, 0.014, k.pick(['#7b4a32', '#2f5d50', '#8c2f2f', '#30455e', trim])); k.box(dx, 0.19, fz + 0.035, 0.13, 0.014, 0.08, trim); k.box(dx, 0.02, (fz + 0.49) / 2, 0.075, 0.005, 0.49 - fz, '#d8d2c2');
-  if (k.has(0.38)) { const gx = x > 0 ? -0.37 : 0.37; k.box(gx, 0.02, -0.12, 0.17, 0.16, 0.26, wall); k.box(gx, 0.18, -0.12, 0.19, 0.02, 0.28, col); k.box(gx, 0.02, 0.012, 0.12, 0.12, 0.01, '#eef0ee'); k.box(gx, 0.02, 0.25, 0.13, 0.004, 0.46, '#bdb9ae'); }
+  const dx = x - s * w * 0.18; k.box(dx, 0.02, fz + 0.006, 0.075, 0.155, 0.014, k.pick(['#7b4a32', '#2f5d50', '#8c2f2f', '#30455e', trim])); k.box(dx, 0.02, fz + 0.035, 0.12, 0.018, 0.07, '#cbc4b5').box(dx, 0.19, fz + 0.045, 0.15, 0.014, 0.1, col); for (const q of [-1, 1]) k.box(dx + q * 0.062, 0.03, fz + 0.085, 0.01, 0.16, 0.01, trim); k.box(dx, 0.02, (fz + 0.49) / 2, 0.075, 0.005, 0.49 - fz, '#d8d2c2');
+  if (k.has(0.38)) { const gx = x > 0 ? -0.37 : 0.37; k.box(gx, 0.02, -0.12, 0.17, 0.16, 0.26, wall); k.box(gx, 0.18, -0.12, 0.19, 0.02, 0.28, col); k.box(gx, 0.02, 0.012, 0.12, 0.12, 0.01, '#eef0ee'); k.box(gx, 0.02, 0.25, 0.13, 0.004, 0.46, '#bdb9ae'); if (k.has(0.6)) { const c = k.pick(['#c23b34', '#e9ecee', '#2f4f7d', '#3a3f45', '#8fa3ad', '#d9a441']); k.box(gx, 0.034, 0.18, 0.098, 0.03, 0.21, c).hip(gx, 0.064, 0.165, 0.088, 0.036, 0.14, '#27323c', 0.55, c); for (const q of [-1, 1]) for (const e of [-1, 1]) k.box(gx + q * 0.044, 0.024, 0.18 + e * 0.062, 0.018, 0.036, 0.038, '#1d2024'); } }
+  else if (k.has(0.5)) { const X = x > 0 ? -0.34 : 0.34; k.box(X, 0.02, 0.06, 0.2, 0.01, 0.2, '#b08a5e').cyl(X, 0.03, 0.06, 0.006, 0.006, 0.12, '#eee', 4).cyl(X, 0.14, 0.06, 0.085, 0, 0.035, k.pick(SHOP), 8).cyl(X, 0.03, 0.06, 0.035, 0.035, 0.035, '#f4f1ea', 7); }
   // Jardin : le règlement « cité-jardin » le rend plus généreux.
   const n = 1 + a.green + ((k.r() * 2) | 0); for (let i = 0; i < n; i++) k.tree(k.has(0.5) ? -0.4 : 0.4, k.rng(-0.42, 0.42), k.rng(0.7, 1.35));
-  const hedge = k.pick(['#4c8248', '#5a9150', '#c9b79a', '#f0ede4']); k.box(-0.27, 0.02, 0.465, 0.4, 0.05, 0.025, hedge).box(0.29, 0.02, 0.465, 0.36, 0.05, 0.025, hedge);
+  const hedge = k.pick(['#4c8248', '#5a9150', '#c9b79a', '#f0ede4']); const green = hedge.startsWith('#4') || hedge.startsWith('#5'); for (const [q, l] of [[-0.27, 0.4], [0.29, 0.36]]) { if (green) k.box(q, 0.02, 0.465, l, 0.055, 0.032, hedge); else { k.box(q, 0.034, 0.465, l, 0.008, 0.008, hedge).box(q, 0.056, 0.465, l, 0.008, 0.008, hedge); for (let i = 0; i <= 6; i++) k.box(q - l / 2 + (l * i) / 6, 0.02, 0.465, 0.012, 0.055, 0.012, hedge); } } for (const q of [-1, 1]) k.box(q * 0.482, 0.02, 0, 0.022, green ? 0.055 : 0.036, 0.94, green ? hedge : '#5a9150'); k.box(-0.055, 0.02, 0.47, 0.02, 0.075, 0.02, '#8b979d').box(-0.055, 0.095, 0.47, 0.034, 0.022, 0.03, '#c8433a');
   if (k.has(0.16)) k.box(-s * 0.3, 0.02, 0.27, 0.2, 0.01, 0.13, '#eee9da', { top: '#58b8d8' }); else if (k.has(0.3)) for (let i = 0; i < 3; i++) k.box(-s * 0.3, 0.02, 0.2 + i * 0.07, 0.2, 0.022, 0.035, i % 2 ? '#6b9c46' : '#8a6a48');
   if (b.e >= 2040 && k.has(0.4)) k.box(s * 0.33, 0.02, -0.42, 0.22, 0.05, 0.1, '#e6ebee', { top: '#294a80' });
 }
@@ -103,9 +116,11 @@ function block(k: Raw, b: BuildingDTO, L: Look, a: Around, shop: boolean) {
   k.box(x, 0.02, z, w, gh, d, shop ? '#efece4' : wall, { win: { k: shop ? 3 : L.win, u: shop ? 3 : u, v: 1 } });
   k.box(x, 0.02 + gh, z, w, h, d, wall, { win: { k: L.win, u, v: f - 1 } });
   k.box(x, 0.02 + gh - 0.012, z, w + 0.025, 0.022, d + 0.025, trim);
-  if (shop) { const s = k.pick(SHOP), n = 1 + ((k.r() * 3) | 0); for (let i = 0; i < n; i++) k.box(x0 + (w / n) * (i + 0.5), 0.185, z + d / 2 + 0.05, (w / n) * 0.84, 0.018, 0.11, n > 1 ? k.pick(SHOP) : s); } else k.box(x + 0.05, 0.02, z + d / 2 + 0.006, 0.09, 0.17, 0.014, '#4a3a32');
+  if (shop) { const s = k.pick(SHOP), n = 1 + ((k.r() * 3) | 0); for (let i = 0; i < n; i++) k.box(x0 + (w / n) * (i + 0.5), 0.185, z + d / 2 + 0.05, (w / n) * 0.84, 0.018, 0.11, n > 1 ? k.pick(SHOP) : s); } else k.box(x + 0.05, 0.02, z + d / 2 + 0.006, 0.09, 0.17, 0.014, '#4a3a32').box(x + 0.05, 0.02, z + d / 2 + 0.03, 0.14, 0.016, 0.06, '#c4bdae').box(x + 0.05, 0.2, z + d / 2 + 0.035, 0.15, 0.012, 0.07, trim);
+  k.box(x, 0.02, z, w + 0.012, 0.035, d + 0.012, '#a29a8b'); if (L.win !== 2) k.box(x, 0.02 + gh + h - 0.03, z, w + 0.04, 0.03, d + 0.04, trim);
+  for (const q of [x0 + 0.02, x1 - 0.02]) if (f > 2 && L.win !== 2) k.box(q, 0.02 + gh, z + d / 2 + 0.004, 0.035, h - 0.03, 0.012, trim);
   // Rythme de façade : balcons filants, bow-windows ou loggias.
-  if (k.has(L.balc)) for (let i = 0; i < f - 1; i++) k.box(x, 0.02 + gh + i * FH + 0.01, z + d / 2 + 0.025, w * 0.82, 0.045, 0.05, L.win === 2 ? '#dfe9ec' : i % 2 ? trim : wall);
+  if (k.has(L.balc)) for (let i = 0; i < f - 1; i++) { const n = w > 0.7 ? 2 : 1, bw = (w * 0.8) / n - (n > 1 ? 0.05 : 0); for (let q = 0; q < n; q++) { const X = x + (n > 1 ? (q ? 1 : -1) * (bw / 2 + 0.03) : 0), Y = 0.02 + gh + i * FH; k.box(X, Y, z + d / 2 + 0.032, bw, 0.012, 0.064, '#d9d4c8').box(X, Y + 0.012, z + d / 2 + 0.061, bw, 0.05, 0.006, L.win === 2 ? '#cfe0e5' : '#3f464c'); if (k.has(0.4)) k.box(X + bw * k.rng(-0.35, 0.35), Y + 0.012, z + d / 2 + 0.045, 0.05, 0.075, 0.022, k.pick(['#5a9150', '#4c8248', '#c8604f'])); } }
   else if (k.has(0.5)) { const n = w > 0.85 ? 2 : 1; for (let i = 0; i < n; i++) k.box(x + (n > 1 ? (i ? 0.24 : -0.24) : 0), 0.02 + gh, z + d / 2 + 0.03, 0.17, h * 0.96, 0.07, k.pick(L.wall), { win: { k: L.win, u: 1, v: f - 1, d: 1 } }); }
   const T0 = 0.02 + gh + h; let rh = roof(k, L, x, T0, z, w, d, wall, col, true, b.e);
   // Angle de rue : une tourelle marque le carrefour.
@@ -124,8 +139,11 @@ function tower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boolean) {
   else if (form === 'steps') { const n = 2 + ((k.r() * 2) | 0); for (let i = 0; i < n; i++) { const q = i === n - 1 ? left : Math.max(1, Math.round((left / (n - i)) * k.rng(0.8, 1.2))); if (q < 1) break; k.box(ox, y, 0, w, q * fh, d, skin, { win: { k: kind, u: Math.max(2, Math.round(w * 7)), v: q }, top: a.green ? '#8dbb62' : '#dfe2df' }); y += q * fh; left -= q; if (i < n - 1) { if (a.green) k.tree(ox + w * 0.4, d * 0.38, 0.5, y); w *= k.rng(0.72, 0.86); d *= k.rng(0.72, 0.88); } if (left < 1) break; } }
   else if (form === 'shift') { const n = 3, q = Math.floor(left / n); for (let i = 0; i < n; i++) { const m = i === n - 1 ? left - q * (n - 1) : q; k.box(ox + (i % 2 ? 0.07 : -0.07), y, i === 1 ? 0.05 : -0.03, w, m * fh, d, i % 2 ? k.pick(L.wall) : skin, { win: { k: kind, u, v: m } }); y += m * fh; } }
   else { k.box(ox, y, 0, w, left * fh, d, skin, { win: { k: kind, u, v: left } }); if (!office && k.has(0.75)) for (let i = 1; i < left; i++) k.box(ox + (i % 2 && L.win === 2 ? 0.08 : 0), y + i * fh, d / 2 + 0.03, w * (L.win === 2 ? 0.5 : 0.8), 0.045, 0.06, i % 3 ? '#ffffff' : trim); else for (const s of [-1, 1]) k.box(ox + s * (w / 2 + 0.008), y, 0, 0.025, left * fh + 0.05, d * 0.3, trim); y += left * fh; }
+  // Entrée : auvent, piliers et parvis.
+  k.box(0, 0.17, 0.49, 0.34, 0.016, 0.1, trim).box(0, 0.02, 0.452, 0.2, 0.14, 0.012, '#2b3a45'); for (const q of [-0.15, 0.15]) k.box(q, 0.02, 0.525, 0.014, 0.15, 0.014, '#d5d9da');
+  k.rim(0, 0.02 + ph, 0, a.left && a.right ? 1 : 0.92, 0.9, '#d9dcd8', 0.03, 0.02); if (form !== 'round' && form !== 'twist' && form !== 'shift') for (const q of [-1, 1]) for (const e of [-1, 1]) if (form === 'slab') k.box(ox + q * (w / 2 - 0.012), 0.02 + ph, e * (d / 2 - 0.012), 0.034, y - ph - 0.02, 0.034, trim);
   // Couronnement
-  k.box(ox, y, 0, w * 0.94, 0.03, d * 0.94, '#eef0ee', { top: a.green > 1 || b.s === 5 ? '#7fb060' : col }); const c = k.r();
+  k.box(ox, y, 0, w * 0.94, 0.02, d * 0.94, '#eef0ee', { top: a.green > 1 || b.s === 5 ? '#7fb060' : col }).rim(ox, y, 0, w + 0.012, d + 0.012, office ? '#dfe4e4' : wall, 0.06, 0.024); for (let i = 0; i < 2; i++) k.vent(ox + k.rng(-0.3, 0.3) * w, y + 0.02, k.rng(0.1, 0.34) * d, 1); const c = k.r();
   if (c < 0.35) k.box(ox + w * 0.1, y + 0.03, -d * 0.1, w * 0.36, 0.1, d * 0.36, '#8b979d').cyl(ox + w * 0.1, y + 0.13, -d * 0.1, 0.012, 0.004, k.rng(0.2, 0.5), '#d7483c', 5, { glow: 0.8 }); else if (c < 0.6) { k.tree(ox - w * 0.25, d * 0.2, 0.7, y + 0.03).tree(ox + w * 0.25, -d * 0.2, 0.6, y + 0.03); } else if (c < 0.75 && office) k.cyl(ox, y + 0.03, 0, w * 0.32, w * 0.32, 0.02, '#5d6970', 12).box(ox, y + 0.052, 0, 0.03, 0.004, w * 0.3, '#ffffff'); else if (L.win === 1) k.hip(ox, y + 0.03, 0, w * 0.9, 0.2, d * 0.9, col, 0.2); else k.box(ox, y + 0.03, 0, w * 0.5, 0.05, 0.05, k.pick(SHOP), { glow: 0.9 });
   return y;
 }
@@ -148,7 +166,7 @@ function works(k: Raw, b: BuildingDTO, L: Look): number[][] {
 }
 /** Dessine un bâtiment de zone. Renvoie les bouches de cheminée, dans son repère. */
 export function construct(k: Raw, b: BuildingDTO, a: Around): number[][] {
-  const L = LOOK[b.s] ?? LOOK[0]; let out: number[][] = [];
+  const L = LOOK[b.s] ?? LOOK[0]; k.mat = MATTER[b.s] ?? MATTER[0]; let out: number[][] = [];
   if (b.type === 'res') { if (b.lv === 1) house(k, b, L, a); else if (b.lv === 2) block(k, b, L, a, k.has(0.35)); else tower(k, b, L, a, false); }
   else if (b.type === 'com') { if (b.lv === 1) store(k, b, L, a); else if (b.lv === 2) block(k, b, L, a, true); else tower(k, b, L, a, true); }
   else out = works(k, b, L);

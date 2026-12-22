@@ -21,7 +21,7 @@ try {
   await until(() => logs.includes('ouvert'), 'démarrage');
   browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const errors = [], shot = (p, n) => p.screenshot({ path: `${out}/${n}.png` });
-  const visit = async (o) => { const c = await browser.newContext(o); if (!process.argv.includes('--beau')) await c.addInitScript(() => localStorage.setItem('mandat.opts', '{"shadows":false}')); const p = await c.newPage(); p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => m.type() === 'error' && errors.push(m.text())); 
+  const visit = async (o) => { const c = await browser.newContext(o); if (!process.argv.includes('--beau')) await c.addInitScript(() => localStorage.setItem('mandat.opts', '{"shadows":false,"fine":false}')); const p = await c.newPage(); p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => m.type() === 'error' && errors.push(m.text())); 
     // Une décision municipale peut tomber à tout moment : la reporter, comme le ferait un joueur occupé.
     const later = p.locator('.modal footer .link', { hasText: 'Plus tard' }); await p.addLocatorHandler(later, async () => { await later.click(); });
     await p.goto(`http://localhost:${port}`); return p; };

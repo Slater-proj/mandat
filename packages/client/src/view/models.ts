@@ -3,13 +3,17 @@ import * as T from 'three';
 
 type C = string | number;
 const col = new T.Color();
+/** Matières dessinées par le shader : 1 tuiles, 2 zinc ou ardoise, 3 briques, 4 bardage, 5 pierre de taille, 6 dallage, 7 gazon, 8 enduit. */
+const MATS: Record<C, number> = { '#c25b40': 1, '#c06a3f': 1, '#5d7180': 2, '#4a7f9c': 2, '#56636d': 2, '#5f6a4c': 2, '#3f7fa8': 2, '#c93f33': 3, '#b5382d': 3, '#f4ecd8': 5, '#fbf5e6': 5, '#e4ddcc': 5, '#f0d7a4': 8, '#e9dcc3': 5, '#f3ead6': 5, '#eef1f4': 8, '#ffffff ': 0, '#f1f6f7': 8, '#d9d4c6': 6, '#cfcdc4': 6, '#c3bfb2': 6, '#c9cbc4': 6, '#8dbb62': 7, '#86bd5c': 7, '#96b872': 7, '#86a862': 7, '#5fae4e': 7, '#a8bd78': 7, '#bfd09a': 7, '#bcd0a0': 7, '#8b98a0': 2, '#8d99a0': 8, '#dcd8cd': 8, '#b0a999': 5, '#c9c4b6': 5 };
 export class Kit {
-  p: number[] = []; n: number[] = []; c: number[] = []; g: number[] = [];
+  p: number[] = []; n: number[] = []; c: number[] = []; g: number[] = []; w: number[] = []; private cur = [0, 0, 0];
+  /** Étiquette des pièces suivantes d'un personnage : balancement, hauteur du pivot, rôle (voir PEOPLE dans view.ts). */
+  tag(role: number, swing = 0, pivot = 0) { this.cur = [swing, pivot, -role]; return this; }
   private seed: number; constructor(seed = 1) { this.seed = seed * 7919 + 13; }
   rnd() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
   add(geo: T.BufferGeometry, c: C, glow = 0) {
     const q = geo.index ? geo.toNonIndexed() : geo; q.computeVertexNormals(); const P = q.attributes.position, N = q.attributes.normal; col.set(c);
-    for (let i = 0; i < P.count; i++) { this.p.push(P.getX(i), P.getY(i), P.getZ(i)); this.n.push(N.getX(i), N.getY(i), N.getZ(i)); this.c.push(col.r, col.g, col.b); this.g.push(glow); }
+    for (let i = 0; i < P.count; i++) { this.p.push(P.getX(i), P.getY(i), P.getZ(i)); this.n.push(N.getX(i), N.getY(i), N.getZ(i)); this.c.push(col.r, col.g, col.b); this.g.push(glow || -(MATS[c] ?? 0)); this.w.push(...this.cur); }
     return this;
   }
   /** Boîte posée : x, z au centre, y à la base. */
@@ -28,7 +32,7 @@ export class Kit {
     return this;
   }
   tree(x: number, z: number, s = 1, c: C = '#5b9a4a', y = 0) { this.cyl(x, y, z, 0.018 * s, 0.014 * s, 0.1 * s, '#7a5a3c', 5); const g = new T.IcosahedronGeometry(0.095 * s, 0); g.scale(1, 1.15, 1); g.translate(x, y + 0.17 * s, z); return this.add(g, c); }
-  build() { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(this.n, 3)); g.setAttribute('color', new T.Float32BufferAttribute(this.c, 3)); g.setAttribute('glow', new T.Float32BufferAttribute(this.g, 1)); return g; }
+  build() { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(this.n, 3)); g.setAttribute('color', new T.Float32BufferAttribute(this.c, 3)); g.setAttribute('glow', new T.Float32BufferAttribute(this.g, 1)); while (this.w.length < this.p.length) this.w.push(0); g.setAttribute('win', new T.Float32BufferAttribute(this.w, 3)); return g; }
 }
 const LAWN = '#8dbb62', PAVE = '#cfcdc4';
 const base = (k: Kit, w: number, c: C) => k.box(0, -1.2, 0, w, 1.22, w, c);
@@ -67,10 +71,28 @@ export function model(type: string, lv: number, v: number): T.BufferGeometry {
 }
 export const variants = (t: string) => (t === 'park' ? 2 : 1);
 export function blades() { const k = new Kit(); for (let i = 0; i < 3; i++) { const g = new T.BoxGeometry(0.05, 0.85, 0.012); g.translate(0, 0.44, 0); g.rotateZ((i * Math.PI * 2) / 3); k.add(g, '#ffffff'); } return k.build(); }
-export function car() { return new Kit().box(0, 0.025, 0, 0.13, 0.05, 0.26, '#ffffff').box(0, 0.075, -0.015, 0.11, 0.045, 0.14, '#33424f').box(0.04, 0.04, 0.131, 0.025, 0.02, 0.006, '#fff3c4', 1).box(-0.04, 0.04, 0.131, 0.025, 0.02, 0.006, '#fff3c4', 1).box(0, 0.045, -0.131, 0.1, 0.015, 0.006, '#e0352b', 0.8).build(); }
-export function bus() { return new Kit().box(0, 0.03, 0, 0.15, 0.15, 0.46, '#2a9d8f').box(0, 0.1, 0, 0.155, 0.05, 0.42, '#ffe9b0', 0.8).box(0, 0.18, 0, 0.13, 0.01, 0.42, '#f3f4f2').build(); }
-/** Le blanc pur prend la couleur de la personne ; peau, cheveux et pantalon gardent la leur. */
-export function walker() { return new Kit().box(-0.014, 0, 0.006, 0.02, 0.065, 0.024, '#3a4256').box(0.014, 0, -0.006, 0.02, 0.065, 0.024, '#30384c').box(0, 0.06, 0, 0.058, 0.07, 0.034, '#ffffff').box(-0.036, 0.066, 0.004, 0.014, 0.058, 0.02, '#ffffff').box(0.036, 0.066, -0.004, 0.014, 0.058, 0.02, '#ffffff').box(0, 0.132, 0, 0.038, 0.04, 0.038, '#d9a27c').box(0, 0.158, -0.004, 0.042, 0.018, 0.044, '#4b362a').build(); }
+const wheels = (k: Kit, w: number, z: number[], r: number) => { for (const Z of z) for (const s of [-1, 1]) { const g = new T.CylinderGeometry(r, r, 0.022, 9); g.rotateZ(Math.PI / 2); g.translate(s * w, r, Z); k.add(g, '#1d2024'); } return k; };
+export function car() {
+  const k = wheels(new Kit(), 0.056, [-0.078, 0.082], 0.024); k.box(0, 0.02, 0, 0.128, 0.036, 0.27, '#ffffff').box(0, 0.018, 0, 0.132, 0.012, 0.276, '#2b2f35');
+  const cab = new T.CylinderGeometry(0.62 * Math.SQRT1_2, Math.SQRT1_2, 0.045, 4, 1); cab.rotateY(Math.PI / 4); cab.scale(0.116, 1, 0.17); cab.translate(0, 0.078, -0.018); k.add(cab, '#26323d').box(0, 0.0995, -0.018, 0.074, 0.005, 0.108, '#ffffff');
+  for (const s of [-1, 1]) k.box(s * 0.045, 0.036, 0.135, 0.028, 0.012, 0.006, '#fff3c4', 1).box(s * 0.045, 0.038, -0.135, 0.028, 0.012, 0.006, '#e0352b', 0.8).box(s * 0.066, 0.062, 0.045, 0.012, 0.01, 0.012, '#ffffff'); return k.build();
+}
+export function bus() {
+  const k = wheels(new Kit(), 0.066, [-0.15, 0.15], 0.028).box(0, 0.022, 0, 0.15, 0.062, 0.48, '#2a9d8f').box(0, 0.084, 0, 0.146, 0.056, 0.474, '#2c3b47').box(0, 0.14, 0, 0.15, 0.022, 0.48, '#f3f4f2').box(0, 0.162, -0.06, 0.09, 0.016, 0.2, '#c9d0d2').box(0, 0.142, 0.241, 0.1, 0.015, 0.004, '#ffc861', 1);
+  for (let i = -3; i <= 3; i++) k.box(0, 0.084, i * 0.068, 0.151, 0.056, 0.006, '#2a9d8f'); for (const s of [-1, 1]) k.box(s * 0.05, 0.035, 0.241, 0.028, 0.013, 0.004, '#fff3c4', 1).box(s * 0.05, 0.035, -0.241, 0.028, 0.013, 0.004, '#e0352b', 0.8); return k.build();
+}
+/** Passant : 1 peau, 2 cheveux, 3 pantalon, 4 vêtement, 5 robe, 6 sac à dos, 7 cheveux longs. Le shader tire l'allure de chacun et anime la marche. */
+export function walker() {
+  const k = new Kit(), limb = (x: number, y: number, z: number, r0: number, r1: number, h: number, seg = 5) => k.cyl(x, y, z, r0, r1, h, '#ffffff', seg), ball = (r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, half = Math.PI) => { const g = new T.SphereGeometry(r, 7, 5, 0, Math.PI * 2, 0, half); g.scale(sx, sy, sz); g.translate(x, y, z); const n = k.n.length; k.add(g, '#ffffff'); for (let i = n; i < k.n.length; i += 3) { const X = k.p[i] - x, Y = k.p[i + 1] - y, Z = k.p[i + 2] - z, l = Math.hypot(X, Y, Z) || 1; k.n[i] = X / l; k.n[i + 1] = Y / l; k.n[i + 2] = Z / l; } };
+  for (const s of [-1, 1]) {
+    k.tag(3, s * 0.55, 0.082); limb(s * 0.0135, 0.008, 0, 0.0085, 0.0125, 0.078); k.tag(8, s * 0.55, 0.082).box(s * 0.0135, 0, 0.005, 0.016, 0.011, 0.031, '#2a2624');
+    k.tag(4, s * -0.5, 0.135); limb(s * 0.0335, 0.092, 0, 0.0075, 0.0095, 0.044); k.tag(1, s * -0.5, 0.135); limb(s * 0.0335, 0.07, 0, 0.006, 0.0068, 0.023);
+  }
+  k.tag(4); const t = new T.CylinderGeometry(0.0285, 0.0215, 0.062, 8); t.scale(1, 1, 0.62); t.translate(0, 0.11, 0); k.add(t, '#ffffff'); ball(0.0285, 0, 0.141, 0, 1, 0.3, 0.62, Math.PI / 2);
+  k.tag(3); const p = new T.CylinderGeometry(0.0215, 0.0235, 0.016, 8); p.scale(1, 1, 0.68); p.translate(0, 0.078, 0); k.add(p, '#ffffff');
+  k.tag(1); limb(0, 0.143, 0, 0.008, 0.0075, 0.014); ball(0.0185, 0, 0.17, 0.001, 0.92, 1.12, 1); k.tag(2); ball(0.0205, 0, 0.173, -0.0025, 0.95, 1.08, 1, Math.PI * 0.52);
+  k.tag(7); ball(0.017, 0, 0.158, -0.012, 1.05, 1.5, 0.62); k.tag(5); const d = new T.CylinderGeometry(0.0215, 0.036, 0.055, 9); d.scale(1, 1, 0.8); d.translate(0, 0.066, 0); k.add(d, '#ffffff'); k.tag(6).box(0, 0.095, -0.026, 0.034, 0.043, 0.02, '#a24b3a'); return k.build();
+}
 /** Unités, animaux, bateaux et avions : l'avant regarde +z. */
 export function gear(k: string) {
   const q = new Kit();
@@ -92,5 +114,3 @@ export function gear(k: string) {
   }
   return q.build();
 }
-export function conifer() { return new Kit().cyl(0, 0, 0, 0.035, 0.03, 0.16, '#6e5038', 5).cyl(0, 0.12, 0, 0.21, 0.04, 0.34, '#ffffff', 6).cyl(0, 0.34, 0, 0.15, 0, 0.32, '#ffffff', 6).build(); }
-export function leafy() { const k = new Kit(3).cyl(0, 0, 0, 0.035, 0.028, 0.22, '#76573b', 5); const a = new T.IcosahedronGeometry(0.2, 0); a.translate(0, 0.36, 0); const b = new T.IcosahedronGeometry(0.14, 0); b.translate(0.11, 0.28, 0.06); return k.add(a, '#ffffff').add(b, '#e6e6e6').build(); }

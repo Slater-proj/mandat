@@ -3,30 +3,71 @@ import * as T from 'three';
 import { BUILDINGS, type BuildingDTO, CELLS, MAP, WATER, calendar, cx, cy, idx, inMap, type BType, type Command, type TripDTO } from '@mandat/shared';
 import { S, cmd, now, on, openAgent, openBuilding, closeInfo, myCity, toast } from '../state.ts';
 import { Raw, construct } from './build.ts';
+import { grade } from './grade.ts';
 import { Life } from './life.ts';
-import { blades, bus, car, conifer, leafy, model, variants, walker } from './models.ts';
+import { Finish, conifer, groundMat, leafy, post, uni, waterMat } from './look.ts';
+import { Kit, blades, bus, car, model, variants, walker } from './models.ts';
 
 const HS = 0.34, SEA = (WATER - 0.45) * HS, M1 = MAP + 1, N = MAP * MAP;
 const mobile = matchMedia('(pointer: coarse)').matches;
-const uni = { night: { value: 0 }, time: { value: 0 }, awake: { value: 0.6 } }, CH = 16, NC = Math.ceil(MAP / CH);
+const CH = 16, NC = Math.ceil(MAP / CH);
 const zoned = (t: string) => t === 'res' || t === 'com' || t === 'ind';
 const hash = (n: number) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
 
 /** Matière commune : couleurs par sommet, lueurs nocturnes et fenêtres calculées. `tint` : seul le blanc prend la couleur d'instance. */
-function lit(o: T.MeshLambertMaterialParameters = {}, tint = false) {
+function lit(o: T.MeshLambertMaterialParameters = {}, tint = false, leaf = false) {
   const m = new T.MeshLambertMaterial({ vertexColors: true, ...o });
-  m.customProgramCacheKey = () => (tint ? 'tint' : 'lit'); // sans clé propre, three partage le programme entre les deux
+  m.customProgramCacheKey = () => (leaf ? 'leaf' : tint ? 'tint' : 'lit'); // sans clé propre, three partage le programme entre les deux
   m.onBeforeCompile = (s) => {
-    s.uniforms.uNight = uni.night;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow; attribute vec3 win; varying float vGlow; varying vec3 vWin;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow; vWin = win;');
-    if (tint) s.vertexShader = s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nif (min(color.r, min(color.g, color.b)) < 0.97) vColor.rgb = color.rgb;\n#endif');
+    Object.assign(s.uniforms, { uNight: uni.night, uTurf: uni.turf, uTurfK: uni.turfK, uSnow: uni.snow, uTime: uni.time, uNoise: uni.noise });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow; attribute vec3 win; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; uniform float uTime;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow; vWin = win; vN0 = normal; vL = position;');
+    if (tint) s.vertexShader = s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n' + PEOPLE_C).replace('vL = position;', 'vL = position;\n' + PEOPLE);
     s.uniforms.uAwake = uni.awake;
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; uniform float uAwake; varying float vGlow; varying vec3 vWin; float lamp = 0.0;').replace('#include <color_fragment>', WINDOWS).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow * uNight * mix(vec3(1.0,0.72,0.36), diffuseColor.rgb, 0.35) * 1.25 + lamp * uNight * vec3(1.0,0.7,0.36);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; uniform float uAwake; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; uniform sampler2D uNoise; uniform vec3 uTurf; uniform float uTurfK, uSnow; float lamp = 0.0;').replace('#include <color_fragment>', leaf ? LEAF : WINDOWS).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += max(vGlow, 0.0) * uNight * mix(vec3(1.0,0.72,0.36), diffuseColor.rgb, 0.35) * 1.25 + lamp * uNight * vec3(1.0,0.7,0.36);');
   };
   return m;
 }
+/** Passants : le rôle de chaque pièce est dans win.z, l'allure découle de la couleur du vêtement, unique à chacun. */
+const PEOPLE = `
+#ifdef USE_INSTANCING_COLOR
+if (win.z < -0.5) {
+  float hc = fract(dot(instanceColor.rgb, vec3(91.7, 47.3, 73.1))), k = floor(0.5 - win.z), go = step(1.008, length(instanceMatrix[1].xyz) / length(instanceMatrix[0].xyz));
+  transformed.z += sin(uTime * 8.5 + hc * 60.0) * win.x * (win.y - position.y) * go; vWin = vec3(0.0);
+  if ((k == 5.0 && hc < 0.62) || (k == 7.0 && hc < 0.48) || (k == 6.0 && fract(hc * 7.0) < 0.72)) transformed = vec3(0.0, 0.1, 0.0);
+}
+#endif`;
+const PEOPLE_C = `
+#ifdef USE_INSTANCING_COLOR
+if (win.z < -0.5) {
+  float hc = fract(dot(instanceColor.rgb, vec3(91.7, 47.3, 73.1))), a = fract(hc * 13.0), b = fract(hc * 29.0), k = floor(0.5 - win.z);
+  if (k == 1.0) vColor.rgb = a < 0.35 ? vec3(0.76, 0.50, 0.36) : a < 0.6 ? vec3(0.62, 0.36, 0.23) : a < 0.8 ? vec3(0.32, 0.16, 0.09) : vec3(0.82, 0.60, 0.46);
+  else if (k == 2.0 || k == 7.0) vColor.rgb = b < 0.35 ? vec3(0.045, 0.028, 0.02) : b < 0.6 ? vec3(0.13, 0.065, 0.03) : b < 0.75 ? vec3(0.42, 0.27, 0.10) : b < 0.86 ? vec3(0.40, 0.40, 0.40) : vec3(0.28, 0.09, 0.035);
+  else if (k == 3.0) vColor.rgb = hc > 0.62 ? vec3(0.60, 0.38, 0.27) : a < 0.4 ? vec3(0.045, 0.075, 0.15) : a < 0.7 ? vec3(0.05, 0.05, 0.06) : vec3(0.34, 0.27, 0.18);
+  else if (k == 6.0 || k == 8.0) vColor.rgb = color.rgb;
+} else if (min(color.r, min(color.g, color.b)) < 0.97) vColor.rgb = color.rgb;
+#endif`;
+/** Matières de façade et de toiture, en coordonnées du monde : aucun triangle ni texture de plus. Elles s'estompent avec la distance. */
+const SURFACE = `
+if (vGlow < -0.5) {
+  float mt = floor(0.5 - vGlow), tx = abs(vN0.x) > abs(vN0.z) ? vL.z : vL.x, ty = vL.y, fw = fwidth(tx) + fwidth(ty), sh = 1.0, flatTop = step(0.97, vN0.y);
+  #define SEEN(p) (1.0 - smoothstep(0.25, 0.7, fw / (p)))
+  #define JOINT(x, p, w) (1.0 - smoothstep((w), (w) + fw * 0.7, min(fract((x) / (p)), 1.0 - fract((x) / (p))) * (p)))
+  float grain = texture2D(uNoise, vec2(tx + vL.z * 0.31, ty + vL.z * 0.17) * 0.9).r - 0.5, soft = texture2D(uNoise, vec2(tx, ty) * 0.11 + vL.xz * 0.013).r - 0.5; sh += grain * 0.10 + soft * 0.22;
+  if (mt > 3.5 && mt < 4.5 && flatTop > 0.5) sh *= 1.0 - 0.45 * JOINT(vL.x, 0.03, 0.0018) * SEEN(0.02) + (fract(sin(floor(vL.x / 0.03) * 45.1) * 9731.3) - 0.5) * 0.2;
+  else if (mt < 6.0 && flatTop > 0.5) sh += (texture2D(uNoise, vL.xz * 1.7).g - 0.5) * 0.16;
+  else if (mt < 1.5) { float row = fract(ty / 0.026); sh *= 1.0 + SEEN(0.026) * (row * 0.30 - 0.20) + SEEN(0.03) * 0.10 * sin(tx * 209.0) + (fract(sin(floor(ty / 0.026) * 12.9 + floor(tx / 0.03) * 78.2) * 43758.5) - 0.5) * 0.16 * SEEN(0.03); }
+  else if (mt < 2.5) sh *= 1.0 - 0.26 * JOINT(tx, 0.055, 0.0022) * SEEN(0.03) + 0.05 * (fract(sin(floor(tx / 0.055) * 91.7) * 4375.5) - 0.5);
+  else if (mt < 3.5) { float r = floor(ty / 0.021), bx = tx + mod(r, 2.0) * 0.024; float j = max(JOINT(ty, 0.021, 0.0014), JOINT(bx, 0.048, 0.0014)) * SEEN(0.018); sh *= 1.0 + (fract(sin(r * 12.9 + floor(bx / 0.048) * 78.2) * 43758.5) - 0.5) * 0.34 * SEEN(0.03); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.49, 0.42), j * 0.55); }
+  else if (mt < 4.5) sh *= 1.0 - 0.34 * JOINT(tx, 0.034, 0.0016) * SEEN(0.022) + (fract(sin(floor(tx / 0.034) * 45.1) * 9731.3) - 0.5) * 0.22 * SEEN(0.05);
+  else if (mt < 5.5) { float r = floor(ty / 0.068), bx = tx + mod(r, 2.0) * 0.075; sh *= (1.0 - 0.17 * max(JOINT(ty, 0.068, 0.002), JOINT(bx, 0.15, 0.002)) * SEEN(0.03)) * (1.0 + (fract(sin(r * 7.1 + floor(bx / 0.15) * 31.2) * 4358.5) - 0.5) * 0.09); }
+  else if (mt < 6.5) sh *= (1.0 - 0.16 * max(JOINT(vL.x, 0.1, 0.0022), JOINT(vL.z, 0.1, 0.0022)) * SEEN(0.04)) * (1.0 + (fract(sin(floor(vL.x / 0.1) * 12.9 + floor(vL.z / 0.1) * 78.2) * 43758.5) - 0.5) * 0.12);
+  else if (mt < 7.5) sh += (texture2D(uNoise, vL.xz * 1.4).r - 0.5) * 0.5 + (texture2D(uNoise, vL.xz * 5.0).g - 0.5) * 0.35;
+  diffuseColor.rgb *= sh;
+}`;
 /** Trame de fenêtres : vWin = (travée, étage, genre + hasard). Genre au-delà de 10 : coupure de courant. */
 const WINDOWS = `#include <color_fragment>
+${SURFACE}
+{ float gr = smoothstep(0.09, 0.18, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)), lm = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, uTurf * lm / max(0.05, dot(uTurf, vec3(0.2126, 0.7152, 0.0722))) * 0.85, gr * uTurfK); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), uSnow * smoothstep(0.45, 0.8, vN0.y)); }
 if (vWin.z > 0.5) {
   float kd = floor(vWin.z), off = step(9.5, kd); kd -= off * 10.0; vec2 c = floor(vWin.xy), f = fract(vWin.xy), fw = fwidth(vWin.xy) + 1e-4;
   float rn = fract(sin(dot(c, vec2(12.9898, 78.233)) + floor(fract(vWin.z) * 512.0) * 1.7) * 43758.5453);
@@ -35,44 +76,51 @@ if (vWin.z > 0.5) {
   float far = smoothstep(0.45, 1.1, max(fw.x, fw.y)); m = mix(m, 2.0 * r.x * (r.z - r.y), far);
   if (kd > 3.5 && kd < 4.5) { float s = step(r.x + 0.02, dx) * step(dx, 0.34) * step(r.y, f.y) * step(f.y, r.z) * (1.0 - far); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.42, 0.45), s); }
   vec3 glass = kd > 2.5 && kd < 3.5 ? mix(vec3(0.30, 0.34, 0.36), vec3(0.85, 0.74, 0.5), rn * 0.6) : mix(vec3(0.10, 0.17, 0.25), vec3(0.34, 0.50, 0.62), f.y * 0.55 + rn * 0.35);
+  float fr = (1.0 - smoothstep(r.x + 0.055, r.x + 0.055 + fw.x, dx)) * smoothstep(r.y - 0.075 - fw.y, r.y - 0.075, f.y) * (1.0 - smoothstep(r.z + 0.05, r.z + 0.05 + fw.y, f.y)) * (1.0 - far);
+  if (kd < 1.5 || (kd > 3.5 && kd < 4.5)) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.78, 0.72), fr * 0.75); diffuseColor.rgb *= 1.0 - 0.35 * fr * step(f.y, r.y - 0.045); }
+  glass *= 1.0 - 0.5 * smoothstep(r.z - 0.16, r.z, f.y); if (kd < 1.5 || kd > 3.5) glass = mix(glass, vec3(0.72, 0.68, 0.60), step(0.55, fract(rn * 7.0)) * step(r.x * 0.45, dx) * 0.7);
   float mull = kd < 2.5 && kd > 1.5 ? 0.0 : (1.0 - smoothstep(0.0, 0.025 + fw.x, dx)) * (1.0 - far); diffuseColor.rgb = mix(diffuseColor.rgb, glass, m * (1.0 - mull * 0.5));
   lamp = m * (1.0 - off) * mix(step(1.0 - uAwake, rn), uAwake, far) * (0.45 + rn * 0.6);
 }`;
+/** Feuillage : grain de feuilles, neige sur le dessus. */
+const LEAF = `#include <color_fragment>
+{ vec3 q = floor(vL * 46.0); float n = fract(sin(dot(q, vec3(12.99, 78.23, 37.7))) * 43758.5), nr = 1.0 - smoothstep(0.012, 0.05, fwidth(vL.x) + fwidth(vL.y) + fwidth(vL.z)); diffuseColor.rgb *= 1.0 + (n - 0.5) * 0.42 * nr; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), uSnow * smoothstep(0.1, 0.75, vN0.y) * 0.8); }`;
 const heat = [[43, 131, 186], [120, 190, 160], [255, 236, 150], [250, 160, 80], [215, 48, 39]];
 
 export class View {
   r: T.WebGLRenderer; scene = new T.Scene(); cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 600); target = new T.Vector3(MAP / 2, 1, MAP / 2); zoom = 26; yaw = Math.PI / 4; yawTo = Math.PI / 4;
-  private corner = new Float32Array(M1 * M1); private ground!: T.Mesh; private over!: T.Mesh; private gTex: T.DataTexture; private oTex: T.DataTexture; private roads: T.Mesh; private bridges: T.InstancedMesh; private sea: T.Mesh; private skirt: T.Mesh;
-  private groups = new Map<string, { mesh: T.InstancedMesh; ids: number[] }>(); private trees: T.InstancedMesh[] = []; private blade: T.InstancedMesh; private actors: T.InstancedMesh[] = []; private actorIds: number[][] = [[], [], []]; private lamps: T.InstancedMesh; private flames: T.InstancedMesh; private smoke: T.InstancedMesh; private smokers: T.Vector3[] = [];
+  private corner = new Float32Array(M1 * M1); private deck = new Float32Array(M1 * M1); private sig = [0, 0]; private ground!: T.Mesh; private over!: T.Mesh; private gTex: T.DataTexture; private oTex: T.DataTexture; private roads: T.Mesh; private bridges: T.InstancedMesh; private sea: T.Mesh; private skirt: T.Mesh;
+  private groups = new Map<string, { mesh: T.InstancedMesh; ids: number[] }>(); private trees: T.InstancedMesh[] = []; private leaf!: T.Material; private wood: T.BufferGeometry[][] = []; private far = false; private blade: T.InstancedMesh; private actors: T.InstancedMesh[] = []; private actorIds: number[][] = [[], [], []]; private lamps: T.InstancedMesh; private flames: T.InstancedMesh; private smoke: T.InstancedMesh; private smokers: T.Vector3[] = [];
+  private finish!: Finish; private bed = new T.DataTexture(new Uint8Array(M1 * M1), M1, M1, T.RedFormat); private posts!: T.InstancedMesh; /** Vrai : garder la qualité choisie même si l'appareil peine (captures). */ hold = false; private tired = false; private seen = 0; /** Altitude visée : la caméra reste centrée sur le sol, même de très près. */ private lift = 1.7;
   private sun = new T.DirectionalLight(0xffffff, 3); private hemi = new T.HemisphereLight(0xcfe6ff, 0x8a9a6a, 1.4); private rain: T.Points; private mark: T.Mesh;
   private chunks: { mesh: T.Mesh; ids: number[]; from: number[]; smoke: T.Vector3[] }[] = []; private stale = new Set<number>(); private home = new Map<number, number>(); private life!: Life; private wasUnder = false;
   private dirty = { h: true, road: true, b: true, tree: true, ground: true, over: true }; private hover = -1; private drag: { x: number; y: number } | null = null; private keys = new Set<string>(); private season = -1; private frames = 0; private slowT = 0; private lastOver = 0; private m4 = new T.Matrix4(); private q = new T.Quaternion(); private v = new T.Vector3(); private s3 = new T.Vector3(); private c = new T.Color(); private up = new T.Vector3(0, 1, 0);
 
   constructor(private el: HTMLCanvasElement) {
     this.r = new T.WebGLRenderer({ canvas: el, antialias: !mobile || devicePixelRatio < 2.5, powerPreference: 'high-performance' });
-    this.r.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.75 : 2)); this.r.shadowMap.enabled = true; this.r.shadowMap.type = T.PCFShadowMap; this.r.toneMapping = T.NeutralToneMapping; this.r.toneMappingExposure = 1.08;
-    this.sun.castShadow = true; this.sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.03; this.scene.add(this.sun, this.sun.target, this.hemi);
+    this.r.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.75 : 2)); this.r.shadowMap.enabled = true; this.r.shadowMap.type = T.PCFShadowMap; this.r.toneMapping = T.NeutralToneMapping; this.r.toneMappingExposure = 1.22; this.r.shadowMap.autoUpdate = false; this.finish = new Finish(this.r); this.bed.magFilter = this.bed.minFilter = T.LinearFilter;
+    this.sun.castShadow = true; this.sun.shadow.mapSize.setScalar(mobile ? 1536 : 4096); this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.02; this.sun.shadow.radius = 2; this.scene.add(this.sun, this.sun.target, this.hemi);
     this.gTex = new T.DataTexture(new Uint8Array(MAP * MAP * 16), MAP * 2, MAP * 2); this.gTex.colorSpace = T.SRGBColorSpace; this.gTex.magFilter = T.LinearFilter; this.gTex.minFilter = T.LinearFilter;
     this.oTex = new T.DataTexture(new Uint8Array(N * 4), MAP, MAP); this.oTex.colorSpace = T.SRGBColorSpace; this.oTex.magFilter = T.NearestFilter; this.oTex.minFilter = T.LinearFilter;
     const g = new T.BufferGeometry(), pos = new Float32Array(M1 * M1 * 3), uv = new Float32Array(M1 * M1 * 2), ix = new Uint32Array(N * 6);
     for (let y = 0; y < M1; y++) for (let x = 0; x < M1; x++) { const i = y * M1 + x; pos[i * 3] = x; pos[i * 3 + 2] = y; uv[i * 2] = x / MAP; uv[i * 2 + 1] = y / MAP; }
     for (let i = 0; i < N; i++) { const a = cy(i) * M1 + cx(i); ix.set([a, a + M1, a + 1, a + 1, a + M1, a + M1 + 1], i * 6); }
     g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.setIndex(new T.BufferAttribute(ix, 1));
-    this.ground = new T.Mesh(g, new T.MeshLambertMaterial({ map: this.gTex })); this.ground.receiveShadow = true; this.ground.frustumCulled = false;
+    this.ground = new T.Mesh(g, groundMat(this.gTex)); this.ground.receiveShadow = true; this.ground.frustumCulled = false;
     this.over = new T.Mesh(g, new T.MeshBasicMaterial({ map: this.oTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false })); this.over.frustumCulled = false; this.over.renderOrder = 3;
-    const wm = new T.MeshLambertMaterial({ color: '#3f97b8', transparent: true, opacity: 0.86 }); wm.onBeforeCompile = (s) => { s.uniforms.uTime = uni.time; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; uniform float uTime;').replace('#include <color_fragment>', '#include <color_fragment>\nfloat w = sin(vW.x*2.1+uTime)+sin(vW.y*2.7-uTime*0.8+vW.x)+sin((vW.x+vW.y)*4.3+uTime*1.4)*0.6; diffuseColor.rgb += smoothstep(1.7,2.5,w)*0.22 + w*0.012;'); };
+    const wm = waterMat(this.bed, SEA / HS);
     const wg = new T.PlaneGeometry(MAP, MAP); wg.rotateX(-Math.PI / 2); wg.translate(MAP / 2, SEA, MAP / 2); this.sea = new T.Mesh(wg, wm); this.sea.receiveShadow = true;
     this.skirt = new T.Mesh(new T.BufferGeometry(), new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }));
     this.roads = new T.Mesh(new T.BufferGeometry(), new T.MeshLambertMaterial({ map: roadAtlas(this.r), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); this.roads.receiveShadow = true; this.roads.frustumCulled = false;
-    this.bridges = this.inst(new T.BoxGeometry(1, 0.16, 1).translate(0, -0.09, 0), new T.MeshLambertMaterial({ color: '#c9c4b8' }), 3000);
-    const L = lit(); this.trees = [this.inst(conifer(), L, 16000), this.inst(leafy(), L, 16000)]; for (const t of this.trees) t.castShadow = true;
+    this.bridges = this.inst(new Kit().box(0, -0.13, 0, 1, 0.12, 1, '#fff').box(0, -1.6, 0, 0.26, 1.5, 0.26, '#fff').box(0, -0.2, 0, 0.6, 0.08, 0.6, '#fff').build(), new T.MeshLambertMaterial({ color: '#b9b3a6' }), 3000); this.bridges.castShadow = true;
+    const L = lit(); const F = lit({}, false, true); this.leaf = F; this.wood = [[conifer(mobile), leafy(mobile)], [conifer(true), leafy(true)]]; this.posts = this.inst(post(), L, 9000); this.posts.castShadow = true;
     this.blade = this.inst(blades(), L, 400); const A = lit({}, true); this.actors = [this.inst(walker(), A, 6000), this.inst(car(), A, 2500), this.inst(bus(), L, 1200)];
     for (let i = 0; i < NC * NC; i++) { const mesh = new T.Mesh(new T.BufferGeometry(), this.bMat); mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false; this.scene.add(mesh); this.chunks.push({ mesh, ids: [], from: [], smoke: [] }); }
     this.life = new Life(this, this.bMat, A); for (const a of this.actors) a.castShadow = true;
     const lg = new T.PlaneGeometry(1.9, 1.9); lg.rotateX(-Math.PI / 2); this.lamps = this.inst(lg, new T.MeshBasicMaterial({ map: glowTex(), transparent: true, depthWrite: false, blending: T.AdditiveBlending, color: '#ffb35c', opacity: 0, toneMapped: false }), 9000); this.lamps.renderOrder = 2;
     this.flames = this.inst(new T.ConeGeometry(0.2, 0.7, 6).translate(0, 0.35, 0), new T.MeshBasicMaterial({ color: '#ff8a2a', transparent: true, opacity: 0.9, toneMapped: false }), 300);
     this.smoke = this.inst(new T.IcosahedronGeometry(0.16, 1), new T.MeshLambertMaterial({ color: '#dfe3e6', transparent: true, opacity: 0.42, depthWrite: false }), 1200);
-    const rg = new T.BufferGeometry(), rp = new Float32Array(2400 * 3); for (let i = 0; i < 2400; i++) rp.set([hash(i) * 60 - 30, hash(i + 9999) * 26, hash(i + 5555) * 60 - 30], i * 3); rg.setAttribute('position', new T.BufferAttribute(rp, 3)); this.rain = new T.Points(rg, new T.PointsMaterial({ color: '#dcebf7', size: 2, sizeAttenuation: false, transparent: true, opacity: 0.6 })); this.rain.frustumCulled = false; this.rain.visible = false;
+    const rg = new T.BufferGeometry(), rp = new Float32Array(2400 * 3); for (let i = 0; i < 2400; i++) rp.set([hash(i) * 60 - 30, hash(i + 9999) * 26, hash(i + 5555) * 60 - 30], i * 3); rg.setAttribute('position', new T.BufferAttribute(rp, 3)); this.rain = new T.Points(rg, new T.PointsMaterial({ color: '#dcebf7', size: 2, sizeAttenuation: false, transparent: true, opacity: 0.6 })); this.rain.frustumCulled = false; (this.rain.material as T.Material).depthWrite = false; this.rain.visible = false;
     this.mark = new T.Mesh(new T.RingGeometry(0.16, 0.22, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#ffc933', depthTest: false, transparent: true, toneMapped: false })); this.mark.renderOrder = 9; this.mark.visible = false;
     this.scene.add(this.ground, this.over, this.sea, this.skirt, this.roads, this.rain, this.mark);
     addEventListener('resize', () => this.resize()); this.resize(); this.input();
@@ -87,41 +135,52 @@ export class View {
 
   // --- géométrie du sol -------------------------------------------------
   private heights() {
-    const c = this.corner, h = S.h; for (let y = 0; y < M1; y++) for (let x = 0; x < M1; x++) { let s = 0, n = 0; for (const [a, b] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) if (inMap(x + a, y + b)) { s += h[idx(x + a, y + b)]; n++; } c[y * M1 + x] = (s / n) * HS; }
-    const p = this.ground.geometry.attributes.position as T.BufferAttribute; for (let i = 0; i < c.length; i++) p.setY(i, c[i]); p.needsUpdate = true; this.ground.geometry.computeVertexNormals();
+    const c = this.corner, old = c.slice(), g0 = grade(S.h, S.road, S.at, MAP, WATER); for (let i = 0; i < c.length; i++) { c[i] = g0.ground[i] * HS; this.deck[i] = Math.max(g0.deck[i] * HS, SEA + 0.12); }
+    // Seuls les îlots dont le sol a bougé sont redessinés.
+    for (let y = 0; y < MAP; y += CH) for (let x = 0; x < MAP; x += CH) { let ch = false; for (let b = y; b <= y + CH && !ch; b++) for (let a = x; a <= x + CH; a++) if (Math.abs(old[b * M1 + a] - c[b * M1 + a]) > 0.004) { ch = true; break; } if (ch) this.stale.add((y / CH) * NC + x / CH); }
+    const p = this.ground.geometry.attributes.position as T.BufferAttribute; for (let i = 0; i < c.length; i++) p.setY(i, c[i]); p.needsUpdate = true;
+    // Chaque case est coupée selon sa diagonale la plus plate, et l'éclairage suit un relief adouci : pas d'éclats sur les pentes.
+    const ix = this.ground.geometry.index!, nn = this.ground.geometry.attributes.normal ?? new T.BufferAttribute(new Float32Array(M1 * M1 * 3), 3), bd = this.bed.image.data as Uint8Array, at = (x: number, y: number) => c[Math.min(MAP, Math.max(0, y)) * M1 + Math.min(MAP, Math.max(0, x))];
+    for (let i = 0; i < N; i++) { const a = cy(i) * M1 + cx(i), b = a + 1, e = a + M1, f = e + 1; (ix.array as Uint32Array).set(Math.abs(c[a] - c[f]) < Math.abs(c[b] - c[e]) ? [a, e, f, a, f, b] : [a, e, b, b, e, f], i * 6); } ix.needsUpdate = true;
+    for (let y = 0; y < M1; y++) for (let x = 0; x < M1; x++) { const i = y * M1 + x, dx = (at(x - 1, y) * 2 + at(x - 2, y) + at(x - 1, y - 1) + at(x - 1, y + 1) - at(x + 1, y) * 2 - at(x + 2, y) - at(x + 1, y - 1) - at(x + 1, y + 1)) / 12, dz = (at(x, y - 1) * 2 + at(x, y - 2) + at(x - 1, y - 1) + at(x + 1, y - 1) - at(x, y + 1) * 2 - at(x, y + 2) - at(x - 1, y + 1) - at(x + 1, y + 1)) / 12, l = Math.hypot(dx, 1, dz); nn.setXYZ(i, dx / l, 1 / l, dz / l); bd[i] = Math.min(255, (c[i] / HS) * 20); }
+    this.ground.geometry.setAttribute('normal', nn); nn.needsUpdate = true; this.bed.needsUpdate = true;
     // Tranche du plateau : la carte est une maquette posée sur la table du conseil.
     const P: number[] = [], C: number[] = [], bot = -2.2, side = (x0: number, z0: number, x1: number, z1: number) => { const a = Math.max(c[z0 * M1 + x0], SEA), b = Math.max(c[z1 * M1 + x1], SEA), put = (y0a: number, y0b: number, y1: number, col: string, col2: string) => { P.push(x0, y1, z0, x1, y1, z1, x0, y0a, z0, x0, y0a, z0, x1, y1, z1, x1, y0b, z1); const u = new T.Color(col2), v = new T.Color(col); for (const q of [u, u, v, v, u, v]) C.push(q.r, q.g, q.b); }; put(a, b, bot, '#a98a63', '#6f5a47'); };
     for (let i = 0; i < MAP; i++) { side(i, 0, i + 1, 0); side(i, MAP, i + 1, MAP); side(0, i, 0, i + 1); side(MAP, i, MAP, i + 1); }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); this.skirt.geometry.dispose(); this.skirt.geometry = g;
   }
-  yAt(x: number, z: number) { const X = Math.min(MAP - 0.001, Math.max(0, x)), Z = Math.min(MAP - 0.001, Math.max(0, z)), a = X | 0, b = Z | 0, u = X - a, v = Z - b, c = this.corner, i = b * M1 + a; return (c[i] * (1 - u) + c[i + 1] * u) * (1 - v) + (c[i + M1] * (1 - u) + c[i + M1 + 1] * u) * v; }
-  private yRoad(x: number, z: number) { return Math.max(this.yAt(x, z), SEA + 0.2) + 0.03; }
+  yAt(x: number, z: number, c = this.corner) { const X = Math.min(MAP - 0.001, Math.max(0, x)), Z = Math.min(MAP - 0.001, Math.max(0, z)), a = X | 0, b = Z | 0, u = X - a, v = Z - b, i = b * M1 + a; return (c[i] * (1 - u) + c[i + 1] * u) * (1 - v) + (c[i + M1] * (1 - u) + c[i + M1 + 1] * u) * v; }
+  private yRoad(x: number, z: number) { const i = idx(Math.min(MAP - 1, Math.max(0, x | 0)), Math.min(MAP - 1, Math.max(0, z | 0))); return (S.road[i] ? this.yAt(x, z, this.deck) : Math.max(this.yAt(x, z), SEA)) + 0.03; }
+  /** Empreinte d'une couche : évite de tout recalculer quand un message ne la concerne pas. */
+  private print(...l: ArrayLike<number>[]) { let s = 17; for (const a of l) for (let i = 0; i < N; i++) s = (Math.imul(s, 31) + a[i]) | 0; return s; }
   yBase(x: number, y: number, n: number) { let m = 0; for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) m = Math.max(m, this.corner[(y + b) * M1 + x + a]); return m + 0.01; }
 
   private paintGround() {
+    const tf = [[118, 124, 88], [112, 150, 66], [124, 146, 66], [122, 138, 72]][this.season] ?? [124, 146, 66]; uni.turf.value.setRGB(tf[0] / 255, tf[1] / 255, tf[2] / 255, T.SRGBColorSpace); uni.turfK.value = this.season === 0 || this.season === 3 ? 0.85 : 0.65; uni.snow.value = S.weather.kind === 'neige' ? 0.85 : this.season === 0 ? 0.12 : 0;
     const d = this.gTex.image.data as Uint8Array, snow = S.weather.kind === 'neige' ? 0.75 : this.season === 0 ? 0.28 : 0, W = MAP * 2;
-    const G = this.season === 3 ? [176, 172, 112] : this.season === 2 ? [166, 186, 118] : this.season === 0 ? [158, 170, 134] : [156, 190, 122];
+    const G = this.season === 3 ? [132, 146, 80] : this.season === 2 ? [128, 154, 78] : this.season === 0 ? [138, 142, 108] : [116, 158, 78];
+    const shore = new Uint8Array(N); for (let i = 0; i < N; i++) if (S.h[i] < WATER) for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (inMap(cx(i) + a, cy(i) + b)) shore[idx(cx(i) + a, cy(i) + b)] = 1; // le sable ne borde que l'eau
     for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
-      const i = idx(x >> 1, y >> 1), h = S.h[i], n = hash(x * 3.1 + y * 517.7) * 16 - 8 + Math.sin(x * 0.11) * 5 + Math.cos(y * 0.13 + x * 0.05) * 5; let r = G[0], g = G[1], b = G[2];
-      if (h < WATER) { r = 196 - (WATER - h) * 26; g = 184 - (WATER - h) * 18; b = 138; } else if (h === WATER) { r = 224; g = 208; b = 156; } else if (h > 9) { const t = Math.min(1, (h - 9) / 3); r += (158 - r) * t; g += (152 - g) * t; b += (140 - b) * t; } else { r -= (h - 5) * 3; g -= (h - 5) * 3; }
+      const i = idx(x >> 1, y >> 1), h = S.h[i], n = hash(x * 3.1 + y * 517.7) * 8 - 4; let r = G[0], g = G[1], b = G[2];
+      if (h < WATER) { r = 196 - (WATER - h) * 26; g = 184 - (WATER - h) * 18; b = 138; } else if (h === WATER && shore[i]) { r = 224; g = 208; b = 156; } else if (h > 9) { const t = Math.min(1, (h - 9) / 3); r += (158 - r) * t; g += (152 - g) * t; b += (140 - b) * t; } else { r -= (h - 5) * 3; g -= (h - 5) * 3; }
       if (S.scar[i]) { const q = (S.scar[i] / 255) * 0.75; r += (74 - r) * q; g += (64 - g) * q; b += (56 - b) * q; }
-      if (S.tree[i] && !S.road[i]) { r *= 0.86; g *= 0.91; b *= 0.82; } if (S.zone[i] && !S.at[i]) { r += (205 - r) * 0.45; g += (190 - g) * 0.45; b += (150 - b) * 0.45; }
+      if (S.tree[i] && !S.road[i]) { r *= 0.86; g *= 0.91; b *= 0.82; } if (S.zone[i] && !S.at[i]) { r += (182 - r) * 0.3; g += (160 - g) * 0.3; b += (118 - b) * 0.3; }
       if (h >= WATER && snow) { r += (244 - r) * snow; g += (248 - g) * snow; b += (252 - b) * snow; }
       const k = (y * W + x) * 4; d[k] = r + n; d[k + 1] = g + n; d[k + 2] = b + n; d[k + 3] = 255;
     }
     this.gTex.needsUpdate = true;
   }
   private buildRoads() {
-    const P: number[] = [], U: number[] = [], NN: number[] = [], c = this.corner, R = S.road; let br = 0, lp = 0; const f = SEA + 0.2;
+    const P: number[] = [], U: number[] = [], NN: number[] = [], c = this.deck, R = S.road; let br = 0, lp = 0;
     for (let i = 0; i < N; i++) {
       if (!R[i]) continue; const x = cx(i), y = cy(i), a = y * M1 + x, con = (X: number, Y: number) => !inMap(X, Y) || R[idx(X, Y)] > 0, m = (con(x, y - 1) ? 1 : 0) | (con(x + 1, y) ? 2 : 0) | (con(x, y + 1) ? 4 : 0) | (con(x - 1, y) ? 8 : 0);
-      const e = 0.022, h = [c[a], c[a + 1], c[a + M1], c[a + M1 + 1]].map((v) => Math.max(v, f) + e), u0 = ((m % 8) + 0.02) / 8, u1 = ((m % 8) + 0.98) / 8, r = (m >> 3) + (R[i] === 2 ? 2 : 0), v0 = 1 - (r + 0.02) / 4, v1 = 1 - (r + 0.98) / 4;
-      P.push(x, h[0], y, x, h[2], y + 1, x + 1, h[1], y, x + 1, h[1], y, x, h[2], y + 1, x + 1, h[3], y + 1); U.push(u0, v0, u0, v1, u1, v0, u1, v0, u0, v1, u1, v1); for (let k = 0; k < 6; k++) NN.push(0, 1, 0);
+      const e = 0.022, h = [c[a], c[a + 1], c[a + M1], c[a + M1 + 1]].map((v) => v + e), u0 = ((m % 8) + 0.02) / 8, u1 = ((m % 8) + 0.98) / 8, r = (m >> 3) + (R[i] === 2 ? 2 : 0), v0 = 1 - (r + 0.02) / 4, v1 = 1 - (r + 0.98) / 4;
+      P.push(x, h[0], y, x, h[2], y + 1, x + 1, h[1], y, x + 1, h[1], y, x, h[2], y + 1, x + 1, h[3], y + 1); U.push(u0, v0, u0, v1, u1, v0, u1, v0, u0, v1, u1, v1); { const sx = (h[0] + h[2] - h[1] - h[3]) / 2, sz = (h[0] + h[1] - h[2] - h[3]) / 2, l = Math.hypot(sx, 1, sz); for (let k = 0; k < 6; k++) NN.push(sx / l, 1 / l, sz / l); }
       if (S.h[i] < WATER && br < 3000) { this.m4.makeTranslation(x + 0.5, (h[0] + h[3]) / 2, y + 0.5); this.bridges.setMatrixAt(br++, this.m4); }
-      if ((x + y * 2) % 3 === 0 && lp < 9000) { this.m4.makeTranslation(x + 0.5, (h[0] + h[3]) / 2 + 0.02, y + 0.5); this.lamps.setMatrixAt(lp++, this.m4); }
+      if ((x + y * 2) % 3 === 0 && lp < 9000) { this.m4.makeTranslation(x + 0.5, (h[0] + h[3]) / 2 + 0.02, y + 0.5); this.lamps.setMatrixAt(lp, this.m4); this.m4.makeTranslation(x + 0.1, (h[0] + h[3]) / 2, y + 0.1); this.posts.setMatrixAt(lp++, this.m4); }
     }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setAttribute('normal', new T.Float32BufferAttribute(NN, 3)); this.roads.geometry.dispose(); this.roads.geometry = g;
-    this.bridges.count = br; this.bridges.instanceMatrix.needsUpdate = true; this.lamps.count = lp; this.lamps.instanceMatrix.needsUpdate = true;
+    this.bridges.count = br; this.bridges.instanceMatrix.needsUpdate = true; this.lamps.count = this.posts.count = lp; this.posts.instanceMatrix.needsUpdate = true; this.lamps.instanceMatrix.needsUpdate = true;
   }
   private buildBuildings() {
     const by = new Map<string, number[]>(); let nb = 0, nf = 0; this.smokers = [];
@@ -164,9 +223,12 @@ export class View {
   }
   private windmills: [number, number, number, number][] = []; private bMat = lit();
   private buildTrees() {
-    const n = [0, 0], leaf = this.season === 3 ? ['#d98a3a', '#c9682e', '#d9b045', '#8f9a45'] : this.season === 0 ? ['#a7a58c', '#9aa18a', '#b5b09a', '#8f9a80'] : this.season === 1 ? ['#7fb857', '#93c566', '#6fae52', '#e6b7c4'] : ['#5f9e48', '#6fae4d', '#528f46', '#7cb255'];
-    for (let i = 0; i < N; i++) { const t = S.tree[i]; if (!t || S.road[i] || S.at[i]) continue; const x = cx(i), y = cy(i); for (let k = 0; k < t; k++) { const h = hash(i * 7 + k * 31), a = x + 0.18 + hash(i + k * 101) * 0.64, b = y + 0.18 + hash(i * 3 + k * 77) * 0.64, kind = S.h[i] > 7 || h > 0.72 ? 0 : 1, sc = 0.75 + hash(i * 13 + k) * 0.75; if (n[kind] >= 16000) continue; this.m4.compose(this.v.set(a, this.yAt(a, b) - 0.02, b), this.q.setFromAxisAngle(this.up, h * 6), this.s3.setScalar(sc)); this.trees[kind].setMatrixAt(n[kind], this.m4); this.c.set(kind ? leaf[(h * 4) | 0] : ['#3f7a4c', '#4a8a55', '#356b45', '#55935a'][(hash(i + k) * 4) | 0]); if (S.weather.kind === 'neige') this.c.lerp(new T.Color('#fff'), 0.45); this.trees[kind].setColorAt(n[kind]++, this.c); } }
-    this.trees.forEach((m, k) => { m.count = n[k]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
+    const s = this.print(S.tree, S.road, S.at) + this.sig[0] + this.season * 7 + (S.weather.kind === 'neige' ? 3 : 0); if (s === this.sig[1]) return; this.sig[1] = s;
+    // Seize secteurs, chacun écarté du rendu quand il sort de l'image.
+    const G = 4, W = MAP / G, put: { m: T.Matrix4; c: T.Color }[][] = Array.from({ length: G * G * 2 }, () => []), leaf = this.season === 3 ? ['#b8762f', '#a4552a', '#bd9438', '#7f8a3f'] : this.season === 0 ? ['#a7a58c', '#9aa18a', '#b5b09a', '#8f9a80'] : this.season === 1 ? ['#7ba850', '#8cb35a', '#6b9c4a', '#dfb3bf'] : ['#5b8a40', '#6b9a46', '#4e7d3c', '#7a9f4c'];
+    for (let i = 0; i < N; i++) { const t = S.tree[i]; if (!t || S.road[i] || S.at[i]) continue; const x = cx(i), y = cy(i); for (let k = 0; k < t; k++) { const h = hash(i * 7 + k * 31), a = x + 0.18 + hash(i + k * 101) * 0.64, b = y + 0.18 + hash(i * 3 + k * 77) * 0.64, kind = S.h[i] > 7 || h > 0.72 ? 0 : 1, sc = 0.75 + hash(i * 13 + k) * 0.75; this.m4.compose(this.v.set(a, this.yAt(a, b) - 0.02, b), this.q.setFromAxisAngle(this.up, h * 6), this.s3.setScalar(sc)); this.c.set(kind ? leaf[(h * 4) | 0] : ['#3d6b45', '#467549', '#335c3e', '#527d4c'][(hash(i + k) * 4) | 0]); if (S.weather.kind === 'neige') this.c.lerp(new T.Color('#fff'), 0.45); put[(((y / W) | 0) * G + ((x / W) | 0)) * 2 + kind].push({ m: this.m4.clone(), c: this.c.clone() }); } }
+    for (const t of this.trees) { this.scene.remove(t); t.dispose(); } this.trees = [];
+    put.forEach((l, k) => { if (!l.length) return; const m = new T.InstancedMesh(this.wood[this.far ? 1 : 0][k % 2], this.leaf, l.length); l.forEach((o, i) => { m.setMatrixAt(i, o.m); m.setColorAt(i, o.c); }); m.userData.kind = k % 2; m.castShadow = m.receiveShadow = true; m.visible = !this.wasUnder; m.computeBoundingSphere(); this.scene.add(m); this.trees.push(m); });
   }
   /** Calque : zones, territoires, cartes de chaleur et aperçu de l'outil. */
   private paintOver() {
@@ -216,11 +278,11 @@ export class View {
     e.addEventListener('pointerdown', (v) => { e.setPointerCapture(v.pointerId); pts.set(v.pointerId, { x: v.clientX, y: v.clientY }); moved = 0; panning = !S.tool || v.button !== 0 || pts.size > 1; (document.activeElement as HTMLElement)?.blur?.(); if (pts.size > 1) { this.drag = null; start = -1; pinch = 0; this.dirty.over = true; } else if (!panning) { start = this.pick(v.clientX, v.clientY); this.hover = start; if (start >= 0) this.drag = { x: cx(start), y: cy(start) }; this.dirty.over = true; } });
     e.addEventListener('pointermove', (v) => {
       const p = pts.get(v.pointerId); if (!p) { if (S.tool) this.setHover(this.pick(v.clientX, v.clientY)); return; } const dx = v.clientX - p.x, dy = v.clientY - p.y; p.x = v.clientX; p.y = v.clientY; moved += Math.abs(dx) + Math.abs(dy);
-      if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) this.zoom = Math.min(130, Math.max(6, this.zoom * (pinch / d))); pinch = d; this.pan(dx / 2, dy / 2); } else if (panning) this.pan(dx, dy); else this.setHover(this.pick(v.clientX, v.clientY));
+      if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) this.zoom = Math.min(130, Math.max(3, this.zoom * (pinch / d))); pinch = d; this.pan(dx / 2, dy / 2); } else if (panning) this.pan(dx, dy); else this.setHover(this.pick(v.clientX, v.clientY));
     });
     const end = (v: PointerEvent) => { if (!pts.delete(v.pointerId)) return; if (pts.size) { panning = true; moved = 99; return; } if (v.type === 'pointerup') { if (!panning && S.tool && start >= 0 && this.hover >= 0) this.use(start, this.hover); else if (panning && moved < 8 && v.button === 0 && !S.tool) this.click(v.clientX, v.clientY); } start = -1; this.drag = null; pinch = 0; if (mobile) this.hover = -1; this.dirty.over = true; };
     e.addEventListener('pointerup', end); e.addEventListener('pointercancel', end);
-    e.addEventListener('wheel', (v) => { v.preventDefault(); this.zoom = Math.min(130, Math.max(6, this.zoom * Math.exp(v.deltaY * 0.0011))); }, { passive: false });
+    e.addEventListener('wheel', (v) => { v.preventDefault(); this.zoom = Math.min(130, Math.max(3, this.zoom * Math.exp(v.deltaY * 0.0011))); }, { passive: false });
     const typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? '');
     addEventListener('keydown', (v) => { if (typing() || v.ctrlKey || v.metaKey) return; const k = v.key.toLowerCase(); if (k === 'a' || k === 'q') { /* AZERTY et QWERTY : flèches recommandées */ } if (k === 'r') this.rotate(1); this.keys.add(k); }); addEventListener('keyup', (v) => this.keys.delete(v.key.toLowerCase())); addEventListener('blur', () => this.keys.clear());
   }
@@ -232,8 +294,8 @@ export class View {
     const n = [0, 0, 0]; this.mark.visible = false; const wide = this.zoom > 75;
     for (const tr of S.trips.values()) {
       const f = (t - tr.s) / tr.d; if (f < 0 || f >= 1) { if (f >= 1.5) S.trips.delete(tr.i); continue; } if ((wide && tr.m === 0) || (tr.m === 2 && tr.i % 9 && S.agent?.id !== tr.i)) continue; // un bus dessiné pour neuf passagers
-      const p = this.along(tr, f), k = tr.m; if (n[k] >= this.actors[k].instanceMatrix.count) continue; const side = k === 0 ? 0.4 : 0.14, x = p.x + Math.cos(p.a) * -side, z = p.z + Math.sin(p.a) * side, y = this.yRoad(p.x, p.z), big = k === 0 ? Math.max(1, Math.min(1.7, this.zoom / 16)) : Math.max(1, Math.min(1.5, this.zoom / 26));
-      this.m4.compose(this.v.set(x, y + (k === 0 ? Math.abs(Math.sin(t * 9 + tr.i)) * 0.015 : 0), z), this.q.setFromAxisAngle(this.up, p.a), this.s3.setScalar(big)); this.actors[k].setMatrixAt(n[k], this.m4); this.c.setHSL(hash(tr.i), k === 0 ? 0.6 : 0.45, k === 0 ? 0.55 : 0.62); if (k === 1 && hash(tr.i + 5) < 0.4) this.c.set('#f2f4f5'); if (k === 2) this.c.set('#fff'); this.actors[k].setColorAt(n[k], this.c); this.actorIds[k][n[k]++] = tr.i;
+      const p = this.along(tr, f), k = tr.m; if (n[k] >= this.actors[k].instanceMatrix.count) continue; const side = k === 0 ? 0.4 : 0.14, x = p.x + Math.cos(p.a) * -side, z = p.z + Math.sin(p.a) * side, y = this.yRoad(p.x, p.z), big = k === 0 ? Math.max(1, Math.min(1.7, this.zoom / 13)) : Math.max(1, Math.min(1.5, this.zoom / 26));
+      this.m4.compose(this.v.set(x, y, z), this.q.setFromAxisAngle(this.up, p.a), this.s3.set(big, k === 0 ? big * 1.02 : big, big)); this.actors[k].setMatrixAt(n[k], this.m4); this.c.setHSL(hash(tr.i), k === 0 ? 0.25 + hash(tr.i + 9) * 0.4 : 0.4, k === 0 ? 0.3 + hash(tr.i + 4) * 0.35 : 0.5); if (k === 1 && hash(tr.i + 5) < 0.4) this.c.set('#f2f4f5'); if (k === 2) this.c.set('#fff'); this.actors[k].setColorAt(n[k], this.c); this.actorIds[k][n[k]++] = tr.i;
       if (S.follow === tr.i || S.agent?.id === tr.i) { this.mark.position.set(x, y + 0.03, z); this.mark.scale.setScalar(1 + Math.sin(performance.now() / 180) * 0.15 + this.zoom / 40); this.mark.visible = true; if (S.follow === tr.i) this.target.lerp(this.v.set(x, 1, z), 0.12); }
     }
     this.crowd(n, performance.now() / 1000, wide);
@@ -241,67 +303,77 @@ export class View {
   }
   /** Ceux qui sont arrivés : au parc, en terrasse, à la manifestation, dans la cour de l'école. */
   private crowd(n: number[], sec: number, wide: boolean) {
-    const signs: [number, number, number, number][] = [], l = S.crowd, big = Math.max(1, Math.min(1.7, this.zoom / 16)), R = this.zoom * 1.5; if (wide || this.wasUnder) { this.life.signs(signs); return; }
+    const signs: [number, number, number, number][] = [], l = S.crowd, big = Math.max(1, Math.min(1.7, this.zoom / 13)), R = this.zoom * 1.5; if (wide || this.wasUnder) { this.life.signs(signs); return; }
     for (let i = 0; i < l.length && n[0] < 5900; i += 3) {
       const id = l[i], b = S.buildings.get(l[i + 1]), act = l[i + 2]; if (!b || S.trips.has(id) || Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R) continue;
       const k = BUILDINGS[b.type].size, rot = this.facing(b), c = Math.cos(rot), s = Math.sin(rot), r1 = hash(id), r2 = hash(id * 1.7 + 3), open = b.type === 'park' || b.type === 'stadium' || b.type === 'hall', sp = act === 7 ? 6 : act === 1 ? 0.5 : 0.22, wob = Math.sin(sec * sp + id), wob2 = Math.cos(sec * sp * 0.7 + id * 2);
       let x: number, z: number; if (b.type === 'park') { x = (r1 - 0.5) * 0.7 + wob * 0.12; z = (r2 - 0.5) * 0.7 + wob2 * 0.12; } else if (b.type === 'stadium') { const a = r1 * 6.28; x = Math.sin(a) * (0.4 * r2) + wob * 0.1; z = Math.cos(a) * 0.3 * r2 + wob2 * 0.08; } else if (act === 8) { x = (r1 - 0.5) * k * 0.84 + wob * 0.16; z = k * (0.08 + r2 * 0.38) + wob2 * 0.14; } else if (act === 1) { x = (r1 - 0.5) * 1.8; z = k / 2 + 0.05 + r2 * 0.75; } else { x = (r1 - 0.5) * k * 0.86 + wob * 0.1; z = k / 2 - 0.07 + r2 * 0.1; }
       const X = b.x + k / 2 + x * c + z * s, Z = b.y + k / 2 - x * s + z * c, y = open && act !== 1 ? this.yBase(b.x, b.y, k) + 0.03 : Math.max(this.yBase(b.x, b.y, k) + 0.01, this.yRoad(X, Z) - 0.02), dir = act === 1 ? rot + Math.PI : Math.atan2(Math.cos(sec * sp + id), -Math.sin(sec * sp * 0.7 + id * 2)) + rot;
-      this.m4.compose(this.v.set(X, y + (act === 1 || act === 7 ? Math.abs(Math.sin(sec * 5 + id)) * 0.025 : 0), Z), this.q.setFromAxisAngle(this.up, dir), this.s3.setScalar(big)); this.actors[0].setMatrixAt(n[0], this.m4); this.c.setHSL(hash(id), 0.6, 0.55); if (act === 6) this.c.set('#23252b'); this.actors[0].setColorAt(n[0], this.c); this.actorIds[0][n[0]++] = id; if (act === 1 && id % 2 && signs.length < 300) signs.push([X, y, Z, rot]);
+      this.m4.compose(this.v.set(X, y + (act === 1 || act === 7 ? Math.abs(Math.sin(sec * 5 + id)) * 0.025 : 0), Z), this.q.setFromAxisAngle(this.up, dir), this.s3.set(big, act === 8 || act === 7 ? big * 1.02 : big, big)); this.actors[0].setMatrixAt(n[0], this.m4); this.c.setHSL(hash(id), 0.25 + hash(id + 9) * 0.4, 0.3 + hash(id + 4) * 0.35); if (act === 6) this.c.set('#23252b'); this.actors[0].setColorAt(n[0], this.c); this.actorIds[0][n[0]++] = id; if (act === 1 && id % 2 && signs.length < 300) signs.push([X, y, Z, rot]);
       if (S.follow === id || S.agent?.id === id) { this.mark.position.set(X, y + 0.03, Z); this.mark.scale.setScalar(1 + this.zoom / 40); this.mark.visible = true; }
     }
     this.life.signs(signs);
   }
   /** Le sol devient transparent : on voit réseaux, caves, abris et galeries. */
   private under(on: boolean) {
-    this.wasUnder = on; const g = this.ground.material as T.MeshLambertMaterial; g.transparent = on; g.opacity = on ? 0.16 : 1; g.depthWrite = !on; g.needsUpdate = true; this.skirt.visible = this.sea.visible = this.roads.visible = this.bridges.visible = !on; for (const t of this.trees) t.visible = !on; for (const c of this.chunks) c.mesh.visible = !on && c.ids.length > 0; for (const q of this.groups.values()) q.mesh.visible = !on; this.blade.visible = this.smoke.visible = !on; for (const a of this.actors) a.visible = !on; this.life.underground(on);
+    this.wasUnder = on; const g = this.ground.material as T.MeshLambertMaterial; g.transparent = on; g.opacity = on ? 0.16 : 1; g.depthWrite = !on; g.needsUpdate = true; this.skirt.visible = this.sea.visible = this.roads.visible = this.bridges.visible = !on; for (const t of this.trees) t.visible = !on; for (const c of this.chunks) c.mesh.visible = !on && c.ids.length > 0; for (const q of this.groups.values()) q.mesh.visible = !on; this.blade.visible = this.smoke.visible = this.posts.visible = !on; for (const a of this.actors) a.visible = !on; this.life.underground(on);
   }
   get below() { return this.wasUnder; }
   private along(t: TripDTO, f: number) { const p = t.p; let L = 0; for (let i = 1; i < p.length; i++) L += Math.abs(cx(p[i]) - cx(p[i - 1])) + Math.abs(cy(p[i]) - cy(p[i - 1])); let d = f * L; for (let i = 1; i < p.length; i++) { const ax = cx(p[i - 1]), ay = cy(p[i - 1]), dx = cx(p[i]) - ax, dy = cy(p[i]) - ay, l = Math.abs(dx) + Math.abs(dy); if (d <= l || i === p.length - 1) { const u = l ? Math.min(1, d / l) : 0; return { x: ax + dx * u + 0.5, z: ay + dy * u + 0.5, a: Math.atan2(dx, dy) }; } d -= l; } return { x: cx(p[0]) + 0.5, z: cy(p[0]) + 0.5, a: 0 }; }
 
   private frame(ms: number) {
+    this.r.info.autoReset = false; this.r.info.reset(); const cpu = performance.now();
     const live = S.status === 'live', D = this.dirty, t = now(), cal = calendar(t), sec = ms / 1000; uni.time.value = sec; this.r.shadowMap.enabled = S.opts.shadows; this.sun.castShadow = S.opts.shadows;
     if (live) {
       const se = cal.season * 10 + (S.weather.kind === 'neige' ? 1 : 0); if (se !== this.season * 10 + this.wasSnow) { this.season = cal.season; this.wasSnow = se % 10; D.ground = D.tree = true; }
-      if (D.h) { this.heights(); D.h = false; } if (D.ground && this.frames % 6 === 0) { this.paintGround(); D.ground = false; } if (D.road) { this.buildRoads(); this.life.buildWalls(); if (this.wasUnder) this.life.underground(true); D.road = false; } if ((S.layerId === 'sousol') !== this.wasUnder) this.under(!this.wasUnder); if (this.stale.size) { let k = 0; const c = this.stale.size > 40 ? 12 : 4; for (const q of this.stale) { this.stale.delete(q); this.buildChunk(q); D.b = true; if (++k >= c) break; } } if (D.b) { this.buildBuildings(); D.b = false; } if (D.tree && this.frames % 6 === 0) { this.buildTrees(); D.tree = false; } if (D.over && ms - this.lastOver > 30) { this.paintOver(); D.over = false; this.lastOver = ms; }
+      if (D.h) { const s = this.print(S.h, S.road, S.at); if (s !== this.sig[0]) { this.sig[0] = s; this.heights(); D.tree = D.b = true; } D.h = false; } if (D.ground && this.frames % 6 === 0) { this.paintGround(); D.ground = false; } if (D.road) { this.buildRoads(); this.life.buildWalls(); if (this.wasUnder) this.life.underground(true); D.road = false; } if ((S.layerId === 'sousol') !== this.wasUnder) this.under(!this.wasUnder); if (this.stale.size) { let k = 0; const c = this.stale.size > 40 ? 12 : 4; for (const q of this.stale) { this.stale.delete(q); this.buildChunk(q); D.b = true; if (++k >= c) break; } } if (D.b) { this.buildBuildings(); D.b = false; } if (D.tree && this.frames % 6 === 0) { this.buildTrees(); D.tree = false; } if (D.over && ms - this.lastOver > 30) { this.paintOver(); D.over = false; this.lastOver = ms; }
       this.moveActors(t); this.life.update(sec, uni.night.value); if (this.frames % 900 === 0) { let any = false; for (let i = 0; i < N; i++) if (S.scar[i]) { S.scar[i] -= Math.min(S.scar[i], 6); any = true; } if (any) D.ground = true; }
     } else { this.yaw += 0.0006; this.yawTo = this.yaw; }
     // Caméra
-    const k = this.keys, sp = 9; if (k.has('arrowleft')) this.pan(sp, 0); if (k.has('arrowright')) this.pan(-sp, 0); if (k.has('arrowup')) this.pan(0, sp); if (k.has('arrowdown')) this.pan(0, -sp); if (k.has('+') || k.has('=')) this.zoom = Math.max(6, this.zoom * 0.98); if (k.has('-')) this.zoom = Math.min(130, this.zoom * 1.02);
-    this.yaw += (this.yawTo - this.yaw) * 0.14; const a = innerWidth / innerHeight, z = this.zoom / 2; this.cam.left = -z * a; this.cam.right = z * a; this.cam.top = z; this.cam.bottom = -z; this.cam.position.set(this.target.x + Math.sin(this.yaw) * 130, 100, this.target.z + Math.cos(this.yaw) * 130); this.cam.lookAt(this.target.x, 0, this.target.z); this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
+    const k = this.keys, sp = 9; if (k.has('arrowleft')) this.pan(sp, 0); if (k.has('arrowright')) this.pan(-sp, 0); if (k.has('arrowup')) this.pan(0, sp); if (k.has('arrowdown')) this.pan(0, -sp); if (k.has('+') || k.has('=')) this.zoom = Math.max(3, this.zoom * 0.98); if (k.has('-')) this.zoom = Math.min(130, this.zoom * 1.02);
+    this.yaw += (this.yawTo - this.yaw) * 0.14; const a = innerWidth / innerHeight, z = this.zoom / 2; this.cam.left = -z * a; this.cam.right = z * a; this.cam.top = z; this.cam.bottom = -z; const gy = Math.max(SEA, this.yAt(this.target.x, this.target.z)); this.lift += (gy - this.lift) * (Math.abs(gy - this.lift) > 4 ? 1 : 0.12); this.cam.position.set(this.target.x + Math.sin(this.yaw) * 130, this.lift + 100, this.target.z + Math.cos(this.yaw) * 130); this.cam.lookAt(this.target.x, this.lift, this.target.z); this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
     if (this.life.shake > 0.01 && !matchMedia('(prefers-reduced-motion: reduce)').matches) { this.cam.position.x += (Math.random() - 0.5) * this.life.shake; this.cam.position.y += (Math.random() - 0.5) * this.life.shake; this.cam.updateMatrixWorld(); }
     // Lumière : au-delà de x4 on fige une fin d'après-midi pour éviter le stroboscope.
-    const cyc = S.opts.dayNight && !S.lapse && (S.ms === 0 || S.ms > 140), h = cyc ? cal.hour : 15.5, el = Math.sin(((h - 5.5) / 15) * Math.PI), day = Math.min(1, Math.max(0, el * 2.6 + 0.25)), dusk = Math.max(0, 1 - Math.abs(el - 0.08) * 4), W = S.weather.kind, dim = W === 'orage' ? 0.5 : W === 'pluie' ? 0.68 : W === 'nuageux' || W === 'neige' || W === 'brouillard' ? 0.8 : 1;
+    const cyc = S.opts.dayNight && !S.lapse && (S.ms === 0 || S.ms > 140), h = cyc ? cal.hour : 15.5, el = Math.sin(((h - 5.5) / 15) * Math.PI), day = Math.min(1, Math.max(0, el * 2.6 + 0.25)), dusk = Math.max(0, 1 - Math.abs(el - 0.08) * 4), W = S.weather.kind, dim = W === 'orage' ? 0.62 : W === 'pluie' ? 0.78 : W === 'nuageux' || W === 'neige' || W === 'brouillard' ? 0.88 : 1;
     uni.awake.value = h >= 17 && h < 23 ? 0.72 : h >= 5.5 && h < 9 ? 0.55 : 0.2;
-    uni.night.value += (1 - day - uni.night.value) * 0.08; const nt = uni.night.value, ang = ((h - 12) / 12) * 1.7 + 0.7; this.sun.position.set(this.target.x + Math.sin(ang) * 45, 26 + Math.max(0.1, el) * 45, this.target.z + Math.cos(ang) * 30 + 12); this.sun.target.position.copy(this.target);
-    this.sun.color.set('#fff3dc').lerp(this.c.set('#ff9a55'), dusk * 0.6).lerp(this.c.set('#7d9be0'), nt); this.sun.intensity = (3.0 - nt * 2.1) * dim; this.hemi.color.set('#dcecff').lerp(this.c.set('#4a62a8'), nt); this.hemi.groundColor.set('#a9b08a').lerp(this.c.set('#2c3560'), nt); this.hemi.intensity = 1.75 - nt * 0.5;
+    uni.night.value += (1 - day - uni.night.value) * 0.08; const nt = uni.night.value, az = this.yaw - 1.12 + ((Math.min(20, Math.max(6, h)) - 13) / 8) * 0.5, alt = 0.3 + Math.max(0.05, el) * 0.5;
+    // Le soleil reste sur le côté gauche de l'image : une façade éclairée, une dans l'ombre, et des ombres au sol toujours visibles.
+    uni.sun.value.set(Math.sin(az) * Math.cos(alt), Math.sin(alt), Math.cos(az) * Math.cos(alt)); uni.eye.value.set(Math.sin(this.yaw) * 130, 100, Math.cos(this.yaw) * 130).normalize(); this.sun.position.copy(this.target).addScaledVector(uni.sun.value, 90); this.sun.target.position.copy(this.target);
+    this.sun.color.set('#ffecc8').lerp(this.c.set('#ff9a55'), dusk * 0.6).lerp(this.c.set('#7d9be0'), nt); this.sun.intensity = (3.9 - nt * 3.0) * dim; uni.sunC.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.4); this.hemi.color.set('#ccdcf2').lerp(this.c.set('#4a62a8'), nt); this.hemi.groundColor.set('#8d8468').lerp(this.c.set('#2c3560'), nt); this.hemi.intensity = 1.55 + (1 - dim) * 0.9 - nt * 0.45;
     this.c.set(W === 'orage' || W === 'pluie' ? '#8fa3b0' : W === 'brouillard' || W === 'neige' ? '#c9d3d9' : W === 'canicule' ? '#e9d9b0' : '#a9cbe0').lerp(new T.Color('#e8a98a'), dusk * 0.35 * (1 - nt)).lerp(new T.Color('#141d3d'), nt * 0.92); this.scene.background = this.bg.copy(this.c); (this.lamps.material as T.MeshBasicMaterial).opacity = nt * 0.42; this.lamps.visible = nt > 0.03;
-    const sc = this.sun.shadow.camera, q = Math.min(60, this.zoom * Math.max(1, a) * 0.72 + 4); sc.left = -q; sc.right = q; sc.top = q; sc.bottom = -q; sc.near = 1; sc.far = 190; sc.updateProjectionMatrix();
+    const sc = this.sun.shadow.camera, q = Math.min(100, this.zoom * Math.max(1, a) * 0.72 + 4); sc.left = -q; sc.right = q; sc.top = q; sc.bottom = -q; sc.near = 1; sc.far = 260; sc.updateProjectionMatrix();
     // Effets
     for (let i = 0; i < this.windmills.length; i++) { const [x, y, zz, r] = this.windmills[i]; this.m4.compose(this.v.set(x + Math.sin(r) * 0.14, y, zz + Math.cos(r) * 0.14), this.q.setFromEuler(new T.Euler(0, r, sec * (0.6 + S.weather.wind * 2.4) + i)), this.s3.setScalar(1)); this.blade.setMatrixAt(i, this.m4); } this.blade.instanceMatrix.needsUpdate = true;
     let ns = 0; if (this.zoom < 70) for (let i = 0; i < this.smokers.length; i++) for (let j = 0; j < 5; j++) { const f = (sec * 0.16 + j / 5 + hash(i)) % 1, o = this.smokers[i]; this.m4.compose(this.v.set(o.x + f * (0.5 + S.weather.wind), o.y + f * 1.3, o.z + f * 0.3), this.q.identity(), this.s3.setScalar(0.4 + f * 1.8 * (1 - f * 0.3))); this.smoke.setMatrixAt(ns++, this.m4); } this.smoke.count = ns; this.smoke.instanceMatrix.needsUpdate = true;
     this.flames.scale.set(1, 1 + Math.sin(sec * 14) * 0.06, 1);
     this.rain.visible = live && (W === 'pluie' || W === 'orage' || W === 'neige') && this.zoom < 80; if (this.rain.visible) { const p = this.rain.geometry.attributes.position as T.BufferAttribute, v = W === 'neige' ? 0.05 : 0.55; for (let i = 0; i < p.count; i++) { let y = p.getY(i) - v * (0.7 + hash(i) * 0.6); if (y < 0) y += 26; p.setY(i, y); if (W === 'neige') p.setX(i, ((p.getX(i) + 30 + Math.sin(sec + i) * 0.02) % 60) - 30); } p.needsUpdate = true; this.rain.position.set(this.target.x, 0, this.target.z); (this.rain.material as T.PointsMaterial).size = W === 'neige' ? 4 : 2; }
-    this.r.render(this.scene, this.cam); this.frames++; if (live) this.placeLabels();
+    // Ombres recalculées une image sur trois, et à chaque mouvement de caméra. Au loin, arbres simplifiés.
+    const cam = this.target.x * 7 + this.target.z * 13 + this.zoom * 31 + this.yaw * 101; if (this.frames % 3 === 0 || Math.abs(cam - this.seen) > 1e-3) this.r.shadowMap.needsUpdate = true; this.seen = cam;
+    if (this.zoom > 42 !== this.far) { this.far = !this.far; for (const t of this.trees) t.geometry = this.wood[this.far ? 1 : 0][t.userData.kind]; }
+    if (S.opts.fine && !this.tired && !this.wasUnder) this.finish.render(this.scene, this.cam, W === 'clair' || W === 'canicule' ? 0.13 * day : 0.2 * day); else this.r.render(this.scene, this.cam); this.posts.visible = this.zoom < 45 && !this.wasUnder; this.frames++; if (live) this.placeLabels(); this.cost.calls = this.r.info.render.calls; this.cost.tris = this.r.info.render.triangles; this.cost.cpu += (performance.now() - cpu - this.cost.cpu) * 0.1;
     // Adaptation : si l'appareil peine, on réduit la définition avant tout.
-    if (this.frames % 60 === 0) { const f = 60000 / (ms - this.slowT); this.fps = f; this.slowT = ms; if (f < 24 && this.r.getPixelRatio() > 1 && document.visibilityState === 'visible') { this.r.setPixelRatio(Math.max(1, this.r.getPixelRatio() - 0.5)); this.resize(); } }
+    if (this.frames % 60 === 0) { const f = 60000 / (ms - this.slowT); this.fps = f; this.slowT = ms; if (f < 24 && !this.hold && this.frames > 200 && S.opts.fine && !this.tired && document.visibilityState === 'visible') this.tired = true; else if (f < 24 && !this.hold && this.r.getPixelRatio() > 1 && document.visibilityState === 'visible') { this.r.setPixelRatio(Math.max(1, this.r.getPixelRatio() - 0.5)); this.resize(); } }
   }
   labels: (HTMLElement | null)[] = [];
   private placeLabels() { for (const c of S.cities) { const e = this.labels[c.id]; if (!e) continue; const on = this.zoom > 48; e.style.visibility = on ? 'visible' : 'hidden'; if (!on) continue; this.v.set(c.x + 2, 6, c.y + 2).project(this.cam); e.style.transform = `translate(${((this.v.x + 1) / 2) * innerWidth}px, ${((1 - this.v.y) / 2) * innerHeight}px) translate(-50%, -100%)`; } }
+  /** Coût de la dernière image : appels de dessin, triangles, millisecondes de processeur. */
+  cost = { calls: 0, tris: 0, cpu: 0 };
   fps = 60; private bg = new T.Color(); private wasSnow = 0;
 }
 
 /** Atlas de 32 tuiles : 16 raccordements pour la rue, 16 pour l'avenue. */
 function roadAtlas(r: T.WebGLRenderer) {
-  const s = 128, c = document.createElement('canvas'); c.width = s * 8; c.height = s * 4; const g = c.getContext('2d')!;
+  const s = 128, c = document.createElement('canvas'); c.width = s * 16; c.height = s * 8; const g = c.getContext('2d')!; g.scale(2, 2);
   for (let lv = 0; lv < 2; lv++) for (let m = 0; m < 16; m++) {
     g.save(); g.translate((m % 8) * s, ((m >> 3) + lv * 2) * s); g.beginPath(); g.rect(0, 0, s, s); g.clip(); g.fillStyle = lv ? '#cfcabd' : '#c4c1b6'; g.fillRect(0, 0, s, s); g.strokeStyle = 'rgba(0,0,0,.06)'; g.lineWidth = 1; for (let i = 0; i < s; i += 12) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, s); g.moveTo(0, i); g.lineTo(s, i); g.stroke(); }
-    const w = lv ? 86 : 66, a = (s - w) / 2; g.fillStyle = lv ? '#565c63' : '#666b70'; g.beginPath(); g.roundRect(a, a, w, w, 10); g.fill(); if (m & 1) g.fillRect(a, 0, w, s / 2); if (m & 4) g.fillRect(a, s / 2, w, s / 2); if (m & 8) g.fillRect(0, a, s / 2, w); if (m & 2) g.fillRect(s / 2, a, s / 2, w);
+    const w = lv ? 86 : 66, a = (s - w) / 2; g.fillStyle = '#8f8b80'; for (const e of [1.6]) { g.beginPath(); g.roundRect(a - e, a - e, w + e * 2, w + e * 2, 10); g.fill(); if (m & 1) g.fillRect(a - e, 0, w + e * 2, s / 2); if (m & 4) g.fillRect(a - e, s / 2, w + e * 2, s / 2); if (m & 8) g.fillRect(0, a - e, s / 2, w + e * 2); if (m & 2) g.fillRect(s / 2, a - e, s / 2, w + e * 2); } g.fillStyle = lv ? '#53565a' : '#606266'; g.beginPath(); g.roundRect(a, a, w, w, 10); g.fill(); if (m & 1) g.fillRect(a, 0, w, s / 2); if (m & 4) g.fillRect(a, s / 2, w, s / 2); if (m & 8) g.fillRect(0, a, s / 2, w); if (m & 2) g.fillRect(s / 2, a, s / 2, w);
+    const bend = ({ 3: [s, 0], 6: [s, s], 12: [0, s], 9: [0, 0] } as Record<number, number[]>)[m]; if (bend) { g.fillStyle = lv ? '#cfcabd' : '#c4c1b6'; g.fillRect(0, 0, s, s); for (const [W, C] of [[w + 3.2, '#8f8b80'], [w, lv ? '#53565a' : '#606266']] as [number, string][]) { g.strokeStyle = C; g.lineWidth = W; g.beginPath(); g.arc(bend[0], bend[1], s / 2, 0, 7); g.stroke(); } }
     const n = [1, 2, 4, 8].filter((b) => m & b).length; g.strokeStyle = lv ? '#f5cf57' : 'rgba(255,255,255,.75)'; g.lineWidth = lv ? 3 : 2.5; g.setLineDash(lv ? [] : [12, 9]);
-    const line = (x0: number, y0: number, x1: number, y1: number) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }, in0 = n > 2 ? a - 12 : s / 2; if (m & 1) line(s / 2, 0, s / 2, in0); if (m & 4) line(s / 2, s, s / 2, s - in0); if (m & 8) line(0, s / 2, in0, s / 2); if (m & 2) line(s, s / 2, s - in0, s / 2);
+    const line = (x0: number, y0: number, x1: number, y1: number) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }, in0 = n > 2 ? a - 12 : s / 2; if (bend) { g.beginPath(); g.arc(bend[0], bend[1], s / 2, 0, 7); g.stroke(); } else { if (m & 1) line(s / 2, 0, s / 2, in0); if (m & 4) line(s / 2, s, s / 2, s - in0); if (m & 8) line(0, s / 2, in0, s / 2); if (m & 2) line(s, s / 2, s - in0, s / 2); }
     g.setLineDash([]); if (n > 2) { g.fillStyle = 'rgba(255,255,255,.82)'; for (let i = a + 5; i < a + w - 6; i += 12) { if (m & 1) g.fillRect(i, a - 14, 6, 11); if (m & 4) g.fillRect(i, s - a + 3, 6, 11); if (m & 8) g.fillRect(a - 14, i, 11, 6); if (m & 2) g.fillRect(s - a + 3, i, 11, 6); } }
     if (lv && n <= 2) { g.fillStyle = '#6fa052'; for (const [x, y] of [[8, 8], [s - 18, 8], [8, s - 18], [s - 18, s - 18]]) { g.beginPath(); g.arc(x + 5, y + 5, 7, 0, 7); g.fill(); } } g.restore();
   }
+  const im = g.getImageData(0, 0, c.width, c.height), D = im.data; for (let i = 0; i < D.length; i += 4) { const n = (hash(i * 0.37) - 0.5) * 13 + Math.sin(i * 0.0007) * 2; D[i] += n; D[i + 1] += n; D[i + 2] += n; } g.putImageData(im, 0, 0);
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = Math.min(8, r.capabilities.getMaxAnisotropy()); return t;
 }
 function glowTex() { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!, r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.4, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); }
