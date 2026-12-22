@@ -3,6 +3,7 @@ import { type Command, cx, cy, idx, inMap, MAP, type Power, type Weather } from 
 import { apply, no, ok, type Result } from './commands.ts';
 import { addHerd } from './fauna.ts';
 import { cityNear, douse, ignite, igniteTree, quake } from './hazards.ts';
+import { impose } from './nature.ts';
 import { clamp } from './rng.ts';
 import { speciesAt } from './terrain.ts';
 import { isWildGround } from './works.ts';
@@ -10,6 +11,7 @@ import type { City, World } from './world.ts';
 
 const ALLOWED = new Set<Command['k']>([
   'road',
+  'rail',
   'zone',
   'build',
   'bulldoze',
@@ -47,7 +49,7 @@ export function godApply(w: World, home: City, cmd: Command): Result {
   }
   if (!c?.founded) return no('Aucune ville ici');
   // Free land joins the city on the way.
-  if (cmd.k !== 'road' && cmd.k !== 'bulldoze')
+  if (cmd.k !== 'road' && cmd.k !== 'rail' && cmd.k !== 'bulldoze')
     for (const i of cells)
       if (!w.owner[i]) {
         w.owner[i] = c.id + 1;
@@ -69,7 +71,7 @@ export function miracle(w: World, power: Power, x: number, y: number): Result {
     i = idx(x, y),
     sky = SKIES[power];
   if (sky) {
-    Object.assign(w.weather, { kind: sky, until: w.tick + 100, wind: sky === 'storm' ? 0.95 : 0.3 });
+    impose(w, sky, 100);
     return ok('Le ciel obéit');
   }
   switch (power) {
@@ -106,8 +108,7 @@ export function miracle(w: World, power: Power, x: number, y: number): Result {
     case 'flood':
       w.wet = 100;
       w.flood = Math.min(2, w.flood + 0.7);
-      w.weather.kind = 'rain';
-      w.weather.until = w.tick + 200;
+      impose(w, 'rain', 200);
       return ok('Les rivières gonflent');
     case 'calm':
       for (const j of [...w.flames]) douse(w, j);

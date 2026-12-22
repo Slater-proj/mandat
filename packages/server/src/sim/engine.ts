@@ -17,10 +17,12 @@ import { weatherHourly } from './nature.ts';
 import { makeAgent } from './people.ts';
 import { install, newDeputy, personaOf, politicsDaily } from './politics.ts';
 import { progressDaily } from './progress.ts';
+import { feteDaily, feteHourly } from './sky.ts';
+import { refreshLines, transportDaily } from './transport.ts';
 import { treatiesDaily } from './treaties.ts';
 import { warDaily, warTick } from './war.ts';
 import { derelictDaily, marketDaily } from './works.ts';
-import { type City, cityV2, cityV3, World } from './world.ts';
+import { type City, cityV2, cityV3, cityV4, World } from './world.ts';
 
 const NAMES = [
   'Valmont',
@@ -123,6 +125,7 @@ export function createWorld(seed: number): World {
       axis: { bx: r.int(6, 8), by: r.pick([3, 3, 4]) },
       ...cityV2(w.sites.length, i),
       ...cityV3(),
+      ...cityV4(),
     };
     {
       const q = c.persona;
@@ -189,7 +192,10 @@ export function found(w: World, c: City, name: string, player = 0) {
 
 export function step(w: World, o: EngineOpts) {
   w.tick++;
-  if (w.tick % TICKS_PER_HOUR === 0) weatherHourly(w);
+  if (w.tick % TICKS_PER_HOUR === 0) {
+    weatherHourly(w);
+    feteHourly(w);
+  }
   for (const a of w.agents.values())
     if (a.next <= w.tick) {
       const t = w.trips.get(a.id);
@@ -200,7 +206,10 @@ export function step(w: World, o: EngineOpts) {
   warTick(w);
   faunaTick(w);
   hazardsTick(w);
-  if (w.tick % (TICKS_PER_HOUR * 3) === 0) utilities(w);
+  if (w.tick % (TICKS_PER_HOUR * 3) === 0) {
+    utilities(w);
+    refreshLines(w);
+  }
   if (w.tick % TICKS_PER_DAY === 0) daily(w, o);
 }
 function daily(w: World, o: EngineOpts) {
@@ -211,6 +220,7 @@ function daily(w: World, o: EngineOpts) {
   marketDaily(w);
   derelictDaily(w);
   treatiesDaily(w);
+  transportDaily(w);
   directorDaily(w);
   contractsDaily(w);
   warDaily(w);
@@ -221,6 +231,7 @@ function daily(w: World, o: EngineOpts) {
     if (m && !c.player) c.persona = personaOf(m);
     if (c.player && !w.agents.has(c.deputy.agent) && c.pop > 20) newDeputy(w, c);
     dailyCity(w, c);
+    feteDaily(w, c);
     livesDaily(w, c);
     crimeDaily(w, c);
     crisesDaily(w, c);

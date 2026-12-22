@@ -7,14 +7,17 @@ import {
   type Command,
   cx,
   cy,
+  HIGHWAY,
   idx,
   inMap,
   isTunable,
+  MAP,
   MAX_H,
   MAX_PROMISES,
   MODES,
   POLICIES,
   PROMISES,
+  priceOf,
   SCHOOLS,
   STYLES,
   TECHS,
@@ -94,10 +97,20 @@ export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
   switch (cmd.k) {
     case 'road': {
       const list = roadLine(cmd.x0, cmd.y0, cmd.x1, cmd.y1).filter((i) => w.road[i] < cmd.level && !w.at[i]);
+      if (cmd.level === HIGHWAY) {
+        // A motorway serves nobody on its way: it must not cut a house off from its street.
+        const cut = list.some((i) =>
+          [1, -1, MAP, -MAP].some((d) => {
+            const b = w.buildings.get(w.at[i + d]);
+            return b && b.road === i;
+          }),
+        );
+        if (cut) return no('Des bâtiments donnent sur cette rue : une autoroute les couperait du réseau');
+      }
       const own = list.filter((i) => mine(w, c, i) || !w.owner[i]);
       if (!own.length) return no(list.length ? 'Ce terrain appartient à une autre ville' : 'Rien à construire ici');
       const cost = own.reduce(
-        (s, i) => s + (w.isWater(i) ? COST.bridge : cmd.level === 2 ? COST.avenue : COST.street),
+        (s, i) => s + (w.isWater(i) ? COST.bridge : [0, COST.street, COST.avenue, COST.highway][cmd.level]),
         0,
       );
       if (poor(cost)) return no(`Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`);
@@ -105,11 +118,36 @@ export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
       for (const i of own) w.setRoad(i, cmd.level);
       return ok('', cost);
     }
+    case 'rail': {
+      const list = roadLine(cmd.x0, cmd.y0, cmd.x1, cmd.y1).filter((i) => !w.rail[i]);
+      if (list.some((i) => w.at[i])) return no('Un bâtiment est sur le tracé');
+      const foreign = list.filter((i) => w.owner[i] && !mine(w, c, i));
+      // Crossing a neighbour takes a decent relation, and never cuts through its districts.
+      for (const i of foreign) {
+        const o = w.cities[w.owner[i] - 1];
+        if (w.zone[i]) return no(`Le tracé coupe un quartier de ${o.name}`);
+        if (!w.divine && (c.relations[o.id] ?? 50) < 40)
+          return no(`${o.name} refuse le passage : relation trop fraîche`);
+      }
+      if (!list.length) return no('Des rails sont déjà posés ici');
+      const cost = list.reduce((s, i) => s + (w.isWater(i) ? COST.railBridge : COST.rail), 0);
+      if (poor(cost)) return no(`Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`);
+      pay(cost);
+      for (const i of list) w.setRail(i, true);
+      return ok('', cost);
+    }
     case 'zone': {
       const l = cells(cmd);
       if (!l) return no('Zone trop grande');
       const t = l.filter(
-        (i) => mine(w, c, i) && !w.road[i] && !w.at[i] && !w.wall[i] && !w.isWater(i) && w.zone[i] !== cmd.zone,
+        (i) =>
+          mine(w, c, i) &&
+          !w.road[i] &&
+          !w.rail[i] &&
+          !w.at[i] &&
+          !w.wall[i] &&
+          !w.isWater(i) &&
+          w.zone[i] !== cmd.zone,
       );
       if (!t.length) return no('Aucun terrain libre à vous dans cette zone');
       const cost = cmd.zone ? t.length * COST.zone : 0;
@@ -129,15 +167,18 @@ export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
       const f = w.footprint(cmd.x, cmd.y, d.size);
       if (f.some((i) => !mine(w, c, i))) return no('Hors de votre territoire');
       if (f.some((i) => w.isWater(i))) return no('Impossible sur l’eau');
-      if (f.some((i) => w.at[i] || w.road[i] || w.wall[i])) return no('Emplacement occupé');
+      if (f.some((i) => w.at[i] || w.road[i] || w.rail[i] || w.wall[i])) return no('Emplacement occupé');
       const issue = siteIssue(w, c, t, cmd.x, cmd.y);
       if (issue) return no(issue);
       const slope = Math.max(...f.map((i) => w.height[i])) - Math.min(...f.map((i) => w.height[i]));
-      if (slope > 2) return no('Terrain trop pentu : aplanissez-le');
+      if (slope > (d.size > 2 ? 4 : 2)) return no('Terrain trop pentu : aplanissez-le');
       if (!w.divine && w.roadBeside(cmd.x, cmd.y, d.size) < 0) return no('Doit toucher une route');
       // Zoned plots belong to someone: the town hall buys them at market price.
       const land = f.reduce((s, i) => s + (w.zone[i] ? landPrice(w, i, c.realty.index) : 0), 0),
-        fair = d.cost + slope * COST.terra * 2 + (w.divine ? 0 : land),
+        fair =
+          priceOf(cmd.type as BType, w.of(c.id, cmd.type as BType).length) +
+          slope * COST.terra * 2 +
+          (w.divine ? 0 : land),
         cost = Math.round(cmd.rig ? fair * RIG : fair);
       if (cmd.plan) {
         if (c.projects.length >= 4) return no('Quatre projets au maximum');
@@ -251,6 +292,9 @@ export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
           w.touch(i);
           w.roads.bump();
           n++;
+        } else if (w.rail[i]) {
+          w.setRail(i, false);
+          n++;
         } else if (w.wall[i]) {
           w.wall[i] = 0;
           w.touch(i);
@@ -298,7 +342,7 @@ export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
     case 'tree': {
       const l = cells(cmd, 400);
       if (!l) return no('Zone trop grande');
-      const t = l.filter((i) => mine(w, c, i) && !w.at[i] && !w.road[i] && !w.isWater(i) && !w.tree[i]);
+      const t = l.filter((i) => mine(w, c, i) && !w.at[i] && !w.road[i] && !w.rail[i] && !w.isWater(i) && !w.tree[i]);
       if (!t.length) return no('Rien à planter ici');
       const cost = t.length * COST.tree;
       if (poor(cost)) return no('Trésorerie insuffisante');
@@ -311,7 +355,7 @@ export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
     }
     case 'wall': {
       const t = roadLine(cmd.x0, cmd.y0, cmd.x1, cmd.y1).filter(
-        (i) => mine(w, c, i) && !w.at[i] && !w.road[i] && !w.isWater(i) && w.wall[i] < 100,
+        (i) => mine(w, c, i) && !w.at[i] && !w.road[i] && !w.rail[i] && !w.isWater(i) && w.wall[i] < 100,
       );
       if (!t.length) return no('Aucun terrain libre à vous ici');
       const cost = t.length * COST.wall;

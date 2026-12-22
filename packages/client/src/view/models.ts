@@ -1,6 +1,7 @@
 /** Building library: procedural geometries, one per type, level and variant. */
 import * as T from 'three';
 import { moving, place, site } from './places.ts';
+import { network, rolling } from './works.ts';
 
 type C = string | number;
 const col = new T.Color();
@@ -784,7 +785,7 @@ export function model(type: string, lv: number, v: number): T.BufferGeometry {
       break;
     default:
       // Unknown types show in pink: easier to notice than an empty plot.
-      if (!place(k, type)) base(k, 0.9, '#ff00ff');
+      if (!place(k, type) && !network(k, type)) base(k, 0.9, '#ff00ff');
   }
   return k.build();
 }
@@ -822,6 +823,54 @@ export function car() {
       .box(s * 0.045, 0.038, -0.135, 0.028, 0.012, 0.006, '#e0352b', 0.8)
       .box(s * 0.066, 0.062, 0.045, 0.012, 0.01, 0.012, '#ffffff');
   return k.build();
+}
+/** Two wheels in line, at a given distance. */
+const pair = (k: Kit, z: number, r: number) => {
+  for (const Z of [-z, z]) {
+    const g = new T.CylinderGeometry(r, r, 0.012, 12);
+    g.rotateZ(Math.PI / 2);
+    g.translate(0, r, Z);
+    k.add(g, '#1d2024');
+  }
+  return k;
+};
+/** Rider leaning towards the handlebar. The clothes take the colour of the instance. */
+const rider = (k: Kit, y: number, helmet: string) => {
+  const g = new T.CylinderGeometry(0.02, 0.017, 0.07, 7);
+  g.rotateX(0.35);
+  g.translate(0, y + 0.035, -0.005);
+  k.add(g, '#ffffff');
+  for (const s of [-1, 1]) {
+    const leg = new T.BoxGeometry(0.011, 0.06, 0.013);
+    leg.rotateX(-0.5);
+    leg.translate(s * 0.02, y - 0.022, 0.01);
+    k.add(leg, '#2f3a4a');
+    const arm = new T.BoxGeometry(0.009, 0.05, 0.01);
+    arm.rotateX(-1);
+    arm.translate(s * 0.022, y + 0.045, 0.028);
+    k.add(arm, '#ffffff');
+  }
+  const head = new T.SphereGeometry(0.018, 8, 6);
+  head.translate(0, y + 0.088, 0.018);
+  return k.add(head, helmet);
+};
+export function bike() {
+  const k = pair(new Kit(), 0.045, 0.026);
+  k.box(0, 0.05, 0.005, 0.007, 0.007, 0.07, '#c8543f')
+    .box(0, 0.03, 0, 0.007, 0.03, 0.008, '#c8543f')
+    .box(0, 0.066, 0.04, 0.05, 0.006, 0.006, '#2b2f35')
+    .box(0, 0.066, -0.022, 0.014, 0.007, 0.025, '#2b2f35');
+  return rider(k, 0.075, '#e9eef0').build();
+}
+export function moto() {
+  const k = pair(new Kit(), 0.058, 0.03);
+  k.box(0, 0.032, 0, 0.028, 0.035, 0.07, '#4a4f55')
+    .box(0, 0.06, 0.015, 0.03, 0.022, 0.055, '#ffffff')
+    .box(0, 0.062, -0.035, 0.026, 0.012, 0.055, '#1d2024')
+    .box(0, 0.085, 0.05, 0.06, 0.007, 0.007, '#2b2f35')
+    .box(0, 0.068, 0.066, 0.022, 0.02, 0.01, '#fff3c4', 1)
+    .box(0, 0.062, -0.066, 0.016, 0.01, 0.006, '#e0352b', 0.8);
+  return rider(k, 0.078, '#23252b').build();
 }
 export function bus() {
   const k = wheels(new Kit(), 0.066, [-0.15, 0.15], 0.028)
@@ -903,7 +952,7 @@ export function walker() {
 /** Units, animals, boats and planes: the front faces +z. */
 export function gear(k: string) {
   const q = new Kit();
-  if (moving(q, k)) return q.build();
+  if (moving(q, k) || rolling(q, k)) return q.build();
   switch (k) {
     case 'inf':
       for (const [x, z] of [

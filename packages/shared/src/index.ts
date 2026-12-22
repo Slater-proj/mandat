@@ -6,4 +6,5 @@ export * from './resources.ts';
 export * from './roles.ts';
 export * from './society.ts';
 export * from './trades.ts';
+export * from './transport.ts';
 export * from './wild.ts';

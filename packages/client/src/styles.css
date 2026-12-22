@@ -525,6 +525,10 @@ b {
   gap: 8px;
 }
 .sec h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
   font-size: 1.02rem;
   font-weight: 700;
 }
@@ -1727,4 +1731,56 @@ table.res {
 /* While placing, tall furniture must not steal the click meant for the tile behind it. */
 .room.placing .piece {
   pointer-events: none;
+}
+
+/* Veil of fog, smog, heat or frost, between the city and the interface. */
+.haze {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 2.5s;
+}
+
+/* Forecast and network panels. */
+.forecast {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.forecast > div {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 10px 4px;
+  border-radius: 10px;
+  background: rgb(127 127 127 / 10%);
+  text-align: center;
+}
+.lines {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lines li {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px solid rgb(127 127 127 / 16%);
+}
+.lines small {
+  display: block;
+  opacity: 0.72;
+}
+.lines .off {
+  opacity: 0.6;
+}
+.warn {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgb(214 67 58 / 14%);
 }

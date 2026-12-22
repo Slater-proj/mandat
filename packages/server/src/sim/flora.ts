@@ -47,8 +47,10 @@ function seed(w: World, i: number, k: number) {
         parent = w.flora[idx(x + dx, y + dy)];
       }
   const owned = w.owner[i] ? 0.12 : 1,
-    burnt = w.burn[i] >= ASH ? 2.5 : 1;
-  if (!r.chance((0.0006 + trees * 0.006 * (trees > 6 ? 0.4 : 1)) * k * owned * burnt)) return;
+    burnt = w.burn[i] >= ASH ? 2.5 : 1,
+    // Seeds waiting in the soil: a burnt forest comes back by itself, even far from any living tree.
+    bank = burnt > 1 ? 0.03 : 0.0006;
+  if (!r.chance((bank + trees * 0.006 * (trees > 6 ? 0.4 : 1)) * k * owned * burnt)) return;
   w.tree[i] = 1;
   w.flora[i] =
     burnt > 1

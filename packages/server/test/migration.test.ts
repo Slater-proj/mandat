@@ -6,8 +6,8 @@ import { deserialize, serialize } from '../src/sim/world.ts';
 import { run } from './helpers.ts';
 
 /** Real save written by version 0.2, with French identifiers in every place that used them. */
-const load = () =>
-  deserialize(gunzipSync(fs.readFileSync(new URL('./fixtures/world-v2.json.gz', import.meta.url))).toString());
+const load = (v = 2) =>
+  deserialize(gunzipSync(fs.readFileSync(new URL(`./fixtures/world-v${v}.json.gz`, import.meta.url))).toString());
 
 describe('migration des sauvegardes', () => {
   it('une partie 0.2 se charge avec tous ses identifiants traduits', () => {
@@ -28,6 +28,18 @@ describe('migration des sauvegardes', () => {
     const w = load();
     run(w, 5);
     expect(w.agents.size).toBeGreaterThan(200);
+    const again = deserialize(serialize(w));
+    expect(serialize(again)).toBe(serialize(w));
+  });
+  it('une partie 0.3 gagne le gaz, les rails et la météo à prévisions', () => {
+    const w = load(3);
+    expect(w.rail).toHaveLength(w.road.length);
+    for (const c of w.cities) {
+      expect(c.gas).toEqual([0, 0]);
+      expect(c.river).toBeGreaterThan(0);
+    }
+    run(w, 3);
+    expect(w.weather.next.length).toBeGreaterThan(1);
     const again = deserialize(serialize(w));
     expect(serialize(again)).toBe(serialize(w));
   });

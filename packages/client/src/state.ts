@@ -12,6 +12,7 @@ import {
   type ContractDTO,
   type FurnitureKey,
   type HouseCmd,
+  type LineDTO,
   type MeDTO,
   type NewsDTO,
   type Options,
@@ -47,9 +48,11 @@ export type PanelId =
   | 'desk'
   | 'me'
   | 'economy'
+  | 'nature'
+  | 'transport'
   | 'world';
 export type Tool =
-  | { k: 'road'; level: 1 | 2 }
+  | { k: 'road'; level: 1 | 2 | 3 }
   | { k: 'zone'; zone: number }
   | { k: 'build'; type: string }
   | { k: 'bulldoze' }
@@ -57,6 +60,7 @@ export type Tool =
   | { k: 'tree' }
   | { k: 'annex' }
   | { k: 'wall' }
+  | { k: 'rail' }
   | { k: 'minefield' }
   | { k: 'rally' }
   | { k: 'strike' }
@@ -85,7 +89,9 @@ export const S = {
   wall: u8(),
   flora: u8(),
   burn: u8(),
-  wild: { herds: [], crews: [], wrecks: [], flood: 0, dry: 0, snow: 0 } as WildDTO,
+  rail: u8(),
+  lines: [] as LineDTO[],
+  wild: { heat: [], herds: [], crews: [], wrecks: [], flood: 0, dry: 0, snow: 0 } as WildDTO,
   options: {} as Options,
   treaties: [] as TreatyDTO[],
   online: [] as { name: string; mode: PlayMode; city: number; admin: boolean }[],
@@ -110,7 +116,7 @@ export const S = {
   cities: [] as CityDTO[],
   contracts: [] as ContractDTO[],
   news: [] as NewsDTO[],
-  weather: { kind: 'clear', temp: 15, wind: 0.4 } as WeatherDTO,
+  weather: { kind: 'clear', temp: 15, wind: 0.4, dir: 0.6, next: [] } as WeatherDTO,
   report: null as ReportDTO | null,
   agent: null as AgentDTO | null,
   building: null as BuildingInfoDTO | null,
@@ -269,6 +275,8 @@ function receive(m: ServerMsg) {
       S.wall = bin(m.map.wall);
       S.flora = bin(m.map.flora);
       S.burn = bin(m.map.burn);
+      S.rail = bin(m.map.rail);
+      S.lines = m.lines;
       S.wild = m.wild;
       S.options = m.options;
       S.treaties = m.treaties;
@@ -304,8 +312,11 @@ function receive(m: ServerMsg) {
       if (m.tick % 6 && !m.trips.length) return;
       if (m.tick % 6) return;
       break;
+    case 'lines':
+      S.lines = m.lines;
+      break;
     case 'map': {
-      for (let i = 0; i < m.cells.length; i += 9) {
+      for (let i = 0; i < m.cells.length; i += 10) {
         const c = m.cells[i];
         S.h[c] = m.cells[i + 1];
         S.tree[c] = m.cells[i + 2];
@@ -315,6 +326,7 @@ function receive(m: ServerMsg) {
         S.wall[c] = m.cells[i + 6];
         S.flora[c] = m.cells[i + 7];
         S.burn[c] = m.cells[i + 8];
+        S.rail[c] = m.cells[i + 9];
       }
       for (const id of m.rm) {
         const b = S.buildings.get(id);
@@ -355,6 +367,7 @@ function receive(m: ServerMsg) {
       if (!m.ok || m.msg) toast(m.msg, !m.ok);
       return;
     case 'agent':
+      if (wanted !== 'agent') break;
       S.agent = m.a;
       if (!m.a) {
         S.follow = 0;
@@ -362,6 +375,7 @@ function receive(m: ServerMsg) {
       }
       break;
     case 'building':
+      if (wanted !== 'building') break;
       S.building = m.b;
       break;
     case 'people':
@@ -418,9 +432,12 @@ function receive(m: ServerMsg) {
   }
   notify();
 }
+/** The sheet the player is waiting for: a late answer must not reopen one that was just closed. */
+let wanted: '' | 'agent' | 'building' = '';
 export function setPanel(p: PanelId | '') {
   S.panel = S.panel === p ? '' : p;
   if (S.panel) {
+    wanted = '';
     S.agent = null;
     S.building = null;
   }
@@ -429,6 +446,7 @@ export function setPanel(p: PanelId | '') {
 export function setTool(t: Tool | null) {
   S.tool = t;
   if (t) {
+    wanted = '';
     S.agent = null;
     S.building = null;
     S.panel = '';
@@ -444,17 +462,20 @@ export function setLayer(id: string) {
   notify();
 }
 export function openAgent(id: number) {
+  wanted = 'agent';
   S.building = null;
   S.panel = '';
   send({ t: 'agent', id });
 }
 export function openBuilding(id: number) {
+  wanted = 'building';
   S.agent = null;
   S.panel = '';
   S.follow = 0;
   send({ t: 'building', id });
 }
 export function closeInfo() {
+  wanted = '';
   S.agent = null;
   S.building = null;
   S.follow = 0;

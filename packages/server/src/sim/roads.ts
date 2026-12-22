@@ -2,8 +2,10 @@ import { CELLS, cx, cy, idx, MAP } from '@mandat/shared';
 import type { World } from './world.ts';
 
 const D = [1, -1, MAP, -MAP];
+/** Cost of crossing a cell: a street, an avenue, a motorway. Drivers go for the fastest way, not the shortest. */
+const STEP = [0, 4, 3, 2];
 /**
- * Road network. Each destination has a distance field (BFS over roads), computed on demand and cached:
+ * Road network. Each destination has a travel-time field (Dijkstra with buckets), computed on demand and cached:
  * a thousand citizens heading to the same place cost a single traversal.
  */
 export class RoadNet {
@@ -37,25 +39,32 @@ export class RoadNet {
     if (f) return f;
     if (this.fields.size > 700) this.fields.delete(this.fields.keys().next().value!);
     f = new Uint16Array(CELLS).fill(65535);
-    const q = this.q,
-      road = this.w.road;
-    let a = 0,
-      b = 0;
+    const road = this.w.road,
+      ring: number[][] = [[], [], [], [], []];
+    let left = 0;
     if (road[dest]) {
       f[dest] = 0;
-      q[b++] = dest;
+      ring[0].push(dest);
+      left = 1;
     }
-    while (a < b) {
-      const i = q[a++],
-        d = f[i] + 1;
-      for (let k = 0; k < 4; k++)
-        if (this.near(i, k)) {
-          const j = i + D[k];
-          if (road[j] && f[j] > d) {
-            f[j] = d;
-            q[b++] = j;
+    // Steps cost at most 4: five buckets, used in turn, are enough to keep the queue sorted.
+    for (let d = 0; left; d++) {
+      const l = ring[d % 5];
+      for (const i of l) {
+        left--;
+        if (f[i] !== d) continue;
+        for (let k = 0; k < 4; k++) {
+          if (!this.near(i, k)) continue;
+          const j = i + D[k],
+            n = d + STEP[road[j]];
+          if (road[j] && f[j] > n) {
+            f[j] = n;
+            ring[n % 5].push(j);
+            left++;
           }
         }
+      }
+      l.length = 0;
     }
     this.fields.set(dest, f);
     return f;
@@ -67,19 +76,20 @@ export class RoadNet {
     const r = [from];
     let i = from,
       last = -1;
+    const next = (n: number) => f[n] + STEP[this.w.road[i]] === f[i];
     while (i !== dest) {
       let n = -1,
         nk = 0;
       // Prefers going straight on: more natural trips.
-      if (last >= 0 && this.near(i, last) && f[i + D[last]] === f[i] - 1) {
+      if (last >= 0 && this.near(i, last) && next(i + D[last])) {
         n = i + D[last];
         nk = last;
       } else
         for (let k = 0; k < 4; k++)
-          if (this.near(i, k) && f[i + D[k]] === f[i] - 1) {
+          if (this.near(i, k) && next(i + D[k])) {
             n = i + D[k];
             nk = k;
-            if (this.w.road[n] === 2) break;
+            if (this.w.road[n] >= 2) break;
           }
       if (n < 0) return null;
       r.push(n);

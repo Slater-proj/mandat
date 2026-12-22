@@ -8,17 +8,19 @@ import {
   DAYS_PER_YEAR,
   FUNDS,
   idx,
-  inMap,
   MAP,
   ORIGINS,
   POLICIES,
+  RAIL_UPKEEP,
   RETIRE,
+  ROAD_CAPACITY,
   ROAD_UPKEEP,
   SCHOOLS,
   type ServiceKey,
   STYLES,
   tradeOf,
 } from '@mandat/shared';
+import { airDaily, chill, paint, smogDaily } from './air.ts';
 import { appeal, budgetOf, estateDaily, gradeFor, housingCost, landPrice, selfBuilder } from './estate.ts';
 import { openFile, upgrade } from './files.ts';
 import { go } from './mind.ts';
@@ -36,6 +38,7 @@ import {
 } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
+import { fares } from './transport.ts';
 import { flow, partners } from './treaties.ts';
 import { upkeep } from './war.ts';
 import {
@@ -53,15 +56,17 @@ import { type Agent, type Building, type City, cityV3, type World } from './worl
 /** Power and water flow along roads: each connected component balances production and demand. */
 export function utilities(w: World) {
   const comp = w.roads.components(),
-    net = new Map<number, { p: number; pu: number; q: number; qu: number }>();
+    net = new Map<number, { p: number; pu: number; q: number; qu: number; g: number; gu: number }>(),
+    cold = chill(w);
   const get = (c: number) => {
     let n = net.get(c);
-    if (!n) net.set(c, (n = { p: 0, pu: 0, q: 0, qu: 0 }));
+    if (!n) net.set(c, (n = { p: 0, pu: 0, q: 0, qu: 0, g: 0, gu: 0 }));
     return n;
   };
   for (const c of w.cities) {
     c.power = [0, 0];
     c.water = [0, 0];
+    c.gas = [0, 0];
   }
   const season = w.cal.season,
     heat = w.weather.kind === 'heatwave';
@@ -71,11 +76,21 @@ export function utilities(w: World) {
     const d = BUILDINGS[b.type],
       n = get(comp[b.road]),
       yields = (modeOf(b).effect ?? 1) * (d.jobs[0] ? FUNDS[b.fund].effect : 1);
-    if (d.power > 0) {
+    if (d.gas > 0) {
+      n.g += d.gas * yields;
+      w.cities[b.city].gas[0] += d.gas * yields;
+    }
+    if (d.power > 0 && !d.gas) {
       const p =
         d.power *
         yields *
-        (b.type === 'wind' ? 0.55 + w.weather.wind * 0.8 : b.type === 'solar' ? [0.6, 0.95, 1.15, 0.85][season] : 1) *
+        (b.type === 'wind'
+          ? 0.55 + w.weather.wind * 0.8
+          : b.type === 'solar'
+            ? [0.6, 0.95, 1.15, 0.85][season]
+            : b.type === 'hydro'
+              ? 0.7 + w.wet / 125
+              : 1) *
         (knows(w.cities[b.city], 'grid') ? 1.25 : 1);
       n.p += p;
       w.cities[b.city].power[0] += p;
@@ -91,11 +106,33 @@ export function utilities(w: World) {
     if (!hall || hall.road < 0) continue;
     const n = get(comp[hall.road]),
       p = flow(w, c.id, 'energy'),
-      q = flow(w, c.id, 'water');
+      q = flow(w, c.id, 'water'),
+      g = flow(w, c.id, 'gas');
+    n.g += g;
+    c.gas[0] += g;
     n.p += p;
     n.q += q;
     c.power[0] += p;
     c.water[0] += q;
+  }
+  // Gas power plants are served first: they run only if the network can feed them.
+  const starved = new Set<number>();
+  for (const b of w.buildings.values()) {
+    const d = BUILDINGS[b.type];
+    if (d.gas >= 0 || b.dead || b.shut || b.road < 0 || underConstruction(w, b)) continue;
+    const n = get(comp[b.road]),
+      c = w.cities[b.city];
+    c.gas[1] -= d.gas;
+    if (n.gu - d.gas > n.g) {
+      starved.add(b.id);
+      continue;
+    }
+    n.gu -= d.gas;
+    if (d.power > 0) {
+      const p = d.power * FUNDS[b.fund].effect * (knows(c, 'grid') ? 1.25 : 1);
+      n.p += p;
+      c.power[0] += p;
+    }
   }
   for (const b of w.buildings.values()) {
     const d = BUILDINGS[b.type];
@@ -106,13 +143,25 @@ export function utilities(w: World) {
     else if (b.shut) why = 'Fermé par la mairie';
     else if (w.flooded.has(w.cellOf(b)) && b.type !== 'hall') why = 'Inondé';
     else if (b.road < 0) why = 'Aucune route';
+    else if (starved.has(b.id)) why = n0(get(comp[b.road]).g);
     else {
       const n = get(comp[b.road]),
         k = b.type === 'res' ? Math.max(1, b.res.length) : b.type === 'com' || b.type === 'ind' ? b.lv : 1;
-      const city = w.cities[b.city],
-        // Air conditioning in summer, heating in winter, solar tiles all year long.
-        comfort =
-          b.type === 'res' ? (heat ? 1 + city.ac : season === 0 ? 1.12 : 1) * (knows(city, 'solarRoofs') ? 0.5 : 1) : 1;
+      const city = w.cities[b.city];
+      // Homes heat with gas when the pipe reaches them, with electricity otherwise.
+      let warm = 0;
+      if (b.type === 'res' && cold) {
+        const g = b.lv * 1.6 * cold;
+        if (city.gas[0]) city.gas[1] += g;
+        if (n.gu + g <= n.g) n.gu += g;
+        else warm = cold * 0.24;
+      } else if (b.type === 'ind' && n.g) {
+        const g = b.lv * 1.2;
+        city.gas[1] += g;
+        n.gu += Math.min(g, Math.max(0, n.g - n.gu));
+      }
+      // Air conditioning in summer, solar tiles all year long.
+      const comfort = b.type === 'res' ? (heat ? 1 + city.ac : 1 + warm) * (knows(city, 'solarRoofs') ? 0.5 : 1) : 1;
       const p = d.power < 0 ? -d.power * k * comfort : 0,
         q = d.water < 0 ? -d.water * k : 0,
         c = w.cities[b.city];
@@ -138,25 +187,17 @@ export function utilities(w: World) {
   for (const c of w.cities) {
     const hall = w.of(c.id, 'hall')[0] ?? w.of(c.id, 'res')[0];
     c.linked = !!hall && hall.road >= 0 && w.roads.exitFor(hall.road) >= 0;
-    for (const p of [c.power, c.water]) {
+    for (const p of [c.power, c.water, c.gas]) {
       p[0] = Math.round(p[0]);
       p[1] = Math.round(p[1]);
     }
   }
 }
 
-function paint(x: number, y: number, r: number, f: (i: number, k: number) => void) {
-  for (let dy = -r; dy <= r; dy++)
-    for (let dx = -r; dx <= r; dx++) {
-      if (!inMap(x + dx, y + dy)) continue;
-      const d = Math.hypot(dx, dy);
-      if (d <= r) f(idx(x + dx, y + dy), 1 - d / (r + 1));
-    }
-}
+const n0 = (supply: number) => (supply ? 'Gaz insuffisant' : 'Pas de gaz');
 /** Recomputes heat maps: services, pollution, land value, traffic. */
 export function maps(w: World) {
   for (const k of Object.keys(w.cover) as ServiceKey[]) w.cover[k].fill(0);
-  w.pollution.fill(0);
   for (const b of w.buildings.values()) {
     const d = BUILDINGS[b.type];
     if (d.service && b.on) {
@@ -167,33 +208,14 @@ export function maps(w: World) {
         if (v > lay[i]) lay[i] = v;
       });
     }
-    // Intensive farming pollutes even though a normal farm does not.
-    if (b.type === 'farm' && b.on && modeOf(b).pollution)
-      paint(b.x, b.y, 6, (i, k) => {
-        w.pollution[i] += modeOf(b).pollution! * k;
-      });
-    if (d.pollution && !b.dead && (b.on || d.pollution < 0)) {
-      const c = w.cities[b.city],
-        m =
-          d.pollution > 0
-            ? (0.6 + b.lv * 0.4) *
-              (modeOf(b).pollution ?? 1) *
-              (c.policies.includes('recycling') ? 0.8 : 1) *
-              (b.type === 'ind' && knows(c, 'materials') ? 0.5 : 1)
-            : 1;
-      paint(b.x, b.y, d.pollution > 9 ? 11 : 6, (i, k) => {
-        w.pollution[i] += d.pollution * k * m * 1.4;
-      });
-    }
   }
   for (let i = 0; i < CELLS; i++) {
     w.traffic[i] *= 0.55;
     w.danger[i] *= 0.94 - w.cover.police[i] * 0.0008;
+  }
+  airDaily(w);
+  for (let i = 0; i < CELLS; i++) {
     const oc = w.owner[i] ? w.cities[w.owner[i] - 1] : undefined;
-    if (w.road[i] && w.traffic[i] > 4) w.pollution[i] += w.traffic[i] * (oc && knows(oc, 'mobility') ? 0.03 : 0.12);
-    if (w.tree[i]) w.pollution[i] -= 2;
-    if (w.burn[i] && w.burn[i] < 100) w.pollution[i] += 40; // smoke
-    w.pollution[i] = clamp(w.pollution[i]);
     const c = w.cover;
     w.value[i] = clamp(
       32 +
@@ -204,6 +226,7 @@ export function maps(w: World) {
         c.transit[i] * 0.07 +
         c.police[i] * 0.05 -
         w.pollution[i] * 0.55 -
+        w.noise[i] * 0.09 -
         w.danger[i] * 0.35 +
         (w.height[i] - 5) * 1.5 +
         (oc ? (oc.plu.green - 1) * 3 + (oc.plu.height === 1 ? 3 : 0) : 0),
@@ -217,6 +240,7 @@ export function population(w: World, c: City) {
     list = [...w.people(c.id)];
   const taxAvg = (c.taxes.income * 2 + c.taxes.property) / 3,
     dirty = filth(c),
+    cold = chill(w),
     heat = w.weather.kind === 'heatwave';
   for (const a of list) {
     if (!w.agents.has(a.id)) continue;
@@ -230,6 +254,8 @@ export function population(w: World, c: City) {
         (0.014 +
           dirty * 0.002 +
           w.pollution[i] * 0.0003 +
+          (100 - c.river) * 0.00004 +
+          (cold && h && !h.on ? 0.02 * cold : 0) +
           Math.max(0, age - 50) * 0.0004 +
           (w.cal.season === 0 ? 0.004 : 0)) *
           w.opts.illness,
@@ -268,6 +294,7 @@ export function population(w: World, c: City) {
         clamp(m * 0.35, -20, 16) -
         w.danger[i] * 0.12 -
         dirty * 0.9 -
+        Math.max(0, 50 - c.river) * 0.03 -
         a.addict * 0.12 -
         (heat ? 2.5 * (1 - c.ac) : 0) +
         (c.policies.includes('traditions') ? 2.5 : 0) +
@@ -630,6 +657,7 @@ export function stats(w: World, c: City) {
     jail = 0,
     school = 0,
     edu = 0,
+    din = 0,
     pol = 0;
   const cov: Record<string, number> = {
     police: 0,
@@ -684,6 +712,7 @@ export function stats(w: World, c: City) {
     housed++;
     danger += w.danger[i];
     pol += w.pollution[i];
+    din += w.noise[i];
     for (const k in cov) if (w.cover[k as ServiceKey][i] > 22) cov[k]++;
   }
   let jobsN = 0,
@@ -719,6 +748,8 @@ export function stats(w: World, c: City) {
   c.health = pop ? health / P : 80;
   c.edu = adults ? (edu / adults / 3) * 100 : 40;
   c.pollution = housed ? pol / housed : 0;
+  c.noise = housed ? din / housed : 0;
+  smogDaily(w, c);
   c.schooled = kids ? Math.round(100 * Math.min(1, seats / pupils) * Math.min(1, school / pupils)) : 100;
   c.crimes *= 0.86;
   c.crime +=
@@ -735,10 +766,10 @@ export function stats(w: World, c: City) {
     tn = 0;
   for (const b of w.of(c.id, 'res'))
     if (b.road >= 0) {
-      t += w.traffic[b.road] / (w.road[b.road] === 2 ? 55 : 22);
+      t += w.traffic[b.road] / ROAD_CAPACITY[w.road[b.road]];
       tn++;
     }
-  c.traffic = clamp(tn ? (t / tn) * 70 : 0);
+  c.traffic = clamp(tn ? (t / tn) * 40 : 0);
   // Demand: housing if the city attracts, shops and industry according to available labour.
   const empty = Math.max(0, jobsN - emp) / Math.max(14, jobsN),
     scale = 9 / (1 + pop / 160),
@@ -790,7 +821,7 @@ function growth(w: World, c: City) {
   for (let y = Math.max(0, c.y - 60); y < Math.min(MAP, c.y + 60); y++)
     for (let x = Math.max(0, c.x - 60); x < Math.min(MAP, c.x + 60); x++) {
       const i = idx(x, y);
-      if (w.zone[i] && !w.at[i] && !w.road[i] && !w.wall[i] && w.owner[i] === c.id + 1 && !w.isWater(i))
+      if (w.zone[i] && !w.at[i] && !w.road[i] && !w.rail[i] && !w.wall[i] && w.owner[i] === c.id + 1 && !w.isWater(i))
         lots[w.zone[i] - 1].push(i);
     }
   const T = ['res', 'com', 'ind'] as const;
@@ -954,10 +985,9 @@ function budget(w: World, c: City, sales: number, special: number) {
   inc['Dotation de l’État'] = 180 + c.pop * 1.7;
   const con = w.contracts.filter((k) => k.winner === c.id && k.days > 0);
   if (con.length) inc['Marchés remportés'] = con.reduce((s, k) => s + k.reward, 0);
-  let harbour = 0,
-    sky = 0;
+  const lines = fares(w, c);
+  let harbour = 0;
   for (const b of w.of(c.id, 'port')) if (b.on) harbour += b.work.length * 15;
-  for (const b of w.of(c.id, 'airport')) if (b.on) sky += (b.work.length / 16) * (120 + c.pop * 0.55) * (c.mood / 60);
   if (c.deals.in) inc['Accords entre villes'] = c.deals.in;
   if (c.deals.out) exp['Accords entre villes'] = c.deals.out;
   // Already paid when the treaties were settled: shown, not counted twice.
@@ -969,12 +999,14 @@ function budget(w: World, c: City, sales: number, special: number) {
   c.trade = { imports: 0, exports: 0 };
   if (special > 0) inc['Recettes des établissements'] = special;
   if (harbour) inc.Port = harbour;
-  if (sky) inc['Tourisme aérien'] = sky;
+  if (lines) inc['Trains, bateaux et avions'] = lines;
+  if (c.gas[1] && w.of(c.id, 'gasworks').length) exp['Achat de gaz'] = Math.min(c.gas[0], c.gas[1]) * 0.35;
   const arm = upkeep(w, c);
   if (arm) exp['Solde des troupes'] = arm;
   let road = 0;
   for (let i = 0; i < CELLS; i++) if (w.road[i] && w.owner[i] === c.id + 1) road += ROAD_UPKEEP[w.road[i]];
-  exp.Voirie = road;
+  for (let i = 0; i < CELLS; i++) if (w.rail[i] && w.owner[i] === c.id + 1) road += RAIL_UPKEEP;
+  exp['Voirie et rails'] = road;
   exp['Administration et aides'] = c.pop * 3.5 + c.pop * c.pop * 0.0045;
   const pol = c.policies.reduce((s, p) => s + POLICIES[p].perCap * c.pop, 0);
   if (pol) exp.Ordonnances = pol;

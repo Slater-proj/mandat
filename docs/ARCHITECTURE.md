@@ -53,6 +53,13 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 - `files.ts` : dossiers du bureau du maire. `roles.ts`, `house.ts` : vie du joueur sans mandat. `god.ts` : pouvoirs et construction libre.
 - `registry.ts` (hors simulation) : exclusions, liste d'invités, journal d'administration.
 
+## Environnement et transports (0.4)
+- `fire.ts` : chaque case en feu porte une chaleur de 0 à 4. Elle monte avec le combustible, la sécheresse et le vent, retombe avec la pluie et l'eau versée. Une case chaude allume ses voisines, surtout sous le vent, et lance des braises.
+- `nature.ts`, `sky.ts` : les prochains ciels sont tirés d'avance, la prévision est donc exacte. `sky.ts` dit ce que le temps change pour les gens : sorties, vitesse, fêtes.
+- `air.ts` : chaque source émet dans une grille, le vent la déplace, la pluie la lave. Bruit, rivière et pics de pollution en découlent.
+- `transport.ts` : les lignes naissent des équipements et des voies. Tous les trains partagent une période, et chaque ligne reçoit un départ qui la tient à distance des autres (`clash` le vérifie dans les tests). La position d'un véhicule est une fonction pure du temps, calculée à l'identique par le serveur et le client.
+- Côté client, `traffic.ts` fait suivre les voitures, respecte les feux et ferme les barrières ; `elements.ts` anime feu et pluie sur la carte graphique.
+
 ## Protocole
 `shared/protocol.ts` fait foi. Entrant : `hello, cmd, house, mode, power, option, admin, shout, speed, agent, building, people, layer`. Sortant : `welcome` (instantané complet), puis `tick, map, cities, wild, news, online` (différences). S'y ajoutent `units`, `crowd`, `lapse`, `chat` et les ordres militaires. Débit limité par connexion, 16 Ko maximum par message.
 

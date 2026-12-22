@@ -8,15 +8,16 @@ Simulateur de ville persistant. Le serveur fait vivre 4 villes et jusqu'à 3 000
 - `npm run lint`, `npm run typecheck` puis `npm test` : à passer avant de conclure (`npm run format` corrige la mise en forme)
 - `npm run sim -- --years 6 --every 2 --seed 7 --news` : simulation sans interface, **obligatoire après tout changement d'équilibrage** (essayer 3 graines, `--check` pour un verdict)
 - `npm run entrainer -- --years N --seeds N` : réentraîne le réseau de départ, **obligatoire si les entrées ou sorties de `brain.ts` changent**
-- `npm run build` puis `npm run e2e -- bureau` ou `mobile` : vrai navigateur, captures dans `screenshots/`
+- `npm run build` puis `npm run e2e -- bureau`, `mobile` ou `dieu` : vrai navigateur, captures dans `screenshots/`
 - `npm run gestes` : souris et tactile
+- `mandat.bat` ou `npm run jouer` : lancement sans Docker (`scripts/start.mjs`)
 
 ## Où est quoi
 
 - `packages/shared/src/catalog.ts` : tout le contenu (bâtiments, ordonnances, promesses). `resources.ts`, `society.ts`, `roles.ts`, `wild.ts` : ressources et réglages de bâtiments, accords et maisons, métiers du joueur, nature et options. `protocol.ts` : contrat réseau, validé par zod.
-- `packages/server/src/sim/` : simulation pure. `engine.ts` (boucle), `mind.ts` (décisions), `people.ts` (création, liens), `city.ts` (journée d'une ville), `politics.ts`, `crime.ts`, `crises.ts`, `governor.ts` (maire PNJ et bras droit), `nature.ts`, `contracts.ts`, `brain.ts` (réseau de neurones), `war.ts`, `progress.ts` (recherche, annales), `exile.ts` (ancien maire), `estate.ts` (logement), `works.ts` (production), `treaties.ts`, `hazards.ts` (catastrophes), `director.ts` (rythme), `files.ts` (bureau), `roles.ts`, `house.ts`, `god.ts`, `commands.ts` (seul point d'entrée des modifications).
+- `packages/server/src/sim/` : simulation pure. `engine.ts` (boucle), `mind.ts` (décisions), `people.ts` (création, liens), `city.ts` (journée d'une ville), `politics.ts`, `crime.ts`, `crises.ts`, `governor.ts` (maire PNJ et bras droit), `nature.ts` (climat), `sky.ts` (effets du temps, fêtes), `fire.ts` (incendies), `air.ts` (pollution, bruit, rivière), `transport.ts` (lignes et horaires), `contracts.ts`, `brain.ts` (réseau de neurones), `war.ts`, `progress.ts` (recherche, annales), `exile.ts` (ancien maire), `estate.ts` (logement), `works.ts` (production), `treaties.ts`, `hazards.ts` (catastrophes), `director.ts` (rythme), `files.ts` (bureau), `roles.ts`, `house.ts`, `god.ts`, `commands.ts` (seul point d'entrée des modifications).
 - `packages/server/src/` : `game.ts` (temps réel, joueurs), `store.ts` (sauvegardes), `admin.ts` (console), `registry.ts` (exclusions, liste d'invités), `dto.ts` (ce que voit le client), `talk.ts` (conversations, modèle local facultatif), `tools/train.ts`.
-- `packages/client/src/view/` : Three.js. `grade.ts` (terrassement), `build.ts` (bâtiments procéduraux), `models.ts` et `places.ts` (équipements), `look.ts` (sol, eau, finition), `life.ts` (animaux, bateaux, armées). `ui/` : Preact (`lobby`, `desk`, `home`, `world`, `panels`, `power`). `state.ts` : état et réseau.
+- `packages/client/src/view/` : Three.js. `grade.ts` (terrassement), `build.ts` (bâtiments procéduraux), `models.ts` et `places.ts` (équipements), `look.ts` (sol, eau, finition), `life.ts` (animaux, bateaux, armées), `traffic.ts` (véhicules, trains, avions), `works.ts` (modèles des réseaux), `elements.ts` (feu et précipitations). `ui/` : Preact (`lobby`, `desk`, `home`, `world`, `panels`, `sky`, `power`). `state.ts` : état et réseau.
 
 ## Règles à ne pas casser
 

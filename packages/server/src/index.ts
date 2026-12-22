@@ -84,6 +84,12 @@ const stop = () => {
 };
 process.on('SIGTERM', stop);
 process.on('SIGINT', stop);
+// Window closed: Windows leaves about ten seconds, enough to save.
+process.on('SIGHUP', stop);
+server.on('error', (e: NodeJS.ErrnoException) => {
+  log(e.code === 'EADDRINUSE' ? `Le port ${CONFIG.port} est déjà pris. Choisissez-en un autre avec PORT.` : e.message);
+  process.exit(1);
+});
 
 await game.init();
 game.console = (line) => run(game, line, stop);

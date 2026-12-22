@@ -26,4 +26,4 @@ export const CONFIG = {
   registration: (process.env.REGISTRATION ?? 'open') !== 'closed',
 };
 export const adminPath = () =>
-  process.platform === 'win32' ? '\\\\.\\pipe\\mandat-admin' : path.join(CONFIG.data, 'admin.sock');
+  process.platform === 'win32' ? `\\\\.\\pipe\\mandat-admin-${CONFIG.port}` : path.join(CONFIG.data, 'admin.sock');

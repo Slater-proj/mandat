@@ -14,6 +14,14 @@ export const DEALS = {
     max: 600,
     desc: 'Vendre un surplus de courant, ou en acheter sans bâtir de centrale.',
   },
+  gas: {
+    name: 'Gaz',
+    unit: 'm³',
+    flow: true,
+    fair: 0.8,
+    max: 500,
+    desc: 'Un gazoduc le long de la route, sans terminal à construire.',
+  },
   water: { name: 'Eau potable', unit: 'm³', flow: true, fair: 0.7, max: 600, desc: 'Une conduite entre deux réseaux.' },
   waste: {
     name: 'Traitement des déchets',

@@ -81,7 +81,7 @@ const cell = (p, l, dx, dy) =>
     [l, dx, dy],
   );
 const pc = await open({ viewport: { width: 1000, height: 640 } });
-await pc.click('.cats button:has-text("Routes")');
+await pc.click('.cats button:has-text("Voies")');
 await pc.click('.tools button:has-text("Rue")');
 const drag = async (a, z) => {
   const s = await at(pc, ...a),

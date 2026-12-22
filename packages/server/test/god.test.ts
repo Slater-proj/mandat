@@ -1,4 +1,4 @@
-import { cx, cy } from '@mandat/shared';
+import { cx, cy, idx } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { apply } from '../src/sim/commands.ts';
 import { decideFile, openFile } from '../src/sim/files.ts';
@@ -23,6 +23,17 @@ describe('mode dieu', () => {
     expect(b.ready).toBeLessThanOrEqual(w.tick);
     expect(w.cities.every((q) => q.money < 1e8)).toBe(true);
     expect(w.divine).toBe(false);
+  });
+  it('pose des rails et une autoroute hors des frontières, sans payer', () => {
+    const { w, c } = withPlayer(42);
+    c.money = 0;
+    for (const cmd of [{ k: 'rail' }, { k: 'road', level: 3 }] as const) {
+      const y = c.y + (cmd.k === 'rail' ? 14 : 16),
+        r = godApply(w, c, { ...cmd, x0: c.x, y0: y, x1: c.x + 5, y1: y });
+      expect(r.ok, r.msg).toBe(true);
+      expect((cmd.k === 'rail' ? w.rail : w.road)[idx(c.x + 3, y)]).toBeGreaterThan(0);
+    }
+    expect(c.money).toBe(0);
   });
   it('rase sans indemnité, mais ne signe pas de traité', () => {
     const { w, c } = withPlayer(42);

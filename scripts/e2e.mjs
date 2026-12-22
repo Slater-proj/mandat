@@ -1,4 +1,4 @@
-/** Full journey in a real browser. Usage: npm run build, then npm run e2e -- [bureau|mobile] [--beau] (--beau: shadows on, slower, for screenshots). */
+/** Full journey in a real browser. Usage: npm run build, then npm run e2e -- [bureau|mobile|dieu] [--beau] (--beau: shadows on, slower, for screenshots). */
 import { execFileSync, execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -19,7 +19,7 @@ try {
 }
 const { chromium, devices } = pw;
 
-const what = ['bureau', 'mobile'].find((x) => process.argv.includes(x)) ?? 'tout';
+const what = ['bureau', 'mobile', 'dieu'].find((x) => process.argv.includes(x)) ?? 'tout';
 const port = 18080 + Math.floor(Math.random() * 900),
   data = fs.mkdtempSync(path.join(os.tmpdir(), 'mandat-')),
   out = 'screenshots';
@@ -85,7 +85,8 @@ try {
     await p.click('form .btn');
     await p.waitForSelector('.top', { timeout: 15000 });
   };
-  if (what !== 'mobile') {
+  const runs = (k) => what === 'tout' || what === k;
+  if (runs('bureau')) {
     const pc = await visit({ viewport: { width: 1180, height: 700 } });
     await pc.waitForTimeout(500);
     await shot(pc, '01-accueil');
@@ -187,6 +188,8 @@ try {
       ['Bureau', '25-bureau'],
       ['Économie', '26-economie'],
       ['Monde', '27-monde'],
+      ['Nature', '30-environnement'],
+      ['Transports', '31-transports'],
     ]) {
       await back.evaluate(() => {
         window.mandat.view.zoom = 30;
@@ -266,6 +269,8 @@ try {
       `accéléré jusqu’à la campagne de ${town}`,
     );
     await back.context().close();
+  }
+  if (runs('dieu')) {
     // Another player, another life: the god mode builds without money and calls the rain.
     cli('option', 'god', '2');
     const god = await visit({ viewport: { width: 1180, height: 700 } });
@@ -278,9 +283,25 @@ try {
     await god.mouse.click(590, 330);
     await until(() => god.evaluate(() => window.mandat.S.weather.kind === 'storm'), 'orage');
     ok(true, 'le mode dieu commande au ciel');
+    // Lay a stretch of railway with the mouse, the way a player does.
+    const rails = () => god.evaluate(() => window.mandat.S.rail.reduce((n, v) => n + (v ? 1 : 0), 0)),
+      laid = await rails();
+    await god.click('.cats button:has-text("Voies")');
+    await god.click('.tools button:has-text("Voie ferrée")');
+    await god.mouse.move(780, 330);
+    await god.mouse.down();
+    await god.mouse.move(900, 390, { steps: 8 });
+    await god.mouse.up();
+    await until(async () => (await rails()) > laid, 'rails posés');
+    ok(true, 'la voie ferrée se pose à la souris');
+    // A fire set in a dry wood grows on its own.
+    cli('weather', 'heatwave', '200');
+    cli('event', '1', 'foret');
+    await until(() => god.evaluate(() => window.mandat.S.wild.heat.length > 0), 'feu de forêt', 40000);
+    ok(true, 'le feu prend et la météo change sur commande');
     await god.context().close();
   }
-  if (what !== 'bureau') {
+  if (runs('mobile')) {
     const ph = await visit({ ...devices['iPhone 14'] });
     await enter(ph);
     await ph.waitForTimeout(1500);
@@ -296,7 +317,7 @@ try {
     );
     await ph.tap('.sheet .x');
     if (await ph.locator('.cats').count()) {
-      await ph.tap('.cats button:has-text("Routes")');
+      await ph.tap('.cats button:has-text("Voies")');
       await ph.waitForTimeout(400);
     }
     await shot(ph, '22-mobile-outil');

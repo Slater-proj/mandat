@@ -1,0 +1,123 @@
+/**
+ * Starts MANDAT without Docker, on Windows, macOS or Linux: installs, builds when the code changed, opens the browser.
+ * Usage: node scripts/start.mjs [--no-browser] [--check]   (--check: start, verify, save and leave; used by the CI)
+ */
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
+  has = (f) => fs.existsSync(path.join(root, f)),
+  // The portable folder holds the built game only; the repository holds its sources.
+  portable = !has('packages'),
+  entry = path.join(root, portable ? 'server/index.js' : 'packages/server/dist/index.js'),
+  port = Number(process.env.PORT || 8080),
+  url = `http://localhost:${port}`,
+  check = process.argv.includes('--check'),
+  browser = !check && !process.argv.includes('--no-browser');
+
+const alive = () =>
+  fetch(`${url}/healthz`, { signal: AbortSignal.timeout(1500) })
+    .then((r) => r.json())
+    .then((j) => j.ok === true)
+    .catch(() => false);
+const npm = (...args) =>
+  execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, {
+    cwd: root,
+    stdio: 'inherit',
+    // npm is a batch file on Windows: only a shell can run it.
+    shell: process.platform === 'win32',
+  });
+/** Runs a step only if the files it depends on have changed since last time. */
+function step(name, files, done, work) {
+  const h = createHash('sha256');
+  for (const f of files) h.update(f).update(fs.readFileSync(path.join(root, f)));
+  const mark = path.join(root, 'node_modules', `.mandat-${name}`),
+    sum = h.digest('hex');
+  if (done() && fs.existsSync(mark) && fs.readFileSync(mark, 'utf8') === sum) return;
+  work();
+  fs.writeFileSync(mark, sum);
+}
+const under = (dir) =>
+  fs
+    .readdirSync(path.join(root, dir), { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => path.relative(root, path.join(e.parentPath, e.name)))
+    .sort();
+function open(where) {
+  const [cmd, ...args] =
+    process.platform === 'win32'
+      ? ['cmd', '/c', 'start', '', where]
+      : [process.platform === 'darwin' ? 'open' : 'xdg-open', where];
+  spawn(cmd, args, { stdio: 'ignore', detached: true })
+    .on('error', () => {})
+    .unref();
+}
+
+if (Number(process.versions.node.split('.')[0]) < 22) {
+  console.error(`MANDAT demande Node.js 22 ou plus récent. Version présente : ${process.version}`);
+  process.exit(1);
+}
+if (await alive()) {
+  console.log(`MANDAT tourne déjà sur ${url}`);
+  if (browser) open(url);
+  process.exit(check ? 1 : 0);
+}
+if (!portable) {
+  step(
+    'install',
+    ['package-lock.json'],
+    () => has('node_modules/ws'),
+    () => {
+      console.log('Installation, une minute environ la première fois...');
+      npm('ci', '--no-audit', '--no-fund');
+    },
+  );
+  step(
+    'build',
+    [
+      'package-lock.json',
+      'packages/client/index.html',
+      ...['client', 'server', 'shared'].flatMap((p) => under(`packages/${p}/src`)),
+    ],
+    () => has('packages/server/dist/index.js') && has('packages/client/dist/index.html'),
+    () => {
+      console.log('Construction du jeu...');
+      npm('run', 'build');
+    },
+  );
+}
+process.env.DATA_DIR ||= path.join(root, 'data');
+if (portable) process.env.WEB_DIR ||= path.join(root, 'web');
+// The server lives in this very process: Ctrl+C or closing the window reaches it directly, and it saves.
+await import(pathToFileURL(entry).href);
+for (let i = 0; i < 100 && !(await alive()); i++) await new Promise((r) => setTimeout(r, 200));
+
+const near = Object.values(os.networkInterfaces())
+  .flat()
+  .filter((a) => a && a.family === 'IPv4' && !a.internal)
+  .map((a) => `http://${a.address}:${port}`);
+console.log(`\n  Sur cet ordinateur : ${url}`);
+if (near.length) console.log(`  Téléphone ou autre joueur du même réseau : ${near.join('  ou  ')}`);
+console.log(`  Monde sauvegardé dans : ${process.env.DATA_DIR}`);
+console.log('  Tapez « help » pour les commandes. Pour arrêter : « stop », ou fermez la fenêtre.\n');
+if (browser) open(url);
+if (check) {
+  const page = await fetch(url).then((r) => r.text());
+  if (!page.includes('<script')) throw new Error('La page du jeu ne répond pas');
+  const cli = path.join(path.dirname(entry), 'cli.js');
+  const say = (...a) =>
+    new Promise((ok, ko) => {
+      let out = '';
+      const p = spawn(process.execPath, [cli, ...a], { stdio: ['ignore', 'pipe', 'inherit'] });
+      p.stdout.on('data', (d) => {
+        out += d;
+      });
+      p.on('close', (c) => (c === 0 ? ok(out) : ko(new Error(`Console muette (${c}) : ${out}`))));
+    });
+  console.log(await say('status'));
+  await say('stop');
+}

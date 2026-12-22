@@ -14,14 +14,17 @@ import {
   isTunable,
   MAP,
   POLICIES,
+  priceOf,
   WATER,
 } from '@mandat/shared';
 import { annex, apply, siteIssue } from './commands.ts';
 import { rel } from './crises.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
+import { RoadNet } from './roads.ts';
+import { around, stops } from './transport.ts';
 import { atWar, military } from './war.ts';
-import type { City, Persona, World } from './world.ts';
+import type { Building, City, Persona, World } from './world.ts';
 
 interface Plan {
   persona: Persona;
@@ -54,10 +57,13 @@ export function govern(w: World, c: City, plan: Plan) {
           ? c.money > 14000 && r.chance(0.5)
             ? 'solar'
             : 'wind'
-          : c.money > 10500
-            ? 'coal'
-            : 'wind';
-    place(w, c, t, plan);
+          : c.money > 14500 && c.gas[0] - c.gas[1] > 120
+            ? 'gasplant'
+            : c.money > 10500
+              ? 'coal'
+              : 'wind';
+    // A river nearby is worth a try before burning anything.
+    if (!(t !== 'wind' && c.money > 19000 && r.chance(0.4) && place(w, c, 'hydro', plan))) place(w, c, t, plan);
   }
   if (c.water[0] + coming('water') < c.water[1] * 1.25 + 30) place(w, c, 'water', plan);
   const n = (t: BType) => has(w, c, t),
@@ -86,37 +92,57 @@ export function govern(w: World, c: City, plan: Plan) {
       ['hospital', P > 420 ? 0.5 + P / 1600 : 0],
       ['courthouse', P > 340 ? 0.5 + c.crime / 80 + p.honest / 400 : 0],
       ['rescue', P > 300 ? 0.55 + p.eco / 300 + (w.flames.size ? 0.4 : 0) : 0],
+      ['gasworks', P > 210 ? Math.max(1.05, c.gas[1] / 260 + 0.3) - p.eco / 400 : 0],
+      ['biogas', P > 300 && p.eco > 10 ? 0.8 : 0],
+      ['sewer', P > 150 ? P / 560 + 0.35 + (c.river < 55 ? 0.5 : 0) : 0],
+      ['station', P > 300 ? 1.4 : 0],
+      ['intl', P > 850 && n('airport') ? 1 : 0],
       ['reserve', P > 200 && p.eco > 10 ? 0.8 : 0],
       ['recycler', knows(c, 'sorting') && P > 500 ? 0.9 : 0],
       ['vfarm', knows(c, 'vertical') && P > 500 ? 0.8 : 0],
     ];
   // Experience: a facility that made people happy here is requested earlier next time.
   for (const q of want) q[1] *= c.lessons[q[0]] ?? 1;
+  let saving = 0;
   want.sort((a, b) => n(a[0]) - a[1] - (n(b[0]) - b[1]));
   for (const [t, q] of want)
-    if (
-      q - n(t) >= 0.5 &&
-      (BUILDINGS[t].cat === 'economy' || t === 'prison' || t === 'univ') &&
-      c.money > 2500 &&
-      c.money <= BUILDINGS[t].cost + plan.reserve &&
-      w.rng.chance(0.6)
-    )
-      break; // saving for a large profitable project
-    else if (q - n(t) >= 0.5 && c.money > BUILDINGS[t].cost + plan.reserve && net(c) > BUILDINGS[t].upkeep * 0.6 - 60) {
-      place(w, c, t, plan);
-      break;
+    if (q - n(t) >= 0.5 && (c.cool[`site-${t}`] ?? 0) <= w.day) {
+      const price = priceOf(t, n(t)),
+        // A city devoured by crime does not keep its savings under the mattress, nor spend them on a dump.
+        urgent = q - n(t) >= 1.3,
+        kept = urgent ? Math.min(300, plan.reserve) : plan.reserve;
+      if (c.money > price + kept && (urgent || net(c) > BUILDINGS[t].upkeep * 0.6 - 60)) {
+        // Nowhere to put it: forget it for half a year instead of blocking everything else.
+        // Just short of money, since plots have a price too: keep saving.
+        if (!place(w, c, t, plan)) {
+          if (c.money > price * 1.3 + kept + 1200) c.cool[`site-${t}`] = w.day + 12;
+          else saving = price * 1.3;
+        }
+        break;
+      }
+      // Saving for what the city needs most: new districts wait, unless people have nowhere to live.
+      if (c.money <= price + kept && (urgent || (c.money > 1000 && r.chance(0.8)))) {
+        saving = price;
+        break;
+      }
     }
   if (r.chance(0.08)) tuneBuildings(w, c, p);
+  if (r.chance(0.2)) railway(w, c, plan.reserve);
+  if (P > 520 && c.money > 9000 + plan.reserve && r.chance(0.06)) motorway(w, c);
   // Extend the city when lots run short.
   const lots = [0, 0, 0];
   for (let i = 0; i < CELLS; i++) if (w.owner[i] === c.id + 1 && w.zone[i] && !w.at[i]) lots[w.zone[i] - 1]++;
   const need = lots.map((l, z) => (c.demand[z] > 4 ? c.demand[z] / 18 + 2 - l : -5)),
     z = need.indexOf(Math.max(...need));
-  if (need[z] > 0 && c.money > 1800 + plan.reserve) expand(w, c, z);
+  if (need[z] > 0 && c.money > 1800 + plan.reserve + (c.homeless > 3 ? 0 : saving)) expand(w, c, z);
   if (plan.taxes) {
     const t = { ...c.taxes },
       flow = net(c);
-    if (flow < 0 && c.money < 12000) {
+    // Raised in the red, and a little when schools and stations keep being postponed.
+    if (
+      (flow < 0 && c.money < 12000) ||
+      (saving > c.money + flow * 8 && flow < 1000 && t.income < 11 && r.chance(0.25))
+    ) {
       t.income = Math.min(15, t.income + 0.5);
       t.property = Math.min(14, t.property + 0.5);
       t.business = Math.min(13, t.business + 0.25);
@@ -136,6 +162,9 @@ export function govern(w: World, c: City, plan: Plan) {
         if (id === 'minWage' || id === 'wealthTax') s += (c.gini - 0.5) * 60;
         if (id === 'injection') s += c.society.addicts * 1.2;
         if (id === 'snowplows' && w.cal.season === 0) s += 14;
+        if (id === 'altTraffic') s += c.smog ? 22 : -6;
+        if (id === 'boilers') s += c.air.heating > 35 && c.pollution > 14 ? 14 : -4;
+        if (id === 'quietNights') s += (c.noise - 14) * 1.2;
         if (id === 'firebans' && w.flames.size) s += 12;
         if (id === 'antimafia') s += (c.mafia.power * p.honest) / 90;
         if (id === 'mediators') s += c.gangs.length * 9;
@@ -207,6 +236,7 @@ function tuneBuildings(w: World, c: City, p: Persona) {
   else if (b.type === 'prison') mode = p.social > 15 ? 1 : 0;
   else if (b.type === 'farm') mode = p.eco > 35 ? 2 : p.eco < -35 ? 1 : 0;
   else if (b.type === 'lumber') mode = p.eco > 45 ? 2 : 0;
+  else if (b.type === 'gasworks' || b.type === 'sewer') mode = c.money > 12000 && p.skill > 60 ? 1 : 0;
   else if (b.type === 'univ') mode = p.tradition < 0 ? 1 : 0;
   if (mode !== b.mode || fund !== b.fund) apply(w, c, { k: 'tune', id: b.id, mode, fund });
 }
@@ -264,14 +294,170 @@ export function connect(w: World, c: City): boolean {
   return true;
 }
 
+/**
+ * Cheapest way to lay something linear between two sets of cells (bucketed Dijkstra), as straight as reasonable.
+ * `step` returns the cost of a cell, or a negative number where nothing can pass.
+ */
+function route(starts: number[], goal: (i: number) => boolean, step: (j: number, from: number) => number): number[] {
+  const dist = new Float64Array(CELLS).fill(1e9),
+    prev = new Int32Array(CELLS).fill(-1),
+    B: number[][] = [[...starts]];
+  for (const s of starts) dist[s] = 0;
+  for (let d = 0; d < B.length; d++)
+    for (const i of B[d] ?? []) {
+      if (dist[i] < d) continue;
+      if (goal(i)) {
+        const p: number[] = [];
+        for (let k = i; k >= 0; k = prev[k]) p.push(k);
+        return p.reverse();
+      }
+      for (const [a, b] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        if (!inMap(cx(i) + a, cy(i) + b)) continue;
+        const j = idx(cx(i) + a, cy(i) + b),
+          s = step(j, i);
+        if (s < 0) continue;
+        const k = d + s + (prev[i] >= 0 && i - prev[i] !== j - i ? 5 : 0);
+        if (k < dist[j]) {
+          dist[j] = k;
+          prev[j] = i;
+          (B[k] ??= []).push(j);
+        }
+      }
+    }
+  return [];
+}
+const atEdge = (i: number) => cx(i) === 0 || cy(i) === 0 || cx(i) === MAP - 1 || cy(i) === MAP - 1;
+
+/** No shore in town: buys a corridor to the closest water, lays a street along it, and builds at its end. */
+function waterfront(w: World, c: City, t: BType): boolean {
+  const n = BUILDINGS[t].size,
+    ours = (i: number) => !w.owner[i] || w.owner[i] === c.id + 1,
+    free = (i: number) => ours(i) && !w.at[i] && !w.wall[i] && !w.isWater(i),
+    starts: number[] = [],
+    hall = w.of(c.id, 'hall')[0];
+  if (!hall || hall.road < 0) return false;
+  const comp = w.roads.components();
+  for (let i = 0; i < CELLS; i++)
+    if (w.road[i] && w.owner[i] === c.id + 1 && comp[i] === comp[hall.road]) starts.push(i);
+  // A street cell is good if a dry, flat plot next to it touches the water.
+  const plot = (i: number) => {
+    for (const [dx, dy] of [
+      [1, 0],
+      [0, 1],
+      [-n, 0],
+      [0, -n],
+    ]) {
+      const x = cx(i) + dx,
+        y = cy(i) + dy;
+      if (!inMap(x, y) || !inMap(x + n - 1, y + n - 1)) continue;
+      const f = w.footprint(x, y, n),
+        h = f.map((j) => w.height[j]);
+      if (
+        f.every((j) => free(j) && !w.road[j] && !w.rail[j]) &&
+        Math.max(...h) - Math.min(...h) <= 2 &&
+        !siteIssue(w, c, t, x, y)
+      )
+        return { x, y };
+    }
+    return null;
+  };
+  const p = route(
+      starts,
+      (i) => !!plot(i),
+      (j, i) => (free(j) ? (w.road[j] ? 1 : 5 + Math.abs(w.height[j] - w.height[i]) * 6) : -1),
+    ),
+    site = p.length ? plot(p[p.length - 1]) : null;
+  // Beyond thirty cells this would no longer be the same town.
+  if (!site || p.length > 30) return false;
+  const buy = p.filter((i) => !w.owner[i]).length + n * n;
+  if (c.money < priceOf(t, has(w, c, t)) + buy * COST.annex + p.length * COST.street * 1.2 + 1500) return false;
+  const turns = RoadNet.corners(p);
+  for (let k = 1; k < turns.length; k++) {
+    const seg = { x0: cx(turns[k - 1]), y0: cy(turns[k - 1]), x1: cx(turns[k]), y1: cy(turns[k]) };
+    if (p.some((i) => !w.owner[i])) apply(w, c, { k: 'annex', ...seg });
+    apply(w, c, { k: 'road', level: 1, ...seg });
+  }
+  apply(w, c, { k: 'annex', x0: site.x, y0: site.y, x1: site.x + n - 1, y1: site.y + n - 1 });
+  return apply(w, c, { k: 'build', type: t, ...site }).ok;
+}
+/** Joins the station to the closest railway: another city's station, an existing track, or the edge of the map. */
+export function railway(w: World, c: City, reserve: number): boolean {
+  const linked = (b: Building, far: boolean) =>
+      w.lines.some((l) => l.k === 'train' && stops(l).includes(b.id) && (!far || (l.b >= 0 && l.b !== l.a))),
+    all = w.of(c.id, 'station'),
+    alone = all.find((b) => !linked(b, false)),
+    // Once served by the national network, a rich city pays for a line to its neighbour.
+    s = alone ?? (c.money > 14000 + reserve ? all.find((b) => !linked(b, true)) : undefined);
+  if (!s) return false;
+  const free = (i: number) => !w.at[i] && !w.wall[i],
+    from = around(s, 2, (i) => free(i) && (!w.owner[i] || w.owner[i] === c.id + 1)),
+    ends = new Set<number>();
+  for (const o of w.cities) {
+    if (o.id === c.id || (c.relations[o.id] ?? 50) < 40) continue;
+    for (const b of w.of(o.id, 'station')) for (const i of around(b, 2, free)) ends.add(i);
+  }
+  const step = (j: number, i: number) => {
+      if (!free(j)) return -1;
+      const o = w.owner[j];
+      if (o && o !== c.id + 1 && (w.zone[j] || (c.relations[o - 1] ?? 50) < 40)) return -1;
+      const hill = Math.abs(w.height[j] - w.height[i]);
+      // Tracks avoid slopes, water, districts, and running along a street.
+      return w.rail[j]
+        ? 1
+        : 5 + hill * 9 + (w.isWater(j) ? 26 : 0) + (w.road[j] ? (w.road[i] ? 40 : 7) : 0) + (w.zone[j] ? 14 : 0);
+    },
+    // A neighbour is worth a detour; the rest of the country is the fallback.
+    near = ends.size ? route(from, (i) => ends.has(i), step) : [],
+    away = alone ? route(from, atEdge, step) : [],
+    p = near.length && (!alone || near.length < away.length * 2 + 30) ? near : away;
+  if (p.length < 4) return false;
+  const cost = p.reduce((n, i) => n + (w.rail[i] ? 0 : w.isWater(i) ? COST.railBridge : COST.rail), 0);
+  if (c.money < cost + Math.min(reserve, 4000)) return false;
+  const turns = RoadNet.corners(p);
+  for (let k = 1; k < turns.length; k++)
+    apply(w, c, { k: 'rail', x0: cx(turns[k - 1]), y0: cy(turns[k - 1]), x1: cx(turns[k]), y1: cy(turns[k]) });
+  return true;
+}
+/** Turns the empty stretch of the way out of town into a motorway. */
+export function motorway(w: World, c: City): boolean {
+  const hall = w.of(c.id, 'hall')[0],
+    exit = hall?.road >= 0 ? w.roads.exitFor(hall.road) : -1,
+    p = exit >= 0 ? w.roads.path(hall.road, exit) : null;
+  if (!p) return false;
+  const l = p.filter(
+    (i) =>
+      w.road[i] === 2 &&
+      Math.hypot(cx(i) - c.x, cy(i) - c.y) > 13 &&
+      [1, -1, MAP, -MAP].every((d) => !w.at[i + d]) &&
+      (!w.owner[i] || w.owner[i] === c.id + 1),
+  );
+  if (l.length < 8 || l.length * COST.highway > c.money * 0.7) return false;
+  let done = 0;
+  for (const i of l) if (apply(w, c, { k: 'road', level: 3, x0: cx(i), y0: cy(i), x1: cx(i), y1: cy(i) }).ok) done++;
+  if (done) w.say(c.id, 'region', `${c.name} inaugure son autoroute`, { x: cx(l[0]), y: cy(l[0]), big: true });
+  return done > 0;
+}
+
 /** Finds the best free spot along a connected road. */
 export function place(w: World, c: City, t: BType, plan: { reserve: number }): boolean {
   const d = BUILDINGS[t];
-  if (c.money < d.cost + Math.min(plan.reserve, d.cat === 'energy' ? 0 : plan.reserve)) return false;
+  if (c.money < priceOf(t, has(w, c, t)) + (d.cat === 'energy' ? 0 : plan.reserve)) return false;
   const comp = w.roads.components(),
     hall = w.of(c.id, 'hall')[0],
     main = hall?.road >= 0 ? comp[hall.road] : 0,
-    dirty = d.pollution > 2.5 || t === 'farm' || t === 'lumber' || t === 'depot',
+    dirty =
+      d.pollution > 2.5 ||
+      t === 'sewer' ||
+      t === 'gasworks' ||
+      t === 'biogas' ||
+      t === 'farm' ||
+      t === 'lumber' ||
+      t === 'depot',
     lay = d.service ? w.cover[d.service] : null,
     R = 46;
   let best = -1e9,
@@ -280,11 +466,15 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number }): b
   for (let y = Math.max(0, c.y - R); y < Math.min(MAP - 1, c.y + R); y++)
     for (let x = Math.max(0, c.x - R); x < Math.min(MAP - 1, c.x + R); x++) {
       if (w.owner[idx(x, y)] !== c.id + 1) continue;
+      if (!inMap(x + d.size - 1, y + d.size - 1)) continue;
       const f = w.footprint(x, y, d.size);
-      if (f.some((i) => w.owner[i] !== c.id + 1 || w.at[i] || w.road[i] || w.wall[i] || w.height[i] < WATER)) continue;
+      if (
+        f.some((i) => w.owner[i] !== c.id + 1 || w.at[i] || w.road[i] || w.rail[i] || w.wall[i] || w.height[i] < WATER)
+      )
+        continue;
       if ((d.shore || d.minH || t === 'lumber') && siteIssue(w, c, t, x, y)) continue;
       const h = f.map((i) => w.height[i]);
-      if (Math.max(...h) - Math.min(...h) > 2) continue;
+      if (Math.max(...h) - Math.min(...h) > (d.size > 2 ? 4 : 2)) continue;
       const rd = w.roadBeside(x, y, d.size);
       if (rd < 0 || comp[rd] !== main) continue;
       const dist = Math.hypot(x - c.x, y - c.y);
@@ -296,6 +486,8 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number }): b
             : d.cat === 'energy'
               ? Math.min(dist, 14)
               : -dist * (lay ? 0.7 : 1);
+      // A station wants open country for its tracks, not the middle of a block.
+      if (t === 'station') s -= Math.abs(dist - 13) * 1.5;
       if (lay) s -= lay[idx(x, y)] * 0.55;
       s -= f.filter((i) => w.zone[i]).length * 6;
       s += w.rng.range(0, 6);
@@ -305,6 +497,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number }): b
         by = y;
       }
     }
+  if (bx < 0 && d.shore && waterfront(w, c, t)) return true;
   if (bx < 0 && (d.shore || d.minH || t === 'lumber')) {
     c.lessons[t] = 0.6;
     return false;
@@ -348,6 +541,7 @@ export function expand(w: World, c: City, zone: number, blank = false): boolean 
             break;
           }
           if (x === x0 || x === x1 || y === y0 || y === y1) {
+            if (w.rail[q]) bad += 3;
             if (w.road[q]) {
               if (comp[q] === main) touch++;
             } else {
@@ -355,7 +549,7 @@ export function expand(w: World, c: City, zone: number, blank = false): boolean 
               if (w.isWater(q)) bad++;
               if (w.at[q] || w.wall[q]) bad += 3;
             }
-          } else if (!w.road[q] && !w.at[q] && !w.zone[q] && !w.isWater(q)) free++;
+          } else if (!w.road[q] && !w.rail[q] && !w.at[q] && !w.zone[q] && !w.isWater(q)) free++;
         }
       const tot = (bx - 1) * (by - 1);
       if (bad > 3 || !touch || free < tot * 0.55 || newRoad === 0) continue;

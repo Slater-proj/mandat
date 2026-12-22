@@ -19,6 +19,7 @@ import {
 import * as T from 'three';
 import { closeInfo, cmd, isGod, myCity, now, on, openAgent, openBuilding, power, S, toast } from '../state.ts';
 import { construct, dress, Raw, scaffold } from './build.ts';
+import { Fall, type FallKind, flames } from './elements.ts';
 import { grade } from './grade.ts';
 import { Life } from './life.ts';
 import {
@@ -26,7 +27,6 @@ import {
   bush,
   conifer,
   Finish,
-  flame,
   groundMat,
   leafy,
   pine,
@@ -38,15 +38,65 @@ import {
   uni,
   waterMat,
 } from './look.ts';
-import { blades, bus, car, Kit, model, variants, walker } from './models.ts';
+import { bike, blades, bus, car, Kit, model, moto, variants, walker } from './models.ts';
+import { facing, Traffic } from './traffic.ts';
 
 const HS = 0.34,
   SEA = (WATER - 0.45) * HS,
   M1 = MAP + 1,
   N = MAP * MAP;
 const mobile = matchMedia('(pointer: coarse)').matches;
+/** Light left by each sky, colour of the horizon, what falls, and the veil over the picture. */
+const DIM: Record<string, number> = {
+    storm: 0.62,
+    hail: 0.68,
+    rain: 0.78,
+    drizzle: 0.84,
+    cloudy: 0.88,
+    snow: 0.88,
+    fog: 0.86,
+    wind: 0.95,
+  },
+  AIR: Record<string, string> = {
+    storm: '#8fa3b0',
+    hail: '#8a99a6',
+    rain: '#8fa3b0',
+    drizzle: '#a5b5be',
+    fog: '#c9d3d9',
+    snow: '#c9d3d9',
+    coldsnap: '#b9d4ea',
+    heatwave: '#e9d9b0',
+  },
+  FALL: Record<string, FallKind> = {
+    drizzle: { v: 17, size: 0, streak: 0.022, op: 0.34, col: '#e4f0fa', drift: 5, sway: 0, many: 0.45 },
+    rain: { v: 30, size: 0, streak: 0.034, op: 0.5, col: '#e4f0fa', drift: 11, sway: 0, many: 0.8 },
+    storm: { v: 38, size: 0, streak: 0.042, op: 0.6, col: '#e4f0fa', drift: 20, sway: 0, many: 1 },
+    hail: { v: 44, size: 4, streak: 0, op: 0.95, col: '#ffffff', drift: 9, sway: 0, many: 0.45 },
+    snow: { v: 2.6, size: 4, streak: 0, op: 0.9, col: '#ffffff', drift: 4, sway: 0.5, many: 0.6 },
+    wind: { v: 1.5, size: 3, streak: 0, op: 0.8, col: '#b08a4a', drift: 19, sway: 0.9, many: 0.05 },
+  },
+  VEIL: Record<string, [string, number]> = {
+    fog: ['222,229,233', 0.5],
+    heatwave: ['255,196,110', 0.1],
+    coldsnap: ['190,220,255', 0.13],
+    hail: ['200,212,222', 0.12],
+  };
+/** Seven arcs, seen from the camera. */
+function rainbow() {
+  const g = new T.Group();
+  ['#ff4b4b', '#ff9a3c', '#ffe14b', '#5ad46a', '#4bb8ff', '#5a6cff', '#a05aff'].forEach((c, i) => {
+    const m = new T.Mesh(
+      new T.TorusGeometry(11 - i * 0.24, 0.13, 5, 70, Math.PI),
+      new T.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, toneMapped: false }),
+    );
+    m.renderOrder = 4;
+    g.add(m);
+  });
+  g.visible = false;
+  return g;
+}
 /** Most fires drawn at once, and most plants of each undergrowth kind. */
-const FIRES = 700,
+const FIRES = 2600,
   HERBS = 9000;
 const CH = 16,
   NC = Math.ceil(MAP / CH);
@@ -138,7 +188,7 @@ if (vGlow < -0.5) {
 /** Window grid: vWin = (bay, floor, kind + random). Kind above 10: power cut. */
 const WINDOWS = `#include <color_fragment>
 ${SURFACE}
-{ float gr = smoothstep(0.09, 0.18, diffuseColor.g - max(diffuseColor.r, diffuseColor.b * 1.8)), lm = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, uTurf * lm / max(0.05, dot(uTurf, vec3(0.2126, 0.7152, 0.0722))) * 0.85, gr * uTurfK); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), uSnow * smoothstep(0.45, 0.8, vN0.y)); }
+{ float gr = smoothstep(0.09, 0.18, diffuseColor.g - max(diffuseColor.r, diffuseColor.b * 1.8)), lm = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, uTurf * lm / max(0.05, dot(uTurf, vec3(0.2126, 0.7152, 0.0722))) * 0.85, gr * uTurfK); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), uSnow * smoothstep(0.45, 0.8, vN0.y) * (1.0 - 0.88 * step(0.97, vN0.y) * (1.0 - smoothstep(0.09, 0.14, lm)))); }
 if (vWin.z > 0.5) {
   float kd = floor(vWin.z), off = step(9.5, kd); kd -= off * 10.0; vec2 c = floor(vWin.xy), f = fract(vWin.xy), fw = fwidth(vWin.xy) + 1e-4;
   float rn = fract(sin(dot(c, vec2(12.9898, 78.233)) + floor(fract(vWin.z) * 512.0) * 1.7) * 43758.5453);
@@ -327,9 +377,13 @@ export class View {
   private eased = 0;
   private blade: T.InstancedMesh;
   private actors: T.InstancedMesh[] = [];
-  private actorIds: number[][] = [[], [], []];
+  private actorIds: number[][] = [[], [], [], [], []];
+  private traffic!: Traffic;
+  /** Fire report of the server already drawn. */
+  private embers: unknown = null;
   private lamps: T.InstancedMesh;
   private flames: T.InstancedMesh;
+  private blaze: ReturnType<typeof flames>;
   private smoke: T.InstancedMesh;
   private smokers: T.Vector3[] = [];
   private finish!: Finish;
@@ -341,7 +395,7 @@ export class View {
   private lift = 1.7;
   private sun = new T.DirectionalLight(0xffffff, 3);
   private hemi = new T.HemisphereLight(0xcfe6ff, 0x8a9a6a, 1.4);
-  private rain: T.Points;
+  private rain = new Fall(hash);
   private mark: T.Mesh;
   private chunks: { mesh: T.Mesh; ids: number[]; from: number[]; smoke: T.Vector3[] }[] = [];
   private stale = new Set<number>();
@@ -362,6 +416,9 @@ export class View {
   private s3 = new T.Vector3();
   private c = new T.Color();
   private up = new T.Vector3(0, 1, 0);
+  private eu = new T.Euler();
+  /** Umbrellas of this frame: x, y, z, heading, owner. */
+  private wet: number[] = [];
 
   constructor(private el: HTMLCanvasElement) {
     this.r = new T.WebGLRenderer({
@@ -468,7 +525,13 @@ export class View {
     this.posts.castShadow = true;
     this.blade = this.inst(blades(), L, 400);
     const A = lit({}, true);
-    this.actors = [this.inst(walker(), A, 6000), this.inst(car(), A, 2500), this.inst(bus(), L, 1200)];
+    this.actors = [
+      this.inst(walker(), A, 6000),
+      this.inst(car(), A, 2500),
+      this.inst(bus(), L, 1200),
+      this.inst(bike(), A, 500),
+      this.inst(moto(), A, 400),
+    ];
     for (let i = 0; i < NC * NC; i++) {
       const mesh = new T.Mesh(new T.BufferGeometry(), this.bMat);
       mesh.castShadow = mesh.receiveShadow = true;
@@ -477,6 +540,7 @@ export class View {
       this.chunks.push({ mesh, ids: [], from: [], smoke: [] });
     }
     this.life = new Life(this, this.bMat, A);
+    this.traffic = new Traffic(this.scene, this.bMat, (x, z) => this.yRoad(x, z), this.deck, this.r);
     for (const a of this.actors) a.castShadow = true;
     const lg = new T.PlaneGeometry(1.9, 1.9);
     lg.rotateX(-Math.PI / 2);
@@ -494,34 +558,23 @@ export class View {
       9000,
     );
     this.lamps.renderOrder = 2;
-    this.flames = this.inst(
-      flame(),
-      new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.88, toneMapped: false }),
-      FIRES,
-    );
+    this.blaze = flames(FIRES);
+    this.flames = this.inst(this.blaze.geometry, this.blaze.material, FIRES);
+    this.flames.renderOrder = 3;
     this.smoke = this.inst(
       new T.IcosahedronGeometry(0.16, 1),
       new T.MeshLambertMaterial({ color: '#dfe3e6', transparent: true, opacity: 0.42, depthWrite: false }),
       1200,
     );
-    const rg = new T.BufferGeometry(),
-      rp = new Float32Array(2400 * 3);
-    for (let i = 0; i < 2400; i++) rp.set([hash(i) * 60 - 30, hash(i + 9999) * 26, hash(i + 5555) * 60 - 30], i * 3);
-    rg.setAttribute('position', new T.BufferAttribute(rp, 3));
-    this.rain = new T.Points(
-      rg,
-      new T.PointsMaterial({ color: '#dcebf7', size: 2, sizeAttenuation: false, transparent: true, opacity: 0.6 }),
-    );
-    this.rain.frustumCulled = false;
-    (this.rain.material as T.Material).depthWrite = false;
-    this.rain.visible = false;
     this.mark = new T.Mesh(
       new T.RingGeometry(0.16, 0.22, 24).rotateX(-Math.PI / 2),
       new T.MeshBasicMaterial({ color: '#ffc933', depthTest: false, transparent: true, toneMapped: false }),
     );
     this.mark.renderOrder = 9;
     this.mark.visible = false;
-    this.scene.add(this.ground, this.over, this.sea, this.skirt, this.roads, this.rain, this.mark);
+    this.veil.className = 'haze';
+    el.after(this.veil);
+    this.scene.add(this.bow, this.ground, this.over, this.sea, this.skirt, this.roads, this.rain.group, this.mark);
     addEventListener('resize', () => this.resize());
     this.resize();
     this.input();
@@ -568,7 +621,9 @@ export class View {
   private heights() {
     const c = this.corner,
       old = c.slice(),
-      g0 = grade(S.h, S.road, S.at, MAP, WATER);
+      // Tracks need the same earthworks as roads.
+      ways = S.road.map((r, i) => r || S.rail[i]),
+      g0 = grade(S.h, ways, S.at, MAP, WATER);
     for (let i = 0; i < c.length; i++) {
       c[i] = g0.ground[i] * HS;
       this.deck[i] = Math.max(g0.deck[i] * HS, SEA + 0.12);
@@ -674,7 +729,7 @@ export class View {
   }
   private yRoad(x: number, z: number) {
     const i = idx(Math.min(MAP - 1, Math.max(0, x | 0)), Math.min(MAP - 1, Math.max(0, z | 0)));
-    return (S.road[i] ? this.yAt(x, z, this.deck) : Math.max(this.yAt(x, z), SEA)) + 0.03;
+    return (S.road[i] || S.rail[i] ? this.yAt(x, z, this.deck) : Math.max(this.yAt(x, z), SEA)) + 0.03;
   }
   /** Layer fingerprint: avoids recomputing everything when a message does not concern it. */
   private print(...l: ArrayLike<number>[]) {
@@ -785,6 +840,11 @@ export class View {
     let br = 0,
       lp = 0;
     for (let i = 0; i < N; i++) {
+      if (S.rail[i] && !R[i] && S.h[i] < WATER && br < 3000) {
+        const q = cy(i) * M1 + cx(i);
+        this.m4.makeTranslation(cx(i) + 0.5, (c[q] + c[q + M1 + 1]) / 2 + 0.022, cy(i) + 0.5);
+        this.bridges.setMatrixAt(br++, this.m4);
+      }
       if (!R[i]) continue;
       const x = cx(i),
         y = cy(i),
@@ -795,9 +855,9 @@ export class View {
         h = [c[a], c[a + 1], c[a + M1], c[a + M1 + 1]].map((v) => v + e),
         u0 = ((m % 8) + 0.02) / 8,
         u1 = ((m % 8) + 0.98) / 8,
-        r = (m >> 3) + (R[i] === 2 ? 2 : 0),
-        v0 = 1 - (r + 0.02) / 4,
-        v1 = 1 - (r + 0.98) / 4;
+        r = (m >> 3) + (R[i] - 1) * 2,
+        v0 = 1 - (r + 0.02) / 6,
+        v1 = 1 - (r + 0.98) / 6;
       P.push(x, h[0], y, x, h[2], y + 1, x + 1, h[1], y, x + 1, h[1], y, x, h[2], y + 1, x + 1, h[3], y + 1);
       U.push(u0, v0, u0, v1, u1, v0, u1, v0, u0, v1, u1, v1);
       {
@@ -833,10 +893,9 @@ export class View {
     const by = new Map<string, number[]>();
     let nb = 0;
     this.smokers = [];
-    this.hearths = [];
+    this.embers = null;
     for (const b of S.buildings.values()) {
       if (zoned(b.type)) {
-        if (b.fire) this.kindle(b.x + 0.5, this.yBase(b.x, b.y, 1) + 0.25 * b.lv, b.y + 0.5, 0.42, 1.5 + b.lv * 0.4);
         continue;
       }
       const n0 = BUILDINGS[b.type].size,
@@ -881,8 +940,7 @@ export class View {
         else if (!b.on && b.st !== 1 && b.type !== 'hall') this.c.setRGB(0.62, 0.62, 0.66);
         g!.mesh.setColorAt(i, this.c);
         if (b.type === 'wind' && !b.st && nb < 400) this.windmills[nb++] = [x, y + 2, z, rot];
-        if (b.fire) this.kindle(x, y + 0.2, z, n * 0.4, 1.8);
-        if (b.on && b.type === 'coal' && this.smokers.length < 200) {
+        if (b.on && (b.type === 'coal' || b.type === 'gasplant') && this.smokers.length < 200) {
           const o = [0.45, 1.35, -0.42];
           this.smokers.push(
             new T.Vector3(...(o as [number, number, number])).applyAxisAngle(this.up, rot).add(this.v.set(x, y, z)),
@@ -896,30 +954,48 @@ export class View {
     for (const c of this.chunks) for (const s of c.smoke) if (this.smokers.length < 230) this.smokers.push(s);
     this.windmills.length = nb;
     this.blade.count = nb;
-    for (let i = 0; i < N; i++)
-      if (S.burn[i] && S.burn[i] < ASH)
-        this.kindle(cx(i) + 0.5, this.yAt(cx(i) + 0.5, cy(i) + 0.5), cy(i) + 0.5, 0.38, 1.1 + hash(i) * 0.7);
+  }
+  /** Redraws every fire at its present strength: buildings by age of the blaze, woods by heat. */
+  private kindleAll() {
+    this.hearths = [];
+    for (const b of S.buildings.values()) {
+      if (!b.fire) continue;
+      const n = BUILDINGS[b.type].size,
+        age = Math.min(1.8, 0.5 + b.fire * 0.22);
+      this.kindle(
+        b.x + n / 2,
+        this.yBase(b.x, b.y, n) + (n > 1 ? 0.2 : 0.25 * b.lv),
+        b.y + n / 2,
+        n * 0.42,
+        (1.2 + b.lv * 0.35) * age,
+        3 + n,
+      );
+    }
+    const heat = S.wild.heat;
+    for (let k = 0; k < heat.length; k += 2) {
+      const i = heat[k],
+        x = cx(i) + 0.5,
+        z = cy(i) + 0.5;
+      this.kindle(
+        x,
+        this.yAt(x, z),
+        z,
+        0.42,
+        (0.6 + heat[k + 1] * 0.55) * (0.85 + hash(i) * 0.4),
+        1 + heat[k + 1] * 0.75,
+      );
+    }
   }
   /** Adds a small group of flames around a point. */
-  private kindle(x: number, y: number, z: number, spread: number, size: number) {
-    for (let j = 0; j < 3 && this.hearths.length < FIRES; j++) {
+  private kindle(x: number, y: number, z: number, spread: number, size: number, n: number) {
+    for (let j = 0; j < n && this.hearths.length < FIRES; j++) {
       const h = hash(x * 13 + z * 7 + j * 31);
       this.hearths.push([x + (h - 0.5) * spread * 2, y, z + (hash(h * 99) - 0.5) * spread * 2, size * (0.6 + h * 0.6)]);
     }
   }
   /** Facades face the street. */
   facing(b: BuildingDTO) {
-    const n = BUILDINGS[b.type].size,
-      rd = (X: number, Y: number) => inMap(X, Y) && S.road[idx(X, Y)] > 0;
-    return rd(b.x, b.y + n)
-      ? 0
-      : rd(b.x + n, b.y)
-        ? Math.PI / 2
-        : rd(b.x, b.y - 1)
-          ? Math.PI
-          : rd(b.x - 1, b.y)
-            ? -Math.PI / 2
-            : 0;
+    return facing(b, BUILDINGS[b.type].size);
   }
   /** Only affected blocks are redrawn. */
   private touch(m: { cells: number[]; rm: number[]; up: BuildingDTO[] }) {
@@ -932,7 +1008,7 @@ export class View {
       ])
         if (inMap(x + a, y + b)) this.stale.add((((y + b) / CH) | 0) * NC + (((x + a) / CH) | 0));
     };
-    for (let i = 0; i < m.cells.length; i += 9) mark(cx(m.cells[i]), cy(m.cells[i]));
+    for (let i = 0; i < m.cells.length; i += 10) mark(cx(m.cells[i]), cy(m.cells[i]));
     for (const b of m.up) if (zoned(b.type)) mark(b.x, b.y);
     for (const id of m.rm) {
       const k = this.home.get(id);
@@ -1013,7 +1089,7 @@ export class View {
     return s;
   }
   private buildTrees() {
-    const s = this.woods() + this.print(S.road, S.at) + this.sig[0] + this.season * 7 + this.wasSnow * 3;
+    const s = this.woods() + this.print(S.road, S.at, S.rail) + this.sig[0] + this.season * 7 + this.wasSnow * 3;
     if (s === this.sig[1]) return;
     this.sig[1] = s;
     // Sixteen sectors, each culled when it leaves the image.
@@ -1026,7 +1102,7 @@ export class View {
       BARE = 5;
     for (let i = 0; i < N; i++) {
       const t = S.tree[i];
-      if (S.road[i] || S.at[i]) continue;
+      if (S.road[i] || S.rail[i] || S.at[i]) continue;
       const x = cx(i),
         y = cy(i),
         burnt = S.burn[i] > 0;
@@ -1152,7 +1228,7 @@ export class View {
       ];
     for (let i = 0; i < N; i++) {
       if (L && S.layerId) {
-        const good = !['pollution', 'danger', 'traffic'].includes(S.layerId),
+        const good = !['pollution', 'danger', 'traffic', 'noise'].includes(S.layerId),
           v = Math.min(1, L[i] / 160);
         if (v > 0.03 && (S.layerId !== 'traffic' || S.road[i])) {
           const q = (good ? 1 - v : v) * 3.999,
@@ -1183,7 +1259,7 @@ export class View {
               ? false
               : t.k === 'annex'
                 ? own && !god
-                : t.k === 'road'
+                : t.k === 'road' || t.k === 'rail'
                   ? S.at[i] > 0 || (S.owner[i] > 0 && !own)
                   : t.k === 'strike'
                     ? S.owner[i] === 0 || own
@@ -1192,7 +1268,7 @@ export class View {
                       : !own ||
                         S.at[i] > 0 ||
                         (S.h[i] < WATER && t.k !== 'terraform') ||
-                        (t.k === 'build' && S.road[i] > 0);
+                        (t.k === 'build' && (S.road[i] > 0 || S.rail[i] > 0));
         const z = t.k === 'zone' ? Z[t.zone] : [255, 201, 51];
         if (bad) set(i, 226, 60, 50, 170);
         else set(i, z[0], z[1], z[2], 215);
@@ -1228,7 +1304,7 @@ export class View {
       return r;
     }
     if (t.k === 'rally' || t.k === 'strike' || t.k === 'power') return [b];
-    if (t.k === 'road' || t.k === 'wall') {
+    if (t.k === 'road' || t.k === 'rail' || t.k === 'wall') {
       const h = Math.abs(x1 - x0) >= Math.abs(y1 - y0),
         sx = Math.sign(x1 - x0) || 1,
         sy = Math.sign(y1 - y0) || 1;
@@ -1300,8 +1376,9 @@ export class View {
     let best = 0,
       bd = mobile ? 26 : 16;
     if (this.zoom < 45)
-      for (let k = 0; k < 3; k++)
+      for (let k = 0; k < this.actors.length; k++)
         for (let i = 0; i < this.actors[k].count; i++) {
+          if (!this.actorIds[k][i]) continue; // a scheduled bus is nobody in particular
           this.actors[k].getMatrixAt(i, this.m4);
           this.v.setFromMatrixPosition(this.m4).project(this.cam);
           const d = Math.hypot(((this.v.x + 1) / 2) * innerWidth - x, ((1 - this.v.y) / 2) * innerHeight - y);
@@ -1431,53 +1508,50 @@ export class View {
   }
 
   // --- render loop ---
-  private moveActors(t: number) {
-    const n = [0, 0, 0];
+  private moveActors(t: number, sec: number) {
+    const n = [0, 0, 0, 0, 0],
+      wide = this.zoom > 75;
     this.mark.visible = false;
-    const wide = this.zoom > 75;
-    for (const tr of S.trips.values()) {
-      const f = (t - tr.s) / tr.d;
-      if (f < 0 || f >= 1) {
-        if (f >= 1.5) S.trips.delete(tr.i);
-        continue;
+    this.wet = [];
+    if (!wide)
+      for (const tr of S.trips.values()) {
+        const f = (t - tr.s) / tr.d;
+        if (tr.m || f < 0 || f >= 1) continue;
+        const p = this.along(tr, f);
+        this.actor(n, 0, tr.i, p.x - Math.cos(p.a) * 0.4, p.z + Math.sin(p.a) * 0.4, p.a, 0, 0);
       }
-      if ((wide && tr.m === 0) || (tr.m === 2 && tr.i % 9 && S.agent?.id !== tr.i)) continue; // One bus drawn for nine passengers.
-      const p = this.along(tr, f),
-        k = tr.m;
-      if (n[k] >= this.actors[k].instanceMatrix.count) continue;
-      const side = k === 0 ? 0.4 : 0.14,
-        x = p.x + Math.cos(p.a) * -side,
-        z = p.z + Math.sin(p.a) * side,
-        y = this.yRoad(p.x, p.z),
-        big = k === 0 ? Math.max(1, Math.min(1.7, this.zoom / 13)) : Math.max(1, Math.min(1.5, this.zoom / 26));
-      this.m4.compose(
-        this.v.set(x, y, z),
-        this.q.setFromAxisAngle(this.up, p.a),
-        this.s3.set(big, k === 0 ? big * 1.02 : big, big),
-      );
-      this.actors[k].setMatrixAt(n[k], this.m4);
-      this.c.setHSL(
-        hash(tr.i),
-        k === 0 ? 0.25 + hash(tr.i + 9) * 0.4 : 0.4,
-        k === 0 ? 0.3 + hash(tr.i + 4) * 0.35 : 0.5,
-      );
-      if (k === 1 && hash(tr.i + 5) < 0.4) this.c.set('#f2f4f5');
-      if (k === 2) this.c.set('#fff');
-      this.actors[k].setColorAt(n[k], this.c);
-      this.actorIds[k][n[k]++] = tr.i;
-      if (S.follow === tr.i || S.agent?.id === tr.i) {
-        this.mark.position.set(x, y + 0.03, z);
-        this.mark.scale.setScalar(1 + Math.sin(performance.now() / 180) * 0.15 + this.zoom / 40);
-        this.mark.visible = true;
-        if (S.follow === tr.i) this.target.lerp(this.v.set(x, 1, z), 0.12);
-      }
-    }
-    this.crowd(n, performance.now() / 1000, wide);
+    this.traffic.update(t, sec, this.zoom, (k, id, x, z, a, pitch, lean) => this.actor(n, k, id, x, z, a, pitch, lean));
+    this.crowd(n, sec, wide);
+    this.life.umbrellas(this.wet);
     this.actors.forEach((a, k) => {
       a.count = n[k];
       a.instanceMatrix.needsUpdate = true;
       if (a.instanceColor) a.instanceColor.needsUpdate = true;
     });
+  }
+  /** Places one walker or vehicle, in its own colours. */
+  private actor(n: number[], k: number, id: number, x: number, z: number, a: number, pitch: number, lean: number) {
+    if (n[k] >= this.actors[k].instanceMatrix.count) return;
+    const big = k === 0 ? Math.max(1, Math.min(1.7, this.zoom / 13)) : Math.max(1, Math.min(1.5, this.zoom / 26)),
+      y = this.yRoad(x, z);
+    this.m4.compose(
+      this.v.set(x, y, z),
+      this.q.setFromEuler(this.eu.set(pitch, a, lean, 'YXZ')),
+      this.s3.set(big, k === 0 ? big * 1.02 : big, big),
+    );
+    // Three walkers in four thought of their umbrella.
+    if (!k && /rain|drizzle|hail/.test(S.weather.kind) && id % 4 && this.zoom < 40) this.wet.push(x, y, z, a, id);
+    this.actors[k].setMatrixAt(n[k], this.m4);
+    this.c.setHSL(hash(id), k === 0 ? 0.25 + hash(id + 9) * 0.4 : 0.4, k === 0 ? 0.3 + hash(id + 4) * 0.35 : 0.5);
+    if (k === 1 && hash(id + 5) < 0.4) this.c.set('#f2f4f5');
+    if (k === 2) this.c.set('#fff');
+    this.actors[k].setColorAt(n[k], this.c);
+    this.actorIds[k][n[k]++] = id;
+    if (!id || (S.follow !== id && S.agent?.id !== id)) return;
+    this.mark.position.set(x, y + 0.03, z);
+    this.mark.scale.setScalar(1 + Math.sin(performance.now() / 180) * 0.15 + this.zoom / 40);
+    this.mark.visible = true;
+    if (S.follow === id) this.target.lerp(this.v.set(x, 1, z), 0.12);
   }
   /** Those who have arrived: in the park, on a terrace, at the protest, in the school yard. */
   private crowd(n: number[], sec: number, wide: boolean) {
@@ -1567,6 +1641,7 @@ export class View {
     for (const q of this.groups.values()) q.mesh.visible = !on;
     this.blade.visible = this.smoke.visible = this.posts.visible = !on;
     for (const a of this.actors) a.visible = !on;
+    this.traffic.hide(on);
     this.life.underground(on);
   }
   get below() {
@@ -1621,7 +1696,7 @@ export class View {
       uni.flood.value = this.water;
       this.sea.position.y = this.water * HS;
       if (D.h) {
-        const s = this.print(S.h, S.road, S.at);
+        const s = this.print(S.h, S.road, S.at, S.rail);
         if (s !== this.sig[0]) {
           this.sig[0] = s;
           this.heights();
@@ -1635,6 +1710,7 @@ export class View {
       }
       if (D.road) {
         this.buildRoads();
+        this.traffic.buildTracks();
         this.life.buildWalls();
         if (this.wasUnder) this.life.underground(true);
         D.road = false;
@@ -1654,6 +1730,10 @@ export class View {
         this.buildBuildings();
         D.b = false;
       }
+      if (this.embers !== S.wild) {
+        this.embers = S.wild;
+        this.kindleAll();
+      }
       if (D.tree && this.frames % 6 === 0) {
         this.buildTrees();
         D.tree = false;
@@ -1663,7 +1743,7 @@ export class View {
         D.over = false;
         this.lastOver = ms;
       }
-      this.moveActors(t);
+      this.moveActors(t, sec);
       this.life.update(sec, uni.night.value);
       if (this.frames % 900 === 0) {
         let any = false;
@@ -1716,7 +1796,7 @@ export class View {
       day = Math.min(1, Math.max(0, el * 2.6 + 0.25)),
       dusk = Math.max(0, 1 - Math.abs(el - 0.08) * 4),
       W = S.weather.kind,
-      dim = W === 'storm' ? 0.62 : W === 'rain' ? 0.78 : W === 'cloudy' || W === 'snow' || W === 'fog' ? 0.88 : 1;
+      dim = DIM[W] ?? 1;
     uni.awake.value = h >= 17 && h < 23 ? 0.72 : h >= 5.5 && h < 9 ? 0.55 : 0.2;
     uni.night.value += (1 - day - uni.night.value) * 0.08;
     const nt = uni.night.value,
@@ -1737,15 +1817,7 @@ export class View {
     this.hemi.groundColor.set('#8d8468').lerp(this.c.set('#2c3560'), nt);
     this.hemi.intensity = 1.55 + (1 - dim) * 0.9 + nt * 0.75;
     this.c
-      .set(
-        W === 'storm' || W === 'rain'
-          ? '#8fa3b0'
-          : W === 'fog' || W === 'snow'
-            ? '#c9d3d9'
-            : W === 'heatwave'
-              ? '#e9d9b0'
-              : '#a9cbe0',
-      )
+      .set(AIR[W] ?? '#a9cbe0')
       .lerp(new T.Color('#e8a98a'), dusk * 0.35 * (1 - nt))
       .lerp(new T.Color('#141d3d'), nt * 0.92);
     this.scene.background = this.bg.copy(this.c);
@@ -1778,7 +1850,11 @@ export class View {
           const f = (sec * 0.16 + j / 5 + hash(i)) % 1,
             o = this.smokers[i];
           this.m4.compose(
-            this.v.set(o.x + f * (0.5 + S.weather.wind), o.y + f * 1.3, o.z + f * 0.3),
+            this.v.set(
+              o.x + f * (0.3 + S.weather.wind * 1.6) * Math.cos(S.weather.dir),
+              o.y + f * 1.3,
+              o.z + f * (0.3 + S.weather.wind * 1.6) * Math.sin(S.weather.dir),
+            ),
             this.q.identity(),
             this.s3.setScalar(0.4 + f * 1.8 * (1 - f * 0.3)),
           );
@@ -1786,32 +1862,15 @@ export class View {
         }
     this.smoke.count = ns;
     this.smoke.instanceMatrix.needsUpdate = true;
+    this.blaze.time.value = sec % 1000;
+    this.blaze.lean.value = 0.45 * S.weather.wind * Math.cos(S.weather.dir + this.yaw);
     this.hearths.forEach(([x, y, zz, s], i) => {
-      const f = 0.82 + Math.sin(sec * 9 + i * 2.1) * 0.14 + Math.sin(sec * 17 + i) * 0.1;
-      this.m4.compose(
-        this.v.set(x, y, zz),
-        this.q.setFromAxisAngle(this.up, sec * 0.8 + i),
-        this.s3.set(s * (1.9 - f), s * f, s * (1.9 - f)),
-      );
-      this.flames.setMatrixAt(i, this.m4);
+      this.flames.setMatrixAt(i, this.m4.makeScale(s * 0.36, s * 0.52, s * 0.36).setPosition(x, y, zz));
     });
     this.flames.count = this.hearths.length;
     this.flames.instanceMatrix.needsUpdate = true;
     this.life.soot(this.hearths, sec);
-    this.rain.visible = live && (W === 'rain' || W === 'storm' || W === 'snow') && this.zoom < 80;
-    if (this.rain.visible) {
-      const p = this.rain.geometry.attributes.position as T.BufferAttribute,
-        v = W === 'snow' ? 0.05 : 0.55;
-      for (let i = 0; i < p.count; i++) {
-        let y = p.getY(i) - v * (0.7 + hash(i) * 0.6);
-        if (y < 0) y += 26;
-        p.setY(i, y);
-        if (W === 'snow') p.setX(i, ((p.getX(i) + 30 + Math.sin(sec + i) * 0.02) % 60) - 30);
-      }
-      p.needsUpdate = true;
-      this.rain.position.set(this.target.x, 0, this.target.z);
-      (this.rain.material as T.PointsMaterial).size = W === 'snow' ? 4 : 2;
-    }
+    this.fall(W, live, sec);
     // Shadows refresh one frame in three, and on every camera move. Far away, trees are simplified.
     const cam = this.target.x * 7 + this.target.z * 13 + this.zoom * 31 + this.yaw * 101;
     if (this.frames % 3 === 0 || Math.abs(cam - this.seen) > 1e-3) this.r.shadowMap.needsUpdate = true;
@@ -1851,6 +1910,48 @@ export class View {
       }
     }
   }
+  /** Rain, snow, hail or leaves in the wind: one cloud of points, carried by the same wind as smoke. */
+  private fall(W: string, live: boolean, sec: number) {
+    this.rain.update(
+      live ? FALL[S.weather.temp <= 0 && /rain|storm|drizzle/.test(W) ? 'snow' : W] : undefined,
+      sec,
+      S.weather.wind,
+      S.weather.dir,
+      this.zoom,
+      this.target,
+      this.r.getPixelRatio(),
+      1 - uni.night.value * 0.6,
+    );
+    // Rainbow: the sun comes back right after the rain.
+    if (W !== this.sky) {
+      if (/rain|storm|drizzle|hail/.test(this.sky) && (W === 'clear' || W === 'cloudy')) this.bowUntil = sec + 75;
+      this.sky = W;
+    }
+    const left = this.bowUntil - sec,
+      glow = Math.min(1, left / 12, (75 - left) / 6) * (1 - uni.night.value);
+    this.bow.visible = left > 0 && glow > 0.02 && this.zoom < 60;
+    if (this.bow.visible) {
+      this.bow.position.set(this.target.x - Math.sin(this.yaw) * 14, 0, this.target.z - Math.cos(this.yaw) * 14);
+      this.bow.rotation.y = this.yaw;
+      this.bow.scale.setScalar(this.zoom / 26);
+      for (const c of this.bow.children) ((c as T.Mesh).material as T.MeshBasicMaterial).opacity = glow * 0.2;
+    }
+    // Veil over the picture: fog, smog, dust of a heatwave, blue of a deep frost.
+    const smog = S.cities[S.viewCity]?.smog,
+      v = live ? (smog ? ['196,164,104', 0.24] : VEIL[W]) : undefined,
+      key = v ? `${v[0]},${v[1]}` : '';
+    if (key !== this.veiled) {
+      this.veiled = key;
+      this.veil.style.opacity = v ? '1' : '0';
+      if (v)
+        this.veil.style.background = `linear-gradient(rgba(${v[0]},${v[1]}), rgba(${v[0]},${(v[1] as number) * 0.55}) 60%, rgba(${v[0]},${v[1]}))`;
+    }
+  }
+  private sky = '';
+  private bowUntil = 0;
+  private bow = rainbow();
+  private veiled = '';
+  private veil = document.createElement('div');
   labels: (HTMLElement | null)[] = [];
   private placeLabels() {
     for (const c of S.cities) {
@@ -1871,14 +1972,16 @@ export class View {
 }
 
 /** Atlas of 32 tiles: 16 junctions for the street, 16 for the avenue. */
+const ASPHALT = ['#606266', '#53565a', '#44474c'];
 function roadAtlas(r: T.WebGLRenderer) {
   const s = 128,
     c = document.createElement('canvas');
   c.width = s * 16;
-  c.height = s * 8;
+  c.height = s * 12;
   const g = c.getContext('2d')!;
   g.scale(2, 2);
-  for (let lv = 0; lv < 2; lv++)
+  // Street, avenue, motorway.
+  for (let lv = 0; lv < 3; lv++)
     for (let m = 0; m < 16; m++) {
       g.save();
       g.translate((m % 8) * s, ((m >> 3) + lv * 2) * s);
@@ -1897,7 +2000,7 @@ function roadAtlas(r: T.WebGLRenderer) {
         g.lineTo(s, i);
         g.stroke();
       }
-      const w = lv ? 86 : 66,
+      const w = [66, 86, 112][lv],
         a = (s - w) / 2;
       g.fillStyle = '#8f8b80';
       for (const e of [1.6]) {
@@ -1909,7 +2012,7 @@ function roadAtlas(r: T.WebGLRenderer) {
         if (m & 8) g.fillRect(0, a - e, s / 2, w + e * 2);
         if (m & 2) g.fillRect(s / 2, a - e, s / 2, w + e * 2);
       }
-      g.fillStyle = lv ? '#53565a' : '#606266';
+      g.fillStyle = ASPHALT[lv];
       g.beginPath();
       g.roundRect(a, a, w, w, 10);
       g.fill();
@@ -1923,7 +2026,7 @@ function roadAtlas(r: T.WebGLRenderer) {
         g.fillRect(0, 0, s, s);
         for (const [W, C] of [
           [w + 3.2, '#8f8b80'],
-          [w, lv ? '#53565a' : '#606266'],
+          [w, ASPHALT[lv]],
         ] as [number, string][]) {
           g.strokeStyle = C;
           g.lineWidth = W;
@@ -1933,6 +2036,11 @@ function roadAtlas(r: T.WebGLRenderer) {
         }
       }
       const n = [1, 2, 4, 8].filter((b) => m & b).length;
+      if (lv === 2) {
+        motorwayLines(g, s, m, bend);
+        g.restore();
+        continue;
+      }
       g.strokeStyle = lv ? '#f5cf57' : 'rgba(255,255,255,.75)';
       g.lineWidth = lv ? 3 : 2.5;
       g.setLineDash(lv ? [] : [12, 9]);
@@ -1978,6 +2086,33 @@ function roadAtlas(r: T.WebGLRenderer) {
   t.colorSpace = T.SRGBColorSpace;
   t.anisotropy = Math.min(8, r.capabilities.getMaxAnisotropy());
   return t;
+}
+/** Two lanes each way, hard shoulders and a central barrier; the barrier opens at interchanges. */
+function motorwayLines(g: CanvasRenderingContext2D, s: number, m: number, bend?: number[]) {
+  const line = (off: number, w: number, c: string, dash: number[] = []) => {
+    g.strokeStyle = c;
+    g.lineWidth = w;
+    g.setLineDash(dash);
+    const ns = !(m & 10);
+    g.beginPath();
+    if (bend) g.arc(bend[0], bend[1], s / 2 + off, 0, 7);
+    else if (ns || (m & 5) === 5) {
+      g.moveTo(s / 2 + off, 0);
+      g.lineTo(s / 2 + off, s);
+    }
+    if (!bend && !ns && (m & 10) === 10 && (m & 5) !== 5) {
+      g.moveTo(0, s / 2 + off);
+      g.lineTo(s, s / 2 + off);
+    }
+    g.stroke();
+  };
+  for (const k of [-1, 1]) {
+    line(k * 50, 2, '#f1f1ec');
+    line(k * 25, 2, 'rgba(255,255,255,.85)', [14, 18]);
+    line(k * 5.5, 2, '#f5cf57');
+  }
+  if ([1, 2, 4, 8].filter((b) => m & b).length < 3) line(0, 4.5, '#c9cdd0');
+  g.setLineDash([]);
 }
 function glowTex() {
   const c = document.createElement('canvas');

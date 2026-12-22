@@ -64,6 +64,37 @@ export const MODES: Partial<Record<BType, Mode[]>> = {
       cost: 1.7,
     },
   ],
+  gasworks: [
+    { name: 'Pression normale', desc: 'Des rondes chaque semaine.' },
+    { name: 'Entretien renforcé', desc: 'Quatre fois moins de fuites.', cost: 1.4 },
+  ],
+  sewer: [
+    { name: 'Filtration simple', desc: 'L’eau ressort claire.' },
+    { name: 'Traitement complet', desc: '40 % d’eaux usées traitées en plus.', cost: 1.5, effect: 1.4 },
+  ],
+  hydro: [
+    { name: 'Débit naturel', desc: 'Une passe à poissons, un courant régulier.' },
+    {
+      name: 'Vannes fermées',
+      desc: '25 % de courant en plus, les poissons ne remontent plus.',
+      effect: 1.25,
+      mood: -0.05,
+    },
+  ],
+  station: [
+    { name: 'Voyageurs et fret', desc: 'Un train sur deux transporte des marchandises.' },
+    { name: 'Tout pour les voyageurs', desc: 'Plus de visiteurs, moins de fret.', cost: 1.15, mood: 0.06 },
+    { name: 'Priorité au fret', desc: 'Moins de camions en ville, plus de bruit la nuit.', cost: 0.9, mood: -0.05 },
+  ],
+  intl: [
+    { name: 'Lignes régulières', desc: 'Affaires, familles et correspondances.' },
+    {
+      name: 'Vols de nuit',
+      desc: 'Un tiers de recettes en plus, des nuits blanches autour.',
+      effect: 1.33,
+      mood: -0.12,
+    },
+  ],
   water: [
     { name: 'Pression normale', desc: 'L’eau coule.' },
     { name: 'Haute pression', desc: '20 % d’eau en plus, usure plus rapide.', effect: 1.2, cost: 1.5 },

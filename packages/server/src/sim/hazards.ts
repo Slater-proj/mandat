@@ -1,30 +1,14 @@
 /** Disasters and those who fight them: fires in town and forest, floods, quakes, lightning, collapses, road accidents. */
-import {
-  ASH,
-  BUILDINGS,
-  BURN_MAX,
-  CELLS,
-  cx,
-  cy,
-  idx,
-  inMap,
-  MAP,
-  SPECIES,
-  TICKS_PER_HOUR,
-  WATER,
-} from '@mandat/shared';
+import { BUILDINGS, CELLS, cx, cy, idx, inMap, MAP, TICKS_PER_HOUR, WATER } from '@mandat/shared';
 import { die } from './city.ts';
 import { pace } from './director.ts';
+import { alarm, douse, fight, firesHourly, ignite, igniteTree, putOut, wetSky } from './fire.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
 import { reached } from './terrain.ts';
 import type { Agent, Building, City, Crew, World } from './world.ts';
 
-const DIRS = [1, -1, MAP, -MAP, MAP + 1, MAP - 1, -MAP + 1, -MAP - 1];
-const inside = (i: number, d: number) => i + d >= 0 && i + d < CELLS && Math.abs(cx(i + d) - cx(i)) <= 1;
-const wetSky = (w: World) =>
-  w.weather.kind === 'rain' || w.weather.kind === 'storm' ? 1 : w.weather.kind === 'snow' ? 1.5 : 0;
 /** City that looks after a cell: its owner, or the closest one. */
 export function cityNear(w: World, x: number, y: number): City {
   const own = w.owner[idx(x, y)];
@@ -35,7 +19,7 @@ export function cityNear(w: World, x: number, y: number): City {
 }
 
 /** Odds adjusted by the director, unless the option is off. */
-const trouble = (w: World) => 1 + (pace(w) - 1) * w.opts.drama;
+export const trouble = (w: World) => 1 + (pace(w) - 1) * w.opts.drama;
 
 // --- Collapse ---------------------------------------------------------------------
 function harm(w: World, a: Agent, v: number, why: string, cause: string) {
@@ -67,128 +51,6 @@ export function collapse(w: World, b: Building, why: string, loud = true) {
     w.cities[b.city].boost -= 1.5;
   }
   w.removeBuilding(b);
-}
-
-// --- Fire ---------------------------------------------------------------------------
-export function ignite(w: World, b: Building) {
-  if (b.fire || b.type === 'park') return;
-  b.fire = 1;
-  w.dirtyBuildings.add(b.id);
-  if (w.rng.chance(0.5))
-    w.say(b.city, 'city', `Incendie : ${BUILDINGS[b.type].name.toLowerCase()} en flammes`, { x: b.x, y: b.y });
-}
-/** Sets a wooded cell on fire. */
-export function igniteTree(w: World, i: number): boolean {
-  if (!w.tree[i] || w.burn[i] || w.flooded.has(i)) return false;
-  w.burn[i] = 1;
-  w.flames.add(i);
-  w.touch(i);
-  return true;
-}
-/** Water or shovels put out a burning cell. The tree survives if help came early. */
-export function douse(w: World, i: number) {
-  if (!w.flames.delete(i)) return;
-  if (w.burn[i] > 4) w.tree[i] = 0;
-  w.burn[i] = w.burn[i] > 4 ? ASH + 40 : 0;
-  w.touch(i);
-}
-const nearFire = (w: World, b: Building) => {
-  for (const i of w.footprint(b.x, b.y, BUILDINGS[b.type].size))
-    for (const d of DIRS) if (inside(i, d) && w.flames.has(i + d)) return true;
-  return false;
-};
-export function firesHourly(w: World) {
-  const r = w.rng,
-    wet = wetSky(w),
-    hot = w.weather.kind === 'heatwave' ? 3 : wet ? 0.3 : 1,
-    all = [...w.buildings.values()];
-  for (const b of all) {
-    if (!w.buildings.has(b.id)) continue;
-    if (!b.fire) {
-      const careful = w.of(b.city, 'fire').some((f) => f.on && f.mode === 1) ? 0.5 : 1,
-        base = 0.0000075 * hot * (b.type === 'ind' ? 3 : 1) * (b.dead ? 2 : 1) * careful * w.opts.fires * trouble(w);
-      if (r.chance(base) || (w.flames.size && nearFire(w, b) && r.chance(0.12))) ignite(w, b);
-      continue;
-    }
-    b.fire++;
-    b.hp -= 6.5;
-    if (r.chance(0.03 + wet * 0.16)) {
-      putOut(w, b);
-      continue;
-    }
-    // Sparks reach the neighbours, further with the wind.
-    if (r.chance(0.07 * hot * (0.7 + w.weather.wind))) {
-      const near = all.filter(
-        (o) => !o.fire && w.buildings.has(o.id) && Math.abs(o.x - b.x) + Math.abs(o.y - b.y) <= 2,
-      );
-      if (near.length) ignite(w, r.pick(near));
-    }
-    for (const d of DIRS) if (inside(w.cellOf(b), d) && r.chance(0.05 * hot)) igniteTree(w, w.cellOf(b) + d);
-    if (b.hp <= 0 && b.type !== 'hall') {
-      for (const id of b.res) {
-        const a = w.agents.get(id);
-        if (a) remember(w, a, 'A tout perdu dans un incendie', -36);
-      }
-      collapse(w, b, 'détruit par le feu');
-    } else b.hp = Math.max(b.hp, 5);
-  }
-  forestFire(w, wet);
-}
-function putOut(w: World, b: Building) {
-  b.fire = 0;
-  w.dirtyBuildings.add(b.id);
-  w.cities[b.city].money -= 200;
-}
-/** Hourly spread through the woods: dry species, dry weather and wind push the front forward. */
-function forestFire(w: World, wet: number) {
-  const r = w.rng,
-    season = w.cal.season;
-  // Dryness follows the weather with some inertia.
-  w.dry = clamp(w.dry + (w.weather.kind === 'heatwave' ? 1.1 : wet ? -2.6 : [-0.5, 0.05, 0.4, -0.15][season]));
-  const care = w.cities.some((c) => c.policies.includes('firebans')) && season === 2 ? 0.5 : 1;
-  if (w.dry > 45 && r.chance(0.011 * trouble(w) * ((w.dry - 40) / 60) * care * w.opts.fires)) {
-    const i = r.int(0, CELLS - 1);
-    if (igniteTree(w, i)) alarm(w, i);
-  }
-  if (!w.flames.size) return;
-  const a = (w.day * 0.7) % 6.28,
-    wx = Math.cos(a) * w.weather.wind,
-    wy = Math.sin(a) * w.weather.wind;
-  for (const i of [...w.flames]) {
-    w.burn[i]++;
-    const life = 3 + w.tree[i] * 2;
-    if (w.burn[i] > Math.min(life, BURN_MAX) || r.chance(wet * 0.3)) {
-      const charred = w.burn[i] > 3;
-      w.flames.delete(i);
-      if (charred) w.tree[i] = 0;
-      w.burn[i] = charred ? ASH + r.int(70, 100) : 0;
-      w.touch(i);
-      continue;
-    }
-    if (w.flames.size > 900) continue;
-    for (const d of DIRS) {
-      if (!inside(i, d) || !w.tree[i + d] || w.burn[i + d]) continue;
-      const along = (cx(i + d) - cx(i)) * wx + (cy(i + d) - cy(i)) * wy,
-        p = 0.05 * SPECIES[w.flora[i + d]].dry * (w.dry / 60) * (1 + along * 0.9);
-      if (r.chance(p)) igniteTree(w, i + d);
-    }
-  }
-}
-export function alarm(w: World, i: number) {
-  const c = cityNear(w, cx(i), cy(i));
-  // One warning per area is enough.
-  if (
-    w.news
-      .slice(-40)
-      .some(
-        (n) =>
-          n.tick > w.tick - 72 &&
-          n.text.startsWith('Feu de forêt') &&
-          Math.hypot((n.x ?? 0) - cx(i), (n.y ?? 0) - cy(i)) < 40,
-      )
-  )
-    return;
-  w.say(c.id, 'weather', `Feu de forêt près de ${c.name}`, { x: cx(i), y: cy(i), big: true });
 }
 
 // --- Emergency crews ---------------------------------------------------------------------
@@ -300,12 +162,13 @@ function groundTick(w: World, k: Crew) {
   k.busy = true;
   const b = [...w.buildings.values()].find((q) => q.fire && Math.abs(q.x - k.x) <= 2 && Math.abs(q.y - k.y) <= 2);
   if (b) {
-    if (w.rng.chance(0.14)) putOut(w, b);
+    // The longer it has been burning, the harder the job.
+    if (w.rng.chance(0.2 / (0.8 + b.fire * 0.1))) putOut(w, b);
     return;
   }
   for (const i of w.flames)
     if (Math.abs(cx(i) - k.x) <= 4 && Math.abs(cy(i) - k.y) <= 4) {
-      if (w.rng.chance(0.6)) douse(w, i);
+      fight(w, i, 0.75);
       return;
     }
   goHome(w, k);
@@ -340,7 +203,7 @@ function planeTick(w: World, k: Crew) {
         const a = Math.round(k.x) + x,
           b = Math.round(k.y) + y;
         if (inMap(a, b) && Math.hypot(x, y) < 3.2) {
-          douse(w, idx(a, b));
+          if (w.flames.has(idx(a, b))) fight(w, idx(a, b), 1.6);
           const hit = w.buildings.get(w.at[idx(a, b)]);
           if (hit?.fire && w.rng.chance(0.5)) putOut(w, hit);
         }
@@ -383,9 +246,14 @@ function nextWaypoint(w: World, k: Crew): number {
 export function floodHourly(w: World) {
   const kind = w.weather.kind;
   if (kind === 'snow') w.snowpack = Math.min(100, w.snowpack + 0.9);
-  const melt = w.weather.temp > 6 ? Math.min(w.snowpack, 0.35) : 0;
+  // Snow melts with every degree above freezing, faster under the rain.
+  const melt = Math.min(w.snowpack, Math.max(0, w.weather.temp - 2) * 0.06 * (1 + wetSky(w)));
   w.snowpack -= melt;
-  w.wet = clamp(w.wet + (kind === 'storm' ? 2.6 : kind === 'rain' ? 1.35 : -0.75) + melt * 1.4);
+  w.wet = clamp(
+    w.wet +
+      (kind === 'storm' ? 2.6 : kind === 'rain' ? 1.35 : kind === 'drizzle' || kind === 'hail' ? 0.2 : -0.75) +
+      melt * 1.4,
+  );
   const target = w.opts.floods ? clamp(((w.wet - 80) / 13) * Math.min(1.4, w.opts.floods), 0, 2) : 0,
     before = Math.floor(w.flood + 0.25);
   w.flood = Math.round(clamp(w.flood + clamp(target - w.flood, -0.05, 0.09), 0, 2) * 1000) / 1000;
@@ -499,7 +367,7 @@ export function quake(w: World, x = w.rng.int(20, 140), y = w.rng.int(20, 140), 
 /** Chance for one car journey to end badly. */
 export function crashRisk(w: World, c: City): number {
   const sky =
-    w.weather.kind === 'snow'
+    w.weather.kind === 'snow' || w.weather.kind === 'coldsnap'
       ? c.policies.includes('snowplows')
         ? 3
         : 9
@@ -537,6 +405,27 @@ function plows(w: World) {
   }
 }
 
+/** Old pipes give way now and then. A well-kept network almost never does. */
+function gasLeaks(w: World) {
+  for (const c of w.cities) {
+    if (!c.gas[0] || c.gas[1] < 10) continue;
+    const kept = [...w.of(c.id, 'gasworks'), ...w.of(c.id, 'biogas')].some((b) => b.mode === 1 || b.fund === 2),
+      p = 0.0016 * Math.min(2, c.gas[1] / 150) * (kept ? 0.25 : 1) * w.opts.fires * trouble(w);
+    if (!w.rng.chance(p)) continue;
+    const l = w.of(c.id, 'res').filter((b) => b.on);
+    if (!l.length) continue;
+    const b = w.rng.pick(l);
+    w.fx.push({ k: 'boom', x: b.x + 0.5, y: b.y + 0.5, r: 1.6 });
+    w.say(c.id, 'city', `Explosion de gaz à ${c.name} : les pompiers sont en route`, { x: b.x, y: b.y, big: true });
+    b.hp = Math.max(8, b.hp - 45);
+    ignite(w, b);
+    for (const id of b.res) {
+      const a = w.agents.get(id);
+      if (a && a.at === b.id) harm(w, a, w.rng.range(10, 45), 'Une explosion de gaz a soufflé l’immeuble', 'explosion');
+    }
+  }
+}
+
 export function hazardsTick(w: World) {
   crewsTick(w);
   if (w.weather.kind === 'storm') lightning(w);
@@ -544,11 +433,13 @@ export function hazardsTick(w: World) {
   const smart = w.flames.size > 0 && w.cities.some((c) => knows(c, 'sentinel'));
   if (w.tick % (smart ? TICKS_PER_HOUR / 2 : TICKS_PER_HOUR) === 0) dispatch(w);
 }
+export { alarm, douse, firesHourly, ignite, igniteTree };
 export function hazardsHourly(w: World) {
   firesHourly(w);
   floodHourly(w);
   plows(w);
 }
 export function hazardsDaily(w: World) {
+  gasLeaks(w);
   if (w.day > 30 && w.rng.chance(0.0017 * w.opts.quakes * trouble(w))) quake(w);
 }

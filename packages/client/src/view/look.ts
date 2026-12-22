@@ -465,22 +465,6 @@ export function reed() {
   }
   return k.build();
 }
-/** Three nested tongues of fire. The view makes each one flicker. */
-export function flame() {
-  const k = new Kit(23);
-  for (const [x, z, r, h, c] of [
-    [0, 0, 0.13, 0.42, '#ff5a1f'],
-    [0.09, 0.05, 0.08, 0.28, '#ff7a2a'],
-    [-0.08, 0.06, 0.08, 0.3, '#ff6a24'],
-    [0, 0.02, 0.085, 0.3, '#ffb03a'],
-    [0, 0.03, 0.05, 0.2, '#fff0a0'],
-  ] as const) {
-    const g = new T.ConeGeometry(r, h, 6);
-    g.translate(x, h / 2, z);
-    k.add(g, c);
-  }
-  return k.build();
-}
 /** Trees seen from the sky: one low-poly crown, no trunk. Same order as the detailed shapes. */
 export function specks() {
   return [

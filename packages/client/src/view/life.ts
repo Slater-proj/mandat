@@ -19,7 +19,6 @@ interface Boat {
   a: number;
   want: number;
   v: number;
-  cargo: boolean;
 }
 interface Fx {
   k: FxDTO['k'];
@@ -45,9 +44,9 @@ const TINTED = new Set([
   'dog',
   'bird',
   'sail',
-  'cargo',
-  'liner',
   'sign',
+  'umbrella',
+  'spark',
   'wreck',
 ]);
 
@@ -101,12 +100,16 @@ export class Life {
       ['dog', 60],
       ['bird', 140],
       ['sail', 40],
-      ['cargo', 16],
-      ['liner', 8],
+      ['balloon', 6],
+      ['snowman', 90],
+      ['umbrella', 900],
+      ['spark', 1500],
       ['sign', 300],
       ['crane', 60],
     ] as const) {
-      const i = new T.InstancedMesh(gear(k), TINTED.has(k) ? people : mat, n);
+      // Sparks shine by themselves; everything else takes the light of the scene.
+      const own = k === 'spark' ? new T.MeshBasicMaterial({ toneMapped: false }) : TINTED.has(k) ? people : mat,
+        i = new T.InstancedMesh(gear(k), own, n);
       i.count = 0;
       i.frustumCulled = false;
       i.castShadow = true;
@@ -140,7 +143,7 @@ export class Life {
     this.dark = add(
       new T.IcosahedronGeometry(0.3, 1),
       new T.MeshLambertMaterial({ color: '#3a3734', transparent: true, opacity: 0.34, depthWrite: false }),
-      900,
+      2400,
     );
     const lg = new T.BufferGeometry();
     lg.setAttribute('position', new T.BufferAttribute(new Float32Array(200 * 6), 3));
@@ -226,20 +229,14 @@ export class Life {
   /** Rebuilds wildlife when forests, roads or ports change. */
   private populate() {
     const water: number[] = [];
-    let ports = 0;
-    for (const b of S.buildings.values()) if (b.type === 'port' && b.on) ports++;
     for (let i = 0; i < MAP * MAP; i += 3) if (S.h[i] < WATER) water.push(i);
-    const want = water.length ? Math.min(30, 8 + Math.round(water.length / 90)) : 0,
-      cargo = Math.min(10, ports * 2);
-    this.boats = this.boats.filter((b, i) => i < want + cargo && S.h[idx(Math.floor(b.x), Math.floor(b.z))] < WATER);
-    while (this.boats.length < want + cargo) {
+    const want = water.length ? Math.min(30, 8 + Math.round(water.length / 90)) : 0;
+    this.boats = this.boats.filter((b, i) => i < want && S.h[idx(Math.floor(b.x), Math.floor(b.z))] < WATER);
+    while (this.boats.length < want) {
       const i = water[(Math.random() * water.length) | 0];
       const a = Math.random() * 6.28;
-      this.boats.push({ x: cx(i) + 0.5, z: cy(i) + 0.5, a, want: a, v: 0.25 + Math.random() * 0.3, cargo: false });
+      this.boats.push({ x: cx(i) + 0.5, z: cy(i) + 0.5, a, want: a, v: 0.25 + Math.random() * 0.3 });
     }
-    this.boats.forEach((b, i) => {
-      b.cargo = i < cargo;
-    });
   }
   private wet = (x: number, z: number) =>
     x > 0 && z > 0 && x < MAP && z < MAP && S.h[idx(Math.floor(x), Math.floor(z))] < WATER;
@@ -308,10 +305,9 @@ export class Life {
       }
     this.done('dog', n);
     // Boats: they feel the shore and turn away.
-    let ns = 0,
-      nc = 0;
+    let ns = 0;
     for (const [i, b] of this.boats.entries()) {
-      const L = b.cargo ? 1.6 : 0.9;
+      const L = 0.9;
       if (!this.wet(b.x + Math.sin(b.a) * L, b.z + Math.cos(b.a) * L)) {
         const l = this.wet(b.x + Math.sin(b.a + 0.9) * L, b.z + Math.cos(b.a + 0.9) * L),
           r = this.wet(b.x + Math.sin(b.a - 0.9) * L, b.z + Math.cos(b.a - 0.9) * L);
@@ -326,37 +322,10 @@ export class Life {
         b.z = z;
       }
       const y = SEA - 0.02 + Math.sin(sec * 1.5 + i) * 0.012;
-      if (b.cargo) this.put('cargo', nc++, b.x, y, b.z, b.a, 1);
-      else this.put('sail', ns++, b.x, y, b.z, b.a, 1.25, i % 3 ? '#ffffff' : '#c8543f', 0, Math.sin(sec + i) * 0.06);
+      this.put('sail', ns++, b.x, y, b.z, b.a, 1.25, i % 3 ? '#ffffff' : '#c8543f', 0, Math.sin(sec + i) * 0.06);
     }
     this.done('sail', ns);
-    this.done('cargo', nc);
-    // Airliners: approach, runway, take-off.
-    n = 0;
-    for (const b of S.buildings.values())
-      if (b.type === 'airport' && b.on && n < 8) {
-        const rot = this.v.facing(b),
-          u = ((sec / 38 + h1(b.id)) % 1) * 2 - 1,
-          k = Math.sign(u) * Math.abs(u) ** 1.7,
-          D = k * 95,
-          al = Math.max(0, Math.abs(k) - 0.012) ** 0.85 * 17,
-          dx = Math.cos(rot),
-          dz = -Math.sin(rot),
-          ox = Math.sin(rot) * -0.55,
-          oz = Math.cos(rot) * -0.55;
-        this.put(
-          'liner',
-          n++,
-          b.x + 1 + ox + dx * D,
-          this.v.yBase(b.x, b.y, 2) + 0.1 + al,
-          b.y + 1 + oz + dz * D,
-          rot + Math.PI / 2,
-          1,
-          undefined,
-          Math.abs(u) > 0.1 ? (u < 0 ? 0.05 : -0.16) : 0,
-        );
-      }
-    this.done('liner', n);
+    this.season(sec, night);
     // Building sites
     n = 0;
     for (const b of S.buildings.values()) {
@@ -377,6 +346,43 @@ export class Life {
     this.units(sec);
     this.effects(sec);
     this.shake *= 0.9;
+  }
+  /** What the weather leaves behind: snowmen in the parks, balloons over the fields on calm fine days. */
+  private season(sec: number, night: number) {
+    let n = 0;
+    if (S.wild.snow > 8 && this.v.zoom < 40)
+      for (const b of S.buildings.values()) {
+        if (b.type !== 'park' && !(b.type === 'res' && b.lv === 1 && b.id % 6 === 0)) continue;
+        const x = b.x + (b.type === 'park' ? 0.3 : 0.87),
+          z = b.y + (b.type === 'park' ? 0.62 : 0.87);
+        this.put('snowman', n++, x, this.v.yAt(x, z) + 0.015, z, h1(b.id) * 6, 1.3 + h1(b.id + 1) * 0.5);
+      }
+    this.done('snowman', n);
+    n = 0;
+    const W = S.weather;
+    if (W.kind === 'clear' && W.wind < 0.5 && W.temp > 9 && night < 0.5)
+      for (let i = 0; i < 4; i++) {
+        // They drift with the wind, all over the region, and come back from the other side.
+        const lap = (v: number) => ((v % MAP) + MAP) % MAP,
+          x = lap(h1(i) * MAP + Math.cos(W.dir) * sec * 0.35),
+          z = lap(h1(i + 9) * MAP + Math.sin(W.dir) * sec * 0.35);
+        this.put('balloon', n++, x, 5 + i * 0.9 + Math.sin(sec * 0.15 + i) * 0.8, z, sec * 0.03 + i, 1.5);
+      }
+    this.done('balloon', n);
+  }
+  umbrellas(l: number[]) {
+    for (let i = 0; i < l.length; i += 5)
+      this.put(
+        'umbrella',
+        i / 5,
+        l[i],
+        l[i + 1],
+        l[i + 2],
+        l[i + 3],
+        Math.max(1, Math.min(1.7, this.v.zoom / 13)),
+        ['#23252b', '#c8372f', '#2747a0', '#f2b43c', '#5d8a56', '#23252b'][l[i + 4] % 6],
+      );
+    this.done('umbrella', l.length / 5);
   }
   /** Follows a moving thing smoothly between two messages of the server. */
   private track(key: string, x: number, z: number, sec: number, dt: number, speed: number) {
@@ -477,15 +483,20 @@ export class Life {
   /** Dark smoke above every fire. */
   soot(fires: [number, number, number, number][], sec: number) {
     let n = 0;
-    const each = fires.length > 200 ? 2 : 4;
-    for (let i = 0; i < fires.length && n < 890; i += fires.length > 400 ? 2 : 1) {
+    const each = fires.length > 260 ? 2 : 4,
+      skip = Math.max(1, Math.ceil((fires.length * each) / 2380)),
+      wind = 0.5 + S.weather.wind * 3.2,
+      wx = Math.cos(S.weather.dir) * wind,
+      wz = Math.sin(S.weather.dir) * wind;
+    // The column leans with the wind; the hotter the fire, the higher and thicker its smoke.
+    for (let i = 0; i < fires.length; i += skip) {
       const [x, y, z, s] = fires[i];
-      for (let j = 0; j < each; j++) {
-        const f = (sec * 0.22 + j / each + h1(i)) % 1;
+      for (let j = 0; j < each && n < 2390; j++) {
+        const f = (sec * 0.2 + j / each + h1(i)) % 1;
         this.m4.compose(
-          this.p.set(x + f * (0.7 + S.weather.wind * 2), y + 0.3 * s + f * 2.4, z + f * 0.5),
+          this.p.set(x + f * wx * s, y + 0.3 * s + f * (1.4 + s * 1.1), z + f * wz * s),
           this.q.identity(),
-          this.s.setScalar((0.35 + f * 1.9) * (1 - f * 0.55)),
+          this.s.setScalar((0.35 + f * 1.9) * (1 - f * 0.55) * (0.55 + s * 0.4)),
         );
         this.dark.setMatrixAt(n++, this.m4);
       }
@@ -525,7 +536,8 @@ export class Life {
       nd = 0,
       np = 0,
       nl = 0,
-      nw = 0;
+      nw = 0,
+      ns = 0;
     const P = this.lines.geometry.attributes.position as T.BufferAttribute;
     this.fx = this.fx.filter((f) => sec - f.t < (f.k === 'shot' || f.k === 'bolt' ? 0.5 : 4));
     for (const f of this.fx) {
@@ -557,6 +569,33 @@ export class Life {
           P.setXYZ(nl++, X2, f.y + (i - 1) * 1.3, Z2);
           X = X2;
           Z = Z2;
+        }
+        continue;
+      }
+      if (f.k === 'firework') {
+        // A rocket, then a sphere of sparks that slows down in the air and falls.
+        const up = 0.7,
+          H = 4 + h1(f.t * 7) * 2.2;
+        if (t < up) this.put('spark', ns++, f.x, f.y + (H * t) / up, f.z, 0, 0.7, '#ffe9a8');
+        else {
+          const u = t - up,
+            reach = f.r * 1.7 * (1 - Math.exp(-u * 2.6)),
+            hue = h1(f.t * 3);
+          for (let i = 0; i < 46 && u < 2.4; i++) {
+            const a = i * 2.4,
+              h = 1 - (2 * (i + 0.5)) / 46,
+              w = Math.sqrt(1 - h * h);
+            this.put(
+              'spark',
+              ns++,
+              f.x + Math.sin(a) * w * reach,
+              f.y + H + h * reach - u * u * 0.32,
+              f.z + Math.cos(a) * w * reach,
+              0,
+              Math.max(0.05, 1.1 - u * 0.44),
+              this.c.setHSL((hue + (i % 3 === 0 ? 0.12 : 0)) % 1, 1, 0.62),
+            );
+          }
         }
         continue;
       }
@@ -632,6 +671,7 @@ export class Life {
         this.puff.setMatrixAt(np++, this.m4);
       }
     }
+    this.done('spark', ns);
     this.blast.count = nb;
     this.bits.count = nd;
     this.puff.count = np;

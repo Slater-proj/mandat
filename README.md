@@ -13,15 +13,31 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 - **Des habitants qui apprennent** : un petit réseau de neurones par ville, entraîné sur le jeu, continue d'apprendre en jouant.
 - **Des bâtiments tous différents**, dessinés selon votre règlement d'urbanisme, l'époque et leurs voisins.
 - **Quatre façons de jouer** : maire, simple habitant avec un métier et une maison à meubler, observateur, ou mode dieu.
-- **Une nature vivante** : neuf essences d'arbres, six espèces animales, quatre saisons, incendies, crues et séismes. La forêt reprend les bâtiments abandonnés.
+- **Une nature vivante** : neuf essences d'arbres, six espèces animales, quatre saisons, crues et séismes. La forêt reprend les bâtiments abandonnés.
+- **Un feu qui se comporte en feu** : il chauffe, grandit, court avec le vent, lance des braises par-dessus les rivières, et s'étouffe sous la pluie.
+- **Une météo qui compte** : onze ciels, des prévisions, et des habitants qui sortent, s'abritent ou se chauffent en conséquence.
+- **Un environnement à gérer** : air, bruit, eaux usées et rivière, gaz, au même titre que l'électricité et l'eau.
+- **De vrais transports** : bus, trains, passages à niveau, autoroutes, cargos, ferries et avions, avec horaires, recettes et voyageurs.
 - **Une vraie économie** : loyers, prix du terrain, classes sociales, matières premières, déchets, accords commerciaux entre villes.
 - **Un bureau de maire** : dossiers à trancher, enveloppes à refuser (ou pas), projets financés dans la durée.
 - **Des guerres, mais rares** : blindés, aviation, sous-marins, abris. L'intensité se règle, jusqu'à la paix éternelle.
 - **Une vie après la défaite** : un métier, une ville où s'implanter, un accéléré jusqu'à la prochaine campagne.
 
+![Un incendie de forêt et les bombardiers d'eau](docs/images/incendie.jpg)
+
+![Port, passage à niveau et autoroute sous la neige](docs/images/gare.jpg)
+
 ## Démarrer
 
-**Pour jouer (Docker)**
+**Sous Windows, sans Docker**
+
+1. Installer [Node.js](https://nodejs.org) version LTS (22 ou plus).
+2. Télécharger le projet (bouton vert **Code**, puis **Download ZIP**) et l'extraire.
+3. Double-cliquer sur `mandat.bat`. La première fois, comptez une minute ou deux ; le navigateur s'ouvre ensuite seul.
+
+La fenêtre noire est le serveur : on y tape les commandes (`help`), et la fermer sauvegarde puis arrête le monde. Il est rangé dans le dossier `data`. Si Windows demande l'accès au réseau, accepter permet de jouer aussi depuis un téléphone. Sous macOS ou Linux : `npm run jouer`.
+
+**Sur un serveur (Docker)**
 
 ```sh
 ./serveur.sh start        # ou : docker compose up -d --build

@@ -50,7 +50,7 @@ export const buildingDTO = (b: Building): BuildingDTO => ({
   v: b.v,
   city: b.city,
   on: b.on ? 1 : 0,
-  fire: b.fire ? 1 : 0,
+  fire: b.fire,
   g: b.g,
   s: b.s,
   e: b.e,
@@ -67,6 +67,7 @@ export const wildDTO = (w: World): WildDTO => ({
   flood: w.flood,
   dry: r(w.dry),
   snow: r(w.snowpack),
+  heat: [...w.heat].flatMap(([i, h]) => [i, Math.max(1, Math.ceil(h))]),
 });
 export const warsDTO = (w: World): WarDTO[] =>
   w.wars.map((k) => ({
@@ -139,6 +140,12 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     cover: c.cover,
     power: c.power,
     water: c.water,
+    gas: c.gas,
+    air: c.air,
+    river: r(c.river),
+    noise: r(c.noise),
+    smog: c.smog,
+    fete: c.fete,
     demand: c.demand.map(r) as [number, number, number],
     prison: [c.prisoners, c.prisonCap],
     mafia: { name: c.mafia.name, power: r(c.mafia.power) },
@@ -409,14 +416,16 @@ export function layer(w: World, id: string): Uint8Array | null {
   // Land prices have no table of their own: they follow attractiveness and the local market.
   if (id === 'price') return Uint8Array.from(w.value, (_, i) => (w.owner[i] ? Math.min(160, landPrice(w, i) / 14) : 0));
   const src =
-    id === 'pollution'
-      ? w.pollution
-      : id === 'value'
-        ? w.value
-        : id === 'danger'
-          ? w.danger
-          : id === 'traffic'
-            ? w.traffic
-            : (w.cover as Record<string, Uint8Array>)[id];
+    id === 'noise'
+      ? w.noise
+      : id === 'pollution'
+        ? w.pollution
+        : id === 'value'
+          ? w.value
+          : id === 'danger'
+            ? w.danger
+            : id === 'traffic'
+              ? w.traffic
+              : (w.cover as Record<string, Uint8Array>)[id];
   return src ? Uint8Array.from(src, (v) => Math.min(255, id === 'traffic' ? v * 2.5 : Math.min(v * 1.6, 160))) : null;
 }

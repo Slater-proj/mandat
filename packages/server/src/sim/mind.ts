@@ -11,10 +11,13 @@ import {
   cy,
   HOBBIES,
   HOBBY_PLACE,
+  ROAD_CAPACITY,
+  ROAD_TIME,
   SHIFTS,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
   type TripDTO,
+  type TripMode,
 } from '@mandat/shared';
 import { actIndex, advice, OUT, perceive, reflect } from './brain.ts';
 import { shoot } from './fauna.ts';
@@ -23,11 +26,13 @@ import { climb, DRIVE, sell } from './lives.ts';
 import { befriend, mark, remember } from './people.ts';
 import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
+import { fairWeather, outside, roadPace, skyMoment, snowDay } from './sky.ts';
 import type { Act, Agent, Building, City, World } from './world.ts';
 
 type Opt = [Act, number, Building | null, number]; // activity, score, place, duration in hours
 const H = TICKS_PER_HOUR;
 const HUNTING = HOBBIES.indexOf('chasse');
+const CYCLING = HOBBIES.indexOf('vélo');
 
 function nearest(w: World, a: Agent, list: Building[], ok?: (b: Building) => boolean): Building | null {
   const from = w.buildings.get(a.at) ?? w.buildings.get(a.home);
@@ -60,12 +65,7 @@ export function decide(w: World, a: Agent) {
     go(w, a, 'jail', w.of(a.city, 'prison')[0] ?? null, 24);
     return;
   }
-  const bad =
-    w.weather.kind === 'storm' || w.weather.kind === 'snow'
-      ? 0.55
-      : w.weather.kind === 'rain' || w.weather.kind === 'heatwave'
-        ? 0.8
-        : 1;
+  const bad = outside(w, c, age);
   const o: Opt[] = [];
   const gap = (v: number) => {
     const g = 100 - v;
@@ -108,13 +108,20 @@ export function decide(w: World, a: Agent) {
   if (age >= 4 && age < 23 && a.workDay !== cal.day && !cal.weekend && h >= 7 && h <= 11 && !a.job) {
     const s =
       age < 18 ? nearest(w, a, w.of(a.city, 'school')) : a.edu === 3 ? null : nearest(w, a, w.of(a.city, 'univ'));
-    if (s) o.push(['study', 82 + a.tr.con * 0.2, s, clamp(16 - h, 3, 8)]);
+    if (s && !snowDay(w, c)) o.push(['study', 82 + a.tr.con * 0.2, s, clamp(16 - h, 3, 8)]);
   }
   if (h >= 8 && h < 23.5) {
     const pl = HOBBY_PLACE[a.hobby];
     let p = pl === 'home' ? home : nearest(w, a, w.of(a.city, pl as BType));
+    // Rain on the picnic: a museum or a covered market will do.
+    if (bad < 0.7 && (pl === 'park' || pl === 'stadium'))
+      p = nearest(w, a, w.of(a.city, 'culture')) ?? nearest(w, a, w.of(a.city, 'market')) ?? home;
     if (!p) p = nearest(w, a, w.of(a.city, 'park')) ?? nearest(w, a, w.of(a.city, 'com'));
     o.push(['leisure', (gap(n.fun) * 0.9 + 8) * (pl === 'home' ? 1 : bad) * curfew, p, r.range(1.2, 3)]);
+    if (c.fete && h >= 14) {
+      const hall = w.of(a.city, 'hall')[0];
+      if (hall) o.push(['leisure', (34 + gap(n.fun) * 0.5 + a.tr.soc * 0.2) * bad, hall, r.range(1.5, 4)]);
+    }
     if (a.faith && a.devotion > 30) {
       const t = nearest(w, a, w.of(a.city, 'temple'));
       if (t) o.push(['worship', gap(n.faith) * a.devotion * 0.009 + (cal.weekend ? 12 : 0), t, 1.2]);
@@ -216,27 +223,49 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         len = path.length,
         age = w.age(a);
       const bus = w.cover.transit[from] > 0 && w.cover.transit[place.road] > 0;
-      const wantCar = a.car && len > 9 && age >= ADULT && !(c.policies.includes('lowEmission') && w.rng.chance(0.5));
-      const m: 0 | 1 | 2 =
+      const wantCar =
+        a.car &&
+        len > 9 &&
+        age >= ADULT &&
+        !(c.policies.includes('lowEmission') && w.rng.chance(0.5)) &&
+        !(c.smog && c.policies.includes('altTraffic') && (a.id + w.day) % 2);
+      const fair = fairWeather(w, c),
+        // One driver in nine prefers two wheels; cyclists are green, sporty, or simply young.
+        moto = a.id % 9 === 0 && age < 58,
+        cyclist = age > 10 && age < 68 && (a.op[0] > 25 || a.hobby === CYCLING || a.id % 6 === 0);
+      const m: TripMode =
         fromCell >= 0 || (wantCar && !(bus && w.rng.chance(c.policies.includes('freeBus') ? 0.6 : 0.3)))
-          ? 1
-          : bus && len > 8
-            ? 2
-            : 0;
-      let jam = 0;
-      const load = m === 1 ? 1 : m === 2 ? 0.12 : 0;
+          ? fair && moto && fromCell < 0
+            ? 4
+            : 1
+          : fair && cyclist && len > 5 && len < 30
+            ? 3
+            : bus && len > 8
+              ? 2
+              : 0;
+      let jam = 0,
+        time = 0;
+      const load = [0, 1, 0.12, 0.03, 0.35][m];
       for (const i of path) {
-        jam += w.traffic[i] / (w.road[i] === 2 ? 55 : 22);
+        jam += w.traffic[i] / ROAD_CAPACITY[w.road[i]];
+        time += ROAD_TIME[w.road[i]];
         if (load) w.traffic[i] += load;
       }
       jam = Math.min(1.6, jam / len);
-      const slow = w.weather.kind === 'snow' ? 1.4 : 1;
-      travel = Math.max(2, Math.round((len / (m === 0 ? 4 : m === 2 ? 7 : 10)) * (m === 0 ? 1 : 1 + jam) * slow));
+      // Two wheels slip through traffic; only engines enjoy faster roads.
+      const slow = roadPace(w),
+        engine = m === 1 || m === 2 || m === 4;
+      travel = Math.max(
+        2,
+        Math.round(
+          ((engine ? time : len) / [4, 9.4, 6.6, 6.5, 10.5][m]) * (engine ? 1 + jam * (m === 4 ? 0.35 : 1) : 1) * slow,
+        ),
+      );
       if (jam > 0.9 && w.rng.chance(0.05)) {
         a.need.fun = clamp(a.need.fun - 6);
         if (w.rng.chance(0.1)) remember(w, a, 'Encore coincé·e dans les bouchons', -8);
       }
-      if (m === 1 && fromCell < 0 && w.rng.chance(crashRisk(w, c))) {
+      if ((m === 1 || m === 4) && fromCell < 0 && w.rng.chance(crashRisk(w, c) * (m === 4 ? 2.5 : 1))) {
         crash(w, a, c, path[path.length >> 1]);
         place = null;
         hours = 3;
@@ -302,6 +331,7 @@ export function complete(w: World, a: Agent) {
       break;
     case 'leisure':
       n.fun = clamp(n.fun + 58);
+      if (b?.type !== 'res') skyMoment(w, a, c, b);
       if (b && b.type !== 'res') {
         meet(w, a, 0.45);
         n.health = clamp(n.health + (b.type === 'park' || b.type === 'stadium' ? 3 : 0));

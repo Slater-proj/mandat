@@ -20,6 +20,7 @@ import type {
   Way,
 } from '@mandat/shared';
 import {
+  type Air,
   ASH,
   type BType,
   BUILDINGS,
@@ -29,9 +30,11 @@ import {
   cy,
   defaultOptions,
   emptyStock,
+  HIGHWAY,
   type HistoryDTO,
   idx,
   inMap,
+  type LineDTO,
   MAP,
   type NewsDTO,
   type NewsKind,
@@ -391,6 +394,13 @@ export interface City {
   deals: { in: number; out: number };
   /** Crime boss, if there is one. */
   boss: number;
+  gas: [number, number];
+  air: Air;
+  /** Cleanliness of the river, 0 to 100, and noise around homes. */
+  river: number;
+  noise: number;
+  smog: boolean;
+  fete: string;
 }
 export interface Player {
   id: number;
@@ -432,7 +442,7 @@ export interface Contract {
   scores: Record<number, number>;
 }
 
-const LAYERS = ['height', 'tree', 'road', 'zone', 'owner', 'wall', 'flora', 'burn'] as const;
+const LAYERS = ['height', 'tree', 'road', 'zone', 'owner', 'wall', 'flora', 'burn', 'rail'] as const;
 
 export class World {
   tick = 0;
@@ -449,11 +459,15 @@ export class World {
   flora = new Uint8Array(CELLS);
   /** Forest fire: 1 to 60 hours of burning, 100 to 200 scorched ground. */
   burn = new Uint8Array(CELLS);
+  /** Railway tracks. A track may cross a road: that is a level crossing. */
+  rail = new Uint8Array(CELLS);
   at = new Int32Array(CELLS); // id of the building standing on the cell
   pollution = new Float32Array(CELLS);
   value = new Float32Array(CELLS);
   traffic = new Float32Array(CELLS);
   danger = new Float32Array(CELLS);
+  /** Recomputed every day, not saved. */
+  noise = new Float32Array(CELLS);
   cover: Record<ServiceKey, Uint8Array>;
   agents = new Map<number, Agent>();
   buildings = new Map<number, Building>();
@@ -463,11 +477,13 @@ export class World {
   units = new Map<number, Unit>();
   wars: War[] = [];
   news: NewsDTO[] = [];
-  weather: { kind: Weather; temp: number; wind: number; until: number } = {
+  weather: { kind: Weather; temp: number; wind: number; until: number; dir: number; next: [Weather, number][] } = {
     kind: 'clear',
     temp: 14,
     wind: 0.4,
     until: 0,
+    dir: 0.6,
+    next: [],
   };
   opts: Options = defaultOptions();
   /** Rise of the water in height steps, soaked ground, snow on the hills, dryness of the forest. */
@@ -484,6 +500,15 @@ export class World {
   treaties: TreatyDTO[] = [];
   /** How dramatic recent days were, 0 to 100 (see director.ts). */
   tension = 0;
+  /** Scheduled transport, derived from stations, tracks, ports and airports (see transport.ts). */
+  lines: LineDTO[] = [];
+  linesKey = '';
+  /** Lines already inaugurated: the news are told once. */
+  opened: string[] = [];
+  /** Bumped whenever a track is laid or removed. */
+  railVersion = 1;
+  /** Intensity of burning cells, 0 to 4: follows `flames`, not saved. */
+  heat = new Map<number, number>();
   /** True while a god-mode command runs: no compensation, no construction delay. */
   divine = false;
   roads: RoadNet;
@@ -568,6 +593,16 @@ export class World {
     this.touch(i);
     this.roads.bump();
   }
+  setRail(i: number, on: boolean) {
+    this.rail[i] = on ? 1 : 0;
+    if (on) {
+      this.tree[i] = 0;
+      this.zone[i] = 0;
+      this.wall[i] = 0;
+    }
+    this.touch(i);
+    this.railVersion++;
+  }
 
   /** Buildings in use of a city by type (derelict ones excluded, index cached as long as nothing changes). */
   of(city: number, type: BType): Building[] {
@@ -592,13 +627,14 @@ export class World {
   /** Road cell serving a footprint, or -1. */
   roadBeside(x: number, y: number, size: number): number {
     for (let k = 0; k < size; k++)
+      // Nobody has a front door on a motorway.
       for (const [a, b] of [
         [x + k, y + size],
         [x + size, y + k],
         [x + k, y - 1],
         [x - 1, y + k],
       ])
-        if (inMap(a, b) && this.road[idx(a, b)]) return idx(a, b);
+        if (inMap(a, b) && this.road[idx(a, b)] && this.road[idx(a, b)] < HIGHWAY) return idx(a, b);
     return -1;
   }
   addBuilding(city: number, type: BType, x: number, y: number): Building {
@@ -739,7 +775,7 @@ export const encodeLayer = b64;
 
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 3,
+    v: 4,
     tick: w.tick,
     seed: w.seed,
     rng: w.rng.state,
@@ -776,6 +812,7 @@ const FIELDS = [
   'prices',
   'treaties',
   'tension',
+  'opened',
 ] as const;
 export function deserialize(json: string): World {
   const d = JSON.parse(json);
@@ -795,7 +832,8 @@ export function deserialize(json: string): World {
     const fresh = new World(d.seed, true);
     for (const k of FIELDS) d[k] = fresh[k];
   }
-  if (d.v !== 3) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 3) migrate3(d);
+  if (d.v !== 4) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -824,12 +862,24 @@ export function deserialize(json: string): World {
     w.buildings.set(b.id, b);
     for (const i of w.footprint(b.x, b.y, BUILDINGS[b.type].size)) w.at[i] = b.id;
   }
-  for (let i = 0; i < CELLS; i++) if (w.burn[i] && w.burn[i] < ASH) w.flames.add(i);
+  for (let i = 0; i < CELLS; i++)
+    if (w.burn[i] && w.burn[i] < ASH) {
+      w.flames.add(i);
+      w.heat.set(i, 1);
+    }
   w.flooded = reached(w.height, w.wall, Math.floor(w.flood + 0.25));
   for (const u of d.units) w.units.set(u.id, u);
   w.wars = d.wars;
   w.roads.bump();
   return w;
+}
+/** v3 (0.3) to v4 (0.4): railways, gas, air quality, forecasts. */
+function migrate3(d: Save) {
+  d.v = 4;
+  d.layers.rail = b64(new Uint8Array(CELLS));
+  d.weather = { dir: 0.6, next: [], ...d.weather };
+  d.opened = [];
+  for (const c of d.cities) Object.assign(c, cityV4());
 }
 /** v1 (0.1) to v2 (0.2): brains, planning, research, army, player roots. */
 function migrate1(d: Save) {
@@ -929,6 +979,14 @@ export const cityV3 = () => ({
   classes: [0, 0, 0, 0, 0],
   deals: { in: 0, out: 0 },
   boss: 0,
+});
+export const cityV4 = () => ({
+  gas: [0, 0] as [number, number],
+  air: { traffic: 0, industry: 0, energy: 0, heating: 0, fire: 0 } as Air,
+  river: 95,
+  noise: 0,
+  smog: false,
+  fete: '',
 });
 export const playerV3 = () => ({
   xp: {} as Record<string, number>,

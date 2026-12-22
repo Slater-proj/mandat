@@ -56,6 +56,20 @@ export const OPTIONS = {
     desc: 'Naissances et taille des hardes. À zéro, plus aucun animal.',
   },
   fires: { group: 'Événements', name: 'Incendies', max: 3, base: 1, desc: 'Départs de feu en ville et en forêt.' },
+  transport: {
+    group: 'Villes',
+    name: 'Trains, bateaux et avions',
+    max: 2,
+    base: 1,
+    desc: 'Fréquence des lignes. À zéro, tout reste à quai.',
+  },
+  festivals: {
+    group: 'Jeu',
+    name: 'Fêtes et curiosités',
+    max: 2,
+    base: 1,
+    desc: 'Marchés de Noël, carnavals, feux d’artifice et petits mystères.',
+  },
   floods: {
     group: 'Événements',
     name: 'Inondations',

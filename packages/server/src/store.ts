@@ -15,7 +15,14 @@ let chain: Promise<unknown> = Promise.resolve();
 async function write(file: string, buf: Buffer) {
   const tmp = `${file}.${process.pid}.tmp`;
   await fs.writeFile(tmp, buf);
-  await fs.rename(tmp, file);
+  // On Windows an antivirus may hold the old file for a moment.
+  for (let k = 0; ; k++)
+    try {
+      return await fs.rename(tmp, file);
+    } catch (e) {
+      if (k >= 8 || !['EPERM', 'EACCES', 'EBUSY'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e;
+      await new Promise((r) => setTimeout(r, 40 * (k + 1)));
+    }
 }
 export function save(w: World): Promise<number> {
   const json = serialize(w); // synchronous snapshot: the state is consistent even if the simulation goes on

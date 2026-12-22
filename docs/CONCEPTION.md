@@ -39,7 +39,11 @@ Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait pas
 
 **Gangs.** Des jeunes peu scrupuleux et agressifs, surtout sans emploi, dans des rues peu surveillées ; avoir un ami dans la bande triple le risque. Deux bandes suffisent pour une rixe. Leviers : emploi, école, médiateurs, police, prison.
 
-**Nature.** Saisons, sept météos, tempêtes, crues près de l'eau, incendies qui se propagent.
+**Nature.** Saisons, onze ciels et leurs prévisions, tempêtes, crues près de l'eau. Un feu dure tant qu'il a du bois sec et du vent ; il chasse les bêtes, tue les plus lentes, et la forêt repousse en quelques années.
+
+**Environnement.** Usines, centrales, chauffage, circulation et décharges polluent l'air, et le vent choisit qui respire. Sans épuration, la rivière se salit : moins de poisson, plus de malades. Leviers : gaz, biogaz, barrage, éoliennes, transports, circulation alternée, primes aux chaudières.
+
+**Transports.** Un dépôt ouvre des lignes de bus. Une gare reliée par des rails à une autre ville, ou au bord de la carte, reçoit voyageurs et marchandises. Ports et aéroports suivent la même règle. Tempête, brouillard et guerre arrêtent les lignes concernées. La région paie une part du premier équipement de chaque sorte.
 
 **Urbanisme.** Style, hauteur et verdure sont un choix politique. Chaque bâtiment est dessiné une fois, selon ces règles, sa décennie, sa graine et ses voisins : le changement se voit au fil des chantiers.
 
@@ -65,6 +69,7 @@ Identité : la plaque de rue émaillée (bleu, blanc, jaune de signalisation). C
 | [AI Town](https://github.com/a16z-infra/ai-town) (MIT) | mémoire et dialogues par LLM, piste de la phase 5 |
 
 ## Journal d'équilibrage
+- v0.4 : une ville pouvait mourir de criminalité sans jamais bâtir de commissariat. Le maire épargnait mal et oubliait le prix du terrain. Il met désormais tout de côté pour un besoin urgent.
 - v0.1 : la première version était une utopie (aucun crime, 100 % des voix). Ajouts : usure du pouvoir, sympathies personnelles, chômage de rotation, maladies, charges progressives.
 - v0.2 : armées trop dispersées, l'attaquant perdait toujours. Les colonnes avancent au pas du plus lent et visent les canons d'abord. Environ une guerre par décennie.
 - v0.1 : aucune rixe sur 15 ans, car toute recrue rejoignait la même bande. Les bandes se multiplient désormais, et la mafia garde une base même sous surveillance.

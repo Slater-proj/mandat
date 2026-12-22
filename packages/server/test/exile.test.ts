@@ -83,7 +83,7 @@ describe('traversée du désert', () => {
     const x = deserialize(JSON.stringify(d));
     run(x, 6);
     expect(x.cities[0].brain.steps).toBeGreaterThan(0);
-    expect(JSON.parse(serialize(x)).v).toBe(3);
+    expect(JSON.parse(serialize(x)).v).toBe(4);
     expect([...x.buildings.values()].every((b) => b.hp > 0 && b.g > 0)).toBe(true);
     expect(x.players[0].anchor).toHaveLength(4);
   });

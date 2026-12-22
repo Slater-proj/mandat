@@ -4,6 +4,7 @@ import type { BType, Goal, Plu, ServiceKey, Stance, UnitKind, Weather } from './
 import { MAP } from './constants.ts';
 import type { Stock } from './resources.ts';
 import { DEAL_KINDS, FURNITURE, type HouseDTO, type PlayMode, POWERS, type TreatyDTO } from './society.ts';
+import type { Air, LineDTO } from './transport.ts';
 import type { Animal, Options } from './wild.ts';
 
 const c = z
@@ -14,7 +15,8 @@ const c = z
 const rect = { x0: c, y0: c, x1: c, y1: c };
 const pct = z.number().min(0).max(30);
 export const Command = z.discriminatedUnion('k', [
-  z.object({ k: z.literal('road'), level: z.union([z.literal(1), z.literal(2)]), ...rect }),
+  z.object({ k: z.literal('road'), level: z.union([z.literal(1), z.literal(2), z.literal(3)]), ...rect }),
+  z.object({ k: z.literal('rail'), ...rect }),
   z.object({ k: z.literal('zone'), zone: z.number().int().min(0).max(3), ...rect }),
   z.object({
     k: z.literal('build'),
@@ -165,7 +167,9 @@ export interface BuildingDTO {
   v: number;
   city: number;
   on: 0 | 1;
-  fire: 0 | 1 /** seed, style, decade of construction, floors, strength */;
+  /** Hours since the blaze started, 0 when nothing burns. */
+  fire: number;
+  /** Seed, style, decade of construction, floors, strength. */
   g: number;
   s: number;
   e: number;
@@ -188,7 +192,12 @@ export interface UnitDTO {
   h: number;
 }
 export type FxDTO =
-  | { k: 'boom' | 'hit' | 'down' | 'collapse' | 'bolt' | 'drop' | 'quake' | 'crash'; x: number; y: number; r: number }
+  | {
+      k: 'boom' | 'hit' | 'down' | 'collapse' | 'bolt' | 'drop' | 'quake' | 'crash' | 'firework';
+      x: number;
+      y: number;
+      r: number;
+    }
   | { k: 'shot'; x: number; y: number; X: number; Y: number; u: UnitKind | 'sam' };
 /** Emergency vehicles on the move. */
 export type CrewKind = 'truck' | 'plane' | 'ambulance' | 'plow';
@@ -204,6 +213,8 @@ export interface WildDTO {
   dry: number;
   /** Snow lying on the ground, 0 to 100. */
   snow: number;
+  /** Intensity of each burning cell, from 1 (smouldering) to 4 (inferno): [cell, intensity, cell, intensity...]. */
+  heat: number[];
 }
 /** A decision waiting on the mayor's desk. */
 export interface FileDTO {
@@ -261,9 +272,11 @@ export interface AnnalDTO {
   mayor: string;
   note: string;
 }
+/** On foot, by car, by bus, by bike, by motorbike. */
+export type TripMode = 0 | 1 | 2 | 3 | 4;
 export interface TripDTO {
   i: number;
-  m: 0 | 1 | 2;
+  m: TripMode;
   p: number[];
   s: number;
   d: number;
@@ -349,6 +362,14 @@ export interface CityDTO {
   cover: Partial<Record<ServiceKey, number>>;
   power: [number, number];
   water: [number, number];
+  gas: [number, number];
+  /** Where dirty air comes from (shares, 0 to 100), cleanliness of the river, and noise around homes. */
+  air: Air;
+  river: number;
+  noise: number;
+  /** Smog alert in force, name of the festival of the day. */
+  smog: boolean;
+  fete: string;
   demand: [number, number, number];
   prison: [number, number];
   mafia: { name: string; power: number };
@@ -571,6 +592,7 @@ export type ServerMsg =
         wall: string;
         flora: string;
         burn: string;
+        rail: string;
       };
       wild: WildDTO;
       options: Options;
@@ -582,6 +604,7 @@ export type ServerMsg =
       news: NewsDTO[];
       contracts: ContractDTO[];
       treaties: TreatyDTO[];
+      lines: LineDTO[];
       weather: WeatherDTO;
       report: ReportDTO | null;
     }
@@ -597,6 +620,7 @@ export type ServerMsg =
       wars: WarDTO[];
     }
   | { t: 'wild'; wild: WildDTO }
+  | { t: 'lines'; lines: LineDTO[] }
   | { t: 'admin'; text: string; ok: boolean }
   | { t: 'shout'; who: string; text: string; id: number }
   | { t: 'online'; players: { name: string; mode: PlayMode; city: number; admin: boolean }[]; motd: string }
@@ -617,4 +641,8 @@ export interface WeatherDTO {
   kind: Weather;
   temp: number;
   wind: number;
+  /** Direction the wind blows to, in radians. */
+  dir: number;
+  /** What comes next: kind and tick of arrival. */
+  next: [Weather, number][];
 }

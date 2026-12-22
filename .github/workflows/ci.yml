@@ -55,6 +55,7 @@ jobs:
       matrix:
         include:
           - { run: desktop, cmd: npm run e2e -- bureau }
+          - { run: god, cmd: npm run e2e -- dieu }
           - { run: mobile, cmd: npm run e2e -- mobile }
           - { run: gestures, cmd: npm run gestes }
     steps:
@@ -87,11 +88,41 @@ jobs:
           docker exec essai mandat status
           docker stop -t 20 essai
           docker logs essai | grep sauvegardé
+  windows:
+    # The way most players start the game at home: no Docker, a double-click.
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: The launcher installs, builds, starts, answers and saves
+        shell: cmd
+        run: call mandat.bat --check
+      - name: The world is on the disk
+        shell: bash
+        run: test -s data/world.json.gz
+      - run: npx vitest run packages/server/test/server.test.ts packages/server/test/migration.test.ts
+      - name: Portable folder, without Node installed
+        run: node scripts/portable.mjs portable/mandat
+      - shell: cmd
+        run: |
+          cd portable\mandat
+          set "PATH=%SystemRoot%\system32"
+          call mandat.bat --check
+          if errorlevel 1 exit /b 1
+          rmdir /s /q data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mandat-windows
+          path: portable
+          retention-days: 30
   ready:
     # Single check to require before a merge.
     name: Ready
     if: always()
-    needs: [quality, unit, simulation, browser, docker]
+    needs: [quality, unit, simulation, browser, docker, windows]
     runs-on: ubuntu-latest
     steps:
       - run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "false"

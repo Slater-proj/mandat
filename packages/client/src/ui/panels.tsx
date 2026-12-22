@@ -41,6 +41,7 @@ import { Bar, Chart, eur, nf, plural, Sec, Sheet, Switch, short } from './bits.t
 import { Desk, Economy, Treaties } from './desk.tsx';
 import { Me } from './home.tsx';
 import { Chroniques, Defense, Exil, Habits, Recherche, Talk, Urbanisme } from './power.tsx';
+import { Environment, Transport } from './sky.tsx';
 import { WorldPanel } from './world.tsx';
 
 const dateOf = (day: number) => {
@@ -54,6 +55,7 @@ const LAYERS: [string, string][] = [
   ['value', 'Attractivité'],
   ['price', 'Prix du terrain'],
   ['pollution', 'Pollution'],
+  ['noise', 'Bruit'],
   ['danger', 'Insécurité'],
   ['traffic', 'Trafic'],
   ['health', 'Soins'],
@@ -156,6 +158,9 @@ function Ville({ c }: { c: CityDTO }) {
           bad
           note={`${nf(c.water[1])} / ${nf(c.water[0])} m³`}
         />
+        {c.gas[1] + c.gas[0] > 0 && (
+          <Bar label="Gaz" v={c.gas[1]} max={c.gas[0]} bad note={`${nf(c.gas[1])} / ${nf(c.gas[0])}`} />
+        )}
       </Sec>
       <Sec t="Qualité de vie">
         <Bar label="Humeur" v={c.mood} />
@@ -917,6 +922,10 @@ export function Panels({ view }: { view: View }) {
       return <Economy c={c} />;
     case 'me':
       return <Me />;
+    case 'nature':
+      return <Environment c={c} />;
+    case 'transport':
+      return <Transport c={c} view={view} />;
     case 'world':
       return <WorldPanel />;
   }

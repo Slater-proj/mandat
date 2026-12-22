@@ -2,7 +2,7 @@
 import { type BType, BUILDINGS, type FileDTO, POLICIES, type ProjectDTO } from '@mandat/shared';
 import { apply } from './commands.ts';
 import { place } from './governor.ts';
-import { makeAgent, remember, setHome } from './people.ts';
+import { makeAgent, mark, remember, setHome } from './people.ts';
 import { clamp } from './rng.ts';
 import { restore } from './works.ts';
 import type { Agent, Building, City, Dossier, World } from './world.ts';
@@ -166,6 +166,7 @@ export const FILES: Record<string, Template> = {
         setHome(w, a, h);
         a.at = h.id;
         remember(w, a, `${c.name} nous a ouvert ses portes`, 34);
+        mark(w, a, `Accueilli·e à ${c.name} après une crue`);
       }
       for (const a of w.people(c.id)) a.trust = clamp(a.trust + a.op[2] * 0.05);
     },

@@ -138,7 +138,7 @@ export function perceive(w: World, a: Agent, c: City, hour: number, weekend: boo
     Math.abs(((x + 0.25) % 1) * 4 - 2) - 1,
     Math.abs(((x + 0.5) % 1) * 4 - 2) - 1,
     weekend ? 1 : 0,
-    k === 'storm' || k === 'snow' ? 1 : k === 'rain' || k === 'heatwave' ? 0.5 : 0,
+    ['storm', 'snow', 'hail', 'coldsnap'].includes(k) ? 1 : ['rain', 'heatwave', 'wind'].includes(k) ? 0.5 : 0,
     age / 90,
     age < ADULT ? 1 : 0,
     Math.min(1, Math.max(-0.2, a.money / 4000)),

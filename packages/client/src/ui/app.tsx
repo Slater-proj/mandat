@@ -3,10 +3,12 @@ import {
   BUILDINGS,
   COST,
   calendar,
+  GRANTS,
   type PlayMode,
   POWERS,
   type Power,
   TICKS_PER_DAY,
+  WEATHERS,
 } from '@mandat/shared';
 import * as I from 'lucide-preact';
 import { useState } from 'preact/hooks';
@@ -31,17 +33,9 @@ import { eur, nf, plural, short } from './bits.tsx';
 import { Login } from './lobby.tsx';
 import { dayNow, Info, Layers, NewsList, net, Panels } from './panels.tsx';
 import { LapseBar } from './power.tsx';
+import { SKY } from './sky.tsx';
 
 type Ico = typeof I.X;
-const SKY: Record<string, [Ico, string]> = {
-  clear: [I.Sun, 'Ciel clair'],
-  cloudy: [I.Cloud, 'Nuageux'],
-  rain: [I.CloudRain, 'Pluie'],
-  storm: [I.CloudLightning, 'Orage'],
-  snow: [I.Snowflake, 'Neige'],
-  heatwave: [I.ThermometerSun, 'Canicule'],
-  fog: [I.CloudFog, 'Brouillard'],
-};
 const BICO: Record<string, Ico> = {
   coal: I.Factory,
   wind: I.Wind,
@@ -79,6 +73,13 @@ const BICO: Record<string, Ico> = {
   courthouse: I.Gavel,
   rescue: I.Helicopter,
   reserve: I.PawPrint,
+  gasworks: I.Fuel,
+  biogas: I.Leaf,
+  gasplant: I.Flame,
+  hydro: I.Waves,
+  sewer: I.Droplet,
+  station: I.TrainFront,
+  intl: I.TowerControl,
 };
 const PICO: Record<Power, Ico> = {
   forest: I.Trees,
@@ -116,7 +117,7 @@ const MIRACLES: Cat = {
 const CATS: Cat[] = [
   {
     id: 'routes',
-    name: 'Routes',
+    name: 'Voies',
     icon: I.Route,
     tools: [
       {
@@ -132,6 +133,20 @@ const CATS: Cat[] = [
         icon: I.Equal,
         cost: `${COST.avenue} €`,
         desc: 'Plus chère, encaisse deux fois plus de trafic. Traverse l’eau par un pont.',
+      },
+      {
+        t: { k: 'road', level: 3 },
+        name: 'Autoroute',
+        icon: I.Milestone,
+        cost: `${COST.highway} €`,
+        desc: 'La plus rapide, et la plus bruyante. Aucun bâtiment ne peut s’y brancher : reliez-la à vos avenues.',
+      },
+      {
+        t: { k: 'rail' },
+        name: 'Voie ferrée',
+        icon: I.TrainTrack,
+        cost: `${COST.rail} €`,
+        desc: 'Double voie. Reliez une gare à celle d’une autre ville, ou au bord de la carte. Croise les rues par un passage à niveau.',
       },
     ],
   },
@@ -190,7 +205,7 @@ const CATS: Cat[] = [
         name: BUILDINGS[b].name,
         icon: BICO[b],
         cost: short(BUILDINGS[b].cost),
-        desc: `${BUILDINGS[b].desc} Entretien : ${BUILDINGS[b].upkeep} € par jour.`,
+        desc: `${BUILDINGS[b].desc} ${GRANTS[b] ? `La région paie ${Math.round(GRANTS[b]! * 100)} % du premier. ` : ''}Entretien : ${BUILDINGS[b].upkeep} € par jour.`,
       }))
       .concat(
         id !== 'defense'
@@ -282,7 +297,9 @@ const same = (a: Tool | null, b: Tool) => JSON.stringify(a) === JSON.stringify(b
 function Top({ view }: { view: View }) {
   const c = seenCity()!,
     cal = calendar(S.tick),
-    [Sky, sky] = SKY[S.weather.kind],
+    Sky = SKY[S.weather.kind],
+    after = S.weather.next[0],
+    sky = `${WEATHERS[S.weather.kind]}${after ? `, puis ${WEATHERS[after[0]].toLowerCase()}` : ''}`,
     n = net(c),
     mine = myCity(),
     hh = String(Math.floor(cal.hour)).padStart(2, '0'),
@@ -340,10 +357,10 @@ function Top({ view }: { view: View }) {
         </button>
       </div>
       <div class="time">
-        <span class="sky" title={sky}>
+        <button type="button" class="sky" title={sky} aria-label={`Météo : ${sky}`} onClick={() => setPanel('nature')}>
           <Sky size={18} />
           {S.weather.temp}°
-        </span>
+        </button>
         <span class="date">
           {cal.monthName} {cal.year}
           <small>{hh} h</small>
@@ -375,6 +392,8 @@ const NAV: [PanelId, string, Ico, PlayMode[]][] = [
   ['politics', 'Politique', I.Vote, ALL],
   ['laws', 'Lois', I.Scale, ALL],
   ['economy', 'Économie', I.ChartPie, ALL],
+  ['nature', 'Nature', I.Leaf, ALL],
+  ['transport', 'Transports', I.TrainFront, ALL],
   ['region', 'Région', I.Map, ALL],
   ['defense', 'Défense', I.Swords, MAYOR],
   ['citizens', 'Habitants', I.Users, ALL],

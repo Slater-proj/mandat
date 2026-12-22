@@ -24,6 +24,7 @@ export function flow(w: World, c: number, kind: DealKind): number {
 /** What a city can spare today. */
 export function spare(c: City, kind: DealKind): number {
   if (kind === 'energy') return Math.max(0, c.power[0] - c.power[1] * 1.15);
+  if (kind === 'gas') return Math.max(0, c.gas[0] - c.gas[1] * 1.2 - 20);
   if (kind === 'water') return Math.max(0, c.water[0] - c.water[1] * 1.15);
   if (kind === 'waste') return Math.max(0, c.handled - c.pop * 1.1);
   if (kind === 'food' || kind === 'wood' || kind === 'stone' || kind === 'ore')
@@ -33,6 +34,8 @@ export function spare(c: City, kind: DealKind): number {
 /** What a city would gladly receive. */
 export function lack(c: City, kind: DealKind): number {
   if (kind === 'energy') return Math.max(0, c.power[1] * 1.25 + 20 - c.power[0]);
+  // Homes that could switch to gas count as well, even without any pipe today.
+  if (kind === 'gas') return Math.max(0, Math.max(c.gas[1] * 1.2, c.pop * 0.12) - c.gas[0]);
   if (kind === 'water') return Math.max(0, c.water[1] * 1.25 + 20 - c.water[0]);
   if (kind === 'waste') return Math.max(0, c.pop * 1.1 - c.handled);
   if (kind === 'food' || kind === 'wood' || kind === 'stone' || kind === 'ore')
@@ -186,7 +189,7 @@ function seek(w: World, c: City) {
   if (!others.length) return;
   const o = w.rng.pick(others),
     r = c.relations[o.id] ?? 50;
-  for (const kind of ['energy', 'water', 'waste', 'food', 'ore'] as const) {
+  for (const kind of ['energy', 'water', 'gas', 'waste', 'food', 'ore'] as const) {
     const sell = Math.min(spare(c, kind) * 0.7, lack(o, kind)),
       need = Math.min(lack(c, kind), spare(o, kind) * 0.7),
       amount = Math.floor(clamp(Math.max(sell, need), 0, DEALS[kind].max));

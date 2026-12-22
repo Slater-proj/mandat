@@ -32,6 +32,13 @@ Chaque étape tient dans une session Claude (`/etape 2.1`). Une étape est finie
 - [x] Administration des joueurs, options du monde, discussion entre joueurs
 - [x] Code en anglais, formateur, contrôle de style, CI en cinq volets
 
+## Version 0.4 (livrée)
+- [x] Feu piloté par la chaleur, le vent et l'humidité ; bêtes en fuite, évacuations, repousse
+- [x] Onze ciels, prévisions, fêtes de saison, réactions des habitants
+- [x] Air, bruit, rivière, gaz ; sept équipements et trois ordonnances
+- [x] Trains, autoroutes, ferries, cargos, avions : lignes, horaires sans collision, recettes, panneau Transports
+- [x] Lancement sous Windows sans Docker, dossier portable, contrôle en CI
+
 ### Reste ouvert
 - [ ] 0.3a **Apprentissage continu utile**. *Critère : bat le réseau figé sur 8 graines, au-delà de l'incertitude.*
 - [ ] 0.3b **Grands équipements** (école, université, prison, port, bases) au même niveau de détail que la caserne ou la clinique.
@@ -39,8 +46,8 @@ Chaque étape tient dans une session Claude (`/etape 2.1`). Une étape est finie
 
 ## Phase 2 : profondeur de la ville
 - [ ] 2.1 **Son** : ambiance par zoom et par heure, météo, notifications ; coupable. *Critère : aucun son avant un geste du joueur.*
-- [ ] 2.2 **Lignes de bus et tramway** tracées par le joueur. *Critère : une ligne bien placée réduit le trafic mesuré d'au moins 20 %.*
-- [ ] 2.3 **Cimetière et chauffage d'hiver** (les déchets sont livrés en 0.3).
+- [ ] 2.2 **Lignes de bus et tramway** tracées par le joueur (en 0.4, les lignes se forment seules). *Critère : une ligne bien placée réduit le trafic mesuré d'au moins 20 %.*
+- [ ] 2.3 **Cimetière** (déchets livrés en 0.3, chauffage d'hiver en 0.4).
 - [ ] 2.4 **Quartiers nommés** avec statistiques et ordonnances locales. *Critère : un couvre-feu limité à un quartier n'agit que là.*
 - [ ] 2.5 **Emprunts et obligations**. *Critère : un prêt mal remboursé conduit à la tutelle.*
 - [ ] 2.6 **Terrain et architecture** : plages, quais, ponts dessinés, trois styles régionaux.

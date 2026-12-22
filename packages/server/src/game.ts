@@ -22,6 +22,7 @@ import { exile } from './sim/exile.ts';
 import { godApply, miracle } from './sim/god.ts';
 import { houseCmd, newHouse } from './sim/house.ts';
 import { roleAct } from './sim/roles.ts';
+import { refreshLines } from './sim/transport.ts';
 import { type City, encodeLayer, type Player, playerV2, playerV3, unitDTO, type World } from './sim/world.ts';
 import * as store from './store.ts';
 import { talk } from './talk.ts';
@@ -187,8 +188,17 @@ export class Game {
       this.all({ t: 'units', u: [...w.units.values()].map(unitDTO), fx: w.fx });
     w.fx = [];
   }
+  private linesSent = '';
   private sendWild() {
-    if (this.active && this.world.tick % 3 === 0) this.all({ t: 'wild', wild: wildDTO(this.world) });
+    const w = this.world;
+    if (!this.active) return;
+    if (w.tick % 3 === 0) this.all({ t: 'wild', wild: wildDTO(w) });
+    // Timetables change with the weather and the works: sent only then, vehicles need nothing more.
+    const key = JSON.stringify(w.lines);
+    if (key !== this.linesSent) {
+      this.linesSent = key;
+      this.all({ t: 'lines', lines: w.lines });
+    }
   }
   /** Who is connected: sent whenever it changes. */
   private sendOnline() {
@@ -300,7 +310,18 @@ export class Game {
     if (w.dirtyCells.size || w.dirtyBuildings.size || w.removed.length) {
       const cells: number[] = [];
       for (const i of w.dirtyCells)
-        cells.push(i, w.height[i], w.tree[i], w.road[i], w.zone[i], w.owner[i], w.wall[i], w.flora[i], w.burn[i]);
+        cells.push(
+          i,
+          w.height[i],
+          w.tree[i],
+          w.road[i],
+          w.zone[i],
+          w.owner[i],
+          w.wall[i],
+          w.flora[i],
+          w.burn[i],
+          w.rail[i],
+        );
       this.all({
         t: 'map',
         cells,
@@ -693,6 +714,7 @@ export class Game {
     };
   }
   private welcome(c: Client, report: ReportDTO | null) {
+    refreshLines(this.world);
     const w = this.world,
       p = w.players.find((q) => q.id === c.player!.id);
     if (!p) {
@@ -715,6 +737,7 @@ export class Game {
         wall: encodeLayer(w.wall),
         flora: encodeLayer(w.flora),
         burn: encodeLayer(w.burn),
+        rail: encodeLayer(w.rail),
       },
       units: [...w.units.values()].map(unitDTO),
       wars: warsDTO(w),
@@ -724,6 +747,7 @@ export class Game {
       news: w.news.slice(-80),
       contracts: w.contracts,
       treaties: w.treaties.filter((t) => t.wait < 0 || t.a === p.city || t.b === p.city),
+      lines: w.lines,
       weather: w.weather,
       wild: wildDTO(w),
       options: w.opts,

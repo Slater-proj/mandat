@@ -10,6 +10,7 @@ import {
   OPTIONS,
   type OptionKey,
   type PlayMode,
+  WEATHERS,
   type Weather,
 } from '@mandat/shared';
 import { adminPath, CONFIG } from './config.ts';
@@ -18,6 +19,7 @@ import { brawl } from './sim/crime.ts';
 import { CRISES, openCrisis } from './sim/crises.ts';
 import { exile } from './sim/exile.ts';
 import { ignite, igniteTree, quake, storm } from './sim/hazards.ts';
+import { impose } from './sim/nature.ts';
 import { impeach } from './sim/politics.ts';
 import { atWar, boom, declareWar, endWar } from './sim/war.ts';
 import * as store from './store.ts';
@@ -42,7 +44,7 @@ export const HELP = `Commandes :
   delete <joueur> --oui      supprime définitivement un joueur
   motd <message>             message d'accueil (vide : aucun)
   options | option <clé> <valeur>  réglages du monde (villes, habitants, nature, événements)
-  weather <type> [heures]    impose le temps (clear, cloudy, rain, storm, snow, heatwave, fog)
+  weather <type> [heures]    impose le temps (${Object.keys(WEATHERS).join(', ')})
   log [n]                    dernières actions d'administration
   passwd <joueur> <mdp>      change un mot de passe
   money <n°ville> <montant>  crédite une ville
@@ -84,7 +86,7 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
       const k = calendar(w.tick),
         m = process.memoryUsage();
       return [
-        `${k.monthName} ${k.year}, ${Math.floor(k.hour)} h (jour ${k.day}) — ${w.weather.kind}, ${w.weather.temp} °C`,
+        `${k.monthName} ${k.year}, ${Math.floor(k.hour)} h (jour ${k.day}) — ${WEATHERS[w.weather.kind].toLowerCase()}, ${w.weather.temp} °C`,
         `Rythme : ${g.paused ? 'en pause' : g.active ? `joueur présent, x${g.speed}` : 'autonome'} (1 jour de jeu = ${Math.round((g.msPerTick * 144) / 1000)} s)`,
         `Habitants ${w.agents.size}, bâtiments ${w.buildings.size}, tick ${g.perf.toFixed(2)} ms, mémoire ${(m.rss / 1048576).toFixed(0)} Mo, graine ${w.seed}`,
         ...w.cities.map((c) =>
@@ -296,9 +298,8 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
     }
     case 'weather': {
       const k = a[0] as Weather;
-      if (!['clear', 'cloudy', 'rain', 'storm', 'snow', 'heatwave', 'fog'].includes(k))
-        throw new Error('Temps inconnu');
-      Object.assign(w.weather, { kind: k, until: w.tick + 6 * Math.min(240, Number(a[1]) || 12) });
+      if (!(k in WEATHERS)) throw new Error('Temps inconnu');
+      impose(w, k, 6 * Math.min(240, Number(a[1]) || 12));
       return 'Le ciel change';
     }
     case 'log':

@@ -1,4 +1,5 @@
 /** What buildings do: construction sites, running modes, raw materials, waste, and dereliction. */
+
 import {
   ASH,
   BUILDINGS,
@@ -21,6 +22,7 @@ import { collapse } from './hazards.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
+import { stops } from './transport.ts';
 import type { Building, City, World } from './world.ts';
 
 const PLAIN: Mode = { name: '', desc: '' };
@@ -108,7 +110,8 @@ export function productionDaily(w: World, c: City): number {
     };
     switch (b.type) {
       case 'farm': {
-        const sky = w.weather.kind === 'heatwave' ? 0.6 : w.weather.kind === 'rain' ? 1.1 : 1;
+        const sky =
+          { heatwave: 0.6, hail: 0.55, coldsnap: 0.7, rain: 1.1, drizzle: 1.1 }[w.weather.kind as string] ?? 1;
         give('food', n * 21 * k * HARVEST[w.cal.season] * sky);
         break;
       }
@@ -116,7 +119,8 @@ export function productionDaily(w: World, c: City): number {
         give('food', n * 34 * k);
         break;
       case 'port':
-        give('food', n * 6 * k);
+        // Dirty rivers empty the nets.
+        give('food', n * 6 * k * (0.35 + c.river * 0.0065));
         break;
       case 'mine':
         give('ore', n * 4 * k);
@@ -162,6 +166,22 @@ export function productionDaily(w: World, c: City): number {
         produce(c, 'goods', n * 1.5 * k);
         b.out = `${Math.round(88 * n * k)} sacs traités`;
         break;
+      case 'biogas':
+        handled += 34 * n * k;
+        b.out = `${Math.round(34 * n * k)} sacs changés en gaz`;
+        break;
+      case 'sewer':
+        b.out = `Eaux usées de ${Math.round(500 * efficiency(w, b))} habitants traitées`;
+        break;
+      case 'station':
+      case 'intl':
+      case 'airport': {
+        const l = w.lines.filter((q) => stops(q).includes(b.id) && q.on);
+        b.out = l.length
+          ? `${l.reduce((v, q) => v + (q.k === 'freight' ? 0 : q.load), 0)} voyageurs, ${l.length} ligne${l.length > 1 ? 's' : ''}`
+          : 'Aucune ligne : reliez-la à une autre ville';
+        break;
+      }
       case 'univ':
         b.out = `${Math.round(n * 1.4 * k)} points de recherche`;
         break;
@@ -249,5 +269,5 @@ export function derelictDaily(w: World) {
 }
 /** Ground that can carry wild plants. */
 export const isWildGround = (w: World, i: number) =>
-  !w.road[i] && !w.at[i] && !w.wall[i] && !w.isWater(i) && !(w.burn[i] && w.burn[i] < ASH);
+  !w.road[i] && !w.rail[i] && !w.at[i] && !w.wall[i] && !w.isWater(i) && !(w.burn[i] && w.burn[i] < ASH);
 export const spot = (i: number) => ({ x: cx(i), y: cy(i) });

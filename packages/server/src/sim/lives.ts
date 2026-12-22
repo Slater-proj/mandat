@@ -253,7 +253,15 @@ function clearing(w: World, c: City): [number, number] | null {
       y = Math.round(c.y + Math.sin(a) * d);
     if (x < 3 || y < 3 || x > 156 || y > 156) continue;
     const i = idx(x, y);
-    if (w.at[i] || w.road[i] || w.wall[i] || w.height[i] < WATER + 1 || w.burn[i] || (w.owner[i] && w.zone[i]))
+    if (
+      w.at[i] ||
+      w.rail[i] ||
+      w.road[i] ||
+      w.wall[i] ||
+      w.height[i] < WATER + 1 ||
+      w.burn[i] ||
+      (w.owner[i] && w.zone[i])
+    )
       continue;
     let trees = 0,
       near = 0;

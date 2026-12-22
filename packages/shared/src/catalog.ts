@@ -40,13 +40,20 @@ export type BType =
   | 'courthouse'
   | 'rescue'
   | 'reserve'
-  | 'cabin';
+  | 'cabin'
+  | 'gasworks'
+  | 'biogas'
+  | 'gasplant'
+  | 'hydro'
+  | 'sewer'
+  | 'station'
+  | 'intl';
 export type ServiceKey = 'police' | 'fire' | 'health' | 'edu' | 'leisure' | 'green' | 'faith' | 'transit';
 
 export interface BDef {
   name: string;
   cat: 'zone' | 'energy' | 'services' | 'leisure' | 'order' | 'economy' | 'defense';
-  size: 1 | 2;
+  size: 1 | 2 | 4;
   cost: number;
   upkeep: number;
   jobs: number[];
@@ -54,6 +61,8 @@ export interface BDef {
   edu: number;
   power: number;
   water: number;
+  /** Same convention as power, on the gas network. */
+  gas: number;
   pollution: number;
   service?: ServiceKey;
   radius?: number;
@@ -65,7 +74,7 @@ export interface BDef {
 const b = (
   name: string,
   cat: BDef['cat'],
-  size: 1 | 2,
+  size: 1 | 2 | 4,
   cost: number,
   upkeep: number,
   jobs: number[],
@@ -81,6 +90,7 @@ const b = (
   edu: 0,
   power: -2,
   water: -2,
+  gas: 0,
   pollution: 0,
   desc: '',
   ...o,
@@ -297,6 +307,50 @@ export const BUILDINGS: Record<BType, BDef> = {
     water: 0,
     desc: 'Quelqu’un a choisi de vivre loin de tout.',
   }),
+  gasworks: b('Terminal gazier', 'energy', 1, 5200, 95, [4], {
+    gas: 320,
+    pollution: 2,
+    edu: 1,
+    desc: 'Alimente chauffage et usines en gaz. Sans lui, les logements se chauffent à l’électricité. Bien l’entretenir évite les fuites.',
+  }),
+  biogas: b('Méthaniseur', 'energy', 1, 7400, 80, [5], {
+    gas: 130,
+    pollution: 1,
+    desc: 'Transforme les déchets de 200 habitants en gaz local.',
+  }),
+  gasplant: b('Centrale à gaz', 'energy', 2, 12500, 190, [9], {
+    power: 340,
+    gas: -110,
+    pollution: 8,
+    edu: 1,
+    desc: '340 MW, trois fois moins de fumée que le charbon. S’arrête sans gaz.',
+  }),
+  hydro: b('Barrage au fil de l’eau', 'energy', 2, 16000, 90, [5], {
+    power: 260,
+    water: 0,
+    shore: true,
+    edu: 1,
+    desc: '260 MW propres. Produit plus après la pluie, moins en pleine sécheresse. Au bord de l’eau.',
+  }),
+  sewer: b('Station d’épuration', 'services', 1, 5600, 85, [5], {
+    power: -5,
+    water: 0,
+    pollution: 1,
+    desc: 'Nettoie les eaux usées de 500 habitants : rivière propre, poissons et baignades.',
+  }),
+  station: b('Gare', 'services', 2, 9500, 170, [14], {
+    service: 'transit',
+    radius: 24,
+    power: -6,
+    desc: 'Pose des rails jusqu’à une autre gare ou jusqu’au bord de la carte : des trains circulent, des voyageurs arrivent.',
+  }),
+  intl: b('Aéroport international', 'economy', 4, 62000, 640, [48], {
+    power: -30,
+    water: -8,
+    pollution: 7,
+    edu: 1,
+    desc: 'Vraie piste, vols longs et foule de voyageurs. Bruyant : loin des logements.',
+  }),
 };
 export const BTYPES = Object.keys(BUILDINGS) as BType[];
 export const BUILDABLE = BTYPES.filter((t) => !['res', 'com', 'ind', 'hall', 'cabin'].includes(t));
@@ -310,13 +364,24 @@ export const COST = {
   street: 25,
   avenue: 60,
   bridge: 260,
+  // Tracks and motorways: price left to the city, the region pays the other half.
+  highway: 75,
+  rail: 19,
+  railBridge: 105,
   zone: 8,
   bulldoze: 6,
   terra: 45,
   annex: 14,
   tree: 6,
 };
-export const ROAD_UPKEEP = [0, 0.35, 0.9];
+/** Roads by level: none, street, avenue, motorway. */
+export const ROAD_NAMES = ['', 'Rue', 'Avenue', 'Autoroute'];
+export const ROAD_UPKEEP = [0, 0.35, 0.9, 1.7];
+export const RAIL_UPKEEP = 0.5;
+/** Vehicles a cell absorbs before it jams, and time needed to cross it (a street is 1). */
+export const ROAD_CAPACITY = [1, 36, 90, 240];
+export const ROAD_TIME = [1, 1, 0.75, 0.5];
+export const HIGHWAY = 3;
 export const ZONES = ['', 'res', 'com', 'ind'] as const;
 
 /** Opinion axes, from -100 to 100. */
@@ -452,6 +517,24 @@ export const POLICIES: Record<string, PolicyDef> = {
     desc: 'Réduit les écarts et remplit les caisses. Certains riches s’en vont.',
     perCap: 0,
     vec: { social: 45, liberty: -35 },
+  },
+  altTraffic: {
+    name: 'Circulation alternée',
+    desc: 'Un jour sur deux sans voiture quand l’air devient mauvais. Efficace, et très commenté.',
+    perCap: 0.1,
+    vec: { eco: 45, liberty: -40 },
+  },
+  boilers: {
+    name: 'Prime au chauffage propre',
+    desc: 'Le chauffage et les cheminées polluent deux fois moins l’hiver.',
+    perCap: 0.6,
+    vec: { eco: 35, social: 20 },
+  },
+  quietNights: {
+    name: 'Nuits tranquilles',
+    desc: 'Pas de vols ni de trains de marchandises la nuit : un tiers de bruit en moins, moins de recettes.',
+    perCap: 0.1,
+    vec: { social: 20, liberty: -15 },
   },
   injection: {
     name: 'Aide au sevrage',
@@ -612,7 +695,20 @@ export const ACTS: Record<string, string> = {
   heist: 'Prépare un braquage',
   rehab: 'Suit une cure',
 };
-export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'heatwave' | 'fog';
+export const WEATHERS = {
+  clear: 'Ciel dégagé',
+  cloudy: 'Nuageux',
+  drizzle: 'Bruine',
+  rain: 'Pluie',
+  storm: 'Orage',
+  hail: 'Grêle',
+  wind: 'Grand vent',
+  fog: 'Brouillard',
+  snow: 'Neige',
+  coldsnap: 'Grand froid',
+  heatwave: 'Canicule',
+} as const;
+export type Weather = keyof typeof WEATHERS;
 
 // --- Planning: the rules developers follow, read by the building generator ---
 export interface StyleDef {
@@ -793,3 +889,14 @@ export type Stance = keyof typeof STANCES;
 export const ANCHOR_RUN = 25,
   ANCHOR_PETITION = 45,
   BAN_DAYS = 48;
+
+/** The region pays part of the first infrastructure of each kind: what a small town could never afford alone. */
+export const GRANTS: Partial<Record<BType, number>> = {
+  gasworks: 0.6,
+  sewer: 0.6,
+  station: 0.7,
+  hydro: 0.4,
+  intl: 0.35,
+};
+/** Price of a building for a city that already owns `owned` of them. */
+export const priceOf = (t: BType, owned: number) => Math.round(BUILDINGS[t].cost * (owned ? 1 : 1 - (GRANTS[t] ?? 0)));
