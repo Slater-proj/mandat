@@ -1,0 +1,29 @@
+# MANDAT : consignes pour Claude
+
+Simulateur de ville persistant. Le serveur fait vivre 4 villes et jusqu'à 3 000 habitants autonomes ; le joueur est un maire parmi d'autres. Interface et messages en **français**, code en anglais court, commentaires en français.
+
+## Commandes
+- `npm run dev` : serveur (8080) + client (5173, rechargement à chaud)
+- `npm run typecheck` puis `npm test` : à passer avant de conclure
+- `npm run sim -- --years 6 --every 2 --seed 7 --news` : simulation sans interface, **obligatoire après tout changement d'équilibrage** (essayer 3 graines)
+- `npm run build` puis `npm run e2e -- bureau` ou `mobile` : vrai navigateur, captures dans `screenshots/`
+- `node scripts/gestes.mjs` : souris et tactile, contre un serveur neuf déjà lancé
+
+## Où est quoi
+- `packages/shared/src/catalog.ts` : tout le contenu (bâtiments, ordonnances, promesses). `protocol.ts` : contrat réseau, validé par zod.
+- `packages/server/src/sim/` : simulation pure. `engine.ts` (boucle), `mind.ts` (décisions), `people.ts` (création, liens), `city.ts` (journée d'une ville), `politics.ts`, `crime.ts`, `crises.ts`, `governor.ts` (maire PNJ et bras droit), `nature.ts`, `contracts.ts`, `commands.ts` (seul point d'entrée des modifications).
+- `packages/server/src/` : `game.ts` (temps réel, joueurs), `store.ts` (sauvegardes), `admin.ts` (console), `dto.ts` (ce que voit le client).
+- `packages/client/src/view/` : Three.js. `ui/` : Preact. `state.ts` : état et réseau.
+
+## Règles à ne pas casser
+1. `sim/` ne fait aucune entrée/sortie, n'utilise ni `Date` ni `Math.random` : seulement `w.rng`. Un test vérifie le déterminisme.
+2. Le client n'applique aucune règle : il envoie une commande, le serveur décide.
+3. Maires PNJ et bras droit passent par `apply()` comme le joueur. Aucun privilège caché.
+4. Liens symétriques : utiliser `setHome`, `setJob`, `removeAgent`, `moveCity`, jamais d'affectation directe.
+5. Aucun secret d'une ville (caisse noire, preuves) dans le DTO d'un autre joueur : tout va dans `mine`.
+6. Changer la forme des données sauvegardées impose une migration dans `deserialize` et d'incrémenter `v`.
+7. Coût visé : un tick moyen sous 2 ms pour 3 000 habitants. Pas de parcours de tous les habitants dans une boucle d'habitants.
+8. Projets GPL (Micropolis, OpenTTD, Cytopia) : inspiration seulement, ne jamais copier leur code ni leurs images.
+
+## Méthode
+Suivre `docs/FEUILLE_DE_ROUTE.md`, une étape à la fois : test d'abord, code, simulation sur 3 graines, puis cocher l'étape.

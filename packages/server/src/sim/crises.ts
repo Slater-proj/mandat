@@ -1,0 +1,112 @@
+/** Dilemmes du maire. Ajouter une carte = ajouter une entrée ici, rien d'autre à toucher. */
+import type { City, Crisis, World } from './world.ts';
+import type { CrisisDTO } from '@mandat/shared';
+import { remember } from './people.ts';
+import { clamp } from './rng.ts';
+
+type Fx = (w: World, c: City, k: Crisis) => void;
+interface Choice { label: string; hint: string; fx: Fx; /** affinité pour la décision du bras droit ou d'un maire PNJ */ secu?: number; social?: number; crook?: number; cost?: number }
+interface Def { title: string; text: (c: City, k: Crisis) => string; when: (w: World, c: City) => number; choices: Choice[] }
+const op = (w: World, c: City, axis: number, plus: number, other = 0) => { for (const a of w.people(c.id)) a.trust = clamp(a.trust + (a.op[axis] / 100) * plus + other); };
+const all = (w: World, c: City, t: string, v: number, p = 0.35) => { for (const a of w.people(c.id)) if (w.rng.chance(p)) remember(w, a, t, v); };
+const big = (c: City, b: number) => Math.round(b * (0.5 + c.pop / 220) / 100) * 100;
+
+export const CRISES: Record<string, Def> = {
+  promoteur: {
+    title: 'L’enveloppe du promoteur', when: (_w, c) => (c.pop > 60 ? 1 : 0), text: (c) => `Un promoteur veut bâtir sans permis en règle. Il a laissé une enveloppe de ${big(c, 6000)} € sur votre bureau.`,
+    choices: [
+      { label: 'Garder l’enveloppe', hint: 'Caisse noire en hausse, risque de scandale', crook: 1, fx: (_w, c) => { c.secret += big(c, 6000); c.dirt = clamp(c.dirt + 13); } },
+      { label: 'Refuser poliment', hint: 'Rien ne se passe', fx: (_w, c) => { c.boost += 0.5; } },
+      { label: 'Le dénoncer publiquement', hint: 'Confiance en hausse, la mafia s’en souviendra', secu: 0.6, fx: (w, c) => { c.boost += 5; c.mafia.power = clamp(c.mafia.power - 4); c.dirt = clamp(c.dirt - 5); w.say(c.id, 'politique', `${c.mayorName} dénonce une tentative de corruption`, { big: c.player > 0 }); } },
+    ],
+  },
+  greve: {
+    title: 'Grève générale', when: (_w, c) => (c.trust < 42 && c.employed > 40 ? 2 : 0.15), text: () => 'Les syndicats bloquent la ville. Ils réclament des hausses de salaire et du respect.',
+    choices: [
+      { label: 'Négocier et payer', hint: 'Coûteux, apaise les salariés', social: 1, cost: 5000, fx: (w, c) => { c.money -= big(c, 5000); c.boost += 5; op(w, c, 2, 6); } },
+      { label: 'Attendre que ça passe', hint: 'L’économie ralentit', fx: (w, c) => { c.boost -= 5; for (const b of w.buildings.values()) if (b.city === c.id && (b.type === 'com' || b.type === 'ind')) b.cash -= 160; } },
+      { label: 'Envoyer la police', hint: 'Les partisans de l’ordre applaudissent, les autres non', secu: 1, fx: (w, c) => { op(w, c, 1, 14, -4); all(w, c, 'La police a chargé les grévistes', -14); } },
+    ],
+  },
+  epidemie: {
+    title: 'Épidémie', when: (_w, c) => ((c.cover.health ?? 0) < 50 ? 1.2 : 0.5) * (c.pop > 80 ? 1 : 0), text: () => 'Un virus se répand. Les soignants vous demandent une décision ce soir.',
+    choices: [
+      { label: 'Confiner la ville', hint: 'Moins de malades, économie au ralenti', secu: 0.4, social: 0.5, fx: (w, c) => { for (const a of w.people(c.id)) a.need.health = clamp(a.need.health - w.rng.range(0, 10)); c.boost -= 3; c.money -= big(c, 2500); } },
+      { label: 'Vacciner en urgence', hint: 'Cher et très efficace', social: 1, cost: 8000, fx: (w, c) => { c.money -= big(c, 8000); for (const a of w.people(c.id)) a.need.health = clamp(a.need.health - w.rng.range(0, 5)); c.boost += 5; } },
+      { label: 'Minimiser', hint: 'Gratuit, mais des gens peuvent mourir', crook: 0.5, fx: (w, c) => { for (const a of w.people(c.id)) a.need.health = clamp(a.need.health - w.rng.range(5, 42) * (w.age(a) > 55 ? 1.5 : 1)); all(w, c, 'La mairie a minimisé l’épidémie', -16); c.boost -= 4; } },
+    ],
+  },
+  mafia: {
+    title: 'Une invitation à dîner', when: (_w, c) => (c.mafia.power > 24 && !c.mafia.pact ? 1.6 : 0), text: (c) => `${c.mafia.name[0].toUpperCase() + c.mafia.name.slice(1)} vous invite dans une villa. Ils proposent « de l’ordre dans les rues » contre votre discrétion.`,
+    choices: [
+      { label: 'Accepter le pacte', hint: 'Revenu occulte quotidien, compromission croissante', crook: 1, fx: (_w, c) => { c.mafia.pact = true; c.dirt = clamp(c.dirt + 10); c.crime *= 0.85; } },
+      { label: 'Décliner', hint: 'Ils n’aiment pas qu’on leur dise non', fx: (w, c) => { const b = w.of(c.id, 'com'); if (b.length && w.rng.chance(0.6)) { const t = w.rng.pick(b); t.fire = 1; w.dirtyBuildings.add(t.id); w.say(c.id, 'crime', 'Un commerce incendié en guise d’avertissement', { x: t.x, y: t.y, big: true }); } } },
+      { label: 'Y aller avec un micro', hint: 'Coup de filet possible, représailles possibles', secu: 1, fx: (w, c) => { if (w.rng.chance(0.55)) { c.mafia.power *= 0.45; c.boost += 9; w.say(c.id, 'crime', `Coup de filet historique contre ${c.mafia.name}`, { big: true }); } else { c.boost -= 3; c.mafia.power = clamp(c.mafia.power + 8); w.say(c.id, 'crime', `Le piège tendu à ${c.mafia.name} a échoué`, { big: true }); } } },
+    ],
+  },
+  scandale: {
+    title: 'La presse a des documents', when: () => 0, text: () => 'Un journaliste publie demain une enquête sur vos comptes. Il vous propose de réagir.',
+    choices: [
+      { label: 'Reconnaître et s’excuser', hint: 'Dur aujourd’hui, propre demain', social: 0.5, fx: (_w, c) => { c.boost -= 5; c.dirt *= 0.3; c.secret *= 0.4; } },
+      { label: 'Tout nier', hint: 'Pile ou face', crook: 0.6, fx: (w, c) => { if (w.rng.chance(0.5)) c.boost += 3; else { c.boost -= 13; w.say(c.id, 'politique', `Les preuves tombent : ${c.mayorName} a menti`, { big: true }); } } },
+      { label: 'Accuser votre bras droit', hint: 'Il ou elle ne vous le pardonnera pas', crook: 0.4, fx: (w, c) => { c.boost -= 2; c.dirt *= 0.6; c.deputy.loyalty = clamp(c.deputy.loyalty - 45); w.say(c.id, 'politique', `${c.mayorName} accuse ${c.deputy.name}`, { big: true }); } },
+      { label: 'Acheter le silence', hint: 'Puise dans la caisse noire', crook: 1, fx: (_w, c) => { if (c.secret >= 4000) { c.secret -= 4000; c.boost += 6; c.dirt = clamp(c.dirt + 9); } else c.boost -= 8; } },
+    ],
+  },
+  usine: {
+    title: 'Une usine veut s’installer', when: (_w, c) => (c.pop > 100 ? 1 : 0), text: () => 'Un industriel promet des emplois et une belle prime d’installation. Les riverains craignent pour leur air.',
+    choices: [
+      { label: 'L’accueillir', hint: 'Prime immédiate, colère des écologistes', fx: (w, c) => { c.money += big(c, 9000); op(w, c, 0, -13, 1); } },
+      { label: 'Exiger une usine propre', hint: 'Prime réduite, tout le monde y gagne un peu', social: 0.5, fx: (w, c) => { c.money += big(c, 3000); op(w, c, 0, 4, 1); } },
+      { label: 'Refuser', hint: 'Les écologistes vous soutiennent', fx: (w, c) => { op(w, c, 0, 12, -1); } },
+    ],
+  },
+  ecole: {
+    title: 'Le programme fait débat', when: (w, c) => (w.of(c.id, 'school').length ? 0.8 : 0), text: () => 'Des parents demandent plus d’autorité à l’école, d’autres plus de liberté. Les deux camps occupent le préau.',
+    choices: [
+      { label: 'Soutenir l’autorité', hint: 'Plaît aux traditionnels', secu: 0.6, fx: (w, c) => op(w, c, 3, 13) },
+      { label: 'Soutenir la liberté', hint: 'Plaît aux progressistes', social: 0.6, fx: (w, c) => op(w, c, 3, -13) },
+      { label: 'Organiser un débat public', hint: 'Coûte un peu, calme les esprits', cost: 1500, fx: (_w, c) => { c.money -= big(c, 1500); c.boost += 2; } },
+    ],
+  },
+  festival: {
+    title: 'Un grand festival', when: (_w, c) => (c.pop > 90 ? 0.9 : 0), text: () => 'Un producteur propose trois jours de musique au cœur de la ville. Il faut avancer les frais.',
+    choices: [
+      { label: 'Financer', hint: 'Moral en hausse, recettes incertaines', cost: 4500, social: 0.4, fx: (w, c) => { c.money += Math.round(big(c, 4500) * (w.rng.next() * 1.9 - 1)); c.boost += 5; for (const a of w.people(c.id)) a.need.fun = 100; w.say(c.id, 'ville', `${c.name} vibre au rythme du festival`); } },
+      { label: 'Refuser', hint: 'Les jeunes râlent', fx: (_w, c) => { c.boost -= 1.5; } },
+    ],
+  },
+  frontiere: {
+    title: 'Dispute de voisinage', when: (w, c) => (w.cities.filter((o) => o.founded).length > 1 && c.pop > 80 ? 0.8 : 0), text: (_c, k) => `${k.data.name} accuse votre ville de lui voler ses familles et ses entreprises.`,
+    choices: [
+      { label: 'Proposer une alliance', hint: 'Relations en hausse, petit chèque', cost: 2500, social: 0.6, fx: (w, c, k) => { c.money -= big(c, 2500); rel(w, c, +k.data.id, 22); } },
+      { label: 'Répliquer sèchement', hint: 'Vos habitants adorent, eux moins', secu: 0.5, fx: (w, c, k) => { c.boost += 3; rel(w, c, +k.data.id, -24); } },
+    ],
+  },
+  campement: {
+    title: 'Des familles à la rue', when: (_w, c) => (c.homeless > 4 ? 2.5 : 0), text: (c) => `${c.homeless} personnes dorment dehors. Les riverains et les associations vous interpellent.`,
+    choices: [
+      { label: 'Ouvrir un gymnase', hint: 'Solidaire et coûteux', social: 1, cost: 3000, fx: (w, c) => { c.money -= big(c, 3000); op(w, c, 2, 9, 1); for (const a of w.people(c.id)) if (!a.home) { a.need.health = clamp(a.need.health + 20); a.mood += 12; } } },
+      { label: 'Évacuer', hint: 'L’ordre avant tout', secu: 1, fx: (w, c) => { op(w, c, 1, 9, -2); for (const a of w.people(c.id)) if (!a.home) remember(w, a, 'Expulsé·e par la mairie', -30); } },
+    ],
+  },
+};
+export function rel(w: World, c: City, id: number, v: number) { const o = w.cities[id]; if (!o) return; c.relations[id] = clamp((c.relations[id] ?? 50) + v); o.relations[c.id] = clamp((o.relations[c.id] ?? 50) + v); }
+
+export function openCrisis(w: World, c: City, key: string) {
+  if (c.crises.some((k) => k.key === key)) return;
+  const k: Crisis = { id: w.id(), key, until: w.day + 3, data: {} };
+  if (key === 'frontiere') { const o = w.rng.pick(w.cities.filter((q) => q.id !== c.id && q.founded)); k.data = { id: o.id, name: o.name }; }
+  if (c.player) { c.crises.push(k); w.say(c.id, 'politique', `Décision attendue : ${CRISES[key].title}`); } else resolve(w, c, k, pickNpc(w, c, k));
+}
+export function resolve(w: World, c: City, k: Crisis, i: number) { const d = CRISES[k.key], ch = d.choices[Math.min(i, d.choices.length - 1)]; c.crises = c.crises.filter((q) => q !== k); ch.fx(w, c, k); return ch.label; }
+export function pickNpc(w: World, c: City, k: Crisis): number {
+  const p = c.persona, honest = c.player ? c.deputy.honesty : p.honest; let b = 0, s = -1e9;
+  CRISES[k.key].choices.forEach((q, i) => { const u = (q.secu ?? 0) * p.secu * 0.5 + (q.social ?? 0) * (p.social * 0.5 + 12) + (q.crook ?? 0) * (46 - honest) * 1.5 - (q.cost && c.money < big(c, q.cost) * 2 ? 60 : 0) + w.rng.range(0, 28); if (u > s) { s = u; b = i; } });
+  return b;
+}
+export function crisesDaily(w: World, c: City) {
+  for (const k of [...c.crises]) if (k.until <= w.day) { const l = resolve(w, c, k, pickNpc(w, c, k)); w.say(c.id, 'politique', `Sans réponse du maire, ${c.deputy.name} tranche « ${CRISES[k.key].title} » : ${l.toLowerCase()}`, { big: true }); }
+  if (c.pop > 35 && c.crises.length < 2 && w.rng.chance(0.13)) { const l = Object.entries(CRISES).map(([k, d]) => [k, d.when(w, c)] as [string, number]).filter((x) => x[1] > 0); let t = w.rng.next() * l.reduce((s, x) => s + x[1], 0); for (const [k, v] of l) if ((t -= v) <= 0) { openCrisis(w, c, k); break; } }
+}
+export const crisisDTO = (c: City, k: Crisis): CrisisDTO => ({ id: k.id, title: CRISES[k.key].title, text: CRISES[k.key].text(c, k), until: k.until, choices: CRISES[k.key].choices.map((q) => ({ label: q.label, hint: q.hint + (q.cost ? ` (${big(c, q.cost).toLocaleString('fr-FR')} €)` : '') })) });

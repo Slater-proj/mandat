@@ -1,0 +1,87 @@
+/** Contrat réseau client/serveur. Toute commande entrante est validée par ces schémas. */
+import { z } from 'zod';
+import { MAP } from './constants.ts';
+import type { BType, ServiceKey, Weather } from './catalog.ts';
+
+const c = z.number().int().min(0).max(MAP - 1);
+const rect = { x0: c, y0: c, x1: c, y1: c };
+const pct = z.number().min(0).max(30);
+export const Command = z.discriminatedUnion('k', [
+  z.object({ k: z.literal('road'), level: z.union([z.literal(1), z.literal(2)]), ...rect }),
+  z.object({ k: z.literal('zone'), zone: z.number().int().min(0).max(3), ...rect }),
+  z.object({ k: z.literal('build'), type: z.string().max(12), x: c, y: c }),
+  z.object({ k: z.literal('bulldoze'), ...rect }),
+  z.object({ k: z.literal('terraform'), mode: z.enum(['up', 'down', 'flat']), ...rect }),
+  z.object({ k: z.literal('tree'), ...rect }),
+  z.object({ k: z.literal('annex'), ...rect }),
+  z.object({ k: z.literal('tax'), income: pct, property: pct, business: pct }),
+  z.object({ k: z.literal('policy'), id: z.string().max(24), on: z.boolean() }),
+  z.object({ k: z.literal('school'), id: z.string().max(24) }),
+  z.object({ k: z.literal('deputy'), active: z.boolean(), taxes: z.boolean(), policies: z.boolean() }),
+  z.object({ k: z.literal('deputyReplace') }),
+  z.object({ k: z.literal('crisis'), id: z.number().int(), choice: z.number().int().min(0).max(5) }),
+  z.object({ k: z.literal('bid'), id: z.number().int(), subsidy: z.number().int().min(0).max(1e6) }),
+  z.object({ k: z.literal('candidate'), city: z.number().int().min(0).max(15), promises: z.array(z.string().max(24)).max(4) }),
+  z.object({ k: z.literal('action'), id: z.enum(['meeting', 'debate', 'buyvotes', 'visit', 'party', 'raid', 'pact', 'breakpact', 'embezzle', 'launder', 'audit', 'smear', 'petition']), city: z.number().int().min(0).max(15).optional() }),
+]);
+export type Command = z.infer<typeof Command>;
+
+export const ClientMsg = z.discriminatedUnion('t', [
+  z.object({ t: z.literal('hello'), name: z.string().trim().min(2).max(24), pass: z.string().min(4).max(72), cityName: z.string().trim().max(24).optional() }),
+  z.object({ t: z.literal('cmd'), n: z.number().int(), cmd: Command }),
+  z.object({ t: z.literal('speed'), v: z.number().min(0).max(16) }),
+  z.object({ t: z.literal('agent'), id: z.number().int() }),
+  z.object({ t: z.literal('building'), id: z.number().int() }),
+  z.object({ t: z.literal('people'), city: z.number().int(), q: z.string().max(40) }),
+  z.object({ t: z.literal('layer'), id: z.string().max(12) }),
+]);
+export type ClientMsg = z.infer<typeof ClientMsg>;
+
+export interface BuildingDTO { id: number; type: BType; x: number; y: number; lv: number; v: number; city: number; on: 0 | 1; fire: 0 | 1 }
+export interface TripDTO { i: number; m: 0 | 1 | 2; p: number[]; s: number; d: number; c: number }
+export interface NewsDTO { id: number; tick: number; city: number; kind: NewsKind; text: string; x?: number; y?: number; big?: boolean; who?: number }
+export type NewsKind = 'vie' | 'politique' | 'crime' | 'economie' | 'meteo' | 'ville' | 'region';
+export interface CandidateDTO { id: number; name: string; promises: string[]; poll: number; player: boolean; incumbent: boolean; you?: boolean }
+export interface CrisisDTO { id: number; title: string; text: string; until: number; choices: { label: string; hint: string }[] }
+export interface GangDTO { id: number; name: string; members: number; power: number; x: number; y: number }
+export interface HistoryDTO { t: number[]; pop: number[]; money: number[]; trust: number[]; crime: number[]; mood: number[] }
+export interface CityDTO {
+  id: number; name: string; x: number; y: number; mayor: string; mayorPlayer: boolean; founded: boolean; linked: boolean;
+  pop: number; homeless: number; adults: number; employed: number; unemployment: number; kids: number; seniors: number; vacancy: number; jobs: number;
+  mood: number; trust: number; crime: number; pollution: number; edu: number; health: number; traffic: number; cars: number;
+  money: number; income: Record<string, number>; expense: Record<string, number>; taxes: { income: number; property: number; business: number };
+  policies: string[]; school: string; schooled: number; cover: Partial<Record<ServiceKey, number>>;
+  power: [number, number]; water: [number, number]; demand: [number, number, number]; prison: [number, number];
+  mafia: { name: string; power: number }; gangs: GangDTO[]; faiths: number[]; opinions: number[];
+  election: { day: number; campaign: boolean; candidates: CandidateDTO[] }; promises: string[]; mandate: number; land: number;
+  history?: HistoryDTO; relations: number[]; trend: string;
+  /** Réservé au maire de la ville. */
+  mine?: { secret: number; dirt: number; pact: boolean; crises: CrisisDTO[]; deputy: DeputyDTO; cooldowns: Record<string, number> };
+}
+export interface DeputyDTO { name: string; agent: number; competence: number; honesty: number; loyalty: number; ambition: number; active: boolean; taxes: boolean; policies: boolean }
+export interface ContractDTO { id: number; title: string; desc: string; need: string; reward: number; days: number; until: number; winner: number; bids: Record<number, number>; scores: Record<number, number> }
+export interface AgentDTO {
+  id: number; name: string; sex: number; age: number; city: number; job: string; wage: number; work: number; home: number; edu: number; money: number; car: boolean;
+  faith: number; devotion: number; hobby: number; act: string; place: string; at: number; needs: Record<string, number>; mood: number; trust: number; op: number[]; traits: Record<string, number>;
+  why: [string, number][]; thought: string; mem: { d: number; t: string; v: number }[]; partner: [number, string] | null; kids: [number, string][]; parents: [number, string][];
+  friends: [number, string, number][]; gang: string; jail: boolean; record: number; alive: boolean; vote: string;
+}
+export interface PersonLine { id: number; name: string; age: number; job: string; mood: number; tag: string }
+export interface BuildingInfoDTO { id: number; type: BType; name: string; city: number; lv: number; on: boolean; why: string; residents: PersonLine[]; workers: PersonLine[]; cap: number; jobs: number; owner: string; cash: number; value: number; pollution: number }
+export interface ReportDTO { days: number; realHours: number; before: Record<string, number>; after: Record<string, number>; stillMayor: boolean; mayor: string; news: NewsDTO[] }
+export interface MeDTO { id: number; name: string; city: number; reputation: number; terms: number; candidate: number }
+
+export type ServerMsg =
+  | { t: 'welcome'; me: MeDTO; tick: number; msPerTick: number; speed: number; map: { h: string; tree: string; road: string; zone: string; owner: string }; buildings: BuildingDTO[]; trips: TripDTO[]; cities: CityDTO[]; news: NewsDTO[]; contracts: ContractDTO[]; weather: WeatherDTO; report: ReportDTO | null }
+  | { t: 'tick'; tick: number; ms: number; speed: number; trips: TripDTO[] }
+  | { t: 'map'; cells: number[]; up: BuildingDTO[]; rm: number[] }
+  | { t: 'cities'; cities: CityDTO[]; contracts: ContractDTO[]; me: MeDTO; weather: WeatherDTO }
+  | { t: 'news'; items: NewsDTO[] }
+  | { t: 'ack'; n: number; ok: boolean; msg: string; cost: number }
+  | { t: 'agent'; a: AgentDTO | null }
+  | { t: 'building'; b: BuildingInfoDTO | null }
+  | { t: 'people'; list: PersonLine[]; total: number }
+  | { t: 'layer'; id: string; data: string }
+  | { t: 'say'; text: string }
+  | { t: 'error'; msg: string };
+export interface WeatherDTO { kind: Weather; temp: number; wind: number }

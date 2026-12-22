@@ -1,0 +1,70 @@
+/** Boucle principale : fait avancer le monde d'un tick, sans aucune entrée/sortie. */
+import { CELLS, MANDATE_DAYS, TICKS_PER_DAY, TICKS_PER_HOUR, cx, cy } from '@mandat/shared';
+import { World, type City } from './world.ts';
+import { complete, decide } from './mind.ts';
+import { dailyCity, family, maps, stats, utilities } from './city.ts';
+import { politicsDaily, install, newDeputy, personaOf } from './politics.ts';
+import { MAFIAS, crimeDaily } from './crime.ts';
+import { crisesDaily } from './crises.ts';
+import { forestDaily, weatherHourly } from './nature.ts';
+import { connect, deputyPlan, expand, govern, place } from './governor.ts';
+import { contractsDaily } from './contracts.ts';
+import { makeAgent } from './people.ts';
+
+const NAMES = ['Valmont', 'Port-Lune', 'Clairac', 'Montferrand-le-Neuf', 'Sainte-Aube', 'Rocheval', 'Hauteville', 'Brumecourt'];
+export interface EngineOpts { /** joueur connecté à cette ville ? */ present: (city: City) => boolean }
+
+export function createWorld(seed: number): World {
+  const w = new World(seed), r = w.rng, names = r.shuffle([...NAMES]);
+  w.tick = 8 * TICKS_PER_HOUR; // le monde s'éveille à 8 h
+  w.sites.forEach((s, i) => {
+    const c: City = {
+      id: i, name: i ? names[i] : 'Votre ville', x: s.x, y: s.y, founded: i > 0, linked: false, player: 0, mayorAgent: 0, mayorName: 'Intérim', persona: { eco: r.int(-60, 70), secu: r.int(-40, 70), social: r.int(-50, 70), tradition: r.int(-60, 60), liberte: r.int(-50, 60), honest: r.int(20, 90), skill: r.int(55, 95) },
+      money: 60000, income: {}, expense: {}, taxes: { income: 9, property: 9, business: 9 }, policies: [], school: 'equilibre', schooled: 100, cover: {}, pop: 0, homeless: 0, adults: 0, employed: 0, kids: 0, seniors: 0, jobs: 0, cap: 0, cars: 0,
+      mood: 60, trust: 50, crime: 4, crimes: 0, pollution: 0, edu: 45, health: 85, traffic: 0, power: [0, 0], water: [0, 0], demand: [60, 10, 20], prisonCap: 0, prisoners: 0, mafia: { name: MAFIAS[i % MAFIAS.length], power: 3, pact: false }, gangs: [], secret: 0, dirt: 0, scandals: 0,
+      deputy: { agent: 0, name: 'Dominique Vasseur', competence: 62, honesty: 64, loyalty: 70, ambition: 45, active: true, taxes: true, policies: false }, crises: [], cool: {}, electionDay: MANDATE_DAYS + i * 9, candidates: [], promises: [], mandate: 1, mandateStart: 0, bankruptDays: 0,
+      relations: w.sites.map(() => 50), history: { t: [], pop: [], money: [], trust: [], crime: [], mood: [] }, boost: 0, land: 0, buzz: 0, axis: { bx: r.int(6, 8), by: r.pick([3, 3, 4]) },
+    };
+    w.cities.push(c);
+    for (let k = 0; k < CELLS; k++) if (Math.hypot(cx(k) - s.x, cy(k) - s.y) < 15) w.owner[k] = i + 1;
+    if (i) found(w, c, c.name);
+  });
+  utilities(w); maps(w);
+  return w;
+}
+/** Fonde une ville : place centrale, mairie, et pour les PNJ un premier quartier. */
+export function found(w: World, c: City, name: string, player = 0) {
+  c.founded = true; c.name = name; c.electionDay = w.day + MANDATE_DAYS + c.id * 9; c.mandateStart = w.day;
+  const x = c.x, y = c.y;
+  for (const [a, b] of [[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [0, 2], [0, 3], [1, 3], [2, 3], [3, 3], [3, 1], [3, 2]]) { const i = (y + b) * 160 + x + a; w.height[i] = Math.max(4, w.height[i]); w.setRoad(i, 2); }
+  for (const i of w.footprint(x + 1, y + 1, 2)) w.height[i] = Math.max(4, w.height[i]);
+  w.addBuilding(c.id, 'hall', x + 1, y + 1);
+  if (player) return;
+  connect(w, c); for (const z of [0, 2, 1, 0]) expand(w, c, z); place(w, c, 'wind', { reserve: 0 }); place(w, c, 'wind', { reserve: 0 }); place(w, c, 'water', { reserve: 0 });
+  const m = makeAgent(w, c.id, w.rng.int(34, 58)); m.edu = 3; install(w, c, 0, m.id, []); newDeputy(w, c);
+}
+
+export function step(w: World, o: EngineOpts) {
+  w.tick++;
+  if (w.tick % TICKS_PER_HOUR === 0) weatherHourly(w);
+  for (const a of w.agents.values()) if (a.next <= w.tick) { const t = w.trips.get(a.id); if (t) w.trips.delete(a.id); complete(w, a); if (w.agents.has(a.id)) decide(w, a); }
+  if (w.tick % (TICKS_PER_HOUR * 3) === 0) utilities(w);
+  if (w.tick % TICKS_PER_DAY === 0) daily(w, o);
+}
+function daily(w: World, o: EngineOpts) {
+  maps(w); forestDaily(w); contractsDaily(w);
+  for (const c of w.cities) {
+    if (!c.founded) continue;
+    const m = w.agents.get(c.mayorAgent); if (m && !c.player) c.persona = personaOf(m);
+    if (c.player && !w.agents.has(c.deputy.agent) && c.pop > 20) newDeputy(w, c);
+    dailyCity(w, c); crimeDaily(w, c); crisesDaily(w, c); politicsDaily(w, c);
+    if (!c.player) govern(w, c, { persona: c.persona, reserve: 1500, taxes: true, policies: true });
+    else {
+      const here = o.present(c), d = c.deputy;
+      // Le bras droit prend le relais dès que le maire se déconnecte.
+      if (!here && d.active) { govern(w, c, deputyPlan(c)); if (d.honesty < 40 && c.money > 4000 && w.rng.chance(0.04)) { c.money -= 600; c.dirt = Math.min(100, c.dirt + 1.5); } }
+      d.loyalty = Math.max(0, Math.min(100, d.loyalty + (here ? 0.25 : -0.06 * (d.ambition / 50))));
+    }
+  }
+}
+export { family, stats };

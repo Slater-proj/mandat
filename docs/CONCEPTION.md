@@ -1,0 +1,61 @@
+# Conception du jeu
+
+## Promesse
+Un simulateur de vie de maire posé sur un city-builder. La ville n'est pas un décor : ses habitants décident, et ils votent.
+
+Trois piliers, à utiliser pour trancher tout débat de conception :
+1. **Le monde n'attend pas.** Il avance sans joueur, et l'absence a des conséquences.
+2. **Chaque habitant est quelqu'un.** On peut cliquer sur n'importe qui et comprendre pourquoi il agit.
+3. **Le pouvoir se perd.** Aucune décision ne plaît à tous ; la facilité illégale se paie plus tard.
+
+## Boucles de jeu
+- **Minute** : tracer, zoner, répondre à une crise, suivre quelqu'un.
+- **Séance** : équilibrer le budget, faire grandir un quartier, gagner un marché régional.
+- **Mandat (4 ans)** : tenir ses promesses, préparer l'élection.
+- **Retour** : lire « Pendant votre absence », réparer, ou reconquérir la mairie.
+
+## Temps
+| | Valeur |
+|---|---|
+| 1 tick | 10 minutes de jeu |
+| 1 année | 24 jours (12 mois de 2 jours) |
+| Joueur présent, ×1 | 1 jour = 90 s, une année = 36 min, un mandat = 2 h 24 |
+| Serveur seul | 1 jour = 2 h : **un mois réel d'absence = 15 ans, soit 3 à 4 élections** |
+
+Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait passer des siècles.
+
+## Systèmes
+**Construire.** Routes (elles portent aussi eau et courant), zones, 15 équipements, terrassement, plantations, achat de terres neutres ou à une ville voisine amie ou ruinée. Sans liaison au bord de la carte, personne ne vient.
+
+**Habitants.** Six besoins, six traits de caractère, cinq axes d'opinion, famille, amis et rivaux, métier, argent, voiture, passion, courant spirituel, dix souvenirs marquants. Voir [Architecture](ARCHITECTURE.md#cerveau-des-habitants). Les courants spirituels sont fictifs afin de ne caricaturer aucune religion réelle.
+
+**Économie.** Impôts sur le revenu, foncier et entreprises ; dotation ; marchés régionaux. Les charges croissent plus vite que la population : une grande ville est plus dure à tenir. Dette sous -40 000 € : l'État éponge et humilie.
+
+**Politique.** Confiance = humeur + affinité d'idées + services + impôts + souvenirs - usure du pouvoir. Une campagne dure 10 jours. Le vote combine promesses, vécu personnel, confiance dans le sortant, charisme, amitiés et élan de campagne. Un maire déchu peut lancer une **pétition** : 35 % de signatures provoquent des élections anticipées.
+
+**Bras droit.** Compétence, honnêteté (cachée, révélée par un audit), loyauté, ambition. Il gouverne en l'absence du maire avec les pouvoirs délégués. Négligé et ambitieux, il se présente contre lui.
+
+**Ombre.** La mafia se nourrit de criminalité, de gangs et de compromission. Pacte, détournement, achat de voix : chaque acte ajoute des preuves. À partir de 12 % un scandale devient possible ; au-delà de 82 % il vaut destitution.
+
+**Gangs.** Des jeunes peu scrupuleux et agressifs, surtout sans emploi, dans des rues peu surveillées ; avoir un ami dans la bande triple le risque. Deux bandes suffisent pour une rixe. Leviers : emploi, école, médiateurs, police, prison.
+
+**Nature.** Saisons, sept météos, tempêtes, crues près de l'eau, incendies qui se propagent.
+
+**Villes voisines.** Trois maires PNJ avec leurs convictions. Ils appliquent les mêmes règles que le joueur, lui disputent marchés, familles et terres.
+
+## Interface
+Identité : la plaque de rue émaillée (bleu, blanc, jaune de signalisation). Carte plein écran, une barre d'outils, un panneau à la fois. Sur téléphone : panneau en bas, un doigt trace, deux doigts déplacent et zooment. Au-delà de ×4, la lumière se fige pour éviter l'effet stroboscope.
+
+## Références
+| Référence | Ce qu'on en retient |
+|---|---|
+| SimCity 4, Cities: Skylines | zones, demande, couverture des services, calques |
+| Tropico, Democracy | opinions, factions, élections, corruption |
+| Les Sims | besoins et choix par utilité |
+| Dwarf Fortress, RimWorld | histoires nées de la simulation, souvenirs |
+| [Micropolis](https://github.com/SimHacker/micropolis), [Cytopia](https://github.com/CytopiaTeam/Cytopia), [Citybound](https://github.com/iloseall/citybound) | projets libres à lire ; licences GPL/AGPL, **aucun code repris** |
+| [AI Town](https://github.com/a16z-infra/ai-town) (MIT) | mémoire et dialogues par LLM, piste de la phase 5 |
+
+## Journal d'équilibrage
+- v0.1 : la première version était une utopie (aucun crime, 100 % des voix). Ajouts : usure du pouvoir, sympathies personnelles, chômage de rotation, maladies, charges progressives.
+- v0.1 : aucune rixe sur 15 ans, car toute recrue rejoignait la même bande. Les bandes se multiplient désormais, et la mafia garde une base même sous surveillance.

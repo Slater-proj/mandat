@@ -1,0 +1,77 @@
+import { useState } from 'preact/hooks';
+import { BUILDINGS, COST, TICKS_PER_DAY, calendar, type BType } from '@mandat/shared';
+import * as I from 'lucide-preact';
+import { S, cmd, login, myCity, notify, openAgent, seenCity, send, setLayer, setPanel, setTool, useS, type PanelId, type Tool } from '../state.ts';
+import type { View } from '../view/view.ts';
+import { Info, Layers, NewsList, Panels, dayNow, net } from './panels.tsx';
+import { eur, nf, plural, short } from './bits.tsx';
+
+type Ico = typeof I.X;
+const SKY: Record<string, [Ico, string]> = { clair: [I.Sun, 'Ciel clair'], nuageux: [I.Cloud, 'Nuageux'], pluie: [I.CloudRain, 'Pluie'], orage: [I.CloudLightning, 'Orage'], neige: [I.Snowflake, 'Neige'], canicule: [I.ThermometerSun, 'Canicule'], brouillard: [I.CloudFog, 'Brouillard'] };
+const BICO: Record<string, Ico> = { coal: I.Factory, wind: I.Wind, solar: I.Sun, water: I.Droplets, police: I.Shield, fire: I.Flame, prison: I.Lock, clinic: I.HeartPulse, school: I.School, univ: I.GraduationCap, bus: I.Bus, park: I.Trees, stadium: I.Trophy, culture: I.Drama, temple: I.Flower2 };
+const CATS: { id: string; name: string; icon: Ico; tools: { t: Tool; name: string; icon: Ico; cost: string; desc: string }[] }[] = [
+  { id: 'routes', name: 'Routes', icon: I.Route, tools: [{ t: { k: 'road', level: 1 }, name: 'Rue', icon: I.Minus, cost: `${COST.street} €`, desc: 'Glissez pour tracer. Transporte aussi l’eau et l’électricité.' }, { t: { k: 'road', level: 2 }, name: 'Avenue', icon: I.Equal, cost: `${COST.avenue} €`, desc: 'Plus chère, encaisse deux fois plus de trafic. Traverse l’eau par un pont.' }] },
+  { id: 'zones', name: 'Zones', icon: I.LayoutGrid, tools: [{ t: { k: 'zone', zone: 1 }, name: 'Habitat', icon: I.House, cost: `${COST.zone} €`, desc: 'Des familles s’y installent si route, eau et courant arrivent.' }, { t: { k: 'zone', zone: 2 }, name: 'Commerce', icon: I.Store, cost: `${COST.zone} €`, desc: 'Boutiques tenues par vos habitants.' }, { t: { k: 'zone', zone: 3 }, name: 'Industrie', icon: I.Factory, cost: `${COST.zone} €`, desc: 'Beaucoup d’emplois, et de la pollution. À éloigner des maisons.' }, { t: { k: 'zone', zone: 0 }, name: 'Effacer', icon: I.Eraser, cost: 'gratuit', desc: 'Retire une zone non bâtie.' }] },
+  ...([['energie', 'Réseaux', I.Zap], ['services', 'Services', I.HeartPulse], ['ordre', 'Ordre', I.Shield], ['loisirs', 'Loisirs', I.Trees]] as const).map(([id, name, icon]) => ({ id, name, icon, tools: (Object.keys(BUILDINGS) as BType[]).filter((b) => BUILDINGS[b].cat === id && b !== 'hall').map((b) => ({ t: { k: 'build', type: b } as Tool, name: BUILDINGS[b].name, icon: BICO[b], cost: short(BUILDINGS[b].cost), desc: `${BUILDINGS[b].desc} Entretien : ${BUILDINGS[b].upkeep} € par jour.` })) })),
+  { id: 'terrain', name: 'Terrain', icon: I.Mountain, tools: [{ t: { k: 'bulldoze' }, name: 'Raser', icon: I.Shovel, cost: `${COST.bulldoze} €`, desc: 'Démolit routes, arbres et bâtiments. Les expulsés s’en souviendront.' }, { t: { k: 'terraform', mode: 'up' }, name: 'Élever', icon: I.ChevronsUp, cost: `${COST.terra} €`, desc: 'Monte le sol d’un cran.' }, { t: { k: 'terraform', mode: 'down' }, name: 'Creuser', icon: I.ChevronsDown, cost: `${COST.terra} €`, desc: 'Abaisse le sol d’un cran. Assez bas, l’eau remplit.' }, { t: { k: 'terraform', mode: 'flat' }, name: 'Aplanir', icon: I.AlignVerticalJustifyCenter, cost: `${COST.terra} €`, desc: 'Met tout à la hauteur du point de départ.' }, { t: { k: 'tree' }, name: 'Planter', icon: I.TreePine, cost: `${COST.tree} €`, desc: 'Les arbres filtrent l’air.' }, { t: { k: 'annex' }, name: 'Acheter', icon: I.Flag, cost: `${COST.annex} €`, desc: 'Agrandit votre territoire. Une ville amie ou ruinée peut vous vendre ses terres.' }] },
+];
+const same = (a: Tool | null, b: Tool) => JSON.stringify(a) === JSON.stringify(b);
+
+function Login() {
+  const [n, setN] = useState(sessionStorage.getItem('mandat.name') ?? ''), [p, setP] = useState(''), [c, setC] = useState(''), busy = S.status === 'login';
+  return <main class="login"><form onSubmit={(e) => { e.preventDefault(); login(n.trim(), p, c.trim() || undefined); }}>
+    <div class="plaque xl"><span>MANDAT</span></div><p class="pitch">Une ville qui vit, vote et complote, même sans vous.</p>
+    <label>Votre nom<input required minLength={2} maxLength={24} autocomplete="username" value={n} onInput={(e) => setN(e.currentTarget.value)} /></label>
+    <label>Mot de passe<input required type="password" minLength={4} maxLength={72} autocomplete="current-password" value={p} onInput={(e) => setP(e.currentTarget.value)} /></label>
+    <label>Nom de votre ville<small>Utile seulement à la première visite</small><input maxLength={24} placeholder="Nouvelle-Aube" value={c} onInput={(e) => setC(e.currentTarget.value)} /></label>
+    {S.error && <p class="err" role="alert">{S.error}</p>}<button class="btn" disabled={busy}>{busy ? 'Connexion…' : 'Entrer en mairie'}</button><small class="muted">Un nom inconnu crée un compte sur ce serveur.</small></form></main>;
+}
+function Top({ view }: { view: View }) {
+  const c = seenCity()!, cal = calendar(S.tick), [Sky, sky] = SKY[S.weather.kind], n = net(c), mine = myCity(), hh = String(Math.floor(cal.hour)).padStart(2, '0'), sp = S.ms ? S.speed : 0;
+  const speed = (v: number) => { S.speed = v; send({ t: 'speed', v }); };
+  return <header class="top">
+    <button class="plaque" onClick={() => { view.look(c.x + 2, c.y + 2); setPanel('ville'); }}><span>{c.name}</span></button>
+    {mine && mine.id !== c.id && <button class="pill back" onClick={() => { S.viewCity = mine.id; view.look(mine.x + 2, mine.y + 2, 18); notify(); }}><I.Undo2 size={16} />Ma ville</button>}
+    <div class="stats"><button onClick={() => setPanel('budget')} title="Budget"><I.Landmark size={17} /><b class={c.money < 0 ? 'bad' : ''}>{short(c.money)}</b><small class={n < 0 ? 'bad' : 'good'}>{n >= 0 ? '+' : ''}{nf(n)}</small></button><button onClick={() => setPanel('habitants')} title="Habitants"><I.Users size={17} /><b>{nf(c.pop)}</b></button><button onClick={() => setPanel('politique')} title="Confiance des habitants"><I.Vote size={17} /><b class={c.trust < 40 ? 'bad' : ''}>{c.trust} %</b></button><button onClick={() => setPanel('ville')} title="Humeur"><I.Smile size={17} /><b>{c.mood} %</b></button></div>
+    <div class="time"><span class="sky" title={sky}><Sky size={18} />{S.weather.temp}°</span><span class="date">{cal.monthName} {cal.year}<small>{hh} h</small></span>{<span class="speed" role="group" aria-label="Vitesse"><button aria-label="Pause" class={!S.ms ? 'on' : ''} onClick={() => speed(0)}><I.Pause size={15} /></button>{[1, 2, 4, 8].map((v) => <button key={v} class={sp === v ? 'on' : ''} onClick={() => speed(v)}>×{v}</button>)}</span>}</div>
+  </header>;
+}
+const NAV: [PanelId, string, Ico][] = [['ville', 'Ville', I.Building2], ['politique', 'Politique', I.Vote], ['lois', 'Lois', I.Scale], ['region', 'Région', I.Map], ['habitants', 'Habitants', I.Users], ['ombre', 'Ombre', I.VenetianMask], ['journal', 'Journal', I.Newspaper], ['reglages', 'Réglages', I.Settings]];
+function Nav() { const c = myCity(), alert = c?.election.campaign; return <nav class="nav">{NAV.map(([k, l, Ic]) => <button key={k} class={S.panel === k ? 'on' : ''} aria-pressed={S.panel === k} onClick={() => setPanel(k)}><Ic size={21} /><span>{l}</span>{k === 'politique' && alert && <i />}</button>)}<LayerButton /></nav>; }
+function LayerButton() { const [o, setO] = useState(false); return <><button class={S.layerId ? 'on' : ''} aria-expanded={o} onClick={() => setO(!o)}><I.Layers size={21} /><span>Calques</span></button>{o && <div class="pop"><header><b>Calques</b><button class="x" aria-label="Fermer" onClick={() => { setO(false); if (S.layerId) setLayer(S.layerId); }}><I.X size={18} /></button></header><Layers /></div>}</>; }
+function Build() {
+  const [cat, setCat] = useState(''), c = CATS.find((x) => x.id === cat), cur = c?.tools.find((t) => same(S.tool, t.t));
+  if (!myCity()) return null;
+  return <div class="build">{c && <div class="tools"><p>{cur ? <><b>{cur.name}</b> {cur.desc}</> : 'Choisissez un outil.'}</p><div>{c.tools.map((t) => <button key={t.name} class={same(S.tool, t.t) ? 'on' : ''} aria-pressed={same(S.tool, t.t)} onClick={() => setTool(same(S.tool, t.t) ? null : t.t)}><t.icon size={22} /><b>{t.name}</b><small>{t.cost}</small></button>)}</div></div>}
+    <div class="cats">{CATS.map((x) => <button key={x.id} class={cat === x.id ? 'on' : ''} aria-pressed={cat === x.id} onClick={() => { setTool(null); setCat(cat === x.id ? '' : x.id); }}><x.icon size={21} /><span>{x.name}</span></button>)}</div></div>;
+}
+/** Premiers pas : la liste disparaît quand la ville tourne. */
+function Steps() {
+  const c = myCity(); if (!c || c.pop > 60 || S.panel || S.agent || S.building || S.tool) return null; const z = [0, 0, 0, 0]; for (let i = 0; i < S.zone.length; i++) if (S.zone[i] && S.owner[i] === c.id + 1) z[S.zone[i]]++;
+  const l: [boolean, string][] = [[c.linked, 'Tracez une avenue de la mairie jusqu’au bord de la carte'], [c.power[0] > 0, 'Installez une éolienne le long d’une route'], [c.water[0] > 0, 'Ajoutez une station de pompage'], [z[1] > 5, 'Zonez de l’habitat au bord des rues'], [z[2] + z[3] > 3, 'Zonez commerces et ateliers pour l’emploi'], [c.pop > 0, 'Accueillez vos premiers habitants']], k = l.findIndex((x) => !x[0]);
+  if (k < 0) return null; return <aside class="steps"><h2>Premiers pas</h2><ol>{l.map(([d, t], i) => <li key={t} class={d ? 'done' : i === k ? 'cur' : ''}>{d ? <I.Check size={16} /> : <I.Circle size={16} />}{t}</li>)}</ol></aside>;
+}
+function Crisis() {
+  const c = myCity(), k = c?.mine?.crises[0], [hide, setHide] = useState(0); if (!k || S.report) return null;
+  if (hide === k.id) return <button class="crisis-pill" onClick={() => setHide(0)}><I.TriangleAlert size={17} />{k.title}</button>;
+  return <div class="veil"><div class="modal" role="dialog" aria-label={k.title}><h2>{k.title}</h2><p>{k.text}</p><div class="choices">{k.choices.map((q, i) => <button key={i} onClick={() => cmd({ k: 'crisis', id: k.id, choice: i })}><b>{q.label}</b><small>{q.hint}</small></button>)}</div><footer><small>Sans réponse sous {plural(Math.max(1, k.until - dayNow()), 'jour')}, {c!.mine!.deputy.name} décidera.</small><button class="link" onClick={() => setHide(k.id)}>Plus tard</button></footer></div></div>;
+}
+function Report({ view }: { view: View }) {
+  const r = S.report; if (!r) return null; const L: [string, string, (n: number) => string][] = [['pop', 'Habitants', nf], ['money', 'Caisse', eur], ['trust', 'Confiance', (v) => `${v} %`], ['mood', 'Humeur', (v) => `${v} %`], ['crime', 'Criminalité', (v) => `${v} %`], ['land', 'Parcelles', nf]], y = r.days / 24;
+  return <div class="veil"><div class="modal wide" role="dialog" aria-label="Pendant votre absence"><h2>Pendant votre absence</h2><p>{y >= 1 ? `${plural(Math.round(y * 10) / 10, 'année')} ont passé en ville.` : `${plural(r.days, 'jour')} ${r.days > 1 ? 'ont' : 'a'} passé en ville.`} {r.stillMayor ? 'Vous êtes toujours maire.' : `Vous n’êtes plus maire : ${r.mayor} occupe votre bureau.`}</p>
+    <div class="delta">{L.map(([k, l, f]) => <div key={k}><span>{l}</span><b>{f(r.after[k])}</b><small>{f(r.before[k])} à votre départ</small></div>)}</div>{!!r.news.length && <div class="scroll"><NewsList items={r.news} view={view} /></div>}
+    <footer>{!r.stillMayor && <button class="btn ghost" onClick={() => { S.report = null; setPanel('politique'); }}>Préparer ma reconquête</button>}<button class="btn" onClick={() => { S.report = null; notify(); }}>Reprendre</button></footer></div></div>;
+}
+function Ticker({ view }: { view: View }) { const l = S.news.filter((n) => S.tick - n.tick < TICKS_PER_DAY * 1.2 && (n.big || n.city === S.viewCity)).slice(-3); if (S.panel || S.agent || S.building) return null; return <ul class="ticker">{l.map((n) => <li key={n.id} class={n.big ? 'big' : ''}><button onClick={() => { if (n.x !== undefined) view.look(n.x, n.y!, 13); else if (n.who) openAgent(n.who); else setPanel('journal'); }}>{n.text}</button></li>)}</ul>; }
+
+/** Plaques des villes en vue régionale ; positionnées à chaque image par la vue 3D. */
+function Labels({ view }: { view: View }) { return <div class="labels">{S.cities.filter((c) => c.founded).map((c) => <button key={c.id} ref={(e) => { view.labels[c.id] = e; }} onClick={() => { S.viewCity = c.id; view.look(c.x + 2, c.y + 2, 26); notify(); }}>{c.name}<small>{nf(c.pop)}</small></button>)}</div>; }
+
+export function App({ view }: { view: View }) {
+  useS(); if (S.status !== 'live' && !S.me) return <Login />;
+  const c = myCity();
+  return <div class={`hud ${S.panel || S.agent || S.building ? 'has-sheet' : ''}`}><Labels view={view} /><Top view={view} /><Nav /><Steps /><Ticker view={view} /><Build /><Panels view={view} /><Info view={view} /><Crisis /><Report view={view} />
+    {S.tool && <button class="cancel" onClick={() => setTool(null)}><I.X size={18} />Quitter l’outil</button>}{!c && <p class="ousted">Vous êtes simple citoyen·ne. Observez une ville, puis présentez-vous à sa prochaine élection.</p>}
+    <button class="turn" aria-label="Tourner la vue" onClick={() => view.rotate(1)}><I.RotateCw size={20} /></button>
+    {S.status !== 'live' && <p class="lost" role="status">Connexion perdue, nouvel essai…</p>}<div class="toasts" role="status">{S.toasts.map((t) => <p key={t.id} class={t.bad ? 'bad' : ''}>{t.text}</p>)}</div></div>;
+}

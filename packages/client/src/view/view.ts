@@ -1,0 +1,241 @@
+/** Rendu isométrique : terrain, eau, routes, bâtiments, circulation, jour/nuit, météo, outils. */
+import * as T from 'three';
+import { BUILDINGS, CELLS, MAP, WATER, calendar, cx, cy, idx, inMap, type BType, type Command, type TripDTO } from '@mandat/shared';
+import { S, cmd, now, on, openAgent, openBuilding, closeInfo, myCity, toast } from '../state.ts';
+import { blades, bus, car, conifer, leafy, model, variants, walker } from './models.ts';
+
+const HS = 0.34, SEA = (WATER - 0.45) * HS, M1 = MAP + 1, N = MAP * MAP;
+const mobile = matchMedia('(pointer: coarse)').matches;
+const uni = { night: { value: 0 }, time: { value: 0 } };
+const hash = (n: number) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
+
+function lit(o: T.MeshLambertMaterialParameters = {}) {
+  const m = new T.MeshLambertMaterial({ vertexColors: true, ...o });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uNight = uni.night;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow; varying float vGlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; varying float vGlow;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow * uNight * mix(vec3(1.0,0.72,0.36), diffuseColor.rgb, 0.35) * 1.25;');
+  };
+  return m;
+}
+const heat = [[43, 131, 186], [120, 190, 160], [255, 236, 150], [250, 160, 80], [215, 48, 39]];
+
+export class View {
+  r: T.WebGLRenderer; scene = new T.Scene(); cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 600); target = new T.Vector3(MAP / 2, 1, MAP / 2); zoom = 26; yaw = Math.PI / 4; yawTo = Math.PI / 4;
+  private corner = new Float32Array(M1 * M1); private ground!: T.Mesh; private over!: T.Mesh; private gTex: T.DataTexture; private oTex: T.DataTexture; private roads: T.Mesh; private bridges: T.InstancedMesh; private sea: T.Mesh; private skirt: T.Mesh;
+  private groups = new Map<string, { mesh: T.InstancedMesh; ids: number[] }>(); private trees: T.InstancedMesh[] = []; private blade: T.InstancedMesh; private actors: T.InstancedMesh[] = []; private actorIds: number[][] = [[], [], []]; private lamps: T.InstancedMesh; private flames: T.InstancedMesh; private smoke: T.InstancedMesh; private smokers: T.Vector3[] = [];
+  private sun = new T.DirectionalLight(0xffffff, 3); private hemi = new T.HemisphereLight(0xcfe6ff, 0x8a9a6a, 1.4); private rain: T.Points; private mark: T.Mesh;
+  private dirty = { h: true, road: true, b: true, tree: true, ground: true, over: true }; private hover = -1; private drag: { x: number; y: number } | null = null; private keys = new Set<string>(); private season = -1; private frames = 0; private slowT = 0; private lastOver = 0; private m4 = new T.Matrix4(); private q = new T.Quaternion(); private v = new T.Vector3(); private s3 = new T.Vector3(); private c = new T.Color(); private up = new T.Vector3(0, 1, 0);
+
+  constructor(private el: HTMLCanvasElement) {
+    this.r = new T.WebGLRenderer({ canvas: el, antialias: !mobile || devicePixelRatio < 2.5, powerPreference: 'high-performance' });
+    this.r.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.75 : 2)); this.r.shadowMap.enabled = true; this.r.shadowMap.type = T.PCFShadowMap; this.r.toneMapping = T.NeutralToneMapping; this.r.toneMappingExposure = 1.08;
+    this.sun.castShadow = true; this.sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.03; this.scene.add(this.sun, this.sun.target, this.hemi);
+    this.gTex = new T.DataTexture(new Uint8Array(MAP * MAP * 16), MAP * 2, MAP * 2); this.gTex.colorSpace = T.SRGBColorSpace; this.gTex.magFilter = T.LinearFilter; this.gTex.minFilter = T.LinearFilter;
+    this.oTex = new T.DataTexture(new Uint8Array(N * 4), MAP, MAP); this.oTex.colorSpace = T.SRGBColorSpace; this.oTex.magFilter = T.NearestFilter; this.oTex.minFilter = T.LinearFilter;
+    const g = new T.BufferGeometry(), pos = new Float32Array(M1 * M1 * 3), uv = new Float32Array(M1 * M1 * 2), ix = new Uint32Array(N * 6);
+    for (let y = 0; y < M1; y++) for (let x = 0; x < M1; x++) { const i = y * M1 + x; pos[i * 3] = x; pos[i * 3 + 2] = y; uv[i * 2] = x / MAP; uv[i * 2 + 1] = y / MAP; }
+    for (let i = 0; i < N; i++) { const a = cy(i) * M1 + cx(i); ix.set([a, a + M1, a + 1, a + 1, a + M1, a + M1 + 1], i * 6); }
+    g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.setIndex(new T.BufferAttribute(ix, 1));
+    this.ground = new T.Mesh(g, new T.MeshLambertMaterial({ map: this.gTex })); this.ground.receiveShadow = true; this.ground.frustumCulled = false;
+    this.over = new T.Mesh(g, new T.MeshBasicMaterial({ map: this.oTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false })); this.over.frustumCulled = false; this.over.renderOrder = 3;
+    const wm = new T.MeshLambertMaterial({ color: '#3f97b8', transparent: true, opacity: 0.86 }); wm.onBeforeCompile = (s) => { s.uniforms.uTime = uni.time; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; uniform float uTime;').replace('#include <color_fragment>', '#include <color_fragment>\nfloat w = sin(vW.x*2.1+uTime)+sin(vW.y*2.7-uTime*0.8+vW.x)+sin((vW.x+vW.y)*4.3+uTime*1.4)*0.6; diffuseColor.rgb += smoothstep(1.7,2.5,w)*0.22 + w*0.012;'); };
+    const wg = new T.PlaneGeometry(MAP, MAP); wg.rotateX(-Math.PI / 2); wg.translate(MAP / 2, SEA, MAP / 2); this.sea = new T.Mesh(wg, wm); this.sea.receiveShadow = true;
+    this.skirt = new T.Mesh(new T.BufferGeometry(), new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }));
+    this.roads = new T.Mesh(new T.BufferGeometry(), new T.MeshLambertMaterial({ map: roadAtlas(this.r), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); this.roads.receiveShadow = true; this.roads.frustumCulled = false;
+    this.bridges = this.inst(new T.BoxGeometry(1, 0.16, 1).translate(0, -0.09, 0), new T.MeshLambertMaterial({ color: '#c9c4b8' }), 3000);
+    const L = lit(); this.trees = [this.inst(conifer(), L, 16000), this.inst(leafy(), L, 16000)]; for (const t of this.trees) t.castShadow = true;
+    this.blade = this.inst(blades(), L, 400); this.actors = [this.inst(walker(), L, 2500), this.inst(car(), L, 2500), this.inst(bus(), L, 1200)]; for (const a of this.actors) a.castShadow = true;
+    const lg = new T.PlaneGeometry(1.9, 1.9); lg.rotateX(-Math.PI / 2); this.lamps = this.inst(lg, new T.MeshBasicMaterial({ map: glowTex(), transparent: true, depthWrite: false, blending: T.AdditiveBlending, color: '#ffb35c', opacity: 0, toneMapped: false }), 9000); this.lamps.renderOrder = 2;
+    this.flames = this.inst(new T.ConeGeometry(0.2, 0.7, 6).translate(0, 0.35, 0), new T.MeshBasicMaterial({ color: '#ff8a2a', transparent: true, opacity: 0.9, toneMapped: false }), 300);
+    this.smoke = this.inst(new T.IcosahedronGeometry(0.16, 1), new T.MeshLambertMaterial({ color: '#dfe3e6', transparent: true, opacity: 0.42, depthWrite: false }), 1200);
+    const rg = new T.BufferGeometry(), rp = new Float32Array(2400 * 3); for (let i = 0; i < 2400; i++) rp.set([hash(i) * 60 - 30, hash(i + 9999) * 26, hash(i + 5555) * 60 - 30], i * 3); rg.setAttribute('position', new T.BufferAttribute(rp, 3)); this.rain = new T.Points(rg, new T.PointsMaterial({ color: '#dcebf7', size: 2, sizeAttenuation: false, transparent: true, opacity: 0.6 })); this.rain.frustumCulled = false; this.rain.visible = false;
+    this.mark = new T.Mesh(new T.RingGeometry(0.16, 0.22, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#ffc933', depthTest: false, transparent: true, toneMapped: false })); this.mark.renderOrder = 9; this.mark.visible = false;
+    this.scene.add(this.ground, this.over, this.sea, this.skirt, this.roads, this.rain, this.mark);
+    addEventListener('resize', () => this.resize()); this.resize(); this.input();
+    on('reset', () => { this.all(); const c = S.cities[S.viewCity]; if (c && !S.follow) this.look(c.x + 2, c.y + 2, S.me?.city === S.viewCity ? 17 : 24); });
+    on('map', () => { this.dirty.h = this.dirty.road = this.dirty.b = this.dirty.tree = this.dirty.ground = this.dirty.over = true; }); on('layer', () => { this.dirty.over = true; }); on('tool', () => { this.dirty.over = true; this.hover = -1; });
+    this.r.setAnimationLoop((t) => this.frame(t));
+  }
+  private inst(g: T.BufferGeometry, m: T.Material, n: number) { const i = new T.InstancedMesh(g, m, n); i.count = 0; i.frustumCulled = false; i.receiveShadow = true; this.scene.add(i); return i; }
+  all() { for (const k in this.dirty) this.dirty[k as keyof typeof this.dirty] = true; }
+  look(x: number, z: number, zoom?: number) { this.target.set(x, 1, z); if (zoom) this.zoom = zoom; }
+  resize() { this.r.setSize(innerWidth, innerHeight, false); }
+
+  // --- géométrie du sol -------------------------------------------------
+  private heights() {
+    const c = this.corner, h = S.h; for (let y = 0; y < M1; y++) for (let x = 0; x < M1; x++) { let s = 0, n = 0; for (const [a, b] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) if (inMap(x + a, y + b)) { s += h[idx(x + a, y + b)]; n++; } c[y * M1 + x] = (s / n) * HS; }
+    const p = this.ground.geometry.attributes.position as T.BufferAttribute; for (let i = 0; i < c.length; i++) p.setY(i, c[i]); p.needsUpdate = true; this.ground.geometry.computeVertexNormals();
+    // Tranche du plateau : la carte est une maquette posée sur la table du conseil.
+    const P: number[] = [], C: number[] = [], bot = -2.2, side = (x0: number, z0: number, x1: number, z1: number) => { const a = Math.max(c[z0 * M1 + x0], SEA), b = Math.max(c[z1 * M1 + x1], SEA), put = (y0a: number, y0b: number, y1: number, col: string, col2: string) => { P.push(x0, y1, z0, x1, y1, z1, x0, y0a, z0, x0, y0a, z0, x1, y1, z1, x1, y0b, z1); const u = new T.Color(col2), v = new T.Color(col); for (const q of [u, u, v, v, u, v]) C.push(q.r, q.g, q.b); }; put(a, b, bot, '#a98a63', '#6f5a47'); };
+    for (let i = 0; i < MAP; i++) { side(i, 0, i + 1, 0); side(i, MAP, i + 1, MAP); side(0, i, 0, i + 1); side(MAP, i, MAP, i + 1); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); this.skirt.geometry.dispose(); this.skirt.geometry = g;
+  }
+  yAt(x: number, z: number) { const X = Math.min(MAP - 0.001, Math.max(0, x)), Z = Math.min(MAP - 0.001, Math.max(0, z)), a = X | 0, b = Z | 0, u = X - a, v = Z - b, c = this.corner, i = b * M1 + a; return (c[i] * (1 - u) + c[i + 1] * u) * (1 - v) + (c[i + M1] * (1 - u) + c[i + M1 + 1] * u) * v; }
+  private yRoad(x: number, z: number) { return Math.max(this.yAt(x, z), SEA + 0.2) + 0.03; }
+  private yBase(x: number, y: number, n: number) { let m = 0; for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) m = Math.max(m, this.corner[(y + b) * M1 + x + a]); return m + 0.01; }
+
+  private paintGround() {
+    const d = this.gTex.image.data as Uint8Array, snow = S.weather.kind === 'neige' ? 0.75 : this.season === 0 ? 0.28 : 0, W = MAP * 2;
+    const G = this.season === 3 ? [176, 172, 112] : this.season === 2 ? [166, 186, 118] : this.season === 0 ? [158, 170, 134] : [156, 190, 122];
+    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+      const i = idx(x >> 1, y >> 1), h = S.h[i], n = hash(x * 3.1 + y * 517.7) * 16 - 8 + Math.sin(x * 0.11) * 5 + Math.cos(y * 0.13 + x * 0.05) * 5; let r = G[0], g = G[1], b = G[2];
+      if (h < WATER) { r = 196 - (WATER - h) * 26; g = 184 - (WATER - h) * 18; b = 138; } else if (h === WATER) { r = 224; g = 208; b = 156; } else if (h > 9) { const t = Math.min(1, (h - 9) / 3); r += (158 - r) * t; g += (152 - g) * t; b += (140 - b) * t; } else { r -= (h - 5) * 3; g -= (h - 5) * 3; }
+      if (S.tree[i] && !S.road[i]) { r *= 0.86; g *= 0.91; b *= 0.82; } if (S.zone[i] && !S.at[i]) { r += (205 - r) * 0.45; g += (190 - g) * 0.45; b += (150 - b) * 0.45; }
+      if (h >= WATER && snow) { r += (244 - r) * snow; g += (248 - g) * snow; b += (252 - b) * snow; }
+      const k = (y * W + x) * 4; d[k] = r + n; d[k + 1] = g + n; d[k + 2] = b + n; d[k + 3] = 255;
+    }
+    this.gTex.needsUpdate = true;
+  }
+  private buildRoads() {
+    const P: number[] = [], U: number[] = [], NN: number[] = [], c = this.corner, R = S.road; let br = 0, lp = 0; const f = SEA + 0.2;
+    for (let i = 0; i < N; i++) {
+      if (!R[i]) continue; const x = cx(i), y = cy(i), a = y * M1 + x, con = (X: number, Y: number) => !inMap(X, Y) || R[idx(X, Y)] > 0, m = (con(x, y - 1) ? 1 : 0) | (con(x + 1, y) ? 2 : 0) | (con(x, y + 1) ? 4 : 0) | (con(x - 1, y) ? 8 : 0);
+      const e = 0.022, h = [c[a], c[a + 1], c[a + M1], c[a + M1 + 1]].map((v) => Math.max(v, f) + e), u0 = ((m % 8) + 0.02) / 8, u1 = ((m % 8) + 0.98) / 8, r = (m >> 3) + (R[i] === 2 ? 2 : 0), v0 = 1 - (r + 0.02) / 4, v1 = 1 - (r + 0.98) / 4;
+      P.push(x, h[0], y, x, h[2], y + 1, x + 1, h[1], y, x + 1, h[1], y, x, h[2], y + 1, x + 1, h[3], y + 1); U.push(u0, v0, u0, v1, u1, v0, u1, v0, u0, v1, u1, v1); for (let k = 0; k < 6; k++) NN.push(0, 1, 0);
+      if (S.h[i] < WATER && br < 3000) { this.m4.makeTranslation(x + 0.5, (h[0] + h[3]) / 2, y + 0.5); this.bridges.setMatrixAt(br++, this.m4); }
+      if ((x + y * 2) % 3 === 0 && lp < 9000) { this.m4.makeTranslation(x + 0.5, (h[0] + h[3]) / 2 + 0.02, y + 0.5); this.lamps.setMatrixAt(lp++, this.m4); }
+    }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setAttribute('normal', new T.Float32BufferAttribute(NN, 3)); this.roads.geometry.dispose(); this.roads.geometry = g;
+    this.bridges.count = br; this.bridges.instanceMatrix.needsUpdate = true; this.lamps.count = lp; this.lamps.instanceMatrix.needsUpdate = true;
+  }
+  private buildBuildings() {
+    const by = new Map<string, number[]>(); let nb = 0, nf = 0; this.smokers = [];
+    for (const b of S.buildings.values()) { const k = `${b.type}:${b.lv}:${b.v % variants(b.type)}`; let l = by.get(k); if (!l) by.set(k, (l = [])); l.push(b.id); }
+    for (const [k, g] of this.groups) if (!by.has(k)) { g.mesh.count = 0; g.ids = []; }
+    for (const [k, ids] of by) {
+      let g = this.groups.get(k); const [t, lv, v] = k.split(':');
+      if (!g || g.mesh.instanceMatrix.count < ids.length) { const geo = g?.mesh.geometry ?? model(t, +lv, +v); if (g) { this.scene.remove(g.mesh); g.mesh.dispose(); } const mesh = this.inst(geo, this.bMat, Math.ceil(ids.length * 1.5) + 8); mesh.castShadow = true; g = { mesh, ids }; this.groups.set(k, g); }
+      g.ids = ids; g.mesh.count = ids.length;
+      ids.forEach((id, i) => {
+        const b = S.buildings.get(id)!, n = BUILDINGS[b.type].size, x = b.x + n / 2, z = b.y + n / 2, y = this.yBase(b.x, b.y, n);
+        // La façade regarde la rue.
+        let rot = 0; const rd = (X: number, Y: number) => inMap(X, Y) && S.road[idx(X, Y)] > 0; if (rd(b.x, b.y + n)) rot = 0; else if (rd(b.x + n, b.y)) rot = Math.PI / 2; else if (rd(b.x, b.y - 1)) rot = Math.PI; else if (rd(b.x - 1, b.y)) rot = -Math.PI / 2;
+        this.m4.compose(this.v.set(x, y, z), this.q.setFromAxisAngle(this.up, rot), this.s3.set(1, 1, 1)); g!.mesh.setMatrixAt(i, this.m4); const j = 0.93 + hash(b.id) * 0.1; this.c.setRGB(j, j, j); if (!b.on && b.type !== 'hall') this.c.setRGB(0.62, 0.62, 0.66); g!.mesh.setColorAt(i, this.c);
+        if (b.type === 'wind' && nb < 400) this.windmills[nb++] = [x, y + 2, z, rot]; if (b.fire && nf < 300) { this.m4.makeTranslation(x, y + 0.25, z); this.flames.setMatrixAt(nf++, this.m4); }
+        if (b.on && ((b.type === 'ind' && b.lv > 1) || b.type === 'coal') && this.smokers.length < 200) { const o = b.type === 'coal' ? [0.45, 1.35, -0.42] : [0.38, 1.2, -0.3]; this.smokers.push(new T.Vector3(...o as [number, number, number]).applyAxisAngle(this.up, rot).add(this.v.set(x, y, z))); }
+      });
+      g.mesh.instanceMatrix.needsUpdate = true; if (g.mesh.instanceColor) g.mesh.instanceColor.needsUpdate = true; g.mesh.boundingSphere = null;
+    }
+    this.windmills.length = nb; this.blade.count = nb; this.flames.count = nf; this.flames.instanceMatrix.needsUpdate = true;
+  }
+  private windmills: [number, number, number, number][] = []; private bMat = lit();
+  private buildTrees() {
+    const n = [0, 0], leaf = this.season === 3 ? ['#d98a3a', '#c9682e', '#d9b045', '#8f9a45'] : this.season === 0 ? ['#a7a58c', '#9aa18a', '#b5b09a', '#8f9a80'] : this.season === 1 ? ['#7fb857', '#93c566', '#6fae52', '#e6b7c4'] : ['#5f9e48', '#6fae4d', '#528f46', '#7cb255'];
+    for (let i = 0; i < N; i++) { const t = S.tree[i]; if (!t || S.road[i] || S.at[i]) continue; const x = cx(i), y = cy(i); for (let k = 0; k < t; k++) { const h = hash(i * 7 + k * 31), a = x + 0.18 + hash(i + k * 101) * 0.64, b = y + 0.18 + hash(i * 3 + k * 77) * 0.64, kind = S.h[i] > 7 || h > 0.72 ? 0 : 1, sc = 0.75 + hash(i * 13 + k) * 0.75; if (n[kind] >= 16000) continue; this.m4.compose(this.v.set(a, this.yAt(a, b) - 0.02, b), this.q.setFromAxisAngle(this.up, h * 6), this.s3.setScalar(sc)); this.trees[kind].setMatrixAt(n[kind], this.m4); this.c.set(kind ? leaf[(h * 4) | 0] : ['#3f7a4c', '#4a8a55', '#356b45', '#55935a'][(hash(i + k) * 4) | 0]); if (S.weather.kind === 'neige') this.c.lerp(new T.Color('#fff'), 0.45); this.trees[kind].setColorAt(n[kind]++, this.c); } }
+    this.trees.forEach((m, k) => { m.count = n[k]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
+  }
+  /** Calque : zones, territoires, cartes de chaleur et aperçu de l'outil. */
+  private paintOver() {
+    const d = this.oTex.image.data as Uint8Array, t = S.tool, me = S.me && S.me.city >= 0 ? S.me.city + 1 : -1, L = S.layer, terr = S.layerId === 'territory'; d.fill(0);
+    const set = (i: number, r: number, g: number, b: number, a: number) => { d[i * 4] = r; d[i * 4 + 1] = g; d[i * 4 + 2] = b; d[i * 4 + 3] = a; }, Z = [[0, 0, 0], [70, 190, 95], [60, 130, 235], [240, 180, 50]], TC = [[255, 201, 51], [226, 88, 72], [72, 170, 150], [150, 100, 200]];
+    for (let i = 0; i < N; i++) {
+      if (L && S.layerId) { const good = !['pollution', 'danger', 'traffic'].includes(S.layerId), v = Math.min(1, L[i] / 160); if (v > 0.03 && (S.layerId !== 'traffic' || S.road[i])) { const q = (good ? 1 - v : v) * 3.999, a = q | 0, f = q - a, A = heat[a], B = heat[a + 1]; set(i, A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f, A[2] + (B[2] - A[2]) * f, 175); } continue; }
+      if (terr && S.owner[i]) { const c = TC[(S.owner[i] - 1) % 4]; set(i, c[0], c[1], c[2], 105); }
+      if (t && S.zone[i] && !S.at[i]) { const c = Z[S.zone[i]]; set(i, c[0], c[1], c[2], 150); } else if (t && S.owner[i] !== me) set(i, 20, 30, 50, S.owner[i] ? 130 : 70);
+    }
+    if (t && this.hover >= 0) {
+      const s = this.drag ? idx(this.drag.x, this.drag.y) : this.hover;
+      for (const i of this.cells(t, s, this.hover)) { const own = S.owner[i] === me, bad = t.k === 'annex' ? own : t.k === 'road' ? S.at[i] > 0 || (S.owner[i] > 0 && !own) : t.k === 'bulldoze' ? false : !own || S.at[i] > 0 || (S.h[i] < WATER && t.k !== 'terraform') || (t.k === 'build' && S.road[i] > 0); const z = t.k === 'zone' ? Z[t.zone] : [255, 201, 51]; if (bad) set(i, 226, 60, 50, 170); else set(i, z[0], z[1], z[2], 215); }
+      if (t.k === 'build') { const R = BUILDINGS[t.type as BType].radius; if (R) { const X = cx(this.hover), Y = cy(this.hover); for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) { const D = Math.hypot(x, y); if (D <= R && inMap(X + x, Y + y)) { const i = idx(X + x, Y + y); if (d[i * 4 + 3] < 200) set(i, 90, 190, 240, D > R - 1 ? 190 : 60); } } } }
+    }
+    this.over.visible = !!t || !!S.layerId; this.oTex.needsUpdate = true;
+  }
+  private cells(t: NonNullable<typeof S.tool>, a: number, b: number): number[] {
+    const x0 = cx(a), y0 = cy(a), x1 = cx(b), y1 = cy(b), r: number[] = [];
+    if (t.k === 'build') { const n = BUILDINGS[t.type as BType].size; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (inMap(x1 + x, y1 + y)) r.push(idx(x1 + x, y1 + y)); return r; }
+    if (t.k === 'road') { const h = Math.abs(x1 - x0) >= Math.abs(y1 - y0), sx = Math.sign(x1 - x0) || 1, sy = Math.sign(y1 - y0) || 1; for (let x = x0; x !== x1 + sx; x += sx) r.push(idx(x, h ? y0 : y1)); for (let y = y0; y !== y1 + sy; y += sy) r.push(idx(h ? x1 : x0, y)); return r; }
+    for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) r.push(idx(x, y)); return r;
+  }
+  private use(a: number, b: number) {
+    const t = S.tool!, r = { x0: cx(a), y0: cy(a), x1: cx(b), y1: cy(b) }; if (!myCity()) { toast('Vous n’êtes pas maire', true); return; }
+    cmd((t.k === 'build' ? { k: 'build', type: t.type, x: r.x1, y: r.y1 } : { ...t, ...r }) as Command);
+  }
+
+  // --- entrées : souris, tactile, clavier --------------------------------
+  private ray = new T.Raycaster();
+  private aim(x: number, y: number) { this.ray.setFromCamera(new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.cam); }
+  private pick(x: number, y: number): number { this.aim(x, y); const { origin: o, direction: d } = this.ray.ray; let h = 1.5, X = 0, Z = 0; for (let i = 0; i < 8; i++) { const t = (h - o.y) / d.y; X = o.x + d.x * t; Z = o.z + d.z * t; if (X < 0 || Z < 0 || X >= MAP || Z >= MAP) break; h = Math.max(SEA, this.yAt(X, Z)); } return inMap(Math.floor(X), Math.floor(Z)) ? idx(Math.floor(X), Math.floor(Z)) : -1; }
+  private pan(dx: number, dy: number) { const k = this.zoom / innerHeight, s = Math.sin(this.yaw), c = Math.cos(this.yaw), up = dy * k * 1.75; this.target.x = Math.min(MAP, Math.max(0, this.target.x - c * dx * k - s * up)); this.target.z = Math.min(MAP, Math.max(0, this.target.z + s * dx * k - c * up)); S.follow = 0; }
+  private click(x: number, y: number) {
+    // Un habitant d'abord : la zone de saisie est large, y compris au doigt.
+    let best = 0, bd = mobile ? 26 : 16; if (this.zoom < 45) for (let k = 0; k < 3; k++) for (let i = 0; i < this.actors[k].count; i++) { this.actors[k].getMatrixAt(i, this.m4); this.v.setFromMatrixPosition(this.m4).project(this.cam); const d = Math.hypot(((this.v.x + 1) / 2) * innerWidth - x, ((1 - this.v.y) / 2) * innerHeight - y); if (d < bd) { bd = d; best = this.actorIds[k][i]; } }
+    if (best) { openAgent(best); return; }
+    this.aim(x, y); let hit = 0, hd = 1e9; for (const g of this.groups.values()) if (g.mesh.count) for (const h of this.ray.intersectObject(g.mesh, false)) if (h.distance < hd && h.instanceId !== undefined) { hd = h.distance; hit = g.ids[h.instanceId]; }
+    if (hit) openBuilding(hit); else closeInfo();
+  }
+  private input() {
+    const e = this.el, pts = new Map<number, { x: number; y: number }>(); let moved = 0, start = -1, panning = false, pinch = 0;
+    e.addEventListener('contextmenu', (v) => v.preventDefault());
+    e.addEventListener('pointerdown', (v) => { e.setPointerCapture(v.pointerId); pts.set(v.pointerId, { x: v.clientX, y: v.clientY }); moved = 0; panning = !S.tool || v.button !== 0 || pts.size > 1; (document.activeElement as HTMLElement)?.blur?.(); if (pts.size > 1) { this.drag = null; start = -1; pinch = 0; this.dirty.over = true; } else if (!panning) { start = this.pick(v.clientX, v.clientY); this.hover = start; if (start >= 0) this.drag = { x: cx(start), y: cy(start) }; this.dirty.over = true; } });
+    e.addEventListener('pointermove', (v) => {
+      const p = pts.get(v.pointerId); if (!p) { if (S.tool) this.setHover(this.pick(v.clientX, v.clientY)); return; } const dx = v.clientX - p.x, dy = v.clientY - p.y; p.x = v.clientX; p.y = v.clientY; moved += Math.abs(dx) + Math.abs(dy);
+      if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) this.zoom = Math.min(130, Math.max(6, this.zoom * (pinch / d))); pinch = d; this.pan(dx / 2, dy / 2); } else if (panning) this.pan(dx, dy); else this.setHover(this.pick(v.clientX, v.clientY));
+    });
+    const end = (v: PointerEvent) => { if (!pts.delete(v.pointerId)) return; if (pts.size) { panning = true; moved = 99; return; } if (v.type === 'pointerup') { if (!panning && S.tool && start >= 0 && this.hover >= 0) this.use(start, this.hover); else if (panning && moved < 8 && v.button === 0 && !S.tool) this.click(v.clientX, v.clientY); } start = -1; this.drag = null; pinch = 0; if (mobile) this.hover = -1; this.dirty.over = true; };
+    e.addEventListener('pointerup', end); e.addEventListener('pointercancel', end);
+    e.addEventListener('wheel', (v) => { v.preventDefault(); this.zoom = Math.min(130, Math.max(6, this.zoom * Math.exp(v.deltaY * 0.0011))); }, { passive: false });
+    const typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? '');
+    addEventListener('keydown', (v) => { if (typing() || v.ctrlKey || v.metaKey) return; const k = v.key.toLowerCase(); if (k === 'a' || k === 'q') { /* AZERTY et QWERTY : flèches recommandées */ } if (k === 'r') this.rotate(1); this.keys.add(k); }); addEventListener('keyup', (v) => this.keys.delete(v.key.toLowerCase())); addEventListener('blur', () => this.keys.clear());
+  }
+  rotate(d: number) { this.yawTo += (d * Math.PI) / 2; }
+  private setHover(i: number) { if (i !== this.hover) { this.hover = i; this.dirty.over = true; } }
+
+  // --- boucle d'affichage -------------------------------------------------
+  private moveActors(t: number) {
+    const n = [0, 0, 0]; this.mark.visible = false; const wide = this.zoom > 75;
+    for (const tr of S.trips.values()) {
+      const f = (t - tr.s) / tr.d; if (f < 0 || f >= 1) { if (f >= 1.5) S.trips.delete(tr.i); continue; } if ((wide && tr.m === 0) || (tr.m === 2 && tr.i % 9 && S.agent?.id !== tr.i)) continue; // un bus dessiné pour neuf passagers
+      const p = this.along(tr, f), k = tr.m; if (n[k] >= this.actors[k].instanceMatrix.count) continue; const side = k === 0 ? 0.4 : 0.14, x = p.x + Math.cos(p.a) * -side, z = p.z + Math.sin(p.a) * side, y = this.yRoad(p.x, p.z), big = k === 0 ? Math.max(1, Math.min(1.7, this.zoom / 16)) : Math.max(1, Math.min(1.5, this.zoom / 26));
+      this.m4.compose(this.v.set(x, y + (k === 0 ? Math.abs(Math.sin(t * 9 + tr.i)) * 0.015 : 0), z), this.q.setFromAxisAngle(this.up, p.a), this.s3.setScalar(big)); this.actors[k].setMatrixAt(n[k], this.m4); this.c.setHSL(hash(tr.i), k === 0 ? 0.6 : 0.45, k === 0 ? 0.55 : 0.62); if (k === 1 && hash(tr.i + 5) < 0.4) this.c.set('#f2f4f5'); if (k === 2) this.c.set('#fff'); this.actors[k].setColorAt(n[k], this.c); this.actorIds[k][n[k]++] = tr.i;
+      if (S.follow === tr.i || S.agent?.id === tr.i) { this.mark.position.set(x, y + 0.03, z); this.mark.scale.setScalar(1 + Math.sin(performance.now() / 180) * 0.15 + this.zoom / 40); this.mark.visible = true; if (S.follow === tr.i) this.target.lerp(this.v.set(x, 1, z), 0.12); }
+    }
+    this.actors.forEach((a, k) => { a.count = n[k]; a.instanceMatrix.needsUpdate = true; if (a.instanceColor) a.instanceColor.needsUpdate = true; });
+  }
+  private along(t: TripDTO, f: number) { const p = t.p; let L = 0; for (let i = 1; i < p.length; i++) L += Math.abs(cx(p[i]) - cx(p[i - 1])) + Math.abs(cy(p[i]) - cy(p[i - 1])); let d = f * L; for (let i = 1; i < p.length; i++) { const ax = cx(p[i - 1]), ay = cy(p[i - 1]), dx = cx(p[i]) - ax, dy = cy(p[i]) - ay, l = Math.abs(dx) + Math.abs(dy); if (d <= l || i === p.length - 1) { const u = l ? Math.min(1, d / l) : 0; return { x: ax + dx * u + 0.5, z: ay + dy * u + 0.5, a: Math.atan2(dx, dy) }; } d -= l; } return { x: cx(p[0]) + 0.5, z: cy(p[0]) + 0.5, a: 0 }; }
+
+  private frame(ms: number) {
+    const live = S.status === 'live', D = this.dirty, t = now(), cal = calendar(t), sec = ms / 1000; uni.time.value = sec; this.r.shadowMap.enabled = S.opts.shadows; this.sun.castShadow = S.opts.shadows;
+    if (live) {
+      const se = cal.season * 10 + (S.weather.kind === 'neige' ? 1 : 0); if (se !== this.season * 10 + this.wasSnow) { this.season = cal.season; this.wasSnow = se % 10; D.ground = D.tree = true; }
+      if (D.h) { this.heights(); D.h = false; } if (D.ground && this.frames % 6 === 0) { this.paintGround(); D.ground = false; } if (D.road) { this.buildRoads(); D.road = false; } if (D.b) { this.buildBuildings(); D.b = false; } if (D.tree && this.frames % 6 === 0) { this.buildTrees(); D.tree = false; } if (D.over && ms - this.lastOver > 30) { this.paintOver(); D.over = false; this.lastOver = ms; }
+      this.moveActors(t);
+    } else { this.yaw += 0.0006; this.yawTo = this.yaw; }
+    // Caméra
+    const k = this.keys, sp = 9; if (k.has('arrowleft')) this.pan(sp, 0); if (k.has('arrowright')) this.pan(-sp, 0); if (k.has('arrowup')) this.pan(0, sp); if (k.has('arrowdown')) this.pan(0, -sp); if (k.has('+') || k.has('=')) this.zoom = Math.max(6, this.zoom * 0.98); if (k.has('-')) this.zoom = Math.min(130, this.zoom * 1.02);
+    this.yaw += (this.yawTo - this.yaw) * 0.14; const a = innerWidth / innerHeight, z = this.zoom / 2; this.cam.left = -z * a; this.cam.right = z * a; this.cam.top = z; this.cam.bottom = -z; this.cam.position.set(this.target.x + Math.sin(this.yaw) * 130, 100, this.target.z + Math.cos(this.yaw) * 130); this.cam.lookAt(this.target.x, 0, this.target.z); this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
+    // Lumière : au-delà de x4 on fige une fin d'après-midi pour éviter le stroboscope.
+    const cyc = S.opts.dayNight && (S.ms === 0 || S.ms > 140), h = cyc ? cal.hour : 15.5, el = Math.sin(((h - 5.5) / 15) * Math.PI), day = Math.min(1, Math.max(0, el * 2.6 + 0.25)), dusk = Math.max(0, 1 - Math.abs(el - 0.08) * 4), W = S.weather.kind, dim = W === 'orage' ? 0.5 : W === 'pluie' ? 0.68 : W === 'nuageux' || W === 'neige' || W === 'brouillard' ? 0.8 : 1;
+    uni.night.value += (1 - day - uni.night.value) * 0.08; const nt = uni.night.value, ang = ((h - 12) / 12) * 1.7 + 0.7; this.sun.position.set(this.target.x + Math.sin(ang) * 45, 26 + Math.max(0.1, el) * 45, this.target.z + Math.cos(ang) * 30 + 12); this.sun.target.position.copy(this.target);
+    this.sun.color.set('#fff3dc').lerp(this.c.set('#ff9a55'), dusk * 0.6).lerp(this.c.set('#7d9be0'), nt); this.sun.intensity = (3.0 - nt * 2.1) * dim; this.hemi.color.set('#dcecff').lerp(this.c.set('#4a62a8'), nt); this.hemi.groundColor.set('#a9b08a').lerp(this.c.set('#2c3560'), nt); this.hemi.intensity = 1.75 - nt * 0.5;
+    this.c.set(W === 'orage' || W === 'pluie' ? '#8fa3b0' : W === 'brouillard' || W === 'neige' ? '#c9d3d9' : W === 'canicule' ? '#e9d9b0' : '#a9cbe0').lerp(new T.Color('#e8a98a'), dusk * 0.35 * (1 - nt)).lerp(new T.Color('#141d3d'), nt * 0.92); this.scene.background = this.bg.copy(this.c); (this.lamps.material as T.MeshBasicMaterial).opacity = nt * 0.42; this.lamps.visible = nt > 0.03;
+    const sc = this.sun.shadow.camera, q = Math.min(60, this.zoom * Math.max(1, a) * 0.72 + 4); sc.left = -q; sc.right = q; sc.top = q; sc.bottom = -q; sc.near = 1; sc.far = 190; sc.updateProjectionMatrix();
+    // Effets
+    for (let i = 0; i < this.windmills.length; i++) { const [x, y, zz, r] = this.windmills[i]; this.m4.compose(this.v.set(x + Math.sin(r) * 0.14, y, zz + Math.cos(r) * 0.14), this.q.setFromEuler(new T.Euler(0, r, sec * (0.6 + S.weather.wind * 2.4) + i)), this.s3.setScalar(1)); this.blade.setMatrixAt(i, this.m4); } this.blade.instanceMatrix.needsUpdate = true;
+    let ns = 0; if (this.zoom < 70) for (let i = 0; i < this.smokers.length; i++) for (let j = 0; j < 5; j++) { const f = (sec * 0.16 + j / 5 + hash(i)) % 1, o = this.smokers[i]; this.m4.compose(this.v.set(o.x + f * (0.5 + S.weather.wind), o.y + f * 1.3, o.z + f * 0.3), this.q.identity(), this.s3.setScalar(0.4 + f * 1.8 * (1 - f * 0.3))); this.smoke.setMatrixAt(ns++, this.m4); } this.smoke.count = ns; this.smoke.instanceMatrix.needsUpdate = true;
+    this.flames.scale.set(1, 1 + Math.sin(sec * 14) * 0.06, 1);
+    this.rain.visible = live && (W === 'pluie' || W === 'orage' || W === 'neige') && this.zoom < 80; if (this.rain.visible) { const p = this.rain.geometry.attributes.position as T.BufferAttribute, v = W === 'neige' ? 0.05 : 0.55; for (let i = 0; i < p.count; i++) { let y = p.getY(i) - v * (0.7 + hash(i) * 0.6); if (y < 0) y += 26; p.setY(i, y); if (W === 'neige') p.setX(i, ((p.getX(i) + 30 + Math.sin(sec + i) * 0.02) % 60) - 30); } p.needsUpdate = true; this.rain.position.set(this.target.x, 0, this.target.z); (this.rain.material as T.PointsMaterial).size = W === 'neige' ? 4 : 2; }
+    this.r.render(this.scene, this.cam); this.frames++; if (live) this.placeLabels();
+    // Adaptation : si l'appareil peine, on réduit la définition avant tout.
+    if (this.frames % 60 === 0) { const f = 60000 / (ms - this.slowT); this.fps = f; this.slowT = ms; if (f < 24 && this.r.getPixelRatio() > 1 && document.visibilityState === 'visible') { this.r.setPixelRatio(Math.max(1, this.r.getPixelRatio() - 0.5)); this.resize(); } }
+  }
+  labels: (HTMLElement | null)[] = [];
+  private placeLabels() { for (const c of S.cities) { const e = this.labels[c.id]; if (!e) continue; const on = this.zoom > 48; e.style.visibility = on ? 'visible' : 'hidden'; if (!on) continue; this.v.set(c.x + 2, 6, c.y + 2).project(this.cam); e.style.transform = `translate(${((this.v.x + 1) / 2) * innerWidth}px, ${((1 - this.v.y) / 2) * innerHeight}px) translate(-50%, -100%)`; } }
+  fps = 60; private bg = new T.Color(); private wasSnow = 0;
+}
+
+/** Atlas de 32 tuiles : 16 raccordements pour la rue, 16 pour l'avenue. */
+function roadAtlas(r: T.WebGLRenderer) {
+  const s = 128, c = document.createElement('canvas'); c.width = s * 8; c.height = s * 4; const g = c.getContext('2d')!;
+  for (let lv = 0; lv < 2; lv++) for (let m = 0; m < 16; m++) {
+    g.save(); g.translate((m % 8) * s, ((m >> 3) + lv * 2) * s); g.beginPath(); g.rect(0, 0, s, s); g.clip(); g.fillStyle = lv ? '#cfcabd' : '#c4c1b6'; g.fillRect(0, 0, s, s); g.strokeStyle = 'rgba(0,0,0,.06)'; g.lineWidth = 1; for (let i = 0; i < s; i += 12) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, s); g.moveTo(0, i); g.lineTo(s, i); g.stroke(); }
+    const w = lv ? 86 : 66, a = (s - w) / 2; g.fillStyle = lv ? '#565c63' : '#666b70'; g.beginPath(); g.roundRect(a, a, w, w, 10); g.fill(); if (m & 1) g.fillRect(a, 0, w, s / 2); if (m & 4) g.fillRect(a, s / 2, w, s / 2); if (m & 8) g.fillRect(0, a, s / 2, w); if (m & 2) g.fillRect(s / 2, a, s / 2, w);
+    const n = [1, 2, 4, 8].filter((b) => m & b).length; g.strokeStyle = lv ? '#f5cf57' : 'rgba(255,255,255,.75)'; g.lineWidth = lv ? 3 : 2.5; g.setLineDash(lv ? [] : [12, 9]);
+    const line = (x0: number, y0: number, x1: number, y1: number) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }, in0 = n > 2 ? a - 12 : s / 2; if (m & 1) line(s / 2, 0, s / 2, in0); if (m & 4) line(s / 2, s, s / 2, s - in0); if (m & 8) line(0, s / 2, in0, s / 2); if (m & 2) line(s, s / 2, s - in0, s / 2);
+    g.setLineDash([]); if (n > 2) { g.fillStyle = 'rgba(255,255,255,.82)'; for (let i = a + 5; i < a + w - 6; i += 12) { if (m & 1) g.fillRect(i, a - 14, 6, 11); if (m & 4) g.fillRect(i, s - a + 3, 6, 11); if (m & 8) g.fillRect(a - 14, i, 11, 6); if (m & 2) g.fillRect(s - a + 3, i, 11, 6); } }
+    if (lv && n <= 2) { g.fillStyle = '#6fa052'; for (const [x, y] of [[8, 8], [s - 18, 8], [8, s - 18], [s - 18, s - 18]]) { g.beginPath(); g.arc(x + 5, y + 5, 7, 0, 7); g.fill(); } } g.restore();
+  }
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = Math.min(8, r.capabilities.getMaxAnisotropy()); return t;
+}
+function glowTex() { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!, r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.4, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); }
+export { CELLS };

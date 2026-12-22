@@ -1,0 +1,59 @@
+import { CELLS, MAP, MAX_H, WATER, idx, inMap } from '@mandat/shared';
+import { Rng, clamp, lerp } from './rng.ts';
+
+function noise(rng: Rng, size: number) {
+  const g = Array.from({ length: (size + 2) * (size + 2) }, () => rng.next());
+  return (u: number, v: number) => {
+    const x = u * size, y = v * size, xi = Math.floor(x), yi = Math.floor(y);
+    const f = (t: number) => t * t * (3 - 2 * t), a = f(x - xi), b = f(y - yi), w = size + 2;
+    return lerp(lerp(g[yi * w + xi], g[yi * w + xi + 1], a), lerp(g[(yi + 1) * w + xi], g[(yi + 1) * w + xi + 1], a), b);
+  };
+}
+
+/** Terrain aléatoire : collines, lacs, fleuve sinueux, forêts, et quatre sites de ville plats. */
+export function generateTerrain(rng: Rng) {
+  const height = new Uint8Array(CELLS), tree = new Uint8Array(CELLS), f = new Float32Array(CELLS);
+  const o = [3, 6, 12, 26].map((s) => noise(rng, s)), forest = [noise(rng, 9), noise(rng, 30)], riv = noise(rng, 4), riv2 = noise(rng, 11);
+  for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) {
+    const u = x / MAP, v = y / MAP;
+    f[idx(x, y)] = 1.2 + (o[0](u, v) * 0.5 + o[1](u, v) * 0.28 + o[2](u, v) * 0.15 + o[3](u, v) * 0.07) * 11.5;
+  }
+  // Un site par quadrant : le plus plat et le plus proche d'une altitude de plaine.
+  const sites: { x: number; y: number }[] = [];
+  for (const [qx, qy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    let best = -1e9, bx = 0, by = 0;
+    for (let k = 0; k < 90; k++) {
+      const x = rng.int(28, 52) + qx * 80, y = rng.int(28, 52) + qy * 80;
+      let s = 0;
+      for (let dy = -12; dy <= 12; dy += 4) for (let dx = -12; dx <= 12; dx += 4) s -= Math.abs(f[idx(x + dx, y + dy)] - 6);
+      if (s > best) { best = s; bx = x; by = y; }
+    }
+    sites.push({ x: bx, y: by });
+  }
+  for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) {
+    const i = idx(x, y), u = x / MAP, v = y / MAP;
+    const r = Math.abs(riv(u, v) * 0.8 + riv2(u, v) * 0.2 - 0.5);
+    let h = f[i];
+    if (r < 0.055) h = Math.min(h, lerp(0.8, h, clamp((r - 0.014) / 0.041, 0, 1)));
+    let d = 99;
+    for (const s of sites) d = Math.min(d, Math.hypot(x - s.x, y - s.y));
+    if (d < 24) h = lerp(clamp(f[i], 4.4, 6.4), h, clamp((d - 13) / 11, 0, 1));
+    height[i] = clamp(Math.round(h), 0, MAX_H);
+    if (height[i] >= WATER) {
+      const t = forest[0](u, v) * 0.7 + forest[1](u, v) * 0.3;
+      const p = d < 9 ? 0.02 : t > 0.56 ? 0.75 : t > 0.48 ? 0.28 : 0.035;
+      if (rng.chance(p)) tree[i] = rng.int(1, 3);
+    }
+  }
+  rng.shuffle(sites);
+  return { height, tree, sites };
+}
+export function neighbors4(x: number, y: number): number[] {
+  const r: number[] = [];
+  if (x > 0) r.push(idx(x - 1, y));
+  if (x < MAP - 1) r.push(idx(x + 1, y));
+  if (y > 0) r.push(idx(x, y - 1));
+  if (y < MAP - 1) r.push(idx(x, y + 1));
+  return r;
+}
+export { inMap };

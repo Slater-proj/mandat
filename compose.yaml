@@ -1,0 +1,28 @@
+services:
+  mandat:
+    build: .
+    image: mandat:latest
+    container_name: mandat
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s # laisse le temps d'écrire la sauvegarde
+    ports:
+      - "${BIND:-0.0.0.0}:${PORT:-8080}:8080"
+    volumes:
+      - monde:/data
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      SEED: ${SEED:-}
+      DAY_SECONDS: ${DAY_SECONDS:-90}
+      IDLE_DAY_SECONDS: ${IDLE_DAY_SECONDS:-7200}
+      MAX_AGENTS: ${MAX_AGENTS:-3000}
+      REGISTRATION: ${REGISTRATION:-open}
+      AUTOSAVE_MINUTES: ${AUTOSAVE_MINUTES:-5}
+      BACKUPS: ${BACKUPS:-14}
+      CATCHUP_MAX_DAYS: ${CATCHUP_MAX_DAYS:-480}
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+volumes:
+  monde:
+    name: mandat_monde

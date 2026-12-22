@@ -1,0 +1,303 @@
+/** Vie quotidienne d'une ville : réseaux, services, démographie, emploi, budget, croissance. */
+import { ADULT, BUILDINGS, CELLS, DAYS_PER_YEAR, MAP, POLICIES, RETIRE, ROAD_UPKEEP, SCHOOLS, cx, cy, idx, inMap, type ServiceKey } from '@mandat/shared';
+import type { Agent, Building, City, World } from './world.ts';
+import { befriend, household, isActive, makeAgent, moveCity, remember, removeAgent, setHome, setJob } from './people.ts';
+import { go } from './mind.ts';
+import { clamp } from './rng.ts';
+
+/** Électricité et eau circulent le long des routes : chaque composante connexe équilibre production et demande. */
+export function utilities(w: World) {
+  const comp = w.roads.components(), net = new Map<number, { p: number; pu: number; q: number; qu: number }>();
+  const get = (c: number) => { let n = net.get(c); if (!n) net.set(c, (n = { p: 0, pu: 0, q: 0, qu: 0 })); return n; };
+  for (const c of w.cities) { c.power = [0, 0]; c.water = [0, 0]; }
+  const season = w.cal.season;
+  for (const b of w.buildings.values()) {
+    b.road = w.roadBeside(b.x, b.y, BUILDINGS[b.type].size);
+    if (b.road < 0) continue;
+    const d = BUILDINGS[b.type], n = get(comp[b.road]);
+    if (d.power > 0) { const p = d.power * (b.type === 'wind' ? 0.55 + w.weather.wind * 0.8 : b.type === 'solar' ? [0.6, 0.95, 1.15, 0.85][season] : 1); n.p += p; w.cities[b.city].power[0] += p; }
+    if (d.water > 0) { n.q += d.water; w.cities[b.city].water[0] += d.water; }
+  }
+  for (const b of w.buildings.values()) {
+    const d = BUILDINGS[b.type]; let why = '';
+    if (b.road < 0) why = 'Aucune route';
+    else {
+      const n = get(comp[b.road]), k = b.type === 'res' ? Math.max(1, b.res.length) : b.type === 'com' || b.type === 'ind' ? b.lv : 1;
+      const p = d.power < 0 ? -d.power * k : 0, q = d.water < 0 ? -d.water * k : 0, c = w.cities[b.city];
+      c.power[1] += p; c.water[1] += q;
+      if (d.power < 0 && b.type !== 'park') { if (n.pu + p > n.p) why = n.p ? 'Électricité insuffisante' : 'Pas d’électricité'; else n.pu += p; }
+      if (!why && d.water < 0 && b.type !== 'park') { if (n.qu + q > n.q) why = n.q ? 'Eau insuffisante' : 'Pas d’eau'; else n.qu += q; }
+    }
+    if (b.type === 'hall') why = why === 'Aucune route' ? why : '';
+    const on = !why && !b.fire;
+    if (on !== b.on || why !== b.why) { b.on = on; b.why = why; w.dirtyBuildings.add(b.id); }
+  }
+  for (const c of w.cities) { const hall = w.of(c.id, 'hall')[0] ?? w.of(c.id, 'res')[0]; c.linked = !!hall && hall.road >= 0 && w.roads.exitFor(hall.road) >= 0; for (const p of [c.power, c.water]) { p[0] = Math.round(p[0]); p[1] = Math.round(p[1]); } }
+}
+
+function paint(x: number, y: number, r: number, f: (i: number, k: number) => void) {
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    if (!inMap(x + dx, y + dy)) continue;
+    const d = Math.hypot(dx, dy); if (d <= r) f(idx(x + dx, y + dy), 1 - d / (r + 1));
+  }
+}
+/** Recalcule les cartes de chaleur : services, pollution, valeur foncière, trafic. */
+export function maps(w: World) {
+  for (const k of Object.keys(w.cover) as ServiceKey[]) w.cover[k].fill(0);
+  w.pollution.fill(0);
+  for (const b of w.buildings.values()) {
+    const d = BUILDINGS[b.type];
+    if (d.service && b.on) {
+      const jobs = w.jobsOf(b), staff = jobs ? 0.45 + 0.55 * Math.min(1, b.work.length / jobs) : 1, lay = w.cover[d.service];
+      paint(b.x, b.y, d.radius!, (i, k) => { const v = Math.min(100, 125 * Math.sqrt(k) * staff); if (v > lay[i]) lay[i] = v; });
+    }
+    if (d.pollution && (b.on || d.pollution < 0)) {
+      const c = w.cities[b.city], m = d.pollution > 0 ? (0.6 + b.lv * 0.4) * (c.policies.includes('recyclage') ? 0.8 : 1) : 1;
+      paint(b.x, b.y, d.pollution > 9 ? 11 : 6, (i, k) => { w.pollution[i] += d.pollution * k * m * 1.4; });
+    }
+  }
+  for (let i = 0; i < CELLS; i++) {
+    w.traffic[i] *= 0.55; w.danger[i] *= 0.94 - w.cover.police[i] * 0.0008;
+    if (w.road[i] && w.traffic[i] > 4) w.pollution[i] += w.traffic[i] * 0.12;
+    if (w.tree[i]) w.pollution[i] -= 2;
+    w.pollution[i] = clamp(w.pollution[i]);
+    const c = w.cover;
+    w.value[i] = clamp(32 + c.green[i] * 0.14 + c.leisure[i] * 0.09 + c.health[i] * 0.08 + c.edu[i] * 0.08 + c.transit[i] * 0.07 + c.police[i] * 0.05 - w.pollution[i] * 0.55 - w.danger[i] * 0.35 + (w.height[i] - 5) * 1.5);
+  }
+}
+
+/** Besoins → humeur, santé, vieillissement, naissances, décès. */
+export function population(w: World, c: City) {
+  const r = w.rng, list = [...w.people(c.id)];
+  const taxAvg = (c.taxes.income * 2 + c.taxes.property) / 3;
+  for (const a of list) {
+    if (!w.agents.has(a.id)) continue;
+    const age = w.age(a), h = w.buildings.get(a.home), i = h ? w.cellOf(h) : idx(c.x, c.y), n = a.need, cov = w.cover;
+    if (r.chance(0.014 + w.pollution[i] * 0.0003 + Math.max(0, age - 50) * 0.0004 + (w.cal.season === 0 ? 0.004 : 0))) n.health = clamp(n.health - r.range(12, 48)); // maladie
+    n.health = clamp(n.health + 0.5 - w.pollution[i] * 0.035 - Math.max(0, age - 58) * 0.035 + cov.health[i] * 0.018 - (h ? (h.on ? 0 : 1.2) : 3) - (n.food < 25 ? 2 : 0), 0, 100 - Math.max(0, age - 55) * 0.5);
+    let m = 0; for (const e of a.mem) m += e.v * Math.exp(-(w.day - e.d) / 22);
+    const basic = (n.energy + n.food + n.social + n.fun + n.health) / 5 + (a.faith ? (n.faith - 60) * a.devotion * 0.0012 : 0);
+    const place = h ? (w.value[i] - 44) * 0.28 + (h.on ? 0 : -14) : -26, money = age >= ADULT ? clamp((a.money - 250) / 220, -9, 7) : 0;
+    const target = clamp(basic * 0.62 + 6 + ((a.id * 7919) % 25) - 12 + place + money + clamp(m * 0.35, -20, 16) - w.danger[i] * 0.12 + (c.policies.includes('fetes') ? 2.5 : 0) + (c.policies.includes('couvrefeu') ? -3 : 0));
+    a.mood += (target - a.mood) * 0.3;
+    // Vie matérielle
+    if (age >= ADULT && !a.jail) {
+      if (a.job && a.workDay >= w.day - 1) a.money += a.wage * (1 - c.taxes.income / 100);
+      a.money -= h ? 26 + h.lv * 3 + c.taxes.property * 0.7 : 8;
+      if (age >= RETIRE) a.money += 52; else if (!a.job) a.money += 22;
+      if (a.money < -400) { a.money = -400; if (r.chance(0.03)) remember(w, a, 'Fins de mois impossibles', -12); }
+      if (!a.car && a.money > 3800 && r.chance(0.06 + (a.op[0] < 0 ? 0.05 : 0))) { a.money -= 3200; a.car = true; remember(w, a, 'A acheté sa première voiture', 12); }
+      if (a.car && a.money < -300 && r.chance(0.05)) { a.car = false; a.money += 900; remember(w, a, 'A dû vendre sa voiture', -10); }
+      if (a.money > 60000) a.money -= a.money * 0.01;
+    }
+    // Étapes de la vie, une fois par an
+    if ((w.day - a.born) % DAYS_PER_YEAR === 0) birthday(w, c, a, age);
+    if (a.job && (age >= RETIRE || a.jail)) { if (!a.jail) remember(w, a, 'Départ à la retraite', 14); setJob(w, a, null); }
+    if (a.jail && a.jail <= w.day) { a.jail = 0; a.next = w.tick; remember(w, a, 'Sortie de prison', 10); if (r.chance(0.25)) a.gang = leaveGang(c, a); }
+    // Naissance
+    const p = a.partner ? w.agents.get(a.partner) : undefined;
+    if (a.sex === 1 && p && age >= 20 && age <= 42 && a.kids.length < 4 && h && r.chance(0.0052 * (1.2 - a.kids.length * 0.25) * (a.mood > 45 ? 1.3 : 0.6))) {
+      const k = makeAgent(w, c.id, 0, { last: r.chance(0.5) ? a.last : p.last, parents: [a, p] }); setHome(w, k, h); k.at = h.id; k.next = w.tick + 6;
+      remember(w, a, `Naissance de ${k.first}`, 34); remember(w, p, `Naissance de ${k.first}`, 34);
+      if (r.chance(0.1)) w.say(c.id, 'vie', `Naissance de ${w.name(k)}`, { who: k.id });
+    }
+    if (p && a.id < p.id) { const f = a.friends.find((q) => q[0] === p.id); if (f && f[1] < 4 && a.mood < 42 && r.chance(0.03)) { a.partner = p.partner = 0; remember(w, a, `Séparation avec ${w.name(p)}`, -26); remember(w, p, `Séparation avec ${w.name(a)}`, -26); } else if (!f || f[1] < 60) befriend(w, a, p, 1.5); }
+    // Décès
+    if (n.health <= 1 || r.chance(Math.exp((age - 86) / 7.5) / DAYS_PER_YEAR)) die(w, c, a, n.health <= 1 ? 'maladie' : 'vieillesse');
+    else trust(w, c, a, i, taxAvg);
+  }
+}
+const leaveGang = (c: City, a: Agent) => { for (const g of c.gangs) g.members = g.members.filter((x) => x !== a.id); return 0; };
+
+function birthday(w: World, c: City, a: Agent, age: number) {
+  const r = w.rng;
+  if (age === 6) a.edu = Math.max(a.edu, 0);
+  if (age === ADULT) {
+    const sch = w.cover.edu[w.cellOf(w.buildings.get(a.home) ?? { x: c.x, y: c.y } as Building)] / 100;
+    a.edu = r.chance(0.25 + sch * 0.6 + a.tr.con * 0.002) ? 2 : 1; a.money = r.int(100, 700);
+    remember(w, a, a.edu === 2 ? 'A obtenu son bac' : 'Entre dans la vie active sans le bac', a.edu === 2 ? 16 : -4);
+    if (c.school === 'metiers' && r.chance(0.7)) a.tr.con = clamp(a.tr.con + 6);
+  }
+  if (age === 22 && a.edu === 2 && !a.job && w.of(c.id, 'univ').some((u) => u.on) && r.chance((c.school === 'sciences' ? 0.85 : 0.6))) { a.edu = 3; remember(w, a, 'Diplôme universitaire en poche', 22); }
+  // Départ du foyer
+  if (age >= 21 && age < 30 && a.home && a.parents.some((p) => w.agents.get(p)?.home === a.home) && r.chance(0.5)) { const v = freeHome(w, c, 1, a); if (v && v.id !== a.home) { setHome(w, a, v); remember(w, a, 'Premier logement à soi', 15); } }
+}
+export function die(w: World, c: City, a: Agent, why: string) {
+  for (const id of [a.partner, ...a.kids, ...a.parents]) { const k = w.agents.get(id); if (k) remember(w, k, `Décès de ${w.name(a)}`, -38); }
+  for (const [id, v] of a.friends) if (v > 45) { const k = w.agents.get(id); if (k) remember(w, k, `Décès de ${w.name(a)}, un proche`, -16); }
+  if (a.id === c.mayorAgent) { w.say(c.id, 'politique', `${c.name} pleure ${w.name(a)}, maire en exercice`, { big: true }); c.mayorAgent = 0; c.electionDay = Math.min(c.electionDay, w.day + 11); }
+  else if (a.id === c.deputy.agent) c.deputy.agent = 0;
+  else if (w.rng.chance(0.05)) w.say(c.id, 'vie', `${w.name(a)} s’éteint à ${w.age(a)} ans (${why})`);
+  c.candidates = c.candidates.filter((k) => k.id !== a.id);
+  removeAgent(w, a);
+}
+/** Confiance envers le maire : résultat vécu + affinité avec sa politique + souvenirs. */
+function trust(w: World, c: City, a: Agent, i: number, tax: number) {
+  if (w.age(a) < 16) return;
+  let pol = 0; for (const p of c.policies) { const v = POLICIES[p].vec; for (const k in v) pol += (a.op[['eco', 'secu', 'social', 'tradition', 'liberte'].indexOf(k)] * (v as Record<string, number>)[k]) / 100; }
+  const sv = SCHOOLS[c.school].vec; for (const k in sv) pol += (a.op[['eco', 'secu', 'social', 'tradition', 'liberte'].indexOf(k)] * (sv as Record<string, number>)[k]) / 160;
+  const cov = w.cover, serv = (cov.health[i] + cov.police[i] + cov.edu[i] + cov.fire[i]) / 400;
+  // Affinité avec les idées du maire (PNJ) et usure du pouvoir.
+  if (!c.player) { const p = c.persona, m = [p.eco, p.secu, p.social, p.tradition, p.liberte]; for (let k = 0; k < 5; k++) pol += (a.op[k] * m[k]) / 130; }
+  const wear = Math.min(16, (w.day - c.mandateStart + (c.mandate - 1) * 96) * 0.045);
+  const target = clamp(49 - wear + (a.mood - 55) * 0.6 + clamp(pol * 0.24, -20, 20) - (tax - 9) * 1.7 * (1 + a.op[4] / 200) + (serv - 0.45) * 16 - (a.job || w.age(a) >= RETIRE || w.age(a) < 20 ? 0 : 7) - w.danger[i] * 0.1 * (1 + a.op[1] / 150) + c.boost - c.scandals * 3);
+  a.trust += (target - a.trust) * 0.1;
+}
+
+export function freeHome(w: World, c: City, need: number, a?: Agent): Building | null {
+  let best: Building | null = null, bs = -1e9;
+  for (const b of w.of(c.id, 'res')) {
+    const free = w.cap(b) - b.res.length; if (free < need || !b.on) continue;
+    const s = w.value[w.cellOf(b)] + w.rng.range(0, 14) - (free - need) * 0.4 - (a?.job ? Math.min(25, Math.abs(b.x - (w.buildings.get(a.job)?.x ?? b.x))) * 0.3 : 0);
+    if (s > bs) { bs = s; best = b; }
+  }
+  return best;
+}
+function housing(w: World, c: City) {
+  for (const a of w.people(c.id)) {
+    const age = w.age(a); if (age < ADULT) { if (!a.home) { const p = a.parents.map((q) => w.agents.get(q)).find((q) => q?.home && q.city === c.id); const h = p && w.buildings.get(p.home); if (h) setHome(w, a, h); else if (!a.parents.some((q) => w.agents.get(q)?.city === c.id)) { const v = freeHome(w, c, 1); if (v) setHome(w, a, v); } } continue; }
+    const h = w.buildings.get(a.home), p = a.partner ? w.agents.get(a.partner) : undefined;
+    const apart = p && p.city === c.id && p.home !== a.home;
+    const crowded = h && h.res.length > w.cap(h) && w.rng.chance(0.3);
+    if (h && !apart && !crowded && !(a.mood < 34 && w.rng.chance(0.02))) continue;
+    const fam = household(w, a), v = freeHome(w, c, fam.length, a);
+    if (v) { for (const f of fam) if (f.home !== v.id) setHome(w, f, v); if (h || w.rng.chance(0.3)) remember(w, a, 'Nouveau logement', 9); }
+  }
+}
+function jobs(w: World, c: City) {
+  const open: Building[] = [];
+  for (const b of w.buildings.values()) if (b.city === c.id && b.on) { const n = w.jobsOf(b) - b.work.length; for (let k = 0; k < n; k++) open.push(b); }
+  // Rotation naturelle : démissions et licenciements individuels.
+  for (const a of w.people(c.id)) if (a.job && w.rng.chance(0.004 + (a.tr.con < 30 ? 0.006 : 0))) { const b = w.buildings.get(a.job); if (b?.owner !== a.id) { setJob(w, a, null); remember(w, a, 'A perdu son emploi', -14); } }
+  if (!open.length) return;
+  w.rng.shuffle(open);
+  // Les postes qualifiés d'abord, pour que médecins et professeurs trouvent leur place.
+  open.sort((a, b) => BUILDINGS[b.type].edu - BUILDINGS[a.type].edu);
+  const seek = [...w.people(c.id)].filter((a) => !a.job && isActive(w, a) && !(w.age(a) < 22 && a.edu === 2 && w.of(c.id, 'univ').length && a.tr.con > 50)).sort((a, b) => b.edu - a.edu);
+  for (const a of seek) {
+    const k = open.findIndex((b) => BUILDINGS[b.type].edu <= a.edu + (w.rng.chance(0.25) ? 1 : 0)); if (k < 0) continue;
+    if (!w.rng.chance(0.16 + a.edu * 0.03 + (c.school === 'metiers' ? 0.06 : 0))) continue;
+    setJob(w, a, open.splice(k, 1)[0]); remember(w, a, `Embauché·e comme ${a.title}`, 12);
+    if (!open.length) break;
+  }
+  // Ambition : un salarié peut reprendre le commerce où il travaille.
+  for (const b of w.of(c.id, 'com')) if (!b.owner && b.work.length) { const a = w.agents.get(w.rng.pick(b.work)); if (a && a.tr.amb > 55 && a.money > 1500) { b.owner = a.id; a.money -= 1200; a.title = 'commerçant·e'; a.wage += 20; remember(w, a, 'A ouvert son propre commerce', 24); if (w.rng.chance(0.2)) w.say(c.id, 'economie', `${w.name(a)} ouvre son commerce`, { who: a.id, x: b.x, y: b.y }); } }
+}
+function business(w: World, c: City): number {
+  let sales = 0;
+  for (const t of ['com', 'ind'] as const) for (const b of w.of(c.id, t)) {
+    const turn = b.work.length * 64 * (c.policies.includes('couvrefeu') && t === 'com' ? 0.85 : 1); sales += turn;
+    b.cash -= b.work.length * (24 + c.taxes.business * 0.9) + 8 + c.mafia.power * (t === 'com' ? 0.12 : 0.03);
+    const o = w.agents.get(b.owner);
+    if (b.cash > 600 && o) { const d = (b.cash - 600) * 0.3; b.cash -= d; o.money += d; } else if (b.cash > 1500) b.cash = 1500;
+    if (b.cash < -900 && w.day - b.born > 12) {
+      if (o) { remember(w, o, 'Son commerce a fait faillite', -32); w.say(c.id, 'economie', `Faillite : le commerce de ${w.name(o)} ferme`, { who: o.id, x: b.x, y: b.y }); }
+      if (b.lv > 1) { b.lv--; b.cash = 0; while (b.work.length > w.jobsOf(b)) { const a = w.agents.get(b.work[b.work.length - 1])!; setJob(w, a, null); remember(w, a, 'Licencié·e', -20); } w.dirtyBuildings.add(b.id); } else w.removeBuilding(b);
+    }
+  }
+  return sales;
+}
+
+export function stats(w: World, c: City) {
+  let pop = 0, homeless = 0, adults = 0, emp = 0, act = 0, kids = 0, sen = 0, mood = 0, tr = 0, trn = 0, health = 0, cars = 0, jail = 0, school = 0, edu = 0, pol = 0;
+  const cov: Record<string, number> = { police: 0, fire: 0, health: 0, edu: 0, leisure: 0, green: 0, faith: 0, transit: 0 }; let danger = 0, housed = 0;
+  for (const a of w.people(c.id)) {
+    const g = w.age(a); pop++; mood += a.mood; health += a.need.health; if (a.car) cars++; if (a.jail) jail++;
+    if (g < ADULT) { kids++; if (g >= 4 && a.home && w.cover.edu[w.cellOf(w.buildings.get(a.home)!)] > 20) school++; } else { adults++; edu += a.edu; if (g >= RETIRE) sen++; else if (!a.jail) act++; if (a.job) emp++; }
+    if (g >= 16) { tr += a.trust; trn++; }
+    const h = w.buildings.get(a.home); if (!h) { if (!a.jail) homeless++; continue; }
+    const i = w.cellOf(h); housed++; danger += w.danger[i]; pol += w.pollution[i]; for (const k in cov) if (w.cover[k as ServiceKey][i] > 22) cov[k]++;
+  }
+  let jobsN = 0, cap = 0, land = 0; for (const b of w.buildings.values()) if (b.city === c.id) { if (b.on) jobsN += w.jobsOf(b); cap += w.cap(b); }
+  for (let i = 0; i < CELLS; i++) if (w.owner[i] === c.id + 1) land++;
+  const P = Math.max(1, pop), seats = w.of(c.id, 'school').filter((b) => b.on).length * BUILDINGS.school.cap[0], pupils = Math.max(1, kids * 0.8);
+  c.pop = pop; c.homeless = homeless; c.adults = adults; c.employed = emp; c.kids = kids; c.seniors = sen; c.jobs = jobsN; c.cap = cap; c.cars = cars; c.prisoners = jail; c.land = land;
+  c.prisonCap = w.of(c.id, 'prison').filter((b) => b.on).length * 40;
+  c.mood = pop ? mood / P : 50; c.trust = trn ? tr / trn : 50; c.health = pop ? health / P : 80; c.edu = adults ? (edu / adults / 3) * 100 : 40; c.pollution = housed ? pol / housed : 0;
+  c.schooled = kids ? Math.round(100 * Math.min(1, seats / pupils) * Math.min(1, school / pupils)) : 100;
+  c.crimes *= 0.86; c.crime += (clamp((c.crimes / Math.max(120, P)) * 260 + (housed ? danger / housed : 0) * 1.5 + c.gangs.reduce((s, g) => s + g.power, 0) * 0.08) - c.crime) * 0.25;
+  c.cover = {}; for (const k in cov) c.cover[k as ServiceKey] = Math.round((100 * cov[k]) / Math.max(1, housed));
+  let t = 0, tn = 0; for (const b of w.of(c.id, 'res')) if (b.road >= 0) { t += w.traffic[b.road] / (w.road[b.road] === 2 ? 55 : 22); tn++; } c.traffic = clamp(tn ? (t / tn) * 70 : 0);
+  // Demande : logements si on attire, commerces et industries selon la main-d'œuvre disponible.
+  const empty = Math.max(0, jobsN - emp) / Math.max(14, jobsN), scale = 9 / (1 + pop / 160), free = cap - pop, attract = attractiveness(c), idle = act - emp;
+  const ind = w.of(c.id, 'ind').length, com = w.of(c.id, 'com').length, res = w.of(c.id, 'res').length;
+  c.demand = [
+    clamp((attract - 34) * 2 * room(w) + empty * 60 - (free / (cap + 12)) * 260 + (pop < 40 ? 45 : 0), -100, 100),
+    clamp(18 + (res * 0.42 - com) * scale + (idle * 130) / (act + 20) - empty * 260 - (c.taxes.business - 9) * 4, -100, 100),
+    clamp(14 + (res * 0.3 - ind) * scale + (idle * 150) / (act + 20) - empty * 260 - (c.taxes.business - 9) * 5 + (c.policies.includes('zonefranche') ? 22 : 0), -100, 100),
+  ];
+}
+/** Le monde se remplit : l'immigration ralentit à l'approche du plafond d'habitants. */
+export const room = (w: World) => clamp((1 - w.agents.size / LIMITS.maxAgents) * 1.6, 0, 1);
+export function attractiveness(c: City) {
+  const un = c.adults ? 1 - c.employed / Math.max(1, c.adults - c.seniors) : 0;
+  return clamp(c.mood * 0.55 + 27 - un * 45 - c.crime * 0.22 - (c.taxes.income - 9) * 1.6 + (c.policies.includes('aidelogement') ? 7 : 0) + (c.pop < 60 ? 14 : 0) + c.boost * 0.2);
+}
+
+/** Les promoteurs construisent sur les zones desservies, les bons quartiers se densifient. */
+function growth(w: World, c: City) {
+  if (!c.linked) return;
+  const lots: number[][] = [[], [], []];
+  for (let y = Math.max(0, c.y - 60); y < Math.min(MAP, c.y + 60); y++) for (let x = Math.max(0, c.x - 60); x < Math.min(MAP, c.x + 60); x++) { const i = idx(x, y); if (w.zone[i] && !w.at[i] && !w.road[i] && w.owner[i] === c.id + 1 && !w.isWater(i)) lots[w.zone[i] - 1].push(i); }
+  const T = ['res', 'com', 'ind'] as const;
+  const okPower = c.power[0] > c.power[1] && c.water[0] > c.water[1];
+  for (let z = 0; z < 3; z++) {
+    if (c.demand[z] <= 0 || !okPower) continue;
+    let n = 1 + Math.floor((c.demand[z] / 100) * (1.5 + c.pop / 90)) + (c.pop < 40 && z === 0 ? 2 : 0); if (z === 2 && c.policies.includes('zonefranche')) n++;
+    const l = lots[z].filter((i) => w.roadBeside(cx(i), cy(i), 1) >= 0).map((i) => [i, (z === 2 ? -w.value[i] * 0.2 : w.value[i] * 0.5) - Math.hypot(cx(i) - c.x, cy(i) - c.y) * 1.6 + w.rng.range(0, 14)]).sort((a, b) => b[1] - a[1]);
+    for (const [i] of l.slice(0, n)) w.addBuilding(c.id, T[z], cx(i), cy(i));
+    if (c.demand[z] > 6 && c.pop > 90 && w.rng.chance(l.length > 5 ? 0.4 : 0.85)) {
+      const up = w.of(c.id, T[z]).filter((b) => b.on && b.lv < 3 && w.day - b.born > 8 && (b.lv === 1 || c.pop > 380) && w.value[w.cellOf(b)] > (z === 2 ? 0 : b.lv === 1 ? 36 : 46));
+      if (up.length) { up.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y)); const b = up[w.rng.int(0, Math.min(up.length - 1, 7))]; b.lv++; b.born = w.day; b.v = w.rng.int(0, 5); w.dirtyBuildings.add(b.id); }
+    }
+  }
+}
+export const LIMITS = { maxAgents: Number(process.env.MAX_AGENTS ?? 3000) };
+function migration(w: World, c: City) {
+  const free = c.cap - c.pop, att = attractiveness(c), r = w.rng;
+  if (c.linked && free > 2 && c.demand[0] > -45 && att > 30 && w.agents.size < LIMITS.maxAgents) {
+    let n = Math.min(Math.ceil(free / 5), Math.max(0, Math.floor((att - 30) / 13 + c.pop / 260 + r.next()))); // familles par jour
+    n = Math.max(c.pop < 40 ? 2 : 0, Math.round(n * room(w) + r.next() * 0.4)); // les pionniers viennent toujours
+    while (n-- > 0) family(w, c);
+  }
+  // Les mécontents partent vers une ville voisine plus accueillante.
+  for (const a of [...w.people(c.id)]) {
+    if (a.mood > 33 || a.jail || w.age(a) < ADULT || a.id === c.mayorAgent || a.id === c.deputy.agent || !r.chance(a.home ? 0.02 : 0.09)) continue;
+    const to = w.cities.filter((o) => o.id !== c.id && o.founded && o.mood > c.mood + 4 && o.cap - o.pop > 5).sort((p, q) => q.mood - p.mood)[0], fam = household(w, a);
+    if (to) { moveCity(w, fam, to); for (const f of fam) remember(w, f, `A quitté ${c.name} pour ${to.name}`, 6); to.pop += fam.length; if (r.chance(0.25)) w.say(c.id, 'vie', `La famille ${a.last} quitte ${c.name} pour ${to.name}`, { who: a.id }); }
+    else if (r.chance(0.4)) for (const f of fam) removeAgent(w, f);
+  }
+}
+/** Une famille arrive de l'extérieur par la route. */
+export function family(w: World, c: City): Agent[] {
+  const r = w.rng, k = r.next(), size = k < 0.34 ? 1 : k < 0.6 ? 2 : k < 0.85 ? 3 : 4, home = freeHome(w, c, size);
+  if (!home) return [];
+  const age = r.int(20, size === 1 ? 58 : 44), a = makeAgent(w, c.id, age), fam = [a];
+  if (size > 1) { const b = makeAgent(w, c.id, clamp(age + r.int(-6, 6), 20, 70), { sex: r.chance(0.93) ? ((1 - a.sex) as 0 | 1) : a.sex }); a.partner = b.id; b.partner = a.id; befriend(w, a, b, 70); fam.push(b); for (let q = 2; q < size; q++) fam.push(makeAgent(w, c.id, r.int(0, Math.min(16, Math.max(0, age - 20))), { last: a.last, parents: [a, b] })); }
+  const exit = w.roads.exitFor(home.road);
+  for (const f of fam) { setHome(w, f, home); remember(w, f, `Arrivée à ${c.name}`, 15); go(w, f, 'arrive', home, 1, exit); }
+  return fam;
+}
+
+function budget(w: World, c: City, sales: number) {
+  const inc: Record<string, number> = {}, exp: Record<string, number> = {};
+  let wages = 0, val = 0; for (const a of w.people(c.id)) wages += a.wage;
+  for (const b of w.buildings.values()) if (b.city === c.id) { const d = BUILDINGS[b.type]; if (d.cat === 'zone') val += b.lv * 95 * (0.6 + w.value[w.cellOf(b)] / 90); else { const k = { energie: 'Réseaux', services: 'Services', loisirs: 'Loisirs', ordre: 'Ordre public' }[d.cat as string]!; exp[k] = (exp[k] ?? 0) + d.upkeep * (b.type === 'school' ? SCHOOLS[c.school].cost : 1); } }
+  inc['Impôt sur le revenu'] = wages * c.taxes.income / 100; inc['Taxe foncière'] = val * c.taxes.property / 100; inc['Taxe sur les entreprises'] = sales * c.taxes.business / 100; inc['Dotation de l’État'] = 180 + c.pop * 1.4;
+  const con = w.contracts.filter((k) => k.winner === c.id && k.days > 0); if (con.length) inc['Marchés remportés'] = con.reduce((s, k) => s + k.reward, 0);
+  let road = 0; for (let i = 0; i < CELLS; i++) if (w.road[i] && (w.owner[i] === c.id + 1)) road += ROAD_UPKEEP[w.road[i]]; exp['Voirie'] = road;
+  exp['Administration et aides'] = c.pop * 3.5 + c.pop * c.pop * 0.0045;
+  const pol = c.policies.reduce((s, p) => s + POLICIES[p].perCap * c.pop, 0); if (pol) exp['Ordonnances'] = pol;
+  if (c.money < 0) exp['Intérêts de la dette'] = -c.money * 0.004;
+  if (!c.linked && !c.pop) for (const k in exp) exp[k] *= 0.3;
+  for (const o of [inc, exp]) for (const k in o) o[k] = Math.round(o[k]);
+  const net = Object.values(inc).reduce((a, b) => a + b, 0) - Object.values(exp).reduce((a, b) => a + b, 0);
+  c.money += net; c.income = inc; c.expense = exp;
+  if (c.money < -4000) { c.bankruptDays++; if (c.bankruptDays % 12 === 1) w.say(c.id, 'economie', `${c.name} est en quasi-faillite, l’État s’inquiète`, { big: true }); c.boost = Math.max(-25, c.boost - 0.8); if (c.money < -40000) { c.money = -5000; c.boost -= 12; w.say(c.id, 'economie', `L’État éponge la dette de ${c.name}. Humiliation publique.`, { big: true }); } }
+}
+
+export function dailyCity(w: World, c: City) {
+  housing(w, c); jobs(w, c); const sales = business(w, c); population(w, c); migration(w, c); stats(w, c); growth(w, c); budget(w, c, sales);
+  c.boost *= 0.955; c.buzz *= 0.9; c.boost += clamp(c.buzz * 0.02, -1, 1);
+  if (w.day % 2 === 0) { const h = c.history; h.t.push(w.day); h.pop.push(c.pop); h.money.push(Math.round(c.money)); h.trust.push(Math.round(c.trust)); h.crime.push(Math.round(c.crime)); h.mood.push(Math.round(c.mood)); if (h.t.length > 480) for (const k of Object.keys(h) as (keyof typeof h)[]) h[k] = h[k].filter((_, i) => i % 2 === 0 || i > 360); }
+}
