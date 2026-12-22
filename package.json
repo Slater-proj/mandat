@@ -1,6 +1,6 @@
 {
   "name": "mandat",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "MANDAT — simulateur autonome de ville et de vie de maire",
@@ -16,11 +16,14 @@
     "dev:client": "npm run dev -w @mandat/client",
     "build": "npm run build -w @mandat/client && npm run build -w @mandat/server",
     "start": "node packages/server/dist/index.js",
+    "lint": "biome check --error-on-warnings .",
+    "format": "biome check --write .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "entrainer": "tsx packages/server/src/tools/train.ts",
     "sim": "tsx packages/server/src/tools/headless.ts",
-    "e2e": "node scripts/e2e.mjs"
+    "e2e": "node scripts/e2e.mjs",
+    "gestes": "node scripts/gestes.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",

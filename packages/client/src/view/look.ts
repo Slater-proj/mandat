@@ -49,6 +49,10 @@ export const uni = {
   turf: { value: new T.Color() },
   turfK: { value: 0.6 },
   snow: { value: 0 },
+  /** 1 in cold weather: coats come out. */
+  cold: { value: 0 },
+  /** Rise of the water during a flood, in height steps. */
+  flood: { value: 0 },
   sun: { value: new T.Vector3(0, 1, 0) },
   eye: { value: new T.Vector3(0, 1, 0) },
   sunC: { value: new T.Color() },
@@ -105,6 +109,7 @@ export function waterMat(bed: T.Texture, level: number) {
       uEye: uni.eye,
       uSunC: uni.sunC,
       uNight: uni.night,
+      uFlood: uni.flood,
     });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vW;')
@@ -112,15 +117,15 @@ export function waterMat(bed: T.Texture, level: number) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec2 vW; uniform float uTime, uNight; uniform sampler2D uBed; uniform vec3 uSun, uEye, uSunC;${NOISE}
+        `#include <common>\nvarying vec2 vW; uniform float uTime, uNight, uFlood; uniform sampler2D uBed; uniform vec3 uSun, uEye, uSunC;${NOISE}
       float wave(vec2 p) { return fbm(p * 1.5 + vec2(uTime * 0.10, uTime * 0.06)) + fbm(p * 2.3 - vec2(uTime * 0.07, uTime * 0.11)); }`,
       )
       .replace(
         '#include <color_fragment>',
         `
-        float deep = clamp((${level.toFixed(3)} - texture2D(uBed, (vW + 0.5) / ${(MAP + 1).toFixed(1)}).r * 12.75) / 2.2, 0.0, 1.0), px = fwidth(vW.x) + fwidth(vW.y), near = 1.0 - smoothstep(0.05, 0.4, px);
+        float deep = clamp((${level.toFixed(3)} + uFlood - texture2D(uBed, (vW + 0.5) / ${(MAP + 1).toFixed(1)}).r * 12.75) / 2.2, 0.0, 1.0), px = fwidth(vW.x) + fwidth(vW.y), near = 1.0 - smoothstep(0.05, 0.4, px);
         float e = 0.06, a0 = wave(vW); vec2 g = vec2(wave(vW + vec2(e, 0)) - a0, wave(vW + vec2(0, e)) - a0) / e; vec3 wn = normalize(vec3(-g.x * 0.16 * near, 1.0, -g.y * 0.16 * near));
-        vec3 tone = mix(vec3(0.16, 0.46, 0.46), vec3(0.018, 0.13, 0.22), smoothstep(0.0, 0.85, deep)); tone *= 0.86 + (fbm(vW * 0.22 + uTime * 0.01) - 0.5) * 0.35 + (a0 - 1.0) * 0.35 * near;
+        vec3 tone = mix(vec3(0.16, 0.46, 0.46), vec3(0.018, 0.13, 0.22), smoothstep(0.0, 0.85, deep)); tone = mix(tone, vec3(0.30, 0.24, 0.15), min(0.75, uFlood * 0.7)); tone *= 0.86 + (fbm(vW * 0.22 + uTime * 0.01) - 0.5) * 0.35 + (a0 - 1.0) * 0.35 * near;
         float edge = 1.0 - smoothstep(0.0, 0.16, deep), foam = smoothstep(0.45, 0.8, edge * (0.62 + 0.38 * sin(deep * 70.0 - uTime * 1.3 + vn(vW * 2.0) * 6.0)) * (0.5 + vn(vW * 7.0 + uTime * 0.2)));
         diffuseColor = vec4(mix(tone, vec3(0.86, 0.93, 0.92), foam * 0.7), mix(0.45, 0.95, smoothstep(0.0, 0.35, deep)) + foam * 0.3);`,
       )
@@ -359,4 +364,136 @@ export class Finish {
     this.pass(this.blur, this.g1);
     this.pass(this.out, null);
   }
+}
+/** Slim crown on a pale trunk: birch, and poplar once stretched. */
+export function slim(light: boolean) {
+  const k = new Kit(5).cyl(0, 0, 0, 0.019, 0.011, 0.34, '#e6e2d8', 5);
+  if (!light) for (const y of [0.07, 0.13, 0.2]) k.box(0.006, y, 0.012, 0.018, 0.007, 0.012, '#3b3a38');
+  const B = light
+    ? [
+        [0, 0.42, 0, 0.125],
+        [0.02, 0.29, 0.01, 0.1],
+      ]
+    : [
+        [0, 0.52, 0, 0.082],
+        [0.03, 0.42, 0.02, 0.105],
+        [-0.035, 0.35, -0.02, 0.1],
+        [0.02, 0.27, -0.03, 0.085],
+      ];
+  B.forEach(([x, y, z, r], i) => {
+    blob(k, x, y, z, r, 0.36, i * 2.3 + 2);
+  });
+  return k.build();
+}
+/** Scots pine: bare reddish trunk under a flat umbrella. */
+export function pine(light: boolean) {
+  const k = new Kit(7).cyl(0, 0, 0, 0.028, 0.017, 0.42, '#96603f', light ? 4 : 6);
+  if (!light) k.cyl(0.03, 0.3, 0, 0.01, 0.007, 0.14, '#96603f', 4);
+  const B = light
+    ? [[0, 0.47, 0, 0.16]]
+    : [
+        [0, 0.52, 0, 0.12],
+        [0.11, 0.45, 0.03, 0.095],
+        [-0.1, 0.46, 0.05, 0.1],
+        [0, 0.44, -0.11, 0.095],
+      ];
+  B.forEach(([x, y, z, r], i) => {
+    blob(k, x, y, z, r, 0.42, i * 1.9 + 3);
+  });
+  return k.build();
+}
+/** Low thorn bush, also used for undergrowth and ruins. */
+export function bush(light: boolean) {
+  const k = new Kit(11),
+    B = light
+      ? [[0, 0.08, 0, 0.12]]
+      : [
+          [0, 0.09, 0, 0.1],
+          [0.09, 0.06, 0.03, 0.075],
+          [-0.07, 0.06, 0.06, 0.08],
+          [0.01, 0.05, -0.09, 0.07],
+        ];
+  B.forEach(([x, y, z, r], i) => {
+    blob(k, x, y, z, r, 0.05, i * 2.7 + 1);
+  });
+  return k.build();
+}
+/** Broadleaf in winter, or a burnt trunk: branches only. White takes the instance colour. */
+export function bare(light: boolean) {
+  const k = new Kit(13).cyl(0, 0, 0, 0.032, 0.012, 0.36, '#ffffff', 5),
+    n = light ? 5 : 11;
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.4,
+      L = 0.13 + ((i * 7) % 5) * 0.018,
+      g = new T.CylinderGeometry(0.003, 0.009, L, 3);
+    g.translate(0, L / 2, 0);
+    g.rotateX(0.75 - (i / n) * 0.35);
+    g.rotateY(a);
+    g.translate(0, 0.17 + (i / n) * 0.18, 0);
+    k.add(g, '#ffffff');
+  }
+  return k.build();
+}
+export function rock() {
+  const k = new Kit(17);
+  for (const [x, z, r, s] of [
+    [0, 0, 0.07, 1],
+    [0.08, 0.03, 0.04, 2],
+    [-0.05, 0.06, 0.03, 3],
+  ]) {
+    const g = new T.DodecahedronGeometry(r, 0);
+    g.scale(1.2, 0.75, 1);
+    g.rotateY(s);
+    g.translate(x, r * 0.35, z);
+    k.add(g, '#ffffff');
+  }
+  return k.build();
+}
+/** Reeds and tall grass: thin crossed blades. */
+export function reed() {
+  const k = new Kit(19);
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.4,
+      r = 0.02 + (i % 3) * 0.022,
+      h = 0.12 + ((i * 5) % 4) * 0.025,
+      g = new T.ConeGeometry(0.0075, h, 3, 1, true);
+    g.translate(0, h / 2, 0);
+    g.rotateX(0.16);
+    g.rotateY(a);
+    g.translate(Math.sin(a) * r, 0, Math.cos(a) * r);
+    k.add(g, '#ffffff');
+  }
+  return k.build();
+}
+/** Three nested tongues of fire. The view makes each one flicker. */
+export function flame() {
+  const k = new Kit(23);
+  for (const [x, z, r, h, c] of [
+    [0, 0, 0.13, 0.42, '#ff5a1f'],
+    [0.09, 0.05, 0.08, 0.28, '#ff7a2a'],
+    [-0.08, 0.06, 0.08, 0.3, '#ff6a24'],
+    [0, 0.02, 0.085, 0.3, '#ffb03a'],
+    [0, 0.03, 0.05, 0.2, '#fff0a0'],
+  ] as const) {
+    const g = new T.ConeGeometry(r, h, 6);
+    g.translate(x, h / 2, z);
+    k.add(g, c);
+  }
+  return k.build();
+}
+/** Trees seen from the sky: one low-poly crown, no trunk. Same order as the detailed shapes. */
+export function specks() {
+  return [
+    [0.13, 1.9, 0.26],
+    [0.19, 1, 0.33],
+    [0.12, 1.7, 0.36],
+    [0.17, 0.7, 0.46],
+    [0.12, 0.7, 0.08],
+    [0.07, 2, 0.2],
+  ].map(([r, tall, y], i) => {
+    const g = i ? new T.OctahedronGeometry(r, 0) : new T.ConeGeometry(r, r * 3.4, 5, 1, true);
+    if (i) g.scale(1, tall, 1);
+    g.translate(0, y, 0);
+    return new Kit(29).add(g, i === 5 ? '#ffffff' : '#dcdcdc').build();
+  });
 }

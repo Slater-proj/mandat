@@ -10,16 +10,22 @@ import {
   type ClientMsg,
   type Command,
   type ContractDTO,
+  type FurnitureKey,
+  type HouseCmd,
   type MeDTO,
   type NewsDTO,
+  type Options,
   type PersonLine,
+  type PlayMode,
   type ReportDTO,
   type ServerMsg,
   TICKS_PER_DAY,
+  type TreatyDTO,
   type TripDTO,
   type UnitDTO,
   type WarDTO,
   type WeatherDTO,
+  type WildDTO,
 } from '@mandat/shared';
 import { useEffect, useState } from 'preact/hooks';
 
@@ -37,7 +43,11 @@ export type PanelId =
   | 'recherche'
   | 'defense'
   | 'histoire'
-  | 'exil';
+  | 'exil'
+  | 'desk'
+  | 'me'
+  | 'economy'
+  | 'world';
 export type Tool =
   | { k: 'road'; level: 1 | 2 }
   | { k: 'zone'; zone: number }
@@ -49,7 +59,8 @@ export type Tool =
   | { k: 'wall' }
   | { k: 'minefield' }
   | { k: 'rally' }
-  | { k: 'strike' };
+  | { k: 'strike' }
+  | { k: 'power'; type: string };
 /** Displayed unit: previous and next position, heading, smoothed altitude. */
 export interface UnitView extends UnitDTO {
   px: number;
@@ -72,6 +83,20 @@ export const S = {
   zone: u8(),
   owner: u8(),
   wall: u8(),
+  flora: u8(),
+  burn: u8(),
+  wild: { herds: [], crews: [], wrecks: [], flood: 0, dry: 0, snow: 0 } as WildDTO,
+  options: {} as Options,
+  treaties: [] as TreatyDTO[],
+  online: [] as { name: string; mode: PlayMode; city: number; admin: boolean }[],
+  motd: '',
+  /** Messages between players, and answers of the administration console. */
+  shouts: [] as { who: string; text: string }[],
+  console: [] as { text: string; ok: boolean }[],
+  /** How the next public building is paid: at once, by instalments, or overbilled. */
+  deal: '' as '' | 'plan' | 'rig',
+  /** Furniture being placed at home, with its rotation. `n`: index of an item being moved. */
+  placing: null as { k: FurnitureKey; r: 0 | 1; n: number } | null,
   /** Combat scars, display only. */ scar: u8(),
   units: new Map<number, UnitView>(),
   crowd: [] as number[],
@@ -104,7 +129,7 @@ export const S = {
     ...JSON.parse(localStorage.getItem('mandat.opts') ?? '{}'),
   } as { shadows: boolean; dayNight: boolean; fine: boolean },
 };
-type Hook = 'fx' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
+type Hook = 'wild' | 'fx' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
 const hooks = new Map<Hook, ((x?: unknown) => void)[]>(),
   subs = new Set<() => void>();
 export const on = (h: Hook, f: (x?: never) => void) => {
@@ -140,12 +165,15 @@ export const seenCity = (): CityDTO | undefined => S.cities[S.viewCity] ?? S.cit
 
 let ws: WebSocket | null = null,
   seq = 1,
-  cred: { name: string; pass: string; cityName?: string } | null = null,
+  cred: { name: string; pass: string; cityName?: string; mode?: PlayMode } | null = null,
   retry = 0;
 export const send = (m: ClientMsg) => {
   if (ws?.readyState === 1) ws.send(JSON.stringify(m));
 };
 export const cmd = (c: Command) => send({ t: 'cmd', n: seq++, cmd: c });
+export const house = (c: HouseCmd) => send({ t: 'house', n: seq++, cmd: c });
+export const power = (k: string, x: number, y: number) => send({ t: 'power', n: seq++, k, x, y });
+export const isGod = () => S.me?.mode === 'god';
 let tid = 1;
 export function toast(text: string, bad = false) {
   if (!text) return;
@@ -157,8 +185,8 @@ export function toast(text: string, bad = false) {
     notify();
   }, 4200);
 }
-export function login(name: string, pass: string, cityName?: string) {
-  cred = { name, pass, cityName };
+export function login(name: string, pass: string, cityName?: string, mode?: PlayMode) {
+  cred = { name, pass, cityName, mode };
   S.error = '';
   S.status = 'login';
   notify();
@@ -239,6 +267,11 @@ function receive(m: ServerMsg) {
       S.zone = bin(m.map.zone);
       S.owner = bin(m.map.owner);
       S.wall = bin(m.map.wall);
+      S.flora = bin(m.map.flora);
+      S.burn = bin(m.map.burn);
+      S.wild = m.wild;
+      S.options = m.options;
+      S.treaties = m.treaties;
       S.wars = m.wars;
       setUnits(m.units);
       S.lapse = false;
@@ -252,7 +285,12 @@ function receive(m: ServerMsg) {
       S.contracts = m.contracts;
       S.weather = m.weather;
       if (m.report) S.report = m.report;
-      S.viewCity = m.me.city >= 0 ? m.me.city : (m.cities.find((c) => c.founded)?.id ?? 0);
+      S.viewCity =
+        m.me.city >= 0
+          ? m.me.city
+          : m.cities[m.me.home]?.founded
+            ? m.me.home
+            : (m.cities.find((c) => c.founded)?.id ?? 0);
       if (cred) sessionStorage.setItem('mandat.name', cred.name);
       fire('reset');
       break;
@@ -267,7 +305,7 @@ function receive(m: ServerMsg) {
       if (m.tick % 6) return;
       break;
     case 'map': {
-      for (let i = 0; i < m.cells.length; i += 7) {
+      for (let i = 0; i < m.cells.length; i += 9) {
         const c = m.cells[i];
         S.h[c] = m.cells[i + 1];
         S.tree[c] = m.cells[i + 2];
@@ -275,6 +313,8 @@ function receive(m: ServerMsg) {
         S.zone[c] = m.cells[i + 4];
         S.owner[c] = m.cells[i + 5];
         S.wall[c] = m.cells[i + 6];
+        S.flora[c] = m.cells[i + 7];
+        S.burn[c] = m.cells[i + 8];
       }
       for (const id of m.rm) {
         const b = S.buildings.get(id);
@@ -300,6 +340,7 @@ function receive(m: ServerMsg) {
       }));
       S.wars = m.wars;
       S.contracts = m.contracts;
+      S.treaties = m.treaties;
       S.me = m.me;
       S.weather = m.weather;
       break;
@@ -344,6 +385,24 @@ function receive(m: ServerMsg) {
       break;
     case 'chat':
       S.chat = { id: m.id, wait: false, l: [...S.chat.l, { me: false, text: m.text }].slice(-12) };
+      break;
+    case 'wild':
+      S.wild = m.wild;
+      fire('wild');
+      return;
+    case 'options':
+      S.options = m.options;
+      break;
+    case 'online':
+      S.online = m.players;
+      S.motd = m.motd;
+      break;
+    case 'shout':
+      S.shouts = [...S.shouts, m].slice(-60);
+      if (S.panel !== 'world') toast(`${m.who} : ${m.text}`);
+      break;
+    case 'admin':
+      S.console = [...S.console, { text: m.text, ok: m.ok }].slice(-30);
       break;
     case 'say':
       toast(`Annonce : ${m.text}`);

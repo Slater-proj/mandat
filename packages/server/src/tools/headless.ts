@@ -1,4 +1,7 @@
-/** Headless simulation: npm run sim -- --years 10 --seed 42. Used to balance the game. */
+/**
+ * Headless simulation: npm run sim -- --years 10 --seed 42. Used to balance the game.
+ * With --check, the process fails when a region leaves healthy bounds: this is what the CI runs on several seeds.
+ */
 import { DAYS_PER_YEAR, TICKS_PER_DAY } from '@mandat/shared';
 import { createWorld, step } from '../sim/engine.ts';
 
@@ -49,20 +52,41 @@ for (let y = 1; y <= years; y++) {
         })),
     );
 }
+/** Number of items of each kind. */
+const tally = (l: Iterable<[string, number]>) => {
+  const o: Record<string, number> = {};
+  for (const [k, n] of l) o[k] = (o[k] ?? 0) + n;
+  return o;
+};
 console.log(
   'nature',
   JSON.stringify({
     arbres: w.tree.reduce((n, t) => n + (t ? 1 : 0), 0),
-    hardes: w.herds.reduce<Record<string, number>>((o, h) => ({ ...o, [h.k]: (o[h.k] ?? 0) + h.n }), {}),
+    hardes: tally(w.herds.map((h) => [h.k, h.n])),
     feu: w.flames.size,
     crue: w.flood,
     ruines: [...w.buildings.values()].filter((b) => b.dead).length,
     accords: w.treaties.map((t) => t.kind),
-    types: [...w.buildings.values()].reduce<Record<string, number>>(
-      (o, b) => ({ ...o, [b.type]: (o[b.type] ?? 0) + 1 }),
-      {},
-    ),
+    types: tally([...w.buildings.values()].map((b) => [b.type, 1])),
   }),
 );
 if (process.argv.includes('--news'))
   for (const n of w.news.filter((n) => n.big).slice(-60)) console.log(Math.floor(n.tick / TICKS_PER_DAY), n.text);
+if (process.argv.includes('--check')) {
+  const live = w.cities.filter((c) => c.founded),
+    ms = (performance.now() - t0) / (years * DAYS_PER_YEAR * TICKS_PER_DAY),
+    /** Wide bounds: they catch a collapse or a runaway, not a change of balance. */
+    rules: [string, boolean][] = [
+      ['la région se peuple', w.agents.size > 250 * years && w.agents.size <= w.opts.people],
+      ['chaque ville a des habitants', live.every((c) => c.pop > 60)],
+      ['la criminalité reste contenue', live.every((c) => c.crime < 60)],
+      ['l’humeur tient', live.every((c) => c.mood > 35)],
+      ['personne ne vit à la rue en masse', live.every((c) => c.homeless < c.pop * 0.1)],
+      ['les loyers restent finis', live.every((c) => c.realty.index >= 0.5 && c.realty.index <= 3.2)],
+      ['la forêt et les bêtes survivent', w.tree.some((t) => t) && w.herds.length > 0],
+      ['un tick reste rapide', ms < 6],
+    ];
+  for (const [name, good] of rules) console.log(good ? '  ok' : '  ÉCHEC', name);
+  console.log(`Tick moyen : ${ms.toFixed(2)} ms`);
+  if (rules.some((r) => !r[1])) process.exitCode = 1;
+}

@@ -202,6 +202,8 @@ export interface WildDTO {
   flood: number;
   /** Dryness of the forest, 0 to 100. */
   dry: number;
+  /** Snow lying on the ground, 0 to 100. */
+  snow: number;
 }
 /** A decision waiting on the mayor's desk. */
 export interface FileDTO {

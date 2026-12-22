@@ -75,9 +75,10 @@ try {
     await p.goto(`http://localhost:${port}`);
     return p;
   };
-  const enter = async (p, name = 'Camille') => {
+  const enter = async (p, name = 'Camille', role = 'Maire') => {
     await p.fill('input[autocomplete=username]', name);
     await p.fill('input[type=password]', 'secret');
+    if (await p.locator('.modes').count()) await p.click(`.modes button:has-text("${role}")`);
     if (await p.locator('input[placeholder]').count()) await p.fill('input[placeholder]', 'Belle-Rive');
     await p.click('form .btn');
     await p.waitForSelector('.top', { timeout: 15000 });
@@ -181,6 +182,9 @@ try {
       ['Lois', '14-lois'],
       ['Défense', '15-defense'],
       ['Journal', '16-journal'],
+      ['Bureau', '25-bureau'],
+      ['Économie', '26-economie'],
+      ['Monde', '27-monde'],
     ]) {
       await back.evaluate(() => {
         window.mandat.view.zoom = 30;
@@ -216,9 +220,22 @@ try {
     await back.click('.sheet .x');
     await back.waitForSelector('.ousted', { timeout: 20000 });
     await back.click('.ousted .link');
+    await back.waitForTimeout(400);
+    await shot(back, '19-ancien-maire');
+    await back.click('.nav button:has-text("Ma vie")');
     await back.click('.sheet .card:has-text("Journaliste")');
     await back.waitForTimeout(900);
-    await shot(back, '19-ancien-maire');
+    await shot(back, '28-ma-vie');
+    ok(await back.locator('.sheet h3:has-text("Journaliste")').count(), 'une nouvelle vie commence : journaliste');
+    // Furnish the home: buy a chair, put it on a free tile.
+    await back.click('.sheet button:has-text("Meubler")');
+    const items = () => back.evaluate(() => window.mandat.S.me.house.items.length),
+      before = await items();
+    await back.click('.sheet .card:has-text("Chaise")');
+    await back.locator('.room polygon[aria-label="Case 1, 4"]').click({ force: true });
+    await until(async () => (await items()) > before, 'meuble livré');
+    ok(true, 'la maison se meuble');
+    await back.click('.nav button:has-text("Politique")');
     const town = await back.evaluate(() => {
       const { S } = window.mandat;
       const c = S.cities
@@ -246,6 +263,19 @@ try {
       `accéléré jusqu’à la campagne de ${town}`,
     );
     await back.context().close();
+    // Another player, another life: the god mode builds without money and calls the rain.
+    cli('option', 'god', '2');
+    const god = await visit({ viewport: { width: 1180, height: 700 } });
+    await enter(god, 'Olympe', 'Mode dieu');
+    await god.waitForSelector('.cats button:has-text("Pouvoirs")');
+    await god.click('.cats button:has-text("Pouvoirs")');
+    await god.click('.tools button:has-text("Orage")');
+    await god.waitForTimeout(300);
+    await shot(god, '29-mode-dieu');
+    await god.mouse.click(590, 330);
+    await until(() => god.evaluate(() => window.mandat.S.weather.kind === 'storm'), 'orage');
+    ok(true, 'le mode dieu commande au ciel');
+    await god.context().close();
   }
   if (what !== 'bureau') {
     const ph = await visit({ ...devices['iPhone 14'] });

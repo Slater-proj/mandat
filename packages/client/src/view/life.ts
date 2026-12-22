@@ -22,7 +22,7 @@ interface Boat {
   cargo: boolean;
 }
 interface Fx {
-  k: 'boom' | 'hit' | 'down' | 'shot';
+  k: FxDTO['k'];
   t: number;
   x: number;
   y: number;
@@ -34,6 +34,23 @@ interface Fx {
   arc: number;
 }
 
+/** Parts drawn in white on these models take the colour of the instance. */
+const TINTED = new Set([
+  'inf',
+  'tank',
+  'art',
+  'air',
+  'ship',
+  'sub',
+  'dog',
+  'bird',
+  'sail',
+  'cargo',
+  'liner',
+  'sign',
+  'wreck',
+]);
+
 export class Life {
   private m: Record<string, T.InstancedMesh> = {};
   private m4 = new T.Matrix4();
@@ -42,7 +59,9 @@ export class Life {
   private s = new T.Vector3();
   private e = new T.Euler();
   private c = new T.Color();
-  private deer: [number, number][] = [];
+  /** Smoothed position of each herd and each rescue vehicle. */
+  private tracks = new Map<string, { x: number; z: number; a: number; up: number; seen: number }>();
+  private dark!: T.InstancedMesh;
   private boats: Boat[] = [];
   private fx: Fx[] = [];
   private lines: T.LineSegments;
@@ -50,6 +69,7 @@ export class Life {
   private bits: T.InstancedMesh;
   private puff: T.InstancedMesh;
   private walls: T.Mesh;
+  private rainfall!: T.InstancedMesh;
   private under = new T.Group();
   private last = 0;
   private popAt = 0;
@@ -66,7 +86,18 @@ export class Life {
       ['air', 80],
       ['ship', 80],
       ['sub', 60],
-      ['deer', 90],
+      ['rabbit', 260],
+      ['deer', 160],
+      ['boar', 120],
+      ['fox', 60],
+      ['wolf', 60],
+      ['bear', 24],
+      ['truck', 60],
+      ['ambulance', 40],
+      ['plow', 24],
+      ['plane', 16],
+      ['wreck', 40],
+      ['cone', 160],
       ['dog', 60],
       ['bird', 140],
       ['sail', 40],
@@ -75,7 +106,7 @@ export class Life {
       ['sign', 300],
       ['crane', 60],
     ] as const) {
-      const i = new T.InstancedMesh(gear(k), k === 'deer' || k === 'crane' ? mat : people, n);
+      const i = new T.InstancedMesh(gear(k), TINTED.has(k) ? people : mat, n);
       i.count = 0;
       i.frustumCulled = false;
       i.castShadow = true;
@@ -100,6 +131,16 @@ export class Life {
       new T.IcosahedronGeometry(0.3, 1),
       new T.MeshLambertMaterial({ color: '#4d4a48', transparent: true, opacity: 0.5, depthWrite: false }),
       600,
+    );
+    this.rainfall = add(
+      new T.BoxGeometry(0.05, 0.05, 0.05),
+      new T.MeshBasicMaterial({ color: '#cfe9f5', transparent: true, opacity: 0.8 }),
+      400,
+    );
+    this.dark = add(
+      new T.IcosahedronGeometry(0.3, 1),
+      new T.MeshLambertMaterial({ color: '#3a3734', transparent: true, opacity: 0.34, depthWrite: false }),
+      900,
     );
     const lg = new T.BufferGeometry();
     lg.setAttribute('position', new T.BufferAttribute(new Float32Array(200 * 6), 3));
@@ -136,6 +177,13 @@ export class Life {
       return;
     }
     this.fx.push({ k: f.k, t, x: f.x, y: g(f.x, f.y), z: f.y, r: f.r, X: 0, Y: 0, Z: 0, arc: 0 });
+    if (f.k === 'quake' || f.k === 'collapse') {
+      const d = Math.hypot(f.x - this.v.target.x, f.y - this.v.target.z);
+      this.shake = Math.max(
+        this.shake,
+        Math.max(0, 1 - d / (this.v.zoom * (f.k === 'quake' ? 3 : 1))) * (f.k === 'quake' ? 1.1 : 0.3),
+      );
+    }
     if (f.k === 'boom') {
       const d = Math.hypot(f.x - this.v.target.x, f.y - this.v.target.z);
       this.shake = Math.max(this.shake, Math.max(0, 1 - d / this.v.zoom) * 0.35);
@@ -177,25 +225,9 @@ export class Life {
 
   /** Rebuilds wildlife when forests, roads or ports change. */
   private populate() {
-    this.deer = [];
     const water: number[] = [];
     let ports = 0;
     for (const b of S.buildings.values()) if (b.type === 'port' && b.on) ports++;
-    // Deer only live far from roads: felling the forest really makes them vanish.
-    for (let k = 0; k < 2600 && this.deer.length < 80; k++) {
-      const i = (h1(k + 17) * MAP * MAP) | 0,
-        x = cx(i),
-        y = cy(i);
-      if (!S.tree[i] || S.h[i] < WATER) continue;
-      let calm = true;
-      for (let b = -4; b <= 4 && calm; b += 2)
-        for (let a = -4; a <= 4; a += 2)
-          if (inMap(x + a, y + b) && (S.road[idx(x + a, y + b)] || S.at[idx(x + a, y + b)])) {
-            calm = false;
-            break;
-          }
-      if (calm) this.deer.push([x + 0.5, y + 0.5]);
-    }
     for (let i = 0; i < MAP * MAP; i += 3) if (S.h[i] < WATER) water.push(i);
     const want = water.length ? Math.min(30, 8 + Math.round(water.length / 90)) : 0,
       cargo = Math.min(10, ports * 2);
@@ -227,27 +259,8 @@ export class Life {
       this.populate();
     }
     // Wildlife
+    this.wildlife(sec, dt, near);
     let n = 0;
-    if (near)
-      this.deer.forEach(([x, z], i) => {
-        const t = sec * 0.05 + i * 9,
-          a = Math.sin(t) * 1.2 + Math.sin(t * 2.3) * 0.5,
-          b = Math.cos(t * 0.8) * 1.2,
-          X = x + a,
-          Y = z + b,
-          go = Math.cos(t * 7) > 0;
-        if (!inMap(Math.floor(X), Math.floor(Y)) || S.h[idx(Math.floor(X), Math.floor(Y))] < WATER) return;
-        this.put(
-          'deer',
-          n++,
-          X,
-          this.v.yAt(X, Y) + (go ? Math.abs(Math.sin(sec * 7 + i)) * 0.012 : 0),
-          Y,
-          Math.atan2(Math.cos(t) * 1.2 + Math.cos(t * 2.3) * 1.15, -Math.sin(t * 0.8) * 0.96),
-          0.9 + h1(i) * 0.4,
-        );
-      });
-    this.done('deer', n);
     n = 0;
     if (S.weather.kind !== 'storm' && night < 0.7)
       for (let f = 0; f < 7; f++) {
@@ -346,21 +359,17 @@ export class Life {
     this.done('liner', n);
     // Building sites
     n = 0;
-    for (const [id, t] of S.fresh) {
-      const b = S.buildings.get(id);
-      if (!b || sec - t > 26 || n >= 60) {
-        S.fresh.delete(id);
-        continue;
-      }
-      if (b.type === 'park') continue;
+    for (const b of S.buildings.values()) {
+      if (b.st !== 1 || n >= 60) continue;
       const k = BUILDINGS[b.type].size;
+      if (k === 1 && b.lv < 2) continue; // houses are built by hand
       this.put(
         'crane',
         n++,
         b.x + k - 0.08,
         this.v.yBase(b.x, b.y, k),
         b.y + 0.08,
-        Math.sin(sec * 0.35 + id) * 1.6 + id,
+        Math.sin(sec * 0.35 + b.id) * 1.6 + b.id,
         0.55 + b.f * 0.11 + k * 0.2,
       );
     }
@@ -368,6 +377,121 @@ export class Life {
     this.units(sec);
     this.effects(sec);
     this.shake *= 0.9;
+  }
+  /** Follows a moving thing smoothly between two messages of the server. */
+  private track(key: string, x: number, z: number, sec: number, dt: number, speed: number) {
+    let t = this.tracks.get(key);
+    if (!t || Math.hypot(t.x - x, t.z - z) > 14) {
+      t = { x, z, a: h1(x + z) * 6, up: 0, seen: sec };
+      this.tracks.set(key, t);
+    }
+    const dx = x - t.x,
+      dz = z - t.z,
+      d = Math.hypot(dx, dz),
+      f = Math.min(1, dt * speed);
+    if (d > 0.03) {
+      const da = Math.atan2(dx, dz) - t.a;
+      t.a += Math.atan2(Math.sin(da), Math.cos(da)) * Math.min(1, dt * 5);
+    }
+    t.x += dx * f;
+    t.z += dz * f;
+    t.seen = sec;
+    return t;
+  }
+  /** Herds and rescue teams, at the very place where the simulation puts them. */
+  private wildlife(sec: number, dt: number, near: boolean) {
+    const n: Record<string, number> = {
+        rabbit: 0,
+        deer: 0,
+        boar: 0,
+        fox: 0,
+        wolf: 0,
+        bear: 0,
+        truck: 0,
+        ambulance: 0,
+        plow: 0,
+        plane: 0,
+        wreck: 0,
+        cone: 0,
+      },
+      Z = this.v.zoom,
+      big = Math.max(1, Math.min(1.8, Z / 16));
+    for (const h of S.wild.herds) {
+      const t = this.track(`h${h.i}`, h.x, h.y, sec, dt, 0.7);
+      if (!near || Math.abs(t.x - this.v.target.x) + Math.abs(t.z - this.v.target.z) > Z * 1.8) continue;
+      for (let i = 0; i < h.n; i++) {
+        const r = 0.25 + Math.sqrt(i) * 0.34,
+          a = i * 2.4 + h.i,
+          roam = sec * 0.12 + i * 5 + h.i,
+          x = t.x + Math.sin(a) * r + Math.sin(roam) * 0.3,
+          z = t.z + Math.cos(a) * r + Math.cos(roam * 0.8) * 0.3,
+          C = Math.floor(x),
+          D = Math.floor(z);
+        if (!inMap(C, D) || S.h[idx(C, D)] < WATER || S.at[idx(C, D)]) continue;
+        const go = Math.cos(roam * 3) > 0,
+          hop = h.k === 'rabbit' ? 0.05 : 0.012;
+        this.put(
+          h.k,
+          n[h.k]++,
+          x,
+          this.v.yAt(x, z) + (go ? Math.abs(Math.sin(sec * 7 + i)) * hop : 0),
+          z,
+          go ? Math.atan2(Math.cos(roam), -Math.sin(roam * 0.8)) : t.a + h1(a),
+          (0.85 + h1(a + 3) * 0.35) * big,
+        );
+      }
+    }
+    for (const c of S.wild.crews) {
+      const t = this.track(`c${c.i}`, c.x, c.y, sec, dt, c.k === 'plane' ? 1.6 : 2.4),
+        fly = c.k === 'plane';
+      if (fly) t.up += ((c.b ? 2.6 : 4.2) - t.up) * dt;
+      this.put(
+        c.k,
+        n[c.k]++,
+        t.x,
+        Math.max(this.v.yAt(t.x, t.z), SEA) + 0.04 + t.up,
+        t.z,
+        t.a,
+        fly ? 1.25 : big,
+        undefined,
+        0,
+        fly ? Math.sin(sec * 0.9 + c.i) * 0.12 : 0,
+      );
+    }
+    for (const i of S.wild.wrecks) {
+      const x = cx(i) + 0.4,
+        z = cy(i) + 0.45,
+        y = this.v.yAt(x, z) + 0.03;
+      this.put('wreck', n.wreck++, x, y, z, h1(i) * 6, big, `hsl(${(h1(i + 1) * 360) | 0} 45% 45%)`);
+      for (const [a, b] of [
+        [-0.3, -0.32],
+        [0.42, -0.3],
+        [-0.3, 0.4],
+        [0.42, 0.4],
+      ])
+        this.put('cone', n.cone++, x + a, y, z + b, 0, big);
+    }
+    for (const k in n) this.done(k, n[k]);
+    if (this.tracks.size > 400) for (const [k, t] of this.tracks) if (sec - t.seen > 5) this.tracks.delete(k);
+  }
+  /** Dark smoke above every fire. */
+  soot(fires: [number, number, number, number][], sec: number) {
+    let n = 0;
+    const each = fires.length > 200 ? 2 : 4;
+    for (let i = 0; i < fires.length && n < 890; i += fires.length > 400 ? 2 : 1) {
+      const [x, y, z, s] = fires[i];
+      for (let j = 0; j < each; j++) {
+        const f = (sec * 0.22 + j / each + h1(i)) % 1;
+        this.m4.compose(
+          this.p.set(x + f * (0.7 + S.weather.wind * 2), y + 0.3 * s + f * 2.4, z + f * 0.5),
+          this.q.identity(),
+          this.s.setScalar((0.35 + f * 1.9) * (1 - f * 0.55)),
+        );
+        this.dark.setMatrixAt(n++, this.m4);
+      }
+    }
+    this.dark.count = this.v.below ? 0 : n;
+    this.dark.instanceMatrix.needsUpdate = true;
   }
   private units(sec: number) {
     const n: Record<string, number> = { inf: 0, tank: 0, art: 0, air: 0, ship: 0, sub: 0 },
@@ -400,9 +524,10 @@ export class Life {
     let nb = 0,
       nd = 0,
       np = 0,
-      nl = 0;
+      nl = 0,
+      nw = 0;
     const P = this.lines.geometry.attributes.position as T.BufferAttribute;
-    this.fx = this.fx.filter((f) => sec - f.t < (f.k === 'shot' ? 0.5 : 4));
+    this.fx = this.fx.filter((f) => sec - f.t < (f.k === 'shot' || f.k === 'bolt' ? 0.5 : 4));
     for (const f of this.fx) {
       const t = sec - f.t;
       if (t < 0) continue;
@@ -420,7 +545,41 @@ export class Life {
         P.setXYZ(nl++, b[0], b[1], b[2]);
         continue;
       }
-      if (t < 0.45 && nb < 80) {
+      if (f.k === 'bolt') {
+        // Broken line from the clouds, redrawn a few times: that is what makes it flash.
+        const w = Math.floor(t * 14);
+        let X = f.x + 0.5 + (h1(w) - 0.5) * 2,
+          Z = f.z + 0.5;
+        for (let i = 7; i > 0 && nl < 198; i--) {
+          const X2 = i === 1 ? f.x + 0.5 : X + (h1(i * 3 + w) - 0.5) * 0.9,
+            Z2 = i === 1 ? f.z + 0.5 : Z + (h1(i * 5 + w) - 0.5) * 0.9;
+          P.setXYZ(nl++, X, f.y + i * 1.3, Z);
+          P.setXYZ(nl++, X2, f.y + (i - 1) * 1.3, Z2);
+          X = X2;
+          Z = Z2;
+        }
+        continue;
+      }
+      if (f.k === 'drop') {
+        // Tons of water let go in one curtain.
+        for (let i = 0; i < 40 && nw < 400; i++) {
+          const q = t * 1.5 - i * 0.02;
+          if (q < 0 || q > 1.1) continue;
+          this.m4.compose(
+            this.p.set(
+              f.x + (h1(i) - 0.5) * 2.4 + 0.5,
+              f.y + 3.4 * (1 - q * q * 0.85),
+              f.z + (h1(i * 3) - 0.5) * 2.4 + 0.5,
+            ),
+            this.q.identity(),
+            this.s.set(0.7, 2.4, 0.7),
+          );
+          this.rainfall.setMatrixAt(nw++, this.m4);
+        }
+        continue;
+      }
+      const dusty = f.k === 'collapse' || f.k === 'quake' || f.k === 'crash';
+      if (!dusty && t < 0.45 && nb < 80) {
         this.m4.compose(
           this.p.set(f.x, f.y + t * 0.6, f.z),
           this.q.identity(),
@@ -458,6 +617,8 @@ export class Life {
     this.blast.count = nb;
     this.bits.count = nd;
     this.puff.count = np;
+    this.rainfall.count = nw;
+    if (nw) this.rainfall.instanceMatrix.needsUpdate = true;
     if (nb) {
       this.blast.instanceMatrix.needsUpdate = true;
       if (this.blast.instanceColor) this.blast.instanceColor.needsUpdate = true;

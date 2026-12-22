@@ -1,5 +1,6 @@
 /** Building library: procedural geometries, one per type, level and variant. */
 import * as T from 'three';
+import { moving, place, site } from './places.ts';
 
 type C = string | number;
 const col = new T.Color();
@@ -778,8 +779,12 @@ export function model(type: string, lv: number, v: number): T.BufferGeometry {
         .cyl(-0.12, 0.18, -0.05, 0.03, 0.03, 0.1, '#8a8a80', 6)
         .cyl(0.14, 0.18, -0.1, 0.03, 0.03, 0.1, '#8a8a80', 6);
       break;
+    case 'site':
+      site(k, lv);
+      break;
     default:
-      base(k, 0.9, '#ff00ff');
+      // Unknown types show in pink: easier to notice than an empty plot.
+      if (!place(k, type)) base(k, 0.9, '#ff00ff');
   }
   return k.build();
 }
@@ -898,6 +903,7 @@ export function walker() {
 /** Units, animals, boats and planes: the front faces +z. */
 export function gear(k: string) {
   const q = new Kit();
+  if (moving(q, k)) return q.build();
   switch (k) {
     case 'inf':
       for (const [x, z] of [
@@ -976,9 +982,9 @@ export function gear(k: string) {
         .box(0, 0.075, -0.2, 0.08, 0.03, 0.1, '#ffffff');
       break;
     case 'deer':
-      q.box(0, 0.1, 0, 0.055, 0.06, 0.15, '#a9713f')
-        .box(0, 0.14, 0.09, 0.03, 0.08, 0.035, '#a9713f')
-        .box(0, 0.2, 0.115, 0.032, 0.035, 0.06, '#b9824e')
+      q.box(0, 0.1, 0, 0.055, 0.06, 0.15, '#94704c')
+        .box(0, 0.14, 0.09, 0.03, 0.08, 0.035, '#94704c')
+        .box(0, 0.2, 0.115, 0.032, 0.035, 0.06, '#a5815c')
         .box(0, 0.12, -0.08, 0.025, 0.03, 0.012, '#f3e6d2');
       for (const [x, z] of [
         [-0.018, 0.055],

@@ -7,8 +7,10 @@ import {
   DAYS_PER_YEAR,
   EDU,
   FAITHS,
+  FUNDS,
   HOBBIES,
   MAX_PROMISES,
+  MODES,
   type PersonLine,
   POLICIES,
   PROMISES,
@@ -21,6 +23,7 @@ import { useState } from 'preact/hooks';
 import {
   closeInfo,
   cmd,
+  isGod,
   logout,
   myCity,
   notify,
@@ -35,7 +38,10 @@ import {
 } from '../state.ts';
 import type { View } from '../view/view.ts';
 import { Bar, Chart, eur, nf, plural, Sec, Sheet, Switch, short } from './bits.tsx';
+import { Desk, Economy, Treaties } from './desk.tsx';
+import { Me } from './home.tsx';
 import { Chroniques, Defense, Exil, Habits, Recherche, Talk, Urbanisme } from './power.tsx';
+import { WorldPanel } from './world.tsx';
 
 const dateOf = (day: number) => {
   const c = calendar(day * TICKS_PER_DAY);
@@ -46,6 +52,7 @@ const LAYERS: [string, string][] = [
   ['territory', 'Territoires'],
   ['underground', 'Sous-sol'],
   ['value', 'Attractivité'],
+  ['price', 'Prix du terrain'],
   ['pollution', 'Pollution'],
   ['danger', 'Insécurité'],
   ['traffic', 'Trafic'],
@@ -76,6 +83,8 @@ export const Layers = () => (
 const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
 export const net = (c: CityDTO) => sum(c.income) - sum(c.expense);
 const close = () => setPanel(S.panel);
+/** Observers and gods have no life in town: neither job nor candidacy. */
+const living = () => S.me?.mode === 'mayor' || S.me?.mode === 'citizen';
 
 function Ville({ c }: { c: CityDTO }) {
   const [m, setM] = useState<'pop' | 'money' | 'trust' | 'mood' | 'crime'>('pop'),
@@ -365,7 +374,7 @@ function Politique({ c }: { c: CityDTO }) {
           {left > 1 ? 'jours' : 'jour'} avant l’élection{S.ms ? '' : ' (temps figé)'}
         </span>
       </div>
-      {S.me && S.me.city < 0 && <Exil c={c} />}
+      {S.me && S.me.city < 0 && living() && <Exil c={c} />}
       <Sec t="Confiance des habitants">
         <Bar label={`Envers ${c.mayor}`} v={c.trust} />
         {S.me && <Bar label="Votre réputation personnelle" v={S.me.reputation} />}
@@ -409,7 +418,7 @@ function Politique({ c }: { c: CityDTO }) {
           </div>
         </Sec>
       )}
-      {(own || c.election.campaign) && (
+      {(own || (c.election.campaign && living())) && (
         <Sec t={own ? 'Votre programme' : 'Se présenter ici'}>
           <Program
             key={`${c.id}${me ? 1 : 0}`}
@@ -425,7 +434,7 @@ function Politique({ c }: { c: CityDTO }) {
           />
         </Sec>
       )}
-      {!own && S.me && S.me.city < 0 && !c.election.campaign && (
+      {!own && S.me && S.me.city < 0 && living() && !c.election.campaign && (
         <Sec t="Brusquer le calendrier">
           <p class="muted">
             Les candidatures ouvrent dix jours avant l’élection. Si la population est mécontente et vous connaît bien,
@@ -566,6 +575,7 @@ function Region({ view }: { view: View }) {
           {S.layerId === 'territory' ? 'Masquer les territoires' : 'Afficher les territoires'}
         </button>
       </Sec>
+      <Treaties />
       <Sec t="Marchés et appels d’offres">
         {!S.contracts.length && <p class="muted">Aucun marché ouvert pour l’instant.</p>}
         {S.contracts.map((k) => {
@@ -901,6 +911,14 @@ export function Panels({ view }: { view: View }) {
       return <Journal view={view} />;
     case 'settings':
       return <Reglages />;
+    case 'desk':
+      return <Desk c={myCity() ?? c} view={view} />;
+    case 'economy':
+      return <Economy c={c} />;
+    case 'me':
+      return <Me />;
+    case 'world':
+      return <WorldPanel />;
   }
   return null;
 }
@@ -920,6 +938,63 @@ const NEED: Record<string, string> = {
     con: 'Rigueur',
     cha: 'Charisme',
   };
+/** Options of one public building: way of working, daily budget, closure. Editable by its mayor or a god. */
+function Tune({ b }: { b: NonNullable<typeof S.building> }) {
+  if (!b.tunable) return null;
+  const own = myCity()?.id === b.city || isGod(),
+    modes = MODES[b.type];
+  if (!own) return modes ? <p class="muted">Fonctionnement : {modes[b.mode]?.name.toLowerCase()}.</p> : null;
+  return (
+    <>
+      {modes && (
+        <Sec t="Fonctionnement">
+          <div class="cards one">
+            {modes.map((m, i) => (
+              <button
+                type="button"
+                key={m.name}
+                class={`card ${b.mode === i ? 'on' : ''}`}
+                aria-pressed={b.mode === i}
+                onClick={() => tune(b.id, { mode: i })}
+              >
+                <b>{m.name}</b>
+                <small>{m.desc}</small>
+              </button>
+            ))}
+          </div>
+        </Sec>
+      )}
+      <Sec t={`Moyens (${eur(b.upkeep)} par jour)`}>
+        <div class="chips">
+          {FUNDS.map((f, i) => (
+            <button
+              type="button"
+              key={f.name}
+              class={b.fund === i ? 'on' : ''}
+              aria-pressed={b.fund === i}
+              onClick={() => tune(b.id, { fund: i as 0 | 1 | 2 })}
+            >
+              {f.name}
+            </button>
+          ))}
+        </div>
+        {b.type !== 'hall' && (
+          <Switch
+            label="Ouvert"
+            desc="Fermé, il ne coûte presque rien, et ses employés cherchent ailleurs"
+            on={!b.shut}
+            set={(v) => tune(b.id, { shut: !v })}
+          />
+        )}
+      </Sec>
+    </>
+  );
+}
+/** The sheet is not live: ask for it again once the server has applied the change. */
+const tune = (id: number, o: { mode?: number; fund?: 0 | 1 | 2; shut?: boolean }) => {
+  cmd({ k: 'tune', id, ...o });
+  openBuilding(id);
+};
 export function Info({ view }: { view: View }) {
   const a = S.agent,
     b = S.building,
@@ -943,6 +1018,16 @@ export function Info({ view }: { view: View }) {
     return (
       <Sheet title={a.name} sub={`${a.age} ans, ${a.job}, ${S.cities[a.city]?.name}`} onClose={closeInfo}>
         <blockquote>{a.thought}</blockquote>
+        <p class="tags">
+          <span>{a.klass}</span>
+          {a.temper.map((t) => (
+            <span key={t}>{t}</span>
+          ))}
+          {a.shift && <span>{a.shift}</span>}
+          {a.crook && <span>{a.crook}</span>}
+          {a.way && <span>{a.way}</span>}
+          {a.addict > 20 && <span>dépendant</span>}
+        </p>
         <p class="now">
           <b>{ACTS[a.act] ?? a.act}</b>, {a.place.toLowerCase()}
         </p>
@@ -964,6 +1049,18 @@ export function Info({ view }: { view: View }) {
           )}
         </div>
         <Talk key={a.id} a={a} />
+        <Sec t="Son histoire">
+          <p>{a.origin}</p>
+          {a.goal && <Bar label={`Son projet : ${a.goal}`} v={a.goalPct} />}
+          <ul class="list">
+            {a.story.map(([d, t], i) => (
+              <li key={i}>
+                <b>{t}</b>
+                <small>{dateOf(d)}</small>
+              </li>
+            ))}
+          </ul>
+        </Sec>
         <Sec t="Pourquoi ce choix ?">
           {a.why.map(([k, v], i) => (
             <Bar key={k + i} label={ACTS[k]} v={v} max={Math.max(...a.why.map((x) => x[1]), 1)} note={String(v)} />
@@ -992,6 +1089,10 @@ export function Info({ view }: { view: View }) {
             <div>
               <dt>Salaire</dt>
               <dd>{a.wage ? `${eur(a.wage)} par jour` : 'aucun'}</dd>
+            </div>
+            <div>
+              <dt>Logement</dt>
+              <dd>{a.owns ? 'propriétaire' : a.rent ? `${eur(a.rent)} de loyer par jour` : 'aucun loyer'}</dd>
             </div>
             <div>
               <dt>Études</dt>
@@ -1025,6 +1126,12 @@ export function Info({ view }: { view: View }) {
               <div>
                 <dt>Vote prévu</dt>
                 <dd>{a.vote}</dd>
+              </div>
+            )}
+            {a.ballot && (
+              <div>
+                <dt>Dernier vote</dt>
+                <dd>{a.ballot}</dd>
               </div>
             )}
           </dl>
@@ -1079,6 +1186,15 @@ export function Info({ view }: { view: View }) {
     return (
       <Sheet title={b.name} sub={S.cities[b.city]?.name} onClose={closeInfo}>
         <p class={`state ${b.on ? '' : 'off'}`}>{b.on ? 'En service' : b.why || 'Hors service'}</p>
+        {b.output && <p>{b.output}</p>}
+        {(b.grade || b.price > 0) && (
+          <p class="tags">
+            {b.grade && <span>{b.grade}</span>}
+            {b.rent > 0 && <span>Loyer : {eur(b.rent)} par jour</span>}
+            {b.price > 0 && <span>Valeur : {eur(b.price)}</span>}
+          </p>
+        )}
+        <Tune b={b} />
         <Bar label="Attractivité du quartier" v={b.value} />
         <Bar label="Pollution" v={b.pollution} bad />
         {b.owner && (

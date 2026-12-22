@@ -3,22 +3,95 @@ on:
   push: { branches: [main] }
   pull_request:
 permissions: { contents: read }
+# A newer push makes the previous run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  verifier:
+  quality:
+    name: Lint and types
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
+  unit:
+    name: Tests (${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix: { shard: [1, 2, 3] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test -- --shard=${{ matrix.shard }}/3
+  simulation:
+    # Years of city life on several seeds: catches collapses that no unit test sees.
+    name: Simulation (seed ${{ matrix.seed }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix: { seed: [3, 7, 42] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run sim -- --years 5 --every 5 --seed ${{ matrix.seed }} --check
+  browser:
+    name: Browser (${{ matrix.run }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { run: desktop, cmd: npm run e2e -- bureau }
+          - { run: mobile, cmd: npm run e2e -- mobile }
+          - { run: gestures, cmd: npm run gestes }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm i --no-save --no-audit --no-fund playwright@1.63.0
+      - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run build
+      - run: ${{ matrix.cmd }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-${{ matrix.run }}
+          path: screenshots
+          retention-days: 7
+          if-no-files-found: ignore
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
       - run: docker build -t mandat .
-      - name: Le conteneur répond et sauvegarde
+      - name: The container answers, stops cleanly and saves
         run: |
           docker run -d --name essai -p 8080:8080 mandat
           for i in $(seq 30); do curl -fs localhost:8080/healthz && break || sleep 1; done
           docker exec essai mandat status
-          docker stop -t 20 essai && docker logs essai | grep sauvegardé
+          docker stop -t 20 essai
+          docker logs essai | grep sauvegardé
+  ready:
+    # Single check to require before a merge.
+    name: Ready
+    if: always()
+    needs: [quality, unit, simulation, browser, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "false"

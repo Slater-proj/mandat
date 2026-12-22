@@ -1,9 +1,18 @@
-import { type BType, BUILDINGS, COST, calendar, TICKS_PER_DAY } from '@mandat/shared';
+import {
+  type BType,
+  BUILDINGS,
+  COST,
+  calendar,
+  type PlayMode,
+  POWERS,
+  type Power,
+  TICKS_PER_DAY,
+} from '@mandat/shared';
 import * as I from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import {
   cmd,
-  login,
+  isGod,
   myCity,
   notify,
   openAgent,
@@ -19,6 +28,7 @@ import {
 } from '../state.ts';
 import type { View } from '../view/view.ts';
 import { eur, nf, plural, short } from './bits.tsx';
+import { Login } from './lobby.tsx';
 import { dayNow, Info, Layers, NewsList, net, Panels } from './panels.tsx';
 import { LapseBar } from './power.tsx';
 
@@ -57,13 +67,53 @@ const BICO: Record<string, Ico> = {
   navy: I.Ship,
   sam: I.Radar,
   bunker: I.ArrowDownToLine,
+  farm: I.Wheat,
+  vfarm: I.Sprout,
+  lumber: I.Axe,
+  quarry: I.Mountain,
+  depot: I.Warehouse,
+  market: I.ShoppingBasket,
+  dump: I.Trash2,
+  recycler: I.Recycle,
+  hospital: I.Hospital,
+  courthouse: I.Gavel,
+  rescue: I.Helicopter,
+  reserve: I.PawPrint,
 };
-const CATS: {
+const PICO: Record<Power, Ico> = {
+  forest: I.Trees,
+  herd: I.PawPrint,
+  fire: I.Flame,
+  quake: I.Activity,
+  bolt: I.Zap,
+  flood: I.Waves,
+  calm: I.Heart,
+  gold: I.Coins,
+  joy: I.PartyPopper,
+  sun: I.Sun,
+  rain: I.CloudRain,
+  snow: I.Snowflake,
+  storm: I.CloudLightning,
+};
+interface Cat {
   id: string;
   name: string;
   icon: Ico;
   tools: { t: Tool; name: string; icon: Ico; cost: string; desc: string }[];
-}[] = [
+}
+const MIRACLES: Cat = {
+  id: 'powers',
+  name: 'Pouvoirs',
+  icon: I.Sparkles,
+  tools: (Object.keys(POWERS) as Power[]).map((k) => ({
+    t: { k: 'power', type: k },
+    name: POWERS[k].name,
+    icon: PICO[k],
+    cost: 'sans limite',
+    desc: `${POWERS[k].desc}. Touchez la carte pour agir.`,
+  })),
+};
+const CATS: Cat[] = [
   {
     id: 'routes',
     name: 'Routes',
@@ -229,63 +279,6 @@ const CATS: {
 ];
 const same = (a: Tool | null, b: Tool) => JSON.stringify(a) === JSON.stringify(b);
 
-function Login() {
-  const [n, setN] = useState(sessionStorage.getItem('mandat.name') ?? ''),
-    [p, setP] = useState(''),
-    [c, setC] = useState(''),
-    busy = S.status === 'login';
-  return (
-    <main class="login">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          login(n.trim(), p, c.trim() || undefined);
-        }}
-      >
-        <div class="plaque xl">
-          <span>MANDAT</span>
-        </div>
-        <p class="pitch">Une ville qui vit, vote et complote, même sans vous.</p>
-        <label>
-          Votre nom
-          <input
-            required
-            minLength={2}
-            maxLength={24}
-            autocomplete="username"
-            value={n}
-            onInput={(e) => setN(e.currentTarget.value)}
-          />
-        </label>
-        <label>
-          Mot de passe
-          <input
-            required
-            type="password"
-            minLength={4}
-            maxLength={72}
-            autocomplete="current-password"
-            value={p}
-            onInput={(e) => setP(e.currentTarget.value)}
-          />
-        </label>
-        <label>
-          Nom de votre ville<small>Utile seulement à la première visite</small>
-          <input maxLength={24} placeholder="Nouvelle-Aube" value={c} onInput={(e) => setC(e.currentTarget.value)} />
-        </label>
-        {S.error && (
-          <p class="err" role="alert">
-            {S.error}
-          </p>
-        )}
-        <button type="submit" class="btn" disabled={busy}>
-          {busy ? 'Connexion…' : 'Entrer en mairie'}
-        </button>
-        <small class="muted">Un nom inconnu crée un compte sur ce serveur.</small>
-      </form>
-    </main>
-  );
-}
 function Top({ view }: { view: View }) {
   const c = seenCity()!,
     cal = calendar(S.tick),
@@ -371,24 +364,35 @@ function Top({ view }: { view: View }) {
     </header>
   );
 }
-const NAV: [PanelId, string, Ico][] = [
-  ['city', 'Ville', I.Building2],
-  ['politics', 'Politique', I.Vote],
-  ['laws', 'Lois', I.Scale],
-  ['region', 'Région', I.Map],
-  ['defense', 'Défense', I.Swords],
-  ['citizens', 'Habitants', I.Users],
-  ['shadow', 'Ombre', I.VenetianMask],
-  ['news', 'Journal', I.Newspaper],
-  ['settings', 'Réglages', I.Settings],
+const ALL: PlayMode[] = ['mayor', 'citizen', 'watch', 'god'],
+  LIFE: PlayMode[] = ['mayor', 'citizen'],
+  MAYOR: PlayMode[] = ['mayor'];
+/** Panels, and the kinds of players who need them. */
+const NAV: [PanelId, string, Ico, PlayMode[]][] = [
+  ['desk', 'Bureau', I.Inbox, MAYOR],
+  ['city', 'Ville', I.Building2, ALL],
+  ['me', 'Ma vie', I.House, ALL],
+  ['politics', 'Politique', I.Vote, ALL],
+  ['laws', 'Lois', I.Scale, ALL],
+  ['economy', 'Économie', I.ChartPie, ALL],
+  ['region', 'Région', I.Map, ALL],
+  ['defense', 'Défense', I.Swords, MAYOR],
+  ['citizens', 'Habitants', I.Users, ALL],
+  ['shadow', 'Ombre', I.VenetianMask, LIFE],
+  ['news', 'Journal', I.Newspaper, ALL],
+  ['world', 'Monde', I.Globe, ALL],
+  ['settings', 'Réglages', I.Settings, ALL],
 ];
 function Nav() {
   const c = myCity(),
+    // A mayor without a town sees what a citizen sees.
+    mode: PlayMode = c ? 'mayor' : S.me?.mode === 'mayor' ? 'citizen' : (S.me?.mode ?? 'watch'),
+    files = c?.mine?.files.length ?? 0,
     alert = c?.election.campaign,
     war = S.wars.some((w) => w.a === c?.id || w.b === c?.id);
   return (
     <nav class="nav">
-      {NAV.map(([k, l, Ic]) => (
+      {NAV.filter((n) => n[3].includes(mode)).map(([k, l, Ic]) => (
         <button
           type="button"
           key={k}
@@ -399,6 +403,7 @@ function Nav() {
           <Ic size={21} />
           <span>{l}</span>
           {((k === 'politics' && alert) || (k === 'defense' && war)) && <i />}
+          {k === 'desk' && files > 0 && <i class="num">{files}</i>}
         </button>
       ))}
       <LayerButton />
@@ -435,11 +440,18 @@ function LayerButton() {
     </>
   );
 }
+const HOW = {
+  '': 'Le chantier démarre tout de suite',
+  plan: 'La ville épargne chaque jour et lance le chantier quand la somme est réunie.',
+  rig: 'Le marché est payé trop cher : la différence finit dans votre caisse noire. Chaque facture est une preuve.',
+};
 function Build() {
   const [cat, setCat] = useState(''),
-    c = CATS.find((x) => x.id === cat),
+    god = isGod(),
+    cats = god ? [MIRACLES, ...CATS] : CATS,
+    c = cats.find((x) => x.id === cat),
     cur = c?.tools.find((t) => same(S.tool, t.t));
-  if (!myCity()) return null;
+  if (!myCity() && !god) return null;
   return (
     <div class="build">
       {c && (
@@ -453,6 +465,32 @@ function Build() {
               'Choisissez un outil.'
             )}
           </p>
+          {S.tool?.k === 'build' && !god && (
+            <div class="how chips">
+              {(
+                [
+                  ['', 'Payer comptant'],
+                  ['plan', 'Projet'],
+                  ['rig', 'Surfacturer'],
+                ] as const
+              ).map(([k, l]) => (
+                <button
+                  type="button"
+                  key={k}
+                  class={S.deal === k ? 'on' : ''}
+                  aria-pressed={S.deal === k}
+                  title={HOW[k]}
+                  onClick={() => {
+                    S.deal = k;
+                    notify();
+                  }}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+          )}
+          {S.tool?.k === 'build' && !god && S.deal && <p>{HOW[S.deal]}</p>}
           <div>
             {c.tools.map((t) => (
               <button
@@ -471,7 +509,7 @@ function Build() {
         </div>
       )}
       <div class="cats">
-        {CATS.map((x) => (
+        {cats.map((x) => (
           <button
             type="button"
             key={x.id}
@@ -701,11 +739,14 @@ export function App({ view }: { view: View }) {
           Quitter l’outil
         </button>
       )}
-      {!c && !S.lapse && !S.panel && !S.agent && !S.building && (
+      {!c && S.me?.mode === 'mayor' && !S.lapse && !S.panel && !S.agent && !S.building && (
         <p class="ousted">
           Vous n’êtes plus aux affaires.{' '}
           <button type="button" class="link" onClick={() => setPanel('politics')}>
             Préparer mon retour
+          </button>{' '}
+          <button type="button" class="link" onClick={() => setPanel('me')}>
+            Ma vie
           </button>
         </p>
       )}

@@ -1,6 +1,8 @@
-/** Real gestures: drag with the mouse, place with a finger, inspect with a click. Usage: URL=http://localhost:8080 node scripts/gestes.mjs */
-import { execSync } from 'node:child_process';
+/** Real gestures: drag with the mouse, place with a finger, inspect with a click. Usage: npm run build, then npm run gestes. Starts its own server, unless URL points to a fresh one. */
+import { execSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import os from 'node:os';
 import path from 'node:path';
 
 const req = createRequire(import.meta.url);
@@ -10,10 +12,34 @@ try {
 } catch {
   pw = req(path.join(execSync('npm root -g', { encoding: 'utf8' }).trim(), 'playwright'));
 }
+/** Private server on a new world, removed at the end. */
+const own = !process.env.URL,
+  port = 19080 + Math.floor(Math.random() * 900),
+  data = own ? fs.mkdtempSync(path.join(os.tmpdir(), 'mandat-')) : '';
+if (own) {
+  const srv = spawn('node', ['packages/server/dist/index.js'], {
+    env: { ...process.env, PORT: String(port), DATA_DIR: data, SEED: '42' },
+    stdio: 'ignore',
+  });
+  process.on('exit', () => {
+    srv.kill('SIGKILL');
+    fs.rmSync(data, { recursive: true, force: true });
+  });
+  for (let i = 0; i < 100; i++) {
+    if (
+      await fetch(`http://localhost:${port}/healthz`).then(
+        (r) => r.ok,
+        () => false,
+      )
+    )
+      break;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
 const b = await pw.chromium.launch({
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   }),
-  url = process.env.URL ?? 'http://localhost:8080',
+  url = process.env.URL ?? `http://localhost:${port}`,
   name = `T${Date.now() % 1e8}`;
 const ok = (c, m) => {
   console.log(c ? '  ok' : '  ÉCHEC', m);

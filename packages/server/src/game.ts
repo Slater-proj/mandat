@@ -216,6 +216,10 @@ export class Game {
         'study',
         'shelter',
         'work',
+        'deal',
+        'hunt',
+        'forage',
+        'wander',
       ];
     for (const a of w.agents.values()) {
       const k = show.indexOf(a.act);
@@ -558,6 +562,8 @@ export class Game {
       if (mode === 'mayor') {
         free.player = p.id;
         free.mayorName = p.name;
+        // A person wants to see the files that matter; NPC mayors let developers build.
+        free.permits = 1;
         p.city = free.id;
         p.terms = Math.max(1, p.terms);
       }
@@ -580,7 +586,8 @@ export class Game {
       this.send(c, { t: 'error', msg: closed });
       return;
     }
-    let p = w.players.find((q) => q.name.toLowerCase() === m.name.toLowerCase());
+    let p = w.players.find((q) => q.name.toLowerCase() === m.name.toLowerCase()),
+      notice = '';
     if (p) {
       const h = await scrypt(m.pass, p.salt, 32);
       if (!timingSafeEqual(h, Buffer.from(p.hash, 'hex'))) {
@@ -620,8 +627,13 @@ export class Game {
       // The first player to arrive owns the world.
       p.admin = w.players.length === 1;
       p.fund = 900;
-      const e = this.enter(p, m.mode ?? 'mayor', m.cityName ?? '');
-      if (e) this.enter(p, 'citizen', '');
+      const want = m.mode ?? 'mayor';
+      notice = this.enter(p, want, m.cityName ?? '');
+      if (notice) {
+        this.enter(p, 'citizen', '');
+        notice += '. Vous commencez comme habitant.';
+      } else if (want === 'mayor' && p.mode !== 'mayor')
+        notice = 'Aucun terrain libre à fonder : vous commencez comme habitant, la mairie se gagne aux élections.';
       log(`Nouveau joueur : ${p.name}`);
     }
     const online = new Set([...this.clients].map((k) => k.player).filter((q) => q && q !== p)).size;
@@ -633,6 +645,7 @@ export class Game {
     this.fails.delete(c.ip);
     this.due = Math.min(this.due, performance.now() + this.msPerTick);
     this.welcome(c, this.report(p));
+    if (notice) this.send(c, { t: 'say', text: notice });
     log(`${p.name} se connecte`);
     this.sendOnline();
   }

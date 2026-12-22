@@ -1,6 +1,7 @@
 /** Isometric rendering: terrain, water, roads, buildings, traffic, day/night, weather, tools. */
 
 import {
+  ASH,
   type BType,
   BUILDINGS,
   type BuildingDTO,
@@ -16,11 +17,27 @@ import {
   WATER,
 } from '@mandat/shared';
 import * as T from 'three';
-import { closeInfo, cmd, myCity, now, on, openAgent, openBuilding, S, toast } from '../state.ts';
-import { construct, Raw } from './build.ts';
+import { closeInfo, cmd, isGod, myCity, now, on, openAgent, openBuilding, power, S, toast } from '../state.ts';
+import { construct, dress, Raw, scaffold } from './build.ts';
 import { grade } from './grade.ts';
 import { Life } from './life.ts';
-import { conifer, Finish, groundMat, leafy, post, uni, waterMat } from './look.ts';
+import {
+  bare,
+  bush,
+  conifer,
+  Finish,
+  flame,
+  groundMat,
+  leafy,
+  pine,
+  post,
+  reed,
+  rock,
+  slim,
+  specks,
+  uni,
+  waterMat,
+} from './look.ts';
 import { blades, bus, car, Kit, model, variants, walker } from './models.ts';
 
 const HS = 0.34,
@@ -28,6 +45,9 @@ const HS = 0.34,
   M1 = MAP + 1,
   N = MAP * MAP;
 const mobile = matchMedia('(pointer: coarse)').matches;
+/** Most fires drawn at once, and most plants of each undergrowth kind. */
+const FIRES = 700,
+  HERBS = 9000;
 const CH = 16,
   NC = Math.ceil(MAP / CH);
 const zoned = (t: string) => t === 'res' || t === 'com' || t === 'ind';
@@ -52,7 +72,7 @@ function lit(o: T.MeshLambertMaterialParameters = {}, tint = false, leaf = false
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float glow; attribute vec3 win; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; uniform float uTime;',
+        '#include <common>\nattribute float glow; attribute vec3 win; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; uniform float uTime, uCold;',
       )
       .replace(
         '#include <begin_vertex>',
@@ -63,6 +83,7 @@ function lit(o: T.MeshLambertMaterialParameters = {}, tint = false, leaf = false
         .replace('#include <color_vertex>', `#include <color_vertex>\n${PEOPLE_C}`)
         .replace('vL = position;', `vL = position;\n${PEOPLE}`);
     s.uniforms.uAwake = uni.awake;
+    s.uniforms.uCold = uni.cold;
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
@@ -82,14 +103,15 @@ const PEOPLE = `
 if (win.z < -0.5) {
   float hc = fract(dot(instanceColor.rgb, vec3(91.7, 47.3, 73.1))), k = floor(0.5 - win.z), go = step(1.008, length(instanceMatrix[1].xyz) / length(instanceMatrix[0].xyz));
   transformed.z += sin(uTime * 8.5 + hc * 60.0) * win.x * (win.y - position.y) * go; vWin = vec3(0.0);
-  if ((k == 5.0 && hc < 0.62) || (k == 7.0 && hc < 0.48) || (k == 6.0 && fract(hc * 7.0) < 0.72)) transformed = vec3(0.0, 0.1, 0.0);
+  if ((k == 5.0 && (hc < 0.62 || uCold > 0.5)) || (k == 7.0 && hc < 0.48) || (k == 6.0 && fract(hc * 7.0) < 0.72)) transformed = vec3(0.0, 0.1, 0.0);
 }
 #endif`;
 const PEOPLE_C = `
 #ifdef USE_INSTANCING_COLOR
 if (win.z < -0.5) {
   float hc = fract(dot(instanceColor.rgb, vec3(91.7, 47.3, 73.1))), a = fract(hc * 13.0), b = fract(hc * 29.0), k = floor(0.5 - win.z);
-  if (k == 1.0) vColor.rgb = a < 0.35 ? vec3(0.76, 0.50, 0.36) : a < 0.6 ? vec3(0.62, 0.36, 0.23) : a < 0.8 ? vec3(0.32, 0.16, 0.09) : vec3(0.82, 0.60, 0.46);
+  if (k == 1.0 && abs(win.x) > 0.0 && uCold > 0.5) vColor.rgb = color.rgb * instanceColor.rgb;
+  else if (k == 1.0) vColor.rgb = a < 0.35 ? vec3(0.76, 0.50, 0.36) : a < 0.6 ? vec3(0.62, 0.36, 0.23) : a < 0.8 ? vec3(0.32, 0.16, 0.09) : vec3(0.82, 0.60, 0.46);
   else if (k == 2.0 || k == 7.0) vColor.rgb = b < 0.35 ? vec3(0.045, 0.028, 0.02) : b < 0.6 ? vec3(0.13, 0.065, 0.03) : b < 0.75 ? vec3(0.42, 0.27, 0.10) : b < 0.86 ? vec3(0.40, 0.40, 0.40) : vec3(0.28, 0.09, 0.035);
   else if (k == 3.0) vColor.rgb = hc > 0.62 ? vec3(0.60, 0.38, 0.27) : a < 0.4 ? vec3(0.045, 0.075, 0.15) : a < 0.7 ? vec3(0.05, 0.05, 0.06) : vec3(0.34, 0.27, 0.18);
   else if (k == 6.0 || k == 8.0) vColor.rgb = color.rgb;
@@ -134,6 +156,135 @@ if (vWin.z > 0.5) {
 /** Foliage: leaf grain, snow on top. */
 const LEAF = `#include <color_fragment>
 { vec3 q = floor(vL * 46.0); float n = fract(sin(dot(q, vec3(12.99, 78.23, 37.7))) * 43758.5), nr = 1.0 - smoothstep(0.012, 0.05, fwidth(vL.x) + fwidth(vL.y) + fwidth(vL.z)); diffuseColor.rgb *= 1.0 + (n - 0.5) * 0.42 * nr; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), uSnow * smoothstep(0.1, 0.75, vN0.y) * 0.8); }`;
+/** Number of tree geometries: conifer, broadleaf, slim, pine, bush, bare. */
+const SHAPES = 6;
+interface Wood {
+  shape: number;
+  /** Loses its leaves in winter. */
+  fall: boolean;
+  size: number;
+  wide: number;
+  tall: number;
+  /** Colours for winter, spring, summer and autumn. */
+  leaf: string[][];
+}
+const TRUNK = ['#7c6a58', '#6d5c4b', '#87776a'];
+const wood = (shape: number, fall: boolean, size: number, wide: number, tall: number, ...leaf: string[][]): Wood => ({
+  shape,
+  fall,
+  size,
+  wide,
+  tall,
+  leaf,
+});
+/** Look of each species, in the order of SPECIES. */
+const WOODS: Wood[] = [
+  wood(1, true, 1, 1, 1, TRUNK, ['#8cb35a', '#7ba850'], ['#5b8a40', '#6b9a46'], ['#b8762f', '#bd9438']),
+  wood(
+    1,
+    true,
+    1.2,
+    1.12,
+    1,
+    TRUNK,
+    ['#86ac52', '#79a04a'],
+    ['#4f7d38', '#5b8a40', '#46743a'],
+    ['#a8682c', '#8f5a2a', '#b98336'],
+  ),
+  wood(
+    1,
+    true,
+    1.18,
+    0.95,
+    1.18,
+    ['#8b8780', '#9a968e'],
+    ['#9cc463', '#8fb959'],
+    ['#5f9244', '#6a9c49'],
+    ['#c98a35', '#b56a2c', '#d39a40'],
+  ),
+  wood(
+    2,
+    true,
+    1.05,
+    1,
+    1.05,
+    ['#d8d4ca', '#e6e2d8'],
+    ['#a5c968', '#98bf60'],
+    ['#82ab52', '#90b55c'],
+    ['#e3bb45', '#d9a838'],
+  ),
+  wood(
+    3,
+    false,
+    1.25,
+    1,
+    1.05,
+    ['#4c6b4c', '#577653'],
+    ['#517a4c', '#5d8453'],
+    ['#4a7347', '#567e4c'],
+    ['#4c7046', '#587a4c'],
+  ),
+  wood(
+    0,
+    false,
+    1.12,
+    1,
+    1.12,
+    ['#35553f', '#3d5f47'],
+    ['#41704a', '#4a7a50'],
+    ['#35603f', '#3d6b45', '#467549'],
+    ['#38613f', '#416a46'],
+  ),
+  wood(1, true, 1.05, 1.35, 0.85, TRUNK, ['#a9c878', '#b6cf82'], ['#86a862', '#93b36c'], ['#c4b455', '#b3a94e']),
+  wood(
+    1,
+    true,
+    0.8,
+    1,
+    1,
+    ['#6b4a42', '#7a574c'],
+    ['#f3c9d6', '#f7dde4', '#edb7c8'],
+    ['#5f8f48', '#6a9a50'],
+    ['#c4502e', '#d06a35', '#a83f2c'],
+  ),
+  wood(
+    4,
+    true,
+    1.15,
+    1,
+    1,
+    ['#80756a', '#8f8475'],
+    ['#e8ecd9', '#a6c274', '#f1f2e6'],
+    ['#6c8f4c', '#7a9c55'],
+    ['#94793c', '#a5683a'],
+  ),
+  wood(
+    2,
+    true,
+    1.35,
+    0.72,
+    1.35,
+    ['#cfc9bc', '#bdb6a8'],
+    ['#93bb58', '#86ae50'],
+    ['#5e8f45', '#699a4b'],
+    ['#e0b93f', '#cfa738'],
+  ),
+];
+const HERB = [
+  [
+    ['#7d7460', '#8a8069'],
+    ['#7fa64f', '#93b45e', '#d9c84a'],
+    ['#6d9447', '#7da052', '#86a35e'],
+    ['#a98a45', '#9c6a3a', '#8d8a48'],
+  ],
+  [['#a39d90', '#8f8a7e', '#b5afa2']],
+  [
+    ['#b9a877', '#a89868'],
+    ['#9dbb62', '#8caf56'],
+    ['#a9b85f', '#94a850', '#c2b96a'],
+    ['#c4a558', '#b08f4a'],
+  ],
+];
 const heat = [
   [43, 131, 186],
   [120, 190, 160],
@@ -165,7 +316,13 @@ export class View {
   private trees: T.InstancedMesh[] = [];
   private leaf!: T.Material;
   private wood: T.BufferGeometry[][] = [];
-  private far = false;
+  /** Level of detail of the trees: 0 close, 1 usual, 2 from the sky. */
+  private lod = 0;
+  /** Undergrowth, rocks and reeds, hidden from afar. */
+  private herbs: T.InstancedMesh[] = [];
+  /** Fires: x, y, z, size. Matrices are rebuilt every frame so that each one flickers. */
+  private hearths: [number, number, number, number][] = [];
+  private water = 0;
   private blade: T.InstancedMesh;
   private actors: T.InstancedMesh[] = [];
   private actorIds: number[][] = [[], [], []];
@@ -302,10 +459,9 @@ export class View {
     const L = lit();
     const F = lit({}, false, true);
     this.leaf = F;
-    this.wood = [
-      [conifer(mobile), leafy(mobile)],
-      [conifer(true), leafy(true)],
-    ];
+    this.wood = [mobile, true].map((l) => [conifer(l), leafy(l), slim(l), pine(l), bush(l), bare(l)]);
+    this.wood.push(specks());
+    this.herbs = [bush(true), rock(), reed()].map((g) => this.inst(g, F, HERBS));
     this.posts = this.inst(post(), L, 9000);
     this.posts.castShadow = true;
     this.blade = this.inst(blades(), L, 400);
@@ -337,9 +493,9 @@ export class View {
     );
     this.lamps.renderOrder = 2;
     this.flames = this.inst(
-      new T.ConeGeometry(0.2, 0.7, 6).translate(0, 0.35, 0),
-      new T.MeshBasicMaterial({ color: '#ff8a2a', transparent: true, opacity: 0.9, toneMapped: false }),
-      300,
+      flame(),
+      new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.88, toneMapped: false }),
+      FIRES,
     );
     this.smoke = this.inst(
       new T.IcosahedronGeometry(0.16, 1),
@@ -375,6 +531,7 @@ export class View {
     });
     on('map', (m?: never) => {
       this.touch(m as unknown as { cells: number[]; rm: number[]; up: BuildingDTO[] });
+      // Grass changes with nature only: no need to repaint everything when a shop opens.
       this.dirty.h = this.dirty.road = this.dirty.b = this.dirty.tree = this.dirty.ground = this.dirty.over = true;
     });
     on('layer', () => {
@@ -538,9 +695,8 @@ export class View {
     ][this.season] ?? [124, 146, 66];
     uni.turf.value.setRGB(tf[0] / 255, tf[1] / 255, tf[2] / 255, T.SRGBColorSpace);
     uni.turfK.value = this.season === 0 || this.season === 3 ? 0.85 : 0.65;
-    uni.snow.value = S.weather.kind === 'snow' ? 0.85 : this.season === 0 ? 0.12 : 0;
     const d = this.gTex.image.data as Uint8Array,
-      snow = S.weather.kind === 'snow' ? 0.75 : this.season === 0 ? 0.28 : 0,
+      snow = Math.max(uni.snow.value * 0.95, this.season === 0 ? 0.1 : 0),
       W = MAP * 2;
     const G =
       this.season === 3
@@ -580,6 +736,13 @@ export class View {
           r -= (h - 5) * 3;
           g -= (h - 5) * 3;
         }
+        if (S.burn[i]) {
+          // Embers first, then black ground that slowly heals.
+          const q = S.burn[i] < ASH ? 0.85 : Math.min(0.88, 0.25 + (S.burn[i] - ASH) / 170);
+          r += (44 - r) * q;
+          g += (39 - g) * q;
+          b += (36 - b) * q;
+        }
         if (S.scar[i]) {
           const q = (S.scar[i] / 255) * 0.75;
           r += (74 - r) * q;
@@ -587,9 +750,11 @@ export class View {
           b += (56 - b) * q;
         }
         if (S.tree[i] && !S.road[i]) {
-          r *= 0.86;
-          g *= 0.91;
-          b *= 0.82;
+          // Needles under conifers, humus under broadleaves.
+          const nd = S.flora[i] === 4 || S.flora[i] === 5;
+          r *= nd ? 0.94 : 0.86;
+          g *= nd ? 0.86 : 0.91;
+          b *= nd ? 0.74 : 0.82;
         }
         if (S.zone[i] && !S.at[i]) {
           r += (182 - r) * 0.3;
@@ -664,18 +829,16 @@ export class View {
   }
   private buildBuildings() {
     const by = new Map<string, number[]>();
-    let nb = 0,
-      nf = 0;
+    let nb = 0;
     this.smokers = [];
+    this.hearths = [];
     for (const b of S.buildings.values()) {
       if (zoned(b.type)) {
-        if (b.fire && nf < 300) {
-          this.m4.makeTranslation(b.x + 0.5, this.yBase(b.x, b.y, 1) + 0.3, b.y + 0.5);
-          this.flames.setMatrixAt(nf++, this.m4);
-        }
+        if (b.fire) this.kindle(b.x + 0.5, this.yBase(b.x, b.y, 1) + 0.25 * b.lv, b.y + 0.5, 0.42, 1.5 + b.lv * 0.4);
         continue;
       }
-      const k = `${b.type}:${b.lv}:${b.v % variants(b.type)}`;
+      const n0 = BUILDINGS[b.type].size,
+        k = b.st === 1 ? `site:${n0}:0` : `${b.type}:${b.lv}:${b.v % variants(b.type)}`;
       let l = by.get(k);
       if (!l) by.set(k, (l = []));
       l.push(b.id);
@@ -712,13 +875,11 @@ export class View {
         g!.mesh.setMatrixAt(i, this.m4);
         const j = 0.93 + hash(b.id) * 0.1;
         this.c.setRGB(j, j, j);
-        if (!b.on && b.type !== 'hall') this.c.setRGB(0.62, 0.62, 0.66);
+        if (b.st === 2) this.c.setRGB(0.5 - b.w * 0.0012, 0.52, 0.42 - b.w * 0.001);
+        else if (!b.on && b.st !== 1 && b.type !== 'hall') this.c.setRGB(0.62, 0.62, 0.66);
         g!.mesh.setColorAt(i, this.c);
-        if (b.type === 'wind' && nb < 400) this.windmills[nb++] = [x, y + 2, z, rot];
-        if (b.fire && nf < 300) {
-          this.m4.makeTranslation(x, y + 0.25, z);
-          this.flames.setMatrixAt(nf++, this.m4);
-        }
+        if (b.type === 'wind' && !b.st && nb < 400) this.windmills[nb++] = [x, y + 2, z, rot];
+        if (b.fire) this.kindle(x, y + 0.2, z, n * 0.4, 1.8);
         if (b.on && b.type === 'coal' && this.smokers.length < 200) {
           const o = [0.45, 1.35, -0.42];
           this.smokers.push(
@@ -733,8 +894,16 @@ export class View {
     for (const c of this.chunks) for (const s of c.smoke) if (this.smokers.length < 230) this.smokers.push(s);
     this.windmills.length = nb;
     this.blade.count = nb;
-    this.flames.count = nf;
-    this.flames.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < N; i++)
+      if (S.burn[i] && S.burn[i] < ASH)
+        this.kindle(cx(i) + 0.5, this.yAt(cx(i) + 0.5, cy(i) + 0.5), cy(i) + 0.5, 0.38, 1.1 + hash(i) * 0.7);
+  }
+  /** Adds a small group of flames around a point. */
+  private kindle(x: number, y: number, z: number, spread: number, size: number) {
+    for (let j = 0; j < 3 && this.hearths.length < FIRES; j++) {
+      const h = hash(x * 13 + z * 7 + j * 31);
+      this.hearths.push([x + (h - 0.5) * spread * 2, y, z + (hash(h * 99) - 0.5) * spread * 2, size * (0.6 + h * 0.6)]);
+    }
   }
   /** Facades face the street. */
   facing(b: BuildingDTO) {
@@ -761,7 +930,7 @@ export class View {
       ])
         if (inMap(x + a, y + b)) this.stale.add((((y + b) / CH) | 0) * NC + (((x + a) / CH) | 0));
     };
-    for (let i = 0; i < m.cells.length; i += 7) mark(cx(m.cells[i]), cy(m.cells[i]));
+    for (let i = 0; i < m.cells.length; i += 9) mark(cx(m.cells[i]), cy(m.cells[i]));
     for (const b of m.up) if (zoned(b.type)) mark(b.x, b.y);
     for (const id of m.rm) {
       const k = this.home.get(id);
@@ -804,16 +973,25 @@ export class View {
             const q = [x + d * c, y - d * s];
             return inMap(q[0], q[1]) && S.road[idx(q[0], q[1])] > 0;
           };
-        const hurt = b.hp < 100 ? 0.45 + b.hp / 180 : 1,
+        const hurt =
+            (b.hp < 100 ? 0.45 + b.hp / 180 : 1) * (b.st === 2 ? 0.7 : 1) * (b.type === 'res' && !b.q ? 0.9 : 1),
           shade = (0.95 + hash(b.id) * 0.08) * hurt;
         k.at(x + 0.5, h, y + 0.5, rot, b.g, shade, !b.on || b.hp < 40);
+        if (b.st === 1) {
+          scaffold(k, b);
+          K.ids.push(b.id);
+          K.from.push(k.p.length / 9);
+          this.home.set(b.id, key);
+          continue;
+        }
         for (const [a, u, w] of construct(k, b, {
           left: joins(-1),
           right: joins(1),
           corner: road(1) ? 1 : road(-1) ? -1 : 0,
           green: S.cities[b.city]?.plu.green ?? 1,
         }))
-          if (b.on) K.smoke.push(new T.Vector3(x + 0.5 + a * c + w * s, h + u, y + 0.5 - a * s + w * c));
+          if (b.on && b.st !== 2) K.smoke.push(new T.Vector3(x + 0.5 + a * c + w * s, h + u, y + 0.5 - a * s + w * c));
+        dress(k, b, hash(b.id * 3.3) < (S.cities[b.city]?.ac ?? 0));
         K.ids.push(b.id);
         K.from.push(k.p.length / 9);
         this.home.set(b.id, key);
@@ -825,41 +1003,54 @@ export class View {
   }
   private windmills: [number, number, number, number][] = [];
   private bMat = lit();
+  /** Fingerprint of what the forest looks like: burning cells count, not the exact hour of the fire. */
+  private woods() {
+    let s = 17;
+    for (let i = 0; i < N; i++)
+      s = (Math.imul(s, 31) + S.tree[i] + S.flora[i] * 5 + (S.burn[i] ? (S.burn[i] < ASH ? 90 : 60) : 0)) | 0;
+    return s;
+  }
   private buildTrees() {
-    const s = this.print(S.tree, S.road, S.at) + this.sig[0] + this.season * 7 + (S.weather.kind === 'snow' ? 3 : 0);
+    const s = this.woods() + this.print(S.road, S.at) + this.sig[0] + this.season * 7 + this.wasSnow * 3;
     if (s === this.sig[1]) return;
     this.sig[1] = s;
     // Sixteen sectors, each culled when it leaves the image.
     const G = 4,
       W = MAP / G,
-      put: { m: T.Matrix4; c: T.Color }[][] = Array.from({ length: G * G * 2 }, () => []),
-      leaf =
-        this.season === 3
-          ? ['#b8762f', '#a4552a', '#bd9438', '#7f8a3f']
-          : this.season === 0
-            ? ['#a7a58c', '#9aa18a', '#b5b09a', '#8f9a80']
-            : this.season === 1
-              ? ['#7ba850', '#8cb35a', '#6b9c4a', '#dfb3bf']
-              : ['#5b8a40', '#6b9a46', '#4e7d3c', '#7a9f4c'];
+      put: { m: T.Matrix4; c: T.Color }[][] = Array.from({ length: G * G * SHAPES }, () => []),
+      herb = [0, 0, 0],
+      white = new T.Color('#ffffff'),
+      snow = this.wasSnow / 9,
+      BARE = 5;
     for (let i = 0; i < N; i++) {
       const t = S.tree[i];
-      if (!t || S.road[i] || S.at[i]) continue;
+      if (S.road[i] || S.at[i]) continue;
       const x = cx(i),
-        y = cy(i);
+        y = cy(i),
+        burnt = S.burn[i] > 0;
+      if (!t || hash(i * 5) < 0.2) this.plant(i, herb, snow, burnt);
+      if (!t) continue;
+      const look = WOODS[S.flora[i]] ?? WOODS[0];
       for (let k = 0; k < t; k++) {
         const h = hash(i * 7 + k * 31),
           a = x + 0.18 + hash(i + k * 101) * 0.64,
           b = y + 0.18 + hash(i * 3 + k * 77) * 0.64,
-          kind = S.h[i] > 7 || h > 0.72 ? 0 : 1,
-          sc = 0.75 + hash(i * 13 + k) * 0.75;
+          // A few neighbours of another species: no wood is ever pure.
+          w = hash(i * 17 + k * 5) < 0.12 ? WOODS[1 + ((h * 9) | 0)] : look,
+          kind = burnt || (w.fall && this.season === 0) ? (w.shape === 4 ? 4 : BARE) : w.shape,
+          sc = (0.6 + hash(i * 13 + k) * 0.55) * (0.62 + t * 0.2) * w.size;
         this.m4.compose(
           this.v.set(a, this.yAt(a, b) - 0.02, b),
           this.q.setFromAxisAngle(this.up, h * 6),
-          this.s3.setScalar(sc),
+          this.s3.set(sc * w.wide, sc * w.tall, sc * w.wide),
         );
-        this.c.set(kind ? leaf[(h * 4) | 0] : ['#3d6b45', '#467549', '#335c3e', '#527d4c'][(hash(i + k) * 4) | 0]);
-        if (S.weather.kind === 'snow') this.c.lerp(new T.Color('#fff'), 0.45);
-        put[(((y / W) | 0) * G + ((x / W) | 0)) * 2 + kind].push({ m: this.m4.clone(), c: this.c.clone() });
+        if (burnt) this.c.set('#2b2623');
+        else {
+          const l = w.leaf[this.season] ?? w.leaf[2];
+          this.c.set(l[(hash(i + k * 3) * l.length) | 0]).multiplyScalar(0.92 + hash(i * 2 + k) * 0.18);
+        }
+        if (snow > 0.3 && kind !== BARE) this.c.lerp(white, snow * 0.4);
+        put[(((y / W) | 0) * G + ((x / W) | 0)) * SHAPES + kind].push({ m: this.m4.clone(), c: this.c.clone() });
       }
     }
     for (const t of this.trees) {
@@ -869,23 +1060,72 @@ export class View {
     this.trees = [];
     put.forEach((l, k) => {
       if (!l.length) return;
-      const m = new T.InstancedMesh(this.wood[this.far ? 1 : 0][k % 2], this.leaf, l.length);
+      const m = new T.InstancedMesh(this.wood[this.lod][k % SHAPES], this.leaf, l.length);
       l.forEach((o, i) => {
         m.setMatrixAt(i, o.m);
         m.setColorAt(i, o.c);
       });
-      m.userData.kind = k % 2;
+      m.userData.kind = k % SHAPES;
       m.castShadow = m.receiveShadow = true;
       m.visible = !this.wasUnder;
       m.computeBoundingSphere();
       this.scene.add(m);
       this.trees.push(m);
     });
+    this.herbs.forEach((m, k) => {
+      m.count = herb[k];
+      m.castShadow = k < 2;
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    });
+  }
+  /** Undergrowth of one wild cell: shrubs in the plain, rocks on the heights, reeds along the water. */
+  private plant(i: number, n: number[], snow: number, burnt: boolean) {
+    const h = hash(i * 23 + 7);
+    if (S.h[i] < WATER || S.zone[i] || S.wall[i] || h > 0.5) return;
+    const x = cx(i),
+      y = cy(i);
+    let wet = false;
+    if (S.h[i] <= WATER + 1)
+      for (const [a, b] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ])
+        if (inMap(x + a, y + b) && S.h[idx(x + a, y + b)] < WATER) wet = true;
+    const k = wet
+      ? 2
+      : S.h[i] > 8
+        ? 1
+        : h < 0.1 && !burnt
+          ? 0
+          : h < 0.13
+            ? 1
+            : h < 0.3 && this.season !== 0 && !burnt
+              ? 2
+              : -1;
+    if (k < 0) return;
+    for (let q = 0; q < (wet ? 4 : k === 2 ? 2 : 1) && n[k] < HERBS; q++) {
+      const a = x + 0.12 + hash(i * 3 + q * 19) * 0.76,
+        b = y + 0.12 + hash(i * 11 + q * 41) * 0.76;
+      this.m4.compose(
+        this.v.set(a, this.yAt(a, b), b),
+        this.q.setFromAxisAngle(this.up, h * 40 + q),
+        this.s3.setScalar((wet ? 1.2 : 0.7) + hash(i + q) * 0.7),
+      );
+      this.herbs[k].setMatrixAt(n[k], this.m4);
+      const l = HERB[k][k === 1 ? 0 : this.season] ?? HERB[k][0];
+      this.c.set(l[(hash(i * 9 + q) * l.length) | 0]);
+      if (snow > 0.3) this.c.lerp(new T.Color('#ffffff'), snow * 0.45);
+      this.herbs[k].setColorAt(n[k]++, this.c);
+    }
   }
   /** Overlay: zones, territories, heat maps and tool preview. */
   private paintOver() {
     const d = this.oTex.image.data as Uint8Array,
       t = S.tool,
+      god = isGod(),
       me = S.me && S.me.city >= 0 ? S.me.city + 1 : -1,
       L = S.layer,
       terr = S.layerId === 'territory';
@@ -929,26 +1169,28 @@ export class View {
       if (t && S.zone[i] && !S.at[i]) {
         const c = Z[S.zone[i]];
         set(i, c[0], c[1], c[2], 150);
-      } else if (t && S.owner[i] !== me) set(i, 20, 30, 50, S.owner[i] ? 130 : 70);
+      } else if (t && !god && S.owner[i] !== me) set(i, 20, 30, 50, S.owner[i] ? 130 : 70);
     }
     if (t) for (const i of myCity()?.mine?.mines ?? []) set(i, 226, 60, 50, 230);
     if (t && this.hover >= 0) {
       const s = this.drag ? idx(this.drag.x, this.drag.y) : this.hover;
       for (const i of this.cells(t, s, this.hover)) {
-        const own = S.owner[i] === me,
+        const own = god || S.owner[i] === me,
           bad =
-            t.k === 'annex'
-              ? own
-              : t.k === 'road'
-                ? S.at[i] > 0 || (S.owner[i] > 0 && !own)
-                : t.k === 'strike'
-                  ? S.owner[i] === 0 || own
-                  : t.k === 'rally' || t.k === 'bulldoze'
-                    ? false
-                    : !own ||
-                      S.at[i] > 0 ||
-                      (S.h[i] < WATER && t.k !== 'terraform') ||
-                      (t.k === 'build' && S.road[i] > 0);
+            t.k === 'power'
+              ? false
+              : t.k === 'annex'
+                ? own && !god
+                : t.k === 'road'
+                  ? S.at[i] > 0 || (S.owner[i] > 0 && !own)
+                  : t.k === 'strike'
+                    ? S.owner[i] === 0 || own
+                    : t.k === 'rally' || t.k === 'bulldoze'
+                      ? false
+                      : !own ||
+                        S.at[i] > 0 ||
+                        (S.h[i] < WATER && t.k !== 'terraform') ||
+                        (t.k === 'build' && S.road[i] > 0);
         const z = t.k === 'zone' ? Z[t.zone] : [255, 201, 51];
         if (bad) set(i, 226, 60, 50, 170);
         else set(i, z[0], z[1], z[2], 215);
@@ -983,7 +1225,7 @@ export class View {
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (inMap(x1 + x, y1 + y)) r.push(idx(x1 + x, y1 + y));
       return r;
     }
-    if (t.k === 'rally' || t.k === 'strike') return [b];
+    if (t.k === 'rally' || t.k === 'strike' || t.k === 'power') return [b];
     if (t.k === 'road' || t.k === 'wall') {
       const h = Math.abs(x1 - x0) >= Math.abs(y1 - y0),
         sx = Math.sign(x1 - x0) || 1,
@@ -999,7 +1241,11 @@ export class View {
   private use(a: number, b: number) {
     const t = S.tool!,
       r = { x0: cx(a), y0: cy(a), x1: cx(b), y1: cy(b) };
-    if (!myCity()) {
+    if (t.k === 'power') {
+      power(t.type, r.x1, r.y1);
+      return;
+    }
+    if (!myCity() && !isGod()) {
       toast('Vous n’êtes pas maire', true);
       return;
     }
@@ -1007,7 +1253,13 @@ export class View {
       (t.k === 'rally' || t.k === 'strike'
         ? { k: t.k, x: r.x1, y: r.y1 }
         : t.k === 'build'
-          ? { k: 'build', type: t.type, x: r.x1, y: r.y1 }
+          ? {
+              k: 'build',
+              type: t.type,
+              x: r.x1,
+              y: r.y1,
+              ...(S.deal && !isGod() ? { [S.deal]: true } : {}),
+            }
           : { ...t, ...r }) as Command,
     );
   }
@@ -1251,7 +1503,12 @@ export class View {
         wob = Math.sin(sec * sp + id),
         wob2 = Math.cos(sec * sp * 0.7 + id * 2);
       let x: number, z: number;
-      if (b.type === 'park') {
+      if (act > 11 || b.type === 'cabin') {
+        // Hunters and hermits roam the woods around their cabin.
+        const a = r1 * 6.28 + sec * 0.02;
+        x = Math.sin(a) * (0.6 + r2 * 2.4) + wob * 0.2;
+        z = Math.cos(a) * (0.6 + r2 * 2.4) + wob2 * 0.2;
+      } else if (b.type === 'park') {
         x = (r1 - 0.5) * 0.7 + wob * 0.12;
         z = (r2 - 0.5) * 0.7 + wob2 * 0.12;
       } else if (b.type === 'stadium') {
@@ -1346,12 +1603,19 @@ export class View {
     this.r.shadowMap.enabled = S.opts.shadows;
     this.sun.castShadow = S.opts.shadows;
     if (live) {
-      const se = cal.season * 10 + (S.weather.kind === 'snow' ? 1 : 0);
-      if (se !== this.season * 10 + this.wasSnow) {
+      // Snow settles and melts gradually; the ground is repainted by steps.
+      const lying = Math.min(1, S.wild.snow / 22);
+      uni.snow.value += (lying * 0.88 - uni.snow.value) * 0.02;
+      const step = Math.round(uni.snow.value * 9);
+      if (cal.season !== this.season || step !== this.wasSnow) {
         this.season = cal.season;
-        this.wasSnow = se % 10;
+        this.wasSnow = step;
         D.ground = D.tree = true;
       }
+      uni.cold.value = S.weather.temp < 9 ? 1 : 0;
+      this.water += (S.wild.flood - this.water) * 0.01;
+      uni.flood.value = this.water;
+      this.sea.position.y = this.water * HS;
       if (D.h) {
         const s = this.print(S.h, S.road, S.at);
         if (s !== this.sig[0]) {
@@ -1463,11 +1727,11 @@ export class View {
       .set('#ffecc8')
       .lerp(this.c.set('#ff9a55'), dusk * 0.6)
       .lerp(this.c.set('#7d9be0'), nt);
-    this.sun.intensity = (3.9 - nt * 3.0) * dim;
+    this.sun.intensity = (3.9 - nt * 2.75) * dim;
     uni.sunC.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.4);
-    this.hemi.color.set('#ccdcf2').lerp(this.c.set('#4a62a8'), nt);
+    this.hemi.color.set('#ccdcf2').lerp(this.c.set('#6f8ad0'), nt);
     this.hemi.groundColor.set('#8d8468').lerp(this.c.set('#2c3560'), nt);
-    this.hemi.intensity = 1.55 + (1 - dim) * 0.9 - nt * 0.45;
+    this.hemi.intensity = 1.55 + (1 - dim) * 0.9 - nt * 0.2;
     this.c
       .set(
         W === 'storm' || W === 'rain'
@@ -1518,7 +1782,18 @@ export class View {
         }
     this.smoke.count = ns;
     this.smoke.instanceMatrix.needsUpdate = true;
-    this.flames.scale.set(1, 1 + Math.sin(sec * 14) * 0.06, 1);
+    this.hearths.forEach(([x, y, zz, s], i) => {
+      const f = 0.82 + Math.sin(sec * 9 + i * 2.1) * 0.14 + Math.sin(sec * 17 + i) * 0.1;
+      this.m4.compose(
+        this.v.set(x, y, zz),
+        this.q.setFromAxisAngle(this.up, sec * 0.8 + i),
+        this.s3.set(s * (1.9 - f), s * f, s * (1.9 - f)),
+      );
+      this.flames.setMatrixAt(i, this.m4);
+    });
+    this.flames.count = this.hearths.length;
+    this.flames.instanceMatrix.needsUpdate = true;
+    this.life.soot(this.hearths, sec);
     this.rain.visible = live && (W === 'rain' || W === 'storm' || W === 'snow') && this.zoom < 80;
     if (this.rain.visible) {
       const p = this.rain.geometry.attributes.position as T.BufferAttribute,
@@ -1537,9 +1812,11 @@ export class View {
     const cam = this.target.x * 7 + this.target.z * 13 + this.zoom * 31 + this.yaw * 101;
     if (this.frames % 3 === 0 || Math.abs(cam - this.seen) > 1e-3) this.r.shadowMap.needsUpdate = true;
     this.seen = cam;
-    if (this.zoom > 42 !== this.far) {
-      this.far = !this.far;
-      for (const t of this.trees) t.geometry = this.wood[this.far ? 1 : 0][t.userData.kind];
+    const lod = this.zoom > 34 ? 2 : this.zoom > 12 ? 1 : 0;
+    for (const h of this.herbs) h.visible = this.zoom < 28 && !this.wasUnder;
+    if (lod !== this.lod) {
+      this.lod = lod;
+      for (const t of this.trees) t.geometry = this.wood[lod][t.userData.kind];
     }
     if (S.opts.fine && !this.tired && !this.wasUnder)
       this.finish.render(this.scene, this.cam, W === 'clear' || W === 'heatwave' ? 0.13 * day : 0.2 * day);

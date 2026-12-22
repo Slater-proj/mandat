@@ -40,7 +40,7 @@ export function lack(c: City, kind: DealKind): number {
   return 0;
 }
 /** Would this city's NPC mayor accept? Returns the reason for a refusal, or ''. */
-function verdict(w: World, me: City, other: City, t: TreatyDTO): string {
+function verdict(me: City, other: City, t: TreatyDTO): string {
   const r = me.relations[other.id] ?? 50;
   if (r < (TRUST[t.kind] ?? 25)) return `${me.name} refuse : la relation est trop fraîche (${Math.round(r)} %)`;
   if (!DEALS[t.kind].flow) return '';
@@ -91,7 +91,7 @@ export function propose(
     w.treaties.push(t);
     return ok(`Proposition envoyée à la mairie de ${o.name}`);
   }
-  const why = verdict(w, o, c, t);
+  const why = verdict(o, c, t);
   if (why) return no(why);
   sign(w, t);
   return ok(`${o.name} signe : ${d.name.toLowerCase()}`);

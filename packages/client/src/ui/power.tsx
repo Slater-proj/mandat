@@ -9,7 +9,6 @@ import {
   BUILDINGS,
   type CityDTO,
   calendar,
-  EXILE_JOBS,
   GOALS,
   type Goal,
   GREENS,
@@ -439,26 +438,31 @@ export function Exil({ c }: { c: CityDTO }) {
             <FastForward size={17} /> Avancer jusqu’à la campagne ({plural(Math.max(1, left - 10), 'jour')})
           </button>
         )}
+        {me.canTake && (
+          <div class="row">
+            <button
+              type="button"
+              class="btn ghost"
+              disabled={!!cd.takeover || c.mayorPlayer}
+              onClick={() => cmd({ k: 'exile', id: 'takeover', city: c.id })}
+            >
+              {cd.takeover
+                ? `Reprise possible dans ${plural(cd.takeover, 'jour')}`
+                : 'Reprendre la mairie sans élection'}
+            </button>
+          </div>
+        )}
         {!me.canLapse && <p class="muted">Un maire est connecté : le temps ne peut pas être accéléré.</p>}
       </Sec>
       {here ? (
         <>
           <Sec t="Activité">
-            <div class="cards">
-              {Object.entries(EXILE_JOBS).map(([k, j]) => (
-                <button
-                  type="button"
-                  key={k}
-                  class={`card ${me.job === k ? 'on' : ''}`}
-                  aria-pressed={me.job === k}
-                  disabled={me.job === k || !!cd.job}
-                  onClick={() => cmd({ k: 'exile', id: 'job', city: c.id, job: k })}
-                >
-                  <b>{j.name}</b>
-                  <small>{j.desc}</small>
-                </button>
-              ))}
-            </div>
+            <p>
+              Votre métier fait votre réputation, et votre salaire.{' '}
+              <button type="button" class="link" onClick={() => setPanel('me')}>
+                Ma vie et mon métier
+              </button>
+            </p>
           </Sec>
           <Sec t="Se faire entendre">
             <div class="cards">

@@ -931,3 +931,55 @@ export function construct(k: Raw, b: BuildingDTO, a: Around): number[][] {
       );
   return out;
 }
+
+/** Construction site of a home, shop or workshop: slab, first walls, scaffolding as high as the future building. */
+export function scaffold(k: Raw, b: BuildingDTO) {
+  const h = 0.26 + b.lv * 0.3;
+  base(k, '#b3a184');
+  k.box(0, 0.02, -0.04, 0.72, 0.05, 0.66, '#c9c5b8');
+  k.box(0, 0.07, -0.35, 0.68, h * 0.6, 0.05, '#c9a58a')
+    .box(-0.32, 0.07, -0.04, 0.05, h * 0.4, 0.6, '#c9a58a')
+    .box(0.32, 0.07, -0.04, 0.05, h * 0.25, 0.6, '#c9a58a');
+  for (let y = 0.3; y < h; y += 0.3) k.box(0, y, -0.12, 0.68, 0.03, 0.44, '#bdb8aa');
+  for (const x of [-0.38, -0.13, 0.13, 0.38]) k.box(x, 0.02, 0.36, 0.012, h, 0.012, '#8b979d');
+  for (let y = 0.2; y < h; y += 0.2) k.box(0, y, 0.36, 0.78, 0.012, 0.06, '#d8b27a');
+  k.box(k.rng(-0.3, 0.3), 0.02, 0.44, 0.12, 0.06, 0.08, '#b5563f');
+}
+/** What life adds to a building: air conditioners, a pool behind a villa, ivy on the walls of a ruin. */
+export function dress(k: Raw, b: BuildingDTO, ac: boolean) {
+  if (b.st === 2) {
+    const n = Math.round(b.w / 9);
+    for (let i = 0; i < n; i++) {
+      const s = i % 4,
+        t = k.rng(-0.34, 0.34),
+        H = k.rng(0.12, 0.2 + b.w * 0.004),
+        x = s === 0 ? 0.4 : s === 1 ? -0.4 : t,
+        z = s === 2 ? 0.36 : s === 3 ? -0.4 : t;
+      k.box(
+        x,
+        0,
+        z,
+        s < 2 ? 0.035 : k.rng(0.08, 0.2),
+        H,
+        s < 2 ? k.rng(0.08, 0.2) : 0.035,
+        k.pick(['#5b7d3c', '#6b8f45', '#4d6e35']),
+      );
+      k.box(k.rng(-0.46, 0.46), 0, k.rng(0.36, 0.47), k.rng(0.05, 0.11), k.rng(0.04, 0.1), 0.07, '#66893f', {
+        ry: k.r() * 3,
+      });
+    }
+    return;
+  }
+  if (ac && b.type !== 'ind')
+    for (let i = 0; i < b.lv + 1; i++) {
+      const x = k.rng(-0.24, 0.24),
+        y = 0.18 + i * 0.27;
+      k.box(x, y, -0.4, 0.075, 0.05, 0.04, '#eef1f2').box(x, y + 0.008, -0.422, 0.034, 0.034, 0.004, '#59636a');
+    }
+  if (b.type === 'res' && b.lv === 1 && b.q === 3) {
+    k.box(0.27, 0.021, -0.38, 0.26, 0.012, 0.15, '#e4ddcc').box(0.27, 0.03, -0.38, 0.22, 0.006, 0.11, '#49b6d6', {
+      glow: 0.12,
+    });
+    for (const x of [-0.46, 0.46]) k.box(x, 0.02, 0, 0.035, 0.1, 0.9, '#4d7a3c');
+  }
+}

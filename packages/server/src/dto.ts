@@ -28,7 +28,7 @@ import {
 } from '@mandat/shared';
 import { BRAIN_ACTS } from './sim/brain.ts';
 import { crisisDTO } from './sim/crises.ts';
-import { buildingPrice, classOf } from './sim/estate.ts';
+import { buildingPrice, classOf, landPrice } from './sim/estate.ts';
 import { fileDTO, projectDTO } from './sim/files.ts';
 import { extensionPrice, homePrice, mayorPay, resale } from './sim/house.ts';
 import { goalProgress } from './sim/lives.ts';
@@ -66,6 +66,7 @@ export const wildDTO = (w: World): WildDTO => ({
   wrecks: w.wrecks.map((k) => k.i),
   flood: w.flood,
   dry: r(w.dry),
+  snow: r(w.snowpack),
 });
 export const warsDTO = (w: World): WarDTO[] =>
   w.wars.map((k) => ({
@@ -405,6 +406,8 @@ export function people(w: World, city: number, q: string): { list: PersonLine[];
   return { list: l.slice(0, 80), total: l.length };
 }
 export function layer(w: World, id: string): Uint8Array | null {
+  // Land prices have no table of their own: they follow attractiveness and the local market.
+  if (id === 'price') return Uint8Array.from(w.value, (_, i) => (w.owner[i] ? Math.min(160, landPrice(w, i) / 14) : 0));
   const src =
     id === 'pollution'
       ? w.pollution
