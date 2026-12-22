@@ -588,6 +588,24 @@ export class Life {
         this.blast.setMatrixAt(nb, this.m4);
         this.blast.setColorAt(nb++, this.c.set(t < 0.1 ? '#fffbe0' : t < 0.25 ? '#ffc04a' : '#ff6a2a'));
       }
+      if (f.k === 'quake') {
+        // The reach covers whole districts: dust rises in many small places, never as one giant cloud.
+        for (let i = 0; i < 45 && np < 600; i++) {
+          const g = t / 4,
+            a = h1(i * 5 + f.t) * 6.28,
+            d = Math.sqrt(h1(i * 11 + f.t)) * f.r,
+            x = f.x + Math.sin(a) * d,
+            z = f.z + Math.cos(a) * d;
+          if (!inMap(Math.floor(x), Math.floor(z))) continue;
+          this.m4.compose(
+            this.p.set(x + g * 0.4, this.v.yAt(x, z) + 0.05 + g * 0.7, z),
+            this.q.identity(),
+            this.s.setScalar((0.35 + g * 1.1) * (1 - g)),
+          );
+          this.puff.setMatrixAt(np++, this.m4);
+        }
+        continue;
+      }
       if (t < 1.4)
         for (let i = 0; i < 9 && nd < 600; i++) {
           const a = h1(i + f.t) * 6.28,

@@ -1724,3 +1724,7 @@ table.res {
     min-width: 0;
   }
 }
+/* While placing, tall furniture must not steal the click meant for the tile behind it. */
+.room.placing .piece {
+  pointer-events: none;
+}

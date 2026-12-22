@@ -234,7 +234,8 @@ try {
     const items = () => back.evaluate(() => window.mandat.S.me.house.items.length),
       before = await items();
     await back.click('.sheet .card:has-text("Chaise")');
-    await back.locator('.room polygon[aria-label="Case 1, 4"]').click({ force: true });
+    // No forced click: a tile the player cannot reach must fail here.
+    await back.locator('.room.placing polygon[aria-label="Case 1, 4"]').click();
     await until(async () => (await items()) > before, 'meuble livré');
     ok(true, 'la maison se meuble');
     await back.click('.nav button:has-text("Politique")');
@@ -312,6 +313,19 @@ try {
   console.log('Parcours complet réussi.');
 } catch (e) {
   console.error(e);
+  // What the player was looking at: the log alone must be enough to understand a failure in CI.
+  for (const c of browser?.contexts() ?? [])
+    for (const p of c.pages()) {
+      await p.screenshot({ path: `${out}/99-echec.png` }).catch(() => {});
+      const seen = await p
+        .evaluate(() => {
+          const { me, tick } = window.mandat.S,
+            text = (q) => [...document.querySelectorAll(q)].map((n) => n.innerText.replace(/\s+/g, ' ').slice(0, 300));
+          return { tick, me, modals: text('.modal'), sheet: text('.sheet'), toasts: text('.toast, .toasts') };
+        })
+        .catch((x) => x.message);
+      console.error('Écran au moment de l’échec :', JSON.stringify(seen).slice(0, 4000));
+    }
   process.exitCode = 1;
 } finally {
   await browser?.close();

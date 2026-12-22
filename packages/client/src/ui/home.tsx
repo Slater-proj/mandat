@@ -196,7 +196,7 @@ function Room() {
     .sort((a, b) => +(b.i.k === 'rug') - +(a.i.k === 'rug') || a.i.x + a.i.y - b.i.x - b.i.y);
   return (
     <>
-      <svg class="room" viewBox={`${minX} ${-UP * 2 - 6} ${W} ${H}`}>
+      <svg class={`room ${p ? 'placing' : ''}`} viewBox={`${minX} ${-UP * 2 - 6} ${W} ${H}`}>
         <title>Votre intérieur</title>
         <polygon points={poly(at(0, 0), at(room.w, 0), at(room.w, 0, 2), at(0, 0, 2))} fill="#efe6d2" />
         <polygon points={poly(at(0, 0), at(0, room.h), at(0, room.h, 2), at(0, 0, 2))} fill="#dfd3ba" />
