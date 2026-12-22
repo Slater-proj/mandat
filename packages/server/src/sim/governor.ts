@@ -45,7 +45,11 @@ export function govern(w: World, c: City, plan: Plan) {
     const l = Object.entries(POLICIES).map(([id, d]) => { let s = 0; for (const k in d.vec) s += ((d.vec as Record<string, number>)[k] * (p as unknown as Record<string, number>)[k]) / 100; if (id === 'antimafia') s += c.mafia.power * p.honest / 90; if (id === 'mediateurs') s += c.gangs.length * 9; return [id, s] as [string, number]; }).sort((a, b) => b[1] - a[1]);
     const add = l.find(([id, s]) => s > 14 && !c.policies.includes(id)); const bad = l.find(([id, s]) => s < -8 && c.policies.includes(id));
     if (bad) { apply(w, c, { k: 'policy', id: bad[0], on: false }); } else if (add && c.policies.length < 4 && net(c) > 150) { apply(w, c, { k: 'policy', id: add[0], on: true }); w.say(c.id, 'politique', `${c.name} adopte : ${POLICIES[add[0]].name}`); }
-    if (r.chance(0.1)) { const y = w.cal.year; c.plu = { style: knows(c, 'materiaux') && p.tradition < 10 ? 5 : p.tradition > 25 ? r.pick([0, 2]) : p.eco > 25 ? 3 : p.tradition < -15 || y > 2060 ? 4 : c.plu.style, height: p.tradition > 45 ? 2 : 3, green: p.eco > 25 ? 2 : p.liberte > 30 ? 0 : 1 }; }
+    if (r.chance(0.04)) {
+      // Un maire ne change le règlement que s'il heurte ses convictions : la ville garde une unité de style.
+      const like = knows(c, 'materiaux') && p.tradition < 10 ? [5] : p.tradition > 25 ? [0, 1, 2] : p.eco > 25 ? [3] : p.tradition < -15 ? [4, 5] : [0, 1, 2, 3, 4];
+      c.plu = { style: like.includes(c.plu.style) ? c.plu.style : r.pick(like), height: p.tradition > 45 ? 2 : 3, green: p.eco > 25 ? 2 : p.liberte > 30 ? 0 : 1 };
+    }
     if (r.chance(0.12)) c.school = p.tradition > 30 ? 'discipline' : p.social > 30 ? 'civisme' : p.liberte > 30 ? 'sciences' : r.pick(['equilibre', 'metiers', 'arts']);
   }
   for (const k of w.contracts) if (k.winner < 0 && !(c.id in k.bids) && c.money > 6000 + plan.reserve && r.chance(0.5)) apply(w, c, { k: 'bid', id: k.id, subsidy: Math.round(Math.min(k.reward * k.days * r.range(0.05, 0.3), c.money * 0.15)) });

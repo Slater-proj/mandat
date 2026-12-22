@@ -1,23 +1,43 @@
 /** Rendu isométrique : terrain, eau, routes, bâtiments, circulation, jour/nuit, météo, outils. */
 import * as T from 'three';
-import { BUILDINGS, CELLS, MAP, WATER, calendar, cx, cy, idx, inMap, type BType, type Command, type TripDTO } from '@mandat/shared';
+import { BUILDINGS, type BuildingDTO, CELLS, MAP, WATER, calendar, cx, cy, idx, inMap, type BType, type Command, type TripDTO } from '@mandat/shared';
 import { S, cmd, now, on, openAgent, openBuilding, closeInfo, myCity, toast } from '../state.ts';
+import { Raw, construct } from './build.ts';
+import { Life } from './life.ts';
 import { blades, bus, car, conifer, leafy, model, variants, walker } from './models.ts';
 
 const HS = 0.34, SEA = (WATER - 0.45) * HS, M1 = MAP + 1, N = MAP * MAP;
 const mobile = matchMedia('(pointer: coarse)').matches;
-const uni = { night: { value: 0 }, time: { value: 0 } };
+const uni = { night: { value: 0 }, time: { value: 0 }, awake: { value: 0.6 } }, CH = 16, NC = Math.ceil(MAP / CH);
+const zoned = (t: string) => t === 'res' || t === 'com' || t === 'ind';
 const hash = (n: number) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
 
-function lit(o: T.MeshLambertMaterialParameters = {}) {
+/** Matière commune : couleurs par sommet, lueurs nocturnes et fenêtres calculées. `tint` : seul le blanc prend la couleur d'instance. */
+function lit(o: T.MeshLambertMaterialParameters = {}, tint = false) {
   const m = new T.MeshLambertMaterial({ vertexColors: true, ...o });
+  m.customProgramCacheKey = () => (tint ? 'tint' : 'lit'); // sans clé propre, three partage le programme entre les deux
   m.onBeforeCompile = (s) => {
     s.uniforms.uNight = uni.night;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow; varying float vGlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; varying float vGlow;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow * uNight * mix(vec3(1.0,0.72,0.36), diffuseColor.rgb, 0.35) * 1.25;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow; attribute vec3 win; varying float vGlow; varying vec3 vWin;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow; vWin = win;');
+    if (tint) s.vertexShader = s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nif (min(color.r, min(color.g, color.b)) < 0.97) vColor.rgb = color.rgb;\n#endif');
+    s.uniforms.uAwake = uni.awake;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; uniform float uAwake; varying float vGlow; varying vec3 vWin; float lamp = 0.0;').replace('#include <color_fragment>', WINDOWS).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow * uNight * mix(vec3(1.0,0.72,0.36), diffuseColor.rgb, 0.35) * 1.25 + lamp * uNight * vec3(1.0,0.7,0.36);');
   };
   return m;
 }
+/** Trame de fenêtres : vWin = (travée, étage, genre + hasard). Genre au-delà de 10 : coupure de courant. */
+const WINDOWS = `#include <color_fragment>
+if (vWin.z > 0.5) {
+  float kd = floor(vWin.z), off = step(9.5, kd); kd -= off * 10.0; vec2 c = floor(vWin.xy), f = fract(vWin.xy), fw = fwidth(vWin.xy) + 1e-4;
+  float rn = fract(sin(dot(c, vec2(12.9898, 78.233)) + floor(fract(vWin.z) * 512.0) * 1.7) * 43758.5453);
+  vec3 r = kd < 1.5 ? vec3(0.23, 0.24, 0.8) : kd < 2.5 ? vec3(0.47, 0.14, 0.9) : kd < 3.5 ? vec3(0.43, 0.08, 0.72) : kd < 4.5 ? vec3(0.17, 0.22, 0.8) : vec3(0.44, 0.42, 0.86);
+  float dx = abs(f.x - 0.5), m = (1.0 - smoothstep(r.x - fw.x, r.x + fw.x, dx)) * smoothstep(r.y - fw.y, r.y + fw.y, f.y) * (1.0 - smoothstep(r.z - fw.y, r.z + fw.y, f.y));
+  float far = smoothstep(0.45, 1.1, max(fw.x, fw.y)); m = mix(m, 2.0 * r.x * (r.z - r.y), far);
+  if (kd > 3.5 && kd < 4.5) { float s = step(r.x + 0.02, dx) * step(dx, 0.34) * step(r.y, f.y) * step(f.y, r.z) * (1.0 - far); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.42, 0.45), s); }
+  vec3 glass = kd > 2.5 && kd < 3.5 ? mix(vec3(0.30, 0.34, 0.36), vec3(0.85, 0.74, 0.5), rn * 0.6) : mix(vec3(0.10, 0.17, 0.25), vec3(0.34, 0.50, 0.62), f.y * 0.55 + rn * 0.35);
+  float mull = kd < 2.5 && kd > 1.5 ? 0.0 : (1.0 - smoothstep(0.0, 0.025 + fw.x, dx)) * (1.0 - far); diffuseColor.rgb = mix(diffuseColor.rgb, glass, m * (1.0 - mull * 0.5));
+  lamp = m * (1.0 - off) * mix(step(1.0 - uAwake, rn), uAwake, far) * (0.45 + rn * 0.6);
+}`;
 const heat = [[43, 131, 186], [120, 190, 160], [255, 236, 150], [250, 160, 80], [215, 48, 39]];
 
 export class View {
@@ -25,6 +45,7 @@ export class View {
   private corner = new Float32Array(M1 * M1); private ground!: T.Mesh; private over!: T.Mesh; private gTex: T.DataTexture; private oTex: T.DataTexture; private roads: T.Mesh; private bridges: T.InstancedMesh; private sea: T.Mesh; private skirt: T.Mesh;
   private groups = new Map<string, { mesh: T.InstancedMesh; ids: number[] }>(); private trees: T.InstancedMesh[] = []; private blade: T.InstancedMesh; private actors: T.InstancedMesh[] = []; private actorIds: number[][] = [[], [], []]; private lamps: T.InstancedMesh; private flames: T.InstancedMesh; private smoke: T.InstancedMesh; private smokers: T.Vector3[] = [];
   private sun = new T.DirectionalLight(0xffffff, 3); private hemi = new T.HemisphereLight(0xcfe6ff, 0x8a9a6a, 1.4); private rain: T.Points; private mark: T.Mesh;
+  private chunks: { mesh: T.Mesh; ids: number[]; from: number[]; smoke: T.Vector3[] }[] = []; private stale = new Set<number>(); private home = new Map<number, number>(); private life!: Life; private wasUnder = false;
   private dirty = { h: true, road: true, b: true, tree: true, ground: true, over: true }; private hover = -1; private drag: { x: number; y: number } | null = null; private keys = new Set<string>(); private season = -1; private frames = 0; private slowT = 0; private lastOver = 0; private m4 = new T.Matrix4(); private q = new T.Quaternion(); private v = new T.Vector3(); private s3 = new T.Vector3(); private c = new T.Color(); private up = new T.Vector3(0, 1, 0);
 
   constructor(private el: HTMLCanvasElement) {
@@ -45,7 +66,9 @@ export class View {
     this.roads = new T.Mesh(new T.BufferGeometry(), new T.MeshLambertMaterial({ map: roadAtlas(this.r), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); this.roads.receiveShadow = true; this.roads.frustumCulled = false;
     this.bridges = this.inst(new T.BoxGeometry(1, 0.16, 1).translate(0, -0.09, 0), new T.MeshLambertMaterial({ color: '#c9c4b8' }), 3000);
     const L = lit(); this.trees = [this.inst(conifer(), L, 16000), this.inst(leafy(), L, 16000)]; for (const t of this.trees) t.castShadow = true;
-    this.blade = this.inst(blades(), L, 400); this.actors = [this.inst(walker(), L, 2500), this.inst(car(), L, 2500), this.inst(bus(), L, 1200)]; for (const a of this.actors) a.castShadow = true;
+    this.blade = this.inst(blades(), L, 400); const A = lit({}, true); this.actors = [this.inst(walker(), A, 6000), this.inst(car(), A, 2500), this.inst(bus(), L, 1200)];
+    for (let i = 0; i < NC * NC; i++) { const mesh = new T.Mesh(new T.BufferGeometry(), this.bMat); mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false; this.scene.add(mesh); this.chunks.push({ mesh, ids: [], from: [], smoke: [] }); }
+    this.life = new Life(this, this.bMat, A); for (const a of this.actors) a.castShadow = true;
     const lg = new T.PlaneGeometry(1.9, 1.9); lg.rotateX(-Math.PI / 2); this.lamps = this.inst(lg, new T.MeshBasicMaterial({ map: glowTex(), transparent: true, depthWrite: false, blending: T.AdditiveBlending, color: '#ffb35c', opacity: 0, toneMapped: false }), 9000); this.lamps.renderOrder = 2;
     this.flames = this.inst(new T.ConeGeometry(0.2, 0.7, 6).translate(0, 0.35, 0), new T.MeshBasicMaterial({ color: '#ff8a2a', transparent: true, opacity: 0.9, toneMapped: false }), 300);
     this.smoke = this.inst(new T.IcosahedronGeometry(0.16, 1), new T.MeshLambertMaterial({ color: '#dfe3e6', transparent: true, opacity: 0.42, depthWrite: false }), 1200);
@@ -53,8 +76,8 @@ export class View {
     this.mark = new T.Mesh(new T.RingGeometry(0.16, 0.22, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#ffc933', depthTest: false, transparent: true, toneMapped: false })); this.mark.renderOrder = 9; this.mark.visible = false;
     this.scene.add(this.ground, this.over, this.sea, this.skirt, this.roads, this.rain, this.mark);
     addEventListener('resize', () => this.resize()); this.resize(); this.input();
-    on('reset', () => { this.all(); const c = S.cities[S.viewCity]; if (c && !S.follow) this.look(c.x + 2, c.y + 2, S.me?.city === S.viewCity ? 17 : 24); });
-    on('map', () => { this.dirty.h = this.dirty.road = this.dirty.b = this.dirty.tree = this.dirty.ground = this.dirty.over = true; }); on('layer', () => { this.dirty.over = true; }); on('tool', () => { this.dirty.over = true; this.hover = -1; });
+    on('reset', () => { this.all(); for (let i = 0; i < NC * NC; i++) this.stale.add(i); const c = S.cities[S.viewCity]; if (c && !S.follow) this.look(c.x + 2, c.y + 2, S.me?.city === S.viewCity ? 17 : 24); });
+    on('map', (m?: never) => { this.touch(m as unknown as { cells: number[]; rm: number[]; up: BuildingDTO[] }); this.dirty.h = this.dirty.road = this.dirty.b = this.dirty.tree = this.dirty.ground = this.dirty.over = true; }); on('layer', () => { this.dirty.over = true; }); on('tool', () => { this.dirty.over = true; this.hover = -1; });
     this.r.setAnimationLoop((t) => this.frame(t));
   }
   private inst(g: T.BufferGeometry, m: T.Material, n: number) { const i = new T.InstancedMesh(g, m, n); i.count = 0; i.frustumCulled = false; i.receiveShadow = true; this.scene.add(i); return i; }
@@ -73,7 +96,7 @@ export class View {
   }
   yAt(x: number, z: number) { const X = Math.min(MAP - 0.001, Math.max(0, x)), Z = Math.min(MAP - 0.001, Math.max(0, z)), a = X | 0, b = Z | 0, u = X - a, v = Z - b, c = this.corner, i = b * M1 + a; return (c[i] * (1 - u) + c[i + 1] * u) * (1 - v) + (c[i + M1] * (1 - u) + c[i + M1 + 1] * u) * v; }
   private yRoad(x: number, z: number) { return Math.max(this.yAt(x, z), SEA + 0.2) + 0.03; }
-  private yBase(x: number, y: number, n: number) { let m = 0; for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) m = Math.max(m, this.corner[(y + b) * M1 + x + a]); return m + 0.01; }
+  yBase(x: number, y: number, n: number) { let m = 0; for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) m = Math.max(m, this.corner[(y + b) * M1 + x + a]); return m + 0.01; }
 
   private paintGround() {
     const d = this.gTex.image.data as Uint8Array, snow = S.weather.kind === 'neige' ? 0.75 : this.season === 0 ? 0.28 : 0, W = MAP * 2;
@@ -81,6 +104,7 @@ export class View {
     for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
       const i = idx(x >> 1, y >> 1), h = S.h[i], n = hash(x * 3.1 + y * 517.7) * 16 - 8 + Math.sin(x * 0.11) * 5 + Math.cos(y * 0.13 + x * 0.05) * 5; let r = G[0], g = G[1], b = G[2];
       if (h < WATER) { r = 196 - (WATER - h) * 26; g = 184 - (WATER - h) * 18; b = 138; } else if (h === WATER) { r = 224; g = 208; b = 156; } else if (h > 9) { const t = Math.min(1, (h - 9) / 3); r += (158 - r) * t; g += (152 - g) * t; b += (140 - b) * t; } else { r -= (h - 5) * 3; g -= (h - 5) * 3; }
+      if (S.scar[i]) { const q = (S.scar[i] / 255) * 0.75; r += (74 - r) * q; g += (64 - g) * q; b += (56 - b) * q; }
       if (S.tree[i] && !S.road[i]) { r *= 0.86; g *= 0.91; b *= 0.82; } if (S.zone[i] && !S.at[i]) { r += (205 - r) * 0.45; g += (190 - g) * 0.45; b += (150 - b) * 0.45; }
       if (h >= WATER && snow) { r += (244 - r) * snow; g += (248 - g) * snow; b += (252 - b) * snow; }
       const k = (y * W + x) * 4; d[k] = r + n; d[k + 1] = g + n; d[k + 2] = b + n; d[k + 3] = 255;
@@ -101,7 +125,7 @@ export class View {
   }
   private buildBuildings() {
     const by = new Map<string, number[]>(); let nb = 0, nf = 0; this.smokers = [];
-    for (const b of S.buildings.values()) { const k = `${b.type}:${b.lv}:${b.v % variants(b.type)}`; let l = by.get(k); if (!l) by.set(k, (l = [])); l.push(b.id); }
+    for (const b of S.buildings.values()) { if (zoned(b.type)) { if (b.fire && nf < 300) { this.m4.makeTranslation(b.x + 0.5, this.yBase(b.x, b.y, 1) + 0.3, b.y + 0.5); this.flames.setMatrixAt(nf++, this.m4); } continue; } const k = `${b.type}:${b.lv}:${b.v % variants(b.type)}`; let l = by.get(k); if (!l) by.set(k, (l = [])); l.push(b.id); }
     for (const [k, g] of this.groups) if (!by.has(k)) { g.mesh.count = 0; g.ids = []; }
     for (const [k, ids] of by) {
       let g = this.groups.get(k); const [t, lv, v] = k.split(':');
@@ -109,15 +133,34 @@ export class View {
       g.ids = ids; g.mesh.count = ids.length;
       ids.forEach((id, i) => {
         const b = S.buildings.get(id)!, n = BUILDINGS[b.type].size, x = b.x + n / 2, z = b.y + n / 2, y = this.yBase(b.x, b.y, n);
-        // La façade regarde la rue.
-        let rot = 0; const rd = (X: number, Y: number) => inMap(X, Y) && S.road[idx(X, Y)] > 0; if (rd(b.x, b.y + n)) rot = 0; else if (rd(b.x + n, b.y)) rot = Math.PI / 2; else if (rd(b.x, b.y - 1)) rot = Math.PI; else if (rd(b.x - 1, b.y)) rot = -Math.PI / 2;
+        const rot = this.facing(b);
         this.m4.compose(this.v.set(x, y, z), this.q.setFromAxisAngle(this.up, rot), this.s3.set(1, 1, 1)); g!.mesh.setMatrixAt(i, this.m4); const j = 0.93 + hash(b.id) * 0.1; this.c.setRGB(j, j, j); if (!b.on && b.type !== 'hall') this.c.setRGB(0.62, 0.62, 0.66); g!.mesh.setColorAt(i, this.c);
         if (b.type === 'wind' && nb < 400) this.windmills[nb++] = [x, y + 2, z, rot]; if (b.fire && nf < 300) { this.m4.makeTranslation(x, y + 0.25, z); this.flames.setMatrixAt(nf++, this.m4); }
-        if (b.on && ((b.type === 'ind' && b.lv > 1) || b.type === 'coal') && this.smokers.length < 200) { const o = b.type === 'coal' ? [0.45, 1.35, -0.42] : [0.38, 1.2, -0.3]; this.smokers.push(new T.Vector3(...o as [number, number, number]).applyAxisAngle(this.up, rot).add(this.v.set(x, y, z))); }
+        if (b.on && b.type === 'coal' && this.smokers.length < 200) { const o = [0.45, 1.35, -0.42]; this.smokers.push(new T.Vector3(...o as [number, number, number]).applyAxisAngle(this.up, rot).add(this.v.set(x, y, z))); }
       });
       g.mesh.instanceMatrix.needsUpdate = true; if (g.mesh.instanceColor) g.mesh.instanceColor.needsUpdate = true; g.mesh.boundingSphere = null;
     }
+    for (const c of this.chunks) for (const s of c.smoke) if (this.smokers.length < 230) this.smokers.push(s);
     this.windmills.length = nb; this.blade.count = nb; this.flames.count = nf; this.flames.instanceMatrix.needsUpdate = true;
+  }
+  /** La façade regarde la rue. */
+  facing(b: BuildingDTO) { const n = BUILDINGS[b.type].size, rd = (X: number, Y: number) => inMap(X, Y) && S.road[idx(X, Y)] > 0; return rd(b.x, b.y + n) ? 0 : rd(b.x + n, b.y) ? Math.PI / 2 : rd(b.x, b.y - 1) ? Math.PI : rd(b.x - 1, b.y) ? -Math.PI / 2 : 0; }
+  /** Seuls les îlots touchés sont redessinés. */
+  private touch(m: { cells: number[]; rm: number[]; up: BuildingDTO[] }) {
+    const mark = (x: number, y: number) => { for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) if (inMap(x + a, y + b)) this.stale.add(((y + b) / CH | 0) * NC + ((x + a) / CH | 0)); };
+    for (let i = 0; i < m.cells.length; i += 7) mark(cx(m.cells[i]), cy(m.cells[i])); for (const b of m.up) if (zoned(b.type)) mark(b.x, b.y); for (const id of m.rm) { const k = this.home.get(id); if (k !== undefined) this.stale.add(k); }
+  }
+  private buildChunk(key: number) {
+    const K = this.chunks[key], X = (key % NC) * CH, Y = ((key / NC) | 0) * CH, k = new Raw(); for (const id of K.ids) this.home.delete(id); K.ids = []; K.from = []; K.smoke = [];
+    for (let y = Y; y < Math.min(MAP, Y + CH); y++) for (let x = X; x < Math.min(MAP, X + CH); x++) {
+      const b = S.buildings.get(S.at[idx(x, y)]); if (!b || !zoned(b.type)) continue; const rot = this.facing(b), c = Math.round(Math.cos(rot)), s = Math.round(Math.sin(rot)), h = this.yBase(x, y, 1);
+      // Mitoyenneté : même ville, même gabarit, même alignement sur rue, terrain au même niveau.
+      const joins = (d: number) => { const q = [x + d * c, y - d * s]; if (!inMap(q[0], q[1])) return false; const o = S.buildings.get(S.at[idx(q[0], q[1])]); return !!o && b.lv === 2 && o.lv === 2 && (o.type === 'res' || o.type === 'com') && b.type !== 'ind' && this.facing(o) === rot && Math.abs(this.yBase(o.x, o.y, 1) - h) < 0.12; }, road = (d: number) => { const q = [x + d * c, y - d * s]; return inMap(q[0], q[1]) && S.road[idx(q[0], q[1])] > 0; };
+      const hurt = b.hp < 100 ? 0.45 + b.hp / 180 : 1, shade = (0.95 + hash(b.id) * 0.08) * hurt; k.at(x + 0.5, h, y + 0.5, rot, b.g, shade, !b.on || b.hp < 40);
+      for (const [a, u, w] of construct(k, b, { left: joins(-1), right: joins(1), corner: road(1) ? 1 : road(-1) ? -1 : 0, green: S.cities[b.city]?.plu.green ?? 1 })) if (b.on) K.smoke.push(new T.Vector3(x + 0.5 + a * c + w * s, h + u, y + 0.5 - a * s + w * c));
+      K.ids.push(b.id); K.from.push(k.p.length / 9); this.home.set(b.id, key);
+    }
+    K.mesh.geometry.dispose(); K.mesh.visible = K.ids.length > 0 && !this.wasUnder; K.mesh.geometry = K.ids.length ? k.build() : new T.BufferGeometry(); if (K.ids.length) K.mesh.geometry.computeBoundingSphere();
   }
   private windmills: [number, number, number, number][] = []; private bMat = lit();
   private buildTrees() {
@@ -134,22 +177,24 @@ export class View {
       if (terr && S.owner[i]) { const c = TC[(S.owner[i] - 1) % 4]; set(i, c[0], c[1], c[2], 105); }
       if (t && S.zone[i] && !S.at[i]) { const c = Z[S.zone[i]]; set(i, c[0], c[1], c[2], 150); } else if (t && S.owner[i] !== me) set(i, 20, 30, 50, S.owner[i] ? 130 : 70);
     }
+    if (t) for (const i of myCity()?.mine?.mines ?? []) set(i, 226, 60, 50, 230);
     if (t && this.hover >= 0) {
       const s = this.drag ? idx(this.drag.x, this.drag.y) : this.hover;
-      for (const i of this.cells(t, s, this.hover)) { const own = S.owner[i] === me, bad = t.k === 'annex' ? own : t.k === 'road' ? S.at[i] > 0 || (S.owner[i] > 0 && !own) : t.k === 'bulldoze' ? false : !own || S.at[i] > 0 || (S.h[i] < WATER && t.k !== 'terraform') || (t.k === 'build' && S.road[i] > 0); const z = t.k === 'zone' ? Z[t.zone] : [255, 201, 51]; if (bad) set(i, 226, 60, 50, 170); else set(i, z[0], z[1], z[2], 215); }
+      for (const i of this.cells(t, s, this.hover)) { const own = S.owner[i] === me, bad = t.k === 'annex' ? own : t.k === 'road' ? S.at[i] > 0 || (S.owner[i] > 0 && !own) : t.k === 'strike' ? S.owner[i] === 0 || own : t.k === 'rally' || t.k === 'bulldoze' ? false : !own || S.at[i] > 0 || (S.h[i] < WATER && t.k !== 'terraform') || (t.k === 'build' && S.road[i] > 0); const z = t.k === 'zone' ? Z[t.zone] : [255, 201, 51]; if (bad) set(i, 226, 60, 50, 170); else set(i, z[0], z[1], z[2], 215); }
       if (t.k === 'build') { const R = BUILDINGS[t.type as BType].radius; if (R) { const X = cx(this.hover), Y = cy(this.hover); for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) { const D = Math.hypot(x, y); if (D <= R && inMap(X + x, Y + y)) { const i = idx(X + x, Y + y); if (d[i * 4 + 3] < 200) set(i, 90, 190, 240, D > R - 1 ? 190 : 60); } } } }
     }
-    this.over.visible = !!t || !!S.layerId; this.oTex.needsUpdate = true;
+    this.over.visible = (!!t || !!S.layerId) && S.layerId !== 'sousol'; this.oTex.needsUpdate = true;
   }
   private cells(t: NonNullable<typeof S.tool>, a: number, b: number): number[] {
     const x0 = cx(a), y0 = cy(a), x1 = cx(b), y1 = cy(b), r: number[] = [];
     if (t.k === 'build') { const n = BUILDINGS[t.type as BType].size; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (inMap(x1 + x, y1 + y)) r.push(idx(x1 + x, y1 + y)); return r; }
-    if (t.k === 'road') { const h = Math.abs(x1 - x0) >= Math.abs(y1 - y0), sx = Math.sign(x1 - x0) || 1, sy = Math.sign(y1 - y0) || 1; for (let x = x0; x !== x1 + sx; x += sx) r.push(idx(x, h ? y0 : y1)); for (let y = y0; y !== y1 + sy; y += sy) r.push(idx(h ? x1 : x0, y)); return r; }
+    if (t.k === 'rally' || t.k === 'strike') return [b];
+    if (t.k === 'road' || t.k === 'wall') { const h = Math.abs(x1 - x0) >= Math.abs(y1 - y0), sx = Math.sign(x1 - x0) || 1, sy = Math.sign(y1 - y0) || 1; for (let x = x0; x !== x1 + sx; x += sx) r.push(idx(x, h ? y0 : y1)); for (let y = y0; y !== y1 + sy; y += sy) r.push(idx(h ? x1 : x0, y)); return r; }
     for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) r.push(idx(x, y)); return r;
   }
   private use(a: number, b: number) {
     const t = S.tool!, r = { x0: cx(a), y0: cy(a), x1: cx(b), y1: cy(b) }; if (!myCity()) { toast('Vous n’êtes pas maire', true); return; }
-    cmd((t.k === 'build' ? { k: 'build', type: t.type, x: r.x1, y: r.y1 } : { ...t, ...r }) as Command);
+    cmd((t.k === 'rally' || t.k === 'strike' ? { k: t.k, x: r.x1, y: r.y1 } : t.k === 'build' ? { k: 'build', type: t.type, x: r.x1, y: r.y1 } : { ...t, ...r }) as Command);
   }
 
   // --- entrées : souris, tactile, clavier --------------------------------
@@ -162,6 +207,7 @@ export class View {
     let best = 0, bd = mobile ? 26 : 16; if (this.zoom < 45) for (let k = 0; k < 3; k++) for (let i = 0; i < this.actors[k].count; i++) { this.actors[k].getMatrixAt(i, this.m4); this.v.setFromMatrixPosition(this.m4).project(this.cam); const d = Math.hypot(((this.v.x + 1) / 2) * innerWidth - x, ((1 - this.v.y) / 2) * innerHeight - y); if (d < bd) { bd = d; best = this.actorIds[k][i]; } }
     if (best) { openAgent(best); return; }
     this.aim(x, y); let hit = 0, hd = 1e9; for (const g of this.groups.values()) if (g.mesh.count) for (const h of this.ray.intersectObject(g.mesh, false)) if (h.distance < hd && h.instanceId !== undefined) { hd = h.distance; hit = g.ids[h.instanceId]; }
+    for (const K of this.chunks) if (K.ids.length) for (const h of this.ray.intersectObject(K.mesh, false)) if (h.distance < hd && h.faceIndex != null) { hd = h.distance; hit = K.ids[K.from.findIndex((e) => h.faceIndex! < e)]; }
     if (hit) openBuilding(hit); else closeInfo();
   }
   private input() {
@@ -190,22 +236,43 @@ export class View {
       this.m4.compose(this.v.set(x, y + (k === 0 ? Math.abs(Math.sin(t * 9 + tr.i)) * 0.015 : 0), z), this.q.setFromAxisAngle(this.up, p.a), this.s3.setScalar(big)); this.actors[k].setMatrixAt(n[k], this.m4); this.c.setHSL(hash(tr.i), k === 0 ? 0.6 : 0.45, k === 0 ? 0.55 : 0.62); if (k === 1 && hash(tr.i + 5) < 0.4) this.c.set('#f2f4f5'); if (k === 2) this.c.set('#fff'); this.actors[k].setColorAt(n[k], this.c); this.actorIds[k][n[k]++] = tr.i;
       if (S.follow === tr.i || S.agent?.id === tr.i) { this.mark.position.set(x, y + 0.03, z); this.mark.scale.setScalar(1 + Math.sin(performance.now() / 180) * 0.15 + this.zoom / 40); this.mark.visible = true; if (S.follow === tr.i) this.target.lerp(this.v.set(x, 1, z), 0.12); }
     }
+    this.crowd(n, performance.now() / 1000, wide);
     this.actors.forEach((a, k) => { a.count = n[k]; a.instanceMatrix.needsUpdate = true; if (a.instanceColor) a.instanceColor.needsUpdate = true; });
   }
+  /** Ceux qui sont arrivés : au parc, en terrasse, à la manifestation, dans la cour de l'école. */
+  private crowd(n: number[], sec: number, wide: boolean) {
+    const signs: [number, number, number, number][] = [], l = S.crowd, big = Math.max(1, Math.min(1.7, this.zoom / 16)), R = this.zoom * 1.5; if (wide || this.wasUnder) { this.life.signs(signs); return; }
+    for (let i = 0; i < l.length && n[0] < 5900; i += 3) {
+      const id = l[i], b = S.buildings.get(l[i + 1]), act = l[i + 2]; if (!b || S.trips.has(id) || Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R) continue;
+      const k = BUILDINGS[b.type].size, rot = this.facing(b), c = Math.cos(rot), s = Math.sin(rot), r1 = hash(id), r2 = hash(id * 1.7 + 3), open = b.type === 'park' || b.type === 'stadium' || b.type === 'hall', sp = act === 7 ? 6 : act === 1 ? 0.5 : 0.22, wob = Math.sin(sec * sp + id), wob2 = Math.cos(sec * sp * 0.7 + id * 2);
+      let x: number, z: number; if (b.type === 'park') { x = (r1 - 0.5) * 0.7 + wob * 0.12; z = (r2 - 0.5) * 0.7 + wob2 * 0.12; } else if (b.type === 'stadium') { const a = r1 * 6.28; x = Math.sin(a) * (0.4 * r2) + wob * 0.1; z = Math.cos(a) * 0.3 * r2 + wob2 * 0.08; } else if (act === 8) { x = (r1 - 0.5) * k * 0.84 + wob * 0.16; z = k * (0.08 + r2 * 0.38) + wob2 * 0.14; } else if (act === 1) { x = (r1 - 0.5) * 1.8; z = k / 2 + 0.05 + r2 * 0.75; } else { x = (r1 - 0.5) * k * 0.86 + wob * 0.1; z = k / 2 - 0.07 + r2 * 0.1; }
+      const X = b.x + k / 2 + x * c + z * s, Z = b.y + k / 2 - x * s + z * c, y = open && act !== 1 ? this.yBase(b.x, b.y, k) + 0.03 : Math.max(this.yBase(b.x, b.y, k) + 0.01, this.yRoad(X, Z) - 0.02), dir = act === 1 ? rot + Math.PI : Math.atan2(Math.cos(sec * sp + id), -Math.sin(sec * sp * 0.7 + id * 2)) + rot;
+      this.m4.compose(this.v.set(X, y + (act === 1 || act === 7 ? Math.abs(Math.sin(sec * 5 + id)) * 0.025 : 0), Z), this.q.setFromAxisAngle(this.up, dir), this.s3.setScalar(big)); this.actors[0].setMatrixAt(n[0], this.m4); this.c.setHSL(hash(id), 0.6, 0.55); if (act === 6) this.c.set('#23252b'); this.actors[0].setColorAt(n[0], this.c); this.actorIds[0][n[0]++] = id; if (act === 1 && id % 2 && signs.length < 300) signs.push([X, y, Z, rot]);
+      if (S.follow === id || S.agent?.id === id) { this.mark.position.set(X, y + 0.03, Z); this.mark.scale.setScalar(1 + this.zoom / 40); this.mark.visible = true; }
+    }
+    this.life.signs(signs);
+  }
+  /** Le sol devient transparent : on voit réseaux, caves, abris et galeries. */
+  private under(on: boolean) {
+    this.wasUnder = on; const g = this.ground.material as T.MeshLambertMaterial; g.transparent = on; g.opacity = on ? 0.16 : 1; g.depthWrite = !on; g.needsUpdate = true; this.skirt.visible = this.sea.visible = this.roads.visible = this.bridges.visible = !on; for (const t of this.trees) t.visible = !on; for (const c of this.chunks) c.mesh.visible = !on && c.ids.length > 0; for (const q of this.groups.values()) q.mesh.visible = !on; this.blade.visible = this.smoke.visible = !on; for (const a of this.actors) a.visible = !on; this.life.underground(on);
+  }
+  get below() { return this.wasUnder; }
   private along(t: TripDTO, f: number) { const p = t.p; let L = 0; for (let i = 1; i < p.length; i++) L += Math.abs(cx(p[i]) - cx(p[i - 1])) + Math.abs(cy(p[i]) - cy(p[i - 1])); let d = f * L; for (let i = 1; i < p.length; i++) { const ax = cx(p[i - 1]), ay = cy(p[i - 1]), dx = cx(p[i]) - ax, dy = cy(p[i]) - ay, l = Math.abs(dx) + Math.abs(dy); if (d <= l || i === p.length - 1) { const u = l ? Math.min(1, d / l) : 0; return { x: ax + dx * u + 0.5, z: ay + dy * u + 0.5, a: Math.atan2(dx, dy) }; } d -= l; } return { x: cx(p[0]) + 0.5, z: cy(p[0]) + 0.5, a: 0 }; }
 
   private frame(ms: number) {
     const live = S.status === 'live', D = this.dirty, t = now(), cal = calendar(t), sec = ms / 1000; uni.time.value = sec; this.r.shadowMap.enabled = S.opts.shadows; this.sun.castShadow = S.opts.shadows;
     if (live) {
       const se = cal.season * 10 + (S.weather.kind === 'neige' ? 1 : 0); if (se !== this.season * 10 + this.wasSnow) { this.season = cal.season; this.wasSnow = se % 10; D.ground = D.tree = true; }
-      if (D.h) { this.heights(); D.h = false; } if (D.ground && this.frames % 6 === 0) { this.paintGround(); D.ground = false; } if (D.road) { this.buildRoads(); D.road = false; } if (D.b) { this.buildBuildings(); D.b = false; } if (D.tree && this.frames % 6 === 0) { this.buildTrees(); D.tree = false; } if (D.over && ms - this.lastOver > 30) { this.paintOver(); D.over = false; this.lastOver = ms; }
-      this.moveActors(t);
+      if (D.h) { this.heights(); D.h = false; } if (D.ground && this.frames % 6 === 0) { this.paintGround(); D.ground = false; } if (D.road) { this.buildRoads(); this.life.buildWalls(); if (this.wasUnder) this.life.underground(true); D.road = false; } if ((S.layerId === 'sousol') !== this.wasUnder) this.under(!this.wasUnder); if (this.stale.size) { let k = 0; const c = this.stale.size > 40 ? 12 : 4; for (const q of this.stale) { this.stale.delete(q); this.buildChunk(q); D.b = true; if (++k >= c) break; } } if (D.b) { this.buildBuildings(); D.b = false; } if (D.tree && this.frames % 6 === 0) { this.buildTrees(); D.tree = false; } if (D.over && ms - this.lastOver > 30) { this.paintOver(); D.over = false; this.lastOver = ms; }
+      this.moveActors(t); this.life.update(sec, uni.night.value); if (this.frames % 900 === 0) { let any = false; for (let i = 0; i < N; i++) if (S.scar[i]) { S.scar[i] -= Math.min(S.scar[i], 6); any = true; } if (any) D.ground = true; }
     } else { this.yaw += 0.0006; this.yawTo = this.yaw; }
     // Caméra
     const k = this.keys, sp = 9; if (k.has('arrowleft')) this.pan(sp, 0); if (k.has('arrowright')) this.pan(-sp, 0); if (k.has('arrowup')) this.pan(0, sp); if (k.has('arrowdown')) this.pan(0, -sp); if (k.has('+') || k.has('=')) this.zoom = Math.max(6, this.zoom * 0.98); if (k.has('-')) this.zoom = Math.min(130, this.zoom * 1.02);
     this.yaw += (this.yawTo - this.yaw) * 0.14; const a = innerWidth / innerHeight, z = this.zoom / 2; this.cam.left = -z * a; this.cam.right = z * a; this.cam.top = z; this.cam.bottom = -z; this.cam.position.set(this.target.x + Math.sin(this.yaw) * 130, 100, this.target.z + Math.cos(this.yaw) * 130); this.cam.lookAt(this.target.x, 0, this.target.z); this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
+    if (this.life.shake > 0.01 && !matchMedia('(prefers-reduced-motion: reduce)').matches) { this.cam.position.x += (Math.random() - 0.5) * this.life.shake; this.cam.position.y += (Math.random() - 0.5) * this.life.shake; this.cam.updateMatrixWorld(); }
     // Lumière : au-delà de x4 on fige une fin d'après-midi pour éviter le stroboscope.
-    const cyc = S.opts.dayNight && (S.ms === 0 || S.ms > 140), h = cyc ? cal.hour : 15.5, el = Math.sin(((h - 5.5) / 15) * Math.PI), day = Math.min(1, Math.max(0, el * 2.6 + 0.25)), dusk = Math.max(0, 1 - Math.abs(el - 0.08) * 4), W = S.weather.kind, dim = W === 'orage' ? 0.5 : W === 'pluie' ? 0.68 : W === 'nuageux' || W === 'neige' || W === 'brouillard' ? 0.8 : 1;
+    const cyc = S.opts.dayNight && !S.lapse && (S.ms === 0 || S.ms > 140), h = cyc ? cal.hour : 15.5, el = Math.sin(((h - 5.5) / 15) * Math.PI), day = Math.min(1, Math.max(0, el * 2.6 + 0.25)), dusk = Math.max(0, 1 - Math.abs(el - 0.08) * 4), W = S.weather.kind, dim = W === 'orage' ? 0.5 : W === 'pluie' ? 0.68 : W === 'nuageux' || W === 'neige' || W === 'brouillard' ? 0.8 : 1;
+    uni.awake.value = h >= 17 && h < 23 ? 0.72 : h >= 5.5 && h < 9 ? 0.55 : 0.2;
     uni.night.value += (1 - day - uni.night.value) * 0.08; const nt = uni.night.value, ang = ((h - 12) / 12) * 1.7 + 0.7; this.sun.position.set(this.target.x + Math.sin(ang) * 45, 26 + Math.max(0.1, el) * 45, this.target.z + Math.cos(ang) * 30 + 12); this.sun.target.position.copy(this.target);
     this.sun.color.set('#fff3dc').lerp(this.c.set('#ff9a55'), dusk * 0.6).lerp(this.c.set('#7d9be0'), nt); this.sun.intensity = (3.0 - nt * 2.1) * dim; this.hemi.color.set('#dcecff').lerp(this.c.set('#4a62a8'), nt); this.hemi.groundColor.set('#a9b08a').lerp(this.c.set('#2c3560'), nt); this.hemi.intensity = 1.75 - nt * 0.5;
     this.c.set(W === 'orage' || W === 'pluie' ? '#8fa3b0' : W === 'brouillard' || W === 'neige' ? '#c9d3d9' : W === 'canicule' ? '#e9d9b0' : '#a9cbe0').lerp(new T.Color('#e8a98a'), dusk * 0.35 * (1 - nt)).lerp(new T.Color('#141d3d'), nt * 0.92); this.scene.background = this.bg.copy(this.c); (this.lamps.material as T.MeshBasicMaterial).opacity = nt * 0.42; this.lamps.visible = nt > 0.03;

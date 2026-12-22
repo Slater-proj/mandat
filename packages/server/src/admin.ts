@@ -8,6 +8,7 @@ import type { Game } from './game.ts';
 import { CRISES, openCrisis } from './sim/crises.ts';
 import { brawl } from './sim/crime.ts';
 import { ignite } from './sim/nature.ts';
+import { impeach } from './sim/politics.ts';
 import { atWar, boom, declareWar, endWar } from './sim/war.ts';
 import * as store from './store.ts';
 
@@ -25,6 +26,7 @@ export const HELP = `Commandes :
   passwd <joueur> <mdp>      change un mot de passe
   money <n°ville> <montant>  crédite une ville
   event <n°ville> <clé>      déclenche un événement (${Object.keys(CRISES).join(', ')}, incendie, rixe, bombe, paix)
+  destituer <n°ville>  met fin au mandat du maire
   guerre <n°attaquant> <n°défenseur>  déclenche une guerre
   new [graine] --oui         repart d'un monde neuf (sauvegarde l'ancien)
   stop                       sauvegarde et arrête le serveur`;
@@ -46,6 +48,7 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
     case 'passwd': { const pw = a.pop() ?? '', p = w.players.find((q) => q.name.toLowerCase() === a.join(' ').toLowerCase()); if (!p) throw new Error('Joueur inconnu'); if (pw.length < 4) throw new Error('Quatre caractères minimum'); Object.assign(p, await g.hash(pw)); await store.save(w); return 'Mot de passe changé'; }
     case 'money': { const c = city(), v = Number(a[1]); if (!Number.isFinite(v)) throw new Error('Montant invalide'); c.money += v; return `${c.name} : ${Math.round(c.money)} €`; }
     case 'event': { const c = city(); if (a[1] === 'incendie') { const b = [...w.buildings.values()].filter((q) => q.city === c.id && q.type !== 'park' && q.type !== 'hall'); if (!b.length) throw new Error('Rien à brûler'); ignite(w, w.rng.pick(b)); } else if (a[1] === 'rixe') { if (c.gangs.length < 2) throw new Error('Il faut au moins deux gangs'); brawl(w, c); } else if (a[1] === 'bombe') { const b = [...w.buildings.values()].filter((q) => q.city === c.id && q.type !== 'hall'); if (!b.length) throw new Error('Rien à viser'); const t = w.rng.pick(b); boom(w, t.x + 0.5, t.y + 0.5, 2, 60); } else if (a[1] === 'paix') { const k = atWar(w, c.id); if (!k) throw new Error('Aucune guerre'); endWar(w, k, -1, 'décision de l’administrateur'); } else if (CRISES[a[1]] && a[1] !== 'ultimatum' && a[1] !== 'paix') openCrisis(w, c, a[1]); else throw new Error('Événement inconnu'); return 'Déclenché'; }
+    case 'destituer': { const c = city(); impeach(w, c, 'décision de l’administrateur'); return `Le maire de ${c.name} est destitué`; }
     case 'guerre': { const c = city(), o = w.cities[Number(a[1])]; if (!o?.founded || o === c) throw new Error('Deux villes différentes attendues'); if (atWar(w, c.id) || atWar(w, o.id)) throw new Error('Une de ces villes est déjà en guerre'); declareWar(w, c, o, 'terres'); return `${c.name} attaque ${o.name}`; }
     case 'new': { if (g.busy) throw new Error('Le monde avance, réessayez dans un instant'); if (!a.includes('--oui')) throw new Error('Tous les joueurs et villes repartent de zéro. Confirmer avec : new [graine] --oui'); const f = await store.backup(w); for (const c of g.clients) c.ws.close(4001, 'Nouveau monde'); await g.fresh(Number(a.find((x) => /^\d+$/.test(x))) || randomBytes(4).readUInt32LE()); return `Nouveau monde. Ancien conservé : ${f}`; }
     case 'stop': stop(); return 'Arrêt en cours';

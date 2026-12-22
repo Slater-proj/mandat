@@ -20,7 +20,7 @@ const hall = (w: World, c: number) => w.of(c, 'hall')[0];
 
 // --- Recrutement -----------------------------------------------------------------------------------------------
 export function slots(w: World, c: City): Record<string, [number, number]> {
-  const n = { barracks: 0, airbase: 0, navy: 0 }; for (const u of unitsOf(w, c.id)) n[UNITS[u.k].base]++;
+  const n = { barracks: 0, airbase: 0, navy: 0 }; for (const u of unitsOf(w, c.id)) if (w.buildings.get(u.base)?.type !== 'hall') n[UNITS[u.k].base]++;
   return Object.fromEntries((['barracks', 'airbase', 'navy'] as const).map((b) => [b, [n[b], w.of(c.id, b).filter((x) => x.on).length * BASE_CAP[b]]]));
 }
 export const unitCost = (c: City, k: UnitKind) => Math.round(UNITS[k].cost * (k === 'air' && knows(c, 'drones') ? 0.7 : 1));
@@ -39,6 +39,13 @@ function post(w: World, b: Building, n: number, k: UnitKind): { x: number; y: nu
   return { x: b.x + 0.35 + (n % 4) * 0.44, y: b.y + (k === 'air' ? 0.6 : 1.4) + Math.floor(n / 4) * 0.35 };
 }
 
+/** Milice : des habitants volontaires, levés le temps d'une guerre et rendus à la vie civile ensuite. On défend mieux qu'on n'attaque. */
+export const militia = (c: City, defends: boolean) => Math.min(18, Math.floor(c.pop / (defends ? 80 : 170)));
+function levy(w: World, c: City, defends: boolean) {
+  const H = hall(w, c.id); if (!H) return; const n = militia(c, defends);
+  for (let i = 0; i < n; i++) { const id = w.id(), a = w.rng.range(0, 6.28), x = H.x + 1 + Math.sin(a) * 2.4, y = H.y + 1 + Math.cos(a) * 2.4; w.units.set(id, { id, k: 'inf', city: c.id, x, y, h: 0, hp: UNITS.inf.hp * 0.8, base: H.id, cd: 0, tx: x, ty: y, mode: 'base' }); }
+  if (n) w.say(c.id, 'guerre', `${n * 5} volontaires prennent les armes à ${c.name}`);
+}
 // --- Cheminement -----------------------------------------------------------------------------------------------
 const fields = new WeakMap<World, Map<string, { t: number; f: Float32Array }>>();
 /** Champ de coût vers une case, partagé par toutes les unités qui y vont. Terre : routes rapides, eau et murs coûteux. */
@@ -87,12 +94,12 @@ export function boom(w: World, x: number, y: number, r: number, v: number, by = 
     if (w.road[i] && !w.isWater(i)) { if (d < 0.6 && v > 35 && w.rng.chance(0.4)) { w.road[i] = 0; w.touch(i); w.roads.bump(); } continue; }
     if (v > 14 && w.height[i] > WATER && w.rng.chance(k * 0.8)) { w.height[i]--; w.zone[i] = 0; w.touch(i); }
   }
-  for (const u of w.units.values()) if (u.k !== 'sub' && u.city !== by && Math.hypot(u.x - x, u.y - y) < r) wound(w, u, v * 0.6);
+  for (const u of w.units.values()) if (u.k !== 'sub' && u.city !== by && Math.hypot(u.x - x, u.y - y) < r) wound(w, u, v * 0.24);
 }
 function wound(w: World, u: Unit, v: number) {
   u.hp -= v; if (u.hp > 0) return; w.units.delete(u.id); w.fx.push({ k: 'down', x: u.x, y: u.y, r: 0.7 }); const k = atWar(w, u.city); if (k) k.losses[side(k, u.city)]++;
   // Derrière chaque unité, de vrais habitants : la perte endeuille une famille.
-  const c = w.cities[u.city], b = w.buildings.get(u.base), id = b?.work.length ? w.rng.pick(b.work) : 0, a = w.agents.get(id); if (a && w.rng.chance(0.75)) { if (k) k.dead[side(k, u.city)]++; w.say(c.id, 'guerre', `${w.name(a)} tombe au combat`, { x: Math.round(u.x), y: Math.round(u.y) }); die(w, c, a, 'au combat'); }
+  const c = w.cities[u.city], b = w.buildings.get(u.base), pool = b?.type === 'hall' ? [...w.people(c.id)].filter((a) => { const g = w.age(a); return g >= 18 && g < 50 && !a.jail; }).map((a) => a.id) : b?.work ?? [], id = pool.length ? w.rng.pick(pool) : 0, a = w.agents.get(id); if (a && w.rng.chance(0.75)) { if (k) k.dead[side(k, u.city)]++; w.say(c.id, 'guerre', `${w.name(a)} tombe au combat`, { x: Math.round(u.x), y: Math.round(u.y) }); die(w, c, a, 'au combat'); }
 }
 
 // --- Diplomatie ------------------------------------------------------------------------------------------------
@@ -105,7 +112,7 @@ export function declareWar(w: World, a: City, b: City, goal: Goal) {
   const p = w.players.find((q) => q.id === a.player); if (p) p.reputation = clamp(p.reputation - 6);
   for (const x of w.people(a.id)) x.trust = clamp(x.trust + (x.op[1] - x.op[2]) * 0.09 - 5); // les va-t-en-guerre applaudissent, les autres non
   for (const x of w.people(b.id)) if (w.rng.chance(0.4)) remember(w, x, `${a.name} nous a déclaré la guerre`, -18);
-  b.boost += 9; // union sacrée
+  b.boost += 9; levy(w, a, false); levy(w, b, true); // union sacrée
   if (!b.player) b.stance = 'garde'; if (!a.player) a.stance = 'attaque';
   for (const id of b.allies) { const o = w.cities[id]; if (o?.founded && o.money > 6000) { const v = Math.round(o.money * 0.15); o.money -= v; b.money += v; w.say(o.id, 'guerre', `${o.name} envoie ${v.toLocaleString('fr-FR')} € d’aide à son alliée ${b.name}`, { big: true }); rel(w, o, a.id, -30); } }
   w.say(a.id, 'guerre', `${a.name} déclare la guerre à ${b.name}`, { big: true }); w.say(b.id, 'guerre', `${b.name} est attaquée par ${a.name}`, { big: true });
@@ -114,7 +121,7 @@ export function endWar(w: World, k: War, winner: number, why: string) {
   if (!w.wars.includes(k)) return; w.wars = w.wars.filter((q) => q !== k); const A = w.cities[k.a], B = w.cities[k.b];
   // Le terrain occupé ne reste au vainqueur que si c'était son but de guerre ; sinon il est rendu.
   for (let i = 0; i < k.took.length; i += 3) { const [c, from, to] = k.took.slice(i, i + 3), keep = winner === to - 1 && (k.goal === 'terres' || winner === k.b); if (!keep && w.owner[c] === to) { w.owner[c] = from; w.touch(c); } }
-  for (const c of [A, B]) { c.truce = w.day + 72; c.alert = 0; c.strikes = []; c.stance = 'garde'; c.crises = c.crises.filter((q) => q.key !== 'paix'); for (const u of unitsOf(w, c.id)) if (u.mode !== 'base') u.mode = 'retour'; }
+  for (const c of [A, B]) { c.truce = w.day + 72; c.alert = 0; c.strikes = []; c.stance = 'garde'; c.crises = c.crises.filter((q) => q.key !== 'paix'); for (const u of unitsOf(w, c.id)) { if (w.buildings.get(u.base)?.type === 'hall') w.units.delete(u.id); else if (u.mode !== 'base') u.mode = 'retour'; } }
   if (winner < 0) { A.boost -= 3; B.boost -= 1; for (const c of [A, B]) w.say(c.id, 'guerre', `Cessez-le-feu entre ${A.name} et ${B.name} : ${why}`, { big: true }); return; }
   const W = w.cities[winner], L = w.cities[enemyOf(k, winner)], pay = Math.max(0, Math.round(L.money * (k.goal === 'tribut' && winner === k.a ? 0.34 : 0.12))); L.money -= pay; W.money += pay; W.boost += 8; L.boost -= 12; L.rancor[W.id] = clamp(L.rancor[W.id] + 30); rel(w, W, L.id, -20);
   for (const c of [W, L]) w.say(c.id, 'guerre', `${W.name} l’emporte sur ${L.name} : ${why}${pay ? `, ${pay.toLocaleString('fr-FR')} € de réparations` : ''}`, { big: true });
@@ -132,8 +139,10 @@ export function askPeace(w: World, k: War, from: City): string {
 }
 
 // --- Combat, à chaque tick --------------------------------------------------------------------------------------
+/** Vitesse de colonne par ville : l'armée avance au pas du plus lent, pour frapper groupée. */
+const pace = [1, 1, 1, 1];
 export function warTick(w: World) {
-  if (!w.units.size) return;
+  if (!w.units.size) return; pace.fill(1); for (const u of w.units.values()) if (isLand(u)) pace[u.city] = Math.min(pace[u.city], UNITS[u.k].speed);
   for (const u of [...w.units.values()]) { if (!w.units.has(u.id)) continue; if (u.cd > 0) u.cd--; const k = atWar(w, u.city); if (k) fight(w, u, k); else if (u.mode !== 'base') goHome(w, u); }
   if (w.tick % 3) return;
   // La défense aérienne tire sur tout ce qui vole dans son rayon.
@@ -157,7 +166,7 @@ function fight(w: World, u: Unit, k: War) {
     if (fly(u, u.tx, u.ty, d.speed)) { boom(w, u.tx, u.ty, 1.6, d.dmg * (knows(c, 'drones') ? 1.25 : 1), u.city); u.mode = 'retour'; } return;
   }
   // Un jour de mobilisation, puis une avance lente en terrain ennemi : chaque quartier se défend.
-  const attack = c.stance === 'attaque', len = w.day - k.start;
+  const attack = c.stance === 'attaque', len = w.day - k.start; if (isLand(u) && w.owner[cell(u)] === foe + 1) F.alert = Math.max(F.alert, w.tick + 18); // sirènes tant que l'ennemi est dans les murs
   // Cible : l'ennemi le plus proche à portée, puis les bâtiments si l'on attaque.
   let t: Unit | null = null, td = d.range; for (const e of w.units.values()) { if (e.city !== foe || (e.k === 'air' && (e.mode === 'raid' || e.mode === 'retour' || u.k !== 'inf'))) continue; if (e.k === 'sub' && !isSea(u)) continue; const q = d2(u, e); if (q < td) { td = q; t = e; } }
   if (t) {
@@ -166,11 +175,12 @@ function fight(w: World, u: Unit, k: War) {
   }
   const H = hall(w, foe); if (!H) return;
   if (attack) {
-    F.alert = d2(u, H) < 26 ? Math.max(F.alert, w.tick + 12) : F.alert;
     const b = u.cd ? null : target(w, u, foe, d.range); if (b) { u.cd = u.k === 'inf' ? 12 : 9; const m = mid(b); shot(w, u, m.x, m.y); if (u.k === 'art' || u.k === 'ship') boom(w, m.x + w.rng.range(-0.9, 0.9), m.y + w.rng.range(-0.9, 0.9), 1.1, d.dmg, u.city); else hurt(w, b, d.dmg * 0.8, u.city); }
     if (isSea(u)) { const q = shore(w, u, H); if (q >= 0 && cell(u) !== q) march(w, u, q, d.speed); u.mode = 'route'; return; }
+    // Un canon qui nous pilonne passe avant la mairie.
+    if (u.k !== 'art') { let g: Unit | null = null, gd = 10; for (const e of w.units.values()) if (e.city === foe && isLand(e) && e.k !== 'inf') { const q = d2(u, e); if (q < gd) { gd = q; g = e; } } if (g) { march(w, u, cell(g), d.speed * 0.8); u.mode = 'route'; mines(w, u, F); return; } }
     // L'artillerie s'arrête à bonne distance, les autres foncent sur la mairie.
-    const stop = u.k === 'art' ? 8 : 1.8; if (d2(u, H) > stop && len > 1) march(w, u, H.road >= 0 ? H.road : w.cellOf(H), d.speed * (w.owner[cell(u)] === foe + 1 ? 0.12 : 0.6)); u.mode = 'route'; mines(w, u, F); occupy(w, u, k); return;
+    const stop = u.k === 'art' ? 8 : 1.8; if (d2(u, H) > stop && len > 1) march(w, u, H.road >= 0 ? H.road : w.cellOf(H), pace[u.city] * (w.owner[cell(u)] === foe + 1 ? 0.2 : 0.95)); u.mode = 'route'; mines(w, u, F); occupy(w, u, k); return;
   }
   // Défense : on se porte vers l'envahisseur s'il est sur nos terres, sinon ralliement ou base.
   if (isSea(u)) { if (u.mode !== 'base') goHome(w, u); return; }
@@ -224,7 +234,7 @@ export function warDaily(w: World) {
 /** Politique militaire d'un maire autonome ou du bras droit : se protéger d'abord, attaquer rarement. */
 export function military(w: World, c: City, p: { secu: number; social: number; honest: number }, build: (t: BType) => void, free: boolean) {
   const r = w.rng, k = atWar(w, c.id), foes = w.cities.filter((o) => o.founded && o.id !== c.id && !c.allies.includes(o.id)), me = might(w, c.id), threat = Math.max(0, ...foes.map((o) => might(w, o.id) * (1.25 - (c.relations[o.id] ?? 50) / 100) + c.rancor[o.id] * 0.15));
-  if (c.pop < 170) return; const want = k ? me + 12 : threat * 0.9 + Math.max(0, p.secu) * 0.1 + c.pop / 160, rich = c.money - (k ? 1500 : 9000), n = (t: BType) => w.of(c.id, t).length;
+  if (c.pop < 170) return; const want = k ? me + 12 : threat * 0.9 + Math.max(0, p.secu) * 0.22 + c.pop / 130, rich = c.money - (k ? 1500 : 9000), n = (t: BType) => w.of(c.id, t).length;
   const inc = Object.values(c.income).reduce((a, b) => a + b, 0), up = upkeep(w, c);
   if (rich > 0 && me < want && (k || up < inc * 0.1)) {
     if (!n('barracks')) { if (rich > 5000) build('barracks'); }
@@ -237,7 +247,7 @@ export function military(w: World, c: City, p: { secu: number; social: number; h
   if (r.chance(0.02)) for (const o of foes) if (!o.player && (c.relations[o.id] ?? 50) > 72 && c.allies.length < 1 && o.allies.length < 1) { c.allies.push(o.id); o.allies.push(c.id); w.say(c.id, 'region', `${c.name} et ${o.name} signent une alliance défensive`, { big: true }); break; }
   for (const id of c.allies) if ((c.relations[id] ?? 50) < 40) breakPact(w, c, w.cities[id]);
   const hate = p.secu * 0.4 - p.social * 0.25 - p.honest * 0.15; if (w.day < 96 || !r.chance(0.02)) return;
-  for (const o of foes) if (!canDeclare(w, c, o) && (c.relations[o.id] ?? 50) - c.rancor[o.id] * 0.6 + r.range(0, 12) < 24 + hate * 0.3 && me > might(w, o.id) * 1.25 + 4) { if (o.player) { openCrisis(w, o, 'ultimatum'); const q = o.crises.find((x) => x.key === 'ultimatum'); if (q) q.data = { id: c.id, name: c.name }; } else declareWar(w, c, o, r.pick(['terres', 'tribut', 'regime'] as Goal[])); return; }
+  for (const o of foes) if (!canDeclare(w, c, o) && (c.relations[o.id] ?? 50) - c.rancor[o.id] * 0.6 + r.range(0, 12) < 24 + hate * 0.3 && me + militia(c, false) * 0.9 > (might(w, o.id) + militia(o, true) * 0.9) * 0.95) { if (o.player) { openCrisis(w, o, 'ultimatum'); const q = o.crises.find((x) => x.key === 'ultimatum'); if (q) q.data = { id: c.id, name: c.name }; } else declareWar(w, c, o, r.pick(['terres', 'tribut', 'regime'] as Goal[])); return; }
 }
 export function breakPact(w: World, c: City, o: City) { c.allies = c.allies.filter((x) => x !== o.id); o.allies = o.allies.filter((x) => x !== c.id); w.say(c.id, 'region', `L’alliance entre ${c.name} et ${o.name} est rompue`, { big: true }); }
 export const upkeep = (w: World, c: City) => unitsOf(w, c.id).reduce((s, u) => s + UNITS[u.k].upkeep * (atWar(w, c.id) ? 1.4 : 1), 0);

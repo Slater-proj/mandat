@@ -19,9 +19,9 @@ describe('guerre', () => {
     const w = deserialize(base), c = w.cities[0], p = w.players[0]; for (const u of [...w.units.keys()]) w.units.delete(u); c.player = p.id; expect(apply(w, c, { k: 'war', city: 1, goal: 'terres' }, p).ok).toBe(false); if (!w.of(0, 'airbase').length) expect(apply(w, c, { k: 'recruit', unit: 'air' }, p).msg).toContain('Il faut');
   });
   it('une armée bien plus forte prend la mairie, sans casser les liens entre habitants', () => {
-    const { w, a, b, p } = front(16, 0); for (const u of unitsOf(w, 1)) w.units.delete(u.id); b.money = 0;
+    const { w, a, b, p } = front(16, 0); for (const u of unitsOf(w, 1)) w.units.delete(u.id); b.money = 0; for (const q of w.of(1, 'barracks')) w.removeBuilding(q);
     expect(apply(w, a, { k: 'war', city: 1, goal: 'tribut' }, p).ok).toBe(true); apply(w, a, { k: 'stance', v: 'attaque' }, p); let d = 0; while (atWar(w, 0) && d++ < 70) run(w, 1);
-    expect(d).toBeGreaterThan(3); expect(d).toBeLessThan(65); expect(w.news.some((n) => n.text.startsWith(`${a.name} l’emporte`))).toBe(true); expect(w.of(1, 'hall')).toHaveLength(1); expect(b.truce).toBeGreaterThan(w.day); healthy(w);
+    expect(d).toBeGreaterThan(3); expect(d).toBeLessThan(65); expect(w.news.filter((n) => n.kind === 'guerre').at(-1)?.text).toContain(`${a.name} l’emporte`); expect(w.of(1, 'hall')).toHaveLength(1); expect(b.truce).toBeGreaterThan(w.day); healthy(w);
   });
   it('une bombe creuse le sol, casse le mur et les bâtiments, jamais la mairie', () => {
     const { w, b } = front(0, 0), t = w.of(1, 'res')[0], n = w.buildings.size; for (let i = 0; i < 6; i++) boom(w, t.x + 0.5, t.y + 0.5, 2, 60, 0); expect(w.buildings.size).toBeLessThan(n);

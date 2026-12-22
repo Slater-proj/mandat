@@ -1,0 +1,102 @@
+/** Tout ce qui bouge en dehors des trajets : foule, faune, bateaux, avions, chantiers, armées, explosions, sous-sol. */
+import * as T from 'three';
+import { BUILDINGS, MAP, WATER, cx, cy, idx, inMap, type FxDTO } from '@mandat/shared';
+import { S, on } from '../state.ts';
+import { Raw } from './build.ts';
+import { gear } from './models.ts';
+import type { View } from './view.ts';
+
+const h1 = (n: number) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
+export const TEAM = ['#ffc933', '#e25848', '#48aa96', '#9664c8'];
+const SEA = (WATER - 0.45) * 0.34;
+interface Boat { x: number; z: number; a: number; want: number; v: number; cargo: boolean }
+interface Fx { k: 'boom' | 'hit' | 'down' | 'shot'; t: number; x: number; y: number; z: number; r: number; X: number; Y: number; Z: number; arc: number }
+
+export class Life {
+  private m: Record<string, T.InstancedMesh> = {}; private m4 = new T.Matrix4(); private q = new T.Quaternion(); private p = new T.Vector3(); private s = new T.Vector3(); private e = new T.Euler(); private c = new T.Color();
+  private deer: [number, number][] = []; private boats: Boat[] = []; private fx: Fx[] = []; private lines: T.LineSegments; private blast: T.InstancedMesh; private bits: T.InstancedMesh; private puff: T.InstancedMesh; private walls: T.Mesh; private under = new T.Group(); private last = 0; private popAt = 0; shake = 0;
+  constructor(private v: View, private mat: T.Material, private people: T.Material) {
+    for (const [k, n] of [['inf', 200], ['tank', 200], ['art', 120], ['air', 80], ['ship', 80], ['sub', 60], ['deer', 90], ['dog', 60], ['bird', 140], ['sail', 40], ['cargo', 16], ['liner', 8], ['sign', 300], ['crane', 60]] as const) { const i = new T.InstancedMesh(gear(k), k === 'deer' || k === 'crane' ? mat : people, n); i.count = 0; i.frustumCulled = false; i.castShadow = true; i.receiveShadow = true; this.m[k] = i; v.scene.add(i); }
+    const add = (g: T.BufferGeometry, m: T.Material, n: number) => { const i = new T.InstancedMesh(g, m, n); i.count = 0; i.frustumCulled = false; v.scene.add(i); return i; };
+    this.blast = add(new T.IcosahedronGeometry(1, 1), new T.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }), 80); this.bits = add(new T.BoxGeometry(0.07, 0.07, 0.07), new T.MeshLambertMaterial({ color: '#6b5a4c' }), 600); this.puff = add(new T.IcosahedronGeometry(0.3, 1), new T.MeshLambertMaterial({ color: '#4d4a48', transparent: true, opacity: 0.5, depthWrite: false }), 600);
+    const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.BufferAttribute(new Float32Array(200 * 6), 3)); this.lines = new T.LineSegments(lg, new T.LineBasicMaterial({ color: '#ffe08a', toneMapped: false })); this.lines.frustumCulled = false; v.scene.add(this.lines);
+    this.walls = new T.Mesh(new T.BufferGeometry(), mat); this.walls.castShadow = this.walls.receiveShadow = true; this.walls.frustumCulled = false; this.under.visible = false; v.scene.add(this.walls, this.under);
+    on('fx', (l?: never) => { for (const f of (l ?? []) as FxDTO[]) this.boom(f); });
+  }
+  private boom(f: FxDTO) {
+    const t = performance.now() / 1000 + Math.random() * 0.5; if (this.fx.length > 160) this.fx.shift();
+    const g = (x: number, y: number) => Math.max(SEA, this.v.yAt(x, y)) + 0.12;
+    if (f.k === 'shot') { const hi = f.u === 'art' || f.u === 'ship' ? 2.4 : 0; this.fx.push({ k: 'shot', t, x: f.x, y: g(f.x, f.y), z: f.y, X: f.X, Y: f.u === 'sam' ? 6 : g(f.X, f.Y), Z: f.Y, r: 0, arc: hi }); return; }
+    this.fx.push({ k: f.k, t, x: f.x, y: g(f.x, f.y), z: f.y, r: f.r, X: 0, Y: 0, Z: 0, arc: 0 }); if (f.k === 'boom') { const d = Math.hypot(f.x - this.v.target.x, f.y - this.v.target.z); this.shake = Math.max(this.shake, Math.max(0, 1 - d / this.v.zoom) * 0.35); for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const X = Math.floor(f.x) + a, Y = Math.floor(f.y) + b; if (inMap(X, Y) && Math.hypot(a, b) <= f.r) S.scar[idx(X, Y)] = Math.min(255, S.scar[idx(X, Y)] + 150 - Math.hypot(a, b) * 45); } }
+  }
+  private put(k: string, i: number, x: number, y: number, z: number, ry: number, sc = 1, col?: string | T.Color, rx = 0, rz = 0) { const m = this.m[k]; if (i >= m.instanceMatrix.count) return; this.m4.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(rx, ry, rz, 'YXZ')), this.s.setScalar(sc)); m.setMatrixAt(i, this.m4); if (col) m.setColorAt(i, this.c.set(col)); }
+  private done(k: string, n: number) { const m = this.m[k]; m.count = Math.min(n, m.instanceMatrix.count); if (n) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
+
+  /** Refait la faune quand forêts, routes ou ports changent. */
+  private populate() {
+    this.deer = []; const water: number[] = []; let ports = 0; for (const b of S.buildings.values()) if (b.type === 'port' && b.on) ports++;
+    // Les cerfs ne vivent que loin des routes : abattre la forêt les fait vraiment disparaître.
+    for (let k = 0; k < 2600 && this.deer.length < 80; k++) { const i = (h1(k + 17) * MAP * MAP) | 0, x = cx(i), y = cy(i); if (!S.tree[i] || S.h[i] < WATER) continue; let calm = true; for (let b = -4; b <= 4 && calm; b += 2) for (let a = -4; a <= 4; a += 2) if (inMap(x + a, y + b) && (S.road[idx(x + a, y + b)] || S.at[idx(x + a, y + b)])) { calm = false; break; } if (calm) this.deer.push([x + 0.5, y + 0.5]); }
+    for (let i = 0; i < MAP * MAP; i += 3) if (S.h[i] < WATER) water.push(i); const want = water.length ? Math.min(30, 8 + Math.round(water.length / 90)) : 0, cargo = Math.min(10, ports * 2);
+    this.boats = this.boats.filter((b, i) => i < want + cargo && S.h[idx(Math.floor(b.x), Math.floor(b.z))] < WATER); while (this.boats.length < want + cargo) { const i = water[(Math.random() * water.length) | 0]; const a = Math.random() * 6.28; this.boats.push({ x: cx(i) + 0.5, z: cy(i) + 0.5, a, want: a, v: 0.25 + Math.random() * 0.3, cargo: false }); } this.boats.forEach((b, i) => { b.cargo = i < cargo; });
+  }
+  private wet = (x: number, z: number) => x > 0 && z > 0 && x < MAP && z < MAP && S.h[idx(Math.floor(x), Math.floor(z))] < WATER;
+
+  update(sec: number, night: number) {
+    if (this.v.below) { for (const k in this.m) this.m[k].count = 0; this.last = sec; return; }
+    const dt = Math.min(0.05, sec - this.last), Z = this.v.zoom, near = Z < 60; this.last = sec; if (sec - this.popAt > 12) { this.popAt = sec; this.populate(); }
+    // Faune
+    let n = 0; if (near) this.deer.forEach(([x, z], i) => { const t = sec * 0.05 + i * 9, a = Math.sin(t) * 1.2 + Math.sin(t * 2.3) * 0.5, b = Math.cos(t * 0.8) * 1.2, X = x + a, Y = z + b, go = Math.cos(t * 7) > 0; if (!inMap(Math.floor(X), Math.floor(Y)) || S.h[idx(Math.floor(X), Math.floor(Y))] < WATER) return; this.put('deer', n++, X, this.v.yAt(X, Y) + (go ? Math.abs(Math.sin(sec * 7 + i)) * 0.012 : 0), Y, Math.atan2(Math.cos(t) * 1.2 + Math.cos(t * 2.3) * 1.15, -Math.sin(t * 0.8) * 0.96), 0.9 + h1(i) * 0.4); }); this.done('deer', n);
+    n = 0; if (S.weather.kind !== 'orage' && night < 0.7) for (let f = 0; f < 7; f++) { const t = sec * 0.035 + f * 1.7, X = this.v.target.x + Math.sin(t * 1.3 + f) * 26, Y = this.v.target.z + Math.cos(t + f * 2) * 22, d = Math.atan2(Math.cos(t * 1.3 + f) * 33.8, -Math.sin(t + f * 2) * 22), m = 9 + ((f * 5) % 9); for (let i = 0; i < m; i++) { const row = Math.ceil(i / 2) * 0.34, sd = i % 2 ? 1 : -1, x = X - Math.sin(d) * row + Math.cos(d) * row * 0.8 * sd, z = Y - Math.cos(d) * row - Math.sin(d) * row * 0.8 * sd; this.put('bird', n++, x, 7 + f * 0.5 + Math.sin(sec * 2 + i) * 0.1, z, d, 1.6, f % 3 ? '#f7f7f4' : '#39424a', 0, Math.sin(sec * 11 + i * 2) * 0.35); } } this.done('bird', n);
+    n = 0; if (Z < 34) for (const b of S.buildings.values()) { if (b.type !== 'park' || n >= 60) continue; const t = sec * 0.5 + b.id, r = 0.3; this.put('dog', n++, b.x + 0.5 + Math.sin(t) * r, this.v.yBase(b.x, b.y, 1) + 0.02 + Math.abs(Math.sin(sec * 12 + b.id)) * 0.015, b.y + 0.5 + Math.cos(t * 1.3) * r, Math.atan2(Math.cos(t), -Math.sin(t * 1.3) * 1.3), 1.5, ['#c98f5a', '#3b3430', '#efe6d8', '#8a6a4a'][b.id % 4]); } this.done('dog', n);
+    // Bateaux : ils sentent la rive et virent.
+    let ns = 0, nc = 0; for (const [i, b] of this.boats.entries()) { const L = b.cargo ? 1.6 : 0.9; if (!this.wet(b.x + Math.sin(b.a) * L, b.z + Math.cos(b.a) * L)) { const l = this.wet(b.x + Math.sin(b.a + 0.9) * L, b.z + Math.cos(b.a + 0.9) * L), r = this.wet(b.x + Math.sin(b.a - 0.9) * L, b.z + Math.cos(b.a - 0.9) * L); b.want = b.a + (l ? 1 : r ? -1 : 2.6); } else if (Math.random() < 0.004) b.want = b.a + (Math.random() - 0.5); const da = Math.max(-1, Math.min(1, b.want - b.a)) * dt * 1.6; b.a += da; const x = b.x + Math.sin(b.a) * b.v * dt, z = b.z + Math.cos(b.a) * b.v * dt; if (this.wet(x, z)) { b.x = x; b.z = z; } const y = SEA - 0.02 + Math.sin(sec * 1.5 + i) * 0.012; if (b.cargo) this.put('cargo', nc++, b.x, y, b.z, b.a, 1); else this.put('sail', ns++, b.x, y, b.z, b.a, 1.25, i % 3 ? '#ffffff' : '#c8543f', 0, Math.sin(sec + i) * 0.06); } this.done('sail', ns); this.done('cargo', nc);
+    // Avions de ligne : approche, piste, décollage.
+    n = 0; for (const b of S.buildings.values()) if (b.type === 'airport' && b.on && n < 8) { const rot = this.v.facing(b), u = ((sec / 38 + h1(b.id)) % 1) * 2 - 1, k = Math.sign(u) * (Math.abs(u) ** 1.7), D = k * 95, al = Math.max(0, Math.abs(k) - 0.012) ** 0.85 * 17, dx = Math.cos(rot), dz = -Math.sin(rot), ox = Math.sin(rot) * -0.55, oz = Math.cos(rot) * -0.55; this.put('liner', n++, b.x + 1 + ox + dx * D, this.v.yBase(b.x, b.y, 2) + 0.1 + al, b.y + 1 + oz + dz * D, rot + Math.PI / 2, 1, undefined, Math.abs(u) > 0.1 ? (u < 0 ? 0.05 : -0.16) : 0); } this.done('liner', n);
+    // Chantiers
+    n = 0; for (const [id, t] of S.fresh) { const b = S.buildings.get(id); if (!b || sec - t > 26 || n >= 60) { S.fresh.delete(id); continue; } if (b.type === 'park') continue; const k = BUILDINGS[b.type].size; this.put('crane', n++, b.x + k - 0.08, this.v.yBase(b.x, b.y, k), b.y + 0.08, Math.sin(sec * 0.35 + id) * 1.6 + id, 0.55 + b.f * 0.11 + k * 0.2); } this.done('crane', n);
+    this.units(sec); this.effects(sec); this.shake *= 0.9;
+  }
+  private units(sec: number) {
+    const n: Record<string, number> = { inf: 0, tank: 0, art: 0, air: 0, ship: 0, sub: 0 }, pn = performance.now(), sc = Math.max(1, Math.min(2.6, this.v.zoom / 22));
+    for (const u of S.units.values()) {
+      const f = Math.min(1, (pn - u.at) / Math.max(60, S.ms || 60)), x = u.px + (u.x - u.px) * f, z = u.py + (u.y - u.py) * f, dx = u.x - u.px, dz = u.y - u.py; if (dx * dx + dz * dz > 1e-5) { let d = Math.atan2(dx, dz) - u.a; d = Math.atan2(Math.sin(d), Math.cos(d)); u.a += d * 0.14; }
+      const sea = u.k === 'ship' || u.k === 'sub', fly = u.k === 'air' && dx * dx + dz * dz > 0.02; if (u.k === 'air') u.up += ((fly ? 5.2 : 0) - u.up) * 0.05; const y = sea ? SEA + (u.k === 'sub' ? -0.07 : 0.0) + Math.sin(sec * 1.4 + u.i) * 0.012 : Math.max(this.v.yAt(x, z), SEA + 0.02) + (u.k === 'air' ? 0.08 + u.up : 0.03) + (u.k === 'inf' && f < 1 ? Math.abs(Math.sin(sec * 9 + u.i)) * 0.01 : 0);
+      this.put(u.k, n[u.k]++, x, y, z, u.a, sc, TEAM[u.c % 4]);
+    }
+    for (const k in n) this.done(k, n[k]);
+  }
+  private effects(sec: number) {
+    let nb = 0, nd = 0, np = 0, nl = 0; const P = this.lines.geometry.attributes.position as T.BufferAttribute;
+    this.fx = this.fx.filter((f) => sec - f.t < (f.k === 'shot' ? 0.5 : 4)); for (const f of this.fx) {
+      const t = sec - f.t; if (t < 0) continue;
+      if (f.k === 'shot') { if (nl >= 198) continue; const at = (q: number) => [f.x + (f.X - f.x) * q, f.y + (f.Y - f.y) * q + Math.sin(q * Math.PI) * f.arc, f.z + (f.Z - f.z) * q], q = t / 0.5, a = at(q), b = at(Math.min(1, q + 0.16)); P.setXYZ(nl++, a[0], a[1], a[2]); P.setXYZ(nl++, b[0], b[1], b[2]); continue; }
+      if (t < 0.45 && nb < 80) { this.m4.compose(this.p.set(f.x, f.y + t * 0.6, f.z), this.q.identity(), this.s.setScalar(f.r * (0.25 + t * 1.6) * (t > 0.25 ? 1 - (t - 0.25) * 4.4 : 1))); this.blast.setMatrixAt(nb, this.m4); this.blast.setColorAt(nb++, this.c.set(t < 0.1 ? '#fffbe0' : t < 0.25 ? '#ffc04a' : '#ff6a2a')); }
+      if (t < 1.4) for (let i = 0; i < 9 && nd < 600; i++) { const a = h1(i + f.t) * 6.28, v = 0.6 + h1(i * 3 + f.t) * 1.4; this.m4.compose(this.p.set(f.x + Math.sin(a) * v * t * f.r, Math.max(f.y - 0.1, f.y + (2.4 + h1(i * 7) * 1.5) * t - 3.6 * t * t), f.z + Math.cos(a) * v * t * f.r), this.q.setFromEuler(this.e.set(t * 7 + i, t * 5, 0)), this.s.setScalar(1.4 - t * 0.7)); this.bits.setMatrixAt(nd++, this.m4); }
+      for (let i = 0; i < 6 && np < 600; i++) { const g = t / 4, a = h1(i * 5 + f.t) * 6.28; this.m4.compose(this.p.set(f.x + Math.sin(a) * g * f.r + g * 0.7, f.y + g * (1.5 + i * 0.35), f.z + Math.cos(a) * g * f.r), this.q.identity(), this.s.setScalar(f.r * (0.6 + g * 2.4) * (1 - g))); this.puff.setMatrixAt(np++, this.m4); }
+    }
+    this.blast.count = nb; this.bits.count = nd; this.puff.count = np; if (nb) { this.blast.instanceMatrix.needsUpdate = true; if (this.blast.instanceColor) this.blast.instanceColor.needsUpdate = true; } if (nd) this.bits.instanceMatrix.needsUpdate = true; if (np) this.puff.instanceMatrix.needsUpdate = true; this.lines.geometry.setDrawRange(0, nl); if (nl) P.needsUpdate = true;
+  }
+  signs(l: [number, number, number, number][]) { l.forEach(([x, y, z, a], i) => this.put('sign', i, x, y, z, a, 1.3, ['#ffffff', '#ffd84a', '#ff8f7a'][i % 3])); this.done('sign', l.length); }
+
+  /** Remparts : plus hauts et crénelés près des routes, qui restent des portes. */
+  buildWalls() {
+    const k = new Raw(), W = S.wall; let any = false;
+    for (let i = 0; i < MAP * MAP; i++) { if (!W[i]) continue; any = true; const x = cx(i), y = cy(i), hp = W[i] / 100, H = 0.34 + 0.3 * hp, on = (a: number, b: number) => inMap(x + a, y + b) && (W[idx(x + a, y + b)] > 0 || S.road[idx(x + a, y + b)] > 0), gate = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => inMap(x + a, y + b) && S.road[idx(x + a, y + b)] > 0), Y = this.v.yBase(x, y, 1); k.at(x + 0.5, Y, y + 0.5, 0, i, 0.6 + 0.4 * hp); const c = '#cfc8b6', d = '#b8b09c', alone = !on(1, 0) && !on(-1, 0) && !on(0, 1) && !on(0, -1);
+      if (gate || alone || (x + y) % 5 === 0) { k.box(0, -0.9, 0, 0.42, H + 1.12, 0.42, c, { top: '#a49c88' }); for (const [a, b] of [[-0.16, -0.16], [0.16, -0.16], [-0.16, 0.16], [0.16, 0.16]]) k.box(a, H + 0.22, b, 0.09, 0.08, 0.09, d); if (gate) k.box(0, H + 0.24, 0, 0.1, 0.1, 0.1, '#ffd98a', { glow: 1 }); }
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (on(a, b) && !S.road[inMap(x + a, y + b) ? idx(x + a, y + b) : 0]) { k.box(a * 0.25, -0.9, b * 0.25, a ? 0.5 : 0.24, H + 0.9, b ? 0.5 : 0.24, c, { top: '#a49c88' }); for (const q of [0.12, 0.38]) k.box(a * q, H, b * q, a ? 0.12 : 0.25, 0.07, b ? 0.12 : 0.25, d); } }
+    this.walls.geometry.dispose(); this.walls.geometry = any ? k.build() : new T.BufferGeometry(); this.walls.visible = any;
+  }
+  /** Vue en coupe : canalisations sous les rues, caves, abris et galeries de mine. */
+  underground(show: boolean) {
+    this.under.visible = show; for (const c of [...this.under.children]) { (c as T.Mesh).geometry.dispose(); this.under.remove(c); } if (!show) return;
+    const k = new Raw(), R = S.road;
+    for (let i = 0; i < MAP * MAP; i++) { if (!R[i]) continue; const x = cx(i), y = cy(i), Y = Math.max(this.v.yAt(x + 0.5, y + 0.5), SEA) - 0.55; k.at(x + 0.5, Y, y + 0.5, 0, i); const on = (a: number, b: number) => inMap(x + a, y + b) && R[idx(x + a, y + b)] > 0, ew = on(1, 0) || on(-1, 0), nsv = on(0, 1) || on(0, -1); if (ew) k.box(0, 0, -0.12, 1, 0.12, 0.12, '#3f9fd0', { glow: 0.2 }).box(0, 0.02, 0.12, 1, 0.05, 0.05, '#ffcf4a', { glow: 0.7 }); if (nsv) k.box(-0.12, 0, 0, 0.12, 0.12, 1, '#3f9fd0', { glow: 0.2 }).box(0.12, 0.02, 0, 0.05, 0.05, 1, '#ffcf4a', { glow: 0.7 }); if (ew && nsv) k.box(0, -0.06, 0, 0.36, 0.24, 0.36, '#8b979d'); if (R[i] === 2) k.box(0, -0.42, 0, ew ? 1 : 0.36, 0.26, ew ? 0.36 : 1, '#a59c8c'); }
+    for (const b of S.buildings.values()) { const n = BUILDINGS[b.type].size, Y = this.v.yBase(b.x, b.y, n), c = b.x + n / 2, d = b.y + n / 2; k.at(c, Y, d, 0, b.g);
+      if (b.type === 'bunker') { k.box(0, -1.5, 0, 1.6, 0.6, 1.6, '#c9c4b4', { win: { k: 3, u: 5, v: 1 } }).box(0, -0.95, 0.3, 0.2, 0.95, 0.2, '#8b979d'); for (let i = 0; i < 6; i++) k.box(-0.6 + (i % 3) * 0.6, -0.88, -0.4 + ((i / 3) | 0) * 0.8, 0.24, 0.05, 0.34, '#6fae7d'); }
+      else if (b.type === 'mine') { k.cyl(-0.3, -2.0, -0.2, 0.14, 0.14, 2, '#5b4636', 8); for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.28 + b.id, L = 1.2 + k.r() * 1.6; k.box(-0.3 + Math.sin(a) * L * 0.5, -0.8 - (i % 3) * 0.5, -0.2 + Math.cos(a) * L * 0.5, 0.16, 0.16, L, '#7a5a40', { ry: a }).box(-0.3 + Math.sin(a) * L, -0.8 - (i % 3) * 0.5, -0.2 + Math.cos(a) * L, 0.2, 0.2, 0.2, ['#ffcf4a', '#9be0ff', '#e88a4a'][i % 3], { glow: 0.8 }); } }
+      else if (b.type === 'fusion') k.cyl(0, -1.3, 0, 0.7, 0.7, 0.9, '#5ce0ff', 14, { glow: 0.9 });
+      else if (b.type !== 'park' && b.type !== 'solar' && b.type !== 'wind' && b.lv > 1) k.box(0, -0.18 * b.lv, 0, n * 0.8, 0.18 * b.lv, n * 0.8, '#b7ab98', { win: { k: 1, u: 3, v: b.lv } }); }
+    const m = new T.Mesh(k.build(), this.mat); m.frustumCulled = false; const g = new T.PlaneGeometry(MAP, MAP); g.rotateX(-Math.PI / 2); g.translate(MAP / 2, -2.2, MAP / 2); const f = new T.Mesh(g, new T.MeshLambertMaterial({ color: '#7a6552' })); this.under.add(m, f);
+  }
+}
