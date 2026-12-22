@@ -1,8 +1,11 @@
 /** Point d'entrée unique de toute modification de ville : joueur, maire PNJ et bras droit passent tous par ici. */
-import { BUILDABLE, BUILDINGS, COST, MAX_H, MAX_PROMISES, POLICIES, PROMISES, SCHOOLS, WATER, cx, cy, idx, inMap, type BType, type Command } from '@mandat/shared';
+import { BUILDABLE, BUILDINGS, COST, MAX_H, MAX_PROMISES, POLICIES, PROMISES, SCHOOLS, STYLES, TECHS, UNITS, WATER, cx, cy, idx, inMap, type BType, type Command } from '@mandat/shared';
 import type { City, Player, World } from './world.ts';
 import { crisisActions } from './actions.ts';
 import { CRISES, resolve } from './crises.ts';
+import { atWar, askPeace, breakPact, canDeclare, declareWar, recruit, unitsOf } from './war.ts';
+import { knows, watch } from './progress.ts';
+import { mayRun } from './exile.ts';
 import { clamp } from './rng.ts';
 
 export interface Result { ok: boolean; msg: string; cost: number }
@@ -21,6 +24,13 @@ export function roadLine(x0: number, y0: number, x1: number, y1: number): number
   else { for (let y = y0; y !== y1 + sy; y += sy) l.push(idx(x0, y)); for (let x = x0; x !== x1 + sx; x += sx) l.push(idx(x, y1)); }
   return [...new Set(l)];
 }
+/** Contraintes propres à certains bâtiments : rive, altitude, technologie. */
+export function siteIssue(w: World, c: City, t: BType, x: number, y: number): string {
+  const d = BUILDINGS[t]; if (d.tech && !knows(c, d.tech)) return `Recherche nécessaire : ${TECHS[d.tech].name}`;
+  if (d.minH && !w.footprint(x, y, d.size).some((i) => w.height[i] >= d.minH!)) return 'Il faut une colline à creuser';
+  if (d.shore) { for (let b = -1; b <= d.size; b++) for (let a = -1; a <= d.size; a++) if (inMap(x + a, y + b) && w.isWater(idx(x + a, y + b))) return ''; return 'Doit toucher l’eau'; }
+  return '';
+}
 const mine = (w: World, c: City, i: number) => w.owner[i] === c.id + 1;
 
 export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
@@ -37,7 +47,7 @@ export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
     }
     case 'zone': {
       const l = cells(cmd); if (!l) return no('Zone trop grande');
-      const t = l.filter((i) => mine(w, c, i) && !w.road[i] && !w.at[i] && !w.isWater(i) && w.zone[i] !== cmd.zone); if (!t.length) return no('Aucun terrain libre à vous dans cette zone');
+      const t = l.filter((i) => mine(w, c, i) && !w.road[i] && !w.at[i] && !w.wall[i] && !w.isWater(i) && w.zone[i] !== cmd.zone); if (!t.length) return no('Aucun terrain libre à vous dans cette zone');
       const cost = cmd.zone ? t.length * COST.zone : 0; if (poor(cost)) return no('Trésorerie insuffisante');
       pay(cost); for (const i of t) { w.zone[i] = cmd.zone; w.touch(i); } return ok('', cost);
     }
@@ -47,18 +57,19 @@ export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
       const f = w.footprint(cmd.x, cmd.y, d.size);
       if (f.some((i) => !mine(w, c, i))) return no('Hors de votre territoire');
       if (f.some((i) => w.isWater(i))) return no('Impossible sur l’eau');
-      if (f.some((i) => w.at[i] || w.road[i])) return no('Emplacement occupé');
+      if (f.some((i) => w.at[i] || w.road[i] || w.wall[i])) return no('Emplacement occupé');
+      const issue = siteIssue(w, c, t, cmd.x, cmd.y); if (issue) return no(issue);
       const slope = Math.max(...f.map((i) => w.height[i])) - Math.min(...f.map((i) => w.height[i])); if (slope > 2) return no('Terrain trop pentu : aplanissez-le');
       const cost = d.cost + slope * COST.terra * 2; if (poor(cost)) return no(`Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`);
       if (w.roadBeside(cmd.x, cmd.y, d.size) < 0) return no('Doit toucher une route');
-      pay(cost); w.addBuilding(c.id, t, cmd.x, cmd.y); return ok(`${d.name} en service dès raccordement`, cost);
+      pay(cost); w.addBuilding(c.id, t, cmd.x, cmd.y); watch(w, c, t); return ok(`${d.name} en service dès raccordement`, cost);
     }
     case 'bulldoze': {
       const l = cells(cmd, 400); if (!l) return no('Zone trop grande'); let n = 0, res = 0; const seen = new Set<number>();
       for (const i of l) {
         if (!mine(w, c, i) && w.owner[i]) continue;
         const b = w.buildings.get(w.at[i]); if (b) { if (b.type === 'hall' || b.city !== c.id || seen.has(b.id)) continue; seen.add(b.id); res += b.res.length; for (const id of b.res) { const a = w.agents.get(id); if (a) { a.trust = clamp(a.trust - 25); a.mem.push({ d: w.day, t: 'Expulsé·e par la mairie', v: -30 }); } } w.removeBuilding(b); n += 4; }
-        else if (w.road[i]) { w.road[i] = 0; w.touch(i); w.roads.bump(); n++; } else if (w.tree[i]) { w.tree[i] = 0; w.touch(i); n++; } else if (w.zone[i]) { w.zone[i] = 0; w.touch(i); }
+        else if (w.road[i]) { w.road[i] = 0; w.touch(i); w.roads.bump(); n++; } else if (w.wall[i]) { w.wall[i] = 0; w.touch(i); n++; } else if (w.tree[i]) { w.tree[i] = 0; w.touch(i); n++; } else if (w.zone[i]) { w.zone[i] = 0; w.touch(i); }
       }
       pay(n * COST.bulldoze); return ok(res ? `${res} habitants expulsés` : '', n * COST.bulldoze);
     }
@@ -69,6 +80,22 @@ export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
       pay(cost); for (const [i, h] of ch) { w.height[i] = h; if (h < WATER) { w.tree[i] = 0; w.zone[i] = 0; } w.touch(i); } return ok('', cost);
     }
     case 'tree': { const l = cells(cmd, 400); if (!l) return no('Zone trop grande'); const t = l.filter((i) => mine(w, c, i) && !w.at[i] && !w.road[i] && !w.isWater(i) && !w.tree[i]); if (!t.length) return no('Rien à planter ici'); const cost = t.length * COST.tree; if (poor(cost)) return no('Trésorerie insuffisante'); pay(cost); for (const i of t) { w.tree[i] = w.rng.int(1, 2); w.touch(i); } return ok('', cost); }
+    case 'wall': {
+      const t = roadLine(cmd.x0, cmd.y0, cmd.x1, cmd.y1).filter((i) => mine(w, c, i) && !w.at[i] && !w.road[i] && !w.isWater(i) && w.wall[i] < 100); if (!t.length) return no('Aucun terrain libre à vous ici'); const cost = t.length * COST.wall; if (poor(cost)) return no('Trésorerie insuffisante');
+      pay(cost); for (const i of t) { w.wall[i] = 100; w.zone[i] = 0; w.tree[i] = 0; w.touch(i); } return ok('Les routes qui le traversent restent des portes', cost);
+    }
+    case 'minefield': { const l = cells(cmd, 60); if (!l) return no('Champ de mines trop grand'); const t = l.filter((i) => mine(w, c, i) && !w.at[i] && !w.isWater(i) && !c.mines.includes(i)); if (!t.length) return no('Aucun terrain possible ici'); if (c.mines.length + t.length > 200) return no('200 mines au maximum'); const cost = t.length * COST.minefield; if (poor(cost)) return no('Trésorerie insuffisante'); pay(cost); c.mines.push(...t); return ok('Mines posées. Vous seul savez où.', cost); }
+    case 'plu': { const s = STYLES[cmd.style]; if (s.tech && !knows(c, s.tech)) return no(`Recherche nécessaire : ${TECHS[s.tech].name}`); c.plu = { style: cmd.style, height: cmd.height, green: cmd.green }; return ok('Règlement appliqué aux prochaines constructions et rénovations'); }
+    case 'tech': if (!TECHS[cmd.id] || knows(c, cmd.id)) return no('Recherche impossible'); c.tech.cur = cmd.id; return ok(`Recherche : ${TECHS[cmd.id].name}`);
+    case 'recruit': { const e = recruit(w, c, cmd.unit); return e ? no(e) : ok(`${UNITS[cmd.unit].name} : unité prête`); }
+    case 'disband': { const u = unitsOf(w, c.id).find((q) => q.k === cmd.unit); if (!u) return no('Aucune unité de ce type'); w.units.delete(u.id); return ok('Unité démobilisée'); }
+    case 'stance': c.stance = cmd.v; return ok(atWar(w, c.id) ? 'Ordre transmis au front' : 'Consigne enregistrée');
+    case 'rally': c.rally = [cmd.x, cmd.y]; c.stance = 'ralliement'; return ok('Point de ralliement fixé');
+    case 'strike': { if (!atWar(w, c.id)) return no('Vous n’êtes pas en guerre'); const k = atWar(w, c.id)!, foe = k.a === c.id ? k.b : k.a; if (w.owner[idx(cmd.x, cmd.y)] !== foe + 1) return no('La cible doit être en territoire ennemi'); if (!unitsOf(w, c.id).some((u) => u.k === 'air')) return no('Aucune escadrille disponible'); if (c.strikes.length > 8) return no('Trop de frappes en attente'); c.strikes.push(idx(cmd.x, cmd.y)); return ok('Frappe programmée'); }
+    case 'war': { const o = w.cities[cmd.city], e = canDeclare(w, c, o); if (e) return no(e); declareWar(w, c, o, cmd.goal); return ok('La guerre est déclarée'); }
+    case 'peace': { const k = atWar(w, c.id, cmd.city); return k ? ok(askPeace(w, k, c)) : no('Vous n’êtes pas en guerre avec cette ville'); }
+    case 'pact': { const o = w.cities[cmd.city]; if (!o?.founded || o === c) return no('Ville inconnue'); if (!cmd.on) { if (!c.allies.includes(o.id)) return no('Aucune alliance'); breakPact(w, c, o); return ok('Alliance rompue'); } if (c.allies.includes(o.id)) return no('Déjà alliées'); if (atWar(w, c.id, o.id)) return no('Faites d’abord la paix'); if (c.allies.length > 1 || o.allies.length > 1) return no('Deux alliances au maximum'); if ((o.relations[c.id] ?? 50) < 60) return no(`${o.name} refuse : il faut une relation de 60 %`); c.allies.push(o.id); o.allies.push(c.id); w.say(c.id, 'region', `${c.name} et ${o.name} signent une alliance défensive`, { big: true }); return ok('Alliance signée'); }
+    case 'exile': return no('Réservé aux anciens maires');
     case 'annex': return annex(w, c, cells(cmd, 900));
     case 'tax': c.taxes = { income: cmd.income, property: cmd.property, business: cmd.business }; return ok('Taux appliqués dès ce soir');
     case 'policy': { if (!POLICIES[cmd.id]) return no('Ordonnance inconnue'); if (cmd.on && !c.policies.includes(cmd.id)) c.policies.push(cmd.id); if (!cmd.on) c.policies = c.policies.filter((q) => q !== cmd.id); return ok(`${POLICIES[cmd.id].name} : ${cmd.on ? 'adoptée' : 'abrogée'}`); }
@@ -79,6 +106,12 @@ export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
     case 'candidate': return no('Réservé aux joueurs');
     case 'deputyReplace': case 'action': return p ? crisisActions(w, c, cmd, p) : no('Réservé aux joueurs');
   }
+}
+/** Parler à quelqu'un laisse une trace : cinq rencontres utiles par jour au plus. */
+export function speak(w: World, p: Player, id: number) {
+  const a = w.agents.get(id); if (!a) return; if (p.cool.parler !== w.day) { p.cool.parler = w.day; p.cool.parlerN = 0; } if (p.cool.parlerN >= 5 || a.mem.some((m) => m.d === w.day && m.t.includes('en personne'))) return; p.cool.parlerN++;
+  a.mem.push({ d: w.day, t: `A parlé à ${p.name} en personne`, v: 9 }); if (a.mem.length > 10) a.mem.shift();
+  if (w.cities[a.city].player === p.id) a.trust = clamp(a.trust + 6); else if (p.city < 0 && p.home === a.city) p.anchor[a.city] = clamp(p.anchor[a.city] + 0.4);
 }
 /** Achat de terrain : neutre au prix courant, ou racheté à une ville voisine consentante. */
 export function annex(w: World, c: City, l: number[] | null): Result {
@@ -101,6 +134,7 @@ export function annex(w: World, c: City, l: number[] | null): Result {
 export function runCandidate(w: World, p: Player, city: number, promises: string[]): Result {
   const c = w.cities[city]; if (!c?.founded) return no('Ville inconnue');
   promises = [...new Set(promises)].filter((q) => PROMISES[q]).slice(0, MAX_PROMISES); if (!promises.length) return no('Choisissez au moins une promesse');
+  const bar = mayRun(w, p, c); if (bar) return no(bar);
   if (!c.candidates.length) { if (c.player === p.id) { c.promises = promises; return ok('Programme enregistré pour la prochaine campagne'); } return no('La campagne n’est pas encore ouverte'); }
   for (const o of w.cities) if (o.id !== city) o.candidates = o.candidates.filter((k) => k.player !== p.id);
   const k = c.candidates.find((q) => q.player === p.id);

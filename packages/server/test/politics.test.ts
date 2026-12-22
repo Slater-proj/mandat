@@ -14,6 +14,7 @@ describe('vie politique', () => {
   it('un ancien maire peut revenir par une pétition puis une campagne', () => {
     const { w, c, p } = grown(); impeach(w, c, 'test'); expect(p.city).toBe(-1); expect(c.player).toBe(0);
     c.mandateStart = w.day - 30; c.electionDay = w.day + 60; p.reputation = 90; for (const a of w.people(0)) a.trust = 10;
+    expect(petition(w, p, 0).msg).toContain('Inéligible'); p.ban = 0; expect(petition(w, p, 0).msg).toContain('Implantation'); p.anchor[0] = 60;
     expect(petition(w, p, 0).msg).toContain('campagne'); run(w, 1); for (const a of w.people(0)) a.trust = 10;
     expect(runCandidate(w, p, 0, ['sante', 'emploi', 'inconnu']).ok).toBe(true); expect(c.candidates.find((k) => k.player === p.id)?.promises).toEqual(['sante', 'emploi']);
     for (const k of c.candidates) k.push = k.player ? 26 : -40; c.electionDay = w.day + 1; run(w, 1); expect(p.city).toBe(0); expect(c.promises).toEqual(['sante', 'emploi']);

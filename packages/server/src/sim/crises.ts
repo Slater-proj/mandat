@@ -2,6 +2,7 @@
 import type { City, Crisis, World } from './world.ts';
 import type { CrisisDTO } from '@mandat/shared';
 import { remember } from './people.ts';
+import { atWar, declareWar, edge, endWar } from './war.ts';
 import { clamp } from './rng.ts';
 
 type Fx = (w: World, c: City, k: Crisis) => void;
@@ -83,6 +84,20 @@ export const CRISES: Record<string, Def> = {
       { label: 'Répliquer sèchement', hint: 'Vos habitants adorent, eux moins', secu: 0.5, fx: (w, c, k) => { c.boost += 3; rel(w, c, +k.data.id, -24); } },
     ],
   },
+  paix: {
+    title: 'Une offre de paix', when: () => 0, text: () => 'Un émissaire ennemi attend dans votre antichambre. Il propose de cesser le feu ce soir, sans vainqueur.',
+    choices: [
+      { label: 'Signer la paix', hint: 'Les combats cessent, chacun rentre chez soi', social: 1, fx: (w, c) => { const k = atWar(w, c.id); if (k) endWar(w, k, -1, 'les deux maires ont signé'); } },
+      { label: 'Refuser', hint: 'Vous pensez pouvoir gagner', secu: 0.7, fx: (_w, c) => { c.boost -= 1; } },
+    ],
+  },
+  ultimatum: {
+    title: 'Un ultimatum', when: () => 0, text: (c, k) => `${k.data.name ?? 'Une ville voisine'} masse ses troupes et exige ${big(c, 5000).toLocaleString('fr-FR')} €. En cas de refus, ce sera la guerre.`,
+    choices: [
+      { label: 'Payer', hint: 'Humiliant, mais personne ne meurt', social: 0.6, cost: 5000, fx: (w, c, k) => { const v = big(c, 5000), o = w.cities[+k.data.id]; c.money -= v; if (o) o.money += v; c.boost -= 5; c.truce = Math.max(c.truce, w.day + 48); } },
+      { label: 'Refuser', hint: 'La guerre éclate aussitôt', secu: 1, fx: (w, c, k) => { const o = w.cities[+k.data.id]; if (o?.founded && !atWar(w, c.id) && !atWar(w, o.id)) declareWar(w, o, c, w.rng.pick(['terres', 'tribut', 'regime'] as const)); } },
+    ],
+  },
   campement: {
     title: 'Des familles à la rue', when: (_w, c) => (c.homeless > 4 ? 2.5 : 0), text: (c) => `${c.homeless} personnes dorment dehors. Les riverains et les associations vous interpellent.`,
     choices: [
@@ -101,6 +116,8 @@ export function openCrisis(w: World, c: City, key: string) {
 }
 export function resolve(w: World, c: City, k: Crisis, i: number) { const d = CRISES[k.key], ch = d.choices[Math.min(i, d.choices.length - 1)]; c.crises = c.crises.filter((q) => q !== k); ch.fx(w, c, k); return ch.label; }
 export function pickNpc(w: World, c: City, k: Crisis): number {
+  // On ne brade pas une guerre qui se gagne.
+  if (k.key === 'paix') { const q = atWar(w, c.id); return q && edge(w, q, c.id) > 6 ? 1 : 0; }
   const p = c.persona, honest = c.player ? c.deputy.honesty : p.honest; let b = 0, s = -1e9;
   CRISES[k.key].choices.forEach((q, i) => { const u = (q.secu ?? 0) * p.secu * 0.5 + (q.social ?? 0) * (p.social * 0.5 + 12) + (q.crook ?? 0) * (46 - honest) * 1.5 - (q.cost && c.money < big(c, q.cost) * 2 ? 60 : 0) + w.rng.range(0, 28); if (u > s) { s = u; b = i; } });
   return b;

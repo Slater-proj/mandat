@@ -9,6 +9,8 @@ export const CONFIG = {
   autosaveMin: Math.max(1, num('AUTOSAVE_MINUTES', 5)), backups: Math.max(1, num('BACKUPS', 14)),
   /** Rattrapage du temps écoulé pendant un arrêt du serveur, en jours de jeu au maximum. */
   catchupDays: num('CATCHUP_MAX_DAYS', 480),
+  /** Modèle de langage local facultatif (Ollama), pour les conversations. Vide = réponses intégrées. */
+  llmUrl: process.env.LLM_URL ?? '', llmModel: process.env.LLM_MODEL || 'qwen2.5:1.5b', llmTimeout: Math.max(2, num('LLM_TIMEOUT_SECONDS', 20)),
   registration: (process.env.REGISTRATION ?? 'open') !== 'closed',
 };
 export const adminPath = () => (process.platform === 'win32' ? '\\\\.\\pipe\\mandat-admin' : path.join(CONFIG.data, 'admin.sock'));

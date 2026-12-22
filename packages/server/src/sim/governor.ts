@@ -4,11 +4,13 @@
  */
 import { BUILDINGS, CELLS, COST, MAP, POLICIES, WATER, cx, cy, idx, inMap, type BType } from '@mandat/shared';
 import type { City, Persona, World } from './world.ts';
-import { annex, apply } from './commands.ts';
+import { annex, apply, siteIssue } from './commands.ts';
+import { atWar, military } from './war.ts';
+import { knows } from './progress.ts';
 import { rel } from './crises.ts';
 import { clamp } from './rng.ts';
 
-interface Plan { persona: Persona; reserve: number; taxes: boolean; policies: boolean }
+interface Plan { persona: Persona; reserve: number; taxes: boolean; policies: boolean; /** peut signer alliances et guerres */ military?: boolean }
 const has = (w: World, c: City, t: BType) => w.of(c.id, t).length;
 
 export function govern(w: World, c: City, plan: Plan) {
@@ -16,14 +18,19 @@ export function govern(w: World, c: City, plan: Plan) {
   // Un gouvernant peu compétent laisse passer des journées.
   if (!r.chance(0.45 + p.skill / 180)) return;
   if (!c.linked && !connect(w, c)) return;
-  if (c.power[0] < c.power[1] * 1.25 + 45) { const t: BType = p.eco > 15 ? (c.money > 14000 && r.chance(0.5) ? 'solar' : 'wind') : c.money > 10500 ? 'coal' : 'wind'; place(w, c, t, plan); }
+  military(w, c, p, (t) => place(w, c, t, plan), !!plan.military);
+  if (c.power[0] < c.power[1] * 1.25 + 45) { const t: BType = knows(c, 'fusion') && c.money > 45000 ? 'fusion' : p.eco > 15 ? (c.money > 14000 && r.chance(0.5) ? 'solar' : 'wind') : c.money > 10500 ? 'coal' : 'wind'; place(w, c, t, plan); }
   if (c.water[0] < c.water[1] * 1.25 + 30) place(w, c, 'water', plan);
   const n = (t: BType) => has(w, c, t), P = c.pop, want: [BType, number][] = [
     ['clinic', P / 260 + (P > 45 ? 0.5 : 0)], ['school', c.kids / 85 + (P > 55 ? 0.5 : 0)], ['fire', P / 420 + (P > 75 ? 0.5 : 0)], ['police', P / 300 + (P > 70 ? 0.5 : 0) + c.crime / 60 + p.secu / 160], ['park', P / 70 + p.eco / 60],
     ['culture', P / 420 + (P > 110 ? 0.4 : 0)], ['temple', P / 500 + (P > 90 ? 0.3 : 0) + p.tradition / 200], ['bus', P / 480 + (P > 160 ? 0.3 : 0) + p.eco / 250], ['prison', P > 220 && c.crime > 14 ? 0.6 + c.prisoners / 45 : 0], ['univ', P > 260 ? 0.6 + P / 1500 : 0], ['stadium', P > 240 ? 0.6 + P / 1400 : 0],
+    ['mine', P > 160 ? 1.2 - p.eco / 120 : 0], ['port', P > 200 ? 1.2 : 0], ['airport', P > 480 ? 1.1 : 0],
   ];
+  // L'expérience : un équipement qui a rendu les gens heureux ici est réclamé plus tôt la fois suivante.
+  for (const q of want) q[1] *= c.lessons[q[0]] ?? 1;
   want.sort((a, b) => (n(a[0]) - a[1]) - (n(b[0]) - b[1]));
-  for (const [t, q] of want) if (q - n(t) >= 0.5 && c.money > BUILDINGS[t].cost + plan.reserve && net(c) > BUILDINGS[t].upkeep * 0.6 - 60) { place(w, c, t, plan); break; }
+  for (const [t, q] of want) if (q - n(t) >= 0.5 && BUILDINGS[t].cat === 'economie' && c.money > 2500 && c.money <= BUILDINGS[t].cost + plan.reserve && w.rng.chance(0.6)) break; // on épargne pour un grand projet rentable
+    else if (q - n(t) >= 0.5 && c.money > BUILDINGS[t].cost + plan.reserve && net(c) > BUILDINGS[t].upkeep * 0.6 - 60) { place(w, c, t, plan); break; }
   // Étendre la ville quand les lots se raréfient.
   const lots = [0, 0, 0]; for (let i = 0; i < CELLS; i++) if (w.owner[i] === c.id + 1 && w.zone[i] && !w.at[i]) lots[w.zone[i] - 1]++;
   const need = lots.map((l, z) => (c.demand[z] > 4 ? c.demand[z] / 18 + 2 - l : -5)), z = need.indexOf(Math.max(...need));
@@ -38,6 +45,7 @@ export function govern(w: World, c: City, plan: Plan) {
     const l = Object.entries(POLICIES).map(([id, d]) => { let s = 0; for (const k in d.vec) s += ((d.vec as Record<string, number>)[k] * (p as unknown as Record<string, number>)[k]) / 100; if (id === 'antimafia') s += c.mafia.power * p.honest / 90; if (id === 'mediateurs') s += c.gangs.length * 9; return [id, s] as [string, number]; }).sort((a, b) => b[1] - a[1]);
     const add = l.find(([id, s]) => s > 14 && !c.policies.includes(id)); const bad = l.find(([id, s]) => s < -8 && c.policies.includes(id));
     if (bad) { apply(w, c, { k: 'policy', id: bad[0], on: false }); } else if (add && c.policies.length < 4 && net(c) > 150) { apply(w, c, { k: 'policy', id: add[0], on: true }); w.say(c.id, 'politique', `${c.name} adopte : ${POLICIES[add[0]].name}`); }
+    if (r.chance(0.1)) { const y = w.cal.year; c.plu = { style: knows(c, 'materiaux') && p.tradition < 10 ? 5 : p.tradition > 25 ? r.pick([0, 2]) : p.eco > 25 ? 3 : p.tradition < -15 || y > 2060 ? 4 : c.plu.style, height: p.tradition > 45 ? 2 : 3, green: p.eco > 25 ? 2 : p.liberte > 30 ? 0 : 1 }; }
     if (r.chance(0.12)) c.school = p.tradition > 30 ? 'discipline' : p.social > 30 ? 'civisme' : p.liberte > 30 ? 'sciences' : r.pick(['equilibre', 'metiers', 'arts']);
   }
   for (const k of w.contracts) if (k.winner < 0 && !(c.id in k.bids) && c.money > 6000 + plan.reserve && r.chance(0.5)) apply(w, c, { k: 'bid', id: k.id, subsidy: Math.round(Math.min(k.reward * k.days * r.range(0.05, 0.3), c.money * 0.15)) });
@@ -47,6 +55,7 @@ const net = (c: City) => Object.values(c.income).reduce((a, b) => a + b, 0) - Ob
 
 /** Relie la ville au bord de carte par le chemin le moins cher (Dijkstra par seaux). */
 export function connect(w: World, c: City): boolean {
+  if (atWar(w, c.id) && w.rng.chance(0.7)) return false;
   const start: number[] = []; for (let i = 0; i < CELLS; i++) if (w.road[i] && w.owner[i] === c.id + 1) start.push(i);
   if (!start.length) return false;
   const dist = new Float64Array(CELLS).fill(1e9), prev = new Int32Array(CELLS).fill(-1), B: number[][] = [[]]; let end = -1;
@@ -70,15 +79,16 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number }): b
   let best = -1e9, bx = -1, by = -1;
   for (let y = Math.max(0, c.y - R); y < Math.min(MAP - 1, c.y + R); y++) for (let x = Math.max(0, c.x - R); x < Math.min(MAP - 1, c.x + R); x++) {
     if (w.owner[idx(x, y)] !== c.id + 1) continue;
-    const f = w.footprint(x, y, d.size); if (f.some((i) => w.owner[i] !== c.id + 1 || w.at[i] || w.road[i] || w.height[i] < WATER)) continue;
+    const f = w.footprint(x, y, d.size); if (f.some((i) => w.owner[i] !== c.id + 1 || w.at[i] || w.road[i] || w.wall[i] || w.height[i] < WATER)) continue; if ((d.shore || d.minH) && siteIssue(w, c, t, x, y)) continue;
     const h = f.map((i) => w.height[i]); if (Math.max(...h) - Math.min(...h) > 2) continue;
     const rd = w.roadBeside(x, y, d.size); if (rd < 0 || comp[rd] !== main) continue;
     const dist = Math.hypot(x - c.x, y - c.y);
-    let s = dirty ? Math.min(dist, 24) * 2.4 : d.cat === 'energie' ? Math.min(dist, 14) : -dist * (lay ? 0.7 : 1);
+    let s = d.cat === 'defense' && t !== 'bunker' && t !== 'sam' ? -Math.abs(dist - 14) : dirty ? Math.min(dist, 24) * 2.4 : d.cat === 'energie' ? Math.min(dist, 14) : -dist * (lay ? 0.7 : 1);
     if (lay) s -= lay[idx(x, y)] * 0.55;
     s -= f.filter((i) => w.zone[i] === 1).length * 1.5; s += w.rng.range(0, 6);
     if (s > best) { best = s; bx = x; by = y; }
   }
+  if (bx < 0 && (d.shore || d.minH)) { c.lessons[t] = 0.6; return false; }
   if (bx < 0) { expand(w, c, dirty ? 2 : 0, true); return false; }
   return apply(w, c, { k: 'build', type: t, x: bx, y: by }).ok;
 }
@@ -92,7 +102,7 @@ export function expand(w: World, c: City, zone: number, blank = false): boolean 
     let free = 0, touch = 0, bad = 0, newRoad = 0;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const q = idx(x, y), o = w.owner[q]; if (o && o !== c.id + 1) { bad = 9; break; }
-      if (x === x0 || x === x1 || y === y0 || y === y1) { if (w.road[q]) { if (comp[q] === main) touch++; } else { newRoad++; if (w.isWater(q)) bad++; if (w.at[q]) bad += 3; } } else if (!w.road[q] && !w.at[q] && !w.zone[q] && !w.isWater(q)) free++;
+      if (x === x0 || x === x1 || y === y0 || y === y1) { if (w.road[q]) { if (comp[q] === main) touch++; } else { newRoad++; if (w.isWater(q)) bad++; if (w.at[q] || w.wall[q]) bad += 3; } } else if (!w.road[q] && !w.at[q] && !w.zone[q] && !w.isWater(q)) free++;
     }
     const tot = (bx - 1) * (by - 1); if (bad > 3 || !touch || free < tot * 0.55 || newRoad === 0) continue;
     const d = Math.hypot((i + 0.5) * bx, (j + 0.5) * by), pol = w.pollution[idx(x0 + 1, y0 + 1)];
@@ -108,6 +118,8 @@ export function expand(w: World, c: City, zone: number, blank = false): boolean 
     apply(w, c, { k: 'zone', zone: zone + 1, x0: x0 + 1, y0: y0 + 1, x1: x1 - 1, y1: y1 - 1 });
     // Rez-de-chaussée commerçant côté rue, logements derrière : des quartiers vivants plutôt que des zones mortes.
     if (zone === 1) apply(w, c, { k: 'zone', zone: 1, x0: x0 + 1, y0: y0 + 2, x1: x1 - 1, y1: y1 - 1 });
+    // Cité-jardin : une cour plantée au cœur de l'îlot.
+    if (zone === 0 && c.plu.green === 2 && by > 3) for (let x = x0 + 2; x < x1 - 1; x++) { const q = idx(x, y0 + 2); if (!w.at[q] && w.zone[q]) { w.zone[q] = 0; w.tree[q] = r.int(1, 3); w.touch(q); } }
     // Un coin réservé aux équipements, pour des quartiers mixtes.
     if (zone === 0 && r.chance(0.55)) apply(w, c, { k: 'zone', zone: 0, x0: x1 - 2, y0: y0 + 1, x1: x1 - 1, y1: y0 + 2 });
     else if (zone === 0 && r.chance(0.5)) apply(w, c, { k: 'zone', zone: 2, x0: x0 + 1, y0: y0 + 1, x1: x0 + 2, y1: y0 + 1 });
@@ -115,4 +127,4 @@ export function expand(w: World, c: City, zone: number, blank = false): boolean 
   return true;
 }
 /** Plan de gouvernance du bras droit : prudent, limité aux pouvoirs délégués. */
-export function deputyPlan(c: City): Plan { return { persona: { ...c.persona, honest: c.deputy.honesty, skill: c.deputy.competence }, reserve: clamp(c.money * 0.25, 1500, 12000), taxes: c.deputy.taxes, policies: c.deputy.policies }; }
+export function deputyPlan(c: City): Plan { return { persona: { ...c.persona, honest: c.deputy.honesty, skill: Math.min(100, c.deputy.competence + (knows(c, 'assistant') ? 20 : 0)) }, reserve: clamp(c.money * 0.25, 1500, 12000), taxes: c.deputy.taxes, policies: c.deputy.policies }; }

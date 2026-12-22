@@ -7,6 +7,7 @@ import { ADULT, BUILDINGS, HOBBY_PLACE, TICKS_PER_HOUR, cx, cy, type BType, type
 import type { Act, Agent, Building, City, World } from './world.ts';
 import { befriend, remember } from './people.ts';
 import { RoadNet } from './roads.ts';
+import { advice, actIndex, perceive, reflect, OUT } from './brain.ts';
 import { clamp } from './rng.ts';
 
 type Opt = [Act, number, Building | null, number]; // activité, note, lieu, durée en heures
@@ -24,6 +25,7 @@ function nearest(w: World, a: Agent, list: Building[], ok?: (b: Building) => boo
   }
   return best;
 }
+const tip = new Float64Array(OUT);
 const isNight = (h: number) => h >= 22 || h < 6;
 
 export function decide(w: World, a: Agent) {
@@ -76,9 +78,15 @@ export function decide(w: World, a: Agent) {
     const target = nearest(w, a, w.of(a.city, r.chance(0.6) ? 'com' : 'res'));
     if (target) o.push(['crime', (30 - a.tr.hon) * 0.8 + a.tr.agr * 0.3 + (a.gang ? 38 : 0) + (a.money < 100 ? 25 : 0) + (a.mood < 45 ? 14 : 0) + r.range(38, 88) - w.cover.police[w.cellOf(target)] * 0.25, target, 1.5]);
   }
-  for (const q of o) q[1] += r.range(0, 9); // une part d'imprévu
+  if (c.alert > w.tick) { // Sirènes : on court à l'abri, sauf les têtes brûlées.
+    const b = nearest(w, a, w.of(a.city, 'bunker')); o.push(['shelter', 95 + (b ? 20 : 0) - a.tr.agr * 0.35, b ?? home, 1.5]);
+  }
+  // Le réseau de la ville et les habitudes personnelles nuancent les besoins bruts.
+  const f = perceive(w, a, c, h, cal.weekend); advice(c.brain, f, a, tip);
+  for (const q of o) { const k = actIndex(q[0]); q[1] += r.range(0, 9) + (k >= 0 ? tip[k] : 0); } // et une part d'imprévu
   o.sort((p, q) => q[1] - p[1]);
   a.why = o.slice(0, 3).map((q) => [q[0], Math.round(q[1])]);
+  reflect(w, a, c, f, actIndex(o[0][0]));
   go(w, a, o[0][0], o[0][2], o[0][3]);
 }
 
@@ -104,6 +112,7 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
       w.trips.set(a.id, t); w.newTrips.push(t);
     }
   }
+  a.lr -= Math.min(0.12, travel * 0.004); // le temps perdu en route compte
   if (place) a.at = place.id;
   a.next = w.tick + travel + Math.max(3, Math.round(hours * H));
 }
@@ -121,8 +130,8 @@ export function complete(w: World, a: Agent) {
       const spend = Math.min(Math.max(8, a.money * 0.06), 90); if (w.age(a) >= ADULT) a.money -= spend;
       if (b?.type === 'com') b.cash += spend; n.food = clamp(n.food + 50); n.fun = clamp(n.fun + 14); meet(w, a, 0.25); break;
     }
-    case 'work': a.workDay = w.cal.day; meet(w, a, 0.4); n.social = clamp(n.social + 14); if (b && (b.type === 'ind' || b.type === 'com')) b.cash += 26 + a.edu * 9 + a.tr.con * 0.12; break;
-    case 'study': a.workDay = w.cal.day; meet(w, a, 0.6); n.social = clamp(n.social + 24); n.fun = clamp(n.fun + (c.school === 'arts' ? 16 : 6)); study(w, a, c); break;
+    case 'work': a.workDay = w.cal.day; a.lr += Math.min(0.4, a.wage / 420); meet(w, a, 0.4); n.social = clamp(n.social + 14); if (b && (b.type === 'ind' || b.type === 'com')) b.cash += 26 + a.edu * 9 + a.tr.con * 0.12; break;
+    case 'study': a.workDay = w.cal.day; a.lr += 0.18; meet(w, a, 0.6); n.social = clamp(n.social + 24); n.fun = clamp(n.fun + (c.school === 'arts' ? 16 : 6)); study(w, a, c); break;
     case 'leisure': n.fun = clamp(n.fun + 58); if (b && b.type !== 'res') { meet(w, a, 0.45); n.health = clamp(n.health + (b.type === 'park' || b.type === 'stadium' ? 3 : 0)); if (b.type === 'com') { const s = Math.min(30, a.money); a.money -= s; b.cash += s; } } break;
     case 'worship': n.faith = 100; n.social = clamp(n.social + 14); a.tr.hon = clamp(a.tr.hon + 0.1); meet(w, a, 0.5); break;
     case 'social': n.social = clamp(n.social + 60); n.fun = clamp(n.fun + 22); meet(w, a, 1); break;
@@ -161,14 +170,14 @@ function meet(w: World, a: Agent, p: number) {
 }
 function doCrime(w: World, a: Agent, c: City, b?: Building) {
   const i = b ? w.cellOf(b) : 0, cop = w.cover.police[i], gain = w.rng.int(40, 260);
-  a.money += gain; c.crimes++; w.danger[i] = Math.min(100, w.danger[i] + 14);
+  a.money += gain; a.lr += gain / 1500; c.crimes++; w.danger[i] = Math.min(100, w.danger[i] + 14);
   if (b?.type === 'com') b.cash -= gain;
   if (a.gang) { const g = c.gangs.find((q) => q.id === a.gang); if (g) g.power = clamp(g.power + 0.3); }
   if (b?.res.length) { const v = w.agents.get(w.rng.pick(b.res)); if (v) { remember(w, v, 'Cambriolé·e pendant la nuit', -22); v.op[1] = clamp(v.op[1] + 6, -100, 100); } }
   if (w.rng.chance(0.06 + cop * 0.0016 + (c.policies.includes('videosurveillance') ? 0.08 : 0))) arrest(w, a, c, 'trafic');
 }
 export function arrest(w: World, a: Agent, c: City, why: string) {
-  a.record++;
+  a.record++; a.lr -= 0.5;
   if (c.prisoners < c.prisonCap) {
     a.jail = w.day + 6 + a.record * 5; c.prisoners++;
     remember(w, a, `Condamné·e pour ${why}`, -30);

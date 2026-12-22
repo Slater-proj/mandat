@@ -32,5 +32,5 @@ describe('commandes', () => {
   it('rejette les messages réseau malformés', () => {
     for (const bad of [{ k: 'road', level: 3, x0: 0, y0: 0, x1: 1, y1: 1 }, { k: 'zone', zone: 1, x0: -1, y0: 0, x1: 1, y1: 1 }, { k: 'tax', income: 900, property: 1, business: 1 }, { k: 'tax', income: NaN, property: 1, business: 1 }, { k: 'rien' }]) expect(Command.safeParse(bad).success).toBe(false);
   });
-  it('le catalogue est cohérent', () => { for (const [k, d] of Object.entries(BUILDINGS)) { expect(d.name, k).toBeTruthy(); expect(!!d.service, k).toBe(!!d.radius); } });
+  it('le catalogue est cohérent', () => { for (const [k, d] of Object.entries(BUILDINGS)) { expect(d.name, k).toBeTruthy(); if (d.service) expect(d.radius, k).toBeGreaterThan(0); expect(d.jobs.length, k).toBeGreaterThan(0); } });
 });

@@ -2,6 +2,7 @@
 import { ADULT, AXES, CAMPAIGN_DAYS, MANDATE_DAYS, MAX_PROMISES, PROMISES } from '@mandat/shared';
 import type { Agent, Candidate, City, Persona, Player, World } from './world.ts';
 import { align, remember } from './people.ts';
+import { lose } from './exile.ts';
 import { clamp } from './rng.ts';
 
 export const personaOf = (a: Agent): Persona => ({ eco: a.op[0], secu: a.op[1], social: a.op[2], tradition: a.op[3], liberte: a.op[4], honest: a.tr.hon, skill: clamp(30 + a.edu * 14 + a.tr.con * 0.25) });
@@ -29,7 +30,7 @@ export function appeal(w: World, c: City, a: Agent, k: Candidate): number {
   u = k.promises.length ? u / Math.sqrt(k.promises.length) : -8;
   const inc = isIncumbent(c, k); if (inc) u += (a.trust - 46) * 0.95;
   else u += (46 - a.trust) * 0.25;
-  if (k.player) { const p = w.players.find((q) => q.id === k.player); if (p) u += (p.reputation - 50) * 0.35; }
+  if (k.player) { const p = w.players.find((q) => q.id === k.player); if (p) u += (p.reputation - 50) * 0.35 + (inc ? 0 : ((p.anchor[c.id] ?? 0) - 55) * 0.25); }
   else { const q = w.agents.get(k.id); if (q) { u += (q.tr.cha - 50) * 0.2; const f = a.friends.find((z) => z[0] === k.id); if (f) u += f[1] * 0.3; if (a.faith && a.faith === q.faith) u += 4; } }
   // Sympathie personnelle, stable pendant toute la campagne.
   const g = Math.imul(a.id * 31 + Math.abs(k.id) * 17, 2654435761) >>> 0;
@@ -85,11 +86,11 @@ function judge(w: World, c: City) {
 }
 export function install(w: World, c: City, player: number, agent: number, promises: string[], same = false) {
   const old = w.players.find((q) => q.id === c.player);
-  if (old && old.id !== player) old.city = -1;
+  if (old && old.id !== player) lose(w, old, c);
   if (player) {
     const p = w.players.find((q) => q.id === player)!;
     if (p.city >= 0 && p.city !== c.id) { const o = w.cities[p.city]; o.player = 0; const d = w.agents.get(o.deputy.agent); o.mayorAgent = d?.id ?? 0; o.mayorName = d ? w.name(d) : 'Intérim'; if (d) o.persona = personaOf(d); w.say(o.id, 'politique', `${p.name} quitte ${o.name} : ${o.mayorName} assure la suite`, { big: true }); }
-    p.city = c.id; p.terms++; c.player = player; c.mayorAgent = 0; c.mayorName = p.name;
+    p.city = c.id; p.home = c.id; p.anchor[c.id] = 100; p.terms++; c.player = player; c.mayorAgent = 0; c.mayorName = p.name;
     if (!same) newDeputy(w, c);
   } else { const m = w.agents.get(agent); c.player = 0; c.mayorAgent = agent; c.mayorName = m ? w.name(m) : 'Intérim'; if (m) c.persona = personaOf(m); }
   if (!same) { for (const a of w.people(c.id)) a.trust = clamp(50 + (a.vote === c.mayorName ? 14 : -6)); c.dirt = 0; c.secret = 0; c.scandals = 0; c.boost = 6; if (c.mafia.pact) c.mafia.pact = false; }
@@ -105,7 +106,7 @@ export function newDeputy(w: World, c: City, id = 0) {
 export function impeach(w: World, c: City, why: string) {
   const p = w.players.find((q) => q.id === c.player), name = c.mayorName;
   w.say(c.id, 'politique', `${name} est destitué·e : ${why}`, { big: true });
-  if (p) { p.reputation = clamp(p.reputation - 28); p.city = -1; }
+  if (p) { p.reputation = clamp(p.reputation - 28); lose(w, p, c, true); }
   const d = w.agents.get(c.deputy.agent); c.player = 0; c.mayorAgent = d?.id ?? 0; c.mayorName = d ? w.name(d) : 'Intérim'; if (d) c.persona = personaOf(d);
   c.dirt = 0; c.secret = 0; c.scandals = 0; c.boost = 0; c.crises = []; c.candidates = []; c.promises = []; c.mandate = 1; c.mandateStart = w.day; c.electionDay = w.day + CAMPAIGN_DAYS + 1;
 }

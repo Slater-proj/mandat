@@ -1,5 +1,5 @@
 /** Actions personnelles du maire ou du candidat, licites ou non. */
-import { ADULT, CAMPAIGN_DAYS, type Command } from '@mandat/shared';
+import { ADULT, ANCHOR_PETITION, CAMPAIGN_DAYS, type Command } from '@mandat/shared';
 import type { City, Player, World } from './world.ts';
 import { type Result, no, ok } from './commands.ts';
 import { impeach, newDeputy, pushOf } from './politics.ts';
@@ -7,16 +7,17 @@ import { scandal } from './crime.ts';
 import { clamp } from './rng.ts';
 
 /** Délai en jours avant de pouvoir recommencer. */
-export const COOLDOWN: Record<string, number> = { meeting: 1, debate: 5, buyvotes: 3, visit: 1, party: 6, raid: 8, embezzle: 4, launder: 4, audit: 6, smear: 4, pact: 4, breakpact: 4 };
+export const COOLDOWN: Record<string, number> = { meeting: 1, debate: 5, buyvotes: 3, visit: 1, party: 6, raid: 8, embezzle: 4, launder: 4, audit: 6, smear: 4, ads: 2, pact: 4, breakpact: 4 };
 
 export function crisisActions(w: World, c: City, cmd: Extract<Command, { k: 'action' | 'deputyReplace' }>, p: Player): Result {
   if (cmd.k === 'deputyReplace') { if (c.player !== p.id) return no('Vous n’êtes pas maire'); if (c.money < 1500) return no('Prime de départ : 1 500 €'); c.money -= 1500; const o = c.deputy.name; newDeputy(w, c); w.say(c.id, 'politique', `${o} quitte la mairie, ${c.deputy.name} devient bras droit`); return ok(`${c.deputy.name} prend ses fonctions`); }
   const id = cmd.id, key = `${p.id}:${id}`, wait = (c.cool[key] ?? 0) - w.day; if (wait > 0) return no(`Encore ${wait} jour${wait > 1 ? 's' : ''} d’attente`);
   const k = c.candidates.find((q) => q.player === p.id), mayor = c.player === p.id, r = w.rng, dn = () => { c.cool[key] = w.day + COOLDOWN[id]; };
-  if (['meeting', 'debate', 'buyvotes', 'smear'].includes(id)) {
+  if (['meeting', 'debate', 'buyvotes', 'smear', 'ads'].includes(id)) {
     if (!k) return no('Il faut être candidat pendant une campagne');
     if (id === 'meeting') { dn(); const v = pushOf(p, r.range(1.6, 4)); k.push += v; return ok(`Salle comble : +${v.toFixed(1)} d’élan`); }
     if (id === 'debate') { dn(); const v = pushOf(p, r.range(-3, 10)); k.push += v; w.say(c.id, 'politique', `Débat télévisé : ${p.name} ${v > 2 ? 'domine ses adversaires' : v > 0 ? 's’en sort' : 'trébuche en direct'}`, { big: true }); return ok(v > 0 ? 'Débat réussi' : 'Débat raté'); }
+    if (id === 'ads') { if (p.fund < 1500) return no('Il faut 1 500 € de fonds de campagne'); dn(); p.fund -= 1500; k.push += 5; return ok('Votre visage est partout'); }
     if (id === 'smear') { dn(); const o = c.candidates.filter((q) => q !== k).sort((a, b) => b.poll - a.poll)[0]; if (!o) return no('Aucun rival'); if (r.chance(0.65)) { o.push -= 7; return ok(`La rumeur blesse ${o.name}`); } k.push -= 6; return ok('La rumeur se retourne contre vous'); }
     if (mayor ? c.secret < 2500 : false) return no('Il faut 2 500 € de caisse noire'); if (!mayor) p.reputation = clamp(p.reputation - 4);
     dn(); if (mayor) { c.secret -= 2500; c.dirt = clamp(c.dirt + 10); } k.push += 9; if (r.chance(0.12)) { k.push -= 18; p.reputation = clamp(p.reputation - 10); w.say(c.id, 'politique', `Des enveloppes circulent au nom de ${p.name}`, { big: true }); return ok('Vous avez été vu…'); } return ok('Des voix changent de camp');
@@ -38,6 +39,7 @@ export function crisisActions(w: World, c: City, cmd: Extract<Command, { k: 'act
 export function petition(w: World, p: Player, id: number): Result {
   const c = w.cities[id]; if (!c?.founded || c.player === p.id) return no('Choisissez une ville que vous ne dirigez pas');
   if (c.candidates.length || c.electionDay - w.day <= CAMPAIGN_DAYS) return no('Une campagne s’ouvre déjà');
+  if (p.ban > w.day) return no(`Inéligible encore ${p.ban - w.day} jours`); if ((p.anchor[c.id] ?? 0) < ANCHOR_PETITION) return no(`Implantation insuffisante : ${Math.floor(p.anchor[c.id] ?? 0)} sur ${ANCHOR_PETITION}`);
   const key = `${p.id}:petition`, wait = (c.cool[key] ?? 0) - w.day; if (wait > 0) return no(`Prochaine pétition possible dans ${wait} jours`);
   if (w.day - c.mandateStart < 24) return no('Le maire vient d’être élu : attendez un an');
   c.cool[key] = w.day + 12; let n = 0, t = 0; const pull = (p.reputation - 50) * 0.3;

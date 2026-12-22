@@ -1,12 +1,14 @@
 /** Catalogue du jeu : bâtiments, ordonnances, promesses, etc. Source unique, partagée client/serveur. */
 export type BType = 'res' | 'com' | 'ind' | 'hall' | 'coal' | 'wind' | 'solar' | 'water' | 'police' | 'fire' | 'clinic'
-  | 'school' | 'univ' | 'park' | 'stadium' | 'culture' | 'temple' | 'prison' | 'bus';
+  | 'school' | 'univ' | 'park' | 'stadium' | 'culture' | 'temple' | 'prison' | 'bus'
+  | 'mine' | 'port' | 'airport' | 'fusion' | 'barracks' | 'airbase' | 'navy' | 'sam' | 'bunker';
 export type ServiceKey = 'police' | 'fire' | 'health' | 'edu' | 'leisure' | 'green' | 'faith' | 'transit';
 
 export interface BDef {
-  name: string; cat: 'zone' | 'energie' | 'services' | 'loisirs' | 'ordre'; size: 1 | 2; cost: number; upkeep: number;
+  name: string; cat: 'zone' | 'energie' | 'services' | 'loisirs' | 'ordre' | 'economie' | 'defense'; size: 1 | 2; cost: number; upkeep: number;
   jobs: number[]; cap: number[]; edu: number; power: number; water: number; pollution: number;
   service?: ServiceKey; radius?: number; desc: string;
+  /** Au bord de l'eau obligatoire. */ shore?: boolean; /** Altitude minimale. */ minH?: number; /** Technologie requise. */ tech?: string;
 }
 const b = (name: string, cat: BDef['cat'], size: 1 | 2, cost: number, upkeep: number, jobs: number[], o: Partial<BDef> = {}): BDef =>
   ({ name, cat, size, cost, upkeep, jobs, cap: [0], edu: 0, power: -2, water: -2, pollution: 0, desc: '', ...o });
@@ -32,6 +34,15 @@ export const BUILDINGS: Record<BType, BDef> = {
   stadium: b('Stade', 'loisirs', 2, 12000, 190, [8], { service: 'leisure', radius: 26, desc: 'Sport, concerts et fierté locale.' }),
   culture: b('Centre culturel', 'loisirs', 1, 5200, 120, [6], { service: 'leisure', radius: 18, edu: 1, desc: 'Théâtre, musique et bibliothèque.' }),
   temple: b('Maison spirituelle', 'loisirs', 1, 3000, 30, [2], { service: 'faith', radius: 20, desc: 'Lieu partagé par tous les courants spirituels.' }),
+  fusion: b('Réacteur à fusion', 'energie', 2, 42000, 520, [14], { power: 1400, edu: 3, tech: 'fusion', desc: '1 400 MW sans fumée. L’aboutissement d’une longue recherche.' }),
+  mine: b('Mine à ciel ouvert', 'economie', 2, 8000, 60, [16], { power: -8, pollution: 9, minH: 7, desc: 'Rapporte chaque jour et creuse la colline. Terrain élevé obligatoire.' }),
+  port: b('Port', 'economie', 2, 11000, 90, [12], { power: -5, pollution: 2, shore: true, desc: 'Pêche et commerce fluvial. Au bord de l’eau.' }),
+  airport: b('Aérodrome', 'economie', 2, 24000, 260, [16], { power: -9, pollution: 5, edu: 1, desc: 'Visiteurs et affaires : rapporte selon la taille et le moral de la ville.' }),
+  barracks: b('Base militaire', 'defense', 2, 9000, 160, [14], { desc: 'Abrite 8 unités terrestres.' }),
+  airbase: b('Base aérienne', 'defense', 2, 16000, 240, [12], { edu: 1, power: -6, desc: 'Abrite 5 escadrilles.' }),
+  navy: b('Base navale', 'defense', 2, 15000, 220, [12], { shore: true, desc: 'Abrite 5 navires ou sous-marins. Au bord de l’eau.' }),
+  sam: b('Défense aérienne', 'defense', 1, 7000, 110, [5], { radius: 13, power: -5, water: -1, edu: 1, desc: 'Abat avions et missiles dans un rayon de 13 cases.' }),
+  bunker: b('Abri souterrain', 'defense', 1, 3800, 30, [1], { cap: [160], radius: 14, water: -1, desc: 'Protège 160 habitants des bombardements.' }),
 };
 export const BTYPES = Object.keys(BUILDINGS) as BType[];
 export const BUILDABLE = BTYPES.filter((t) => !['res', 'com', 'ind', 'hall'].includes(t));
@@ -39,7 +50,7 @@ export const RES_NAMES = ['Maison', 'Immeuble', 'Tour d’habitation'];
 export const COM_NAMES = ['Boutique', 'Galerie marchande', 'Immeuble de bureaux'];
 export const IND_NAMES = ['Atelier', 'Usine', 'Complexe industriel'];
 
-export const COST = { street: 25, avenue: 60, bridge: 260, zone: 8, bulldoze: 6, terra: 45, annex: 14, tree: 6 };
+export const COST = { wall: 90, minefield: 60, street: 25, avenue: 60, bridge: 260, zone: 8, bulldoze: 6, terra: 45, annex: 14, tree: 6 };
 export const ROAD_UPKEEP = [0, 0.35, 0.9];
 export const ZONES = ['', 'res', 'com', 'ind'] as const;
 
@@ -106,6 +117,62 @@ export const EDU = ['Sans diplôme', 'Formation de base', 'Bac', 'Université'];
 export const ACTS: Record<string, string> = {
   sleep: 'Dort', work: 'Travaille', study: 'Étudie', eat: 'Mange chez soi', shop: 'Fait des courses', leisure: 'Profite de ses loisirs',
   worship: 'Se recueille', social: 'Voit des proches', clinic: 'Se fait soigner', crime: 'Trafique', protest: 'Manifeste',
-  campaign: 'Fait campagne', home: 'Se repose', jail: 'En prison', arrive: 'Emménage', brawl: 'Se bat',
+  campaign: 'Fait campagne', home: 'Se repose', jail: 'En prison', arrive: 'Emménage', brawl: 'Se bat', shelter: 'S’abrite',
 };
 export type Weather = 'clair' | 'nuageux' | 'pluie' | 'orage' | 'neige' | 'canicule' | 'brouillard';
+
+// --- Urbanisme : le règlement que suivent les promoteurs, et que lit le générateur de bâtiments -----------------
+export interface StyleDef { name: string; desc: string; vec: Vec; tech?: string }
+export const STYLES: StyleDef[] = [
+  { name: 'Classique', desc: 'Pierre claire, balcons, toits de zinc.', vec: { tradition: 25 } },
+  { name: 'Briques', desc: 'Faubourgs ouvriers, pignons et tuiles.', vec: { social: 15, tradition: 10 } },
+  { name: 'Méridional', desc: 'Enduits ocre, volets, tuiles rondes.', vec: { tradition: 15, liberte: 10 } },
+  { name: 'Bois', desc: 'Bardages, terrasses et toits plantés.', vec: { eco: 30, tradition: -5 } },
+  { name: 'Contemporain', desc: 'Béton clair, verre et volumes décalés.', vec: { liberte: 20, tradition: -20 } },
+  { name: 'Futur', desc: 'Courbes, façades actives, jardins suspendus.', vec: { eco: 15, tradition: -35 }, tech: 'materiaux' },
+];
+export const HEIGHTS = ['', 'Maisons', 'Immeubles', 'Tours'];
+export const GREENS = ['Dense', 'Équilibré', 'Cité-jardin'];
+export interface Plu { style: number; height: 1 | 2 | 3; green: 0 | 1 | 2 }
+
+// --- Recherche : des progrès lents, qui changent la ville sur des décennies -------------------------------------
+export interface TechDef { name: string; desc: string; cost: number; year: number }
+/** cost : points produits par les universités. Passé l'année indiquée, le savoir est public et coûte deux fois moins. */
+export const TECHS: Record<string, TechDef> = {
+  reseau: { name: 'Réseau intelligent', desc: '25 % d’électricité en plus.', cost: 350, year: 2036 },
+  mobilite: { name: 'Mobilité électrique', desc: 'Le trafic ne pollue presque plus.', cost: 500, year: 2040 },
+  medecine: { name: 'Médecine préventive', desc: 'On tombe deux fois moins malade.', cost: 650, year: 2045 },
+  materiaux: { name: 'Matériaux vivants', desc: 'Débloque le style Futur, industrie plus propre.', cost: 800, year: 2050 },
+  drones: { name: 'Essaims de drones', desc: 'Aviation plus précise et moins chère.', cost: 700, year: 2048 },
+  bouclier: { name: 'Bouclier antimissile', desc: 'La défense aérienne touche deux fois plus souvent.', cost: 900, year: 2055 },
+  assistant: { name: 'Assistant municipal', desc: 'Le bras droit gouverne nettement mieux.', cost: 1000, year: 2055 },
+  fusion: { name: 'Fusion compacte', desc: 'Débloque le réacteur à fusion.', cost: 1800, year: 2070 },
+};
+
+// --- Armée --------------------------------------------------------------------------------------------------------
+export type UnitKind = 'inf' | 'tank' | 'art' | 'air' | 'ship' | 'sub';
+export interface UnitDef { name: string; cost: number; upkeep: number; hp: number; dmg: number; range: number; speed: number; base: 'barracks' | 'airbase' | 'navy'; desc: string }
+/** speed en cases par tick de 10 minutes. */
+export const UNITS: Record<UnitKind, UnitDef> = {
+  inf: { name: 'Fantassins', cost: 900, upkeep: 16, hp: 45, dmg: 6, range: 1.8, speed: 0.24, base: 'barracks', desc: 'Peu chers, tiennent le terrain.' },
+  tank: { name: 'Blindés', cost: 3200, upkeep: 48, hp: 120, dmg: 15, range: 2.8, speed: 0.34, base: 'barracks', desc: 'Percent murs et lignes.' },
+  art: { name: 'Artillerie', cost: 2800, upkeep: 40, hp: 45, dmg: 20, range: 9, speed: 0.18, base: 'barracks', desc: 'Frappe de loin et retourne le sol.' },
+  air: { name: 'Escadrille', cost: 4200, upkeep: 62, hp: 70, dmg: 46, range: 1.5, speed: 1.7, base: 'airbase', desc: 'Bombarde n’importe où, craint la défense aérienne.' },
+  ship: { name: 'Frégate', cost: 5200, upkeep: 70, hp: 170, dmg: 18, range: 8, speed: 0.36, base: 'navy', desc: 'Bombarde les rives.' },
+  sub: { name: 'Sous-marin', cost: 6000, upkeep: 74, hp: 90, dmg: 42, range: 5, speed: 0.3, base: 'navy', desc: 'Invisible, redoutable contre les navires.' },
+};
+export const BASE_CAP = { barracks: 8, airbase: 5, navy: 5 } as const;
+export const GOALS = { terres: ['Conquérir des terres', 'Le terrain occupé vous reste après la victoire.'], tribut: ['Exiger un tribut', 'Le vaincu verse un tiers de sa caisse.'], regime: ['Renverser le maire', 'Le maire vaincu est destitué.'] } as const;
+export type Goal = keyof typeof GOALS;
+export const STANCES = { garde: 'Défendre la ville', attaque: 'Marcher sur l’ennemi', ralliement: 'Tenir le point de ralliement' } as const;
+export type Stance = keyof typeof STANCES;
+
+// --- Vie d'un ancien maire ----------------------------------------------------------------------------------------
+export const EXILE_JOBS: Record<string, { name: string; desc: string }> = {
+  association: { name: 'Responsable associatif', desc: 'On vous connaît vite dans le quartier : implantation accélérée.' },
+  journaliste: { name: 'Journaliste', desc: 'Vous fouillez les dossiers du maire et le fragilisez.' },
+  entrepreneur: { name: 'Entrepreneur', desc: 'Vous amassez de quoi financer une campagne d’affichage.' },
+  conseil: { name: 'Conseiller politique', desc: 'Votre réputation personnelle se rétablit.' },
+};
+/** Implantation minimale pour se présenter, et pour lancer une pétition. */
+export const ANCHOR_RUN = 25, ANCHOR_PETITION = 45, BAN_DAYS = 48;

@@ -1,6 +1,6 @@
 /** Boucle principale : fait avancer le monde d'un tick, sans aucune entrée/sortie. */
 import { CELLS, MANDATE_DAYS, TICKS_PER_DAY, TICKS_PER_HOUR, cx, cy } from '@mandat/shared';
-import { World, type City } from './world.ts';
+import { World, cityV2, type City } from './world.ts';
 import { complete, decide } from './mind.ts';
 import { dailyCity, family, maps, stats, utilities } from './city.ts';
 import { politicsDaily, install, newDeputy, personaOf } from './politics.ts';
@@ -10,6 +10,9 @@ import { forestDaily, weatherHourly } from './nature.ts';
 import { connect, deputyPlan, expand, govern, place } from './governor.ts';
 import { contractsDaily } from './contracts.ts';
 import { makeAgent } from './people.ts';
+import { progressDaily } from './progress.ts';
+import { warDaily, warTick } from './war.ts';
+import { exileDaily } from './exile.ts';
 
 const NAMES = ['Valmont', 'Port-Lune', 'Clairac', 'Montferrand-le-Neuf', 'Sainte-Aube', 'Rocheval', 'Hauteville', 'Brumecourt'];
 export interface EngineOpts { /** joueur connecté à cette ville ? */ present: (city: City) => boolean }
@@ -23,8 +26,9 @@ export function createWorld(seed: number): World {
       money: 60000, income: {}, expense: {}, taxes: { income: 9, property: 9, business: 9 }, policies: [], school: 'equilibre', schooled: 100, cover: {}, pop: 0, homeless: 0, adults: 0, employed: 0, kids: 0, seniors: 0, jobs: 0, cap: 0, cars: 0,
       mood: 60, trust: 50, crime: 4, crimes: 0, pollution: 0, edu: 45, health: 85, traffic: 0, power: [0, 0], water: [0, 0], demand: [60, 10, 20], prisonCap: 0, prisoners: 0, mafia: { name: MAFIAS[i % MAFIAS.length], power: 3, pact: false }, gangs: [], secret: 0, dirt: 0, scandals: 0,
       deputy: { agent: 0, name: 'Dominique Vasseur', competence: 62, honesty: 64, loyalty: 70, ambition: 45, active: true, taxes: true, policies: false }, crises: [], cool: {}, electionDay: MANDATE_DAYS + i * 9, candidates: [], promises: [], mandate: 1, mandateStart: 0, bankruptDays: 0,
-      relations: w.sites.map(() => 50), history: { t: [], pop: [], money: [], trust: [], crime: [], mood: [] }, boost: 0, land: 0, buzz: 0, axis: { bx: r.int(6, 8), by: r.pick([3, 3, 4]) },
+      relations: w.sites.map(() => 50), history: { t: [], pop: [], money: [], trust: [], crime: [], mood: [] }, boost: 0, land: 0, buzz: 0, axis: { bx: r.int(6, 8), by: r.pick([3, 3, 4]) }, ...cityV2(w.sites.length, i),
     };
+    { const q = c.persona; c.plu = { style: q.tradition > 25 ? r.pick([0, 2]) : q.eco > 25 ? 3 : q.tradition < -15 ? 4 : r.int(0, 4), height: 3, green: q.eco > 25 ? 2 : q.liberte > 25 ? 0 : 1 }; }
     w.cities.push(c);
     for (let k = 0; k < CELLS; k++) if (Math.hypot(cx(k) - s.x, cy(k) - s.y) < 15) w.owner[k] = i + 1;
     if (i) found(w, c, c.name);
@@ -48,17 +52,18 @@ export function step(w: World, o: EngineOpts) {
   w.tick++;
   if (w.tick % TICKS_PER_HOUR === 0) weatherHourly(w);
   for (const a of w.agents.values()) if (a.next <= w.tick) { const t = w.trips.get(a.id); if (t) w.trips.delete(a.id); complete(w, a); if (w.agents.has(a.id)) decide(w, a); }
+  warTick(w);
   if (w.tick % (TICKS_PER_HOUR * 3) === 0) utilities(w);
   if (w.tick % TICKS_PER_DAY === 0) daily(w, o);
 }
 function daily(w: World, o: EngineOpts) {
-  maps(w); forestDaily(w); contractsDaily(w);
+  maps(w); forestDaily(w); contractsDaily(w); warDaily(w); exileDaily(w);
   for (const c of w.cities) {
     if (!c.founded) continue;
     const m = w.agents.get(c.mayorAgent); if (m && !c.player) c.persona = personaOf(m);
     if (c.player && !w.agents.has(c.deputy.agent) && c.pop > 20) newDeputy(w, c);
-    dailyCity(w, c); crimeDaily(w, c); crisesDaily(w, c); politicsDaily(w, c);
-    if (!c.player) govern(w, c, { persona: c.persona, reserve: 1500, taxes: true, policies: true });
+    dailyCity(w, c); crimeDaily(w, c); crisesDaily(w, c); politicsDaily(w, c); progressDaily(w, c);
+    if (!c.player) govern(w, c, { persona: c.persona, reserve: 1500, taxes: true, policies: true, military: true });
     else {
       const here = o.present(c), d = c.deputy;
       // Le bras droit prend le relais dès que le maire se déconnecte.

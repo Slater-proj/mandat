@@ -1,6 +1,7 @@
 /** Création des habitants, liens familiaux, mémoire, déménagements. */
 import { ADULT, AXES, BUILDINGS, DAYS_PER_YEAR, FAITHS, HOBBIES, RETIRE, type Vec } from '@mandat/shared';
 import type { Agent, Building, City, World } from './world.ts';
+import { BRAIN_ACTS } from './brain.ts';
 import { clamp } from './rng.ts';
 
 const F0 = 'Lucas,Hugo,Karim,Mehdi,Louis,Gabriel,Adam,Jules,Noé,Raphaël,Antoine,Paul,Yanis,Théo,Samuel,Victor,Marius,Ibrahim,Pierre,Mathis,Simon,Bruno,Marc,Alain,Kenji,Diego,Moussa,Étienne,Olivier,Luca,Pavel,Thierry,Rayan,Félix,Basile,Omar'.split(',');
@@ -21,6 +22,8 @@ export function makeAgent(w: World, city: number, age: number, o: { last?: strin
     need: { energy: 80, food: 75, social: 60, fun: 60, faith: 60, health: clamp(r.gauss(age > 60 ? 72 : 90, 8)) },
     mood: 60, trust: 50, partner: 0, parents: p.map((a) => a.id), kids: [], friends: [], mem: [], gang: 0, jail: 0, record: 0,
     act: 'home', at: 0, next: w.tick, since: w.tick, why: [], workDay: -1, vote: '',
+    // Les enfants imitent d'abord leurs parents, puis se font leurs propres habitudes.
+    hab: p.length ? BRAIN_ACTS.map((_, i) => Math.round(p.reduce((t, a) => t + (a.hab[i] ?? 0), 0) / p.length * 50) / 100) : [], lf: null, lw: 0, lr: 0, lq: 0,
   };
   w.agents.set(a.id, a);
   for (const q of p) q.kids.push(a.id);
@@ -65,7 +68,8 @@ const TITLES: Record<string, string[]> = {
   hall: ['agent municipal', 'secrétaire de mairie', 'juriste', 'urbaniste'], police: ['agent de police', 'policier·ère', 'enquêteur·rice', 'commissaire'], fire: ['pompier·ère', 'pompier·ère', 'capitaine'],
   clinic: ['aide-soignant·e', 'infirmier·ère', 'infirmier·ère', 'médecin'], school: ['surveillant·e', 'instituteur·rice', 'instituteur·rice', 'professeur·e'], univ: ['bibliothécaire', 'assistant·e', 'chercheur·se', 'professeur·e'],
   prison: ['surveillant·e pénitentiaire', 'éducateur·rice'], bus: ['conducteur·rice de bus', 'mécanicien·ne'], culture: ['animateur·rice', 'comédien·ne', 'bibliothécaire'], stadium: ['coach', 'jardinier·ère', 'billettiste'],
-  coal: ['technicien·ne', 'électricien·ne', 'ingénieur·e'], wind: ['technicien·ne'], solar: ['technicien·ne', 'ingénieur·e'], water: ['technicien·ne', 'hydrologue'], temple: ['guide spirituel', 'gardien·ne'],
+  coal: ['technicien·ne', 'électricien·ne', 'ingénieur·e'], wind: ['technicien·ne'], solar: ['technicien·ne', 'ingénieur·e'], water: ['technicien·ne', 'hydrologue'], mine: ['mineur·se', 'conducteur·rice d’engins', 'géologue'], port: ['docker', 'marin-pêcheur', 'capitaine de port'], airport: ['bagagiste', 'hôte·sse', 'contrôleur·se aérien·ne', 'pilote'], fusion: ['technicien·ne', 'physicien·ne'],
+  barracks: ['soldat', 'soldat', 'sergent', 'officier'], airbase: ['mécanicien·ne', 'pilote'], navy: ['matelot', 'officier de marine'], sam: ['opérateur·rice radar'], bunker: ['gardien·ne d’abri'], temple: ['guide spirituel', 'gardien·ne'],
 };
 function jobTitle(w: World, a: Agent, b: Building) { const l = TITLES[b.type] ?? ['employé·e']; return l[clamp(Math.round(((a.edu + w.rng.next()) / 4) * (l.length - 1)), 0, l.length - 1)]; }
 

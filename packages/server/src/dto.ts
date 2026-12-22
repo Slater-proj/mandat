@@ -1,13 +1,16 @@
 /** Traduction du monde interne vers ce que voit le client. Ne jamais y exposer un secret d'une autre ville. */
-import { BUILDINGS, COM_NAMES, IND_NAMES, RES_NAMES, type AgentDTO, type BuildingDTO, type BuildingInfoDTO, type CityDTO, type MeDTO, type PersonLine } from '@mandat/shared';
+import { BUILDINGS, UNITS, type UnitKind, type WarDTO, COM_NAMES, IND_NAMES, RES_NAMES, type AgentDTO, type BuildingDTO, type BuildingInfoDTO, type CityDTO, type MeDTO, type PersonLine } from '@mandat/shared';
 import type { Agent, Building, City, Player, World } from './sim/world.ts';
 import { crisisDTO } from './sim/crises.ts';
+import { might, slots, unitsOf } from './sim/war.ts';
+import { BRAIN_ACTS } from './sim/brain.ts';
 import { thought } from './sim/thoughts.ts';
 
 const r = Math.round;
-export const buildingDTO = (b: Building): BuildingDTO => ({ id: b.id, type: b.type, x: b.x, y: b.y, lv: b.lv, v: b.v, city: b.city, on: b.on ? 1 : 0, fire: b.fire ? 1 : 0 });
-export function trend(c: City): string {
-  if (!c.founded) return 'Site vierge'; if (!c.linked) return 'Isolée du monde'; if (c.crises.length) return 'Sous tension'; if (c.candidates.length) return 'En campagne';
+export const buildingDTO = (b: Building): BuildingDTO => ({ id: b.id, type: b.type, x: b.x, y: b.y, lv: b.lv, v: b.v, city: b.city, on: b.on ? 1 : 0, fire: b.fire ? 1 : 0, g: b.g, s: b.s, e: b.e, f: b.f, hp: r(b.hp) });
+export const warsDTO = (w: World): WarDTO[] => w.wars.map((k) => ({ id: k.id, a: k.a, b: k.b, goal: k.goal, start: k.start, fatigue: [r(k.fatigue[0]), r(k.fatigue[1])], land: k.land, dead: k.dead, losses: k.losses }));
+export function trend(c: City, tick = 0): string {
+  if (!c.founded) return 'Site vierge'; if (!c.linked) return 'Isolée du monde'; if (tick < c.alert) return 'Sous les bombes'; if (c.crises.length) return 'Sous tension'; if (c.candidates.length) return 'En campagne';
   if (c.money < 0) return 'Endettée'; if (c.crime > 30) return 'Dangereuse'; if (c.mafia.power > 45) return 'Sous influence'; if (c.trust < 35) return 'En colère'; if (c.mood > 68) return 'Heureuse'; if (c.demand[0] > 40) return 'En plein essor'; return 'Stable';
 }
 export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): CityDTO {
@@ -18,13 +21,16 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     money: r(c.money), income: c.income, expense: c.expense, taxes: c.taxes, policies: c.policies, school: c.school, schooled: c.schooled, cover: c.cover, power: c.power, water: c.water, demand: c.demand.map(r) as [number, number, number], prison: [c.prisoners, c.prisonCap],
     mafia: { name: c.mafia.name, power: r(c.mafia.power) }, gangs: c.gangs.map((g) => ({ id: g.id, name: g.name, members: g.members.length, power: r(g.power), x: g.x, y: g.y })), faiths: f, opinions: op.map((x) => r(x / Math.max(1, n))),
     election: { day: c.electionDay, campaign: c.candidates.length > 0, candidates: c.candidates.map((k) => ({ id: k.id, name: k.name, promises: k.promises, poll: k.poll, player: k.player > 0, incumbent: k.player ? k.player === c.player : !c.player && k.id === c.mayorAgent, you: !!p && k.player === p.id })) },
-    promises: c.promises, mandate: c.mandate, land: c.land, relations: c.relations.map(r), trend: trend(c),
+    promises: c.promises, mandate: c.mandate, land: c.land, relations: c.relations.map(r), trend: trend(c, w.tick),
+    plu: c.plu, tech: { ...c.tech, pts: r(c.tech.pts) }, army: Object.fromEntries((Object.keys(UNITS) as UnitKind[]).map((k) => [k, 0])) as Record<UnitKind, number>, might: r(might(w, c.id)), allies: c.allies, shelter: c.shelter, culture: { lessons: c.lessons, steps: c.brain.steps, error: r(c.brain.err * 1000) / 1000 },
   };
-  if (hist) o.history = c.history;
-  if (p && c.player === p.id) o.mine = { secret: r(c.secret), dirt: r(c.dirt), pact: c.mafia.pact, crises: c.crises.map((k) => crisisDTO(c, k)), deputy: c.deputy, cooldowns: Object.fromEntries(Object.entries(c.cool).filter(([k]) => k.startsWith(`${p.id}:`)).map(([k, v]) => [k.split(':')[1], Math.max(0, v - w.day)])) };
+  // Les sous-marins des autres restent secrets.
+  for (const u of unitsOf(w, c.id)) if (u.k !== 'sub' || (p && c.player === p.id)) o.army[u.k]++;
+  if (hist) { o.history = c.history; o.annals = c.annals; }
+  if (p && c.player === p.id) o.mine = { stance: c.stance, rally: c.rally, mines: c.mines, slots: slots(w, c), secret: r(c.secret), dirt: r(c.dirt), pact: c.mafia.pact, crises: c.crises.map((k) => crisisDTO(c, k)), deputy: c.deputy, cooldowns: Object.fromEntries(Object.entries(c.cool).filter(([k]) => k.startsWith(`${p.id}:`)).map(([k, v]) => [k.split(':')[1], Math.max(0, v - w.day)])) };
   return o;
 }
-export const meDTO = (w: World, p: Player): MeDTO => ({ id: p.id, name: p.name, city: p.city, reputation: r(p.reputation), terms: p.terms, candidate: w.cities.find((c) => c.candidates.some((k) => k.player === p.id))?.id ?? -1 });
+export const meDTO = (w: World, p: Player, canLapse = false): MeDTO => ({ id: p.id, name: p.name, city: p.city, reputation: r(p.reputation), terms: p.terms, candidate: w.cities.find((c) => c.candidates.some((k) => k.player === p.id))?.id ?? -1, anchor: w.cities.map((c) => r(p.anchor[c.id] ?? 0)), home: p.home, job: p.job, fund: r(p.fund), ban: Math.max(0, p.ban - w.day), cooldowns: Object.fromEntries(Object.entries(p.cool).map(([k, v]) => [k, Math.max(0, v - w.day)])), canLapse });
 const line = (w: World, a: Agent): PersonLine => { const g = w.age(a), c = w.cities[a.city]; return { id: a.id, name: w.name(a), age: g, job: a.title || (g < 18 ? 'élève' : g >= 64 ? 'à la retraite' : 'sans emploi'), mood: r(a.mood), tag: a.id === c.mayorAgent ? 'maire' : a.id === c.deputy.agent ? 'bras droit' : c.candidates.some((k) => k.id === a.id) ? 'candidat·e' : a.jail ? 'en prison' : a.gang ? 'gang' : a.home ? '' : 'sans-abri' }; };
 export function agentDTO(w: World, a: Agent | undefined): AgentDTO | null {
   if (!a) return null;
@@ -33,6 +39,7 @@ export function agentDTO(w: World, a: Agent | undefined): AgentDTO | null {
     id: a.id, name: w.name(a), sex: a.sex, age: w.age(a), city: a.city, job: l.job, wage: a.wage, work: a.job, home: a.home, edu: a.edu, money: r(a.money), car: a.car, faith: a.faith, devotion: a.devotion, hobby: a.hobby, act: a.act, place: b ? name(b) : 'Dehors', at: a.at,
     needs: Object.fromEntries(Object.entries(a.need).map(([k, v]) => [k, r(v)])), mood: r(a.mood), trust: r(a.trust), op: a.op.map(r), traits: Object.fromEntries(Object.entries(a.tr).map(([k, v]) => [k, r(v)])), why: a.why, thought: thought(w, a), mem: [...a.mem].reverse(),
     partner: a.partner ? nm(a.partner) : null, kids: a.kids.map(nm).filter((x) => x[0]), parents: a.parents.map(nm).filter((x) => x[0]), friends: a.friends.filter((f) => w.agents.has(f[0])).map((f) => [...nm(f[0]), r(f[1])] as [number, string, number]),
+    habits: a.hab.map((v, i) => [BRAIN_ACTS[i] as string, v] as [string, number]).filter((x) => Math.abs(x[1]) > 0.8).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 5),
     gang: w.cities[a.city].gangs.find((g) => g.id === a.gang)?.name ?? '', jail: a.jail > 0, record: a.record, alive: true, vote: w.cities[a.city].candidates.length ? a.vote : '',
   };
 }

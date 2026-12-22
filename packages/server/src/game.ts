@@ -4,19 +4,23 @@ import { promisify } from 'node:util';
 import type { WebSocket } from 'ws';
 import { ClientMsg, TICKS_PER_DAY, type ReportDTO, type ServerMsg } from '@mandat/shared';
 import { CONFIG } from './config.ts';
-import { apply, runCandidate, type Result } from './sim/commands.ts';
+import { apply, runCandidate, speak, type Result } from './sim/commands.ts';
+import { exile } from './sim/exile.ts';
+import { talk } from './talk.ts';
 import { petition } from './sim/actions.ts';
 import { createWorld, found, step } from './sim/engine.ts';
-import { encodeLayer, type City, type Player, type World } from './sim/world.ts';
-import { agentDTO, buildingDTO, buildingInfo, cityDTO, layer, meDTO, people } from './dto.ts';
+import { encodeLayer, playerV2, unitDTO, type City, type Player, type World } from './sim/world.ts';
+import { agentDTO, buildingDTO, buildingInfo, cityDTO, layer, meDTO, people, warsDTO } from './dto.ts';
 import * as store from './store.ts';
 
 const scrypt = promisify(_s) as (p: string, s: string, n: number) => Promise<Buffer>;
 export const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 19), ...a);
-interface Client { ws: WebSocket; ip: string; player: Player | null; budget: number; busy: boolean }
+interface Client { ws: WebSocket; ip: string; player: Player | null; budget: number; busy: boolean; chat: { id: number; l: { role: 'user' | 'assistant'; content: string }[] } }
 
 export class Game {
   world!: World; clients = new Set<Client>(); speed = 1; paused = false; lastSave = 0; busy = false; stopping = false;
+  /** Accéléré d'un ancien maire jusqu'à la prochaine campagne. */
+  lapse: { p: Player; city: number; from: number; sent: number; full: number; snap: Record<string, number> | null } | null = null;
   private due = 0; private lastDay = -1; private lastCities = 0; private fails = new Map<string, { n: number; t: number }>(); perf = 0; private timer?: NodeJS.Timeout;
 
   async init() {
@@ -40,10 +44,11 @@ export class Game {
     try { while (n > 0) { const t = performance.now(); while (n > 0 && performance.now() - t < 40) { step(this.world, { present: this.present }); n--; } this.flushIdle(); await new Promise((r) => setImmediate(r)); } } finally { this.busy = false; this.due = performance.now(); }
     this.resync();
   }
-  private flushIdle() { const w = this.world; w.newTrips = []; w.dirtyCells.clear(); w.dirtyBuildings.clear(); w.removed = []; w.freshNews = []; }
+  private flushIdle() { const w = this.world; w.newTrips = []; w.dirtyCells.clear(); w.dirtyBuildings.clear(); w.removed = []; w.freshNews = []; w.fx = []; }
 
   private loop = () => {
     if (this.stopping) return;
+    if (this.lapse && !this.busy) { this.lapseStep(); this.timer = setTimeout(this.loop, 18); return; }
     const now = performance.now(), ms = this.msPerTick; let k = 0;
     if (this.busy || this.paused || (this.active && this.speed === 0)) this.due = now + ms;
     while (now >= this.due && k < 6) { const t = performance.now(); step(this.world, { present: this.present }); this.perf = this.perf * 0.98 + (performance.now() - t) * 0.02; this.due += ms; k++; this.broadcastTick(); }
@@ -55,24 +60,49 @@ export class Game {
   };
   send(c: Client, m: ServerMsg) { if (c.ws.readyState === 1 && c.ws.bufferedAmount < 8e6) c.ws.send(JSON.stringify(m)); }
   private all(m: ServerMsg) { const s = JSON.stringify(m); for (const c of this.clients) if (c.player && c.ws.readyState === 1 && c.ws.bufferedAmount < 8e6) c.ws.send(s); }
-  private broadcastTick() { if (this.active) { this.all({ t: 'tick', tick: this.world.tick, ms: this.paused || !this.speed ? 0 : this.msPerTick, speed: this.speed, trips: this.world.newTrips }); this.world.newTrips = []; this.flushMap(); } else this.flushIdle(); }
+  private broadcastTick() { if (this.active) { this.all({ t: 'tick', tick: this.world.tick, ms: this.paused || !this.speed ? 0 : this.msPerTick, speed: this.speed, trips: this.world.newTrips }); this.world.newTrips = []; this.flushMap(); this.sendUnits(); } else this.flushIdle(); }
+  private sendUnits(force = false) { const w = this.world; if (force || w.fx.length || (w.units.size && (w.wars.length || w.tick % 24 === 0 || [...w.units.values()].some((u) => u.mode !== 'base')))) this.all({ t: 'units', u: [...w.units.values()].map(unitDTO), fx: w.fx }); w.fx = []; }
+  /** Les personnes visibles hors de chez elles : [habitant, bâtiment, activité]. */
+  private sendCrowd() {
+    const w = this.world, l: number[] = [], show = ['leisure', 'protest', 'social', 'shop', 'worship', 'campaign', 'crime', 'brawl', 'study', 'shelter', 'work'];
+    for (const a of w.agents.values()) { const k = show.indexOf(a.act); if (k < 0 || !a.at || (k === 10 && a.id % 5)) continue; const t = w.trips.get(a.id); if (t && t.s + t.d > w.tick) continue; if (w.buildings.get(a.at)?.type === 'res') continue; l.push(a.id, a.at, k); if (l.length >= 2700) break; }
+    this.all({ t: 'crowd', l });
+  }
+  // --- Accéléré : on regarde les années défiler ------------------------------------------------------------------
+  private canLapse(p: Player) { return p.city < 0 && ![...this.clients].some((k) => k.player && k.player.city >= 0); }
+  startLapse(p: Player, city: number): string {
+    const c = this.world.cities[city]; if (!c?.founded) return 'Ville inconnue'; if (this.lapse) return 'Un accéléré est déjà en cours'; if (!this.canLapse(p)) return p.city >= 0 ? 'Un maire en fonction ne peut pas sauter le temps' : 'Un maire est en ligne : le temps lui appartient'; if (c.candidates.length) return 'La campagne est déjà ouverte';
+    this.lapse = { p, city, from: this.world.tick, sent: 0, full: 0, snap: this.snapshot(p, city) }; this.all({ t: 'lapse', on: true, city }); return '';
+  }
+  private lapseStep() {
+    const L = this.lapse!, w = this.world, t0 = performance.now(), max = 11; let n = 0, stop = !this.canLapse(L.p) || w.tick - L.from > 240 * TICKS_PER_DAY;
+    while (!stop && n < max && performance.now() - t0 < 32) { step(w, { present: this.present }); n++; if (w.cities[L.city].candidates.length) stop = true; }
+    w.newTrips = [];
+    if (t0 - L.sent > 200) { L.sent = t0; this.all({ t: 'tick', tick: w.tick, ms: 2, speed: this.speed, trips: [] }); this.flushMap(); this.sendUnits(); }
+    if (t0 - L.full > 900) { L.full = t0; this.broadcastCities(); }
+    if (stop) this.endLapse();
+  }
+  endLapse() {
+    const L = this.lapse; if (!L) return; this.lapse = null; const w = this.world; this.due = performance.now() + this.msPerTick; this.all({ t: 'lapse', on: false, city: L.city }); this.flushMap(); this.sendUnits(true);
+    for (const c of this.clients) if (c.player) this.welcome(c, c.player.id === L.p.id && L.snap ? this.digest(L.p, L.snap, L.from, { city: w.cities[L.city].name, campaign: w.cities.filter((q) => q.candidates.length).map((q) => q.name) }) : null);
+  }
   private flushMap() {
     const w = this.world;
-    if (w.dirtyCells.size || w.dirtyBuildings.size || w.removed.length) { const cells: number[] = []; for (const i of w.dirtyCells) cells.push(i, w.height[i], w.tree[i], w.road[i], w.zone[i], w.owner[i]); this.all({ t: 'map', cells, up: [...w.dirtyBuildings].map((i) => w.buildings.get(i)!).filter(Boolean).map(buildingDTO), rm: w.removed }); w.dirtyCells.clear(); w.dirtyBuildings.clear(); w.removed = []; }
+    if (w.dirtyCells.size || w.dirtyBuildings.size || w.removed.length) { const cells: number[] = []; for (const i of w.dirtyCells) cells.push(i, w.height[i], w.tree[i], w.road[i], w.zone[i], w.owner[i], w.wall[i]); this.all({ t: 'map', cells, up: [...w.dirtyBuildings].map((i) => w.buildings.get(i)!).filter(Boolean).map(buildingDTO), rm: w.removed }); w.dirtyCells.clear(); w.dirtyBuildings.clear(); w.removed = []; }
     if (w.freshNews.length) { this.all({ t: 'news', items: w.freshNews }); w.freshNews = []; }
   }
-  broadcastCities() { const w = this.world, hist = w.day !== this.lastDay; this.lastDay = w.day; this.lastCities = performance.now(); for (const c of this.clients) if (c.player) this.sendCities(c, hist); }
-  private sendCities(c: Client, hist: boolean) { const w = this.world, p = c.player!; this.send(c, { t: 'cities', cities: w.cities.map((k) => cityDTO(w, k, p, hist)), contracts: w.contracts, me: meDTO(w, p), weather: w.weather }); }
+  broadcastCities() { const w = this.world, hist = w.day !== this.lastDay; this.lastDay = w.day; this.lastCities = performance.now(); for (const c of this.clients) if (c.player) this.sendCities(c, hist); if (!this.lapse) this.sendCrowd(); }
+  private sendCities(c: Client, hist: boolean) { const w = this.world, p = c.player!; this.send(c, { t: 'cities', cities: w.cities.map((k) => cityDTO(w, k, p, hist)), contracts: w.contracts, me: meDTO(w, p, this.canLapse(p)), weather: w.weather, wars: warsDTO(w) }); }
   resync() { for (const c of this.clients) if (c.player) this.welcome(c, null); }
   say(text: string) { this.all({ t: 'say', text }); }
 
   connect(ws: WebSocket, ip: string) {
-    const c: Client = { ws, ip, player: null, budget: 40, busy: false }; this.clients.add(c);
+    const c: Client = { ws, ip, player: null, budget: 40, busy: false, chat: { id: 0, l: [] } }; this.clients.add(c);
     ws.on('message', (d) => { this.message(c, d.toString()).catch((e) => { log('Message refusé', (e as Error).message); this.send(c, { t: 'error', msg: 'Message invalide' }); }); });
     ws.on('close', () => { this.clients.delete(c); if (c.player && ![...this.clients].some((k) => k.player === c.player)) this.leave(c.player); if (!this.active) { this.speed = 1; this.due = performance.now() + this.msPerTick; } });
     ws.on('error', () => ws.close());
   }
-  private snapshot(p: Player) { const c = this.world.cities[p.city]; return c ? { city: c.id, pop: c.pop, money: Math.round(c.money), trust: Math.round(c.trust), crime: Math.round(c.crime), mood: Math.round(c.mood), land: c.land } : null; }
+  private snapshot(p: Player, city = p.city >= 0 ? p.city : p.home): Record<string, number> | null { const c = this.world.cities[city]; return c?.founded ? { city: c.id, mayor: p.city === c.id ? 1 : 0, pop: c.pop, money: Math.round(c.money), trust: Math.round(c.trust), crime: Math.round(c.crime), mood: Math.round(c.mood), land: c.land } : null; }
   private leave(p: Player) { p.lastSeen = this.world.tick; p.lastReal = Date.now(); p.snap = this.snapshot(p); log(`${p.name} s’en va, ${p.city >= 0 ? `${this.world.cities[p.city].deputy.name} prend le relais` : 'sans mandat'}`); this.lastSave = Date.now(); store.save(this.world).catch((e) => log('Échec de sauvegarde', e)); }
 
   private async message(c: Client, raw: string) {
@@ -86,10 +116,13 @@ export class Game {
         let res: Result;
         if (this.busy) res = { ok: false, msg: 'Le monde avance, un instant…', cost: 0 };
         else if (m.cmd.k === 'candidate') res = runCandidate(w, p, m.cmd.city, m.cmd.promises);
+        else if (m.cmd.k === 'exile') res = exile(w, p, m.cmd);
         else if (m.cmd.k === 'action' && m.cmd.id === 'petition') res = petition(w, p, m.cmd.city ?? -1);
-        else { const city = m.cmd.k === 'action' ? w.cities.find((q) => q.candidates.some((k) => k.player === p.id)) ?? w.cities[p.city] : w.cities[p.city]; const target = m.cmd.k === 'action' && !['meeting', 'debate', 'buyvotes', 'smear'].includes(m.cmd.id) ? w.cities[p.city] : city; res = target ? apply(w, target, m.cmd, p) : { ok: false, msg: 'Vous n’êtes plus maire : présentez-vous à une élection', cost: 0 }; }
+        else { const city = m.cmd.k === 'action' ? w.cities.find((q) => q.candidates.some((k) => k.player === p.id)) ?? w.cities[p.city] : w.cities[p.city]; const target = m.cmd.k === 'action' && !['meeting', 'debate', 'buyvotes', 'smear', 'ads'].includes(m.cmd.id) ? w.cities[p.city] : city; res = target ? apply(w, target, m.cmd, p) : { ok: false, msg: 'Vous n’êtes plus maire : présentez-vous à une élection', cost: 0 }; }
         this.send(c, { t: 'ack', n: m.n, ...res }); this.flushMap(); this.sendCities(c, false); break;
       }
+      case 'lapse': { if (!m.on) { if (this.lapse?.p.id === p.id) this.endLapse(); break; } const e = this.startLapse(p, m.city); if (e) this.send(c, { t: 'error', msg: e }); break; }
+      case 'chat': { const a = w.agents.get(m.id); if (!a || c.busy) break; c.busy = true; try { if (c.chat.id !== a.id) c.chat = { id: a.id, l: [] }; const past = c.chat.l; speak(w, p, a.id); const q = await talk(w, a, m.text, p, past); past.push({ role: 'user', content: m.text }, { role: 'assistant', content: q.text }); if (past.length > 12) past.splice(0, 2); this.send(c, { t: 'chat', id: a.id, ...q }); } finally { c.busy = false; } break; }
       case 'speed': if (p.city >= 0 || ![...this.clients].some((k) => k.player && k.player.city >= 0)) { this.speed = [0, 1, 2, 4, 8, 16].includes(m.v) ? m.v : 1; this.due = performance.now() + this.msPerTick; this.all({ t: 'tick', tick: w.tick, ms: this.speed ? this.msPerTick : 0, speed: this.speed, trips: [] }); } else this.send(c, { t: 'error', msg: 'Le maire en ligne règle le temps' }); break;
       case 'agent': this.send(c, { t: 'agent', a: agentDTO(w, w.agents.get(m.id)) }); break;
       case 'building': this.send(c, { t: 'building', b: buildingInfo(w, w.buildings.get(m.id)) }); break;
@@ -108,9 +141,10 @@ export class Game {
       if (w.players.length >= 500) { this.send(c, { t: 'error', msg: 'Serveur complet' }); return; }
       const h = await this.hash(m.pass);
       if (w.players.some((q) => q.name.toLowerCase() === m.name.toLowerCase())) { this.send(c, { t: 'error', msg: 'Ce nom vient d’être pris' }); return; }
-      p = { id: w.id(), name: m.name, ...h, city: -1, reputation: 50, terms: 0, lastSeen: w.tick, lastReal: Date.now(), snap: null }; w.players.push(p);
+      p = { id: w.id(), name: m.name, ...h, city: -1, reputation: 50, terms: 0, lastSeen: w.tick, lastReal: Date.now(), snap: null, ...playerV2(w.cities.length) }; w.players.push(p);
       const free = w.cities.find((q) => !q.founded);
-      if (free) { free.player = p.id; free.mayorName = p.name; p.city = free.id; p.terms = 1; found(w, free, m.cityName || 'Nouvelle-Aube', p.id); w.say(free.id, 'politique', `${p.name} fonde ${free.name}`, { big: true }); }
+      if (free) { free.player = p.id; free.mayorName = p.name; p.city = free.id; p.home = free.id; p.anchor[free.id] = 100; p.terms = 1; found(w, free, m.cityName || 'Nouvelle-Aube', p.id); w.say(free.id, 'politique', `${p.name} fonde ${free.name}`, { big: true }); }
+      else p.home = w.rng.pick(w.cities.filter((q) => q.founded)).id;
       log(`Nouveau joueur : ${p.name}`);
     }
     c.player = p; this.fails.delete(c.ip); this.due = Math.min(this.due, performance.now() + this.msPerTick);
@@ -118,14 +152,15 @@ export class Game {
   }
   async hash(pass: string) { const salt = randomBytes(16).toString('hex'); return { salt, hash: (await scrypt(pass, salt, 32)).toString('hex') }; }
   /** « Pendant votre absence » : avant/après et grands événements. */
-  private report(p: Player): ReportDTO | null {
-    const w = this.world, days = Math.floor((w.tick - p.lastSeen) / TICKS_PER_DAY); if (!p.snap || days < 1) return null;
-    const city = p.snap.city, c = w.cities[city], after = { pop: c.pop, money: Math.round(c.money), trust: Math.round(c.trust), crime: Math.round(c.crime), mood: Math.round(c.mood), land: c.land };
-    return { days, realHours: Math.round((Date.now() - p.lastReal) / 360000) / 10, before: p.snap, after, stillMayor: p.city === city, mayor: c.mayorName, news: [...w.news.filter((n) => n.tick > p.lastSeen && n.big && n.city === city).slice(-30).reverse(), ...w.news.filter((n) => n.tick > p.lastSeen && n.big && n.city !== city && n.kind === 'politique').slice(-8).reverse()] };
+  private report(p: Player): ReportDTO | null { return p.snap ? this.digest(p, p.snap, p.lastSeen) : null; }
+  private digest(p: Player, snap: Record<string, number>, since: number, lapse?: ReportDTO['lapse']): ReportDTO | null {
+    const w = this.world, days = Math.floor((w.tick - since) / TICKS_PER_DAY); if (days < 1) return null;
+    const city = snap.city, c = w.cities[city], after = { pop: c.pop, money: Math.round(c.money), trust: Math.round(c.trust), crime: Math.round(c.crime), mood: Math.round(c.mood), land: c.land };
+    return { days, realHours: Math.round((Date.now() - p.lastReal) / 360000) / 10, before: snap, after, lapse, annals: c.annals.slice(-Math.max(1, Math.ceil(days / 24))), stillMayor: p.city === city, mayor: c.mayorName, news: [...w.news.filter((n) => n.tick > since && n.big && n.city === city).slice(-30).reverse(), ...w.news.filter((n) => n.tick > since && n.big && n.city !== city && (n.kind === 'politique' || n.kind === 'guerre')).slice(-8).reverse()] };
   }
   private welcome(c: Client, report: ReportDTO | null) {
     const w = this.world, p = w.players.find((q) => q.id === c.player!.id); if (!p) { c.ws.close(); return; } c.player = p;
-    this.send(c, { t: 'welcome', me: meDTO(w, p), tick: w.tick, msPerTick: this.speed ? this.msPerTick : 0, speed: this.speed, map: { h: encodeLayer(w.height), tree: encodeLayer(w.tree), road: encodeLayer(w.road), zone: encodeLayer(w.zone), owner: encodeLayer(w.owner) }, buildings: [...w.buildings.values()].map(buildingDTO), trips: [...w.trips.values()], cities: w.cities.map((k) => cityDTO(w, k, p, true)), news: w.news.slice(-80), contracts: w.contracts, weather: w.weather, report });
+    this.send(c, { t: 'welcome', me: meDTO(w, p, this.canLapse(p)), tick: w.tick, msPerTick: this.speed ? this.msPerTick : 0, speed: this.speed, map: { h: encodeLayer(w.height), tree: encodeLayer(w.tree), road: encodeLayer(w.road), zone: encodeLayer(w.zone), owner: encodeLayer(w.owner), wall: encodeLayer(w.wall) }, units: [...w.units.values()].map(unitDTO), wars: warsDTO(w), buildings: [...w.buildings.values()].map(buildingDTO), trips: [...w.trips.values()], cities: w.cities.map((k) => cityDTO(w, k, p, true)), news: w.news.slice(-80), contracts: w.contracts, weather: w.weather, report });
   }
   async stop() { if (this.stopping) return; this.stopping = true; clearTimeout(this.timer); for (const c of this.clients) if (c.player) { const p = c.player; p.lastSeen = this.world.tick; p.lastReal = Date.now(); p.snap = this.snapshot(p); } const n = await store.save(this.world); log(`Monde sauvegardé (${(n / 1024).toFixed(0)} Ko)`); for (const c of this.clients) c.ws.close(1001, 'Arrêt du serveur'); }
 }
