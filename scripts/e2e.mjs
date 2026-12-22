@@ -320,7 +320,8 @@ try {
       const seen = await p
         .evaluate(() => {
           const { me, tick } = window.mandat.S,
-            text = (q) => [...document.querySelectorAll(q)].map((n) => n.innerText.replace(/\s+/g, ' ').slice(0, 300));
+            text = (q) =>
+              [...document.querySelectorAll(q)].map((n) => n.textContent.replace(/\s+/g, ' ').slice(0, 300));
           return { tick, me, modals: text('.modal'), sheet: text('.sheet'), toasts: text('.toast, .toasts') };
         })
         .catch((x) => x.message);
