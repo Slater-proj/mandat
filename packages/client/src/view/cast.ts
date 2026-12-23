@@ -18,7 +18,7 @@ export interface Who {
   /** Weapon in the hands. */
   gun?: 'rifle' | 'tube';
   /** The player seen from inside: no head, and hands on these two points of the world. */
-  self?: { right: T.Matrix4; left: T.Matrix4; seen?: boolean } | true;
+  self?: { right: T.Matrix4; left: T.Matrix4; seen?: boolean; feet?: { right: T.Vector3; left: T.Vector3 } } | true;
   /** 0 to 1. */
   blood?: number;
   /** Where the camera is, when it looks through their eyes: the body is hung from it. */
@@ -316,6 +316,67 @@ class Actor {
     this.point(up, fore, elbow.sub(s));
     this.point(fore, hand, wrist.sub(this.p[fore]));
   }
+  /** Where each foot is held on the ground of the world, and how far it is from where the movement puts it. */
+  private soles = { L: { on: false, x: 0, z: 0, dx: 0, dz: 0 }, R: { on: false, x: 0, z: 0, dx: 0, dz: 0 } };
+  /**
+   * A foot that carries the body does not slide: it stays where it landed until it leaves the ground, then catches up
+   * with the movement. `x, z, a, sc`: place, heading and size of the body.
+   */
+  private plant(dt: number, x: number, z: number, a: number, sc: number) {
+    const k = CM * sc,
+      s = Math.sin(a),
+      c = Math.cos(a),
+      size = this.look.rest[1] / 89.5;
+    let low = 1e9;
+    for (const side of ['L', 'R'] as const) low = Math.min(low, this.p[B[`${side}_Toe0`]].y);
+    for (const side of ['L', 'R'] as const) {
+      const f = this.soles[side],
+        toe = this.p[B[`${side}_Toe0`]],
+        // Where the movement alone would put it.
+        X = x + (toe.x * c + toe.z * s) * k,
+        Z = z + (toe.z * c - toe.x * s) * k,
+        down = toe.y < low + 2.2 * size && toe.y < 6.5 * size;
+      if (f.on) {
+        f.dx = f.x - X;
+        f.dz = f.z - Z;
+        if (!down || Math.hypot(f.dx, f.dz) > 15 * size * k) f.on = false;
+      } else {
+        const rest = Math.exp(-dt * 11);
+        f.dx *= rest;
+        f.dz *= rest;
+        if (down && Math.hypot(f.dx, f.dz) < 4 * size * k) Object.assign(f, { on: true, x: X + f.dx, z: Z + f.dz });
+      }
+      if (Math.hypot(f.dx, f.dz) < 0.05 * k) continue;
+      const foot = B[`${side}_Foot`],
+        turn = this.q[foot].clone(),
+        to = this.p[foot].clone();
+      to.x += (f.dx * c - f.dz * s) / k;
+      to.z += (f.dx * s + f.dz * c) / k;
+      this.leg(side, to);
+      this.swing(foot, turn.multiply(Q.copy(this.q[foot]).invert()));
+    }
+  }
+  /** Brings an ankle to a point; the knee goes forward. */
+  private leg(side: 'L' | 'R', to: T.Vector3) {
+    const [hip, knee, foot] = ['Thigh', 'Calf', 'Foot'].map((n) => B[`${side}_${n}`]),
+      a = this.p[hip].distanceTo(this.p[knee]),
+      b = this.p[knee].distanceTo(this.p[foot]),
+      s = this.p[hip].clone(),
+      axis = new T.Vector3().subVectors(to, s),
+      d = Math.min(a + b - 0.5, Math.max(12, axis.length()));
+    axis.normalize();
+    const along = (a * a - b * b + d * d) / (2 * d),
+      off = Math.sqrt(Math.max(0, a * a - along * along)),
+      pole = new T.Vector3(side === 'L' ? 0.12 : -0.12, 0.25, 1);
+    pole.addScaledVector(axis, -pole.dot(axis)).normalize();
+    this.point(hip, knee, pole.multiplyScalar(off).addScaledVector(axis, along));
+    this.point(knee, foot, s.addScaledVector(axis, d).sub(this.p[knee]));
+  }
+  /** On a pedal or a footrest. */
+  private tread(side: 'L' | 'R', to: T.Vector3) {
+    this.leg(side, to);
+    this.point(B[`${side}_Foot`], B[`${side}_Toe0`], C.set(0, -0.35, 0.95));
+  }
   /** Turns a hand: where the fingers point, where the thumb is. `curl`: 0 open, 1 closed. */
   private grip(side: 'L' | 'R', fingers: T.Vector3, thumb: T.Vector3, curl: number) {
     const b = B[`${side}_Hand`],
@@ -509,6 +570,8 @@ class Actor {
     const armed = !!w.gun && o.lay >= 0,
       posed = Math.abs(o.lay) > 0.02 || o.legs[0] > 1.2;
     if (this.gun) this.gun.visible = false;
+    if (jump || posed || w.eye) this.soles.L.on = this.soles.R.on = false;
+    else this.plant(dt, x, z, a, sc);
     if (posed) this.bend(o, armed);
     else if (o.lean > 0.3 || armed) this.lean(o.lean > 0.3 ? o.lean : 0.1);
     this.mesh.matrix.compose(A.set(x, y, z), Q.setFromAxisAngle(D.set(0, 1, 0), a), C.setScalar(CM * sc * 0.01));
@@ -526,6 +589,10 @@ class Actor {
         .invert();
       const at = (k: T.Matrix4) => new T.Matrix4().multiplyMatrices(M2, k);
       this.mine(at(w.self.right), at(w.self.left));
+      if (w.self.feet) {
+        this.tread('R', w.self.feet.right.clone().applyMatrix4(M2));
+        this.tread('L', w.self.feet.left.clone().applyMatrix4(M2));
+      }
     } else if (armed) this.carry(w.gun!, Math.min(1, Math.max(0, o.arms[0] - 0.35)), w.pitch ?? 0, o.lay, arms);
     this.blood.value = w.blood ?? 0;
     this.band.value = w.team ? 1 : 0;

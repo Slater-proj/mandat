@@ -8,12 +8,12 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Level } from '../drive/power.ts';
 import { FINE, NODES } from '../drive/soil.ts';
 import { S } from '../state.ts';
-import { BRAMBLE, HAZEL, HEATHER, ROCK, SHRUB } from './flora.ts';
+import { BRAMBLE, CATTAIL, FERN, GRASS, HAZEL, HEATHER, ROCK, SHRUB } from './flora.ts';
 import { bare, uni } from './look.ts';
 import { ambience, boulder, sky, vault } from './real.ts';
+import { STEPS } from './round.ts';
 import { crag } from './site.ts';
 
-const M1 = MAP + 1;
 /** Tufts, how far they grow, how far trees have leaves. */
 const RICH: Record<Level, { tufts: number; reach: number; wood: number }> = {
   0: { tufts: 0, reach: 0, wood: 0 },
@@ -322,6 +322,9 @@ function thickets() {
     return k.build();
   };
   return new Map<number, T.BufferGeometry>([
+    [GRASS, wisps(70, 0.11, 0.05, 0.12, 0.035, 0.0016)],
+    [FERN, wisps(34, 0.03, 0.05, 0.09, 0.07, 0.005)],
+    [CATTAIL, wisps(46, 0.07, 0.13, 0.24, 0.03, 0.0022)],
     [
       SHRUB,
       grow(
@@ -365,6 +368,47 @@ function thickets() {
       ),
     ],
   ]);
+}
+/** Wild grass, ferns and reeds at the height of a man: many thin blades instead of a few wide ones. */
+function wisps(n: number, wide: number, low: number, high: number, bend: number, w: number) {
+  const p: number[] = [],
+    N: number[] = [],
+    c: number[] = [],
+    card: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = rnd() * 6.283,
+      r = Math.sqrt(rnd()) * wide,
+      x = Math.sin(a) * r,
+      z = Math.cos(a) * r,
+      t = a + (rnd() - 0.5) * 1.8,
+      s = Math.sin(t),
+      o = Math.cos(t),
+      h = low + rnd() * (high - low),
+      b = bend * (0.4 + rnd()),
+      dry = 0.75 + rnd() * 0.45,
+      at = (u: number, k: number) => [
+        x + s * b * u * u + o * w * k * (1 - u),
+        h * u * (1 - b * u * 0.8),
+        z + o * b * u * u - s * w * k * (1 - u),
+      ],
+      q = [at(0, -1), at(0, 1), at(0.4, -1), at(0.4, 1), at(0.75, -1), at(0.75, 1), at(1, 0)];
+    for (const k of [0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]) {
+      p.push(...q[k]);
+      N.push(s * 0.3, 0.9, o * 0.3);
+      const v = dry * (0.55 + 0.5 * (q[k][1] / high));
+      c.push(v, v, v * 0.9);
+      card.push(0, 0, 2);
+    }
+  }
+  const g = new T.BufferGeometry();
+  for (const [k, l] of [
+    ['position', p],
+    ['normal', N],
+    ['color', c],
+    ['card', card],
+  ] as const)
+    g.setAttribute(k, new T.Float32BufferAttribute(l, 3));
+  return g;
 }
 /** Three weathered stones, in place of the solids of the map. */
 function cairn() {
@@ -531,6 +575,7 @@ export class Scenery {
   private stone = boulder();
   private cairn = cairn();
   bush(kind: number) {
+    if (kind === GRASS) return undefined;
     return this.bushes.get(kind);
   }
   /** Gives leaves to a forest of the map, or to its undergrowth. False: this plant stays as it is. */
@@ -550,13 +595,16 @@ export class Scenery {
     private scene: T.Scene,
     private r: T.WebGLRenderer,
     private trees: () => T.InstancedMesh[],
-    corner: Float32Array,
+    /** 0 winter to 3 autumn. */
+    private season: () => number,
+    /** Heights of the rounded ground. */
+    heights: Float32Array,
     paint: T.Texture,
     readonly level: Level,
   ) {
     const L = RICH[level];
     this.ahead = L.reach * 0.6;
-    this.high = new T.DataTexture(corner, M1, M1, T.RedFormat, T.FloatType);
+    this.high = new T.DataTexture(heights, MAP * STEPS + 1, MAP * STEPS + 1, T.RedFormat, T.FloatType);
     this.high.needsUpdate = true;
     this.where = new T.DataTexture(new Uint8Array(MAP * MAP), MAP, MAP, T.RedFormat);
     this.where.unpackAlignment = 1;
@@ -587,6 +635,10 @@ export class Scenery {
     scene.add(this.grass, this.vault);
     this.light();
   }
+  /** The ground moved. */
+  relief() {
+    this.high.needsUpdate = true;
+  }
   /** Where grass may grow: neither streets, nor buildings, nor bare rock. */
   private fields() {
     const d = this.where.image.data as Uint8Array;
@@ -611,9 +663,9 @@ export class Scenery {
           `#include <common>
           attribute vec4 seat; attribute float tip; varying float vTip; varying vec3 vTint; varying vec3 vAt;
           uniform sampler2D uHigh, uWhere, uPaint, uField; uniform vec3 uMe, uGust; uniform vec4 uSite, uFoot; uniform float uTime, uSnow;
-          float high(vec2 p) { ivec2 c = ivec2(floor(p)); vec2 f = fract(p);
+          float high(vec2 q) { vec2 p = q * ${STEPS}.0; ivec2 c = ivec2(floor(p)); vec2 f = fract(p);
             float a = texelFetch(uHigh, c, 0).r, b = texelFetch(uHigh, c + ivec2(1, 0), 0).r, d = texelFetch(uHigh, c + ivec2(0, 1), 0).r, e = texelFetch(uHigh, c + ivec2(1, 1), 0).r;
-            return f.x + f.y < 1.0 ? a + (b - a) * f.x + (d - a) * f.y : e + (d - e) * (1.0 - f.x) + (b - e) * (1.0 - f.y); }`,
+            return mix(mix(a, b, f.x), mix(d, e, f.x), f.y); }`,
         )
         .replace(
           '#include <begin_vertex>',
@@ -702,7 +754,7 @@ export class Scenery {
     if (Math.hypot(x - this.at[0], z - this.at[1]) > 2) this.plant(x, z);
   }
   /** Trees planted with the buildings: gardens, avenues, parks. */
-  private town(x: number, z: number, R: number, add: (m: T.Matrix4, c: T.Color, low: boolean) => void) {
+  private town(x: number, z: number, R: number, add: (m: T.Matrix4, c: T.Color, low: boolean) => unknown) {
     const w = new T.Matrix4(),
       m = new T.Matrix4(),
       p = new T.Vector3(),
@@ -754,7 +806,18 @@ export class Scenery {
         l[t.userData.kind].push({ m, c });
       }
     }
-    this.town(x, z, R, (m, c, low) => l[low ? 4 : 1].push({ m, c }));
+    // Garden trees follow the seasons too: bare in winter, golden in autumn, but for a few evergreens.
+    const season = this.season(),
+      gold = ['#b8762f', '#c79a3a', '#a4482a', '#8c7a34'];
+    this.town(x, z, R, (m, c, low) => {
+      const e = m.elements,
+        h = Math.abs(Math.sin(e[12] * 91.7 + e[14] * 47.3));
+      if (!low && h > 0.3) {
+        if (season === 0) return l[5].push({ m, c: c.set('#8a7a68') });
+        if (season === 3) c.lerp(new T.Color(gold[Math.floor(h * 97) % 4]), 0.75);
+      }
+      return l[low ? 4 : 1].push({ m, c });
+    });
     this.fell();
     l.forEach((q, k) => {
       if (!q.length) return;

@@ -1,4 +1,4 @@
-/** Full journey in a real browser. Usage: npm run build, then npm run e2e -- [bureau|mobile|dieu|civique|histoire|economie] [--beau] (--beau: shadows on, slower, for screenshots). */
+/** Full journey in a real browser. Usage: npm run build, then npm run e2e -- [bureau|mobile|dieu|civique|histoire|economie|mains] [--beau] (--beau: shadows on, slower, for screenshots). */
 import { execFileSync, execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';

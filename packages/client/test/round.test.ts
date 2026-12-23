@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { between, block, rounded, STEPS } from '../src/view/round.ts';
+
+const n = 12,
+  M = n + 1,
+  bump = () => {
+    const c = new Float32Array(M * M);
+    c[6 * M + 6] = 1;
+    return c;
+  },
+  grid = () => new Float32Array((n * STEPS + 1) ** 2);
+
+describe('ground seen from the ground', () => {
+  it('goes through every height of the map', () => {
+    const c = new Float32Array(M * M).map((_, i) => Math.sin(i * 1.7) * 0.4),
+      h = grid();
+    rounded(c, new Uint8Array(M * M), n, h);
+    for (let z = 0; z <= n; z++)
+      for (let x = 0; x <= n; x++) expect(h[z * STEPS * (n * STEPS + 1) + x * STEPS]).toBeCloseTo(c[z * M + x], 5);
+  });
+  it('turns a pyramid into a hill', () => {
+    const h = grid();
+    rounded(bump(), new Uint8Array(M * M), n, h);
+    // A quarter of a cell from the top, a pyramid has already lost a quarter of its height.
+    expect(between(h, n, 6.25, 6)).toBeGreaterThan(0.85);
+  });
+  it('leaves the edges of streets and buildings straight', () => {
+    const c = bump(),
+      h = grid();
+    rounded(c, new Uint8Array(M * M).fill(1), n, h);
+    expect(between(h, n, 6.25, 6)).toBeCloseTo(0.75, 5);
+  });
+  it('draws a plain with two triangles a cell, and no crack between blocks', () => {
+    const h = grid(),
+      flat = rounded(new Float32Array(M * M), new Uint8Array(M * M), n, h);
+    expect(block(h, flat, n, 0, 0, 6).index!.count).toBe(6 * 6 * 6);
+    const k = rounded(bump(), new Uint8Array(M * M), n, h),
+      edge = (g: ReturnType<typeof block>) => {
+        const p = g.attributes.position,
+          l = new Set<string>();
+        for (let i = 0; i < p.count; i++) if (p.getX(i) === 6) l.add(`${p.getZ(i)} ${p.getY(i).toFixed(5)}`);
+        return [...l].sort();
+      };
+    expect(edge(block(h, k, n, 0, 0, 6))).toEqual(edge(block(h, k, n, 6, 0, 6)).filter((s) => +s.split(' ')[0] <= 6));
+  });
+});

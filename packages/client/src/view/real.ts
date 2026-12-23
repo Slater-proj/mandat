@@ -144,7 +144,7 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   gUv = flatTop ? vL.xz : vec2(tx, -vL.y / max(0.3, sqrt(max(0.0, 1.0 - vN0.y * vN0.y))));
   vec3 rel, tone = lawn ? wild(l, gUv, rel) : shot(l, gUv, rel);
   // Colours of the map are those of a toy: real paint is duller, and darker.
-  paint = min(mix(vec3(lm), paint, 0.74), vec3(0.72)) * 0.86;
+  paint = min(mix(vec3(lm), paint, flatTop ? 0.74 : 0.6), vec3(0.62)) * (flatTop ? 0.86 : 0.74);
   paint = mix(paint, MEAN[l] * (0.55 + lm * 1.1), pull);
   diffuseColor.rgb = paint * mix(vec3(1.0), tone, amp); gRel = vec3(rel.xy * amp, mix(0.62, rel.z, amp));
   // Years of rain: streaks under the edges, grime in the hollows, moss where it never dries.
@@ -155,9 +155,11 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   #else
   if (!lawn && vGlow <= 0.02) {
   #endif
-    diffuseColor.rgb *= flatTop ? 0.72 + age * 0.5 : 0.66 + 0.36 * smoothstep(0.25, 0.6, run) + 0.2 * (age - 0.5); }
+    diffuseColor.rgb *= flatTop ? 0.72 + age * 0.5 : 0.66 + 0.36 * smoothstep(0.25, 0.6, run) + 0.2 * (age - 0.5);
+    // Splashes and damp climb from the pavement: walls are darker and greener at the foot.
+    if (!flatTop) { float foot = 1.0 - smoothstep(0.02, 0.075 + 0.05 * run, vL.y); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.50, 0.50, 0.43), foot * 0.75); } }
   float herbs = lawn ? 1.0 : 0.0; vec3 turf = uTurf * lm / max(0.05, dot(uTurf, vec3(0.2126, 0.7152, 0.0722)));
-  diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, turf * tone * 0.6, uTurfK * 0.5), herbs);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, turf * tone * 0.6, uTurfK * 0.5) * vec3(0.52, 0.62, 0.36), herbs);
   float white = uSnow * smoothstep(0.45, 0.8, vN0.y) * (1.0 - 0.88 * step(0.97, vN0.y) * (1.0 - smoothstep(0.09, 0.14, lm))) * (0.75 + 0.4 * age);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.86, 0.92), clamp(white, 0.0, 1.0)); gRel = mix(gRel, vec3(gRel.xy * 0.2, 0.7), clamp(white, 0.0, 1.0));
   // Rain makes everything darker and shiny.
@@ -197,7 +199,12 @@ if (pane > 0.001) {
   t3.xy = abs(t3.xy); float t = min(t3.x, min(t3.y, t3.z)); vec3 h = o + ray * t; vec3 wall = mix(vec3(0.42, 0.39, 0.33), vec3(0.30, 0.35, 0.38), fract(rn * 5.3)) * (0.7 + 0.5 * fract(rn * 9.1));
   if (t == t3.y) wall = ray.y > 0.0 ? vec3(0.55) : vec3(0.16, 0.10, 0.06);
   else if (t == t3.z) { float a = fract(rn * 17.0) * 0.6, b = a + 0.25 + 0.2 * fract(rn * 29.0); if (h.y < 0.34 + 0.2 * fract(rn * 13.0) && h.x > a && h.x < b) wall *= vec3(0.32, 0.25, 0.2); else if (h.y > 0.5 && h.y < 0.78 && h.x > 0.62 && h.x < 0.84) wall *= vec3(0.5, 0.45, 0.6); }
-  if (shop && t == t3.z) wall = mix(vec3(0.08), 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + floor(h.x * 14.0) * 2.4 + floor(h.y * 5.0) * 1.7), 0.55) * step(0.12, fract(h.y * 5.0)) + 0.04;
+  if (shop && t == t3.z) {
+    // Shelves of boxes, bottles and books: each shop has its own trade and its own colours.
+    float shelf = floor(h.y * 5.0), wd = 9.0 + floor(fract(rn * 31.0 + shelf * 0.37) * 14.0), cell = floor(h.x * wd * wide), q = fract(sin(cell * 91.7 + shelf * 37.3 + rn * 531.0) * 43758.5), e = fract(h.y * 5.0), tall = 0.45 + 0.42 * fract(q * 7.3);
+    vec3 trade = mix(vec3(0.42, 0.30, 0.18), mix(vec3(0.34, 0.12, 0.09), vec3(0.12, 0.20, 0.27), step(0.5, fract(rn * 23.0))), fract(q * 13.0)); trade = mix(trade, vec3(0.62, 0.58, 0.50), step(0.62, fract(q * 29.0))) * (0.55 + 0.7 * fract(q * 3.1));
+    wall = mix(vec3(0.075, 0.06, 0.045), trade, step(0.1, e) * step(e, tall) * step(0.07, fract(h.x * wd * wide)) * step(0.1, q)); if (e < 0.1) wall = vec3(0.24, 0.18, 0.12); wall *= 0.6 + 0.6 * smoothstep(0.0, 1.0, h.y);
+  }
   inside = wall * exp(-h.z * 0.9); float cloth = step(0.5, fract(rn * 7.0)) * step(0.27, abs(wf.x - 0.5)) * (shop ? 0.0 : 1.0); if (fract(rn * 3.7) > 0.86 && !shop) cloth = step(0.45, wf.y);
   inside = mix(inside, vec3(0.58, 0.55, 0.49) * (0.75 + 0.25 * sin(wf.x * 90.0)), cloth);
   // The reveal of the wall throws its shadow on the top of the glass.

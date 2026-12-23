@@ -118,6 +118,15 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 - `quest.ts` : les campagnes (`campaigns.ts`) sont des listes d'objectifs mesurés sur la ville réelle. Après la dernière, `horizon()` en fabrique d'autres à partir de l'état du monde.
 - `steward.ts` (`industrialist`) : les maires PNJ prospectent, creusent et signent par `apply()`. Ils attendent d'avoir du courant avant d'ouvrir une usine.
 
+## Prendre les commandes (1.1)
+Tout se passe chez le joueur ; le serveur ne reçoit qu'un résultat (`earth`, `leave`), qu'il vérifie et applique comme n'importe quelle commande.
+- `client/src/drive/` : la physique, sans dessin et donc testable. `soil.ts` : relief au pas de 25 cm. La terre en place tient presque debout (`FIRM`), les miettes coulent à leur talus (`LOOSE`), une paroi haute se fissure et glisse par pans (`crack`), plus tôt sous la pluie ou au bord d'un engin. `digger.ts` : engins, inertie hydraulique, résistance selon la profondeur. `plants.ts` : arbres et buissons. `car.ts` : voiture et marche.
+- `view/pilot.ts` : le chef d'orchestre du mode (entrées, caméra, tableau de bord). `view/site.ts` : le chantier dessiné. `view/fighter.ts` et `squad.ts` : combat.
+- `view/round.ts` : le relief de la carte n'a qu'une hauteur tous les 12 m. Au sol, chaque case courbe est redécoupée et arrondie, en passant par toutes les hauteurs d'origine ; rues et bâtiments gardent leurs arêtes. `yAt()` lit cette même surface : l'herbe, les pieds et les engins la touchent vraiment.
+- `view/real.ts` : chaque matière de la carte a un double photographié, échangé à l'entrée et rendu à la sortie. `view/scenery.ts` : herbe, feuilles et rochers autour de l'œil seulement. `view/cast.ts` : corps scannés, mouvements mélangés, mains et pieds placés par cinématique inverse.
+- `drive/power.ts` : mesure la machine et choisit entre quatre niveaux. Sans carte graphique, le joueur est prévenu.
+- Images et corps (`client/public/real/`, 24 Mo) ne se téléchargent qu'à l'entrée du mode. Provenance et licences : `CREDITS.md` à côté.
+
 ### Pourquoi pas un grand modèle pour chaque habitant ?
 Trois mille habitants prennent des dizaines de milliers de décisions par jour de jeu. Un petit réseau répond en microsecondes ; un modèle de langage, en secondes. Le grand modèle est donc placé là où il est bon : une question rare, générale, où les mots comptent. Les calculs répétés (déplacements, batailles) restent à des méthodes rapides et vérifiables.
 

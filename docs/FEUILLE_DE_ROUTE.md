@@ -95,7 +95,19 @@ Chaque étape tient dans une session Claude (`/etape 2.1`). Une étape est finie
 - [x] Quatre campagnes en actes, bac à sable, puis des horizons sans fin
 - [x] Sol bétonné et biodiversité ; une ville peut couvrir toute la carte et en payer le prix. *Critère : `industry.test.ts`, « une ville de béton ».*
 
+## Version 1.1 (livrée) : prendre les commandes
+Un mode en plus ; la carte et la stratégie restent le cœur du jeu, et la vue du dessus ne change pas.
+- [x] Cinq engins de chantier (tractopelle, bouteur, pelleteuse, camion-benne, compacteur) ; le relief modelé devient celui de la carte. *Critère : `ground.test.ts` et `drive.test.ts`, pas un gramme de terre créé ni perdu.*
+- [x] Terre cohésive en couches, parois qui cèdent par pans, sillons de godet, traces de chenilles, eau qui ravine
+- [x] Rochers solides ; arbres qui basculent, buissons pliés, écrasés ou déracinés
+- [x] Vivre la vie d'un habitant : conduire, marcher, voir par ses yeux
+- [x] Mener en personne un fantassin, un char, un hélicoptère
+- [x] Corps scannés et mouvements capturés, pied d'appui verrouillé au sol, matières photographiées
+- [x] Avertissement et rendu allégé quand la machine du joueur n'a pas de carte graphique
+
 ### Reste ouvert
+- [ ] 1.1a **Mesurer sur de vraies cartes graphiques et de vrais téléphones** : seul un rendu logiciel était disponible.
+- [ ] 1.1b **Descendre de l'engin à pied** sur le chantier.
 - [x] 0.8a **Général entraîné utile** (0.9). *Critère : bat l'assaut permanent sur des cartes jamais vues (0,228 contre 0,088 en 0.9, sur 360 batailles).*
 - [ ] 0.3a **Apprentissage continu utile**. *Critère : bat le réseau figé sur 8 graines, au-delà de l'incertitude.*
 - [x] 0.3b **Grands équipements** (école, université, prison, port, bases) au même niveau de détail que la caserne ou la clinique.

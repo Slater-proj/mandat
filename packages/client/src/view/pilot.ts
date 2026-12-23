@@ -521,7 +521,9 @@ export class Pilot {
         const X = Math.floor(x) + a,
           Z = Math.floor(z) + b;
         if (!inMap(X, Z) || !S.road[idx(X, Z)]) continue;
-        const d = Math.hypot(X + 0.5 - x, Z + 0.5 - z);
+        // Troops on parade are no place to start a car: the next street will do.
+        let d = Math.hypot(X + 0.5 - x, Z + 0.5 - z);
+        for (const u of S.units.values()) if (Math.hypot(u.x - X - 0.5, u.y - Z - 0.5) < 1.3) d += 6;
         if (d < bd) [best, bd] = [idx(X, Z), d];
       }
     return best;

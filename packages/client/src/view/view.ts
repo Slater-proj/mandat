@@ -53,6 +53,7 @@ import {
 } from '../state.ts';
 import { construct, dress, Raw, scaffold } from './build.ts';
 import type { Kind } from './cast.ts';
+import { Coach, Cycle, type Hold } from './cycle.ts';
 import { Fall, type FallKind, flames } from './elements.ts';
 import { FLUES } from './estates.ts';
 import { BLOOM, HAZEL, HERBS, herbTint, undergrowth } from './flora.ts';
@@ -77,8 +78,9 @@ import { Mist } from './mist.ts';
 import { bike, blades, bus, car, Kit, model, moto, variants, walker } from './models.ts';
 import { Pilot } from './pilot.ts';
 import { anchor, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
-import { pose, SEATED } from './poses.ts';
+import { ASTRIDE, pose, SEATED } from './poses.ts';
 import { land, open, sky, street, swap, twin, walls, weather } from './real.ts';
+import { between, block, rounded, STEPS } from './round.ts';
 import { cellsOf, kerb, type Sketch, sketch } from './routing.ts';
 import { Saloon } from './saloon.ts';
 import { Scenery } from './scenery.ts';
@@ -965,7 +967,40 @@ export class View {
     }
     op.needsUpdate = on.needsUpdate = true;
   }
+  /** Finer ground while the player stands on it, and its pieces. */
+  private fine: Float32Array | null = null;
+  private tiles: T.Mesh[] = [];
+  /** Rounds the ground for somebody standing on it, or gives the map its own ground back. */
+  private round(on: boolean) {
+    for (const m of this.tiles) {
+      m.geometry.dispose();
+      this.scene.remove(m);
+    }
+    this.tiles = [];
+    this.ground.visible = !on;
+    if (!on) {
+      this.fine = null;
+      return;
+    }
+    this.fine ??= new Float32Array((MAP * STEPS + 1) ** 2);
+    const hard = new Uint8Array(M1 * M1);
+    for (let i = 0; i < N; i++)
+      if (S.road[i] || S.rail[i] || S.at[i] || S.wall[i]) {
+        const a = cy(i) * M1 + cx(i);
+        hard[a] = hard[a + 1] = hard[a + M1] = hard[a + M1 + 1] = 1;
+      }
+    const curved = rounded(this.corner, hard, MAP, this.fine),
+      size = 20;
+    for (let z = 0; z < MAP; z += size)
+      for (let x = 0; x < MAP; x += size) {
+        const m = new T.Mesh(block(this.fine, curved, MAP, x, z, size), this.ground.material);
+        m.receiveShadow = true;
+        this.tiles.push(m);
+        this.scene.add(m);
+      }
+  }
   yAt(x: number, z: number, c = this.corner) {
+    if (this.fine && c === this.corner) return between(this.fine, MAP, x, z);
     const X = Math.min(MAP - 0.001, Math.max(0, x)),
       Z = Math.min(MAP - 0.001, Math.max(0, z)),
       a = X | 0,
@@ -1510,11 +1545,30 @@ export class View {
     swap(this.scene, level > 0);
     this.r.toneMapping = level ? T.ACESFilmicToneMapping : T.NeutralToneMapping;
     this.r.toneMappingExposure = level ? 0.95 : 1.22;
-    this.sun.shadow.normalBias = level ? 0.006 : 0.02;
+    // The margins are shares of the depth seen by the sun. On the map a leg would be lost in them.
+    this.sun.shadow.normalBias = level ? 0.004 : 0.02;
+    this.sun.shadow.bias = level ? -0.00007 : -0.0005;
     if (level) void open(level > 2 && !mobile ? 1024 : 512);
     else sky.on.value = 0;
+    if (!!level !== !!this.fine) {
+      this.round(level > 0);
+      // Whatever grows follows the ground.
+      this.sig[1] = 0;
+      this.buildTrees();
+      this.streams.build((x, z) => this.yAt(x, z));
+    }
     this.scenery?.dispose();
-    this.scenery = level ? new Scenery(this.scene, this.r, () => this.trees, this.corner, this.gTex, level) : null;
+    this.scenery = level
+      ? new Scenery(
+          this.scene,
+          this.r,
+          () => this.trees,
+          () => this.season,
+          this.fine!,
+          this.gTex,
+          level,
+        )
+      : null;
     this.clothe();
   }
   /** Forests and undergrowth: with leaves around the player, simple on the map. */
@@ -2522,7 +2576,7 @@ export class View {
     const big = k === 0 ? Math.max(1, Math.min(1.7, this.zoom / 13)) : Math.max(1, Math.min(1.5, this.zoom / 26)),
       y = this.yRoad(x, z);
     if (!k && this.folks(`p${id}`, passer(id), x, y - 0.02, z, a)) return;
-    if (k === 1 && this.pilot.on && this.ride(id, x, y, z, a, pitch, lean)) return;
+    if (k && this.pilot.on && this.ride(k, id, x, y, z, a, pitch, lean)) return;
     this.m4.compose(
       this.v.set(x, y, z),
       this.q.setFromEuler(this.eu.set(pitch, a, lean, 'YXZ')),
@@ -2542,42 +2596,58 @@ export class View {
     this.mark.visible = true;
     if (S.follow === id) this.target.lerp(this.v.set(x, 1, z), 0.12);
   }
-  /** Detailed cars for the nearest ones, taken back once they are gone. */
-  private rides = new Map<number, { s: Saloon; x: number; z: number; v: number; seen: number }>();
-  private ride(id: number, x: number, y: number, z: number, a: number, pitch: number, roll: number) {
+  /** Detailed vehicles for the nearest ones, taken back once they are gone. */
+  private rides = new Map<number, { s: Saloon | Cycle | Coach; x: number; z: number; v: number; seen: number }>();
+  private ride(k: number, id: number, x: number, y: number, z: number, a: number, pitch: number, roll: number) {
     const c = this.pilot.cam.position,
       d = Math.hypot(x - c.x, z - c.z),
-      most = this.scenery ? [0, 2, 5, 9][this.scenery.level] : 0;
+      most = this.scenery ? [0, 3, 7, 12][this.scenery.level] : 0,
+      // Nobody rides a detailed bicycle without a body of their own.
+      two = k > 2;
     let r = this.rides.get(id);
+    if (two && !this.pilot.bodies) return false;
     if (d > (r ? 4 : 3.4) || (!r && this.rides.size >= most)) return false;
     if (!r) {
-      r = { s: new Saloon(Math.abs(id)), x, z, v: 0, seen: 0 };
+      const n = Math.abs(id);
+      r = { s: k === 1 ? new Saloon(n) : k === 2 ? new Coach(n) : new Cycle(n, k === 4), x, z, v: 0, seen: 0 };
       this.rides.set(id, r);
       this.scene.add(r.s.group);
     }
-    const step = Math.hypot(x - r.x, z - r.z);
-    r.v += (Math.min(3, step * 60) - r.v) * 0.2;
-    r.s.update({ x, y, z, a, pitch, roll, v: r.v, steer: 0 }, 1 / 60, r.v < 0.05);
+    const now = performance.now() / 1000,
+      dt = Math.min(0.1, Math.max(0.001, now - this.rolled)),
+      step = Math.hypot(x - r.x, z - r.z);
+    r.v += (Math.min(3, step / dt) - r.v) * Math.min(1, dt * 12);
+    r.s.update({ x, y, z, a, pitch, roll, v: r.v, steer: -roll * 0.5 }, dt, r.v < 0.05);
     r.x = x;
     r.z = z;
     r.seen = this.frames;
     // A negative number: parked, nobody inside.
-    if (d < 1.8 && this.pilot.bodies && id > 0) {
+    if ((two || d < 1.8) && this.pilot.bodies && id > 0) {
       const at = r.s.driver();
-      this.cast.put(
-        { key: `d${id}`, kind: passer(id), self: { ...at.hands, seen: true }, eye: at.eye },
+      const drawn = this.cast.put(
+        {
+          key: `d${id}`,
+          kind: passer(id),
+          self: { ...at.hands, feet: (at as Hold).feet, seen: true },
+          eye: at.eye,
+        },
         at.seat.x,
         at.seat.y,
         at.seat.z,
         a,
-        0.76,
-        SEATED,
+        two ? 1 : 0.76,
+        two ? ASTRIDE : SEATED,
         d,
       );
+      r.s.group.visible = drawn || !two;
+      if (two && !drawn) return false;
     }
     return true;
   }
+  /** Time of the last picture, for wheels and pedals. */
+  private rolled = 0;
   private park() {
+    this.rolled = performance.now() / 1000;
     for (const [id, r] of this.rides)
       if (!this.pilot.on || r.seen < this.frames - 1) {
         r.s.dispose();
@@ -2836,6 +2906,10 @@ export class View {
         if (s !== this.sig[0]) {
           this.sig[0] = s;
           this.heights();
+          if (this.fine) {
+            this.round(true);
+            this.scenery?.relief();
+          }
           this.streams.build((x, z) => this.yAt(x, z));
           D.tree = D.b = true;
         }
@@ -2998,13 +3072,13 @@ export class View {
     (this.lamps.material as T.MeshBasicMaterial).opacity = nt * 0.42;
     this.lamps.visible = nt > 0.03;
     const sc = this.sun.shadow.camera,
-      q = hand ? 13 : Math.min(100, this.zoom * Math.max(1, a) * 0.72 + 4);
+      q = hand ? 11 : Math.min(100, this.zoom * Math.max(1, a) * 0.72 + 4);
     sc.left = -q;
     sc.right = q;
     sc.top = q;
     sc.bottom = -q;
-    sc.near = 1;
-    sc.far = 260;
+    sc.near = hand ? 40 : 1;
+    sc.far = hand ? 130 : 260;
     sc.updateProjectionMatrix();
     // Effects
     for (let i = 0; i < this.windmills.length; i++) {

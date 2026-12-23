@@ -129,4 +129,6 @@ export const chat = (t: number): Pose =>
     legs: [0.05, 0, -0.05, 0],
   });
 /** Behind a steering wheel. */
+/** On a saddle, leaning towards the handlebar. */
+export const ASTRIDE = pose({ legs: [1.3, -1.2, 1.3, -1.2], lean: 0.5 });
 export const SEATED = pose({ legs: [1.42, -0.95, 1.5, -0.85], lean: -0.16 });

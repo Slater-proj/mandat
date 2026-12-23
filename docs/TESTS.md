@@ -13,11 +13,11 @@
 | Terrassement | `npm test` | routes plates en travers, plateformes, ponts, nature intacte au loin |
 | Apprentissage | `npm run entrainer -- --eval 901 --mode vivant` | gain du réseau (comparer à `sans` et `fige`) |
 | Équilibrage | `npm run sim -- --years 8 --every 2 --seed 7 --news` | le monde reste vivant et crédible |
-| Navigateur | `npm run build && npm run e2e -- bureau`, `mobile`, `dieu`, `civique`, `histoire`, `economie` | fonder, partir, perdre du temps, revenir, arrêter proprement ; `civique` : conseil, rumeurs, débat et gazette dans une ville préparée par `tools/scene.ts` ; `histoire` : scènes, objectifs, défis, monuments |
+| Navigateur | `npm run build && npm run e2e -- bureau`, `mobile`, `dieu`, `civique`, `histoire`, `economie`, `mains` | fonder, partir, perdre du temps, revenir, arrêter proprement ; `civique` : conseil, rumeurs, débat et gazette dans une ville préparée par `tools/scene.ts` ; `histoire` : scènes, objectifs, défis, monuments |
 | Santé du monde | `npm run sim -- --years 5 --every 5 --seed 7 --check` | échoue si une ville s'effondre ou s'emballe |
 | Gestes | `npm run gestes` | souris et tactile au bon endroit |
 
-À chaque envoi, la CI lance en parallèle : style et types, tests en trois parts, cinq ans de simulation sur trois graines, sept parcours dans un vrai navigateur (ordinateur, mode dieu, téléphone, vie publique, histoire, économie, gestes), l'image Docker (limitée à 1 Go et un cœur) et le lancement sous Windows. Le contrôle `Ready` résume tout : c'est lui qu'il faut exiger avant une fusion. Les captures d'écran sont conservées sept jours. En local, les parcours demandent Playwright.
+À chaque envoi, la CI lance en parallèle : style et types, tests en trois parts, cinq ans de simulation sur trois graines, huit parcours dans un vrai navigateur (ordinateur, mode dieu, téléphone, vie publique, histoire, économie, prise en main, gestes), l'image Docker (limitée à 1 Go et un cœur) et le lancement sous Windows. Le contrôle `Ready` résume tout : c'est lui qu'il faut exiger avant une fusion. Les captures d'écran sont conservées sept jours. En local, les parcours demandent Playwright.
 
 ## Cibles d'équilibrage (8 ans, villes PNJ)
 | Indicateur | Sain | Alerte |

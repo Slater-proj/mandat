@@ -8,10 +8,15 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 
 ![Une rue et ses habitants](docs/images/rue.jpg)
 
+![Un trou creusé à la pelleteuse](docs/images/chantier.jpg)
+
+![Le fantassin que vous dirigez](docs/images/combat.jpg)
+
 ![La même ville la nuit](docs/images/nuit.jpg)
 
 ![La région en hiver](docs/images/hiver.jpg)
 
+- **Prenez les commandes** : pelleteuse, bouteur ou camion dans une terre qui s'éboule vraiment, la vie d'un habitant vue par ses yeux, ou un soldat au combat. Le relief que vous modelez reste sur la carte.
 - **Un sous-sol à exploiter** : charbon, fer, cuivre, or, cobalt, uranium, pétrole et gaz, placés au hasard. Mines, puits et plateformes en mer font la fortune d'une ville, ou pas.
 - **Une économie de marché** : usines, cours mondiaux qui bougent, contrats avec l'étranger, douanes, concessions, bourse, et commerce des armes.
 - **Un monde au-delà de la carte** : des puissances qui achètent, vendent, et parfois menacent.

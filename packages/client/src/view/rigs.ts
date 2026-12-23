@@ -137,8 +137,8 @@ const fittings = (l: number, gear: Gear) => {
   people.add('matte', head, '#c98f68').add('paint', hat, '#f4f4f0');
   return [high(b.build(), 0.24), people.build(), chair.build()] as const;
 };
-/** Cab with real windows. The panes are apart: from the seat, a clean windscreen is one nobody sees. */
-const cab = (w: number, h: number, l: number, frame = YELLOW) => {
+/** Cab with real windows. `tight`: a boom moves along its right side, nothing may stick out there. The panes are apart: from the seat, a clean windscreen is one nobody sees. */
+const cab = (w: number, h: number, l: number, frame = YELLOW, tight = false) => {
   const b = new Body(true),
     glass = new Body(),
     W = w / 2,
@@ -151,12 +151,13 @@ const cab = (w: number, h: number, l: number, frame = YELLOW) => {
       .rod('paint', [a * W, 0, -L], [a * W, h, -L], 0.0065, DARK)
       .rod('paint', [a * W, h * 0.24, L * 0.98], [a * W, h * 0.24, -L], 0.004, DARK)
       .box('paint', a * W, 0, 0, 0.008, h * 0.24, l, frame)
-      .rod('steel', [a * (W + 0.02), 0.05, L * 0.6], [a * (W + 0.02), 0.14, L * 0.6], 0.003, STEEL)
-      .rod('steel', [a * W, h * 0.72, L], [a * (W + 0.03), h * 0.72, L * 1.05], 0.0025, IRON)
-      .box('matte', a * (W + 0.03), h * 0.58, L * 1.05, 0.026, 0.046, 0.006, DARK)
-      .box('mirror', a * (W + 0.03), h * 0.58 + 0.002, L * 1.05 - 0.0035, 0.023, 0.042, 0.001, '#ffffff', 0, a * 0.25)
       .box('lamp', a * W * 0.72, h + 0.014, L * 0.95, 0.024, 0.015, 0.014, '#fff4d8');
     glass.box('glass', a * W, h * 0.25, 0, 0.002, h * 0.74, l * 0.93, '#b8d3dc');
+    if (tight && a < 0) continue;
+    b.rod('steel', [a * (W + 0.02), 0.05, L * 0.6], [a * (W + 0.02), 0.14, L * 0.6], 0.003, STEEL)
+      .rod('steel', [a * W, h * 0.72, L], [a * (W + 0.03), h * 0.72, L * 1.05], 0.0025, IRON)
+      .box('matte', a * (W + 0.03), h * 0.58, L * 1.05, 0.026, 0.046, 0.006, DARK)
+      .box('mirror', a * (W + 0.03), h * 0.58 + 0.002, L * 1.05 - 0.0035, 0.023, 0.042, 0.001, '#ffffff', 0, a * 0.25);
   }
   glass
     .box('glass', 0, h * 0.1, L * 0.95, w * 0.94, h * 0.88, 0.002, '#b8d3dc', -0.05)
@@ -251,7 +252,7 @@ export class Rig {
     this.booth.add(inside, man, chair);
     this.seat.push(man);
     if (shell) {
-      const [box, panes] = cab(w, h, l);
+      const [box, panes] = cab(w, h, l, YELLOW, this.d.kind === 'shovel');
       this.booth.add(box, panes);
       this.panes = panes;
     }
@@ -431,24 +432,24 @@ export class Rig {
         [
           [-0.03, 0.14],
           [0.27, 0.14],
-          [0.275, 0.27],
-          [0.24, 0.29],
-          [-0.03, 0.305],
+          [0.275, 0.215],
+          [0.25, 0.23],
+          [-0.03, 0.262],
         ],
-        0.18,
+        0.17,
         YELLOW,
       )
-      .box('matte', 0, 0.155, 0.274, 0.14, 0.11, 0.006, '#15171a')
+      .box('matte', 0, 0.148, 0.274, 0.14, 0.062, 0.006, '#15171a')
       .box('paint', 0, 0.15, -0.2, 0.25, 0.05, 0.12, YELLOW)
-      .rod('steel', [0.055, 0.29, 0.15], [0.055, 0.4, 0.147], 0.009, IRON)
-      .rod('matte', [-0.045, 0.29, 0.16], [-0.045, 0.325, 0.16], 0.017, DARK);
-    for (let i = 0; i < 8; i++) k.box('steel', 0, 0.162 + i * 0.012, 0.279, 0.13, 0.003, 0.003, IRON);
+      .rod('steel', [0.062, 0.24, 0.15], [0.062, 0.36, 0.147], 0.008, IRON)
+      .rod('matte', [-0.055, 0.235, 0.16], [-0.055, 0.268, 0.16], 0.014, DARK);
+    for (let i = 0; i < 5; i++) k.box('steel', 0, 0.154 + i * 0.011, 0.279, 0.13, 0.003, 0.003, IRON);
     crawler(k);
     // Ripper at the back.
     for (const s of [-1, 0, 1]) k.box('steel', s * 0.08, 0.05, -0.31, 0.014, 0.12, 0.022, IRON, 0.2);
     k.box('paint', 0, 0.13, -0.29, 0.22, 0.03, 0.03, SHADE);
     for (const s of [-1, 1]) {
-      k.box('lamp', s * 0.055, 0.272, 0.262, 0.026, 0.018, 0.012, '#fff4d8').box(
+      k.box('lamp', s * 0.055, 0.226, 0.258, 0.026, 0.018, 0.012, '#fff4d8').box(
         'paint',
         s * TRACK.x,
         0.115,
@@ -463,7 +464,7 @@ export class Rig {
       this.ram(0.01);
     }
     this.put(k);
-    this.cabin([0, 0.19, -0.13], [0.2, 0.2, 0.2], 'sticks');
+    this.cabin([0, 0.205, -0.13], [0.2, 0.2, 0.2], 'sticks');
     this.shoes();
     const w = SPECS.dozer.wide * 2,
       b = new Body(true),
@@ -521,12 +522,12 @@ export class Rig {
       .box('matte', 0, 0.02, -0.293, 0.2, 0.06, 0.006, '#15171a')
       .rod('steel', [-0.1, 0.11, -0.18], [-0.1, 0.18, -0.183], 0.009, IRON)
       .box('paint', -0.11, 0.0, 0.08, 0.075, 0.075, 0.13, YELLOW)
-      .box('steel', -0.035, 0.0, 0.1, 0.075, 0.05, 0.05, IRON);
+      .box('steel', 0, 0.0, 0.1, 0.066, 0.05, 0.05, IRON);
     for (let i = 0; i < 6; i++) h.box('steel', 0.151, 0.03 + i * 0.011, -0.16, 0.003, 0.003, 0.14, IRON);
     const house = this.put(h, this.post);
     house.userData.house = true;
     // The cab sits on the left of the boom, as on real ones.
-    this.cabin([0.09, 0.0, 0.055], [0.15, 0.2, 0.19], 'sticks', this.post);
+    this.cabin([0.1, 0.0, 0.055], [0.13, 0.2, 0.19], 'sticks', this.post);
   }
   private truck() {
     const k = new Body(true)
@@ -725,7 +726,7 @@ export class Rig {
       up = Math.atan2(wy, wx) + Math.acos(Math.min(1, Math.max(-1, (A * A + L * L - B * B) / (2 * A * L)))),
       ez = x0 + Math.cos(up) * A,
       ey = Math.sin(up) * A,
-      dx = big ? 0.035 : 0;
+      dx = 0;
     this.boom!.position.set(dx, 0, x0);
     this.boom!.scale.z = A;
     this.boom!.rotation.x = -up;

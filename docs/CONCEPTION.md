@@ -117,6 +117,9 @@ Identité : la plaque de rue émaillée (bleu, blanc, jaune de signalisation). C
 | [AI Town](https://github.com/a16z-infra/ai-town) (MIT) | mémoire et dialogues par LLM, piste de la phase 5 |
 
 ## Journal d'équilibrage
+- v1.1 : le trou d'une pelleteuse devenait un entonnoir lisse, parce que toute paroi fraîche passait pour de la terre remuée. Seule la fine couche de miettes coule désormais, le reste tient puis cède par pans.
+- v1.1 : le pied d'appui des marcheurs glissait de 4 à 10 % de leur vitesse. Il est maintenant tenu au sol jusqu'à ce qu'il se lève (1 % au plus en marchant).
+- v1.1 : au sol, les collines étaient des pyramides et les soldats semblaient flotter. Le relief est arrondi en prise de main, et la marge des ombres, qui avalait les jambes, est resserrée.
 - v1.0 : dans un village sans caserne, un seul feu pouvait raser trente maisons en une nuit. Les voisins font maintenant la chaîne : ils tiennent un ou deux foyers, pas une rue entière. La caserne reste indispensable.
 - v1.0 : les maires PNJ connaissaient leurs gisements sans jamais creuser, à cause d'une condition mal imbriquée. Un test vérifie désormais qu'ils ouvrent des mines.
 - v1.0 : leurs usines ouvraient avant les centrales, et les éoliennes se multipliaient (jusqu'à 16 par ville). Ils attendent d'avoir du courant.
