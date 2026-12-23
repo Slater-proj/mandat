@@ -63,7 +63,7 @@ export type EraId = keyof typeof ERAS;
 // --- Atomic weapons ---
 export const ATOM = {
   cost: 34000,
-  ore: 40,
+  uranium: 12,
   /** Days to build a warhead, and warheads one silo can hold. */
   days: 18,
   hold: 2,
@@ -120,7 +120,7 @@ export const MISSIONS = {
   },
   moon: {
     name: 'Base lunaire',
-    desc: 'Elle renvoie 45 minerais par jour, et une idée neuve de la place qu’on occupe.',
+    desc: 'Elle renvoie 45 de fer et 8 de cobalt par jour, et une idée neuve de la place qu’on occupe.',
     cost: 85000,
     days: 40,
     mind: 5,

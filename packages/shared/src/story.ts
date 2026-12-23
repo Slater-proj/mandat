@@ -23,6 +23,19 @@ export type Metric =
   | 'home'
   | 'medals'
   | 'mayor'
+  | 'land'
+  | 'bio'
+  | 'exports'
+  | 'might'
+  /** Deposits found, sites on a deposit, factories at work, foreign contracts honoured. */
+  | 'veins'
+  | 'digs'
+  | 'plants'
+  | 'kept'
+  /** Cities allied or absorbed, foreign threats and disasters lived through since the start. */
+  | 'reach'
+  | 'stood'
+  | 'endured'
   | `b:${BType}`;
 /** Something to reach: at least `v`, or at most when `less`. `grow` raises the bar for a city that is already large. */
 export interface Aim {
@@ -285,7 +298,19 @@ export const ENDINGS: Record<EndingId, { title: string; lines: Line[] }> = {
 };
 
 // --- Challenges -----------------------------------------------------------------------------------
-export type ScenarioId = 'story' | 'debt' | 'godfather' | 'lungs' | 'rush' | 'storms' | 'comeback';
+export type ScenarioId =
+  | 'story'
+  | 'blackgold'
+  | 'empire'
+  | 'worldcity'
+  | 'wildsky'
+  | 'horizon'
+  | 'debt'
+  | 'godfather'
+  | 'lungs'
+  | 'rush'
+  | 'storms'
+  | 'comeback';
 export interface Scenario {
   name: string;
   desc: string;
@@ -302,6 +327,41 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
     name: 'Les cendres de Vauclair',
     desc: 'La campagne : sept chapitres, des choix qui restent, quatre fins. Ses personnages sont vos habitants.',
     start: 'On vous a dit que ce terrain était vierge.',
+    aims: [],
+    days: null,
+  },
+  blackgold: {
+    name: 'L’or noir',
+    desc: 'Campagne en cinq actes : trouver ce que cache le sol, l’extraire, le transformer, le vendre, et vivre après.',
+    start: 'Sous vos pieds, il y a de quoi se disputer.',
+    aims: [],
+    days: null,
+  },
+  empire: {
+    name: 'La table des maires',
+    desc: 'Campagne en cinq actes : d’une petite ville qu’on oublie à celle que ses voisines suivent, de gré ou de force.',
+    start: 'On a mal orthographié votre nom sur le carton d’invitation.',
+    aims: [],
+    days: null,
+  },
+  worldcity: {
+    name: 'La ville-monde',
+    desc: 'Campagne en quatre actes : grandir jusqu’à recouvrir la carte, sans étouffer dessous.',
+    start: 'Le plan de la ville ne tient plus sur une page.',
+    aims: [],
+    days: null,
+  },
+  wildsky: {
+    name: 'Le ciel n’est plus le même',
+    desc: 'Campagne en cinq actes : ouragan, déluge, canicule, grand froid. Prévoir, protéger, réparer, recommencer.',
+    start: 'Les anciens disent qu’ils n’ont jamais vu ça. Ils le disent de plus en plus souvent.',
+    aims: [],
+    days: null,
+  },
+  horizon: {
+    name: 'Horizon sans fin',
+    desc: 'Des objectifs écrits pour votre ville telle qu’elle est, puis d’autres, toujours un peu plus loin. Ne se termine jamais.',
+    start: 'La suite n’est écrite nulle part.',
     aims: [],
     days: null,
   },
@@ -478,6 +538,8 @@ export interface QuestDTO {
   cast: Partial<Record<Part | 'deputy', CastDTO>>;
   city: string;
   aims: { now: number; goal: number; ok: boolean }[];
+  /** The aims themselves, in words: the endless mode writes its own. */
+  list: Aim[];
   /** Days since the start, days left before failure (-1: no limit), days the aims have held. */
   day: number;
   left: number;

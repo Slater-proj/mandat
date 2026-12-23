@@ -17,9 +17,17 @@ import { MAP, MAX_H } from './constants.ts';
 import type { CraftDTO, CraftId, TalentId } from './crafts.ts';
 import { BRUSH_KEYS, MAX_BRUSH, NET_KEYS, RAZE_KEYS } from './edit.ts';
 import { type FinanceDTO, LENDER_KEYS } from './finance.ts';
+import {
+  type IndustryDTO,
+  MAX_TARIFF,
+  type MarketDTO,
+  MEASURE_KEYS,
+  type MeasureId,
+  type WrathDTO,
+} from './industry.ts';
 import type { MoveReason } from './lives.ts';
 import { LOCAL_KEYS, type QuarterDTO } from './quarter.ts';
-import type { Stock } from './resources.ts';
+import { RESOURCE_KEYS, type Resource, type Stock } from './resources.ts';
 import { MISSIONS, type MissionId, type OrbitDTO, type SagaDTO } from './saga.ts';
 import { DEAL_KINDS, FURNITURE, type HouseDTO, type PlayMode, POWERS, type TreatyDTO } from './society.ts';
 import { type FeatId, type QuestDTO, SCENARIO_KEYS, type ScenarioId } from './story.ts';
@@ -37,6 +45,7 @@ const rect = { x0: c, y0: c, x1: c, y1: c };
 if ('document' in globalThis) z.config({ jitless: true });
 const unit = z.enum(UNIT_KINDS as [UnitKind, ...UnitKind[]]);
 const pct = z.number().min(0).max(30);
+const res = z.enum(RESOURCE_KEYS as [Resource, ...Resource[]]);
 const Tax = z.object({ k: z.literal('tax'), income: pct, property: pct, business: pct }),
   Policy = z.object({ k: z.literal('policy'), id: z.string().max(24), on: z.boolean() });
 export const Command = z.discriminatedUnion('k', [
@@ -126,6 +135,17 @@ export const Command = z.discriminatedUnion('k', [
     veh: z.number().int().min(1).max(MAX_VEHICLES).optional(),
   }),
   z.object({ k: z.literal('dropRoute'), id: z.number().int() }),
+  /** Industry and trade: look for deposits, rule each stock, trade on the world market, sign contracts, set customs. */
+  z.object({ k: z.literal('survey'), x: c, y: c }),
+  z.object({ k: z.literal('rule'), r: res, v: z.enum(['auto', 'keep', 'sell']) }),
+  z.object({ k: z.literal('spot'), r: res, n: z.number().int().min(1).max(2000), buy: z.boolean() }),
+  z.object({ k: z.literal('contract'), id: z.number().int(), yes: z.boolean() }),
+  z.object({ k: z.literal('tariff'), v: z.number().int().min(0).max(MAX_TARIFF) }),
+  /** Hands a plant to a private company, or buys it back. */
+  z.object({ k: z.literal('lease'), id: z.number().int(), on: z.boolean() }),
+  /** Answer to a power beyond the map, and orders before or during a disaster. */
+  z.object({ k: z.literal('threat'), do: z.enum(['pay', 'talk', 'refuse']) }),
+  z.object({ k: z.literal('measure'), id: z.enum(MEASURE_KEYS as [MeasureId, ...MeasureId[]]) }),
   /** Districts: found one, paint or erase its cells, name it, vote one of its laws, dissolve it. */
   z.object({ k: z.literal('quarter'), name: z.string().trim().min(1).max(24) }),
   z.object({ k: z.literal('quarterPaint'), id: z.number().int(), ...rect }),
@@ -622,6 +642,11 @@ export interface CityDTO {
   made: Stock;
   used: Stock;
   realty: { index: number; rent: number; empty: number; sales: number };
+  /** Share of its land under concrete, and what still lives there, 0 to 100. */
+  sealed: number;
+  bio: number;
+  /** Orders given for the disaster under way. */
+  measures: MeasureId[];
   /** Note of the credit agency, and everything the city still owes. */
   credit: { note: string; debt: number };
   quarters: QuarterDTO[];
@@ -674,6 +699,7 @@ export interface CityDTO {
     /** What the staff expects of each posture, 0 to 100, in the order of POSTURE_KEYS. Empty before the first look. */
     odds: number[];
     finance: FinanceDTO;
+    industry: IndustryDTO;
     permits: 0 | 1 | 2;
     files: FileDTO[];
     projects: ProjectDTO[];
@@ -790,6 +816,8 @@ export interface BuildingInfoDTO {
   /** What it achieved yesterday, in words. */
   output: string;
   upkeep: number;
+  /** Plants that a company may run: is one doing so, its treasury, what it owes the city each day, and the price asked. */
+  firm: { on: boolean; cash: number; due: number; price: number } | null;
 }
 export interface ReportDTO {
   days: number;
@@ -885,6 +913,8 @@ export type ServerMsg =
       treaties: TreatyDTO[];
       lines: LineDTO[];
       weather: WeatherDTO;
+      market: MarketDTO;
+      wrath: WrathDTO | null;
       report: ReportDTO | null;
     }
   | { t: 'tick'; tick: number; ms: number; speed: number; trips: TripDTO[] }
@@ -896,6 +926,8 @@ export type ServerMsg =
       contracts: ContractDTO[];
       me: MeDTO;
       weather: WeatherDTO;
+      market: MarketDTO;
+      wrath: WrathDTO | null;
       wars: WarDTO[];
       saga: SagaDTO;
     }

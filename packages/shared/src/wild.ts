@@ -288,6 +288,20 @@ export const OPTIONS = {
     base: 1,
     desc: 'Rares, mais des bâtiments s’écroulent.',
   },
+  wrath: {
+    group: 'Événements',
+    name: 'Grandes catastrophes',
+    max: 3,
+    base: 1,
+    desc: 'Ouragans, tornades, grands froids, canicules et déluges : une tous les deux ans environ, annoncée à l’avance.',
+  },
+  powers: {
+    group: 'Villes',
+    name: 'Menaces de l’extérieur',
+    max: 3,
+    base: 1,
+    desc: 'Ultimatums et raids des puissances étrangères contre les très grandes villes. À zéro, elles ne font que commercer.',
+  },
   accidents: {
     group: 'Événements',
     name: 'Accidents de la route',

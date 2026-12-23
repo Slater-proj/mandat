@@ -38,6 +38,13 @@ export type BType =
   | 'farm'
   | 'vfarm'
   | 'lumber'
+  | 'well'
+  | 'rig'
+  | 'steelworks'
+  | 'refinery'
+  | 'chipworks'
+  | 'carworks'
+  | 'exchange'
   | 'quarry'
   | 'depot'
   | 'market'
@@ -128,10 +135,10 @@ export const BUILDINGS: Record<BType, BDef> = {
     desc: 'Ateliers et usines : beaucoup d’emplois, de la pollution.',
   }),
   hall: b('Mairie', 'order', 2, 0, 60, [6], { edu: 1, desc: 'Siège du pouvoir. Lieu des manifestations.' }),
-  coal: b('Centrale thermique', 'energy', 4, 9000, 170, [10], {
+  coal: b('Centrale thermique', 'energy', 4, 9000, 90, [10], {
     power: 420,
     pollution: 22,
-    desc: '420 MW, bon marché mais très polluante.',
+    desc: '420 MW, très polluante. Brûle du charbon chaque jour : le vôtre, ou celui du marché.',
   }),
   wind: b('Éolienne', 'energy', 1, 3200, 25, [1], {
     power: 70,
@@ -222,7 +229,7 @@ export const BUILDINGS: Record<BType, BDef> = {
     power: -8,
     pollution: 9,
     minH: 7,
-    desc: 'Rapporte chaque jour et creuse la colline. Terrain élevé obligatoire.',
+    desc: 'Sur un gisement connu, elle en tire le minerai. Ailleurs, seule une colline donne un peu de fer.',
   }),
   port: b('Port', 'economy', 4, 11000, 90, [12], {
     power: -5,
@@ -260,7 +267,7 @@ export const BUILDINGS: Record<BType, BDef> = {
   arms: b('Usine d’armement', 'defense', 3, 11000, 190, [16], {
     power: -8,
     pollution: 2,
-    desc: 'Construit et abrite huit véhicules : blindés, artillerie, antiaériens, chars lourds.',
+    desc: 'Construit et abrite huit véhicules. Peut aussi fabriquer des armes à vendre, avec acier et électronique.',
   }),
   nest: b('Nid de mitrailleuses', 'defense', 1, 1800, 20, [2], {
     power: -1,
@@ -321,6 +328,49 @@ export const BUILDINGS: Record<BType, BDef> = {
     pollution: 4,
     minH: 6,
     desc: 'Fournit la pierre des chantiers et creuse la colline. Terrain élevé obligatoire.',
+  }),
+  well: b('Puits de forage', 'economy', 2, 7500, 70, [6], {
+    power: -6,
+    pollution: 4,
+    desc: 'Pompe le pétrole ou le gaz d’un gisement connu, à terre.',
+  }),
+  rig: b('Plateforme en mer', 'economy', 3, 24000, 190, [14], {
+    power: 0,
+    water: 0,
+    pollution: 3,
+    desc: 'Pompe un gisement sous l’eau. Produit deux fois plus qu’un puits. Se pose entièrement sur l’eau.',
+  }),
+  steelworks: b('Aciérie', 'economy', 4, 17000, 210, [22], {
+    power: -26,
+    water: -8,
+    pollution: 13,
+    desc: 'Change fer et charbon en acier. Ce qui manque à la ville est acheté au marché.',
+  }),
+  refinery: b('Raffinerie', 'economy', 4, 19000, 220, [16], {
+    power: -18,
+    water: -8,
+    pollution: 12,
+    edu: 1,
+    desc: 'Change le pétrole en carburant.',
+  }),
+  chipworks: b('Usine électronique', 'economy', 3, 26000, 260, [20], {
+    power: -30,
+    water: -12,
+    pollution: 2,
+    edu: 2,
+    desc: 'Change cuivre, cobalt et or en électronique. Propre, exigeante, très demandée.',
+  }),
+  carworks: b('Usine automobile', 'economy', 5, 32000, 310, [34], {
+    power: -28,
+    water: -8,
+    pollution: 5,
+    edu: 1,
+    desc: 'Assemble des véhicules avec acier, électronique et marchandises.',
+  }),
+  exchange: b('Bourse de commerce', 'economy', 2, 13000, 150, [12], {
+    power: -4,
+    edu: 2,
+    desc: 'Trois fois moins de frais sur le marché mondial, et des contrats plus avantageux.',
   }),
   depot: b('Entrepôt', 'economy', 2, 3800, 35, [7], { desc: 'Conserve 900 unités de plus de chaque ressource.' }),
   market: b('Halle du marché', 'economy', 2, 4600, 45, [10], {

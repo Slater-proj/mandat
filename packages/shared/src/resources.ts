@@ -5,13 +5,25 @@ export const RESOURCES = {
   food: { name: 'Nourriture', price: 2, desc: 'Fermes, ports et marchés. Chaque habitant en mange tous les jours.' },
   wood: { name: 'Bois', price: 5, desc: 'Scieries. Il faut de vrais arbres autour, et ils repoussent lentement.' },
   stone: { name: 'Pierre', price: 6, desc: 'Carrières. Sert à bâtir et creuse la colline.' },
-  ore: { name: 'Minerai', price: 9, desc: 'Mines. Les usines le transforment.' },
-  goods: { name: 'Marchandises', price: 14, desc: 'Sorties des usines, vendues dans vos commerces ou exportées.' },
+  ore: { name: 'Fer', price: 9, desc: 'Mines. Les ateliers et les aciéries le transforment.' },
+  coal: { name: 'Charbon', price: 5, desc: 'Brûlé dans les centrales thermiques, indispensable à l’acier.' },
+  copper: { name: 'Cuivre', price: 11, desc: 'Il faut du cuivre partout où passe un courant.' },
+  oil: { name: 'Pétrole', price: 12, desc: 'Puits et plateformes. Se vend brut, vaut bien plus une fois raffiné.' },
+  gas: { name: 'Gaz naturel', price: 7, desc: 'Remplace le gaz que la ville achète chaque jour.' },
+  gold: { name: 'Or', price: 60, desc: 'Rare. En réserve, il rassure les prêteurs.' },
+  cobalt: { name: 'Cobalt', price: 28, desc: 'Batteries et électronique : tout le monde en veut.' },
+  uranium: { name: 'Uranium', price: 40, desc: 'Nécessaire aux ogives. Ses acheteurs posent peu de questions.' },
+  goods: { name: 'Marchandises', price: 14, desc: 'Sorties des ateliers, vendues dans vos commerces ou exportées.' },
+  steel: { name: 'Acier', price: 28, desc: 'Fer et charbon. La base des véhicules et des armes.' },
+  fuel: { name: 'Carburant', price: 25, desc: 'Pétrole raffiné. Vos automobilistes en achètent tous les jours.' },
+  chips: { name: 'Électronique', price: 66, desc: 'Cuivre, cobalt et un peu d’or.' },
+  cars: { name: 'Véhicules', price: 112, desc: 'Acier, électronique et marchandises.' },
+  weapons: { name: 'Armes', price: 140, desc: 'Équipent vos troupes à moindre prix, ou partent chez les autres.' },
 } as const;
 export type Resource = keyof typeof RESOURCES;
 export const RESOURCE_KEYS = Object.keys(RESOURCES) as Resource[];
 export type Stock = Record<Resource, number>;
-export const emptyStock = (v = 0): Stock => ({ food: v, wood: v, stone: v, ore: v, goods: v });
+export const emptyStock = (v = 0): Stock => Object.fromEntries(RESOURCE_KEYS.map((k) => [k, v])) as Stock;
 /** Storage without any warehouse, and what each warehouse adds. */
 export const STORAGE = 400;
 export const STORAGE_DEPOT = 900;
@@ -197,6 +209,33 @@ export const MODES: Partial<Record<BType, Mode[]>> = {
       pollution: 1.4,
       mood: -0.05,
     },
+  ],
+  arms: [
+    { name: 'Pour nos troupes', desc: 'Construit et abrite les véhicules de la ville.' },
+    {
+      name: 'Pour la vente',
+      desc: 'Transforme acier et électronique en armes. L’argent rentre, les pacifistes sortent.',
+      cost: 1.2,
+      mood: -0.05,
+    },
+  ],
+  refinery: [
+    { name: 'Raffinage normal', desc: 'La torche brûle nuit et jour.' },
+    {
+      name: 'Dépollution renforcée',
+      desc: 'Trois fois moins de fumée, un peu moins de rendement.',
+      effect: 0.9,
+      pollution: 0.35,
+      cost: 1.35,
+    },
+  ],
+  steelworks: [
+    { name: 'Hauts-fourneaux', desc: 'La méthode de toujours.' },
+    { name: 'Fours électriques', desc: 'Bien moins de fumée, coûte plus.', pollution: 0.4, cost: 1.5 },
+  ],
+  rig: [
+    { name: 'Exploitation prudente', desc: 'Contrôles chaque semaine.' },
+    { name: 'Débit maximal', desc: '35 % en plus. Une marée noire n’arrive qu’aux autres.', effect: 1.35, mood: -0.03 },
   ],
   dump: [
     { name: 'Collecte simple', desc: 'On ramasse et on stocke.' },
