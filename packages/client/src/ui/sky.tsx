@@ -17,6 +17,7 @@ import type { ComponentChildren } from 'preact';
 import { S, setLayer, setPanel } from '../state.ts';
 import type { View } from '../view/view.ts';
 import { Bar, eur, nf, plural, Sec, Sheet } from './bits.tsx';
+import { Lines } from './plan.tsx';
 
 type Ico = typeof I.X;
 export const SKY: Record<Weather, Ico> = {
@@ -34,6 +35,7 @@ export const SKY: Record<Weather, Ico> = {
 };
 const LINE_ICON: Record<LineKind, Ico> = {
   bus: I.Bus,
+  tram: I.TramFront,
   train: I.TrainFront,
   freight: I.Container,
   ferry: I.Ship,
@@ -153,13 +155,18 @@ export function Environment({ c, tabs }: { c: CityDTO; tabs: ComponentChildren }
 
 const place = (l: LineDTO) =>
   l.k === 'bus'
-    ? 'Ligne urbaine'
+    ? 'Tournée du dépôt'
     : `${S.cities[l.a]?.name} ↔ ${l.b >= 0 ? S.cities[l.b]?.name : l.k === 'cargo' ? 'haute mer' : 'reste du pays'}`;
 export function Transport({ c, view }: { c: CityDTO; view: View }) {
-  const mine = S.lines.filter((l) => l.a === c.id || l.b === c.id),
+  // Drawn lines have a section of their own.
+  const mine = S.lines.filter((l) => !l.route && (l.a === c.id || l.b === c.id)),
     kinds = (Object.keys(LINE_KINDS) as LineKind[]).filter((k) => mine.some((l) => l.k === k)),
-    riders = mine.reduce((n, l) => n + (l.k === 'freight' || l.k === 'cargo' ? 0 : l.load), 0),
-    cash = mine.reduce((n, l) => n + l.cash * (l.b >= 0 && l.a !== l.b ? 0.5 : 1), 0);
+    riders =
+      mine.reduce((n, l) => n + (l.k === 'freight' || l.k === 'cargo' ? 0 : l.load), 0) +
+      c.routes.reduce((n, r) => n + r.riders.reduce((a, b) => a + b, 0), 0),
+    cash =
+      mine.reduce((n, l) => n + l.cash * (l.b >= 0 && l.a !== l.b ? 0.5 : 1), 0) +
+      c.routes.reduce((n, r) => n + r.cash, 0);
   let motorway = 0,
     rail = 0;
   for (let i = 0; i < S.road.length; i++)
@@ -184,7 +191,8 @@ export function Transport({ c, view }: { c: CityDTO; view: View }) {
           {eur(cash)} de recettes.
         </p>
       </Sec>
-      {!mine.length && (
+      <Lines c={c} view={view} />
+      {!mine.length && !c.routes.length && (
         <Sec t="Aucune ligne">
           <p>
             Construisez un dépôt de bus pour les trajets en ville. Pour le train, posez une gare puis des rails jusqu’à

@@ -22,6 +22,8 @@ import {
   RAZE,
   RAZE_KEYS,
   type Raze,
+  ROUTES,
+  type RouteKind,
   TICKS_PER_DAY,
   WEATHERS,
 } from '@mandat/shared';
@@ -40,6 +42,7 @@ import {
   setLayer,
   setPanel,
   setTool,
+  startRoute,
   type Tool,
   useS,
 } from '../state.ts';
@@ -50,6 +53,7 @@ import { Command } from './command.tsx';
 import { Glory, points } from './crafts.tsx';
 import { Login } from './lobby.tsx';
 import { Info, Layers, NewsList, net, Panels } from './panels.tsx';
+import { Drawing } from './plan.tsx';
 import { LapseBar } from './power.tsx';
 import { SceneDialog, sceneOpen, Tracker } from './quest.tsx';
 import { SKY } from './sky.tsx';
@@ -129,7 +133,8 @@ interface Cat {
   id: string;
   name: string;
   icon: Ico;
-  tools: { t: Tool; name: string; icon: Ico; cost: string; desc: string }[];
+  /** `kind`: bus or tram, for the tool that draws lines. */
+  tools: { t: Tool; name: string; icon: Ico; cost: string; desc: string; kind?: RouteKind }[];
 }
 const NET_ICON: Record<Net, Ico> = { power: I.Zap, water: I.Droplets, gas: I.Flame },
   NET_DESC: Record<Net, string> = {
@@ -206,6 +211,22 @@ const CATS: Cat[] = [
         icon: I.TrainTrack,
         cost: `${COST.rail} €`,
         desc: 'Double voie. Reliez une gare à celle d’une autre ville, ou au bord de la carte. Croise les rues par un passage à niveau.',
+      },
+      {
+        t: { k: 'route' },
+        kind: 'bus',
+        name: 'Ligne de bus',
+        icon: I.Bus,
+        cost: `${ROUTES.bus.stop} € l’arrêt`,
+        desc: 'Posez les arrêts un par un dans les rues. Il faut un dépôt de bus.',
+      },
+      {
+        t: { k: 'route' },
+        kind: 'tram',
+        name: 'Tramway',
+        icon: I.TramFront,
+        cost: `${ROUTES.tram.cell} € la case`,
+        desc: 'Trois fois plus de places qu’un bus, et ses propres rails dans la rue.',
       },
     ],
   },
@@ -608,10 +629,12 @@ function Build() {
     god = isGod(),
     cats = god ? [MIRACLES, ...CATS] : CATS,
     c = cats.find((x) => x.id === cat),
-    cur = c?.tools.find((t) => same(S.tool, t.t));
+    mark = (t: Cat['tools'][number]) => same(S.tool, t.t) && (!t.kind || t.kind === S.route.k),
+    cur = c?.tools.find(mark);
   if ((!myCity() && !god) || S.command) return null;
   return (
     <div class="build">
+      <Drawing />
       {c && (
         <div class="tools">
           <div class="head">
@@ -657,15 +680,16 @@ function Build() {
               <button
                 type="button"
                 key={t.name}
-                class={same(S.tool, t.t) ? 'on' : ''}
-                aria-pressed={same(S.tool, t.t)}
+                class={mark(t) ? 'on' : ''}
+                aria-pressed={mark(t)}
                 onClick={() => {
                   // A locked building leads to the craft that opens it.
                   const n = t.t.k === 'build' && locked(t.t) ? NEEDS[t.t.type as BType] : undefined;
                   if (n) {
                     S.craft = n[0];
                     setPanel('crafts');
-                  } else setTool(same(S.tool, t.t) ? null : t.t);
+                  } else if (t.kind && !mark(t)) startRoute(t.kind);
+                  else setTool(mark(t) ? null : t.t);
                 }}
               >
                 {locked(t.t) ? <I.Lock size={22} /> : <t.icon size={22} />}

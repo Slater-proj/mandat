@@ -1,6 +1,6 @@
 /** State received from the server plus UI state. The client never invents a game rule: it displays and asks. */
 
-import type { SagaDTO, TwinDTO } from '@mandat/shared';
+import type { CounselDTO, RouteDTO, RouteKind, SagaDTO, TwinDTO } from '@mandat/shared';
 import {
   type AgentDTO,
   type Brush,
@@ -80,6 +80,8 @@ export type Tool =
   | { k: 'wall' }
   | { k: 'rail' }
   | { k: 'minefield' }
+  | { k: 'route' }
+  | { k: 'quarterPaint'; id: number }
   | { k: 'rally' }
   | { k: 'strike' }
   | { k: 'nuke' }
@@ -115,9 +117,18 @@ export const S = {
   burn: u8(),
   /** Radioactive dust on the ground, 0 to 250. */
   fallout: u8(),
+  /** District of each cell, 0 for none. */
+  quarter: u8(),
   saga: { era: 'dawn', since: 0, log: [], dim: 0, lost: [], firsts: {}, salvos: [] } as SagaDTO,
   rail: u8(),
   net: u8(),
+  /** Bus or tram line being drawn, stop after stop. `id`: existing line being changed. */
+  route: { k: 'bus' as RouteKind, id: 0, stops: [] as number[] },
+  /** Last district painted, and what colours the map on behalf of an open panel. */
+  painted: 0,
+  tint: '' as '' | 'routes' | 'quarters',
+  /** Answer of the adviser. */
+  counsel: null as CounselDTO | 'wait' | null,
   lines: [] as LineDTO[],
   wild: { heat: [], herds: [], crews: [], wrecks: [], ruins: [], flood: 0, dry: 0, snow: 0 } as WildDTO,
   options: {} as Options,
@@ -316,6 +327,8 @@ function open() {
       S.error = e.reason;
     }
     S.status = 'offline';
+    // The answer will never come through a new connection.
+    if (S.counsel === 'wait' || S.counsel?.wait) S.counsel = null;
     if (cred && was !== 'offline') {
       if (was === 'login' && retry > 2) {
         S.error = 'Serveur injoignable';
@@ -385,6 +398,7 @@ function receive(m: ServerMsg) {
       S.flora = bin(m.map.flora);
       S.burn = bin(m.map.burn);
       S.fallout = bin(m.map.fallout);
+      S.quarter = bin(m.map.quarter);
       S.saga = m.saga;
       S.rail = bin(m.map.rail);
       S.net = bin(m.map.net);
@@ -440,6 +454,7 @@ function receive(m: ServerMsg) {
         S.rail[c] = m.cells[i + 9];
         S.net[c] = m.cells[i + 10];
         S.fallout[c] = m.cells[i + 11];
+        S.quarter[c] = m.cells[i + 12];
       }
       for (const id of m.rm) {
         const b = S.buildings.get(id);
@@ -521,6 +536,9 @@ function receive(m: ServerMsg) {
     case 'twin':
       if (S.twin) S.twin = { ...S.twin, r: m.r };
       break;
+    case 'counsel':
+      S.counsel = m.r;
+      break;
     case 'ticket':
       ticket?.(m.key);
       ticket = null;
@@ -601,6 +619,16 @@ export function select(ids: Iterable<number>, add = false) {
   for (const i of ids) S.sel.add(i);
   S.verb = '';
   notify();
+}
+/** Colours the map for a panel: lines or districts. */
+export function tint(k: typeof S.tint) {
+  S.tint = k;
+  fire('tool');
+}
+/** Takes the pencil to draw a line, new or existing. */
+export function startRoute(k: RouteKind, r?: RouteDTO) {
+  S.route = { k, id: r?.id ?? 0, stops: r ? [...r.stops] : [] };
+  setTool({ k: 'route' });
 }
 export function setTool(t: Tool | null) {
   S.tool = t;

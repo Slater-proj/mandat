@@ -19,7 +19,10 @@ import {
   MAP,
   MAX_BRUSH,
   MAX_GROUP,
+  MAX_STOPS,
   NETS,
+  QUARTER_HUES,
+  ROUTE_HUES,
   RULE_REST,
   SUBMARINE,
   type TripDTO,
@@ -66,6 +69,7 @@ import {
 } from './look.ts';
 import { bike, blades, bus, car, Kit, model, moto, variants, walker } from './models.ts';
 import { anchor, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
+import { cellsOf, kerb, type Sketch, sketch } from './routing.ts';
 import { facing, Traffic } from './traffic.ts';
 import { vacant } from './vacant.ts';
 
@@ -89,6 +93,9 @@ const tint = (t: Tool) =>
       : t.k === 'brush'
         ? [150, 205, 120]
         : [255, 201, 51];
+const rgb = (l: readonly string[]) => l.map((c) => [1, 3, 5].map((k) => Number.parseInt(c.slice(k, k + 2), 16))),
+  HUES = rgb(QUARTER_HUES),
+  LINE_HUES = rgb(ROUTE_HUES);
 /** Rough price of a tool on one cell, for the label next to it. The server does the real accounts. */
 function quote(t: Tool, i: number): number {
   const sea = S.h[i] < WATER;
@@ -1484,7 +1491,8 @@ export class View {
       god = isGod(),
       me = S.me && S.me.city >= 0 ? S.me.city + 1 : -1,
       L = S.layer,
-      terr = S.layerId === 'territory';
+      terr = S.layerId === 'territory',
+      towns = t?.k === 'quarterPaint' || S.tint === 'quarters';
     d.fill(0);
     const fit = this.advice(t);
     const set = (i: number, r: number, g: number, b: number, a: number) => {
@@ -1525,6 +1533,13 @@ export class View {
         const c = TC[(S.owner[i] - 1) % 4];
         set(i, c[0], c[1], c[2], 105);
       }
+      if (towns && S.quarter[i] && S.owner[i]) {
+        const c = HUES[(S.quarter[i] - 1) % HUES.length],
+          // A darker edge draws the border.
+          edge = [1, -1, MAP, -MAP].some((d) => S.quarter[i + d] !== S.quarter[i] || S.owner[i + d] !== S.owner[i]);
+        set(i, c[0], c[1], c[2], edge ? 215 : 105);
+        continue;
+      }
       if (fit?.[i] === 2) {
         const c = t!.k === 'zone' ? tint(t!) : [96, 214, 130];
         set(i, c[0], c[1], c[2], t!.k === 'zone' ? 70 : 105);
@@ -1535,6 +1550,15 @@ export class View {
         set(i, c[0], c[1], c[2], 150);
       } else if (t && !god && S.owner[i] !== me) set(i, 20, 30, 50, S.owner[i] ? 130 : 70);
     }
+    if (t?.k === 'route') this.drawRoute(set);
+    else if (S.tint === 'routes')
+      for (const c of S.cities)
+        for (const r of c.routes) {
+          const l = S.lines.find((q) => q.route === r.id),
+            h = LINE_HUES[r.hue % LINE_HUES.length];
+          if (l) for (const i of cellsOf(l.p)) set(i, h[0], h[1], h[2], l.on ? 235 : 120);
+          for (const i of r.stops) set(i, 255, 255, 255, 250);
+        }
     if (t) for (const i of myCity()?.mine?.mines ?? []) set(i, 226, 60, 50, 230);
     const at = this.pinned >= 0 ? this.pinned : this.hover;
     let tip: Tip | null = null;
@@ -1573,7 +1597,7 @@ export class View {
       };
     } else {
       this.haunt('', 0, null);
-      if (t && at >= 0) {
+      if (t && t.k !== 'route' && at >= 0) {
         const from = this.drag ? idx(this.drag.x, this.drag.y) : at,
           list = this.cells(t, from, at);
         let price = 0,
@@ -1595,7 +1619,10 @@ export class View {
         if (this.drag && list.length > 1) {
           const w = Math.abs(cx(at) - cx(from)) + 1,
             h = Math.abs(cy(at) - cy(from)) + 1,
-            size = t.k === 'zone' || t.k === 'annex' || t.k === 'bulldoze' ? `${w} × ${h}` : `${list.length} cases`;
+            size =
+              t.k === 'zone' || t.k === 'annex' || t.k === 'quarterPaint' || t.k === 'bulldoze'
+                ? `${w} × ${h}`
+                : `${list.length} cases`;
           tip = {
             at,
             n: 1,
@@ -1609,9 +1636,23 @@ export class View {
     if (at >= 0) this.mesh.uPen.value.set(cx(at) + 0.5, cy(at) + 0.5, t ? 1 : 0, t?.k === 'build' ? 18 : 13);
     else this.mesh.uPen.value.z = t && !xray ? 0.6 : 0;
     this.advise(tip);
-    this.over.visible = !!t || !!S.layerId;
+    this.over.visible = !!t || !!S.layerId || !!S.tint;
     this.oTex.needsUpdate = true;
   }
+  /** The line in progress: streets it takes, stops, and everything within walking distance. */
+  private drawRoute(set: (i: number, r: number, g: number, b: number, a: number) => void) {
+    const R = S.route,
+      at = this.hover >= 0 ? kerb(this.hover) : -1,
+      key = `${R.k}${R.id}:${R.stops.join()}:${this.stamp}`;
+    if (this.plan.key !== key) this.plan = { key, s: sketch(R.k, R.stops, R.id) };
+    const s = this.plan.s!,
+      h = LINE_HUES[(R.id ? (myCity()?.routes.find((q) => q.id === R.id)?.hue ?? 0) : 0) % LINE_HUES.length];
+    for (const i of s.near) set(i, h[0], h[1], h[2], S.at[i] ? 125 : 45);
+    for (const i of s.path) set(i, h[0], h[1], h[2], 235);
+    for (const i of R.stops) set(i, 255, 255, 255, 255);
+    if (at >= 0) set(at, 120, 235, 150, 250);
+  }
+  private plan: { key: string; s: Sketch | null } = { key: '', s: null };
   /** Good places for this tool, computed again only when the map or the tool changes. */
   private advice(t: Tool | null): Uint8Array | null {
     if (!t || S.layerId || (t.k !== 'build' && !(t.k === 'zone' && t.zone))) return null;
@@ -1687,6 +1728,8 @@ export class View {
         return false;
       case 'annex':
         return own && !god;
+      case 'quarterPaint':
+        return !own || S.h[i] < WATER;
       case 'net':
         return S.owner[i] > 0 && !own;
       case 'road':
@@ -1712,7 +1755,7 @@ export class View {
       x1 = cx(b),
       y1 = cy(b),
       r: number[] = [];
-    if (t.k === 'rally' || t.k === 'strike' || t.k === 'nuke' || t.k === 'power') return [b];
+    if (t.k === 'route' || t.k === 'rally' || t.k === 'strike' || t.k === 'nuke' || t.k === 'power') return [b];
     if (t.k === 'brush') {
       const n = S.edit.size;
       for (let y = -n; y <= n; y++)
@@ -1738,6 +1781,17 @@ export class View {
       return;
     }
     if (t.k === 'brush') return;
+    if (t.k === 'route') {
+      const i = kerb(b),
+        l = S.route.stops;
+      if (i < 0) toast('Posez les arrêts sur une rue', true);
+      else if (l[l.length - 1] === i) S.route.stops = l.slice(0, -1);
+      else if (l.length >= MAX_STOPS) toast(`${MAX_STOPS} arrêts au maximum`, true);
+      else S.route.stops = [...l, i];
+      this.dirty.over = true;
+      notify();
+      return;
+    }
     cmd(
       (t.k === 'net'
         ? { ...t, on: !S.edit.remove, ...r }

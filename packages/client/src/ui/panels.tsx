@@ -47,6 +47,7 @@ import { Desk, Economy, Treaties } from './desk.tsx';
 import { Face } from './face.tsx';
 import { Me } from './home.tsx';
 import { Nature, Population } from './life.tsx';
+import { Counsel, Loans, Quarters, Vision } from './plan.tsx';
 import { Chroniques, Defense, Exil, Habits, Recherche, Talk, Urbanisme } from './power.tsx';
 import { Quests } from './quest.tsx';
 import { Regime } from './regime.tsx';
@@ -118,6 +119,8 @@ function Ville({ c }: { c: CityDTO }) {
           <span>sans-abri</span>
         </div>
       </div>
+      <Vision c={c} />
+      <Counsel c={c} />
       <Sec t="Évolution">
         <div class="chips">
           {(
@@ -250,6 +253,7 @@ function Budget({ c }: { c: CityDTO }) {
         )}
         {own && dirty && <Twin of={`t:${Object.values(t).join()}`} cmd={{ k: 'tax', ...t }} />}
       </Sec>
+      <Loans c={c} />
       <Sec t="Recettes du jour">
         <table>
           <tbody>
@@ -277,7 +281,7 @@ function Budget({ c }: { c: CityDTO }) {
 }
 function Lois({ c }: { c: CityDTO }) {
   const own = !!c.mine,
-    [tab, setTab] = useState<'laws' | 'council' | 'plu' | 'tech'>('laws');
+    [tab, setTab] = useState<'laws' | 'quarters' | 'council' | 'plu' | 'tech'>('laws');
   return (
     <Sheet
       title="Décisions"
@@ -288,6 +292,7 @@ function Lois({ c }: { c: CityDTO }) {
         {(
           [
             ['laws', 'Ordonnances'],
+            ['quarters', 'Quartiers'],
             ['council', 'Conseil'],
             ['plu', 'Urbanisme'],
             ['tech', 'Recherche'],
@@ -304,7 +309,9 @@ function Lois({ c }: { c: CityDTO }) {
           </button>
         ))}
       </div>
-      {tab === 'council' ? (
+      {tab === 'quarters' ? (
+        <Quarters c={c} />
+      ) : tab === 'council' ? (
         <Council c={c} />
       ) : tab === 'plu' ? (
         <Urbanisme c={c} />

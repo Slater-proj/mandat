@@ -9,6 +9,7 @@ import {
   MAX_GROUP,
   ORDERS,
   type Order,
+  POSTURE_KEYS,
   POSTURES,
   QUEUE,
   STANCES,
@@ -251,6 +252,23 @@ export function Plan({ c, war }: { c: CityDTO; war: boolean }) {
         Le plan général vaut pour les unités sans ordre personnel.
         {war && m.stance === 'attack' && ` L’état-major a choisi : ${POSTURES[m.posture].toLowerCase()}.`}
       </p>
+      {war && m.odds.length > 0 && (
+        <details class="why" open>
+          <summary>Ce que l’état-major a imaginé</summary>
+          <p class="muted">
+            Avant de décider, il joue plusieurs jours de bataille sur sa table, une fois par plan. 100 : victoire
+            certaine, 0 : désastre. À une ou deux unités près, il garde son plan.
+          </p>
+          <ul>
+            {POSTURE_KEYS.map((k, i) => (
+              <li key={k} class={k === m.posture ? 'on' : ''}>
+                <span>{POSTURES[k]}</span>
+                <b>{m.odds[i]}</b>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <div class="row">
         <button type="button" class="btn ghost" onClick={() => setTool({ k: 'rally' })}>
           Placer le ralliement

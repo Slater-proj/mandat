@@ -1330,6 +1330,8 @@ blockquote {
     right: 8px;
     transform: none;
     max-width: none;
+    /* A long shelf scrolls inside: it never pushes the bar off the screen. */
+    grid-template-columns: minmax(0, 1fr);
     justify-items: stretch;
   }
   .cats {
@@ -3183,5 +3185,248 @@ p.twin {
 @media (max-width: 1130px) and (min-width: 761px) {
   .turn {
     bottom: 88px;
+  }
+}
+
+/* Planning: loans, districts, drawn lines, adviser. */
+.note {
+  padding: 1px 9px;
+  border-radius: 6px;
+  background: var(--ok);
+  color: #fff;
+  font-size: 0.92rem;
+}
+.note.nB {
+  background: #8a5f06;
+}
+.note.nC,
+.note.nD {
+  background: var(--low);
+}
+.why {
+  margin: 6px 0 10px;
+}
+.why summary {
+  cursor: pointer;
+  font-size: 0.9rem;
+  color: var(--soft);
+}
+.why ul {
+  list-style: none;
+  padding: 6px 0 0;
+}
+.why li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+  font-size: 0.92rem;
+}
+.why li.on {
+  font-weight: 650;
+}
+.why b {
+  font-variant-numeric: tabular-nums;
+}
+.offers {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.offer {
+  border-radius: 10px;
+  background: var(--wash);
+}
+.offer > button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+}
+.offer > button:disabled {
+  opacity: 0.72;
+}
+.offer small {
+  display: block;
+  color: var(--soft);
+}
+.offer em {
+  font-style: normal;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.offer > div {
+  display: grid;
+  gap: 10px;
+  padding: 2px 12px 12px;
+}
+.offer fieldset {
+  border: 0;
+  padding: 0;
+}
+.inline {
+  display: flex;
+  gap: 8px;
+}
+.inline input {
+  flex: 1;
+  min-width: 0;
+}
+.quarter h3 {
+  justify-content: flex-start;
+  gap: 8px;
+}
+.quarter h3::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--hue);
+}
+.quarter h3 small {
+  margin-left: auto;
+  font-weight: 500;
+  color: var(--soft);
+}
+.mini {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px 16px;
+  margin-bottom: 12px;
+}
+.quarter .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.quarter .row .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  white-space: nowrap;
+}
+.route {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.route h4 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 1rem;
+}
+.route h4 svg {
+  padding: 3px;
+  box-sizing: content-box;
+  border-radius: 6px;
+  background: var(--hue);
+  color: #fff;
+}
+.route h4 small {
+  margin-left: auto;
+  font-weight: 500;
+  color: var(--soft);
+}
+.route h4 small.bad {
+  color: var(--low);
+}
+.route .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.stops {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  min-height: 52px;
+  margin: 6px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.stops li {
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  font-size: 0.78rem;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.stops i {
+  width: min(22px, 100%);
+  border-radius: 4px 4px 0 0;
+  background: var(--hue);
+}
+.route .step {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--wash);
+}
+.route .step:disabled {
+  opacity: 0.4;
+}
+.drawing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  padding: 9px 12px !important;
+}
+.drawing p {
+  flex: 1 1 240px;
+  max-width: 460px;
+}
+.drawing fieldset {
+  border: 0;
+  padding: 0;
+}
+.counsel > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.counsel > div small {
+  display: block;
+  color: var(--soft);
+}
+.counsel > small {
+  display: block;
+  margin: 8px 0;
+}
+.vision {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--wash);
+}
+.vision p {
+  font-size: 1.06rem;
+  font-weight: 600;
+}
+.vision footer {
+  margin-top: 4px;
+  font-size: 0.88rem;
+  color: var(--soft);
+}
+@media (max-width: 760px) {
+  .drawing p {
+    flex-basis: 100%;
+  }
+  .drawing .btn {
+    flex: 1;
+    padding: 10px 12px;
   }
 }
