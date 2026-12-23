@@ -10,6 +10,7 @@
 | Vol spatial | `npm test` | booster et vaisseau se déplacent sans saut et se posent où il faut |
 | Général PNJ | `npm run manoeuvres` | gain de la tactique apprise sur des cartes inconnues |
 | Économie et ciel | `npm test` | gisements, chaînes de production, contrats, ultimatums, cinq catastrophes et leurs mesures, ville qui couvre la carte |
+| Temps et parties | `npm test` | ciel en temps réel, reprise à l'identique, plusieurs parties côte à côte, observateur sans mandat |
 | Terrassement | `npm test` | routes plates en travers, plateformes, ponts, nature intacte au loin |
 | Apprentissage | `npm run entrainer -- --eval 901 --mode vivant` | gain du réseau (comparer à `sans` et `fige`) |
 | Équilibrage | `npm run sim -- --years 8 --every 2 --seed 7 --news` | le monde reste vivant et crédible |

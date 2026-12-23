@@ -30,6 +30,7 @@ import { forge } from './atom.ts';
 import { gust } from './city.ts';
 import { annex, apply, siteIssue } from './commands.ts';
 import { lockOf, priceHere, study } from './crafts.ts';
+import { RAID, raid } from './crime.ts';
 import { rel } from './crises.ts';
 import { maintain } from './evolve.ts';
 import { cellsOf, type Deposit } from './minerals.ts';
@@ -60,7 +61,9 @@ const STEEP: Record<string, number> = {
   martial: 60,
 };
 const CALM = 0.85,
-  LARGE = 8500;
+  LARGE = 8500,
+  /** Crime or mafia, out of a hundred, that no mayor can look away from. */
+  ALARM = 42;
 const has = (w: World, c: City, t: BType) => w.of(c.id, t).length;
 
 /**
@@ -142,7 +145,8 @@ export function govern(w: World, c: City, plan: Plan) {
         'prison',
         P > 260 ? 0.7 + (c.prisoners + c.crime) / 60 + c.gangs.reduce((n, g) => n + g.members.length, 0) / 16 : 0,
       ],
-      ['univ', P > 260 ? 1.3 + P / 1500 : 0],
+      // Research drives everything else: it comes before the next stadium.
+      ['univ', P > 260 ? 1.7 + P / 800 : 0],
       ['stadium', P > 240 ? 0.6 + P / 1400 : 0],
       ['port', P > 200 ? 1 + P / 500 : 0],
       ['airport', P > 480 ? 0.9 + P / 800 : 0],
@@ -204,6 +208,7 @@ export function govern(w: World, c: City, plan: Plan) {
       }
     }
   if (r.chance(0.08)) tuneBuildings(w, c, p);
+  if (Math.max(c.crime, c.mafia.power) > ALARM) cleanup(w, c, p);
   if (!c.player && r.chance(0.35)) maintain(w, c, saving || plan.reserve);
   if (r.chance(0.2)) railway(w, c, plan.reserve);
   if (P > 520 && c.money > 9000 + plan.reserve && r.chance(0.06)) motorway(w, c);
@@ -328,13 +333,21 @@ export function govern(w: World, c: City, plan: Plan) {
     }
   }
 }
+/** A town slipping into the hands of gangs: its police comes before savings, then the raid. Who takes bribes looks away. */
+function cleanup(w: World, c: City, p: Persona) {
+  if (p.honest < -40 && c.crime < 60) return;
+  for (const b of w.of(c.id, 'police')) if (!b.fund) apply(w, c, { k: 'tune', id: b.id, mode: b.mode, fund: 1 });
+  if (c.mafia.pact || c.money < RAID + 600 || (c.cool.raid ?? 0) > w.day || !w.of(c.id, 'police').length) return;
+  c.cool.raid = w.day + 14;
+  raid(w, c);
+}
 /** Runs public buildings according to convictions and to the state of the treasury. */
 function tuneBuildings(w: World, c: City, p: Persona) {
   const l = [...w.buildings.values()].filter((b) => b.city === c.id && !b.dead && isTunable(b.type));
   if (!l.length) return;
-  const b = w.rng.pick(l),
-    fund = c.money < 2000 ? 0 : c.money > 40000 && p.social > 10 ? 2 : 1;
-  let mode = b.mode;
+  const b = w.rng.pick(l);
+  let fund: 0 | 1 | 2 = c.money < 2000 ? 0 : c.money > 40000 && p.social > 10 ? 2 : 1,
+    mode = b.mode;
   if (b.type === 'police') mode = p.security > 40 ? 2 : p.liberty > 20 ? 1 : 0;
   else if (b.type === 'coal') mode = p.eco > 20 && c.money > 15000 ? 2 : 0;
   else if (b.type === 'clinic')
@@ -344,6 +357,7 @@ function tuneBuildings(w: World, c: City, p: Persona) {
   else if (b.type === 'lumber') mode = p.eco > 45 ? 2 : 0;
   else if (b.type === 'gasworks' || b.type === 'sewer') mode = c.money > 12000 && p.skill > 60 ? 1 : 0;
   else if (b.type === 'univ') mode = p.tradition < 0 ? 1 : 0;
+  if (b.type === 'police' && c.crime > ALARM * 0.7) fund ||= 1;
   if (mode !== b.mode || fund !== b.fund) apply(w, c, { k: 'tune', id: b.id, mode, fund });
 }
 const net = (c: City) =>

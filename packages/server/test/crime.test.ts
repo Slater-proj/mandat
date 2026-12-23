@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createWorld } from '../src/sim/engine.ts';
 import { run, withPlayer, YEAR } from './helpers.ts';
 
 describe('criminalité', () => {
@@ -14,4 +15,23 @@ describe('criminalité', () => {
     for (const c of w.cities)
       for (const g of c.gangs) for (const id of g.members) expect(w.agents.get(id)?.gang).toBe(g.id);
   });
+  it('un maire ordinateur ne laisse pas la mafia prendre sa ville, même sans le sou', () => {
+    const w = createWorld(42);
+    run(w, 25);
+    const c = w.cities[1];
+    for (const b of w.of(c.id, 'police')) b.fund = 0;
+    expect(w.of(c.id, 'police').length).toBeGreaterThan(0);
+    c.persona.honest = 40;
+    let raids = 0;
+    for (let d = 0; d < 20; d++) {
+      c.crime = Math.max(c.crime, 70);
+      c.mafia.power = Math.max(c.mafia.power, 60);
+      if (d > 8) c.money = Math.max(c.money, 9000);
+      run(w, 1);
+      if ((c.cool.raid ?? 0) > w.day) raids++;
+      // Broke at first: the police gets its budget back all the same.
+      if (d === 8) expect(w.of(c.id, 'police').every((b) => b.fund > 0)).toBe(true);
+    }
+    expect(raids).toBeGreaterThan(0);
+  }, 60000);
 });

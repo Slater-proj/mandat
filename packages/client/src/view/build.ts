@@ -84,6 +84,34 @@ export class Raw {
   rng(a: number, b: number) {
     return a + (b - a) * this.r();
   }
+  /** Largest wall that looks away from the street among what was drawn since `from`: things hang on it, not in the air. */
+  back(from: number) {
+    let best: { x0: number; x1: number; y0: number; y1: number; z: number } | null = null,
+      top = 0.02;
+    for (let i = from; i < this.p.length; i += 9) {
+      const nz = this.n[i] * this.sn + this.n[i + 2] * this.cs;
+      if (nz > -0.95) continue;
+      const w = { x0: 9, x1: -9, y0: 9, y1: -9, z: 0 };
+      for (let j = i; j < i + 9; j += 3) {
+        const dx = this.p[j] - this.ox,
+          dz = this.p[j + 2] - this.oz,
+          x = dx * this.cs - dz * this.sn,
+          y = this.p[j + 1] - this.oy;
+        w.x0 = Math.min(w.x0, x);
+        w.x1 = Math.max(w.x1, x);
+        w.y0 = Math.min(w.y0, y);
+        w.y1 = Math.max(w.y1, y);
+        w.z = dx * this.sn + dz * this.cs;
+      }
+      // Each triangle of a wall spans it from corner to corner.
+      const area = (w.x1 - w.x0) * (w.y1 - Math.max(0, w.y0));
+      if (area > top) {
+        top = area;
+        best = w;
+      }
+    }
+    return best;
+  }
   /** Facet with 3 or 4 vertices, counter-clockwise when seen from outside. */
   face(v: number[][], c: C, glow = 0, uv?: number[][], kind = 0) {
     const [a, b, d] = v,
@@ -1038,7 +1066,7 @@ export function scaffold(k: Raw, b: BuildingDTO) {
   k.box(k.rng(-0.3, 0.3), 0.02, 0.44, 0.12, 0.06, 0.08, '#b5563f');
 }
 /** What life adds to a building: air conditioners, a pool behind a villa, ivy on the walls of a ruin. */
-export function dress(k: Raw, b: BuildingDTO, ac: boolean) {
+export function dress(k: Raw, b: BuildingDTO, ac: boolean, from = k.p.length) {
   if (b.st === 2) {
     const n = Math.round(b.w / 9);
     for (let i = 0; i < n; i++) {
@@ -1062,11 +1090,21 @@ export function dress(k: Raw, b: BuildingDTO, ac: boolean) {
     }
     return;
   }
-  if (ac && b.type !== 'ind')
+  const wall = ac && b.type !== 'ind' ? k.back(from) : null;
+  if (wall && wall.x1 - wall.x0 > 0.2)
     for (let i = 0; i < b.lv + 1; i++) {
-      const x = k.rng(-0.24, 0.24),
-        y = 0.18 + i * 0.27;
-      k.box(x, y, -0.4, 0.075, 0.05, 0.04, '#eef1f2').box(x, y + 0.008, -0.422, 0.034, 0.034, 0.004, '#59636a');
+      const x = k.rng(wall.x0 + 0.06, wall.x1 - 0.06),
+        y = Math.max(0.1, wall.y0) + 0.06 + i * 0.27;
+      if (y > wall.y1 - 0.1) break;
+      k.box(x, y, wall.z - 0.02, 0.075, 0.05, 0.04, '#eef1f2').box(
+        x,
+        y + 0.008,
+        wall.z - 0.042,
+        0.034,
+        0.034,
+        0.004,
+        '#59636a',
+      );
     }
   if (b.type === 'res' && b.lv === 1 && b.q === 3) {
     k.box(0.27, 0.021, -0.38, 0.26, 0.012, 0.15, '#e4ddcc').box(0.27, 0.03, -0.38, 0.22, 0.006, 0.11, '#49b6d6', {

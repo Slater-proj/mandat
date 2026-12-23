@@ -73,7 +73,8 @@ try {
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
   const errors = [],
-    shot = (p, n) => p.screenshot({ path: `${out}/${n}.png` });
+    // Without a graphics card, a busy machine may need a long while for the next frame.
+    shot = (p, n) => p.screenshot({ path: `${out}/${n}.png`, timeout: 90000 });
   const visit = async (o) => {
     const c = await browser.newContext(o);
     if (!process.argv.includes('--beau'))

@@ -71,6 +71,20 @@ describe('partie à plusieurs', () => {
     a.close();
     b.close();
   });
+  it('un observateur n’a ni mandat ni objectif, et sa ville continue sans lui', async () => {
+    const a = await join('Alix');
+    await a.say({ t: 'mode', v: 'mayor' }, 'welcome');
+    const city = a.last('welcome')!.me.city;
+    expect(city).toBeGreaterThanOrEqual(0);
+    await a.say({ t: 'mode', v: 'watch' }, 'welcome');
+    const me = a.last('welcome')!.me;
+    expect(me).toMatchObject({ mode: 'watch', city: -1, seat: city, quest: null });
+    // The office is kept warm by the deputy: it can be taken back.
+    expect(game.world.cities[city].player).toBeTruthy();
+    await a.say({ t: 'mode', v: 'mayor' }, 'welcome');
+    expect(a.last('welcome')!.me.city).toBe(city);
+    a.close();
+  });
   it('chacun lit la gazette, et le serveur dit ce qu’il comprend d’une phrase', async () => {
     const f = await join('Dominique', 'watch');
     await f.say({ t: 'paper', city: 0 }, 'paper');
@@ -200,4 +214,30 @@ describe('partie à plusieurs', () => {
     r.set({ motd: 'Bienvenue' });
     expect(new Registry(f).data.motd).toBe('Bienvenue');
   });
+  it('plusieurs parties dorment sur le disque, une seule tourne, chacun revient avec son laissez-passer', async () => {
+    const a = await join('Alix'),
+      first = game.world;
+    await a.say({ t: 'games', act: 'list' }, 'games');
+    expect(a.last('games')!.l).toHaveLength(1);
+    await a.say({ t: 'games', act: 'new', name: 'Petite île', side: 120, seed: 5 }, 'move');
+    expect(game.world).not.toBe(first);
+    expect(game.world.side).toBe(120);
+    const b = new Fake();
+    game.connect(b as never, '127.0.0.1');
+    await b.say({ t: 'resume', pass: a.last('move')!.pass }, 'welcome');
+    await b.say({ t: 'games', act: 'list' }, 'games');
+    const l = b.last('games')!.l;
+    expect(l).toHaveLength(2);
+    const old = l.find((g) => g.name !== 'Petite île')!;
+    // A pass works once.
+    const thief = new Fake();
+    game.connect(thief as never, '127.0.0.1');
+    await expect(thief.say({ t: 'resume', pass: a.last('move')!.pass }, 'error')).rejects.toThrow();
+    expect(thief.closed).toContain('Reconnectez');
+    expect(thief.last('welcome')).toBeUndefined();
+    await b.say({ t: 'games', act: 'load', id: old.id }, 'move');
+    expect(game.world.side).toBe(first.side);
+    expect(game.world.day).toBe(first.day);
+    expect(game.world.players.map((p) => p.name)).toContain('Alix');
+  }, 60000);
 });

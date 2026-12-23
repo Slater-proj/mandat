@@ -105,13 +105,24 @@ Un mode en plus ; la carte et la stratégie restent le cœur du jeu, et la vue d
 - [x] Corps scannés et mouvements capturés, pied d'appui verrouillé au sol, matières photographiées
 - [x] Avertissement et rendu allégé quand la machine du joueur n'a pas de carte graphique
 
+## Version 1.2 (livrée) : un monde naturel, des villes ambitieuses
+- [x] Ciel en temps réel, mairie en temps de jeu, tout réglable. *Critère : `sky.test.ts`, deux changements de temps au plus en une heure de jeu.*
+- [x] Villes PNJ qui s'étendent, s'arment, cherchent et se disputent la région. *Critère : `war.test.ts`, `progress.test.ts`, 200 jours sur trois graines.*
+- [x] Bâtiments qui s'usent, s'agrandissent, se modernisent ; mairie dessinée par le joueur ; recherche sans fin. *Critère : `evolve.test.ts`.*
+- [x] Nuisances, quartiers aisés, modestes ou délaissés, plages fréquentées. *Critère : `nuisance.test.ts`, `quarters.test.ts`, `beach.test.ts`.*
+- [x] Routes courbes, viaducs et bretelles, voie simple ou double, boucles, gares à niveau, aucune voie sans issue
+- [x] Habitants et bêtes qui marchent au bon pas, vont quelque part, montrent leurs émotions ; chasseurs, promeneurs de chien
+- [x] Réponses selon la personne, son rôle et son caractère
+- [x] Trois niveaux de graphismes
+- [x] Quatre tailles de carte, plusieurs parties, observateur sans objectifs dont la ville continue. *Critère : `sizes.test.ts`, `server.test.ts`.*
+
 ### Reste ouvert
 - [ ] 1.1a **Mesurer sur de vraies cartes graphiques et de vrais téléphones** : seul un rendu logiciel était disponible.
 - [ ] 1.1b **Descendre de l'engin à pied** sur le chantier.
 - [x] 0.8a **Général entraîné utile** (0.9). *Critère : bat l'assaut permanent sur des cartes jamais vues (0,228 contre 0,088 en 0.9, sur 360 batailles).*
 - [ ] 0.3a **Apprentissage continu utile**. *Critère : bat le réseau figé sur 8 graines, au-delà de l'incertitude.*
 - [x] 0.3b **Grands équipements** (école, université, prison, port, bases) au même niveau de détail que la caserne ou la clinique.
-- [ ] 0.3c **Routes en diagonale et ronds-points**.
+- [ ] 0.3c **Ronds-points** (les courbes et les diagonales sont livrées en 1.2).
 
 ## Phase 2 : profondeur de la ville
 - [x] 2.1 **Son** : ambiance par zoom et par heure, météo ; coupable (les notifications restent muettes). *Critère : aucun son avant un geste du joueur.*
@@ -119,7 +130,7 @@ Un mode en plus ; la carte et la stratégie restent le cœur du jeu, et la vue d
 - [ ] 2.3 **Cimetière** (déchets livrés en 0.3, chauffage d'hiver en 0.4).
 - [x] 2.4 **Quartiers nommés** avec statistiques et règles locales. *Critère : une règle limitée à un quartier n'agit que là.*
 - [x] 2.5 **Emprunts et obligations**. *Critère : un prêt mal remboursé conduit à l'interdit bancaire.*
-- [ ] 2.6 **Terrain et architecture** : plages, quais, ponts dessinés, trois styles régionaux.
+- [ ] 2.6 **Terrain et architecture** : quais et trois styles régionaux (plages et viaducs livrés en 1.2).
 
 ## Phase 3 : vie des habitants
 - [x] 3.1 **Ambitions de vie** (fonder une famille, s'enrichir, gouverner, partir). *Critère : visibles dans la fiche, elles modifient les choix.*

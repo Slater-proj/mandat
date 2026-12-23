@@ -142,6 +142,18 @@ export class Ways {
     this.pavement(base);
     for (const p of stretches(this.roads, ways)) this.stretch(p, base, tar, paint, solid);
     for (const n of this.roads) this.junction(n, base, tar, paint);
+    // No scrap of grass is left between four cells of street, even where a bend passes through them.
+    for (const n of this.roads) {
+      if (n >= CELLS || cx(n) === MAP - 1 || cy(n) === MAP - 1) continue;
+      if ([1, MAP, MAP + 1].some((d) => !S.road[n + d])) continue;
+      const q = [
+        [0.7, 0.7],
+        [1.3, 0.7],
+        [1.3, 1.3],
+        [0.7, 1.3],
+      ].map(([a, b]) => this.at(cx(n) + a, cy(n) + b, -0.005));
+      tar.quad(q[0], q[1], q[2], q[3], TAR[S.road[n]]);
+    }
     base.into(this.base);
     tar.into(this.tar);
     paint.into(this.paint);

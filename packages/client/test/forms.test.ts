@@ -74,6 +74,22 @@ describe('bâtiments procéduraux', () => {
       }
     expect(seen.size).toBeGreaterThan(HALLS.length * 3);
   });
+  it('les climatiseurs sont accrochés au mur, jamais dans le vide', () => {
+    let hung = 0;
+    for (let g = 1; g < 160; g++) {
+      const k = new Raw(),
+        b = zoned(g % 2 ? 'res' : 'com', 1 + (g % 3), g % LOOK.length, g * 7919);
+      k.at(3, 1, 4, (g % 4) * (Math.PI / 2), g * 7919);
+      construct(k, b, around);
+      const n = k.p.length,
+        w = k.back(0);
+      dress(k, { ...b, q: 1 }, true, 0);
+      if (!w || k.p.length === n) continue;
+      hung++;
+      for (let i = n + 1; i < k.p.length; i += 3) expect(k.p[i] - 1).toBeLessThan(w.y1);
+    }
+    expect(hung).toBeGreaterThan(80);
+  });
   it('chaque bâtiment du menu a son icône', () => {
     for (const [t, d] of Object.entries(BUILDINGS))
       if (d.cat !== 'zone' && !['hall', 'cabin'].includes(t)) expect(BICO[t], t).toBeTruthy();

@@ -1,7 +1,7 @@
 /** Personal actions of the mayor or candidate, lawful or not. */
 import { ADULT, ANCHOR_PETITION, CAMPAIGN_DAYS, type Command } from '@mandat/shared';
 import { no, ok, type Result } from './commands.ts';
-import { scandal } from './crime.ts';
+import { RAID, raid, scandal } from './crime.ts';
 import { openDebate } from './debate.ts';
 import { impeach, newDeputy, pushOf } from './politics.ts';
 import { clamp } from './rng.ts';
@@ -125,25 +125,10 @@ export function crisisActions(
       return ok('La ville danse', cost);
     }
     case 'raid': {
-      if (c.money < 4000) return no('Il faut 4 000 €');
+      if (c.money < RAID) return no('Il faut 4 000 €');
       if (!w.of(c.id, 'police').length) return no('Il faut un commissariat');
       dn();
-      c.money -= 4000;
-      if (c.mafia.pact) {
-        c.mafia.pact = false;
-        c.dirt = clamp(c.dirt + 12);
-      }
-      const s = r.chance(0.35 + (c.cover.police ?? 0) / 220);
-      if (s) {
-        c.mafia.power *= 0.55;
-        for (const g of c.gangs) g.power *= 0.6;
-        c.boost += 5;
-        w.say(c.id, 'crime', `Opération coup de poing à ${c.name} : ${c.mafia.name} vacille`, { big: true });
-        return ok('Opération réussie', 4000);
-      }
-      c.mafia.power = clamp(c.mafia.power + 5);
-      w.say(c.id, 'crime', `Descente ratée à ${c.name}`, {});
-      return ok('Ils avaient été prévenus', 4000);
+      return raid(w, c) ? ok('Opération réussie', RAID) : ok('Ils avaient été prévenus', RAID);
     }
     case 'pact':
       if (c.mafia.pact) return no('Le pacte existe déjà');

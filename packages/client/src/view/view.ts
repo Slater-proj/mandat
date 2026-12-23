@@ -1508,6 +1508,7 @@ export class View {
           this.home.set(b.id, key);
           continue;
         }
+        const drawn = k.p.length;
         for (const [a, u, w] of construct(k, b, {
           left: joins(-1),
           right: joins(1),
@@ -1515,7 +1516,7 @@ export class View {
           green: S.cities[b.city]?.plu.green ?? 1,
         }))
           if (b.on && b.st !== 2) K.smoke.push(new T.Vector3(x + 0.5 + a * c + w * s, h + u, y + 0.5 - a * s + w * c));
-        dress(k, b, hash(b.id * 3.3) < (S.cities[b.city]?.ac ?? 0));
+        dress(k, b, hash(b.id * 3.3) < (S.cities[b.city]?.ac ?? 0), drawn);
         K.ids.push(b.id);
         K.from.push(k.p.length / 9);
         this.home.set(b.id, key);
@@ -1955,7 +1956,7 @@ export class View {
       // Zoned land wears its colour, solid while a zone waits for builders, light once it is built on.
       if (S.zone[i] && (t?.k === 'zone' || (!S.at[i] && (t || S.owner[i] === me)))) {
         const c = Z[S.zone[i]];
-        set(i, c[0], c[1], c[2], t?.k === 'zone' ? (S.at[i] ? 105 : 190) : t ? 130 : 85);
+        set(i, c[0], c[1], c[2], t?.k === 'zone' ? (S.at[i] ? 105 : 190) : t ? 130 : 26);
         continue;
       }
       if (fit?.[i] === 2) {

@@ -139,6 +139,25 @@ export function brawl(w: World, c: City) {
     { x, y, big: dead > 0 },
   );
 }
+export const RAID = 4000;
+/** Dawn raid on the mafia and the gangs. The better the police covers the town, the fewer are warned in time. */
+export function raid(w: World, c: City): boolean {
+  c.money -= RAID;
+  if (c.mafia.pact) {
+    c.mafia.pact = false;
+    c.dirt = clamp(c.dirt + 12);
+  }
+  if (!w.rng.chance(0.35 + (c.cover.police ?? 0) / 220)) {
+    c.mafia.power = clamp(c.mafia.power + 5);
+    w.say(c.id, 'crime', `Descente ratée à ${c.name}`, {});
+    return false;
+  }
+  c.mafia.power *= 0.55;
+  for (const g of c.gangs) g.power *= 0.6;
+  c.boost += 5;
+  w.say(c.id, 'crime', `Opération coup de poing à ${c.name} : ${c.mafia.name} vacille`, { big: true });
+  return true;
+}
 function mafia(w: World, c: City) {
   const m = c.mafia,
     r = w.rng,

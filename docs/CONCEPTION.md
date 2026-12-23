@@ -11,7 +11,7 @@ Trois piliers, à utiliser pour trancher tout débat de conception :
 ## Boucles de jeu
 - **Minute** : tracer, zoner, répondre à une crise, suivre quelqu'un.
 - **Séance** : équilibrer le budget, faire grandir un quartier, gagner un marché régional.
-- **Mandat (4 ans)** : tenir ses promesses, préparer l'élection.
+- **Mandat (2 ans, réglable)** : tenir ses promesses, préparer l'élection.
 - **Retour** : lire « Pendant votre absence », réparer, ou reconquérir la mairie.
 
 ## Temps
@@ -19,10 +19,12 @@ Trois piliers, à utiliser pour trancher tout débat de conception :
 |---|---|
 | 1 tick | 10 minutes de jeu |
 | 1 année | 24 jours (12 mois de 2 jours) |
-| Joueur présent, ×1 | 1 jour = 90 s, une année = 36 min, un mandat = 2 h 24 |
+| Joueur présent, ×1 | 1 jour = 90 s, une année = 36 min, un mandat (2 ans) = 1 h 12 |
 | Serveur seul | 1 jour = 2 h : **un mois réel d'absence = 15 ans, soit 3 à 4 élections** |
 
 Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait passer des siècles.
+
+**Deux horloges.** La mairie avance au rythme ci-dessus : chantiers, impôts, recherche, naissances, élections. Le ciel suit la vraie vie : jour et nuit à l'heure du serveur, averses de quelques heures, éclaircies de plusieurs jours, saison de trois jours. Accélérer la partie n'accélère que la mairie. Les grandes catastrophes échappent à cette règle, sinon on n'en verrait jamais. Tout se règle dans le groupe « Temps » des options du monde.
 
 ## Systèmes
 **Construire.** Une route neuve arrive avec câbles, eau et gaz, mais chaque réseau se pose, se coupe et se retire seul, y compris hors des routes. Zones, équipements, terrain au pinceau, annulation, plantations, achat de terres neutres ou à une ville voisine amie ou ruinée. Sans liaison au bord de la carte, personne ne vient.
@@ -93,6 +95,18 @@ Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait pas
 
 **La région.** Aucune carte ne ressemble à une autre, mais toutes obéissent aux mêmes lois : la montagne donne les sources et les métaux, la plaine les cultures et le pétrole, la mer le poisson et le commerce. Chaque animal garde son altitude. Les reliefs laissent toujours assez de plat pour quatre villes.
 
+**Bâtiments qui évoluent.** Chaque bâtiment s'use, s'entretient, s'agrandit et se modernise. Un logement ou un commerce monte de lui-même quand le quartier plaît (services, terrain, calme, air propre), et s'abîme sinon. Le maire agrandit, modernise ou répare ses équipements depuis leur fiche. La mairie se dessine : six formes, murs, toit, parvis.
+
+**Recherche sans fin.** Après l'arbre de départ, trois portes s'ouvrent à chaque découverte, dans des domaines tirés au sort. Chaque pas rend un domaine vraiment meilleur et fait avancer l'époque : façades, équipements et véhicules changent d'allure.
+
+**Nuisances.** Déchetterie, prison, aéroport, usines, casernes : chacun a son rayon de gêne, montré avant la pose. Les riverains protestent, le terrain perd sa valeur, les plus aisés partent.
+
+**Quartiers sociaux.** Le prix du terrain trie la ville : villas près de l'eau et des parcs, immeubles modestes près du bruit, cités délaissées là où la police et l'emploi manquent. Tout peut s'inverser.
+
+**Plages.** Une plage attire du monde s'il fait beau, si l'eau est propre et si rien de gênant ne la borde.
+
+**Conquête.** Les villes PNJ étendent leur territoire, l'achètent ou se le disputent. La jalousie envers une voisine plus riche pèse dans leurs choix.
+
 **Colères du ciel.** Environ une tous les deux ans, jamais la première année : ouragan, tornade, déluge, grand froid, canicule. L'alerte laisse un à trois jours pour abriter, consolider, poser des sacs de sable, ouvrir des salles chauffées ou fraîches. Les habitants se souviennent d'un maire prêt, et de l'autre.
 
 **Béton.** Routes et toits scellent le sol. L'eau monte plus vite, la chaleur reste, rien ne repousse. Une ville peut couvrir la carte entière ; elle n'aura presque plus rien de vivant.
@@ -107,9 +121,10 @@ Identité : la plaque de rue émaillée (bleu, blanc, jaune de signalisation). C
 ## Références
 | Référence | Ce qu'on en retient |
 |---|---|
-| SimCity 4, Cities: Skylines | zones, demande, couverture des services, calques |
+| SimCity 4, Cities: Skylines | zones, demande, couverture des services, calques, bâtiments qui montent avec le terrain et les services, nuisances, bretelles |
 | Command & Conquer : Alerte rouge 2 | bases, files de production, unités qui se contrent, généraux |
-| Civilization | âges, course à l'espace, dissuasion |
+| Civilization, Stellaris | âges, course à l'espace, dissuasion, recherche répétable quand l'arbre est fini, mais dont chaque pas se voit |
+| OpenTTD | voie simple, boucle avec gare, quais au niveau des rails |
 | Tropico, Democracy | opinions, factions, élections, corruption |
 | Les Sims | besoins et choix par utilité |
 | Dwarf Fortress, RimWorld | histoires nées de la simulation, souvenirs |
@@ -117,6 +132,8 @@ Identité : la plaque de rue émaillée (bleu, blanc, jaune de signalisation). C
 | [AI Town](https://github.com/a16z-infra/ai-town) (MIT) | mémoire et dialogues par LLM, piste de la phase 5 |
 
 ## Journal d'équilibrage
+- v1.2 : un maire PNJ sans argent coupait le budget de sa police, la mafia prenait la ville (crime à 88 sur 100) et il ne réagissait jamais. Il finance désormais sa police avant d'épargner, puis lance une descente.
+- v1.2 : les villes PNJ stagnaient. Armées nulles, recherche nulle, aucune raison de s'étendre. En 200 jours et sur trois graines, les terres revendiquées passent de 900 à environ 2 600 cases.
 - v1.1 : le trou d'une pelleteuse devenait un entonnoir lisse, parce que toute paroi fraîche passait pour de la terre remuée. Seule la fine couche de miettes coule désormais, le reste tient puis cède par pans.
 - v1.1 : le pied d'appui des marcheurs glissait de 4 à 10 % de leur vitesse. Il est maintenant tenu au sol jusqu'à ce qu'il se lève (1 % au plus en marchant).
 - v1.1 : au sol, les collines étaient des pyramides et les soldats semblaient flotter. Le relief est arrondi en prise de main, et la marge des ombres, qui avalait les jambes, est resserrée.

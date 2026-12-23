@@ -16,6 +16,12 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 
 ![La région en hiver](docs/images/hiver.jpg)
 
+- **Un ciel en temps réel** : le soleil se lève à votre heure, une averse dure une averse. La mairie, elle, avance assez vite pour jouer. Tout se règle.
+- **Des bâtiments qui évoluent** : ils s'usent, s'agrandissent, se modernisent, et une recherche sans fin les fait changer d'époque. Votre mairie se dessine.
+- **Des quartiers qui se forment seuls** : villas, immeubles modestes, cités délaissées, selon le terrain, le bruit, les services. Personne ne veut d'une déchetterie sous ses fenêtres.
+- **Des voisins ambitieux** : les autres villes s'étendent, s'arment, cherchent, et peuvent convoiter vos terres.
+- **Routes courbes, viaducs, bretelles, voies ferrées simples ou doubles**, en boucle si vous voulez.
+- **Quatre tailles de carte et plusieurs parties**, à reprendre depuis le menu.
 - **Prenez les commandes** : pelleteuse, bouteur ou camion dans une terre qui s'éboule vraiment, la vie d'un habitant vue par ses yeux, ou un soldat au combat. Le relief que vous modelez reste sur la carte.
 - **Un sous-sol à exploiter** : charbon, fer, cuivre, or, cobalt, uranium, pétrole et gaz, placés au hasard. Mines, puits et plateformes en mer font la fortune d'une ville, ou pas.
 - **Une économie de marché** : usines, cours mondiaux qui bougent, contrats avec l'étranger, douanes, concessions, bourse, et commerce des armes.
@@ -36,7 +42,7 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 - **Un débat électoral avec vos propres mots** : un petit modèle de langage embarqué comprend votre phrase, et chaque électeur la juge selon sa vie.
 - **Une gazette** écrite à partir de ce qui s'est vraiment passé.
 - **Une ambiance sonore** synthétisée en direct selon ce que vous regardez, sans aucun fichier audio.
-- **Des bâtiments tous différents**, dessinés selon votre règlement d'urbanisme, l'époque et leurs voisins.
+- **Des bâtiments tous différents**, dessinés selon votre règlement d'urbanisme, l'époque et leurs voisins, en trois niveaux de graphismes.
 - **Une vraie édition** : routes, rails, câbles, eau et gaz se posent, se modifient et se retirent ; collines, montagnes et lacs se sculptent au pinceau, et tout s'annule.
 - **Quatre façons de jouer** : maire, simple habitant avec un métier et une maison à meubler, observateur, ou mode dieu.
 - **Une nature vivante** : neuf essences d'arbres, quatre saisons, crues et séismes. Neuf espèces animales naissent, migrent, s'adaptent et transmettent leurs gènes. La forêt reprend les bâtiments abandonnés.

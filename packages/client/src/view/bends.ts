@@ -8,8 +8,8 @@ import { S } from '../state.ts';
 
 /** Height of a viaduct above the ground, in cells. */
 export const RISE = 0.66;
-/** Longest half-window of the average: 1 in town, more where nothing stands beside the road. */
-const WIDE = 4;
+/** Longest half-window of the average, in cells: 1 in town, more where nothing stands beside the road. */
+const WIDE = 7;
 const D = [1, -1, MAP, -MAP];
 
 /** Half-window of the average around each cell, on both levels, then for tracks. */
@@ -89,7 +89,7 @@ function spread(out: Float32Array, all: number[], next: (n: number) => number[],
     }
   for (let a = 0; a < q.length; a++) {
     const d = far.get(q[a])!;
-    if (d > 4) continue;
+    if (d > 7) continue;
     for (const m of next(q[a]))
       if (!far.has(m)) {
         far.set(m, d + 1);
