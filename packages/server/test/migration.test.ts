@@ -154,7 +154,7 @@ describe('migration des sauvegardes', () => {
     expect(w).toMatchObject({ side: 160, sun: w.tick, free: false });
     expect(w.sky.hour).toBe(w.cal.hour);
     // Whoever ran a town still does.
-    expect([...w.players.values()].some((p) => w.cities[p.city]?.playerId === p.id)).toBe(true);
+    expect([...w.players.values()].some((p) => w.cities[p.city]?.player === p.id)).toBe(true);
     run(w, 2);
     const again = deserialize(serialize(w));
     expect(serialize(again)).toBe(serialize(w));
