@@ -5,6 +5,7 @@ import * as T from 'three';
 import { on, S } from '../state.ts';
 import { Raw } from './build.ts';
 import { Dust, disc, soft } from './dust.ts';
+import { CLOSE_UP, Field, type PutVehicle } from './field.ts';
 import { Gale } from './gale.ts';
 import { gear } from './models.ts';
 import { Rockets } from './rockets.ts';
@@ -43,6 +44,8 @@ const TINTED = new Set([
   'rocket',
   'eng',
   'heavy',
+  'heavyTop',
+  'tankTop',
   'aa',
   'heli',
   'inf',
@@ -99,6 +102,9 @@ export class Life {
   private bars!: T.InstancedMesh;
   private rings!: T.InstancedMesh;
   ruins!: Ruins;
+  /** Soldiers and vehicles seen up close. */
+  field!: Field;
+  private drilled = 0;
   gale!: Gale;
   private last = 0;
   private popAt = 0;
@@ -112,8 +118,10 @@ export class Life {
       ['inf', 260],
       ['rocket', 160],
       ['eng', 80],
-      ['tank', 200],
-      ['heavy', 120],
+      ['tank', 240],
+      ['heavy', 160],
+      ['heavyTop', 160],
+      ['tankTop', 240],
       ['aa', 120],
       ['heli', 80],
       ['rotor', 80],
@@ -196,6 +204,7 @@ export class Life {
     this.rings = add(ring, new T.MeshBasicMaterial({ ...flat, color: '#8dffb0', opacity: 0.9 }), 200);
     this.rings.renderOrder = 7;
     const dust = new Dust(v.scene);
+    this.field = new Field(v.scene, dust, (x, z) => Math.max(SEA, v.yRoad(x, z)) - 0.02);
     this.ruins = new Ruins(v.scene, mat, () => v.shell(), v, dust);
     this.rockets = new Rockets(v.scene, dust, (x, z) => Math.max(SEA, v.yAt(x, z)));
     this.gale = new Gale(v.scene, dust, (x, z) => Math.max(SEA, v.yAt(x, z)));
@@ -224,6 +233,7 @@ export class Life {
   }
   private rockets: Rockets;
   private boom(f: FxDTO) {
+    this.field.hear(f, performance.now() / 1000);
     const t = performance.now() / 1000 + Math.random() * 0.5;
     if (this.fx.length > 160) this.fx.shift();
     const g = (x: number, y: number) => Math.max(SEA, this.v.yAt(x, y)) + 0.12;
@@ -844,14 +854,29 @@ export class Life {
     };
     for (const [x, y, z, s] of this.ruins.smoulder(sec)) wisp(x, y, z, 0.6 + s * 0.8, x * 7 + z);
     for (const [x, y, z, n] of this.v.wounded) wisp(x + 0.1, y, z - 0.1, 0.7 + n * 0.25, x * 3 + z);
-    for (const u of S.units.values()) if (u.h < 45 && u.X) wisp(u.X, u.Y + 0.1, u.Z, 0.45, u.i);
+    for (const u of S.units.values())
+      if (u.h < 45 && u.X && /air|heli|ship|sub/.test(u.k)) wisp(u.X, u.Y + 0.1, u.Z, 0.45, u.i);
     this.dark.count = this.v.below ? 0 : n;
     this.dark.instanceMatrix.needsUpdate = true;
   }
   private units(sec: number) {
     const n: Record<string, number> = { rotor: 0, ...Object.fromEntries(UNIT_KINDS.map((k) => [k, 0])) },
       pn = performance.now(),
-      sc = Math.max(1, Math.min(2.6, this.v.zoom / 22));
+      sc = Math.max(1, Math.min(2.6, this.v.zoom / 22)),
+      near = this.v.zoom < CLOSE_UP && !this.v.below,
+      dt = Math.min(0.1, Math.max(0, sec - this.drilled)),
+      put: PutVehicle = (k, x, y, z, a, s, c, soot, pitch = 0, roll = 0) => {
+        n[k] ??= 0;
+        this.put(k, n[k], x, y, z, a, s, TEAM[c % 4], pitch, roll);
+        // Soot travels in the matrix: a hull one hundredth wider is a hull one third blacker, and nobody sees the width.
+        if (soot && n[k] < this.m[k].instanceMatrix.count) {
+          this.m[k].getMatrixAt(n[k], this.m4);
+          this.m[k].setMatrixAt(n[k], this.m4.scale(this.s.set(1 + soot * 0.03, 1, 1)));
+        }
+        n[k]++;
+      };
+    this.drilled = sec;
+    this.field.people.begin();
     for (const u of S.units.values()) {
       const f = Math.min(1, (pn - u.at) / Math.max(60, S.ms || 60)),
         x = u.px + (u.x - u.px) * f,
@@ -874,12 +899,16 @@ export class Life {
           (u.k === 'heli' && u.up > 0.3 ? Math.sin(sec * 1.7 + u.i) * 0.05 : 0) +
           ((u.k === 'inf' || u.k === 'rocket') && f < 1 ? Math.abs(Math.sin(sec * 9 + u.i)) * 0.01 : 0);
       const lean = u.k === 'heli' && f < 1 && pn - u.go < 700 ? 0.16 : 0;
-      this.put(u.k, n[u.k]++, x, y, z, u.a, sc, TEAM[u.c % 4], lean);
+      if (!this.field.unit(u.i, u, x, y, z, sc, sec, dt, put, TEAM[u.c % 4], near))
+        this.put(u.k, n[u.k]++, x, y, z, u.a, sc, TEAM[u.c % 4], lean);
       if (u.k === 'heli') this.put('rotor', n.rotor++, x, y + 0.19 * sc, z, u.up > 0.05 ? sec * 26 + u.i : u.i, sc);
       u.X = x;
       u.Y = y;
       u.Z = z;
     }
+    this.field.finish(sec, sc, near, put, (c) => TEAM[c % 4]);
+    this.v.civilians(sec);
+    this.field.people.end(this.v.below);
     this.badges(sc);
     for (const k in n) this.done(k, n[k]);
   }

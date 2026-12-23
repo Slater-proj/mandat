@@ -281,7 +281,11 @@ if (win.z < -0.5) {
   else if (k == 12.0) vColor.rgb = instanceColor.brg * 0.8;
   else if (k == 3.0) vColor.rgb = hc > 0.62 ? skin * 0.85 : a < 0.4 ? vec3(0.045, 0.075, 0.15) : a < 0.7 ? vec3(0.05, 0.05, 0.06) : vec3(0.34, 0.27, 0.18);
   else if (k == 6.0 || k == 8.0 || k == 11.0 || k == 15.0) vColor.rgb = color.rgb;
-} else if (min(color.r, min(color.g, color.b)) < 0.97) vColor.rgb = color.rgb;
+} else {
+  if (min(color.r, min(color.g, color.b)) < 0.97) vColor.rgb = color.rgb;
+  // Burnt armour: see Life.units.
+  float soot = clamp((length(instanceMatrix[0].xyz) / length(instanceMatrix[2].xyz) - 1.0005) * 33.0, 0.0, 0.9); vColor.rgb = mix(vColor.rgb, vec3(0.022, 0.02, 0.018), soot * (0.75 + 0.25 * sin(position.x * 60.0) * sin(position.z * 45.0)));
+}
 #endif`;
 /** Facade and roof materials in world coordinates: no extra triangle or texture. They fade with distance. */
 const SURFACE = `
@@ -2412,6 +2416,8 @@ export class View {
     if (S.follow === id) this.target.lerp(this.v.set(x, 1, z), 0.12);
   }
   /** Those who have arrived: in the park, on a terrace, at the protest, in the school yard. */
+  /** Those with something better to do than stand there: drawn joint by joint, with the soldiers. */
+  civilians(_sec: number) {}
   private crowd(n: number[], sec: number, wide: boolean) {
     const signs: [number, number, number, number][] = [],
       l = S.crowd,
