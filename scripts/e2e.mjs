@@ -1,4 +1,4 @@
-/** Full journey in a real browser. Usage: npm run build, then npm run e2e -- [bureau|mobile|dieu|civique|histoire] [--beau] (--beau: shadows on, slower, for screenshots). */
+/** Full journey in a real browser. Usage: npm run build, then npm run e2e -- [bureau|mobile|dieu|civique|histoire|economie] [--beau] (--beau: shadows on, slower, for screenshots). */
 import { execFileSync, execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -19,7 +19,8 @@ try {
 }
 const { chromium, devices } = pw;
 
-const what = ['bureau', 'mobile', 'dieu', 'civique', 'histoire'].find((x) => process.argv.includes(x)) ?? 'tout';
+const what =
+  ['bureau', 'mobile', 'dieu', 'civique', 'histoire', 'economie'].find((x) => process.argv.includes(x)) ?? 'tout';
 const port = 18080 + Math.floor(Math.random() * 900),
   data = fs.mkdtempSync(path.join(os.tmpdir(), 'mandat-')),
   out = 'screenshots';
@@ -33,12 +34,16 @@ const env = {
   IDLE_DAY_SECONDS: '7200',
 };
 // Public life needs a grown city in the middle of a campaign: it is prepared beforehand.
-if (what === 'civique' || what === 'histoire')
+if (['civique', 'histoire', 'economie'].includes(what))
   console.log(
-    execFileSync('npx', ['tsx', 'packages/server/src/tools/scene.ts', data], {
-      encoding: 'utf8',
-      timeout: 90000,
-    }).trim(),
+    execFileSync(
+      'npx',
+      ['tsx', 'packages/server/src/tools/scene.ts', data, ...(what === 'economie' ? ['--sky'] : [])],
+      {
+        encoding: 'utf8',
+        timeout: 90000,
+      },
+    ).trim(),
   );
 const srv = spawn('node', ['packages/server/dist/index.js'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
 let logs = '';
@@ -325,6 +330,40 @@ try {
     ok(true, 'la gazette est imprimée');
     await p.context().close();
   }
+  if (what === 'economie') {
+    const p = await visit({ viewport: { width: 1180, height: 700 } });
+    await p.fill('input[autocomplete=username]', 'Camille');
+    await p.fill('input[type=password]', 'secret');
+    await p.click('form .btn');
+    await p.waitForSelector('.top', { timeout: 15000 });
+    const mine = (f) => p.evaluate(`(${f})(window.mandat.S.cities[window.mandat.S.me.city])`);
+    // The report, a scene or a crisis may be open: the alert comes back once they are read.
+    await p.evaluate(() => {
+      window.mandat.S.report = null;
+    });
+    await p.click('.alarm button:has-text("€")');
+    await until(() => mine((c) => c.measures.length > 0), 'mesure ordonnée');
+    await shot(p, '42-ouragan');
+    ok(true, 'le maire prépare la ville à l’ouragan');
+    await p.click('.nav button:has-text("Économie")');
+    await p.click('.tabs button:has-text("Marché")');
+    const gold = await mine((c) => c.stock.gold);
+    await p.click('.wares .link:text-is("Or")');
+    await p.click('.ware button:has-text("Acheter")');
+    await until(async () => (await mine((c) => c.stock.gold)) > gold, 'or acheté');
+    await shot(p, '43-marche');
+    ok(true, 'l’or acheté sur le marché arrive en réserve');
+    await p.click('.tabs button:has-text("Gisements")');
+    ok((await p.locator('.veins li').count()) > 5, 'les gisements connus sont listés');
+    await p.click('.sheet button:has-text("Voir sur la carte")');
+    await p.waitForTimeout(400);
+    await shot(p, '44-gisements');
+    await p.click('.tabs button:has-text("Contrats")');
+    await p.waitForTimeout(300);
+    await shot(p, '45-contrats');
+    ok(await p.locator('.contract').count(), 'les puissances étrangères ont leur page');
+    await p.context().close();
+  }
   if (what === 'histoire') {
     const p = await browser.newPage({ viewport: { width: 1180, height: 700 } });
     p.on('pageerror', (e) => errors.push(e.message));
@@ -334,7 +373,7 @@ try {
       process.argv.includes('--beau') ? '{"dayNight":false}' : '{"shadows":false,"fine":false,"dayNight":false}',
     );
     await p.goto(`http://localhost:${port}`);
-    ok(await p.locator('.game .on:has-text("Histoire")').count(), 'l’accueil propose la campagne');
+    ok(await p.locator('.game .on:has-text("Campagne")').count(), 'l’accueil propose la campagne');
     await p.click('.game button:has-text("Défi")');
     await shot(p, '36-choix-partie');
     if (!process.argv.includes('--beau')) await p.evaluate(() => window.mandat.view.r.setPixelRatio(0.5));
