@@ -123,6 +123,8 @@ export class Car {
 export class Walker {
   y = 0;
   v = 0;
+  /** Phase of the stride. */
+  p = 0;
   constructor(
     public x: number,
     public z: number,
@@ -133,6 +135,7 @@ export class Walker {
     const m = Math.min(1, Math.hypot(q.go, q.turn)),
       want = m * (q.brake ? 0.62 : 0.3);
     this.v += (want - this.v) * (1 - Math.exp(-dt * 8));
+    this.p += this.v * dt * 26;
     if (m > 0.05) {
       const to = yaw + Math.atan2(-q.turn, q.go),
         d = Math.atan2(Math.sin(to - this.a), Math.cos(to - this.a));

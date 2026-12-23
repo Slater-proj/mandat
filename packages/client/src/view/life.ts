@@ -1,6 +1,18 @@
 /** Everything that moves outside trips: crowds, wildlife, boats, planes, building sites, armies, explosions, underground. */
 
-import { type BuildingDTO, cx, cy, type FxDTO, idx, inMap, MAP, UNIT_KINDS, WATER, type WildDTO } from '@mandat/shared';
+import {
+  type BuildingDTO,
+  cx,
+  cy,
+  type FxDTO,
+  idx,
+  inMap,
+  MAP,
+  UNIT_KINDS,
+  UNITS,
+  WATER,
+  type WildDTO,
+} from '@mandat/shared';
 import * as T from 'three';
 import { on, S } from '../state.ts';
 import { Raw } from './build.ts';
@@ -862,7 +874,7 @@ export class Life {
   private units(sec: number) {
     const n: Record<string, number> = { rotor: 0, ...Object.fromEntries(UNIT_KINDS.map((k) => [k, 0])) },
       pn = performance.now(),
-      sc = Math.max(1, Math.min(2.6, this.v.zoom / 22)),
+      sc = this.v.pilot.on ? 1 : Math.max(1, Math.min(2.6, this.v.zoom / 22)),
       near = this.v.zoom < CLOSE_UP && !this.v.below,
       dt = Math.min(0.1, Math.max(0, sec - this.drilled)),
       put: PutVehicle = (k, x, y, z, a, s, c, soot, pitch = 0, roll = 0) => {
@@ -876,17 +888,26 @@ export class Life {
         n[k]++;
       };
     this.drilled = sec;
+    this.field.people.eye = this.v.pilot.on && this.v.pilot.level ? this.v.pilot.cam.position : null;
     this.field.people.begin();
     for (const u of S.units.values()) {
       const f = Math.min(1, (pn - u.at) / Math.max(60, S.ms || 60)),
-        x = u.px + (u.x - u.px) * f,
-        z = u.py + (u.y - u.py) * f,
+        led = this.v.pilot.led(u.i),
+        x = led ? led.x : u.px + (u.x - u.px) * f,
+        z = led ? led.z : u.py + (u.y - u.py) * f,
         dx = u.x - u.px,
         dz = u.y - u.py;
       if (dx * dx + dz * dz > 1e-5) {
         let d = Math.atan2(dx, dz) - u.a;
         d = Math.atan2(Math.sin(d), Math.cos(d));
         u.a += d * 0.14;
+      }
+      if (led) {
+        u.a = led.a;
+        if (UNITS[u.k].skin !== 'foot') {
+          [u.X, u.Y, u.Z] = [x, led.y, z];
+          continue;
+        }
       }
       const sea = u.k === 'ship' || u.k === 'sub',
         fly = u.k === 'air' && dx * dx + dz * dz > 0.02;
@@ -899,13 +920,14 @@ export class Life {
           (u.k === 'heli' && u.up > 0.3 ? Math.sin(sec * 1.7 + u.i) * 0.05 : 0) +
           ((u.k === 'inf' || u.k === 'rocket') && f < 1 ? Math.abs(Math.sin(sec * 9 + u.i)) * 0.01 : 0);
       const lean = u.k === 'heli' && f < 1 && pn - u.go < 700 ? 0.16 : 0;
-      if (!this.field.unit(u.i, u, x, y, z, sc, sec, dt, put, TEAM[u.c % 4], near))
+      if (!this.field.unit(u.i, u, x, y, z, sc, sec, dt, put, TEAM[u.c % 4], near, !!led))
         this.put(u.k, n[u.k]++, x, y, z, u.a, sc, TEAM[u.c % 4], lean);
       if (u.k === 'heli') this.put('rotor', n.rotor++, x, y + 0.19 * sc, z, u.up > 0.05 ? sec * 26 + u.i : u.i, sc);
       u.X = x;
       u.Y = y;
       u.Z = z;
     }
+    this.v.pilot.pose(this.field.people);
     this.field.finish(sec, sc, near, put, (c) => TEAM[c % 4]);
     this.v.civilians(sec);
     this.field.people.end(this.v.below);

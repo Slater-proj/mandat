@@ -47,6 +47,7 @@ import { decideFile } from './files.ts';
 import { borrow, repay } from './finance.ts';
 import { remote } from './grid.ts';
 import { earth } from './hands.ts';
+import { lead } from './lead.ts';
 import { knowsVein, survey, veinAt } from './minerals.ts';
 import { startMission } from './orbit.ts';
 import { remember, setJob } from './people.ts';
@@ -410,6 +411,8 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       const e = order(w, c, cmd);
       return e ? no(e) : ok('');
     }
+    case 'lead':
+      return lead(w, c, cmd);
     case 'disband': {
       const u = unitsOf(w, c.id).find((q) => q.k === cmd.unit);
       if (!u) return no('Aucune unité de ce type');

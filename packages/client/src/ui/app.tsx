@@ -55,7 +55,7 @@ import { Command } from './command.tsx';
 import { Glory, points } from './crafts.tsx';
 import { Login } from './lobby.tsx';
 import { Info, Layers, NewsList, net, Panels } from './panels.tsx';
-import { Climb, Controls } from './pilot.tsx';
+import { Climb, Controls, Gate } from './pilot.tsx';
 import { Drawing } from './plan.tsx';
 import { LapseBar } from './power.tsx';
 import { SceneDialog, sceneOpen, Tracker } from './quest.tsx';
@@ -977,6 +977,7 @@ export function App({ view }: { view: View }) {
       <SceneDialog />
       <DebateStage />
       <LapseBar />
+      <Gate view={view} />
       <Report view={view} />
       <Glory />
       {S.tool && (

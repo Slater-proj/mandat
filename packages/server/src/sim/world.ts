@@ -1612,7 +1612,8 @@ export const playerV3 = () => ({
   ...playerV8(),
 });
 export type { Resource };
-export const unitDTO = (u: Unit): UnitDTO => ({
+/** `low`: posture chosen by a player who leads the unit in person. */
+export const unitDTO = (u: Unit, low = 0): UnitDTO => ({
   i: u.id,
   k: u.k,
   c: u.city,
@@ -1620,6 +1621,6 @@ export const unitDTO = (u: Unit): UnitDTO => ({
   y: Math.round(u.y * 100) / 100,
   h: Math.round((100 * u.hp) / (UNITS[u.k].hp * VETERANCY[vetOf(u.xp)].hp)),
   r: vetOf(u.xp),
-  s: UNITS[u.k].skin !== 'foot' || u.sup < 0.25 ? 0 : u.sup < 0.6 ? 1 : 2,
+  s: UNITS[u.k].skin !== 'foot' || u.sup < 0.25 ? low : u.sup < 0.6 ? Math.max(1, low) : 2,
 });
 export { cx, cy, idx, inMap, MAP };

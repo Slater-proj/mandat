@@ -31,6 +31,7 @@ import {
   WATER,
 } from '@mandat/shared';
 import * as T from 'three';
+import type { Level } from '../drive/power.ts';
 import type { Soil } from '../drive/soil.ts';
 import {
   closeInfo,
@@ -75,6 +76,7 @@ import { bike, blades, bus, car, Kit, model, moto, variants, walker } from './mo
 import { Pilot } from './pilot.ts';
 import { anchor, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
 import { cellsOf, kerb, type Sketch, sketch } from './routing.ts';
+import { Scenery } from './scenery.ts';
 import { type Felled, Site } from './site.ts';
 import { Streams } from './streams.ts';
 import { facing, Traffic } from './traffic.ts';
@@ -217,8 +219,9 @@ function lit(o: T.MeshLambertMaterialParameters = {}, tint = false, leaf = false
       );
     if (leaf) {
       s.uniforms.uGust = uni.gust;
+      s.uniforms.uGrove = uni.grove;
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform vec3 uGust;')
+        .replace('#include <common>', '#include <common>\nuniform vec3 uGust, uGrove;')
         .replace('vL = position;', `vL = position;\n${BREEZE}`);
     }
     if (tint)
@@ -251,6 +254,7 @@ const BREEZE = `
   vec3 lean = transpose(mat3(instanceMatrix)) * vec3(uGust.x, 0.0, uGust.y); float size = length(instanceMatrix[1].xyz);
   transformed.xz += lean.xz / (size * size) * push * size; transformed.y -= abs(push) * supple * 0.35;
   vWin = vec3(0.0);
+  if (win.y <= 0.0 && distance(foot, uGrove.xy) < uGrove.z) transformed = vec3(0.0, -90.0, 0.0);
 }
 #endif`;
 /** Passers-by: the role of each part is in win.z, the look derives from the clothing colour, unique to each person. */
@@ -535,6 +539,7 @@ function overlay(map: T.Texture, u: { uPen: { value: T.Vector4 } }) {
   };
   return m;
 }
+const CALM = matchMedia('(prefers-reduced-motion: reduce)');
 export class View {
   r: T.WebGLRenderer;
   scene = new T.Scene();
@@ -632,6 +637,9 @@ export class View {
   /** Umbrellas of this frame: x, y, z, heading, owner. */
   private wet: number[] = [];
 
+  get canvas() {
+    return this.el;
+  }
   constructor(private el: HTMLCanvasElement) {
     this.r = new T.WebGLRenderer({
       canvas: el,
@@ -1184,6 +1192,9 @@ export class View {
       }
       g.ids = ids;
       g.mesh.count = ids.length;
+      if (!g.mesh.geometry.boundingBox) g.mesh.geometry.computeBoundingBox();
+      const roof = g.mesh.geometry.boundingBox!.max.y * 0.92;
+      for (const id of ids) this.roofs.set(id, roof);
       ids.forEach((id, i) => {
         const b = S.buildings.get(id)!,
           n = b.n,
@@ -1415,16 +1426,42 @@ export class View {
     this.cleared = new Set(cells);
     this.sig[1] = -1;
     this.buildTrees();
-    return new Site(this.scene, soil, x0, z0, this.gTex, this.leaf, this.wood[0], this.felled);
+    const r = this.scenery;
+    return new Site(this.scene, soil, x0, z0, this.gTex, r?.leaf ?? this.leaf, r?.shapes ?? this.wood[0], this.felled);
   }
   /** The player takes the controls of something, or gives them back. */
   hands(on: boolean) {
     this.over.visible = !on;
+    this.noon = this.yaw;
+    if (!on) {
+      this.scenery?.dispose();
+      this.scenery = null;
+    }
     if (!on && this.cleared.size) {
       this.cleared.clear();
       this.sig[1] = -1;
       this.dirty.tree = true;
     }
+  }
+  /** Height of a building above its base, as it was drawn. */
+  private roofs = new Map<number, number>();
+  tall(b: BuildingDTO) {
+    return this.roofs.get(b.id) ?? 0.3 + b.lv * 0.15;
+  }
+  targets(me: number) {
+    return this.life.field.marks(me);
+  }
+  /** Direction of the sun while the player is on the ground: a real sky does not turn with the head. */
+  private noon = 0;
+  scenery: Scenery | null = null;
+  /** Grass, leaves and reflections around the player, as far as the graphics card allows. */
+  dress(level: Level) {
+    this.finish.sharp = level > 1;
+    this.scenery?.dispose();
+    this.scenery = level ? new Scenery(this.scene, this.r, () => this.trees, this.corner, this.gTex, level) : null;
+  }
+  get shake() {
+    return CALM.matches ? 0 : this.life.shake;
   }
   whereIs(t: TripDTO) {
     return this.along(t, Math.min(1, Math.max(0, (now() - t.s) / t.d)));
@@ -1501,6 +1538,7 @@ export class View {
       t.dispose();
     }
     this.trees = [];
+    this.scenery?.stale();
     put.forEach((l, k) => {
       if (!l.length) return;
       const m = new T.InstancedMesh(this.wood[this.lod][k % SHAPES], this.leaf, l.length);
@@ -2415,9 +2453,9 @@ export class View {
     this.mark.visible = true;
     if (S.follow === id) this.target.lerp(this.v.set(x, 1, z), 0.12);
   }
-  /** Those who have arrived: in the park, on a terrace, at the protest, in the school yard. */
   /** Those with something better to do than stand there: drawn joint by joint, with the soldiers. */
   civilians(_sec: number) {}
+  /** Those who have arrived: in the park, on a terrace, at the protest, in the school yard. */
   private crowd(n: number[], sec: number, wide: boolean) {
     const signs: [number, number, number, number][] = [],
       l = S.crowd,
@@ -2704,9 +2742,10 @@ export class View {
     this.cam.updateMatrixWorld();
     if (hand) this.pilot.update(Math.min(0.1, Math.max(0, sec - this.drove)), sec);
     this.drove = sec;
-    if (this.life.shake > 0.01 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // On the ground, the pilot shakes the head itself, with whatever it holds.
+    if (!hand && this.life.shake > 0.01 && !CALM.matches) {
       const e = this.lens,
-        q = hand ? Math.min(0.05, this.life.shake) : this.life.shake;
+        q = this.life.shake;
       e.position.x += (Math.random() - 0.5) * q;
       e.position.y += (Math.random() - 0.5) * q;
       e.updateMatrixWorld();
@@ -2722,7 +2761,7 @@ export class View {
     uni.awake.value = h >= 17 && h < 23 ? 0.72 : h >= 5.5 && h < 9 ? 0.55 : 0.2;
     uni.night.value += (1 - day - uni.night.value) * 0.08;
     const nt = uni.night.value,
-      az = this.yaw - 1.12 + ((Math.min(20, Math.max(6, h)) - 13) / 8) * 0.5,
+      az = (hand ? this.noon : this.yaw) - 1.12 + ((Math.min(20, Math.max(6, h)) - 13) / 8) * 0.5,
       alt = 0.3 + Math.max(0.05, el) * 0.5;
     // The sun stays on the left of the image: one lit facade, one in shade, and ground shadows always visible.
     uni.sun.value.set(Math.sin(az) * Math.cos(alt), Math.sin(alt), Math.cos(az) * Math.cos(alt));
@@ -2824,6 +2863,7 @@ export class View {
       this.since = 0;
       this.fps = f;
       this.slowT = ms;
+      if (hand && f < 24 && !this.hold && this.pilot.slower(f)) return;
       if (f < 24 && !this.hold && ms > 8000 && document.visibilityState === 'visible') this.relieve(f);
     }
   }

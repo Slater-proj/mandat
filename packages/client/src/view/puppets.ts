@@ -1,5 +1,6 @@
 /** Jointed people: every knee and elbow bends in the shader, from the angles of `poses.ts`. Thousands cost one draw call. */
 import * as T from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { BODY, type Pose } from './poses.ts';
 
 /** Parts of the body, as the shader knows them. */
@@ -10,6 +11,8 @@ const PAINT = { fixed: 0, cloth: 1, skin: 2, hair: 3, legs: 4 } as const;
 export type Role = 'soldier' | 'gunner' | 'adult' | 'child';
 
 class Body {
+  /** `fine`: seen from two steps away, with round limbs and soft edges. */
+  constructor(private fine = false) {}
   p: number[] = [];
   n: number[] = [];
   c: number[] = [];
@@ -18,7 +21,7 @@ class Body {
   add(g: T.BufferGeometry, part: Part, paint: keyof typeof PAINT, c = '#ffffff') {
     const q = g.index ? g.toNonIndexed() : g,
       P = q.attributes.position;
-    q.computeVertexNormals();
+    if (!this.fine) q.computeVertexNormals();
     this.col.set(c);
     for (let i = 0; i < P.count; i++) {
       this.p.push(P.getX(i), P.getY(i), P.getZ(i));
@@ -39,17 +42,27 @@ class Body {
     d: number,
     c?: string,
   ) {
-    const g = new T.BoxGeometry(w, h, d);
+    const g = this.fine ? new RoundedBoxGeometry(w, h, d, 3, Math.min(w, h, d) * 0.36) : new T.BoxGeometry(w, h, d);
     g.translate(x, y + h / 2, z);
     return this.add(g, part, paint, c);
   }
   limb(part: Part, paint: keyof typeof PAINT, x: number, y0: number, y1: number, r0: number, r1: number, c?: string) {
-    const g = new T.CylinderGeometry(r1, r0, y1 - y0, 6);
+    const g = new T.CylinderGeometry(r1, r0, y1 - y0, this.fine ? 16 : 6);
     g.translate(x, (y0 + y1) / 2, 0);
+    if (this.fine)
+      // Round knees, elbows and shoulders: the joint never shows a gap.
+      for (const [y, r] of [
+        [y0, r0],
+        [y1, r1],
+      ]) {
+        const o = new T.SphereGeometry(r, 14, 10);
+        o.translate(x, y, 0);
+        this.add(o, part, paint, c);
+      }
     return this.add(g, part, paint, c);
   }
   ball(part: Part, paint: keyof typeof PAINT, y: number, z: number, r: number, sy = 1, half = Math.PI, c?: string) {
-    const g = new T.SphereGeometry(r, 8, 6, 0, Math.PI * 2, 0, half);
+    const g = new T.SphereGeometry(r, this.fine ? 24 : 8, this.fine ? 18 : 6, 0, Math.PI * 2, 0, half);
     g.scale(1, sy, 1);
     g.translate(0, y, z);
     return this.add(g, part, paint, c);
@@ -69,8 +82,8 @@ class Body {
 const GREEN = '#66704e',
   DARK = '#474f3a',
   GUN = '#262926';
-function model(role: Role) {
-  const b = new Body(),
+function model(role: Role, fine = false) {
+  const b = new Body(fine),
     war = role === 'soldier' || role === 'gunner',
     { hip, knee, shoulder, elbow } = BODY,
     W = war ? 0.036 : 0.033;
@@ -86,7 +99,7 @@ function model(role: Role) {
       .box(fo, 'skin', s * W, elbow - 0.041, 0, 0.01, 0.012, 0.011);
     if (war) b.box(th, 'fixed', s * 0.0135, knee - 0.004, 0.009, 0.015, 0.012, 0.006, '#2d3128');
   }
-  const t = new T.CylinderGeometry(war ? 0.031 : 0.0285, 0.0225, 0.066, 8);
+  const t = new T.CylinderGeometry(war ? 0.031 : 0.0285, 0.0225, 0.066, fine ? 22 : 8);
   t.scale(1, 1, 0.64);
   t.translate(0, 0.114, 0);
   b.add(t, 'torso', war ? 'fixed' : 'cloth', GREEN)
@@ -101,7 +114,7 @@ function model(role: Role) {
       .box('torso', 'fixed', 0.013, 0.09, 0.026, 0.016, 0.016, 0.008, '#3a4130')
       .box('torso', 'fixed', 0, 0.092, -0.031, 0.042, 0.046, 0.022, '#3f4634')
       .ball('torso', 'fixed', 0.173, -0.001, 0.0245, 1, Math.PI * 0.55, GREEN);
-    const band = new T.CylinderGeometry(0.0252, 0.0256, 0.007, 10);
+    const band = new T.CylinderGeometry(0.0252, 0.0256, 0.007, fine ? 26 : 10);
     band.translate(0, 0.176, -0.001);
     b.add(band, 'torso', 'cloth');
     // The weapon follows the right forearm: along it, hence down when the arm hangs.
@@ -110,7 +123,7 @@ function model(role: Role) {
         .box('foreR', 'fixed', W - 0.006, elbow - 0.04, 0.007, 0.009, 0.05, 0.014, '#3b372f')
         .box('foreR', 'fixed', W - 0.006, elbow - 0.056, -0.006, 0.006, 0.014, 0.02, GUN);
     else {
-      const g = new T.CylinderGeometry(0.0105, 0.0105, 0.17, 8);
+      const g = new T.CylinderGeometry(0.0105, 0.0105, 0.17, fine ? 18 : 8);
       g.translate(W - 0.002, elbow - 0.03, 0.012);
       b.add(g, 'foreR', 'fixed', '#3f4538').box(
         'foreR',
@@ -137,10 +150,29 @@ function model(role: Role) {
     );
     if (role === 'child') b.box('torso', 'cloth', 0, 0.186, 0.012, 0.03, 0.004, 0.03);
   }
+  if (fine) {
+    // What makes a face, and what a soldier wears.
+    for (const s of [-1, 1]) {
+      b.box('torso', 'skin', s * 0.0183, 0.1655, 0.0, 0.0035, 0.0085, 0.006)
+        .box('torso', 'hair', s * 0.0068, 0.1745, 0.0172, 0.0062, 0.0013, 0.0022)
+        .box('torso', 'fixed', s * 0.0068, 0.1692, 0.0168, 0.0056, 0.0042, 0.002, '#f1ece4');
+      const q = new T.SphereGeometry(0.0095, 14, 10);
+      q.translate(s * (war ? 0.03 : 0.027), 0.141, 0);
+      b.add(q, 'torso', war ? 'fixed' : 'cloth', GREEN);
+    }
+    b.box('torso', 'fixed', 0, 0.1588, 0.0168, 0.0085, 0.0014, 0.0022, '#8a4a3e');
+    if (war)
+      b.box('torso', 'fixed', 0, 0.083, 0, 0.049, 0.007, 0.034, '#2b2f26')
+        .box('torso', 'fixed', -0.021, 0.128, 0.018, 0.009, 0.022, 0.012, '#23261f')
+        .box('torso', 'fixed', 0, 0.1135, 0.0255, 0.03, 0.013, 0.005, '#343a2b')
+        .box('torso', 'fixed', 0, 0.129, -0.032, 0.046, 0.013, 0.015, '#5b6047')
+        .box('torso', 'fixed', 0.0, 0.1555, 0.0125, 0.024, 0.002, 0.006, '#2b2f26');
+    else b.box('torso', 'fixed', 0, 0.0855, 0, 0.0455, 0.005, 0.03, '#2a211b');
+  }
   return b.build();
 }
 const HEAD = `
-attribute vec2 part; attribute vec4 pLegs, pArms, pBody; varying vec3 vPaint;
+attribute vec2 part; attribute vec4 pLegs, pArms, pBody; varying vec4 vRest;
 void bend(inout vec3 p, inout vec3 n, float y0, float a) { float c = cos(a), s = sin(a); p.y -= y0; p.yz = vec2(p.y * c - p.z * s, p.y * s + p.z * c); p.y += y0; n.yz = vec2(n.y * c - n.z * s, n.y * s + n.z * c); }
 void joint(inout vec3 p, inout vec3 n) {
   const float H = ${BODY.hip}, K = ${BODY.knee}, S = ${BODY.shoulder}, E = ${BODY.elbow};
@@ -162,6 +194,16 @@ function skinned(m: T.Material, normals: boolean) {
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}`);
     if (normals)
+      // Camouflage and the weave of the cloth, painted on the body at rest: they follow every movement.
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec4 vRest;')
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+        if (vRest.w > 0.5) { vec3 q = vRest.xyz * 130.0; float n = sin(q.x + sin(q.y * 1.3) * 1.7) + sin(q.y * 1.1 + sin(q.z * 1.2 + q.x * 0.6) * 1.9) + sin(q.z * 1.4 + 2.0);
+          diffuseColor.rgb *= n > 0.85 ? vec3(0.52, 0.55, 0.45) : n < -0.95 ? vec3(1.42, 1.3, 1.05) : vec3(1.0); }`,
+        );
+    if (normals)
       s.vertexShader = s.vertexShader
         .replace(
           '#include <beginnormal_vertex>',
@@ -170,7 +212,7 @@ function skinned(m: T.Material, normals: boolean) {
         .replace('#include <begin_vertex>', 'vec3 transformed = body;')
         .replace(
           '#include <color_vertex>',
-          `vColor = vec4(color, 1.0);
+          `vColor = vec4(color, 1.0); vRest = vec4(position, part.y < 0.5 && color.g > color.r * 1.04 && color.g > color.b * 1.15 ? 1.0 : 0.0);
           { float hc = fract(dot(instanceColor.rgb, vec3(91.7, 47.3, 73.1))), a = fract(hc * 13.0), b = fract(hc * 29.0), k = part.y;
             if (k == 1.0) vColor.rgb = instanceColor.rgb;
             if (k == 2.0) vColor.rgb = a < 0.42 ? vec3(0.80, 0.56, 0.42) : a < 0.72 ? vec3(0.52, 0.30, 0.18) : vec3(0.2, 0.095, 0.055);
@@ -186,13 +228,15 @@ function skinned(m: T.Material, normals: boolean) {
   return m;
 }
 export class Puppets {
-  private m = {} as Record<Role, { mesh: T.InstancedMesh; a: T.InstancedBufferAttribute[]; n: number }>;
+  private m = {} as Record<Role | `${Role}+`, { mesh: T.InstancedMesh; a: T.InstancedBufferAttribute[]; n: number }>;
   private m4 = new T.Matrix4();
   private q = new T.Quaternion();
   private p = new T.Vector3();
   private s = new T.Vector3();
   private up = new T.Vector3(0, 1, 0);
   private c = new T.Color();
+  /** The eye of a player on the ground: whoever is close gets the detailed body. */
+  eye: { x: number; z: number } | null = null;
   constructor(scene: T.Scene) {
     const mat = skinned(new T.MeshLambertMaterial({ vertexColors: true }), true),
       deep = skinned(new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }), false);
@@ -201,8 +245,12 @@ export class Puppets {
       ['gunner', 520],
       ['adult', 500],
       ['child', 500],
-    ] as [Role, number][]) {
-      const g = model(k),
+      ['soldier+', 90],
+      ['gunner+', 40],
+      ['adult+', 90],
+      ['child+', 60],
+    ] as [Role | `${Role}+`, number][]) {
+      const g = model(k.replace('+', '') as Role, k.endsWith('+')),
         a = ['pLegs', 'pArms', 'pBody'].map((name) => {
           const t = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4);
           t.setUsage(T.DynamicDrawUsage);
@@ -220,10 +268,13 @@ export class Puppets {
     }
   }
   begin() {
-    for (const k in this.m) this.m[k as Role].n = 0;
+    for (const e of Object.values(this.m)) e.n = 0;
   }
   put(role: Role, x: number, y: number, z: number, a: number, sc: number, p: Pose, col: T.Color | string) {
-    const e = this.m[role],
+    const o = this.eye,
+      d = o ? (x - o.x) ** 2 + (z - o.z) ** 2 : 99,
+      best = this.m[`${role}+`],
+      e = d < 12 && best.n < best.mesh.instanceMatrix.count ? best : this.m[role],
       i = e.n;
     if (i >= e.mesh.instanceMatrix.count) return;
     e.n++;
@@ -239,8 +290,7 @@ export class Puppets {
     e.a[2].setXYZW(i, p.lean, p.lay, p.roll, p.up);
   }
   end(hidden: boolean) {
-    for (const k in this.m) {
-      const e = this.m[k as Role];
+    for (const e of Object.values(this.m)) {
       e.mesh.count = hidden ? 0 : e.n;
       if (!e.n) continue;
       e.mesh.instanceMatrix.needsUpdate = true;

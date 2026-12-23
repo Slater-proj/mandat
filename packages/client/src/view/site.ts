@@ -112,6 +112,10 @@ function poolMat(f: T.Texture, x0: number, z0: number) {
 
 export class Site {
   private f = field(NODES);
+  /** Relief, bare earth, damp: also tells the grass where to grow. */
+  get field(): T.Texture {
+    return this.f;
+  }
   private w = field(POOL_NODES);
   private ground: T.Mesh;
   private pool: T.Mesh;

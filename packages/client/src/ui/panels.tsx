@@ -915,6 +915,21 @@ const Reglages = () => (
         saveOpts();
       }}
     />
+    <label class="row">
+      <span>Décor de la prise en main</span>
+      <select
+        value={S.opts.deep ?? -1}
+        onChange={(e) => {
+          S.opts.deep = +e.currentTarget.value;
+          saveOpts();
+        }}
+      >
+        <option value={-1}>Selon la carte graphique</option>
+        <option value={1}>Léger</option>
+        <option value={2}>Beau</option>
+        <option value={3}>Maximal</option>
+      </select>
+    </label>
     <Switch
       label="Ombres portées"
       desc="À couper sur un appareil ancien"

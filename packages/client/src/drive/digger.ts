@@ -1,10 +1,12 @@
 /**
- * The two machines of a building site, without their picture: a backhoe loader (front bucket, rear arm) and a bulldozer.
+ * The machines of a building site, without their picture: backhoe loader (front bucket, rear arm), bulldozer, tracked
+ * excavator, tipper lorry and roller.
  * Every figure is in cells and seconds. The machine sits on the ground it digs: ruts, slopes and mud slow it down.
  */
-import { SITE, type Soil } from './soil.ts';
+import { type Bin, SITE, type Soil } from './soil.ts';
 
-export type Machine = 'loader' | 'dozer';
+export type Machine = 'loader' | 'dozer' | 'shovel' | 'truck' | 'roller';
+export const MACHINES: Machine[] = ['loader', 'dozer', 'shovel', 'truck', 'roller'];
 /** Front bucket or blade, or the arm at the back. */
 export type Tool = 'front' | 'arm';
 /** What the driver asks for, from -1 to 1. In arm mode, `turn` swings it and `go` stretches it. */
@@ -18,8 +20,26 @@ export interface Hands {
 export const SPECS = {
   loader: { base: 0.46, track: 0.36, power: 1.5, top: 0.95, wide: 0.24, long: 0.12, cap: 0.05, nose: 0.52 },
   dozer: { base: 0.5, track: 0.44, power: 2.1, top: 0.7, wide: 0.34, long: 0.1, cap: 0.14, nose: 0.44 },
+  shovel: { base: 0.5, track: 0.42, power: 1.9, top: 0.5, wide: 0.2, long: 0, cap: 0, nose: 0.34 },
+  truck: { base: 0.66, track: 0.34, power: 2.3, top: 1.5, wide: 0.15, long: 0, cap: 0.3, nose: 0.52 },
+  roller: { base: 0.5, track: 0.34, power: 1.5, top: 0.75, wide: 0.19, long: 0, cap: 0, nose: 0.36 },
 } as const;
-export const ARM = { min: 0.42, max: 1.25, deep: -0.95, high: 0.6, wide: 0.12, cap: 0.036, pivot: 0.36 };
+/** Digging arms. `back`: which way they point at rest; `pivot`: where they stand, behind the middle of the machine. */
+export const ARMS = {
+  loader: {
+    min: 0.42,
+    max: 1.25,
+    deep: -0.95,
+    high: 0.6,
+    wide: 0.12,
+    cap: 0.036,
+    pivot: 0.36,
+    back: Math.PI,
+    sweep: 1.45,
+  },
+  shovel: { min: 0.5, max: 1.6, deep: -1.3, high: 0.8, wide: 0.15, cap: 0.075, pivot: 0, back: 0, sweep: Infinity },
+} as const;
+const tracked = (k: Machine) => k === 'dozer' || k === 'shovel';
 /** Deepest cut of a bucket or a blade in one pass. */
 const BITE = 0.055;
 const clamp = (v: number, a: number, b: number) => (v < a ? a : Math.min(v, b));
@@ -50,6 +70,9 @@ export class Digger {
   effort = 0;
   slip = 0;
   roller = 0;
+  /** Steering angle of the wheels, for drawing. */
+  steer = 0;
+  readonly bin: Bin | null = null;
   constructor(
     readonly kind: Machine,
     x: number,
@@ -59,6 +82,11 @@ export class Digger {
     this.x = x;
     this.z = z;
     this.a = a;
+    if (kind === 'shovel') this.tool = 'arm';
+    if (kind === 'truck') this.bin = { x, z, a, w: 0.16, l: 0.27, top: 0.4, cap: SPECS.truck.cap, hold: this };
+  }
+  get arm() {
+    return this.kind === 'loader' || this.kind === 'shovel' ? ARMS[this.kind] : null;
   }
   get spec() {
     return SPECS[this.kind];
@@ -74,11 +102,12 @@ export class Digger {
   }
   /** Tip of the arm, which works behind the machine. */
   tip(): [number, number, number] {
-    const b = this.a + Math.PI + this.swing;
+    const m = this.arm ?? ARMS.loader,
+      b = this.a + m.back + this.swing;
     return [
-      this.x - Math.sin(this.a) * ARM.pivot + Math.sin(b) * this.reach,
+      this.x - Math.sin(this.a) * m.pivot + Math.sin(b) * this.reach,
       this.y + this.drop,
-      this.z - Math.cos(this.a) * ARM.pivot + Math.cos(b) * this.reach,
+      this.z - Math.cos(this.a) * m.pivot + Math.cos(b) * this.reach,
     ];
   }
   step(soil: Soil, q: Hands, dt: number, blocked: (x: number, z: number) => boolean) {
@@ -86,7 +115,24 @@ export class Digger {
       drive = arm ? { go: 0, turn: 0 } : q;
     this.travel(soil, drive.go, drive.turn, dt, blocked);
     if (arm) this.backhoe(soil, q, dt);
-    else this.shovel(soil, q, dt);
+    else if (this.bin) this.unload(soil, q, dt);
+    else if (this.kind === 'loader' || this.kind === 'dozer') this.shovel(soil, q, dt);
+    else if (this.kind === 'roller' && Math.abs(this.v) > 0.02)
+      for (const f of [0.22, -0.2])
+        soil.pack(
+          this.x + Math.sin(this.a) * f,
+          this.z + Math.cos(this.a) * f,
+          Math.sin(this.a),
+          Math.cos(this.a),
+          0.17,
+        );
+    if (this.bin)
+      Object.assign(this.bin, {
+        x: this.x - Math.sin(this.a) * 0.13,
+        z: this.z - Math.cos(this.a) * 0.13,
+        a: this.a,
+        top: this.y + 0.36,
+      });
   }
   private travel(soil: Soil, go: number, turn: number, dt: number, blocked: (x: number, z: number) => boolean) {
     const s = this.spec,
@@ -96,8 +142,8 @@ export class Digger {
       up = sx * dx + sz * dz,
       mud = soil.damp(this.x, this.z),
       deep = soil.depth(this.x, this.z),
-      grip = (this.kind === 'dozer' ? 1.25 : 1) * (1 - 0.55 * mud) * (deep > 0.12 ? 0.6 : 1),
-      full = 1 - 0.25 * (this.load / s.cap),
+      grip = (tracked(this.kind) ? 1.25 : 1) * (1 - 0.55 * mud) * (deep > 0.12 ? 0.6 : 1),
+      full = 1 - 0.25 * (s.cap ? this.load / s.cap : 0),
       want = go * s.power * full,
       push = clamp(want, -grip * 2.2, grip * 2.2) - (up * 2.4) / (1 + Math.abs(up));
     this.slip = Math.max(0, Math.abs(want) - grip * 2.2) + (Math.abs(go) > 0.1 && Math.abs(this.v) < 0.08 ? 0.5 : 0);
@@ -111,8 +157,13 @@ export class Digger {
     this.a -=
       turn *
       dt *
-      (this.kind === 'dozer' ? 1.05 : 0.35 + Math.min(1, Math.abs(this.v) * 2.4)) *
+      (tracked(this.kind)
+        ? 1.05
+        : this.kind === 'truck'
+          ? Math.min(0.95, Math.abs(this.v) * 1.9)
+          : 0.35 + Math.min(1, Math.abs(this.v) * 2.4)) *
       (this.v < -0.05 ? -1 : 1);
+    this.steer += (turn * 0.5 - this.steer) * Math.min(1, dt * 6);
     const X = clamp(this.x + dx * this.v * dt, 0.7, SITE - 0.7),
       Z = clamp(this.z + dz * this.v * dt, 0.7, SITE - 0.7);
     if (blocked(X + dx * Math.sign(this.v) * s.base * 0.7, Z + dz * Math.sign(this.v) * s.base * 0.7)) this.v = 0;
@@ -189,8 +240,27 @@ export class Digger {
       -dx,
     );
   }
+  /** The bed goes up, and the load slides out behind. */
+  private unload(soil: Soil, q: Hands, dt: number) {
+    this.tilt += ((q.tip ? 1 : 0) - this.tilt) * (1 - Math.exp(-dt * 2.2));
+    const dx = Math.sin(this.a),
+      dz = Math.cos(this.a);
+    this.empty(
+      soil,
+      'load',
+      this.tilt > 0.55 ? 0.13 : 0,
+      dt,
+      this.x - dx * 0.5,
+      this.y + 0.17,
+      this.z - dz * 0.5,
+      0.15,
+      dz,
+      -dx,
+    );
+  }
   private backhoe(soil: Soil, q: Hands, dt: number) {
-    this.swing = clamp(this.swing + q.turn * dt * 1.15, -1.45, 1.45);
+    const ARM = this.arm!;
+    this.swing = clamp(this.swing - q.turn * dt * 1.15, -ARM.sweep, ARM.sweep);
     this.armTilt += ((q.tip ? 1 : 0) - this.armTilt) * (1 - Math.exp(-dt * 6));
     const [ox, , oz] = this.tip(),
       ground = soil.y(ox, oz) - this.y,
@@ -202,7 +272,7 @@ export class Digger {
     // Never deeper than a bite below the ground.
     this.drop = Math.max(this.drop, ground - 0.16);
     const [x, y, z] = this.tip(),
-      b = this.a + Math.PI + this.swing,
+      b = this.a + ARM.back + this.swing,
       dx = -Math.sin(b),
       dz = -Math.cos(b);
     this.effort +=

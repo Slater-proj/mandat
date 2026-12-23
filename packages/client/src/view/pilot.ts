@@ -2,16 +2,22 @@
  * Hands on the controls: the town seen from a digger, from a car or on foot. The simulation goes on around; it only
  * hears about the result, once the player gives the wheel back.
  */
-import { type Command, cx, cy, EARTH, HAND_SITE, idx, inMap, MAP, toSteps } from '@mandat/shared';
+import { type Command, cx, cy, EARTH, HAND_SITE, idx, inMap, LEAD, MAP, toSteps, UNITS } from '@mandat/shared';
 import * as T from 'three';
 import { Car, KMH, type Streets, Walker } from '../drive/car.ts';
-import { ARM, Digger, type Machine } from '../drive/digger.ts';
+import { Digger, MACHINES, type Machine } from '../drive/digger.ts';
 import { Motor } from '../drive/motor.ts';
+import { type Level, measure, type Power } from '../drive/power.ts';
 import { SITE, Soil } from '../drive/soil.ts';
 import { ask, isGod, notify, S, toast } from '../state.ts';
 import { Dust } from './dust.ts';
+import { Fighter, type Scope } from './fighter.ts';
+import { TEAM } from './life.ts';
 import { uni } from './look.ts';
+import { gait } from './poses.ts';
+import type { Puppets } from './puppets.ts';
 import { Rig } from './rigs.ts';
+import { Saloon } from './saloon.ts';
 import type { Site } from './site.ts';
 import type { View } from './view.ts';
 
@@ -22,7 +28,7 @@ const HS = 0.34,
   BY_HAND = 0.4;
 export type Eye = 'chase' | 'seat';
 export interface Dash {
-  kind: 'digger' | 'car' | 'foot';
+  kind: 'digger' | 'car' | 'foot' | 'war';
   name: string;
   speed: number;
   body: number;
@@ -34,8 +40,22 @@ export interface Dash {
   cost: number;
   eye: Eye;
   busy: boolean;
+  /** Machines on this site. */
+  fleet: Machine[];
+  war: Scope | null;
+  /** Where the seat is: on foot, in a tank, in the air. */
+  seat: 'foot' | 'hull' | 'air';
 }
-type Pad = 'go' | 'back' | 'left' | 'right' | 'up' | 'down' | 'tip' | 'brake';
+export const NAMES: Record<Machine, string> = {
+  loader: 'Tractopelle',
+  dozer: 'Bulldozer',
+  shovel: 'Pelleteuse',
+  truck: 'Camion-benne',
+  roller: 'Compacteur',
+};
+const CLOTHES = ['#4f7cac', '#b5523b', '#5f8d5a', '#d8b04a', '#8a5a83', '#e8e4da'],
+  mobile = matchMedia('(pointer: coarse)').matches;
+type Pad = 'go' | 'back' | 'left' | 'right' | 'up' | 'down' | 'tip' | 'run' | 'fire' | 'aim';
 /** Physical keys, so that WASD and ZQSD are the same place on the keyboard. */
 const KEYS: Record<string, Pad> = {
   KeyW: 'go',
@@ -51,6 +71,8 @@ const KEYS: Record<string, Pad> = {
   KeyQ: 'down',
   PageDown: 'down',
   Space: 'tip',
+  ShiftLeft: 'run',
+  ShiftRight: 'run',
 };
 
 export class Pilot {
@@ -59,7 +81,7 @@ export class Pilot {
   /** Resident being driven, 0 for none. */
   who = 0;
   private held = new Map<Pad, number>();
-  private eye: Eye = 'chase';
+  eye: Eye = 'chase';
   private orbit = { a: 0, h: 0 };
   private seat = new T.Vector3();
   private look = new T.Vector3();
@@ -71,6 +93,15 @@ export class Pilot {
   private soil: Soil | null = null;
   private site: Site | null = null;
   private rig: Rig | null = null;
+  private saloon: Saloon | null = null;
+  private fleet: { d: Digger; rig: Rig }[] = [];
+  /** At war: a unit led in person. */
+  private war: Fighter | null = null;
+  /** The computer is too weak: the player decides, knowing it. */
+  gate: { power: Power; go: () => void } | null = null;
+  private warned = false;
+  level: Level = 1;
+  private since = 0;
   private x0 = 0;
   private z0 = 0;
   // In town
@@ -85,7 +116,11 @@ export class Pilot {
       if (!this.dash || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? '')) return;
       const k = KEYS[e.code];
       if (k) this.held.set(k, 1);
-      else if (e.code === 'KeyC') this.swap();
+      else if (e.code === 'KeyV' || (e.code === 'KeyC' && !this.war?.foot)) this.swap();
+      else if (e.code === 'KeyC' || e.code === 'ControlLeft') this.crouch();
+      else if (e.code === 'KeyR') this.war?.reload();
+      else if (e.code === 'KeyG') this.grenade();
+      else if (/^Digit[1-5]$/.test(e.code)) this.ride(MACHINES[+e.code[5] - 1]);
       else if (e.code === 'KeyX') this.arm();
       else if (e.code === 'KeyF') this.step();
       else if (e.code === 'KeyH') this.motor?.horn(S.opts.volume);
@@ -97,6 +132,28 @@ export class Pilot {
       if (k) this.held.delete(k);
     });
     addEventListener('blur', () => this.held.clear());
+    // At war, the mouse is the head and the trigger.
+    const el = v.canvas,
+      button = (n: number): Pad | null => (n === 0 ? 'fire' : n === 2 ? 'aim' : null);
+    el.addEventListener('pointerdown', (e) => {
+      if (!this.war || e.pointerType !== 'mouse') return;
+      if (document.pointerLockElement !== el) {
+        // Refused while the browser is still leaving the previous lock: the next click will do.
+        Promise.resolve(el.requestPointerLock()).catch(() => {});
+        return;
+      }
+    });
+    el.addEventListener('mousedown', (e) => {
+      const k = button(e.button);
+      if (this.war && k && document.pointerLockElement === el) this.held.set(k, 1);
+    });
+    addEventListener('mouseup', (e) => {
+      const k = button(e.button);
+      if (k) this.held.delete(k);
+    });
+    addEventListener('mousemove', (e) => {
+      if (this.war && document.pointerLockElement === el) this.war.turn(e.movementX, e.movementY);
+    });
   }
   get on() {
     return !!this.dash;
@@ -114,20 +171,110 @@ export class Pilot {
   }
   arm() {
     const d = this.digger;
-    if (d?.kind !== 'loader') return;
+    if (!d?.arm) return;
     d.tool = d.tool === 'front' ? 'arm' : 'front';
     this.orbit.a = 0;
     notify();
   }
   /** The mouse or a finger turns the head. */
   turn(dx: number, dy: number) {
+    if (this.war) {
+      if (document.pointerLockElement !== this.v.canvas) this.war.turn(dx * 1.6, dy * 1.6);
+      return;
+    }
     this.orbit.a -= dx * 0.005;
     this.orbit.h = Math.max(-0.35, Math.min(1.1, this.orbit.h + dy * 0.004));
   }
 
+  crouch() {
+    this.war?.foot?.duck();
+  }
+  grenade() {
+    this.war?.grenade(performance.now() / 1000);
+  }
+  reload() {
+    this.war?.reload();
+  }
+  /** The picture is too slow: a lighter scenery first. False when nothing is left to give up here. */
+  slower(fps: number): boolean {
+    if (performance.now() - this.since < 6000) return true;
+    if (this.level < 2 || fps > 23) return false;
+    this.since = performance.now();
+    this.level = (this.level - 1) as Level;
+    this.v.dress(this.level);
+    toast('Votre machine peine : j’allège le décor');
+    return true;
+  }
+  /** Checks once that this computer can take it, and says so honestly when it cannot. */
+  private enter(run: () => string): string {
+    const p = measure(mobile),
+      deep = S.opts.deep ?? -1;
+    this.level = (deep >= 0 ? deep : p.level) as Level;
+    if (p.level || deep >= 0 || this.warned) return run();
+    this.gate = {
+      power: p,
+      go: () => {
+        this.gate = null;
+        this.warned = true;
+        toast(run(), true);
+        notify();
+      },
+    };
+    notify();
+    return '';
+  }
+  refuse() {
+    this.gate = null;
+    notify();
+  }
+
   // --- Taking and giving back the wheel ---
-  /** Opens a building site around the centre of the picture. */
   dig(kind: Machine): string {
+    return this.enter(() => this.open(kind));
+  }
+  embody(a: { id: number; name: string; age: number; at: number }): string {
+    return this.enter(() => this.live(a));
+  }
+  /** Leads one of our units in person. */
+  lead(id: number): string {
+    return this.enter(() => {
+      const u = S.units.get(id);
+      if (!u || u.c !== S.me?.city) return 'Cette unité n’est plus là';
+      if (!LEAD[u.k]) return 'Cette unité ne se dirige pas à la main';
+      this.war = new Fighter(this.v, this.dust, id, u.k, u, TEAM[u.c % 4]);
+      const seat = this.war.foot ? 'foot' : this.war.hull ? 'hull' : 'air';
+      this.motor = seat === 'foot' ? null : new Motor(seat === 'hull' ? 27 : 58);
+      this.begin({ kind: 'war', name: UNITS[u.k].name, seat });
+      this.eye = seat === 'foot' ? 'seat' : 'chase';
+      return '';
+    });
+  }
+  /** Where the led unit really is, for the rest of the picture. */
+  led(id: number) {
+    return this.war?.id === id ? this.war.body : null;
+  }
+  pose(people: Puppets) {
+    const w = this.walker;
+    if (w && this.eye === 'chase' && this.level) {
+      const top = Math.min(1.8, w.v / 0.22);
+      people.put(
+        this.adult ? 'adult' : 'child',
+        w.x,
+        w.y,
+        w.z,
+        w.a,
+        1,
+        gait(w.p, top),
+        CLOTHES[this.who % CLOTHES.length],
+      );
+    }
+    const p = this.war?.pose();
+    if (!p || this.eye === 'seat') return;
+    const b = this.war!.body;
+    people.put(this.war!.k === 'rocket' ? 'gunner' : 'soldier', b.x, b.y, b.z, b.a, 1, p, TEAM[(S.me?.city ?? 0) % 4]);
+  }
+  /** Opens a building site around the centre of the picture. */
+  private open(kind: Machine): string {
     const x0 = Math.max(0, Math.min(MAP - SITE, Math.round(this.v.target.x) - SITE / 2)),
       z0 = Math.max(0, Math.min(MAP - SITE, Math.round(this.v.target.z) - SITE / 2)),
       at = (x: number, z: number) => idx(x0 + x, z0 + z),
@@ -162,16 +309,55 @@ export class Pilot {
       wet: rain ? 0.6 : 0.18,
       rnd: Math.random,
     });
-    this.digger = new Digger(kind, sx, sz, Math.atan2(SITE / 2 - sx, SITE / 2 - sz));
+    // The chosen machine first, then the others wherever there is room to park them.
+    const spots: [number, number][] = [[sx, sz]];
+    for (const m of [kind, ...MACHINES.filter((k) => k !== kind)]) {
+      const s =
+        m === kind
+          ? spots[0]
+          : fits
+              .map(([x, z]) => [x + 0.5, z + 0.5] as [number, number])
+              .find(([x, z]) => spots.every(([a, b]) => Math.hypot(a - x, b - z) > 1.7) && this.clear(x0 + x, z0 + z));
+      if (!s) continue;
+      if (m !== kind) spots.push(s);
+      const d = new Digger(m, s[0], s[1], Math.atan2(SITE / 2 - s[0], SITE / 2 - s[1])),
+        rig = new Rig(d);
+      if (d.bin) this.soil.bins.push(d.bin);
+      this.v.scene.add(rig.group);
+      this.fleet.push({ d, rig });
+    }
+    this.digger = this.fleet[0].d;
+    this.rig = this.fleet[0].rig;
+    this.motor = new Motor(38);
+    this.begin({
+      kind: 'digger',
+      name: NAMES[kind],
+      machine: kind,
+      fleet: MACHINES.filter((m) => this.fleet.some((f) => f.d.kind === m)),
+    });
     this.site = this.v.openSite(this.soil, x0, z0, cells);
-    this.rig = new Rig(this.digger, this.v.paint);
-    this.v.scene.add(this.rig.group);
-    this.motor = new Motor(kind === 'dozer' ? 31 : 38);
-    this.begin({ kind: 'digger', name: kind === 'dozer' ? 'Bulldozer' : 'Tractopelle', machine: kind });
+    this.v.scenery?.site(this.site.field);
     return '';
   }
+  /** No tree where a machine is parked. */
+  private clear(x: number, z: number) {
+    const i = idx(Math.floor(x), Math.floor(z));
+    return !S.tree[i];
+  }
+  /** Climbs down from one machine and into another. */
+  ride(k: Machine) {
+    const f = this.fleet.find((q) => q.d.kind === k);
+    if (!f || !this.dash || f.d === this.digger) return;
+    this.digger = f.d;
+    this.rig = f.rig;
+    this.dash.machine = k;
+    this.dash.name = NAMES[k];
+    this.fresh = true;
+    this.orbit = { a: 0, h: 0 };
+    notify();
+  }
   /** Takes the place of a resident, where they are now. */
-  embody(a: { id: number; name: string; age: number; at: number }): string {
+  private live(a: { id: number; name: string; age: number; at: number }): string {
     const t = S.trips.get(a.id),
       b = S.buildings.get(a.at);
     let x: number, z: number;
@@ -195,6 +381,10 @@ export class Pilot {
     else this.walker = new Walker(X + 0.5 - Math.cos(h) * 0.38, Z + 0.5 + Math.sin(h) * 0.38, h);
     if (this.adult) this.motor = new Motor(52);
     this.begin({ kind: this.adult ? 'car' : 'foot', name: a.name });
+    if (this.car && this.level) {
+      this.saloon = new Saloon(a.id);
+      this.v.scene.add(this.saloon.group);
+    }
     return '';
   }
   private nearRoad(x: number, z: number) {
@@ -210,7 +400,9 @@ export class Pilot {
       }
     return best;
   }
-  private begin(d: Pick<Dash, 'kind' | 'name'> & { machine?: Machine }) {
+  private begin(d: Pick<Dash, 'kind' | 'name'> & Partial<Dash>) {
+    this.since = performance.now();
+    this.v.dress(this.level);
     this.held.clear();
     this.eye = 'chase';
     this.orbit = { a: 0, h: 0 };
@@ -231,6 +423,9 @@ export class Pilot {
       cost: 0,
       eye: 'chase',
       busy: false,
+      fleet: [],
+      war: null,
+      seat: 'foot',
       ...d,
     };
     this.v.hands(true);
@@ -265,7 +460,7 @@ export class Pilot {
   finish(keep: boolean) {
     const d = this.dash;
     if (!d || d.busy) return;
-    if (!keep) return this.close();
+    if (!keep || this.war) return this.close();
     let c: Extract<Command, { k: 'earth' | 'leave' }>;
     if (this.soil) {
       const steps = this.steps(),
@@ -297,10 +492,15 @@ export class Pilot {
   close() {
     const p = this.place();
     this.site?.dispose();
-    this.rig?.dispose();
+    for (const f of this.fleet) f.rig.dispose();
+    this.fleet = [];
+    this.war?.dispose();
+    this.saloon?.dispose();
+    this.saloon = null;
+    if (document.pointerLockElement) document.exitPointerLock();
     this.motor?.stop();
     if (this.who) S.trips.delete(this.who);
-    this.site = this.rig = this.soil = this.digger = this.car = this.walker = this.motor = null;
+    this.site = this.rig = this.soil = this.digger = this.car = this.walker = this.motor = this.war = null;
     this.who = 0;
     this.dash = null;
     this.v.hands(false);
@@ -308,6 +508,7 @@ export class Pilot {
     notify();
   }
   private place() {
+    if (this.war) return this.war.body;
     if (this.digger) return { x: this.x0 + this.digger.x, z: this.z0 + this.digger.z };
     return this.walker ?? this.car ?? { x: this.v.target.x, z: this.v.target.z };
   }
@@ -348,6 +549,21 @@ export class Pilot {
   }
   /** One step of the ride, by slices of a sixtieth of a second whatever the pace of the picture. */
   update(dt: number, sec: number) {
+    this.drive(dt, sec);
+    if (!this.on || !this.v.scenery) return;
+    const p = this.place(),
+      c = this.cam.position;
+    // Centred a little ahead of the eye: no blade is wasted behind it.
+    const f = this.cam.getWorldDirection(this.v3),
+      r = this.v.scenery.ahead;
+    this.v.scenery.update(
+      c.x + f.x * r,
+      c.z + f.z * r,
+      p,
+      this.digger ? 0.24 : this.war?.hull ? 0.26 : this.dash?.kind === 'car' ? 0.13 : this.war?.copter ? 0 : 0.045,
+    );
+  }
+  private drive(dt: number, sec: number) {
     const d = this.dash;
     if (!d) return;
     this.left = Math.min(0.12, this.left + dt);
@@ -359,17 +575,43 @@ export class Pilot {
       rev = 0;
     while (this.left >= 1 / 60) {
       this.left -= 1 / 60;
+      if (this.war) {
+        if (this.fight(sec)) continue;
+        toast('Votre unité est tombée au combat', true);
+        return this.close();
+      }
       if (this.digger && this.soil) this.build(go, turn, tip);
       else if (d.kind === 'car' && this.car)
         this.car.step({ go, turn, brake: tip }, this.streets(), 1 / 60, this.v.near(this.car, this.who));
       else if (this.walker) this.walker.step({ go, turn, brake: tip }, this.streets(), 1 / 60, this.head());
     }
+    if (this.war) {
+      const w = this.war,
+        v = w.hull ? Math.abs(w.hull.v) : w.copter ? Math.hypot(w.copter.vx, w.copter.vz) : (w.foot?.v ?? 0);
+      d.war = w.scope;
+      d.speed = v * KMH;
+      [rev, work, rub] = [
+        w.copter ? 0.9 : 0.15 + Math.abs(go) * 0.45,
+        w.copter ? 0.5 : Math.abs(go) * 0.8,
+        w.copter ? 0.25 : v * 0.5,
+      ];
+      this.dust.update(sec);
+      this.film(dt);
+      w.draw(sec, dt, this.cam, this.eye === 'seat');
+      if (sec - this.tally > 0.08) {
+        this.tally = sec;
+        notify();
+      }
+      d.eye = this.eye;
+      this.motor?.set(rev, work, rub, S.opts.sound ? S.opts.volume : 0);
+      return;
+    }
     if (this.digger && this.soil && this.site && this.rig) {
       const m = this.digger;
       this.site.update(dt, this.cam.position);
-      this.rig.update(this.x0, this.z0, this.eye === 'seat');
+      for (const f of this.fleet) f.rig.update(this.x0, this.z0, f.d === m && this.eye === 'seat');
       d.speed = Math.abs(m.v) * KMH * 0.5;
-      d.load = m.tool === 'arm' ? m.armLoad / ARM.cap : m.load / m.spec.cap;
+      d.load = m.tool === 'arm' ? m.armLoad / m.arm!.cap : m.spec.cap ? m.load / m.spec.cap : 0;
       d.tool = m.tool;
       [rev, work, rub] = [m.effort * 0.8, m.effort, Math.min(1, m.slip + (m.v > 0.05 && m.load ? 0.3 : 0))];
       if (sec - this.tally > 0.5) {
@@ -386,6 +628,7 @@ export class Pilot {
     } else {
       const c = this.car,
         v = d.kind === 'car' && c ? Math.abs(c.v) : (this.walker?.v ?? 0);
+      if (c) this.saloon?.update(c, dt, d.kind === 'car' && (tip || (go < 0 && c.v > 0.05)));
       d.speed = d.kind === 'car' ? v * KMH : (v * KMH) / 2;
       d.body = c?.body ?? 100;
       if (c) {
@@ -423,6 +666,23 @@ export class Pilot {
     this.dust.update(sec);
     this.film(dt);
   }
+  private fight(sec: number) {
+    const h = this.held;
+    return this.war!.step(
+      {
+        go: this.axis('go', 'back'),
+        turn: this.axis('right', 'left'),
+        up: this.axis('up', 'down'),
+        run: h.has('run'),
+        jump: h.has('tip'),
+        fire: h.has('fire'),
+        aim: h.has('aim'),
+      },
+      this.streets(),
+      1 / 60,
+      sec,
+    );
+  }
   private build(go: number, turn: number, tip: boolean) {
     const m = this.digger!,
       s = this.soil!,
@@ -431,8 +691,12 @@ export class Pilot {
           Z = this.z0 + z,
           i = idx(Math.min(MAP - 1, Math.floor(X)), Math.min(MAP - 1, Math.floor(Z)));
         return !!(S.at[i] && S.buildings.get(S.at[i])?.type !== 'park') || S.wall[i] > 0 || s.depth(x, z) > 0.34;
-      };
-    m.step(s, { go, turn, lift: this.axis('up', 'down'), tip }, 1 / 60, wall);
+      },
+      // Machines do not drive through each other.
+      busy = (x: number, z: number) =>
+        wall(x, z) || this.fleet.some((f) => f.d !== m && Math.hypot(f.d.x - x, f.d.z - z) < 0.42);
+    m.step(s, { go, turn, lift: this.axis('up', 'down'), tip }, 1 / 60, busy);
+    for (const f of this.fleet) if (f.d !== m) f.d.step(s, { go: 0, turn: 0, lift: 0, tip: false }, 1 / 60, wall);
     s.step(1 / 60, /storm/.test(S.weather.kind) ? 0.006 : /rain/.test(S.weather.kind) ? 0.003 : 0);
     if (Math.abs(m.v) > 0.05) {
       const f = Math.sign(m.v) * m.spec.nose * 0.8,
@@ -483,27 +747,35 @@ export class Pilot {
   }
   /** The camera follows on a spring, looks further ahead at speed, and never enters a house. */
   private film(dt: number) {
+    if (this.war) return this.sight(dt);
     const cam = this.cam,
       m = this.digger,
       seat = this.eye === 'seat',
       p = this.place(),
       foot = this.dash!.kind === 'foot',
       who = m ?? (foot ? this.walker! : this.car!),
-      back = m?.tool === 'arm',
-      a = who.a + (back ? Math.PI + m!.swing * 0.55 : 0) + this.orbit.a,
+      arm = m?.tool === 'arm',
+      // The arm of the backhoe works behind the machine, that of the excavator in front.
+      back = arm && m!.kind === 'loader',
+      big = arm && m!.kind === 'shovel',
+      a = who.a + (arm ? m!.arm!.back + m!.swing * (big ? 1 : 0.55) : 0) + this.orbit.a,
       sin = Math.sin(a),
       cos = Math.cos(a),
       v = m ? 0 : Math.abs((who as Car).v);
     let far: number, high: number, aim: number;
     if (seat)
       [far, high, aim] = m
-        ? [back ? 0.02 : -0.05, back ? 0.36 : 0.4, 0.62]
+        ? [
+            back ? 0.02 : big ? -0.04 : m.kind === 'truck' ? -0.2 : -0.05,
+            back ? 0.36 : m.kind === 'truck' ? 0.33 : 0.36,
+            big ? 1 : 0.62,
+          ]
         : foot
           ? [-0.02, 0.155, 1]
           : [-0.1, 0.094, 1];
     else
       [far, high, aim] = m
-        ? [back ? 0.75 : 1.35, back ? 0.95 : 0.78, back ? 0.75 : 0.35]
+        ? [back ? 0.75 : big ? 1.25 : 1.35, back ? 0.95 : big ? 1.0 : 0.78, back ? 0.75 : big ? 0.7 : 0.35]
         : foot
           ? [0.5, 0.27, 0.25]
           : [0.62 + v * 0.09, 0.27 + v * 0.02, 0.35 + v * 0.12];
@@ -525,7 +797,14 @@ export class Pilot {
     this.look.lerp(
       this.v3.set(
         p.x + sin * aim,
-        y + (seat ? high - (m ? 0.3 : 0.02) - this.orbit.h * 0.6 : m ? 0.12 : foot ? 0.14 : 0.08),
+        y +
+          (seat
+            ? high - (m?.kind === 'truck' ? 0.12 : m ? 0.3 : 0.02) - this.orbit.h * 0.6
+            : m
+              ? 0.12
+              : foot
+                ? 0.14
+                : 0.08),
         p.z + cos * aim,
       ),
       this.fresh || seat ? 1 : 1 - Math.exp(-dt * 9),
@@ -534,14 +813,87 @@ export class Pilot {
     cam.aspect = innerWidth / innerHeight;
     cam.fov = (cam.aspect < 1 ? 74 : 56) + v * 4;
     cam.near = seat ? 0.012 : 0.04;
+    if (seat && this.saloon && !foot) {
+      // Behind the wheel, on the left.
+      const c = this.car!,
+        s = Math.sin(c.a),
+        k = Math.cos(c.a);
+      this.seat.set(c.x + k * 0.0266 - s * 0.03, y + 0.103, c.z - s * 0.0266 - k * 0.03);
+      this.look.set(this.seat.x + sin, this.seat.y - 0.1 - this.orbit.h * 0.6, this.seat.z + cos);
+      cam.near = 0.006;
+      cam.fov = cam.aspect < 1 ? 84 : 70;
+    }
     cam.position.copy(this.seat);
     cam.up.set(0, 1, 0);
     cam.lookAt(this.look);
     if (seat && !foot) cam.rotateZ(-(who as Car).roll * 0.7);
+    this.tremble();
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     this.v.target.set(p.x, 1, p.z);
     this.v.yaw = this.v.yawTo = Math.atan2(this.seat.x - this.look.x, this.seat.z - this.look.z);
+  }
+  /** A blast nearby turns the head by a hair, never the picture upside down. */
+  private tremble() {
+    const q = Math.min(0.06, this.v.shake * 0.35);
+    if (q < 0.002) return;
+    this.cam.rotateX((Math.random() - 0.5) * q);
+    this.cam.rotateY((Math.random() - 0.5) * q);
+    this.cam.rotateZ((Math.random() - 0.5) * q * 0.6);
+  }
+  /** The eye of a soldier, of a gunner or of a pilot. */
+  private sight(dt: number) {
+    const w = this.war!,
+      cam = this.cam,
+      b = w.body,
+      d = w.ray(),
+      seat = this.eye === 'seat',
+      k = w.aiming,
+      sx = -Math.cos(w.a),
+      sz = Math.sin(w.a);
+    let wide = 68;
+    if (w.foot && seat) {
+      const f = w.foot,
+        bob = f.aloft || f.low === 2 ? 0 : Math.abs(Math.cos(f.p)) * Math.min(1, f.v * 2.4) * 0.0035 * (1 - k * 0.7);
+      this.seat.set(b.x + sx * Math.sin(f.p) * 0.0012, b.y + f.eye - bob, b.z + sz * Math.sin(f.p) * 0.0012);
+      wide = 72 - k * 34 + (f.v > 0.45 ? 5 : 0);
+    } else if (w.foot) {
+      const far = this.free(b, w.foot.eye + 0.06, d, 0.52 - k * 0.24);
+      this.seat.set(b.x - d[0] * far + sx * 0.07, b.y + w.foot.eye + 0.055 - d[1] * far, b.z - d[2] * far + sz * 0.07);
+      wide = 62 - k * 18;
+    } else if (w.hull) {
+      const far = this.free(b, 0.42, d, seat ? 0 : 1.15 - k * 0.3);
+      if (seat) this.seat.set(b.x + d[0] * 0.12 + sx * 0.05, b.y + 0.27, b.z + d[2] * 0.12 + sz * 0.05);
+      else this.seat.set(b.x - d[0] * far, b.y + 0.44 - d[1] * far, b.z - d[2] * far);
+      wide = seat ? 46 - k * 30 : 58 - k * 28;
+    } else {
+      const c = w.copter!;
+      if (seat) this.seat.set(b.x + Math.sin(c.a) * 0.21, b.y + 0.075, b.z + Math.cos(c.a) * 0.21);
+      else this.seat.set(b.x - d[0] * 1.5, b.y + 0.42 - d[1] * 1.5, b.z - d[2] * 1.5);
+      wide = 64 - k * 30;
+    }
+    const g = this.v.yAt(this.seat.x, this.seat.z) + 0.03;
+    if (this.seat.y < g) this.seat.y = g;
+    cam.aspect = innerWidth / innerHeight;
+    const want = wide * (cam.aspect < 1 ? 1.2 : 1);
+    cam.fov += (want - cam.fov) * (this.fresh ? 1 : 1 - Math.exp(-dt * 14));
+    this.fresh = false;
+    cam.near = w.foot && seat ? 0.006 : 0.02;
+    cam.position.copy(this.seat);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(this.seat.x + d[0], this.seat.y + d[1], this.seat.z + d[2]);
+    if (w.copter && seat) cam.rotateZ(-w.copter.roll);
+    this.tremble();
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    this.v.target.set(b.x, 1, b.z);
+    this.v.yaw = this.v.yawTo = Math.atan2(-d[0], -d[2]);
+  }
+  /** How far back the camera can go without entering a house. */
+  private free(b: { x: number; z: number }, up: number, d: [number, number, number], far: number) {
+    const t = this.streets();
+    for (let k = far; k > 0.12; k *= 0.82) if (up < 0 || !t.solid(b.x - d[0] * k, b.z - d[2] * k)) return k;
+    return Math.min(far, 0.12);
   }
   private v3 = new T.Vector3();
   /** The player among the actors of the street: kind, id, place, heading, pitch, lean, walking or not. */
@@ -549,11 +901,12 @@ export class Pilot {
     if (!this.who) return;
     const c = this.car,
       w = this.walker;
-    if (c) yield [1, this.who, c.x, c.z, c.a, c.pitch, c.roll, true];
-    if (w && this.eye === 'chase') yield [0, this.who, w.x, w.z, w.a, 0, 0, w.v > 0.04];
+    if (c && !this.saloon) yield [1, this.who, c.x, c.z, c.a, c.pitch, c.roll, true];
+    if (w && this.eye === 'chase' && !this.level) yield [0, this.who, w.x, w.z, w.a, 0, 0, w.v > 0.04];
   }
   /** What traffic has to wait behind. */
   get hurdle() {
+    if (this.war) return this.war.copter ? null : this.war.body;
     return this.who ? (this.car ?? this.walker) : null;
   }
 }

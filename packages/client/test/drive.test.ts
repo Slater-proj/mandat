@@ -130,6 +130,55 @@ describe('engins', () => {
     expect(r).toHaveLength(SITE * SITE);
     expect(r.reduce((a, b) => a + b, 0)).toBeCloseTo(-d.load, 1);
   });
+  it('la pelleteuse charge le camion, qui déverse plus loin sans rien perdre', () => {
+    const s = site(),
+      d = new Digger('shovel', 5, 6, 0),
+      t = new Digger('truck', 6.1, 6, 0),
+      all = () => s.mass() + d.armLoad + t.load + s.clods.reduce((q, c) => q + c.vol, 0),
+      before = all();
+    s.bins.push(t.bin!);
+    d.tool = 'arm';
+    t.step(s, REST, DT, free);
+    for (let n = 0; n < 6; n++) {
+      Object.assign(d, { reach: 1.3, drop: 0.1, swing: 0 });
+      for (let i = 0; i < 90; i++) d.step(s, { ...REST, lift: -1 }, DT, free);
+      for (let i = 0; i < 60; i++) d.step(s, { ...REST, go: -1, lift: -0.2 }, DT, free);
+      const bucket = d.armLoad;
+      expect(bucket).toBeGreaterThan(0.02);
+      Object.assign(d, { reach: 1.1, drop: 0.6, swing: Math.PI / 2 });
+      for (let i = 0; i < 90; i++) {
+        d.step(s, { ...REST, tip: true }, DT, free);
+        s.step(DT, 0);
+      }
+    }
+    expect(t.load).toBeGreaterThan(0.12);
+    for (let i = 0; i < 160; i++) t.step(s, { ...REST, go: 1 }, DT, free);
+    const z = t.z;
+    for (let i = 0; i < 400; i++) {
+      t.step(s, { ...REST, tip: true }, DT, free);
+      s.step(DT, 0);
+    }
+    expect(t.load).toBeLessThan(0.02);
+    let top = 0;
+    for (let k = 0.3; k < 0.9; k += 0.05) top = Math.max(top, s.y(t.x, z - k));
+    expect(top).toBeGreaterThan(2.06);
+    expect(all()).toBeCloseTo(before, 2);
+  });
+  it('le compacteur aplanit et durcit la terre meuble', () => {
+    const s = site(),
+      d = new Digger('roller', 6, 3.5, 0),
+      mass = s.mass();
+    for (let z = 5; z < 7; z += 0.3) s.pour(6, z, 0.01, 0.06);
+    const rough = () => {
+        let q = 0;
+        for (let z = 5; z < 7; z += 0.05) q += Math.abs(s.y(6, z + 0.05) - s.y(6, z));
+        return q;
+      },
+      was = rough();
+    for (let i = 0; i < 1500; i++) d.step(s, { ...REST, go: i % 750 < 375 ? 1 : -1 }, DT, free);
+    expect(rough()).toBeLessThan(was * 0.6);
+    expect(s.mass() - mass).toBeCloseTo(0.07, 2);
+  });
   it('la boue et la pente ralentissent l’engin, un mur l’arrête', () => {
     const run = (o: Parameters<typeof site>[0], wall = free as (x: number, z: number) => boolean) => {
       const s = site(o),

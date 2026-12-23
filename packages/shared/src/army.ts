@@ -230,6 +230,29 @@ export const ORDER_KEYS = Object.keys(ORDERS) as [Order, ...Order[]];
 /** Most units one order can name. */
 export const MAX_GROUP = 120;
 
+/**
+ * Units a player can lead in person. `go`: cells per tick at most; `hits` of `dmg` every `gap` ticks, within `range`;
+ * `blast`: radius of the explosion; `arc`: fires over houses.
+ */
+export interface LeadRule {
+  go: number;
+  gap: number;
+  hits: number;
+  dmg: number;
+  range: number;
+  blast?: number;
+  arc?: boolean;
+}
+export const LEAD: Partial<Record<UnitKind, LeadRule>> = {
+  inf: { go: 1.5, gap: 1, hits: 8, dmg: 1.5, range: 6 },
+  eng: { go: 1.5, gap: 1, hits: 8, dmg: 1, range: 5 },
+  rocket: { go: 1.3, gap: 3, hits: 1, dmg: 24, range: 7 },
+  tank: { go: 2.6, gap: 2, hits: 1, dmg: 24, range: 8 },
+  heavy: { go: 1.7, gap: 3, hits: 1, dmg: 42, range: 8 },
+  aa: { go: 2.6, gap: 1, hits: 8, dmg: 1.8, range: 7 },
+  art: { go: 1.7, gap: 4, hits: 1, dmg: 26, range: 12, blast: 1, arc: true },
+  heli: { go: 6, gap: 1, hits: 4, dmg: 3, range: 6 },
+};
 /** Units that survive learn their trade: experience needed for each rank, and what it brings. */
 export const VETERANCY = [
   { name: 'Recrues', xp: 0, dmg: 1, hp: 1 },

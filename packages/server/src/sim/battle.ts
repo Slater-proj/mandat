@@ -24,6 +24,7 @@ import {
 import { die } from './city.ts';
 import { talent } from './crafts.ts';
 import { pit } from './crater.ts';
+import { crouch, follow } from './lead.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
@@ -279,7 +280,7 @@ function learn(u: Unit, dealt: number, kill: boolean) {
 export function wound(w: World, u: Unit, v: number): boolean {
   // Flat on the ground, a squad offers less to bullets.
   if (onFoot(u)) {
-    if (u.sup > 0.6) v *= 0.7;
+    v *= u.sup > 0.6 ? 0.7 : crouch(w, u);
     u.sup = Math.min(1, u.sup + (v / fullHp(u) / PINNED) * (vetOf(u.xp) ? 0.6 : 1));
   }
   u.hp -= v;
@@ -322,6 +323,7 @@ export function warTick(w: World) {
     if (!w.units.has(u.id)) continue;
     if (u.cd > 0) u.cd--;
     if (u.sup) recover(u);
+    if (follow(w, u)) continue;
     const k = atWar(w, u.city);
     if (k) fight(w, u, k);
     else if (u.ord) stroll(w, u);
@@ -549,6 +551,15 @@ function sortie(w: World, u: Unit, foe: number) {
     learn(u, d.dmg, false);
     u.mode = 'back';
   }
+}
+/** Shots of a unit led in person: same consequences as any other. */
+export function inflict(w: World, u: Unit, t: Unit, v: number) {
+  shot(w, u, t.x, t.y);
+  learn(u, v, wound(w, t, v));
+}
+export function blast(w: World, x: number, y: number, r: number, v: number, u: Unit) {
+  shot(w, u, x, y);
+  boom(w, x, y, r, v, u.city, u);
 }
 const SIDES = [
   [1, 0],
@@ -851,7 +862,7 @@ function shore(w: World, u: Unit, H: Building) {
   m.set(k, b);
   return b;
 }
-function mines(w: World, u: Unit, foe: City) {
+export function mines(w: World, u: Unit, foe: City) {
   if (!foe.mines.length || u.k === 'eng') return;
   const i = cell(u),
     n = foe.mines.indexOf(i);
@@ -860,7 +871,7 @@ function mines(w: World, u: Unit, foe: City) {
   boom(w, u.x, u.y, 0.9, 50, foe.id);
 }
 /** Ground troops take the empty land around them. */
-function occupy(w: World, u: Unit, k: War) {
+export function occupy(w: World, u: Unit, k: War) {
   if (w.tick % 12 !== u.id % 12 || k.took.length > 1500) return;
   const foe = enemyOf(k, u.city) + 1,
     me = u.city + 1,

@@ -40,6 +40,18 @@ export interface Clod {
   vz: number;
   vol: number;
 }
+/** The bed of a lorry: whatever falls into it stays on board. */
+export interface Bin {
+  x: number;
+  z: number;
+  a: number;
+  /** Half width, half length, height of the rim. */
+  w: number;
+  l: number;
+  top: number;
+  cap: number;
+  hold: { load: number };
+}
 export interface SiteInit {
   /** Height of the ground at a point of the site, in the units of the picture. */
   ground: (x: number, z: number) => number;
@@ -77,6 +89,7 @@ export class Soil {
   private spring = new Uint8Array(POOL * POOL);
   readonly stones: Stone[] = [];
   readonly clods: Clod[] = [];
+  readonly bins: Bin[] = [];
   readonly sea: number;
   /** Raised at every change of the ground: tells the picture to refresh. */
   version = 0;
@@ -256,11 +269,51 @@ export class Soil {
       c.x = clamp(c.x + c.vx * dt, 0.1, SITE - 0.1);
       c.y += c.vy * dt;
       c.z = clamp(c.z + c.vz * dt, 0.1, SITE - 0.1);
-      if (c.y > this.y(c.x, c.z)) continue;
-      this.pour(c.x, c.z, c.vol, 0.075);
+      const b = this.bins.length ? this.under(c) : undefined;
+      if (b) b.hold.load += c.vol;
+      else if (c.y > this.y(c.x, c.z)) continue;
+      else this.pour(c.x, c.z, c.vol, 0.075);
       this.clods[i] = this.clods[this.clods.length - 1];
       this.clods.pop();
     }
+  }
+  /** The bed a clod has just fallen into, while there is room. */
+  private under(c: Clod) {
+    return this.bins.find((b) => {
+      if (c.vy >= 0 || c.y > b.top || c.y < b.top - 0.16 || b.hold.load + c.vol > b.cap) return false;
+      const x = c.x - b.x,
+        z = c.z - b.z,
+        s = Math.sin(b.a),
+        k = Math.cos(b.a);
+      return Math.abs(x * k - z * s) < b.w && Math.abs(x * s + z * k) < b.l;
+    });
+  }
+  /** A heavy drum passes: bumps go down into hollows, and loose earth becomes firm ground. */
+  pack(x: number, z: number, dx: number, dz: number, wide: number) {
+    const R = Math.ceil(wide * FINE) + 1,
+      X = Math.round(x * FINE),
+      Z = Math.round(z * FINE),
+      l: number[] = [];
+    let sum = 0,
+      rough = 0;
+    for (let b = Math.max(0, Z - R); b <= Math.min(NODES - 1, Z + R); b++)
+      for (let a = Math.max(0, X - R); a <= Math.min(NODES - 1, X + R); a++) {
+        const i = b * NODES + a,
+          ex = a * D - x,
+          ez = b * D - z;
+        if (this.fixed[i] || Math.abs(ex * dx + ez * dz) > 0.07 || Math.abs(ex * dz - ez * dx) > wide) continue;
+        l.push(i);
+        sum += this.h[i];
+      }
+    if (l.length < 2) return;
+    const mean = sum / l.length;
+    for (const i of l) {
+      const d = (mean - this.h[i]) * 0.14;
+      rough += Math.abs(d);
+      this.h[i] += d;
+      this.loose[i] *= 0.82;
+    }
+    if (rough > 1e-4) this.wake(X, Z, R + 2);
   }
   private hold(i: number) {
     const w = this.wet[i],

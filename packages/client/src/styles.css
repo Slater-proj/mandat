@@ -3766,3 +3766,139 @@ p.twin {
     padding: 9px 11px;
   }
 }
+
+/* The machines of the site, and the sight of a soldier */
+.pilot .fleet {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--paper);
+  border-radius: var(--r);
+  box-shadow: var(--sh);
+}
+.pilot .fleet button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+.pilot .fleet kbd {
+  min-width: 22px;
+  padding: 0 5px;
+}
+.pilot .fleet .on {
+  background: var(--sun);
+}
+.pilot .life i {
+  background: #3f8f5a;
+}
+.pilot .life i.low {
+  background: #c0392b;
+}
+.pilot .ammo {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  min-width: 132px;
+  text-align: right;
+}
+.pilot .ammo b {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.sight {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 200px;
+  height: 200px;
+  margin: -100px;
+  overflow: visible;
+}
+.sight line {
+  stroke: #fff;
+  stroke-width: 2;
+  paint-order: stroke;
+  filter: drop-shadow(0 0 1px #000);
+}
+.sight .hit {
+  stroke: #ff5a3c;
+  stroke-width: 2.6;
+}
+.pilot .mark {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px;
+  border: 2px solid #ffe08a;
+  border-radius: 50%;
+  filter: drop-shadow(0 0 1px #000);
+}
+.radar {
+  position: absolute;
+  right: 12px;
+  top: 70px;
+  width: 128px;
+  height: 128px;
+}
+.radar circle:first-child {
+  fill: rgb(20 28 24 / 62%);
+  stroke: rgb(255 255 255 / 45%);
+}
+.radar .me {
+  fill: #fff;
+}
+.radar .foe {
+  fill: #ff5a3c;
+}
+.radar .pal {
+  fill: #7fd0ff;
+}
+.wound {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 45%, rgb(150 12 8 / 85%));
+}
+.pad.hot {
+  background: #c0392b;
+  color: #fff;
+}
+@media (max-width: 1500px) {
+  .pilot .fleet {
+    top: 82px;
+    max-width: calc(100vw - 24px);
+    overflow-x: auto;
+    pointer-events: auto;
+  }
+}
+@media (pointer: coarse) {
+  .pilot .ammo {
+    right: 50%;
+    transform: translateX(50%);
+    text-align: center;
+  }
+  .radar {
+    width: 92px;
+    height: 92px;
+  }
+}
+@media (max-width: 1080px) {
+  .pilot .fleet {
+    top: 104px;
+  }
+}
+@media (max-width: 640px) {
+  .pilot .fleet {
+    top: 150px;
+  }
+  .radar {
+    top: 116px;
+  }
+}

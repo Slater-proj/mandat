@@ -2,6 +2,7 @@
 import { type FxDTO, MEN, UNITS, type UnitKind } from '@mandat/shared';
 import * as T from 'three';
 import { S, type UnitView } from '../state.ts';
+import { Armour } from './arms.ts';
 import type { Dust } from './dust.ts';
 import { Puppets } from './puppets.ts';
 import { drill, duck, muster, type Squad, stance, volley } from './squad.ts';
@@ -26,6 +27,8 @@ interface Wreck extends Memory {
   /** Where the turret lands, once blown off. */
   side: number;
 }
+/** Kinds with a detailed model. */
+const DRIVEN = new Set<UnitKind>(['tank', 'heavy', 'aa', 'art']);
 const TOPS = new Set<UnitKind>(['tank', 'heavy']),
   /** Seconds a wreck burns, then stays. */
   BURN = 22,
@@ -56,7 +59,7 @@ export class Field {
   private m4 = new T.Matrix4();
   private last = 0;
   constructor(
-    scene: T.Scene,
+    private scene: T.Scene,
     private dust: Dust,
     private ground: (x: number, z: number) => number,
   ) {
@@ -126,6 +129,65 @@ export class Field {
       return;
     }
   }
+  /** On the ground, the nearest vehicles show every bolt. */
+  private fine = new Map<number, { m: Armour; x: number; z: number; run: number; used: boolean }>();
+  private close(
+    id: number,
+    u: UnitView,
+    x: number,
+    z: number,
+    top: number,
+    kick: number,
+    soot: number,
+    lame: number,
+    team: string,
+  ): boolean {
+    const eye = this.people.eye;
+    if (!eye || !DRIVEN.has(u.k) || (x - eye.x) ** 2 + (z - eye.z) ** 2 > 49) return false;
+    let f = this.fine.get(id);
+    if (!f) {
+      if (this.fine.size >= 7) return false;
+      this.fine.set(id, (f = { m: new Armour(u.k, team), x, z, run: 0, used: true }));
+      this.scene.add(f.m.group);
+    }
+    const s = Math.sin(u.a),
+      c = Math.cos(u.a),
+      at = (a: number, b: number) => this.ground(x + s * a + c * b, z + c * a - s * b);
+    f.run += (x - f.x) * s + (z - f.z) * c;
+    f.x = x;
+    f.z = z;
+    f.used = true;
+    f.m.soil(soot);
+    f.m.update(
+      {
+        x,
+        y: (at(0.25, 0) + at(-0.25, 0)) / 2,
+        z,
+        a: u.a,
+        pitch: Math.atan2(at(-0.25, 0) - at(0.25, 0), 0.5),
+        roll: Math.atan2(at(0, 0.14) - at(0, -0.14), 0.28) + lame * 0.08,
+        top,
+        lift: 0.02,
+        roller: f.run,
+        rock: kick,
+      },
+      kick,
+    );
+    return true;
+  }
+  /** Whoever can be shot at, one volume per soldier or per vehicle. */
+  *marks(me: number): Generator<{ id: number; x: number; y: number; z: number; h: number; r: number }> {
+    const war = S.wars.find((w) => w.a === me || w.b === me),
+      foe = war ? (war.a === me ? war.b : war.a) : -1;
+    for (const [id, m] of this.seen) {
+      if (m.c !== foe || !S.units.has(id)) continue;
+      if (!m.squad) yield { id, x: m.x, y: m.y, z: m.z, h: 0.24, r: UNITS[m.k].skin === 'air' ? 0.24 : 0.17 };
+      else
+        for (const k of m.squad.men)
+          if (k.state === 'up')
+            yield { id, x: k.x, y: this.ground(k.x, k.z), z: k.z, h: S.units.get(id)!.s > 1 ? 0.07 : 0.2, r: 0.04 };
+    }
+  }
   /** True when the squad is drawn here, man by man. */
   unit(
     id: number,
@@ -139,6 +201,7 @@ export class Field {
     put: PutVehicle,
     team: string,
     near: boolean,
+    led = false,
   ): boolean {
     let m = this.seen.get(id);
     if (!m) {
@@ -155,9 +218,9 @@ export class Field {
         q = { x, z, a: u.a, h: u.h, s: u.s };
       m.squad ??= muster(q, n);
       const before = m.squad.men.filter((k) => k.state === 'up').length;
-      drill(m.squad, q, n, sec, dt, sc);
+      drill(m.squad, q, n, sec, dt, led ? 1.7 : sc);
       if (m.squad.men.filter((k) => k.state === 'up').length < before) this.bleed(m.squad);
-      this.squad(m, m.squad, q, n, sec, sc, team);
+      this.squad(m, m.squad, q, n, sec, sc, team, led);
       // Sappers keep their lorry.
       return u.k !== 'eng';
     }
@@ -173,8 +236,10 @@ export class Field {
       moving = performance.now() - u.go < 700,
       kick = Math.max(0, 1 - (sec - m.hot) * 5),
       bump = moving ? Math.sin(sec * 23 + id) * (0.012 + lame * 0.03) : 0;
-    put(u.k, x, y, z, u.a, sc, u.c, soot, bump * 0.6 - kick * 0.05 * Math.cos(m.top - u.a), lame * 0.09 + bump);
-    if (TOPS.has(u.k)) {
+    const fine = this.close(id, u, x, z, m.top, kick, soot, lame, team);
+    if (!fine)
+      put(u.k, x, y, z, u.a, sc, u.c, soot, bump * 0.6 - kick * 0.05 * Math.cos(m.top - u.a), lame * 0.09 + bump);
+    if (TOPS.has(u.k) && !fine) {
       const back = kick * 0.03 * sc;
       put(
         `${u.k}Top`,
@@ -241,11 +306,17 @@ export class Field {
     sec: number,
     sc: number,
     team: string,
+    led = false,
   ) {
     const part = u ? ((u.h / 100) * n) % 1 : 0,
       role = m.k === 'rocket' ? 'gunner' : 'soldier',
       up = q.men.filter((k) => k.state === 'up');
     for (const k of q.men) {
+      // The first of the squad is the player: drawn elsewhere, or not at all.
+      if (led && k === up[0]) continue;
+      // Nor does a comrade stand between the player and the camera.
+      const eye = this.people.eye;
+      if (led && eye && (k.x - eye.x) ** 2 + (k.z - eye.z) ** 2 < 0.05) continue;
       const weak = !!u && part > 0.02 && part < 0.6 && k === up[up.length - 1],
         gone = k.state === 'up' ? 0 : Math.max(0, k.t - 22) * 0.02;
       this.people.put(role, k.x, this.ground(k.x, k.z) - gone, k.z, k.a, sc, stance(k, u, q, sec, sc, weak), team);
@@ -264,6 +335,13 @@ export class Field {
   finish(sec: number, sc: number, near: boolean, put: PutVehicle, team: (c: number) => string) {
     const dt = Math.min(0.1, Math.max(0, sec - this.last));
     this.last = sec;
+    for (const [id, f] of this.fine) {
+      if (!f.used) {
+        f.m.dispose();
+        this.fine.delete(id);
+      }
+      f.used = false;
+    }
     for (const [id, m] of this.seen) {
       if (S.units.has(id)) continue;
       // Disbanded or gone home: only those who were shot leave somebody on the ground.

@@ -207,7 +207,7 @@ export const S = {
     volume: 0.6,
     fine: !matchMedia('(pointer: coarse)').matches,
     ...JSON.parse(localStorage.getItem('mandat.opts') ?? '{}'),
-  } as { shadows: boolean; dayNight: boolean; fine: boolean; sound: boolean; volume: number },
+  } as { shadows: boolean; dayNight: boolean; fine: boolean; sound: boolean; volume: number; deep?: number },
 };
 type Hook = 'wild' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
 const hooks = new Map<Hook, ((x?: unknown) => void)[]>(),

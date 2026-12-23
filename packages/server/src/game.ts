@@ -42,6 +42,7 @@ import { exile } from './sim/exile.ts';
 import { godApply, miracle } from './sim/god.ts';
 import { release } from './sim/hands.ts';
 import { houseCmd, newHouse } from './sim/house.ts';
+import { leadOf } from './sim/lead.ts';
 import { begin, questAct } from './sim/quest.ts';
 import { roleAct } from './sim/roles.ts';
 import { refreshLines } from './sim/transport.ts';
@@ -58,6 +59,8 @@ interface Client {
   ip: string;
   player: Player | null;
   budget: number;
+  /** Last news from a unit led in person: they come several times per second, outside the budget. */
+  led: number;
   busy: boolean;
   /** Waiting for the adviser. */
   asking?: boolean;
@@ -226,7 +229,7 @@ export class Game {
       w.fx.length ||
       (w.units.size && (w.wars.length || w.tick % 24 === 0 || [...w.units.values()].some((u) => u.mode !== 'base')))
     )
-      this.all({ t: 'units', u: [...w.units.values()].map(unitDTO), fx: w.fx });
+      this.all({ t: 'units', u: [...w.units.values()].map((u) => unitDTO(u, leadOf(w, u)?.s)), fx: w.fx });
     w.fx = [];
   }
   private linesSent = '';
@@ -472,7 +475,7 @@ export class Game {
   }
 
   connect(ws: WebSocket, ip: string) {
-    const c: Client = { ws, ip, player: null, budget: 40, busy: false, chat: { id: 0, l: [] } };
+    const c: Client = { ws, ip, player: null, budget: 40, led: 0, busy: false, chat: { id: 0, l: [] } };
     this.clients.add(c);
     ws.on('message', (d) => {
       this.message(c, d.toString()).catch((e) => {
@@ -518,8 +521,12 @@ export class Game {
   }
 
   private async message(c: Client, raw: string) {
-    if (--c.budget < 0) return;
+    if (c.budget <= 0) return;
     const r = ClientMsg.safeParse(JSON.parse(raw));
+    if (r.success && r.data.t === 'cmd' && r.data.cmd.k === 'lead') {
+      if (Date.now() - c.led < 100) return;
+      c.led = Date.now();
+    } else c.budget--;
     if (!r.success) {
       this.send(c, { t: 'error', msg: 'Commande invalide' });
       return;
@@ -565,6 +572,7 @@ export class Game {
             : { ok: false, msg: 'Vous n’êtes plus maire : présentez-vous à une élection', cost: 0 };
         }
         this.send(c, { t: 'ack', n: m.n, ...res });
+        if (m.cmd.k === 'lead') break;
         this.flushMap();
         this.sendCities(c, false);
         break;
@@ -878,7 +886,7 @@ export class Game {
         rail: encodeLayer(w.rail),
         net: encodeLayer(w.net),
       },
-      units: [...w.units.values()].map(unitDTO),
+      units: [...w.units.values()].map((u) => unitDTO(u, leadOf(w, u)?.s)),
       wars: warsDTO(w),
       buildings: [...w.buildings.values()].map(buildingDTO),
       trips: [...w.trips.values()],

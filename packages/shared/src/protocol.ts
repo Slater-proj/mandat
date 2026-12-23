@@ -126,6 +126,23 @@ export const Command = z.discriminatedUnion('k', [
       .max(HAND_SITE * HAND_SITE)
       .optional(),
   }),
+  /** News from the player who leads a unit in person: place, posture, and hits since the last message. */
+  z.object({
+    k: z.literal('lead'),
+    u: z.number().int(),
+    x: z.number().min(0).max(MAP),
+    y: z.number().min(0).max(MAP),
+    s: z.number().int().min(0).max(2),
+    /** Hits on a unit or on a building. */
+    n: z.number().int().min(0).max(12).optional(),
+    foe: z.number().int().optional(),
+    at: z.number().int().optional(),
+    /** A grenade, and where it lands. */
+    nade: z.boolean().optional(),
+    X: z.number().min(0).max(MAP).optional(),
+    Y: z.number().min(0).max(MAP).optional(),
+    off: z.boolean().optional(),
+  }),
   /** Gives back the resident the player was driving, where they stopped. */
   z.object({ k: z.literal('leave'), id: z.number().int(), x: c, y: c }),
   z.object({

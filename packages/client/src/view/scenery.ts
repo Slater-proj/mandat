@@ -1,0 +1,594 @@
+/**
+ * What the eye expects once it stands on the ground: blades of grass that bend, trees with leaves, a sky mirrored in
+ * windows and metal. Everything here lives around the player only, and nothing of it exists on the map seen from above.
+ */
+import { MAP } from '@mandat/shared';
+import * as T from 'three';
+import type { Level } from '../drive/power.ts';
+import { FINE, NODES } from '../drive/soil.ts';
+import { S } from '../state.ts';
+import { bare, uni } from './look.ts';
+import { mirror } from './shop.ts';
+
+const M1 = MAP + 1;
+/** Tufts, how far they grow, how far trees have leaves. */
+const RICH: Record<Level, { tufts: number; reach: number; wood: number }> = {
+  0: { tufts: 0, reach: 0, wood: 0 },
+  1: { tufts: 9000, reach: 3.2, wood: 0 },
+  2: { tufts: 34000, reach: 5, wood: 10 },
+  3: { tufts: 80000, reach: 7.5, wood: 16 },
+};
+let seed = 3;
+const rnd = () => {
+  seed = (seed * 16807) % 2147483647;
+  return seed / 2147483647;
+};
+
+// --- Leaves ---
+/** Two sprays on one sheet: leaves on the left, needles on the right. */
+function sprays() {
+  const n = 256,
+    c = document.createElement('canvas');
+  c.width = n * 2;
+  c.height = n;
+  const g = c.getContext('2d')!;
+  for (let k = 0; k < 95; k++) {
+    const a = rnd() * 6.28,
+      r = Math.sqrt(rnd()) * n * 0.4,
+      v = 150 + rnd() * 105;
+    g.save();
+    g.translate(n / 2 + Math.cos(a) * r, n / 2 + Math.sin(a) * r);
+    g.rotate(a + (rnd() - 0.5) * 1.6);
+    g.fillStyle = `rgb(${v},${v},${v * 0.94})`;
+    g.beginPath();
+    g.moveTo(-15, 0);
+    g.quadraticCurveTo(-3, -10, 17, 0);
+    g.quadraticCurveTo(-3, 10, -15, 0);
+    g.fill();
+    g.strokeStyle = `rgba(90,90,80,.5)`;
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.moveTo(-14, 0);
+    g.lineTo(14, 0);
+    g.stroke();
+    g.restore();
+  }
+  for (let k = 0; k < 9; k++) {
+    // A twig from the middle, with its needles on both sides.
+    const a = (k / 9) * 6.28 + rnd() * 0.4,
+      l = n * (0.32 + rnd() * 0.14);
+    g.save();
+    g.translate(n * 1.5, n / 2);
+    g.rotate(a);
+    g.strokeStyle = '#6d5a48';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(l, 0);
+    g.stroke();
+    for (let i = 0; i < 34; i++) {
+      const x = (i / 34) * l + 6,
+        h = 24 * (1 - i / 48),
+        v = 140 + rnd() * 115;
+      g.strokeStyle = `rgb(${v},${v},${v})`;
+      g.lineWidth = 3;
+      for (const s of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(x, 0);
+        g.lineTo(x + 13, s * h);
+        g.stroke();
+      }
+    }
+    g.restore();
+  }
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+class Crown {
+  p: number[] = [];
+  n: number[] = [];
+  c: number[] = [];
+  card: number[] = [];
+  /** A sheet of leaves: centre, size, orientation, shade, and where the light comes out of the tree. */
+  sheet(x: number, y: number, z: number, s: number, q: T.Quaternion, out: T.Vector3, v: number, needle: boolean) {
+    const at = [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, -1],
+      [1, 1],
+      [-1, 1],
+    ];
+    const w = new T.Vector3();
+    for (const [a, b] of at) {
+      w.set(a * s, b * s, 0).applyQuaternion(q);
+      this.p.push(x + w.x, y + w.y, z + w.z);
+      this.n.push(out.x, out.y, out.z);
+      this.c.push(v, v, v);
+      this.card.push(((a + 1) / 2) * 0.5 + (needle ? 0.5 : 0), (b + 1) / 2, 1);
+    }
+  }
+  solid(g: T.BufferGeometry, r: number, gr: number, b: number, tint = 0) {
+    const q = g.index ? g.toNonIndexed() : g;
+    q.computeVertexNormals();
+    const P = q.attributes.position,
+      N = q.attributes.normal;
+    for (let i = 0; i < P.count; i++) {
+      this.p.push(P.getX(i), P.getY(i), P.getZ(i));
+      this.n.push(N.getX(i), N.getY(i), N.getZ(i));
+      this.c.push(r, gr, b);
+      this.card.push(0, 0, tint);
+    }
+  }
+  trunk(h: number, r: number, c: [number, number, number], limbs: [number, number, number, number][] = []) {
+    const g = new T.CylinderGeometry(r * 0.45, r, h, 9, 5);
+    g.translate(0, h / 2, 0);
+    const p = g.attributes.position;
+    // Roots spread, and no trunk is a pipe.
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i),
+        k = 1 + Math.max(0, 1 - y / 0.05) * 0.5 + Math.sin(y * 60 + p.getX(i) * 90) * 0.06;
+      p.setXYZ(i, p.getX(i) * k + Math.sin(y * 9) * r * 0.25, y, p.getZ(i) * k);
+    }
+    this.solid(g, ...c);
+    for (const [x, y, z, t] of limbs) {
+      const d = new T.Vector3(x, y - h * t, z),
+        b = new T.CylinderGeometry(r * 0.14, r * 0.36, d.length(), 5);
+      b.translate(0, d.length() / 2, 0);
+      b.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()));
+      b.translate(0, h * t, 0);
+      this.solid(b, ...c);
+    }
+  }
+  cloud(x: number, y: number, z: number, r: number, heart: number, count: number, needle = false) {
+    const o = new T.Vector3(),
+      q = new T.Quaternion(),
+      e = new T.Euler();
+    for (let i = 0; i < count; i++) {
+      const a = i * 2.39996,
+        h = 1 - ((i + 0.5) / count) * 2,
+        k = Math.sqrt(1 - h * h),
+        d = r * (0.62 + rnd() * 0.42);
+      o.set(Math.cos(a) * k, h, Math.sin(a) * k);
+      const X = x + o.x * d,
+        Y = y + o.y * d * 0.9,
+        Z = z + o.z * d;
+      e.set(rnd() * 6.28, rnd() * 6.28, rnd() * 6.28);
+      q.setFromEuler(e);
+      const n = new T.Vector3(X, (Y - heart) * 1.1 + 0.05, Z).normalize().lerp(o, 0.4).normalize();
+      this.sheet(
+        X,
+        Y,
+        Z,
+        r * (0.42 + rnd() * 0.18),
+        q,
+        n,
+        0.5 + 0.5 * Math.min(1, Math.max(0, (Y - heart + r) / (r * 2.2))) * (0.75 + rnd() * 0.35),
+        needle,
+      );
+    }
+    // The dark heart of the crown: no daylight goes straight through.
+    const g = new T.IcosahedronGeometry(r * 0.62, 1);
+    g.translate(x, y, z);
+    this.solid(g, 0.2, 0.2, 0.2, 2);
+  }
+  build() {
+    const g = new T.BufferGeometry();
+    for (const [k, l] of [
+      ['position', this.p],
+      ['normal', this.n],
+      ['color', this.c],
+      ['card', this.card],
+    ] as const)
+      g.setAttribute(k, new T.Float32BufferAttribute(l, 3));
+    return g;
+  }
+}
+const BARK: [number, number, number] = [0.12, 0.075, 0.045];
+/** Same order and size as the simple shapes of the map. */
+function woods() {
+  const spruce = new Crown();
+  spruce.trunk(0.66, 0.03, BARK);
+  const q = new T.Quaternion(),
+    e = new T.Euler();
+  for (let l = 0; l < 9; l++) {
+    const y = 0.1 + l * 0.063,
+      r = 0.215 * (1 - l / 9.8),
+      n = 9 - (l >> 1);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.283 + l * 0.7;
+      e.set(-1.25 + rnd() * 0.25, a, rnd() * 0.5, 'YXZ');
+      q.setFromEuler(e);
+      const o = new T.Vector3(Math.sin(a) * 0.8, 0.55, Math.cos(a) * 0.8);
+      spruce.sheet(
+        Math.sin(a) * r * 0.58,
+        y - r * 0.12,
+        Math.cos(a) * r * 0.58,
+        r * 0.6 + 0.02,
+        q,
+        o,
+        0.5 + rnd() * 0.3 + l * 0.03,
+        true,
+      );
+    }
+  }
+  const core = new T.ConeGeometry(0.11, 0.55, 8);
+  core.translate(0, 0.36, 0);
+  spruce.solid(core, 0.16, 0.16, 0.16, 2);
+  const make = (
+    B: number[][],
+    heart: number,
+    h: number,
+    r: number,
+    bark: [number, number, number],
+    each: number,
+    needle = false,
+  ) => {
+    const k = new Crown();
+    k.trunk(
+      h,
+      r,
+      bark,
+      B.slice(1).map(([x, y, z]) => [x, y, z, 0.55] as [number, number, number, number]),
+    );
+    for (const [x, y, z, R] of B) k.cloud(x, y, z, R, heart, Math.round(each * (0.6 + R * 4)), needle);
+    return k.build();
+  };
+  return [
+    spruce.build(),
+    make(
+      [
+        [0, 0.41, 0, 0.16],
+        [0.12, 0.32, 0.05, 0.12],
+        [-0.11, 0.33, 0.07, 0.12],
+        [0.01, 0.31, -0.12, 0.12],
+        [-0.03, 0.29, 0.13, 0.1],
+        [0.07, 0.42, -0.08, 0.1],
+      ],
+      0.34,
+      0.34,
+      0.034,
+      BARK,
+      24,
+    ),
+    make(
+      [
+        [0, 0.52, 0, 0.085],
+        [0.03, 0.42, 0.02, 0.105],
+        [-0.035, 0.35, -0.02, 0.1],
+        [0.02, 0.27, -0.03, 0.085],
+      ],
+      0.38,
+      0.46,
+      0.019,
+      [0.72, 0.7, 0.64],
+      24,
+    ),
+    make(
+      [
+        [0, 0.52, 0, 0.12],
+        [0.11, 0.45, 0.03, 0.095],
+        [-0.1, 0.46, 0.05, 0.1],
+        [0, 0.44, -0.11, 0.095],
+      ],
+      0.42,
+      0.44,
+      0.028,
+      [0.3, 0.13, 0.06],
+      24,
+      true,
+    ),
+    make(
+      [
+        [0, 0.09, 0, 0.1],
+        [0.09, 0.06, 0.03, 0.075],
+        [-0.07, 0.06, 0.06, 0.08],
+        [0.01, 0.05, -0.09, 0.07],
+      ],
+      0.04,
+      0.05,
+      0.012,
+      BARK,
+      20,
+    ),
+    (() => {
+      const g = bare(false),
+        n = g.attributes.position.count;
+      g.setAttribute(
+        'card',
+        new T.BufferAttribute(
+          new Float32Array(n * 3).map((_, i) => (i % 3 === 2 ? 2 : 0)),
+          3,
+        ),
+      );
+      return g;
+    })(),
+  ];
+}
+function leafMat(sheet: T.Texture) {
+  const m = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, {
+      uSheet: { value: sheet },
+      uTime: uni.time,
+      uGust: uni.gust,
+      uSnow: uni.snow,
+      uSunC: uni.sunC,
+      uSun: uni.sun,
+    });
+    s.vertexShader = s.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute vec3 card; varying vec3 vCard; varying vec3 vN; varying vec3 vP; uniform float uTime; uniform vec3 uGust;',
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vCard = card; vN = normal; vP = (instanceMatrix * vec4(position, 1.0)).xyz;
+        { vec2 foot = instanceMatrix[3].xz; float w = 0.55 + 0.45 * sin(dot(foot, uGust.xy) * 0.33 - uTime * (0.8 + uGust.z)), f = sin(uTime * 3.1 + position.x * 31.0 + position.z * 27.0 + foot.x * 3.0);
+          float k = position.y * position.y / (0.22 + position.y) * (0.05 + uGust.z * 0.7) * 0.16 * (w * 1.25 + f * 0.25 * step(0.5, card.z));
+          vec3 lean = transpose(mat3(instanceMatrix)) * vec3(uGust.x, 0.0, uGust.y); float q = length(instanceMatrix[1].xyz); transformed.xz += lean.xz / q * k; }`,
+      )
+      .replace(
+        '#include <color_vertex>',
+        'vColor = vec4(color.rgb * (card.z > 0.5 ? instanceColor.rgb : vec3(1.0)), 1.0);',
+      );
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vCard; varying vec3 vN; varying vec3 vP; uniform sampler2D uSheet; uniform float uSnow; uniform vec3 uSunC, uSun;',
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        bool sheet = vCard.z > 0.5 && vCard.z < 1.5;
+        if (sheet) { vec4 l = texture2D(uSheet, vCard.xy); if (l.a < 0.42) discard; diffuseColor.rgb *= l.rgb * 1.3; }
+        else if (vCard.z < 0.5) diffuseColor.rgb *= 0.75 + 0.5 * fract(sin(floor(vP.y * 90.0) * 3.7 + floor(atan(vN.x, vN.z) * 5.0) * 9.1) * 437.5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), uSnow * smoothstep(0.2, 0.8, vN.y) * 0.8);`,
+      )
+      // Both faces of a leaf are lit alike, and the sun shines through.
+      .replace(
+        '#include <normal_fragment_begin>',
+        '#include <normal_fragment_begin>\nif (!gl_FrontFacing) normal = -normal;',
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        if (sheet) totalEmissiveRadiance += diffuseColor.rgb * uSunC * pow(max(0.0, dot(normalize(vP - cameraPosition), uSun)), 3.0) * 0.55;`,
+      );
+  };
+  return m;
+}
+
+// --- Grass ---
+function tuft() {
+  const p: number[] = [],
+    tip: number[] = [],
+    blade = (x: number, z: number, a: number, h: number, w: number, bend: number) => {
+      const c = Math.cos(a),
+        s = Math.sin(a),
+        at = (k: number, side: number): [number, number, number] => {
+          const f = bend * k * k,
+            r = side * w * (1 - k * 0.92);
+          return [x + s * f + c * r, h * k * (1 - bend * k * 0.6), z + c * f - s * r];
+        },
+        q = [at(0, -1), at(0, 1), at(0.5, -1), at(0.5, 1), at(1, 0)];
+      for (const i of [0, 1, 2, 1, 3, 2, 2, 3, 4]) {
+        p.push(...q[i]);
+        tip.push(i > 3 ? 1 : i > 1 ? 0.5 : 0);
+      }
+    };
+  for (let i = 0; i < 6; i++)
+    blade(
+      (rnd() - 0.5) * 0.055,
+      (rnd() - 0.5) * 0.055,
+      rnd() * 6.28,
+      0.028 + rnd() * 0.03,
+      0.0021 + rnd() * 0.0012,
+      0.008 + rnd() * 0.022,
+    );
+  const g = new T.InstancedBufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+  g.setAttribute(
+    'normal',
+    new T.Float32BufferAttribute(
+      p.map((_, i) => (i % 3 === 1 ? 1 : 0)),
+      3,
+    ),
+  );
+  g.setAttribute('tip', new T.Float32BufferAttribute(tip, 1));
+  return g;
+}
+
+export class Scenery {
+  /** How far ahead of the eye the meadow is centred. */
+  readonly ahead: number;
+  private grass: T.Mesh;
+  private high: T.DataTexture;
+  private where: T.DataTexture;
+  private env: T.WebGLRenderTarget | null = null;
+  private lit = [-1, 0, 0, 0];
+  private near: T.InstancedMesh[] = [];
+  private at = [-99, -99];
+  private u: Record<string, T.IUniform>;
+  readonly shapes = woods();
+  readonly leaf = leafMat(sprays());
+  constructor(
+    private scene: T.Scene,
+    private r: T.WebGLRenderer,
+    private trees: () => T.InstancedMesh[],
+    corner: Float32Array,
+    paint: T.Texture,
+    private level: Level,
+  ) {
+    const L = RICH[level];
+    this.ahead = L.reach * 0.6;
+    this.high = new T.DataTexture(corner, M1, M1, T.RedFormat, T.FloatType);
+    this.high.needsUpdate = true;
+    this.where = new T.DataTexture(new Uint8Array(MAP * MAP), MAP, MAP, T.RedFormat);
+    this.where.unpackAlignment = 1;
+    this.fields();
+    this.u = {
+      uHigh: { value: this.high },
+      uWhere: { value: this.where },
+      uPaint: { value: paint },
+      uMe: { value: new T.Vector3(0, 0, L.reach) },
+      uFoot: { value: new T.Vector4(0, 0, 0, 0) },
+      uField: { value: null },
+      uSite: uni.hole,
+      uTime: uni.time,
+      uGust: uni.gust,
+      uSnow: uni.snow,
+      uSunC: uni.sunC,
+      uSun: uni.sun,
+    };
+    const g = tuft(),
+      seat = new Float32Array(L.tufts * 4);
+    for (let i = 0; i < L.tufts; i++) seat.set([rnd() * L.reach * 2, rnd() * L.reach * 2, rnd(), rnd()], i * 4);
+    g.setAttribute('seat', new T.InstancedBufferAttribute(seat, 4));
+    g.instanceCount = L.tufts;
+    this.grass = new T.Mesh(g, this.blades());
+    this.grass.frustumCulled = false;
+    this.grass.receiveShadow = true;
+    this.grass.visible = L.tufts > 0;
+    scene.add(this.grass);
+  }
+  /** Where grass may grow: neither streets, nor buildings, nor bare rock. */
+  private fields() {
+    const d = this.where.image.data as Uint8Array;
+    for (let i = 0; i < d.length; i++) {
+      const b = S.at[i] ? S.buildings.get(S.at[i]) : undefined;
+      d[i] = S.road[i] || S.rail[i] || S.wall[i] || b || S.burn[i] || S.scar[i] > 60 ? 0 : 255;
+    }
+    this.where.needsUpdate = true;
+    this.high.needsUpdate = true;
+  }
+  /** The digger's ground: its relief, and bare earth where no blade is left. */
+  site(field: T.Texture | null) {
+    this.u.uField.value = field;
+  }
+  private blades() {
+    const m = new T.MeshLambertMaterial({ side: T.DoubleSide });
+    m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, this.u);
+      s.vertexShader = s.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          attribute vec4 seat; attribute float tip; varying float vTip; varying vec3 vTint; varying vec3 vAt;
+          uniform sampler2D uHigh, uWhere, uPaint, uField; uniform vec3 uMe, uGust; uniform vec4 uSite, uFoot; uniform float uTime, uSnow;
+          float high(vec2 p) { ivec2 c = ivec2(floor(p)); vec2 f = fract(p);
+            float a = texelFetch(uHigh, c, 0).r, b = texelFetch(uHigh, c + ivec2(1, 0), 0).r, d = texelFetch(uHigh, c + ivec2(0, 1), 0).r, e = texelFetch(uHigh, c + ivec2(1, 1), 0).r;
+            return f.x + f.y < 1.0 ? a + (b - a) * f.x + (d - a) * f.y : e + (d - e) * (1.0 - f.x) + (b - e) * (1.0 - f.y); }`,
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `vec3 transformed = vec3(0.0); vTip = tip;
+          { vec2 w = uMe.xy + mod(seat.xy - uMe.xy, uMe.z * 2.0) - uMe.z; float d = length(w - uMe.xy) / uMe.z, y, k = smoothstep(1.0, 0.72, d) * (0.65 + seat.z * 0.7);
+            vec4 paint = texture2D(uPaint, w / ${MAP}.0);
+            if (w.x > uSite.x && w.y > uSite.y && w.x < uSite.z && w.y < uSite.w) { vec4 q = texture2D(uField, ((w - uSite.xy) * ${FINE}.0 + 0.5) / ${NODES}.0); y = q.r; k *= smoothstep(0.22, 0.08, q.g); }
+            else y = high(clamp(w, vec2(0.0), vec2(${MAP}.0 - 0.01)));
+            k *= step(0.5, texelFetch(uWhere, ivec2(clamp(w, vec2(0.0), vec2(${MAP - 1}.0))), 0).r) * smoothstep(0.02, 0.07, paint.g - paint.b) * step(paint.r, paint.g * 1.12) * (1.0 - uSnow * 0.95);
+            float a = seat.w * 6.2832, c = cos(a), s = sin(a); vec3 p = position * k; p.y *= 0.7 + seat.z * 0.8; p.xz = vec2(p.x * c - p.z * s, p.x * s + p.z * c);
+            // Wind runs over the meadow in waves, and feet or wheels lay it down.
+            float wave = 0.5 + 0.5 * sin(dot(w, uGust.xy) * 1.4 - uTime * (1.4 + uGust.z * 2.0) + sin(w.x * 0.7) * 2.0), b = tip * tip * (0.006 + uGust.z * 0.03) * (wave + 0.35 * sin(uTime * 5.0 + seat.w * 40.0));
+            p.xz += uGust.xy * b * k;
+            vec2 off = w - uFoot.xy; float tread = smoothstep(uFoot.z, uFoot.z * 0.4, length(off)); p.y *= 1.0 - tread * 0.8; p.xz += off / max(0.01, length(off)) * tread * tip * 0.03;
+            transformed = vec3(w.x, y, w.y) + p; if (k < 0.05) transformed = vec3(w.x, -9.0, w.y);
+            vTint = paint.rgb * (0.86 + seat.w * 0.34) * mix(vec3(1.0), vec3(1.16, 1.06, 0.7), step(0.82, seat.z)); vAt = transformed; }`,
+        );
+      s.fragmentShader = s.fragmentShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nvarying float vTip; varying vec3 vTint; varying vec3 vAt; uniform vec3 uSunC, uSun;',
+        )
+        .replace('#include <color_fragment>', 'diffuseColor.rgb = vTint * mix(0.45, 1.35, vTip);')
+        .replace(
+          '#include <normal_fragment_begin>',
+          'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;',
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uSunC * pow(max(0.0, dot(normalize(vAt - cameraPosition), uSun)), 4.0) * vTip * 0.6;',
+        );
+    };
+    return m;
+  }
+  /** `x, z`: the eye. `foot`: what presses the grass down, and how wide. */
+  update(x: number, z: number, foot: { x: number; z: number }, wide: number) {
+    this.u.uMe.value.x = x;
+    this.u.uMe.value.y = z;
+    this.u.uFoot.value.set(foot.x, foot.z, wide, 0);
+    const a = uni.air.value,
+      n = uni.night.value,
+      l = this.lit;
+    if (Math.abs(n - l[0]) > 0.12 || Math.abs(a.r - l[1]) + Math.abs(a.g - l[2]) + Math.abs(a.b - l[3]) > 0.12) {
+      this.lit = [n, a.r, a.g, a.b];
+      const old = this.env;
+      this.env = mirror(this.r, a, n);
+      this.scene.environment = this.env.texture;
+      this.scene.environmentIntensity = 0.75;
+      old?.dispose();
+    }
+    if (Math.hypot(x - this.at[0], z - this.at[1]) > 2) this.plant(x, z);
+  }
+  /** Trees around the player get their leaves; the map hides its own there. */
+  private plant(x: number, z: number) {
+    this.at = [x, z];
+    this.fields();
+    const R = RICH[this.level].wood;
+    if (!R) return;
+    const l: { m: T.Matrix4; c: T.Color }[][] = this.shapes.map(() => []);
+    for (const t of this.trees()) {
+      const e = t.instanceMatrix.array;
+      for (let i = 0; i < t.count; i++) {
+        if (Math.hypot(e[i * 16 + 12] - x, e[i * 16 + 14] - z) > R) continue;
+        const m = new T.Matrix4(),
+          c = new T.Color();
+        t.getMatrixAt(i, m);
+        t.getColorAt(i, c);
+        l[t.userData.kind].push({ m, c });
+      }
+    }
+    this.fell();
+    l.forEach((q, k) => {
+      if (!q.length) return;
+      const m = new T.InstancedMesh(this.shapes[k], this.leaf, q.length);
+      q.forEach((o, i) => {
+        m.setMatrixAt(i, o.m);
+        m.setColorAt(i, o.c);
+      });
+      m.receiveShadow = true;
+      m.computeBoundingSphere();
+      this.scene.add(m);
+      this.near.push(m);
+    });
+    uni.grove.value.set(x, z, R);
+  }
+  /** The forest changed: look again on the next frame. */
+  stale() {
+    this.at = [-99, -99];
+  }
+  private fell() {
+    for (const m of this.near) {
+      this.scene.remove(m);
+      m.dispose();
+    }
+    this.near = [];
+  }
+  dispose() {
+    this.fell();
+    uni.grove.value.set(0, 0, 0);
+    this.scene.remove(this.grass);
+    this.scene.environment = null;
+    this.grass.geometry.dispose();
+    (this.grass.material as T.Material).dispose();
+    this.high.dispose();
+    this.where.dispose();
+    this.env?.dispose();
+    for (const g of this.shapes) g.dispose();
+    this.leaf.dispose();
+  }
+}

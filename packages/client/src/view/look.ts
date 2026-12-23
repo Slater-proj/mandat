@@ -64,6 +64,8 @@ export const uni = {
   flood: { value: 0 },
   /** Part of the map replaced by a building site: x, z, x, z. */
   hole: { value: new T.Vector4(-9, -9, -9, -9) },
+  /** Around the player, trees are drawn with all their leaves (see scenery.ts): x, z, radius. */
+  grove: { value: new T.Vector3() },
   sun: { value: new T.Vector3(0, 1, 0) },
   eye: { value: new T.Vector3(0, 1, 0) },
   sunC: { value: new T.Color() },
@@ -289,6 +291,8 @@ const DEPTH =
 const TRI = 'varying vec2 vU; void main() { vU = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 /** Image finishing. Everything is screen-space: the cost does not depend on city size. */
 export class Finish {
+  /** Seen from the ground on a good graphics card: finer contact shadows. */
+  sharp = false;
   private main = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 4 });
   private ao = new T.WebGLRenderTarget(4, 4, { depthBuffer: false });
   private g1 = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, depthBuffer: false });
@@ -336,7 +340,7 @@ export class Finish {
     { tMap: { value: null }, uDir: { value: new T.Vector2() } },
   );
   private out = this.mk(
-    `varying vec2 vU; uniform sampler2D tMap, tAO, tGlow, tDepth; uniform vec2 uPx; uniform vec3 uAir; uniform float uRange, uNight, uTime, uCloud, uFar; uniform mat4 uInv; uniform vec3 uFrom;${DEPTH}${NOISE}
+    `varying vec2 vU; uniform sampler2D tMap, tAO, tGlow, tDepth; uniform vec2 uPx; uniform vec3 uAir; uniform float uRange, uNight, uTime, uCloud, uFar; uniform mat4 uInv; uniform vec3 uFrom, uSun, uSunC;${DEPTH}${NOISE}
     void main() {
       vec3 c = texture2D(tMap, vU).rgb; float z = texture2D(tDepth, vU).r, a = 0.0, s = 0.0;
       for (int y = -2; y <= 1; y++) for (int x = -2; x <= 1; x++) { vec2 u = vU + (vec2(x, y) + 0.5) * uPx; float w = 1.0 / (0.05 + abs(Z(texture2D(tDepth, u).r) - Z(z))); a += texture2D(tAO, u).r * w; s += w; }
@@ -349,6 +353,9 @@ export class Finish {
         vec3 zenith = uAir * mix(vec3(0.42, 0.62, 0.92), vec3(0.35, 0.4, 0.6), uNight), dome = mix(uAir * 1.08, zenith, smoothstep(0.0, 0.55, ray.y));
         vec2 cl = ray.xz / max(0.06, ray.y + 0.08) * 2.2 + vec2(uTime * 0.01, uTime * 0.006);
         dome = mix(dome, vec3(1.0) * mix(1.0, 0.12, uNight), smoothstep(0.48, 0.75, fbm(cl)) * smoothstep(0.02, 0.22, ray.y) * (0.35 + uCloud * 2.0));
+        // The sun, its glare, and the gold it leaves on the haze.
+        float s0 = max(0.0, dot(ray, uSun)), low = 1.0 - smoothstep(0.0, 0.5, ray.y);
+        dome += uSunC * (1.0 - uNight) * (smoothstep(0.9992, 0.9997, s0) * 6.0 + pow(s0, 350.0) * 0.5 + pow(s0, 12.0) * 0.045 + pow(s0, 3.0) * low * 0.03) * (1.0 - uCloud * 1.5);
         c = mix(c, dome, sky ? 1.0 : smoothstep(16.0, 95.0, Z(z)) * 0.9);
       }
       // Aerial perspective: from high above, the far side of the land pales.
@@ -374,6 +381,8 @@ export class Finish {
       uTime: uni.time,
       uCloud: { value: 0.2 },
       uAir: uni.air,
+      uSun: uni.sun,
+      uSunC: uni.sunC,
       uFar: { value: 0 },
       uNear: { value: 0 },
       uFrom: { value: new T.Vector3() },
@@ -399,11 +408,11 @@ export class Finish {
     this.r.getDrawingBufferSize(this.size);
     const w = this.size.x,
       h = this.size.y,
-      W = Math.max(1, w >> 1),
-      H = Math.max(1, h >> 1),
+      W = this.sharp ? w : Math.max(1, w >> 1),
+      H = this.sharp ? h : Math.max(1, h >> 1),
       q = Math.max(1, w >> 2),
       Q = Math.max(1, h >> 2);
-    if (this.main.width !== w || this.main.height !== h) {
+    if (this.main.width !== w || this.main.height !== h || this.ao.width !== W) {
       this.main.setSize(w, h);
       this.ao.setSize(W, H);
       this.g1.setSize(q, Q);

@@ -1,0 +1,142 @@
+/**
+ * A unit led in person. The player walks, drives or flies on their own screen; the world hears where they are and what
+ * they hit, a few times per second, and believes none of it blindly: pace, reach, line of fire and rate of fire are
+ * checked here, and only the simulation takes strength away from anybody.
+ */
+import { type Command, cx, cy, idx, inMap, LEAD, type LeadRule, UNITS, VETERANCY, vetOf } from '@mandat/shared';
+import { atWar, blast, cell, d2, enemyOf, flies, hurt, inflict, isLand, mines, occupy, shelter } from './battle.ts';
+import { no, ok, type Result } from './commands.ts';
+import type { City, Unit, World } from './world.ts';
+
+interface Lead {
+  x: number;
+  y: number;
+  /** 0 standing, 1 crouching, 2 flat. */
+  s: number;
+  /** Tick of the last news from the player. */
+  at: number;
+  /** End of the current burst, and what is left to fire in it. */
+  until: number;
+  left: number;
+  /** Tick from which the next grenade can fly. */
+  nade: number;
+}
+/** Not saved: after a restart, units go back to their orders. */
+const leads = new WeakMap<World, Map<number, Lead>>();
+const all = (w: World) => {
+  let m = leads.get(w);
+  if (!m) leads.set(w, (m = new Map()));
+  return m;
+};
+/** Without news for this long, the unit holds its ground and fights on its own. */
+const SILENT = 4,
+  /** A grenade every so many ticks, and how far an arm throws it. */
+  NADE = 7,
+  THROW = 2.6;
+export const leadOf = (w: World, u: Unit): Lead | undefined => {
+  const l = all(w).get(u.id);
+  if (l && w.tick - l.at <= SILENT) return l;
+  if (l) all(w).delete(u.id);
+  return undefined;
+};
+/** Nothing solid between two points, except where the shot comes from and what it aims at. */
+function clear(w: World, a: { x: number; y: number }, b: { x: number; y: number }, but: number) {
+  const n = Math.ceil(d2(a, b) * 3);
+  for (let k = 1; k < n; k++) {
+    const i = idx(Math.floor(a.x + ((b.x - a.x) * k) / n), Math.floor(a.y + ((b.y - a.y) * k) / n)),
+      id = w.at[i];
+    if ((id && id !== but && id !== w.at[cell(a)] && w.buildings.get(id)?.type !== 'park') || w.wall[i]) return false;
+  }
+  return true;
+}
+/** Answers `ok` when something was really hit: this is what the player sees as a hit marker. */
+export function lead(w: World, c: City, q: Extract<Command, { k: 'lead' }>): Result {
+  const u = w.units.get(q.u),
+    r = u && LEAD[u.k];
+  if (!u || u.city !== c.id) return no('Cette unité n’est plus sous vos ordres');
+  if (!r) return no('Cette unité ne se dirige pas à la main');
+  if (q.off) {
+    all(w).delete(u.id);
+    return ok('');
+  }
+  if (!inMap(Math.floor(q.x), Math.floor(q.y))) return no('');
+  const i = idx(Math.floor(q.x), Math.floor(q.y)),
+    war = atWar(w, c.id),
+    foe = war ? enemyOf(war, c.id) : -1,
+    land = w.owner[i] - 1;
+  if (land >= 0 && land !== c.id && land !== foe && !c.allies.includes(land))
+    return no(`Demi-tour : ce territoire appartient à ${w.cities[land].name}`);
+  let l = all(w).get(u.id);
+  if (!l) all(w).set(u.id, (l = { x: u.x, y: u.y, s: 0, at: w.tick, until: 0, left: 0, nade: 0 }));
+  l.at = w.tick;
+  l.s = q.s;
+  // Neither through walls nor on water: the unit then waits at the last honest place.
+  if (flies(u) || (!w.wall[i] && !w.isWater(i) && (!w.at[i] || w.buildings.get(w.at[i])?.type === 'park')))
+    [l.x, l.y] = [q.x, q.y];
+  return q.n ? fire(w, u, l, r, foe, q) : ok('');
+}
+function fire(w: World, u: Unit, l: Lead, r: LeadRule, foe: number, q: Extract<Command, { k: 'lead' }>): Result {
+  if (foe < 0) return no('');
+  const from = { x: l.x, y: l.y };
+  // The player cannot be far ahead of the unit the others see.
+  if (d2(from, u) > r.go * 3 + 1) return no('');
+  if (q.nade) {
+    if (u.k !== 'inf' || w.tick < l.nade || q.X === undefined || q.Y === undefined) return no('');
+    if (Math.hypot(q.X - from.x, q.Y - from.y) > THROW) return no('');
+    l.nade = w.tick + NADE;
+    blast(w, q.X, q.Y, 0.8, 34, u);
+    return ok('');
+  }
+  if (w.tick >= l.until) {
+    l.until = w.tick + r.gap;
+    l.left = r.hits;
+  }
+  const n = Math.min(l.left, q.n ?? 0);
+  if (n <= 0) return no('');
+  const prey = q.foe ? w.units.get(q.foe) : undefined,
+    b = q.at ? w.buildings.get(q.at) : undefined,
+    skill = VETERANCY[vetOf(u.xp)].dmg;
+  if (prey && prey.city === foe) {
+    const k = UNITS[u.k].vs[UNITS[prey.k].skin] ?? 1;
+    if (!k || d2(from, prey) > r.range + 1 || (!r.arc && !clear(w, from, prey, 0))) return no('');
+    l.left -= n;
+    if (r.blast) blast(w, prey.x, prey.y, r.blast, r.dmg * skill, u);
+    else inflict(w, u, prey, n * r.dmg * k * skill * shelter(w, prey));
+    return ok('');
+  }
+  if (b && b.city === foe) {
+    const m = { x: b.x + b.n / 2, y: b.y + b.n / 2 };
+    if (d2(from, m) > r.range + b.n || (!r.arc && !clear(w, from, m, b.id))) return no('');
+    l.left -= n;
+    if (r.blast) blast(w, m.x, m.y, r.blast, r.dmg * skill, u);
+    else hurt(w, b, n * r.dmg * (UNITS[u.k].vs.wall ?? 1) * 0.5, u.city);
+    return ok('');
+  }
+  return no('');
+}
+/** One tick of a led unit: it catches up with the player, no faster than its legs or its engine. False without a leader. */
+export function follow(w: World, u: Unit): boolean {
+  const l = leadOf(w, u),
+    r = LEAD[u.k];
+  if (!l || !r) return false;
+  const dx = l.x - u.x,
+    dy = l.y - u.y,
+    d = Math.hypot(dx, dy),
+    go = Math.min(d, r.go * (l.s === 2 ? 0.35 : l.s ? 0.6 : 1));
+  if (d > 1e-3) {
+    u.x += (dx / d) * go;
+    u.y += (dy / d) * go;
+  }
+  u.mode = atWar(w, u.city) ? 'combat' : 'route';
+  const i = cell(u);
+  // Where the player leaves it, the unit digs in.
+  u.ord = { k: 'hold', x: cx(i), y: cy(i), fx: cx(i), fy: cy(i), dx: 0, dy: 0, foe: 0, target: 0 };
+  const k = atWar(w, u.city);
+  if (k && isLand(u)) {
+    mines(w, u, w.cities[enemyOf(k, u.city)]);
+    if (w.units.has(u.id)) occupy(w, u, k);
+  }
+  return true;
+}
+/** Low on the ground, a led unit is harder to hit. */
+export const crouch = (w: World, u: Unit) => [1, 0.85, 0.65][leadOf(w, u)?.s ?? 0];

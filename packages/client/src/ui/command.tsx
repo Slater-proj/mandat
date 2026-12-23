@@ -6,6 +6,7 @@ import {
   BUILDINGS,
   type CityDTO,
   craftLevel,
+  LEAD,
   MAX_GROUP,
   ORDERS,
   type Order,
@@ -22,7 +23,7 @@ import {
   VETERANCY,
 } from '@mandat/shared';
 import * as I from 'lucide-preact';
-import { cmd, myCity, notify, S, select, setCommand, setTool } from '../state.ts';
+import { cmd, myCity, notify, S, select, setCommand, setTool, toast } from '../state.ts';
 import type { View } from '../view/view.ts';
 import { eur, plural } from './bits.tsx';
 
@@ -185,6 +186,19 @@ export function Command({ view }: { view: View }) {
             </button>
           </span>
         </div>
+        {sel.length === 1 && LEAD[sel[0].k] && (
+          <button
+            type="button"
+            class="btn wide"
+            title="Voir par ses yeux, marcher, piloter et tirer vous-même"
+            onClick={() => {
+              const e = view.pilot.lead(sel[0].i);
+              if (e) toast(e, true);
+            }}
+          >
+            <I.Gamepad2 size={18} /> Prendre les commandes
+          </button>
+        )}
         {sel.length > 0 && (
           <div class="orders">
             {kinds.map(([k, l]) => {
