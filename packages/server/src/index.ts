@@ -5,11 +5,13 @@ import { WebSocketServer } from 'ws';
 import { adminServer, run } from './admin.ts';
 import { CONFIG } from './config.ts';
 import { Game, log } from './game.ts';
+import { LIMITS } from './sim/city.ts';
 import * as store from './store.ts';
 import { visitor, webServer } from './web.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.resolve(CONFIG.web || path.join(here, '../../client/dist'));
+LIMITS.maxAgents = CONFIG.maxAgents;
 const game = new Game();
 
 const server = webServer({

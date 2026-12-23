@@ -16,7 +16,7 @@ import {
 import { BRAIN_ACTS } from './brain.ts';
 import { clamp } from './rng.ts';
 import { CONVICTION } from './views.ts';
-import { type Agent, agentV3, agentV5, agentV6, type Building, type City, type World } from './world.ts';
+import { type Agent, agentV3, agentV5, agentV6, agentV9, type Building, type City, type World } from './world.ts';
 
 const F0 =
   'Lucas,Hugo,Karim,Mehdi,Louis,Gabriel,Adam,Jules,Noé,Raphaël,Antoine,Paul,Yanis,Théo,Samuel,Victor,Marius,Ibrahim,Pierre,Mathis,Simon,Bruno,Marc,Alain,Kenji,Diego,Moussa,Étienne,Olivier,Luca,Pavel,Thierry,Rayan,Félix,Basile,Omar'.split(
@@ -108,6 +108,7 @@ export function makeAgent(
     ...agentV3(),
     ...agentV5(),
     ...agentV6(),
+    ...agentV9(),
   };
   a.core = [...a.op];
   // Newcomers carry a past, which shaped them a little.
@@ -253,6 +254,8 @@ export function moveCity(w: World, fam: Agent[], to: City) {
     a.city = to.id;
     a.trust = 50;
     a.at = 0;
+    // Whoever leaves gives up what the town still owed them.
+    a.bond = 0;
   }
 }
 export function befriend(_w: World, a: Agent, b: Agent, v: number) {

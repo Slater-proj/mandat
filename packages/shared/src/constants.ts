@@ -49,3 +49,4 @@ export const cx = (i: number) => i % MAP;
 export const cy = (i: number) => (i / MAP) | 0;
 export const idx = (x: number, y: number) => y * MAP + x;
 export const inMap = (x: number, y: number) => x >= 0 && y >= 0 && x < MAP && y < MAP;
+export const clampTo = (v: number, lo: number, hi: number) => (v < lo ? lo : Math.min(v, hi));

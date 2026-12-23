@@ -14,6 +14,7 @@ import {
   TICKS_PER_DAY,
 } from '@mandat/shared';
 import type { WebSocket } from 'ws';
+import { Advisor } from './advisor.ts';
 import { demoDTO, ecoDTO } from './census.ts';
 import { CONFIG } from './config.ts';
 import {
@@ -54,6 +55,8 @@ interface Client {
   player: Player | null;
   budget: number;
   busy: boolean;
+  /** Waiting for the adviser. */
+  asking?: boolean;
   chat: { id: number; l: { role: 'user' | 'assistant'; content: string }[] };
 }
 
@@ -78,6 +81,9 @@ export class Game {
     full: number;
     snap: Record<string, number> | null;
   } | null = null;
+  /** Council of mayors, by a language model or by the built-in reasoning. */
+  advisor = new Advisor(undefined, log);
+  private reviewed = -1;
   private due = 0;
   private lastDay = -1;
   private lastCities = 0;
@@ -170,6 +176,13 @@ export class Game {
       this.due += ms;
       k++;
       this.broadcastTick();
+    }
+    if (this.world.day !== this.reviewed && !this.busy) {
+      this.reviewed = this.world.day;
+      const w = this.world;
+      this.advisor
+        .review(w, () => this.world === w && !this.stopping)
+        .catch((e) => log('Conseil IA', (e as Error).message));
     }
     if (now - this.due > 2000) this.due = now; // Machine too slow: do not insist.
     if (this.active && (this.world.day !== this.lastDay || now - this.lastCities > 2000)) this.broadcastCities();
@@ -350,6 +363,7 @@ export class Game {
           w.rail[i],
           w.net[i],
           w.fallout[i],
+          w.quarter[i],
         );
       this.all({
         t: 'map',
@@ -426,6 +440,21 @@ export class Game {
       this.send(c, { t: 'twin', r: await twin(this.world, city.id, cmd, () => this.clients.has(c) && !this.stopping) });
     } finally {
       this.twinOf = null;
+    }
+  }
+
+  private async counsel(c: Client, p: Player) {
+    const city = this.world.cities[p.city];
+    if (!city || p.mode !== 'mayor') return this.send(c, { t: 'error', msg: 'Réservé aux maires' });
+    if (c.asking) return;
+    c.asking = true;
+    try {
+      this.send(c, {
+        t: 'counsel',
+        r: await this.advisor.counsel(this.world, city, (r) => this.send(c, { t: 'counsel', r })),
+      });
+    } finally {
+      c.asking = false;
     }
   }
 
@@ -565,6 +594,9 @@ export class Game {
       }
       case 'twin':
         await this.think(c, p, m.cmd);
+        break;
+      case 'counsel':
+        await this.counsel(c, p);
         break;
       case 'ticket':
         if (p.admin) {
@@ -828,6 +860,7 @@ export class Game {
         flora: encodeLayer(w.flora),
         burn: encodeLayer(w.burn),
         fallout: encodeLayer(w.fallout),
+        quarter: encodeLayer(w.quarter),
         rail: encodeLayer(w.rail),
         net: encodeLayer(w.net),
       },

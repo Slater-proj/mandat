@@ -40,12 +40,15 @@ import { broke, brush, bulldoze, cells, EDITS, layNet, mine, recorded, redo, roa
 import { landPrice } from './estate.ts';
 import { mayRun } from './exile.ts';
 import { decideFile } from './files.ts';
+import { borrow, repay } from './finance.ts';
 import { remote } from './grid.ts';
 import { startMission } from './orbit.ts';
 import { remember, setJob } from './people.ts';
 import { knows, watch, watchLaw } from './progress.ts';
+import { dropQuarter, localLaw, nameQuarter, newQuarter, paintQuarter } from './quarters.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
+import { dropRoute, layRoute } from './routes.ts';
 import { reply } from './rumours.ts';
 import { answer, propose } from './treaties.ts';
 import { askPeace, atWar, breakPact, canDeclare, declareWar, order, recruit, unitsOf, unqueue } from './war.ts';
@@ -268,6 +271,24 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       return bulldoze(w, c, cmd, (cmd.only ?? 'all') as Raze);
     case 'brush':
       return brush(w, c, { ...cmd, mode: cmd.mode as Brush });
+    case 'loan':
+      return borrow(w, c, cmd.from, cmd.city, cmd.sum, cmd.days);
+    case 'repay':
+      return repay(w, c, cmd.id);
+    case 'route':
+      return layRoute(w, c, cmd);
+    case 'dropRoute':
+      return dropRoute(w, c, cmd.id);
+    case 'quarter':
+      return newQuarter(c, cmd.name);
+    case 'quarterPaint':
+      return paintQuarter(w, c, cmd.id, cmd);
+    case 'quarterName':
+      return nameQuarter(c, cmd.id, cmd.name);
+    case 'quarterLaw':
+      return localLaw(w, c, cmd.id, cmd.law, cmd.on);
+    case 'quarterDrop':
+      return dropQuarter(w, c, cmd.id);
     case 'undo':
       return undo(w, p?.id ?? 0);
     case 'redo':

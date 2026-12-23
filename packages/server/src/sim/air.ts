@@ -5,6 +5,7 @@
 import { AIR_KEYS, type Air, BUILDINGS, CELLS, cx, cy, HIGHWAY, idx, inMap, MAP } from '@mandat/shared';
 import { wetSky } from './fire.ts';
 import { knows } from './progress.ts';
+import { local } from './quarters.ts';
 import { clamp } from './rng.ts';
 import { efficiency, modeOf } from './works.ts';
 import type { City, World } from './world.ts';
@@ -90,7 +91,8 @@ export function airDaily(w: World) {
       const v =
         w.traffic[i] *
         (oc && knows(oc, 'mobility') ? 0.02 : 0.07) *
-        (oc?.smog && oc.policies.includes('altTraffic') ? 0.5 : 1);
+        (oc?.smog && oc.policies.includes('altTraffic') ? 0.5 : 1) *
+        (local(w, i, 'lowEmission') ? 0.4 : 1);
       E[i] += v;
       if (o >= 0) sum[o].traffic += v;
       hum(
@@ -124,7 +126,10 @@ export function airDaily(w: World) {
     w.pollution[i] = clamp(E[i] * 0.7 * lid + from * kept);
     // A quiet night is worth a good mayor.
     const o = w.owner[i] - 1;
-    N[i] = clamp(N[i] * (o >= 0 && w.cities[o].policies.includes('quietNights') ? 0.67 : 1));
+    N[i] = clamp(
+      N[i] * (o >= 0 && w.cities[o].policies.includes('quietNights') ? 0.67 : 1) * (local(w, i, 'calm') ? 0.5 : 1) +
+        (local(w, i, 'nightlife') ? 7 : 0),
+    );
   }
   for (const c of w.cities) {
     const s = sum[c.id],

@@ -50,6 +50,7 @@ import {
   inMap,
   LEAN,
   type LineDTO,
+  type LoanDTO,
   MAP,
   type Mark,
   type MissionId,
@@ -58,7 +59,9 @@ import {
   type OrbitDTO,
   type Order,
   type Part,
+  type QuarterDTO,
   type QuestDTO,
+  type RouteDTO,
   RULE_REST,
   type RuinDTO,
   type SalvoDTO,
@@ -70,6 +73,7 @@ import {
   type TripDTO,
   UNITS,
   VETERANCY,
+  type VisionDTO,
   vetOf,
   WATER,
   type Weather,
@@ -87,6 +91,7 @@ import { migrate2, type Save } from './migrate.ts';
 import { blankFlows, type Wave } from './moves.ts';
 import { clamp, Rng } from './rng.ts';
 import { RoadNet } from './roads.ts';
+import { reachable } from './routes.ts';
 import { type General, newGeneral } from './tactics.ts';
 import { generateTerrain, reached, seedFlora } from './terrain.ts';
 import { CONVICTION } from './views.ts';
@@ -133,6 +138,8 @@ export interface Agent {
   wage: number;
   edu: number;
   money: number;
+  /** Savings lent to the town (see finance.ts). */
+  bond: number;
   car: boolean;
   faith: number;
   devotion: number;
@@ -470,6 +477,11 @@ export interface City {
   mandate: number;
   mandateStart: number;
   bankruptDays: number;
+  /** Loans still running, and what past ones left in the memory of lenders, -50 to 20 (see finance.ts). */
+  loans: LoanDTO[];
+  credit: number;
+  quarters: QuarterDTO[];
+  vision: VisionDTO;
   relations: number[];
   history: HistoryDTO;
   boost: number;
@@ -611,6 +623,12 @@ export interface Quest {
   ending: QuestDTO['ending'];
   medal: number;
 }
+/** A drawn line. `now`: boardings of the day at each stop; `live`: most a stop can take today, 0 when nothing runs. */
+export interface Route extends RouteDTO {
+  day: number;
+  now: number[];
+  live?: number;
+}
 export interface Contract {
   id: number;
   key: string;
@@ -639,6 +657,7 @@ const LAYERS = [
   'net',
   'forage',
   'fallout',
+  'quarter',
 ] as const;
 
 export class World {
@@ -664,6 +683,8 @@ export class World {
   forage = new Uint8Array(CELLS);
   /** Radioactive dust, 0 to 250 (see atom.ts). */
   fallout = new Uint8Array(CELLS);
+  /** District number, 0 for none (see quarters.ts). */
+  quarter = new Uint8Array(CELLS);
   at = new Int32Array(CELLS); // id of the building standing on the cell
   pollution = new Float32Array(CELLS);
   value = new Float32Array(CELLS);
@@ -723,6 +744,9 @@ export class World {
   rubble = new Int32Array(CELLS);
   /** Scheduled transport, derived from stations, tracks, ports and airports (see transport.ts). */
   lines: LineDTO[] = [];
+  /** Bus and tram lines drawn by mayors, and the cells from which people walk to each of them (one bit per line). */
+  routes: Route[] = [];
+  near = new Uint32Array(CELLS);
   linesKey = '';
   /** Lines already inaugurated: the news are told once. */
   opened: string[] = [];
@@ -1079,7 +1103,7 @@ export const encodeLayer = b64;
 
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 8,
+    v: 9,
     tick: w.tick,
     seed: w.seed,
     rng: w.rng.state,
@@ -1129,6 +1153,7 @@ const FIELDS = [
   'dim',
   'lost',
   'firsts',
+  'routes',
 ] as const;
 export function deserialize(json: string): World {
   const d = JSON.parse(json);
@@ -1153,7 +1178,8 @@ export function deserialize(json: string): World {
   if (d.v === 5) migrate5(d);
   if (d.v === 6) migrate6(d);
   if (d.v === 7) migrate7(d);
-  if (d.v !== 8) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 8) migrate8(d);
+  if (d.v !== 9) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -1191,6 +1217,7 @@ export function deserialize(json: string): World {
   w.flooded = reached(w.height, w.wall, Math.floor(w.flood + 0.25));
   for (const u of d.units) w.units.set(u.id, u);
   w.wars = d.wars;
+  reachable(w);
   w.roads.bump();
   if (d.habitat) for (const k of Object.keys(d.habitat)) w.habitat[k as keyof Habitat] = f32(d.habitat[k]);
   else sense(w);
@@ -1205,6 +1232,17 @@ const PLOTS_V7: Partial<Record<BType, number>> = Object.fromEntries([
   ...'hospital courthouse rescue gasplant hydro station wheel arch glasshouse'.split(' ').map((t) => [t, 2]),
   ['intl', 4],
 ]);
+/** v8 (0.8) to v9 (0.9): loans, districts, lines drawn by hand, a direction for each city. */
+function migrate8(d: Save) {
+  d.v = 9;
+  d.layers.quarter = b64(new Uint8Array(CELLS));
+  d.routes = [];
+  for (const a of d.agents) Object.assign(a, agentV9());
+  for (const c of d.cities) {
+    Object.assign(c, cityV9());
+    c.general.plan.odds = [];
+  }
+}
 /** v7 (0.7) to v8 (0.8): every building has its own plot, armies take orders, cities have a regime. */
 function migrate7(d: Save) {
   d.v = 8;
@@ -1436,6 +1474,14 @@ export const cityV6 = () => ({
   papers: [] as PaperDTO[],
   facts: null as Facts | null,
   portraits: [] as number[],
+});
+/** Fields added by 0.9. */
+export const agentV9 = () => ({ bond: 0 });
+export const cityV9 = () => ({
+  loans: [] as LoanDTO[],
+  credit: 0,
+  quarters: [] as QuarterDTO[],
+  vision: { k: 'grow', speech: '', since: 0, ai: false } as VisionDTO,
 });
 export const agentV6 = () => ({ rum: [] as Agent['rum'] });
 export const agentV5 = () => ({ due: 0, sire: 0 });

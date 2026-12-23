@@ -24,7 +24,9 @@ import { lose } from './exile.ts';
 import { connect } from './governor.ts';
 import { household, mark, moveCity, remember, removeAgent, setJob } from './people.ts';
 import { install, newDeputy } from './politics.ts';
+import { dropQuarter } from './quarters.ts';
 import { clamp } from './rng.ts';
+import { dropRoute } from './routes.ts';
 import { abandon, restore } from './works.ts';
 import type { Building, City, World } from './world.ts';
 
@@ -141,6 +143,18 @@ function close(w: World, c: City, why: FallWhy, by?: City) {
       o.rancor[c.id] = 0;
     }
   }
+  // Debts, districts and lines die with the town hall.
+  c.loans = [];
+  // What others owed goes to the conqueror, who forgives its own debt. With nobody left to collect, the debt is gone.
+  for (const o of w.cities)
+    o.loans = o.loans.filter((l) => {
+      if (l.k !== 'city' || l.from !== c.id) return true;
+      if (!by || by === o) return false;
+      l.from = by.id;
+      return true;
+    });
+  for (const q of [...c.quarters]) dropQuarter(w, c, q.id);
+  for (const r of w.routes.filter((q) => q.city === c.id)) dropRoute(w, c, r.id);
   c.founded = false;
   c.player = 0;
   c.pop = 0;
@@ -184,6 +198,8 @@ function hand(w: World, from: City, to: City, pick: (x: number, y: number) => bo
   for (let i = 0; i < CELLS; i++)
     if (w.owner[i] === from.id + 1 && pick(cx(i), cy(i))) {
       w.owner[i] = to.id + 1;
+      // Districts belong to the town hall that drew them.
+      w.quarter[i] = 0;
       w.touch(i);
     }
   const moved = new Set<number>();
@@ -202,6 +218,7 @@ function hand(w: World, from: City, to: City, pick: (x: number, y: number) => bo
       for (const g of from.gangs) g.members = g.members.filter((q) => q !== a.id);
     }
     a.city = to.id;
+    a.bond = 0;
     a.vote = '';
     // Work on the other side of a border is lost.
     if (a.job && w.buildings.get(a.job)?.city !== to.id) setJob(w, a, null);
@@ -210,6 +227,9 @@ function hand(w: World, from: City, to: City, pick: (x: number, y: number) => bo
     const b = a.job ? w.buildings.get(a.job) : undefined;
     if (b && b.city !== a.city) setJob(w, a, null);
   }
+  // A line that lost a stop to the other side is closed: its own mayor can draw it again.
+  for (const r of w.routes.filter((q) => q.city === from.id && q.stops.some((i) => w.owner[i] === to.id + 1)))
+    dropRoute(w, from, r.id);
 }
 /** The winner keeps everything: walls, land and people, who do not forget. This is how a megalopolis is born. */
 export function absorb(w: World, by: City, c: City) {

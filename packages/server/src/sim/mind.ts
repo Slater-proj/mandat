@@ -26,8 +26,10 @@ import { shoot } from './fauna.ts';
 import { crash, crashRisk } from './hazards.ts';
 import { climb, DRIVE, sell } from './lives.ts';
 import { befriend, mark, remember } from './people.ts';
+import { local } from './quarters.ts';
 import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
+import { lineFor } from './routes.ts';
 import { gossip } from './rumours.ts';
 import { fairWeather, outside, roadPace, skyMoment, snowDay } from './sky.ts';
 import { harden, shift } from './views.ts';
@@ -239,19 +241,23 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
       const c = w.cities[a.city],
         len = path.length,
         age = w.age(a);
-      const bus = w.cover.transit[from] > 0 && w.cover.transit[place.road] > 0;
+      const line = lineFor(w, from, place.road),
+        bus = !!line || (w.cover.transit[from] > 0 && w.cover.transit[place.road] > 0),
+        // Clean-air districts turn old engines away at either end of the trip.
+        shut = local(w, from, 'lowEmission') || local(w, place.road, 'lowEmission');
       const wantCar =
         a.car &&
         len > 9 &&
         age >= ADULT &&
-        !(c.policies.includes('lowEmission') && w.rng.chance(0.5)) &&
+        !((shut || c.policies.includes('lowEmission')) && w.rng.chance(0.5)) &&
         !(c.smog && c.policies.includes('altTraffic') && (a.id + w.day) % 2);
       const fair = fairWeather(w, c),
         // One driver in nine prefers two wheels; cyclists are green, sporty, or simply young.
         moto = a.id % 9 === 0 && age < 58,
         cyclist = age > 10 && age < 68 && (a.op[0] > 25 || a.hobby === CYCLING || a.id % 6 === 0);
       const m: TripMode =
-        fromCell >= 0 || (wantCar && !(bus && w.rng.chance(c.policies.includes('freeBus') ? 0.6 : 0.3)))
+        fromCell >= 0 ||
+        (wantCar && !(bus && w.rng.chance((c.policies.includes('freeBus') ? 0.6 : 0.3) + (line ? 0.25 : 0))))
           ? fair && moto && fromCell < 0
             ? 4
             : 1
@@ -260,6 +266,7 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
             : bus && len > 8
               ? 2
               : 0;
+      if (m === 2 && line) line.r.now[line.a]++;
       let jam = 0,
         time = 0;
       const load = [0, 1, 0.12, 0.03, 0.35][m];
@@ -282,7 +289,11 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         a.need.fun = clamp(a.need.fun - 6);
         if (w.rng.chance(0.1)) remember(w, a, 'Encore coincé·e dans les bouchons', -8);
       }
-      if ((m === 1 || m === 4) && fromCell < 0 && w.rng.chance(crashRisk(w, c) * (m === 4 ? 2.5 : 1))) {
+      if (
+        (m === 1 || m === 4) &&
+        fromCell < 0 &&
+        w.rng.chance(crashRisk(w, c) * (m === 4 ? 2.5 : 1) * (local(w, path[path.length >> 1], 'calm') ? 0.4 : 1))
+      ) {
         crash(w, a, c, path[path.length >> 1]);
         place = null;
         hours = 3;

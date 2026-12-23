@@ -31,13 +31,16 @@ import { light } from './atom.ts';
 import { canRise, talent } from './crafts.ts';
 import { appeal, budgetOf, estateDaily, gradeFor, housingCost, landPrice, selfBuilder } from './estate.ts';
 import { openFile, upgrade } from './files.ts';
+import { owed, serviceDebt } from './finance.ts';
 import { remote } from './grid.ts';
 import { go } from './mind.ts';
 import { departures, note, surge, turnYear, waveMark } from './moves.ts';
 import { served } from './orbit.ts';
 import { befriend, household, isActive, makeAgent, mark, remember, removeAgent, setHome, setJob } from './people.ts';
 import { knows } from './progress.ts';
+import { local, localCost, localFeel } from './quarters.ts';
 import { clamp } from './rng.ts';
+import { routesCost, stopsCover } from './routes.ts';
 import { doubt, worry } from './rumours.ts';
 import { fares } from './transport.ts';
 import { flow, partners } from './treaties.ts';
@@ -248,9 +251,11 @@ export function maps(w: World) {
       });
     }
   }
+  stopsCover(w);
   for (let i = 0; i < CELLS; i++) {
     w.traffic[i] *= 0.55;
-    w.danger[i] *= 0.94 - w.cover.police[i] * 0.0008;
+    w.danger[i] *= 0.94 - w.cover.police[i] * 0.0008 - (local(w, i, 'cameras') ? 0.09 : 0);
+    if (w.at[i] && local(w, i, 'nightlife')) w.danger[i] = Math.min(100, w.danger[i] + 0.6);
   }
   airDaily(w);
   for (let i = 0; i < CELLS; i++) {
@@ -268,7 +273,8 @@ export function maps(w: World) {
         w.noise[i] * 0.09 -
         w.danger[i] * 0.35 +
         (w.height[i] - 5) * 1.5 +
-        (oc ? (oc.plu.green - 1) * 3 + (oc.plu.height === 1 ? 3 : 0) : 0),
+        (oc ? (oc.plu.green - 1) * 3 + (oc.plu.height === 1 ? 3 : 0) : 0) +
+        (local(w, i, 'heritage') ? 6 : local(w, i, 'towers') ? -3 : 0),
     );
   }
 }
@@ -548,7 +554,7 @@ function trust(w: World, c: City, a: Agent, i: number, tax: number) {
     49 -
       wear +
       (a.mood - 55) * 0.6 +
-      clamp(pol * 0.24, -20, 20) -
+      clamp((pol + localFeel(w, a, i)) * 0.24, -20, 20) -
       (tax - 9) * 1.7 * (1 + a.op[4] / 200) +
       (serv - 0.45) * 16 -
       (a.job || w.age(a) >= RETIRE || w.age(a) < 20 ? 0 : 7) -
@@ -682,10 +688,12 @@ function business(w: World, c: City): number {
         (1 + partners(w, c.id, 'trade') * 0.04) *
         regimeAt(c.rule).trade *
         (c.policies.includes('curfew') && t === 'com' ? 0.85 : 1) *
-        (net && t === 'com' ? 1.12 : 1);
-      sales += turn;
+        (net && t === 'com' ? 1.12 : 1) *
+        (t !== 'com' ? 1 : local(w, w.cellOf(b), 'nightlife') ? 1.2 : local(w, w.cellOf(b), 'calm') ? 0.94 : 1);
+      const exempt = local(w, w.cellOf(b), 'freeZone');
+      if (!exempt) sales += turn;
       b.cash -=
-        b.work.length * (24 + c.taxes.business * 0.9 + (c.policies.includes('minWage') ? 5 : 0)) +
+        b.work.length * (24 + (exempt ? 0 : c.taxes.business * 0.9) + (c.policies.includes('minWage') ? 5 : 0)) +
         8 +
         c.mafia.power * (t === 'com' ? 0.12 : 0.03);
       const o = w.agents.get(b.owner);
@@ -915,10 +923,12 @@ function growth(w: World, c: City) {
     let n = 1 + Math.floor((c.demand[z] / 100) * (1.5 + c.pop / 90)) + (c.pop < 40 && z === 0 ? 2 : 0);
     if (z === 2 && c.policies.includes('freeZone')) n++;
     const l = lots[z]
-      .filter((i) => w.roadBeside(cx(i), cy(i), 1) >= 0)
+      .filter((i) => w.roadBeside(cx(i), cy(i), 1) >= 0 && !(z === 2 && local(w, i, 'noFactory')))
       .map((i) => [
         i,
-        (z === 2 ? -w.value[i] * 0.2 : w.value[i] * 0.5) -
+        (z === 2 ? -w.value[i] * 0.2 : w.value[i] * 0.5) +
+          (z && local(w, i, 'freeZone') ? 40 : 0) -
+          (!z && local(w, i, 'rentCap') ? 14 : 0) -
           Math.hypot(cx(i) - c.x, cy(i) - c.y) * 1.6 +
           w.rng.range(0, 14),
       ])
@@ -955,6 +965,7 @@ function growth(w: World, c: City) {
         (b) =>
           b.on &&
           b.lv < c.plu.height &&
+          !(b.lv > 1 && local(w, w.cellOf(b), 'heritage')) &&
           // Nobody raises a tower before the town has seasoned builders.
           (b.lv === 1 || towers) &&
           w.day - b.born > 8 &&
@@ -962,7 +973,9 @@ function growth(w: World, c: City) {
           w.value[w.cellOf(b)] > (z === 2 ? 0 : b.lv === 1 ? 36 : 46),
       );
       if (up.length) {
-        up.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y));
+        // Developers go first where they are allowed to build high.
+        const far = (b: Building) => Math.hypot(b.x - c.x, b.y - c.y) - (local(w, w.cellOf(b), 'towers') ? 60 : 0);
+        up.sort((a, b) => far(a) - far(b));
         const b = up[w.rng.int(0, Math.min(up.length - 1, 7))];
         // The mayor may want to sign large permits personally.
         if (c.player && (c.permits === 2 || (c.permits === 1 && b.lv === 2))) openFile(w, c, 'tower', b.id);
@@ -973,7 +986,7 @@ function growth(w: World, c: City) {
 }
 /** Hard limit of the machine (MAX_AGENTS), softened by the world option. */
 export const limit = (w: World) => Math.min(w.opts.people, Math.max(LIMITS.maxAgents, 0));
-export const LIMITS = { maxAgents: Number(process.env.MAX_AGENTS ?? 3000) };
+export const LIMITS = { maxAgents: 3000 };
 function migration(w: World, c: City) {
   const free = c.cap - c.pop,
     att = attractiveness(c),
@@ -1076,6 +1089,10 @@ function budget(w: World, c: City, sales: number, special: number) {
   if (c.gas[1] && w.of(c.id, 'gasworks').length) exp['Achat de gaz'] = Math.min(c.gas[0], c.gas[1]) * 0.35;
   const arm = upkeep(w, c);
   if (arm) exp['Solde des troupes'] = arm;
+  const runs = routesCost(w, c),
+    around = localCost(c);
+  if (runs) exp['Bus et tramways'] = runs;
+  if (around) exp['Règles de quartier'] = around;
   let road = 0;
   for (let i = 0; i < CELLS; i++) if (w.road[i] && w.owner[i] === c.id + 1) road += ROAD_UPKEEP[w.road[i]];
   for (let i = 0; i < CELLS; i++) if (w.rail[i] && w.owner[i] === c.id + 1) road += RAIL_UPKEEP;
@@ -1085,10 +1102,11 @@ function budget(w: World, c: City, sales: number, special: number) {
       for (const k of NET_KEYS) if (w.net[i] & NETS[k].bit) road += NETS[k].upkeep;
   exp['Voirie et rails'] = road;
   exp['Administration et aides'] = (c.pop * 3.5 + c.pop * c.pop * 0.0045) * (talent(w, c, 'ledger') ? 0.9 : 1);
-  if (c.money > 0 && talent(w, c, 'yield')) inc.Placements = Math.min(600, c.money * 0.004);
+  if (c.money > 0 && talent(w, c, 'yield')) inc.Placements = Math.min(600, Math.max(0, c.money - owed(c)) * 0.004);
   const pol = c.policies.reduce((s, p) => s + POLICIES[p].perCap * c.pop, 0);
   if (pol) exp.Ordonnances = pol;
   if (c.money < 0) exp['Intérêts de la dette'] = -c.money * 0.004;
+  if (c.loans.length) exp['Remboursement des emprunts'] = serviceDebt(w, c);
   if (!c.linked && !c.pop) for (const k in exp) exp[k] *= 0.3;
   for (const o of [inc, exp]) for (const k in o) o[k] = Math.round(o[k]);
   const net = Object.values(inc).reduce((a, b) => a + b, 0) - Object.values(exp).reduce((a, b) => a + b, 0);

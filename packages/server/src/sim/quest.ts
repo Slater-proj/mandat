@@ -25,6 +25,7 @@ import {
 } from '@mandat/shared';
 import { no, ok, type Result } from './commands.ts';
 import { fame } from './crafts.ts';
+import { owed } from './finance.ts';
 import { ignite, igniteTree } from './fire.ts';
 import { connect, expand, place } from './governor.ts';
 import { quake } from './hazards.ts';
@@ -62,6 +63,9 @@ export function measure(w: World, p: Player, m: Metric): number {
       return c.power[1] ? 100 * (c.power[0] / c.power[1] - 1) : c.power[0] ? 100 : 0;
     case 'tech':
       return c.tech.done.length;
+    // Borrowed money is not money raised.
+    case 'money':
+      return c.money - owed(c);
     case 'terms':
       return c.mandate;
     case 'allies':

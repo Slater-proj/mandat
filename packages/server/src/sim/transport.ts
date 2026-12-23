@@ -24,6 +24,7 @@ import { crash } from './hazards.ts';
 import { remember } from './people.ts';
 import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
+import { capacity, drawnLines, routesDaily, track } from './routes.ts';
 import { embargoed, partners } from './treaties.ts';
 import { atWar } from './war.ts';
 import { efficiency } from './works.ts';
@@ -148,7 +149,10 @@ export function refreshLines(w: World) {
       if (a.type === 'intl')
         next.push(line('flight', a, null, [from, idx(clamp(a.x + ((a.id * 5) % 41) - 20, 0, MAP - 1), y)], 'y'));
     });
-    for (const c of w.cities) for (const d of w.of(c.id, 'bus').slice(0, 5)) busLoop(w, c, d, next);
+    // Drawn lines replace the loops that depots run by themselves.
+    next.push(...drawnLines(w));
+    for (const c of w.cities)
+      if (!w.routes.some((r) => r.city === c.id)) for (const d of w.of(c.id, 'bus').slice(0, 5)) busLoop(w, c, d, next);
     timetable(next.filter((l) => l.k === 'train' || l.k === 'freight'));
     timetable(next.filter((l) => l.k === 'flight'));
     w.lines = next.map((l) => ({ ...l, load: old.get(l.id)?.load ?? 0, cash: old.get(l.id)?.cash ?? 0 }));
@@ -156,6 +160,8 @@ export function refreshLines(w: World) {
   for (const l of w.lines) {
     l.why = halted(w, l);
     l.on = !l.why;
+    const r = l.route ? w.routes.find((q) => q.id === l.route) : undefined;
+    if (r) r.live = l.on ? capacity(r, l.len) : 0;
   }
 }
 /** Clear distance between two trains running the same way, in cells. */
@@ -245,6 +251,10 @@ function halted(w: World, l: LineDTO): string {
     a = stops(l)[0],
     dep = w.buildings.get(a);
   if (!w.opts.transport) return 'Lignes suspendues par l’administration';
+  if (l.route) {
+    if (!dep) return 'Aucun dépôt de bus';
+    if (!track(w, l.stops!)) return 'Rue coupée entre deux arrêts';
+  }
   if (!dep?.on) return dep?.why || 'Fermé';
   if (l.k === 'flight' && (sky === 'storm' || sky === 'hail' || sky === 'fog')) return 'Vols annulés : météo';
   if ((l.k === 'ferry' || l.k === 'cargo') && (sky === 'storm' || w.flood > 1)) return 'À quai : météo';
@@ -263,7 +273,10 @@ const departures = (l: LineDTO) => (vehiclesOn(l) * 2 * 144) / roundTrip(l);
 export function transportDaily(w: World) {
   refreshLines(w);
   const r = w.rng;
+  routesDaily(w);
   for (const l of w.lines) {
+    // Passengers of drawn lines were counted one by one (see routes.ts).
+    if (l.route) continue;
     l.load = l.cash = 0;
     if (!l.on) continue;
     const A = w.cities[l.a],
@@ -325,6 +338,7 @@ export function transportDaily(w: World) {
         cargo: 'Les cargos font escale',
         flight: 'Premier vol',
         bus: '',
+        tram: '',
       }[l.k];
       if (what)
         w.say(A.id, 'region', `${what} : ${A.name}${B ? ` et ${B.name} sont reliées` : ' s’ouvre au monde'}`, {

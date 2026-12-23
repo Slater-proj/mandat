@@ -10,6 +10,8 @@ export const CONFIG = {
   data: path.resolve(process.env.DATA_DIR ?? 'data'),
   web: process.env.WEB_DIR ?? '',
   seed: process.env.SEED ? num('SEED', 1) : 0,
+  /** Citizens this machine can carry, whatever the world option says. */
+  maxAgents: Math.max(0, num('MAX_AGENTS', 3000)),
   /** Real duration of a game day when someone is connected (speed x1), then when the server is alone. */
   daySeconds: Math.max(5, num('DAY_SECONDS', 90)),
   idleDaySeconds: Math.max(5, num('IDLE_DAY_SECONDS', 7200)),
@@ -21,6 +23,12 @@ export const CONFIG = {
   llmUrl: process.env.LLM_URL ?? '',
   llmModel: process.env.LLM_MODEL || 'qwen2.5:1.5b',
   llmTimeout: Math.max(2, num('LLM_TIMEOUT_SECONDS', 20)),
+  /** Optional council of mayors: any server speaking the "chat completions" format (see advisor.ts). Empty = built-in. */
+  aiUrl: (process.env.AI_URL ?? '').trim(),
+  aiKey: (process.env.AI_KEY ?? '').trim(),
+  aiModel: (process.env.AI_MODEL ?? '').trim(),
+  aiTimeout: Math.max(5, num('AI_TIMEOUT_SECONDS', 120)),
+  aiDaily: Math.max(0, num('AI_CALLS_PER_DAY', 100)),
   /** Players connected at the same time. Administrators always get in. */
   maxPlayers: Math.max(1, num('MAX_PLAYERS', 40)),
   /** Reverse proxies in front of the server, to know the real address of visitors. 0: none. */

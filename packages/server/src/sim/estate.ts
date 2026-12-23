@@ -5,6 +5,7 @@
  */
 import { ADULT, idx, RETIRE } from '@mandat/shared';
 import { mark, remember, setHome } from './people.ts';
+import { local } from './quarters.ts';
 import { clamp } from './rng.ts';
 import type { Agent, Building, City, World } from './world.ts';
 
@@ -91,7 +92,7 @@ export function estateDaily(w: World, c: City) {
     if (!b.ask) b.ask = fair;
     // Sellers try a little more when full, give in slowly when nobody comes.
     b.ask *= free > 0.35 ? 0.985 : free < 0.1 ? 1.008 : 1;
-    b.ask = clamp(b.ask, fair * 0.55, fair * (capped ? 0.95 : 1.5));
+    b.ask = clamp(b.ask, fair * 0.55, fair * (capped || local(w, w.cellOf(b), 'rentCap') ? 0.95 : 1.5));
     if (b.q === 0) b.ask = Math.min(b.ask, 12);
     sum += b.ask;
     if (b.owner && !w.agents.has(b.owner)) b.owner = 0;

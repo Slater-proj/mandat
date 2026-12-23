@@ -1,6 +1,6 @@
 /**
  * School for generals: npm run manoeuvres [-- --rounds 2 --matches 4000 --jobs 3]
- * Marks only, against fixed doctrines: npm run manoeuvres -- --exam
+ * Marks only, against fixed doctrines: npm run manoeuvres -- --exam [--from 200000]
  *
  * Two armies drawn at random meet on a real map, with the battlefield of the game itself. Each general
  * follows a posture, drawn at random at first, and writes down every two days what it sees and what it is doing. Once the war is over, the network
@@ -60,7 +60,14 @@ const MIX: UnitKind[] = ['inf', 'inf', 'rocket', 'tank', 'tank', 'art', 'aa', 'h
  * One war. Returns the result for the first general, -1 to 1. With `notes`, both sides explore: a share `wild` of their
  * postures is drawn at random, and everything they saw is written down.
  */
-export function match(first: number[], second: number[], seed: number, notes?: Note[], wild = 0): number {
+export function match(
+  first: number[],
+  second: number[],
+  seed: number,
+  notes?: Note[],
+  wild = 0,
+  staff = false,
+): number {
   // Two seeds in a row are the same battle with the generals swapped: luck of the draw cancels out.
   const deal = seed >> 1,
     r = new Rng(deal * 7919 + 1),
@@ -78,6 +85,8 @@ export function match(first: number[], second: number[], seed: number, notes?: N
   w.wars = [];
   for (const c of [a, b]) {
     c.general.w = c === own ? first : second;
+    // Only the first general may use the map table, and only when asked to.
+    c.general.blind = !(staff && c === own);
     c.crises = [];
     c.money = 20000;
     let left = r.range(16000, 34000) * (c === a ? 1.25 : 1);
@@ -192,6 +201,7 @@ interface Order {
   b: number[];
   seed: number;
   wild: number;
+  staff: boolean;
 }
 interface Report {
   id: number;
@@ -201,7 +211,7 @@ interface Report {
 if (process.send) {
   process.on('message', (m: Order) => {
     const notes: Note[] = [],
-      v = match(m.a, m.b, m.seed, m.wild ? notes : undefined, m.wild);
+      v = match(m.a, m.b, m.seed, m.wild ? notes : undefined, m.wild, m.staff);
     process.send!({ id: m.id, v, notes });
   });
 } else if (process.argv[1] === fileURLToPath(import.meta.url)) await school();
@@ -216,17 +226,17 @@ async function school() {
       wait.get(m.id)?.(m);
       wait.delete(m.id);
     });
-  const play = (a: number[], b: number[], seed: number, wild = 0) =>
+  const play = (a: number[], b: number[], seed: number, wild = 0, staff = false) =>
     new Promise<Report>((ok) => {
       const id = next++;
       wait.set(id, ok);
-      kids[id % jobs].send({ id, a, b, seed, wild } satisfies Order);
+      kids[id % jobs].send({ id, a, b, seed, wild, staff } satisfies Order);
     });
-  const exam = async (w: number[], from: number, n: number) => {
+  const exam = async (w: number[], from: number, n: number, staff = false) => {
     const out: Record<string, number> = {};
     let sum = 0;
     for (let p = 0; p < T_OUT; p++) {
-      const l = await Promise.all(Array.from({ length: n }, (_, i) => play(w, stubborn(p), from + i))),
+      const l = await Promise.all(Array.from({ length: n }, (_, i) => play(w, stubborn(p), from + i, 0, staff))),
         v = l.reduce((x, y) => x + y.v, 0) / n;
       out[POSTURE_KEYS[p]] = Math.round(v * 100) / 100;
       sum += v / T_OUT;
@@ -234,8 +244,12 @@ async function school() {
     return { ...out, moyenne: Math.round(sum * 1000) / 1000 };
   };
   if (process.argv.includes('--exam')) {
-    console.log('Général formé contre chaque doctrine (-1 à 1) :', await exam(DRILLED, 90000, 60));
-    for (const p of [0, 1]) console.log(`Toujours « ${POSTURE_KEYS[p]} » :`, await exam(stubborn(p), 90000, 60));
+    // Battles used neither for training nor for tuning.
+    const n = arg('matches', 60),
+      from = arg('from', 200000);
+    console.log('Intuition et imagination, contre chaque doctrine (-1 à 1) :', await exam(DRILLED, from, n, true));
+    console.log('Intuition seule :', await exam(DRILLED, from, n));
+    for (const p of [0, 1]) console.log(`Toujours « ${POSTURE_KEYS[p]} » :`, await exam(stubborn(p), from, n));
   } else {
     const rounds = arg('rounds', 2),
       each = arg('matches', 4000),

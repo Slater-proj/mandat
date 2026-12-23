@@ -89,6 +89,7 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
         `${k.monthName} ${k.year}, ${Math.floor(k.hour)} h (jour ${k.day}) — ${WEATHERS[w.weather.kind].toLowerCase()}, ${w.weather.temp} °C`,
         `Rythme : ${g.paused ? 'en pause' : g.active ? `joueur présent, x${g.speed}` : 'autonome'} (1 jour de jeu = ${Math.round((g.msPerTick * 144) / 1000)} s)`,
         `Habitants ${w.agents.size}, bâtiments ${w.buildings.size}, tick ${g.perf.toFixed(2)} ms, mémoire ${(m.rss / 1048576).toFixed(0)} Mo, graine ${w.seed}`,
+        g.advisor.status,
         ...w.cities.map((c) =>
           c.founded
             ? `  [${c.id}] ${c.name.padEnd(22)} ${String(c.pop).padStart(5)} hab.  ${String(Math.round(c.money)).padStart(8)} €  confiance ${Math.round(c.trust)} %  maire ${c.mayorName}${c.player ? ' (joueur)' : ''}`

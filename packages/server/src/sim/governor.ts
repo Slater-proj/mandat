@@ -34,6 +34,7 @@ import { missionIssue, orbitPlan } from './orbit.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
+import { lineBuilder, townPlanner, treasurer } from './steward.ts';
 import { around, stops } from './transport.ts';
 import { atWar, military } from './war.ts';
 import type { Building, City, Persona, World } from './world.ts';
@@ -204,6 +205,11 @@ export function govern(w: World, c: City, plan: Plan) {
   const need = lots.map((l, z) => (c.demand[z] > 4 ? c.demand[z] / 18 + 2 - l : -5)),
     z = need.indexOf(Math.max(...need));
   if (need[z] > 0 && c.money > 1800 + plan.reserve + (c.homeless > 3 ? 0 : saving)) expand(w, c, z);
+  if (!c.player) {
+    treasurer(w, c, saving);
+    townPlanner(w, c, p);
+    lineBuilder(w, c, p, plan.reserve);
+  }
   if (plan.taxes) {
     const t = { ...c.taxes },
       flow = net(c);

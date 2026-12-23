@@ -16,12 +16,15 @@ import { type CouncilDTO, type DebateDTO, type PaperDTO, REPLIES, type RumourDTO
 import { MAP, MAX_H } from './constants.ts';
 import type { CraftDTO, CraftId, TalentId } from './crafts.ts';
 import { BRUSH_KEYS, MAX_BRUSH, NET_KEYS, RAZE_KEYS } from './edit.ts';
+import { type FinanceDTO, LENDER_KEYS } from './finance.ts';
 import type { MoveReason } from './lives.ts';
+import { LOCAL_KEYS, type QuarterDTO } from './quarter.ts';
 import type { Stock } from './resources.ts';
 import { MISSIONS, type MissionId, type OrbitDTO, type SagaDTO } from './saga.ts';
 import { DEAL_KINDS, FURNITURE, type HouseDTO, type PlayMode, POWERS, type TreatyDTO } from './society.ts';
 import { type FeatId, type QuestDTO, SCENARIO_KEYS, type ScenarioId } from './story.ts';
-import type { Air, LineDTO } from './transport.ts';
+import { type Air, type LineDTO, MAX_STOPS, MAX_VEHICLES, type RouteDTO } from './transport.ts';
+import type { CounselDTO, VisionDTO } from './vision.ts';
 import type { Animal, Death, Options } from './wild.ts';
 
 const c = z
@@ -95,6 +98,40 @@ export const Command = z.discriminatedUnion('k', [
     /** Same number for a whole stroke: undone in one go. */
     stroke: z.number().int().min(0).max(1e9).optional(),
   }),
+  z.object({
+    k: z.literal('loan'),
+    from: z.enum(LENDER_KEYS),
+    city: z.number().int().min(-1).max(15),
+    sum: z.number().int().min(500).max(5e6),
+    days: z.union([z.literal(24), z.literal(48), z.literal(96)]),
+  }),
+  /** Pays a loan back before its time. */
+  z.object({ k: z.literal('repay'), id: z.number().int() }),
+  /** A line drawn stop after stop, or changes to an existing one (`id`). Without stops, only its service changes. */
+  z.object({
+    k: z.literal('route'),
+    id: z.number().int().optional(),
+    type: z.enum(['bus', 'tram']),
+    stops: z
+      .array(
+        z
+          .number()
+          .int()
+          .min(0)
+          .max(MAP * MAP - 1),
+      )
+      .min(2)
+      .max(MAX_STOPS)
+      .optional(),
+    veh: z.number().int().min(1).max(MAX_VEHICLES).optional(),
+  }),
+  z.object({ k: z.literal('dropRoute'), id: z.number().int() }),
+  /** Districts: found one, paint or erase its cells, name it, vote one of its laws, dissolve it. */
+  z.object({ k: z.literal('quarter'), name: z.string().trim().min(1).max(24) }),
+  z.object({ k: z.literal('quarterPaint'), id: z.number().int(), ...rect }),
+  z.object({ k: z.literal('quarterName'), id: z.number().int(), name: z.string().trim().min(1).max(24) }),
+  z.object({ k: z.literal('quarterLaw'), id: z.number().int(), law: z.enum(LOCAL_KEYS), on: z.boolean() }),
+  z.object({ k: z.literal('quarterDrop'), id: z.number().int() }),
   z.object({ k: z.literal('undo') }),
   z.object({ k: z.literal('redo') }),
   z.object({ k: z.literal('tree'), ...rect }),
@@ -246,6 +283,8 @@ export const ClientMsg = z.discriminatedUnion('t', [
   z.object({ t: z.literal('eco') }),
   /** What would this decision change? Answered by a copy of the world (see twin.ts). */
   z.object({ t: z.literal('twin'), cmd: z.union([Policy, Tax]) }),
+  /** Ask the adviser what to do now (see advisor.ts). */
+  z.object({ t: z.literal('counsel') }),
   /** A pass to download the world, or to bring another one. */
   z.object({ t: z.literal('ticket') }),
   z.object({ t: z.literal('paper'), city: z.number().int() }),
@@ -583,6 +622,12 @@ export interface CityDTO {
   made: Stock;
   used: Stock;
   realty: { index: number; rent: number; empty: number; sales: number };
+  /** Note of the credit agency, and everything the city still owes. */
+  credit: { note: string; debt: number };
+  quarters: QuarterDTO[];
+  routes: RouteDTO[];
+  /** Where its mayor wants to take it. */
+  vision: VisionDTO;
   gini: number;
   classes: number[];
   /** Tons waiting in the streets, and tons handled per day. */
@@ -626,6 +671,9 @@ export interface CityDTO {
     queue: { id: number; k: UnitKind; base: number; done: number }[];
     /** What headquarters is trying to do with the units nobody commands. */
     posture: Posture;
+    /** What the staff expects of each posture, 0 to 100, in the order of POSTURE_KEYS. Empty before the first look. */
+    odds: number[];
+    finance: FinanceDTO;
     permits: 0 | 1 | 2;
     files: FileDTO[];
     projects: ProjectDTO[];
@@ -788,7 +836,7 @@ export interface MeDTO {
   talents: TalentId[];
 }
 /** Numbers sent per changed cell in a `map` message. Written and read with this constant, never by hand. */
-export const CELL = 12;
+export const CELL = 13;
 
 /** Days lived by the copies of the world, and what is compared at the end. */
 export const TWIN_DAYS = 12;
@@ -802,6 +850,7 @@ export interface TwinDTO {
 }
 export type ServerMsg =
   | { t: 'twin'; r: TwinDTO }
+  | { t: 'counsel'; r: CounselDTO }
   | { t: 'ticket'; key: string }
   | {
       t: 'welcome';
@@ -821,6 +870,7 @@ export type ServerMsg =
         fallout: string;
         rail: string;
         net: string;
+        quarter: string;
       };
       wild: WildDTO;
       saga: SagaDTO;

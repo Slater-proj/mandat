@@ -26,15 +26,17 @@ import { orbitDaily } from './orbit.ts';
 import { makeAgent } from './people.ts';
 import { install, newDeputy, personaOf, politicsDaily } from './politics.ts';
 import { progressDaily } from './progress.ts';
+import { quartersDaily } from './quarters.ts';
 import { questsDaily } from './quest.ts';
 import { regimeDaily } from './regime.ts';
 import { rumoursDaily } from './rumours.ts';
 import { feteDaily, feteHourly } from './sky.ts';
 import { refreshLines, transportDaily } from './transport.ts';
 import { treatiesDaily } from './treaties.ts';
+import { caution, steered, visionDaily } from './vision.ts';
 import { produce, warDaily, warTick } from './war.ts';
 import { derelictDaily, marketDaily } from './works.ts';
-import { type City, cityV2, cityV3, cityV4, cityV5, cityV6, cityV8, type Player, World } from './world.ts';
+import { type City, cityV2, cityV3, cityV4, cityV5, cityV6, cityV8, cityV9, type Player, World } from './world.ts';
 
 const NAMES = [
   'Valmont',
@@ -159,6 +161,7 @@ export function blankCity(w: World, i: number, name: string): City {
     ...cityV5(),
     ...cityV6(),
     ...cityV8(),
+    ...cityV9(),
   };
   {
     const q = c.persona;
@@ -250,6 +253,7 @@ function daily(w: World, o: EngineOpts) {
   derelictDaily(w);
   treatiesDaily(w);
   transportDaily(w);
+  for (const c of w.cities) if (c.founded) quartersDaily(w, c);
   directorDaily(w);
   contractsDaily(w);
   wavesDaily(w);
@@ -277,9 +281,11 @@ function daily(w: World, o: EngineOpts) {
     craftsDaily(w, c);
     orbitDaily(w, c);
     filesDaily(w, c);
+    visionDaily(w, c);
     // A god living here builds by hand: the NPC mayor only steps in when they are away.
     if (!c.player && o.present(c)) continue;
-    if (!c.player) govern(w, c, { persona: c.persona, reserve: 1500, taxes: true, policies: true, military: true });
+    if (!c.player)
+      govern(w, c, { persona: steered(c), reserve: caution(c), taxes: true, policies: true, military: true });
     else {
       const here = o.present(c),
         d = c.deputy;

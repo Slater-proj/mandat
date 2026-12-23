@@ -105,4 +105,19 @@ describe('migration des sauvegardes', () => {
     const again = deserialize(serialize(w));
     expect(serialize(again)).toBe(serialize(w));
   });
+  it('une partie 0.8 commence sans dette, sans quartier et sans ligne tracée', () => {
+    const w = load(8);
+    expect(w.routes).toEqual([]);
+    expect(w.quarter.every((v) => !v)).toBe(true);
+    for (const c of w.cities) {
+      expect(c).toMatchObject({ loans: [], credit: 0, quarters: [] });
+      expect(c.general.plan.odds).toEqual([]);
+    }
+    const n = w.agents.size;
+    run(w, 4);
+    expect(w.agents.size).toBeGreaterThan(n * 0.9);
+    for (const c of w.cities) if (c.pop > 60 && !c.player) expect(c.vision.speech).not.toBe('');
+    const again = deserialize(serialize(w));
+    expect(serialize(again)).toBe(serialize(w));
+  });
 });

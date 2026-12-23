@@ -55,10 +55,18 @@ function draw(s: Any, r: Rng, w: World, c: City, key = ''): unknown {
     case 'boolean':
       return r.chance(0.5);
     case 'array':
-      return Array.from({ length: r.int(0, 4) }, () => sub(d.element));
+      return Array.from({ length: key === 'stops' ? r.int(2, 5) : r.int(0, 4) }, () => sub(d.element));
     case 'string':
       return r.pick(WORDS[key] ?? ['']);
     case 'number': {
+      // Stops are drawn on real streets, most of the time.
+      if (key === 'stops' && r.chance(0.9)) {
+        const l: number[] = [];
+        w.road.forEach((v, i) => {
+          if (v && w.owner[i] === c.id + 1) l.push(i);
+        });
+        if (l.length) return r.pick(l);
+      }
       const { minValue, maxValue } = s as unknown as { minValue: number; maxValue: number };
       // Near home most of the time: the middle of nowhere is refused anyway.
       if (/^[xy][01]?$/.test(key) && maxValue > 100) {
@@ -74,6 +82,9 @@ function draw(s: Any, r: Rng, w: World, c: City, key = ''): unknown {
           ...w.rumours,
           ...w.contracts,
           ...w.treaties,
+          ...c.loans,
+          ...c.quarters,
+          ...w.routes,
         ].map((q) => q.id);
         return r.chance(0.5) && l.length
           ? r.pick(l)
@@ -95,6 +106,10 @@ function check(w: World, after: string) {
     if (a.home && !w.buildings.get(a.home)?.res.includes(a.id)) bad(`habitant ${a.id} : logement asymétrique`);
     if (a.job && !w.buildings.get(a.job)?.work.includes(a.id)) bad(`habitant ${a.id} : emploi asymétrique`);
   }
+  for (const c of w.cities)
+    for (const l of c.loans) if (!(l.left > 0 && Number.isFinite(l.daily))) bad(`${c.name} : emprunt impossible`);
+  for (const l of w.routes)
+    if (l.riders.length !== l.stops.length || l.now.length !== l.stops.length) bad(`${l.name} : arrêts perdus`);
   for (const b of w.buildings.values()) {
     for (const i of w.footprint(b.x, b.y, b.n)) {
       if (w.at[i] !== b.id) bad(`${b.type} ${b.id} : case perdue`);

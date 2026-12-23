@@ -3,6 +3,7 @@ import { cx, cy } from './constants.ts';
 /** Scheduled transport. Lines are computed by the server; everyone reads the same timetable from the clock. */
 export const LINE_KINDS = {
   bus: { name: 'Bus', speed: 0.9, gap: 72, seats: 40, pause: 6 },
+  tram: { name: 'Tramway', speed: 1.25, gap: 54, seats: 130, pause: 4 },
   train: { name: 'Train de voyageurs', speed: 2.4, gap: 108, seats: 320, pause: 8 },
   freight: { name: 'Train de marchandises', speed: 2, gap: 216, seats: 0, pause: 10 },
   ferry: { name: 'Ferry', speed: 1.1, gap: 144, seats: 120, pause: 18 },
@@ -10,6 +11,33 @@ export const LINE_KINDS = {
   flight: { name: 'Avion', speed: 6, gap: 144, seats: 90, pause: 18 },
 } as const;
 export type LineKind = keyof typeof LINE_KINDS;
+/** Lines that never leave town. */
+export const URBAN: LineKind[] = ['bus', 'tram'];
+/** Lines drawn by hand: price of a stop, of a cell of tramway, of a vehicle per day, and how far people walk to a stop. */
+export const ROUTES = {
+  bus: { stop: 150, cell: 0, run: 55, walk: 6, name: 'Ligne de bus' },
+  tram: { stop: 420, cell: 95, run: 120, walk: 8, name: 'Ligne de tramway' },
+} as const;
+export type RouteKind = keyof typeof ROUTES;
+export const MAX_ROUTES = 8,
+  MAX_STOPS = 14,
+  MAX_VEHICLES = 6,
+  FARE = 1.1;
+export const ROUTE_HUES = ['#d4553b', '#3b6fd4', '#2f9a75', '#c79a1e', '#8a56c2', '#c2568f', '#4a9fc4', '#7a7f3a'];
+export interface RouteDTO {
+  id: number;
+  city: number;
+  k: RouteKind;
+  name: string;
+  /** Position of its colour in ROUTE_HUES. */
+  hue: number;
+  stops: number[];
+  veh: number;
+  /** Boardings yesterday at each stop, fares and running costs. */
+  riders: number[];
+  cash: number;
+  cost: number;
+}
 export interface LineDTO {
   id: string;
   k: LineKind;
@@ -26,6 +54,10 @@ export interface LineDTO {
   fl?: number;
   /** No free slot on the tracks. */
   full?: boolean;
+  /** Line drawn by a mayor: its number, its stops (cells) and how many vehicles run on it. */
+  route?: number;
+  stops?: number[];
+  veh?: number;
   /** Running today? Otherwise, the reason. */
   on: boolean;
   why: string;
@@ -33,11 +65,12 @@ export interface LineDTO {
   load: number;
   cash: number;
 }
-type Timed = Pick<LineDTO, 'k' | 'len' | 'b' | 'per' | 'ph'>;
+type Timed = Pick<LineDTO, 'k' | 'len' | 'b' | 'per' | 'ph' | 'veh'>;
 /** Ticks needed for one full round trip, stops included. */
 export const roundTrip = (l: Timed) => l.per ?? 2 * (l.len / LINE_KINDS[l.k].speed + LINE_KINDS[l.k].pause);
 /** A railway line runs one train; its rhythm comes from the timetable of the whole network. */
-export const vehiclesOn = (l: Timed) => (l.per ? 1 : Math.max(1, Math.floor(roundTrip(l) / LINE_KINDS[l.k].gap)));
+export const vehiclesOn = (l: Timed) =>
+  l.per ? 1 : (l.veh ?? Math.max(1, Math.floor(roundTrip(l) / LINE_KINDS[l.k].gap)));
 /**
  * Position of vehicle `n` at a given time: distance from the first end and direction.
  * Vehicles ease in and out of their stops, like anything that has mass. `gone` means out of sight: parked in a depot,
@@ -55,7 +88,7 @@ export function vehicleAt(l: Timed, n: number, tick: number) {
       d: back ? 0 : l.len,
       back,
       moving: false,
-      gone: (!back && l.b < 0 && l.k !== 'bus') || u - run > (l.k === 'flight' ? 1.5 : cfg.pause),
+      gone: (!back && l.b < 0 && !URBAN.includes(l.k)) || u - run > (l.k === 'flight' ? 1.5 : cfg.pause),
     };
   const x = u / run,
     // Trapezoidal speed profile: a tenth of the way to accelerate, a tenth to brake.

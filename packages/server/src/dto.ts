@@ -39,6 +39,7 @@ import { craftsDTO, lureFor, plansFor, teacher } from './sim/crafts.ts';
 import { crisisDTO } from './sim/crises.ts';
 import { buildingPrice, classOf, landPrice } from './sim/estate.ts';
 import { fileDTO, projectDTO } from './sim/files.ts';
+import { creditOf, financeOf } from './sim/finance.ts';
 import { extensionPrice, homePrice, mayorPay, resale } from './sim/house.ts';
 import { goalProgress } from './sim/lives.ts';
 import { questDTO } from './sim/quest.ts';
@@ -244,6 +245,10 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     used: rounded(c.used),
     prices: w.prices,
     realty: { ...c.realty, index: Math.round(c.realty.index * 100) / 100, rent: r1(c.realty.rent) },
+    credit: creditOf(w, c),
+    quarters: c.quarters,
+    routes: w.routes.filter((q) => q.city === c.id).map(({ now: _n, live: _l, day: _d, ...q }) => q),
+    vision: c.vision,
     gini: c.gini,
     classes: c.classes,
     waste: r(c.waste),
@@ -292,6 +297,8 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
         done: r(100 * (1 - q.left / UNITS[q.k].hours)),
       })),
       posture: c.general.plan.k,
+      odds: c.general.plan.odds,
+      finance: financeOf(w, c),
       secret: r(c.secret),
       dirt: r(c.dirt),
       pact: c.mafia.pact,

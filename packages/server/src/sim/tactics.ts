@@ -8,10 +8,11 @@
  * its general moves that way for good; if it goes worse, the other way (evolution strategy, one sample at a time).
  * Losers also study those who beat them. No player needs to be there.
  */
-import { type BType, BUILDINGS, idx, MAP, POSTURE_KEYS, type Posture, TOWERS, UNITS } from '@mandat/shared';
+import { type BType, BUILDINGS, cx, cy, idx, MAP, POSTURE_KEYS, type Posture, TOWERS, UNITS } from '@mandat/shared';
 import { cell, d2, enemyOf, fullHp, hall, isLand, side, unitsOf } from './battle.ts';
 import { clamp, Rng } from './rng.ts';
 import { DRILLED } from './tactics-weights.ts';
+import { imagine, PLANS, type Table } from './wargame.ts';
 import type { Building, City, Unit, War, World } from './world.ts';
 
 export const T_IN = 14,
@@ -30,14 +31,17 @@ export interface General {
   wars: number;
   /** Average outcome so far, -1 (crushed) to 1 (triumph). */
   score: number;
-  plan: { k: Posture; target: number; at: number };
+  /** `odds`: what the staff expects of each posture, 0 to 100. Empty before the first look. */
+  plan: { k: Posture; target: number; at: number; odds: number[] };
+  /** Only for exercises: this general follows its network and nothing else. */
+  blind?: boolean;
 }
 export const newGeneral = (): General => ({
   w: [...DRILLED],
   seed: 0,
   wars: 0,
   score: 0,
-  plan: { k: 'home', target: 0, at: 0 },
+  plan: { k: 'home', target: 0, at: 0, odds: [] },
 });
 const act = (x: number) => x / (1 + (x < 0 ? -x : x));
 
@@ -156,17 +160,31 @@ function assembly(w: World, c: City, F: City): number {
     }
   return best;
 }
+/** Share of the trained intuition in the final choice; the rest comes from the battles imagined on the map table. */
+const GUT = 0.25;
 /** Headquarters at work: a new posture for each side when it is time. */
 export function command(w: World, k: War) {
   if ((w.tick + k.id) % LOOK) return;
+  const meet = [k.a, k.b].map((id) => assembly(w, w.cities[id], w.cities[enemyOf(k, id)])) as [number, number],
+    spots = meet.map((i) => ({ x: cx(i), y: cy(i) })) as Table['meet'];
   for (const id of [k.a, k.b]) {
     const c = w.cities[id],
       g = c.general,
-      F = w.cities[enemyOf(k, id)],
-      v = judge(mindset(g), survey(w, k, c));
+      F = w.cities[enemyOf(k, id)];
+    let v = judge(mindset(g), survey(w, k, c));
+    const seen = g.blind ? null : imagine(w, k, id, spots);
+    if (seen) {
+      const best = POSTURE_KEYS.map(() => -1);
+      PLANS.forEach((p, i) => {
+        const o = POSTURE_KEYS.indexOf(p.now);
+        best[o] = Math.max(best[o], seen[i]);
+      });
+      v = v.map((x, i) => best[i] * (1 - GUT) + clamp(x, -1, 1) * GUT);
+    }
+    const odds = seen ? v.map((x) => Math.round(clamp(x * 50 + 50))) : [];
     let best = 0;
     // Changing one's mind has a price: columns that turn round at every hour never arrive.
-    if (g.plan.at) v[POSTURE_KEYS.indexOf(g.plan.k)] += 0.03;
+    if (g.plan.at) v[POSTURE_KEYS.indexOf(g.plan.k)] += seen ? 0.08 : 0.03;
     for (let i = 1; i < v.length; i++) if (v[i] > v[best]) best = i;
     const p = POSTURE_KEYS[best],
       at = centre(w, unitsOf(w, id), c),
@@ -176,7 +194,8 @@ export function command(w: World, k: War) {
     g.plan = {
       k: p,
       target: p === 'siege' ? closest(guns(w, F.id), at) : p === 'starve' ? closest(works, at) : 0,
-      at: assembly(w, c, F),
+      at: meet[side(k, id)],
+      odds,
     };
     // A mayor who plays keeps the last word on whether to attack at all.
     if (!c.player) c.stance = p === 'home' ? 'guard' : 'attack';
@@ -187,7 +206,7 @@ export function muster(w: World, k: War) {
   for (const id of [k.a, k.b]) {
     const g = w.cities[id].general;
     g.seed = w.rng.int(1, 2e9);
-    g.plan = { k: 'home', target: 0, at: 0 };
+    g.plan = { k: 'home', target: 0, at: 0, odds: [] };
   }
 }
 /** What each side makes of the war once it is over. `edge`: balance of power as it stood. */
