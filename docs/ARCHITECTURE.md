@@ -105,6 +105,15 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 - `advisor.ts`, **hors de `sim/`** : le conseil par modèle de langage. Le jeu ne l'attend jamais. Il propose, `zod` vérifie, `apply()` exécute. Le raisonnement intégré retient trois directions, le modèle choisit entre elles : laissé libre, un modèle de 3 milliards de paramètres envoyait tous les maires au même endroit.
 - `wargame.ts` : la table du général. Positions, portées, blindages et relief simplifiés, onze jours simulés par plan et par hypothèse sur l'ennemi. Aucun hasard, aucune écriture dans le monde. L'ennemi est deviné d'après la place de ses troupes, jamais lu dans ses plans.
 
+## Richesses, puissances et colères du ciel (1.0)
+- `minerals.ts` : les gisements naissent avec le monde (`w.veins`). Une ville ne connaît que ceux qu'elle a trouvés : le DTO n'envoie que ceux-là. Chaque puits ou mine tire du gisement sous ses fondations, jusqu'à l'épuiser.
+- `economy.ts` : une seule chaîne par jour, extraire, transformer (`RECIPES`), consommer, puis vendre ou acheter selon la consigne de chaque ressource. Les prix mondiaux reviennent vers leur base, avec des cycles et des chocs ; vendre beaucoup les fait baisser.
+- `powers.ts` : les puissances de l'extérieur. Elles n'ont pas de territoire, seulement des relations, des commandes et des exigences.
+- `wrath.ts` : un seul grand phénomène à la fois, tiré selon la saison. Les dégâts dépendent de la mairie : chaque mesure réduit une perte précise.
+- `concrete.ts` : part de sol scellé et biodiversité, une fois par jour. `hemmed()` compte les cases bétonnées autour d'un point : une graine n'y prend pas.
+- `quest.ts` : les campagnes (`campaigns.ts`) sont des listes d'objectifs mesurés sur la ville réelle. Après la dernière, `horizon()` en fabrique d'autres à partir de l'état du monde.
+- `steward.ts` (`industrialist`) : les maires PNJ prospectent, creusent et signent par `apply()`. Ils attendent d'avoir du courant avant d'ouvrir une usine.
+
 ### Pourquoi pas un grand modèle pour chaque habitant ?
 Trois mille habitants prennent des dizaines de milliers de décisions par jour de jeu. Un petit réseau répond en microsecondes ; un modèle de langage, en secondes. Le grand modèle est donc placé là où il est bon : une question rare, générale, où les mots comptent. Les calculs répétés (déplacements, batailles) restent à des méthodes rapides et vérifiables.
 

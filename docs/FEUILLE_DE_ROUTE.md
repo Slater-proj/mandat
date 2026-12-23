@@ -82,6 +82,16 @@ Chaque étape tient dans une session Claude (`/etape 2.1`). Une étape est finie
 - [x] Quartiers dessinés au pinceau, neuf règles locales, avis de leurs habitants
 - [x] Cap politique de chaque maire, et conseil par un modèle de langage facultatif, chez soi ou en ligne
 
+## Version 1.0 (livrée)
+- [x] Gisements tirés au sort à la création du monde : charbon, fer, cuivre, or, cobalt, uranium, pétrole, gaz, à terre et en mer ; prospection
+- [x] Mines, puits, plateformes ; aciérie, raffinerie, usine de composants, usine automobile ; bourse de commerce
+- [x] Marché mondial à prix mouvants, conjoncture, consignes de vente, achats immédiats, contrats avec l'étranger, droits de douane, concessions privées
+- [x] Marché de l'armement, avec ses suites diplomatiques
+- [x] Puissances hors de la carte : commerce, ultimatums, blocus et missiles auxquels on échappe
+- [x] Ouragan, tornade, déluge, grand froid, canicule : annoncés, rares, avec des mesures à prendre
+- [x] Quatre campagnes en actes, bac à sable, puis des horizons sans fin
+- [x] Sol bétonné et biodiversité ; une ville peut couvrir toute la carte et en payer le prix. *Critère : `industry.test.ts`, « une ville de béton ».*
+
 ### Reste ouvert
 - [x] 0.8a **Général entraîné utile** (0.9). *Critère : bat l'assaut permanent sur des cartes jamais vues (0,228 contre 0,088 en 0.9, sur 360 batailles).*
 - [ ] 0.3a **Apprentissage continu utile**. *Critère : bat le réseau figé sur 8 graines, au-delà de l'incertitude.*

@@ -12,6 +12,12 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 
 ![La région en hiver](docs/images/hiver.jpg)
 
+- **Un sous-sol à exploiter** : charbon, fer, cuivre, or, cobalt, uranium, pétrole et gaz, placés au hasard. Mines, puits et plateformes en mer font la fortune d'une ville, ou pas.
+- **Une économie de marché** : usines, cours mondiaux qui bougent, contrats avec l'étranger, douanes, concessions, bourse, et commerce des armes.
+- **Un monde au-delà de la carte** : des puissances qui achètent, vendent, et parfois menacent.
+- **Le ciel en colère, rarement** : ouragan, tornade, déluge, grand froid, canicule. Vos décisions sauvent des vies, ou pas.
+- **Quatre campagnes ou un bac à sable**, puis des objectifs sans fin.
+- **Le prix du béton** : une ville peut couvrir toute la carte, mais plus rien n'y pousse.
 - **Du hameau à la mégalopole** : sept âges à gravir, à tenir, ou à laisser vivre. La région traverse des époques, des villes tombent, d'autres renaissent.
 - **Une course aux étoiles** : fusée à deux étages, booster rattrapé au vol par sa tour, vaisseau qui se pose debout.
 - **Une armée à commander** en temps réel : bases, chaînes de production, onze unités qui se contrent, défenses, généraux qui jouent la bataille dans leur tête avant de l'engager. Jusqu'à l'arme atomique et ses conséquences.
@@ -43,6 +49,10 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 - **Une vie après la défaite** : un métier, une ville où s'implanter, un accéléré jusqu'à la prochaine campagne.
 
 ![Retour du booster et du vaisseau au centre spatial](docs/images/fusee.jpg)
+
+![Une zone industrielle : aciérie, raffinerie, usines et mine](docs/images/industrie.jpg)
+
+![Une tornade traverse la ville](docs/images/tornade.jpg)
 
 ![Une scène de l'histoire](docs/images/histoire.jpg)
 

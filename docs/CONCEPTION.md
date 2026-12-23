@@ -83,6 +83,20 @@ Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait pas
 
 **Cap des maires.** Tous les deux ans, chaque maire PNJ choisit une direction selon sa ville et ses convictions, et l'annonce.
 
+**Sous-sol.** Huit richesses cachées, placées au hasard : une ville peut naître sur l'or, une autre sur rien. On prospecte, on creuse à terre, on pose des plateformes en mer. Un gisement s'épuise.
+
+**Industrie.** Fer et charbon font l'acier, le pétrole fait le carburant, le cuivre, l'or et le cobalt font l'électronique, l'acier et l'électronique font les voitures et les armes. Chaque étape rapporte plus que la précédente, pollue, et demande des bras. La mairie exploite elle-même, ou concède à une entreprise et touche un loyer et des taxes.
+
+**Commerce.** Les prix mondiaux bougent chaque jour. Pour chaque ressource : vendre le surplus, garder ou tout vendre. Contrats longs avec l'étranger, échanges entre villes, droits de douane, bourse. Vendre des armes rapporte et se sait.
+
+**Au-delà de la carte.** Quatre puissances achètent, vendent, et parfois exigent. On paie, on négocie ou on refuse ; refuser vaut un blocus et des missiles pendant quelques jours, que défenses, abris et alliés adoucissent.
+
+**Colères du ciel.** Environ une tous les deux ans, jamais la première année : ouragan, tornade, déluge, grand froid, canicule. L'alerte laisse un à trois jours pour abriter, consolider, poser des sacs de sable, ouvrir des salles chauffées ou fraîches. Les habitants se souviennent d'un maire prêt, et de l'autre.
+
+**Béton.** Routes et toits scellent le sol. L'eau monte plus vite, la chaleur reste, rien ne repousse. Une ville peut couvrir la carte entière ; elle n'aura presque plus rien de vivant.
+
+**Campagnes.** L'or noir, l'empire, la ville-monde, les colères du ciel : quatre campagnes en actes, à choisir, ou le bac à sable. Quand tout est fini, un nouvel horizon s'ouvre, puis un autre.
+
 **Impôts.** Le rendement monte jusque vers 20 %, puis la fraude, les départs et la colère le font baisser.
 
 ## Interface
@@ -101,6 +115,9 @@ Identité : la plaque de rue émaillée (bleu, blanc, jaune de signalisation). C
 | [AI Town](https://github.com/a16z-infra/ai-town) (MIT) | mémoire et dialogues par LLM, piste de la phase 5 |
 
 ## Journal d'équilibrage
+- v1.0 : les maires PNJ connaissaient leurs gisements sans jamais creuser, à cause d'une condition mal imbriquée. Un test vérifie désormais qu'ils ouvrent des mines.
+- v1.0 : leurs usines ouvraient avant les centrales, et les éoliennes se multipliaient (jusqu'à 16 par ville). Ils attendent d'avoir du courant.
+- v1.0 : un îlot dont le cœur restait vide passait pour de la place libre, et la ville cessait de s'étendre. Sur une graine, elle passe de 59 à 262 habitants au jour 60.
 - v0.8 : taxer à 30 % rapportait sept fois plus qu'à 9 % sans presque aucun prix. Au-delà de 12 %, une part n'est plus déclarée, l'humeur baisse et les hauts salaires partent. Sur 40 jours et trois graines, le solde culmine entre 14 et 22 %, et la population grandit le plus entre 8 et 14 %.
 - v0.8 : les opinions s'annulaient en trois ans, et tous les maires finissaient centristes. L'autorité va désormais de 13 à 38 selon les villes.
 - v0.7 : les maires PNJ plantaient des éoliennes par dizaines faute d'épargner pour mieux. Ils mettent désormais de côté pour les grands équipements.
