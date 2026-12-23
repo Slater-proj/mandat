@@ -85,6 +85,8 @@ try {
     const later = p.locator('.modal footer .link', { hasText: 'Plus tard' });
     await p.addLocatorHandler(later, () => postpone(p), { noWaitAfter: true });
     await p.goto(`http://localhost:${port}`);
+    // The map size is asked before the game itself is loaded (see boot.ts).
+    await p.waitForFunction(() => window.mandat, undefined, { timeout: 30000 });
     // Software rendering is slow: half resolution is enough to check a journey.
     if (!process.argv.includes('--beau')) await p.evaluate(() => window.mandat.view.r.setPixelRatio(0.5));
     return p;
@@ -503,6 +505,8 @@ try {
       process.argv.includes('--beau') ? '{"dayNight":false}' : '{"shadows":false,"look":0,"dayNight":false}',
     );
     await p.goto(`http://localhost:${port}`);
+    // The map size is asked before the game itself is loaded (see boot.ts).
+    await p.waitForFunction(() => window.mandat, undefined, { timeout: 30000 });
     ok(await p.locator('.game .on:has-text("Campagne")').count(), 'l’accueil propose la campagne');
     await p.click('.game button:has-text("Défi")');
     await shot(p, '36-choix-partie');
@@ -572,7 +576,7 @@ try {
     const rails = () => god.evaluate(() => window.mandat.S.rail.reduce((n, v) => n + (v ? 1 : 0), 0)),
       laid = await rails();
     await god.click('.cats button:has-text("Voies")');
-    await god.click('.tools button:has-text("Voie ferrée")');
+    await god.click('.tools button:has-text("Voie double")');
     await god.mouse.move(780, 330);
     await god.mouse.down();
     await god.mouse.move(900, 390, { steps: 8 });

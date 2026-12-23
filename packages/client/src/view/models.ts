@@ -509,30 +509,28 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
         );
       break;
     }
-    case 'culture':
-      base(k, 0.98, PAVE);
-      k.box(-0.02, 0.02, -0.12, 0.84, 0.34, 0.62, '#3c4a63')
-        .rim(-0.02, 0.36, -0.12, 0.86, 0.64, '#2d3950')
-        .box(-0.02, 0.035, 0.195, 0.72, 0.23, 0.012, '#ffdf9a', 0.8);
-      for (let i = 0; i <= 8; i++) k.box(-0.38 + i * 0.09, 0.035, 0.204, 0.008, 0.23, 0.01, '#2d3950');
-      k.box(-0.18, 0.36, -0.18, 0.38, 0.36, 0.42, '#c8543f').rim(-0.18, 0.72, -0.18, 0.4, 0.44, '#a5453a');
-      for (let i = 0; i < 7; i++) k.box(-0.35 + i * 0.056, 0.38, 0.034, 0.014, 0.31, 0.012, '#a5453a');
-      {
-        const g = new T.CylinderGeometry(0.17, 0.17, 0.5, 20, 1, false, 0, Math.PI);
-        g.rotateZ(Math.PI / 2);
-        g.rotateY(Math.PI / 2);
-        g.translate(0.24, 0.37, -0.12);
-        k.add(g, '#e0a93a');
+    case 'culture': {
+      // A theatre: curved glass foyer, fly tower, marquee and posters.
+      base(k, 0.96, '#d6cfc0');
+      const foyer = new T.CylinderGeometry(0.4, 0.4, 0.3, 20, 1, false, -Math.PI / 2, Math.PI);
+      foyer.scale(1, 1, 0.72);
+      foyer.translate(0, 0.17, 0.02);
+      k.add(foyer, '#8fb9cc');
+      for (let i = 0; i <= 8; i++) {
+        const a = -Math.PI / 2 + (i / 8) * Math.PI;
+        k.cyl(Math.sin(a) * 0.4, 0.02, 0.02 + Math.cos(a) * 0.288, 0.011, 0.011, 0.3, '#fbf5e6', 6);
       }
-      k.box(-0.02, 0.29, 0.26, 0.8, 0.022, 0.16, '#f3efe6').box(-0.02, 0.312, 0.33, 0.6, 0.06, 0.012, '#fff6dd', 0.7);
-      for (const x of [-0.4, 0.36]) k.box(x, 0.02, 0.325, 0.016, 0.27, 0.016, '#f3efe6');
-      for (let i = 0; i < 2; i++)
-        k.box(-0.02, 0.02 + i * 0.014, 0.25 - i * 0.02, 0.76 - i * 0.05, 0.014, 0.1, '#d9d4c6');
-      k.box(-0.3, 0.02, 0.43, 0.06, 0.15, 0.012, '#c8543f')
-        .box(-0.22, 0.02, 0.43, 0.06, 0.15, 0.012, '#3b7a9e')
-        .bench(0.12, 0.43)
-        .tree(0.4, 0.42, 0.9);
+      const eave = new T.CylinderGeometry(0.44, 0.44, 0.035, 20, 1, false, -Math.PI / 2, Math.PI);
+      eave.scale(1, 1, 0.74);
+      eave.translate(0, 0.335, 0.02);
+      k.add(eave, '#b5402f');
+      k.box(0, 0.02, -0.2, 0.84, 0.4, 0.42, '#e8dcc4').box(0, 0.42, -0.2, 0.87, 0.025, 0.45, '#8a765c');
+      k.box(0, 0.44, -0.26, 0.42, 0.24, 0.28, '#dccdb0').hip(0, 0.68, -0.26, 0.46, 0.08, 0.32, '#8a765c', 0.6);
+      for (const s of [-1, 1]) k.box(s * 0.425, 0.12, -0.2, 0.012, 0.22, 0.16, ['#c96f8c', '#d9a53a'][s > 0 ? 1 : 0]);
+      k.box(0, 0.355, 0.3, 0.36, 0.06, 0.02, '#fff1c4', 0.9).box(0, 0.02, 0.33, 0.14, 0.17, 0.02, '#5a3d28');
+      k.tree(-0.4, 0.4, 0.9, '#5f9f4f').tree(0.4, 0.4, 0.9, '#5f9f4f');
       break;
+    }
     case 'temple':
       base(k, 0.98, '#bfd09a');
       k.box(0, 0.021, 0.36, 0.16, 0.006, 0.26, PAVE);

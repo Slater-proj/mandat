@@ -318,23 +318,52 @@ export function motion(q: Kit, k: string): boolean {
         );
       return true;
     }
-    case 'tractor':
-      q.box(0, 0.05, 0.03, 0.085, 0.065, 0.16, '#d8433b')
-        .box(0, 0.11, -0.035, 0.08, 0.075, 0.075, '#26323d')
-        .box(0, 0.185, -0.035, 0.09, 0.01, 0.085, '#d8433b')
-        .cyl(0.02, 0.115, 0.075, 0.007, 0.007, 0.06, '#3a3f45', 5)
-        .box(0, 0.02, -0.15, 0.2, 0.03, 0.05, '#8a6a48');
-      for (const s of [-1, 1])
-        q.box(s * 0.055, 0.0, -0.04, 0.024, 0.1, 0.1, '#1d2024').box(
-          s * 0.05,
-          0.0,
-          0.075,
-          0.018,
-          0.055,
-          0.055,
-          '#1d2024',
-        );
+    case 'tractor': {
+      // Bonnet with a rounded nose, glazed cab on four posts, big ribbed wheels behind, a harrow in tow.
+      const wheel = (x: number, z: number, r: number, w: number) => {
+        const t = new T.CylinderGeometry(r, r, w, 16);
+        t.rotateZ(Math.PI / 2);
+        t.translate(x, r, z);
+        q.add(t, '#1d2024');
+        const hub = new T.CylinderGeometry(r * 0.55, r * 0.55, w + 0.004, 12);
+        hub.rotateZ(Math.PI / 2);
+        hub.translate(x, r, z);
+        q.add(hub, '#f2c84b');
+      };
+      const nose = new T.CylinderGeometry(0.031, 0.034, 0.13, 10);
+      nose.rotateX(Math.PI / 2);
+      nose.scale(1, 1.1, 1);
+      nose.translate(0, 0.082, 0.055);
+      q.add(nose, '#c93a30').box(0, 0.045, 0.045, 0.05, 0.03, 0.15, '#2b2f35');
+      q.box(0, 0.066, 0.122, 0.044, 0.034, 0.006, '#2b2f35');
+      for (const s of [-1, 1]) {
+        q.box(s * 0.016, 0.09, 0.125, 0.012, 0.01, 0.004, '#fff3c4', 0.9);
+        // Mudguards follow the wheels.
+        const guard = new T.CylinderGeometry(0.064, 0.064, 0.03, 12, 1, false, -Math.PI / 2, Math.PI);
+        guard.rotateZ(Math.PI / 2);
+        guard.rotateX(-Math.PI / 2);
+        guard.translate(s * 0.054, 0.056, -0.045);
+        q.add(guard, '#c93a30');
+        wheel(s * 0.06, -0.045, 0.056, 0.03);
+        wheel(s * 0.044, 0.085, 0.033, 0.02);
+        for (const z of [-0.082, 0.0]) q.box(s * 0.033, 0.1, z, 0.006, 0.08, 0.006, '#2b2f35');
+      }
+      q.box(0, 0.1, -0.041, 0.06, 0.074, 0.076, '#9cc3d6').box(0, 0.178, -0.041, 0.084, 0.01, 0.1, '#c93a30');
+      q.cyl(0.026, 0.11, 0.07, 0.005, 0.005, 0.07, '#3a3f45', 6).cyl(
+        0,
+        0.188,
+        -0.07,
+        0.008,
+        0.008,
+        0.012,
+        '#f2a23a',
+        6,
+        0.8,
+      );
+      q.box(0, 0.045, -0.13, 0.012, 0.01, 0.08, '#4a5156').box(0, 0.04, -0.175, 0.22, 0.012, 0.014, '#8a6a48');
+      for (let i = 0; i < 7; i++) q.cyl(-0.1 + i * 0.033, 0, -0.175, 0.002, 0.005, 0.045, '#6f777d', 5);
       return true;
+    }
   }
   return false;
 }
