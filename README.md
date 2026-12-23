@@ -38,6 +38,8 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 - **Des guerres, mais rares** : l'intensité se règle, jusqu'à la paix éternelle.
 - **Une vie après la défaite** : un métier, une ville où s'implanter, un accéléré jusqu'à la prochaine campagne.
 
+![Retour du booster et du vaisseau au centre spatial](docs/images/fusee.jpg)
+
 ![Une scène de l'histoire](docs/images/histoire.jpg)
 
 ![Les monuments à débloquer](docs/images/monuments.jpg)

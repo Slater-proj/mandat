@@ -565,7 +565,13 @@ export class View {
   private bed = new T.DataTexture(new Uint8Array(M1 * M1), M1, M1, T.RedFormat);
   private posts!: T.InstancedMesh; /** True: keep the chosen quality even if the device struggles (screenshots). */
   hold = false;
+  /** Images since the last look at the pace. */
+  private since = 0;
   private tired = false;
+  /** Shadows given up for the same reason. */
+  private flat = false;
+  /** Simple trees and bare meadows: what is left to give when the processor does all the drawing. */
+  private lean = false;
   private seen = 0; /** Target altitude: the camera stays centred on the ground, even very close. */
   private lift = 1.7;
   private sun = new T.DirectionalLight(0xffffff, 3);
@@ -2327,8 +2333,7 @@ export class View {
       sec = ms / 1000;
     uni.time.value = sec % 3600;
     uni.gust.value.set(Math.cos(S.weather.dir), Math.sin(S.weather.dir), Math.min(1, S.weather.wind));
-    this.r.shadowMap.enabled = S.opts.shadows;
-    this.sun.castShadow = S.opts.shadows;
+    this.r.shadowMap.enabled = this.sun.castShadow = S.opts.shadows && !this.flat;
     if (live) {
       // Snow settles and melts gradually, at the same pace on slow devices; the ground is repainted by steps.
       const ease = 1 - Math.exp(-Math.min(5, sec - this.eased) * 0.8);
@@ -2535,10 +2540,10 @@ export class View {
     const cam = this.target.x * 7 + this.target.z * 13 + this.zoom * 31 + this.yaw * 101;
     if (this.frames % 3 === 0 || Math.abs(cam - this.seen) > 1e-3) this.r.shadowMap.needsUpdate = true;
     this.seen = cam;
-    const lod = this.zoom > 34 ? 2 : this.zoom > 12 ? 1 : 0;
+    const lod = this.lean || this.zoom > 34 ? 2 : this.zoom > 12 ? 1 : 0;
     const near = this.folk[this.zoom < 7 ? 1 : 0];
     if (this.actors[0].geometry !== near) this.actors[0].geometry = near;
-    for (const h of this.herbs) h.visible = this.zoom < h.userData.far && !this.wasUnder;
+    for (const h of this.herbs) h.visible = !this.lean && this.zoom < h.userData.far && !this.wasUnder;
     if (lod !== this.lod) {
       this.lod = lod;
       for (const t of this.trees) t.geometry = this.wood[lod][t.userData.kind];
@@ -2554,24 +2559,29 @@ export class View {
     this.cost.tris = this.r.info.render.triangles;
     this.cost.cpu += (performance.now() - cpu - this.cost.cpu) * 0.1;
     // Adaptive quality: if the device struggles, resolution goes first.
-    if (this.frames % 60 === 0) {
-      const f = 60000 / (ms - this.slowT);
+    this.since++;
+    // Every second or so, and every three seconds at worst: a slow device must not wait a minute for help.
+    if (this.since >= 60 || (this.since > 5 && ms - this.slowT > 3000)) {
+      const f = (this.since * 1000) / (ms - this.slowT);
+      this.since = 0;
       this.fps = f;
       this.slowT = ms;
-      if (
-        f < 24 &&
-        !this.hold &&
-        this.frames > 200 &&
-        S.opts.fine &&
-        !this.tired &&
-        document.visibilityState === 'visible'
-      )
-        this.tired = true;
-      else if (f < 24 && !this.hold && this.r.getPixelRatio() > 1 && document.visibilityState === 'visible') {
-        this.r.setPixelRatio(Math.max(1, this.r.getPixelRatio() - 0.5));
-        this.resize();
-      }
+      if (f < 24 && !this.hold && ms > 8000 && document.visibilityState === 'visible') this.relieve(f);
     }
+  }
+  /** One step less, each time the picture is still too slow: finish, sharpness, shadows, plants, then resolution. */
+  private relieve(fps: number) {
+    const k = this.r.getPixelRatio(),
+      sharp = (v: number) => {
+        this.r.setPixelRatio(v);
+        this.resize();
+      };
+    if (S.opts.fine && !this.tired) this.tired = true;
+    else if (k > 1) sharp(Math.max(1, k - 0.5));
+    else if (S.opts.shadows && !this.flat) this.flat = true;
+    // Without a graphics card, a softer picture that moves is worth more than a sharp one that does not.
+    else if (!this.lean) this.lean = true;
+    else if (fps < 18 && k > 0.6) sharp(Math.max(0.6, k - 0.2));
   }
   /** Rain, snow, hail or leaves in the wind: one cloud of points, carried by the same wind as smoke. */
   private fall(W: string, live: boolean, sec: number) {

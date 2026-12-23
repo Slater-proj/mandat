@@ -3179,3 +3179,9 @@ p.twin {
     opacity: 0;
   }
 }
+/* Narrow windows: the turn button leaves the end of the tool bar alone. */
+@media (max-width: 1130px) and (min-width: 761px) {
+  .turn {
+    bottom: 88px;
+  }
+}
