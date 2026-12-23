@@ -28,6 +28,8 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 
 ![Port, passage à niveau et autoroute sous la neige](docs/images/gare.jpg)
 
+![Une montagne et un lac sculptés au pinceau, avec une ligne électrique](docs/images/relief.jpg)
+
 ## Démarrer
 
 **Sous Windows, sans Docker**
