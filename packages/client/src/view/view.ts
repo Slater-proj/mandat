@@ -55,7 +55,7 @@ import { construct, dress, Raw, scaffold } from './build.ts';
 import type { Kind } from './cast.ts';
 import { Fall, type FallKind, flames } from './elements.ts';
 import { FLUES } from './estates.ts';
-import { BLOOM, HERBS, herbTint, undergrowth } from './flora.ts';
+import { BLOOM, HAZEL, HERBS, herbTint, undergrowth } from './flora.ts';
 import { grade } from './grade.ts';
 import { Life } from './life.ts';
 import {
@@ -1452,6 +1452,8 @@ export class View {
   /** Cells lent to a building site, which draws their trees itself. */
   private cleared = new Set<number>();
   private felled: Felled[] = [];
+  /** Undergrowth of these cells, by kind. */
+  private weeds: { m: T.Matrix4; c: T.Color }[][] = [];
   readonly pilot: Pilot;
   get paint() {
     return this.bMat;
@@ -1461,7 +1463,23 @@ export class View {
     this.sig[1] = -1;
     this.buildTrees();
     const r = this.scenery;
-    return new Site(this.scene, soil, x0, z0, this.gTex, r?.leaf ?? this.leaf, r?.shapes ?? this.wood[0], this.felled);
+    return new Site(
+      this.scene,
+      soil,
+      x0,
+      z0,
+      this.gTex,
+      r?.leaf ?? this.leaf,
+      r?.shapes ?? this.wood[0],
+      this.felled,
+      // Tall grass is already the business of the blades.
+      this.weeds.flatMap((l, k) => {
+        const g = r?.bush(k);
+        return g && l.length ? [{ shape: g, tall: k === HAZEL ? 0.3 : 0.15, crown: 0.13, l }] : [];
+      }),
+      this.pilot.level,
+      r?.shade,
+    );
   }
   /** The player takes the controls of something, or gives them back. */
   hands(on: boolean) {
@@ -1497,6 +1515,20 @@ export class View {
     else sky.on.value = 0;
     this.scenery?.dispose();
     this.scenery = level ? new Scenery(this.scene, this.r, () => this.trees, this.corner, this.gTex, level) : null;
+    this.clothe();
+  }
+  /** Forests and undergrowth: with leaves around the player, simple on the map. */
+  private clothe() {
+    for (const [l, tree] of [
+      [this.trees, true],
+      [this.herbs, false],
+    ] as const)
+      for (const m of l) {
+        if (this.scenery?.clothe(m, tree)) continue;
+        m.geometry = tree ? this.wood[this.lod][m.userData.kind] : this.sprigs.get(m.userData.herb)!;
+        m.material = this.leaf;
+        m.customDepthMaterial = undefined;
+      }
   }
   /** Bodies of the people near the player. */
   get cast() {
@@ -1545,6 +1577,7 @@ export class View {
       snow = this.wasSnow / 9,
       BARE = 5;
     this.felled = [];
+    this.weeds = HERBS.map(() => []);
     for (let i = 0; i < N; i++) {
       const t = S.tree[i];
       if (S.road[i] || S.rail[i] || S.at[i]) continue;
@@ -1552,7 +1585,13 @@ export class View {
         y = cy(i),
         burnt = S.burn[i] > 0;
       const hidden = this.cleared.has(i);
-      if (!hidden) this.plant(i, herb, (((y / Q) | 0) * P + ((x / Q) | 0)) * HERBS.length, snow, burnt);
+      this.plant(
+        i,
+        hidden ? this.weeds : herb,
+        hidden ? 0 : (((y / Q) | 0) * P + ((x / Q) | 0)) * HERBS.length,
+        snow,
+        burnt,
+      );
       if (!t) continue;
       const look = WOODS[S.flora[i]] ?? WOODS[0];
       for (let k = 0; k < t; k++) {
@@ -1612,6 +1651,7 @@ export class View {
         m.setMatrixAt(n, o.m);
         m.setColorAt(n, o.c);
       });
+      m.userData.herb = k;
       m.userData.far = HERBS[k].far * (mobile ? 0.7 : 1);
       m.castShadow = HERBS[k].shadow && !mobile;
       m.receiveShadow = true;
@@ -1620,6 +1660,7 @@ export class View {
       this.scene.add(m);
       this.herbs.push(m);
     });
+    this.clothe();
   }
   /** Colours of the meadow this cell belongs to, if any. One eleven-cell square in four holds one. */
   private meadow(i: number, x: number, y: number) {
@@ -3014,7 +3055,7 @@ export class View {
     for (const h of this.herbs) h.visible = !this.lean && this.zoom < h.userData.far && !this.wasUnder;
     if (lod !== this.lod) {
       this.lod = lod;
-      for (const t of this.trees) t.geometry = this.wood[lod][t.userData.kind];
+      this.clothe();
     }
     if (S.opts.fine && !this.tired && !this.wasUnder)
       this.finish.render(this.scene, this.lens, W === 'clear' || W === 'heatwave' ? 0.13 * day : 0.2 * day);

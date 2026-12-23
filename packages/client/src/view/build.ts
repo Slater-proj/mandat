@@ -242,6 +242,35 @@ export class Raw {
       7,
     );
   }
+  /** Remembers where a bush stands, for the leaves it gets when seen from the ground. `from`: its first corner. */
+  private leafy(from: number, x: number, y: number, z: number, s: number, c: C) {
+    for (let i = from + 2; i < this.w.length; i += 3) this.w[i] = TREE;
+    this.trees.push(
+      this.ox + x * this.cs + z * this.sn,
+      this.oy + y,
+      this.oz - x * this.sn + z * this.cs,
+      -s,
+      ...(rgb(c) as [number, number, number]),
+    );
+  }
+  bush(x: number, z: number, r: number, c: C) {
+    const from = this.w.length;
+    this.cyl(x, 0, z, r * 0.7, r, r * 0.6, c, 6).cyl(x, r * 0.6, z, r, r * 0.45, r * 0.6, c, 6);
+    this.leafy(from, x, 0, z, r * 5.6, c);
+    return this;
+  }
+  /** A clipped hedge, `w` by `d`. */
+  hedge(x: number, z: number, w: number, h: number, d: number, c: C) {
+    const from = this.w.length,
+      long = Math.max(w, d),
+      n = Math.max(1, Math.round(long / 0.05));
+    this.box(x, 0.02, z, w, h, d, c);
+    for (let i = 0; i < n; i++) {
+      const at = ((i + 0.5) / n - 0.5) * (long - 0.03);
+      this.leafy(from, w > d ? x + at : x, 0.015, w > d ? z : z + at, h * 5.4, c);
+    }
+    return this;
+  }
   tree(x: number, z: number, s: number, y = 0.02) {
     const c = this.pick(['#5b9a4a', '#6fae4d', '#4a8a4d', '#7cb255', '#8fbf5a']),
       from = this.w.length;
@@ -534,13 +563,13 @@ function house(k: Raw, b: BuildingDTO, L: Look, a: Around) {
     [-0.27, 0.4],
     [0.29, 0.36],
   ]) {
-    if (green) k.box(q, 0.02, 0.465, l, 0.055, 0.032, hedge);
+    if (green) k.hedge(q, 0.465, l, 0.055, 0.032, hedge);
     else {
       k.box(q, 0.034, 0.465, l, 0.008, 0.008, hedge).box(q, 0.056, 0.465, l, 0.008, 0.008, hedge);
       for (let i = 0; i <= 6; i++) k.box(q - l / 2 + (l * i) / 6, 0.02, 0.465, 0.012, 0.055, 0.012, hedge);
     }
   }
-  for (const q of [-1, 1]) k.box(q * 0.482, 0.02, 0, 0.022, green ? 0.055 : 0.036, 0.94, green ? hedge : '#5a9150');
+  for (const q of [-1, 1]) k.hedge(q * 0.482, 0, 0.022, green ? 0.055 : 0.036, 0.94, green ? hedge : '#5a9150');
   k.box(-0.055, 0.02, 0.47, 0.02, 0.075, 0.02, '#8b979d').box(-0.055, 0.095, 0.47, 0.034, 0.022, 0.03, '#c8433a');
   if (k.has(0.16)) k.box(-s * 0.3, 0.02, 0.27, 0.2, 0.01, 0.13, '#eee9da', { top: '#58b8d8' });
   else if (k.has(0.3))

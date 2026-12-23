@@ -9,8 +9,7 @@ const FLOWERS: C[][] = [
     ['#e36a86', '#f3b3c3', '#ffffff'],
   ],
   GREENS: C[] = ['#5a9150', '#6b9c46', '#7cb255', '#4c8248'];
-const shrub = (k: Raw, x: number, z: number, r: number, c: C) =>
-  k.cyl(x, 0, z, r * 0.7, r, r * 0.6, c, 6).cyl(x, r * 0.6, z, r, r * 0.45, r * 0.6, c, 6);
+const shrub = (k: Raw, x: number, z: number, r: number, c: C) => k.bush(x, z, r, c);
 
 /** Draws one empty cell. `street`: the plot touches a road. Local ground is at 0. */
 export function vacant(k: Raw, street: boolean, winter: boolean) {

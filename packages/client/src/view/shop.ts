@@ -7,7 +7,9 @@ import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-export type Stuff = 'paint' | 'steel' | 'matte' | 'rubber' | 'glass' | 'lamp' | 'earth';
+import { NOISE, uni } from './look.ts';
+
+export type Stuff = 'paint' | 'steel' | 'matte' | 'rubber' | 'glass' | 'lamp' | 'earth' | 'mirror';
 const std = (o: T.MeshStandardMaterialParameters) => new T.MeshStandardMaterial({ vertexColors: true, ...o });
 let kept: Record<Stuff, T.Material> | null = null;
 /** Shared for the life of the page: they weigh nothing until something uses them. */
@@ -38,8 +40,63 @@ export function stuff(): Record<Stuff, T.Material> {
     }),
     lamp: std({ roughness: 0.2, emissive: '#fff1cf', emissiveIntensity: 0.55 }),
     earth: std({ roughness: 1 }),
+    mirror: std({ roughness: 0.04, metalness: 1, envMapIntensity: 1.3 }),
   };
   return kept;
+}
+let used: Record<Stuff, T.Material> | null = null;
+/**
+ * The same materials after ten thousand hours of work: dried mud near the ground, dust in the hollows, chips down to
+ * the metal. Read in the space of each part, so that dirt turns with a wheel and rises with an arm.
+ */
+export function worn(): Record<Stuff, T.Material> {
+  if (used) return used;
+  const fresh = stuff();
+  used = { ...fresh };
+  for (const k of ['paint', 'steel', 'matte', 'rubber'] as const) {
+    const m = fresh[k].clone();
+    m.onBeforeCompile = (s) => {
+      s.uniforms.uNoise = uni.noise;
+      s.uniforms.uWet = uni.wet;
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPart, vFace;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = position; vFace = normal;');
+      s.fragmentShader = s.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>\nvarying vec3 vPart, vFace; uniform float uWet; float gMud = 0.0, gChip = 0.0;${NOISE}`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          { vec3 n = abs(normalize(vFace)); vec2 p = n.y > 0.6 ? vPart.xz : n.x > 0.6 ? vPart.zy : vPart.xy;
+            float big = fbm(p * 11.0 + 3.0), fine = fbm(p * 70.0), low = smoothstep(0.17, 0.015, vPart.y + (big - 0.5) * 0.16), flat_ = smoothstep(0.5, 0.95, normalize(vFace).y);
+            gMud = clamp(smoothstep(0.42, 0.72, big * 0.55 + fine * 0.35 + low * 0.42 + flat_ * 0.10) * (0.24 + low * 0.68), 0.0, 0.92);
+            // Rain washes the top and streaks the sides.
+            float streak = fbm(vec2(p.x * 95.0, p.y * 7.0)); gMud = max(gMud, smoothstep(0.56, 0.74, streak) * 0.20 * (1.0 - n.y)) * (1.0 - uWet * 0.35 * (1.0 - low));
+            ${k === 'paint' ? 'gChip = 0.8 * smoothstep(0.745, 0.78, fbm(p * vec2(330.0, 270.0) + 9.0) + low * 0.05 + big * 0.03) * (1.0 - gMud * 0.8);' : ''}
+            ${k === 'paint' ? 'diffuseColor.rgb *= 0.86 + big * 0.2; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), 0.12);' : ''}
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.10, 0.075, 0.06), vec3(0.17, 0.10, 0.065), fine), gChip);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.235, 0.155, 0.095) * (0.55 + fine * 0.9) * (1.0 - uWet * 0.4), gMud); }`,
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 0.6, gChip), 0.96, gMud);',
+        )
+        .replace(
+          '#include <metalnessmap_fragment>',
+          '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - gMud;',
+        );
+      if (k === 'paint')
+        s.fragmentShader = s.fragmentShader.replace(
+          '#include <lights_physical_fragment>',
+          '#include <lights_physical_fragment>\nmaterial.clearcoat *= (1.0 - gMud) * (1.0 - gChip) * 0.6;',
+        );
+    };
+    m.customProgramCacheKey = () => `worn-${k}`;
+    used[k] = m;
+  }
+  return used;
 }
 /** Stains and scratches: nothing on a building site shines evenly. */
 function grain() {
@@ -75,6 +132,8 @@ function grain() {
 export class Body {
   private l = new Map<Stuff, T.BufferGeometry[]>();
   private col = new T.Color();
+  /** `dirty`: it works for a living. */
+  constructor(private dirty = false) {}
   add(k: Stuff, g: T.BufferGeometry, c: string) {
     const q = g.index ? g.toNonIndexed() : g,
       n = q.attributes.position.count,
@@ -126,7 +185,7 @@ export class Body {
   }
   build(shadow = true): T.Group {
     const o = new T.Group(),
-      m = stuff();
+      m = this.dirty ? worn() : stuff();
     for (const [k, l] of this.l) {
       const e = new T.Mesh(mergeGeometries(l), m[k]);
       e.castShadow = shadow && k !== 'glass';

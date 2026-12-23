@@ -303,7 +303,7 @@ class Actor {
       const miss = s.distanceTo(to) - (a + b) * 0.93;
       if (miss > 0) {
         const by = new T.Vector3().subVectors(to, s).setLength(miss);
-        for (const n of [up, fore]) this.p[n].add(by);
+        for (const n of under[up]) this.p[n].add(by);
       }
     }
     const d = Math.min(a + b - 0.3, Math.max(8, s.distanceTo(to))),

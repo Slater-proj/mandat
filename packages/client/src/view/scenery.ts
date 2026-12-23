@@ -4,19 +4,22 @@
  */
 import { MAP } from '@mandat/shared';
 import * as T from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Level } from '../drive/power.ts';
 import { FINE, NODES } from '../drive/soil.ts';
 import { S } from '../state.ts';
+import { BRAMBLE, HAZEL, HEATHER, ROCK, SHRUB } from './flora.ts';
 import { bare, uni } from './look.ts';
-import { ambience, sky, vault } from './real.ts';
+import { ambience, boulder, sky, vault } from './real.ts';
+import { crag } from './site.ts';
 
 const M1 = MAP + 1;
 /** Tufts, how far they grow, how far trees have leaves. */
 const RICH: Record<Level, { tufts: number; reach: number; wood: number }> = {
   0: { tufts: 0, reach: 0, wood: 0 },
-  1: { tufts: 9000, reach: 3.2, wood: 0 },
-  2: { tufts: 34000, reach: 5, wood: 10 },
-  3: { tufts: 80000, reach: 7.5, wood: 16 },
+  1: { tufts: 9000, reach: 3.2, wood: 6 },
+  2: { tufts: 34000, reach: 5, wood: 11 },
+  3: { tufts: 80000, reach: 7.5, wood: 18 },
 };
 let seed = 3;
 const rnd = () => {
@@ -142,7 +145,8 @@ class Crown {
       this.solid(b, ...c);
     }
   }
-  cloud(x: number, y: number, z: number, r: number, heart: number, count: number, needle = false) {
+  /** `size`: of each spray; far away, a few large ones do the work of many. */
+  cloud(x: number, y: number, z: number, r: number, heart: number, count: number, needle = false, size = 1) {
     const o = new T.Vector3(),
       q = new T.Quaternion(),
       e = new T.Euler();
@@ -162,7 +166,7 @@ class Crown {
         X,
         Y,
         Z,
-        r * (0.42 + rnd() * 0.18),
+        r * (0.42 + rnd() * 0.18) * size,
         q,
         n,
         0.5 + 0.5 * Math.min(1, Math.max(0, (Y - heart + r) / (r * 2.2))) * (0.75 + rnd() * 0.35),
@@ -170,7 +174,8 @@ class Crown {
       );
     }
     // The dark heart of the crown: no daylight goes straight through.
-    const g = new T.IcosahedronGeometry(r * 0.62, 1);
+    // A bush is thin: its heart is mostly twigs.
+    const g = new T.IcosahedronGeometry(r * (heart < 0.1 ? 0.38 : 0.62), size > 1 ? 0 : 1);
     g.translate(x, y, z);
     this.solid(g, 0.2, 0.2, 0.2, 2);
   }
@@ -187,16 +192,16 @@ class Crown {
   }
 }
 const BARK: [number, number, number] = [0.12, 0.075, 0.045];
-/** Same order and size as the simple shapes of the map. */
-function woods() {
+/** Same order and size as the simple shapes of the map. `far`: a third of the leaves, three times as large. */
+function woods(far = false) {
   const spruce = new Crown();
   spruce.trunk(0.66, 0.03, BARK);
   const q = new T.Quaternion(),
     e = new T.Euler();
-  for (let l = 0; l < 9; l++) {
+  for (let l = 0; l < 9; l += far ? 2 : 1) {
     const y = 0.1 + l * 0.063,
       r = 0.215 * (1 - l / 9.8),
-      n = 9 - (l >> 1);
+      n = (far ? 6 : 9) - (l >> 1) * (far ? 0.6 : 1);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 6.283 + l * 0.7;
       e.set(-1.25 + rnd() * 0.25, a, rnd() * 0.5, 'YXZ');
@@ -206,7 +211,7 @@ function woods() {
         Math.sin(a) * r * 0.58,
         y - r * 0.12,
         Math.cos(a) * r * 0.58,
-        r * 0.6 + 0.02,
+        (r * 0.6 + 0.02) * (far ? 1.35 : 1),
         q,
         o,
         0.5 + rnd() * 0.3 + l * 0.03,
@@ -233,7 +238,8 @@ function woods() {
       bark,
       B.slice(1).map(([x, y, z]) => [x, y, z, 0.55] as [number, number, number, number]),
     );
-    for (const [x, y, z, R] of B) k.cloud(x, y, z, R, heart, Math.round(each * (0.6 + R * 4)), needle);
+    for (const [x, y, z, R] of B)
+      k.cloud(x, y, z, R, heart, Math.round(each * (0.6 + R * 4) * (far ? 0.3 : 1)), needle, far ? 1.65 : 1);
     return k.build();
   };
   return [
@@ -307,8 +313,79 @@ function woods() {
     })(),
   ];
 }
-function leafMat(sheet: T.Texture) {
+/** Bushes, brambles and heather with real leaves, in place of the simple ones of the map. */
+function thickets() {
+  const grow = (B: number[][], each: number, stems: [number, number, number][] = []) => {
+    const k = new Crown();
+    for (const [x, y, z] of stems) k.trunk(0.03, 0.006, BARK, [[x, y, z, 0.2]]);
+    for (const [x, y, z, R] of B) k.cloud(x, y, z, R, 0.02, Math.round(each * 1.7 * (0.6 + R * 4)));
+    return k.build();
+  };
+  return new Map<number, T.BufferGeometry>([
+    [
+      SHRUB,
+      grow(
+        [
+          [0, 0.1, 0, 0.1],
+          [0.09, 0.07, 0.04, 0.075],
+          [-0.075, 0.065, 0.065, 0.07],
+          [0.02, 0.06, -0.095, 0.07],
+        ],
+        20,
+      ),
+    ],
+    [
+      HAZEL,
+      grow(
+        [0, 1, 2, 3, 4, 5].map((i) => [
+          Math.sin(i * 1.05) * 0.1,
+          0.2 + (i % 2) * 0.07,
+          Math.cos(i * 1.05) * 0.1,
+          0.075,
+        ]),
+        18,
+        [0, 1, 2, 3, 4, 5].map((i) => [Math.sin(i * 1.05) * 0.1, 0.2 + (i % 2) * 0.06, Math.cos(i * 1.05) * 0.1]),
+      ),
+    ],
+    [
+      BRAMBLE,
+      grow(
+        [0, 1, 2, 3, 4].map((i) => [Math.sin(i * 1.3) * 0.12, 0.045, Math.cos(i * 1.3) * 0.12, 0.066]),
+        16,
+      ),
+    ],
+    [
+      HEATHER,
+      grow(
+        [
+          [0, 0.04, 0, 0.055],
+          ...[0, 1, 2, 3, 4].map((i) => [Math.sin(i * 1.26) * 0.09, 0.028, Math.cos(i * 1.26) * 0.09, 0.045]),
+        ],
+        15,
+      ),
+    ],
+  ]);
+}
+/** Three weathered stones, in place of the solids of the map. */
+function cairn() {
+  const l = (
+    [
+      [0, 0, 0.085, 1],
+      [0.1, 0.03, 0.045, 2],
+      [-0.06, 0.09, 0.03, 3],
+    ] as const
+  ).map(([x, z, r, s]) => {
+    const g = crag(2, s * 2.3);
+    g.scale(r, r, r);
+    g.rotateY(s * 2);
+    return g.translate(x, r * 0.35, z);
+  });
+  return mergeGeometries(l);
+}
+/** `far`: for the woods beyond `uni.grove`, which steps aside for the trees around the eye. */
+function leafMat(sheet: T.Texture, far = false) {
   const m = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+  m.customProgramCacheKey = () => `leaves${far}`;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
       uSheet: { value: sheet },
@@ -319,11 +396,12 @@ function leafMat(sheet: T.Texture) {
       uSnow: uni.snow,
       uSunC: uni.sunC,
       uSun: uni.sun,
+      uGrove: uni.grove,
     });
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute vec3 card; varying vec3 vCard; varying vec3 vN; varying vec3 vP; uniform float uTime; uniform vec3 uGust;',
+        '#include <common>\nuniform vec3 uGrove; attribute vec3 card; varying vec3 vCard; varying vec3 vN; varying vec3 vP; uniform float uTime; uniform vec3 uGust;',
       )
       .replace(
         '#include <begin_vertex>',
@@ -331,7 +409,7 @@ function leafMat(sheet: T.Texture) {
         vCard = card; vN = normal; vP = (instanceMatrix * vec4(position, 1.0)).xyz;
         { vec2 foot = instanceMatrix[3].xz; float w = 0.55 + 0.45 * sin(dot(foot, uGust.xy) * 0.33 - uTime * (0.8 + uGust.z)), f = sin(uTime * 3.1 + position.x * 31.0 + position.z * 27.0 + foot.x * 3.0);
           float k = position.y * position.y / (0.22 + position.y) * (0.05 + uGust.z * 0.7) * 0.16 * (w * 1.25 + f * 0.25 * step(0.5, card.z));
-          vec3 lean = transpose(mat3(instanceMatrix)) * vec3(uGust.x, 0.0, uGust.y); float q = length(instanceMatrix[1].xyz); transformed.xz += lean.xz / q * k; }`,
+          vec3 lean = transpose(mat3(instanceMatrix)) * vec3(uGust.x, 0.0, uGust.y); float q = length(instanceMatrix[1].xyz); transformed.xz += lean.xz / q * k; ${far ? 'if (distance(foot, uGrove.xy) < uGrove.z) transformed = vec3(0.0, -90.0, 0.0);' : ''} }`,
       )
       .replace(
         '#include <color_vertex>',
@@ -361,6 +439,29 @@ function leafMat(sheet: T.Texture) {
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         if (sheet) totalEmissiveRadiance += diffuseColor.rgb * (0.16 * (1.0 - uNight)) + diffuseColor.rgb * uSunC * pow(max(0.0, dot(normalize(vP - cameraPosition), uSun)), 3.0) * 0.55;`,
+      );
+  };
+  return m;
+}
+
+/** Shadow of the leaves, not of the sheets they are drawn on. `far`: see `leafMat`. */
+function shade(sheet: T.Texture, far: boolean) {
+  const m = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide });
+  m.customProgramCacheKey = () => `shade${far}`;
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uSheet = { value: sheet };
+    s.uniforms.uGrove = uni.grove;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 card; varying vec3 vCard; uniform vec3 uGrove;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>\nvCard = card;${far ? ' if (distance(instanceMatrix[3].xz, uGrove.xy) < uGrove.z) transformed = vec3(0.0, -90.0, 0.0);' : ''}`,
+      );
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCard; uniform sampler2D uSheet;')
+      .replace(
+        '#include <map_fragment>',
+        'if (vCard.z > 0.5 && vCard.z < 1.5 && texture2D(uSheet, vCard.xy).a < 0.42) discard;',
       );
   };
   return m;
@@ -419,7 +520,32 @@ export class Scenery {
   private at = [-99, -99];
   private u: Record<string, T.IUniform>;
   readonly shapes = woods();
-  readonly leaf = leafMat(sprays());
+  private sheet = sprays();
+  readonly leaf = leafMat(this.sheet);
+  readonly shade = shade(this.sheet, false);
+  /** Everything that grows beyond the trees around the eye, and the undergrowth, see `clothe`. */
+  private distant = woods(true);
+  private haze = leafMat(this.sheet, true);
+  private gloom = shade(this.sheet, true);
+  private bushes = thickets();
+  private stone = boulder();
+  private cairn = cairn();
+  bush(kind: number) {
+    return this.bushes.get(kind);
+  }
+  /** Gives leaves to a forest of the map, or to its undergrowth. False: this plant stays as it is. */
+  clothe(m: T.InstancedMesh, tree: boolean): boolean {
+    const g = tree ? this.distant[m.userData.kind] : this.bushes.get(m.userData.herb);
+    if (g) {
+      m.geometry = g;
+      m.material = tree ? this.haze : this.leaf;
+      m.customDepthMaterial = tree ? this.gloom : this.shade;
+    } else if (m.userData.herb === ROCK) {
+      m.geometry = this.cairn;
+      m.material = this.stone;
+    } else return false;
+    return true;
+  }
   constructor(
     private scene: T.Scene,
     private r: T.WebGLRenderer,
@@ -576,7 +702,7 @@ export class Scenery {
     if (Math.hypot(x - this.at[0], z - this.at[1]) > 2) this.plant(x, z);
   }
   /** Trees planted with the buildings: gardens, avenues, parks. */
-  private town(x: number, z: number, R: number, add: (m: T.Matrix4, c: T.Color) => void) {
+  private town(x: number, z: number, R: number, add: (m: T.Matrix4, c: T.Color, low: boolean) => void) {
     const w = new T.Matrix4(),
       m = new T.Matrix4(),
       p = new T.Vector3(),
@@ -596,12 +722,15 @@ export class Scenery {
           p.set(l[k], l[k + 1], l[k + 2]).applyMatrix4(w);
           // The same limit as in the shader that hides the simple tree.
           if (Math.hypot(p.x - x, p.z - z) > R - 0.2) continue;
-          const v = l[k + 3] * s.setFromMatrixColumn(w, 1).length() * 0.66,
+          // A negative size: a bush, or a piece of a hedge.
+          const low = l[k + 3] < 0,
+            v = (low ? -l[k + 3] : l[k + 3] * 0.66) * s.setFromMatrixColumn(w, 1).length(),
             turn = (p.x * 37 + p.z * 91) % 6.28;
           q.setFromAxisAngle(s.set(0, 1, 0), turn);
           add(
             new T.Matrix4().compose(p, q, s.set(v, v * (0.95 + 0.2 * Math.sin(turn * 5)), v)),
             new T.Color(l[k + 4], l[k + 5], l[k + 6]).multiplyScalar(0.8),
+            low,
           );
         }
       }
@@ -625,7 +754,7 @@ export class Scenery {
         l[t.userData.kind].push({ m, c });
       }
     }
-    this.town(x, z, R, (m, c) => l[1].push({ m, c }));
+    this.town(x, z, R, (m, c, low) => l[low ? 4 : 1].push({ m, c }));
     this.fell();
     l.forEach((q, k) => {
       if (!q.length) return;
@@ -635,6 +764,8 @@ export class Scenery {
         m.setColorAt(i, o.c);
       });
       m.receiveShadow = true;
+      m.castShadow = true;
+      m.customDepthMaterial = this.shade;
       m.computeBoundingSphere();
       this.scene.add(m);
       this.near.push(m);
@@ -665,7 +796,8 @@ export class Scenery {
     this.high.dispose();
     this.where.dispose();
     this.env?.dispose();
-    for (const g of this.shapes) g.dispose();
-    this.leaf.dispose();
+    for (const g of [...this.shapes, ...this.distant, ...this.bushes.values(), this.cairn]) g.dispose();
+    for (const m of [this.leaf, this.haze, this.shade, this.gloom, this.stone]) m.dispose();
+    this.sheet.dispose();
   }
 }

@@ -5,6 +5,7 @@ export class Motor {
   private tone!: BiquadFilterNode;
   private out!: GainNode;
   private grit!: GainNode;
+  private noise!: AudioBuffer;
   constructor(private base: number) {
     try {
       const c = new AudioContext();
@@ -28,6 +29,7 @@ export class Motor {
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       const s = c.createBufferSource(),
         f = c.createBiquadFilter();
+      this.noise = n;
       s.buffer = n;
       s.loop = true;
       f.type = 'bandpass';
@@ -51,6 +53,18 @@ export class Motor {
     this.tone.frequency.linearRampToValueAtTime(160 + rev * 380 + work * 700, t);
     this.grit.gain.linearRampToValueAtTime(rub * 0.9, t);
     this.out.gain.linearRampToValueAtTime(volume * (0.05 + work * 0.05 + rev * 0.03), t);
+  }
+  /** Something heavy lands. `f`: how bright it sounds, from earth (150) to stone on steel (1800). */
+  thump(f: number, loud: number, length: number) {
+    const c = this.ctx;
+    if (!c || loud < 0.004) return;
+    const t = c.currentTime,
+      s = new AudioBufferSourceNode(c, { buffer: this.noise, playbackRate: 0.8 + Math.random() * 0.4 }),
+      k = new BiquadFilterNode(c, { type: 'lowpass', frequency: f, Q: 1.5 }),
+      g = new GainNode(c, { gain: Math.min(0.5, loud) });
+    g.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    s.connect(k).connect(g).connect(c.destination);
+    s.start(t, Math.random() * 0.5, length);
   }
   horn(volume: number) {
     const c = this.ctx;

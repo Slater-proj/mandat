@@ -367,7 +367,20 @@ export class Pilot {
         pose(),
         seat ? 0.014 : 0,
       );
-    else if (this.saloon && this.car) {
+    else if (this.rig && this.digger) {
+      if (!cast.ready) return;
+      const d = this.rig.driver();
+      this.dressed = cast.put(
+        { key: 'me', kind: 'builder', self: { ...d.hands, seen: !seat }, eye: seat ? this.cam.position : d.eye },
+        d.seat.x,
+        d.seat.y,
+        d.seat.z,
+        d.a,
+        0.92,
+        SEATED,
+        0,
+      );
+    } else if (this.saloon && this.car) {
       if (!cast.ready) return;
       const d = this.saloon.driver();
       this.dressed = cast.put(
@@ -725,10 +738,11 @@ export class Pilot {
     }
     if (this.digger && this.soil && this.site && this.rig) {
       const m = this.digger;
-      this.site.update(dt, this.cam.position);
-      for (const f of this.fleet) f.rig.update(this.x0, this.z0, f.d === m && this.eye === 'seat');
+      this.site.update(dt, this.cam.position, m.working());
+      for (const f of this.fleet)
+        f.rig.update(this.x0, this.z0, f.d === m && this.eye === 'seat', f.d !== m, this.dressed);
       d.speed = Math.abs(m.v) * KMH * 0.5;
-      d.load = m.tool === 'arm' ? m.armLoad / m.arm!.cap : m.spec.cap ? m.load / m.spec.cap : 0;
+      d.load = m.tool === 'arm' ? m.armLoad / m.arm!.cap : m.spec.cap ? Math.max(m.load, m.push) / m.spec.cap : 0;
       d.tool = m.tool;
       [rev, work, rub] = [m.effort * 0.8, m.effort, Math.min(1, m.slip + (m.v > 0.05 && m.load ? 0.3 : 0))];
       if (sec - this.tally > 0.5) {
@@ -815,14 +829,23 @@ export class Pilot {
     m.step(s, { go, turn, lift: this.axis('up', 'down'), tip }, 1 / 60, busy);
     for (const f of this.fleet) if (f.d !== m) f.d.step(s, { go: 0, turn: 0, lift: 0, tip: false }, 1 / 60, wall);
     s.step(1 / 60, /storm/.test(S.weather.kind) ? 0.006 : /rain/.test(S.weather.kind) ? 0.003 : 0);
-    if (Math.abs(m.v) > 0.05) {
-      const f = Math.sign(m.v) * m.spec.nose * 0.8,
-        n = this.site!.knock(m.x + Math.sin(m.a) * f, m.z + Math.cos(m.a) * f, 0.3, m.a + (m.v < 0 ? Math.PI : 0));
-      if (n) {
-        m.v *= 0.4;
-        this.v.jolt(0.02);
-      }
+    // Plants feel the machine; a tree does not give way without a jolt.
+    const bed = m.spec,
+      down = this.site!.plants.step(1 / 60, {
+        x: m.x,
+        z: m.z,
+        a: m.a,
+        v: m.v,
+        half: Math.max(bed.track / 2 + 0.05, bed.wide),
+        nose: bed.nose,
+        tail: bed.base / 2 + 0.08,
+      });
+    if (down) {
+      m.v *= 0.4 ** Math.min(2, down);
+      this.v.jolt(0.02);
+      this.thump(260, 0.3, 0.5, m);
     }
+    this.knocks();
     // Exhaust, then dust where dry earth is moved.
     if (Math.random() < 0.06 + m.effort * 0.22) {
       const k = m.kind === 'dozer' ? 0.15 : 0.24;
@@ -857,6 +880,63 @@ export class Pilot {
         c: [0.55, 0.42, 0.3],
       });
     }
+  }
+  /** A sound from a place on the site, fainter with the distance. */
+  private thump(f: number, loud: number, length: number, at: { x: number; z: number }) {
+    const c = this.cam.position,
+      d = Math.hypot(this.x0 + at.x - c.x, this.z0 + at.z - c.z);
+    if (S.opts.sound) this.motor?.thump(f, (loud * S.opts.volume) / (1 + d * d * 0.5), length);
+  }
+  /** Stones that land, splashes, walls that give way, trees that hit the ground: seen, heard, felt. */
+  private knocks() {
+    const s = this.soil!,
+      cloud = (
+        x: number,
+        z: number,
+        n: number,
+        size: number,
+        c: [number, number, number],
+        alpha: number,
+        up: number,
+      ) => {
+        for (let i = 0; i < n; i++) {
+          const a = Math.random() * 6.28,
+            v = size * (0.5 + Math.random());
+          this.dust.puff({
+            x: this.x0 + x + Math.sin(a) * size * 0.2,
+            y: s.y(x, z) + s.depth(x, z) + 0.015,
+            z: this.z0 + z + Math.cos(a) * size * 0.2,
+            vx: Math.sin(a) * v,
+            vy: up * (0.5 + Math.random() * 0.5),
+            vz: Math.cos(a) * v,
+            life: 0.5 + Math.random() * 0.8,
+            from: size * 0.12,
+            to: size * 0.9,
+            alpha,
+            c,
+          });
+        }
+      };
+    for (const k of s.knocks) {
+      const big = Math.min(1, k.size);
+      if (k.k === 'splash') {
+        cloud(k.x, k.z, 4, 0.06 + big * 0.12, [0.72, 0.74, 0.72], 0.4, 0.5);
+        this.thump(1100, 0.12 * big, 0.3, k);
+        continue;
+      }
+      const dry = 1 - s.damp(k.x, k.z);
+      cloud(k.x, k.z, 3, 0.1 + big * 0.15, [0.55, 0.43, 0.31], 0.3 * dry, 0.06);
+      this.thump(k.k === 'wall' ? 240 : 700 - big * 450, 0.35 * big, 0.12 + big * 0.2, k);
+    }
+    s.knocks.length = 0;
+    const fell = this.site!.plants.thuds;
+    for (const k of fell) {
+      cloud(k.x, k.z, 14, k.size * 0.6, [0.52, 0.45, 0.33], 0.32, 0.12);
+      cloud(k.x, k.z, 8, k.size * 0.3, [0.32, 0.38, 0.16], 0.5, 0.4);
+      this.thump(190, 0.8, 0.7, k);
+      this.v.jolt(0.03);
+    }
+    fell.length = 0;
   }
   /** Where the player looks, on the ground plan. */
   private head() {
@@ -939,6 +1019,17 @@ export class Pilot {
       this.look.set(this.seat.x + sin, this.seat.y - 0.1 - this.orbit.h * 0.6, this.seat.z + cos);
       cam.near = 0.006;
       cam.fov = cam.aspect < 1 ? 84 : 70;
+    }
+    if (seat && m) {
+      // In the cab, at the height of the driver's eyes; the mouse turns the head.
+      const d = this.rig!.driver(),
+        way = d.a + this.orbit.a,
+        // The work is at the foot of an excavator, further ahead of the others.
+        down = (m.tool === 'arm' ? -0.42 : m.kind === 'truck' ? -0.2 : -0.36) - this.orbit.h * 0.9;
+      this.seat.copy(d.eye);
+      this.look.set(this.seat.x + Math.sin(way), this.seat.y + down, this.seat.z + Math.cos(way));
+      cam.near = 0.006;
+      cam.fov = cam.aspect < 1 ? 88 : 76;
     }
     if (seat && foot) {
       const w = this.walker!,

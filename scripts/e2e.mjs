@@ -367,7 +367,10 @@ try {
     await p.context().close();
   }
   if (what === 'mains') {
-    const p = await visit({ viewport: { width: 1000, height: 600 } });
+    // Realistic scenery on a processor alone: a small picture, and patience for the captures.
+    const p = await visit({ viewport: { width: 720, height: 440 } });
+    p.setDefaultTimeout(120000);
+    if (!process.argv.includes('--beau')) await p.evaluate(() => window.mandat.view.r.setPixelRatio(0.5));
     await p.fill('input[autocomplete=username]', 'Camille');
     await p.fill('input[type=password]', 'secret');
     await p.click('form .btn');
@@ -415,7 +418,7 @@ try {
     await p.keyboard.press('f');
     await until(() => pilot('(q) => q.strolls && q.dressed'), 'il marche, vu par ses propres yeux', 30000);
     const face = await pilot('(q) => q.walker.a');
-    await p.mouse.move(500, 300);
+    await p.mouse.move(430, 220);
     await p.mouse.down();
     await p.mouse.up();
     await until(() => p.evaluate(() => !!document.pointerLockElement), 'le jeu prend la souris');
@@ -447,6 +450,48 @@ try {
       }, plain),
       'la carte retrouve ses matières et sa lumière',
     );
+    // The building site: the arm digs, the earth is in the bucket, then on the ground again.
+    const why = await p.evaluate(() => {
+      const { S, view } = window.mandat;
+      let best = [0, 0, -1];
+      for (let y = 8; y < 150; y += 2)
+        for (let x = 8; x < 150; x += 2) {
+          let n = 0;
+          for (let b = -5; b < 5; b++)
+            for (let a = -5; a < 5; a++) {
+              const i = (y + b) * 160 + x + a;
+              if (S.owner[i] === S.me.city + 1 && !S.at[i] && !S.road[i] && !S.rail[i] && !S.wall[i] && S.h[i] > 3) n++;
+            }
+          if (n > best[2]) best = [x, y, n];
+        }
+      view.look(best[0], best[1], 14);
+      return view.pilot.dig('shovel');
+    });
+    ok(!why, `le chantier ouvre ${why}`);
+    // The controls are held for a number of steps, whatever the pace of the picture.
+    const work = (keys, n) =>
+      p.evaluate(
+        ([keys, n]) => {
+          const q = window.mandat.view.pilot;
+          for (const k of keys) q.held.set(k, 1);
+          for (let i = 0; i < n; i++) q.update(1 / 60, performance.now() / 1000 + i / 60);
+          for (const k of keys) q.held.delete(k);
+        },
+        [keys, n],
+      );
+    const mass = () => pilot('(q) => q.soil.mass() + q.fleet.reduce((s, f) => s + f.d.load + f.d.armLoad, 0)'),
+      before = await mass();
+    await work(['go'], 60);
+    await work(['down'], 90);
+    await work(['back', 'down'], 90);
+    ok((await pilot('(q) => q.digger.armLoad')) > 0.01, 'la pelleteuse remplit son godet');
+    await shot(p, '48-pelleteuse');
+    await work(['up'], 60);
+    await work(['tip'], 120);
+    ok((await pilot('(q) => q.digger.armLoad')) < 0.005, 'puis elle le vide');
+    ok(Math.abs((await mass()) - before) < 1e-3, 'sans perdre de terre');
+    await p.click('button:has-text("Tout abandonner")');
+    await until(() => pilot('(q) => !q.on'), 'le chantier ferme');
     await p.context().close();
   }
   if (what === 'histoire') {

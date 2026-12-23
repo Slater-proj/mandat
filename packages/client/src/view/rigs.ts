@@ -8,10 +8,11 @@ const YELLOW = '#f0a512',
   DARK = '#24272b',
   STEEL = '#8d9398',
   IRON = '#5a5f64',
+  WHITE = '#d8dde0',
   EARTH = '#5d3f27';
 /** Bucket seen from the side. Its lip is the origin, the opening looks towards +z. */
 const bucket = (w: number, h: number, d: number, teeth: number) => {
-  const b = new Body(),
+  const b = new Body(true),
     curve: [number, number][] = [];
   for (let i = 0; i <= 8; i++) {
     const a = (i / 8) * Math.PI * 0.62;
@@ -53,11 +54,11 @@ const heap = (w: number, d: number) => {
     p.setXYZ(i, x * w * n, Math.max(0, y) * n, z * d * n);
   }
   g.computeVertexNormals();
-  return new Body().add('earth', g, EARTH).build();
+  return new Body(true).add('earth', g, EARTH).build();
 };
 /** Steel arm along +z, of length 1, deeper in the middle. */
 const beam = (w: number, h0: number, h1: number, c = YELLOW) =>
-  new Body()
+  new Body(true)
     .slab(
       'paint',
       [
@@ -74,81 +75,96 @@ const beam = (w: number, h0: number, h1: number, c = YELLOW) =>
     .rod('steel', [-w * 0.7, 0, 0], [w * 0.7, 0, 0], h0 * 0.3, STEEL)
     .rod('steel', [-w * 0.7, 0, 1], [w * 0.7, 0, 1], h0 * 0.28, STEEL)
     .build();
-/** Cab with real windows, a seat, levers and a driver. */
-const cab = (y: number, z: number, w: number, h: number, l: number, frame = YELLOW) => {
-  const b = new Body(),
-    people = new Body(),
-    W = w / 2,
-    L = l / 2;
-  b.box('paint', 0, y + h - 0.004, z, w + 0.026, 0.02, l + 0.04, frame).box('matte', 0, y - 0.004, z, w, 0.01, l, DARK);
-  for (const a of [-1, 1]) {
-    b.rod('paint', [a * W, y, z + L], [a * W * 0.95, y + h, z + L * 0.86], 0.007, DARK).rod(
-      'paint',
-      [a * W, y, z - L],
-      [a * W, y + h, z - L],
-      0.007,
-      DARK,
-    );
-    b.box('paint', a * W, y, z, 0.008, h * 0.24, l, frame)
-      .box('glass', a * W, y + h * 0.25, z, 0.002, h * 0.74, l * 0.93, '#b8d3dc')
-      .rod('steel', [a * (W + 0.02), y + 0.05, z + L * 0.6], [a * (W + 0.02), y + 0.14, z + L * 0.6], 0.003, STEEL);
-    b.box('matte', a * (W + 0.03), y + h * 0.68, z + L * 1.05, 0.022, 0.036, 0.006, DARK).box(
-      'lamp',
-      a * W * 0.72,
-      y + h + 0.014,
-      z + L * 0.95,
-      0.024,
-      0.015,
-      0.014,
-      '#fff4d8',
-    );
+/** Arms work in the air: less mud than on the chassis. */
+const boom = (w: number, h0: number, h1: number, c = YELLOW) => high(beam(w, h0, h1, c), 0.13);
+/** What the driver holds: two joysticks, a steering wheel, or a wheel in front and sticks behind. */
+type Gear = 'sticks' | 'wheel' | 'both';
+/** Dirt gathers near the ground: tells a part drawn around its own origin how high it really stands. */
+const high = <O extends T.Object3D>(o: O, y: number) => {
+  for (const m of o.children as T.Mesh[]) {
+    m.geometry.translate(0, y, 0);
+    m.position.y -= y;
   }
-  b.box('glass', 0, y + h * 0.1, z + L * 0.95, w * 0.94, h * 0.88, 0.002, '#b8d3dc', -0.05)
-    .box('glass', 0, y + h * 0.3, z - L, w * 0.94, h * 0.66, 0.002, '#b8d3dc')
-    .rod('lamp', [W * 0.6, y + h + 0.014, z - L * 0.5], [W * 0.6, y + h + 0.034, z - L * 0.5], 0.01, '#ff8a1c');
-  b.box('matte', 0, y, z - l * 0.16, 0.085, 0.05, 0.075, '#2f3236').box(
-    'matte',
-    0,
-    y + 0.045,
-    z - l * 0.16 - 0.036,
-    0.08,
-    0.09,
-    0.016,
-    '#2f3236',
-    -0.12,
-  );
-  for (const a of [-1, 1])
-    b.rod('steel', [a * 0.055, y + 0.02, z + 0.01], [a * 0.05, y + 0.085, z + 0.025], 0.003, STEEL).box(
-      'matte',
-      a * 0.05,
-      y + 0.083,
-      z + 0.026,
-      0.009,
-      0.014,
-      0.009,
-      '#111',
-    );
-  const s = z - l * 0.14;
+  return o;
+};
+/** Seat, wheel and simple driver, the floor of the cab being at y = 0 and its middle at z = 0. */
+const fittings = (l: number, gear: Gear) => {
+  const b = new Body(true),
+    chair = new Body(),
+    people = new Body(),
+    s = -l * 0.14;
+  // Drawn around its own axis: on a backhoe, it turns to face the arm.
+  chair
+    .box('matte', 0, 0.012, -0.004, 0.075, 0.034, 0.07, '#2a2d31')
+    .box('matte', 0, 0.044, -0.004, 0.082, 0.012, 0.08, '#3a3f45')
+    .box('matte', 0, 0.05, -0.044, 0.078, 0.092, 0.014, '#3a3f45', -0.1);
+  if (gear !== 'wheel')
+    for (const a of [-1, 1])
+      b.box('matte', a * 0.062, 0.0, s + 0.02, 0.024, 0.058, 0.075, '#23262a').box(
+        'matte',
+        a * 0.062,
+        0.056,
+        s + 0.012,
+        0.026,
+        0.007,
+        0.06,
+        '#3a3f45',
+      );
+  if (gear !== 'sticks') {
+    // Dashboard and its dials, low enough to see the bucket.
+    b.box('matte', 0, 0.0, l * 0.42, 0.1, 0.075, 0.026, '#1d2024')
+      .box('matte', 0, 0.07, l * 0.415, 0.112, 0.014, 0.036, '#2a2d31')
+      .rod('steel', [0, 0.05, l * 0.38], [0, 0.082, l * 0.3], 0.005, IRON);
+    for (const a of [-1, 0, 1])
+      b.rod('lamp', [a * 0.028, 0.0755, l * 0.404], [a * 0.028, 0.086, l * 0.4], 0.008, '#dfe8d8');
+  }
+  // Pedals.
+  for (const a of [-1, 1]) b.box('steel', a * 0.022, 0.006, l * 0.33, 0.016, 0.004, 0.026, IRON, -0.5);
   people
-    .box('matte', 0, y + 0.05, s, 0.056, 0.074, 0.034, '#e35b26', 0.06)
-    .box('matte', 0, y + 0.085, s + 0.018, 0.058, 0.007, 0.003, '#e8ecd0')
-    .rod('matte', [0, y + 0.12, s], [0, y + 0.133, s + 0.002], 0.009, '#c98f68');
+    .box('matte', 0, 0.05, s, 0.056, 0.074, 0.034, '#e35b26', 0.06)
+    .rod('matte', [0, 0.12, s], [0, 0.133, s + 0.002], 0.009, '#c98f68');
   for (const a of [-1, 1])
     people
-      .rod('matte', [a * 0.033, y + 0.115, s], [a * 0.046, y + 0.078, s + 0.025], 0.0095, '#e35b26', 0.008)
-      .rod('matte', [a * 0.046, y + 0.078, s + 0.025], [a * 0.05, y + 0.09, s + 0.055], 0.008, '#e35b26', 0.007)
-      .rod('matte', [a * 0.016, y + 0.055, s], [a * 0.02, y + 0.052, s + 0.055], 0.013, '#2d3b55', 0.011)
-      .rod('matte', [a * 0.02, y + 0.052, s + 0.055], [a * 0.02, y + 0.008, s + 0.066], 0.011, '#2d3b55', 0.009);
+      .rod('matte', [a * 0.033, 0.115, s], [a * 0.046, 0.078, s + 0.025], 0.0095, '#e35b26', 0.008)
+      .rod('matte', [a * 0.046, 0.078, s + 0.025], [a * 0.05, 0.09, s + 0.055], 0.008, '#e35b26', 0.007)
+      .rod('matte', [a * 0.016, 0.055, s], [a * 0.02, 0.052, s + 0.055], 0.013, '#2d3b55', 0.011)
+      .rod('matte', [a * 0.02, 0.052, s + 0.055], [a * 0.02, 0.008, s + 0.066], 0.011, '#2d3b55', 0.009);
   const head = new T.SphereGeometry(0.019, 16, 12);
   head.scale(0.94, 1.12, 1);
-  head.translate(0, y + 0.15, s + 0.003);
+  head.translate(0, 0.15, s + 0.003);
   const hat = new T.SphereGeometry(0.0235, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
-  hat.translate(0, y + 0.155, s + 0.001);
-  people
-    .add('matte', head, '#c98f68')
-    .add('paint', hat, '#f4f4f0')
-    .box('paint', 0, y + 0.154, s + 0.022, 0.034, 0.003, 0.018, '#f4f4f0');
-  return [b.build(), people.build()] as const;
+  hat.translate(0, 0.155, s + 0.001);
+  people.add('matte', head, '#c98f68').add('paint', hat, '#f4f4f0');
+  return [high(b.build(), 0.24), people.build(), chair.build()] as const;
+};
+/** Cab with real windows. The panes are apart: from the seat, a clean windscreen is one nobody sees. */
+const cab = (w: number, h: number, l: number, frame = YELLOW) => {
+  const b = new Body(true),
+    glass = new Body(),
+    W = w / 2,
+    L = l / 2;
+  b.box('paint', 0, h - 0.004, 0, w + 0.026, 0.02, l + 0.04, frame)
+    .box('matte', 0, h - 0.009, 0, w - 0.01, 0.006, l - 0.01, '#4a4d50')
+    .box('matte', 0, -0.004, 0, w, 0.01, l, DARK);
+  for (const a of [-1, 1]) {
+    b.rod('paint', [a * W, 0, L], [a * W * 0.95, h, L * 0.86], 0.0065, DARK)
+      .rod('paint', [a * W, 0, -L], [a * W, h, -L], 0.0065, DARK)
+      .rod('paint', [a * W, h * 0.24, L * 0.98], [a * W, h * 0.24, -L], 0.004, DARK)
+      .box('paint', a * W, 0, 0, 0.008, h * 0.24, l, frame)
+      .rod('steel', [a * (W + 0.02), 0.05, L * 0.6], [a * (W + 0.02), 0.14, L * 0.6], 0.003, STEEL)
+      .rod('steel', [a * W, h * 0.72, L], [a * (W + 0.03), h * 0.72, L * 1.05], 0.0025, IRON)
+      .box('matte', a * (W + 0.03), h * 0.58, L * 1.05, 0.026, 0.046, 0.006, DARK)
+      .box('mirror', a * (W + 0.03), h * 0.58 + 0.002, L * 1.05 - 0.0035, 0.023, 0.042, 0.001, '#ffffff', 0, a * 0.25)
+      .box('lamp', a * W * 0.72, h + 0.014, L * 0.95, 0.024, 0.015, 0.014, '#fff4d8');
+    glass.box('glass', a * W, h * 0.25, 0, 0.002, h * 0.74, l * 0.93, '#b8d3dc');
+  }
+  glass
+    .box('glass', 0, h * 0.1, L * 0.95, w * 0.94, h * 0.88, 0.002, '#b8d3dc', -0.05)
+    .box('glass', 0, h * 0.3, -L, w * 0.94, h * 0.66, 0.002, '#b8d3dc');
+  b.rod('lamp', [W * 0.6, h + 0.014, -L * 0.5], [W * 0.6, h + 0.034, -L * 0.5], 0.01, '#ff8a1c')
+    // Wiper, parked at the bottom of the windscreen.
+    .rod('matte', [-W * 0.5, h * 0.13, L * 1.0], [W * 0.45, h * 0.17, L * 1.0], 0.0022, '#111');
+  return [high(b.build(), 0.2), glass.build()] as const;
 };
 /** Frame of a track: sprocket, idler, rollers. The shoes are drawn apart since they run. */
 const TRACK = { x: 0.185, l: 0.4, r: 0.05, w: 0.092 };
@@ -213,10 +229,105 @@ export class Rig {
     to.add(m);
     return m;
   }
-  private cabin(y: number, z: number, w: number, h: number, l: number, to: T.Object3D = this.group, c = YELLOW) {
-    const [box, man] = cab(y, z, w, h, l, c);
-    to.add(box, man);
+  /** Floor of the cab, and what the driver holds. */
+  private booth = new T.Group();
+  private panes: T.Object3D | null = null;
+  private sticks: T.Object3D[] = [];
+  private helm: T.Object3D | null = null;
+  private chair: T.Object3D | null = null;
+  private room = 0.2;
+  private cabin(
+    [x, y, z]: [number, number, number],
+    [w, h, l]: [number, number, number],
+    gear: Gear,
+    to: T.Object3D = this.group,
+    shell = true,
+  ) {
+    const [inside, man, chair] = fittings(l, gear);
+    chair.position.z = -l * 0.14;
+    this.chair = chair;
+    this.room = l;
+    this.booth.position.set(x, y, z);
+    this.booth.add(inside, man, chair);
     this.seat.push(man);
+    if (shell) {
+      const [box, panes] = cab(w, h, l);
+      this.booth.add(box, panes);
+      this.panes = panes;
+    }
+    const s = -l * 0.14,
+      // The sticks of a backhoe stand behind the seat, which turns round.
+      turned = gear === 'both' ? -1 : 1;
+    if (gear !== 'wheel')
+      for (const a of [-1, 1]) {
+        const g = new T.Group();
+        g.add(
+          new Body()
+            .rod('steel', [0, 0, 0], [0, 0.026, 0], 0.0026, STEEL)
+            .rod('matte', [0, 0.022, 0], [0, 0.046, 0.002], 0.0056, '#121315', 0.0046)
+            .box('lamp', 0, 0.045, 0.002, 0.003, 0.002, 0.003, '#d33')
+            .build(),
+        );
+        g.position.set(a * 0.062 * turned, 0.06, s + 0.036 * turned);
+        this.sticks.push(g);
+        this.booth.add(g);
+      }
+    if (gear !== 'sticks') {
+      const rim = new T.TorusGeometry(0.032, 0.0036, 10, 36),
+        g = new T.Group();
+      g.add(
+        new Body()
+          .add('matte', rim, '#17191b')
+          .box('matte', 0, -0.004, 0, 0.06, 0.007, 0.004, '#22262a')
+          .rod('matte', [0, 0, -0.004], [0, 0, 0.006], 0.009, '#22262a')
+          .build(),
+      );
+      g.position.set(0, 0.086, l * 0.29);
+      g.rotation.order = 'YXZ';
+      g.rotation.x = 1.05;
+      this.helm = g;
+      this.booth.add(g);
+    }
+    to.add(this.booth);
+  }
+  /** Where the driver sits, looks from, and what their hands hold, in the world. `eye`: where the head really is. */
+  driver() {
+    this.group.updateMatrixWorld(true);
+    const back = this.d.tool === 'arm' && this.d.kind === 'loader',
+      s = -this.room * 0.14,
+      base = new T.Matrix4()
+        .makeRotationY(back ? Math.PI : 0)
+        .setPosition(0, 0, s)
+        .premultiply(this.booth.matrixWorld),
+      at = (x: number, y: number, z: number) => new T.Vector3(x, y, z).applyMatrix4(base),
+      round = (a: number) =>
+        // A hand at a quarter to three.
+        new T.Matrix4()
+          .makeBasis(new T.Vector3(0, 1, 0), new T.Vector3(-a, 0, 0), new T.Vector3(-a * 0.35, 0.1, 0.93).normalize())
+          .setPosition(a * 0.032, 0.008, -0.007)
+          .premultiply(this.helm!.matrixWorld),
+      over = (k: number, a: number) =>
+        new T.Matrix4()
+          .makeBasis(
+            new T.Vector3(-a, 0.25, 0).normalize(),
+            new T.Vector3(a * 0.55, 0.8, -0.2).normalize(),
+            new T.Vector3(-a * 0.2, -0.3, 0.93).normalize(),
+          )
+          .setPosition(a * 0.006, 0.05, -0.009)
+          .premultiply(
+            new T.Matrix4()
+              .extractRotation(base)
+              .setPosition(new T.Vector3().setFromMatrixPosition(this.sticks[k].matrixWorld)),
+          ),
+      hold = this.sticks.length && (!this.helm || back),
+      m = base.elements;
+    // Right hand on the side of -x.
+    return {
+      seat: at(0, 0.048, 0),
+      eye: at(0, 0.158, 0.014),
+      a: Math.atan2(m[8], m[10]),
+      hands: hold ? { right: over(0, -1), left: over(1, 1) } : { right: round(-1), left: round(1) },
+    };
   }
   private wheel(x: number, z: number, r: number, w: number, rim = '#e9e4d8', lugs = 14, front = z > 0) {
     const m = new T.Group();
@@ -232,7 +343,7 @@ export class Rig {
     this.rams.push(q);
   }
   private loader() {
-    const k = new Body()
+    const k = new Body(true)
       .box('matte', 0, 0.09, 0, 0.17, 0.07, 0.62, DARK)
       .slab(
         'paint',
@@ -277,12 +388,12 @@ export class Rig {
       );
       this.wheel(s * 0.165, 0.21, 0.078, 0.062);
       this.wheel(s * 0.178, -0.17, 0.128, 0.092);
-      const a = this.put(beam(0.02, 0.034, 0.05), this.lifts);
+      const a = this.put(boom(0.02, 0.034, 0.05), this.lifts);
       a.position.x = s * 0.118;
       this.ram(0.011);
     }
     this.put(k);
-    this.cabin(0.182, -0.09, 0.205, 0.2, 0.22);
+    this.cabin([0, 0.182, -0.09], [0.205, 0.2, 0.22], 'both');
     this.put(bucket(SPECS.loader.wide * 2, 0.13, 0.14, 8), this.scoop);
     this.pile = this.put(heap(SPECS.loader.wide * 1.8, 0.16), this.scoop);
     this.limb(0.034, 0.24, 4);
@@ -291,9 +402,9 @@ export class Rig {
   private limb(w: number, wide: number, teeth: number) {
     const A = this.d.arm!;
     this.post.position.set(0, 0.16, -A.pivot);
-    if (A.back) this.put(new Body().rod('paint', [0, -0.08, 0], [0, 0.09, 0], 0.03, SHADE), this.post);
-    this.boom = this.put(beam(w, 0.045, 0.062), this.post);
-    this.stick = this.put(beam(w * 0.8, 0.036, 0.044), this.post);
+    if (A.back) this.put(new Body(true).rod('paint', [0, -0.08, 0], [0, 0.09, 0], 0.03, SHADE), this.post);
+    this.boom = this.put(boom(w, 0.045, 0.062), this.post);
+    this.stick = this.put(boom(w * 0.8, 0.036, 0.044), this.post);
     this.put(bucket(wide, A.back ? 0.12 : 0.15, A.back ? 0.11 : 0.14, teeth), this.claw);
     this.armPile = this.put(heap(wide * 0.95, A.back ? 0.12 : 0.15), this.claw);
     this.post.add(this.claw);
@@ -301,7 +412,7 @@ export class Rig {
     this.ram(w * 0.36, this.post);
   }
   private shoes(x: number = TRACK.x) {
-    const g = new Body()
+    const g = new Body(true)
       .box('steel', 0, 0, 0, TRACK.w, 0.01, 0.026, '#43484d')
       .box('steel', 0, -0.007, 0, TRACK.w, 0.009, 0.006, '#565b60')
       .build();
@@ -313,7 +424,7 @@ export class Rig {
     this.group.add(this.pads);
   }
   private dozer() {
-    const k = new Body()
+    const k = new Body(true)
       .box('matte', 0, 0.075, 0, 0.26, 0.08, 0.46, DARK)
       .slab(
         'paint',
@@ -347,15 +458,15 @@ export class Rig {
         0.3,
         YELLOW,
       );
-      const a = this.put(beam(0.024, 0.036, 0.04, SHADE), this.lifts);
+      const a = this.put(boom(0.024, 0.036, 0.04, SHADE), this.lifts);
       a.position.x = s * 0.25;
       this.ram(0.01);
     }
     this.put(k);
-    this.cabin(0.19, -0.13, 0.2, 0.2, 0.2);
+    this.cabin([0, 0.19, -0.13], [0.2, 0.2, 0.2], 'sticks');
     this.shoes();
     const w = SPECS.dozer.wide * 2,
-      b = new Body(),
+      b = new Body(true),
       face: [number, number][] = [];
     for (let i = 0; i <= 8; i++)
       face.push([-Math.sin((i / 8) * Math.PI) * 0.032 + (i / 8) * 0.012, 0.012 + (i / 8) * 0.2]);
@@ -386,14 +497,14 @@ export class Rig {
     this.pile = this.put(heap(w * 0.92, 0.22), this.scoop);
   }
   private shovel() {
-    const k = new Body()
+    const k = new Body(true)
       .box('matte', 0, 0.06, 0, 0.27, 0.05, 0.2, DARK)
       .rod('steel', [0, 0.1, 0], [0, 0.135, 0], 0.1, IRON, 0.1, 24);
     crawler(k);
     this.put(k);
     this.shoes();
     this.limb(0.044, 0.3, 5);
-    const h = new Body()
+    const h = new Body(true)
       .box('paint', 0, -0.025, -0.07, 0.3, 0.03, 0.42, SHADE)
       .slab(
         'paint',
@@ -410,43 +521,40 @@ export class Rig {
       .box('matte', 0, 0.02, -0.293, 0.2, 0.06, 0.006, '#15171a')
       .rod('steel', [-0.1, 0.11, -0.18], [-0.1, 0.18, -0.183], 0.009, IRON)
       .box('paint', -0.11, 0.0, 0.08, 0.075, 0.075, 0.13, YELLOW)
-      .box('steel', 0.035, 0.0, 0.1, 0.075, 0.05, 0.05, IRON);
+      .box('steel', -0.035, 0.0, 0.1, 0.075, 0.05, 0.05, IRON);
     for (let i = 0; i < 6; i++) h.box('steel', 0.151, 0.03 + i * 0.011, -0.16, 0.003, 0.003, 0.14, IRON);
     const house = this.put(h, this.post);
     house.userData.house = true;
-    this.cabin(0.0, 0.055, 0.13, 0.2, 0.19, this.post);
     // The cab sits on the left of the boom, as on real ones.
-    for (const o of this.post.children.slice(-2)) o.position.x = -0.09;
+    this.cabin([0.09, 0.0, 0.055], [0.15, 0.2, 0.19], 'sticks', this.post);
   }
   private truck() {
-    const k = new Body()
+    const k = new Body(true)
       .box('matte', 0, 0.105, -0.04, 0.12, 0.04, 0.78, DARK)
+      // A hollow cab: lower half, pillars, roof.
       .slab(
         'paint',
         [
-          [0.17, 0.12],
-          [0.4, 0.12],
-          [0.405, 0.22],
-          [0.36, 0.375],
-          [0.19, 0.385],
-          [0.17, 0.37],
+          [0.385, 0.12],
+          [0.402, 0.12],
+          [0.409, 0.236],
+          [0.396, 0.24],
         ],
         0.28,
-        '#d8dde0',
-      )
-      .slab(
-        'glass',
-        [
-          [0.41, 0.235],
-          [0.413, 0.24],
-          [0.374, 0.36],
-          [0.37, 0.36],
-        ],
-        0.25,
-        '#22343f',
+        WHITE,
         0,
-        0,
+        0.003,
       )
+      .box('paint', 0, 0.12, 0.177, 0.28, 0.13, 0.012, WHITE)
+      .box('paint', 0, 0.368, 0.272, 0.284, 0.018, 0.2, WHITE)
+      .box('matte', 0, 0.12, 0.29, 0.27, 0.008, 0.21, DARK)
+      .rod('paint', [0.132, 0.25, 0.18], [0.132, 0.37, 0.18], 0.007, WHITE)
+      .rod('paint', [-0.132, 0.25, 0.18], [-0.132, 0.37, 0.18], 0.007, WHITE)
+      .rod('paint', [0.134, 0.236, 0.4], [0.13, 0.372, 0.365], 0.0055, WHITE)
+      .rod('paint', [-0.134, 0.236, 0.4], [-0.13, 0.372, 0.365], 0.0055, WHITE)
+      .box('matte', 0, 0.19, 0.372, 0.266, 0.045, 0.045, '#1d2024')
+      .rod('matte', [-0.1, 0.245, 0.408], [-0.01, 0.25, 0.408], 0.0022, '#111')
+      .rod('matte', [0.02, 0.245, 0.408], [0.11, 0.25, 0.408], 0.0022, '#111')
       .box('matte', 0, 0.13, 0.405, 0.2, 0.065, 0.008, '#15171a')
       .box('paint', 0, 0.075, 0.395, 0.29, 0.05, 0.04, DARK)
       .rod('steel', [0.12, 0.12, 0.145], [0.12, 0.42, 0.145], 0.009, STEEL)
@@ -454,17 +562,23 @@ export class Rig {
       .box('matte', 0.11, 0.075, 0.03, 0.06, 0.06, 0.12, '#3c4248');
     for (const s of [-1, 1]) {
       k.box('lamp', s * 0.11, 0.14, 0.407, 0.036, 0.024, 0.008, '#fff4d8')
-        .box('glass', s * 0.142, 0.235, 0.27, 0.002, 0.11, 0.13, '#22343f')
+        .box('paint', s * 0.137, 0.12, 0.29, 0.007, 0.115, 0.21, WHITE)
         .box('matte', s * 0.165, 0.25, 0.365, 0.014, 0.06, 0.024, DARK)
         .box('paint', s * 0.142, 0.21, 0.23, 0.004, 0.006, 0.026, DARK);
       this.wheel(s * 0.145, 0.27, 0.078, 0.052, '#c9ced1', 12, true);
       for (const z of [-0.17, -0.34]) this.wheel(s * 0.135, z, 0.078, 0.086, '#c9ced1', 12, false);
     }
     this.put(k);
+    this.cabin([0.062, 0.13, 0.272], [0.28, 0.24, 0.2], 'wheel', this.group, false);
+    const g = new Body()
+      .box('glass', 0, 0.236, 0.384, 0.258, 0.138, 0.002, '#9fb9c4', -0.25)
+      .box('glass', 0.138, 0.24, 0.275, 0.002, 0.126, 0.18, '#9fb9c4')
+      .box('glass', -0.138, 0.24, 0.275, 0.002, 0.126, 0.18, '#9fb9c4');
+    this.panes = this.put(g);
     // Tipping bed, hinged at the back.
     this.bed = new T.Group();
     this.bed.position.set(0, 0.155, -0.41);
-    const b = new Body()
+    const b = new Body(true)
       .box('steel', 0, 0, 0.28, 0.32, 0.014, 0.56, IRON)
       .box('paint', 0, 0, 0.555, 0.32, 0.22, 0.014, YELLOW)
       .box('paint', 0, 0.215, 0.6, 0.3, 0.012, 0.1, YELLOW)
@@ -488,7 +602,7 @@ export class Rig {
     this.ram(0.016);
   }
   private roller() {
-    const k = new Body()
+    const k = new Body(true)
       .box('matte', 0, 0.12, -0.02, 0.15, 0.05, 0.3, DARK)
       .slab(
         'paint',
@@ -522,7 +636,7 @@ export class Rig {
     }
     this.put(k);
     const m = new T.Group(),
-      drum = new Body().rod('steel', [-0.17, 0, 0], [0.17, 0, 0], 0.115, STEEL, 0.115, 36);
+      drum = new Body(true).rod('steel', [-0.17, 0, 0], [0.17, 0, 0], 0.115, STEEL, 0.115, 36);
     for (const s of [-1, 1])
       drum
         .rod('paint', [s * 0.171, 0, 0], [s * 0.175, 0, 0], 0.05, SHADE)
@@ -531,20 +645,36 @@ export class Rig {
     m.position.set(0, 0.115, 0.205);
     this.group.add(m);
     this.wheels.push({ m, r: 0.115, front: false });
-    this.cabin(0.17, -0.02, 0.2, 0.21, 0.19);
+    this.cabin([0, 0.17, -0.02], [0.2, 0.21, 0.19], 'wheel');
   }
   private m4 = new T.Matrix4();
   private q = new T.Quaternion();
   private ex = new T.Vector3(1, 0, 0);
-  /** `x0, z0`: corner of the site on the map. */
-  update(x0: number, z0: number, seat: boolean) {
+  private feel = { go: 0, turn: 0, lift: 0 };
+  /** `x0, z0`: corner of the site on the map. `alone`: nobody on board. `real`: a scanned driver sits there already. */
+  update(x0: number, z0: number, seat: boolean, alone = false, real = false) {
     const d = this.d,
       g = this.group,
       s = d.spec,
       f = s.cap ? d.load / s.cap : 0;
     g.position.set(x0 + d.x, d.y, z0 + d.z);
     g.rotation.set(d.pitch, d.a, d.roll, 'YXZ');
-    for (const m of this.seat) m.visible = !seat;
+    for (const m of this.seat) m.visible = !seat && !alone && !real;
+    if (this.panes) this.panes.visible = !seat;
+    if (this.chair) this.chair.rotation.y = d.kind === 'loader' && d.tool === 'arm' ? Math.PI : 0;
+    // Levers follow the hand, not the order.
+    const f1 = this.feel,
+      q = d.ask;
+    for (const k of ['go', 'turn', 'lift'] as const) f1[k] += ((alone ? 0 : q[k]) - f1[k]) * 0.18;
+    this.sticks[0]?.rotation.set(-f1.lift * 0.32, 0, 0);
+    this.sticks[1]?.rotation.set(f1.go * 0.32, 0, -f1.turn * 0.32);
+    if (this.helm) this.helm.rotation.z = d.steer * 3.4;
+    // A running engine shakes the whole machine, a little more when it strains.
+    if (!alone) {
+      const t = performance.now() / 1000;
+      g.position.y += Math.sin(t * 83) * 0.0003 * (1 + d.effort * 1.6);
+      g.rotation.z += Math.sin(t * 71) * 0.0006 * (1 + d.effort * 1.4);
+    }
     for (const w of this.wheels)
       w.m.rotation.set(d.roller / w.r, w.front && d.kind !== 'loader' ? -d.steer : w.front ? -d.steer * 0.7 : 0, 0);
     if (this.pads) this.tracks(d);
@@ -605,7 +735,9 @@ export class Rig {
     this.claw.position.set(dx, d.drop - 0.16, d.reach);
     const h = d.armLoad / H.cap;
     // The bucket looks back towards the machine: it digs by pulling.
-    this.claw.rotation.set(-0.25 - h * 0.5 + d.armTilt * 1.7, Math.PI, 0, 'YXZ');
+    // Open far out, curled in as it comes back full.
+    const near = 1 - (d.reach - H.min) / (H.max - H.min);
+    this.claw.rotation.set(0.12 - near * 0.55 - h * 0.45 + d.armTilt * 1.7, Math.PI, 0, 'YXZ');
     this.armPile.visible = h > 0.03;
     this.armPile.position.set(0, 0.012, -0.06);
     this.armPile.scale.set(0.5 + 0.5 * h, 0.02 + 0.19 * h, 0.5 + 0.5 * h);

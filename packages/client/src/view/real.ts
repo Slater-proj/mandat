@@ -205,6 +205,42 @@ if (pane > 0.001) {
   diffuseColor.rgb = mix(diffuseColor.rgb, inside * mix(0.16, 0.34, day) * (shop ? 1.5 : 1.0), pane); vec2 warp = (vec2(rn, fract(rn * 11.0)) - 0.5) * 0.05 + (texture2D(uNoise, gUv * 0.9).rg - 0.5) * 0.02; gRel = mix(gRel, vec3(warp, 0.04), pane);
   lamp = pane * open1 * (0.45 + rn * 0.6);
 }`;
+/** Boulders and pebbles: photographed rock on every side, moss or snow on top. */
+export function boulder(color?: string) {
+  const m = new T.MeshStandardMaterial({ roughness: 0.95, color: color ?? '#ffffff' });
+  m.customProgramCacheKey = () => 'boulder';
+  m.onBeforeCompile = (s) => {
+    bind(s);
+    Object.assign(s.uniforms, { uSnow: uni.snow, uWet: uni.wet });
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRock, vTurn, vWay;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vRock = position; vTurn = normal; vWay = normal;
+        #ifdef USE_INSTANCING
+        vRock *= length(instanceMatrix[1].xyz); vRock += fract(instanceMatrix[3].xyz * 0.37) * 3.0; vWay = mat3(instanceMatrix) * normal;
+        #endif`,
+      );
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vRock, vTurn, vWay; uniform float uSnow, uWet; uniform sampler2D uNoise;',
+      )
+      .replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SHOT}`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        { vec3 n = abs(normalize(vTurn)), r1; gUv = (n.y > 0.6 ? vRock.xz : n.x > n.z ? vRock.zy : vRock.xy) * 3.0; vec3 c = shot(12, gUv, r1); float up = normalize(vWay).y, k = texture2D(uNoise, gUv * 0.4).r;
+          diffuseColor.rgb = c * MEAN[12] * (0.75 + 0.5 * k) * (0.72 + 0.4 * smoothstep(-0.2, 0.8, up)); gRel = r1 * vec3(1.8, 1.8, 1.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.095, 0.115, 0.035), smoothstep(0.55, 0.9, up) * smoothstep(0.5, 0.62, k) * 0.7);
+          diffuseColor.rgb *= 1.0 - uWet * 0.35; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.86, 0.92), uSnow * smoothstep(0.35, 0.75, up)); }`,
+      )
+      .replace('#include <roughnessmap_fragment>', FEEL.rough)
+      .replace('#include <normal_fragment_maps>', FEEL.bump);
+  };
+  return m;
+}
 /** Photographed twin of `lit()`. `side`: both faces are seen. `sleek`: varnished steel, for vehicles. */
 export function walls(o: T.MeshStandardMaterialParameters = {}, sleek = false) {
   const m = new T.MeshStandardMaterial({ vertexColors: true, ...o });
@@ -347,7 +383,13 @@ export function street(map: T.Texture) {
 /** Earth turned over by the machines, on top of `land`: see `soilMat`. */
 export const EARTH = `{ float lump = fbm(vW * 9.0), vein = fbm(vW * 2.1 + 5.0), bare = smoothstep(0.15, 0.7, vSoil.g + (lump - 0.5) * 0.5);
   vec3 r1, r2, a = wild(10, vW * 1.7, r1), b = wild(11, vW * 1.4, r2); float grit = smoothstep(0.55, 0.72, vein) * 0.75;
-  vec3 earth = mix(a * MEAN[10] * 1.7, b * MEAN[11] * 0.32, grit) * (0.75 + lump * 0.5) * (1.0 - vSoil.b * 0.55);
+  vec3 earth = mix(a * MEAN[10] * 1.7, b * MEAN[11] * 0.32, grit) * (0.75 + lump * 0.5);
+  // Layers of the ground, in the walls of a dig: humus full of roots, loam, ochre clay in beds, then gravel.
+  { float d = max(0.0, -vSoil.a) + (vein - 0.5) * 0.05, wall = smoothstep(0.004, 0.02, max(0.0, -vSoil.a)), thin = fbm(vec2(vW.x + vW.y, d * 30.0) * vec2(2.0, 1.0));
+    vec3 clay = a * vec3(0.30, 0.165, 0.062) * (0.8 + thin * 0.5), rock = b * MEAN[11] * (0.24 + thin * 0.2);
+    vec3 bed = mix(a * vec3(0.048, 0.032, 0.02) * (0.7 + lump * 0.7), earth, smoothstep(0.03, 0.05, d)); bed = mix(bed, clay, smoothstep(0.17, 0.23, d + (thin - 0.5) * 0.04)); bed = mix(bed, rock, smoothstep(0.42, 0.5, d + (lump - 0.5) * 0.08));
+    earth = mix(earth, bed, wall); }
+  earth *= 1.0 - vSoil.b * 0.55;
   diffuseColor.rgb = mix(diffuseColor.rgb, earth, bare); gRel = mix(gRel, mix(r1, r2, grit) * vec3(1.5, 1.5, 1.0), bare); gRel.z = mix(gRel.z, 0.35, vSoil.b * bare * 0.8); roughnessFactor = clamp(gRel.z, 0.03, 1.0); }`;
 
 // --- Changing the materials of the scene ---

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Car, type Streets, Walker } from '../src/drive/car.ts';
 import { Digger, SPECS } from '../src/drive/digger.ts';
-import { NODES, SITE, Soil } from '../src/drive/soil.ts';
+import { FINE, NODES, SITE, Soil } from '../src/drive/soil.ts';
 
 const seeded =
   (s = 7) =>
@@ -18,7 +18,7 @@ const DT = 1 / 60,
 const steepest = (s: Soil) => {
   let m = 0;
   for (let z = 3; z < NODES - 4; z++)
-    for (let x = 3; x < NODES - 4; x++) m = Math.max(m, Math.abs(s.h[z * NODES + x] - s.h[z * NODES + x + 1]) * 24);
+    for (let x = 3; x < NODES - 4; x++) m = Math.max(m, Math.abs(s.h[z * NODES + x] - s.h[z * NODES + x + 1]) * FINE);
   return m;
 };
 
@@ -112,8 +112,8 @@ describe('engins', () => {
         s.step(DT, 0);
       }
     }
-    expect(Math.min(...s.h)).toBeLessThan(1.75);
-    expect(Math.max(...s.h)).toBeGreaterThan(2.05);
+    expect(s.h.reduce((a, b) => Math.min(a, b))).toBeLessThan(1.75);
+    expect(s.h.reduce((a, b) => Math.max(a, b))).toBeGreaterThan(2.05);
     expect(d.moved).toBeGreaterThan(0.1);
   });
   it('le bulldozer nivelle une bosse, et le relevé rend le bon volume à la carte', () => {
@@ -121,11 +121,16 @@ describe('engins', () => {
       d = new Digger('dozer', 6, 3.5, 0);
     const top = s.y(6, 6);
     d.lift = 0.02;
+    let heap = 0;
     for (let i = 0; i < 900; i++) {
       d.step(s, { ...REST, go: 1 }, DT, free);
       s.step(DT, 0);
+      heap = Math.max(heap, d.push);
     }
     expect(s.y(6, 6)).toBeLessThan(top - 0.04);
+    // The blade carries nothing: what it took lies on the ground, in a heap ahead and in ridges on both sides.
+    expect(d.load).toBe(0);
+    expect(heap).toBeGreaterThan(0.02);
     const r = s.rise();
     expect(r).toHaveLength(SITE * SITE);
     expect(r.reduce((a, b) => a + b, 0)).toBeCloseTo(-d.load, 1);
