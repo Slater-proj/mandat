@@ -1,9 +1,8 @@
 /** Utility networks: which cells are joined by a cable, a water main or a gas pipe, with or without a road above. */
-import { ALL_NETS, BUILDINGS, CELLS, idx, inMap, MAP, NET_KEYS, NETS, type Net } from '@mandat/shared';
+import { ALL_NETS, CELLS, idx, inMap, MAP, NET_KEYS, NETS, type Net, REMOTE } from '@mandat/shared';
 import type { Building, World } from './world.ts';
 
 /** Plants watched from afar: a cable or a pipe is all they need, so they may stand on a hilltop or an islet. */
-const REMOTE = new Set<Building['type']>(['wind', 'solar', 'water', 'hydro']);
 export const remote = (b: Building) => REMOTE.has(b.type);
 
 export class Grid {
@@ -49,7 +48,7 @@ export class Grid {
   tap(b: Building, k: Net): number {
     const comp = this.of(k);
     if (b.road >= 0 && comp[b.road]) return comp[b.road];
-    const n = BUILDINGS[b.type].size;
+    const n = b.n;
     for (let y = -1; y <= n; y++)
       for (let x = -1; x <= n; x++) {
         // Corners do not touch.

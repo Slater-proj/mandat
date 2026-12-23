@@ -1,0 +1,1502 @@
+/**
+ * Large plots, at a believable scale: a farm and its fields, a quarry and its benches, a hospital and its car park.
+ * One cell is about twenty metres. Every plot is laid out by hand, then a seed moves, swaps and recolours its parts, so
+ * that two farms of the same region never look like twins. The street is always towards +z.
+ */
+import * as T from 'three';
+import type { Kit } from './models.ts';
+
+const ASPH = '#5c6268',
+  LAWN = '#8dbb62',
+  PAVE = '#cfcdc4',
+  DIRT = '#b59a78',
+  GLASS = '#6fa7bd',
+  STEEL = '#8b98a0',
+  WHITE = '#eef1f2',
+  RED = '#d6433a',
+  CARS = ['#c8543f', '#f2f4f5', '#3b7a9e', '#39424a', '#d9a53a', '#7d8a92', '#2f7d57'];
+type P2 = readonly [number, number];
+
+/** A plot being furnished. Thin layer over the kit: everything here is made of its boxes, cylinders and roofs. */
+class Plot {
+  /** Half the side. */
+  L: number;
+  constructor(
+    public k: Kit,
+    public n: number,
+    public v: number,
+  ) {
+    this.L = n / 2;
+  }
+  r(a = 0, b = 1) {
+    return a + this.k.rnd() * (b - a);
+  }
+  pick<X>(l: readonly X[]): X {
+    return l[Math.min(l.length - 1, Math.floor(this.k.rnd() * l.length))];
+  }
+  ground(c: string) {
+    this.k.box(0, -1.2, 0, this.n - 0.04, 1.22, this.n - 0.04, c);
+    return this;
+  }
+  /** Flat surface: tarmac, lawn, water. `up`: which layer it lies on. */
+  flat(x: number, z: number, w: number, d: number, c: string, up = 0, glow = 0) {
+    this.k.box(x, 0.02, z, w, 0.004 + up * 0.003, d, c, glow);
+    return this;
+  }
+  /** Draws a group around the origin, then turns, scales and moves it. */
+  put(x: number, z: number, ry: number, draw: () => void, s = 1, y = 0) {
+    const { p, n } = this.k,
+      from = p.length,
+      c = Math.cos(ry),
+      q = Math.sin(ry);
+    draw();
+    for (let i = from; i < p.length; i += 3) {
+      const [a, b] = [p[i] * s, p[i + 2] * s];
+      p[i] = x + a * c + b * q;
+      p[i + 1] = p[i + 1] * s + y;
+      p[i + 2] = z - a * q + b * c;
+      const [e, f] = [n[i], n[i + 2]];
+      n[i] = e * c + f * q;
+      n[i + 2] = -e * q + f * c;
+    }
+    return this;
+  }
+  car(x: number, z: number, ry = 0, c = this.pick(CARS)) {
+    return this.put(x, z, ry, () =>
+      this.k.box(0, 0.032, 0, 0.082, 0.032, 0.17, c).box(0, 0.064, -0.012, 0.07, 0.026, 0.085, '#26323d'),
+    );
+  }
+  truck(x: number, z: number, ry = 0, c = this.pick(CARS), load = '') {
+    return this.put(x, z, ry, () => {
+      this.k
+        .box(0, 0.04, 0.17, 0.11, 0.11, 0.1, c)
+        .box(0, 0.095, 0.222, 0.095, 0.045, 0.004, '#26323d')
+        .box(0, 0.04, -0.03, 0.1, 0.02, 0.32, '#39424a');
+      if (load) this.k.box(0, 0.06, -0.04, 0.13, 0.05, 0.28, c).box(0, 0.09, -0.04, 0.11, 0.035, 0.24, load);
+      else this.k.box(0, 0.06, -0.04, 0.12, 0.14, 0.28, WHITE);
+      for (const s of [-1, 1])
+        for (const w of [0.16, -0.06, -0.14]) this.k.box(s * 0.055, 0.022, w, 0.02, 0.045, 0.045, '#1d2024');
+    });
+  }
+  /** Car park with marked bays, more or less full. */
+  park(x: number, z: number, w: number, d: number, full = 0.6) {
+    this.flat(x, z, w, d, ASPH, 1);
+    const m = Math.max(1, Math.floor(w / 0.15)),
+      rows = Math.max(1, Math.floor(d / 0.42));
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i <= m; i++) {
+        const X = x - w / 2 + (i * w) / m,
+          Z = z - d / 2 + (j + 0.5) * (d / rows);
+        this.k.box(X, 0.0275, Z, 0.008, 0.002, 0.19, '#f3f4f2');
+        if (i < m && this.k.rnd() < full) this.car(X + w / m / 2, Z, this.k.rnd() < 0.5 ? Math.PI : 0);
+      }
+    return this;
+  }
+  /** Fence or wall around the plot, with a gate on the street. */
+  fence(h = 0.12, c = '#8b979d', gate: P2 = [0, 0.5], solid = false, e = 0.08) {
+    const a = this.L - e,
+      t = solid ? 0.06 : 0.008,
+      run = (x: number, z: number, w: number, d: number) => {
+        if (solid) return this.k.box(x, 0.02, z, Math.max(w, t), h, Math.max(d, t), c);
+        for (const y of [0.45, 0.95]) this.k.box(x, 0.02 + h * y - 0.008, z, Math.max(w, t), 0.008, Math.max(d, t), c);
+        const m = Math.ceil(Math.max(w, d) / 0.36);
+        for (let i = 0; i <= m; i++) this.k.box(x + (i / m - 0.5) * w, 0.02, z + (i / m - 0.5) * d, 0.014, h, 0.014, c);
+      };
+    run(0, -a, a * 2, 0);
+    run(-a, 0, 0, a * 2);
+    run(a, 0, 0, a * 2);
+    const l = gate[0] - gate[1] / 2 + a,
+      r = a - gate[0] - gate[1] / 2;
+    if (l > 0.05) run(-a + l / 2, a, l, 0);
+    if (r > 0.05) run(a - r / 2, a, r, 0);
+    return this;
+  }
+  /** Building with rows of windows, a parapet and something on the roof. */
+  block(
+    x: number,
+    z: number,
+    w: number,
+    d: number,
+    floors: number,
+    wall: string,
+    roof = '#7c868c',
+    fh = 0.24,
+    y = 0.02,
+  ) {
+    const h = floors * fh;
+    this.k
+      .box(x, y, z, w, h, d, wall)
+      .windows(x, y, z, w, d, floors, fh, Math.max(2, Math.round(w / 0.16)), Math.max(1, Math.round(d / 0.18)))
+      .box(x, y + h, z, w + 0.03, 0.03, d + 0.03, roof);
+    if (w * d > 0.3) this.k.vent(x + w * this.r(-0.3, 0.3), y + h + 0.03, z + d * this.r(-0.25, 0.25));
+    return this;
+  }
+  /** Pitched shed with a sliding door on the +z side. `along`: ridge along x. */
+  shed(
+    x: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    wall: string,
+    roof: string,
+    along = false,
+    door = '#4d5257',
+  ) {
+    this.k.box(x, 0.02, z, w, h, d, wall);
+    if (along) this.k.gable(x, 0.02 + h, z, d + 0.06, h * 0.42, w + 0.06, roof, true);
+    else this.k.gable(x, 0.02 + h, z, w + 0.06, h * 0.42, d + 0.06, roof);
+    if (door) this.k.box(x, 0.02, z + d / 2 + 0.004, Math.min(w * 0.5, 0.42), h * 0.72, 0.01, door);
+    return this;
+  }
+  /** Factory hall with a saw-tooth roof and its north lights. */
+  works(x: number, z: number, w: number, h: number, d: number, wall: string, roof = STEEL) {
+    this.k.box(x, 0.02, z, w, h, d, wall);
+    const m = Math.max(2, Math.round(w / 0.42)),
+      s = w / m;
+    for (let i = 0; i < m; i++) {
+      const g = new T.BufferGeometry(),
+        a = x - w / 2 + i * s,
+        b = a + s,
+        y = 0.02 + h,
+        t = y + 0.17,
+        f = z + d / 2,
+        e = z - d / 2;
+      // Slope, two cheeks. The vertical side is the window.
+      g.setAttribute(
+        'position',
+        new T.Float32BufferAttribute(
+          [a, t, f, b, y, f, b, y, e, a, t, f, b, y, e, a, t, e, a, y, f, b, y, f, a, t, f, b, y, e, a, y, e, a, t, e],
+          3,
+        ),
+      );
+      this.k.add(g, roof).box(a + 0.004, y, z, 0.008, 0.17, d - 0.04, '#9fd0e0', 0.35);
+    }
+    for (let i = 0; i < Math.floor(d / 0.3); i++)
+      this.k.box(x + w / 2 + 0.004, 0.09, z - d / 2 + 0.16 + i * 0.3, 0.008, h * 0.42, 0.16, '#5b7386', 0.3);
+    return this;
+  }
+  tank(x: number, z: number, r: number, h: number, c = WHITE, band = '#3b7a9e') {
+    this.k
+      .cyl(x, 0.02, z, r, r, h, c, 16)
+      .cyl(x, 0.02 + h, z, r, r * 0.2, r * 0.22, c, 16)
+      .cyl(x, 0.02 + h * 0.62, z, r + 0.005, r + 0.005, h * 0.12, band, 16)
+      .box(x + r + 0.01, 0.02, z, 0.012, h + 0.02, 0.05, '#59636a');
+    return this;
+  }
+  stack(x: number, z: number, r: number, h: number, c = '#dcd8cd') {
+    this.k.cyl(x, 0.02, z, r, r * 0.72, h, c, 12);
+    for (const q of [0.8, 0.92]) this.k.cyl(x, h * q, z, r * 0.8, r * 0.79, h * 0.05, RED, 12);
+    this.k.cyl(x, h + 0.016, z, r * 0.6, r * 0.6, 0.008, '#33373b', 10);
+    return this;
+  }
+  /** Loose material: a cone whose foot is ragged. */
+  heap(x: number, z: number, r: number, h: number, c: string) {
+    const g = new T.CylinderGeometry(r * 0.1, r, h, 11, 2),
+      q = g.attributes.position;
+    for (let i = 0; i < q.count; i++) {
+      const a = Math.atan2(q.getZ(i), q.getX(i)),
+        w = 1 + Math.sin(a * 3 + x * 9) * 0.1 + Math.sin(a * 5 + z * 7) * 0.07;
+      q.setXYZ(i, q.getX(i) * w, q.getY(i) * (1 + Math.sin(a * 2 + x) * 0.05), q.getZ(i) * w);
+    }
+    g.translate(x, 0.02 + h / 2, z);
+    this.k.add(g, c);
+    return this;
+  }
+  /** Straight beam between two points in space: conveyors, pipes, crane arms. */
+  beam(a: [number, number, number], b: [number, number, number], w: number, h: number, c: string) {
+    const A = new T.Vector3(...a),
+      d = new T.Vector3(...b).sub(A),
+      g = new T.BoxGeometry(w, h, d.length());
+    g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), d.clone().normalize()));
+    g.translate(A.x + d.x / 2, A.y + d.y / 2, A.z + d.z / 2);
+    this.k.add(g, c);
+    return this;
+  }
+  /** Conveyor on trestles. */
+  belt(a: [number, number, number], b: [number, number, number], c = '#e8a321') {
+    this.beam(a, b, 0.09, 0.05, c);
+    for (const t of [0.35, 0.72]) {
+      const y = a[1] + (b[1] - a[1]) * t;
+      if (y > 0.12)
+        this.k.box(a[0] + (b[0] - a[0]) * t, 0.02, a[2] + (b[2] - a[2]) * t, 0.03, y - 0.03, 0.03, '#59636a');
+    }
+    return this;
+  }
+  digger(x: number, z: number, ry: number, c = '#e8a321') {
+    return this.put(x, z, ry, () => {
+      for (const s of [-1, 1]) this.k.box(s * 0.07, 0.02, 0, 0.045, 0.05, 0.24, '#33373b');
+      this.k.box(0, 0.075, -0.02, 0.16, 0.08, 0.2, c).box(-0.035, 0.155, 0.03, 0.075, 0.08, 0.09, '#26323d');
+      this.beam([0.04, 0.13, 0.08], [0.04, 0.34, 0.28], 0.03, 0.04, c);
+      this.beam([0.04, 0.34, 0.28], [0.04, 0.1, 0.42], 0.025, 0.03, c);
+      this.k.box(0.04, 0.045, 0.42, 0.08, 0.07, 0.06, '#39424a');
+    });
+  }
+  plane(x: number, z: number, ry: number, s = 1, tail = this.pick([RED, '#3f7fa8', '#2f7d57', '#e0a93a'])) {
+    return this.put(
+      x,
+      z,
+      ry,
+      () =>
+        this.k
+          .cyl(0, 0.02, 0, 0, 0, 0.001, WHITE, 3)
+          .box(0, 0.06, 0, 0.1, 0.1, 0.72, '#ffffff')
+          .box(0, 0.075, 0.38, 0.075, 0.07, 0.08, '#ffffff')
+          .box(0, 0.115, 0.375, 0.077, 0.02, 0.05, '#26445a')
+          .box(0, 0.075, 0.02, 0.84, 0.014, 0.14, '#e3e7ea')
+          .box(0.2, 0.04, 0.07, 0.05, 0.05, 0.1, '#c9d0d2')
+          .box(-0.2, 0.04, 0.07, 0.05, 0.05, 0.1, '#c9d0d2')
+          .box(0, 0.15, -0.3, 0.014, 0.17, 0.11, tail)
+          .box(0, 0.12, -0.31, 0.32, 0.012, 0.08, '#e3e7ea')
+          .box(0, 0.02, 0.26, 0.015, 0.05, 0.03, '#33373b')
+          .box(0, 0.02, -0.02, 0.09, 0.05, 0.03, '#33373b'),
+      s,
+    );
+  }
+  runway(z: number, w: number, d: number) {
+    this.flat(0, z, w, d, '#4d5257');
+    for (let i = 0; i < Math.floor(w / 0.24); i++)
+      this.k.box(-w / 2 + 0.3 + i * 0.24, 0.026, z, 0.12, 0.002, 0.022, '#ffffff', 0.4);
+    for (const x of [-1, 1])
+      for (let i = 0; i < 6; i++)
+        this.k.box(x * (w / 2 - 0.12), 0.026, z + (i - 2.5) * (d / 7), 0.18, 0.002, d / 14, '#ffffff', 0.4);
+    for (let i = 0; i < Math.floor(w / 0.4); i++)
+      for (const s of [-1, 1])
+        this.k.box(-w / 2 + 0.2 + i * 0.4, 0.02, z + s * (d / 2 + 0.03), 0.018, 0.022, 0.018, '#ffe9a8', 1);
+    return this;
+  }
+  tower(x: number, z: number, h: number, c = WHITE) {
+    this.k
+      .cyl(x, 0.02, z, 0.11, 0.08, h, c, 12)
+      .cyl(x, 0.02 + h, z, 0.12, 0.19, 0.16, GLASS, 12, 0.7)
+      .cyl(x, 0.18 + h, z, 0.2, 0.17, 0.04, '#ffffff', 12)
+      .cyl(x, 0.22 + h, z, 0.008, 0.006, 0.22, '#d8433b', 5);
+    return this;
+  }
+  /** A row of trees, a bit uneven. */
+  row(x0: number, z0: number, x1: number, z1: number, m: number, s = 1.2) {
+    for (let i = 0; i < m; i++) {
+      const t = m > 1 ? i / (m - 1) : 0.5;
+      this.k.tree(
+        x0 + (x1 - x0) * t + this.r(-0.03, 0.03),
+        z0 + (z1 - z0) * t + this.r(-0.03, 0.03),
+        s * this.r(0.82, 1.18),
+        this.pick(['#5b9a4a', '#6fa04f', '#4f8f4a', '#7aa84c']),
+      );
+    }
+    return this;
+  }
+  lamp(x: number, z: number, h = 0.36) {
+    this.k.box(x, 0.02, z, 0.014, h, 0.014, '#59636a').box(x, h + 0.01, z, 0.07, 0.014, 0.03, '#fff0c0', 1);
+    return this;
+  }
+  /** Rows of a crop on a rectangle. */
+  crop(x: number, z: number, w: number, d: number, kind: number) {
+    const q = 0.06;
+    if (kind === 4) {
+      // Orchard.
+      this.flat(x, z, w - q, d - q, '#96b872');
+      const c = this.pick(['#5b9a4a', '#7aa84c', '#e79ab0']);
+      for (let a = 0.28; a < w - 0.15; a += 0.34)
+        for (let b = 0.28; b < d - 0.15; b += 0.34) this.k.tree(x - w / 2 + a, z - d / 2 + b, 0.95, c);
+      return this;
+    }
+    if (kind === 5) {
+      // Pasture: fence, cattle, trough.
+      this.flat(x, z, w - q, d - q, '#86bd5c');
+      for (const s of [-1, 1]) {
+        this.k
+          .box(x, 0.075, z + s * (d / 2 - 0.05), w - 0.1, 0.01, 0.01, '#d8cdb4')
+          .box(x + s * (w / 2 - 0.05), 0.075, z, 0.01, 0.01, d - 0.1, '#d8cdb4');
+        for (let i = 0; i <= Math.floor(w / 0.3); i++)
+          this.k.box(x - w / 2 + 0.05 + i * 0.3, 0.02, z + s * (d / 2 - 0.05), 0.014, 0.075, 0.014, '#a08a68');
+      }
+      for (let i = 0; i < w * d * 1.6; i++)
+        this.put(x + this.r(-0.38, 0.38) * w, z + this.r(-0.36, 0.36) * d, this.r(0, 6.28), () => {
+          const c = this.pick(['#f4efe6', '#8a5a3c', '#3a3430']);
+          this.k
+            .box(0, 0.055, 0, 0.05, 0.05, 0.12, c)
+            .box(0, 0.075, 0.075, 0.032, 0.038, 0.045, c)
+            .box(0, 0.02, 0.04, 0.04, 0.035, 0.012, '#3a3430')
+            .box(0, 0.02, -0.04, 0.04, 0.035, 0.012, '#3a3430');
+        });
+      this.k.box(x + w * 0.3, 0.02, z - d * 0.3, 0.2, 0.035, 0.07, '#8b98a0');
+      return this;
+    }
+    const [soil, top, h, gap] = (
+      [
+        ['#c9a94e', '#d8bb5e', 0.05, 0.11],
+        ['#8a6a45', '#6fa04a', 0.045, 0.15],
+        ['#94704c', '#7d5d3e', 0.018, 0.13],
+        ['#7d8f45', '#e8c640', 0.075, 0.14],
+      ] as const
+    )[kind];
+    this.flat(x, z, w - q, d - q, soil);
+    const along = w > d,
+      len = (along ? d : w) - 0.14;
+    for (let a = 0.12; a < len + 0.05; a += gap)
+      along
+        ? this.k.box(x, 0.022, z - d / 2 + a, w - 0.14, h, gap * 0.56, top)
+        : this.k.box(x - w / 2 + a, 0.022, z, gap * 0.56, h, d - 0.14, top);
+    return this;
+  }
+}
+
+/** One drawing per type. */
+const PLANS: Record<string, (p: Plot) => void> = {
+  farm(p) {
+    const { k, L, v } = p,
+      m = v % 2 ? 1 : -1,
+      barn = p.pick(['#a8432f', '#8a5f3c', '#6b7f88', '#b06a3c']);
+    p.ground('#a8bd78');
+    // Farmyard on one side of the street, a dirt track to the far fields.
+    p.flat(m * 1.75, L - 1.15, 2.2, 2.1, DIRT, 1).flat(m * 0.5, 0, 0.3, p.n - 0.1, DIRT, 1);
+    p.shed(m * 2.2, L - 1.6, 1.1, 0.46, 0.75, barn, '#5f6a4c', true, '#f3efe6');
+    p.put(m * 1.25, L - 0.65, m * -0.5 * Math.PI, () => {
+      k.box(0, 0.02, 0, 0.62, 0.32, 0.46, '#f4ecd8').windows(0, 0.05, 0, 0.62, 0.46, 1, 0.27, 4, 3);
+      k.gable(0, 0.34, 0, 0.54, 0.2, 0.7, p.pick(['#c25b40', '#5d7180', '#8a5f3c']), true);
+      k.box(0.18, 0.42, 0.05, 0.06, 0.18, 0.06, '#b0a999').box(0, 0.02, 0.235, 0.09, 0.18, 0.012, '#4a3526');
+    });
+    for (let i = 0; i < 2 + (v % 2); i++)
+      p.tank(m * (2.72 - i * 0.02), L - 0.32 - i * 0.32, 0.13, 0.72 - i * 0.1, '#cfd6da', '#8b98a0');
+    p.truck(m * 1.7, L - 0.7, p.r(0, 6), '#3f8a45', '#c9a94e');
+    for (let i = 0; i < 9; i++) {
+      const g = new T.CylinderGeometry(0.075, 0.075, 0.11, 12);
+      g.rotateZ(Math.PI / 2);
+      g.translate(m * (1.0 + (i % 5) * 0.13), 0.095 + (i > 4 ? 0.13 : 0), L - 1.85);
+      k.add(g, '#d9bd6a');
+    }
+    // Parcels around, each with its own crop.
+    const kinds = [0, 1, 2, 3, 4, 5],
+      far = m * -1,
+      plots: [number, number, number, number][] =
+        v % 3 === 0
+          ? [
+              [far * 1.3, L - 1.1, 3.1, 2.0],
+              [far * 2.05, -1.0, 1.6, 3.6],
+              [far * 0.55, -1.0, 1.35, 3.6],
+              [m * 1.8, -0.4, 2.2, 1.1],
+              [m * 1.8, -2.0, 2.2, 1.8],
+            ]
+          : [
+              [far * 1.3, L - 0.75, 3.1, 1.3],
+              [far * 1.3, 0.75, 3.1, 1.7],
+              [far * 1.3, -1.6, 3.1, 2.6],
+              [m * 1.25, -1.35, 1.1, 3.1],
+              [m * 2.35, -1.35, 1.0, 3.1],
+            ];
+    plots.forEach((q, i) => {
+      p.crop(...q, kinds[(i * 5 + v * 7 + (i > 2 ? 1 : 0)) % 6]);
+    });
+    // Scarecrow, hedges, a few big trees.
+    k.box(far * 1.4, 0.02, 0.2, 0.02, 0.26, 0.02, '#7c5a3a').box(far * 1.4, 0.18, 0.2, 0.2, 0.05, 0.03, '#3b6a9e');
+    p.row(-L + 0.12, -L + 0.12, L - 0.12, -L + 0.12, 13, 1.1).row(m * (L - 0.1), L - 0.2, m * (L - 0.1), 0, 4, 1.5);
+  },
+  quarry(p) {
+    const { k, L, v } = p,
+      stone = p.pick(['#cfc5ae', '#b9b6ad', '#d8c39c']);
+    p.ground('#c9bda2');
+    // Benches: the hill is cut in steps, broken blocks along each edge.
+    for (let i = 0; i < 4; i++) {
+      const h = 1.05 - i * 0.24,
+        d = 0.5,
+        c = new T.Color(stone).multiplyScalar(1 - i * 0.05).getStyle();
+      for (let a = -L + 0.05; a < L - 0.1; a += 0.5) {
+        const w = 0.5,
+          j = p.r(-0.09, 0.09);
+        k.box(a + w / 2, 0.02, -L + 0.3 + i * d + j, w + 0.01, h + p.r(-0.05, 0.05), d + 0.1, c);
+        // The two arms of the horseshoe.
+        if (i < 3 && a < L - 1.9)
+          k.box(-L + 0.26 + i * 0.36 + j, 0.02, a + w / 2, 0.44, h * (1 - (a + L) / p.n) + 0.05, w + 0.01, c);
+      }
+    }
+    for (let i = 0; i < 16; i++)
+      k.box(
+        p.r(-1.2, L - 0.4),
+        0.02,
+        p.r(-0.35, 0.3),
+        p.r(0.06, 0.16),
+        p.r(0.05, 0.12),
+        p.r(0.06, 0.16),
+        stone,
+        0,
+        p.r(0, 3),
+      );
+    // Ramp, crusher, belts and sorted heaps.
+    p.beam([L - 0.35, 0.05, 1.3], [L - 0.35, 0.8, -1.2], 0.42, 0.06, '#b8a988');
+    p.digger(0.5, -0.12, Math.PI + p.r(-0.5, 0.5)).digger(-0.9, 0.2, p.r(1, 2), '#d98a2b');
+    k.box(-0.2, 0.02, 0.95, 0.5, 0.5, 0.42, '#7f8a90').hip(-0.2, 0.52, 0.95, 0.66, 0.16, 0.56, '#e8a321', 1.3);
+    const heaps: P2[] = [
+      [-1.75, 1.1],
+      [-1.5, 1.95],
+      [0.7, 1.85],
+    ];
+    heaps.forEach(([x, z], i) => {
+      p.heap(x, z, 0.42 - i * 0.05, 0.42 - i * 0.07, ['#d9d2bf', '#a8a193', '#c4b48c'][(i + v) % 3]);
+      p.belt([-0.2, 0.32, 0.95], [x * 0.93, 0.5 - i * 0.05, z * 0.97]);
+    });
+    p.block(1.6, 1.95, 0.7, 0.36, 1, WHITE, '#3f7fa8', 0.26)
+      .truck(1.55, 1.2, 1.4, '#e8a321', stone)
+      .truck(0.2, 2.15, Math.PI / 2, '#d98a2b', stone)
+      .truck(0.9, 0.7, 2.6, '#e8a321')
+      .lamp(-0.7, 1.4, 0.7)
+      .lamp(1.1, 0.4, 0.7);
+  },
+  mine(p) {
+    const { k, L, v } = p,
+      m = v % 2 ? 1 : -1,
+      brick = p.pick(['#b5382d', '#a8664a', '#8d99a0']);
+    p.ground(DIRT);
+    // Headframe: legs, winding wheels, back stays.
+    const X = m * 0.3,
+      Z = -0.5,
+      H = 1.75;
+    for (const s of [-1, 1]) {
+      p.beam([X + s * 0.17, 0.02, Z], [X + s * 0.09, H, Z], 0.05, 0.05, RED);
+      p.beam([X + s * 0.26, 0.02, Z + 0.95], [X + s * 0.09, H, Z + 0.05], 0.05, 0.05, RED);
+      const w = new T.TorusGeometry(0.17, 0.02, 6, 18);
+      w.rotateY(Math.PI / 2);
+      w.translate(X + s * 0.07, H + 0.12, Z);
+      k.add(w, '#33373b');
+    }
+    for (const y of [0.4, 0.8, 1.2]) k.box(X, y, Z, 0.32, 0.03, 0.03, RED);
+    k.box(X, H, Z, 0.36, 0.05, 0.3, '#59636a').box(X, 0.02, Z - 0.05, 0.62, 0.42, 0.6, brick);
+    p.shed(X, Z + 1.3, 0.8, 0.42, 0.55, brick, '#5d7180', true);
+    p.beam([X, 0.55, Z + 1.05], [X, H + 0.25, Z], 0.012, 0.012, '#33373b');
+    // Washery, silos over the railway, waste tips.
+    p.works(m * -1.45, -0.4, 1.0, 0.7, 0.9, '#8d99a0').stack(m * -2.05, -1.05, 0.09, 1.5);
+    p.belt([X - m * 0.2, 0.42, Z], [m * -1.0, 0.75, -0.4], '#c79a3a');
+    for (let i = 0; i < 3; i++) p.tank(m * (-1.85 + i * 0.36), 0.62, 0.16, 0.62, '#cfd6da', '#8b98a0');
+    p.flat(0, 1.02, p.n - 0.1, 0.24, '#8d8578', 1);
+    for (const s of [-0.05, 0.05]) k.box(0, 0.03, 1.02 + s, p.n - 0.1, 0.012, 0.014, '#6a6e72');
+    for (let i = 0; i < 6; i++)
+      k.box(-1.9 + i * 0.42, 0.055, 1.02, 0.36, 0.1, 0.15, p.pick(['#6d4c3a', '#59636a', '#8a5a3c'])).box(
+        -1.9 + i * 0.42,
+        0.15,
+        1.02,
+        0.3,
+        0.03,
+        0.11,
+        '#2e2b2a',
+      );
+    p.heap(m * 1.75, -1.7, 0.85, 0.95, '#6b5a4c')
+      .heap(m * 0.75, -1.95, 0.6, 0.55, '#7a6856')
+      .heap(m * 1.95, -0.65, 0.5, 0.4, '#5d4f44')
+      .belt([X + m * 0.2, 0.5, Z - 0.2], [m * 1.6, 1.05, -1.65], '#c79a3a');
+    p.block(m * 1.65, 1.95, 1.1, 0.5, 2, brick, '#5d7180').park(m * 0.35, 1.95, 1.1, 0.55, 0.7);
+    p.truck(m * -1.3, 1.8, 1.2, '#e8a321', '#3a3532')
+      .digger(m * 1.35, 0.2, 2, '#e8a321')
+      .fence(0.12, '#8b979d', [m * -0.7, 0.8]);
+    p.row(m * -L + m * 0.2, 2.2, m * -0.2 - m * 1.2, 2.3, 4);
+  },
+  dump(p) {
+    const { k, v } = p,
+      trash = ['#8a8172', '#7f8a5f', '#a39a88', '#6f6a60', '#9c8468'];
+    p.ground('#a99a7c').flat(0, 1.05, 0.5, 0.8, '#8d8578', 1);
+    for (let i = 0; i < 5; i++)
+      p.heap(p.r(-0.85, 0.85), p.r(-0.95, 0), p.r(0.42, 0.62), p.r(0.24, 0.5), trash[(i + v) % 5]);
+    // What people throw away, in every colour.
+    for (let i = 0; i < 110; i++) {
+      const c = p.pick(['#c8543f', '#3b7a9e', '#e8c640', '#f2f4f5', '#2a9d8f', '#39424a', '#7a4a9c', '#b9a27a']);
+      k.box(
+        p.r(-1.25, 1.25),
+        p.r(0.02, 0.05),
+        p.r(-1.25, 0.55),
+        p.r(0.02, 0.09),
+        p.r(0.02, 0.07),
+        p.r(0.02, 0.09),
+        c,
+        0,
+        p.r(0, 3),
+      );
+    }
+    p.digger(0.35, 0.35, p.r(2, 4)).truck(-0.5, 0.75, p.r(1, 3), '#2f7d57').truck(0.0, 1.15, Math.PI, '#2f7d57');
+    k.box(0.95, 0.02, 1.1, 0.5, 0.24, 0.3, '#eceeea').box(0.95, 0.26, 1.1, 0.56, 0.03, 0.36, '#2f7d57');
+    for (const x of [-1.15, -0.85])
+      k.cyl(x, 0.02, 1.0, 0.012, 0.012, 0.42, '#d8c24a', 6).cyl(x, 0.42, 1.0, 0.03, 0.03, 0.03, '#d8c24a', 8);
+    p.fence(0.2, '#9aa4a8', [0, 0.5]).row(-1.3, 1.35, -0.5, 1.35, 3, 0.9);
+  },
+  recycler(p) {
+    const { k, v } = p,
+      m = v % 2 ? 1 : -1;
+    p.ground('#c9cbc4');
+    p.shed(m * -0.45, -0.7, 1.7, 0.6, 1.0, '#8fb58a', '#4f7a56', true, '#33473a');
+    // Sorted bales behind concrete walls.
+    ['#3b7a9e', '#d9a53a', '#c8543f', '#8b98a0'].forEach((c, i) => {
+      const x = -1.05 + i * 0.56;
+      k.box(x - 0.28, 0.02, 0.28, 0.04, 0.24, 0.5, '#b0a999').box(x, 0.02, 0.03, 0.56, 0.24, 0.04, '#b0a999');
+      for (let j = 0; j < 7; j++)
+        k.box(x + ((j % 3) - 1) * 0.15, 0.02 + (j > 3 ? 0.11 : 0), 0.18 + (j % 2) * 0.15, 0.13, 0.1, 0.13, c);
+    });
+    p.belt([m * 1.05, 0.08, -0.9], [m * 0.35, 0.62, -0.7]).heap(m * 1.12, -1.0, 0.24, 0.24, '#8a8172');
+    p.truck(-0.6, 0.95, Math.PI / 2, '#2f7d57')
+      .truck(0.35, 1.1, -Math.PI / 2, '#2f7d57')
+      .digger(m * 0.95, -0.3, 2);
+    p.block(m * 1.1, 1.05, 0.5, 0.4, 2, WHITE, '#4f7a56').fence(0.12, '#6fa07a', [m * -0.3, 0.7]);
+    for (let i = 0; i < 4; i++) k.box(m * (-0.95 + i * 0.32), 0.86, -0.42, 0.26, 0.01, 0.3, '#23406f');
+    p.row(-1.35, -1.36, 1.35, -1.36, 7, 0.9);
+  },
+  hospital(p) {
+    const { k, v } = p,
+      m = v % 2 ? 1 : -1,
+      wall = p.pick(['#eef1f4', '#f1f6f7', '#f3ead6']),
+      trim = p.pick(['#3f7fa8', '#2a9d8f', '#5d7180']);
+    p.ground(LAWN).flat(0, 1.05, 2.9, 0.85, ASPH);
+    // Ward tower, long low wing, technical block linked by a glass bridge.
+    p.block(m * -0.45, -0.55, 1.25, 0.62, 5, wall, trim)
+      .block(m * 0.8, -0.55, 0.9, 0.5, 3, wall, trim)
+      .block(m * -0.2, 0.2, 1.9, 0.56, 2, wall, trim)
+      .block(m * -0.45, -1.15, 1.7, 0.34, 2, wall, trim);
+    k.box(m * 0.27, 0.5, -0.55, 0.24, 0.16, 0.16, GLASS, 0.4);
+    // Heliport on the roof.
+    k.cyl(m * -0.45, 1.25, -0.55, 0.3, 0.3, 0.02, '#59636a', 20)
+      .box(m * -0.45 - 0.07, 1.271, -0.55, 0.03, 0.003, 0.24, '#ffffff', 0.6)
+      .box(m * -0.45 + 0.07, 1.271, -0.55, 0.03, 0.003, 0.24, '#ffffff', 0.6)
+      .box(m * -0.45, 1.271, -0.55, 0.12, 0.003, 0.03, '#ffffff', 0.6);
+    // Emergency entrance and red crosses.
+    k.box(m * 0.42, 0.24, 0.6, 0.62, 0.035, 0.34, RED);
+    for (const x of [-0.27, 0.27]) k.box(m * 0.42 + x, 0.02, 0.73, 0.025, 0.22, 0.025, '#ffffff');
+    for (const [x, y, z] of [
+      [m * -0.6, 0.42, 0.487],
+      [m * -0.45, 1.0, -0.235],
+    ])
+      k.box(x, y, z, 0.06, 0.18, 0.012, RED, 0.7).box(x, y + 0.06, z, 0.18, 0.06, 0.012, RED, 0.7);
+    k.van(m * 0.28, 0.66, '#ffffff', RED).van(m * 0.55, 0.92, '#ffffff', RED, 0.24, 0.5);
+    p.park(m * -0.75, 1.05, 1.2, 0.8, 0.8)
+      .row(-1.38, -1.35, 1.38, -1.35, 7)
+      .row(m * 1.38, -1, m * 1.38, 0.4, 4);
+    p.lamp(0.05, 1.3).lamp(m * 1.2, 1.3);
+    k.bench(m * 1.1, 0.3).bench(m * 1.1, 0.12);
+  },
+  univ(p) {
+    const { k, v } = p,
+      old = v % 3 !== 1,
+      wall = old ? p.pick(['#f4ecd8', '#c93f33', '#e9dcc3']) : '#dfe9ea',
+      roof = old ? p.pick(['#5d7180', '#c25b40']) : '#3f7fa8';
+    p.ground(LAWN);
+    p.flat(0, 0.3, 0.22, 2.3, PAVE, 1).flat(0, 0.35, 2.2, 0.18, PAVE, 1);
+    const wing = (x: number, z: number, w: number, d: number, f: number) => {
+      k.box(x, 0.02, z, w, f * 0.26, d, wall).windows(
+        x,
+        0.02,
+        z,
+        w,
+        d,
+        f,
+        0.26,
+        Math.round(Math.max(2, w / 0.15)),
+        Math.round(Math.max(2, d / 0.15)),
+      );
+      old
+        ? k.hip(x, 0.02 + f * 0.26, z, w + 0.05, 0.17, d + 0.05, roof, 0.5)
+        : k.box(x, 0.02 + f * 0.26, z, w + 0.04, 0.03, d + 0.04, roof);
+    };
+    // Around a court open to the street.
+    wing(0, -0.95, 2.5, 0.5, 3);
+    wing(-1.05, 0, 0.45, 1.4, 2);
+    wing(1.05, 0, 0.45, 1.4, 2);
+    if (old) {
+      k.box(0, 0.02, -0.72, 0.62, 0.95, 0.2, '#fbf5e6').gable(0, 0.97, -0.72, 0.68, 0.16, 0.26, '#fbf5e6');
+      for (let i = 0; i < 5; i++) k.cyl(-0.24 + i * 0.12, 0.02, -0.57, 0.024, 0.02, 0.78, '#ffffff', 8);
+      const d = new T.SphereGeometry(0.26, 18, 8, 0, 6.2832, 0, Math.PI / 2);
+      d.translate(0, 1.16, -0.95);
+      k.cyl(0, 0.95, -0.95, 0.27, 0.27, 0.22, '#fbf5e6', 18)
+        .add(d, '#6fa79a')
+        .cyl(0, 1.4, -0.95, 0.03, 0.01, 0.16, '#c9a24c', 8);
+    } else {
+      const g = new T.CylinderGeometry(0.42, 0.3, 1.1, 7);
+      g.translate(0, 0.57, -0.75);
+      k.add(g, GLASS, 0.35).cyl(0, 1.12, -0.75, 0.44, 0.44, 0.03, '#ffffff', 7);
+    }
+    // Library, amphitheatre, fountain, sports ground at the back of the lawn.
+    k.cyl(0, 0.02, 0.35, 0.17, 0.17, 0.05, '#e4ddcc', 16).cyl(0, 0.05, 0.35, 0.14, 0.14, 0.025, '#5cb7d6', 16, 0.1);
+    for (let i = 0; i < 4; i++)
+      k.cyl(
+        0.95,
+        0.02,
+        1.12,
+        0.36 - i * 0.07,
+        0.36 - i * 0.07,
+        0.03 + (3 - i) * 0.001,
+        i % 2 ? '#e4ddcc' : '#cfc7b4',
+        18,
+      );
+    p.flat(-0.95, 1.1, 0.62, 0.5, p.pick(['#b5654a', '#4f8fb0']), 1);
+    k.box(-0.95, 0.03, 1.1, 0.01, 0.002, 0.5, '#ffffff');
+    for (const s of [-1, 1]) k.box(-0.95 + s * 0.28, 0.02, 1.1, 0.014, 0.24, 0.014, '#59636a');
+    for (const x of [-0.55, 0.55]) for (const z of [-0.35, 0.1, 0.72]) k.tree(x, z, p.r(1, 1.5));
+    k.bench(-0.22, 0.6).bench(0.22, 0.6).bench(-0.22, 0.05).bench(0.22, 0.05);
+    p.row(-1.4, 1.42, -0.2, 1.42, 4).row(0.2, 1.42, 1.4, 1.42, 4);
+  },
+  stadium(p) {
+    const { k, v } = p,
+      seat = p.pick(['#d8433b', '#3b7a9e', '#e0a93a', '#2f7d57', '#7a4a9c']);
+    p.ground(PAVE);
+    p.flat(0, -0.1, 1.9, 1.15, '#5fae4e', 1);
+    for (let i = 0; i < 8; i += 2) p.flat(-0.83 + i * 0.237, -0.1, 0.237, 1.15, '#6cbb58', 2);
+    const line = (x: number, z: number, w: number, d: number) => k.box(x, 0.03, z - 0.1, w, 0.002, d, '#ffffff');
+    line(0, 0, 0.012, 1.05);
+    for (const s of [-1, 1]) {
+      line(0, s * 0.52, 1.76, 0.012);
+      line(s * 0.88, 0, 0.012, 1.05);
+      line(s * 0.7, 0, 0.012, 0.5);
+      line(s * 0.79, 0.25, 0.18, 0.012);
+      line(s * 0.79, -0.25, 0.18, 0.012);
+      k.box(s * 0.9, 0.03, -0.1, 0.012, 0.08, 0.2, '#ffffff');
+    }
+    k.cyl(0, 0.029, -0.1, 0.13, 0.13, 0.002, '#ffffff', 20).cyl(0, 0.0295, -0.1, 0.118, 0.118, 0.003, '#63b252', 20);
+    // Stands on an oval, in tiers; a roof on the long sides, or all around.
+    const m = 40;
+    for (let i = 0; i < m; i++) {
+      const a = (i / m) * Math.PI * 2,
+        c = Math.cos(a),
+        s = Math.sin(a),
+        long = Math.abs(s) > 0.62;
+      for (let t = 0; t < 4; t++) {
+        const rx = 1.16 + t * 0.15,
+          rz = 0.76 + t * 0.15,
+          w = 0.09 + Math.hypot(rx * s, rz * c) * ((Math.PI * 2) / m);
+        k.box(
+          c * rx,
+          0.02,
+          -0.1 + s * rz,
+          w,
+          0.1 + t * 0.13,
+          0.17,
+          (i + t) % 9 === 0 ? '#f3f4f2' : seat,
+          0,
+          Math.atan2(c * rz, s * rx),
+        );
+      }
+      const rx = 1.76,
+        rz = 1.36,
+        ry = Math.atan2(c * rz, s * rx),
+        w = 0.05 + Math.hypot(rx * s, rz * c) * ((Math.PI * 2) / m);
+      k.box(c * rx, 0.02, -0.1 + s * rz, w, 0.62, 0.05, '#eef1f2', 0, ry);
+      if (long || v % 2)
+        k.box(c * 1.55, 0.72, -0.1 + s * 1.15, w, 0.025, 0.5, '#ffffff', 0, ry).box(
+          c * rx,
+          0.62,
+          -0.1 + s * rz,
+          0.03,
+          0.12,
+          0.03,
+          '#8b979d',
+        );
+    }
+    for (const x of [-1, 1])
+      for (const z of [-1, 1])
+        k.cyl(x * 1.72, 0.02, z * 1.5 - 0.1, 0.03, 0.02, 1.4, '#c9d0d2', 6)
+          .box(x * 1.7, 1.4, z * 1.47 - 0.1, 0.3, 0.2, 0.04, '#59636a', 0, x * z * -0.7)
+          .box(x * 1.68, 1.42, z * 1.44 - 0.1, 0.26, 0.16, 0.03, '#fffbe0', 1, x * z * -0.7);
+    k.box(0, 0.62, -1.42, 0.5, 0.26, 0.04, '#26323d').box(0, 0.64, -1.395, 0.44, 0.21, 0.01, '#7fd4ff', 0.9);
+    p.park(-1.1, 1.72, 1.4, 0.42).park(1.1, 1.72, 1.4, 0.42);
+  },
+  prison(p) {
+    const { k, L } = p;
+    p.ground('#aaa79c').fence(0.36, '#c9c4b6', [0, 0.36], true, 0.14);
+    for (const x of [-1, 1])
+      for (const z of [-1, 1])
+        k.box(x * (L - 0.14), 0.02, z * (L - 0.14), 0.18, 0.66, 0.18, '#b8b2a2')
+          .box(x * (L - 0.14), 0.68, z * (L - 0.14), 0.23, 0.11, 0.23, '#ffe6a0', 0.9)
+          .hip(x * (L - 0.14), 0.79, z * (L - 0.14), 0.28, 0.09, 0.28, '#5b6770', 0.2);
+    // Wings around a central hub, exercise yard, gatehouse.
+    k.cyl(0, 0.02, -0.35, 0.3, 0.3, 0.72, '#b0a999', 10).cyl(0, 0.74, -0.35, 0.32, 0.1, 0.14, '#6c757b', 10);
+    for (const a of p.v % 2 ? [0.6, 2.2, 4.08, 5.68] : [Math.PI / 2, -Math.PI / 2, Math.PI])
+      p.put(
+        0,
+        -0.35,
+        a,
+        () =>
+          k
+            .box(0, 0.02, 0.6, 0.36, 0.55, 0.78, '#b0a999')
+            .windows(0, 0.05, 0.6, 0.36, 0.78, 2, 0.25, 3, 8, '#39434c', 0.35)
+            .box(0, 0.57, 0.6, 0.4, 0.03, 0.82, '#6c757b'),
+        0.85,
+      );
+    p.block(0, 1.1, 0.6, 0.3, 2, '#c9c4b6', '#6c757b');
+    p.flat(0.75, 0.75, 0.6, 0.4, '#b5654a', 1).flat(-0.75, 0.75, 0.6, 0.4, '#8f9a6a', 1);
+    for (const s of [-1, 1]) k.box(0.75 + s * 0.27, 0.02, 0.75, 0.014, 0.22, 0.014, '#59636a');
+    p.lamp(0.4, 0.4, 0.7).lamp(-0.4, 0.4, 0.7);
+  },
+  coal(p) {
+    const { k, L } = p,
+      brick = p.pick(['#8d99a0', '#a8664a', '#9aa39a']);
+    p.ground('#a9a498');
+    const cool = (x: number, z: number) => {
+      const t = new T.LatheGeometry(
+        [
+          [0.5, 0],
+          [0.41, 0.42],
+          [0.33, 0.95],
+          [0.33, 1.3],
+          [0.37, 1.6],
+        ].map(([a, b]) => new T.Vector2(a, b)),
+        20,
+      );
+      t.translate(x, 0.02, z);
+      k.add(t, '#dcd8cd').cyl(x, 1.45, z, 0.33, 0.33, 0.01, '#8c8c88', 18);
+      for (let i = 0; i < 14; i++)
+        k.box(x + Math.sin(i * 0.449) * 0.5, 0.02, z + Math.cos(i * 0.449) * 0.5, 0.03, 0.1, 0.03, '#76828a');
+    };
+    cool(1.3, -1.3);
+    cool(1.3, -0.15);
+    p.works(-0.75, 0.15, 1.5, 0.6, 1.0, brick);
+    k.box(-0.55, 0.02, -0.75, 0.9, 1.05, 0.7, '#76828a')
+      .windows(-0.55, 0.1, -0.75, 0.9, 0.7, 3, 0.3, 5, 4, '#ffd083', 0.3)
+      .box(-0.55, 1.07, -0.75, 0.6, 0.2, 0.4, '#5f6a72');
+    p.stack(0.3, -1.3, 0.13, 2.15).beam([-0.1, 0.75, -0.95], [0.3, 0.75, -1.3], 0.14, 0.14, '#8b98a0');
+    p.heap(-1.5, 1.35, 0.42, 0.32, '#2e2b2a')
+      .heap(-0.8, 1.45, 0.36, 0.26, '#35312f')
+      .belt([-1.35, 0.25, 1.2], [-0.75, 0.95, -0.5]);
+    // Transformer yard.
+    p.flat(1.1, 1.2, 1.3, 0.9, '#c9c4b6', 1);
+    for (let i = 0; i < 3; i++) {
+      const x = 0.7 + i * 0.4;
+      k.box(x, 0.02, 1.0, 0.2, 0.16, 0.16, '#7f8a90').cyl(x, 0.18, 1.0, 0.018, 0.012, 0.1, '#e4ddcc', 6);
+      k.box(x, 0.02, 1.4, 0.025, 0.6, 0.025, '#8b979d').box(x, 0.56, 1.4, 0.34, 0.02, 0.02, '#8b979d');
+    }
+    p.digger(-1.35, 0.85, 2.5).truck(-0.15, 1.6, 1.57, '#e8a321', '#2e2b2a').fence(0.13, '#8b979d', [-0.15, 0.6]);
+    p.row(-L + 0.25, -L + 0.2, -0.2, -L + 0.2, 6);
+  },
+  gasplant(p) {
+    const { k } = p;
+    p.ground('#bdbcb2');
+    for (const z of [-0.95, -0.25]) {
+      k.box(-0.35, 0.02, z, 1.2, 0.36, 0.42, WHITE)
+        .box(-0.35, 0.38, z, 1.24, 0.03, 0.46, '#3f7fa8')
+        .box(0.42, 0.02, z, 0.34, 0.6, 0.36, STEEL);
+      p.stack(0.45, z, 0.1, 1.35).beam([-0.95, 0.12, z], [-1.3, 0.12, z], 0.07, 0.07, '#d8c24a');
+    }
+    p.tank(1.08, -0.9, 0.26, 0.42).tank(1.08, -0.25, 0.26, 0.42);
+    p.beam([-1.3, 0.12, -1.1], [-1.3, 0.12, 1.2], 0.06, 0.06, '#d8c24a');
+    p.block(-0.75, 0.95, 0.9, 0.42, 2, WHITE, '#3f7fa8').park(0.6, 0.95, 0.9, 0.5);
+    for (let i = 0; i < 3; i++)
+      k.box(-0.5 + i * 0.36, 0.02, 0.35, 0.2, 0.15, 0.16, '#7f8a90').cyl(
+        -0.5 + i * 0.36,
+        0.17,
+        0.35,
+        0.018,
+        0.012,
+        0.1,
+        '#e4ddcc',
+        6,
+      );
+    p.fence(0.13, '#8b979d', [0, 0.5]).row(-1.35, -1.36, 1.35, -1.36, 6);
+  },
+  solar(p) {
+    const { k, L, v } = p;
+    p.ground('#9dbb74');
+    const rows = 7,
+      cut = v % 3;
+    for (let j = 0; j < rows; j++) {
+      const z = -L + 0.4 + j * 0.46;
+      for (let i = 0; i < 6; i++) {
+        const x = -L + 0.42 + i * 0.6;
+        // A corner left to the sheep, or to the workshop.
+        if ((cut === 1 && i > 3 && j > 4) || (cut === 2 && i < 2 && j > 4) || (j === rows - 1 && i === 2)) continue;
+        const g = new T.BoxGeometry(0.56, 0.014, 0.3);
+        g.rotateX(0.5);
+        g.translate(x + 0.08, 0.14, z);
+        k.add(g, i % 2 ? '#23406f' : '#264a80').box(x + 0.08, 0.02, z - 0.06, 0.02, 0.13, 0.02, STEEL);
+      }
+    }
+    k.box(0.1, 0.02, L - 0.4, 0.3, 0.2, 0.2, WHITE).box(0.1, 0.22, L - 0.4, 0.34, 0.02, 0.24, '#59636a');
+    if (cut)
+      for (let i = 0; i < 6; i++)
+        p.put((cut === 1 ? 1 : -1) * p.r(0.9, 1.7), p.r(0.9, 1.6), p.r(0, 6), () =>
+          k.box(0, 0.045, 0, 0.05, 0.045, 0.08, '#f4efe6').box(0, 0.06, 0.05, 0.03, 0.03, 0.03, '#3a3430'),
+        );
+    p.fence(0.1, '#8b979d', [0.1, 0.4]);
+  },
+  fusion(p) {
+    const { k } = p;
+    p.ground('#d5dbdc').flat(0, 0.1, 3.4, 3.2, '#c3cace');
+    const ring = (r: number, t: number, y: number, c: string, g = 0) => {
+      const o = new T.TorusGeometry(r, t, 12, 36);
+      o.rotateX(Math.PI / 2);
+      o.translate(-0.3, y, -0.45);
+      k.add(o, c, g);
+    };
+    ring(0.92, 0.26, 0.34, '#e9f3f4');
+    ring(0.92, 0.07, 0.62, '#5ce0ff', 1);
+    ring(1.24, 0.03, 0.2, '#59636a');
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI) / 6;
+      k.box(
+        -0.3 + Math.sin(a) * 0.92,
+        0.02,
+        -0.45 + Math.cos(a) * 0.92,
+        0.1,
+        0.72,
+        0.62,
+        i % 2 ? '#7aa8c4' : '#6b9ab8',
+        0,
+        a + Math.PI / 2,
+      );
+    }
+    k.cyl(-0.3, 0.02, -0.45, 0.34, 0.22, 1.35, '#ffffff', 18)
+      .cyl(-0.3, 1.37, -0.45, 0.17, 0.17, 0.07, '#5ce0ff', 18, 1)
+      .cyl(-0.3, 1.44, -0.45, 0.19, 0.05, 0.12, '#ffffff', 18);
+    p.block(1.35, 0.6, 0.8, 1.6, 3, WHITE, '#3f7fa8').block(-0.9, 1.35, 1.7, 0.5, 2, WHITE, '#3f7fa8');
+    for (let i = 0; i < 4; i++) p.tank(1.65 - i * 0.36, -1.55, 0.15, 0.5, '#ffffff', '#5ce0ff');
+    p.beam([0.5, 0.3, -0.9], [1.35, 0.3, -1.5], 0.08, 0.08, '#5ce0ff')
+      .park(0.55, 1.6, 1.0, 0.45)
+      .row(-1.85, -1.85, -1.85, 1.6, 7)
+      .fence(0.12, '#9aa4a8', [0.5, 0.6], false, 0.06);
+  },
+  hydro(p) {
+    const { k } = p;
+    p.ground('#b0b8a8');
+    // Forebay, penstocks, powerhouse, tailrace.
+    p.flat(0, -1.1, 2.8, 0.6, '#4f9fc0', 2, 0.08);
+    k.box(0, 0.02, -0.72, 2.86, 0.62, 0.18, '#c9c4b6');
+    for (let i = 0; i < 6; i++) k.box(-1.2 + i * 0.48, 0.02, -0.6, 0.1, 0.5, 0.16, '#b0a999');
+    k.box(0, 0.64, -0.72, 2.9, 0.03, 0.24, '#8b979d');
+    for (const x of [-0.75, 0, 0.75]) {
+      p.beam([x, 0.52, -0.6], [x, 0.12, 0.05], 0.16, 0.16, '#7f8a90');
+      k.box(x, 0.026, 0.95, 0.26, 0.012, 0.86, '#6fc0dc', 0.12).box(x, 0.02, 0.56, 0.3, 0.12, 0.05, '#59636a');
+    }
+    k.box(0, 0.02, 0.28, 2.3, 0.5, 0.5, '#f3ead6')
+      .windows(0, 0.05, 0.28, 2.3, 0.5, 1, 0.44, 14, 3, '#5e97ac', 0.62)
+      .box(0, 0.52, 0.28, 2.38, 0.05, 0.58, '#3f7fa8');
+    k.box(1.2, 0.02, 1.05, 0.24, 0.18, 0.2, '#7f8a90')
+      .box(1.2, 0.02, 1.28, 0.02, 0.6, 0.02, STEEL)
+      .box(1.2, 0.58, 1.28, 0.34, 0.02, 0.02, STEEL);
+    p.car(-1.2, 1.15, 0).row(-1.36, 1.3, -1.36, 0.6, 3);
+  },
+  port(p) {
+    const { k, L } = p;
+    p.ground('#c3bfb2');
+    // Container yard: colourful, never twice the same stacks.
+    for (let a = 0; a < 4; a++)
+      for (let b = 0; b < 6; b++) {
+        const h = Math.floor(p.r(0, 3.8));
+        for (let y = 0; y < h; y++)
+          k.box(
+            -1.6 + a * 0.44,
+            0.02 + y * 0.145,
+            -1.7 + b * 0.19 + (b > 2 ? 0.16 : 0),
+            0.4,
+            0.14,
+            0.16,
+            p.pick(['#c8543f', '#3b7a9e', '#d9a53a', '#5d8a56', '#7a4a9c', '#eceeea', '#e2683c']),
+          );
+      }
+    // Gantry cranes on rails along the quay.
+    const crane = (z: number, c: string) => {
+      for (const x of [0.75, 1.35]) for (const s of [-1, 1]) k.box(x, 0.02, z + s * 0.2, 0.05, 1.25, 0.05, c);
+      k.box(1.05, 1.24, z, 0.7, 0.08, 0.46, c)
+        .box(1.2, 1.32, z, 1.5, 0.06, 0.1, c)
+        .box(0.95, 1.36, z, 0.22, 0.16, 0.2, WHITE);
+      p.beam([1.0, 1.7, z], [1.9, 1.38, z], 0.02, 0.02, '#59636a').beam(
+        [1.0, 1.7, z],
+        [0.5, 1.38, z],
+        0.02,
+        0.02,
+        '#59636a',
+      );
+      k.box(1.0, 1.36, z, 0.05, 0.36, 0.05, c)
+        .box(1.65, 0.75, z, 0.008, 0.6, 0.008, '#333')
+        .box(1.65, 0.62, z, 0.16, 0.13, 0.36, '#3b7a9e');
+    };
+    crane(-1.15, RED);
+    crane(0.05, p.pick(['#3b7a9e', '#e0a93a', RED]));
+    for (const x of [0.75, 1.35]) k.box(x, 0.022, -0.3, 0.03, 0.01, 3.2, '#6a6e72');
+    p.shed(-1.05, 0.55, 1.5, 0.42, 0.75, '#e9e4d8', '#4a7f9c', true).shed(
+      -1.05,
+      1.45,
+      1.5,
+      0.36,
+      0.6,
+      '#c93f33',
+      '#5d7180',
+      true,
+    );
+    p.block(0.55, 1.5, 0.7, 0.42, 3, WHITE, '#3f7fa8');
+    k.cyl(1.7, 0.02, 1.7, 0.09, 0.055, 0.85, '#ffffff', 12)
+      .cyl(1.7, 0.5, 1.7, 0.072, 0.068, 0.13, RED, 12)
+      .cyl(1.7, 0.87, 1.7, 0.055, 0.055, 0.09, '#fff0b0', 8, 1);
+    for (let i = 0; i < 8; i++) k.cyl(L - 0.1, 0.02, -1.8 + i * 0.48, 0.03, 0.035, 0.06, '#33373b', 8);
+    p.truck(0.25, -0.8, 0.1, '#3b7a9e').truck(0.25, 0.2, 3.1, '#c8543f').truck(-0.1, 1.2, 1.4, '#d9a53a');
+    for (let i = 0; i < 5; i++) k.box(1.0 + (i % 3) * 0.17, 0.02, 0.8 + (i % 2) * 0.17, 0.14, 0.11, 0.14, '#a9835a');
+  },
+  airport(p) {
+    const { k, L } = p;
+    p.ground('#a8bd78').runway(-1.9, 4.8, 0.62);
+    p.flat(0, -1.2, 4.2, 0.2, '#6a6e72')
+      .flat(-1.7, -1.45, 0.2, 0.5, '#6a6e72')
+      .flat(1.7, -1.45, 0.2, 0.5, '#6a6e72')
+      .flat(0.1, -0.1, 4.4, 1.9, '#b7bab8');
+    k.box(-0.3, 0.02, 1.15, 2.6, 0.36, 0.6, WHITE)
+      .windows(-0.3, 0.05, 1.15, 2.6, 0.6, 1, 0.32, 18, 4, GLASS, 0.86)
+      .box(-0.3, 0.38, 1.15, 2.74, 0.05, 0.76, '#3f7fa8')
+      .box(-0.3, 0.43, 1.15, 1.6, 0.08, 0.36, '#dfe6e9');
+    for (const x of [-1.15, -0.1, 0.9]) {
+      k.box(x + 0.24, 0.13, 0.66, 0.07, 0.08, 0.44, '#c9d0d2').box(x + 0.24, 0.02, 0.5, 0.05, 0.12, 0.05, STEEL);
+      if (p.r() < 0.85) p.plane(x, 0.25, Math.PI, 0.95);
+    }
+    p.plane(-1.9, -0.6, 2.2, 0.6).plane(-1.9, 0, 1.9, 0.6);
+    p.tower(1.35, 0.95, 1.2)
+      .shed(1.95, -0.1, 0.8, 0.36, 0.75, '#c3cace', STEEL)
+      .shed(1.95, 0.85, 0.7, 0.32, 0.6, '#c3cace', STEEL);
+    p.park(-1.2, 2.05, 1.9, 0.75, 0.75).park(0.9, 2.05, 1.7, 0.75, 0.6).flat(-0.12, 2, 0.24, 0.95, ASPH, 1);
+    k.van(0.6, 0.35, '#e0a93a', '#39424a')
+      .cyl(-L + 0.3, 0.02, 0.8, 0.012, 0.012, 0.4, '#8b979d', 5)
+      .box(-L + 0.4, 0.38, 0.8, 0.2, 0.05, 0.05, '#e2683c');
+    p.row(-2.35, 1.2, -2.35, 2.35, 5).row(2.3, 1.5, 2.3, 2.35, 4);
+  },
+  intl(p) {
+    const { k, L } = p;
+    p.ground(LAWN).runway(-2.85, 6.8, 0.72);
+    p.flat(0, -2.1, 6.2, 0.24, '#6a6e72').flat(0, -0.45, 6.2, 2.7, '#b7bab8');
+    for (const x of [-2.8, 0, 2.8]) p.flat(x, -2.35, 0.24, 0.6, '#6a6e72');
+    // Terminal shaped like a wing, two piers full of jets.
+    for (let i = 0; i < 11; i++) {
+      const u = (i - 5) / 5,
+        x = u * 2.2 - 0.3,
+        h = 0.42 + (1 - u * u) * 0.26;
+      k.box(x, 0.02, 1.35 + u * u * 0.22, 0.46, h, 0.8, WHITE)
+        .box(x, 0.06, 1.76 + u * u * 0.22, 0.42, h - 0.08, 0.012, GLASS, 0.5)
+        .box(x, 0.02 + h, 1.35 + u * u * 0.22, 0.47, 0.04, 0.95, i % 2 ? '#ffffff' : '#dfe6e9');
+    }
+    for (const x of [-1.6, 1.0]) {
+      k.box(x, 0.1, 0.1, 0.26, 0.24, 1.8, WHITE)
+        .windows(x, 0.1, 0.1, 0.26, 1.8, 1, 0.24, 2, 14, GLASS, 0.86)
+        .box(x, 0.34, 0.1, 0.32, 0.03, 1.86, '#3f7fa8');
+      for (const s of [-1, 1])
+        for (const z of [-0.45, 0.45]) {
+          k.box(x + s * 0.22, 0.13, z + 0.22, 0.22, 0.07, 0.07, '#c9d0d2');
+          if (p.r() < 0.88) p.plane(x + s * 0.72, z, s * (Math.PI / 2) + Math.PI, 1);
+        }
+    }
+    p.tower(2.45, 0.9, 1.7);
+    for (const z of [-0.9, 0.05]) p.shed(2.85, z, 0.95, 0.46, 0.8, '#c3cace', STEEL);
+    p.plane(-2.9, -0.9, 2, 0.6).plane(-2.9, -0.1, 1.7, 0.6);
+    p.block(-2.6, 2.4, 1.2, 0.9, 5, '#c9cbc4', '#59636a', 0.17).block(2.5, 2.4, 0.9, 0.7, 7, '#dfe9ea', '#23406f');
+    p.park(-0.75, 2.7, 2.1, 1.1, 0.75).park(1.2, 2.7, 1.3, 1.1, 0.75);
+    for (let i = 0; i < 4; i++) p.tank(-3.1, 0.7 + i * 0.32, 0.13, 0.28);
+    p.row(-L + 0.15, 3.35, -2.1, 3.35, 5)
+      .row(2.1, 3.35, L - 0.15, 3.35, 5)
+      .lamp(0.4, 3.2)
+      .lamp(-1.9, 2.1);
+  },
+  airbase(p) {
+    const { k, L } = p;
+    p.ground('#9aa67c').runway(-1.9, 4.8, 0.55);
+    p.flat(0, -1.25, 4.2, 0.22, '#6a6e72')
+      .flat(0, 1.95, 4.6, 0.85, '#8d9296')
+      .flat(-1.9, 0.3, 0.24, 3, '#6a6e72')
+      .flat(1.9, 0.3, 0.24, 3, '#6a6e72');
+    // Hardened shelters covered with earth.
+    for (let i = 0; i < 4; i++) {
+      const x = -1.35 + i * 0.72,
+        g = new T.CylinderGeometry(0.3, 0.3, 0.66, 14, 1, false, 0, Math.PI);
+      g.rotateZ(Math.PI / 2);
+      g.rotateY(Math.PI / 2);
+      g.translate(x, 0.02, -0.6);
+      k.add(g, '#7d8763').box(x, 0.02, -0.262, 0.42, 0.22, 0.012, '#39424a');
+    }
+    p.shed(-1.1, 0.75, 1.0, 0.42, 0.8, '#7d8763', '#5f6a4c').shed(0.15, 0.75, 1.0, 0.42, 0.8, '#7d8763', '#5f6a4c');
+    p.tower(1.3, 0.75, 0.95, '#c9c4b6').block(1.95 - 0.7, 0.15, 0.6, 0.36, 2, '#c9c4b6', '#5f6a4c');
+    // Radar dome and fuel.
+    const d = new T.IcosahedronGeometry(0.24, 2);
+    d.translate(-L + 0.4, 0.52, -0.55);
+    k.box(-L + 0.4, 0.02, -0.55, 0.3, 0.3, 0.3, '#c9c4b6').add(d, '#ffffff');
+    for (let i = 0; i < 3; i++) p.tank(L - 0.3, -0.7 + i * 0.34, 0.14, 0.24, '#7d8763', '#5f6a4c');
+    p.fence(0.16, '#8b979d', [0, 0.6]).lamp(-0.5, 1.45, 0.6).lamp(0.75, 1.45, 0.6);
+  },
+  barracks(p) {
+    const { k, v } = p,
+      wall = p.pick(['#c9c4b6', '#a8664a', '#b8b48f']),
+      roof = p.pick(['#5f6a4c', '#5d7180']);
+    p.ground('#b0ab8c').flat(0, 0.95, 2.7, 0.95, '#a39d86', 1);
+    for (let i = 0; i < 3; i++) p.shed(-0.95 + i * 0.72, -0.8, 0.56, 0.3, 1.05, wall, roof, false, '#4a4f3c');
+    k.box(-0.4, 0.02, 0.12, 1.4, 0.44, 0.4, wall)
+      .windows(-0.4, 0.04, 0.12, 1.4, 0.4, 2, 0.21, 9, 3)
+      .hip(-0.4, 0.46, 0.12, 1.48, 0.16, 0.48, roof, 0.5);
+    // Assault course, watchtower, flag.
+    for (let i = 0; i < 4; i++) k.box(1.15, 0.02, -1.1 + i * 0.3, 0.34, 0.06 + (i % 3) * 0.07, 0.03, '#8a5f3c');
+    k.box(1.2, 0.02, 0.2, 0.05, 0.72, 0.05, '#7c5a3a')
+      .box(1.2, 0.74, 0.2, 0.26, 0.16, 0.26, '#8a5f3c')
+      .hip(1.2, 0.9, 0.2, 0.34, 0.1, 0.34, roof, 0.1);
+    if (v % 2)
+      for (let i = 0; i < 5; i++)
+        k.gable(0.62 + (i % 2) * 0.2, 0.02, 0.05 + (i >> 1) * 0.17, 0.15, 0.1, 0.13, '#6b7552');
+    p.fence(0.2, '#8b8a76', [0.5, 0.5]).lamp(-1.3, 0.4, 0.55);
+  },
+  arms(p) {
+    const { k, v } = p,
+      m = v % 2 ? 1 : -1;
+    p.ground('#b3b0a4').flat(0, 0.95, 2.8, 0.95, '#8d9296', 1);
+    p.works(m * -0.3, -0.45, 1.9, 0.62, 1.4, p.pick(['#8d99a0', '#9c5a48', '#7f8a78']), '#56636d');
+    for (let i = 0; i < 3; i++)
+      k.box(m * -0.3 - 0.6 + i * 0.6, 0.02, 0.256, 0.42, 0.42, 0.012, '#e0a93a').box(
+        m * -0.3 - 0.6 + i * 0.6,
+        0.02,
+        0.263,
+        0.36,
+        0.36,
+        0.01,
+        '#33373b',
+      );
+    p.stack(m * 0.95, -1.15, 0.1, 1.5)
+      .stack(m * 1.25, -1.15, 0.1, 1.3)
+      .block(m * 1.08, -0.3, 0.55, 0.7, 2, '#c9c4b6', '#5f6a4c');
+    // Travelling crane carrying a turret.
+    for (const x of [-0.95, 0.35]) k.box(m * x, 0.02, 0.42, 0.05, 0.72, 0.05, '#e0a93a');
+    k.box(m * -0.3, 0.72, 0.42, 1.4, 0.07, 0.09, '#e0a93a')
+      .box(m * -0.05, 0.5, 0.42, 0.01, 0.22, 0.01, '#333')
+      .box(m * -0.05, 0.42, 0.42, 0.17, 0.075, 0.2, '#7d8763');
+    p.fence(0.2, '#8b8a76', [m * 0.6, 0.8]).lamp(m * 1.3, 0.45, 0.6);
+  },
+  navy(p) {
+    const { k } = p;
+    p.ground('#b7b5aa');
+    // Dry dock with a hull under repair.
+    p.flat(0.75, -0.35, 1.1, 2.9, '#6a7a80', 1);
+    for (const s of [-1, 1]) k.box(0.75 + s * 0.6, 0.02, -0.35, 0.1, 0.2, 2.9, '#c9c4b6');
+    p.put(0.75, -0.4, 0, () => {
+      k.box(0, 0.08, 0, 0.5, 0.2, 1.8, '#75848f')
+        .box(0, 0.08, 0, 0.44, 0.06, 1.78, '#a8432f')
+        .box(0, 0.28, -0.1, 0.34, 0.2, 0.7, '#a9b5bd')
+        .box(0, 0.48, 0, 0.22, 0.14, 0.26, '#dbe2e6')
+        .box(0, 0.62, -0.05, 0.03, 0.4, 0.03, '#5d6970')
+        .box(0, 0.28, 0.55, 0.16, 0.09, 0.18, '#5d6970')
+        .box(0, 0.32, 0.72, 0.03, 0.03, 0.26, '#3f4a51');
+      const g = new T.ConeGeometry(0.36, 0.5, 4);
+      g.rotateY(Math.PI / 4);
+      g.rotateX(Math.PI / 2);
+      g.scale(1, 0.4, 1);
+      g.translate(0, 0.18, 1.13);
+      k.add(g, '#75848f');
+    });
+    for (const s of [-1, 1]) for (const z of [-1.0, -0.5]) k.box(0.75 + s * 0.72, 0.02, z, 0.05, 1.05, 0.05, '#e0a93a');
+    k.box(0.75, 1.05, -0.75, 1.6, 0.08, 0.6, '#e0a93a').box(0.75, 0.75, -0.75, 0.01, 0.3, 0.01, '#333');
+    p.shed(-1.05, -1.2, 1.5, 0.5, 0.95, '#8d99a0', '#5d7180', true).block(
+      -1.15,
+      0.1,
+      1.2,
+      0.55,
+      3,
+      '#f4ecd8',
+      '#5d7180',
+    );
+    for (let i = 0; i < 4; i++) p.tank(-1.6 + i * 0.36, 0.85, 0.14, 0.3, '#8b98a0', '#e0a93a');
+    k.cyl(-1.65, 0.02, 1.6, 0.03, 0.02, 0.9, '#ffffff', 6).box(-1.65, 0.62, 1.6, 0.4, 0.02, 0.02, '#ffffff');
+    p.fence(0.18, '#8b979d', [-0.4, 0.6]).lamp(0, 1.4, 0.6).park(-0.9, 1.55, 0.8, 0.45);
+  },
+  lumber(p) {
+    const { k, v } = p,
+      m = v % 2 ? 1 : -1;
+    p.ground('#b89a72');
+    p.shed(m * -0.6, -0.75, 1.3, 0.4, 0.75, '#8a5f3c', '#5f6a4c', true, '#2c2520').shed(
+      m * -0.85,
+      0.15,
+      0.8,
+      0.3,
+      0.5,
+      '#a9835a',
+      '#c06a3f',
+      true,
+    );
+    const logs = (x: number, z: number, m2: number, ry: number, c: string) =>
+      p.put(x, z, ry, () => {
+        for (let r = 0, y = 0.02; r < m2; r++, y += 0.075)
+          for (let i = 0; i < m2 - r + 2; i++) {
+            const g = new T.CylinderGeometry(0.042, 0.042, 0.66, 7);
+            g.rotateX(Math.PI / 2);
+            g.translate((i - (m2 - r + 1) / 2) * 0.086, y + 0.042, 0);
+            k.add(g, i % 3 ? c : '#9b7448');
+          }
+      });
+    logs(m * 0.55, -0.95, 4, 0, '#8a6240');
+    logs(m * 1.1, -0.95, 3, 0, '#a57a4e');
+    logs(m * 0.95, 0.05, 4, 0.2, '#7c5634');
+    for (let i = 0; i < 6; i++)
+      k.box(m * (-0.1 + (i % 3) * 0.24), 0.02, 0.35 + (i > 2 ? 0.42 : 0), 0.19, 0.06 + (i % 3) * 0.05, 0.36, '#d9b679');
+    p.truck(m * -0.7, 0.95, Math.PI / 2, '#c8543f', '#8a6240')
+      .truck(m * 0.75, 1.1, -1.2, '#3b7a9e', '#8a6240')
+      .digger(m * 0.25, -0.35, 1.2);
+    // The young forest that will be cut in thirty years.
+    for (let i = 0; i < 10; i++) k.cyl(-1.32 + i * 0.29, 0.02, -1.35, 0.05, 0.002, 0.16 + (i % 3) * 0.04, '#4f8a4a', 6);
+    p.heap(m * -1.25, 0.75, 0.2, 0.2, '#d9b679').row(m * 1.38, 0.5, m * 1.38, 1.38, 3);
+  },
+  depot(p) {
+    const { k, v } = p;
+    p.ground('#c9cbc4').flat(0, 0.62, 1.9, 0.66, ASPH, 1);
+    k.box(0, 0.02, -0.38, 1.76, 0.5, 1.1, p.pick(['#8d99a0', '#d9d4c6', '#6b8aa0'])).box(
+      0,
+      0.52,
+      -0.38,
+      1.82,
+      0.05,
+      1.16,
+      '#56636d',
+    );
+    for (let i = 0; i < 5; i++) {
+      k.box(-0.68 + i * 0.34, 0.06, 0.176, 0.22, 0.24, 0.012, '#e0a93a').box(
+        -0.68 + i * 0.34,
+        0.02,
+        0.21,
+        0.24,
+        0.05,
+        0.07,
+        '#39424a',
+      );
+      if (p.r() < 0.6) p.truck(-0.68 + i * 0.34, 0.5, 0, undefined);
+    }
+    for (let i = 0; i < 4; i++)
+      k.box(-0.6 + i * 0.4, 0.57, -0.4, 0.2, 0.03, 0.7, v % 2 ? '#23406f' : '#9fd0e0', v % 2 ? 0 : 0.3);
+    p.lamp(-0.9, 0.9).lamp(0.9, 0.9);
+  },
+  market(p) {
+    const { k } = p,
+      c = p.pick(['#4a7f9c', '#5f8f7e', '#a8432f']);
+    p.ground('#d9d4c6');
+    // Iron and glass hall.
+    k.box(0, 0.02, -0.4, 1.7, 0.12, 0.9, '#c93f33');
+    for (let i = 0; i < 9; i++)
+      for (const z of [-0.84, 0.04]) k.box(-0.84 + i * 0.21, 0.14, z, 0.03, 0.36, 0.03, '#33473a');
+    k.box(0, 0.14, -0.4, 1.62, 0.36, 0.82, GLASS, 0.3);
+    p.k.gable(0, 0.5, -0.4, 1.02, 0.24, 1.8, c, true).gable(0, 0.66, -0.4, 0.4, 0.16, 1.5, '#dfe9ea', true);
+    // Stalls and their crates.
+    for (let i = 0; i < 8; i++) {
+      const x = -0.72 + (i % 4) * 0.48,
+        z = 0.38 + (i >> 2) * 0.36;
+      k.box(x, 0.02, z, 0.28, 0.08, 0.13, '#a9835a').box(
+        x,
+        0.24,
+        z,
+        0.34,
+        0.02,
+        0.22,
+        p.pick(['#d8433b', '#2f7d57', '#e0a93a', '#3b7a9e', '#f3f4f2']),
+      );
+      for (const s of [-1, 1]) k.box(x + s * 0.15, 0.02, z + 0.09, 0.012, 0.22, 0.012, '#59636a');
+      for (let j = 0; j < 4; j++)
+        k.box(x - 0.1 + j * 0.066, 0.1, z, 0.05, 0.03, 0.09, ['#d8433b', '#e8c640', '#6fb04f', '#e2683c'][(i + j) % 4]);
+    }
+    p.row(-0.92, 0.9, 0.92, 0.92, 2, 1);
+  },
+  rescue(p) {
+    const { k } = p;
+    p.ground('#c3bfb2').flat(0.65, 0.55, 1.4, 1.5, '#8d9296', 1);
+    p.shed(-0.75, -0.75, 1.2, 0.5, 1.0, '#c93f33', '#56636d', false, '#f3efe6').block(
+      0.75,
+      -0.95,
+      1.1,
+      0.5,
+      2,
+      WHITE,
+      RED,
+    );
+    // Water bomber on its stand, helicopter pad, training tower.
+    p.put(0.65, 0.45, 0.35, () => {
+      k.box(0, 0.06, 0, 0.17, 0.17, 0.92, '#e8b030')
+        .box(0, 0.22, 0.12, 1.25, 0.022, 0.2, '#d8433b')
+        .box(0, 0.2, -0.4, 0.02, 0.24, 0.15, '#d8433b')
+        .box(0, 0.42, -0.4, 0.44, 0.016, 0.12, '#e8b030')
+        .box(0, 0.17, 0.4, 0.12, 0.05, 0.1, '#26445a');
+      for (const s of [-1, 1])
+        k.box(s * 0.28, 0.16, 0.2, 0.09, 0.09, 0.22, '#e8b030').box(s * 0.28, 0.12, 0.32, 0.3, 0.012, 0.012, '#33373b');
+    });
+    k.cyl(-0.85, 0.021, 0.75, 0.36, 0.36, 0.006, '#59636a', 22)
+      .cyl(-0.85, 0.024, 0.75, 0.31, 0.31, 0.005, '#6a7278', 22)
+      .box(-0.92, 0.03, 0.75, 0.03, 0.002, 0.24, '#ffffff', 0.5)
+      .box(-0.78, 0.03, 0.75, 0.03, 0.002, 0.24, '#ffffff', 0.5)
+      .box(-0.85, 0.03, 0.75, 0.12, 0.002, 0.03, '#ffffff', 0.5);
+    k.box(1.2, 0.02, -0.35, 0.24, 1.0, 0.24, '#c93f33').windows(1.2, 0.05, -0.35, 0.24, 0.24, 4, 0.24, 1, 1);
+    k.van(-0.6, -0.05, RED, '#ffffff').van(-0.95, -0.05, RED, '#ffffff');
+    p.fence(0.1, '#8b979d', [0, 0.8]).lamp(0, 1.2);
+  },
+  reserve(p) {
+    const { k } = p;
+    p.ground('#86a862');
+    k.cyl(0.35, 0.021, -0.3, 0.48, 0.44, 0.008, '#4f9fc0', 18, 0.06).cyl(
+      0.6,
+      0.021,
+      -0.05,
+      0.28,
+      0.26,
+      0.009,
+      '#4f9fc0',
+      14,
+      0.06,
+    );
+    p.shed(-0.55, 0.45, 0.6, 0.26, 0.42, '#a9835a', '#5f6a4c', true);
+    k.box(-0.65, 0.02, -0.55, 0.04, 0.8, 0.04, '#7c5a3a')
+      .box(-0.45, 0.02, -0.55, 0.04, 0.8, 0.04, '#7c5a3a')
+      .box(-0.55, 0.8, -0.55, 0.32, 0.16, 0.3, '#8a5f3c')
+      .hip(-0.55, 0.96, -0.55, 0.42, 0.14, 0.4, '#5f6a4c', 0.1);
+    // Boardwalk over the pond.
+    for (let i = 0; i < 8; i++) k.box(-0.25 + i * 0.13, 0.05, 0.25 - i * 0.06, 0.11, 0.014, 0.16, '#a9835a');
+    for (let i = 0; i < 12; i++)
+      k.tree(p.r(-0.9, 0.9), p.pick([-0.85, -0.7, 0.8, 0.9]), p.r(1, 2), p.pick(['#5b9a4a', '#4f8a4a', '#6fa04f']));
+    for (let i = 0; i < 14; i++)
+      k.cyl(0.35 + Math.sin(i) * 0.5, 0.02, -0.3 + Math.cos(i) * 0.46, 0.012, 0.002, p.r(0.1, 0.18), '#7a9a4a', 4);
+  },
+  gasworks(p) {
+    const { k } = p;
+    p.ground('#bdbcb2');
+    for (const [x, z, r] of [
+      [-0.5, -0.45, 0.34],
+      [0.35, -0.5, 0.3],
+      [-0.1, 0.3, 0.26],
+    ]) {
+      const g = new T.IcosahedronGeometry(r, 2);
+      g.translate(x, r + 0.16, z);
+      k.add(g, WHITE).cyl(x, r + 0.13, z, r + 0.008, r + 0.008, 0.05, p.pick(['#e0a93a', '#3b7a9e']), 18);
+      for (let i = 0; i < 6; i++)
+        k.box(x + Math.sin(i * 1.047) * r * 0.82, 0.02, z + Math.cos(i * 1.047) * r * 0.82, 0.03, r + 0.1, 0.03, STEEL);
+    }
+    p.beam([-0.9, 0.09, 0.1], [0.9, 0.09, 0.1], 0.05, 0.05, '#d8c24a').beam(
+      [0.7, 0.09, -0.8],
+      [0.7, 0.09, 0.8],
+      0.05,
+      0.05,
+      '#d8c24a',
+    );
+    p.block(0.55, 0.7, 0.5, 0.3, 1, WHITE, '#3f7fa8').fence(0.13, '#8b979d', [-0.4, 0.4]);
+  },
+  biogas(p) {
+    const { k } = p;
+    p.ground('#a8bd78');
+    for (const [x, z, r, c] of [
+      [-0.48, -0.42, 0.4, '#5f8f4e'],
+      [0.45, -0.45, 0.36, '#4f7f46'],
+    ] as const) {
+      const d = new T.SphereGeometry(r, 18, 7, 0, 6.2832, 0, Math.PI / 2);
+      d.scale(1, 0.75, 1);
+      d.translate(x, 0.26, z);
+      k.cyl(x, 0.02, z, r, r, 0.24, '#c9c4b6', 18).add(d, c);
+    }
+    p.shed(-0.5, 0.5, 0.7, 0.26, 0.42, '#8a5f3c', '#5f6a4c', true)
+      .tank(0.25, 0.3, 0.12, 0.5)
+      .heap(0.72, 0.42, 0.2, 0.2, '#7d8f45');
+    p.truck(0.2, 0.75, 1.5, '#2f7d57', '#7d8f45')
+      .beam([-0.1, 0.08, -0.4], [0.25, 0.08, 0.2], 0.04, 0.04, '#d8c24a')
+      .row(-0.92, -0.92, 0.92, -0.92, 5, 1);
+  },
+  sewer(p) {
+    const { k } = p;
+    p.ground('#a8bd78');
+    for (const [x, z, r] of [
+      [-0.47, -0.45, 0.4],
+      [0.47, -0.45, 0.4],
+      [-0.5, 0.45, 0.32],
+    ]) {
+      k.cyl(x, 0.02, z, r, r, 0.09, '#c9c4b6', 22)
+        .cyl(x, 0.104, z, r - 0.04, r - 0.04, 0.008, p.pick(['#5c8f8a', '#6d8f6a']), 22)
+        .cyl(x, 0.02, z, 0.05, 0.05, 0.17, '#b0a999', 8);
+      k.box(x, 0.16, z, r * 1.94, 0.014, 0.06, '#8b979d', 0, p.r(0, 3));
+    }
+    p.block(0.5, 0.5, 0.66, 0.4, 1, WHITE, '#3f7fa8', 0.28)
+      .beam([-0.1, 0.06, -0.45], [0.1, 0.06, -0.45], 0.06, 0.06, '#3b7a9e')
+      .car(0.1, 0.8, 1.57)
+      .fence(0.1, '#8b979d', [0.1, 0.4]);
+  },
+  bus(p) {
+    const { k } = p,
+      c = p.pick(['#2a9d8f', '#d8433b', '#e0a93a']);
+    p.ground('#cfcdc4').flat(0, 0.05, 1.92, 1.3, ASPH);
+    for (const z of [-0.32, 0.36]) {
+      k.box(0, 0.024, z, 1.6, 0.03, 0.16, PAVE);
+      for (let i = 0; i < 5; i++) k.box(-0.7 + i * 0.35, 0.05, z, 0.02, 0.32, 0.02, '#dfe3e2');
+      k.box(0, 0.37, z, 1.72, 0.02, 0.34, '#bfe0df').box(0, 0.39, z, 1.72, 0.02, 0.03, c);
+      for (const x of [-0.45, 0.05, 0.5]) k.bench(x, z);
+    }
+    for (const [x, z] of [
+      [-0.45, 0.02],
+      [0.35, 0.02],
+      [-0.2, 0.62],
+    ])
+      if (p.r() < 0.85)
+        p.put(x, z, Math.PI / 2, () =>
+          k
+            .box(0, 0.04, 0, 0.13, 0.07, 0.46, c)
+            .box(0, 0.11, 0, 0.126, 0.06, 0.45, '#2c3b47')
+            .box(0, 0.17, 0, 0.13, 0.02, 0.46, '#f3f4f2'),
+        );
+    p.block(0, -0.75, 1.7, 0.34, 2, WHITE, c);
+    k.box(0.85, 0.02, 0.86, 0.04, 0.5, 0.04, '#59636a').box(0.85, 0.46, 0.86, 0.18, 0.14, 0.05, c, 0.7);
+  },
+  radar(p) {
+    const { k } = p;
+    p.ground('#9aa67c');
+    p.block(-0.45, 0.35, 0.75, 0.55, 2, '#c9c4b6', '#5f6a4c');
+    k.box(0.4, 0.02, -0.35, 0.36, 0.5, 0.36, '#b8b48f').cyl(0.4, 0.52, -0.35, 0.12, 0.1, 0.1, '#59636a', 10);
+    const d = new T.SphereGeometry(0.5, 18, 6, 0, 6.2832, 0, 0.95);
+    d.rotateX(-1.9);
+    d.translate(0.4, 0.88, 0.1);
+    k.add(d, WHITE);
+    for (const q of [-0.16, 0.16]) p.beam([0.4 + q, 0.72, -0.3], [0.4, 0.98, 0.12], 0.014, 0.014, '#59636a');
+    k.box(0.4, 0.95, 0.12, 0.06, 0.06, 0.06, '#39424a');
+    for (const [x, z, h] of [
+      [-0.75, -0.6, 1.3],
+      [-0.4, -0.75, 0.95],
+    ]) {
+      k.cyl(x, 0.02, z, 0.025, 0.01, h, '#c9d0d2', 6).box(x, h, z, 0.03, 0.03, 0.03, RED, 1);
+      for (let i = 1; i < 4; i++) k.box(x, (h * i) / 4, z, 0.16 - i * 0.03, 0.012, 0.012, '#8b979d');
+    }
+    p.car(0.55, 0.65, 0.3, '#6b7552').fence(0.18, '#8b979d', [0.4, 0.4]);
+  },
+  silo(p) {
+    const { k } = p;
+    p.ground('#8f9a78').flat(0, 0, 2.5, 2.4, '#a9aaa0');
+    // Two hatches flush with the ground, a bunker, a fence nobody crosses.
+    for (const x of [-0.55, 0.45]) {
+      k.cyl(x, 0.02, -0.25, 0.42, 0.4, 0.1, '#8d938f', 24).cyl(x, 0.12, -0.25, 0.32, 0.32, 0.05, '#d9a62e', 24);
+      for (const s of [-1, 1]) k.box(x + s * 0.15, 0.17, -0.25, 0.28, 0.05, 0.5, '#6a7270');
+      for (let i = 0; i < 6; i++)
+        k.box(
+          x + Math.sin(i * 1.047) * 0.5,
+          0.02,
+          -0.25 + Math.cos(i * 1.047) * 0.5,
+          0.05,
+          0.12,
+          0.05,
+          i % 2 ? '#2b2f31' : '#e8b93a',
+        );
+    }
+    p.block(-0.65, 0.95, 0.9, 0.4, 1, '#b9b7a6', '#5f6a4c');
+    k.box(0.75, 0.02, 0.9, 0.05, 0.9, 0.05, '#59636a').box(0.75, 0.92, 0.9, 0.09, 0.07, 0.09, RED, 1);
+    p.car(0.2, 0.95, 1.57, '#6b7552').fence(0.22, '#8b979d', [0.1, 0.45]);
+  },
+  spaceport(p) {
+    const { k, L } = p;
+    p.ground('#a8b98a').flat(0, 0, 2.7, 2.5, '#b7b9b6').flat(-0.9, 1.82, 2.8, 1, ASPH);
+    // The launch table stands in the very middle, on six legs over a steel plate; rocket and arms: see starship.ts.
+    k.cyl(0, 0.02, 0, 0.8, 0.74, 0.06, '#8d938f', 28).box(1.1, 0.02, 0, 1, 0.05, 0.5, '#5a5f60');
+    for (let i = 0; i < 6; i++)
+      k.box(Math.sin(i * 1.047) * 0.27, 0.05, Math.cos(i * 1.047) * 0.27, 0.06, 0.4, 0.06, '#6d767b');
+    k.cyl(0, 0.42, 0, 0.36, 0.36, 0.09, '#4b5358', 24).cyl(0, 0.505, 0, 0.2, 0.2, 0.012, '#1d2124', 20);
+    // Tower: four posts, crossed bracing, and a crane on top.
+    for (let i = 0; i < 12; i++) {
+      const y = 0.08 + i * 0.37;
+      for (const [a, b] of [
+        [-0.17, -0.17],
+        [0.17, -0.17],
+        [-0.17, 0.17],
+        [0.17, 0.17],
+      ])
+        k.box(a - 0.8, y, b, 0.04, 0.37, 0.04, '#59646b');
+      k.box(-0.8, y + 0.35, 0, 0.38, 0.02, 0.38, i % 3 ? '#77838a' : '#a9b3b7');
+    }
+    k.box(-0.62, 4.52, 0, 0.9, 0.08, 0.1, '#59646b').box(-0.8, 4.6, 0, 0.05, 0.35, 0.05, '#59646b');
+    k.box(-0.8, 4.95, 0, 0.07, 0.07, 0.07, RED, 1);
+    // Where the ship comes home: a round pad, two rings.
+    k.cyl(1.55, 0.02, -1.5, 0.78, 0.76, 0.1, '#7b8387', 32).cyl(1.55, 0.12, -1.5, 0.6, 0.6, 0.012, '#f1f3f2', 32);
+    k.cyl(1.55, 0.126, -1.5, 0.53, 0.53, 0.012, '#5d666b', 32).cyl(1.55, 0.133, -1.5, 0.2, 0.2, 0.012, '#f1f3f2', 24);
+    // Assembly hall: tall, blind, with a door for giants.
+    k.box(-1.5, 0.02, -1.6, 1.6, 2.1, 1.5, '#eef0ee')
+      .box(-1.5, 2.12, -1.6, 1.66, 0.06, 1.56, '#9aa3a5')
+      .box(-1.5, 0.02, -0.84, 0.8, 1.8, 0.02, '#2c3f5c')
+      .box(-2.1, 0.9, -0.845, 0.24, 0.8, 0.02, '#e2543a');
+    // Mission control, fuel spheres, dish.
+    p.block(-1.5, 1.72, 1.2, 0.6, 2, WHITE, '#2c5f8a');
+    for (const [x, z] of [
+      [2, 0.95],
+      [2, 1.6],
+      [1.35, 1.75],
+    ]) {
+      const g = new T.SphereGeometry(0.27, 16, 12);
+      g.translate(x, 0.42, z);
+      k.add(g, WHITE);
+      for (const s of [-0.16, 0.16]) k.box(x + s, 0.02, z, 0.03, 0.3, 0.03, STEEL);
+    }
+    const d = new T.SphereGeometry(0.42, 18, 6, 0, 6.2832, 0, 0.95);
+    d.rotateX(-1.9);
+    d.translate(-0.2, 0.75, 1.95);
+    k.add(d, WHITE).cyl(-0.2, 0.02, 1.8, 0.1, 0.06, 0.5, STEEL, 8);
+    for (let i = 0; i < 5; i++) p.car(-L + 0.5 + i * 0.3, 2.2, 0, p.pick(['#c94f3d', '#3e6ea5', '#e8e6df', '#4a5257']));
+    p.fence(0.14, '#8b979d', [-1, 0.6]);
+  },
+  nest(p) {
+    const { k } = p;
+    p.ground('#a39d86');
+    // Sandbags in a ring, a roof on posts, a heavy machine gun.
+    for (let r = 0; r < 3; r++)
+      for (let i = 0; i < 13; i++) {
+        const a = (i + (r % 2) * 0.5) * 0.4833;
+        if (r === 2 && Math.cos(a) > 0.55) continue;
+        k.box(
+          Math.sin(a) * 0.32,
+          0.02 + r * 0.062,
+          Math.cos(a) * 0.32,
+          0.17,
+          0.06,
+          0.09,
+          r % 2 ? '#c2ae84' : '#b8a479',
+          0,
+          a,
+        );
+      }
+    for (const [x, z] of [
+      [-0.2, -0.2],
+      [0.2, -0.2],
+      [-0.2, 0.16],
+      [0.2, 0.16],
+    ])
+      k.box(x, 0.02, z, 0.03, 0.36, 0.03, '#7c5a3a');
+    k.box(0, 0.38, -0.02, 0.56, 0.045, 0.5, '#6b7552')
+      .box(0, 0.02, 0.08, 0.05, 0.2, 0.05, '#39424a')
+      .box(0, 0.22, 0.12, 0.05, 0.05, 0.16, '#2c2f2c')
+      .box(0, 0.24, 0.3, 0.018, 0.018, 0.28, '#2c2f2c');
+    k.box(0.28, 0.02, -0.38, 0.12, 0.08, 0.08, '#5f6a4c');
+  },
+  turret(p) {
+    const { k } = p;
+    p.ground('#b0ab9c');
+    k.cyl(0, 0.02, 0, 0.42, 0.36, 0.2, '#a8a69a', 8)
+      .cyl(0, 0.22, 0, 0.3, 0.28, 0.08, '#7f8a78', 16)
+      .box(0, 0.28, -0.04, 0.36, 0.17, 0.4, '#6b7552')
+      .box(0, 0.32, 0.17, 0.26, 0.1, 0.1, '#5c6647');
+    for (const s of [-1, 1])
+      k.box(s * 0.07, 0.35, 0.36, 0.04, 0.04, 0.4, '#3f4538').box(s * 0.07, 0.34, 0.55, 0.055, 0.055, 0.07, '#2c2f2c');
+    k.cyl(0.1, 0.45, -0.1, 0.06, 0.06, 0.03, '#4c5540', 10).box(-0.1, 0.45, -0.05, 0.08, 0.05, 0.08, '#26445a', 0.3);
+    for (const [x, z] of [
+      [-0.4, -0.4],
+      [0.4, -0.4],
+      [-0.4, 0.4],
+      [0.4, 0.4],
+    ])
+      k.box(x, 0.02, z, 0.1, 0.12, 0.1, '#c9c4b6', 0, 0.78);
+  },
+  pulse(p) {
+    const { k } = p;
+    p.ground('#aab4b8');
+    k.cyl(0, 0.02, 0, 0.4, 0.32, 0.16, '#59636a', 8).cyl(0, 0.18, 0, 0.12, 0.07, 0.86, '#c9d0d2', 10);
+    for (let i = 0; i < 5; i++) {
+      const g = new T.TorusGeometry(0.17 - i * 0.02, 0.026, 6, 18);
+      g.rotateX(Math.PI / 2);
+      g.translate(0, 0.34 + i * 0.14, 0);
+      k.add(g, i % 2 ? '#c98a4a' : '#5ce0ff', i % 2 ? 0 : 1);
+    }
+    const s = new T.IcosahedronGeometry(0.14, 2);
+    s.translate(0, 1.12, 0);
+    k.add(s, '#e9fbff', 0.9);
+    for (let i = 0; i < 3; i++)
+      k.box(Math.sin(i * 2.09) * 0.38, 0.02, Math.cos(i * 2.09) * 0.38, 0.14, 0.24, 0.12, '#7f8a90', 0, i * 2.09);
+  },
+};
+/** Draws the plot when it has a plan of its own. */
+export function estate(k: Kit, type: string, n: number, v: number): boolean {
+  const draw = PLANS[type];
+  if (!draw) return false;
+  draw(new Plot(k, n, v));
+  return true;
+}
+export const hasPlan = (type: string) => type in PLANS;
+/** Chimneys in local coordinates, for smoke. */
+export const FLUES: Record<string, [number, number, number][]> = {
+  coal: [
+    [0.3, 2.2, -1.3],
+    [1.3, 1.6, -1.3],
+    [1.3, 1.6, -0.15],
+  ],
+  gasplant: [
+    [0.45, 1.4, -0.95],
+    [0.45, 1.4, -0.25],
+  ],
+};

@@ -71,6 +71,8 @@ export function propose(
   if (!o?.founded || o === c) return no('Ville inconnue');
   if (atWar(w, c.id, o.id)) return no('Faites d’abord la paix');
   if (m.kind === 'embargo') return embargo(w, c, o);
+  if (c.pariah > w.day)
+    return no(`Plus personne ne signe avec ${c.name} : encore ${c.pariah - w.day} jours de disgrâce`);
   if (embargoed(w, c.id, o.id)) return no('Un embargo est en cours entre vos deux villes');
   if (w.treaties.some((t) => t.kind === m.kind && between(t, c.id, o.id)))
     return no('Un accord de ce type existe déjà, ou attend une réponse');

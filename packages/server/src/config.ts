@@ -23,6 +23,8 @@ export const CONFIG = {
   llmTimeout: Math.max(2, num('LLM_TIMEOUT_SECONDS', 20)),
   /** Players connected at the same time. Administrators always get in. */
   maxPlayers: Math.max(1, num('MAX_PLAYERS', 40)),
+  /** Reverse proxies in front of the server, to know the real address of visitors. 0: none. */
+  proxies: Math.max(0, num('TRUST_PROXY', 0)),
   registration: (process.env.REGISTRATION ?? 'open') !== 'closed',
 };
 export const adminPath = () =>

@@ -189,7 +189,7 @@ const timber = (b: Building) =>
 /** Heat of the woods pressing on a building, 0 when nothing burns nearby. */
 function pressure(w: World, b: Building) {
   let h = 0;
-  for (const i of w.footprint(b.x, b.y, BUILDINGS[b.type].size))
+  for (const i of w.footprint(b.x, b.y, b.n))
     for (const d of DIRS) if (inside(i, d)) h = Math.max(h, w.heat.get(i + d) ?? 0);
   return h;
 }
@@ -244,16 +244,20 @@ function burnBuilding(w: World, b: Building, all: Building[], hot: number, wet: 
   if (r.chance(0.085 * hot * blaze * dryAir(w))) {
     const near = all.filter((o) => {
       if (o.fire || o === b || !w.buildings.has(o.id)) return false;
-      const dx = o.x - b.x,
-        dy = o.y - b.y;
-      if (Math.abs(dx) + Math.abs(dy) > reach) return false;
+      const dx = o.x + o.n / 2 - b.x - b.n / 2,
+        dy = o.y + o.n / 2 - b.y - b.n / 2,
+        // From wall to wall, not from corner to corner: some plots are six cells wide.
+        gap = Math.abs(dx) + Math.abs(dy) - (b.n + o.n) / 2 + 1;
+      if (gap > reach) return false;
       // Next door always; further away, only where the wind blows.
-      return Math.abs(dx) + Math.abs(dy) < 2 || dx * Math.cos(w.weather.dir) + dy * Math.sin(w.weather.dir) > 0;
+      return gap < 2 || dx * Math.cos(w.weather.dir) + dy * Math.sin(w.weather.dir) > 0;
     });
     if (near.length) ignite(w, r.pick(near));
   }
   for (const d of DIRS) {
-    const i = w.cellOf(b);
+    // Sparks fly from the side of the plot that looks this way.
+    const e = b.n - 1,
+      i = idx(b.x + (d === 1 ? e : 0), b.y + (d === MAP ? e : 0));
     if (inside(i, d) && r.chance(0.05 * hot * blaze) && igniteTree(w, i + d)) alarm(w, i + d);
   }
   if (b.hp <= 0 && b.type !== 'hall') {

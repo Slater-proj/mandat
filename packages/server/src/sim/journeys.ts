@@ -2,7 +2,7 @@
  * Seasonal journeys beyond the map. Geese come down from the north for the winter, storks up from the south for the
  * summer, salmon climb the rivers where they were born. The same animals leave and return, a little older.
  */
-import { ANIMALS, type Animal, BUILDINGS, CELLS, cx, cy, DAYS_PER_YEAR, idx, inMap, MAP } from '@mandat/shared';
+import { ANIMALS, type Animal, CELLS, cx, cy, DAYS_PER_YEAR, idx, inMap, MAP } from '@mandat/shared';
 import { type Beast, births, child, fading, isAdult, lost, stranger } from './beasts.ts';
 import { addHerd, count, goodSpot, tell } from './fauna.ts';
 import { capacity } from './habitat.ts';
@@ -91,6 +91,46 @@ function abroad(w: World, k: Animal, l: Beast[]) {
 }
 
 // --- Fish -------------------------------------------------------------------------------------
+/**
+ * Where each river meets the sea: its widest way out of the map. The other ends are springs, so that the current runs
+ * one way.
+ */
+function mouths(w: World): number[] {
+  const seen = new Uint8Array(CELLS),
+    edge = (i: number) => !cx(i) || !cy(i) || cx(i) === MAP - 1 || cy(i) === MAP - 1,
+    out: number[] = [];
+  // All the water, or only its ends, reachable from a cell.
+  const flood = (from: number, ok: (i: number) => boolean, bit: number) => {
+    const l = [from];
+    seen[from] |= bit;
+    for (let a = 0; a < l.length; a++)
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        const x = cx(l[a]) + dx,
+          y = cy(l[a]) + dy,
+          j = idx(x, y);
+        if (!inMap(x, y) || seen[j] & bit || !w.isWater(j) || !ok(j)) continue;
+        seen[j] |= bit;
+        l.push(j);
+      }
+    return l;
+  };
+  for (let i = 0; i < CELLS; i++) {
+    if (!w.isWater(i) || !edge(i) || seen[i] & 1) continue;
+    let widest: number[] = [];
+    for (const j of flood(i, () => true, 1).sort((a, b) => a - b)) {
+      if (!edge(j) || seen[j] & 2) continue;
+      const end = flood(j, edge, 2);
+      if (end.length > widest.length) widest = end;
+    }
+    out.push(...widest);
+  }
+  return out;
+}
 /** Distance to the sea along the water, -1 on land and above a closed dam. Rebuilt when the shores or dams change. */
 let river = { key: '', up: new Int16Array(CELLS), world: null as World | null };
 export function upstream(w: World): Int16Array {
@@ -101,13 +141,9 @@ export function upstream(w: World): Int16Array {
     q: number[] = [],
     shut = new Set<number>();
   for (const d of dams) if (d.mode === 1) for (const i of around(d)) shut.add(i);
-  for (let i = 0; i < CELLS; i++) {
-    const x = cx(i),
-      y = cy(i);
-    if ((!x || !y || x === MAP - 1 || y === MAP - 1) && w.isWater(i)) {
-      up[i] = 0;
-      q.push(i);
-    }
+  for (const i of mouths(w)) {
+    up[i] = 0;
+    q.push(i);
   }
   for (let a = 0; a < q.length; a++) {
     const i = q[a];
@@ -129,7 +165,7 @@ export function upstream(w: World): Int16Array {
 /** Water held back by a dam. */
 function around(b: Building): number[] {
   const l: number[] = [],
-    n = BUILDINGS[b.type].size;
+    n = b.n;
   for (let y = -4; y < n + 4; y++)
     for (let x = -4; x < n + 4; x++) if (inMap(b.x + x, b.y + y)) l.push(idx(b.x + x, b.y + y));
   return l;

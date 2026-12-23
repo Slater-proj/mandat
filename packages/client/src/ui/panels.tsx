@@ -3,12 +3,14 @@ import {
   AXES,
   AXIS_LABEL,
   type CityDTO,
-  calendar,
+  CLASH,
   DAYS_PER_YEAR,
   EDU,
+  evaded,
   FAITHS,
   FUNDS,
   HOBBIES,
+  LEAN,
   MAX_PROMISES,
   MODES,
   type PersonLine,
@@ -38,22 +40,20 @@ import {
   setPanel,
 } from '../state.ts';
 import type { View } from '../view/view.ts';
-import { Bar, Chart, eur, nf, plural, Sec, Sheet, Switch, short } from './bits.tsx';
+import { Bar, Chart, dateOf, dayNow, eur, nf, plural, Sec, Sheet, Switch, short } from './bits.tsx';
 import { Council, Gazette, Rumours, Tally } from './civic.tsx';
+import { Crafts } from './crafts.tsx';
 import { Desk, Economy, Treaties } from './desk.tsx';
 import { Face } from './face.tsx';
 import { Me } from './home.tsx';
 import { Nature, Population } from './life.tsx';
 import { Chroniques, Defense, Exil, Habits, Recherche, Talk, Urbanisme } from './power.tsx';
 import { Quests } from './quest.tsx';
+import { Regime } from './regime.tsx';
 import { Transport } from './sky.tsx';
+import { Twin } from './twin.tsx';
 import { WorldPanel } from './world.tsx';
 
-const dateOf = (day: number) => {
-  const c = calendar(day * TICKS_PER_DAY);
-  return `${c.monthName} ${c.year}`;
-};
-export const dayNow = () => Math.floor(S.tick / TICKS_PER_DAY);
 const LAYERS: [string, string][] = [
   ['territory', 'Territoires'],
   ['underground', 'Sous-sol'],
@@ -238,12 +238,17 @@ function Budget({ c }: { c: CityDTO }) {
             />
           </label>
         ))}
-        <p class="muted">Au-delà de 9 %, chaque point coûte de la confiance.</p>
+        <p class="muted">
+          Au-delà de 9 %, chaque point coûte de la confiance.
+          {Math.max(t.income, t.property, t.business) > 12 &&
+            ` Au-delà de 12 %, une partie n’est plus déclarée : ${Math.round(evaded(Math.max(t.income, t.property, t.business)) * 100)} % au taux le plus haut.`}
+        </p>
         {own && dirty && (
           <button type="button" class="btn" onClick={() => cmd({ k: 'tax', ...t })}>
             Appliquer ces taux
           </button>
         )}
+        {own && dirty && <Twin of={`t:${Object.values(t).join()}`} cmd={{ k: 'tax', ...t }} />}
       </Sec>
       <Sec t="Recettes du jour">
         <table>
@@ -307,6 +312,7 @@ function Lois({ c }: { c: CityDTO }) {
         <Recherche c={c} />
       ) : (
         <>
+          <Regime c={c} />
           <Sec t="Programme scolaire">
             <div class="cards">
               {Object.entries(SCHOOLS).map(([k, s]) => (
@@ -334,7 +340,17 @@ function Lois({ c }: { c: CityDTO }) {
                   on={c.policies.includes(k)}
                   set={(v) => own && cmd({ k: 'policy', id: k, on: v })}
                 />
+                {LEAN[k] && (
+                  <small class="lean">
+                    {LEAN[k] > 0 ? 'Autorité' : 'Libertés'} +{Math.abs(LEAN[k])}
+                    {CLASH.filter((x) => x.includes(k)).map((x) => {
+                      const o = x[0] === k ? x[1] : x[0];
+                      return c.policies.includes(o) ? `, incompatible avec « ${POLICIES[o].name} »` : '';
+                    })}
+                  </small>
+                )}
                 <Tally c={c} id={k} />
+                {own && <Twin of={`p:${k}`} cmd={{ k: 'policy', id: k, on: !c.policies.includes(k) }} />}
               </div>
             ))}
           </Sec>
@@ -985,6 +1001,8 @@ export function Panels({ view }: { view: View }) {
       return <Transport c={c} view={view} />;
     case 'world':
       return <WorldPanel />;
+    case 'crafts':
+      return <Crafts view={view} />;
     case 'quests':
       return <Quests />;
   }

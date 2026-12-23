@@ -1,8 +1,12 @@
 /** Main loop: advances the world by one tick, without any I/O. */
+
 import { CELLS, cx, cy, MANDATE_DAYS, TICKS_PER_DAY, TICKS_PER_HOUR } from '@mandat/shared';
+import { agesDaily } from './ages.ts';
+import { atomDaily, atomTick } from './atom.ts';
 import { dailyCity, family, maps, stats, utilities } from './city.ts';
 import { contractsDaily } from './contracts.ts';
 import { councilDaily } from './council.ts';
+import { careerDaily, craftsDaily } from './crafts.ts';
 import { crimeDaily, MAFIAS } from './crime.ts';
 import { crisesDaily } from './crises.ts';
 import { debateDaily } from './debate.ts';
@@ -18,17 +22,19 @@ import { livesDaily, seedHermits } from './lives.ts';
 import { complete, decide } from './mind.ts';
 import { wavesDaily } from './moves.ts';
 import { weatherHourly } from './nature.ts';
+import { orbitDaily } from './orbit.ts';
 import { makeAgent } from './people.ts';
 import { install, newDeputy, personaOf, politicsDaily } from './politics.ts';
 import { progressDaily } from './progress.ts';
 import { questsDaily } from './quest.ts';
+import { regimeDaily } from './regime.ts';
 import { rumoursDaily } from './rumours.ts';
 import { feteDaily, feteHourly } from './sky.ts';
 import { refreshLines, transportDaily } from './transport.ts';
 import { treatiesDaily } from './treaties.ts';
-import { warDaily, warTick } from './war.ts';
+import { produce, warDaily, warTick } from './war.ts';
 import { derelictDaily, marketDaily } from './works.ts';
-import { type City, cityV2, cityV3, cityV4, cityV5, cityV6, type Player, World } from './world.ts';
+import { type City, cityV2, cityV3, cityV4, cityV5, cityV6, cityV8, type Player, World } from './world.ts';
 
 const NAMES = [
   'Valmont',
@@ -53,99 +59,8 @@ export function createWorld(seed: number): World {
     names = r.shuffle([...NAMES]);
   w.tick = 8 * TICKS_PER_HOUR; // the world wakes up at 8 am
   w.sites.forEach((s, i) => {
-    const c: City = {
-      id: i,
-      name: i ? names[i] : 'Votre ville',
-      x: s.x,
-      y: s.y,
-      founded: i > 0,
-      linked: false,
-      player: 0,
-      mayorAgent: 0,
-      mayorName: 'Intérim',
-      persona: {
-        eco: r.int(-60, 70),
-        security: r.int(-40, 70),
-        social: r.int(-50, 70),
-        tradition: r.int(-60, 60),
-        liberty: r.int(-50, 60),
-        honest: r.int(20, 90),
-        skill: r.int(55, 95),
-      },
-      money: 60000,
-      income: {},
-      expense: {},
-      taxes: { income: 9, property: 9, business: 9 },
-      policies: [],
-      school: 'balanced',
-      schooled: 100,
-      cover: {},
-      pop: 0,
-      homeless: 0,
-      adults: 0,
-      employed: 0,
-      kids: 0,
-      seniors: 0,
-      jobs: 0,
-      cap: 0,
-      cars: 0,
-      mood: 60,
-      trust: 50,
-      crime: 4,
-      crimes: 0,
-      pollution: 0,
-      edu: 45,
-      health: 85,
-      traffic: 0,
-      power: [0, 0],
-      water: [0, 0],
-      demand: [60, 10, 20],
-      prisonCap: 0,
-      prisoners: 0,
-      mafia: { name: MAFIAS[i % MAFIAS.length], power: 3, pact: false },
-      gangs: [],
-      secret: 0,
-      dirt: 0,
-      scandals: 0,
-      deputy: {
-        agent: 0,
-        name: 'Dominique Vasseur',
-        competence: 62,
-        honesty: 64,
-        loyalty: 70,
-        ambition: 45,
-        active: true,
-        taxes: true,
-        policies: false,
-      },
-      crises: [],
-      cool: {},
-      electionDay: MANDATE_DAYS + i * 9,
-      candidates: [],
-      promises: [],
-      mandate: 1,
-      mandateStart: 0,
-      bankruptDays: 0,
-      relations: w.sites.map(() => 50),
-      history: { t: [], pop: [], money: [], trust: [], crime: [], mood: [] },
-      boost: 0,
-      land: 0,
-      buzz: 0,
-      axis: { bx: r.int(6, 8), by: r.pick([3, 3, 4]) },
-      ...cityV2(w.sites.length, i),
-      ...cityV3(),
-      ...cityV4(),
-      ...cityV5(),
-      ...cityV6(),
-    };
-    {
-      const q = c.persona;
-      c.plu = {
-        style: q.tradition > 25 ? r.pick([0, 2]) : q.eco > 25 ? 3 : q.tradition < -15 ? 4 : r.int(0, 4),
-        height: 3,
-        green: q.eco > 25 ? 2 : q.liberty > 25 ? 0 : 1,
-      };
-    }
+    const c = blankCity(w, i, i ? names[i] : 'Votre ville');
+    c.founded = i > 0;
     w.cities.push(c);
     for (let k = 0; k < CELLS; k++) if (Math.hypot(cx(k) - s.x, cy(k) - s.y) < 15) w.owner[k] = i + 1;
     if (i) found(w, c, c.name);
@@ -154,6 +69,106 @@ export function createWorld(seed: number): World {
   utilities(w);
   maps(w);
   return w;
+}
+/** A site with nothing on it yet, and the character of whoever will run it. */
+export function blankCity(w: World, i: number, name: string): City {
+  const r = w.rng,
+    s = w.sites[i];
+  const c: City = {
+    id: i,
+    name,
+    x: s.x,
+    y: s.y,
+    founded: false,
+    linked: false,
+    player: 0,
+    mayorAgent: 0,
+    mayorName: 'Intérim',
+    persona: {
+      eco: r.int(-60, 70),
+      security: r.int(-40, 70),
+      social: r.int(-50, 70),
+      tradition: r.int(-60, 60),
+      liberty: r.int(-50, 60),
+      honest: r.int(20, 90),
+      skill: r.int(55, 95),
+    },
+    money: 60000,
+    income: {},
+    expense: {},
+    taxes: { income: 9, property: 9, business: 9 },
+    policies: [],
+    school: 'balanced',
+    schooled: 100,
+    cover: {},
+    pop: 0,
+    homeless: 0,
+    adults: 0,
+    employed: 0,
+    kids: 0,
+    seniors: 0,
+    jobs: 0,
+    cap: 0,
+    cars: 0,
+    mood: 60,
+    trust: 50,
+    crime: 4,
+    crimes: 0,
+    pollution: 0,
+    edu: 45,
+    health: 85,
+    traffic: 0,
+    power: [0, 0],
+    water: [0, 0],
+    demand: [60, 10, 20],
+    prisonCap: 0,
+    prisoners: 0,
+    mafia: { name: MAFIAS[i % MAFIAS.length], power: 3, pact: false },
+    gangs: [],
+    secret: 0,
+    dirt: 0,
+    scandals: 0,
+    deputy: {
+      agent: 0,
+      name: 'Dominique Vasseur',
+      competence: 62,
+      honesty: 64,
+      loyalty: 70,
+      ambition: 45,
+      active: true,
+      taxes: true,
+      policies: false,
+    },
+    crises: [],
+    cool: {},
+    electionDay: MANDATE_DAYS + i * 9,
+    candidates: [],
+    promises: [],
+    mandate: 1,
+    mandateStart: 0,
+    bankruptDays: 0,
+    relations: w.sites.map(() => 50),
+    history: { t: [], pop: [], money: [], trust: [], crime: [], mood: [] },
+    boost: 0,
+    land: 0,
+    buzz: 0,
+    axis: { bx: r.int(5, 9), by: r.pick([3, 3, 4, 4, 5]) },
+    ...cityV2(w.sites.length, i),
+    ...cityV3(),
+    ...cityV4(),
+    ...cityV5(),
+    ...cityV6(),
+    ...cityV8(),
+  };
+  {
+    const q = c.persona;
+    c.plu = {
+      style: q.tradition > 25 ? r.pick([0, 2]) : q.eco > 25 ? 3 : q.tradition < -15 ? 4 : r.int(0, 4),
+      height: 3,
+      green: q.eco > 25 ? 2 : q.liberty > 25 ? 0 : 1,
+    };
+  }
+  return c;
 }
 /** Founds a city: central square, town hall and, for NPCs, a first district. */
 export function found(w: World, c: City, name: string, player = 0) {
@@ -206,6 +221,7 @@ export function step(w: World, o: EngineOpts) {
   if (w.tick % TICKS_PER_HOUR === 0) {
     weatherHourly(w);
     feteHourly(w);
+    produce(w);
   }
   for (const id of w.due()) {
     // Someone earlier in the list may have ended their days.
@@ -216,6 +232,7 @@ export function step(w: World, o: EngineOpts) {
     if (w.agents.has(id)) decide(w, a);
   }
   warTick(w);
+  atomTick(w);
   faunaTick(w);
   hazardsTick(w);
   if (w.tick % (TICKS_PER_HOUR * 3) === 0) {
@@ -238,6 +255,8 @@ function daily(w: World, o: EngineOpts) {
   wavesDaily(w);
   warDaily(w);
   exileDaily(w);
+  atomDaily(w);
+  agesDaily(w);
   for (const c of w.cities) {
     if (!c.founded) continue;
     const m = w.agents.get(c.mayorAgent);
@@ -253,7 +272,10 @@ function daily(w: World, o: EngineOpts) {
     debateDaily(w, c);
     politicsDaily(w, c);
     gazetteDaily(w, c);
+    regimeDaily(w, c);
     progressDaily(w, c);
+    craftsDaily(w, c);
+    orbitDaily(w, c);
     filesDaily(w, c);
     // A god living here builds by hand: the NPC mayor only steps in when they are away.
     if (!c.player && o.present(c)) continue;
@@ -273,6 +295,7 @@ function daily(w: World, o: EngineOpts) {
     }
   }
   questsDaily(w, o.online ?? (() => true));
+  careerDaily(w);
 }
 
 export { family, stats };

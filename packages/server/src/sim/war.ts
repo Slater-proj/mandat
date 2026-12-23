@@ -1,341 +1,222 @@
 /** Wars between cities: units in the field, bombing, sieges, occupation, peace. */
+
 import {
   BASE_CAP,
+  BASES,
+  type Base,
   type BType,
   BUILDINGS,
-  CELLS,
   cx,
   cy,
   type Goal,
-  idx,
-  inMap,
-  MAP,
+  type Order,
+  QUEUE,
+  regimeAt,
+  TECHS,
   UNITS,
   type UnitKind,
-  WATER,
 } from '@mandat/shared';
-import { die } from './city.ts';
+import { absorb, fall, scarred, tide } from './ages.ts';
+import { despair } from './atom.ts';
+import { atWar, cell, d2, enemyOf, flies, hall, isLand, isSea, mid, post, side, unitsOf } from './battle.ts';
+import { fame, learn, lockOf, mayorOf, talent, unitLock } from './crafts.ts';
 import { openCrisis, rel } from './crises.ts';
 import { remember } from './people.ts';
 import { impeach } from './politics.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
+import { debrief, fortified, muster } from './tactics.ts';
 import { signed } from './treaties.ts';
 import type { Building, City, Unit, War, World } from './world.ts';
 
-const LAND: UnitKind[] = ['inf', 'tank', 'art'],
-  isLand = (u: Unit) => LAND.includes(u.k),
-  isSea = (u: Unit) => u.k === 'ship' || u.k === 'sub';
-export const unitsOf = (w: World, c: number) => {
-  const l: Unit[] = [];
-  for (const u of w.units.values()) if (u.city === c) l.push(u);
-  return l;
-};
-export const atWar = (w: World, a: number, b = -1) =>
-  w.wars.find((k) => (k.a === a && (b < 0 || k.b === b)) || (k.b === a && (b < 0 || k.a === b)));
+export { atWar, boom, hurt, unitsOf, warTick } from './battle.ts';
 export const might = (w: World, c: number) =>
   unitsOf(w, c).reduce((s, u) => s + (UNITS[u.k].cost / 1000) * (0.4 + (0.6 * u.hp) / UNITS[u.k].hp), 0) +
-  w.of(c, 'sam').length * 3;
-const d2 = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
-const mid = (b: Building) => {
-  const n = BUILDINGS[b.type].size / 2;
-  return { x: b.x + n, y: b.y + n };
-};
-const cell = (u: { x: number; y: number }) =>
-  idx(clamp(Math.floor(u.x), 0, MAP - 1), clamp(Math.floor(u.y), 0, MAP - 1));
-const enemyOf = (k: War, c: number) => (k.a === c ? k.b : k.a),
-  side = (k: War, c: number) => (k.a === c ? 0 : 1);
-const hall = (w: World, c: number) => w.of(c, 'hall')[0];
-
+  fortified(w, c);
 // --- Recruitment ---
-export function slots(w: World, c: City): Record<string, [number, number]> {
-  const n = { barracks: 0, airbase: 0, navy: 0 };
+/** Units housed or under construction, and room for them, per kind of base. */
+export function slots(w: World, c: City): Record<Base, [number, number]> {
+  const n = Object.fromEntries(BASES.map((b) => [b, 0])) as Record<Base, number>,
+    more = regimeAt(c.rule).slots;
   for (const u of unitsOf(w, c.id)) if (w.buildings.get(u.base)?.type !== 'hall') n[UNITS[u.k].base]++;
+  for (const q of c.queue) n[UNITS[q.k].base]++;
   return Object.fromEntries(
-    (['barracks', 'airbase', 'navy'] as const).map((b) => [
-      b,
-      [n[b], w.of(c.id, b).filter((x) => x.on).length * BASE_CAP[b]],
-    ]),
-  );
+    BASES.map((b) => [b, [n[b], Math.round(w.of(c.id, b).filter((x) => x.on).length * BASE_CAP[b] * more)]]),
+  ) as Record<Base, [number, number]>;
 }
-export const unitCost = (c: City, k: UnitKind) =>
-  Math.round(UNITS[k].cost * (k === 'air' && knows(c, 'drones') ? 0.7 : 1));
+export const unitCost = (w: World, c: City, k: UnitKind) =>
+  Math.round(
+    UNITS[k].cost *
+      (talent(w, c, 'quarter') ? 0.88 : 1) *
+      regimeAt(c.rule).army *
+      (c.policies.includes('conscription') && UNITS[k].skin === 'foot' ? 0.67 : 1) *
+      (flies({ k } as Unit) && knows(c, 'drones') ? 0.7 : 1),
+  );
+/** Pays for a unit and puts it on a production line. Returns what stands in the way, or ''. */
 export function recruit(w: World, c: City, k: UnitKind): string {
   const d = UNITS[k],
     [n, max] = slots(w, c)[d.base],
-    cost = unitCost(c, k);
+    cost = unitCost(w, c, k);
+  if (d.tech && !knows(c, d.tech)) return `Recherche nécessaire : ${TECHS[d.tech].name}`;
+  const lock = unitLock(w, c, k);
+  if (lock) return lock;
   if (n >= max)
     return max
       ? 'Bases pleines : construisez-en une autre'
       : `Il faut d’abord : ${BUILDINGS[d.base].name.toLowerCase()} en service`;
+  const lines = w.of(c.id, d.base).filter((b) => b.on),
+    load = (b: Building) => c.queue.reduce((s, q) => s + (q.base === b.id ? 1 : 0), 0),
+    b = lines.sort((x, y) => load(x) - load(y) || x.id - y.id)[0];
+  if (load(b) >= QUEUE) return 'La chaîne est pleine : attendez une livraison';
+  if (d.base === 'navy' && !post(w, b, 0, k)) return 'Aucun accès à l’eau';
   if (c.money < cost) return `Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`;
-  const count = new Map<number, number>();
-  for (const u of unitsOf(w, c.id)) count.set(u.base, (count.get(u.base) ?? 0) + 1);
-  const b =
-      w.of(c.id, d.base).filter((x) => x.on && (count.get(x.id) ?? 0) < BASE_CAP[d.base])[0] ?? w.of(c.id, d.base)[0],
-    p = post(w, b, count.get(b.id) ?? 0, k);
-  if (!p) return 'Aucun accès à l’eau';
   c.money -= cost;
-  const id = w.id();
-  w.units.set(id, {
-    id,
+  c.queue.push({ id: w.id(), k, base: b.id, left: d.hours, cost });
+  return '';
+}
+/** Takes a unit off the line. What is not built yet is refunded. */
+export function unqueue(c: City, id: number): boolean {
+  const q = c.queue.find((x) => x.id === id);
+  if (!q) return false;
+  c.queue = c.queue.filter((x) => x !== q);
+  c.money += Math.round((q.cost * q.left) / UNITS[q.k].hours);
+  return true;
+}
+/** Production lines, every hour: each base builds the first unit of its own list. */
+export function produce(w: World) {
+  for (const c of w.cities) {
+    if (!c.queue.length) continue;
+    const speed = regimeAt(c.rule).drill * (atWar(w, c.id) ? 1.6 : 1) * (talent(w, c, 'drill') ? 1.25 : 1),
+      busy = new Set<number>();
+    for (const q of [...c.queue]) {
+      const b = w.buildings.get(q.base);
+      // The factory was bombed: the order moves to another one, or is refunded.
+      if (!b || b.city !== c.id || b.dead) {
+        const o = w.of(c.id, UNITS[q.k].base)[0];
+        if (o) q.base = o.id;
+        else unqueue(c, q.id);
+        continue;
+      }
+      if (busy.has(b.id) || !b.on) continue;
+      busy.add(b.id);
+      q.left -= speed;
+      if (q.left > 0) continue;
+      c.queue = c.queue.filter((x) => x !== q);
+      enlist(w, c, q.k, b);
+    }
+  }
+}
+/** A unit reports for duty in front of its base. */
+export function enlist(w: World, c: City, k: UnitKind, b: Building, share = 1): Unit | null {
+  let n = 0;
+  for (const u of w.units.values()) if (u.base === b.id) n++;
+  const p = post(w, b, n, k);
+  if (!p) return null;
+  const u: Unit = {
+    id: w.id(),
     k,
     city: c.id,
     x: p.x,
     y: p.y,
     h: 0,
-    hp: d.hp,
+    hp: UNITS[k].hp * share,
     base: b.id,
     cd: 0,
     tx: p.x,
     ty: p.y,
     mode: 'base',
-  });
-  return '';
+    xp: talent(w, c, 'elite') ? 30 : 0,
+    ord: null,
+  };
+  w.units.set(u.id, u);
+  return u;
 }
-/** Parking spot near the base; on water for the navy. */
-function post(w: World, b: Building, n: number, k: UnitKind): { x: number; y: number } | null {
-  if (k === 'ship' || k === 'sub') {
-    const l: number[] = [];
-    for (let r = 1; r < 6 && l.length < 6; r++)
-      for (let y = -r; y <= r + 1; y++)
-        for (let x = -r; x <= r + 1; x++)
-          if (
-            inMap(b.x + x, b.y + y) &&
-            w.isWater(idx(b.x + x, b.y + y)) &&
-            !w.road[idx(b.x + x, b.y + y)] &&
-            !l.includes(idx(b.x + x, b.y + y))
-          )
-            l.push(idx(b.x + x, b.y + y));
-    if (!l.length) return null;
-    const i = l[n % l.length];
-    return { x: cx(i) + 0.5, y: cy(i) + 0.5 };
+/** Place of the n-th unit in a formation: a tight spiral, never two on the same spot. */
+export const spot = (n: number) => {
+  // Golden angle by quarter turns of a unit square: no trigonometry, so the same result on every machine.
+  const r = Math.sqrt(n) * 0.62,
+    t = (n * 0.381966) % 1,
+    q = Math.floor(t * 4),
+    f = t * 4 - q,
+    [a, b] = [1 - f, f],
+    L = Math.hypot(a, b),
+    [x, y] = [
+      [a, b],
+      [-b, a],
+      [-a, -b],
+      [b, -a],
+    ][q];
+  return { dx: Math.round(((x * r) / L) * 100) / 100, dy: Math.round(((y * r) / L) * 100) / 100 };
+};
+/** Orders of the mayor to chosen units. */
+export function order(
+  w: World,
+  c: City,
+  o: { ids: number[]; v: Order; x?: number; y?: number; foe?: number; target?: number },
+): string {
+  const war = atWar(w, c.id),
+    foe = war ? enemyOf(war, c.id) : -1,
+    l = [...new Set(o.ids)].map((i) => w.units.get(i)).filter((u): u is Unit => !!u && u.city === c.id);
+  if (!l.length) return 'Aucune unité à vous dans ce groupe';
+  if (o.v === 'free') {
+    for (const u of l) u.ord = null;
+    return '';
   }
-  return { x: b.x + 0.35 + (n % 4) * 0.44, y: b.y + (k === 'air' ? 0.6 : 1.4) + Math.floor(n / 4) * 0.35 };
+  if (o.v === 'hold') {
+    for (const u of l) if (u.k !== 'air') u.ord = { ...stay(u), k: 'hold', dx: 0, dy: 0, foe: 0, target: 0 };
+    return '';
+  }
+  const prey = o.foe ? w.units.get(o.foe) : undefined,
+    b = o.target ? w.buildings.get(o.target) : undefined;
+  if ((prey && prey.city !== foe) || (b && b.city !== foe)) return 'Cette cible n’est pas ennemie';
+  if ((o.foe && !prey) || (o.target && !b)) return 'La cible n’existe plus';
+  const at = prey ?? (b ? mid(b) : o.x !== undefined && o.y !== undefined ? { x: o.x, y: o.y } : null);
+  if (!at) return 'Désignez un endroit';
+  const i = cell(at),
+    land = w.owner[i] - 1;
+  if (land >= 0 && land !== c.id && land !== foe && !c.allies.includes(land))
+    return `Ce territoire appartient à ${w.cities[land].name} : il faudrait lui déclarer la guerre`;
+  let n = 0;
+  for (const u of l.sort((x, y) => UNITS[y.k].hp - UNITS[x.k].hp)) {
+    if (isSea(u) !== w.isWater(i) && !flies(u) && !prey && !b) continue;
+    if (u.k === 'air' && o.v !== 'attack') continue;
+    if (prey && UNITS[u.k].vs[UNITS[prey.k].skin] === 0) continue;
+    const s = stay(u);
+    u.ord = {
+      k: o.v,
+      x: cx(i),
+      y: cy(i),
+      fx: s.x,
+      fy: s.y,
+      ...spot(n++),
+      foe: prey?.id ?? 0,
+      target: b?.id ?? 0,
+    };
+  }
+  return n ? '' : 'Ces unités ne peuvent pas aller là';
 }
+const stay = (u: Unit) => {
+  const i = cell(u);
+  return { x: cx(i), y: cy(i), fx: cx(i), fy: cy(i) };
+};
 
 /** Militia: volunteer citizens, raised for the length of a war and then returned to civilian life. Defending is easier than attacking. */
-export const militia = (c: City, defends: boolean) => Math.min(18, Math.floor(c.pop / (defends ? 80 : 170)));
+export const militia = (c: City, defends: boolean) =>
+  Math.min(24, Math.floor((c.pop / (defends ? 80 : 170)) * (c.policies.includes('conscription') ? 2 : 1)));
 function levy(w: World, c: City, defends: boolean) {
   const H = hall(w, c.id);
   if (!H) return;
   const n = militia(c, defends);
   for (let i = 0; i < n; i++) {
-    const id = w.id(),
-      a = w.rng.range(0, 6.28),
-      x = H.x + 1 + Math.sin(a) * 2.4,
-      y = H.y + 1 + Math.cos(a) * 2.4;
-    w.units.set(id, {
-      id,
-      k: 'inf',
-      city: c.id,
-      x,
-      y,
-      h: 0,
-      hp: UNITS.inf.hp * 0.8,
-      base: H.id,
-      cd: 0,
-      tx: x,
-      ty: y,
-      mode: 'base',
-    });
+    const u = enlist(w, c, 'inf', H, 0.8);
+    if (!u) return;
+    // In a ring around the town hall.
+    const a = w.rng.range(0, 6.28);
+    u.x = u.tx = H.x + 1 + Math.sin(a) * 2.4;
+    u.y = u.ty = H.y + 1 + Math.cos(a) * 2.4;
   }
   if (n) w.say(c.id, 'war', `${n * 5} volontaires prennent les armes à ${c.name}`);
 }
-// --- Pathing ---
-const fields = new WeakMap<World, Map<string, { t: number; f: Float32Array }>>();
-/** Cost field towards a cell, shared by every unit heading there. On land: fast roads, costly water and walls. */
-function field(w: World, dest: number, sea: boolean): Float32Array {
-  let m = fields.get(w);
-  if (!m) fields.set(w, (m = new Map()));
-  const key = `${dest}${sea ? 's' : 'l'}`,
-    e = m.get(key),
-    now = Math.floor(w.tick / 36);
-  if (e && e.t === now) return e.f;
-  const f = new Float32Array(CELLS).fill(1e9),
-    B: number[][] = [[dest]];
-  f[dest] = 0;
-  for (let d = 0; d < B.length; d++)
-    for (const i of B[d] ?? []) {
-      if (f[i] < d) continue;
-      const x = i % MAP;
-      for (const j of [x > 0 ? i - 1 : -1, x < MAP - 1 ? i + 1 : -1, i - MAP, i + MAP]) {
-        if (j < 0 || j >= CELLS) continue;
-        const wat = w.isWater(j);
-        const k = sea
-          ? wat
-            ? 2
-            : 1e6
-          : w.road[j]
-            ? 2
-            : wat
-              ? 18
-              : w.at[j]
-                ? 14
-                : w.wall[j]
-                  ? 16
-                  : 4 + Math.abs(w.height[j] - w.height[i]) * 2;
-        if (k > 1e5) continue;
-        if (d + k < f[j]) {
-          f[j] = d + k;
-          (B[d + k] ??= []).push(j);
-        }
-      }
-    }
-  if (m.size > 40) m.clear();
-  m.set(key, { t: now, f });
-  return f;
-}
-function march(w: World, u: Unit, dest: number, speed: number) {
-  const sea = isSea(u),
-    f = field(w, dest, sea),
-    i = cell(u),
-    x = i % MAP;
-  if (f[i] > 1e8 || i === dest) return false;
-  let b = i,
-    bv = f[i];
-  for (const j of [x > 0 ? i - 1 : -1, x < MAP - 1 ? i + 1 : -1, i - MAP, i + MAP])
-    if (j >= 0 && j < CELLS && f[j] < bv) {
-      bv = f[j];
-      b = j;
-    }
-  if (b === i) return false;
-  if (!sea && w.wall[b]) {
-    if (w.tick % 6 === u.id % 6) {
-      hitWall(w, b, UNITS[u.k].dmg * (u.k === 'inf' ? 0.5 : 1));
-      shot(w, u, cx(b) + 0.5, cy(b) + 0.5);
-    }
-    return true;
-  }
-  const s =
-      speed *
-      (w.road[i] ? 1.3 : w.isWater(i) && !sea ? 0.35 : w.height[i] > 8 ? 0.7 : 1) *
-      (w.weather.kind === 'snow' ? 0.7 : 1),
-    tx = cx(b) + 0.25 + ((u.id * 37) % 50) / 100,
-    ty = cy(b) + 0.25 + ((u.id * 53) % 50) / 100,
-    dx = tx - u.x,
-    dy = ty - u.y,
-    L = Math.hypot(dx, dy) || 1;
-  u.x += (dx / L) * Math.min(s, L + 0.05);
-  u.y += (dy / L) * Math.min(s, L + 0.05);
-  return true;
-}
-const shot = (w: World, u: { x: number; y: number; k?: UnitKind }, X: number, Y: number) => {
-  if (w.fx.length < 80) w.fx.push({ k: 'shot', x: u.x, y: u.y, X, Y, u: u.k ?? 'sam' });
-};
-
-// --- Destruction ---
-function hitWall(w: World, i: number, v: number) {
-  w.wall[i] = Math.max(0, w.wall[i] - v);
-  w.touch(i);
-  if (!w.wall[i]) w.fx.push({ k: 'hit', x: cx(i) + 0.5, y: cy(i) + 0.5, r: 0.8 });
-}
-/** A building that is hit loses strength; at zero it collapses. People inside are in real danger. */
-export function hurt(w: World, b: Building, v: number, by = -1) {
-  if (!w.buildings.has(b.id)) return;
-  const c = w.cities[b.city],
-    inside: number[] = [...b.res, ...b.work],
-    safe = c.shelter / 100;
-  b.hp -= v;
-  w.dirtyBuildings.add(b.id);
-  for (const id of inside) {
-    const a = w.agents.get(id);
-    if (!a || a.at !== b.id || !w.rng.chance((v / 100) * 0.22 * (1 - safe * 0.85))) continue;
-    a.need.health = clamp(a.need.health - w.rng.range(10, 80));
-    remember(w, a, 'Blessé·e dans un bombardement', -30);
-    if (a.need.health < 6) {
-      const k = atWar(w, b.city);
-      if (k) k.dead[side(k, b.city)]++;
-      die(w, c, a, 'bombardement');
-    }
-  }
-  if (b.type === 'hall') {
-    b.hp = Math.max(8, b.hp);
-    return;
-  }
-  if (b.hp <= 0) {
-    for (const id of b.res) {
-      const a = w.agents.get(id);
-      if (a) {
-        remember(w, a, `Maison détruite par la guerre`, -40);
-        if (by >= 0) a.op[1] = clamp(a.op[1] + 8, -100, 100);
-      }
-    }
-    w.fx.push({ k: 'boom', ...mid(b), r: 1.2 });
-    w.removeBuilding(b);
-  } else if (w.rng.chance(v / 260)) {
-    b.fire = Math.max(1, b.fire);
-  }
-}
-/** Explosion: craters the ground, razes trees and roads, hits walls and buildings. */
-export function boom(w: World, x: number, y: number, r: number, v: number, by = -1) {
-  w.fx.push({ k: 'boom', x, y, r });
-  const X = Math.floor(x),
-    Y = Math.floor(y),
-    R = Math.ceil(r),
-    seen = new Set<number>();
-  for (let b = -R; b <= R; b++)
-    for (let a = -R; a <= R; a++) {
-      if (!inMap(X + a, Y + b)) continue;
-      const i = idx(X + a, Y + b),
-        d = Math.hypot(a, b);
-      if (d > r) continue;
-      const k = 1 - d / (r + 0.5);
-      if (w.tree[i]) {
-        w.tree[i] = 0;
-        w.touch(i);
-      }
-      if (w.wall[i]) hitWall(w, i, v * k);
-      if (w.at[i]) {
-        if (!seen.has(w.at[i])) {
-          seen.add(w.at[i]);
-          hurt(w, w.buildings.get(w.at[i])!, v * k, by);
-        }
-        continue;
-      }
-      if (w.road[i] && !w.isWater(i)) {
-        if (d < 0.6 && v > 35 && w.rng.chance(0.4)) {
-          w.setRoad(i, 0);
-        }
-        continue;
-      }
-      if (v > 14 && w.height[i] > WATER && w.rng.chance(k * 0.8)) {
-        w.height[i]--;
-        w.zone[i] = 0;
-        w.touch(i);
-      }
-    }
-  for (const u of w.units.values())
-    if (u.k !== 'sub' && u.city !== by && Math.hypot(u.x - x, u.y - y) < r) wound(w, u, v * 0.24);
-}
-function wound(w: World, u: Unit, v: number) {
-  u.hp -= v;
-  if (u.hp > 0) return;
-  w.units.delete(u.id);
-  w.fx.push({ k: 'down', x: u.x, y: u.y, r: 0.7 });
-  const k = atWar(w, u.city);
-  if (k) k.losses[side(k, u.city)]++;
-  // Behind every unit, real citizens: a loss bereaves a family.
-  const c = w.cities[u.city],
-    b = w.buildings.get(u.base),
-    pool =
-      b?.type === 'hall'
-        ? [...w.people(c.id)]
-            .filter((a) => {
-              const g = w.age(a);
-              return g >= 18 && g < 50 && !a.jail;
-            })
-            .map((a) => a.id)
-        : (b?.work ?? []),
-    id = pool.length ? w.rng.pick(pool) : 0,
-    a = w.agents.get(id);
-  if (a && w.rng.chance(0.75)) {
-    if (k) k.dead[side(k, u.city)]++;
-    w.say(c.id, 'war', `${w.name(a)} tombe au combat`, { x: Math.round(u.x), y: Math.round(u.y) });
-    die(w, c, a, 'au combat');
-  }
-}
-
 // --- Diplomacy ---
 export function canDeclare(w: World, c: City, o: City): string {
   if (o && signed(w, c.id, o.id, 'truce')) return 'Un pacte de non-agression vous lie';
@@ -370,6 +251,7 @@ export function declareWar(w: World, a: City, b: City, goal: Goal) {
   for (const x of w.people(a.id)) x.trust = clamp(x.trust + (x.op[1] - x.op[2]) * 0.09 - 5); // hawks applaud, others do not
   for (const x of w.people(b.id)) if (w.rng.chance(0.4)) remember(w, x, `${a.name} nous a déclaré la guerre`, -18);
   b.boost += 9;
+  muster(w, w.wars[w.wars.length - 1]);
   levy(w, a, false);
   levy(w, b, true); // rally round the flag
   if (!b.player) b.stance = 'guard';
@@ -391,6 +273,8 @@ export function declareWar(w: World, a: City, b: City, goal: Goal) {
 }
 export function endWar(w: World, k: War, winner: number, why: string) {
   if (!w.wars.includes(k)) return;
+  debrief(w, k, winner, edge(w, k, k.a));
+  scarred(w, w.cities[k.a], w.cities[k.b]);
   w.wars = w.wars.filter((q) => q !== k);
   const A = w.cities[k.a],
     B = w.cities[k.b];
@@ -410,6 +294,7 @@ export function endWar(w: World, k: War, winner: number, why: string) {
     c.stance = 'guard';
     c.crises = c.crises.filter((q) => q.key !== 'peace');
     for (const u of unitsOf(w, c.id)) {
+      u.ord = null;
       if (w.buildings.get(u.base)?.type === 'hall') w.units.delete(u.id);
       else if (u.mode !== 'base') u.mode = 'back';
     }
@@ -420,6 +305,8 @@ export function endWar(w: World, k: War, winner: number, why: string) {
     for (const c of [A, B]) w.say(c.id, 'war', `Cessez-le-feu entre ${A.name} et ${B.name} : ${why}`, { big: true });
     return;
   }
+  fame(w, mayorOf(w, w.cities[winner]), 150);
+  learn(w, w.cities[winner], 'arms', 60);
   const W = w.cities[winner],
     L = w.cities[enemyOf(k, winner)],
     pay = Math.max(0, Math.round(L.money * (k.goal === 'tribute' && winner === k.a ? 0.34 : 0.12)));
@@ -438,7 +325,17 @@ export function endWar(w: World, k: War, winner: number, why: string) {
     );
   for (const a of w.people(W.id)) if (w.rng.chance(0.3)) remember(w, a, `Victoire contre ${L.name}`, 16);
   for (const a of w.people(L.id)) if (w.rng.chance(0.5)) remember(w, a, `Défaite contre ${W.name}`, -22);
-  if (k.goal === 'regime' && winner === k.a) impeach(w, L, `la défaite militaire face à ${W.name}`);
+  if (winner !== k.a) return;
+  if (k.goal === 'regime') impeach(w, L, `la défaite militaire face à ${W.name}`);
+  else if (k.goal === 'absorb') absorb(w, W, L);
+  else if (k.goal === 'raze') {
+    fall(w, L, 'razed', W);
+    // Nobody signs anything with those who did this, and their own people are ashamed.
+    W.pariah = Math.max(W.pariah, w.day + 168);
+    W.boost -= 14;
+    for (const o of w.cities) if (o.founded && o !== W) rel(w, W, o.id, -32);
+    for (const a of w.people(W.id)) a.trust = clamp(a.trust - 8 + a.op[1] * 0.06);
+  }
 }
 /** Balance of power as seen by a city: positive if the war is going its way. */
 export function edge(w: World, k: War, c: number) {
@@ -472,308 +369,6 @@ export function askPeace(w: World, k: War, from: City): string {
     return `Paix obtenue contre ${v.toLocaleString('fr-FR')} €`;
   }
   return `${o.name} est en position de force et refuse`;
-}
-
-// --- Combat, every tick ---
-/** Column speed per city: the army moves at the pace of its slowest unit, to strike together. */
-const pace = [1, 1, 1, 1];
-export function warTick(w: World) {
-  if (!w.units.size) return;
-  pace.fill(1);
-  for (const u of w.units.values()) if (isLand(u)) pace[u.city] = Math.min(pace[u.city], UNITS[u.k].speed);
-  for (const u of [...w.units.values()]) {
-    if (!w.units.has(u.id)) continue;
-    if (u.cd > 0) u.cd--;
-    const k = atWar(w, u.city);
-    if (k) fight(w, u, k);
-    else if (u.mode !== 'base') goHome(w, u);
-  }
-  if (w.tick % 3) return;
-  // Air defence fires at everything flying within its radius.
-  for (const u of [...w.units.values()]) {
-    if (u.k !== 'air' || (u.mode !== 'raid' && u.mode !== 'back')) continue;
-    const k = atWar(w, u.city);
-    if (!k) continue;
-    const o = w.cities[enemyOf(k, u.city)];
-    for (const s of w.of(o.id, 'sam'))
-      if (s.on && w.units.has(u.id) && Math.hypot(s.x - u.x, s.y - u.y) < BUILDINGS.sam.radius! && w.rng.chance(0.3)) {
-        shot(w, { x: s.x + 0.5, y: s.y + 0.5 }, u.x, u.y);
-        if (w.rng.chance((knows(o, 'shield') ? 0.6 : 0.3) * (knows(w.cities[u.city], 'drones') ? 0.75 : 1)))
-          wound(w, u, w.rng.range(35, 80));
-      }
-  }
-}
-function goHome(w: World, u: Unit) {
-  const b = w.buildings.get(u.base) ?? w.of(u.city, UNITS[u.k].base)[0];
-  if (!b) {
-    w.units.delete(u.id);
-    return;
-  }
-  u.base = b.id;
-  const p = post(w, b, u.id % 8, u.k);
-  if (!p) {
-    u.mode = 'base';
-    return;
-  }
-  if (u.k === 'air' ? fly(u, p.x, p.y, UNITS.air.speed) : d2(u, p) < 1.6 || !march(w, u, cell(p), UNITS[u.k].speed)) {
-    if (u.k === 'air' || d2(u, p) < 2.5) {
-      u.x = p.x;
-      u.y = p.y;
-    }
-    u.mode = 'base';
-    u.hp = Math.min(UNITS[u.k].hp, u.hp + 0.1);
-  }
-}
-function fly(u: Unit, x: number, y: number, s: number) {
-  const dx = x - u.x,
-    dy = y - u.y,
-    L = Math.hypot(dx, dy);
-  if (L <= s) {
-    u.x = x;
-    u.y = y;
-    return true;
-  }
-  u.x += (dx / L) * s;
-  u.y += (dy / L) * s;
-  return false;
-}
-/** Raid target: mayor's order, otherwise air defence, bases, energy, factories. */
-function raidTarget(w: World, me: City, foe: number): { x: number; y: number } | null {
-  if (me.strikes.length) {
-    const i = me.strikes.shift()!;
-    return { x: cx(i) + 0.5, y: cy(i) + 0.5 };
-  }
-  for (const t of ['sam', 'airbase', 'barracks', 'navy', 'coal', 'fusion', 'wind', 'ind'] as BType[]) {
-    const l = w.of(foe, t);
-    if (l.length && w.rng.chance(0.55)) return mid(w.rng.pick(l));
-  }
-  return null;
-}
-function fight(w: World, u: Unit, k: War) {
-  const c = w.cities[u.city],
-    foe = enemyOf(k, u.city),
-    d = UNITS[u.k],
-    F = w.cities[foe];
-  if (u.k === 'air') {
-    if (u.mode === 'back' || (u.mode !== 'raid' && u.mode !== 'base')) {
-      goHome(w, u);
-      if ((u.mode as string) === 'base') u.cd = 110;
-      return;
-    }
-    if (u.mode === 'base') {
-      u.hp = Math.min(d.hp, u.hp + 0.25);
-      if (
-        u.cd ||
-        u.hp < d.hp * 0.5 ||
-        (c.stance === 'guard' && !c.strikes.length && w.rng.chance(0.97)) ||
-        w.weather.kind === 'storm'
-      )
-        return;
-      const t = raidTarget(w, c, foe);
-      if (!t) return;
-      u.tx = t.x;
-      u.ty = t.y;
-      u.mode = 'raid';
-      F.alert = Math.max(F.alert, w.tick + 60);
-      return;
-    }
-    if (fly(u, u.tx, u.ty, d.speed)) {
-      boom(w, u.tx, u.ty, 1.6, d.dmg * (knows(c, 'drones') ? 1.25 : 1), u.city);
-      u.mode = 'back';
-    }
-    return;
-  }
-  // One day of mobilisation, then a slow advance into enemy land: every district defends itself.
-  const attack = c.stance === 'attack',
-    len = w.day - k.start;
-  if (isLand(u) && w.owner[cell(u)] === foe + 1) F.alert = Math.max(F.alert, w.tick + 18); // sirens as long as the enemy is within the walls
-  // Target: closest enemy in range, then buildings when attacking.
-  let t: Unit | null = null,
-    td = d.range;
-  for (const e of w.units.values()) {
-    if (e.city !== foe || (e.k === 'air' && (e.mode === 'raid' || e.mode === 'back' || u.k !== 'inf'))) continue;
-    if (e.k === 'sub' && !isSea(u)) continue;
-    const q = d2(u, e);
-    if (q < td) {
-      td = q;
-      t = e;
-    }
-  }
-  if (t) {
-    if (!u.cd) {
-      u.cd = 6;
-      shot(w, u, t.x, t.y);
-      const cover = w.wall[cell(t)] || nearWall(w, t) ? 0.5 : 1;
-      if (u.k === 'art') boom(w, t.x, t.y, 1, d.dmg, u.city);
-      else wound(w, t, d.dmg * 0.45 * w.rng.range(0.6, 1.3) * cover * (u.k === 'sub' && t.k === 'ship' ? 2 : 1));
-    }
-    if (u.k !== 'art' && u.k !== 'sub' && td > 1.2) march(w, u, cell(t), d.speed * 0.5);
-    u.mode = 'combat';
-    return;
-  }
-  const H = hall(w, foe);
-  if (!H) return;
-  if (attack) {
-    const b = u.cd ? null : target(w, u, foe, d.range);
-    if (b) {
-      u.cd = u.k === 'inf' ? 12 : 9;
-      const m = mid(b);
-      shot(w, u, m.x, m.y);
-      if (u.k === 'art' || u.k === 'ship')
-        boom(w, m.x + w.rng.range(-0.9, 0.9), m.y + w.rng.range(-0.9, 0.9), 1.1, d.dmg, u.city);
-      else hurt(w, b, d.dmg * 0.8, u.city);
-    }
-    if (isSea(u)) {
-      const q = shore(w, u, H);
-      if (q >= 0 && cell(u) !== q) march(w, u, q, d.speed);
-      u.mode = 'route';
-      return;
-    }
-    // A gun shelling us comes before the town hall.
-    if (u.k !== 'art') {
-      let g: Unit | null = null,
-        gd = 10;
-      for (const e of w.units.values())
-        if (e.city === foe && isLand(e) && e.k !== 'inf') {
-          const q = d2(u, e);
-          if (q < gd) {
-            gd = q;
-            g = e;
-          }
-        }
-      if (g) {
-        march(w, u, cell(g), d.speed * 0.8);
-        u.mode = 'route';
-        mines(w, u, F);
-        return;
-      }
-    }
-    // Artillery stops at a good distance, the others rush the town hall.
-    const stop = u.k === 'art' ? 8 : 1.8;
-    if (d2(u, H) > stop && len > 1)
-      march(w, u, H.road >= 0 ? H.road : w.cellOf(H), pace[u.city] * (w.owner[cell(u)] === foe + 1 ? 0.2 : 0.95));
-    u.mode = 'route';
-    mines(w, u, F);
-    occupy(w, u, k);
-    return;
-  }
-  // Defence: move towards the invader if on our land, otherwise rally point or base.
-  if (isSea(u)) {
-    if (u.mode !== 'base') goHome(w, u);
-    return;
-  }
-  let near: Unit | null = null,
-    nd = c.stance === 'rally' ? 12 : 60;
-  for (const e of w.units.values())
-    if (e.city === foe && LAND.includes(e.k) && w.owner[cell(e)] === c.id + 1) {
-      const q = d2(u, e);
-      if (q < nd) {
-        nd = q;
-        near = e;
-      }
-    }
-  if (near) {
-    march(w, u, cell(near), d.speed);
-    u.mode = 'route';
-    mines(w, u, F);
-    return;
-  }
-  if (c.stance === 'rally' && c.rally) {
-    if (Math.hypot(u.x - c.rally[0], u.y - c.rally[1]) > 1.6) march(w, u, idx(c.rally[0], c.rally[1]), d.speed);
-    u.mode = 'route';
-    return;
-  }
-  if (u.mode !== 'base') goHome(w, u);
-  else u.hp = Math.min(d.hp, u.hp + 0.12);
-}
-const nearWall = (w: World, u: Unit) => {
-  const X = Math.floor(u.x),
-    Y = Math.floor(u.y);
-  for (const [a, b] of [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
-  ])
-    if (inMap(X + a, Y + b) && w.wall[idx(X + a, Y + b)]) return true;
-  return false;
-};
-function target(w: World, u: Unit, foe: number, r: number): Building | null {
-  let best: Building | null = null,
-    bs = -1;
-  const X = Math.floor(u.x),
-    Y = Math.floor(u.y),
-    R = Math.ceil(r);
-  for (let y = -R; y <= R; y++)
-    for (let x = -R; x <= R; x++) {
-      if (!inMap(X + x, Y + y)) continue;
-      const b = w.buildings.get(w.at[idx(X + x, Y + y)]);
-      if (!b || b.city !== foe || b.type === 'park') continue;
-      const q = Math.hypot(x, y);
-      if (q > r) continue;
-      const s =
-        (BUILDINGS[b.type].cat === 'defense'
-          ? 30
-          : BUILDINGS[b.type].cat === 'energy'
-            ? 12
-            : b.type === 'hall'
-              ? 18
-              : 2) - q;
-      if (s > bs) {
-        bs = s;
-        best = b;
-      }
-    }
-  return best;
-}
-const shores = new WeakMap<World, Map<string, number>>();
-/** Closest reachable water cell to the enemy town hall. */
-function shore(w: World, u: Unit, H: Building) {
-  let m = shores.get(w);
-  if (!m) shores.set(w, (m = new Map()));
-  const k = `${u.base}:${H.id}:${w.day}`,
-    e = m.get(k);
-  if (e !== undefined) return e;
-  if (m.size > 60) m.clear();
-  const f = field(w, cell(u), true);
-  let b = -1,
-    bd = 1e9;
-  for (let i = 0; i < CELLS; i++)
-    if (f[i] < 1e8) {
-      const d = Math.hypot(cx(i) - H.x, cy(i) - H.y);
-      if (d < bd) {
-        bd = d;
-        b = i;
-      }
-    }
-  m.set(k, b);
-  return b;
-}
-function mines(w: World, u: Unit, foe: City) {
-  const i = cell(u),
-    n = foe.mines.indexOf(i);
-  if (n < 0) return;
-  foe.mines.splice(n, 1);
-  boom(w, u.x, u.y, 0.9, 50, foe.id);
-}
-/** Ground troops take the empty land around them. */
-function occupy(w: World, u: Unit, k: War) {
-  if (w.tick % 12 !== u.id % 12 || k.took.length > 1500) return;
-  const foe = enemyOf(k, u.city) + 1,
-    me = u.city + 1,
-    X = Math.floor(u.x),
-    Y = Math.floor(u.y),
-    H = w.cities[foe - 1];
-  for (let y = -2; y <= 2; y++)
-    for (let x = -2; x <= 2; x++) {
-      if (!inMap(X + x, Y + y)) continue;
-      const i = idx(X + x, Y + y);
-      if (w.owner[i] !== foe || w.at[i] || Math.hypot(X + x - H.x, Y + y - H.y) < 14) continue;
-      w.owner[i] = me;
-      w.touch(i);
-      k.took.push(i, foe, me);
-      k.land[side(k, u.city)]++;
-    }
 }
 
 // --- Daily review ---
@@ -810,7 +405,7 @@ export function warDaily(w: World) {
     ] as const) {
       const H = hall(w, o.id);
       if (!H) continue;
-      const us = unitsOf(w, c.id).filter((u) => isLand(u) && d2(u, H) < 5).length,
+      const us = unitsOf(w, c.id).filter((u) => isLand(u) && u.k !== 'eng' && d2(u, H) < 5).length,
         def = unitsOf(w, o.id).filter((u) => isLand(u) && d2(u, H) < 9).length;
       k.siege[s] = us > 0 && us > def ? k.siege[s] + 1 : 0;
       if (k.siege[s] === 1) w.say(o.id, 'war', `La mairie de ${o.name} est encerclée`, { big: true, x: H.x, y: H.y });
@@ -843,6 +438,77 @@ export function warDaily(w: World) {
   }
 }
 /** Military policy of an autonomous mayor or deputy: protect first, attack rarely. */
+/** What a balanced column looks like, for ten units. Reality is compared with it, and the largest gap is filled first. */
+const COLUMN: Partial<Record<UnitKind, number>> = {
+  inf: 3,
+  tank: 2.4,
+  rocket: 1.6,
+  art: 1.2,
+  aa: 0.8,
+  heavy: 1.2,
+  heli: 1.1,
+  eng: 0.5,
+  air: 0.9,
+  ship: 0.4,
+  sub: 0.3,
+};
+/** One purchase of the general staff: a wall of guns if threatened, the missing factory, or the missing unit. */
+function arm(
+  w: World,
+  c: City,
+  build: (t: BType) => void,
+  o: { k: War | undefined; threat: number; rich: number; bold: number },
+) {
+  const n = (t: BType) => w.of(c.id, t).length + c.projects.filter((q) => q.type === t).length,
+    r = w.rng;
+  if (!n('barracks')) {
+    if (o.rich > BUILDINGS.barracks.cost) build('barracks');
+    return;
+  }
+  const wish: [BType, boolean][] = [
+    ['nest', o.threat > 8 && n('nest') < 2 + c.pop / 300],
+    ['sam', o.threat > 14 && !n('sam')],
+    ['bunker', o.threat > 14 && c.shelter < 45],
+    ['arms', c.pop > 300 && !n('arms')],
+    ['turret', o.threat > 18 && n('turret') < 1 + c.pop / 350],
+    ['radar', n('turret') + n('nest') > 3 && !n('radar')],
+    ['airbase', c.pop > 420 && o.bold > 15 && !n('airbase')],
+    ['pulse', o.threat > 24 && n('pulse') < 1 && knows(c, 'shield')],
+    ['navy', c.pop > 480 && o.bold > 25 && !n('navy') && r.chance(0.2)],
+  ];
+  // A city under attack buys soldiers first; in peace, whatever is missing gets built one thing at a time.
+  if (r.chance(o.k ? 0.15 : 0.5))
+    for (const [t, need] of wish)
+      if (need && !lockOf(w, c, t) && o.rich > BUILDINGS[t].cost * 1.2) {
+        build(t);
+        return;
+      }
+  const have = unitsOf(w, c.id),
+    total = Math.max(1, have.length + c.queue.length),
+    room = slots(w, c),
+    // The other side's fleet and planes decide how much we need against them.
+    foe = o.k ? unitsOf(w, enemyOf(o.k, c.id)) : [],
+    sky = foe.length ? foe.filter(flies).length / foe.length : 0;
+  let best: UnitKind | null = null,
+    gap = -1e9;
+  for (const k of Object.keys(COLUMN) as UnitKind[]) {
+    const d = UNITS[k];
+    if (
+      room[d.base][0] >= room[d.base][1] ||
+      (d.tech && !knows(c, d.tech)) ||
+      unitLock(w, c, k) ||
+      unitCost(w, c, k) > o.rich + 1500
+    )
+      continue;
+    const got = have.filter((u) => u.k === k).length + c.queue.filter((q) => q.k === k).length,
+      g = COLUMN[k]! * (k === 'aa' || k === 'rocket' ? 1 + sky * 3 : 1) - (got / total) * 10 + r.range(0, 1.5);
+    if (g > gap) {
+      gap = g;
+      best = k;
+    }
+  }
+  if (best) recruit(w, c, best);
+}
 export function military(
   w: World,
   c: City,
@@ -860,26 +526,16 @@ export function military(
     );
   if (c.pop < 170) return;
   const want = k ? me + 12 : threat * 0.9 + Math.max(0, p.security) * 0.22 + c.pop / 130,
-    rich = c.money - (k ? 1500 : 9000),
-    n = (t: BType) => w.of(c.id, t).length;
+    rich = c.money - (k ? 1500 : 9000);
   const inc = Object.values(c.income).reduce((a, b) => a + b, 0),
     up = upkeep(w, c);
-  if (rich > 0 && me < want && (k || up < inc * 0.1)) {
-    if (!n('barracks')) {
-      if (rich > 5000) build('barracks');
-    } else if (threat > 14 && !n('sam') && rich > 7000) build('sam');
-    else if (threat > 14 && c.shelter < 45 && rich > 4000) build('bunker');
-    else if (!n('airbase') && c.pop > 420 && p.security > 15 && rich > 18000) build('airbase');
-    else if (!n('navy') && c.pop > 480 && p.security > 25 && rich > 20000 && r.chance(0.2)) build('navy');
-    else {
-      const L: UnitKind[] = ['inf', 'inf', 'tank', 'tank', 'art', 'air', 'ship', 'sub'],
-        u = r.pick(L);
-      if (unitCost(c, u) < rich + 1500) recruit(w, c, u);
-    }
-  }
+  // Hard regimes spend more on uniforms than on schools.
+  const share = 0.06 + c.rule * 0.0012;
+  if (rich > 0 && me < want && (k || up < inc * share)) arm(w, c, build, { k, threat, rich, bold: p.security });
   if (!free) return;
   if (k) {
-    c.stance = k.a === c.id ? 'attack' : edge(w, k, c.id) > 16 ? 'attack' : 'guard';
+    despair(w, c, edge(w, k, c.id), p.security);
+    // Attacking or not is the general's business from here on.
     return;
   }
   // Alliances between cities that like each other; breakups when tempers rise.
@@ -892,11 +548,14 @@ export function military(
         break;
       }
   for (const id of c.allies) if ((c.relations[id] ?? 50) < 40) breakPact(w, c, w.cities[id]);
-  const hate = p.security * 0.4 - p.social * 0.25 - p.honest * 0.15;
-  if (w.day < 96 || !r.chance(0.02 * w.opts.wars)) return;
+  const taste = w.opts.wars * tide(w).war * (1 - c.witness * 0.75),
+    hate = p.security * 0.4 - p.social * 0.25 - p.honest * 0.15;
+  if (w.day < 96 || !r.chance(0.02 * taste)) return;
   for (const o of foes)
     if (
       !canDeclare(w, c, o) &&
+      // Nobody attacks a city that can answer with fire from the sky, or almost nobody.
+      (!o.heads || r.chance(0.08)) &&
       (c.relations[o.id] ?? 50) - c.rancor[o.id] * 0.6 + r.range(0, 12) < 24 + hate * 0.3 &&
       me + militia(c, false) * 0.9 > (might(w, o.id) + militia(o, true) * 0.9) * 0.95
     ) {
@@ -904,9 +563,16 @@ export function military(
         openCrisis(w, o, 'ultimatum');
         const q = o.crises.find((x) => x.key === 'ultimatum');
         if (q) q.data = { id: c.id, name: c.name };
-      } else declareWar(w, c, o, r.pick(['land', 'tribute', 'regime'] as Goal[]));
+      } else declareWar(w, c, o, aim(w, c, o));
       return;
     }
+}
+/** What an NPC mayor fights for: the harder the regime and the older the grudge, the worse. */
+function aim(w: World, c: City, o: City): Goal {
+  const r = w.rng;
+  if (c.rule > 72 && c.rancor[o.id] > 75 && r.chance(0.4)) return 'raze';
+  if (c.rule > 48 && c.pop > o.pop && r.chance(0.5)) return 'absorb';
+  return r.pick(['land', 'tribute', 'regime'] as Goal[]);
 }
 export function breakPact(w: World, c: City, o: City) {
   c.allies = c.allies.filter((x) => x !== o.id);

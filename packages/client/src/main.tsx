@@ -2,7 +2,7 @@ import { render } from 'preact';
 import '@fontsource-variable/bricolage-grotesque';
 import '@fontsource-variable/figtree';
 import './styles.css';
-import { cmd, S, setPanel, setTool } from './state.ts';
+import { cmd, fire, S, setPanel, setTool } from './state.ts';
 import { App } from './ui/app.tsx';
 import { Sound } from './view/sound.ts';
 import { View } from './view/view.ts';
@@ -17,4 +17,4 @@ addEventListener('keydown', (e) => {
   }
 });
 // Exposed for end-to-end tests and debugging.
-Object.assign(window, { mandat: { S, cmd, view } });
+Object.assign(window, { mandat: { S, cmd, view, fire } });

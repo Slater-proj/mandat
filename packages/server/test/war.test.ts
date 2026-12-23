@@ -2,7 +2,19 @@ import { BUILDINGS, idx } from '@mandat/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cityDTO } from '../src/dto.ts';
 import { apply } from '../src/sim/commands.ts';
-import { atWar, boom, declareWar, endWar, might, recruit, unitsOf } from '../src/sim/war.ts';
+import {
+  atWar,
+  boom,
+  declareWar,
+  endWar,
+  enlist,
+  might,
+  order,
+  recruit,
+  unitCost,
+  unitsOf,
+  warTick,
+} from '../src/sim/war.ts';
 import { deserialize, serialize, type World } from '../src/sim/world.ts';
 import { run, withPlayer } from './helpers.ts';
 
@@ -27,21 +39,25 @@ function front(mine: number, theirs: number) {
     [b, theirs],
   ] as const) {
     c.money = 200000;
+    c.crafts.arms = 2200;
     let k = 0;
     for (let y = c.y - 14; y < c.y + 14 && k < 2; y++)
       for (let x = c.x - 14; x < c.x + 14 && k < 2; x++) {
-        const f = w.footprint(x, y, 2);
+        const f = w.footprint(x, y, 1);
         if (
-          f.length === 4 &&
+          f.length === 1 &&
           f.every((i) => w.owner[i] === c.id + 1 && !w.at[i] && !w.road[i] && !w.isWater(i)) &&
-          w.roadBeside(x, y, 2) >= 0
+          w.roadBeside(x, y, 1) >= 0
         ) {
-          w.addBuilding(c.id, 'barracks', x, y).on = true;
+          const q = w.addBuilding(c.id, 'barracks', x, y, 1);
+          q.on = true;
+          q.ready = 0;
           k++;
         }
       }
     expect(k).toBe(2);
-    for (let i = 0; i < n; i++) expect(recruit(w, c, i % 2 ? 'tank' : 'inf') === '').toBe(true);
+    for (let i = 0; i < n; i++)
+      expect(enlist(w, c, i % 2 ? 'tank' : 'inf', w.of(c.id, 'barracks')[i % 2])).toBeTruthy();
   }
   return { w, a, b, p };
 }
@@ -61,7 +77,7 @@ describe('war', () => {
     for (const u of [...w.units.keys()]) w.units.delete(u);
     c.player = p.id;
     expect(apply(w, c, { k: 'war', city: 1, goal: 'land' }, p).ok).toBe(false);
-    if (!w.of(0, 'airbase').length) expect(apply(w, c, { k: 'recruit', unit: 'air' }, p).msg).toContain('Il faut');
+    if (!w.of(0, 'airbase').length) expect(apply(w, c, { k: 'recruit', unit: 'inf' }, p).msg).toBeTruthy();
   });
   it('une armée bien plus forte prend la mairie, sans casser les liens entre habitants', () => {
     const { w, a, b, p } = front(16, 0);
@@ -153,5 +169,80 @@ describe('war', () => {
     }
     expect(might(w, 0)).toBeGreaterThanOrEqual(0);
     expect(BUILDINGS.bunker.cat).toBe('defense');
+  });
+  it('la base produit une unité à la fois, et rembourse ce qui n’est pas commencé', () => {
+    const { w, a, p } = front(0, 0),
+      m = a.money;
+    expect(recruit(w, a, 'inf')).toBe('');
+    expect(recruit(w, a, 'inf')).toBe('');
+    expect(recruit(w, a, 'inf')).toBe('');
+    expect(recruit(w, a, 'tank')).toContain('Il faut');
+    expect(a.queue).toHaveLength(3);
+    expect(a.money).toBe(m - 3 * unitCost(w, a, 'inf'));
+    // Three orders shared between two barracks: the third waits its turn.
+    expect(apply(w, a, { k: 'unqueue', id: a.queue[2].id }, p).ok).toBe(true);
+    expect(a.money).toBe(m - 2 * unitCost(w, a, 'inf'));
+    const n = unitsOf(w, 0).length;
+    run(w, 2);
+    expect(unitsOf(w, 0).length).toBe(n + 2);
+    expect(a.queue).toHaveLength(0);
+  });
+  it('une unité obéit aux ordres : aller, tenir, attaquer une cible', () => {
+    const { w, a, b, p } = front(4, 0),
+      l = unitsOf(w, 0),
+      ids = l.map((u) => u.id),
+      H = w.of(0, 'hall')[0];
+    expect(apply(w, a, { k: 'order', ids, v: 'move', x: H.x, y: H.y + 3 }, p).ok).toBe(true);
+    run(w, 1);
+    for (const u of l) expect(Math.hypot(u.x - H.x, u.y - H.y - 3)).toBeLessThan(4);
+    // No one crosses into a neighbour's land in peacetime, nor gives orders to somebody else's army.
+    expect(apply(w, a, { k: 'order', ids, v: 'move', x: b.x, y: b.y }, p).ok).toBe(false);
+    expect(order(w, b, { ids, v: 'hold' })).not.toBe('');
+    declareWar(w, a, b, 'tribute');
+    for (const u of unitsOf(w, 1)) w.units.delete(u.id);
+    const t = w.of(1, 'res')[0];
+    expect(apply(w, a, { k: 'order', ids, v: 'attack', target: t.id }, p).ok).toBe(true);
+    for (let d = 0; d < 20 && w.buildings.has(t.id); d++) run(w, 1);
+    expect(w.buildings.has(t.id)).toBe(false);
+    expect(w.ruins.some((q) => q.i === t.id)).toBe(true);
+    healthy(w);
+  });
+  it('les défenses tirent tant qu’elles ont du courant', () => {
+    const hits = (on: boolean) => {
+      const { w, a, b } = front(0, 0);
+      declareWar(w, a, b, 'tribute');
+      w.units.clear();
+      const f = w.of(1, 'barracks')[0],
+        t = w.addBuilding(1, 'turret', f.x, f.y, 1);
+      t.ready = 0;
+      t.on = on;
+      const u = enlist(w, a, 'heavy', w.of(0, 'barracks')[0])!;
+      u.x = t.x + 3;
+      u.y = t.y;
+      u.ord = { k: 'hold', x: t.x + 3, y: t.y, fx: 0, fy: 0, dx: 0, dy: 0, foe: 0, target: 0 };
+      u.cd = 1e6;
+      const hp = u.hp;
+      for (let i = 0; i < 40; i++) {
+        w.tick++;
+        t.on = on;
+        warTick(w);
+      }
+      return hp - u.hp;
+    };
+    expect(hits(true)).toBeGreaterThan(20);
+    expect(hits(false)).toBe(0);
+  });
+  it('un général apprend de ses guerres sans jamais partir à la dérive', () => {
+    const { w, a, b } = front(2, 2),
+      was = [...a.general.w];
+    declareWar(w, a, b, 'tribute');
+    expect(a.general.seed).toBeGreaterThan(0);
+    endWar(w, atWar(w, 0)!, 0, 'test');
+    expect(a.general.wars).toBe(1);
+    expect(a.general.score).toBeGreaterThan(0);
+    expect(a.general.w).not.toEqual(was);
+    for (const x of [...a.general.w, ...b.general.w]) expect(Math.abs(x)).toBeLessThanOrEqual(6);
+    // Same world, same lesson.
+    expect(deserialize(serialize(w)).cities[0].general).toEqual(a.general);
   });
 });

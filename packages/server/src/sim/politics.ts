@@ -1,8 +1,11 @@
 /** Elections, polls, promises, handover of power. */
+
 import { ADULT, AXES, CAMPAIGN_DAYS, MANDATE_DAYS, MAX_PROMISES, PROMISES } from '@mandat/shared';
 import { elect } from './council.ts';
+import { fame } from './crafts.ts';
 import { lose } from './exile.ts';
 import { align, remember } from './people.ts';
+import { rigged } from './regime.ts';
 import { clamp } from './rng.ts';
 import { stain } from './rumours.ts';
 import type { Agent, Candidate, City, Persona, Player, World } from './world.ts';
@@ -76,7 +79,11 @@ export function appeal(w: World, c: City, a: Agent, k: Candidate): number {
   else u += (46 - a.trust) * 0.25;
   if (k.player) {
     const p = w.players.find((q) => q.id === k.player);
-    if (p) u += (p.reputation - 50) * 0.35 + (inc ? 0 : ((p.anchor[c.id] ?? 0) - 55) * 0.25);
+    if (p)
+      u +=
+        (p.talents.includes('stump') ? 5 : 0) +
+        (p.reputation - 50) * 0.35 +
+        (inc ? 0 : ((p.anchor[c.id] ?? 0) - 55) * 0.25);
   } else {
     const q = w.agents.get(k.id);
     if (q) {
@@ -105,6 +112,12 @@ export function autoProgram(w: World, c: City, a: Agent | null): string[] {
     .map((x) => x[0]);
 }
 export function politicsDaily(w: World, c: City) {
+  // Under martial law the ballot boxes stay in the cellar.
+  if (c.policies.includes('martial') && c.pop >= 12) {
+    c.candidates = [];
+    c.electionDay = Math.max(c.electionDay, w.day + CAMPAIGN_DAYS + 3);
+    return;
+  }
   const left = c.electionDay - w.day;
   if (left <= CAMPAIGN_DAYS && !c.candidates.length && c.pop >= 12) openCampaign(w, c);
   if (c.candidates.length) poll(w, c);
@@ -122,6 +135,13 @@ function openCampaign(w: World, c: City) {
   } else if (c.mayorAgent) {
     const m = w.agents.get(c.mayorAgent);
     if (m) add(m.id, 0, w.name(m), autoProgram(w, c, m));
+  }
+  // One party: one name on the ballot. Everyone understands, nobody forgets.
+  if (rigged(c) && c.candidates.length) {
+    poll(w, c);
+    c.dissent = clamp(c.dissent + 9);
+    w.say(c.id, 'politics', `Élection à ${c.name} : ${c.candidates[0].name} est seul·e en lice`, { big: true });
+    return;
   }
   // An ambitious, disloyal deputy takes advantage of the mayor's absence.
   const d = w.agents.get(c.deputy.agent);
@@ -234,6 +254,7 @@ export function install(w: World, c: City, player: number, agent: number, promis
     p.home = c.id;
     p.anchor[c.id] = 100;
     p.terms++;
+    fame(w, p, 120);
     c.player = player;
     c.mayorAgent = 0;
     c.mayorName = p.name;

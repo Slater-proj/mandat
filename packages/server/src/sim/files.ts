@@ -1,7 +1,7 @@
 /** The mayor's desk: permits, requests from citizens and companies, brown envelopes, and projects paid over time. */
 
 import { type BType, BUILDINGS, type FileDTO, POLICIES, type ProjectDTO } from '@mandat/shared';
-import { apply } from './commands.ts';
+import { apply, breakGround } from './commands.ts';
 import { place } from './governor.ts';
 import { note } from './moves.ts';
 import { makeAgent, mark, remember, setHome } from './people.ts';
@@ -342,7 +342,7 @@ function projectsDaily(w: World, c: City) {
     c.projects = c.projects.filter((q) => q !== p);
     // The site is bought back at its normal price by the usual command: same rules for everyone.
     c.money += p.cost;
-    const res = apply(w, c, { k: 'build', type: p.type, x: p.x, y: p.y, rig: p.rig });
+    const res = breakGround(w, c, p);
     if (res.ok) w.say(c.id, 'city', `Le chantier commence : ${BUILDINGS[p.type].name}`, { x: p.x, y: p.y, big: true });
     else w.say(c.id, 'city', `Projet annulé (${res.msg.toLowerCase()}) : la ville est remboursée`, { x: p.x, y: p.y });
   }

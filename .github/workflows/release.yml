@@ -1,0 +1,62 @@
+name: Release
+# A tag such as v0.8.0 publishes the Docker image and the portable Windows folder.
+on:
+  push: { tags: ["v*"] }
+permissions: { contents: read }
+jobs:
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions: { contents: read, packages: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=raw,value=latest
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+  windows:
+    name: Portable Windows folder
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/portable.mjs portable/mandat
+      - shell: pwsh
+        run: Compress-Archive -Path portable/mandat -DestinationPath mandat-windows.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: mandat-windows, path: mandat-windows.zip }
+  publish:
+    name: GitHub release
+    needs: [image, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: mandat-windows }
+      - run: gh release create "$TAG" mandat-windows.zip --repo "$GITHUB_REPOSITORY" --title "MANDAT $TAG" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}

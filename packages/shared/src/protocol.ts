@@ -1,11 +1,24 @@
 /** Client/server network contract. Every incoming command is validated by these schemas. */
+
 import { z } from 'zod';
-import type { BType, Goal, Plu, ServiceKey, Stance, UnitKind, Weather } from './catalog.ts';
+import {
+  GOALS,
+  type Goal,
+  MAX_GROUP,
+  ORDER_KEYS,
+  type Posture,
+  type Stance,
+  UNIT_KINDS,
+  type UnitKind,
+} from './army.ts';
+import type { BType, Plu, ServiceKey, Weather } from './catalog.ts';
 import { type CouncilDTO, type DebateDTO, type PaperDTO, REPLIES, type RumourDTO, type RumourReply } from './civic.ts';
 import { MAP, MAX_H } from './constants.ts';
+import type { CraftDTO, CraftId, TalentId } from './crafts.ts';
 import { BRUSH_KEYS, MAX_BRUSH, NET_KEYS, RAZE_KEYS } from './edit.ts';
 import type { MoveReason } from './lives.ts';
 import type { Stock } from './resources.ts';
+import { MISSIONS, type MissionId, type OrbitDTO, type SagaDTO } from './saga.ts';
 import { DEAL_KINDS, FURNITURE, type HouseDTO, type PlayMode, POWERS, type TreatyDTO } from './society.ts';
 import { type FeatId, type QuestDTO, SCENARIO_KEYS, type ScenarioId } from './story.ts';
 import type { Air, LineDTO } from './transport.ts';
@@ -17,7 +30,12 @@ const c = z
   .min(0)
   .max(MAP - 1);
 const rect = { x0: c, y0: c, x1: c, y1: c };
+// The browser never compiles schemas: probing for it would trip the content security policy.
+if ('document' in globalThis) z.config({ jitless: true });
+const unit = z.enum(UNIT_KINDS as [UnitKind, ...UnitKind[]]);
 const pct = z.number().min(0).max(30);
+const Tax = z.object({ k: z.literal('tax'), income: pct, property: pct, business: pct }),
+  Policy = z.object({ k: z.literal('policy'), id: z.string().max(24), on: z.boolean() });
 export const Command = z.discriminatedUnion('k', [
   z.object({
     k: z.literal('road'),
@@ -90,12 +108,45 @@ export const Command = z.discriminatedUnion('k', [
     green: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   }),
   z.object({ k: z.literal('tech'), id: z.string().max(12) }),
-  z.object({ k: z.literal('recruit'), unit: z.enum(['inf', 'tank', 'art', 'air', 'ship', 'sub']) }),
-  z.object({ k: z.literal('disband'), unit: z.enum(['inf', 'tank', 'art', 'air', 'ship', 'sub']) }),
+  /** Crafts of the city: what to learn first, plans to buy, a master to lure away. Then the talents of the mayor. */
+  z.object({
+    k: z.literal('craft'),
+    do: z.enum(['focus', 'buy', 'poach']),
+    id: z.string().max(12),
+    city: z.number().int().min(0).max(9).optional(),
+  }),
+  z.object({ k: z.literal('talent'), id: z.string().max(12) }),
+  z.object({ k: z.literal('recruit'), unit }),
+  z.object({ k: z.literal('disband'), unit }),
+  /** Takes a unit off the production line. */
+  z.object({ k: z.literal('unqueue'), id: z.number().int() }),
+  /** Orders to chosen units: to a place, or against one unit (`foe`) or building (`target`). */
+  z.object({
+    k: z.literal('order'),
+    ids: z.array(z.number().int()).min(1).max(MAX_GROUP),
+    v: z.enum(ORDER_KEYS),
+    x: c.optional(),
+    y: c.optional(),
+    foe: z.number().int().optional(),
+    target: z.number().int().optional(),
+  }),
   z.object({ k: z.literal('stance'), v: z.enum(['guard', 'attack', 'rally']) }),
   z.object({ k: z.literal('rally'), x: c, y: c }),
   z.object({ k: z.literal('strike'), x: c, y: c }),
-  z.object({ k: z.literal('war'), city: z.number().int().min(0).max(15), goal: z.enum(['land', 'tribute', 'regime']) }),
+  /** Atomic weapons: build a warhead, give them all up, answer by itself or not, fire. */
+  z.object({ k: z.literal('atom'), do: z.enum(['forge', 'disarm', 'answer']), on: z.boolean().optional() }),
+  z.object({ k: z.literal('nuke'), x: c, y: c }),
+  z.object({
+    k: z.literal('orbit'),
+    id: z.enum(Object.keys(MISSIONS) as [MissionId, ...MissionId[]]),
+    /** Partner sharing the bill, -1 to go alone. */
+    pal: z.number().int().min(-1).max(15),
+  }),
+  z.object({
+    k: z.literal('war'),
+    city: z.number().int().min(0).max(15),
+    goal: z.enum(Object.keys(GOALS) as [Goal, ...Goal[]]),
+  }),
   z.object({ k: z.literal('peace'), city: z.number().int().min(0).max(15) }),
   z.object({ k: z.literal('pact'), city: z.number().int().min(0).max(15), on: z.boolean() }),
   z.object({
@@ -104,8 +155,8 @@ export const Command = z.discriminatedUnion('k', [
     city: z.number().int().min(0).max(15),
     job: z.string().max(14).optional(),
   }),
-  z.object({ k: z.literal('tax'), income: pct, property: pct, business: pct }),
-  z.object({ k: z.literal('policy'), id: z.string().max(24), on: z.boolean() }),
+  Tax,
+  Policy,
   z.object({
     k: z.literal('rumour'),
     id: z.number().int(),
@@ -193,6 +244,10 @@ export const ClientMsg = z.discriminatedUnion('t', [
   z.object({ t: z.literal('people'), city: z.number().int(), q: z.string().max(40) }),
   z.object({ t: z.literal('layer'), id: z.string().max(12) }),
   z.object({ t: z.literal('eco') }),
+  /** What would this decision change? Answered by a copy of the world (see twin.ts). */
+  z.object({ t: z.literal('twin'), cmd: z.union([Policy, Tax]) }),
+  /** A pass to download the world, or to bring another one. */
+  z.object({ t: z.literal('ticket') }),
   z.object({ t: z.literal('paper'), city: z.number().int() }),
   /** What would voters understand? Asked while typing. */
   z.object({ t: z.literal('grasp'), text: z.string().trim().min(1).max(240) }),
@@ -213,6 +268,8 @@ export interface BuildingDTO {
   on: 0 | 1;
   /** Hours since the blaze started, 0 when nothing burns. */
   fire: number;
+  /** Side of its plot, in cells. */
+  n: number;
   /** Seed, style, decade of construction, floors, strength. */
   g: number;
   s: number;
@@ -233,16 +290,44 @@ export interface UnitDTO {
   c: number;
   x: number;
   y: number;
+  /** Strength left, 0 to 100, and experience (index in VETERANCY). */
   h: number;
+  r: number;
+}
+/** What is left of a building: rubble on its whole plot, until somebody clears it. */
+export interface RuinDTO {
+  i: number;
+  x: number;
+  y: number;
+  n: number;
+  t: BType;
+  lv: number;
+  g: number;
+  /** How far plants have covered it, 0 to 100. */
+  w: number;
 }
 export type FxDTO =
   | {
-      k: 'boom' | 'hit' | 'down' | 'collapse' | 'bolt' | 'drop' | 'quake' | 'crash' | 'firework';
+      k:
+        | 'boom'
+        | 'hit'
+        | 'down'
+        | 'collapse'
+        | 'raze'
+        | 'bolt'
+        | 'drop'
+        | 'quake'
+        | 'crash'
+        | 'firework'
+        | 'launch'
+        | 'nuke';
       x: number;
       y: number;
       r: number;
+      /** The building that falls, so that it can be seen falling. */
+      id?: number;
     }
-  | { k: 'shot'; x: number; y: number; X: number; Y: number; u: UnitKind | 'sam' };
+  | { k: 'shot'; x: number; y: number; X: number; Y: number; u: UnitKind | 'sam' | 'nest' | 'turret' | 'pulse' };
 /** Emergency vehicles on the move. */
 export type CrewKind = 'truck' | 'plane' | 'ambulance' | 'plow';
 /** A wild species as naturalists count it. */
@@ -300,6 +385,7 @@ export interface WildDTO {
   snow: number;
   /** Intensity of each burning cell, from 1 (smouldering) to 4 (inferno): [cell, intensity, cell, intensity...]. */
   heat: number[];
+  ruins: RuinDTO[];
 }
 /** A decision waiting on the mayor's desk. */
 export interface FileDTO {
@@ -319,6 +405,8 @@ export interface ProjectDTO {
   type: BType;
   x: number;
   y: number;
+  /** Side of the plot. */
+  n: number;
   cost: number;
   paid: number;
   rig: boolean;
@@ -471,10 +559,24 @@ export interface CityDTO {
   trend: string;
   plu: Plu;
   tech: { done: string[]; cur: string; pts: number; rate: number };
+  crafts: Record<CraftId, CraftDTO>;
   army: Record<UnitKind, number>;
   might: number;
+  age: number;
+  best: number;
+  /** Sum of the levels of its crafts, share of adults who have lived through a war. */
+  lore: number;
+  witness: number;
+  /** Warheads, as far as anybody knows. */
+  heads: number;
+  pariah: number;
+  orbit: OrbitDTO;
   allies: number[];
   shelter: number;
+  /** Authority, 0 (liberal democracy) to 100 (dictatorship), where it is heading, and dissent. */
+  rule: number;
+  lean: number;
+  dissent: number;
   stock: Stock;
   storage: number;
   /** Units made and used yesterday. */
@@ -501,6 +603,11 @@ export interface CityDTO {
   culture: { lessons: Record<string, number>; steps: number; error: number };
   /** Reserved for the city's mayor. */
   mine?: {
+    /** Craft learned first, price of the plans of each, and masters to lure: craft, city, price. */
+    focus: CraftId | '';
+    plans: Record<CraftId, [price: number, friend: number]>;
+    lures: { k: CraftId; city: number; price: number }[];
+    lureDay: number;
     secret: number;
     dirt: number;
     pact: boolean;
@@ -510,7 +617,15 @@ export interface CityDTO {
     stance: Stance;
     rally: [number, number] | null;
     mines: number[];
+    forge: number;
+    answer: boolean;
+    /** Odds of stopping a missile, 0 to 100. */
+    shield: number;
     slots: Record<string, [number, number]>;
+    /** Production lines: unit, base it is built in, share done (0 to 100). */
+    queue: { id: number; k: UnitKind; base: number; done: number }[];
+    /** What headquarters is trying to do with the units nobody commands. */
+    posture: Posture;
     permits: 0 | 1 | 2;
     files: FileDTO[];
     projects: ProjectDTO[];
@@ -668,11 +783,26 @@ export interface MeDTO {
   /** Best medal of each challenge (1 gold to 3 bronze), best ending of the campaign, ambitions fulfilled. */
   medals: Partial<Record<ScenarioId, number>>;
   feats: FeatId[];
+  /** Fame of the mayor, and talents chosen with it. */
+  fame: number;
+  talents: TalentId[];
 }
 /** Numbers sent per changed cell in a `map` message. Written and read with this constant, never by hand. */
-export const CELL = 11;
+export const CELL = 12;
 
+/** Days lived by the copies of the world, and what is compared at the end. */
+export const TWIN_DAYS = 12;
+export const TWIN_KEYS = ['mood', 'trust', 'money', 'crime', 'pollution', 'pop', 'dissent'] as const;
+export type TwinKey = (typeof TWIN_KEYS)[number];
+export interface TwinDTO {
+  ok: boolean;
+  msg: string;
+  /** Average difference made by the decision; `sure` when every pair of futures agrees on its direction. */
+  gaps: { k: TwinKey; v: number; sure: boolean }[];
+}
 export type ServerMsg =
+  | { t: 'twin'; r: TwinDTO }
+  | { t: 'ticket'; key: string }
   | {
       t: 'welcome';
       me: MeDTO;
@@ -688,10 +818,12 @@ export type ServerMsg =
         wall: string;
         flora: string;
         burn: string;
+        fallout: string;
         rail: string;
         net: string;
       };
       wild: WildDTO;
+      saga: SagaDTO;
       options: Options;
       units: UnitDTO[];
       wars: WarDTO[];
@@ -715,6 +847,7 @@ export type ServerMsg =
       me: MeDTO;
       weather: WeatherDTO;
       wars: WarDTO[];
+      saga: SagaDTO;
     }
   | { t: 'wild'; wild: WildDTO }
   | { t: 'lines'; lines: LineDTO[] }

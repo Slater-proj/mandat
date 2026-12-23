@@ -1,5 +1,5 @@
 /** Gangs, brawls, mafia, corruption and scandals. */
-
+import { regimeAt } from '@mandat/shared';
 import { die } from './city.ts';
 import { openCrisis } from './crises.ts';
 import { arrest } from './mind.ts';
@@ -145,7 +145,7 @@ function mafia(w: World, c: City) {
     cop = c.cover.police ?? 0;
   const target = clamp(
     (c.pop > 80 ? 24 : 0) +
-      c.crime * 0.8 +
+      c.crime * 0.8 * regimeAt(c.rule).crime +
       c.gangs.reduce((s, g) => s + g.power, 0) * 0.14 +
       c.dirt * 0.3 +
       c.drugs * 0.15 -
@@ -177,7 +177,9 @@ function mafia(w: World, c: City) {
   }
   // Scandal: the more compromised the mayor, the closer the press gets.
   c.dirt = clamp(c.dirt - 0.12);
-  const press = c.policies.includes('transparency') ? 2.4 : 1;
+  const press =
+    (c.policies.includes('transparency') ? 2.4 : 1) *
+    (c.policies.includes('freePress') ? 1.5 : c.policies.includes('press') ? 0.3 : 1);
   if (c.dirt > 12 && r.chance(((c.dirt - 8) / 100) ** 2 * 0.09 * press)) scandal(w, c);
 }
 export function scandal(w: World, c: City) {

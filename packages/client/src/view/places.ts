@@ -321,6 +321,26 @@ export function site(k: Kit, size: number) {
   for (const y of [0.2, 0.4, 0.6]) k.box(0, y, r * 0.95, r * 2, 0.012, 0.05, '#d8b27a');
   k.box(r, 0.02, -r * 0.5, 0.16, 0.08, 0.12, '#b5563f').box(r, 0.02, 0, 0.14, 0.05, 0.16, '#d8b27a');
   heap(k, -r * 0.95, -r * 0.9, 0.12, 0.1, '#d9c08a');
+  if (size < 3) return;
+  // Large works: a tower crane, site huts, more earth.
+  const h = 1.1 + size * 0.16;
+  for (const [x, z] of [
+    [-0.05, -0.05],
+    [0.05, -0.05],
+    [-0.05, 0.05],
+    [0.05, 0.05],
+  ])
+    k.box(r * 0.55 + x, 0.02, -r * 0.55 + z, 0.018, h, 0.018, '#e8b030');
+  for (let i = 1; i < 9; i++) k.box(r * 0.55, (h * i) / 9, -r * 0.55, 0.12, 0.014, 0.12, '#e8b030');
+  k.box(r * 0.55 - r * 0.35, h, -r * 0.55, r * 1.5, 0.05, 0.06, '#e8b030')
+    .box(r * 0.55 + r * 0.32, h - 0.12, -r * 0.55, 0.18, 0.14, 0.14, '#b0a999')
+    .box(r * 0.55, h - 0.1, -r * 0.55 + 0.09, 0.1, 0.12, 0.08, '#26323d')
+    .box(-r * 0.3, h * 0.55, -r * 0.55, 0.008, h * 0.45, 0.008, '#33373b')
+    .box(-r * 0.3, h * 0.5, -r * 0.55, 0.2, 0.05, 0.05, '#c8543f');
+  for (let i = 0; i < size - 1; i++)
+    k.box(-r + 0.2 + i * 0.34, 0.02, r * 0.72, 0.3, 0.13, 0.15, i % 2 ? '#3b7a9e' : '#eceeea');
+  heap(k, r * 0.8, r * 0.3, 0.26, 0.22, '#a98a63');
+  heap(k, r * 0.55, r * 0.45, 0.2, 0.15, '#b89a72');
 }
 const four = (k: Kit, x: number, z: number, h: number, w: number, c: string) => {
   for (const s of [-1, 1]) for (const e of [-1, 1]) k.box(s * x, 0, e * z, w, h, w, c);

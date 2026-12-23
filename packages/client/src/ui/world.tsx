@@ -1,8 +1,8 @@
 /** The shared world: players online, chat, world options and administration console. */
 import { MODES_OF_PLAY, OPTION_KEYS, OPTIONS, type OptionKey } from '@mandat/shared';
-import { Send } from 'lucide-preact';
+import { Download, Send, Upload } from 'lucide-preact';
 import { useState } from 'preact/hooks';
-import { S, send, setPanel } from '../state.ts';
+import { S, send, setPanel, worldFile } from '../state.ts';
 import { nf, Sec, Sheet } from './bits.tsx';
 
 function Players() {
@@ -103,6 +103,63 @@ const QUICK = [
   ['Journal', 'log 20'],
   ['Aide', 'help'],
 ];
+/** The world as a file: to keep, to move to another server, or to bring back. */
+function WorldFile() {
+  const [bring, setBring] = useState<File | null>(null),
+    [said, setSaid] = useState('');
+  return (
+    <div class="world-file">
+      <div class="row">
+        <button
+          type="button"
+          class="btn ghost"
+          onClick={async () => {
+            const a = document.createElement('a');
+            a.href = await worldFile();
+            a.download = '';
+            a.click();
+          }}
+        >
+          <Download size={17} /> Télécharger le monde
+        </button>
+        <label class="btn ghost">
+          <Upload size={17} /> Importer un monde
+          <input
+            type="file"
+            accept=".gz,application/gzip"
+            onChange={(e) => {
+              setBring(e.currentTarget.files?.[0] ?? null);
+              setSaid('');
+            }}
+          />
+        </label>
+      </div>
+      <small>Le fichier contient tout, comptes compris : gardez-le pour vous.</small>
+      {bring && (
+        <div class="row">
+          <p>
+            Remplacer le monde actuel par « {bring.name} » ? L’actuel sera sauvegardé, et tous les joueurs devront se
+            reconnecter.
+          </p>
+          <button
+            type="button"
+            class="btn danger"
+            onClick={async () => {
+              const f = bring;
+              setBring(null);
+              setSaid('Envoi en cours…');
+              const r = await fetch(await worldFile(), { method: 'POST', body: f }).catch(() => null);
+              setSaid(r ? await r.text() : 'Le serveur ne répond pas');
+            }}
+          >
+            Remplacer
+          </button>
+        </div>
+      )}
+      {said && <p role="status">{said}</p>}
+    </div>
+  );
+}
 function Admin() {
   const [t, setT] = useState(''),
     go = (line: string) => line.trim() && send({ t: 'admin', line: line.trim() });
@@ -115,6 +172,7 @@ function Admin() {
           </button>
         ))}
       </div>
+      <WorldFile />
       <form
         class="row say"
         onSubmit={(e) => {

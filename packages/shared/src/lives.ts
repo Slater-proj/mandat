@@ -121,6 +121,8 @@ export const MOVES = {
   war: 'guerre',
   disaster: 'inondation',
   mood: 'mal-être',
+  freedom: 'manque de libertés',
+  taxes: 'impôts trop lourds',
 } as const;
 export type MoveReason = keyof typeof MOVES;
 export const MOVE_KEYS = Object.keys(MOVES) as MoveReason[];

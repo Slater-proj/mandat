@@ -1,5 +1,5 @@
 /** God mode: the classic city builder. Same commands as a mayor, without money, borders, neighbours or voters. */
-import { type Command, cx, cy, idx, inMap, MAP, type Power, type Weather } from '@mandat/shared';
+import { type BType, BUILDINGS, type Command, cx, cy, idx, inMap, MAP, type Power, type Weather } from '@mandat/shared';
 import { apply, no, ok, type Result } from './commands.ts';
 import { addHerd } from './fauna.ts';
 import { cityNear, douse, ignite, igniteTree, quake } from './hazards.ts';
@@ -45,8 +45,9 @@ export function godApply(w: World, home: City, cmd: Command, p?: Player): Result
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) cells.push(idx(x, y));
   } else if (cmd.k === 'build') {
     c = cityNear(w, cmd.x, cmd.y);
-    for (let y = 0; y < 2; y++)
-      for (let x = 0; x < 2; x++) if (inMap(cmd.x + x, cmd.y + y)) cells.push(idx(cmd.x + x, cmd.y + y));
+    const n = BUILDINGS[cmd.type as BType]?.size ?? 1;
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) if (inMap(cmd.x + x, cmd.y + y)) cells.push(idx(cmd.x + x, cmd.y + y));
   } else if (cmd.k === 'brush') {
     c = cityNear(w, cmd.x, cmd.y);
   } else if (cmd.k === 'tune') {

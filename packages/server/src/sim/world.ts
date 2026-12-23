@@ -29,36 +29,54 @@ import {
   type Air,
   ALL_NETS,
   ASH,
+  ageOf,
   type BType,
   BUILDINGS,
   CELLS,
+  CRAFT_IDS,
+  type CraftId,
   calendar,
+  craftLevel,
   cx,
   cy,
   defaultOptions,
+  type EraId,
   emptyStock,
+  type FallenDTO,
   type FeatId,
   HIGHWAY,
   type HistoryDTO,
   idx,
   inMap,
+  LEAN,
   type LineDTO,
   MAP,
   type Mark,
+  type MissionId,
   type NewsDTO,
   type NewsKind,
+  type OrbitDTO,
+  type Order,
   type Part,
   type QuestDTO,
+  RULE_REST,
+  type RuinDTO,
+  type SalvoDTO,
   type ScenarioId,
   type ServiceKey,
+  type TalentId,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
   type TripDTO,
+  UNITS,
+  VETERANCY,
+  vetOf,
   WATER,
   type Weather,
 } from '@mandat/shared';
 import { type Beast, blankEco, type Eco, stranger } from './beasts.ts';
 import { type Brain, newBrain } from './brain.ts';
+import { crafted, FAME_START, talent } from './crafts.ts';
 import type { Journal } from './edit.ts';
 import type { Facts } from './gazette.ts';
 import { Grid } from './grid.ts';
@@ -67,9 +85,11 @@ import { newHouse } from './house.ts';
 import { seedAway } from './journeys.ts';
 import { migrate2, type Save } from './migrate.ts';
 import { blankFlows, type Wave } from './moves.ts';
-import { Rng } from './rng.ts';
+import { clamp, Rng } from './rng.ts';
 import { RoadNet } from './roads.ts';
+import { type General, newGeneral } from './tactics.ts';
 import { generateTerrain, reached, seedFlora } from './terrain.ts';
+import { CONVICTION } from './views.ts';
 
 export type Act =
   | 'sleep'
@@ -119,6 +139,8 @@ export interface Agent {
   hobby: number;
   tr: { amb: number; soc: number; hon: number; agr: number; con: number; cha: number };
   op: number[];
+  /** What they believe deep down: opinions of the day wander around it, and only life changes it (see views.ts). */
+  core: number[];
   need: { energy: number; food: number; social: number; fun: number; faith: number; health: number };
   mood: number;
   trust: number;
@@ -172,6 +194,8 @@ export interface Building {
   y: number;
   lv: number;
   v: number;
+  /** Side of its plot, in cells. The catalogue may change its mind later: what stands keeps its size. */
+  n: number;
   city: number;
   on: boolean;
   why: string;
@@ -237,6 +261,8 @@ export interface Project {
   type: BType;
   x: number;
   y: number;
+  /** Side of the plot. */
+  n: number;
   cost: number;
   paid: number;
   rig: boolean;
@@ -265,6 +291,27 @@ export interface Unit {
   tx: number;
   ty: number;
   mode: 'base' | 'route' | 'combat' | 'raid' | 'back';
+  /** Experience, see VETERANCY. */
+  xp: number;
+  /** Personal orders, null when headquarters decides. */
+  ord: UnitOrder | null;
+}
+/** Destination, where it started from, place in the formation, and prey if any. */
+export interface UnitOrder {
+  k: Exclude<Order, 'free'>;
+  x: number;
+  y: number;
+  fx: number;
+  fy: number;
+  dx: number;
+  dy: number;
+  /** Unit or building to destroy, 0 for none. */
+  foe: number;
+  target: number;
+}
+/** What a fallen building leaves behind, until somebody clears it. */
+export interface Ruin extends RuinDTO {
+  day: number;
 }
 export interface War {
   id: number;
@@ -433,6 +480,13 @@ export interface City {
   plu: Plu;
   tech: { done: string[]; cur: string; pts: number; rate: number };
   stance: Stance;
+  /** Units being built: hours left, and price paid. */
+  queue: { id: number; k: UnitKind; base: number; left: number; cost: number }[];
+  /** The head of the army, a small network (see tactics.ts). */
+  general: General;
+  /** Authority, 0 to 100, and dissent it breeds (see regime.ts). */
+  rule: number;
+  dissent: number;
   rally: [number, number] | null;
   strikes: number[];
   mines: number[];
@@ -442,6 +496,11 @@ export interface City {
   alert: number;
   shelter: number;
   annals: AnnalDTO[];
+  /** Experience in each craft, earned yesterday, craft learned first, and the person who embodies each one. */
+  crafts: Record<CraftId, number>;
+  gains: Record<CraftId, number>;
+  focus: CraftId | '';
+  masters: Partial<Record<CraftId, number>>;
   lessons: Record<string, number>;
   trial: { t: string; day: number; v: number; ref: number } | null;
   stock: Stock;
@@ -483,6 +542,21 @@ export interface City {
   debate: Debate | null;
   /** Newspaper: latest issues first, figures of the previous one, people already portrayed. */
   papers: PaperDTO[];
+  /** Age reached, best ever, day of foundation, largest population, days spent almost empty (see ages.ts). */
+  age: number;
+  best: number;
+  since: number;
+  peak: number;
+  lean: number;
+  /** Last day of war here (-1: never), and share of adults who lived through it. */
+  scar: number;
+  witness: number;
+  /** Warheads ready, days left on the next one, automatic answer to a strike, end of the disgrace (see atom.ts). */
+  heads: number;
+  forge: number;
+  answer: boolean;
+  pariah: number;
+  orbit: OrbitDTO;
   facts: Facts | null;
   portraits: number[];
 }
@@ -514,6 +588,10 @@ export interface Player {
   quest: Quest | null;
   medals: Partial<Record<ScenarioId, number>>;
   feats: FeatId[];
+  /** Fame earned in office, talents chosen with it, and hundreds of inhabitants already celebrated. */
+  fame: number;
+  talents: TalentId[];
+  crowd: number;
 }
 export interface Quest {
   id: ScenarioId;
@@ -548,7 +626,20 @@ export interface Contract {
   scores: Record<number, number>;
 }
 
-const LAYERS = ['height', 'tree', 'road', 'zone', 'owner', 'wall', 'flora', 'burn', 'rail', 'net', 'forage'] as const;
+const LAYERS = [
+  'height',
+  'tree',
+  'road',
+  'zone',
+  'owner',
+  'wall',
+  'flora',
+  'burn',
+  'rail',
+  'net',
+  'forage',
+  'fallout',
+] as const;
 
 export class World {
   tick = 0;
@@ -571,6 +662,8 @@ export class World {
   net = new Uint8Array(CELLS);
   /** What there is to eat for grazing animals, 0 to 200 (see fauna.ts). */
   forage = new Uint8Array(CELLS);
+  /** Radioactive dust, 0 to 250 (see atom.ts). */
+  fallout = new Uint8Array(CELLS);
   at = new Int32Array(CELLS); // id of the building standing on the cell
   pollution = new Float32Array(CELLS);
   value = new Float32Array(CELLS);
@@ -618,7 +711,16 @@ export class World {
   treaties: TreatyDTO[] = [];
   /** How dramatic recent days were, 0 to 100 (see director.ts). */
   tension = 0;
+  /** The long story: era, missiles in flight, dust in the sky, cities that are no more, firsts in space. */
+  era: { k: EraId; since: number; log: [EraId, number][] } = { k: 'dawn', since: 0, log: [] };
+  salvos: SalvoDTO[] = [];
+  dim = 0;
+  lost: FallenDTO[] = [];
+  firsts: Partial<Record<MissionId, string>> = {};
   rumours: Rumour[] = [];
+  /** Rubble on the map, and the ruin lying on each cell (its number, 0 for none). */
+  ruins: Ruin[] = [];
+  rubble = new Int32Array(CELLS);
   /** Scheduled transport, derived from stations, tracks, ports and airports (see transport.ts). */
   lines: LineDTO[] = [];
   linesKey = '';
@@ -799,9 +901,9 @@ export class World {
         if (inMap(a, b) && this.road[idx(a, b)] && this.road[idx(a, b)] < HIGHWAY) return idx(a, b);
     return -1;
   }
-  addBuilding(city: number, type: BType, x: number, y: number): Building {
+  addBuilding(city: number, type: BType, x: number, y: number, n = BUILDINGS[type].size): Building {
     const def = BUILDINGS[type],
-      cells = this.footprint(x, y, def.size);
+      cells = this.footprint(x, y, n);
     const b: Building = {
       id: this.id(),
       type,
@@ -809,12 +911,13 @@ export class World {
       y,
       lv: 1,
       v: this.rng.int(0, 5),
+      n,
       city,
       on: type === 'hall',
       why: '',
       fire: 0,
       born: this.day,
-      road: this.roadBeside(x, y, def.size),
+      road: this.roadBeside(x, y, n),
       cash: 0,
       owner: 0,
       res: [],
@@ -823,11 +926,13 @@ export class World {
       ...buildingV3(),
       ...this.design(city, type, 1),
     };
-    if (def.size > 1) {
+    if (n > 1) {
       const m = Math.round(cells.reduce((s, i) => s + this.height[i], 0) / cells.length);
       for (const i of cells) this.height[i] = m;
+      this.bank(x, y, n, m);
     }
     for (const i of cells) {
+      if (this.rubble[i]) this.clearRuin(this.rubble[i]);
       this.at[i] = b.id;
       this.tree[i] = 0;
       this.wall[i] = 0;
@@ -835,12 +940,31 @@ export class World {
       this.touch(i);
     }
     // Construction site: nothing works before the end of the works.
-    b.ready = this.divine ? 0 : this.tick + siteTicks(b);
+    b.ready = this.divine
+      ? 0
+      : this.tick +
+        Math.round(siteTicks(b) * (def.cat !== 'zone' && talent(this, this.cities[city], 'swift') ? 0.67 : 1));
     if (b.ready > this.tick) b.why = 'En chantier';
     this.buildings.set(b.id, b);
     this.bVersion++;
     this.dirtyBuildings.add(b.id);
     return b;
+  }
+  /** Banks around a large site: free ground next to it slopes away one step per cell instead of ending in a cliff. */
+  private bank(x: number, y: number, n: number, m: number) {
+    for (let ring = 1; ring <= 3; ring++)
+      for (let b = -ring; b < n + ring; b++)
+        for (let a = -ring; a < n + ring; a++) {
+          const edge = Math.max(-a, a - n + 1, -b, b - n + 1);
+          if (edge !== ring || !inMap(x + a, y + b)) continue;
+          const i = idx(x + a, y + b),
+            h = this.height[i];
+          if (this.at[i] || this.road[i] || this.rail[i] || this.wall[i] || h < WATER) continue;
+          const to = Math.max(WATER, m - ring, Math.min(m + ring, h));
+          if (to === h) continue;
+          this.height[i] = to;
+          this.touch(i);
+        }
   }
   /** Design of a new or renovated building: unique seed, planning style, period, number of floors. */
   design(city: number, type: BType, lv: number) {
@@ -885,8 +1009,25 @@ export class World {
     b.work = [];
     b.owner = 0;
   }
+  /** The building falls: everyone sees it go down, and its rubble stays. */
+  wreck(b: Building) {
+    this.fx.push({ k: 'collapse', x: b.x + b.n / 2, y: b.y + b.n / 2, r: b.n + b.lv * 0.4, id: b.id });
+    this.removeBuilding(b);
+    // A lawn or a cabin leaves nothing worth clearing.
+    if (b.type === 'park' || b.type === 'cabin') return;
+    const q: Ruin = { i: b.id, x: b.x, y: b.y, n: b.n, t: b.type, lv: b.lv, g: b.g, w: b.dead ? 25 : 0, day: this.day };
+    this.ruins.push(q);
+    for (const i of this.footprint(q.x, q.y, q.n)) this.rubble[i] = q.i;
+  }
+  /** Rubble is carted away. */
+  clearRuin(id: number) {
+    const q = this.ruins.find((r) => r.i === id);
+    if (!q) return;
+    this.ruins = this.ruins.filter((r) => r !== q);
+    for (const i of this.footprint(q.x, q.y, q.n)) if (this.rubble[i] === id) this.rubble[i] = 0;
+  }
   removeBuilding(b: Building) {
-    for (const i of this.footprint(b.x, b.y, BUILDINGS[b.type].size)) {
+    for (const i of this.footprint(b.x, b.y, b.n)) {
       this.at[i] = 0;
       this.touch(i);
     }
@@ -925,7 +1066,7 @@ export function siteTicks(b: Building) {
           ? 5 + b.lv * 4
           : b.type === 'park'
             ? 4
-            : d.size === 1
+            : b.n === 1
               ? 12
               : d.cost > 15000
                 ? 36
@@ -938,7 +1079,7 @@ export const encodeLayer = b64;
 
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 7,
+    v: 8,
     tick: w.tick,
     seed: w.seed,
     rng: w.rng.state,
@@ -982,6 +1123,12 @@ const FIELDS = [
   'tension',
   'rumours',
   'opened',
+  'ruins',
+  'era',
+  'salvos',
+  'dim',
+  'lost',
+  'firsts',
 ] as const;
 export function deserialize(json: string): World {
   const d = JSON.parse(json);
@@ -1005,7 +1152,8 @@ export function deserialize(json: string): World {
   if (d.v === 4) migrate4(d);
   if (d.v === 5) migrate5(d);
   if (d.v === 6) migrate6(d);
-  if (d.v !== 7) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 7) migrate7(d);
+  if (d.v !== 8) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -1023,6 +1171,7 @@ export function deserialize(json: string): World {
   // Options added by later versions get their default value.
   w.opts = { ...defaultOptions(), ...w.opts };
   w.rng.state = d.rng;
+  for (const q of w.ruins) for (const i of w.footprint(q.x, q.y, q.n)) w.rubble[i] = q.i;
   for (const l of LAYERS) w[l] = u8(d.layers[l]);
   w.traffic = f32(d.traffic);
   w.pollution = f32(d.pollution);
@@ -1032,7 +1181,7 @@ export function deserialize(json: string): World {
   for (const a of d.agents) w.agents.set(a.id, a);
   for (const b of d.buildings as Building[]) {
     w.buildings.set(b.id, b);
-    for (const i of w.footprint(b.x, b.y, BUILDINGS[b.type].size)) w.at[i] = b.id;
+    for (const i of w.footprint(b.x, b.y, b.n)) w.at[i] = b.id;
   }
   for (let i = 0; i < CELLS; i++)
     if (w.burn[i] && w.burn[i] < ASH) {
@@ -1048,6 +1197,59 @@ export function deserialize(json: string): World {
   return w;
 }
 /** v6 (0.6) to v7 (0.7): campaign, challenges and ambitions. */
+/** Plots before version 0.8, when nothing was wider than two cells except the international airport. */
+const PLOTS_V7: Partial<Record<BType, number>> = Object.fromEntries([
+  ...'hall coal solar prison school univ stadium fusion mine port airport barracks airbase navy farm quarry recycler'
+    .split(' ')
+    .map((t) => [t, 2]),
+  ...'hospital courthouse rescue gasplant hydro station wheel arch glasshouse'.split(' ').map((t) => [t, 2]),
+  ['intl', 4],
+]);
+/** v7 (0.7) to v8 (0.8): every building has its own plot, armies take orders, cities have a regime. */
+function migrate7(d: Save) {
+  d.v = 8;
+  for (const b of d.buildings) b.n = PLOTS_V7[b.type as BType] ?? 1;
+  for (const c of d.cities) {
+    Object.assign(c, cityV8());
+    for (const q of c.projects) q.n = PLOTS_V7[q.type as BType] ?? 1;
+    // A city already has a character: its regime starts from its laws, not from zero.
+    c.rule = clamp(RULE_REST + c.policies.reduce((s: number, p: string) => s + (LEAN[p] ?? 0), 0));
+  }
+  // Opinions had all melted into the same soup: convictions are drawn again around what is left of them.
+  const dice = new Rng((d.seed ^ 0x5eed) | 0);
+  for (const a of d.agents) {
+    a.core = a.op.map((v: number) => Math.round(clamp(v + dice.gauss(0, CONVICTION), -100, 100)));
+    a.op = [...a.core];
+  }
+  for (const u of d.units) Object.assign(u, { xp: 0, ord: null });
+  for (const c of d.cities) {
+    const own = <T extends { city: number }>(l: T[]) => l.filter((q) => q.city === c.id);
+    c.crafts = crafted(
+      own(d.buildings as Building[]).map((b) => b.type),
+      own(d.units as Unit[]).map((u) => u.k),
+      c.pop,
+    );
+  }
+  for (const p of d.players)
+    Object.assign(p, playerV8(), { fame: FAME_START(p.terms), crowd: Math.floor((d.cities[p.city]?.pop ?? 0) / 100) });
+  d.ruins = [];
+  d.layers.fallout = b64(new Uint8Array(CELLS));
+  Object.assign(d, {
+    era: { k: 'rise', since: Math.floor(d.tick / TICKS_PER_DAY), log: [] },
+    salvos: [],
+    dim: 0,
+    lost: [],
+    firsts: {},
+  });
+  // The present age is taken as already celebrated.
+  for (const c of d.cities) {
+    c.age = c.best = ageOf(
+      c.pop,
+      CRAFT_IDS.reduce((n, k) => n + craftLevel(c.crafts[k]), 0),
+    );
+    c.peak = c.pop;
+  }
+}
 function migrate6(d: Save) {
   d.v = 7;
   for (const p of d.players) Object.assign(p, playerV7());
@@ -1147,6 +1349,31 @@ export const agentV3 = () => ({
   owns: [] as number[],
   shift: 'day' as Shift,
 });
+/** Fields added by 0.8. */
+export const cityV8 = () => ({
+  queue: [] as City['queue'],
+  general: newGeneral(),
+  rule: RULE_REST,
+  dissent: 5,
+  crafts: noCraft(),
+  gains: noCraft(),
+  focus: '' as City['focus'],
+  masters: {} as City['masters'],
+  age: 0,
+  best: 0,
+  since: 0,
+  peak: 0,
+  lean: 0,
+  scar: -1,
+  witness: 0,
+  heads: 0,
+  forge: 0,
+  answer: true,
+  pariah: 0,
+  orbit: { done: [], cur: '', left: 0, pal: -1, flights: 0, fails: 0 } as OrbitDTO,
+});
+const noCraft = () => Object.fromEntries(CRAFT_IDS.map((k) => [k, 0])) as Record<CraftId, number>;
+export const playerV8 = () => ({ fame: 0, talents: [] as TalentId[], crowd: 0 });
 export const buildingV3 = () => ({
   mode: 0,
   fund: 1 as 0 | 1 | 2,
@@ -1224,6 +1451,7 @@ export const playerV3 = () => ({
   admin: false,
   house: newHouse(-1),
   ...playerV7(),
+  ...playerV8(),
 });
 export type { Resource };
 export const unitDTO = (u: Unit): UnitDTO => ({
@@ -1232,6 +1460,7 @@ export const unitDTO = (u: Unit): UnitDTO => ({
   c: u.city,
   x: Math.round(u.x * 100) / 100,
   y: Math.round(u.y * 100) / 100,
-  h: Math.round(u.hp),
+  h: Math.round((100 * u.hp) / (UNITS[u.k].hp * VETERANCY[vetOf(u.xp)].hp)),
+  r: vetOf(u.xp),
 });
 export { cx, cy, idx, inMap, MAP };

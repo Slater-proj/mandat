@@ -1,7 +1,8 @@
 services:
   mandat:
+    # Built here by default. `./serveur.sh image` downloads the published one instead.
     build: .
-    image: mandat:latest
+    image: ${IMAGE:-ghcr.io/slater-proj/mandat:latest}
     container_name: mandat
     restart: unless-stopped
     init: true
@@ -11,7 +12,8 @@ services:
     ports:
       - "${BIND:-0.0.0.0}:${PORT:-8080}:8080"
     volumes:
-      - monde:/data
+      # A Docker volume by default; DATA_PATH=/srv/mandat keeps the world in a folder of the host.
+      - ${DATA_PATH:-monde}:/data
     environment:
       TZ: ${TZ:-Europe/Paris}
       SEED: ${SEED:-}
@@ -23,6 +25,7 @@ services:
       AUTOSAVE_MINUTES: ${AUTOSAVE_MINUTES:-5}
       BACKUPS: ${BACKUPS:-14}
       CATCHUP_MAX_DAYS: ${CATCHUP_MAX_DAYS:-480}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
       LLM_URL: ${LLM_URL:-}
       LLM_MODEL: ${LLM_MODEL:-qwen2.5:1.5b}
       LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-20}

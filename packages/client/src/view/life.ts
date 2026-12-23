@@ -1,10 +1,13 @@
 /** Everything that moves outside trips: crowds, wildlife, boats, planes, building sites, armies, explosions, underground. */
 
-import { BUILDINGS, type BuildingDTO, cx, cy, type FxDTO, idx, inMap, MAP, WATER, type WildDTO } from '@mandat/shared';
+import { type BuildingDTO, cx, cy, type FxDTO, idx, inMap, MAP, UNIT_KINDS, WATER, type WildDTO } from '@mandat/shared';
 import * as T from 'three';
 import { on, S } from '../state.ts';
 import { Raw } from './build.ts';
+import { Dust, disc, soft } from './dust.ts';
 import { gear } from './models.ts';
+import { Rockets } from './rockets.ts';
+import { Ruins } from './ruins.ts';
 import type { View } from './view.ts';
 import { beam, POLES, WHEEL } from './wonders.ts';
 
@@ -22,7 +25,7 @@ interface Boat {
   v: number;
 }
 interface Fx {
-  k: FxDTO['k'] | 'open';
+  k: FxDTO['k'] | 'open' | 'flag';
   t: number;
   x: number;
   y: number;
@@ -36,6 +39,11 @@ interface Fx {
 
 /** Parts drawn in white on these models take the colour of the instance. */
 const TINTED = new Set([
+  'rocket',
+  'eng',
+  'heavy',
+  'aa',
+  'heli',
   'inf',
   'tank',
   'art',
@@ -87,6 +95,9 @@ export class Life {
   private jets: T.InstancedMesh;
   private beams = beam();
   private under = new T.Group();
+  private bars!: T.InstancedMesh;
+  private rings!: T.InstancedMesh;
+  ruins!: Ruins;
   private last = 0;
   private popAt = 0;
   shake = 0;
@@ -96,8 +107,16 @@ export class Life {
     people: T.Material,
   ) {
     for (const [k, n] of [
-      ['inf', 200],
+      ['inf', 260],
+      ['rocket', 160],
+      ['eng', 80],
       ['tank', 200],
+      ['heavy', 120],
+      ['aa', 120],
+      ['heli', 80],
+      ['rotor', 80],
+      ['digger', 12],
+      ['arm', 12],
       ['art', 120],
       ['air', 80],
       ['ship', 80],
@@ -159,22 +178,24 @@ export class Life {
       80,
     );
     this.bits = add(new T.BoxGeometry(0.07, 0.07, 0.07), new T.MeshLambertMaterial({ color: '#6b5a4c' }), 600);
-    this.puff = add(
-      new T.IcosahedronGeometry(0.3, 1),
-      new T.MeshLambertMaterial({ color: '#4d4a48', transparent: true, opacity: 0.5, depthWrite: false }),
-      600,
-    );
+    this.puff = add(disc(0.3), soft('#8d857b', 0.55), 600);
     this.rainfall = add(
       new T.BoxGeometry(0.05, 0.05, 0.05),
       new T.MeshBasicMaterial({ color: '#cfe9f5', transparent: true, opacity: 0.8 }),
       400,
     );
-    this.dark = add(
-      new T.IcosahedronGeometry(0.3, 1),
-      new T.MeshLambertMaterial({ color: '#3a3734', transparent: true, opacity: 0.34, depthWrite: false }),
-      2400,
-    );
+    this.dark = add(disc(0.34), soft('#3a3734', 0.42), 2400);
     this.jets = add(new T.BoxGeometry(0.022, 0.034, 0.022), new T.MeshBasicMaterial({ color: '#dff3fb' }), 900);
+    const flat = { depthTest: false, transparent: true, toneMapped: false };
+    this.bars = add(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial(flat), 600);
+    this.bars.renderOrder = 8;
+    const ring = new T.RingGeometry(0.86, 1, 32);
+    ring.rotateX(-Math.PI / 2);
+    this.rings = add(ring, new T.MeshBasicMaterial({ ...flat, color: '#8dffb0', opacity: 0.9 }), 200);
+    this.rings.renderOrder = 7;
+    const dust = new Dust(v.scene);
+    this.ruins = new Ruins(v.scene, mat, () => v.shell(), v, dust);
+    this.rockets = new Rockets(v.scene, dust, (x, z) => Math.max(SEA, v.yAt(x, z)));
     this.beams.count = 0;
     this.beams.frustumCulled = false;
     this.beams.renderOrder = 4;
@@ -198,6 +219,7 @@ export class Life {
       for (const f of (l ?? []) as FxDTO[]) this.boom(f);
     });
   }
+  private rockets: Rockets;
   private boom(f: FxDTO) {
     const t = performance.now() / 1000 + Math.random() * 0.5;
     if (this.fx.length > 160) this.fx.shift();
@@ -216,6 +238,13 @@ export class Life {
         r: 0,
         arc: hi,
       });
+      return;
+    }
+    const sec = performance.now() / 1000;
+    if (f.k === 'nuke') return this.rockets.nuke(f.x, f.y, sec);
+    if (f.k === 'launch') return this.rockets.launch(f.x, f.y, sec, f.r);
+    if ((f.k === 'collapse' || f.k === 'raze') && f.id) {
+      this.ruins.fall(f.id, performance.now() / 1000, f.k === 'raze');
       return;
     }
     this.fx.push({ k: f.k, t, x: f.x, y: g(f.x, f.y), z: f.y, r: f.r, X: 0, Y: 0, Z: 0, arc: 0 });
@@ -237,6 +266,21 @@ export class Life {
             S.scar[idx(X, Y)] = Math.min(255, S.scar[idx(X, Y)] + 150 - Math.hypot(a, b) * 45);
         }
     }
+  }
+  /** Mark on the ground where an order was given. */
+  flag(x: number, z: number, attack: unknown) {
+    this.fx.push({
+      k: 'flag',
+      t: performance.now() / 1000,
+      x,
+      y: Math.max(SEA, this.v.yAt(x, z)) + 0.05,
+      z,
+      r: attack ? 1 : 0,
+      X: 0,
+      Y: 0,
+      Z: 0,
+      arc: 0,
+    });
   }
   private put(
     k: string,
@@ -281,6 +325,30 @@ export class Life {
     x > 0 && z > 0 && x < MAP && z < MAP && S.h[idx(Math.floor(x), Math.floor(z))] < WATER;
 
   update(sec: number, night: number) {
+    this.rockets.update(sec);
+    this.shake = Math.max(this.shake, this.rockets.shake * 0.9);
+    this.ruins.update(sec);
+    for (const [x, z, k] of this.ruins.shocks) {
+      const d = Math.hypot(x - this.v.target.x, z - this.v.target.z);
+      this.shake = Math.max(this.shake, Math.max(0, 1 - d / (this.v.zoom * 1.6)) * k * 0.4);
+    }
+    let dig = 0;
+    for (const [x, y, z, a, reach] of this.ruins.diggers(sec)) {
+      this.put('digger', dig, x, y, z, a);
+      this.put(
+        'arm',
+        dig++,
+        x + Math.sin(a) * 0.07,
+        y + 0.12,
+        z + Math.cos(a) * 0.07,
+        a,
+        1,
+        undefined,
+        0.35 - reach * 0.75,
+      );
+    }
+    this.done('digger', dig);
+    this.done('arm', dig);
     if (this.v.below) {
       for (const k in this.m) this.m[k].count = 0;
       this.jets.count = this.beams.count = 0;
@@ -371,7 +439,7 @@ export class Life {
     n = 0;
     for (const b of S.buildings.values()) {
       if (b.st !== 1 || n >= 60) continue;
-      const k = BUILDINGS[b.type].size;
+      const k = b.n;
       if (k === 1 && b.lv < 2) continue; // houses are built by hand
       this.put(
         'crane',
@@ -393,7 +461,7 @@ export class Life {
     if (this.v.zoom > 45 || Math.abs(b.x - this.v.target.x) + Math.abs(b.y - this.v.target.z) > this.v.zoom * 1.5)
       return;
     if (this.fx.length > 120) return;
-    const k = BUILDINGS[b.type].size,
+    const k = b.n,
       y = this.v.yBase(b.x, b.y, k) + 0.1;
     this.fx.push({
       k: 'open',
@@ -435,7 +503,7 @@ export class Life {
       if (b.st || Math.abs(b.x - this.v.target.x) + Math.abs(b.y - this.v.target.z) > R + 4) continue;
       const poles = POLES[b.type];
       if (!poles && !MOVERS.has(b.type)) continue;
-      const k = BUILDINGS[b.type].size,
+      const k = b.n,
         rot = this.v.facing(b),
         c = Math.cos(rot),
         s = Math.sin(rot),
@@ -754,11 +822,26 @@ export class Life {
         this.dark.setMatrixAt(n++, this.m4);
       }
     }
+    // Fresh ruins, and damaged vehicles, smoke more discreetly.
+    const wisp = (x: number, y: number, z: number, s: number, seed: number) => {
+      for (let j = 0; j < 3 && n < 2390; j++) {
+        const f = (sec * 0.24 + j / 3 + h1(seed)) % 1;
+        this.m4.compose(
+          this.p.set(x + f * wx * 0.5, y + f * 1.3 * s, z + f * wz * 0.5),
+          this.q.identity(),
+          this.s.setScalar(s * (0.3 + f * 1.1) * (1 - f * 0.7)),
+        );
+        this.dark.setMatrixAt(n++, this.m4);
+      }
+    };
+    for (const [x, y, z, s] of this.ruins.smoulder(sec)) wisp(x, y, z, 0.6 + s * 0.8, x * 7 + z);
+    for (const [x, y, z, n] of this.v.wounded) wisp(x + 0.1, y, z - 0.1, 0.7 + n * 0.25, x * 3 + z);
+    for (const u of S.units.values()) if (u.h < 45 && u.X) wisp(u.X, u.Y + 0.1, u.Z, 0.45, u.i);
     this.dark.count = this.v.below ? 0 : n;
     this.dark.instanceMatrix.needsUpdate = true;
   }
   private units(sec: number) {
-    const n: Record<string, number> = { inf: 0, tank: 0, art: 0, air: 0, ship: 0, sub: 0 },
+    const n: Record<string, number> = { rotor: 0, ...Object.fromEntries(UNIT_KINDS.map((k) => [k, 0])) },
       pn = performance.now(),
       sc = Math.max(1, Math.min(2.6, this.v.zoom / 22));
     for (const u of S.units.values()) {
@@ -775,14 +858,60 @@ export class Life {
       const sea = u.k === 'ship' || u.k === 'sub',
         fly = u.k === 'air' && dx * dx + dz * dz > 0.02;
       if (u.k === 'air') u.up += ((fly ? 5.2 : 0) - u.up) * 0.05;
+      if (u.k === 'heli') u.up += ((pn - u.go < 5000 ? 1.25 : 0) - u.up) * 0.04;
       const y = sea
         ? SEA + (u.k === 'sub' ? -0.07 : 0.0) + Math.sin(sec * 1.4 + u.i) * 0.012
         : Math.max(this.v.yAt(x, z), SEA + 0.02) +
-          (u.k === 'air' ? 0.08 + u.up : 0.03) +
-          (u.k === 'inf' && f < 1 ? Math.abs(Math.sin(sec * 9 + u.i)) * 0.01 : 0);
-      this.put(u.k, n[u.k]++, x, y, z, u.a, sc, TEAM[u.c % 4]);
+          (u.k === 'air' || u.k === 'heli' ? 0.08 + u.up : 0.03) +
+          (u.k === 'heli' && u.up > 0.3 ? Math.sin(sec * 1.7 + u.i) * 0.05 : 0) +
+          ((u.k === 'inf' || u.k === 'rocket') && f < 1 ? Math.abs(Math.sin(sec * 9 + u.i)) * 0.01 : 0);
+      const lean = u.k === 'heli' && f < 1 && pn - u.go < 700 ? 0.16 : 0;
+      this.put(u.k, n[u.k]++, x, y, z, u.a, sc, TEAM[u.c % 4], lean);
+      if (u.k === 'heli') this.put('rotor', n.rotor++, x, y + 0.19 * sc, z, u.up > 0.05 ? sec * 26 + u.i : u.i, sc);
+      u.X = x;
+      u.Y = y;
+      u.Z = z;
     }
+    this.badges(sc);
     for (const k in n) this.done(k, n[k]);
+  }
+  /** Life bars, stripes and selection rings, always facing the eye. */
+  private badges(sc: number) {
+    const q = this.v.cam.quaternion,
+      war = S.wars.length > 0,
+      near = this.v.zoom < 46;
+    let nb = 0,
+      nr = 0,
+      ns = 0;
+    for (const u of S.units.values()) {
+      const on = S.sel.has(u.i);
+      if (on && nr < 200) {
+        const r = (u.k === 'ship' || u.k === 'heavy' || u.k === 'air' ? 0.42 : 0.3) * sc;
+        this.m4.compose(this.p.set(u.X, u.Y - u.up + 0.02, u.Z), this.q.identity(), this.s.set(r, 1, r));
+        this.rings.setMatrixAt(nr++, this.m4);
+      }
+      if (!near || !(on || (war && u.h < 100)) || nb > 596) continue;
+      const w = 0.42 * sc,
+        y = u.Y + 0.34 * sc,
+        bar = (len: number, h: number, off: number, c: string, up = 0) => {
+          this.p.set(off, up, 0).applyQuaternion(q);
+          this.m4.compose(this.p.add(this.s.set(u.X, y, u.Z)), q, this.s.set(len, h, 1));
+          this.bars.setMatrixAt(nb, this.m4);
+          this.bars.setColorAt(nb++, this.c.set(c));
+        },
+        v = Math.max(0.04, u.h / 100);
+      bar(w + 0.03 * sc, 0.075 * sc, 0, '#10161c');
+      bar(w * v, 0.045 * sc, (-w * (1 - v)) / 2, v > 0.6 ? '#4fd27a' : v > 0.3 ? '#f2c12e' : '#f0503c');
+      for (let i = 0; i < u.r && ns < 300; i++, ns++)
+        bar(0.045 * sc, 0.045 * sc, -w / 2 + (0.03 + i * 0.07) * sc, '#ffd24a', 0.08 * sc);
+    }
+    this.bars.count = nb;
+    this.rings.count = nr;
+    if (nb) {
+      this.bars.instanceMatrix.needsUpdate = true;
+      if (this.bars.instanceColor) this.bars.instanceColor.needsUpdate = true;
+    }
+    if (nr) this.rings.instanceMatrix.needsUpdate = true;
   }
   private effects(sec: number) {
     let nb = 0,
@@ -793,6 +922,12 @@ export class Life {
       ns = 0;
     const P = this.lines.geometry.attributes.position as T.BufferAttribute;
     this.fx = this.fx.filter((f) => sec - f.t < (f.k === 'shot' || f.k === 'bolt' ? 0.5 : 4));
+    for (const [x, y, z, k] of this.ruins.charges(sec)) {
+      if (nb >= 80) break;
+      this.m4.compose(this.p.set(x, y, z), this.q.identity(), this.s.setScalar(0.1 + k * 0.12));
+      this.blast.setMatrixAt(nb, this.m4);
+      this.blast.setColorAt(nb++, this.c.set(k > 0.5 ? '#fff6c8' : '#ff9a3a'));
+    }
     for (const f of this.fx) {
       const t = sec - f.t;
       if (t < 0) continue;
@@ -808,6 +943,23 @@ export class Life {
           b = at(Math.min(1, q + 0.16));
         P.setXYZ(nl++, a[0], a[1], a[2]);
         P.setXYZ(nl++, b[0], b[1], b[2]);
+        continue;
+      }
+      if (f.k === 'flag') {
+        // A ring that closes on the spot.
+        if (t > 0.7) continue;
+        const e = 0.55 - t * 0.6;
+        for (let i = 0; i < 10 && ns < 1500; i++)
+          this.put(
+            'spark',
+            ns++,
+            f.x + Math.sin(i * 0.628) * e,
+            f.y,
+            f.z + Math.cos(i * 0.628) * e,
+            i * 0.628,
+            1.3,
+            f.r ? '#ff5a3c' : '#8dffb0',
+          );
         continue;
       }
       if (f.k === 'bolt') {
@@ -1163,7 +1315,7 @@ export class Life {
       if (R[i] >= 2) k.box(0, -0.42, 0, 0.9, 0.22, 0.9, '#a59c8c');
     }
     for (const b of S.buildings.values()) {
-      const n = BUILDINGS[b.type].size,
+      const n = b.n,
         Y = this.v.yBase(b.x, b.y, n),
         c = b.x + n / 2,
         d = b.y + n / 2;

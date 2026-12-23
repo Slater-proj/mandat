@@ -1,0 +1,201 @@
+/**
+ * The long story: ages of a city, eras of the region, atomic weapons and the race to orbit. Texts and numbers only, the
+ * rules live in the server (ages.ts, atom.ts, orbit.ts).
+ */
+import type { BType } from './catalog.ts';
+
+// --- Ages of a city ---
+/** `know`: sum of the levels of its crafts. A city that shrinks loses its rank: a metropolis has to be kept alive. */
+export const AGES = [
+  { name: 'Hameau', pop: 0, know: 0, desc: 'Quelques toits autour d’une place.' },
+  { name: 'Village', pop: 100, know: 0, desc: 'On s’y connaît tous.' },
+  { name: 'Bourg', pop: 260, know: 4, desc: 'Un marché, des métiers, des rivalités.' },
+  { name: 'Ville', pop: 480, know: 9, desc: 'Des quartiers, une presse, une opposition.' },
+  { name: 'Cité', pop: 750, know: 15, desc: 'Son nom compte dans toute la région.' },
+  { name: 'Métropole', pop: 1000, know: 20, desc: 'Elle attire, elle dévore, elle rayonne.' },
+  { name: 'Mégalopole', pop: 1500, know: 26, desc: 'Une ville si grande qu’elle en a absorbé d’autres.' },
+] as const;
+/** Below this share of the population of its age, a city falls back. */
+export const AGE_KEEP = 0.72;
+export const ageOf = (pop: number, know: number, now = 0) => {
+  let a = 0;
+  while (a + 1 < AGES.length && pop >= AGES[a + 1].pop && know >= AGES[a + 1].know) a++;
+  return a < now && pop >= AGES[now].pop * AGE_KEEP ? now : a;
+};
+/** What the region gives to a city that reaches an age, once. */
+export const ageGift = (age: number) => age * 2500;
+
+// --- Eras of the region ---
+/** `war`: appetite for war. `come`: newcomers from far away. */
+export const ERAS = {
+  dawn: { name: 'L’Aube', desc: 'Tout est à bâtir. Personne n’a encore rien à défendre.', war: 0.3, come: 1.15 },
+  rise: { name: 'L’Essor', desc: 'Les villes grandissent, se relient et s’observent.', war: 1, come: 1.05 },
+  golden: {
+    name: 'L’Âge d’or',
+    desc: 'La paix dure, on s’y habitue. C’est ainsi que les guerres reviennent.',
+    war: 0.6,
+    come: 1.2,
+  },
+  rivalry: { name: 'Les Rivalités', desc: 'Les voisins comptent leurs griefs et leurs canons.', war: 1.7, come: 1 },
+  war: { name: 'La Guerre', desc: 'La région se bat.', war: 0.7, come: 0.6 },
+  cold: { name: 'La Guerre froide', desc: 'Deux villes peuvent se détruire. Aucune n’ose.', war: 0.5, come: 1 },
+  ashes: {
+    name: 'Les Cendres',
+    desc: 'Le ciel est gris, la terre est malade. On enterre et on recommence.',
+    war: 0.1,
+    come: 0.5,
+  },
+  rebirth: {
+    name: 'La Renaissance',
+    desc: 'On relève les murs. Ceux qui ont vu ne veulent plus revoir.',
+    war: 0.2,
+    come: 1.35,
+  },
+  stars: {
+    name: 'La Course aux étoiles',
+    desc: 'Les villes regardent en l’air, et se disputent le ciel.',
+    war: 0.8,
+    come: 1.15,
+  },
+} as const;
+export type EraId = keyof typeof ERAS;
+
+// --- Atomic weapons ---
+export const ATOM = {
+  cost: 34000,
+  ore: 40,
+  /** Days to build a warhead, and warheads one silo can hold. */
+  days: 18,
+  hold: 2,
+  /** Flight time in ticks, cells flattened, cells damaged. */
+  flight: 20,
+  core: 6,
+  reach: 12,
+  /** Days during which nobody signs anything with a city that fired. */
+  shame: 240,
+};
+/** Radioactive level above which the ground makes people ill, and above which nothing is built. */
+export const TOXIC = 24;
+
+// --- Space ---
+export const MISSIONS = {
+  sputnik: {
+    name: 'Premier satellite',
+    desc: 'Un bip dans le ciel, et toute une ville le nez en l’air : le moral remonte pour longtemps.',
+    cost: 18000,
+    days: 14,
+    mind: 3,
+  },
+  meteo: {
+    name: 'Œil du ciel',
+    desc: 'Tempêtes, séismes et crues sont vus venir : deux fois moins de blessés, chez vos alliées aussi.',
+    cost: 24000,
+    days: 18,
+    mind: 3,
+    after: 'sputnik',
+  },
+  relay: {
+    name: 'Réseau orbital',
+    desc: 'La ville est reliée au monde entier : commerces et bureaux rapportent 12 % de plus.',
+    cost: 28000,
+    days: 20,
+    mind: 4,
+    after: 'sputnik',
+  },
+  watch: {
+    name: 'Sentinelle',
+    desc: 'Un tir de missile est vu dès le départ : l’interception est bien plus sûre.',
+    cost: 30000,
+    days: 20,
+    mind: 4,
+    after: 'meteo',
+  },
+  station: {
+    name: 'Station habitée',
+    desc: 'Un laboratoire en apesanteur : la recherche avance 35 % plus vite.',
+    cost: 52000,
+    days: 30,
+    mind: 4,
+    after: 'relay',
+  },
+  moon: {
+    name: 'Base lunaire',
+    desc: 'Elle renvoie 45 minerais par jour, et une idée neuve de la place qu’on occupe.',
+    cost: 85000,
+    days: 40,
+    mind: 5,
+    after: 'station',
+  },
+  ark: {
+    name: 'L’Arche',
+    desc: 'Un vaisseau pour une autre étoile, et une banque du vivant : les espèces disparues de la région reviennent.',
+    cost: 160000,
+    days: 60,
+    mind: 5,
+    after: 'moon',
+  },
+} as const satisfies Record<
+  string,
+  { name: string; desc: string; cost: number; days: number; mind: number; after?: string }
+>;
+export type MissionId = keyof typeof MISSIONS;
+export const MISSION_IDS = Object.keys(MISSIONS) as MissionId[];
+/** Odds that a launch goes well: practice counts, and every failure teaches something. */
+export const launchOdds = (mind: number, flights: number, fails: number) =>
+  Math.min(0.97, 0.66 + mind * 0.035 + flights * 0.025 + fails * 0.07);
+/** Share of the bill a partner city pays. */
+export const SHARE_SPACE = 0.35;
+
+// --- Fallen cities ---
+export const FALLS = {
+  emptied: 'vidée de ses habitants',
+  razed: 'rasée par la guerre',
+  absorbed: 'absorbée par sa voisine',
+  burnt: 'détruite par le feu nucléaire',
+} as const;
+export type FallWhy = keyof typeof FALLS;
+export interface FallenDTO {
+  city: number;
+  name: string;
+  /** Days of its founding and of its end, and its largest population. */
+  from: number;
+  to: number;
+  peak: number;
+  why: FallWhy;
+  by?: string;
+}
+/** A missile in flight. */
+export interface SalvoDTO {
+  id: number;
+  from: number;
+  x: number;
+  y: number;
+  X: number;
+  Y: number;
+  /** Launch and impact, in ticks. */
+  t: number;
+  at: number;
+}
+/** What everybody knows of the long story. */
+export interface SagaDTO {
+  era: EraId;
+  since: number;
+  /** Past eras: [era, first day]. */
+  log: [EraId, number][];
+  /** Dust in the high atmosphere, 0 to 100: the nuclear winter. */
+  dim: number;
+  lost: FallenDTO[];
+  /** City that flew each mission first. */
+  firsts: Partial<Record<MissionId, string>>;
+  salvos: SalvoDTO[];
+}
+export interface OrbitDTO {
+  done: MissionId[];
+  cur: MissionId | '';
+  left: number;
+  /** City sharing the bill, -1 when alone. */
+  pal: number;
+  flights: number;
+  fails: number;
+}
+export const SPACE_SITES: BType[] = ['spaceport'];

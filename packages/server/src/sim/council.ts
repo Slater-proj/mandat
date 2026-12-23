@@ -2,7 +2,9 @@
  * The municipal council: real inhabitants, elected by proportional vote, who have the last word on ordinances and on
  * heavy taxes. Each seat votes with its own convictions, its opinion of the mayor and the favours it received.
  */
+
 import { ADULT, AXES, GROUPS, type Lobby, POLICIES, TAX_FREE, type Vec } from '@mandat/shared';
+import { talent } from './crafts.ts';
 import { align, remember } from './people.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
@@ -102,13 +104,22 @@ const passes = (c: City, n: number) => n * 2 > c.council.length;
 /** Expected votes in favour of changing each ordinance. The council does not bluff. */
 export const forecast = (w: World, c: City): Record<string, number> =>
   Object.fromEntries(
-    Object.entries(POLICIES).map(([id, d]) => [id, count(w, c, d.vec, c.policies.includes(id) ? -1 : 1)]),
+    Object.entries(POLICIES).map(([id, d]) => [
+      id,
+      c.policies.includes('oneParty')
+        ? c.council.length
+        : count(w, c, d.vec, c.policies.includes(id) ? -1 : 1, consulted(c)),
+    ]),
   );
+/** Citizens were asked first: a councillor thinks twice before voting against them. */
+const consulted = (c: City) => (c.policies.includes('referendum') ? 9 : 0);
 /** Puts an ordinance to the vote. '' when the council does not have to be asked. */
 export function ballot(w: World, c: City, id: string, on: boolean): { ok: boolean; text: string } {
   if (w.divine || !c.council.length) return { ok: true, text: '' };
-  const n = count(w, c, POLICIES[id].vec, on ? 1 : -1),
-    t = c.council.length;
+  // One party, one opinion.
+  if (c.policies.includes('oneParty')) return { ok: true, text: 'à l’unanimité' };
+  const t = c.council.length,
+    n = Math.min(t, count(w, c, POLICIES[id].vec, on ? 1 : -1, consulted(c)) + (talent(w, c, 'whip') ? 1 : 0));
   return { ok: passes(c, n), text: `${n} voix pour, ${t - n} contre` };
 }
 /** Heavy taxes need a majority; empty coffers are an argument. */
@@ -116,7 +127,7 @@ export function levy(w: World, c: City, t: City['taxes']): { ok: boolean; text: 
   const over = (Object.keys(TAX_FREE) as (keyof typeof TAX_FREE)[]).some(
     (k) => t[k] > TAX_FREE[k] && t[k] > c.taxes[k],
   );
-  if (w.divine || !c.council.length || !over) return { ok: true, text: '' };
+  if (w.divine || !c.council.length || !over || c.policies.includes('oneParty')) return { ok: true, text: '' };
   const n = count(
     w,
     c,

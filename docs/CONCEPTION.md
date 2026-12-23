@@ -69,6 +69,14 @@ Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait pas
 
 **Villes voisines.** Trois maires PNJ avec leurs convictions. Ils appliquent les mêmes règles que le joueur, lui disputent marchés, familles et terres.
 
+**Âges et époques.** Sept âges, du hameau (moins de 100 habitants) à la mégalopole (1 500), qui demandent des habitants et des savoirs. Une ville qui se vide perd son rang. La région traverse des époques : aube, essor, âge d'or, rivalités, guerre, guerre froide, cendres, renaissance, étoiles. La mémoire de la guerre retient les maires ; quand les témoins meurent, elle redevient possible.
+
+**Espace.** Un centre spatial, sept missions, du premier satellite à l'arche. L'échec apprend le métier. On peut partager la facture avec un allié. Chaque mission rapporte : alertes météo, commerce, surveillance, minerais.
+
+**Atome.** Une ogive retient l'adversaire. La tirer vide une ville, empoisonne la terre, assombrit le ciel de tous et met son auteur au ban.
+
+**Impôts.** Le rendement monte jusque vers 20 %, puis la fraude, les départs et la colère le font baisser.
+
 ## Interface
 Identité : la plaque de rue émaillée (bleu, blanc, jaune de signalisation). Carte plein écran, une barre d'outils, un panneau à la fois. Sur téléphone : panneau en bas, un doigt trace, deux doigts déplacent et zooment. Au-delà de ×4, la lumière se fige pour éviter l'effet stroboscope.
 
@@ -76,6 +84,8 @@ Identité : la plaque de rue émaillée (bleu, blanc, jaune de signalisation). C
 | Référence | Ce qu'on en retient |
 |---|---|
 | SimCity 4, Cities: Skylines | zones, demande, couverture des services, calques |
+| Command & Conquer : Alerte rouge 2 | bases, files de production, unités qui se contrent, généraux |
+| Civilization | âges, course à l'espace, dissuasion |
 | Tropico, Democracy | opinions, factions, élections, corruption |
 | Les Sims | besoins et choix par utilité |
 | Dwarf Fortress, RimWorld | histoires nées de la simulation, souvenirs |
@@ -83,6 +93,8 @@ Identité : la plaque de rue émaillée (bleu, blanc, jaune de signalisation). C
 | [AI Town](https://github.com/a16z-infra/ai-town) (MIT) | mémoire et dialogues par LLM, piste de la phase 5 |
 
 ## Journal d'équilibrage
+- v0.8 : taxer à 30 % rapportait sept fois plus qu'à 9 % sans presque aucun prix. Au-delà de 12 %, une part n'est plus déclarée, l'humeur baisse et les hauts salaires partent. Sur 40 jours et trois graines, le solde culmine entre 14 et 22 %, et la population grandit le plus entre 8 et 14 %.
+- v0.8 : les opinions s'annulaient en trois ans, et tous les maires finissaient centristes. L'autorité va désormais de 13 à 38 selon les villes.
 - v0.7 : les maires PNJ plantaient des éoliennes par dizaines faute d'épargner pour mieux. Ils mettent désormais de côté pour les grands équipements.
 - v0.6 : le premier conseil approuvait tout. Selon la ville, il accepte désormais 10 à 22 ordonnances sur 23. Une réponse hors sujet en débat donnait 0 % partout : le goût personnel de chaque électeur pèse davantage.
 - v0.5 : les chasseurs vidaient la région de ses sangliers. Ils épargnent désormais une espèce tombée sous le tiers de ce que la terre peut nourrir, jusqu'à son retour. Les saumons entraient par des étangs sans issue : chaque banc remonte maintenant vers une vraie frayère.

@@ -1,4 +1,5 @@
 /** Creating citizens, family ties, memory, moving. */
+
 import {
   ADULT,
   AXES,
@@ -14,6 +15,7 @@ import {
 } from '@mandat/shared';
 import { BRAIN_ACTS } from './brain.ts';
 import { clamp } from './rng.ts';
+import { CONVICTION } from './views.ts';
 import { type Agent, agentV3, agentV5, agentV6, type Building, type City, type World } from './world.ts';
 
 const F0 =
@@ -75,7 +77,8 @@ export function makeAgent(
       con: inh((a) => a.tr.con, 55, 18),
       cha: inh((a) => a.tr.cha, 50, 20),
     },
-    op: AXES.map((_, i) => Math.round(inh((a) => a.op[i], 0, 42))),
+    op: AXES.map((_, i) => Math.round(inh((a) => a.core[i], 0, CONVICTION))),
+    core: [],
     need: { energy: 80, food: 75, social: 60, fun: 60, faith: 60, health: clamp(r.gauss(age > 60 ? 72 : 90, 8)) },
     mood: 60,
     trust: 50,
@@ -106,6 +109,7 @@ export function makeAgent(
     ...agentV5(),
     ...agentV6(),
   };
+  a.core = [...a.op];
   // Newcomers carry a past, which shaped them a little.
   if (!p.length) {
     a.origin = r.int(0, ORIGINS.length - 1);

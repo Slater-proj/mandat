@@ -165,10 +165,13 @@ export class Ambience {
 }
 const BURST: Record<string, [number, number, number]> = {
   bolt: [420, 1.6, 3.4],
+  launch: [240, 1.8, 7],
+  nuke: [90, 3, 9],
   boom: [500, 1.8, 1.6],
   hit: [900, 0.8, 0.5],
   down: [600, 1.2, 1.2],
   collapse: [380, 1.8, 2.6],
+  raze: [520, 1, 3],
   quake: [130, 2.4, 4],
   crash: [1800, 0.7, 0.5],
   firework: [2400, 0.6, 0.8],
@@ -196,19 +199,21 @@ export class Sound {
       if (document.hidden) this.ctx?.suspend();
       else if (S.opts.sound) this.ctx?.resume();
     });
-    on('fx', (l?: never) => {
-      if (!this.a || !S.opts.sound) return;
-      const c = this.eye();
-      let n = 0;
-      for (const f of l as unknown as FxDTO[]) {
-        const b = BURST[f.k];
-        if (!b || n++ > 5) continue;
-        const d = Math.hypot(f.x - c.x, f.y - c.y),
-          k = 1 / (1 + (d / (12 + c.zoom)) ** 2);
-        // Sound travels slower than light, even here.
-        if (k > 0.05) this.a.burst(b[0] * (0.4 + 0.6 * k), b[1] * k, b[2], Math.min(2.5, d * 0.03));
-      }
-    });
+    // `noise`: sounds of a scene played by the client alone, such as a booster coming home.
+    for (const e of ['fx', 'noise'] as const)
+      on(e, (l?: never) => {
+        if (!this.a || !S.opts.sound) return;
+        const c = this.eye();
+        let n = 0;
+        for (const f of l as unknown as FxDTO[]) {
+          const b = BURST[f.k];
+          if (!b || n++ > 5) continue;
+          const d = Math.hypot(f.x - c.x, f.y - c.y),
+            k = 1 / (1 + (d / (12 + c.zoom)) ** 2);
+          // Sound travels slower than light, even here.
+          if (k > 0.05) this.a.burst(b[0] * (0.4 + 0.6 * k), b[1] * k, b[2], Math.min(2.5, d * 0.03));
+        }
+      });
     setInterval(() => this.tick(), 250);
   }
   private tick() {

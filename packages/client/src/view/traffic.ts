@@ -483,9 +483,10 @@ function links(i: number) {
 /** Centre and take-off direction of a runway, chosen towards the destination. */
 function field(b: BuildingDTO, x: number, z: number) {
   const big = b.type === 'intl',
-    n = big ? 4 : 2,
+    n = b.n,
     rot = facing(b, n),
-    off = big ? -1.4 : -0.55,
+    // The runway lies at the back of the plot; airports built before 0.8 have a shorter one.
+    off = big ? (n > 4 ? -2.85 : -1.4) : n > 2 ? -1.9 : -0.55,
     X = b.x + n / 2 + Math.sin(rot) * off,
     Z = b.y + n / 2 + Math.cos(rot) * off,
     s = Math.cos(rot) * (x - X) - Math.sin(rot) * (z - Z) > 0 ? 1 : -1;

@@ -222,6 +222,14 @@ export const DEATH_KEYS = Object.keys(DEATHS) as Death[];
 
 /** World settings, chosen by the host. Each one is a multiplier unless stated otherwise. */
 export const OPTIONS = {
+  progress: {
+    group: 'Jeu',
+    name: 'Savoir-faire à acquérir',
+    max: 1,
+    base: 1,
+    step: 1,
+    desc: 'Les villes apprennent avant de bâtir hôpitaux, gares ou chars. À zéro, tout est ouvert dès le début.',
+  },
   council: {
     group: 'Jeu',
     name: 'Conseil municipal',
@@ -318,6 +326,13 @@ export const OPTIONS = {
     max: 3,
     base: 0.5,
     desc: 'Envie d’en découdre des maires voisins. À zéro, paix éternelle.',
+  },
+  atom: {
+    group: 'Villes',
+    name: 'Arme atomique',
+    max: 3,
+    base: 1,
+    desc: 'Tentation des maires acculés d’en venir au pire. À zéro, l’arme atomique n’existe pour personne.',
   },
   drama: {
     group: 'Jeu',

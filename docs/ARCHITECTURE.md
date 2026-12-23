@@ -85,11 +85,22 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 - `forms.test.ts` construit plus de 1 500 bâtiments sans écran : aucun ne déborde, ne dépasse son budget de triangles ou ne contient de sommet invalide.
 - `store.open` : une sauvegarde illisible est mise de côté, puis la copie la plus récente reprend. Sans aucune copie lisible, le serveur s'arrête au lieu de repartir de zéro.
 
+## Cycles, guerre et espace (0.8)
+- `views.ts` : chaque habitant a des convictions (`core`) et une opinion du jour (`op`). Les conversations déplacent la seconde, qui revient chaque nuit vers les premières. Seuls les événements vécus changent une conviction. Avant cela, les opinions convergeaient vers zéro en trois ans et la politique s'éteignait.
+- `ages.ts` : âge de chaque ville, époque de la région, mémoire de la guerre (part des adultes qui l'ont connue, qui retient les maires), chute, absorption, sécession, refondation.
+- `battle.ts` (unités, tirs, ordres), `war.ts` (guerres, production, buts), `tactics.ts` (général PNJ, poids dans `tactics-weights.ts`, entraînés par `npm run manoeuvres`).
+- `atom.ts` : ogives, vol, interception, souffle, retombées portées par le vent. `orbit.ts` : missions, risques, partage des coûts.
+- `regime.ts` : l'autorité dérive vers ce que les lois, la police et l'armée font de la ville. `crafts.ts` : savoir-faire et talents.
+- `twin.ts` : trois paires de copies du monde, avec et sans la décision, sur douze jours. Rien n'est inventé : c'est la vraie simulation.
+- `web.ts` : fichiers, en-têtes de sécurité, téléchargement et import du monde avec un billet valable une minute.
+- Client : `estates.ts` (grands équipements), `troops.ts`, `ruins.ts`, `crumble.ts`, `dust.ts` (fumée et poussière), `flora.ts`, `rockets.ts` (missiles), `starship.ts` (vol spatial). Dans ce dernier, chaque pose est une fonction du temps : un appareil lent voit moins d'images du même vol, jamais un autre vol. `starship.test.ts` vérifie qu'aucun étage ne saute.
+- En pénurie, soins, sécurité et défense gardent le courant avant les logements.
+
 ## Protocole
 `shared/protocol.ts` fait foi. Entrant : `hello, cmd, house, mode, power, option, admin, shout, speed, agent, building, people, layer, eco, demo, paper, grasp`. Sortant : `welcome` (instantané complet), puis `tick, map, cities, wild, news, online` (différences). S'y ajoutent `units`, `crowd`, `lapse`, `chat`, `paper`, `grasp` et les ordres militaires. Débit limité par connexion, 16 Ko maximum par message.
 
 ## Sécurité
-Mots de passe dérivés par scrypt, blocage après 8 échecs, comptes stockés dans la sauvegarde (la garder privée). La console d'administration est une socket locale, jamais un port. **Il n'y a pas de chiffrement intégré** : sur Internet, placer un proxy HTTPS devant (voir Exploitation).
+Mots de passe dérivés par scrypt, blocage après 8 échecs, comptes stockés dans la sauvegarde (la garder privée). La console d'administration est une socket locale, jamais un port. Les pages portent une politique de contenu stricte (`web.ts`). Aucun cookie : un site tiers ne peut pas agir au nom d'un joueur. **Il n'y a pas de chiffrement intégré** : sur Internet, placer un proxy HTTPS devant (voir Exploitation).
 
 ## Mesures (4 cœurs, sans carte graphique)
 | Monde | Tick moyen | Pire tick (passage d'un jour) | Mémoire du serveur |

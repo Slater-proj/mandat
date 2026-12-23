@@ -18,7 +18,9 @@ import {
   legs,
   MAP,
   MAX_BRUSH,
+  MAX_GROUP,
   NETS,
+  RULE_REST,
   SUBMARINE,
   type TripDTO,
   WATER,
@@ -36,11 +38,15 @@ import {
   openBuilding,
   power,
   S,
+  select,
+  setCommand,
   type Tool,
   toast,
 } from '../state.ts';
 import { construct, dress, Raw, scaffold } from './build.ts';
 import { Fall, type FallKind, flames } from './elements.ts';
+import { FLUES } from './estates.ts';
+import { BLOOM, HERBS, herbTint, undergrowth } from './flora.ts';
 import { grade } from './grade.ts';
 import { Life } from './life.ts';
 import {
@@ -53,14 +59,13 @@ import {
   leafy,
   pine,
   post,
-  reed,
-  rock,
   slim,
   specks,
   uni,
   waterMat,
 } from './look.ts';
 import { bike, blades, bus, car, Kit, model, moto, variants, walker } from './models.ts';
+import { anchor, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
 import { facing, Traffic } from './traffic.ts';
 import { vacant } from './vacant.ts';
 
@@ -159,9 +164,10 @@ function rainbow() {
   g.visible = false;
   return g;
 }
-/** Most fires drawn at once, and most plants of each undergrowth kind. */
-const FIRES = 2600,
-  HERBS = 9000;
+/** Closest the eye can get: half the height of the image, in cells. */
+const CLOSE = 1.2;
+/** Most fires drawn at once. */
+const FIRES = 2600;
 const CH = 16,
   NC = Math.ceil(MAP / CH);
 const zoned = (t: string) => t === 'res' || t === 'com' || t === 'ind';
@@ -192,6 +198,12 @@ function lit(o: T.MeshLambertMaterialParameters = {}, tint = false, leaf = false
         '#include <begin_vertex>',
         '#include <begin_vertex>\nvGlow = glow; vWin = win; vN0 = normal; vL = position;',
       );
+    if (leaf) {
+      s.uniforms.uGust = uni.gust;
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 uGust;')
+        .replace('vL = position;', `vL = position;\n${BREEZE}`);
+    }
     if (tint)
       s.vertexShader = s.vertexShader
         .replace('#include <color_vertex>', `#include <color_vertex>\n${PEOPLE_C}`)
@@ -211,24 +223,47 @@ function lit(o: T.MeshLambertMaterialParameters = {}, tint = false, leaf = false
   };
   return m;
 }
+/** Wind in the leaves: gusts cross the map; trunks hardly move, grass lies down. `win.y`: how supple, 0 for a tree. */
+const BREEZE = `
+#ifdef USE_INSTANCING
+{
+  vec2 foot = instanceMatrix[3].xz; float along = dot(foot, uGust.xy), supple = win.y > 0.0 ? win.y : 0.16;
+  float gust = 0.55 + 0.45 * sin(along * 0.33 - uTime * (0.8 + uGust.z)) * sin(foot.x * 0.21 + foot.y * 0.13 + uTime * 0.31);
+  float flutter = sin(uTime * (2.1 + supple * 1.6) + foot.x * 3.7 + foot.y * 5.1 + position.y * 4.0);
+  float reach = position.y * position.y / (0.22 + position.y), push = (0.05 + uGust.z * 0.75) * supple * reach * (gust * 1.25 + flutter * 0.32);
+  vec3 lean = transpose(mat3(instanceMatrix)) * vec3(uGust.x, 0.0, uGust.y); float size = length(instanceMatrix[1].xyz);
+  transformed.xz += lean.xz / (size * size) * push * size; transformed.y -= abs(push) * supple * 0.35;
+  vWin = vec3(0.0);
+}
+#endif`;
 /** Passers-by: the role of each part is in win.z, the look derives from the clothing colour, unique to each person. */
 const PEOPLE = `
 #ifdef USE_INSTANCING_COLOR
 if (win.z < -0.5) {
-  float hc = fract(dot(instanceColor.rgb, vec3(91.7, 47.3, 73.1))), k = floor(0.5 - win.z), go = step(1.008, length(instanceMatrix[1].xyz) / length(instanceMatrix[0].xyz));
+  float hc = fract(dot(instanceColor.rgb, vec3(91.7, 47.3, 73.1))), k = floor(0.5 - win.z), go = step(1.008, length(instanceMatrix[1].xyz) / length(instanceMatrix[0].xyz)), he = 1.0 - step(0.5, hc), odd = fract(hc * 53.0);
   transformed.z += sin(uTime * 8.5 + hc * 60.0) * win.x * (win.y - position.y) * go; vWin = vec3(0.0);
-  if ((k == 5.0 && (hc < 0.62 || uCold > 0.5)) || (k == 7.0 && hc < 0.48) || (k == 6.0 && fract(hc * 7.0) < 0.72)) transformed = vec3(0.0, 0.1, 0.0);
+  if (position.y > 0.148) { transformed.x *= 0.93 + 0.14 * fract(hc * 17.0); transformed.y = 0.148 + (transformed.y - 0.148) * (0.94 + 0.13 * fract(hc * 23.0)); }
+  bool gone = (k == 5.0 && (hc < 0.62 || uCold > 0.5)) || (k == 7.0 && hc < 0.48) || (k == 15.0 && hc >= 0.62) || (k == 6.0 && fract(hc * 7.0) < 0.72)
+    || (k == 2.0 && he > 0.5 && odd < 0.13) || (k == 10.0 && (he < 0.5 || odd < 0.55)) || (k == 11.0 && fract(hc * 31.0) < 0.72)
+    || (k == 12.0 && fract(hc * 41.0) < (uCold > 0.5 ? 0.45 : 0.86));
+  if (gone) transformed = vec3(0.0, 0.1, 0.0);
 }
 #endif`;
 const PEOPLE_C = `
 #ifdef USE_INSTANCING_COLOR
 if (win.z < -0.5) {
   float hc = fract(dot(instanceColor.rgb, vec3(91.7, 47.3, 73.1))), a = fract(hc * 13.0), b = fract(hc * 29.0), k = floor(0.5 - win.z);
+  vec3 skin = a < 0.2 ? vec3(0.87, 0.67, 0.53) : a < 0.42 ? vec3(0.76, 0.50, 0.36) : a < 0.58 ? vec3(0.66, 0.40, 0.26) : a < 0.72 ? vec3(0.45, 0.24, 0.14) : a < 0.86 ? vec3(0.27, 0.13, 0.075) : vec3(0.15, 0.07, 0.045);
+  vec3 hair = a > 0.72 ? vec3(0.02, 0.014, 0.012) : b < 0.3 ? vec3(0.045, 0.028, 0.02) : b < 0.5 ? vec3(0.13, 0.065, 0.03) : b < 0.64 ? vec3(0.42, 0.27, 0.10) : b < 0.72 ? vec3(0.62, 0.45, 0.2) : b < 0.86 ? vec3(0.40, 0.40, 0.40) : vec3(0.28, 0.09, 0.035);
   if (k == 1.0 && abs(win.x) > 0.0 && uCold > 0.5) vColor.rgb = color.rgb * instanceColor.rgb;
-  else if (k == 1.0) vColor.rgb = a < 0.35 ? vec3(0.76, 0.50, 0.36) : a < 0.6 ? vec3(0.62, 0.36, 0.23) : a < 0.8 ? vec3(0.32, 0.16, 0.09) : vec3(0.82, 0.60, 0.46);
-  else if (k == 2.0 || k == 7.0) vColor.rgb = b < 0.35 ? vec3(0.045, 0.028, 0.02) : b < 0.6 ? vec3(0.13, 0.065, 0.03) : b < 0.75 ? vec3(0.42, 0.27, 0.10) : b < 0.86 ? vec3(0.40, 0.40, 0.40) : vec3(0.28, 0.09, 0.035);
-  else if (k == 3.0) vColor.rgb = hc > 0.62 ? vec3(0.60, 0.38, 0.27) : a < 0.4 ? vec3(0.045, 0.075, 0.15) : a < 0.7 ? vec3(0.05, 0.05, 0.06) : vec3(0.34, 0.27, 0.18);
-  else if (k == 6.0 || k == 8.0) vColor.rgb = color.rgb;
+  else if (k == 1.0) vColor.rgb = skin;
+  else if (k == 9.0) vColor.rgb = skin * 0.74;
+  else if (k == 13.0) vColor.rgb = mix(skin, vec3(0.42, 0.07, 0.06), 0.5);
+  else if (k == 14.0) vColor.rgb = a > 0.72 || b < 0.45 ? vec3(0.055, 0.025, 0.014) : b < 0.7 ? vec3(0.07, 0.17, 0.30) : vec3(0.10, 0.19, 0.07);
+  else if (k == 2.0 || k == 7.0 || k == 10.0) vColor.rgb = hair;
+  else if (k == 12.0) vColor.rgb = instanceColor.brg * 0.8;
+  else if (k == 3.0) vColor.rgb = hc > 0.62 ? skin * 0.85 : a < 0.4 ? vec3(0.045, 0.075, 0.15) : a < 0.7 ? vec3(0.05, 0.05, 0.06) : vec3(0.34, 0.27, 0.18);
+  else if (k == 6.0 || k == 8.0 || k == 11.0 || k == 15.0) vColor.rgb = color.rgb;
 } else if (min(color.r, min(color.g, color.b)) < 0.97) vColor.rgb = color.rgb;
 #endif`;
 /** Facade and roof materials in world coordinates: no extra triangle or texture. They fade with distance. */
@@ -392,21 +427,7 @@ const MEADOW = [
   ['#f2c84b', '#e6d14f', '#c2b96a'],
   ['#f4efe2', '#f3b3c3', '#a9c46f'],
 ];
-const HERB = [
-  [
-    ['#7d7460', '#8a8069'],
-    ['#7fa64f', '#93b45e', '#d9c84a'],
-    ['#6d9447', '#7da052', '#86a35e'],
-    ['#a98a45', '#9c6a3a', '#8d8a48'],
-  ],
-  [['#a39d90', '#8f8a7e', '#b5afa2']],
-  [
-    ['#b9a877', '#a89868'],
-    ['#9dbb62', '#8caf56'],
-    ['#a9b85f', '#94a850', '#c2b96a'],
-    ['#c4a558', '#b08f4a'],
-  ],
-];
+const WHITE = new T.Color('#ffffff');
 const heat = [
   [43, 131, 186],
   [120, 190, 160],
@@ -456,6 +477,43 @@ function outskirts() {
   return g;
 }
 
+interface Tip {
+  /** Corner of the plot, and its side: the label stands above its middle. */
+  at: number;
+  n: number;
+  text: string;
+  bad: boolean;
+  /** Show the button that builds. */
+  ask: boolean;
+}
+/** Tinted ground with the lines of the grid: strong on the cells that matter, fading away from the pointer. */
+function overlay(map: T.Texture, u: { uPen: { value: T.Vector4 } }) {
+  const m = new T.MeshBasicMaterial({
+    map,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    toneMapped: false,
+  });
+  m.onBeforeCompile = (h) => {
+    Object.assign(h.uniforms, u);
+    h.fragmentShader = `uniform vec4 uPen;\n${h.fragmentShader}`.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+      if (uPen.z > 0.0) {
+        vec2 cell = vMapUv * ${MAP}.0, f = abs(fract(cell) - 0.5), w = fwidth(cell) * 1.2;
+        float line = max(smoothstep(0.5 - w.x, 0.5, f.x), smoothstep(0.5 - w.y, 0.5, f.y)) * uPen.z,
+          near = 1.0 - smoothstep(uPen.w * 0.4, uPen.w, distance(cell, uPen.xy)),
+          k = line * max(diffuseColor.a * 0.8, near * 0.5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), diffuseColor.a > 0.0 ? k : 1.0);
+        diffuseColor.a = max(diffuseColor.a, k);
+      }`,
+    );
+  };
+  return m;
+}
 export class View {
   r: T.WebGLRenderer;
   scene = new T.Scene();
@@ -484,6 +542,9 @@ export class View {
   private lod = 0;
   /** Undergrowth, rocks and reeds, hidden from afar. */
   private herbs: T.InstancedMesh[] = [];
+  /** Passers-by from afar, then with a face when the camera comes close. */
+  private folk = [walker(), walker(true)];
+  private sprigs = new Map<number, T.BufferGeometry>();
   /** Fires: x, y, z, size. Matrices are rebuilt every frame so that each one flickers. */
   private hearths: [number, number, number, number][] = [];
   private water = 0;
@@ -516,6 +577,16 @@ export class View {
   private home = new Map<number, number>();
   private life!: Life;
   private wasUnder = false;
+  /** Pointer of the building grid: x, z, strength, reach. */
+  private mesh = { uPen: { value: new T.Vector4(0, 0, 0, 14) } };
+  /** The building about to be placed, drawn where it would stand. */
+  private ghost: T.Mesh | null = null;
+  private ghostKey = '';
+  /** Where a finger left the ghost, waiting for a confirmation. -1: nowhere. */
+  private pinned = -1;
+  /** Good places for the tool in hand, kept until the map changes. */
+  private fits: { key: string; map: Uint8Array } = { key: '', map: new Uint8Array(0) };
+  private stamp = 0;
   private dirty = { h: true, road: true, b: true, tree: true, ground: true, over: true };
   private hover = -1;
   private drag: { x: number; y: number } | null = null;
@@ -585,18 +656,7 @@ export class View {
     this.ground = new T.Mesh(g, groundMat(this.gTex));
     this.ground.receiveShadow = true;
     this.ground.frustumCulled = false;
-    this.over = new T.Mesh(
-      g,
-      new T.MeshBasicMaterial({
-        map: this.oTex,
-        transparent: true,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-        toneMapped: false,
-      }),
-    );
+    this.over = new T.Mesh(g, overlay(this.oTex, this.mesh));
     this.over.frustumCulled = false;
     this.over.renderOrder = 3;
     const wm = waterMat(this.bed, SEA / HS);
@@ -634,13 +694,12 @@ export class View {
     this.leaf = F;
     this.wood = [mobile, true].map((l) => [conifer(l), leafy(l), slim(l), pine(l), bush(l), bare(l)]);
     this.wood.push(specks());
-    this.herbs = [bush(true), rock(), reed()].map((g) => this.inst(g, F, HERBS));
     this.posts = this.inst(post(), L, 9000);
     this.posts.castShadow = true;
     this.blade = this.inst(blades(), L, 400);
     const A = lit({}, true);
     this.actors = [
-      this.inst(walker(), A, 6000),
+      this.inst(this.folk[0], A, 6000),
       this.inst(car(), A, 2500),
       this.inst(bus(), L, 1200),
       this.inst(bike(), A, 500),
@@ -703,13 +762,14 @@ export class View {
       this.touch(m as unknown as { cells: number[]; rm: number[]; up: BuildingDTO[] });
       // Grass changes with nature only: no need to repaint everything when a shop opens.
       this.dirty.h = this.dirty.road = this.dirty.b = this.dirty.tree = this.dirty.ground = this.dirty.over = true;
+      this.stamp++;
     });
     on('layer', () => {
       this.dirty.over = true;
     });
     on('tool', () => {
       this.dirty.over = true;
-      this.hover = -1;
+      this.hover = this.pinned = -1;
     });
     this.r.setAnimationLoop((t) => this.frame(t));
   }
@@ -907,6 +967,13 @@ export class View {
           g += (39 - g) * q;
           b += (36 - b) * q;
         }
+        if (S.fallout[i] > 8) {
+          // Sick ground: nothing grows there, and the eye must see it at once.
+          const q = Math.min(0.62, S.fallout[i] / 230 + 0.12);
+          r += (142 - r) * q;
+          g += (146 - g) * q;
+          b += (66 - b) * q;
+        }
         if (S.scar[i]) {
           const q = (S.scar[i] / 255) * 0.75;
           r += (74 - r) * q;
@@ -1008,8 +1075,10 @@ export class View {
       if (zoned(b.type)) {
         continue;
       }
-      const n0 = BUILDINGS[b.type].size,
-        k = b.st === 1 ? `site:${n0}:0` : `${b.type}:${b.lv}:${b.v % variants(b.type)}`;
+      const n0 = b.n,
+        // The town hall dresses according to the regime.
+        v0 = b.type === 'hall' ? this.mood(b.city) : b.v % variants(b.type),
+        k = b.st === 1 ? `site:${n0}:0:${n0}` : `${b.type}:${b.lv}:${v0}:${n0}`;
       let l = by.get(k);
       if (!l) by.set(k, (l = []));
       l.push(b.id);
@@ -1021,9 +1090,9 @@ export class View {
       }
     for (const [k, ids] of by) {
       let g = this.groups.get(k);
-      const [t, lv, v] = k.split(':');
+      const [t, lv, v, size] = k.split(':');
       if (!g || g.mesh.instanceMatrix.count < ids.length) {
-        const geo = g?.mesh.geometry ?? model(t, +lv, +v);
+        const geo = g?.mesh.geometry ?? model(t, +lv, +v, +size);
         if (g) {
           this.scene.remove(g.mesh);
           g.mesh.dispose();
@@ -1037,24 +1106,22 @@ export class View {
       g.mesh.count = ids.length;
       ids.forEach((id, i) => {
         const b = S.buildings.get(id)!,
-          n = BUILDINGS[b.type].size,
+          n = b.n,
           x = b.x + n / 2,
           z = b.y + n / 2,
           y = this.yBase(b.x, b.y, n);
         const rot = this.facing(b);
         this.m4.compose(this.v.set(x, y, z), this.q.setFromAxisAngle(this.up, rot), this.s3.set(1, 1, 1));
         g!.mesh.setMatrixAt(i, this.m4);
-        const j = 0.93 + hash(b.id) * 0.1;
+        const j = (0.93 + hash(b.id) * 0.1) * (b.hp < 85 ? 0.42 + b.hp / 150 : 1);
         this.c.setRGB(j, j, j);
         if (b.st === 2) this.c.setRGB(0.5 - b.w * 0.0012, 0.52, 0.42 - b.w * 0.001);
         else if (!b.on && b.st !== 1 && b.type !== 'hall') this.c.setRGB(0.62, 0.62, 0.66);
         g!.mesh.setColorAt(i, this.c);
         if (b.type === 'wind' && !b.st && nb < 400) this.windmills[nb++] = [x, y + 2, z, rot];
         if (b.on && (b.type === 'coal' || b.type === 'gasplant') && this.smokers.length < 200) {
-          const o = [0.45, 1.35, -0.42];
-          this.smokers.push(
-            new T.Vector3(...(o as [number, number, number])).applyAxisAngle(this.up, rot).add(this.v.set(x, y, z)),
-          );
+          for (const o of b.n > 2 ? FLUES[b.type] : [[0.45, 1.35, -0.42] as const])
+            this.smokers.push(new T.Vector3(...o).applyAxisAngle(this.up, rot).add(this.v.set(x, y, z)));
         }
       });
       g.mesh.instanceMatrix.needsUpdate = true;
@@ -1062,15 +1129,37 @@ export class View {
       g.mesh.boundingSphere = null;
     }
     for (const c of this.chunks) for (const s of c.smoke) if (this.smokers.length < 230) this.smokers.push(s);
+    // Badly hit buildings keep smoking until they are repaired.
+    this.wounded = [];
+    for (const b of S.buildings.values())
+      if (b.hp < 45 && !b.st && !b.fire && this.wounded.length < 90)
+        this.wounded.push([
+          b.x + b.n / 2,
+          this.yBase(b.x, b.y, b.n) + (b.n > 1 ? 0.4 : 0.3 * b.lv),
+          b.y + b.n / 2,
+          b.n,
+        ]);
     this.windmills.length = nb;
     this.blade.count = nb;
   }
+  /** Material of a building that breaks: seen from inside too. */
+  shell() {
+    return lit({ side: T.DoubleSide });
+  }
+  /** Places that smoke because of the damage they took: x, y, z, size. */
+  wounded: [number, number, number, number][] = [];
+  /** 0: ordinary town hall. 1: garlands of a free city. 2: banners of a hard regime. */
+  private mood(city: number) {
+    const r = S.cities[city]?.rule ?? RULE_REST;
+    return r >= 60 ? 2 : r < 18 ? 1 : 0;
+  }
+  private moods = '';
   /** Redraws every fire at its present strength: buildings by age of the blaze, woods by heat. */
   private kindleAll() {
     this.hearths = [];
     for (const b of S.buildings.values()) {
       if (!b.fire) continue;
-      const n = BUILDINGS[b.type].size,
+      const n = b.n,
         age = Math.min(1.8, 0.5 + b.fire * 0.22);
       this.kindle(
         b.x + n / 2,
@@ -1105,7 +1194,7 @@ export class View {
   }
   /** Facades face the street. */
   facing(b: BuildingDTO) {
-    return facing(b, BUILDINGS[b.type].size);
+    return facing(b, b.n);
   }
   /** Building sites in progress, to celebrate the day they open. */
   private sites = new Set<number>();
@@ -1238,8 +1327,11 @@ export class View {
     // Sixteen sectors, each culled when it leaves the image.
     const G = 4,
       W = MAP / G,
+      // Small plants are only drawn close up: finer sectors, so that few of them are out of sight.
+      P = 8,
+      Q = MAP / P,
       put: { m: T.Matrix4; c: T.Color }[][] = Array.from({ length: G * G * SHAPES }, () => []),
-      herb = [0, 0, 0],
+      herb: { m: T.Matrix4; c: T.Color }[][] = Array.from({ length: P * P * HERBS.length }, () => []),
       white = new T.Color('#ffffff'),
       snow = this.wasSnow / 9,
       BARE = 5;
@@ -1249,7 +1341,7 @@ export class View {
       const x = cx(i),
         y = cy(i),
         burnt = S.burn[i] > 0;
-      if (!t || hash(i * 5) < 0.2) this.plant(i, herb, snow, burnt);
+      this.plant(i, herb, (((y / Q) | 0) * P + ((x / Q) | 0)) * HERBS.length, snow, burnt);
       if (!t) continue;
       const look = WOODS[S.flora[i]] ?? WOODS[0];
       for (let k = 0; k < t; k++) {
@@ -1293,11 +1385,28 @@ export class View {
       this.scene.add(m);
       this.trees.push(m);
     });
-    this.herbs.forEach((m, k) => {
-      m.count = herb[k];
-      m.castShadow = k < 2;
-      m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    for (const t of this.herbs) {
+      this.scene.remove(t);
+      t.dispose();
+    }
+    this.herbs = [];
+    herb.forEach((l, q) => {
+      if (!l.length) return;
+      const k = q % HERBS.length;
+      let g = this.sprigs.get(k);
+      if (!g) this.sprigs.set(k, (g = HERBS[k].make()));
+      const m = new T.InstancedMesh(g, this.leaf, l.length);
+      l.forEach((o, n) => {
+        m.setMatrixAt(n, o.m);
+        m.setColorAt(n, o.c);
+      });
+      m.userData.far = HERBS[k].far * (mobile ? 0.7 : 1);
+      m.castShadow = HERBS[k].shadow && !mobile;
+      m.receiveShadow = true;
+      m.visible = false;
+      m.computeBoundingSphere();
+      this.scene.add(m);
+      this.herbs.push(m);
     });
   }
   /** Colours of the meadow this cell belongs to, if any. One eleven-cell square in four holds one. */
@@ -1310,49 +1419,55 @@ export class View {
     const d = Math.hypot(x - X * 11 - 3 - hash(s * 91) * 5, (y - Y * 11 - 3 - hash(s * 57) * 5) * 1.3);
     return d < 2.2 + hash(s * 33) * 2.4 + hash(i) * 0.9 ? MEADOW[(hash(s * 71) * MEADOW.length) | 0] : null;
   }
-  /** Undergrowth of one wild cell: shrubs in the plain, rocks on the heights, reeds along the water. */
-  private plant(i: number, n: number[], snow: number, burnt: boolean) {
-    const h = hash(i * 23 + 7);
-    if (S.h[i] < WATER || S.zone[i] || S.wall[i] || h > 0.5) return;
+  /** Undergrowth of one cell nobody has built on. */
+  private plant(i: number, to: { m: T.Matrix4; c: T.Color }[][], sector: number, snow: number, burnt: boolean) {
+    if (S.h[i] < WATER || S.zone[i] || S.wall[i]) return;
     const x = cx(i),
       y = cy(i);
-    let wet = false;
-    if (S.h[i] <= WATER + 1)
-      for (const [a, b] of [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ])
-        if (inMap(x + a, y + b) && S.h[idx(x + a, y + b)] < WATER) wet = true;
-    // Poppies, lavender, rape: whole meadows bloom in spring and summer.
-    const bloom = !wet && !burnt && !snow ? this.meadow(i, x, y) : null;
-    const k =
-      wet || bloom
-        ? 2
-        : S.h[i] > 8
-          ? 1
-          : h < 0.1 && !burnt
-            ? 0
-            : h < 0.13
-              ? 1
-              : h < 0.3 && this.season !== 0 && !burnt
-                ? 2
-                : -1;
-    if (k < 0) return;
-    for (let q = 0; q < (bloom ? 5 : wet ? 4 : k === 2 ? 2 : 1) && n[k] < HERBS; q++) {
-      const a = x + 0.12 + hash(i * 3 + q * 19) * 0.76,
-        b = y + 0.12 + hash(i * 11 + q * 41) * 0.76;
-      this.m4.compose(
-        this.v.set(a, this.yAt(a, b), b),
-        this.q.setFromAxisAngle(this.up, h * 40 + q),
-        this.s3.setScalar((wet ? 1.2 : 0.7) + hash(i + q) * 0.7),
+    let shore = false,
+      edge = false;
+    for (const [a, b] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      if (!inMap(x + a, y + b)) continue;
+      const q = idx(x + a, y + b);
+      if (S.h[i] <= WATER + 1 && S.h[q] < WATER) shore = true;
+      if (S.tree[q]) edge = true;
+    }
+    let n = i * 23 + 7;
+    const draw = () => hash((n += 17)),
+      // Poppies, lavender, rape: whole meadows bloom in spring and summer.
+      bloom = !S.tree[i] && !shore && !burnt && !snow ? this.meadow(i, x, y) : null,
+      l = undergrowth(
+        x,
+        y,
+        {
+          height: S.h[i],
+          trees: S.tree[i],
+          edge,
+          shore,
+          meadow: !!bloom,
+          burnt,
+          town: S.owner[i] > 0,
+        },
+        draw,
       );
-      this.herbs[k].setMatrixAt(n[k], this.m4);
-      const l = bloom ?? HERB[k][k === 1 ? 0 : this.season] ?? HERB[k][0];
-      this.c.set(l[(hash(i * 9 + q) * l.length) | 0]);
-      if (snow > 0.3) this.c.lerp(new T.Color('#ffffff'), snow * 0.45);
-      this.herbs[k].setColorAt(n[k]++, this.c);
+    for (const k of l) {
+      const tint = k === BLOOM && bloom ? bloom : herbTint(k, this.season);
+      if (!tint) continue;
+      const a = x + 0.08 + draw() * 0.84,
+        b = y + 0.08 + draw() * 0.84;
+      this.m4.compose(
+        this.v.set(a, this.yAt(a, b) - 0.01, b),
+        this.q.setFromAxisAngle(this.up, draw() * 6.3),
+        this.s3.setScalar(HERBS[k].size * (0.72 + draw() * 0.65)),
+      );
+      this.c.set(tint[(draw() * tint.length) | 0]).multiplyScalar(0.92 + draw() * 0.16);
+      if (snow > 0.3) this.c.lerp(WHITE, snow * 0.45);
+      to[sector + k].push({ m: this.m4.clone(), c: this.c.clone() });
     }
   }
   /** Overlay: zones, territories, heat maps and tool preview. */
@@ -1365,6 +1480,7 @@ export class View {
       L = S.layer,
       terr = S.layerId === 'territory';
     d.fill(0);
+    const fit = this.advice(t);
     const set = (i: number, r: number, g: number, b: number, a: number) => {
         d[i * 4] = r;
         d[i * 4 + 1] = g;
@@ -1403,43 +1519,158 @@ export class View {
         const c = TC[(S.owner[i] - 1) % 4];
         set(i, c[0], c[1], c[2], 105);
       }
+      if (fit?.[i] === 2) {
+        const c = t!.k === 'zone' ? tint(t!) : [96, 214, 130];
+        set(i, c[0], c[1], c[2], t!.k === 'zone' ? 70 : 105);
+        continue;
+      }
       if (t && S.zone[i] && !S.at[i]) {
         const c = Z[S.zone[i]];
         set(i, c[0], c[1], c[2], 150);
       } else if (t && !god && S.owner[i] !== me) set(i, 20, 30, 50, S.owner[i] ? 130 : 70);
     }
     if (t) for (const i of myCity()?.mine?.mines ?? []) set(i, 226, 60, 50, 230);
-    if (t && this.hover >= 0) {
-      const from = this.drag ? idx(this.drag.x, this.drag.y) : this.hover,
-        list = this.cells(t, from, this.hover);
-      let price = 0;
-      for (const i of list) {
-        const own = god || S.owner[i] === me,
-          bad = this.refused(t, i, own, god),
-          z = tint(t);
-        if (!bad) price += quote(t, i);
-        if (bad) set(i, 226, 60, 50, 170);
-        else set(i, z[0], z[1], z[2], 215);
+    const at = this.pinned >= 0 ? this.pinned : this.hover;
+    let tip: Tip | null = null;
+    if (t?.k === 'build' && at >= 0) {
+      const type = t.type as BType,
+        spot = this.pinned >= 0 ? at : anchor(type, at),
+        v = verdict(type, cx(spot), cy(spot)),
+        l = plot(cx(spot), cy(spot), BUILDINGS[type].size),
+        R = BUILDINGS[type].radius;
+      if (R) {
+        const X = cx(spot) + BUILDINGS[type].size / 2,
+          Y = cy(spot) + BUILDINGS[type].size / 2;
+        for (let y = -R; y <= R; y++)
+          for (let x = -R; x <= R; x++) {
+            const D = Math.hypot(x, y),
+              a = Math.floor(X + x),
+              b = Math.floor(Y + y);
+            if (D > R || !inMap(a, b)) continue;
+            const i = idx(a, b);
+            set(i, 90, 190, 240, D > R - 1 ? 200 : S.at[i] ? 120 : 55);
+          }
       }
-      this.estimate(god ? 0 : price);
-      if (t.k === 'build') {
-        const R = BUILDINGS[t.type as BType].radius;
-        if (R) {
-          const X = cx(this.hover),
-            Y = cy(this.hover);
-          for (let y = -R; y <= R; y++)
-            for (let x = -R; x <= R; x++) {
-              const D = Math.hypot(x, y);
-              if (D <= R && inMap(X + x, Y + y)) {
-                const i = idx(X + x, Y + y);
-                if (d[i * 4 + 3] < 200) set(i, 90, 190, 240, D > R - 1 ? 190 : 60);
-              }
-            }
+      for (const i of l)
+        if (v.why && (v.bad.has(i) || !v.bad.size)) set(i, 226, 60, 50, 210);
+        else if (v.why) set(i, 240, 170, 60, 190);
+        else set(i, 96, 224, 140, 215);
+      this.estimate(0);
+      this.haunt(type, spot, v);
+      const reach = v.why || !R ? 0 : within(type, spot).length;
+      tip = {
+        at: spot,
+        n: BUILDINGS[type].size,
+        text: v.why || (reach ? `${reach} bâtiment${reach > 1 ? 's' : ''} à portée` : ''),
+        bad: !!v.why,
+        ask: this.pinned >= 0 && !v.why,
+      };
+    } else {
+      this.haunt('', 0, null);
+      if (t && at >= 0) {
+        const from = this.drag ? idx(this.drag.x, this.drag.y) : at,
+          list = this.cells(t, from, at);
+        let price = 0,
+          stop = 0;
+        for (const i of list) {
+          const own = god || S.owner[i] === me,
+            bad = this.refused(t, i, own, god),
+            z = tint(t);
+          if (!bad) price += quote(t, i);
+          else stop++;
+          if (bad) set(i, 226, 60, 50, 190);
+          else set(i, z[0], z[1], z[2], 225);
+        }
+        // Both ends of a line stand out: that is where the eye checks the alignment.
+        if (this.drag && list.length > 1 && t.k !== 'zone')
+          for (const i of [list[0], list[list.length - 1]])
+            if (!this.refused(t, i, god || S.owner[i] === me, god)) set(i, 255, 255, 255, 235);
+        this.estimate(god ? 0 : price);
+        if (this.drag && list.length > 1) {
+          const w = Math.abs(cx(at) - cx(from)) + 1,
+            h = Math.abs(cy(at) - cy(from)) + 1,
+            size = t.k === 'zone' || t.k === 'annex' || t.k === 'bulldoze' ? `${w} × ${h}` : `${list.length} cases`;
+          tip = {
+            at,
+            n: 1,
+            text: `${size}${price && !god ? `, ≈ ${Math.round(price).toLocaleString('fr-FR')} €` : ''}${stop ? `, ${stop} impossible${stop > 1 ? 's' : ''}` : ''}`,
+            bad: stop === list.length,
+            ask: false,
+          };
         }
       }
     }
+    if (at >= 0) this.mesh.uPen.value.set(cx(at) + 0.5, cy(at) + 0.5, t ? 1 : 0, t?.k === 'build' ? 18 : 13);
+    else this.mesh.uPen.value.z = t && !xray ? 0.6 : 0;
+    this.advise(tip);
     this.over.visible = !!t || !!S.layerId;
     this.oTex.needsUpdate = true;
+  }
+  /** Good places for this tool, computed again only when the map or the tool changes. */
+  private advice(t: Tool | null): Uint8Array | null {
+    if (!t || S.layerId || (t.k !== 'build' && !(t.k === 'zone' && t.zone))) return null;
+    const key = `${t.k === 'build' ? t.type : 'zone'}:${this.stamp}`;
+    if (this.fits.key !== key) this.fits = { key, map: t.k === 'build' ? spots(t.type as BType) : served() };
+    return this.fits.map;
+  }
+  /** Draws the future building, green where it fits and red where it does not. */
+  private haunt(type: BType | '', at: number, v: Verdict | null) {
+    if (!type) {
+      if (this.ghost) this.ghost.visible = false;
+      return;
+    }
+    const n = BUILDINGS[type].size;
+    if (this.ghostKey !== type) {
+      this.ghostKey = type;
+      const mat = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.8 });
+      if (this.ghost) {
+        this.ghost.geometry.dispose();
+        (this.ghost.material as T.Material).dispose();
+        this.scene.remove(this.ghost);
+      }
+      this.ghost = new T.Mesh(model(type, 1, 0), mat);
+      this.ghost.renderOrder = 4;
+      this.scene.add(this.ghost);
+    }
+    const g = this.ghost!,
+      m = g.material as T.MeshLambertMaterial;
+    m.color.set(v?.why ? '#ff8a7a' : '#d8ffe0');
+    m.emissive.set(v?.why ? '#5a0c06' : '#0c3a18');
+    g.visible = true;
+    g.position.set(cx(at) + n / 2, this.yBase(cx(at), cy(at), n) + 0.03, cy(at) + n / 2);
+    g.rotation.y = facing({ x: cx(at), y: cy(at) }, n);
+  }
+  /** Small label beside the pointer: size, price, or what is wrong. On a touch screen, also the button that builds. */
+  private tip: HTMLDivElement | null = null;
+  private tipAt: Tip | null = null;
+  private advise(t: Tip | null) {
+    this.tipAt = t;
+    if (!this.tip) {
+      this.tip = document.createElement('div');
+      this.tip.className = 'aim';
+      this.tip.setAttribute('role', 'status');
+      this.el.after(this.tip);
+    }
+    const e = this.tip;
+    e.hidden = !t || (!t.text && !t.ask);
+    if (!t || e.hidden) return;
+    e.classList.toggle('no', t.bad);
+    e.replaceChildren();
+    if (t.text) e.append(Object.assign(document.createElement('span'), { textContent: t.text }));
+    if (t.ask)
+      e.append(
+        Object.assign(document.createElement('button'), {
+          type: 'button',
+          textContent: 'Construire ici',
+          onclick: () => this.confirm(),
+        }),
+      );
+  }
+  private confirm() {
+    if (this.pinned < 0 || S.tool?.k !== 'build') return;
+    this.use(this.pinned, this.pinned);
+    this.pinned = -1;
+    this.dirty.over = true;
   }
   /** Would the server say no here? Only a hint for the eye: the server alone decides. */
   private refused(t: Tool, i: number, own: boolean, god: boolean): boolean {
@@ -1456,6 +1687,7 @@ export class View {
       case 'rail':
         return S.at[i] > 0 || (S.owner[i] > 0 && !own);
       case 'strike':
+      case 'nuke':
         return S.owner[i] === 0 || own;
       case 'brush':
         return !own || S.at[i] > 0;
@@ -1474,12 +1706,7 @@ export class View {
       x1 = cx(b),
       y1 = cy(b),
       r: number[] = [];
-    if (t.k === 'build') {
-      const n = BUILDINGS[t.type as BType].size;
-      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (inMap(x1 + x, y1 + y)) r.push(idx(x1 + x, y1 + y));
-      return r;
-    }
-    if (t.k === 'rally' || t.k === 'strike' || t.k === 'power') return [b];
+    if (t.k === 'rally' || t.k === 'strike' || t.k === 'nuke' || t.k === 'power') return [b];
     if (t.k === 'brush') {
       const n = S.edit.size;
       for (let y = -n; y <= n; y++)
@@ -1510,14 +1737,14 @@ export class View {
         ? { ...t, on: !S.edit.remove, ...r }
         : t.k === 'road' && S.edit.swap
           ? { ...t, swap: true, ...r }
-          : t.k === 'rally' || t.k === 'strike'
+          : t.k === 'rally' || t.k === 'strike' || t.k === 'nuke'
             ? { k: t.k, x: r.x1, y: r.y1 }
             : t.k === 'build'
               ? {
                   k: 'build',
                   type: t.type,
-                  x: r.x1,
-                  y: r.y1,
+                  x: cx(this.pinned >= 0 ? b : anchor(t.type as BType, b)),
+                  y: cy(this.pinned >= 0 ? b : anchor(t.type as BType, b)),
                   ...(S.deal && !isGod() ? { [S.deal]: true } : {}),
                 }
               : { ...t, ...r }) as Command,
@@ -1575,7 +1802,141 @@ export class View {
     this.target.z = Math.min(MAP, Math.max(0, this.target.z + s * dx * k - c * up));
     S.follow = 0;
   }
+  // --- command of the army ---
+  /** Unit drawn closest to a point of the screen, within reach of a finger. `mine`: ours, or theirs. */
+  private unitAt(x: number, y: number, mine: boolean) {
+    const me = S.me?.city ?? -1;
+    let best = 0,
+      bd = mobile ? 34 : 24;
+    for (const u of S.units.values()) {
+      if ((u.c === me) !== mine) continue;
+      const [a, b] = this.onScreen(u.X, u.Y + 0.08, u.Z),
+        d = Math.hypot(a - x, b - y);
+      if (d < bd) {
+        bd = d;
+        best = u.i;
+      }
+    }
+    return best;
+  }
+  private onScreen(x: number, y: number, z: number): [number, number] {
+    this.v.set(x, y, z).project(this.cam);
+    return [((this.v.x + 1) / 2) * innerWidth, ((1 - this.v.y) / 2) * innerHeight];
+  }
+  private box: { x: number; y: number; X: number; Y: number } | null = null;
+  private frameBox = document.createElement('div');
+  private drawBox() {
+    const b = this.box,
+      e = this.frameBox;
+    if (!e.isConnected) {
+      e.className = 'lasso';
+      this.el.after(e);
+    }
+    e.hidden = !b || Math.hypot(b.X - b.x, b.Y - b.y) < 8;
+    if (!b || e.hidden) return;
+    Object.assign(e.style, {
+      left: `${Math.min(b.x, b.X)}px`,
+      top: `${Math.min(b.y, b.Y)}px`,
+      width: `${Math.abs(b.X - b.x)}px`,
+      height: `${Math.abs(b.Y - b.y)}px`,
+    });
+  }
+  private takeBox(add: boolean) {
+    const b = this.box!,
+      me = S.me?.city ?? -1,
+      l: number[] = [];
+    for (const u of S.units.values()) {
+      if (u.c !== me) continue;
+      const [x, y] = this.onScreen(u.X, u.Y, u.Z);
+      if (x >= Math.min(b.x, b.X) && x <= Math.max(b.x, b.X) && y >= Math.min(b.y, b.Y) && y <= Math.max(b.y, b.Y))
+        l.push(u.i);
+    }
+    select(l.slice(0, MAX_GROUP), add);
+  }
+  private lastTap = { id: 0, t: 0 };
+  /** A tap on the field: chooses a unit, or gives the pending order. */
+  private tapField(x: number, y: number, add: boolean, touch: boolean) {
+    const own = S.verb ? 0 : this.unitAt(x, y, true);
+    if (own) {
+      const now = performance.now(),
+        u = S.units.get(own)!;
+      // Twice on the same unit: all of its kind in sight.
+      if (this.lastTap.id === own && now - this.lastTap.t < 420) {
+        select(
+          [...S.units.values()]
+            .filter((o) => {
+              if (o.c !== u.c || o.k !== u.k) return false;
+              const [a, b] = this.onScreen(o.X, o.Y, o.Z);
+              return a > 0 && b > 0 && a < innerWidth && b < innerHeight;
+            })
+            .map((o) => o.i)
+            .slice(0, MAX_GROUP),
+        );
+      } else if (add && S.sel.has(own)) {
+        S.sel.delete(own);
+        notify();
+      } else select([own], add);
+      this.lastTap = { id: own, t: now };
+      return;
+    }
+    if (S.sel.size && (touch || S.verb)) this.orderAt(x, y);
+    else if (!add) select([]);
+  }
+  /** The obvious order for what is under the pointer: shoot at an enemy, otherwise go there. */
+  orderAt(x: number, y: number) {
+    if (!S.sel.size) return;
+    const at = this.pick(x, y),
+      me = S.me?.city ?? -1,
+      war = S.wars.find((k) => k.a === me || k.b === me),
+      foe = war ? (war.a === me ? war.b : war.a) : -1,
+      prey = this.unitAt(x, y, false),
+      hit = at >= 0 ? S.buildings.get(S.at[at]) : undefined,
+      ids = [...S.sel];
+    if (prey && S.units.get(prey)!.c === foe) cmd({ k: 'order', ids, v: 'attack', foe: prey });
+    else if (hit && hit.city === foe && S.verb !== 'move') cmd({ k: 'order', ids, v: 'attack', target: hit.id });
+    else if (at >= 0) cmd({ k: 'order', ids, v: S.verb || 'move', x: cx(at), y: cy(at) });
+    if (at >= 0) this.life.flag(cx(at) + 0.5, cy(at) + 0.5, prey || (hit && hit.city === foe) || S.verb === 'attack');
+    S.verb = '';
+    notify();
+  }
+  private groups9 = new Map<string, number[]>();
+  /** Keyboard of the commander. Returns true when the key was used. */
+  private commandKey(v: KeyboardEvent, k: string): boolean {
+    if (/^[1-9]$/.test(k)) {
+      if (v.ctrlKey || v.metaKey) this.groups9.set(k, [...S.sel]);
+      else select((this.groups9.get(k) ?? []).filter((i) => S.units.has(i)));
+      return true;
+    }
+    if (v.ctrlKey || v.metaKey) return false;
+    const ids = [...S.sel];
+    if (k === 'escape') {
+      if (S.verb) {
+        S.verb = '';
+        notify();
+      } else if (S.sel.size) select([]);
+      else setCommand(false);
+    } else if (!ids.length) return false;
+    else if (k === 'h') cmd({ k: 'order', ids, v: 'hold' });
+    else if (k === 'e') cmd({ k: 'order', ids, v: 'free' });
+    else if (k === 'x' || k === 'p') {
+      S.verb = k === 'x' ? 'attack' : 'patrol';
+      notify();
+    } else return false;
+    return true;
+  }
   private click(x: number, y: number) {
+    // A soldier of ours: the mayor takes command.
+    if (this.zoom < 60) {
+      const u = this.unitAt(x, y, true);
+      if (u && myCity() && S.units.get(u)) {
+        const [a, b] = this.onScreen(S.units.get(u)!.X, S.units.get(u)!.Y, S.units.get(u)!.Z);
+        if (Math.hypot(a - x, b - y) < 16) {
+          setCommand(true);
+          select([u]);
+          return;
+        }
+      }
+    }
     // People first: the hit area is generous, fingers included.
     let best = 0,
       bd = mobile ? 26 : 16;
@@ -1628,6 +1989,11 @@ export class View {
       pts.set(v.pointerId, { x: v.clientX, y: v.clientY });
       moved = 0;
       panning = !S.tool || v.button !== 0 || pts.size > 1;
+      this.box =
+        S.command && !S.tool && v.button === 0 && pts.size === 1 && (v.pointerType === 'mouse' || S.lasso)
+          ? { x: v.clientX, y: v.clientY, X: v.clientX, Y: v.clientY }
+          : null;
+      this.drawBox();
       (document.activeElement as HTMLElement)?.blur?.();
       if (pts.size > 1) {
         this.drag = null;
@@ -1638,6 +2004,10 @@ export class View {
       } else if (!panning) {
         start = this.pick(v.clientX, v.clientY);
         this.hover = start;
+        if (moved < 8 && S.tool?.k === 'build' && this.pinned >= 0) {
+          const n = BUILDINGS[S.tool.type as BType].size;
+          if (!plot(cx(this.pinned), cy(this.pinned), n).includes(start)) this.pinned = -1;
+        }
         if (start >= 0) this.drag = { x: cx(start), y: cy(start) };
         if (S.tool?.k === 'brush' && start >= 0) this.grab();
         this.dirty.over = true;
@@ -1657,9 +2027,13 @@ export class View {
       if (pts.size === 2) {
         const [a, b] = [...pts.values()],
           d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (pinch) this.zoom = Math.min(130, Math.max(3, this.zoom * (pinch / d)));
+        if (pinch) this.zoom = Math.min(130, Math.max(CLOSE, this.zoom * (pinch / d)));
         pinch = d;
         this.pan(dx / 2, dy / 2);
+      } else if (this.box) {
+        this.box.X = v.clientX;
+        this.box.Y = v.clientY;
+        this.drawBox();
       } else if (panning) this.pan(dx, dy);
       else this.setHover(this.pick(v.clientX, v.clientY));
     });
@@ -1672,9 +2046,27 @@ export class View {
         return;
       }
       if (v.type === 'pointerup') {
-        if (!panning && S.tool && start >= 0 && this.hover >= 0) this.use(start, this.hover);
-        else if (panning && moved < 8 && v.button === 0 && !S.tool) this.click(v.clientX, v.clientY);
+        const t = S.tool;
+        if (!panning && t?.k === 'build' && v.pointerType !== 'mouse' && BUILDINGS[t.type as BType].size > 1) {
+          // A finger hides what it touches: large works are shown first, then confirmed.
+          if (this.hover >= 0) {
+            const n = BUILDINGS[t.type as BType].size,
+              again = this.pinned >= 0 && moved < 8 && plot(cx(this.pinned), cy(this.pinned), n).includes(this.hover);
+            if (again) this.confirm();
+            else this.pinned = anchor(t.type as BType, this.hover);
+          }
+        } else if (!panning && t && start >= 0 && this.hover >= 0) this.use(start, this.hover);
+        else if (S.command && !t) {
+          if (this.box && moved >= 8) {
+            this.takeBox(v.shiftKey);
+            S.lasso = false;
+          } else if (moved < 8 && v.button === 2) this.orderAt(v.clientX, v.clientY);
+          else if (moved < 8 && v.button === 0)
+            this.tapField(v.clientX, v.clientY, v.shiftKey, v.pointerType !== 'mouse');
+        } else if (panning && moved < 8 && v.button === 0 && !S.tool) this.click(v.clientX, v.clientY);
       }
+      this.box = null;
+      this.drawBox();
       start = -1;
       this.drag = null;
       pinch = 0;
@@ -1692,7 +2084,7 @@ export class View {
           this.resizeBrush((v.deltaY || v.deltaX) < 0 ? 1 : -1);
           return;
         }
-        this.zoom = Math.min(130, Math.max(3, this.zoom * Math.exp(v.deltaY * 0.0011)));
+        this.zoom = Math.min(130, Math.max(CLOSE, this.zoom * Math.exp(v.deltaY * 0.0011)));
       },
       { passive: false },
     );
@@ -1700,6 +2092,10 @@ export class View {
     addEventListener('keydown', (v) => {
       if (typing()) return;
       const k = v.key.toLowerCase();
+      if (S.command && !S.tool && this.commandKey(v, k)) {
+        v.preventDefault();
+        return;
+      }
       if ((v.ctrlKey || v.metaKey) && (k === 'z' || k === 'y') && (myCity() || isGod())) {
         v.preventDefault();
         cmd({ k: k === 'y' || v.shiftKey ? 'redo' : 'undo' });
@@ -1724,6 +2120,7 @@ export class View {
   }
   private setHover(i: number) {
     if (i !== this.hover) {
+      if (this.drag && (cx(i) !== this.drag.x || cy(i) !== this.drag.y)) this.pinned = -1;
       this.hover = i;
       this.dirty.over = true;
     }
@@ -1790,7 +2187,7 @@ export class View {
         b = S.buildings.get(l[i + 1]),
         act = l[i + 2];
       if (!b || S.trips.has(id) || Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R) continue;
-      const k = BUILDINGS[b.type].size,
+      const k = b.n,
         rot = this.facing(b),
         c = Math.cos(rot),
         s = Math.sin(rot),
@@ -1851,7 +2248,7 @@ export class View {
     for (const id of this.sites) {
       const b = S.buildings.get(id);
       if (!b || Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R) continue;
-      const k = BUILDINGS[b.type].size;
+      const k = b.n;
       for (let i = 0; i < 2 + k && n[0] < 5900; i++) {
         const w = sec * 0.18 + i * 2.1 + id,
           // They walk to a spot, stop there to hammer, and move on.
@@ -1928,7 +2325,8 @@ export class View {
       t = now(),
       cal = calendar(t),
       sec = ms / 1000;
-    uni.time.value = sec;
+    uni.time.value = sec % 3600;
+    uni.gust.value.set(Math.cos(S.weather.dir), Math.sin(S.weather.dir), Math.min(1, S.weather.wind));
     this.r.shadowMap.enabled = S.opts.shadows;
     this.sun.castShadow = S.opts.shadows;
     if (live) {
@@ -2000,6 +2398,11 @@ export class View {
         this.lastOver = ms;
       }
       this.moveActors(t, sec);
+      if (this.frames % 90 === 0) {
+        const m = S.cities.map((c) => this.mood(c.id)).join();
+        if (m !== this.moods) D.b = true;
+        this.moods = m;
+      }
       this.life.update(sec, uni.night.value);
       if (this.frames % 900 === 0) {
         let any = false;
@@ -2021,7 +2424,7 @@ export class View {
     if (k.has('arrowright')) this.pan(-sp, 0);
     if (k.has('arrowup')) this.pan(0, sp);
     if (k.has('arrowdown')) this.pan(0, -sp);
-    if (k.has('+') || k.has('=')) this.zoom = Math.max(3, this.zoom * 0.98);
+    if (k.has('+') || k.has('=')) this.zoom = Math.max(CLOSE, this.zoom * 0.98);
     if (k.has('-')) this.zoom = Math.min(130, this.zoom * 1.02);
     this.yaw += (this.yawTo - this.yaw) * 0.14;
     const a = innerWidth / innerHeight,
@@ -2133,7 +2536,9 @@ export class View {
     if (this.frames % 3 === 0 || Math.abs(cam - this.seen) > 1e-3) this.r.shadowMap.needsUpdate = true;
     this.seen = cam;
     const lod = this.zoom > 34 ? 2 : this.zoom > 12 ? 1 : 0;
-    for (const h of this.herbs) h.visible = this.zoom < 28 && !this.wasUnder;
+    const near = this.folk[this.zoom < 7 ? 1 : 0];
+    if (this.actors[0].geometry !== near) this.actors[0].geometry = near;
+    for (const h of this.herbs) h.visible = this.zoom < h.userData.far && !this.wasUnder;
     if (lod !== this.lod) {
       this.lod = lod;
       for (const t of this.trees) t.geometry = this.wood[lod][t.userData.kind];
@@ -2144,6 +2549,7 @@ export class View {
     this.posts.visible = this.zoom < 45 && !this.wasUnder;
     this.frames++;
     if (live) this.placeLabels();
+    this.placeTip();
     this.cost.calls = this.r.info.render.calls;
     this.cost.tris = this.r.info.render.triangles;
     this.cost.cpu += (performance.now() - cpu - this.cost.cpu) * 0.1;
@@ -2195,7 +2601,15 @@ export class View {
     }
     // Veil over the picture: fog, smog, dust of a heatwave, blue of a deep frost.
     const smog = S.cities[S.viewCity]?.smog,
-      v = live ? (smog ? ['196,164,104', 0.24] : VEIL[W]) : undefined,
+      dim = S.saga.dim,
+      v =
+        live && dim > 8
+          ? ['92,80,70', 0.1 + dim * 0.0032]
+          : live
+            ? smog
+              ? ['196,164,104', 0.24]
+              : VEIL[W]
+            : undefined,
       key = v ? `${v[0]},${v[1]}` : '';
     if (key !== this.veiled) {
       this.veiled = key;
@@ -2210,6 +2624,15 @@ export class View {
   private veiled = '';
   private veil = document.createElement('div');
   labels: (HTMLElement | null)[] = [];
+  private placeTip() {
+    const t = this.tipAt,
+      e = this.tip;
+    if (!t || !e || e.hidden) return;
+    const x = cx(t.at) + t.n / 2,
+      z = cy(t.at) + t.n / 2;
+    this.v.set(x, this.yAt(x, z) + 0.6 + t.n * 0.28, z).project(this.cam);
+    e.style.transform = `translate(${Math.round(((this.v.x + 1) / 2) * innerWidth)}px, ${Math.round(((1 - this.v.y) / 2) * innerHeight)}px) translate(-50%, -100%)`;
+  }
   private placeLabels() {
     for (const c of S.cities) {
       const e = this.labels[c.id];

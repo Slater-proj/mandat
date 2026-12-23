@@ -1,9 +1,11 @@
 /** Single entry point for every city change: player, NPC mayor and deputy all go through here. */
+
 import {
   type Brush,
   type BType,
   BUILDABLE,
   BUILDINGS,
+  CLASH,
   COST,
   type Command,
   cx,
@@ -20,16 +22,18 @@ import {
   type Net,
   POLICIES,
   PROMISES,
-  priceOf,
   type Raze,
   SCHOOLS,
   STYLES,
+  slopeMax,
   TECHS,
   TICKS_PER_HOUR,
   UNITS,
 } from '@mandat/shared';
 import { crisisActions } from './actions.ts';
+import { disarm, forge, launch } from './atom.ts';
 import { ballot, force, levy, lobby } from './council.ts';
+import { canSpeed, craftAct, lockOf, mayorOf, pickTalent, priceHere, talent } from './crafts.ts';
 import { CRISES, resolve } from './crises.ts';
 import { answerDebate } from './debate.ts';
 import { broke, brush, bulldoze, cells, EDITS, layNet, mine, recorded, redo, roadLine, undo } from './edit.ts';
@@ -37,15 +41,16 @@ import { landPrice } from './estate.ts';
 import { mayRun } from './exile.ts';
 import { decideFile } from './files.ts';
 import { remote } from './grid.ts';
+import { startMission } from './orbit.ts';
 import { remember, setJob } from './people.ts';
-import { knows, watch } from './progress.ts';
+import { knows, watch, watchLaw } from './progress.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
 import { reply } from './rumours.ts';
 import { answer, propose } from './treaties.ts';
-import { askPeace, atWar, breakPact, canDeclare, declareWar, recruit, unitsOf } from './war.ts';
+import { askPeace, atWar, breakPact, canDeclare, declareWar, order, recruit, unitsOf, unqueue } from './war.ts';
 import { consume, grownTrees } from './works.ts';
-import type { Building, City, Player, World } from './world.ts';
+import type { Building, City, Player, Project, World } from './world.ts';
 
 export { roadLine } from './edit.ts';
 export { no, ok, type Result } from './result.ts';
@@ -54,7 +59,7 @@ export { no, ok, type Result } from './result.ts';
 const RIG = 1.3;
 
 /** Constraints specific to some buildings: shore, altitude, technology. */
-export function siteIssue(w: World, c: City, t: BType, x: number, y: number): string {
+export function siteIssue(w: World, c: City, t: BType, x: number, y: number, n = BUILDINGS[t].size): string {
   const d = BUILDINGS[t],
     gift = GIFTS[t];
   if (gift && !w.divine) {
@@ -64,20 +69,23 @@ export function siteIssue(w: World, c: City, t: BType, x: number, y: number): st
   }
   if (d.tech && !knows(c, d.tech)) return `Recherche nécessaire : ${TECHS[d.tech].name}`;
   if (t === 'lumber' && grownTrees(w, x, y, d.radius!).length < 12) return 'Il faut une vraie forêt à moins de 9 cases';
-  if (d.minH && !w.footprint(x, y, d.size).some((i) => w.height[i] >= d.minH!)) return 'Il faut une colline à creuser';
+  if (d.minH && !w.footprint(x, y, n).some((i) => w.height[i] >= d.minH!)) return 'Il faut une colline à creuser';
   if (d.shore) {
-    for (let b = -1; b <= d.size; b++)
-      for (let a = -1; a <= d.size; a++) if (inMap(x + a, y + b) && w.isWater(idx(x + a, y + b))) return '';
+    for (let b = -1; b <= n; b++)
+      for (let a = -1; a <= n; a++) if (inMap(x + a, y + b) && w.isWater(idx(x + a, y + b))) return '';
     return 'Doit toucher l’eau';
   }
   return '';
 }
 
+/** Starts works that were paid for day after day. */
+export const breakGround = (w: World, c: City, q: Project) =>
+  run(w, c, { k: 'build', type: q.type, x: q.x, y: q.y, rig: q.rig }, undefined, q);
 /** Runs a command. What a player changes on the map is recorded, so that they can take it back. */
 export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
   return p && EDITS.has(cmd.k) ? recorded(w, c, cmd, p.id, () => run(w, c, cmd, p)) : run(w, c, cmd, p);
 }
-function run(w: World, c: City, cmd: Command, p?: Player): Result {
+function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): Result {
   const pay = (n: number) => {
     c.money -= n;
   };
@@ -88,6 +96,7 @@ function run(w: World, c: City, cmd: Command, p?: Player): Result {
       const list = roadLine(cmd.x0, cmd.y0, cmd.x1, cmd.y1).filter(
         (i) => !w.at[i] && (cmd.swap ? w.road[i] && w.road[i] !== cmd.level : w.road[i] < cmd.level),
       );
+      if (cmd.level === HIGHWAY && !canSpeed(w, c)) return no('Savoir-faire nécessaire : Chantier, niveau 1');
       if (cmd.level === HIGHWAY) {
         // A motorway serves nobody on its way: it must not cut a house off from its street.
         const cut = list.some((i) =>
@@ -153,35 +162,41 @@ function run(w: World, c: City, cmd: Command, p?: Player): Result {
     case 'build': {
       const t = cmd.type as BType;
       if (!BUILDABLE.includes(t)) return no('Bâtiment inconnu');
-      const d = BUILDINGS[t];
-      if (!inMap(cmd.x + d.size - 1, cmd.y + d.size - 1)) return no('Hors de la carte');
-      const f = w.footprint(cmd.x, cmd.y, d.size);
+      const d = BUILDINGS[t],
+        // A site approved under older rules keeps the plot it was drawn on.
+        n = old?.n ?? d.size;
+      if (!inMap(cmd.x + n - 1, cmd.y + n - 1)) return no('Hors de la carte');
+      const f = w.footprint(cmd.x, cmd.y, n);
       if (f.some((i) => !mine(w, c, i))) return no('Hors de votre territoire');
       if (f.some((i) => w.isWater(i))) return no('Impossible sur l’eau');
       if (f.some((i) => w.at[i] || w.road[i] || w.rail[i] || w.wall[i])) return no('Emplacement occupé');
-      const issue = siteIssue(w, c, t, cmd.x, cmd.y);
+      const lock = old ? '' : lockOf(w, c, t);
+      if (lock) return no(lock);
+      const issue = siteIssue(w, c, t, cmd.x, cmd.y, n);
       if (issue) return no(issue);
-      const slope = Math.max(...f.map((i) => w.height[i])) - Math.min(...f.map((i) => w.height[i]));
-      if (slope > (d.size > 2 ? 4 : 2)) return no('Terrain trop pentu : aplanissez-le');
-      if (!w.divine && w.roadBeside(cmd.x, cmd.y, d.size) < 0) {
+      const levels = f.map((i) => w.height[i]),
+        slope = Math.max(...levels) - Math.min(...levels),
+        flat = levels.reduce((x, y) => x + y, 0) / levels.length,
+        // Small plots pay for their slope, large ones for the earth really moved.
+        earth = n > 2 ? levels.reduce((x, h) => x + Math.abs(h - flat), 0) : slope * 2;
+      if (slope > slopeMax(n)) return no('Terrain trop pentu : aplanissez-le');
+      if (!w.divine && w.roadBeside(cmd.x, cmd.y, n) < 0) {
         // Wind, sun and water can be harvested far from any street, at the end of a line or a pipe.
-        const probe = { type: t, x: cmd.x, y: cmd.y, road: -1 } as Building;
+        const probe = { type: t, x: cmd.x, y: cmd.y, n, road: -1 } as Building;
         if (!remote(probe)) return no('Doit toucher une route');
         if (!w.grid.tap(probe, d.water > 0 ? 'water' : 'power'))
           return no(`Doit toucher une route ou une ${d.water > 0 ? 'canalisation' : 'ligne électrique'}`);
       }
       // Zoned plots belong to someone: the town hall buys them at market price.
       const land = f.reduce((s, i) => s + (w.zone[i] ? landPrice(w, i, c.realty.index) : 0), 0),
-        fair =
-          priceOf(cmd.type as BType, w.of(c.id, cmd.type as BType).length) +
-          slope * COST.terra * 2 +
-          (w.divine ? 0 : land),
+        fair = priceHere(w, c, t) + earth * COST.terra + (w.divine ? 0 : land),
         cost = Math.round(cmd.rig ? fair * RIG : fair);
       if (cmd.plan) {
-        if (c.projects.length >= 4) return no('Quatre projets au maximum');
-        if (c.projects.some((q) => Math.abs(q.x - cmd.x) < 2 && Math.abs(q.y - cmd.y) < 2))
+        const most = talent(w, c, 'works') ? 6 : 4;
+        if (c.projects.length >= most) return no(`${most === 6 ? 'Six' : 'Quatre'} projets au maximum`);
+        if (c.projects.some((q) => q.x < cmd.x + n && cmd.x < q.x + q.n && q.y < cmd.y + n && cmd.y < q.y + q.n))
           return no('Un projet est déjà prévu ici');
-        c.projects.push({ id: w.id(), type: t, x: cmd.x, y: cmd.y, cost, paid: 0, rig: !!cmd.rig });
+        c.projects.push({ id: w.id(), type: t, x: cmd.x, y: cmd.y, n, cost, paid: 0, rig: !!cmd.rig });
         return ok(`Projet lancé : ${d.name}, financé en huit jours`);
       }
       if (poor(cost)) return no(`Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`);
@@ -190,8 +205,8 @@ function run(w: World, c: City, cmd: Command, p?: Player): Result {
         c.secret += Math.round((cost - fair) * 0.8);
         c.dirt = clamp(c.dirt + 4 + fair / 4000);
       }
-      const b = w.addBuilding(c.id, t, cmd.x, cmd.y);
-      if (t !== 'park') for (const k of ['wood', 'stone'] as const) consume(w, c, k, 10 * d.size * d.size);
+      const b = w.addBuilding(c.id, t, cmd.x, cmd.y, n);
+      if (t !== 'park') for (const k of ['wood', 'stone'] as const) consume(w, c, k, Math.min(160, 10 * n * n));
       watch(w, c, t);
       const hours = Math.ceil((b.ready - w.tick) / TICKS_PER_HOUR);
       return ok(`${d.name} : chantier de ${hours} heures`, cost);
@@ -309,9 +324,21 @@ function run(w: World, c: City, cmd: Command, p?: Player): Result {
       if (!TECHS[cmd.id] || knows(c, cmd.id)) return no('Recherche impossible');
       c.tech.cur = cmd.id;
       return ok(`Recherche : ${TECHS[cmd.id].name}`);
+    case 'craft':
+      return craftAct(w, c, cmd);
+    case 'talent': {
+      const who = p ?? mayorOf(w, c);
+      return who ? pickTalent(who, cmd.id) : no('Réservé aux joueurs');
+    }
     case 'recruit': {
       const e = recruit(w, c, cmd.unit);
-      return e ? no(e) : ok(`${UNITS[cmd.unit].name} : unité prête`);
+      return e ? no(e) : ok(`${UNITS[cmd.unit].name} : en construction`);
+    }
+    case 'unqueue':
+      return unqueue(c, cmd.id) ? ok('Commande annulée') : no('Cette commande est déjà livrée');
+    case 'order': {
+      const e = order(w, c, cmd);
+      return e ? no(e) : ok('');
     }
     case 'disband': {
       const u = unitsOf(w, c.id).find((q) => q.k === cmd.unit);
@@ -336,6 +363,16 @@ function run(w: World, c: City, cmd: Command, p?: Player): Result {
       c.strikes.push(idx(cmd.x, cmd.y));
       return ok('Frappe programmée');
     }
+    case 'atom':
+      if (cmd.do === 'answer') {
+        c.answer = !!cmd.on;
+        return ok(c.answer ? 'La riposte partira toute seule' : 'Aucune riposte sans votre ordre');
+      }
+      return cmd.do === 'forge' ? forge(w, c) : disarm(w, c);
+    case 'nuke':
+      return launch(w, c, cmd.x, cmd.y);
+    case 'orbit':
+      return startMission(w, c, cmd.id, cmd.pal);
     case 'war': {
       const o = w.cities[cmd.city],
         e = canDeclare(w, c, o);
@@ -377,10 +414,15 @@ function run(w: World, c: City, cmd: Command, p?: Player): Result {
     case 'policy': {
       if (!POLICIES[cmd.id]) return no('Ordonnance inconnue');
       if (cmd.on === c.policies.includes(cmd.id)) return no(cmd.on ? 'Déjà en vigueur' : 'Pas en vigueur');
+      const clash = CLASH.map(([a, b]) => (a === cmd.id ? b : b === cmd.id ? a : '')).find((q) =>
+        c.policies.includes(q),
+      );
+      if (cmd.on && clash) return no(`Incompatible avec : ${POLICIES[clash].name}`);
       const v = ballot(w, c, cmd.id, cmd.on);
       if (!v.ok) return no(`Le conseil rejette le texte : ${v.text}`);
       if (cmd.on && !c.policies.includes(cmd.id)) c.policies.push(cmd.id);
       if (!cmd.on) c.policies = c.policies.filter((q) => q !== cmd.id);
+      watchLaw(w, c, cmd.id, cmd.on);
       return ok(`${POLICIES[cmd.id].name} : ${cmd.on ? 'adoptée' : 'abrogée'}${v.text ? `, ${v.text}` : ''}`);
     }
     case 'school':

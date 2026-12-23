@@ -2,26 +2,35 @@
  * Autonomous mayor: runs neighbouring cities, and acts as the deputy when the player is away.
  * It sees the same data as the player and acts through the same commands.
  */
+
 import {
+  ATOM,
   type BType,
   BUILDINGS,
   CELLS,
+  CLASH,
   COST,
   cx,
   cy,
   idx,
   inMap,
   isTunable,
+  LEAN,
   MAP,
+  MISSION_IDS,
+  MISSIONS,
   NET_KEYS,
   NETS,
   POLICIES,
-  priceOf,
+  slopeMax,
   WATER,
 } from '@mandat/shared';
+import { forge } from './atom.ts';
 import { gust } from './city.ts';
 import { annex, apply, siteIssue } from './commands.ts';
+import { lockOf, priceHere, study } from './crafts.ts';
 import { rel } from './crises.ts';
+import { missionIssue, orbitPlan } from './orbit.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
@@ -37,11 +46,41 @@ interface Plan {
   military?: boolean;
 }
 /** Average output of a windmill, and above which price a facility is paid by instalments. */
+/** Authority a city must already know before a mayor dares each of these. */
+const STEEP: Record<string, number> = {
+  press: 34,
+  conscription: 30,
+  closed: 38,
+  cult: 44,
+  oneParty: 52,
+  martial: 60,
+};
 const CALM = 0.85,
   LARGE = 8500;
 const has = (w: World, c: City, t: BType) => w.of(c.id, t).length;
 
+/**
+ * One year in two, a large and quiet city run by an autonomous mayor puts money aside for something bigger than itself:
+ * the stars for some, the bomb for those who trust nobody.
+ */
+function dream(w: World, c: City): { build: BType; save: number } | null {
+  if (c.player || c.best < 4 || c.mood < 47 || atWar(w, c.id) || (w.cal.year + c.id) % 2) return null;
+  const { persona: p } = c,
+    own = (t: BType) => w.of(c.id, t).length > 0;
+  if (w.opts.atom && c.rule > 50 && p.security > 15 && !lockOf(w, c, 'silo'))
+    return { build: 'silo', save: own('silo') ? (c.heads ? 0 : ATOM.cost) : priceHere(w, c, 'silo') };
+  if (lockOf(w, c, 'spaceport')) return null;
+  const m = MISSION_IDS.find((k) => !missionIssue(w, c, k));
+  if (own('spaceport')) return m ? { build: 'spaceport', save: MISSIONS[m].cost } : null;
+  return { build: 'spaceport', save: priceHere(w, c, 'spaceport') };
+}
 export function govern(w: World, c: City, plan: Plan) {
+  const goal = dream(w, c);
+  if (goal) {
+    if (!w.of(c.id, goal.build).length && !c.projects.some((q) => q.type === goal.build))
+      place(w, c, goal.build, { reserve: 2500 });
+    plan = { ...plan, reserve: plan.reserve + Math.min(goal.save, Math.max(0, c.money - 1500)) };
+  }
   const { persona: p } = plan,
     r = w.rng;
   // A less competent ruler lets days slip by.
@@ -72,13 +111,15 @@ export function govern(w: World, c: City, plan: Plan) {
             ? 'gasplant'
             : 'coal';
     // A town that keeps growing saves for a real plant, preferably on a river; windmills are for emergencies.
-    const plant = c.pop > 170 && !c.projects.length && net(c) > BUILDINGS[big].cost / 30,
+    const plant = c.pop > 170 && !lockOf(w, c, big) && !c.projects.length && net(c) > BUILDINGS[big].cost / 30,
       later = { ...plan, later: true };
     if (plant && ((r.chance(0.5) && place(w, c, 'hydro', later)) || place(w, c, big, later))) {
       /* On its way. */
     } else if (dark || c.pop <= 170) place(w, c, 'wind', plan);
   }
   if (c.water[0] + coming('water') < c.water[1] * 1.25 + 30) place(w, c, 'water', plan);
+  orbitPlan(w, c, 1500);
+  if (goal?.build === 'silo' && !c.heads && !c.forge && c.money > ATOM.cost + 2500) forge(w, c);
   const n = (t: BType) => has(w, c, t) + c.projects.filter((q) => q.type === t).length,
     P = c.pop,
     want: [BType, number][] = [
@@ -90,7 +131,11 @@ export function govern(w: World, c: City, plan: Plan) {
       ['culture', P / 420 + (P > 110 ? 0.4 : 0)],
       ['temple', P / 500 + (P > 90 ? 0.3 : 0) + p.tradition / 200],
       ['bus', P / 480 + (P > 160 ? 0.3 : 0) + p.eco / 250],
-      ['prison', P > 320 ? 0.7 + (c.prisoners + c.crime) / 60 : 0],
+      // Gangs left free to recruit are what drowns a town: the more members, the sooner the cells.
+      [
+        'prison',
+        P > 260 ? 0.7 + (c.prisoners + c.crime) / 60 + c.gangs.reduce((n, g) => n + g.members.length, 0) / 16 : 0,
+      ],
       ['univ', P > 260 ? 1.3 + P / 1500 : 0],
       ['stadium', P > 240 ? 0.6 + P / 1400 : 0],
       ['mine', P > 160 ? 1.2 - p.eco / 120 : 0],
@@ -116,11 +161,15 @@ export function govern(w: World, c: City, plan: Plan) {
     ];
   // Experience: a facility that made people happy here is requested earlier next time.
   for (const q of want) q[1] *= c.lessons[q[0]] ?? 1;
+  const open = want.filter(([t]) => !lockOf(w, c, t)),
+    shut = want.filter(([t, q]) => q >= 0.5 && lockOf(w, c, t)).map((q) => q[0]);
+  // What the city cannot build yet, it learns first. A human mayor decides alone what the city studies.
+  if (!c.player) study(w, c, shut, plan.reserve);
   let saving = 0;
-  want.sort((a, b) => n(a[0]) - a[1] - (n(b[0]) - b[1]));
-  for (const [t, q] of want)
+  open.sort((a, b) => n(a[0]) - a[1] - (n(b[0]) - b[1]));
+  for (const [t, q] of open)
     if (q - n(t) >= 0.5 && (c.cool[`site-${t}`] ?? 0) <= w.day) {
-      const price = priceOf(t, n(t)),
+      const price = priceHere(w, c, t, n(t)),
         // A city devoured by crime does not keep its savings under the mattress, nor spend them on a dump.
         urgent = q - n(t) >= 1.3,
         kept = urgent ? Math.min(300, plan.reserve) : plan.reserve;
@@ -188,6 +237,15 @@ export function govern(w: World, c: City, plan: Plan) {
         if (id === 'firebans' && w.flames.size) s += 12;
         if (id === 'antimafia') s += (c.mafia.power * p.honest) / 90;
         if (id === 'mediators') s += c.gangs.length * 9;
+        // Nobody wakes up in a dictatorship: each hard law calls for the one before it.
+        if (id in STEEP) s -= Math.max(0, STEEP[id] - c.rule) * 5 + 14;
+        // Fear of the street: some tighten their grip, others open a window.
+        if ((LEAN[id] ?? 0) > 5) s += (c.dissent - 30) * (p.security - 25) * 0.008 + (atWar(w, c.id) ? 8 : 0);
+        if ((LEAN[id] ?? 0) < 0) s += Math.max(0, c.dissent - 40) * (p.social + p.liberty + 40) * 0.006;
+        if (CLASH.some(([a, b]) => (a === id && c.policies.includes(b)) || (b === id && c.policies.includes(a))))
+          s -= 60;
+        // What earlier attempts taught this town hall.
+        s += ((c.lessons[`p:${id}`] ?? 1) - 1) * 40;
         return [id, s] as [string, number];
       })
       .sort((a, b) => b[1] - a[1]);
@@ -195,7 +253,7 @@ export function govern(w: World, c: City, plan: Plan) {
     const bad = l.find(([id, s]) => s < -8 && c.policies.includes(id));
     if (bad) {
       apply(w, c, { k: 'policy', id: bad[0], on: false });
-    } else if (add && c.policies.length < 4 && net(c) > 150) {
+    } else if (add && c.policies.length < 6 && net(c) > 150) {
       apply(w, c, { k: 'policy', id: add[0], on: true });
       w.say(c.id, 'politics', `${c.name} adopte : ${POLICIES[add[0]].name}`);
     }
@@ -331,19 +389,27 @@ export function connect(w: World, c: City): boolean {
  * Cheapest way to lay something linear between two sets of cells (bucketed Dijkstra), as straight as reasonable.
  * `step` returns the cost of a cell, or a negative number where nothing can pass.
  */
-function route(starts: number[], goal: (i: number) => boolean, step: (j: number, from: number) => number): number[] {
+function route(
+  starts: number[],
+  goal: (i: number, cost: number) => boolean,
+  step: (j: number, from: number) => number,
+  limit = 1e9,
+  /** Where to go in the end, when the goal only compared places on the way. */
+  chosen?: () => number,
+): number[] {
   const dist = new Float64Array(CELLS).fill(1e9),
     prev = new Int32Array(CELLS).fill(-1),
     B: number[][] = [[...starts]];
+  const back = (i: number) => {
+    const p: number[] = [];
+    for (let k = i; k >= 0; k = prev[k]) p.push(k);
+    return p.reverse();
+  };
   for (const s of starts) dist[s] = 0;
-  for (let d = 0; d < B.length; d++)
+  for (let d = 0; d < B.length && d <= limit; d++)
     for (const i of B[d] ?? []) {
       if (dist[i] < d) continue;
-      if (goal(i)) {
-        const p: number[] = [];
-        for (let k = i; k >= 0; k = prev[k]) p.push(k);
-        return p.reverse();
-      }
+      if (goal(i, d)) return back(chosen?.() ?? i);
       for (const [a, b] of [
         [1, 0],
         [-1, 0],
@@ -362,61 +428,135 @@ function route(starts: number[], goal: (i: number) => boolean, step: (j: number,
         }
       }
     }
-  return [];
+  const end = chosen?.() ?? -1;
+  return end >= 0 ? back(end) : [];
 }
 const atEdge = (i: number) => cx(i) === 0 || cy(i) === 0 || cx(i) === MAP - 1 || cy(i) === MAP - 1;
 
-/** No shore in town: buys a corridor to the closest water, lays a street along it, and builds at its end. */
-function waterfront(w: World, c: City, t: BType): boolean {
-  const n = BUILDINGS[t].size,
-    ours = (i: number) => !w.owner[i] || w.owner[i] === c.id + 1,
-    free = (i: number) => ours(i) && !w.at[i] && !w.wall[i] && !w.isWater(i),
-    starts: number[] = [],
-    hall = w.of(c.id, 'hall')[0];
+/** Noisy, dirty or smelly: kept away from homes. */
+const NASTY = new Set<BType>([
+  'sewer',
+  'gasworks',
+  'biogas',
+  'farm',
+  'lumber',
+  'depot',
+  'quarry',
+  'mine',
+  'dump',
+  'recycler',
+  'airport',
+  'airbase',
+  'intl',
+  'arms',
+]);
+const nasty = (t: BType) => BUILDINGS[t].pollution > 2.5 || NASTY.has(t);
+/** How far from its streets a town goes to find a large plot, and how many plots it compares. */
+const REACH = 26,
+  SITES = 70;
+
+/**
+ * Large works do not fit in a block: looks around the town for a wide, flat, empty plot, buys it, and lays the street
+ * that leads to it. Fields and quarries end up in the country, hospitals next to the last houses, ports on the water.
+ */
+export function outskirts(w: World, c: City, t: BType, plan: { reserve: number; later?: boolean }): boolean {
+  const d = BUILDINGS[t],
+    n = d.size,
+    hall = w.of(c.id, 'hall')[0],
+    me = c.id + 1,
+    free = (i: number) =>
+      (!w.owner[i] || w.owner[i] === me) && !w.at[i] && !w.wall[i] && !w.rail[i] && w.height[i] >= WATER,
+    W1 = MAP + 1,
+    // Running sums: any square is judged empty, wooded or lived-in with four readings.
+    busy = new Int32Array(W1 * W1),
+    lived = new Int32Array(W1 * W1);
   if (!hall || hall.road < 0) return false;
-  const comp = w.roads.components();
-  for (let i = 0; i < CELLS; i++)
-    if (w.road[i] && w.owner[i] === c.id + 1 && comp[i] === comp[hall.road]) starts.push(i);
-  // A street cell is good if a dry, flat plot next to it touches the water.
-  const plot = (i: number) => {
-    for (const [dx, dy] of [
-      [1, 0],
-      [0, 1],
-      [-n, 0],
-      [0, -n],
-    ]) {
-      const x = cx(i) + dx,
-        y = cy(i) + dy;
-      if (!inMap(x, y) || !inMap(x + n - 1, y + n - 1)) continue;
-      const f = w.footprint(x, y, n),
-        h = f.map((j) => w.height[j]);
-      if (
-        f.every((j) => free(j) && !w.road[j] && !w.rail[j]) &&
-        Math.max(...h) - Math.min(...h) <= 2 &&
-        !siteIssue(w, c, t, x, y)
-      )
-        return { x, y };
+  for (let y = 0; y < MAP; y++)
+    for (let x = 0; x < MAP; x++) {
+      const i = idx(x, y),
+        k = (y + 1) * W1 + x + 1,
+        sum = (l: Int32Array) => l[k - 1] + l[k - W1] - l[k - W1 - 1];
+      busy[k] = sum(busy) + (free(i) && !w.road[i] ? (w.zone[i] ? 1 : 0) : 100);
+      lived[k] = sum(lived) + (w.at[i] || (w.zone[i] && w.owner[i] === me) ? 1 : 0);
     }
-    return null;
+  const total = (l: Int32Array, x0: number, y0: number, x1: number, y1: number) => {
+    const a = Math.max(0, x0),
+      b = Math.max(0, y0),
+      e = Math.min(MAP, x1),
+      f = Math.min(MAP, y1);
+    return l[f * W1 + e] - l[b * W1 + e] - l[f * W1 + a] + l[b * W1 + a];
+  };
+  const comp = w.roads.components(),
+    starts: number[] = [];
+  for (let i = 0; i < CELLS; i++) if (w.road[i] && w.owner[i] === me && comp[i] === comp[hall.road]) starts.push(i);
+  let best: { x: number; y: number; end: number; score: number } | null = null,
+    seen = 0;
+  const bad = nasty(t),
+    tried = new Set<number>();
+  const judge = (i: number, far: number) => {
+    const X = cx(i),
+      Y = cy(i);
+    for (const s of [0, n >> 1, n - 1])
+      for (const [x, y] of [
+        [X + 1, Y - s],
+        [X - n, Y - s],
+        [X - s, Y + 1],
+        [X - s, Y - n],
+      ]) {
+        if (x < 1 || y < 1 || x + n >= MAP || y + n >= MAP || tried.has(idx(x, y))) continue;
+        tried.add(idx(x, y));
+        const taken = total(busy, x, y, x + n, y + n);
+        // A few zoned lots can be bought back, not a whole district.
+        if (taken > n) continue;
+        const f = w.footprint(x, y, n);
+        let lo = 99,
+          hi = 0,
+          own = 0,
+          trees = 0;
+        for (const j of f) {
+          lo = Math.min(lo, w.height[j]);
+          hi = Math.max(hi, w.height[j]);
+          if (w.owner[j] === me) own++;
+          trees += w.tree[j];
+        }
+        if (hi - lo > slopeMax(n) || siteIssue(w, c, t, x, y)) continue;
+        seen++;
+        const dist = Math.hypot(x + n / 2 - c.x, y + n / 2 - c.y),
+          near = total(lived, x - 3, y - 3, x + n + 3, y + n + 3),
+          score =
+            -far * 2.2 -
+            (hi - lo) * 2 -
+            taken * 4 -
+            (t === 'lumber' ? 0 : trees * 0.12) +
+            own * 0.25 -
+            (bad ? near * 0.8 + Math.abs(dist - 22) * 0.8 : dist * 1.1 - Math.min(near, 14) * 0.5) +
+            w.rng.range(0, 4);
+        if (!best || score > best.score) best = { x, y, end: i, score };
+      }
+    return seen >= SITES;
   };
   const p = route(
-      starts,
-      (i) => !!plot(i),
-      (j, i) => (free(j) ? (w.road[j] ? 1 : 5 + Math.abs(w.height[j] - w.height[i]) * 6) : -1),
-    ),
-    site = p.length ? plot(p[p.length - 1]) : null;
-  // Beyond thirty cells this would no longer be the same town.
-  if (!site || p.length > 30) return false;
-  const buy = p.filter((i) => !w.owner[i]).length + n * n;
-  if (c.money < priceOf(t, has(w, c, t)) + buy * COST.annex + p.length * COST.street * 1.2 + 1500) return false;
+    starts,
+    judge,
+    (j, i) => (free(j) ? (w.road[j] ? 1 : 3 + Math.abs(w.height[j] - w.height[i]) * 4) : -1),
+    REACH * 3,
+    () => best?.end ?? -1,
+  );
+  if (!p.length || !best) return false;
+  const site = best as { x: number; y: number },
+    fresh = p.filter((i) => !w.road[i]).length,
+    buy = [...p, ...w.footprint(site.x, site.y, n)].filter((i) => !w.owner[i]).length,
+    price = plan.later ? 0 : priceHere(w, c, t) * 1.1 + (d.cat === 'energy' ? 0 : plan.reserve);
+  if (c.money < price + buy * COST.annex + fresh * COST.street * 1.2 + 200) return false;
   const turns = RoadNet.corners(p);
-  for (let k = 1; k < turns.length; k++) {
-    const seg = { x0: cx(turns[k - 1]), y0: cy(turns[k - 1]), x1: cx(turns[k]), y1: cy(turns[k]) };
-    if (p.some((i) => !w.owner[i])) apply(w, c, { k: 'annex', ...seg });
-    apply(w, c, { k: 'road', level: 1, ...seg });
-  }
+  if (fresh)
+    for (let k = 1; k < turns.length; k++) {
+      const seg = { x0: cx(turns[k - 1]), y0: cy(turns[k - 1]), x1: cx(turns[k]), y1: cy(turns[k]) };
+      if (p.some((i) => !w.owner[i])) apply(w, c, { k: 'annex', ...seg });
+      apply(w, c, { k: 'road', level: 1, ...seg });
+    }
   apply(w, c, { k: 'annex', x0: site.x, y0: site.y, x1: site.x + n - 1, y1: site.y + n - 1 });
-  return apply(w, c, { k: 'build', type: t, ...site }).ok;
+  return apply(w, c, { k: 'build', type: t, ...site, plan: plan.later }).ok;
 }
 /** Joins the station to the closest railway: another city's station, an existing track, or the edge of the map. */
 export function railway(w: World, c: City, reserve: number): boolean {
@@ -479,18 +619,17 @@ export function motorway(w: World, c: City): boolean {
 /** Finds the best free spot along a connected road. */
 export function place(w: World, c: City, t: BType, plan: { reserve: number; later?: boolean }): boolean {
   const d = BUILDINGS[t];
-  if (!plan.later && c.money < priceOf(t, has(w, c, t)) + (d.cat === 'energy' ? 0 : plan.reserve)) return false;
+  if (lockOf(w, c, t)) return false;
+  if (!plan.later && c.money < priceHere(w, c, t) + (d.cat === 'energy' ? 0 : plan.reserve)) return false;
+  if (d.size > 2) {
+    if (outskirts(w, c, t, plan)) return true;
+    if (d.shore || d.minH || t === 'lumber') c.lessons[t] = 0.6;
+    return false;
+  }
   const comp = w.roads.components(),
     hall = w.of(c.id, 'hall')[0],
     main = hall?.road >= 0 ? comp[hall.road] : 0,
-    dirty =
-      d.pollution > 2.5 ||
-      t === 'sewer' ||
-      t === 'gasworks' ||
-      t === 'biogas' ||
-      t === 'farm' ||
-      t === 'lumber' ||
-      t === 'depot',
+    dirty = nasty(t),
     lay = d.service ? w.cover[d.service] : null,
     R = 46;
   let best = -1e9,
@@ -507,7 +646,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
         continue;
       if ((d.shore || d.minH || t === 'lumber') && siteIssue(w, c, t, x, y)) continue;
       const h = f.map((i) => w.height[i]);
-      if (Math.max(...h) - Math.min(...h) > (d.size > 2 ? 4 : 2)) continue;
+      if (Math.max(...h) - Math.min(...h) > slopeMax(d.size)) continue;
       const rd = w.roadBeside(x, y, d.size);
       if (rd < 0 || comp[rd] !== main) continue;
       const dist = Math.hypot(x - c.x, y - c.y);
@@ -530,7 +669,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
         by = y;
       }
     }
-  if (bx < 0 && d.shore && waterfront(w, c, t)) return true;
+  if (bx < 0 && (d.shore || d.size > 1) && outskirts(w, c, t, plan)) return true;
   if (bx < 0 && (d.shore || d.minH || t === 'lumber')) {
     c.lessons[t] = 0.6;
     return false;
@@ -542,6 +681,43 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
   return apply(w, c, { k: 'build', type: t, x: bx, y: by, plan: plan.later }).ok;
 }
 
+/** What makes one residential block unlike the next: a corner kept for facilities, shops, a square, a lane, gardens. */
+function character(w: World, c: City, x0: number, y0: number, x1: number, y1: number) {
+  const r = w.rng,
+    wide = x1 - x0,
+    deep = y1 - y0,
+    zone = (z: number, a: number, b: number, e: number, f: number) =>
+      apply(w, c, { k: 'zone', zone: z, x0: a, y0: b, x1: e, y1: f }),
+    green = (x: number, y: number) => {
+      const q = idx(x, y);
+      if (w.at[q] || w.road[q] || w.isWater(q)) return;
+      w.zone[q] = 0;
+      w.tree[q] = r.int(1, 2);
+      w.touch(q);
+    },
+    kind = r.pick([
+      'corner',
+      'corner',
+      'corner',
+      'shops',
+      'plain',
+      c.plu.green ? 'square' : 'plain',
+      wide > 6 ? 'lane' : 'shops',
+      c.plu.green === 2 ? 'gardens' : 'parade',
+    ]);
+  if (kind === 'corner') zone(0, x1 - 2, y0 + 1, x1 - 1, y0 + 2);
+  else if (kind === 'shops') zone(2, x0 + 1, y0 + 1, x0 + 2, y0 + 1);
+  else if (kind === 'parade') zone(2, x0 + 1, y0 + 1, x1 - 1, y0 + 1);
+  else if (kind === 'square') {
+    // A few trees in the middle of the front, homes all around.
+    const m = (x0 + x1) >> 1;
+    for (let y = y0 + 1; y < Math.min(y1, y0 + 3); y++) for (let x = m; x < m + 2; x++) green(x, y);
+  } else if (kind === 'lane') {
+    // A narrow street cuts long blocks in two.
+    const m = x0 + r.int(3, wide - 3);
+    apply(w, c, { k: 'road', level: 1, x0: m, y0, x1: m, y1 });
+  } else if (kind === 'gardens' && deep > 3) for (let x = x0 + 1; x < x1; x += 2) green(x, y0 + 2);
+}
 /** Opens a new block: buys land, roads around it, zoning inside. */
 export function expand(w: World, c: City, zone: number, blank = false): boolean {
   const { bx, by } = c.axis,
@@ -638,11 +814,7 @@ export function expand(w: World, c: City, zone: number, blank = false): boolean 
           w.touch(q);
         }
       }
-    // A corner reserved for facilities, for mixed districts.
-    if (zone === 0 && r.chance(0.55))
-      apply(w, c, { k: 'zone', zone: 0, x0: x1 - 2, y0: y0 + 1, x1: x1 - 1, y1: y0 + 2 });
-    else if (zone === 0 && r.chance(0.5))
-      apply(w, c, { k: 'zone', zone: 2, x0: x0 + 1, y0: y0 + 1, x1: x0 + 2, y1: y0 + 1 });
+    if (zone === 0) character(w, c, x0, y0, x1, y1);
   }
   return true;
 }

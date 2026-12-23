@@ -1,4 +1,5 @@
 /** Translates the internal world into what the client sees. Never expose another city's secrets here. */
+import type { SagaDTO } from '@mandat/shared';
 import {
   type AgentDTO,
   BUILDINGS,
@@ -6,6 +7,7 @@ import {
   type BuildingInfoDTO,
   type CityDTO,
   CLASSES,
+  CRAFT_IDS,
   CROOKS,
   type DebateDTO,
   GOALS_OF_LIFE,
@@ -28,15 +30,19 @@ import {
   type WarDTO,
   type WildDTO,
 } from '@mandat/shared';
+import { lore } from './sim/ages.ts';
+import { shieldOf } from './sim/atom.ts';
 import { isAdult } from './sim/beasts.ts';
 import { BRAIN_ACTS } from './sim/brain.ts';
 import { councilState, forecast } from './sim/council.ts';
+import { craftsDTO, lureFor, plansFor, teacher } from './sim/crafts.ts';
 import { crisisDTO } from './sim/crises.ts';
 import { buildingPrice, classOf, landPrice } from './sim/estate.ts';
 import { fileDTO, projectDTO } from './sim/files.ts';
 import { extensionPrice, homePrice, mayorPay, resale } from './sim/house.ts';
 import { goalProgress } from './sim/lives.ts';
 import { questDTO } from './sim/quest.ts';
+import { heading } from './sim/regime.ts';
 import { rank, salary } from './sim/roles.ts';
 import { rumourLayer, told } from './sim/rumours.ts';
 import { thought } from './sim/thoughts.ts';
@@ -57,6 +63,7 @@ export const buildingDTO = (b: Building): BuildingDTO => ({
   city: b.city,
   on: b.on ? 1 : 0,
   fire: b.fire,
+  n: b.n,
   g: b.g,
   s: b.s,
   e: b.e,
@@ -75,6 +82,7 @@ export const wildDTO = (w: World): WildDTO => ({
   flood: w.flood,
   dry: r(w.dry),
   snow: r(w.snowpack),
+  ruins: w.ruins.map(({ day: _, ...q }) => ({ ...q, w: r(q.w) })),
   heat: [...w.heat].flatMap(([i, h]) => [i, Math.max(1, Math.ceil(h))]),
 });
 export const warsDTO = (w: World): WarDTO[] =>
@@ -120,6 +128,15 @@ function rumourDTO(w: World, q: Rumour, own: boolean): RumourDTO {
       : {}),
   };
 }
+export const sagaDTO = (w: World): SagaDTO => ({
+  era: w.era.k,
+  since: w.era.since,
+  log: w.era.log,
+  dim: Math.round(w.dim),
+  lost: w.lost,
+  firsts: w.firsts,
+  salvos: w.salvos,
+});
 export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): CityDTO {
   const f = [0, 0, 0, 0],
     op = [0, 0, 0, 0, 0];
@@ -206,10 +223,21 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     trend: trend(c, w.tick),
     plu: c.plu,
     tech: { ...c.tech, pts: r(c.tech.pts) },
+    crafts: craftsDTO(w, c),
     army: Object.fromEntries((Object.keys(UNITS) as UnitKind[]).map((k) => [k, 0])) as Record<UnitKind, number>,
     might: r(might(w, c.id)),
+    age: c.age,
+    best: c.best,
+    lore: lore(c),
+    witness: Math.round(c.witness * 100),
+    heads: c.heads,
+    pariah: Math.max(0, c.pariah - w.day),
+    orbit: c.orbit,
     allies: c.allies,
     shelter: c.shelter,
+    rule: r(c.rule),
+    lean: r(heading(w, c)),
+    dissent: r(c.dissent),
     stock: rounded(c.stock),
     storage: storage(w, c),
     made: rounded(c.made),
@@ -242,10 +270,28 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
   }
   if (p && c.player === p.id)
     o.mine = {
+      focus: c.focus,
+      plans: Object.fromEntries(
+        CRAFT_IDS.map((k) => [k, [plansFor(w, c, k), teacher(w, c, k)?.id ?? -1]]),
+      ) as NonNullable<CityDTO['mine']>['plans'],
+      lures: CRAFT_IDS.flatMap((k) =>
+        w.cities.flatMap((q) => (q !== c && q.masters[k] ? [{ k, city: q.id, price: lureFor(w, c, q, k) }] : [])),
+      ),
+      lureDay: Math.max(0, (c.cool.poach ?? 0) - w.day),
       stance: c.stance,
       rally: c.rally,
       mines: c.mines,
+      forge: c.forge,
+      answer: c.answer,
+      shield: Math.round(shieldOf(w, c) * 100),
       slots: slots(w, c),
+      queue: c.queue.map((q) => ({
+        id: q.id,
+        k: q.k,
+        base: q.base,
+        done: r(100 * (1 - q.left / UNITS[q.k].hours)),
+      })),
+      posture: c.general.plan.k,
       secret: r(c.secret),
       dirt: r(c.dirt),
       pact: c.mafia.pact,
@@ -287,6 +333,8 @@ export const meDTO = (w: World, p: Player, canLapse = false): MeDTO => ({
   quest: questDTO(w, p),
   medals: p.medals,
   feats: p.feats,
+  fame: p.fame,
+  talents: p.talents,
 });
 /** Property prices where the player lives. */
 function housePrices(w: World, p: Player) {
@@ -430,7 +478,7 @@ export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO
     shut: b.shut,
     tunable: isTunable(b.type) && !b.dead,
     output: b.out,
-    upkeep: r(runningCost(b)),
+    upkeep: r(runningCost(b, w.cities[b.city])),
     residents: L(b.res),
     workers: L(b.work),
     cap: w.cap(b),

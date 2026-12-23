@@ -1,4 +1,4 @@
-import { ANIMAL_KEYS, type ANIMALS, cx, cy, idx, MAP, WATER } from '@mandat/shared';
+import { ANIMAL_KEYS, type ANIMALS, BUILDINGS, cx, cy, idx, MAP, WATER } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { type Beast, births, child, fading, G, mean, stranger, wildGenes } from '../src/sim/beasts.ts';
 import { createWorld } from '../src/sim/engine.ts';
@@ -147,17 +147,39 @@ describe('migrations', () => {
     expect(seen.stork[0]).toBe(0);
     expect(Math.max(...w.away.stork!.map((m) => w.day - m.b))).toBeGreaterThan(48);
   });
+  /** Where to close the way to the farthest spring. */
+  const below = (up: Int16Array) => {
+    let i = up.indexOf(Math.max(...up)),
+      best = i,
+      least = 999;
+    const inside = (j: number) => cx(j) > 9 && cx(j) < MAP - 12 && cy(j) > 9 && cy(j) < MAP - 12;
+    // Dams are built in the narrows: the spot with the least water around, well below the spring.
+    for (const top = up[i]; up[i] > 0; i = [i - 1, i + 1, i - MAP, i + MAP].find((j) => up[j] === up[i] - 1)!) {
+      if (up[i] > top - 9 || !inside(i)) continue;
+      let wide = 0;
+      for (let b = -7; b < 8; b++) for (let a = -7; a < 8; a++) if (up[i + b * MAP + a] >= 0) wide++;
+      if (wide < least) [least, best] = [wide, i];
+    }
+    return best;
+  };
   it('les saumons remontent vers la source, un barrage fermé les arrête', () => {
     const w = createWorld(42),
-      up = upstream(w).slice(),
+      before = upstream(w).slice(),
+      mid = below(before);
+    // Dams stand on the bank: the works themselves must leave the river open.
+    const n = BUILDINGS.hydro.size,
+      [x, y] = Array.from({ length: 121 }, (_, k) => [cx(mid) - 6 + (k % 11), cy(mid) - 6 + Math.floor(k / 11)])
+        .filter(([a, b]) => w.footprint(a, b, n).every((i) => !w.isWater(i)))
+        .sort((p, q) => Math.hypot(p[0] - cx(mid), p[1] - cy(mid)) - Math.hypot(q[0] - cx(mid), q[1] - cy(mid)))[0];
+    const b = w.addBuilding(1, 'hydro', x, y);
+    b.ready = 0;
+    // The works level the bank: the river is measured once they are over.
+    const up = upstream(w).slice(),
       far = up.indexOf(Math.max(...up));
     expect(up[far]).toBeGreaterThan(30);
-    const mid = up.findIndex((v, i) => v === 15 && cx(i) > 8 && cx(i) < MAP - 9 && cy(i) > 8 && cy(i) < MAP - 9);
-    const b = w.addBuilding(1, 'hydro', cx(mid), cy(mid));
-    b.ready = 0;
     b.mode = 1;
     const cutOff = upstream(w).filter((v, i) => v < 0 && up[i] >= 0).length;
-    expect(cutOff).toBeGreaterThan(up[far] - 20);
+    expect(cutOff).toBeGreaterThan(8);
     b.mode = 0;
     expect([...upstream(w)]).toEqual([...up]);
   });

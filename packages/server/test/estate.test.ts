@@ -1,3 +1,4 @@
+import { evaded } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { apply } from '../src/sim/commands.ts';
 import {
@@ -10,6 +11,7 @@ import {
   fairRent,
   landPrice,
 } from '../src/sim/estate.ts';
+import { deserialize, serialize } from '../src/sim/world.ts';
 import { run, withPlayer } from './helpers.ts';
 
 /** One grown city shared by read-mostly tests. */
@@ -103,5 +105,33 @@ describe('marché immobilier', () => {
     expect(l.some((a) => a.owns.length)).toBe(true);
     for (const a of l) for (const id of a.owns) if (w.buildings.has(id)) expect(w.buildings.get(id)!.owner).toBe(a.id);
     for (const c of w.cities) expect(c.gini).toBeLessThan(0.8);
+  });
+});
+
+describe('impôts', () => {
+  it('au-delà d’un certain taux, taxer davantage rapporte moins', () => {
+    const got = (rate: number) => rate * (1 - evaded(rate));
+    expect(got(14)).toBeGreaterThan(got(9));
+    expect(got(20)).toBeGreaterThan(got(14));
+    expect(got(30)).toBeLessThan(got(20));
+    expect(evaded(12)).toBe(0);
+  });
+  it('des impôts écrasants se paient en humeur et en départs', () => {
+    const { w, c } = withPlayer(7);
+    run(w, 60);
+    const base = serialize(w);
+    const after = (rate: number) => {
+      const o = deserialize(base),
+        q = o.cities[c.id];
+      for (let d = 0; d < 24; d++) {
+        q.taxes = { income: rate, property: rate, business: rate };
+        run(o, 1);
+      }
+      return q;
+    };
+    const fair = after(9),
+      harsh = after(28);
+    expect(harsh.mood).toBeLessThan(fair.mood - 4);
+    expect(harsh.pop).toBeLessThan(fair.pop);
   });
 });

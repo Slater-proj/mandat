@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -7,53 +5,19 @@ import { WebSocketServer } from 'ws';
 import { adminServer, run } from './admin.ts';
 import { CONFIG } from './config.ts';
 import { Game, log } from './game.ts';
+import * as store from './store.ts';
+import { visitor, webServer } from './web.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.resolve(CONFIG.web || path.join(here, '../../client/dist'));
-const MIME: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript',
-  '.css': 'text/css',
-  '.svg': 'image/svg+xml',
-  '.woff2': 'font/woff2',
-  '.json': 'application/json',
-  '.webmanifest': 'application/manifest+json',
-  '.png': 'image/png',
-};
 const game = new Game();
 
-const server = http.createServer((req, res) => {
-  const url = (req.url ?? '/').split('?')[0];
-  if (url === '/healthz') {
-    res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify({ ok: true, jour: game.world?.day ?? 0, citizens: game.world?.agents.size ?? 0 }));
-    return;
-  }
-  let file: string;
-  try {
-    file = path.join(WEB, path.normalize(decodeURIComponent(url)));
-  } catch {
-    res.statusCode = 400;
-    res.end();
-    return;
-  }
-  if (file !== WEB && !file.startsWith(WEB + path.sep)) {
-    res.statusCode = 403;
-    res.end();
-    return;
-  }
-  if (!path.extname(file)) file = path.join(WEB, 'index.html');
-  fs.readFile(file, (e, d) => {
-    if (e) {
-      res.statusCode = 404;
-      res.end('Introuvable. En développement, ouvrez http://localhost:5173');
-      return;
-    }
-    res.setHeader('content-type', MIME[path.extname(file)] ?? 'application/octet-stream');
-    res.setHeader('x-content-type-options', 'nosniff');
-    res.setHeader('cache-control', url.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
-    res.end(d);
-  });
+const server = webServer({
+  web: WEB,
+  tickets: game.tickets,
+  health: () => ({ ok: true, jour: game.world?.day ?? 0, citizens: game.world?.agents.size ?? 0 }),
+  world: () => store.pack(game.world),
+  replace: (b) => game.replace(b),
 });
 const wss = new WebSocketServer({
   server,
@@ -66,7 +30,7 @@ wss.on('connection', (ws, req) => {
     ws.close(1013);
     return;
   }
-  game.connect(ws, req.socket.remoteAddress ?? '?');
+  game.connect(ws, visitor(req, CONFIG.proxies));
 });
 
 let stopping = false;

@@ -164,6 +164,11 @@ export const GROUPS = ['Ville vivante', 'Ordre et sûreté', 'Les Solidaires', '
 /** Checked for colour-blind readers in the order the groups sit around the room. */
 export const GROUP_COLORS = ['#00b894', '#257de0', '#ee7fac', '#f2a600', '#f47230'];
 /** Above these rates, any rise goes through the council. */
+/**
+ * Share of a tax that never reaches the town hall at this rate, 0 to 1: undeclared work, accounts elsewhere. Beyond some
+ * twenty percent, a higher rate brings in less money, not more.
+ */
+export const evaded = (rate: number) => Math.min(0.65, Math.max(0, rate - 12) * 0.032);
 export const TAX_FREE = { income: 10, property: 11, business: 11 };
 export interface SeatDTO {
   id: number;

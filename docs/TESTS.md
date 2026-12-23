@@ -7,6 +7,8 @@
 | Simulation | `npm test` | règles, déterminisme, sauvegarde identique, liens cohérents, autonomie sur 5 ans, élections, toutes les crises, édition et annulation, réseaux coupés, cycle de vie et migrations des animaux, naissances et départs, rumeurs, conseil, débat, compréhension des phrases, message serveur |
 | Son | `npm test` | le mélange suit le lieu, l'heure et le temps, sans saturer |
 | Bâtiments | `npm test` | plus de 1 500 bâtiments tiennent sur leur parcelle, sous leur budget de triangles |
+| Vol spatial | `npm test` | booster et vaisseau se déplacent sans saut et se posent où il faut |
+| Général PNJ | `npm run manoeuvres` | gain de la tactique apprise sur des cartes inconnues |
 | Terrassement | `npm test` | routes plates en travers, plateformes, ponts, nature intacte au loin |
 | Apprentissage | `npm run entrainer -- --eval 901 --mode vivant` | gain du réseau (comparer à `sans` et `fige`) |
 | Équilibrage | `npm run sim -- --years 8 --every 2 --seed 7 --news` | le monde reste vivant et crédible |

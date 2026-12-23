@@ -3,6 +3,7 @@
  * At the end of each activity, a citizen scores every option from their needs, character, the hour, the weather, distance
  * and the political situation, then chooses. The three best scores are kept and visible in the game.
  */
+
 import {
   ADULT,
   type BType,
@@ -13,6 +14,7 @@ import {
   HOBBY_PLACE,
   ROAD_CAPACITY,
   ROAD_TIME,
+  regimeAt,
   SHIFTS,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
@@ -28,6 +30,7 @@ import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
 import { gossip } from './rumours.ts';
 import { fairWeather, outside, roadPace, skyMoment, snowDay } from './sky.ts';
+import { harden, shift } from './views.ts';
 import type { Act, Agent, Building, City, World } from './world.ts';
 
 type Opt = [Act, number, Building | null, number]; // activity, score, place, duration in hours
@@ -140,7 +143,14 @@ export function decide(w: World, a: Agent) {
       const k = nearest(w, a, w.of(a.city, 'clinic'));
       if (k) o.push(['clinic', gap(n.health) * 1.5 + 20, k, 1.5]);
     }
-    if (age >= 16 && h > 13 && h < 20 && a.trust < 28 && (c.boost < 0 || c.trust < 34)) {
+    if (
+      age >= 16 &&
+      h > 13 &&
+      h < 20 &&
+      a.trust < 28 &&
+      !c.policies.includes('martial') &&
+      (c.boost < 0 || c.trust < 34)
+    ) {
       const hall = w.of(a.city, 'hall')[0];
       if (hall) o.push(['protest', (45 - a.trust) * 1.3 + a.tr.agr * 0.35 - 12, hall, 2]);
     }
@@ -163,7 +173,7 @@ export function decide(w: World, a: Agent) {
           (a.gang ? 38 : 0) +
           (a.money < 100 ? 25 : 0) +
           (a.mood < 45 ? 14 : 0) +
-          r.range(38, 88) -
+          r.range(38, 88) * regimeAt(c.rule).crime -
           w.cover.police[w.cellOf(target)] * 0.25,
         target,
         1.5,
@@ -425,12 +435,12 @@ export function complete(w: World, a: Agent) {
 function study(_w: World, a: Agent, c: City) {
   const s = c.school;
   if (s === 'civics' || s === 'discipline') a.tr.agr = clamp(a.tr.agr - 0.12);
-  if (s === 'civics') a.op[2] = clamp(a.op[2] + 0.2, -100, 100);
+  if (s === 'civics') shift(a, 2, 0.12);
   if (s === 'discipline') {
-    a.op[3] = clamp(a.op[3] + 0.3, -100, 100);
+    shift(a, 3, 0.18);
     a.tr.con = clamp(a.tr.con + 0.08);
   }
-  if (s === 'science') a.op[3] = clamp(a.op[3] - 0.15, -100, 100);
+  if (s === 'science') shift(a, 3, -0.1);
 }
 /** Meets someone present in the same place: friendship, quarrel, and contagion of ideas. */
 function meet(w: World, a: Agent, p: number) {
@@ -447,11 +457,13 @@ function meet(w: World, a: Agent, p: number) {
   if (a.rum.length || o.rum.length) gossip(w, a, o);
   if (like > 0)
     for (let i = 0; i < a.op.length; i++) {
-      const d = (o.op[i] - a.op[i]) * 0.02;
+      const d = (o.op[i] - a.op[i]) * 0.005;
       a.op[i] += d;
       o.op[i] -= d;
     }
-  else if (like < -9 && w.rng.chance(0.12)) remember(w, a, `Dispute avec ${w.name(o)}`, -10);
+  // Those who cannot stand each other leave more convinced than before.
+  else if (like < -5) harden(a, o);
+  if (like < -9 && w.rng.chance(0.12)) remember(w, a, `Dispute avec ${w.name(o)}`, -10);
   // Singles: love can grow out of real closeness.
   const g = w.age(a),
     h = w.age(o),
@@ -524,7 +536,7 @@ function doCrime(w: World, a: Agent, c: City, b?: Building) {
     const v = w.agents.get(w.rng.pick(b.res));
     if (v) {
       remember(w, v, 'Cambriolé·e pendant la nuit', -22);
-      v.op[1] = clamp(v.op[1] + 6, -100, 100);
+      shift(v, 1, 6);
     }
   }
   if (w.rng.chance(0.06 + cop * 0.0016 + (c.policies.includes('cctv') ? 0.08 : 0))) arrest(w, a, c, 'trafic');

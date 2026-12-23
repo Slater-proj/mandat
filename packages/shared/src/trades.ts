@@ -479,6 +479,13 @@ export const ROSTERS: Partial<Record<BType, Post[]>> = {
     'officier de marine|2|3|day|50|amb',
     'mécanicien·ne naval·e|2|1|late|18',
   ),
+  silo: roster('physicien·ne|2|3|day|58', 'officier·ère de tir|4|2|night|40|con', 'garde du silo|4|0|evening|16'),
+  spaceport: roster(
+    'ingénieur·e des fusées|8|3|day|62',
+    'astronome|3|3|night|46',
+    'technicien·ne de pas de tir|10|2|day|34',
+    'gardien·ne du site|5|0|evening|14',
+  ),
   sam: roster('opérateur·rice radar|3|2|night|26|con', 'artilleur·se|2|1|day|14'),
   bunker: roster('gardien·ne d’abri|1|0|day|4'),
 };

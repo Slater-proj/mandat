@@ -1,0 +1,201 @@
+import { AGES, ATOM, ageOf, idx, launchOdds, MISSIONS } from '@mandat/shared';
+import { describe, expect, it } from 'vitest';
+import { absorb, fall, resettle, secede, vacant } from '../src/sim/ages.ts';
+import { detonate, disarm, forge, launch, shieldOf } from '../src/sim/atom.ts';
+import { apply } from '../src/sim/commands.ts';
+import { startMission } from '../src/sim/orbit.ts';
+import { declareWar, endWar, might } from '../src/sim/war.ts';
+import { type City, deserialize, serialize, type World } from '../src/sim/world.ts';
+import { run, withPlayer } from './helpers.ts';
+
+/** Links that must hold whatever happens to a city. */
+function sound(w: World) {
+  for (const a of w.agents.values()) {
+    expect(w.cities[a.city].founded, w.name(a)).toBe(true);
+    if (a.home) {
+      const b = w.buildings.get(a.home)!;
+      expect(b.res).toContain(a.id);
+      expect(b.city).toBe(a.city);
+    }
+    if (a.job) {
+      const b = w.buildings.get(a.job)!;
+      expect(b.work).toContain(a.id);
+      expect(b.city).toBe(a.city);
+    }
+  }
+  for (const c of w.cities) if (c.founded) expect(w.of(c.id, 'hall'), c.name).toHaveLength(1);
+  for (const u of w.units.values()) expect(w.cities[u.city].founded).toBe(true);
+}
+/** A region of a year, and any building put on flat ground nearby without asking anybody. */
+function region(seed = 42) {
+  const { w, p } = withPlayer(seed);
+  run(w, 30);
+  const put = (c: City, type: 'silo' | 'spaceport' | 'sam', k = 0) => {
+    const b = w.addBuilding(c.id, type, c.x + 8 + k * 6, c.y - 12);
+    b.ready = 0;
+    b.on = true;
+    return b;
+  };
+  return { w, p, put, A: w.cities[1], B: w.cities[2] };
+}
+
+describe('âges des villes', () => {
+  it('se gagnent par la population et les savoir-faire, et se perdent plus tard', () => {
+    expect(ageOf(99, 30)).toBe(0);
+    expect(ageOf(300, 0)).toBe(1);
+    expect(ageOf(300, 4)).toBe(2);
+    expect(ageOf(2000, 99)).toBe(AGES.length - 1);
+    expect(ageOf(200, 4, 2)).toBe(2);
+    expect(ageOf(150, 4, 2)).toBe(1);
+  });
+});
+describe('chute et renaissance', () => {
+  it('une ville tombe, la forêt la prend, d’autres la refondent sur ses ruines', () => {
+    const { w, A } = region();
+    const name = A.name,
+      walls = [...w.buildings.values()].filter((b) => b.city === A.id && b.type !== 'hall').length;
+    fall(w, A, 'emptied');
+    sound(w);
+    expect(A.founded).toBe(false);
+    expect(w.owner.some((o) => o === A.id + 1)).toBe(false);
+    expect([...w.buildings.values()].filter((b) => b.city === A.id && b.dead).length).toBe(walls);
+    run(w, 40);
+    sound(w);
+    expect(w.lost[0]).toMatchObject({ name, why: 'emptied' });
+    expect(vacant(w)).toBe(A);
+    resettle(w, A, 'Nouvelle-Vie');
+    run(w, 20);
+    sound(w);
+    expect(A.pop).toBeGreaterThan(10);
+  });
+  it('un joueur peut refonder sa ville disparue', () => {
+    const { w, p } = region();
+    fall(w, w.cities[0], 'burnt');
+    expect(p.city).toBe(-1);
+    resettle(w, vacant(w)!, 'Encore', p.id);
+    expect(w.cities[0].founded).toBe(true);
+    run(w, 3);
+    sound(w);
+  });
+  it('une ville absorbée grossit le vainqueur, puis peut reprendre son indépendance', () => {
+    const { w, A, B } = region();
+    const all = A.pop + B.pop,
+      name = B.name;
+    absorb(w, A, B);
+    sound(w);
+    expect([...w.people(A.id)].length).toBe(all);
+    expect(vacant(w)).toBeUndefined();
+    run(w, 12);
+    sound(w);
+    secede(w, A, B.id, name);
+    sound(w);
+    expect(B.founded).toBe(true);
+    expect(B.pop).toBeGreaterThan(5);
+    run(w, 12);
+    sound(w);
+  });
+  it('raser une ville isole le vainqueur', () => {
+    const { w, A, B } = region();
+    declareWar(w, A, B, 'raze');
+    endWar(w, w.wars[0], A.id, 'test');
+    expect(B.founded).toBe(false);
+    expect(A.pariah).toBeGreaterThan(w.day + 100);
+    expect(A.scar).toBe(w.day);
+    sound(w);
+    const r = apply(w, A, { k: 'deal', city: 3, kind: 'twin', sell: true, amount: 0, price: 0 });
+    expect(r.ok).toBe(false);
+  });
+});
+describe('arme atomique', () => {
+  it('demande un silo, du minerai et du temps', () => {
+    const { w, A, put } = region();
+    A.money = 1e6;
+    expect(forge(w, A).ok).toBe(false);
+    put(A, 'silo');
+    A.stock.ore = 0;
+    expect(forge(w, A).msg).toContain('minerais');
+    A.stock.ore = ATOM.ore;
+    expect(forge(w, A).ok).toBe(true);
+    expect(launch(w, A, 5, 5).ok).toBe(false);
+    w.opts.atom = 0;
+    expect(forge(w, A).ok).toBe(false);
+  });
+  it('un tir appelle la riposte, ruine la terre, le ciel et la réputation', () => {
+    const { w, A, B, put } = region();
+    put(A, 'silo');
+    put(B, 'silo');
+    A.heads = B.heads = 1;
+    declareWar(w, A, B, 'land');
+    const pop = B.pop;
+    expect(launch(w, A, B.x + 1, B.y + 1).ok).toBe(true);
+    expect(w.salvos).toHaveLength(2);
+    expect(B.heads).toBe(0);
+    run(w, 1);
+    expect(w.salvos).toHaveLength(0);
+    expect([...w.people(B.id)].length).toBeLessThan(pop * 0.75);
+    expect(w.fallout[idx(B.x + 1, B.y + 1)]).toBeGreaterThan(150);
+    expect(w.dim).toBeGreaterThan(40);
+    expect(A.pariah).toBeGreaterThan(w.day);
+    sound(w);
+    const before = w.fallout.reduce((n, v) => n + v, 0),
+      again = deserialize(serialize(w));
+    expect(again.fallout).toEqual(w.fallout);
+    run(w, 24);
+    sound(w);
+    expect(w.fallout.reduce((n, v) => n + v, 0)).toBeLessThan(before);
+    expect(w.era.k).toBe('ashes');
+  });
+  it('la défense aérienne arrête une partie des missiles, et désarmer apaise', () => {
+    const { w, A, B, put } = region();
+    expect(shieldOf(w, B)).toBe(0);
+    for (let k = 0; k < 3; k++) put(B, 'sam', k);
+    B.tech.done.push('shield');
+    expect(shieldOf(w, B)).toBeGreaterThan(0.8);
+    A.heads = 1;
+    const r = B.relations[A.id];
+    expect(disarm(w, A).ok).toBe(true);
+    expect(B.relations[A.id]).toBeGreaterThan(r);
+  });
+  it('laisse la ville debout quand elle tombe loin', () => {
+    const { w, B } = region(),
+      n = w.agents.size;
+    detonate(w, 2, 2, B.id);
+    expect(w.agents.size).toBe(n);
+  });
+});
+describe('conquête spatiale', () => {
+  it('suit un ordre, coûte cher et finit par réussir', () => {
+    const { w, A, put } = region();
+    expect(startMission(w, A, 'sputnik', -1).msg).toContain('centre spatial');
+    const pad = put(A, 'spaceport');
+    w.opts.progress = 0;
+    A.money = 1e6;
+    expect(startMission(w, A, 'moon', -1).msg).toContain('Après');
+    for (let t = 0; t < 12 && !A.orbit.done.length; t++) {
+      if (!A.orbit.cur) expect(startMission(w, A, 'sputnik', -1).ok).toBe(true);
+      for (let d = 0; d < MISSIONS.sputnik.days; d++) {
+        pad.on = true;
+        pad.hp = 100;
+        A.orbit.left = Math.min(A.orbit.left, 1);
+        run(w, 1);
+        if (A.orbit.done.length || !A.orbit.cur) break;
+      }
+    }
+    expect(A.orbit.done).toEqual(['sputnik']);
+    expect(w.firsts.sputnik).toBe(A.name);
+    expect(launchOdds(5, 6, 3)).toBeLessThan(1);
+  });
+});
+describe('mémoire de la guerre', () => {
+  it('grandit après une guerre et s’efface avec les générations', () => {
+    const { w, A, B } = region();
+    declareWar(w, A, B, 'tribute');
+    endWar(w, w.wars[0], -1, 'test');
+    run(w, 4);
+    expect(A.witness).toBeGreaterThan(0.9);
+    A.scar -= 24 * 45;
+    run(w, 4);
+    expect(A.witness).toBeLessThan(0.7);
+    expect(might(w, A.id)).toBeGreaterThanOrEqual(0);
+  });
+});

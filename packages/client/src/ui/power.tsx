@@ -13,20 +13,20 @@ import {
   type Goal,
   GREENS,
   HEIGHTS,
-  STANCES,
+  POLICIES,
   STYLES,
-  type Stance,
   TECHS,
   TICKS_PER_DAY,
-  UNITS,
-  type UnitKind,
+  UNIT_KINDS,
 } from '@mandat/shared';
 import { FastForward, Send } from 'lucide-preact';
 import { useState } from 'preact/hooks';
-import { cmd, notify, S, seenCity, send, setPanel, setTool, talk } from '../state.ts';
+import { cmd, notify, S, seenCity, send, setPanel, talk } from '../state.ts';
 import { LOOK } from '../view/build.ts';
 import type { View } from '../view/view.ts';
 import { Bar, Chart, eur, nf, plural, Sec, Sheet } from './bits.tsx';
+import { Lines, Plan } from './command.tsx';
+import { Atom, Era } from './saga.tsx';
 
 const today = () => Math.floor(S.tick / TICKS_PER_DAY),
   close = () => setPanel(S.panel),
@@ -147,7 +147,6 @@ export function Recherche({ c }: { c: CityDTO }) {
     </>
   );
 }
-const ORDER = Object.keys(UNITS) as UnitKind[];
 export function Defense({ c, view }: { c: CityDTO; view: View }) {
   const m = c.mine,
     w = S.wars.find((k) => k.a === c.id || k.b === c.id),
@@ -205,29 +204,7 @@ export function Defense({ c, view }: { c: CityDTO; view: View }) {
       )}
       {m && (
         <Sec t="Ordres">
-          <div class="cards one">
-            {(Object.entries(STANCES) as [Stance, string][]).map(([k, l]) => (
-              <button
-                type="button"
-                key={k}
-                class={`card ${m.stance === k ? 'on' : ''}`}
-                aria-pressed={m.stance === k}
-                onClick={() => (k === 'rally' && !m.rally ? setTool({ k: 'rally' }) : cmd({ k: 'stance', v: k }))}
-              >
-                <b>{l}</b>
-              </button>
-            ))}
-          </div>
-          <div class="row">
-            <button type="button" class="btn ghost" onClick={() => setTool({ k: 'rally' })}>
-              Placer le ralliement
-            </button>
-            {w && (
-              <button type="button" class="btn ghost" onClick={() => setTool({ k: 'strike' })}>
-                Désigner une frappe
-              </button>
-            )}
-          </div>
+          <Plan c={c} war={!!w} />
         </Sec>
       )}
       <Sec t="Forces">
@@ -241,7 +218,7 @@ export function Defense({ c, view }: { c: CityDTO; view: View }) {
             <span>à l’abri</span>
           </div>
           <div>
-            <b>{ORDER.reduce((a, k) => a + c.army[k], 0)}</b>
+            <b>{UNIT_KINDS.reduce((a, k) => a + c.army[k], 0)}</b>
             <span>unités</span>
           </div>
           <div>
@@ -249,47 +226,9 @@ export function Defense({ c, view }: { c: CityDTO; view: View }) {
             <span>mines</span>
           </div>
         </div>
-        {m && (
-          <ul class="army">
-            {ORDER.map((k) => {
-              const u = UNITS[k],
-                [n, max] = m.slots[u.base] ?? [0, 0];
-              return (
-                <li key={k}>
-                  <div>
-                    <b>{u.name}</b>
-                    <small>{u.desc}</small>
-                    <small>
-                      {max
-                        ? `${eur(u.cost)}, ${u.upkeep} € par jour. ${BUILDINGS[u.base as BType].name} : ${n} sur ${max}`
-                        : `Il faut : ${BUILDINGS[u.base as BType].name.toLowerCase()}`}
-                    </small>
-                  </div>
-                  <span class="step">
-                    <button
-                      type="button"
-                      aria-label={`Démobiliser : ${u.name}`}
-                      disabled={!c.army[k]}
-                      onClick={() => cmd({ k: 'disband', unit: k })}
-                    >
-                      −
-                    </button>
-                    <b>{c.army[k]}</b>
-                    <button
-                      type="button"
-                      aria-label={`Recruter : ${u.name}`}
-                      disabled={n >= max || c.money < u.cost}
-                      onClick={() => cmd({ k: 'recruit', unit: k })}
-                    >
-                      +
-                    </button>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        {m && <Lines c={c} />}
       </Sec>
+      <Atom c={c} />
       {m && (
         <Sec t="Voisins">
           <p class="muted">
@@ -358,6 +297,7 @@ export function Chroniques({ c }: { c: CityDTO }) {
       .sort((x, y) => y[1] - x[1]);
   return (
     <>
+      <Era c={c} />
       <Sec t="Population, année après année">
         <Chart xs={a.map((q) => q.y)} ys={a.map((q) => q.pop)} fmt={nf} label={String} />
       </Sec>
@@ -385,11 +325,11 @@ export function Chroniques({ c }: { c: CityDTO }) {
         </p>
         {!!L.length && (
           <>
-            <p class="muted">Équipements dont la mairie a mesuré l’effet :</p>
+            <p class="muted">Équipements et ordonnances dont la mairie a mesuré l’effet :</p>
             <ul class="rank">
               {L.slice(0, 8).map(([k, v]) => (
                 <li key={k}>
-                  {BUILDINGS[k as BType]?.name ?? k}
+                  {BUILDINGS[k as BType]?.name ?? POLICIES[k.slice(2)]?.name ?? k}
                   <b class={v < 1 ? 'bad' : 'good'}>
                     {v > 1 ? 'a plu' : 'a déçu'} ({v > 1 ? '+' : ''}
                     {Math.round((v - 1) * 100)} %)

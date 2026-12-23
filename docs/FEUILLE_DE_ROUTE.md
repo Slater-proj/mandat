@@ -62,9 +62,23 @@ Chaque étape tient dans une session Claude (`/etape 2.1`). Une étape est finie
 - [x] Relecture : sauvegarde illisible reprise depuis une copie, mises à jour de la carte mal lues, argent créé par une livraison manquée
 - [x] Géométrie testée : chaque modèle tient sur sa parcelle
 
+## Version 0.8 (livrée)
+- [x] Âges de la ville, du hameau à la mégalopole ; époques de la région ; villes qui naissent, s'absorbent, tombent et renaissent
+- [x] Guerre jouable en temps réel : unités, ordres, bases, défenses, expérience, ruines
+- [x] Régimes, de la démocratie libérale à la dictature, dissidence, révolutions et putschs
+- [x] Savoirs : métiers de la ville et talents du maire qui débloquent bâtiments, unités et bonus
+- [x] Arme atomique, retombées, hiver nucléaire, riposte automatique
+- [x] Course spatiale : fusée à deux étages, booster rattrapé par sa tour, vaisseau qui se pose debout
+- [x] Jumeau numérique : essayer une loi ou un impôt sur des copies de la ville avant de décider
+- [x] Tailles réalistes des grands équipements, emplacements surlignés pendant la pose
+- [x] Destructions par morceaux, poussière, ruines reprises par la végétation ; buissons, herbes hautes, roseaux
+- [x] Opinions durables : des convictions que seule la vie change, sinon toute la ville finissait par penser pareil
+- [x] Image Docker publiée, volume externe, proxy inverse, export et import du monde depuis le jeu
+
 ### Reste ouvert
+- [ ] 0.8a **Général entraîné utile**. *Critère : bat l'assaut permanent sur des cartes jamais vues (0,144 contre 0,183 aujourd'hui).*
 - [ ] 0.3a **Apprentissage continu utile**. *Critère : bat le réseau figé sur 8 graines, au-delà de l'incertitude.*
-- [ ] 0.3b **Grands équipements** (école, université, prison, port, bases) au même niveau de détail que la caserne ou la clinique.
+- [x] 0.3b **Grands équipements** (école, université, prison, port, bases) au même niveau de détail que la caserne ou la clinique.
 - [ ] 0.3c **Routes en diagonale et ronds-points**.
 
 ## Phase 2 : profondeur de la ville

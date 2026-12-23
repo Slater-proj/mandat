@@ -5,11 +5,14 @@ import {
   type BType,
   BUILDINGS,
   COST,
+  CRAFTS,
   calendar,
+  craftLevel,
   featOf,
   GIFTS,
   GRANTS,
   MAX_BRUSH,
+  NEEDS,
   NET_KEYS,
   NETS,
   type Net,
@@ -41,10 +44,12 @@ import {
   useS,
 } from '../state.ts';
 import type { View } from '../view/view.ts';
-import { eur, nf, plural, short } from './bits.tsx';
+import { dayNow, eur, nf, plural, short } from './bits.tsx';
 import { DebateStage } from './civic.tsx';
+import { Command } from './command.tsx';
+import { Glory, points } from './crafts.tsx';
 import { Login } from './lobby.tsx';
-import { dayNow, Info, Layers, NewsList, net, Panels } from './panels.tsx';
+import { Info, Layers, NewsList, net, Panels } from './panels.tsx';
 import { LapseBar } from './power.tsx';
 import { SceneDialog, sceneOpen, Tracker } from './quest.tsx';
 import { SKY } from './sky.tsx';
@@ -70,6 +75,8 @@ const BICO: Record<string, Ico> = {
   port: I.Anchor,
   airport: I.Plane,
   fusion: I.Atom,
+  silo: I.Radiation,
+  spaceport: I.Rocket,
   barracks: I.Tent,
   airbase: I.PlaneTakeoff,
   navy: I.Ship,
@@ -437,6 +444,7 @@ const NAV: [PanelId, string, Ico, PlayMode[]][] = [
   ['desk', 'Bureau', I.Inbox, MAYOR],
   ['city', 'Ville', I.Building2, ALL],
   ['quests', 'Objectifs', I.Target, LIFE],
+  ['crafts', 'Savoirs', I.Sparkles, MAYOR],
   ['me', 'Ma vie', I.House, ALL],
   ['politics', 'Politique', I.Vote, ALL],
   ['laws', 'Lois', I.Scale, ALL],
@@ -472,6 +480,7 @@ function Nav() {
           <span>{l}</span>
           {((k === 'politics' && alert) || (k === 'defense' && war)) && <i />}
           {k === 'desk' && files > 0 && <i class="num">{files}</i>}
+          {k === 'crafts' && points() > 0 && <i class="num">{points()}</i>}
         </button>
       ))}
       <LayerButton />
@@ -510,8 +519,12 @@ function LayerButton() {
 }
 /** The ambition still missing for a monument, or ''. */
 function locked(t: Tool): string {
-  const k = t.k === 'build' ? GIFTS[t.type as BType] : undefined;
-  return k && !isGod() && !S.me?.feats.includes(k) ? featOf(k).name : '';
+  if (t.k !== 'build' || isGod()) return '';
+  const k = GIFTS[t.type as BType],
+    n = NEEDS[t.type as BType],
+    c = myCity();
+  if (k && !S.me?.feats.includes(k)) return featOf(k).name;
+  return n && c && S.options.progress && craftLevel(c.crafts[n[0]].xp) < n[1] ? `${CRAFTS[n[0]].name} ${n[1]}` : '';
 }
 /** Settings of the tool in hand, estimated price, and the way back. */
 function Tuning() {
@@ -596,7 +609,7 @@ function Build() {
     cats = god ? [MIRACLES, ...CATS] : CATS,
     c = cats.find((x) => x.id === cat),
     cur = c?.tools.find((t) => same(S.tool, t.t));
-  if (!myCity() && !god) return null;
+  if ((!myCity() && !god) || S.command) return null;
   return (
     <div class="build">
       {c && (
@@ -646,7 +659,14 @@ function Build() {
                 key={t.name}
                 class={same(S.tool, t.t) ? 'on' : ''}
                 aria-pressed={same(S.tool, t.t)}
-                onClick={() => setTool(same(S.tool, t.t) ? null : t.t)}
+                onClick={() => {
+                  // A locked building leads to the craft that opens it.
+                  const n = t.t.k === 'build' && locked(t.t) ? NEEDS[t.t.type as BType] : undefined;
+                  if (n) {
+                    S.craft = n[0];
+                    setPanel('crafts');
+                  } else setTool(same(S.tool, t.t) ? null : t.t);
+                }}
               >
                 {locked(t.t) ? <I.Lock size={22} /> : <t.icon size={22} />}
                 <b>{t.name}</b>
@@ -879,6 +899,7 @@ export function App({ view }: { view: View }) {
       <Steps />
       <Ticker view={view} />
       <Build />
+      <Command view={view} />
       <Panels view={view} />
       <Info view={view} />
       <Crisis />
@@ -886,6 +907,7 @@ export function App({ view }: { view: View }) {
       <DebateStage />
       <LapseBar />
       <Report view={view} />
+      <Glory />
       {S.tool && (
         <button type="button" class="cancel" onClick={() => setTool(null)}>
           <I.X size={18} />

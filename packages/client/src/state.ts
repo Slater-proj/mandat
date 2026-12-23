@@ -1,5 +1,6 @@
 /** State received from the server plus UI state. The client never invents a game rule: it displays and asks. */
 
+import type { SagaDTO, TwinDTO } from '@mandat/shared';
 import {
   type AgentDTO,
   type Brush,
@@ -12,6 +13,9 @@ import {
   type ClientMsg,
   type Command,
   type ContractDTO,
+  CRAFT_IDS,
+  type CraftId,
+  craftLevel,
   type DemoDTO,
   type EcoDTO,
   type FeatId,
@@ -62,6 +66,7 @@ export type PanelId =
   | 'nature'
   | 'transport'
   | 'quests'
+  | 'crafts'
   | 'world';
 export type Tool =
   | { k: 'road'; level: 1 | 2 | 3 }
@@ -77,6 +82,7 @@ export type Tool =
   | { k: 'minefield' }
   | { k: 'rally' }
   | { k: 'strike' }
+  | { k: 'nuke' }
   | { k: 'power'; type: string };
 /** Displayed unit: previous and next position, heading, smoothed altitude. */
 export interface UnitView extends UnitDTO {
@@ -85,6 +91,11 @@ export interface UnitView extends UnitDTO {
   at: number;
   a: number;
   up: number;
+  /** Where it was last drawn, and the second it last moved. */
+  X: number;
+  Y: number;
+  Z: number;
+  go: number;
 }
 const u8 = () => new Uint8Array(CELLS);
 export const S = {
@@ -102,10 +113,13 @@ export const S = {
   wall: u8(),
   flora: u8(),
   burn: u8(),
+  /** Radioactive dust on the ground, 0 to 250. */
+  fallout: u8(),
+  saga: { era: 'dawn', since: 0, log: [], dim: 0, lost: [], firsts: {}, salvos: [] } as SagaDTO,
   rail: u8(),
   net: u8(),
   lines: [] as LineDTO[],
-  wild: { heat: [], herds: [], crews: [], wrecks: [], flood: 0, dry: 0, snow: 0 } as WildDTO,
+  wild: { heat: [], herds: [], crews: [], wrecks: [], ruins: [], flood: 0, dry: 0, snow: 0 } as WildDTO,
   options: {} as Options,
   treaties: [] as TreatyDTO[],
   online: [] as { name: string; mode: PlayMode; city: number; admin: boolean }[],
@@ -121,6 +135,13 @@ export const S = {
   placing: null as { k: FurnitureKey; r: 0 | 1; n: number } | null,
   /** Combat scars, display only. */ scar: u8(),
   units: new Map<number, UnitView>(),
+  /** Commanding the army on the map: chosen units, order waiting for a place, box drawn with a finger. */
+  command: false,
+  sel: new Set<number>(),
+  verb: '' as '' | 'move' | 'attack' | 'patrol',
+  lasso: false,
+  /** Buildings removed lately, so that their fall can be drawn. */
+  fallen: new Map<number, BuildingDTO>(),
   crowd: [] as number[],
   wars: [] as WarDTO[],
   lapse: false,
@@ -136,6 +157,11 @@ export const S = {
   report: null as ReportDTO | null,
   /** Scene of the story put aside for later. */
   later: '',
+  /** Craft shown in the tree, and the new level being celebrated. */
+  craft: 'build' as CraftId,
+  /** Question asked to the digital twin of the city, and its answer. */
+  twin: null as { of: string; r: TwinDTO | null } | null,
+  glory: null as { k?: CraftId; level: number } | null,
   agent: null as AgentDTO | null,
   building: null as BuildingInfoDTO | null,
   people: { list: [] as PersonLine[], total: 0 },
@@ -160,13 +186,13 @@ export const S = {
     ...JSON.parse(localStorage.getItem('mandat.opts') ?? '{}'),
   } as { shadows: boolean; dayNight: boolean; fine: boolean; sound: boolean; volume: number },
 };
-type Hook = 'wild' | 'fx' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
+type Hook = 'wild' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
 const hooks = new Map<Hook, ((x?: unknown) => void)[]>(),
   subs = new Set<() => void>();
 export const on = (h: Hook, f: (x?: never) => void) => {
   hooks.set(h, [...(hooks.get(h) ?? []), f as (x?: unknown) => void]);
 };
-const fire = (h: Hook, x?: unknown) =>
+export const fire = (h: Hook, x?: unknown) =>
   hooks.get(h)?.forEach((f) => {
     f(x);
   });
@@ -215,6 +241,39 @@ export function toast(text: string, bad = false) {
     S.toasts = S.toasts.filter((t) => t.id !== id);
     notify();
   }, 4200);
+}
+/** Asks the twin what a decision would change. `of`: name of the decision, to put the answer next to it. */
+export function foresee(of: string, c: Extract<ClientMsg, { t: 'twin' }>['cmd']) {
+  S.twin = { of, r: null };
+  send({ t: 'twin', cmd: c });
+  notify();
+}
+let ticket: ((k: string) => void) | null = null;
+/** Address of the world file, valid once and for one minute. */
+export const worldFile = () =>
+  new Promise<string>((ok) => {
+    ticket = (k) => ok(`/monde?ticket=${k}`);
+    send({ t: 'ticket' });
+  });
+/** Did our people reach a new level since the last message? */
+function celebrate(l: CityDTO[]) {
+  const c = myCity(),
+    n = l.find((o) => o.id === c?.id);
+  if (!c || !n || c.mayor !== n.mayor) return;
+  if (n.best > c.best) {
+    S.glory = { level: n.best };
+    fire(
+      'fx',
+      [0, 1, 2, 3].map((i): FxDTO => ({ k: 'firework', x: c.x + i * 1.6, y: c.y + (i % 2) * 3, r: 1 })),
+    );
+  }
+  if (!S.options.progress) return;
+  for (const k of CRAFT_IDS) {
+    const level = craftLevel(n.crafts[k].xp);
+    if (level <= craftLevel(c.crafts[k].xp)) continue;
+    S.glory = { k, level };
+    fire('fx', [{ k: 'firework', x: c.x + 1.5, y: c.y + 1.5, r: 1 } satisfies FxDTO]);
+  }
 }
 /** An ambition came true: say it, and light a few fireworks over the town hall. */
 function cheer(k: FeatId) {
@@ -286,12 +345,26 @@ function setUnits(l: UnitDTO[]) {
     m = new Map<number, UnitView>();
   for (const u of l) {
     const o = S.units.get(u.i);
-    m.set(u.i, { ...u, px: o ? o.x : u.x, py: o ? o.y : u.y, at: t, a: o?.a ?? 0, up: o?.up ?? 0 });
+    m.set(u.i, {
+      ...u,
+      px: o ? o.x : u.x,
+      py: o ? o.y : u.y,
+      at: t,
+      a: o?.a ?? 0,
+      up: o?.up ?? 0,
+      X: o?.X ?? u.x,
+      Y: o?.Y ?? 0,
+      Z: o?.Z ?? u.y,
+      go: o && (o.x !== u.x || o.y !== u.y) ? t : (o?.go ?? 0),
+    });
   }
   S.units = m;
+  let lost = false;
+  for (const i of S.sel) if (!m.has(i)) lost = S.sel.delete(i) || lost;
+  if (lost) notify();
 }
 function mark(b: BuildingDTO, v: number) {
-  const n = BUILDINGS[b.type].size;
+  const n = b.n;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) S.at[(b.y + y) * 160 + b.x + x] = v;
 }
 function receive(m: ServerMsg) {
@@ -311,6 +384,8 @@ function receive(m: ServerMsg) {
       S.wall = bin(m.map.wall);
       S.flora = bin(m.map.flora);
       S.burn = bin(m.map.burn);
+      S.fallout = bin(m.map.fallout);
+      S.saga = m.saga;
       S.rail = bin(m.map.rail);
       S.net = bin(m.map.net);
       S.lines = m.lines;
@@ -364,11 +439,14 @@ function receive(m: ServerMsg) {
         S.burn[c] = m.cells[i + 8];
         S.rail[c] = m.cells[i + 9];
         S.net[c] = m.cells[i + 10];
+        S.fallout[c] = m.cells[i + 11];
       }
       for (const id of m.rm) {
         const b = S.buildings.get(id);
         if (b) {
           mark(b, 0);
+          S.fallen.set(id, b);
+          if (S.fallen.size > 60) S.fallen.delete(S.fallen.keys().next().value!);
           S.buildings.delete(id);
         }
       }
@@ -382,6 +460,7 @@ function receive(m: ServerMsg) {
       return;
     }
     case 'cities':
+      celebrate(m.cities);
       S.cities = m.cities.map((c, i) => ({
         ...c,
         history: c.history ?? S.cities[i]?.history,
@@ -393,6 +472,7 @@ function receive(m: ServerMsg) {
       if (S.me) for (const k of m.me.feats) if (!S.me.feats.includes(k)) cheer(k);
       S.me = m.me;
       S.weather = m.weather;
+      S.saga = m.saga;
       break;
     case 'news':
       {
@@ -437,6 +517,13 @@ function receive(m: ServerMsg) {
         S.layer = bin(m.data);
         fire('layer');
       }
+      return;
+    case 'twin':
+      if (S.twin) S.twin = { ...S.twin, r: m.r };
+      break;
+    case 'ticket':
+      ticket?.(m.key);
+      ticket = null;
       return;
     case 'units':
       setUnits(m.u);
@@ -496,6 +583,25 @@ export function setPanel(p: PanelId | '') {
 }
 /** Working on pipes and cables takes X-ray eyes: the ground turns transparent for as long as needed. */
 let lent = false;
+/** Enters or leaves the command of the army. */
+export function setCommand(on: boolean) {
+  S.command = on;
+  S.verb = '';
+  S.lasso = false;
+  if (on) {
+    if (S.tool) setTool(null);
+    S.panel = '';
+    closeInfo();
+  } else S.sel.clear();
+  notify();
+}
+/** Chooses units on the map. */
+export function select(ids: Iterable<number>, add = false) {
+  if (!add) S.sel.clear();
+  for (const i of ids) S.sel.add(i);
+  S.verb = '';
+  notify();
+}
 export function setTool(t: Tool | null) {
   S.tool = t;
   const dig = t?.k === 'net' || (t?.k === 'bulldoze' && t.only === 'net');

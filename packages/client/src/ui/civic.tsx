@@ -1,7 +1,6 @@
 /** Public life: municipal council, rumours, live debate and the local newspaper. */
 import {
   type CityDTO,
-  calendar,
   type DebateDTO,
   GROUP_COLORS,
   GROUPS,
@@ -17,12 +16,7 @@ import { Ear, Mic, Send } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { cmd, notify, openAgent, S, send, setLayer } from '../state.ts';
 import type { View } from '../view/view.ts';
-import { Bar, Chart, eur, nf, plural, Sec } from './bits.tsx';
-
-const dateOf = (day: number) => {
-  const c = calendar(day * TICKS_PER_DAY);
-  return `${c.monthName} ${c.year}`;
-};
+import { Bar, Chart, dateOf, eur, nf, plural, Sec } from './bits.tsx';
 
 // --- Council ------------------------------------------------------------------------------------
 /** Order of the groups around the room: neighbours stay distinguishable for every kind of eyesight. */

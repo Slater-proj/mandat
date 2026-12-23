@@ -87,6 +87,7 @@ function wreck(w: World, c: City, b: Building): number {
   const o = w.agents.get(b.owner);
   if (o) o.money += buildingPrice(w, b);
   if (isPrivate(w, b)) c.boost -= 0.6;
+  w.fx.push({ k: 'raze', x: b.x + b.n / 2, y: b.y + b.n / 2, r: b.n + b.lv * 0.4, id: b.id });
   w.removeBuilding(b);
   return n;
 }
@@ -129,6 +130,12 @@ export function bulldoze(w: World, c: City, r: Rect, only: Raze): Result {
   for (const b of targets) out += wreck(w, c, b);
   if (only !== 'building')
     for (const i of l) if ((mine(w, c, i) || !w.owner[i]) && !(homes && built.has(i)) && clear(w, i, only)) n++;
+  if (homes)
+    for (const id of new Set(l.map((i) => w.rubble[i]).filter(Boolean)))
+      if (l.some((i) => w.rubble[i] === id && (mine(w, c, i) || !w.owner[i]))) {
+        w.clearRuin(id);
+        n += 6;
+      }
   const cost = n * COST.bulldoze;
   c.money -= cost;
   if (!n && only !== 'all') return no('Rien de tel à retirer ici');

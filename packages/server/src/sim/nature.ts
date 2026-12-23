@@ -94,7 +94,8 @@ function thermometer(w: World) {
     temp = [4, 14, 25, 13][season] + (HEAT[W.kind] ?? 0) + Math.sin(((hour - 9) / 24) * Math.PI * 2) * 5,
     low = W.kind === 'heatwave' ? 29 : -40,
     high = W.kind === 'snow' ? 1 : W.kind === 'coldsnap' ? -4 : 50;
-  W.temp = Math.round(Math.max(low, Math.min(high, temp)));
+  // Dust in the high atmosphere: the nuclear winter comes on top of any sky.
+  W.temp = Math.round(Math.max(low, Math.min(high, temp)) - w.dim * 0.14);
 }
 const windOf = (w: World, k: Weather) =>
   k === 'storm' || k === 'wind' || k === 'hail'

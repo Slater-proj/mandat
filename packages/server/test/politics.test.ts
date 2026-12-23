@@ -4,7 +4,8 @@ import { apply, runCandidate } from '../src/sim/commands.ts';
 import { scandal } from '../src/sim/crime.ts';
 import { CRISES, openCrisis } from '../src/sim/crises.ts';
 import { impeach } from '../src/sim/politics.ts';
-import { run, withPlayer } from './helpers.ts';
+import { reflect, shift } from '../src/sim/views.ts';
+import { run, withPlayer, YEAR } from './helpers.ts';
 
 const grown = () => {
   const g = withPlayer(42);
@@ -78,5 +79,32 @@ describe('vie politique', () => {
     const id = c.crises[0].id;
     run(w, 4);
     expect(c.crises.some((k) => k.id === id)).toBe(false);
+  });
+});
+
+describe('opinions', () => {
+  it('restent diverses : une ville ne finit pas par penser d’une seule voix', () => {
+    const { w } = withPlayer(7);
+    run(w, YEAR * 2);
+    for (const c of w.cities) {
+      const l = [...w.people(c.id)];
+      for (let i = 0; i < 5; i++) {
+        const mean = l.reduce((n, a) => n + a.op[i], 0) / l.length,
+          spread = Math.sqrt(l.reduce((n, a) => n + (a.op[i] - mean) ** 2, 0) / l.length);
+        expect(spread, `${c.name}, axe ${i}`).toBeGreaterThan(14);
+      }
+    }
+  });
+  it('la vie change les convictions, pas les bavardages', () => {
+    const { w } = withPlayer(7);
+    run(w, 6);
+    const a = [...w.agents.values()].find((q) => q.home)!,
+      before = [...a.core];
+    shift(a, 1, 20);
+    expect(a.core[1]).toBeCloseTo(before[1] + 12, 5);
+    a.op[0] = a.core[0] > 0 ? -90 : 90;
+    const far = Math.abs(a.op[0] - a.core[0]);
+    for (let d = 0; d < 30; d++) reflect(w, w.cities[a.city], a, w.age(a));
+    expect(Math.abs(a.op[0] - a.core[0])).toBeLessThan(far / 2);
   });
 });

@@ -43,7 +43,7 @@ describe('bâtiments procéduraux', () => {
         const g = model(t, 1, v),
           b = bounds(g.attributes.position.array),
           c = g.attributes.color.array;
-        expect(b.x, t).toBeLessThan(d.size / 2 + 0.12);
+        expect(b.x, t).toBeLessThan(d.size / 2 + 0.14);
         expect(b.y, t).toBeGreaterThan(0.02);
         // Unknown types are drawn in pink.
         let pink = 0;
@@ -66,7 +66,7 @@ describe('bâtiments procéduraux', () => {
             dress(k, b, i % 2 === 0);
             const q = bounds(k.p);
             expect(q.x, `${type}${lv} style ${s} n°${i}`).toBeLessThan(0.66);
-            expect(q.n / 9, `${type}${lv} style ${s} n°${i}`).toBeLessThan(3200);
+            expect(q.n / 9, `${type}${lv} style ${s} n°${i}`).toBeLessThan(3400);
             for (const t of tops) expect(t.every(Number.isFinite)).toBe(true);
             seen.add(`${q.n}:${q.y.toFixed(3)}`);
             faces += q.n / 9;

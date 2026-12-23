@@ -3,6 +3,7 @@
 import {
   ASH,
   BUILDINGS,
+  craftLevel,
   cx,
   cy,
   emptyStock,
@@ -11,17 +12,21 @@ import {
   inMap,
   MODES,
   type Mode,
+  PRACTICE,
   RESOURCE_KEYS,
   RESOURCES,
   type Resource,
   STORAGE,
   STORAGE_DEPOT,
   TICKS_PER_HOUR,
+  thrift,
 } from '@mandat/shared';
+import { light } from './atom.ts';
 import { collapse } from './hazards.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
+import { speciesAt } from './terrain.ts';
 import { stops } from './transport.ts';
 import type { Building, City, World } from './world.ts';
 
@@ -33,8 +38,12 @@ export function efficiency(w: World, b: Building): number {
     staff = seats ? 0.45 + 0.55 * Math.min(1, b.work.length / seats) : 1;
   return staff * (modeOf(b).effect ?? 1) * FUNDS[b.fund].effect;
 }
-export const runningCost = (b: Building) =>
-  BUILDINGS[b.type].upkeep * (modeOf(b).cost ?? 1) * FUNDS[b.fund].cost * (b.shut ? 0.1 : 1);
+export const runningCost = (b: Building, c?: City) =>
+  BUILDINGS[b.type].upkeep *
+  (c && PRACTICE[b.type] ? thrift(craftLevel(c.crafts[PRACTICE[b.type]!])) : 1) *
+  (modeOf(b).cost ?? 1) *
+  FUNDS[b.fund].cost *
+  (b.shut ? 0.1 : 1);
 export const underConstruction = (w: World, b: Building) => b.ready > w.tick;
 // --- Market -----------------------------------------------------------------
 /** Share of the market price borne by, or paid to, the city. Citizens and companies handle the rest. */
@@ -112,7 +121,7 @@ export function productionDaily(w: World, c: City): number {
       case 'farm': {
         const sky =
           { heatwave: 0.6, hail: 0.55, coldsnap: 0.7, rain: 1.1, drizzle: 1.1 }[w.weather.kind as string] ?? 1;
-        give('food', n * 21 * k * HARVEST[w.cal.season] * sky);
+        give('food', n * 21 * k * HARVEST[w.cal.season] * sky * light(w) * (1 - w.fallout[w.cellOf(b)] / 255));
         break;
       }
       case 'vfarm':
@@ -214,7 +223,7 @@ function mineAccident(w: World, c: City, b: Building) {
     remember(w, a, 'Coup de grisou au fond de la mine', -26);
   }
   b.hp = Math.max(20, b.hp - 30);
-  w.fx.push({ k: 'collapse', x: b.x + 1, y: b.y + 1, r: 1 });
+  w.fx.push({ k: 'collapse', x: b.x + b.n / 2, y: b.y + b.n / 2, r: b.n / 2 });
   w.say(c.id, 'city', `Coup de grisou à la mine : ${hurt.length} blessés`, { x: b.x, y: b.y, big: true });
 }
 
@@ -242,9 +251,45 @@ export function restore(w: World, b: Building) {
   w.dirtyBuildings.add(b.id);
 }
 /** Empty homes are abandoned, derelict buildings are overgrown and finally fall down. */
+/**
+ * Rubble is cleared by the town, faster with rescue teams, and not at all under fire. Where nobody comes, moss, then
+ * brambles, then young trees cover it, until nothing shows that there was ever a wall.
+ */
+function clearRubble(w: World, lush: number) {
+  for (const q of [...w.ruins]) {
+    const i = idx(q.x + (q.n >> 1), q.y + (q.n >> 1)),
+      c = w.owner[i] ? w.cities[w.owner[i] - 1] : undefined;
+    q.w = Math.min(100, q.w + w.rng.range(0.9, 2.1) * lush);
+    if (q.w >= 100) {
+      const f = w.footprint(q.x, q.y, q.n);
+      w.clearRuin(q.i);
+      reclaim(w, f);
+      continue;
+    }
+    // A house that nature brought down belongs to nature; far from towns, everything does.
+    if (!c || q.w - (w.day - q.day) * 2.2 > 20) continue;
+    if (w.wars.some((k) => k.a === c.id || k.b === c.id)) continue;
+    const cost = 90 * q.n * q.n,
+      days = (4 + q.n * 2) * (w.of(c.id, 'rescue').some((b) => b.on) ? 0.5 : 1);
+    if (w.day - q.day < days || (c.money < cost && !w.rng.chance(0.03))) continue;
+    c.money -= Math.min(cost, Math.max(0, c.money));
+    w.clearRuin(q.i);
+  }
+}
+/** Young trees of the species that belong there. */
+function reclaim(w: World, cells: number[]) {
+  for (const i of cells) {
+    if (!isWildGround(w, i)) continue;
+    w.zone[i] = 0;
+    w.flora[i] = speciesAt(w.height, cx(i), cy(i));
+    w.tree[i] = w.rng.chance(0.75) ? w.rng.int(1, 2) : 0;
+    w.touch(i);
+  }
+}
 export function derelictDaily(w: World) {
   const r = w.rng,
     lush = [0.2, 1.5, 1.2, 0.8][w.cal.season] * w.opts.vegetation;
+  clearRubble(w, lush);
   for (const b of [...w.buildings.values()]) {
     if (!b.dead) {
       if (b.keep) continue;
@@ -257,13 +302,7 @@ export function derelictDaily(w: World) {
     if (b.wild > 45) b.hp -= r.range(0, 0.9);
     if (Math.floor(b.wild / 8) !== Math.floor(before / 8)) w.dirtyBuildings.add(b.id);
     if (b.hp <= 0 || (b.wild >= 100 && r.chance(0.04))) {
-      const f = w.footprint(b.x, b.y, BUILDINGS[b.type].size);
       collapse(w, b, 'la nature a eu raison des murs', false);
-      for (const i of f) {
-        w.tree[i] = r.int(1, 2);
-        w.zone[i] = 0;
-        w.touch(i);
-      }
     }
   }
 }

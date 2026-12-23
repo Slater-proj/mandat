@@ -28,6 +28,13 @@ export type BType =
   | 'navy'
   | 'sam'
   | 'bunker'
+  | 'arms'
+  | 'nest'
+  | 'turret'
+  | 'pulse'
+  | 'radar'
+  | 'silo'
+  | 'spaceport'
   | 'farm'
   | 'vfarm'
   | 'lumber'
@@ -61,7 +68,8 @@ export type ServiceKey = 'police' | 'fire' | 'health' | 'edu' | 'leisure' | 'gre
 export interface BDef {
   name: string;
   cat: 'zone' | 'energy' | 'services' | 'leisure' | 'order' | 'economy' | 'defense' | 'wonder';
-  size: 1 | 2 | 4;
+  /** Side of the plot, in cells. One already built keeps the plot it was given (Building.n). */
+  size: number;
   cost: number;
   upkeep: number;
   jobs: number[];
@@ -82,7 +90,7 @@ export interface BDef {
 const b = (
   name: string,
   cat: BDef['cat'],
-  size: 1 | 2 | 4,
+  size: number,
   cost: number,
   upkeep: number,
   jobs: number[],
@@ -120,7 +128,7 @@ export const BUILDINGS: Record<BType, BDef> = {
     desc: 'Ateliers et usines : beaucoup d’emplois, de la pollution.',
   }),
   hall: b('Mairie', 'order', 2, 0, 60, [6], { edu: 1, desc: 'Siège du pouvoir. Lieu des manifestations.' }),
-  coal: b('Centrale thermique', 'energy', 2, 9000, 170, [10], {
+  coal: b('Centrale thermique', 'energy', 4, 9000, 170, [10], {
     power: 420,
     pollution: 22,
     desc: '420 MW, bon marché mais très polluante.',
@@ -131,7 +139,7 @@ export const BUILDINGS: Record<BType, BDef> = {
     edu: 1,
     desc: '70 MW propres. Production variable selon le vent.',
   }),
-  solar: b('Parc solaire', 'energy', 2, 11000, 55, [3], {
+  solar: b('Parc solaire', 'energy', 4, 11000, 55, [3], {
     power: 190,
     water: 0,
     edu: 1,
@@ -153,7 +161,7 @@ export const BUILDINGS: Record<BType, BDef> = {
     radius: 21,
     desc: 'Éteint les incendies avant qu’ils se propagent.',
   }),
-  prison: b('Prison', 'order', 2, 13000, 300, [12], {
+  prison: b('Prison', 'order', 3, 13000, 300, [12], {
     cap: [40],
     desc: '40 places. Sans prison, les détenus sont relâchés.',
   }),
@@ -170,12 +178,12 @@ export const BUILDINGS: Record<BType, BDef> = {
     edu: 2,
     desc: '90 élèves. Applique le programme scolaire choisi.',
   }),
-  univ: b('Université', 'services', 2, 18000, 420, [16], {
+  univ: b('Université', 'services', 3, 18000, 420, [16], {
     cap: [120],
     edu: 2,
     desc: 'Forme les cadres, ingénieurs et médecins.',
   }),
-  bus: b('Dépôt de bus', 'services', 1, 5500, 190, [8], {
+  bus: b('Dépôt de bus', 'services', 2, 5500, 190, [8], {
     service: 'transit',
     radius: 26,
     desc: 'Transport public : moins de voitures, moins de bouchons.',
@@ -188,7 +196,7 @@ export const BUILDINGS: Record<BType, BDef> = {
     pollution: -4,
     desc: 'Verdure, promenades et rencontres.',
   }),
-  stadium: b('Stade', 'leisure', 2, 12000, 190, [24], {
+  stadium: b('Stade', 'leisure', 4, 12000, 190, [24], {
     service: 'leisure',
     radius: 26,
     desc: 'Sport, concerts et fierté locale. Une petite ville à lui seul.',
@@ -204,33 +212,35 @@ export const BUILDINGS: Record<BType, BDef> = {
     radius: 20,
     desc: 'Lieu partagé par tous les courants spirituels.',
   }),
-  fusion: b('Réacteur à fusion', 'energy', 2, 42000, 520, [14], {
+  fusion: b('Réacteur à fusion', 'energy', 4, 42000, 520, [14], {
     power: 1400,
     edu: 3,
     tech: 'fusion',
     desc: '1 400 MW sans fumée. L’aboutissement d’une longue recherche.',
   }),
-  mine: b('Mine à ciel ouvert', 'economy', 2, 8000, 60, [16], {
+  mine: b('Mine à ciel ouvert', 'economy', 5, 8000, 60, [16], {
     power: -8,
     pollution: 9,
     minH: 7,
     desc: 'Rapporte chaque jour et creuse la colline. Terrain élevé obligatoire.',
   }),
-  port: b('Port', 'economy', 2, 11000, 90, [12], {
+  port: b('Port', 'economy', 4, 11000, 90, [12], {
     power: -5,
     pollution: 2,
     shore: true,
     desc: 'Pêche et commerce fluvial. Au bord de l’eau.',
   }),
-  airport: b('Aérodrome', 'economy', 2, 24000, 260, [16], {
+  airport: b('Aérodrome', 'economy', 5, 24000, 260, [16], {
     power: -9,
     pollution: 5,
     edu: 1,
     desc: 'Visiteurs et affaires : rapporte selon la taille et le moral de la ville.',
   }),
-  barracks: b('Base militaire', 'defense', 2, 9000, 160, [14], { desc: 'Abrite 8 unités terrestres.' }),
-  airbase: b('Base aérienne', 'defense', 2, 16000, 240, [12], { edu: 1, power: -6, desc: 'Abrite 5 escadrilles.' }),
-  navy: b('Base navale', 'defense', 2, 15000, 220, [12], {
+  barracks: b('Base militaire', 'defense', 3, 9000, 160, [14], {
+    desc: 'Forme et abrite dix unités à pied : fantassins, lance-missiles, génie.',
+  }),
+  airbase: b('Base aérienne', 'defense', 5, 16000, 240, [12], { edu: 1, power: -6, desc: 'Abrite 5 escadrilles.' }),
+  navy: b('Base navale', 'defense', 4, 15000, 220, [12], {
     shore: true,
     desc: 'Abrite 5 navires ou sous-marins. Au bord de l’eau.',
   }),
@@ -247,7 +257,49 @@ export const BUILDINGS: Record<BType, BDef> = {
     water: -1,
     desc: 'Protège 160 habitants des bombardements.',
   }),
-  farm: b('Ferme', 'economy', 2, 4200, 30, [10], {
+  arms: b('Usine d’armement', 'defense', 3, 11000, 190, [16], {
+    power: -8,
+    pollution: 2,
+    desc: 'Construit et abrite huit véhicules : blindés, artillerie, antiaériens, chars lourds.',
+  }),
+  nest: b('Nid de mitrailleuses', 'defense', 1, 1800, 20, [2], {
+    power: -1,
+    water: 0,
+    radius: 4,
+    desc: 'Arrête l’infanterie à 4 cases. Peu de chose contre un char.',
+  }),
+  turret: b('Tourelle antichar', 'defense', 1, 3600, 38, [2], {
+    power: -3,
+    water: 0,
+    radius: 5,
+    desc: 'Perce les blindés à 5 cases. S’éteint avec le courant.',
+  }),
+  pulse: b('Tour à impulsion', 'defense', 1, 9000, 90, [3], {
+    power: -18,
+    water: 0,
+    radius: 6,
+    tech: 'shield',
+    edu: 1,
+    desc: 'Une décharge qui foudroie tout ce qui approche à 6 cases. Dévore l’électricité.',
+  }),
+  radar: b('Centre de commandement', 'defense', 2, 8500, 130, [8], {
+    power: -8,
+    edu: 1,
+    radius: 30,
+    desc: 'Voit venir l’ennemi : les défenses portent un quart plus loin et l’alerte est donnée un jour plus tôt.',
+  }),
+  silo: b('Silo atomique', 'defense', 3, 30000, 340, [10], {
+    power: -14,
+    edu: 2,
+    tech: 'atom',
+    desc: 'Fabrique et garde deux ogives. Les voisins hésitent à vous attaquer, et vous évitent.',
+  }),
+  spaceport: b('Centre spatial', 'economy', 5, 46000, 420, [26], {
+    power: -24,
+    edu: 3,
+    desc: 'Assemble des fusées et les lance. Sept missions, du premier satellite à l’Arche.',
+  }),
+  farm: b('Ferme', 'economy', 6, 4200, 30, [10], {
     power: -1,
     water: -5,
     desc: 'Nourrit environ 200 habitants. Récolte selon la saison et la pluie. Attire renards et sangliers.',
@@ -259,34 +311,34 @@ export const BUILDINGS: Record<BType, BDef> = {
     tech: 'vertical',
     desc: 'Récolte égale toute l’année, sans terre ni pesticides.',
   }),
-  lumber: b('Scierie', 'economy', 1, 3600, 30, [9], {
+  lumber: b('Scierie', 'economy', 3, 3600, 30, [9], {
     power: -3,
     radius: 9,
     desc: 'Abat les arbres adultes dans un rayon de 9 cases. Placez-la près d’une forêt.',
   }),
-  quarry: b('Carrière', 'economy', 2, 5200, 40, [12], {
+  quarry: b('Carrière', 'economy', 5, 5200, 40, [12], {
     power: -5,
     pollution: 4,
     minH: 6,
     desc: 'Fournit la pierre des chantiers et creuse la colline. Terrain élevé obligatoire.',
   }),
-  depot: b('Entrepôt', 'economy', 1, 3800, 35, [7], { desc: 'Conserve 900 unités de plus de chaque ressource.' }),
-  market: b('Halle du marché', 'economy', 1, 4600, 45, [10], {
+  depot: b('Entrepôt', 'economy', 2, 3800, 35, [7], { desc: 'Conserve 900 unités de plus de chaque ressource.' }),
+  market: b('Halle du marché', 'economy', 2, 4600, 45, [10], {
     service: 'leisure',
     radius: 14,
     desc: 'La nourriture se gaspille moins, les producteurs vendent mieux.',
   }),
-  dump: b('Déchèterie', 'services', 1, 3400, 90, [8], {
+  dump: b('Déchèterie', 'services', 3, 3400, 90, [8], {
     pollution: 3,
     desc: 'Traite les déchets d’environ 450 habitants. Sans elle, la ville se salit.',
   }),
-  recycler: b('Centre de recyclage', 'services', 2, 15000, 210, [14], {
+  recycler: b('Centre de recyclage', 'services', 3, 15000, 210, [14], {
     power: -12,
     edu: 1,
     tech: 'sorting',
     desc: 'Traite les déchets de 1 200 habitants et en tire des marchandises.',
   }),
-  hospital: b('Hôpital', 'services', 2, 21000, 620, [30], {
+  hospital: b('Hôpital', 'services', 3, 21000, 620, [30], {
     service: 'health',
     radius: 40,
     power: -14,
@@ -298,12 +350,12 @@ export const BUILDINGS: Record<BType, BDef> = {
     edu: 2,
     desc: 'Juge vite et bien : moins de récidive, mafia affaiblie.',
   }),
-  rescue: b('Base de sécurité civile', 'order', 2, 15000, 260, [12], {
+  rescue: b('Base de sécurité civile', 'order', 3, 15000, 260, [12], {
     power: -5,
     edu: 1,
     desc: 'Deux bombardiers d’eau qui combattent les feux de forêt de toute la région.',
   }),
-  reserve: b('Maison de la nature', 'leisure', 1, 4400, 80, [6], {
+  reserve: b('Maison de la nature', 'leisure', 2, 4400, 80, [6], {
     service: 'green',
     radius: 14,
     pollution: -4,
@@ -315,32 +367,32 @@ export const BUILDINGS: Record<BType, BDef> = {
     water: 0,
     desc: 'Quelqu’un a choisi de vivre loin de tout.',
   }),
-  gasworks: b('Terminal gazier', 'energy', 1, 5200, 95, [4], {
+  gasworks: b('Terminal gazier', 'energy', 2, 5200, 95, [4], {
     gas: 320,
     pollution: 2,
     edu: 1,
     desc: 'Alimente chauffage et usines en gaz. Sans lui, les logements se chauffent à l’électricité. Bien l’entretenir évite les fuites.',
   }),
-  biogas: b('Méthaniseur', 'energy', 1, 7400, 80, [5], {
+  biogas: b('Méthaniseur', 'energy', 2, 7400, 80, [5], {
     gas: 130,
     pollution: 1,
     desc: 'Transforme les déchets de 200 habitants en gaz local.',
   }),
-  gasplant: b('Centrale à gaz', 'energy', 2, 12500, 190, [9], {
+  gasplant: b('Centrale à gaz', 'energy', 3, 12500, 190, [9], {
     power: 340,
     gas: -110,
     pollution: 8,
     edu: 1,
     desc: '340 MW, trois fois moins de fumée que le charbon. S’arrête sans gaz.',
   }),
-  hydro: b('Barrage au fil de l’eau', 'energy', 2, 16000, 90, [5], {
+  hydro: b('Barrage au fil de l’eau', 'energy', 3, 16000, 90, [5], {
     power: 260,
     water: 0,
     shore: true,
     edu: 1,
     desc: '260 MW propres. Produit plus après la pluie, moins en pleine sécheresse. Au bord de l’eau.',
   }),
-  sewer: b('Station d’épuration', 'services', 1, 5600, 85, [5], {
+  sewer: b('Station d’épuration', 'services', 2, 5600, 85, [5], {
     power: -5,
     water: 0,
     pollution: 1,
@@ -352,7 +404,7 @@ export const BUILDINGS: Record<BType, BDef> = {
     power: -6,
     desc: 'Pose des rails jusqu’à une autre gare ou jusqu’au bord de la carte : des trains circulent, des voyageurs arrivent.',
   }),
-  intl: b('Aéroport international', 'economy', 4, 62000, 640, [48], {
+  intl: b('Aéroport international', 'economy', 7, 62000, 640, [48], {
     power: -30,
     water: -8,
     pollution: 7,
@@ -388,7 +440,7 @@ export const BUILDINGS: Record<BType, BDef> = {
     water: 0,
     desc: 'Une porte monumentale qui ne mène nulle part, et que tout le monde franchit.',
   }),
-  glasshouse: b('Grande serre', 'wonder', 2, 12000, 60, [0], {
+  glasshouse: b('Grande serre', 'wonder', 3, 12000, 60, [0], {
     service: 'green',
     radius: 24,
     pollution: -10,
@@ -583,6 +635,60 @@ export const POLICIES: Record<string, PolicyDef> = {
     desc: 'Réduit les écarts et remplit les caisses. Certains riches s’en vont.',
     perCap: 0,
     vec: { social: 45, liberty: -35 },
+  },
+  freePress: {
+    name: 'Presse libre et protégée',
+    desc: 'Les journalistes enquêtent, y compris sur vous. La confiance grandit, la dissidence s’éteint.',
+    perCap: 0.2,
+    vec: { liberty: 65, security: -20 },
+  },
+  referendum: {
+    name: 'Référendums citoyens',
+    desc: 'Les habitants tranchent les grandes questions. Le conseil est plus facile à convaincre.',
+    perCap: 0.2,
+    vec: { liberty: 50, social: 30, tradition: -10 },
+  },
+  asylum: {
+    name: 'Ville ouverte',
+    desc: 'Accueil et papiers pour tous ceux qui arrivent : plus d’habitants, plus vite.',
+    perCap: 0.5,
+    vec: { social: 45, liberty: 35, tradition: -50 },
+  },
+  press: {
+    name: 'Contrôle de la presse',
+    desc: 'La gazette relit ses titres à la mairie. Les scandales s’étouffent, la colère se cache.',
+    perCap: 0.3,
+    vec: { security: 40, liberty: -85 },
+  },
+  closed: {
+    name: 'Frontières fermées',
+    desc: 'On n’entre et on ne sort qu’avec un visa. Les départs cessent, les arrivées aussi.',
+    perCap: 0.4,
+    vec: { security: 45, liberty: -60, tradition: 35 },
+  },
+  conscription: {
+    name: 'Service militaire',
+    desc: 'Chaque jeune passe par la caserne : unités un tiers moins chères, milices doublées.',
+    perCap: 0.4,
+    vec: { security: 60, tradition: 40, liberty: -50 },
+  },
+  cult: {
+    name: 'Culte du maire',
+    desc: 'Portraits, fanfares et statues. La confiance monte, le ridicule aussi.',
+    perCap: 0.7,
+    vec: { tradition: 40, liberty: -70, security: 20 },
+  },
+  martial: {
+    name: 'Loi martiale',
+    desc: 'L’armée tient la rue : ni manifestation, ni grève, ni élection tant qu’elle dure.',
+    perCap: 0.9,
+    vec: { security: 75, liberty: -100, social: -30 },
+  },
+  oneParty: {
+    name: 'Parti unique',
+    desc: 'Le conseil approuve, l’élection confirme. Il ne reste que la rue pour dire non.',
+    perCap: 0.2,
+    vec: { liberty: -100, security: 45, social: -20 },
   },
   altTraffic: {
     name: 'Circulation alternée',
@@ -830,6 +936,7 @@ export const TECHS: Record<string, TechDef> = {
     year: 2055,
   },
   assistant: { name: 'Assistant municipal', desc: 'Le bras droit gouverne nettement mieux.', cost: 1000, year: 2055 },
+  atom: { name: 'Fission militaire', desc: 'Débloque le silo atomique. On ne désapprend pas.', cost: 1300, year: 2060 },
   fusion: { name: 'Fusion compacte', desc: 'Débloque le réacteur à fusion.', cost: 1800, year: 2070 },
   solarRoofs: {
     name: 'Tuiles solaires',
@@ -854,102 +961,6 @@ export const TECHS: Record<string, TechDef> = {
   },
 };
 
-// --- Army ---
-export type UnitKind = 'inf' | 'tank' | 'art' | 'air' | 'ship' | 'sub';
-export interface UnitDef {
-  name: string;
-  cost: number;
-  upkeep: number;
-  hp: number;
-  dmg: number;
-  range: number;
-  speed: number;
-  base: 'barracks' | 'airbase' | 'navy';
-  desc: string;
-}
-/** Speed in cells per 10-minute tick. */
-export const UNITS: Record<UnitKind, UnitDef> = {
-  inf: {
-    name: 'Fantassins',
-    cost: 900,
-    upkeep: 16,
-    hp: 45,
-    dmg: 6,
-    range: 1.8,
-    speed: 0.24,
-    base: 'barracks',
-    desc: 'Peu chers, tiennent le terrain.',
-  },
-  tank: {
-    name: 'Blindés',
-    cost: 3200,
-    upkeep: 48,
-    hp: 120,
-    dmg: 15,
-    range: 2.8,
-    speed: 0.34,
-    base: 'barracks',
-    desc: 'Percent murs et lignes.',
-  },
-  art: {
-    name: 'Artillerie',
-    cost: 2800,
-    upkeep: 40,
-    hp: 45,
-    dmg: 20,
-    range: 9,
-    speed: 0.18,
-    base: 'barracks',
-    desc: 'Frappe de loin et retourne le sol.',
-  },
-  air: {
-    name: 'Escadrille',
-    cost: 4200,
-    upkeep: 62,
-    hp: 70,
-    dmg: 46,
-    range: 1.5,
-    speed: 1.7,
-    base: 'airbase',
-    desc: 'Bombarde n’importe où, craint la défense aérienne.',
-  },
-  ship: {
-    name: 'Frégate',
-    cost: 5200,
-    upkeep: 70,
-    hp: 170,
-    dmg: 18,
-    range: 8,
-    speed: 0.36,
-    base: 'navy',
-    desc: 'Bombarde les rives.',
-  },
-  sub: {
-    name: 'Sous-marin',
-    cost: 6000,
-    upkeep: 74,
-    hp: 90,
-    dmg: 42,
-    range: 5,
-    speed: 0.3,
-    base: 'navy',
-    desc: 'Invisible, redoutable contre les navires.',
-  },
-};
-export const BASE_CAP = { barracks: 8, airbase: 5, navy: 5 } as const;
-export const GOALS = {
-  land: ['Conquérir des terres', 'Le terrain occupé vous reste après la victoire.'],
-  tribute: ['Exiger un tribut', 'Le vaincu verse un tiers de sa caisse.'],
-  regime: ['Renverser le maire', 'Le maire vaincu est destitué.'],
-} as const;
-export type Goal = keyof typeof GOALS;
-export const STANCES = {
-  guard: 'Défendre la ville',
-  attack: 'Marcher sur l’ennemi',
-  rally: 'Tenir le point de ralliement',
-} as const;
-export type Stance = keyof typeof STANCES;
-
 // --- Life of a former mayor ---
 /** Minimum local roots to run for office, and to launch a petition. */
 export const ANCHOR_RUN = 25,
@@ -961,8 +972,13 @@ export const GRANTS: Partial<Record<BType, number>> = {
   gasworks: 0.6,
   sewer: 0.6,
   station: 0.7,
+  spaceport: 0.3,
   hydro: 0.4,
   intl: 0.35,
 };
+/** Works that may stand far from any street, at the end of a line or of a pipe. */
+export const REMOTE = new Set<BType>(['wind', 'solar', 'water', 'hydro', 'nest', 'turret', 'pulse', 'sam', 'radar']);
+/** Steepest ground a site can be levelled on, in steps of height: big works start with big earthworks. */
+export const slopeMax = (size: number) => (size > 4 ? 6 : size > 2 ? 4 : 2);
 /** Price of a building for a city that already owns `owned` of them. */
 export const priceOf = (t: BType, owned: number) => Math.round(BUILDINGS[t].cost * (owned ? 1 : 1 - (GRANTS[t] ?? 0)));

@@ -1,0 +1,143 @@
+/**
+ * Help for the eye while building: where a plot fits, what is in the way, what it will reach. These are hints, computed
+ * from what the client already knows. The server alone decides, with the same words.
+ */
+import {
+  type BType,
+  BUILDINGS,
+  type BuildingDTO,
+  cx,
+  cy,
+  idx,
+  inMap,
+  MAP,
+  NETS,
+  REMOTE,
+  slopeMax,
+  WATER,
+} from '@mandat/shared';
+import { isGod, S } from '../state.ts';
+
+const N = MAP * MAP;
+export interface Verdict {
+  /** '' when the plot fits. */
+  why: string;
+  bad: Set<number>;
+}
+export const plot = (x: number, y: number, n: number) => {
+  const l: number[] = [];
+  for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) if (inMap(x + a, y + b)) l.push(idx(x + a, y + b));
+  return l;
+};
+/** Cells all around a plot, without the corners. */
+function* rim(x: number, y: number, n: number) {
+  for (let k = 0; k < n; k++)
+    for (const [a, b] of [
+      [x + k, y - 1],
+      [x + k, y + n],
+      [x - 1, y + k],
+      [x + n, y + k],
+    ])
+      if (inMap(a, b)) yield idx(a, b);
+}
+const busy = (i: number) => S.at[i] || S.road[i] || S.rail[i] || S.wall[i];
+/** Can this building stand here, and if not, why? */
+export function verdict(t: BType, x: number, y: number): Verdict {
+  const d = BUILDINGS[t],
+    n = d.size,
+    god = isGod(),
+    me = (S.me?.city ?? -1) + 1,
+    l = plot(x, y, n),
+    bad = new Set<number>(),
+    say = (why: string): Verdict => ({ why, bad });
+  if (l.length < n * n) return say('Hors de la carte');
+  const mark = (f: (i: number) => unknown) => {
+    for (const i of l) if (f(i)) bad.add(i);
+    return bad.size > 0;
+  };
+  if (mark((i) => S.owner[i] !== me && !(god && !S.owner[i]))) return say('Hors de votre territoire');
+  if (mark((i) => S.h[i] < WATER)) return say('Impossible sur l’eau');
+  if (mark(busy)) return say('Emplacement occupé');
+  let lo = 99,
+    hi = 0;
+  for (const i of l) {
+    lo = Math.min(lo, S.h[i]);
+    hi = Math.max(hi, S.h[i]);
+  }
+  if (hi - lo > slopeMax(n)) return say('Terrain trop pentu : aplanissez-le');
+  if (d.minH && hi < d.minH) return say('Il faut une colline à creuser');
+  let road = false,
+    line = false,
+    shore = false;
+  for (const i of rim(x, y, n)) {
+    if (S.road[i]) road = true;
+    if (S.net[i] & (d.water > 0 ? NETS.water.bit : NETS.power.bit)) line = true;
+    if (S.h[i] < WATER) shore = true;
+  }
+  if (d.shore && !shore) return say('Doit toucher l’eau');
+  if (!road && !god) {
+    if (!REMOTE.has(t)) return say('Doit toucher une route');
+    if (!line) return say(`Doit toucher une route ou une ${d.water > 0 ? 'canalisation' : 'ligne électrique'}`);
+  }
+  if (t === 'lumber') {
+    let trees = 0;
+    for (let b = -9; b <= 9 + n; b++)
+      for (let a = -9; a <= 9 + n; a++) if (inMap(x + a, y + b) && S.tree[idx(x + a, y + b)] > 1) trees++;
+    if (trees < 12) return say('Il faut une vraie forêt à moins de 9 cases');
+  }
+  return say('');
+}
+/** Every cell covered by at least one good plot: 2. Free land where the plot does not fit: 1. */
+export function spots(t: BType): Uint8Array {
+  const n = BUILDINGS[t].size,
+    out = new Uint8Array(N),
+    me = (S.me?.city ?? -1) + 1,
+    god = isGod();
+  for (let i = 0; i < N; i++)
+    if ((S.owner[i] === me || (god && !S.owner[i])) && !busy(i) && S.h[i] >= WATER) out[i] = 1;
+  const good: number[] = [];
+  for (let i = 0; i < N; i++) {
+    if (!out[i] || (n > 1 && !out[i + n - 1]) || i % MAP > MAP - n || i >= N - (n - 1) * MAP) continue;
+    if (!verdict(t, cx(i), cy(i)).why) good.push(i);
+  }
+  for (const i of good) for (const j of plot(cx(i), cy(i), n)) out[j] = 2;
+  return out;
+}
+/** Land worth zoning: 2 next to a street, 1 a bit too far for a door to open on it. */
+export function served(): Uint8Array {
+  const out = new Uint8Array(N),
+    me = (S.me?.city ?? -1) + 1;
+  for (let i = 0; i < N; i++) {
+    if (S.owner[i] !== me || busy(i) || S.h[i] < WATER) continue;
+    out[i] = 1;
+    for (const j of rim(cx(i), cy(i), 1)) if (S.road[j]) out[i] = 2;
+  }
+  return out;
+}
+/** Top-left corner of a plot whose middle is under the pointer, pulled towards the nearest place where it fits. */
+export function anchor(t: BType, at: number, snap = 2): number {
+  const n = BUILDINGS[t].size,
+    fit = (v: number) => Math.min(MAP - n, Math.max(0, v)),
+    x = fit(cx(at) - ((n - 1) >> 1)),
+    y = fit(cy(at) - ((n - 1) >> 1));
+  if (!verdict(t, x, y).why) return idx(x, y);
+  let best = idx(x, y),
+    bd = 99;
+  for (let b = -snap; b <= snap; b++)
+    for (let a = -snap; a <= snap; a++) {
+      const d = Math.hypot(a, b);
+      if (d >= bd || !inMap(x + a, y + b) || verdict(t, x + a, y + b).why) continue;
+      bd = d;
+      best = idx(x + a, y + b);
+    }
+  return best;
+}
+/** What a service will reach: buildings standing within its radius. */
+export function within(t: BType, at: number): BuildingDTO[] {
+  const d = BUILDINGS[t],
+    R = d.radius ?? 0;
+  if (!R) return [];
+  const X = cx(at) + d.size / 2,
+    Y = cy(at) + d.size / 2;
+  return [...S.buildings.values()].filter((b) => Math.hypot(b.x + b.n / 2 - X, b.y + b.n / 2 - Y) <= R);
+}

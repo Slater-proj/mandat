@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { POLICIES, PROMISES, SCHOOLS, STANCES, TECHS } from '@mandat/shared';
+import { BUILDINGS, POLICIES, PROMISES, SCHOOLS, STANCES, TECHS } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { questAct } from '../src/sim/quest.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
@@ -85,6 +85,23 @@ describe('migration des sauvegardes', () => {
     expect(questAct(w, p, { k: 'quest', id: 'story' }).ok).toBe(true);
     run(w, 3);
     expect(p.feats).toContain('village');
+    const again = deserialize(serialize(w));
+    expect(serialize(again)).toBe(serialize(w));
+  });
+  it('une partie 0.7 garde ses parcelles d’origine et reçoit un régime et un état-major', () => {
+    const w = load(7);
+    // What stands keeps its plot: a hospital of 0.7 does not push its neighbours away.
+    for (const b of w.buildings.values())
+      for (const i of w.footprint(b.x, b.y, b.n)) expect(w.at[i], b.type).toBe(b.id);
+    expect([...w.buildings.values()].some((b) => b.n < BUILDINGS[b.type].size)).toBe(true);
+    for (const c of w.cities) {
+      expect(c.queue).toEqual([]);
+      expect(c.rule).toBeGreaterThanOrEqual(0);
+      for (const q of c.projects) expect(q.n).toBeGreaterThan(0);
+    }
+    const n = w.agents.size;
+    run(w, 4);
+    expect(w.agents.size).toBeGreaterThan(n * 0.9);
     const again = deserialize(serialize(w));
     expect(serialize(again)).toBe(serialize(w));
   });

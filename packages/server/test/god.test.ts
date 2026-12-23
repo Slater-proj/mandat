@@ -12,8 +12,12 @@ describe('mode dieu', () => {
     c.money = 0;
     let at = -1;
     for (let i = 0; i < w.owner.length && at < 0; i++) {
-      const f = w.footprint(cx(i), cy(i), 2);
-      if (cx(i) < 158 && cy(i) < 158 && f.every((j) => !w.owner[j] && !w.at[j] && !w.road[j] && w.height[j] === 5))
+      const f = w.footprint(cx(i), cy(i), 4);
+      if (
+        cx(i) < 156 &&
+        cy(i) < 156 &&
+        f.every((j) => !w.owner[j] && !w.at[j] && !w.road[j] && w.height[j] >= 5 && w.height[j] <= 6)
+      )
         at = i;
     }
     const r = godApply(w, c, { k: 'build', type: 'stadium', x: cx(at), y: cy(at) });

@@ -49,6 +49,8 @@ export const uni = {
   noise: { value: noiseTex() as T.Texture },
   night: { value: 0 },
   time: { value: 0 },
+  /** Direction of the wind (x, z) and its strength, 0 to 1. */
+  gust: { value: new T.Vector3(1, 0, 0.2) },
   awake: { value: 0.6 },
   turf: { value: new T.Color() },
   turfK: { value: 0.6 },
@@ -470,22 +472,6 @@ export function rock() {
     g.scale(1.2, 0.75, 1);
     g.rotateY(s);
     g.translate(x, r * 0.35, z);
-    k.add(g, '#ffffff');
-  }
-  return k.build();
-}
-/** Reeds and tall grass: thin crossed blades. */
-export function reed() {
-  const k = new Kit(19);
-  for (let i = 0; i < 7; i++) {
-    const a = i * 2.4,
-      r = 0.02 + (i % 3) * 0.022,
-      h = 0.12 + ((i * 5) % 4) * 0.025,
-      g = new T.ConeGeometry(0.0075, h, 3, 1, true);
-    g.translate(0, h / 2, 0);
-    g.rotateX(0.16);
-    g.rotateY(a);
-    g.translate(Math.sin(a) * r, 0, Math.cos(a) * r);
     k.add(g, '#ffffff');
   }
   return k.build();

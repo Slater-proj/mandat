@@ -1,5 +1,7 @@
 /** The long run: research, city memory, and what mayors learn from their own projects. */
-import { type BType, BUILDINGS, DAYS_PER_YEAR, FUNDS, TECHS, TICKS_PER_DAY } from '@mandat/shared';
+
+import { type BType, BUILDINGS, DAYS_PER_YEAR, FUNDS, regimeAt, TECHS, TICKS_PER_DAY } from '@mandat/shared';
+import { flown } from './orbit.ts';
 import { clamp } from './rng.ts';
 import { partners } from './treaties.ts';
 import { modeOf } from './works.ts';
@@ -16,7 +18,14 @@ export function progressDaily(w: World, c: City) {
       for (const id of b.work)
         t.rate += (0.8 + (w.agents.get(id)?.edu ?? 0) * 0.3) * (modeOf(b).effect ?? 1) * FUNDS[b.fund].effect;
   t.rate =
-    Math.round(t.rate * (c.school === 'science' ? 1.25 : 1) * (1 + partners(w, c.id, 'science') * 0.15) * 10) / 10;
+    Math.round(
+      t.rate *
+        regimeAt(c.rule).science *
+        (c.school === 'science' ? 1.25 : 1) *
+        (1 + partners(w, c.id, 'science') * 0.15) *
+        (flown(c, 'station') ? 1.35 : 1) *
+        10,
+    ) / 10;
   t.pts += t.rate;
   if (!TECHS[t.cur] || knows(c, t.cur))
     t.cur =
@@ -55,13 +64,20 @@ function learnFromWorks(w: World, c: City) {
   if (!t || w.day - t.day < 8) return;
   const others = w.cities.filter((o) => o.founded && o.id !== c.id && o.pop > 20),
     drift = others.length ? others.reduce((s, o) => s + happy(o), 0) / others.length - t.ref : 0;
-  // The general regional trend is removed, to judge the project alone.
-  const effect = clamp((happy(c) - t.v - drift) / 5, -1, 1);
-  c.lessons[t.t] = Math.round(clamp((c.lessons[t.t] ?? 1) + effect * 0.12, 0.6, 1.6) * 100) / 100;
+  // The general regional trend is removed, to judge the project alone. Repealing a law teaches the opposite lesson.
+  const gone = t.t.startsWith('-'),
+    key = gone ? t.t.slice(1) : t.t,
+    effect = clamp((happy(c) - t.v - drift) / 5, -1, 1) * (gone ? -1 : 1),
+    learn = (o: City, rate: number) => {
+      o.lessons[key] = Math.round(clamp((o.lessons[key] ?? 1) + effect * rate, 0.6, 1.6) * 100) / 100;
+    };
+  learn(c, 0.12);
   c.trial = null;
+  // News travels: friendly town halls learn a little from an experiment they did not have to pay for.
+  if (Math.abs(effect) > 0.3)
+    for (const o of others) if (o.relations[c.id] > 50) learn(o, (0.05 * (o.relations[c.id] - 50)) / 50);
 }
-export function watch(w: World, c: City, t: BType) {
-  if (c.trial || c.pop < 60 || !['services', 'leisure', 'order'].includes(BUILDINGS[t].cat)) return;
+const start = (w: World, c: City, t: string) => {
   const others = w.cities.filter((o) => o.founded && o.id !== c.id && o.pop > 20);
   c.trial = {
     t,
@@ -69,4 +85,12 @@ export function watch(w: World, c: City, t: BType) {
     v: happy(c),
     ref: others.length ? others.reduce((s, o) => s + happy(o), 0) / others.length : happy(c),
   };
+};
+/** Same method for ordinances: adopted or repealed, their effect on daily life is measured. */
+export function watchLaw(w: World, c: City, id: string, on: boolean) {
+  if (!c.trial && c.pop >= 60) start(w, c, `${on ? '' : '-'}p:${id}`);
+}
+export function watch(w: World, c: City, t: BType) {
+  if (c.trial || c.pop < 60 || !['services', 'leisure', 'order'].includes(BUILDINGS[t].cat)) return;
+  start(w, c, t);
 }

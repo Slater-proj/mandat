@@ -12,6 +12,11 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 
 ![La région en hiver](docs/images/hiver.jpg)
 
+- **Du hameau à la mégalopole** : sept âges à gravir, à tenir, ou à laisser vivre. La région traverse des époques, des villes tombent, d'autres renaissent.
+- **Une course aux étoiles** : fusée à deux étages, booster rattrapé au vol par sa tour, vaisseau qui se pose debout.
+- **Une armée à commander** en temps réel : bases, chaînes de production, onze unités qui se contrent, défenses, généraux qui apprennent. Jusqu'à l'arme atomique et ses conséquences.
+- **Le régime que vous méritez** : lois, police et armée mènent de la démocratie libérale à la dictature, avec dissidence, révolutions et putschs.
+- **Un jumeau numérique** : avant une loi ou un impôt, le serveur l'essaie sur des copies de votre ville et montre ce qui change.
 - **Une histoire** en sept chapitres, « Les cendres de Vauclair ». Ses personnages sont de vrais habitants de votre ville, vos choix restent, et il y a quatre fins.
 - **Des défis et des ambitions** : redresser une ville ruinée, chasser la mafia, partir de rien. Médailles à la clé, et des ambitions qui débloquent huit monuments.
 - **Des habitants qui apprennent** : un petit réseau de neurones par ville, entraîné sur le jeu, continue d'apprendre en jouant.
@@ -30,7 +35,7 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 - **De vrais transports** : bus, trains, passages à niveau, autoroutes, cargos, ferries et avions, avec horaires, recettes et voyageurs.
 - **Une vraie économie** : loyers, prix du terrain, classes sociales, matières premières, déchets, accords commerciaux entre villes.
 - **Un bureau de maire** : dossiers à trancher, enveloppes à refuser (ou pas), projets financés dans la durée.
-- **Des guerres, mais rares** : blindés, aviation, sous-marins, abris. L'intensité se règle, jusqu'à la paix éternelle.
+- **Des guerres, mais rares** : l'intensité se règle, jusqu'à la paix éternelle.
 - **Une vie après la défaite** : un métier, une ville où s'implanter, un accéléré jusqu'à la prochaine campagne.
 
 ![Une scène de l'histoire](docs/images/histoire.jpg)
@@ -60,6 +65,9 @@ La fenêtre noire est le serveur : on y tape les commandes (`help`), et la ferme
 **Sur un serveur (Docker)**
 
 ```sh
+# Sans récupérer le code :
+docker run -d --name mandat --restart unless-stopped -p 8080:8080 -v mandat_monde:/data ghcr.io/slater-proj/mandat:latest
+# Avec le code :
 ./serveur.sh start        # ou : docker compose up -d --build
 ```
 Un cœur et 1 à 2 Go de mémoire suffisent, sans carte graphique : c'est l'appareil de chaque joueur qui dessine ([détails](docs/EXPLOITATION.md#quelle-machine-)).

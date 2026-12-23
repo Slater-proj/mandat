@@ -1,0 +1,361 @@
+/** Undergrowth: bushes, brambles, tall grass, ferns, reeds, heather, flowers, rocks and fallen trunks, for every season. */
+import * as T from 'three';
+import { rock } from './look.ts';
+import { Kit } from './models.ts';
+
+/** Kinds of small plants, in the order of `HERBS`. */
+export const SHRUB = 0,
+  HAZEL = 1,
+  BRAMBLE = 2,
+  ROCK = 3,
+  GRASS = 4,
+  FERN = 5,
+  CATTAIL = 6,
+  BLOOM = 7,
+  HEATHER = 8,
+  LOG = 9;
+interface Herb {
+  make: () => T.BufferGeometry;
+  /** Colours for winter, spring, summer, autumn. An empty season: the plant is gone. */
+  tint: string[][];
+  size: number;
+  shadow: boolean;
+  /** Beyond this zoom nobody can see it. */
+  far: number;
+}
+/** Marks the last parts as supple: `win.y` is how much the wind bends them (see `lit` in view.ts). */
+function supple(k: Kit, from: number, bend: number) {
+  for (let i = from; i < k.w.length; i += 3) k.w[i + 1] = bend;
+}
+/** One curved blade with light falling on it as on the ground, seen from both sides. */
+function blade(k: Kit, a: number, x: number, z: number, h: number, lean: number, w: number, c: string) {
+  const s = Math.sin(a),
+    o = Math.cos(a),
+    X = o * w,
+    Z = -s * w,
+    at = (u: number, side: number) => [
+      x + s * lean * u * u + X * side * (1 - u),
+      h * u,
+      z + o * lean * u * u + Z * side * (1 - u),
+    ],
+    q = [
+      [at(0, -1), at(0, 1), at(0.55, 1)],
+      [at(0, -1), at(0.55, 1), at(0.55, -1)],
+      [at(0.55, -1), at(0.55, 1), at(1, 0)],
+    ];
+  const p: number[] = [];
+  for (const [i, j, l] of q) p.push(...i, ...j, ...l, ...i, ...l, ...j);
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.BufferAttribute(new Float32Array(p), 3));
+  const n = k.n.length;
+  k.add(g, c);
+  for (let i = n; i < k.n.length; i += 3) {
+    k.n[i] = s * 0.25;
+    k.n[i + 1] = 0.95;
+    k.n[i + 2] = o * 0.25;
+  }
+}
+function leafBall(k: Kit, x: number, y: number, z: number, r: number, flat = 0.8, c = '#ffffff', fine = 0) {
+  const g = new T.IcosahedronGeometry(fine ? r : r * 1.12, fine),
+    p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const X = p.getX(i),
+      Y = p.getY(i),
+      Z = p.getZ(i),
+      e = 0.84 + 0.3 * Math.abs(Math.sin(X * 47 + Y * 31 + Z * 59 + x * 90));
+    p.setXYZ(i, X * e, Y * e * flat, Z * e);
+  }
+  g.translate(x, y, z);
+  k.add(g, c);
+}
+const make = (bend: number, draw: (k: Kit) => void) => () => {
+  const k = new Kit(7);
+  draw(k);
+  supple(k, 0, bend);
+  return k.build();
+};
+export const HERBS: Herb[] = [
+  {
+    make: make(0.35, (k) => {
+      leafBall(k, 0, 0.09, 0, 0.13, 0.8, '#ffffff', 1);
+      leafBall(k, 0.12, 0.06, 0.05, 0.09);
+      leafBall(k, -0.09, 0.055, 0.08, 0.085, 0.8, '#e4ead8');
+      leafBall(k, 0.03, 0.05, -0.12, 0.08, 0.8, '#eef0e2');
+    }),
+    tint: [
+      ['#7d7460', '#8a8069', '#5e6b4a'],
+      ['#7fa64f', '#93b45e', '#86ab55'],
+      ['#5f8a40', '#6d9447', '#7da052'],
+      ['#a98a45', '#9c6a3a', '#8d8a48', '#b2552f'],
+    ],
+    size: 1,
+    shadow: true,
+    far: 34,
+  },
+  {
+    // Hazel: a fan of stems under a loose crown.
+    make: make(0.5, (k) => {
+      for (let i = 0; i < 7; i++) {
+        const a = i * 0.9,
+          l = 0.05 + (i % 3) * 0.035,
+          g = new T.CylinderGeometry(0.006, 0.01, 0.26, 4);
+        g.rotateX(0.28);
+        g.rotateY(a);
+        g.translate(Math.sin(a) * l, 0.12, Math.cos(a) * l);
+        k.add(g, '#7a6248');
+        leafBall(
+          k,
+          Math.sin(a) * (l + 0.06),
+          0.25 + (i % 2) * 0.05,
+          Math.cos(a) * (l + 0.06),
+          0.075,
+          0.85,
+          i % 2 ? '#ffffff' : '#e8edda',
+        );
+      }
+    }),
+    tint: [
+      ['#8d7f69', '#7b6f5d'],
+      ['#a4c866', '#8fba58'],
+      ['#6f9a48', '#7ea653'],
+      ['#cda33c', '#b98a35'],
+    ],
+    size: 1.05,
+    shadow: true,
+    far: 34,
+  },
+  {
+    // Bramble and dog rose: low arches dotted with flowers, then berries.
+    make: make(0.3, (k) => {
+      for (let i = 0; i < 5; i++) leafBall(k, Math.sin(i * 1.3) * 0.13, 0.05, Math.cos(i * 1.3) * 0.13, 0.085, 0.62);
+      for (let i = 0; i < 11; i++) {
+        const a = i * 2.4,
+          r = 0.05 + (i % 4) * 0.04;
+        k.box(
+          Math.sin(a) * r,
+          0.095 - r * 0.12,
+          Math.cos(a) * r,
+          0.022,
+          0.016,
+          0.022,
+          i % 3 ? '#f0b7c6' : '#a8324a',
+          0,
+          a,
+        );
+      }
+    }),
+    tint: [
+      ['#7b6a5c', '#6e6353'],
+      ['#86a552', '#7a9c4a'],
+      ['#587f3c', '#678c45'],
+      ['#9a5a34', '#8a6a3a'],
+    ],
+    size: 1.1,
+    shadow: true,
+    far: 30,
+  },
+  { make: rock, tint: [['#a39d90', '#8f8a7e', '#b5afa2'], [], [], []], size: 0.95, shadow: true, far: 40 },
+  {
+    // Tall grass: a tuft of long blades, a few carrying seeds.
+    make: make(1, (k) => {
+      for (let i = 0; i < 15; i++) {
+        const a = i * 2.4,
+          r = 0.02 + (i % 5) * 0.034,
+          h = 0.15 + ((i * 7) % 5) * 0.028;
+        blade(k, a, Math.sin(a) * r, Math.cos(a) * r, h, 0.05 + (i % 4) * 0.022, 0.017, i % 3 ? '#ffffff' : '#dfe3c4');
+      }
+      for (let i = 0; i < 3; i++) blade(k, i * 2.1, 0, 0, 0.31, 0.06, 0.007, '#e8d9a4');
+    }),
+    tint: [
+      ['#b3a374', '#a39468'],
+      ['#8bb552', '#9bc062'],
+      ['#86a04a', '#7c9a45', '#97a550', '#a9a656'],
+      ['#c3a254', '#b08f4a'],
+    ],
+    size: 1,
+    shadow: false,
+    far: 24,
+  },
+  {
+    make: make(0.7, (k) => {
+      for (let i = 0; i < 8; i++) {
+        const a = i * 0.785;
+        blade(k, a, 0, 0, 0.13 + (i % 2) * 0.04, 0.16, 0.034, i % 2 ? '#ffffff' : '#d6e3c2');
+        blade(k, a + 0.4, 0, 0, 0.09, 0.1, 0.024, '#eaf0da');
+      }
+    }),
+    tint: [[], ['#7fb04a', '#6fa343'], ['#4f8238', '#5c8f3f'], ['#a8772f', '#8e6a2e']],
+    size: 1,
+    shadow: false,
+    far: 24,
+  },
+  {
+    // Reeds and bulrushes standing at the edge of the water.
+    make: make(0.75, (k) => {
+      for (let i = 0; i < 10; i++) {
+        const a = i * 2.4,
+          r = 0.02 + (i % 4) * 0.028;
+        blade(k, a, Math.sin(a) * r, Math.cos(a) * r, 0.27 + ((i * 3) % 4) * 0.035, 0.045, 0.011, '#ffffff');
+      }
+      for (let i = 0; i < 4; i++) {
+        const x = Math.sin(i * 1.7) * 0.05,
+          z = Math.cos(i * 1.7) * 0.05,
+          h = 0.27 + (i % 2) * 0.06;
+        k.cyl(x, 0, z, 0.004, 0.003, h, '#c9d3a0', 3).cyl(x, h, z, 0.012, 0.012, 0.055, '#6a4427', 5);
+      }
+    }),
+    tint: [
+      ['#b9a877', '#a89868'],
+      ['#86ad4f', '#7aa24a'],
+      ['#6f9a45', '#7da552'],
+      ['#c4a558', '#b08f4a'],
+    ],
+    size: 1.15,
+    shadow: false,
+    far: 28,
+  },
+  {
+    // Meadow flowers: the instance colours the petals, stems stay green.
+    make: make(0.9, (k) => {
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.4,
+          r = 0.025 + (i % 5) * 0.028,
+          x = Math.sin(a) * r,
+          z = Math.cos(a) * r,
+          h = 0.09 + ((i * 5) % 4) * 0.022;
+        blade(k, a, x, z, h, 0.02, 0.006, '#7da24c');
+        const g = new T.ConeGeometry(0.021, 0.016, 5);
+        g.rotateX(Math.PI);
+        g.translate(x + Math.sin(a) * 0.02, h + 0.006, z + Math.cos(a) * 0.02);
+        k.add(g, '#ffffff');
+      }
+    }),
+    tint: [[], ['#f2c84b', '#f4efe2', '#e8a5b8', '#a78ad8'], ['#d9463a', '#f4efe2', '#9a7fd0', '#e6d14f'], []],
+    size: 1,
+    shadow: false,
+    far: 22,
+  },
+  {
+    make: make(0.4, (k) => {
+      for (let i = 0; i < 6; i++)
+        leafBall(
+          k,
+          Math.sin(i * 1.05) * 0.1,
+          0.035,
+          Math.cos(i * 1.05) * 0.1,
+          0.06,
+          0.7,
+          i % 2 ? '#ffffff' : '#c9d2b0',
+        );
+      leafBall(k, 0, 0.05, 0, 0.07, 0.8);
+    }),
+    tint: [
+      ['#6f5f58', '#7c6a5c'],
+      ['#8aa458', '#a5a066'],
+      ['#a98bab', '#97799c', '#b79db4'],
+      ['#8c5a62', '#94704e'],
+    ],
+    size: 1,
+    shadow: true,
+    far: 30,
+  },
+  {
+    // A trunk brought down by some old storm, moss on its back.
+    make: make(0, (k) => {
+      const g = new T.CylinderGeometry(0.035, 0.05, 0.42, 7);
+      g.rotateZ(Math.PI / 2);
+      g.translate(0, 0.04, 0);
+      k.add(g, '#ffffff')
+        .box(0.02, 0.074, 0, 0.2, 0.014, 0.05, '#7d9a4e')
+        .cyl(-0.06, 0.05, 0.02, 0.012, 0.008, 0.09, '#d8c8b0', 5);
+      k.cyl(0.1, 0.03, 0.055, 0.006, 0.006, 0.03, '#efe6d2', 5).cyl(
+        0.1,
+        0.058,
+        0.055,
+        0.02,
+        0.006,
+        0.012,
+        '#c8663a',
+        6,
+      );
+    }),
+    tint: [['#8a7258', '#776049', '#94836a'], [], [], []],
+    size: 1,
+    shadow: true,
+    far: 26,
+  },
+];
+/** Colours of one plant this season, or null when there is nothing to see. */
+export const herbTint = (k: number, season: number): string[] | null => {
+  const t = HERBS[k].tint;
+  if (k === ROCK || k === LOG) return t[0];
+  return t[season]?.length ? t[season] : null;
+};
+/** Smooth value noise over the map: grass and brambles grow in patches, never one by one. */
+export function patch(x: number, y: number, size: number, seed: number) {
+  const h = (a: number, b: number) => {
+      const s = Math.sin(a * 127.1 + b * 311.7 + seed * 74.7) * 43758.5453;
+      return s - Math.floor(s);
+    },
+    X = Math.floor(x / size),
+    Y = Math.floor(y / size),
+    u = x / size - X,
+    v = y / size - Y,
+    a = u * u * (3 - 2 * u),
+    b = v * v * (3 - 2 * v);
+  return (h(X, Y) * (1 - a) + h(X + 1, Y) * a) * (1 - b) + (h(X, Y + 1) * (1 - a) + h(X + 1, Y + 1) * a) * b;
+}
+interface Spot {
+  height: number;
+  trees: number;
+  /** Woods next door: their edge is where bushes thrive. */
+  edge: boolean;
+  shore: boolean;
+  meadow: boolean;
+  burnt: boolean;
+  /** Belongs to a town: kept shorter. */
+  town: boolean;
+}
+/** What grows on one cell: kinds, one entry per plant. `r` draws numbers for this cell. */
+export function undergrowth(x: number, y: number, s: Spot, r: () => number): number[] {
+  const out: number[] = [],
+    add = (k: number, n: number) => {
+      for (let i = 0; i < n; i++) out.push(k);
+    };
+  if (s.burnt) {
+    if (r() < 0.12) add(LOG, 1);
+    return out;
+  }
+  if (s.shore) {
+    if (r() < 0.62) add(CATTAIL, 2 + ((r() * 3) | 0));
+    if (r() < 0.3) add(GRASS, 2);
+    return out;
+  }
+  if (s.meadow) {
+    add(BLOOM, 4);
+    add(GRASS, 1);
+    return out;
+  }
+  if (s.height > 8) {
+    if (r() < 0.24) add(ROCK, 1 + ((r() * 2) | 0));
+    if (s.height < 12 && patch(x, y, 7, 3) > 0.52 && r() < 0.6) add(HEATHER, 2);
+    return out;
+  }
+  const lush = patch(x, y, 9, 1),
+    wild = patch(x, y, 6, 2);
+  if (s.trees) {
+    if (r() < 0.34) add(FERN, 1 + ((r() * 3) | 0));
+    if (r() < 0.05) add(LOG, 1);
+    if (r() < 0.1) add(HAZEL, 1);
+    return out;
+  }
+  if (s.edge && r() < 0.42) add(wild > 0.55 ? BRAMBLE : r() < 0.5 ? HAZEL : SHRUB, 1);
+  if (s.town) {
+    if (lush > 0.6 && r() < 0.3) add(GRASS, 1);
+    return out;
+  }
+  if (lush > 0.52) add(GRASS, lush > 0.62 ? 5 : 2 + ((r() * 2) | 0));
+  if (wild > 0.68 && r() < 0.5) add(r() < 0.5 ? BRAMBLE : SHRUB, 1);
+  else if (r() < 0.035) add(r() < 0.6 ? SHRUB : ROCK, 1);
+  return out;
+}

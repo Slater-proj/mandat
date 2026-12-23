@@ -1,6 +1,8 @@
 /** Connects the simulation to real time, connected players and disk. */
+
 import { scrypt as _s, randomBytes, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
+import type { Command } from '@mandat/shared';
 import {
   ClientMsg,
   OPTIONS,
@@ -14,12 +16,24 @@ import {
 import type { WebSocket } from 'ws';
 import { demoDTO, ecoDTO } from './census.ts';
 import { CONFIG } from './config.ts';
-import { agentDTO, buildingDTO, buildingInfo, cityDTO, layer, meDTO, people, warsDTO, wildDTO } from './dto.ts';
+import {
+  agentDTO,
+  buildingDTO,
+  buildingInfo,
+  cityDTO,
+  layer,
+  meDTO,
+  people,
+  sagaDTO,
+  warsDTO,
+  wildDTO,
+} from './dto.ts';
 import { Registry } from './registry.ts';
 import { petition } from './sim/actions.ts';
+import { resettle, vacant } from './sim/ages.ts';
 import { apply, type Result, runCandidate, speak } from './sim/commands.ts';
 import { chatReader, speechReader, understand } from './sim/corpus.ts';
-import { createWorld, found, step } from './sim/engine.ts';
+import { createWorld, step } from './sim/engine.ts';
 import { exile } from './sim/exile.ts';
 import { godApply, miracle } from './sim/god.ts';
 import { houseCmd, newHouse } from './sim/house.ts';
@@ -29,6 +43,8 @@ import { refreshLines } from './sim/transport.ts';
 import { type City, encodeLayer, type Player, playerV2, playerV3, unitDTO, type World } from './sim/world.ts';
 import * as store from './store.ts';
 import { talk } from './talk.ts';
+import { twin } from './twin.ts';
+import { Tickets } from './web.ts';
 
 const scrypt = promisify(_s) as (p: string, s: string, n: number) => Promise<Buffer>;
 export const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 19), ...a);
@@ -333,6 +349,7 @@ export class Game {
           w.burn[i],
           w.rail[i],
           w.net[i],
+          w.fallout[i],
         );
       this.all({
         t: 'map',
@@ -371,6 +388,7 @@ export class Game {
       treaties: w.treaties.filter((t) => t.wait < 0 || t.a === p.city || t.b === p.city),
       weather: w.weather,
       wars: warsDTO(w),
+      saga: sagaDTO(w),
     });
   }
   resync() {
@@ -378,6 +396,37 @@ export class Game {
   }
   say(text: string) {
     this.all({ t: 'say', text });
+  }
+
+  /** Passes for the world file, given to administrators only. */
+  tickets = new Tickets();
+  /** An administrator brings another world: the present one is backed up first. */
+  async replace(buf: Buffer): Promise<string> {
+    if (this.busy) throw new Error('le monde avance, réessayez dans un instant');
+    const { world, name } = await store.accept(buf);
+    if (!world.players.some((p) => p.admin)) throw new Error('aucun administrateur dans ce monde');
+    await store.backup(this.world);
+    this.world = world;
+    await store.save(world);
+    log(`Monde remplacé par ${name}`);
+    // Accounts live in the world: everybody signs in again.
+    for (const c of [...this.clients]) c.ws.close(4001, 'Nouveau monde');
+    return `Monde du jour ${world.day} en place. L’ancien est dans les sauvegardes.`;
+  }
+  /** One twin at a time: the real world comes first. */
+  private twinOf: Client | null = null;
+  private async think(c: Client, p: Player, cmd: Command) {
+    const city = this.world.cities[p.city],
+      answer = (msg: string) => this.send(c, { t: 'twin', r: { ok: false, msg, gaps: [] } });
+    if (!city || p.mode !== 'mayor') return answer('Réservé aux maires');
+    if (this.busy || this.lapse) return answer('Le monde avance, un instant…');
+    if (this.twinOf) return answer('Une autre simulation est en cours, réessayez dans un instant');
+    this.twinOf = c;
+    try {
+      this.send(c, { t: 'twin', r: await twin(this.world, city.id, cmd, () => this.clients.has(c) && !this.stopping) });
+    } finally {
+      this.twinOf = null;
+    }
   }
 
   connect(ws: WebSocket, ip: string) {
@@ -514,6 +563,15 @@ export class Game {
         this.all({ t: 'options', options: w.opts });
         break;
       }
+      case 'twin':
+        await this.think(c, p, m.cmd);
+        break;
+      case 'ticket':
+        if (p.admin) {
+          this.house.audit(p.name, 'accès au fichier du monde');
+          this.send(c, { t: 'ticket', key: this.tickets.give() });
+        } else this.send(c, { t: 'error', msg: 'Réservé aux administrateurs' });
+        break;
       case 'admin':
         if (!p.admin || !this.console) {
           this.send(c, { t: 'admin', ok: false, text: 'Réservé aux administrateurs' });
@@ -601,9 +659,9 @@ export class Game {
       const c = w.cities[p.city];
       exile(w, p, { k: 'exile', id: 'resign', city: c.id });
     }
-    const free = w.cities.find((q) => !q.founded);
+    const free = vacant(w);
     if (free && (mode === 'mayor' || mode === 'god') && p.city < 0) {
-      found(w, free, cityName || 'Nouvelle-Aube', p.id);
+      resettle(w, free, cityName || 'Nouvelle-Aube', p.id);
       w.say(free.id, 'politics', `${p.name} fonde ${free.name}`, { big: true });
       p.home = free.id;
       p.anchor[free.id] = 100;
@@ -769,6 +827,7 @@ export class Game {
         wall: encodeLayer(w.wall),
         flora: encodeLayer(w.flora),
         burn: encodeLayer(w.burn),
+        fallout: encodeLayer(w.fallout),
         rail: encodeLayer(w.rail),
         net: encodeLayer(w.net),
       },
@@ -783,6 +842,7 @@ export class Game {
       lines: w.lines,
       weather: w.weather,
       wild: wildDTO(w),
+      saga: sagaDTO(w),
       options: w.opts,
       report,
     });

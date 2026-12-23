@@ -1,6 +1,9 @@
 /** Building library: procedural geometries, one per type, level and variant. */
+import { type BType, BUILDINGS } from '@mandat/shared';
 import * as T from 'three';
+import { estate, hasPlan } from './estates.ts';
 import { moving, place, site } from './places.ts';
+import { troop } from './troops.ts';
 import { motion, wonder } from './wonders.ts';
 import { network, rolling } from './works.ts';
 
@@ -223,8 +226,10 @@ const LAWN = '#8dbb62',
   PAVE = '#cfcdc4';
 const base = (k: Kit, w: number, c: C) => k.box(0, -1.2, 0, w, 1.22, w, c);
 
-export function model(type: string, lv: number, v: number): T.BufferGeometry {
+export function model(type: string, lv: number, v: number, n = BUILDINGS[type as BType]?.size ?? 1): T.BufferGeometry {
   const k = new Kit(v + lv * 11 + type.length * 3);
+  // Plots drawn at full scale since 0.8. Older, smaller ones keep the building they were given.
+  if (n >= (BUILDINGS[type as BType]?.size ?? 1) && estate(k, type, n, v)) return k.build();
   switch (type) {
     case 'hall': {
       base(k, 1.96, '#d9d4c6');
@@ -244,6 +249,33 @@ export function model(type: string, lv: number, v: number): T.BufferGeometry {
         .box(0.17, 1.88, -0.25, 0.06, 0.12, 0.01, '#d8362f');
       for (let i = 0; i < 3; i++) k.box(0, 0.02 + i * 0.04, 0.42 - i * 0.05, 0.7, 0.04, 0.1, '#e4ddcc');
       for (const x of [-0.75, -0.45, 0.45, 0.75]) k.tree(x, 0.72, 1.5, '#5f9f4f');
+      if (v === 2) {
+        // A hard regime: tall banners, loudspeakers, sentry boxes.
+        for (const x of [-0.56, -0.38, 0.38, 0.56])
+          k.box(x, 0.2, 0.162, 0.12, 0.56, 0.008, '#2f4a3a')
+            .box(x, 0.22, 0.168, 0.022, 0.52, 0.004, '#d9a53a')
+            .box(x, 0.7, 0.168, 0.12, 0.02, 0.004, '#d9a53a');
+        for (const x of [-0.92, 0.92])
+          k.cyl(x, 0.02, 0.9, 0.012, 0.01, 0.62, '#4a5156', 5)
+            .box(x, 0.6, 0.9, 0.09, 0.05, 0.05, '#59636a')
+            .box(x * 0.84, 0.02, 0.88, 0.11, 0.22, 0.11, '#39424a')
+            .hip(x * 0.84, 0.24, 0.88, 0.14, 0.06, 0.14, '#2f4a3a', 0.2);
+      } else if (v === 1)
+        // An open city: garlands across the square, a speakers' corner and its public.
+        for (let i = 0; i < 14; i++) {
+          const t = i / 13,
+            y = 0.62 - Math.sin(t * Math.PI) * 0.16;
+          k.box(
+            -0.86 + t * 1.72,
+            y,
+            0.6,
+            0.04,
+            0.05,
+            0.004,
+            ['#d8433b', '#f2c84b', '#2f7d57', '#1f6f8b', '#c96f8c'][i % 5],
+          );
+          if (i === 0 || i === 13) k.cyl(-0.86 + t * 1.72, 0.02, 0.6, 0.012, 0.01, 0.64, '#c9a878', 5);
+        }
       k.cyl(0, 0.02, 0.76, 0.16, 0.16, 0.05, '#cfc7b4', 14).cyl(0, 0.05, 0.76, 0.13, 0.13, 0.025, '#5cb7d6', 14);
       break;
     }
@@ -788,9 +820,13 @@ export function model(type: string, lv: number, v: number): T.BufferGeometry {
       // Unknown types show in pink: easier to notice than an empty plot.
       if (!place(k, type) && !network(k, type) && !wonder(k, type)) base(k, 0.9, '#ff00ff');
   }
-  return k.build();
+  const g = k.build();
+  // The great greenhouse grew with its plot.
+  if (type === 'glasshouse' && n > 2) g.scale(n / 2, 1.3, n / 2);
+  return g;
 }
-export const variants = (t: string) => (t === 'park' ? 2 : 1);
+/** Different drawings of the same building. Only those in use are ever built. */
+export const variants = (t: string) => (t === 'farm' ? 12 : hasPlan(t) ? 6 : t === 'park' ? 2 : 1);
 export function blades() {
   const k = new Kit();
   for (let i = 0; i < 3; i++) {
@@ -895,7 +931,7 @@ export function bus() {
   return k.build();
 }
 /** Passer-by: 1 skin, 2 hair, 3 trousers, 4 clothes, 5 dress, 6 backpack, 7 long hair. The shader picks each look and animates walking. */
-export function walker() {
+export function walker(face = false) {
   const k = new Kit(),
     limb = (x: number, y: number, z: number, r0: number, r1: number, h: number, seg = 5) =>
       k.cyl(x, y, z, r0, r1, h, '#ffffff', seg),
@@ -948,34 +984,42 @@ export function walker() {
   d.translate(0, 0.066, 0);
   k.add(d, '#ffffff');
   k.tag(6).box(0, 0.095, -0.026, 0.034, 0.043, 0.02, '#a24b3a');
+  if (face) {
+    // Seen from close: eyes, brows, nose, mouth, ears, and for some a beard, glasses or a cap.
+    const y = 0.172,
+      z = 0.0175;
+    for (const s of [-1, 1]) {
+      k.tag(8).box(s * 0.0068, y - 0.0018, z - 0.0012, 0.0066, 0.004, 0.002, '#f6f2ea');
+      k.tag(14).box(s * 0.0068, y - 0.0016, z - 0.0006, 0.0031, 0.0036, 0.0022, '#ffffff');
+      k.tag(8).box(s * 0.0068, y - 0.0008, z + 0.0003, 0.0014, 0.0018, 0.0016, '#120d0b');
+      k.tag(2).box(s * 0.0069, y + 0.0042, z - 0.0008, 0.0078, 0.0015, 0.0022, '#ffffff', 0, s * 0.18);
+      k.tag(1).box(s * 0.0174, y - 0.0048, -0.001, 0.0036, 0.0082, 0.0062, '#ffffff');
+      k.tag(11)
+        .box(s * 0.0068, y + 0.0036, z + 0.0016, 0.0112, 0.0012, 0.0012, '#1d222c')
+        .box(s * 0.0068, y - 0.0044, z + 0.0016, 0.0112, 0.0012, 0.0012, '#1d222c')
+        .box(s * 0.0124, y - 0.0044, z + 0.0016, 0.0012, 0.009, 0.0012, '#1d222c')
+        .box(s * 0.0012, y - 0.0044, z + 0.0016, 0.0012, 0.009, 0.0012, '#1d222c')
+        .box(s * 0.0158, y + 0.0022, 0.009, 0.001, 0.0014, 0.019, '#1d222c');
+    }
+    k.tag(9).box(0, y - 0.0078, z + 0.0006, 0.0052, 0.0022, 0.0044, '#ffffff');
+    k.tag(1).box(0, y - 0.0066, z + 0.0008, 0.0036, 0.0084, 0.0036, '#ffffff');
+    k.tag(13).box(0, y - 0.0128, z - 0.0024, 0.0088, 0.0021, 0.0032, '#ffffff');
+    k.tag(10);
+    ball(0.0168, 0, 0.1625, 0.0036, 0.98, 0.74, 0.92, Math.PI);
+    k.tag(12);
+    ball(0.0222, 0, 0.1765, -0.001, 1, 0.92, 1.04, Math.PI / 2);
+    k.box(0, 0.1762, 0.0215, 0.03, 0.0022, 0.02, '#ffffff');
+    // Hands, and a belt.
+    for (const s of [-1, 1]) k.tag(1, s * -0.5, 0.135).box(s * 0.0335, 0.062, 0.001, 0.009, 0.012, 0.011, '#ffffff');
+    k.tag(15).box(0, 0.0785, 0, 0.0445, 0.0055, 0.0305, '#33261d');
+  }
   return k.build();
 }
 /** Units, animals, boats and planes: the front faces +z. */
 export function gear(k: string) {
   const q = new Kit();
-  if (moving(q, k) || rolling(q, k) || motion(q, k)) return q.build();
+  if (troop(q, k) || moving(q, k) || rolling(q, k) || motion(q, k)) return q.build();
   switch (k) {
-    case 'inf':
-      for (const [x, z] of [
-        [-0.09, -0.07],
-        [0.02, -0.02],
-        [0.1, -0.09],
-        [-0.05, 0.08],
-        [0.09, 0.07],
-      ])
-        q.box(x, 0, z, 0.04, 0.07, 0.035, '#4c5540')
-          .box(x, 0.07, z, 0.055, 0.065, 0.04, '#6b7552')
-          .box(x, 0.135, z, 0.05, 0.03, 0.05, '#ffffff')
-          .box(x + 0.03, 0.09, z + 0.04, 0.012, 0.012, 0.09, '#2c2f2c');
-      break;
-    case 'tank':
-      q.box(0, 0.03, 0, 0.24, 0.09, 0.4, '#6b7552')
-        .box(-0.115, 0, 0, 0.06, 0.09, 0.42, '#3b4136')
-        .box(0.115, 0, 0, 0.06, 0.09, 0.42, '#3b4136')
-        .box(0, 0.12, -0.03, 0.17, 0.075, 0.2, '#7d8763')
-        .box(0, 0.145, 0.19, 0.026, 0.026, 0.28, '#4c5540')
-        .box(0, 0.196, -0.05, 0.1, 0.008, 0.1, '#ffffff');
-      break;
     case 'art':
       q.box(0, 0.05, -0.05, 0.16, 0.06, 0.26, '#6b7552')
         .cyl(-0.11, 0.0, 0, 0.06, 0.06, 0.02, '#33372f', 8)

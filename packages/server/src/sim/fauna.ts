@@ -3,7 +3,7 @@
  * weighing what they sense with the genes of their oldest female. Nothing scripts their numbers: fodder, winters,
  * predators, hunters, roads and cities do.
  */
-import { ANIMAL_KEYS, ANIMALS, type Animal, type Death, idx, inMap, MAP, TICKS_PER_HOUR } from '@mandat/shared';
+import { ANIMAL_KEYS, ANIMALS, type Animal, type Death, idx, inMap, MAP, TICKS_PER_HOUR, TOXIC } from '@mandat/shared';
 import { ageOf, appetite, type Beast, births, fading, G, isAdult, lost, newYear, stranger } from './beasts.ts';
 import { BLOCK, blockAt, browse, capacity, forageDaily, graze, SIDE, seedForage, sense, suits } from './habitat.ts';
 import { journeysDaily, seedJourneys, swim } from './journeys.ts';
@@ -33,6 +33,7 @@ export function comfort(w: World, x: number, y: number): number {
       if (w.road[i]) s -= 0.7;
       if (w.at[i]) s -= w.buildings.get(w.at[i])?.dead ? 0 : 1.2;
       if (w.flames.has(i)) s -= 4;
+      if (w.fallout[i] > TOXIC) s -= 1;
     }
   return s;
 }
@@ -102,6 +103,19 @@ export function seedFauna(w: World) {
     }
   }
   seedJourneys(w);
+}
+
+/** Species that vanished from the region come back, from what the Ark had kept. */
+export function reseed(w: World) {
+  for (const k of ANIMAL_KEYS) {
+    if ((ANIMALS[k].moves && ANIMALS[k].moves !== 'slopes') || count(w, k)) continue;
+    for (let n = 0, t = 0; n < 3 && t < 200; t++) {
+      const s = goodSpot(w, k, w.rng.int(4, MAP - 5), w.rng.int(4, MAP - 5), 8);
+      if (!s) continue;
+      addHerd(w, k, s[0], s[1]);
+      n++;
+    }
+  }
 }
 
 // --- Moving ---------------------------------------------------------------------------------

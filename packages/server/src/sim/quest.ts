@@ -3,6 +3,7 @@
  * Nothing here cheats: a chapter moves on because the city really has what it asks for, and a choice changes the same
  * things a crisis would (money, evidence, trust, the river, the mafia).
  */
+
 import {
   type Aim,
   CHAPTERS,
@@ -23,6 +24,7 @@ import {
   type ScenarioId,
 } from '@mandat/shared';
 import { no, ok, type Result } from './commands.ts';
+import { fame } from './crafts.ts';
 import { ignite, igniteTree } from './fire.ts';
 import { connect, expand, place } from './governor.ts';
 import { quake } from './hazards.ts';
@@ -300,6 +302,7 @@ function answer(w: World, p: Player, choice: number): Result {
   q.scene = false;
   q.since = w.day;
   effect(w, c, p, q, x);
+  fame(w, p, 40);
   return ok('Votre choix restera dans les mémoires');
 }
 
@@ -361,6 +364,7 @@ function finish(w: World, p: Player, q: Quest, won: boolean) {
   q.scene = true;
   if (!won) return;
   q.medal = s.days ? 1 + s.days.findIndex((d) => t <= d) : 1 + [70, 58, 0].findIndex((v) => (c?.trust ?? 0) >= v);
+  fame(w, p, [0, 150, 100, 60][q.medal] ?? 0);
   p.medals[q.id] = Math.min(p.medals[q.id] ?? 9, q.medal);
   p.reputation = clamp(p.reputation + 10 - q.medal * 2);
   if (c?.founded) w.say(c.id, 'politics', `${p.name} relève le défi « ${s.name} »`, { big: true });
@@ -420,6 +424,7 @@ function storyDaily(w: World, p: Player, q: Quest) {
 function earn(w: World, p: Player, id: FeatId) {
   if (p.feats.includes(id)) return;
   p.feats.push(id);
+  fame(w, p, 50);
   p.reputation = clamp(p.reputation + 1);
   const c = w.cities[p.city];
   if (c) w.say(c.id, 'politics', `${c.name} : ${featOf(id).name.toLowerCase()}, une ambition de ${p.name} se réalise`);

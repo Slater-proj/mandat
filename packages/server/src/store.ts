@@ -41,6 +41,25 @@ export function save(w: World): Promise<number> {
   chain = p.catch(() => {});
   return p;
 }
+/** The world as a file to keep elsewhere. */
+export const pack = async (w: World) => zip(serialize(w), { level: 6 });
+/** Reads a world sent by an administrator, and files it with the backups. Nothing is replaced here. */
+export async function accept(buf: Buffer): Promise<{ world: World; name: string }> {
+  // A small file must not unfold into all the memory of the machine.
+  const json = await unzip(buf, { maxOutputLength: 5e8 }).catch(() => {
+    throw new Error('ce fichier n’est pas une sauvegarde de MANDAT');
+  });
+  let world: World;
+  try {
+    world = deserialize(json.toString());
+  } catch (e) {
+    throw new Error(/version/i.test((e as Error).message) ? (e as Error).message : 'sauvegarde abîmée ou incomplète');
+  }
+  const name = `import-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.json.gz`;
+  await fs.mkdir(dir(), { recursive: true });
+  await write(path.join(dir(), name), buf);
+  return { world, name };
+}
 export async function backup(w: World): Promise<string> {
   await save(w);
   const f = `manuel-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.json.gz`;

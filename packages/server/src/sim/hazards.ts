@@ -1,8 +1,10 @@
 /** Disasters and those who fight them: fires in town and forest, floods, quakes, lightning, collapses, road accidents. */
+
 import { BUILDINGS, CELLS, cx, cy, idx, inMap, MAP, NETS, TICKS_PER_HOUR, WATER } from '@mandat/shared';
 import { die } from './city.ts';
 import { pace } from './director.ts';
 import { alarm, douse, fight, firesHourly, ignite, igniteTree, putOut, wetSky } from './fire.ts';
+import { served } from './orbit.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
@@ -23,6 +25,8 @@ export const trouble = (w: World) => 1 + (pace(w) - 1) * w.opts.drama;
 
 // --- Collapse ---------------------------------------------------------------------
 function harm(w: World, a: Agent, v: number, why: string, cause: string) {
+  // Seen from above in time, most people were already out.
+  if (served(w, w.cities[a.city], 'meteo')) v *= 0.5;
   a.need.health = clamp(a.need.health - v);
   if (a.need.health <= 1) {
     die(w, w.cities[a.city], a, cause);
@@ -33,7 +37,6 @@ function harm(w: World, a: Agent, v: number, why: string, cause: string) {
 }
 /** The building falls down. People inside are hurt, sometimes killed. */
 export function collapse(w: World, b: Building, why: string, loud = true) {
-  const size = BUILDINGS[b.type].size;
   let hurt = 0,
     dead = 0;
   for (const id of new Set([...b.res, ...b.work])) {
@@ -42,7 +45,6 @@ export function collapse(w: World, b: Building, why: string, loud = true) {
     hurt++;
     if (harm(w, a, w.rng.range(20, 95), 'Le bâtiment s’est écroulé sur nous', 'effondrement')) dead++;
   }
-  w.fx.push({ k: 'collapse', x: b.x + size / 2, y: b.y + size / 2, r: size + b.lv * 0.4 });
   if (loud) {
     const toll = hurt
       ? ` : ${hurt} victime${hurt > 1 ? 's' : ''}${dead ? `, dont ${dead} mort${dead > 1 ? 's' : ''}` : ''}`
@@ -50,7 +52,7 @@ export function collapse(w: World, b: Building, why: string, loud = true) {
     w.say(b.city, 'city', `${BUILDINGS[b.type].name} : ${why}${toll}`, { x: b.x, y: b.y, big: true });
     w.cities[b.city].boost -= 1.5;
   }
-  w.removeBuilding(b);
+  w.wreck(b);
 }
 
 // --- Emergency crews ---------------------------------------------------------------------

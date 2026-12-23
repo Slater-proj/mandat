@@ -2,7 +2,7 @@
  * Why people leave and where they go. Every departure has a cause that can be read on the map or in the statistics,
  * and every arrival a reason to choose this city over another. Waves of newcomers start with events far away.
  */
-import { ADULT, type MoveReason, RETIRE } from '@mandat/shared';
+import { ADULT, type MoveReason, RETIRE, TOXIC } from '@mandat/shared';
 import { household, mark, moveCity, remember, removeAgent } from './people.ts';
 import { atWar } from './war.ts';
 import type { Agent, City, Flows, World } from './world.ts';
@@ -25,7 +25,7 @@ function push(w: World, c: City, a: Agent): MoveReason | null {
     i = h ? w.cellOf(h) : -1;
   if (w.tick < c.alert || (atWar(w, c.id) && c.shelter < 30 && a.mood < 55)) return 'war';
   if (!h) return 'housing';
-  if (w.flooded.has(i)) return 'disaster';
+  if (w.flooded.has(i) || w.fallout[i] > TOXIC) return 'disaster';
   if (w.pollution[i] > 46 && a.need.health < 70) return 'air';
   if (w.danger[i] > 60 && a.mood < 50) return 'crime';
   if (age < 25 && a.edu === 2 && !a.job && !w.of(c.id, 'univ').some((b) => b.on)) return 'study';
@@ -33,6 +33,10 @@ function push(w: World, c: City, a: Agent): MoveReason | null {
   if (age >= RETIRE && (c.noise > 38 || c.pollution > 26)) return 'calm';
   // Family far away calls in the end.
   if (age >= RETIRE && !a.partner && a.kids.some((k) => (w.agents.get(k)?.city ?? c.id) !== c.id)) return 'family';
+  // Those who studied or do not believe a word of it any more leave a hard regime first.
+  if (c.rule > 58 && a.trust < 42 && (a.edu >= 2 || a.op[4] > 20)) return 'freedom';
+  // Those who earn well have most to gain by paying their taxes elsewhere.
+  if (c.taxes.income > 14 && a.wage > 130 && a.trust < 60) return 'taxes';
   return a.mood < 33 ? 'mood' : null;
 }
 /** How often each reason actually makes someone pack, per day. */
@@ -47,6 +51,8 @@ const RESOLVE: Record<MoveReason, number> = {
   calm: 0.004,
   family: 0.006,
   mood: 0.02,
+  freedom: 0.03,
+  taxes: 0.02,
   region: 0,
   far: 0,
 };
@@ -71,6 +77,10 @@ function pull(w: World, c: City, o: City, a: Agent, why: MoveReason): number {
       return o.noise + o.pollution < (c.noise + c.pollution) * 0.75 ? 2 + base : -1;
     case 'crime':
       return o.crime < c.crime - 5 ? 2 + base : -1;
+    case 'freedom':
+      return o.rule < c.rule - 15 ? 3 + base : -1;
+    case 'taxes':
+      return o.taxes.income < c.taxes.income - 4 ? 3 + base : -1;
     case 'family':
       return kin ? 3 + kin : -1;
     default:
@@ -85,11 +95,15 @@ const FAREWELL: Partial<Record<MoveReason, string>> = {
   crime: 'Fuit l’insécurité',
   calm: 'Se retire au calme',
   family: 'Rejoint ses proches',
-  disaster: 'Chassé·e par les eaux',
+  disaster: 'Chassé·e par une catastrophe',
+  freedom: 'Fuit le régime',
+  taxes: 'Fuit les impôts',
 };
 export function departures(w: World, c: City) {
   const r = w.rng,
-    told: Partial<Record<MoveReason, number>> = {};
+    told: Partial<Record<MoveReason, number>> = {},
+    // Without a visa, wanting to leave is not enough.
+    gate = c.policies.includes('closed') ? 0.12 : 1;
   for (const a of [...w.people(c.id)]) {
     // Cheap test first: only a few people even think about it today.
     const roll = r.next();
@@ -97,7 +111,7 @@ export function departures(w: World, c: City) {
       continue;
     if (!w.agents.has(a.id) || a.city !== c.id) continue;
     const why = push(w, c, a);
-    if (!why || roll > RESOLVE[why]) continue;
+    if (!why || roll > RESOLVE[why] * gate) continue;
     // Students go alone, everyone else takes the household along.
     const fam = why === 'study' && !a.partner ? [a] : household(w, a),
       to = w.cities
@@ -121,7 +135,7 @@ export function departures(w: World, c: City) {
           `${fam.length > 1 ? `La famille ${a.last}` : w.name(a)} quitte ${c.name} pour ${to.name} : ${(FAREWELL[why] ?? 'déménage').toLowerCase()}`,
           { who: a.id },
         );
-    } else if ((why === 'mood' || why === 'housing' || why === 'war') && r.chance(0.4)) {
+    } else if ((why === 'mood' || why === 'housing' || why === 'war' || why === 'freedom') && r.chance(0.4)) {
       note(c, 'out', why, fam.length);
       for (const f of fam) removeAgent(w, f);
     }

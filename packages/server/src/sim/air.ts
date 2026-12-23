@@ -78,9 +78,10 @@ export function airDaily(w: World) {
     if (!b.on) continue;
     if (b.type === 'ind') hum(b.x, b.y, 3, 6 + b.lv * 4);
     else if (b.type === 'intl') hum(b.x + 2, b.y + 2, 14, 46 * (b.mode === 1 ? 1.4 : 1));
-    else if (b.type === 'airport' || b.type === 'airbase') hum(b.x + 1, b.y + 1, 9, 30);
-    else if (b.type === 'quarry' || b.type === 'mine' || b.type === 'coal') hum(b.x + 1, b.y + 1, 5, 22);
-    else if (b.type === 'stadium' || b.type === 'station') hum(b.x + 1, b.y + 1, 4, 16);
+    else if (b.type === 'airport' || b.type === 'airbase') hum(b.x + (b.n >> 1), b.y + (b.n >> 1), 9, 30);
+    else if (b.type === 'quarry' || b.type === 'mine' || b.type === 'coal')
+      hum(b.x + (b.n >> 1), b.y + (b.n >> 1), 5, 22);
+    else if (b.type === 'stadium' || b.type === 'station') hum(b.x + (b.n >> 1), b.y + (b.n >> 1), 4, 16);
   }
   for (let i = 0; i < CELLS; i++) {
     const o = w.owner[i] - 1,

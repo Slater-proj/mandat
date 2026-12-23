@@ -7,6 +7,7 @@
 import type { BuildingDTO } from '@mandat/shared';
 import * as T from 'three';
 import { oddHouse, oddRow, oddShop, oddTower, oddWorks } from './forms.ts';
+import { corner, grown, scars } from './grown.ts';
 
 type C = string;
 const tmp = new T.Color(),
@@ -44,6 +45,10 @@ export class Raw {
   mat = new Map<C, number>();
   private ox = 0;
   private oy = 0;
+  /** Height of the ground under the building being drawn. */
+  get floor() {
+    return this.oy;
+  }
   private oz = 0;
   private cs = 1;
   private sn = 0;
@@ -940,17 +945,19 @@ export function construct(k: Raw, b: BuildingDTO, a: Around): number[][] {
   const L = LOOK[b.s] ?? LOOK[0];
   k.mat = MATTER[b.s] ?? MATTER[0];
   let out: number[][] = [];
+  const from = k.p.length;
   if (b.type === 'res') {
     if (b.lv === 1) oddHouse(k, b, L, a) || house(k, b, L, a);
     else if (b.lv === 2) {
       const shop = k.has(0.35);
-      oddRow(k, b, L, a, shop) || block(k, b, L, a, shop);
-    } else oddTower(k, b, L, a, false) || tower(k, b, L, a, false);
+      grown(k, b, L, a, shop, false) || oddRow(k, b, L, a, shop) || block(k, b, L, a, shop);
+    } else grown(k, b, L, a, false, true) || oddTower(k, b, L, a, false) || tower(k, b, L, a, false);
   } else if (b.type === 'com') {
-    if (b.lv === 1) (b.f < 2 && !a.left && !a.right && oddShop(k, L)) || store(k, b, L, a);
-    else if (b.lv === 2) oddRow(k, b, L, a, true) || block(k, b, L, a, true);
-    else oddTower(k, b, L, a, true) || tower(k, b, L, a, true);
+    if (b.lv === 1) (b.f < 2 && !a.left && !a.right && (corner(k, L) || oddShop(k, L))) || store(k, b, L, a);
+    else if (b.lv === 2) grown(k, b, L, a, true, false) || oddRow(k, b, L, a, true) || block(k, b, L, a, true);
+    else grown(k, b, L, a, true, true) || oddTower(k, b, L, a, true) || tower(k, b, L, a, true);
   } else out = oddWorks(k, b) ?? works(k, b, L);
+  scars(k, from, b.hp);
   if (b.hp < 70)
     for (let i = 0; i < 5; i++)
       k.box(

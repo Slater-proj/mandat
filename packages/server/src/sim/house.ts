@@ -44,11 +44,13 @@ function settle(w: World, p: Player, c: City) {
   let best = -1,
     top = -1e9;
   for (let i = 0; i < w.zone.length; i++) {
-    if (w.zone[i] !== 1 || w.at[i] || w.road[i] || w.owner[i] !== c.id + 1) continue;
+    if (w.zone[i] > 1 || w.at[i] || w.road[i] || w.rail[i] || w.wall[i]) continue;
+    if (w.owner[i] !== c.id + 1 || w.isWater(i)) continue;
     const x = i % 160,
       y = (i / 160) | 0;
     if (w.roadBeside(x, y, 1) < 0) continue;
-    const s = w.value[i] - Math.hypot(x - c.x, y - c.y) * 0.5;
+    // A full town still finds its new neighbour a corner of open land.
+    const s = (w.zone[i] ? 0 : -60) + w.value[i] - Math.hypot(x - c.x, y - c.y) * 0.5;
     if (s > top) {
       top = s;
       best = i;

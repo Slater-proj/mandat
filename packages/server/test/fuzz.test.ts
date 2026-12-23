@@ -96,7 +96,7 @@ function check(w: World, after: string) {
     if (a.job && !w.buildings.get(a.job)?.work.includes(a.id)) bad(`habitant ${a.id} : emploi asymétrique`);
   }
   for (const b of w.buildings.values()) {
-    for (const i of w.footprint(b.x, b.y, BUILDINGS[b.type].size)) {
+    for (const i of w.footprint(b.x, b.y, b.n)) {
       if (w.at[i] !== b.id) bad(`${b.type} ${b.id} : case perdue`);
       if (w.road[i]) bad(`${b.type} ${b.id} : route dessous`);
     }

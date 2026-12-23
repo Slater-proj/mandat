@@ -421,7 +421,8 @@ try {
     const ph = await visit({ ...devices['iPhone 14'] });
     await enter(ph);
     await ph.waitForTimeout(1500);
-    if (await ph.locator('.modal .link').count()) await ph.click('.modal footer .link');
+    // The handler of `visit` may already have put the scene aside.
+    await ph.evaluate(() => document.querySelector('.modal footer .link')?.click());
     await ph.waitForTimeout(800);
     await shot(ph, '20-mobile');
     await ph.tap('.nav button:has-text("Ville")');

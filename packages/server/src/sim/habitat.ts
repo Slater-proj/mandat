@@ -2,7 +2,7 @@
  * What the land offers to wild animals: fodder that grows with the seasons and runs out when too many graze,
  * shelter, water, and everything people do to it. Sensed on blocks of 4 by 4 cells, once a day.
  */
-import { ANIMALS, type Animal, ASH, BUILDINGS, CELLS, cx, cy, idx, inMap, MAP, WATER } from '@mandat/shared';
+import { ANIMALS, type Animal, ASH, CELLS, cx, cy, idx, inMap, MAP, WATER } from '@mandat/shared';
 import { clamp } from './rng.ts';
 import type { World } from './world.ts';
 
@@ -99,7 +99,7 @@ export function sense(w: World) {
   for (const b of w.buildings.values()) {
     if (b.dead) continue;
     const at = blockAt(b.x, b.y),
-      size = BUILDINGS[b.type].size;
+      size = b.n;
     H.human[at] += (b.type === 'cabin' ? 0.3 : 1.6) * ((size * size) / n);
     // Uncollected waste is counted by the city, and lies where people live.
     if (b.type === 'dump') H.trash[at] += 0.5;
