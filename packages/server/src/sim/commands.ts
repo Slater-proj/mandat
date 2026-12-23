@@ -8,6 +8,8 @@ import {
   type Command,
   cx,
   cy,
+  FEATS,
+  GIFTS,
   HIGHWAY,
   idx,
   inMap,
@@ -53,7 +55,13 @@ const RIG = 1.3;
 
 /** Constraints specific to some buildings: shore, altitude, technology. */
 export function siteIssue(w: World, c: City, t: BType, x: number, y: number): string {
-  const d = BUILDINGS[t];
+  const d = BUILDINGS[t],
+    gift = GIFTS[t];
+  if (gift && !w.divine) {
+    if (!w.players.some((p) => p.id === c.player && p.feats.includes(gift)))
+      return `Ambition à réaliser : ${FEATS[gift].name}`;
+    if (w.of(c.id, t).length || c.projects.some((q) => q.type === t)) return 'Un seul par ville';
+  }
   if (d.tech && !knows(c, d.tech)) return `Recherche nécessaire : ${TECHS[d.tech].name}`;
   if (t === 'lumber' && grownTrees(w, x, y, d.radius!).length < 12) return 'Il faut une vraie forêt à moins de 9 cases';
   if (d.minH && !w.footprint(x, y, d.size).some((i) => w.height[i] >= d.minH!)) return 'Il faut une colline à creuser';
@@ -405,6 +413,8 @@ function run(w: World, c: City, cmd: Command, p?: Player): Result {
       return p && k ? answerDebate(w, c, k, p, cmd.text) : no('Il faut être candidat');
     }
     case 'candidate':
+    case 'quest':
+    case 'scene':
       return no('Réservé aux joueurs');
     case 'deputyReplace':
     case 'action':

@@ -1,8 +1,9 @@
 /** Front door: name, password, and the way the player wants to take part. */
-import { MODES_OF_PLAY, type PlayMode } from '@mandat/shared';
+import { MODES_OF_PLAY, type PlayMode, type ScenarioId } from '@mandat/shared';
 import { Eye, House, Landmark, Sparkles } from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import { login, S } from '../state.ts';
+import { GamePick } from './quest.tsx';
 
 export const MODE_ICON = { mayor: Landmark, citizen: House, watch: Eye, god: Sparkles } as const;
 export const MODE_KEYS = Object.keys(MODES_OF_PLAY) as PlayMode[];
@@ -30,13 +31,20 @@ export function Login() {
     [c, setC] = useState(''),
     [fresh, setFresh] = useState(!known),
     [mode, setMode] = useState<PlayMode>('mayor'),
+    [quest, setQuest] = useState<ScenarioId | ''>('story'),
     busy = S.status === 'login';
   return (
     <main class="login">
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          login(n.trim(), p, fresh && mode === 'mayor' ? c.trim() || undefined : undefined, fresh ? mode : undefined);
+          login(
+            n.trim(),
+            p,
+            fresh && mode === 'mayor' ? c.trim() || undefined : undefined,
+            fresh ? mode : undefined,
+            fresh && mode === 'mayor' ? quest || undefined : undefined,
+          );
         }}
       >
         <div class="plaque xl">
@@ -51,30 +59,33 @@ export function Login() {
             J’ai déjà un compte
           </button>
         </div>
-        <label>
-          Votre nom
-          <input
-            required
-            minLength={2}
-            maxLength={24}
-            autocomplete="username"
-            value={n}
-            onInput={(e) => setN(e.currentTarget.value)}
-          />
-        </label>
-        <label>
-          Mot de passe
-          <input
-            required
-            type="password"
-            minLength={4}
-            maxLength={72}
-            autocomplete={fresh ? 'new-password' : 'current-password'}
-            value={p}
-            onInput={(e) => setP(e.currentTarget.value)}
-          />
-        </label>
+        <div class="pair">
+          <label>
+            Votre nom
+            <input
+              required
+              minLength={2}
+              maxLength={24}
+              autocomplete="username"
+              value={n}
+              onInput={(e) => setN(e.currentTarget.value)}
+            />
+          </label>
+          <label>
+            Mot de passe
+            <input
+              required
+              type="password"
+              minLength={4}
+              maxLength={72}
+              autocomplete={fresh ? 'new-password' : 'current-password'}
+              value={p}
+              onInput={(e) => setP(e.currentTarget.value)}
+            />
+          </label>
+        </div>
         {fresh && <Modes v={mode} set={setMode} />}
+        {fresh && mode === 'mayor' && <GamePick v={quest} set={setQuest} />}
         {fresh && mode === 'mayor' && (
           <label>
             Nom de votre ville

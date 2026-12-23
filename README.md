@@ -12,6 +12,8 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 
 ![La région en hiver](docs/images/hiver.jpg)
 
+- **Une histoire** en sept chapitres, « Les cendres de Vauclair ». Ses personnages sont de vrais habitants de votre ville, vos choix restent, et il y a quatre fins.
+- **Des défis et des ambitions** : redresser une ville ruinée, chasser la mafia, partir de rien. Médailles à la clé, et des ambitions qui débloquent huit monuments.
 - **Des habitants qui apprennent** : un petit réseau de neurones par ville, entraîné sur le jeu, continue d'apprendre en jouant.
 - **Des rumeurs** qui passent de bouche à oreille, se déforment, et coûtent des voix. À vous de démentir, prouver, remonter à la source, en rire ou avouer.
 - **Un conseil municipal** élu à la proportionnelle, qui vote vos ordonnances et vos hausses d'impôt. On peut convaincre, arranger, ou passer en force.
@@ -30,6 +32,10 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 - **Un bureau de maire** : dossiers à trancher, enveloppes à refuser (ou pas), projets financés dans la durée.
 - **Des guerres, mais rares** : blindés, aviation, sous-marins, abris. L'intensité se règle, jusqu'à la paix éternelle.
 - **Une vie après la défaite** : un métier, une ville où s'implanter, un accéléré jusqu'à la prochaine campagne.
+
+![Une scène de l'histoire](docs/images/histoire.jpg)
+
+![Les monuments à débloquer](docs/images/monuments.jpg)
 
 ![Un débat électoral, réponse libre](docs/images/debat.jpg)
 

@@ -47,6 +47,11 @@ const missing = (t: BType, title: string, text: string, need: (c: City) => boole
   cost: () => BUILDINGS[t].cost,
   accept: (w, c) => {
     if (place(w, c, t, { reserve: 0 })) c.boost += 3;
+    // The mayor said yes and nothing was built: they must know why.
+    else
+      w.say(c.id, 'city', `Chantier impossible (${BUILDINGS[t].name.toLowerCase()}) : aucun terrain ne convient`, {
+        big: c.player > 0,
+      });
   },
   refuse: (_w, c) => {
     c.boost -= 1.5;

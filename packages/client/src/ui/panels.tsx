@@ -41,9 +41,11 @@ import type { View } from '../view/view.ts';
 import { Bar, Chart, eur, nf, plural, Sec, Sheet, Switch, short } from './bits.tsx';
 import { Council, Gazette, Rumours, Tally } from './civic.tsx';
 import { Desk, Economy, Treaties } from './desk.tsx';
+import { Face } from './face.tsx';
 import { Me } from './home.tsx';
 import { Nature, Population } from './life.tsx';
 import { Chroniques, Defense, Exil, Habits, Recherche, Talk, Urbanisme } from './power.tsx';
+import { Quests } from './quest.tsx';
 import { Transport } from './sky.tsx';
 import { WorldPanel } from './world.tsx';
 
@@ -983,6 +985,8 @@ export function Panels({ view }: { view: View }) {
       return <Transport c={c} view={view} />;
     case 'world':
       return <WorldPanel />;
+    case 'quests':
+      return <Quests />;
   }
   return null;
 }
@@ -1081,7 +1085,10 @@ export function Info({ view }: { view: View }) {
       };
     return (
       <Sheet title={a.name} sub={`${a.age} ans, ${a.job}, ${S.cities[a.city]?.name}`} onClose={closeInfo}>
-        <blockquote>{a.thought}</blockquote>
+        <div class="who">
+          <Face id={a.id} sex={a.sex} age={a.age} mood={a.mood} name={a.name} />
+          <blockquote>{a.thought}</blockquote>
+        </div>
         <p class="tags">
           <span>{a.klass}</span>
           {a.temper.map((t) => (

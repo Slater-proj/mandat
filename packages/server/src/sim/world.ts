@@ -37,14 +37,19 @@ import {
   cy,
   defaultOptions,
   emptyStock,
+  type FeatId,
   HIGHWAY,
   type HistoryDTO,
   idx,
   inMap,
   type LineDTO,
   MAP,
+  type Mark,
   type NewsDTO,
   type NewsKind,
+  type Part,
+  type QuestDTO,
+  type ScenarioId,
   type ServiceKey,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
@@ -505,6 +510,28 @@ export interface Player {
   /** May use the administration panel and change world settings. */
   admin: boolean;
   house: HouseDTO;
+  /** Campaign or challenge under way, best medal of each, ambitions fulfilled (see quest.ts). */
+  quest: Quest | null;
+  medals: Partial<Record<ScenarioId, number>>;
+  feats: FeatId[];
+}
+export interface Quest {
+  id: ScenarioId;
+  city: number;
+  /** Day the clock started, -1 while the town is still too small. */
+  start: number;
+  /** Day of the last step of the story. */
+  since: number;
+  step: number;
+  scene: boolean;
+  marks: Mark[];
+  cast: Partial<Record<Part, number>>;
+  /** Weight of the evidence gathered. Never shown: the verdict is a surprise. */
+  proof: number;
+  goals: number[];
+  held: number;
+  ending: QuestDTO['ending'];
+  medal: number;
 }
 export interface Contract {
   id: number;
@@ -911,7 +938,7 @@ export const encodeLayer = b64;
 
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 6,
+    v: 7,
     tick: w.tick,
     seed: w.seed,
     rng: w.rng.state,
@@ -977,7 +1004,8 @@ export function deserialize(json: string): World {
   if (d.v === 3) migrate3(d);
   if (d.v === 4) migrate4(d);
   if (d.v === 5) migrate5(d);
-  if (d.v !== 6) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 6) migrate6(d);
+  if (d.v !== 7) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -1018,6 +1046,11 @@ export function deserialize(json: string): World {
   if (d.habitat) for (const k of Object.keys(d.habitat)) w.habitat[k as keyof Habitat] = f32(d.habitat[k]);
   else sense(w);
   return w;
+}
+/** v6 (0.6) to v7 (0.7): campaign, challenges and ambitions. */
+function migrate6(d: Save) {
+  d.v = 7;
+  for (const p of d.players) Object.assign(p, playerV7());
 }
 /** v5 (0.5) to v6 (0.6): rumours, council, debates, newspaper. */
 function migrate5(d: Save) {
@@ -1179,12 +1212,18 @@ export const cityV6 = () => ({
 });
 export const agentV6 = () => ({ rum: [] as Agent['rum'] });
 export const agentV5 = () => ({ due: 0, sire: 0 });
+export const playerV7 = () => ({
+  quest: null as Quest | null,
+  medals: {} as Player['medals'],
+  feats: [] as FeatId[],
+});
 export const playerV3 = () => ({
   xp: {} as Record<string, number>,
   shops: [] as number[],
   mode: 'mayor' as PlayMode,
   admin: false,
   house: newHouse(-1),
+  ...playerV7(),
 });
 export type { Resource };
 export const unitDTO = (u: Unit): UnitDTO => ({

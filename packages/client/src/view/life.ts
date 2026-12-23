@@ -1,11 +1,12 @@
 /** Everything that moves outside trips: crowds, wildlife, boats, planes, building sites, armies, explosions, underground. */
 
-import { BUILDINGS, cx, cy, type FxDTO, idx, inMap, MAP, WATER, type WildDTO } from '@mandat/shared';
+import { BUILDINGS, type BuildingDTO, cx, cy, type FxDTO, idx, inMap, MAP, WATER, type WildDTO } from '@mandat/shared';
 import * as T from 'three';
 import { on, S } from '../state.ts';
 import { Raw } from './build.ts';
 import { gear } from './models.ts';
 import type { View } from './view.ts';
+import { beam, POLES, WHEEL } from './wonders.ts';
 
 const h1 = (n: number) => {
   const x = Math.sin(n * 127.1) * 43758.5453;
@@ -21,7 +22,7 @@ interface Boat {
   v: number;
 }
 interface Fx {
-  k: FxDTO['k'];
+  k: FxDTO['k'] | 'open';
   t: number;
   x: number;
   y: number;
@@ -58,6 +59,10 @@ interface Track {
   seen: number;
 }
 type Herd = WildDTO['herds'][number];
+/** Colours of the four cities. */
+const FLAGS = ['#2f5fa8', '#c0392f', '#2f7d57', '#d79a2b'];
+/** Buildings with a part that moves, besides those that fly a flag. */
+const MOVERS = new Set(['wheel', 'observatory', 'lighthouse', 'fountain', 'park', 'farm']);
 export class Life {
   private m: Record<string, T.InstancedMesh> = {};
   private m4 = new T.Matrix4();
@@ -79,6 +84,8 @@ export class Life {
   private pylons: T.Mesh;
   private wires: T.LineSegments;
   private rainfall!: T.InstancedMesh;
+  private jets: T.InstancedMesh;
+  private beams = beam();
   private under = new T.Group();
   private last = 0;
   private popAt = 0;
@@ -121,6 +128,13 @@ export class Life {
       ['spark', 1500],
       ['sign', 300],
       ['crane', 60],
+      ['wheel', 8],
+      ['gondola', 96],
+      ['dome', 8],
+      ['pole', 160],
+      ['cloth', 640],
+      ['kite', 40],
+      ['tractor', 40],
     ] as const) {
       // Sparks shine by themselves; everything else takes the light of the scene.
       const own = k === 'spark' ? new T.MeshBasicMaterial({ toneMapped: false }) : TINTED.has(k) ? people : mat,
@@ -160,6 +174,11 @@ export class Life {
       new T.MeshLambertMaterial({ color: '#3a3734', transparent: true, opacity: 0.34, depthWrite: false }),
       2400,
     );
+    this.jets = add(new T.BoxGeometry(0.022, 0.034, 0.022), new T.MeshBasicMaterial({ color: '#dff3fb' }), 900);
+    this.beams.count = 0;
+    this.beams.frustumCulled = false;
+    this.beams.renderOrder = 4;
+    v.scene.add(this.beams);
     const lg = new T.BufferGeometry();
     lg.setAttribute('position', new T.BufferAttribute(new Float32Array(200 * 6), 3));
     this.lines = new T.LineSegments(lg, new T.LineBasicMaterial({ color: '#ffe08a', toneMapped: false }));
@@ -264,6 +283,7 @@ export class Life {
   update(sec: number, night: number) {
     if (this.v.below) {
       for (const k in this.m) this.m[k].count = 0;
+      this.jets.count = this.beams.count = 0;
       this.last = sec;
       return;
     }
@@ -346,6 +366,7 @@ export class Life {
     }
     this.done('sail', ns);
     this.season(sec, night);
+    this.townscape(sec, night, near);
     // Building sites
     n = 0;
     for (const b of S.buildings.values()) {
@@ -366,6 +387,155 @@ export class Life {
     this.units(sec);
     this.effects(sec);
     this.shake *= 0.9;
+  }
+  /** A building opens: a little dust, and confetti when somebody is close enough to see. */
+  built(b: BuildingDTO) {
+    if (this.v.zoom > 45 || Math.abs(b.x - this.v.target.x) + Math.abs(b.y - this.v.target.z) > this.v.zoom * 1.5)
+      return;
+    if (this.fx.length > 120) return;
+    const k = BUILDINGS[b.type].size,
+      y = this.v.yBase(b.x, b.y, k) + 0.1;
+    this.fx.push({
+      k: 'open',
+      t: performance.now() / 1000,
+      x: b.x + k / 2,
+      y,
+      z: b.y + k / 2,
+      r: k,
+      X: 0,
+      Y: 0,
+      Z: 0,
+      arc: 0,
+    });
+  }
+  /** What moves in a town that lives: monuments, fountains, flags in the wind, kites, tractors. */
+  private townscape(sec: number, night: number, near: boolean) {
+    const n = { wheel: 0, gondola: 0, dome: 0, pole: 0, cloth: 0, kite: 0, tractor: 0 },
+      W = S.weather,
+      R = this.v.zoom * 1.7,
+      calm = !/rain|storm|hail|snow|fog/.test(W.kind),
+      // Same convention as the balloons: the wind blows along (cos, sin) of its direction.
+      blow = Math.atan2(Math.cos(W.dir), Math.sin(W.dir));
+    let drops = 0,
+      lights = 0;
+    /** One jet: drops along a parabola, falling back to the basin. */
+    const jet = (x: number, y: number, z: number, a: number, out: number, up: number, m: number) => {
+      for (let i = 0; i < m && drops < 900; i++) {
+        const t = (sec * 0.9 + i / m) % 1,
+          h = up * 4 * t * (1 - t) - t * t * 0.1;
+        this.m4.compose(
+          this.p.set(x + Math.sin(a) * out * t, y + h, z + Math.cos(a) * out * t),
+          this.q.identity(),
+          this.s.setScalar(1.15 - t * 0.5),
+        );
+        this.jets.setMatrixAt(drops++, this.m4);
+      }
+    };
+    for (const b of S.buildings.values()) {
+      if (b.st || Math.abs(b.x - this.v.target.x) + Math.abs(b.y - this.v.target.z) > R + 4) continue;
+      const poles = POLES[b.type];
+      if (!poles && !MOVERS.has(b.type)) continue;
+      const k = BUILDINGS[b.type].size,
+        rot = this.v.facing(b),
+        c = Math.cos(rot),
+        s = Math.sin(rot),
+        X = b.x + k / 2,
+        Z = b.y + k / 2,
+        y = this.v.yBase(b.x, b.y, k);
+      if (b.type === 'wheel') {
+        const a = b.on ? sec * 0.12 + b.id : b.id;
+        this.put('wheel', n.wheel++, X, y + WHEEL.y, Z, rot, 1, undefined, 0, -a);
+        for (let i = 0; i < WHEEL.n; i++) {
+          const t = a + (i / WHEEL.n) * 6.2832,
+            u = Math.sin(t) * WHEEL.r;
+          this.put(
+            'gondola',
+            n.gondola++,
+            X + u * c,
+            y + WHEEL.y + Math.cos(t) * WHEEL.r,
+            Z - u * s,
+            rot,
+            1,
+            ['#d8433b', '#f2c84b', '#2f7d57', '#3b7a9e'][i % 4],
+            0,
+            Math.sin(sec * 1.3 + i) * 0.07,
+          );
+        }
+      } else if (b.type === 'observatory')
+        this.put('dome', n.dome++, X - 0.02 * s, y + 0.41, Z - 0.02 * c, rot + sec * 0.05, 1);
+      else if (b.type === 'lighthouse' && b.on && night > 0.25 && lights < 12) {
+        this.m4.compose(
+          this.p.set(X, y + 1.36, Z),
+          this.q.setFromEuler(this.e.set(0, sec * 0.55, 0)),
+          this.s.setScalar(1),
+        );
+        this.beams.setMatrixAt(lights++, this.m4);
+      } else if (near && b.type === 'fountain' && b.on) {
+        jet(X, y + 0.36, Z, 0, 0, 0.26, 10);
+        for (let i = 0; i < 8; i++) jet(X, y + 0.24, Z, (i / 8) * 6.283, 0.26, 0.1, 8);
+      } else if (near && b.type === 'park') {
+        if (!(b.v % 2) && W.temp > 2) for (let i = 0; i < 4; i++) jet(X, y + 0.08, Z, i * 1.57 + 0.78, 0.07, 0.09, 5);
+        // Kites need a breeze, daylight and no rain.
+        if (calm && night < 0.4 && W.wind > 0.25 && b.id % 3 === 0) {
+          const sway = Math.sin(sec * 0.6 + b.id) * 0.4;
+          this.put(
+            'kite',
+            n.kite++,
+            X + Math.sin(blow + sway) * 1.1,
+            y + 1.5 + Math.sin(sec * 0.9 + b.id) * 0.18,
+            Z + Math.cos(blow + sway) * 1.1,
+            blow + sway,
+            1.5,
+            ['#e2683c', '#3b7a9e', '#c23a6b', '#f2c84b'][b.id % 4],
+            0,
+            Math.sin(sec * 1.7 + b.id) * 0.3,
+          );
+        }
+      } else if (near && b.type === 'farm' && night < 0.6) {
+        // Up one furrow, down the next.
+        const L = 0.8,
+          t = (sec * 0.05 + h1(b.id)) % 1,
+          row = Math.floor(t * 6),
+          f = t * 6 - row,
+          u = -0.3 + row * 0.18,
+          w = 0.42 + (row % 2 ? 0.5 - f : f - 0.5) * L;
+        this.put(
+          'tractor',
+          n.tractor++,
+          X + u * c + w * s,
+          y + 0.045,
+          Z - u * s + w * c,
+          rot + (row % 2 ? Math.PI : 0),
+          0.9,
+        );
+      }
+      if (!poles || !near) continue;
+      const col = FLAGS[b.city % FLAGS.length];
+      for (const [u, w] of poles) {
+        const px = X + u * c + w * s,
+          pz = Z - u * s + w * c;
+        this.put('pole', n.pole++, px, y, pz, 0, 1);
+        // Four strips, each hinged on the one before: the wave travels along the cloth, and droops without wind.
+        const pull = Math.min(1, 0.35 + W.wind);
+        let fx = px,
+          fz = pz,
+          fy = y + 0.475;
+        for (let i = 0; i < 4; i++) {
+          const a = blow + Math.sin(sec * (2 + W.wind * 5) - i * 1.1 + b.id) * (0.14 + i * 0.1),
+            d = 0.066 * (0.55 + pull * 0.45);
+          this.put('cloth', n.cloth++, fx, fy, fz, a, 1, i === 1 || i === 2 ? '#ffffff' : col, (1 - pull) * 0.9);
+          fx += Math.sin(a) * d;
+          fz += Math.cos(a) * d;
+          fy -= (1 - pull) * 0.05;
+        }
+      }
+    }
+    for (const k in n) this.done(k, n[k as keyof typeof n]);
+    this.jets.count = drops;
+    if (drops) this.jets.instanceMatrix.needsUpdate = true;
+    this.beams.count = lights;
+    (this.beams.material as T.MeshBasicMaterial).opacity = 0.36 * night;
+    if (lights) this.beams.instanceMatrix.needsUpdate = true;
   }
   /** What the weather leaves behind: snowmen in the parks, balloons over the fields on calm fine days. */
   private season(sec: number, night: number) {
@@ -697,6 +867,39 @@ export class Life {
             this.s.set(0.7, 2.4, 0.7),
           );
           this.rainfall.setMatrixAt(nw++, this.m4);
+        }
+        continue;
+      }
+      if (f.k === 'open') {
+        if (t < 2.6)
+          for (let i = 0; i < 34 && ns < 1500; i++) {
+            const a = h1(i + f.t) * 6.28,
+              v = (0.15 + h1(i * 3 + f.t) * 0.4) * f.r;
+            this.put(
+              'spark',
+              ns++,
+              f.x + Math.sin(a) * v * Math.min(1.4, t * 1.6) + Math.sin(t * 5 + i) * 0.03,
+              Math.max(f.y, f.y + 0.3 + (1.5 + h1(i * 7)) * t - 0.95 * t * t),
+              f.z + Math.cos(a) * v * Math.min(1.4, t * 1.6),
+              t * 4 + i,
+              0.8 * Math.min(1, (2.6 - t) * 2),
+              ['#d8433b', '#f2c84b', '#3b7a9e', '#2f7d57', '#ffffff'][i % 5],
+              t * 6 + i,
+            );
+          }
+        for (let i = 0; i < 6 && np < 600 && t < 1.6; i++) {
+          const g = t / 1.6,
+            a = (i / 6) * 6.28;
+          this.m4.compose(
+            this.p.set(
+              f.x + Math.sin(a) * f.r * (0.4 + g * 0.35),
+              f.y + g * 0.2,
+              f.z + Math.cos(a) * f.r * (0.4 + g * 0.35),
+            ),
+            this.q.identity(),
+            this.s.setScalar(0.5 * (1 - g)),
+          );
+          this.puff.setMatrixAt(np++, this.m4);
         }
         continue;
       }

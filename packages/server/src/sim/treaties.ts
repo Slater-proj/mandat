@@ -134,7 +134,9 @@ export function answer(w: World, c: City, id: number, yes: boolean): Result {
     rel(w, c, o.id, 6);
     return ok('Embargo levé');
   }
-  if (t.wait < 0) rel(w, c, o.id, -8);
+  // An offer nobody has answered yet can be withdrawn without hard feelings.
+  if (t.wait >= 0) return ok('Proposition retirée');
+  rel(w, c, o.id, -8);
   w.say(c.id, 'region', `${c.name} rompt son accord avec ${o.name} : ${DEALS[t.kind].name.toLowerCase()}`);
   return ok('Accord rompu, la confiance s’effrite');
 }
@@ -167,7 +169,13 @@ export function treatiesDaily(w: World) {
         v = Math.min(t.amount, a.stock[k]);
       a.stock[k] -= v;
       b.stock[k] += v;
-      if (v < t.amount * 0.5) b.money += t.price / 2; // penalty for short deliveries
+      if (v < t.amount * 0.5) {
+        // Short delivery: the seller gives half of the price back.
+        a.money -= t.price / 2;
+        b.money += t.price / 2;
+        a.deals.in -= t.price / 2;
+        b.deals.out -= t.price / 2;
+      }
     } else if (t.kind === 'waste') {
       const v = Math.min(t.amount, b.waste);
       b.waste -= v;

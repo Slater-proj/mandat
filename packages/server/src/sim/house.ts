@@ -9,9 +9,10 @@ export const mayorPay = (c: City) => Math.round(35 + c.pop * 0.22 + Math.sqrt(c.
 export const homePrice = (c: City, tier: number) =>
   Math.round((HOMES[tier].price * (0.55 + c.realty.index * 0.45)) / 50) * 50;
 export const extensionPrice = (c: City, h: HouseDTO) => Math.round((800 + homePrice(c, h.tier) * 0.28) * (h.ext + 1));
+/** What a home fetches. A room rented before settling anywhere (`city` -1) is worth nothing. */
 export const resale = (w: World, h: HouseDTO) =>
   Math.round(
-    homePrice(w.cities[h.city], h.tier) * (0.85 + h.ext * 0.2) +
+    (h.city < 0 ? 0 : homePrice(w.cities[h.city], h.tier) * (0.85 + h.ext * 0.2)) +
       h.items.reduce((s, i) => s + FURNITURE[i.k].price * 0.5, 0),
   );
 export const newHouse = (city: number): HouseDTO => ({

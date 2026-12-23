@@ -1,0 +1,477 @@
+/**
+ * Objectives of the players: the campaign and its choices, the challenges and their clock, the ambitions.
+ * Nothing here cheats: a chapter moves on because the city really has what it asks for, and a choice changes the same
+ * things a crisis would (money, evidence, trust, the river, the mafia).
+ */
+import {
+  type Aim,
+  CHAPTERS,
+  type Command,
+  ENDURE,
+  type EndingId,
+  FEAT_KEYS,
+  type FeatId,
+  featOf,
+  HOLD,
+  type Mark,
+  type Metric,
+  type Part,
+  PROOF,
+  type QuestDTO,
+  SCENARIO_KEYS,
+  SCENARIOS,
+  type ScenarioId,
+} from '@mandat/shared';
+import { no, ok, type Result } from './commands.ts';
+import { ignite, igniteTree } from './fire.ts';
+import { connect, expand, place } from './governor.ts';
+import { quake } from './hazards.ts';
+import { household, isAdult, mark, moveCity, remember } from './people.ts';
+import { clamp } from './rng.ts';
+import { whisper } from './rumours.ts';
+import type { Agent, City, Player, Quest, World } from './world.ts';
+
+/** A challenge begins once the town is alive: nobody can fail with an empty map. */
+const ALIVE = 60;
+/** Days between two blows in the endurance challenge. */
+const BLOW = 6;
+/** A chapter lasts at least this long, even in a city that already has everything. */
+const BREATH = 2;
+
+// --- Measuring ------------------------------------------------------------------------------------
+/** What an aim looks at. Not a number when the player has no city: no comparison holds then. */
+export function measure(w: World, p: Player, m: Metric): number {
+  if (m === 'home') return p.house.tier;
+  if (m === 'medals') return SCENARIO_KEYS.filter((k) => k !== 'story' && p.medals[k]).length;
+  if (m === 'mayor') return p.city >= 0 ? 1 : 0;
+  const c = w.cities[p.city];
+  if (!c) return Number.NaN;
+  if (m.startsWith('b:')) return w.of(c.id, m.slice(2) as never).filter((b) => b.ready <= w.tick && !b.dead).length;
+  switch (m) {
+    case 'jobless':
+      return c.adults ? 100 * (1 - c.employed / Math.max(1, c.adults - c.seniors)) : 100;
+    case 'health':
+      return c.cover.health ?? 0;
+    case 'smoke':
+      return c.pollution;
+    case 'mafia':
+      return c.mafia.power;
+    case 'power':
+      return c.power[1] ? 100 * (c.power[0] / c.power[1] - 1) : c.power[0] ? 100 : 0;
+    case 'tech':
+      return c.tech.done.length;
+    case 'terms':
+      return c.mandate;
+    case 'allies':
+      return c.allies.length;
+    default:
+      return c[m as 'pop' | 'money' | 'trust' | 'mood' | 'crime' | 'homeless' | 'river'];
+  }
+}
+/** Same rounding as on screen: 55 % displayed is 55 % reached. */
+export const met = (w: World, p: Player, a: Aim, goal = a.v) => {
+  const v = Math.round(measure(w, p, a.m));
+  return a.less ? v <= goal : v >= goal;
+};
+const aimsOf = (q: Quest): Aim[] => (q.id === 'story' ? (CHAPTERS[q.step]?.aims ?? []) : SCENARIOS[q.id].aims);
+const goalsFor = (w: World, p: Player, id: ScenarioId) =>
+  SCENARIOS[id].aims.map((a) => (a.grow ? Math.max(a.v, Math.round(measure(w, p, a.m) * a.grow) || 0) : a.v));
+
+// --- Cast -----------------------------------------------------------------------------------------
+const ROLE: Record<Part, { score: (w: World, a: Agent) => number; note: string }> = {
+  press: {
+    score: (w, a) => (w.age(a) < 60 ? a.tr.hon + a.tr.soc * 0.6 + a.edu * 14 : 0),
+    note: 'Enquête sur l’usine Vauclair',
+  },
+  doc: {
+    score: (w, a) => a.edu * 25 + a.tr.con * 0.4 + (w.buildings.get(a.job)?.type === 'clinic' ? 200 : 0),
+    note: 'A donné l’alerte dans l’affaire des fûts',
+  },
+  old: { score: (w, a) => w.age(a), note: 'A rapporté la clé de l’usine Vauclair' },
+};
+/** The person who plays a part. Someone else takes over when they die, leave, or go to prison. */
+function cast(w: World, c: City, q: Quest, k: Part): Agent | null {
+  const now = w.agents.get(q.cast[k] ?? 0);
+  if (now && now.city === c.id && !now.jail) return now;
+  const taken = new Set([...Object.values(q.cast), c.deputy.agent, c.boss]),
+    pool = [...w.people(c.id)].filter((a) => isAdult(w, a) && !a.jail && !a.way && !a.gang && !taken.has(a.id));
+  let best: Agent | null = null,
+    top = -1;
+  for (const a of pool) {
+    const s = ROLE[k].score(w, a);
+    if (s > top) {
+      top = s;
+      best = a;
+    }
+  }
+  if (!best) return null;
+  if (q.cast[k] && k === 'press')
+    w.say(c.id, 'life', `${w.name(best)} reprend l’enquête sur l’usine Vauclair`, { who: best.id });
+  q.cast[k] = best.id;
+  mark(w, best, ROLE[k].note);
+  return best;
+}
+
+// --- Choices --------------------------------------------------------------------------------------
+interface Choice {
+  proof?: number;
+  cost?: number;
+  /** Mood of the city, evidence against the town hall, mafia, reputation of the mayor. */
+  boost?: number;
+  dirt?: number;
+  mafia?: number;
+  fame?: number;
+  act?: (w: World, c: City, p: Player, q: Quest) => void;
+}
+const alarm = (w: World, c: City, q: Quest) => {
+  const a = cast(w, c, q, 'doc');
+  if (a) whisper(w, c, 'water', a);
+};
+const CHOICES: Record<Mark, Choice> = {
+  kept: { proof: 1 },
+  public: { proof: 1, boost: 3, mafia: 2 },
+  burnt: {},
+  open: { proof: 2, boost: 2, mafia: 3 },
+  patient: { proof: 1 },
+  closed: {
+    dirt: 5,
+    boost: -2,
+    mafia: -3,
+    act: (w, c, p, q) => {
+      const a = cast(w, c, q, 'press');
+      if (!a) return;
+      a.trust = clamp(a.trust - 40);
+      remember(w, a, `${p.name} m’a fermé la porte des archives`, -24);
+    },
+  },
+  dug: {
+    proof: 2,
+    cost: 9000,
+    boost: 3,
+    fame: 3,
+    act: (_w, c) => {
+      c.river = clamp(c.river + 22);
+    },
+  },
+  concrete: { cost: 1500, dirt: 8, act: (w, c, _p, q) => alarm(w, c, q) },
+  sample: { proof: 3, boost: -2, act: (w, c, _p, q) => alarm(w, c, q) },
+  sold: {
+    proof: -2,
+    dirt: 12,
+    mafia: 4,
+    act: (_w, c) => {
+      c.money += 25000;
+    },
+  },
+  refused: { proof: 1, boost: 3, mafia: 8, fame: 4 },
+  trap: { proof: 3, dirt: 4, mafia: 4 },
+  probe: { proof: 2, cost: 3500, mafia: -6 },
+  guard: { proof: 1, cost: 2000, fame: 2 },
+  lie: { proof: -1, dirt: 6, boost: 1 },
+  oath: { proof: 3 },
+  council: { proof: 2, boost: 4, mafia: 3 },
+  exiled: {
+    proof: -1,
+    cost: 3000,
+    dirt: 4,
+    act: (w, c, _p, q) => {
+      const a = w.agents.get(q.cast.old ?? 0),
+        to = w.cities.find((o) => o.founded && o.id !== c.id);
+      if (a && to) {
+        mark(w, a, `A quitté ${c.name} en emportant un secret`);
+        moveCity(w, household(w, a), to);
+      }
+    },
+  },
+  testify: {
+    proof: 1,
+    boost: 2,
+    act: (_w, c, p, q) => {
+      if (p.reputation >= 45) q.proof++;
+      // The other side read the accounts too.
+      if (q.marks.includes('sold')) c.dirt = clamp(c.dirt + 10);
+    },
+  },
+  judges: {},
+  deal: {
+    dirt: 15,
+    act: (_w, c) => {
+      c.money += 40000;
+    },
+  },
+};
+/** What happens in town when a chapter opens. */
+const OPENING: Record<number, (w: World, c: City, q: Quest) => void> = {
+  2: (_w, c) => {
+    c.river = Math.max(12, c.river - 38);
+  },
+  4: (w, c, q) => {
+    if (q.marks.includes('closed')) q.proof -= 2;
+    const hall = w.of(c.id, 'hall')[0],
+      near = [...w.of(c.id, 'com'), ...w.of(c.id, 'res')]
+        .filter((b) => !b.dead)
+        .sort((a, b) => Math.hypot(a.x - hall.x, a.y - hall.y) - Math.hypot(b.x - hall.x, b.y - hall.y))[0];
+    if (hall && near) ignite(w, near);
+  },
+};
+const ENDS: Record<EndingId, Omit<Choice, 'cost' | 'proof'> & { news: string }> = {
+  justice: {
+    boost: 10,
+    mafia: -25,
+    fame: 15,
+    news: 'L’héritier Vauclair est condamné : quatre cents noms retrouvés',
+    act: (_w, c) => {
+      c.money += 30000;
+    },
+  },
+  doubt: { boost: 4, fame: 5, news: 'Affaire Vauclair : relaxe au tribunal, des fleurs sur le terrain de l’usine' },
+  ashes: { boost: -6, fame: -4, news: 'Affaire Vauclair : le dossier est classé' },
+  silence: { fame: -6, news: 'Affaire Vauclair : un accord dont personne ne publie les termes' },
+};
+function effect(w: World, c: City, p: Player, q: Quest, x: Choice) {
+  c.money -= x.cost ?? 0;
+  c.boost += x.boost ?? 0;
+  c.dirt = clamp(c.dirt + (x.dirt ?? 0));
+  c.mafia.power = clamp(c.mafia.power + (x.mafia ?? 0));
+  p.reputation = clamp(p.reputation + (x.fame ?? 0));
+  q.proof += x.proof ?? 0;
+  x.act?.(w, c, p, q);
+}
+const verdict = (q: Quest): EndingId =>
+  q.marks.includes('deal') ? 'silence' : q.proof >= PROOF.won ? 'justice' : q.proof >= PROOF.known ? 'doubt' : 'ashes';
+
+// --- Commands of the player -------------------------------------------------------------------------
+export function questAct(w: World, p: Player, m: Extract<Command, { k: 'quest' | 'scene' }>): Result {
+  if (p.mode === 'watch' || p.mode === 'god') return no('Il faut une vie en ville pour cela');
+  if (m.k === 'scene') return answer(w, p, m.choice);
+  if (!m.id) {
+    if (!p.quest) return no('Aucune partie en cours');
+    p.quest = null;
+    return ok('Vous refermez le dossier. Il restera dans le tiroir.');
+  }
+  return begin(w, p, m.id as ScenarioId);
+}
+export function begin(w: World, p: Player, id: ScenarioId): Result {
+  const s = SCENARIOS[id],
+    c = w.cities[p.city];
+  if (p.quest) return no('Terminez ou abandonnez d’abord votre partie en cours');
+  if (s.citizen && c) return no('Ce défi se joue sans mairie');
+  if (!s.citizen && !c) return no('Il faut être maire pour cela');
+  const story = id === 'story';
+  p.quest = {
+    id,
+    city: p.city,
+    start: story || s.citizen ? w.day : -1,
+    since: w.day,
+    step: 0,
+    scene: story,
+    marks: [],
+    cast: {},
+    proof: 0,
+    goals: goalsFor(w, p, id),
+    held: 0,
+    ending: '',
+    medal: 0,
+  };
+  // An empty site gets a first district, the same as any neighbouring city at its foundation.
+  if (c && !story && c.pop < 20 && !w.of(c.id, 'res').length) {
+    const cash = Math.max(c.money, 25000);
+    c.money = 1e6;
+    connect(w, c);
+    for (const z of [0, 2, 1, 0]) expand(w, c, z);
+    for (const t of ['wind', 'wind', 'water'] as const) place(w, c, t, { reserve: 0 });
+    c.money = cash;
+  }
+  return ok(p.quest.start < 0 && c.pop < ALIVE ? `Le défi commencera à ${ALIVE} habitants` : s.start);
+}
+function answer(w: World, p: Player, choice: number): Result {
+  const q = p.quest;
+  if (!q) return no('Aucune partie en cours');
+  if (q.ending) {
+    p.quest = null;
+    return ok('');
+  }
+  const c = w.cities[p.city],
+    s = q.id === 'story' && q.scene ? CHAPTERS[q.step].choices[choice] : undefined;
+  if (!s || !c) return no('Rien à décider pour l’instant');
+  const x = CHOICES[s.mark];
+  if (x.cost && c.money < x.cost) return no(`Il faut ${x.cost.toLocaleString('fr-FR')} €`);
+  q.marks.push(s.mark);
+  q.scene = false;
+  q.since = w.day;
+  effect(w, c, p, q, x);
+  return ok('Votre choix restera dans les mémoires');
+}
+
+// --- Day after day ----------------------------------------------------------------------------------
+const SETUP: Partial<Record<ScenarioId, (w: World, c: City) => void>> = {
+  debt: (_w, c) => {
+    c.money = -14000;
+  },
+  godfather: (w, c) => {
+    c.mafia.power = 65;
+    const l = [...w.people(c.id)]
+      .filter((a) => isAdult(w, a) && w.age(a) < 40 && !a.gang && !a.jail && !a.way && a.id !== c.deputy.agent)
+      .sort((a, b) => b.tr.agr - a.tr.agr);
+    for (const [n, name] of ['Les Clés', 'La Consigne'].entries()) {
+      const crew = l.slice(n * 4, n * 4 + 4),
+        h = w.buildings.get(crew[0]?.home ?? 0);
+      if (!h || c.gangs.some((g) => g.name === name)) continue;
+      const g = { id: w.id(), name, x: h.x, y: h.y, power: 35, members: crew.map((a) => a.id) };
+      c.gangs.push(g);
+      for (const a of crew) {
+        a.gang = g.id;
+        mark(w, a, `A rejoint ${name}`);
+      }
+    }
+  },
+  lungs: (w, c) => {
+    const cash = c.money;
+    c.money = 1e6;
+    let n = w.of(c.id, 'coal').length;
+    for (let i = 0; i < 4 && n < 2; i++) if (place(w, c, 'coal', { reserve: 0 })) n++;
+    c.money = cash;
+    for (const b of w.of(c.id, 'coal')) b.ready = Math.min(b.ready, w.tick);
+    if (n) for (const b of [...w.of(c.id, 'wind')]) w.removeBuilding(b);
+  },
+  rush: (_w, c) => {
+    c.money += 15000;
+  },
+};
+/** Nature strikes the city of the endurance challenge, a little harder each time. */
+function blow(w: World, c: City, nth: number) {
+  const r = w.rng,
+    hit = r.pick([...w.of(c.id, 'res'), ...w.of(c.id, 'com'), ...w.of(c.id, 'ind')].filter((b) => !b.dead));
+  if (!hit) return;
+  if (nth % 4 === 3)
+    quake(w, clamp(hit.x + r.int(-9, 9), 3, 156), clamp(hit.y + r.int(-9, 9), 3, 156), 0.3 + nth * 0.03);
+  else {
+    w.fx.push({ k: 'bolt', x: hit.x, y: hit.y, r: 1 });
+    ignite(w, hit);
+    for (let i = 0; i < 3 + nth; i++)
+      igniteTree(w, clamp(hit.y + r.int(-12, 12), 0, 159) * 160 + clamp(hit.x + r.int(-12, 12), 0, 159));
+    w.say(c.id, 'weather', `La foudre tombe sur ${c.name}`, { x: hit.x, y: hit.y, big: true });
+  }
+}
+function finish(w: World, p: Player, q: Quest, won: boolean) {
+  const s = SCENARIOS[q.id],
+    t = w.day - q.start,
+    c = w.cities[p.city >= 0 ? p.city : p.home];
+  q.ending = won ? 'won' : 'lost';
+  q.scene = true;
+  if (!won) return;
+  q.medal = s.days ? 1 + s.days.findIndex((d) => t <= d) : 1 + [70, 58, 0].findIndex((v) => (c?.trust ?? 0) >= v);
+  p.medals[q.id] = Math.min(p.medals[q.id] ?? 9, q.medal);
+  p.reputation = clamp(p.reputation + 10 - q.medal * 2);
+  if (c?.founded) w.say(c.id, 'politics', `${p.name} relève le défi « ${s.name} »`, { big: true });
+}
+function challengeDaily(w: World, p: Player, q: Quest) {
+  const s = SCENARIOS[q.id],
+    c = w.cities[p.city];
+  if (!s.citizen && !c) return finish(w, p, q, false);
+  if (q.start < 0) {
+    if (c.pop < ALIVE) return;
+    q.start = w.day;
+    SETUP[q.id]?.(w, c);
+    q.goals = goalsFor(w, p, q.id);
+    w.say(c.id, 'politics', `${c.name} : ${s.start}`, { big: true });
+    return;
+  }
+  const t = w.day - q.start,
+    good = s.aims.every((a, i) => met(w, p, a, q.goals[i]));
+  if (q.id === 'storms') {
+    if (t && t % BLOW === 0 && t < ENDURE) blow(w, c, t / BLOW);
+    if (t >= ENDURE) finish(w, p, q, good);
+    return;
+  }
+  q.held = good ? q.held + 1 : 0;
+  if (q.held >= (s.citizen ? 1 : HOLD)) finish(w, p, q, true);
+  else if (t >= s.days![2]) finish(w, p, q, false);
+}
+function storyDaily(w: World, p: Player, q: Quest) {
+  const c = w.cities[p.city];
+  // Between two town halls, the story waits.
+  if (!c) return;
+  q.city = c.id;
+  const s = CHAPTERS[q.step];
+  if (s.who && s.who !== 'deputy' && s.who !== 'heir') cast(w, c, q, s.who);
+  if (q.scene) return;
+  q.held = s.aims.every((a) => met(w, p, a)) ? q.held + 1 : 0;
+  if (!q.held || w.day - q.since < BREATH) return;
+  q.held = 0;
+  q.since = w.day;
+  q.scene = true;
+  if (q.step + 1 < CHAPTERS.length) {
+    q.step++;
+    for (const k of ['press', 'doc', 'old'] as const) if (q.step >= { press: 1, doc: 2, old: 5 }[k]) cast(w, c, q, k);
+    OPENING[q.step]?.(w, c, q);
+    w.say(c.id, 'politics', `Affaire Vauclair : ${CHAPTERS[q.step].title.toLowerCase()}`, { big: true });
+    return;
+  }
+  const e = verdict(q),
+    { news, ...x } = ENDS[e];
+  q.ending = e;
+  q.medal = 1 + (['justice', 'doubt', 'ashes', 'silence'] as const).indexOf(e);
+  p.medals.story = Math.min(p.medals.story ?? 9, q.medal);
+  effect(w, c, p, q, x);
+  if (e === 'justice' || e === 'doubt') earn(w, p, 'truth');
+  w.say(c.id, 'politics', news, { big: true });
+}
+function earn(w: World, p: Player, id: FeatId) {
+  if (p.feats.includes(id)) return;
+  p.feats.push(id);
+  p.reputation = clamp(p.reputation + 1);
+  const c = w.cities[p.city];
+  if (c) w.say(c.id, 'politics', `${c.name} : ${featOf(id).name.toLowerCase()}, une ambition de ${p.name} se réalise`);
+}
+/** `online`: is this player connected? The clock of a challenge stops while they are away. */
+export function questsDaily(w: World, online: (p: Player) => boolean) {
+  for (const p of w.players) {
+    if (p.mode === 'watch' || p.mode === 'god') continue;
+    for (const id of FEAT_KEYS) {
+      const f = featOf(id);
+      if (f.aims.length && !p.feats.includes(id) && f.aims.every((a) => met(w, p, a))) earn(w, p, id);
+    }
+    const q = p.quest;
+    if (!q || q.ending) continue;
+    if (q.id === 'story') storyDaily(w, p, q);
+    else if (online(p)) challengeDaily(w, p, q);
+    else if (q.start >= 0) q.start++;
+  }
+}
+
+// --- For the client -----------------------------------------------------------------------------------
+export function questDTO(w: World, p: Player): QuestDTO | null {
+  const q = p.quest;
+  if (!q) return null;
+  const c = w.cities[p.city >= 0 ? p.city : p.home],
+    s = SCENARIOS[q.id],
+    d = w.agents.get(c?.deputy.agent ?? 0),
+    who: QuestDTO['cast'] = {
+      deputy: { id: d?.id ?? 0, name: c?.deputy.name ?? '', sex: d?.sex ?? 0, age: d ? w.age(d) : 45 },
+    };
+  for (const [k, id] of Object.entries(q.cast)) {
+    const a = w.agents.get(id);
+    if (a) who[k as Part] = { id, name: w.name(a), sex: a.sex, age: w.age(a) };
+  }
+  const t = Math.max(0, w.day - q.start);
+  return {
+    id: q.id,
+    step: q.step,
+    scene: q.scene,
+    marks: q.marks,
+    cast: who,
+    city: c?.name ?? '',
+    aims: aimsOf(q).map((a, i) => {
+      const goal = q.id === 'story' ? a.v : q.goals[i],
+        v = Math.round(measure(w, p, a.m));
+      return { now: Number.isFinite(v) ? v : 0, goal, ok: met(w, p, a, goal) };
+    }),
+    day: q.start < 0 ? 0 : t,
+    left: q.id === 'storms' ? ENDURE - t : s.days && q.start >= 0 ? Math.max(0, s.days[2] - t) : -1,
+    held: q.held,
+    ending: q.ending,
+    medal: q.medal,
+    wait: q.start < 0,
+  };
+}

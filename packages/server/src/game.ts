@@ -23,6 +23,7 @@ import { createWorld, found, step } from './sim/engine.ts';
 import { exile } from './sim/exile.ts';
 import { godApply, miracle } from './sim/god.ts';
 import { houseCmd, newHouse } from './sim/house.ts';
+import { begin, questAct } from './sim/quest.ts';
 import { roleAct } from './sim/roles.ts';
 import { refreshLines } from './sim/transport.ts';
 import { type City, encodeLayer, type Player, playerV2, playerV3, unitDTO, type World } from './sim/world.ts';
@@ -72,7 +73,7 @@ export class Game {
     // The language model learns its corpus now, not in the middle of someone's debate.
     speechReader();
     chatReader();
-    const s = await store.load();
+    const s = await store.open(log);
     if (s) {
       this.world = s.world;
       log(`Monde chargé : jour ${this.world.day}, ${this.world.agents.size} habitants`);
@@ -101,6 +102,8 @@ export class Game {
       (k) => k.player && (k.player.id === c.player || (k.player.mode === 'god' && k.player.home === c.id)),
     );
 
+  private online = (p: Player) => [...this.clients].some((k) => k.player === p);
+
   /** Sliced fast-forward that never blocks connections. */
   async skip(days: number, why = 'Avance rapide') {
     if (this.busy) throw new Error('Une avance rapide est déjà en cours');
@@ -111,7 +114,7 @@ export class Game {
       while (n > 0) {
         const t = performance.now();
         while (n > 0 && performance.now() - t < 40) {
-          step(this.world, { present: this.present });
+          step(this.world, { present: this.present, online: this.online });
           n--;
         }
         this.flushIdle();
@@ -146,7 +149,7 @@ export class Game {
     if (this.busy || this.paused || (this.active && this.speed === 0)) this.due = now + ms;
     while (now >= this.due && k < 6) {
       const t = performance.now();
-      step(this.world, { present: this.present });
+      step(this.world, { present: this.present, online: this.online });
       this.perf = this.perf * 0.98 + (performance.now() - t) * 0.02;
       this.due += ms;
       k++;
@@ -236,9 +239,11 @@ export class Game {
         'forage',
         'wander',
       ];
+    // Large worlds are thinned out evenly: every city keeps its crowd, not only the first ones.
+    const thin = Math.ceil(w.agents.size / 1800);
     for (const a of w.agents.values()) {
       const k = show.indexOf(a.act);
-      if (k < 0 || !a.at || (k === 10 && a.id % 5)) continue;
+      if (k < 0 || !a.at || (k === 10 ? a.id % 5 : a.id % thin)) continue;
       const t = w.trips.get(a.id);
       if (t && t.s + t.d > w.tick) continue;
       if (w.buildings.get(a.at)?.type === 'res') continue;
@@ -270,9 +275,10 @@ export class Game {
       t0 = performance.now(),
       max = 11;
     let n = 0,
-      stop = !this.canLapse(L.p) || w.tick - L.from > 240 * TICKS_PER_DAY;
+      // Nobody fast-forwards the world for someone who left.
+      stop = !this.online(L.p) || !this.canLapse(L.p) || w.tick - L.from > 240 * TICKS_PER_DAY;
     while (!stop && n < max && performance.now() - t0 < 32) {
-      step(w, { present: this.present });
+      step(w, { present: this.present, online: this.online });
       n++;
       if (w.cities[L.city].candidates.length) stop = true;
     }
@@ -449,6 +455,7 @@ export class Game {
         else if (p.mode === 'watch') res = { ok: false, msg: 'Vous observez : choisissez un rôle pour agir', cost: 0 };
         else if (p.mode === 'god') res = godApply(w, w.cities[p.home], m.cmd, p);
         else if (m.cmd.k === 'role') res = roleAct(w, p, m.cmd.id);
+        else if (m.cmd.k === 'quest' || m.cmd.k === 'scene') res = questAct(w, p, m.cmd);
         else if (m.cmd.k === 'candidate') res = runCandidate(w, p, m.cmd.city, m.cmd.promises);
         else if (m.cmd.k === 'exile') res = exile(w, p, m.cmd);
         else if (m.cmd.k === 'action' && m.cmd.id === 'petition') res = petition(w, p, m.cmd.city ?? -1);
@@ -674,7 +681,12 @@ export class Game {
         this.enter(p, 'citizen', '');
         notice += '. Vous commencez comme habitant.';
       } else if (want === 'mayor' && p.mode !== 'mayor')
-        notice = 'Aucun terrain libre à fonder : vous commencez comme habitant, la mairie se gagne aux élections.';
+        notice =
+          'Aucun terrain libre à fonder : vous commencez comme habitant, la mairie se gagne aux élections. L’histoire et les défis vous attendront dans « Objectifs ».';
+      if (m.quest && !notice) {
+        const q = begin(w, p, m.quest);
+        if (!q.ok) notice = q.msg;
+      }
       log(`Nouveau joueur : ${p.name}`);
     }
     const online = new Set([...this.clients].map((k) => k.player).filter((q) => q && q !== p)).size;

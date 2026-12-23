@@ -6,6 +6,8 @@ import {
   BUILDINGS,
   COST,
   calendar,
+  featOf,
+  GIFTS,
   GRANTS,
   MAX_BRUSH,
   NET_KEYS,
@@ -44,6 +46,7 @@ import { DebateStage } from './civic.tsx';
 import { Login } from './lobby.tsx';
 import { dayNow, Info, Layers, NewsList, net, Panels } from './panels.tsx';
 import { LapseBar } from './power.tsx';
+import { SceneDialog, Tracker } from './quest.tsx';
 import { SKY } from './sky.tsx';
 
 type Ico = typeof I.X;
@@ -91,6 +94,14 @@ const BICO: Record<string, Ico> = {
   sewer: I.Droplet,
   station: I.TrainFront,
   intl: I.TowerControl,
+  fountain: I.Droplets,
+  statue: I.PersonStanding,
+  wheel: I.FerrisWheel,
+  arch: I.Torus,
+  glasshouse: I.Sprout,
+  observatory: I.Telescope,
+  lighthouse: I.Lightbulb,
+  memorial: I.Flower,
 };
 const PICO: Record<Power, Ico> = {
   forest: I.Trees,
@@ -234,6 +245,7 @@ const CATS: Cat[] = [
       ['leisure', 'Loisirs', I.Trees],
       ['economy', 'Économie', I.Pickaxe],
       ['defense', 'Défense', I.Swords],
+      ['wonder', 'Monuments', I.Landmark],
     ] as const
   ).map(([id, name, icon]) => ({
     id,
@@ -424,6 +436,7 @@ const ALL: PlayMode[] = ['mayor', 'citizen', 'watch', 'god'],
 const NAV: [PanelId, string, Ico, PlayMode[]][] = [
   ['desk', 'Bureau', I.Inbox, MAYOR],
   ['city', 'Ville', I.Building2, ALL],
+  ['quests', 'Objectifs', I.Target, LIFE],
   ['me', 'Ma vie', I.House, ALL],
   ['politics', 'Politique', I.Vote, ALL],
   ['laws', 'Lois', I.Scale, ALL],
@@ -494,6 +507,11 @@ function LayerButton() {
       )}
     </>
   );
+}
+/** The ambition still missing for a monument, or ''. */
+function locked(t: Tool): string {
+  const k = t.k === 'build' ? GIFTS[t.type as BType] : undefined;
+  return k && !isGod() && !S.me?.feats.includes(k) ? featOf(k).name : '';
 }
 /** Settings of the tool in hand, estimated price, and the way back. */
 function Tuning() {
@@ -630,9 +648,9 @@ function Build() {
                 aria-pressed={same(S.tool, t.t)}
                 onClick={() => setTool(same(S.tool, t.t) ? null : t.t)}
               >
-                <t.icon size={22} />
+                {locked(t.t) ? <I.Lock size={22} /> : <t.icon size={22} />}
                 <b>{t.name}</b>
-                <small>{t.cost}</small>
+                <small>{locked(t.t) || t.cost}</small>
               </button>
             ))}
           </div>
@@ -661,7 +679,8 @@ function Build() {
 /** First steps: the list disappears once the city runs on its own. */
 function Steps() {
   const c = myCity();
-  if (!c || c.pop > 60 || S.panel || S.agent || S.building || S.tool) return null;
+  if (!c || c.pop > 60) return <Tracker />;
+  if (S.panel || S.agent || S.building || S.tool) return null;
   const z = [0, 0, 0, 0];
   for (let i = 0; i < S.zone.length; i++) if (S.zone[i] && S.owner[i] === c.id + 1) z[S.zone[i]]++;
   const l: [boolean, string][] = [
@@ -673,7 +692,8 @@ function Steps() {
       [c.pop > 0, 'Accueillez vos premiers habitants'],
     ],
     k = l.findIndex((x) => !x[0]);
-  if (k < 0) return null;
+  // Once the town stands on its own feet, the reminder of the objectives takes this place.
+  if (k < 0) return <Tracker />;
   return (
     <aside class="steps">
       <h2>Premiers pas</h2>
@@ -692,7 +712,8 @@ function Crisis() {
   const c = myCity(),
     k = c?.mine?.crises[0],
     [hide, setHide] = useState(0);
-  if (!k || S.report) return null;
+  // One dialog at a time: the story speaks first.
+  if (!k || S.report || (S.me?.quest?.scene && !S.later)) return null;
   if (hide === k.id)
     return (
       <button type="button" class="crisis-pill" onClick={() => setHide(0)}>
@@ -861,6 +882,7 @@ export function App({ view }: { view: View }) {
       <Panels view={view} />
       <Info view={view} />
       <Crisis />
+      <SceneDialog />
       <DebateStage />
       <LapseBar />
       <Report view={view} />

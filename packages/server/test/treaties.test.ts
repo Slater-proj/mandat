@@ -70,4 +70,16 @@ describe('accords entre villes', () => {
     expect(signed(w, 1, 0, 'truce')).toBe(true);
     expect(canDeclare(w, b, a)).toContain('pacte');
   });
+  it('une livraison manquée se rembourse sans créer d’argent, une offre se retire sans fâcherie', () => {
+    w.treaties = [{ id: 1, kind: 'wood', a: a.id, b: b.id, amount: 100, price: 80, until: w.day + 9, wait: -1 }];
+    a.stock.wood = 0;
+    const sum = a.money + b.money;
+    treatiesDaily(w);
+    expect(a.money + b.money).toBeCloseTo(sum);
+    w.treaties = [{ id: 2, kind: 'twin', a: a.id, b: b.id, amount: 0, price: 0, until: w.day + 6, wait: b.id }];
+    const r = a.relations[b.id];
+    expect(answer(w, a, 2, false).msg).toContain('retirée');
+    expect(a.relations[b.id]).toBe(r);
+    expect(w.treaties).toHaveLength(0);
+  });
 });

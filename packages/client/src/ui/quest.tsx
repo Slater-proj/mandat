@@ -1,0 +1,374 @@
+/** Objectives: the campaign and its scenes, the challenges and their clock, the ambitions and their monuments. */
+import {
+  type Aim,
+  BUILDINGS,
+  CHAPTERS,
+  ENDINGS,
+  type EndingId,
+  FEAT_KEYS,
+  type Feat,
+  featOf,
+  HOLD,
+  linesFor,
+  MEDALS,
+  type QuestDTO,
+  SCENARIO_KEYS,
+  SCENARIOS,
+  type ScenarioId,
+  tell,
+} from '@mandat/shared';
+import * as I from 'lucide-preact';
+import { useState } from 'preact/hooks';
+import { cmd, myCity, notify, S, setPanel } from '../state.ts';
+import { nf, plural, Sec, Sheet } from './bits.tsx';
+import { Face } from './face.tsx';
+
+export const QUEST_ICON: Record<ScenarioId, typeof I.X> = {
+  story: I.BookOpen,
+  debt: I.PiggyBank,
+  godfather: I.VenetianMask,
+  lungs: I.Leaf,
+  rush: I.Rocket,
+  storms: I.CloudLightning,
+  comeback: I.Undo2,
+};
+/** The number of a fictional character, so that they have a face too. */
+const HEIR_FACE = 90417;
+const aimsOf = (q: QuestDTO): Aim[] => (q.id === 'story' ? CHAPTERS[q.step].aims : SCENARIOS[q.id].aims);
+const ENDS: EndingId[] = ['justice', 'doubt', 'ashes', 'silence'];
+const fmt = (a: Aim, v: number) => `${nf(v)}${a.unit ? ` ${a.unit}` : ''}`;
+
+function Aims({ q }: { q: QuestDTO }) {
+  return (
+    <ul class="aims">
+      {aimsOf(q).map((a, i) => {
+        const s = q.aims[i];
+        if (!s) return null;
+        return (
+          <li key={a.text} class={s.ok ? 'done' : ''}>
+            {s.ok ? <I.CircleCheck size={17} aria-label="Atteint" /> : <I.Circle size={17} aria-label="À atteindre" />}
+            <span>{a.grow ? `${a.text} : ${nf(s.goal)}` : a.text}</span>
+            {(!s.ok || !a.m.startsWith('b:')) && <b>{fmt(a, s.now)}</b>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+/** What the clock says, in a few words. */
+const clock = (q: QuestDTO) =>
+  q.wait
+    ? 'Commence à 60 habitants'
+    : q.id === 'story'
+      ? q.aims.every((a) => a.ok)
+        ? 'La suite arrive bientôt'
+        : `Chapitre ${q.step + 1} sur ${CHAPTERS.length}`
+      : q.held > 0
+        ? `Tenez encore ${plural(Math.max(1, HOLD - q.held), 'jour')}`
+        : `${plural(q.left, 'jour')} ${q.left > 1 ? 'restants' : 'restant'}`;
+
+/** Small reminder on the map. Folds into its title. */
+export function Tracker() {
+  const q = S.me?.quest,
+    [open, setOpen] = useState(!matchMedia('(max-width: 760px), (max-height: 520px)').matches);
+  if (!q || q.scene || S.panel || S.agent || S.building || S.tool || S.lapse) return null;
+  const n = q.aims.filter((a) => a.ok).length;
+  return (
+    <aside class={`steps quest ${open ? '' : 'shut'}`} aria-label="Objectifs en cours">
+      <button type="button" class="q-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>
+          <b>{q.id === 'story' ? CHAPTERS[q.step].title : SCENARIOS[q.id].name}</b>
+          <small>
+            {clock(q)}, {n} sur {q.aims.length}
+          </small>
+        </span>
+        {open ? <I.ChevronUp size={18} /> : <I.ChevronDown size={18} />}
+      </button>
+      {open && <Aims q={q} />}
+    </aside>
+  );
+}
+
+/** A page of the story, or the verdict of a challenge. */
+export function SceneDialog() {
+  const q = S.me?.quest;
+  if (!q?.scene || S.report || S.lapse) return null;
+  const key = `${q.id}${q.step}${q.ending}`;
+  if (S.later === key)
+    return (
+      <button
+        type="button"
+        class="crisis-pill story"
+        onClick={() => {
+          S.later = '';
+          notify();
+        }}
+      >
+        <I.BookOpen size={17} />
+        {q.id === 'story' ? 'Affaire Vauclair' : SCENARIOS[q.id].name}
+      </button>
+    );
+  const won = q.ending === 'won';
+  if (won || q.ending === 'lost')
+    return (
+      <div class="veil">
+        <div class="modal scene" role="dialog" aria-label="Fin du défi">
+          {won ? <Medal n={q.medal} big /> : <I.CloudRain class="lost-i" size={64} aria-hidden="true" />}
+          <h2>{won ? `Médaille : ${MEDALS[q.medal].toLowerCase()}` : 'Défi perdu'}</h2>
+          <p>
+            {won
+              ? `« ${SCENARIOS[q.id].name} » relevé en ${plural(q.day, 'jour')}. ${q.medal > 1 ? 'Il y a mieux à faire, et vous savez maintenant où.' : 'Difficile de faire mieux.'}`
+              : `« ${SCENARIOS[q.id].name} » vous échappe cette fois. Votre ville, elle, continue : vous pouvez retenter quand vous voudrez.`}
+          </p>
+          <footer>
+            <button
+              type="button"
+              class="btn ghost"
+              onClick={() => {
+                cmd({ k: 'scene', choice: 0 });
+                setPanel('quests');
+              }}
+            >
+              Voir les autres défis
+            </button>
+            <button type="button" class="btn" onClick={() => cmd({ k: 'scene', choice: 0 })}>
+              Continuer
+            </button>
+          </footer>
+        </div>
+      </div>
+    );
+  const end = q.ending ? ENDINGS[q.ending as EndingId] : null,
+    s = CHAPTERS[q.step],
+    who = end ? (q.ending === 'silence' ? 'heir' : 'press') : s.who,
+    a = who && who !== 'heir' ? q.cast[who] : undefined,
+    name = who === 'heir' ? tell('$heir', q) : a?.name;
+  return (
+    <div class="veil story">
+      <div class="modal scene" role="dialog" aria-label={(end ?? s).title}>
+        <header>
+          {who && (
+            <Face
+              id={who === 'heir' ? HEIR_FACE : a?.id || 7}
+              sex={a?.sex ?? 0}
+              age={who === 'heir' ? 58 : a?.age}
+              name={name}
+              mood={who === 'heir' ? 78 : 42}
+            />
+          )}
+          <div>
+            <small>{end ? 'Épilogue' : `Chapitre ${q.step + 1} sur ${CHAPTERS.length}`}</small>
+            <h2>{(end ?? s).title}</h2>
+            {name && (
+              <p>
+                {name}
+                {who === 'deputy' ? ', bras droit' : who === 'heir' ? ', héritier' : ''}
+              </p>
+            )}
+          </div>
+        </header>
+        <div class="tale">
+          {linesFor((end ?? s).lines, q.marks).map((t) => (
+            <p key={t}>{tell(t, q)}</p>
+          ))}
+        </div>
+        {end ? (
+          <footer>
+            <button type="button" class="btn" onClick={() => cmd({ k: 'scene', choice: 0 })}>
+              Refermer le dossier
+            </button>
+          </footer>
+        ) : (
+          <>
+            <div class="choices">
+              {s.choices.map((c, i) => (
+                <button type="button" key={c.mark} onClick={() => cmd({ k: 'scene', choice: i })}>
+                  <b>{c.label}</b>
+                  <small>{c.hint}</small>
+                </button>
+              ))}
+            </div>
+            <footer>
+              <small>L’histoire attend votre réponse. La ville, non.</small>
+              <button
+                type="button"
+                class="link"
+                onClick={() => {
+                  S.later = key;
+                  notify();
+                }}
+              >
+                Plus tard
+              </button>
+            </footer>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+const METAL = ['', '#d9a520', '#9aa6b2', '#b8733a'];
+function Medal({ n, big }: { n: number; big?: boolean }) {
+  const s = big ? 96 : 34;
+  return (
+    <svg class={big ? 'medal big' : 'medal'} width={s} height={s} viewBox="0 0 40 40" role="img" aria-label={MEDALS[n]}>
+      <path d="M11 2h7l4 14h-6ZM29 2h-7l-4 14h6Z" fill="#2453a6" />
+      <circle cx="20" cy="26" r="12" fill={METAL[n]} />
+      <circle cx="20" cy="26" r="9" fill="none" stroke="#fff8" stroke-width="1.6" />
+      <path d="M20 19l2.1 4.5 4.9.6-3.6 3.4 1 4.9-4.4-2.4-4.4 2.4 1-4.9-3.6-3.4 4.9-.6Z" fill="#fff" />
+    </svg>
+  );
+}
+function Card({ k }: { k: ScenarioId }) {
+  const me = S.me!,
+    s = SCENARIOS[k],
+    Ic = QUEST_ICON[k],
+    best = me.medals[k],
+    now = me.quest?.id === k,
+    no = me.quest
+      ? 'Une partie est déjà en cours'
+      : s.citizen && me.city >= 0
+        ? 'Se joue sans mairie'
+        : !s.citizen && me.city < 0
+          ? 'Réservé aux maires'
+          : '';
+  return (
+    <li class={now ? 'now' : ''}>
+      <Ic size={24} aria-hidden="true" />
+      <div>
+        <b>{s.name}</b>
+        <p>{s.desc}</p>
+        {s.days && (
+          <small>
+            Or en {s.days[0]} jours, argent en {s.days[1]}, bronze en {s.days[2]}.
+          </small>
+        )}
+        {k === 'story' && best && <small>Meilleure fin : {ENDINGS[ENDS[best - 1]].title.toLowerCase()}.</small>}
+      </div>
+      {k !== 'story' && !!best && <Medal n={best} />}
+      {!now && (
+        <button type="button" class="btn" disabled={!!no} title={no} onClick={() => cmd({ k: 'quest', id: k })}>
+          {best ? 'Rejouer' : 'Commencer'}
+        </button>
+      )}
+    </li>
+  );
+}
+function Ambition({ f, done }: { f: Feat; done: boolean }) {
+  return (
+    <li class={done ? 'done' : ''}>
+      {done ? <I.Award size={22} aria-label="Réalisée" /> : <I.CircleDashed size={22} aria-label="À réaliser" />}
+      <div>
+        <b>{f.name}</b>
+        <small>{done ? f.desc : f.aims.map((a) => a.text).join(', ') || 'Mener la campagne jusqu’à la vérité'}</small>
+        {f.gift && (
+          <small class="gift">
+            <I.Landmark size={13} /> {BUILDINGS[f.gift].name}
+          </small>
+        )}
+      </div>
+    </li>
+  );
+}
+export function Quests() {
+  const me = S.me!,
+    q = me.quest,
+    [sure, setSure] = useState(false),
+    done = FEAT_KEYS.filter((k) => me.feats.includes(k)).length;
+  return (
+    <Sheet
+      title="Objectifs"
+      sub={`${done} ambitions sur ${FEAT_KEYS.length}${myCity() ? '' : ', sans mairie pour l’instant'}`}
+      onClose={() => setPanel('')}
+    >
+      {q && (
+        <Sec t={q.id === 'story' ? CHAPTERS[q.step].title : SCENARIOS[q.id].name}>
+          <p class="muted">{clock(q)}</p>
+          <Aims q={q} />
+          <div class="row">
+            {q.scene && (
+              <button
+                type="button"
+                class="btn"
+                onClick={() => {
+                  S.later = '';
+                  setPanel('');
+                }}
+              >
+                Lire la suite
+              </button>
+            )}
+            <button
+              type="button"
+              class="btn ghost"
+              onClick={() => {
+                if (sure) cmd({ k: 'quest', id: '' });
+                setSure(!sure);
+              }}
+            >
+              {sure ? 'Confirmer l’abandon' : 'Abandonner'}
+            </button>
+          </div>
+        </Sec>
+      )}
+      <Sec t="Campagne">
+        <ul class="quests">
+          <Card k="story" />
+        </ul>
+      </Sec>
+      <Sec t="Défis">
+        <ul class="quests">
+          {SCENARIO_KEYS.filter((k) => k !== 'story').map((k) => (
+            <Card key={k} k={k} />
+          ))}
+        </ul>
+      </Sec>
+      <Sec t="Ambitions">
+        <p class="muted">Aucune limite de temps. Certaines débloquent un monument à bâtir.</p>
+        <ul class="feats">
+          {FEAT_KEYS.map((k) => (
+            <Ambition key={k} f={featOf(k)} done={me.feats.includes(k)} />
+          ))}
+        </ul>
+      </Sec>
+    </Sheet>
+  );
+}
+
+/** Choice of a game on the front page. */
+export function GamePick({ v, set }: { v: ScenarioId | ''; set: (k: ScenarioId | '') => void }) {
+  const kind = !v ? 'free' : v === 'story' ? 'story' : 'challenge';
+  return (
+    <div class="game">
+      <div class="chips three">
+        {(
+          [
+            ['story', 'Histoire', 'story'],
+            ['free', 'Partie libre', ''],
+            ['challenge', 'Défi', 'debt'],
+          ] as const
+        ).map(([k, l, to]) => (
+          <button
+            type="button"
+            key={k}
+            class={kind === k ? 'on' : ''}
+            aria-pressed={kind === k}
+            onClick={() => set(to)}
+          >
+            {l}
+          </button>
+        ))}
+      </div>
+      {kind === 'challenge' && (
+        <select aria-label="Défi" value={v} onChange={(e) => set(e.currentTarget.value as ScenarioId)}>
+          {SCENARIO_KEYS.filter((k) => k !== 'story' && !SCENARIOS[k].citizen).map((k) => (
+            <option key={k} value={k}>
+              {SCENARIOS[k].name}
+            </option>
+          ))}
+        </select>
+      )}
+      <p>{v ? SCENARIOS[v].desc : 'Votre ville, votre rythme. Les ambitions et les défis restent à portée de main.'}</p>
+    </div>
+  );
+}

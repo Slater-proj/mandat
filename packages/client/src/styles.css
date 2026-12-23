@@ -2238,3 +2238,274 @@ table.res {
   margin-top: 16px;
   font-family: "Figtree Variable", system-ui, sans-serif;
 }
+
+/* 0.7: portraits, story, challenges, ambitions */
+.face {
+  flex: none;
+  border-radius: 50%;
+}
+.who {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.who blockquote {
+  flex: 1;
+  margin: 0;
+}
+.quest {
+  padding: 6px;
+}
+.q-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 9px;
+  text-align: left;
+}
+.q-head:hover {
+  background: var(--wash);
+}
+.q-head span {
+  display: grid;
+}
+.q-head b {
+  font-size: 1.05rem;
+  line-height: 1.2;
+}
+.q-head small {
+  color: var(--soft);
+}
+.aims {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.quest .aims {
+  padding: 2px 10px 8px;
+}
+.aims li,
+.quest.steps .aims li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 4px 0;
+  color: var(--ink);
+  line-height: 1.3;
+}
+.aims span {
+  flex: 1;
+}
+.aims b {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.aims svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--soft);
+}
+.aims .done svg {
+  color: var(--ok);
+}
+.aims .done span {
+  color: var(--soft);
+}
+.veil.story {
+  background: #0a1226b8;
+}
+.scene {
+  width: min(560px, 100%);
+}
+.scene header {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.scene header small,
+.scene header p {
+  color: var(--soft);
+}
+.tale {
+  display: grid;
+  gap: 10px;
+  font-size: 1.05rem;
+  line-height: 1.5;
+}
+.tale p {
+  animation: tale 0.7s both;
+}
+.tale p:nth-child(2) {
+  animation-delay: 0.35s;
+}
+.tale p:nth-child(3) {
+  animation-delay: 0.7s;
+}
+.tale p:nth-child(n + 4) {
+  animation-delay: 1.05s;
+}
+@keyframes tale {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.choices button small {
+  color: var(--soft);
+}
+.crisis-pill.story {
+  background: var(--email);
+  color: #fff;
+}
+.medal.big,
+.lost-i {
+  justify-self: center;
+}
+.medal.big {
+  animation: drop 0.6s cubic-bezier(0.3, 1.6, 0.6, 1) both;
+}
+.lost-i {
+  color: var(--soft);
+}
+@keyframes drop {
+  from {
+    transform: translateY(-50px) rotate(-14deg);
+    opacity: 0;
+  }
+}
+.quests,
+.feats {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.quests li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 4px 12px;
+  align-items: start;
+  background: var(--wash);
+  border-radius: var(--r);
+  padding: 12px;
+}
+.quests li > svg:first-child {
+  color: var(--email2);
+  margin-top: 2px;
+}
+.quests .now {
+  outline: 2px solid var(--email2);
+}
+.quests p {
+  font-size: 0.94rem;
+  color: var(--soft);
+}
+.quests .btn {
+  grid-column: 2 / -1;
+  justify-self: start;
+  padding: 6px 14px;
+  margin-top: 4px;
+}
+.feats {
+  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+}
+.feats li {
+  display: flex;
+  gap: 9px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: var(--wash);
+}
+.feats svg {
+  flex: none;
+  color: var(--soft);
+}
+.feats .done > svg {
+  color: #b57f12;
+}
+.feats small {
+  display: block;
+  color: var(--soft);
+  line-height: 1.3;
+}
+.feats .gift {
+  color: var(--email2);
+  font-weight: 600;
+}
+.feats .gift svg {
+  color: inherit;
+  vertical-align: -2px;
+}
+.chips.three {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.chips.three button {
+  text-align: center;
+}
+.game {
+  display: grid;
+  gap: 8px;
+}
+.game p {
+  font-size: 0.9rem;
+  color: var(--soft);
+  min-height: 2.8em;
+}
+.game select {
+  font: inherit;
+  padding: 9px 10px;
+  border: 1.5px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tale p,
+  .medal.big {
+    animation: none;
+  }
+}
+@media (max-width: 760px), (max-height: 520px) {
+  .quest.steps {
+    padding: 4px;
+  }
+  .scene header {
+    gap: 12px;
+  }
+  .scene .face {
+    width: 60px;
+    height: 60px;
+  }
+  .tale {
+    font-size: 1rem;
+  }
+}
+
+.login .pair {
+  display: grid;
+  gap: 14px;
+}
+/* The front page keeps its button in sight on a small laptop. */
+@media (min-width: 520px) {
+  .login form {
+    width: min(470px, 100%);
+  }
+  .login .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+}
+@media (min-width: 520px) and (max-height: 780px) {
+  .login form {
+    padding: 16px 22px;
+    gap: 10px;
+  }
+  .login .plaque.xl span {
+    font-size: 2rem;
+  }
+}

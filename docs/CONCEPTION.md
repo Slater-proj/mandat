@@ -63,6 +63,10 @@ Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait pas
 
 **Débat.** Trois questions d'habitants, une réponse libre à chacune. Le jeu montre avant l'envoi ce que les électeurs comprendront. Répondre à côté, se répéter ou contredire son programme se paie.
 
+**Histoire.** « Les cendres de Vauclair » : une lettre sous la porte, un incendie que l'on vous a caché. Sept chapitres, chacun lié à un vrai état de la ville. Les choix donnent des preuves ou de l'argent, et mènent à quatre fins.
+
+**Défis et ambitions.** Un défi impose un départ ou une contrainte et un temps limité, compté seulement quand le joueur est là. Les ambitions se gagnent dans n'importe quelle partie et débloquent les monuments.
+
 **Villes voisines.** Trois maires PNJ avec leurs convictions. Ils appliquent les mêmes règles que le joueur, lui disputent marchés, familles et terres.
 
 ## Interface
@@ -79,6 +83,7 @@ Identité : la plaque de rue émaillée (bleu, blanc, jaune de signalisation). C
 | [AI Town](https://github.com/a16z-infra/ai-town) (MIT) | mémoire et dialogues par LLM, piste de la phase 5 |
 
 ## Journal d'équilibrage
+- v0.7 : les maires PNJ plantaient des éoliennes par dizaines faute d'épargner pour mieux. Ils mettent désormais de côté pour les grands équipements.
 - v0.6 : le premier conseil approuvait tout. Selon la ville, il accepte désormais 10 à 22 ordonnances sur 23. Une réponse hors sujet en débat donnait 0 % partout : le goût personnel de chaque électeur pèse davantage.
 - v0.5 : les chasseurs vidaient la région de ses sangliers. Ils épargnent désormais une espèce tombée sous le tiers de ce que la terre peut nourrir, jusqu'à son retour. Les saumons entraient par des étangs sans issue : chaque banc remonte maintenant vers une vraie frayère.
 - v0.4 : une ville pouvait mourir de criminalité sans jamais bâtir de commissariat. Le maire épargnait mal et oubliait le prix du terrain. Il met désormais tout de côté pour un besoin urgent.

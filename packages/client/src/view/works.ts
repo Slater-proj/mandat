@@ -88,16 +88,17 @@ export function network(k: Kit, type: string): boolean {
         k.box(x, 0.02, 0.45, 0.06, 0.55, 0.06, STEEL).box(x, 0.5, 0.45, 0.3, 0.02, 0.02, STEEL);
       break;
     case 'sewer':
-      base(k, 1.96, LAWN);
-      basin(k, -0.48, -0.45, 0.4, '#6d8a78');
-      basin(k, 0.48, -0.45, 0.4, '#5d93a8');
-      k.box(-0.3, 0.02, 0.5, 1.1, 0.07, 0.5, '#d5d2c8');
-      for (let i = 0; i < 4; i++) k.box(-0.71 + i * 0.27, 0.06, 0.5, 0.22, 0.04, 0.42, i < 2 ? '#7a8f66' : '#5cb7d6');
-      k.box(0.62, 0.02, 0.5, 0.46, 0.3, 0.42, '#e9e4d8')
-        .windows(0.62, 0.04, 0.5, 0.46, 0.42, 1, 0.26, 3, 3, GLASS)
-        .box(0.62, 0.32, 0.5, 0.5, 0.03, 0.46, '#3f7fa8')
-        .tree(0.85, 0.85, 1.2)
-        .tree(-0.88, 0.88, 1.2);
+      // Everything fits on a single plot: two settling tanks, filter beds and the pump house.
+      base(k, 0.98, LAWN);
+      basin(k, -0.24, -0.23, 0.2, '#6d8a78');
+      basin(k, 0.24, -0.23, 0.2, '#5d93a8');
+      k.box(-0.15, 0.02, 0.24, 0.56, 0.05, 0.25, '#d5d2c8');
+      for (let i = 0; i < 4; i++) k.box(-0.36 + i * 0.14, 0.05, 0.24, 0.115, 0.03, 0.21, i < 2 ? '#7a8f66' : '#5cb7d6');
+      k.box(0.31, 0.02, 0.24, 0.24, 0.22, 0.22, '#e9e4d8')
+        .windows(0.31, 0.03, 0.24, 0.24, 0.22, 1, 0.19, 2, 2, GLASS)
+        .box(0.31, 0.24, 0.24, 0.27, 0.025, 0.25, '#3f7fa8')
+        .tree(0.43, 0.43, 0.8)
+        .tree(-0.43, 0.43, 0.8);
       break;
     case 'station':
       base(k, 1.96, PAVE);

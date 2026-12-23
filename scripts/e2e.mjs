@@ -1,4 +1,4 @@
-/** Full journey in a real browser. Usage: npm run build, then npm run e2e -- [bureau|mobile|dieu|civique] [--beau] (--beau: shadows on, slower, for screenshots). */
+/** Full journey in a real browser. Usage: npm run build, then npm run e2e -- [bureau|mobile|dieu|civique|histoire] [--beau] (--beau: shadows on, slower, for screenshots). */
 import { execFileSync, execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -19,7 +19,7 @@ try {
 }
 const { chromium, devices } = pw;
 
-const what = ['bureau', 'mobile', 'dieu', 'civique'].find((x) => process.argv.includes(x)) ?? 'tout';
+const what = ['bureau', 'mobile', 'dieu', 'civique', 'histoire'].find((x) => process.argv.includes(x)) ?? 'tout';
 const port = 18080 + Math.floor(Math.random() * 900),
   data = fs.mkdtempSync(path.join(os.tmpdir(), 'mandat-')),
   out = 'screenshots';
@@ -33,7 +33,7 @@ const env = {
   IDLE_DAY_SECONDS: '7200',
 };
 // Public life needs a grown city in the middle of a campaign: it is prepared beforehand.
-if (what === 'civique')
+if (what === 'civique' || what === 'histoire')
   console.log(
     execFileSync('npx', ['tsx', 'packages/server/src/tools/scene.ts', data], {
       encoding: 'utf8',
@@ -317,6 +317,68 @@ try {
     await shot(p, '35-gazette');
     ok(true, 'la gazette est imprimée');
     await p.context().close();
+  }
+  if (what === 'histoire') {
+    const p = await browser.newPage({ viewport: { width: 1180, height: 700 } });
+    p.on('pageerror', (e) => errors.push(e.message));
+    p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    await p.addInitScript(
+      (o) => localStorage.setItem('mandat.opts', o),
+      process.argv.includes('--beau') ? '{"dayNight":false}' : '{"shadows":false,"fine":false,"dayNight":false}',
+    );
+    await p.goto(`http://localhost:${port}`);
+    ok(await p.locator('.game .on:has-text("Histoire")').count(), 'l’accueil propose la campagne');
+    await p.click('.game button:has-text("Défi")');
+    await shot(p, '36-choix-partie');
+    if (!process.argv.includes('--beau')) await p.evaluate(() => window.mandat.view.r.setPixelRatio(0.5));
+    await p.fill('input[autocomplete=username]', 'Camille');
+    await p.fill('input[type=password]', 'secret');
+    await p.click('form .btn');
+    await p.waitForSelector('.top', { timeout: 15000 });
+    await p.evaluate(() => {
+      window.mandat.S.report = null;
+    });
+    const later = p.locator('.modal:not(.scene) footer .link', { hasText: 'Plus tard' });
+    await p.addLocatorHandler(later, async () => {
+      await later.click();
+    });
+    const quest = () => p.evaluate(() => window.mandat.S.me.quest);
+    await p.click('.nav button:has-text("Objectifs")');
+    await p.waitForSelector('.feats .done');
+    await shot(p, '37-objectifs');
+    await p.click('.quests li:has-text("cendres") .btn');
+    await p.waitForSelector('.scene .choices button');
+    ok(true, 'la campagne s’ouvre sur une scène');
+    await p.click('.sheet .x', { force: true }).catch(() => {});
+    await p.click('.scene .link');
+    ok(await p.locator('.crisis-pill.story').count(), 'une scène peut attendre');
+    await p.click('.crisis-pill.story');
+    await p.click('.scene .choices button >> nth=0');
+    await until(async () => (await quest()).marks.length === 1, 'réponse enregistrée');
+    cli('skip', '4');
+    await until(async () => (await quest()).step === 1, 'chapitre suivant');
+    await p.evaluate(() => {
+      window.mandat.S.report = null;
+      window.mandat.view.look(136, 110, 13);
+    });
+    await p.waitForSelector('.scene .face');
+    await p.waitForTimeout(1800);
+    await shot(p, '38-histoire');
+    ok(true, 'le deuxième chapitre met en scène un vrai habitant');
+    await p.click('.scene .choices button >> nth=1');
+    if (await p.locator('.sheet .x').count()) await p.click('.sheet .x');
+    await p.waitForSelector('.quest .aims li');
+    await p.waitForTimeout(900);
+    await shot(p, '39-suivi');
+    await p.click('.cats button:has-text("Monuments")');
+    await p.waitForTimeout(400);
+    await shot(p, '40-monuments');
+    ok((await p.locator('.shelf button').count()) >= 8, 'huit monuments à bâtir');
+    await p.setViewportSize({ width: 390, height: 780 });
+    await p.click('.nav button:has-text("Objectifs")').catch(() => {});
+    await p.waitForTimeout(700);
+    await shot(p, '41-objectifs-telephone');
+    await p.close();
   }
   if (runs('dieu')) {
     // Another player, another life: the god mode builds without money and calls the rain.

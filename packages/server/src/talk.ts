@@ -20,19 +20,19 @@ const norm = (s: string) =>
     .replace(/[\u0300-\u036f]/g, '');
 const THEMES: [string, RegExp][] = [
   ['rumeur', /rumeur|ragot|potin|racont\w* (en ville|sur)|on dit|se dit|parait/],
-  ['war', /guerre|armee|soldat|bomb|ennemi|paix|abri/],
+  ['war', /guerre|armee|soldat|bomb|ennemi|paix|\babris?\b/],
   ['maire', /maire|mairie|vote|voter|election|politi|promesse|confiance|programme/],
   ['famille', /famille|enfant|mari|femme|couple|parent|amour|seul/],
   ['travail', /travail|boulot|metier|emploi|salaire|chomage|patron|argent|riche|impot|prix/],
   ['quartier', /quartier|maison|logement|rue|voisin|habite|pollution|bruit|securite|crime|gang|police/],
-  ['loisir', /loisir|passion|aime|sport|musique|week|libre|ami/],
-  ['souvenir', /souvenir|passe|vie|histoire|raconte|age|jeunesse/],
+  ['loisir', /loisir|passion|aime|sport|musique|week|libre|\bamis?\b/],
+  ['souvenir', /souvenir|passe|\bvie\b|histoire|raconte|\bage\b|jeunesse/],
   ['roots', /foi|relig|spirit|croi|dieu/],
   ['envie', /besoin|veu|voudr|manque|aide|probleme|souhait|reve/],
   ['salut', /bonjour|salut|bonsoir|ca va|comment|allez/],
 ];
-/** Plain keywords first: they never miss when present. The language model handles slang, typos and detours. */
-function subject(t: string): string {
+/** What a sentence (already without accents) is about. Plain keywords first: they never miss when present. The language model handles slang, typos and detours. */
+export function subject(t: string): string {
   const k = THEMES.find(([, r]) => r.test(t))?.[0];
   if (k) return k;
   const g = chatReader().rank(t)[0];

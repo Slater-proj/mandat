@@ -36,6 +36,7 @@ import { buildingPrice, classOf, landPrice } from './sim/estate.ts';
 import { fileDTO, projectDTO } from './sim/files.ts';
 import { extensionPrice, homePrice, mayorPay, resale } from './sim/house.ts';
 import { goalProgress } from './sim/lives.ts';
+import { questDTO } from './sim/quest.ts';
 import { rank, salary } from './sim/roles.ts';
 import { rumourLayer, told } from './sim/rumours.ts';
 import { thought } from './sim/thoughts.ts';
@@ -283,6 +284,9 @@ export const meDTO = (w: World, p: Player, canLapse = false): MeDTO => ({
   prices: housePrices(w, p),
   host: p.admin,
   canTake: w.opts.takeover > 0 && p.city < 0,
+  quest: questDTO(w, p),
+  medals: p.medals,
+  feats: p.feats,
 });
 /** Property prices where the player lives. */
 function housePrices(w: World, p: Player) {

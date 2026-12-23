@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { POLICIES, PROMISES, SCHOOLS, STANCES, TECHS } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
+import { questAct } from '../src/sim/quest.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
 import { run } from './helpers.ts';
 
@@ -74,6 +75,16 @@ describe('migration des sauvegardes', () => {
       expect(c.council.length).toBeGreaterThanOrEqual(7);
       expect(c.papers.length).toBeGreaterThan(0);
     }
+    const again = deserialize(serialize(w));
+    expect(serialize(again)).toBe(serialize(w));
+  });
+  it('une partie 0.6 ouvre la campagne, les défis et les ambitions à ses joueurs', () => {
+    const w = load(6),
+      p = w.players[0];
+    expect(p).toMatchObject({ quest: null, medals: {}, feats: [] });
+    expect(questAct(w, p, { k: 'quest', id: 'story' }).ok).toBe(true);
+    run(w, 3);
+    expect(p.feats).toContain('village');
     const again = deserialize(serialize(w));
     expect(serialize(again)).toBe(serialize(w));
   });

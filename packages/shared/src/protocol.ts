@@ -7,6 +7,7 @@ import { BRUSH_KEYS, MAX_BRUSH, NET_KEYS, RAZE_KEYS } from './edit.ts';
 import type { MoveReason } from './lives.ts';
 import type { Stock } from './resources.ts';
 import { DEAL_KINDS, FURNITURE, type HouseDTO, type PlayMode, POWERS, type TreatyDTO } from './society.ts';
+import { type FeatId, type QuestDTO, SCENARIO_KEYS, type ScenarioId } from './story.ts';
 import type { Air, LineDTO } from './transport.ts';
 import type { Animal, Death, Options } from './wild.ts';
 
@@ -59,6 +60,10 @@ export const Command = z.discriminatedUnion('k', [
   }),
   z.object({ k: z.literal('treaty'), id: z.number().int(), yes: z.boolean() }),
   z.object({ k: z.literal('role'), id: z.string().max(14) }),
+  /** Starts a campaign or a challenge; an empty name gives up. */
+  z.object({ k: z.literal('quest'), id: z.enum(['', ...SCENARIO_KEYS]) }),
+  /** Answers the scene on screen. */
+  z.object({ k: z.literal('scene'), choice: z.number().int().min(0).max(2) }),
   z.object({ k: z.literal('bulldoze'), only: z.enum(RAZE_KEYS as [string, ...string[]]).optional(), ...rect }),
   z.object({
     k: z.literal('brush'),
@@ -178,6 +183,8 @@ export const ClientMsg = z.discriminatedUnion('t', [
     pass: z.string().min(4).max(72),
     cityName: z.string().trim().max(24).optional(),
     mode: Mode.optional(),
+    /** Campaign or challenge to start with, for a new player. */
+    quest: z.enum(SCENARIO_KEYS as [ScenarioId, ...ScenarioId[]]).optional(),
   }),
   z.object({ t: z.literal('cmd'), n: z.number().int(), cmd: Command }),
   z.object({ t: z.literal('speed'), v: z.number().min(0).max(16) }),
@@ -657,7 +664,13 @@ export interface MeDTO {
   /** The host may change world settings. */
   host: boolean;
   canTake: boolean;
+  quest: QuestDTO | null;
+  /** Best medal of each challenge (1 gold to 3 bronze), best ending of the campaign, ambitions fulfilled. */
+  medals: Partial<Record<ScenarioId, number>>;
+  feats: FeatId[];
 }
+/** Numbers sent per changed cell in a `map` message. Written and read with this constant, never by hand. */
+export const CELL = 11;
 
 export type ServerMsg =
   | {

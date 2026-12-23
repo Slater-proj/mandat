@@ -53,6 +53,8 @@ interface Flow {
   has: number;
   used: number;
 }
+/** What a windmill yields right now, as a share of its rated power. */
+export const gust = (w: World) => 0.55 + w.weather.wind * 0.8;
 /**
  * Each utility balances production and demand per connected network: along the streets, which carry all three, and
  * along the lines and pipes laid on their own (see grid.ts).
@@ -94,7 +96,7 @@ export function utilities(w: World) {
         d.power *
         yields *
         (b.type === 'wind'
-          ? 0.55 + w.weather.wind * 0.8
+          ? gust(w)
           : b.type === 'solar'
             ? [0.6, 0.95, 1.15, 0.85][season]
             : b.type === 'hydro'
@@ -1006,6 +1008,7 @@ function budget(w: World, c: City, sales: number, special: number) {
           order: 'Ordre public',
           economy: 'Équipements',
           defense: 'Défense',
+          wonder: 'Monuments',
         }[d.cat as string]!;
         if (b.dead || underConstruction(w, b)) continue;
         exp[k] = (exp[k] ?? 0) + runningCost(b) * (b.type === 'school' ? SCHOOLS[c.school].cost : 1);

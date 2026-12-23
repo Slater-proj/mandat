@@ -6,6 +6,7 @@ import {
   type BType,
   BUILDINGS,
   type BuildingDTO,
+  CELL,
   CELLS,
   COST,
   type Command,
@@ -61,6 +62,7 @@ import {
 } from './look.ts';
 import { bike, blades, bus, car, Kit, model, moto, variants, walker } from './models.ts';
 import { facing, Traffic } from './traffic.ts';
+import { vacant } from './vacant.ts';
 
 const HS = 0.34,
   SEA = (WATER - 0.45) * HS,
@@ -382,6 +384,14 @@ const WOODS: Wood[] = [
     ['#e0b93f', '#cfa738'],
   ),
 ];
+/** Zoned plots have their own materials; the empty ones are drawn plain. */
+const PLAIN = new Map<string, number>();
+const MEADOW = [
+  ['#d9463a', '#e2553f', '#a9b85f'],
+  ['#9a7fd0', '#8a72c4', '#b79be0'],
+  ['#f2c84b', '#e6d14f', '#c2b96a'],
+  ['#f4efe2', '#f3b3c3', '#a9c46f'],
+];
 const HERB = [
   [
     ['#7d7460', '#8a8069'],
@@ -684,6 +694,7 @@ export class View {
     this.input();
     on('reset', () => {
       this.all();
+      this.sites = new Set([...S.buildings.values()].filter((b) => b.st === 1).map((b) => b.id));
       for (let i = 0; i < NC * NC; i++) this.stale.add(i);
       const c = S.cities[S.viewCity];
       if (c && !S.follow) this.look(c.x + 2, c.y + 2, S.me?.city === S.viewCity ? 17 : 24);
@@ -1096,6 +1107,8 @@ export class View {
   facing(b: BuildingDTO) {
     return facing(b, BUILDINGS[b.type].size);
   }
+  /** Building sites in progress, to celebrate the day they open. */
+  private sites = new Set<number>();
   /** Only affected blocks are redrawn. */
   private touch(m: { cells: number[]; rm: number[]; up: BuildingDTO[] }) {
     const mark = (x: number, y: number) => {
@@ -1107,9 +1120,14 @@ export class View {
       ])
         if (inMap(x + a, y + b)) this.stale.add((((y + b) / CH) | 0) * NC + (((x + a) / CH) | 0));
     };
-    for (let i = 0; i < m.cells.length; i += 10) mark(cx(m.cells[i]), cy(m.cells[i]));
+    for (let i = 0; i < m.cells.length; i += CELL) mark(cx(m.cells[i]), cy(m.cells[i]));
     for (const b of m.up) if (zoned(b.type)) mark(b.x, b.y);
+    for (const b of m.up) {
+      if (b.st === 1) this.sites.add(b.id);
+      else if (this.sites.delete(b.id) && !b.st) this.life.built(b);
+    }
     for (const id of m.rm) {
+      this.sites.delete(id);
       const k = this.home.get(id);
       if (k !== undefined) this.stale.add(k);
     }
@@ -1126,7 +1144,16 @@ export class View {
     for (let y = Y; y < Math.min(MAP, Y + CH); y++)
       for (let x = X; x < Math.min(MAP, X + CH); x++) {
         const b = S.buildings.get(S.at[idx(x, y)]);
-        if (!b || !zoned(b.type)) continue;
+        if (!b) {
+          this.fallow(k, x, y);
+          // Not a building: a click there selects nothing, but its triangles must be counted.
+          if (k.p.length / 9 > (K.from.at(-1) ?? 0)) {
+            K.ids.push(0);
+            K.from.push(k.p.length / 9);
+          }
+          continue;
+        }
+        if (!zoned(b.type)) continue;
         const rot = this.facing(b),
           c = Math.round(Math.cos(rot)),
           s = Math.round(Math.sin(rot)),
@@ -1177,6 +1204,23 @@ export class View {
     K.mesh.visible = K.ids.length > 0 && !this.wasUnder;
     K.mesh.geometry = K.ids.length ? k.build() : new T.BufferGeometry();
     if (K.ids.length) K.mesh.geometry.computeBoundingSphere();
+  }
+  /** Dresses an empty, level plot inside a town, close to a street. */
+  private fallow(k: Raw, x: number, y: number) {
+    const i = idx(x, y);
+    if (!S.owner[i] || S.road[i] || S.rail[i] || S.tree[i] || S.wall[i] || S.burn[i] || S.h[i] < WATER) return;
+    if (hash(i * 29 + 3) > 0.5) return;
+    let near = 9;
+    for (let b = -2; b <= 2; b++)
+      for (let a = -2; a <= 2; a++)
+        if (inMap(x + a, y + b) && S.road[idx(x + a, y + b)]) near = Math.min(near, Math.abs(a) + Math.abs(b));
+    if (near > 2) return;
+    const c = [0, 1, M1, M1 + 1].map((q) => this.corner[y * M1 + x + q]),
+      lo = Math.min(...c);
+    if (Math.max(...c) - lo > 0.07) return;
+    k.mat = PLAIN;
+    k.at(x + 0.5, Math.max(...c) + 0.004, y + 0.5, ((hash(i) * 4) | 0) * (Math.PI / 2), i * 97 + 5);
+    vacant(k, near === 1, this.season === 0);
   }
   private windmills: [number, number, number, number][] = [];
   private bMat = lit();
@@ -1256,6 +1300,16 @@ export class View {
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     });
   }
+  /** Colours of the meadow this cell belongs to, if any. One eleven-cell square in four holds one. */
+  private meadow(i: number, x: number, y: number) {
+    if ((this.season !== 1 && this.season !== 2) || S.h[i] > 8) return null;
+    const X = (x / 11) | 0,
+      Y = (y / 11) | 0,
+      s = hash(X * 131 + Y * 17 + 5);
+    if (s > 0.26) return null;
+    const d = Math.hypot(x - X * 11 - 3 - hash(s * 91) * 5, (y - Y * 11 - 3 - hash(s * 57) * 5) * 1.3);
+    return d < 2.2 + hash(s * 33) * 2.4 + hash(i) * 0.9 ? MEADOW[(hash(s * 71) * MEADOW.length) | 0] : null;
+  }
   /** Undergrowth of one wild cell: shrubs in the plain, rocks on the heights, reeds along the water. */
   private plant(i: number, n: number[], snow: number, burnt: boolean) {
     const h = hash(i * 23 + 7);
@@ -1271,19 +1325,22 @@ export class View {
         [0, -1],
       ])
         if (inMap(x + a, y + b) && S.h[idx(x + a, y + b)] < WATER) wet = true;
-    const k = wet
-      ? 2
-      : S.h[i] > 8
-        ? 1
-        : h < 0.1 && !burnt
-          ? 0
-          : h < 0.13
-            ? 1
-            : h < 0.3 && this.season !== 0 && !burnt
-              ? 2
-              : -1;
+    // Poppies, lavender, rape: whole meadows bloom in spring and summer.
+    const bloom = !wet && !burnt && !snow ? this.meadow(i, x, y) : null;
+    const k =
+      wet || bloom
+        ? 2
+        : S.h[i] > 8
+          ? 1
+          : h < 0.1 && !burnt
+            ? 0
+            : h < 0.13
+              ? 1
+              : h < 0.3 && this.season !== 0 && !burnt
+                ? 2
+                : -1;
     if (k < 0) return;
-    for (let q = 0; q < (wet ? 4 : k === 2 ? 2 : 1) && n[k] < HERBS; q++) {
+    for (let q = 0; q < (bloom ? 5 : wet ? 4 : k === 2 ? 2 : 1) && n[k] < HERBS; q++) {
       const a = x + 0.12 + hash(i * 3 + q * 19) * 0.76,
         b = y + 0.12 + hash(i * 11 + q * 41) * 0.76;
       this.m4.compose(
@@ -1292,7 +1349,7 @@ export class View {
         this.s3.setScalar((wet ? 1.2 : 0.7) + hash(i + q) * 0.7),
       );
       this.herbs[k].setMatrixAt(n[k], this.m4);
-      const l = HERB[k][k === 1 ? 0 : this.season] ?? HERB[k][0];
+      const l = bloom ?? HERB[k][k === 1 ? 0 : this.season] ?? HERB[k][0];
       this.c.set(l[(hash(i * 9 + q) * l.length) | 0]);
       if (snow > 0.3) this.c.lerp(new T.Color('#ffffff'), snow * 0.45);
       this.herbs[k].setColorAt(n[k]++, this.c);
@@ -1790,6 +1847,36 @@ export class View {
         this.mark.visible = true;
       }
     }
+    // Builders, in their yellow jackets, on every site one can see.
+    for (const id of this.sites) {
+      const b = S.buildings.get(id);
+      if (!b || Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R) continue;
+      const k = BUILDINGS[b.type].size;
+      for (let i = 0; i < 2 + k && n[0] < 5900; i++) {
+        const w = sec * 0.18 + i * 2.1 + id,
+          // They walk to a spot, stop there to hammer, and move on.
+          q = Math.floor(w),
+          f = Math.min(1, (w - q) * 3),
+          at = (s: number) => (hash(id * 3 + i * 11 + s) - 0.5) * k * 0.8,
+          X = b.x + k / 2 + at(q) + (at(q + 1) - at(q)) * f,
+          Z = b.y + k / 2 + at(q + 50) + (at(q + 51) - at(q + 50)) * f;
+        this.m4.compose(
+          this.v.set(X, this.yBase(b.x, b.y, k) + 0.02, Z),
+          this.q.setFromEuler(
+            this.eu.set(
+              f < 1 ? 0 : Math.abs(Math.sin(sec * 7 + i)) * 0.35,
+              f < 1 ? Math.atan2(at(q + 1) - at(q), at(q + 51) - at(q + 50)) : hash(q + i) * 6,
+              0,
+              'YXZ',
+            ),
+          ),
+          this.s3.setScalar(big),
+        );
+        this.actors[0].setMatrixAt(n[0], this.m4);
+        this.actors[0].setColorAt(n[0], this.c.set(i % 3 ? '#e8b021' : '#e2683c'));
+        this.actorIds[0][n[0]++] = 0;
+      }
+    }
     this.life.signs(signs);
   }
   /** The ground turns transparent: networks, cellars, shelters and galleries show. */
@@ -1851,6 +1938,9 @@ export class View {
       const lying = Math.min(1, S.wild.snow / 22);
       uni.snow.value += (lying * 0.88 - uni.snow.value) * ease;
       const step = Math.round(uni.snow.value * 9);
+      // The plots of the towns follow the seasons too.
+      if ((cal.season === 0) !== (this.season === 0))
+        for (const [q, c] of this.chunks.entries()) if (c.ids.includes(0)) this.stale.add(q);
       if (cal.season !== this.season || step !== this.wasSnow) {
         this.season = cal.season;
         this.wasSnow = step;

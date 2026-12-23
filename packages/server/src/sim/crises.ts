@@ -444,7 +444,9 @@ export function openCrisis(w: World, c: City, key: string) {
   if (c.crises.some((k) => k.key === key)) return;
   const k: Crisis = { id: w.id(), key, until: w.day + 3, data: {} };
   if (key === 'border') {
-    const o = w.rng.pick(w.cities.filter((q) => q.id !== c.id && q.founded));
+    const l = w.cities.filter((q) => q.id !== c.id && q.founded);
+    if (!l.length) return;
+    const o = w.rng.pick(l);
     k.data = { id: o.id, name: o.name };
   }
   if (c.player) {

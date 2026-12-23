@@ -47,12 +47,20 @@ export type BType =
   | 'hydro'
   | 'sewer'
   | 'station'
-  | 'intl';
+  | 'intl'
+  | 'fountain'
+  | 'statue'
+  | 'wheel'
+  | 'arch'
+  | 'glasshouse'
+  | 'observatory'
+  | 'lighthouse'
+  | 'memorial';
 export type ServiceKey = 'police' | 'fire' | 'health' | 'edu' | 'leisure' | 'green' | 'faith' | 'transit';
 
 export interface BDef {
   name: string;
-  cat: 'zone' | 'energy' | 'services' | 'leisure' | 'order' | 'economy' | 'defense';
+  cat: 'zone' | 'energy' | 'services' | 'leisure' | 'order' | 'economy' | 'defense' | 'wonder';
   size: 1 | 2 | 4;
   cost: number;
   upkeep: number;
@@ -350,6 +358,64 @@ export const BUILDINGS: Record<BType, BDef> = {
     pollution: 7,
     edu: 1,
     desc: 'Vraie piste, vols longs et foule de voyageurs. Bruyant : loin des logements.',
+  }),
+  // Monuments: one of each per city, unlocked by the ambitions of its mayor (see story.ts).
+  fountain: b('Grande fontaine', 'wonder', 1, 2500, 12, [0], {
+    service: 'leisure',
+    radius: 12,
+    power: -1,
+    water: -3,
+    desc: 'Le rendez-vous de toute la ville. Les enfants y jettent des pièces, les chiens aussi.',
+  }),
+  statue: b('Statue de la fondation', 'wonder', 1, 4000, 8, [0], {
+    service: 'leisure',
+    radius: 12,
+    power: 0,
+    water: 0,
+    desc: 'Un cheval, une épée, un regard au loin. Toute ressemblance avec le maire est fortuite.',
+  }),
+  wheel: b('Grande roue', 'wonder', 2, 14000, 90, [0], {
+    service: 'leisure',
+    radius: 30,
+    power: -8,
+    water: 0,
+    desc: 'La ville vue d’en haut, pour le prix d’une glace. Elle tourne, et s’illumine la nuit.',
+  }),
+  arch: b('Arc de la ville', 'wonder', 2, 20000, 40, [0], {
+    service: 'leisure',
+    radius: 26,
+    power: -1,
+    water: 0,
+    desc: 'Une porte monumentale qui ne mène nulle part, et que tout le monde franchit.',
+  }),
+  glasshouse: b('Grande serre', 'wonder', 2, 12000, 60, [0], {
+    service: 'green',
+    radius: 24,
+    pollution: -10,
+    power: -4,
+    water: -4,
+    desc: 'Une jungle sous verre au milieu de la ville. Il y fait bon, même en janvier.',
+  }),
+  observatory: b('Observatoire', 'wonder', 1, 9000, 45, [0], {
+    service: 'edu',
+    radius: 26,
+    power: -2,
+    water: 0,
+    desc: 'Une coupole tournée vers les étoiles. Les nuits claires, on y fait la queue.',
+  }),
+  lighthouse: b('Phare', 'wonder', 1, 7000, 25, [0], {
+    service: 'leisure',
+    radius: 18,
+    power: -3,
+    water: 0,
+    desc: 'Même loin de la mer, il rassure. Son faisceau balaie la ville toute la nuit.',
+  }),
+  memorial: b('Mémorial Vauclair', 'wonder', 1, 3000, 5, [0], {
+    service: 'faith',
+    radius: 24,
+    power: 0,
+    water: 0,
+    desc: 'Quatre cents noms sur une pierre sombre, et toujours des fleurs fraîches.',
   }),
 };
 export const BTYPES = Object.keys(BUILDINGS) as BType[];

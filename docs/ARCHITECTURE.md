@@ -78,6 +78,13 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 - `world.ts` tient un agenda (`wake`, `due`) : à chaque tick, seuls les habitants qui ont quelque chose à faire sont visités. Changer `next` sans passer par `wake` retarde la prise en compte au lendemain.
 - Côté client, `sound.ts` fabrique tous les sons à partir de bruit filtré et d'oscillateurs, après le premier geste du joueur.
 
+## Histoire et décor (0.7)
+- `shared/story.ts` contient tous les textes et les objectifs, `sim/quest.ts` les règles. Ajouter un défi revient à ajouter une entrée. Une partie est rangée dans le joueur (`Player.quest`). Le temps d'un défi s'arrête pendant son absence, et l'histoire attend toujours sa réponse.
+- Les rôles de l'histoire sont confiés à de vrais habitants. Si l'un d'eux meurt ou part, un autre reprend son rôle.
+- `forms.ts` : chaque parcelle tire une forme selon son numéro, donc le même bâtiment revient identique à chaque visite. `vacant.ts` fait de même pour les terrains vides. Rien n'est envoyé par le réseau.
+- `forms.test.ts` construit plus de 1 500 bâtiments sans écran : aucun ne déborde, ne dépasse son budget de triangles ou ne contient de sommet invalide.
+- `store.open` : une sauvegarde illisible est mise de côté, puis la copie la plus récente reprend. Sans aucune copie lisible, le serveur s'arrête au lieu de repartir de zéro.
+
 ## Protocole
 `shared/protocol.ts` fait foi. Entrant : `hello, cmd, house, mode, power, option, admin, shout, speed, agent, building, people, layer, eco, demo, paper, grasp`. Sortant : `welcome` (instantané complet), puis `tick, map, cities, wild, news, online` (différences). S'y ajoutent `units`, `crowd`, `lapse`, `chat`, `paper`, `grasp` et les ordres militaires. Débit limité par connexion, 16 Ko maximum par message.
 

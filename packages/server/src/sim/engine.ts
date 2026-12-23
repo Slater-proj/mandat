@@ -21,13 +21,14 @@ import { weatherHourly } from './nature.ts';
 import { makeAgent } from './people.ts';
 import { install, newDeputy, personaOf, politicsDaily } from './politics.ts';
 import { progressDaily } from './progress.ts';
+import { questsDaily } from './quest.ts';
 import { rumoursDaily } from './rumours.ts';
 import { feteDaily, feteHourly } from './sky.ts';
 import { refreshLines, transportDaily } from './transport.ts';
 import { treatiesDaily } from './treaties.ts';
 import { warDaily, warTick } from './war.ts';
 import { derelictDaily, marketDaily } from './works.ts';
-import { type City, cityV2, cityV3, cityV4, cityV5, cityV6, World } from './world.ts';
+import { type City, cityV2, cityV3, cityV4, cityV5, cityV6, type Player, World } from './world.ts';
 
 const NAMES = [
   'Valmont',
@@ -40,7 +41,10 @@ const NAMES = [
   'Brumecourt',
 ];
 export interface EngineOpts {
-  /** Is a player connected to this city? */ present: (city: City) => boolean;
+  /** Is a player connected to this city? */
+  present: (city: City) => boolean;
+  /** Is this player connected? Yes, unless told otherwise. */
+  online?: (p: Player) => boolean;
 }
 
 export function createWorld(seed: number): World {
@@ -268,6 +272,7 @@ function daily(w: World, o: EngineOpts) {
       d.loyalty = Math.max(0, Math.min(100, d.loyalty + (here ? 0.25 : -0.06 * (d.ambition / 50))));
     }
   }
+  questsDaily(w, o.online ?? (() => true));
 }
 
 export { family, stats };

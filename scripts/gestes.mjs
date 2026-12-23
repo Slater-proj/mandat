@@ -52,6 +52,8 @@ const open = async (o) => {
   await p.goto(url);
   await p.fill('input[autocomplete=username]', name);
   await p.fill('input[type=password]', 'secret');
+  // Free play: the story would open its first scene over the map.
+  await p.click('.game button:has-text("Partie libre")');
   await p.click('form .btn');
   await p.waitForSelector('.top');
   await p.waitForTimeout(1500);

@@ -68,4 +68,11 @@ describe('maison du joueur', () => {
     houseDaily(w, p);
     expect(p.fund).toBe(mayorPay(c) - HOMES[0].rent);
   });
+  it('la toute première maison s’achète sans avoir jamais habité nulle part', () => {
+    const { w, p } = withPlayer();
+    p.house.city = -1;
+    p.fund = 1e6;
+    expect(houseCmd(w, p, { do: 'buy', tier: 2 }).ok).toBe(true);
+    expect(p.house).toMatchObject({ city: 0, tier: 2 });
+  });
 });

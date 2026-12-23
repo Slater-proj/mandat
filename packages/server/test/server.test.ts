@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { ServerMsg } from '@mandat/shared';
+import { CELL, type ServerMsg } from '@mandat/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Game } from '../src/game.ts';
 
@@ -123,6 +123,55 @@ describe('partie à plusieurs', () => {
     expect(await admin('unban Billie')).toContain('levée');
     expect(await admin('log')).toContain('ban Billie');
     a.close();
+  });
+  it('chaque case modifiée tient dans le nombre de valeurs annoncé au client', async () => {
+    const f = await join('Alix');
+    game.world.dirtyCells.add(5).add(777);
+    // Any command, even a refused one, sends what changed.
+    await f.say({ t: 'cmd', n: 9, cmd: { k: 'quest', id: '' } }, 'map');
+    const { cells } = f.last('map')!;
+    expect(cells.length % CELL).toBe(0);
+    const at = cells.filter((_, i) => i % CELL === 0);
+    expect(at).toContain(5);
+    expect(at).toContain(777);
+    for (const i of at) expect(i).toBeLessThan(160 * 160);
+    f.close();
+  });
+  it('la campagne se joue par le réseau, et seul son joueur la voit', async () => {
+    const f = await join('Alix');
+    await f.say({ t: 'mode', v: 'mayor' }, 'welcome');
+    const p = game.world.players.find((q) => q.name === 'Alix')!,
+      c = game.world.cities[0];
+    // Back in office, whoever ran the city meanwhile.
+    Object.assign(p, { city: 0, mode: 'mayor', home: 0, quest: null });
+    c.player = p.id;
+    await f.say({ t: 'cmd', n: 1, cmd: { k: 'quest', id: 'story' } }, 'cities');
+    expect(f.last('ack')!.ok).toBe(true);
+    expect(f.last('cities')!.me.quest).toMatchObject({ id: 'story', scene: true });
+    expect(f.last('cities')!.me.quest).not.toHaveProperty('proof');
+    await f.say({ t: 'cmd', n: 2, cmd: { k: 'scene', choice: 0 } }, 'cities');
+    expect(f.last('cities')!.me.quest).toMatchObject({ scene: false, marks: ['kept'] });
+    await f.say({ t: 'cmd', n: 3, cmd: { k: 'quest', id: 'inconnu' } }, 'error');
+    expect(f.last('error')).toBeTruthy();
+    await f.say({ t: 'cmd', n: 4, cmd: { k: 'quest', id: '' } }, 'cities');
+    expect(f.last('cities')!.me.quest).toBeNull();
+    c.player = 0;
+    p.city = -1;
+    p.mode = 'citizen';
+    f.close();
+  });
+  it('l’accéléré s’arrête quand son joueur s’en va', async () => {
+    const f = await join('Alix'),
+      other = await join('Eden', 'watch'),
+      c = game.world.cities[1];
+    c.candidates = [];
+    c.electionDay = game.world.day + 90;
+    await f.say({ t: 'lapse', city: 1, on: true }, 'lapse');
+    expect(game.lapse).toBeTruthy();
+    f.close();
+    await expect.poll(() => game.lapse, { timeout: 4000 }).toBeNull();
+    expect(game.world.day).toBeLessThan(c.electionDay - 40);
+    other.close();
   });
   it('la liste d’invités ferme la porte aux autres', async () => {
     await admin('whitelist add Alix');

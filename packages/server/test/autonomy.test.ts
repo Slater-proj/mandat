@@ -14,6 +14,10 @@ describe('autonomie', () => {
       expect(o.homeless / o.pop, o.name).toBeLessThan(0.2);
       expect(o.electionDay, o.name).toBeGreaterThan(w.day);
     }
+    // A mayor who saves gets real facilities, not a forest of windmills.
+    for (const o of w.cities) expect(w.of(o.id, 'wind').length, o.name).toBeLessThan(14);
+    expect(w.cities.reduce((n, o) => n + w.of(o.id, 'univ').length, 0)).toBeGreaterThan(0);
+    expect(w.cities.reduce((n, o) => n + o.tech.done.length, 0)).toBeGreaterThan(1);
     expect(w.news.some((n) => /réélu·e à|remporte la mairie/.test(n.text))).toBe(true);
   });
   it('la population mondiale respecte le plafond', () => {

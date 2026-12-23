@@ -55,6 +55,13 @@ Chaque étape tient dans une session Claude (`/etape 2.1`). Une étape est finie
 - [x] Ambiance sonore synthétisée
 - [x] Rendu : nuit au clair de lune, horizon brumeux à la place du bord de carte, prairies nuancées, toits de tours variés
 
+## Version 0.7 (livrée)
+- [x] Campagne en sept chapitres, défis à médailles, ambitions qui débloquent des monuments
+- [x] Bâtiments bien plus variés, terrains vides habillés, portraits dessinés pour chaque habitant
+- [x] Animations : grande roue, phare la nuit, jets d'eau, drapeaux au vent, cerfs-volants, tracteurs, inaugurations
+- [x] Relecture : sauvegarde illisible reprise depuis une copie, mises à jour de la carte mal lues, argent créé par une livraison manquée
+- [x] Géométrie testée : chaque modèle tient sur sa parcelle
+
 ### Reste ouvert
 - [ ] 0.3a **Apprentissage continu utile**. *Critère : bat le réseau figé sur 8 graines, au-delà de l'incertitude.*
 - [ ] 0.3b **Grands équipements** (école, université, prison, port, bases) au même niveau de détail que la caserne ou la clinique.

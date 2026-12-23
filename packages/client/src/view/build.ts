@@ -6,6 +6,7 @@
 
 import type { BuildingDTO } from '@mandat/shared';
 import * as T from 'three';
+import { oddHouse, oddRow, oddShop, oddTower, oddWorks } from './forms.ts';
 
 type C = string;
 const tmp = new T.Color(),
@@ -255,7 +256,7 @@ export class Raw {
   }
 }
 
-interface Look {
+export interface Look {
   wall: C[];
   roof: C[];
   trim: C[];
@@ -265,24 +266,35 @@ interface Look {
 }
 export const LOOK: Look[] = [
   {
-    wall: ['#f2e6d0', '#ece0c8', '#f6f1e7', '#e6d8bd', '#efe3d3'],
-    roof: ['#7f919e', '#6d7986', '#8896a2'],
+    wall: ['#f2e6d0', '#ece0c8', '#f6f1e7', '#e6d8bd', '#efe3d3', '#e3d0b8', '#dcdcd2', '#e9cdbb'],
+    roof: ['#7f919e', '#6d7986', '#8896a2', '#59656f', '#7b8a80', '#8a6f63'],
     trim: ['#ffffff', '#d9cdb4'],
     roofs: ['mansard', 'mansard', 'hip', 'gable'],
     win: 1,
     balc: 0.5,
   },
   {
-    wall: ['#b8664b', '#a85a44', '#c47c5c', '#9c5545', '#bd7a63'],
-    roof: ['#5f666d', '#7a4438', '#6f7880'],
+    wall: ['#b8664b', '#a85a44', '#c47c5c', '#9c5545', '#bd7a63', '#d9c3a5', '#8a4a40', '#cfa58a'],
+    roof: ['#5f666d', '#7a4438', '#6f7880', '#4d5a58', '#8d7a6a'],
     trim: ['#f1e8da', '#d8c9b4'],
     roofs: ['gable', 'gable', 'flat', 'hip'],
     win: 1,
     balc: 0.2,
   },
   {
-    wall: ['#efcf9a', '#e9b98a', '#f3dcb4', '#e2a47c', '#f0c987', '#dfae9a'],
-    roof: ['#c9744f', '#bd6845', '#d58a5f'],
+    wall: [
+      '#efcf9a',
+      '#e9b98a',
+      '#f3dcb4',
+      '#e2a47c',
+      '#f0c987',
+      '#dfae9a',
+      '#f6efe2',
+      '#cfd9cf',
+      '#e8c4bd',
+      '#d98b6a',
+    ],
+    roof: ['#c9744f', '#bd6845', '#d58a5f', '#a9583c', '#b98a62', '#8f5a44'],
     trim: ['#fff6e4', '#8fae9a', '#6f9bb0'],
     roofs: ['hip', 'hip', 'gable'],
     win: 4,
@@ -929,14 +941,16 @@ export function construct(k: Raw, b: BuildingDTO, a: Around): number[][] {
   k.mat = MATTER[b.s] ?? MATTER[0];
   let out: number[][] = [];
   if (b.type === 'res') {
-    if (b.lv === 1) house(k, b, L, a);
-    else if (b.lv === 2) block(k, b, L, a, k.has(0.35));
-    else tower(k, b, L, a, false);
+    if (b.lv === 1) oddHouse(k, b, L, a) || house(k, b, L, a);
+    else if (b.lv === 2) {
+      const shop = k.has(0.35);
+      oddRow(k, b, L, a, shop) || block(k, b, L, a, shop);
+    } else oddTower(k, b, L, a, false) || tower(k, b, L, a, false);
   } else if (b.type === 'com') {
-    if (b.lv === 1) store(k, b, L, a);
-    else if (b.lv === 2) block(k, b, L, a, true);
-    else tower(k, b, L, a, true);
-  } else out = works(k, b, L);
+    if (b.lv === 1) (b.f < 2 && !a.left && !a.right && oddShop(k, L)) || store(k, b, L, a);
+    else if (b.lv === 2) oddRow(k, b, L, a, true) || block(k, b, L, a, true);
+    else oddTower(k, b, L, a, true) || tower(k, b, L, a, true);
+  } else out = oddWorks(k, b) ?? works(k, b, L);
   if (b.hp < 70)
     for (let i = 0; i < 5; i++)
       k.box(

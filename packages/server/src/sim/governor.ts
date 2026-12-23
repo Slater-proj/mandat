@@ -19,6 +19,7 @@ import {
   priceOf,
   WATER,
 } from '@mandat/shared';
+import { gust } from './city.ts';
 import { annex, apply, siteIssue } from './commands.ts';
 import { rel } from './crises.ts';
 import { knows } from './progress.ts';
@@ -35,6 +36,9 @@ interface Plan {
   policies: boolean /** May sign alliances and wars. */;
   military?: boolean;
 }
+/** Average output of a windmill, and above which price a facility is paid by instalments. */
+const CALM = 0.85,
+  LARGE = 8500;
 const has = (w: World, c: City, t: BType) => w.of(c.id, t).length;
 
 export function govern(w: World, c: City, plan: Plan) {
@@ -45,31 +49,37 @@ export function govern(w: World, c: City, plan: Plan) {
   if (!c.linked && !connect(w, c)) return;
   mend(w, c);
   military(w, c, p, (t) => place(w, c, t, plan), !!plan.military);
-  // Plants still under construction count: no point in ordering the same one every morning.
+  // Plants under construction or being paid for count: no point in ordering the same one every morning.
   const coming = (u: 'power' | 'water') => {
     let s = 0;
     for (const b of w.buildings.values())
-      if (b.city === c.id && b.ready > w.tick) s += Math.max(0, BUILDINGS[b.type][u]) * (b.type === 'wind' ? 0.8 : 1);
+      if (b.city === c.id && b.ready > w.tick) s += Math.max(0, BUILDINGS[b.type][u]) * (b.type === 'wind' ? CALM : 1);
+    for (const q of c.projects) s += Math.max(0, BUILDINGS[q.type][u]);
     return s;
   };
-  if (c.power[0] + coming('power') < c.power[1] * 1.25 + 45) {
-    const t: BType =
-      knows(c, 'fusion') && c.money > 45000
+  // Judged on an average day: a calm morning is no reason to buy yet another windmill.
+  let lull = 0;
+  for (const b of w.of(c.id, 'wind')) if (b.on) lull += BUILDINGS.wind.power * (CALM - gust(w));
+  const supply = c.power[0] + lull + coming('power'),
+    dark = c.power[1] > 0 && supply < c.power[1] * 1.04 + 20;
+  if (supply < c.power[1] * 1.25 + 45) {
+    const big: BType =
+      knows(c, 'fusion') && c.pop > 700
         ? 'fusion'
         : p.eco > 15
-          ? c.money > 14000 && r.chance(0.5)
-            ? 'solar'
-            : 'wind'
-          : c.money > 14500 && c.gas[0] - c.gas[1] > 120
+          ? 'solar'
+          : c.gas[0] - c.gas[1] > 120
             ? 'gasplant'
-            : c.money > 10500
-              ? 'coal'
-              : 'wind';
-    // A river nearby is worth a try before burning anything.
-    if (!(t !== 'wind' && c.money > 19000 && r.chance(0.4) && place(w, c, 'hydro', plan))) place(w, c, t, plan);
+            : 'coal';
+    // A town that keeps growing saves for a real plant, preferably on a river; windmills are for emergencies.
+    const plant = c.pop > 170 && !c.projects.length && net(c) > BUILDINGS[big].cost / 30,
+      later = { ...plan, later: true };
+    if (plant && ((r.chance(0.5) && place(w, c, 'hydro', later)) || place(w, c, big, later))) {
+      /* On its way. */
+    } else if (dark || c.pop <= 170) place(w, c, 'wind', plan);
   }
   if (c.water[0] + coming('water') < c.water[1] * 1.25 + 30) place(w, c, 'water', plan);
-  const n = (t: BType) => has(w, c, t),
+  const n = (t: BType) => has(w, c, t) + c.projects.filter((q) => q.type === t).length,
     P = c.pop,
     want: [BType, number][] = [
       ['clinic', P / 260 + (P > 45 ? 0.5 : 0)],
@@ -81,7 +91,7 @@ export function govern(w: World, c: City, plan: Plan) {
       ['temple', P / 500 + (P > 90 ? 0.3 : 0) + p.tradition / 200],
       ['bus', P / 480 + (P > 160 ? 0.3 : 0) + p.eco / 250],
       ['prison', P > 320 ? 0.7 + (c.prisoners + c.crime) / 60 : 0],
-      ['univ', P > 260 ? 0.6 + P / 1500 : 0],
+      ['univ', P > 260 ? 1.3 + P / 1500 : 0],
       ['stadium', P > 240 ? 0.6 + P / 1400 : 0],
       ['mine', P > 160 ? 1.2 - p.eco / 120 : 0],
       ['port', P > 200 ? 1.2 : 0],
@@ -114,6 +124,13 @@ export function govern(w: World, c: City, plan: Plan) {
         // A city devoured by crime does not keep its savings under the mattress, nor spend them on a dump.
         urgent = q - n(t) >= 1.3,
         kept = urgent ? Math.min(300, plan.reserve) : plan.reserve;
+      // Nobody ever has the price of a university in cash: large works are paid day after day.
+      if (price > LARGE && P > 200) {
+        if (c.projects.length || net(c) < price / 60) continue;
+        if (place(w, c, t, { ...plan, later: true })) break;
+        c.cool[`site-${t}`] = w.day + 12;
+        continue;
+      }
       if (c.money > price + kept && (urgent || net(c) > BUILDINGS[t].upkeep * 0.6 - 60)) {
         // Nowhere to put it: forget it for half a year instead of blocking everything else.
         // Just short of money, since plots have a price too: keep saving.
@@ -460,9 +477,9 @@ export function motorway(w: World, c: City): boolean {
 }
 
 /** Finds the best free spot along a connected road. */
-export function place(w: World, c: City, t: BType, plan: { reserve: number }): boolean {
+export function place(w: World, c: City, t: BType, plan: { reserve: number; later?: boolean }): boolean {
   const d = BUILDINGS[t];
-  if (c.money < priceOf(t, has(w, c, t)) + (d.cat === 'energy' ? 0 : plan.reserve)) return false;
+  if (!plan.later && c.money < priceOf(t, has(w, c, t)) + (d.cat === 'energy' ? 0 : plan.reserve)) return false;
   const comp = w.roads.components(),
     hall = w.of(c.id, 'hall')[0],
     main = hall?.road >= 0 ? comp[hall.road] : 0,
@@ -522,7 +539,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number }): b
     expand(w, c, dirty ? 2 : 0, true);
     return false;
   }
-  return apply(w, c, { k: 'build', type: t, x: bx, y: by }).ok;
+  return apply(w, c, { k: 'build', type: t, x: bx, y: by, plan: plan.later }).ok;
 }
 
 /** Opens a new block: buys land, roads around it, zoning inside. */

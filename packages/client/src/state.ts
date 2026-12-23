@@ -6,6 +6,7 @@ import {
   BUILDINGS,
   type BuildingDTO,
   type BuildingInfoDTO,
+  CELL,
   CELLS,
   type CityDTO,
   type ClientMsg,
@@ -13,7 +14,10 @@ import {
   type ContractDTO,
   type DemoDTO,
   type EcoDTO,
+  type FeatId,
   type FurnitureKey,
+  type FxDTO,
+  featOf,
   type HouseCmd,
   type LineDTO,
   type MeDTO,
@@ -25,6 +29,7 @@ import {
   type PlayMode,
   type Raze,
   type ReportDTO,
+  type ScenarioId,
   type ServerMsg,
   TICKS_PER_DAY,
   type TreatyDTO,
@@ -56,6 +61,7 @@ export type PanelId =
   | 'economy'
   | 'nature'
   | 'transport'
+  | 'quests'
   | 'world';
 export type Tool =
   | { k: 'road'; level: 1 | 2 | 3 }
@@ -128,6 +134,8 @@ export const S = {
   news: [] as NewsDTO[],
   weather: { kind: 'clear', temp: 15, wind: 0.4, dir: 0.6, next: [] } as WeatherDTO,
   report: null as ReportDTO | null,
+  /** Scene of the story put aside for later. */
+  later: '',
   agent: null as AgentDTO | null,
   building: null as BuildingInfoDTO | null,
   people: { list: [] as PersonLine[], total: 0 },
@@ -188,7 +196,7 @@ export const seenCity = (): CityDTO | undefined => S.cities[S.viewCity] ?? S.cit
 
 let ws: WebSocket | null = null,
   seq = 1,
-  cred: { name: string; pass: string; cityName?: string; mode?: PlayMode } | null = null,
+  cred: { name: string; pass: string; cityName?: string; mode?: PlayMode; quest?: ScenarioId } | null = null,
   retry = 0;
 export const send = (m: ClientMsg) => {
   if (ws?.readyState === 1) ws.send(JSON.stringify(m));
@@ -208,8 +216,19 @@ export function toast(text: string, bad = false) {
     notify();
   }, 4200);
 }
-export function login(name: string, pass: string, cityName?: string, mode?: PlayMode) {
-  cred = { name, pass, cityName, mode };
+/** An ambition came true: say it, and light a few fireworks over the town hall. */
+function cheer(k: FeatId) {
+  const f = featOf(k),
+    c = myCity();
+  toast(`Ambition réalisée : ${f.name}.${f.gift ? ` Monument débloqué : ${BUILDINGS[f.gift].name}.` : ''}`);
+  if (c)
+    fire(
+      'fx',
+      [0, 1, 2].map((i): FxDTO => ({ k: 'firework', x: c.x + 1 + i * 2, y: c.y + (i % 2) * 3, r: 1 })),
+    );
+}
+export function login(name: string, pass: string, cityName?: string, mode?: PlayMode, quest?: ScenarioId) {
+  cred = { name, pass, cityName, mode, quest };
   S.error = '';
   S.status = 'login';
   notify();
@@ -327,14 +346,13 @@ function receive(m: ServerMsg) {
       S.speed = m.speed;
       for (const t of m.trips) S.trips.set(t.i, t);
       if (m.tick % 24 === 0) for (const [k, t] of S.trips) if (t.s + t.d < m.tick - 1) S.trips.delete(k);
-      if (m.tick % 6 && !m.trips.length) return;
       if (m.tick % 6) return;
       break;
     case 'lines':
       S.lines = m.lines;
       break;
     case 'map': {
-      for (let i = 0; i < m.cells.length; i += 11) {
+      for (let i = 0; i < m.cells.length; i += CELL) {
         const c = m.cells[i];
         S.h[c] = m.cells[i + 1];
         S.tree[c] = m.cells[i + 2];
@@ -372,6 +390,7 @@ function receive(m: ServerMsg) {
       S.wars = m.wars;
       S.contracts = m.contracts;
       S.treaties = m.treaties;
+      if (S.me) for (const k of m.me.feats) if (!S.me.feats.includes(k)) cheer(k);
       S.me = m.me;
       S.weather = m.weather;
       break;

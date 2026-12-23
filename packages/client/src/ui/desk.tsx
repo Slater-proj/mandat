@@ -352,7 +352,7 @@ export function Treaties() {
                 {Math.abs(p - 1) < 0.08
                   ? 'Prix du marché'
                   : `${Math.round(Math.abs(p - 1) * 100)} % ${p > 1 ? 'au-dessus' : 'en dessous'} du marché`}
-                . Il faut une route ou une côte commune.
+                . Il faut une route entre les deux villes.
               </small>
             </>
           )}

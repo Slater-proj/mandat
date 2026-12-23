@@ -49,6 +49,32 @@ export async function backup(w: World): Promise<string> {
 }
 export const listBackups = async () =>
   (await fs.readdir(dir()).catch(() => [] as string[])).filter((f) => f.endsWith('.gz')).sort();
+/**
+ * World to start from: the current save or, if it cannot be read (disk full, power cut), the most recent backup.
+ * The damaged file is set aside, never overwritten.
+ */
+export async function open(log: (s: string) => void): Promise<{ world: World; savedAt: number } | null> {
+  try {
+    return await load();
+  } catch (e) {
+    const aside = `${main()}.illisible-${Date.now()}`;
+    log(`Sauvegarde illisible (${(e as Error).message}), mise de côté : ${path.basename(aside)}`);
+    await fs.rename(main(), aside);
+  }
+  const l = await Promise.all(
+    (await listBackups()).map(async (f) => ({ f, t: (await fs.stat(path.join(dir(), f))).mtimeMs })),
+  );
+  for (const { f } of l.sort((a, b) => b.t - a.t))
+    try {
+      const s = await load(f);
+      log(`Reprise depuis la sauvegarde ${f}`);
+      return s;
+    } catch {
+      log(`Sauvegarde illisible également : ${f}`);
+    }
+  // Starting afresh in silence would look like a loss of everything: better to stop and say so.
+  throw new Error('Aucune sauvegarde lisible. Les fichiers sont conservés dans le dossier de données.');
+}
 export async function load(name?: string): Promise<{ world: World; savedAt: number } | null> {
   if (name && !/^[\w-]+\.json\.gz$/.test(name)) throw new Error('Nom de sauvegarde invalide');
   const f = name ? path.join(dir(), name) : main(),

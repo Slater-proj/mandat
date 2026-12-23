@@ -192,7 +192,7 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
         const k = atWar(w, c.id);
         if (!k) throw new Error('Aucune guerre');
         endWar(w, k, -1, 'décision de l’administrateur');
-      } else if (CRISES[a[1]] && a[1] !== 'ultimatum') openCrisis(w, c, a[1]);
+      } else if (Object.hasOwn(CRISES, a[1] ?? '') && a[1] !== 'ultimatum') openCrisis(w, c, a[1]);
       else throw new Error('Événement inconnu');
       return 'Déclenché';
     }
@@ -262,7 +262,7 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
     case 'mode': {
       const p = player(),
         m = a[0] as PlayMode;
-      if (!MODES_OF_PLAY[m]) throw new Error('Rôle attendu : mayor, citizen, watch ou god');
+      if (!Object.hasOwn(MODES_OF_PLAY, m)) throw new Error('Rôle attendu : mayor, citizen, watch ou god');
       const was = p.admin;
       p.admin = true; // an administrator may grant any mode
       const e = g.enter(p, m, '');
@@ -289,7 +289,7 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
       ).join('\n');
     case 'option': {
       const k = a[0] as OptionKey,
-        d = OPTIONS[k],
+        d = Object.hasOwn(OPTIONS, k) ? OPTIONS[k] : null,
         v = Number(a[1]);
       if (!d || !Number.isFinite(v)) throw new Error('Usage : option <clé> <valeur> (voir options)');
       w.opts[k] = Math.max('min' in d ? d.min : 0, Math.min(d.max, v));
@@ -298,7 +298,7 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
     }
     case 'weather': {
       const k = a[0] as Weather;
-      if (!(k in WEATHERS)) throw new Error('Temps inconnu');
+      if (!Object.hasOwn(WEATHERS, k)) throw new Error('Temps inconnu');
       impose(w, k, 6 * Math.min(240, Number(a[1]) || 12));
       return 'Le ciel change';
     }

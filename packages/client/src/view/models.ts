@@ -1,6 +1,7 @@
 /** Building library: procedural geometries, one per type, level and variant. */
 import * as T from 'three';
 import { moving, place, site } from './places.ts';
+import { motion, wonder } from './wonders.ts';
 import { network, rolling } from './works.ts';
 
 type C = string | number;
@@ -785,7 +786,7 @@ export function model(type: string, lv: number, v: number): T.BufferGeometry {
       break;
     default:
       // Unknown types show in pink: easier to notice than an empty plot.
-      if (!place(k, type) && !network(k, type)) base(k, 0.9, '#ff00ff');
+      if (!place(k, type) && !network(k, type) && !wonder(k, type)) base(k, 0.9, '#ff00ff');
   }
   return k.build();
 }
@@ -952,7 +953,7 @@ export function walker() {
 /** Units, animals, boats and planes: the front faces +z. */
 export function gear(k: string) {
   const q = new Kit();
-  if (moving(q, k) || rolling(q, k)) return q.build();
+  if (moving(q, k) || rolling(q, k) || motion(q, k)) return q.build();
   switch (k) {
     case 'inf':
       for (const [x, z] of [
