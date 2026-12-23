@@ -45,7 +45,7 @@ describe('commandes', () => {
       o = w.cities[1];
     expect(apply(w, c, { k: 'annex', x0: 0, y0: 0, x1: 0, y1: 0 }, p).ok).toBe(false);
     expect(apply(w, c, { k: 'annex', x0: o.x + 8, y0: o.y + 8, x1: o.x + 8, y1: o.y + 8 }, p).msg).toContain('refuse');
-    expect(apply(w, c, { k: 'annex', x0: c.x + 14, y0: c.y, x1: c.x + 16, y1: c.y }, p).ok).toBe(true);
+    expect(apply(w, c, { k: 'annex', x0: c.x + 12, y0: c.y, x1: c.x + 16, y1: c.y }, p).ok).toBe(true);
   });
   it('rejette les messages réseau malformés', () => {
     for (const bad of [

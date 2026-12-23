@@ -397,6 +397,13 @@ export const OPTIONS = {
     base: 1,
     desc: 'À zéro, les autres villes cessent de bâtir.',
   },
+  borders: {
+    group: 'Villes',
+    name: 'Appétit de territoire',
+    max: 3,
+    base: 1,
+    desc: 'Vitesse à laquelle les villes étendent leurs frontières et grignotent leurs voisines. À zéro, seuls les achats et les guerres les déplacent.',
+  },
   wars: {
     group: 'Villes',
     name: 'Guerres',

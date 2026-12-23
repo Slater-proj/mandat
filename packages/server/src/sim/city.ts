@@ -10,6 +10,7 @@ import {
   DAYS_PER_YEAR,
   evaded,
   FUNDS,
+  HIGHWAY,
   idx,
   MAP,
   NET_KEYS,
@@ -918,6 +919,7 @@ function growth(w: World, c: City) {
         !w.at[i] &&
         !w.road[i] &&
         !w.rail[i] &&
+        !w.span[i] &&
         !w.wall[i] &&
         !w.rubble[i] &&
         w.owner[i] === c.id + 1 &&
@@ -929,7 +931,7 @@ function growth(w: World, c: City) {
   const okPower = c.power[0] > c.power[1] && c.water[0] > c.water[1];
   for (let z = 0; z < 3; z++) {
     if (c.demand[z] <= 0 || !okPower) continue;
-    let n = 1 + Math.floor((c.demand[z] / 100) * (1.5 + c.pop / 90)) + (c.pop < 40 && z === 0 ? 2 : 0);
+    let n = 1 + Math.floor((c.demand[z] / 100) * (3 + c.pop / 70)) + (c.pop < 40 && z === 0 ? 2 : 0);
     if (z === 2 && c.policies.includes('freeZone')) n++;
     const l = lots[z]
       .filter((i) => w.roadBeside(cx(i), cy(i), 1) >= 0 && !(z === 2 && local(w, i, 'noFactory')))
@@ -1004,9 +1006,9 @@ function migration(w: World, c: City) {
   // The very first settlers do not read statistics: empty houses are enough for them.
   const young = c.pop < 40;
   if (c.linked && free > 2 && (young || (c.demand[0] > -45 && att > 30)) && w.agents.size < limit(w)) {
-    let n = Math.min(Math.ceil(free / 5), Math.max(0, Math.floor((att - 30) / 13 + c.pop / 260 + r.next()))); // families per day
+    let n = Math.min(Math.ceil(free / 4), Math.max(0, Math.floor((att - 30) / 10 + c.pop / 160 + r.next()))); // families per day
     n = Math.max(
-      young && w.opts.immigration ? 2 : 0,
+      w.opts.immigration ? (young ? 4 : c.pop < 140 && att > 45 ? 2 : 0) : 0,
       Math.round((n * room(w) + r.next() * 0.4) * w.opts.immigration * surge(w) * gate),
     ); // pioneers always come
     while (n-- > 0) family(w, c);
@@ -1077,7 +1079,8 @@ function budget(w: World, c: City, sales: number, special: number) {
   inc['Impôt sur le revenu'] = due(wages, c.taxes.income);
   inc['Taxe foncière'] = due(val, c.taxes.property);
   inc['Taxe sur les entreprises'] = due(sales, c.taxes.business);
-  inc['Dotation de l’État'] = 180 + c.pop * 1.7;
+  // The State helps young towns onto their feet, then lets go of their hand.
+  inc['Dotation de l’État'] = 180 + c.pop * 1.7 + 420 * clamp(1 - c.pop / 700, 0, 1) * clamp(c.pop / 60, 0, 1);
   const con = w.contracts.filter((k) => k.winner === c.id && k.days > 0);
   if (con.length) inc['Marchés remportés'] = con.reduce((s, k) => s + k.reward, 0);
   const lines = fares(w, c);
@@ -1110,7 +1113,12 @@ function budget(w: World, c: City, sales: number, special: number) {
   if (around) exp['Règles de quartier'] = around;
   let road = 0;
   for (let i = 0; i < CELLS; i++) if (w.road[i] && w.owner[i] === c.id + 1) road += ROAD_UPKEEP[w.road[i]];
-  for (let i = 0; i < CELLS; i++) if (w.rail[i] && w.owner[i] === c.id + 1) road += RAIL_UPKEEP;
+  for (let i = 0; i < CELLS; i++)
+    if (w.owner[i] === c.id + 1) {
+      road += (RAIL_UPKEEP * w.rail[i]) / 2;
+      // Concrete in the air costs twice as much to look after.
+      if (w.span[i]) road += ROAD_UPKEEP[HIGHWAY] * 2;
+    }
   // Networks under a street are part of it; those of their own need crews and clearings.
   for (let i = 0; i < CELLS; i++)
     if (w.net[i] && !w.road[i] && w.owner[i] === c.id + 1)

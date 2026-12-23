@@ -27,6 +27,7 @@ import { exileDaily } from './exile.ts';
 import { faunaDaily, faunaTick, seedFauna } from './fauna.ts';
 import { filesDaily } from './files.ts';
 import { floraDaily } from './flora.ts';
+import { frontierDaily } from './frontier.ts';
 import { gazetteDaily } from './gazette.ts';
 import { connect, deputyPlan, expand, govern, place } from './governor.ts';
 import { hazardsDaily, hazardsHourly, hazardsTick } from './hazards.ts';
@@ -96,7 +97,7 @@ export function createWorld(seed: number, side = 160, kind?: Landscape): World {
     const c = blankCity(w, i, i ? names[i] : 'Votre ville');
     c.founded = i > 0;
     w.cities.push(c);
-    for (let k = 0; k < CELLS; k++) if (Math.hypot(cx(k) - s.x, cy(k) - s.y) < 15) w.owner[k] = i + 1;
+    for (let k = 0; k < CELLS; k++) if (Math.hypot(cx(k) - s.x, cy(k) - s.y) < HOMELAND) w.owner[k] = i + 1;
     if (i) found(w, c, c.name);
   });
   seedFauna(w);
@@ -253,6 +254,8 @@ export function found(w: World, c: City, name: string, player = 0) {
   for (const b of w.buildings.values()) if (b.city === c.id) b.ready = 0;
 }
 
+/** Radius of the land granted to a new town. The rest is up to it. */
+const HOMELAND = 12.5;
 export function step(w: World, o: EngineOpts) {
   w.tick++;
   skyTick(w);
@@ -302,6 +305,7 @@ function daily(w: World, o: EngineOpts) {
   atomDaily(w);
   powersDaily(w, o.present);
   agesDaily(w);
+  frontierDaily(w);
   for (const c of w.cities) {
     if (!c.founded) continue;
     const m = w.agents.get(c.mayorAgent);
