@@ -105,6 +105,34 @@ ok(
   (await cell(pc, 'zone', 5, 4)) === 1 && (await cell(pc, 'zone', 7, 5)) === 1 && (await cell(pc, 'zone', 8, 5)) === 0,
   'zone rectangulaire exacte',
 );
+// Utilities: remove the cable under a street, see the ground turn transparent, take it back with Ctrl+Z.
+await pc.click('.cats button:has-text("Réseaux")');
+await pc.click('.tools button:has-text("Ligne électrique")');
+await pc.click('.tuning button:has-text("Retirer")');
+ok((await pc.evaluate(() => window.mandat.S.layerId)) === 'underground', 'l’outil réseau ouvre la vue du sous-sol');
+await drag([6, 3], [6, 3]);
+ok((await cell(pc, 'net', 6, 3)) === 6 && (await cell(pc, 'road', 6, 3)) === 1, 'câble retiré, rue intacte');
+await pc.keyboard.press('Control+z');
+await pc.waitForTimeout(700);
+ok((await cell(pc, 'net', 6, 3)) === 7, 'Ctrl+Z remet le câble');
+// Earthworks: the ground rises for as long as the button is held, and one undo takes the whole stroke back.
+await pc.click('.cats button:has-text("Terrain")');
+await pc.click('.tools button:has-text("Élever")');
+ok((await pc.evaluate(() => window.mandat.S.layerId)) === '', 'la vue normale revient ensuite');
+{
+  const was = await cell(pc, 'h', -4, 5),
+    q = await at(pc, -4, 5);
+  await pc.mouse.move(q.x, q.y);
+  await pc.mouse.down();
+  await pc.waitForTimeout(900);
+  await pc.mouse.up();
+  await pc.waitForTimeout(700);
+  const up = await cell(pc, 'h', -4, 5);
+  ok(up >= was + 2, `le sol monte tant que le bouton est tenu (${was} puis ${up})`);
+  await pc.click('.tuning button[aria-label="Annuler"]');
+  await pc.waitForTimeout(700);
+  ok((await cell(pc, 'h', -4, 5)) === was, 'un seul Annuler reprend tout le trait');
+}
 await pc.keyboard.press('Escape');
 ok(await pc.evaluate(() => !window.mandat.S.tool), 'Échap quitte l’outil');
 const h = await at(pc, 1.5, 1.5);

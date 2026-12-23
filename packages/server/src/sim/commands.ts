@@ -1,5 +1,6 @@
 /** Single entry point for every city change: player, NPC mayor and deputy all go through here. */
 import {
+  type Brush,
   type BType,
   BUILDABLE,
   BUILDINGS,
@@ -12,68 +13,41 @@ import {
   inMap,
   isTunable,
   MAP,
-  MAX_H,
   MAX_PROMISES,
   MODES,
+  type Net,
   POLICIES,
   PROMISES,
   priceOf,
+  type Raze,
   SCHOOLS,
   STYLES,
   TECHS,
   TICKS_PER_HOUR,
   UNITS,
-  WATER,
 } from '@mandat/shared';
 import { crisisActions } from './actions.ts';
 import { CRISES, resolve } from './crises.ts';
-import { buildingPrice, expropriation, landPrice } from './estate.ts';
+import { broke, brush, bulldoze, cells, EDITS, layNet, mine, recorded, redo, roadLine, undo } from './edit.ts';
+import { landPrice } from './estate.ts';
 import { mayRun } from './exile.ts';
 import { decideFile } from './files.ts';
+import { remote } from './grid.ts';
 import { remember, setJob } from './people.ts';
 import { knows, watch } from './progress.ts';
+import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
 import { answer, propose } from './treaties.ts';
 import { askPeace, atWar, breakPact, canDeclare, declareWar, recruit, unitsOf } from './war.ts';
 import { consume, grownTrees } from './works.ts';
 import type { Building, City, Player, World } from './world.ts';
 
+export { roadLine } from './edit.ts';
+export { no, ok, type Result } from './result.ts';
+
 /** An overbilled project costs this much more. */
 const RIG = 1.3;
 
-export interface Result {
-  ok: boolean;
-  msg: string;
-  cost: number;
-}
-export const ok = (msg = '', cost = 0): Result => ({ ok: true, msg, cost });
-export const no = (msg: string): Result => ({ ok: false, msg, cost: 0 });
-
-function cells(r: { x0: number; y0: number; x1: number; y1: number }, max = 1600): number[] | null {
-  const x0 = Math.min(r.x0, r.x1),
-    x1 = Math.max(r.x0, r.x1),
-    y0 = Math.min(r.y0, r.y1),
-    y1 = Math.max(r.y0, r.y1);
-  if ((x1 - x0 + 1) * (y1 - y0 + 1) > max) return null;
-  const l: number[] = [];
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) l.push(idx(x, y));
-  return l;
-}
-/** L-shaped line: longest leg first. */
-export function roadLine(x0: number, y0: number, x1: number, y1: number): number[] {
-  const l: number[] = [],
-    h = Math.abs(x1 - x0) >= Math.abs(y1 - y0),
-    sx = Math.sign(x1 - x0) || 1,
-    sy = Math.sign(y1 - y0) || 1;
-  if (h) {
-    for (let x = x0; x !== x1 + sx; x += sx) l.push(idx(x, y0));
-    for (let y = y0; y !== y1 + sy; y += sy) l.push(idx(x1, y));
-  } else {
-    for (let y = y0; y !== y1 + sy; y += sy) l.push(idx(x0, y));
-    for (let x = x0; x !== x1 + sx; x += sx) l.push(idx(x, y1));
-  }
-  return [...new Set(l)];
-}
 /** Constraints specific to some buildings: shore, altitude, technology. */
 export function siteIssue(w: World, c: City, t: BType, x: number, y: number): string {
   const d = BUILDINGS[t];
@@ -87,16 +61,22 @@ export function siteIssue(w: World, c: City, t: BType, x: number, y: number): st
   }
   return '';
 }
-const mine = (w: World, c: City, i: number) => w.owner[i] === c.id + 1;
 
+/** Runs a command. What a player changes on the map is recorded, so that they can take it back. */
 export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
+  return p && EDITS.has(cmd.k) ? recorded(w, c, cmd, p.id, () => run(w, c, cmd, p)) : run(w, c, cmd, p);
+}
+function run(w: World, c: City, cmd: Command, p?: Player): Result {
   const pay = (n: number) => {
     c.money -= n;
   };
-  const poor = (n: number) => c.money < n && !(c.money > -2000 && n <= 60);
+  const poor = (n: number) => broke(c, n);
   switch (cmd.k) {
     case 'road': {
-      const list = roadLine(cmd.x0, cmd.y0, cmd.x1, cmd.y1).filter((i) => w.road[i] < cmd.level && !w.at[i]);
+      // Swapping narrows as well as widens, but never lays anything new.
+      const list = roadLine(cmd.x0, cmd.y0, cmd.x1, cmd.y1).filter(
+        (i) => !w.at[i] && (cmd.swap ? w.road[i] && w.road[i] !== cmd.level : w.road[i] < cmd.level),
+      );
       if (cmd.level === HIGHWAY) {
         // A motorway serves nobody on its way: it must not cut a house off from its street.
         const cut = list.some((i) =>
@@ -172,7 +152,13 @@ export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
       if (issue) return no(issue);
       const slope = Math.max(...f.map((i) => w.height[i])) - Math.min(...f.map((i) => w.height[i]));
       if (slope > (d.size > 2 ? 4 : 2)) return no('Terrain trop pentu : aplanissez-le');
-      if (!w.divine && w.roadBeside(cmd.x, cmd.y, d.size) < 0) return no('Doit toucher une route');
+      if (!w.divine && w.roadBeside(cmd.x, cmd.y, d.size) < 0) {
+        // Wind, sun and water can be harvested far from any street, at the end of a line or a pipe.
+        const probe = { type: t, x: cmd.x, y: cmd.y, road: -1 } as Building;
+        if (!remote(probe)) return no('Doit toucher une route');
+        if (!w.grid.tap(probe, d.water > 0 ? 'water' : 'power'))
+          return no(`Doit toucher une route ou une ${d.water > 0 ? 'canalisation' : 'ligne électrique'}`);
+      }
       // Zoned plots belong to someone: the town hall buys them at market price.
       const land = f.reduce((s, i) => s + (w.zone[i] ? landPrice(w, i, c.realty.index) : 0), 0),
         fair =
@@ -250,95 +236,16 @@ export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
       return answer(w, c, cmd.id, cmd.yes);
     case 'role':
       return no('Réservé à ceux qui ne sont pas maires');
-    case 'bulldoze': {
-      const l = cells(cmd, 400);
-      if (!l) return no('Zone trop grande');
-      let n = 0,
-        res = 0,
-        due = 0;
-      const private_ = (b: Building) => !w.divine && !b.dead && BUILDINGS[b.type].cat === 'zone';
-      // Private property is not the mayor's to take: owners must be compensated first.
-      for (const id of new Set(l.map((i) => w.at[i]))) {
-        const b = w.buildings.get(id);
-        if (b && b.city === c.id && private_(b)) due += expropriation(w, b);
-      }
-      if (due > Math.max(0, c.money))
-        return no(`Expropriation : ${due.toLocaleString('fr-FR')} € d’indemnités à verser`);
-      pay(due);
-      const seen = new Set<number>();
-      for (const i of l) {
-        if (!mine(w, c, i) && w.owner[i]) continue;
-        const b = w.buildings.get(w.at[i]);
-        if (b) {
-          if (b.type === 'hall' || b.city !== c.id || seen.has(b.id)) continue;
-          seen.add(b.id);
-          res += b.res.length;
-          for (const id of b.res) {
-            const a = w.agents.get(id);
-            if (a) {
-              if (w.divine) continue;
-              a.trust = clamp(a.trust - 25);
-              a.money += 60;
-              remember(w, a, 'Exproprié·e par la mairie', -30);
-            }
-          }
-          const o = w.agents.get(b.owner);
-          if (o) o.money += buildingPrice(w, b);
-          if (private_(b)) c.boost -= 0.6;
-          w.removeBuilding(b);
-          n += 4;
-        } else if (w.road[i]) {
-          w.road[i] = 0;
-          w.touch(i);
-          w.roads.bump();
-          n++;
-        } else if (w.rail[i]) {
-          w.setRail(i, false);
-          n++;
-        } else if (w.wall[i]) {
-          w.wall[i] = 0;
-          w.touch(i);
-          n++;
-        } else if (w.tree[i]) {
-          w.tree[i] = 0;
-          w.touch(i);
-          n++;
-        } else if (w.zone[i]) {
-          w.zone[i] = 0;
-          w.touch(i);
-        }
-      }
-      pay(n * COST.bulldoze);
-      return ok(
-        res ? `${res} habitants délogés, ${due.toLocaleString('fr-FR')} € d’indemnités` : '',
-        n * COST.bulldoze + due,
-      );
-    }
-    case 'terraform': {
-      const l = cells(cmd, 150);
-      if (!l) return no('Chantier trop grand');
-      const t = l.filter((i) => mine(w, c, i) && !w.at[i]);
-      if (!t.length) return no('Aucun terrain libre à vous ici');
-      const ref = w.height[idx(cmd.x0, cmd.y0)],
-        ch = t
-          .map((i) => [
-            i,
-            clamp(cmd.mode === 'up' ? w.height[i] + 1 : cmd.mode === 'down' ? w.height[i] - 1 : ref, 0, MAX_H),
-          ])
-          .filter(([i, h]) => w.height[i] !== h);
-      const cost = ch.reduce((s, [i, h]) => s + Math.abs(w.height[i] - h) * COST.terra, 0);
-      if (poor(cost)) return no('Trésorerie insuffisante');
-      pay(cost);
-      for (const [i, h] of ch) {
-        w.height[i] = h;
-        if (h < WATER) {
-          w.tree[i] = 0;
-          w.zone[i] = 0;
-        }
-        w.touch(i);
-      }
-      return ok('', cost);
-    }
+    case 'net':
+      return layNet(w, c, cmd.net as Net, cmd.on, cmd);
+    case 'bulldoze':
+      return bulldoze(w, c, cmd, (cmd.only ?? 'all') as Raze);
+    case 'brush':
+      return brush(w, c, { ...cmd, mode: cmd.mode as Brush });
+    case 'undo':
+      return undo(w, p?.id ?? 0);
+    case 'redo':
+      return redo(w, p?.id ?? 0);
     case 'tree': {
       const l = cells(cmd, 400);
       if (!l) return no('Zone trop grande');

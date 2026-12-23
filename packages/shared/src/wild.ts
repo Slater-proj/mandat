@@ -27,17 +27,198 @@ export const POPLAR = 9;
 export const BURN_MAX = 60;
 export const ASH = 100;
 
-/** `herd`: typical group size. `room`: trees needed per animal. `prey`: what it hunts. `speed` in cells per hour. */
-export const ANIMALS = {
-  rabbit: { name: 'Lapins', herd: 8, room: 0.6, speed: 1.2, births: 0.9, prey: [] },
-  deer: { name: 'Chevreuils', herd: 6, room: 3, speed: 2.4, births: 0.45, prey: [] },
-  boar: { name: 'Sangliers', herd: 5, room: 4, speed: 1.8, births: 0.5, prey: [] },
-  fox: { name: 'Renards', herd: 2, room: 14, speed: 2, births: 0.4, prey: ['rabbit'] },
-  wolf: { name: 'Loups', herd: 4, room: 34, speed: 3, births: 0.3, prey: ['deer', 'boar', 'rabbit'] },
-  bear: { name: 'Ours', herd: 1, room: 110, speed: 1.5, births: 0.12, prey: ['deer'] },
-} as const;
+/**
+ * Wild species. A year lasts 24 days, so `life` and `adult` (in years) are really lived by each animal.
+ * `herd`: typical group. `room`: animals fed by a perfect block of 4 by 4 cells. `eats`: fodder per day.
+ * `litter`: young per birth. `seasons`: when they are born (1 spring, 2 summer). `speed`: cells per hour.
+ * `moves`: seasonal journeys. `winter` visitors flee the frozen north, `summer` visitors come back from Africa,
+ * `run` fish climb the rivers in autumn to spawn, `slopes` animals go up in summer and down in winter.
+ */
+interface AnimalDef {
+  name: string;
+  one: string;
+  herd: number;
+  room: number;
+  speed: number;
+  eats: number;
+  life: number;
+  adult: number;
+  litter: [number, number];
+  seasons: number[];
+  prey: readonly string[];
+  home: 'wood' | 'open' | 'shore' | 'river';
+  moves: '' | 'winter' | 'summer' | 'run' | 'slopes';
+}
+const animal = (
+  name: string,
+  one: string,
+  o: Omit<AnimalDef, 'name' | 'one' | 'moves' | 'eats'> & Partial<AnimalDef>,
+) => ({ name, one, moves: '', eats: 0, ...o }) as AnimalDef;
+const SPECIES_LIST = {
+  rabbit: animal('Lapins', 'Lapin', {
+    herd: 8,
+    room: 0.42,
+    speed: 1.2,
+    eats: 2.4,
+    life: 4,
+    adult: 0.4,
+    litter: [2, 5],
+    seasons: [1, 2],
+    prey: [],
+    home: 'open',
+  }),
+  deer: animal('Chevreuils', 'Chevreuil', {
+    herd: 6,
+    room: 0.13,
+    speed: 2.4,
+    eats: 10,
+    life: 11,
+    adult: 1.5,
+    litter: [1, 2],
+    seasons: [1],
+    prey: [],
+    home: 'wood',
+    moves: 'slopes',
+  }),
+  boar: animal('Sangliers', 'Sanglier', {
+    herd: 5,
+    room: 0.09,
+    speed: 1.8,
+    eats: 11,
+    life: 9,
+    adult: 1,
+    litter: [2, 5],
+    seasons: [1],
+    prey: [],
+    home: 'wood',
+  }),
+  fox: animal('Renards', 'Renard', {
+    herd: 2,
+    room: 0.032,
+    speed: 2,
+    life: 7,
+    adult: 0.9,
+    litter: [2, 4],
+    seasons: [1],
+    prey: ['rabbit'],
+    home: 'open',
+  }),
+  wolf: animal('Loups', 'Loup', {
+    herd: 4,
+    room: 0.02,
+    speed: 3,
+    life: 9,
+    adult: 2,
+    litter: [2, 5],
+    seasons: [1],
+    prey: ['deer', 'boar', 'rabbit'],
+    home: 'wood',
+  }),
+  bear: animal('Ours', 'Ours', {
+    herd: 1,
+    room: 0.007,
+    speed: 1.5,
+    life: 20,
+    adult: 4,
+    litter: [1, 2],
+    seasons: [1],
+    prey: ['salmon', 'deer'],
+    home: 'wood',
+  }),
+  goose: animal('Oies sauvages', 'Oie sauvage', {
+    herd: 9,
+    room: 0.22,
+    speed: 5,
+    eats: 1.5,
+    life: 14,
+    adult: 2,
+    litter: [2, 5],
+    seasons: [1],
+    prey: [],
+    home: 'shore',
+    moves: 'winter',
+  }),
+  stork: animal('Cigognes', 'Cigogne', {
+    herd: 2,
+    room: 0.02,
+    speed: 5,
+    eats: 2,
+    life: 18,
+    adult: 3,
+    litter: [2, 4],
+    seasons: [2],
+    prey: [],
+    home: 'open',
+    moves: 'summer',
+  }),
+  salmon: animal('Saumons', 'Saumon', {
+    herd: 12,
+    room: 0.5,
+    speed: 2,
+    life: 5,
+    adult: 1.7,
+    litter: [6, 10],
+    seasons: [1],
+    prey: [],
+    home: 'river',
+    moves: 'run',
+  }),
+};
+export const ANIMALS: Record<keyof typeof SPECIES_LIST, AnimalDef> = SPECIES_LIST;
 export type Animal = keyof typeof ANIMALS;
 export const ANIMAL_KEYS = Object.keys(ANIMALS) as Animal[];
+
+/**
+ * Inherited traits, 0 to 1. The first ones are the weights of the decision that sends a herd here rather than there;
+ * the last ones shape the body. Children mix both parents with small mutations: what survives spreads.
+ */
+export const GENES = [
+  {
+    key: 'shy',
+    name: 'Méfiance envers l’homme',
+    less: 'vivent plus près des villes',
+    more: 'fuient davantage les villes',
+  },
+  {
+    key: 'wary',
+    name: 'Vigilance',
+    less: 'se laissent plus souvent surprendre',
+    more: 'sentent mieux venir le danger',
+  },
+  {
+    key: 'greed',
+    name: 'Quête de nourriture',
+    less: 'cherchent leur nourriture moins loin',
+    more: 'vont plus loin pour manger',
+  },
+  {
+    key: 'cover',
+    name: 'Goût du couvert',
+    less: 'restent plus à découvert',
+    more: 'restent plus souvent sous les arbres',
+  },
+  { key: 'fur', name: 'Résistance au froid', less: 'craignent plus l’hiver', more: 'supportent mieux l’hiver' },
+  { key: 'size', name: 'Corpulence', less: 'sont plus petits', more: 'sont plus forts et plus gourmands' },
+  {
+    key: 'brood',
+    name: 'Fécondité',
+    less: 'ont moins de petits et vivent plus vieux',
+    more: 'ont plus de petits et vivent moins longtemps',
+  },
+] as const;
+export const DEATHS = {
+  old: 'vieillesse',
+  hunger: 'faim',
+  prey: 'prédateurs',
+  cold: 'froid',
+  hunt: 'chasse',
+  road: 'routes',
+  fire: 'incendies',
+  plague: 'maladie',
+  water: 'rivière polluée',
+} as const;
+export type Death = keyof typeof DEATHS;
+export const DEATH_KEYS = Object.keys(DEATHS) as Death[];
 
 /** World settings, chosen by the host. Each one is a multiplier unless stated otherwise. */
 export const OPTIONS = {

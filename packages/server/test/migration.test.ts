@@ -43,4 +43,22 @@ describe('migration des sauvegardes', () => {
     const again = deserialize(serialize(w));
     expect(serialize(again)).toBe(serialize(w));
   });
+  it('une partie 0.4 garde ses animaux, un par un, et retrouve ses réseaux sous les routes', () => {
+    const raw = JSON.parse(
+        gunzipSync(fs.readFileSync(new URL('./fixtures/world-v4.json.gz', import.meta.url))).toString(),
+      ),
+      w = load(4),
+      old = raw.herds.reduce((n: number, h: { n: number }) => n + h.n, 0);
+    expect(w.herds.reduce((n, h) => n + h.m.length, 0)).toBe(old);
+    expect(w.away.salmon!.length).toBeGreaterThan(0);
+    expect(w.road.every((r, i) => !r || w.net[i] === 7)).toBe(true);
+    const lit = w.cities.map((c) => w.of(c.id, 'res').filter((b) => b.on).length);
+    run(w, 3);
+    // Nobody loses power or water because of the new networks.
+    w.cities.forEach((c, i) => {
+      expect(w.of(c.id, 'res').filter((b) => b.on).length).toBeGreaterThanOrEqual(lit[i] * 0.9);
+    });
+    const again = deserialize(serialize(w));
+    expect(serialize(again)).toBe(serialize(w));
+  });
 });

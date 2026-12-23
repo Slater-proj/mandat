@@ -5,6 +5,8 @@ services:
     container_name: mandat
     restart: unless-stopped
     init: true
+    # Far above real use (see docs/EXPLOITATION.md): a safety net for the rest of the machine.
+    mem_limit: ${MEMORY:-1g}
     stop_grace_period: 30s # time to write the save
     ports:
       - "${BIND:-0.0.0.0}:${PORT:-8080}:8080"
@@ -33,6 +35,12 @@ services:
     container_name: mandat-ia
     profiles: [ia]
     restart: unless-stopped
+    # Runs on the processor alone, one answer at a time, and gives way to the game when both need it.
+    mem_limit: ${LLM_MEMORY:-3g}
+    cpu_shares: 256
+    environment:
+      OLLAMA_NUM_PARALLEL: 1
+      OLLAMA_MAX_LOADED_MODELS: 1
     volumes:
       - modeles:/root/.ollama
 volumes:

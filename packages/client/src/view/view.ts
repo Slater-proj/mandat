@@ -2,22 +2,42 @@
 
 import {
   ASH,
+  BRUSHES,
   type BType,
   BUILDINGS,
   type BuildingDTO,
   CELLS,
+  COST,
   type Command,
   calendar,
   cx,
   cy,
   idx,
   inMap,
+  legs,
   MAP,
+  MAX_BRUSH,
+  NETS,
+  SUBMARINE,
   type TripDTO,
   WATER,
 } from '@mandat/shared';
 import * as T from 'three';
-import { closeInfo, cmd, isGod, myCity, now, on, openAgent, openBuilding, power, S, toast } from '../state.ts';
+import {
+  closeInfo,
+  cmd,
+  isGod,
+  myCity,
+  notify,
+  now,
+  on,
+  openAgent,
+  openBuilding,
+  power,
+  S,
+  type Tool,
+  toast,
+} from '../state.ts';
 import { construct, dress, Raw, scaffold } from './build.ts';
 import { Fall, type FallKind, flames } from './elements.ts';
 import { grade } from './grade.ts';
@@ -45,6 +65,47 @@ const HS = 0.34,
   SEA = (WATER - 0.45) * HS,
   M1 = MAP + 1,
   N = MAP * MAP;
+/** Colours of the tools on the ground. */
+const ZONE_TINT = [
+    [0, 0, 0],
+    [70, 190, 95],
+    [60, 130, 235],
+    [240, 180, 50],
+  ],
+  NET_TINT = { power: [255, 207, 74], water: [63, 159, 208], gas: [226, 128, 60] };
+const tint = (t: Tool) =>
+  t.k === 'zone'
+    ? ZONE_TINT[t.zone]
+    : t.k === 'net'
+      ? NET_TINT[t.net]
+      : t.k === 'brush'
+        ? [150, 205, 120]
+        : [255, 201, 51];
+/** Rough price of a tool on one cell, for the label next to it. The server does the real accounts. */
+function quote(t: Tool, i: number): number {
+  const sea = S.h[i] < WATER;
+  switch (t.k) {
+    case 'road': {
+      if (S.edit.swap ? !S.road[i] || S.road[i] === t.level : S.road[i] >= t.level) return 0;
+      return sea ? COST.bridge : [0, COST.street, COST.avenue, COST.highway][t.level];
+    }
+    case 'rail':
+      return S.rail[i] ? 0 : sea ? COST.railBridge : COST.rail;
+    case 'net':
+      if (S.edit.remove) return S.net[i] & NETS[t.net].bit ? 2 : 0;
+      return S.net[i] & NETS[t.net].bit ? 0 : NETS[t.net].cost * (sea ? SUBMARINE : 1);
+    case 'zone':
+      return t.zone && !S.road[i] && S.zone[i] !== t.zone ? COST.zone : 0;
+    case 'tree':
+      return S.tree[i] || S.road[i] ? 0 : COST.tree;
+    case 'wall':
+      return S.wall[i] || S.road[i] ? 0 : COST.wall;
+    case 'annex':
+      return S.owner[i] ? 0 : COST.annex;
+    default:
+      return 0;
+  }
+}
 const mobile = matchMedia('(pointer: coarse)').matches;
 /** Light left by each sky, colour of the horizon, what falls, and the veil over the picture. */
 const DIM: Record<string, number> = {
@@ -793,6 +854,13 @@ export class View {
           r -= (h - 5) * 3;
           g -= (h - 5) * 3;
         }
+        if (h > 15) {
+          // Eternal snow on the highest summits, lower in winter.
+          const t = Math.min(1, Math.max(0, (h - [15, 17, 20, 17][this.season] + n / 8) / 3));
+          r += (240 - r) * t;
+          g += (244 - g) * t;
+          b += (248 - b) * t;
+        }
         if (S.burn[i]) {
           // Embers first, then black ground that slowly heals.
           const q = S.burn[i] < ASH ? 0.85 : Math.min(0.88, 0.25 + (S.burn[i] - ASH) / 170);
@@ -1203,6 +1271,7 @@ export class View {
   private paintOver() {
     const d = this.oTex.image.data as Uint8Array,
       t = S.tool,
+      xray = S.layerId === 'underground',
       god = isGod(),
       me = S.me && S.me.city >= 0 ? S.me.city + 1 : -1,
       L = S.layer,
@@ -1214,12 +1283,7 @@ export class View {
         d[i * 4 + 2] = b;
         d[i * 4 + 3] = a;
       },
-      Z = [
-        [0, 0, 0],
-        [70, 190, 95],
-        [60, 130, 235],
-        [240, 180, 50],
-      ],
+      Z = ZONE_TINT,
       TC = [
         [255, 201, 51],
         [226, 88, 72],
@@ -1227,6 +1291,13 @@ export class View {
         [150, 100, 200],
       ];
     for (let i = 0; i < N; i++) {
+      if (xray) {
+        // Streets and buildings show as a faint plan, those without a service stand out in red.
+        const b = S.at[i] ? S.buildings.get(S.at[i]) : null;
+        if (b) b.on ? set(i, 235, 240, 245, 120) : set(i, 226, 60, 50, 170);
+        else if (S.road[i]) set(i, 190, 200, 210, 70);
+        continue;
+      }
       if (L && S.layerId) {
         const good = !['pollution', 'danger', 'traffic', 'noise'].includes(S.layerId),
           v = Math.min(1, L[i] / 160);
@@ -1251,28 +1322,18 @@ export class View {
     }
     if (t) for (const i of myCity()?.mine?.mines ?? []) set(i, 226, 60, 50, 230);
     if (t && this.hover >= 0) {
-      const s = this.drag ? idx(this.drag.x, this.drag.y) : this.hover;
-      for (const i of this.cells(t, s, this.hover)) {
+      const from = this.drag ? idx(this.drag.x, this.drag.y) : this.hover,
+        list = this.cells(t, from, this.hover);
+      let price = 0;
+      for (const i of list) {
         const own = god || S.owner[i] === me,
-          bad =
-            t.k === 'power'
-              ? false
-              : t.k === 'annex'
-                ? own && !god
-                : t.k === 'road' || t.k === 'rail'
-                  ? S.at[i] > 0 || (S.owner[i] > 0 && !own)
-                  : t.k === 'strike'
-                    ? S.owner[i] === 0 || own
-                    : t.k === 'rally' || t.k === 'bulldoze'
-                      ? false
-                      : !own ||
-                        S.at[i] > 0 ||
-                        (S.h[i] < WATER && t.k !== 'terraform') ||
-                        (t.k === 'build' && (S.road[i] > 0 || S.rail[i] > 0));
-        const z = t.k === 'zone' ? Z[t.zone] : [255, 201, 51];
+          bad = this.refused(t, i, own, god),
+          z = tint(t);
+        if (!bad) price += quote(t, i);
         if (bad) set(i, 226, 60, 50, 170);
         else set(i, z[0], z[1], z[2], 215);
       }
+      this.estimate(god ? 0 : price);
       if (t.k === 'build') {
         const R = BUILDINGS[t.type as BType].radius;
         if (R) {
@@ -1289,8 +1350,35 @@ export class View {
         }
       }
     }
-    this.over.visible = (!!t || !!S.layerId) && S.layerId !== 'underground';
+    this.over.visible = !!t || !!S.layerId;
     this.oTex.needsUpdate = true;
+  }
+  /** Would the server say no here? Only a hint for the eye: the server alone decides. */
+  private refused(t: Tool, i: number, own: boolean, god: boolean): boolean {
+    switch (t.k) {
+      case 'power':
+      case 'rally':
+      case 'bulldoze':
+        return false;
+      case 'annex':
+        return own && !god;
+      case 'net':
+        return S.owner[i] > 0 && !own;
+      case 'road':
+      case 'rail':
+        return S.at[i] > 0 || (S.owner[i] > 0 && !own);
+      case 'strike':
+        return S.owner[i] === 0 || own;
+      case 'brush':
+        return !own || S.at[i] > 0;
+      default:
+        return !own || S.at[i] > 0 || S.h[i] < WATER || (t.k === 'build' && (S.road[i] > 0 || S.rail[i] > 0));
+    }
+  }
+  private estimate(v: number) {
+    if (v === S.edit.quote) return;
+    S.edit.quote = v;
+    notify();
   }
   private cells(t: NonNullable<typeof S.tool>, a: number, b: number): number[] {
     const x0 = cx(a),
@@ -1304,14 +1392,15 @@ export class View {
       return r;
     }
     if (t.k === 'rally' || t.k === 'strike' || t.k === 'power') return [b];
-    if (t.k === 'road' || t.k === 'rail' || t.k === 'wall') {
-      const h = Math.abs(x1 - x0) >= Math.abs(y1 - y0),
-        sx = Math.sign(x1 - x0) || 1,
-        sy = Math.sign(y1 - y0) || 1;
-      for (let x = x0; x !== x1 + sx; x += sx) r.push(idx(x, h ? y0 : y1));
-      for (let y = y0; y !== y1 + sy; y += sy) r.push(idx(h ? x1 : x0, y));
+    if (t.k === 'brush') {
+      const n = S.edit.size;
+      for (let y = -n; y <= n; y++)
+        for (let x = -n; x <= n; x++)
+          if (Math.hypot(x, y) <= n - 0.4 && inMap(x1 + x, y1 + y)) r.push(idx(x1 + x, y1 + y));
       return r;
     }
+    if (t.k === 'road' || t.k === 'rail' || t.k === 'wall' || (t.k === 'net' && !S.edit.remove))
+      return legs(x0, y0, x1, y1).map(([x, y]) => idx(x, y));
     for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++)
       for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) r.push(idx(x, y));
     return r;
@@ -1327,19 +1416,46 @@ export class View {
       toast('Vous n’êtes pas maire', true);
       return;
     }
+    if (t.k === 'brush') return;
     cmd(
-      (t.k === 'rally' || t.k === 'strike'
-        ? { k: t.k, x: r.x1, y: r.y1 }
-        : t.k === 'build'
-          ? {
-              k: 'build',
-              type: t.type,
-              x: r.x1,
-              y: r.y1,
-              ...(S.deal && !isGod() ? { [S.deal]: true } : {}),
-            }
-          : { ...t, ...r }) as Command,
+      (t.k === 'net'
+        ? { ...t, on: !S.edit.remove, ...r }
+        : t.k === 'road' && S.edit.swap
+          ? { ...t, swap: true, ...r }
+          : t.k === 'rally' || t.k === 'strike'
+            ? { k: t.k, x: r.x1, y: r.y1 }
+            : t.k === 'build'
+              ? {
+                  k: 'build',
+                  type: t.type,
+                  x: r.x1,
+                  y: r.y1,
+                  ...(S.deal && !isGod() ? { [S.deal]: true } : {}),
+                }
+              : { ...t, ...r }) as Command,
     );
+  }
+  // --- terrain brush: works as long as the button or the finger stays down ---
+  private stroke = 0;
+  private toLevel = 0;
+  private press?: ReturnType<typeof setInterval>;
+  private sculpt() {
+    const t = S.tool,
+      i = this.hover;
+    if (t?.k !== 'brush' || i < 0) return this.lay();
+    const { size, force } = S.edit;
+    cmd({ k: 'brush', mode: t.mode, x: cx(i), y: cy(i), size, force, to: this.toLevel, stroke: this.stroke });
+  }
+  /** Brush on the ground: a first touch at once, then a steady rhythm. */
+  private grab() {
+    this.lay();
+    this.stroke = Math.floor(Math.random() * 1e9) + 1;
+    this.toLevel = S.h[Math.max(0, this.hover)];
+    this.sculpt();
+    if (S.tool?.k === 'brush' && !BRUSHES[S.tool.mode].stamp) this.press = setInterval(() => this.sculpt(), 150);
+  }
+  private lay() {
+    clearInterval(this.press);
   }
 
   // --- input: mouse, touch, keyboard ---
@@ -1429,11 +1545,13 @@ export class View {
         this.drag = null;
         start = -1;
         pinch = 0;
+        this.lay();
         this.dirty.over = true;
       } else if (!panning) {
         start = this.pick(v.clientX, v.clientY);
         this.hover = start;
         if (start >= 0) this.drag = { x: cx(start), y: cy(start) };
+        if (S.tool?.k === 'brush' && start >= 0) this.grab();
         this.dirty.over = true;
       }
     });
@@ -1459,6 +1577,7 @@ export class View {
     });
     const end = (v: PointerEvent) => {
       if (!pts.delete(v.pointerId)) return;
+      this.lay();
       if (pts.size) {
         panning = true;
         moved = 99;
@@ -1480,14 +1599,24 @@ export class View {
       'wheel',
       (v) => {
         v.preventDefault();
+        if (v.shiftKey && S.tool?.k === 'brush') {
+          // Browsers turn a shifted wheel sideways.
+          this.resizeBrush((v.deltaY || v.deltaX) < 0 ? 1 : -1);
+          return;
+        }
         this.zoom = Math.min(130, Math.max(3, this.zoom * Math.exp(v.deltaY * 0.0011)));
       },
       { passive: false },
     );
     const typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? '');
     addEventListener('keydown', (v) => {
-      if (typing() || v.ctrlKey || v.metaKey) return;
+      if (typing()) return;
       const k = v.key.toLowerCase();
+      if ((v.ctrlKey || v.metaKey) && (k === 'z' || k === 'y') && (myCity() || isGod())) {
+        v.preventDefault();
+        cmd({ k: k === 'y' || v.shiftKey ? 'redo' : 'undo' });
+      }
+      if (v.ctrlKey || v.metaKey) return;
       if (k === 'a' || k === 'q') {
         /* AZERTY and QWERTY: arrow keys recommended */
       }
@@ -1496,6 +1625,11 @@ export class View {
     });
     addEventListener('keyup', (v) => this.keys.delete(v.key.toLowerCase()));
     addEventListener('blur', () => this.keys.clear());
+  }
+  resizeBrush(d: number) {
+    S.edit.size = Math.min(MAX_BRUSH, Math.max(1, S.edit.size + d));
+    this.dirty.over = true;
+    notify();
   }
   rotate(d: number) {
     this.yawTo += (d * Math.PI) / 2;
@@ -1712,6 +1846,7 @@ export class View {
         this.buildRoads();
         this.traffic.buildTracks();
         this.life.buildWalls();
+        this.life.buildLines();
         if (this.wasUnder) this.life.underground(true);
         D.road = false;
       }

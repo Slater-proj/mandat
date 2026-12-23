@@ -6,6 +6,7 @@ import type {
   Goal,
   HouseDTO,
   LifeGoal,
+  MoveReason,
   Options,
   PlayMode,
   Plu,
@@ -21,6 +22,7 @@ import type {
 } from '@mandat/shared';
 import {
   type Air,
+  ALL_NETS,
   ASH,
   type BType,
   BUILDINGS,
@@ -45,9 +47,15 @@ import {
   WATER,
   type Weather,
 } from '@mandat/shared';
+import { type Beast, blankEco, type Eco, stranger } from './beasts.ts';
 import { type Brain, newBrain } from './brain.ts';
+import type { Journal } from './edit.ts';
+import { Grid } from './grid.ts';
+import { emptyHabitat, type Habitat, sense } from './habitat.ts';
 import { newHouse } from './house.ts';
+import { seedAway } from './journeys.ts';
 import { migrate2, type Save } from './migrate.ts';
+import { blankFlows, type Wave } from './moves.ts';
 import { Rng } from './rng.ts';
 import { RoadNet } from './roads.ts';
 import { generateTerrain, reached, seedFlora } from './terrain.ts';
@@ -140,6 +148,9 @@ export interface Agent {
   /** Last vote actually cast. */
   ballot: string;
   shift: Shift;
+  /** Pregnancy: day of the birth and father, 0 when there is none. */
+  due: number;
+  sire: number;
 }
 export interface Building {
   id: number;
@@ -185,11 +196,14 @@ export interface Herd {
   k: Animal;
   x: number;
   y: number;
-  n: number;
+  /** Its animals, one by one (see beasts.ts). */
+  m: Beast[];
   tx: number;
   ty: number;
   /** Hunger of predators, 0 to 100. */
   hunger: number;
+  /** 0 awake, 1 hibernating, 2 on a long flight. */
+  s: 0 | 1 | 2;
 }
 /** Emergency vehicle. `base` is the building it returns to, 0 when it comes from the region. */
 export interface Crew {
@@ -294,6 +308,14 @@ export interface Gang {
   y: number;
   power: number;
   members: number[];
+}
+/** Comings and goings of a year, with their reasons, births, deaths and total age at death. */
+export interface Flows {
+  in: Partial<Record<MoveReason, number>>;
+  out: Partial<Record<MoveReason, number>>;
+  born: number;
+  died: number;
+  years: number;
 }
 export interface City {
   id: number;
@@ -401,6 +423,11 @@ export interface City {
   noise: number;
   smog: boolean;
   fete: string;
+  /** Earth dug and kept for the next embankment, in steps of height. */
+  soil: number;
+  /** Demography of this year and of the last one. */
+  flows: Flows;
+  lastFlows: Flows;
 }
 export interface Player {
   id: number;
@@ -442,7 +469,7 @@ export interface Contract {
   scores: Record<number, number>;
 }
 
-const LAYERS = ['height', 'tree', 'road', 'zone', 'owner', 'wall', 'flora', 'burn', 'rail'] as const;
+const LAYERS = ['height', 'tree', 'road', 'zone', 'owner', 'wall', 'flora', 'burn', 'rail', 'net', 'forage'] as const;
 
 export class World {
   tick = 0;
@@ -461,6 +488,10 @@ export class World {
   burn = new Uint8Array(CELLS);
   /** Railway tracks. A track may cross a road: that is a level crossing. */
   rail = new Uint8Array(CELLS);
+  /** Utilities buried or hung over a cell: bits of NETS. */
+  net = new Uint8Array(CELLS);
+  /** What there is to eat for grazing animals, 0 to 200 (see fauna.ts). */
+  forage = new Uint8Array(CELLS);
   at = new Int32Array(CELLS); // id of the building standing on the cell
   pollution = new Float32Array(CELLS);
   value = new Float32Array(CELLS);
@@ -492,6 +523,14 @@ export class World {
   snowpack = 0;
   dry = 30;
   herds: Herd[] = [];
+  /** Distant event that puts families on the road, if any. */
+  wave: Wave | null = null;
+  /** Migrants currently beyond the map, waiting for their season. */
+  away: Partial<Record<Animal, Beast[]>> = {};
+  /** Census of the wild: births, deaths and their causes, curves. */
+  eco: Eco = blankEco();
+  /** What animals sense, refreshed every day. */
+  habitat: Habitat = emptyHabitat();
   crews: Crew[] = [];
   /** Crashed cars: cell and tick of removal. */
   wrecks: { i: number; until: number }[] = [];
@@ -507,11 +546,16 @@ export class World {
   opened: string[] = [];
   /** Bumped whenever a track is laid or removed. */
   railVersion = 1;
+  /** Bumped by earthworks: shores move, and shipping lines with them. */
+  landVersion = 1;
+  /** Undo history of each player, never saved (see edit.ts). */
+  journal = new Map<number, Journal>();
   /** Intensity of burning cells, 0 to 4: follows `flames`, not saved. */
   heat = new Map<number, number>();
   /** True while a god-mode command runs: no compensation, no construction delay. */
   divine = false;
   roads: RoadNet;
+  grid: Grid;
   /** Cells on fire and cells under water: derived from the layers, rebuilt on load. */
   flames = new Set<number>();
   flooded = new Set<number>();
@@ -542,6 +586,7 @@ export class World {
       transit: mk(),
     };
     this.roads = new RoadNet(this);
+    this.grid = new Grid(this);
     if (!blank) {
       const t = generateTerrain(this.rng);
       this.height = t.height;
@@ -585,13 +630,22 @@ export class World {
   touch(i: number) {
     this.dirtyCells.add(i);
   }
+  /** Lays, changes or (level 0) removes a road. A new road brings every utility with it, and takes them away. */
   setRoad(i: number, lv: number) {
+    if (!lv) this.net[i] = 0;
+    else if (!this.road[i]) this.net[i] = ALL_NETS;
     this.road[i] = lv;
     this.tree[i] = 0;
     this.zone[i] = 0;
     this.wall[i] = 0;
     this.touch(i);
     this.roads.bump();
+    this.grid.bump();
+  }
+  setNet(i: number, bits: number) {
+    this.net[i] = bits;
+    this.touch(i);
+    this.grid.bump();
   }
   setRail(i: number, on: boolean) {
     this.rail[i] = on ? 1 : 0;
@@ -739,7 +793,8 @@ export class World {
     return b.type === 'res' ? BUILDINGS.res.cap[b.lv - 1] : b.type === 'cabin' ? BUILDINGS.cabin.cap[0] : 0;
   }
   jobsOf(b: Building) {
-    if (b.dead) return 0;
+    // A plant out on its own is watched from town: nobody can walk there.
+    if (b.dead || b.road < 0) return 0;
     const j = BUILDINGS[b.type].jobs;
     return j[Math.min(b.lv, j.length) - 1];
   }
@@ -775,7 +830,7 @@ export const encodeLayer = b64;
 
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 4,
+    v: 5,
     tick: w.tick,
     seed: w.seed,
     rng: w.rng.state,
@@ -786,6 +841,8 @@ export function serialize(w: World): string {
     pollution: b64(w.pollution),
     value: b64(w.value),
     danger: b64(w.danger),
+    // Animals act on what they sensed this morning, not on what is true right now.
+    habitat: Object.fromEntries(Object.entries(w.habitat).map(([k, v]) => [k, b64(v)])),
     cover: Object.fromEntries(Object.entries(w.cover).map(([k, v]) => [k, b64(v)])),
     agents: [...w.agents.values()],
     buildings: [...w.buildings.values()],
@@ -807,6 +864,9 @@ const FIELDS = [
   'snowpack',
   'dry',
   'herds',
+  'away',
+  'wave',
+  'eco',
   'crews',
   'wrecks',
   'prices',
@@ -833,7 +893,8 @@ export function deserialize(json: string): World {
     for (const k of FIELDS) d[k] = fresh[k];
   }
   if (d.v === 3) migrate3(d);
-  if (d.v !== 4) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 4) migrate4(d);
+  if (d.v !== 5) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -871,7 +932,30 @@ export function deserialize(json: string): World {
   for (const u of d.units) w.units.set(u.id, u);
   w.wars = d.wars;
   w.roads.bump();
+  if (d.habitat) for (const k of Object.keys(d.habitat)) w.habitat[k as keyof Habitat] = f32(d.habitat[k]);
+  else sense(w);
   return w;
+}
+/** v4 (0.4) to v5 (0.5): utilities of their own, grazing land. */
+function migrate4(d: Save) {
+  d.v = 5;
+  const road = new Uint8Array(Buffer.from(d.layers.road, 'base64'));
+  d.layers.net = b64(road.map((r) => (r ? ALL_NETS : 0)));
+  d.layers.forage = b64(new Uint8Array(CELLS).fill(90));
+  for (const c of d.cities) Object.assign(c, cityV5());
+  for (const a of d.agents) Object.assign(a, agentV5());
+  d.wave = null;
+  // Herds were plain numbers: each animal now gets an age, a sex and genes of its own.
+  const w = new World(d.seed + d.tick, true);
+  w.tick = d.tick;
+  d.herds = d.herds.map(({ n, ...h }: Herd & { n: number }) => ({
+    ...h,
+    s: 0,
+    m: Array.from({ length: n }, () => stranger(w, h.k)),
+  }));
+  seedAway(w);
+  d.away = w.away;
+  d.eco = blankEco();
 }
 /** v3 (0.3) to v4 (0.4): railways, gas, air quality, forecasts. */
 function migrate3(d: Save) {
@@ -988,6 +1072,12 @@ export const cityV4 = () => ({
   smog: false,
   fete: '',
 });
+export const cityV5 = () => ({
+  soil: 0,
+  flows: blankFlows(),
+  lastFlows: blankFlows(),
+});
+export const agentV5 = () => ({ due: 0, sire: 0 });
 export const playerV3 = () => ({
   xp: {} as Record<string, number>,
   shops: [] as number[],

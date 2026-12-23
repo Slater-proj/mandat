@@ -13,6 +13,8 @@ import {
   inMap,
   isTunable,
   MAP,
+  NET_KEYS,
+  NETS,
   POLICIES,
   priceOf,
   WATER,
@@ -41,6 +43,7 @@ export function govern(w: World, c: City, plan: Plan) {
   // A less competent ruler lets days slip by.
   if (!r.chance((0.45 + p.skill / 180) * (c.player ? 1 : Math.min(1.4, w.opts.rivals)))) return;
   if (!c.linked && !connect(w, c)) return;
+  mend(w, c);
   military(w, c, p, (t) => place(w, c, t, plan), !!plan.military);
   // Plants still under construction count: no point in ordering the same one every morning.
   const coming = (u: 'power' | 'water') => {
@@ -244,6 +247,19 @@ const net = (c: City) =>
   Object.values(c.income).reduce((a, b) => a + b, 0) - Object.values(c.expense).reduce((a, b) => a + b, 0);
 
 /** Connects the city to the map edge by the cheapest path (bucketed Dijkstra). */
+/** Repairs what a storm, a war or a hasty bulldozer cut, as soon as a building runs dry because of it. */
+function mend(w: World, c: City) {
+  for (const k of NET_KEYS) {
+    if (![...w.buildings.values()].some((b) => b.city === c.id && !b.dead && b.why === NETS[k].gone)) continue;
+    let left = 150;
+    for (let i = 0; i < CELLS && left; i++) {
+      if (!w.road[i] || w.net[i] & NETS[k].bit || w.owner[i] !== c.id + 1) continue;
+      const at = { x0: cx(i), y0: cy(i), x1: cx(i), y1: cy(i) };
+      if (!apply(w, c, { k: 'net', net: k, on: true, ...at }).ok) return;
+      left--;
+    }
+  }
+}
 export function connect(w: World, c: City): boolean {
   if (atWar(w, c.id) && w.rng.chance(0.7)) return false;
   const start: number[] = [];

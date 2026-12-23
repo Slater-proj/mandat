@@ -295,9 +295,7 @@ export function boom(w: World, x: number, y: number, r: number, v: number, by = 
       }
       if (w.road[i] && !w.isWater(i)) {
         if (d < 0.6 && v > 35 && w.rng.chance(0.4)) {
-          w.road[i] = 0;
-          w.touch(i);
-          w.roads.bump();
+          w.setRoad(i, 0);
         }
         continue;
       }

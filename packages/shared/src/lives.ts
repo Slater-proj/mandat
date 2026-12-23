@@ -106,3 +106,21 @@ export function temper(traits: Record<Trait, number>): string[] {
     .slice(0, 3)
     .map(([k, v]) => WORDS[k][v > 0 ? 1 : 0]);
 }
+
+/** Why people move, as counted in the statistics of each city. */
+export const MOVES = {
+  region: 'venus de la région',
+  far: 'chassés par un événement lointain',
+  work: 'travail',
+  study: 'études',
+  housing: 'logement',
+  family: 'famille',
+  calm: 'calme et air pur',
+  air: 'pollution',
+  crime: 'insécurité',
+  war: 'guerre',
+  disaster: 'inondation',
+  mood: 'mal-être',
+} as const;
+export type MoveReason = keyof typeof MOVES;
+export const MOVE_KEYS = Object.keys(MOVES) as MoveReason[];

@@ -19,6 +19,7 @@ import {
   TICKS_PER_DAY,
 } from '@mandat/shared';
 import { Crosshair, MapPin, Search } from 'lucide-preact';
+import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import {
   closeInfo,
@@ -40,8 +41,9 @@ import type { View } from '../view/view.ts';
 import { Bar, Chart, eur, nf, plural, Sec, Sheet, Switch, short } from './bits.tsx';
 import { Desk, Economy, Treaties } from './desk.tsx';
 import { Me } from './home.tsx';
+import { Nature, Population } from './life.tsx';
 import { Chroniques, Defense, Exil, Habits, Recherche, Talk, Urbanisme } from './power.tsx';
-import { Environment, Transport } from './sky.tsx';
+import { Transport } from './sky.tsx';
 import { WorldPanel } from './world.tsx';
 
 const dateOf = (day: number) => {
@@ -658,7 +660,7 @@ export const People = ({ l }: { l: PersonLine[] }) => (
     ))}
   </ul>
 );
-function Habitants({ c }: { c: CityDTO }) {
+function Habitants({ c, tabs }: { c: CityDTO; tabs: ComponentChildren }) {
   const [q, setQ] = useState(''),
     [init, setInit] = useState(-1);
   if (init !== c.id) {
@@ -667,6 +669,7 @@ function Habitants({ c }: { c: CityDTO }) {
   }
   return (
     <Sheet title="Habitants" sub={`${plural(S.people.total, 'personne')} à ${c.name}`} onClose={close}>
+      {tabs}
       <label class="search">
         <Search size={18} />
         <input
@@ -909,7 +912,7 @@ export function Panels({ view }: { view: View }) {
     case 'region':
       return <Region view={view} />;
     case 'citizens':
-      return <Habitants c={c} />;
+      return <Population key={c.id} c={c} list={(tabs) => <Habitants c={c} tabs={tabs} />} />;
     case 'shadow':
       return <Ombre c={c} view={view} />;
     case 'news':
@@ -923,7 +926,7 @@ export function Panels({ view }: { view: View }) {
     case 'me':
       return <Me />;
     case 'nature':
-      return <Environment c={c} />;
+      return <Nature c={c} view={view} />;
     case 'transport':
       return <Transport c={c} view={view} />;
     case 'world':

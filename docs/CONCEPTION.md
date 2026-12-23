@@ -25,7 +25,7 @@ Trois piliers, à utiliser pour trancher tout débat de conception :
 Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait passer des siècles.
 
 ## Systèmes
-**Construire.** Routes (elles portent aussi eau et courant), zones, 15 équipements, terrassement, plantations, achat de terres neutres ou à une ville voisine amie ou ruinée. Sans liaison au bord de la carte, personne ne vient.
+**Construire.** Une route neuve arrive avec câbles, eau et gaz, mais chaque réseau se pose, se coupe et se retire seul, y compris hors des routes. Zones, équipements, terrain au pinceau, annulation, plantations, achat de terres neutres ou à une ville voisine amie ou ruinée. Sans liaison au bord de la carte, personne ne vient.
 
 **Habitants.** Six besoins, six traits de caractère, cinq axes d'opinion, famille, amis et rivaux, métier, argent, voiture, passion, courant spirituel, dix souvenirs marquants. Voir [Architecture](ARCHITECTURE.md#cerveau-des-habitants). Les courants spirituels sont fictifs afin de ne caricaturer aucune religion réelle.
 
@@ -40,6 +40,10 @@ Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait pas
 **Gangs.** Des jeunes peu scrupuleux et agressifs, surtout sans emploi, dans des rues peu surveillées ; avoir un ami dans la bande triple le risque. Deux bandes suffisent pour une rixe. Leviers : emploi, école, médiateurs, police, prison.
 
 **Nature.** Saisons, onze ciels et leurs prévisions, tempêtes, crues près de l'eau. Un feu dure tant qu'il a du bois sec et du vent ; il chasse les bêtes, tue les plus lentes, et la forêt repousse en quelques années.
+
+**Vie sauvage.** Neuf espèces naissent à leur saison, grandissent, vieillissent et meurent de faim, de froid, de maladie, d'un prédateur, d'un fusil ou d'une voiture. L'herbe pousse au printemps et s'épuise sous trop de dents. Les bêtes les moins craintives s'approchent des poubelles ; là où l'on chasse, les prudentes l'emportent. Oies l'hiver, cigognes l'été, saumons à l'automne : un barrage fermé, une rivière sale ou un pré bétonné les font disparaître. Une espèce perdue peut revenir si le milieu guérit.
+
+**Démographie.** Neuf mois séparent l'envie d'un enfant de sa naissance. On quitte une ville pour une raison précise, vers celle qui offre ce qui manque. De temps en temps, un événement lointain jette des familles sur les routes.
 
 **Environnement.** Usines, centrales, chauffage, circulation et décharges polluent l'air, et le vent choisit qui respire. Sans épuration, la rivière se salit : moins de poisson, plus de malades. Leviers : gaz, biogaz, barrage, éoliennes, transports, circulation alternée, primes aux chaudières.
 
@@ -69,6 +73,7 @@ Identité : la plaque de rue émaillée (bleu, blanc, jaune de signalisation). C
 | [AI Town](https://github.com/a16z-infra/ai-town) (MIT) | mémoire et dialogues par LLM, piste de la phase 5 |
 
 ## Journal d'équilibrage
+- v0.5 : les chasseurs vidaient la région de ses sangliers. Ils épargnent désormais une espèce tombée sous le tiers de ce que la terre peut nourrir, jusqu'à son retour. Les saumons entraient par des étangs sans issue : chaque banc remonte maintenant vers une vraie frayère.
 - v0.4 : une ville pouvait mourir de criminalité sans jamais bâtir de commissariat. Le maire épargnait mal et oubliait le prix du terrain. Il met désormais tout de côté pour un besoin urgent.
 - v0.1 : la première version était une utopie (aucun crime, 100 % des voix). Ajouts : usure du pouvoir, sympathies personnelles, chômage de rotation, maladies, charges progressives.
 - v0.2 : armées trop dispersées, l'attaquant perdait toujours. Les colonnes avancent au pas du plus lent et visent les canons d'abord. Environ une guerre par décennie.

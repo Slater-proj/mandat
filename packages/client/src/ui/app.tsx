@@ -1,12 +1,22 @@
 import {
+  BRUSH_KEYS,
+  BRUSHES,
+  type Brush,
   type BType,
   BUILDINGS,
   COST,
   calendar,
   GRANTS,
+  MAX_BRUSH,
+  NET_KEYS,
+  NETS,
+  type Net,
   type PlayMode,
   POWERS,
   type Power,
+  RAZE,
+  RAZE_KEYS,
+  type Raze,
   TICKS_PER_DAY,
   WEATHERS,
 } from '@mandat/shared';
@@ -102,6 +112,36 @@ interface Cat {
   icon: Ico;
   tools: { t: Tool; name: string; icon: Ico; cost: string; desc: string }[];
 }
+const NET_ICON: Record<Net, Ico> = { power: I.Zap, water: I.Droplets, gas: I.Flame },
+  NET_DESC: Record<Net, string> = {
+    power: 'Hors des rues, elle passe sur des pylônes, que les tempêtes peuvent coucher.',
+    water: 'Une pompe isolée ou un quartier coupé se relient par ces tuyaux.',
+    gas: 'Alimente le chauffage et les centrales à gaz.',
+  },
+  NET_TOOLS: Cat['tools'] = NET_KEYS.map((k) => ({
+    t: { k: 'net', net: k },
+    name: NETS[k].name,
+    icon: NET_ICON[k],
+    cost: `${NETS[k].cost} €`,
+    desc: `Glissez pour tracer, avec ou sans route. ${NET_DESC[k]}`,
+  })),
+  RAZE_ICON: Record<Raze, Ico> = {
+    all: I.Shovel,
+    road: I.Route,
+    rail: I.TrainTrack,
+    net: I.Unplug,
+    tree: I.TreePine,
+    building: I.Building2,
+  },
+  BRUSH_ICON: Record<Brush, Ico> = {
+    raise: I.ChevronsUp,
+    lower: I.ChevronsDown,
+    level: I.AlignVerticalJustifyCenter,
+    smooth: I.Waves,
+    hill: I.TrendingUp,
+    mountain: I.MountainSnow,
+    lake: I.Droplet,
+  };
 const MIRACLES: Cat = {
   id: 'powers',
   name: 'Pouvoirs',
@@ -125,7 +165,7 @@ const CATS: Cat[] = [
         name: 'Rue',
         icon: I.Minus,
         cost: `${COST.street} €`,
-        desc: 'Glissez pour tracer. Transporte aussi l’eau et l’électricité.',
+        desc: 'Glissez pour tracer. Livrée avec le courant, l’eau et le gaz, que l’onglet Réseaux permet de modifier.',
       },
       {
         t: { k: 'road', level: 2 },
@@ -198,83 +238,76 @@ const CATS: Cat[] = [
     id,
     name,
     icon,
-    tools: (Object.keys(BUILDINGS) as BType[])
-      .filter((b) => BUILDINGS[b].cat === id && b !== 'hall')
-      .map((b) => ({
-        t: { k: 'build', type: b } as Tool,
-        name: BUILDINGS[b].name,
-        icon: BICO[b],
-        cost: short(BUILDINGS[b].cost),
-        desc: `${BUILDINGS[b].desc} ${GRANTS[b] ? `La région paie ${Math.round(GRANTS[b]! * 100)} % du premier. ` : ''}Entretien : ${BUILDINGS[b].upkeep} € par jour.`,
-      }))
-      .concat(
-        id !== 'defense'
-          ? []
-          : [
-              {
-                t: { k: 'wall' },
-                name: 'Rempart',
-                icon: I.BrickWall,
-                cost: `${COST.wall} €`,
-                desc: 'Glissez pour tracer. Arrête les troupes à pied ; vos routes y percent des portes.',
-              },
-              {
-                t: { k: 'minefield' },
-                name: 'Mines',
-                icon: I.Bomb,
-                cost: `${COST.minefield} €`,
-                desc: 'Invisibles pour l’ennemi. Vous seul les voyez.',
-              },
-              {
-                t: { k: 'rally' },
-                name: 'Ralliement',
-                icon: I.Flag,
-                cost: 'gratuit',
-                desc: 'Vos troupes s’y regroupent en temps de guerre.',
-              },
-              {
-                t: { k: 'strike' },
-                name: 'Frappe',
-                icon: I.Crosshair,
-                cost: 'gratuit',
-                desc: 'Désigne une cible en ville ennemie à vos escadrilles.',
-              },
-            ],
-      ),
+    tools: (id === 'energy' ? NET_TOOLS : []).concat(
+      (Object.keys(BUILDINGS) as BType[])
+        .filter((b) => BUILDINGS[b].cat === id && b !== 'hall')
+        .map((b) => ({
+          t: { k: 'build', type: b } as Tool,
+          name: BUILDINGS[b].name,
+          icon: BICO[b],
+          cost: short(BUILDINGS[b].cost),
+          desc: `${BUILDINGS[b].desc} ${GRANTS[b] ? `La région paie ${Math.round(GRANTS[b]! * 100)} % du premier. ` : ''}Entretien : ${BUILDINGS[b].upkeep} € par jour.`,
+        }))
+        .concat(
+          id !== 'defense'
+            ? []
+            : [
+                {
+                  t: { k: 'wall' },
+                  name: 'Rempart',
+                  icon: I.BrickWall,
+                  cost: `${COST.wall} €`,
+                  desc: 'Glissez pour tracer. Arrête les troupes à pied ; vos routes y percent des portes.',
+                },
+                {
+                  t: { k: 'minefield' },
+                  name: 'Mines',
+                  icon: I.Bomb,
+                  cost: `${COST.minefield} €`,
+                  desc: 'Invisibles pour l’ennemi. Vous seul les voyez.',
+                },
+                {
+                  t: { k: 'rally' },
+                  name: 'Ralliement',
+                  icon: I.Flag,
+                  cost: 'gratuit',
+                  desc: 'Vos troupes s’y regroupent en temps de guerre.',
+                },
+                {
+                  t: { k: 'strike' },
+                  name: 'Frappe',
+                  icon: I.Crosshair,
+                  cost: 'gratuit',
+                  desc: 'Désigne une cible en ville ennemie à vos escadrilles.',
+                },
+              ],
+        ),
+    ),
   })),
+  {
+    id: 'raze',
+    name: 'Démolir',
+    icon: I.Shovel,
+    tools: RAZE_KEYS.map((k) => ({
+      t: { k: 'bulldoze', only: k } as Tool,
+      name: RAZE[k].name,
+      icon: RAZE_ICON[k],
+      cost: `${COST.bulldoze} €`,
+      desc: RAZE[k].desc,
+    })),
+  },
   {
     id: 'terrain',
     name: 'Terrain',
     icon: I.Mountain,
     tools: [
-      {
-        t: { k: 'bulldoze' },
-        name: 'Raser',
-        icon: I.Shovel,
-        cost: `${COST.bulldoze} €`,
-        desc: 'Démolit routes, arbres et bâtiments. Les expulsés s’en souviendront.',
-      },
-      {
-        t: { k: 'terraform', mode: 'up' },
-        name: 'Élever',
-        icon: I.ChevronsUp,
-        cost: `${COST.terra} €`,
-        desc: 'Monte le sol d’un cran.',
-      },
-      {
-        t: { k: 'terraform', mode: 'down' },
-        name: 'Creuser',
-        icon: I.ChevronsDown,
-        cost: `${COST.terra} €`,
-        desc: 'Abaisse le sol d’un cran. Assez bas, l’eau remplit.',
-      },
-      {
-        t: { k: 'terraform', mode: 'flat' },
-        name: 'Aplanir',
-        icon: I.AlignVerticalJustifyCenter,
-        cost: `${COST.terra} €`,
-        desc: 'Met tout à la hauteur du point de départ.',
-      },
+      ...BRUSH_KEYS.map((k) => ({
+        t: { k: 'brush', mode: k } as Tool,
+        name: BRUSHES[k].name,
+        icon: BRUSH_ICON[k],
+        cost: `${COST.terra} € le cran`,
+        desc: BRUSHES[k].desc,
+      })),
       {
         t: { k: 'tree' },
         name: 'Planter',
@@ -459,6 +492,78 @@ function LayerButton() {
     </>
   );
 }
+/** Settings of the tool in hand, estimated price, and the way back. */
+function Tuning() {
+  const t = S.tool,
+    e = S.edit,
+    swap = (k: 'remove' | 'swap', off: string, on: string) => (
+      <fieldset class="chips" aria-label="Action">
+        {[off, on].map((l, n) => (
+          <button
+            type="button"
+            key={l}
+            class={e[k] === !!n ? 'on' : ''}
+            aria-pressed={e[k] === !!n}
+            onClick={() => {
+              e[k] = !!n;
+              notify();
+            }}
+          >
+            {l}
+          </button>
+        ))}
+      </fieldset>
+    );
+  return (
+    <div class="tuning">
+      {t?.k === 'net' && swap('remove', 'Poser', 'Retirer')}
+      {t?.k === 'road' && swap('swap', 'Tracer', 'Convertir l’existant')}
+      {t?.k === 'brush' && (
+        <>
+          <label>
+            Taille
+            <input
+              type="range"
+              min={1}
+              max={MAX_BRUSH}
+              value={e.size}
+              onInput={(v) => {
+                e.size = +v.currentTarget.value;
+                notify();
+              }}
+            />
+            <b>{e.size}</b>
+          </label>
+          <fieldset class="chips" aria-label="Force">
+            {['Doux', 'Moyen', 'Fort'].map((l, n) => (
+              <button
+                type="button"
+                key={l}
+                class={e.force === n + 1 ? 'on' : ''}
+                aria-pressed={e.force === n + 1}
+                onClick={() => {
+                  e.force = n + 1;
+                  notify();
+                }}
+              >
+                {l}
+              </button>
+            ))}
+          </fieldset>
+        </>
+      )}
+      {e.quote > 0 && <output>≈ {eur(e.quote)}</output>}
+      <span class="chips back">
+        <button type="button" title="Annuler (Ctrl+Z)" aria-label="Annuler" onClick={() => cmd({ k: 'undo' })}>
+          <I.Undo2 size={17} />
+        </button>
+        <button type="button" title="Rétablir (Ctrl+Y)" aria-label="Rétablir" onClick={() => cmd({ k: 'redo' })}>
+          <I.Redo2 size={17} />
+        </button>
+      </span>
+    </div>
+  );
+}
 const HOW = {
   '': 'Le chantier démarre tout de suite',
   plan: 'La ville épargne chaque jour et lance le chantier quand la somme est réunie.',
@@ -475,15 +580,18 @@ function Build() {
     <div class="build">
       {c && (
         <div class="tools">
-          <p>
-            {cur ? (
-              <>
-                <b>{cur.name}</b> {cur.desc}
-              </>
-            ) : (
-              'Choisissez un outil.'
-            )}
-          </p>
+          <div class="head">
+            <p title={cur?.desc}>
+              {cur ? (
+                <>
+                  <b>{cur.name}</b> {cur.desc}
+                </>
+              ) : (
+                'Choisissez un outil.'
+              )}
+            </p>
+            {c.id !== 'powers' && <Tuning />}
+          </div>
           {S.tool?.k === 'build' && !god && (
             <div class="how chips">
               {(
@@ -510,7 +618,7 @@ function Build() {
             </div>
           )}
           {S.tool?.k === 'build' && !god && S.deal && <p>{HOW[S.deal]}</p>}
-          <div>
+          <div class="shelf">
             {c.tools.map((t) => (
               <button
                 type="button"

@@ -13,6 +13,7 @@ import {
   type Weather,
 } from '@mandat/shared';
 import * as I from 'lucide-preact';
+import type { ComponentChildren } from 'preact';
 import { S, setLayer, setPanel } from '../state.ts';
 import type { View } from '../view/view.ts';
 import { Bar, eur, nf, plural, Sec, Sheet } from './bits.tsx';
@@ -55,7 +56,7 @@ const HABITS: Record<Weather, string> = {
 };
 const WIND = ['l’est', 'le sud-est', 'le sud', 'le sud-ouest', 'l’ouest', 'le nord-ouest', 'le nord', 'le nord-est'];
 
-export function Environment({ c }: { c: CityDTO }) {
+export function Environment({ c, tabs }: { c: CityDTO; tabs: ComponentChildren }) {
   const W = S.weather,
     Now = SKY[W.kind],
     when = (tick: number) => {
@@ -66,6 +67,7 @@ export function Environment({ c }: { c: CityDTO }) {
     top = [...AIR_KEYS].sort((a, b) => c.air[b] - c.air[a]);
   return (
     <Sheet title="Environnement" sub={c.name} onClose={() => setPanel(S.panel)}>
+      {tabs}
       {c.smog && (
         <p class="warn">
           <b>Pic de pollution.</b> L’air stagne au-dessus de la ville. La circulation alternée, le vent ou la pluie y

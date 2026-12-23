@@ -1044,6 +1044,39 @@ export function gear(k: string) {
         q.box(x, 0, z, 0.012, 0.105, 0.012, '#7d5230');
       q.box(-0.022, 0.235, 0.1, 0.008, 0.06, 0.008, '#6b4a2e').box(0.022, 0.235, 0.1, 0.008, 0.06, 0.008, '#6b4a2e');
       break;
+    case 'goose':
+    case 'gooseUp':
+    case 'stork':
+    case 'storkUp': {
+      const tall = k.startsWith('stork'),
+        up = k.endsWith('Up'),
+        body = tall ? '#f7f5ef' : '#8d8376',
+        neck = tall ? '#f7f5ef' : '#5f564c',
+        tip = tall ? '#23262b' : '#4d463e',
+        bill = tall ? '#d5462f' : '#e08a35',
+        L = up ? 0 : tall ? 0.1 : 0.03;
+      q.box(0, L, 0, 0.04, 0.036, 0.1, body).box(0, L + 0.012, -0.06, 0.03, 0.014, 0.03, tip);
+      if (up) {
+        // Neck stretched forward, wings wide open.
+        q.box(0, 0.016, 0.085, 0.014, 0.014, 0.08, neck).box(0, 0.014, 0.142, 0.009, 0.008, tall ? 0.05 : 0.024, bill);
+        for (const s of [-1, 1])
+          q.box(s * 0.075, 0.03, 0.005, 0.12, 0.008, 0.06, body).box(s * 0.16, 0.034, -0.008, 0.06, 0.006, 0.042, tip);
+        if (tall) q.box(0, 0.008, -0.11, 0.012, 0.006, 0.09, bill);
+      } else {
+        q.box(0, L + 0.03, 0.05, 0.014, tall ? 0.075 : 0.06, 0.014, neck)
+          .box(0, L + (tall ? 0.1 : 0.085), 0.058, 0.02, 0.018, 0.028, neck)
+          .box(0, L + (tall ? 0.102 : 0.087), 0.086, 0.008, 0.008, tall ? 0.05 : 0.02, bill)
+          .box(0, L + 0.026, -0.024, 0.044, 0.014, 0.06, tip);
+        for (const s of [-1, 1]) q.box(s * 0.01, 0, 0, 0.005, L, 0.005, bill);
+      }
+      break;
+    }
+    case 'salmon':
+      q.box(0, 0, 0, 0.03, 0.045, 0.13, '#c9786a')
+        .box(0, 0.03, 0, 0.026, 0.018, 0.12, '#6d7a78')
+        .box(0, 0.006, 0.075, 0.022, 0.032, 0.03, '#8a9390')
+        .box(0, 0.002, -0.08, 0.006, 0.044, 0.036, '#6d7a78');
+      break;
     case 'dog':
       q.box(0, 0.035, 0, 0.026, 0.028, 0.07, '#ffffff')
         .box(0, 0.055, 0.042, 0.024, 0.026, 0.034, '#ffffff')

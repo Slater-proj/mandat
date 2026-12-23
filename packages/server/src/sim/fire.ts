@@ -4,6 +4,7 @@
  * region with smoke. Rain and crews are fighting intensity, not a dice roll.
  */
 import { ASH, BUILDINGS, BURN_MAX, CELLS, cx, cy, idx, inMap, MAP, SPECIES } from '@mandat/shared';
+import { fell, isBird } from './fauna.ts';
 import { cityNear, collapse, trouble } from './hazards.ts';
 import { go } from './mind.ts';
 import { remember } from './people.ts';
@@ -141,6 +142,8 @@ function ember(w: World, i: number, h: number) {
 function flee(w: World) {
   const r = w.rng;
   for (const h of w.herds) {
+    // Birds take off, fish stay cool.
+    if (isBird(h.k) || h.k === 'salmon') continue;
     const i = idx(clamp(Math.round(h.x), 0, MAP - 1), clamp(Math.round(h.y), 0, MAP - 1));
     let near = w.heat.get(i) ?? 0,
       ax = 0,
@@ -158,9 +161,9 @@ function flee(w: World) {
     const n = Math.hypot(ax, ay) || 1;
     h.tx = clamp(h.x + (ax / n) * 14, 1, MAP - 2);
     h.ty = clamp(h.y + (ay / n) * 14, 1, MAP - 2);
-    if (w.flames.has(i) && r.chance(0.14 * (w.heat.get(i) ?? 1))) h.n--;
+    if (w.flames.has(i) && r.chance(0.14 * (w.heat.get(i) ?? 1))) fell(w, h, 'fire');
   }
-  w.herds = w.herds.filter((h) => h.n > 0);
+  w.herds = w.herds.filter((h) => h.m.length);
 }
 export function alarm(w: World, i: number) {
   const c = cityNear(w, cx(i), cy(i));

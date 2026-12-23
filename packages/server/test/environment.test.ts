@@ -2,6 +2,7 @@ import { cx, cy, idx, MAP, WEATHERS } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { airDaily } from '../src/sim/air.ts';
 import { utilities } from '../src/sim/city.ts';
+import { addHerd } from '../src/sim/fauna.ts';
 import { firesHourly, igniteTree, wetSky } from '../src/sim/fire.ts';
 import { foresee, impose, weatherHourly } from '../src/sim/nature.ts';
 import { fairWeather, outside } from '../src/sim/sky.ts';
@@ -77,12 +78,13 @@ describe('le feu', () => {
     igniteTree(w, i);
     burn(w, 5);
     const near = [...w.flames][0];
-    w.herds = [{ id: 1, k: 'deer', x: cx(near), y: cy(near), n: 40, tx: cx(near), ty: cy(near), hunger: 0 }];
+    w.herds = [];
+    addHerd(w, 'deer', cx(near), cy(near), 40);
     burn(w, 1);
     const h = w.herds[0];
     expect(Math.hypot(h.tx - h.x, h.ty - h.y)).toBeGreaterThan(5);
     burn(w, 12);
-    expect(w.herds[0]?.n ?? 0).toBeLessThan(40);
+    expect(w.herds[0]?.m.length ?? 0).toBeLessThan(40);
   });
 });
 

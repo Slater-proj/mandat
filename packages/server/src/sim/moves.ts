@@ -1,0 +1,161 @@
+/**
+ * Why people leave and where they go. Every departure has a cause that can be read on the map or in the statistics,
+ * and every arrival a reason to choose this city over another. Waves of newcomers start with events far away.
+ */
+import { ADULT, type MoveReason, RETIRE } from '@mandat/shared';
+import { household, mark, moveCity, remember, removeAgent } from './people.ts';
+import { atWar } from './war.ts';
+import type { Agent, City, Flows, World } from './world.ts';
+
+export const blankFlows = (): Flows => ({ in: {}, out: {}, born: 0, died: 0, years: 0 });
+export const note = (c: City, way: 'in' | 'out', why: MoveReason, n: number) => {
+  c.flows[way][why] = (c.flows[way][why] ?? 0) + n;
+};
+/** Figures of a year are kept next to those of the current one. */
+export function turnYear(c: City) {
+  c.lastFlows = c.flows;
+  c.flows = blankFlows();
+}
+
+// --- Between cities ---------------------------------------------------------------------------
+/** What pushes someone out today, or null. Most people stay where they are. */
+function push(w: World, c: City, a: Agent): MoveReason | null {
+  const h = w.buildings.get(a.home),
+    age = w.age(a),
+    i = h ? w.cellOf(h) : -1;
+  if (w.tick < c.alert || (atWar(w, c.id) && c.shelter < 30 && a.mood < 55)) return 'war';
+  if (!h) return 'housing';
+  if (w.flooded.has(i)) return 'disaster';
+  if (w.pollution[i] > 46 && a.need.health < 70) return 'air';
+  if (w.danger[i] > 60 && a.mood < 50) return 'crime';
+  if (age < 25 && a.edu === 2 && !a.job && !w.of(c.id, 'univ').some((b) => b.on)) return 'study';
+  if (age >= ADULT && age < RETIRE && !a.job && a.money < 250) return 'work';
+  if (age >= RETIRE && (c.noise > 38 || c.pollution > 26)) return 'calm';
+  // Family far away calls in the end.
+  if (age >= RETIRE && !a.partner && a.kids.some((k) => (w.agents.get(k)?.city ?? c.id) !== c.id)) return 'family';
+  return a.mood < 33 ? 'mood' : null;
+}
+/** How often each reason actually makes someone pack, per day. */
+const RESOLVE: Record<MoveReason, number> = {
+  war: 0.04,
+  disaster: 0.05,
+  housing: 0.07,
+  study: 0.05,
+  work: 0.025,
+  air: 0.02,
+  crime: 0.02,
+  calm: 0.004,
+  family: 0.006,
+  mood: 0.02,
+  region: 0,
+  far: 0,
+};
+/** What the other city offers to somebody leaving for that reason. Above zero, it is worth the trip. */
+function pull(w: World, c: City, o: City, a: Agent, why: MoveReason): number {
+  if (!o.founded || o === c || o.cap - o.pop < 6 || !o.linked) return -1;
+  const jobs = (q: City) => (q.jobs - q.employed) / Math.max(20, q.jobs),
+    kin = [...a.kids, ...a.parents, ...a.friends.filter((f) => f[1] > 40).map((f) => f[0])].filter(
+      (id) => w.agents.get(id)?.city === o.id,
+    ).length,
+    base = (o.mood - c.mood) / 12 + kin * 0.8 - (o.realty.index - c.realty.index) * 2;
+  switch (why) {
+    case 'war':
+      return w.tick < o.alert || atWar(w, o.id) ? -1 : 3 + base;
+    case 'study':
+      return w.of(o.id, 'univ').some((b) => b.on) ? 4 + base : -1;
+    case 'work':
+      return jobs(o) > 0.06 && jobs(o) > jobs(c) ? 2 + jobs(o) * 10 + base : -1;
+    case 'air':
+      return o.pollution < c.pollution - 6 ? 2 + base : -1;
+    case 'calm':
+      return o.noise + o.pollution < (c.noise + c.pollution) * 0.75 ? 2 + base : -1;
+    case 'crime':
+      return o.crime < c.crime - 5 ? 2 + base : -1;
+    case 'family':
+      return kin ? 3 + kin : -1;
+    default:
+      return base;
+  }
+}
+const FAREWELL: Partial<Record<MoveReason, string>> = {
+  war: 'Fuit la guerre',
+  study: 'Part étudier',
+  work: 'Part chercher du travail',
+  air: 'Fuit l’air pollué',
+  crime: 'Fuit l’insécurité',
+  calm: 'Se retire au calme',
+  family: 'Rejoint ses proches',
+  disaster: 'Chassé·e par les eaux',
+};
+export function departures(w: World, c: City) {
+  const r = w.rng,
+    told: Partial<Record<MoveReason, number>> = {};
+  for (const a of [...w.people(c.id)]) {
+    // Cheap test first: only a few people even think about it today.
+    const roll = r.next();
+    if (roll > 0.09 || a.jail || a.way || w.age(a) < ADULT || a.id === c.mayorAgent || a.id === c.deputy.agent)
+      continue;
+    if (!w.agents.has(a.id) || a.city !== c.id) continue;
+    const why = push(w, c, a);
+    if (!why || roll > RESOLVE[why]) continue;
+    // Students go alone, everyone else takes the household along.
+    const fam = why === 'study' && !a.partner ? [a] : household(w, a),
+      to = w.cities
+        .map((o) => ({ o, v: pull(w, c, o, a, why) }))
+        .filter((q) => q.v > 0)
+        .sort((p, q) => q.v - p.v)[0]?.o;
+    if (to) {
+      moveCity(w, fam, to);
+      note(c, 'out', why, fam.length);
+      note(to, 'in', why, fam.length);
+      for (const f of fam) {
+        remember(w, f, `A quitté ${c.name} pour ${to.name}`, 6);
+        if (w.age(f) >= ADULT) mark(w, f, `${FAREWELL[why] ?? 'Déménage'} : de ${c.name} à ${to.name}`);
+      }
+      to.pop += fam.length;
+      told[why] = (told[why] ?? 0) + 1;
+      if (told[why] === 1 && r.chance(0.25))
+        w.say(
+          c.id,
+          'life',
+          `${fam.length > 1 ? `La famille ${a.last}` : w.name(a)} quitte ${c.name} pour ${to.name} : ${(FAREWELL[why] ?? 'déménage').toLowerCase()}`,
+          { who: a.id },
+        );
+    } else if ((why === 'mood' || why === 'housing' || why === 'war') && r.chance(0.4)) {
+      note(c, 'out', why, fam.length);
+      for (const f of fam) removeAgent(w, f);
+    }
+  }
+}
+
+// --- From far away ------------------------------------------------------------------------------
+/** Things that happen beyond the map and set people on the road. */
+const WAVES = [
+  { why: 'La sécheresse vide les campagnes du sud', mark: 'A fui la sécheresse du sud', hot: true },
+  { why: 'Une grande usine ferme de l’autre côté des collines', mark: 'A perdu son usine, là-bas', hot: false },
+  {
+    why: 'Des combats loin d’ici jettent des familles sur les routes',
+    mark: 'A fui des combats lointains',
+    hot: false,
+  },
+  { why: 'La côte recule : des villages entiers déménagent', mark: 'A vu la mer prendre son village', hot: false },
+  { why: 'La capitale est devenue hors de prix', mark: 'A quitté la capitale, trop chère', hot: false },
+];
+export interface Wave {
+  id: number;
+  until: number;
+}
+/** How many more families than usual are looking for a home today. */
+export const surge = (w: World) => (w.wave && w.day < w.wave.until ? 2.4 : 1);
+/** Line written in the life story of someone who comes with the current wave, or ''. */
+export const waveMark = (w: World) => (w.wave && w.day < w.wave.until ? WAVES[w.wave.id].mark : '');
+export const waveText = (w: World) => (w.wave ? WAVES[w.wave.id].why : '');
+export function wavesDaily(w: World) {
+  if (w.wave && w.day >= w.wave.until) w.wave = null;
+  if (w.wave || w.day < 24 || !w.opts.immigration || !w.rng.chance(0.016 * w.opts.immigration)) return;
+  const hot = w.weather.kind === 'heatwave' || w.dry > 75,
+    id = hot && w.rng.chance(0.6) ? 0 : w.rng.int(1, WAVES.length - 1);
+  w.wave = { id, until: w.day + w.rng.int(6, 12) };
+  const c = w.cities.filter((q) => q.founded).sort((a, b) => b.pop - a.pop)[0];
+  if (c) w.say(c.id, 'region', `${WAVES[id].why} : des familles cherchent une ville`, { big: true });
+}

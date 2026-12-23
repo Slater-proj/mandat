@@ -1,5 +1,6 @@
 export * from './catalog.ts';
 export * from './constants.ts';
+export * from './edit.ts';
 export * from './lives.ts';
 export * from './protocol.ts';
 export * from './resources.ts';

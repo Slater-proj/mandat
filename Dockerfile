@@ -22,4 +22,5 @@ USER node
 VOLUME /data
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=4s --start-period=120s CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
-CMD ["node", "index.js"]
+# The whole world fits in a few hundred megabytes. No graphics card is involved: browsers do the drawing.
+CMD ["node", "--max-old-space-size=768", "index.js"]

@@ -370,7 +370,7 @@ export const COST = {
   railBridge: 105,
   zone: 8,
   bulldoze: 6,
-  terra: 45,
+  terra: 28,
   annex: 14,
   tree: 6,
 };

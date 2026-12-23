@@ -22,6 +22,8 @@ export interface LineDTO {
   /** Shared timetable of a railway: period and phase, so that trains never catch up with each other. */
   per?: number;
   ph?: number;
+  /** Flight level of an air route: 0 for the lowest corridor. */
+  fl?: number;
   /** No free slot on the tracks. */
   full?: boolean;
   /** Running today? Otherwise, the reason. */
@@ -61,6 +63,25 @@ export function vehicleAt(l: Timed, n: number, tick: number) {
     v = 1 / (1 - r),
     s = x < r ? (v * x * x) / (2 * r) : x > 1 - r ? 1 - (v * (1 - x) * (1 - x)) / (2 * r) : v * (x - r / 2);
   return { d: (back ? 1 - s : s) * l.len, back, moving: true, gone: false };
+}
+/** Lowest cruising height, spacing between flight levels, and distance needed to climb, all in cells. */
+export const CRUISE = 11;
+export const LEVEL = 1.5;
+export const CLIMB = 17;
+export const LEVELS = 4;
+/**
+ * Height of an aircraft above the runway. As in real life each direction has its own levels, so two planes on the
+ * same route pass one above the other; only the approach to a shared runway has to be timed.
+ */
+export function altitude(l: Pick<LineDTO, 'len' | 'b' | 'fl'>, d: number, back: boolean) {
+  const top = CRUISE + LEVEL * (2 * (l.fl ?? 0) + (back ? 1 : 0)),
+    // Short hops never have time to reach their level.
+    reach = Math.min(CLIMB, l.len * 0.45),
+    up = (x: number) => {
+      const t = Math.min(1, Math.max(0, (x - 1.2) / reach));
+      return top * t * t * (3 - 2 * t);
+    };
+  return Math.min(up(d), l.b >= 0 ? up(l.len - d) : 99);
 }
 /** Point of a route at distance `d` from its start, with the direction of the segment. */
 export function pointAt(p: number[], d: number) {

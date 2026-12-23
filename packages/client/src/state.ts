@@ -2,6 +2,7 @@
 
 import {
   type AgentDTO,
+  type Brush,
   BUILDINGS,
   type BuildingDTO,
   type BuildingInfoDTO,
@@ -10,14 +11,18 @@ import {
   type ClientMsg,
   type Command,
   type ContractDTO,
+  type DemoDTO,
+  type EcoDTO,
   type FurnitureKey,
   type HouseCmd,
   type LineDTO,
   type MeDTO,
+  type Net,
   type NewsDTO,
   type Options,
   type PersonLine,
   type PlayMode,
+  type Raze,
   type ReportDTO,
   type ServerMsg,
   TICKS_PER_DAY,
@@ -55,8 +60,9 @@ export type Tool =
   | { k: 'road'; level: 1 | 2 | 3 }
   | { k: 'zone'; zone: number }
   | { k: 'build'; type: string }
-  | { k: 'bulldoze' }
-  | { k: 'terraform'; mode: 'up' | 'down' | 'flat' }
+  | { k: 'bulldoze'; only: Raze }
+  | { k: 'brush'; mode: Brush }
+  | { k: 'net'; net: Net }
   | { k: 'tree' }
   | { k: 'annex' }
   | { k: 'wall' }
@@ -90,6 +96,7 @@ export const S = {
   flora: u8(),
   burn: u8(),
   rail: u8(),
+  net: u8(),
   lines: [] as LineDTO[],
   wild: { heat: [], herds: [], crews: [], wrecks: [], flood: 0, dry: 0, snow: 0 } as WildDTO,
   options: {} as Options,
@@ -99,6 +106,8 @@ export const S = {
   /** Messages between players, and answers of the administration console. */
   shouts: [] as { who: string; text: string }[],
   console: [] as { text: string; ok: boolean }[],
+  /** Settings of the editing tools: brush, laying or removing, converting existing roads. `quote`: estimated price. */
+  edit: { size: 4, force: 2, remove: false, swap: false, quote: 0 },
   /** How the next public building is paid: at once, by instalments, or overbilled. */
   deal: '' as '' | 'plan' | 'rig',
   /** Furniture being placed at home, with its rotation. `n`: index of an item being moved. */
@@ -121,6 +130,8 @@ export const S = {
   agent: null as AgentDTO | null,
   building: null as BuildingInfoDTO | null,
   people: { list: [] as PersonLine[], total: 0 },
+  eco: null as EcoDTO | null,
+  demo: null as DemoDTO | null,
   layerId: '',
   layer: null as Uint8Array | null,
   panel: '' as PanelId | '',
@@ -276,6 +287,7 @@ function receive(m: ServerMsg) {
       S.flora = bin(m.map.flora);
       S.burn = bin(m.map.burn);
       S.rail = bin(m.map.rail);
+      S.net = bin(m.map.net);
       S.lines = m.lines;
       S.wild = m.wild;
       S.options = m.options;
@@ -316,7 +328,7 @@ function receive(m: ServerMsg) {
       S.lines = m.lines;
       break;
     case 'map': {
-      for (let i = 0; i < m.cells.length; i += 10) {
+      for (let i = 0; i < m.cells.length; i += 11) {
         const c = m.cells[i];
         S.h[c] = m.cells[i + 1];
         S.tree[c] = m.cells[i + 2];
@@ -327,6 +339,7 @@ function receive(m: ServerMsg) {
         S.flora[c] = m.cells[i + 7];
         S.burn[c] = m.cells[i + 8];
         S.rail[c] = m.cells[i + 9];
+        S.net[c] = m.cells[i + 10];
       }
       for (const id of m.rm) {
         const b = S.buildings.get(id);
@@ -364,7 +377,8 @@ function receive(m: ServerMsg) {
       fire('news', m.items);
       break;
     case 'ack':
-      if (!m.ok || m.msg) toast(m.msg, !m.ok);
+      // A brush held down repeats itself: its complaints do not.
+      if ((!m.ok || m.msg) && !S.toasts.some((q) => q.text === m.msg)) toast(m.msg, !m.ok);
       return;
     case 'agent':
       if (wanted !== 'agent') break;
@@ -380,6 +394,12 @@ function receive(m: ServerMsg) {
       break;
     case 'people':
       S.people = m;
+      break;
+    case 'eco':
+      S.eco = m.e;
+      break;
+    case 'demo':
+      S.demo = m.d;
       break;
     case 'layer':
       if (m.id === S.layerId) {
@@ -443,8 +463,19 @@ export function setPanel(p: PanelId | '') {
   }
   notify();
 }
+/** Working on pipes and cables takes X-ray eyes: the ground turns transparent for as long as needed. */
+let lent = false;
 export function setTool(t: Tool | null) {
   S.tool = t;
+  const dig = t?.k === 'net' || (t?.k === 'bulldoze' && t.only === 'net');
+  if (dig && S.layerId !== 'underground') {
+    lent = true;
+    setLayer('underground');
+  } else if (!dig && lent) {
+    lent = false;
+    if (S.layerId === 'underground') setLayer('underground');
+  }
+  S.edit.quote = 0;
   if (t) {
     wanted = '';
     S.agent = null;
@@ -496,6 +527,7 @@ setInterval(() => {
   if (S.agent) send({ t: 'agent', id: S.agent.id });
   if (S.building) send({ t: 'building', id: S.building.id });
   if (S.layerId) send({ t: 'layer', id: S.layerId });
+  if (S.panel === 'nature') send({ t: 'eco' });
 }, 2500);
 
 export { TICKS_PER_DAY };

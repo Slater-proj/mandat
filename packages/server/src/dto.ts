@@ -26,6 +26,7 @@ import {
   type WarDTO,
   type WildDTO,
 } from '@mandat/shared';
+import { isAdult } from './sim/beasts.ts';
 import { BRAIN_ACTS } from './sim/brain.ts';
 import { crisisDTO } from './sim/crises.ts';
 import { buildingPrice, classOf, landPrice } from './sim/estate.ts';
@@ -36,7 +37,7 @@ import { rank, salary } from './sim/roles.ts';
 import { thought } from './sim/thoughts.ts';
 import { might, slots, unitsOf } from './sim/war.ts';
 import { runningCost, storage } from './sim/works.ts';
-import type { Agent, Building, City, Player, World } from './sim/world.ts';
+import type { Agent, Building, City, Herd, Player, World } from './sim/world.ts';
 
 const r = Math.round,
   r1 = (v: number) => Math.round(v * 10) / 10;
@@ -60,8 +61,10 @@ export const buildingDTO = (b: Building): BuildingDTO => ({
   st: b.dead ? 2 : b.why === 'En chantier' ? 1 : 0,
   w: r(b.wild),
 });
+/** Young of the year, drawn smaller than their parents. */
+const cubs = (w: World, h: Herd) => h.m.reduce((n, m) => n + (isAdult(w, h.k, m) ? 0 : 1), 0);
 export const wildDTO = (w: World): WildDTO => ({
-  herds: w.herds.map((h) => ({ i: h.id, k: h.k, x: r1(h.x), y: r1(h.y), n: h.n })),
+  herds: w.herds.map((h) => ({ i: h.id, k: h.k, x: r1(h.x), y: r1(h.y), n: h.m.length, c: cubs(w, h), s: h.s })),
   crews: w.crews.map((k) => ({ i: k.id, k: k.k, x: r1(k.x), y: r1(k.y), b: k.busy ? 1 : 0 })),
   wrecks: w.wrecks.map((k) => k.i),
   flood: w.flood,

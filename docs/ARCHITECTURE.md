@@ -60,12 +60,29 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 - `transport.ts` : les lignes naissent des équipements et des voies. Tous les trains partagent une période, et chaque ligne reçoit un départ qui la tient à distance des autres (`clash` le vérifie dans les tests). La position d'un véhicule est une fonction pure du temps, calculée à l'identique par le serveur et le client.
 - Côté client, `traffic.ts` fait suivre les voitures, respecte les feux et ferme les barrières ; `elements.ts` anime feu et pluie sur la carte graphique.
 
+## Édition et vie sauvage (0.5)
+- `edit.ts`, `grid.ts` : trois bits par case disent si un câble, une canalisation ou un tuyau de gaz y passe. `Grid` regroupe les cases reliées ; un bâtiment se sert au réseau de sa rue. Chaque geste d'un joueur est noté avant et après, ce qui permet d'annuler pendant deux jours de jeu.
+- Pinceaux : la terre déplacée garde une pente que le sol peut tenir, et le déblai sert au remblai suivant.
+- `habitat.ts` : une fois par jour, la carte est résumée en 1 600 blocs (nourriture, couvert, présence humaine, poubelles, pollution, eau, altitude).
+- `beasts.ts` : chaque animal porte sept gènes hérités de ses deux parents, avec de petites mutations. Les quatre premiers sont les poids de la décision qui mène la harde ici plutôt que là. Personne ne fixe la direction de l'évolution : ceux qui survivent transmettent.
+- `journeys.ts` : les migrateurs partis continuent de vieillir hors de la carte, et ce sont eux qui reviennent. Les saumons suivent la distance à la mer, calculée le long de l'eau.
+- `moves.ts` : un départ a toujours une cause (travail, études, logement, pollution, insécurité, guerre, famille, calme) et une ville qui y répond.
+- `transport.ts` : chaque vol a son altitude, une par sens. Seuls deux avions à la même hauteur peuvent se gêner ; trains et avions ne se rencontrent jamais.
+
 ## Protocole
-`shared/protocol.ts` fait foi. Entrant : `hello, cmd, house, mode, power, option, admin, shout, speed, agent, building, people, layer`. Sortant : `welcome` (instantané complet), puis `tick, map, cities, wild, news, online` (différences). S'y ajoutent `units`, `crowd`, `lapse`, `chat` et les ordres militaires. Débit limité par connexion, 16 Ko maximum par message.
+`shared/protocol.ts` fait foi. Entrant : `hello, cmd, house, mode, power, option, admin, shout, speed, agent, building, people, layer, eco, demo`. Sortant : `welcome` (instantané complet), puis `tick, map, cities, wild, news, online` (différences). S'y ajoutent `units`, `crowd`, `lapse`, `chat` et les ordres militaires. Débit limité par connexion, 16 Ko maximum par message.
 
 ## Sécurité
 Mots de passe dérivés par scrypt, blocage après 8 échecs, comptes stockés dans la sauvegarde (la garder privée). La console d'administration est une socket locale, jamais un port. **Il n'y a pas de chiffrement intégré** : sur Internet, placer un proxy HTTPS devant (voir Exploitation).
 
 ## Mesures (4 cœurs, sans carte graphique)
-Une année de jeu avec environ 3 000 habitants : 2 à 5 s de calcul. Tick moyen : bien moins d'1 ms. Mémoire : 35 à 270 Mo.
+| Monde | Tick moyen | Pire tick (passage d'un jour) | Mémoire du serveur |
+|---|---|---|---|
+| 1 500 habitants | 1,2 ms | | |
+| 3 000 habitants | 2,4 ms | 0,14 s | 180 Mo |
+| 4 800 habitants, 30 joueurs connectés | 5 ms | 0,12 s | 300 Mo |
+
+Avec 30 joueurs au rythme d'un jour par minute, le serveur occupe 15 % d'un cœur et envoie environ 45 Ko/s à chacun. Sauvegarder 3 000 habitants prend 70 ms, puis 1,6 Mo sur le disque.
+
+Le serveur ne dessine rien : il calcule des chiffres et les envoie. L'image est produite par la carte graphique de l'appareil de chaque joueur, dans son navigateur.
 Pour aller au-delà : déplacer la simulation dans un `worker_thread`, puis passer les habitants en tableaux typés.

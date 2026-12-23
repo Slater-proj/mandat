@@ -4,6 +4,7 @@
  * they accelerate, brake, keep their distance, wait at junctions and at level crossings, lean into slopes and bends.
  */
 import {
+  altitude,
   type BuildingDTO,
   CELLS,
   cx,
@@ -304,13 +305,11 @@ export class Traffic {
       f = v.d / l.len,
       at = (u: number) => {
         const w = Math.min(1, Math.max(0, u)),
-          b = [(1 - w) ** 3, 3 * w * (1 - w) ** 2, 3 * w * w * (1 - w), w ** 3],
-          // Heavier planes need the full runway before leaving the ground.
-          up = (d: number) => 13 * smooth((d - 0.045) / 0.4);
+          b = [(1 - w) ** 3, 3 * w * (1 - w) ** 2, 3 * w * w * (1 - w), w ** 3];
         return {
           x: from.x * b[0] + (from.x + from.dx * reach) * b[1] + (to.x + to.dx * reach) * b[2] + to.x * b[3],
           z: from.z * b[0] + (from.z + from.dz * reach) * b[1] + (to.z + to.dz * reach) * b[2] + to.z * b[3],
-          y: Math.min(up(w), B ? up(1 - w) : 99),
+          y: altitude(l, w * l.len, v.back),
         };
       },
       way = v.back ? -1 : 1,
@@ -326,7 +325,8 @@ export class Traffic {
       'liner',
       n,
       m.x,
-      y0 + 0.12 + m.y,
+      // Never lower than the hills below.
+      Math.max(y0 + 0.12 + m.y, m.y > 1 ? this.yDeck(m.x, m.z) + 1.2 : 0),
       m.z,
       a,
       -Math.atan2(q.y - p.y, far) * 0.7,
@@ -468,10 +468,6 @@ export class Traffic {
     return on !== undefined && on !== axis ? left : 9;
   }
 }
-const smooth = (x: number) => {
-  const c = Math.min(1, Math.max(0, x));
-  return c * c * (3 - 2 * c);
-};
 /** Number of roads meeting on a cell. */
 function links(i: number) {
   if (!S.road[i]) return 0;

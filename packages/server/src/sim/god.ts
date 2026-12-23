@@ -7,15 +7,18 @@ import { impose } from './nature.ts';
 import { clamp } from './rng.ts';
 import { speciesAt } from './terrain.ts';
 import { isWildGround } from './works.ts';
-import type { City, World } from './world.ts';
+import type { City, Player, World } from './world.ts';
 
 const ALLOWED = new Set<Command['k']>([
   'road',
   'rail',
+  'net',
+  'brush',
+  'undo',
+  'redo',
   'zone',
   'build',
   'bulldoze',
-  'terraform',
   'tree',
   'wall',
   'plu',
@@ -26,8 +29,9 @@ const ALLOWED = new Set<Command['k']>([
   'tune',
   'annex',
 ]);
+const BORDERLESS = new Set<Command['k']>(['road', 'rail', 'net', 'bulldoze', 'brush', 'undo', 'redo']);
 /** Runs a mayor's command with divine privileges on the city closest to the cursor. */
-export function godApply(w: World, home: City, cmd: Command): Result {
+export function godApply(w: World, home: City, cmd: Command, p?: Player): Result {
   if (!ALLOWED.has(cmd.k)) return no('Sans effet en mode dieu');
   let c = home;
   const cells: number[] = [];
@@ -43,13 +47,15 @@ export function godApply(w: World, home: City, cmd: Command): Result {
     c = cityNear(w, cmd.x, cmd.y);
     for (let y = 0; y < 2; y++)
       for (let x = 0; x < 2; x++) if (inMap(cmd.x + x, cmd.y + y)) cells.push(idx(cmd.x + x, cmd.y + y));
+  } else if (cmd.k === 'brush') {
+    c = cityNear(w, cmd.x, cmd.y);
   } else if (cmd.k === 'tune') {
     const b = w.buildings.get(cmd.id);
     if (b) c = w.cities[b.city];
   }
   if (!c?.founded) return no('Aucune ville ici');
-  // Free land joins the city on the way.
-  if (cmd.k !== 'road' && cmd.k !== 'rail' && cmd.k !== 'bulldoze')
+  // Free land joins the city on the way, except for works that need no owner.
+  if (!BORDERLESS.has(cmd.k))
     for (const i of cells)
       if (!w.owner[i]) {
         w.owner[i] = c.id + 1;
@@ -60,7 +66,7 @@ export function godApply(w: World, home: City, cmd: Command): Result {
     dirt = c.dirt;
   c.money = 1e9;
   w.divine = true;
-  const res = cmd.k === 'annex' ? ok('Terres rattachées') : apply(w, c, cmd);
+  const res = cmd.k === 'annex' ? ok('Terres rattachées') : apply(w, c, cmd, p);
   w.divine = false;
   Object.assign(c, { money, secret, dirt });
   return { ...res, cost: 0 };

@@ -12,6 +12,7 @@ import {
   TICKS_PER_DAY,
 } from '@mandat/shared';
 import type { WebSocket } from 'ws';
+import { demoDTO, ecoDTO } from './census.ts';
 import { CONFIG } from './config.ts';
 import { agentDTO, buildingDTO, buildingInfo, cityDTO, layer, meDTO, people, warsDTO, wildDTO } from './dto.ts';
 import { Registry } from './registry.ts';
@@ -321,6 +322,7 @@ export class Game {
           w.flora[i],
           w.burn[i],
           w.rail[i],
+          w.net[i],
         );
       this.all({
         t: 'map',
@@ -441,7 +443,7 @@ export class Game {
         let res: Result;
         if (this.busy) res = { ok: false, msg: 'Le monde avance, un instant…', cost: 0 };
         else if (p.mode === 'watch') res = { ok: false, msg: 'Vous observez : choisissez un rôle pour agir', cost: 0 };
-        else if (p.mode === 'god') res = godApply(w, w.cities[p.home], m.cmd);
+        else if (p.mode === 'god') res = godApply(w, w.cities[p.home], m.cmd, p);
         else if (m.cmd.k === 'role') res = roleAct(w, p, m.cmd.id);
         else if (m.cmd.k === 'candidate') res = runCandidate(w, p, m.cmd.city, m.cmd.promises);
         else if (m.cmd.k === 'exile') res = exile(w, p, m.cmd);
@@ -558,6 +560,14 @@ export class Game {
       case 'people':
         if (w.cities[m.city]) this.send(c, { t: 'people', ...people(w, m.city, m.q) });
         break;
+      case 'eco':
+        this.send(c, { t: 'eco', e: ecoDTO(w) });
+        break;
+      case 'demo': {
+        const d = demoDTO(w, m.city);
+        if (d) this.send(c, { t: 'demo', d });
+        break;
+      }
       case 'layer': {
         const l = layer(w, m.id);
         if (l) this.send(c, { t: 'layer', id: m.id, data: encodeLayer(l) });
@@ -738,6 +748,7 @@ export class Game {
         flora: encodeLayer(w.flora),
         burn: encodeLayer(w.burn),
         rail: encodeLayer(w.rail),
+        net: encodeLayer(w.net),
       },
       units: [...w.units.values()].map(unitDTO),
       wars: warsDTO(w),

@@ -39,6 +39,16 @@ Chaque étape tient dans une session Claude (`/etape 2.1`). Une étape est finie
 - [x] Trains, autoroutes, ferries, cargos, avions : lignes, horaires sans collision, recettes, panneau Transports
 - [x] Lancement sous Windows sans Docker, dossier portable, contrôle en CI
 
+## Version 0.5 (livrée)
+- [x] Édition des voies : poser, élargir, convertir, retirer route, autoroute et rail, avec devis avant de valider
+- [x] Réseaux séparés : câbles, canalisations et gaz se posent et se retirent seuls, vue du sous-sol, pylônes hors des routes
+- [x] Terrain au pinceau : monter, creuser, niveler, adoucir, colline, montagne, lac ; annuler et rétablir
+- [x] Faune : neuf espèces, chaque bête a un âge, des réserves et des gènes ; pâturage, hibernation, épidémies, routes
+- [x] Migrations animales : oies, cigognes, saumons, chevreuils ; un barrage fermé ou une rivière sale les arrête
+- [x] Habitants : grossesses, démographie, départs motivés, vagues venues de loin
+- [x] Niveaux de vol pour les avions, trains et avions indépendants
+- [x] Serveur mesuré et borné : 1 Go de mémoire, aucune carte graphique
+
 ### Reste ouvert
 - [ ] 0.3a **Apprentissage continu utile**. *Critère : bat le réseau figé sur 8 graines, au-delà de l'incertitude.*
 - [ ] 0.3b **Grands équipements** (école, université, prison, port, bases) au même niveau de détail que la caserne ou la clinique.

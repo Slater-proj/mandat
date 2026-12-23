@@ -14,7 +14,7 @@ import {
 } from '@mandat/shared';
 import { BRAIN_ACTS } from './brain.ts';
 import { clamp } from './rng.ts';
-import { type Agent, agentV3, type Building, type City, type World } from './world.ts';
+import { type Agent, agentV3, agentV5, type Building, type City, type World } from './world.ts';
 
 const F0 =
   'Lucas,Hugo,Karim,Mehdi,Louis,Gabriel,Adam,Jules,Noé,Raphaël,Antoine,Paul,Yanis,Théo,Samuel,Victor,Marius,Ibrahim,Pierre,Mathis,Simon,Bruno,Marc,Alain,Kenji,Diego,Moussa,Étienne,Olivier,Luca,Pavel,Thierry,Rayan,Félix,Basile,Omar'.split(
@@ -103,6 +103,7 @@ export function makeAgent(
     lr: 0,
     lq: 0,
     ...agentV3(),
+    ...agentV5(),
   };
   // Newcomers carry a past, which shaped them a little.
   if (!p.length) {

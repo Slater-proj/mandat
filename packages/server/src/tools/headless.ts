@@ -67,7 +67,7 @@ console.log(
   'nature',
   JSON.stringify({
     arbres: w.tree.reduce((n, t) => n + (t ? 1 : 0), 0),
-    hardes: tally(w.herds.map((h) => [h.k, h.n])),
+    hardes: tally(w.herds.map((h) => [h.k, h.m.length])),
     feu: w.flames.size,
     crue: w.flood,
     ruines: [...w.buildings.values()].filter((b) => b.dead).length,

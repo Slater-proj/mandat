@@ -3,10 +3,10 @@ import {
   BIRCH,
   CELLS,
   CHERRY,
+  HILLS,
   idx,
   inMap,
   MAP,
-  MAX_H,
   OAK,
   PINE,
   POPLAR,
@@ -87,7 +87,7 @@ export function generateTerrain(rng: Rng) {
       let d = 99;
       for (const s of sites) d = Math.min(d, Math.hypot(x - s.x, y - s.y));
       if (d < 24) h = lerp(clamp(f[i], 4.4, 6.4), h, clamp((d - 13) / 11, 0, 1));
-      height[i] = clamp(Math.round(h), 0, MAX_H);
+      height[i] = clamp(Math.round(h), 0, HILLS);
       if (height[i] >= WATER) {
         const t = forest[0](u, v) * 0.7 + forest[1](u, v) * 0.3;
         const p = d < 9 ? 0.02 : t > 0.56 ? 0.75 : t > 0.48 ? 0.28 : 0.035;

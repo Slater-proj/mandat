@@ -1,7 +1,9 @@
 /** The mayor's desk: permits, requests from citizens and companies, brown envelopes, and projects paid over time. */
+
 import { type BType, BUILDINGS, type FileDTO, POLICIES, type ProjectDTO } from '@mandat/shared';
 import { apply } from './commands.ts';
 import { place } from './governor.ts';
+import { note } from './moves.ts';
 import { makeAgent, mark, remember, setHome } from './people.ts';
 import { clamp } from './rng.ts';
 import { restore } from './works.ts';
@@ -167,6 +169,7 @@ export const FILES: Record<string, Template> = {
         a.at = h.id;
         remember(w, a, `${c.name} nous a ouvert ses portes`, 34);
         mark(w, a, `Accueilli·e à ${c.name} après une crue`);
+        note(c, 'in', 'far', 1);
       }
       for (const a of w.people(c.id)) a.trust = clamp(a.trust + a.op[2] * 0.05);
     },

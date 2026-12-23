@@ -12,8 +12,9 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 
 - **Des habitants qui apprennent** : un petit réseau de neurones par ville, entraîné sur le jeu, continue d'apprendre en jouant.
 - **Des bâtiments tous différents**, dessinés selon votre règlement d'urbanisme, l'époque et leurs voisins.
+- **Une vraie édition** : routes, rails, câbles, eau et gaz se posent, se modifient et se retirent ; collines, montagnes et lacs se sculptent au pinceau, et tout s'annule.
 - **Quatre façons de jouer** : maire, simple habitant avec un métier et une maison à meubler, observateur, ou mode dieu.
-- **Une nature vivante** : neuf essences d'arbres, six espèces animales, quatre saisons, crues et séismes. La forêt reprend les bâtiments abandonnés.
+- **Une nature vivante** : neuf essences d'arbres, quatre saisons, crues et séismes. Neuf espèces animales naissent, migrent, s'adaptent et transmettent leurs gènes. La forêt reprend les bâtiments abandonnés.
 - **Un feu qui se comporte en feu** : il chauffe, grandit, court avec le vent, lance des braises par-dessus les rivières, et s'étouffe sous la pluie.
 - **Une météo qui compte** : onze ciels, des prévisions, et des habitants qui sortent, s'abritent ou se chauffent en conséquence.
 - **Un environnement à gérer** : air, bruit, eaux usées et rivière, gaz, au même titre que l'électricité et l'eau.
@@ -42,6 +43,8 @@ La fenêtre noire est le serveur : on y tape les commandes (`help`), et la ferme
 ```sh
 ./serveur.sh start        # ou : docker compose up -d --build
 ```
+Un cœur et 1 à 2 Go de mémoire suffisent, sans carte graphique : c'est l'appareil de chaque joueur qui dessine ([détails](docs/EXPLOITATION.md#quelle-machine-)).
+
 Ouvrir `http://localhost:8080`. Depuis un téléphone du même réseau : `http://<adresse-ip-du-serveur>:8080`.
 
 **Pour développer (Node 22 ou plus)**

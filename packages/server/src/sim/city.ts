@@ -9,6 +9,9 @@ import {
   FUNDS,
   idx,
   MAP,
+  NET_KEYS,
+  NETS,
+  type Net,
   ORIGINS,
   POLICIES,
   RAIL_UPKEEP,
@@ -23,19 +26,10 @@ import {
 import { airDaily, chill, paint, smogDaily } from './air.ts';
 import { appeal, budgetOf, estateDaily, gradeFor, housingCost, landPrice, selfBuilder } from './estate.ts';
 import { openFile, upgrade } from './files.ts';
+import { remote } from './grid.ts';
 import { go } from './mind.ts';
-import {
-  befriend,
-  household,
-  isActive,
-  makeAgent,
-  mark,
-  moveCity,
-  remember,
-  removeAgent,
-  setHome,
-  setJob,
-} from './people.ts';
+import { departures, note, surge, turnYear, waveMark } from './moves.ts';
+import { befriend, household, isActive, makeAgent, mark, remember, removeAgent, setHome, setJob } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
 import { fares } from './transport.ts';
@@ -53,16 +47,31 @@ import {
 } from './works.ts';
 import { type Agent, type Building, type City, cityV3, type World } from './world.ts';
 
-/** Power and water flow along roads: each connected component balances production and demand. */
+/** Production and use of one connected network. */
+interface Flow {
+  has: number;
+  used: number;
+}
+/**
+ * Each utility balances production and demand per connected network: along the streets, which carry all three, and
+ * along the lines and pipes laid on their own (see grid.ts).
+ */
 export function utilities(w: World) {
-  const comp = w.roads.components(),
-    net = new Map<number, { p: number; pu: number; q: number; qu: number; g: number; gu: number }>(),
-    cold = chill(w);
-  const get = (c: number) => {
-    let n = net.get(c);
-    if (!n) net.set(c, (n = { p: 0, pu: 0, q: 0, qu: 0, g: 0, gu: 0 }));
+  const cold = chill(w),
+    nets: Record<Net, Map<number, Flow>> = { power: new Map(), water: new Map(), gas: new Map() };
+  /** Network a building draws from or feeds. Unplugged buildings share a network where nothing flows. */
+  const at = (b: Building, k: Net): Flow => {
+    const c = w.grid.tap(b, k);
+    let n = nets[k].get(c);
+    if (!n) nets[k].set(c, (n = { has: 0, used: 0 }));
     return n;
   };
+  const add = (b: Building, k: Net, v: number) => {
+    const n = at(b, k);
+    // Nothing leaves a plant without a cable or a pipe.
+    if (w.grid.tap(b, k)) n.has += v;
+  };
+  const off = (b: Building) => b.dead || b.shut || underConstruction(w, b) || (b.road < 0 && !remote(b));
   for (const c of w.cities) {
     c.power = [0, 0];
     c.water = [0, 0];
@@ -72,12 +81,11 @@ export function utilities(w: World) {
     heat = w.weather.kind === 'heatwave';
   for (const b of w.buildings.values()) {
     b.road = w.roadBeside(b.x, b.y, BUILDINGS[b.type].size);
-    if (b.road < 0 || b.dead || b.shut || underConstruction(w, b)) continue;
+    if (off(b)) continue;
     const d = BUILDINGS[b.type],
-      n = get(comp[b.road]),
       yields = (modeOf(b).effect ?? 1) * (d.jobs[0] ? FUNDS[b.fund].effect : 1);
     if (d.gas > 0) {
-      n.g += d.gas * yields;
+      add(b, 'gas', d.gas * yields);
       w.cities[b.city].gas[0] += d.gas * yields;
     }
     if (d.power > 0 && !d.gas) {
@@ -92,47 +100,58 @@ export function utilities(w: World) {
               ? 0.7 + w.wet / 125
               : 1) *
         (knows(w.cities[b.city], 'grid') ? 1.25 : 1);
-      n.p += p;
+      add(b, 'power', p);
       w.cities[b.city].power[0] += p;
-    }
-    if (d.water > 0) {
-      n.q += d.water * yields;
-      w.cities[b.city].water[0] += d.water * yields;
     }
   }
   // Energy and water sold or bought under treaties leave or enter at the town hall.
   for (const c of w.cities) {
     const hall = w.of(c.id, 'hall')[0];
     if (!hall || hall.road < 0) continue;
-    const n = get(comp[hall.road]),
-      p = flow(w, c.id, 'energy'),
+    const p = flow(w, c.id, 'energy'),
       q = flow(w, c.id, 'water'),
       g = flow(w, c.id, 'gas');
-    n.g += g;
+    add(hall, 'gas', g);
+    add(hall, 'power', p);
+    add(hall, 'water', q);
     c.gas[0] += g;
-    n.p += p;
-    n.q += q;
     c.power[0] += p;
     c.water[0] += q;
   }
   // Gas power plants are served first: they run only if the network can feed them.
-  const starved = new Set<number>();
+  const starved = new Map<number, string>();
   for (const b of w.buildings.values()) {
     const d = BUILDINGS[b.type];
-    if (d.gas >= 0 || b.dead || b.shut || b.road < 0 || underConstruction(w, b)) continue;
-    const n = get(comp[b.road]),
+    if (d.gas >= 0 || off(b)) continue;
+    const n = at(b, 'gas'),
       c = w.cities[b.city];
     c.gas[1] -= d.gas;
-    if (n.gu - d.gas > n.g) {
-      starved.add(b.id);
+    if (n.used - d.gas > n.has) {
+      starved.set(b.id, n.has ? 'Gaz insuffisant' : NETS.gas.gone);
       continue;
     }
-    n.gu -= d.gas;
+    n.used -= d.gas;
     if (d.power > 0) {
       const p = d.power * FUNDS[b.fund].effect * (knows(c, 'grid') ? 1.25 : 1);
-      n.p += p;
+      add(b, 'power', p);
       c.power[0] += p;
     }
+  }
+  // Then the pumps: without current, no water leaves the ground, however long the pipes.
+  for (const b of w.buildings.values()) {
+    const d = BUILDINGS[b.type];
+    if (d.water <= 0 || off(b)) continue;
+    const n = at(b, 'power'),
+      need = Math.max(0, -d.power);
+    w.cities[b.city].power[1] += need;
+    if (n.used + need > n.has) {
+      starved.set(b.id, n.has ? 'Électricité insuffisante' : NETS.power.gone);
+      continue;
+    }
+    n.used += need;
+    const q = d.water * (modeOf(b).effect ?? 1) * FUNDS[b.fund].effect;
+    add(b, 'water', q);
+    w.cities[b.city].water[0] += q;
   }
   for (const b of w.buildings.values()) {
     const d = BUILDINGS[b.type];
@@ -142,10 +161,15 @@ export function utilities(w: World) {
     else if (underConstruction(w, b)) why = 'En chantier';
     else if (b.shut) why = 'Fermé par la mairie';
     else if (w.flooded.has(w.cellOf(b)) && b.type !== 'hall') why = 'Inondé';
-    else if (b.road < 0) why = 'Aucune route';
-    else if (starved.has(b.id)) why = n0(get(comp[b.road]).g);
+    else if (b.road < 0 && !remote(b)) why = 'Aucune route';
+    else if (starved.has(b.id)) why = starved.get(b.id)!;
+    else if ((b.type === 'wind' || b.type === 'solar' || b.type === 'hydro') && !w.grid.tap(b, 'power'))
+      why = 'Aucune ligne électrique';
+    else if (d.water > 0) why = w.grid.tap(b, 'water') ? '' : 'Aucune canalisation';
     else {
-      const n = get(comp[b.road]),
+      const power = at(b, 'power'),
+        water = at(b, 'water'),
+        gas = at(b, 'gas'),
         k = b.type === 'res' ? Math.max(1, b.res.length) : b.type === 'com' || b.type === 'ind' ? b.lv : 1;
       const city = w.cities[b.city];
       // Homes heat with gas when the pipe reaches them, with electricity otherwise.
@@ -153,12 +177,12 @@ export function utilities(w: World) {
       if (b.type === 'res' && cold) {
         const g = b.lv * 1.6 * cold;
         if (city.gas[0]) city.gas[1] += g;
-        if (n.gu + g <= n.g) n.gu += g;
+        if (gas.used + g <= gas.has) gas.used += g;
         else warm = cold * 0.24;
-      } else if (b.type === 'ind' && n.g) {
+      } else if (b.type === 'ind' && gas.has) {
         const g = b.lv * 1.2;
         city.gas[1] += g;
-        n.gu += Math.min(g, Math.max(0, n.g - n.gu));
+        gas.used += Math.min(g, Math.max(0, gas.has - gas.used));
       }
       // Air conditioning in summer, solar tiles all year long.
       const comfort = b.type === 'res' ? (heat ? 1 + city.ac : 1 + warm) * (knows(city, 'solarRoofs') ? 0.5 : 1) : 1;
@@ -168,12 +192,12 @@ export function utilities(w: World) {
       c.power[1] += p;
       c.water[1] += q;
       if (d.power < 0 && b.type !== 'park') {
-        if (n.pu + p > n.p) why = n.p ? 'Électricité insuffisante' : 'Pas d’électricité';
-        else n.pu += p;
+        if (power.used + p > power.has) why = power.has ? 'Électricité insuffisante' : NETS.power.gone;
+        else power.used += p;
       }
       if (!why && d.water < 0 && b.type !== 'park') {
-        if (n.qu + q > n.q) why = n.q ? 'Eau insuffisante' : 'Pas d’eau';
-        else n.qu += q;
+        if (water.used + q > water.has) why = water.has ? 'Eau insuffisante' : NETS.water.gone;
+        else water.used += q;
       }
     }
     if (b.type === 'hall') why = why === 'Aucune route' ? why : '';
@@ -194,7 +218,6 @@ export function utilities(w: World) {
   }
 }
 
-const n0 = (supply: number) => (supply ? 'Gaz insuffisant' : 'Pas de gaz');
 /** Recomputes heat maps: services, pollution, land value, traffic. */
 export function maps(w: World) {
   for (const k of Object.keys(w.cover) as ServiceKey[]) w.cover[k].fill(0);
@@ -352,26 +375,23 @@ export function population(w: World, c: City) {
       }
       if (r.chance(second ? 0.7 : 0.25)) a.gang = leaveGang(c, a);
     }
-    // Birth
+    // Birth: nine months separate the wish from the cradle.
     const p = a.partner ? w.agents.get(a.partner) : undefined;
-    if (
+    if (a.due && a.due <= w.day) deliver(w, c, a);
+    else if (
       a.sex === 1 &&
       p &&
+      !a.due &&
       age >= 20 &&
       age <= 42 &&
       a.kids.length < 4 &&
       h &&
       r.chance(0.0052 * (1.2 - a.kids.length * 0.25) * (a.mood > 45 ? 1.3 : 0.6))
     ) {
-      const k = makeAgent(w, c.id, 0, { last: r.chance(0.5) ? a.last : p.last, parents: [a, p] });
-      setHome(w, k, h);
-      k.at = h.id;
-      k.next = w.tick + 6;
-      mark(w, a, `Naissance de ${k.first}`);
-      mark(w, p, `Naissance de ${k.first}`);
-      remember(w, a, `Naissance de ${k.first}`, 34);
-      remember(w, p, `Naissance de ${k.first}`, 34);
-      if (r.chance(0.1)) w.say(c.id, 'life', `Naissance de ${w.name(k)}`, { who: k.id });
+      a.due = w.day + PREGNANCY;
+      a.sire = p.id;
+      remember(w, a, 'Attend un enfant', 18);
+      remember(w, p, 'Va devenir parent', 16);
     }
     if (p && a.id < p.id) {
       const f = a.friends.find((q) => q[0] === p.id);
@@ -387,6 +407,29 @@ export function population(w: World, c: City) {
     if (n.health <= 1 || r.chance(Math.exp((age - 86) / 7.5) / DAYS_PER_YEAR))
       die(w, c, a, n.health <= 1 ? 'maladie' : 'vieillesse');
     else trust(w, c, a, i, taxAvg);
+  }
+}
+/** Three quarters of a year, in days. */
+const PREGNANCY = Math.round(DAYS_PER_YEAR * 0.75);
+/** The child is born, even if the father has died or left since. Twins, now and then. */
+function deliver(w: World, c: City, a: Agent) {
+  const r = w.rng,
+    p = w.agents.get(a.sire),
+    h = w.buildings.get(a.home);
+  a.due = a.sire = 0;
+  for (let n = r.chance(0.02) ? 2 : 1; n > 0; n--) {
+    const k = makeAgent(w, c.id, 0, { last: p && r.chance(0.5) ? p.last : a.last, parents: p ? [a, p] : [a] });
+    // Born today, and not some time during the past year.
+    k.born = w.day;
+    if (h) setHome(w, k, h);
+    k.at = h?.id ?? 0;
+    k.next = w.tick + 6;
+    c.flows.born++;
+    for (const q of p ? [a, p] : [a]) {
+      mark(w, q, `Naissance de ${k.first}`);
+      remember(w, q, `Naissance de ${k.first}`, 34);
+    }
+    if (r.chance(0.1)) w.say(c.id, 'life', `Naissance de ${w.name(k)}`, { who: k.id });
   }
 }
 const leaveGang = (c: City, a: Agent) => {
@@ -437,6 +480,8 @@ export function die(w: World, c: City, a: Agent, why: string) {
       const k = w.agents.get(id);
       if (k) remember(w, k, `Décès de ${w.name(a)}, un proche`, -16);
     }
+  c.flows.died++;
+  c.flows.years += w.age(a);
   if (a.id === c.boss) c.boss = 0;
   if (a.id === c.mayorAgent) {
     w.say(c.id, 'politics', `${c.name} pleure ${w.name(a)}, maire en exercice`, { big: true });
@@ -897,32 +942,13 @@ function migration(w: World, c: City) {
   const young = c.pop < 40;
   if (c.linked && free > 2 && (young || (c.demand[0] > -45 && att > 30)) && w.agents.size < limit(w)) {
     let n = Math.min(Math.ceil(free / 5), Math.max(0, Math.floor((att - 30) / 13 + c.pop / 260 + r.next()))); // families per day
-    n = Math.max(young && w.opts.immigration ? 2 : 0, Math.round((n * room(w) + r.next() * 0.4) * w.opts.immigration)); // pioneers always come
+    n = Math.max(
+      young && w.opts.immigration ? 2 : 0,
+      Math.round((n * room(w) + r.next() * 0.4) * w.opts.immigration * surge(w)),
+    ); // pioneers always come
     while (n-- > 0) family(w, c);
   }
-  // Unhappy people leave for a more welcoming neighbour.
-  for (const a of [...w.people(c.id)]) {
-    if (
-      a.mood > 33 ||
-      a.jail ||
-      a.way ||
-      w.age(a) < ADULT ||
-      a.id === c.mayorAgent ||
-      a.id === c.deputy.agent ||
-      !r.chance(a.home ? 0.02 : 0.09)
-    )
-      continue;
-    const to = w.cities
-        .filter((o) => o.id !== c.id && o.founded && o.mood > c.mood + 4 && o.cap - o.pop > 5)
-        .sort((p, q) => q.mood - p.mood)[0],
-      fam = household(w, a);
-    if (to) {
-      moveCity(w, fam, to);
-      for (const f of fam) remember(w, f, `A quitté ${c.name} pour ${to.name}`, 6);
-      to.pop += fam.length;
-      if (r.chance(0.25)) w.say(c.id, 'life', `La famille ${a.last} quitte ${c.name} pour ${to.name}`, { who: a.id });
-    } else if (r.chance(0.4)) for (const f of fam) removeAgent(w, f);
-  }
+  departures(w, c);
 }
 /** A family arrives from outside by road. */
 export function family(w: World, c: City): Agent[] {
@@ -945,9 +971,12 @@ export function family(w: World, c: City): Agent[] {
     for (let q = 2; q < size; q++)
       fam.push(makeAgent(w, c.id, r.int(0, Math.min(16, Math.max(0, age - 20))), { last: a.last, parents: [a, b] }));
   }
-  const exit = w.roads.exitFor(home.road);
+  const exit = w.roads.exitFor(home.road),
+    from = waveMark(w);
+  note(c, 'in', from ? 'far' : 'region', fam.length);
   for (const f of fam) {
     setHome(w, f, home);
+    if (from) mark(w, f, from);
     mark(w, f, `Arrivée à ${c.name}`);
     remember(w, f, `Arrivée à ${c.name}`, 15);
     go(w, f, 'arrive', home, 1, exit);
@@ -1006,6 +1035,10 @@ function budget(w: World, c: City, sales: number, special: number) {
   let road = 0;
   for (let i = 0; i < CELLS; i++) if (w.road[i] && w.owner[i] === c.id + 1) road += ROAD_UPKEEP[w.road[i]];
   for (let i = 0; i < CELLS; i++) if (w.rail[i] && w.owner[i] === c.id + 1) road += RAIL_UPKEEP;
+  // Networks under a street are part of it; those of their own need crews and clearings.
+  for (let i = 0; i < CELLS; i++)
+    if (w.net[i] && !w.road[i] && w.owner[i] === c.id + 1)
+      for (const k of NET_KEYS) if (w.net[i] & NETS[k].bit) road += NETS[k].upkeep;
   exp['Voirie et rails'] = road;
   exp['Administration et aides'] = c.pop * 3.5 + c.pop * c.pop * 0.0045;
   const pol = c.policies.reduce((s, p) => s + POLICIES[p].perCap * c.pop, 0);
@@ -1033,6 +1066,7 @@ function budget(w: World, c: City, sales: number, special: number) {
 }
 
 export function dailyCity(w: World, c: City) {
+  if (w.day % DAYS_PER_YEAR === 0) turnYear(c);
   estateDaily(w, c);
   // Wide gaps between rich and poor wear out civic peace.
   c.boost -= clamp((c.gini - 0.5) * 1.2, 0, 0.5);

@@ -1,6 +1,6 @@
 /** Everything that moves outside trips: crowds, wildlife, boats, planes, building sites, armies, explosions, underground. */
 
-import { BUILDINGS, cx, cy, type FxDTO, idx, inMap, MAP, WATER } from '@mandat/shared';
+import { BUILDINGS, cx, cy, type FxDTO, idx, inMap, MAP, WATER, type WildDTO } from '@mandat/shared';
 import * as T from 'three';
 import { on, S } from '../state.ts';
 import { Raw } from './build.ts';
@@ -50,6 +50,14 @@ const TINTED = new Set([
   'wreck',
 ]);
 
+interface Track {
+  x: number;
+  z: number;
+  a: number;
+  up: number;
+  seen: number;
+}
+type Herd = WildDTO['herds'][number];
 export class Life {
   private m: Record<string, T.InstancedMesh> = {};
   private m4 = new T.Matrix4();
@@ -59,7 +67,7 @@ export class Life {
   private e = new T.Euler();
   private c = new T.Color();
   /** Smoothed position of each herd and each rescue vehicle. */
-  private tracks = new Map<string, { x: number; z: number; a: number; up: number; seen: number }>();
+  private tracks = new Map<string, Track>();
   private dark!: T.InstancedMesh;
   private boats: Boat[] = [];
   private fx: Fx[] = [];
@@ -68,6 +76,8 @@ export class Life {
   private bits: T.InstancedMesh;
   private puff: T.InstancedMesh;
   private walls: T.Mesh;
+  private pylons: T.Mesh;
+  private wires: T.LineSegments;
   private rainfall!: T.InstancedMesh;
   private under = new T.Group();
   private last = 0;
@@ -91,6 +101,11 @@ export class Life {
       ['fox', 60],
       ['wolf', 60],
       ['bear', 24],
+      ['goose', 160],
+      ['stork', 40],
+      ['gooseUp', 160],
+      ['storkUp', 40],
+      ['salmon', 80],
       ['truck', 60],
       ['ambulance', 40],
       ['plow', 24],
@@ -154,7 +169,12 @@ export class Life {
     this.walls.castShadow = this.walls.receiveShadow = true;
     this.walls.frustumCulled = false;
     this.under.visible = false;
-    v.scene.add(this.walls, this.under);
+    this.pylons = new T.Mesh(new T.BufferGeometry(), mat);
+    this.pylons.castShadow = true;
+    this.pylons.frustumCulled = false;
+    this.wires = new T.LineSegments(new T.BufferGeometry(), new T.LineBasicMaterial({ color: '#4a5257' }));
+    this.wires.frustumCulled = false;
+    v.scene.add(this.walls, this.under, this.pylons, this.wires);
     on('fx', (l?: never) => {
       for (const f of (l ?? []) as FxDTO[]) this.boom(f);
     });
@@ -404,6 +424,53 @@ export class Life {
     t.seen = sec;
     return t;
   }
+  /** Migrating birds: a V in the sky, wings beating one after the other. */
+  private flock(h: Herd, t: Track, n: Record<string, number>, sec: number, dt: number, big: number) {
+    t.up += (4.5 - t.up) * Math.min(1, dt);
+    const k = `${h.k}Up`,
+      s = Math.sin(t.a),
+      c = Math.cos(t.a);
+    for (let i = 0; i < h.n; i++) {
+      const row = Math.ceil(i / 2),
+        side = (i % 2 ? 1 : -1) * row * 0.42 * big,
+        back = -row * 0.36 * big,
+        x = t.x + c * side + s * back,
+        z = t.z - s * side + c * back;
+      this.put(
+        k,
+        n[k]++,
+        x,
+        Math.max(SEA, this.v.yAt(t.x, t.z)) + t.up + Math.sin(sec * 2 - row * 0.7) * 0.1,
+        z,
+        t.a,
+        1.2 * big,
+        undefined,
+        0,
+        Math.sin(sec * (h.k === 'stork' ? 2 : 6) - row * 0.8) * 0.22,
+      );
+    }
+  }
+  /** Salmon leap out of the water in turn on their way up the river. */
+  private shoal(h: Herd, t: Track, n: Record<string, number>, sec: number, big: number) {
+    for (let i = 0; i < h.n; i++) {
+      const p = (sec * 0.55 + h1(i + h.i) * 3) % 3,
+        x = t.x + (h1(i * 3 + h.i) - 0.5) * 1.6,
+        z = t.z + (h1(i * 7 + h.i) - 0.5) * 1.6;
+      if (p > 0.6 || !inMap(Math.floor(x), Math.floor(z)) || S.h[idx(Math.floor(x), Math.floor(z))] >= WATER) continue;
+      const u = p / 0.6;
+      this.put(
+        'salmon',
+        n.salmon++,
+        x + Math.sin(t.a) * (u - 0.5) * 0.5,
+        SEA + Math.sin(u * Math.PI) * 0.28 - 0.03,
+        z + Math.cos(t.a) * (u - 0.5) * 0.5,
+        t.a,
+        1.1 * big,
+        undefined,
+        (u - 0.5) * 2,
+      );
+    }
+  }
   /** Herds and rescue teams, at the very place where the simulation puts them. */
   private wildlife(sec: number, dt: number, near: boolean) {
     const n: Record<string, number> = {
@@ -413,6 +480,11 @@ export class Life {
         fox: 0,
         wolf: 0,
         bear: 0,
+        goose: 0,
+        stork: 0,
+        gooseUp: 0,
+        storkUp: 0,
+        salmon: 0,
         truck: 0,
         ambulance: 0,
         plow: 0,
@@ -423,8 +495,18 @@ export class Life {
       Z = this.v.zoom,
       big = Math.max(1, Math.min(1.8, Z / 16));
     for (const h of S.wild.herds) {
+      // A bear asleep is in its den, out of sight.
+      if (h.s === 1) continue;
       const t = this.track(`h${h.i}`, h.x, h.y, sec, dt, 0.7);
       if (!near || Math.abs(t.x - this.v.target.x) + Math.abs(t.z - this.v.target.z) > Z * 1.8) continue;
+      if (h.s === 2) {
+        this.flock(h, t, n, sec, dt, big);
+        continue;
+      }
+      if (h.k === 'salmon') {
+        this.shoal(h, t, n, sec, big);
+        continue;
+      }
       for (let i = 0; i < h.n; i++) {
         const r = 0.25 + Math.sqrt(i) * 0.34,
           a = i * 2.4 + h.i,
@@ -443,7 +525,8 @@ export class Life {
           this.v.yAt(x, z) + (go ? Math.abs(Math.sin(sec * 7 + i)) * hop : 0),
           z,
           go ? Math.atan2(Math.cos(roam), -Math.sin(roam * 0.8)) : t.a + h1(a),
-          (0.85 + h1(a + 3) * 0.35) * big,
+          // The young of the year trot along, smaller than the others.
+          (0.85 + h1(a + 3) * 0.35) * (i < h.c ? 0.6 : 1) * big,
         );
       }
     }
@@ -744,6 +827,84 @@ export class Life {
     this.walls.geometry = any ? k.build() : new T.BufferGeometry();
     this.walls.visible = any;
   }
+  /** Overhead lines: a pylon at every bend, end and third cell, sagging wires in between, a marker over gas pipes. */
+  buildLines() {
+    const k = new Raw(),
+      wires: number[] = [],
+      air = (x: number, y: number) =>
+        inMap(x, y) && (S.net[idx(x, y)] & 1) > 0 && !S.road[idx(x, y)] && !S.at[idx(x, y)],
+      live = (x: number, y: number) => inMap(x, y) && (S.net[idx(x, y)] & 1) > 0,
+      H = 1.25;
+    let any = false;
+    const tall = (x: number, y: number) => {
+      const e = live(x + 1, y),
+        w = live(x - 1, y),
+        n = live(x, y - 1),
+        s = live(x, y + 1),
+        straight = (e && w && !n && !s) || (n && s && !e && !w);
+      return !straight || (x + y) % 3 === 0;
+    };
+    const top = (x: number, y: number) =>
+      Math.max(this.v.yAt(x + 0.5, y + 0.5), SEA) + (air(x, y) ? (tall(x, y) ? H : H - 0.16) : 0.1);
+    for (let i = 0; i < MAP * MAP; i++) {
+      const x = cx(i),
+        y = cy(i);
+      if (S.net[i] & 4 && !S.road[i] && !S.at[i] && (x + y) % 4 === 0 && S.h[i] >= WATER) {
+        any = true;
+        k.at(x + 0.3, this.v.yAt(x + 0.3, y + 0.3), y + 0.3, 0, i)
+          .box(0, -0.1, 0, 0.05, 0.36, 0.05, '#f2c230')
+          .box(0, 0.26, 0, 0.09, 0.05, 0.09, '#e2803c');
+      }
+      if (!air(x, y)) continue;
+      any = true;
+      const across = live(x + 1, y) || live(x - 1, y);
+      if (tall(x, y)) {
+        // Four legs that lean in, two arms, insulators.
+        k.at(x + 0.5, Math.max(this.v.yAt(x + 0.5, y + 0.5), SEA), y + 0.5, across ? Math.PI / 2 : 0, i);
+        const steel = '#8d979c';
+        for (const [a, b] of [
+          [-1, -1],
+          [1, -1],
+          [1, 1],
+          [-1, 1],
+        ])
+          k.box(a * 0.13, -0.4, b * 0.13, 0.035, 0.85, 0.035, steel).box(
+            a * 0.07,
+            0.45,
+            b * 0.07,
+            0.03,
+            0.55,
+            0.03,
+            steel,
+          );
+        k.box(0, 0.42, 0, 0.24, 0.03, 0.24, steel).box(0, 0.95, 0, 0.07, 0.4, 0.07, steel);
+        k.box(0, H - 0.02, 0, 0.62, 0.035, 0.05, steel).box(0, H - 0.26, 0, 0.44, 0.03, 0.05, steel);
+        for (const a of [-0.28, 0.28]) k.box(a, H - 0.07, 0, 0.03, 0.06, 0.03, '#d8e4e6');
+      }
+      for (const [a, b] of [
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+        [0, -1],
+      ]) {
+        const X = x + a,
+          Z = y + b;
+        // Each span once; the last one dives to the buried cable of a street or to a building.
+        if (!live(X, Z) || (air(X, Z) && a + b < 0)) continue;
+        for (const o of [-0.28, 0.28]) {
+          const p = b ? o : 0,
+            q = a ? o : 0;
+          wires.push(x + 0.5 + p, top(x, y), y + 0.5 + q, X + 0.5 + p, top(X, Z), Z + 0.5 + q);
+        }
+      }
+    }
+    this.pylons.geometry.dispose();
+    this.pylons.geometry = any ? k.build() : new T.BufferGeometry();
+    this.pylons.visible = any;
+    this.wires.geometry.dispose();
+    this.wires.geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(wires, 3));
+    this.wires.visible = wires.length > 0;
+  }
   /** Cutaway view: pipes under the streets, cellars, shelters and mine galleries. */
   underground(show: boolean) {
     this.under.visible = show;
@@ -753,26 +914,50 @@ export class Life {
     }
     if (!show) return;
     const k = new Raw(),
-      R = S.road;
+      R = S.road,
+      N = S.net;
+    // One tube per utility, side by side and at different depths, exactly where the network layer has them.
+    const TUBES = [
+      { bit: 2, c: '#3f9fd0', w: 0.12, o: -0.2, y: 0, glow: 0.3 },
+      { bit: 1, c: '#ffcf4a', w: 0.055, o: 0, y: 0.12, glow: 0.8 },
+      { bit: 4, c: '#e2803c', w: 0.08, o: 0.2, y: 0.03, glow: 0.35 },
+    ];
     for (let i = 0; i < MAP * MAP; i++) {
-      if (!R[i]) continue;
+      if (!N[i]) continue;
       const x = cx(i),
         y = cy(i),
         Y = Math.max(this.v.yAt(x + 0.5, y + 0.5), SEA) - 0.55;
       k.at(x + 0.5, Y, y + 0.5, 0, i);
-      const on = (a: number, b: number) => inMap(x + a, y + b) && R[idx(x + a, y + b)] > 0,
-        ew = on(1, 0) || on(-1, 0),
-        nsv = on(0, 1) || on(0, -1);
-      if (ew)
-        k.box(0, 0, -0.12, 1, 0.12, 0.12, '#3f9fd0', { glow: 0.2 }).box(0, 0.02, 0.12, 1, 0.05, 0.05, '#ffcf4a', {
-          glow: 0.7,
-        });
-      if (nsv)
-        k.box(-0.12, 0, 0, 0.12, 0.12, 1, '#3f9fd0', { glow: 0.2 }).box(0.12, 0.02, 0, 0.05, 0.05, 1, '#ffcf4a', {
-          glow: 0.7,
-        });
-      if (ew && nsv) k.box(0, -0.06, 0, 0.36, 0.24, 0.36, '#8b979d');
-      if (R[i] === 2) k.box(0, -0.42, 0, ew ? 1 : 0.36, 0.26, ew ? 0.36 : 1, '#a59c8c');
+      for (const t of TUBES) {
+        if (!(N[i] & t.bit)) continue;
+        const on = (a: number, b: number) => inMap(x + a, y + b) && (N[idx(x + a, y + b)] & t.bit) > 0;
+        let n = 0;
+        for (const [a, b] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          if (!on(a, b)) continue;
+          n++;
+          // From its own lane at the centre of the cell to the edge.
+          const way = a + b,
+            len = 0.5 - way * t.o,
+            mid = (t.o + way * 0.5) / 2;
+          if (way > 0) {
+            // A step in the ground: a short riser joins both depths.
+            const dy = Math.max(this.v.yAt(x + a + 0.5, y + b + 0.5), SEA) - 0.55 - Y;
+            if (Math.abs(dy) > 0.03)
+              k.box(a ? 0.5 : t.o, t.y + Math.min(0, dy), b ? 0.5 : t.o, t.w, Math.abs(dy) + t.w, t.w, t.c, {
+                glow: t.glow,
+              });
+          }
+          k.box(a ? mid : t.o, t.y, b ? mid : t.o, a ? len : t.w, t.w, b ? len : t.w, t.c, { glow: t.glow });
+        }
+        // A stub joined to nothing shows in red: the first thing to look for when a district is in the dark.
+        if (n < 2) k.box(t.o, t.y - 0.02, t.o, t.w + 0.09, t.w + 0.09, t.w + 0.09, n ? t.c : '#e23c32', { glow: 0.8 });
+      }
+      if (R[i] >= 2) k.box(0, -0.42, 0, 0.9, 0.22, 0.9, '#a59c8c');
     }
     for (const b of S.buildings.values()) {
       const n = BUILDINGS[b.type].size,

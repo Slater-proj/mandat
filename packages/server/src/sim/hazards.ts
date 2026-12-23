@@ -1,5 +1,5 @@
 /** Disasters and those who fight them: fires in town and forest, floods, quakes, lightning, collapses, road accidents. */
-import { BUILDINGS, CELLS, cx, cy, idx, inMap, MAP, TICKS_PER_HOUR, WATER } from '@mandat/shared';
+import { BUILDINGS, CELLS, cx, cy, idx, inMap, MAP, NETS, TICKS_PER_HOUR, WATER } from '@mandat/shared';
 import { die } from './city.ts';
 import { pace } from './director.ts';
 import { alarm, douse, fight, firesHourly, ignite, igniteTree, putOut, wetSky } from './fire.ts';
@@ -293,6 +293,7 @@ export function storm(w: World) {
   const r = w.rng,
     list = [...w.buildings.values()].filter((b) => !b.dead);
   if (!list.length || !w.opts.quakes) return;
+  snap(w);
   const hit = r.pick(list),
     c = w.cities[hit.city];
   let n = 0;
@@ -319,6 +320,17 @@ export function storm(w: World) {
         y: hit.y,
       },
     );
+}
+/** Wind and falling branches bring overhead lines down; buried cables do not care. */
+function snap(w: World) {
+  const lines: number[] = [];
+  for (let i = 0; i < CELLS; i++) if (w.net[i] & NETS.power.bit && !w.road[i] && !w.at[i]) lines.push(i);
+  // The longer the network, the more likely a break.
+  if (!lines.length || !w.rng.chance(Math.min(0.6, lines.length / 160))) return;
+  const i = w.rng.pick(lines),
+    c = w.owner[i] ? w.cities[w.owner[i] - 1] : cityNear(w, cx(i), cy(i));
+  w.setNet(i, w.net[i] & ~NETS.power.bit);
+  w.say(c.id, 'weather', `La tempête a couché un pylône près de ${c.name} : ligne coupée`, { x: cx(i), y: cy(i) });
 }
 export function lightning(w: World) {
   if (w.weather.kind !== 'storm' || !w.rng.chance(0.12)) return;

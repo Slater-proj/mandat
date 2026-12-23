@@ -13,6 +13,7 @@ import { connect, deputyPlan, expand, govern, place } from './governor.ts';
 import { hazardsDaily, hazardsTick } from './hazards.ts';
 import { livesDaily, seedHermits } from './lives.ts';
 import { complete, decide } from './mind.ts';
+import { wavesDaily } from './moves.ts';
 import { weatherHourly } from './nature.ts';
 import { makeAgent } from './people.ts';
 import { install, newDeputy, personaOf, politicsDaily } from './politics.ts';
@@ -22,7 +23,7 @@ import { refreshLines, transportDaily } from './transport.ts';
 import { treatiesDaily } from './treaties.ts';
 import { warDaily, warTick } from './war.ts';
 import { derelictDaily, marketDaily } from './works.ts';
-import { type City, cityV2, cityV3, cityV4, World } from './world.ts';
+import { type City, cityV2, cityV3, cityV4, cityV5, World } from './world.ts';
 
 const NAMES = [
   'Valmont',
@@ -126,6 +127,7 @@ export function createWorld(seed: number): World {
       ...cityV2(w.sites.length, i),
       ...cityV3(),
       ...cityV4(),
+      ...cityV5(),
     };
     {
       const q = c.persona;
@@ -223,6 +225,7 @@ function daily(w: World, o: EngineOpts) {
   transportDaily(w);
   directorDaily(w);
   contractsDaily(w);
+  wavesDaily(w);
   warDaily(w);
   exileDaily(w);
   for (const c of w.cities) {

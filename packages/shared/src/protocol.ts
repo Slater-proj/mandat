@@ -1,11 +1,13 @@
 /** Client/server network contract. Every incoming command is validated by these schemas. */
 import { z } from 'zod';
 import type { BType, Goal, Plu, ServiceKey, Stance, UnitKind, Weather } from './catalog.ts';
-import { MAP } from './constants.ts';
+import { MAP, MAX_H } from './constants.ts';
+import { BRUSH_KEYS, MAX_BRUSH, NET_KEYS, RAZE_KEYS } from './edit.ts';
+import type { MoveReason } from './lives.ts';
 import type { Stock } from './resources.ts';
 import { DEAL_KINDS, FURNITURE, type HouseDTO, type PlayMode, POWERS, type TreatyDTO } from './society.ts';
 import type { Air, LineDTO } from './transport.ts';
-import type { Animal, Options } from './wild.ts';
+import type { Animal, Death, Options } from './wild.ts';
 
 const c = z
   .number()
@@ -15,7 +17,15 @@ const c = z
 const rect = { x0: c, y0: c, x1: c, y1: c };
 const pct = z.number().min(0).max(30);
 export const Command = z.discriminatedUnion('k', [
-  z.object({ k: z.literal('road'), level: z.union([z.literal(1), z.literal(2), z.literal(3)]), ...rect }),
+  z.object({
+    k: z.literal('road'),
+    level: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    /** Replaces existing roads by this one, wider or narrower, without laying anything new. */
+    swap: z.boolean().optional(),
+    ...rect,
+  }),
+  /** Lays or removes a single utility: a cable, a water main, a gas pipe. */
+  z.object({ k: z.literal('net'), net: z.enum(NET_KEYS as [string, ...string[]]), on: z.boolean(), ...rect }),
   z.object({ k: z.literal('rail'), ...rect }),
   z.object({ k: z.literal('zone'), zone: z.number().int().min(0).max(3), ...rect }),
   z.object({
@@ -48,8 +58,21 @@ export const Command = z.discriminatedUnion('k', [
   }),
   z.object({ k: z.literal('treaty'), id: z.number().int(), yes: z.boolean() }),
   z.object({ k: z.literal('role'), id: z.string().max(14) }),
-  z.object({ k: z.literal('bulldoze'), ...rect }),
-  z.object({ k: z.literal('terraform'), mode: z.enum(['up', 'down', 'flat']), ...rect }),
+  z.object({ k: z.literal('bulldoze'), only: z.enum(RAZE_KEYS as [string, ...string[]]).optional(), ...rect }),
+  z.object({
+    k: z.literal('brush'),
+    mode: z.enum(BRUSH_KEYS as [string, ...string[]]),
+    x: c,
+    y: c,
+    size: z.number().int().min(1).max(MAX_BRUSH),
+    force: z.number().int().min(1).max(3),
+    /** Target height of the level brush. */
+    to: z.number().int().min(0).max(MAX_H).optional(),
+    /** Same number for a whole stroke: undone in one go. */
+    stroke: z.number().int().min(0).max(1e9).optional(),
+  }),
+  z.object({ k: z.literal('undo') }),
+  z.object({ k: z.literal('redo') }),
   z.object({ k: z.literal('tree'), ...rect }),
   z.object({ k: z.literal('annex'), ...rect }),
   z.object({ k: z.literal('wall'), ...rect }),
@@ -153,6 +176,8 @@ export const ClientMsg = z.discriminatedUnion('t', [
   z.object({ t: z.literal('building'), id: z.number().int() }),
   z.object({ t: z.literal('people'), city: z.number().int(), q: z.string().max(40) }),
   z.object({ t: z.literal('layer'), id: z.string().max(12) }),
+  z.object({ t: z.literal('eco') }),
+  z.object({ t: z.literal('demo'), city: z.number().int() }),
   z.object({ t: z.literal('lapse'), city: z.number().int().min(0).max(15), on: z.boolean() }),
   z.object({ t: z.literal('chat'), id: z.number().int(), text: z.string().trim().min(1).max(240) }),
 ]);
@@ -201,9 +226,50 @@ export type FxDTO =
   | { k: 'shot'; x: number; y: number; X: number; Y: number; u: UnitKind | 'sam' };
 /** Emergency vehicles on the move. */
 export type CrewKind = 'truck' | 'plane' | 'ambulance' | 'plow';
-/** Everything alive or urgent outside buildings. Herds: id, species, x, y, size. Crews: id, kind, x, y, busy. */
+/** A wild species as naturalists count it. */
+export interface SpeciesDTO {
+  k: Animal;
+  /** Here now, beyond the map, young, and what the land could feed. */
+  n: number;
+  away: number;
+  young: number;
+  room: number;
+  curve: number[];
+  born: number;
+  came: number;
+  left: number;
+  dead: Partial<Record<Death, number>>;
+  /** Drift of each gene since the world began, -1 to 1. */
+  genes: number[];
+  rare: boolean;
+  sick: boolean;
+  asleep: boolean;
+}
+export interface EcoDTO {
+  days: number[];
+  /** Births and deaths cover the last full year once there is one. */
+  full: boolean;
+  list: SpeciesDTO[];
+}
+/** Ages of a city, ten years per step, and a year of comings and goings. */
+export interface DemoDTO {
+  city: number;
+  women: number[];
+  men: number[];
+  expecting: number;
+  born: number;
+  died: number;
+  /** Average age at death, 0 when nobody died. */
+  span: number;
+  in: Partial<Record<MoveReason, number>>;
+  out: Partial<Record<MoveReason, number>>;
+  full: boolean;
+  /** Distant event sending families here, or ''. */
+  wave: string;
+}
+/** Everything alive or urgent outside buildings. Herds: id, species, x, y, size, young, state (1 asleep, 2 flying). Crews: id, kind, x, y, busy. */
 export interface WildDTO {
-  herds: { i: number; k: Animal; x: number; y: number; n: number }[];
+  herds: { i: number; k: Animal; x: number; y: number; n: number; c: number; s: 0 | 1 | 2 }[];
   crews: { i: number; k: CrewKind; x: number; y: number; b: 0 | 1 }[];
   /** Cells blocked by a crashed car. */
   wrecks: number[];
@@ -593,6 +659,7 @@ export type ServerMsg =
         flora: string;
         burn: string;
         rail: string;
+        net: string;
       };
       wild: WildDTO;
       options: Options;
@@ -635,6 +702,8 @@ export type ServerMsg =
   | { t: 'building'; b: BuildingInfoDTO | null }
   | { t: 'people'; list: PersonLine[]; total: number }
   | { t: 'layer'; id: string; data: string }
+  | { t: 'eco'; e: EcoDTO }
+  | { t: 'demo'; d: DemoDTO }
   | { t: 'say'; text: string }
   | { t: 'error'; msg: string };
 export interface WeatherDTO {

@@ -46,7 +46,7 @@ describe('vies', () => {
     const { w } = withPlayer(42);
     w.herds = [];
     seedFauna(w);
-    const n = w.herds.reduce((t, h) => t + h.n, 0);
+    const n = w.herds.reduce((t, h) => t + h.m.length, 0);
     expect(new Set(w.herds.map((h) => h.k)).size).toBeGreaterThan(3);
     const from = w.herds.map((h) => `${h.x},${h.y}`).join();
     for (let i = 0; i < 90; i++) {
@@ -57,7 +57,7 @@ describe('vies', () => {
     for (const h of w.herds) expect(w.isWater(Math.round(h.y) * 160 + Math.round(h.x))).toBe(false);
     const h = w.herds.find((q) => q.k === 'deer' || q.k === 'boar') ?? addHerd(w, 'deer', 50, 50);
     expect(shoot(w, h.x, h.y)).toBeTruthy();
-    expect(w.herds.reduce((t, q) => t + q.n, 0)).toBeLessThan(n + 1);
+    expect(w.herds.reduce((t, q) => t + q.m.length, 0)).toBeLessThan(n + 1);
   });
   it('un ancien maire peut soigner, chasser les voleurs ou en devenir un', () => {
     const { w, p } = withPlayer(42);

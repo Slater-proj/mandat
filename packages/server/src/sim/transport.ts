@@ -4,11 +4,13 @@
  * from the same clock: nothing to send while they move.
  */
 import {
+  altitude,
   CELLS,
   cx,
   cy,
   idx,
   inMap,
+  LEVELS,
   LINE_KINDS,
   type LineDTO,
   type LineKind,
@@ -117,7 +119,7 @@ function connectAll(list: Building[], size: number, dirs: [number, number][], ok
 }
 /** Rebuilds every line when something was built, closed or demolished. */
 export function refreshLines(w: World) {
-  const key = `${w.roads.version}/${w.railVersion}/${w.bVersion}`;
+  const key = `${w.roads.version}/${w.railVersion}/${w.landVersion}/${w.bVersion}`;
   if (key !== w.linesKey) {
     w.linesKey = key;
     const old = new Map(w.lines.map((l) => [l.id, l])),
@@ -158,8 +160,14 @@ export function refreshLines(w: World) {
 }
 /** Clear distance between two trains running the same way, in cells. */
 export const HEADWAY = 7;
-/** Do two trains of a common timetable ever get too close on the same track? Opposite ways have a track each. */
+/** Planes this far apart in height have nothing to do with each other. */
+export const SEPARATION = 1.2;
+/**
+ * How often two lines of a common timetable get too close. Trains only meet trains on the same track, opposite ways
+ * having one each; planes only meet planes at the same height. A plane above a train is just a nice view.
+ */
 export function clash(a: LineDTO, b: LineDTO): number {
+  if ((a.k === 'flight') !== (b.k === 'flight')) return 0;
   let n = 0;
   for (let t = 0; t < a.per!; t++) {
     const u = vehicleAt(a, 0, t),
@@ -168,9 +176,8 @@ export function clash(a: LineDTO, b: LineDTO): number {
     const p = pointAt(a.p, u.d),
       q = pointAt(b.p, v.d);
     if (Math.hypot(p.x - q.x, p.y - q.y) > HEADWAY) continue;
-    // One aircraft at a time around a runway, whatever its direction.
     if (a.k === 'flight') {
-      n++;
+      if (Math.abs(altitude(a, u.d, u.back) - altitude(b, v.d, v.back)) < SEPARATION) n++;
       continue;
     }
     const way = (u.back ? -1 : 1) * (v.back ? -1 : 1) * (p.dx * q.dx + p.dy * q.dy);
@@ -187,15 +194,21 @@ function timetable(l: LineDTO[]) {
     a.per = per;
     let best = 1e9,
       at = 0;
-    for (let ph = 0; ph < per && best; ph += 6) {
-      a.ph = ph;
-      const n = done.reduce((s, b) => s + clash(a, b), 0);
-      if (n < best) {
-        best = n;
-        at = ph;
+    let level = 0;
+    // When every departure is taken, a plane may still fly above the others.
+    for (let fl = 0; fl < (a.k === 'flight' ? LEVELS : 1) && best; fl++)
+      for (let ph = 0; ph < per && best; ph += 6) {
+        a.ph = ph;
+        if (a.k === 'flight') a.fl = fl;
+        const n = done.reduce((s, b) => s + clash(a, b), 0);
+        if (n < best) {
+          best = n;
+          at = ph;
+          level = fl;
+        }
       }
-    }
     a.ph = at;
+    if (a.k === 'flight') a.fl = level;
     // No room left at all: this line waits for a better network rather than causing a collision.
     if (best) a.full = true;
     else done.push(a);

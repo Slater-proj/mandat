@@ -1,4 +1,4 @@
-import { CELLS, cx, idx, MAP, pointAt, roundTrip, vehicleAt } from '@mandat/shared';
+import { altitude, CELLS, cx, idx, type LineDTO, MAP, pointAt, roundTrip, vehicleAt } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { apply } from '../src/sim/commands.ts';
 import { motorway, railway } from '../src/sim/governor.ts';
@@ -95,6 +95,19 @@ describe('les trains', () => {
       last = d;
       speed = v;
     }
+  });
+  it('deux avions qui se croisent ont chacun leur altitude, et un train ne gêne personne en l’air', () => {
+    const l = (id: string, k: 'flight' | 'train', p: number[], fl = 0): LineDTO =>
+      ({ id, k, a: 0, b: 1, p, len: 90, per: 400, ph: 0, fl, on: true, why: '', load: 0, cash: 0 }) as LineDTO;
+    const we = [idx(20, 60), idx(110, 60)],
+      ns = [idx(65, 15), idx(65, 105)];
+    // Both reach the crossing at the very same time.
+    expect(clash(l('a', 'flight', we), l('b', 'flight', ns))).toBeGreaterThan(0);
+    expect(clash(l('a', 'flight', we), l('b', 'flight', ns, 1))).toBe(0);
+    expect(clash(l('a', 'flight', we), l('b', 'train', ns))).toBe(0);
+    // Outward and return flights never share a level.
+    expect(altitude(l('a', 'flight', we), 45, true) - altitude(l('a', 'flight', we), 45, false)).toBeGreaterThan(1);
+    expect(altitude(l('a', 'flight', we), 0, false)).toBe(0);
   });
   it('un point de la ligne suit les virages', () => {
     const p = [idx(10, 10), idx(20, 10), idx(20, 15)];

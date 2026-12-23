@@ -81,11 +81,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t mandat .
-      - name: The container answers, stops cleanly and saves
+      - name: The container answers on a small machine without a graphics card, stops cleanly and saves
         run: |
-          docker run -d --name essai -p 8080:8080 mandat
+          docker run -d --name essai --memory 1g --memory-swap 1g --cpus 1 -p 8080:8080 mandat
           for i in $(seq 30); do curl -fs localhost:8080/healthz && break || sleep 1; done
           docker exec essai mandat status
+          docker exec essai mandat skip 48
+          docker stats --no-stream essai
           docker stop -t 20 essai
           docker logs essai | grep sauvegardé
   windows:

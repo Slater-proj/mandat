@@ -35,9 +35,9 @@ describe('commandes', () => {
       y = c.y + 7,
       i = idx(x, y);
     w.height[i] = WATER;
-    apply(w, c, { k: 'terraform', mode: 'down', x0: x, y0: y, x1: x, y1: y }, p);
+    apply(w, c, { k: 'brush', mode: 'lower', x, y, size: 1, force: 1 }, p);
     expect(w.isWater(i)).toBe(true);
-    apply(w, c, { k: 'terraform', mode: 'up', x0: x, y0: y, x1: x, y1: y }, p);
+    apply(w, c, { k: 'brush', mode: 'raise', x, y, size: 1, force: 1 }, p);
     expect(w.isWater(i)).toBe(false);
   });
   it('n’achète que des terres contiguës, et pas à une ville hostile', () => {
