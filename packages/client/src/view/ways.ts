@@ -166,15 +166,49 @@ export class Ways {
       if (i >= CELLS || !paved[i] || S.h[i] < WATER || S.road[i] === 3) continue;
       const x = cx(i),
         z = cy(i),
-        c = PAVE[S.road[i] > 1 ? 1 : 0];
+        c = PAVE[S.road[i] > 1 ? 1 : 0],
+        out = this.elbow(i);
       for (let a = 0; a < 2; a++)
         for (let b = 0; b < 2; b++) {
+          if (out && a === (out[0] + 1) / 2 && b === (out[1] + 1) / 2) {
+            // Outside of a bend: the kerb turns with the street, grass takes the corner.
+            const e = (k: number, r: number) =>
+              this.at(
+                x + 0.5 + out[0] * r * Math.cos((k * Math.PI) / 12),
+                z + 0.5 + out[1] * r * Math.sin((k * Math.PI) / 12),
+                -0.012,
+              );
+            for (let k = 0; k < 6; k++) {
+              const l = [e(k, 0), e(k, 0.4999), e(k + 1, 0.4999), e(k + 1, 0)];
+              if (out[0] * out[1] > 0) l.reverse();
+              m.quad(l[0], l[1], l[2], l[3], c);
+            }
+            continue;
+          }
           const [u, v] = [x + a / 2, z + b / 2],
             q = (s: number, t: number) =>
               this.at(u + s * 0.5 * (s ? 0.9998 : 0), v + t * 0.5 * (t ? 0.9998 : 0), -0.012);
           m.quad(q(0, 0), q(0, 1), q(1, 1), q(1, 0), c);
         }
     }
+  }
+  /** Outer side of a street that turns here with nothing built around the corner. */
+  private elbow(i: number): [number, number] | null {
+    const x = cx(i),
+      z = cy(i),
+      road = (a: number, b: number) => inMap(x + a, z + b) && S.road[idx(x + a, z + b)] > 0,
+      h = [road(-1, 0), road(1, 0)],
+      v = [road(0, -1), road(0, 1)];
+    if (h[0] === h[1] || v[0] === v[1]) return null;
+    const a = h[0] ? 1 : -1,
+      b = v[0] ? 1 : -1;
+    for (const [p, q] of [
+      [a, 0],
+      [0, b],
+      [a, b],
+    ])
+      if (inMap(x + p, z + q) && S.at[idx(x + p, z + q)]) return null;
+    return [a, b];
   }
   /** Cross-sections of a stretch, closer together where it bends. */
   private cuts(p: number[], from: number, to: number, half: (n: number) => number, rail = false): Cut[] {

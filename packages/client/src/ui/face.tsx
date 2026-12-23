@@ -1,4 +1,5 @@
 /** Portraits: every inhabitant has a face, drawn from their number. Same person, same face, on every screen. */
+import type { Feeling } from '@mandat/shared';
 import type { ComponentChildren } from 'preact';
 
 const SKIN = ['#f8dcc6', '#f3cbab', '#e8b792', '#d9a176', '#c58a5e', '#a86f48', '#85543a', '#653d29'],
@@ -137,11 +138,38 @@ const BEARD = [
   'M28 46c-1 22 8 40 22 42 14-2 23-20 22-42-3 7-6 10-10 10-3-3-8-3-12-3s-9 0-12 3c-4 0-7-3-10-10ZM43 61.5q7 5 14 0-7-2.5-14 0Z',
 ];
 
+/** How each emotion pulls a face. `inner`: inner end of the brows, up when positive. `open`: opening of the eyes. */
+const LOOKS: Record<
+  Feeling,
+  {
+    mouth: number;
+    inner: number;
+    lift: number;
+    open: number;
+    blush: number;
+    shape?: 'o' | 'teeth';
+    mark?: 'tear' | 'sweat' | 'frown' | 'rings' | 'green';
+  }
+> = {
+  calm: { mouth: 0.8, inner: 0, lift: 0, open: 1, blush: 0 },
+  joy: { mouth: 6.8, inner: 0.4, lift: 1.4, open: 0.94, blush: 0.22 },
+  proud: { mouth: 3.4, inner: -0.6, lift: 1.5, open: 0.84, blush: 0.06 },
+  love: { mouth: 5, inner: 1, lift: 1.2, open: 1.06, blush: 0.42 },
+  sad: { mouth: -5, inner: 3.2, lift: -0.2, open: 0.76, blush: 0, mark: 'tear' },
+  rage: { mouth: -4, inner: -3.6, lift: -1.4, open: 0.92, blush: 0.36, shape: 'teeth', mark: 'frown' },
+  fear: { mouth: -2, inner: 2.8, lift: 2.4, open: 1.34, blush: 0, shape: 'o', mark: 'sweat' },
+  worry: { mouth: -2.6, inner: 2.4, lift: 0.7, open: 1.04, blush: 0, mark: 'sweat' },
+  tired: { mouth: -1.2, inner: 0.9, lift: -0.4, open: 0.52, blush: 0, mark: 'rings' },
+  sick: { mouth: -3.2, inner: 1.6, lift: 0, open: 0.66, blush: 0, mark: 'green' },
+  bored: { mouth: -0.8, inner: 0, lift: -0.8, open: 0.64, blush: 0 },
+};
+
 export function Face({
   id,
   sex,
   age = 40,
   mood = 60,
+  feel,
   size = 84,
   name,
 }: {
@@ -149,6 +177,8 @@ export function Face({
   sex: number;
   age?: number;
   mood?: number;
+  /** Emotion shown. Without it, the mood alone draws the mouth. */
+  feel?: Feeling;
   size?: number;
   name?: string;
 }) {
@@ -187,7 +217,8 @@ export function Face({
     shade = mix(skin, '#5a2b1c', 0.24),
     light = mix(skin, '#ffffff', 0.28),
     // The corners of the mouth, the brows and the lids follow the mood.
-    m = (Math.max(0, Math.min(100, mood)) - 48) * 0.13,
+    look = LOOKS[feel ?? 'calm'],
+    m = feel && feel !== 'calm' ? look.mouth : (Math.max(0, Math.min(100, mood)) - 48) * 0.13,
     ey = 45,
     my = chin - 11,
     ny = 45 + (my - 45) * 0.56,
@@ -198,7 +229,7 @@ export function Face({
     g = `g${id}-${size}`,
     eye = (s: number) => {
       const x = 50 + s * apart,
-        open = 2.9 * big * (age > 68 ? 0.85 : 1);
+        open = 2.9 * big * (age > 68 ? 0.85 : 1) * look.open;
       return (
         <g transform={`rotate(${s * tilt} ${x} ${ey})`}>
           <path
@@ -215,6 +246,13 @@ export function Face({
             fill="none"
             stroke-linecap="round"
           />
+          {/* Lowered lids of the tired and the sad: a fold of skin over the eye. */}
+          {look.open < 0.8 && (
+            <path
+              d={`M${x - 4.8 * big} ${ey - 0.6}Q${x} ${ey - 5.6 * big} ${x + 4.8 * big} ${ey - 0.6}Q${x} ${ey - open * 1.5} ${x - 4.8 * big} ${ey - 0.6}Z`}
+              fill={mix(skin, shade, 0.45)}
+            />
+          )}
           {age > 45 && (
             <path
               d={`M${x - 3.6} ${ey + 4.4}q3.6 1.8 7 0`}
@@ -225,7 +263,7 @@ export function Face({
             />
           )}
           <path
-            d={`M${x - s * 5.2} ${ey - 6.2 + m * 0.18 - (m < -2 ? s * s : 0)}Q${x + s} ${ey - 9 - m * 0.12} ${x + s * 5.6} ${ey - 6}`}
+            d={`M${x - s * 5.2} ${ey - 6.2 - look.inner - look.lift}Q${x + s} ${ey - 9 - look.lift - look.inner * 0.3} ${x + s * 5.6} ${ey - 6 - look.lift * 0.6 + look.inner * 0.35}`}
             stroke={mix(hair, '#1a1412', 0.25)}
             stroke-width={brow}
             fill="none"
@@ -309,7 +347,7 @@ export function Face({
           </>
         )}
         <path d={head.d(W, chin)} fill={`url(#${g})`} />
-        <g fill={mix(skin, '#d4503e', 0.4)} opacity={sex || child ? 0.34 : 0.18}>
+        <g fill={mix(skin, '#d4503e', 0.4)} opacity={(sex || child ? 0.34 : 0.18) + look.blush}>
           <ellipse cx={50 - W * 0.6} cy={ny + 2} rx="4.6" ry="3" />
           <ellipse cx={50 + W * 0.6} cy={ny + 2} rx="4.6" ry="3" />
         </g>
@@ -360,7 +398,19 @@ export function Face({
         />
         <ellipse cx="50.6" cy={ny - 1.5} rx="1.1" ry="2" fill={light} opacity="0.7" />
         {/* Mouth: open smile when life is good. */}
-        {m > 4.2 ? (
+        {look.shape === 'o' ? (
+          <ellipse cx="50" cy={my + 0.4} rx="3.4" ry="4.4" fill="#5a1a1a" stroke={lip} stroke-width={full} />
+        ) : look.shape === 'teeth' ? (
+          <>
+            <path
+              d={`M42.5 ${my + 2.4}q7.5 -6.4 15 0q-1 2.6 -7.5 2.2t-7.5 -2.2Z`}
+              fill="#fff"
+              stroke={lip}
+              stroke-width={full}
+            />
+            <path d={`M46.6 ${my - 0.2}v4M50 ${my - 0.8}v5M53.4 ${my - 0.2}v4`} stroke="#b9a9a0" stroke-width="0.6" />
+          </>
+        ) : m > 4.2 ? (
           <>
             <path d={`M42.5 ${my - 1.6}q7.5 ${m * 1.5} 15 0q-7.5 1.6-15 0Z`} fill="#6d1f1f" />
             <path d={`M43.6 ${my - 1.2}q6.4 ${m * 0.62} 12.8 0q-6.4 1.3-12.8 0Z`} fill="#fff" />
@@ -387,6 +437,35 @@ export function Face({
             />
           </>
         )}
+        {look.mark === 'tear' && (
+          <path
+            d={`M${50 - apart - 1} ${ey + 5}q-2.6 5 0 6.4 2.6-1.4 0-6.4Z`}
+            fill="#8fd0f5"
+            stroke="#fff"
+            stroke-width="0.5"
+          />
+        )}
+        {look.mark === 'sweat' && (
+          <path d={`M${50 + W - 4} 31q-3 5.4 0 7 3-1.6 0-7Z`} fill="#9fd6f2" stroke="#fff" stroke-width="0.5" />
+        )}
+        {look.mark === 'frown' && (
+          <path
+            d={`M48.4 ${ey - 9}l.8 4M51.6 ${ey - 9}l-.8 4`}
+            stroke={shade}
+            stroke-width="1.1"
+            stroke-linecap="round"
+          />
+        )}
+        {look.mark === 'rings' && (
+          <path
+            d={`M${50 - apart - 4} ${ey + 4}q4 3.4 8 0M${50 + apart - 4} ${ey + 4}q4 3.4 8 0`}
+            stroke="#6b4a66"
+            stroke-width="1.5"
+            fill="none"
+            opacity="0.45"
+          />
+        )}
+        {look.mark === 'green' && <path d={head.d(W, chin)} fill="#7fae5a" opacity="0.22" />}
         {veil ? (
           <path
             d={`M22 62C18 24 32 13 50 13s32 11 28 49c-2 16-14 24-28 24S24 78 22 62ZM${50 - W + 1} 44c0 17 9 ${chin - 44} ${W - 1} ${chin - 43}s${W - 1}-${chin - 60} ${W - 1}-${chin - 43}C${50 + W - 1} 28 60 22 50 22S${50 - W + 1} 28 ${50 - W + 1} 44Z`}

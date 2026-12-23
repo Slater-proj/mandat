@@ -54,7 +54,9 @@ export function appeal(w: World, a: Agent, b: Building): number {
   return (
     w.value[w.cellOf(b)] * (0.35 + k * 0.22) +
     b.q * (k - 1) * 7 -
-    b.ask * (2.1 - k * 0.42) -
+    b.ask * (2.1 - k * 0.42) +
+    // People look for neighbours like themselves, the well-off most of all.
+    (w.standing[w.cellOf(b)] ? -Math.abs(w.standing[w.cellOf(b)] - k) * (3 + k * 1.6) : 0) -
     (k > 2 ? (b.lv - 1) * 9 : 0)
   );
 }
@@ -170,6 +172,7 @@ export function gradeFor(w: World, c: City, i: number, owner?: Agent): number {
   if (owner) return clamp(classOf(w, owner) - 1, 1, 3);
   if (c.policies.includes('socialHousing') && w.rng.chance(0.4)) return 0;
   const v = w.value[i] * (0.8 + c.realty.index * 0.2);
+  if (v < 34 && w.standing[i] < 1.2 && w.rng.chance(0.4)) return 0;
   return v > 68 ? 3 : v > 50 ? 2 : 1;
 }
 /** Someone well-off enough to have their own house built, if any. */

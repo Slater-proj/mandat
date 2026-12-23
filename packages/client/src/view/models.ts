@@ -5,8 +5,10 @@ import { aircraft } from './aircraft.ts';
 import { beast } from './beasts.ts';
 import { boat } from './boats.ts';
 import { estate, hasPlan } from './estates.ts';
+import { hall } from './halls.ts';
 import { moving, place, site } from './places.ts';
 import { troop } from './troops.ts';
+import { annex, pod, reskin } from './upgrades.ts';
 import { motion, wonder } from './wonders.ts';
 import { network, rolling } from './works.ts';
 
@@ -249,59 +251,31 @@ const LAWN = '#8dbb62',
   PAVE = '#cfcdc4';
 const base = (k: Kit, w: number, c: C) => k.box(0, -1.2, 0, w, 1.22, w, c);
 
-export function model(type: string, lv: number, v: number, n = BUILDINGS[type as BType]?.size ?? 1): T.BufferGeometry {
-  const k = new Kit(v + lv * 11 + type.length * 3);
+/** A building, with the wings and the generation of equipment it was given. */
+export function model(
+  type: string,
+  lv: number,
+  v: number,
+  n = BUILDINGS[type as BType]?.size ?? 1,
+  ext = 0,
+  gen = 0,
+): T.BufferGeometry {
+  const k = shape(type, lv, v, n);
+  if (type !== 'site') {
+    reskin(k, 0, 0, gen, type.length);
+    annex(k, ext, gen, n);
+  }
+  return k.build();
+}
+function shape(type: string, lv: number, v: number, n: number): Kit {
+  const k = new Kit((type === 'hall' ? 0 : v) + lv * 11 + type.length * 3);
   // Plots drawn at full scale since 0.8. Older, smaller ones keep the building they were given.
-  if (n >= (BUILDINGS[type as BType]?.size ?? 1) && estate(k, type, n, v)) return k.build();
+  if (n >= (BUILDINGS[type as BType]?.size ?? 1) && estate(k, type, n, v)) return k;
   switch (type) {
-    case 'hall': {
-      base(k, 1.96, '#d9d4c6');
-      k.box(0, 0.02, -0.2, 1.5, 0.12, 1.0, '#e4ddcc')
-        .box(0, 0.14, -0.25, 1.36, 0.66, 0.8, '#f4ecd8')
-        .windows(0, 0.16, -0.25, 1.36, 0.8, 2, 0.32, 9, 4, '#48607a', 0.5)
-        .hip(0, 0.8, -0.25, 1.42, 0.24, 0.86, '#5d7180', 0.8);
-      k.box(0, 0.14, 0.16, 0.56, 0.7, 0.14, '#fbf5e6').gable(0, 0.84, 0.16, 0.62, 0.18, 0.2, '#fbf5e6');
-      for (let i = 0; i < 4; i++) k.cyl(-0.21 + i * 0.14, 0.14, 0.27, 0.025, 0.022, 0.6, '#ffffff', 8);
-      k.box(0, 0.8, -0.25, 0.26, 0.55, 0.26, '#f4ecd8')
-        .cyl(0, 1.16, -0.115, 0.085, 0.085, 0.001, '#fff')
-        .hip(0, 1.35, -0.25, 0.32, 0.34, 0.32, '#5d7180', 0.08)
-        .box(0, 1.1, -0.115, 0.14, 0.14, 0.012, '#fffbe8', 1);
-      k.cyl(0, 1.66, -0.25, 0.01, 0.008, 0.36, '#eee', 5)
-        .box(0.05, 1.88, -0.25, 0.06, 0.12, 0.01, '#2747a0')
-        .box(0.11, 1.88, -0.25, 0.06, 0.12, 0.01, '#ffffff')
-        .box(0.17, 1.88, -0.25, 0.06, 0.12, 0.01, '#d8362f');
-      for (let i = 0; i < 3; i++) k.box(0, 0.02 + i * 0.04, 0.42 - i * 0.05, 0.7, 0.04, 0.1, '#e4ddcc');
-      for (const x of [-0.75, -0.45, 0.45, 0.75]) k.tree(x, 0.72, 1.5, '#5f9f4f');
-      if (v === 2) {
-        // A hard regime: tall banners, loudspeakers, sentry boxes.
-        for (const x of [-0.56, -0.38, 0.38, 0.56])
-          k.box(x, 0.2, 0.162, 0.12, 0.56, 0.008, '#2f4a3a')
-            .box(x, 0.22, 0.168, 0.022, 0.52, 0.004, '#d9a53a')
-            .box(x, 0.7, 0.168, 0.12, 0.02, 0.004, '#d9a53a');
-        for (const x of [-0.92, 0.92])
-          k.cyl(x, 0.02, 0.9, 0.012, 0.01, 0.62, '#4a5156', 5)
-            .box(x, 0.6, 0.9, 0.09, 0.05, 0.05, '#59636a')
-            .box(x * 0.84, 0.02, 0.88, 0.11, 0.22, 0.11, '#39424a')
-            .hip(x * 0.84, 0.24, 0.88, 0.14, 0.06, 0.14, '#2f4a3a', 0.2);
-      } else if (v === 1)
-        // An open city: garlands across the square, a speakers' corner and its public.
-        for (let i = 0; i < 14; i++) {
-          const t = i / 13,
-            y = 0.62 - Math.sin(t * Math.PI) * 0.16;
-          k.box(
-            -0.86 + t * 1.72,
-            y,
-            0.6,
-            0.04,
-            0.05,
-            0.004,
-            ['#d8433b', '#f2c84b', '#2f7d57', '#1f6f8b', '#c96f8c'][i % 5],
-          );
-          if (i === 0 || i === 13) k.cyl(-0.86 + t * 1.72, 0.02, 0.6, 0.012, 0.01, 0.64, '#c9a878', 5);
-        }
-      k.cyl(0, 0.02, 0.76, 0.16, 0.16, 0.05, '#cfc7b4', 14).cyl(0, 0.05, 0.76, 0.13, 0.13, 0.025, '#5cb7d6', 14);
+    case 'hall':
+      // Low bits: what the mayor chose. High bits: the regime (see halls.ts).
+      hall(k, v & 4095, v >> 12);
       break;
-    }
     case 'coal': {
       base(k, 1.96, '#a9a498');
       k.box(-0.45, 0.02, 0.2, 0.8, 0.6, 1.1, '#8d99a0')
@@ -843,10 +817,9 @@ export function model(type: string, lv: number, v: number, n = BUILDINGS[type as
       // Unknown types show in pink: easier to notice than an empty plot.
       if (!place(k, type) && !network(k, type) && !wonder(k, type)) base(k, 0.9, '#ff00ff');
   }
-  const g = k.build();
   // The great greenhouse grew with its plot.
-  if (type === 'glasshouse' && n > 2) g.scale(n / 2, 1.3, n / 2);
-  return g;
+  if (type === 'glasshouse' && n > 2) for (let i = 0; i < k.p.length; i++) k.p[i] *= i % 3 === 1 ? 1.3 : n / 2;
+  return k;
 }
 /** Different drawings of the same building. Only those in use are ever built. */
 export const variants = (t: string) => (t === 'farm' ? 12 : hasPlan(t) ? 6 : t === 'park' ? 2 : 1);
@@ -870,6 +843,7 @@ const wheels = (k: Kit, w: number, z: number[], r: number) => {
     }
   return k;
 };
+export const capsule = () => pod(wheels(new Kit(), 0.052, [-0.08, 0.08], 0.02)).build();
 export function car() {
   const k = wheels(new Kit(), 0.056, [-0.078, 0.082], 0.024);
   k.box(0, 0.02, 0, 0.128, 0.036, 0.27, '#ffffff').box(0, 0.018, 0, 0.132, 0.012, 0.276, '#2b2f35');

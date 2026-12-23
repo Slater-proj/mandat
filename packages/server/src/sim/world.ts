@@ -47,9 +47,11 @@ import {
   cy,
   defaultOptions,
   type EraId,
+  EXT,
   emptyStock,
   type FallenDTO,
   type FeatId,
+  genOf,
   HIGHWAY,
   type HistoryDTO,
   idx,
@@ -68,6 +70,7 @@ import {
   type Part,
   type PlaceDTO,
   POWERS_FAR,
+  packHall,
   type QuarterDTO,
   type QuestDTO,
   type RouteDTO,
@@ -132,7 +135,8 @@ export type Act =
   | 'wander'
   | 'deal'
   | 'heist'
-  | 'rehab';
+  | 'rehab'
+  | 'beach';
 export interface Memory {
   d: number;
   t: string;
@@ -246,9 +250,22 @@ export interface Building {
   q: number;
   ask: number;
   keep: number;
+  /** Wings added, generation of its equipment, wear from 0 to 100, and chosen appearance (see evolve.ts). */
+  ext: number;
+  gen: number;
+  wear: number;
+  look: number;
   /** Private company running the plant: its treasury, and what it owes the city each day. */
   firm: { cash: number; due: number } | null;
 }
+/** Every town starts with a hall unlike its neighbours'. Mayors change it as they like. */
+export const hallOf = (city: number) =>
+  packHall({
+    shape: [0, 1, 3, 5][city % 4],
+    wall: [0, 1, 5, 2][city % 4],
+    roof: [0, 1, 2, 4][city % 4],
+    yard: city % 6,
+  });
 /** A group of wild animals of one species. */
 export interface Herd {
   id: number;
@@ -733,6 +750,10 @@ export class World {
   danger = new Float32Array(CELLS);
   /** Recomputed every day, not saved. */
   noise = new Float32Array(CELLS);
+  /** Average class of the residents around each cell, 0 where nobody lives (see districts.ts). */
+  standing = new Float32Array(CELLS);
+  /** Bad neighbours felt in each cell (see nuisance.ts). */
+  nuisance = new Float32Array(CELLS);
   cover: Record<ServiceKey, Uint8Array>;
   agents = new Map<number, Agent>();
   buildings = new Map<number, Building>();
@@ -1062,6 +1083,8 @@ export class World {
       if (def.cat !== 'zone') this.zone[i] = 0;
       this.touch(i);
     }
+    b.gen = this.cities[city] ? genOf(this.cities[city].tech.done) : 0;
+    if (type === 'hall') b.look = hallOf(city);
     // Construction site: nothing works before the end of the works.
     b.ready = this.divine
       ? 0
@@ -1162,13 +1185,18 @@ export class World {
   }
   cap(b: Building) {
     if (b.dead || b.keep) return 0;
-    return b.type === 'res' ? BUILDINGS.res.cap[b.lv - 1] : b.type === 'cabin' ? BUILDINGS.cabin.cap[0] : 0;
+    // A room more under the roof, a floor more on a tower.
+    return b.type === 'res'
+      ? Math.round(BUILDINGS.res.cap[b.lv - 1] * (1 + 0.2 * b.ext))
+      : b.type === 'cabin'
+        ? BUILDINGS.cabin.cap[0]
+        : 0;
   }
   jobsOf(b: Building) {
     // A plant out on its own is watched from town: nobody can walk there.
     if (b.dead || b.road < 0) return 0;
     const j = BUILDINGS[b.type].jobs;
-    return j[Math.min(b.lv, j.length) - 1];
+    return Math.round(j[Math.min(b.lv, j.length) - 1] * (1 + EXT.jobs * b.ext));
   }
   cellOf(b: Building) {
     return idx(b.x, b.y);
@@ -1202,7 +1230,7 @@ export const encodeLayer = b64;
 
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 14,
+    v: 15,
     side: w.side,
     tick: w.tick,
     seed: w.seed,
@@ -1213,6 +1241,8 @@ export function serialize(w: World): string {
     traffic: b64(w.traffic),
     pollution: b64(w.pollution),
     value: b64(w.value),
+    standing: b64(w.standing),
+    nuisance: b64(w.nuisance),
     danger: b64(w.danger),
     // Animals act on what they sensed this morning, not on what is true right now.
     habitat: Object.fromEntries(Object.entries(w.habitat).map(([k, v]) => [k, b64(v)])),
@@ -1295,7 +1325,8 @@ export function deserialize(json: string): World {
   if (d.v === 11) migrate11(d);
   if (d.v === 12) migrate12(d);
   if (d.v === 13) migrate13(d);
-  if (d.v !== 14) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 14) migrate14(d);
+  if (d.v !== 15) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -1318,6 +1349,9 @@ export function deserialize(json: string): World {
   w.traffic = f32(d.traffic);
   w.pollution = f32(d.pollution);
   w.value = f32(d.value);
+  // Absent before 1.2: both are worked out again on the first morning.
+  if (d.standing) w.standing = f32(d.standing);
+  if (d.nuisance) w.nuisance = f32(d.nuisance);
   w.danger = f32(d.danger);
   for (const k of Object.keys(d.cover)) w.cover[k as ServiceKey] = u8(d.cover[k]);
   for (const a of d.agents) w.agents.set(a.id, a);
@@ -1348,6 +1382,16 @@ const PLOTS_V7: Partial<Record<BType, number>> = Object.fromEntries([
   ...'hospital courthouse rescue gasplant hydro station wheel arch glasshouse'.split(' ').map((t) => [t, 2]),
   ['intl', 4],
 ]);
+/** v14 to v15 (both 1.2): buildings wear out, grow and are modernised; town halls have a look of their own. */
+function migrate14(d: Save) {
+  d.v = 15;
+  for (const b of d.buildings) {
+    Object.assign(b, buildingV15());
+    // What stands is as worn as it is old, up to a point.
+    b.wear = Math.min(40, Math.max(0, Math.floor(d.tick / TICKS_PER_DAY) - b.born) * 0.2);
+    if (b.type === 'hall') b.look = hallOf(b.city);
+  }
+}
 /** v13 to v14 (both 1.2): single tracks and viaducts. All tracks were double until then. */
 function migrate13(d: Save) {
   d.v = 14;
@@ -1580,6 +1624,7 @@ export const playerV8 = () => ({
   bequest: [] as FeatId[],
   fresh: false,
 });
+export const buildingV15 = () => ({ ext: 0, gen: 0, wear: 0, look: 0 });
 export const buildingV3 = () => ({
   mode: 0,
   fund: 1 as 0 | 1 | 2,
@@ -1592,6 +1637,7 @@ export const buildingV3 = () => ({
   ask: 0,
   keep: 0,
   firm: null as { cash: number; due: number } | null,
+  ...buildingV15(),
 });
 export const cityV3 = () => ({
   // A town starts with bread and planks, not with gold.

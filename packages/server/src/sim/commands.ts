@@ -14,7 +14,9 @@ import {
   DECK,
   FEATS,
   GIFTS,
+  HALL_COST,
   HIGHWAY,
+  horizon,
   idx,
   inMap,
   isTunable,
@@ -25,6 +27,7 @@ import {
   OFFSHORE,
   POLICIES,
   PROMISES,
+  packHall,
   type Raze,
   RESOURCES,
   RULES,
@@ -33,6 +36,7 @@ import {
   slopeMax,
   TECHS,
   TICKS_PER_HOUR,
+  techOf,
   UNITS,
   viaduct,
 } from '@mandat/shared';
@@ -45,13 +49,16 @@ import { answerDebate } from './debate.ts';
 import { lease, setTariff, signContract, spot } from './economy.ts';
 import { broke, brush, bulldoze, cells, EDITS, layNet, mine, recorded, redo, roadLine, undo } from './edit.ts';
 import { landPrice } from './estate.ts';
+import { improve } from './evolve.ts';
 import { mayRun } from './exile.ts';
 import { decideFile } from './files.ts';
 import { borrow, repay } from './finance.ts';
 import { remote } from './grid.ts';
 import { earth } from './hands.ts';
 import { lead } from './lead.ts';
+import { gesture } from './meet.ts';
 import { knowsVein, survey, veinAt } from './minerals.ts';
+import { displease } from './nuisance.ts';
 import { startMission } from './orbit.ts';
 import { remember, setJob } from './people.ts';
 import { answerThreat } from './powers.ts';
@@ -276,6 +283,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       const b = w.addBuilding(c.id, t, cmd.x, cmd.y, n);
       if (t !== 'park') for (const k of ['wood', 'stone'] as const) consume(w, c, k, Math.min(160, 10 * n * n));
       watch(w, c, t);
+      displease(w, c, t, cmd.x, cmd.y);
       const hours = Math.ceil((b.ready - w.tick) / TICKS_PER_HOUR);
       return ok(`${d.name} : chantier de ${hours} heures`, cost);
     }
@@ -312,6 +320,18 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       }
       w.dirtyBuildings.add(b.id);
       return ok('Consignes transmises aux équipes');
+    }
+    case 'improve':
+      return improve(w, c, w.buildings.get(cmd.id), cmd.do);
+    case 'hall': {
+      const b = w.of(c.id, 'hall')[0];
+      if (!b) return no('La ville n’a plus de mairie');
+      const cost = packHall(cmd) === b.look ? 0 : HALL_COST;
+      if (poor(cost)) return no(`Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`);
+      pay(cost);
+      b.look = packHall(cmd);
+      w.dirtyBuildings.add(b.id);
+      return ok('La mairie change d’allure', cost);
     }
     case 'permits':
       c.permits = cmd.v;
@@ -432,9 +452,10 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       return ok('Règlement appliqué aux prochaines constructions et rénovations');
     }
     case 'tech':
-      if (!TECHS[cmd.id] || knows(c, cmd.id)) return no('Recherche impossible');
+      if (!techOf(cmd.id) || knows(c, cmd.id) || (cmd.id.startsWith('x:') && !horizon(c.tech.done).includes(cmd.id)))
+        return no('Recherche impossible');
       c.tech.cur = cmd.id;
-      return ok(`Recherche : ${TECHS[cmd.id].name}`);
+      return ok(`Recherche : ${techOf(cmd.id)!.name}`);
     case 'craft':
       return craftAct(w, c, cmd);
     case 'talent': {
@@ -559,6 +580,8 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     }
     case 'rumour':
       return reply(w, c, cmd.id, cmd.v);
+    case 'meet':
+      return gesture(w, c, cmd.id, cmd.do);
     case 'lobby':
       return lobby(w, c, cmd.seat, cmd.how, p);
     case 'force':

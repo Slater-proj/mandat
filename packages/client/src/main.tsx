@@ -2,7 +2,7 @@ import { render } from 'preact';
 import '@fontsource-variable/bricolage-grotesque';
 import '@fontsource-variable/figtree';
 import './styles.css';
-import { cmd, comeBack, fire, notify, S, setPanel, setTool } from './state.ts';
+import { closeInfo, cmd, comeBack, fire, notify, S, setPanel, setTool } from './state.ts';
 import { App } from './ui/app.tsx';
 import { Sound } from './view/sound.ts';
 import { View } from './view/view.ts';
@@ -14,6 +14,7 @@ comeBack();
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (S.tool) setTool(null);
+    else if (S.agent || S.building) closeInfo();
     else if (S.panel) setPanel(S.panel);
     else if (S.status === 'live') {
       S.menu = !S.menu;

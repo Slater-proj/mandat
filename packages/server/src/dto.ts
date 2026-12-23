@@ -9,6 +9,8 @@ import {
   CLASSES,
   CRAFT_IDS,
   CROOKS,
+  cx,
+  cy,
   type DebateDTO,
   GOALS_OF_LIFE,
   GRADES,
@@ -34,22 +36,29 @@ import {
 } from '@mandat/shared';
 import { lore } from './sim/ages.ts';
 import { shieldOf } from './sim/atom.ts';
+import { beachOf } from './sim/beach.ts';
 import { isAdult } from './sim/beasts.ts';
 import { BRAIN_ACTS } from './sim/brain.ts';
 import { councilState, forecast } from './sim/council.ts';
 import { craftsDTO, lureFor, plansFor, teacher } from './sim/crafts.ts';
 import { crisisDTO } from './sim/crises.ts';
+import { kindOf } from './sim/districts.ts';
 import { industryDTO, leasePrice } from './sim/economy.ts';
 import { buildingPrice, classOf, landPrice } from './sim/estate.ts';
+import { workPrice } from './sim/evolve.ts';
+import { feeling } from './sim/feelings.ts';
 import { fileDTO, projectDTO } from './sim/files.ts';
 import { creditOf, financeOf } from './sim/finance.ts';
 import { extensionPrice, homePrice, mayorPay, resale } from './sim/house.ts';
 import { goalProgress } from './sim/lives.ts';
+import { helpFor } from './sim/meet.ts';
+import { badNeighbour } from './sim/nuisance.ts';
 import { questDTO } from './sim/quest.ts';
 import { heading } from './sim/regime.ts';
 import { rank, salary } from './sim/roles.ts';
 import { rumourLayer, told } from './sim/rumours.ts';
 import { thought } from './sim/thoughts.ts';
+import { asks } from './sim/voice.ts';
 import { might, slots, unitsOf } from './sim/war.ts';
 import { runningCost, storage } from './sim/works.ts';
 import type { Agent, Building, City, Debate, Herd, Player, Rumour, World } from './sim/world.ts';
@@ -76,6 +85,9 @@ export const buildingDTO = (b: Building): BuildingDTO => ({
   q: b.q,
   st: b.dead ? 2 : b.why === 'En chantier' ? 1 : 0,
   w: r(b.wild),
+  ext: b.ext,
+  gen: b.gen,
+  look: b.look,
 });
 /** Young of the year, drawn smaller than their parents. */
 const cubs = (w: World, h: Herd) => h.m.reduce((n, m) => n + (isAdult(w, h.k, m) ? 0 : 1), 0);
@@ -158,7 +170,8 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     for (let i = 0; i < 5; i++) op[i] += a.op[i];
     n++;
   }
-  const own = !!p && c.player === p.id;
+  const own = !!p && c.player === p.id,
+    sand = c.founded ? beachOf(w, c) : null;
   const o: CityDTO = {
     id: c.id,
     name: c.name,
@@ -168,6 +181,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     mayorPlayer: c.player > 0,
     founded: c.founded,
     linked: c.linked,
+    beach: sand && { x: cx(sand.road), y: cy(sand.road), cells: sand.cells, q: sand.q, why: sand.why },
     pop: c.pop,
     homeless: c.homeless,
     adults: c.adults,
@@ -419,7 +433,8 @@ export function agentDTO(w: World, a: Agent | undefined): AgentDTO | null {
       return q ? [id, w.name(q)] : [0, 'Disparu·e'];
     },
     b = w.buildings.get(a.at),
-    l = line(w, a);
+    l = line(w, a),
+    feel = feeling(w, a);
   return {
     id: a.id,
     name: w.name(a),
@@ -446,6 +461,11 @@ export function agentDTO(w: World, a: Agent | undefined): AgentDTO | null {
     traits: Object.fromEntries(Object.entries(a.tr).map(([k, v]) => [k, r(v)])),
     why: a.why,
     thought: thought(w, a),
+    feel: feel.key,
+    feelWhy: feel.why,
+    asks: asks(w, a),
+    help: helpFor(w, a),
+    met: a.mem.some((m) => m.d === w.day && m.t.startsWith('Le maire ')),
     mem: [...a.mem].reverse(),
     partner: a.partner ? nm(a.partner) : null,
     kids: a.kids.map(nm).filter((x) => x[0]),
@@ -496,6 +516,8 @@ export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO
     on: b.on,
     why: b.fire ? 'En feu !' : b.why,
     grade: b.type === 'res' ? GRADES[b.q] : '',
+    district: b.type === 'res' ? kindOf(w, i) : '',
+    beside: b.type === 'res' ? (badNeighbour(w, i) ?? null) : null,
     rent: r(b.ask),
     price: BUILDINGS[b.type].cat === 'zone' ? buildingPrice(w, b) : 0,
     mode: b.mode,
@@ -504,6 +526,15 @@ export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO
     tunable: isTunable(b.type) && !b.dead && !b.firm,
     output: b.out,
     upkeep: r(runningCost(b, w.cities[b.city])),
+    ext: b.ext,
+    gen: b.gen,
+    wear: r(b.wear),
+    look: b.look,
+    works: {
+      extend: workPrice(w.cities[b.city], b, 'extend'),
+      renew: workPrice(w.cities[b.city], b, 'renew'),
+      repair: workPrice(w.cities[b.city], b, 'repair'),
+    },
     residents: L(b.res),
     workers: L(b.work),
     cap: w.cap(b),
@@ -531,17 +562,20 @@ export function layer(w: World, id: string): Uint8Array | null {
   // Land prices have no table of their own: they follow attractiveness and the local market.
   if (id === 'price') return Uint8Array.from(w.value, (_, i) => (w.owner[i] ? Math.min(160, landPrice(w, i) / 14) : 0));
   if (id === 'rumour') return rumourLayer(w);
+  if (id === 'standing') return Uint8Array.from(w.standing, (v) => (v ? 20 + v * 35 : 0));
   const src =
     id === 'noise'
       ? w.noise
-      : id === 'pollution'
-        ? w.pollution
-        : id === 'value'
-          ? w.value
-          : id === 'danger'
-            ? w.danger
-            : id === 'traffic'
-              ? w.traffic
-              : (w.cover as Record<string, Uint8Array>)[id];
+      : id === 'nuisance'
+        ? w.nuisance
+        : id === 'pollution'
+          ? w.pollution
+          : id === 'value'
+            ? w.value
+            : id === 'danger'
+              ? w.danger
+              : id === 'traffic'
+                ? w.traffic
+                : (w.cover as Record<string, Uint8Array>)[id];
   return src ? Uint8Array.from(src, (v) => Math.min(255, id === 'traffic' ? v * 2.5 : Math.min(v * 1.6, 160))) : null;
 }

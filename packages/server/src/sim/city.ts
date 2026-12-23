@@ -8,6 +8,7 @@ import {
   cx,
   cy,
   DAYS_PER_YEAR,
+  depth,
   evaded,
   FUNDS,
   HIGHWAY,
@@ -23,6 +24,7 @@ import {
   ROAD_CAPACITY,
   ROAD_UPKEEP,
   regimeAt,
+  rosterOf,
   SCHOOLS,
   type ServiceKey,
   STYLES,
@@ -30,15 +32,19 @@ import {
 } from '@mandat/shared';
 import { airDaily, chill, paint, smogDaily } from './air.ts';
 import { light } from './atom.ts';
+import { fits, suits } from './careers.ts';
 import { canRise, talent } from './crafts.ts';
+import { districtsDaily } from './districts.ts';
 import { customs } from './economy.ts';
 import { appeal, budgetOf, estateDaily, gradeFor, housingCost, landPrice, selfBuilder } from './estate.ts';
+import { vigour } from './evolve.ts';
 import { openFile, upgrade } from './files.ts';
 import { owed, serviceDebt } from './finance.ts';
 import { remote } from './grid.ts';
 import { go } from './mind.ts';
 import { departures, note, surge, turnYear, waveMark } from './moves.ts';
 import { harsh } from './nature.ts';
+import { nuisanceDaily } from './nuisance.ts';
 import { served } from './orbit.ts';
 import { befriend, household, isActive, makeAgent, mark, remember, removeAgent, setHome, setJob } from './people.ts';
 import { knows } from './progress.ts';
@@ -104,7 +110,7 @@ export function utilities(w: World) {
     b.road = w.access(b);
     if (off(b)) continue;
     const d = BUILDINGS[b.type],
-      yields = (modeOf(b).effect ?? 1) * (d.jobs[0] ? FUNDS[b.fund].effect : 1);
+      yields = (modeOf(b).effect ?? 1) * (d.jobs[0] ? FUNDS[b.fund].effect : 1) * vigour(b);
     if (d.gas > 0) {
       add(b, 'gas', d.gas * yields);
       w.cities[b.city].gas[0] += d.gas * yields;
@@ -120,7 +126,8 @@ export function utilities(w: World) {
             : b.type === 'hydro'
               ? 0.7 + w.wet / 125
               : 1) *
-        (knows(w.cities[b.city], 'grid') ? 1.25 : 1);
+        (knows(w.cities[b.city], 'grid') ? 1.25 : 1) *
+        (1 + 0.06 * depth(w.cities[b.city].tech.done, 'energy'));
       add(b, 'power', p);
       w.cities[b.city].power[0] += p;
     }
@@ -153,7 +160,7 @@ export function utilities(w: World) {
     }
     n.used -= d.gas;
     if (d.power > 0) {
-      const p = d.power * FUNDS[b.fund].effect * (knows(c, 'grid') ? 1.25 : 1);
+      const p = d.power * FUNDS[b.fund].effect * vigour(b) * (knows(c, 'grid') ? 1.25 : 1);
       add(b, 'power', p);
       c.power[0] += p;
     }
@@ -170,7 +177,7 @@ export function utilities(w: World) {
       continue;
     }
     n.used += need;
-    const q = d.water * (modeOf(b).effect ?? 1) * FUNDS[b.fund].effect;
+    const q = d.water * (modeOf(b).effect ?? 1) * FUNDS[b.fund].effect * vigour(b);
     add(b, 'water', q);
     w.cities[b.city].water[0] += q;
   }
@@ -265,6 +272,7 @@ export function maps(w: World) {
     if (w.at[i] && local(w, i, 'nightlife')) w.danger[i] = Math.min(100, w.danger[i] + 0.6);
   }
   airDaily(w);
+  nuisanceDaily(w);
   for (let i = 0; i < CELLS; i++) {
     const oc = w.owner[i] ? w.cities[w.owner[i] - 1] : undefined;
     const c = w.cover;
@@ -278,12 +286,16 @@ export function maps(w: World) {
         c.police[i] * 0.05 -
         w.pollution[i] * 0.55 -
         w.noise[i] * 0.09 -
+        w.nuisance[i] * 0.42 +
+        (w.standing[i] ? (w.standing[i] - 1.5) * 3.5 : 0) -
         w.danger[i] * 0.35 +
         (w.height[i] - 5) * 1.5 +
+        (oc ? depth(oc.tech.done, 'build') * 0.8 : 0) +
         (oc ? (oc.plu.green - 1) * 3 + (oc.plu.height === 1 ? 3 : 0) : 0) +
         (local(w, i, 'heritage') ? 6 : local(w, i, 'towers') ? -3 : 0),
     );
   }
+  districtsDaily(w);
 }
 
 /** Needs to mood, health, ageing, births, deaths. */
@@ -311,7 +323,8 @@ export function population(w: World, c: City) {
           (cold && h && !h.on ? 0.02 * cold : 0) +
           Math.max(0, age - 50) * 0.0004 +
           (w.cal.season === 0 ? 0.004 : 0)) *
-          w.opts.illness,
+          w.opts.illness *
+          0.92 ** depth(c.tech.done, 'life'),
       ) &&
       !(knows(c, 'medicine') && r.chance(0.5))
     )
@@ -346,6 +359,7 @@ export function population(w: World, c: City) {
         money +
         clamp(m * 0.35, -20, 16) -
         w.danger[i] * 0.12 -
+        (h ? w.nuisance[i] * 0.14 : 0) -
         dirty * 0.9 -
         Math.max(0, 50 - c.river) * 0.03 -
         a.addict * 0.12 -
@@ -565,7 +579,8 @@ function trust(w: World, c: City, a: Agent, i: number, tax: number) {
       (tax - 9) * 1.7 * (1 + a.op[4] / 200) +
       (serv - 0.45) * 16 -
       (a.job || w.age(a) >= RETIRE || w.age(a) < 20 ? 0 : 7) -
-      w.danger[i] * 0.1 * (1 + a.op[1] / 150) +
+      w.danger[i] * 0.1 * (1 + a.op[1] / 150) -
+      (a.home ? w.nuisance[i] * 0.16 : 0) +
       c.boost -
       c.scandals * 3 +
       // Portraits on every wall convince those who read little.
@@ -641,6 +656,23 @@ function jobs(w: World, c: City) {
         remember(w, a, 'A perdu son emploi', -14);
       }
     }
+  // Those who made it leave the mud to others, unless the place is theirs.
+  for (const a of w.people(c.id)) {
+    const b = a.job ? w.buildings.get(a.job) : undefined;
+    if (!b || b.owner === a.id || (a.id + w.day) % 5) continue;
+    if (
+      fits(
+        w,
+        a,
+        b.type,
+        rosterOf(b.type, b.lv, b.g).find((p) => p.name === a.title),
+      )
+    )
+      continue;
+    remember(w, a, `N’est plus ${a.title} : trouve mieux à faire`, 4);
+    setJob(w, a, null);
+    open.push(b);
+  }
   if (!open.length) return;
   w.rng.shuffle(open);
   // Skilled positions first, so that doctors and teachers find their place.
@@ -659,9 +691,13 @@ function jobs(w: World, c: City) {
     const drawn = ORIGINS[a.origin]?.drawn,
       dream = a.goal === 'star' ? ['culture', 'stadium'] : [],
       fit = open.findIndex(
-        (b) => BUILDINGS[b.type].edu <= a.edu && (drawn?.includes(b.type) || dream.includes(b.type)),
+        (b) =>
+          BUILDINGS[b.type].edu <= a.edu && suits(w, a, b.type) && (drawn?.includes(b.type) || dream.includes(b.type)),
       ),
-      k = fit >= 0 ? fit : open.findIndex((b) => BUILDINGS[b.type].edu <= a.edu + (w.rng.chance(0.25) ? 1 : 0));
+      k =
+        fit >= 0
+          ? fit
+          : open.findIndex((b) => suits(w, a, b.type) && BUILDINGS[b.type].edu <= a.edu + (w.rng.chance(0.25) ? 1 : 0));
     if (k < 0) continue;
     if (!w.rng.chance(0.16 + a.edu * 0.03 + (c.school === 'trades' ? 0.06 : 0))) continue;
     setJob(w, a, open.splice(k, 1)[0]);

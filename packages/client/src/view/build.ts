@@ -9,6 +9,7 @@ import * as T from 'three';
 import { oddHouse, oddRow, oddShop, oddTower, oddWorks } from './forms.ts';
 import { corner, grown, scars } from './grown.ts';
 import { TREE } from './models.ts';
+import { renewed, reskin } from './upgrades.ts';
 
 type C = string;
 const tmp = new T.Color(),
@@ -999,6 +1000,14 @@ export function construct(k: Raw, b: BuildingDTO, a: Around): number[][] {
     else if (b.lv === 2) grown(k, b, L, a, true, false) || oddRow(k, b, L, a, true) || block(k, b, L, a, true);
     else grown(k, b, L, a, true, true) || oddTower(k, b, L, a, true) || tower(k, b, L, a, true);
   } else out = oddWorks(k, b) ?? works(k, b, L);
+  // Height reached by what was just drawn.
+  if ((b.ext || b.gen > 1) && b.st !== 2) {
+    let top = 0;
+    for (let i = from + 1; i < k.p.length; i += 3) top = Math.max(top, k.p[i] - k.floor);
+    // Aerials and chimneys do not count as a roof.
+    reskin(k, from, k.floor, b.gen, b.g);
+    renewed(k, b, Math.min(top, 0.3 + b.f * 0.16));
+  }
   scars(k, from, b.hp);
   if (b.hp < 70)
     for (let i = 0; i < 5; i++)

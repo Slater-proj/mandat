@@ -31,6 +31,7 @@ import { gust } from './city.ts';
 import { annex, apply, siteIssue } from './commands.ts';
 import { lockOf, priceHere, study } from './crafts.ts';
 import { rel } from './crises.ts';
+import { maintain } from './evolve.ts';
 import { cellsOf, type Deposit } from './minerals.ts';
 import { missionIssue, orbitPlan } from './orbit.ts';
 import { knows } from './progress.ts';
@@ -143,10 +144,13 @@ export function govern(w: World, c: City, plan: Plan) {
       ],
       ['univ', P > 260 ? 1.3 + P / 1500 : 0],
       ['stadium', P > 240 ? 0.6 + P / 1400 : 0],
-      ['port', P > 200 ? 1.2 : 0],
-      ['airport', P > 480 ? 1.1 : 0],
+      ['port', P > 200 ? 1 + P / 500 : 0],
+      ['airport', P > 480 ? 0.9 + P / 800 : 0],
       ['farm', P > 55 ? P / 260 + 0.45 : 0],
-      ['dump', P > 100 ? Math.max(P / 480 + 0.4, n('dump') + clamp(c.waste / P - 1.2, 0, 1)) : 0],
+      [
+        'dump',
+        P > 100 ? Math.min(P / 260 + 1.2, Math.max(P / 480 + 0.4, n('dump') + clamp(c.waste / P - 1.2, 0, 1))) : 0,
+      ],
       ['lumber', P > 90 ? 1.1 - p.eco / 200 : 0],
       ['quarry', P > 160 ? 1.05 - p.eco / 200 : 0],
       ['market', P > 180 ? P / 900 + 0.4 : 0],
@@ -179,7 +183,7 @@ export function govern(w: World, c: City, plan: Plan) {
         kept = urgent ? Math.min(300, plan.reserve) : plan.reserve;
       // Nobody ever has the price of a university in cash: large works are paid day after day.
       if (price > LARGE && P > 200) {
-        if (c.projects.length || net(c) < price / 60) continue;
+        if (c.projects.length || net(c) < price / 130) continue;
         if (place(w, c, t, { ...plan, later: true })) break;
         c.cool[`site-${t}`] = w.day + 12;
         continue;
@@ -200,6 +204,7 @@ export function govern(w: World, c: City, plan: Plan) {
       }
     }
   if (r.chance(0.08)) tuneBuildings(w, c, p);
+  if (!c.player && r.chance(0.35)) maintain(w, c, saving || plan.reserve);
   if (r.chance(0.2)) railway(w, c, plan.reserve);
   if (P > 520 && c.money > 9000 + plan.reserve && r.chance(0.06)) motorway(w, c);
   // Extend the city when lots run short. The heart of a block has no street: nothing will ever open a door there.

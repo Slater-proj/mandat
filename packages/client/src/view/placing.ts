@@ -13,6 +13,7 @@ import {
   isFluid,
   MAP,
   NETS,
+  NUISANCE,
   OFFSHORE,
   REMOTE,
   slopeMax,
@@ -110,6 +111,26 @@ export function verdict(t: BType, x: number, y: number): Verdict {
     if (trees < 12) return say('Il faut une vraie forêt à moins de 9 cases');
   }
   return say('');
+}
+/** Homes that will curse the mayor for this building, and the ground it spoils. */
+export function bother(t: BType, spot: number): { cells: [number, number][]; homes: number } {
+  const d = NUISANCE[t],
+    cells: [number, number][] = [],
+    homes = new Set<number>();
+  if (!d) return { cells, homes: 0 };
+  const m = (BUILDINGS[t].size - 1) >> 1,
+    R = d.r + m;
+  for (let y = -R; y <= R; y++)
+    for (let x = -R; x <= R; x++) {
+      const D = Math.hypot(x, y),
+        [a, b] = [cx(spot) + m + x, cy(spot) + m + y];
+      if (D > R || !inMap(a, b)) continue;
+      const i = idx(a, b),
+        q = S.buildings.get(S.at[i]);
+      cells.push([i, 1 - D / (R + 1)]);
+      if (q?.type === 'res') homes.add(q.id);
+    }
+  return { cells, homes: homes.size };
 }
 /** Every cell covered by at least one good plot: 2. Free land where the plot does not fit: 1. */
 export function spots(t: BType): Uint8Array {

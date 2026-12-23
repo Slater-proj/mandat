@@ -23,6 +23,7 @@ import { crisesDaily } from './crises.ts';
 import { debateDaily } from './debate.ts';
 import { directorDaily } from './director.ts';
 import { marketDaily } from './economy.ts';
+import { wearDaily } from './evolve.ts';
 import { exileDaily } from './exile.ts';
 import { faunaDaily, faunaTick, seedFauna } from './fauna.ts';
 import { filesDaily } from './files.ts';
@@ -294,6 +295,7 @@ function daily(w: World, o: EngineOpts) {
   marketDaily(w);
   landDaily(w);
   derelictDaily(w);
+  wearDaily(w);
   treatiesDaily(w);
   transportDaily(w);
   for (const c of w.cities) if (c.founded) quartersDaily(w, c);

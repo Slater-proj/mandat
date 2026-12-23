@@ -9,14 +9,21 @@ import {
   BUILDINGS,
   type CityDTO,
   calendar,
+  eraHue,
+  eraName,
+  GESTURES,
+  type Gesture,
   GOALS,
   type Goal,
   GREENS,
+  genOf,
   HEIGHTS,
+  horizon,
   POLICIES,
   STYLES,
   TECHS,
   TICKS_PER_DAY,
+  techOf,
   UNIT_KINDS,
 } from '@mandat/shared';
 import { FastForward, Send } from 'lucide-preact';
@@ -108,25 +115,35 @@ export function Recherche({ c }: { c: CityDTO }) {
   const own = !!c.mine,
     t = c.tech,
     y = year(),
-    cost = (k: string) => Math.round(TECHS[k].cost * (y >= TECHS[k].year ? 0.5 : 1));
+    of = (k: string) => techOf(k)!,
+    cost = (k: string) => Math.round(of(k).cost * (y >= of(k).year ? 0.5 : 1)),
+    gen = genOf(t.done),
+    far = t.done.filter((k) => k.startsWith('x:')),
+    doors = horizon(t.done);
   return (
     <>
+      <h4 style={{ color: `hsl(${eraHue(gen) * 360} 60% 42%)` }}>
+        {eraName(gen)} <small>({gen}ᵉ génération)</small>
+      </h4>
+      <p class="muted">
+        Chaque génération embellit les bâtiments, qu’il faut moderniser depuis leur fiche, et renouvelle les véhicules.
+      </p>
       <p class="muted">
         {t.rate
-          ? `Vos universités produisent ${t.rate.toLocaleString('fr-FR')} points par jour.`
-          : 'Aucune université au travail : la recherche est à l’arrêt.'}{' '}
+          ? `Écoles, ateliers et universités produisent ${t.rate.toLocaleString('fr-FR')} points par jour.`
+          : 'La recherche est à l’arrêt.'}{' '}
         Un savoir devient public après son année et coûte alors moitié moins.
       </p>
       {t.cur && (
         <Bar
-          label={`En cours : ${TECHS[t.cur].name}`}
+          label={`En cours : ${of(t.cur).name}`}
           v={t.pts}
           max={cost(t.cur)}
           note={`${nf(t.pts)} / ${nf(cost(t.cur))}`}
         />
       )}
       <div class="cards">
-        {Object.entries(TECHS).map(([k, d]) => {
+        {[...doors.map((k) => [k, of(k)] as const), ...Object.entries(TECHS)].map(([k, d]) => {
           const ok = t.done.includes(k);
           return (
             <button
@@ -144,6 +161,16 @@ export function Recherche({ c }: { c: CityDTO }) {
           );
         })}
       </div>
+      {far.length > 0 && (
+        <p class="muted">
+          Percées récentes :{' '}
+          {far
+            .slice(-6)
+            .map((k) => of(k).name)
+            .join(', ')}
+          {far.length > 6 ? ` et ${far.length - 6} autres` : ''}.
+        </p>
+      )}
     </>
   );
 }
@@ -489,15 +516,46 @@ export function Talk({ a }: { a: AgentDTO }) {
           <Send size={17} />
         </button>
       </form>
-      {!l.length && (
+      {/* The next questions stay at hand; those already asked leave the list. */}
+      {!!a.asks.length && (
         <div class="chips">
-          {['Que pensez-vous du maire ?', 'De quoi avez-vous besoin ?', 'Votre meilleur souvenir ?'].map((q) => (
-            <button type="button" key={q} onClick={() => go(q)}>
-              {q}
-            </button>
-          ))}
+          {a.asks
+            .filter((q) => !l.some((m) => m.me && m.text === q))
+            .map((q) => (
+              <button type="button" key={q} onClick={() => go(q)}>
+                {q}
+              </button>
+            ))}
         </div>
       )}
+    </Sec>
+  );
+}
+/** What a mayor can do for this very person, once a day. */
+export function Gestures({ a }: { a: AgentDTO }) {
+  if (a.city !== S.me?.city || S.me?.mode === 'watch') return null;
+  return (
+    <Sec t="Agir">
+      <div class="chips">
+        {(Object.keys(GESTURES) as Gesture[])
+          .filter((k) => (k !== 'help' || a.help) && (k !== 'rally' || a.age >= 18))
+          .map((k) => (
+            <button
+              type="button"
+              key={k}
+              title={GESTURES[k].note}
+              disabled={a.met}
+              onClick={() => cmd({ k: 'meet', id: a.id, do: k })}
+            >
+              {k === 'help' ? (a.help === 'roof' ? 'Trouver un logement' : 'Trouver un emploi') : GESTURES[k].name}
+            </button>
+          ))}
+      </div>
+      <p class="muted">
+        {a.met
+          ? 'Vous l’avez déjà rencontré·e aujourd’hui.'
+          : 'Chacun réagit selon son caractère, et ses amis en entendent parler.'}
+      </p>
     </Sec>
   );
 }

@@ -14,6 +14,7 @@ import {
   cy,
   DECK,
   extend,
+  genOf,
   idx,
   inMap,
   legs,
@@ -23,6 +24,7 @@ import {
   MAX_GROUP,
   MAX_STOPS,
   NETS,
+  NUISANCE,
   QUARTER_HUES,
   ROUTE_HUES,
   RULE_REST,
@@ -60,6 +62,7 @@ import {
 import { bend, covered, length, paved } from './bends.ts';
 import { construct, dress, Raw, scaffold } from './build.ts';
 import type { Kind } from './cast.ts';
+import { chase, HUNTING } from './chase.ts';
 import { Coach, Cycle, type Hold } from './cycle.ts';
 import { Fall, type FallKind, flames } from './elements.ts';
 import { FLUES } from './estates.ts';
@@ -84,15 +87,16 @@ import {
   waterMat,
 } from './look.ts';
 import { Mist } from './mist.ts';
-import { bike, blades, bus, car, model, moto, variants, walker } from './models.ts';
+import { bike, blades, bus, capsule, car, model, moto, variants, walker } from './models.ts';
 import { Pilot } from './pilot.ts';
-import { anchor, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
+import { anchor, bother, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
 import { ASTRIDE, pose, SEATED } from './poses.ts';
 import { land, open, sky, street, swap, twin, walls, weather } from './real.ts';
 import { between, block, rounded, STEPS } from './round.ts';
 import { cellsOf, kerb, type Sketch, sketch } from './routing.ts';
 import { Saloon } from './saloon.ts';
 import { Scenery } from './scenery.ts';
+import { seaside } from './seaside.ts';
 import { type Felled, Site } from './site.ts';
 import { Streams } from './streams.ts';
 import { facing, Traffic } from './traffic.ts';
@@ -686,7 +690,7 @@ export class View {
   private eased = 0;
   private blade: T.InstancedMesh;
   private actors: T.InstancedMesh[] = [];
-  private actorIds: number[][] = [[], [], [], [], []];
+  private actorIds: number[][] = [[], [], [], [], [], []];
   private traffic!: Traffic;
   /** Fire report of the server already drawn. */
   private embers: unknown = null;
@@ -840,6 +844,7 @@ export class View {
       this.inst(bus(), V, 1200),
       this.inst(bike(), A, 500),
       this.inst(moto(), A, 400),
+      this.inst(capsule(), A, 2500),
     ];
     for (let i = 0; i < NC * NC; i++) {
       const mesh = new T.Mesh(new T.BufferGeometry(), this.bMat);
@@ -1296,9 +1301,12 @@ export class View {
         continue;
       }
       const n0 = b.n,
-        // The town hall dresses according to the regime.
-        v0 = b.type === 'hall' ? this.mood(b.city) : b.v % variants(b.type),
-        k = b.st === 1 ? `site:${n0}:0:${n0}` : `${b.type}:${b.lv}:${v0}:${n0}`;
+        // The town hall looks as its mayor likes, and dresses according to the regime.
+        v0 = b.type === 'hall' ? b.look + this.mood(b.city) * 4096 : b.v % variants(b.type),
+        k =
+          b.st === 1
+            ? `site:${n0}:0:${n0}:0:0`
+            : `${b.type}:${b.lv}:${v0}:${n0}:${b.ext}:${b.gen < 2 || b.st === 2 ? 0 : b.gen}`;
       let l = by.get(k);
       if (!l) by.set(k, (l = []));
       l.push(b.id);
@@ -1310,9 +1318,9 @@ export class View {
       }
     for (const [k, ids] of by) {
       let g = this.groups.get(k);
-      const [t, lv, v, size] = k.split(':');
+      const [t, lv, v, size, ext, gen] = k.split(':');
       if (!g || g.mesh.instanceMatrix.count < ids.length) {
-        const geo = g?.mesh.geometry ?? model(t, +lv, +v, +size);
+        const geo = g?.mesh.geometry ?? model(t, +lv, +v, +size, +ext, +gen);
         if (g) {
           this.scene.remove(g.mesh);
           g.mesh.dispose();
@@ -1707,7 +1715,7 @@ export class View {
   /** Vehicles around the player, as drawn on the last frame. */
   near(p: { x: number; z: number }, me: number) {
     const l: { x: number; z: number }[] = [];
-    for (let k = 1; k < 5; k++)
+    for (let k = 1; k < this.actors.length; k++)
       for (let i = 0; i < this.actors[k].count; i++) {
         if (this.actorIds[k][i] === me) continue;
         const e = this.actors[k].instanceMatrix.array,
@@ -1920,7 +1928,7 @@ export class View {
         continue;
       }
       if (L && S.layerId) {
-        const good = !['pollution', 'danger', 'traffic', 'noise'].includes(S.layerId),
+        const good = !['pollution', 'danger', 'traffic', 'noise', 'nuisance'].includes(S.layerId),
           v = Math.min(1, L[i] / 160);
         if (v > 0.03 && (S.layerId !== 'traffic' || S.road[i])) {
           const q = (good ? 1 - v : v) * 3.999,
@@ -2005,6 +2013,9 @@ export class View {
             set(i, 90, 190, 240, D > R - 1 ? 200 : S.at[i] ? 120 : 55);
           }
       }
+      // Orange, stronger near the site: where residents will complain.
+      const ill = bother(type, spot);
+      for (const [i, k] of ill.cells) set(i, 236, 112, 44, 40 + k * 150);
       for (const i of l)
         if (v.why && (v.bad.has(i) || !v.bad.size)) set(i, 226, 60, 50, 210);
         else if (v.why) set(i, 240, 170, 60, 190);
@@ -2015,7 +2026,15 @@ export class View {
       tip = {
         at: spot,
         n: BUILDINGS[type].size,
-        text: v.why || (reach ? `${reach} bâtiment${reach > 1 ? 's' : ''} à portée` : ''),
+        text:
+          v.why ||
+          [
+            reach && `${reach} bâtiment${reach > 1 ? 's' : ''} à portée`,
+            ill.homes &&
+              `${ill.homes} logement${ill.homes > 1 ? 's' : ''} gêné${ill.homes > 1 ? 's' : ''} : ${NUISANCE[type]!.how}`,
+          ]
+            .filter(Boolean)
+            .join('. '),
         bad: !!v.why,
         ask: this.pinned >= 0 && !v.why,
       };
@@ -2665,7 +2684,7 @@ export class View {
 
   // --- render loop ---
   private moveActors(t: number, sec: number) {
-    const n = [0, 0, 0, 0, 0],
+    const n = [0, 0, 0, 0, 0, 0],
       wide = this.zoom > 75;
     this.mark.visible = false;
     this.wet = [];
@@ -2690,6 +2709,15 @@ export class View {
           0,
           shown(tr),
         );
+        // One in nine is out with the dog, a step ahead on the leash.
+        if (tr.i % 9 === 4 && shown(tr) > 0.9)
+          this.life.zoo.leads.push(
+            p.x - Math.cos(p.a) * (off - 0.08) + Math.sin(p.a) * 0.13,
+            p.z + Math.sin(p.a) * (off - 0.08) + Math.cos(p.a) * 0.13,
+            p.a,
+            tr.i,
+            1,
+          );
       }
     this.traffic.hurdle = this.pilot.hurdle;
     for (const [k, id, x, z, a, pitch, lean, walks] of this.pilot.actors())
@@ -2702,6 +2730,7 @@ export class View {
       this.beat,
     );
     this.crowd(n, wide);
+    if (!wide && !this.wasUnder) seaside(this, this.life, this.bather);
     if (this.rides.size) this.park();
     this.life.umbrellas(this.wet);
     this.actors.forEach((a, k) => {
@@ -2742,6 +2771,12 @@ export class View {
       y = this.yRoad(x, z) + up;
     if (!k && this.folks(`p${id}`, passer(id), x, y - 0.02, z, a)) return;
     if (k && this.pilot.on && this.ride(k, id, x, y, z, a, pitch, lean)) return;
+    // Cars follow the technology of the town they drive in, a few more with each generation.
+    if (k === 1) {
+      const q = S.owner[idx(Math.floor(x), Math.floor(z))],
+        gen = q ? genOf(S.cities[q - 1]?.tech.done ?? []) : 0;
+      if (gen > 1 && hash(id * 3.1) < (gen - 1) * 0.22) k = 5;
+    }
     this.m4.compose(
       this.v.set(x, y, z),
       this.q.setFromEuler(this.eu.set(pitch, a, lean, 'YXZ')),
@@ -2751,7 +2786,7 @@ export class View {
     if (!k && /rain|drizzle|hail/.test(S.weather.kind) && id % 4 && this.zoom < 40) this.wet.push(x, y, z, a, id);
     this.actors[k].setMatrixAt(n[k], this.m4);
     this.c.setHSL(hash(id), k === 0 ? 0.25 + hash(id + 9) * 0.4 : 0.4, k === 0 ? 0.3 + hash(id + 4) * 0.35 : 0.5);
-    if (k === 1 || k === 4) this.c.set(PAINT[Math.floor(hash(id + 5) * PAINT.length)]);
+    if (k === 1 || k > 3) this.c.set(PAINT[Math.floor(hash(id + 5) * PAINT.length)]);
     if (k === 2) this.c.set('#fff');
     this.actors[k].setColorAt(n[k], this.c);
     this.actorIds[k][n[k]++] = id;
@@ -2850,8 +2885,25 @@ export class View {
     if (street(X + side[1], Z + side[0]) || street(X - side[1], Z - side[0])) return;
     this.actor(n, 1, -id, x, z, rot + Math.PI / 2, 0, 0);
   }
+  private drawn: number[] = [];
+  /** One more figure, drawn in its own colours: on the sand, in the water, after game. */
+  private bather = (id: number, x: number, y: number, z: number, a: number, gait: number, size: number, rx: number) => {
+    const n = this.drawn;
+    if (n[0] >= 5900) return;
+    this.m4.compose(
+      this.v.set(x, y, z),
+      this.q.setFromEuler(this.eu.set(rx, a, 0, 'YXZ')),
+      this.s3.set(size, size * gait, size),
+    );
+    this.actors[0].setMatrixAt(n[0], this.m4);
+    this.c.setHSL(hash(id), 0.55, 0.5);
+    this.actors[0].setColorAt(n[0], this.c);
+    this.actorIds[0][n[0]++] = id;
+  };
   /** Those who have arrived: in the park, on a terrace, at the protest, in the school yard. */
   private crowd(n: number[], wide: boolean) {
+    this.drawn = n;
+    const out = wide || this.wasUnder ? null : chase(this, this.life, this.bather, this.life.zoo.startle);
     const signs: [number, number, number, number][] = [],
       kerb = new Map<number, number>(),
       l = S.crowd,
@@ -2870,6 +2922,9 @@ export class View {
         !b ||
         S.trips.has(id) ||
         id === this.pilot.who ||
+        out?.has(id) ||
+        // Those who found no game go home the short way.
+        (act === HUNTING && b.type === 'res') ||
         Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R
       )
         continue;

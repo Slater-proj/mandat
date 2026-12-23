@@ -24,6 +24,7 @@ import {
   type TripDTO,
   type TripMode,
 } from '@mandat/shared';
+import { beachOf, swimWeather } from './beach.ts';
 import { actIndex, advice, OUT, perceive, reflect } from './brain.ts';
 import { shoot } from './fauna.ts';
 import { crash, crashRisk } from './hazards.ts';
@@ -136,6 +137,12 @@ export function decide(w: World, a: Agent) {
       p = nearest(w, a, w.of(a.city, 'culture')) ?? nearest(w, a, w.of(a.city, 'market')) ?? home;
     if (!p) p = nearest(w, a, w.of(a.city, 'park')) ?? nearest(w, a, w.of(a.city, 'com'));
     o.push(['leisure', (gap(n.fun) * 0.9 + 8) * (pl === 'home' ? 1 : bad) * curfew, p, r.range(1.2, 3)]);
+    // A swim, when the sun is out and the water clean.
+    if (h >= 10 && h < 19.5) {
+      const swim = swimWeather(w, c);
+      if (swim)
+        o.push(['beach', gap(n.fun) * 0.95 + swim + (small ? 12 : 0) + (cal.weekend ? 6 : 0), null, r.range(2, 4)]);
+    }
     if (c.fete && h >= 14) {
       const hall = w.of(a.city, 'hall')[0];
       if (hall) o.push(['leisure', (34 + gap(n.fun) * 0.5 + a.tr.soc * 0.2) * bad, hall, r.range(1.5, 4)]);
@@ -243,20 +250,24 @@ function outdoors(w: World, a: Agent, o: Opt[], h: number, home: Building | null
 }
 /** Starts the trip (car, bus or on foot), then the activity. */
 export function go(w: World, a: Agent, act: Act, place: Building | null, hours: number, fromCell = -1) {
+  // The beach is no building: people leave the road at its closest street, and come back to it.
+  const sand = act === 'beach' ? (beachOf(w, w.cities[a.city])?.road ?? -1) : -1,
+    came = a.act === 'beach' ? (beachOf(w, w.cities[a.city])?.road ?? -1) : -1;
   a.act = act;
   a.since = w.tick;
   let travel = 0;
-  const from = fromCell >= 0 ? fromCell : (w.buildings.get(a.at)?.road ?? -1);
-  if (place && place.id !== a.at && from >= 0 && place.road >= 0) {
-    const path = w.roads.drive(from, place.road);
+  const from = fromCell >= 0 ? fromCell : came >= 0 ? came : (w.buildings.get(a.at)?.road ?? -1),
+    to = place ? (place.id !== a.at ? place.road : -1) : sand;
+  if (from >= 0 && to >= 0) {
+    const path = w.roads.drive(from, to);
     if (path && path.length > 1) {
       const c = w.cities[a.city],
         len = path.length,
         age = w.age(a);
-      const line = lineFor(w, from, place.road),
-        bus = !!line || (w.cover.transit[from] > 0 && w.cover.transit[place.road] > 0),
+      const line = lineFor(w, from, to),
+        bus = !!line || (w.cover.transit[from] > 0 && w.cover.transit[to] > 0),
         // Clean-air districts turn old engines away at either end of the trip.
-        shut = local(w, from, 'lowEmission') || local(w, place.road, 'lowEmission');
+        shut = local(w, from, 'lowEmission') || local(w, to, 'lowEmission');
       const wantCar =
         a.car &&
         len > 9 &&
@@ -330,6 +341,7 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
   }
   a.lr -= Math.min(0.12, travel * 0.004); // time lost on the road counts
   if (place) a.at = place.id;
+  else if (sand >= 0) a.at = 0;
   w.wake(a, w.tick + travel + Math.max(3, Math.round(hours * H)));
 }
 
@@ -394,6 +406,17 @@ export function complete(w: World, a: Agent) {
         }
       }
       break;
+    case 'beach': {
+      const k = beachOf(w, c);
+      n.fun = clamp(n.fun + 72);
+      n.social = clamp(n.social + 26);
+      n.health = clamp(n.health + 2);
+      if (k && k.q < 60 && r.chance(0.12)) {
+        n.health = clamp(n.health - 9);
+        remember(w, a, `Une plage gâchée : ${k.why || 'trop de monde'}`, -8);
+      } else if (r.chance(0.07)) remember(w, a, 'Une belle journée à la plage', 11);
+      break;
+    }
     case 'worship':
       n.faith = 100;
       n.social = clamp(n.social + 14);

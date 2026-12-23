@@ -16,6 +16,7 @@ import {
   NET_KEYS,
   NETS,
   type Net,
+  NUISANCE,
   type PlayMode,
   POWERS,
   type Power,
@@ -56,6 +57,7 @@ import { dayNow, days, eur, nf, plural, SEASONS, short, since } from './bits.tsx
 import { DebateStage } from './civic.tsx';
 import { Command } from './command.tsx';
 import { Glory, points } from './crafts.tsx';
+import { BICO } from './icons.ts';
 import { Login } from './lobby.tsx';
 import { Arrival, MainMenu, setMenu } from './menu.tsx';
 import { Info, Layers, NewsList, net, Panels } from './panels.tsx';
@@ -66,68 +68,6 @@ import { SceneDialog, sceneOpen, Tracker } from './quest.tsx';
 import { SKY } from './sky.tsx';
 
 type Ico = typeof I.X;
-const BICO: Record<string, Ico> = {
-  coal: I.Factory,
-  wind: I.Wind,
-  solar: I.Sun,
-  water: I.Droplets,
-  police: I.Shield,
-  fire: I.Flame,
-  prison: I.Lock,
-  clinic: I.HeartPulse,
-  school: I.School,
-  univ: I.GraduationCap,
-  bus: I.Bus,
-  park: I.Trees,
-  stadium: I.Trophy,
-  culture: I.Drama,
-  temple: I.Flower2,
-  mine: I.Pickaxe,
-  well: I.Fuel,
-  rig: I.Drill,
-  steelworks: I.Anvil,
-  refinery: I.FlaskConical,
-  chipworks: I.Cpu,
-  carworks: I.Car,
-  exchange: I.ChartCandlestick,
-  port: I.Anchor,
-  airport: I.Plane,
-  fusion: I.Atom,
-  silo: I.Radiation,
-  spaceport: I.Rocket,
-  barracks: I.Tent,
-  airbase: I.PlaneTakeoff,
-  navy: I.Ship,
-  sam: I.Radar,
-  bunker: I.ArrowDownToLine,
-  farm: I.Wheat,
-  vfarm: I.Sprout,
-  lumber: I.Axe,
-  quarry: I.Mountain,
-  depot: I.Warehouse,
-  market: I.ShoppingBasket,
-  dump: I.Trash2,
-  recycler: I.Recycle,
-  hospital: I.Hospital,
-  courthouse: I.Gavel,
-  rescue: I.Helicopter,
-  reserve: I.PawPrint,
-  gasworks: I.Fuel,
-  biogas: I.Leaf,
-  gasplant: I.Flame,
-  hydro: I.Waves,
-  sewer: I.Droplet,
-  station: I.TrainFront,
-  intl: I.TowerControl,
-  fountain: I.Droplets,
-  statue: I.PersonStanding,
-  wheel: I.FerrisWheel,
-  arch: I.Torus,
-  glasshouse: I.Sprout,
-  observatory: I.Telescope,
-  lighthouse: I.Lightbulb,
-  memorial: I.Flower,
-};
 const PICO: Record<Power, Ico> = {
   forest: I.Trees,
   herd: I.PawPrint,
@@ -322,7 +262,7 @@ const CATS: Cat[] = [
           name: BUILDINGS[b].name,
           icon: BICO[b],
           cost: short(BUILDINGS[b].cost),
-          desc: `${BUILDINGS[b].desc} ${GRANTS[b] ? `La région paie ${Math.round(GRANTS[b]! * 100)} % du premier. ` : ''}Entretien : ${BUILDINGS[b].upkeep} € par jour.`,
+          desc: `${BUILDINGS[b].desc} ${GRANTS[b] ? `La région paie ${Math.round(GRANTS[b]! * 100)} % du premier. ` : ''}Entretien : ${BUILDINGS[b].upkeep} € par jour.${NUISANCE[b] ? ` Gêne les logements à moins de ${NUISANCE[b]!.r} cases (${NUISANCE[b]!.how}).` : ''}`,
         }))
         .concat(
           id !== 'defense'
@@ -413,7 +353,11 @@ function Top({ view }: { view: View }) {
     sky = `${WEATHERS[S.weather.kind]}${after ? `, puis ${WEATHERS[after[0]].toLowerCase()}` : ''}`,
     n = net(c),
     mine = myCity(),
-    hh = `${String(Math.floor(cal.hour)).padStart(2, '0')} h ${String(Math.floor((cal.hour % 1) * 60)).padStart(2, '0')}`,
+    clock = (h: number) =>
+      `${String(Math.floor(h)).padStart(2, '0')} h ${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`,
+    town = calendar(S.tick).hour,
+    // Two clocks when the sky keeps real time: the one people live by, and the one of the sun.
+    apart = Math.abs(((cal.hour - town + 36) % 24) - 12) > 1,
     sp = S.ms ? S.speed : 0;
   const speed = (v: number) => {
     S.speed = v;
@@ -473,10 +417,10 @@ function Top({ view }: { view: View }) {
       <div class="time">
         <button type="button" class="sky" title={sky} aria-label={`Météo : ${sky}`} onClick={() => setPanel('nature')}>
           <Sky size={18} />
-          {S.weather.temp}°
+          {S.weather.temp}°{apart && <small class="sun">{clock(cal.hour)}</small>}
         </button>
-        <span class="date">
-          {hh}
+        <span class="date" title={apart ? 'Heure de la ville. À gauche, celle du ciel, en temps réel.' : undefined}>
+          {clock(town)}
           <small>
             {SEASONS[cal.season]} {calendar(S.tick).year}
           </small>

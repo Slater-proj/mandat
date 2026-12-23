@@ -50,7 +50,8 @@ const VERBS: [Order, typeof I.Swords, string][] = [
 const own = () => [...S.units.values()].filter((u) => u.c === S.me?.city);
 
 /** What each base is building, with its price list. One line per base, as in the classics of the genre. */
-export function Lines({ c, small = false }: { c: CityDTO; small?: boolean }) {
+/** Everything a town can train, base by base. `only`: the kind of base opened on the map. */
+export function Lines({ c, small = false, only }: { c: CityDTO; small?: boolean; only?: string }) {
   const m = c.mine;
   if (!m) return null;
   return (
@@ -59,7 +60,7 @@ export function Lines({ c, small = false }: { c: CityDTO; small?: boolean }) {
         const [n, max] = m.slots[b] ?? [0, 0],
           line = m.queue.filter((q) => UNITS[q.k].base === b),
           name = BUILDINGS[b as BType].name;
-        if (!max && small) return null;
+        if ((!max && small) || (only && b !== only)) return null;
         return (
           <section key={b}>
             <h4>

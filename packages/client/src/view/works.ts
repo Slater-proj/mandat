@@ -252,6 +252,22 @@ export function rolling(q: Kit, k: string): boolean {
       q.add(g, '#ffffff').box(0.012, 0.12, 0, 0.004, 0.12, 0.004, '#2b2f35');
       break;
     }
+    // Held across the chest, barrel forward.
+    case 'rifle':
+      q.box(0.03, 0.128, 0.05, 0.007, 0.012, 0.13, '#3a3f45').box(0.03, 0.12, -0.02, 0.009, 0.02, 0.06, '#6b4526');
+      break;
+    case 'muzzle':
+      sphere(q, 0, 0, 0, 0.035, '#ffd98a');
+      break;
+    case 'parasol': {
+      const g = new T.ConeGeometry(0.15, 0.055, 10, 1);
+      g.translate(0, 0.25, 0);
+      q.add(g, '#ffffff').cyl(0, 0, 0, 0.005, 0.005, 0.25, '#e9e4da', 5);
+      break;
+    }
+    case 'towel':
+      q.box(0, 0, 0, 0.1, 0.008, 0.24, '#ffffff').box(0, 0.001, 0.07, 0.102, 0.008, 0.02, '#f4efe6');
+      break;
     case 'spark':
       sphere(q, 0, 0, 0, 0.05, '#ffffff');
       break;

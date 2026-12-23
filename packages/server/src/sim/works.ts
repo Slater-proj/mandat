@@ -6,6 +6,7 @@ import {
   craftLevel,
   cx,
   cy,
+  depth,
   emptyStock,
   FUNDS,
   idx,
@@ -22,6 +23,7 @@ import {
 } from '@mandat/shared';
 import { light } from './atom.ts';
 import { dig, industryDaily, surplus } from './economy.ts';
+import { upkeepOf, vigour } from './evolve.ts';
 import { collapse } from './hazards.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
@@ -36,13 +38,14 @@ export const modeOf = (b: Building): Mode => MODES[b.type]?.[b.mode] ?? PLAIN;
 export function efficiency(w: World, b: Building): number {
   const seats = w.jobsOf(b),
     staff = seats ? 0.45 + 0.55 * Math.min(1, b.work.length / seats) : 1;
-  return staff * (modeOf(b).effect ?? 1) * FUNDS[b.fund].effect;
+  return staff * (modeOf(b).effect ?? 1) * FUNDS[b.fund].effect * vigour(b);
 }
 export const runningCost = (b: Building, c?: City) =>
   BUILDINGS[b.type].upkeep *
   (c && PRACTICE[b.type] ? thrift(craftLevel(c.crafts[PRACTICE[b.type]!])) : 1) *
   (modeOf(b).cost ?? 1) *
   FUNDS[b.fund].cost *
+  upkeepOf(b) *
   (b.shut ? 0.1 : 1);
 export const underConstruction = (w: World, b: Building) => b.ready > w.tick;
 // --- Market -----------------------------------------------------------------
@@ -158,7 +161,7 @@ export function productionDaily(w: World, c: City): number {
         break;
       }
       case 'ind': {
-        const q = n * 2 * (knows(c, 'robotics') ? 1.5 : 1),
+        const q = n * 2 * (knows(c, 'robotics') ? 1.5 : 1) * (1 + 0.08 * depth(c.tech.done, 'work')),
           local = Math.min(q / 2, c.stock.ore);
         // Workshops pay for the iron they take from the town's yard, and find the rest themselves.
         c.trade.local += local * RESOURCES.ore.price * w.prices.ore * 0.75;

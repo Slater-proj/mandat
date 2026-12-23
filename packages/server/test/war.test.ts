@@ -34,7 +34,10 @@ function front(mine: number, theirs: number) {
   a.player = p.id;
   p.city = 0;
   a.deputy.active = false;
-  for (const c of w.cities) c.crises = [];
+  // The towns may have started without us.
+  w.wars = [];
+  for (const u of [...w.units.keys()]) w.units.delete(u);
+  for (const c of w.cities) Object.assign(c, { crises: [], truce: 0, allies: [] });
   for (const [c, n] of [
     [a, mine],
     [b, theirs],
@@ -201,6 +204,9 @@ describe('war', () => {
     expect(order(w, b, { ids, v: 'hold' })).not.toBe('');
     declareWar(w, a, b, 'tribute');
     for (const u of unitsOf(w, 1)) w.units.delete(u.id);
+    // A town without a base or a coin cannot raise another army meanwhile.
+    b.money = 0;
+    for (const q of w.of(1, 'barracks')) w.removeBuilding(q);
     const t = w.of(1, 'res')[0];
     expect(apply(w, a, { k: 'order', ids, v: 'attack', target: t.id }, p).ok).toBe(true);
     for (let d = 0; d < 20 && w.buildings.has(t.id); d++) run(w, 1);

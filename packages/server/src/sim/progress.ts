@@ -1,6 +1,18 @@
 /** The long run: research, city memory, and what mayors learn from their own projects. */
 
-import { type BType, BUILDINGS, DAYS_PER_YEAR, FUNDS, regimeAt, TECHS, TICKS_PER_DAY } from '@mandat/shared';
+import {
+  type BType,
+  BUILDINGS,
+  DAYS_PER_YEAR,
+  eraName,
+  FUNDS,
+  genOf,
+  horizon,
+  regimeAt,
+  TECHS,
+  TICKS_PER_DAY,
+  techOf,
+} from '@mandat/shared';
 import { flown } from './orbit.ts';
 import { clamp } from './rng.ts';
 import { partners } from './treaties.ts';
@@ -8,11 +20,17 @@ import { modeOf } from './works.ts';
 import type { City, World } from './world.ts';
 
 export const knows = (c: City, t: string) => c.tech.done.includes(t);
-export const techCost = (w: World, id: string) => Math.round(TECHS[id].cost * (w.cal.year >= TECHS[id].year ? 0.5 : 1));
+export const techCost = (w: World, id: string) => {
+  const t = techOf(id);
+  return t ? Math.round(t.cost * (w.cal.year >= t.year ? 0.5 : 1)) : 1e9;
+};
 
+/** Speed of research: a first discovery within the first evening of play. */
+const PACE = 1.7;
 export function progressDaily(w: World, c: City) {
   const t = c.tech;
-  t.rate = 0;
+  // Schools, workshops and curious minds find a little by themselves; a university finds ten times more.
+  t.rate = c.founded ? 1.2 + c.pop / 90 + w.of(c.id, 'school').filter((b) => b.on).length : 0;
   for (const b of w.of(c.id, 'univ'))
     if (b.on)
       for (const id of b.work)
@@ -24,19 +42,27 @@ export function progressDaily(w: World, c: City) {
         (c.school === 'science' ? 1.25 : 1) *
         (1 + partners(w, c.id, 'science') * 0.15) *
         (flown(c, 'station') ? 1.35 : 1) *
+        PACE *
         10,
     ) / 10;
   t.pts += t.rate;
-  if (!TECHS[t.cur] || knows(c, t.cur))
+  const doors = horizon(t.done);
+  if (!techOf(t.cur) || knows(c, t.cur) || (t.cur.startsWith('x:') && !doors.includes(t.cur)))
     t.cur =
       Object.keys(TECHS)
         .filter((k) => !knows(c, k))
-        .sort((a, b) => techCost(w, a) - techCost(w, b))[0] ?? '';
+        .sort((a, b) => techCost(w, a) - techCost(w, b))[0] ??
+      // Past the great discoveries: a mayor's taste chooses among the three doors.
+      doors[(c.id + w.day) % doors.length] ??
+      '';
   if (t.cur && t.pts >= techCost(w, t.cur)) {
+    const before = genOf(t.done);
     t.pts -= techCost(w, t.cur);
     t.done.push(t.cur);
     c.boost += 4;
-    w.say(c.id, 'science', `${c.name} maîtrise une nouvelle technologie : ${TECHS[t.cur].name}`, { big: true });
+    w.say(c.id, 'science', `${c.name} maîtrise une nouvelle technologie : ${techOf(t.cur)!.name}`, { big: true });
+    if (genOf(t.done) > before)
+      w.say(c.id, 'science', `${c.name} entre dans une nouvelle époque : ${eraName(genOf(t.done))}`, { big: true });
     t.cur = '';
   }
   // Chronicles: one line a year, kept (almost) forever.

@@ -2,6 +2,7 @@ import {
   ACTS,
   AXES,
   AXIS_LABEL,
+  type Axis,
   CHILD,
   type CityDTO,
   CLASH,
@@ -9,6 +10,7 @@ import {
   EDU,
   evaded,
   FAITHS,
+  FEELINGS,
   FUNDS,
   HOBBIES,
   LEAN,
@@ -48,25 +50,34 @@ import { Bar, Chart, dateOf, dayNow, days, eur, nf, plural, Sec, Sheet, Switch, 
 import { Council, Gazette, Rumours, Tally } from './civic.tsx';
 import { Crafts } from './crafts.tsx';
 import { Desk, Economy, Treaties } from './desk.tsx';
+import { Evolve, Recruit } from './evolve.tsx';
 import { Face } from './face.tsx';
 import { Me } from './home.tsx';
 import { Nature, Population } from './life.tsx';
 import { Counsel, Loans, Quarters, Vision } from './plan.tsx';
-import { Chroniques, Defense, Exil, Habits, Recherche, Talk, Urbanisme } from './power.tsx';
+import { Chroniques, Defense, Exil, Gestures, Habits, Recherche, Talk, Urbanisme } from './power.tsx';
 import { Quests } from './quest.tsx';
 import { Regime } from './regime.tsx';
 import { Transport } from './sky.tsx';
 import { Twin } from './twin.tsx';
 import { WorldPanel } from './world.tsx';
 
+/** Where somebody stands between two ideas, in words. */
+const leaning = (x: Axis, v: number) => {
+  const k = Math.abs(v),
+    side = AXIS_LABEL[x][v > 0 ? 1 : 0];
+  return k < 12 ? 'Sans avis' : k < 35 ? `Plutôt ${side.toLowerCase()}` : k < 65 ? side : `Très ${side.toLowerCase()}`;
+};
 const LAYERS: [string, string][] = [
   ['territory', 'Territoires'],
   ['veins', 'Gisements'],
   ['underground', 'Réseaux enterrés'],
   ['value', 'Attractivité'],
+  ['standing', 'Niveau de vie'],
   ['price', 'Prix du terrain'],
   ['pollution', 'Pollution'],
   ['noise', 'Bruit'],
+  ['nuisance', 'Nuisances'],
   ['danger', 'Insécurité'],
   ['traffic', 'Trafic'],
   ['health', 'Soins'],
@@ -1181,11 +1192,15 @@ export function Info({ view }: { view: View }) {
         notify();
       };
     return (
-      <Sheet title={a.name} sub={`${a.age} ans, ${a.job}, ${S.cities[a.city]?.name}`} onClose={closeInfo}>
+      <Sheet key={a.id} title={a.name} sub={`${a.age} ans, ${a.job}, ${S.cities[a.city]?.name}`} onClose={closeInfo}>
         <div class="who">
-          <Face id={a.id} sex={a.sex} age={a.age} mood={a.mood} name={a.name} />
+          <Face id={a.id} sex={a.sex} age={a.age} mood={a.mood} feel={a.feel} name={a.name} size={96} />
           <blockquote>{a.thought}</blockquote>
         </div>
+        <p class="feel">
+          <b class={`f-${a.feel}`}>{FEELINGS[a.feel]}</b>
+          {a.feelWhy && <span>{a.feelWhy}</span>}
+        </p>
         <p class="tags">
           <span>{a.klass}</span>
           {a.temper.map((t) => (
@@ -1230,6 +1245,7 @@ export function Info({ view }: { view: View }) {
           )}
         </div>
         <Talk key={a.id} a={a} />
+        <Gestures a={a} />
         <Sec t="Son histoire">
           <p>{a.origin}</p>
           {a.goal && <Bar label={`Son projet : ${a.goal}`} v={a.goalPct} />}
@@ -1352,10 +1368,16 @@ export function Info({ view }: { view: View }) {
         <Sec t="Idées">
           {AXES.map((x, i) => (
             <div class="axis" key={x}>
-              <span>{AXIS_LABEL[x][0]}</span>
-              <i>
-                <u style={{ left: `${50 + a.op[i] * 0.48}%` }} />
+              <b>{leaning(x, a.op[i])}</b>
+              <i role="img" aria-label={`${AXIS_LABEL[x][0]} ou ${AXIS_LABEL[x][1]} : ${leaning(x, a.op[i])}`}>
+                <u
+                  style={{
+                    left: `${50 + Math.min(0, a.op[i]) * 0.5}%`,
+                    width: `${Math.max(1.5, Math.abs(a.op[i]) * 0.5)}%`,
+                  }}
+                />
               </i>
+              <span>{AXIS_LABEL[x][0]}</span>
               <span>{AXIS_LABEL[x][1]}</span>
             </div>
           ))}
@@ -1365,16 +1387,24 @@ export function Info({ view }: { view: View }) {
   }
   if (b)
     return (
-      <Sheet title={b.name} sub={S.cities[b.city]?.name} onClose={closeInfo}>
+      <Sheet key={b.id} title={b.name} sub={S.cities[b.city]?.name} onClose={closeInfo}>
         <p class={`state ${b.on ? '' : 'off'}`}>{b.on ? 'En service' : b.why || 'Hors service'}</p>
         {b.output && <p>{b.output}</p>}
+        {b.beside && (
+          <p class="state off">
+            Les habitants se plaignent : {b.beside.name} est trop près ({b.beside.how}).
+          </p>
+        )}
         {(b.grade || b.price > 0) && (
           <p class="tags">
             {b.grade && <span>{b.grade}</span>}
+            {b.district && <span>{b.district}</span>}
             {b.rent > 0 && <span>Loyer : {eur(b.rent)} par jour</span>}
             {b.price > 0 && <span>Valeur : {eur(b.price)}</span>}
           </p>
         )}
+        <Recruit b={b} />
+        <Evolve b={b} />
         <Tune b={b} />
         <Firm b={b} />
         <Bar label="Attractivité du quartier" v={b.value} />

@@ -75,6 +75,10 @@ export class Menagerie {
   private n = {} as Record<(typeof KEYS)[number], number>;
   /** Dogs out with their owner: x, z, heading, number, size. Filled by the walkers of the view. */
   leads: number[] = [];
+  /** A shot: every animal around runs. */
+  startle = (x: number, z: number) => {
+    this.fears.push(x, z);
+  };
   constructor(
     private v: View,
     private o: Life,
@@ -115,6 +119,7 @@ export class Menagerie {
     if (this.pack.size > 60) for (const [k, b] of this.pack) if (t - b.seen > 4) this.pack.delete(k);
     this.sky(t, night);
     if (Z < 40) this.town(t, night);
+    this.leads.length = 0;
     for (const k of KEYS) if (!/Up$|salmon/.test(k)) this.o.done(k, this.n[k]);
   }
   /** Nearest person within `r`, if any. */

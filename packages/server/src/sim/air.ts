@@ -2,7 +2,7 @@
  * What the city breathes, drinks and hears. Smoke has a source, a wind that carries it and a sky that traps or washes it.
  * Sources are counted by city, so that a mayor knows where to act.
  */
-import { AIR_KEYS, type Air, BUILDINGS, CELLS, cx, cy, HIGHWAY, idx, inMap, MAP } from '@mandat/shared';
+import { AIR_KEYS, type Air, BUILDINGS, CELLS, cx, cy, depth, GEN, HIGHWAY, idx, inMap, MAP } from '@mandat/shared';
 import { wetSky } from './fire.ts';
 import { harsh } from './nature.ts';
 import { knows } from './progress.ts';
@@ -74,7 +74,7 @@ export function airDaily(w: World) {
         b.x,
         b.y,
         d.pollution > 9 ? 11 : 6,
-        d.pollution * k * 1.4,
+        d.pollution * k * 1.4 * (d.pollution > 0 ? GEN.clean ** b.gen * (1 + b.ext * 0.3) : 1),
       );
     }
     if (!b.on) continue;
@@ -91,7 +91,7 @@ export function airDaily(w: World) {
     if (w.road[i] && w.traffic[i] > 4) {
       const v =
         w.traffic[i] *
-        (oc && knows(oc, 'mobility') ? 0.02 : 0.07) *
+        (oc && knows(oc, 'mobility') ? 0.02 * 0.9 ** depth(oc.tech.done, 'move') : 0.07) *
         (oc?.smog && oc.policies.includes('altTraffic') ? 0.5 : 1) *
         (local(w, i, 'lowEmission') ? 0.4 : 1);
       E[i] += v;

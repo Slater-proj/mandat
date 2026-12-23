@@ -1,0 +1,244 @@
+/** Town halls, as each mayor wants theirs: six shapes, eight stones, eight roofs, and what stands on the square. */
+import { HALL_ROOFS, HALL_WALLS, hallLook } from '@mandat/shared';
+import * as T from 'three';
+import type { Kit } from './models.ts';
+
+const TRIM = '#fbf5e6',
+  GLASS = '#48607a',
+  STEP = '#e4ddcc';
+const dome = (k: Kit, x: number, y: number, z: number, r: number, c: string, tall = 1) => {
+  const g = new T.SphereGeometry(r, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2);
+  g.scale(1, tall, 1);
+  g.translate(x, y, z);
+  k.add(g, c);
+};
+const clock = (k: Kit, x: number, y: number, z: number, s: number) => {
+  k.box(x, y, z, s, s, 0.012, '#fffbe8', 1)
+    .box(x, y + s * 0.5, z + 0.008, s * 0.09, s * 0.36, 0.006, '#2b2f35')
+    .box(x + s * 0.13, y + s * 0.46, z + 0.008, s * 0.26, s * 0.08, 0.006, '#2b2f35');
+};
+const flag = (k: Kit, x: number, y: number, z: number) => {
+  k.cyl(x, y, z, 0.01, 0.008, 0.36, '#eeeeee', 5);
+  ['#2747a0', '#ffffff', '#d8362f'].forEach((c, i) => {
+    k.box(x + 0.05 + i * 0.06, y + 0.22, z, 0.06, 0.12, 0.01, c);
+  });
+};
+const stairs = (k: Kit, z: number, w: number) => {
+  for (let i = 0; i < 3; i++) k.box(0, 0.02 + i * 0.04, z - i * 0.05, w, 0.04, 0.1, STEP);
+};
+/** Row of columns along the front. */
+const columns = (k: Kit, n: number, w: number, y: number, z: number, h: number, r = 0.024) => {
+  for (let i = 0; i < n; i++) k.cyl(-w / 2 + (i * w) / (n - 1), y, z, r, r * 0.88, h, '#ffffff', 8);
+};
+export function hall(k: Kit, look: number, regime: number) {
+  const { shape, wall, roof, yard } = hallLook(look),
+    W = HALL_WALLS[wall],
+    R = HALL_ROOFS[roof];
+  k.box(0, -1.2, 0, 1.96, 1.22, 1.96, '#d9d4c6');
+  switch (shape) {
+    case 1: {
+      // Belfry of the north: brick, stepped gables, one tall tower.
+      k.box(0.12, 0.02, -0.28, 1.3, 0.1, 0.92, STEP).box(0.12, 0.12, -0.3, 1.2, 0.62, 0.72, W);
+      k.windows(0.12, 0.14, -0.3, 1.2, 0.72, 2, 0.3, 8, 4, GLASS, 0.52).hip(
+        0.12,
+        0.74,
+        -0.3,
+        1.26,
+        0.34,
+        0.78,
+        R,
+        0.62,
+      );
+      for (const x of [-0.22, 0.2, 0.6]) {
+        k.box(x, 0.74, 0.05, 0.24, 0.12, 0.06, W)
+          .box(x, 0.86, 0.05, 0.16, 0.09, 0.06, W)
+          .box(x, 0.95, 0.05, 0.08, 0.07, 0.06, W);
+        k.box(x, 0.77, 0.084, 0.07, 0.1, 0.006, GLASS, 0.5);
+      }
+      k.box(-0.62, 0.02, -0.06, 0.34, 1.34, 0.34, W);
+      for (const y of [0.45, 0.8]) k.box(-0.62, y, 0.112, 0.07, 0.16, 0.008, GLASS, 0.4);
+      k.box(-0.62, 1.34, -0.06, 0.4, 0.05, 0.4, TRIM).box(-0.62, 1.39, -0.06, 0.28, 0.2, 0.28, W);
+      clock(k, -0.62, 1.12, 0.115, 0.17);
+      k.hip(-0.62, 1.59, -0.06, 0.34, 0.42, 0.34, R, 0.04);
+      flag(k, -0.62, 1.98, -0.06);
+      break;
+    }
+    case 2: {
+      // Castle: round towers, slate cones, a moat bridge of stone.
+      k.box(0, 0.02, -0.26, 1.2, 0.66, 0.74, W).windows(0, 0.08, -0.26, 1.2, 0.74, 2, 0.3, 7, 4, GLASS, 0.46);
+      k.hip(0, 0.68, -0.26, 1.26, 0.42, 0.8, R, 0.55);
+      for (const [x, z, h] of [
+        [-0.66, 0.12, 0.98],
+        [0.66, 0.12, 0.98],
+        [-0.66, -0.64, 0.86],
+        [0.66, -0.64, 0.86],
+      ]) {
+        k.cyl(x, 0.02, z, 0.17, 0.155, h, W, 14)
+          .cyl(x, h, z, 0.18, 0.18, 0.05, TRIM, 14)
+          .cyl(x, h + 0.05, z, 0.19, 0.005, 0.42, R, 14);
+        for (const y of [0.3, 0.6]) k.box(x, y, z + 0.158, 0.05, 0.11, 0.012, GLASS, 0.5);
+      }
+      k.box(0, 0.02, 0.14, 0.34, 0.86, 0.1, W).gable(0, 0.88, 0.14, 0.38, 0.2, 0.12, R);
+      clock(k, 0, 0.64, 0.192, 0.14);
+      k.box(0, 0.02, 0.196, 0.14, 0.24, 0.01, '#5a3d28');
+      flag(k, 0, 1.08, -0.26);
+      break;
+    }
+    case 3: {
+      // Capitol: wide portico under a dome on a drum.
+      k.box(0, 0.02, -0.2, 1.62, 0.12, 1.06, STEP).box(0, 0.14, -0.26, 1.5, 0.56, 0.76, W);
+      k.windows(0, 0.16, -0.26, 1.5, 0.76, 2, 0.27, 10, 5, GLASS, 0.48).box(0, 0.7, -0.26, 1.56, 0.05, 0.82, TRIM);
+      k.box(0, 0.14, 0.2, 0.72, 0.03, 0.2, STEP);
+      columns(k, 6, 0.62, 0.17, 0.25, 0.48);
+      k.box(0, 0.65, 0.2, 0.74, 0.06, 0.22, TRIM).gable(0, 0.71, 0.2, 0.76, 0.17, 0.22, TRIM);
+      k.cyl(0, 0.75, -0.26, 0.33, 0.33, 0.1, TRIM, 20).cyl(0, 0.85, -0.26, 0.28, 0.28, 0.2, W, 20);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        k.cyl(Math.sin(a) * 0.3, 0.85, -0.26 + Math.cos(a) * 0.3, 0.014, 0.014, 0.2, '#ffffff', 5);
+      }
+      k.cyl(0, 1.05, -0.26, 0.33, 0.33, 0.03, TRIM, 20);
+      dome(k, 0, 1.08, -0.26, 0.29, R, 1.12);
+      k.cyl(0, 1.39, -0.26, 0.055, 0.05, 0.1, TRIM, 8);
+      dome(k, 0, 1.49, -0.26, 0.055, R);
+      flag(k, 0, 1.53, -0.26);
+      stairs(k, 0.46, 0.8);
+      break;
+    }
+    case 4: {
+      // Modern: glass between stone blades, a slanted canopy, a tall slim clock.
+      k.box(0, 0.02, -0.24, 1.6, 0.05, 1.1, '#cfd4d6').box(-0.1, 0.07, -0.28, 1.24, 0.86, 0.72, '#7fa6bd');
+      k.windows(-0.1, 0.08, -0.28, 1.25, 0.73, 3, 0.28, 11, 6, '#9cc7de', 0.86);
+      for (let i = 0; i < 7; i++) k.box(-0.7 + i * 0.2, 0.07, 0.1, 0.03, 0.94, 0.12, W);
+      k.box(-0.1, 0.93, -0.26, 1.36, 0.05, 0.92, R).box(-0.1, 0.98, -0.34, 0.8, 0.05, 0.42, '#5f8a4f');
+      k.box(0.12, 0.34, 0.3, 0.7, 0.025, 0.36, R);
+      for (const x of [-0.16, 0.4]) k.cyl(x, 0.02, 0.44, 0.012, 0.012, 0.33, '#e8ebec', 6);
+      k.box(0.74, 0.02, 0.02, 0.17, 1.5, 0.17, W);
+      clock(k, 0.74, 1.26, 0.108, 0.15);
+      flag(k, 0.74, 1.52, 0.02);
+      break;
+    }
+    case 5: {
+      // Belle Époque: mansard roof, corner pavilions, a lantern over the clock.
+      k.box(0, 0.02, -0.22, 1.66, 0.1, 1.0, STEP).box(0, 0.12, -0.26, 1.3, 0.6, 0.68, W);
+      k.windows(0, 0.14, -0.26, 1.3, 0.68, 2, 0.29, 9, 4, GLASS, 0.52).box(0, 0.72, -0.26, 1.36, 0.035, 0.74, TRIM);
+      k.hip(0, 0.755, -0.26, 1.34, 0.2, 0.72, R, 0.82);
+      for (const x of [-0.45, -0.22, 0.22, 0.45])
+        k.box(x, 0.77, 0.07, 0.09, 0.13, 0.07, TRIM).box(x, 0.79, 0.108, 0.05, 0.08, 0.006, GLASS, 0.5);
+      for (const x of [-0.72, 0.72]) {
+        k.box(x, 0.12, -0.2, 0.34, 0.66, 0.86, W).windows(x, 0.14, -0.2, 0.34, 0.86, 2, 0.3, 2, 5, GLASS, 0.5);
+        k.box(x, 0.78, -0.2, 0.38, 0.035, 0.9, TRIM).hip(x, 0.815, -0.2, 0.37, 0.32, 0.88, R, 0.5);
+      }
+      k.box(0, 0.12, 0.12, 0.42, 0.76, 0.12, TRIM);
+      columns(k, 4, 0.36, 0.42, 0.19, 0.3, 0.016);
+      clock(k, 0, 0.76, 0.182, 0.15);
+      k.cyl(0, 0.95, -0.2, 0.13, 0.12, 0.2, TRIM, 8);
+      dome(k, 0, 1.15, -0.2, 0.13, R, 1.3);
+      flag(k, 0, 1.3, -0.2);
+      stairs(k, 0.38, 0.56);
+      break;
+    }
+    default: {
+      k.box(0, 0.02, -0.2, 1.5, 0.12, 1.0, STEP).box(0, 0.14, -0.25, 1.36, 0.66, 0.8, W);
+      k.windows(0, 0.16, -0.25, 1.36, 0.8, 2, 0.32, 9, 4, GLASS, 0.5).hip(0, 0.8, -0.25, 1.42, 0.24, 0.86, R, 0.8);
+      k.box(0, 0.78, -0.25, 1.42, 0.035, 0.86, TRIM);
+      k.box(0, 0.14, 0.16, 0.56, 0.7, 0.14, TRIM).gable(0, 0.84, 0.16, 0.62, 0.18, 0.2, TRIM);
+      columns(k, 4, 0.42, 0.14, 0.27, 0.6);
+      k.box(0, 0.8, -0.25, 0.26, 0.55, 0.26, W).hip(0, 1.35, -0.25, 0.32, 0.34, 0.32, R, 0.08);
+      clock(k, 0, 1.1, -0.115, 0.14);
+      flag(k, 0, 1.66, -0.25);
+      stairs(k, 0.42, 0.7);
+    }
+  }
+  square(k, yard);
+  if (regime === 2) {
+    // A hard regime: tall banners, loudspeakers, sentry boxes.
+    for (const x of [-0.56, -0.38, 0.38, 0.56])
+      k.cyl(x, 0.02, 0.36, 0.008, 0.008, 0.72, '#4a5156', 5)
+        .box(x + 0.055, 0.2, 0.36, 0.1, 0.5, 0.008, '#2f4a3a')
+        .box(x + 0.055, 0.22, 0.366, 0.022, 0.46, 0.004, '#d9a53a');
+    for (const x of [-0.92, 0.92])
+      k.cyl(x, 0.02, 0.9, 0.012, 0.01, 0.62, '#4a5156', 5)
+        .box(x, 0.6, 0.9, 0.09, 0.05, 0.05, '#59636a')
+        .box(x * 0.84, 0.02, 0.88, 0.11, 0.22, 0.11, '#39424a')
+        .hip(x * 0.84, 0.24, 0.88, 0.14, 0.06, 0.14, '#2f4a3a', 0.2);
+  } else if (regime === 1)
+    // An open city: garlands across the square.
+    for (let i = 0; i < 14; i++) {
+      const t = i / 13,
+        y = 0.62 - Math.sin(t * Math.PI) * 0.16;
+      k.box(
+        -0.86 + t * 1.72,
+        y,
+        0.56,
+        0.04,
+        0.05,
+        0.004,
+        ['#d8433b', '#f2c84b', '#2f7d57', '#1f6f8b', '#c96f8c'][i % 5],
+      );
+      if (i === 0 || i === 13) k.cyl(-0.86 + t * 1.72, 0.02, 0.56, 0.012, 0.01, 0.64, '#c9a878', 5);
+    }
+}
+function square(k: Kit, yard: number) {
+  const trees = () => {
+    for (const x of [-0.8, -0.5, 0.5, 0.8]) k.tree(x, 0.74, 1.5, '#5f9f4f');
+  };
+  switch (yard) {
+    case 1:
+      // Formal garden: lawns, box hedges, flower beds.
+      for (const x of [-0.52, 0.52]) {
+        k.box(x, 0.02, 0.7, 0.72, 0.012, 0.44, '#79a85a');
+        for (const z of [0.5, 0.9]) k.box(x, 0.02, z, 0.74, 0.06, 0.03, '#4d7a3c');
+        for (let i = 0; i < 9; i++)
+          k.box(
+            x - 0.28 + i * 0.07,
+            0.032,
+            0.7 + (i % 2) * 0.05,
+            0.035,
+            0.025,
+            0.035,
+            ['#e0566a', '#f2c84b', '#ffffff'][i % 3],
+          );
+        k.cyl(x, 0.03, 0.7, 0.05, 0.005, 0.24, '#4d7a3c', 8);
+      }
+      break;
+    case 2:
+      trees();
+      k.box(0, 0.02, 0.74, 0.26, 0.05, 0.26, '#cfc7b4').box(0, 0.07, 0.74, 0.15, 0.17, 0.15, '#bdb4a0');
+      k.cyl(0, 0.24, 0.74, 0.045, 0.034, 0.13, '#4f8a78', 8).cyl(0, 0.37, 0.74, 0.03, 0.036, 0.09, '#4f8a78', 8);
+      dome(k, 0, 0.475, 0.74, 0.026, '#4f8a78');
+      k.box(0.05, 0.42, 0.75, 0.09, 0.016, 0.016, '#4f8a78');
+      break;
+    case 3:
+      for (let i = 0; i < 6; i++)
+        for (let j = 0; j < 2; j++)
+          k.box(-0.75 + i * 0.3, 0.02, 0.58 + j * 0.26, 0.27, 0.006, 0.23, (i + j) % 2 ? '#c6bca6' : '#e2dac8');
+      for (const x of [-0.86, -0.5, 0.5, 0.86])
+        k.cyl(x, 0.02, 0.9, 0.01, 0.008, 0.32, '#39424a', 5).cyl(x, 0.33, 0.9, 0.03, 0.03, 0.04, '#fff1c4', 8, 0.9);
+      break;
+    case 4: {
+      // One old tree the town was built around.
+      k.cyl(0, 0.02, 0.72, 0.2, 0.2, 0.04, '#cfc7b4', 14).cyl(0, 0.06, 0.72, 0.05, 0.035, 0.34, '#6b4f38', 9);
+      for (const [x, y, z, r] of [
+        [0, 0.55, 0.72, 0.21],
+        [-0.15, 0.46, 0.66, 0.15],
+        [0.15, 0.47, 0.78, 0.15],
+        [0.04, 0.45, 0.58, 0.13],
+      ]) {
+        const g = new T.IcosahedronGeometry(r, 1);
+        g.translate(x, y, z);
+        k.add(g, '#5d8f48');
+      }
+      break;
+    }
+    case 5:
+      k.box(0, 0.02, 0.72, 1.24, 0.04, 0.4, '#cfc7b4').box(0, 0.045, 0.72, 1.16, 0.02, 0.32, '#5cb7d6');
+      for (const x of [-0.8, 0.8]) k.tree(x, 0.74, 1.5, '#5f9f4f');
+      break;
+    default:
+      trees();
+      k.cyl(0, 0.02, 0.76, 0.16, 0.16, 0.05, '#cfc7b4', 14)
+        .cyl(0, 0.05, 0.76, 0.13, 0.13, 0.025, '#5cb7d6', 14)
+        .cyl(0, 0.05, 0.76, 0.03, 0.02, 0.14, '#cfc7b4', 8)
+        .cyl(0, 0.19, 0.76, 0.02, 0.07, 0.025, '#cfc7b4', 10);
+  }
+}

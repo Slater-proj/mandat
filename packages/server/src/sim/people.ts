@@ -212,7 +212,8 @@ function pickPost(w: World, a: Agent, b: Building): Post {
       gap = p.edu - a.edu,
       score =
         Math.min(missing, 2) * 6 -
-        (gap > 0 ? gap * 9 : -gap * 1.5) +
+        // Too many diplomas for a post weigh as much as too few: engineers do not milk cows.
+        (gap > 0 ? gap * 9 : -gap * 4.5) +
         (p.trait ? (a.tr[p.trait] - 50) * 0.08 : 0) +
         (a.title === p.name ? 5 : 0) +
         w.rng.range(0, 2);

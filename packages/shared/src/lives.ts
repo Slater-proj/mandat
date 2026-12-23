@@ -126,3 +126,28 @@ export const MOVES = {
 } as const;
 export type MoveReason = keyof typeof MOVES;
 export const MOVE_KEYS = Object.keys(MOVES) as MoveReason[];
+
+/** Emotions a face can show. */
+export const FEELINGS = {
+  calm: 'Serein·e',
+  joy: 'Heureux·se',
+  proud: 'Fier·ère',
+  love: 'Amoureux·se',
+  sad: 'Triste',
+  rage: 'En colère',
+  fear: 'A peur',
+  worry: 'Inquiet·ète',
+  tired: 'Épuisé·e',
+  sick: 'Malade',
+  bored: 'S’ennuie',
+} as const;
+export type Feeling = keyof typeof FEELINGS;
+/** What a mayor can do for one person met in the street. */
+export const GESTURES = {
+  praise: { name: 'Féliciter', cost: 0, note: 'Les gens honnêtes ou déçus se méfient des compliments.' },
+  gift: { name: 'Offrir 100 €', cost: 100, note: 'Sauve un pauvre, vexe un honnête ou un riche.' },
+  help: { name: 'Trouver un toit ou un emploi', cost: 0, note: 'Reconnaissance durable. Un peu de favoritisme.' },
+  scold: { name: 'Réprimander', cost: 0, note: 'Fait rentrer les timides dans le rang, enrage les autres.' },
+  rally: { name: 'Demander son soutien', cost: 0, note: 'S’il accepte, ses amis suivent un peu.' },
+} as const;
+export type Gesture = keyof typeof GESTURES;

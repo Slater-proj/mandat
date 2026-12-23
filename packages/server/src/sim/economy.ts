@@ -8,6 +8,7 @@ import {
   CYCLES,
   type CycleId,
   DEPTH,
+  depth,
   FEE,
   FEE_EXCHANGE,
   FREIGHT,
@@ -182,7 +183,7 @@ export function transform(w: World, c: City, b: Building, effort: number) {
   const from = Object.entries(q.from) as [Resource, number][],
     room = b.firm ? Infinity : Math.max(0, storage(w, c) - c.stock[q.out]),
     blocked = cutOff(w, c);
-  let n = Math.min(room, effort * q.rate * (knows(c, 'robotics') ? 1.2 : 1));
+  let n = Math.min(room, effort * q.rate * (knows(c, 'robotics') ? 1.2 : 1) * (1 + 0.08 * depth(c.tech.done, 'work')));
   // Behind a blockade, only what is already in the warehouse can be used.
   if (blocked) for (const [k, v] of from) n = Math.min(n, c.stock[k] / v);
   if (n < 0.5) {

@@ -17,6 +17,7 @@ import { MAP, MAX_H } from './constants.ts';
 import { MAX_COURSE, SHAPE_KEYS, type Shape } from './course.ts';
 import type { CraftDTO, CraftId, TalentId } from './crafts.ts';
 import { BRUSH_KEYS, HAND_SITE, MAX_BRUSH, NET_KEYS, RAZE_KEYS } from './edit.ts';
+import { HALL_YARDS, HALLS, type Work } from './evolve.ts';
 import { type FinanceDTO, LENDER_KEYS } from './finance.ts';
 import {
   type IndustryDTO,
@@ -28,7 +29,7 @@ import {
 } from './industry.ts';
 import type { PlaceDTO } from './land.ts';
 import { LANDSCAPES } from './land.ts';
-import type { MoveReason } from './lives.ts';
+import { type Feeling, GESTURES, type Gesture, type MoveReason } from './lives.ts';
 import { LOCAL_KEYS, type QuarterDTO } from './quarter.ts';
 import { RESOURCE_KEYS, type Resource, type Stock } from './resources.ts';
 import { MISSIONS, type MissionId, type OrbitDTO, type SagaDTO } from './saga.ts';
@@ -282,6 +283,27 @@ export const Command = z.discriminatedUnion('k', [
     id: z.number().int(),
     v: z.enum(Object.keys(REPLIES) as [RumourReply, ...RumourReply[]]),
   }),
+  z.object({
+    k: z.literal('meet'),
+    id: z.number().int(),
+    do: z.enum(Object.keys(GESTURES) as [Gesture, ...Gesture[]]),
+  }),
+  z.object({ k: z.literal('improve'), id: z.number().int(), do: z.enum(['extend', 'renew', 'repair']) }),
+  z.object({
+    k: z.literal('hall'),
+    shape: z
+      .number()
+      .int()
+      .min(0)
+      .max(HALLS.length - 1),
+    wall: z.number().int().min(0).max(7),
+    roof: z.number().int().min(0).max(7),
+    yard: z
+      .number()
+      .int()
+      .min(0)
+      .max(HALL_YARDS.length - 1),
+  }),
   z.object({ k: z.literal('lobby'), seat: z.number().int(), how: z.enum(['talk', 'gift']) }),
   z.object({ k: z.literal('force'), id: z.string().max(24) }),
   z.object({ k: z.literal('speech'), text: z.string().trim().min(1).max(240) }),
@@ -421,6 +443,10 @@ export interface BuildingDTO {
   st: 0 | 1 | 2;
   /** How far nature has taken it back, 0 to 100. */
   w: number;
+  /** Wings added, generation of equipment, chosen look (see evolve.ts). */
+  ext: number;
+  gen: number;
+  look: number;
 }
 /** Military unit: position in cells. */
 export interface UnitDTO {
@@ -652,6 +678,8 @@ export interface CityDTO {
   mayorPlayer: boolean;
   founded: boolean;
   linked: boolean;
+  /** Where people swim: street, sand, quality from 0 to 100 and what spoils it. */
+  beach: { x: number; y: number; cells: number[]; q: number; why: string } | null;
   pop: number;
   homeless: number;
   adults: number;
@@ -838,6 +866,14 @@ export interface AgentDTO {
   traits: Record<string, number>;
   why: [string, number][];
   thought: string;
+  /** The emotion on the face, and what caused it. */
+  feel: Feeling;
+  feelWhy: string;
+  /** Questions worth asking, and what a mayor could provide. */
+  asks: string[];
+  help: 'roof' | 'job' | '';
+  /** Already met by the mayor today. */
+  met: boolean;
   mem: { d: number; t: string; v: number }[];
   partner: [number, string] | null;
   kids: [number, string][];
@@ -888,6 +924,9 @@ export interface BuildingInfoDTO {
   jobs: number;
   owner: string;
   grade: string;
+  /** Kind of district around a home, and its worst neighbour. */
+  district: string;
+  beside: { name: string; how: string } | null;
   rent: number;
   price: number;
   cash: number;
@@ -900,6 +939,12 @@ export interface BuildingInfoDTO {
   /** What it achieved yesterday, in words. */
   output: string;
   upkeep: number;
+  /** Wings, generation, wear, and the price of each piece of work (0: nothing to do). */
+  ext: number;
+  gen: number;
+  wear: number;
+  look: number;
+  works: Record<Work, number>;
   /** Plants that a company may run: is one doing so, its treasury, what it owes the city each day, and the price asked. */
   firm: { on: boolean; cash: number; due: number; price: number } | null;
 }

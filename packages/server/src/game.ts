@@ -324,17 +324,19 @@ export class Game {
         'hunt',
         'forage',
         'wander',
+        'beach',
       ];
     // Large worlds are thinned out evenly: every city keeps its crowd, not only the first ones.
     const thin = Math.ceil(w.agents.size / 1800);
     for (const a of w.agents.values()) {
       const k = show.indexOf(a.act);
-      if (k < 0 || !a.at || (k === 10 ? a.id % 5 : a.id % thin)) continue;
+      if (k < 0 || (!a.at && a.act !== 'beach') || (k === 10 ? a.id % 5 : a.id % thin)) continue;
       const t = w.trips.get(a.id);
       if (t && t.s + t.d > w.tick) continue;
-      if (w.buildings.get(a.at)?.type === 'res') continue;
+      if (a.act !== 'hunt' && w.buildings.get(a.at)?.type === 'res') continue;
       // Children are drawn smaller, and play.
-      l.push(a.id, a.at, w.age(a) < CHILD ? k + YOUNG : k);
+      // On the sand there is no building: the town takes its place, below zero.
+      l.push(a.id, a.at || -1 - a.city, w.age(a) < CHILD ? k + YOUNG : k);
       if (l.length >= 2700) break;
     }
     this.all({ t: 'crowd', l });

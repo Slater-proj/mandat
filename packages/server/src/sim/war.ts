@@ -530,12 +530,13 @@ export function military(
       ...foes.map((o) => might(w, o.id) * (1.25 - (c.relations[o.id] ?? 50) / 100) + c.rancor[o.id] * 0.15),
     );
   if (c.pop < 170) return;
-  const want = k ? me + 12 : threat * 0.9 + Math.max(0, p.security) * 0.22 + c.pop / 130,
-    rich = c.money - (k ? 1500 : 9000);
+  const want = k ? me + 12 : threat * 0.9 + Math.max(0, p.security) * 0.22 + c.pop / 60,
+    // A town arms with what it can spare, not with a fortune it never has.
+    rich = c.money - (k ? 1200 : 1800 + c.pop * 2);
   const inc = Object.values(c.income).reduce((a, b) => a + b, 0),
     up = upkeep(w, c);
   // Hard regimes spend more on uniforms than on schools.
-  const share = 0.06 + c.rule * 0.0012;
+  const share = 0.09 + c.rule * 0.0012;
   if (rich > 0 && me < want && (k || up < inc * share)) arm(w, c, build, { k, threat, rich, bold: p.security });
   if (!free) return;
   if (k) {
@@ -555,14 +556,14 @@ export function military(
   for (const id of c.allies) if ((c.relations[id] ?? 50) < 40) breakPact(w, c, w.cities[id]);
   const taste = w.opts.wars * tide(w).war * (1 - c.witness * 0.75),
     hate = p.security * 0.4 - p.social * 0.25 - p.honest * 0.15;
-  if (w.day < 96 || !r.chance(0.02 * taste)) return;
+  if (w.day < 45 || !r.chance(0.05 * taste)) return;
   for (const o of foes)
     if (
       !canDeclare(w, c, o) &&
       // Nobody attacks a city that can answer with fire from the sky, or almost nobody.
       (!o.heads || r.chance(0.08)) &&
-      (c.relations[o.id] ?? 50) - c.rancor[o.id] * 0.6 + r.range(0, 12) < 24 + hate * 0.3 &&
-      me + militia(c, false) * 0.9 > (might(w, o.id) + militia(o, true) * 0.9) * 0.95
+      (c.relations[o.id] ?? 50) - c.rancor[o.id] * 0.6 + r.range(0, 12) < 28 + hate * 0.3 + envy(c, o) &&
+      me + militia(c, false) * 0.9 > (might(w, o.id) + militia(o, true) * 0.9) * 0.82
     ) {
       if (o.player) {
         openCrisis(w, o, 'ultimatum');
@@ -572,6 +573,8 @@ export function military(
       return;
     }
 }
+/** A town hemmed in by a larger neighbour ends up looking over the fence. */
+const envy = (c: City, o: City) => clamp((o.land - c.land) / 40, 0, 12);
 /** What an NPC mayor fights for: the harder the regime and the older the grudge, the worse. */
 function aim(w: World, c: City, o: City): Goal {
   const r = w.rng;

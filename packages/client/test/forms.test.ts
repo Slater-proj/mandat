@@ -1,5 +1,6 @@
-import { type BType, BUILDINGS, type BuildingDTO } from '@mandat/shared';
+import { type BType, BUILDINGS, type BuildingDTO, HALL_YARDS, HALLS, packHall } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
+import { BICO } from '../src/ui/icons.ts';
 import { construct, dress, LOOK, Raw, scaffold } from '../src/view/build.ts';
 import { gear, model, variants } from '../src/view/models.ts';
 import { vacant } from '../src/view/vacant.ts';
@@ -33,6 +34,9 @@ const zoned = (type: BType, lv: number, s: number, g: number): BuildingDTO =>
     on: 1,
     w: 0,
     v: 0,
+    ext: g % 3,
+    gen: g % 9,
+    look: 0,
   }) as unknown as BuildingDTO;
 
 describe('bâtiments procéduraux', () => {
@@ -51,6 +55,28 @@ describe('bâtiments procéduraux', () => {
         expect(pink, t).toBe(0);
       }
     }
+  });
+  it('un bâtiment agrandi ou modernisé reste sur sa parcelle, à toutes les époques', () => {
+    for (const t of ['school', 'hospital', 'police', 'coal', 'stadium'] as const)
+      for (let gen = 0; gen < 24; gen += 3) {
+        const b = bounds(model(t, 1, 0, BUILDINGS[t].size, 3, gen).attributes.position.array);
+        expect(b.x, `${t} ${gen}`).toBeLessThan(BUILDINGS[t].size / 2 + 0.14);
+      }
+  });
+  it('chaque mairie possible tient sur sa place', () => {
+    const seen = new Set<number>();
+    for (let shape = 0; shape < HALLS.length; shape++)
+      for (let yard = 0; yard < HALL_YARDS.length; yard++) {
+        const g = model('hall', 1, packHall({ shape, wall: shape, roof: yard, yard }) + (yard % 3) * 4096).attributes
+          .position.array;
+        expect(bounds(g).x).toBeLessThan(1.14);
+        seen.add(g.length);
+      }
+    expect(seen.size).toBeGreaterThan(HALLS.length * 3);
+  });
+  it('chaque bâtiment du menu a son icône', () => {
+    for (const [t, d] of Object.entries(BUILDINGS))
+      if (d.cat !== 'zone' && !['hall', 'cabin'].includes(t)) expect(BICO[t], t).toBeTruthy();
   });
   it('mille cinq cents bâtiments tirés au sort tiennent sur leur case, et ne se ressemblent pas', () => {
     const seen = new Set<string>();
