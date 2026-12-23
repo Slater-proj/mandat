@@ -10,11 +10,12 @@ import { Motor } from '../drive/motor.ts';
 import { type Level, measure, type Power } from '../drive/power.ts';
 import { SITE, Soil } from '../drive/soil.ts';
 import { ask, isGod, notify, S, toast } from '../state.ts';
+import type { Kind, Who } from './cast.ts';
 import { Dust } from './dust.ts';
 import { Fighter, type Scope } from './fighter.ts';
 import { TEAM } from './life.ts';
 import { uni } from './look.ts';
-import { gait } from './poses.ts';
+import { gait, type Pose, pose, SEATED } from './poses.ts';
 import type { Puppets } from './puppets.ts';
 import { Rig } from './rigs.ts';
 import { Saloon } from './saloon.ts';
@@ -75,6 +76,20 @@ const KEYS: Record<string, Pad> = {
   ShiftRight: 'run',
 };
 
+type Resident = { id: number; name: string; age: number; at: number; sex?: number; job?: string };
+/** The clothes of a trade. */
+function trade(a: Resident): Kind {
+  const j = a.job ?? '';
+  if (a.age < 14) return a.sex ? 'girl' : 'boy';
+  if (/polic|gendarm/i.test(j)) return 'police';
+  if (/pompier/i.test(j)) return 'fire';
+  if (/médec|infirm|soign|ambulan/i.test(j)) return 'medic';
+  if (/ouvri|chantier|maçon|mineur/i.test(j)) return 'builder';
+  if (/soldat|milit/i.test(j)) return 'soldier';
+  if (/cadre|banqu|avocat|patron|maire|directeur|directrice/i.test(j) && !a.sex) return 'suit';
+  return a.sex ? 'woman' : 'man';
+}
+
 export class Pilot {
   readonly cam = new T.PerspectiveCamera(58, 1, 0.02, 150);
   dash: Dash | null = null;
@@ -100,6 +115,8 @@ export class Pilot {
   /** The computer is too weak: the player decides, knowing it. */
   gate: { power: Power; go: () => void } | null = null;
   private warned = false;
+  /** Body of the resident being led. */
+  private kind: Kind = 'man';
   level: Level = 1;
   private since = 0;
   private x0 = 0;
@@ -232,7 +249,7 @@ export class Pilot {
   dig(kind: Machine): string {
     return this.enter(() => this.open(kind));
   }
-  embody(a: { id: number; name: string; age: number; at: number }): string {
+  embody(a: Resident): string {
     return this.enter(() => this.live(a));
   }
   /** Leads one of our units in person. */
@@ -254,6 +271,8 @@ export class Pilot {
     return this.war?.id === id ? this.war.body : null;
   }
   pose(people: Puppets) {
+    // A real body is drawn after the camera has moved, see `body`.
+    if (this.dressed) return;
     const w = this.walker;
     if (w && this.eye === 'chase' && this.level) {
       const top = Math.min(1.8, w.v / 0.22);
@@ -272,6 +291,68 @@ export class Pilot {
     if (!p || this.eye === 'seat') return;
     const b = this.war!.body;
     people.put(this.war!.k === 'rocket' ? 'gunner' : 'soldier', b.x, b.y, b.z, b.a, 1, p, TEAM[(S.me?.city ?? 0) % 4]);
+  }
+  /** Where the headlights of the player shine from, and which way. */
+  beam(): { x: number; y: number; z: number; a: number } | null {
+    const c = this.car ?? this.digger;
+    return c && this.dash?.kind !== 'foot' ? c : null;
+  }
+  /** Scanned bodies are there, or on their way: the simple hands are not needed. */
+  get bodies() {
+    return this.level > 0 && this.v.cast.ready;
+  }
+  private dressed = false;
+  /** The player's own body: whole from behind, without its head from inside. */
+  private body() {
+    const seat = this.eye === 'seat',
+      cast = this.v.cast,
+      put = (w: Who, p: { x: number; y: number; z: number; a: number }, sc: number, o: Pose, back = 0) =>
+        cast.put(w, p.x - Math.sin(p.a) * back, p.y, p.z - Math.cos(p.a) * back, p.a, sc, o, 0);
+    this.dressed = false;
+    if (!this.level) return;
+    const f = this.war?.foot,
+      o = this.war?.pose();
+    if (f && o) {
+      const b = this.war!.body,
+        gun = this.war!.k === 'rocket' ? 'tube' : 'rifle';
+      this.dressed = put(
+        {
+          key: 'me',
+          kind: 'soldier',
+          gun: seat ? undefined : gun,
+          self: seat ? this.war!.grip() : undefined,
+          eye: seat ? this.cam.position : undefined,
+          pitch: this.war!.p,
+          team: TEAM[(S.me?.city ?? 0) % 4],
+          blood: Math.max(0, 0.5 - (this.war!.scope.hp / 100) * 0.8),
+        },
+        b,
+        1,
+        o,
+        seat ? (o.lay ? 0.095 : 0.016) : 0,
+      );
+    } else if (this.walker && this.dash?.kind === 'foot')
+      this.dressed = put(
+        { key: 'me', kind: this.kind, self: seat ? true : undefined, eye: seat ? this.cam.position : undefined },
+        this.walker,
+        1,
+        pose(),
+        seat ? 0.014 : 0,
+      );
+    else if (this.saloon && this.car) {
+      if (!cast.ready) return;
+      const d = this.saloon.driver();
+      this.dressed = cast.put(
+        { key: 'me', kind: this.kind, self: { ...d.hands, seen: !seat }, eye: seat ? this.cam.position : d.eye },
+        d.seat.x,
+        d.seat.y,
+        d.seat.z,
+        this.car.a,
+        0.76,
+        SEATED,
+        0,
+      );
+    }
   }
   /** Opens a building site around the centre of the picture. */
   private open(kind: Machine): string {
@@ -357,7 +438,7 @@ export class Pilot {
     notify();
   }
   /** Takes the place of a resident, where they are now. */
-  private live(a: { id: number; name: string; age: number; at: number }): string {
+  private live(a: Resident): string {
     const t = S.trips.get(a.id),
       b = S.buildings.get(a.at);
     let x: number, z: number;
@@ -376,6 +457,7 @@ export class Pilot {
       px = X + 0.5 - Math.cos(h) * 0.14,
       pz = Z + 0.5 + Math.sin(h) * 0.14;
     this.who = a.id;
+    this.kind = trade(a);
     this.adult = a.age >= 18;
     if (this.adult) this.car = new Car(px, pz, h);
     else this.walker = new Walker(X + 0.5 - Math.cos(h) * 0.38, Z + 0.5 + Math.sin(h) * 0.38, h);
@@ -550,6 +632,7 @@ export class Pilot {
   /** One step of the ride, by slices of a sixtieth of a second whatever the pace of the picture. */
   update(dt: number, sec: number) {
     this.drive(dt, sec);
+    if (this.on) this.body();
     if (!this.on || !this.v.scenery) return;
     const p = this.place(),
       c = this.cam.position;

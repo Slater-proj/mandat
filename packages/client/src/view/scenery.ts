@@ -8,7 +8,7 @@ import type { Level } from '../drive/power.ts';
 import { FINE, NODES } from '../drive/soil.ts';
 import { S } from '../state.ts';
 import { bare, uni } from './look.ts';
-import { mirror } from './shop.ts';
+import { ambience, sky, vault } from './real.ts';
 
 const M1 = MAP + 1;
 /** Tufts, how far they grow, how far trees have leaves. */
@@ -312,6 +312,8 @@ function leafMat(sheet: T.Texture) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
       uSheet: { value: sheet },
+      uNoise: uni.noise,
+      uNight: uni.night,
       uTime: uni.time,
       uGust: uni.gust,
       uSnow: uni.snow,
@@ -338,14 +340,16 @@ function leafMat(sheet: T.Texture) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vCard; varying vec3 vN; varying vec3 vP; uniform sampler2D uSheet; uniform float uSnow; uniform vec3 uSunC, uSun;',
+        '#include <common>\nvarying vec3 vCard; varying vec3 vN; varying vec3 vP; uniform sampler2D uSheet, uNoise; uniform float uSnow, uNight; uniform vec3 uSunC, uSun;',
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        // Branches part in front of the eye instead of blinding it.
+        if (vCard.z > 0.5 && distance(vP, cameraPosition) < 0.22 + 0.3 * fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5)) discard;
         bool sheet = vCard.z > 0.5 && vCard.z < 1.5;
-        if (sheet) { vec4 l = texture2D(uSheet, vCard.xy); if (l.a < 0.42) discard; diffuseColor.rgb *= l.rgb * 1.3; }
-        else if (vCard.z < 0.5) diffuseColor.rgb *= 0.75 + 0.5 * fract(sin(floor(vP.y * 90.0) * 3.7 + floor(atan(vN.x, vN.z) * 5.0) * 9.1) * 437.5);
+        if (sheet) { vec4 l = texture2D(uSheet, vCard.xy); if (l.a < 0.42) discard; diffuseColor.rgb *= l.rgb * 0.95; float lm = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); if (diffuseColor.g > diffuseColor.r) diffuseColor.rgb = mix(diffuseColor.rgb, lm * vec3(1.02, 1.12, 0.36), 0.6); }
+        else if (vCard.z < 0.5) { float turn = atan(vN.x, vN.z), rib = texture2D(uNoise, vec2(turn * 0.55, vP.y * 0.35)).r * 0.6 + texture2D(uNoise, vec2(turn * 1.3, vP.y * 1.1)).g * 0.4; diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.33))), diffuseColor.rgb, 0.6) * (0.25 + 1.25 * smoothstep(0.25, 0.75, rib)); }
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), uSnow * smoothstep(0.2, 0.8, vN.y) * 0.8);`,
       )
       // Both faces of a leaf are lit alike, and the sun shines through.
@@ -356,7 +360,7 @@ function leafMat(sheet: T.Texture) {
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        if (sheet) totalEmissiveRadiance += diffuseColor.rgb * uSunC * pow(max(0.0, dot(normalize(vP - cameraPosition), uSun)), 3.0) * 0.55;`,
+        if (sheet) totalEmissiveRadiance += diffuseColor.rgb * (0.16 * (1.0 - uNight)) + diffuseColor.rgb * uSunC * pow(max(0.0, dot(normalize(vP - cameraPosition), uSun)), 3.0) * 0.55;`,
       );
   };
   return m;
@@ -385,8 +389,8 @@ function tuft() {
       (rnd() - 0.5) * 0.055,
       (rnd() - 0.5) * 0.055,
       rnd() * 6.28,
-      0.028 + rnd() * 0.03,
-      0.0021 + rnd() * 0.0012,
+      0.022 + rnd() * 0.026,
+      0.0013 + rnd() * 0.0009,
       0.008 + rnd() * 0.022,
     );
   const g = new T.InstancedBufferGeometry();
@@ -406,6 +410,7 @@ export class Scenery {
   /** How far ahead of the eye the meadow is centred. */
   readonly ahead: number;
   private grass: T.Mesh;
+  private vault = vault();
   private high: T.DataTexture;
   private where: T.DataTexture;
   private env: T.WebGLRenderTarget | null = null;
@@ -421,7 +426,7 @@ export class Scenery {
     private trees: () => T.InstancedMesh[],
     corner: Float32Array,
     paint: T.Texture,
-    private level: Level,
+    readonly level: Level,
   ) {
     const L = RICH[level];
     this.ahead = L.reach * 0.6;
@@ -453,7 +458,8 @@ export class Scenery {
     this.grass.frustumCulled = false;
     this.grass.receiveShadow = true;
     this.grass.visible = L.tufts > 0;
-    scene.add(this.grass);
+    scene.add(this.grass, this.vault);
+    this.light();
   }
   /** Where grass may grow: neither streets, nor buildings, nor bare rock. */
   private fields() {
@@ -497,7 +503,7 @@ export class Scenery {
             p.xz += uGust.xy * b * k;
             vec2 off = w - uFoot.xy; float tread = smoothstep(uFoot.z, uFoot.z * 0.4, length(off)); p.y *= 1.0 - tread * 0.8; p.xz += off / max(0.01, length(off)) * tread * tip * 0.03;
             transformed = vec3(w.x, y, w.y) + p; if (k < 0.05) transformed = vec3(w.x, -9.0, w.y);
-            vTint = paint.rgb * (0.86 + seat.w * 0.34) * mix(vec3(1.0), vec3(1.16, 1.06, 0.7), step(0.82, seat.z)); vAt = transformed; }`,
+            vTint = mix(paint.rgb * 0.6, vec3(0.112, 0.142, 0.030) * 1.15, 0.55) * (0.86 + seat.w * 0.34) * mix(vec3(1.0), vec3(1.16, 1.06, 0.7), step(0.82, seat.z)); vAt = transformed; }`,
         );
       s.fragmentShader = s.fragmentShader
         .replace(
@@ -516,23 +522,90 @@ export class Scenery {
     };
     return m;
   }
+  /** Real light at night: the street lamps around the eye, and the headlights. Their number never changes, only their strength. */
+  private bulbs: T.PointLight[] = [];
+  private beam: T.SpotLight | null = null;
+  private lamp = new T.Matrix4();
+  private light() {
+    if (this.level < 2) return;
+    for (let i = 0; i < (this.level > 2 ? 5 : 3); i++) this.bulbs.push(new T.PointLight('#ffc27a', 0, 2.6, 1.6));
+    this.beam = new T.SpotLight('#fff0d2', 0, 6, 0.55, 0.7, 1.4);
+    this.scene.add(...this.bulbs, this.beam, this.beam.target);
+  }
+  shine(posts: T.InstancedMesh, car: { x: number; y: number; z: number; a: number } | null, night: number) {
+    if (!this.beam) return;
+    if (night > 0.1) {
+      const { x, y } = this.u.uMe.value,
+        e = posts.instanceMatrix.array,
+        near: [number, number][] = [];
+      for (let i = 0; i < posts.count; i++) {
+        const d = Math.hypot(e[i * 16 + 12] - x, e[i * 16 + 14] - y);
+        if (d < 7) near.push([d, i]);
+      }
+      near.sort((a, b) => a[0] - b[0]);
+      this.bulbs.forEach((b, k) => {
+        const n = near[k];
+        b.intensity = n ? night * 0.34 * Math.min(1, 7 - n[0]) : 0;
+        if (!n) return;
+        posts.getMatrixAt(n[1], this.lamp);
+        b.position.set(0.07, 0.262, 0).applyMatrix4(this.lamp);
+      });
+    } else for (const b of this.bulbs) b.intensity = 0;
+    this.beam.intensity = car ? night * 0.9 : 0;
+    if (!car) return;
+    const s = Math.sin(car.a),
+      c = Math.cos(car.a);
+    this.beam.position.set(car.x + s * 0.14, car.y + 0.065, car.z + c * 0.14);
+    this.beam.target.position.set(car.x + s * 1.6, car.y - 0.03, car.z + c * 1.6);
+  }
   /** `x, z`: the eye. `foot`: what presses the grass down, and how wide. */
   update(x: number, z: number, foot: { x: number; z: number }, wide: number) {
     this.u.uMe.value.x = x;
     this.u.uMe.value.y = z;
     this.u.uFoot.value.set(foot.x, foot.z, wide, 0);
-    const a = uni.air.value,
-      n = uni.night.value,
-      l = this.lit;
-    if (Math.abs(n - l[0]) > 0.12 || Math.abs(a.r - l[1]) + Math.abs(a.g - l[2]) + Math.abs(a.b - l[3]) > 0.12) {
-      this.lit = [n, a.r, a.g, a.b];
+    // The sky is only blurred again when it has clearly changed.
+    const n = [sky.a.value.id + sky.b.value.id * 1000, sky.mix.value * 4, sky.turn.value * 3, sky.dim.value * 5];
+    if (n.some((v, i) => Math.abs(v - this.lit[i]) >= 1)) {
+      this.lit = n;
       const old = this.env;
-      this.env = mirror(this.r, a, n);
+      this.env = ambience(this.r);
       this.scene.environment = this.env.texture;
-      this.scene.environmentIntensity = 0.75;
+      this.scene.environmentIntensity = 1;
       old?.dispose();
     }
     if (Math.hypot(x - this.at[0], z - this.at[1]) > 2) this.plant(x, z);
+  }
+  /** Trees planted with the buildings: gardens, avenues, parks. */
+  private town(x: number, z: number, R: number, add: (m: T.Matrix4, c: T.Color) => void) {
+    const w = new T.Matrix4(),
+      m = new T.Matrix4(),
+      p = new T.Vector3(),
+      q = new T.Quaternion(),
+      s = new T.Vector3();
+    this.scene.traverse((o) => {
+      const l = (o as T.Mesh).geometry?.userData.trees as number[] | undefined;
+      if (!l || !o.visible) return;
+      const many = o instanceof T.InstancedMesh ? o : null;
+      for (let i = 0; i < (many?.count ?? 1); i++) {
+        w.copy(o.matrixWorld);
+        if (many) {
+          many.getMatrixAt(i, m);
+          w.multiply(m);
+        }
+        for (let k = 0; k < l.length; k += 7) {
+          p.set(l[k], l[k + 1], l[k + 2]).applyMatrix4(w);
+          // The same limit as in the shader that hides the simple tree.
+          if (Math.hypot(p.x - x, p.z - z) > R - 0.2) continue;
+          const v = l[k + 3] * s.setFromMatrixColumn(w, 1).length() * 0.66,
+            turn = (p.x * 37 + p.z * 91) % 6.28;
+          q.setFromAxisAngle(s.set(0, 1, 0), turn);
+          add(
+            new T.Matrix4().compose(p, q, s.set(v, v * (0.95 + 0.2 * Math.sin(turn * 5)), v)),
+            new T.Color(l[k + 4], l[k + 5], l[k + 6]).multiplyScalar(0.8),
+          );
+        }
+      }
+    });
   }
   /** Trees around the player get their leaves; the map hides its own there. */
   private plant(x: number, z: number) {
@@ -552,6 +625,7 @@ export class Scenery {
         l[t.userData.kind].push({ m, c });
       }
     }
+    this.town(x, z, R, (m, c) => l[1].push({ m, c }));
     this.fell();
     l.forEach((q, k) => {
       if (!q.length) return;
@@ -581,7 +655,10 @@ export class Scenery {
   dispose() {
     this.fell();
     uni.grove.value.set(0, 0, 0);
-    this.scene.remove(this.grass);
+    this.scene.remove(this.grass, this.vault, ...this.bulbs);
+    if (this.beam) this.scene.remove(this.beam, this.beam.target);
+    this.vault.geometry.dispose();
+    (this.vault.material as T.Material).dispose();
     this.scene.environment = null;
     this.grass.geometry.dispose();
     (this.grass.material as T.Material).dispose();

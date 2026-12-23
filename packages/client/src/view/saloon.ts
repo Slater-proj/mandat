@@ -13,12 +13,15 @@ export class Saloon {
   private wheels: T.Object3D[] = [];
   private helm: T.Object3D;
   private needle: T.Object3D;
+  private big = new T.Group();
+  /** Simple hands on the wheel, until the driver has a real body. */
+  private fists: T.Object3D;
   private stop: T.MeshStandardMaterial;
   private roll = 0;
   constructor(id: number) {
     const c = COLOURS[id % COLOURS.length],
       // Drawn ten times too large, then reduced, so that the edges stay round.
-      big = new T.Group(),
+      big = this.big,
       b = new Body();
     // Lower body, with its waistline, then the pillars and the roof: the cabin is really hollow.
     b.slab(
@@ -160,16 +163,14 @@ export class Saloon {
       .box('matte', 0, -0.035, 0, 0.085, 0.07, 0.03, TRIM)
       .box('matte', 0, -0.012, 0, 0.27, 0.024, 0.014, TRIM)
       .box('matte', 0, -0.135, 0, 0.024, 0.12, 0.014, TRIM);
+    const own = new Body();
     for (const s of [-1, 1])
-      h.rod('matte', [s * 0.143, 0.0, -0.01], [s * 0.136, 0.06, -0.012], 0.028, '#c08a66').rod(
-        'matte',
-        [s * 0.143, 0.01, -0.02],
-        [s * 0.19, -0.16, -0.32],
-        0.032,
-        '#3f5f86',
-        0.046,
-      );
+      own
+        .rod('matte', [s * 0.143, 0.0, -0.01], [s * 0.136, 0.06, -0.012], 0.028, '#c08a66')
+        .rod('matte', [s * 0.143, 0.01, -0.02], [s * 0.19, -0.16, -0.32], 0.032, '#3f5f86', 0.046);
     this.helm = h.build(false);
+    this.fists = own.build(false);
+    this.helm.add(this.fists);
     const tilt = new T.Group();
     tilt.add(this.helm);
     tilt.position.set(0.28, 0.79, 0.23);
@@ -213,7 +214,7 @@ export class Saloon {
     big.scale.setScalar(0.095);
     this.group.add(big);
   }
-  update(c: Car, dt: number, braking: boolean) {
+  update(c: Pick<Car, 'x' | 'y' | 'z' | 'a' | 'v' | 'pitch' | 'roll' | 'steer'>, dt: number, braking: boolean) {
     const g = this.group;
     g.position.set(c.x, c.y, c.z);
     g.rotation.set(c.pitch, c.a, c.roll, 'YXZ');
@@ -223,6 +224,21 @@ export class Saloon {
     this.helm.rotation.z = c.steer * 4.5;
     this.needle.rotation.z = 2.2 - Math.min(1, Math.abs(c.v) / 3.3) * 4.4;
     this.stop.emissiveIntensity = braking ? 2.4 : 0.3;
+  }
+  /** Where the driver sits and what their hands hold, in the world. */
+  driver() {
+    this.fists.visible = false;
+    this.group.updateMatrixWorld(true);
+    const hand = (s: number) =>
+      new T.Matrix4()
+        .makeBasis(new T.Vector3(0, 1, 0), new T.Vector3(-s, 0, 0), new T.Vector3(-s * 0.35, 0.1, 0.93).normalize())
+        .setPosition(s * 0.158, 0.05, -0.062)
+        .premultiply(this.helm.matrixWorld);
+    return {
+      seat: new T.Vector3(0.28, 0.2, -0.3).applyMatrix4(this.big.matrixWorld),
+      hands: { right: hand(-1), left: hand(1) },
+      eye: new T.Vector3(0.28, 1.08, -0.3).applyMatrix4(this.big.matrixWorld),
+    };
   }
   dispose() {
     this.group.removeFromParent();

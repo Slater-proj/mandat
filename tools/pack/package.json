@@ -1,0 +1,10 @@
+{
+  "name": "mandat-pack",
+  "private": true,
+  "type": "module",
+  "description": "Packs the free pictures, people and movements of the hands-on mode. Not needed to play or to build.",
+  "dependencies": {
+    "meshoptimizer": "^0.22.0",
+    "three": "^0.188.0"
+  }
+}

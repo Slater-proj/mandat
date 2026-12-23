@@ -29,6 +29,7 @@ import {
   type TripDTO,
   VEINS,
   WATER,
+  YOUNG,
 } from '@mandat/shared';
 import * as T from 'three';
 import type { Level } from '../drive/power.ts';
@@ -51,6 +52,7 @@ import {
   toast,
 } from '../state.ts';
 import { construct, dress, Raw, scaffold } from './build.ts';
+import type { Kind } from './cast.ts';
 import { Fall, type FallKind, flames } from './elements.ts';
 import { FLUES } from './estates.ts';
 import { BLOOM, HERBS, herbTint, undergrowth } from './flora.ts';
@@ -75,7 +77,10 @@ import { Mist } from './mist.ts';
 import { bike, blades, bus, car, Kit, model, moto, variants, walker } from './models.ts';
 import { Pilot } from './pilot.ts';
 import { anchor, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
+import { pose, SEATED } from './poses.ts';
+import { land, open, sky, street, swap, twin, walls, weather } from './real.ts';
 import { cellsOf, kerb, type Sketch, sketch } from './routing.ts';
+import { Saloon } from './saloon.ts';
 import { Scenery } from './scenery.ts';
 import { type Felled, Site } from './site.ts';
 import { Streams } from './streams.ts';
@@ -196,7 +201,7 @@ const hash = (n: number) => {
 };
 
 /** Shared material: vertex colours, night glow and computed windows. `tint`: only white takes the instance colour. */
-function lit(o: T.MeshLambertMaterialParameters = {}, tint = false, leaf = false) {
+function lit(o: T.MeshLambertMaterialParameters = {}, tint = false, leaf = false, sleek = false) {
   const m = new T.MeshLambertMaterial({ vertexColors: true, ...o });
   m.customProgramCacheKey = () => (leaf ? 'leaf' : tint ? 'tint' : 'lit'); // Without its own key, three.js would share one program between both materials.
   m.onBeforeCompile = (s) => {
@@ -241,7 +246,7 @@ function lit(o: T.MeshLambertMaterialParameters = {}, tint = false, leaf = false
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance += max(vGlow, 0.0) * uNight * mix(vec3(1.0,0.72,0.36), diffuseColor.rgb, 0.35) * 1.25 + lamp * uNight * vec3(1.0,0.7,0.36);',
       );
   };
-  return m;
+  return leaf || tint ? m : twin(m, () => walls({ side: o.side }, sleek));
 }
 /** Wind in the leaves: gusts cross the map; trunks hardly move, grass lies down. `win.y`: how supple, 0 for a tree. */
 const BREEZE = `
@@ -540,6 +545,28 @@ function overlay(map: T.Texture, u: { uPen: { value: T.Vector4 } }) {
   return m;
 }
 const CALM = matchMedia('(prefers-reduced-motion: reduce)');
+const STAND = pose();
+/** Man or woman for the one who passes by: always the same for a resident, with a few uniforms in the crowd. */
+const passer = (id: number): Kind =>
+  id % 23 === 7 ? 'suit' : id % 41 === 9 ? 'police' : id % 53 === 11 ? 'medic' : hash(id * 1.3) < 0.5 ? 'woman' : 'man';
+/** What an activity of the simulation looks like: same order as `sendCrowd` on the server. */
+const doing = (act: number, id: number, young: boolean, at: string) =>
+  young
+    ? 'play'
+    : act === 1
+      ? 'shout'
+      : act === 7
+        ? 'dance'
+        : act === 10
+          ? 'work'
+          : act === 2 || act === 5 || act === 11
+            ? 'talk'
+            : at === 'park' && id % 3 === 0
+              ? 'talk'
+              : id % 4 === 0
+                ? 'phone'
+                : 'idle';
+
 export class View {
   r: T.WebGLRenderer;
   scene = new T.Scene();
@@ -688,7 +715,10 @@ export class View {
     g.setAttribute('position', new T.BufferAttribute(pos, 3));
     g.setAttribute('uv', new T.BufferAttribute(uv, 2));
     g.setIndex(new T.BufferAttribute(ix, 1));
-    this.ground = new T.Mesh(g, groundMat(this.gTex));
+    this.ground = new T.Mesh(
+      g,
+      twin(groundMat(this.gTex), () => land(this.gTex)),
+    );
     this.ground.receiveShadow = true;
     this.ground.frustumCulled = false;
     this.over = new T.Mesh(g, overlay(this.oTex, this.mesh));
@@ -705,12 +735,15 @@ export class View {
     this.beyond.frustumCulled = false;
     this.roads = new T.Mesh(
       new T.BufferGeometry(),
-      new T.MeshLambertMaterial({
-        map: roadAtlas(this.r),
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-      }),
+      twin(
+        new T.MeshLambertMaterial({
+          map: roadAtlas(this.r),
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        }),
+        () => street(roadAtlas(this.r, mobile ? 4 : 6)),
+      ),
     );
     this.roads.receiveShadow = true;
     this.roads.frustumCulled = false;
@@ -732,11 +765,12 @@ export class View {
     this.posts = this.inst(post(), L, 9000);
     this.posts.castShadow = true;
     this.blade = this.inst(blades(), L, 400);
-    const A = lit({}, true);
+    const A = lit({}, true),
+      V = lit({}, false, false, true);
     this.actors = [
       this.inst(this.folk[0], A, 6000),
       this.inst(car(), A, 2500),
-      this.inst(bus(), L, 1200),
+      this.inst(bus(), V, 1200),
       this.inst(bike(), A, 500),
       this.inst(moto(), A, 400),
     ];
@@ -751,7 +785,7 @@ export class View {
     this.mist = new Mist(this.scene, this.bed, HS);
     this.life = new Life(this, this.bMat, A);
     this.pilot = new Pilot(this);
-    this.traffic = new Traffic(this.scene, this.bMat, (x, z) => this.yRoad(x, z), this.deck, this.r);
+    this.traffic = new Traffic(this.scene, V, (x, z) => this.yRoad(x, z), this.deck, this.r);
     for (const a of this.actors) a.castShadow = true;
     const lg = new T.PlaneGeometry(1.9, 1.9);
     lg.rotateX(-Math.PI / 2);
@@ -1433,10 +1467,7 @@ export class View {
   hands(on: boolean) {
     this.over.visible = !on;
     this.noon = this.yaw;
-    if (!on) {
-      this.scenery?.dispose();
-      this.scenery = null;
-    }
+    if (!on) this.dress(0);
     if (!on && this.cleared.size) {
       this.cleared.clear();
       this.sig[1] = -1;
@@ -1457,8 +1488,19 @@ export class View {
   /** Grass, leaves and reflections around the player, as far as the graphics card allows. */
   dress(level: Level) {
     this.finish.sharp = level > 1;
+    this.cast.open([0, mobile ? 6 : 9, 18, 30][level]);
+    swap(this.scene, level > 0);
+    this.r.toneMapping = level ? T.ACESFilmicToneMapping : T.NeutralToneMapping;
+    this.r.toneMappingExposure = level ? 0.95 : 1.22;
+    this.sun.shadow.normalBias = level ? 0.006 : 0.02;
+    if (level) void open(level > 2 && !mobile ? 1024 : 512);
+    else sky.on.value = 0;
     this.scenery?.dispose();
     this.scenery = level ? new Scenery(this.scene, this.r, () => this.trees, this.corner, this.gTex, level) : null;
+  }
+  /** Bodies of the people near the player. */
+  get cast() {
+    return this.life.field.people.cast;
   }
   get shake() {
     return CALM.matches ? 0 : this.life.shake;
@@ -2401,6 +2443,7 @@ export class View {
       this.actor(n, k, id, x, z, a, pitch, lean, walks);
     this.traffic.update(t, sec, this.zoom, (k, id, x, z, a, pitch, lean) => this.actor(n, k, id, x, z, a, pitch, lean));
     this.crowd(n, sec, wide);
+    if (this.rides.size) this.park();
     this.life.umbrellas(this.wet);
     this.actors.forEach((a, k) => {
       a.count = n[k];
@@ -2434,6 +2477,8 @@ export class View {
     }
     const big = k === 0 ? Math.max(1, Math.min(1.7, this.zoom / 13)) : Math.max(1, Math.min(1.5, this.zoom / 26)),
       y = this.yRoad(x, z);
+    if (!k && this.folks(`p${id}`, passer(id), x, y - 0.02, z, a)) return;
+    if (k === 1 && this.pilot.on && this.ride(id, x, y, z, a, pitch, lean)) return;
     this.m4.compose(
       this.v.set(x, y, z),
       this.q.setFromEuler(this.eu.set(pitch, a, lean, 'YXZ')),
@@ -2453,8 +2498,56 @@ export class View {
     this.mark.visible = true;
     if (S.follow === id) this.target.lerp(this.v.set(x, 1, z), 0.12);
   }
-  /** Those with something better to do than stand there: drawn joint by joint, with the soldiers. */
-  civilians(_sec: number) {}
+  /** Detailed cars for the nearest ones, taken back once they are gone. */
+  private rides = new Map<number, { s: Saloon; x: number; z: number; v: number; seen: number }>();
+  private ride(id: number, x: number, y: number, z: number, a: number, pitch: number, roll: number) {
+    const c = this.pilot.cam.position,
+      d = Math.hypot(x - c.x, z - c.z),
+      most = this.scenery ? [0, 2, 5, 9][this.scenery.level] : 0;
+    let r = this.rides.get(id);
+    if (d > (r ? 4 : 3.4) || (!r && this.rides.size >= most)) return false;
+    if (!r) {
+      r = { s: new Saloon(id), x, z, v: 0, seen: 0 };
+      this.rides.set(id, r);
+      this.scene.add(r.s.group);
+    }
+    const step = Math.hypot(x - r.x, z - r.z);
+    r.v += (Math.min(3, step * 60) - r.v) * 0.2;
+    r.s.update({ x, y, z, a, pitch, roll, v: r.v, steer: 0 }, 1 / 60, r.v < 0.05);
+    r.x = x;
+    r.z = z;
+    r.seen = this.frames;
+    if (d < 1.8 && this.pilot.bodies) {
+      const at = r.s.driver();
+      this.cast.put(
+        { key: `d${id}`, kind: passer(id), self: { ...at.hands, seen: true }, eye: at.eye },
+        at.seat.x,
+        at.seat.y,
+        at.seat.z,
+        a,
+        0.76,
+        SEATED,
+        d,
+      );
+    }
+    return true;
+  }
+  private park() {
+    for (const [id, r] of this.rides)
+      if (!this.pilot.on || r.seen < this.frames - 1) {
+        r.s.dispose();
+        this.rides.delete(id);
+      }
+  }
+  /** Draws somebody near the player with a real body. False: the simple figure of the map will do. */
+  private folks(key: string, kind: Kind, x: number, y: number, z: number, a: number, act?: string, o = STAND) {
+    const c = this.pilot.cam.position;
+    return (
+      this.pilot.bodies &&
+      this.pilot.on &&
+      this.cast.put({ key, kind, act }, x, y, z, a, 1, o, Math.hypot(x - c.x, z - c.z))
+    );
+  }
   /** Those who have arrived: in the park, on a terrace, at the protest, in the school yard. */
   private crowd(n: number[], sec: number, wide: boolean) {
     const signs: [number, number, number, number][] = [],
@@ -2468,7 +2561,8 @@ export class View {
     for (let i = 0; i < l.length && n[0] < 5900; i += 3) {
       const id = l[i],
         b = S.buildings.get(l[i + 1]),
-        act = l[i + 2];
+        young = l[i + 2] >= YOUNG,
+        act = l[i + 2] & (YOUNG - 1);
       if (
         !b ||
         S.trips.has(id) ||
@@ -2516,6 +2610,26 @@ export class View {
             ? this.yBase(b.x, b.y, k) + 0.03
             : Math.max(this.yBase(b.x, b.y, k) + 0.01, this.yRoad(X, Z) - 0.02),
         dir = act === 1 ? rot + Math.PI : Math.atan2(Math.cos(sec * sp + id), -Math.sin(sec * sp * 0.7 + id * 2)) + rot;
+      if (this.pilot.on) {
+        // They stay where they are, facing their neighbours, instead of gliding about.
+        const [ax, az] = [X - wob * (act === 8 ? 0.16 : 0.1) * c, Z + wob * (act === 8 ? 0.16 : 0.1) * s],
+          runs = young && b.type === 'park',
+          t = sec * 0.55 + id,
+          [px, pz] = runs ? [ax + Math.sin(t) * 0.35, az + Math.cos(t * 1.3) * 0.3] : [ax, az],
+          face = runs ? Math.atan2(Math.cos(t), -Math.sin(t * 1.3) * 1.1) : act === 1 ? rot + Math.PI : r1 * 6.28;
+        if (
+          this.folks(
+            `p${id}`,
+            young ? (id % 2 ? 'boy' : 'girl') : passer(id),
+            px,
+            y,
+            pz,
+            face,
+            doing(act, id, young, b.type),
+          )
+        )
+          continue;
+      }
       this.m4.compose(
         this.v.set(X, y + (act === 1 || act === 7 ? Math.abs(Math.sin(sec * 5 + id)) * 0.025 : 0), Z),
         this.q.setFromAxisAngle(this.up, dir),
@@ -2546,6 +2660,18 @@ export class View {
           at = (s: number) => (hash(id * 3 + i * 11 + s) - 0.5) * k * 0.8,
           X = b.x + k / 2 + at(q) + (at(q + 1) - at(q)) * f,
           Z = b.y + k / 2 + at(q + 50) + (at(q + 51) - at(q + 50)) * f;
+        if (
+          this.folks(
+            `b${id}-${i}`,
+            'builder',
+            X,
+            this.yBase(b.x, b.y, k) + 0.02,
+            Z,
+            f < 1 ? Math.atan2(at(q + 1) - at(q), at(q + 51) - at(q + 50)) : hash(q + i) * 6,
+            i % 3 ? 'work' : 'note',
+          )
+        )
+          continue;
         this.m4.compose(
           this.v.set(X, this.yBase(b.x, b.y, k) + 0.02, Z),
           this.q.setFromEuler(
@@ -2741,6 +2867,7 @@ export class View {
     this.cam.updateProjectionMatrix();
     this.cam.updateMatrixWorld();
     if (hand) this.pilot.update(Math.min(0.1, Math.max(0, sec - this.drove)), sec);
+    this.cast.flush(sec);
     this.drove = sec;
     // On the ground, the pilot shakes the head itself, with whatever it holds.
     if (!hand && this.life.shake > 0.01 && !CALM.matches) {
@@ -2783,6 +2910,22 @@ export class View {
       .lerp(new T.Color('#141d3d'), nt * 0.92);
     this.scene.background = this.bg.copy(this.c);
     uni.air.value.copy(this.c);
+    if (hand) {
+      // Real light: the sky does the filling, the sun does the rest.
+      if (this.frames % 30 === 0) swap(this.scene, true);
+      const grey = W !== 'clear' && W !== 'heatwave';
+      weather(nt > 0.6 ? 'night' : grey ? 'grey' : dusk > 0.35 || el < 0.3 ? 'dusk' : 'fair', 1 / 30);
+      sky.clear.value += ((grey ? 0 : 1) - sky.clear.value) * 0.05;
+      sky.turn.value = az;
+      sky.dim.value = (1 - nt * 0.8) * (0.6 + dim * 0.4);
+      this.scenery?.shine(this.posts, this.pilot.beam(), nt);
+      if (sky.on.value) {
+        (this.lamps.material as T.MeshBasicMaterial).opacity = nt * 0.12;
+        this.hemi.intensity = nt * 0.25;
+        this.sun.intensity = (grey ? 1.1 : 5.2) * (1 - nt) + nt * 0.35;
+        uni.sunC.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.3);
+      }
+    }
     (this.lamps.material as T.MeshBasicMaterial).opacity = nt * 0.42;
     this.lamps.visible = nt > 0.03;
     const sc = this.sun.shadow.camera,
@@ -2999,13 +3142,14 @@ export class View {
 
 /** Atlas of 32 tiles: 16 junctions for the street, 16 for the avenue. */
 const ASPHALT = ['#606266', '#53565a', '#44474c'];
-function roadAtlas(r: T.WebGLRenderer) {
+/** `fine`: pixels per point, larger and without grain for the photographed street. */
+function roadAtlas(r: T.WebGLRenderer, fine = 2) {
   const s = 128,
     c = document.createElement('canvas');
-  c.width = s * 16;
-  c.height = s * 12;
+  c.width = s * 8 * fine;
+  c.height = s * 6 * fine;
   const g = c.getContext('2d')!;
-  g.scale(2, 2);
+  g.scale(fine, fine);
   // Street, avenue, motorway.
   for (let lv = 0; lv < 3; lv++)
     for (let m = 0; m < 16; m++) {
@@ -3101,7 +3245,7 @@ function roadAtlas(r: T.WebGLRenderer) {
     }
   const im = g.getImageData(0, 0, c.width, c.height),
     D = im.data;
-  for (let i = 0; i < D.length; i += 4) {
+  for (let i = 0; i < D.length && fine === 2; i += 4) {
     const n = (hash(i * 0.37) - 0.5) * 13 + Math.sin(i * 0.0007) * 2;
     D[i] += n;
     D[i + 1] += n;

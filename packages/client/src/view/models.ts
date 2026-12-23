@@ -47,7 +47,11 @@ const MATS: Record<C, number> = {
   '#b0a999': 5,
   '#c9c4b6': 5,
 };
+/** Mark of the vertices of a town tree in `win.z`: near the player, real leaves take its place. */
+export const TREE = -0.3;
 export class Kit {
+  /** Place, size and colour of each tree: x, y, z, size, r, g, b. */
+  trees: number[] = [];
   p: number[] = [];
   n: number[] = [];
   c: number[] = [];
@@ -139,14 +143,23 @@ export class Kit {
             hh = fh * 0.54,
             gl = this.rnd() < 0.62 ? 0.55 + this.rnd() * 0.45 : 0.04,
             e = 0.006;
+          const from = this.w.length;
           if (side % 2) this.box(x + (side === 1 ? 1 : -1) * (w / 2 + e), wy, z + o, e * 2, hh, ww, c, gl);
           else this.box(x + o, wy, z + (side ? -1 : 1) * (d / 2 + e), ww, hh, e * 2, c, gl);
+          // Place inside the pane and its proportions: only read from the ground, see real.ts.
+          for (let q = from; q < this.w.length; q += 3) {
+            const a = side % 2 ? this.p[q + 2] - z - o : this.p[q] - x - o;
+            this.w[q] = a / ww + 0.5;
+            this.w[q + 1] = (this.p[q + 1] - wy) / hh;
+            this.w[q + 2] = -1 - ww / hh;
+          }
         }
       }
     return this;
   }
   /** Ornamental tree: three balls with radiating normals, hence soft foliage. */
   tree(x: number, z: number, s = 1, c: C = '#5b9a4a', y = 0) {
+    const from = this.w.length;
     this.cyl(x, y, z, 0.015 * s, 0.01 * s, 0.13 * s, '#5f4934', 5);
     const H = y + 0.19 * s;
     col.set(c);
@@ -173,6 +186,8 @@ export class Kit {
         this.w.push(...this.cur);
       }
     }
+    for (let i = from + 2; i < this.w.length; i += 3) this.w[i] = TREE;
+    this.trees.push(x, y, z, s, col.r, col.g, col.b);
     return this;
   }
   /** Flat roof rim. */
@@ -219,6 +234,7 @@ export class Kit {
     g.setAttribute('glow', new T.Float32BufferAttribute(this.g, 1));
     while (this.w.length < this.p.length) this.w.push(0);
     g.setAttribute('win', new T.Float32BufferAttribute(this.w, 3));
+    if (this.trees.length) g.userData.trees = this.trees;
     return g;
   }
 }

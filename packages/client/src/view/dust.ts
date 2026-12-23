@@ -56,6 +56,56 @@ export function soft(color: string, alpha: number, look = false) {
     depthWrite: false,
   });
 }
+/** Ball of fire: one disc per blast, facing the eye. Red of the instance colour: its age, 0 to 1; green: its seed. */
+export function fireball() {
+  return new T.ShaderMaterial({
+    uniforms: { uNoise: uni.noise },
+    vertexShader: `varying vec2 vP; varying vec2 vAge;
+    void main() { vec4 o = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); o.xy += position.xy * length(instanceMatrix[1].xyz); vP = position.xy; 
+    #ifdef USE_INSTANCING_COLOR
+    vAge = instanceColor.rg;
+    #else
+    vAge = vec2(1.0);
+    #endif
+     gl_Position = projectionMatrix * o; }`,
+    fragmentShader: `uniform sampler2D uNoise; varying vec2 vP; varying vec2 vAge;
+    void main() {
+      float r = length(vP), t = vAge.x; if (r > 1.0) discard;
+      vec2 q = vP * 0.10 / (0.7 + t) + vAge.y * vec2(3.7, 7.1) - vP * t * 0.03; float n = texture2D(uNoise, q).r * 0.6 + texture2D(uNoise, q * 2.9 + 0.3).r * 0.4;
+      // Hot at heart, and torn into dark curls as it cools.
+      float heat = (1.15 - r * 1.05) + (n - 0.5) * 2.6 - t * 0.75, a = smoothstep(0.02, 0.3, heat) * (1.0 - t * t);
+      vec3 c = mix(vec3(0.10, 0.03, 0.012), vec3(2.2, 0.42, 0.05), smoothstep(0.05, 0.45, heat)); c = mix(c, vec3(4.5, 2.4, 0.9), smoothstep(0.4, 0.85, heat)); c = mix(c, vec3(8.0, 7.0, 5.0), smoothstep(0.8, 1.2, heat + (0.25 - t)));
+      gl_FragColor = vec4(c, a);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+    transparent: true,
+    depthWrite: false,
+  });
+}
+/** Flash at the end of a barrel: a hot heart and a few torn rays, facing the eye. Lies on `new PlaneGeometry(6, 6)`. */
+export function burst() {
+  return new T.ShaderMaterial({
+    uniforms: { uNoise: uni.noise, uTime: uni.time },
+    vertexShader: `varying vec2 vP;
+    void main() {
+      mat4 m = modelMatrix;
+      #ifdef USE_INSTANCING
+      m = m * instanceMatrix;
+      #endif
+      vec4 o = viewMatrix * m * vec4(0.0, 0.0, 0.0, 1.0); o.xy += position.xy * length(m[1].xyz); vP = position.xy / 3.0; gl_Position = projectionMatrix * o; }`,
+    fragmentShader: `uniform sampler2D uNoise; uniform float uTime; varying vec2 vP;
+    void main() { float r = length(vP), a = atan(vP.y, vP.x) / 6.283185, k = floor(uTime * 60.0) * 0.137;
+      float ray = texture2D(uNoise, vec2(a * 0.5 + k, k * 1.7)).g, reach = 0.18 + pow(ray, 3.0) * 1.5, f = exp(-r * r * 26.0) * 1.4 + smoothstep(reach, 0.0, r) * 0.8;
+      if (f < 0.01 || r > 1.0) discard; gl_FragColor = vec4(mix(vec3(2.2, 0.7, 0.12), vec3(7.0, 5.5, 3.2), smoothstep(0.3, 1.1, f)), min(1.0, f));
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  });
+}
 /** `r`: radius of the ball it replaces. */
 export const disc = (r: number) => new T.PlaneGeometry(r * 3, r * 3);
 

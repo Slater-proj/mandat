@@ -204,28 +204,3 @@ export class Ram {
     this.stem.scale.set(1, 1, l);
   }
 }
-/** The sky as metal and glass see it: painted once, then blurred for rough surfaces. */
-export function mirror(r: T.WebGLRenderer, air: T.Color, night: number) {
-  const s = new T.Scene(),
-    ball = new T.Mesh(
-      new T.SphereGeometry(10, 32, 24),
-      new T.ShaderMaterial({
-        side: T.BackSide,
-        uniforms: { uAir: { value: air.clone() }, uNight: { value: night } },
-        vertexShader:
-          'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: `varying vec3 vD; uniform vec3 uAir; uniform float uNight; void main() { vec3 d = normalize(vD);
-          vec3 up = mix(uAir * 1.25, uAir * vec3(0.45, 0.65, 0.95), smoothstep(0.0, 0.7, d.y)), low = mix(vec3(0.20, 0.21, 0.12), vec3(0.10, 0.09, 0.06), smoothstep(0.0, -0.8, d.y)) * (1.0 - uNight * 0.85);
-          vec3 c = mix(low, up, smoothstep(-0.03, 0.03, d.y));
-          c += vec3(5.0, 4.4, 3.4) * (1.0 - uNight) * smoothstep(0.955, 0.99, dot(d, normalize(vec3(0.5, 0.62, 0.6))));
-          gl_FragColor = vec4(c, 1.0); }`,
-      }),
-    );
-  s.add(ball);
-  const p = new T.PMREMGenerator(r),
-    t = p.fromScene(s, 0.02);
-  p.dispose();
-  ball.geometry.dispose();
-  (ball.material as T.Material).dispose();
-  return t;
-}

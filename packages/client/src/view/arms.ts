@@ -73,7 +73,8 @@ function sleeve(b: Body, p: P3, elbow: P3) {
  * Rifle or launcher in both hands. The origin is the eye when it aims; `bolt` slides at each round, `mag` drops on
  * reload. Drawn ten times too large, then reduced, so that small parts keep their rounded edges.
  */
-export function held(kind: 'rifle' | 'tube') {
+/** `bare`: the weapon alone, for the hands of a real body. */
+export function held(kind: 'rifle' | 'tube', bare = false) {
   const g = new T.Group(),
     all = new T.Group(),
     b = new Body();
@@ -169,11 +170,13 @@ export function held(kind: 'rifle' | 'tube') {
       )
       .build(false);
     all.add(bolt, mag);
-    hand(b, [0, -0.185, 0.165], -1, -0.25, 0.022);
-    cap(b, 'matte', [-0.026, -0.14, 0.2], [-0.026, -0.138, 0.265], 0.0105, '#2e3029');
-    sleeve(b, [-0.026, -0.2, 0.13], [-0.3, -0.62, -0.42]);
-    hand(b, [0, -0.128, 0.63], 1, 0, 0.034);
-    sleeve(b, [0.036, -0.155, 0.6], [0.42, -0.82, -0.05]);
+    if (!bare) {
+      hand(b, [0, -0.185, 0.165], -1, -0.25, 0.022);
+      cap(b, 'matte', [-0.026, -0.14, 0.2], [-0.026, -0.138, 0.265], 0.0105, '#2e3029');
+      sleeve(b, [-0.026, -0.2, 0.13], [-0.3, -0.62, -0.42]);
+      hand(b, [0, -0.128, 0.63], 1, 0, 0.034);
+      sleeve(b, [0.036, -0.155, 0.6], [0.42, -0.82, -0.05]);
+    }
   } else {
     // The tube rests on the shoulder, to the right of the eye; the sight hangs on its left.
     const X = -0.1,
@@ -201,10 +204,12 @@ export function held(kind: 'rifle' | 'tube') {
         X,
         0.008,
       );
-    hand(b, [X, -0.185, 0.2], -1, -0.25, 0.022);
-    sleeve(b, [X - 0.026, -0.2, 0.17], [-0.36, -0.64, -0.38]);
-    hand(b, [X, -0.13, 0.6], 1, 0, 0.05);
-    sleeve(b, [X + 0.05, -0.165, 0.57], [0.4, -0.82, -0.06]);
+    if (!bare) {
+      hand(b, [X, -0.185, 0.2], -1, -0.25, 0.022);
+      sleeve(b, [X - 0.026, -0.2, 0.17], [-0.36, -0.64, -0.38]);
+      hand(b, [X, -0.13, 0.6], 1, 0, 0.05);
+      sleeve(b, [X + 0.05, -0.165, 0.57], [0.4, -0.82, -0.06]);
+    }
   }
   all.add(b.build(false));
   all.scale.setScalar(0.1);
@@ -212,6 +217,14 @@ export function held(kind: 'rifle' | 'tube') {
   return { g, bolt, mag, muzzle: kind === 'rifle' ? 0.107 : 0.105 };
 }
 
+/** Weapon carried by somebody else, in its own units: it is laid in their hands by cast.ts. */
+export function carried(kind: 'rifle' | 'tube') {
+  const h = held(kind, true),
+    all = h.g.children[0];
+  all.scale.setScalar(1);
+  if (kind === 'tube') all.position.set(0.1, 0.075, 0);
+  return h.g;
+}
 /** How a vehicle stands: driven by the player, or by the server. */
 export type Stand = Pick<Hull, 'x' | 'y' | 'z' | 'a' | 'pitch' | 'roll' | 'top' | 'lift' | 'roller' | 'rock'>;
 /** Tank, gun carrier or anti-aircraft vehicle, with a hull, a turret and a barrel that move apart. */

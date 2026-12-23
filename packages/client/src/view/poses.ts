@@ -128,3 +128,5 @@ export const chat = (t: number): Pose =>
     arms: [0.2, 0.4 + Math.max(0, Math.sin(t)) * 0.9, 0.15, 0.4 + Math.max(0, Math.sin(t * 0.7 + 2)) * 1.1],
     legs: [0.05, 0, -0.05, 0],
   });
+/** Behind a steering wheel. */
+export const SEATED = pose({ legs: [1.42, -0.95, 1.5, -0.85], lean: -0.16 });

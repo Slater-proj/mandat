@@ -3,6 +3,7 @@
 import { MAP } from '@mandat/shared';
 import * as T from 'three';
 import { Kit } from './models.ts';
+import { DOME, sky, skyUniforms } from './real.ts';
 
 /** Values shared by every material. turf: current grass tint; snow: visible snow depth. */
 /** Tileable noise computed once: R = sum of octaves, G = a single one. Far cheaper than per-pixel noise and no distant shimmer. */
@@ -77,10 +78,10 @@ float vn(vec2 p) { return texture2D(uNoise, p / 32.0).g; }
 float fbm(vec2 p) { return texture2D(uNoise, p / 32.0).r; }`;
 
 /** Outside the map, land and water dissolve into the air. */
-const HAZE = `#include <colorspace_fragment>
+export const HAZE = `#include <colorspace_fragment>
         { vec2 o = max(abs(vW - ${(MAP / 2).toFixed(1)}) - ${(MAP / 2).toFixed(1)}, 0.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(uAir, 1.0)).rgb, smoothstep(3.0, ${(BEYOND - 6).toFixed(1)}, length(o) + (fbm(vW * 0.07) - 0.5) * 14.0 * step(0.01, length(o)))); }`;
 /** Neither ground nor water inside a building site: it draws its own. */
-const HOLE = 'if (vW.x > uHole.x && vW.y > uHole.y && vW.x < uHole.z && vW.y < uHole.w) discard;';
+export const HOLE = 'if (vW.x > uHole.x && vW.y > uHole.y && vW.x < uHole.z && vW.y < uHole.w) discard;';
 /** Grass, soil and sand: the texture gives the tint, the noise gives the substance. */
 export function groundMat(map: T.Texture) {
   const m = new T.MeshLambertMaterial({ map });
@@ -340,14 +341,19 @@ export class Finish {
     { tMap: { value: null }, uDir: { value: new T.Vector2() } },
   );
   private out = this.mk(
-    `varying vec2 vU; uniform sampler2D tMap, tAO, tGlow, tDepth; uniform vec2 uPx; uniform vec3 uAir; uniform float uRange, uNight, uTime, uCloud, uFar; uniform mat4 uInv; uniform vec3 uFrom, uSun, uSunC;${DEPTH}${NOISE}
+    `varying vec2 vU; uniform sampler2D tMap, tAO, tGlow, tDepth; uniform vec2 uPx; uniform vec3 uAir; uniform float uRange, uNight, uTime, uCloud, uFar; uniform mat4 uInv; uniform vec3 uFrom, uSun, uSunC; uniform float uSky, uClear;${DEPTH}${NOISE}${DOME}
     void main() {
       vec3 c = texture2D(tMap, vU).rgb; float z = texture2D(tDepth, vU).r, a = 0.0, s = 0.0;
       for (int y = -2; y <= 1; y++) for (int x = -2; x <= 1; x++) { vec2 u = vU + (vec2(x, y) + 0.5) * uPx; float w = 1.0 / (0.05 + abs(Z(texture2D(tDepth, u).r) - Z(z))); a += texture2D(tAO, u).r * w; s += w; }
-      bool sky = z > (uNear > 0.0 ? 0.999999 : 0.9999); a = sky ? 1.0 : a / s; c *= mix(vec3(0.34, 0.35, 0.42), vec3(1.0), a);
-      vec4 w = uInv * vec4(vU * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); w /= w.w; if (!sky) c *= 1.0 - uCloud * smoothstep(0.50, 0.72, fbm(w.xz * 0.045 + vec2(uTime * 0.012, uTime * 0.007)));
-      if (sky) c = uAir;
-      if (uNear > 0.0) {
+      bool sky = z > (uNear > 0.0 ? 0.999999 : 0.9999); a = sky ? 1.0 : a / s; c *= uSky > 0.5 ? mix(vec3(0.16, 0.16, 0.19), vec3(1.0), a) : mix(vec3(0.34, 0.35, 0.42), vec3(1.0), a);
+      vec4 w = uInv * vec4(vU * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); w /= w.w; if (!sky && uSky < 0.5) c *= 1.0 - uCloud * smoothstep(0.50, 0.72, fbm(w.xz * 0.045 + vec2(uTime * 0.012, uTime * 0.007)));
+      if (sky && uSky < 0.5) c = uAir;
+      if (uSky > 0.5) {
+        // A photographed sky, the disc of the sun, and the air that thickens with distance: blue away from it, golden towards it.
+        vec3 ray = normalize(w.xyz - uFrom); float s0 = max(0.0, dot(ray, uSun)), open = uClear, d = Z(z);
+        vec3 far = dome(normalize(vec3(ray.x, 0.05, ray.z)), 5.0);
+        if (!sky) c = mix(c, far + uSunC * pow(s0, 8.0) * 0.06 * open * (1.0 - uNight), (1.0 - exp(-max(0.0, d - 2.0) * mix(0.011, 0.03, 1.0 - open))) * 0.94);
+      } else if (uNear > 0.0) {
         // Standing on the ground: a real sky, and hills that dissolve into it.
         vec3 ray = normalize(w.xyz - uFrom);
         vec3 zenith = uAir * mix(vec3(0.42, 0.62, 0.92), vec3(0.35, 0.4, 0.6), uNight), dome = mix(uAir * 1.08, zenith, smoothstep(0.0, 0.55, ray.y));
@@ -361,9 +367,9 @@ export class Finish {
       // Aerial perspective: from high above, the far side of the land pales.
       c = mix(c, uAir, uFar * smoothstep(0.25, 1.0, vU.y) * 0.42);
       // Moonlight has no colour: only lamps and windows keep theirs.
-      float m = dot(c, vec3(0.2126, 0.7152, 0.0722)), warm = smoothstep(0.02, 0.22, c.r - c.b); c = mix(c, m * vec3(0.72, 0.95, 1.55) + vec3(0.002, 0.004, 0.012), uNight * 0.72 * (1.0 - warm) * (1.0 - smoothstep(0.35, 1.1, m)));
+      float m = dot(c, vec3(0.2126, 0.7152, 0.0722)), warm = smoothstep(0.02, 0.22, c.r - c.b); c = mix(c, m * vec3(0.72, 0.95, 1.55) + vec3(0.002, 0.004, 0.012), uNight * (uSky > 0.5 ? 0.35 : 0.72) * (1.0 - warm) * (1.0 - smoothstep(0.35, 1.1, m)));
       c += texture2D(tGlow, vU).rgb * (0.10 + uNight * 0.75);
-      float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, 1.06), 0.0); c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.95), smoothstep(0.02, 0.5, l));
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, uSky > 0.5 ? 0.98 : 1.06), 0.0); c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.95), smoothstep(0.02, 0.5, l));
       vec2 q = vU - 0.5; c *= 1.0 - dot(q, q) * 0.28; gl_FragColor = vec4(c, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -383,6 +389,9 @@ export class Finish {
       uAir: uni.air,
       uSun: uni.sun,
       uSunC: uni.sunC,
+      uSky: sky.on,
+      uClear: sky.clear,
+      ...skyUniforms,
       uFar: { value: 0 },
       uNear: { value: 0 },
       uFrom: { value: new T.Vector3() },

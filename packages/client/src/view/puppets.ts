@@ -1,6 +1,8 @@
 /** Jointed people: every knee and elbow bends in the shader, from the angles of `poses.ts`. Thousands cost one draw call. */
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { carried } from './arms.ts';
+import { Cast, type Who } from './cast.ts';
 import { BODY, type Pose } from './poses.ts';
 
 /** Parts of the body, as the shader knows them. */
@@ -237,7 +239,10 @@ export class Puppets {
   private c = new T.Color();
   /** The eye of a player on the ground: whoever is close gets the detailed body. */
   eye: { x: number; z: number } | null = null;
+  /** Scanned bodies for the nearest ones, once their files are there. */
+  readonly cast: Cast;
   constructor(scene: T.Scene) {
+    this.cast = new Cast(scene, carried);
     const mat = skinned(new T.MeshLambertMaterial({ vertexColors: true }), true),
       deep = skinned(new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }), false);
     for (const [k, n] of [
@@ -270,10 +275,11 @@ export class Puppets {
   begin() {
     for (const e of Object.values(this.m)) e.n = 0;
   }
-  put(role: Role, x: number, y: number, z: number, a: number, sc: number, p: Pose, col: T.Color | string) {
+  put(role: Role, x: number, y: number, z: number, a: number, sc: number, p: Pose, col: T.Color | string, who?: Who) {
     const o = this.eye,
-      d = o ? (x - o.x) ** 2 + (z - o.z) ** 2 : 99,
-      best = this.m[`${role}+`],
+      d = o ? (x - o.x) ** 2 + (z - o.z) ** 2 : 99;
+    if (who && o && this.cast.put(who, x, y, z, a, sc, p, Math.sqrt(d))) return;
+    const best = this.m[`${role}+`],
       e = d < 12 && best.n < best.mesh.instanceMatrix.count ? best : this.m[role],
       i = e.n;
     if (i >= e.mesh.instanceMatrix.count) return;

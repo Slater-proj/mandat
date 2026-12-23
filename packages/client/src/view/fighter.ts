@@ -10,6 +10,7 @@ import { Copter, GUNS, Gun, Hull, hits, Trooper } from '../drive/trooper.ts';
 import { ask, cmd, S, type UnitView } from '../state.ts';
 import { Armour, Chopper, held } from './arms.ts';
 import type { Dust } from './dust.ts';
+import { burst } from './dust.ts';
 import { gait, kneel, march, type Pose, prone } from './poses.ts';
 import type { View } from './view.ts';
 
@@ -109,8 +110,7 @@ export class Fighter {
     const skin = UNITS[k].skin;
     if (skin === 'foot') {
       this.foot = new Trooper(u.X, u.Z, u.a);
-      this.arms = held(k === 'rocket' ? 'tube' : 'rifle');
-      v.scene.add(this.arms.g);
+      this.arm(v.pilot.bodies);
     } else if (k === 'heli') {
       this.copter = new Copter(u.X, u.Y, u.Z, u.a);
       this.chopper = new Chopper(team);
@@ -126,16 +126,7 @@ export class Fighter {
       });
       v.scene.add(this.armour.group);
     }
-    this.flash = new T.Mesh(
-      new T.OctahedronGeometry(1, 1),
-      new T.MeshBasicMaterial({
-        color: '#ffd98a',
-        transparent: true,
-        opacity: 0.9,
-        toneMapped: false,
-        depthWrite: false,
-      }),
-    );
+    this.flash = new T.Mesh(new T.PlaneGeometry(6, 6), burst());
     this.bright = new T.PointLight('#ffc873', 0, 2.4, 1.6);
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.BufferAttribute(new Float32Array(240), 3));
@@ -172,6 +163,15 @@ export class Fighter {
       war: false,
       dots: [],
     };
+  }
+  private bare = false;
+  /** Takes the weapon; `bare`: the hands are those of a real body. */
+  private arm(bare: boolean) {
+    if (this.arms) this.v.scene.remove(this.arms.g);
+    this.bare = bare;
+    this.arms = held(this.k === 'rocket' ? 'tube' : 'rifle', bare);
+    if (bare) this.arms.g.scale.setScalar(0.8);
+    this.v.scene.add(this.arms.g);
   }
   get body() {
     const b = this.foot ?? this.hull ?? this.copter!;
@@ -557,6 +557,7 @@ export class Fighter {
   }
   /** The weapon follows the eye with a little delay; it comes up to aim, drops to reload, and kicks. */
   private hold(sec: number, dt: number, cam: T.PerspectiveCamera, seat: boolean) {
+    if (this.v.pilot.bodies && !this.bare) this.arm(true);
     const a = this.arms!,
       f = this.foot!,
       k = this.aiming,
@@ -569,13 +570,13 @@ export class Fighter {
     a.g.quaternion.copy(cam.quaternion);
     a.g.rotateY(Math.PI);
     this.v3.set(
-      -(0.0135 * (1 - k)) + Math.sin(f.p) * 0.0011 * bob + this.sway.x * 0.0025,
-      -0.0075 * (1 - k) +
+      -(0.0115 * (1 - k)) + Math.sin(f.p) * 0.0011 * bob + this.sway.x * 0.0025,
+      -0.0082 * (1 - k) +
         Math.abs(Math.cos(f.p)) * 0.0011 * bob -
         load * 0.012 +
         Math.sin(sec * 1.7) * 0.00022 +
         this.sway.y * 0.002,
-      0.018 + 0.016 * (1 - k) - this.gun.jolt * (this.k === 'rocket' ? 0.012 : 0.0035) * (1 - k * 0.5),
+      0.018 - 0.006 * (1 - k) - this.gun.jolt * (this.k === 'rocket' ? 0.012 : 0.0035) * (1 - k * 0.5),
     );
     this.v3.applyQuaternion(a.g.quaternion);
     a.g.position.copy(cam.position).add(this.v3);
@@ -587,6 +588,31 @@ export class Fighter {
       const q = this.gun.loading ? 1 - this.gun.loading / this.gun.spec.reload : 1;
       a.mag.position.y = q < 0.3 ? -q * 1.2 : q < 0.65 ? -0.36 + ((q - 0.3) / 0.35) * 0.36 : 0;
     }
+  }
+  /** Where the hands hold the weapon in front of the eye, for the body of the player. */
+  grip(): { right: T.Matrix4; left: T.Matrix4 } | true {
+    const g = this.arms?.g;
+    if (!g) return true;
+    g.updateMatrixWorld(true);
+    const at = (p: V3, thumb: V3, fingers: V3) => {
+        const z = new T.Vector3(...fingers).normalize(),
+          x = new T.Vector3(...thumb).addScaledVector(z, -new T.Vector3(...thumb).dot(z)).normalize();
+        return new T.Matrix4()
+          .makeBasis(x, new T.Vector3().crossVectors(z, x), z)
+          .setPosition(p[0] * 0.1, p[1] * 0.1, p[2] * 0.1)
+          .premultiply(g.matrixWorld);
+      },
+      tube = this.k === 'rocket',
+      load = this.gun.loading ? Math.sin(Math.min(1, 1 - this.gun.loading / this.gun.spec.reload) * Math.PI) : 0;
+    return {
+      right: at(tube ? [-0.13, -0.24, 0.1] : [-0.03, -0.235, 0.06], [0, 1, 0], [0.25, -0.25, 0.92]),
+      // The left hand leaves the barrel to change the magazine.
+      left: at(
+        tube ? [-0.06, -0.2, 0.42] : [0.035, -0.17 - load * 0.12, 0.45 - load * 0.12],
+        [0.85, 0.5, 0],
+        [-0.35, 0.2, 0.9],
+      ),
+    };
   }
   /** The soldier as others would see them, for the view from behind. */
   pose(): Pose | null {

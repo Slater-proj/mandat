@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { FINE, NODES, POOL_NODES, SITE, type Soil } from '../drive/soil.ts';
 import { groundMat, NOISE, rock, uni } from './look.ts';
+import { EARTH, land } from './real.ts';
 
 export interface Felled {
   kind: number;
@@ -39,11 +40,12 @@ const grid = (step: number, x0: number, z0: number) => {
   return g;
 };
 /** The ground of the map, plus bare earth where the machine worked. */
-function soilMat(map: T.Texture, f: T.Texture, x0: number, z0: number) {
-  const m = groundMat(map),
+function soilMat(map: T.Texture, f: T.Texture, x0: number, z0: number, photo = true) {
+  const m = photo ? land(map) : groundMat(map),
     base = m.onBeforeCompile,
     read = `uniform sampler2D uField; uniform vec2 uOrg; varying vec4 vSoil;
       vec4 at(vec2 p) { return texture2D(uField, ((p - uOrg) * ${FINE}.0 + 0.5) / ${NODES}.0); }`;
+  m.customProgramCacheKey = () => `soil${photo}`;
   m.onBeforeCompile = (s, r) => {
     base(s, r);
     s.uniforms.uField = { value: f };
@@ -59,6 +61,12 @@ function soilMat(map: T.Texture, f: T.Texture, x0: number, z0: number) {
         vSoil = here;`,
       )
       .replace('vUp = normal.y;', 'vUp = objectNormal.y; transformed.y = here.r - here.a * 0.05;');
+    if (photo) {
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec4 vSoil;')
+        .replace('#include <normal_fragment_maps>', `${EARTH}\n#include <normal_fragment_maps>`);
+      return;
+    }
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vSoil;').replace(
       '#include <normal_fragment_maps>',
       `{ float grain = vn(vW * 90.0), lump = fbm(vW * 9.0), vein = fbm(vW * 2.1 + 5.0);
@@ -145,7 +153,7 @@ export class Site {
     this.ground = new T.Mesh(grid(mobile ? 2 : 1, x0, z0), soilMat(map, this.f, x0, z0));
     this.pool = new T.Mesh(grid(2, x0, z0), poolMat(this.w, x0, z0));
     this.pool.renderOrder = 1;
-    const mat = new T.MeshLambertMaterial({ color: '#8f8a80', flatShading: true });
+    const mat = new T.MeshLambertMaterial({ color: '#77716a', flatShading: true });
     this.stones = new T.InstancedMesh(rock(), mat, 140);
     this.bits = new T.InstancedMesh(
       new T.DodecahedronGeometry(1, 0),

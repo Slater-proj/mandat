@@ -4,6 +4,7 @@ import * as T from 'three';
 import { S, type UnitView } from '../state.ts';
 import { Armour } from './arms.ts';
 import type { Dust } from './dust.ts';
+import { burst } from './dust.ts';
 import { Puppets } from './puppets.ts';
 import { drill, duck, muster, type Squad, stance, volley } from './squad.ts';
 
@@ -64,17 +65,7 @@ export class Field {
     private ground: (x: number, z: number) => number,
   ) {
     this.people = new Puppets(scene);
-    this.flash = new T.InstancedMesh(
-      new T.OctahedronGeometry(1, 0),
-      new T.MeshBasicMaterial({
-        color: '#ffe2a0',
-        toneMapped: false,
-        transparent: true,
-        opacity: 0.9,
-        depthWrite: false,
-      }),
-      160,
-    );
+    this.flash = new T.InstancedMesh(new T.PlaneGeometry(6, 6), burst(), 160);
     const g = new T.CircleGeometry(1, 12);
     g.rotateX(-Math.PI / 2);
     this.stain = new T.InstancedMesh(
@@ -298,6 +289,14 @@ export class Field {
       if (m.state !== 'up' && m.t < 0.05 && this.stains.length < 118)
         this.stains.push({ x: m.x, y: this.ground(m.x, m.z) + 0.006, z: m.z, t: 0, r: 0.018 + m.luck * 0.014 });
   }
+  /** The same soldier keeps the same face. */
+  private names = new WeakMap<object, string>();
+  private count = 0;
+  private named(k: object) {
+    let n = this.names.get(k);
+    if (!n) this.names.set(k, (n = `s${this.count++}`));
+    return n;
+  }
   private squad(
     m: Memory,
     q: Squad,
@@ -319,7 +318,13 @@ export class Field {
       if (led && eye && (k.x - eye.x) ** 2 + (k.z - eye.z) ** 2 < 0.05) continue;
       const weak = !!u && part > 0.02 && part < 0.6 && k === up[up.length - 1],
         gone = k.state === 'up' ? 0 : Math.max(0, k.t - 22) * 0.02;
-      this.people.put(role, k.x, this.ground(k.x, k.z) - gone, k.z, k.a, sc, stance(k, u, q, sec, sc, weak), team);
+      this.people.put(role, k.x, this.ground(k.x, k.z) - gone, k.z, k.a, sc, stance(k, u, q, sec, sc, weak), team, {
+        key: this.named(k),
+        kind: 'soldier',
+        gun: k.state === 'up' ? (role === 'gunner' ? 'tube' : 'rifle') : undefined,
+        blood: k.state === 'up' ? (weak ? 0.35 : 0) : Math.min(1, 0.3 + k.t * 0.12),
+        team,
+      });
       const s = sec - k.shot;
       if (k.state === 'up' && s >= 0 && s < 0.05)
         this.muzzle(

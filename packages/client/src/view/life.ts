@@ -16,7 +16,7 @@ import {
 import * as T from 'three';
 import { on, S } from '../state.ts';
 import { Raw } from './build.ts';
-import { Dust, disc, soft } from './dust.ts';
+import { Dust, disc, fireball, soft } from './dust.ts';
 import { CLOSE_UP, Field, type PutVehicle } from './field.ts';
 import { Gale } from './gale.ts';
 import { gear } from './models.ts';
@@ -194,12 +194,8 @@ export class Life {
       v.scene.add(i);
       return i;
     };
-    this.blast = add(
-      new T.IcosahedronGeometry(1, 1),
-      new T.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }),
-      80,
-    );
-    this.bits = add(new T.BoxGeometry(0.07, 0.07, 0.07), new T.MeshLambertMaterial({ color: '#6b5a4c' }), 600);
+    this.blast = add(new T.PlaneGeometry(2, 2), fireball(), 80);
+    this.bits = add(new T.DodecahedronGeometry(0.045, 0), new T.MeshLambertMaterial({ color: '#6b5a4c' }), 600);
     this.puff = add(disc(0.3), soft('#8d857b', 0.55), 600);
     this.rainfall = add(
       new T.BoxGeometry(0.05, 0.05, 0.05),
@@ -929,7 +925,6 @@ export class Life {
     }
     this.v.pilot.pose(this.field.people);
     this.field.finish(sec, sc, near, put, (c) => TEAM[c % 4]);
-    this.v.civilians(sec);
     this.field.people.end(this.v.below);
     this.badges(sc);
     for (const k in n) this.done(k, n[k]);
@@ -985,7 +980,7 @@ export class Life {
       if (nb >= 80) break;
       this.m4.compose(this.p.set(x, y, z), this.q.identity(), this.s.setScalar(0.1 + k * 0.12));
       this.blast.setMatrixAt(nb, this.m4);
-      this.blast.setColorAt(nb++, this.c.set(k > 0.5 ? '#fff6c8' : '#ff9a3a'));
+      this.blast.setColorAt(nb++, this.c.setRGB(1 - k, k * 0.1, 0));
     }
     for (const f of this.fx) {
       const t = sec - f.t;
@@ -1115,14 +1110,14 @@ export class Life {
         continue;
       }
       const dusty = f.k === 'collapse' || f.k === 'quake' || f.k === 'crash';
-      if (!dusty && t < 0.45 && nb < 80) {
+      if (!dusty && t < 0.6 && nb < 80) {
         this.m4.compose(
           this.p.set(f.x, f.y + t * 0.6, f.z),
           this.q.identity(),
-          this.s.setScalar(f.r * (0.25 + t * 1.6) * (t > 0.25 ? 1 - (t - 0.25) * 4.4 : 1)),
+          this.s.setScalar(f.r * (0.5 + 1.3 * (1 - (1 - t / 0.6) ** 3))),
         );
         this.blast.setMatrixAt(nb, this.m4);
-        this.blast.setColorAt(nb++, this.c.set(t < 0.1 ? '#fffbe0' : t < 0.25 ? '#ffc04a' : '#ff6a2a'));
+        this.blast.setColorAt(nb++, this.c.setRGB(t / 0.6, h1(f.t), 0));
       }
       if (f.k === 'quake') {
         // The reach covers whole districts: dust rises in many small places, never as one giant cloud.
@@ -1153,7 +1148,7 @@ export class Life {
               f.z + Math.cos(a) * v * t * f.r,
             ),
             this.q.setFromEuler(this.e.set(t * 7 + i, t * 5, 0)),
-            this.s.setScalar(1.4 - t * 0.7),
+            this.s.set(1, 0.6, 0.8).multiplyScalar((1.4 - t * 0.7) * (this.v.pilot.on ? 0.3 + h1(i) * 0.4 : 1)),
           );
           this.bits.setMatrixAt(nd++, this.m4);
         }

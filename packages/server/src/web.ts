@@ -127,7 +127,15 @@ export function webServer(o: Backend): http.Server {
       return end(404, 'Introuvable. En développement, ouvrez http://localhost:5173');
     }
     res.setHeader('content-type', MIME[path.extname(f)] ?? 'application/octet-stream');
-    res.setHeader('cache-control', raw.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
+    // Photographs and people of the hands-on modes weigh megabytes: a browser asks for them once a month.
+    res.setHeader(
+      'cache-control',
+      raw.startsWith('/assets/')
+        ? 'public, max-age=31536000, immutable'
+        : raw.startsWith('/real/')
+          ? 'public, max-age=2592000'
+          : 'no-cache',
+    );
     res.setHeader('vary', 'accept-encoding');
     const small = e.gz && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
     if (small) res.setHeader('content-encoding', 'gzip');

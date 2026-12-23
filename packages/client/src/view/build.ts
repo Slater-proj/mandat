@@ -8,6 +8,7 @@ import type { BuildingDTO } from '@mandat/shared';
 import * as T from 'three';
 import { oddHouse, oddRow, oddShop, oddTower, oddWorks } from './forms.ts';
 import { corner, grown, scars } from './grown.ts';
+import { TREE } from './models.ts';
 
 type C = string;
 const tmp = new T.Color(),
@@ -36,6 +37,8 @@ interface O {
 }
 
 export class Raw {
+  /** See `Kit.trees`. */
+  trees: number[] = [];
   p: number[] = [];
   n: number[] = [];
   c: number[] = [];
@@ -240,7 +243,8 @@ export class Raw {
     );
   }
   tree(x: number, z: number, s: number, y = 0.02) {
-    const c = this.pick(['#5b9a4a', '#6fae4d', '#4a8a4d', '#7cb255', '#8fbf5a']);
+    const c = this.pick(['#5b9a4a', '#6fae4d', '#4a8a4d', '#7cb255', '#8fbf5a']),
+      from = this.w.length;
     this.cyl(x, y, z, 0.013 * s, 0.009 * s, 0.11 * s, '#5f4934', 4);
     const ball = (X: number, Y: number, Z: number, R: number) => {
       this.cyl(X, Y - R * 0.75, Z, R * 0.6, R, R * 0.7, c, 6).cyl(X, Y - R * 0.05, Z, R, R * 0.55, R * 0.62, c, 6);
@@ -248,6 +252,14 @@ export class Raw {
     ball(x, y + 0.2 * s, z, 0.078 * s);
     ball(x + 0.045 * s, y + 0.15 * s, z + 0.03 * s, 0.055 * s);
     ball(x - 0.04 * s, y + 0.155 * s, z + 0.025 * s, 0.05 * s);
+    for (let i = from + 2; i < this.w.length; i += 3) this.w[i] = TREE;
+    this.trees.push(
+      this.ox + x * this.cs + z * this.sn,
+      this.oy + y,
+      this.oz - x * this.sn + z * this.cs,
+      s,
+      ...(rgb(c) as [number, number, number]),
+    );
     return this;
   }
   build() {
@@ -257,6 +269,7 @@ export class Raw {
     g.setAttribute('color', new T.Float32BufferAttribute(this.c, 3));
     g.setAttribute('glow', new T.Float32BufferAttribute(this.g, 1));
     g.setAttribute('win', new T.Float32BufferAttribute(this.w, 3));
+    if (this.trees.length) g.userData.trees = this.trees;
     return g;
   }
 }

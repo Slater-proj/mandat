@@ -1,0 +1,684 @@
+/**
+ * Real people for whoever stands near the player: scanned bodies, captured movements, and hands that truly reach the
+ * rifle or the wheel. The files come from tools/pack (Microsoft Rocketbox, MIT) and are only fetched in hands-on mode.
+ *
+ * The skeleton is solved here, in the space of the body and in centimetres, then written straight into the bone texture.
+ */
+import * as T from 'three';
+import type { Pose } from './poses.ts';
+
+export type Kind =
+  'woman' | 'man' | 'girl' | 'boy' | 'soldier' | 'swat' | 'police' | 'fire' | 'medic' | 'builder' | 'suit';
+/** Who is drawn: the same key keeps the same body and the same movement from one picture to the next. */
+export interface Who {
+  key: string;
+  kind: Kind;
+  /** Movement asked for; without it, the pace decides between standing, walking and running. */
+  act?: string;
+  /** Weapon in the hands. */
+  gun?: 'rifle' | 'tube';
+  /** The player seen from inside: no head, and hands on these two points of the world. */
+  self?: { right: T.Matrix4; left: T.Matrix4; seen?: boolean } | true;
+  /** 0 to 1. */
+  blood?: number;
+  /** Where the camera is, when it looks through their eyes: the body is hung from it. */
+  eye?: T.Vector3;
+  /** Direction of the barrel above the horizon. */
+  pitch?: number;
+  /** Colour of the band on the arm of a soldier. */
+  team?: string;
+}
+interface Clip {
+  from: number;
+  n: number;
+  s: number;
+  v: number;
+}
+interface Moves {
+  fps: number;
+  bones: string[];
+  parents: number[];
+  clips: Record<string, Clip>;
+  cast: { id: string; kind: Kind; woman: boolean; tall: number }[];
+  quats: Int16Array;
+  roots: Int16Array;
+}
+interface Look {
+  near: T.BufferGeometry;
+  far: T.BufferGeometry;
+  map: T.Texture;
+  bump: T.Texture;
+  rest: Float32Array;
+  inv: Float32Array;
+  tall: number;
+  woman: boolean;
+}
+const BASE = `${import.meta.env?.BASE_URL ?? '/'}real/people/`,
+  /** A person of 180 cm is 0.19 cells high. */
+  CM = 0.19 / 180,
+  TYPES = { Int16Array, Int8Array, Uint16Array, Uint8Array, Float32Array },
+  mobile = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+
+/** Reads a file of tools/pack: header, then the arrays it lists. */
+async function unpack(name: string): Promise<Record<string, unknown>> {
+  const r = await fetch(BASE + name);
+  if (!r.ok) throw new Error(`${name}: ${r.status}`);
+  const b = await r.arrayBuffer(),
+    n = new DataView(b).getUint32(0, true),
+    head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) as Record<string, unknown> & {
+      arrays: Record<string, [keyof typeof TYPES, number, number]>;
+    };
+  for (const [k, [t, at, l]] of Object.entries(head.arrays)) head[k] = new TYPES[t](b, 4 + n + at, l);
+  return head;
+}
+async function picture(name: string, srgb: boolean): Promise<T.Texture> {
+  const t = await new T.TextureLoader().loadAsync(BASE + name);
+  t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace;
+  t.flipY = true;
+  t.anisotropy = mobile ? 2 : 8;
+  return t;
+}
+async function dress(id: string, tall: number, woman: boolean): Promise<Look> {
+  const [d, map, bump] = await Promise.all([
+      unpack(`${id}.bin`),
+      picture(`${id}.webp`, true),
+      picture(`${id}n.webp`, false),
+    ]),
+    shape = (index: Uint16Array) => {
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.BufferAttribute(d.pos as Int16Array, 4));
+      g.setAttribute('normal', new T.BufferAttribute(d.nor as Int8Array, 4, true));
+      g.setAttribute('uv', new T.BufferAttribute(d.uv as Uint16Array, 2, true));
+      g.setAttribute('skinIndex', new T.BufferAttribute(d.joint as Uint8Array, 4));
+      g.setAttribute('skinWeight', new T.BufferAttribute(d.weight as Uint8Array, 4, true));
+      g.setIndex(new T.BufferAttribute(index, 1));
+      return g;
+    };
+  return {
+    near: shape(d.near as Uint16Array),
+    far: shape(d.far as Uint16Array),
+    map,
+    bump,
+    rest: d.rest as Float32Array,
+    inv: d.inv as Float32Array,
+    tall,
+    woman,
+  };
+}
+/** Skin shines a little, cloth does not; blood spreads from the belly of the wounded. */
+function flesh(l: Look, blood: { value: number }, team: { value: T.Color }, band: { value: number }) {
+  const m = new T.MeshStandardMaterial({
+    map: l.map,
+    normalMap: l.bump,
+    roughness: 0.85,
+    metalness: 0,
+    alphaTest: 0.4,
+    side: T.DoubleSide,
+    envMapIntensity: 0.9,
+  });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uBlood = blood;
+    s.uniforms.uTeam = team;
+    s.uniforms.uBand = band;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position * 0.01;');
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vRest; uniform float uBlood, uBand; uniform vec3 uTeam;',
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float skin = smoothstep(0.02, 0.12, diffuseColor.r - diffuseColor.b) * step(0.4, vMapUv.x) * step(vMapUv.x, 0.8);
+        float stain = 0.0;
+        // Band of the army around both arms.
+        float along = abs(vRest.x) * 0.72 + (150.0 - vRest.y) * 0.69;
+        if (uBand > 0.5 && abs(vRest.x) > 21.0 && vRest.y > 112.0) diffuseColor.rgb = mix(diffuseColor.rgb, uTeam * (0.55 + 0.9 * diffuseColor.g), smoothstep(26.0, 26.6, along) * (1.0 - smoothstep(35.0, 35.6, along)));
+        if (uBlood > 0.0) {
+          vec3 q = vRest - vec3(9.0, 108.0, 8.0);
+          float w = sin(vRest.x * 0.9 + sin(vRest.y * 0.7) * 2.0) + sin(vRest.y * 0.5 + vRest.z) ;
+          stain = 1.0 - smoothstep(0.0, 1.0, (length(q * vec3(1.0, 0.6, 0.8)) + w * 2.4) / (4.0 + uBlood * 20.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.006, 0.004), min(1.0, stain * 2.2) * 0.92);
+        }`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 0.5, skin), 0.25, stain);',
+      );
+  };
+  m.customProgramCacheKey = () => 'flesh';
+  return m;
+}
+/** The matrices are written by the actor: nothing to read from bones. */
+class Bare extends T.Skeleton {
+  constructor(n: number) {
+    super(Array.from({ length: n }, () => new T.Bone()));
+  }
+  override update() {}
+}
+const B = {} as Record<string, number>,
+  A = new T.Vector3(),
+  C = new T.Vector3(),
+  D = new T.Vector3(),
+  E = new T.Vector3(),
+  F = new T.Vector3(),
+  Q = new T.Quaternion(),
+  R = new T.Quaternion(),
+  X = new T.Vector3(1, 0, 0),
+  M = new T.Matrix4(),
+  M2 = new T.Matrix4();
+let moves: Moves | null = null,
+  under: number[][] = [];
+/** Movements that take the place of the walk: name in the game, clips to draw from. */
+const ACTS: Record<string, string[]> = {
+  idle: ['idle', 'idle2', 'look', 'wait'],
+  phone: ['phone', 'text'],
+  talk: ['talk', 'talk2', 'listen', 'laugh'],
+  dance: ['dance'],
+  play: ['play', 'dance', 'cheer', 'wave'],
+  cheer: ['cheer', 'clap'],
+  shout: ['cheer', 'clap', 'wave'],
+  sit: ['sit', 'sit2'],
+  work: ['work', 'bench'],
+  note: ['note'],
+  drink: ['drink'],
+};
+
+class Actor {
+  readonly mesh: T.SkinnedMesh;
+  readonly blood = { value: 0 };
+  private team = { value: new T.Color() };
+  private band = { value: 0 };
+  used = true;
+  private skeleton: Bare;
+  /** Places and headings of the bones, in the space of the body. */
+  private p: T.Vector3[];
+  private q: T.Quaternion[];
+  private l: T.Quaternion[];
+  private clip = '';
+  private last = '';
+  private t: number;
+  private lastT = 0;
+  private fade = 1;
+  private x = Number.NaN;
+  private z = 0;
+  private v = 0;
+  private gun: T.Object3D | null = null;
+  private seed: number;
+  constructor(
+    readonly look: Look,
+    key: string,
+    private scene: T.Scene,
+  ) {
+    const n = moves!.bones.length;
+    let h = 7;
+    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+    this.seed = h;
+    this.t = (h % 1000) / 100;
+    this.p = Array.from({ length: n }, () => new T.Vector3());
+    this.q = Array.from({ length: n }, () => new T.Quaternion());
+    this.l = Array.from({ length: n }, () => new T.Quaternion());
+    this.skeleton = new Bare(n);
+    this.mesh = new T.SkinnedMesh(look.near, flesh(look, this.blood, this.team, this.band));
+    this.mesh.bindMode = T.DetachedBindMode;
+    this.mesh.bind(this.skeleton, new T.Matrix4());
+    this.mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 9000, 0), 15000);
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.mesh.matrixAutoUpdate = false;
+    scene.add(this.mesh);
+  }
+  /** Reads two pictures of a clip and leaves the turn of each bone in `l`, mixed by `w` with what is there. */
+  private sample(name: string, t: number, w: number) {
+    const m = moves!,
+      c = m.clips[name],
+      f = ((((t / c.s) % 1) + 1) % 1) * c.n,
+      i = Math.floor(f) % c.n,
+      j = (i + 1) % c.n,
+      k = f - Math.floor(f),
+      N = m.bones.length,
+      s = m.quats,
+      r = m.roots;
+    for (let b = 0; b < N; b++) {
+      const a = ((c.from + i) * N + b) * 4,
+        d = ((c.from + j) * N + b) * 4,
+        o = s[a] * s[d] + s[a + 1] * s[d + 1] + s[a + 2] * s[d + 2] + s[a + 3] * s[d + 3] < 0 ? -k : k;
+      Q.set(
+        s[a] * (1 - k) + s[d] * o,
+        s[a + 1] * (1 - k) + s[d + 1] * o,
+        s[a + 2] * (1 - k) + s[d + 2] * o,
+        s[a + 3] * (1 - k) + s[d + 3] * o,
+      ).normalize();
+      if (w >= 1) this.l[b].copy(Q);
+      else this.l[b].slerp(Q, w);
+    }
+    const a = (c.from + i) * 3,
+      d = (c.from + j) * 3;
+    A.set(
+      r[a] * (1 - k) + r[d] * k,
+      r[a + 1] * (1 - k) + r[d + 1] * k,
+      r[a + 2] * (1 - k) + r[d + 2] * k,
+    ).multiplyScalar(0.01);
+    if (w >= 1) this.p[0].copy(A);
+    else this.p[0].lerp(A, w);
+  }
+  /** From the turn of each bone to its place. */
+  private solve() {
+    const m = moves!,
+      r = this.look.rest,
+      size = r[1] / 89.5;
+    this.p[0].multiplyScalar(size);
+    this.q[0].copy(this.l[0]);
+    for (let b = 1; b < m.bones.length; b++) {
+      const u = m.parents[b];
+      this.q[b].multiplyQuaternions(this.q[u], this.l[b]);
+      this.p[b]
+        .set(r[b * 7], r[b * 7 + 1], r[b * 7 + 2])
+        .applyQuaternion(this.q[u])
+        .add(this.p[u]);
+    }
+  }
+  /** Turns a bone and all that hangs from it. */
+  private swing(b: number, d: T.Quaternion) {
+    for (const k of under[b]) {
+      this.q[k].premultiply(d);
+      if (k !== b) this.p[k].sub(this.p[b]).applyQuaternion(d).add(this.p[b]);
+    }
+  }
+  /** Points a bone towards `to`, a direction. */
+  private point(b: number, child: number, to: T.Vector3) {
+    this.swing(b, R.setFromUnitVectors(E.subVectors(this.p[child], this.p[b]).normalize(), F.copy(to).normalize()));
+  }
+  /** Brings a wrist to a point, the elbow bending towards `pole`. */
+  /** `lend`: the shoulder, out of sight, follows a hand that would fall short. */
+  private reach(side: 'L' | 'R', to: T.Vector3, pole: T.Vector3, lend = false) {
+    const up = B[`${side}_UpperArm`],
+      fore = B[`${side}_Forearm`],
+      hand = B[`${side}_Hand`],
+      a = this.p[up].distanceTo(this.p[fore]),
+      b = this.p[fore].distanceTo(this.p[hand]),
+      s = this.p[up];
+    if (lend) {
+      const miss = s.distanceTo(to) - (a + b) * 0.93;
+      if (miss > 0) {
+        const by = new T.Vector3().subVectors(to, s).setLength(miss);
+        for (const n of [up, fore]) this.p[n].add(by);
+      }
+    }
+    const d = Math.min(a + b - 0.3, Math.max(8, s.distanceTo(to))),
+      axis = new T.Vector3().subVectors(to, s).normalize(),
+      along = (a * a - b * b + d * d) / (2 * d),
+      off = Math.sqrt(Math.max(0, a * a - along * along)),
+      side3 = new T.Vector3().copy(pole).addScaledVector(axis, -pole.dot(axis)).normalize(),
+      elbow = new T.Vector3().copy(s).addScaledVector(axis, along).addScaledVector(side3, off),
+      wrist = new T.Vector3().copy(s).addScaledVector(axis, d);
+    this.point(up, fore, elbow.sub(s));
+    this.point(fore, hand, wrist.sub(this.p[fore]));
+  }
+  /** Turns a hand: where the fingers point, where the thumb is. `curl`: 0 open, 1 closed. */
+  private grip(side: 'L' | 'R', fingers: T.Vector3, thumb: T.Vector3, curl: number) {
+    const b = B[`${side}_Hand`],
+      z = new T.Vector3().copy(thumb).addScaledVector(fingers, -thumb.dot(fingers)).normalize();
+    if (side === 'L') z.negate();
+    M.makeBasis(fingers, new T.Vector3().crossVectors(z, fingers), z);
+    this.swing(b, R.setFromRotationMatrix(M).multiply(Q.copy(this.q[b]).invert()));
+    // The fingers close towards the palm.
+    const s = side === 'L' ? -1 : -1;
+    for (let f = 1; f < 5; f++)
+      for (const [j, k] of [
+        ['', 0.95],
+        ['1', 1.35],
+      ] as [string, number][]) {
+        const q = B[`${side}_Finger${f}${j}`];
+        this.straight(q, b);
+        this.swing(q, R.setFromAxisAngle(z.clone(), s * curl * k * (j ? 1.6 : 1)));
+      }
+  }
+  /** Lines a finger up with the hand before it is bent. */
+  private straight(q: number, hand: number) {
+    this.swing(q, R.copy(this.q[hand]).multiply(Q.copy(this.q[q]).invert()));
+  }
+  /** Angles of poses.ts on this body: kneeling, lying, falling, being dragged. */
+  private bend(o: Pose, armed: boolean) {
+    const dir = (a: number, s: number) => C.set(s * 0.06, -Math.cos(a), Math.sin(a));
+    for (const [s, i] of [
+      ['L', 0],
+      ['R', 2],
+    ] as ['L' | 'R', number][]) {
+      const k = s === 'L' ? 1 : -1;
+      this.point(B[`${s}_Thigh`], B[`${s}_Calf`], dir(o.legs[i], k));
+      this.point(B[`${s}_Calf`], B[`${s}_Foot`], dir(o.legs[i] + o.legs[i + 1], 0));
+      if (o.lay) this.point(B[`${s}_Foot`], B[`${s}_Toe0`], C.set(k * 0.3, -0.8, 0.5));
+      if (o.lay < -0.6 && o.arms[i] > 0.8) {
+        // Thrown on the back: the arms fall where they may.
+        this.point(B[`${s}_UpperArm`], B[`${s}_Forearm`], C.set(k * 0.9, -0.35 + i * 0.3, 0.05));
+        this.point(B[`${s}_Forearm`], B[`${s}_Hand`], C.set(k * 0.7, 0.3 - i * 0.4, 0.2));
+      } else if (!armed || o.lay < 0) {
+        this.point(B[`${s}_UpperArm`], B[`${s}_Forearm`], dir(o.arms[i], k * 4));
+        this.point(B[`${s}_Forearm`], B[`${s}_Hand`], dir(o.arms[i] + o.arms[i + 1], k * 2));
+      }
+    }
+    this.lean(o.lean);
+    if (o.roll) this.swing(0, Q.setFromAxisAngle(D.set(0, 0, 1), o.roll));
+    if (o.lay) {
+      this.swing(0, Q.setFromAxisAngle(X, o.lay));
+      // Around the middle of the body: nobody jumps forward when they fall.
+      const back = 78 * Math.sin(o.lay);
+      for (const p of this.p) p.z -= back;
+    }
+    // Lying on the belly, the head looks ahead.
+    if (o.lay > 0.7) this.swing(B.Neck, Q.setFromAxisAngle(X, -0.75));
+    this.ground(o.lay ? 9 : 0);
+  }
+  private lean(a: number) {
+    if (Math.abs(a) < 0.02) return;
+    for (const b of ['Spine', 'Spine1', 'Spine2']) this.swing(B[b], Q.setFromAxisAngle(X, a / 3));
+  }
+  /** Puts the lowest joint on the ground, whatever the pose. */
+  private ground(thick: number) {
+    let low = 1e9;
+    for (const [n, r] of [
+      ['L_Foot', 8],
+      ['R_Foot', 8],
+      ['L_Toe0', 2.5],
+      ['R_Toe0', 2.5],
+      ['L_Calf', 6],
+      ['R_Calf', 6],
+      ['Pelvis', 11],
+      ['Spine2', 11],
+      ['Head', 6],
+    ] as [string, number][])
+      low = Math.min(low, this.p[B[n]].y - Math.max(r, thick * 0.5));
+    for (const p of this.p) p.y -= low;
+  }
+  /** Rifle: at the shoulder when `aim` is 1, across the chest when 0. */
+  private carry(
+    kind: 'rifle' | 'tube',
+    aim: number,
+    pitch: number,
+    lay: number,
+    arms: (k: 'rifle' | 'tube') => T.Object3D,
+  ) {
+    if (!this.gun) {
+      this.gun = arms(kind);
+      this.scene.add(this.gun);
+    }
+    const s = this.p[B.R_UpperArm],
+      head = this.p[B.Head],
+      f = new T.Vector3(0.75 * (1 - aim), -0.62 * (1 - aim) + Math.sin(pitch) * aim, 0.45 + 0.55 * aim).normalize(),
+      at =
+        kind === 'tube'
+          ? new T.Vector3(s.x + 3, s.y + 11, s.z + 10)
+          : new T.Vector3(
+              T.MathUtils.lerp(s.x + 4, head.x - 5, aim),
+              T.MathUtils.lerp(s.y - 8, head.y + 8, aim),
+              T.MathUtils.lerp(s.z + 20, head.z + (lay ? 14 : 17), aim),
+            );
+    // Axes of the weapon: z along the barrel, y up.
+    const x = new T.Vector3(0, 1, 0).cross(f).normalize(),
+      y = new T.Vector3().crossVectors(f, x);
+    M.makeBasis(x, y, f).setPosition(at);
+    this.hold(M.clone(), kind);
+  }
+  /** Both hands on a weapon placed in the space of the body. */
+  private hold(m: T.Matrix4, kind: 'rifle' | 'tube') {
+    const k = 72,
+      pt = (x: number, y: number, z: number) => new T.Vector3(x * k, y * k, z * k).applyMatrix4(m),
+      f = new T.Vector3().setFromMatrixColumn(m, 2),
+      y = new T.Vector3().setFromMatrixColumn(m, 1),
+      x = new T.Vector3().setFromMatrixColumn(m, 0);
+    if (this.gun) {
+      this.gun.visible = true;
+      this.gun.userData.m = m.clone().scale(D.setScalar(k));
+    }
+    const [gr, gl] =
+      kind === 'tube'
+        ? [pt(-0.02, -0.26, 0.1), pt(0.02, -0.2, 0.42)]
+        : [pt(-0.03, -0.235, 0.03), pt(0.045, -0.165, 0.5)];
+    this.reach('R', gr, C.copy(y).multiplyScalar(-1).addScaledVector(x, -0.7));
+    this.grip(
+      'R',
+      new T.Vector3().copy(f).multiplyScalar(0.92).addScaledVector(y, -0.25).addScaledVector(x, 0.25).normalize(),
+      y,
+      0.95,
+    );
+    this.reach('L', gl, C.copy(y).multiplyScalar(-1).addScaledVector(x, 0.45));
+    this.grip(
+      'L',
+      new T.Vector3().copy(f).multiplyScalar(0.75).addScaledVector(x, -0.55).addScaledVector(y, 0.25).normalize(),
+      new T.Vector3().copy(y).multiplyScalar(0.7).addScaledVector(x, 0.7),
+      0.8,
+    );
+  }
+  /** One picture. Everything is given in the world of the game. */
+  update(
+    dt: number,
+    w: Who,
+    x: number,
+    y: number,
+    z: number,
+    a: number,
+    sc: number,
+    o: Pose,
+    far: boolean,
+    arms: (k: 'rifle' | 'tube') => T.Object3D,
+  ) {
+    const m = moves!,
+      jump = Number.isNaN(this.x) || Math.hypot(x - this.x, z - this.z) > 0.4,
+      d = jump ? 0 : Math.hypot(x - this.x, z - this.z);
+    this.v += (d / Math.max(0.001, dt) - this.v) * Math.min(1, dt * 9);
+    this.x = x;
+    this.z = z;
+    // Centimetres per second of this body.
+    const v = this.v / CM / sc,
+      size = this.look.rest[1] / 89.5,
+      woman = this.look.woman,
+      still = v < 14 * size;
+    let want: string;
+    if (w.act && ACTS[w.act] && still) {
+      const l = ACTS[w.act];
+      want = l[this.seed % l.length];
+      if (woman && want === 'talk') want = 'talkF';
+    } else if (still) want = woman ? (this.seed % 3 ? 'idleF' : 'lookF') : ACTS.idle[this.seed % 4];
+    else if ((w.blood ?? 0) > 0.3) want = v > 150 * size ? 'limp' : 'hurt';
+    else if (v < 88 * size) want = 'stroll';
+    else if (v < 185 * size) want = woman ? 'walkF' : v > 135 * size ? 'brisk' : this.seed % 3 ? 'walk' : 'walk2';
+    else if (v < 270 * size) want = 'jog';
+    else want = v < 430 * size ? (woman ? 'runF' : 'run') : 'sprint';
+    if (want !== this.clip && (this.fade >= 1 || !this.clip)) {
+      const c = m.clips[this.clip],
+        n = m.clips[want];
+      this.last = this.clip;
+      this.lastT = this.t;
+      // One gait follows another on the same foot.
+      if (c?.v && n.v) this.t = (this.t / c.s) * n.s;
+      this.clip = want;
+      this.fade = this.last ? 0 : 1;
+    }
+    const c = m.clips[this.clip],
+      rate = c.v ? Math.min(1.7, Math.max(0.55, v / (c.v * size))) : 0.9 + (this.seed % 20) / 100;
+    this.t += dt * rate;
+    this.lastT += dt * rate;
+    this.fade = Math.min(1, this.fade + dt * 4.5);
+    if (this.fade < 1) {
+      this.sample(this.last, this.lastT, 1);
+      this.sample(this.clip, this.t, this.fade * this.fade * (3 - 2 * this.fade));
+    } else this.sample(this.clip, this.t, 1);
+    this.solve();
+    const armed = !!w.gun && o.lay >= 0,
+      posed = Math.abs(o.lay) > 0.02 || o.legs[0] > 1.2;
+    if (this.gun) this.gun.visible = false;
+    if (posed) this.bend(o, armed);
+    else if (o.lean > 0.3 || armed) this.lean(o.lean > 0.3 ? o.lean : 0.1);
+    this.mesh.matrix.compose(A.set(x, y, z), Q.setFromAxisAngle(D.set(0, 1, 0), a), C.setScalar(CM * sc * 0.01));
+    if (w.eye && !o.lay) {
+      const n = A.copy(this.p[B.Neck]).multiplyScalar(100).applyMatrix4(this.mesh.matrix),
+        e = this.mesh.matrix.elements;
+      e[12] += w.eye.x - Math.sin(a) * 16 * CM - n.x;
+      e[13] += w.eye.y - 15 * CM - n.y;
+      e[14] += w.eye.z - Math.cos(a) * 16 * CM - n.z;
+    }
+    if (w.self && w.self !== true) {
+      // Hands of the player: the points come from the world, where the weapon or the wheel is drawn.
+      M2.copy(this.mesh.matrix)
+        .multiply(M.makeScale(100, 100, 100))
+        .invert();
+      const at = (k: T.Matrix4) => new T.Matrix4().multiplyMatrices(M2, k);
+      this.mine(at(w.self.right), at(w.self.left));
+    } else if (armed) this.carry(w.gun!, Math.min(1, Math.max(0, o.arms[0] - 0.35)), w.pitch ?? 0, o.lay, arms);
+    this.blood.value = w.blood ?? 0;
+    this.band.value = w.team ? 1 : 0;
+    if (w.team) this.team.value.set(w.team);
+    this.write(!!w.self && !(w.self !== true && w.self.seen));
+    this.mesh.geometry = far ? this.look.far : this.look.near;
+    if (this.gun?.visible) {
+      const g = this.gun;
+      g.matrixAutoUpdate = false;
+      g.matrix
+        .copy(this.mesh.matrix)
+        .multiply(M.makeScale(100, 100, 100))
+        .multiply(g.userData.m as T.Matrix4);
+      g.matrixWorldNeedsUpdate = true;
+    }
+    this.mesh.matrixWorldNeedsUpdate = true;
+    this.mesh.visible = true;
+  }
+  /** Column 0: thumb side, column 1: away from the palm, column 2: fingers. */
+  private mine(r: T.Matrix4, l: T.Matrix4) {
+    for (const [s, m] of [
+      ['R', r],
+      ['L', l],
+    ] as ['L' | 'R', T.Matrix4][]) {
+      const to = new T.Vector3().setFromMatrixPosition(m),
+        thumb = new T.Vector3().setFromMatrixColumn(m, 0).normalize(),
+        f = new T.Vector3().setFromMatrixColumn(m, 2).normalize();
+      this.reach(s, to, C.set(s === 'R' ? -0.6 : 0.6, -1, -0.1), true);
+      this.grip(s, f, thumb, 0.9);
+    }
+  }
+  private write(headless: boolean) {
+    const out = this.skeleton.boneMatrices!,
+      I = this.look.inv;
+    for (let b = 0; b < this.p.length; b++) {
+      M.compose(this.p[b], this.q[b], C.set(1, 1, 1)).multiply(M2.fromArray(I, b * 16));
+      // The eye is where the head was.
+      if (headless && (b === B.Head || b === B.Neck))
+        M.makeScale(0, 0, 0).setPosition(this.p[B.Neck].x, this.p[B.Neck].y - 6, this.p[B.Neck].z - 4);
+      const e = M.elements;
+      // Vertices are in hundredths of a centimetre.
+      e[12] *= 100;
+      e[13] *= 100;
+      e[14] *= 100;
+      M.toArray(out, b * 16);
+    }
+    if (!this.skeleton.boneTexture) this.skeleton.computeBoneTexture();
+    this.skeleton.boneTexture!.needsUpdate = true;
+  }
+  dispose() {
+    this.scene.remove(this.mesh);
+    if (this.gun) this.scene.remove(this.gun);
+    (this.mesh.material as T.Material).dispose();
+    this.skeleton.dispose();
+  }
+}
+
+interface Call {
+  w: Who;
+  x: number;
+  y: number;
+  z: number;
+  a: number;
+  sc: number;
+  o: Pose;
+  d: number;
+  l: Look;
+}
+export class Cast {
+  private looks = new Map<string, Look | 'wait' | 'none'>();
+  private actors = new Map<string, Actor>();
+  private calls = new Map<string, Call>();
+  private asked = false;
+  private last = 0;
+  /** How far there is a body for everyone: shrinks when the street is crowded. */
+  private radius = 5;
+  /** People drawn this way at the same time. */
+  limit = 0;
+  constructor(
+    private scene: T.Scene,
+    private arms: (k: 'rifle' | 'tube') => T.Object3D,
+  ) {}
+  /** Fetches the movements, once. Without them everything stays drawn the simple way. */
+  open(limit: number) {
+    this.limit = limit;
+    if (this.asked || !limit) return;
+    this.asked = true;
+    unpack('moves.bin')
+      .then((m) => {
+        moves = m as unknown as Moves;
+        moves.bones.forEach((b, i) => {
+          B[b.replace('Bip01_', '')] = i;
+        });
+        under = moves.bones.map((_, b) => {
+          const l = [b];
+          for (let k = b + 1; k < moves!.bones.length; k++) if (l.includes(moves!.parents[k])) l.push(k);
+          return l;
+        });
+      })
+      .catch(() => {
+        this.asked = false;
+      });
+  }
+  get ready() {
+    return this.limit > 0 && !!moves;
+  }
+  /** False when there is no body for this one: the caller draws them the simple way. */
+  put(w: Who, x: number, y: number, z: number, a: number, sc: number, o: Pose, d: number): boolean {
+    if (!this.ready || (!w.self && (d > this.radius || this.calls.size > this.limit * 1.5))) return false;
+    const l = this.actors.get(w.key)?.look ?? this.wear(w);
+    if (l) this.calls.set(w.key, { w, x, y, z, a, sc, o, d: w.self ? -1 : d, l });
+    return !!l;
+  }
+  private wear(w: Who): Look | null {
+    const l = moves!.cast.filter((c) => c.kind === w.kind);
+    let h = 5;
+    for (let i = 0; i < w.key.length; i++) h = (h * 33 + w.key.charCodeAt(i)) >>> 0;
+    const c = l[(h >>> 3) % l.length],
+      k = this.looks.get(c.id);
+    if (k && typeof k !== 'string') return k;
+    if (!k) {
+      this.looks.set(c.id, 'wait');
+      dress(c.id, c.tall, c.woman)
+        .then((v) => this.looks.set(c.id, v))
+        .catch(() => this.looks.set(c.id, 'none'));
+    }
+    // Somebody else of the same trade meanwhile.
+    for (const o of l) {
+      const q = this.looks.get(o.id);
+      if (q && typeof q !== 'string') return q;
+    }
+    return null;
+  }
+  /** Moves everybody, once per picture. */
+  flush(sec: number) {
+    const dt = Math.min(0.1, Math.max(0.001, sec - this.last));
+    this.last = sec;
+    for (const a of this.actors.values()) a.used = false;
+    if (this.calls.size > this.limit) {
+      const far = [...this.calls.values()].map((c) => c.d).sort((p, q) => p - q);
+      this.radius = Math.max(0.6, far[this.limit - 1]);
+    } else this.radius = Math.min(5, this.radius * (1 + dt * 0.4));
+    for (const c of this.calls.values()) {
+      let a = this.actors.get(c.w.key);
+      if (!a) this.actors.set(c.w.key, (a = new Actor(c.l, c.w.key, this.scene)));
+      a.used = true;
+      a.update(dt, c.w, c.x, c.y, c.z, c.a, c.sc, c.o, c.d > 2.6, this.arms);
+    }
+    this.calls.clear();
+    for (const [k, a] of this.actors)
+      if (!a.used) {
+        a.dispose();
+        this.actors.delete(k);
+      }
+  }
+}
