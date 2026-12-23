@@ -266,7 +266,7 @@ export function Atom({ c }: { c: CityDTO }) {
               disabled={!!m.forge}
               onClick={() => cmd({ k: 'atom', do: 'forge' })}
             >
-              Fabriquer une ogive ({eur(ATOM.cost)}, {ATOM.ore} minerais)
+              Fabriquer une ogive ({eur(ATOM.cost)}, {ATOM.uranium} unités d’uranium)
             </button>
             {c.heads > 0 && (
               <button type="button" class="btn ghost" onClick={() => cmd({ k: 'atom', do: 'disarm' })}>

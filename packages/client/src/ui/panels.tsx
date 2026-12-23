@@ -19,6 +19,8 @@ import {
   SCHOOLS,
   START_YEAR,
   TICKS_PER_DAY,
+  VEIN_KEYS,
+  VEINS,
 } from '@mandat/shared';
 import { Crosshair, MapPin, Search } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
@@ -57,7 +59,8 @@ import { WorldPanel } from './world.tsx';
 
 const LAYERS: [string, string][] = [
   ['territory', 'Territoires'],
-  ['underground', 'Sous-sol'],
+  ['veins', 'Gisements'],
+  ['underground', 'Réseaux enterrés'],
   ['value', 'Attractivité'],
   ['price', 'Prix du terrain'],
   ['pollution', 'Pollution'],
@@ -75,19 +78,31 @@ const LAYERS: [string, string][] = [
   ['rumour', 'Rumeurs'],
 ];
 export const Layers = () => (
-  <div class="chips">
-    {LAYERS.map(([k, l]) => (
-      <button
-        type="button"
-        key={k}
-        class={S.layerId === k ? 'on' : ''}
-        aria-pressed={S.layerId === k}
-        onClick={() => setLayer(k)}
-      >
-        {l}
-      </button>
-    ))}
-  </div>
+  <>
+    <div class="chips">
+      {LAYERS.map(([k, l]) => (
+        <button
+          type="button"
+          key={k}
+          class={S.layerId === k ? 'on' : ''}
+          aria-pressed={S.layerId === k}
+          onClick={() => setLayer(k)}
+        >
+          {l}
+        </button>
+      ))}
+    </div>
+    {S.layerId === 'veins' && (
+      <ul class="hues">
+        {VEIN_KEYS.map((k) => (
+          <li key={k}>
+            <i style={{ background: VEINS[k].hue }} />
+            {VEINS[k].name}
+          </li>
+        ))}
+      </ul>
+    )}
+  </>
 );
 const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
 export const net = (c: CityDTO) => sum(c.income) - sum(c.expense);
@@ -999,7 +1014,7 @@ export function Panels({ view }: { view: View }) {
     case 'desk':
       return <Desk c={myCity() ?? c} view={view} />;
     case 'economy':
-      return <Economy c={c} />;
+      return <Economy c={c} view={view} />;
     case 'me':
       return <Me />;
     case 'nature':
@@ -1081,6 +1096,30 @@ function Tune({ b }: { b: NonNullable<typeof S.building> }) {
         )}
       </Sec>
     </>
+  );
+}
+/** Who runs the plant: the town hall, or a company that pays for the right. */
+function Firm({ b }: { b: NonNullable<typeof S.building> }) {
+  const f = b.firm;
+  if (!f) return null;
+  const own = myCity()?.id === b.city,
+    turn = (on: boolean) => {
+      cmd({ k: 'lease', id: b.id, on });
+      openBuilding(b.id);
+    };
+  return (
+    <Sec t={f.on ? 'Dirigé par une société' : 'Dirigé par la mairie'}>
+      <p class="muted">
+        {f.on
+          ? `Elle paie les salaires, garde ce qu’elle vend et verse ${eur(f.due)} par jour à la ville. Trésorerie : ${eur(f.cash)}.`
+          : 'La ville paie l’entretien et garde tout ce qui sort. Une société peut prendre la suite : elle paie tout de suite, puis une part de ses ventes.'}
+      </p>
+      {own && (
+        <button type="button" class="btn ghost" onClick={() => turn(!f.on)}>
+          {f.on ? `Racheter pour ${eur(f.price)}` : `Céder pour ${eur(f.price)}`}
+        </button>
+      )}
+    </Sec>
   );
 }
 /** The sheet is not live: ask for it again once the server has applied the change. */
@@ -1291,6 +1330,7 @@ export function Info({ view }: { view: View }) {
           </p>
         )}
         <Tune b={b} />
+        <Firm b={b} />
         <Bar label="Attractivité du quartier" v={b.value} />
         <Bar label="Pollution" v={b.pollution} bad />
         {b.owner && (

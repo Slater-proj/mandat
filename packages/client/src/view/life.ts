@@ -5,6 +5,7 @@ import * as T from 'three';
 import { on, S } from '../state.ts';
 import { Raw } from './build.ts';
 import { Dust, disc, soft } from './dust.ts';
+import { Gale } from './gale.ts';
 import { gear } from './models.ts';
 import { Rockets } from './rockets.ts';
 import { Ruins } from './ruins.ts';
@@ -98,6 +99,7 @@ export class Life {
   private bars!: T.InstancedMesh;
   private rings!: T.InstancedMesh;
   ruins!: Ruins;
+  gale!: Gale;
   private last = 0;
   private popAt = 0;
   shake = 0;
@@ -196,6 +198,7 @@ export class Life {
     const dust = new Dust(v.scene);
     this.ruins = new Ruins(v.scene, mat, () => v.shell(), v, dust);
     this.rockets = new Rockets(v.scene, dust, (x, z) => Math.max(SEA, v.yAt(x, z)));
+    this.gale = new Gale(v.scene, dust, (x, z) => Math.max(SEA, v.yAt(x, z)));
     this.beams.count = 0;
     this.beams.frustumCulled = false;
     this.beams.renderOrder = 4;

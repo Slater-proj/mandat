@@ -3430,3 +3430,173 @@ p.twin {
     padding: 10px 12px;
   }
 }
+
+/* World economy: wares, deposits, contracts. */
+.wares td {
+  vertical-align: baseline;
+}
+.wares td:first-child small {
+  display: block;
+  color: var(--soft);
+}
+.wares td:last-child {
+  color: var(--soft);
+  white-space: nowrap;
+}
+.wares td svg {
+  vertical-align: -2px;
+}
+.wares .on td {
+  font-weight: 650;
+}
+.wares .more td {
+  border-top: 0;
+  text-align: left;
+  color: var(--ink);
+  white-space: normal;
+}
+.ware {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  background: var(--wash);
+  border-radius: var(--r);
+}
+.ware .chips button:not(.on) {
+  background: var(--paper);
+}
+.veins {
+  list-style: none;
+  padding: 0;
+  display: grid;
+}
+.veins button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 4px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.veins button:hover {
+  background: var(--wash);
+}
+.veins i {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  flex: none;
+}
+.veins span {
+  flex: 1;
+  display: grid;
+}
+.veins small {
+  color: var(--soft);
+}
+/* The sky, before and while it falls. */
+.alarm {
+  position: absolute;
+  top: 66px;
+  right: 12px;
+  width: min(380px, calc(100vw - 24px));
+  max-height: 62dvh;
+  overflow: auto;
+  background: var(--paper);
+  border-radius: var(--r);
+  box-shadow: var(--sh);
+  border-top: 4px solid var(--low);
+  z-index: 3;
+}
+.alarm.shut {
+  width: auto;
+}
+.alarm .q-head > svg:first-child {
+  color: var(--low);
+  flex: none;
+}
+.alarm .q-head {
+  width: 100%;
+  gap: 10px;
+}
+.alarm .q-head span {
+  flex: 1;
+  text-align: left;
+}
+.alarm > div {
+  padding: 0 14px 12px;
+  display: grid;
+  gap: 8px;
+}
+.alarm ul {
+  list-style: none;
+  padding: 0;
+  display: grid;
+}
+.alarm li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.alarm li span {
+  flex: 1;
+  display: grid;
+  line-height: 1.25;
+}
+.alarm li small {
+  color: var(--soft);
+}
+.alarm li .btn {
+  white-space: nowrap;
+}
+.alarm em {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font-style: normal;
+  color: var(--ok);
+  font-weight: 600;
+}
+.hud:has(.alarm) .crisis-pill {
+  top: auto;
+  bottom: 150px;
+}
+
+.ware fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.hues {
+  list-style: none;
+  padding: 0;
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+}
+.hues li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hues i {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  flex: none;
+}
+
+@media (max-width: 760px), (max-height: 520px) {
+  /* Under the figures of the town, beside the button that turns the view. */
+  .alarm {
+    top: 98px;
+    right: auto;
+    left: 8px;
+    width: calc(100vw - 76px);
+    max-height: 50dvh;
+  }
+}

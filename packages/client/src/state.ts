@@ -24,6 +24,7 @@ import {
   featOf,
   type HouseCmd,
   type LineDTO,
+  type MarketDTO,
   type MeDTO,
   type Net,
   type NewsDTO,
@@ -42,6 +43,7 @@ import {
   type WarDTO,
   type WeatherDTO,
   type WildDTO,
+  type WrathDTO,
 } from '@mandat/shared';
 import { useEffect, useState } from 'preact/hooks';
 
@@ -83,6 +85,7 @@ export type Tool =
   | { k: 'route' }
   | { k: 'quarterPaint'; id: number }
   | { k: 'rally' }
+  | { k: 'survey' }
   | { k: 'strike' }
   | { k: 'nuke' }
   | { k: 'power'; type: string };
@@ -119,6 +122,12 @@ export const S = {
   fallout: u8(),
   /** District of each cell, 0 for none. */
   quarter: u8(),
+  market: null as MarketDTO | null,
+  /** Disaster under way or on its way, and the tick its position was given for. */
+  wrath: null as WrathDTO | null,
+  wrathAt: 0,
+  /** Tab of the economy panel. */
+  ecoTab: 'life' as 'life' | 'market' | 'ground' | 'deals',
   saga: { era: 'dawn', since: 0, log: [], dim: 0, lost: [], firsts: {}, salvos: [] } as SagaDTO,
   rail: u8(),
   net: u8(),
@@ -380,6 +389,12 @@ function mark(b: BuildingDTO, v: number) {
   const n = b.n;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) S.at[(b.y + y) * 160 + b.x + x] = v;
 }
+/** World market and disasters come with every message about cities. */
+function setSky(m: { market: MarketDTO; wrath: WrathDTO | null }) {
+  S.market = m.market;
+  S.wrath = m.wrath;
+  S.wrathAt = S.tick;
+}
 function receive(m: ServerMsg) {
   switch (m.t) {
     case 'welcome':
@@ -418,6 +433,7 @@ function receive(m: ServerMsg) {
       S.news = m.news;
       S.contracts = m.contracts;
       S.weather = m.weather;
+      setSky(m);
       if (m.report) S.report = m.report;
       S.viewCity =
         m.me.city >= 0
@@ -488,6 +504,7 @@ function receive(m: ServerMsg) {
       S.me = m.me;
       S.weather = m.weather;
       S.saga = m.saga;
+      setSky(m);
       break;
     case 'news':
       {

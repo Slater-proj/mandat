@@ -7,15 +7,15 @@ import {
   DEAL_KINDS,
   DEALS,
   type DealKind,
-  RESOURCE_KEYS,
-  RESOURCES,
   type Society,
   TICKS_PER_DAY,
 } from '@mandat/shared';
+import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { cmd, myCity, S, setPanel } from '../state.ts';
+import { cmd, myCity, notify, S, setPanel } from '../state.ts';
 import type { View } from '../view/view.ts';
 import { Bar, eur, nf, plural, Sec, Sheet } from './bits.tsx';
+import { Deals, Ground, Market } from './trade.tsx';
 
 const today = () => Math.floor(S.tick / TICKS_PER_DAY),
   close = () => setPanel(S.panel),
@@ -127,13 +127,50 @@ const LIVES: [keyof Society, string][] = [
   ['inmates', 'Détenus'],
   ['wild', 'Ermites et chasseurs'],
 ];
-export function Economy({ c }: { c: CityDTO }) {
+const TABS = [
+  ['life', 'Vie locale'],
+  ['market', 'Marché'],
+  ['ground', 'Gisements'],
+  ['deals', 'Contrats'],
+] as const;
+export function Economy({ c, view }: { c: CityDTO; view: View }) {
+  const tabs = (
+    <div class="chips tabs">
+      {TABS.map(([k, l]) => (
+        <button
+          type="button"
+          key={k}
+          class={S.ecoTab === k ? 'on' : ''}
+          aria-pressed={S.ecoTab === k}
+          onClick={() => {
+            S.ecoTab = k;
+            notify();
+          }}
+        >
+          {l}
+        </button>
+      ))}
+    </div>
+  );
+  switch (S.ecoTab) {
+    case 'market':
+      return <Market c={c} tabs={tabs} />;
+    case 'ground':
+      return <Ground c={c} view={view} tabs={tabs} />;
+    case 'deals':
+      return <Deals c={c} tabs={tabs} />;
+    default:
+      return <Local c={c} tabs={tabs} />;
+  }
+}
+function Local({ c, tabs }: { c: CityDTO; tabs: ComponentChildren }) {
   const n = Math.max(
     1,
     c.classes.reduce((a, b) => a + b, 0),
   );
   return (
-    <Sheet title="Économie" sub={`Ce qui se produit, se vend et se partage à ${c.name}`} onClose={close}>
+    <Sheet title="Économie" sub={`Ce qui se gagne et se partage à ${c.name}`} onClose={close}>
+      {tabs}
       <Sec t="Immobilier">
         <div class="kpis">
           <div>
@@ -179,35 +216,6 @@ export function Economy({ c }: { c: CityDTO }) {
         </ul>
         <Bar label="Inégalités" v={c.gini * 100} bad note={`${Math.round(c.gini * 100)} sur 100`} />
         <p class="muted">Au-delà de 48, la colère et la délinquance montent.</p>
-      </Sec>
-      <Sec t="Ressources">
-        <table class="res">
-          <thead>
-            <tr>
-              <th>Matière</th>
-              <th>En stock</th>
-              <th>Hier</th>
-              <th>Prix</th>
-            </tr>
-          </thead>
-          <tbody>
-            {RESOURCE_KEYS.map((k) => {
-              const d = c.made[k] - c.used[k];
-              return (
-                <tr key={k} title={RESOURCES[k].desc}>
-                  <td>{RESOURCES[k].name}</td>
-                  <td class={c.stock[k] < 20 ? 'bad' : ''}>{nf(c.stock[k])}</td>
-                  <td class={d < 0 ? 'bad' : 'good'}>
-                    {d > 0 ? '+' : ''}
-                    {nf(d)}
-                  </td>
-                  <td>{one(RESOURCES[k].price * c.prices[k])} €</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        <p class="muted">Place disponible : {nf(c.storage)} par matière. Ce qui manque est importé, plus cher.</p>
       </Sec>
       <Sec t="Déchets">
         <Bar

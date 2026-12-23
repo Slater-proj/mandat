@@ -24,6 +24,7 @@ import {
   type Raze,
   ROUTES,
   type RouteKind,
+  SURVEY,
   TICKS_PER_DAY,
   WEATHERS,
 } from '@mandat/shared';
@@ -47,6 +48,7 @@ import {
   useS,
 } from '../state.ts';
 import type { View } from '../view/view.ts';
+import { Sky, Ultimatum } from './alert.tsx';
 import { dayNow, eur, nf, plural, short } from './bits.tsx';
 import { DebateStage } from './civic.tsx';
 import { Command } from './command.tsx';
@@ -76,6 +78,13 @@ const BICO: Record<string, Ico> = {
   culture: I.Drama,
   temple: I.Flower2,
   mine: I.Pickaxe,
+  well: I.Fuel,
+  rig: I.Drill,
+  steelworks: I.Anvil,
+  refinery: I.FlaskConical,
+  chipworks: I.Cpu,
+  carworks: I.Car,
+  exchange: I.ChartCandlestick,
   port: I.Anchor,
   airport: I.Plane,
   fusion: I.Atom,
@@ -178,6 +187,13 @@ const MIRACLES: Cat = {
     desc: `${POWERS[k].desc}. Touchez la carte pour agir.`,
   })),
 };
+const PROSPECT: Cat['tools'][number] = {
+  t: { k: 'survey' },
+  name: 'Prospecter',
+  icon: I.Radar,
+  cost: `${SURVEY.cost} €`,
+  desc: `Des géologues cherchent charbon, métaux, pétrole et gaz dans un rayon de ${SURVEY.reach} cases, même hors de chez vous.`,
+};
 const CATS: Cat[] = [
   {
     id: 'routes',
@@ -279,7 +295,7 @@ const CATS: Cat[] = [
     id,
     name,
     icon,
-    tools: (id === 'energy' ? NET_TOOLS : []).concat(
+    tools: (id === 'energy' ? NET_TOOLS : id === 'economy' ? [PROSPECT] : []).concat(
       (Object.keys(BUILDINGS) as BType[])
         .filter((b) => BUILDINGS[b].cat === id && b !== 'hall')
         .map((b) => ({
@@ -926,6 +942,8 @@ export function App({ view }: { view: View }) {
       <Command view={view} />
       <Panels view={view} />
       <Info view={view} />
+      <Sky />
+      <Ultimatum />
       <Crisis />
       <SceneDialog />
       <DebateStage />

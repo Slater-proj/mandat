@@ -25,7 +25,9 @@ import {
   ROUTE_HUES,
   RULE_REST,
   SUBMARINE,
+  SURVEY,
   type TripDTO,
+  VEINS,
   WATER,
 } from '@mandat/shared';
 import * as T from 'three';
@@ -913,7 +915,8 @@ export class View {
   yBase(x: number, y: number, n: number) {
     let m = 0;
     for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) m = Math.max(m, this.corner[(y + b) * M1 + x + a]);
-    return m + 0.01;
+    // Platforms stand on the sea, not on its bottom.
+    return Math.max(m, SEA) + 0.01;
   }
 
   private paintGround() {
@@ -1132,7 +1135,7 @@ export class View {
         else if (!b.on && b.st !== 1 && b.type !== 'hall') this.c.setRGB(0.62, 0.62, 0.66);
         g!.mesh.setColorAt(i, this.c);
         if (b.type === 'wind' && !b.st && nb < 400) this.windmills[nb++] = [x, y + 2, z, rot];
-        if (b.on && (b.type === 'coal' || b.type === 'gasplant') && this.smokers.length < 200) {
+        if (b.on && FLUES[b.type] && this.smokers.length < 200) {
           for (const o of b.n > 2 ? FLUES[b.type] : [[0.45, 1.35, -0.42] as const])
             this.smokers.push(new T.Vector3(...o).applyAxisAngle(this.up, rot).add(this.v.set(x, y, z)));
         }
@@ -1494,7 +1497,9 @@ export class View {
       terr = S.layerId === 'territory',
       towns = t?.k === 'quarterPaint' || S.tint === 'quarters';
     d.fill(0);
-    const fit = this.advice(t);
+    const fit = this.advice(t),
+      mined =
+        S.layerId === 'veins' || t?.k === 'survey' || (t?.k === 'build' && ['mine', 'well', 'rig'].includes(t.type));
     const set = (i: number, r: number, g: number, b: number, a: number) => {
         d[i * 4] = r;
         d[i * 4 + 1] = g;
@@ -1529,6 +1534,7 @@ export class View {
         }
         continue;
       }
+      if (S.layerId === 'veins') set(i, 20, 30, 50, S.h[i] < WATER ? 70 : 105);
       if (terr && S.owner[i]) {
         const c = TC[(S.owner[i] - 1) % 4];
         set(i, c[0], c[1], c[2], 105);
@@ -1562,6 +1568,22 @@ export class View {
     if (t) for (const i of myCity()?.mine?.mines ?? []) set(i, 226, 60, 50, 230);
     const at = this.pinned >= 0 ? this.pinned : this.hover;
     let tip: Tip | null = null;
+    if (mined) {
+      for (const v of myCity()?.mine?.industry.veins ?? []) {
+        const h = parseInt(VEINS[v.k].hue.slice(1), 16);
+        for (let y = Math.floor(v.y - v.r); y <= v.y + v.r; y++)
+          for (let x = Math.floor(v.x - v.r); x <= v.x + v.r; x++) {
+            const D = Math.hypot(x - v.x, y - v.y);
+            if (D > v.r || !inMap(x, y)) continue;
+            // White edge: a dark vein on dark ground would not show.
+            if (D > v.r - 1) set(idx(x, y), 255, 255, 255, 210);
+            else set(idx(x, y), h >> 16, (h >> 8) & 255, h & 255, v.part > 0 ? 225 : 90);
+            if (idx(x, y) === at)
+              tip = { at, n: 1, text: `${VEINS[v.k].name}, ${v.part} % restant`, bad: false, ask: false };
+          }
+      }
+    }
+    const found = tip;
     if (t?.k === 'build' && at >= 0) {
       const type = t.type as BType,
         spot = this.pinned >= 0 ? at : anchor(type, at),
@@ -1597,7 +1619,16 @@ export class View {
       };
     } else {
       this.haunt('', 0, null);
-      if (t && t.k !== 'route' && at >= 0) {
+      if (t?.k === 'survey' && at >= 0) {
+        const R = SURVEY.reach;
+        for (let y = -R; y <= R; y++)
+          for (let x = -R; x <= R; x++) {
+            const D = Math.hypot(x, y),
+              [a, b] = [cx(at) + x, cy(at) + y];
+            if (D <= R && inMap(a, b)) set(idx(a, b), 255, 201, 51, D > R - 1 ? 230 : 60);
+          }
+        tip = found ?? { at, n: 1, text: `Prospecter ici, ${SURVEY.cost} €`, bad: false, ask: false };
+      } else if (t && t.k !== 'route' && at >= 0) {
         const from = this.drag ? idx(this.drag.x, this.drag.y) : at,
           list = this.cells(t, from, at);
         let price = 0,
@@ -1724,6 +1755,7 @@ export class View {
     switch (t.k) {
       case 'power':
       case 'rally':
+      case 'survey':
       case 'bulldoze':
         return false;
       case 'annex':
@@ -1755,7 +1787,8 @@ export class View {
       x1 = cx(b),
       y1 = cy(b),
       r: number[] = [];
-    if (t.k === 'route' || t.k === 'rally' || t.k === 'strike' || t.k === 'nuke' || t.k === 'power') return [b];
+    if (t.k === 'route' || t.k === 'rally' || t.k === 'strike' || t.k === 'nuke' || t.k === 'power' || t.k === 'survey')
+      return [b];
     if (t.k === 'brush') {
       const n = S.edit.size;
       for (let y = -n; y <= n; y++)
@@ -1797,7 +1830,7 @@ export class View {
         ? { ...t, on: !S.edit.remove, ...r }
         : t.k === 'road' && S.edit.swap
           ? { ...t, swap: true, ...r }
-          : t.k === 'rally' || t.k === 'strike' || t.k === 'nuke'
+          : t.k === 'rally' || t.k === 'strike' || t.k === 'nuke' || t.k === 'survey'
             ? { k: t.k, x: r.x1, y: r.y1 }
             : t.k === 'build'
               ? {
@@ -2463,6 +2496,7 @@ export class View {
         this.moods = m;
       }
       this.life.update(sec, uni.night.value);
+      this.life.gale.update(sec, t);
       if (this.frames % 900 === 0) {
         let any = false;
         for (let i = 0; i < N; i++)

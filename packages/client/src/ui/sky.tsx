@@ -121,7 +121,10 @@ export function Environment({ c, tabs }: { c: CityDTO; tabs: ComponentChildren }
             <Bar key={k} label={AIR_NAMES[k]} v={c.air[k]} note={`${c.air[k]} % des émissions`} bad />
           ))}
       </Sec>
-      <Sec t="Eau et bruit">
+      <Sec t="Sol, eau et bruit">
+        <Bar label="Biodiversité" v={c.bio} />
+        <Bar label="Sol bétonné" v={c.sealed} bad />
+        <p class="muted">Sous le béton rien ne repousse : les bêtes partent, l’eau ruisselle et la ville chauffe.</p>
         <Bar label="Propreté de la rivière" v={c.river} />
         <p class="muted">
           Les eaux usées partent à la rivière sans station d’épuration : moins de poisson, plus de malades, et pas de

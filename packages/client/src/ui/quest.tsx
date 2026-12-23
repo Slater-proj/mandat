@@ -2,6 +2,8 @@
 import {
   type Aim,
   BUILDINGS,
+  CAMPAIGN_KEYS,
+  CAMPAIGNS,
   CHAPTERS,
   ENDINGS,
   type EndingId,
@@ -9,6 +11,8 @@ import {
   type Feat,
   featOf,
   HOLD,
+  HORIZONS,
+  isCampaign,
   linesFor,
   MEDALS,
   type QuestDTO,
@@ -31,10 +35,25 @@ export const QUEST_ICON: Record<ScenarioId, typeof I.X> = {
   rush: I.Rocket,
   storms: I.CloudLightning,
   comeback: I.Undo2,
+  blackgold: I.Gem,
+  empire: I.Crown,
+  worldcity: I.Building2,
+  wildsky: I.Tornado,
+  horizon: I.Infinity,
 };
 /** The number of a fictional character, so that they have a face too. */
 const HEIR_FACE = 90417;
-const aimsOf = (q: QuestDTO): Aim[] => (q.id === 'story' ? CHAPTERS[q.step].aims : SCENARIOS[q.id].aims);
+const aimsOf = (q: QuestDTO): Aim[] => q.list;
+/** Title of the chapter, act or horizon under way. */
+const titleOf = (q: QuestDTO) =>
+  q.id === 'story'
+    ? CHAPTERS[q.step].title
+    : isCampaign(q.id)
+      ? CAMPAIGNS[q.id][q.step].title
+      : q.id === 'horizon'
+        ? `Horizon ${q.step + 1}`
+        : SCENARIOS[q.id].name;
+const inActs = (k: ScenarioId) => isCampaign(k) || k === 'horizon';
 const ENDS: EndingId[] = ['justice', 'doubt', 'ashes', 'silence'];
 const fmt = (a: Aim, v: number) => `${nf(v)}${a.unit ? ` ${a.unit}` : ''}`;
 
@@ -63,9 +82,13 @@ const clock = (q: QuestDTO) =>
       ? q.aims.every((a) => a.ok)
         ? 'La suite arrive bientôt'
         : `Chapitre ${q.step + 1} sur ${CHAPTERS.length}`
-      : q.held > 0
-        ? `Tenez encore ${plural(Math.max(1, HOLD - q.held), 'jour')}`
-        : `${plural(q.left, 'jour')} ${q.left > 1 ? 'restants' : 'restant'}`;
+      : inActs(q.id)
+        ? isCampaign(q.id)
+          ? `Acte ${q.step + 1} sur ${CAMPAIGNS[q.id].length}`
+          : 'Sans fin'
+        : q.held > 0
+          ? `Tenez encore ${plural(Math.max(1, HOLD - q.held), 'jour')}`
+          : `${plural(q.left, 'jour')} ${q.left > 1 ? 'restants' : 'restant'}`;
 
 /** Small reminder on the map. Folds into its title. */
 export function Tracker() {
@@ -77,7 +100,7 @@ export function Tracker() {
     <aside class={`steps quest ${open ? '' : 'shut'}`} aria-label="Objectifs en cours">
       <button type="button" class="q-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span>
-          <b>{q.id === 'story' ? CHAPTERS[q.step].title : SCENARIOS[q.id].name}</b>
+          <b>{titleOf(q)}</b>
           <small>
             {clock(q)}, {n} sur {q.aims.length}
           </small>
@@ -115,16 +138,19 @@ export function SceneDialog() {
         {q.id === 'story' ? 'Affaire Vauclair' : SCENARIOS[q.id].name}
       </button>
     );
-  const won = q.ending === 'won';
+  const won = q.ending === 'won',
+    acts = inActs(q.id);
   if (won || q.ending === 'lost')
     return (
       <div class="veil">
-        <div class="modal scene" role="dialog" aria-label="Fin du défi">
+        <div class="modal scene" role="dialog" aria-label={acts ? 'Fin de la campagne' : 'Fin du défi'}>
           {won ? <Medal n={q.medal} big /> : <I.CloudRain class="lost-i" size={64} aria-hidden="true" />}
           <h2>{won ? `Médaille : ${MEDALS[q.medal].toLowerCase()}` : 'Défi perdu'}</h2>
           <p>
             {won
-              ? `« ${SCENARIOS[q.id].name} » relevé en ${plural(q.day, 'jour')}. ${q.medal > 1 ? 'Il y a mieux à faire, et vous savez maintenant où.' : 'Difficile de faire mieux.'}`
+              ? acts
+                ? `« ${SCENARIOS[q.id].name} » : la ville a tenu jusqu’à la dernière page. « Horizon » continue sans fin, si le cœur vous en dit.`
+                : `« ${SCENARIOS[q.id].name} » relevé en ${plural(q.day, 'jour')}. ${q.medal > 1 ? 'Il y a mieux à faire, et vous savez maintenant où.' : 'Difficile de faire mieux.'}`
               : `« ${SCENARIOS[q.id].name} » vous échappe cette fois. Votre ville, elle, continue : vous pouvez retenter quand vous voudrez.`}
           </p>
           <footer>
@@ -145,6 +171,33 @@ export function SceneDialog() {
         </div>
       </div>
     );
+  if (acts) {
+    const act = isCampaign(q.id) ? CAMPAIGNS[q.id][q.step] : null,
+      Ic = QUEST_ICON[q.id];
+    return (
+      <div class="veil story">
+        <div class="modal scene" role="dialog" aria-label={titleOf(q)}>
+          <header>
+            <Ic size={44} aria-hidden="true" />
+            <div>
+              <small>{act ? `${SCENARIOS[q.id].name}, ${clock(q).toLowerCase()}` : 'Après la dernière page'}</small>
+              <h2>{titleOf(q)}</h2>
+            </div>
+          </header>
+          <div class="tale">
+            <p>{act ? act.text : HORIZONS[q.step % HORIZONS.length]}</p>
+          </div>
+          <Aims q={q} />
+          {act && <p class="muted">À la clé : {nf(act.gift)} € pour la ville.</p>}
+          <footer>
+            <button type="button" class="btn" onClick={() => cmd({ k: 'scene', choice: 0 })}>
+              Au travail
+            </button>
+          </footer>
+        </div>
+      </div>
+    );
+  }
   const end = q.ending ? ENDINGS[q.ending as EndingId] : null,
     s = CHAPTERS[q.step],
     who = end ? (q.ending === 'silence' ? 'heir' : 'press') : s.who,
@@ -252,7 +305,7 @@ function Card({ k }: { k: ScenarioId }) {
         )}
         {k === 'story' && best && <small>Meilleure fin : {ENDINGS[ENDS[best - 1]].title.toLowerCase()}.</small>}
       </div>
-      {k !== 'story' && !!best && <Medal n={best} />}
+      {k !== 'story' && k !== 'horizon' && !!best && <Medal n={best} />}
       {!now && (
         <button type="button" class="btn" disabled={!!no} title={no} onClick={() => cmd({ k: 'quest', id: k })}>
           {best ? 'Rejouer' : 'Commencer'}
@@ -289,7 +342,7 @@ export function Quests() {
       onClose={() => setPanel('')}
     >
       {q && (
-        <Sec t={q.id === 'story' ? CHAPTERS[q.step].title : SCENARIOS[q.id].name}>
+        <Sec t={titleOf(q)}>
           <p class="muted">{clock(q)}</p>
           <Aims q={q} />
           <div class="row">
@@ -318,14 +371,23 @@ export function Quests() {
           </div>
         </Sec>
       )}
-      <Sec t="Campagne">
+      <Sec t="Campagnes">
         <ul class="quests">
           <Card k="story" />
+          {CAMPAIGN_KEYS.map((k) => (
+            <Card key={k} k={k} />
+          ))}
+        </ul>
+      </Sec>
+      <Sec t="Sans fin">
+        <p class="muted">Des objectifs écrits pour votre ville telle qu’elle est, l’un après l’autre, sans dernier.</p>
+        <ul class="quests">
+          <Card k="horizon" />
         </ul>
       </Sec>
       <Sec t="Défis">
         <ul class="quests">
-          {SCENARIO_KEYS.filter((k) => k !== 'story').map((k) => (
+          {CHALLENGES.map((k) => (
             <Card key={k} k={k} />
           ))}
         </ul>
@@ -342,16 +404,17 @@ export function Quests() {
   );
 }
 
+const CHALLENGES = SCENARIO_KEYS.filter((k) => k !== 'story' && !inActs(k));
 /** Choice of a game on the front page. */
 export function GamePick({ v, set }: { v: ScenarioId | ''; set: (k: ScenarioId | '') => void }) {
-  const kind = !v ? 'free' : v === 'story' ? 'story' : 'challenge';
+  const kind = !v ? 'free' : v === 'story' || inActs(v) ? 'story' : 'challenge';
   return (
     <div class="game">
       <div class="chips three">
         {(
           [
-            ['story', 'Histoire', 'story'],
-            ['free', 'Partie libre', ''],
+            ['story', 'Campagne', 'story'],
+            ['free', 'Bac à sable', ''],
             ['challenge', 'Défi', 'debt'],
           ] as const
         ).map(([k, l, to]) => (
@@ -366,16 +429,29 @@ export function GamePick({ v, set }: { v: ScenarioId | ''; set: (k: ScenarioId |
           </button>
         ))}
       </div>
-      {kind === 'challenge' && (
-        <select aria-label="Défi" value={v} onChange={(e) => set(e.currentTarget.value as ScenarioId)}>
-          {SCENARIO_KEYS.filter((k) => k !== 'story' && !SCENARIOS[k].citizen).map((k) => (
+      {kind === 'story' && (
+        <select aria-label="Campagne" value={v} onChange={(e) => set(e.currentTarget.value as ScenarioId)}>
+          {(['story', ...CAMPAIGN_KEYS, 'horizon'] as const).map((k) => (
             <option key={k} value={k}>
               {SCENARIOS[k].name}
             </option>
           ))}
         </select>
       )}
-      <p>{v ? SCENARIOS[v].desc : 'Votre ville, votre rythme. Les ambitions et les défis restent à portée de main.'}</p>
+      {kind === 'challenge' && (
+        <select aria-label="Défi" value={v} onChange={(e) => set(e.currentTarget.value as ScenarioId)}>
+          {CHALLENGES.filter((k) => !SCENARIOS[k].citizen).map((k) => (
+            <option key={k} value={k}>
+              {SCENARIOS[k].name}
+            </option>
+          ))}
+        </select>
+      )}
+      <p>
+        {v
+          ? SCENARIOS[v].desc
+          : 'Votre ville, votre rythme. Aucun objectif imposé. Campagnes et défis restent à portée de main.'}
+      </p>
     </div>
   );
 }

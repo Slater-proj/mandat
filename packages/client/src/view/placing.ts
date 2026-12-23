@@ -10,13 +10,15 @@ import {
   cy,
   idx,
   inMap,
+  isFluid,
   MAP,
   NETS,
+  OFFSHORE,
   REMOTE,
   slopeMax,
   WATER,
 } from '@mandat/shared';
-import { isGod, S } from '../state.ts';
+import { isGod, myCity, S } from '../state.ts';
 
 const N = MAP * MAP;
 export interface Verdict {
@@ -41,6 +43,17 @@ function* rim(x: number, y: number, n: number) {
       if (inMap(a, b)) yield idx(a, b);
 }
 const busy = (i: number) => S.at[i] || S.road[i] || S.rail[i] || S.wall[i];
+/** The known deposit this building would work on. */
+function vein(t: BType, x: number, y: number) {
+  if (t !== 'mine' && t !== 'well' && t !== 'rig') return undefined;
+  const m = (BUILDINGS[t].size - 1) / 2;
+  return myCity()?.mine?.industry.veins.find(
+    (v) =>
+      v.part > 0 &&
+      (t === 'mine' ? !v.sea && !isFluid(v.k) : isFluid(v.k) && v.sea === (t === 'rig')) &&
+      Math.hypot(v.x - x - m, v.y - y - m) <= v.r,
+  );
+}
 /** Can this building stand here, and if not, why? */
 export function verdict(t: BType, x: number, y: number): Verdict {
   const d = BUILDINGS[t],
@@ -55,9 +68,19 @@ export function verdict(t: BType, x: number, y: number): Verdict {
     for (const i of l) if (f(i)) bad.add(i);
     return bad.size > 0;
   };
-  if (mark((i) => S.owner[i] !== me && !(god && !S.owner[i]))) return say('Hors de votre territoire');
-  if (mark((i) => S.h[i] < WATER)) return say('Impossible sur l’eau');
+  const afloat = t === 'rig';
+  if (mark((i) => S.owner[i] !== me && !((god || afloat) && !S.owner[i]))) return say('Hors de votre territoire');
+  if (afloat && mark((i) => S.h[i] >= WATER)) return say('Se pose entièrement sur l’eau');
+  if (!afloat && mark((i) => S.h[i] < WATER)) return say('Impossible sur l’eau');
   if (mark(busy)) return say('Emplacement occupé');
+  const v = vein(t, x, y);
+  if ((t === 'well' || afloat) && !v && !god) return say('Aucun gisement de pétrole ou de gaz connu ici');
+  if (afloat) {
+    const port = [...S.buildings.values()].some(
+      (b) => b.type === 'port' && b.city === me - 1 && Math.hypot(b.x - x, b.y - y) <= OFFSHORE,
+    );
+    return say(port || god ? '' : `Il faut un port à moins de ${OFFSHORE} cases`);
+  }
   let lo = 99,
     hi = 0;
   for (const i of l) {
@@ -65,7 +88,8 @@ export function verdict(t: BType, x: number, y: number): Verdict {
     hi = Math.max(hi, S.h[i]);
   }
   if (hi - lo > slopeMax(n)) return say('Terrain trop pentu : aplanissez-le');
-  if (d.minH && hi < d.minH) return say('Il faut une colline à creuser');
+  if (d.minH && hi < d.minH && !v)
+    return say(t === 'mine' ? 'Il faut un gisement connu, ou une colline à creuser' : 'Il faut une colline à creuser');
   let road = false,
     line = false,
     shore = false;
@@ -95,6 +119,7 @@ export function spots(t: BType): Uint8Array {
     god = isGod();
   for (let i = 0; i < N; i++)
     if ((S.owner[i] === me || (god && !S.owner[i])) && !busy(i) && S.h[i] >= WATER) out[i] = 1;
+    else if (t === 'rig' && !S.owner[i] && !busy(i) && S.h[i] < WATER) out[i] = 1;
   const good: number[] = [];
   for (let i = 0; i < N; i++) {
     if (!out[i] || (n > 1 && !out[i + n - 1]) || i % MAP > MAP - n || i >= N - (n - 1) * MAP) continue;
