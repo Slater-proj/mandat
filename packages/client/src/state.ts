@@ -1,6 +1,6 @@
 /** State received from the server plus UI state. The client never invents a game rule: it displays and asks. */
 
-import type { CounselDTO, RouteDTO, RouteKind, SagaDTO, TwinDTO } from '@mandat/shared';
+import type { CounselDTO, GameDTO, RouteDTO, RouteKind, SagaDTO, SkyDTO, TwinDTO } from '@mandat/shared';
 import {
   type AgentDTO,
   type Brush,
@@ -24,6 +24,7 @@ import {
   featOf,
   type HouseCmd,
   type LineDTO,
+  MAP,
   type MarketDTO,
   type MeDTO,
   type Net,
@@ -110,6 +111,14 @@ export const S = {
   me: null as MeDTO | null,
   tick: 0,
   ms: 0,
+  /** Name of the game that runs, and list of all of them once asked for. */
+  game: '',
+  games: null as GameDTO[] | null,
+  /** Main menu open. */
+  menu: false,
+  /** Hour of the sun, season, and hours per real second, as of `skyAt`. */
+  sky: [12, 1, 0] as SkyDTO,
+  skyAt: 0,
   speed: 1,
   h: u8(),
   tree: u8(),
@@ -327,6 +336,15 @@ export function logout() {
   ws?.close();
   location.reload();
 }
+/** Pass left by the server when it changed the game: signs in again without asking anything. */
+let pass = '';
+export function comeBack() {
+  pass = sessionStorage.getItem('mandat.pass') ?? '';
+  sessionStorage.removeItem('mandat.pass');
+  if (!pass) return;
+  S.status = 'login';
+  open();
+}
 function open() {
   if (ws && ws.readyState <= 1) {
     if (ws.readyState === 1 && cred) send({ t: 'hello', ...cred });
@@ -336,11 +354,17 @@ function open() {
   ws.onopen = () => {
     retry = 0;
     if (cred) send({ t: 'hello', ...cred });
+    else if (pass) {
+      send({ t: 'resume', pass });
+      pass = '';
+    }
   };
   ws.onmessage = (e) => receive(JSON.parse(e.data));
   ws.onclose = (e) => {
     const was = S.status;
     if (e.code >= 4000) {
+      // The next world may not have the size this page was built for.
+      if (e.code === 4001 && was === 'live') return location.reload();
       cred = null;
       S.error = e.reason;
     }
@@ -370,6 +394,11 @@ export const now = () => {
   const t = clock + (S.ms ? Math.min(1.6, (performance.now() - clockAt) / S.ms) : 0);
   return t;
 };
+/** What the sky shows: hour of the sun, and season. */
+export const sky = () => ({
+  hour: (S.sky[0] + (S.sky[2] * Math.min(120_000, performance.now() - S.skyAt)) / 1000) % 24,
+  season: S.sky[1],
+});
 const bin = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 function setUnits(l: UnitDTO[]) {
   const t = performance.now(),
@@ -396,7 +425,7 @@ function setUnits(l: UnitDTO[]) {
 }
 function mark(b: BuildingDTO, v: number) {
   const n = b.n;
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) S.at[(b.y + y) * 160 + b.x + x] = v;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) S.at[(b.y + y) * MAP + b.x + x] = v;
 }
 /** World market and disasters come with every message about cities. */
 function setSky(m: { market: MarketDTO; wrath: WrathDTO | null }) {
@@ -406,12 +435,29 @@ function setSky(m: { market: MarketDTO; wrath: WrathDTO | null }) {
 }
 function receive(m: ServerMsg) {
   switch (m.t) {
+    case 'move':
+      // Another game, perhaps on a map of another size: everything starts again from an empty page.
+      sessionStorage.setItem('mandat.pass', m.pass);
+      cred = null;
+      location.reload();
+      return;
+    case 'games':
+      S.games = m.l;
+      break;
     case 'welcome':
+      if (m.side !== MAP) {
+        S.error = 'La carte a changé, reconnectez-vous';
+        location.reload();
+        return;
+      }
+      S.game = m.game;
       S.status = 'live';
       S.me = m.me;
       S.tick = clock = m.tick;
       clockAt = performance.now();
       S.ms = m.msPerTick;
+      S.sky = m.sky;
+      S.skyAt = performance.now();
       S.speed = m.speed;
       S.h = bin(m.map.h);
       S.tree = bin(m.map.tree);
@@ -458,6 +504,8 @@ function receive(m: ServerMsg) {
       S.tick = clock = m.tick;
       clockAt = performance.now();
       S.ms = m.ms;
+      S.sky = m.sky;
+      S.skyAt = performance.now();
       S.speed = m.speed;
       for (const t of m.trips) S.trips.set(t.i, t);
       if (m.tick % 24 === 0) for (const [k, t] of S.trips) if (t.s + t.d < m.tick - 1) S.trips.delete(k);

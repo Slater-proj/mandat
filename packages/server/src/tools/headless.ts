@@ -4,16 +4,22 @@
  */
 import { DAYS_PER_YEAR, TICKS_PER_DAY } from '@mandat/shared';
 import { createWorld, step } from '../sim/engine.ts';
+import { runSky } from '../sim/nature.ts';
 
 const arg = (n: string, d: number) => {
   const i = process.argv.indexOf(`--${n}`);
   return i < 0 ? d : Number(process.argv[i + 1]);
 };
-const w = createWorld(arg('seed', 42)),
+const w = createWorld(arg('seed', 42), arg('side', 160)),
   years = arg('years', 10),
+  sky = arg('sky', 0),
   t0 = performance.now();
 for (let y = 1; y <= years; y++) {
-  for (let t = 0; t < DAYS_PER_YEAR * TICKS_PER_DAY; t++) step(w, { present: () => false });
+  for (let t = 0; t < DAYS_PER_YEAR * TICKS_PER_DAY; t++) {
+    // --sky 1440: minutes between two sunrises, as on a server where a day of the town takes a minute and a half.
+    if (sky) runSky(w, 1.5 / sky);
+    step(w, { present: () => false });
+  }
   if (y % arg('every', 1) === 0)
     console.log(
       `An ${y} — ${w.agents.size} habitants, ${w.buildings.size} bâtiments, ${((performance.now() - t0) / 1000).toFixed(1)} s`,

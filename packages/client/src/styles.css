@@ -154,6 +154,10 @@ b {
   font-weight: 400;
 }
 .login input,
+.new-game input,
+.new-game select,
+.arrival input,
+.arrival select,
 .search input {
   border: 1.5px solid var(--line);
   border-radius: 8px;
@@ -3901,4 +3905,156 @@ p.twin {
   .radar {
     top: 116px;
   }
+}
+
+/* Main menu */
+.burger {
+  padding: 8px;
+}
+.menu-veil {
+  z-index: 60;
+}
+.modal.menu {
+  width: min(520px, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+}
+.modal.menu > header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.modal.menu > header .icon {
+  margin-left: auto;
+}
+.modal.menu nav {
+  display: grid;
+  gap: 8px;
+}
+.modal.menu nav button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--wash);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.modal.menu nav button:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+.modal.menu nav button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.modal.menu nav button.big {
+  background: var(--email);
+  color: #fff;
+}
+.modal.menu nav button small {
+  margin-left: auto;
+  opacity: 0.7;
+}
+.modal footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+.games {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.games li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--wash);
+}
+.games li.now {
+  outline: 2px solid var(--email);
+}
+.games li > div {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.games .acts {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.games .ask {
+  margin: 6px 0 0;
+}
+.games .icon,
+.menu .icon {
+  border: 0;
+  background: none;
+  color: inherit;
+  padding: 8px;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.new-game,
+.arrival {
+  display: grid;
+  gap: 14px;
+}
+.new-game fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.new-game label,
+.arrival label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+}
+.sizes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 8px 0;
+}
+.sizes button {
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  gap: 3px;
+  min-height: 104px;
+  padding: 8px 4px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--wash);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sizes button.on {
+  border-color: var(--email);
+}
+.sizes i {
+  background: linear-gradient(135deg, #7fb36a 62%, #5aa0c8 62%);
+  border-radius: 4px;
+}
+.modal.arrival {
+  width: min(560px, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
 }

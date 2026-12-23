@@ -2,10 +2,9 @@
  * Weather. The sky evolves like a real one: clouds gather before rain, storms end heat, fog lifts in the morning.
  * A short forecast is drawn in advance, so that citizens, mayors and players can all prepare.
  */
-import { calendar, TICKS_PER_HOUR, type Weather, type WrathId } from '@mandat/shared';
-import { hazardsHourly, storm } from './hazards.ts';
+import { calendar, TICKS_PER_DAY, TICKS_PER_HOUR, type Weather, type WrathId } from '@mandat/shared';
+import { storm } from './hazards.ts';
 import type { World } from './world.ts';
-import { wrathHourly } from './wrath.ts';
 
 /** Relative frequency of each sky, by season: winter, spring, summer, autumn. */
 const CLIMATE: Record<Weather, [number, number, number, number]> = {
@@ -49,6 +48,20 @@ const SPELL: Record<Weather, [number, number]> = {
   coldsnap: [24, 72],
   heatwave: [36, 96],
 };
+/** The same, when an hour is a true hour: a storm is over before the evening. */
+const TRUE_SPELL: Record<Weather, [number, number]> = {
+  clear: [8, 40],
+  cloudy: [4, 18],
+  drizzle: [1, 5],
+  rain: [2, 9],
+  storm: [1, 4],
+  hail: [1, 1],
+  wind: [4, 16],
+  fog: [2, 7],
+  snow: [3, 12],
+  coldsnap: [24, 60],
+  heatwave: [24, 72],
+};
 const HEAT: Partial<Record<Weather, number>> = {
   heatwave: 12,
   clear: 2,
@@ -68,7 +81,7 @@ const AHEAD = 3;
 
 /** Draws the sky that follows `after`, for the season it will really happen in. */
 function draw(w: World, after: Weather, tick: number): Weather {
-  const s = calendar(tick).season,
+  const s = w.free ? Math.floor(w.turn + (tick - w.sun) / (TICKS_PER_DAY * w.opts.season)) % 4 : calendar(tick).season,
     l = (Object.keys(CLIMATE) as Weather[]).map((k) => [k, CLIMATE[k][s] * (NEXT[after]?.[k] ?? 1)] as const);
   let t = w.rng.next() * l.reduce((n, x) => n + x[1], 0);
   for (const [k, p] of l) if ((t -= p) <= 0 && p) return k;
@@ -80,20 +93,22 @@ export function foresee(w: World) {
   while (W.next.length < AHEAD) {
     const last = W.next.at(-1),
       kind = last?.[0] ?? W.kind,
-      from = last ? last[1] + w.rng.int(...SPELL[kind]) * TICKS_PER_HOUR : Math.max(W.until, w.tick);
+      from = last
+        ? last[1] + w.rng.int(...(w.free ? TRUE_SPELL : SPELL)[kind]) * TICKS_PER_HOUR
+        : Math.max(W.until, w.sun);
     W.next.push([draw(w, kind, from), from]);
   }
 }
-/** Imposes a sky (administration, god mode): the forecast starts again from there. */
+/** Imposes a sky (administration, god mode) for a time counted in ticks of the town: the forecast starts from there. */
 export function impose(w: World, kind: Weather, ticks: number) {
-  Object.assign(w.weather, { kind, until: w.tick + ticks, next: [], wind: windOf(w, kind) });
+  Object.assign(w.weather, { kind, until: w.sun + ticks * w.pace, next: [], wind: windOf(w, kind) });
   foresee(w);
   thermometer(w);
 }
 /** Season, hour and sky. A sky ordered out of season brings its own air: no snow at twenty degrees. */
 function thermometer(w: World) {
   const W = w.weather,
-    { season, hour } = w.cal,
+    { season, hour } = w.sky,
     temp = [4, 14, 25, 13][season] + (HEAT[W.kind] ?? 0) + Math.sin(((hour - 9) / 24) * Math.PI * 2) * 5,
     low = W.kind === 'heatwave' ? 29 : -40,
     high = W.kind === 'snow' ? 1 : W.kind === 'coldsnap' ? -4 : 50;
@@ -111,11 +126,44 @@ const windOf = (w: World, k: Weather) =>
       ? w.rng.range(0.05, 0.3)
       : w.rng.range(0.1, 0.7);
 
+/** The sun moves on. Called at every tick of the town, does its work once an hour of the sky. */
+export function skyTick(w: World) {
+  const before = Math.floor(w.sun / TICKS_PER_HOUR);
+  if (w.free) {
+    w.sun += w.pace;
+    w.turn = (w.turn + w.pace / (TICKS_PER_DAY * w.opts.season)) % 4;
+  } else {
+    w.pace = 1;
+    w.sun = w.tick;
+    w.turn = w.cal.season;
+  }
+  const hours = Math.min(48, Math.floor(w.sun / TICKS_PER_HOUR) - before);
+  for (let i = 0; i < hours; i++) weatherHourly(w);
+}
+/**
+ * Lets the sky run on its own, `pace` ticks for each tick of the town. `hour`: time on the clock of the host, for a sun
+ * that rises when theirs does; the sky only ever moves forward to meet it.
+ */
+export function runSky(w: World, pace: number, hour = -1) {
+  if (!w.free) {
+    w.free = true;
+    w.turn = w.cal.season + 0.1;
+    // Spells were drawn for days that last a minute and a half.
+    w.weather.until = Math.min(w.weather.until, w.sun + w.rng.int(1, 4) * TICKS_PER_HOUR);
+    w.weather.next = [];
+  }
+  w.pace = pace;
+  if (hour < 0) return;
+  const late = (((hour * TICKS_PER_HOUR - w.sun) % TICKS_PER_DAY) + TICKS_PER_DAY) % TICKS_PER_DAY;
+  // A few minutes ahead of the clock on the wall is no reason to skip a day.
+  if (late > 1 && late < TICKS_PER_DAY - 6) w.sun += late;
+}
 export function weatherHourly(w: World) {
   const W = w.weather,
     r = w.rng;
   foresee(w);
-  if (w.tick >= W.until) {
+  if (w.sun >= W.until) {
+    W.began = w.tick;
     const [k] = W.next.shift()!;
     W.kind = k;
     foresee(w);
@@ -123,9 +171,19 @@ export function weatherHourly(w: World) {
     W.wind = windOf(w, k);
     if (k === 'storm' && r.chance(0.3 * Math.min(2, w.opts.quakes))) storm(w);
   }
+  // It drops and rises within a spell too: smog does not hang over a town for days.
+  if (w.free) W.wind = Math.max(0.05, Math.min(1, W.wind + r.range(-0.08, 0.08) + (0.4 - W.wind) * 0.05));
   // The wind veers slowly: smoke and fires follow a direction, not a coin toss.
   W.dir = (W.dir + r.range(-0.09, 0.09) + Math.PI * 2) % (Math.PI * 2);
   thermometer(w);
-  hazardsHourly(w);
-  wrathHourly(w);
 }
+/**
+ * Share of an hour of weather that falls in an hour of the town: what the sky pours, dries or freezes. Counted several
+ * times over when the sky runs in true time, since true showers are shorter than the old ones.
+ */
+export const fall = (w: World) => (w.free ? Math.min(1, w.pace * 4) : 1);
+/**
+ * Bodies get used to a sky that lasts. A heatwave of two true days is years for the town: only its first days hurt as
+ * much as they did when both clocks were one.
+ */
+export const harsh = (w: World) => (!w.free || w.tick - (w.weather.began ?? 0) < 5 * TICKS_PER_DAY ? 1 : 0.15);

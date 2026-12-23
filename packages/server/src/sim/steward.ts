@@ -11,6 +11,7 @@ import {
   LOCAL_KEYS,
   LOCAL_LAWS,
   type LocalLaw,
+  MAP,
   MAX_ROUTES,
   RECIPES,
   type Resource,
@@ -203,7 +204,7 @@ export function townPlanner(w: World, c: City, p: Persona) {
     apply(w, c, { k: 'quarterLaw', id: q.id, law: best, on: true });
 }
 const clip = (x0: number, y0: number, x1: number, y1: number): Rect => {
-  const f = (v: number) => clamp(v, 0, 159);
+  const f = (v: number) => clamp(v, 0, MAP - 1);
   return { x0: f(x0), y0: f(y0), x1: f(x1), y1: f(y1) };
 };
 /** A line from home to work: the farthest homes, the town hall, then the largest employers. */

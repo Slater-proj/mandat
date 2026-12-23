@@ -11,7 +11,7 @@ import {
 import * as I from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import { cmd, myCity, S } from '../state.ts';
-import { dayNow, eur, plural } from './bits.tsx';
+import { dayNow, days, eur, plural } from './bits.tsx';
 import { sceneOpen } from './quest.tsx';
 
 export const WRATH_ICON: Record<WrathId, typeof I.X> = {
@@ -24,7 +24,7 @@ export const WRATH_ICON: Record<WrathId, typeof I.X> = {
 const wait = (ticks: number) =>
   ticks < TICKS_PER_DAY * 2
     ? plural(Math.max(1, Math.round(ticks / TICKS_PER_HOUR)), 'heure')
-    : plural(Math.round(ticks / TICKS_PER_DAY), 'jour');
+    : days(Math.round(ticks / TICKS_PER_DAY));
 
 /** Disaster on its way or under way, with the orders a mayor can give. */
 export function Sky() {
@@ -93,7 +93,7 @@ export function Ultimatum() {
   const P = POWERS_FAR[t.power],
     fire = t.stage === 'strikes',
     key = `${t.power}${t.stage}${t.tribute}`,
-    left = plural(Math.max(1, t.until - dayNow()), 'jour'),
+    left = days(Math.max(1, t.until - dayNow())),
     due = Math.round(t.tribute * (fire ? 1.5 : 1));
   if (hide === key)
     return (

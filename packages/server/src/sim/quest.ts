@@ -16,6 +16,7 @@ import {
   featOf,
   HOLD,
   isCampaign,
+  MAP,
   type Mark,
   type Metric,
   type Part,
@@ -392,12 +393,12 @@ function blow(w: World, c: City, nth: number) {
     hit = r.pick([...w.of(c.id, 'res'), ...w.of(c.id, 'com'), ...w.of(c.id, 'ind')].filter((b) => !b.dead));
   if (!hit) return;
   if (nth % 4 === 3)
-    quake(w, clamp(hit.x + r.int(-9, 9), 3, 156), clamp(hit.y + r.int(-9, 9), 3, 156), 0.3 + nth * 0.03);
+    quake(w, clamp(hit.x + r.int(-9, 9), 3, MAP - 4), clamp(hit.y + r.int(-9, 9), 3, MAP - 4), 0.3 + nth * 0.03);
   else {
     w.fx.push({ k: 'bolt', x: hit.x, y: hit.y, r: 1 });
     ignite(w, hit);
     for (let i = 0; i < 3 + nth; i++)
-      igniteTree(w, clamp(hit.y + r.int(-12, 12), 0, 159) * 160 + clamp(hit.x + r.int(-12, 12), 0, 159));
+      igniteTree(w, clamp(hit.y + r.int(-12, 12), 0, MAP - 1) * MAP + clamp(hit.x + r.int(-12, 12), 0, MAP - 1));
     w.say(c.id, 'weather', `La foudre tombe sur ${c.name}`, { x: hit.x, y: hit.y, big: true });
   }
 }
@@ -550,14 +551,23 @@ function earn(w: World, p: Player, id: FeatId) {
   const c = w.cities[p.city];
   if (c) w.say(c.id, 'politics', `${c.name} : ${featOf(id).name.toLowerCase()}, une ambition de ${p.name} se réalise`);
 }
+/** Ambitions of a person, whatever their office. */
+const OWN = new Set<FeatId>(['dream', 'medal']);
 /** `online`: is this player connected? The clock of a challenge stops while they are away. */
 export function questsDaily(w: World, online: (p: Player) => boolean) {
   for (const p of w.players) {
-    if (p.mode === 'watch' || p.mode === 'god') continue;
-    for (const id of FEAT_KEYS) {
-      const f = featOf(id);
-      if (f.aims.length && !p.feats.includes(id) && f.aims.every((a) => met(w, p, a))) earn(w, p, id);
-    }
+    if (p.mode === 'watch' || p.mode === 'god' || p.fresh) continue;
+    const done = (id: FeatId) => featOf(id).aims.length > 0 && featOf(id).aims.every((a) => met(w, p, a));
+    // What a town had before its new mayor is not their work. It counts again once lost and won back.
+    if (p.took !== p.city) {
+      p.took = p.city;
+      p.bequest = p.city < 0 ? [] : FEAT_KEYS.filter((id) => !p.feats.includes(id) && !OWN.has(id) && done(id));
+    } else p.bequest = p.bequest.filter(done);
+    // Nor does the work of the deputy while nobody is at the desk.
+    if (online(p))
+      for (const id of FEAT_KEYS)
+        if (!p.feats.includes(id) && !p.bequest.includes(id) && (p.city >= 0 || OWN.has(id)) && done(id))
+          earn(w, p, id);
     const q = p.quest;
     if (!q || q.ending) continue;
     if (q.id === 'story') storyDaily(w, p, q);

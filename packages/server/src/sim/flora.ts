@@ -7,14 +7,14 @@ import { isWildGround } from './works.ts';
 import type { World } from './world.ts';
 
 /** Cells examined each day: every cell is visited about once every eight days. */
-const SAMPLES = CELLS / 8;
+const samples = () => CELLS / 8;
 const VIGOUR = [0.15, 1.6, 1.1, 0.6];
 
 export function floraDaily(w: World) {
   const r = w.rng,
     k = VIGOUR[w.cal.season] * w.opts.vegetation * (w.weather.kind === 'heatwave' ? 0.4 : 1);
   healGround(w);
-  for (let n = 0; n < SAMPLES; n++) {
+  for (let n = 0; n < samples(); n++) {
     const i = r.int(0, CELLS - 1);
     if (w.tree[i]) {
       if (w.tree[i] < 3) {

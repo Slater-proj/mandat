@@ -13,10 +13,13 @@ export const ALL_NETS = 7;
 /** Crossing a river takes a submarine cable or a pipe laid in the bed. */
 export const SUBMARINE = 5;
 
-/** What the bulldozer goes for. `all` clears one thing per cell, from the top. */
+/** What the bulldozer goes for. */
 export const RAZE = {
-  all: { name: 'Tout', desc: 'Démolit routes, arbres et bâtiments. Les expulsés s’en souviendront.' },
-  road: { name: 'Routes', desc: 'Retire la chaussée. Câbles et tuyaux restent enterrés.' },
+  all: {
+    name: 'Tout',
+    desc: 'Rase tout : bâtiments, routes, rails, câbles, arbres et zones. Les expulsés s’en souviendront.',
+  },
+  road: { name: 'Routes', desc: 'Retire la chaussée, avec les câbles et les tuyaux qui passent dessous.' },
   rail: { name: 'Rails', desc: 'Dépose la voie ferrée, et rien d’autre.' },
   net: { name: 'Réseaux', desc: 'Retire câbles, eau et gaz d’un coup, sans toucher à la chaussée.' },
   tree: { name: 'Arbres', desc: 'Défriche en laissant tout le reste.' },

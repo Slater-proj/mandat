@@ -10,7 +10,6 @@ import {
   CELLS,
   COST,
   type Command,
-  calendar,
   cx,
   cy,
   idx,
@@ -48,6 +47,8 @@ import {
   S,
   select,
   setCommand,
+  setTool,
+  sky as skyNow,
   type Tool,
   toast,
 } from '../state.ts';
@@ -192,6 +193,8 @@ function rainbow() {
 }
 /** Closest the eye can get: half the height of the image, in cells. */
 const CLOSE = 1.2;
+/** Widest view: the whole region, whatever its size. */
+const REACH = Math.max(130, MAP * 0.82);
 /** Most fires drawn at once. */
 const FIRES = 2600;
 const CH = 16,
@@ -572,7 +575,7 @@ const doing = (act: number, id: number, young: boolean, at: string) =>
 export class View {
   r: T.WebGLRenderer;
   scene = new T.Scene();
-  cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 600);
+  cam = new T.OrthographicCamera(-1, 1, 1, -1, -260, 600);
   target = new T.Vector3(MAP / 2, 1, MAP / 2);
   zoom = 26;
   yaw = Math.PI / 4;
@@ -1469,7 +1472,7 @@ export class View {
     if (Math.max(...c) - lo > 0.07) return;
     k.mat = PLAIN;
     k.at(x + 0.5, Math.max(...c) + 0.004, y + 0.5, ((hash(i) * 4) | 0) * (Math.PI / 2), i * 97 + 5);
-    vacant(k, near === 1, this.season === 0);
+    vacant(k, this.season === 0);
   }
   private windmills: [number, number, number, number][] = [];
   private bMat = lit();
@@ -1837,15 +1840,19 @@ export class View {
         set(i, c[0], c[1], c[2], edge ? 215 : 105);
         continue;
       }
-      if (fit?.[i] === 2) {
-        const c = t!.k === 'zone' ? tint(t!) : [96, 214, 130];
-        set(i, c[0], c[1], c[2], t!.k === 'zone' ? 70 : 105);
+      // Zoned land wears its colour, solid while a zone waits for builders, light once it is built on.
+      if (S.zone[i] && (t?.k === 'zone' || (!S.at[i] && (t || S.owner[i] === me)))) {
+        const c = Z[S.zone[i]];
+        set(i, c[0], c[1], c[2], t?.k === 'zone' ? (S.at[i] ? 105 : 190) : t ? 130 : 85);
         continue;
       }
-      if (t && S.zone[i] && !S.at[i]) {
-        const c = Z[S.zone[i]];
-        set(i, c[0], c[1], c[2], 150);
-      } else if (t && !god && S.owner[i] !== me) set(i, 20, 30, 50, S.owner[i] ? 130 : 70);
+      if (fit?.[i] === 2) {
+        // Land that may be zoned is white: a colour here would read as something already decided.
+        if (t!.k === 'zone') set(i, 255, 255, 255, 80);
+        else set(i, 96, 214, 130, 105);
+        continue;
+      }
+      if (t && !god && S.owner[i] !== me) set(i, 20, 30, 50, S.owner[i] ? 130 : 70);
     }
     if (t?.k === 'route') this.drawRoute(set);
     else if (S.tint === 'routes')
@@ -1958,7 +1965,8 @@ export class View {
     if (at >= 0) this.mesh.uPen.value.set(cx(at) + 0.5, cy(at) + 0.5, t ? 1 : 0, t?.k === 'build' ? 18 : 13);
     else this.mesh.uPen.value.z = t && !xray ? 0.6 : 0;
     this.advise(tip);
-    this.over.visible = !!t || !!S.layerId || !!S.tint;
+    this.over.visible =
+      !!t || !!S.layerId || !!S.tint || (me > 0 && S.zone.some((z, i) => z > 0 && !S.at[i] && S.owner[i] === me));
     this.oTex.needsUpdate = true;
   }
   /** The line in progress: streets it takes, stops, and everything within walking distance. */
@@ -2422,7 +2430,7 @@ export class View {
       if (pts.size === 2) {
         const [a, b] = [...pts.values()],
           d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (pinch) this.zoom = Math.min(130, Math.max(CLOSE, this.zoom * (pinch / d)));
+        if (pinch) this.zoom = Math.min(REACH, Math.max(CLOSE, this.zoom * (pinch / d)));
         pinch = d;
         this.pan(dx / 2, dy / 2);
       } else if (this.box) {
@@ -2452,6 +2460,8 @@ export class View {
             else this.pinned = anchor(t.type as BType, this.hover);
           }
         } else if (!panning && t && start >= 0 && this.hover >= 0) this.use(start, this.hover);
+        // Right click puts the tool down, as everywhere else. Dragging with it still moves the map.
+        else if (t && v.button === 2 && moved < 8) setTool(null);
         else if (S.command && !t) {
           if (this.box && moved >= 8) {
             this.takeBox(v.shiftKey);
@@ -2481,7 +2491,7 @@ export class View {
           this.resizeBrush((v.deltaY || v.deltaX) < 0 ? 1 : -1);
           return;
         }
-        this.zoom = Math.min(130, Math.max(CLOSE, this.zoom * Math.exp(v.deltaY * 0.0011)));
+        this.zoom = Math.min(REACH, Math.max(CLOSE, this.zoom * Math.exp(v.deltaY * 0.0011)));
       },
       { passive: false },
     );
@@ -2877,7 +2887,7 @@ export class View {
     const live = S.status === 'live',
       D = this.dirty,
       t = now(),
-      cal = calendar(t),
+      cal = skyNow(),
       sec = ms / 1000;
     uni.time.value = sec % 3600;
     uni.gust.value.set(Math.cos(S.weather.dir), Math.sin(S.weather.dir), Math.min(1, S.weather.wind));
@@ -2991,7 +3001,7 @@ export class View {
     if (k.has('arrowup')) this.pan(0, sp);
     if (k.has('arrowdown')) this.pan(0, -sp);
     if (k.has('+') || k.has('=')) this.zoom = Math.max(CLOSE, this.zoom * 0.98);
-    if (k.has('-')) this.zoom = Math.min(130, this.zoom * 1.02);
+    if (k.has('-')) this.zoom = Math.min(REACH, this.zoom * 1.02);
     this.yaw += (this.yawTo - this.yaw) * 0.14;
     const a = innerWidth / innerHeight,
       z = this.zoom / 2;

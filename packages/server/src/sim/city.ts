@@ -37,6 +37,7 @@ import { owed, serviceDebt } from './finance.ts';
 import { remote } from './grid.ts';
 import { go } from './mind.ts';
 import { departures, note, surge, turnYear, waveMark } from './moves.ts';
+import { harsh } from './nature.ts';
 import { served } from './orbit.ts';
 import { befriend, household, isActive, makeAgent, mark, remember, removeAgent, setHome, setJob } from './people.ts';
 import { knows } from './progress.ts';
@@ -96,7 +97,7 @@ export function utilities(w: World) {
     c.water = [0, 0];
     c.gas = [0, 0];
   }
-  const season = w.cal.season,
+  const season = w.sky.season,
     heat = w.weather.kind === 'heatwave';
   for (const b of w.buildings.values()) {
     b.road = w.access(b);
@@ -315,7 +316,7 @@ export function population(w: World, c: City) {
     )
       n.health = clamp(n.health - r.range(12, 48)); // illness
     // Heatwaves wear out the elderly, unless their home is air-conditioned.
-    if (heat && age > 66) n.health = clamp(n.health - 1.6 * (1 - c.ac));
+    if (heat && age > 66) n.health = clamp(n.health - 1.6 * harsh(w) * (1 - c.ac));
     n.health = clamp(
       n.health +
         0.5 -

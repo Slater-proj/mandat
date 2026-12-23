@@ -54,6 +54,7 @@ import {
   type HistoryDTO,
   idx,
   inMap,
+  type Landscape,
   LEAN,
   type LineDTO,
   type LoanDTO,
@@ -72,6 +73,7 @@ import {
   type RouteDTO,
   RULE_REST,
   type RuinDTO,
+  resize,
   type SalvoDTO,
   type ScenarioId,
   type ServiceKey,
@@ -632,6 +634,11 @@ export interface Player {
   fame: number;
   talents: TalentId[];
   crowd: number;
+  /** City whose seat was taken last, and the ambitions it already fulfilled that day: those are nobody's merit. */
+  took: number;
+  bequest: FeatId[];
+  /** Came with a new game, has not said yet how they want to play. */
+  fresh: boolean;
 }
 export interface Quest {
   id: ScenarioId;
@@ -732,7 +739,15 @@ export class World {
   units = new Map<number, Unit>();
   wars: War[] = [];
   news: NewsDTO[] = [];
-  weather: { kind: Weather; temp: number; wind: number; until: number; dir: number; next: [Weather, number][] } = {
+  weather: {
+    kind: Weather;
+    temp: number;
+    wind: number;
+    until: number;
+    dir: number;
+    next: [Weather, number][];
+    began?: number;
+  } = {
     kind: 'clear',
     temp: 14,
     wind: 0.4,
@@ -741,6 +756,16 @@ export class World {
     next: [],
   };
   opts: Options = defaultOptions();
+  /**
+   * Clock of the sky, in ticks as well: 144 of them from one midnight to the next. A town lives a day in a minute and a
+   * half, the sun does not. `free`: the sky runs on its own; otherwise (tests, training) both clocks are one.
+   */
+  sun = 0;
+  free = false;
+  /** Ticks of the sky for each tick of the town. */
+  pace = 1;
+  /** Season of the sky, 0 to 4, with its fraction. */
+  turn = 0;
   /** Rise of the water in height steps, soaked ground, snow on the hills, dryness of the forest. */
   flood = 0;
   wet = 20;
@@ -845,7 +870,12 @@ export class World {
   private typeCache: Partial<Record<BType, Building[]>>[] = [];
   private typeVersion = 0;
 
-  constructor(seed: number, blank = false) {
+  /** Side of the map, name given to this game and key of its file (see store.ts). */
+  side = MAP;
+  title = '';
+  key = '';
+
+  constructor(seed: number, blank = false, kind?: Landscape) {
     this.seed = seed;
     this.rng = new Rng(seed);
     const mk = () => new Uint8Array(CELLS);
@@ -862,7 +892,7 @@ export class World {
     this.roads = new RoadNet(this);
     this.grid = new Grid(this);
     if (!blank) {
-      const t = generateTerrain(this.rng);
+      const t = generateTerrain(this.rng, kind);
       this.height = t.height;
       this.tree = t.tree;
       this.flora = t.flora;
@@ -878,6 +908,11 @@ export class World {
   }
   get cal() {
     return calendar(this.tick);
+  }
+  /** What one sees by the window: hour of the sun and season of the sky. */
+  get sky() {
+    if (!this.free) return this.cal;
+    return { hour: (this.sun % TICKS_PER_DAY) / TICKS_PER_HOUR, season: Math.floor(this.turn) % 4 };
   }
   id() {
     return this.nextId++;
@@ -1158,7 +1193,8 @@ export const encodeLayer = b64;
 
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 12,
+    v: 13,
+    side: w.side,
     tick: w.tick,
     seed: w.seed,
     rng: w.rng.state,
@@ -1214,9 +1250,15 @@ const FIELDS = [
   'places',
   'threat',
   'wrath',
+  'sun',
+  'title',
+  'key',
+  'free',
+  'turn',
 ] as const;
 export function deserialize(json: string): World {
   const d = JSON.parse(json);
+  resize(d.side ?? 160);
   if (d.v === 1) migrate1(d);
   if (d.v === 2) {
     migrate2(d);
@@ -1242,7 +1284,8 @@ export function deserialize(json: string): World {
   if (d.v === 9) migrate9(d);
   if (d.v === 10) migrate10(d);
   if (d.v === 11) migrate11(d);
-  if (d.v !== 12) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 12) migrate12(d);
+  if (d.v !== 13) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -1295,6 +1338,18 @@ const PLOTS_V7: Partial<Record<BType, number>> = Object.fromEntries([
   ...'hospital courthouse rescue gasplant hydro station wheel arch glasshouse'.split(' ').map((t) => [t, 2]),
   ['intl', 4],
 ]);
+/** v12 (1.1) to v13 (1.2): the sky gets its own clock. */
+function migrate12(d: Save) {
+  d.v = 13;
+  d.side = 160;
+  d.title = '';
+  d.key = '';
+  d.sun = d.tick;
+  // Their towns were theirs before anybody kept count.
+  for (const p of d.players) Object.assign(p, { took: p.city, bequest: [], fresh: false });
+  d.free = false;
+  d.turn = calendar(d.tick).season;
+}
 /** v11 (1.0) to v12 (1.1): soldiers know fear. */
 function migrate11(d: Save) {
   d.v = 12;
@@ -1500,7 +1555,14 @@ export const cityV8 = () => ({
   orbit: { done: [], cur: '', left: 0, pal: -1, flights: 0, fails: 0 } as OrbitDTO,
 });
 const noCraft = () => Object.fromEntries(CRAFT_IDS.map((k) => [k, 0])) as Record<CraftId, number>;
-export const playerV8 = () => ({ fame: 0, talents: [] as TalentId[], crowd: 0 });
+export const playerV8 = () => ({
+  fame: 0,
+  talents: [] as TalentId[],
+  crowd: 0,
+  took: -1,
+  bequest: [] as FeatId[],
+  fresh: false,
+});
 export const buildingV3 = () => ({
   mode: 0,
   fund: 1 as 0 | 1 | 2,

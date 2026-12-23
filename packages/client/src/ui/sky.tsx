@@ -3,7 +3,6 @@ import {
   AIR_KEYS,
   AIR_NAMES,
   type CityDTO,
-  calendar,
   LINE_KINDS,
   type LineDTO,
   type LineKind,
@@ -61,9 +60,8 @@ const WIND = ['l’est', 'le sud-est', 'le sud', 'le sud-ouest', 'l’ouest', 'l
 export function Environment({ c, tabs }: { c: CityDTO; tabs: ComponentChildren }) {
   const W = S.weather,
     Now = SKY[W.kind],
-    when = (tick: number) => {
-      const h = Math.max(0, Math.round((tick - S.tick) / 6));
-      return h < 24 ? `dans ${h} h` : `dans ${plural(Math.round(h / 24), 'jour')}`;
+    when = (h: number) => {
+      return h < 1 ? 'bientôt' : h < 24 ? `dans ${h} h` : `dans ${plural(Math.round(h / 24), 'jour')}`;
     },
     fires = S.wild.heat.length / 2,
     top = [...AIR_KEYS].sort((a, b) => c.air[b] - c.air[a]);
@@ -239,8 +237,7 @@ export function Transport({ c, view }: { c: CityDTO; view: View }) {
         );
       })}
       <p class="muted">
-        Horaires de {calendar(S.tick).monthName}. Les trains d’un même réseau partagent un horaire commun : aucun n’en
-        rattrape un autre.
+        Horaires du jour. Les trains d’un même réseau partagent un horaire commun : aucun n’en rattrape un autre.
       </p>
     </Sheet>
   );

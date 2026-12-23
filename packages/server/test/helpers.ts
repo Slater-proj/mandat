@@ -8,6 +8,8 @@ export const YEAR = DAYS_PER_YEAR;
 export function withPlayer(seed = 42) {
   const w = createWorld(seed),
     c = w.cities[0];
+  // Long terms: most tests want years of peace.
+  w.opts.term = 4;
   const p: Player = {
     id: w.id(),
     name: 'Camille',

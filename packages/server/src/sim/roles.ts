@@ -1,5 +1,5 @@
 /** Other lives than mayor: what each role can do in the city where the player lives. */
-import { ADULT, idx, inMap, RANKS, ROLES, rankOf } from '@mandat/shared';
+import { ADULT, cx, cy, idx, inMap, RANKS, ROLES, rankOf } from '@mandat/shared';
 import { apply, no, ok, type Result } from './commands.ts';
 import { addHerd, comfort } from './fauna.ts';
 import { douse } from './hazards.ts';
@@ -122,9 +122,7 @@ const ACTS: Record<string, Act> = {
     return no('Aucun bois assez calme aux alentours');
   },
   firebreak(w, c, _p, k) {
-    const near = [...w.flames]
-      .filter((i) => Math.hypot((i % 160) - c.x, ((i / 160) | 0) - c.y) < 60)
-      .slice(0, Math.round(14 * k));
+    const near = [...w.flames].filter((i) => Math.hypot(cx(i) - c.x, cy(i) - c.y) < 60).slice(0, Math.round(14 * k));
     if (near.length) {
       for (const i of near) douse(w, i);
       return ok(`${near.length} foyers éteints à la main`);

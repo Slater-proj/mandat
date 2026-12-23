@@ -1,7 +1,10 @@
-import { CELLS, cx, cy, idx, MAP } from '@mandat/shared';
+import { CELLS, cx, cy, idx, MAP, onResize } from '@mandat/shared';
 import type { World } from './world.ts';
 
-const D = [1, -1, MAP, -MAP];
+let D: number[] = [];
+onResize(() => {
+  D = [1, -1, MAP, -MAP];
+});
 /** Cost of crossing a cell: a street, an avenue, a motorway. Drivers go for the fastest way, not the shortest. */
 const STEP = [0, 4, 3, 2];
 /**

@@ -70,7 +70,9 @@ export function consume(w: World, c: City, k: Resource, n: number, billed = true
 }
 // --- Production ---------------------------------------------------------------
 /** Season and weather decide how much an open field gives. */
-const HARVEST = [0.45, 1, 1.25, 1.3];
+const HARVEST = [0.45, 1, 1.25, 1.3],
+  /** A winter of the sky may last years for the town: barns and greenhouses even it out. */
+  harvest = (w: World) => (w.free ? 0.7 + HARVEST[w.sky.season] * 0.3 : HARVEST[w.cal.season]);
 /** Number of grown trees around a sawmill. */
 export function grownTrees(w: World, x: number, y: number, r: number) {
   const l: number[] = [];
@@ -115,7 +117,7 @@ export function productionDaily(w: World, c: City): number {
       case 'farm': {
         const sky =
           { heatwave: 0.6, hail: 0.55, coldsnap: 0.7, rain: 1.1, drizzle: 1.1 }[w.weather.kind as string] ?? 1;
-        give('food', n * 21 * k * HARVEST[w.cal.season] * sky * light(w) * (1 - w.fallout[w.cellOf(b)] / 255));
+        give('food', n * 21 * k * harvest(w) * sky * light(w) * (1 - w.fallout[w.cellOf(b)] / 255));
         break;
       }
       case 'vfarm':

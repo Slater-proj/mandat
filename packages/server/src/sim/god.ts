@@ -79,7 +79,7 @@ export function miracle(w: World, power: Power, x: number, y: number): Result {
     i = idx(x, y),
     sky = SKIES[power];
   if (sky) {
-    impose(w, sky, 100);
+    impose(w, sky, w.free ? 400 : 100);
     return ok('Le ciel obéit');
   }
   switch (power) {

@@ -28,7 +28,7 @@ import * as I from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { cmd, myCity, notify, openAgent, S, setPanel } from '../state.ts';
 import type { View } from '../view/view.ts';
-import { Bar, eur, nf, plural, Sec, Sheet } from './bits.tsx';
+import { Bar, days, eur, nf, plural, Sec, Sheet } from './bits.tsx';
 import { Face } from './face.tsx';
 import { Ages, Era, Space } from './saga.tsx';
 
@@ -154,7 +154,7 @@ function Craft({ k }: { k: CraftId }) {
         <Bar
           label={`Vers le niveau ${l + 1}`}
           v={share(q.xp) * 100}
-          note={q.gain > 0 ? `environ ${plural(Math.ceil(left / q.gain), 'jour')}` : 'personne n’exerce'}
+          note={q.gain > 0 ? `environ ${days(Math.ceil(left / q.gain))}` : 'personne n’exerce'}
         />
       ) : (
         <p>Plus personne n’a rien à leur apprendre.</p>
@@ -230,7 +230,7 @@ function Craft({ k }: { k: CraftId }) {
               type="button"
               class="btn ghost"
               disabled={c.money < x.price || m.lureDay > 0}
-              title={m.lureDay ? `De nouveau possible dans ${plural(m.lureDay, 'jour')}` : ''}
+              title={m.lureDay ? `De nouveau possible dans ${days(m.lureDay)}` : ''}
               onClick={() => cmd({ k: 'craft', do: 'poach', id: k, city: x.city })}
             >
               {eur(x.price)}

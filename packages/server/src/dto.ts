@@ -1,5 +1,5 @@
 /** Translates the internal world into what the client sees. Never expose another city's secrets here. */
-import type { SagaDTO } from '@mandat/shared';
+import type { SagaDTO, WeatherDTO } from '@mandat/shared';
 import {
   type AgentDTO,
   BUILDINGS,
@@ -23,6 +23,7 @@ import {
   type RumourDTO,
   SHIFTS,
   type Stock,
+  TICKS_PER_HOUR,
   temper,
   tradeOf,
   UNITS,
@@ -87,6 +88,14 @@ export const wildDTO = (w: World): WildDTO => ({
   snow: r(w.snowpack),
   ruins: w.ruins.map(({ day: _, ...q }) => ({ ...q, w: r(q.w) })),
   heat: [...w.heat].flatMap(([i, h]) => [i, Math.max(1, Math.ceil(h))]),
+});
+/** The forecast travels as hours from now: only the server knows what time it is in the sky. */
+export const weatherDTO = (w: World): WeatherDTO => ({
+  kind: w.weather.kind,
+  temp: w.weather.temp,
+  wind: Math.round(w.weather.wind * 100) / 100,
+  dir: w.weather.dir,
+  next: w.weather.next.map(([k, at]) => [k, Math.max(0, Math.round((at - w.sun) / TICKS_PER_HOUR))]),
 });
 export const warsDTO = (w: World): WarDTO[] =>
   w.wars.map((k) => ({
@@ -324,7 +333,10 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
 export const meDTO = (w: World, p: Player, canLapse = false): MeDTO => ({
   id: p.id,
   name: p.name,
-  city: p.city,
+  // Who watches holds no office on screen. Their town waits for them, run by the deputy.
+  city: p.mode === 'watch' ? -1 : p.city,
+  seat: p.mode === 'watch' ? p.city : -1,
+  fresh: p.fresh,
   reputation: r(p.reputation),
   terms: p.terms,
   candidate: w.cities.find((c) => c.candidates.some((k) => k.player === p.id))?.id ?? -1,
@@ -343,7 +355,7 @@ export const meDTO = (w: World, p: Player, canLapse = false): MeDTO => ({
   prices: housePrices(w, p),
   host: p.admin,
   canTake: w.opts.takeover > 0 && p.city < 0,
-  quest: questDTO(w, p),
+  quest: p.mode === 'watch' || p.mode === 'god' ? null : questDTO(w, p),
   medals: p.medals,
   feats: p.feats,
   fame: p.fame,

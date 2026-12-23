@@ -8,6 +8,7 @@ import {
   cy,
   fameFor,
   idx,
+  LANDSCAPES,
   NEEDS,
   PATHS,
   type PathId,
@@ -25,7 +26,7 @@ import { cityDTO } from '../src/dto.ts';
 import { apply } from '../src/sim/commands.ts';
 import { careerDaily, craftAct, craftsDaily, learn, lockOf, plansFor, priceHere, unitLock } from '../src/sim/crafts.ts';
 import { createWorld } from '../src/sim/engine.ts';
-import { generateTerrain, LANDSCAPES } from '../src/sim/geography.ts';
+import { generateTerrain } from '../src/sim/geography.ts';
 import { progressDaily } from '../src/sim/progress.ts';
 import { Rng } from '../src/sim/rng.ts';
 import { derelictDaily } from '../src/sim/works.ts';

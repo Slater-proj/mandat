@@ -149,6 +149,16 @@ describe('migration des sauvegardes', () => {
     const again = deserialize(serialize(w));
     expect(serialize(again)).toBe(serialize(w));
   });
+  it('une partie 1.1 reçoit son ciel à part, sans changer d’heure ni de saison', () => {
+    const w = load(12);
+    expect(w).toMatchObject({ side: 160, sun: w.tick, free: false });
+    expect(w.sky.hour).toBe(w.cal.hour);
+    // Whoever ran a town still does.
+    expect([...w.players.values()].some((p) => w.cities[p.city]?.playerId === p.id)).toBe(true);
+    run(w, 2);
+    const again = deserialize(serialize(w));
+    expect(serialize(again)).toBe(serialize(w));
+  });
   it('une partie 1.0 retrouve ses soldats, calmes', () => {
     const w = load(11);
     expect(w.units.size).toBeGreaterThan(4);

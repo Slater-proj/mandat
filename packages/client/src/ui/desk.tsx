@@ -14,7 +14,7 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { cmd, myCity, notify, S, setPanel } from '../state.ts';
 import type { View } from '../view/view.ts';
-import { Bar, eur, nf, plural, Sec, Sheet } from './bits.tsx';
+import { Bar, days, eur, nf, plural, Sec, Sheet } from './bits.tsx';
 import { Deals, Ground, Market } from './trade.tsx';
 
 const today = () => Math.floor(S.tick / TICKS_PER_DAY),
@@ -44,7 +44,7 @@ export function Desk({ c, view }: { c: CityDTO; view: View }) {
           <p>{f.text}</p>
           <p class="tags">
             {f.cost > 0 && <span>Coût : {eur(f.cost)}</span>}
-            <span>Réponse sous {plural(Math.max(1, f.until - today()), 'jour')}</span>
+            <span>Réponse sous {days(Math.max(1, f.until - today()))}</span>
           </p>
           <div class="cards">
             <button type="button" class="card" onClick={() => cmd({ k: 'file', id: f.id, v: 'yes' })}>
@@ -271,9 +271,7 @@ export function Treaties() {
                 : `${name(t.a)} et ${name(t.b)}.`}
             </p>
             <small>
-              {t.wait >= 0
-                ? `${name(t.wait)} doit répondre`
-                : `Encore ${plural(Math.max(0, t.until - today()), 'jour')}`}
+              {t.wait >= 0 ? `${name(t.wait)} doit répondre` : `Encore ${days(Math.max(0, t.until - today()))}`}
             </small>
             {ours && (
               <div class="row">

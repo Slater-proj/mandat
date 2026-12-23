@@ -18,6 +18,12 @@ const server = webServer({
   web: WEB,
   tickets: game.tickets,
   health: () => ({ ok: true, jour: game.world?.day ?? 0, citizens: game.world?.agents.size ?? 0 }),
+  card: () => ({
+    side: game.world?.side ?? 160,
+    name: game.world?.title ?? '',
+    year: game.world?.cal.year ?? 0,
+    pop: game.world?.agents.size ?? 0,
+  }),
   world: () => store.pack(game.world),
   replace: (b) => game.replace(b),
 });

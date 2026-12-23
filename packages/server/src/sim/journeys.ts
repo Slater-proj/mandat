@@ -13,7 +13,7 @@ const FLYERS = ['goose', 'stork'] as const;
 /** Seasons spent here: geese in autumn and winter, storks in spring and summer. */
 const HERE: Record<(typeof FLYERS)[number], number[]> = { goose: [3, 0], stork: [1, 2] };
 /** Row of the map they come from and go back to. */
-const GATE = { goose: 0, stork: MAP - 1 };
+const gate = (k: 'goose' | 'stork') => (k === 'goose' ? 0 : MAP - 1);
 const POOL = { goose: 70, stork: 14, salmon: 90 } as const;
 /** Day of the current season, from 0 to 5. */
 const dayOfSeason = (w: World) => (w.day + DAYS_PER_YEAR / 12) % (DAYS_PER_YEAR / 4);
@@ -38,7 +38,7 @@ function land(w: World, k: (typeof FLYERS)[number], now = false): boolean {
   if (!n) return false;
   const to = goodSpot(w, k, w.rng.int(10, MAP - 11), w.rng.int(10, MAP - 11), 40, 14);
   if (!to) return false;
-  const h = addHerd(w, k, clamp(to[0] + w.rng.int(-20, 20), 2, MAP - 3), GATE[k], l.splice(0, n));
+  const h = addHerd(w, k, clamp(to[0] + w.rng.int(-20, 20), 2, MAP - 3), gate(k), l.splice(0, n));
   [h.tx, h.ty] = to;
   if (now) [h.x, h.y] = to;
   else h.s = 2;
@@ -68,14 +68,14 @@ function birds(w: World, k: (typeof FLYERS)[number]) {
   if (!here)
     for (const h of w.herds) {
       if (h.k !== k) continue;
-      if (Math.abs(h.y - GATE[k]) < 3) {
+      if (Math.abs(h.y - gate(k)) < 3) {
         l.push(...h.m);
         w.eco.now[k].left += h.m.length;
         h.m = [];
-      } else if (h.s !== 2 || h.ty !== GATE[k]) {
+      } else if (h.s !== 2 || h.ty !== gate(k)) {
         h.s = 2;
         h.tx = clamp(h.x + w.rng.int(-15, 15), 2, MAP - 3);
-        h.ty = GATE[k];
+        h.ty = gate(k);
       }
     }
   abroad(w, k, l);
@@ -132,7 +132,7 @@ function mouths(w: World): number[] {
   return out;
 }
 /** Distance to the sea along the water, -1 on land and above a closed dam. Rebuilt when the shores or dams change. */
-let river = { key: '', up: new Int16Array(CELLS), world: null as World | null };
+let river = { key: '', up: new Int16Array(0), world: null as World | null };
 export function upstream(w: World): Int16Array {
   const dams = w.cities.flatMap((c) => w.of(c.id, 'hydro')),
     key = `${w.landVersion}/${dams.map((d) => `${d.id}:${d.mode}`).join()}`;

@@ -20,7 +20,7 @@ import { type ComponentChildren, Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import { cmd, openBuilding, S, setLayer, setPanel, setTool } from '../state.ts';
 import type { View } from '../view/view.ts';
-import { Bar, Chart, dateOf, dayNow, eur, nf, plural, Sec, Sheet } from './bits.tsx';
+import { Bar, Chart, dateOf, dayNow, days, eur, nf, plural, Sec, Sheet } from './bits.tsx';
 
 const close = () => setPanel(S.panel),
   one = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 }),
@@ -114,7 +114,7 @@ export function Market({ c, tabs }: { c: CityDTO; tabs: ComponentChildren }) {
         <p>{y.desc}</p>
         {M.shock && (
           <p class="warn">
-            <b>{M.shock.text}.</b> Encore {plural(Math.max(1, M.shock.until - dayNow()), 'jour')}.
+            <b>{M.shock.text}.</b> Encore {days(Math.max(1, M.shock.until - dayNow()))}.
           </p>
         )}
       </Sec>
@@ -253,7 +253,7 @@ export function Ground({ c, view, tabs }: { c: CityDTO; view: View; tabs: Compon
         </ul>
         {m && (
           <button type="button" class="btn" disabled={m.rest > 0} onClick={() => setTool({ k: 'survey' })}>
-            {m.rest > 0 ? `Géologues au repos, ${plural(m.rest, 'jour')}` : `Prospecter (${eur(SURVEY.cost)})`}
+            {m.rest > 0 ? `Géologues au repos, ${days(m.rest)}` : `Prospecter (${eur(SURVEY.cost)})`}
           </button>
         )}
         <p class="muted">
@@ -292,7 +292,7 @@ function Order({ o, c }: { o: OrderDTO; c: CityDTO }) {
         l’unité, soit {eur(o.amount * o.price)} par jour.
       </p>
       <p class="tags">
-        <span>{ours ? `Encore ${plural(o.left, 'jour')}` : `Pendant ${plural(o.days, 'jour')}`}</span>
+        <span>{ours ? `Encore ${days(o.left)}` : `Pendant ${days(o.days)}`}</span>
         {ours ? (
           <span class={o.missed ? 'bad' : ''}>
             {plural(o.missed, 'livraison manquée', 'livraisons manquées')} sur {MISSES} tolérées

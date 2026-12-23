@@ -1,6 +1,6 @@
 /** Elections, polls, promises, handover of power. */
 
-import { ADULT, AXES, CAMPAIGN_DAYS, MANDATE_DAYS, MAX_PROMISES, PROMISES } from '@mandat/shared';
+import { ADULT, AXES, CAMPAIGN_DAYS, DAYS_PER_YEAR, MAX_PROMISES, PROMISES } from '@mandat/shared';
 import { elect } from './council.ts';
 import { fame } from './crafts.ts';
 import { lose } from './exile.ts';
@@ -284,7 +284,7 @@ export function install(w: World, c: City, player: number, agent: number, promis
   elect(w, c);
   c.mandate = same ? c.mandate + 1 : 1;
   c.mandateStart = w.day;
-  c.electionDay = w.day + MANDATE_DAYS;
+  c.electionDay = w.day + w.opts.term * DAYS_PER_YEAR;
   c.bankruptDays = 0;
   c.crises = [];
 }

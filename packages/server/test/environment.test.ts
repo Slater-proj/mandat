@@ -4,6 +4,7 @@ import { airDaily } from '../src/sim/air.ts';
 import { utilities } from '../src/sim/city.ts';
 import { addHerd } from '../src/sim/fauna.ts';
 import { firesHourly, igniteTree, wetSky } from '../src/sim/fire.ts';
+import { floodHourly } from '../src/sim/hazards.ts';
 import { foresee, impose, weatherHourly } from '../src/sim/nature.ts';
 import { fairWeather, outside } from '../src/sim/sky.ts';
 import type { World } from '../src/sim/world.ts';
@@ -102,7 +103,7 @@ describe('le ciel', () => {
     const { w } = withPlayer(42),
       seen = [new Set<string>(), new Set<string>(), new Set<string>(), new Set<string>()];
     for (let h = 0; h < 24 * 24 * 6; h++) {
-      w.tick += 6;
+      w.sun = w.tick += 6;
       weatherHourly(w);
       seen[w.cal.season].add(w.weather.kind);
       expect(WEATHERS).toHaveProperty(w.weather.kind);
@@ -115,19 +116,21 @@ describe('le ciel', () => {
   });
   it('accorde la température au ciel, et la neige fond quand il fait doux', () => {
     const { w } = withPlayer(42);
-    while (w.cal.season !== 2) w.tick += 144;
+    while (w.cal.season !== 2) w.sun = w.tick += 144;
     impose(w, 'snow', 72);
     expect(w.weather.temp).toBeLessThanOrEqual(1);
     for (let h = 0; h < 12; h++) {
-      w.tick += 6;
+      w.sun = w.tick += 6;
       weatherHourly(w);
+      floodHourly(w);
     }
     const deep = w.snowpack;
     expect(deep).toBeGreaterThan(5);
     impose(w, 'clear', 6 * 72);
     for (let h = 0; h < 60; h++) {
-      w.tick += 6;
+      w.sun = w.tick += 6;
       weatherHourly(w);
+      floodHourly(w);
     }
     expect(w.snowpack).toBeLessThan(deep * 0.2);
   });

@@ -59,6 +59,8 @@ interface Backend {
   web: string;
   tickets: Tickets;
   health: () => object;
+  /** Size and name of the game that runs: the page needs them before it draws anything. */
+  card: () => object;
   /** The world, compressed; and its replacement by a file, which answers with a sentence. */
   world: () => Promise<Buffer>;
   replace: (b: Buffer) => Promise<string>;
@@ -84,6 +86,10 @@ export function webServer(o: Backend): http.Server {
       };
     for (const [k, v] of Object.entries(SAFE)) res.setHeader(k, v);
     if (raw === '/healthz') return end(200, JSON.stringify(o.health()), 'application/json');
+    if (raw === '/carte') {
+      res.setHeader('cache-control', 'no-store');
+      return end(200, JSON.stringify(o.card()), 'application/json');
+    }
     if (raw === '/monde') {
       res.setHeader('cache-control', 'no-store');
       if (!o.tickets.take(new URLSearchParams(query).get('ticket') ?? ''))

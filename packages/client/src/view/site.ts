@@ -1,4 +1,5 @@
 /** Picture of a building site: fine relief, water, stones, earth in the air and trees that fall. The physics is in drive/. */
+import { MAP } from '@mandat/shared';
 import * as T from 'three';
 import { type Plant, Plants } from '../drive/plants.ts';
 import { COARSE, FINE, NODES, POOL_NODES, SITE, type Soil } from '../drive/soil.ts';
@@ -114,7 +115,7 @@ const grid = (step: number, x0: number, z0: number) => {
   const p = g.attributes.position,
     uv = g.attributes.uv;
   // Same coordinates as the ground of the map: the grass goes on without a seam.
-  for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 160, p.getZ(i) / 160);
+  for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / MAP, p.getZ(i) / MAP);
   return g;
 };
 /** Shoe of a track and lug of a tyre, in cells. */

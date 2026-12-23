@@ -80,7 +80,7 @@ describe('bâtiments procéduraux', () => {
   it('un chantier et un terrain vague restent à leur place', () => {
     for (let i = 0; i < 60; i++) {
       const k = new Raw().at(0, 0, 0, 0, 5 + i * 97);
-      vacant(k, i % 2 === 0, i % 3 === 0);
+      vacant(k, i % 3 === 0);
       expect(bounds(k.p).x).toBeLessThan(0.56);
       const q = new Raw().at(0, 0, 0, 0, i + 1);
       scaffold(q, zoned('res', 1 + (i % 3), i % 6, i));

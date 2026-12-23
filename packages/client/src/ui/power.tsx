@@ -24,7 +24,7 @@ import { useState } from 'preact/hooks';
 import { cmd, notify, S, seenCity, send, setPanel, talk } from '../state.ts';
 import { LOOK } from '../view/build.ts';
 import type { View } from '../view/view.ts';
-import { Bar, Chart, eur, nf, plural, Sec, Sheet } from './bits.tsx';
+import { Bar, Chart, days, eur, nf, plural, Sec, Sheet, since } from './bits.tsx';
 import { Lines, Plan } from './command.tsx';
 import { Atom, Era } from './saga.tsx';
 
@@ -159,7 +159,7 @@ export function Defense({ c, view }: { c: CityDTO; view: View }) {
       {w && foe && (
         <Sec t="Le conflit">
           <p>
-            {GOALS[w.goal][0]}, depuis {plural(Math.max(1, today() - w.start), 'jour')}.
+            {GOALS[w.goal][0]}, depuis {since(Math.max(1, today() - w.start))}.
           </p>
           <Bar label="Lassitude ici" v={w.fatigue[s]} bad />
           <Bar label={`Lassitude à ${foe.name}`} v={w.fatigue[1 - s]} bad />
@@ -349,7 +349,7 @@ export function Exil({ c }: { c: CityDTO }) {
     here = me.home === c.id,
     cd = me.cooldowns,
     a = me.anchor[c.id] ?? 0,
-    wait = (k: string, t: string) => (cd[k] ? `De nouveau possible dans ${plural(cd[k], 'jour')}` : t),
+    wait = (k: string, t: string) => (cd[k] ? `De nouveau possible dans ${days(cd[k])}` : t),
     left = Math.max(0, c.election.day - today()),
     sig = (id: 'settle' | 'oped' | 'probe' | 'canvass') => cmd({ k: 'exile', id, city: c.id });
   return (
@@ -358,7 +358,7 @@ export function Exil({ c }: { c: CityDTO }) {
         <p>
           {here ? `Vous vivez à ${c.name}` : `Vous vivez à ${S.cities[me.home]?.name ?? 'l’extérieur'}`}.{' '}
           {me.ban
-            ? `Inéligible encore ${plural(me.ban, 'jour')} après votre destitution.`
+            ? `Inéligible encore ${days(me.ban)} après votre destitution.`
             : 'Vous pouvez vous présenter là où l’on vous connaît.'}
         </p>
         <Bar label={`Implantation à ${c.name}`} v={a} note={`${Math.floor(a)} sur 100`} />
@@ -375,7 +375,7 @@ export function Exil({ c }: { c: CityDTO }) {
               setPanel('');
             }}
           >
-            <FastForward size={17} /> Avancer jusqu’à la campagne ({plural(Math.max(1, left - 10), 'jour')})
+            <FastForward size={17} /> Avancer jusqu’à la campagne ({days(Math.max(1, left - 10))})
           </button>
         )}
         {me.canTake && (
@@ -386,9 +386,7 @@ export function Exil({ c }: { c: CityDTO }) {
               disabled={!!cd.takeover || c.mayorPlayer}
               onClick={() => cmd({ k: 'exile', id: 'takeover', city: c.id })}
             >
-              {cd.takeover
-                ? `Reprise possible dans ${plural(cd.takeover, 'jour')}`
-                : 'Reprendre la mairie sans élection'}
+              {cd.takeover ? `Reprise possible dans ${days(cd.takeover)}` : 'Reprendre la mairie sans élection'}
             </button>
           </div>
         )}
@@ -424,7 +422,7 @@ export function Exil({ c }: { c: CityDTO }) {
         </>
       ) : (
         <button type="button" class="btn ghost" disabled={!!cd.settle} onClick={() => sig('settle')}>
-          {cd.settle ? `Déménagement possible dans ${plural(cd.settle, 'jour')}` : `Emménager à ${c.name}`}
+          {cd.settle ? `Déménagement possible dans ${days(cd.settle)}` : `Emménager à ${c.name}`}
         </button>
       )}
     </>
@@ -436,9 +434,7 @@ export function LapseBar() {
     k = calendar(S.tick);
   return (
     <div class="lapse" role="status">
-      <b>
-        {k.monthName} {k.year}
-      </b>
+      <b>Année {k.year}</b>
       <span>{c ? `${c.name} : ${nf(c.pop)} habitants, confiance ${c.trust} %` : ''}</span>
       <button
         type="button"

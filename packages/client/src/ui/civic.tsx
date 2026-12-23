@@ -16,7 +16,7 @@ import { Ear, Mic, Send } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { cmd, notify, openAgent, S, send, setLayer } from '../state.ts';
 import type { View } from '../view/view.ts';
-import { Bar, Chart, dateOf, eur, nf, plural, Sec } from './bits.tsx';
+import { Bar, Chart, dateOf, days, eur, nf, plural, Sec, since } from './bits.tsx';
 
 // --- Council ------------------------------------------------------------------------------------
 /** Order of the groups around the room: neighbours stay distinguishable for every kind of eyesight. */
@@ -131,7 +131,7 @@ export function Tally({ c, id }: { c: CityDTO; id: string }) {
     <p class="tally">
       {c.policies.includes(id) ? 'Abrogation' : 'Adoption'} impossible aujourd’hui : {n} voix sur {t}.{' '}
       <button type="button" class="link" disabled={!!c.council.force} onClick={() => cmd({ k: 'force', id })}>
-        {c.council.force ? `Passage en force possible dans ${plural(c.council.force, 'jour')}` : 'Passer en force'}
+        {c.council.force ? `Passage en force possible dans ${days(c.council.force)}` : 'Passer en force'}
       </button>
     </p>
   );
@@ -176,7 +176,7 @@ function Rumour({ r, c }: { r: RumourDTO; c: CityDTO }) {
           fmt={(v) => `${nf(v)} % y croient`}
           label={(x) => {
             const d = Math.round(now - x);
-            return d ? `il y a ${plural(d, 'jour')}` : 'aujourd’hui';
+            return d ? `il y a ${since(d)}` : 'aujourd’hui';
           }}
         />
       )}

@@ -5,11 +5,14 @@ import fs from 'node:fs';
 import http from 'node:http';
 import {
   calendar,
+  cx,
+  cy,
   MODES_OF_PLAY,
   OPTION_KEYS,
   OPTIONS,
   type OptionKey,
   type PlayMode,
+  SIZES,
   WEATHERS,
   type Weather,
 } from '@mandat/shared';
@@ -115,12 +118,14 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
     case 'restore': {
       if (g.busy) throw new Error('Le monde avance, réessayez dans un instant');
       if (!a[0]) throw new Error('Préciser le fichier (voir backups)');
-      const s = await store.load(a[0]);
-      if (!s) throw new Error('Sauvegarde introuvable');
       await store.backup(w);
-      g.world = s.world;
-      await store.save(g.world);
-      g.resync();
+      await g.swap(async () => {
+        const s = await store.load(a[0]);
+        if (!s) throw new Error('Sauvegarde introuvable');
+        // A copy of another moment is a game of its own.
+        s.world.key = `${s.world.key || 'copie'}-${Date.now().toString(36)}`.slice(-40);
+        return s.world;
+      });
       return `Restauré : jour ${g.world.day}`;
     }
     case 'skip': {
@@ -184,9 +189,7 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
         w.wet = 100;
         w.flood = 1;
       } else if (a[1] === 'foret') {
-        const near = [...w.tree.keys()].filter(
-          (i) => w.tree[i] && Math.hypot((i % 160) - c.x, ((i / 160) | 0) - c.y) < 40,
-        );
+        const near = [...w.tree.keys()].filter((i) => w.tree[i] && Math.hypot(cx(i) - c.x, cy(i) - c.y) < 40);
         if (!near.length) throw new Error('Aucun arbre à proximité');
         for (let k = 0; k < 6; k++) igniteTree(w, w.rng.pick(near));
       } else if (a[1] === 'paix') {
@@ -211,13 +214,15 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
       return `${c.name} attaque ${o.name}`;
     }
     case 'new': {
-      if (g.busy) throw new Error('Le monde avance, réessayez dans un instant');
       if (!a.includes('--oui'))
-        throw new Error('Tous les joueurs et villes repartent de zéro. Confirmer avec : new [graine] --oui');
-      const f = await store.backup(w);
-      for (const c of g.clients) c.ws.close(4001, 'Nouveau monde');
-      await g.fresh(Number(a.find((x) => /^\d+$/.test(x))) || randomBytes(4).readUInt32LE());
-      return `Nouveau monde. Ancien conservé : ${f}`;
+        throw new Error('Toutes les villes repartent de zéro. Confirmer avec : new [graine] [--taille 208] --oui');
+      const k = a.indexOf('--taille'),
+        side = k < 0 ? undefined : Number(a[k + 1]),
+        seed = Number(a.find((x, i) => /^\d+$/.test(x) && i !== k + 1)) || randomBytes(4).readUInt32LE();
+      if (side && !SIZES.some((q) => q.side === side))
+        throw new Error(`Taille au choix : ${SIZES.map((q) => q.side).join(', ')}`);
+      await g.swap(() => g.create(seed, side));
+      return 'Nouvelle partie. L’ancienne est rangée avec les autres : voir le menu Parties.';
     }
     case 'stop': {
       const min = Math.min(60, Number(a[0]) || 0);

@@ -1,6 +1,16 @@
 /** Main loop: advances the world by one tick, without any I/O. */
 
-import { CELLS, cx, cy, MANDATE_DAYS, TICKS_PER_DAY, TICKS_PER_HOUR } from '@mandat/shared';
+import {
+  CELLS,
+  cx,
+  cy,
+  DAYS_PER_YEAR,
+  type Landscape,
+  MAP,
+  resize,
+  TICKS_PER_DAY,
+  TICKS_PER_HOUR,
+} from '@mandat/shared';
 import { agesDaily } from './ages.ts';
 import { atomDaily, atomTick } from './atom.ts';
 import { dailyCity, family, maps, stats, utilities } from './city.ts';
@@ -19,12 +29,12 @@ import { filesDaily } from './files.ts';
 import { floraDaily } from './flora.ts';
 import { gazetteDaily } from './gazette.ts';
 import { connect, deputyPlan, expand, govern, place } from './governor.ts';
-import { hazardsDaily, hazardsTick } from './hazards.ts';
+import { hazardsDaily, hazardsHourly, hazardsTick } from './hazards.ts';
 import { livesDaily, seedHermits } from './lives.ts';
 import { complete, decide } from './mind.ts';
 import { hearsay } from './minerals.ts';
 import { wavesDaily } from './moves.ts';
-import { weatherHourly } from './nature.ts';
+import { skyTick } from './nature.ts';
 import { orbitDaily } from './orbit.ts';
 import { makeAgent } from './people.ts';
 import { install, newDeputy, personaOf, politicsDaily } from './politics.ts';
@@ -53,7 +63,7 @@ import {
   type Player,
   World,
 } from './world.ts';
-import { prepare, wrathDaily, wrathTick } from './wrath.ts';
+import { prepare, wrathDaily, wrathHourly, wrathTick } from './wrath.ts';
 
 const NAMES = [
   'Valmont',
@@ -64,6 +74,9 @@ const NAMES = [
   'Rocheval',
   'Hauteville',
   'Brumecourt',
+  'Saint-Florent-des-Eaux',
+  'Castelnoir',
+  'Aigremont',
 ];
 export interface EngineOpts {
   /** Is a player connected to this city? */
@@ -72,10 +85,12 @@ export interface EngineOpts {
   online?: (p: Player) => boolean;
 }
 
-export function createWorld(seed: number): World {
-  const w = new World(seed),
+/** A region at its first morning. `side`: one of SIZES; `kind`: landscape, drawn when left out. */
+export function createWorld(seed: number, side = 160, kind?: Landscape): World {
+  resize(side);
+  const w = new World(seed, false, kind),
     r = w.rng,
-    names = r.shuffle([...NAMES]);
+    names = [...r.shuffle(NAMES.slice(0, 8)), ...NAMES.slice(8)];
   w.tick = 8 * TICKS_PER_HOUR; // the world wakes up at 8 am
   w.sites.forEach((s, i) => {
     const c = blankCity(w, i, i ? names[i] : 'Votre ville');
@@ -160,7 +175,7 @@ export function blankCity(w: World, i: number, name: string): City {
     },
     crises: [],
     cool: {},
-    electionDay: MANDATE_DAYS + i * 9,
+    electionDay: w.opts.term * DAYS_PER_YEAR + i * 9,
     candidates: [],
     promises: [],
     mandate: 1,
@@ -196,7 +211,7 @@ export function found(w: World, c: City, name: string, player = 0) {
   c.founded = true;
   c.name = name;
   hearsay(w, c);
-  c.electionDay = w.day + MANDATE_DAYS + c.id * 9;
+  c.electionDay = w.day + w.opts.term * DAYS_PER_YEAR + c.id * 9;
   c.mandateStart = w.day;
   const x = c.x,
     y = c.y;
@@ -214,7 +229,7 @@ export function found(w: World, c: City, name: string, player = 0) {
     [3, 1],
     [3, 2],
   ]) {
-    const i = (y + b) * 160 + x + a;
+    const i = (y + b) * MAP + x + a;
     w.height[i] = Math.max(4, w.height[i]);
     w.setRoad(i, 2);
   }
@@ -240,8 +255,10 @@ export function found(w: World, c: City, name: string, player = 0) {
 
 export function step(w: World, o: EngineOpts) {
   w.tick++;
+  skyTick(w);
   if (w.tick % TICKS_PER_HOUR === 0) {
-    weatherHourly(w);
+    hazardsHourly(w);
+    wrathHourly(w);
     feteHourly(w);
     produce(w);
   }

@@ -18,7 +18,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { S, send, setPanel } from '../state.ts';
 import type { View } from '../view/view.ts';
-import { Chart, nf, plural, Sec, Sheet } from './bits.tsx';
+import { Chart, nf, plural, Sec, Sheet, since } from './bits.tsx';
 import { Environment } from './sky.tsx';
 
 /** Two faces of the same panel. */
@@ -155,7 +155,7 @@ function Species({ q, days, full, view }: { q: SpeciesDTO; days: number[]; full:
           xs={days}
           ys={q.curve}
           fmt={(n) => `${nf(n)} dans la région`}
-          label={(x) => (x === days.at(-1) ? 'maintenant' : `il y a ${plural(today - x, 'jour')}`)}
+          label={(x) => (x === days.at(-1) ? 'maintenant' : `il y a ${since(today - x)}`)}
         />
         <p class="muted">
           {d.moves && d.moves !== 'slopes' ? '' : `Le territoire peut en nourrir ${nf(q.room)}. `}

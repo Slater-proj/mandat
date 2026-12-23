@@ -222,6 +222,69 @@ export const DEATH_KEYS = Object.keys(DEATHS) as Death[];
 
 /** World settings, chosen by the host. Each one is a multiplier unless stated otherwise. */
 export const OPTIONS = {
+  skyDay: {
+    group: 'Temps',
+    name: 'Durée d’un jour dans le ciel',
+    min: 5,
+    max: 1440,
+    base: 1440,
+    step: 1,
+    choices: [
+      [1440, 'temps réel (24 h)'],
+      [480, '8 heures'],
+      [120, '2 heures'],
+      [48, '48 minutes'],
+      [24, '24 minutes'],
+      [10, '10 minutes'],
+    ],
+    desc: 'Lever et coucher du soleil, et durée des averses, des éclaircies ou des orages. En temps réel, l’heure est celle du serveur.',
+  },
+  season: {
+    group: 'Temps',
+    name: 'Durée d’une saison',
+    min: 1,
+    max: 91,
+    base: 3,
+    step: 1,
+    choices: [
+      [1, '1 jour du ciel'],
+      [3, '3 jours du ciel'],
+      [7, 'une semaine'],
+      [30, 'un mois'],
+      [91, '3 mois, comme en vrai'],
+    ],
+    desc: 'La neige attend l’hiver : la météo suit cette saison, pas les années de la mairie.',
+  },
+  tempo: {
+    group: 'Temps',
+    name: 'Rythme de la mairie',
+    min: 0.25,
+    max: 4,
+    base: 1,
+    step: 0.25,
+    choices: [
+      [0.5, 'posé (un jour en 3 min)'],
+      [1, 'normal (un jour en 90 s)'],
+      [2, 'rapide (un jour en 45 s)'],
+      [4, 'très rapide (un jour en 22 s)'],
+    ],
+    desc: 'Chantiers, impôts, recherche, naissances et élections. Ne change ni le ciel ni l’allure des passants.',
+  },
+  term: {
+    group: 'Temps',
+    name: 'Durée d’un mandat',
+    min: 1,
+    max: 6,
+    base: 2,
+    step: 1,
+    choices: [
+      [1, '1 an (36 min de jeu)'],
+      [2, '2 ans (1 h 12)'],
+      [4, '4 ans (2 h 24)'],
+      [6, '6 ans (3 h 36)'],
+    ],
+    desc: 'Compte à partir de la prochaine élection. Durées données au rythme normal.',
+  },
   progress: {
     group: 'Jeu',
     name: 'Savoir-faire à acquérir',
@@ -373,7 +436,17 @@ export const OPTIONS = {
   },
 } as const satisfies Record<
   string,
-  { group: string; name: string; min?: number; max: number; base: number; step?: number; desc: string }
+  {
+    group: string;
+    name: string;
+    min?: number;
+    max: number;
+    base: number;
+    step?: number;
+    desc: string;
+    /** Offered as a list instead of a slider. */
+    choices?: readonly (readonly [number, string])[];
+  }
 >;
 export type OptionKey = keyof typeof OPTIONS;
 export type Options = Record<OptionKey, number>;

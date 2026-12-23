@@ -16,7 +16,7 @@ import {
 import { RotateCw } from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import { cmd, house, notify, S, send, setPanel } from '../state.ts';
-import { Bar, eur, plural, Sec, Sheet } from './bits.tsx';
+import { Bar, days, eur, plural, Sec, Sheet } from './bits.tsx';
 import { Modes } from './lobby.tsx';
 
 const close = () => {
@@ -341,7 +341,7 @@ function Home() {
             disabled={!!me.cooldowns.dinner || h.tier < 1}
             onClick={() => house({ do: 'dinner' })}
           >
-            {me.cooldowns.dinner ? `Dîner dans ${plural(me.cooldowns.dinner, 'jour')}` : 'Donner un dîner'}
+            {me.cooldowns.dinner ? `Dîner dans ${days(me.cooldowns.dinner)}` : 'Donner un dîner'}
           </button>
         </div>
         {t.grow > h.ext && (
@@ -436,11 +436,7 @@ function Work() {
                 >
                   <b>{a.name}</b>
                   <small>
-                    {cd
-                      ? `Dans ${plural(cd, 'jour')}`
-                      : low
-                        ? `Il faut être ${RANKS[(a.rank ?? 1) - 1].toLowerCase()}`
-                        : a.desc}
+                    {cd ? `Dans ${days(cd)}` : low ? `Il faut être ${RANKS[(a.rank ?? 1) - 1].toLowerCase()}` : a.desc}
                   </small>
                 </button>
               );
@@ -465,9 +461,7 @@ function Work() {
             </button>
           ))}
         </div>
-        {!!me.cooldowns.job && (
-          <p class="muted">Prochain changement possible dans {plural(me.cooldowns.job, 'jour')}.</p>
-        )}
+        {!!me.cooldowns.job && <p class="muted">Prochain changement possible dans {days(me.cooldowns.job)}.</p>}
       </Sec>
     </>
   );
@@ -479,11 +473,20 @@ function Role() {
   return (
     <Sec t="Votre rôle sur ce serveur">
       <Modes v={m} set={setM} />
-      {m === 'mayor' && me.mode !== 'mayor' && (
+      {m === 'mayor' && me.mode !== 'mayor' && me.seat < 0 && (
         <label class="field">
           <small>Nom de la ville à fonder</small>
           <input maxLength={24} placeholder="Nouvelle-Aube" value={n} onInput={(e) => setN(e.currentTarget.value)} />
         </label>
+      )}
+      {m !== me.mode && (me.city >= 0 || me.seat >= 0) && (
+        <p class="muted">
+          {m === 'watch'
+            ? 'Vous gardez la mairie : votre bras droit gouverne pendant que vous regardez.'
+            : m === 'mayor'
+              ? `Vous retrouvez votre bureau à ${S.cities[me.seat]?.name}.`
+              : 'Vous démissionnez : la ville continue sans vous, avec un nouveau maire.'}
+        </p>
       )}
       {m !== me.mode && (
         <button type="button" class="btn" onClick={() => send({ t: 'mode', v: m, cityName: n.trim() || undefined })}>

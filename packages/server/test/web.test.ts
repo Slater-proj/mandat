@@ -21,6 +21,7 @@ beforeAll(async () => {
     web,
     tickets,
     health: () => ({ ok: true }),
+    card: () => ({ side: 160 }),
     world: async () => gzipSync('monde'),
     replace: async (b) => {
       got.push(b);

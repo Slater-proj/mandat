@@ -1,9 +1,8 @@
 /** Buildings that fall, and the rubble they leave until somebody clears it. */
 
 import type { BType, BuildingDTO, RuinDTO } from '@mandat/shared';
-import { calendar } from '@mandat/shared';
 import * as T from 'three';
-import { S } from '../state.ts';
+import { S, sky } from '../state.ts';
 import { construct, Raw } from './build.ts';
 import { breaking, type Crumbling, settled, shatter, type Way } from './crumble.ts';
 import type { Dust } from './dust.ts';
@@ -111,7 +110,7 @@ function rubble(k: Kit, q: RuinDTO, y: number) {
 /** One geometry per plant: ruins would otherwise build hundreds of identical ones. */
 const SPRIGS = new Map<number, T.BufferGeometry>();
 function weeds(k: Kit, q: RuinDTO, y: number) {
-  const season = calendar(S.tick).season,
+  const season = sky().season,
     many = Math.min(60, 9 + q.n * q.n * 6),
     L = q.n / 2;
   for (let i = 0; i < many; i++) {
@@ -161,7 +160,7 @@ export class Ruins {
         // While the walls are still coming down, nothing lies on the ground.
         return t === undefined || sec > t;
       }),
-      key = `${calendar(S.tick).season}/${l.map((q) => `${q.i}:${Math.floor(q.w / 8)}`).join()}`;
+      key = `${sky().season}/${l.map((q) => `${q.i}:${Math.floor(q.w / 8)}`).join()}`;
     if (key === this.key && !force) return;
     this.key = key;
     this.field.geometry.dispose();

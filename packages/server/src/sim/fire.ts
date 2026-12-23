@@ -3,15 +3,19 @@
  * A small fire dies by itself; a large one feeds on its own heat, throws embers over roads and rivers, and fills the
  * region with smoke. Rain and crews are fighting intensity, not a dice roll.
  */
-import { ASH, BUILDINGS, BURN_MAX, CELLS, cx, cy, idx, inMap, MAP, SPECIES } from '@mandat/shared';
+import { ASH, BUILDINGS, BURN_MAX, CELLS, cx, cy, idx, inMap, MAP, onResize, SPECIES } from '@mandat/shared';
 import { fell, isBird } from './fauna.ts';
 import { cityNear, collapse, trouble } from './hazards.ts';
 import { go } from './mind.ts';
+import { fall } from './nature.ts';
 import { remember } from './people.ts';
 import { clamp } from './rng.ts';
 import type { Agent, Building, World } from './world.ts';
 
-const DIRS = [1, -1, MAP, -MAP, MAP + 1, MAP - 1, -MAP + 1, -MAP - 1];
+let DIRS: number[] = [];
+onResize(() => {
+  DIRS = [1, -1, MAP, -MAP, MAP + 1, MAP - 1, -MAP + 1, -MAP - 1];
+});
 /** Enough for a disaster that everyone will remember, while keeping the server fast. */
 const MAX_FLAMES = 1800;
 export const INFERNO = 3;
@@ -73,13 +77,14 @@ function intensity(w: World, i: number): number {
 }
 function forestFire(w: World, wet: number) {
   const r = w.rng,
-    season = w.cal.season,
+    season = w.sky.season,
     W = w.weather;
   // Dryness follows the weather with some inertia.
   w.dry = clamp(
     w.dry +
-      (W.kind === 'heatwave' ? 1.1 : wet ? -2.6 * wet : [-0.5, 0.05, 0.4, -0.15][season]) +
-      (W.kind === 'wind' && season > 0 ? 0.35 : 0),
+      ((W.kind === 'heatwave' ? 1.1 : wet ? -2.6 * wet : [-0.5, 0.05, 0.4, -0.15][season]) +
+        (W.kind === 'wind' && season > 0 ? 0.35 : 0)) *
+        fall(w),
   );
   const care = w.cities.some((c) => c.policies.includes('firebans')) && season === 2 ? 0.5 : 1;
   if (w.dry > 45 && r.chance(0.011 * trouble(w) * ((w.dry - 40) / 60) * care * w.opts.fires)) {

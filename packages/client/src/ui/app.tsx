@@ -43,17 +43,19 @@ import {
   setLayer,
   setPanel,
   setTool,
+  sky as skyNow,
   startRoute,
   type Tool,
   useS,
 } from '../state.ts';
 import type { View } from '../view/view.ts';
 import { Sky, Ultimatum } from './alert.tsx';
-import { dayNow, eur, nf, plural, short } from './bits.tsx';
+import { dayNow, days, eur, nf, plural, SEASONS, short, since } from './bits.tsx';
 import { DebateStage } from './civic.tsx';
 import { Command } from './command.tsx';
 import { Glory, points } from './crafts.tsx';
 import { Login } from './lobby.tsx';
+import { Arrival, MainMenu, setMenu } from './menu.tsx';
 import { Info, Layers, NewsList, net, Panels } from './panels.tsx';
 import { Climb, Controls, Gate } from './pilot.tsx';
 import { Drawing } from './plan.tsx';
@@ -387,7 +389,7 @@ const same = (a: Tool | null, b: Tool) => JSON.stringify(a) === JSON.stringify(b
 
 function Top({ view }: { view: View }) {
   const c = seenCity()!,
-    cal = calendar(S.tick),
+    cal = skyNow(),
     dark = cal.hour < 6 || cal.hour >= 21,
     // A clear night has a moon, not a sun.
     Sky = dark && S.weather.kind === 'clear' ? I.Moon : SKY[S.weather.kind],
@@ -395,7 +397,7 @@ function Top({ view }: { view: View }) {
     sky = `${WEATHERS[S.weather.kind]}${after ? `, puis ${WEATHERS[after[0]].toLowerCase()}` : ''}`,
     n = net(c),
     mine = myCity(),
-    hh = String(Math.floor(cal.hour)).padStart(2, '0'),
+    hh = `${String(Math.floor(cal.hour)).padStart(2, '0')} h ${String(Math.floor((cal.hour % 1) * 60)).padStart(2, '0')}`,
     sp = S.ms ? S.speed : 0;
   const speed = (v: number) => {
     S.speed = v;
@@ -403,6 +405,9 @@ function Top({ view }: { view: View }) {
   };
   return (
     <header class="top">
+      <button type="button" class="pill burger" aria-label="Menu principal" onClick={() => setMenu(true)}>
+        <I.Menu size={18} />
+      </button>
       <button
         type="button"
         class="plaque"
@@ -455,8 +460,10 @@ function Top({ view }: { view: View }) {
           {S.weather.temp}°
         </button>
         <span class="date">
-          {cal.monthName} {cal.year}
-          <small>{hh} h</small>
+          {hh}
+          <small>
+            {SEASONS[cal.season]} {calendar(S.tick).year}
+          </small>
         </span>
         {
           <fieldset class="speed" aria-label="Vitesse">
@@ -798,7 +805,7 @@ function Crisis() {
         </div>
         <footer>
           <small>
-            Sans réponse sous {plural(Math.max(1, k.until - dayNow()), 'jour')}, {c!.mine!.deputy.name} décidera.
+            Sans réponse sous {days(Math.max(1, k.until - dayNow()))}, {c!.mine!.deputy.name} décidera.
           </small>
           <button type="button" class="link" onClick={() => setHide(k.id)}>
             Plus tard
@@ -827,7 +834,7 @@ function Report({ view }: { view: View }) {
         <p>
           {y >= 1
             ? `${plural(Math.round(y * 10) / 10, 'année')} ont passé en ville.`
-            : `${plural(r.days, 'jour')} ${r.days > 1 ? 'ont' : 'a'} passé en ville.`}{' '}
+            : `${since(r.days)} ${r.days > 1 ? 'ont' : 'a'} passé en ville.`}{' '}
           {r.lapse
             ? `${r.mayor} tient la mairie. ${r.lapse.campaign.length ? `La campagne est ouverte : ${r.lapse.campaign.join(', ')}.` : ''}`
             : r.stillMayor
@@ -980,11 +987,21 @@ export function App({ view }: { view: View }) {
       <Gate view={view} />
       <Report view={view} />
       <Glory />
+      <Arrival />
+      <MainMenu />
       {S.tool && (
         <button type="button" class="cancel" onClick={() => setTool(null)}>
           <I.X size={18} />
           Quitter l’outil
         </button>
+      )}
+      {S.me!.seat >= 0 && !S.panel && !S.lapse && (
+        <p class="ousted">
+          Vous observez. {S.cities[S.me!.seat].name} vit sa vie, tenue par votre bras droit.{' '}
+          <button type="button" class="link" onClick={() => send({ t: 'mode', v: 'mayor' })}>
+            Reprendre la mairie
+          </button>
+        </p>
       )}
       {!c &&
         !!S.me?.terms &&

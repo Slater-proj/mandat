@@ -1,5 +1,5 @@
 /** The player's own life: a salary, a home to buy, extend and furnish, and dinners that make a reputation. */
-import { comfortOf, FURNITURE, fits, HOMES, type HouseDTO, type PlacedItem } from '@mandat/shared';
+import { comfortOf, cx, cy, FURNITURE, fits, HOMES, type HouseDTO, type PlacedItem } from '@mandat/shared';
 import { no, ok, type Result } from './commands.ts';
 import { clamp } from './rng.ts';
 import type { City, Player, World } from './world.ts';
@@ -46,8 +46,8 @@ function settle(w: World, p: Player, c: City) {
   for (let i = 0; i < w.zone.length; i++) {
     if (w.zone[i] > 1 || w.at[i] || w.road[i] || w.rail[i] || w.wall[i]) continue;
     if (w.owner[i] !== c.id + 1 || w.isWater(i)) continue;
-    const x = i % 160,
-      y = (i / 160) | 0;
+    const x = cx(i),
+      y = cy(i);
     if (w.roadBeside(x, y, 1) < 0) continue;
     // A full town still finds its new neighbour a corner of open land.
     const s = (w.zone[i] ? 0 : -60) + w.value[i] - Math.hypot(x - c.x, y - c.y) * 0.5;
@@ -57,7 +57,7 @@ function settle(w: World, p: Player, c: City) {
     }
   }
   if (best < 0) return;
-  const b = w.addBuilding(c.id, 'res', best % 160, (best / 160) | 0);
+  const b = w.addBuilding(c.id, 'res', cx(best), cy(best));
   b.q = Math.min(3, p.house.tier - 1);
   b.f = 2;
   b.keep = p.id;

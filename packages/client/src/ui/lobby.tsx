@@ -3,6 +3,7 @@ import { MODES_OF_PLAY, type PlayMode, type ScenarioId } from '@mandat/shared';
 import { Eye, House, Landmark, Sparkles } from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import { login, S } from '../state.ts';
+import { nf } from './bits.tsx';
 import { GamePick } from './quest.tsx';
 
 export const MODE_ICON = { mayor: Landmark, citizen: House, watch: Eye, god: Sparkles } as const;
@@ -24,6 +25,8 @@ export function Modes({ v, set }: { v: PlayMode; set: (m: PlayMode) => void }) {
     </div>
   );
 }
+/** What the server said before anybody signs in (see boot.ts). */
+const carte = (window as { carte?: { name: string; year: number; pop: number } }).carte;
 export function Login() {
   const known = sessionStorage.getItem('mandat.name') ?? '',
     [n, setN] = useState(known),
@@ -51,6 +54,11 @@ export function Login() {
           <span>MANDAT</span>
         </div>
         <p class="pitch">Une ville qui vit, vote et complote, même sans vous.</p>
+        {carte?.name && (
+          <p class="muted">
+            Partie en cours : <b>{carte.name}</b>, année {carte.year}, {nf(carte.pop)} habitants
+          </p>
+        )}
         <div class="chips two">
           <button type="button" class={fresh ? 'on' : ''} aria-pressed={fresh} onClick={() => setFresh(true)}>
             Première visite

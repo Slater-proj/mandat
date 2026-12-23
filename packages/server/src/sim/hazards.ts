@@ -4,6 +4,7 @@ import { BUILDINGS, CELLS, cx, cy, idx, inMap, MAP, NETS, TICKS_PER_HOUR, WATER 
 import { die } from './city.ts';
 import { pace } from './director.ts';
 import { alarm, douse, fight, firesHourly, ignite, igniteTree, putOut, wetSky } from './fire.ts';
+import { fall } from './nature.ts';
 import { served } from './orbit.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
@@ -246,14 +247,24 @@ function nextWaypoint(w: World, k: Crew): number {
 // --- Water ----------------------------------------------------------------------------------
 /** Long rains and melting snow raise the rivers; low ground is flooded unless a rampart holds the water back. */
 export function floodHourly(w: World) {
-  const kind = w.weather.kind;
-  if (kind === 'snow') w.snowpack = Math.min(100, w.snowpack + 0.9);
+  const kind = w.weather.kind,
+    k = fall(w);
+  if (kind === 'snow') w.snowpack = Math.min(100, w.snowpack + 0.9 * k);
   // Snow melts with every degree above freezing, faster under the rain.
-  const melt = Math.min(w.snowpack, Math.max(0, w.weather.temp - 2) * 0.06 * (1 + wetSky(w)));
+  const melt = Math.min(w.snowpack, Math.max(0, w.weather.temp - 2) * 0.06 * (1 + wetSky(w)) * k);
   w.snowpack -= melt;
   w.wet = clamp(
     w.wet +
-      (kind === 'storm' ? 2.6 : kind === 'rain' ? 1.35 : kind === 'drizzle' || kind === 'hail' ? 0.2 : -0.75) +
+      // The ground drains at the pace of the town: a flood that lasted true days would be the end of a game.
+      (kind === 'storm'
+        ? 2.6 * k
+        : kind === 'rain'
+          ? 1.35 * k
+          : kind === 'drizzle' || kind === 'hail'
+            ? 0.2 * k
+            : w.wet > 20 || !w.free
+              ? -0.75
+              : 0) +
       melt * 1.4,
   );
   const target = w.opts.floods ? clamp(((w.wet - 80) / 13) * Math.min(1.4, w.opts.floods), 0, 2) : 0,
@@ -342,7 +353,7 @@ export function lightning(w: World) {
   if (b && w.rng.chance(0.25 * w.opts.fires)) ignite(w, b);
   else if (w.dry > 25 && w.rng.chance(0.2 * w.opts.fires) && igniteTree(w, i)) alarm(w, i);
 }
-export function quake(w: World, x = w.rng.int(20, 140), y = w.rng.int(20, 140), power = w.rng.range(0.5, 1)) {
+export function quake(w: World, x = w.rng.int(20, MAP - 20), y = w.rng.int(20, MAP - 20), power = w.rng.range(0.5, 1)) {
   const reach = 14 + power * 16,
     fell: Building[] = [];
   w.fx.push({ k: 'quake', x, y, r: reach });

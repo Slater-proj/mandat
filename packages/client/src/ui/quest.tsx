@@ -24,7 +24,7 @@ import {
 import * as I from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import { cmd, myCity, notify, S, setPanel } from '../state.ts';
-import { nf, plural, Sec, Sheet } from './bits.tsx';
+import { days, nf, Sec, Sheet, since } from './bits.tsx';
 import { Face } from './face.tsx';
 
 export const QUEST_ICON: Record<ScenarioId, typeof I.X> = {
@@ -87,8 +87,8 @@ const clock = (q: QuestDTO) =>
           ? `Acte ${q.step + 1} sur ${CAMPAIGNS[q.id].length}`
           : 'Sans fin'
         : q.held > 0
-          ? `Tenez encore ${plural(Math.max(1, HOLD - q.held), 'jour')}`
-          : `${plural(q.left, 'jour')} ${q.left > 1 ? 'restants' : 'restant'}`;
+          ? `Tenez encore ${days(Math.max(1, HOLD - q.held))}`
+          : `${days(q.left)} ${q.left > 1 ? 'restants' : 'restant'}`;
 
 /** Small reminder on the map. Folds into its title. */
 export function Tracker() {
@@ -150,7 +150,7 @@ export function SceneDialog() {
             {won
               ? acts
                 ? `« ${SCENARIOS[q.id].name} » : la ville a tenu jusqu’à la dernière page. « Horizon » continue sans fin, si le cœur vous en dit.`
-                : `« ${SCENARIOS[q.id].name} » relevé en ${plural(q.day, 'jour')}. ${q.medal > 1 ? 'Il y a mieux à faire, et vous savez maintenant où.' : 'Difficile de faire mieux.'}`
+                : `« ${SCENARIOS[q.id].name} » relevé en ${since(q.day)}. ${q.medal > 1 ? 'Il y a mieux à faire, et vous savez maintenant où.' : 'Difficile de faire mieux.'}`
               : `« ${SCENARIOS[q.id].name} » vous échappe cette fois. Votre ville, elle, continue : vous pouvez retenter quand vous voudrez.`}
           </p>
           <footer>

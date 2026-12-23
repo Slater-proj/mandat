@@ -8,6 +8,7 @@ import {
   idx,
   inMap,
   type LifeGoal,
+  MAP,
   ORIGINS,
   RETIRE,
   WATER,
@@ -251,7 +252,7 @@ function clearing(w: World, c: City): [number, number] | null {
       d = w.rng.range(18, 44),
       x = Math.round(c.x + Math.cos(a) * d),
       y = Math.round(c.y + Math.sin(a) * d);
-    if (x < 3 || y < 3 || x > 156 || y > 156) continue;
+    if (x < 3 || y < 3 || x > MAP - 4 || y > MAP - 4) continue;
     const i = idx(x, y);
     if (
       w.at[i] ||

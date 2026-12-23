@@ -26,6 +26,7 @@ import {
   type WrathDTO,
 } from './industry.ts';
 import type { PlaceDTO } from './land.ts';
+import { LANDSCAPES } from './land.ts';
 import type { MoveReason } from './lives.ts';
 import { LOCAL_KEYS, type QuarterDTO } from './quarter.ts';
 import { RESOURCE_KEYS, type Resource, type Stock } from './resources.ts';
@@ -40,7 +41,8 @@ const c = z
   .number()
   .int()
   .min(0)
-  .max(MAP - 1);
+  // Read at the time of the message: the next world may have another size.
+  .refine((v) => v < MAP);
 const rect = { x0: c, y0: c, x1: c, y1: c };
 // The browser never compiles schemas: probing for it would trip the content security policy.
 if ('document' in globalThis) z.config({ jitless: true });
@@ -130,8 +132,14 @@ export const Command = z.discriminatedUnion('k', [
   z.object({
     k: z.literal('lead'),
     u: z.number().int(),
-    x: z.number().min(0).max(MAP),
-    y: z.number().min(0).max(MAP),
+    x: z
+      .number()
+      .min(0)
+      .refine((v) => v <= MAP),
+    y: z
+      .number()
+      .min(0)
+      .refine((v) => v <= MAP),
     s: z.number().int().min(0).max(2),
     /** Hits on a unit or on a building. */
     n: z.number().int().min(0).max(12).optional(),
@@ -139,8 +147,16 @@ export const Command = z.discriminatedUnion('k', [
     at: z.number().int().optional(),
     /** A grenade, and where it lands. */
     nade: z.boolean().optional(),
-    X: z.number().min(0).max(MAP).optional(),
-    Y: z.number().min(0).max(MAP).optional(),
+    X: z
+      .number()
+      .min(0)
+      .refine((v) => v <= MAP)
+      .optional(),
+    Y: z
+      .number()
+      .min(0)
+      .refine((v) => v <= MAP)
+      .optional(),
     off: z.boolean().optional(),
   }),
   /** Gives back the resident the player was driving, where they stopped. */
@@ -165,7 +181,7 @@ export const Command = z.discriminatedUnion('k', [
           .number()
           .int()
           .min(0)
-          .max(MAP * MAP - 1),
+          .refine((v) => v < MAP * MAP),
       )
       .min(2)
       .max(MAX_STOPS)
@@ -312,7 +328,24 @@ export type HouseCmd = z.infer<typeof HouseCmd>;
 const Mode = z.enum(['mayor', 'citizen', 'watch', 'god']);
 export const ClientMsg = z.discriminatedUnion('t', [
   z.object({ t: z.literal('house'), n: z.number().int(), cmd: HouseCmd }),
-  z.object({ t: z.literal('mode'), v: Mode, cityName: z.string().trim().max(24).optional() }),
+  z.object({
+    t: z.literal('mode'),
+    v: Mode,
+    cityName: z.string().trim().max(24).optional(),
+    quest: z.enum(SCENARIO_KEYS as [ScenarioId, ...ScenarioId[]]).optional(),
+  }),
+  /** Games kept by the server. One runs, the others wait on the disk. */
+  z.object({
+    t: z.literal('games'),
+    act: z.enum(['list', 'load', 'new', 'drop', 'rename']),
+    id: z.string().max(40).optional(),
+    name: z.string().trim().max(40).optional(),
+    side: z.number().int().optional(),
+    kind: z.enum(['', ...LANDSCAPES]).optional(),
+    seed: z.number().int().min(0).max(4294967295).optional(),
+  }),
+  /** Back after the server opened another game: the pass replaces the password, once. */
+  z.object({ t: z.literal('resume'), pass: z.string().max(64) }),
   z.object({
     t: z.literal('power'),
     n: z.number().int(),
@@ -901,6 +934,10 @@ export interface MeDTO {
   /** Best medal of each challenge (1 gold to 3 bronze), best ending of the campaign, ambitions fulfilled. */
   medals: Partial<Record<ScenarioId, number>>;
   feats: FeatId[];
+  /** Town kept warm by the deputy while its mayor watches, or -1. */
+  seat: number;
+  /** Has not chosen yet how to take part in this game. */
+  fresh: boolean;
   /** Fame of the mayor, and talents chosen with it. */
   fame: number;
   talents: TalentId[];
@@ -927,6 +964,9 @@ export type ServerMsg =
       me: MeDTO;
       tick: number;
       msPerTick: number;
+      side: number;
+      game: string;
+      sky: SkyDTO;
       speed: number;
       map: {
         h: string;
@@ -961,7 +1001,10 @@ export type ServerMsg =
       wrath: WrathDTO | null;
       report: ReportDTO | null;
     }
-  | { t: 'tick'; tick: number; ms: number; speed: number; trips: TripDTO[] }
+  | { t: 'games'; l: GameDTO[] }
+  /** Another game is on: load the page again, and come back with this pass. */
+  | { t: 'move'; pass: string }
+  | { t: 'tick'; tick: number; ms: number; speed: number; sky: SkyDTO; trips: TripDTO[] }
   | { t: 'map'; cells: number[]; up: BuildingDTO[]; rm: number[] }
   | {
       t: 'cities';
@@ -998,12 +1041,24 @@ export type ServerMsg =
   | { t: 'demo'; d: DemoDTO }
   | { t: 'say'; text: string }
   | { t: 'error'; msg: string };
+/** Hour, season (0 winter to 3 autumn) and hours that pass in a real second. */
+export type SkyDTO = [number, number, number];
+export interface GameDTO {
+  id: string;
+  name: string;
+  side: number;
+  /** Year reached, inhabitants, date of the save in milliseconds. */
+  year: number;
+  pop: number;
+  saved: number;
+  on: boolean;
+}
 export interface WeatherDTO {
   kind: Weather;
   temp: number;
   wind: number;
   /** Direction the wind blows to, in radians. */
   dir: number;
-  /** What comes next: kind and tick of arrival. */
+  /** What comes next: kind, and hours of the sky before it does. */
   next: [Weather, number][];
 }

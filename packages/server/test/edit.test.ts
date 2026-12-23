@@ -114,7 +114,9 @@ describe('édition des voies', () => {
     apply(w, c, { k: 'bulldoze', only: 'rail', ...at }, p);
     expect([w.road[i], w.rail[i], w.net[i]]).toEqual([1, 0, 7]);
     apply(w, c, { k: 'bulldoze', only: 'road', ...at }, p);
-    expect([w.road[i], w.net[i]]).toEqual([0, 7]);
+    // Whatever ran under the street goes with it: no pylon appears in its place.
+    expect([w.road[i], w.net[i]]).toEqual([0, 0]);
+    w.setNet(i, 7);
     apply(w, c, { k: 'bulldoze', only: 'net', ...at }, p);
     expect(w.net[i]).toBe(0);
     expect(apply(w, c, { k: 'bulldoze', only: 'net', ...at }, p).ok).toBe(false);

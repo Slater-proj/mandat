@@ -16,3 +16,18 @@ export interface PlaceDTO {
 }
 /** Above this height, no tree grows. */
 export const TREELINE = 18;
+
+/**
+ * alps: young chain folded by two plates. volcano: an old cone and its crater. massif: ancient mountains worn round.
+ * rift: a plate tearing apart, with a long lake at the bottom. isles: a broken coast. delta: a great plain.
+ */
+export const LANDSCAPES = ['alps', 'volcano', 'massif', 'rift', 'isles', 'delta'] as const;
+export type Landscape = (typeof LANDSCAPES)[number];
+export const LANDSCAPE_NAMES: Record<Landscape, string> = {
+  alps: 'Hautes montagnes',
+  volcano: 'Volcan',
+  massif: 'Vieux massif',
+  rift: 'Grande faille et lac',
+  isles: 'Côte et îles',
+  delta: 'Delta et plaine',
+};

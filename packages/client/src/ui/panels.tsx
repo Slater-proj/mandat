@@ -44,7 +44,7 @@ import {
   toast,
 } from '../state.ts';
 import type { View } from '../view/view.ts';
-import { Bar, Chart, dateOf, dayNow, eur, nf, plural, Sec, Sheet, Switch, short } from './bits.tsx';
+import { Bar, Chart, dateOf, dayNow, days, eur, nf, plural, Sec, Sheet, Switch, short } from './bits.tsx';
 import { Council, Gazette, Rumours, Tally } from './civic.tsx';
 import { Crafts } from './crafts.tsx';
 import { Desk, Economy, Treaties } from './desk.tsx';
@@ -412,7 +412,7 @@ function Program({ city, start, label }: { city: number; start: string[]; label:
 const Act = ({ id, t, d, cd }: { id: Parameters<typeof act>[0]; t: string; d: string; cd?: number }) => (
   <button type="button" class="card" disabled={!!cd} onClick={() => act(id)}>
     <b>{t}</b>
-    <small>{cd ? `De nouveau possible dans ${plural(cd, 'jour')}` : d}</small>
+    <small>{cd ? `De nouveau possible dans ${days(cd)}` : d}</small>
   </button>
 );
 const act = (id: Extract<Parameters<typeof cmd>[0], { k: 'action' }>['id']) => cmd({ k: 'action', id });
@@ -654,12 +654,12 @@ function Region({ view }: { view: View }) {
               <p>{k.desc}</p>
               <p class="tags">
                 <span>{eur(k.reward)} par jour</span>
-                <span>{plural(k.days, 'jour')}</span>
+                <span>{days(k.days)}</span>
                 <span>Critère : {k.need.toLowerCase()}</span>
               </p>
               {open ? (
                 <>
-                  <small>Clôture dans {plural(Math.max(1, k.until - dayNow()), 'jour')}</small>
+                  <small>Clôture dans {days(Math.max(1, k.until - dayNow()))}</small>
                   <ul class="rank">
                     {S.cities
                       .filter((c) => c.founded && c.id in k.scores)

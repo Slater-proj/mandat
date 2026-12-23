@@ -15,6 +15,7 @@ import {
   ERAS,
   type EraId,
   type FallWhy,
+  MAP,
 } from '@mandat/shared';
 import { unitsOf } from './battle.ts';
 import { fame, mayorOf } from './crafts.ts';
@@ -307,7 +308,7 @@ function reset(w: World, id: number, name: string): City {
 function clear(w: World, c: City) {
   for (let y = c.y - 1; y < c.y + 5; y++)
     for (let x = c.x - 1; x < c.x + 5; x++) {
-      const i = y * 160 + x,
+      const i = y * MAP + x,
         b = w.buildings.get(w.at[i]);
       if (b) w.removeBuilding(b);
       if (w.rubble[i]) w.clearRuin(w.rubble[i]);
@@ -320,7 +321,7 @@ function clear(w: World, c: City) {
 }
 /** Site where a city can start: empty, and nobody else's land. */
 export const vacant = (w: World) =>
-  w.cities.find((c) => !c.founded && !(w.owner[c.y * 160 + c.x] && w.owner[c.y * 160 + c.x] !== c.id + 1));
+  w.cities.find((c) => !c.founded && !(w.owner[c.y * MAP + c.x] && w.owner[c.y * MAP + c.x] !== c.id + 1));
 /** Settlers arrive where a city used to be. They find walls, and a few books. */
 export function resettle(w: World, c: City, name: string, player = 0) {
   const old = [...w.lost].reverse().find((q) => q.city === c.id),
@@ -364,7 +365,7 @@ export function agesDaily(w: World) {
         !w.rng.chance(0.012 * tide(w).come * w.opts.immigration)
       )
         continue;
-      if (vacant(w) !== c || w.fallout[s.y * 160 + s.x] > 20 || w.agents.size > w.opts.people - 60) continue;
+      if (vacant(w) !== c || w.fallout[s.y * MAP + s.x] > 20 || w.agents.size > w.opts.people - 60) continue;
       const root = old.name.replace(/^(Nouvelle|Haute|Belle|Sainte)-/, '');
       resettle(w, c, `${w.rng.pick(RENEW)}${root}`.slice(0, 24));
       continue;
@@ -375,13 +376,13 @@ export function agesDaily(w: World) {
       witnesses(w, c);
     }
     c.lean = c.peak >= 60 && c.pop < 9 ? c.lean + 1 : 0;
-    if (c.lean >= 12) fall(w, c, w.fallout[c.y * 160 + c.x] > 40 ? 'burnt' : 'emptied');
+    if (c.lean >= 12) fall(w, c, w.fallout[c.y * MAP + c.x] > 40 ? 'burnt' : 'emptied');
   }
   // Conquered cities remember their name.
   for (const q of w.lost) {
     if (q.why !== 'absorbed' || w.cities[q.city].founded) continue;
     const s = site(w, q.city),
-      m = w.cities[w.owner[s.y * 160 + s.x] - 1];
+      m = w.cities[w.owner[s.y * MAP + s.x] - 1];
     if (!m?.founded || w.day - q.to < 48 || w.wars.length) continue;
     const anger = (48 - m.mood) / 100 + (m.rule - 55) / 260 + m.dissent / 400 - w.units.size / 1500;
     if (anger > 0 && w.rng.chance(anger * 0.05)) {

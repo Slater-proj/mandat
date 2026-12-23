@@ -92,25 +92,35 @@ function wreck(w: World, c: City, b: Building): number {
   w.removeBuilding(b);
   return n;
 }
-/** Ground works on a cell, from the top layer down. Returns true if something was removed. */
+/** Ground works on a cell. `all` leaves bare ground, whatever was there. Returns true if something was removed. */
 function clear(w: World, i: number, only: Raze): boolean {
   const any = only === 'all';
+  let done = false;
+  // Pipes and cables go with the street above them: nobody expects pylons to grow where a road was.
   if (w.road[i] && (any || only === 'road')) {
-    const kept = any ? 0 : w.net[i];
     w.setRoad(i, 0);
-    if (kept) w.setNet(i, kept);
-  } else if (w.rail[i] && (any || only === 'rail')) w.setRail(i, false);
-  else if (w.net[i] && (any || only === 'net')) w.setNet(i, 0);
-  else if (w.wall[i] && any) w.wall[i] = 0;
-  else if (w.tree[i] && (any || only === 'tree')) w.tree[i] = 0;
-  else if (w.zone[i] && any) {
-    // Rezoning is paperwork: free.
-    w.zone[i] = 0;
-    w.touch(i);
-    return false;
-  } else return false;
-  w.touch(i);
-  return true;
+    done = true;
+  }
+  if (w.rail[i] && (any || only === 'rail')) {
+    w.setRail(i, false);
+    done = true;
+  }
+  if (w.net[i] && (any || only === 'net')) {
+    w.setNet(i, 0);
+    done = true;
+  }
+  if (w.wall[i] && any) {
+    w.wall[i] = 0;
+    done = true;
+  }
+  if (w.tree[i] && (any || only === 'tree')) {
+    w.tree[i] = 0;
+    done = true;
+  }
+  // Rezoning is paperwork: free.
+  if (any) w.zone[i] = 0;
+  if (done || any) w.touch(i);
+  return done;
 }
 export function bulldoze(w: World, c: City, r: Rect, only: Raze): Result {
   const l = cells(r, only === 'all' || only === 'building' ? 400 : 1600);

@@ -17,7 +17,7 @@ import * as I from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import { cmd, fire, S, setTool } from '../state.ts';
 import type { View } from '../view/view.ts';
-import { Bar, dateOf, dayNow, eur, nf, plural, Sec, Switch } from './bits.tsx';
+import { Bar, dateOf, dayNow, days, eur, nf, plural, Sec, Switch, since } from './bits.tsx';
 
 export const ERA_ICON = {
   dawn: I.Sunrise,
@@ -79,7 +79,7 @@ export function Era({ c }: { c?: CityDTO }) {
           <Ic size={30} aria-hidden="true" />
           <div>
             <b>{ERAS[g.era].name}</b>
-            <small>Depuis {plural(Math.max(1, dayNow() - g.since), 'jour')}</small>
+            <small>Depuis {since(Math.max(1, dayNow() - g.since))}</small>
           </div>
         </div>
         <p>{ERAS[g.era].desc}</p>
@@ -143,7 +143,7 @@ export function Space({ c, view }: { c: CityDTO; view: View }) {
       {!site && <p>Il faut un centre spatial : Savoir au niveau 3, puis un grand terrain plat.</p>}
       {o.cur && (
         <Bar
-          label={`${MISSIONS[o.cur].name} : décollage dans ${plural(o.left, 'jour')}`}
+          label={`${MISSIONS[o.cur].name} : décollage dans ${days(o.left)}`}
           v={MISSIONS[o.cur].days - o.left}
           max={MISSIONS[o.cur].days}
           note={`${o.left} j`}
@@ -251,7 +251,7 @@ export function Atom({ c }: { c: CityDTO }) {
         <>
           <p>
             {c.heads ? `${plural(c.heads, 'ogive')} en silo.` : 'Aucune ogive.'}
-            {m.forge ? ` La prochaine sera prête dans ${plural(m.forge, 'jour')}.` : ''}
+            {m.forge ? ` La prochaine sera prête dans ${days(m.forge)}.` : ''}
           </p>
           <Switch
             label="Riposte automatique"
@@ -293,9 +293,7 @@ export function Atom({ c }: { c: CityDTO }) {
           </p>
         </>
       )}
-      {c.pariah > 0 && (
-        <p class="bad">Au ban de la région encore {plural(c.pariah, 'jour')} : personne ne signe d’accord.</p>
-      )}
+      {c.pariah > 0 && <p class="bad">Au ban de la région encore {days(c.pariah)} : personne ne signe d’accord.</p>}
     </Sec>
   );
 }

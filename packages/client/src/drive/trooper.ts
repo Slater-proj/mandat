@@ -2,6 +2,7 @@
  * Bodies and engines of war under the player's hands: a soldier on foot, a tracked vehicle with its turret, a
  * helicopter, and the weapons they carry. Pure calculation; the town is known through `Streets`, the enemy not at all.
  */
+import { MAP } from '@mandat/shared';
 import type { Streets } from './car.ts';
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : Math.min(v, b)),
@@ -287,8 +288,8 @@ export class Copter {
     this.vx += ((s * this.pitch - c * this.roll) * 7 - this.vx * 1.05) * dt;
     this.vz += ((c * this.pitch + s * this.roll) * 7 - this.vz * 1.05) * dt;
     this.vy += (q.lift * 1.1 - this.vy) * ease(dt, 2.2);
-    this.x = clamp(this.x + this.vx * dt, 1, 159);
-    this.z = clamp(this.z + this.vz * dt, 1, 159);
+    this.x = clamp(this.x + this.vx * dt, 1, MAP - 1);
+    this.z = clamp(this.z + this.vz * dt, 1, MAP - 1);
     const g = floor(this.x, this.z);
     this.y = clamp(this.y + this.vy * dt, g + 0.03, g + 6);
     if (this.y <= g + 0.04) {

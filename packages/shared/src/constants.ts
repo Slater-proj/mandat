@@ -1,6 +1,27 @@
 /** World dimensions and time. 1 tick = 10 game minutes. */
-export const MAP = 160;
-export const CELLS = MAP * MAP;
+/** Side of the map in cells. A world keeps the size it was born with; one process holds one world at a time. */
+export let MAP = 160;
+export let CELLS = MAP * MAP;
+/** Sizes offered for a new world: side, name, number of towns. */
+export const SIZES = [
+  { side: 120, name: 'Petite', towns: 2, desc: 'Votre ville et une voisine. Rapide, même sur téléphone.' },
+  { side: 160, name: 'Moyenne', towns: 4, desc: 'Trois voisines, la taille habituelle.' },
+  { side: 208, name: 'Grande', towns: 6, desc: 'Cinq voisines et de longues lignes de train.' },
+  { side: 256, name: 'Immense', towns: 9, desc: 'Huit voisines. Pour un bon ordinateur et un bon serveur.' },
+] as const;
+const sized: (() => void)[] = [];
+/** Runs now and each time a world of another size is opened: for tables computed from the side of the map. */
+export function onResize(f: () => void) {
+  sized.push(f);
+  f();
+}
+export function resize(side: number) {
+  if (side === MAP) return;
+  if (!SIZES.some((s) => s.side === side)) throw new Error('Taille de carte inconnue');
+  MAP = side;
+  CELLS = side * side;
+  for (const f of sized) f();
+}
 export const WATER = 3; // altitude < WATER = water
 /** Highest natural summit, and highest mountain a player may raise. */
 export const SUMMIT = 33;

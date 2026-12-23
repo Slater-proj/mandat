@@ -5,8 +5,8 @@
  * traffic, birds of the day and crickets of the night, bells, fire, thunder. Moving or zooming changes the mix.
  * Browsers allow sound only after a gesture, so nothing is created before the first one.
  */
-import { calendar, type FxDTO, idx, inMap, MAP, WATER } from '@mandat/shared';
-import { on, S } from '../state.ts';
+import { type FxDTO, idx, inMap, MAP, WATER } from '@mandat/shared';
+import { on, S, sky } from '../state.ts';
 
 export interface Scene {
   /** What surrounds the camera, each between 0 and 1. */
@@ -91,7 +91,7 @@ export class Ambience {
     this.out.gain.setTargetAtTime(v * 2.2, this.ctx.currentTime, 0.3);
   }
   update(q: Scene, dt: number) {
-    const cal = calendar(S.tick),
+    const cal = sky(),
       m = mix(q, S.weather.kind, S.weather.wind, cal.hour, cal.season),
       t = this.ctx.currentTime;
     for (const k of Object.keys(LOOPS) as Loop[]) this.gains[k].gain.setTargetAtTime(m[k], t, 0.8);

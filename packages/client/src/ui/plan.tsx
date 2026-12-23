@@ -1,6 +1,8 @@
 /** Planning a city: loans, districts and their laws, bus and tram lines, and the adviser. */
 import {
   type CityDTO,
+  cx,
+  cy,
   instalment,
   LENDERS,
   LOCAL_KEYS,
@@ -25,7 +27,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { cmd, fire, isGod, myCity, notify, S, send, setTool, startRoute, tint } from '../state.ts';
 import { sketch } from '../view/routing.ts';
 import type { View } from '../view/view.ts';
-import { Bar, eur, nf, plural, Sec, Switch } from './bits.tsx';
+import { Bar, days, eur, nf, plural, Sec, Switch } from './bits.tsx';
 
 const pct = (v: number) => `${(v * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %`,
   years = (d: number) => plural(d / 24, 'an');
@@ -72,7 +74,7 @@ export function Loans({ c }: { c: CityDTO }) {
                   {l.k === 'city' ? S.cities[l.from]?.name : LENDERS[l.k].name}, {eur(l.sum)}
                 </b>
                 <small>
-                  {eur(l.daily)} par jour, encore {plural(l.left, 'jour')}
+                  {eur(l.daily)} par jour, encore {days(l.left)}
                   {l.missed > 0 && `. ${plural(l.missed, 'échéance manquée', 'échéances manquées')} de suite`}
                 </small>
               </span>
@@ -328,7 +330,7 @@ function Line({ r, own, view }: { r: RouteDTO; own: boolean; view: View }) {
           class="link"
           onClick={() => {
             const m = r.stops[r.stops.length >> 1];
-            view.look(m % 160, Math.floor(m / 160), 26);
+            view.look(cx(m), cy(m), 26);
           }}
         >
           Voir

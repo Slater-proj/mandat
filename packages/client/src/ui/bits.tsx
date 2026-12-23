@@ -148,10 +148,21 @@ export function Chart({
     </figure>
   );
 }
-/** Month and year of a day of the simulation. */
-export const dateOf = (day: number) => {
-  const c = calendar(day * TICKS_PER_DAY);
-  return `${c.monthName} ${c.year}`;
+/** Year of a day of the simulation. Months would contradict the sky, which keeps its own seasons. */
+export const dateOf = (day: number) => String(calendar(day * TICKS_PER_DAY).year);
+export const SEASONS = ['Hiver', 'Printemps', 'Été', 'Automne'];
+/** Time already gone by. */
+export const since = (n: number) => plural(n, 'jour');
+/** How long some days of the town last for the person who plays. */
+export const lasts = (days: number) => {
+  const min = (days * TICKS_PER_DAY * (S.ms || 625)) / 60000;
+  return min < 1
+    ? 'moins d’une min'
+    : min < 90
+      ? `${Math.round(min)} min`
+      : `${(min / 60).toFixed(1).replace('.', ',').replace(',0', '')} h`;
 };
+/** A wait: days of the town, and what that means on the clock of the player. */
+export const days = (n: number) => `${plural(n, 'jour')} (${lasts(n)})`;
 /** Today, in days of the simulation. */
 export const dayNow = () => Math.floor(S.tick / TICKS_PER_DAY);

@@ -1,5 +1,5 @@
 /** Gangs, brawls, mafia, corruption and scandals. */
-import { regimeAt } from '@mandat/shared';
+import { MAP, regimeAt } from '@mandat/shared';
 import { die } from './city.ts';
 import { openCrisis } from './crises.ts';
 import { arrest } from './mind.ts';
@@ -72,7 +72,7 @@ export function crimeDaily(w: World, c: City) {
   }
   for (const g of c.gangs) {
     g.members = g.members.filter((id) => w.agents.has(id));
-    const cop = w.cover.police[g.y * 160 + g.x];
+    const cop = w.cover.police[g.y * MAP + g.x];
     g.power = clamp(g.power + (g.members.length * 2.2 + c.mafia.power * 0.12 - g.power) * 0.08 - cop * 0.012);
     for (const id of [...g.members]) {
       const a = w.agents.get(id)!;
@@ -105,7 +105,7 @@ export function brawl(w: World, c: City) {
     B = pick(h.members);
   const x = Math.round((g.x + h.x) / 2),
     y = Math.round((g.y + h.y) / 2),
-    cell = y * 160 + x,
+    cell = y * MAP + x,
     cop = w.cover.police[cell];
   let hurt = 0,
     dead = 0,

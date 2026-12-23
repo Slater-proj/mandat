@@ -71,6 +71,25 @@ function Options() {
             const o = OPTIONS[k],
               v = S.options[k] ?? o.base,
               step = 'step' in o ? o.step : 0.25;
+            if ('choices' in o)
+              return (
+                <label class="slider" key={k}>
+                  <span>{o.name}</span>
+                  <select
+                    disabled={!host}
+                    value={v}
+                    onChange={(e) => send({ t: 'option', key: k, v: +e.currentTarget.value })}
+                  >
+                    {!o.choices.some(([n]) => n === v) && <option value={v}>{v}</option>}
+                    {o.choices.map(([n, label]) => (
+                      <option value={n} key={n}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  <small>{o.desc}</small>
+                </label>
+              );
             return (
               <label class="slider" key={k}>
                 <span>

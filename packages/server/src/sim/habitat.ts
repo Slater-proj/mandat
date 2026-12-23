@@ -2,13 +2,17 @@
  * What the land offers to wild animals: fodder that grows with the seasons and runs out when too many graze,
  * shelter, water, and everything people do to it. Sensed on blocks of 4 by 4 cells, once a day.
  */
-import { ANIMALS, type Animal, ASH, CELLS, cx, cy, idx, inMap, MAP, TREELINE, WATER } from '@mandat/shared';
+import { ANIMALS, type Animal, ASH, CELLS, cx, cy, idx, inMap, MAP, onResize, TREELINE, WATER } from '@mandat/shared';
 import { clamp } from './rng.ts';
 import type { World } from './world.ts';
 
 export const BLOCK = 4;
-export const SIDE = MAP / BLOCK;
-export const BLOCKS = SIDE * SIDE;
+export let SIDE = 0;
+export let BLOCKS = 0;
+onResize(() => {
+  SIDE = MAP / BLOCK;
+  BLOCKS = SIDE * SIDE;
+});
 export const blockAt = (x: number, y: number) =>
   clamp(Math.floor(y / BLOCK), 0, SIDE - 1) * SIDE + clamp(Math.floor(x / BLOCK), 0, SIDE - 1);
 

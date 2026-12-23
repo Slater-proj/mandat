@@ -67,7 +67,18 @@ const CALENDAR: Record<number, Fete> = {
   20: { name: 'Nuit des lanternes', joy: 1.8 },
   23: { name: 'Marché de Noël', joy: 2.6 },
 };
-const today = (w: World) => CALENDAR[w.day % 24];
+/** Two for each season of the sky: no Christmas market under a summer sun. */
+const SEASONAL = [
+  [23, 0],
+  [3, 8],
+  [11, 13],
+  [17, 20],
+];
+const today = (w: World): Fete | undefined => {
+  const d = w.day % 24;
+  if (!w.free) return CALENDAR[d];
+  return d === 5 || d === 17 ? CALENDAR[SEASONAL[w.sky.season][d === 5 ? 0 : 1]] : undefined;
+};
 export function feteDaily(w: World, c: City) {
   const f = today(w),
     before = c.fete;
@@ -91,7 +102,8 @@ export function feteDaily(w: World, c: City) {
 export function feteHourly(w: World) {
   const f = today(w),
     h = Math.floor(w.cal.hour);
-  if (!f?.sky || h < 21 || h > 23) return;
+  // The rockets wait for the evening of the town, and for a real night when the sky has one.
+  if (!f?.sky || h < 21 || h > 23 || (w.free && w.sky.hour > 7 && w.sky.hour < 20)) return;
   for (const c of w.cities)
     if (c.fete)
       for (let k = 0; k < 7; k++)

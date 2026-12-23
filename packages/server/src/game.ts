@@ -2,15 +2,17 @@
 
 import { scrypt as _s, randomBytes, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import type { Command } from '@mandat/shared';
+import type { Command, SkyDTO } from '@mandat/shared';
 import {
   CHILD,
   ClientMsg,
+  type Landscape,
   OPTIONS,
   type OptionKey,
   type PlayMode,
   type Power,
   type ReportDTO,
+  resize,
   type ServerMsg,
   TICKS_PER_DAY,
   YOUNG,
@@ -29,6 +31,7 @@ import {
   people,
   sagaDTO,
   warsDTO,
+  weatherDTO,
   wildDTO,
 } from './dto.ts';
 import { Registry } from './registry.ts';
@@ -43,6 +46,7 @@ import { godApply, miracle } from './sim/god.ts';
 import { release } from './sim/hands.ts';
 import { houseCmd, newHouse } from './sim/house.ts';
 import { leadOf } from './sim/lead.ts';
+import { runSky } from './sim/nature.ts';
 import { begin, questAct } from './sim/quest.ts';
 import { roleAct } from './sim/roles.ts';
 import { refreshLines } from './sim/transport.ts';
@@ -53,6 +57,12 @@ import { twin } from './twin.ts';
 import { Tickets } from './web.ts';
 
 const scrypt = promisify(_s) as (p: string, s: string, n: number) => Promise<Buffer>;
+const newKey = () => randomBytes(6).toString('hex');
+/** Time on the wall of the host, in hours. */
+const hourNow = () => {
+  const d = new Date();
+  return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+};
 export const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 19), ...a);
 interface Client {
   ws: WebSocket;
@@ -105,6 +115,8 @@ export class Game {
     const s = await store.open(log);
     if (s) {
       this.world = s.world;
+      this.world.key ||= newKey();
+      this.world.title ||= 'Première partie';
       log(`Monde chargé : jour ${this.world.day}, ${this.world.agents.size} habitants`);
       const missed = Math.min(CONFIG.catchupDays, (Date.now() - s.savedAt) / 1000 / CONFIG.idleDaySeconds);
       if (missed > 0.01) await this.skip(missed, 'Rattrapage du temps d’arrêt');
@@ -114,21 +126,46 @@ export class Game {
     this.loop();
   }
   async fresh(seed: number) {
-    this.world = createWorld(seed);
-    log(`Nouveau monde créé, graine ${seed}`);
+    this.world = this.create(seed, CONFIG.side);
     await store.save(this.world);
+  }
+  create(seed: number, side = 160, kind?: Landscape, name = ''): World {
+    const w = createWorld(seed, side, kind);
+    w.key = newKey();
+    w.title = name || `Région ${seed % 1000}`;
+    log(`Nouveau monde créé, graine ${seed}, ${side} cases de côté`);
+    return w;
   }
   get active() {
     return [...this.clients].some((c) => c.player);
   }
   get msPerTick() {
     return (
-      (this.active ? (CONFIG.daySeconds * 1000) / (this.speed || 1) : CONFIG.idleDaySeconds * 1000) / TICKS_PER_DAY
+      (this.active
+        ? (CONFIG.daySeconds * 1000) / (this.speed || 1) / this.world.opts.tempo
+        : CONFIG.idleDaySeconds * 1000) / TICKS_PER_DAY
     );
+  }
+  /** Minutes between two sunrises. */
+  private get skyDay() {
+    return this.world.opts.skyDay;
+  }
+  /**
+   * One tick of the town, and what it is worth for the sky. The sun keeps its own pace whatever the speed of the game:
+   * only the town goes faster.
+   */
+  private advance() {
+    const w = this.world,
+      pace = ((this.msPerTick / 60000) * TICKS_PER_DAY) / this.skyDay;
+    runSky(w, pace, this.skyDay >= 1440 && !this.busy ? hourNow() : -1);
+    step(w, { present: this.present, online: this.online });
   }
   private present = (c: City) =>
     [...this.clients].some(
-      (k) => k.player && (k.player.id === c.player || (k.player.mode === 'god' && k.player.home === c.id)),
+      (k) =>
+        k.player &&
+        ((k.player.id === c.player && k.player.mode !== 'watch') ||
+          (k.player.mode === 'god' && k.player.home === c.id)),
     );
 
   private online = (p: Player) => [...this.clients].some((k) => k.player === p);
@@ -143,7 +180,7 @@ export class Game {
       while (n > 0) {
         const t = performance.now();
         while (n > 0 && performance.now() - t < 40) {
-          step(this.world, { present: this.present, online: this.online });
+          this.advance();
           n--;
         }
         this.flushIdle();
@@ -178,7 +215,7 @@ export class Game {
     if (this.busy || this.paused || (this.active && this.speed === 0)) this.due = now + ms;
     while (now >= this.due && k < 6) {
       const t = performance.now();
-      step(this.world, { present: this.present, online: this.online });
+      this.advance();
       this.perf = this.perf * 0.98 + (performance.now() - t) * 0.02;
       this.due += ms;
       k++;
@@ -214,6 +251,7 @@ export class Game {
         tick: this.world.tick,
         ms: this.paused || !this.speed ? 0 : this.msPerTick,
         speed: this.speed,
+        sky: this.skyNow(),
         trips: this.world.newTrips,
       });
       this.world.newTrips = [];
@@ -221,6 +259,12 @@ export class Game {
       this.sendUnits();
       this.sendWild();
     } else this.flushIdle();
+  }
+  /** Hour and season of the sky, and how many hours pass in a second. */
+  private skyNow(): SkyDTO {
+    const { hour, season } = this.world.sky,
+      still = this.paused || !this.speed;
+    return [Math.round(hour * 1000) / 1000, season, still ? 0 : 24 / (this.skyDay * 60)];
   }
   private sendUnits(force = false) {
     const w = this.world;
@@ -296,8 +340,12 @@ export class Game {
     this.all({ t: 'crowd', l });
   }
   // --- Fast-forward: watching the years go by ---
+  /** Is a mayor at work right now? They own the clock then. */
+  private get governed() {
+    return [...this.clients].some((k) => k.player && k.player.city >= 0 && k.player.mode !== 'watch');
+  }
   private canLapse(p: Player) {
-    return p.city < 0 && ![...this.clients].some((k) => k.player && k.player.city >= 0);
+    return (p.city < 0 || p.mode === 'watch') && !this.governed;
   }
   startLapse(p: Player, city: number): string {
     const c = this.world.cities[city];
@@ -321,14 +369,14 @@ export class Game {
       // Nobody fast-forwards the world for someone who left.
       stop = !this.online(L.p) || !this.canLapse(L.p) || w.tick - L.from > 240 * TICKS_PER_DAY;
     while (!stop && n < max && performance.now() - t0 < 32) {
-      step(w, { present: this.present, online: this.online });
+      this.advance();
       n++;
       if (w.cities[L.city].candidates.length) stop = true;
     }
     w.newTrips = [];
     if (t0 - L.sent > 200) {
       L.sent = t0;
-      this.all({ t: 'tick', tick: w.tick, ms: 2, speed: this.speed, trips: [] });
+      this.all({ t: 'tick', tick: w.tick, ms: 2, speed: this.speed, sky: this.skyNow(), trips: [] });
       this.flushMap();
       this.sendUnits();
     }
@@ -414,7 +462,7 @@ export class Game {
       contracts: w.contracts,
       me: meDTO(w, p, this.canLapse(p)),
       treaties: w.treaties.filter((t) => t.wait < 0 || t.a === p.city || t.b === p.city),
-      weather: w.weather,
+      weather: weatherDTO(w),
       market: marketDTO(w),
       wrath: w.wrath,
       wars: warsDTO(w),
@@ -433,15 +481,110 @@ export class Game {
   /** An administrator brings another world: the present one is backed up first. */
   async replace(buf: Buffer): Promise<string> {
     if (this.busy) throw new Error('le monde avance, réessayez dans un instant');
-    const { world, name } = await store.accept(buf);
-    if (!world.players.some((p) => p.admin)) throw new Error('aucun administrateur dans ce monde');
-    await store.backup(this.world);
+    const before = this.world,
+      { world, name, file } = await store.accept(buf);
+    if (!world.players.some((p) => p.admin)) {
+      resize(before.side);
+      throw new Error('aucun administrateur dans ce monde');
+    }
+    world.key = newKey();
+    world.title ||= 'Monde importé';
     this.world = world;
+    await file();
+    await store.shelve(before);
     await store.save(world);
     log(`Monde remplacé par ${name}`);
     // Accounts live in the world: everybody signs in again.
     for (const c of [...this.clients]) c.ws.close(4001, 'Nouveau monde');
-    return `Monde du jour ${world.day} en place. L’ancien est dans les sauvegardes.`;
+    return `Monde du jour ${world.day} en place. L’ancien est rangé dans les parties.`;
+  }
+
+  // --- Several games: one runs, the others sleep on the disk ---
+  private passes = new Map<string, { name: string; until: number }>();
+  /** Changes the world under everybody's feet. Each page loads again and comes back with a pass of its own. */
+  async swap(make: () => World | Promise<World>) {
+    if (this.busy) throw new Error('Le monde avance, réessayez dans un instant');
+    this.busy = true;
+    const old = this.world;
+    try {
+      if (this.lapse) this.endLapse();
+      await store.shelve(old);
+      const w = await make();
+      // Accounts follow their owners from one game to the next; towns and careers do not.
+      for (const p of old.players)
+        if (!w.players.some((q) => q.name.toLowerCase() === p.name.toLowerCase())) w.players.push(this.account(w, p));
+      for (const p of w.players) p.admin ||= !!old.players.find((q) => q.admin && q.name === p.name);
+      this.world = w;
+      this.speed = 1;
+      this.lastDay = this.reviewed = -1;
+      this.linesSent = '';
+      this.placesSent = -1;
+      await store.save(w);
+    } catch (e) {
+      this.world = old;
+      resize(old.side);
+      throw e;
+    } finally {
+      this.busy = false;
+      this.due = performance.now();
+    }
+    for (const c of [...this.clients]) {
+      if (!c.player) {
+        c.ws.close(4001, 'Une autre partie vient de commencer');
+        continue;
+      }
+      const pass = randomBytes(24).toString('hex');
+      this.passes.set(pass, { name: c.player.name, until: Date.now() + 60000 });
+      this.send(c, { t: 'move', pass });
+      // Nobody from the old world leaves its mark on the new one.
+      c.player = null;
+    }
+    log(`Partie « ${this.world.title} » ouverte`);
+  }
+  private account(w: World, p: Pick<Player, 'name' | 'salt' | 'hash' | 'admin'>): Player {
+    const home = w.cities.find((c) => c.founded)?.id ?? 0;
+    return {
+      id: w.id(),
+      name: p.name,
+      salt: p.salt,
+      hash: p.hash,
+      city: -1,
+      reputation: 50,
+      terms: 0,
+      lastSeen: w.tick,
+      lastReal: Date.now(),
+      snap: null,
+      ...playerV2(w.cities.length),
+      ...playerV3(),
+      home,
+      house: newHouse(home),
+      admin: p.admin,
+      mode: 'watch',
+      fund: 900,
+      fresh: true,
+    };
+  }
+  private async games(c: Client, p: Player, m: Extract<ClientMsg, { t: 'games' }>) {
+    if (!p.admin) return this.send(c, { t: 'error', msg: 'Réservé aux administrateurs' });
+    try {
+      if (m.act === 'new') {
+        const seed = m.seed ?? randomBytes(4).readUInt32LE();
+        this.house.audit(p.name, `nouvelle partie ${m.name ?? ''}`);
+        return await this.swap(() => this.create(seed, m.side, m.kind || undefined, m.name));
+      }
+      if (m.act === 'load' && m.id && m.id !== this.world.key) {
+        this.house.audit(p.name, `partie ${m.id}`);
+        return await this.swap(() => store.openGame(m.id!));
+      }
+      if (m.act === 'drop' && m.id && m.id !== this.world.key) await store.dropGame(m.id);
+      if (m.act === 'rename' && m.id && m.name) {
+        if (m.id === this.world.key) this.world.title = m.name;
+        else await store.renameGame(m.id, m.name);
+      }
+    } catch (e) {
+      this.send(c, { t: 'error', msg: (e as Error).message });
+    }
+    this.send(c, { t: 'games', l: await store.listGames(this.world) });
   }
   /** One twin at a time: the real world comes first. */
   private twinOf: Client | null = null;
@@ -544,9 +687,20 @@ export class Game {
       }
       return;
     }
+    if (m.t === 'resume') {
+      const s = this.passes.get(m.pass),
+        q = s && s.until > Date.now() && w.players.find((k) => k.name === s.name);
+      this.passes.delete(m.pass);
+      if (q && !c.player) this.enterRoom(c, q, '');
+      else c.ws.close(4001, 'Reconnectez-vous');
+      return;
+    }
     const p = c.player;
     if (!p) return;
     switch (m.t) {
+      case 'games':
+        await this.games(c, p, m);
+        break;
       case 'cmd': {
         let res: Result;
         if (this.busy) res = { ok: false, msg: 'Le monde avance, un instant…', cost: 0 };
@@ -598,6 +752,10 @@ export class Game {
         break;
       case 'mode': {
         const e = this.enter(p, m.v, m.cityName ?? '');
+        if (!e && m.quest) {
+          const q = begin(w, p, m.quest);
+          if (!q.ok) this.send(c, { t: 'say', text: q.msg });
+        }
         if (e) this.send(c, { t: 'error', msg: e });
         else for (const k of this.clients) if (k.player === p) this.welcome(k, null);
         this.sendOnline();
@@ -668,10 +826,17 @@ export class Game {
         break;
       }
       case 'speed':
-        if (p.city >= 0 || ![...this.clients].some((k) => k.player && k.player.city >= 0)) {
+        if ((p.city >= 0 && p.mode !== 'watch') || !this.governed) {
           this.speed = [0, 1, 2, 4, 8, 16].includes(m.v) ? m.v : 1;
           this.due = performance.now() + this.msPerTick;
-          this.all({ t: 'tick', tick: w.tick, ms: this.speed ? this.msPerTick : 0, speed: this.speed, trips: [] });
+          this.all({
+            t: 'tick',
+            tick: w.tick,
+            ms: this.speed ? this.msPerTick : 0,
+            speed: this.speed,
+            sky: this.skyNow(),
+            trips: [],
+          });
         } else this.send(c, { t: 'error', msg: 'Le maire en ligne règle le temps' });
         break;
       case 'agent':
@@ -709,7 +874,16 @@ export class Game {
     const w = this.world;
     if (mode === 'god' && !(w.opts.god === 2 || (w.opts.god === 1 && p.admin)))
       return 'Le mode dieu est réservé aux administrateurs de ce monde';
-    if (p.city >= 0 && mode !== 'mayor') {
+    p.fresh = false;
+    // Watching is a pause, not a resignation: the deputy keeps the town, and its mayor finds it again.
+    if (mode === 'watch' || (mode === 'mayor' && p.city >= 0)) {
+      p.mode = mode;
+      if (p.home < 0 || !w.cities[p.home]?.founded)
+        p.home = p.city >= 0 ? p.city : w.rng.pick(w.cities.filter((q) => q.founded)).id;
+      if (p.house.city < 0) p.house = newHouse(p.home);
+      return '';
+    }
+    if (p.city >= 0) {
       const c = w.cities[p.city];
       exile(w, p, { k: 'exile', id: 'resign', city: c.id });
     }
@@ -770,19 +944,7 @@ export class Game {
         this.send(c, { t: 'error', msg: 'Ce nom vient d’être pris' });
         return;
       }
-      p = {
-        id: w.id(),
-        name: m.name,
-        ...h,
-        city: -1,
-        reputation: 50,
-        terms: 0,
-        lastSeen: w.tick,
-        lastReal: Date.now(),
-        snap: null,
-        ...playerV2(w.cities.length),
-        ...playerV3(),
-      };
+      p = { ...this.account(w, { name: m.name, ...h, admin: false }), mode: 'mayor', fresh: false };
       w.players.push(p);
       // The first player to arrive owns the world.
       p.admin = w.players.length === 1;
@@ -806,8 +968,11 @@ export class Game {
       this.send(c, { t: 'error', msg: `Serveur complet : ${CONFIG.maxPlayers} joueurs en ligne` });
       return;
     }
-    c.player = p;
     this.fails.delete(c.ip);
+    this.enterRoom(c, p, notice);
+  }
+  private enterRoom(c: Client, p: Player, notice: string) {
+    c.player = p;
     this.due = Math.min(this.due, performance.now() + this.msPerTick);
     this.welcome(c, this.report(p));
     if (notice) this.send(c, { t: 'say', text: notice });
@@ -871,7 +1036,10 @@ export class Game {
       me: meDTO(w, p, this.canLapse(p)),
       tick: w.tick,
       msPerTick: this.speed ? this.msPerTick : 0,
+      side: w.side,
+      game: w.title,
       speed: this.speed,
+      sky: this.skyNow(),
       map: {
         h: encodeLayer(w.height),
         tree: encodeLayer(w.tree),
@@ -895,7 +1063,7 @@ export class Game {
       contracts: w.contracts,
       treaties: w.treaties.filter((t) => t.wait < 0 || t.a === p.city || t.b === p.city),
       lines: w.lines,
-      weather: w.weather,
+      weather: weatherDTO(w),
       market: marketDTO(w),
       wrath: w.wrath,
       places: w.places,

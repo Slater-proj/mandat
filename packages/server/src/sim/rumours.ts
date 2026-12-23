@@ -5,7 +5,7 @@
  * a rumour only lives through the meetings of `mind.ts`, so it follows families, workplaces and cafés, dies in a city
  * where people trust their mayor, and can be traced back, person by person, to the one who started it.
  */
-import { ADULT, REPLIES, RUMOURS, type RumourKind, type RumourReply } from '@mandat/shared';
+import { ADULT, MAP, REPLIES, RUMOURS, type RumourKind, type RumourReply } from '@mandat/shared';
 import { scandal } from './crime.ts';
 import { align, remember } from './people.ts';
 import { no, ok, type Result } from './result.ts';
@@ -296,7 +296,7 @@ export function rumourLayer(w: World): Uint8Array {
     const at = w.cellOf(b);
     for (let y = -2; y <= 2; y++)
       for (let x = -2; x <= 2; x++) {
-        const i = at + y * 160 + x;
+        const i = at + y * MAP + x;
         if (i >= 0 && i < out.length) out[i] = Math.min(160, out[i] + (v * 0.5) / (1 + x * x + y * y));
       }
   }

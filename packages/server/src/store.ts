@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { gunzip, gzip } from 'node:zlib';
+import { type GameDTO, MAP, resize } from '@mandat/shared';
 import { CONFIG } from './config.ts';
 import { deserialize, serialize, type World } from './sim/world.ts';
 
@@ -41,24 +42,79 @@ export function save(w: World): Promise<number> {
   chain = p.catch(() => {});
   return p;
 }
+// --- Several games ----------------------------------------------------------------------------------
+/** One game runs, from world.json.gz. The others sleep in `parties`, with a small index so that nobody unpacks them. */
+const games = () => path.join(CONFIG.data, 'parties'),
+  sheet = () => path.join(games(), 'index.json'),
+  fileOf = (id: string) => {
+    if (!/^[\w-]{1,40}$/.test(id)) throw new Error('Partie inconnue');
+    return path.join(games(), `${id}.json.gz`);
+  };
+type Card = Omit<GameDTO, 'on'>;
+const index = async (): Promise<Card[]> => JSON.parse(await fs.readFile(sheet(), 'utf8').catch(() => '[]'));
+const card = (w: World): Card => ({
+  id: w.key,
+  name: w.title || 'Partie sans nom',
+  side: w.side,
+  year: w.cal.year,
+  pop: w.agents.size,
+  saved: Date.now(),
+});
+const writeIndex = async (l: Card[]) => {
+  await fs.mkdir(games(), { recursive: true });
+  await write(sheet(), Buffer.from(JSON.stringify(l, null, 1)));
+};
+/** Every game of this server, the one that runs first. */
+export async function listGames(w: World): Promise<GameDTO[]> {
+  const l = (await index()).filter((g) => g.id !== w.key).sort((a, b) => b.saved - a.saved);
+  return [{ ...card(w), on: true }, ...l.map((g) => ({ ...g, on: false }))];
+}
+/** Puts the game that runs to sleep. It can be opened again as it was. */
+export async function shelve(w: World) {
+  await save(w);
+  await fs.mkdir(games(), { recursive: true });
+  await fs.copyFile(main(), fileOf(w.key));
+  await writeIndex([...(await index()).filter((g) => g.id !== w.key), card(w)]);
+}
+export async function openGame(id: string): Promise<World> {
+  const raw = await fs.readFile(fileOf(id)).catch(() => null);
+  if (!raw) throw new Error('Partie introuvable');
+  return deserialize((await unzip(raw)).toString());
+}
+export async function dropGame(id: string) {
+  await fs.rm(fileOf(id), { force: true });
+  await writeIndex((await index()).filter((g) => g.id !== id));
+}
+export async function renameGame(id: string, name: string) {
+  const l = await index(),
+    g = l.find((q) => q.id === id);
+  if (!g) throw new Error('Partie introuvable');
+  g.name = name;
+  await writeIndex(l);
+}
 /** The world as a file to keep elsewhere. */
 export const pack = async (w: World) => zip(serialize(w), { level: 6 });
-/** Reads a world sent by an administrator, and files it with the backups. Nothing is replaced here. */
-export async function accept(buf: Buffer): Promise<{ world: World; name: string }> {
+/** Reads a world sent by an administrator, and tells how to file it with the backups. Nothing is replaced here. */
+export async function accept(buf: Buffer): Promise<{ world: World; name: string; file: () => Promise<void> }> {
   // A small file must not unfold into all the memory of the machine.
   const json = await unzip(buf, { maxOutputLength: 5e8 }).catch(() => {
     throw new Error('ce fichier n’est pas une sauvegarde de MANDAT');
   });
+  const name = `import-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.json.gz`,
+    side = MAP;
   let world: World;
   try {
     world = deserialize(json.toString());
   } catch (e) {
+    // The world that runs keeps the size of its map.
+    resize(side);
     throw new Error(/version/i.test((e as Error).message) ? (e as Error).message : 'sauvegarde abîmée ou incomplète');
   }
-  const name = `import-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.json.gz`;
-  await fs.mkdir(dir(), { recursive: true });
-  await write(path.join(dir(), name), buf);
-  return { world, name };
+  return {
+    world,
+    name,
+    file: () => fs.mkdir(dir(), { recursive: true }).then(() => write(path.join(dir(), name), buf)),
+  };
 }
 export async function backup(w: World): Promise<string> {
   await save(w);

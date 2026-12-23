@@ -3,16 +3,23 @@
  * side, rain wears everything down, springs born on the heights find their way to the coast, and only then do people
  * and forests settle where the land suits them. Everything follows from the seed.
  */
-import { CELLS, cx, cy, idx, inMap, MAP, type PlaceDTO, SUMMIT, TREELINE, WATER } from '@mandat/shared';
+import {
+  CELLS,
+  cx,
+  cy,
+  idx,
+  inMap,
+  LANDSCAPES,
+  type Landscape,
+  MAP,
+  type PlaceDTO,
+  SUMMIT,
+  TREELINE,
+  WATER,
+} from '@mandat/shared';
 import { clamp, lerp, type Rng } from './rng.ts';
 import { erode, neighbors4, noise, seedFlora } from './terrain.ts';
 
-/**
- * alps: young chain folded by two plates. volcano: an old cone and its crater. massif: ancient mountains worn round.
- * rift: a plate tearing apart, with a long lake at the bottom. isles: a broken coast. delta: a great plain.
- */
-export const LANDSCAPES = ['alps', 'volcano', 'massif', 'rift', 'isles', 'delta'] as const;
-export type Landscape = (typeof LANDSCAPES)[number];
 type Noise = ReturnType<typeof noise>;
 
 /** Share of the map under the sea. Most of the land has to stay fit for towns. */
@@ -349,20 +356,28 @@ function carve(rng: Rng, f: Float32Array, path: number[], source: number, mouth:
     }
   return line.slice(0, foot + 1).flatMap(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
 }
-/** One town per quarter of the map: on level ground, neither in the waves nor on a slope. */
+/** Where towns may start: columns and rows, by side of the map. A small map only uses two opposite corners. */
+const PLAN: Record<number, [number, number]> = { 120: [2, 2], 160: [2, 2], 208: [3, 2], 256: [3, 3] };
+/** One town per district of the map: on level ground, neither in the waves nor on a slope. */
 function settle(rng: Rng, f: Float32Array) {
-  return [
-    [0, 0],
-    [1, 0],
-    [0, 1],
-    [1, 1],
-  ].map(([qx, qy]) => {
+  const [cols, rows] = PLAN[MAP],
+    // Room left between two districts, and how far a town may stand from the first corner of its own.
+    room = (n: number) => {
+      const jitter = MAP >= 160 && n === 2 ? 34 : Math.max(12, Math.round((MAP - 50) / n) - 40);
+      return { jitter, step: (MAP - 51 - jitter) / (n - 1) };
+    },
+    X = room(cols),
+    Y = room(rows),
+    spots = Array.from({ length: cols * rows }, (_, n) => [n % cols, Math.floor(n / cols)]).filter(
+      ([a, b]) => MAP >= 160 || a === b,
+    );
+  return spots.map(([qx, qy]) => {
     let best = -1e9,
       at = { x: 0, y: 0 };
     for (let k = 0; k < 220; k++) {
-      const x = rng.int(25, 59) + qx * 75,
-        y = rng.int(25, 59) + qy * 75;
-      let s = -Math.hypot(x - 42 - qx * 75, y - 42 - qy * 75) * 0.35;
+      const x = rng.int(25, 25 + X.jitter) + Math.round(qx * X.step),
+        y = rng.int(25, 25 + Y.jitter) + Math.round(qy * Y.step);
+      let s = -Math.hypot(x - 25 - X.jitter / 2 - qx * X.step, y - 25 - Y.jitter / 2 - qy * Y.step) * 0.35;
       for (let b = -15; b <= 15; b += 3)
         for (let a = -15; a <= 15; a += 3) {
           const h = f[idx(x + a, y + b)];
@@ -404,13 +419,13 @@ function pond(f: Float32Array, wavy: Noise, X: number, Y: number, R: number) {
     }
 }
 
-/** A whole region: relief, water, woods, names, and four sites where a town can start. */
+/** A whole region: relief, water, woods, names, and the sites where towns can start. */
 export function generateTerrain(rng: Rng, kind: Landscape = rng.pick([...LANDSCAPES])) {
   const places: PlaceDTO[] = [],
     F = frame(rng, kind),
     f = bedrock(rng, kind, F, places),
     wavy = noise(rng, 26);
-  erode(rng, f, 12000);
+  erode(rng, f, Math.round((12000 * CELLS) / 25600));
   const sites = settle(rng, f),
     town = (i: number) => {
       let d = 99;
@@ -474,7 +489,7 @@ export function generateTerrain(rng: Rng, kind: Landscape = rng.pick([...LANDSCA
     tops = Array.from({ length: 1400 }, () => idx(rng.int(8, MAP - 9), rng.int(8, MAP - 9))).sort(
       (a, b) => f[b] - f[a],
     ),
-    many = kind === 'delta' || kind === 'rift' ? 4 : 5;
+    many = Math.round(((kind === 'delta' || kind === 'rift' ? 4 : 5) * MAP) / 160);
   for (const i of tops)
     if (
       springs.length < many &&
