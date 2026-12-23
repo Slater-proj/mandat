@@ -77,13 +77,21 @@ try {
     p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     // A municipal decision can pop up at any time: postpone it, as a busy player would.
     const later = p.locator('.modal footer .link', { hasText: 'Plus tard' });
-    // Another decision may take its place at once: the handler then simply runs again.
-    await p.addLocatorHandler(later, () => later.click(), { noWaitAfter: true });
+    await p.addLocatorHandler(later, () => postpone(p), { noWaitAfter: true });
     await p.goto(`http://localhost:${port}`);
     // Software rendering is slow: half resolution is enough to check a journey.
     if (!process.argv.includes('--beau')) await p.evaluate(() => window.mandat.view.r.setPixelRatio(0.5));
     return p;
   };
+  /**
+   * Clicks "later" at once. Playwright's own click waits for a still element: when another decision takes its place
+   * meanwhile, it would call this very handler again and wait for itself forever.
+   */
+  const postpone = (p) =>
+    p.evaluate(() => {
+      const l = [...document.querySelectorAll('.modal footer .link')];
+      l.find((b) => b.textContent.includes('Plus tard'))?.click();
+    });
   const enter = async (p, name = 'Camille', role = 'Maire') => {
     await p.fill('input[autocomplete=username]', name);
     await p.fill('input[type=password]', 'secret');
@@ -338,8 +346,7 @@ try {
       window.mandat.S.report = null;
     });
     const later = p.locator('.modal:not(.scene) footer .link', { hasText: 'Plus tard' });
-    // Another decision may take its place at once: the handler then simply runs again.
-    await p.addLocatorHandler(later, () => later.click(), { noWaitAfter: true });
+    await p.addLocatorHandler(later, () => postpone(p), { noWaitAfter: true });
     const quest = () => p.evaluate(() => window.mandat.S.me.quest);
     await p.click('.nav button:has-text("Objectifs")');
     await p.waitForSelector('.feats .done');
