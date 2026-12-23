@@ -46,7 +46,7 @@ import { DebateStage } from './civic.tsx';
 import { Login } from './lobby.tsx';
 import { dayNow, Info, Layers, NewsList, net, Panels } from './panels.tsx';
 import { LapseBar } from './power.tsx';
-import { SceneDialog, Tracker } from './quest.tsx';
+import { SceneDialog, sceneOpen, Tracker } from './quest.tsx';
 import { SKY } from './sky.tsx';
 
 type Ico = typeof I.X;
@@ -713,7 +713,7 @@ function Crisis() {
     k = c?.mine?.crises[0],
     [hide, setHide] = useState(0);
   // One dialog at a time: the story speaks first.
-  if (!k || S.report || (S.me?.quest?.scene && !S.later)) return null;
+  if (!k || S.report || sceneOpen()) return null;
   if (hide === k.id)
     return (
       <button type="button" class="crisis-pill" onClick={() => setHide(0)}>

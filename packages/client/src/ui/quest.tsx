@@ -90,10 +90,17 @@ export function Tracker() {
 }
 
 /** A page of the story, or the verdict of a challenge. */
+/** Identifies one scene, so that postponing it does not postpone the next chapter. */
+const sceneKey = (q: QuestDTO) => `${q.id}${q.step}${q.ending}`;
+/** Is a scene of the story on screen right now? Other dialogs wait for it. */
+export const sceneOpen = () => {
+  const q = S.me?.quest;
+  return !!q?.scene && S.later !== sceneKey(q);
+};
 export function SceneDialog() {
   const q = S.me?.quest;
   if (!q?.scene || S.report || S.lapse) return null;
-  const key = `${q.id}${q.step}${q.ending}`;
+  const key = sceneKey(q);
   if (S.later === key)
     return (
       <button
