@@ -227,10 +227,16 @@ export class Game {
     w.fx = [];
   }
   private linesSent = '';
+  /** How many named places the players already know: the list only ever grows. */
+  private placesSent = -1;
   private sendWild() {
     const w = this.world;
     if (!this.active) return;
     if (w.tick % 3 === 0) this.all({ t: 'wild', wild: wildDTO(w) });
+    if (w.places.length !== this.placesSent) {
+      if (this.placesSent >= 0) this.all({ t: 'places', places: w.places });
+      this.placesSent = w.places.length;
+    }
     // Timetables change with the weather and the works: sent only then, vehicles need nothing more.
     const key = JSON.stringify(w.lines);
     if (key !== this.linesSent) {
@@ -879,6 +885,7 @@ export class Game {
       weather: w.weather,
       market: marketDTO(w),
       wrath: w.wrath,
+      places: w.places,
       wild: wildDTO(w),
       saga: sagaDTO(w),
       options: w.opts,

@@ -370,7 +370,7 @@ export function connect(w: World, c: City): boolean {
       if (dist[i] < d) continue;
       const x = cx(i),
         y = cy(i);
-      if (x === 0 || y === 0 || x === MAP - 1 || y === MAP - 1) {
+      if ((x === 0 || y === 0 || x === MAP - 1 || y === MAP - 1) && !w.isWater(i)) {
         end = i;
         break out;
       }
@@ -380,6 +380,7 @@ export function connect(w: World, c: City): boolean {
         [0, 1],
         [0, -1],
       ]) {
+        if (!inMap(x + a, y + b)) continue;
         const j = idx(x + a, y + b);
         if (w.at[j] || (w.owner[j] && w.owner[j] !== c.id + 1 && !w.road[j])) continue;
         const turn = prev[i] >= 0 && i - prev[i] !== j - i ? 2 : 0,

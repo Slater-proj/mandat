@@ -4,6 +4,8 @@ import {
   CRAFT_IDS,
   CRAFT_XP,
   craftLevel,
+  cx,
+  cy,
   fameFor,
   idx,
   NEEDS,
@@ -13,6 +15,7 @@ import {
   pathOf,
   TALENT_IDS,
   TICKS_PER_DAY,
+  TREELINE,
   UNIT_KINDS,
   UNIT_NEEDS,
   WATER,
@@ -22,9 +25,9 @@ import { cityDTO } from '../src/dto.ts';
 import { apply } from '../src/sim/commands.ts';
 import { careerDaily, craftAct, craftsDaily, learn, lockOf, plansFor, priceHere, unitLock } from '../src/sim/crafts.ts';
 import { createWorld } from '../src/sim/engine.ts';
+import { generateTerrain, LANDSCAPES } from '../src/sim/geography.ts';
 import { progressDaily } from '../src/sim/progress.ts';
 import { Rng } from '../src/sim/rng.ts';
-import { generateTerrain, LANDSCAPES } from '../src/sim/terrain.ts';
 import { derelictDaily } from '../src/sim/works.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
 import { run, withPlayer } from './helpers.ts';
@@ -239,6 +242,62 @@ describe('génération du monde', () => {
         }
       }
     expect(wet.size).toBeGreaterThan(8);
+  });
+  it('l’eau naît en altitude et rejoint la mer, la forêt et les minerais suivent le terrain', () => {
+    for (const [n, kind] of LANDSCAPES.entries()) {
+      const { height, tree, places } = generateTerrain(new Rng(300 + n), kind),
+        share = (ok: (h: number) => boolean) => height.reduce((s, h) => s + (ok(h) ? 1 : 0), 0) / height.length;
+      // Real mountains and a real sea, and still most of the map to live on.
+      expect(Math.max(...height), kind).toBeGreaterThan(19);
+      expect(
+        share((h) => h < WATER),
+        kind,
+      ).toBeGreaterThan(0.12);
+      expect(
+        share((h) => h >= WATER && h < 12),
+        kind,
+      ).toBeGreaterThan(0.5);
+      expect(tree.some((t, i) => t && height[i] > TREELINE)).toBe(false);
+      // Every drop of running water can reach the edge of the map through the sea.
+      const wet = new Uint8Array(height.length),
+        q: number[] = [];
+      height.forEach((h, i) => {
+        if (h < WATER && !(cx(i) % 159 && cy(i) % 159)) {
+          wet[i] = 1;
+          q.push(i);
+        }
+      });
+      for (let a = 0; a < q.length; a++)
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const x = cx(q[a]) + dx,
+            y = cy(q[a]) + dy;
+          if (x < 0 || y < 0 || x > 159 || y > 159 || wet[idx(x, y)] || height[idx(x, y)] >= WATER) continue;
+          wet[idx(x, y)] = 1;
+          q.push(idx(x, y));
+        }
+      const rivers = places.filter((p) => p.k === 'river');
+      expect(rivers.length, kind).toBeGreaterThan(1);
+      const reach = (x: number, y: number) => {
+        for (let b = -3; b <= 3; b++)
+          for (let a = -3; a <= 3; a++) if (wet[idx(Math.round(x) + a, Math.round(y) + b)]) return true;
+        return false;
+      };
+      for (const { line } of rivers) {
+        if (!line) continue;
+        const alt = (k: number) => height[idx(Math.round(line[k]), Math.round(line[k + 1]))];
+        expect(alt(0), kind).toBeGreaterThan(alt(line.length - 2));
+        expect(reach(line[line.length - 2], line[line.length - 1]), `${kind} ${line}`).toBe(true);
+      }
+    }
+    const w = createWorld(12),
+      mean = (l: number[]) => l.reduce((s, v) => s + v, 0) / l.length,
+      at = (k: string[]) => mean(w.veins.filter((v) => !v.sea && k.includes(v.k)).map((v) => w.height[idx(v.x, v.y)]));
+    expect(at(['gold', 'copper', 'cobalt'])).toBeGreaterThan(at(['oil', 'gas']) + 2);
   });
   it('la même graine donne le même monde', () => {
     const [a, b] = [1, 2].map(() => generateTerrain(new Rng(9)));

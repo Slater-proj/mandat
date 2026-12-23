@@ -28,7 +28,12 @@ const strike = (k: WrathId, days: number, ready = false) => {
   for (const o of w.cities) o.player = 999;
   if (ready)
     for (const [m, d] of Object.entries(MEASURES))
-      if ((d.on as readonly string[]).includes(k)) apply(w, c, { k: 'measure', id: m as never });
+      if ((d.on as readonly string[]).includes(k))
+        // The count of damage covers the whole region, so every town gets ready.
+        for (const o of w.cities) {
+          o.money = 90000;
+          apply(w, o, { k: 'measure', id: m as never });
+        }
   run(w, days, true);
   return { w, c, q, pop };
 };
@@ -57,6 +62,7 @@ describe('grandes catastrophes', () => {
     expect(raging(w, 'freeze')).toBe(true);
     expect(w.weather.temp).toBeLessThan(-3);
     c.measures = [];
+    c.money = 50000;
     const wild = strain(w, c).power;
     apply(w, c, { k: 'measure', id: 'ration' });
     expect(strain(w, c).power).toBeLessThan(wild);

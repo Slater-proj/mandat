@@ -7,6 +7,7 @@ export * from './crafts.ts';
 export * from './edit.ts';
 export * from './finance.ts';
 export * from './industry.ts';
+export * from './land.ts';
 export * from './lives.ts';
 export * from './protocol.ts';
 export * from './quarter.ts';

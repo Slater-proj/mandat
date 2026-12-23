@@ -33,6 +33,28 @@ export interface Deposit {
   known: number;
 }
 /** Drawn with dice of its own: the same map keeps the same relief, and an older save gets the deposits of its seed. */
+/** Height range where each mineral is usually found. */
+const BEDS: Record<Vein, readonly [number, number]> = {
+  // Old swamps folded at the foot of the mountains.
+  coal: [6, 12],
+  ore: [7, 15],
+  // Hot water rising through young or volcanic rock leaves metals behind.
+  copper: [9, 18],
+  gold: [10, 19],
+  cobalt: [9, 18],
+  uranium: [8, 16],
+  // Ancient seabeds: the plains, and what lies off the coast.
+  oil: [3, 6],
+  gas: [3, 7],
+};
+/** How likely a cell is to hide a mineral, 0 to 1. Nobody digs on a cliff: steep ground hardly counts. */
+function likely(k: Vein, height: Uint8Array, i: number): number {
+  const h = height[i],
+    [lo, hi] = BEDS[k],
+    off = h < lo ? lo - h : h > hi ? h - hi : 0,
+    steep = Math.max(...[3, -3, 3 * MAP, -3 * MAP].map((d) => Math.abs((height[i + d] ?? h) - h)));
+  return (1 / (1 + off * 0.8)) * (steep > 4 ? 0.15 : 1);
+}
 export function seedVeins(seed: number, height: Uint8Array): Deposit[] {
   const r = new Rng((seed ^ 0x0dd1e5) | 0),
     l: Deposit[] = [],
@@ -50,7 +72,10 @@ export function seedVeins(seed: number, height: Uint8Array): Deposit[] {
       const sea = isFluid(k) && wet.length > 60 && n % 2 === 1,
         from = sea ? wet : dry;
       for (let t = 0; t < 40; t++) {
-        const i = r.pick(from),
+        // Several places are weighed, and the likeliest one wins: chance keeps its say, geology has the last word.
+        const i = Array.from({ length: sea ? 1 : 9 }, () => r.pick(from))
+            .map((j) => [j, likely(k, height, j) * r.range(0.5, 1)] as const)
+            .sort((a, b) => b[1] - a[1])[0][0],
           rad = r.int(3, 5);
         if (l.some((q) => Math.hypot(q.x - cx(i), q.y - cy(i)) < q.r + rad + 1)) continue;
         const size = Math.round(r.range(v.size[0], v.size[1]) * (rad / 4));

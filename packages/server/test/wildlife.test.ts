@@ -206,7 +206,8 @@ describe('équilibre', () => {
     for (const k of ANIMAL_KEYS) {
       const n = count(w, k) + (w.away[k]?.length ?? 0);
       expect(n, k).toBeGreaterThan(0);
-      expect(n, k).toBeLessThan(capacity(w, k) * 2.6 + 40);
+      // Geese breed in the arctic: what bounds them is the whole flyway, not this region alone.
+      expect(n, k).toBeLessThan(k === 'goose' ? 160 : capacity(w, k) * 2.6 + 40);
     }
     expect(w.eco.t.length).toBeGreaterThan(60);
     const again = deserialize(serialize(w));

@@ -1,6 +1,7 @@
 import { BUILDINGS, idx } from '@mandat/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cityDTO } from '../src/dto.ts';
+import { detonate } from '../src/sim/atom.ts';
 import { apply } from '../src/sim/commands.ts';
 import {
   atWar,
@@ -244,5 +245,38 @@ describe('war', () => {
     for (const x of [...a.general.w, ...b.general.w]) expect(Math.abs(x)).toBeLessThanOrEqual(6);
     // Same world, same lesson.
     expect(deserialize(serialize(w)).cities[0].general).toEqual(a.general);
+  });
+});
+
+describe('le sol garde la trace des bombes', () => {
+  const field = () => {
+    const { w } = withPlayer(42);
+    // Open country, dead flat.
+    for (let y = 60; y < 100; y++)
+      for (let x = 60; x < 100; x++) {
+        const i = idx(x, y);
+        for (const b of w.at[i] ? [w.buildings.get(w.at[i])!] : []) w.wreck(b);
+        w.setRoad(i, 0);
+        w.owner[i] = 0;
+        w.height[i] = 9;
+      }
+    return w;
+  };
+  it('un obus creuse un trou, mille obus n’ouvrent pas un puits', () => {
+    const w = field();
+    boom(w, 80, 80, 2.4, 90);
+    expect(w.height[idx(80, 80)]).toBeLessThan(9);
+    expect(w.height[idx(80, 88)]).toBe(9);
+    for (let n = 0; n < 60; n++) boom(w, 80 + (n % 5), 80, 2.4, 90);
+    expect(Math.min(...w.height.filter((_, i) => i === idx(80, 80) || i === idx(82, 80)))).toBeGreaterThanOrEqual(4);
+  });
+  it('l’arme atomique ouvre un cratère énorme, avec son rebord', () => {
+    const w = field();
+    detonate(w, 80, 80, 0);
+    const at = (d: number) => w.height[idx(80 + d, 80)];
+    expect(at(0)).toBeLessThan(4);
+    expect(at(5)).toBeLessThan(9);
+    expect(Math.max(at(8), at(9), at(-8), at(-9))).toBeGreaterThan(9);
+    expect(at(14)).toBe(9);
   });
 });

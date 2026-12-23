@@ -18,6 +18,7 @@ import {
   type Raze,
   SUBMARINE,
   TICKS_PER_DAY,
+  TREELINE,
   WATER,
 } from '@mandat/shared';
 import { buildingPrice, expropriation } from './estate.ts';
@@ -302,7 +303,7 @@ function slide(
 function dress(w: World, l: number[]) {
   for (const i of l)
     if (!w.road[i] && !w.rail[i] && !w.zone[i] && !w.wall[i] && !w.at[i]) {
-      if (w.height[i] > 15) w.tree[i] = 0;
+      if (w.height[i] > TREELINE) w.tree[i] = 0;
       else if (!w.isWater(i) && !w.tree[i] && w.rng.chance(0.3)) {
         w.tree[i] = 1;
         w.flora[i] = speciesAt(w.height, cx(i), cy(i));

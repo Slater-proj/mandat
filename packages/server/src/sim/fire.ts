@@ -227,6 +227,16 @@ export function firesHourly(w: World) {
   }
   forestFire(w, wet);
 }
+/**
+ * A town without a fire station still has neighbours with buckets and a hand pump. They hold one or two houses, not a
+ * whole street: past that, only a real station saves the town.
+ */
+function buckets(w: World, b: Building, all: Building[]) {
+  const c = w.cities[b.city];
+  if (!c || w.of(b.city, 'fire').some((f) => f.on)) return 0;
+  const lit = all.reduce((n, o) => n + (o.city === b.city && o.fire ? 1 : 0), 0);
+  return (0.16 * Math.min(1, c.pop / 60)) / Math.max(1, lit / 2);
+}
 /** A burning building goes through a real curve: smouldering, blazing, then collapsing or dying out. */
 function burnBuilding(w: World, b: Building, all: Building[], hot: number, wet: number) {
   const r = w.rng;
@@ -236,7 +246,7 @@ function burnBuilding(w: World, b: Building, all: Building[], hot: number, wet: 
   const blaze = Math.min(1.6, 0.45 + b.fire * 0.25) * timber(b);
   b.hp -= 4 * blaze + 1.5;
   w.dirtyBuildings.add(b.id);
-  if (r.chance((0.05 + wet * 0.16) / blaze)) {
+  if (r.chance((0.05 + wet * 0.16) / blaze + buckets(w, b, all))) {
     putOut(w, b);
     return;
   }

@@ -1,9 +1,10 @@
 import { ASH, cx, cy, idx } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { directorDaily, pace } from '../src/sim/director.ts';
+import { firesHourly } from '../src/sim/fire.ts';
 import { crash, douse, igniteTree, quake, spreadWater } from '../src/sim/hazards.ts';
 import { abandon, derelictDaily, restore } from '../src/sim/works.ts';
-import type { World } from '../src/sim/world.ts';
+import { deserialize, serialize, type World } from '../src/sim/world.ts';
 import { run, withPlayer } from './helpers.ts';
 
 /** A dense wood far from any road, to burn in peace. */
@@ -80,6 +81,31 @@ describe('catastrophes', () => {
     expect(low).toBeLessThanOrEqual(6);
     spreadWater(w, 0);
     expect(w.flooded.size).toBe(0);
+  });
+  it('sans caserne, les voisins contiennent un feu, mais pas dix', () => {
+    const { w, c } = withPlayer(5);
+    w.opts.fires = 0;
+    run(w, 30);
+    const saved = serialize(w),
+      lost = (lit: number) => {
+        let n = 0,
+          all = 0;
+        for (let seed = 1; seed <= 6; seed++) {
+          const v = deserialize(saved);
+          v.rng.state = seed * 7919;
+          v.weather.kind = 'clear';
+          const homes = [...v.buildings.values()].filter((b) => b.city === c.id && b.type !== 'hall');
+          expect(v.of(c.id, 'fire')).toHaveLength(0);
+          for (const b of homes.slice(0, lit)) b.fire = 1;
+          for (let h = 0; h < 72; h++) firesHourly(v);
+          n += homes.filter((b) => !v.buildings.has(b.id)).length;
+          all += homes.length;
+        }
+        return n / all;
+      };
+    // One fire costs less than an eighth of the town, ten cost more: buckets have their limits.
+    expect(lost(1)).toBeLessThan(0.12);
+    expect(lost(10)).toBeGreaterThan(0.12);
   });
   it('un accident laisse une épave, vite dégagée', () => {
     const { w, c } = withPlayer(42);

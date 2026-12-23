@@ -25,6 +25,7 @@ import {
   type MeasureId,
   type WrathDTO,
 } from './industry.ts';
+import type { PlaceDTO } from './land.ts';
 import type { MoveReason } from './lives.ts';
 import { LOCAL_KEYS, type QuarterDTO } from './quarter.ts';
 import { RESOURCE_KEYS, type Resource, type Stock } from './resources.ts';
@@ -900,6 +901,8 @@ export type ServerMsg =
         net: string;
         quarter: string;
       };
+      /** Names of the region, and the course of its mountain streams. */
+      places: PlaceDTO[];
       wild: WildDTO;
       saga: SagaDTO;
       options: Options;
@@ -932,6 +935,7 @@ export type ServerMsg =
       saga: SagaDTO;
     }
   | { t: 'wild'; wild: WildDTO }
+  | { t: 'places'; places: PlaceDTO[] }
   | { t: 'lines'; lines: LineDTO[] }
   | { t: 'admin'; text: string; ok: boolean }
   | { t: 'shout'; who: string; text: string; id: number }

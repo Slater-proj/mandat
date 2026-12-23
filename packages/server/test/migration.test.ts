@@ -140,4 +140,13 @@ describe('migration des sauvegardes', () => {
     const again = deserialize(serialize(w));
     expect(serialize(again)).toBe(serialize(w));
   });
+  it('une partie des débuts de la 1.0 garde son relief et n’a pas de lieux nommés', () => {
+    const w = load(10);
+    expect(w.places).toEqual([]);
+    const raw = gunzipSync(fs.readFileSync(new URL('./fixtures/world-v10.json.gz', import.meta.url))).toString();
+    expect(Buffer.from(w.height).toString('base64')).toBe(JSON.parse(raw).layers.height);
+    run(w, 2);
+    const again = deserialize(serialize(w));
+    expect(serialize(again)).toBe(serialize(w));
+  });
 });

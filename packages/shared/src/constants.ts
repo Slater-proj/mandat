@@ -2,9 +2,9 @@
 export const MAP = 160;
 export const CELLS = MAP * MAP;
 export const WATER = 3; // altitude < WATER = water
-/** Highest natural hill, and highest mountain a player may raise. */
-export const HILLS = 14;
-export const MAX_H = 26;
+/** Highest natural summit, and highest mountain a player may raise. */
+export const SUMMIT = 33;
+export const MAX_H = 36;
 export const TICKS_PER_HOUR = 6;
 export const TICKS_PER_DAY = 144;
 export const DAYS_PER_MONTH = 2;

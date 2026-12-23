@@ -2,7 +2,7 @@
  * What the land offers to wild animals: fodder that grows with the seasons and runs out when too many graze,
  * shelter, water, and everything people do to it. Sensed on blocks of 4 by 4 cells, once a day.
  */
-import { ANIMALS, type Animal, ASH, CELLS, cx, cy, idx, inMap, MAP, WATER } from '@mandat/shared';
+import { ANIMALS, type Animal, ASH, CELLS, cx, cy, idx, inMap, MAP, TREELINE, WATER } from '@mandat/shared';
 import { clamp } from './rng.ts';
 import type { World } from './world.ts';
 
@@ -37,7 +37,12 @@ function yieldOf(w: World, i: number) {
   if (w.road[i] || w.at[i] || w.height[i] < WATER) return 0;
   const t = w.tree[i],
     base = t === 0 ? 105 : t === 3 ? 90 : 130;
-  return (w.zone[i] ? 0.5 : 1) * (w.burn[i] >= ASH ? 1.2 : w.burn[i] ? 0 : 1) * base * (w.height[i] > 14 ? 0.35 : 1);
+  return (
+    (w.zone[i] ? 0.5 : 1) *
+    (w.burn[i] >= ASH ? 1.2 : w.burn[i] ? 0 : 1) *
+    base *
+    (w.height[i] > TREELINE + 4 ? 0.08 : w.height[i] > 14 ? 0.4 : 1)
+  );
 }
 export function forageDaily(w: World) {
   const s = w.cal.season,
@@ -129,6 +134,27 @@ function shore(w: World, b: number) {
   if (b < BLOCKS - SIDE) s = Math.max(s, H[b + SIDE]);
   return s;
 }
+/**
+ * Altitudes each species likes, in steps of height: comfortable between the two middle values, gone beyond the others.
+ * Boars and hares keep to the plains, bears and wolves to the mountain forests nobody ploughs.
+ */
+const RANGE: Partial<Record<Animal, readonly [number, number, number, number]>> = {
+  rabbit: [2, 3, 9, 15],
+  boar: [2, 3, 10, 16],
+  deer: [2, 5, 14, 20],
+  fox: [2, 3, 14, 22],
+  wolf: [3, 8, 18, 26],
+  bear: [4, 9, 19, 25],
+  goose: [0, 0, 6, 9],
+  stork: [0, 0, 7, 11],
+};
+/** From 0.25 to 1: a pressed animal still crosses a place it does not like. */
+function altitude(k: Animal, h: number) {
+  const q = RANGE[k];
+  if (!q) return 1;
+  const t = h < q[1] ? (h - q[0]) / (q[1] - q[0] || 1) : h > q[2] ? (q[3] - h) / (q[3] - q[2]) : 1;
+  return 0.25 + 0.75 * clamp(t, 0, 1);
+}
 /** How well a block suits a species, 0 to 1, whatever the character of each animal. */
 export function suits(w: World, k: Animal, b: number): number {
   const H = w.habitat,
@@ -144,7 +170,7 @@ export function suits(w: World, k: Animal, b: number): number {
           ? 1
           : 0
         : 1.1 - H.tree[b] * 0.8 + (k === 'stork' && shore(w, b) > 0.2 ? 0.5 : 0);
-  return clamp(Math.min(1, place) * (d.eats ? Math.min(1, H.food[b] * 1.6) : 1) * calm, 0, 1);
+  return clamp(altitude(k, H.high[b]) * Math.min(1, place) * (d.eats ? Math.min(1, H.food[b] * 1.6) : 1) * calm, 0, 1);
 }
 /** Number of animals of a species the region can carry today. */
 export function capacity(w: World, k: Animal): number {

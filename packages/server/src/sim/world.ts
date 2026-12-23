@@ -65,6 +65,7 @@ import {
   type OrbitDTO,
   type Order,
   type Part,
+  type PlaceDTO,
   POWERS_FAR,
   type QuarterDTO,
   type QuestDTO,
@@ -91,6 +92,7 @@ import { crafted, FAME_START, talent } from './crafts.ts';
 import { type Market, newMarket } from './economy.ts';
 import type { Journal } from './edit.ts';
 import type { Facts } from './gazette.ts';
+import { generateTerrain } from './geography.ts';
 import { Grid } from './grid.ts';
 import { emptyHabitat, type Habitat, sense } from './habitat.ts';
 import { newHouse } from './house.ts';
@@ -102,7 +104,7 @@ import { clamp, Rng } from './rng.ts';
 import { RoadNet } from './roads.ts';
 import { reachable } from './routes.ts';
 import { type General, newGeneral } from './tactics.ts';
-import { generateTerrain, reached, seedFlora } from './terrain.ts';
+import { reached, seedFlora } from './terrain.ts';
 import { CONVICTION } from './views.ts';
 
 export type Act =
@@ -759,6 +761,8 @@ export class World {
   /** Economic weather of the world and its contracts (see economy.ts), deposits, powers and skies that threaten. */
   market: Market = newMarket();
   veins: Deposit[] = [];
+  /** What the map maker wrote: ranges, lakes, rivers. */
+  places: PlaceDTO[] = [];
   threat: ThreatDTO | null = null;
   wrath: WrathDTO | null = null;
   treaties: TreatyDTO[] = [];
@@ -861,6 +865,7 @@ export class World {
       this.tree = t.tree;
       this.flora = t.flora;
       this.sites = t.sites;
+      this.places = t.places;
       this.veins = seedVeins(seed, t.height);
     }
   }
@@ -1151,7 +1156,7 @@ export const encodeLayer = b64;
 
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 10,
+    v: 11,
     tick: w.tick,
     seed: w.seed,
     rng: w.rng.state,
@@ -1204,6 +1209,7 @@ const FIELDS = [
   'routes',
   'market',
   'veins',
+  'places',
   'threat',
   'wrath',
 ] as const;
@@ -1232,7 +1238,8 @@ export function deserialize(json: string): World {
   if (d.v === 7) migrate7(d);
   if (d.v === 8) migrate8(d);
   if (d.v === 9) migrate9(d);
-  if (d.v !== 10) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 10) migrate10(d);
+  if (d.v !== 11) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -1285,6 +1292,11 @@ const PLOTS_V7: Partial<Record<BType, number>> = Object.fromEntries([
   ...'hospital courthouse rescue gasplant hydro station wheel arch glasshouse'.split(' ').map((t) => [t, 2]),
   ['intl', 4],
 ]);
+/** v10 to v11 (both 1.0): named places. A region drawn before them has none, and keeps its relief. */
+function migrate10(d: Save) {
+  d.v = 11;
+  d.places ??= [];
+}
 /** v9 (0.9) to v10 (1.0): deposits, a world market, powers beyond the map, great disasters. */
 function migrate9(d: Save) {
   d.v = 10;

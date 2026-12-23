@@ -1,5 +1,5 @@
 /** The forest lives: trees grow, age, die, spread their seeds and heal burnt ground. */
-import { ASH, BIRCH, CELLS, cx, cy, idx, inMap, PINE, SPECIES, THORN } from '@mandat/shared';
+import { ASH, BIRCH, CELLS, cx, cy, idx, inMap, PINE, SPECIES, THORN, TREELINE } from '@mandat/shared';
 import { hemmed } from './concrete.ts';
 import { clamp } from './rng.ts';
 import { speciesAt } from './terrain.ts';
@@ -24,7 +24,14 @@ export function floraDaily(w: World) {
         w.tree[i] = 0;
         w.touch(i);
       }
-    } else if (k > 0 && isWildGround(w, i) && !w.zone[i] && (!w.owner[i] || hemmed(w, i) < 9)) seed(w, i, k);
+    } else if (
+      k > 0 &&
+      isWildGround(w, i) &&
+      w.height[i] <= TREELINE &&
+      !w.zone[i] &&
+      (!w.owner[i] || hemmed(w, i) < 9)
+    )
+      seed(w, i, k);
   }
 }
 function grow(w: World, i: number) {
@@ -51,6 +58,8 @@ function seed(w: World, i: number, k: number) {
     burnt = w.burn[i] >= ASH ? 2.5 : 1,
     // Seeds waiting in the soil: a burnt forest comes back by itself, even far from any living tree.
     bank = burnt > 1 ? 0.03 : 0.0006;
+  // Close to the tree line, one year in three is warm enough.
+  if (w.height[i] > TREELINE - 3 && !r.chance(0.35)) return;
   if (!r.chance((bank + trees * 0.006 * (trees > 6 ? 0.4 : 1)) * k * owned * burnt)) return;
   w.tree[i] = 1;
   w.flora[i] =

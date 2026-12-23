@@ -19,10 +19,10 @@ import {
   type UnitKind,
   VETERANCY,
   vetOf,
-  WATER,
 } from '@mandat/shared';
 import { die } from './city.ts';
 import { talent } from './crafts.ts';
+import { pit } from './crater.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
@@ -224,14 +224,9 @@ export function boom(w: World, x: number, y: number, r: number, v: number, by = 
         if (d < 0.6 && v > 35 && w.rng.chance(0.4)) {
           w.setRoad(i, 0);
         }
-        continue;
-      }
-      if (v > 14 && w.height[i] > WATER && w.rng.chance(k * 0.8)) {
-        w.height[i]--;
-        w.zone[i] = 0;
-        w.touch(i);
       }
     }
+  if (v > 14) pit(w, x, y, Math.min(r * 0.8, 1 + v / 45), v);
   for (const u of w.units.values())
     if (u.k !== 'sub' && !flies(u) && u.city !== by && Math.hypot(u.x - x, u.y - y) < r) {
       const kill = wound(w, u, v * 0.24);

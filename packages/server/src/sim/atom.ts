@@ -3,11 +3,13 @@
  * a city nobody speaks to any more, and an automatic answer from whoever still has a warhead. The best use of the bomb
  * is not to use it: neighbours think twice before attacking a city that has one.
  */
-import { ASH, ATOM, CELLS, cx, cy, idx, inMap, TOXIC, WATER } from '@mandat/shared';
+
+import { ASH, ATOM, CELLS, cx, cy, idx, inMap, TOXIC } from '@mandat/shared';
 import { d2, hurt, mid } from './battle.ts';
 import { lost } from './beasts.ts';
 import { die } from './city.ts';
 import { no, ok, type Result } from './commands.ts';
+import { abyss } from './crater.ts';
 import { rel } from './crises.ts';
 import { flown } from './orbit.ts';
 import { remember } from './people.ts';
@@ -158,11 +160,11 @@ export function detonate(w: World, x: number, y: number, by: number) {
         w.burn[i] = Math.min(200, ASH + Math.round(95 * (1 - d / (reach + 1))));
         w.flames.delete(i);
         w.heat.delete(i);
-        if (d < 2.6 && w.height[i] > WATER + 1) w.height[i]--;
       }
-      if (d < 2 && w.road[i] && w.owner[i] && d2({ x: X + a, y: Y + b }, w.cities[w.owner[i] - 1]) > 5) w.setRoad(i, 0);
+      if (d < 7 && w.road[i] && w.owner[i] && d2({ x: X + a, y: Y + b }, w.cities[w.owner[i] - 1]) > 5) w.setRoad(i, 0);
       w.touch(i);
     }
+  abyss(w, x, y);
   plume(w, x, y);
   w.dim = clamp(w.dim + 24);
   const dead = before - w.agents.size,
