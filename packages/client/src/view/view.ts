@@ -64,7 +64,9 @@ import { Coach, Cycle, type Hold } from './cycle.ts';
 import { Fall, type FallKind, flames } from './elements.ts';
 import { FLUES } from './estates.ts';
 import { BLOOM, HAZEL, HERBS, herbTint, undergrowth } from './flora.ts';
+import { GAIT, stroll } from './gaits.ts';
 import { grade } from './grade.ts';
+import { advance, type Journey, shown } from './journeys.ts';
 import { Life } from './life.ts';
 import {
   BEYOND,
@@ -189,18 +191,39 @@ const DIM: Record<string, number> = {
     hail: ['200,212,222', 0.12],
   };
 /** Seven arcs, seen from the camera. */
+/**
+ * A bow of light: colours melt into one another, the sky is brighter inside, a fainter second bow turns the other way
+ * round, and its feet dissolve in the rain. It stands somewhere in the country, and stays there.
+ */
 function rainbow() {
-  const g = new T.Group();
-  ['#ff4b4b', '#ff9a3c', '#ffe14b', '#5ad46a', '#4bb8ff', '#5a6cff', '#a05aff'].forEach((c, i) => {
-    const m = new T.Mesh(
-      new T.TorusGeometry(11 - i * 0.24, 0.13, 5, 70, Math.PI),
-      new T.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, toneMapped: false }),
-    );
-    m.renderOrder = 4;
-    g.add(m);
-  });
-  g.visible = false;
-  return g;
+  const m = new T.Mesh(
+    new T.PlaneGeometry(2.7, 1.5, 1, 1).translate(0, 0.62, 0),
+    new T.ShaderMaterial({
+      uniforms: { uGlow: { value: 0 }, uNoise: uni.noise },
+      vertexShader:
+        'varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float uGlow; uniform sampler2D uNoise; varying vec2 vP;
+vec3 hue(float t) {
+  // Red outside, violet inside: three overlapping bells, as the eye mixes them.
+  vec3 c = exp(-pow((vec3(t) - vec3(0.80, 0.50, 0.22)) / vec3(0.24, 0.20, 0.19), vec3(2.0)));
+  c.r += 0.35 * exp(-pow((t - 0.03) / 0.10, 2.0));
+  return c * smoothstep(-0.12, 0.12, t) * smoothstep(1.14, 0.88, t);
+}
+void main() {
+  float r = length(vP), n = texture2D(uNoise, vP * 0.23 + 0.3).r, foot = smoothstep(-0.06, 0.34, vP.y);
+  vec3 c = hue((r - 0.92) / 0.09) * 0.4 + hue(1.0 - (r - 1.17) / 0.12) * 0.08;
+  c += vec3(0.05, 0.055, 0.06) * smoothstep(0.93, 0.6, r);
+  gl_FragColor = vec4(c * uGlow * foot * (0.62 + n * 0.6), 1.0);
+}`,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      side: T.DoubleSide,
+    }),
+  );
+  m.renderOrder = 4;
+  m.visible = false;
+  return m;
 }
 /** Nobody presses the grass down when the map is seen from above. */
 const NOWHERE = { x: -99, z: -99 };
@@ -229,12 +252,13 @@ function lit(o: T.MeshLambertMaterialParameters = {}, tint = false, leaf = false
       uTurfK: uni.turfK,
       uSnow: uni.snow,
       uTime: uni.time,
+      uStride: uni.stride,
       uNoise: uni.noise,
     });
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float glow; attribute vec3 win; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; uniform float uTime, uCold;',
+        '#include <common>\nattribute float glow; attribute vec3 win; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; uniform float uTime, uCold, uStride;',
       )
       .replace(
         '#include <begin_vertex>',
@@ -280,13 +304,52 @@ const BREEZE = `
   if (win.y <= 0.0 && distance(foot, uGrove.xy) < uGrove.z) transformed = vec3(0.0, -90.0, 0.0);
 }
 #endif`;
+/** Animals (see beasts.ts): 21 legs, 22 wings, 23 head. Small ones trot faster, birds glide between two beats. */
+const BEAST = `
+    float down = max(0.0, win.y - position.y), quick = ph * (win.y > 0.0 && k == 21.0 ? clamp(0.075 / win.y, 0.75, 2.2) : 1.0);
+    if (k == 21.0) { float fold = max(0.0, cos(quick) * side) * amp; transformed.z += sin(quick) * win.x * down * amp; transformed.z -= fold * max(0.0, win.y * 0.5 - position.y) * 0.9; transformed.y += fold * down * 0.22; }
+    else if (k == 22.0) {
+      float t = uTime * 9.0 * win.x + hc * 50.0, rest = smoothstep(-0.2, 0.55, sin(uTime * 0.42 * win.x + hc * 31.0)), beat = sin(t) * rest + 0.12, x = abs(position.x), hand = max(0.0, x - win.y);
+      transformed.y += x * beat * 0.75 + hand * (sin(t - 1.0) * rest * 0.7 - 0.1); transformed.x *= 1.0 - 0.16 * abs(beat); transformed.z -= hand * 0.25 * max(0.0, sin(t)) * rest;
+    } else if (k == 23.0) {
+      // Head down to feed, then up again to listen; it nods with the step.
+      float feed = still * smoothstep(0.05, 0.45, sin(uTime * 0.33 + hc * 80.0)), a = feed * 1.15 + sin(ph * 2.0) * 0.05 * walk, c = cos(a), s = sin(a); vec2 d = vec2(position.z - win.x, position.y - win.y);
+      transformed.z = win.x + d.x * c + d.y * s; transformed.y = win.y + d.y * c - d.x * s; }
+    else transformed.y += abs(cos(quick)) * 0.003 * amp;`;
+/** Colours cars are really sold in: white, greys and black first, then blue, red, and the odd original. */
+const PAINT = [
+  ...['#f1f3f4', '#f1f3f4', '#e4e6e6', '#b9bfc3', '#b9bfc3', '#8b9298', '#8b9298', '#5b6167', '#3b4046', '#3b4046'],
+  ...['#24272b', '#24272b', '#2f4f80', '#3f6fa0', '#22395c', '#a8322b', '#c0453a', '#7a2a2c', '#d8cdb6', '#5a6b50'],
+  ...['#d08a35', '#6fa3b5'],
+];
 /** Passers-by: the role of each part is in win.z, the look derives from the clothing colour, unique to each person. */
 const PEOPLE = `
 #ifdef USE_INSTANCING_COLOR
 if (win.z < -0.5) {
-  float hc = fract(dot(instanceColor.rgb, vec3(91.7, 47.3, 73.1))), k = floor(0.5 - win.z), go = step(1.008, length(instanceMatrix[1].xyz) / length(instanceMatrix[0].xyz)), he = 1.0 - step(0.5, hc), odd = fract(hc * 53.0);
-  transformed.z += sin(uTime * 8.5 + hc * 60.0) * win.x * (win.y - position.y) * go; vWin = vec3(0.0);
-  if (position.y > 0.148) { transformed.x *= 0.93 + 0.14 * fract(hc * 17.0); transformed.y = 0.148 + (transformed.y - 0.148) * (0.94 + 0.13 * fract(hc * 23.0)); }
+  float hc = fract(dot(instanceColor.rgb, vec3(91.7, 47.3, 73.1))), k = floor(0.5 - win.z), gait = length(instanceMatrix[1].xyz) / length(instanceMatrix[0].xyz), he = 1.0 - step(0.5, hc), odd = fract(hc * 53.0);
+  // The height of the figure says what it does (see GAIT): it stands, walks, runs or cheers.
+  float walk = smoothstep(1.004, 1.009, gait) * (1.0 - step(1.025, gait)), run = step(1.015, gait) * walk, cheer = step(1.025, gait), still = 1.0 - max(walk, cheer);
+  float ph = uStride * (1.0 + run * 0.55) + hc * 60.0, side = sign(win.x), amp = walk * (1.0 + run * 0.5); vWin = vec3(0.0);
+  if (k > 19.5) {
+    ${BEAST}
+  } else {
+    bool leg = win.x != 0.0 && win.y < 0.1, arm = win.x != 0.0 && win.y > 0.1;
+    float down = win.y - position.y;
+    transformed.z += sin(ph) * win.x * down * amp;
+    // Knees fold while the leg comes forward, and the foot leaves the ground; elbows stay bent.
+    if (leg) { float fold = max(0.0, cos(ph) * side) * amp, shin = max(0.0, 0.045 - position.y); transformed.z -= fold * shin * (0.9 + run * 0.6); transformed.y += fold * (0.35 * shin + 0.005); }
+    if (arm) {
+      float fore = max(0.0, 0.106 - position.y); transformed.z += fore * (0.25 + run * 0.9) * walk; transformed.y += fore * run * 0.7;
+      // Some talk with their hands, others hold them up at a match or a march.
+      float talk = still * step(0.55, fract(hc * 11.0)) * smoothstep(0.1, 0.9, sin(uTime * 1.7 + hc * 90.0 + side)) * step(0.0, side); transformed.z += talk * fore * 1.5; transformed.y += talk * fore * 1.1;
+      float up = cheer * (0.75 + 0.25 * sin(uTime * 6.0 + hc * 40.0 + side)); transformed.y += down * 1.75 * up; transformed.x += side * down * 0.35 * up; }
+    // The body rises on each step, leans into it, and shifts its weight when it stands still.
+    transformed.y += abs(cos(ph)) * 0.0035 * amp; transformed.z += position.y * position.y * (0.12 + run * 0.7) * walk;
+    transformed.x += (sin(uTime * 0.6 + hc * 44.0) * 0.022 * still + sin(ph) * 0.012 * walk) * smoothstep(0.02, 0.1, position.y) * position.y;
+    // Heads turn towards whoever passes by.
+    if (position.y > 0.15) { float a = sin(uTime * 0.45 + hc * 70.0) * 0.75 * still, c = cos(a), s = sin(a); transformed.xz = vec2(transformed.x * c + transformed.z * s, transformed.z * c - transformed.x * s); }
+  }
+  if (k < 19.5 && position.y > 0.148) { transformed.x *= 0.93 + 0.14 * fract(hc * 17.0); transformed.y = 0.148 + (transformed.y - 0.148) * (0.94 + 0.13 * fract(hc * 23.0)); }
   bool gone = (k == 5.0 && (hc < 0.62 || uCold > 0.5)) || (k == 7.0 && hc < 0.48) || (k == 15.0 && hc >= 0.62) || (k == 6.0 && fract(hc * 7.0) < 0.72)
     || (k == 2.0 && he > 0.5 && odd < 0.13) || (k == 10.0 && (he < 0.5 || odd < 0.55)) || (k == 11.0 && fract(hc * 31.0) < 0.72)
     || (k == 12.0 && fract(hc * 41.0) < (uCold > 0.5 ? 0.45 : 0.86));
@@ -307,6 +370,7 @@ if (win.z < -0.5) {
   else if (k == 2.0 || k == 7.0 || k == 10.0) vColor.rgb = hair;
   else if (k == 12.0) vColor.rgb = instanceColor.brg * 0.8;
   else if (k == 3.0) vColor.rgb = hc > 0.62 ? skin * 0.85 : a < 0.4 ? vec3(0.045, 0.075, 0.15) : a < 0.7 ? vec3(0.05, 0.05, 0.06) : vec3(0.34, 0.27, 0.18);
+  else if (k > 19.5) vColor.rgb = color.rgb * instanceColor.rgb;
   else if (k == 6.0 || k == 8.0 || k == 11.0 || k == 15.0) vColor.rgb = color.rgb;
 } else {
   if (min(color.r, min(color.g, color.b)) < 0.97) vColor.rgb = color.rgb;
@@ -1552,6 +1616,19 @@ export class View {
   private plain() {
     this.dress(this.look3 > 1 ? (mobile ? 1 : 2) : 0, true);
   }
+  /** Speed of the lives on show: 0 on pause, 1 at the normal speed, more when time runs. */
+  beat = 1;
+  /** Seconds lived by the people of the map: this clock stops with the game. */
+  lived = 0;
+  private felt = 0;
+  private pulse(sec: number) {
+    const dt = Math.min(0.1, Math.max(0, sec - this.felt));
+    this.felt = sec;
+    this.beat = S.ms && S.status === 'live' ? Math.min(4, Math.max(1, S.speed)) : 0;
+    this.lived += dt * this.beat;
+    uni.stride.value = (uni.stride.value + dt * this.beat * 9.2) % 6283.185;
+    advance(S.trips, dt * this.beat);
+  }
   /** Follows the choice of the player, or what the graphics card can do. */
   private paintwork() {
     const pick = S.opts.look,
@@ -1621,8 +1698,8 @@ export class View {
   get shake() {
     return CALM.matches ? 0 : this.life.shake;
   }
-  whereIs(t: TripDTO) {
-    return this.along(t, Math.min(1, Math.max(0, (now() - t.s) / t.d)));
+  whereIs(t: Journey) {
+    return this.along(t, t.e / (t.L || 1));
   }
   jolt(k: number) {
     this.life.shake = Math.max(this.life.shake, k);
@@ -2594,18 +2671,37 @@ export class View {
     this.wet = [];
     if (!wide)
       for (const tr of S.trips.values()) {
-        const f = (t - tr.s) / tr.d;
-        if (tr.m || f < 0 || f >= 1 || tr.i === this.pilot.who) continue;
-        const p = this.along(tr, f);
-        this.actor(n, 0, tr.i, p.x - Math.cos(p.a) * 0.4, p.z + Math.sin(p.a) * 0.4, p.a, 0, 0);
+        if (tr.m || tr.rest || tr.i === this.pilot.who) continue;
+        const p = this.along(tr, tr.e / (tr.L || 1)),
+          // Out of the door, along the pavement each at their own distance from the wall, and in again.
+          lane = 0.37 + hash(tr.i) * 0.07,
+          door = Math.max(0, 1 - Math.min(tr.e, tr.L - tr.e) / 0.45),
+          off = lane + door * door * 0.16;
+        this.actor(
+          n,
+          0,
+          tr.i,
+          p.x - Math.cos(p.a) * off,
+          p.z + Math.sin(p.a) * off,
+          p.a,
+          0,
+          0,
+          this.beat > 0,
+          0,
+          shown(tr),
+        );
       }
     this.traffic.hurdle = this.pilot.hurdle;
     for (const [k, id, x, z, a, pitch, lean, walks] of this.pilot.actors())
       this.actor(n, k, id, x, z, a, pitch, lean, walks);
-    this.traffic.update(t, sec, this.zoom, (k, id, x, z, a, pitch, lean, up) =>
-      this.actor(n, k, id, x, z, a, pitch, lean, true, up),
+    this.traffic.update(
+      t,
+      sec,
+      this.zoom,
+      (k, id, x, z, a, pitch, lean, up, size) => this.actor(n, k, id, x, z, a, pitch, lean, true, up, size),
+      this.beat,
     );
-    this.crowd(n, sec, wide);
+    this.crowd(n, wide);
     if (this.rides.size) this.park();
     this.life.umbrellas(this.wet);
     this.actors.forEach((a, k) => {
@@ -2626,8 +2722,9 @@ export class View {
     lean: number,
     walks = true,
     up = 0,
+    size = 1,
   ) {
-    if (n[k] >= this.actors[k].instanceMatrix.count) return;
+    if (n[k] >= this.actors[k].instanceMatrix.count || size <= 0) return;
     const o = this.pilot.hurdle;
     if (o && !k && id !== this.pilot.who) {
       // Nobody lets a car run them over: they jump aside.
@@ -2639,20 +2736,22 @@ export class View {
         z = o.z + (dz / (d || 1)) * 0.26;
       }
     }
-    const big = k === 0 ? Math.max(1, Math.min(1.7, this.zoom / 13)) : Math.max(1, Math.min(1.5, this.zoom / 26)),
+    const big =
+        Math.max(0.01, size) *
+        (k === 0 ? Math.max(1, Math.min(1.7, this.zoom / 13)) : Math.max(1, Math.min(1.5, this.zoom / 26))),
       y = this.yRoad(x, z) + up;
     if (!k && this.folks(`p${id}`, passer(id), x, y - 0.02, z, a)) return;
     if (k && this.pilot.on && this.ride(k, id, x, y, z, a, pitch, lean)) return;
     this.m4.compose(
       this.v.set(x, y, z),
       this.q.setFromEuler(this.eu.set(pitch, a, lean, 'YXZ')),
-      this.s3.set(big, k === 0 && walks ? big * 1.02 : big, big),
+      this.s3.set(big, k === 0 && walks ? big * GAIT.walk : big, big),
     );
     // Three walkers in four thought of their umbrella.
     if (!k && /rain|drizzle|hail/.test(S.weather.kind) && id % 4 && this.zoom < 40) this.wet.push(x, y, z, a, id);
     this.actors[k].setMatrixAt(n[k], this.m4);
     this.c.setHSL(hash(id), k === 0 ? 0.25 + hash(id + 9) * 0.4 : 0.4, k === 0 ? 0.3 + hash(id + 4) * 0.35 : 0.5);
-    if (k === 1 && hash(id + 5) < 0.4) this.c.set('#f2f4f5');
+    if (k === 1 || k === 4) this.c.set(PAINT[Math.floor(hash(id + 5) * PAINT.length)]);
     if (k === 2) this.c.set('#fff');
     this.actors[k].setColorAt(n[k], this.c);
     this.actorIds[k][n[k]++] = id;
@@ -2752,7 +2851,7 @@ export class View {
     this.actor(n, 1, -id, x, z, rot + Math.PI / 2, 0, 0);
   }
   /** Those who have arrived: in the park, on a terrace, at the protest, in the school yard. */
-  private crowd(n: number[], sec: number, wide: boolean) {
+  private crowd(n: number[], wide: boolean) {
     const signs: [number, number, number, number][] = [],
       kerb = new Map<number, number>(),
       l = S.crowd,
@@ -2779,67 +2878,51 @@ export class View {
         rot = this.facing(b),
         c = Math.cos(rot),
         s = Math.sin(rot),
-        r1 = hash(id),
         r2 = hash(id * 1.7 + 3),
         open = b.type === 'park' || b.type === 'stadium' || b.type === 'hall',
-        sp = act === 7 ? 6 : act === 1 ? 0.5 : 0.22,
-        wob = Math.sin(sec * sp + id),
-        wob2 = Math.cos(sec * sp * 0.7 + id * 2);
-      let x: number, z: number;
+        play = act === 7 || (young && b.type === 'park');
+      // Everybody goes from one spot to the next and stops there a while: a bench, a friend, a shop window.
+      let mx = 0,
+        mz = 0,
+        wx: number,
+        wz: number,
+        v = 0.17,
+        every = 11 + r2 * 9;
       if (act > 11 || b.type === 'cabin') {
         // Hunters and hermits roam the woods around their cabin.
-        const a = r1 * 6.28 + sec * 0.02;
-        x = Math.sin(a) * (0.6 + r2 * 2.4) + wob * 0.2;
-        z = Math.cos(a) * (0.6 + r2 * 2.4) + wob2 * 0.2;
-      } else if (b.type === 'park') {
-        x = (r1 - 0.5) * 0.7 + wob * 0.12;
-        z = (r2 - 0.5) * 0.7 + wob2 * 0.12;
-      } else if (b.type === 'stadium') {
-        const a = r1 * 6.28;
-        x = Math.sin(a) * (0.4 * r2) + wob * 0.1;
-        z = Math.cos(a) * 0.3 * r2 + wob2 * 0.08;
-      } else if (act === 8) {
-        x = (r1 - 0.5) * k * 0.84 + wob * 0.16;
-        z = k * (0.08 + r2 * 0.38) + wob2 * 0.14;
-      } else if (act === 1) {
-        x = (r1 - 0.5) * 1.8;
-        z = k / 2 + 0.05 + r2 * 0.75;
-      } else {
-        x = (r1 - 0.5) * k * 0.86 + wob * 0.1;
-        z = k / 2 - 0.07 + r2 * 0.1;
-      }
-      const X = b.x + k / 2 + x * c + z * s,
+        [mx, mz, wx, wz, v, every] = [0, 0, 3.2, 3.2, 0.2, 26 + r2 * 20];
+      } else if (b.type === 'park') [wx, wz] = [0.36 * k, 0.36 * k];
+      else if (b.type === 'stadium') [wx, wz] = [0.4 * k, 0.3 * k];
+      else if (act === 8) [mz, wx, wz] = [k * 0.27, k * 0.42, k * 0.18];
+      else if (act === 1) [mz, wx, wz, every] = [k / 2 + 0.42, 0.9, 0.36, 1e5];
+      else [mz, wx, wz, every] = [k / 2 - 0.02, k * 0.43, 0.05, 24 + r2 * 30];
+      if (play) [v, every] = [0.42, 2.6 + r2 * 2];
+      const go = stroll(id, this.lived, every, wx, wz, v),
+        x = mx + go.x,
+        z = mz + go.z,
+        X = b.x + k / 2 + x * c + z * s,
         Z = b.y + k / 2 - x * s + z * c,
         y =
           open && act !== 1
             ? this.yBase(b.x, b.y, k) + 0.03
             : Math.max(this.yBase(b.x, b.y, k) + 0.01, this.yRoad(X, Z) - 0.02),
-        dir = act === 1 ? rot + Math.PI : Math.atan2(Math.cos(sec * sp + id), -Math.sin(sec * sp * 0.7 + id * 2)) + rot;
+        dir = act === 1 ? rot + Math.PI : go.a + rot,
+        gait = act === 1 ? GAIT.cheer : !go.on || !this.beat ? GAIT.stand : play ? GAIT.run : GAIT.walk;
       if (this.pilot.on) {
-        // They stay where they are, facing their neighbours, instead of gliding about.
-        const [ax, az] = [X - wob * (act === 8 ? 0.16 : 0.1) * c, Z + wob * (act === 8 ? 0.16 : 0.1) * s],
-          runs = (young || id % 5 === 0) && b.type === 'park',
-          t = sec * 0.55 + id,
-          [px, pz] = runs ? [ax + Math.sin(t) * 0.35, az + Math.cos(t * 1.3) * 0.3] : [ax, az],
-          face = runs ? Math.atan2(Math.cos(t), -Math.sin(t * 1.3) * 1.1) : act === 1 ? rot + Math.PI : r1 * 6.28;
         if (
           this.folks(
             `p${id}`,
             young ? (id % 2 ? 'boy' : 'girl') : passer(id),
-            px,
+            X,
             y,
-            pz,
-            face,
-            doing(act, id, young, b.type),
+            Z,
+            dir,
+            go.on ? undefined : doing(act, id, young, b.type),
           )
         )
           continue;
       }
-      this.m4.compose(
-        this.v.set(X, y + (act === 1 || act === 7 ? Math.abs(Math.sin(sec * 5 + id)) * 0.025 : 0), Z),
-        this.q.setFromAxisAngle(this.up, dir),
-        this.s3.set(big, act === 8 || act === 7 ? big * 1.02 : big, big),
-      );
+      this.m4.compose(this.v.set(X, y, Z), this.q.setFromAxisAngle(this.up, dir), this.s3.set(big, big * gait, big));
       this.actors[0].setMatrixAt(n[0], this.m4);
       this.c.setHSL(hash(id), 0.25 + hash(id + 9) * 0.4, 0.3 + hash(id + 4) * 0.35);
       if (act === 6) this.c.set('#23252b');
@@ -2858,10 +2941,10 @@ export class View {
       if (!b || Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R) continue;
       const k = b.n;
       for (let i = 0; i < 2 + k && n[0] < 5900; i++) {
-        const w = sec * 0.18 + i * 2.1 + id,
+        const w = this.lived * 0.09 + i * 2.1 + id,
           // They walk to a spot, stop there to hammer, and move on.
           q = Math.floor(w),
-          f = Math.min(1, (w - q) * 3),
+          f = Math.min(1, (w - q) * 2.2),
           at = (s: number) => (hash(id * 3 + i * 11 + s) - 0.5) * k * 0.8,
           X = b.x + k / 2 + at(q) + (at(q + 1) - at(q)) * f,
           Z = b.y + k / 2 + at(q + 50) + (at(q + 51) - at(q + 50)) * f;
@@ -2881,13 +2964,13 @@ export class View {
           this.v.set(X, this.yBase(b.x, b.y, k) + 0.02, Z),
           this.q.setFromEuler(
             this.eu.set(
-              f < 1 ? 0 : Math.abs(Math.sin(sec * 7 + i)) * 0.35,
+              f < 1 ? 0 : Math.abs(Math.sin(this.lived * 5 + i)) * 0.35,
               f < 1 ? Math.atan2(at(q + 1) - at(q), at(q + 51) - at(q + 50)) : hash(q + i) * 6,
               0,
               'YXZ',
             ),
           ),
-          this.s3.setScalar(big),
+          this.s3.set(big, f < 1 && this.beat ? big * GAIT.walk : big, big),
         );
         this.actors[0].setMatrixAt(n[0], this.m4);
         this.actors[0].setColorAt(n[0], this.c.set(i % 3 ? '#e8b021' : '#e2683c'));
@@ -3060,6 +3143,7 @@ export class View {
     this.cam.lookAt(this.target.x, this.lift, this.target.z);
     this.cam.updateProjectionMatrix();
     this.cam.updateMatrixWorld();
+    this.pulse(sec);
     this.paintwork();
     if (!hand && this.scenery) this.scenery.update(this.target.x, this.target.z, NOWHERE, 0, this.zoom);
     if (hand) this.pilot.update(Math.min(0.1, Math.max(0, sec - this.drove)), sec);
@@ -3238,17 +3322,24 @@ export class View {
     );
     // Rainbow: the sun comes back right after the rain.
     if (W !== this.sky) {
-      if (/rain|storm|drizzle|hail/.test(this.sky) && (W === 'clear' || W === 'cloudy')) this.bowUntil = sec + 75;
+      if (/rain|storm|drizzle|hail/.test(this.sky) && (W === 'clear' || W === 'cloudy')) {
+        this.bowUntil = sec + 110;
+        // Opposite the sun, over the country beyond the town one is looking at.
+        const a = Math.atan2(
+          -this.sun.position.x + this.sun.target.position.x,
+          -this.sun.position.z + this.sun.target.position.z,
+        );
+        this.bow.position.set(this.target.x + Math.sin(a) * 15, SEA - 0.5, this.target.z + Math.cos(a) * 15);
+        this.bow.rotation.y = a;
+        this.bow.scale.setScalar(17);
+      }
       this.sky = W;
     }
     const left = this.bowUntil - sec,
-      glow = Math.min(1, left / 12, (75 - left) / 6) * (1 - uni.night.value);
-    this.bow.visible = left > 0 && glow > 0.02 && this.zoom < 60;
+      glow = Math.min(1, left / 25, (110 - left) / 12) * (1 - uni.night.value);
+    this.bow.visible = left > 0 && glow > 0.02;
     if (this.bow.visible) {
-      this.bow.position.set(this.target.x - Math.sin(this.yaw) * 14, 0, this.target.z - Math.cos(this.yaw) * 14);
-      this.bow.rotation.y = this.yaw;
-      this.bow.scale.setScalar(this.zoom / 26);
-      for (const c of this.bow.children) ((c as T.Mesh).material as T.MeshBasicMaterial).opacity = glow * 0.2;
+      this.bow.material.uniforms.uGlow.value = glow;
     }
     // Veil over the picture: fog, smog, dust of a heatwave, blue of a deep frost.
     const smog = S.cities[S.viewCity]?.smog,

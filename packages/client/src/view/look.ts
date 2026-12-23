@@ -50,6 +50,8 @@ export const uni = {
   noise: { value: noiseTex() as T.Texture },
   night: { value: 0 },
   time: { value: 0 },
+  /** Phase of a walk at a natural pace: it stops with the game, and runs with it. */
+  stride: { value: 0 },
   /** Direction of the wind (x, z) and its strength, 0 to 1. */
   gust: { value: new T.Vector3(1, 0, 0.2) },
   awake: { value: 0.6 },
@@ -189,6 +191,9 @@ export function waterMat(bed: T.Texture, level: number) {
   return m;
 }
 
+/** Lumps of a crown: broad ones, then smaller ones on top of them. */
+const lumps = (a: number, b: number, c: number, seed: number) =>
+  1 + Math.sin(a * 40 + seed) * Math.cos(c * 37 + b * 29) * 0.09 + Math.sin(b * 71 + a * 53 + seed * 3) * 0.045;
 /** Foliage ball: normals radiate from the heart of the tree, darker underneath. White takes the instance colour. */
 function blob(k: Kit, x: number, y: number, z: number, r: number, heart: number, seed: number, detail = 0) {
   const g = new T.IcosahedronGeometry(r, detail),
@@ -199,7 +204,7 @@ function blob(k: Kit, x: number, y: number, z: number, r: number, heart: number,
     const a = p.getX(i),
       b = p.getY(i),
       c = p.getZ(i),
-      j = 1 + Math.sin(a * 40 + seed) * Math.cos(c * 37 + b * 29) * 0.09,
+      j = lumps(a, b, c, seed),
       X = x + a * j,
       Y = y + b * j * 0.92,
       Z = z + c * j;
@@ -230,7 +235,7 @@ export function leafy(light: boolean) {
           [-0.03, 0.29, 0.13, 0.1],
         ];
   B.forEach(([x, y, z, r], i) => {
-    blob(k, x, y, z, r, 0.34, i * 1.7 + 1, !light && i === 0 ? 1 : 0);
+    blob(k, x, y, z, r, 0.34, i * 1.7 + 1, light ? 0 : 1);
   });
   return k.build();
 }
@@ -477,7 +482,7 @@ export function slim(light: boolean) {
         [0.02, 0.27, -0.03, 0.085],
       ];
   B.forEach(([x, y, z, r], i) => {
-    blob(k, x, y, z, r, 0.36, i * 2.3 + 2);
+    blob(k, x, y, z, r, 0.36, i * 2.3 + 2, light ? 0 : 1);
   });
   return k.build();
 }
@@ -494,7 +499,7 @@ export function pine(light: boolean) {
         [0, 0.44, -0.11, 0.095],
       ];
   B.forEach(([x, y, z, r], i) => {
-    blob(k, x, y, z, r, 0.42, i * 1.9 + 3);
+    blob(k, x, y, z, r, 0.42, i * 1.9 + 3, light ? 0 : 1);
   });
   return k.build();
 }
@@ -510,7 +515,7 @@ export function bush(light: boolean) {
           [0.01, 0.05, -0.09, 0.07],
         ];
   B.forEach(([x, y, z, r], i) => {
-    blob(k, x, y, z, r, 0.05, i * 2.7 + 1);
+    blob(k, x, y, z, r, 0.05, i * 2.7 + 1, light ? 0 : 1);
   });
   return k.build();
 }

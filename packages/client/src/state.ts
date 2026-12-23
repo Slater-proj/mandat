@@ -41,7 +41,6 @@ import {
   type Shape,
   TICKS_PER_DAY,
   type TreatyDTO,
-  type TripDTO,
   type UnitDTO,
   type WarDTO,
   type WeatherDTO,
@@ -49,6 +48,7 @@ import {
   type WrathDTO,
 } from '@mandat/shared';
 import { useEffect, useState } from 'preact/hooks';
+import { depart, type Journey, journey } from './view/journeys.ts';
 
 export type PanelId =
   | 'city'
@@ -184,7 +184,8 @@ export const S = {
   chat: { id: 0, wait: false, l: [] as { me: boolean; text: string }[] },
   at: new Int32Array(CELLS),
   buildings: new Map<number, BuildingDTO>(),
-  trips: new Map<number, TripDTO>(),
+  /** Trips as they are shown, see view/journeys.ts. */
+  trips: new Map<number, Journey>(),
   cities: [] as CityDTO[],
   contracts: [] as ContractDTO[],
   news: [] as NewsDTO[],
@@ -496,7 +497,7 @@ function receive(m: ServerMsg) {
       S.buildings = new Map(m.buildings.map((b) => [b.id, b]));
       S.at.fill(0);
       for (const b of m.buildings) mark(b, b.id);
-      S.trips = new Map(m.trips.map((t) => [t.i, t]));
+      S.trips = new Map(m.trips.map((t) => [t.i, journey(t, (m.tick - t.s) / t.d)]));
       S.cities = m.cities;
       S.news = m.news;
       S.contracts = m.contracts;
@@ -519,8 +520,7 @@ function receive(m: ServerMsg) {
       S.sky = m.sky;
       S.skyAt = performance.now();
       S.speed = m.speed;
-      for (const t of m.trips) S.trips.set(t.i, t);
-      if (m.tick % 24 === 0) for (const [k, t] of S.trips) if (t.s + t.d < m.tick - 1) S.trips.delete(k);
+      for (const t of m.trips) depart(S.trips, t);
       if (m.tick % 6) return;
       break;
     case 'lines':

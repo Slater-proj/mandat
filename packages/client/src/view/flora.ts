@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { rock } from './look.ts';
 import { Kit } from './models.ts';
+import { smooth } from './sculpt.ts';
 
 /** Kinds of small plants, in the order of `HERBS`. */
 export const SHRUB = 0,
@@ -55,18 +56,29 @@ function blade(k: Kit, a: number, x: number, z: number, h: number, lean: number,
     k.n[i + 2] = o * 0.25;
   }
 }
+/** Lit as one soft mass, darker underneath: round foliage, never the facets of a stone. */
 function leafBall(k: Kit, x: number, y: number, z: number, r: number, flat = 0.8, c = '#ffffff', fine = 0) {
-  const g = new T.IcosahedronGeometry(fine ? r : r * 1.12, fine),
-    p = g.attributes.position;
+  const g = new T.IcosahedronGeometry(r, 1),
+    p = g.attributes.position,
+    n: number[] = [];
   for (let i = 0; i < p.count; i++) {
     const X = p.getX(i),
       Y = p.getY(i),
       Z = p.getZ(i),
-      e = 0.84 + 0.3 * Math.abs(Math.sin(X * 47 + Y * 31 + Z * 59 + x * 90));
+      e = 0.9 + (fine ? 0.16 : 0.2) * Math.abs(Math.sin(X * 47 + Y * 31 + Z * 59 + x * 90)),
+      l = Math.hypot(X, Y / flat + r * 0.25, Z) || 1;
     p.setXYZ(i, X * e, Y * e * flat, Z * e);
+    n.push(X / l, (Y / flat + r * 0.25) / l, Z / l);
   }
+  g.setAttribute('normal', new T.Float32BufferAttribute(n, 3));
+  const base = new T.Color(c);
+  const shade = (i: number) => {
+    const q = 0.74 + 0.3 * Math.min(1, Math.max(0, p.getY(i) / (r * flat) / 2 + 0.55));
+    return `#${base.clone().multiplyScalar(q).getHexString()}`;
+  };
+  const tint = Array.from({ length: p.count }, (_, i) => shade(i));
   g.translate(x, y, z);
-  k.add(g, c);
+  smooth(k, g, (i) => tint[i]);
 }
 const make = (bend: number, draw: (k: Kit) => void) => () => {
   const k = new Kit(7);

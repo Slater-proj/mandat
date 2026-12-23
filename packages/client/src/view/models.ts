@@ -1,6 +1,9 @@
 /** Building library: procedural geometries, one per type, level and variant. */
 import { type BType, BUILDINGS } from '@mandat/shared';
 import * as T from 'three';
+import { aircraft } from './aircraft.ts';
+import { beast } from './beasts.ts';
+import { boat } from './boats.ts';
 import { estate, hasPlan } from './estates.ts';
 import { moving, place, site } from './places.ts';
 import { troop } from './troops.ts';
@@ -58,6 +61,10 @@ export class Kit {
   g: number[] = [];
   w: number[] = [];
   private cur = [0, 0, 0];
+  /** Tag given to whatever is added now. */
+  get held() {
+    return this.cur;
+  }
   /** Tags the next parts of a character: swing, pivot height, role (see PEOPLE in view.ts). */
   tag(role: number, swing = 0, pivot = 0) {
     this.cur = [swing, pivot, -role];
@@ -1034,7 +1041,8 @@ export function walker(face = false) {
 /** Units, animals, boats and planes: the front faces +z. */
 export function gear(k: string) {
   const q = new Kit();
-  if (troop(q, k) || moving(q, k) || rolling(q, k) || motion(q, k)) return q.build();
+  if (beast(q, k) || boat(q, k) || aircraft(q, k) || troop(q, k) || moving(q, k) || rolling(q, k) || motion(q, k))
+    return q.build();
   switch (k) {
     // Middle part of a tramway: low floor, wide windows, a bellows at each end and the pantograph.
     case 'tram':
@@ -1092,26 +1100,6 @@ export function gear(k: string) {
         .box(-0.17, 0.02, -0.04, 0.1, 0.008, 0.06, '#ffffff')
         .box(0.17, 0.02, -0.04, 0.1, 0.008, 0.06, '#ffffff');
       break;
-    case 'ship':
-      q.box(0, 0, -0.05, 0.24, 0.11, 0.8, '#75848f')
-        .add(
-          (() => {
-            const g = new T.ConeGeometry(0.17, 0.26, 4);
-            g.rotateY(Math.PI / 4);
-            g.rotateX(Math.PI / 2);
-            g.scale(1, 0.46, 1);
-            g.translate(0, 0.055, 0.47);
-            return g;
-          })(),
-          '#75848f',
-        )
-        .box(0, 0.11, -0.1, 0.16, 0.11, 0.3, '#a9b5bd')
-        .box(0, 0.22, -0.06, 0.11, 0.08, 0.13, '#dbe2e6')
-        .box(0, 0.3, -0.08, 0.02, 0.2, 0.02, '#5d6970')
-        .box(0, 0.11, 0.22, 0.08, 0.05, 0.09, '#5d6970')
-        .box(0, 0.135, 0.31, 0.018, 0.018, 0.13, '#3f4a51')
-        .box(0, 0.11, -0.36, 0.14, 0.01, 0.12, '#ffffff');
-      break;
     case 'sub':
       q.add(
         (() => {
@@ -1124,144 +1112,6 @@ export function gear(k: string) {
         .box(0, 0.06, 0.04, 0.06, 0.13, 0.15, '#3b4854')
         .box(0, 0.19, 0.06, 0.01, 0.12, 0.01, '#8b979d')
         .box(0, 0.075, -0.2, 0.08, 0.03, 0.1, '#ffffff');
-      break;
-    case 'deer':
-      q.box(0, 0.1, 0, 0.055, 0.06, 0.15, '#94704c')
-        .box(0, 0.14, 0.09, 0.03, 0.08, 0.035, '#94704c')
-        .box(0, 0.2, 0.115, 0.032, 0.035, 0.06, '#a5815c')
-        .box(0, 0.12, -0.08, 0.025, 0.03, 0.012, '#f3e6d2');
-      for (const [x, z] of [
-        [-0.018, 0.055],
-        [0.018, 0.055],
-        [-0.018, -0.055],
-        [0.018, -0.055],
-      ])
-        q.box(x, 0, z, 0.012, 0.105, 0.012, '#7d5230');
-      q.box(-0.022, 0.235, 0.1, 0.008, 0.06, 0.008, '#6b4a2e').box(0.022, 0.235, 0.1, 0.008, 0.06, 0.008, '#6b4a2e');
-      break;
-    case 'goose':
-    case 'gooseUp':
-    case 'stork':
-    case 'storkUp': {
-      const tall = k.startsWith('stork'),
-        up = k.endsWith('Up'),
-        body = tall ? '#f7f5ef' : '#8d8376',
-        neck = tall ? '#f7f5ef' : '#5f564c',
-        tip = tall ? '#23262b' : '#4d463e',
-        bill = tall ? '#d5462f' : '#e08a35',
-        L = up ? 0 : tall ? 0.1 : 0.03;
-      q.box(0, L, 0, 0.04, 0.036, 0.1, body).box(0, L + 0.012, -0.06, 0.03, 0.014, 0.03, tip);
-      if (up) {
-        // Neck stretched forward, wings wide open.
-        q.box(0, 0.016, 0.085, 0.014, 0.014, 0.08, neck).box(0, 0.014, 0.142, 0.009, 0.008, tall ? 0.05 : 0.024, bill);
-        for (const s of [-1, 1])
-          q.box(s * 0.075, 0.03, 0.005, 0.12, 0.008, 0.06, body).box(s * 0.16, 0.034, -0.008, 0.06, 0.006, 0.042, tip);
-        if (tall) q.box(0, 0.008, -0.11, 0.012, 0.006, 0.09, bill);
-      } else {
-        q.box(0, L + 0.03, 0.05, 0.014, tall ? 0.075 : 0.06, 0.014, neck)
-          .box(0, L + (tall ? 0.1 : 0.085), 0.058, 0.02, 0.018, 0.028, neck)
-          .box(0, L + (tall ? 0.102 : 0.087), 0.086, 0.008, 0.008, tall ? 0.05 : 0.02, bill)
-          .box(0, L + 0.026, -0.024, 0.044, 0.014, 0.06, tip);
-        for (const s of [-1, 1]) q.box(s * 0.01, 0, 0, 0.005, L, 0.005, bill);
-      }
-      break;
-    }
-    case 'salmon':
-      q.box(0, 0, 0, 0.03, 0.045, 0.13, '#c9786a')
-        .box(0, 0.03, 0, 0.026, 0.018, 0.12, '#6d7a78')
-        .box(0, 0.006, 0.075, 0.022, 0.032, 0.03, '#8a9390')
-        .box(0, 0.002, -0.08, 0.006, 0.044, 0.036, '#6d7a78');
-      break;
-    case 'dog':
-      q.box(0, 0.035, 0, 0.026, 0.028, 0.07, '#ffffff')
-        .box(0, 0.055, 0.042, 0.024, 0.026, 0.034, '#ffffff')
-        .box(0, 0.06, -0.042, 0.007, 0.03, 0.007, '#ffffff');
-      for (const [x, z] of [
-        [-0.008, 0.026],
-        [0.008, 0.026],
-        [-0.008, -0.026],
-        [0.008, -0.026],
-      ])
-        q.box(x, 0, z, 0.007, 0.036, 0.007, '#f2f2f2');
-      break;
-    case 'bird': {
-      const b = new T.SphereGeometry(0.02, 7, 5);
-      b.scale(0.8, 0.75, 2.1);
-      q.add(b, '#ffffff').cyl(0, -0.004, 0.044, 0.005, 0.001, 0.012, '#e0a93a', 4);
-      for (const s of [-1, 1])
-        for (const up of [0, 1]) {
-          const v = [
-              [0, 0.006, 0.022],
-              [s * 0.062, 0.03, 0.014],
-              [s * 0.062, 0.03, -0.012],
-              [0, 0.006, -0.02],
-              [s * 0.062, 0.03, 0.014],
-              [s * 0.125, 0.016, -0.02],
-              [s * 0.062, 0.03, -0.012],
-            ],
-            t = [
-              [0, 1, 2],
-              [0, 2, 3],
-              [4, 5, 6],
-            ],
-            P: number[] = [];
-          for (const f of t) for (const k of s > 0 === up > 0 ? f : [f[0], f[2], f[1]]) P.push(...v[k]);
-          const g = new T.BufferGeometry();
-          g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
-          q.add(g, '#ffffff');
-        }
-      const t = new T.ConeGeometry(0.014, 0.03, 4);
-      t.rotateX(Math.PI / 2);
-      t.scale(1, 0.25, 1);
-      t.translate(0, 0, -0.046);
-      q.add(t, '#ffffff');
-      break;
-    }
-    case 'sail':
-      q.box(0, 0, 0, 0.09, 0.045, 0.26, '#ffffff')
-        .cyl(0, 0.04, 0.01, 0.006, 0.004, 0.36, '#c9b28a', 4)
-        .add(
-          (() => {
-            const g = new T.BufferGeometry();
-            g.setAttribute(
-              'position',
-              new T.Float32BufferAttribute(
-                [
-                  0, 0.08, 0, 0, 0.38, 0.005, 0, 0.08, -0.13, 0, 0.08, 0, 0, 0.08, -0.13, 0, 0.38, 0.005, 0, 0.08, 0.02,
-                  0, 0.34, 0.01, 0, 0.08, 0.12, 0, 0.08, 0.02, 0, 0.08, 0.12, 0, 0.34, 0.01,
-                ],
-                3,
-              ),
-            );
-            return g;
-          })(),
-          '#fdfbf2',
-        );
-      break;
-    case 'cargo':
-      q.box(0, 0, 0, 0.26, 0.12, 0.95, '#b5432f')
-        .box(0, 0.12, -0.38, 0.2, 0.2, 0.13, '#f4f4f0')
-        .box(0, 0.25, -0.31, 0.18, 0.04, 0.012, '#26445a', 0.8);
-      for (let i = 0; i < 5; i++)
-        for (let j = 0; j < 2; j++)
-          q.box(
-            -0.06 + j * 0.12,
-            0.12,
-            -0.2 + i * 0.13,
-            0.11,
-            0.07 + ((i + j) % 3) * 0.05,
-            0.12,
-            ['#3b7a9e', '#d9a53a', '#5d8a56', '#c8543f', '#7a4a9c'][(i * 2 + j) % 5],
-          );
-      break;
-    case 'liner':
-      q.box(0, 0, 0, 0.12, 0.12, 0.95, '#ffffff')
-        .box(0, 0.05, 0.02, 0.124, 0.02, 0.8, '#26445a', 0.6)
-        .box(0, 0.02, 0.02, 1.0, 0.018, 0.17, '#e3e7ea')
-        .box(0, 0.05, -0.42, 0.34, 0.014, 0.1, '#e3e7ea')
-        .box(0, 0.1, -0.42, 0.018, 0.2, 0.13, '#d8433b')
-        .cyl(-0.24, -0.03, 0.06, 0.035, 0.035, 0.05, '#8b979d', 8)
-        .cyl(0.24, -0.03, 0.06, 0.035, 0.035, 0.05, '#8b979d', 8);
       break;
     case 'sign':
       q.box(0, 0.1, 0, 0.008, 0.16, 0.008, '#a87f52').box(0, 0.22, 0.004, 0.12, 0.07, 0.008, '#ffffff');

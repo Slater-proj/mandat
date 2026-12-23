@@ -5,6 +5,7 @@
  */
 import * as T from 'three';
 import type { Kit } from './models.ts';
+import { ball, smooth } from './sculpt.ts';
 
 const ASPH = '#5c6268',
   LAWN = '#8dbb62',
@@ -311,15 +312,20 @@ class Plot {
         for (let i = 0; i <= Math.floor(w / 0.3); i++)
           this.k.box(x - w / 2 + 0.05 + i * 0.3, 0.02, z + s * (d / 2 - 0.05), 0.014, 0.075, 0.014, '#a08a68');
       }
-      for (let i = 0; i < w * d * 1.6; i++)
-        this.put(x + this.r(-0.38, 0.38) * w, z + this.r(-0.36, 0.36) * d, this.r(0, 6.28), () => {
-          const c = this.pick(['#f4efe6', '#8a5a3c', '#3a3430']);
-          this.k
-            .box(0, 0.055, 0, 0.05, 0.05, 0.12, c)
-            .box(0, 0.075, 0.075, 0.032, 0.038, 0.045, c)
-            .box(0, 0.02, 0.04, 0.04, 0.035, 0.012, '#3a3430')
-            .box(0, 0.02, -0.04, 0.04, 0.035, 0.012, '#3a3430');
-        });
+      // The cattle itself walks about: see menagerie.ts. Tufts they left, a trough, a shelter in the corner.
+      for (let i = 0; i < w * d * 5; i++)
+        this.k.cyl(x + this.r(-0.44, 0.44) * w, 0.022, z + this.r(-0.43, 0.43) * d, 0.022, 0.001, 0.028, '#6fa04a', 5);
+      this.k.box(x - w * 0.34, 0.02, z - d * 0.4, 0.26, 0.004, 0.2, '#a98f66');
+      for (const s of [-0.11, 0.11])
+        for (const e of [-0.08, 0.08])
+          this.k.box(x - w * 0.34 + s, 0.02, z - d * 0.4 + e, 0.012, 0.14, 0.012, '#7c5a3a');
+      this.beam(
+        [x - w * 0.34, 0.15, z - d * 0.4 - 0.11],
+        [x - w * 0.34, 0.185, z - d * 0.4 + 0.11],
+        0.27,
+        0.012,
+        '#7d8a92',
+      );
       this.k.box(x + w * 0.3, 0.02, z - d * 0.3, 0.2, 0.035, 0.07, '#8b98a0');
       return this;
     }
@@ -340,6 +346,30 @@ class Plot {
         : this.k.box(x - w / 2 + a, 0.022, z, gap * 0.56, h, d - 0.14, top);
     return this;
   }
+}
+
+/** Fields of a farm: centre, size, and what grows there (5: a pasture). The cattle and the tractor go by it. */
+export function paddocks(v: number, n: number): [number, number, number, number, number][] {
+  const L = n / 2,
+    m = v % 2 ? 1 : -1,
+    far = -m,
+    l: [number, number, number, number][] =
+      v % 3 === 0
+        ? [
+            [far * 1.3, L - 1.1, 3.1, 2.0],
+            [far * 2.05, -1.0, 1.6, 3.6],
+            [far * 0.55, -1.0, 1.35, 3.6],
+            [m * 1.8, -0.4, 2.2, 1.1],
+            [m * 1.8, -2.0, 2.2, 1.8],
+          ]
+        : [
+            [far * 1.3, L - 0.75, 3.1, 1.3],
+            [far * 1.3, 0.75, 3.1, 1.7],
+            [far * 1.3, -1.6, 3.1, 2.6],
+            [m * 1.25, -1.35, 1.1, 3.1],
+            [m * 2.35, -1.35, 1.0, 3.1],
+          ];
+  return l.map((q, i) => [...q, (i * 5 + v * 7 + (i > 2 ? 1 : 0)) % 6]);
 }
 
 /** One drawing per type. */
@@ -367,27 +397,8 @@ const PLANS: Record<string, (p: Plot) => void> = {
       k.add(g, '#d9bd6a');
     }
     // Parcels around, each with its own crop.
-    const kinds = [0, 1, 2, 3, 4, 5],
-      far = m * -1,
-      plots: [number, number, number, number][] =
-        v % 3 === 0
-          ? [
-              [far * 1.3, L - 1.1, 3.1, 2.0],
-              [far * 2.05, -1.0, 1.6, 3.6],
-              [far * 0.55, -1.0, 1.35, 3.6],
-              [m * 1.8, -0.4, 2.2, 1.1],
-              [m * 1.8, -2.0, 2.2, 1.8],
-            ]
-          : [
-              [far * 1.3, L - 0.75, 3.1, 1.3],
-              [far * 1.3, 0.75, 3.1, 1.7],
-              [far * 1.3, -1.6, 3.1, 2.6],
-              [m * 1.25, -1.35, 1.1, 3.1],
-              [m * 2.35, -1.35, 1.0, 3.1],
-            ];
-    plots.forEach((q, i) => {
-      p.crop(...q, kinds[(i * 5 + v * 7 + (i > 2 ? 1 : 0)) % 6]);
-    });
+    const far = m * -1;
+    for (const q of paddocks(v, p.n)) p.crop(...q);
     // Scarecrow, hedges, a few big trees.
     k.box(far * 1.4, 0.02, 0.2, 0.02, 0.26, 0.02, '#7c5a3a').box(far * 1.4, 0.18, 0.2, 0.2, 0.05, 0.03, '#3b6a9e');
     p.row(-L + 0.12, -L + 0.12, L - 0.12, -L + 0.12, 13, 1.1).row(m * (L - 0.1), L - 0.2, m * (L - 0.1), 0, 4, 1.5);
@@ -491,30 +502,153 @@ const PLANS: Record<string, (p: Plot) => void> = {
   },
   dump(p) {
     const { k, v } = p,
-      trash = ['#8a8172', '#7f8a5f', '#a39a88', '#6f6a60', '#9c8468'];
-    p.ground('#a99a7c').flat(0, 1.05, 0.5, 0.8, '#8d8578', 1);
-    for (let i = 0; i < 5; i++)
-      p.heap(p.r(-0.85, 0.85), p.r(-0.95, 0), p.r(0.42, 0.62), p.r(0.24, 0.5), trash[(i + v) % 5]);
-    // What people throw away, in every colour.
-    for (let i = 0; i < 110; i++) {
-      const c = p.pick(['#c8543f', '#3b7a9e', '#e8c640', '#f2f4f5', '#2a9d8f', '#39424a', '#7a4a9c', '#b9a27a']);
-      k.box(
-        p.r(-1.25, 1.25),
-        p.r(0.02, 0.05),
-        p.r(-1.25, 0.55),
-        p.r(0.02, 0.09),
-        p.r(0.02, 0.07),
-        p.r(0.02, 0.09),
-        c,
-        0,
-        p.r(0, 3),
-      );
+      m = v % 2 ? 1 : -1;
+    p.ground('#a99a7c')
+      .flat(0, 0.55, 2.7, 1.55, '#8f8b82', 1)
+      .flat(m * 0.2, 1.2, 0.5, 0.5, '#77756f', 2);
+    // The landfill itself, behind: a hill in terraces, half of it already covered with earth and grass.
+    const crest = (x: number, z: number) =>
+        0.5 * Math.exp(-(((x + m * 0.35) / 0.75) ** 2) - ((z + 0.85) / 0.34) ** 2) +
+        0.34 * Math.exp(-(((x - m * 0.75) / 0.42) ** 2) - ((z + 0.8) / 0.3) ** 2),
+      mix = ['#8a8172', '#7a7467', '#9a8f7c', '#6f6a60', '#8f7f66'],
+      N = 26,
+      g = new T.PlaneGeometry(2.7, 1.1, N, 12);
+    g.rotateX(-Math.PI / 2);
+    g.translate(0, 0, -0.83);
+    const q = g.attributes.position;
+    for (let i = 0; i < q.count; i++) {
+      const x = q.getX(i),
+        z = q.getZ(i),
+        h = crest(x, z);
+      q.setY(i, 0.024 + h + (h > 0.06 ? Math.sin(x * 23 + z * 31) * Math.sin(z * 19 - x * 11) * 0.022 : 0));
     }
-    p.digger(0.35, 0.35, p.r(2, 4)).truck(-0.5, 0.75, p.r(1, 3), '#2f7d57').truck(0.0, 1.15, Math.PI, '#2f7d57');
-    k.box(0.95, 0.02, 1.1, 0.5, 0.24, 0.3, '#eceeea').box(0.95, 0.26, 1.1, 0.56, 0.03, 0.36, '#2f7d57');
-    for (const x of [-1.15, -0.85])
-      k.cyl(x, 0.02, 1.0, 0.012, 0.012, 0.42, '#d8c24a', 6).cyl(x, 0.42, 1.0, 0.03, 0.03, 0.03, '#d8c24a', 8);
-    p.fence(0.2, '#9aa4a8', [0, 0.5]).row(-1.3, 1.35, -0.5, 1.35, 3, 0.9);
+    smooth(k, g, (i) => {
+      const x = q.getX(i) * m;
+      return crest(q.getX(i), q.getZ(i)) < 0.03
+        ? '#a99a7c'
+        : x > 0.45
+          ? i % 3
+            ? '#7f9a55'
+            : '#93895f'
+          : mix[(i * 7) % 5];
+    });
+    // Bin bags, planks, tyres, old mattresses: what a tip is made of, seen from close.
+    for (let i = 0; i < 95; i++) {
+      const x = m * p.r(-1.25, 0.35),
+        z = p.r(-1.3, -0.35),
+        y = 0.024 + crest(x, z),
+        t = p.r();
+      if (y < 0.05 && t > 0.3) continue;
+      if (t < 0.5)
+        ball(
+          k,
+          x,
+          y + 0.008,
+          z,
+          p.r(0.014, 0.026),
+          p.pick(['#22252a', '#e9e8e2', '#2c4a7a', '#33373b', '#c9d0c4']),
+          1,
+          0.72,
+          p.r(0.8, 1.3),
+        );
+      else if (t < 0.66) {
+        const w = new T.TorusGeometry(0.02, 0.0085, 6, 12);
+        w.rotateX(Math.PI / 2 + p.r(-0.7, 0.7));
+        w.translate(x, y + 0.008, z);
+        smooth(k, w, '#1f2124');
+      } else if (t < 0.84)
+        p.beam(
+          [x, y, z],
+          [x + p.r(-0.09, 0.09), y + p.r(0, 0.05), z + p.r(-0.08, 0.08)],
+          0.012,
+          0.005,
+          p.pick(['#a87f52', '#c2a077', '#7c5a3a']),
+        );
+      else
+        p.beam(
+          [x, y + 0.004, z],
+          [x + 0.05, y + p.r(0.01, 0.05), z + p.r(-0.05, 0.05)],
+          p.r(0.03, 0.06),
+          0.012,
+          p.pick(['#e7e2d6', '#7fa3b8', '#c98f7a']),
+        );
+    }
+    // Sorted skips along the quay: scrap, green waste, wood, cardboard, rubble. People tip from the ramp behind.
+    const skip = (x: number, z: number, c: string, fill: string, kind: number) =>
+      p.put(x, z, 0, () => {
+        const w = 0.17,
+          d = 0.4,
+          h = 0.1;
+        k.box(0, 0.034, 0, w, 0.008, d, c);
+        for (const s of [-1, 1]) {
+          p.beam([s * w * 0.46, 0.09, -d / 2], [s * w * 0.46, 0.09, d / 2], 0.008, h, c);
+          for (let i = -2; i <= 2; i++) k.box(s * (w * 0.46 + 0.006), 0.04, i * 0.082, 0.008, h - 0.004, 0.012, c);
+          k.cyl(s * 0.06, 0.02, d * 0.42, 0.012, 0.012, 0.016, '#33373b', 8);
+        }
+        p.beam([0, 0.04, -d / 2], [0, 0.138, -d / 2 - 0.05], w, 0.008, c).beam(
+          [0, 0.04, d / 2],
+          [0, 0.138, d / 2 + 0.05],
+          w,
+          0.008,
+          c,
+        );
+        for (let i = 0; i < 9; i++) {
+          const X = p.r(-0.05, 0.05),
+            Z = p.r(-0.17, 0.17);
+          if (kind === 0)
+            p.beam(
+              [X, 0.1, Z],
+              [X + p.r(-0.05, 0.05), p.r(0.13, 0.19), Z + p.r(-0.07, 0.07)],
+              0.012,
+              0.006,
+              i % 3 ? fill : '#b5563f',
+            );
+          else if (kind === 1) ball(k, X, 0.12, Z, p.r(0.026, 0.042), i % 2 ? fill : '#7d9a4a', 1, 0.7, 1);
+          else if (kind === 2)
+            p.beam(
+              [X, 0.12, Z - 0.07],
+              [X + p.r(-0.03, 0.03), p.r(0.12, 0.16), Z + 0.07],
+              0.016,
+              0.01,
+              i % 2 ? fill : '#8a6a48',
+            );
+          else ball(k, X, 0.115, Z, p.r(0.022, 0.034), i % 2 ? fill : '#b9b4a6', 1, 0.75, 1.1);
+        }
+      });
+    const hues = ['#2f6f9e', '#3d8a4f', '#b8862e', '#7a4a9c', '#a8473a'];
+    for (let i = 0; i < 4; i++)
+      skip(m * (0.95 - i * 0.3), 0.18, hues[(i + v) % 5], ['#8b979d', '#5b8a3f', '#b98a5a', '#8f8a7e'][i], i);
+    k.box(m * 0.5, 0.02, -0.12, 1.25, 0.09, 0.14, '#b5b1a5');
+    for (let i = 0; i < 8; i++) k.box(m * (1.1 - i * 0.17), 0.11, -0.055, 0.006, 0.045, 0.006, '#d8a53a');
+    k.box(m * 0.5, 0.15, -0.055, 1.22, 0.006, 0.006, '#d8a53a');
+    // Baled cardboard and flattened cars waiting for the lorry.
+    for (let i = 0; i < 7; i++) {
+      const y = i > 4 ? 0.075 : 0.02;
+      p.put(m * (-0.72 - (i % 5) * 0.1 - (i > 4 ? 0.05 : 0)), 0.12, 0, () => {
+        k.box(0, y, 0, 0.088, 0.052, 0.11, ['#b9925f', '#a9835a', '#c9a878'][i % 3]);
+        for (const e of [-0.03, 0.03]) k.box(0, y - 0.001, e, 0.09, 0.054, 0.003, '#4d5257');
+      });
+    }
+    // Glass and paper banks, with their round lids; weighbridge and office at the gate.
+    ['#3d8a4f', '#2f6f9e', '#d8a53a'].forEach((c, i) => {
+      const x = m * (-1.12 + i * 0.13),
+        o = new T.SphereGeometry(0.052, 12, 8);
+      o.scale(1, 1.15, 1);
+      o.translate(x, 0.075, 0.66);
+      smooth(k, o, c);
+      k.cyl(x, 0.085, 0.708, 0.013, 0.013, 0.012, '#1d2024', 8);
+    });
+    k.box(m * 0.95, 0.02, 1.02, 0.42, 0.19, 0.24, '#eceeea').windows(m * 0.95, 0.03, 1.02, 0.42, 0.24, 1, 0.18, 4, 2);
+    k.box(m * 0.95, 0.21, 1.02, 0.48, 0.02, 0.3, '#2f7d57').vent(m * 0.85, 0.23, 1.02);
+    p.digger(m * -0.55, -0.32, Math.PI + p.r(-0.5, 0.5))
+      .truck(m * -0.35, 0.75, m * 1.5, '#2f7d57')
+      .car(m * 0.35, 0.62, 1.4)
+      .car(m * 0.62, 0.7, 1.7);
+    for (const x of [-1.22, -1.0])
+      k.cyl(m * x, 0.02, 1.1, 0.01, 0.01, 0.4, '#8b979d', 6).cyl(m * x, 0.42, 1.1, 0.022, 0.026, 0.02, '#d8c24a', 8);
+    p.fence(0.16, '#8b979d', [m * 0.2, 0.5])
+      .row(-1.3, -1.36, 1.3, -1.36, 7, 1.05)
+      .row(m * -1.36, -0.9, m * -1.36, 0.9, 5, 1);
   },
   recycler(p) {
     const { k, v } = p,

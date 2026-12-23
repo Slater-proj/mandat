@@ -22,6 +22,7 @@ import {
 import * as T from 'three';
 import { S } from '../state.ts';
 import { bend, length } from './bends.ts';
+import { type Journey, outward, shown } from './journeys.ts';
 import { uni } from './look.ts';
 import { gear } from './models.ts';
 import { TRACK } from './ways.ts';
@@ -49,6 +50,8 @@ interface Drive {
   /** Smoothed heading. */
   a: number;
   seen: number;
+  /** Seconds spent stuck at a junction. */
+  wait: number;
 }
 interface Vehicle {
   key: string;
@@ -63,6 +66,8 @@ interface Vehicle {
   z: number;
   dx: number;
   dz: number;
+  /** Trip of somebody, played at its own pace; null for a line and its timetable. */
+  j: Journey | null;
   /** On a viaduct: whatever happens below is none of its business. */
   high: boolean;
 }
@@ -75,6 +80,8 @@ export type Draw = (
   pitch: number,
   lean: number,
   up: number,
+  /** 1, or less while it appears and goes away. */
+  size: number,
 ) => void;
 
 export class Traffic {
@@ -142,7 +149,7 @@ export class Traffic {
   }
 
   // --- Every frame --------------------------------------------------------------------------------
-  update(t: number, sec: number, zoom: number, draw: Draw) {
+  update(t: number, sec: number, zoom: number, draw: Draw, beat: number) {
     const dt = Math.min(0.1, Math.max(0.001, sec - this.last)),
       n: Record<string, number> = {};
     for (const k in this.m) n[k] = 0;
@@ -161,7 +168,7 @@ export class Traffic {
     }
     this.barriers(dt, n);
     if (zoom < 80) this.shelters(n);
-    this.road(t, sec, dt, buses, zoom, draw, n);
+    this.road(sec, dt, buses, zoom, draw, n, beat);
     for (const k in this.m) {
       this.m[k].count = Math.min(n[k], this.m[k].instanceMatrix.count);
       if (n[k]) this.m[k].instanceMatrix.needsUpdate = true;
@@ -330,37 +337,35 @@ export class Traffic {
   hurdle: { x: number; z: number } | null = null;
   // --- Roads ----------------------------------------------------------------------------------------
   private road(
-    t: number,
     sec: number,
     dt: number,
     buses: { l: LineDTO; n: number; d: number; back: boolean; gone: boolean }[],
     zoom: number,
     draw: Draw,
     n: Record<string, number>,
+    /** Speed of the game: 0 on pause. */
+    beat: number,
   ) {
     const all: Vehicle[] = [],
       real = new Set(buses.map((b) => b.l.a)),
-      add = (key: string, id: number, k: number, p: number[], d: number, back: boolean) => {
+      add = (key: string, id: number, k: number, p: number[], d: number, back: boolean, j: Journey | null = null) => {
         let s = this.drives.get(key);
         // New here, or too far from the timetable (pause, fast forward): straight to the right place.
         if (!s || Math.abs(d - s.e) > 3.5) {
-          s = { e: d, want: d, v: 0, a: Number.NaN, seen: sec };
+          s = { e: d, want: d, v: 0, a: Number.NaN, seen: sec, wait: 0 };
           this.drives.set(key, s);
         }
-        all.push({ key, id, k, p, d, back, len: LONG[k], s, x: 0, z: 0, dx: 0, dz: 0, high: false });
+        all.push({ key, id, k, p, d, back, len: LONG[k], s, x: 0, z: 0, dx: 0, dz: 0, high: false, j });
       };
     for (const tr of S.trips.values()) {
-      const f = (t - tr.s) / tr.d;
-      if (f < 0 || f >= 1) {
-        if (f >= 1.5) S.trips.delete(tr.i);
-        continue;
-      }
+      if (tr.rest && outward(tr)) continue;
       if (!tr.m || tr.p.length < 2) continue;
       const followed = S.agent?.id === tr.i || S.follow === tr.i;
       // Passengers are inside a scheduled bus. Without any line, one bus is drawn for nine of them.
       if (tr.m === 2 && !followed && (real.size || tr.i % 9)) continue;
       if (zoom > 75 && tr.m === 3) continue;
-      add(`t${tr.i}`, tr.i, tr.m, tr.p, f * length(tr.p), false);
+      add(`t${tr.i}`, tr.i, tr.m, tr.p, tr.e, false, tr);
+      tr.driven = true;
     }
     for (const b of buses)
       if (!b.gone)
@@ -391,16 +396,24 @@ export class Traffic {
       for (let i = 0; i < l.length; i++) {
         const v = l[i],
           s = v.s,
-          pace = Math.max(0, (v.d - s.want) / dt),
+          cruise = v.j ? (v.j.rest ? 0 : v.j.v * beat * (v.j.next ? 1.35 : 1)) : 0,
+          pace = v.j ? cruise : Math.max(0, (v.d - s.want) / dt),
           top = Math.max(0.5, pace * 1.6);
-        let go = Math.min(top, Math.max(0, pace + (v.d - s.e) * 1.4));
+        // On a motorway one drives faster; at the end of a trip, one looks for a place along the kerb.
+        let go = v.j
+          ? Math.min(
+              cruise * (v.high || S.road[idx(Math.floor(v.x), Math.floor(v.z))] === HIGHWAY ? 1.8 : 1),
+              outward(v.j) ? 9 : (v.j.L - s.e) * 2.2 + 0.05,
+            )
+          : Math.min(top, Math.max(0, pace + (v.d - s.e) * 1.4));
         // Keep a distance that grows with speed. Two wheels slip along the queue.
         if (i && (v.k < 3 || v.k === TRAM)) {
           const slim = l[i - 1].k === 3 || l[i - 1].k === 4,
             lead = slim ? l[i - 2] : l[i - 1];
           if (lead) {
             const gap = along(lead) - along(v) - (lead.len + v.len) / 2 - 0.05;
-            if (gap < 2 && gap > -0.6) go = Math.min(go, Math.max(0, gap * 3 + lead.s.v * 0.6));
+            if (!lead.j?.rest && s.wait < 9 && gap < 2 && gap > -0.6)
+              go = Math.min(go, Math.max(0, gap * 3 + lead.s.v * 0.6));
           }
         }
         // Somebody drives by hand: no timetable is worth a crash.
@@ -410,12 +423,15 @@ export class Traffic {
             side = Math.abs((o.x - v.x) * v.dz - (o.z - v.z) * v.dx + 0.14);
           if (f > -0.05 && f < 1.1 && side < 0.13) go = Math.min(go, Math.max(0, f - v.len / 2 - 0.22) * 3);
         }
-        const stop = v.high ? 9 : this.halt(v, way, sec);
+        // Whoever has waited long enough goes: no junction stays locked for good.
+        const stop = v.high || s.wait > 7 ? 9 : this.halt(v, way, sec);
         if (stop < 9) go = Math.min(go, Math.max(0, stop * 4));
+        s.wait = s.v < 0.05 && !v.j?.rest ? s.wait + dt : s.wait > 7 && s.v < 0.8 ? s.wait : 0;
         const push = Math.max(pace, 0.8);
         s.v += Math.max(-push * 7 * dt, Math.min(push * 2.6 * dt, go - s.v));
         s.e += Math.max(0, s.v) * dt;
         s.want = v.d;
+        if (v.j) v.j.e = s.e = Math.min(v.j.L, s.e);
         s.seen = sec;
         const cell = idx(Math.floor(v.x), Math.floor(v.z));
         if (!v.high && links(cell) > 2) next.set(cell, way >> 1);
@@ -439,13 +455,29 @@ export class Traffic {
       const cell = idx(Math.floor(v.x), Math.floor(v.z)),
         wide = v.high ? HIGHWAY : S.road[cell],
         // Lanes: cycles hug the kerb, a motorway has two lanes each way.
-        side = v.k === 3 ? 0.225 : wide === HIGHWAY ? (h1(v.id) > 0.45 ? 0.27 : 0.12) : wide === 2 ? 0.17 : 0.14,
+        lane = v.k === 3 ? 0.225 : wide === HIGHWAY ? (h1(v.id) > 0.45 ? 0.27 : 0.12) : wide === 2 ? 0.17 : 0.14,
+        // Cars leave the kerb they were parked at, and pull over when they arrive.
+        kerb =
+          v.j && (v.k === 1 || v.k === 4) && wide !== HIGHWAY
+            ? Math.max(0, 1 - Math.min(s.e, outward(v.j) ? 9 : v.j.L - s.e) / 0.8)
+            : 0,
+        side = lane + (0.262 - lane) * kerb * kerb * (3 - 2 * kerb),
         x = at.x - Math.cos(s.a) * side,
         z = at.z + Math.sin(s.a) * side,
         sx = Math.sin(s.a) * 0.15,
         sz = Math.cos(s.a) * 0.15,
         pitch = -Math.atan2(this.yDeck(x + sx, z + sz) - this.yDeck(x - sx, z - sz), 0.3);
-      draw(v.k, v.id, x, z, s.a, pitch, v.k > 2 ? Math.max(-0.5, Math.min(0.5, -da * 0.8)) : 0, at.up);
+      draw(
+        v.k,
+        v.id,
+        x,
+        z,
+        s.a,
+        pitch,
+        v.k > 2 ? Math.max(-0.5, Math.min(0.5, -da * 0.8)) : 0,
+        at.up,
+        v.j ? shown(v.j) : 1,
+      );
     }
     if (this.drives.size > 4000 || Math.random() < 0.01)
       for (const [k, s] of this.drives) if (sec - s.seen > 4) this.drives.delete(k);

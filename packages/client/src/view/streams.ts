@@ -8,7 +8,12 @@ import { S } from '../state.ts';
 import { covered } from './bends.ts';
 import { uni } from './look.ts';
 
-const STEP = 0.35;
+const STEP = 0.18,
+  SEA = (WATER - 0.45) * 0.34;
+const swing = (n: number) => {
+  const x = Math.sin(n * 127.1) * 43758.5453;
+  return x - Math.floor(x);
+};
 export class Streams {
   private mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial>;
   constructor(scene: T.Scene) {
@@ -16,19 +21,21 @@ export class Streams {
       new T.BufferGeometry(),
       new T.ShaderMaterial({
         uniforms: { uNoise: uni.noise, uTime: uni.time, uNight: uni.night, uSnow: uni.snow },
-        vertexShader: `attribute vec3 run; varying vec3 vR;
+        vertexShader: `attribute vec4 run; varying vec4 vR;
 void main() { vR = run; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-        // x: across, -1 to 1. y: distance run. z: steepness.
-        fragmentShader: `uniform sampler2D uNoise; uniform float uTime, uNight, uSnow; varying vec3 vR;
+        // x: across, -1 to 1. y: distance run. z: steepness. w: what is left of it, once in the sea.
+        fragmentShader: `uniform sampler2D uNoise; uniform float uTime, uNight, uSnow; varying vec4 vR;
 void main() {
   float n = texture2D(uNoise, vec2(vR.x * 0.03, vR.y * 0.045 - uTime * (0.05 + vR.z * 0.05))).r;
   float m = texture2D(uNoise, vec2(vR.x * 0.07 + 0.4, vR.y * 0.13 - uTime * 0.13)).r;
-  float foam = smoothstep(0.62 - vR.z * 0.35, 0.8 - vR.z * 0.3, n * 0.6 + m * 0.4 + 0.12);
-  float a = smoothstep(1.0, 0.45, abs(vR.x) + (n - 0.5) * 0.9);
+  float foam = smoothstep(0.62 - vR.z * 0.35, 0.8 - vR.z * 0.3, n * 0.6 + m * 0.4 + 0.12) * smoothstep(0.35, 1.0, vR.w) * (0.55 + 0.45 * vR.z);
+  // Water in the middle, then wet pebbles, then nothing: the bank is never a straight line.
+  float e = abs(vR.x) + (texture2D(uNoise, vec2(vR.x * 0.05 + 0.7, vR.y * 0.09)).r - 0.5) * 0.7, wet = smoothstep(0.72, 0.6, e), a = smoothstep(1.02, 0.78, e) * vR.w * vR.w;
   vec3 c = mix(vec3(0.10, 0.33, 0.38), vec3(0.88, 0.95, 0.96), foam) * mix(1.0, 0.35, uNight);
+  c = mix(mix(vec3(0.36, 0.32, 0.25), vec3(0.62, 0.58, 0.49), m) * mix(1.0, 0.35, uNight), c, max(wet, 1.0 - vR.w));
   // In deep winter, half of it is ice.
   c = mix(c, vec3(0.8, 0.9, 0.96) * mix(1.0, 0.4, uNight), uSnow * 0.55);
-  gl_FragColor = vec4(c, a * 0.92);
+  gl_FragColor = vec4(c, a * mix(0.75, 0.94, wet));
   #include <colorspace_fragment>
 }`,
         transparent: true,
@@ -49,43 +56,76 @@ void main() {
       ix: number[] = [];
     for (const { line } of S.places) {
       if (!line) continue;
-      const pts: [number, number][] = [];
-      const curve = new T.CatmullRomCurve3(
-          Array.from({ length: line.length / 2 }, (_, i) => new T.Vector3(line[i * 2] + 0.5, 0, line[i * 2 + 1] + 0.5)),
-        ),
-        n = Math.max(2, Math.ceil(curve.getLength() / STEP));
-      for (let i = 0; i <= n; i++) {
-        const p = curve.getPointAt(i / n);
-        pts.push([p.x, p.z]);
+      const m = line.length / 2,
+        seed = line[0] * 7 + line[1] * 13,
+        knots: T.Vector3[] = [];
+      // The course of the server goes from cell to cell. Water does not: it winds, more so where the ground is flat.
+      for (let i = 0; i < m; i++) {
+        const x = line[i * 2] + 0.5,
+          z = line[i * 2 + 1] + 0.5,
+          e = Math.min(m - 1, i + 1),
+          o = Math.max(0, i - 1),
+          dx = line[e * 2] - line[o * 2],
+          dz = line[e * 2 + 1] - line[o * 2 + 1],
+          l = Math.hypot(dx, dz) || 1,
+          flat =
+            1 -
+            Math.min(
+              1,
+              Math.abs(
+                ground(line[o * 2] + 0.5, line[o * 2 + 1] + 0.5) - ground(line[e * 2] + 0.5, line[e * 2 + 1] + 0.5),
+              ) /
+                l /
+                0.45,
+            ),
+          ends = Math.min(1, i / 2, (m - 1 - i) / 2),
+          s = (Math.sin(i * 1.35 + seed) * 0.3 + (swing(seed + i * 3.7) - 0.5) * 0.45) * (0.45 + flat * 0.75) * ends;
+        knots.push(new T.Vector3(x - (dz / l) * s, 0, z + (dx / l) * s));
       }
-      let was = -1;
-      pts.forEach(([x, z], i) => {
-        const [a, b] = pts[Math.max(0, i - 1)],
-          [e, g] = pts[Math.min(n, i + 1)],
-          l = Math.hypot(e - a, g - b) || 1,
-          c = idx(Math.floor(x), Math.floor(z)),
-          open = inMap(Math.floor(x), Math.floor(z)) && !S.road[c] && !S.at[c] && !S.rail[c] && !covered[c],
-          // The first steps are a trickle; it swells with every gully it meets.
-          w = 0.1 + 0.34 * Math.min(1, i / 60),
-          fall = Math.min(1, Math.max(0, ground(a, b) - ground(e, g)) / l / 0.7);
-        if (!open || (S.h[c] < WATER && S.h[c] < 2)) {
+      // It runs on under the sea for a while, fanning out.
+      const [k0, k1] = [knots[m - 2], knots[m - 1]];
+      if (k0 && k1) knots.push(k1.clone().addScaledVector(k1.clone().sub(k0).normalize(), 1.6));
+      const curve = new T.CatmullRomCurve3(knots, false, 'centripetal'),
+        n = Math.max(2, Math.ceil(curve.getLength() / STEP)),
+        pts = curve.getSpacedPoints(n);
+      let was = -1,
+        out = 0;
+      pts.forEach((p, i) => {
+        const a = pts[Math.max(0, i - 1)],
+          b = pts[Math.min(n, i + 1)],
+          l = Math.hypot(b.x - a.x, b.z - a.z) || 1,
+          X = Math.floor(p.x),
+          Y = Math.floor(p.z),
+          c = idx(X, Y),
+          y = ground(p.x, p.z);
+        // Distance run since it met the sea or the river.
+        if (y < SEA + 0.03) out += STEP;
+        const left = 1 - out / 1.9;
+        if (!inMap(X, Y) || S.road[c] || S.at[c] || S.rail[c] || covered[c] || left <= 0) {
           was = -1;
           return;
         }
-        const k = pos.length / 3;
-        for (const side of [-1, 1]) {
-          const X = x - ((g - b) / l) * w * side,
-            Z = z + ((e - a) / l) * w * side;
-          pos.push(X, ground(X, Z) + 0.035, Z);
-          run.push(side, i * STEP, fall);
+        const fall = Math.min(1, Math.max(0, ground(a.x, a.z) - ground(b.x, b.z)) / l / 0.7),
+          // The first steps are a trickle; it swells with every gully it meets, and opens at its mouth.
+          mouth = Math.max(0, 1 - Math.max(0, n - i - 1.6 / STEP) / 14),
+          w =
+            (0.13 + 0.3 * Math.min(1, i / 110)) *
+            (0.85 + Math.sin(i * 0.31 + seed) * 0.16) *
+            (1 + mouth * 0.75 + out * 0.5),
+          k = pos.length / 3;
+        for (const side of [-1, 0, 1]) {
+          const x = p.x - ((b.z - a.z) / l) * w * side,
+            z = p.z + ((b.x - a.x) / l) * w * side;
+          pos.push(x, Math.max(SEA + 0.008, ground(x, z) + 0.03), z);
+          run.push(side, i * STEP, fall, Math.min(1, left * 1.3));
         }
-        if (was >= 0) ix.push(was, was + 1, k, k, was + 1, k + 1);
+        if (was >= 0) for (const o of [0, 1]) ix.push(was + o, was + o + 1, k + o, k + o, was + o + 1, k + o + 1);
         was = k;
       });
     }
     const q = new T.BufferGeometry();
     q.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-    q.setAttribute('run', new T.Float32BufferAttribute(run, 3));
+    q.setAttribute('run', new T.Float32BufferAttribute(run, 4));
     q.setIndex(ix);
     this.mesh.material.side = T.DoubleSide;
     this.mesh.geometry.dispose();

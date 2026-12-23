@@ -1,0 +1,81 @@
+/**
+ * Trips as the eye follows them. In the simulation a day lasts a minute and a half, so that an errand takes a second;
+ * nobody could walk that fast. The map plays each trip at a natural pace instead, and lets it finish: people are seen
+ * leaving a door, walking all the way, and going in. A new trip waits for the end of the one on show.
+ */
+import { cx, cy, MAP, type TripDTO } from '@mandat/shared';
+import { length } from './bends.ts';
+
+/** Cells per second on foot, by car, by bus, by bicycle, by motorbike. A cell is about twelve metres. */
+export const PACE = [0.24, 1.35, 1.15, 0.72, 1.6];
+/** Nobody stays on the road longer than this, in seconds: long errands are run a little faster. */
+const LONGEST = 48;
+/** A car waits along the kerb for a while before it is put away, in seconds. */
+export const PARKED = 7;
+
+export interface Journey extends TripDTO {
+  /** Distance done and total, in cells. */
+  e: number;
+  L: number;
+  /** Natural speed. */
+  v: number;
+  /** Seconds spent at the kerb once arrived. */
+  rest: number;
+  /** Seconds since departure, for doors and fades. */
+  age: number;
+  /** Moved by the traffic, which knows about junctions and queues. */
+  driven: boolean;
+  next: TripDTO | null;
+}
+export function journey(t: TripDTO, done = 0): Journey {
+  const L = length(t.p);
+  return {
+    ...t,
+    e: L * Math.min(1, Math.max(0, done)),
+    L,
+    v: Math.max(PACE[t.m], L / LONGEST),
+    rest: 0,
+    age: 0,
+    driven: false,
+    next: null,
+  };
+}
+/** A trip starts now, or after the one still on show. */
+export function depart(all: Map<number, Journey>, t: TripDTO) {
+  const j = all.get(t.i);
+  if (j && !j.rest) j.next = t;
+  else all.set(t.i, journey(t));
+}
+/** `dt`: seconds, already multiplied by the speed of the game. */
+export function advance(all: Map<number, Journey>, dt: number) {
+  if (!dt) return;
+  for (const [id, j] of all) {
+    j.age += dt;
+    // Somebody expected elsewhere hurries up.
+    if (!j.driven) j.e += j.v * (j.next ? 1.35 : 1) * dt;
+    j.driven = false;
+    if (j.e < j.L - 0.02) continue;
+    j.e = j.L;
+    j.rest += dt;
+    // Between two errands they stay inside for a moment; the car waits at the kerb if it leaves from there.
+    if (j.next && j.rest > (outward(j) ? 0 : pause(id))) all.set(id, journey(j.next));
+    else if (!j.next && j.rest > (wheels(j) && !outward(j) ? PARKED : 0)) all.delete(id);
+  }
+}
+const wheels = (j: Journey) => j.m === 1 || j.m === 4;
+const pause = (id: number) => 5 + ((id * 7919) % 97) / 8;
+/** The last cell is on the edge of the map: the road goes on, and so do they. */
+export const outward = (j: TripDTO) => {
+  const i = j.p[j.p.length - 1],
+    x = cx(i),
+    y = cy(i);
+  return x === 0 || y === 0 || x === MAP - 1 || y === MAP - 1;
+};
+/** How much of somebody shows: nobody pops in or out, they step through a door. */
+export const shown = (j: Journey) => {
+  const come = Math.min(1, j.age / 0.5 + 0.05);
+  if (outward(j)) return j.rest ? 0 : come;
+  if (!wheels(j)) return Math.min(come, j.rest ? 0 : (j.L - j.e) / j.v / 0.5 + 0.05);
+  const stays = j.next && j.next.p[0] === j.p[j.p.length - 1];
+  return Math.max(0, Math.min(come, stays ? 1 : (PARKED - j.rest) / 0.6));
+};

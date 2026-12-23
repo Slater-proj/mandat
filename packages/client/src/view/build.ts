@@ -349,7 +349,7 @@ export const LOOK: Look[] = [
   },
   {
     wall: ['#c89b68', '#b5875a', '#d8b183', '#a97c55', '#e6dccb'],
-    roof: ['#6f9a55', '#5b6a5f', '#7fa862'],
+    roof: ['#8a765c', '#5b6a5f', '#76695a', '#6d7b74'],
     trim: ['#f5efe2', '#7a5a3f'],
     roofs: ['green', 'gable', 'green', 'flat'],
     win: 1,
