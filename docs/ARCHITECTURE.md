@@ -107,9 +107,13 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 
 ## Richesses, puissances et colères du ciel (1.0)
 - `minerals.ts` : les gisements naissent avec le monde (`w.veins`). Une ville ne connaît que ceux qu'elle a trouvés : le DTO n'envoie que ceux-là. Chaque puits ou mine tire du gisement sous ses fondations, jusqu'à l'épuiser.
+- `geography.ts` : un monde tire un paysage parmi six (chaîne alpine, volcan, vieux massif, fossé, îles, delta). La roche se soulève, l'érosion la creuse, puis chaque source descend jusqu'à la mer en rejoignant les autres. La pluie vient du large : forêt côté mer, versant sec derrière la crête, plus d'arbre au-dessus de `TREELINE`. Quatre sites plats restent réservés aux villes. `terrain.ts` garde les outils communs (bruit, érosion, essences).
+- `w.places` : noms de la région et tracé des torrents, envoyés à l'arrivée du joueur, puis seulement si la liste s'allonge.
+- `crater.ts` : un obus creuse un trou peu profond et rejette un bourrelet, jamais sous un bâtiment ou une route. La bombe atomique ouvre un cratère de quinze cases, qui se remplit si le fond passe sous le niveau de l'eau.
 - `economy.ts` : une seule chaîne par jour, extraire, transformer (`RECIPES`), consommer, puis vendre ou acheter selon la consigne de chaque ressource. Les prix mondiaux reviennent vers leur base, avec des cycles et des chocs ; vendre beaucoup les fait baisser.
 - `powers.ts` : les puissances de l'extérieur. Elles n'ont pas de territoire, seulement des relations, des commandes et des exigences.
 - `wrath.ts` : un seul grand phénomène à la fois, tiré selon la saison. Les dégâts dépendent de la mairie : chaque mesure réduit une perte précise.
+- Rendu du ciel : `view/gale.ts` (trombe calculée pixel par pixel dans un volume, ouragan en nappes superposées, foudre), `view/mist.ts` (brume selon l'altitude), `view/streams.ts` (torrents posés sur la pente). Tout passe par la carte graphique du joueur, le serveur ne donne que la position. La foudre et les secousses se coupent si le système demande moins d'animations.
 - `concrete.ts` : part de sol scellé et biodiversité, une fois par jour. `hemmed()` compte les cases bétonnées autour d'un point : une graine n'y prend pas.
 - `quest.ts` : les campagnes (`campaigns.ts`) sont des listes d'objectifs mesurés sur la ville réelle. Après la dernière, `horizon()` en fabrique d'autres à partir de l'état du monde.
 - `steward.ts` (`industrialist`) : les maires PNJ prospectent, creusent et signent par `apply()`. Ils attendent d'avoir du courant avant d'ouvrir une usine.

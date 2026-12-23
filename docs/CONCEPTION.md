@@ -91,6 +91,8 @@ Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait pas
 
 **Au-delà de la carte.** Quatre puissances achètent, vendent, et parfois exigent. On paie, on négocie ou on refuse ; refuser vaut un blocus et des missiles pendant quelques jours, que défenses, abris et alliés adoucissent.
 
+**La région.** Aucune carte ne ressemble à une autre, mais toutes obéissent aux mêmes lois : la montagne donne les sources et les métaux, la plaine les cultures et le pétrole, la mer le poisson et le commerce. Chaque animal garde son altitude. Les reliefs laissent toujours assez de plat pour quatre villes.
+
 **Colères du ciel.** Environ une tous les deux ans, jamais la première année : ouragan, tornade, déluge, grand froid, canicule. L'alerte laisse un à trois jours pour abriter, consolider, poser des sacs de sable, ouvrir des salles chauffées ou fraîches. Les habitants se souviennent d'un maire prêt, et de l'autre.
 
 **Béton.** Routes et toits scellent le sol. L'eau monte plus vite, la chaleur reste, rien ne repousse. Une ville peut couvrir la carte entière ; elle n'aura presque plus rien de vivant.
@@ -115,6 +117,7 @@ Identité : la plaque de rue émaillée (bleu, blanc, jaune de signalisation). C
 | [AI Town](https://github.com/a16z-infra/ai-town) (MIT) | mémoire et dialogues par LLM, piste de la phase 5 |
 
 ## Journal d'équilibrage
+- v1.0 : dans un village sans caserne, un seul feu pouvait raser trente maisons en une nuit. Les voisins font maintenant la chaîne : ils tiennent un ou deux foyers, pas une rue entière. La caserne reste indispensable.
 - v1.0 : les maires PNJ connaissaient leurs gisements sans jamais creuser, à cause d'une condition mal imbriquée. Un test vérifie désormais qu'ils ouvrent des mines.
 - v1.0 : leurs usines ouvraient avant les centrales, et les éoliennes se multipliaient (jusqu'à 16 par ville). Ils attendent d'avoir du courant.
 - v1.0 : un îlot dont le cœur restait vide passait pour de la place libre, et la ville cessait de s'étendre. Sur une graine, elle passe de 59 à 262 habitants au jour 60.

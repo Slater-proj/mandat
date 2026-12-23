@@ -54,6 +54,12 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 
 ![Une tornade traverse la ville](docs/images/tornade.jpg)
 
+![Un ouragan venu de la mer](docs/images/ouragan.jpg)
+
+![Un vieux volcan et le torrent qui en descend](docs/images/volcan.jpg)
+
+![Le cratère laissé par une bombe atomique, devenu un lac](docs/images/cratere.jpg)
+
 ![Une scène de l'histoire](docs/images/histoire.jpg)
 
 ![Les monuments à débloquer](docs/images/monuments.jpg)

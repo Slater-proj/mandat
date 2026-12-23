@@ -354,7 +354,8 @@ try {
     await shot(p, '43-marche');
     ok(true, 'l’or acheté sur le marché arrive en réserve');
     await p.click('.tabs button:has-text("Gisements")');
-    ok((await p.locator('.veins li').count()) > 5, 'les gisements connus sont listés');
+    await until(async () => (await p.locator('.veins li').count()) > 5, 'gisements listés');
+    ok(true, 'les gisements connus sont listés');
     await p.click('.sheet button:has-text("Voir sur la carte")');
     await p.waitForTimeout(400);
     await shot(p, '44-gisements');

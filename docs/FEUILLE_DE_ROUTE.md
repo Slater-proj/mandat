@@ -89,6 +89,9 @@ Chaque étape tient dans une session Claude (`/etape 2.1`). Une étape est finie
 - [x] Marché de l'armement, avec ses suites diplomatiques
 - [x] Puissances hors de la carte : commerce, ultimatums, blocus et missiles auxquels on échappe
 - [x] Ouragan, tornade, déluge, grand froid, canicule : annoncés, rares, avec des mesures à prendre
+- [x] Vraie géographie : chaînes plissées, volcans, vieux massifs, fossés à grand lac, îles, deltas ; mer, sources et rivières nommées
+- [x] Phénomènes dessinés en volume : trombe, ouragan, foudre, brume de vallée, glace, sol détrempé
+- [x] Le sol garde les traces de la guerre : trous d'obus, cratère atomique
 - [x] Quatre campagnes en actes, bac à sable, puis des horizons sans fin
 - [x] Sol bétonné et biodiversité ; une ville peut couvrir toute la carte et en payer le prix. *Critère : `industry.test.ts`, « une ville de béton ».*
 
