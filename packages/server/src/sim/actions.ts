@@ -2,8 +2,10 @@
 import { ADULT, ANCHOR_PETITION, CAMPAIGN_DAYS, type Command } from '@mandat/shared';
 import { no, ok, type Result } from './commands.ts';
 import { scandal } from './crime.ts';
+import { openDebate } from './debate.ts';
 import { impeach, newDeputy, pushOf } from './politics.ts';
 import { clamp } from './rng.ts';
+import { smear } from './rumours.ts';
 import type { City, Player, World } from './world.ts';
 
 /** Days before the action can be repeated. */
@@ -57,16 +59,10 @@ export function crisisActions(
       return ok(`Salle comble : +${v.toFixed(1)} d’élan`);
     }
     if (id === 'debate') {
+      if (c.debate && c.debate.i < c.debate.rounds.length) return no('Un débat est déjà en cours');
+      if (!openDebate(w, c, k)) return no('Personne pour vous donner la réplique');
       dn();
-      const v = pushOf(p, r.range(-3, 10));
-      k.push += v;
-      w.say(
-        c.id,
-        'politics',
-        `Débat télévisé : ${p.name} ${v > 2 ? 'domine ses adversaires' : v > 0 ? 's’en sort' : 'trébuche en direct'}`,
-        { big: true },
-      );
-      return ok(v > 0 ? 'Débat réussi' : 'Débat raté');
+      return ok('Vous êtes en direct');
     }
     if (id === 'ads') {
       if (p.fund < 1500) return no('Il faut 1 500 € de fonds de campagne');
@@ -79,10 +75,8 @@ export function crisisActions(
       dn();
       const o = c.candidates.filter((q) => q !== k).sort((a, b) => b.poll - a.poll)[0];
       if (!o) return no('Aucun rival');
-      if (r.chance(0.65)) {
-        o.push -= 7;
-        return ok(`La rumeur blesse ${o.name}`);
-      }
+      if (r.chance(0.7) && smear(w, c, o.name, o.id)) return ok(`La rumeur est lancée. Elle vivra sa vie, sans vous.`);
+
       k.push -= 6;
       return ok('La rumeur se retourne contre vous');
     }

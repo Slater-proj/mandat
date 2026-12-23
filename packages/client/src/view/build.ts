@@ -725,19 +725,39 @@ function tower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boolean) {
         if (form === 'slab')
           k.box(ox + q * (w / 2 - 0.012), 0.02 + ph, e * (d / 2 - 0.012), 0.034, y - ph - 0.02, 0.034, trim);
   // Crown
-  k.box(ox, y, 0, w * 0.94, 0.02, d * 0.94, '#eef0ee', { top: a.green > 1 || b.s === 5 ? '#7fb060' : col }).rim(
-    ox,
-    y,
-    0,
-    w + 0.012,
-    d + 0.012,
-    office ? '#dfe4e4' : wall,
-    0.06,
-    0.024,
-  );
+  k.box(ox, y, 0, w * 0.94, 0.02, d * 0.94, '#eef0ee', {
+    // Tiles belong on houses: towers end in gravel, membrane, copper, or a garden.
+    top:
+      a.green > 1 || b.s === 5 ? '#7fb060' : k.pick(['#c9c6bd', '#b4b9bb', '#d8d5cb', '#8fa7a0', '#a3a9ad', '#c2b7a3']),
+  }).rim(ox, y, 0, w + 0.012, d + 0.012, office ? '#dfe4e4' : wall, 0.06, 0.024);
   for (let i = 0; i < 2; i++) k.vent(ox + k.rng(-0.3, 0.3) * w, y + 0.02, k.rng(0.1, 0.34) * d, 1);
   const c = k.r();
-  if (c < 0.35)
+  // One tower in four carries something you would recognise from afar.
+  if (k.has(0.26)) {
+    const form2 = (k.r() * 3) | 0,
+      h = k.rng(0.35, 0.75);
+    if (form2 === 0)
+      k.hip(ox, y + 0.03, 0, w * 0.86, h, d * 0.86, k.pick(['#6f9f92', '#54707f', '#8d6b4f']), 0.04).cyl(
+        ox,
+        y + h,
+        0,
+        0.012,
+        0.003,
+        0.4,
+        '#dfe5e8',
+        5,
+        { glow: 0.5 },
+      );
+    else if (form2 === 1) {
+      k.cyl(ox, y + 0.03, 0, w * 0.3, w * 0.3, h * 0.5, glass, 12, { win: { k: 2, u: 10, v: 2 } });
+      k.cyl(ox, y + 0.03 + h * 0.5, 0, w * 0.34, w * 0.05, 0.14, '#e8ecec', 12);
+    } else
+      for (let i = 0; i < 4; i++)
+        k.box(ox, y + 0.03 + i * h * 0.24, 0, w * (0.72 - i * 0.17), h * 0.24, d * (0.72 - i * 0.17), skin, {
+          win: { k: 2, u: 4, v: 1 },
+          glow: 0,
+        });
+  } else if (c < 0.35)
     k.box(ox + w * 0.1, y + 0.03, -d * 0.1, w * 0.36, 0.1, d * 0.36, '#8b979d').cyl(
       ox + w * 0.1,
       y + 0.13,

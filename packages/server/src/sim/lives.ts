@@ -286,7 +286,7 @@ export function goWild(w: World, c: City, a: Agent, way: Way): boolean {
   a.at = b.id;
   a.way = way;
   a.title = WAYS[way];
-  a.next = w.tick + 6;
+  w.wake(a, w.tick + 6);
   if (a.gang) {
     for (const g of c.gangs) g.members = g.members.filter((x) => x !== a.id);
     a.gang = 0;

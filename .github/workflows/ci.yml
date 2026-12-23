@@ -57,6 +57,7 @@ jobs:
           - { run: desktop, cmd: npm run e2e -- bureau }
           - { run: god, cmd: npm run e2e -- dieu }
           - { run: mobile, cmd: npm run e2e -- mobile }
+          - { run: civic, cmd: npm run e2e -- civique }
           - { run: gestures, cmd: npm run gestes }
     steps:
       - uses: actions/checkout@v4

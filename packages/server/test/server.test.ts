@@ -71,6 +71,19 @@ describe('partie à plusieurs', () => {
     a.close();
     b.close();
   });
+  it('chacun lit la gazette, et le serveur dit ce qu’il comprend d’une phrase', async () => {
+    const f = await join('Dominique', 'watch');
+    await f.say({ t: 'paper', city: 0 }, 'paper');
+    expect(f.last('paper')).toMatchObject({ city: 0, l: game.world.cities[0].papers });
+    const text = 'Je construirai un hôpital et je recruterai des médecins';
+    await f.say({ t: 'grasp', text }, 'grasp');
+    expect(f.last('grasp')).toMatchObject({ text, theme: 'healthcare' });
+    expect(f.last('grasp')!.p).toBeGreaterThan(0.5);
+    // Too long to be a speech: refused before it reaches the model.
+    await f.say({ t: 'grasp', text: 'a'.repeat(5000) }, 'error');
+    expect(f.last('grasp')).toBeUndefined();
+    f.close();
+  });
   it('un observateur ne peut rien changer, un habitant non plus', async () => {
     const f = await join('Charlie', 'watch');
     await f.say({ t: 'cmd', n: 1, cmd: { k: 'tax', income: 1, property: 1, business: 1 } }, 'ack');

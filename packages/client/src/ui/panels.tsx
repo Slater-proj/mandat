@@ -39,6 +39,7 @@ import {
 } from '../state.ts';
 import type { View } from '../view/view.ts';
 import { Bar, Chart, eur, nf, plural, Sec, Sheet, Switch, short } from './bits.tsx';
+import { Council, Gazette, Rumours, Tally } from './civic.tsx';
 import { Desk, Economy, Treaties } from './desk.tsx';
 import { Me } from './home.tsx';
 import { Nature, Population } from './life.tsx';
@@ -68,6 +69,7 @@ const LAYERS: [string, string][] = [
   ['green', 'Parcs'],
   ['leisure', 'Loisirs'],
   ['faith', 'Spirituel'],
+  ['rumour', 'Rumeurs'],
 ];
 export const Layers = () => (
   <div class="chips">
@@ -268,7 +270,7 @@ function Budget({ c }: { c: CityDTO }) {
 }
 function Lois({ c }: { c: CityDTO }) {
   const own = !!c.mine,
-    [tab, setTab] = useState<'laws' | 'plu' | 'tech'>('laws');
+    [tab, setTab] = useState<'laws' | 'council' | 'plu' | 'tech'>('laws');
   return (
     <Sheet
       title="Décisions"
@@ -279,6 +281,7 @@ function Lois({ c }: { c: CityDTO }) {
         {(
           [
             ['laws', 'Ordonnances'],
+            ['council', 'Conseil'],
             ['plu', 'Urbanisme'],
             ['tech', 'Recherche'],
           ] as const
@@ -294,7 +297,9 @@ function Lois({ c }: { c: CityDTO }) {
           </button>
         ))}
       </div>
-      {tab === 'plu' ? (
+      {tab === 'council' ? (
+        <Council c={c} />
+      ) : tab === 'plu' ? (
         <Urbanisme c={c} />
       ) : tab === 'tech' ? (
         <Recherche c={c} />
@@ -319,14 +324,16 @@ function Lois({ c }: { c: CityDTO }) {
           </Sec>
           <Sec t="Ordonnances">
             {Object.entries(POLICIES).map(([k, p]) => (
-              <Switch
-                key={k}
-                label={p.name}
-                desc={p.desc}
-                side={`${eur(p.perCap * c.pop)}/j`}
-                on={c.policies.includes(k)}
-                set={(v) => own && cmd({ k: 'policy', id: k, on: v })}
-              />
+              <div key={k}>
+                <Switch
+                  label={p.name}
+                  desc={p.desc}
+                  side={`${eur(p.perCap * c.pop)}/j`}
+                  on={c.policies.includes(k)}
+                  set={(v) => own && cmd({ k: 'policy', id: k, on: v })}
+                />
+                <Tally c={c} id={k} />
+              </div>
             ))}
           </Sec>
         </>
@@ -386,6 +393,7 @@ function Politique({ c }: { c: CityDTO }) {
         <Bar label={`Envers ${c.mayor}`} v={c.trust} />
         {S.me && <Bar label="Votre réputation personnelle" v={S.me.reputation} />}
       </Sec>
+      <Rumours c={c} />
       {c.election.campaign && (
         <Sec t="Intentions de vote">
           {[...c.election.candidates]
@@ -411,8 +419,18 @@ function Politique({ c }: { c: CityDTO }) {
         <Sec t="Faire campagne">
           <div class="cards">
             <Act id="meeting" t="Tenir un meeting" d="Gagne de l’élan, chaque jour" cd={cd.meeting} />
-            <Act id="debate" t="Débat télévisé" d="Peut faire basculer la course" cd={cd.debate} />
-            <Act id="smear" t="Lancer une rumeur" d="Blesse le favori, ou vous" cd={cd.smear} />
+            <Act
+              id="debate"
+              t="Débat télévisé"
+              d="Trois questions, vos mots, toute la ville pour juger"
+              cd={cd.debate}
+            />
+            <Act
+              id="smear"
+              t="Lancer une rumeur"
+              d="Elle court d’ami en ami. Ou se retourne contre vous."
+              cd={cd.smear}
+            />
             {!own && (
               <Act
                 id="ads"
@@ -801,7 +819,7 @@ export function NewsList({ items, view }: { items: typeof S.news; view: View }) 
 }
 function Journal({ view }: { view: View }) {
   const [k, setK] = useState(''),
-    [old, setOld] = useState(false),
+    [tab, setTab] = useState(0),
     c = seenCity(),
     l = S.news
       .filter((n) => !k || n.kind === k)
@@ -811,14 +829,21 @@ function Journal({ view }: { view: View }) {
   return (
     <Sheet title="Journal" onClose={close}>
       <div class="chips tabs">
-        <button type="button" class={old ? '' : 'on'} aria-pressed={!old} onClick={() => setOld(false)}>
-          Actualité
-        </button>
-        <button type="button" class={old ? 'on' : ''} aria-pressed={old} onClick={() => setOld(true)}>
-          Chroniques de {c?.name}
-        </button>
+        {['La Gazette', 'En direct', 'Chroniques'].map((t, i) => (
+          <button
+            type="button"
+            key={t}
+            class={tab === i ? 'on' : ''}
+            aria-pressed={tab === i}
+            onClick={() => setTab(i)}
+          >
+            {t}
+          </button>
+        ))}
       </div>
-      {old && c ? (
+      {tab === 0 && c ? (
+        <Gazette c={c} view={view} />
+      ) : tab === 2 && c ? (
         <Chroniques c={c} />
       ) : (
         <>
@@ -866,6 +891,33 @@ const Reglages = () => (
         saveOpts();
       }}
     />
+    <Switch
+      label="Sons"
+      desc="Vent, oiseaux, circulation, orage : ce que l’on entendrait là où vous regardez"
+      on={S.opts.sound}
+      set={(v) => {
+        S.opts.sound = v;
+        saveOpts();
+      }}
+    />
+    {S.opts.sound && (
+      <label class="slider">
+        <span>
+          Volume <b>{Math.round(S.opts.volume * 100)} %</b>
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          value={S.opts.volume}
+          onInput={(e) => {
+            S.opts.volume = +e.currentTarget.value;
+            saveOpts();
+          }}
+        />
+      </label>
+    )}
     <Sec t="Commandes">
       <ul class="list">
         <li>

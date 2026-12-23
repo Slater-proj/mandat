@@ -62,6 +62,7 @@ describe('mairie', () => {
     const { w, c } = withPlayer(42);
     run(w, 24);
     c.files = [];
+    c.money = 50000; // the file must not be refused for lack of cash
     openFile(w, c, 'fire', 0);
     const id = c.files[0].id,
       n = w.of(0, 'fire').length + [...w.buildings.values()].filter((b) => b.type === 'fire' && b.city === 0).length;

@@ -8,9 +8,13 @@ import type {
   LifeGoal,
   MoveReason,
   Options,
+  PaperDTO,
   PlayMode,
   Plu,
   Resource,
+  RoundDTO,
+  RumourKind,
+  RumourReply,
   Shift,
   Society,
   Stance,
@@ -18,6 +22,7 @@ import type {
   TreatyDTO,
   UnitDTO,
   UnitKind,
+  Vec,
   Way,
 } from '@mandat/shared';
 import {
@@ -50,6 +55,7 @@ import {
 import { type Beast, blankEco, type Eco, stranger } from './beasts.ts';
 import { type Brain, newBrain } from './brain.ts';
 import type { Journal } from './edit.ts';
+import type { Facts } from './gazette.ts';
 import { Grid } from './grid.ts';
 import { emptyHabitat, type Habitat, sense } from './habitat.ts';
 import { newHouse } from './house.ts';
@@ -151,6 +157,8 @@ export interface Agent {
   /** Pregnancy: day of the birth and father, 0 when there is none. */
   due: number;
   sire: number;
+  /** Rumours known: [rumour, belief 0 to 100, version, who told it]. */
+  rum: [number, number, number, number][];
 }
 export interface Building {
   id: number;
@@ -300,6 +308,44 @@ export interface Candidate {
   promises: string[];
   push: number;
   poll: number;
+  /** Image left by what they said in debates. */
+  stand: Vec;
+}
+/** A story on its way through a city. Who knows it is written in each citizen's `rum`. */
+export interface Rumour {
+  id: number;
+  city: number;
+  kind: RumourKind;
+  /** Person it is about, and candidate number when it targets one (0: the town hall). */
+  about: string;
+  target: number;
+  /** Citizen who said it first. */
+  from: number;
+  day: number;
+  real: boolean;
+  curve: number[];
+  peak: number;
+  used: RumourReply[];
+  traced: boolean;
+  /** Yesterday's count: share who heard, share who believe, most common version. */
+  heard: number;
+  bel: number;
+  ver: number;
+}
+export interface Seat {
+  id: number;
+  g: number;
+  /** Favours owed to the mayor. */
+  fav: number;
+}
+export interface Debate {
+  day: number;
+  cand: number;
+  rival: string;
+  against: number;
+  rounds: RoundDTO[];
+  i: number;
+  gain: number;
 }
 export interface Gang {
   id: number;
@@ -428,6 +474,12 @@ export interface City {
   /** Demography of this year and of the last one. */
   flows: Flows;
   lastFlows: Flows;
+  council: Seat[];
+  debate: Debate | null;
+  /** Newspaper: latest issues first, figures of the previous one, people already portrayed. */
+  papers: PaperDTO[];
+  facts: Facts | null;
+  portraits: number[];
 }
 export interface Player {
   id: number;
@@ -539,6 +591,7 @@ export class World {
   treaties: TreatyDTO[] = [];
   /** How dramatic recent days were, 0 to 100 (see director.ts). */
   tension = 0;
+  rumours: Rumour[] = [];
   /** Scheduled transport, derived from stations, tracks, ports and airports (see transport.ts). */
   lines: LineDTO[] = [];
   linesKey = '';
@@ -568,7 +621,37 @@ export class World {
   freshNews: NewsDTO[] = [];
   fx: FxDTO[] = [];
   bVersion = 1;
-  private typeCache = new Map<string, Building[]>();
+  /** Who has something to do at a given tick: nobody else is even looked at. Rebuilt after loading. */
+  private diary = new Map<number, number[]>();
+  private diaryDay = -1;
+  /** Books the next decision of a citizen. The only way to change `next` once they live in the world. */
+  wake(a: Agent, tick: number) {
+    a.next = tick;
+    this.note(a);
+  }
+  private note(a: Agent) {
+    const t = Math.max(a.next, this.tick + 1),
+      l = this.diary.get(t);
+    if (l) l.push(a.id);
+    else this.diary.set(t, [a.id]);
+  }
+  /** Citizens due now, oldest identifier first, each of them once. */
+  due(): number[] {
+    if (this.diaryDay !== this.day) {
+      // A fresh page every day also catches whoever was changed by hand, in a test or a tool.
+      this.diaryDay = this.day;
+      this.diary.clear();
+      this.tick--;
+      for (const a of this.agents.values()) this.note(a);
+      this.tick++;
+    }
+    const l = this.diary.get(this.tick);
+    if (!l) return [];
+    this.diary.delete(this.tick);
+    l.sort((p, q) => p - q);
+    return l.filter((id, i) => id !== l[i - 1] && (this.agents.get(id)?.next ?? Infinity) <= this.tick);
+  }
+  private typeCache: Partial<Record<BType, Building[]>>[] = [];
   private typeVersion = 0;
 
   constructor(seed: number, blank = false) {
@@ -661,17 +744,15 @@ export class World {
   /** Buildings in use of a city by type (derelict ones excluded, index cached as long as nothing changes). */
   of(city: number, type: BType): Building[] {
     if (this.typeVersion !== this.bVersion) {
-      this.typeCache.clear();
+      this.typeCache = this.cities.map(() => ({}));
       this.typeVersion = this.bVersion;
       for (const b of this.buildings.values()) {
         if (b.dead) continue;
-        const k = b.city + b.type;
-        let l = this.typeCache.get(k);
-        if (!l) this.typeCache.set(k, (l = []));
-        l.push(b);
+        const t = (this.typeCache[b.city] ??= {});
+        (t[b.type] ??= []).push(b);
       }
     }
-    return this.typeCache.get(city + type) ?? [];
+    return this.typeCache[city]?.[type] ?? [];
   }
   footprint(x: number, y: number, size: number) {
     const r: number[] = [];
@@ -830,7 +911,7 @@ export const encodeLayer = b64;
 
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 5,
+    v: 6,
     tick: w.tick,
     seed: w.seed,
     rng: w.rng.state,
@@ -872,6 +953,7 @@ const FIELDS = [
   'prices',
   'treaties',
   'tension',
+  'rumours',
   'opened',
 ] as const;
 export function deserialize(json: string): World {
@@ -894,7 +976,8 @@ export function deserialize(json: string): World {
   }
   if (d.v === 3) migrate3(d);
   if (d.v === 4) migrate4(d);
-  if (d.v !== 5) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 5) migrate5(d);
+  if (d.v !== 6) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -935,6 +1018,16 @@ export function deserialize(json: string): World {
   if (d.habitat) for (const k of Object.keys(d.habitat)) w.habitat[k as keyof Habitat] = f32(d.habitat[k]);
   else sense(w);
   return w;
+}
+/** v5 (0.5) to v6 (0.6): rumours, council, debates, newspaper. */
+function migrate5(d: Save) {
+  d.v = 6;
+  d.rumours = [];
+  for (const a of d.agents) Object.assign(a, agentV6());
+  for (const c of d.cities) {
+    Object.assign(c, cityV6());
+    for (const k of c.candidates) k.stand = {};
+  }
 }
 /** v4 (0.4) to v5 (0.5): utilities of their own, grazing land. */
 function migrate4(d: Save) {
@@ -1077,6 +1170,14 @@ export const cityV5 = () => ({
   flows: blankFlows(),
   lastFlows: blankFlows(),
 });
+export const cityV6 = () => ({
+  council: [] as Seat[],
+  debate: null as Debate | null,
+  papers: [] as PaperDTO[],
+  facts: null as Facts | null,
+  portraits: [] as number[],
+});
+export const agentV6 = () => ({ rum: [] as Agent['rum'] });
 export const agentV5 = () => ({ due: 0, sire: 0 });
 export const playerV3 = () => ({
   xp: {} as Record<string, number>,

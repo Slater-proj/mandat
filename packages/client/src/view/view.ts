@@ -43,6 +43,7 @@ import { Fall, type FallKind, flames } from './elements.ts';
 import { grade } from './grade.ts';
 import { Life } from './life.ts';
 import {
+  BEYOND,
   bare,
   bush,
   conifer,
@@ -404,6 +405,47 @@ const heat = [
   [215, 48, 39],
 ];
 
+/** Binomial blur of an RGBA square, in place, edges repeated. */
+function soften(d: Uint8Array, n: number) {
+  const line = new Float32Array(n);
+  for (const [step, next] of [
+    [4, n * 4],
+    [n * 4, 4],
+  ])
+    for (let c = 0; c < 3; c++)
+      for (let l = 0; l < n; l++) {
+        const o = l * next + c,
+          at = (i: number) => d[o + (i < 0 ? 0 : i >= n ? n - 1 : i) * step];
+        for (let i = 0; i < n; i++) line[i] = (at(i - 2) + 4 * at(i - 1) + 6 * at(i) + 4 * at(i + 1) + at(i + 2)) / 16;
+        for (let i = 0; i < n; i++) d[o + i * step] = line[i];
+      }
+}
+/** Flat frame around the map, one vertex per cell corner. Heights come from the map itself, mirrored. */
+function outskirts() {
+  const n = MAP + BEYOND * 2 + 1,
+    pos = new Float32Array(n * n * 3),
+    uv = new Float32Array(n * n * 2),
+    ix: number[] = [];
+  for (let b = 0; b < n; b++)
+    for (let a = 0; a < n; a++) {
+      const i = b * n + a,
+        x = a - BEYOND,
+        z = b - BEYOND;
+      pos[i * 3] = x;
+      pos[i * 3 + 2] = z;
+      uv[i * 2] = x / MAP;
+      uv[i * 2 + 1] = z / MAP;
+      if (a < n - 1 && b < n - 1 && !(x >= 0 && x < MAP && z >= 0 && z < MAP))
+        ix.push(i, i + n, i + 1, i + 1, i + n, i + n + 1);
+    }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new T.BufferAttribute(new Float32Array(n * n * 3), 3));
+  g.setAttribute('uv', new T.BufferAttribute(uv, 2));
+  g.setIndex(ix);
+  return g;
+}
+
 export class View {
   r: T.WebGLRenderer;
   scene = new T.Scene();
@@ -422,7 +464,8 @@ export class View {
   private roads: T.Mesh;
   private bridges: T.InstancedMesh;
   private sea: T.Mesh;
-  private skirt: T.Mesh;
+  /** Land beyond the map: its own reflection, so that rivers and hills carry on. */
+  private beyond!: T.Mesh;
   private groups = new Map<string, { mesh: T.InstancedMesh; ids: number[] }>();
   private trees: T.InstancedMesh[] = [];
   private leaf!: T.Material;
@@ -503,6 +546,7 @@ export class View {
     this.scene.add(this.sun, this.sun.target, this.hemi);
     this.gTex = new T.DataTexture(new Uint8Array(MAP * MAP * 16), MAP * 2, MAP * 2);
     this.gTex.colorSpace = T.SRGBColorSpace;
+    this.gTex.wrapS = this.gTex.wrapT = T.MirroredRepeatWrapping;
     this.gTex.magFilter = T.LinearFilter;
     this.gTex.minFilter = T.LinearFilter;
     this.oTex = new T.DataTexture(new Uint8Array(N * 4), MAP, MAP);
@@ -546,15 +590,14 @@ export class View {
     this.over.frustumCulled = false;
     this.over.renderOrder = 3;
     const wm = waterMat(this.bed, SEA / HS);
-    const wg = new T.PlaneGeometry(MAP, MAP);
+    this.bed.wrapS = this.bed.wrapT = T.MirroredRepeatWrapping;
+    const wg = new T.PlaneGeometry(MAP + BEYOND * 2, MAP + BEYOND * 2);
     wg.rotateX(-Math.PI / 2);
     wg.translate(MAP / 2, SEA, MAP / 2);
     this.sea = new T.Mesh(wg, wm);
     this.sea.receiveShadow = true;
-    this.skirt = new T.Mesh(
-      new T.BufferGeometry(),
-      new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
-    );
+    this.beyond = new T.Mesh(outskirts(), this.ground.material);
+    this.beyond.frustumCulled = false;
     this.roads = new T.Mesh(
       new T.BufferGeometry(),
       new T.MeshLambertMaterial({
@@ -635,7 +678,7 @@ export class View {
     this.mark.visible = false;
     this.veil.className = 'haze';
     el.after(this.veil);
-    this.scene.add(this.bow, this.ground, this.over, this.sea, this.skirt, this.roads, this.rain.group, this.mark);
+    this.scene.add(this.bow, this.ground, this.over, this.sea, this.beyond, this.roads, this.rain.group, this.mark);
     addEventListener('resize', () => this.resize());
     this.resize();
     this.input();
@@ -750,33 +793,18 @@ export class View {
     this.ground.geometry.setAttribute('normal', nn);
     nn.needsUpdate = true;
     this.bed.needsUpdate = true;
-    // Edge of the board: the map is a scale model on the council table.
-    const P: number[] = [],
-      C: number[] = [],
-      bot = -2.2,
-      side = (x0: number, z0: number, x1: number, z1: number) => {
-        const a = Math.max(c[z0 * M1 + x0], SEA),
-          b = Math.max(c[z1 * M1 + x1], SEA),
-          put = (y0a: number, y0b: number, y1: number, col: string, col2: string) => {
-            P.push(x0, y1, z0, x1, y1, z1, x0, y0a, z0, x0, y0a, z0, x1, y1, z1, x1, y0b, z1);
-            const u = new T.Color(col2),
-              v = new T.Color(col);
-            for (const q of [u, u, v, v, u, v]) C.push(q.r, q.g, q.b);
-          };
-        put(a, b, bot, '#a98a63', '#6f5a47');
-      };
-    for (let i = 0; i < MAP; i++) {
-      side(i, 0, i + 1, 0);
-      side(i, MAP, i + 1, MAP);
-      side(0, i, 0, i + 1);
-      side(MAP, i, MAP, i + 1);
+    const out = this.beyond.geometry,
+      op = out.attributes.position as T.BufferAttribute,
+      on = out.attributes.normal as T.BufferAttribute,
+      fold = (v: number) => (v < 0 ? -v : v > MAP ? 2 * MAP - v : v);
+    for (let i = 0; i < op.count; i++) {
+      const x = op.getX(i),
+        z = op.getZ(i),
+        k = fold(z) * M1 + fold(x);
+      op.setY(i, c[k]);
+      on.setXYZ(i, nn.getX(k) * (x < 0 || x > MAP ? -1 : 1), nn.getY(k), nn.getZ(k) * (z < 0 || z > MAP ? -1 : 1));
     }
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
-    g.setAttribute('color', new T.Float32BufferAttribute(C, 3));
-    g.computeVertexNormals();
-    this.skirt.geometry.dispose();
-    this.skirt.geometry = g;
+    op.needsUpdate = on.needsUpdate = true;
   }
   yAt(x: number, z: number, c = this.corner) {
     const X = Math.min(MAP - 0.001, Math.max(0, x)),
@@ -897,6 +925,9 @@ export class View {
         d[k + 2] = b + n;
         d[k + 3] = 255;
       }
+    // Beaches, undergrowth and rock are decided cell by cell: a soft brush hides the squares.
+    soften(d, W);
+    soften(d, W);
     this.gTex.needsUpdate = true;
   }
   private buildRoads() {
@@ -1769,7 +1800,7 @@ export class View {
     g.opacity = on ? 0.16 : 1;
     g.depthWrite = !on;
     g.needsUpdate = true;
-    this.skirt.visible = this.sea.visible = this.roads.visible = this.bridges.visible = !on;
+    this.beyond.visible = this.sea.visible = this.roads.visible = this.bridges.visible = !on;
     for (const t of this.trees) t.visible = !on;
     for (const c of this.chunks) c.mesh.visible = !on && c.ids.length > 0;
     for (const q of this.groups.values()) q.mesh.visible = !on;
@@ -1956,6 +1987,7 @@ export class View {
       .lerp(new T.Color('#e8a98a'), dusk * 0.35 * (1 - nt))
       .lerp(new T.Color('#141d3d'), nt * 0.92);
     this.scene.background = this.bg.copy(this.c);
+    uni.air.value.copy(this.c);
     (this.lamps.material as T.MeshBasicMaterial).opacity = nt * 0.42;
     this.lamps.visible = nt > 0.03;
     const sc = this.sun.shadow.camera,

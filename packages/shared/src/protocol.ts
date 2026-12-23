@@ -1,6 +1,7 @@
 /** Client/server network contract. Every incoming command is validated by these schemas. */
 import { z } from 'zod';
 import type { BType, Goal, Plu, ServiceKey, Stance, UnitKind, Weather } from './catalog.ts';
+import { type CouncilDTO, type DebateDTO, type PaperDTO, REPLIES, type RumourDTO, type RumourReply } from './civic.ts';
 import { MAP, MAX_H } from './constants.ts';
 import { BRUSH_KEYS, MAX_BRUSH, NET_KEYS, RAZE_KEYS } from './edit.ts';
 import type { MoveReason } from './lives.ts';
@@ -100,6 +101,14 @@ export const Command = z.discriminatedUnion('k', [
   }),
   z.object({ k: z.literal('tax'), income: pct, property: pct, business: pct }),
   z.object({ k: z.literal('policy'), id: z.string().max(24), on: z.boolean() }),
+  z.object({
+    k: z.literal('rumour'),
+    id: z.number().int(),
+    v: z.enum(Object.keys(REPLIES) as [RumourReply, ...RumourReply[]]),
+  }),
+  z.object({ k: z.literal('lobby'), seat: z.number().int(), how: z.enum(['talk', 'gift']) }),
+  z.object({ k: z.literal('force'), id: z.string().max(24) }),
+  z.object({ k: z.literal('speech'), text: z.string().trim().min(1).max(240) }),
   z.object({ k: z.literal('school'), id: z.string().max(24) }),
   z.object({ k: z.literal('deputy'), active: z.boolean(), taxes: z.boolean(), policies: z.boolean() }),
   z.object({ k: z.literal('deputyReplace') }),
@@ -177,6 +186,9 @@ export const ClientMsg = z.discriminatedUnion('t', [
   z.object({ t: z.literal('people'), city: z.number().int(), q: z.string().max(40) }),
   z.object({ t: z.literal('layer'), id: z.string().max(12) }),
   z.object({ t: z.literal('eco') }),
+  z.object({ t: z.literal('paper'), city: z.number().int() }),
+  /** What would voters understand? Asked while typing. */
+  z.object({ t: z.literal('grasp'), text: z.string().trim().min(1).max(240) }),
   z.object({ t: z.literal('demo'), city: z.number().int() }),
   z.object({ t: z.literal('lapse'), city: z.number().int().min(0).max(15), on: z.boolean() }),
   z.object({ t: z.literal('chat'), id: z.number().int(), text: z.string().trim().min(1).max(240) }),
@@ -368,6 +380,7 @@ export interface CandidateDTO {
   player: boolean;
   incumbent: boolean;
   you?: boolean;
+  debate?: DebateDTO;
 }
 export interface CrisisDTO {
   id: number;
@@ -473,6 +486,10 @@ export interface CityDTO {
   ac: number;
   society: Society;
   annals?: AnnalDTO[];
+  rumours: RumourDTO[];
+  council: CouncilDTO;
+  /** Number of the latest issue of the local newspaper. */
+  paper: number;
   /** What the city learned: measured effect of its past facilities, and progress of its brains. */
   culture: { lessons: Record<string, number>; steps: number; error: number };
   /** Reserved for the city's mayor. */
@@ -703,6 +720,8 @@ export type ServerMsg =
   | { t: 'people'; list: PersonLine[]; total: number }
   | { t: 'layer'; id: string; data: string }
   | { t: 'eco'; e: EcoDTO }
+  | { t: 'paper'; city: number; l: PaperDTO[] }
+  | { t: 'grasp'; text: string; theme: string; side: number; p: number }
   | { t: 'demo'; d: DemoDTO }
   | { t: 'say'; text: string }
   | { t: 'error'; msg: string };

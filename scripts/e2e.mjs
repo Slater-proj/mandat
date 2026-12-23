@@ -1,4 +1,4 @@
-/** Full journey in a real browser. Usage: npm run build, then npm run e2e -- [bureau|mobile|dieu] [--beau] (--beau: shadows on, slower, for screenshots). */
+/** Full journey in a real browser. Usage: npm run build, then npm run e2e -- [bureau|mobile|dieu|civique] [--beau] (--beau: shadows on, slower, for screenshots). */
 import { execFileSync, execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -19,7 +19,7 @@ try {
 }
 const { chromium, devices } = pw;
 
-const what = ['bureau', 'mobile', 'dieu'].find((x) => process.argv.includes(x)) ?? 'tout';
+const what = ['bureau', 'mobile', 'dieu', 'civique'].find((x) => process.argv.includes(x)) ?? 'tout';
 const port = 18080 + Math.floor(Math.random() * 900),
   data = fs.mkdtempSync(path.join(os.tmpdir(), 'mandat-')),
   out = 'screenshots';
@@ -32,6 +32,14 @@ const env = {
   DAY_SECONDS: '60',
   IDLE_DAY_SECONDS: '7200',
 };
+// Public life needs a grown city in the middle of a campaign: it is prepared beforehand.
+if (what === 'civique')
+  console.log(
+    execFileSync('npx', ['tsx', 'packages/server/src/tools/scene.ts', data], {
+      encoding: 'utf8',
+      timeout: 90000,
+    }).trim(),
+  );
 const srv = spawn('node', ['packages/server/dist/index.js'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
 let logs = '';
 srv.stdout.on('data', (d) => {
@@ -269,6 +277,46 @@ try {
       `accéléré jusqu’à la campagne de ${town}`,
     );
     await back.context().close();
+  }
+  if (what === 'civique') {
+    const p = await visit({ viewport: { width: 1180, height: 700 } });
+    await p.fill('input[autocomplete=username]', 'Camille');
+    await p.fill('input[type=password]', 'secret');
+    await p.click('form .btn');
+    await p.waitForSelector('.top', { timeout: 15000 });
+    await p.evaluate(() => {
+      window.mandat.S.report = null;
+    });
+    await p.click('.nav button:has-text("Lois")');
+    await p.click('.tabs button:has-text("Conseil")');
+    await p.waitForTimeout(300);
+    await shot(p, '32-conseil');
+    ok(await p.locator('.sheet svg circle').count(), 'le conseil municipal siège');
+    await p.click('.nav button:has-text("Politique")');
+    await p.waitForSelector('.rumour');
+    await shot(p, '33-rumeurs');
+    ok(true, 'les rumeurs arrivent à la mairie');
+    await p.click('.sheet button:has-text("Débat")');
+    for (const [i, said] of [
+      'Je construirai un hôpital et je recruterai des médecins',
+      'Nous ouvrirons des écoles et des crèches',
+      'Je vous ai compris',
+    ].entries()) {
+      await p.fill('.debate textarea', said);
+      await p.waitForFunction(() => !!window.mandat.S.grasp.text);
+      await p.click('.debate button[type=submit]');
+      await p.waitForSelector('.debate .you');
+      if (!i) await shot(p, '34-debat');
+      await p.locator('.debate .btn').last().click();
+    }
+    await p.waitForSelector('.debate', { state: 'detached' });
+    ok(true, 'le débat se joue en trois réponses libres');
+    await p.click('.nav button:has-text("Journal")');
+    await p.waitForSelector('.paper');
+    await p.waitForTimeout(300);
+    await shot(p, '35-gazette');
+    ok(true, 'la gazette est imprimée');
+    await p.context().close();
   }
   if (runs('dieu')) {
     // Another player, another life: the god mode builds without money and calls the rain.

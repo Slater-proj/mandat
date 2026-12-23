@@ -41,7 +41,11 @@ function noiseTex() {
   t.needsUpdate = true;
   return t;
 }
+/** How far the land goes on, outside the map, before melting into the haze. */
+export const BEYOND = 56;
 export const uni = {
+  /** Colour of the distance: the sky, as the horizon sees it. */
+  air: { value: new T.Color('#a9cbe0') },
   noise: { value: noiseTex() as T.Texture },
   night: { value: 0 },
   time: { value: 0 },
@@ -63,6 +67,9 @@ uniform sampler2D uNoise;
 float vn(vec2 p) { return texture2D(uNoise, p / 32.0).g; }
 float fbm(vec2 p) { return texture2D(uNoise, p / 32.0).r; }`;
 
+/** Outside the map, land and water dissolve into the air. */
+const HAZE = `#include <colorspace_fragment>
+        { vec2 o = max(abs(vW - ${(MAP / 2).toFixed(1)}) - ${(MAP / 2).toFixed(1)}, 0.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(uAir, 1.0)).rgb, smoothstep(3.0, ${(BEYOND - 6).toFixed(1)}, length(o) + (fbm(vW * 0.07) - 0.5) * 14.0 * step(0.01, length(o)))); }`;
 /** Grass, soil and sand: the texture gives the tint, the noise gives the substance. */
 export function groundMat(map: T.Texture) {
   const m = new T.MeshLambertMaterial({ map });
@@ -70,11 +77,16 @@ export function groundMat(map: T.Texture) {
     s.uniforms.uNoise = uni.noise;
     s.uniforms.uTurfK = uni.turfK;
     s.uniforms.uSnow = uni.snow;
+    s.uniforms.uAir = uni.air;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vW; uniform float uTurfK, uSnow;${NOISE}`)
+      .replace(
+        '#include <common>',
+        `#include <common>\nvarying vec2 vW; uniform float uTurfK, uSnow; uniform vec3 uAir;${NOISE}`,
+      )
+      .replace('#include <colorspace_fragment>', HAZE)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -82,6 +94,9 @@ export function groundMat(map: T.Texture) {
         float big = fbm(vW * 0.16), mid = fbm(vW * 1.3 + 11.0), fine = vn(vW * 13.0), blade = vn(vec2(vW.x * 46.0 + vW.y * 9.0, vW.y * 21.0));
         float lum = 0.80 + (big - 0.5) * 0.42 + 0.20 + (mid - 0.5) * 0.34 * near1 + (fine - 0.5) * 0.22 * near1 + (blade - 0.5) * 0.26 * near2;
         lum = mix(lum, 1.0 + (lum - 1.0) * 0.3, uSnow); diffuseColor.rgb *= lum; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.10, 1.02, 0.78), smoothstep(0.5, 0.75, fbm(vW * 0.33 + 40.0)) * 0.45 * (1.0 - uSnow));
+        // Meadows, fallows and damp hollows: large patches that keep the land alive from high above.
+        float dryland = smoothstep(0.46, 0.66, fbm(vW * 0.075 + 71.0)), damp = smoothstep(0.52, 0.68, fbm(vW * 0.11 + 23.0));
+        float green = smoothstep(0.0, 0.08, diffuseColor.g - diffuseColor.b) * (1.0 - uSnow); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.30, 1.10, 0.92), dryland * 0.62 * green); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.88, 0.86), damp * 0.55 * green);
         // Grass tufts and wild flowers, on grass and up close only.
         float herb = smoothstep(0.02, 0.09, diffuseColor.g - diffuseColor.b) * step(diffuseColor.r, diffuseColor.g * 1.05) * near1 * (1.0 - uSnow);
         for (int k = 0; k < 2; k++) { vec2 g0 = vW * (k == 0 ? 2.6 : 6.5) + float(k) * 17.0, c0 = floor(g0), o = vec2(h21(c0), h21(c0 + 31.7)) * 0.7 + 0.15; float rr = h21(c0 + 91.3), d0 = length(fract(g0) - o);
@@ -110,6 +125,7 @@ export function waterMat(bed: T.Texture, level: number) {
       uSunC: uni.sunC,
       uNight: uni.night,
       uFlood: uni.flood,
+      uAir: uni.air,
     });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vW;')
@@ -117,7 +133,7 @@ export function waterMat(bed: T.Texture, level: number) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec2 vW; uniform float uTime, uNight, uFlood; uniform sampler2D uBed; uniform vec3 uSun, uEye, uSunC;${NOISE}
+        `#include <common>\nvarying vec2 vW; uniform float uTime, uNight, uFlood; uniform sampler2D uBed; uniform vec3 uSun, uEye, uSunC, uAir;${NOISE}
       float wave(vec2 p) { return fbm(p * 1.5 + vec2(uTime * 0.10, uTime * 0.06)) + fbm(p * 2.3 - vec2(uTime * 0.07, uTime * 0.11)); }`,
       )
       .replace(
@@ -129,6 +145,7 @@ export function waterMat(bed: T.Texture, level: number) {
         float edge = 1.0 - smoothstep(0.0, 0.16, deep), foam = smoothstep(0.45, 0.8, edge * (0.62 + 0.38 * sin(deep * 70.0 - uTime * 1.3 + vn(vW * 2.0) * 6.0)) * (0.5 + vn(vW * 7.0 + uTime * 0.2)));
         diffuseColor = vec4(mix(tone, vec3(0.86, 0.93, 0.92), foam * 0.7), mix(0.45, 0.95, smoothstep(0.0, 0.35, deep)) + foam * 0.3);`,
       )
+      .replace('#include <colorspace_fragment>', HAZE)
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
@@ -286,13 +303,18 @@ export class Finish {
     { tMap: { value: null }, uDir: { value: new T.Vector2() } },
   );
   private out = this.mk(
-    `varying vec2 vU; uniform sampler2D tMap, tAO, tGlow, tDepth; uniform vec2 uPx; uniform float uRange, uNight, uTime, uCloud; uniform mat4 uInv;${NOISE}
+    `varying vec2 vU; uniform sampler2D tMap, tAO, tGlow, tDepth; uniform vec2 uPx; uniform vec3 uAir; uniform float uRange, uNight, uTime, uCloud, uFar; uniform mat4 uInv;${NOISE}
     void main() {
       vec3 c = texture2D(tMap, vU).rgb; float z = texture2D(tDepth, vU).r, a = 0.0, s = 0.0;
       for (int y = -2; y <= 1; y++) for (int x = -2; x <= 1; x++) { vec2 u = vU + (vec2(x, y) + 0.5) * uPx; float w = 1.0 / (0.05 + abs(texture2D(tDepth, u).r - z) * uRange); a += texture2D(tAO, u).r * w; s += w; }
       a = z > 0.9999 ? 1.0 : a / s; c *= mix(vec3(0.34, 0.35, 0.42), vec3(1.0), a);
       vec4 w = uInv * vec4(vU * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); if (z < 0.9999) c *= 1.0 - uCloud * smoothstep(0.50, 0.72, fbm(w.xz * 0.045 + vec2(uTime * 0.012, uTime * 0.007)));
-      c += texture2D(tGlow, vU).rgb * (0.10 + uNight * 0.55);
+      if (z > 0.9999) c = uAir;
+      // Aerial perspective: from high above, the far side of the land pales.
+      c = mix(c, uAir, uFar * smoothstep(0.25, 1.0, vU.y) * 0.42);
+      // Moonlight has no colour: only lamps and windows keep theirs.
+      float m = dot(c, vec3(0.2126, 0.7152, 0.0722)), warm = smoothstep(0.02, 0.22, c.r - c.b); c = mix(c, m * vec3(0.72, 0.95, 1.55) + vec3(0.002, 0.004, 0.012), uNight * 0.72 * (1.0 - warm) * (1.0 - smoothstep(0.35, 1.1, m)));
+      c += texture2D(tGlow, vU).rgb * (0.10 + uNight * 0.75);
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, 1.06), 0.0); c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.95), smoothstep(0.02, 0.5, l));
       vec2 q = vU - 0.5; c *= 1.0 - dot(q, q) * 0.28; gl_FragColor = vec4(c, 1.0);
       #include <tonemapping_fragment>
@@ -310,6 +332,8 @@ export class Finish {
       uNight: uni.night,
       uTime: uni.time,
       uCloud: { value: 0.2 },
+      uAir: uni.air,
+      uFar: { value: 0 },
       uInv: { value: new T.Matrix4() },
     },
   );
@@ -351,6 +375,7 @@ export class Finish {
     A.uRange.value = O.uRange.value = cam.far - cam.near;
     O.uPx.value.set(1 / W, 1 / H);
     O.uCloud.value = cloud;
+    O.uFar.value = Math.min(1, Math.max(0, (cam.top - cam.bottom - 50) / 130));
     O.uInv.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse);
     this.pass(this.aoM, this.ao);
     this.hot.uniforms.uPx.value.set(1 / w, 1 / h);

@@ -61,4 +61,20 @@ describe('migration des sauvegardes', () => {
     const again = deserialize(serialize(w));
     expect(serialize(again)).toBe(serialize(w));
   });
+  it('une partie 0.5 se dote d’un conseil, d’une gazette et de rumeurs', () => {
+    const w = load(5),
+      n = w.agents.size;
+    expect(w.rumours).toEqual([]);
+    for (const a of w.agents.values()) expect(a.rum).toEqual([]);
+    run(w, 7);
+    expect(w.agents.size).toBeGreaterThan(n * 0.9);
+    const big = w.cities.filter((c) => c.pop > 100);
+    expect(big.length).toBeGreaterThan(0);
+    for (const c of big) {
+      expect(c.council.length).toBeGreaterThanOrEqual(7);
+      expect(c.papers.length).toBeGreaterThan(0);
+    }
+    const again = deserialize(serialize(w));
+    expect(serialize(again)).toBe(serialize(w));
+  });
 });

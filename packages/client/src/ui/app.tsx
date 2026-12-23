@@ -40,6 +40,7 @@ import {
 } from '../state.ts';
 import type { View } from '../view/view.ts';
 import { eur, nf, plural, short } from './bits.tsx';
+import { DebateStage } from './civic.tsx';
 import { Login } from './lobby.tsx';
 import { dayNow, Info, Layers, NewsList, net, Panels } from './panels.tsx';
 import { LapseBar } from './power.tsx';
@@ -330,7 +331,9 @@ const same = (a: Tool | null, b: Tool) => JSON.stringify(a) === JSON.stringify(b
 function Top({ view }: { view: View }) {
   const c = seenCity()!,
     cal = calendar(S.tick),
-    Sky = SKY[S.weather.kind],
+    dark = cal.hour < 6 || cal.hour >= 21,
+    // A clear night has a moon, not a sun.
+    Sky = dark && S.weather.kind === 'clear' ? I.Moon : SKY[S.weather.kind],
     after = S.weather.next[0],
     sky = `${WEATHERS[S.weather.kind]}${after ? `, puis ${WEATHERS[after[0]].toLowerCase()}` : ''}`,
     n = net(c),
@@ -858,6 +861,7 @@ export function App({ view }: { view: View }) {
       <Panels view={view} />
       <Info view={view} />
       <Crisis />
+      <DebateStage />
       <LapseBar />
       <Report view={view} />
       {S.tool && (

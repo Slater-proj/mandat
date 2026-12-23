@@ -57,6 +57,12 @@ Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait pas
 
 **Traversée du désert.** Un maire battu ou destitué choisit une activité et une ville. Son implantation monte lentement ; il faut 25 sur 100 pour être candidat, 45 pour une pétition, et une destitution rend inéligible un temps. Il peut accélérer jusqu'à la prochaine campagne : le monde est vraiment simulé, pas résumé.
 
+**Rumeurs.** Dix histoires possibles, quatre versions de plus en plus folles. Elles naissent d'un mécontent ou d'un vrai secret, circulent entre amis, collègues et voisins, et pèsent sur la confiance, l'humeur et le vote. Cinq réponses : démentir, publier des preuves (impossible si c'est vrai), chercher la source, en rire, avouer.
+
+**Conseil municipal.** Dès 90 habitants, 7, 11 ou 15 élus. Ils votent les ordonnances et tout impôt au-delà de 10 %. Trois entretiens par jour, un cadeau possible mais compromettant, un passage en force tous les 18 jours qui coûte de la confiance.
+
+**Débat.** Trois questions d'habitants, une réponse libre à chacune. Le jeu montre avant l'envoi ce que les électeurs comprendront. Répondre à côté, se répéter ou contredire son programme se paie.
+
 **Villes voisines.** Trois maires PNJ avec leurs convictions. Ils appliquent les mêmes règles que le joueur, lui disputent marchés, familles et terres.
 
 ## Interface
@@ -73,6 +79,7 @@ Identité : la plaque de rue émaillée (bleu, blanc, jaune de signalisation). C
 | [AI Town](https://github.com/a16z-infra/ai-town) (MIT) | mémoire et dialogues par LLM, piste de la phase 5 |
 
 ## Journal d'équilibrage
+- v0.6 : le premier conseil approuvait tout. Selon la ville, il accepte désormais 10 à 22 ordonnances sur 23. Une réponse hors sujet en débat donnait 0 % partout : le goût personnel de chaque électeur pèse davantage.
 - v0.5 : les chasseurs vidaient la région de ses sangliers. Ils épargnent désormais une espèce tombée sous le tiers de ce que la terre peut nourrir, jusqu'à son retour. Les saumons entraient par des étangs sans issue : chaque banc remonte maintenant vers une vraie frayère.
 - v0.4 : une ville pouvait mourir de criminalité sans jamais bâtir de commissariat. Le maire épargnait mal et oubliait le prix du terrain. Il met désormais tout de côté pour un besoin urgent.
 - v0.1 : la première version était une utopie (aucun crime, 100 % des voix). Ajouts : usure du pouvoir, sympathies personnelles, chômage de rotation, maladies, charges progressives.

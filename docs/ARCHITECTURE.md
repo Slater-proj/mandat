@@ -69,8 +69,17 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 - `moves.ts` : un départ a toujours une cause (travail, études, logement, pollution, insécurité, guerre, famille, calme) et une ville qui y répond.
 - `transport.ts` : chaque vol a son altitude, une par sens. Seuls deux avions à la même hauteur peuvent se gêner ; trains et avions ne se rencontrent jamais.
 
+## Vie publique (0.6)
+- `words.ts`, `corpus.ts` : un classifieur de phrases (mots, paires et groupes de trois lettres rangés dans 8 192 cases, puis une couche softmax). Il apprend au démarrage, en une demi-seconde, sur des phrases produites par une grammaire. Il reconnaît un thème, le sens (pour ou contre) et sa propre certitude. Sur 30 phrases écrites après l'apprentissage, il en comprend 25. Ce n'est pas un grand modèle : il classe, il ne rédige pas.
+- `rumours.ts` : chaque habitant garde au plus quatre rumeurs, avec sa croyance, la version entendue et la personne qui la lui a dite. Elles ne passent que par de vraies rencontres (`meet`), jamais par un tirage global.
+- `council.ts` : sièges à la plus forte moyenne. L'avis d'un élu vient de ses opinions, de son groupe, de sa confiance et de ce qu'on lui a promis.
+- `debate.ts` : chaque électeur note la réponse selon ses valeurs, sa situation, la question posée et le programme du candidat.
+- `gazette.ts` : phrases composées à partir de faits relevés dans la simulation. Rien n'est inventé.
+- `world.ts` tient un agenda (`wake`, `due`) : à chaque tick, seuls les habitants qui ont quelque chose à faire sont visités. Changer `next` sans passer par `wake` retarde la prise en compte au lendemain.
+- Côté client, `sound.ts` fabrique tous les sons à partir de bruit filtré et d'oscillateurs, après le premier geste du joueur.
+
 ## Protocole
-`shared/protocol.ts` fait foi. Entrant : `hello, cmd, house, mode, power, option, admin, shout, speed, agent, building, people, layer, eco, demo`. Sortant : `welcome` (instantané complet), puis `tick, map, cities, wild, news, online` (différences). S'y ajoutent `units`, `crowd`, `lapse`, `chat` et les ordres militaires. Débit limité par connexion, 16 Ko maximum par message.
+`shared/protocol.ts` fait foi. Entrant : `hello, cmd, house, mode, power, option, admin, shout, speed, agent, building, people, layer, eco, demo, paper, grasp`. Sortant : `welcome` (instantané complet), puis `tick, map, cities, wild, news, online` (différences). S'y ajoutent `units`, `crowd`, `lapse`, `chat`, `paper`, `grasp` et les ordres militaires. Débit limité par connexion, 16 Ko maximum par message.
 
 ## Sécurité
 Mots de passe dérivés par scrypt, blocage après 8 échecs, comptes stockés dans la sauvegarde (la garder privée). La console d'administration est une socket locale, jamais un port. **Il n'y a pas de chiffrement intégré** : sur Internet, placer un proxy HTTPS devant (voir Exploitation).
@@ -79,7 +88,7 @@ Mots de passe dérivés par scrypt, blocage après 8 échecs, comptes stockés d
 | Monde | Tick moyen | Pire tick (passage d'un jour) | Mémoire du serveur |
 |---|---|---|---|
 | 1 500 habitants | 1,2 ms | | |
-| 3 000 habitants | 2,4 ms | 0,14 s | 180 Mo |
+| 3 000 habitants | 2 ms environ (1,8 à 2,2) | 0,14 s | 180 Mo |
 | 4 800 habitants, 30 joueurs connectés | 5 ms | 0,12 s | 300 Mo |
 
 Avec 30 joueurs au rythme d'un jour par minute, le serveur occupe 15 % d'un cœur et envoie environ 45 Ko/s à chacun. Sauvegarder 3 000 habitants prend 70 ms, puis 1,6 Mo sur le disque.

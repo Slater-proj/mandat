@@ -49,13 +49,19 @@ Chaque étape tient dans une session Claude (`/etape 2.1`). Une étape est finie
 - [x] Niveaux de vol pour les avions, trains et avions indépendants
 - [x] Serveur mesuré et borné : 1 Go de mémoire, aucune carte graphique
 
+## Version 0.6 (livrée)
+- [x] Rumeurs, conseil municipal, débat en texte libre, gazette
+- [x] Modèle de langage embarqué, appris au démarrage en une demi-seconde, sans carte graphique ni service extérieur
+- [x] Ambiance sonore synthétisée
+- [x] Rendu : nuit au clair de lune, horizon brumeux à la place du bord de carte, prairies nuancées, toits de tours variés
+
 ### Reste ouvert
 - [ ] 0.3a **Apprentissage continu utile**. *Critère : bat le réseau figé sur 8 graines, au-delà de l'incertitude.*
 - [ ] 0.3b **Grands équipements** (école, université, prison, port, bases) au même niveau de détail que la caserne ou la clinique.
 - [ ] 0.3c **Routes en diagonale et ronds-points**.
 
 ## Phase 2 : profondeur de la ville
-- [ ] 2.1 **Son** : ambiance par zoom et par heure, météo, notifications ; coupable. *Critère : aucun son avant un geste du joueur.*
+- [x] 2.1 **Son** : ambiance par zoom et par heure, météo ; coupable (les notifications restent muettes). *Critère : aucun son avant un geste du joueur.*
 - [ ] 2.2 **Lignes de bus et tramway** tracées par le joueur (en 0.4, les lignes se forment seules). *Critère : une ligne bien placée réduit le trafic mesuré d'au moins 20 %.*
 - [ ] 2.3 **Cimetière** (déchets livrés en 0.3, chauffage d'hiver en 0.4).
 - [ ] 2.4 **Quartiers nommés** avec statistiques et ordonnances locales. *Critère : un couvre-feu limité à un quartier n'agit que là.*
@@ -65,12 +71,12 @@ Chaque étape tient dans une session Claude (`/etape 2.1`). Une étape est finie
 ## Phase 3 : vie des habitants
 - [x] 3.1 **Ambitions de vie** (fonder une famille, s'enrichir, gouverner, partir). *Critère : visibles dans la fiche, elles modifient les choix.*
 - [ ] 3.2 **Carrières** : promotions, grèves par secteur, création d'usines.
-- [ ] 3.3 **Rumeurs** qui circulent d'ami en ami et se déforment. *Critère : une rumeur traverse la ville sans intervention globale.*
+- [x] 3.3 **Rumeurs** qui circulent d'ami en ami et se déforment. *Critère : une rumeur traverse la ville sans intervention globale.*
 - [ ] 3.4 **Arbres généalogiques** et dynasties consultables, archives des morts.
 - [ ] 3.5 **Associations et cultes** avec porte-parole, demandes et consignes de vote.
 
 ## Phase 4 : pouvoir
-- [ ] 4.1 **Conseil municipal** : partis, votes, coalitions. *Critère : une ordonnance impopulaire peut être rejetée.*
+- [x] 4.1 **Conseil municipal** : groupes, votes, négociation, passage en force (pas encore de coalitions formelles). *Critère : une ordonnance impopulaire peut être rejetée.*
 - [ ] 4.2 **Enquêtes** : journalistes et juges PNJ qui suivent des pistes concrètes.
 - [ ] 4.3 **Guerre des familles** entre mafias de villes différentes, racket cartographié.
 - [ ] 4.4 **Diplomatie, suite** : fusion de communes, procès de frontière (les traités sont livrés en 0.3).
@@ -79,8 +85,8 @@ Chaque étape tient dans une session Claude (`/etape 2.1`). Une étape est finie
 ## Phase 5 : voix
 - [x] 5.1 **Interface LLM facultative**, désactivée par défaut, budget plafonné, jamais dans la boucle de simulation. *Critère : jeu identique sans clé.*
 - [x] 5.2 **Parler à un habitant** : il répond selon ses souvenirs et ses opinions réels.
-- [ ] 5.3 **Journal local** rédigé chaque mois à partir des événements.
-- [ ] 5.4 **Débat électoral** en direct, jugé par les électeurs simulés.
+- [x] 5.3 **Journal local** rédigé quatre fois par an à partir des événements.
+- [x] 5.4 **Débat électoral** en direct, jugé par les électeurs simulés.
 
 ## Phase 6 : ouverture
 - [ ] 6.1 **HTTPS et invitations** par lien. *Critère : guide testé de bout en bout sur un Debian neuf.*

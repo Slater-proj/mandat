@@ -56,11 +56,24 @@ const hid = new Float64Array(HID),
 export function predict(b: Brain, f: ArrayLike<number>, out: Float64Array = new Float64Array(OUT)) {
   const w = b.w;
   let k = 0;
-  for (let h = 0; h < HID; h++) {
-    let s = w[IN * HID + h];
-    for (let i = 0; i < IN; i++) s += w[k++] * f[i];
-    raw[h] = s;
-    hid[h] = act(s);
+  // Four neurons at a time: the same sums in the same order, with a quarter of the loop overhead.
+  for (let h = 0; h < HID; h += 4) {
+    let a = w[IN * HID + h],
+      c = w[IN * HID + h + 1],
+      d = w[IN * HID + h + 2],
+      e = w[IN * HID + h + 3];
+    for (let i = 0; i < IN; i++, k++) {
+      const x = f[i];
+      a += w[k] * x;
+      c += w[k + IN] * x;
+      d += w[k + IN * 2] * x;
+      e += w[k + IN * 3] * x;
+    }
+    k += IN * 3;
+    hid[h] = act(a);
+    hid[h + 1] = act(c);
+    hid[h + 2] = act(d);
+    hid[h + 3] = act(e);
   }
   k = IN * HID + HID;
   for (let o = 0; o < OUT; o++) {
@@ -119,6 +132,8 @@ export function wellbeing(a: Agent) {
   );
 }
 const r2 = (v: number) => Math.round(v * 100) / 100;
+const ROUGH = new Set(['storm', 'snow', 'hail', 'coldsnap']),
+  POOR = new Set(['rain', 'heatwave', 'wind']);
 /** What the citizen perceives, scaled between -1 and 1. Rounded, because it is kept until the next decision. */
 export function perceive(w: World, a: Agent, c: City, hour: number, weekend: boolean): number[] {
   const n = a.need,
@@ -138,7 +153,7 @@ export function perceive(w: World, a: Agent, c: City, hour: number, weekend: boo
     Math.abs(((x + 0.25) % 1) * 4 - 2) - 1,
     Math.abs(((x + 0.5) % 1) * 4 - 2) - 1,
     weekend ? 1 : 0,
-    ['storm', 'snow', 'hail', 'coldsnap'].includes(k) ? 1 : ['rain', 'heatwave', 'wind'].includes(k) ? 0.5 : 0,
+    ROUGH.has(k) ? 1 : POOR.has(k) ? 0.5 : 0,
     age / 90,
     age < ADULT ? 1 : 0,
     Math.min(1, Math.max(-0.2, a.money / 4000)),
@@ -164,9 +179,10 @@ export function advice(b: Brain, f: number[], a: Agent, out: Float64Array) {
   let m = 0;
   for (let i = 0; i < OUT; i++) m += last[i];
   m /= OUT;
+  const { cap, gain, habit } = BRAIN,
+    own = a.hab.length;
   for (let i = 0; i < OUT; i++)
-    out[i] =
-      Math.max(-BRAIN.cap, Math.min(BRAIN.cap, (last[i] - m) * BRAIN.gain)) * WILL[i] + (a.hab[i] ?? 0) * BRAIN.habit;
+    out[i] = Math.max(-cap, Math.min(cap, (last[i] - m) * gain)) * WILL[i] + (i < own ? (a.hab[i] ?? 0) * habit : 0);
   return out;
 }
 /** Draws the lesson of the previous activity. `next`: the activity that follows. Call right after `advice`, whose estimates are reused. */
@@ -179,10 +195,14 @@ export function reflect(w: World, a: Agent, c: City, f: number[], next: number) 
       target = gain + GAMMA * q;
     const surprise = Math.max(-1, Math.min(1, target - a.lq));
     // Personal habit follows surprise: "this works better for me than local culture says".
+    // A full list of numbers: one with holes is several times slower to read.
+    while (a.hab.length < OUT) a.hab.push(0);
     a.hab[k] = r2(Math.max(-9, Math.min(9, (a.hab[k] ?? 0) * 0.985 + surprise * 0.9)));
     if (w.rng.chance(BRAIN.share)) learn(c.brain, a.lf, k, target);
   }
-  a.lf = f;
+  // The memory of a citizen is written over, not replaced: thousands of short-lived lists less per day.
+  if (a.lf) for (let i = 0; i < IN; i++) a.lf[i] = f[i];
+  else a.lf = [...f];
   a.lw = r2(now);
   a.lr = 0;
   a.lq = next >= 0 ? Math.round(last[next] * 1e4) / 1e4 : 0;

@@ -2,13 +2,16 @@
 import { CELLS, cx, cy, MANDATE_DAYS, TICKS_PER_DAY, TICKS_PER_HOUR } from '@mandat/shared';
 import { dailyCity, family, maps, stats, utilities } from './city.ts';
 import { contractsDaily } from './contracts.ts';
+import { councilDaily } from './council.ts';
 import { crimeDaily, MAFIAS } from './crime.ts';
 import { crisesDaily } from './crises.ts';
+import { debateDaily } from './debate.ts';
 import { directorDaily } from './director.ts';
 import { exileDaily } from './exile.ts';
 import { faunaDaily, faunaTick, seedFauna } from './fauna.ts';
 import { filesDaily } from './files.ts';
 import { floraDaily } from './flora.ts';
+import { gazetteDaily } from './gazette.ts';
 import { connect, deputyPlan, expand, govern, place } from './governor.ts';
 import { hazardsDaily, hazardsTick } from './hazards.ts';
 import { livesDaily, seedHermits } from './lives.ts';
@@ -18,12 +21,13 @@ import { weatherHourly } from './nature.ts';
 import { makeAgent } from './people.ts';
 import { install, newDeputy, personaOf, politicsDaily } from './politics.ts';
 import { progressDaily } from './progress.ts';
+import { rumoursDaily } from './rumours.ts';
 import { feteDaily, feteHourly } from './sky.ts';
 import { refreshLines, transportDaily } from './transport.ts';
 import { treatiesDaily } from './treaties.ts';
 import { warDaily, warTick } from './war.ts';
 import { derelictDaily, marketDaily } from './works.ts';
-import { type City, cityV2, cityV3, cityV4, cityV5, World } from './world.ts';
+import { type City, cityV2, cityV3, cityV4, cityV5, cityV6, World } from './world.ts';
 
 const NAMES = [
   'Valmont',
@@ -128,6 +132,7 @@ export function createWorld(seed: number): World {
       ...cityV3(),
       ...cityV4(),
       ...cityV5(),
+      ...cityV6(),
     };
     {
       const q = c.persona;
@@ -198,13 +203,14 @@ export function step(w: World, o: EngineOpts) {
     weatherHourly(w);
     feteHourly(w);
   }
-  for (const a of w.agents.values())
-    if (a.next <= w.tick) {
-      const t = w.trips.get(a.id);
-      if (t) w.trips.delete(a.id);
-      complete(w, a);
-      if (w.agents.has(a.id)) decide(w, a);
-    }
+  for (const id of w.due()) {
+    // Someone earlier in the list may have ended their days.
+    const a = w.agents.get(id);
+    if (!a) continue;
+    w.trips.delete(id);
+    complete(w, a);
+    if (w.agents.has(id)) decide(w, a);
+  }
   warTick(w);
   faunaTick(w);
   hazardsTick(w);
@@ -238,7 +244,11 @@ function daily(w: World, o: EngineOpts) {
     livesDaily(w, c);
     crimeDaily(w, c);
     crisesDaily(w, c);
+    rumoursDaily(w, c);
+    councilDaily(w, c);
+    debateDaily(w, c);
     politicsDaily(w, c);
+    gazetteDaily(w, c);
     progressDaily(w, c);
     filesDaily(w, c);
     // A god living here builds by hand: the NPC mayor only steps in when they are away.

@@ -7,6 +7,7 @@ import {
   type CityDTO,
   CLASSES,
   CROOKS,
+  type DebateDTO,
   GOALS_OF_LIFE,
   GRADES,
   HOMES,
@@ -16,6 +17,7 @@ import {
   ORIGINS,
   type PersonLine,
   RES_NAMES,
+  type RumourDTO,
   SHIFTS,
   type Stock,
   temper,
@@ -28,16 +30,18 @@ import {
 } from '@mandat/shared';
 import { isAdult } from './sim/beasts.ts';
 import { BRAIN_ACTS } from './sim/brain.ts';
+import { councilState, forecast } from './sim/council.ts';
 import { crisisDTO } from './sim/crises.ts';
 import { buildingPrice, classOf, landPrice } from './sim/estate.ts';
 import { fileDTO, projectDTO } from './sim/files.ts';
 import { extensionPrice, homePrice, mayorPay, resale } from './sim/house.ts';
 import { goalProgress } from './sim/lives.ts';
 import { rank, salary } from './sim/roles.ts';
+import { rumourLayer, told } from './sim/rumours.ts';
 import { thought } from './sim/thoughts.ts';
 import { might, slots, unitsOf } from './sim/war.ts';
 import { runningCost, storage } from './sim/works.ts';
-import type { Agent, Building, City, Herd, Player, World } from './sim/world.ts';
+import type { Agent, Building, City, Debate, Herd, Player, Rumour, World } from './sim/world.ts';
 
 const r = Math.round,
   r1 = (v: number) => Math.round(v * 10) / 10;
@@ -98,6 +102,23 @@ export function trend(c: City, tick = 0): string {
   if (c.demand[0] > 40) return 'En plein essor';
   return 'Stable';
 }
+const debateDTO = (d: Debate): DebateDTO => ({ rival: d.rival, rounds: d.rounds, i: d.i, gain: d.gain });
+/** What everybody repeats is public. Whether it is true, only the mayor knows. */
+function rumourDTO(w: World, q: Rumour, own: boolean): RumourDTO {
+  const s = q.traced ? w.agents.get(q.from) : undefined;
+  return {
+    id: q.id,
+    kind: q.kind,
+    text: told(q, q.ver),
+    heard: q.heard,
+    believe: q.bel,
+    days: w.day - q.day,
+    curve: q.curve,
+    ...(own && !q.target
+      ? { used: q.used, real: q.real, ...(s ? { source: [s.id, w.name(s)] as [number, string] } : {}) }
+      : {}),
+  };
+}
 export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): CityDTO {
   const f = [0, 0, 0, 0],
     op = [0, 0, 0, 0, 0];
@@ -107,6 +128,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     for (let i = 0; i < 5; i++) op[i] += a.op[i];
     n++;
   }
+  const own = !!p && c.player === p.id;
   const o: CityDTO = {
     id: c.id,
     name: c.name,
@@ -173,6 +195,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
         player: k.player > 0,
         incumbent: k.player ? k.player === c.player : !c.player && k.id === c.mayorAgent,
         you: !!p && k.player === p.id,
+        ...(p && k.player === p.id && c.debate?.cand === k.id ? { debate: debateDTO(c.debate) } : {}),
       })),
     },
     promises: c.promises,
@@ -199,6 +222,15 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     drugs: r(c.drugs),
     ac: Math.round(c.ac * 100) / 100,
     society: c.society,
+    paper: c.papers[0]?.n ?? 0,
+    rumours: w.rumours.filter((q) => q.city === c.id && q.heard > 0).map((q) => rumourDTO(w, q, own)),
+    council: {
+      seats: c.council.map((s) => {
+        const a = w.agents.get(s.id);
+        return { id: s.id, name: a ? w.name(a) : 'Siège vacant', group: s.g, trust: r(a?.trust ?? 0) };
+      }),
+      ...(own ? { votes: forecast(w, c), ...councilState(w, c) } : {}),
+    },
     culture: { lessons: c.lessons, steps: c.brain.steps, error: r(c.brain.err * 1000) / 1000 },
   };
   // Other cities' submarines stay secret.
@@ -418,6 +450,7 @@ export function people(w: World, city: number, q: string): { list: PersonLine[];
 export function layer(w: World, id: string): Uint8Array | null {
   // Land prices have no table of their own: they follow attractiveness and the local market.
   if (id === 'price') return Uint8Array.from(w.value, (_, i) => (w.owner[i] ? Math.min(160, landPrice(w, i) / 14) : 0));
+  if (id === 'rumour') return rumourLayer(w);
   const src =
     id === 'noise'
       ? w.noise

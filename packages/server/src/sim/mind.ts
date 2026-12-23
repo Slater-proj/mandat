@@ -26,6 +26,7 @@ import { climb, DRIVE, sell } from './lives.ts';
 import { befriend, mark, remember } from './people.ts';
 import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
+import { gossip } from './rumours.ts';
 import { fairWeather, outside, roadPace, skyMoment, snowDay } from './sky.ts';
 import type { Act, Agent, Building, City, World } from './world.ts';
 
@@ -196,7 +197,13 @@ export function decide(w: World, a: Agent) {
     const k = actIndex(q[0]);
     q[1] += r.range(0, 9) + (k >= 0 ? tip[k] : 0) + (drive?.[q[0]] ?? 0);
   } // and a touch of the unexpected
-  o.sort((p, q) => q[1] - p[1]);
+  // Only the podium matters: no need to sort the rest.
+  const top = Math.min(3, o.length);
+  for (let i = 0; i < top; i++) {
+    let b = i;
+    for (let j = i + 1; j < o.length; j++) if (o[j][1] > o[b][1]) b = j;
+    if (b !== i) o.splice(i, 0, o.splice(b, 1)[0]);
+  }
   a.why = o.slice(0, 3).map((q) => [q[0], Math.round(q[1])]);
   reflect(w, a, c, f, actIndex(o[0][0]));
   go(w, a, o[0][0], o[0][2], o[0][3]);
@@ -278,7 +285,7 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
   }
   a.lr -= Math.min(0.12, travel * 0.004); // time lost on the road counts
   if (place) a.at = place.id;
-  a.next = w.tick + travel + Math.max(3, Math.round(hours * H));
+  w.wake(a, w.tick + travel + Math.max(3, Math.round(hours * H)));
 }
 
 /** Effects of the activity that just ended on the citizen and the world. */
@@ -437,6 +444,7 @@ function meet(w: World, a: Agent, p: number) {
   for (let i = 0; i < a.op.length; i++) diff += Math.abs(a.op[i] - o.op[i]);
   const like = 9 - diff / 26 - Math.max(0, a.tr.agr - 55) * 0.12 + w.rng.range(-4, 4);
   befriend(w, a, o, like);
+  if (a.rum.length || o.rum.length) gossip(w, a, o);
   if (like > 0)
     for (let i = 0; i < a.op.length; i++) {
       const d = (o.op[i] - a.op[i]) * 0.02;

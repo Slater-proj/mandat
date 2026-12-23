@@ -27,7 +27,9 @@ import {
   UNITS,
 } from '@mandat/shared';
 import { crisisActions } from './actions.ts';
+import { ballot, force, levy, lobby } from './council.ts';
 import { CRISES, resolve } from './crises.ts';
+import { answerDebate } from './debate.ts';
 import { broke, brush, bulldoze, cells, EDITS, layNet, mine, recorded, redo, roadLine, undo } from './edit.ts';
 import { landPrice } from './estate.ts';
 import { mayRun } from './exile.ts';
@@ -37,6 +39,7 @@ import { remember, setJob } from './people.ts';
 import { knows, watch } from './progress.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
+import { reply } from './rumours.ts';
 import { answer, propose } from './treaties.ts';
 import { askPeace, atWar, breakPact, canDeclare, declareWar, recruit, unitsOf } from './war.ts';
 import { consume, grownTrees } from './works.ts';
@@ -357,14 +360,20 @@ function run(w: World, c: City, cmd: Command, p?: Player): Result {
       return no('Réservé aux anciens maires');
     case 'annex':
       return annex(w, c, cells(cmd, 900));
-    case 'tax':
+    case 'tax': {
+      const v = levy(w, c, cmd);
+      if (!v.ok) return no(`Le conseil refuse cette hausse : ${v.text}`);
       c.taxes = { income: cmd.income, property: cmd.property, business: cmd.business };
-      return ok('Taux appliqués dès ce soir');
+      return ok(v.text ? `Taux votés : ${v.text}` : 'Taux appliqués dès ce soir');
+    }
     case 'policy': {
       if (!POLICIES[cmd.id]) return no('Ordonnance inconnue');
+      if (cmd.on === c.policies.includes(cmd.id)) return no(cmd.on ? 'Déjà en vigueur' : 'Pas en vigueur');
+      const v = ballot(w, c, cmd.id, cmd.on);
+      if (!v.ok) return no(`Le conseil rejette le texte : ${v.text}`);
       if (cmd.on && !c.policies.includes(cmd.id)) c.policies.push(cmd.id);
       if (!cmd.on) c.policies = c.policies.filter((q) => q !== cmd.id);
-      return ok(`${POLICIES[cmd.id].name} : ${cmd.on ? 'adoptée' : 'abrogée'}`);
+      return ok(`${POLICIES[cmd.id].name} : ${cmd.on ? 'adoptée' : 'abrogée'}${v.text ? `, ${v.text}` : ''}`);
     }
     case 'school':
       if (!SCHOOLS[cmd.id]) return no('Programme inconnu');
@@ -384,6 +393,16 @@ function run(w: World, c: City, cmd: Command, p?: Player): Result {
       if (cmd.subsidy > Math.max(0, c.money)) return no('Trésorerie insuffisante');
       k.bids[c.id] = cmd.subsidy;
       return ok('Offre déposée');
+    }
+    case 'rumour':
+      return reply(w, c, cmd.id, cmd.v);
+    case 'lobby':
+      return lobby(w, c, cmd.seat, cmd.how, p);
+    case 'force':
+      return force(w, c, cmd.id);
+    case 'speech': {
+      const k = c.candidates.find((q) => q.player === p?.id);
+      return p && k ? answerDebate(w, c, k, p, cmd.text) : no('Il faut être candidat');
     }
     case 'candidate':
       return no('Réservé aux joueurs');
@@ -473,7 +492,7 @@ export function runCandidate(w: World, p: Player, city: number, promises: string
     k.push -= 3;
     return ok('Programme modifié (les électeurs notent le revirement)');
   }
-  c.candidates.push({ id: -p.id, player: p.id, name: p.name, promises, push: 0, poll: 0 });
+  c.candidates.push({ id: -p.id, player: p.id, name: p.name, promises, push: 0, poll: 0, stand: {} });
   w.say(c.id, 'politics', `${p.name} se lance à la conquête de ${c.name}`, { big: true });
   return ok('Candidature déposée');
 }

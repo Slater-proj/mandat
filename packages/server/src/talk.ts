@@ -7,6 +7,8 @@
 import { FAITHS, HOBBIES } from '@mandat/shared';
 import { CONFIG } from './config.ts';
 import { agentDTO } from './dto.ts';
+import { chatReader } from './sim/corpus.ts';
+import { that, told } from './sim/rumours.ts';
 import { thought } from './sim/thoughts.ts';
 import { atWar } from './sim/war.ts';
 import type { Agent, Player, World } from './sim/world.ts';
@@ -17,6 +19,7 @@ const norm = (s: string) =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
 const THEMES: [string, RegExp][] = [
+  ['rumeur', /rumeur|ragot|potin|racont\w* (en ville|sur)|on dit|se dit|parait/],
   ['war', /guerre|armee|soldat|bomb|ennemi|paix|abri/],
   ['maire', /maire|mairie|vote|voter|election|politi|promesse|confiance|programme/],
   ['famille', /famille|enfant|mari|femme|couple|parent|amour|seul/],
@@ -28,10 +31,17 @@ const THEMES: [string, RegExp][] = [
   ['envie', /besoin|veu|voudr|manque|aide|probleme|souhait|reve/],
   ['salut', /bonjour|salut|bonsoir|ca va|comment|allez/],
 ];
+/** Plain keywords first: they never miss when present. The language model handles slang, typos and detours. */
+function subject(t: string): string {
+  const k = THEMES.find(([, r]) => r.test(t))?.[0];
+  if (k) return k;
+  const g = chatReader().rank(t)[0];
+  return g && g.p > 0.4 ? g.label : 'autre';
+}
 export function answer(w: World, a: Agent, text: string, p: Player): string {
   const c = w.cities[a.city],
     t = norm(text),
-    th = THEMES.find(([, r]) => r.test(t))?.[0] ?? 'autre',
+    th = subject(t),
     h = w.buildings.get(a.home),
     i = h ? w.cellOf(h) : 0,
     age = w.age(a),
@@ -58,6 +68,20 @@ export function answer(w: World, a: Agent, text: string, p: Player): string {
       return a.op[1] > 25
         ? 'Une ville sans défense, c’est une ville à prendre. Pensez-y.'
         : 'Tant qu’on ne parle pas de guerre, je dors bien.';
+    }
+    case 'rumeur': {
+      const q = [...a.rum].sort((x, y) => y[1] - x[1])[0],
+        r = q && w.rumours.find((k) => k.id === q[0]);
+      if (!q || !r)
+        return a.tr.soc > 55 ? 'Rien de neuf, et pourtant j’écoute.' : 'Je ne me mêle pas des affaires des autres.';
+      const by = nm(q[3]);
+      return `${by ? `${by} m’a dit ${that(told(r, q[2]))}` : `On m’a dit ${that(told(r, q[2]))}`}. ${
+        q[1] > 65
+          ? 'Moi, j’y crois.'
+          : q[1] > 35
+            ? 'Il n’y a pas de fumée sans feu, non ?'
+            : 'Je n’y crois pas une seconde.'
+      }`;
     }
     case 'maire':
       return a.trust > 68
@@ -138,6 +162,14 @@ Souvenirs : ${
       .slice(0, 5)
       .map((m) => m.t)
       .join(' ; ') || 'rien de marquant'
+  }. Rumeurs entendues : ${
+    a.rum
+      .map((q) => {
+        const r = w.rumours.find((k) => k.id === q[0]);
+        return r ? `${told(r, q[2])} (${q[1] > 50 ? 'tu y crois' : 'tu en doutes'})` : '';
+      })
+      .filter(Boolean)
+      .join(' ; ') || 'aucune'
   }. Pensée du moment : ${d.thought}
 Ville : criminalité ${Math.round(c.crime)}/100, pollution ${Math.round(c.pollution)}/100, impôt ${c.taxes.income} %.${k ? ` La ville est en guerre contre ${w.cities[k.a === c.id ? k.b : k.a].name}.` : ''}`;
 }

@@ -20,6 +20,7 @@ import {
   type Net,
   type NewsDTO,
   type Options,
+  type PaperDTO,
   type PersonLine,
   type PlayMode,
   type Raze,
@@ -132,6 +133,9 @@ export const S = {
   people: { list: [] as PersonLine[], total: 0 },
   eco: null as EcoDTO | null,
   demo: null as DemoDTO | null,
+  /** Local newspaper of the last city asked for, and what the server understood of a speech being typed. */
+  papers: { city: -1, l: [] as PaperDTO[] },
+  grasp: { text: '', theme: '', side: 0, p: 0 },
   layerId: '',
   layer: null as Uint8Array | null,
   panel: '' as PanelId | '',
@@ -142,9 +146,11 @@ export const S = {
   opts: {
     shadows: true,
     dayNight: true,
+    sound: true,
+    volume: 0.6,
     fine: !matchMedia('(pointer: coarse)').matches,
     ...JSON.parse(localStorage.getItem('mandat.opts') ?? '{}'),
-  } as { shadows: boolean; dayNight: boolean; fine: boolean },
+  } as { shadows: boolean; dayNight: boolean; fine: boolean; sound: boolean; volume: number },
 };
 type Hook = 'wild' | 'fx' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
 const hooks = new Map<Hook, ((x?: unknown) => void)[]>(),
@@ -397,6 +403,12 @@ function receive(m: ServerMsg) {
       break;
     case 'eco':
       S.eco = m.e;
+      break;
+    case 'paper':
+      S.papers = m;
+      break;
+    case 'grasp':
+      S.grasp = m;
       break;
     case 'demo':
       S.demo = m.d;

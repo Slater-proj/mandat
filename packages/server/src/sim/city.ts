@@ -32,6 +32,7 @@ import { departures, note, surge, turnYear, waveMark } from './moves.ts';
 import { befriend, household, isActive, makeAgent, mark, remember, removeAgent, setHome, setJob } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
+import { doubt, worry } from './rumours.ts';
 import { fares } from './transport.ts';
 import { flow, partners } from './treaties.ts';
 import { upkeep } from './war.ts';
@@ -320,6 +321,7 @@ export function population(w: World, c: City) {
         Math.max(0, 50 - c.river) * 0.03 -
         a.addict * 0.12 -
         (heat ? 2.5 * (1 - c.ac) : 0) +
+        (a.rum.length ? worry(w, a) : 0) +
         (c.policies.includes('traditions') ? 2.5 : 0) +
         (c.policies.includes('curfew') ? -3 : 0),
     );
@@ -363,7 +365,7 @@ export function population(w: World, c: City) {
     }
     if (a.jail && a.jail <= w.day) {
       a.jail = 0;
-      a.next = w.tick;
+      w.wake(a, w.tick);
       mark(w, a, 'Sortie de prison');
       remember(w, a, 'Sortie de prison', 10);
       // Rehabilitation programmes give a second chance to one inmate out of two.
@@ -423,7 +425,7 @@ function deliver(w: World, c: City, a: Agent) {
     k.born = w.day;
     if (h) setHome(w, k, h);
     k.at = h?.id ?? 0;
-    k.next = w.tick + 6;
+    w.wake(k, w.tick + 6);
     c.flows.born++;
     for (const q of p ? [a, p] : [a]) {
       mark(w, q, `Naissance de ${k.first}`);
@@ -532,7 +534,8 @@ function trust(w: World, c: City, a: Agent, i: number, tax: number) {
       (a.job || w.age(a) >= RETIRE || w.age(a) < 20 ? 0 : 7) -
       w.danger[i] * 0.1 * (1 + a.op[1] / 150) +
       c.boost -
-      c.scandals * 3,
+      c.scandals * 3 -
+      (a.rum.length ? doubt(w, a) : 0),
   );
   a.trust += (target - a.trust) * 0.1;
 }

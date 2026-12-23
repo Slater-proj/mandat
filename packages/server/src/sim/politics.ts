@@ -1,8 +1,10 @@
 /** Elections, polls, promises, handover of power. */
 import { ADULT, AXES, CAMPAIGN_DAYS, MANDATE_DAYS, MAX_PROMISES, PROMISES } from '@mandat/shared';
+import { elect } from './council.ts';
 import { lose } from './exile.ts';
 import { align, remember } from './people.ts';
 import { clamp } from './rng.ts';
+import { stain } from './rumours.ts';
 import type { Agent, Candidate, City, Persona, Player, World } from './world.ts';
 
 export const personaOf = (a: Agent): Persona => ({
@@ -31,7 +33,7 @@ export const KEPT: Record<string, (c: City) => boolean> = {
   budget: (c) => c.money > 0 && c.bankruptDays === 0,
 };
 /** What citizens personally live through makes some promises far more appealing. */
-function personal(w: World, c: City, a: Agent, p: string): number {
+export function personal(w: World, c: City, a: Agent, p: string): number {
   const h = w.buildings.get(a.home),
     i = h ? w.cellOf(h) : 0,
     v = w.cover;
@@ -68,6 +70,8 @@ export function appeal(w: World, c: City, a: Agent, k: Candidate): number {
   for (const p of k.promises) u += align(a, PROMISES[p].vec) * 0.28 + personal(w, c, a, p);
   u = k.promises.length ? u / Math.sqrt(k.promises.length) : -8;
   const inc = isIncumbent(c, k);
+  u += align(a, k.stand) * 0.28;
+  if (a.rum.length) u -= stain(w, a, k.id);
   if (inc) u += (a.trust - 46) * 0.95;
   else u += (46 - a.trust) * 0.25;
   if (k.player) {
@@ -111,7 +115,7 @@ export function politicsDaily(w: World, c: City) {
 }
 function openCampaign(w: World, c: City) {
   const add = (id: number, player: number, name: string, promises: string[]) =>
-    c.candidates.push({ id, player, name, promises, push: 0, poll: 0 });
+    c.candidates.push({ id, player, name, promises, push: 0, poll: 0, stand: {} });
   if (c.player) {
     const p = w.players.find((q) => q.id === c.player)!;
     add(-p.id, p.id, p.name, c.promises.length ? [...c.promises] : autoProgram(w, c, null));
@@ -255,6 +259,8 @@ export function install(w: World, c: City, player: number, agent: number, promis
   }
   c.promises = promises.slice(0, MAX_PROMISES);
   c.candidates = [];
+  c.debate = null;
+  elect(w, c);
   c.mandate = same ? c.mandate + 1 : 1;
   c.mandateStart = w.day;
   c.electionDay = w.day + MANDATE_DAYS;

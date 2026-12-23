@@ -1761,6 +1761,13 @@ table.res {
     overflow-y: auto;
     scrollbar-width: none;
   }
+  /* The bar scrolls here, so it would clip the menu that opens beside it. */
+  .pop {
+    position: fixed;
+    left: 98px;
+    bottom: 14px;
+    z-index: 7;
+  }
 }
 .acts {
   display: grid;
@@ -1987,4 +1994,247 @@ table.res {
   .tuning input {
     width: 72px;
   }
+}
+
+/* --- Public life --- */
+.box {
+  background: var(--wash);
+  border-radius: var(--r);
+  padding: 12px;
+  margin-top: 10px;
+  display: grid;
+  gap: 8px;
+}
+.room {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  margin: 8px auto 0;
+}
+.room g {
+  cursor: pointer;
+  outline: none;
+}
+.room text {
+  font-size: 12px;
+  fill: var(--soft);
+}
+.room .seat {
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+.room .seat.on,
+.room g:hover .seat,
+.room g:focus-visible .seat {
+  stroke: var(--ink);
+}
+.legend {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 0.87rem;
+  justify-content: center;
+}
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.tally {
+  font-size: 0.87rem;
+  color: var(--soft);
+  margin: -4px 0 10px;
+}
+.hear {
+  font-weight: 600;
+  line-height: 1.35;
+}
+.hear svg {
+  vertical-align: -3px;
+  color: var(--email2);
+}
+.debate {
+  display: grid;
+  gap: 12px;
+}
+.debate > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--email);
+}
+.debate > header span {
+  margin-left: auto;
+  color: var(--soft);
+  font-size: 0.87rem;
+}
+.debate q {
+  quotes: none;
+  display: block;
+}
+.ask q {
+  font-size: 1.32rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.them,
+.you {
+  padding: 10px 14px;
+  border-radius: 4px 14px 14px 14px;
+  background: var(--wash);
+}
+.you {
+  border-radius: 14px 4px 14px 14px;
+  background: #e2ebfa;
+}
+.speech {
+  display: grid;
+  gap: 8px;
+}
+.speech label span {
+  display: block;
+  font-weight: 650;
+  margin-bottom: 6px;
+}
+.speech textarea {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+  resize: none;
+  background: #fff;
+}
+.speech .btn {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+.grasp {
+  min-height: 1.4em;
+  color: var(--soft);
+}
+.grasp b {
+  color: var(--ink);
+}
+.score {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.score > b {
+  font-size: 2.6rem;
+  line-height: 1;
+  color: var(--email);
+  white-space: nowrap;
+}
+.crowd {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 4px 18px;
+}
+.voices {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.voices li {
+  border-left: 3px solid var(--ok);
+  padding-left: 10px;
+}
+.voices li.bad {
+  border-color: var(--low);
+}
+.paper {
+  font-family: Georgia, "Times New Roman", serif;
+  line-height: 1.45;
+  margin-top: 10px;
+}
+.paper > header {
+  text-align: center;
+  border-bottom: 3px double var(--ink);
+  padding-bottom: 6px;
+}
+.paper h3 {
+  font:
+    700 1.7rem / 1.1 Georgia,
+    "Times New Roman",
+    serif;
+}
+.paper > header p {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.87rem;
+  color: var(--soft);
+  margin-top: 4px;
+}
+.paper h4 {
+  font-size: 1.32rem;
+  line-height: 1.2;
+  margin: 14px 0 8px;
+  text-wrap: balance;
+}
+.paper .link {
+  font: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.paper h4 .link {
+  color: var(--ink);
+}
+.paper .lead::first-letter {
+  font-size: 2.9em;
+  float: left;
+  line-height: 0.86;
+  padding: 4px 6px 0 0;
+}
+.paper dl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-block: 1px solid var(--line);
+  margin: 14px 0;
+  padding: 8px 0;
+  gap: 8px;
+  font-family: "Figtree Variable", system-ui, sans-serif;
+}
+.paper dt {
+  font-size: 0.8rem;
+  color: var(--soft);
+}
+.paper dd {
+  font-weight: 700;
+}
+.paper dd small {
+  display: block;
+  font-weight: 500;
+  color: var(--soft);
+}
+.paper dd small.good {
+  color: #1d7a4e;
+}
+.paper dd small.bad {
+  color: #b5312a;
+}
+.paper section {
+  margin-top: 12px;
+}
+.paper h5 {
+  font-size: 1rem;
+  font-weight: 700;
+}
+.paper footer {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 16px;
+  font-family: "Figtree Variable", system-ui, sans-serif;
 }

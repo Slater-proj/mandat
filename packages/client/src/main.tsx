@@ -4,9 +4,11 @@ import '@fontsource-variable/figtree';
 import './styles.css';
 import { cmd, S, setPanel, setTool } from './state.ts';
 import { App } from './ui/app.tsx';
+import { Sound } from './view/sound.ts';
 import { View } from './view/view.ts';
 
 export const view = new View(document.getElementById('view') as HTMLCanvasElement);
+new Sound(() => ({ x: view.target.x, y: view.target.z, zoom: view.zoom }));
 render(<App view={view} />, document.getElementById('ui')!);
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {

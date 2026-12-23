@@ -8,9 +8,16 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 
 ![Une rue et ses habitants](docs/images/rue.jpg)
 
-![La même région en hiver](docs/images/hiver.jpg)
+![La même ville la nuit](docs/images/nuit.jpg)
+
+![La région en hiver](docs/images/hiver.jpg)
 
 - **Des habitants qui apprennent** : un petit réseau de neurones par ville, entraîné sur le jeu, continue d'apprendre en jouant.
+- **Des rumeurs** qui passent de bouche à oreille, se déforment, et coûtent des voix. À vous de démentir, prouver, remonter à la source, en rire ou avouer.
+- **Un conseil municipal** élu à la proportionnelle, qui vote vos ordonnances et vos hausses d'impôt. On peut convaincre, arranger, ou passer en force.
+- **Un débat électoral avec vos propres mots** : un petit modèle de langage embarqué comprend votre phrase, et chaque électeur la juge selon sa vie.
+- **Une gazette** écrite à partir de ce qui s'est vraiment passé.
+- **Une ambiance sonore** synthétisée en direct selon ce que vous regardez, sans aucun fichier audio.
 - **Des bâtiments tous différents**, dessinés selon votre règlement d'urbanisme, l'époque et leurs voisins.
 - **Une vraie édition** : routes, rails, câbles, eau et gaz se posent, se modifient et se retirent ; collines, montagnes et lacs se sculptent au pinceau, et tout s'annule.
 - **Quatre façons de jouer** : maire, simple habitant avec un métier et une maison à meubler, observateur, ou mode dieu.
@@ -23,6 +30,10 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 - **Un bureau de maire** : dossiers à trancher, enveloppes à refuser (ou pas), projets financés dans la durée.
 - **Des guerres, mais rares** : blindés, aviation, sous-marins, abris. L'intensité se règle, jusqu'à la paix éternelle.
 - **Une vie après la défaite** : un métier, une ville où s'implanter, un accéléré jusqu'à la prochaine campagne.
+
+![Un débat électoral, réponse libre](docs/images/debat.jpg)
+
+![Toute la région](docs/images/region.jpg)
 
 ![Un incendie de forêt et les bombardiers d'eau](docs/images/incendie.jpg)
 

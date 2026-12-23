@@ -222,6 +222,21 @@ export const DEATH_KEYS = Object.keys(DEATHS) as Death[];
 
 /** World settings, chosen by the host. Each one is a multiplier unless stated otherwise. */
 export const OPTIONS = {
+  council: {
+    group: 'Jeu',
+    name: 'Conseil municipal',
+    max: 1,
+    base: 1,
+    step: 1,
+    desc: 'À zéro, le maire décide seul des ordonnances et des impôts.',
+  },
+  rumours: {
+    group: 'Habitants',
+    name: 'Rumeurs',
+    max: 3,
+    base: 1,
+    desc: 'Fréquence des rumeurs, et vitesse à laquelle elles se propagent.',
+  },
   vegetation: {
     group: 'Nature',
     name: 'Pousse de la végétation',

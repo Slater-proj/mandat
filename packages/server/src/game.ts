@@ -18,6 +18,7 @@ import { agentDTO, buildingDTO, buildingInfo, cityDTO, layer, meDTO, people, war
 import { Registry } from './registry.ts';
 import { petition } from './sim/actions.ts';
 import { apply, type Result, runCandidate, speak } from './sim/commands.ts';
+import { chatReader, speechReader, understand } from './sim/corpus.ts';
 import { createWorld, found, step } from './sim/engine.ts';
 import { exile } from './sim/exile.ts';
 import { godApply, miracle } from './sim/god.ts';
@@ -68,6 +69,9 @@ export class Game {
   private timer?: NodeJS.Timeout;
 
   async init() {
+    // The language model learns its corpus now, not in the middle of someone's debate.
+    speechReader();
+    chatReader();
     const s = await store.load();
     if (s) {
       this.world = s.world;
@@ -450,7 +454,7 @@ export class Game {
         else if (m.cmd.k === 'action' && m.cmd.id === 'petition') res = petition(w, p, m.cmd.city ?? -1);
         else {
           const city =
-            m.cmd.k === 'action'
+            m.cmd.k === 'action' || m.cmd.k === 'speech'
               ? (w.cities.find((q) => q.candidates.some((k) => k.player === p.id)) ?? w.cities[p.city])
               : w.cities[p.city];
           const target =
@@ -562,6 +566,12 @@ export class Game {
         break;
       case 'eco':
         this.send(c, { t: 'eco', e: ecoDTO(w) });
+        break;
+      case 'paper':
+        if (w.cities[m.city]) this.send(c, { t: 'paper', city: m.city, l: w.cities[m.city].papers });
+        break;
+      case 'grasp':
+        this.send(c, { t: 'grasp', text: m.text, ...understand(m.text) });
         break;
       case 'demo': {
         const d = demoDTO(w, m.city);
