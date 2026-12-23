@@ -241,8 +241,8 @@ export class Ways {
       way = ring ? [p[L - 2], p[L - 1], ...p, p[1], p[2]] : p,
       o = ring ? 2 : 0,
       out = (n: number) => ways(n).length < 2 && n < CELLS && rim(n),
-      from = o - (!ring && out(p[0]) ? 0.5 : 0),
-      to = o + L + (!ring && out(p[L]) ? 0.5 : 0),
+      from = o - (!ring && out(p[0]) ? AFAR : 0),
+      to = o + L + (!ring && out(p[L]) ? AFAR : 0),
       l = this.cuts(way, from, to, half),
       open = (c: Cut) => !paved[idx(clampCell(c.x), clampCell(c.z))];
     // Verge in the open, kerb everywhere, tarmac on top.
@@ -495,7 +495,7 @@ export class Ways {
         ring = p[0] === p[L] && !knot(p[0]),
         way = ring ? [p[L - 2], p[L - 1], ...p, p[1], p[2]] : p;
       if (ring) piece(way, 2, L + 2);
-      else piece(p, knot(p[0]) ? 1 : rim(p[0]) ? -0.5 : 0, L - (knot(p[L]) ? 1 : rim(p[L]) ? -0.5 : 0));
+      else piece(p, knot(p[0]) ? 1 : rim(p[0]) ? -AFAR : 0, L - (knot(p[L]) ? 1 : rim(p[L]) ? -AFAR : 0));
     }
     for (const n of this.tracks) {
       const l = tracksFrom(n);
@@ -591,6 +591,8 @@ export class Ways {
 }
 const clampCell = (v: number) => Math.max(0, Math.min(MAP - 1, Math.floor(v)));
 const rim = (i: number) => cx(i) === 0 || cy(i) === 0 || cx(i) === MAP - 1 || cy(i) === MAP - 1;
+/** A way that leaves the region runs on until the haze swallows it. */
+const AFAR = 46.5;
 /** Half-width of the box of a junction. */
 const reach = (n: number) =>
   Math.max(...ways(n).map((q) => Math.min(HALF[q >= CELLS ? 3 : S.road[q]], HALF[n >= CELLS ? 3 : S.road[n]])));

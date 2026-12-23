@@ -47,7 +47,7 @@ const ok = (c, m) => {
 };
 const open = async (o) => {
   const c = await b.newContext(o);
-  await c.addInitScript(() => localStorage.setItem('mandat.opts', '{"shadows":false,"dayNight":false,"fine":false}'));
+  await c.addInitScript(() => localStorage.setItem('mandat.opts', '{"shadows":false,"dayNight":false,"look":0}'));
   const p = await c.newPage();
   await p.goto(url);
   await p.fill('input[autocomplete=username]', name);

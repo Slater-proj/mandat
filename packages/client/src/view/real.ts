@@ -144,8 +144,9 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   gUv = flatTop ? vL.xz : vec2(tx, -vL.y / max(0.3, sqrt(max(0.0, 1.0 - vN0.y * vN0.y))));
   vec3 rel, tone = lawn ? wild(l, gUv, rel) : shot(l, gUv, rel);
   // Colours of the map are those of a toy: real paint is duller, and darker.
-  paint = min(mix(vec3(lm), paint, flatTop ? 0.74 : 0.6), vec3(0.62)) * (flatTop ? 0.86 : 0.74);
-  paint = mix(paint, MEAN[l] * (0.55 + lm * 1.1), pull);
+  // From above, a town is read by its colours: they come back, and the photograph only gives the grain.
+  paint = min(mix(vec3(lm), paint, mix(flatTop ? 0.74 : 0.6, 1.12, uVivid)), vec3(0.62 + uVivid * 0.2)) * mix(flatTop ? 0.86 : 0.74, 0.95, uVivid);
+  paint = mix(max(paint, 0.0), MEAN[l] * (0.55 + lm * 1.1), pull * (1.0 - uVivid * 0.6));
   diffuseColor.rgb = paint * mix(vec3(1.0), tone, amp); gRel = vec3(rel.xy * amp, mix(0.62, rel.z, amp));
   // Years of rain: streaks under the edges, grime in the hollows, moss where it never dries.
   float age = texture2D(uNoise, vL.xz * 0.05 + vL.y * 0.021).r, run = texture2D(uNoise, vec2(tx * 0.75, vL.y * 0.045 + 0.3)).r;
@@ -262,6 +263,7 @@ export function walls(o: T.MeshStandardMaterialParameters = {}, sleek = false) {
       uSnow: uni.snow,
       uWet: uni.wet,
       uAwake: uni.awake,
+      uVivid: uni.vivid,
       uGrove: uni.grove,
     });
     s.vertexShader = s.vertexShader
@@ -283,7 +285,7 @@ export function walls(o: T.MeshStandardMaterialParameters = {}, sleek = false) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform float uNight, uAwake, uTurfK, uSnow, uWet; uniform vec3 uTurf; uniform sampler2D uNoise; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; float lamp = 0.0;',
+        '#include <common>\nuniform float uNight, uAwake, uTurfK, uSnow, uWet, uVivid; uniform vec3 uTurf; uniform sampler2D uNoise; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; float lamp = 0.0;',
       )
       .replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SHOT}`)
       .replace('#include <color_fragment>', WALLS)

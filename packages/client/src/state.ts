@@ -217,9 +217,17 @@ export const S = {
     dayNight: true,
     sound: true,
     volume: 0.6,
-    fine: !matchMedia('(pointer: coarse)').matches,
+    look: -1,
     ...JSON.parse(localStorage.getItem('mandat.opts') ?? '{}'),
-  } as { shadows: boolean; dayNight: boolean; fine: boolean; sound: boolean; volume: number; deep?: number },
+  } as {
+    shadows: boolean;
+    dayNight: boolean;
+    /** Picture of the map: -1 as the graphics card allows, 0 low, 1 medium, 2 ultra. */
+    look: number;
+    sound: boolean;
+    volume: number;
+    deep?: number;
+  },
 };
 type Hook = 'wild' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
 const hooks = new Map<Hook, ((x?: unknown) => void)[]>(),

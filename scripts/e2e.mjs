@@ -77,7 +77,7 @@ try {
   const visit = async (o) => {
     const c = await browser.newContext(o);
     if (!process.argv.includes('--beau'))
-      await c.addInitScript(() => localStorage.setItem('mandat.opts', '{"shadows":false,"fine":false}'));
+      await c.addInitScript(() => localStorage.setItem('mandat.opts', '{"shadows":false,"look":0}'));
     const p = await c.newPage();
     p.on('pageerror', (e) => errors.push(e.message));
     p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -500,7 +500,7 @@ try {
     p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     await p.addInitScript(
       (o) => localStorage.setItem('mandat.opts', o),
-      process.argv.includes('--beau') ? '{"dayNight":false}' : '{"shadows":false,"fine":false,"dayNight":false}',
+      process.argv.includes('--beau') ? '{"dayNight":false}' : '{"shadows":false,"look":0,"dayNight":false}',
     );
     await p.goto(`http://localhost:${port}`);
     ok(await p.locator('.game .on:has-text("Campagne")').count(), 'l’accueil propose la campagne');

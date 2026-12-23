@@ -738,7 +738,19 @@ export class Scenery {
     this.beam.target.position.set(car.x + s * 1.6, car.y - 0.03, car.z + c * 1.6);
   }
   /** `x, z`: the eye. `foot`: what presses the grass down, and how wide. */
-  update(x: number, z: number, foot: { x: number; z: number }, wide: number) {
+  /** `zoom`: height of the image in cells when the eye is above the map. */
+  update(x: number, z: number, foot: { x: number; z: number }, wide: number, zoom = 0) {
+    // From high up, blades are thinner than a pixel, and distant crowns are enough.
+    this.grass.visible = RICH[this.level].tufts > 0 && zoom < 13;
+    this.vault.visible = !zoom;
+    if (zoom > 16) {
+      if (uni.grove.value.z) {
+        this.fell();
+        uni.grove.value.set(0, 0, 0);
+        this.at = [-99, -99];
+      }
+      z = x = -999;
+    }
     this.u.uMe.value.x = x;
     this.u.uMe.value.y = z;
     this.u.uFoot.value.set(foot.x, foot.z, wide, 0);
@@ -752,7 +764,7 @@ export class Scenery {
       this.scene.environmentIntensity = 1;
       old?.dispose();
     }
-    if (Math.hypot(x - this.at[0], z - this.at[1]) > 2) this.plant(x, z);
+    if (x > -99 && Math.hypot(x - this.at[0], z - this.at[1]) > 2) this.plant(x, z);
   }
   /** Trees planted with the buildings: gardens, avenues, parks. */
   private town(x: number, z: number, R: number, add: (m: T.Matrix4, c: T.Color, low: boolean) => unknown) {

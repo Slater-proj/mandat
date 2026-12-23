@@ -907,15 +907,31 @@ function Journal({ view }: { view: View }) {
 }
 const Reglages = () => (
   <Sheet title="Réglages" onClose={close}>
-    <Switch
-      label="Finition d’image"
-      desc="Ombres de contact, nuages, lueurs. Se coupe seule si l’appareil peine"
-      on={S.opts.fine}
-      set={(v) => {
-        S.opts.fine = v;
-        saveOpts();
-      }}
-    />
+    <label class="row">
+      <span>Graphismes</span>
+      <select
+        value={S.opts.look}
+        onChange={(e) => {
+          S.opts.look = +e.currentTarget.value;
+          saveOpts();
+        }}
+      >
+        <option value={-1}>Selon la carte graphique</option>
+        <option value={0}>Faible</option>
+        <option value={1}>Moyen</option>
+        <option value={2}>Ultra</option>
+      </select>
+    </label>
+    <p class="muted">
+      {
+        [
+          'Réglage automatique : l’image s’allège seule si l’appareil peine.',
+          'Le plus léger, pour les appareils sans carte graphique.',
+          'Ombres de contact, lueurs et arbres détaillés.',
+          'Matières photographiées, vrais feuillages, herbe et reflets du ciel. Demande une bonne carte graphique.',
+        ][S.opts.look + 1]
+      }
+    </p>
     <label class="row">
       <span>Décor de la prise en main</span>
       <select

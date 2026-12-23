@@ -36,7 +36,7 @@ import {
   YOUNG,
 } from '@mandat/shared';
 import * as T from 'three';
-import type { Level } from '../drive/power.ts';
+import { type Level, measure } from '../drive/power.ts';
 import type { Soil } from '../drive/soil.ts';
 import {
   closeInfo,
@@ -202,6 +202,8 @@ function rainbow() {
   g.visible = false;
   return g;
 }
+/** Nobody presses the grass down when the map is seen from above. */
+const NOWHERE = { x: -99, z: -99 };
 /** Closest the eye can get: half the height of the image, in cells. */
 const CLOSE = 1.2;
 /** Widest view: the whole region, whatever its size. */
@@ -635,7 +637,10 @@ export class View {
   hold = false;
   /** Images since the last look at the pace. */
   private since = 0;
-  private tired = false;
+  /** Picture in use: 0 low, 1 medium, 2 ultra. -1 before the first image. */
+  private look3 = -1;
+  /** Steps given up because the machine could not follow. Only when the player left the choice to us. */
+  private worn = 0;
   /** Shadows given up for the same reason. */
   private flat = false;
   /** Simple trees and bare meadows: what is left to give when the processor does all the drawing. */
@@ -1035,6 +1040,11 @@ export class View {
     return (c[i] * (1 - u) + c[i + 1] * u) * (1 - v) + (c[i + M1] * (1 - u) + c[i + M1 + 1] * u) * v;
   }
   yRoad(x: number, z: number) {
+    // Beyond the edge, the land is a mirror of the region.
+    if (x < 0 || z < 0 || x > MAP || z > MAP) {
+      const fold = (v: number) => Math.min(MAP - 0.01, v < 0 ? -v : v > MAP ? 2 * MAP - v : v);
+      return Math.max(this.yAt(fold(x), fold(z)), SEA) + 0.03;
+    }
     const i = idx(Math.min(MAP - 1, Math.max(0, x | 0)), Math.min(MAP - 1, Math.max(0, z | 0)));
     return (S.road[i] || S.rail[i] || covered[i] ? this.yAt(x, z, this.deck) : Math.max(this.yAt(x, z), SEA)) + 0.03;
   }
@@ -1520,7 +1530,7 @@ export class View {
   hands(on: boolean) {
     this.over.visible = !on;
     this.noon = this.yaw;
-    if (!on) this.dress(0);
+    if (!on) this.plain();
     if (!on && this.cleared.size) {
       this.cleared.clear();
       this.sig[1] = -1;
@@ -1538,16 +1548,36 @@ export class View {
   /** Direction of the sun while the player is on the ground: a real sky does not turn with the head. */
   private noon = 0;
   scenery: Scenery | null = null;
+  /** Dress of the map itself: photographed in ultra, painted otherwise. */
+  private plain() {
+    this.dress(this.look3 > 1 ? (mobile ? 1 : 2) : 0, true);
+  }
+  /** Follows the choice of the player, or what the graphics card can do. */
+  private paintwork() {
+    const pick = S.opts.look,
+      best = pick >= 0 ? pick : [0, 1, 1, 2][measure(mobile).level] - this.worn,
+      n = Math.max(0, best);
+    if (n === this.look3) return;
+    this.look3 = n;
+    this.lean = n === 0;
+    this.flat = false;
+    this.r.setPixelRatio(Math.min(devicePixelRatio, n ? (mobile ? 1.75 : 2) : 1));
+    this.resize();
+    if (!this.pilot.on) this.plain();
+    this.clothe();
+  }
   /** Grass, leaves and reflections around the player, as far as the graphics card allows. */
-  dress(level: Level) {
+  dress(level: Level, map = false) {
     this.finish.sharp = level > 1;
-    this.cast.open([0, mobile ? 6 : 9, 18, 30][level]);
+    uni.vivid.value = level && map ? 1 : 0;
+    if (!map) this.cast.open([0, mobile ? 6 : 9, 18, 30][level]);
     swap(this.scene, level > 0);
-    this.r.toneMapping = level ? T.ACESFilmicToneMapping : T.NeutralToneMapping;
-    this.r.toneMappingExposure = level ? 0.95 : 1.22;
+    // A film for the eye on the ground; on the map, colours keep their name.
+    this.r.toneMapping = level && !map ? T.ACESFilmicToneMapping : T.NeutralToneMapping;
+    this.r.toneMappingExposure = level ? (map ? 1.12 : 0.95) : 1.22;
     // The margins are shares of the depth seen by the sun. On the map a leg would be lost in them.
-    this.sun.shadow.normalBias = level ? 0.004 : 0.02;
-    this.sun.shadow.bias = level ? -0.00007 : -0.0005;
+    this.sun.shadow.normalBias = level && !map ? 0.004 : 0.02;
+    this.sun.shadow.bias = level && !map ? -0.00007 : -0.0005;
     if (level) void open(level > 2 && !mobile ? 1024 : 512);
     else sky.on.value = 0;
     if (!!level !== !!this.fine) {
@@ -1578,7 +1608,7 @@ export class View {
       [this.herbs, false],
     ] as const)
       for (const m of l) {
-        if (this.scenery?.clothe(m, tree)) continue;
+        if ((this.pilot.on || this.lod < 2) && this.scenery?.clothe(m, tree)) continue;
         m.geometry = tree ? this.wood[this.lod][m.userData.kind] : this.sprigs.get(m.userData.herb)!;
         m.material = this.leaf;
         m.customDepthMaterial = undefined;
@@ -1619,8 +1649,8 @@ export class View {
     const s = this.woods() + this.print(S.road, S.at, S.rail) + this.sig[0] + this.season * 7 + this.wasSnow * 3;
     if (s === this.sig[1]) return;
     this.sig[1] = s;
-    // Sixteen sectors, each culled when it leaves the image.
-    const G = 4,
+    // Sixty-four sectors, each culled when it leaves the image.
+    const G = 8,
       W = MAP / G,
       // Small plants are only drawn close up: finer sectors, so that few of them are out of sight.
       P = 8,
@@ -3030,6 +3060,8 @@ export class View {
     this.cam.lookAt(this.target.x, this.lift, this.target.z);
     this.cam.updateProjectionMatrix();
     this.cam.updateMatrixWorld();
+    this.paintwork();
+    if (!hand && this.scenery) this.scenery.update(this.target.x, this.target.z, NOWHERE, 0, this.zoom);
     if (hand) this.pilot.update(Math.min(0.1, Math.max(0, sec - this.drove)), sec);
     this.cast.flush(sec);
     this.drove = sec;
@@ -3074,7 +3106,7 @@ export class View {
       .lerp(new T.Color('#141d3d'), nt * 0.92);
     this.scene.background = this.bg.copy(this.c);
     uni.air.value.copy(this.c);
-    if (hand) {
+    if (hand || this.scenery) {
       // Real light: the sky does the filling, the sun does the rest.
       if (this.frames % 30 === 0) swap(this.scene, true);
       const grey = W !== 'clear' && W !== 'heatwave';
@@ -3082,11 +3114,14 @@ export class View {
       sky.clear.value += ((grey ? 0 : 1) - sky.clear.value) * 0.05;
       sky.turn.value = az;
       sky.dim.value = (1 - nt * 0.8) * (0.6 + dim * 0.4);
-      this.scenery?.shine(this.posts, this.pilot.beam(), nt);
+      this.scenery?.shine(this.posts, hand ? this.pilot.beam() : null, nt);
       if (sky.on.value) {
         (this.lamps.material as T.MeshBasicMaterial).opacity = nt * 0.12;
-        this.hemi.intensity = nt * 0.25;
-        this.sun.intensity = (grey ? 1.1 : 5.2) * (1 - nt) + nt * 0.35;
+        this.hemi.intensity = hand ? nt * 0.25 : 0.35 + nt * 0.6;
+        this.sun.intensity = (grey ? 1.1 : hand ? 5.2 : 4.6) * (1 - nt) + nt * (hand ? 0.35 : 0.9);
+        // A warmer sun over the map: the blue of the sky already fills every shadow.
+        if (!hand) this.sun.color.multiply(this.c.setRGB(1.05, 0.96, 0.82));
+        this.scene.environmentIntensity = hand ? 1 : 0.8;
         uni.sunC.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.3);
       }
     }
@@ -3152,7 +3187,7 @@ export class View {
       this.lod = lod;
       this.clothe();
     }
-    if (S.opts.fine && !this.tired && !this.wasUnder)
+    if (this.look3 > 0 && !this.wasUnder)
       this.finish.render(this.scene, this.lens, W === 'clear' || W === 'heatwave' ? 0.13 * day : 0.2 * day);
     else this.r.render(this.scene, this.lens);
     this.ways.far(this.zoom);
@@ -3182,7 +3217,7 @@ export class View {
         this.r.setPixelRatio(v);
         this.resize();
       };
-    if (S.opts.fine && !this.tired) this.tired = true;
+    if (S.opts.look < 0 && this.look3 > 0) this.worn = this.worn + 1;
     else if (k > 1) sharp(Math.max(1, k - 0.5));
     else if (S.opts.shadows && !this.flat) this.flat = true;
     // Without a graphics card, a softer picture that moves is worth more than a sharp one that does not.

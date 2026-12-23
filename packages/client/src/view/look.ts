@@ -65,6 +65,8 @@ export const uni = {
   flood: { value: 0 },
   /** Part of the map replaced by a building site: x, z, x, z. */
   hole: { value: new T.Vector4(-9, -9, -9, -9) },
+  /** 1 when photographed materials are seen from the map: paint keeps its colour. */
+  vivid: { value: 0 },
   /** Around the player, trees are drawn with all their leaves (see scenery.ts): x, z, radius. */
   grove: { value: new T.Vector3() },
   sun: { value: new T.Vector3(0, 1, 0) },
@@ -341,7 +343,7 @@ export class Finish {
     { tMap: { value: null }, uDir: { value: new T.Vector2() } },
   );
   private out = this.mk(
-    `varying vec2 vU; uniform sampler2D tMap, tAO, tGlow, tDepth; uniform vec2 uPx; uniform vec3 uAir; uniform float uRange, uNight, uTime, uCloud, uFar; uniform mat4 uInv; uniform vec3 uFrom, uSun, uSunC; uniform float uSky, uClear;${DEPTH}${NOISE}${DOME}
+    `varying vec2 vU; uniform sampler2D tMap, tAO, tGlow, tDepth; uniform vec2 uPx; uniform vec3 uAir; uniform float uRange, uNight, uTime, uCloud, uFar; uniform mat4 uInv; uniform vec3 uFrom, uSun, uSunC; uniform float uSky, uClear, uVivid;${DEPTH}${NOISE}${DOME}
     void main() {
       vec3 c = texture2D(tMap, vU).rgb; float z = texture2D(tDepth, vU).r, a = 0.0, s = 0.0;
       for (int y = -2; y <= 1; y++) for (int x = -2; x <= 1; x++) { vec2 u = vU + (vec2(x, y) + 0.5) * uPx; float w = 1.0 / (0.05 + abs(Z(texture2D(tDepth, u).r) - Z(z))); a += texture2D(tAO, u).r * w; s += w; }
@@ -369,7 +371,7 @@ export class Finish {
       // Moonlight has no colour: only lamps and windows keep theirs.
       float m = dot(c, vec3(0.2126, 0.7152, 0.0722)), warm = smoothstep(0.02, 0.22, c.r - c.b); c = mix(c, m * vec3(0.72, 0.95, 1.55) + vec3(0.002, 0.004, 0.012), uNight * (uSky > 0.5 ? 0.35 : 0.72) * (1.0 - warm) * (1.0 - smoothstep(0.35, 1.1, m)));
       c += texture2D(tGlow, vU).rgb * (0.10 + uNight * 0.75);
-      float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, uSky > 0.5 ? 0.98 : 1.06), 0.0); c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.95), smoothstep(0.02, 0.5, l));
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, uSky > 0.5 ? 0.98 : 1.06 + uVivid * 0.1), 0.0); c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.95), smoothstep(0.02, 0.5, l));
       vec2 q = vU - 0.5; c *= 1.0 - dot(q, q) * 0.28; gl_FragColor = vec4(c, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -389,7 +391,8 @@ export class Finish {
       uAir: uni.air,
       uSun: uni.sun,
       uSunC: uni.sunC,
-      uSky: sky.on,
+      uSky: { value: 0 },
+      uVivid: uni.vivid,
       uClear: sky.clear,
       ...skyUniforms,
       uFar: { value: 0 },
@@ -438,6 +441,8 @@ export class Finish {
     A.uSpan.value.set(flat ? cam.right - cam.left : tall * cam.aspect, tall);
     A.uNear.value = O.uNear.value = flat ? 0 : cam.near;
     O.uFrom.value.copy(cam.position);
+    // From above there is no sky to see: only the air between the eye and the land.
+    O.uSky.value = flat ? 0 : sky.on.value;
     A.uRange.value = O.uRange.value = cam.far - cam.near;
     O.uPx.value.set(1 / W, 1 / H);
     O.uCloud.value = cloud;
@@ -542,17 +547,29 @@ export function rock() {
 }
 /** Trees seen from the sky: one low-poly crown, no trunk. Same order as the detailed shapes. */
 export function specks() {
-  return [
-    [0.13, 1.9, 0.26],
+  const fir = conifer(true);
+  const crowns = [
     [0.19, 1, 0.33],
     [0.12, 1.7, 0.36],
-    [0.17, 0.7, 0.46],
+    [0.17, 0.62, 0.46],
     [0.12, 0.7, 0.08],
     [0.07, 2, 0.2],
   ].map(([r, tall, y], i) => {
-    const g = i ? new T.OctahedronGeometry(r, 0) : new T.ConeGeometry(r, r * 3.4, 5, 1, true);
-    if (i) g.scale(1, tall, 1);
-    g.translate(0, y, 0);
-    return new Kit(29).add(g, i === 5 ? '#ffffff' : '#dcdcdc').build();
+    // A ball lit as one round crown: soft shade below, no facet, forty triangles.
+    const g = new T.SphereGeometry(r, 6, 4).toNonIndexed(),
+      p = g.attributes.position,
+      k = new Kit(29);
+    for (let v = 0; v < p.count; v++) {
+      const [a, b, c] = [p.getX(v) / r, p.getY(v) / r, p.getZ(v) / r],
+        lump = 1 + 0.12 * Math.sin(a * 5 + i * 2) * Math.cos(c * 5 + b * 3),
+        s = i === 4 ? 1 : 0.62 + 0.38 * (b * 0.5 + 0.5);
+      k.p.push(a * r * lump, y + b * r * tall * lump, c * r * lump);
+      k.n.push(a * 0.86, b * 0.86 + 0.3, c * 0.86);
+      k.c.push(s, s, s * 0.97);
+      k.g.push(0);
+      k.w.push(0, 0, 0);
+    }
+    return k.build();
   });
+  return [fir, ...crowns];
 }
