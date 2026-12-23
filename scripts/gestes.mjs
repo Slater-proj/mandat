@@ -137,6 +137,45 @@ ok((await pc.evaluate(() => window.mandat.S.layerId)) === '', 'la vue normale re
 }
 await pc.keyboard.press('Escape');
 ok(await pc.evaluate(() => !window.mandat.S.tool), 'Échap quitte l’outil');
+// A district: named in the panel, painted on the map, then ruled.
+await pc.click('.nav button:has-text("Lois")');
+await pc.click('.tabs button:has-text("Quartiers")');
+await pc.fill('[aria-label="Nom du nouveau quartier"]', 'Les Quais');
+await pc.click('.sheet button:has-text("Créer")');
+await pc.click('.quarter button:has-text("Dessiner")');
+await drag([4, 2], [8, 5]);
+ok(
+  (await cell(pc, 'quarter', 4, 2)) > 0 &&
+    (await cell(pc, 'quarter', 8, 5)) > 0 &&
+    (await cell(pc, 'quarter', 9, 5)) === 0,
+  'quartier peint sur la carte',
+);
+await pc.click('.drawing button:has-text("Retirer")');
+await drag([4, 2], [4, 5]);
+ok(
+  (await cell(pc, 'quarter', 4, 2)) === 0 && (await cell(pc, 'quarter', 5, 2)) > 0,
+  'la gomme retire des cases du quartier',
+);
+await pc.click('.drawing button:has-text("Terminé")');
+// A bus line: a click on the street for each stop. A brand new town has no depot yet, and is told so.
+await pc.click('.cats button:has-text("Voies")');
+await pc.click('.tools button:has-text("Ligne de bus")');
+// The street must not lie under the toolbar.
+await pc.evaluate(() => {
+  const { S, view } = window.mandat,
+    c = S.cities[S.me.city];
+  view.look(c.x + 9, c.y + 7);
+});
+await pc.waitForTimeout(1500);
+for (const x of [4, 6, 8]) {
+  const q = await at(pc, x, 3);
+  await pc.mouse.click(q.x, q.y);
+  await pc.waitForTimeout(400);
+}
+ok((await pc.evaluate(() => window.mandat.S.route.stops.length)) === 3, 'trois arrêts posés au clic');
+ok((await pc.textContent('.drawing')).includes('dépôt de bus'), 'le dépôt manquant est signalé');
+ok(await pc.isDisabled('.drawing .btn:has-text("Ouvrir la ligne")'), 'la ligne ne s’ouvre pas sans dépôt');
+await pc.keyboard.press('Escape');
 const h = await at(pc, 1.5, 1.5);
 await pc.mouse.click(h.x, h.y - 12);
 await pc.waitForSelector('.sheet h2');
