@@ -1522,6 +1522,8 @@ export class View {
           z = e[i * 16 + 14];
         if (Math.abs(x - p.x) + Math.abs(z - p.z) < 0.6) l.push({ x, z });
       }
+    for (const [id, r] of this.rides)
+      if (id !== me && Math.abs(r.x - p.x) + Math.abs(r.z - p.z) < 0.6) l.push({ x: r.x, z: r.z });
     // Nobody drives through a tank either.
     for (const u of S.units.values())
       if (u.up < 0.3 && Math.abs(u.X - p.x) + Math.abs(u.Z - p.z) < 0.6) l.push({ x: u.X, z: u.Z });
@@ -2273,7 +2275,8 @@ export class View {
       pinch = 0;
     e.addEventListener('contextmenu', (v) => v.preventDefault());
     e.addEventListener('pointerdown', (v) => {
-      e.setPointerCapture(v.pointerId);
+      // A mouse that is locked, or about to be, already belongs to the picture: capturing it as well is an error.
+      if (!this.pilot.grabs || v.pointerType !== 'mouse') e.setPointerCapture(v.pointerId);
       if (this.pilot.on) {
         head = { x: v.clientX, y: v.clientY };
         return;
@@ -2507,7 +2510,7 @@ export class View {
     let r = this.rides.get(id);
     if (d > (r ? 4 : 3.4) || (!r && this.rides.size >= most)) return false;
     if (!r) {
-      r = { s: new Saloon(id), x, z, v: 0, seen: 0 };
+      r = { s: new Saloon(Math.abs(id)), x, z, v: 0, seen: 0 };
       this.rides.set(id, r);
       this.scene.add(r.s.group);
     }
@@ -2517,7 +2520,8 @@ export class View {
     r.x = x;
     r.z = z;
     r.seen = this.frames;
-    if (d < 1.8 && this.pilot.bodies) {
+    // A negative number: parked, nobody inside.
+    if (d < 1.8 && this.pilot.bodies && id > 0) {
       const at = r.s.driver();
       this.cast.put(
         { key: `d${id}`, kind: passer(id), self: { ...at.hands, seen: true }, eye: at.eye },
@@ -2548,9 +2552,32 @@ export class View {
       this.cast.put({ key, kind, act }, x, y, z, a, 1, o, Math.hypot(x - c.x, z - c.z))
     );
   }
+  /** The car of whoever has arrived waits along the kerb, in front of the door. `kerb`: places taken by building. */
+  private leave(n: number[], id: number, b: BuildingDTO, kerb: Map<number, number>) {
+    const used = kerb.get(b.id) ?? 0;
+    if (used >= b.n * 2) return;
+    kerb.set(b.id, used + 1);
+    const rot = this.facing(b),
+      c = Math.cos(rot),
+      s = Math.sin(rot),
+      along = ((used + 0.5) / (b.n * 2) - 0.5) * b.n + (hash(id) - 0.5) * 0.08,
+      out = b.n / 2 + 0.235,
+      x = b.x + b.n / 2 + along * c + out * s,
+      z = b.y + b.n / 2 - along * s + out * c,
+      X = Math.floor(x),
+      Z = Math.floor(z),
+      street = (a: number, d: number) => inMap(a, d) && S.road[idx(a, d)] > 0;
+    if (!inMap(X, Z) || S.road[idx(X, Z)] !== 1) return;
+    // Only where the street runs straight past the house: never on a crossing.
+    const side = Math.abs(c) > 0.5 ? [1, 0] : [0, 1];
+    if (!street(X + side[0], Z + side[1]) || !street(X - side[0], Z - side[1])) return;
+    if (street(X + side[1], Z + side[0]) || street(X - side[1], Z - side[0])) return;
+    this.actor(n, 1, -id, x, z, rot + Math.PI / 2, 0, 0);
+  }
   /** Those who have arrived: in the park, on a terrace, at the protest, in the school yard. */
   private crowd(n: number[], sec: number, wide: boolean) {
     const signs: [number, number, number, number][] = [],
+      kerb = new Map<number, number>(),
       l = S.crowd,
       big = Math.max(1, Math.min(1.7, this.zoom / 13)),
       R = this.zoom * 1.5;
@@ -2570,6 +2597,7 @@ export class View {
         Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R
       )
         continue;
+      if (this.pilot.on && !young && hash(id * 7.7) < 0.45) this.leave(n, id, b, kerb);
       const k = b.n,
         rot = this.facing(b),
         c = Math.cos(rot),
@@ -2613,7 +2641,7 @@ export class View {
       if (this.pilot.on) {
         // They stay where they are, facing their neighbours, instead of gliding about.
         const [ax, az] = [X - wob * (act === 8 ? 0.16 : 0.1) * c, Z + wob * (act === 8 ? 0.16 : 0.1) * s],
-          runs = young && b.type === 'park',
+          runs = (young || id % 5 === 0) && b.type === 'park',
           t = sec * 0.55 + id,
           [px, pz] = runs ? [ax + Math.sin(t) * 0.35, az + Math.cos(t * 1.3) * 0.3] : [ax, az],
           face = runs ? Math.atan2(Math.cos(t), -Math.sin(t * 1.3) * 1.1) : act === 1 ? rot + Math.PI : r1 * 6.28;

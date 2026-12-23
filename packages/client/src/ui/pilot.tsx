@@ -66,6 +66,14 @@ function guide(d: NonNullable<View['pilot']['dash']>): Keys {
     return [...l, ...eye];
   }
   const car = d.kind === 'car';
+  if (!car && d.eye === 'seat')
+    return [
+      ['Souris', 'regarder (cliquez d’abord)'],
+      ['ZQSD', 'marcher'],
+      ['Espace', 'courir'],
+      ['F', 'remonter en voiture'],
+      ...eye,
+    ];
   return [
     ['Z S', car ? 'accélérer, freiner' : 'marcher'],
     ['Q D', 'tourner'],

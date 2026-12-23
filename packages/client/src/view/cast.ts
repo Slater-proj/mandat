@@ -172,7 +172,7 @@ const B = {} as Record<string, number>,
 let moves: Moves | null = null,
   under: number[][] = [];
 /** Movements that take the place of the walk: name in the game, clips to draw from. */
-const ACTS: Record<string, string[]> = {
+export const ACTS: Record<string, string[]> = {
   idle: ['idle', 'idle2', 'look', 'wait'],
   phone: ['phone', 'text'],
   talk: ['talk', 'talk2', 'listen', 'laugh'],

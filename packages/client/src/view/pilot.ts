@@ -98,6 +98,8 @@ export class Pilot {
   private held = new Map<Pad, number>();
   eye: Eye = 'chase';
   private orbit = { a: 0, h: 0 };
+  /** Where a resident on foot looks, seen from the inside. */
+  private gaze = { a: 0, h: 0 };
   private seat = new T.Vector3();
   private look = new T.Vector3();
   private fresh = true;
@@ -149,11 +151,11 @@ export class Pilot {
       if (k) this.held.delete(k);
     });
     addEventListener('blur', () => this.held.clear());
-    // At war, the mouse is the head and the trigger.
+    // At war and on foot, the mouse is the head; at war, it is the trigger too.
     const el = v.canvas,
       button = (n: number): Pad | null => (n === 0 ? 'fire' : n === 2 ? 'aim' : null);
     el.addEventListener('pointerdown', (e) => {
-      if (!this.war || e.pointerType !== 'mouse') return;
+      if (!this.grabs || e.pointerType !== 'mouse') return;
       if (document.pointerLockElement !== el) {
         // Refused while the browser is still leaving the previous lock: the next click will do.
         Promise.resolve(el.requestPointerLock()).catch(() => {});
@@ -169,8 +171,31 @@ export class Pilot {
       if (k) this.held.delete(k);
     });
     addEventListener('mousemove', (e) => {
-      if (this.war && document.pointerLockElement === el) this.war.turn(e.movementX, e.movementY);
+      if (document.pointerLockElement !== el) return;
+      // Browsers sometimes report a leap of half a screen when they take the mouse: no hand does that in one event.
+      if (Math.abs(e.movementX) > 260 || Math.abs(e.movementY) > 260) return;
+      if (this.war) this.war.turn(e.movementX, e.movementY);
+      else if (this.strolls) this.glance(e.movementX, e.movementY);
     });
+  }
+  /** On foot, through the eyes of the resident. */
+  get strolls() {
+    return this.eye === 'seat' && this.dash?.kind === 'foot' && !!this.walker;
+  }
+  /** The mouse turns the head: a click takes it. */
+  get grabs() {
+    return !!this.war || this.strolls;
+  }
+  private glance(dx: number, dy: number) {
+    this.gaze.a -= dx * 0.003;
+    this.gaze.h = Math.max(-1.25, Math.min(1.25, this.gaze.h - dy * 0.003));
+  }
+  /** Eyes level, straight ahead; and the mouse is given back when nothing needs it. */
+  private settle() {
+    this.orbit = { a: 0, h: 0 };
+    this.gaze = { a: this.walker?.a ?? 0, h: 0 };
+    this.fresh = true;
+    if (!this.war && !this.strolls && document.pointerLockElement) document.exitPointerLock();
   }
   get on() {
     return !!this.dash;
@@ -182,8 +207,7 @@ export class Pilot {
   }
   swap() {
     this.eye = this.eye === 'chase' ? 'seat' : 'chase';
-    this.orbit = { a: 0, h: 0 };
-    this.fresh = true;
+    this.settle();
     notify();
   }
   arm() {
@@ -197,6 +221,10 @@ export class Pilot {
   turn(dx: number, dy: number) {
     if (this.war) {
       if (document.pointerLockElement !== this.v.canvas) this.war.turn(dx * 1.6, dy * 1.6);
+      return;
+    }
+    if (this.strolls) {
+      if (document.pointerLockElement !== this.v.canvas) this.glance(dx * 1.6, dy * 1.6);
       return;
     }
     this.orbit.a -= dx * 0.005;
@@ -463,6 +491,9 @@ export class Pilot {
     else this.walker = new Walker(X + 0.5 - Math.cos(h) * 0.38, Z + 0.5 + Math.sin(h) * 0.38, h);
     if (this.adult) this.motor = new Motor(52);
     this.begin({ kind: this.adult ? 'car' : 'foot', name: a.name });
+    // Living somebody's life starts behind their eyes.
+    this.eye = 'seat';
+    this.settle();
     if (this.car && this.level) {
       this.saloon = new Saloon(a.id);
       this.v.scene.add(this.saloon.group);
@@ -531,7 +562,7 @@ export class Pilot {
       this.walker = null;
       this.dash.kind = 'car';
     }
-    this.fresh = true;
+    this.settle();
     notify();
   }
   /** Change of each cell, in steps of the map, as the server will read it. */
@@ -666,7 +697,10 @@ export class Pilot {
       if (this.digger && this.soil) this.build(go, turn, tip);
       else if (d.kind === 'car' && this.car)
         this.car.step({ go, turn, brake: tip }, this.streets(), 1 / 60, this.v.near(this.car, this.who));
-      else if (this.walker) this.walker.step({ go, turn, brake: tip }, this.streets(), 1 / 60, this.head());
+      else if (this.walker) {
+        const inside = this.strolls;
+        this.walker.step({ go, turn, brake: tip }, this.streets(), 1 / 60, inside ? this.gaze.a : this.head(), inside);
+      }
     }
     if (this.war) {
       const w = this.war,
@@ -905,6 +939,24 @@ export class Pilot {
       this.look.set(this.seat.x + sin, this.seat.y - 0.1 - this.orbit.h * 0.6, this.seat.z + cos);
       cam.near = 0.006;
       cam.fov = cam.aspect < 1 ? 84 : 70;
+    }
+    if (seat && foot) {
+      const w = this.walker!,
+        up = this.gaze.h,
+        flat = Math.cos(up),
+        gait = Math.min(1, w.v * 2.4),
+        side = Math.sin(w.p) * 0.0011 * gait,
+        s = Math.sin(this.gaze.a),
+        k = Math.cos(this.gaze.a);
+      // Heel to toe: the head sinks at each step and sways from one foot to the other.
+      this.seat.set(
+        w.x - k * side,
+        y + (this.adult ? 0.168 : 0.125) - Math.abs(Math.cos(w.p)) * 0.003 * gait,
+        w.z + s * side,
+      );
+      this.look.set(this.seat.x + s * flat, this.seat.y + Math.sin(up), this.seat.z + k * flat);
+      cam.near = 0.006;
+      cam.fov = (cam.aspect < 1 ? 84 : 72) + (w.v > 0.45 ? 4 : 0);
     }
     cam.position.copy(this.seat);
     cam.up.set(0, 1, 0);

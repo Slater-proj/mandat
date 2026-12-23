@@ -143,17 +143,39 @@ await pc.click('.tabs button:has-text("Quartiers")');
 await pc.fill('[aria-label="Nom du nouveau quartier"]', 'Les Quais');
 await pc.click('.sheet button:has-text("Créer")');
 await pc.click('.quarter button:has-text("Dessiner")');
-await drag([4, 2], [8, 5]);
+// Five cells by four inside the town limits, wherever the lie of the land has put them, clear of the panels.
+const [qx, qy] = await pc.evaluate(() => {
+  const { S, view: v } = window.mandat,
+    c = S.cities[S.me.city],
+    mine = (x, y) => S.owner[(c.y + y) * 160 + c.x + x] === S.me.city + 1,
+    clear = (x, y) => {
+      const wx = c.x + x + 0.5,
+        wz = c.y + y + 0.5,
+        q = v.target.clone().set(wx, v.yAt(wx, wz), wz).project(v.cam),
+        e = document.elementFromPoint(((q.x + 1) / 2) * innerWidth, ((1 - q.y) / 2) * innerHeight);
+      return e?.id === 'view';
+    },
+    fits = (x, y) => {
+      for (let b = 0; b < 4; b++) for (let a = 0; a < 5; a++) if (!mine(x + a, y + b)) return false;
+      return clear(x, y) && clear(x + 4, y + 3) && clear(x, y + 3);
+    };
+  let best = null;
+  for (let y = -9; y < 9; y++)
+    for (let x = -9; x < 9; x++)
+      if (fits(x, y) && (!best || Math.hypot(x + 2, y + 2) < Math.hypot(best[0] + 2, best[1] + 2))) best = [x, y];
+  return best ?? [4, 2];
+});
+await drag([qx, qy], [qx + 4, qy + 3]);
 ok(
-  (await cell(pc, 'quarter', 4, 2)) > 0 &&
-    (await cell(pc, 'quarter', 8, 5)) > 0 &&
-    (await cell(pc, 'quarter', 9, 5)) === 0,
+  (await cell(pc, 'quarter', qx, qy)) > 0 &&
+    (await cell(pc, 'quarter', qx + 4, qy + 3)) > 0 &&
+    (await cell(pc, 'quarter', qx + 5, qy + 3)) === 0,
   'quartier peint sur la carte',
 );
 await pc.click('.drawing button:has-text("Retirer")');
-await drag([4, 2], [4, 5]);
+await drag([qx, qy], [qx, qy + 3]);
 ok(
-  (await cell(pc, 'quarter', 4, 2)) === 0 && (await cell(pc, 'quarter', 5, 2)) > 0,
+  (await cell(pc, 'quarter', qx, qy)) === 0 && (await cell(pc, 'quarter', qx + 1, qy)) > 0,
   'la gomme retire des cases du quartier',
 );
 await pc.click('.drawing button:has-text("Terminé")');

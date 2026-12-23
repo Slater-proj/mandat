@@ -228,4 +228,19 @@ describe('conduite', () => {
     expect(w.x).toBeGreaterThan(0.2);
     expect(w.x).toBeLessThan(0.31);
   });
+  it('vu par ses yeux, le marcheur recule et fait des pas de côté sans se retourner', () => {
+    const go = (q: { go: number; turn: number }) => {
+      const w = new Walker(0, 0, 0);
+      for (let i = 0; i < 60; i++) w.step({ ...q, brake: false }, town(), DT, 0, true);
+      return w;
+    };
+    const [front, back, right] = [go({ go: 1, turn: 0 }), go({ go: -1, turn: 0 }), go({ go: 0, turn: 1 })];
+    expect(front.z).toBeGreaterThan(0.2);
+    expect(back.z).toBeLessThan(-0.1);
+    // Nobody walks backwards as fast as forwards.
+    expect(-back.z).toBeLessThan(front.z);
+    expect(right.x).toBeLessThan(-0.2);
+    expect(Math.abs(right.z)).toBeLessThan(0.01);
+    for (const w of [front, back, right]) expect(w.a).toBe(0);
+  });
 });

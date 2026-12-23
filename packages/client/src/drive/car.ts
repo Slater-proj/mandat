@@ -125,24 +125,34 @@ export class Walker {
   v = 0;
   /** Phase of the stride. */
   p = 0;
+  /** Way of the last step, relative to the body. */
+  private to = 0;
   constructor(
     public x: number,
     public z: number,
     public a: number,
   ) {}
-  /** `turn` and `go` are given relative to `yaw`, the direction the eye looks in. */
-  step(q: Wheel, t: Streets, dt: number, yaw: number) {
+  /**
+   * `turn` and `go` are given relative to `yaw`, the direction the eye looks in. `inside`: seen through the eyes of the
+   * walker, who then faces where the player looks and steps aside or backwards instead of turning round.
+   */
+  step(q: Wheel, t: Streets, dt: number, yaw: number, inside = false) {
     const m = Math.min(1, Math.hypot(q.go, q.turn)),
-      want = m * (q.brake ? 0.62 : 0.3);
+      back = inside && q.go < 0,
+      want = m * (q.brake ? 0.62 : 0.3) * (back ? 0.6 : 1);
     this.v += (want - this.v) * (1 - Math.exp(-dt * 8));
-    this.p += this.v * dt * 26;
-    if (m > 0.05) {
+    this.p += this.v * dt * (back ? -26 : 26);
+    if (inside) {
+      this.a = yaw;
+      if (m > 0.05) this.to = Math.atan2(-q.turn, q.go);
+    } else if (m > 0.05) {
       const to = yaw + Math.atan2(-q.turn, q.go),
         d = Math.atan2(Math.sin(to - this.a), Math.cos(to - this.a));
       this.a += d * (1 - Math.exp(-dt * 10));
+      this.to = 0;
     }
-    const X = this.x + Math.sin(this.a) * this.v * dt,
-      Z = this.z + Math.cos(this.a) * this.v * dt;
+    const X = this.x + Math.sin(this.a + this.to) * this.v * dt,
+      Z = this.z + Math.cos(this.a + this.to) * this.v * dt;
     if (!t.solid(X, this.z)) this.x = X;
     if (!t.solid(this.x, Z)) this.z = Z;
     this.y += (t.y(this.x, this.z) - this.y) * (this.y ? 1 - Math.exp(-dt * G * 12) : 1);

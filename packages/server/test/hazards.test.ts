@@ -94,6 +94,8 @@ describe('catastrophes', () => {
           const v = deserialize(saved);
           v.rng.state = seed * 7919;
           v.weather.kind = 'clear';
+          // The deputy may already have built one.
+          for (const b of [...v.of(c.id, 'fire')]) v.removeBuilding(b);
           const homes = [...v.buildings.values()].filter((b) => b.city === c.id && b.type !== 'hall');
           expect(v.of(c.id, 'fire')).toHaveLength(0);
           for (const b of homes.slice(0, lit)) b.fire = 1;

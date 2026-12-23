@@ -60,6 +60,7 @@ jobs:
           - { run: civic, cmd: npm run e2e -- civique }
           - { run: story, cmd: npm run e2e -- histoire }
           - { run: economy, cmd: npm run e2e -- economie }
+          - { run: hands-on, cmd: npm run e2e -- mains }
           - { run: gestures, cmd: npm run gestes }
     steps:
       - uses: actions/checkout@v4

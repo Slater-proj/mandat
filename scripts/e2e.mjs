@@ -20,7 +20,8 @@ try {
 const { chromium, devices } = pw;
 
 const what =
-  ['bureau', 'mobile', 'dieu', 'civique', 'histoire', 'economie'].find((x) => process.argv.includes(x)) ?? 'tout';
+  ['bureau', 'mobile', 'dieu', 'civique', 'histoire', 'economie', 'mains'].find((x) => process.argv.includes(x)) ??
+  'tout';
 const port = 18080 + Math.floor(Math.random() * 900),
   data = fs.mkdtempSync(path.join(os.tmpdir(), 'mandat-')),
   out = 'screenshots';
@@ -34,7 +35,7 @@ const env = {
   IDLE_DAY_SECONDS: '7200',
 };
 // Public life needs a grown city in the middle of a campaign: it is prepared beforehand.
-if (['civique', 'histoire', 'economie'].includes(what))
+if (['civique', 'histoire', 'economie', 'mains'].includes(what))
   console.log(
     execFileSync(
       'npx',
@@ -363,6 +364,89 @@ try {
     await p.waitForTimeout(300);
     await shot(p, '45-contrats');
     ok(await p.locator('.contract').count(), 'les puissances étrangères ont leur page');
+    await p.context().close();
+  }
+  if (what === 'mains') {
+    const p = await visit({ viewport: { width: 1000, height: 600 } });
+    await p.fill('input[autocomplete=username]', 'Camille');
+    await p.fill('input[type=password]', 'secret');
+    await p.click('form .btn');
+    await p.waitForSelector('.top', { timeout: 15000 });
+    // No graphics card here: the lightest scenery, chosen in advance, avoids the warning.
+    await p.evaluate(() => {
+      const { S, view } = window.mandat;
+      S.report = null;
+      S.opts.deep = 1;
+      view.relieve = () => {};
+    });
+    const pilot = (f) => p.evaluate(`(${f})(window.mandat.view.pilot, window.mandat)`),
+      plain = await p.evaluate(() => window.mandat.view.r.toneMapping);
+    // Some live too far from any street to take their car: the next one will do.
+    await until(
+      () =>
+        p.evaluate(() => {
+          const { S, view } = window.mandat;
+          for (let i = 0; i < S.crowd.length; i += 3)
+            if (
+              S.crowd[i + 2] < 32 &&
+              S.buildings.get(S.crowd[i + 1])?.city === S.me.city &&
+              !view.pilot.embody({ id: S.crowd[i], name: 'Habitant', age: 30, sex: 1, at: S.crowd[i + 1] })
+            )
+              return true;
+          return false;
+        }),
+      'le maire prend la main sur un habitant',
+    );
+    await until(() => pilot('(q) => q.bodies'), 'corps et mouvements chargés', 60000);
+    await until(() => pilot("(q) => q.eye === 'seat' && q.dressed"), 'le joueur a un corps, vu de l’intérieur', 30000);
+    await shot(p, '46-au-volant');
+    const from = await pilot('(q) => [q.car.x, q.car.z]');
+    await p.keyboard.down('w');
+    await until(
+      () => pilot(`(q) => Math.hypot(q.car.x - ${from[0]}, q.car.z - ${from[1]}) > 0.05`),
+      'la voiture avance',
+      40000,
+    );
+    await p.keyboard.up('w');
+    ok(true, 'il conduit, mains sur le volant');
+    await p.keyboard.down('Space');
+    await until(() => pilot('(q) => Math.abs(q.car.v) < 0.05'), 'la voiture s’arrête', 40000);
+    await p.keyboard.up('Space');
+    await p.keyboard.press('f');
+    await until(() => pilot('(q) => q.strolls && q.dressed'), 'il marche, vu par ses propres yeux', 30000);
+    const face = await pilot('(q) => q.walker.a');
+    await p.mouse.move(500, 300);
+    await p.mouse.down();
+    await p.mouse.up();
+    await until(() => p.evaluate(() => !!document.pointerLockElement), 'le jeu prend la souris');
+    // Without a screen, a locked mouse reports positions instead of movements: the hand is played here.
+    await p.evaluate(() => {
+      for (let i = 0; i < 6; i++) dispatchEvent(new MouseEvent('mousemove', { movementX: 40, movementY: 4 }));
+    });
+    // A click with the mouse already taken must not raise an error either.
+    await p.mouse.down();
+    await p.mouse.up();
+    await until(
+      () => pilot(`(q) => Math.abs(q.walker.a - ${face}) > 0.05`),
+      'la souris tourne la tête et le corps suit',
+      20000,
+    );
+    await shot(p, '47-a-pied');
+    ok(true, 'à pied, le regard suit la souris');
+    await p.evaluate(() => document.exitPointerLock());
+    await p.click('button:has-text("Rendre la main")');
+    await until(() => pilot('(q) => !q.on'), 'retour à la carte');
+    ok(
+      await p.evaluate((was) => {
+        const { view } = window.mandat;
+        let left = 0;
+        view.scene.traverse((o) => {
+          if (o.material?.userData?.flat) left++;
+        });
+        return !left && view.r.toneMapping === was;
+      }, plain),
+      'la carte retrouve ses matières et sa lumière',
+    );
     await p.context().close();
   }
   if (what === 'histoire') {

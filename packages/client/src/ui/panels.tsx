@@ -2,6 +2,7 @@ import {
   ACTS,
   AXES,
   AXIS_LABEL,
+  CHILD,
   type CityDTO,
   CLASH,
   DAYS_PER_YEAR,
@@ -1180,7 +1181,7 @@ export function Info({ view }: { view: View }) {
           {a.addict > 20 && <span>dépendant</span>}
         </p>
         <p class="now">
-          <b>{ACTS[a.act] ?? a.act}</b>, {a.place.toLowerCase()}
+          <b>{a.age < CHILD && a.act === 'leisure' ? 'Joue' : (ACTS[a.act] ?? a.act)}</b>, {a.place.toLowerCase()}
         </p>
         <div class="row">
           <button type="button" class="btn" aria-pressed={S.follow === a.id} onClick={go}>
