@@ -4,6 +4,7 @@ import { scrypt as _s, randomBytes, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { Command } from '@mandat/shared';
 import {
+  CHILD,
   ClientMsg,
   OPTIONS,
   type OptionKey,
@@ -12,6 +13,7 @@ import {
   type ReportDTO,
   type ServerMsg,
   TICKS_PER_DAY,
+  YOUNG,
 } from '@mandat/shared';
 import type { WebSocket } from 'ws';
 import { Advisor } from './advisor.ts';
@@ -38,6 +40,7 @@ import { marketDTO } from './sim/economy.ts';
 import { createWorld, step } from './sim/engine.ts';
 import { exile } from './sim/exile.ts';
 import { godApply, miracle } from './sim/god.ts';
+import { release } from './sim/hands.ts';
 import { houseCmd, newHouse } from './sim/house.ts';
 import { begin, questAct } from './sim/quest.ts';
 import { roleAct } from './sim/roles.ts';
@@ -283,7 +286,8 @@ export class Game {
       const t = w.trips.get(a.id);
       if (t && t.s + t.d > w.tick) continue;
       if (w.buildings.get(a.at)?.type === 'res') continue;
-      l.push(a.id, a.at, k);
+      // Children are drawn smaller, and play.
+      l.push(a.id, a.at, w.age(a) < CHILD ? k + YOUNG : k);
       if (l.length >= 2700) break;
     }
     this.all({ t: 'crowd', l });
@@ -540,6 +544,7 @@ export class Game {
         let res: Result;
         if (this.busy) res = { ok: false, msg: 'Le monde avance, un instant…', cost: 0 };
         else if (p.mode === 'watch') res = { ok: false, msg: 'Vous observez : choisissez un rôle pour agir', cost: 0 };
+        else if (m.cmd.k === 'leave') res = release(w, p, m.cmd);
         else if (p.mode === 'god') res = godApply(w, w.cities[p.home], m.cmd, p);
         else if (m.cmd.k === 'role') res = roleAct(w, p, m.cmd.id);
         else if (m.cmd.k === 'quest' || m.cmd.k === 'scene') res = questAct(w, p, m.cmd);

@@ -378,6 +378,8 @@ export class Traffic {
     );
   }
 
+  /** Car of the player, if any. */
+  hurdle: { x: number; z: number } | null = null;
   // --- Roads ----------------------------------------------------------------------------------------
   private road(
     t: number,
@@ -455,6 +457,13 @@ export class Traffic {
             const gap = along(lead) - along(v) - (lead.len + v.len) / 2 - 0.05;
             if (gap < 2 && gap > -0.6) go = Math.min(go, Math.max(0, gap * 3 + lead.s.v * 0.6));
           }
+        }
+        // Somebody drives by hand: no timetable is worth a crash.
+        const o = this.hurdle;
+        if (o) {
+          const f = (o.x - v.x) * v.dx + (o.z - v.z) * v.dz,
+            side = Math.abs((o.x - v.x) * v.dz - (o.z - v.z) * v.dx + 0.14);
+          if (f > -0.05 && f < 1.1 && side < 0.13) go = Math.min(go, Math.max(0, f - v.len / 2 - 0.22) * 3);
         }
         const stop = this.halt(v, way, sec);
         if (stop < 9) go = Math.min(go, Math.max(0, stop * 4));

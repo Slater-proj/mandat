@@ -149,4 +149,12 @@ describe('migration des sauvegardes', () => {
     const again = deserialize(serialize(w));
     expect(serialize(again)).toBe(serialize(w));
   });
+  it('une partie 1.0 retrouve ses soldats, calmes', () => {
+    const w = load(11);
+    expect(w.units.size).toBeGreaterThan(4);
+    for (const u of w.units.values()) expect(u.sup).toBe(0);
+    run(w, 2);
+    const again = deserialize(serialize(w));
+    expect(serialize(again)).toBe(serialize(w));
+  });
 });

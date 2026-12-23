@@ -65,3 +65,18 @@ export function legs(x0: number, y0: number, x1: number, y1: number): [number, n
   }
   return l;
 }
+
+// --- Hands on the machines ---
+/** Side, in cells, of the site shaped at the wheel of a digger. */
+export const HAND_SITE = 12;
+/** Average rise of a cell, in steps of height, from which the map takes one step. */
+const TAKES = 0.22;
+/**
+ * Turns the fine relief of a site into whole steps of the map. A ditch narrower than a cell still counts, but never
+ * twice: from one step on, plain rounding.
+ */
+export const toSteps = (rise: number) => {
+  const a = Math.abs(rise),
+    n = a < TAKES ? 0 : Math.max(1, Math.round(a));
+  return rise < 0 ? 0 - n : n;
+};

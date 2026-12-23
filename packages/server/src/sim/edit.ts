@@ -150,7 +150,7 @@ function earthwork(c: City, up: number, down: number) {
   return { cost: down * EARTH.dig + reuse * EARTH.reuse + (up - reuse) * EARTH.fill, soil: c.soil + down - reuse };
 }
 /** Applies new heights, pays for them, and drowns what ends up under water. */
-function reshape(w: World, c: City, next: Map<number, number>): Result {
+export function reshape(w: World, c: City, next: Map<number, number>, share = 1): Result {
   let up = 0,
     down = 0;
   for (const [i, h] of next) {
@@ -158,7 +158,9 @@ function reshape(w: World, c: City, next: Map<number, number>): Result {
     else down += w.height[i] - h;
   }
   if (!up && !down) return no('Rien à changer ici');
-  const { cost, soil } = earthwork(c, up, down);
+  const bill = earthwork(c, up, down),
+    cost = Math.round(bill.cost * share),
+    { soil } = bill;
   if (broke(c, cost)) return missing(c, cost);
   c.money -= cost;
   c.soil = Math.min(4000, soil);
@@ -314,7 +316,17 @@ function dress(w: World, l: number[]) {
 
 // --- History --------------------------------------------------------------------------------
 /** Commands a player can take back. */
-export const EDITS = new Set<Command['k']>(['road', 'rail', 'net', 'zone', 'bulldoze', 'brush', 'tree', 'wall']);
+export const EDITS = new Set<Command['k']>([
+  'road',
+  'rail',
+  'net',
+  'zone',
+  'bulldoze',
+  'brush',
+  'earth',
+  'tree',
+  'wall',
+]);
 const UNDOABLE = ['height', 'tree', 'flora', 'road', 'rail', 'net', 'zone', 'wall'] as const;
 interface Edit {
   city: number;

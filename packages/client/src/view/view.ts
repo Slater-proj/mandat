@@ -31,6 +31,7 @@ import {
   WATER,
 } from '@mandat/shared';
 import * as T from 'three';
+import type { Soil } from '../drive/soil.ts';
 import {
   closeInfo,
   cmd,
@@ -71,8 +72,10 @@ import {
 } from './look.ts';
 import { Mist } from './mist.ts';
 import { bike, blades, bus, car, Kit, model, moto, variants, walker } from './models.ts';
+import { Pilot } from './pilot.ts';
 import { anchor, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
 import { cellsOf, kerb, type Sketch, sketch } from './routing.ts';
+import { type Felled, Site } from './site.ts';
 import { Streams } from './streams.ts';
 import { facing, Traffic } from './traffic.ts';
 import { vacant } from './vacant.ts';
@@ -735,6 +738,7 @@ export class View {
     this.streams = new Streams(this.scene);
     this.mist = new Mist(this.scene, this.bed, HS);
     this.life = new Life(this, this.bMat, A);
+    this.pilot = new Pilot(this);
     this.traffic = new Traffic(this.scene, this.bMat, (x, z) => this.yRoad(x, z), this.deck, this.r);
     for (const a of this.actors) a.castShadow = true;
     const lg = new T.PlaneGeometry(1.9, 1.9);
@@ -925,7 +929,7 @@ export class View {
       i = b * M1 + a;
     return (c[i] * (1 - u) + c[i + 1] * u) * (1 - v) + (c[i + M1] * (1 - u) + c[i + M1 + 1] * u) * v;
   }
-  private yRoad(x: number, z: number) {
+  yRoad(x: number, z: number) {
     const i = idx(Math.min(MAP - 1, Math.max(0, x | 0)), Math.min(MAP - 1, Math.max(0, z | 0)));
     return (S.road[i] || S.rail[i] ? this.yAt(x, z, this.deck) : Math.max(this.yAt(x, z), SEA)) + 0.03;
   }
@@ -1392,6 +1396,54 @@ export class View {
       s = (Math.imul(s, 31) + S.tree[i] + S.flora[i] * 5 + (S.burn[i] ? (S.burn[i] < ASH ? 90 : 60) : 0)) | 0;
     return s;
   }
+  /** Where the k-th tree of a cell stands. */
+  trunk(i: number, k: number): [number, number] {
+    return [cx(i) + 0.18 + hash(i + k * 101) * 0.64, cy(i) + 0.18 + hash(i * 3 + k * 77) * 0.64];
+  }
+  /** Cells lent to a building site, which draws their trees itself. */
+  private cleared = new Set<number>();
+  private felled: Felled[] = [];
+  readonly pilot: Pilot;
+  get paint() {
+    return this.bMat;
+  }
+  openSite(soil: Soil, x0: number, z0: number, cells: number[]) {
+    this.cleared = new Set(cells);
+    this.sig[1] = -1;
+    this.buildTrees();
+    return new Site(this.scene, soil, x0, z0, this.gTex, this.leaf, this.wood[0], this.felled);
+  }
+  /** The player takes the controls of something, or gives them back. */
+  hands(on: boolean) {
+    this.over.visible = !on;
+    if (!on && this.cleared.size) {
+      this.cleared.clear();
+      this.sig[1] = -1;
+      this.dirty.tree = true;
+    }
+  }
+  whereIs(t: TripDTO) {
+    return this.along(t, Math.min(1, Math.max(0, (now() - t.s) / t.d)));
+  }
+  jolt(k: number) {
+    this.life.shake = Math.max(this.life.shake, k);
+  }
+  /** Vehicles around the player, as drawn on the last frame. */
+  near(p: { x: number; z: number }, me: number) {
+    const l: { x: number; z: number }[] = [];
+    for (let k = 1; k < 5; k++)
+      for (let i = 0; i < this.actors[k].count; i++) {
+        if (this.actorIds[k][i] === me) continue;
+        const e = this.actors[k].instanceMatrix.array,
+          x = e[i * 16 + 12],
+          z = e[i * 16 + 14];
+        if (Math.abs(x - p.x) + Math.abs(z - p.z) < 0.6) l.push({ x, z });
+      }
+    // Nobody drives through a tank either.
+    for (const u of S.units.values())
+      if (u.up < 0.3 && Math.abs(u.X - p.x) + Math.abs(u.Z - p.z) < 0.6) l.push({ x: u.X, z: u.Z });
+    return l;
+  }
   private buildTrees() {
     const s = this.woods() + this.print(S.road, S.at, S.rail) + this.sig[0] + this.season * 7 + this.wasSnow * 3;
     if (s === this.sig[1]) return;
@@ -1407,19 +1459,20 @@ export class View {
       white = new T.Color('#ffffff'),
       snow = this.wasSnow / 9,
       BARE = 5;
+    this.felled = [];
     for (let i = 0; i < N; i++) {
       const t = S.tree[i];
       if (S.road[i] || S.rail[i] || S.at[i]) continue;
       const x = cx(i),
         y = cy(i),
         burnt = S.burn[i] > 0;
-      this.plant(i, herb, (((y / Q) | 0) * P + ((x / Q) | 0)) * HERBS.length, snow, burnt);
+      const hidden = this.cleared.has(i);
+      if (!hidden) this.plant(i, herb, (((y / Q) | 0) * P + ((x / Q) | 0)) * HERBS.length, snow, burnt);
       if (!t) continue;
       const look = WOODS[S.flora[i]] ?? WOODS[0];
       for (let k = 0; k < t; k++) {
         const h = hash(i * 7 + k * 31),
-          a = x + 0.18 + hash(i + k * 101) * 0.64,
-          b = y + 0.18 + hash(i * 3 + k * 77) * 0.64,
+          [a, b] = this.trunk(i, k),
           // A few neighbours of another species: no wood is ever pure.
           w = hash(i * 17 + k * 5) < 0.12 ? WOODS[1 + ((h * 9) | 0)] : look,
           kind = burnt || (w.fall && this.season === 0) ? (w.shape === 4 ? 4 : BARE) : w.shape,
@@ -1435,7 +1488,8 @@ export class View {
           this.c.set(l[(hash(i + k * 3) * l.length) | 0]).multiplyScalar(0.92 + hash(i * 2 + k) * 0.18);
         }
         if (snow > 0.3 && kind !== BARE) this.c.lerp(white, snow * 0.4);
-        put[(((y / W) | 0) * G + ((x / W) | 0)) * SHAPES + kind].push({ m: this.m4.clone(), c: this.c.clone() });
+        if (hidden) this.felled.push({ kind, m: this.m4.clone(), c: this.c.clone(), cell: i });
+        else put[(((y / W) | 0) * G + ((x / W) | 0)) * SHAPES + kind].push({ m: this.m4.clone(), c: this.c.clone() });
       }
     }
     for (const t of this.trees) {
@@ -2130,11 +2184,16 @@ export class View {
       pts = new Map<number, { x: number; y: number }>();
     let moved = 0,
       start = -1,
+      head: { x: number; y: number } | null = null,
       panning = false,
       pinch = 0;
     e.addEventListener('contextmenu', (v) => v.preventDefault());
     e.addEventListener('pointerdown', (v) => {
       e.setPointerCapture(v.pointerId);
+      if (this.pilot.on) {
+        head = { x: v.clientX, y: v.clientY };
+        return;
+      }
       pts.set(v.pointerId, { x: v.clientX, y: v.clientY });
       moved = 0;
       panning = !S.tool || v.button !== 0 || pts.size > 1;
@@ -2163,6 +2222,11 @@ export class View {
       }
     });
     e.addEventListener('pointermove', (v) => {
+      if (this.pilot.on) {
+        if (head) this.pilot.turn(v.clientX - head.x, v.clientY - head.y);
+        if (head) head = { x: v.clientX, y: v.clientY };
+        return;
+      }
       const p = pts.get(v.pointerId);
       if (!p) {
         if (S.tool) this.setHover(this.pick(v.clientX, v.clientY));
@@ -2187,6 +2251,7 @@ export class View {
       else this.setHover(this.pick(v.clientX, v.clientY));
     });
     const end = (v: PointerEvent) => {
+      head = null;
       if (!pts.delete(v.pointerId)) return;
       this.lay();
       if (pts.size) {
@@ -2228,6 +2293,7 @@ export class View {
       'wheel',
       (v) => {
         v.preventDefault();
+        if (this.pilot.on) return;
         if (v.shiftKey && S.tool?.k === 'brush') {
           // Browsers turn a shifted wheel sideways.
           this.resizeBrush((v.deltaY || v.deltaX) < 0 ? 1 : -1);
@@ -2239,7 +2305,7 @@ export class View {
     );
     const typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? '');
     addEventListener('keydown', (v) => {
-      if (typing()) return;
+      if (typing() || this.pilot.on) return;
       const k = v.key.toLowerCase();
       if (S.command && !S.tool && this.commandKey(v, k)) {
         v.preventDefault();
@@ -2284,10 +2350,13 @@ export class View {
     if (!wide)
       for (const tr of S.trips.values()) {
         const f = (t - tr.s) / tr.d;
-        if (tr.m || f < 0 || f >= 1) continue;
+        if (tr.m || f < 0 || f >= 1 || tr.i === this.pilot.who) continue;
         const p = this.along(tr, f);
         this.actor(n, 0, tr.i, p.x - Math.cos(p.a) * 0.4, p.z + Math.sin(p.a) * 0.4, p.a, 0, 0);
       }
+    this.traffic.hurdle = this.pilot.hurdle;
+    for (const [k, id, x, z, a, pitch, lean, walks] of this.pilot.actors())
+      this.actor(n, k, id, x, z, a, pitch, lean, walks);
     this.traffic.update(t, sec, this.zoom, (k, id, x, z, a, pitch, lean) => this.actor(n, k, id, x, z, a, pitch, lean));
     this.crowd(n, sec, wide);
     this.life.umbrellas(this.wet);
@@ -2298,14 +2367,35 @@ export class View {
     });
   }
   /** Places one walker or vehicle, in its own colours. */
-  private actor(n: number[], k: number, id: number, x: number, z: number, a: number, pitch: number, lean: number) {
+  private actor(
+    n: number[],
+    k: number,
+    id: number,
+    x: number,
+    z: number,
+    a: number,
+    pitch: number,
+    lean: number,
+    walks = true,
+  ) {
     if (n[k] >= this.actors[k].instanceMatrix.count) return;
+    const o = this.pilot.hurdle;
+    if (o && !k && id !== this.pilot.who) {
+      // Nobody lets a car run them over: they jump aside.
+      const dx = x - o.x,
+        dz = z - o.z,
+        d = Math.hypot(dx, dz);
+      if (d < 0.26) {
+        x = o.x + (dx / (d || 1)) * 0.26;
+        z = o.z + (dz / (d || 1)) * 0.26;
+      }
+    }
     const big = k === 0 ? Math.max(1, Math.min(1.7, this.zoom / 13)) : Math.max(1, Math.min(1.5, this.zoom / 26)),
       y = this.yRoad(x, z);
     this.m4.compose(
       this.v.set(x, y, z),
       this.q.setFromEuler(this.eu.set(pitch, a, lean, 'YXZ')),
-      this.s3.set(big, k === 0 ? big * 1.02 : big, big),
+      this.s3.set(big, k === 0 && walks ? big * 1.02 : big, big),
     );
     // Three walkers in four thought of their umbrella.
     if (!k && /rain|drizzle|hail/.test(S.weather.kind) && id % 4 && this.zoom < 40) this.wet.push(x, y, z, a, id);
@@ -2315,7 +2405,7 @@ export class View {
     if (k === 2) this.c.set('#fff');
     this.actors[k].setColorAt(n[k], this.c);
     this.actorIds[k][n[k]++] = id;
-    if (!id || (S.follow !== id && S.agent?.id !== id)) return;
+    if (!id || (S.follow !== id && S.agent?.id !== id) || this.pilot.on) return;
     this.mark.position.set(x, y + 0.03, z);
     this.mark.scale.setScalar(1 + Math.sin(performance.now() / 180) * 0.15 + this.zoom / 40);
     this.mark.visible = true;
@@ -2335,7 +2425,13 @@ export class View {
       const id = l[i],
         b = S.buildings.get(l[i + 1]),
         act = l[i + 2];
-      if (!b || S.trips.has(id) || Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R) continue;
+      if (
+        !b ||
+        S.trips.has(id) ||
+        id === this.pilot.who ||
+        Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R
+      )
+        continue;
       const k = b.n,
         rot = this.facing(b),
         c = Math.cos(rot),
@@ -2570,8 +2666,13 @@ export class View {
       this.yawTo = this.yaw;
     }
     // Camera
-    const k = this.keys,
+    const hand = this.pilot.on,
+      k = this.keys,
       sp = 9;
+    if (hand) {
+      k.clear();
+      this.zoom = 12;
+    }
     if (k.has('arrowleft')) this.pan(sp, 0);
     if (k.has('arrowright')) this.pan(-sp, 0);
     if (k.has('arrowup')) this.pan(0, sp);
@@ -2595,10 +2696,14 @@ export class View {
     this.cam.lookAt(this.target.x, this.lift, this.target.z);
     this.cam.updateProjectionMatrix();
     this.cam.updateMatrixWorld();
+    if (hand) this.pilot.update(Math.min(0.1, Math.max(0, sec - this.drove)), sec);
+    this.drove = sec;
     if (this.life.shake > 0.01 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      this.cam.position.x += (Math.random() - 0.5) * this.life.shake;
-      this.cam.position.y += (Math.random() - 0.5) * this.life.shake;
-      this.cam.updateMatrixWorld();
+      const e = this.lens,
+        q = hand ? Math.min(0.05, this.life.shake) : this.life.shake;
+      e.position.x += (Math.random() - 0.5) * q;
+      e.position.y += (Math.random() - 0.5) * q;
+      e.updateMatrixWorld();
     }
     // Light: beyond x4 we freeze a late afternoon to avoid strobing.
     const cyc = S.opts.dayNight && !S.lapse && (S.ms === 0 || S.ms > 140),
@@ -2615,7 +2720,7 @@ export class View {
       alt = 0.3 + Math.max(0.05, el) * 0.5;
     // The sun stays on the left of the image: one lit facade, one in shade, and ground shadows always visible.
     uni.sun.value.set(Math.sin(az) * Math.cos(alt), Math.sin(alt), Math.cos(az) * Math.cos(alt));
-    uni.eye.value.set(Math.sin(this.yaw) * 130, 100, Math.cos(this.yaw) * 130).normalize();
+    uni.eye.value.set(Math.sin(this.yaw) * 130, hand ? 45 : 100, Math.cos(this.yaw) * 130).normalize();
     this.sun.position.copy(this.target).addScaledVector(uni.sun.value, 90);
     this.sun.target.position.copy(this.target);
     this.sun.color
@@ -2636,7 +2741,7 @@ export class View {
     (this.lamps.material as T.MeshBasicMaterial).opacity = nt * 0.42;
     this.lamps.visible = nt > 0.03;
     const sc = this.sun.shadow.camera,
-      q = Math.min(100, this.zoom * Math.max(1, a) * 0.72 + 4);
+      q = hand ? 13 : Math.min(100, this.zoom * Math.max(1, a) * 0.72 + 4);
     sc.left = -q;
     sc.right = q;
     sc.top = q;
@@ -2687,8 +2792,8 @@ export class View {
     const cam = this.target.x * 7 + this.target.z * 13 + this.zoom * 31 + this.yaw * 101;
     if (this.frames % 3 === 0 || Math.abs(cam - this.seen) > 1e-3) this.r.shadowMap.needsUpdate = true;
     this.seen = cam;
-    const lod = this.lean || this.zoom > 34 ? 2 : this.zoom > 12 ? 1 : 0;
-    const near = this.folk[this.zoom < 7 ? 1 : 0];
+    const lod = hand ? (this.lean ? 1 : 0) : this.lean || this.zoom > 34 ? 2 : this.zoom > 12 ? 1 : 0;
+    const near = this.folk[this.zoom < 7 || hand ? 1 : 0];
     if (this.actors[0].geometry !== near) this.actors[0].geometry = near;
     for (const h of this.herbs) h.visible = !this.lean && this.zoom < h.userData.far && !this.wasUnder;
     if (lod !== this.lod) {
@@ -2696,8 +2801,8 @@ export class View {
       for (const t of this.trees) t.geometry = this.wood[lod][t.userData.kind];
     }
     if (S.opts.fine && !this.tired && !this.wasUnder)
-      this.finish.render(this.scene, this.cam, W === 'clear' || W === 'heatwave' ? 0.13 * day : 0.2 * day);
-    else this.r.render(this.scene, this.cam);
+      this.finish.render(this.scene, this.lens, W === 'clear' || W === 'heatwave' ? 0.13 * day : 0.2 * day);
+    else this.r.render(this.scene, this.lens);
     this.posts.visible = this.zoom < 45 && !this.wasUnder;
     this.frames++;
     if (live) this.placeLabels();
@@ -2838,6 +2943,12 @@ export class View {
   fps = 60;
   private bg = new T.Color();
   private wasSnow = 0;
+  /** Time of the last step at the wheel, in seconds. */
+  private drove = 0;
+  /** The camera in use: from the sky, or from the driver's seat. */
+  get lens(): T.OrthographicCamera | T.PerspectiveCamera {
+    return this.pilot.on ? this.pilot.cam : this.cam;
+  }
 }
 
 /** Atlas of 32 tiles: 16 junctions for the street, 16 for the avenue. */

@@ -5,6 +5,8 @@ export type UnitKind = 'inf' | 'rocket' | 'eng' | 'tank' | 'heavy' | 'art' | 'aa
 /** What a shell meets when it lands. Every weapon is good against some of these and poor against others. */
 export type Armour = 'foot' | 'light' | 'armor' | 'air' | 'sea' | 'wall';
 export type Base = 'barracks' | 'arms' | 'airbase' | 'navy';
+/** Soldiers in a squad: each one is drawn, falls and is picked up on their own. */
+export const MEN = { inf: 5, rocket: 3, eng: 2 } as const;
 export interface UnitDef {
   name: string;
   cost: number;

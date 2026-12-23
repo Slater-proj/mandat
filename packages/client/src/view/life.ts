@@ -885,9 +885,9 @@ export class Life {
   }
   /** Life bars, stripes and selection rings, always facing the eye. */
   private badges(sc: number) {
-    const q = this.v.cam.quaternion,
+    const q = this.v.lens.quaternion,
       war = S.wars.length > 0,
-      near = this.v.zoom < 46;
+      near = this.v.zoom < 46 && !this.v.pilot.on;
     let nb = 0,
       nr = 0,
       ns = 0;

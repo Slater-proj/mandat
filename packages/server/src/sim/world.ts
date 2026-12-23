@@ -313,6 +313,8 @@ export interface Unit {
   mode: 'base' | 'route' | 'combat' | 'raid' | 'back';
   /** Experience, see VETERANCY. */
   xp: number;
+  /** Fear of bullets, 0 to 1: troops on foot crouch, then lie flat. */
+  sup: number;
   /** Personal orders, null when headquarters decides. */
   ord: UnitOrder | null;
 }
@@ -1156,7 +1158,7 @@ export const encodeLayer = b64;
 
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 11,
+    v: 12,
     tick: w.tick,
     seed: w.seed,
     rng: w.rng.state,
@@ -1239,7 +1241,8 @@ export function deserialize(json: string): World {
   if (d.v === 8) migrate8(d);
   if (d.v === 9) migrate9(d);
   if (d.v === 10) migrate10(d);
-  if (d.v !== 11) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 11) migrate11(d);
+  if (d.v !== 12) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -1292,6 +1295,11 @@ const PLOTS_V7: Partial<Record<BType, number>> = Object.fromEntries([
   ...'hospital courthouse rescue gasplant hydro station wheel arch glasshouse'.split(' ').map((t) => [t, 2]),
   ['intl', 4],
 ]);
+/** v11 (1.0) to v12 (1.1): soldiers know fear. */
+function migrate11(d: Save) {
+  d.v = 12;
+  for (const u of d.units) u.sup = 0;
+}
 /** v10 to v11 (both 1.0): named places. A region drawn before them has none, and keeps its relief. */
 function migrate10(d: Save) {
   d.v = 11;
@@ -1612,5 +1620,6 @@ export const unitDTO = (u: Unit): UnitDTO => ({
   y: Math.round(u.y * 100) / 100,
   h: Math.round((100 * u.hp) / (UNITS[u.k].hp * VETERANCY[vetOf(u.xp)].hp)),
   r: vetOf(u.xp),
+  s: UNITS[u.k].skin !== 'foot' || u.sup < 0.25 ? 0 : u.sup < 0.6 ? 1 : 2,
 });
 export { cx, cy, idx, inMap, MAP };

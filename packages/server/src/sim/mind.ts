@@ -8,6 +8,7 @@ import {
   ADULT,
   type BType,
   BUILDINGS,
+  CHILD,
   cx,
   cy,
   HOBBIES,
@@ -59,6 +60,11 @@ function nearest(w: World, a: Agent, list: Building[], ok?: (b: Building) => boo
 const tip = new Float64Array(OUT);
 const isNight = (h: number) => h >= 22 || h < 6;
 
+/** Still at the age of playing. */
+const young = (w: World, id: number) => {
+  const k = w.agents.get(id);
+  return !!k && w.age(k) < CHILD;
+};
 export function decide(w: World, a: Agent) {
   const c = w.cities[a.city],
     cal = w.cal,
@@ -119,6 +125,10 @@ export function decide(w: World, a: Agent) {
   if (h >= 8 && h < 23.5) {
     const pl = HOBBY_PLACE[a.hobby];
     let p = pl === 'home' ? home : nearest(w, a, w.of(a.city, pl as BType));
+    // Children play outside whenever they can, and one parent in the family often watches over them.
+    const small = age < CHILD,
+      watch = !small && a.kids.length > 0 && a.kids.some((k) => young(w, k)) && r.chance(0.45);
+    if ((small || watch) && h < 20) p = nearest(w, a, w.of(a.city, 'park')) ?? p;
     // Rain on the picnic: a museum or a covered market will do.
     if (bad < 0.7 && (pl === 'park' || pl === 'stadium'))
       p = nearest(w, a, w.of(a.city, 'culture')) ?? nearest(w, a, w.of(a.city, 'market')) ?? home;
@@ -299,7 +309,15 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         hours = 3;
         travel = Math.max(1, travel >> 1);
       }
-      const t: TripDTO = { i: a.id, m, p: RoadNet.corners(path), s: w.tick, d: travel, c: a.city };
+      const t: TripDTO = {
+        i: a.id,
+        ...(age < CHILD && { y: 1 as const }),
+        m,
+        p: RoadNet.corners(path),
+        s: w.tick,
+        d: travel,
+        c: a.city,
+      };
       w.trips.set(a.id, t);
       w.newTrips.push(t);
     }

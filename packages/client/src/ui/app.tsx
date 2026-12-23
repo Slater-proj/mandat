@@ -55,6 +55,7 @@ import { Command } from './command.tsx';
 import { Glory, points } from './crafts.tsx';
 import { Login } from './lobby.tsx';
 import { Info, Layers, NewsList, net, Panels } from './panels.tsx';
+import { Climb, Controls } from './pilot.tsx';
 import { Drawing } from './plan.tsx';
 import { LapseBar } from './power.tsx';
 import { SceneDialog, sceneOpen, Tracker } from './quest.tsx';
@@ -640,7 +641,7 @@ const HOW = {
   plan: 'La ville épargne chaque jour et lance le chantier quand la somme est réunie.',
   rig: 'Le marché est payé trop cher : la différence finit dans votre caisse noire. Chaque facture est une preuve.',
 };
-function Build() {
+function Build({ view }: { view: View }) {
   const [cat, setCat] = useState(''),
     god = isGod(),
     cats = god ? [MIRACLES, ...CATS] : CATS,
@@ -665,6 +666,7 @@ function Build() {
             </p>
             {c.id !== 'powers' && <Tuning />}
           </div>
+          {c.id === 'terrain' && <Climb view={view} />}
           {S.tool?.k === 'build' && !god && (
             <div class="how chips">
               {(
@@ -938,10 +940,26 @@ function Labels({ view }: { view: View }) {
   );
 }
 
+const Toasts = () => (
+  <div class="toasts" role="status">
+    {S.toasts.map((t) => (
+      <p key={t.id} class={t.bad ? 'bad' : ''}>
+        {t.text}
+      </p>
+    ))}
+  </div>
+);
 export function App({ view }: { view: View }) {
   useS();
   if (S.status !== 'live' && !S.me) return <Login />;
   const c = myCity();
+  if (view.pilot.on)
+    return (
+      <div class="hud">
+        <Controls view={view} />
+        <Toasts />
+      </div>
+    );
   return (
     <div class={`hud ${S.panel || S.agent || S.building ? 'has-sheet' : ''}`}>
       <Labels view={view} />
@@ -949,7 +967,7 @@ export function App({ view }: { view: View }) {
       <Nav />
       <Steps />
       <Ticker view={view} />
-      <Build />
+      <Build view={view} />
       <Command view={view} />
       <Panels view={view} />
       <Info view={view} />
@@ -992,13 +1010,7 @@ export function App({ view }: { view: View }) {
           Connexion perdue, nouvel essai…
         </p>
       )}
-      <div class="toasts" role="status">
-        {S.toasts.map((t) => (
-          <p key={t.id} class={t.bad ? 'bad' : ''}>
-            {t.text}
-          </p>
-        ))}
-      </div>
+      <Toasts />
     </div>
   );
 }

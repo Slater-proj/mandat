@@ -40,6 +40,7 @@ import {
   send,
   setLayer,
   setPanel,
+  toast,
 } from '../state.ts';
 import type { View } from '../view/view.ts';
 import { Bar, Chart, dateOf, dayNow, eur, nf, plural, Sec, Sheet, Switch, short } from './bits.tsx';
@@ -1170,6 +1171,19 @@ export function Info({ view }: { view: View }) {
           <button type="button" class="btn" aria-pressed={S.follow === a.id} onClick={go}>
             {S.follow === a.id ? 'Ne plus suivre' : 'Suivre'}
           </button>
+          {(isGod() || a.city === (S.me?.city ?? -1) || a.city === S.me?.home) && S.me?.mode !== 'watch' && (
+            <button
+              type="button"
+              class="btn ghost"
+              title={a.age >= 18 ? 'Conduire sa voiture, ou marcher en ville' : 'Marcher en ville'}
+              onClick={() => {
+                const e = view.pilot.embody(a);
+                if (e) toast(e, true);
+              }}
+            >
+              Prendre sa place
+            </button>
+          )}
           {home && (
             <button
               type="button"

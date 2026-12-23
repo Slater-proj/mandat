@@ -13,6 +13,7 @@ import {
   idx,
   inMap,
   MAP,
+  MEN,
   RADAR_REACH,
   TOWERS,
   UNITS,
@@ -95,8 +96,43 @@ export function field(w: World, dest: number, sea: boolean): Float32Array {
   m.set(key, { t: now, f });
   return f;
 }
+// --- Under fire ---
+/** Losing this share of strength in one go pins a squad to the ground. */
+const PINNED = 0.22,
+  /** Calm comes back in about an hour without a shot. */
+  CALM = 0.09;
+const onFoot = (u: Unit) => UNITS[u.k].skin === 'foot';
+/** How well a unit hides where it stands: 1 in the open, less behind something. Vehicles only trust walls. */
+export function shelter(w: World, t: Unit): number {
+  if (flies(t) || isSea(t)) return 1;
+  const i = cell(t),
+    X = cx(i),
+    Y = cy(i);
+  if (w.wall[i] || nearWall(w, t)) return 0.5;
+  if (!onFoot(t)) return 1;
+  let k = w.tree[i] || w.rubble[i] ? 0.7 : 1,
+    rim = 0;
+  for (const [a, b] of SIDES) {
+    if (!inMap(X + a, Y + b)) continue;
+    const j = idx(X + a, Y + b);
+    if (w.at[j]) k = Math.min(k, 0.7); // the corner of a house
+    if (w.height[j] > w.height[i]) rim++;
+  }
+  // A shell hole, or a trench dug by the engineers.
+  if (rim >= 3) k = Math.min(k, 0.55);
+  return k;
+}
+/** What damage and fear leave of a unit: speed, then firepower. Squads crawl under fire, vehicles lose a track. */
+export function shape(u: Unit): { go: number; fire: number } {
+  const h = u.hp / fullHp(u);
+  if (onFoot(u)) return { go: u.sup > 0.6 ? 0.3 : u.sup > 0.25 ? 0.65 : 1, fire: u.sup > 0.6 ? 0.65 : 1 };
+  return flies(u) || isSea(u)
+    ? { go: 1, fire: h < 0.3 ? 0.8 : 1 }
+    : { go: h < 0.3 ? 0.45 : h < 0.6 ? 0.8 : 1, fire: h < 0.3 ? 0.7 : 1 };
+}
 /** One step towards a cell, on foot, on tracks, on water or in the air. False when there, or when nothing leads there. */
 export function march(w: World, u: Unit, dest: number, speed: number) {
+  speed *= shape(u).go;
   if (flies(u)) return cell(u) !== dest && !fly(u, cx(dest) + 0.5, cy(dest) + 0.5, speed);
   const sea = isSea(u),
     f = field(w, dest, sea),
@@ -241,6 +277,11 @@ function learn(u: Unit, dealt: number, kill: boolean) {
 }
 /** Returns true when the unit is lost. */
 export function wound(w: World, u: Unit, v: number): boolean {
+  // Flat on the ground, a squad offers less to bullets.
+  if (onFoot(u)) {
+    if (u.sup > 0.6) v *= 0.7;
+    u.sup = Math.min(1, u.sup + (v / fullHp(u) / PINNED) * (vetOf(u.xp) ? 0.6 : 1));
+  }
   u.hp -= v;
   if (u.hp > 0 || !w.units.has(u.id)) return false;
   w.units.delete(u.id);
@@ -280,6 +321,7 @@ export function warTick(w: World) {
   for (const u of [...w.units.values()]) {
     if (!w.units.has(u.id)) continue;
     if (u.cd > 0) u.cd--;
+    if (u.sup) recover(u);
     const k = atWar(w, u.city);
     if (k) fight(w, u, k);
     else if (u.ord) stroll(w, u);
@@ -291,6 +333,13 @@ export function warTick(w: World) {
       [k.b, k.a],
     ])
       towers(w, w.cities[c], foe);
+}
+/** Nerves settle; comrades then dress the wounds of those still standing. The dead are only replaced at the base. */
+function recover(u: Unit) {
+  u.sup = Math.max(0, u.sup - CALM);
+  if (u.sup || !onFoot(u)) return;
+  const man = fullHp(u) / MEN[u.k as 'inf'];
+  u.hp = Math.min(Math.ceil(u.hp / man) * man, u.hp + man * 0.5);
 }
 const reach = (w: World, c: City) => (w.of(c.id, 'radar').some((b) => b.on) ? RADAR_REACH : 1);
 /** Fixed defences fire at whatever they are good at. No current, no shot. */
@@ -501,6 +550,12 @@ function sortie(w: World, u: Unit, foe: number) {
     u.mode = 'back';
   }
 }
+const SIDES = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
 /** What fighting on one's own land is worth. */
 const HOME = 1.3;
 /** Fires at a unit. */
@@ -514,8 +569,16 @@ function engage(w: World, u: Unit, t: Unit) {
   }
   // Defenders know the ground, the cellars and the way round.
   const home = w.owner[cell(u)] === u.city + 1 ? HOME * (talent(w, w.cities[u.city], 'bastion') ? 1.15 : 1) : 1,
-    cover = !flies(t) && (w.wall[cell(t)] || nearWall(w, t)) ? 0.5 : 1,
-    v = d.dmg * 0.45 * w.rng.range(0.6, 1.3) * cover * home * (d.vs[UNITS[t.k].skin] ?? 1) * VETERANCY[vetOf(u.xp)].dmg;
+    cover = shelter(w, t),
+    v =
+      d.dmg *
+      0.45 *
+      w.rng.range(0.6, 1.3) *
+      cover *
+      home *
+      shape(u).fire *
+      (d.vs[UNITS[t.k].skin] ?? 1) *
+      VETERANCY[vetOf(u.xp)].dmg;
   learn(u, v, wound(w, t, v));
 }
 /** Fires at a building. */
@@ -726,13 +789,7 @@ function guard(w: World, u: Unit, foe: number, rally: [number, number] | null) {
 const nearWall = (w: World, u: Unit) => {
   const X = Math.floor(u.x),
     Y = Math.floor(u.y);
-  for (const [a, b] of [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
-  ])
-    if (inMap(X + a, Y + b) && w.wall[idx(X + a, Y + b)]) return true;
+  for (const [a, b] of SIDES) if (inMap(X + a, Y + b) && w.wall[idx(X + a, Y + b)]) return true;
   return false;
 };
 /** Enemy building worth a shell within range. `armed`: only those that shoot back. */

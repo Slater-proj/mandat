@@ -62,6 +62,8 @@ export const uni = {
   wet: { value: 0 },
   /** Rise of the water during a flood, in height steps. */
   flood: { value: 0 },
+  /** Part of the map replaced by a building site: x, z, x, z. */
+  hole: { value: new T.Vector4(-9, -9, -9, -9) },
   sun: { value: new T.Vector3(0, 1, 0) },
   eye: { value: new T.Vector3(0, 1, 0) },
   sunC: { value: new T.Color() },
@@ -75,6 +77,8 @@ float fbm(vec2 p) { return texture2D(uNoise, p / 32.0).r; }`;
 /** Outside the map, land and water dissolve into the air. */
 const HAZE = `#include <colorspace_fragment>
         { vec2 o = max(abs(vW - ${(MAP / 2).toFixed(1)}) - ${(MAP / 2).toFixed(1)}, 0.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(uAir, 1.0)).rgb, smoothstep(3.0, ${(BEYOND - 6).toFixed(1)}, length(o) + (fbm(vW * 0.07) - 0.5) * 14.0 * step(0.01, length(o)))); }`;
+/** Neither ground nor water inside a building site: it draws its own. */
+const HOLE = 'if (vW.x > uHole.x && vW.y > uHole.y && vW.x < uHole.z && vW.y < uHole.w) discard;';
 /** Grass, soil and sand: the texture gives the tint, the noise gives the substance. */
 export function groundMat(map: T.Texture) {
   const m = new T.MeshLambertMaterial({ map });
@@ -83,6 +87,7 @@ export function groundMat(map: T.Texture) {
     s.uniforms.uTurfK = uni.turfK;
     s.uniforms.uSnow = uni.snow;
     s.uniforms.uWet = uni.wet;
+    s.uniforms.uHole = uni.hole;
     s.uniforms.uAir = uni.air;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vW; varying float vUp;')
@@ -90,12 +95,13 @@ export function groundMat(map: T.Texture) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec2 vW; varying float vUp; uniform float uTurfK, uSnow, uWet; uniform vec3 uAir;${NOISE}`,
+        `#include <common>\nvarying vec2 vW; varying float vUp; uniform float uTurfK, uSnow, uWet; uniform vec4 uHole; uniform vec3 uAir;${NOISE}`,
       )
       .replace('#include <colorspace_fragment>', HAZE)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        ${HOLE}
         float px = fwidth(vW.x) + fwidth(vW.y), near1 = 1.0 - smoothstep(0.02, 0.16, px), near2 = 1.0 - smoothstep(0.006, 0.05, px);
         float big = fbm(vW * 0.16), mid = fbm(vW * 1.3 + 11.0), fine = vn(vW * 13.0), blade = vn(vec2(vW.x * 46.0 + vW.y * 9.0, vW.y * 21.0));
         float lum = 0.80 + (big - 0.5) * 0.42 + 0.20 + (mid - 0.5) * 0.34 * near1 + (fine - 0.5) * 0.22 * near1 + (blade - 0.5) * 0.26 * near2;
@@ -142,6 +148,7 @@ export function waterMat(bed: T.Texture, level: number) {
       uFlood: uni.flood,
       uAir: uni.air,
       uIce: uni.ice,
+      uHole: uni.hole,
     });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vW;')
@@ -149,12 +156,13 @@ export function waterMat(bed: T.Texture, level: number) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec2 vW; uniform float uTime, uNight, uFlood, uIce; uniform sampler2D uBed; uniform vec3 uSun, uEye, uSunC, uAir;${NOISE}
+        `#include <common>\nvarying vec2 vW; uniform float uTime, uNight, uFlood, uIce; uniform vec4 uHole; uniform sampler2D uBed; uniform vec3 uSun, uEye, uSunC, uAir;${NOISE}
       float wave(vec2 p) { return fbm(p * 1.5 + vec2(uTime * 0.10, uTime * 0.06)) + fbm(p * 2.3 - vec2(uTime * 0.07, uTime * 0.11)); }`,
       )
       .replace(
         '#include <color_fragment>',
         `
+        ${HOLE}
         float deep = clamp((${level.toFixed(3)} + uFlood - texture2D(uBed, (vW + 0.5) / ${(MAP + 1).toFixed(1)}).r * 12.75) / 2.2, 0.0, 1.0), px = fwidth(vW.x) + fwidth(vW.y), near = 1.0 - smoothstep(0.05, 0.4, px);
         float e = 0.06, a0 = wave(vW); vec2 g = vec2(wave(vW + vec2(e, 0)) - a0, wave(vW + vec2(0, e)) - a0) / e; vec3 wn = normalize(vec3(-g.x * 0.16 * near, 1.0, -g.y * 0.16 * near));
         vec3 tone = mix(vec3(0.16, 0.46, 0.46), vec3(0.018, 0.13, 0.22), smoothstep(0.0, 0.85, deep)); tone = mix(tone, vec3(0.30, 0.24, 0.15), min(0.75, uFlood * 0.7)); tone *= 0.86 + (fbm(vW * 0.22 + uTime * 0.01) - 0.5) * 0.35 + (a0 - 1.0) * 0.35 * near;
@@ -275,6 +283,9 @@ export const post = () =>
     .box(0.066, 0.28, 0, 0.034, 0.012, 0.02, '#fff0cc', 1)
     .build();
 
+/** Distance in front of the eye, for both kinds of camera. `uNear` is 0 for the map. */
+const DEPTH =
+  ' uniform float uNear; float Z(float d) { return uNear > 0.0 ? uNear * (uNear + uRange) / (uNear + uRange - d * uRange) : d * uRange; }';
 const TRI = 'varying vec2 vU; void main() { vU = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 /** Image finishing. Everything is screen-space: the cost does not depend on city size. */
 export class Finish {
@@ -297,14 +308,15 @@ export class Finish {
     });
   }
   private aoM = this.mk(
-    `varying vec2 vU; uniform sampler2D tDepth; uniform vec2 uRes, uSpan; uniform float uRange;
-    vec3 P(vec2 u) { u = (floor(u * uRes + 0.25) + 0.5) / uRes; return vec3((u - 0.5) * uSpan, -texture2D(tDepth, u).r * uRange); }
+    `varying vec2 vU; uniform sampler2D tDepth; uniform vec2 uRes, uSpan; uniform float uRange;${DEPTH}
+    vec3 P(vec2 u) { u = (floor(u * uRes + 0.25) + 0.5) / uRes; float z = Z(texture2D(tDepth, u).r); return vec3((u - 0.5) * uSpan * (uNear > 0.0 ? z : 1.0), -z); }
     void main() {
       vec2 px = 1.0 / uRes; vec3 p = P(vU), l = p - P(vU - vec2(px.x, 0)), r = P(vU + vec2(px.x, 0)) - p, d = p - P(vU - vec2(0, px.y)), u = P(vU + vec2(0, px.y)) - p;
       vec3 n = normalize(cross(abs(l.z) < abs(r.z) ? l : r, abs(d.z) < abs(u.z) ? d : u));
       float a0 = 6.2832 * fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))), occ = 0.0;
-      float R = clamp(0.62, uSpan.y * 0.006, uSpan.y * 0.09);
-      for (int i = 0; i < 14; i++) { float t = (float(i) + 0.5) / 14.0, a = a0 + float(i) * 2.39996; vec3 v = P(vU + vec2(cos(a), sin(a)) * sqrt(t) * R / uSpan) - p; float q = dot(v, v); occ += max(0.0, dot(v, n) - 0.012 - uSpan.y * 0.0004) / (q + 0.02) * smoothstep(R * R * 3.0, 0.0, q) * R; }
+      if (p.z < -60.0 && uNear > 0.0) { gl_FragColor = vec4(1.0); return; }
+      vec2 S = uSpan * (uNear > 0.0 ? -p.z : 1.0); float R = clamp(0.62, S.y * 0.006, S.y * 0.09);
+      for (int i = 0; i < 14; i++) { float t = (float(i) + 0.5) / 14.0, a = a0 + float(i) * 2.39996; vec3 v = P(vU + vec2(cos(a), sin(a)) * sqrt(t) * R / S) - p; float q = dot(v, v); occ += max(0.0, dot(v, n) - 0.012 * min(1.0, R * 2.0) - S.y * 0.0004) / (q + 0.02) * smoothstep(R * R * 3.0, 0.0, q) * R; }
       gl_FragColor = vec4(vec3(clamp(1.0 - occ * 0.2, 0.0, 1.0)), 1.0);
     }`,
     {
@@ -312,6 +324,7 @@ export class Finish {
       uRes: { value: new T.Vector2() },
       uSpan: { value: new T.Vector2() },
       uRange: { value: 600 },
+      uNear: { value: 0 },
     },
   );
   private hot = this.mk(
@@ -323,13 +336,21 @@ export class Finish {
     { tMap: { value: null }, uDir: { value: new T.Vector2() } },
   );
   private out = this.mk(
-    `varying vec2 vU; uniform sampler2D tMap, tAO, tGlow, tDepth; uniform vec2 uPx; uniform vec3 uAir; uniform float uRange, uNight, uTime, uCloud, uFar; uniform mat4 uInv;${NOISE}
+    `varying vec2 vU; uniform sampler2D tMap, tAO, tGlow, tDepth; uniform vec2 uPx; uniform vec3 uAir; uniform float uRange, uNight, uTime, uCloud, uFar; uniform mat4 uInv; uniform vec3 uFrom;${DEPTH}${NOISE}
     void main() {
       vec3 c = texture2D(tMap, vU).rgb; float z = texture2D(tDepth, vU).r, a = 0.0, s = 0.0;
-      for (int y = -2; y <= 1; y++) for (int x = -2; x <= 1; x++) { vec2 u = vU + (vec2(x, y) + 0.5) * uPx; float w = 1.0 / (0.05 + abs(texture2D(tDepth, u).r - z) * uRange); a += texture2D(tAO, u).r * w; s += w; }
-      a = z > 0.9999 ? 1.0 : a / s; c *= mix(vec3(0.34, 0.35, 0.42), vec3(1.0), a);
-      vec4 w = uInv * vec4(vU * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); if (z < 0.9999) c *= 1.0 - uCloud * smoothstep(0.50, 0.72, fbm(w.xz * 0.045 + vec2(uTime * 0.012, uTime * 0.007)));
-      if (z > 0.9999) c = uAir;
+      for (int y = -2; y <= 1; y++) for (int x = -2; x <= 1; x++) { vec2 u = vU + (vec2(x, y) + 0.5) * uPx; float w = 1.0 / (0.05 + abs(Z(texture2D(tDepth, u).r) - Z(z))); a += texture2D(tAO, u).r * w; s += w; }
+      bool sky = z > (uNear > 0.0 ? 0.999999 : 0.9999); a = sky ? 1.0 : a / s; c *= mix(vec3(0.34, 0.35, 0.42), vec3(1.0), a);
+      vec4 w = uInv * vec4(vU * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); w /= w.w; if (!sky) c *= 1.0 - uCloud * smoothstep(0.50, 0.72, fbm(w.xz * 0.045 + vec2(uTime * 0.012, uTime * 0.007)));
+      if (sky) c = uAir;
+      if (uNear > 0.0) {
+        // Standing on the ground: a real sky, and hills that dissolve into it.
+        vec3 ray = normalize(w.xyz - uFrom);
+        vec3 zenith = uAir * mix(vec3(0.42, 0.62, 0.92), vec3(0.35, 0.4, 0.6), uNight), dome = mix(uAir * 1.08, zenith, smoothstep(0.0, 0.55, ray.y));
+        vec2 cl = ray.xz / max(0.06, ray.y + 0.08) * 2.2 + vec2(uTime * 0.01, uTime * 0.006);
+        dome = mix(dome, vec3(1.0) * mix(1.0, 0.12, uNight), smoothstep(0.48, 0.75, fbm(cl)) * smoothstep(0.02, 0.22, ray.y) * (0.35 + uCloud * 2.0));
+        c = mix(c, dome, sky ? 1.0 : smoothstep(16.0, 95.0, Z(z)) * 0.9);
+      }
       // Aerial perspective: from high above, the far side of the land pales.
       c = mix(c, uAir, uFar * smoothstep(0.25, 1.0, vU.y) * 0.42);
       // Moonlight has no colour: only lamps and windows keep theirs.
@@ -354,6 +375,8 @@ export class Finish {
       uCloud: { value: 0.2 },
       uAir: uni.air,
       uFar: { value: 0 },
+      uNear: { value: 0 },
+      uFrom: { value: new T.Vector3() },
       uInv: { value: new T.Matrix4() },
     },
   );
@@ -372,7 +395,7 @@ export class Finish {
     this.r.setRenderTarget(to);
     this.r.render(this.scene, this.cam);
   }
-  render(scene: T.Scene, cam: T.OrthographicCamera, cloud: number) {
+  render(scene: T.Scene, cam: T.OrthographicCamera | T.PerspectiveCamera, cloud: number) {
     this.r.getDrawingBufferSize(this.size);
     const w = this.size.x,
       h = this.size.y,
@@ -391,11 +414,16 @@ export class Finish {
     const A = this.aoM.uniforms,
       O = this.out.uniforms;
     A.uRes.value.set(w, h);
-    A.uSpan.value.set(cam.right - cam.left, cam.top - cam.bottom);
+    // Seen from the sky, depth is a ruler; from the ground, it has to be unfolded.
+    const flat = cam instanceof T.OrthographicCamera,
+      tall = flat ? cam.top - cam.bottom : 2 * Math.tan((cam.fov * Math.PI) / 360);
+    A.uSpan.value.set(flat ? cam.right - cam.left : tall * cam.aspect, tall);
+    A.uNear.value = O.uNear.value = flat ? 0 : cam.near;
+    O.uFrom.value.copy(cam.position);
     A.uRange.value = O.uRange.value = cam.far - cam.near;
     O.uPx.value.set(1 / W, 1 / H);
     O.uCloud.value = cloud;
-    O.uFar.value = Math.min(1, Math.max(0, (cam.top - cam.bottom - 50) / 130));
+    O.uFar.value = Math.min(1, Math.max(0, (tall - 50) / 130));
     O.uInv.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse);
     this.pass(this.aoM, this.ao);
     this.hot.uniforms.uPx.value.set(1 / w, 1 / h);

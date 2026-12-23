@@ -251,6 +251,12 @@ export const send = (m: ClientMsg) => {
   if (ws?.readyState === 1) ws.send(JSON.stringify(m));
 };
 export const cmd = (c: Command) => send({ t: 'cmd', n: seq++, cmd: c });
+const asked = new Map<number, (ok: boolean) => void>();
+/** A command whose answer matters to the caller. The message itself is shown as for any other. */
+export const ask = (c: Command, then: (ok: boolean) => void) => {
+  asked.set(seq, then);
+  cmd(c);
+};
 export const house = (c: HouseCmd) => send({ t: 'house', n: seq++, cmd: c });
 export const power = (k: string, x: number, y: number) => send({ t: 'power', n: seq++, k, x, y });
 export const isGod = () => S.me?.mode === 'god';
@@ -518,6 +524,8 @@ function receive(m: ServerMsg) {
       fire('news', m.items);
       break;
     case 'ack':
+      asked.get(m.n)?.(m.ok);
+      asked.delete(m.n);
       // A brush held down repeats itself: its complaints do not.
       if ((!m.ok || m.msg) && !S.toasts.some((q) => q.text === m.msg)) toast(m.msg, !m.ok);
       return;

@@ -130,6 +130,7 @@ export function enlist(w: World, c: City, k: UnitKind, b: Building, share = 1): 
     ty: p.y,
     mode: 'base',
     xp: talent(w, c, 'elite') ? 30 : 0,
+    sup: 0,
     ord: null,
   };
   w.units.set(u.id, u);

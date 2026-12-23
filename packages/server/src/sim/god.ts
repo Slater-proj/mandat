@@ -14,6 +14,7 @@ const ALLOWED = new Set<Command['k']>([
   'rail',
   'net',
   'brush',
+  'earth',
   'undo',
   'redo',
   'zone',
@@ -29,7 +30,7 @@ const ALLOWED = new Set<Command['k']>([
   'tune',
   'annex',
 ]);
-const BORDERLESS = new Set<Command['k']>(['road', 'rail', 'net', 'bulldoze', 'brush', 'undo', 'redo']);
+const BORDERLESS = new Set<Command['k']>(['road', 'rail', 'net', 'bulldoze', 'brush', 'earth', 'undo', 'redo']);
 /** Runs a mayor's command with divine privileges on the city closest to the cursor. */
 export function godApply(w: World, home: City, cmd: Command, p?: Player): Result {
   if (!ALLOWED.has(cmd.k)) return no('Sans effet en mode dieu');
@@ -48,7 +49,7 @@ export function godApply(w: World, home: City, cmd: Command, p?: Player): Result
     const n = BUILDINGS[cmd.type as BType]?.size ?? 1;
     for (let y = 0; y < n; y++)
       for (let x = 0; x < n; x++) if (inMap(cmd.x + x, cmd.y + y)) cells.push(idx(cmd.x + x, cmd.y + y));
-  } else if (cmd.k === 'brush') {
+  } else if (cmd.k === 'brush' || cmd.k === 'earth') {
     c = cityNear(w, cmd.x, cmd.y);
   } else if (cmd.k === 'tune') {
     const b = w.buildings.get(cmd.id);

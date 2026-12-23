@@ -15,7 +15,7 @@ import type { BType, Plu, ServiceKey, Weather } from './catalog.ts';
 import { type CouncilDTO, type DebateDTO, type PaperDTO, REPLIES, type RumourDTO, type RumourReply } from './civic.ts';
 import { MAP, MAX_H } from './constants.ts';
 import type { CraftDTO, CraftId, TalentId } from './crafts.ts';
-import { BRUSH_KEYS, MAX_BRUSH, NET_KEYS, RAZE_KEYS } from './edit.ts';
+import { BRUSH_KEYS, HAND_SITE, MAX_BRUSH, NET_KEYS, RAZE_KEYS } from './edit.ts';
 import { type FinanceDTO, LENDER_KEYS } from './finance.ts';
 import {
   type IndustryDTO,
@@ -108,6 +108,26 @@ export const Command = z.discriminatedUnion('k', [
     /** Same number for a whole stroke: undone in one go. */
     stroke: z.number().int().min(0).max(1e9).optional(),
   }),
+  /** Relief shaped at the wheel of a digger: change of height of each cell of the site, row by row. */
+  z.object({
+    k: z.literal('earth'),
+    x: c,
+    y: c,
+    d: z.array(z.number().int().min(-MAX_H).max(MAX_H)).length(HAND_SITE * HAND_SITE),
+    /** Cells whose trees were knocked down. */
+    f: z
+      .array(
+        z
+          .number()
+          .int()
+          .min(0)
+          .max(HAND_SITE * HAND_SITE - 1),
+      )
+      .max(HAND_SITE * HAND_SITE)
+      .optional(),
+  }),
+  /** Gives back the resident the player was driving, where they stopped. */
+  z.object({ k: z.literal('leave'), id: z.number().int(), x: c, y: c }),
   z.object({
     k: z.literal('loan'),
     from: z.enum(LENDER_KEYS),
@@ -353,6 +373,8 @@ export interface UnitDTO {
   /** Strength left, 0 to 100, and experience (index in VETERANCY). */
   h: number;
   r: number;
+  /** Under fire: 0 standing, 1 crouching, 2 flat on the ground. Only for troops on foot. */
+  s: number;
 }
 /** What is left of a building: rubble on its whole plot, until somebody clears it. */
 export interface RuinDTO {
@@ -509,6 +531,8 @@ export interface AnnalDTO {
 export type TripMode = 0 | 1 | 2 | 3 | 4;
 export interface TripDTO {
   i: number;
+  /** Child on the way. */
+  y?: 1;
   m: TripMode;
   p: number[];
   s: number;

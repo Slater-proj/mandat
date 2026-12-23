@@ -46,6 +46,7 @@ import { mayRun } from './exile.ts';
 import { decideFile } from './files.ts';
 import { borrow, repay } from './finance.ts';
 import { remote } from './grid.ts';
+import { earth } from './hands.ts';
 import { knowsVein, survey, veinAt } from './minerals.ts';
 import { startMission } from './orbit.ts';
 import { remember, setJob } from './people.ts';
@@ -297,6 +298,10 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       return bulldoze(w, c, cmd, (cmd.only ?? 'all') as Raze);
     case 'brush':
       return brush(w, c, { ...cmd, mode: cmd.mode as Brush });
+    case 'earth':
+      return earth(w, c, cmd);
+    case 'leave':
+      return no('Sans effet ici');
     case 'loan':
       return borrow(w, c, cmd.from, cmd.city, cmd.sum, cmd.days);
     case 'repay':

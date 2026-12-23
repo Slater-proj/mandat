@@ -3636,3 +3636,133 @@ p.twin {
     display: none;
   }
 }
+
+/* At the controls of a machine or a car */
+.pilot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pilot header {
+  position: absolute;
+  inset: 12px 12px auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.pilot .card {
+  background: var(--paper);
+  border-radius: var(--r);
+  box-shadow: var(--sh);
+  padding: 10px 14px;
+  display: grid;
+  gap: 5px;
+  max-width: min(330px, 56vw);
+}
+.pilot .card small {
+  color: var(--soft);
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+.pilot .meter {
+  height: 8px;
+  border-radius: 99px;
+  background: var(--wash);
+  overflow: hidden;
+}
+.pilot .meter i {
+  display: block;
+  height: 100%;
+  background: var(--sun);
+}
+.pilot .ends {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.pilot button {
+  pointer-events: auto;
+}
+.pilot .ends .btn {
+  box-shadow: var(--sh);
+}
+.pilot .ends .ghost {
+  background: var(--paper);
+}
+.pilot .keys {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  margin: 0;
+  padding: 10px 14px;
+  list-style: none;
+  background: var(--paper);
+  border-radius: var(--r);
+  box-shadow: var(--sh);
+  display: grid;
+  gap: 5px;
+  font-size: 0.88rem;
+}
+.pilot kbd {
+  display: inline-block;
+  min-width: 58px;
+  text-align: center;
+  font: inherit;
+  font-weight: 650;
+  background: var(--wash);
+  border-radius: 5px;
+  padding: 1px 7px;
+}
+.pads {
+  position: absolute;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: grid;
+  gap: 8px;
+  touch-action: none;
+}
+.pads.l {
+  left: 14px;
+  grid-template-areas: ". n ." "w s e";
+}
+.pads.r {
+  right: 14px;
+  grid-template-columns: 1fr 1fr;
+}
+.pad {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  border-radius: 14px;
+  box-shadow: var(--sh);
+  touch-action: none;
+  user-select: none;
+}
+.pad:active {
+  background: var(--sun);
+}
+.pad.n {
+  grid-area: n;
+}
+.pad.w {
+  grid-area: w;
+}
+.pad.e {
+  grid-area: e;
+}
+.pad.s {
+  grid-area: s;
+}
+@media (max-width: 640px) {
+  .pilot .ends {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .pilot .ends .btn {
+    font-size: 0.86rem;
+    padding: 9px 11px;
+  }
+}

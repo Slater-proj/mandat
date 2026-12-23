@@ -13,6 +13,10 @@ export const MANDATE_YEARS = 4;
 export const MANDATE_DAYS = MANDATE_YEARS * DAYS_PER_YEAR;
 export const CAMPAIGN_DAYS = 10;
 export const ADULT = 18;
+/** Below this age, people play. */
+export const CHILD = 13;
+/** Added to the activity of a child in the list of people outdoors. */
+export const YOUNG = 32;
 export const RETIRE = 64;
 
 export const MONTHS = [
