@@ -44,9 +44,12 @@ export function slots(w: World, c: City): Record<Base, [number, number]> {
     BASES.map((b) => [b, [n[b], Math.round(w.of(c.id, b).filter((x) => x.on).length * BASE_CAP[b] * more)]]),
   ) as Record<Base, [number, number]>;
 }
+/** Weapons one unit takes from the city's own arsenal, when there are enough. */
+export const armsFor = (k: UnitKind) => Math.ceil(UNITS[k].cost / 900);
 export const unitCost = (w: World, c: City, k: UnitKind) =>
   Math.round(
     UNITS[k].cost *
+      (c.stock.weapons >= armsFor(k) ? 0.68 : 1) *
       (talent(w, c, 'quarter') ? 0.88 : 1) *
       regimeAt(c.rule).army *
       (c.policies.includes('conscription') && UNITS[k].skin === 'foot' ? 0.67 : 1) *
@@ -71,6 +74,7 @@ export function recruit(w: World, c: City, k: UnitKind): string {
   if (d.base === 'navy' && !post(w, b, 0, k)) return 'Aucun accès à l’eau';
   if (c.money < cost) return `Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`;
   c.money -= cost;
+  if (c.stock.weapons >= armsFor(k)) c.stock.weapons -= armsFor(k);
   c.queue.push({ id: w.id(), k, base: b.id, left: d.hours, cost });
   return '';
 }

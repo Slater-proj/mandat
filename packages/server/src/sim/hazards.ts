@@ -24,7 +24,7 @@ export function cityNear(w: World, x: number, y: number): City {
 export const trouble = (w: World) => 1 + (pace(w) - 1) * w.opts.drama;
 
 // --- Collapse ---------------------------------------------------------------------
-function harm(w: World, a: Agent, v: number, why: string, cause: string) {
+export function harm(w: World, a: Agent, v: number, why: string, cause: string) {
   // Seen from above in time, most people were already out.
   if (served(w, w.cities[a.city], 'meteo')) v *= 0.5;
   a.need.health = clamp(a.need.health - v);

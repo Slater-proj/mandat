@@ -8,6 +8,7 @@ import {
   MAX_LOANS,
   type OfferDTO,
   PATIENCE,
+  RESOURCES,
   rateFor,
   ratingOf,
 } from '@mandat/shared';
@@ -36,6 +37,7 @@ export function audit(w: World, c: City): [string, number][] {
     ['Caisse', Math.round(clamp((c.money / day) * 1.6, -24, 12))],
     ['Dette', -Math.round(clamp((owed(c) / day) * 1.5, 0, 34))],
     ['Taille de la ville', Math.round(clamp(c.pop / 60, 0, 12))],
+    ['Réserve d’or', Math.round(clamp((c.stock.gold * RESOURCES.gold.price * w.prices.gold) / day, 0, 12))],
     ['Passé d’emprunteur', Math.round(c.credit)],
     ['Guerre en cours', atWar(w, c.id) ? -14 : 0],
   ];

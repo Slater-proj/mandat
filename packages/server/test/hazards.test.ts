@@ -98,7 +98,7 @@ describe('catastrophes', () => {
     abandon(w, b);
     expect(b.res).toHaveLength(0);
     expect(w.of(0, 'res')).not.toContain(b);
-    w.tick += 144 * 24; // a year later
+    w.tick += 144 * 24 * 1.25; // the spring of next year: nothing climbs a wall in winter
     for (let k = 0; k < 20; k++) derelictDaily(w);
     expect(b.wild).toBeGreaterThan(3);
     restore(w, b);

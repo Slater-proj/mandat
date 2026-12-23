@@ -6,6 +6,7 @@
 
 import {
   type Aim,
+  CAMPAIGNS,
   CHAPTERS,
   type Command,
   ENDURE,
@@ -14,25 +15,33 @@ import {
   type FeatId,
   featOf,
   HOLD,
+  isCampaign,
   type Mark,
   type Metric,
   type Part,
+  POWERS_FAR,
   PROOF,
   type QuestDTO,
   SCENARIO_KEYS,
   SCENARIOS,
   type ScenarioId,
+  type WrathId,
 } from '@mandat/shared';
 import { no, ok, type Result } from './commands.ts';
+import { shareOf } from './concrete.ts';
 import { fame } from './crafts.ts';
-import { owed } from './finance.ts';
+import { owed, revenue } from './finance.ts';
 import { ignite, igniteTree } from './fire.ts';
 import { connect, expand, place } from './governor.ts';
 import { quake } from './hazards.ts';
+import { knowsVein, veinUnder } from './minerals.ts';
 import { household, isAdult, mark, moveCity, remember } from './people.ts';
+import { threaten } from './powers.ts';
 import { clamp } from './rng.ts';
 import { whisper } from './rumours.ts';
+import { might } from './war.ts';
 import type { Agent, City, Player, Quest, World } from './world.ts';
+import { brew } from './wrath.ts';
 
 /** A challenge begins once the town is alive: nobody can fail with an empty map. */
 const ALIVE = 60;
@@ -70,8 +79,28 @@ export function measure(w: World, p: Player, m: Metric): number {
       return c.mandate;
     case 'allies':
       return c.allies.length;
+    case 'land':
+      return shareOf(c);
+    case 'exports':
+      return (c.income['Ventes de ressources'] ?? 0) + (c.income.Concessions ?? 0);
+    case 'might':
+      return might(w, c.id);
+    case 'veins':
+      return w.veins.filter((v) => knowsVein(c, v)).length;
+    case 'digs':
+      return (['mine', 'well', 'rig'] as const).flatMap((t) => w.of(c.id, t)).filter((b) => b.on && veinUnder(w, b))
+        .length;
+    case 'plants':
+      return PLANTS.flatMap((t) => w.of(c.id, t)).filter((b) => b.on && b.work.length).length;
+    case 'reach':
+      return c.allies.length + w.lost.filter((q) => q.why === 'absorbed' && q.by === c.name).length;
+    // Counted since the campaign began.
+    case 'kept':
+    case 'stood':
+    case 'endured':
+      return c[m] - (p.quest?.base[m] ?? 0);
     default:
-      return c[m as 'pop' | 'money' | 'trust' | 'mood' | 'crime' | 'homeless' | 'river'];
+      return c[m as 'pop' | 'money' | 'trust' | 'mood' | 'crime' | 'homeless' | 'river' | 'bio'];
   }
 }
 /** Same rounding as on screen: 55 % displayed is 55 % reached. */
@@ -79,7 +108,9 @@ export const met = (w: World, p: Player, a: Aim, goal = a.v) => {
   const v = Math.round(measure(w, p, a.m));
   return a.less ? v <= goal : v >= goal;
 };
-const aimsOf = (q: Quest): Aim[] => (q.id === 'story' ? (CHAPTERS[q.step]?.aims ?? []) : SCENARIOS[q.id].aims);
+const PLANTS = ['steelworks', 'refinery', 'chipworks', 'carworks'] as const;
+const aimsOf = (q: Quest): Aim[] =>
+  q.list.length ? q.list : q.id === 'story' ? (CHAPTERS[q.step]?.aims ?? []) : SCENARIOS[q.id].aims;
 const goalsFor = (w: World, p: Player, id: ScenarioId) =>
   SCENARIOS[id].aims.map((a) => (a.grow ? Math.max(a.v, Math.round(measure(w, p, a.m) * a.grow) || 0) : a.v));
 
@@ -263,22 +294,26 @@ export function begin(w: World, p: Player, id: ScenarioId): Result {
   if (p.quest) return no('Terminez ou abandonnez d’abord votre partie en cours');
   if (s.citizen && c) return no('Ce défi se joue sans mairie');
   if (!s.citizen && !c) return no('Il faut être maire pour cela');
-  const story = id === 'story';
+  const story = id === 'story',
+    acts = isCampaign(id) || id === 'horizon';
   p.quest = {
     id,
     city: p.city,
-    start: story || s.citizen ? w.day : -1,
+    start: story || acts || s.citizen ? w.day : -1,
     since: w.day,
     step: 0,
-    scene: story,
+    scene: story || acts,
     marks: [],
     cast: {},
     proof: 0,
     goals: goalsFor(w, p, id),
+    list: [],
+    base: c ? { kept: c.kept, stood: c.stood, endured: c.endured } : {},
     held: 0,
     ending: '',
     medal: 0,
   };
+  if (acts) p.quest.list = isCampaign(id) ? CAMPAIGNS[id][0].aims : horizon(w, p, c);
   // An empty site gets a first district, the same as any neighbouring city at its foundation.
   if (c && !story && c.pop < 20 && !w.of(c.id, 'res').length) {
     const cash = Math.max(c.money, 25000);
@@ -288,13 +323,19 @@ export function begin(w: World, p: Player, id: ScenarioId): Result {
     for (const t of ['wind', 'wind', 'water'] as const) place(w, c, t, { reserve: 0 });
     c.money = cash;
   }
-  return ok(p.quest.start < 0 && c.pop < ALIVE ? `Le défi commencera à ${ALIVE} habitants` : s.start);
+  return ok(!acts && !story && !s.citizen && c.pop < ALIVE ? `Le défi commencera à ${ALIVE} habitants` : s.start);
 }
 function answer(w: World, p: Player, choice: number): Result {
   const q = p.quest;
   if (!q) return no('Aucune partie en cours');
   if (q.ending) {
     p.quest = null;
+    return ok('');
+  }
+  // An act is read, not answered.
+  if (q.list.length && q.scene) {
+    q.scene = false;
+    q.since = w.day;
     return ok('');
   }
   const c = w.cities[p.city],
@@ -396,6 +437,82 @@ function challengeDaily(w: World, p: Player, q: Quest) {
   if (q.held >= (s.citizen ? 1 : HOLD)) finish(w, p, q, true);
   else if (t >= s.days![2]) finish(w, p, q, false);
 }
+/** Aims written for the city as it is today: three things a little further than where it stands. */
+export function horizon(w: World, p: Player, c: City): Aim[] {
+  const r = w.rng,
+    now = (m: Metric) => Math.round(measure(w, p, m)) || 0,
+    step = (v: number, k: number, unit: number) => Math.ceil((v * k) / unit) * unit,
+    full = c.pop > w.opts.people * 0.8,
+    n = (v: number) => v.toLocaleString('fr-FR'),
+    up = (m: Metric, v: number, text: string, unit?: '%' | '€'): Aim => ({ m, v, text, ...(unit ? { unit } : {}) }),
+    down = (m: Metric, v: number, text: string, unit?: '%'): Aim => ({
+      m,
+      v,
+      less: true,
+      text,
+      ...(unit ? { unit } : {}),
+    }),
+    pool: Aim[] = [];
+  const add = (ok: boolean, a: Aim) => ok && pool.push(a);
+  const people = step(Math.max(60, c.pop), 1.15, 10),
+    cash = step(Math.max(20000, now('money')), 1.3, 5000),
+    sales = step(Math.max(400, now('exports')), 1.25, 100),
+    force = step(Math.max(8, now('might')), 1.3, 1),
+    land = Math.floor(now('land') + 2);
+  add(!full, up('pop', people, `${n(people)} habitants`));
+  add(true, up('money', cash, `${n(cash)} € en caisse`, '€'));
+  add(c.pop > 150, up('exports', sales, `Exporter pour ${n(sales)} € par jour`, '€'));
+  add(c.pop > 300, up('might', force, `Une armée de force ${force}`));
+  add(land <= 90, up('land', land, `Tenir ${land} % de la carte`, '%'));
+  add(c.mood < 70, up('mood', Math.round(c.mood) + 4, `${Math.round(c.mood) + 4} % d’humeur`, '%'));
+  add(c.trust < 72, up('trust', Math.round(c.trust) + 4, `${Math.round(c.trust) + 4} % de confiance`, '%'));
+  add(c.bio < 68, up('bio', Math.round(c.bio) + 5, `${Math.round(c.bio) + 5} % de biodiversité`, '%'));
+  add(c.river < 85, up('river', Math.round(c.river) + 7, `Rivière propre à ${Math.round(c.river) + 7} %`, '%'));
+  add(
+    c.pollution > 9,
+    down('smoke', Math.round(c.pollution * 0.82), `Pollution sous ${Math.round(c.pollution * 0.82)}`),
+  );
+  add(c.crime > 12, down('crime', Math.round(c.crime * 0.8), `Criminalité sous ${Math.round(c.crime * 0.8)} %`, '%'));
+  add(
+    now('jobless') > 7,
+    down('jobless', Math.round(now('jobless') * 0.75), `Chômage sous ${Math.round(now('jobless') * 0.75)} %`, '%'),
+  );
+  add(c.linked && c.pop > 120, up('kept', 1, 'Honorer un contrat étranger jusqu’au bout'));
+  add(w.opts.wrath > 0, up('endured', 1, 'Traverser la prochaine catastrophe'));
+  // Never three aims of growth: a city is more than a curve.
+  return r.shuffle(pool).slice(0, 3);
+}
+/** What the world throws at the city when an act needs it. Waits a few days, and lets chance do it first. */
+const SKIES: Partial<Record<number, WrathId>> = { 1: 'hurricane', 2: 'deluge', 3: 'scorch', 4: 'freeze' };
+function stir(w: World, p: Player, q: Quest, c: City) {
+  if (w.day - q.since < 4 || q.scene) return;
+  if (q.id === 'wildsky' && SKIES[q.step] && !w.wrath && measure(w, p, 'endured') < q.step) brew(w, SKIES[q.step]!, c);
+  if (q.id === 'empire' && q.step === 3 && !w.threat && measure(w, p, 'stood') < 1)
+    threaten(w, c, POWERS_FAR.length - 1);
+}
+function actsDaily(w: World, p: Player, q: Quest) {
+  const c = w.cities[p.city];
+  if (!c) return;
+  q.city = c.id;
+  stir(w, p, q, c);
+  if (q.scene) return;
+  q.held = q.list.every((a) => met(w, p, a)) ? q.held + 1 : 0;
+  if (!q.held || w.day - q.since < BREATH) return;
+  q.held = 0;
+  q.since = w.day;
+  const l = isCampaign(q.id) ? CAMPAIGNS[q.id] : null;
+  c.money += l ? l[q.step].gift : Math.round(revenue(c) * 1.2);
+  fame(w, p, 40);
+  if (l && q.step + 1 >= l.length) return finish(w, p, q, true);
+  q.step++;
+  q.scene = true;
+  if (l) q.list = l[q.step].aims;
+  else {
+    q.base = { kept: c.kept, stood: c.stood, endured: c.endured };
+    q.list = horizon(w, p, c);
+    if (q.step % 5 === 0) w.say(c.id, 'politics', `${c.name} franchit son ${q.step}e horizon`, { big: true });
+  }
+}
 function storyDaily(w: World, p: Player, q: Quest) {
   const c = w.cities[p.city];
   // Between two town halls, the story waits.
@@ -444,7 +561,9 @@ export function questsDaily(w: World, online: (p: Player) => boolean) {
     const q = p.quest;
     if (!q || q.ending) continue;
     if (q.id === 'story') storyDaily(w, p, q);
-    else if (online(p)) challengeDaily(w, p, q);
+    else if (q.list.length) {
+      if (online(p)) actsDaily(w, p, q);
+    } else if (online(p)) challengeDaily(w, p, q);
     else if (q.start >= 0) q.start++;
   }
 }
@@ -471,8 +590,9 @@ export function questDTO(w: World, p: Player): QuestDTO | null {
     marks: q.marks,
     cast: who,
     city: c?.name ?? '',
+    list: aimsOf(q),
     aims: aimsOf(q).map((a, i) => {
-      const goal = q.id === 'story' ? a.v : q.goals[i],
+      const goal = q.id === 'story' || q.list.length ? a.v : q.goals[i],
         v = Math.round(measure(w, p, a.m));
       return { now: Number.isFinite(v) ? v : 0, goal, ok: met(w, p, a, goal) };
     }),

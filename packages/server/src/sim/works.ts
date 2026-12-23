@@ -13,7 +13,6 @@ import {
   MODES,
   type Mode,
   PRACTICE,
-  RESOURCE_KEYS,
   RESOURCES,
   type Resource,
   STORAGE,
@@ -22,6 +21,7 @@ import {
   thrift,
 } from '@mandat/shared';
 import { light } from './atom.ts';
+import { dig, industryDaily, surplus } from './economy.ts';
 import { collapse } from './hazards.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
@@ -47,13 +47,15 @@ export const runningCost = (b: Building, c?: City) =>
 export const underConstruction = (w: World, b: Building) => b.ready > w.tick;
 // --- Market -----------------------------------------------------------------
 /** Share of the market price borne by, or paid to, the city. Citizens and companies handle the rest. */
-const SHARE: Record<Resource, { imports: number; exports: number }> = {
+const SHARE: Partial<Record<Resource, { imports: number; exports: number }>> = {
   food: { imports: 0.3, exports: 0.75 },
   wood: { imports: 1.3, exports: 0.75 },
   stone: { imports: 1.3, exports: 0.75 },
-  ore: { imports: 0, exports: 0.75 },
   goods: { imports: 0, exports: 0.12 },
 };
+const SOLD = Object.fromEntries(Object.entries(SHARE).map(([k, v]) => [k, v.exports])) as Partial<
+  Record<Resource, number>
+>;
 export const storage = (w: World, c: City) => STORAGE + w.of(c.id, 'depot').filter((b) => b.on).length * STORAGE_DEPOT;
 export function produce(c: City, k: Resource, n: number) {
   c.stock[k] += n;
@@ -64,16 +66,8 @@ export function consume(w: World, c: City, k: Resource, n: number, billed = true
   const own = Math.min(n, c.stock[k]);
   c.stock[k] -= own;
   c.used[k] += n;
-  if (billed) c.trade.imports += (n - own) * RESOURCES[k].price * w.prices[k] * SHARE[k].imports;
+  if (billed) c.trade.imports += (n - own) * RESOURCES[k].price * w.prices[k] * (SHARE[k]?.imports ?? 1);
 }
-export function marketDaily(w: World) {
-  for (const k of RESOURCE_KEYS) {
-    const scarce = k === 'food' && w.cal.season === 0 ? 1.15 : 1;
-    w.prices[k] =
-      Math.round(clamp(w.prices[k] + (scarce - w.prices[k]) * 0.08 + w.rng.range(-0.07, 0.07), 0.55, 1.8) * 100) / 100;
-  }
-}
-
 // --- Production ---------------------------------------------------------------
 /** Season and weather decide how much an open field gives. */
 const HARVEST = [0.45, 1, 1.25, 1.3];
@@ -86,7 +80,7 @@ export function grownTrees(w: World, x: number, y: number, r: number) {
   return l;
 }
 /** Digs the hill little by little around a mine or quarry. */
-function dig(w: World, b: Building, p: number) {
+function scar(w: World, b: Building, p: number) {
   if (!w.rng.chance(p)) return;
   const x = b.x + w.rng.int(-2, 3),
     y = b.y + w.rng.int(-2, 3);
@@ -132,13 +126,22 @@ export function productionDaily(w: World, c: City): number {
         give('food', n * 6 * k * (0.35 + c.river * 0.0065));
         break;
       case 'mine':
-        give('ore', n * 4 * k);
-        dig(w, b, 0.06 * k);
+        dig(w, c, b, n * k);
+        scar(w, b, 0.06 * k);
         if (r.chance(0.0025 * k * (b.mode === 1 ? 3 : 1))) mineAccident(w, c, b);
         break;
       case 'quarry':
-        give('stone', n * 5 * k);
-        dig(w, b, 0.08 * k);
+        dig(w, c, b, n * k);
+        scar(w, b, 0.08 * k);
+        break;
+      case 'well':
+      case 'rig':
+        dig(w, c, b, n * k);
+        if (r.chance(b.type === 'rig' ? 0.0012 * (b.mode === 1 ? 4 : 1) : 0.0005)) spill(w, c, b);
+        break;
+      case 'coal':
+        // The city's own coal first; the rest comes by train.
+        consume(w, c, 'coal', 20 * k);
         break;
       case 'lumber': {
         const trees = r.shuffle(grownTrees(w, b.x, b.y, BUILDINGS.lumber.radius!)),
@@ -153,8 +156,11 @@ export function productionDaily(w: World, c: City): number {
         break;
       }
       case 'ind': {
-        const q = n * 2 * (knows(c, 'robotics') ? 1.5 : 1);
-        consume(w, c, 'ore', q / 2);
+        const q = n * 2 * (knows(c, 'robotics') ? 1.5 : 1),
+          local = Math.min(q / 2, c.stock.ore);
+        // Workshops pay for the iron they take from the town's yard, and find the rest themselves.
+        c.trade.local += local * RESOURCES.ore.price * w.prices.ore * 0.75;
+        consume(w, c, 'ore', q / 2, false);
         give('goods', q);
         break;
       }
@@ -196,26 +202,32 @@ export function productionDaily(w: World, c: City): number {
         break;
     }
   }
+  industryDaily(w, c);
   // Food: a covered market halves what is wasted.
   consume(w, c, 'food', c.pop * (w.of(c.id, 'market').some((b) => b.on) ? 1 : 1.12));
   // Waste: collected, or piling up on the pavements.
   const bags = c.pop * (c.policies.includes('recycling') ? 0.75 : 1) + c.employed * 0.2;
   c.handled = Math.round(handled);
   c.waste = Math.max(0, c.waste * 0.9 + bags - handled);
-  // Surplus is sold once warehouses are three-quarters full.
-  const max = storage(w, c);
-  for (const k of RESOURCE_KEYS) {
-    const extra = c.stock[k] - max * 0.75;
-    if (extra <= 0) continue;
-    const sold = Math.max(extra * 0.5, c.stock[k] - max);
-    c.stock[k] -= sold;
-    c.trade.exports += sold * RESOURCES[k].price * w.prices[k] * SHARE[k].exports;
-  }
+  // Surplus is sold as the mayor asked.
+  surplus(w, c, SOLD);
   return income;
 }
 /** Bags of rubbish per citizen: above 1.5, everybody notices. */
 export const filth = (c: City) => (c.pop > 60 ? clamp(c.waste / c.pop - 1.5, 0, 8) : 0);
 
+/** Oil where it should not be: the river pays, then the fish, then the mayor. */
+function spill(w: World, c: City, b: Building) {
+  b.hp = Math.max(15, b.hp - 45);
+  c.river = Math.max(4, c.river - (b.type === 'rig' ? 34 : 14));
+  c.boost -= 3;
+  w.fx.push({ k: 'boom', x: b.x + b.n / 2, y: b.y + b.n / 2, r: 1.4 });
+  w.say(c.id, 'city', b.type === 'rig' ? `Marée noire au large de ${c.name}` : `Fuite de pétrole près de ${c.name}`, {
+    x: b.x,
+    y: b.y,
+    big: true,
+  });
+}
 function mineAccident(w: World, c: City, b: Building) {
   const hurt = b.work.map((id) => w.agents.get(id)!).filter((a) => a && w.rng.chance(0.4));
   for (const a of hurt) {

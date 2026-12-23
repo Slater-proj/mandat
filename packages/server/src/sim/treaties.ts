@@ -1,5 +1,5 @@
 /** Relations between cities: treaties with real flows, negotiated one to one, honoured or broken. */
-import { DEAL_DAYS, DEALS, type DealKind, type Resource, type TreatyDTO } from '@mandat/shared';
+import { DEAL_DAYS, DEALS, type DealKind, RESOURCES, type Resource, type TreatyDTO } from '@mandat/shared';
 import { no, ok, type Result } from './commands.ts';
 import { rel } from './crises.ts';
 import { clamp } from './rng.ts';
@@ -8,6 +8,8 @@ import type { City, World } from './world.ts';
 
 /** Minimum relation required to sign. */
 const TRUST: Partial<Record<DealKind, number>> = { trade: 50, science: 55, police: 55, twin: 60, truce: 30 };
+/** Deals whose cargo comes out of a warehouse. `gas` is the pipe between two networks, not the raw material. */
+const isGoods = (k: DealKind): k is DealKind & Resource => k in RESOURCES && k !== 'gas';
 const between = (t: TreatyDTO, a: number, b: number) => (t.a === a && t.b === b) || (t.a === b && t.b === a);
 export const signed = (w: World, a: number, b: number, kind: DealKind) =>
   w.treaties.some((t) => t.kind === kind && t.wait < 0 && between(t, a, b));
@@ -27,8 +29,7 @@ export function spare(c: City, kind: DealKind): number {
   if (kind === 'gas') return Math.max(0, c.gas[0] - c.gas[1] * 1.2 - 20);
   if (kind === 'water') return Math.max(0, c.water[0] - c.water[1] * 1.15);
   if (kind === 'waste') return Math.max(0, c.handled - c.pop * 1.1);
-  if (kind === 'food' || kind === 'wood' || kind === 'stone' || kind === 'ore')
-    return Math.max(0, c.made[kind] - c.used[kind]) + c.stock[kind] * 0.1;
+  if (isGoods(kind)) return Math.max(0, c.made[kind] - c.used[kind]) + c.stock[kind] * 0.1;
   return 0;
 }
 /** What a city would gladly receive. */
@@ -38,16 +39,15 @@ export function lack(c: City, kind: DealKind): number {
   if (kind === 'gas') return Math.max(0, Math.max(c.gas[1] * 1.2, c.pop * 0.12) - c.gas[0]);
   if (kind === 'water') return Math.max(0, c.water[1] * 1.25 + 20 - c.water[0]);
   if (kind === 'waste') return Math.max(0, c.pop * 1.1 - c.handled);
-  if (kind === 'food' || kind === 'wood' || kind === 'stone' || kind === 'ore')
-    return Math.max(0, c.used[kind] - c.made[kind]);
+  if (isGoods(kind)) return Math.max(0, c.used[kind] - c.made[kind]);
   return 0;
 }
 /** Would this city's NPC mayor accept? Returns the reason for a refusal, or ''. */
-function verdict(me: City, other: City, t: TreatyDTO): string {
+function verdict(w: World, me: City, other: City, t: TreatyDTO): string {
   const r = me.relations[other.id] ?? 50;
   if (r < (TRUST[t.kind] ?? 25)) return `${me.name} refuse : la relation est trop fraîche (${Math.round(r)} %)`;
   if (!DEALS[t.kind].flow) return '';
-  const fair = t.amount * DEALS[t.kind].fair,
+  const fair = t.amount * DEALS[t.kind].fair * (isGoods(t.kind) ? w.prices[t.kind] : 1),
     good = 1 + (r - 50) / 200;
   if (t.a === me.id) {
     if (spare(me, t.kind) < t.amount) return `${me.name} n’a pas un tel surplus`;
@@ -96,7 +96,7 @@ export function propose(
     w.treaties.push(t);
     return ok(`Proposition envoyée à la mairie de ${o.name}`);
   }
-  const why = verdict(o, c, t);
+  const why = verdict(w, o, c, t);
   if (why) return no(why);
   sign(w, t);
   return ok(`${o.name} signe : ${d.name.toLowerCase()}`);
@@ -166,11 +166,14 @@ export function treatiesDaily(w: World) {
       a.deals.in += t.price;
       b.deals.out += t.price;
     }
-    if (t.kind === 'food' || t.kind === 'wood' || t.kind === 'stone' || t.kind === 'ore') {
+    if (isGoods(t.kind)) {
       const k: Resource = t.kind,
         v = Math.min(t.amount, a.stock[k]);
       a.stock[k] -= v;
       b.stock[k] += v;
+      // Selling weapons to a city is choosing a side: its enemies take note.
+      if (k === 'weapons' && v)
+        for (const o of w.cities) if (o.founded && atWar(w, o.id, b.id) && o !== a) rel(w, a, o.id, -2);
       if (v < t.amount * 0.5) {
         // Short delivery: the seller gives half of the price back.
         a.money -= t.price / 2;
@@ -199,11 +202,24 @@ function seek(w: World, c: City) {
   if (!others.length) return;
   const o = w.rng.pick(others),
     r = c.relations[o.id] ?? 50;
-  for (const kind of ['energy', 'water', 'gas', 'waste', 'food', 'ore'] as const) {
+  for (const kind of [
+    'energy',
+    'water',
+    'gas',
+    'waste',
+    'food',
+    'ore',
+    'coal',
+    'copper',
+    'oil',
+    'steel',
+    'fuel',
+    'chips',
+  ] as const) {
     const sell = Math.min(spare(c, kind) * 0.7, lack(o, kind)),
       need = Math.min(lack(c, kind), spare(o, kind) * 0.7),
       amount = Math.floor(clamp(Math.max(sell, need), 0, DEALS[kind].max));
-    if (amount < 15 || r < 35) continue;
+    if (amount * DEALS[kind].fair < 15 || amount < 3 || r < 35) continue;
     if (
       propose(w, c, { city: o.id, kind, sell: sell >= need, amount, price: Math.round(amount * DEALS[kind].fair) }).ok
     )

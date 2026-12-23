@@ -14,6 +14,7 @@ import {
   GRADES,
   HOMES,
   isTunable,
+  LEASABLE,
   type MeDTO,
   NATIVE,
   ORIGINS,
@@ -37,6 +38,7 @@ import { BRAIN_ACTS } from './sim/brain.ts';
 import { councilState, forecast } from './sim/council.ts';
 import { craftsDTO, lureFor, plansFor, teacher } from './sim/crafts.ts';
 import { crisisDTO } from './sim/crises.ts';
+import { industryDTO, leasePrice } from './sim/economy.ts';
 import { buildingPrice, classOf, landPrice } from './sim/estate.ts';
 import { fileDTO, projectDTO } from './sim/files.ts';
 import { creditOf, financeOf } from './sim/finance.ts';
@@ -244,6 +246,9 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     made: rounded(c.made),
     used: rounded(c.used),
     prices: w.prices,
+    sealed: c.sealed,
+    bio: r(c.bio),
+    measures: c.measures,
     realty: { ...c.realty, index: Math.round(c.realty.index * 100) / 100, rent: r1(c.realty.rent) },
     credit: creditOf(w, c),
     quarters: c.quarters,
@@ -299,6 +304,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
       posture: c.general.plan.k,
       odds: c.general.plan.odds,
       finance: financeOf(w, c),
+      industry: industryDTO(w, c),
       secret: r(c.secret),
       dirt: r(c.dirt),
       pact: c.mafia.pact,
@@ -483,7 +489,7 @@ export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO
     mode: b.mode,
     fund: b.fund,
     shut: b.shut,
-    tunable: isTunable(b.type) && !b.dead,
+    tunable: isTunable(b.type) && !b.dead && !b.firm,
     output: b.out,
     upkeep: r(runningCost(b, w.cities[b.city])),
     residents: L(b.res),
@@ -494,6 +500,9 @@ export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO
     cash: r(b.cash),
     value: r(w.value[i]),
     pollution: r(w.pollution[i]),
+    firm: LEASABLE.includes(b.type)
+      ? { on: !!b.firm, cash: r(b.firm?.cash ?? 0), due: b.firm?.due ?? 0, price: leasePrice(b, !b.firm) }
+      : null,
   };
 }
 export function people(w: World, city: number, q: string): { list: PersonLine[]; total: number } {

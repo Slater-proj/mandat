@@ -1,5 +1,6 @@
 /** The forest lives: trees grow, age, die, spread their seeds and heal burnt ground. */
 import { ASH, BIRCH, CELLS, cx, cy, idx, inMap, PINE, SPECIES, THORN } from '@mandat/shared';
+import { hemmed } from './concrete.ts';
 import { clamp } from './rng.ts';
 import { speciesAt } from './terrain.ts';
 import { isWildGround } from './works.ts';
@@ -23,7 +24,7 @@ export function floraDaily(w: World) {
         w.tree[i] = 0;
         w.touch(i);
       }
-    } else if (k > 0 && isWildGround(w, i) && !w.zone[i]) seed(w, i, k);
+    } else if (k > 0 && isWildGround(w, i) && !w.zone[i] && (!w.owner[i] || hemmed(w, i) < 9)) seed(w, i, k);
   }
 }
 function grow(w: World, i: number) {

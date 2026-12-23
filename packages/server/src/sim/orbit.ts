@@ -58,7 +58,10 @@ export function startMission(w: World, c: City, m: MissionId, pal: number): Resu
 }
 export function orbitDaily(w: World, c: City) {
   const q = c.orbit;
-  if (flown(c, 'moon')) c.stock.ore += 45;
+  if (flown(c, 'moon')) {
+    c.stock.ore += 45;
+    c.stock.cobalt += 8;
+  }
   if (!q.cur) return;
   const pad = w.of(c.id, 'spaceport').find((b) => b.on);
   if (!pad) return; // no current, no staff: the countdown waits

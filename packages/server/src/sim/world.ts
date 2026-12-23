@@ -1,4 +1,5 @@
 import type {
+  Aim,
   Animal,
   AnnalDTO,
   CrewKind,
@@ -6,6 +7,8 @@ import type {
   Goal,
   HouseDTO,
   LifeGoal,
+  MeasureId,
+  Metric,
   MoveReason,
   Options,
   PaperDTO,
@@ -19,11 +22,14 @@ import type {
   Society,
   Stance,
   Stock,
+  StockRule,
+  ThreatDTO,
   TreatyDTO,
   UnitDTO,
   UnitKind,
   Vec,
   Way,
+  WrathDTO,
 } from '@mandat/shared';
 import {
   type Air,
@@ -59,6 +65,7 @@ import {
   type OrbitDTO,
   type Order,
   type Part,
+  POWERS_FAR,
   type QuarterDTO,
   type QuestDTO,
   type RouteDTO,
@@ -81,6 +88,7 @@ import {
 import { type Beast, blankEco, type Eco, stranger } from './beasts.ts';
 import { type Brain, newBrain } from './brain.ts';
 import { crafted, FAME_START, talent } from './crafts.ts';
+import { type Market, newMarket } from './economy.ts';
 import type { Journal } from './edit.ts';
 import type { Facts } from './gazette.ts';
 import { Grid } from './grid.ts';
@@ -88,6 +96,7 @@ import { emptyHabitat, type Habitat, sense } from './habitat.ts';
 import { newHouse } from './house.ts';
 import { seedAway } from './journeys.ts';
 import { migrate2, type Save } from './migrate.ts';
+import { type Deposit, seedVeins } from './minerals.ts';
 import { blankFlows, type Wave } from './moves.ts';
 import { clamp, Rng } from './rng.ts';
 import { RoadNet } from './roads.ts';
@@ -233,6 +242,8 @@ export interface Building {
   q: number;
   ask: number;
   keep: number;
+  /** Private company running the plant: its treasury, and what it owes the city each day. */
+  firm: { cash: number; due: number } | null;
 }
 /** A group of wild animals of one species. */
 export interface Herd {
@@ -519,7 +530,7 @@ export interface City {
   made: Stock;
   used: Stock;
   /** Money made or spent on the resource market today. */
-  trade: { imports: number; exports: number };
+  trade: { imports: number; exports: number; local: number };
   waste: number;
   handled: number;
   drugs: number;
@@ -571,6 +582,19 @@ export interface City {
   orbit: OrbitDTO;
   facts: Facts | null;
   portraits: number[];
+  rules: Partial<Record<Resource, StockRule>>;
+  tariff: number;
+  far: number[];
+  hauled: number;
+  leases: number;
+  gasSaved: number;
+  sealed: number;
+  bio: number;
+  measures: MeasureId[];
+  surveys: number;
+  kept: number;
+  stood: number;
+  endured: number;
 }
 export interface Player {
   id: number;
@@ -619,6 +643,9 @@ export interface Quest {
   /** Weight of the evidence gathered. Never shown: the verdict is a surprise. */
   proof: number;
   goals: number[];
+  /** Aims of the act or horizon under way, and what the counters said when it began. */
+  list: Aim[];
+  base: Partial<Record<Metric, number>>;
   held: number;
   ending: QuestDTO['ending'];
   medal: number;
@@ -729,6 +756,11 @@ export class World {
   wrecks: { i: number; until: number }[] = [];
   /** Current price of each resource compared with its usual price. */
   prices: Stock = emptyStock(1);
+  /** Economic weather of the world and its contracts (see economy.ts), deposits, powers and skies that threaten. */
+  market: Market = newMarket();
+  veins: Deposit[] = [];
+  threat: ThreatDTO | null = null;
+  wrath: WrathDTO | null = null;
   treaties: TreatyDTO[] = [];
   /** How dramatic recent days were, 0 to 100 (see director.ts). */
   tension = 0;
@@ -829,6 +861,7 @@ export class World {
       this.tree = t.tree;
       this.flora = t.flora;
       this.sites = t.sites;
+      this.veins = seedVeins(seed, t.height);
     }
   }
   sites: { x: number; y: number }[] = [];
@@ -925,6 +958,20 @@ export class World {
         if (inMap(a, b) && this.road[idx(a, b)] && this.road[idx(a, b)] < HIGHWAY) return idx(a, b);
     return -1;
   }
+  /** Street a building opens on. Crews of a platform at sea leave from the closest port. */
+  access(b: Building): number {
+    if (b.type !== 'rig') return this.roadBeside(b.x, b.y, b.n);
+    let best = -1,
+      bd = Infinity;
+    for (const p of this.of(b.city, 'port')) {
+      const d = Math.hypot(p.x - b.x, p.y - b.y);
+      if (p.road >= 0 && p.ready <= this.tick && d < bd) {
+        bd = d;
+        best = p.road;
+      }
+    }
+    return best;
+  }
   addBuilding(city: number, type: BType, x: number, y: number, n = BUILDINGS[type].size): Building {
     const def = BUILDINGS[type],
       cells = this.footprint(x, y, n);
@@ -950,7 +997,8 @@ export class World {
       ...buildingV3(),
       ...this.design(city, type, 1),
     };
-    if (n > 1) {
+    // Platforms stand on legs: the sea floor is left alone.
+    if (n > 1 && type !== 'rig') {
       const m = Math.round(cells.reduce((s, i) => s + this.height[i], 0) / cells.length);
       for (const i of cells) this.height[i] = m;
       this.bank(x, y, n, m);
@@ -1103,7 +1151,7 @@ export const encodeLayer = b64;
 
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 9,
+    v: 10,
     tick: w.tick,
     seed: w.seed,
     rng: w.rng.state,
@@ -1154,6 +1202,10 @@ const FIELDS = [
   'lost',
   'firsts',
   'routes',
+  'market',
+  'veins',
+  'threat',
+  'wrath',
 ] as const;
 export function deserialize(json: string): World {
   const d = JSON.parse(json);
@@ -1179,7 +1231,8 @@ export function deserialize(json: string): World {
   if (d.v === 6) migrate6(d);
   if (d.v === 7) migrate7(d);
   if (d.v === 8) migrate8(d);
-  if (d.v !== 9) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 9) migrate9(d);
+  if (d.v !== 10) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -1232,6 +1285,22 @@ const PLOTS_V7: Partial<Record<BType, number>> = Object.fromEntries([
   ...'hospital courthouse rescue gasplant hydro station wheel arch glasshouse'.split(' ').map((t) => [t, 2]),
   ['intl', 4],
 ]);
+/** v9 (0.9) to v10 (1.0): deposits, a world market, powers beyond the map, great disasters. */
+function migrate9(d: Save) {
+  d.v = 10;
+  const fresh = new World(d.seed, true);
+  d.market = fresh.market;
+  d.threat = null;
+  d.wrath = null;
+  d.veins = seedVeins(d.seed, new Uint8Array(Buffer.from(d.layers.height, 'base64')));
+  d.prices = { ...emptyStock(1), ...d.prices };
+  for (const b of d.buildings) b.firm = null;
+  for (const c of d.cities) {
+    Object.assign(c, cityV10());
+    for (const k of ['stock', 'made', 'used'] as const) c[k] = { ...emptyStock(0), ...c[k] };
+  }
+  for (const p of d.players) if (p.quest) Object.assign(p.quest, { list: [], base: {} });
+}
 /** v8 (0.8) to v9 (0.9): loans, districts, lines drawn by hand, a direction for each city. */
 function migrate8(d: Save) {
   d.v = 9;
@@ -1423,12 +1492,14 @@ export const buildingV3 = () => ({
   q: 1,
   ask: 0,
   keep: 0,
+  firm: null as { cash: number; due: number } | null,
 });
 export const cityV3 = () => ({
-  stock: emptyStock(80),
+  // A town starts with bread and planks, not with gold.
+  stock: { ...emptyStock(), food: 80, wood: 80, stone: 80, ore: 80, goods: 80 },
   made: emptyStock(),
   used: emptyStock(),
-  trade: { imports: 0, exports: 0 },
+  trade: { imports: 0, exports: 0, local: 0 },
   waste: 0,
   handled: 0,
   drugs: 0,
@@ -1482,6 +1553,27 @@ export const cityV9 = () => ({
   credit: 0,
   quarters: [] as QuarterDTO[],
   vision: { k: 'grow', speech: '', since: 0, ai: false } as VisionDTO,
+});
+/** Fields added by 1.0. */
+export const cityV10 = () => ({
+  trade: { imports: 0, exports: 0, local: 0 },
+  /** What the mayor asks of each stock, customs, and relation with each power beyond the map. */
+  rules: {} as Partial<Record<Resource, StockRule>>,
+  tariff: 0,
+  far: POWERS_FAR.map(() => 50),
+  /** Weight carried today, owed by companies today, share of the gas that did not have to be bought. */
+  hauled: 0,
+  leases: 0,
+  gasSaved: 0,
+  /** Share of the land under concrete, and biodiversity, 0 to 100 (see concrete.ts). */
+  sealed: 0,
+  bio: 60,
+  measures: [] as MeasureId[],
+  surveys: 0,
+  /** Foreign contracts honoured, foreign threats and great disasters lived through. */
+  kept: 0,
+  stood: 0,
+  endured: 0,
 });
 export const agentV6 = () => ({ rum: [] as Agent['rum'] });
 export const agentV5 = () => ({ due: 0, sire: 0 });

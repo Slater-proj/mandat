@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { absorb, fall, resettle, secede, vacant } from '../src/sim/ages.ts';
 import { detonate, disarm, forge, launch, shieldOf } from '../src/sim/atom.ts';
 import { apply } from '../src/sim/commands.ts';
-import { startMission } from '../src/sim/orbit.ts';
+import { orbitDaily, startMission } from '../src/sim/orbit.ts';
 import { declareWar, endWar, might } from '../src/sim/war.ts';
 import { type City, deserialize, serialize, type World } from '../src/sim/world.ts';
 import { run, withPlayer } from './helpers.ts';
@@ -112,9 +112,9 @@ describe('arme atomique', () => {
     A.money = 1e6;
     expect(forge(w, A).ok).toBe(false);
     put(A, 'silo');
-    A.stock.ore = 0;
-    expect(forge(w, A).msg).toContain('minerais');
-    A.stock.ore = ATOM.ore;
+    A.stock.uranium = 0;
+    expect(forge(w, A).msg).toContain('uranium');
+    A.stock.uranium = ATOM.uranium;
     expect(forge(w, A).ok).toBe(true);
     expect(launch(w, A, 5, 5).ok).toBe(false);
     w.opts.atom = 0;
@@ -171,15 +171,18 @@ describe('conquête spatiale', () => {
     w.opts.progress = 0;
     A.money = 1e6;
     expect(startMission(w, A, 'moon', -1).msg).toContain('Après');
+    // A pad without staff or current waits, however long.
+    expect(startMission(w, A, 'sputnik', -1).ok).toBe(true);
+    pad.on = false;
+    for (let d = 0; d < 20; d++) orbitDaily(w, A);
+    expect(A.orbit).toMatchObject({ cur: 'sputnik', left: MISSIONS.sputnik.days });
+    // Each failure teaches: twelve attempts are plenty.
+    pad.on = true;
     for (let t = 0; t < 12 && !A.orbit.done.length; t++) {
       if (!A.orbit.cur) expect(startMission(w, A, 'sputnik', -1).ok).toBe(true);
-      for (let d = 0; d < MISSIONS.sputnik.days; d++) {
-        pad.on = true;
-        pad.hp = 100;
-        A.orbit.left = Math.min(A.orbit.left, 1);
-        run(w, 1);
-        if (A.orbit.done.length || !A.orbit.cur) break;
-      }
+      pad.hp = 100;
+      for (let d = 0; d < MISSIONS.sputnik.days; d++) orbitDaily(w, A);
+      expect(A.orbit.cur).toBe('');
     }
     expect(A.orbit.done).toEqual(['sputnik']);
     expect(w.firsts.sputnik).toBe(A.name);

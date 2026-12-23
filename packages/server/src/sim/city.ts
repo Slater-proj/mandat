@@ -4,6 +4,7 @@ import {
   ADULT,
   BUILDINGS,
   CELLS,
+  CYCLES,
   cx,
   cy,
   DAYS_PER_YEAR,
@@ -29,6 +30,7 @@ import {
 import { airDaily, chill, paint, smogDaily } from './air.ts';
 import { light } from './atom.ts';
 import { canRise, talent } from './crafts.ts';
+import { customs } from './economy.ts';
 import { appeal, budgetOf, estateDaily, gradeFor, housingCost, landPrice, selfBuilder } from './estate.ts';
 import { openFile, upgrade } from './files.ts';
 import { owed, serviceDebt } from './finance.ts';
@@ -57,6 +59,7 @@ import {
   underConstruction,
 } from './works.ts';
 import { type Agent, type Building, type City, cityV3, type World } from './world.ts';
+import { strain } from './wrath.ts';
 
 /** Production and use of one connected network. */
 interface Flow {
@@ -73,6 +76,7 @@ const VITAL = new Set<string>(['services', 'order', 'defense']);
  */
 export function utilities(w: World) {
   const cold = chill(w),
+    extra = w.cities.map((c) => strain(w, c)),
     nets: Record<Net, Map<number, Flow>> = { power: new Map(), water: new Map(), gas: new Map() };
   /** Network a building draws from or feeds. Unplugged buildings share a network where nothing flows. */
   const at = (b: Building, k: Net): Flow => {
@@ -95,7 +99,7 @@ export function utilities(w: World) {
   const season = w.cal.season,
     heat = w.weather.kind === 'heatwave';
   for (const b of w.buildings.values()) {
-    b.road = w.roadBeside(b.x, b.y, b.n);
+    b.road = w.access(b);
     if (off(b)) continue;
     const d = BUILDINGS[b.type],
       yields = (modeOf(b).effect ?? 1) * (d.jobs[0] ? FUNDS[b.fund].effect : 1);
@@ -180,6 +184,7 @@ export function utilities(w: World) {
     else if (underConstruction(w, b)) why = 'En chantier';
     else if (b.shut) why = 'Fermé par la mairie';
     else if (w.flooded.has(w.cellOf(b)) && b.type !== 'hall') why = 'Inondé';
+    else if (b.type === 'rig' && b.road < 0) why = 'Aucun port en service';
     else if (b.road < 0 && !remote(b)) why = 'Aucune route';
     else if (starved.has(b.id)) why = starved.get(b.id)!;
     else if ((b.type === 'wind' || b.type === 'solar' || b.type === 'hydro') && !w.grid.tap(b, 'power'))
@@ -205,8 +210,8 @@ export function utilities(w: World) {
       }
       // Air conditioning in summer, solar tiles all year long.
       const comfort = b.type === 'res' ? (heat ? 1 + city.ac : 1 + warm) * (knows(city, 'solarRoofs') ? 0.5 : 1) : 1;
-      const p = d.power < 0 ? -d.power * k * comfort : 0,
-        q = d.water < 0 ? -d.water * k : 0,
+      const p = d.power < 0 ? -d.power * k * comfort * (b.type === 'res' ? extra[b.city].power : 1) : 0,
+        q = d.water < 0 ? -d.water * k * extra[b.city].water : 0,
         c = w.cities[b.city];
       c.power[1] += p;
       c.water[1] += q;
@@ -685,6 +690,8 @@ function business(w: World, c: City): number {
       const turn =
         b.work.length *
         64 *
+        CYCLES[w.market.cycle].sales *
+        (1 + (c.tariff * 0.002 - (c.tariff > 15 ? (c.tariff - 15) * 0.006 : 0))) *
         (1 + partners(w, c.id, 'trade') * 0.04) *
         regimeAt(c.rule).trade *
         (c.policies.includes('curfew') && t === 'com' ? 0.85 : 1) *
@@ -901,8 +908,9 @@ export function attractiveness(c: City) {
 function growth(w: World, c: City) {
   if (!c.linked) return;
   const lots: number[][] = [[], [], []];
-  for (let y = Math.max(0, c.y - 60); y < Math.min(MAP, c.y + 60); y++)
-    for (let x = Math.max(0, c.x - 60); x < Math.min(MAP, c.x + 60); x++) {
+  // The whole map: a city may cover it all one day.
+  for (let y = 0; y < MAP; y++)
+    for (let x = 0; x < MAP; x++) {
       const i = idx(x, y);
       if (
         w.zone[i] &&
@@ -1061,7 +1069,7 @@ function budget(w: World, c: City, sales: number, special: number) {
           defense: 'Défense',
           wonder: 'Monuments',
         }[d.cat as string]!;
-        if (b.dead || underConstruction(w, b)) continue;
+        if (b.dead || b.firm || underConstruction(w, b)) continue;
         exp[k] = (exp[k] ?? 0) + runningCost(b, c) * (b.type === 'school' ? SCHOOLS[c.school].cost : 1);
       }
     }
@@ -1082,11 +1090,17 @@ function budget(w: World, c: City, sales: number, special: number) {
   if (c.realty.sales > 0.5) inc['Droits de mutation'] = c.realty.sales * 45 * c.realty.index;
   if (c.trade.exports) inc['Ventes de ressources'] = c.trade.exports;
   if (c.trade.imports) exp['Achats de ressources'] = c.trade.imports;
-  c.trade = { imports: 0, exports: 0 };
+  if (c.trade.local) inc['Ventes aux habitants et ateliers'] = c.trade.local;
+  if (c.leases) inc.Concessions = c.leases;
+  const gate = customs(w, c);
+  if (gate) inc['Droits de douane'] = gate;
+  c.leases = 0;
+  c.trade = { imports: 0, exports: 0, local: 0 };
   if (special > 0) inc['Recettes des établissements'] = special;
   if (harbour) inc.Port = harbour;
   if (lines) inc['Trains, bateaux et avions'] = lines;
-  if (c.gas[1] && w.of(c.id, 'gasworks').length) exp['Achat de gaz'] = Math.min(c.gas[0], c.gas[1]) * 0.35;
+  if (c.gas[1] && w.of(c.id, 'gasworks').length)
+    exp['Achat de gaz'] = Math.min(c.gas[0], c.gas[1]) * 0.35 * (1 - c.gasSaved);
   const arm = upkeep(w, c);
   if (arm) exp['Solde des troupes'] = arm;
   const runs = routesCost(w, c),

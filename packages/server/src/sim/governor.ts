@@ -30,11 +30,12 @@ import { gust } from './city.ts';
 import { annex, apply, siteIssue } from './commands.ts';
 import { lockOf, priceHere, study } from './crafts.ts';
 import { rel } from './crises.ts';
+import { cellsOf, type Deposit } from './minerals.ts';
 import { missionIssue, orbitPlan } from './orbit.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
-import { lineBuilder, townPlanner, treasurer } from './steward.ts';
+import { industrialist, lineBuilder, townPlanner, treasurer } from './steward.ts';
 import { around, stops } from './transport.ts';
 import { atWar, military } from './war.ts';
 import type { Building, City, Persona, World } from './world.ts';
@@ -112,7 +113,9 @@ export function govern(w: World, c: City, plan: Plan) {
             ? 'gasplant'
             : 'coal';
     // A town that keeps growing saves for a real plant, preferably on a river; windmills are for emergencies.
-    const plant = c.pop > 170 && !lockOf(w, c, big) && !c.projects.length && net(c) > BUILDINGS[big].cost / 30,
+    // It may be paid for alongside one other site, never two power stations at once.
+    const alone = c.projects.length < 2 && !c.projects.some((q) => BUILDINGS[q.type].cat === 'energy'),
+      plant = c.pop > 170 && !lockOf(w, c, big) && alone && net(c) > BUILDINGS[big].cost / 30,
       later = { ...plan, later: true };
     if (plant && ((r.chance(0.5) && place(w, c, 'hydro', later)) || place(w, c, big, later))) {
       /* On its way. */
@@ -139,7 +142,6 @@ export function govern(w: World, c: City, plan: Plan) {
       ],
       ['univ', P > 260 ? 1.3 + P / 1500 : 0],
       ['stadium', P > 240 ? 0.6 + P / 1400 : 0],
-      ['mine', P > 160 ? 1.2 - p.eco / 120 : 0],
       ['port', P > 200 ? 1.2 : 0],
       ['airport', P > 480 ? 1.1 : 0],
       ['farm', P > 55 ? P / 260 + 0.45 : 0],
@@ -199,9 +201,11 @@ export function govern(w: World, c: City, plan: Plan) {
   if (r.chance(0.08)) tuneBuildings(w, c, p);
   if (r.chance(0.2)) railway(w, c, plan.reserve);
   if (P > 520 && c.money > 9000 + plan.reserve && r.chance(0.06)) motorway(w, c);
-  // Extend the city when lots run short.
+  // Extend the city when lots run short. The heart of a block has no street: nothing will ever open a door there.
   const lots = [0, 0, 0];
-  for (let i = 0; i < CELLS; i++) if (w.owner[i] === c.id + 1 && w.zone[i] && !w.at[i]) lots[w.zone[i] - 1]++;
+  for (let i = 0; i < CELLS; i++)
+    if (w.owner[i] === c.id + 1 && w.zone[i] && !w.at[i] && !w.road[i] && w.roadBeside(cx(i), cy(i), 1) >= 0)
+      lots[w.zone[i] - 1]++;
   const need = lots.map((l, z) => (c.demand[z] > 4 ? c.demand[z] / 18 + 2 - l : -5)),
     z = need.indexOf(Math.max(...need));
   if (need[z] > 0 && c.money > 1800 + plan.reserve + (c.homeless > 3 ? 0 : saving)) expand(w, c, z);
@@ -209,6 +213,13 @@ export function govern(w: World, c: City, plan: Plan) {
     treasurer(w, c, saving);
     townPlanner(w, c, p);
     lineBuilder(w, c, p, plan.reserve);
+    industrialist(w, c, p, plan.reserve + saving, (t, v) =>
+      t === 'rig'
+        ? !!v && platform(w, c, v)
+        : v
+          ? outskirts(w, c, t, { ...plan, later: true }, v)
+          : place(w, c, t, { ...plan, later: BUILDINGS[t].cost > LARGE }),
+    );
   }
   if (plan.taxes) {
     const t = { ...c.taxes },
@@ -441,6 +452,10 @@ const atEdge = (i: number) => cx(i) === 0 || cy(i) === 0 || cx(i) === MAP - 1 ||
 
 /** Noisy, dirty or smelly: kept away from homes. */
 const NASTY = new Set<BType>([
+  'well',
+  'steelworks',
+  'refinery',
+  'carworks',
   'sewer',
   'gasworks',
   'biogas',
@@ -465,7 +480,13 @@ const REACH = 26,
  * Large works do not fit in a block: looks around the town for a wide, flat, empty plot, buys it, and lays the street
  * that leads to it. Fields and quarries end up in the country, hospitals next to the last houses, ports on the water.
  */
-export function outskirts(w: World, c: City, t: BType, plan: { reserve: number; later?: boolean }): boolean {
+export function outskirts(
+  w: World,
+  c: City,
+  t: BType,
+  plan: { reserve: number; later?: boolean },
+  on?: Deposit,
+): boolean {
   const d = BUILDINGS[t],
     n = d.size,
     hall = w.of(c.id, 'hall')[0],
@@ -511,6 +532,7 @@ export function outskirts(w: World, c: City, t: BType, plan: { reserve: number; 
       ]) {
         if (x < 1 || y < 1 || x + n >= MAP || y + n >= MAP || tried.has(idx(x, y))) continue;
         tried.add(idx(x, y));
+        if (on && Math.hypot(on.x - x - (n - 1) / 2, on.y - y - (n - 1) / 2) > on.r) continue;
         const taken = total(busy, x, y, x + n, y + n);
         // A few zoned lots can be bought back, not a whole district.
         if (taken > n) continue;
@@ -539,13 +561,13 @@ export function outskirts(w: World, c: City, t: BType, plan: { reserve: number; 
             w.rng.range(0, 4);
         if (!best || score > best.score) best = { x, y, end: i, score };
       }
-    return seen >= SITES;
+    return seen >= (on ? 8 : SITES);
   };
   const p = route(
     starts,
     judge,
     (j, i) => (free(j) ? (w.road[j] ? 1 : 3 + Math.abs(w.height[j] - w.height[i]) * 4) : -1),
-    REACH * 3,
+    REACH * (on ? 7 : 3),
     () => best?.end ?? -1,
   );
   if (!p.length || !best) return false;
@@ -563,6 +585,24 @@ export function outskirts(w: World, c: City, t: BType, plan: { reserve: number; 
     }
   apply(w, c, { k: 'annex', x0: site.x, y0: site.y, x1: site.x + n - 1, y1: site.y + n - 1 });
   return apply(w, c, { k: 'build', type: t, ...site, plan: plan.later }).ok;
+}
+/** Plants a platform over a deposit at sea, as close to its middle as the shore allows. */
+function platform(w: World, c: City, v: Deposit): boolean {
+  const n = BUILDINGS.rig.size;
+  for (const i of cellsOf(v).sort(
+    (a, b) => Math.hypot(cx(a) - v.x, cy(a) - v.y) - Math.hypot(cx(b) - v.x, cy(b) - v.y),
+  ))
+    if (
+      apply(w, c, {
+        k: 'build',
+        type: 'rig',
+        x: Math.max(0, cx(i) - (n >> 1)),
+        y: Math.max(0, cy(i) - (n >> 1)),
+        plan: true,
+      }).ok
+    )
+      return true;
+  return false;
 }
 /** Joins the station to the closest railway: another city's station, an existing track, or the edge of the map. */
 export function railway(w: World, c: City, reserve: number): boolean {

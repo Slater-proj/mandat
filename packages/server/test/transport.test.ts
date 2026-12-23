@@ -132,6 +132,8 @@ describe('chantiers', () => {
   });
   it('une autoroute ne coupe pas une rue habitée', () => {
     const { w, c } = withPlayer(42);
+    // Streets are the subject here, not what the town has learnt.
+    w.opts.progress = 0;
     c.money = 1e6;
     run(w, 12);
     const b = w.of(0, 'res').find((q) => q.road >= 0)!;

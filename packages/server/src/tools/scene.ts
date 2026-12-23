@@ -1,6 +1,7 @@
 /**
  * Prepares a lively world for browser tests: a mayor in office, a council, a campaign under way and a rumour in town.
- * Usage: tsx packages/server/src/tools/scene.ts <data folder> [save to start from] [--war]
+ * Usage: tsx packages/server/src/tools/scene.ts <data folder> [save to start from] [--war] [--sky]
+ * With --sky, geologists have been everywhere, a contract waits to be signed and a hurricane is two days away.
  * With --war, a neighbour has crossed the border and both armies stand near the town hall.
  */
 import { scryptSync } from 'node:crypto';
@@ -25,10 +26,11 @@ import { step } from '../sim/engine.ts';
 import { whisper } from '../sim/rumours.ts';
 import { declareWar, enlist } from '../sim/war.ts';
 import { deserialize, type Player, playerV2, playerV3, serialize } from '../sim/world.ts';
+import { brew } from '../sim/wrath.ts';
 
 const [out, from = new URL('../../test/fixtures/world-v5.json.gz', import.meta.url)] = process.argv
     .slice(2)
-    .filter((a) => a !== '--war'),
+    .filter((a) => !a.startsWith('--')),
   war = process.argv.includes('--war');
 if (!out) throw new Error('Dossier manquant');
 const w = deserialize(gunzipSync(fs.readFileSync(from)).toString()),
@@ -72,6 +74,11 @@ for (const b of w.buildings.values()) if (b.type in GIFTS) b.ready = 0;
 c.money = 30000;
 c.money = Math.max(c.money, 20000);
 if (war) battlefield();
+if (process.argv.includes('--sky')) {
+  c.money = 90000;
+  for (const v of w.veins) v.known |= 1 << c.id;
+  brew(w, 'hurricane', c, 2 * TICKS_PER_DAY);
+}
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, 'world.json.gz'), gzipSync(serialize(w)));
 console.log(

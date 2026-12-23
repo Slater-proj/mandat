@@ -23,10 +23,10 @@ export function forge(w: World, c: City): Result {
   if (!l.length) return no('Il faut un silo en service');
   if (c.forge) return no(`Une ogive est déjà en fabrication, encore ${c.forge} jours`);
   if (c.heads >= l.length * ATOM.hold) return no('Vos silos sont pleins');
-  if (c.stock.ore < ATOM.ore) return no(`Il faut ${ATOM.ore} minerais en stock`);
+  if (c.stock.uranium < ATOM.uranium) return no(`Il faut ${ATOM.uranium} unités d’uranium en stock`);
   if (c.money < ATOM.cost) return no(`Il faut ${ATOM.cost.toLocaleString('fr-FR')} €`);
   c.money -= ATOM.cost;
-  c.stock.ore -= ATOM.ore;
+  c.stock.uranium -= ATOM.uranium;
   c.forge = ATOM.days;
   return { ...ok('L’enrichissement commence'), cost: ATOM.cost };
 }

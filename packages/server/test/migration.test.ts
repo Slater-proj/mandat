@@ -120,4 +120,24 @@ describe('migration des sauvegardes', () => {
     const again = deserialize(serialize(w));
     expect(serialize(again)).toBe(serialize(w));
   });
+  it('une partie 0.9 découvre son sous-sol, le marché mondial et ses nouveaux entrepôts', () => {
+    const w = load(9),
+      old = JSON.parse(gunzipSync(fs.readFileSync(new URL('./fixtures/world-v9.json.gz', import.meta.url))).toString());
+    expect(w.veins.length).toBeGreaterThan(20);
+    expect(w).toMatchObject({ wrath: null, threat: null });
+    expect(w.market.orders).toEqual([]);
+    w.cities.forEach((c, i) => {
+      // What was in the warehouses stays there, the new shelves are empty.
+      for (const [k, v] of Object.entries(old.cities[i].stock)) expect(c.stock[k as 'food']).toBe(v);
+      expect(c.stock.gold).toBe(0);
+      expect(c).toMatchObject({ rules: {}, tariff: 0, measures: [], kept: 0, stood: 0, endured: 0 });
+      expect(c.far).toHaveLength(4);
+    });
+    for (const b of w.buildings.values()) expect(b.firm).toBeNull();
+    const n = w.agents.size;
+    run(w, 4);
+    expect(w.agents.size).toBeGreaterThan(n * 0.9);
+    const again = deserialize(serialize(w));
+    expect(serialize(again)).toBe(serialize(w));
+  });
 });

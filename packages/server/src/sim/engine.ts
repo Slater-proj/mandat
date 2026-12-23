@@ -4,6 +4,7 @@ import { CELLS, cx, cy, MANDATE_DAYS, TICKS_PER_DAY, TICKS_PER_HOUR } from '@man
 import { agesDaily } from './ages.ts';
 import { atomDaily, atomTick } from './atom.ts';
 import { dailyCity, family, maps, stats, utilities } from './city.ts';
+import { landDaily } from './concrete.ts';
 import { contractsDaily } from './contracts.ts';
 import { councilDaily } from './council.ts';
 import { careerDaily, craftsDaily } from './crafts.ts';
@@ -11,6 +12,7 @@ import { crimeDaily, MAFIAS } from './crime.ts';
 import { crisesDaily } from './crises.ts';
 import { debateDaily } from './debate.ts';
 import { directorDaily } from './director.ts';
+import { marketDaily } from './economy.ts';
 import { exileDaily } from './exile.ts';
 import { faunaDaily, faunaTick, seedFauna } from './fauna.ts';
 import { filesDaily } from './files.ts';
@@ -20,11 +22,13 @@ import { connect, deputyPlan, expand, govern, place } from './governor.ts';
 import { hazardsDaily, hazardsTick } from './hazards.ts';
 import { livesDaily, seedHermits } from './lives.ts';
 import { complete, decide } from './mind.ts';
+import { hearsay } from './minerals.ts';
 import { wavesDaily } from './moves.ts';
 import { weatherHourly } from './nature.ts';
 import { orbitDaily } from './orbit.ts';
 import { makeAgent } from './people.ts';
 import { install, newDeputy, personaOf, politicsDaily } from './politics.ts';
+import { powersDaily, powersTick } from './powers.ts';
 import { progressDaily } from './progress.ts';
 import { quartersDaily } from './quarters.ts';
 import { questsDaily } from './quest.ts';
@@ -35,8 +39,21 @@ import { refreshLines, transportDaily } from './transport.ts';
 import { treatiesDaily } from './treaties.ts';
 import { caution, steered, visionDaily } from './vision.ts';
 import { produce, warDaily, warTick } from './war.ts';
-import { derelictDaily, marketDaily } from './works.ts';
-import { type City, cityV2, cityV3, cityV4, cityV5, cityV6, cityV8, cityV9, type Player, World } from './world.ts';
+import { derelictDaily } from './works.ts';
+import {
+  type City,
+  cityV2,
+  cityV3,
+  cityV4,
+  cityV5,
+  cityV6,
+  cityV8,
+  cityV9,
+  cityV10,
+  type Player,
+  World,
+} from './world.ts';
+import { prepare, wrathDaily, wrathTick } from './wrath.ts';
 
 const NAMES = [
   'Valmont',
@@ -162,6 +179,7 @@ export function blankCity(w: World, i: number, name: string): City {
     ...cityV6(),
     ...cityV8(),
     ...cityV9(),
+    ...cityV10(),
   };
   {
     const q = c.persona;
@@ -177,6 +195,7 @@ export function blankCity(w: World, i: number, name: string): City {
 export function found(w: World, c: City, name: string, player = 0) {
   c.founded = true;
   c.name = name;
+  hearsay(w, c);
   c.electionDay = w.day + MANDATE_DAYS + c.id * 9;
   c.mandateStart = w.day;
   const x = c.x,
@@ -236,6 +255,8 @@ export function step(w: World, o: EngineOpts) {
   }
   warTick(w);
   atomTick(w);
+  powersTick(w);
+  wrathTick(w);
   faunaTick(w);
   hazardsTick(w);
   if (w.tick % (TICKS_PER_HOUR * 3) === 0) {
@@ -249,7 +270,9 @@ function daily(w: World, o: EngineOpts) {
   floraDaily(w);
   faunaDaily(w);
   hazardsDaily(w);
+  wrathDaily(w);
   marketDaily(w);
+  landDaily(w);
   derelictDaily(w);
   treatiesDaily(w);
   transportDaily(w);
@@ -260,6 +283,7 @@ function daily(w: World, o: EngineOpts) {
   warDaily(w);
   exileDaily(w);
   atomDaily(w);
+  powersDaily(w, o.present);
   agesDaily(w);
   for (const c of w.cities) {
     if (!c.founded) continue;
@@ -292,6 +316,7 @@ function daily(w: World, o: EngineOpts) {
       // The deputy takes over as soon as the mayor disconnects.
       if (!here && d.active) {
         govern(w, c, deputyPlan(c));
+        prepare(w, c);
         if (d.honesty < 40 && c.money > 4000 && w.rng.chance(0.04)) {
           c.money -= 600;
           c.dirt = Math.min(100, c.dirt + 1.5);

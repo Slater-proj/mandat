@@ -2,10 +2,27 @@
  * What a well-kept town hall does besides building: borrowing for a reason, giving districts their own laws, and opening
  * a tramway once the town is large enough. Same commands as a player, nothing more.
  */
-import { instalment, LOCAL_KEYS, LOCAL_LAWS, type LocalLaw, MAX_ROUTES, rateFor } from '@mandat/shared';
+import {
+  type BType,
+  BUILDINGS,
+  instalment,
+  isFluid,
+  LEASABLE,
+  LOCAL_KEYS,
+  LOCAL_LAWS,
+  type LocalLaw,
+  MAX_ROUTES,
+  RECIPES,
+  type Resource,
+  rateFor,
+  VEINS,
+} from '@mandat/shared';
 import { apply } from './commands.ts';
+import { lockOf, priceHere } from './crafts.ts';
+import { priceNow } from './economy.ts';
 import type { Rect } from './edit.ts';
 import { offer, owed, revenue, scoreOf } from './finance.ts';
+import { type Deposit, veinsOf, veinUnder, whereToLook } from './minerals.ts';
 import { AXES } from './quarters.ts';
 import { clamp } from './rng.ts';
 import { atWar } from './war.ts';
@@ -37,6 +54,105 @@ export function treasurer(w: World, c: City, need: number) {
       apply(w, c, { k: 'loan', from: k, city: o, sum: Math.round(sum), days: 48 });
       return;
     }
+}
+/** Money a factory would make in a day at today's prices, everything bought on the market. */
+export function margin(w: World, t: BType): number {
+  const q = RECIPES[t];
+  if (!q) return 0;
+  const cost = (Object.entries(q.from) as [Resource, number][]).reduce((s, [k, v]) => s + v * priceNow(w, k), 0);
+  return BUILDINGS[t].jobs[0] * 0.8 * q.rate * (priceNow(w, q.out) * 0.85 - cost * 1.12) - BUILDINGS[t].upkeep;
+}
+type Builder = (t: BType, site?: Deposit) => boolean;
+/**
+ * The economy as an autonomous mayor sees it: look for what the ground hides, dig it, build the factory that needs it,
+ * sign what can be delivered, and call a company when the coffers are empty.
+ */
+export function industrialist(w: World, c: City, p: Persona, reserve: number, build: Builder) {
+  const r = w.rng,
+    n = (t: BType) => w.of(c.id, t).length + c.projects.filter((q) => q.type === t).length,
+    spare = c.money - reserve;
+  if (c.pop < 120 || !c.linked) return;
+  // Contracts: only what the city already makes, and never for a price below the market.
+  for (const o of w.market.orders)
+    if (
+      o.city < 0 &&
+      o.sell &&
+      c.made[o.k] - c.used[o.k] + c.stock[o.k] / o.days > o.amount * 1.1 &&
+      o.price > priceNow(w, o.k) * 0.9 &&
+      (!o.dark || p.honest < 35) &&
+      r.chance(0.3)
+    )
+      if (apply(w, c, { k: 'contract', id: o.id, yes: true }).ok) break;
+  if (!r.chance(0.55)) return;
+  const veins = veinsOf(w, c),
+    dug = new Set([...w.of(c.id, 'mine'), ...w.of(c.id, 'well'), ...w.of(c.id, 'rig')].map((b) => veinUnder(w, b)?.id)),
+    free = veins.filter((v) => !dug.has(v.id) && v.left > v.size * 0.08),
+    // Plants need people who have nothing to do yet.
+    idle = c.adults - c.seniors - c.employed,
+    // One industrial site at a time, next to whatever the town is paying for already.
+    roomy = c.projects.length < 2 && !c.projects.some((q) => LEASABLE.includes(q.type)),
+    sites = n('mine') + n('well') + n('rig');
+  if (!free.length && c.surveys < 14 && spare > 2600 && r.chance(0.3)) {
+    const [x, y] = whereToLook(w, c);
+    apply(w, c, { k: 'survey', x, y });
+    return;
+  }
+  // Furnaces before current is how a town ends up under a forest of windmills.
+  if (c.power[0] < c.power[1] * 1.15) return;
+  if (free.length && sites < c.pop / 150 + 0.4 - Math.max(0, p.eco) / 90 && roomy) {
+    // A site for every hundred and fifty people; ecologists look at the hill and hesitate.
+    const worth = (v: Deposit) =>
+        VEINS[v.k].yield * priceNow(w, v.k) * Math.min(1, v.left / 9000) - Math.hypot(v.x - c.x, v.y - c.y) * 0.25,
+      v = free.filter((q) => !q.sea || w.of(c.id, 'port').length).sort((a, b) => worth(b) - worth(a))[0],
+      t: BType = v?.sea ? 'rig' : v && isFluid(v.k) ? 'well' : 'mine';
+    if (v && (c.cool[`vein-${v.id}`] ?? 0) <= w.day && !lockOf(w, c, t)) {
+      // Paid day after day, out of what the city earns.
+      if (total(c.income) - total(c.expense) < priceHere(w, c, t) / 40) return;
+      if (!build(t, v)) c.cool[`vein-${v.id}`] = w.day + 24;
+      return;
+    }
+  }
+  if (idle > 14 && roomy && r.chance(0.4)) {
+    const l = (['steelworks', 'refinery', 'chipworks', 'carworks'] as const)
+        .filter((t) => !lockOf(w, c, t) && (c.cool[`site-${t}`] ?? 0) <= w.day)
+        // Its own ore, coal or oil makes a factory twice as tempting.
+        .map((t) => {
+          const own = Object.keys(RECIPES[t]!.from).filter((k) => c.made[k as Resource] > 4).length;
+          return [
+            t,
+            margin(w, t) * (1 + own * 0.7) - n(t) * 420 - Math.max(0, p.eco) * BUILDINGS[t].pollution * 0.8,
+          ] as const;
+        })
+        .sort((a, b) => b[1] - a[1]),
+      [t, gain] = l[0] ?? [];
+    if (t && gain! > 90 && BUILDINGS[t].jobs[0] < idle * 1.3 && c.pop > 240) {
+      if (!build(t)) c.cool[`site-${t}`] = w.day + 16;
+      return;
+    }
+  }
+  if (
+    c.pop > 420 &&
+    !n('exchange') &&
+    c.trade.exports + (c.income['Ventes de ressources'] ?? 0) > 900 &&
+    !lockOf(w, c, 'exchange')
+  )
+    build('exchange');
+  // Weapons for sale: a matter of prices, and of what the mayor can live with.
+  for (const b of w.of(c.id, 'arms')) {
+    const mode = !atWar(w, c.id) && margin(w, 'arms') > 120 && p.security > 0 && p.honest < 70 ? 1 : 0;
+    if (b.mode !== mode) apply(w, c, { k: 'tune', id: b.id, mode });
+  }
+  // Empty coffers and no taste for public companies: somebody else will run it.
+  if (c.money < 300 && p.social < 10 && r.chance(0.3))
+    for (const t of LEASABLE)
+      for (const b of w.of(c.id, t)) if (!b.firm && apply(w, c, { k: 'lease', id: b.id, on: true }).ok) return;
+  // A bankrupt site comes back closed: reopened when there is money again.
+  for (const t of LEASABLE)
+    for (const b of w.of(c.id, t)) if (b.shut && spare > 5000) apply(w, c, { k: 'tune', id: b.id, shut: false });
+  if (r.chance(0.05)) {
+    const v = p.social > 30 ? 6 : p.liberty > 35 ? 0 : 3;
+    if (v !== c.tariff) apply(w, c, { k: 'tariff', v });
+  }
 }
 /** NPC mayors draw one district around the town hall, then rule it as they see fit. */
 export function townPlanner(w: World, c: City, p: Persona) {

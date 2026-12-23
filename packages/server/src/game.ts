@@ -34,6 +34,7 @@ import { petition } from './sim/actions.ts';
 import { resettle, vacant } from './sim/ages.ts';
 import { apply, type Result, runCandidate, speak } from './sim/commands.ts';
 import { chatReader, speechReader, understand } from './sim/corpus.ts';
+import { marketDTO } from './sim/economy.ts';
 import { createWorld, step } from './sim/engine.ts';
 import { exile } from './sim/exile.ts';
 import { godApply, miracle } from './sim/god.ts';
@@ -401,6 +402,8 @@ export class Game {
       me: meDTO(w, p, this.canLapse(p)),
       treaties: w.treaties.filter((t) => t.wait < 0 || t.a === p.city || t.b === p.city),
       weather: w.weather,
+      market: marketDTO(w),
+      wrath: w.wrath,
       wars: warsDTO(w),
       saga: sagaDTO(w),
     });
@@ -874,6 +877,8 @@ export class Game {
       treaties: w.treaties.filter((t) => t.wait < 0 || t.a === p.city || t.b === p.city),
       lines: w.lines,
       weather: w.weather,
+      market: marketDTO(w),
+      wrath: w.wrath,
       wild: wildDTO(w),
       saga: sagaDTO(w),
       options: w.opts,

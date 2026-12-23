@@ -2,9 +2,10 @@
  * Weather. The sky evolves like a real one: clouds gather before rain, storms end heat, fog lifts in the morning.
  * A short forecast is drawn in advance, so that citizens, mayors and players can all prepare.
  */
-import { calendar, TICKS_PER_HOUR, type Weather } from '@mandat/shared';
+import { calendar, TICKS_PER_HOUR, type Weather, type WrathId } from '@mandat/shared';
 import { hazardsHourly, storm } from './hazards.ts';
 import type { World } from './world.ts';
+import { wrathHourly } from './wrath.ts';
 
 /** Relative frequency of each sky, by season: winter, spring, summer, autumn. */
 const CLIMATE: Record<Weather, [number, number, number, number]> = {
@@ -60,6 +61,8 @@ const HEAT: Partial<Record<Weather, number>> = {
   wind: -2,
   fog: -2,
 };
+/** Degrees added by a great disaster. */
+const GRIP: Partial<Record<WrathId, number>> = { freeze: -8, scorch: 5 };
 /** Three spells ahead: enough for a forecast, short enough to stay uncertain beyond. */
 const AHEAD = 3;
 
@@ -95,7 +98,11 @@ function thermometer(w: World) {
     low = W.kind === 'heatwave' ? 29 : -40,
     high = W.kind === 'snow' ? 1 : W.kind === 'coldsnap' ? -4 : 50;
   // Dust in the high atmosphere: the nuclear winter comes on top of any sky.
-  W.temp = Math.round(Math.max(low, Math.min(high, temp)) - w.dim * 0.14);
+  W.temp = Math.round(
+    Math.max(low, Math.min(high, temp)) -
+      w.dim * 0.14 +
+      (w.wrath && w.tick >= w.wrath.from ? (GRIP[w.wrath.k] ?? 0) : 0),
+  );
 }
 const windOf = (w: World, k: Weather) =>
   k === 'storm' || k === 'wind' || k === 'hail'
@@ -120,4 +127,5 @@ export function weatherHourly(w: World) {
   W.dir = (W.dir + r.range(-0.09, 0.09) + Math.PI * 2) % (Math.PI * 2);
   thermometer(w);
   hazardsHourly(w);
+  wrathHourly(w);
 }
