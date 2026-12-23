@@ -1,5 +1,5 @@
 name: Release
-# A tag such as v0.8.0 publishes the Docker image and the portable Windows folder.
+# A tag such as v0.9.0 publishes the Docker image and the portable Windows folder.
 on:
   push: { tags: ["v*"] }
 permissions: { contents: read }

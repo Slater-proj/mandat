@@ -96,6 +96,18 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 - Client : `estates.ts` (grands équipements), `troops.ts`, `ruins.ts`, `crumble.ts`, `dust.ts` (fumée et poussière), `flora.ts`, `rockets.ts` (missiles), `starship.ts` (vol spatial). Dans ce dernier, chaque pose est une fonction du temps : un appareil lent voit moins d'images du même vol, jamais un autre vol. `starship.test.ts` vérifie qu'aucun étage ne saute.
 - En pénurie, soins, sécurité et défense gardent le courant avant les logements.
 
+## Ville planifiée et conseil (0.9)
+- `finance.ts` : la note de crédit est une somme de sept lignes affichées telles quelles au joueur. Les intérêts courent sur toute la somme. L'argent d'un emprunt citoyen sort vraiment de la poche des habitants (`bond`), et y revient. Une échéance manquée est reportée avec une pénalité ; six de suite font un défaut. L'argent emprunté ne compte pas dans les objectifs.
+- `routes.ts` : une ligne est une liste d'arrêts ; son tracé suit les rues à chaque recalcul et s'arrête si l'une est coupée. `w.near` garde un bit par ligne sur chaque case à distance de marche : savoir si un bus relie deux endroits coûte une opération. Les voyageurs sont comptés à la montée, dans la limite des places.
+- `quarters.ts` : la couche `quarter` donne le quartier de chaque case, la règle est lue là où l'effet s'applique (`local(w, i, 'calm')`).
+- `steward.ts` : les maires PNJ empruntent, découpent et tracent par les mêmes commandes qu'un joueur.
+- `vision.ts` : le cap de chaque maire, sept directions pesées selon la ville et ses convictions. Il ne fait qu'incliner la personnalité lue par `governor.ts`.
+- `advisor.ts`, **hors de `sim/`** : le conseil par modèle de langage. Le jeu ne l'attend jamais. Il propose, `zod` vérifie, `apply()` exécute. Le raisonnement intégré retient trois directions, le modèle choisit entre elles : laissé libre, un modèle de 3 milliards de paramètres envoyait tous les maires au même endroit.
+- `wargame.ts` : la table du général. Positions, portées, blindages et relief simplifiés, onze jours simulés par plan et par hypothèse sur l'ennemi. Aucun hasard, aucune écriture dans le monde. L'ennemi est deviné d'après la place de ses troupes, jamais lu dans ses plans.
+
+### Pourquoi pas un grand modèle pour chaque habitant ?
+Trois mille habitants prennent des dizaines de milliers de décisions par jour de jeu. Un petit réseau répond en microsecondes ; un modèle de langage, en secondes. Le grand modèle est donc placé là où il est bon : une question rare, générale, où les mots comptent. Les calculs répétés (déplacements, batailles) restent à des méthodes rapides et vérifiables.
+
 ## Protocole
 `shared/protocol.ts` fait foi. Entrant : `hello, cmd, house, mode, power, option, admin, shout, speed, agent, building, people, layer, eco, demo, paper, grasp`. Sortant : `welcome` (instantané complet), puis `tick, map, cities, wild, news, online` (différences). S'y ajoutent `units`, `crowd`, `lapse`, `chat`, `paper`, `grasp` et les ordres militaires. Débit limité par connexion, 16 Ko maximum par message.
 

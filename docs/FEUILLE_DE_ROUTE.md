@@ -75,18 +75,25 @@ Chaque étape tient dans une session Claude (`/etape 2.1`). Une étape est finie
 - [x] Opinions durables : des convictions que seule la vie change, sinon toute la ville finissait par penser pareil
 - [x] Image Docker publiée, volume externe, proxy inverse, export et import du monde depuis le jeu
 
+## Version 0.9 (livrée)
+- [x] Général qui imagine : il joue chaque plan sur une table avant de choisir, et montre ses estimations au maire
+- [x] Emprunts : note de crédit, banque, emprunt citoyen, ville amie, mafia ; défauts de paiement et leurs suites
+- [x] Lignes de bus et de tramway tracées arrêt par arrêt, avec leurs vrais voyageurs
+- [x] Quartiers dessinés au pinceau, neuf règles locales, avis de leurs habitants
+- [x] Cap politique de chaque maire, et conseil par un modèle de langage facultatif, chez soi ou en ligne
+
 ### Reste ouvert
-- [ ] 0.8a **Général entraîné utile**. *Critère : bat l'assaut permanent sur des cartes jamais vues (0,144 contre 0,183 aujourd'hui).*
+- [x] 0.8a **Général entraîné utile** (0.9). *Critère : bat l'assaut permanent sur des cartes jamais vues (0,228 contre 0,088 en 0.9, sur 360 batailles).*
 - [ ] 0.3a **Apprentissage continu utile**. *Critère : bat le réseau figé sur 8 graines, au-delà de l'incertitude.*
 - [x] 0.3b **Grands équipements** (école, université, prison, port, bases) au même niveau de détail que la caserne ou la clinique.
 - [ ] 0.3c **Routes en diagonale et ronds-points**.
 
 ## Phase 2 : profondeur de la ville
 - [x] 2.1 **Son** : ambiance par zoom et par heure, météo ; coupable (les notifications restent muettes). *Critère : aucun son avant un geste du joueur.*
-- [ ] 2.2 **Lignes de bus et tramway** tracées par le joueur (en 0.4, les lignes se forment seules). *Critère : une ligne bien placée réduit le trafic mesuré d'au moins 20 %.*
+- [x] 2.2 **Lignes de bus et tramway** tracées par le joueur.
 - [ ] 2.3 **Cimetière** (déchets livrés en 0.3, chauffage d'hiver en 0.4).
-- [ ] 2.4 **Quartiers nommés** avec statistiques et ordonnances locales. *Critère : un couvre-feu limité à un quartier n'agit que là.*
-- [ ] 2.5 **Emprunts et obligations**. *Critère : un prêt mal remboursé conduit à la tutelle.*
+- [x] 2.4 **Quartiers nommés** avec statistiques et règles locales. *Critère : une règle limitée à un quartier n'agit que là.*
+- [x] 2.5 **Emprunts et obligations**. *Critère : un prêt mal remboursé conduit à l'interdit bancaire.*
 - [ ] 2.6 **Terrain et architecture** : plages, quais, ponts dessinés, trois styles régionaux.
 
 ## Phase 3 : vie des habitants

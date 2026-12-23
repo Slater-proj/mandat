@@ -75,6 +75,14 @@ Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait pas
 
 **Atome.** Une ogive retient l'adversaire. La tirer vide une ville, empoisonne la terre, assombrit le ciel de tous et met son auteur au ban.
 
+**Emprunts.** Une note de crédit de A à E, expliquée ligne par ligne, fixe le taux et le plafond. Quatre prêteurs : la banque, les habitants, une ville amie, la mafia. Une échéance manquée se paie, six de suite ferment les portes des banques.
+
+**Lignes.** Le joueur pose les arrêts, le tracé suit les rues. Un tramway coûte plus cher qu'un bus et transporte trois fois plus. Personne ne monte dans une ligne qui ne relie pas les logements aux emplois.
+
+**Quartiers.** Huit au plus, peints sur la carte, quatre règles chacun parmi neuf. Une règle n'agit que là, et ce sont ses habitants qui la jugent.
+
+**Cap des maires.** Tous les deux ans, chaque maire PNJ choisit une direction selon sa ville et ses convictions, et l'annonce.
+
 **Impôts.** Le rendement monte jusque vers 20 %, puis la fraude, les départs et la colère le font baisser.
 
 ## Interface

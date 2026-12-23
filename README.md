@@ -14,7 +14,7 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 
 - **Du hameau à la mégalopole** : sept âges à gravir, à tenir, ou à laisser vivre. La région traverse des époques, des villes tombent, d'autres renaissent.
 - **Une course aux étoiles** : fusée à deux étages, booster rattrapé au vol par sa tour, vaisseau qui se pose debout.
-- **Une armée à commander** en temps réel : bases, chaînes de production, onze unités qui se contrent, défenses, généraux qui apprennent. Jusqu'à l'arme atomique et ses conséquences.
+- **Une armée à commander** en temps réel : bases, chaînes de production, onze unités qui se contrent, défenses, généraux qui jouent la bataille dans leur tête avant de l'engager. Jusqu'à l'arme atomique et ses conséquences.
 - **Le régime que vous méritez** : lois, police et armée mènent de la démocratie libérale à la dictature, avec dissidence, révolutions et putschs.
 - **Un jumeau numérique** : avant une loi ou un impôt, le serveur l'essaie sur des copies de votre ville et montre ce qui change.
 - **Une histoire** en sept chapitres, « Les cendres de Vauclair ». Ses personnages sont de vrais habitants de votre ville, vos choix restent, et il y a quatre fins.
@@ -33,6 +33,10 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 - **Une météo qui compte** : onze ciels, des prévisions, et des habitants qui sortent, s'abritent ou se chauffent en conséquence.
 - **Un environnement à gérer** : air, bruit, eaux usées et rivière, gaz, au même titre que l'électricité et l'eau.
 - **De vrais transports** : bus, trains, passages à niveau, autoroutes, cargos, ferries et avions, avec horaires, recettes et voyageurs.
+- **Des lignes à dessiner** : bus et tramways, arrêt par arrêt, avec les voyageurs qui montent vraiment.
+- **Des quartiers avec leurs lois** : on les peint sur la carte, on leur donne leurs règles, leurs habitants jugent.
+- **Des emprunts** : une note de crédit, quatre prêteurs, et des créanciers qui n'oublient pas.
+- **Un conseiller** et des maires voisins qui choisissent un cap. Avec, si vous le voulez, un modèle de langage chez vous ou en ligne ([comment](docs/EXPLOITATION.md#conseil-des-maires-par-une-ia-facultatif)).
 - **Une vraie économie** : loyers, prix du terrain, classes sociales, matières premières, déchets, accords commerciaux entre villes.
 - **Un bureau de maire** : dossiers à trancher, enveloppes à refuser (ou pas), projets financés dans la durée.
 - **Des guerres, mais rares** : l'intensité se règle, jusqu'à la paix éternelle.
