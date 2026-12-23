@@ -31,6 +31,7 @@ import {
   type Options,
   type PaperDTO,
   type PersonLine,
+  type PlaceDTO,
   type PlayMode,
   type Raze,
   type ReportDTO,
@@ -125,6 +126,8 @@ export const S = {
   market: null as MarketDTO | null,
   /** Disaster under way or on its way, and the tick its position was given for. */
   wrath: null as WrathDTO | null,
+  /** Named places of the region: ranges, lakes, rivers. */
+  places: [] as PlaceDTO[],
   wrathAt: 0,
   /** Tab of the economy panel. */
   ecoTab: 'life' as 'life' | 'market' | 'ground' | 'deals',
@@ -418,6 +421,7 @@ function receive(m: ServerMsg) {
       S.rail = bin(m.map.rail);
       S.net = bin(m.map.net);
       S.lines = m.lines;
+      S.places = m.places;
       S.wild = m.wild;
       S.options = m.options;
       S.treaties = m.treaties;
@@ -572,6 +576,10 @@ function receive(m: ServerMsg) {
       break;
     case 'chat':
       S.chat = { id: m.id, wait: false, l: [...S.chat.l, { me: false, text: m.text }].slice(-12) };
+      break;
+    case 'places':
+      S.places = m.places;
+      fire('map');
       break;
     case 'wild':
       S.wild = m.wild;

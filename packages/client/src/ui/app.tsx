@@ -904,6 +904,17 @@ function Ticker({ view }: { view: View }) {
 function Labels({ view }: { view: View }) {
   return (
     <div class="labels">
+      {S.places.map((p, i) => (
+        <i
+          key={p.name}
+          class={`place ${p.k}`}
+          ref={(e) => {
+            view.names[i] = e;
+          }}
+        >
+          {p.name}
+        </i>
+      ))}
       {S.cities
         .filter((c) => c.founded)
         .map((c) => (

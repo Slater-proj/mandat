@@ -69,9 +69,11 @@ import {
   uni,
   waterMat,
 } from './look.ts';
+import { Mist } from './mist.ts';
 import { bike, blades, bus, car, Kit, model, moto, variants, walker } from './models.ts';
 import { anchor, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
 import { cellsOf, kerb, type Sketch, sketch } from './routing.ts';
+import { Streams } from './streams.ts';
 import { facing, Traffic } from './traffic.ts';
 import { vacant } from './vacant.ts';
 
@@ -126,8 +128,8 @@ function quote(t: Tool, i: number): number {
 const mobile = matchMedia('(pointer: coarse)').matches;
 /** Light left by each sky, colour of the horizon, what falls, and the veil over the picture. */
 const DIM: Record<string, number> = {
-    storm: 0.62,
-    hail: 0.68,
+    storm: 0.46,
+    hail: 0.6,
     rain: 0.78,
     drizzle: 0.84,
     cloudy: 0.88,
@@ -136,7 +138,7 @@ const DIM: Record<string, number> = {
     wind: 0.95,
   },
   AIR: Record<string, string> = {
-    storm: '#8fa3b0',
+    storm: '#6f818e',
     hail: '#8a99a6',
     rain: '#8fa3b0',
     drizzle: '#a5b5be',
@@ -152,9 +154,12 @@ const DIM: Record<string, number> = {
     hail: { v: 44, size: 4, streak: 0, op: 0.95, col: '#ffffff', drift: 9, sway: 0, many: 0.45 },
     snow: { v: 2.6, size: 4, streak: 0, op: 0.9, col: '#ffffff', drift: 4, sway: 0.5, many: 0.6 },
     wind: { v: 1.5, size: 3, streak: 0, op: 0.8, col: '#b08a4a', drift: 19, sway: 0.9, many: 0.05 },
+    // Ice needles driven along the ground, then the dust of a land that has not seen rain.
+    coldsnap: { v: 1.1, size: 2, streak: 0, op: 0.75, col: '#f4faff', drift: 17, sway: 0.7, many: 0.3 },
+    heatwave: { v: 0.4, size: 2, streak: 0, op: 0.5, col: '#e2c08a', drift: 5, sway: 1, many: 0.12 },
   },
   VEIL: Record<string, [string, number]> = {
-    fog: ['222,229,233', 0.5],
+    fog: ['222,229,233', 0.2],
     heatwave: ['255,196,110', 0.1],
     coldsnap: ['190,220,255', 0.13],
     hail: ['200,212,222', 0.12],
@@ -727,6 +732,8 @@ export class View {
       this.scene.add(mesh);
       this.chunks.push({ mesh, ids: [], from: [], smoke: [] });
     }
+    this.streams = new Streams(this.scene);
+    this.mist = new Mist(this.scene, this.bed, HS);
     this.life = new Life(this, this.bMat, A);
     this.traffic = new Traffic(this.scene, this.bMat, (x, z) => this.yRoad(x, z), this.deck, this.r);
     for (const a of this.actors) a.castShadow = true;
@@ -808,6 +815,21 @@ export class View {
   }
 
   // --- ground geometry ---
+  private softened(c: Float32Array) {
+    let from = c;
+    const at = (x: number, y: number) => from[Math.min(MAP, Math.max(0, y)) * M1 + Math.min(MAP, Math.max(0, x))];
+    for (let n = 0; n < 2; n++) {
+      const to = new Float32Array(c.length);
+      for (let y = 0; y < M1; y++)
+        for (let x = 0; x < M1; x++)
+          to[y * M1 + x] =
+            at(x, y) * 0.36 +
+            (at(x - 1, y) + at(x + 1, y) + at(x, y - 1) + at(x, y + 1)) * 0.11 +
+            (at(x - 1, y - 1) + at(x + 1, y - 1) + at(x - 1, y + 1) + at(x + 1, y + 1)) * 0.05;
+      from = to;
+    }
+    return from;
+  }
   private heights() {
     const c = this.corner,
       old = c.slice(),
@@ -837,7 +859,8 @@ export class View {
     const ix = this.ground.geometry.index!,
       nn = this.ground.geometry.attributes.normal ?? new T.BufferAttribute(new Float32Array(M1 * M1 * 3), 3),
       bd = this.bed.image.data as Uint8Array,
-      at = (x: number, y: number) => c[Math.min(MAP, Math.max(0, y)) * M1 + Math.min(MAP, Math.max(0, x))];
+      soft = this.softened(c),
+      at = (x: number, y: number) => soft[Math.min(MAP, Math.max(0, y)) * M1 + Math.min(MAP, Math.max(0, x))];
     for (let i = 0; i < N; i++) {
       const a = cy(i) * M1 + cx(i),
         b = a + 1,
@@ -939,7 +962,9 @@ export class View {
           : this.season === 0
             ? [138, 142, 108]
             : [116, 158, 78];
-    const shore = new Uint8Array(N);
+    const cones = S.places.filter((p) => p.k === 'volcano'),
+      craters = S.places.filter((p) => p.k === 'crater'),
+      shore = new Uint8Array(N);
     for (let i = 0; i < N; i++)
       if (S.h[i] < WATER)
         for (let b = -2; b <= 2; b++)
@@ -961,7 +986,14 @@ export class View {
           g = 208;
           b = 156;
         } else if (h > 9) {
-          const t = Math.min(1, (h - 9) / 3);
+          // Pastures climb until the slope or the cold bares the rock.
+          const X = x >> 1,
+            Y = y >> 1,
+            steep = Math.max(
+              Math.abs(S.h[idx(Math.min(MAP - 1, X + 1), Y)] - S.h[idx(Math.max(0, X - 1), Y)]),
+              Math.abs(S.h[idx(X, Math.min(MAP - 1, Y + 1))] - S.h[idx(X, Math.max(0, Y - 1))]),
+            ),
+            t = Math.min(1, Math.max((h - 14 + n / 5) / 6, (steep - 3) / 3, 0));
           r += (158 - r) * t;
           g += (152 - g) * t;
           b += (140 - b) * t;
@@ -971,11 +1003,35 @@ export class View {
         }
         if (h > 15) {
           // Eternal snow on the highest summits, lower in winter.
-          const t = Math.min(1, Math.max(0, (h - [15, 17, 20, 17][this.season] + n / 8) / 3));
+          const t = Math.min(1, Math.max(0, (h - [15, 21, 24, 20][this.season] + n / 5) / 4));
           r += (240 - r) * t;
           g += (244 - g) * t;
           b += (248 - b) * t;
         }
+        for (const v of craters) {
+          // Glassy black at the bottom, then ash thrown outwards in uneven rays.
+          const dx = x / 2 - v.x,
+            dy = y / 2 - v.y,
+            R = v.r ?? 11,
+            q = Math.hypot(dx, dy) / R,
+            ray = 1 + Math.sin(Math.atan2(dy, dx) * 9 + v.x) * 0.16 + Math.sin(Math.atan2(dy, dx) * 23) * 0.09;
+          if (q > 1.9) continue;
+          const k = Math.min(0.94, Math.max(0, (1.75 * ray - q) * 1.15 + n / 40)),
+            tone = q < 0.55 ? 0 : Math.min(1, (q - 0.55) * 2);
+          r += (52 + 62 * tone - r) * k;
+          g += (46 + 56 * tone - g) * k;
+          b += (43 + 50 * tone - b) * k;
+        }
+        if (h > 5)
+          for (const v of cones) {
+            // Old lava: dark near the crater, hidden by meadows further down.
+            const q = 1 - Math.hypot(x / 2 - v.x, y / 2 - v.y) / ((v.r ?? 20) * 0.8);
+            if (q <= 0) continue;
+            const k = Math.min(0.72, q * 1.3 + n / 30) * (h > 24 ? 0.35 : 1);
+            r += (74 - r) * k;
+            g += (66 - g) * k;
+            b += (64 - b) * k;
+          }
         if (S.burn[i]) {
           // Embers first, then black ground that slowly heals.
           const q = S.burn[i] < ASH ? 0.85 : Math.min(0.88, 0.25 + (S.burn[i] - ASH) / 170);
@@ -2445,6 +2501,7 @@ export class View {
         if (s !== this.sig[0]) {
           this.sig[0] = s;
           this.heights();
+          this.streams.build((x, z) => this.yAt(x, z));
           D.tree = D.b = true;
         }
         D.h = false;
@@ -2458,6 +2515,7 @@ export class View {
         this.traffic.buildTracks();
         this.life.buildWalls();
         this.life.buildLines();
+        this.streams.build((x, z) => this.yAt(x, z));
         if (this.wasUnder) this.life.underground(true);
         D.road = false;
       }
@@ -2496,7 +2554,8 @@ export class View {
         this.moods = m;
       }
       this.life.update(sec, uni.night.value);
-      this.life.gale.update(sec, t);
+      this.life.gale.update(sec, t, this.zoom, this.target);
+      this.climate(sec);
       if (this.frames % 900 === 0) {
         let any = false;
         for (let i = 0; i < N; i++)
@@ -2567,7 +2626,7 @@ export class View {
     uni.sunC.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.4);
     this.hemi.color.set('#ccdcf2').lerp(this.c.set('#6f8ad0'), nt);
     this.hemi.groundColor.set('#8d8468').lerp(this.c.set('#2c3560'), nt);
-    this.hemi.intensity = 1.55 + (1 - dim) * 0.9 + nt * 0.75;
+    this.hemi.intensity = 1.55 - (1 - dim) * 0.75 + nt * 0.75;
     this.c
       .set(AIR[W] ?? '#a9cbe0')
       .lerp(new T.Color('#e8a98a'), dusk * 0.35 * (1 - nt))
@@ -2717,11 +2776,33 @@ export class View {
     }
   }
   private sky = '';
+  private airAt = 0;
+  /** Slow traces of the weather: fog in the valleys, soaked ground, ice on the water. */
+  private climate(sec: number) {
+    const dt = Math.min(0.5, Math.max(0, sec - this.airAt)),
+      W = S.weather,
+      to = (u: { value: number }, aim: number, pace: number) => {
+        u.value += (aim - u.value) * (1 - Math.exp(-dt * pace));
+      },
+      rain = W.temp > 0 ? ({ storm: 1, rain: 0.8, hail: 0.6, drizzle: 0.45 }[W.kind as string] ?? 0) : 0;
+    this.airAt = sec;
+    to(uni.wet, rain, rain > uni.wet.value ? 0.25 : 0.05);
+    to(uni.ice, Math.min(1, Math.max(0, (-1 - W.temp) / 11)), 0.12);
+    // Mist also rises from the water on calm, cold mornings.
+    const h = (now() / 6) % 24;
+    this.mist.update(
+      W.kind === 'fog' ? 1 : W.kind === 'clear' && W.wind < 0.3 && W.temp < 12 && h > 4.5 && h < 8.5 ? 0.35 : 0,
+      dt,
+    );
+  }
   private bowUntil = 0;
   private bow = rainbow();
   private veiled = '';
   private veil = document.createElement('div');
+  private streams!: Streams;
+  private mist!: Mist;
   labels: (HTMLElement | null)[] = [];
+  names: (HTMLElement | null)[] = [];
   private placeTip() {
     const t = this.tipAt,
       e = this.tip;
@@ -2732,6 +2813,16 @@ export class View {
     e.style.transform = `translate(${Math.round(((this.v.x + 1) / 2) * innerWidth)}px, ${Math.round(((1 - this.v.y) / 2) * innerHeight)}px) translate(-50%, -100%)`;
   }
   private placeLabels() {
+    S.places.forEach((p, i) => {
+      const e = this.names[i];
+      if (!e) return;
+      // Written on the map only from high above, like an atlas.
+      const on = this.zoom > 40;
+      e.style.visibility = on ? 'visible' : 'hidden';
+      if (!on) return;
+      this.v.set(p.x, Math.max(SEA, this.yAt(p.x, p.y)) + 0.6, p.y).project(this.cam);
+      e.style.transform = `translate(${((this.v.x + 1) / 2) * innerWidth}px, ${((1 - this.v.y) / 2) * innerHeight}px) translate(-50%, -50%)`;
+    });
     for (const c of S.cities) {
       const e = this.labels[c.id];
       if (!e) continue;

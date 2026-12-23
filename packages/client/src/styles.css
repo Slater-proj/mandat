@@ -3600,3 +3600,39 @@ p.twin {
     max-height: 50dvh;
   }
 }
+
+/* Names of the region, in the hand of an old map: water in blue, heights in brown. */
+.place {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-style: italic;
+  font-weight: 600;
+  font-size: 0.86rem;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: #fff;
+  text-shadow:
+    0 0 3px #22301c,
+    0 0 6px #22301c;
+}
+.place.sea,
+.place.lake,
+.place.river {
+  color: #dff2ff;
+  text-shadow:
+    0 0 3px #0d3550,
+    0 0 6px #0d3550;
+}
+.place.sea {
+  font-size: 1.1rem;
+  letter-spacing: 0.12em;
+}
+.place.river {
+  font-size: 0.76rem;
+}
+@media (max-width: 760px) {
+  .place.river {
+    display: none;
+  }
+}

@@ -57,6 +57,9 @@ export const uni = {
   snow: { value: 0 },
   /** 1 in cold weather: coats come out. */
   cold: { value: 0 },
+  /** Frozen water and soaked ground, 0 to 1. */
+  ice: { value: 0 },
+  wet: { value: 0 },
   /** Rise of the water during a flood, in height steps. */
   flood: { value: 0 },
   sun: { value: new T.Vector3(0, 1, 0) },
@@ -79,14 +82,15 @@ export function groundMat(map: T.Texture) {
     s.uniforms.uNoise = uni.noise;
     s.uniforms.uTurfK = uni.turfK;
     s.uniforms.uSnow = uni.snow;
+    s.uniforms.uWet = uni.wet;
     s.uniforms.uAir = uni.air;
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vW;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz;');
+      .replace('#include <common>', '#include <common>\nvarying vec2 vW; varying float vUp;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz; vUp = normal.y;');
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec2 vW; uniform float uTurfK, uSnow; uniform vec3 uAir;${NOISE}`,
+        `#include <common>\nvarying vec2 vW; varying float vUp; uniform float uTurfK, uSnow, uWet; uniform vec3 uAir;${NOISE}`,
       )
       .replace('#include <colorspace_fragment>', HAZE)
       .replace(
@@ -96,9 +100,16 @@ export function groundMat(map: T.Texture) {
         float big = fbm(vW * 0.16), mid = fbm(vW * 1.3 + 11.0), fine = vn(vW * 13.0), blade = vn(vec2(vW.x * 46.0 + vW.y * 9.0, vW.y * 21.0));
         float lum = 0.80 + (big - 0.5) * 0.42 + 0.20 + (mid - 0.5) * 0.34 * near1 + (fine - 0.5) * 0.22 * near1 + (blade - 0.5) * 0.26 * near2;
         lum = mix(lum, 1.0 + (lum - 1.0) * 0.3, uSnow); diffuseColor.rgb *= lum; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.10, 1.02, 0.78), smoothstep(0.5, 0.75, fbm(vW * 0.33 + 40.0)) * 0.45 * (1.0 - uSnow));
+        // Bare rock: broken faces and cracks on whatever is both steep and without grass.
+        float up = vUp, warm = diffuseColor.g - diffuseColor.b;
+        float rock = (1.0 - smoothstep(0.05, 0.13, warm)) * smoothstep(0.995, 0.93, up) * (1.0 - uSnow * 0.7);
+        float split = abs(fbm(vW * 0.62 + 3.0) - 0.5) * 2.0, flaw = abs(fbm(vW * vec2(1.7, 1.1) + 17.0) - 0.5) * 2.0;
+        diffuseColor.rgb *= mix(1.0, 0.62 + smoothstep(0.0, 0.32, split) * 0.3 + smoothstep(0.0, 0.25, flaw) * 0.22, rock);
         // Meadows, fallows and damp hollows: large patches that keep the land alive from high above.
         float dryland = smoothstep(0.46, 0.66, fbm(vW * 0.075 + 71.0)), damp = smoothstep(0.52, 0.68, fbm(vW * 0.11 + 23.0));
         float green = smoothstep(0.0, 0.08, diffuseColor.g - diffuseColor.b) * (1.0 - uSnow); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.30, 1.10, 0.92), dryland * 0.62 * green); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.88, 0.86), damp * 0.55 * green);
+        // Rain darkens the soil, then stands in the hollows and mirrors the sky.
+        diffuseColor.rgb *= 1.0 - uWet * 0.2; diffuseColor.rgb = mix(diffuseColor.rgb, uAir * 0.5, uWet * 0.42 * near1 * smoothstep(0.985, 0.997, up) * smoothstep(0.6, 0.68, fbm(vW * 0.9 + 5.0)) * (1.0 - uSnow));
         // Grass tufts and wild flowers, on grass and up close only.
         float herb = smoothstep(0.02, 0.09, diffuseColor.g - diffuseColor.b) * step(diffuseColor.r, diffuseColor.g * 1.05) * near1 * (1.0 - uSnow);
         for (int k = 0; k < 2; k++) { vec2 g0 = vW * (k == 0 ? 2.6 : 6.5) + float(k) * 17.0, c0 = floor(g0), o = vec2(h21(c0), h21(c0 + 31.7)) * 0.7 + 0.15; float rr = h21(c0 + 91.3), d0 = length(fract(g0) - o);
@@ -108,7 +119,9 @@ export function groundMat(map: T.Texture) {
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-        { float e = 0.05, a = fbm(vW * 2.2); vec2 g = vec2(fbm((vW + vec2(e, 0)) * 2.2) - a, fbm((vW + vec2(0, e)) * 2.2) - a) / e; normal = normalize(normal - (viewMatrix * vec4(g.x, 0.0, g.y, 0.0)).xyz * 0.10 * near1); }`,
+        { float e = 0.05, a = fbm(vW * 2.2); vec2 g = vec2(fbm((vW + vec2(e, 0)) * 2.2) - a, fbm((vW + vec2(0, e)) * 2.2) - a) / e; normal = normalize(normal - (viewMatrix * vec4(g.x, 0.0, g.y, 0.0)).xyz * 0.10 * near1);
+          float f = 0.12, b0 = fbm(vW * 0.62 + 3.0); vec2 k = vec2(fbm((vW + vec2(f, 0)) * 0.62 + 3.0) - b0, fbm((vW + vec2(0, f)) * 0.62 + 3.0) - b0) / f;
+          normal = normalize(normal - (viewMatrix * vec4(k.x, 0.0, k.y, 0.0)).xyz * 1.1 * rock); }`,
       );
   };
   return m;
@@ -128,6 +141,7 @@ export function waterMat(bed: T.Texture, level: number) {
       uNight: uni.night,
       uFlood: uni.flood,
       uAir: uni.air,
+      uIce: uni.ice,
     });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vW;')
@@ -135,7 +149,7 @@ export function waterMat(bed: T.Texture, level: number) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec2 vW; uniform float uTime, uNight, uFlood; uniform sampler2D uBed; uniform vec3 uSun, uEye, uSunC, uAir;${NOISE}
+        `#include <common>\nvarying vec2 vW; uniform float uTime, uNight, uFlood, uIce; uniform sampler2D uBed; uniform vec3 uSun, uEye, uSunC, uAir;${NOISE}
       float wave(vec2 p) { return fbm(p * 1.5 + vec2(uTime * 0.10, uTime * 0.06)) + fbm(p * 2.3 - vec2(uTime * 0.07, uTime * 0.11)); }`,
       )
       .replace(
@@ -145,14 +159,18 @@ export function waterMat(bed: T.Texture, level: number) {
         float e = 0.06, a0 = wave(vW); vec2 g = vec2(wave(vW + vec2(e, 0)) - a0, wave(vW + vec2(0, e)) - a0) / e; vec3 wn = normalize(vec3(-g.x * 0.16 * near, 1.0, -g.y * 0.16 * near));
         vec3 tone = mix(vec3(0.16, 0.46, 0.46), vec3(0.018, 0.13, 0.22), smoothstep(0.0, 0.85, deep)); tone = mix(tone, vec3(0.30, 0.24, 0.15), min(0.75, uFlood * 0.7)); tone *= 0.86 + (fbm(vW * 0.22 + uTime * 0.01) - 0.5) * 0.35 + (a0 - 1.0) * 0.35 * near;
         float edge = 1.0 - smoothstep(0.0, 0.16, deep), foam = smoothstep(0.45, 0.8, edge * (0.62 + 0.38 * sin(deep * 70.0 - uTime * 1.3 + vn(vW * 2.0) * 6.0)) * (0.5 + vn(vW * 7.0 + uTime * 0.2)));
-        diffuseColor = vec4(mix(tone, vec3(0.86, 0.93, 0.92), foam * 0.7), mix(0.45, 0.95, smoothstep(0.0, 0.35, deep)) + foam * 0.3);`,
+        diffuseColor = vec4(mix(tone, vec3(0.86, 0.93, 0.92), foam * 0.7), mix(0.45, 0.95, smoothstep(0.0, 0.35, deep)) + foam * 0.3);
+        // Ice grows from the banks: rivers and lakes close first, the open sea hardly ever.
+        float floe = fbm(vW * 0.8), ice = smoothstep(0.0, 0.16, uIce * 1.25 - deep * 0.95 + (floe - 0.5) * 0.7 - 0.08);
+        float crack = smoothstep(0.035, 0.0, abs(vn(vW * 1.9 + floe * 2.0) - 0.5)) * 0.35;
+        diffuseColor = mix(diffuseColor, vec4(mix(vec3(0.62, 0.77, 0.84), vec3(0.93, 0.96, 0.98), smoothstep(0.35, 0.65, floe)) - crack * 0.5, 0.97), ice);`,
       )
       .replace('#include <colorspace_fragment>', HAZE)
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         vec3 hv = normalize(uSun + uEye); float sp = pow(max(dot(wn, hv), 0.0), 220.0) * 0.9 + pow(max(dot(wn, hv), 0.0), 40.0) * 0.10, fr = pow(1.0 - max(dot(wn, uEye), 0.0), 3.0);
-        totalEmissiveRadiance += (uSunC * sp * near + vec3(0.36, 0.52, 0.66) * fr * 0.55) * (1.0 - uNight * 0.75);`,
+        totalEmissiveRadiance += (uSunC * sp * near + vec3(0.36, 0.52, 0.66) * fr * 0.55) * (1.0 - uNight * 0.75) * (1.0 - ice * 0.8);`,
       );
   };
   return m;

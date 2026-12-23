@@ -314,10 +314,15 @@ export class Life {
 
   /** Rebuilds wildlife when forests, roads or ports change. */
   private populate() {
-    const water: number[] = [];
-    for (let i = 0; i < MAP * MAP; i += 3) if (S.h[i] < WATER) water.push(i);
+    const water: number[] = [],
+      // Nobody sails on the lake left by a bomb.
+      dead = (x: number, z: number) =>
+        S.places.some((p) => p.k === 'crater' && Math.hypot(p.x - x, p.y - z) < (p.r ?? 11));
+    for (let i = 0; i < MAP * MAP; i += 3) if (S.h[i] < WATER && !dead(cx(i), cy(i))) water.push(i);
     const want = water.length ? Math.min(30, 8 + Math.round(water.length / 90)) : 0;
-    this.boats = this.boats.filter((b, i) => i < want && S.h[idx(Math.floor(b.x), Math.floor(b.z))] < WATER);
+    this.boats = this.boats.filter(
+      (b, i) => i < want && S.h[idx(Math.floor(b.x), Math.floor(b.z))] < WATER && !dead(b.x, b.z),
+    );
     while (this.boats.length < want) {
       const i = water[(Math.random() * water.length) | 0];
       const a = Math.random() * 6.28;
