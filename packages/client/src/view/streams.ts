@@ -5,6 +5,7 @@
 import { idx, inMap, WATER } from '@mandat/shared';
 import * as T from 'three';
 import { S } from '../state.ts';
+import { covered } from './bends.ts';
 import { uni } from './look.ts';
 
 const STEP = 0.35;
@@ -63,7 +64,7 @@ void main() {
           [e, g] = pts[Math.min(n, i + 1)],
           l = Math.hypot(e - a, g - b) || 1,
           c = idx(Math.floor(x), Math.floor(z)),
-          open = inMap(Math.floor(x), Math.floor(z)) && !S.road[c] && !S.at[c] && !S.rail[c],
+          open = inMap(Math.floor(x), Math.floor(z)) && !S.road[c] && !S.at[c] && !S.rail[c] && !covered[c],
           // The first steps are a trickle; it swells with every gully it meets.
           w = 0.1 + 0.34 * Math.min(1, i / 60),
           fall = Math.min(1, Math.max(0, ground(a, b) - ground(e, g)) / l / 0.7);

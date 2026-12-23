@@ -322,5 +322,5 @@ export function derelictDaily(w: World) {
 }
 /** Ground that can carry wild plants. */
 export const isWildGround = (w: World, i: number) =>
-  !w.road[i] && !w.rail[i] && !w.at[i] && !w.wall[i] && !w.isWater(i) && !(w.burn[i] && w.burn[i] < ASH);
+  !w.road[i] && !w.rail[i] && !w.span[i] && !w.at[i] && !w.wall[i] && !w.isWater(i) && !(w.burn[i] && w.burn[i] < ASH);
 export const spot = (i: number) => ({ x: cx(i), y: cy(i) });

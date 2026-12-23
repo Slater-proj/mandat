@@ -100,7 +100,7 @@ export function airDaily(w: World) {
         cx(i),
         cy(i),
         w.road[i] === HIGHWAY ? 3 : 1,
-        Math.min(24, w.traffic[i] * 0.3) + (w.road[i] === HIGHWAY ? 8 : 0),
+        Math.min(24, w.traffic[i] * 0.3) + (w.road[i] === HIGHWAY || w.span[i] ? 8 : 0),
       );
     }
     if (w.rail[i]) hum(cx(i), cy(i), 2, 5);

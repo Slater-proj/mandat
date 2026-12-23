@@ -19,7 +19,9 @@ export function earth(w: World, c: City, q: Extract<Command, { k: 'earth' }>): R
         y = q.y + Math.floor(n / HAND_SITE);
       if (!inMap(x, y)) return -1;
       const i = idx(x, y);
-      return w.at[i] || w.road[i] || w.rail[i] || w.wall[i] || !(w.divine || w.owner[i] === c.id + 1) ? -1 : i;
+      return w.at[i] || w.road[i] || w.rail[i] || w.span[i] || w.wall[i] || !(w.divine || w.owner[i] === c.id + 1)
+        ? -1
+        : i;
     };
   let up = 0,
     down = 0;

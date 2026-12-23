@@ -9,7 +9,7 @@ const held = (w: World, i: number) => {
     for (let a = -1; a <= 1; a++) {
       if (!inMap(cx(i) + a, cy(i) + b)) continue;
       const j = idx(cx(i) + a, cy(i) + b);
-      if (w.at[j] || w.road[j] || w.rail[j]) return true;
+      if (w.at[j] || w.road[j] || w.rail[j] || w.span[j]) return true;
     }
   return false;
 };
@@ -24,7 +24,7 @@ export function pit(w: World, x: number, y: number, r: number, force: number) {
       const d = Math.hypot(a, b);
       if (d > r + 1.2 || !inMap(X + a, Y + b)) continue;
       const i = idx(X + a, Y + b);
-      if (w.isWater(i) || w.at[i] || w.road[i] || w.rail[i]) continue;
+      if (w.isWater(i) || w.at[i] || w.road[i] || w.rail[i] || w.span[i]) continue;
       let sum = 0,
         n = 0;
       for (const [e, f] of [
@@ -69,7 +69,8 @@ export function abyss(w: World, x: number, y: number, r = 7.5, deep = 8) {
         // Never a perfect circle.
         d = Math.hypot(a, b) * (0.93 + 0.07 * Math.sin(Math.atan2(b, a) * 3 + X)) + w.rng.range(-0.2, 0.2);
       if (d > r + 4) continue;
-      if (d < r && w.rail[i]) w.setRail(i, false);
+      if (d < r && w.rail[i]) w.setRail(i, 0);
+      if (d < r && w.span[i]) w.setSpan(i, 0);
       if (held(w, i)) continue;
       const now = w.height[i];
       let to = now;

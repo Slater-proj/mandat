@@ -1,4 +1,4 @@
-import { CELLS, cx, cy, idx, MAP, onResize } from '@mandat/shared';
+import { CELLS, cx, cy, idx, joined, MAP, onResize } from '@mandat/shared';
 import type { World } from './world.ts';
 
 let D: number[] = [];
@@ -10,27 +10,45 @@ const STEP = [0, 4, 3, 2];
 /**
  * Road network. Each destination has a travel-time field (Dijkstra with buckets), computed on demand and cached:
  * a thousand citizens heading to the same place cost a single traversal.
+ *
+ * Two levels: cell `i` on the ground, `CELLS + i` on a viaduct. The upper one only exists once somebody builds it.
  */
 export class RoadNet {
   version = 1;
   private fields = new Map<number, Uint16Array>();
   private fv = 0;
   private compV = 0;
+  private upV = 0;
+  private upper = false;
   comp = new Int32Array(CELLS);
   edgeCells: number[] = [];
-  private q = new Int32Array(CELLS);
+  private q = new Int32Array(CELLS * 2);
   constructor(private w: World) {}
   bump() {
     this.version++;
   }
-  private near(i: number, k: number) {
-    const x = i % MAP;
-    return !(
-      (k === 0 && x === MAP - 1) ||
-      (k === 1 && x === 0) ||
-      (k === 2 && i >= CELLS - MAP) ||
-      (k === 3 && i < MAP)
-    );
+  /** Is there a viaduct anywhere? */
+  private raised() {
+    if (this.upV !== this.version) {
+      this.upV = this.version;
+      this.upper = this.w.span.some((v) => v > 0);
+    }
+    return this.upper;
+  }
+  /** Neighbour in a direction, on the same level or the other end of a slope. -1 when there is none. */
+  private next(n: number, k: number): number {
+    const up = n >= CELLS,
+      i = up ? n - CELLS : n,
+      x = i % MAP;
+    if ((k === 0 && x === MAP - 1) || (k === 1 && x === 0) || (k === 2 && i >= CELLS - MAP) || (k === 3 && i < MAP))
+      return -1;
+    const j = i + D[k],
+      { road, span } = this.w;
+    if (!up) return road[j] ? j : this.upper && span[j] === 1 ? CELLS + j : -1;
+    return joined(span[i], span[j]) ? CELLS + j : span[i] === 1 && road[j] ? j : -1;
+  }
+  private step(n: number) {
+    return n >= CELLS ? STEP[3] : STEP[this.w.road[n]];
   }
 
   field(dest: number): Uint16Array {
@@ -41,11 +59,10 @@ export class RoadNet {
     let f = this.fields.get(dest);
     if (f) return f;
     if (this.fields.size > 700) this.fields.delete(this.fields.keys().next().value!);
-    f = new Uint16Array(CELLS).fill(65535);
-    const road = this.w.road,
-      ring: number[][] = [[], [], [], [], []];
+    f = new Uint16Array(this.raised() ? CELLS * 2 : CELLS).fill(65535);
+    const ring: number[][] = [[], [], [], [], []];
     let left = 0;
-    if (road[dest]) {
+    if (this.w.road[dest]) {
       f[dest] = 0;
       ring[0].push(dest);
       left = 1;
@@ -57,10 +74,10 @@ export class RoadNet {
         left--;
         if (f[i] !== d) continue;
         for (let k = 0; k < 4; k++) {
-          if (!this.near(i, k)) continue;
-          const j = i + D[k],
-            n = d + STEP[road[j]];
-          if (road[j] && f[j] > n) {
+          const j = this.next(i, k);
+          if (j < 0) continue;
+          const n = d + this.step(j);
+          if (f[j] > n) {
             f[j] = n;
             ring[n % 5].push(j);
             left++;
@@ -72,28 +89,28 @@ export class RoadNet {
     this.fields.set(dest, f);
     return f;
   }
-  /** Cell-by-cell path, or null if both points are not connected. */
-  path(from: number, dest: number): number[] | null {
+  /** Way by the streets and the viaducts, or null when nothing joins the two. Raised cells are `CELLS + i`. */
+  drive(from: number, dest: number): number[] | null {
     const f = this.field(dest);
     if (from < 0 || f[from] === 65535) return null;
     const r = [from];
     let i = from,
       last = -1;
-    const next = (n: number) => f[n] + STEP[this.w.road[i]] === f[i];
+    const good = (n: number) => n >= 0 && f[n] + this.step(i) === f[i];
     while (i !== dest) {
-      let n = -1,
-        nk = 0;
-      // Prefers going straight on: more natural trips.
-      if (last >= 0 && this.near(i, last) && next(i + D[last])) {
-        n = i + D[last];
+      let n = last >= 0 ? this.next(i, last) : -1,
         nk = last;
-      } else
-        for (let k = 0; k < 4; k++)
-          if (this.near(i, k) && next(i + D[k])) {
-            n = i + D[k];
-            nk = k;
-            if (this.w.road[n] >= 2) break;
-          }
+      // Prefers going straight on: more natural trips.
+      if (!good(n)) {
+        n = -1;
+        for (let k = 0; k < 4; k++) {
+          const j = this.next(i, k);
+          if (!good(j)) continue;
+          n = j;
+          nk = k;
+          if (j >= CELLS || this.w.road[j] >= 2) break;
+        }
+      }
       if (n < 0) return null;
       r.push(n);
       last = nk;
@@ -101,15 +118,21 @@ export class RoadNet {
     }
     return r;
   }
+  /** The same way as plain cells, for whoever does not care about levels. */
+  path(from: number, dest: number): number[] | null {
+    const p = this.drive(from, dest);
+    return p && this.upper ? p.map((i) => i % CELLS) : p;
+  }
   /** Connected components of the network: power and water follow roads. */
   components() {
     if (this.compV === this.version) return this.comp;
     this.compV = this.version;
     this.comp.fill(0);
     this.edgeCells = [];
-    let c = 0;
-    const road = this.w.road,
+    const high = this.raised() ? new Uint8Array(CELLS) : null,
+      road = this.w.road,
       q = this.q;
+    let c = 0;
     for (let s = 0; s < CELLS; s++) {
       if (!road[s]) continue;
       const x = cx(s),
@@ -123,14 +146,18 @@ export class RoadNet {
       this.comp[s] = c;
       while (a < b) {
         const i = q[a++];
-        for (let k = 0; k < 4; k++)
-          if (this.near(i, k)) {
-            const j = i + D[k];
-            if (road[j] && !this.comp[j]) {
-              this.comp[j] = c;
-              q[b++] = j;
-            }
+        for (let k = 0; k < 4; k++) {
+          const j = this.next(i, k);
+          if (j < 0) continue;
+          if (j >= CELLS) {
+            if (high![j - CELLS]) continue;
+            high![j - CELLS] = 1;
+          } else {
+            if (this.comp[j]) continue;
+            this.comp[j] = c;
           }
+          q[b++] = j;
+        }
       }
     }
     return this.comp;

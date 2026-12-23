@@ -102,7 +102,11 @@ function clear(w: World, i: number, only: Raze): boolean {
     done = true;
   }
   if (w.rail[i] && (any || only === 'rail')) {
-    w.setRail(i, false);
+    w.setRail(i, 0);
+    done = true;
+  }
+  if (w.span[i] && (any || only === 'road')) {
+    w.setSpan(i, 0);
     done = true;
   }
   if (w.net[i] && (any || only === 'net')) {
@@ -314,7 +318,7 @@ function slide(
 /** A new mountain is no billiard table: scattered trees low down, bare rock above. */
 function dress(w: World, l: number[]) {
   for (const i of l)
-    if (!w.road[i] && !w.rail[i] && !w.zone[i] && !w.wall[i] && !w.at[i]) {
+    if (!w.road[i] && !w.rail[i] && !w.span[i] && !w.zone[i] && !w.wall[i] && !w.at[i]) {
       if (w.height[i] > TREELINE) w.tree[i] = 0;
       else if (!w.isWater(i) && !w.tree[i] && w.rng.chance(0.3)) {
         w.tree[i] = 1;
@@ -329,6 +333,7 @@ function dress(w: World, l: number[]) {
 export const EDITS = new Set<Command['k']>([
   'road',
   'rail',
+  'viaduct',
   'net',
   'zone',
   'bulldoze',
@@ -337,7 +342,7 @@ export const EDITS = new Set<Command['k']>([
   'tree',
   'wall',
 ]);
-const UNDOABLE = ['height', 'tree', 'flora', 'road', 'rail', 'net', 'zone', 'wall'] as const;
+const UNDOABLE = ['height', 'tree', 'flora', 'road', 'rail', 'span', 'net', 'zone', 'wall'] as const;
 interface Edit {
   city: number;
   /** Flat list: cell, layer number, value before, value after. */

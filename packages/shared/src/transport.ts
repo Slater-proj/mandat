@@ -1,4 +1,4 @@
-import { cx, cy } from './constants.ts';
+import { CELLS, cx, cy } from './constants.ts';
 
 /** Scheduled transport. Lines are computed by the server; everyone reads the same timetable from the clock. */
 export const LINE_KINDS = {
@@ -52,6 +52,10 @@ export interface LineDTO {
   ph?: number;
   /** Flight level of an air route: 0 for the lowest corridor. */
   fl?: number;
+  /** A circuit: the train always runs the same way round, and calls at the far station at this distance. */
+  ring?: number;
+  /** Some of the way is single track: trains cannot pass each other. */
+  one?: boolean;
   /** No free slot on the tracks. */
   full?: boolean;
   /** Line drawn by a mayor: its number, its stops (cells) and how many vehicles run on it. */
@@ -65,9 +69,16 @@ export interface LineDTO {
   load: number;
   cash: number;
 }
-type Timed = Pick<LineDTO, 'k' | 'len' | 'b' | 'per' | 'ph' | 'veh'>;
+type Timed = Pick<LineDTO, 'k' | 'len' | 'b' | 'per' | 'ph' | 'veh' | 'ring'>;
 /** Ticks needed for one full round trip, stops included. */
-export const roundTrip = (l: Timed) => l.per ?? 2 * (l.len / LINE_KINDS[l.k].speed + LINE_KINDS[l.k].pause);
+export const roundTrip = (l: Timed) =>
+  l.per ?? (l.ring ? 1 : 2) * (l.len / LINE_KINDS[l.k].speed) + 2 * LINE_KINDS[l.k].pause;
+/** Share of the way covered after a share of the time: a tenth to accelerate, a tenth to brake. */
+function eased(x: number) {
+  const r = 0.1,
+    v = 1 / (1 - r);
+  return x < r ? (v * x * x) / (2 * r) : x > 1 - r ? 1 - (v * (1 - x) * (1 - x)) / (2 * r) : v * (x - r / 2);
+}
 /** A railway line runs one train; its rhythm comes from the timetable of the whole network. */
 export const vehiclesOn = (l: Timed) =>
   l.per ? 1 : (l.veh ?? Math.max(1, Math.floor(roundTrip(l) / LINE_KINDS[l.k].gap)));
@@ -80,8 +91,18 @@ export function vehicleAt(l: Timed, n: number, tick: number) {
   const cfg = LINE_KINDS[l.k],
     run = l.len / cfg.speed,
     total = roundTrip(l),
-    t = (((tick + (l.ph ?? 0) + (n * total) / vehiclesOn(l)) % total) + total) % total,
-    back = t >= total / 2,
+    t = (((tick + (l.ph ?? 0) + (n * total) / vehiclesOn(l)) % total) + total) % total;
+  if (l.ring) {
+    // Out to the far station, a stop, then on round the circuit and home.
+    const out = l.ring / cfg.speed;
+    if (t < out) return { d: eased(t / out) * l.ring, back: false, moving: true, gone: false };
+    if (t < out + cfg.pause) return { d: l.ring, back: false, moving: false, gone: false };
+    const u = t - out - cfg.pause,
+      home = run - out;
+    if (u < home) return { d: l.ring + eased(u / home) * (l.len - l.ring), back: false, moving: true, gone: false };
+    return { d: l.len, back: false, moving: false, gone: u - home > cfg.pause };
+  }
+  const back = t >= total / 2,
     u = back ? t - total / 2 : t;
   if (u >= run)
     return {
@@ -90,11 +111,7 @@ export function vehicleAt(l: Timed, n: number, tick: number) {
       moving: false,
       gone: (!back && l.b < 0 && !URBAN.includes(l.k)) || u - run > (l.k === 'flight' ? 1.5 : cfg.pause),
     };
-  const x = u / run,
-    // Trapezoidal speed profile: a tenth of the way to accelerate, a tenth to brake.
-    r = 0.1,
-    v = 1 / (1 - r),
-    s = x < r ? (v * x * x) / (2 * r) : x > 1 - r ? 1 - (v * (1 - x) * (1 - x)) / (2 * r) : v * (x - r / 2);
+  const s = eased(u / run);
   return { d: (back ? 1 - s : s) * l.len, back, moving: true, gone: false };
 }
 /** Lowest cruising height, spacing between flight levels, and distance needed to climb, all in cells. */
@@ -120,18 +137,19 @@ export function altitude(l: Pick<LineDTO, 'len' | 'b' | 'fl'>, d: number, back: 
 export function pointAt(p: number[], d: number) {
   let left = Math.max(0, d);
   for (let k = 1; k < p.length; k++) {
-    const x = cx(p[k - 1]),
-      y = cy(p[k - 1]),
-      dx = cx(p[k]) - x,
-      dy = cy(p[k]) - y,
+    // Cells of a viaduct are numbered above those of the ground.
+    const x = cx(p[k - 1] % CELLS),
+      y = cy(p[k - 1] % CELLS),
+      dx = cx(p[k] % CELLS) - x,
+      dy = cy(p[k] % CELLS) - y,
       n = Math.hypot(dx, dy) || 1;
     if (left <= n || k === p.length - 1) {
       const f = Math.min(1, left / n);
-      return { x: x + dx * f, y: y + dy * f, dx: dx / n, dy: dy / n };
+      return { x: x + dx * f, y: y + dy * f, dx: dx / n, dy: dy / n, high: p[k] >= CELLS || p[k - 1] >= CELLS };
     }
     left -= n;
   }
-  return { x: cx(p[0]), y: cy(p[0]), dx: 1, dy: 0 };
+  return { x: cx(p[0] % CELLS), y: cy(p[0] % CELLS), dx: 1, dy: 0, high: p[0] >= CELLS };
 }
 export const AIR_KEYS = ['traffic', 'industry', 'energy', 'heating', 'fire'] as const;
 export const AIR_NAMES: Record<(typeof AIR_KEYS)[number], string> = {

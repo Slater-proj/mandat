@@ -21,9 +21,10 @@ import {
 } from '@mandat/shared';
 import * as T from 'three';
 import { S } from '../state.ts';
+import { bend, length } from './bends.ts';
 import { uni } from './look.ts';
 import { gear } from './models.ts';
-import { cellsOf } from './routing.ts';
+import { TRACK } from './ways.ts';
 
 const h1 = (n: number) => {
   const x = Math.sin(n * 127.1) * 43758.5453;
@@ -62,8 +63,19 @@ interface Vehicle {
   z: number;
   dx: number;
   dz: number;
+  /** On a viaduct: whatever happens below is none of its business. */
+  high: boolean;
 }
-export type Draw = (k: number, id: number, x: number, z: number, a: number, pitch: number, lean: number) => void;
+export type Draw = (
+  k: number,
+  id: number,
+  x: number,
+  z: number,
+  a: number,
+  pitch: number,
+  lean: number,
+  up: number,
+) => void;
 
 export class Traffic {
   private drives = new Map<string, Drive>();
@@ -73,7 +85,6 @@ export class Traffic {
   private p = new T.Vector3();
   private s = new T.Vector3(1, 1, 1);
   private e = new T.Euler();
-  private tracks: T.Mesh;
   private gates: { x: number; z: number; ns: boolean; i: number; shut: number }[] = [];
   /** Cells of level crossings where a train passes or is about to. */
   private closed = new Set<number>();
@@ -85,9 +96,6 @@ export class Traffic {
     mat: T.Material,
     /** Height of the surface of roads and tracks. */
     private yDeck: (x: number, z: number) => number,
-    /** Corner heights of roads and tracks. */
-    private deck: Float32Array,
-    r: T.WebGLRenderer,
   ) {
     for (const [k, n] of [
       ['loco', 48],
@@ -109,87 +117,27 @@ export class Traffic {
       this.m[k] = i;
       scene.add(i);
     }
-    this.tracks = new T.Mesh(
-      new T.BufferGeometry(),
-      new T.MeshLambertMaterial({
-        map: trackAtlas(r),
-        alphaTest: 0.5,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      }),
-    );
-    this.tracks.receiveShadow = true;
-    this.tracks.frustumCulled = false;
-    scene.add(this.tracks);
   }
 
-  // --- Tracks ---------------------------------------------------------------------------------
-  /** Lays the double track over the smoothed relief, with boards and barriers where a road crosses. */
-  buildTracks() {
-    this.laid = S.lines;
-    /** Ways out of each cell for tramways, which follow their own line and not every street they meet. */
-    const trams = new Map<number, number>();
-    for (const l of S.lines) {
-      if (l.k !== 'tram') continue;
-      const c = cellsOf(l.p);
-      for (let k = 1; k < c.length; k++) {
-        const d = c[k] - c[k - 1],
-          out = d === 1 ? 2 : d === -1 ? 8 : d === MAP ? 4 : d === -MAP ? 1 : 0;
-        trams.set(c[k - 1], (trams.get(c[k - 1]) ?? 0) | out);
-        trams.set(c[k], (trams.get(c[k]) ?? 0) | (out === 2 ? 8 : out === 8 ? 2 : out === 4 ? 1 : out ? 4 : 0));
-      }
-    }
-    const P: number[] = [],
-      U: number[] = [],
-      NN: number[] = [],
-      R = S.rail,
-      M1 = MAP + 1,
-      e = 0.03;
+  /** Barriers wherever a street crosses a railway, one on each side, on the right of incoming traffic. */
+  gate() {
     this.gates = [];
-    for (let i = 0; i < CELLS; i++) {
-      const tram = trams.get(i);
-      if (!R[i] && !tram) continue;
+    for (let i = 0; i < CELLS && this.gates.length < 120; i++) {
+      if (!S.rail[i] || !S.road[i]) continue;
       const x = cx(i),
         y = cy(i),
-        a = y * M1 + x,
-        con = (X: number, Y: number) => !inMap(X, Y) || R[idx(X, Y)] > 0,
-        m =
-          tram && !R[i]
-            ? tram
-            : (con(x, y - 1) ? 1 : 0) | (con(x + 1, y) ? 2 : 0) | (con(x, y + 1) ? 4 : 0) | (con(x - 1, y) ? 8 : 0),
-        h = [a, a + 1, a + M1, a + M1 + 1].map((v) => this.deck[v] + e),
-        row = (m >> 3) + (tram && !R[i] ? 4 : S.road[i] ? 2 : 0),
-        u0 = ((m % 8) + 0.01) / 8,
-        u1 = ((m % 8) + 0.99) / 8,
-        v0 = 1 - (row + 0.01) / 6,
-        v1 = 1 - (row + 0.99) / 6;
-      P.push(x, h[0], y, x, h[2], y + 1, x + 1, h[1], y, x + 1, h[1], y, x, h[2], y + 1, x + 1, h[3], y + 1);
-      U.push(u0, v0, u0, v1, u1, v0, u1, v0, u0, v1, u1, v1);
-      for (let k = 0; k < 6; k++) NN.push(0, 1, 0);
-      if (R[i] && S.road[i] && this.gates.length < 120) {
-        const ns = (m & 5) > 0 && !(m & 10);
-        // One barrier on each side, on the right of incoming traffic.
-        for (const s of [-1, 1])
-          this.gates.push({
-            i,
-            ns,
-            shut: 0,
-            x: x + 0.5 + (ns ? s * 0.52 : -s * 0.44),
-            z: y + 0.5 + (ns ? s * 0.44 : s * 0.52),
-          });
-      }
+        ns = (y > 0 && S.rail[i - MAP] > 0) || (y < MAP - 1 && S.rail[i + MAP] > 0);
+      for (const s of [-1, 1])
+        this.gates.push({
+          i,
+          ns,
+          shut: 0,
+          x: x + 0.5 + (ns ? s * 0.52 : -s * 0.44),
+          z: y + 0.5 + (ns ? s * 0.44 : s * 0.52),
+        });
     }
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
-    g.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
-    g.setAttribute('normal', new T.Float32BufferAttribute(NN, 3));
-    this.tracks.geometry.dispose();
-    this.tracks.geometry = g;
   }
-  private laid: LineDTO[] = [];
   hide(on: boolean) {
-    this.tracks.visible = !on;
     for (const k in this.m) this.m[k].visible = !on;
   }
 
@@ -200,7 +148,6 @@ export class Traffic {
     for (const k in this.m) n[k] = 0;
     this.last = sec;
     this.closed.clear();
-    if (this.laid !== S.lines) this.buildTracks();
     const buses: { l: LineDTO; n: number; d: number; back: boolean; gone: boolean }[] = [];
     for (const l of S.lines) {
       if (!l.on) continue;
@@ -266,11 +213,12 @@ export class Traffic {
     for (let c = 0; c < cars; c++) {
       const d = tail + (c + 0.5) * CAR;
       if (d > l.len) continue;
-      const p = pointAt(l.p, d - 0.35),
-        q = pointAt(l.p, d + 0.35),
-        a = Math.atan2((q.x - p.x) * way, (q.y - p.y) * way),
-        x = (p.x + q.x) / 2 + 0.5 - Math.cos(a) * 0.17,
-        z = (p.y + q.y) / 2 + 0.5 + Math.sin(a) * 0.17,
+      const p = bend(l.p, d - 0.35, true),
+        q = bend(l.p, d + 0.35, true),
+        a = Math.atan2((q.x - p.x) * way, (q.z - p.z) * way),
+        off = pairs(l.p, d) * TRACK,
+        x = (p.x + q.x) / 2 - Math.cos(a) * off,
+        z = (p.z + q.z) / 2 + Math.sin(a) * off,
         rise =
           this.yDeck(x + Math.sin(a) * 0.3, z + Math.cos(a) * 0.3) -
           this.yDeck(x - Math.sin(a) * 0.3, z - Math.cos(a) * 0.3),
@@ -399,7 +347,7 @@ export class Traffic {
           s = { e: d, want: d, v: 0, a: Number.NaN, seen: sec };
           this.drives.set(key, s);
         }
-        all.push({ key, id, k, p, d, back, len: LONG[k], s, x: 0, z: 0, dx: 0, dz: 0 });
+        all.push({ key, id, k, p, d, back, len: LONG[k], s, x: 0, z: 0, dx: 0, dz: 0, high: false });
       };
     for (const tr of S.trips.values()) {
       const f = (t - tr.s) / tr.d;
@@ -412,10 +360,7 @@ export class Traffic {
       // Passengers are inside a scheduled bus. Without any line, one bus is drawn for nine of them.
       if (tr.m === 2 && !followed && (real.size || tr.i % 9)) continue;
       if (zoom > 75 && tr.m === 3) continue;
-      let L = 0;
-      for (let i = 1; i < tr.p.length; i++)
-        L += Math.abs(cx(tr.p[i]) - cx(tr.p[i - 1])) + Math.abs(cy(tr.p[i]) - cy(tr.p[i - 1]));
-      add(`t${tr.i}`, tr.i, tr.m, tr.p, f * L, false);
+      add(`t${tr.i}`, tr.i, tr.m, tr.p, f * length(tr.p), false);
     }
     for (const b of buses)
       if (!b.gone)
@@ -432,14 +377,14 @@ export class Traffic {
     for (const v of all) {
       this.locate(v);
       const way = v.dx > 0.5 ? 0 : v.dx < -0.5 ? 1 : v.dz > 0.5 ? 2 : 3,
-        key = way * MAP + Math.round(way < 2 ? v.z - 0.5 : v.x - 0.5),
+        key = (way + (v.high ? 4 : 0)) * MAP + Math.round(way < 2 ? v.z - 0.5 : v.x - 0.5),
         l = lanes.get(key);
       if (l) l.push(v);
       else lanes.set(key, [v]);
     }
     const next = new Map<number, number>();
     for (const [key, l] of lanes) {
-      const way = Math.floor(key / MAP),
+      const way = Math.floor(key / MAP) % 4,
         sgn = way % 2 ? -1 : 1,
         along = (v: Vehicle) => (way < 2 ? v.x : v.z) * sgn;
       l.sort((a, b) => along(b) - along(a));
@@ -465,7 +410,7 @@ export class Traffic {
             side = Math.abs((o.x - v.x) * v.dz - (o.z - v.z) * v.dx + 0.14);
           if (f > -0.05 && f < 1.1 && side < 0.13) go = Math.min(go, Math.max(0, f - v.len / 2 - 0.22) * 3);
         }
-        const stop = this.halt(v, way, sec);
+        const stop = v.high ? 9 : this.halt(v, way, sec);
         if (stop < 9) go = Math.min(go, Math.max(0, stop * 4));
         const push = Math.max(pace, 0.8);
         s.v += Math.max(-push * 7 * dt, Math.min(push * 2.6 * dt, go - s.v));
@@ -473,49 +418,50 @@ export class Traffic {
         s.want = v.d;
         s.seen = sec;
         const cell = idx(Math.floor(v.x), Math.floor(v.z));
-        if (links(cell) > 2) next.set(cell, way >> 1);
+        if (!v.high && links(cell) > 2) next.set(cell, way >> 1);
       }
     }
     this.busy = next;
     for (const v of all) {
       this.locate(v);
       const s = v.s,
-        a = Math.atan2(v.dx, v.dz);
+        at = bend(v.p, v.back ? length(v.p) - s.e : s.e),
+        w = v.back ? -1 : 1,
+        a = Math.atan2(at.dx * w, at.dz * w);
       if (Number.isNaN(s.a)) s.a = a;
       const da = turn(a - s.a);
-      s.a += da * Math.min(1, dt * (3 + s.v * 5));
+      // The road itself bends: the vehicle points where the lane does.
+      s.a += da * Math.min(1, dt * (8 + s.v * 9));
       if (v.k === TRAM) {
         this.tram(v, n);
         continue;
       }
       const cell = idx(Math.floor(v.x), Math.floor(v.z)),
-        wide = S.road[cell],
+        wide = v.high ? HIGHWAY : S.road[cell],
         // Lanes: cycles hug the kerb, a motorway has two lanes each way.
         side = v.k === 3 ? 0.225 : wide === HIGHWAY ? (h1(v.id) > 0.45 ? 0.27 : 0.12) : wide === 2 ? 0.17 : 0.14,
-        x = v.x - Math.cos(s.a) * side,
-        z = v.z + Math.sin(s.a) * side,
+        x = at.x - Math.cos(s.a) * side,
+        z = at.z + Math.sin(s.a) * side,
         sx = Math.sin(s.a) * 0.15,
         sz = Math.cos(s.a) * 0.15,
         pitch = -Math.atan2(this.yDeck(x + sx, z + sz) - this.yDeck(x - sx, z - sz), 0.3);
-      draw(v.k, v.id, x, z, s.a, pitch, v.k > 2 ? Math.max(-0.5, Math.min(0.5, -da * 0.8)) : 0);
+      draw(v.k, v.id, x, z, s.a, pitch, v.k > 2 ? Math.max(-0.5, Math.min(0.5, -da * 0.8)) : 0, at.up);
     }
     if (this.drives.size > 4000 || Math.random() < 0.01)
       for (const [k, s] of this.drives) if (sec - s.seen > 4) this.drives.delete(k);
   }
   /** Three articulated parts, each on its own piece of track. */
   private tram(v: Vehicle, n: Record<string, number>) {
-    let L = 0;
-    for (let k = 1; k < v.p.length; k++)
-      L += Math.abs(cx(v.p[k]) - cx(v.p[k - 1])) + Math.abs(cy(v.p[k]) - cy(v.p[k - 1]));
-    const at = (d: number) => pointAt(v.p, Math.max(0, Math.min(L, v.back ? L - d : d)));
+    const L = length(v.p);
+    const at = (d: number) => bend(v.p, Math.max(0, Math.min(L, v.back ? L - d : d)));
     for (const c of [-1, 0, 1]) {
       const d = v.s.e + c * PART,
         p = at(d - 0.18),
         q = at(d + 0.18),
         // At the very end of the line both points meet: keep the heading of the street.
-        a = Math.hypot(q.x - p.x, q.y - p.y) > 0.05 ? Math.atan2(q.x - p.x, q.y - p.y) : Math.atan2(v.dx, v.dz),
-        x = (p.x + q.x) / 2 + 0.5 - Math.cos(a) * 0.17,
-        z = (p.y + q.y) / 2 + 0.5 + Math.sin(a) * 0.17,
+        a = Math.hypot(q.x - p.x, q.z - p.z) > 0.05 ? Math.atan2(q.x - p.x, q.z - p.z) : Math.atan2(v.dx, v.dz),
+        x = (p.x + q.x) / 2 - Math.cos(a) * TRACK,
+        z = (p.z + q.z) / 2 + Math.sin(a) * TRACK,
         rise =
           this.yDeck(x + Math.sin(a) * 0.2, z + Math.cos(a) * 0.2) -
           this.yDeck(x - Math.sin(a) * 0.2, z - Math.cos(a) * 0.2);
@@ -531,16 +477,14 @@ export class Traffic {
     }
   }
   private locate(v: Vehicle) {
-    let L = 0;
-    if (v.back)
-      for (let k = 1; k < v.p.length; k++)
-        L += Math.abs(cx(v.p[k]) - cx(v.p[k - 1])) + Math.abs(cy(v.p[k]) - cy(v.p[k - 1]));
+    const L = v.back ? length(v.p) : 0;
     const p = pointAt(v.p, v.back ? L - v.s.e : v.s.e),
       w = v.back ? -1 : 1;
     v.x = Math.min(MAP - 0.01, p.x + 0.5);
     v.z = Math.min(MAP - 0.01, p.y + 0.5);
     v.dx = p.dx * w;
     v.dz = p.dy * w;
+    v.high = p.high;
   }
   /** Distance to the line where this vehicle has to wait, or 9 when the way is clear. */
   private halt(v: Vehicle, way: number, sec: number): number {
@@ -603,80 +547,13 @@ export function facing(b: { x: number; y: number }, n: number) {
           ? -Math.PI / 2
           : 0;
 }
-/** Double track for the sixteen ways of connecting, the same with crossing boards, then bare rails for tramways. */
-function trackAtlas(r: T.WebGLRenderer) {
-  const s = 128,
-    c = document.createElement('canvas');
-  c.width = s * 16;
-  c.height = s * 12;
-  const g = c.getContext('2d')!,
-    O = 0.17 * s,
-    G = 0.055 * s;
-  g.scale(2, 2);
-  for (let lv = 0; lv < 3; lv++)
-    for (let m = 0; m < 16; m++) {
-      g.save();
-      g.translate((m % 8) * s, ((m >> 3) + lv * 2) * s);
-      g.beginPath();
-      g.rect(0, 0, s, s);
-      g.clip();
-      const ways: ((w: number, off: number, col: string, dash?: number[]) => void)[] = [],
-        straight =
-          (ns: boolean) =>
-          (w: number, off: number, col: string, dash: number[] = []) => {
-            g.strokeStyle = col;
-            g.lineWidth = w;
-            g.setLineDash(dash);
-            g.beginPath();
-            if (ns) {
-              g.moveTo(s / 2 + off, 0);
-              g.lineTo(s / 2 + off, s);
-            } else {
-              g.moveTo(0, s / 2 + off);
-              g.lineTo(s, s / 2 + off);
-            }
-            g.stroke();
-          },
-        bend =
-          (x: number, y: number) =>
-          (w: number, off: number, col: string, dash: number[] = []) => {
-            g.strokeStyle = col;
-            g.lineWidth = w;
-            g.setLineDash(dash);
-            g.beginPath();
-            g.arc(x, y, s / 2 + off, 0, 7);
-            g.stroke();
-          };
-      const n = [1, 2, 4, 8].filter((b) => m & b).length;
-      if (n < 2) ways.push(straight(!(m & 10)));
-      else {
-        if ((m & 5) === 5) ways.push(straight(true));
-        if ((m & 10) === 10) ways.push(straight(false));
-        for (const [b, x, y] of [
-          [3, s, 0],
-          [6, s, s],
-          [12, 0, s],
-          [9, 0, 0],
-        ])
-          if ((m & b) === b) ways.push(bend(x, y));
-      }
-      if (lv === 1) for (const w of ways) w(s * 0.62, 0, '#7d6a52');
-      else if (!lv) {
-        for (const w of ways) w(s * 0.7, 0, '#8d867a');
-        for (const w of ways) w(s * 0.62, 0, '#a39c8f');
-        for (const w of ways) for (const o of [-O, O]) w(s * 0.2, o, '#6a5340', [6, 7]);
-      }
-      for (const w of ways)
-        for (const o of [-O, O])
-          for (const e of [-G, G]) {
-            // Tram rails lie flush with the road: only a thin groove shows.
-            w(lv === 2 ? 3.4 : 4.4, o + e, '#4a4540');
-            w(lv === 2 ? 1.8 : 2.4, o + e, '#d3d7da');
-          }
-      g.restore();
-    }
-  const t = new T.CanvasTexture(c);
-  t.colorSpace = T.SRGBColorSpace;
-  t.anisotropy = Math.min(8, r.capabilities.getMaxAnisotropy());
-  return t;
+/** 1 on a double track, where trains keep to their right, 0 on a single one, and a smooth shift between the two. */
+function pairs(p: number[], d: number) {
+  const on = (q: number) => {
+      const c = pointAt(p, q);
+      return S.rail[idx(Math.round(c.x), Math.round(c.y))] > 1 ? 1 : 0;
+    },
+    f = Math.floor(d),
+    t = d - f;
+  return on(f) * (1 - t) + on(f + 1) * t;
 }

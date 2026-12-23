@@ -42,7 +42,7 @@ function* rim(x: number, y: number, n: number) {
     ])
       if (inMap(a, b)) yield idx(a, b);
 }
-const busy = (i: number) => S.at[i] || S.road[i] || S.rail[i] || S.wall[i];
+const busy = (i: number) => S.at[i] || S.road[i] || S.rail[i] || S.span[i] || S.wall[i];
 /** The known deposit this building would work on. */
 function vein(t: BType, x: number, y: number) {
   if (t !== 'mine' && t !== 'well' && t !== 'rig') return undefined;

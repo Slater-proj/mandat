@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Level } from '../drive/power.ts';
 import { FINE, NODES } from '../drive/soil.ts';
 import { S } from '../state.ts';
+import { covered } from './bends.ts';
 import { BRAMBLE, CATTAIL, FERN, GRASS, HAZEL, HEATHER, ROCK, SHRUB } from './flora.ts';
 import { bare, uni } from './look.ts';
 import { ambience, boulder, sky, vault } from './real.ts';
@@ -644,7 +645,7 @@ export class Scenery {
     const d = this.where.image.data as Uint8Array;
     for (let i = 0; i < d.length; i++) {
       const b = S.at[i] ? S.buildings.get(S.at[i]) : undefined;
-      d[i] = S.road[i] || S.rail[i] || S.wall[i] || b || S.burn[i] || S.scar[i] > 60 ? 0 : 255;
+      d[i] = S.road[i] || S.rail[i] || covered[i] || S.wall[i] || b || S.burn[i] || S.scar[i] > 60 ? 0 : 255;
     }
     this.where.needsUpdate = true;
     this.high.needsUpdate = true;

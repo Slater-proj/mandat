@@ -3,6 +3,7 @@ export * from './campaigns.ts';
 export * from './catalog.ts';
 export * from './civic.ts';
 export * from './constants.ts';
+export * from './course.ts';
 export * from './crafts.ts';
 export * from './edit.ts';
 export * from './finance.ts';

@@ -21,7 +21,7 @@ function station(w: World, city: number, x: number, y: number) {
   return b;
 }
 const track = (w: World, x0: number, x1: number, y: number) => {
-  for (let x = x0; x <= x1; x++) w.setRail(idx(x, y), true);
+  for (let x = x0; x <= x1; x++) w.setRail(idx(x, y), 2);
 };
 
 describe('les trains', () => {
@@ -34,7 +34,7 @@ describe('les trains', () => {
     const l = w.lines.find((q) => q.k === 'train');
     expect(l).toBeDefined();
     expect([l!.a, l!.b].sort()).toEqual([0, 1]);
-    w.setRail(idx(75, 80), false);
+    w.setRail(idx(75, 80), 0);
     refreshLines(w);
     expect(w.lines.some((q) => q.k === 'train')).toBe(false);
   });
@@ -126,7 +126,7 @@ describe('chantiers', () => {
     while (i < CELLS && !(w.owner[i] === 1 && !w.at[i] && !w.road[i] && !w.isWater(i))) i++;
     const at = { x0: cx(i), y0: (i / MAP) | 0, x1: cx(i), y1: (i / MAP) | 0 };
     expect(apply(w, c, { k: 'rail', ...at }).ok).toBe(true);
-    expect(w.rail[i]).toBe(1);
+    expect(w.rail[i]).toBe(2);
     expect(apply(w, c, { k: 'bulldoze', ...at }).ok).toBe(true);
     expect(w.rail[i]).toBe(0);
   });

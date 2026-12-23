@@ -349,13 +349,8 @@ export function land(map: T.Texture) {
 }
 
 /** Streets: the drawing of the lanes comes from the map, the asphalt and the slabs from photographs. */
-export function street(map: T.Texture) {
-  const m = new T.MeshStandardMaterial({
-    map,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  });
+export function street(o: T.MeshStandardMaterialParameters) {
+  const m = new T.MeshStandardMaterial(o);
   m.customProgramCacheKey = () => 'street';
   m.onBeforeCompile = (s) => {
     bind(s);

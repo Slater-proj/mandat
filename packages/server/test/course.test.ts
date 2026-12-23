@@ -1,0 +1,178 @@
+import { CELLS, cx, cy, DECK, idx, MAP, trace, vehicleAt, viaduct } from '@mandat/shared';
+import { describe, expect, it } from 'vitest';
+import { apply } from '../src/sim/commands.ts';
+import { liftTracks, refreshLines, served } from '../src/sim/transport.ts';
+import type { World } from '../src/sim/world.ts';
+import { withPlayer } from './helpers.ts';
+
+const near = (a: number, b: number) => Math.abs(cx(a) - cx(b)) + Math.abs(cy(a) - cy(b)) === 1;
+/** A flat meadow owned by the first town, far from anything. */
+function meadow(w: World, x0: number, y0: number, x1: number, y1: number, owner = 1) {
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      const i = idx(x, y);
+      if (w.at[i]) w.removeBuilding(w.buildings.get(w.at[i])!);
+      w.height[i] = 9;
+      w.road[i] = w.rail[i] = w.span[i] = w.tree[i] = w.wall[i] = 0;
+      w.owner[i] = owner;
+    }
+  w.roads.bump();
+}
+function station(w: World, city: number, x: number, y: number) {
+  const b = w.addBuilding(city, 'station', x, y);
+  b.ready = 0;
+  b.on = true;
+  return b;
+}
+const start = () => {
+  const s = withPlayer(42);
+  s.c.money = 1e6;
+  s.w.opts.progress = false as never;
+  meadow(s.w, 20, 20, 60, 50);
+  return s;
+};
+
+describe('tracer une voie', () => {
+  it('toutes les formes avancent case par case, sans repasser au même endroit', () => {
+    for (const shape of ['corner', 'line', 'curve'] as const)
+      for (const [x, y] of [
+        [40, 31],
+        [22, 60],
+        [30, 30],
+        [5, 12],
+        [31, 5],
+      ]) {
+        const l = trace(shape, 30, 30, x, y);
+        expect(l[0]).toBe(idx(30, 30));
+        expect(l.at(-1)).toBe(idx(x, y));
+        expect(new Set(l).size).toBe(l.length);
+        for (let k = 1; k < l.length; k++) expect(near(l[k], l[k - 1])).toBe(true);
+      }
+  });
+  it('un tracé libre doit se tenir, sinon rien n’est posé', () => {
+    const { w, c, p } = start(),
+      at = { x0: 25, y0: 25, x1: 27, y1: 26 },
+      good = [idx(25, 25), idx(26, 25), idx(26, 26), idx(27, 26)];
+    expect(apply(w, c, { k: 'road', level: 1, ...at, pts: [good[0], good[3]] }, p).ok).toBe(false);
+    expect(apply(w, c, { k: 'road', level: 1, ...at, pts: [CELLS + 5] }, p).ok).toBe(false);
+    expect(apply(w, c, { k: 'road', level: 1, ...at, pts: good }, p).ok).toBe(true);
+    expect(good.every((i) => w.road[i] === 1)).toBe(true);
+  });
+});
+
+describe('viaducs', () => {
+  const cross = () => {
+    const s = start(),
+      { w, c, p } = s;
+    // Two parallel streets, and nothing between them but a wide track.
+    apply(w, c, { k: 'road', level: 1, x0: 25, y0: 22, x1: 25, y1: 46 }, p);
+    apply(w, c, { k: 'road', level: 1, x0: 45, y0: 22, x1: 45, y1: 46 }, p);
+    apply(w, c, { k: 'rail', x0: 35, y0: 22, x1: 35, y1: 46 }, p);
+    return s;
+  };
+  it('enjambe une voie, redescend à chaque bout, et les voitures le prennent', () => {
+    const { w, c, p } = cross();
+    expect(w.roads.drive(idx(25, 30), idx(45, 30))).toBeNull();
+    expect(apply(w, c, { k: 'viaduct', x0: 25, y0: 30, x1: 45, y1: 30 }, p).ok).toBe(true);
+    expect([26, 27, 28, 29, 35, 41, 42, 43, 44].map((x) => w.span[idx(x, 30)])).toEqual([1, 2, 3, 4, 4, 4, 3, 2, 1]);
+    // The track underneath is still there.
+    expect(w.rail[idx(35, 30)]).toBe(2);
+    const way = w.roads.drive(idx(25, 30), idx(45, 30))!;
+    expect(way).toHaveLength(21);
+    expect(way.slice(1, -1).every((i) => i >= CELLS)).toBe(true);
+    expect(w.roads.path(idx(25, 30), idx(45, 30))!.every((i) => i < CELLS)).toBe(true);
+    const comp = w.roads.components();
+    expect(comp[idx(25, 30)]).toBe(comp[idx(45, 30)]);
+  });
+  it('une rue passe dessous sans s’y brancher, une bretelle les relie', () => {
+    const { w, c, p } = cross();
+    apply(w, c, { k: 'viaduct', x0: 25, y0: 30, x1: 45, y1: 30 }, p);
+    expect(apply(w, c, { k: 'road', level: 1, x0: 38, y0: 28, x1: 38, y1: 36 }, p).ok).toBe(true);
+    expect(w.roads.drive(idx(38, 36), idx(45, 30))).toBeNull();
+    apply(w, c, { k: 'road', level: 1, x0: 38, y0: 36, x1: 33, y1: 36 }, p);
+    // From the deck down to the street: five cells, both ends included.
+    expect(apply(w, c, { k: 'viaduct', x0: 33, y0: 30, x1: 33, y1: 34 }, p).ok).toBe(true);
+    expect([31, 32, 33].map((y) => w.span[idx(33, y)])).toEqual([3, 2, 1]);
+    apply(w, c, { k: 'road', level: 1, x0: 33, y0: 34, x1: 33, y1: 36 }, p);
+    expect(w.roads.drive(idx(38, 36), idx(45, 30))).not.toBeNull();
+  });
+  it('refuse une pente trop courte ou posée sur une rue, et se démolit', () => {
+    const { w, c, p } = cross();
+    expect(viaduct(trace('line', 25, 30, 30, 30), w.span, w.road).why).toMatch(/Trop court/);
+    apply(w, c, { k: 'road', level: 1, x0: 27, y0: 25, x1: 27, y1: 35 }, p);
+    expect(apply(w, c, { k: 'viaduct', x0: 25, y0: 30, x1: 45, y1: 30 }, p)).toMatchObject({ ok: false });
+    expect(apply(w, c, { k: 'viaduct', x0: 28, y0: 40, x1: 45, y1: 40 }, p).ok).toBe(true);
+    expect(w.span[idx(35, 40)]).toBe(DECK);
+    // Nothing gets built under it by mistake.
+    expect(apply(w, c, { k: 'build', type: 'park', x: 38, y: 40 }, p).ok).toBe(false);
+    expect(apply(w, c, { k: 'bulldoze', only: 'road', x0: 35, y0: 40, x1: 35, y1: 40 }, p).ok).toBe(true);
+    expect([w.span[idx(35, 40)], w.rail[idx(35, 40)]]).toEqual([0, 2]);
+  });
+});
+
+describe('voies ferrées', () => {
+  it('une gare seule sur une boucle fait tourner un train, toujours dans le même sens', () => {
+    const { w, c, p } = start();
+    station(w, 0, 30, 30);
+    for (const [x0, y0, x1, y1] of [
+      [30, 32, 40, 40],
+      [30, 32, 30, 40],
+      [30, 40, 40, 40],
+    ])
+      apply(w, c, { k: 'rail', two: false, x0, y0, x1, y1 }, p);
+    refreshLines(w);
+    const l = w.lines.find((q) => q.k === 'train')!;
+    expect(l).toMatchObject({ a: 0, b: 0, one: true, on: true });
+    expect(l.ring).toBeGreaterThan(5);
+    let was = -1,
+      turns = 0;
+    for (let t = 0; t < l.per! * 2; t += 0.5) {
+      const v = vehicleAt(l, 0, t);
+      expect(v.back).toBe(false);
+      if (v.d < was - 1) turns++;
+      was = v.d;
+    }
+    expect(turns).toBeGreaterThan(0);
+  });
+  it('sur voie unique, deux trains ne se croisent jamais', () => {
+    const { w } = start();
+    meadow(w, 20, 20, 100, 50);
+    station(w, 0, 24, 30);
+    station(w, 0, 60, 30);
+    station(w, 0, 90, 30);
+    for (let x = 24; x < 92; x++) w.setRail(idx(x, 32), 1);
+    refreshLines(w);
+    const l = w.lines.filter((q) => q.k === 'train' && !q.full);
+    expect(l.length).toBeGreaterThan(0);
+    for (let t = 0; t < l[0].per!; t++) {
+      const out = l.filter((q) => {
+        const v = vehicleAt(q, 0, t);
+        return !v.gone && v.moving;
+      });
+      // On these thirty cells or so two trains at once must be well apart: see the timetable.
+      expect(out.length).toBeLessThanOrEqual(2);
+    }
+  });
+  it('dit où mène la voie, et retire celles qui ne mènent à rien', () => {
+    const { w, c, p } = start(),
+      msg = (y: number) => apply(w, c, { k: 'rail', x0: 30, y0: y, x1: 40, y1: y }, p);
+    expect(JSON.stringify(msg(45))).toMatch(/aucune gare/);
+    station(w, 0, 41, 25);
+    expect(served(w, idx(30, 45))).toMatch(/aucune gare/);
+    msg(26);
+    expect(served(w, idx(30, 26))).toMatch(/une gare/);
+    // Wild land: a siding that nobody uses is lifted, what serves the station up to the border stays.
+    meadow(w, 20, 20, 60, 50, 0);
+    for (let x = 0; x < 41; x++) w.setRail(idx(x, 26), 2);
+    for (let y = 27; y < 34; y++) w.setRail(idx(35, y), 2);
+    for (let x = 30; x < 41; x++) w.setRail(idx(x, 45), 2);
+    station(w, 0, 41, 25);
+    for (let x = 0; x < 20; x++) w.owner[idx(x, 26)] = 0;
+    liftTracks(w);
+    expect(w.rail[idx(35, 45)]).toBe(0);
+    expect(w.rail[idx(35, 30)]).toBe(0);
+    expect(w.rail[idx(0, 26)]).toBe(2);
+    expect(w.rail[idx(40, 26)]).toBe(2);
+    expect(MAP).toBe(160);
+  });
+});

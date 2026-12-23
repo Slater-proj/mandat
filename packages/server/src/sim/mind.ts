@@ -8,9 +8,11 @@ import {
   ADULT,
   type BType,
   BUILDINGS,
+  CELLS,
   CHILD,
   cx,
   cy,
+  HIGHWAY,
   HOBBIES,
   HOBBY_PLACE,
   ROAD_CAPACITY,
@@ -246,7 +248,7 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
   let travel = 0;
   const from = fromCell >= 0 ? fromCell : (w.buildings.get(a.at)?.road ?? -1);
   if (place && place.id !== a.at && from >= 0 && place.road >= 0) {
-    const path = w.roads.path(from, place.road);
+    const path = w.roads.drive(from, place.road);
     if (path && path.length > 1) {
       const c = w.cities[a.city],
         len = path.length,
@@ -281,9 +283,11 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         time = 0;
       const load = [0, 1, 0.12, 0.03, 0.35][m];
       for (const i of path) {
-        jam += w.traffic[i] / ROAD_CAPACITY[w.road[i]];
-        time += ROAD_TIME[w.road[i]];
-        if (load) w.traffic[i] += load;
+        // Up on a viaduct nobody meets the streets below.
+        const kind = i < CELLS ? w.road[i] : HIGHWAY;
+        if (i < CELLS) jam += w.traffic[i] / ROAD_CAPACITY[kind];
+        time += ROAD_TIME[kind];
+        if (load && i < CELLS) w.traffic[i] += load;
       }
       jam = Math.min(1.6, jam / len);
       // Two wheels slip through traffic; only engines enjoy faster roads.
@@ -302,9 +306,11 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
       if (
         (m === 1 || m === 4) &&
         fromCell < 0 &&
-        w.rng.chance(crashRisk(w, c) * (m === 4 ? 2.5 : 1) * (local(w, path[path.length >> 1], 'calm') ? 0.4 : 1))
+        w.rng.chance(
+          crashRisk(w, c) * (m === 4 ? 2.5 : 1) * (local(w, path[path.length >> 1] % CELLS, 'calm') ? 0.4 : 1),
+        )
       ) {
-        crash(w, a, c, path[path.length >> 1]);
+        crash(w, a, c, path[path.length >> 1] % CELLS);
         place = null;
         hours = 3;
         travel = Math.max(1, travel >> 1);

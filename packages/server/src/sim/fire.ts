@@ -46,7 +46,15 @@ export function igniteTree(w: World, i: number, grass = false): boolean {
 }
 /** Grass burns only when it is parched, and nowhere people build, drive or farm. */
 const parched = (w: World, i: number) =>
-  w.dry > 68 && !w.tree[i] && !w.road[i] && !w.rail[i] && !w.at[i] && !w.wall[i] && !w.zone[i] && !w.isWater(i);
+  w.dry > 68 &&
+  !w.tree[i] &&
+  !w.road[i] &&
+  !w.rail[i] &&
+  !w.span[i] &&
+  !w.at[i] &&
+  !w.wall[i] &&
+  !w.zone[i] &&
+  !w.isWater(i);
 /** Water or shovels put out a burning cell. The tree survives if help came early. */
 export function douse(w: World, i: number) {
   if (!w.flames.delete(i)) return;

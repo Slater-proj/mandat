@@ -1,0 +1,217 @@
+/**
+ * The map is a grid, the streets are not. A road is drawn, and driven, along the running average of the cells it goes
+ * through: a staircase becomes a straight diagonal, a corner a bend, and open country lets the bend grow wider.
+ * Whoever draws a road and whoever drives on it read the same line, so nobody leaves the tarmac.
+ */
+import { CELLS, cx, cy, DECK, inMap, joined, MAP } from '@mandat/shared';
+import { S } from '../state.ts';
+
+/** Height of a viaduct above the ground, in cells. */
+export const RISE = 0.66;
+/** Longest half-window of the average: 1 in town, more where nothing stands beside the road. */
+const WIDE = 4;
+const D = [1, -1, MAP, -MAP];
+
+/** Half-window of the average around each cell, on both levels, then for tracks. */
+export const soft = new Float32Array(CELLS * 2).fill(1);
+export const softRail = new Float32Array(CELLS).fill(1);
+/** Cells crossed by a road or a track that belongs to a neighbouring cell: nothing may grow there. */
+export const covered = new Uint8Array(CELLS);
+/** Streets with something built beside them get a pavement. */
+export const paved = new Uint8Array(CELLS);
+
+const beside = (i: number, k: number) => {
+  const x = i % MAP;
+  return (k === 0 && x === MAP - 1) || (k === 1 && x === 0) || i + D[k] < 0 || i + D[k] >= CELLS ? -1 : i + D[k];
+};
+/** What a cell of road leads to. `CELLS + i` is the viaduct above cell `i`. */
+export function ways(n: number): number[] {
+  const up = n >= CELLS,
+    i = n % CELLS,
+    r: number[] = [];
+  for (let k = 0; k < 4; k++) {
+    const j = beside(i, k);
+    if (j < 0) continue;
+    if (!up) {
+      if (S.road[j]) r.push(j);
+      else if (S.span[j] === 1) r.push(CELLS + j);
+    } else if (joined(S.span[i], S.span[j])) r.push(CELLS + j);
+    else if (S.span[i] === 1 && S.road[j]) r.push(j);
+  }
+  return r;
+}
+export function tracksFrom(i: number): number[] {
+  const r: number[] = [];
+  for (let k = 0; k < 4; k++) {
+    const j = beside(i, k);
+    if (j >= 0 && S.rail[j]) r.push(j);
+  }
+  return r;
+}
+/** Every stretch between two junctions, as a list of cells. A ring without any junction comes back to its start. */
+export function stretches(all: number[], next: (n: number) => number[]): number[][] {
+  const out: number[][] = [],
+    done = new Set<number>(),
+    knot = (n: number) => next(n).length !== 2,
+    walk = (a: number, b: number) => {
+      const l = [a, b];
+      while (!knot(l[l.length - 1]) && l[l.length - 1] !== a) {
+        const at = l[l.length - 1],
+          from = l[l.length - 2],
+          to = next(at).find((n) => n !== from);
+        if (to === undefined) break;
+        l.push(to);
+      }
+      for (const n of l) done.add(n);
+      return l;
+    };
+  for (const n of all) {
+    if (!knot(n)) continue;
+    done.add(n);
+    for (const m of next(n)) {
+      const l = walk(n, m),
+        z = l[l.length - 1];
+      // Seen from both ends: kept once.
+      if (n < z || (n === z && l[1] <= l[l.length - 2])) out.push(l);
+    }
+  }
+  for (const n of all) if (!done.has(n)) out.push(walk(n, next(n)[0]));
+  return out;
+}
+/** Distance to the closest junction or built-up cell decides how freely a road may cut its corners. */
+function spread(out: Float32Array, all: number[], next: (n: number) => number[], tight: (n: number) => boolean) {
+  const far = new Map<number, number>(),
+    q: number[] = [];
+  for (const n of all)
+    if (next(n).length !== 2 || tight(n)) {
+      far.set(n, 0);
+      q.push(n);
+    }
+  for (let a = 0; a < q.length; a++) {
+    const d = far.get(q[a])!;
+    if (d > 4) continue;
+    for (const m of next(q[a]))
+      if (!far.has(m)) {
+        far.set(m, d + 1);
+        q.push(m);
+      }
+  }
+  out.fill(1);
+  for (const n of all) out[n] = Math.max(1, Math.min(WIDE, (far.get(n) ?? 9) * 0.9));
+}
+/** To be called whenever roads, tracks or buildings change, before anything reads a bend. */
+export function survey() {
+  const roads: number[] = [],
+    tracks: number[] = [];
+  paved.fill(0);
+  covered.fill(0);
+  for (let i = 0; i < CELLS; i++) {
+    if (S.road[i]) roads.push(i);
+    if (S.span[i]) roads.push(CELLS + i);
+    if (S.rail[i]) tracks.push(i);
+    if (S.at[i])
+      for (let y = -1; y < 2; y++)
+        for (let x = -1; x < 2; x++) if (inMap(cx(i) + x, cy(i) + y)) paved[i + y * MAP + x] = 1;
+  }
+  spread(soft, roads, ways, (n) => paved[n % CELLS] > 0 || S.h[n % CELLS] < 3);
+  spread(softRail, tracks, tracksFrom, (n) => paved[n] > 0 || S.road[n] > 0);
+  return { roads, tracks };
+}
+
+/** Length of a route given by its corners. */
+export function length(p: number[]) {
+  let L = 0;
+  for (let k = 1; k < p.length; k++) L += span(p, k);
+  return L;
+}
+const X = (n: number) => cx(n % CELLS),
+  Y = (n: number) => cy(n % CELLS),
+  span = (p: number[], k: number) => Math.hypot(X(p[k]) - X(p[k - 1]), Y(p[k]) - Y(p[k - 1]));
+
+export interface Spot {
+  /** Centre of the road, in world units. */
+  x: number;
+  z: number;
+  /** Unit vector along the way. */
+  dx: number;
+  dz: number;
+  /** Height above the ground. */
+  up: number;
+}
+/** Cell of a route at a whole distance from its start. */
+function cellAt(p: number[], d: number): number {
+  let left = Math.max(0, Math.round(d));
+  for (let k = 1; k < p.length; k++) {
+    const n = Math.round(span(p, k));
+    if (left <= n || k === p.length - 1) {
+      const f = Math.min(1, n ? left / n : 0),
+        i =
+          Math.round(Y(p[k - 1]) + (Y(p[k]) - Y(p[k - 1])) * f) * MAP +
+          Math.round(X(p[k - 1]) + (X(p[k]) - X(p[k - 1])) * f),
+        high = f === 0 ? p[k - 1] >= CELLS : f === 1 ? p[k] >= CELLS : p[k] >= CELLS && p[k - 1] >= CELLS;
+      return high ? CELLS + i : i;
+    }
+    left -= n;
+  }
+  return p[0];
+}
+const lift = (n: number) => (n >= CELLS ? (S.span[n - CELLS] / DECK) * RISE : 0);
+/** Where a route really passes at distance `d`: the mean of the cells before and after. `open` for a flight or a ship. */
+export function bend(p: number[], d: number, rail = false): Spot {
+  if (p.length < 2) return { x: X(p[0]) + 0.5, z: Y(p[0]) + 0.5, dx: 0, dz: 1, up: lift(p[0]) };
+  const f0 = Math.floor(d),
+    t = d - f0,
+    A = cellAt(p, f0),
+    B = cellAt(p, f0 + 1),
+    w = rail ? softRail[A % CELLS] * (1 - t) + softRail[B % CELLS] * t : soft[A] * (1 - t) + soft[B] * t,
+    a = d - w,
+    b = d + w;
+  let s = 0,
+    sx = 0,
+    sz = 0,
+    ax = 0,
+    az = 0,
+    bx = 0,
+    bz = 0;
+  for (let k = 1; k < p.length; k++) {
+    const x = X(p[k - 1]),
+      z = Y(p[k - 1]),
+      n = span(p, k) || 1,
+      ux = (X(p[k]) - x) / n,
+      uz = (Y(p[k]) - z) / n,
+      // Beyond its ends a route goes straight on.
+      lo = k === 1 ? -1e6 : s,
+      hi = k === p.length - 1 ? 1e6 : s + n,
+      from = Math.max(a, lo),
+      to = Math.min(b, hi);
+    if (a >= lo && a <= hi) {
+      ax = x + ux * (a - s);
+      az = z + uz * (a - s);
+    }
+    if (b >= lo && b <= hi) {
+      bx = x + ux * (b - s);
+      bz = z + uz * (b - s);
+    }
+    if (to > from) {
+      const m = (from + to) / 2 - s;
+      sx += (x + ux * m) * (to - from);
+      sz += (z + uz * m) * (to - from);
+    }
+    s += n;
+    if (s > b) break;
+  }
+  const L = Math.hypot(bx - ax, bz - az) || 1;
+  let up = 0;
+  if (A >= CELLS || B >= CELLS) {
+    const Z = cellAt(p, f0 - 1),
+      C = cellAt(p, f0 + 2),
+      g = (q: number) =>
+        q < 0
+          ? lift(Z) * -q + lift(A) * (1 + q)
+          : q < 1
+            ? lift(A) * (1 - q) + lift(B) * q
+            : lift(B) * (2 - q) + lift(C) * (q - 1);
+    up = (g(t - 0.5) + 2 * g(t) + g(t + 0.5)) / 4;
+  }
+  return { x: sx / (2 * w) + 0.5, z: sz / (2 * w) + 0.5, dx: (bx - ax) / L, dz: (bz - az) / L, up };
+}

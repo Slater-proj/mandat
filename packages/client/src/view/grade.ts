@@ -16,6 +16,8 @@ export function grade(
   at: ArrayLike<number>,
   size: number,
   water: number,
+  /** Cells of street and track that share one level, such as those along a station. */
+  flat: number[][] = [],
 ): Graded {
   const n = size * size,
     u = new Float32Array(n),
@@ -55,6 +57,11 @@ export function grade(
       }
       if (c) u[i] = own[r] * 0.03 + (s / c) * 0.97;
       if (kind[i] === 2) u[i] = Math.max(u[i], water + 0.6);
+      if (q === roads.length - 1)
+        for (const g of flat) {
+          const m = g.reduce((a, j) => a + u[j], 0) / g.length;
+          for (const j of g) u[j] = m;
+        }
     }
   const level = new Map<number, number>();
   for (const [id, l] of pads) {

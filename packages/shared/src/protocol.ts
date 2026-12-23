@@ -14,6 +14,7 @@ import {
 import type { BType, Plu, ServiceKey, Weather } from './catalog.ts';
 import { type CouncilDTO, type DebateDTO, type PaperDTO, REPLIES, type RumourDTO, type RumourReply } from './civic.ts';
 import { MAP, MAX_H } from './constants.ts';
+import { MAX_COURSE, SHAPE_KEYS, type Shape } from './course.ts';
 import type { CraftDTO, CraftId, TalentId } from './crafts.ts';
 import { BRUSH_KEYS, HAND_SITE, MAX_BRUSH, NET_KEYS, RAZE_KEYS } from './edit.ts';
 import { type FinanceDTO, LENDER_KEYS } from './finance.ts';
@@ -44,6 +45,12 @@ const c = z
   // Read at the time of the message: the next world may have another size.
   .refine((v) => v < MAP);
 const rect = { x0: c, y0: c, x1: c, y1: c };
+/** A line drawn from one point to another, in one of the shapes of `course`. */
+const drawn = {
+  ...rect,
+  shape: z.enum(SHAPE_KEYS as [Shape, ...Shape[]]).optional(),
+  pts: z.array(z.number().int().min(0)).max(MAX_COURSE).optional(),
+};
 // The browser never compiles schemas: probing for it would trip the content security policy.
 if ('document' in globalThis) z.config({ jitless: true });
 const unit = z.enum(UNIT_KINDS as [UnitKind, ...UnitKind[]]);
@@ -57,11 +64,13 @@ export const Command = z.discriminatedUnion('k', [
     level: z.union([z.literal(1), z.literal(2), z.literal(3)]),
     /** Replaces existing roads by this one, wider or narrower, without laying anything new. */
     swap: z.boolean().optional(),
-    ...rect,
+    ...drawn,
   }),
+  /** Raised motorway, slip roads included: see `viaduct`. */
+  z.object({ k: z.literal('viaduct'), ...drawn }),
   /** Lays or removes a single utility: a cable, a water main, a gas pipe. */
   z.object({ k: z.literal('net'), net: z.enum(NET_KEYS as [string, ...string[]]), on: z.boolean(), ...rect }),
-  z.object({ k: z.literal('rail'), ...rect }),
+  z.object({ k: z.literal('rail'), two: z.boolean().optional(), ...drawn }),
   z.object({ k: z.literal('zone'), zone: z.number().int().min(0).max(3), ...rect }),
   z.object({
     k: z.literal('build'),
@@ -943,7 +952,7 @@ export interface MeDTO {
   talents: TalentId[];
 }
 /** Numbers sent per changed cell in a `map` message. Written and read with this constant, never by hand. */
-export const CELL = 13;
+export const CELL = 14;
 
 /** Days lived by the copies of the world, and what is compared at the end. */
 export const TWIN_DAYS = 12;
@@ -979,6 +988,7 @@ export type ServerMsg =
         burn: string;
         fallout: string;
         rail: string;
+        span: string;
         net: string;
         quarter: string;
       };

@@ -534,6 +534,7 @@ export const COST = {
   bridge: 260,
   // Tracks and motorways: price left to the city, the region pays the other half.
   highway: 75,
+  viaduct: 170,
   rail: 19,
   railBridge: 105,
   zone: 8,

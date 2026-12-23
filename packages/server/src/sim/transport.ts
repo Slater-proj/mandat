@@ -118,6 +118,102 @@ function connectAll(list: Building[], size: number, dirs: [number, number][], ok
   });
   return pairs;
 }
+/** Everything along both sides of a station: the only cells where a train can stand at the platform. */
+export const beside = (b: { x: number; y: number }, size: number, i: number) => {
+  const x = cx(i) - b.x,
+    y = cy(i) - b.y;
+  return (x >= 0 && x < size && (y === -1 || y === size)) || (y >= 0 && y < size && (x === -1 || x === size));
+};
+const railed = (w: World) => (i: number) => w.rail[i] > 0;
+/** A way back that never uses the same track twice: with it, a line becomes a circuit. */
+function circuit(w: World, path: number[]): number[] | null {
+  const used = new Set(path.slice(1, -1)),
+    ok = (i: number) => w.rail[i] > 0 && !used.has(i),
+    from = path[path.length - 1],
+    { prev } = flood([from], FOUR, ok);
+  return prev[path[0]] === -2 ? null : back(prev, path[0]);
+}
+/** The shortest loop of track that leaves a station and comes back to it, or null. */
+function loop(w: World, a: Building): number[] | null {
+  for (const s of around(a, 2, railed(w)))
+    for (const [dx, dy] of FOUR) {
+      const n = idx(cx(s) + dx, cy(s) + dy);
+      if (!inMap(cx(s) + dx, cy(s) + dy) || !w.rail[n]) continue;
+      const { prev } = flood([n], FOUR, (i) => w.rail[i] > 0 && i !== s);
+      for (const [ex, ey] of FOUR) {
+        const m = idx(cx(s) + ex, cy(s) + ey);
+        if (!inMap(cx(s) + ex, cy(s) + ey) || m === n || prev[m] === -2) continue;
+        const p = [s, ...back(prev, m), s];
+        if (p.length > 9) return p;
+      }
+    }
+  return null;
+}
+/** Train lines of the whole region. */
+function railways(w: World, stations: Building[]): LineDTO[] {
+  const out: LineDTO[] = [],
+    met = new Set<number>(),
+    single = (p: number[]) => p.some((i) => w.rail[i] === 1);
+  for (const { a, b, path } of connectAll(stations, 2, FOUR, railed(w))) {
+    const home = b ? circuit(w, path) : null,
+      all = home ? [...path, ...home.slice(1)] : path,
+      more = { ...(single(all) && { one: true }), ...(home && { ring: path.length - 1 }) };
+    if (b) met.add(a.id).add(b.id);
+    if (a.mode !== 2 || !b) out.push({ ...line('train', a, b, all), ...more });
+    if (a.mode !== 1 && (!b || a.city !== b.city)) out.push({ ...line('freight', a, b, all), ...more });
+  }
+  // A lone station on a loop of track still runs a train: round and round, with a halt half way.
+  for (const a of stations) {
+    if (met.has(a.id)) continue;
+    const p = loop(w, a);
+    if (p) out.push({ ...line('train', a, a, p), ring: p.length >> 1, ...(single(p) && { one: true }) });
+  }
+  return out;
+}
+/** What the track under a cell leads to: said to whoever has just laid it. */
+export function served(w: World, i: number): string {
+  if (i === undefined) return '';
+  const { prev, edge } = flood([i], FOUR, railed(w)),
+    near = w.cities
+      .flatMap((c) => w.of(c.id, 'station'))
+      .filter((b) => around(b, 2, (j) => prev[j] !== -2 && beside(b, 2, j)).length);
+  if (near.length > 1) return `Voie raccordée : ${near.length} gares reliées`;
+  if (near.length && (edge >= 0 || loop(w, near[0])))
+    return `Voie raccordée à la gare de ${w.cities[near[0].city].name}`;
+  if (near.length) return 'Voie raccordée à une gare : prolongez-la jusqu’à une autre gare, ou bouclez le circuit';
+  return 'Cette voie ne touche encore aucune gare';
+}
+/**
+ * Tracks that lead nowhere are taken up: nobody pays for rails without a train. Those of a player are left alone, they
+ * may well be under construction.
+ */
+export function liftTracks(w: World) {
+  const seen = new Uint8Array(CELLS),
+    stations = w.cities.flatMap((c) => w.of(c.id, 'station')),
+    played = (i: number) => w.owner[i] > 0 && w.cities[w.owner[i] - 1].player > 0;
+  for (let s = 0; s < CELLS; s++) {
+    if (!w.rail[s] || seen[s]) continue;
+    const { prev } = flood([s], FOUR, railed(w)),
+      net: number[] = [];
+    for (let i = 0; i < CELLS; i++)
+      if (prev[i] !== -2) {
+        seen[i] = 1;
+        net.push(i);
+      }
+    if (net.some(played)) continue;
+    const left = new Set(net),
+      kept = (i: number) => onEdge(i) || stations.some((b) => beside(b, 2, i)),
+      ways = (i: number) => FOUR.filter(([x, y]) => inMap(cx(i) + x, cy(i) + y) && left.has(idx(cx(i) + x, cy(i) + y)));
+    const queue = net.some((i) => stations.some((b) => beside(b, 2, i))) ? net.filter((i) => ways(i).length < 2) : net;
+    for (const i of queue) {
+      if (!left.has(i) || (queue !== net && (kept(i) || ways(i).length > 1))) continue;
+      const next = queue === net ? [] : ways(i);
+      left.delete(i);
+      w.setRail(i, 0);
+      for (const [x, y] of next) queue.push(idx(cx(i) + x, cy(i) + y));
+    }
+  }
+}
 /** Rebuilds every line when something was built, closed or demolished. */
 export function refreshLines(w: World) {
   const key = `${w.roads.version}/${w.railVersion}/${w.landVersion}/${w.bVersion}`;
@@ -127,10 +223,7 @@ export function refreshLines(w: World) {
       all = (t: 'station' | 'port' | 'airport' | 'intl') =>
         w.cities.flatMap((c) => w.of(c.id, t)).filter((b) => b.ready <= w.tick);
     const next: LineDTO[] = [];
-    for (const { a, b, path } of connectAll(all('station'), 2, FOUR, (i) => w.rail[i] > 0)) {
-      if (a.mode !== 2 || !b) next.push(line('train', a, b, path));
-      if (a.mode !== 1 && (!b || a.city !== b.city)) next.push(line('freight', a, b, path));
-    }
+    next.push(...railways(w, all('station')));
     const ports = connectAll(all('port'), 2, EIGHT, (i) => w.isWater(i));
     for (const { a, b, path } of ports) next.push(line(b ? 'ferry' : 'cargo', a, b, path));
     // The big airport takes over from the small airfield of the same city for regular flights.
@@ -187,7 +280,7 @@ export function clash(a: LineDTO, b: LineDTO): number {
       continue;
     }
     const way = (u.back ? -1 : 1) * (v.back ? -1 : 1) * (p.dx * q.dx + p.dy * q.dy);
-    if (way > -0.5) n++;
+    if (way > -0.5 || a.one || b.one) n++;
   }
   return n;
 }
@@ -271,6 +364,7 @@ const departures = (l: LineDTO) => (vehiclesOn(l) * 2 * 144) / roundTrip(l);
 
 /** Yesterday's passengers, freight and income of each city. Also gives citizens their weekends away. */
 export function transportDaily(w: World) {
+  if (w.day % 6 === 0) liftTracks(w);
   refreshLines(w);
   const r = w.rng;
   routesDaily(w);

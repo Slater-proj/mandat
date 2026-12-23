@@ -38,6 +38,7 @@ import {
   type ReportDTO,
   type ScenarioId,
   type ServerMsg,
+  type Shape,
   TICKS_PER_DAY,
   type TreatyDTO,
   type TripDTO,
@@ -82,7 +83,8 @@ export type Tool =
   | { k: 'tree' }
   | { k: 'annex' }
   | { k: 'wall' }
-  | { k: 'rail' }
+  | { k: 'rail'; two: boolean }
+  | { k: 'viaduct' }
   | { k: 'minefield' }
   | { k: 'route' }
   | { k: 'quarterPaint'; id: number }
@@ -142,6 +144,7 @@ export const S = {
   ecoTab: 'life' as 'life' | 'market' | 'ground' | 'deals',
   saga: { era: 'dawn', since: 0, log: [], dim: 0, lost: [], firsts: {}, salvos: [] } as SagaDTO,
   rail: u8(),
+  span: u8(),
   net: u8(),
   /** Bus or tram line being drawn, stop after stop. `id`: existing line being changed. */
   route: { k: 'bus' as RouteKind, id: 0, stops: [] as number[] },
@@ -160,7 +163,7 @@ export const S = {
   shouts: [] as { who: string; text: string }[],
   console: [] as { text: string; ok: boolean }[],
   /** Settings of the editing tools: brush, laying or removing, converting existing roads. `quote`: estimated price. */
-  edit: { size: 4, force: 2, remove: false, swap: false, quote: 0 },
+  edit: { size: 4, force: 2, remove: false, swap: false, quote: 0, shape: 'line' as Shape },
   /** How the next public building is paid: at once, by instalments, or overbilled. */
   deal: '' as '' | 'plan' | 'rig',
   /** Furniture being placed at home, with its rotation. `n`: index of an item being moved. */
@@ -471,6 +474,7 @@ function receive(m: ServerMsg) {
       S.quarter = bin(m.map.quarter);
       S.saga = m.saga;
       S.rail = bin(m.map.rail);
+      S.span = bin(m.map.span);
       S.net = bin(m.map.net);
       S.lines = m.lines;
       S.places = m.places;
@@ -526,9 +530,10 @@ function receive(m: ServerMsg) {
         S.flora[c] = m.cells[i + 7];
         S.burn[c] = m.cells[i + 8];
         S.rail[c] = m.cells[i + 9];
-        S.net[c] = m.cells[i + 10];
-        S.fallout[c] = m.cells[i + 11];
-        S.quarter[c] = m.cells[i + 12];
+        S.span[c] = m.cells[i + 10];
+        S.net[c] = m.cells[i + 11];
+        S.fallout[c] = m.cells[i + 12];
+        S.quarter[c] = m.cells[i + 13];
       }
       for (const id of m.rm) {
         const b = S.buildings.get(id);

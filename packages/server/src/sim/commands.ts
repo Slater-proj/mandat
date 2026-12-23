@@ -8,8 +8,10 @@ import {
   CLASH,
   COST,
   type Command,
+  course,
   cx,
   cy,
+  DECK,
   FEATS,
   GIFTS,
   HIGHWAY,
@@ -32,6 +34,7 @@ import {
   TECHS,
   TICKS_PER_HOUR,
   UNITS,
+  viaduct,
 } from '@mandat/shared';
 import { crisisActions } from './actions.ts';
 import { disarm, forge, launch } from './atom.ts';
@@ -58,6 +61,7 @@ import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
 import { dropRoute, layRoute } from './routes.ts';
 import { reply } from './rumours.ts';
+import { served } from './transport.ts';
 import { answer, propose } from './treaties.ts';
 import { askPeace, atWar, breakPact, canDeclare, declareWar, order, recruit, unitsOf, unqueue } from './war.ts';
 import { consume, grownTrees } from './works.ts';
@@ -115,7 +119,10 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
   switch (cmd.k) {
     case 'road': {
       // Swapping narrows as well as widens, but never lays anything new.
-      const list = roadLine(cmd.x0, cmd.y0, cmd.x1, cmd.y1).filter(
+      const l = course(cmd);
+      if (!l) return no('Tracé impossible');
+      if (!cmd.swap && l.some((i) => w.span[i] && w.span[i] < DECK)) return no('Une bretelle est sur le tracé');
+      const list = l.filter(
         (i) => !w.at[i] && (cmd.swap ? w.road[i] && w.road[i] !== cmd.level : w.road[i] < cmd.level),
       );
       if (cmd.level === HIGHWAY && !canSpeed(w, c)) return no('Savoir-faire nécessaire : Chantier, niveau 1');
@@ -141,7 +148,11 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       return ok('', cost);
     }
     case 'rail': {
-      const list = roadLine(cmd.x0, cmd.y0, cmd.x1, cmd.y1).filter((i) => !w.rail[i]);
+      const l = course(cmd),
+        tracks = cmd.two === false ? 1 : 2;
+      if (!l) return no('Tracé impossible');
+      if (l.some((i) => w.span[i] && w.span[i] < DECK)) return no('Une bretelle est sur le tracé');
+      const list = l.filter((i) => w.rail[i] < tracks);
       if (list.some((i) => w.at[i])) return no('Un bâtiment est sur le tracé');
       const foreign = list.filter((i) => w.owner[i] && !mine(w, c, i));
       // Crossing a neighbour takes a decent relation, and never cuts through its districts.
@@ -152,10 +163,36 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
           return no(`${o.name} refuse le passage : relation trop fraîche`);
       }
       if (!list.length) return no('Des rails sont déjà posés ici');
-      const cost = list.reduce((s, i) => s + (w.isWater(i) ? COST.railBridge : COST.rail), 0);
+      const cost = Math.round(
+        list.reduce(
+          (s, i) =>
+            s + ((w.isWater(i) ? COST.railBridge : COST.rail) * (tracks - w.rail[i]) * (tracks < 2 ? 1.3 : 1)) / 2,
+          0,
+        ),
+      );
       if (poor(cost)) return no(`Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`);
       pay(cost);
-      for (const i of list) w.setRail(i, true);
+      for (const i of list) w.setRail(i, tracks);
+      return ok(p ? served(w, list[0]) : '', cost);
+    }
+    case 'viaduct': {
+      if (!canSpeed(w, c)) return no('Savoir-faire nécessaire : Chantier, niveau 1');
+      const l = course(cmd);
+      if (!l) return no('Tracé impossible');
+      const v = viaduct(l, w.span, w.road);
+      if (v.why) return no(v.why);
+      const all = [...v.up.map(([i]) => i), ...v.ground];
+      if (all.some((i) => w.at[i])) return no('Un bâtiment est sur le tracé');
+      if (all.some((i) => w.owner[i] && !mine(w, c, i))) return no('Ce terrain appartient à une autre ville');
+      if (v.up.some(([i, h]) => h < DECK && (w.road[i] || w.rail[i])))
+        return no('La pente croise une rue ou une voie : commencez plus tôt');
+      if (v.up.some(([i, h]) => h < DECK && w.isWater(i))) return no('Une bretelle doit reposer sur la terre ferme');
+      const fresh = v.up.filter(([i]) => !w.span[i]),
+        cost = fresh.length * COST.viaduct + v.ground.length * COST.highway;
+      if (poor(cost)) return no(`Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`);
+      pay(cost);
+      for (const [i, h] of fresh) w.setSpan(i, h);
+      for (const i of v.ground) w.setRoad(i, HIGHWAY);
       return ok('', cost);
     }
     case 'zone': {
@@ -166,6 +203,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
           mine(w, c, i) &&
           !w.road[i] &&
           !w.rail[i] &&
+          !w.span[i] &&
           !w.at[i] &&
           !w.wall[i] &&
           !w.isWater(i) &&
@@ -194,7 +232,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       if (f.some((i) => !mine(w, c, i) && !(afloat && !w.owner[i]))) return no('Hors de votre territoire');
       if (afloat && !f.every((i) => w.isWater(i))) return no('Se pose entièrement sur l’eau');
       if (!afloat && f.some((i) => w.isWater(i))) return no('Impossible sur l’eau');
-      if (f.some((i) => w.at[i] || w.road[i] || w.rail[i] || w.wall[i])) return no('Emplacement occupé');
+      if (f.some((i) => w.at[i] || w.road[i] || w.rail[i] || w.span[i] || w.wall[i])) return no('Emplacement occupé');
       const lock = old ? '' : lockOf(w, c, t);
       if (lock) return no(lock);
       const issue = siteIssue(w, c, t, cmd.x, cmd.y, n);
@@ -346,7 +384,9 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     case 'tree': {
       const l = cells(cmd, 400);
       if (!l) return no('Zone trop grande');
-      const t = l.filter((i) => mine(w, c, i) && !w.at[i] && !w.road[i] && !w.rail[i] && !w.isWater(i) && !w.tree[i]);
+      const t = l.filter(
+        (i) => mine(w, c, i) && !w.at[i] && !w.road[i] && !w.rail[i] && !w.span[i] && !w.isWater(i) && !w.tree[i],
+      );
       if (!t.length) return no('Rien à planter ici');
       const cost = t.length * COST.tree;
       if (poor(cost)) return no('Trésorerie insuffisante');
@@ -359,7 +399,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     }
     case 'wall': {
       const t = roadLine(cmd.x0, cmd.y0, cmd.x1, cmd.y1).filter(
-        (i) => mine(w, c, i) && !w.at[i] && !w.road[i] && !w.rail[i] && !w.isWater(i) && w.wall[i] < 100,
+        (i) => mine(w, c, i) && !w.at[i] && !w.road[i] && !w.rail[i] && !w.span[i] && !w.isWater(i) && w.wall[i] < 100,
       );
       if (!t.length) return no('Aucun terrain libre à vous ici');
       const cost = t.length * COST.wall;

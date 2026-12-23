@@ -24,6 +24,8 @@ import {
   type Raze,
   ROUTES,
   type RouteKind,
+  SHAPE_KEYS,
+  SHAPES,
   SURVEY,
   TICKS_PER_DAY,
   WEATHERS,
@@ -225,11 +227,25 @@ const CATS: Cat[] = [
         desc: 'La plus rapide, et la plus bruyante. Aucun bâtiment ne peut s’y brancher : reliez-la à vos avenues.',
       },
       {
-        t: { k: 'rail' },
-        name: 'Voie ferrée',
+        t: { k: 'viaduct' },
+        name: 'Viaduc et bretelle',
+        icon: I.Cable,
+        cost: `${COST.viaduct} €`,
+        desc: 'Autoroute surélevée : elle enjambe rues et rails, et redescend seule à chaque bout. Tirez du viaduc vers une rue pour créer une bretelle d’entrée et de sortie.',
+      },
+      {
+        t: { k: 'rail', two: false },
+        name: 'Voie simple',
+        icon: I.TrainFront,
+        cost: `${Math.round(COST.rail * 0.65)} €`,
+        desc: 'Un seul train à la fois. Reliez deux gares, ou refermez la voie sur elle-même : le train fera le tour du circuit.',
+      },
+      {
+        t: { k: 'rail', two: true },
+        name: 'Voie double',
         icon: I.TrainTrack,
         cost: `${COST.rail} €`,
-        desc: 'Double voie. Reliez une gare à celle d’une autre ville, ou au bord de la carte. Croise les rues par un passage à niveau.',
+        desc: 'Les trains s’y croisent. Tracée sur une voie simple, elle la double. Croise les rues par un passage à niveau.',
       },
       {
         t: { k: 'route' },
@@ -597,6 +613,25 @@ function Tuning() {
     <div class="tuning">
       {t?.k === 'net' && swap('remove', 'Poser', 'Retirer')}
       {t?.k === 'road' && swap('swap', 'Tracer', 'Convertir l’existant')}
+      {(t?.k === 'road' || t?.k === 'rail' || t?.k === 'viaduct') && (
+        <fieldset class="chips" aria-label="Forme du tracé">
+          {SHAPE_KEYS.map((k) => (
+            <button
+              type="button"
+              key={k}
+              class={e.shape === k ? 'on' : ''}
+              aria-pressed={e.shape === k}
+              title={SHAPES[k].desc}
+              onClick={() => {
+                e.shape = k;
+                notify();
+              }}
+            >
+              {SHAPES[k].name}
+            </button>
+          ))}
+        </fieldset>
+      )}
       {t?.k === 'brush' && (
         <>
           <label>

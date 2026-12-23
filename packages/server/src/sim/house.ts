@@ -44,7 +44,7 @@ function settle(w: World, p: Player, c: City) {
   let best = -1,
     top = -1e9;
   for (let i = 0; i < w.zone.length; i++) {
-    if (w.zone[i] > 1 || w.at[i] || w.road[i] || w.rail[i] || w.wall[i]) continue;
+    if (w.zone[i] > 1 || w.at[i] || w.road[i] || w.rail[i] || w.span[i] || w.wall[i]) continue;
     if (w.owner[i] !== c.id + 1 || w.isWater(i)) continue;
     const x = cx(i),
       y = cy(i);

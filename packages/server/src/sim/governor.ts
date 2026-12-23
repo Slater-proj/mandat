@@ -17,6 +17,7 @@ import {
   isTunable,
   LEAN,
   MAP,
+  MAX_COURSE,
   MISSION_IDS,
   MISSIONS,
   NET_KEYS,
@@ -36,7 +37,7 @@ import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
 import { industrialist, lineBuilder, townPlanner, treasurer } from './steward.ts';
-import { around, stops } from './transport.ts';
+import { around, beside, stops } from './transport.ts';
 import { atWar, military } from './war.ts';
 import type { Building, City, Persona, World } from './world.ts';
 
@@ -208,7 +209,12 @@ export function govern(w: World, c: City, plan: Plan) {
       lots[w.zone[i] - 1]++;
   const need = lots.map((l, z) => (c.demand[z] > 4 ? c.demand[z] / 18 + 2 - l : -5)),
     z = need.indexOf(Math.max(...need));
-  if (need[z] > 0 && c.money > 1800 + plan.reserve + (c.homeless > 3 ? 0 : saving)) expand(w, c, z);
+  // A town lives by growing: a wanted district pays for itself, so it never waits for the next public building.
+  if (need[z] > 0 && c.money > 900 + Math.min(plan.reserve, 600)) {
+    expand(w, c, z);
+    // Booming towns open two sites at once.
+    if (c.demand[z] > 45 && need[z] > 4 && c.money > 2500 + plan.reserve) expand(w, c, z);
+  }
   if (!c.player) {
     treasurer(w, c, saving);
     townPlanner(w, c, p);
@@ -493,7 +499,7 @@ export function outskirts(
     hall = w.of(c.id, 'hall')[0],
     me = c.id + 1,
     free = (i: number) =>
-      (!w.owner[i] || w.owner[i] === me) && !w.at[i] && !w.wall[i] && !w.rail[i] && w.height[i] >= WATER,
+      (!w.owner[i] || w.owner[i] === me) && !w.at[i] && !w.wall[i] && !w.rail[i] && !w.span[i] && w.height[i] >= WATER,
     W1 = MAP + 1,
     // Running sums: any square is judged empty, wooded or lived-in with four readings.
     busy = new Int32Array(W1 * W1),
@@ -615,11 +621,11 @@ export function railway(w: World, c: City, reserve: number): boolean {
     s = alone ?? (c.money > 14000 + reserve ? all.find((b) => !linked(b, true)) : undefined);
   if (!s) return false;
   const free = (i: number) => !w.at[i] && !w.wall[i],
-    from = around(s, 2, (i) => free(i) && (!w.owner[i] || w.owner[i] === c.id + 1)),
+    from = around(s, 2, (i) => beside(s, 2, i) && free(i) && (!w.owner[i] || w.owner[i] === c.id + 1)),
     ends = new Set<number>();
   for (const o of w.cities) {
     if (o.id === c.id || (c.relations[o.id] ?? 50) < 40) continue;
-    for (const b of w.of(o.id, 'station')) for (const i of around(b, 2, free)) ends.add(i);
+    for (const b of w.of(o.id, 'station')) for (const i of around(b, 2, free)) if (beside(b, 2, i)) ends.add(i);
   }
   const step = (j: number, i: number) => {
       if (!free(j)) return -1;
@@ -638,10 +644,10 @@ export function railway(w: World, c: City, reserve: number): boolean {
   if (p.length < 4) return false;
   const cost = p.reduce((n, i) => n + (w.rail[i] ? 0 : w.isWater(i) ? COST.railBridge : COST.rail), 0);
   if (c.money < cost + Math.min(reserve, 4000)) return false;
-  const turns = RoadNet.corners(p);
-  for (let k = 1; k < turns.length; k++)
-    apply(w, c, { k: 'rail', x0: cx(turns[k - 1]), y0: cy(turns[k - 1]), x1: cx(turns[k]), y1: cy(turns[k]) });
-  return true;
+  // In one go: either the whole line gets built or none of it. Half a railway leads nowhere.
+  const a = p[0],
+    b = p[p.length - 1];
+  return p.length <= MAX_COURSE && apply(w, c, { k: 'rail', x0: cx(a), y0: cy(a), x1: cx(b), y1: cy(b), pts: p }).ok;
 }
 /** Turns the empty stretch of the way out of town into a motorway. */
 export function motorway(w: World, c: City): boolean {
@@ -688,7 +694,16 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
       if (!inMap(x + d.size - 1, y + d.size - 1)) continue;
       const f = w.footprint(x, y, d.size);
       if (
-        f.some((i) => w.owner[i] !== c.id + 1 || w.at[i] || w.road[i] || w.rail[i] || w.wall[i] || w.height[i] < WATER)
+        f.some(
+          (i) =>
+            w.owner[i] !== c.id + 1 ||
+            w.at[i] ||
+            w.road[i] ||
+            w.rail[i] ||
+            w.span[i] ||
+            w.wall[i] ||
+            w.height[i] < WATER,
+        )
       )
         continue;
       if ((d.shore || d.minH || t === 'lumber') && siteIssue(w, c, t, x, y)) continue;
@@ -805,7 +820,7 @@ export function expand(w: World, c: City, zone: number, blank = false): boolean 
               if (w.isWater(q)) bad++;
               if (w.at[q] || w.wall[q]) bad += 3;
             }
-          } else if (!w.road[q] && !w.rail[q] && !w.at[q] && !w.zone[q] && !w.isWater(q)) free++;
+          } else if (!w.road[q] && !w.rail[q] && !w.span[q] && !w.at[q] && !w.zone[q] && !w.isWater(q)) free++;
         }
       const tot = (bx - 1) * (by - 1);
       if (bad > 3 || !touch || free < tot * 0.55 || newRoad === 0) continue;
@@ -832,6 +847,7 @@ export function expand(w: World, c: City, zone: number, blank = false): boolean 
     land: number[] = [];
   for (let y = y0; y <= y1; y++)
     for (let x = x0; x <= x1; x++) if (w.owner[idx(x, y)] !== c.id + 1) land.push(idx(x, y));
+  const purse = c.money;
   if (land.length && !annex(w, c, land).ok) return false;
   for (const [a, b, e, f] of [
     [x0, y0, x1, y0],
@@ -862,9 +878,13 @@ export function expand(w: World, c: City, zone: number, blank = false): boolean 
         }
       }
     if (zone === 0) character(w, c, x0, y0, x1, y1);
+    // Developers who will sell the plots pay for most of the streets.
+    c.money += (purse - c.money) * DEVELOPERS;
   }
   return true;
 }
+/** Share of a new district paid by those who will build it. */
+const DEVELOPERS = 0.6;
 /** The deputy's plan: cautious, limited to delegated powers. */
 export function deputyPlan(c: City): Plan {
   return {

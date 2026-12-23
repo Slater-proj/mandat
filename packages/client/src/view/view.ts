@@ -12,11 +12,14 @@ import {
   type Command,
   cx,
   cy,
+  DECK,
+  extend,
   idx,
   inMap,
   legs,
   MAP,
   MAX_BRUSH,
+  MAX_COURSE,
   MAX_GROUP,
   MAX_STOPS,
   NETS,
@@ -26,7 +29,9 @@ import {
   SUBMARINE,
   SURVEY,
   type TripDTO,
+  trace,
   VEINS,
+  viaduct,
   WATER,
   YOUNG,
 } from '@mandat/shared';
@@ -52,6 +57,7 @@ import {
   type Tool,
   toast,
 } from '../state.ts';
+import { bend, covered, length, paved } from './bends.ts';
 import { construct, dress, Raw, scaffold } from './build.ts';
 import type { Kind } from './cast.ts';
 import { Coach, Cycle, type Hold } from './cycle.ts';
@@ -76,7 +82,7 @@ import {
   waterMat,
 } from './look.ts';
 import { Mist } from './mist.ts';
-import { bike, blades, bus, car, Kit, model, moto, variants, walker } from './models.ts';
+import { bike, blades, bus, car, model, moto, variants, walker } from './models.ts';
 import { Pilot } from './pilot.ts';
 import { anchor, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
 import { ASTRIDE, pose, SEATED } from './poses.ts';
@@ -89,6 +95,7 @@ import { type Felled, Site } from './site.ts';
 import { Streams } from './streams.ts';
 import { facing, Traffic } from './traffic.ts';
 import { vacant } from './vacant.ts';
+import { Ways } from './ways.ts';
 
 const HS = 0.34,
   SEA = (WATER - 0.45) * HS,
@@ -121,8 +128,12 @@ function quote(t: Tool, i: number): number {
       if (S.edit.swap ? !S.road[i] || S.road[i] === t.level : S.road[i] >= t.level) return 0;
       return sea ? COST.bridge : [0, COST.street, COST.avenue, COST.highway][t.level];
     }
-    case 'rail':
-      return S.rail[i] ? 0 : sea ? COST.railBridge : COST.rail;
+    case 'rail': {
+      const more = Math.max(0, (t.two ? 2 : 1) - S.rail[i]);
+      return ((sea ? COST.railBridge : COST.rail) * more * (t.two ? 1 : 1.3)) / 2;
+    }
+    case 'viaduct':
+      return S.span[i] ? 0 : COST.viaduct;
     case 'net':
       if (S.edit.remove) return S.net[i] & NETS[t.net].bit ? 2 : 0;
       return S.net[i] & NETS[t.net].bit ? 0 : NETS[t.net].cost * (sea ? SUBMARINE : 1);
@@ -587,8 +598,7 @@ export class View {
   private over!: T.Mesh;
   private gTex: T.DataTexture;
   private oTex: T.DataTexture;
-  private roads: T.Mesh;
-  private bridges: T.InstancedMesh;
+  private ways: Ways;
   private sea: T.Mesh;
   /** Land beyond the map: its own reflection, so that rivers and hills carry on. */
   private beyond!: T.Mesh;
@@ -738,30 +748,13 @@ export class View {
     this.sea.receiveShadow = true;
     this.beyond = new T.Mesh(outskirts(), this.ground.material);
     this.beyond.frustumCulled = false;
-    this.roads = new T.Mesh(
-      new T.BufferGeometry(),
-      twin(
-        new T.MeshLambertMaterial({
-          map: roadAtlas(this.r),
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -1,
-        }),
-        () => street(roadAtlas(this.r, mobile ? 4 : 6)),
-      ),
+    this.ways = new Ways(
+      (x, z) => this.yRoad(x, z),
+      (order) => {
+        const o = { vertexColors: true, polygonOffset: true, polygonOffsetFactor: -order, polygonOffsetUnits: -order };
+        return twin(new T.MeshLambertMaterial(o), () => street(o));
+      },
     );
-    this.roads.receiveShadow = true;
-    this.roads.frustumCulled = false;
-    this.bridges = this.inst(
-      new Kit()
-        .box(0, -0.13, 0, 1, 0.12, 1, '#fff')
-        .box(0, -1.6, 0, 0.26, 1.5, 0.26, '#fff')
-        .box(0, -0.2, 0, 0.6, 0.08, 0.6, '#fff')
-        .build(),
-      new T.MeshLambertMaterial({ color: '#b9b3a6' }),
-      3000,
-    );
-    this.bridges.castShadow = true;
     const L = lit();
     const F = lit({}, false, true);
     this.leaf = F;
@@ -790,7 +783,7 @@ export class View {
     this.mist = new Mist(this.scene, this.bed, HS);
     this.life = new Life(this, this.bMat, A);
     this.pilot = new Pilot(this);
-    this.traffic = new Traffic(this.scene, V, (x, z) => this.yRoad(x, z), this.deck, this.r);
+    this.traffic = new Traffic(this.scene, V, (x, z) => this.yRoad(x, z));
     for (const a of this.actors) a.castShadow = true;
     const lg = new T.PlaneGeometry(1.9, 1.9);
     lg.rotateX(-Math.PI / 2);
@@ -824,7 +817,16 @@ export class View {
     this.mark.visible = false;
     this.veil.className = 'haze';
     el.after(this.veil);
-    this.scene.add(this.bow, this.ground, this.over, this.sea, this.beyond, this.roads, this.rain.group, this.mark);
+    this.scene.add(
+      this.bow,
+      this.ground,
+      this.over,
+      this.sea,
+      this.beyond,
+      this.ways.group,
+      this.rain.group,
+      this.mark,
+    );
     addEventListener('resize', () => this.resize());
     this.resize();
     this.input();
@@ -885,12 +887,31 @@ export class View {
     }
     return from;
   }
+  /** Street and track along a station lie at the same height, which the station then takes. */
+  private levels() {
+    const l: number[][] = [];
+    for (const b of S.buildings.values()) {
+      if (b.type !== 'station') continue;
+      const g: number[] = [];
+      for (let k = 0; k < b.n; k++)
+        for (const [x, y] of [
+          [b.x + k, b.y - 1],
+          [b.x + k, b.y + b.n],
+          [b.x - 1, b.y + k],
+          [b.x + b.n, b.y + k],
+        ])
+          if (inMap(x, y) && (S.rail[idx(x, y)] || S.road[idx(x, y)]) && S.h[idx(x, y)] >= WATER) g.push(idx(x, y));
+      if (g.length > 1) l.push(g);
+    }
+    return l;
+  }
   private heights() {
+    this.ways.survey();
     const c = this.corner,
       old = c.slice(),
       // Tracks need the same earthworks as roads.
-      ways = S.road.map((r, i) => r || S.rail[i]),
-      g0 = grade(S.h, ways, S.at, MAP, WATER);
+      ways = S.road.map((r, i) => r || S.rail[i] || covered[i]),
+      g0 = grade(S.h, ways, S.at, MAP, WATER, this.levels());
     for (let i = 0; i < c.length; i++) {
       c[i] = g0.ground[i] * HS;
       this.deck[i] = Math.max(g0.deck[i] * HS, SEA + 0.12);
@@ -988,7 +1009,7 @@ export class View {
     this.fine ??= new Float32Array((MAP * STEPS + 1) ** 2);
     const hard = new Uint8Array(M1 * M1);
     for (let i = 0; i < N; i++)
-      if (S.road[i] || S.rail[i] || S.at[i] || S.wall[i]) {
+      if (S.road[i] || S.rail[i] || S.at[i] || S.wall[i] || covered[i]) {
         const a = cy(i) * M1 + cx(i);
         hard[a] = hard[a + 1] = hard[a + M1] = hard[a + M1 + 1] = 1;
       }
@@ -1015,7 +1036,7 @@ export class View {
   }
   yRoad(x: number, z: number) {
     const i = idx(Math.min(MAP - 1, Math.max(0, x | 0)), Math.min(MAP - 1, Math.max(0, z | 0)));
-    return (S.road[i] || S.rail[i] ? this.yAt(x, z, this.deck) : Math.max(this.yAt(x, z), SEA)) + 0.03;
+    return (S.road[i] || S.rail[i] || covered[i] ? this.yAt(x, z, this.deck) : Math.max(this.yAt(x, z), SEA)) + 0.03;
   }
   /** Layer fingerprint: avoids recomputing everything when a message does not concern it. */
   private print(...l: ArrayLike<number>[]) {
@@ -1169,59 +1190,24 @@ export class View {
     this.gTex.needsUpdate = true;
   }
   private buildRoads() {
-    const P: number[] = [],
-      U: number[] = [],
-      NN: number[] = [],
-      c = this.deck,
-      R = S.road;
-    let br = 0,
-      lp = 0;
-    for (let i = 0; i < N; i++) {
-      if (S.rail[i] && !R[i] && S.h[i] < WATER && br < 3000) {
-        const q = cy(i) * M1 + cx(i);
-        this.m4.makeTranslation(cx(i) + 0.5, (c[q] + c[q + M1 + 1]) / 2 + 0.022, cy(i) + 0.5);
-        this.bridges.setMatrixAt(br++, this.m4);
-      }
-      if (!R[i]) continue;
+    this.ways.build(S.lines);
+    let lp = 0;
+    for (let i = 0; i < N && lp < 9000; i++) {
+      const lv = S.road[i];
+      // Lamps light streets where people live, and motorways.
+      if (!lv || S.h[i] < WATER || !(paved[i] || lv === 3) || (cx(i) + cy(i) * 2) % 3) continue;
       const x = cx(i),
         y = cy(i),
-        a = y * M1 + x,
-        con = (X: number, Y: number) => !inMap(X, Y) || R[idx(X, Y)] > 0,
-        m = (con(x, y - 1) ? 1 : 0) | (con(x + 1, y) ? 2 : 0) | (con(x, y + 1) ? 4 : 0) | (con(x - 1, y) ? 8 : 0);
-      const e = 0.022,
-        h = [c[a], c[a + 1], c[a + M1], c[a + M1 + 1]].map((v) => v + e),
-        u0 = ((m % 8) + 0.02) / 8,
-        u1 = ((m % 8) + 0.98) / 8,
-        r = (m >> 3) + (R[i] - 1) * 2,
-        v0 = 1 - (r + 0.02) / 6,
-        v1 = 1 - (r + 0.98) / 6;
-      P.push(x, h[0], y, x, h[2], y + 1, x + 1, h[1], y, x + 1, h[1], y, x, h[2], y + 1, x + 1, h[3], y + 1);
-      U.push(u0, v0, u0, v1, u1, v0, u1, v0, u0, v1, u1, v1);
-      {
-        const sx = (h[0] + h[2] - h[1] - h[3]) / 2,
-          sz = (h[0] + h[1] - h[2] - h[3]) / 2,
-          l = Math.hypot(sx, 1, sz);
-        for (let k = 0; k < 6; k++) NN.push(sx / l, 1 / l, sz / l);
-      }
-      if (S.h[i] < WATER && br < 3000) {
-        this.m4.makeTranslation(x + 0.5, (h[0] + h[3]) / 2, y + 0.5);
-        this.bridges.setMatrixAt(br++, this.m4);
-      }
-      if ((x + y * 2) % 3 === 0 && lp < 9000) {
-        this.m4.makeTranslation(x + 0.5, (h[0] + h[3]) / 2 + 0.02, y + 0.5);
-        this.lamps.setMatrixAt(lp, this.m4);
-        this.m4.makeTranslation(x + 0.1, (h[0] + h[3]) / 2, y + 0.1);
-        this.posts.setMatrixAt(lp++, this.m4);
-      }
+        to = (a: number, b: number) => inMap(x + a, y + b) && S.road[idx(x + a, y + b)] > 0,
+        // On the outside of a bend, never on the tarmac.
+        a = to(1, 0) && !to(-1, 0) ? 0.1 : to(-1, 0) && !to(1, 0) ? 0.9 : 0.1,
+        b = to(0, 1) && !to(0, -1) ? 0.1 : to(0, -1) && !to(0, 1) ? 0.9 : 0.1,
+        h = this.yRoad(x + a, y + b) - 0.012;
+      this.m4.makeTranslation(x + 0.5, this.yRoad(x + 0.5, y + 0.5) + 0.01, y + 0.5);
+      this.lamps.setMatrixAt(lp, this.m4);
+      this.m4.makeTranslation(x + a, h, y + b);
+      this.posts.setMatrixAt(lp++, this.m4);
     }
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
-    g.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
-    g.setAttribute('normal', new T.Float32BufferAttribute(NN, 3));
-    this.roads.geometry.dispose();
-    this.roads.geometry = g;
-    this.bridges.count = br;
-    this.bridges.instanceMatrix.needsUpdate = true;
     this.lamps.count = this.posts.count = lp;
     this.posts.instanceMatrix.needsUpdate = true;
     this.lamps.instanceMatrix.needsUpdate = true;
@@ -1460,7 +1446,18 @@ export class View {
   /** Dresses an empty, level plot inside a town, close to a street. */
   private fallow(k: Raw, x: number, y: number) {
     const i = idx(x, y);
-    if (!S.owner[i] || S.road[i] || S.rail[i] || S.tree[i] || S.wall[i] || S.burn[i] || S.h[i] < WATER) return;
+    if (
+      !S.owner[i] ||
+      S.road[i] ||
+      S.rail[i] ||
+      covered[i] ||
+      S.span[i] ||
+      S.tree[i] ||
+      S.wall[i] ||
+      S.burn[i] ||
+      S.h[i] < WATER
+    )
+      return;
     if (hash(i * 29 + 3) > 0.5) return;
     let near = 9;
     for (let b = -2; b <= 2; b++)
@@ -1637,7 +1634,7 @@ export class View {
     this.weeds = HERBS.map(() => []);
     for (let i = 0; i < N; i++) {
       const t = S.tree[i];
-      if (S.road[i] || S.rail[i] || S.at[i]) continue;
+      if (S.road[i] || S.rail[i] || S.at[i] || covered[i] || S.span[i]) continue;
       const x = cx(i),
         y = cy(i),
         burnt = S.burn[i] > 0;
@@ -1945,6 +1942,8 @@ export class View {
           for (const i of [list[0], list[list.length - 1]])
             if (!this.refused(t, i, god || S.owner[i] === me, god)) set(i, 255, 255, 255, 235);
         this.estimate(god ? 0 : price);
+        const wrong = t.k === 'viaduct' && this.drag ? viaduct(list, S.span, S.road).why : '',
+          lost = t.k === 'rail' && this.drag && list.length > 1 && !this.leads(list);
         if (this.drag && list.length > 1) {
           const w = Math.abs(cx(at) - cx(from)) + 1,
             h = Math.abs(cy(at) - cy(from)) + 1,
@@ -1955,8 +1954,8 @@ export class View {
           tip = {
             at,
             n: 1,
-            text: `${size}${price && !god ? `, ≈ ${Math.round(price).toLocaleString('fr-FR')} €` : ''}${stop ? `, ${stop} impossible${stop > 1 ? 's' : ''}` : ''}`,
-            bad: stop === list.length,
+            text: `${size}${price && !god ? `, ≈ ${Math.round(price).toLocaleString('fr-FR')} €` : ''}${stop ? `, ${stop} impossible${stop > 1 ? 's' : ''}` : ''}${wrong ? `. ${wrong}` : ''}${lost ? '. Ne touche encore aucune gare' : ''}`,
+            bad: stop === list.length || !!wrong,
             ask: false,
           };
         }
@@ -1968,6 +1967,12 @@ export class View {
     this.over.visible =
       !!t || !!S.layerId || !!S.tint || (me > 0 && S.zone.some((z, i) => z > 0 && !S.at[i] && S.owner[i] === me));
     this.oTex.needsUpdate = true;
+  }
+  /** Does the track being drawn touch a station, or rails already there? */
+  private leads(l: number[]) {
+    return [l[0], l[l.length - 1]].some((i) =>
+      [1, -1, MAP, -MAP].some((d) => S.rail[i + d] > 0 || S.buildings.get(S.at[i + d])?.type === 'station'),
+    );
   }
   /** The line in progress: streets it takes, stops, and everything within walking distance. */
   private drawRoute(set: (i: number, r: number, g: number, b: number, a: number) => void) {
@@ -2065,6 +2070,8 @@ export class View {
         return S.owner[i] > 0 && !own;
       case 'road':
       case 'rail':
+        return S.at[i] > 0 || (S.span[i] > 0 && S.span[i] < DECK) || (S.owner[i] > 0 && !own);
+      case 'viaduct':
         return S.at[i] > 0 || (S.owner[i] > 0 && !own);
       case 'strike':
       case 'nuke':
@@ -2072,7 +2079,12 @@ export class View {
       case 'brush':
         return !own || S.at[i] > 0;
       default:
-        return !own || S.at[i] > 0 || S.h[i] < WATER || (t.k === 'build' && (S.road[i] > 0 || S.rail[i] > 0));
+        return (
+          !own ||
+          S.at[i] > 0 ||
+          S.h[i] < WATER ||
+          (t.k === 'build' && (S.road[i] > 0 || S.rail[i] > 0 || S.span[i] > 0))
+        );
     }
   }
   private estimate(v: number) {
@@ -2095,8 +2107,9 @@ export class View {
           if (Math.hypot(x, y) <= n - 0.4 && inMap(x1 + x, y1 + y)) r.push(idx(x1 + x, y1 + y));
       return r;
     }
-    if (t.k === 'road' || t.k === 'rail' || t.k === 'wall' || (t.k === 'net' && !S.edit.remove))
-      return legs(x0, y0, x1, y1).map(([x, y]) => idx(x, y));
+    if (t.k === 'road' || t.k === 'rail' || t.k === 'viaduct')
+      return S.edit.shape === 'free' && this.trail.length ? this.trail : trace(S.edit.shape, x0, y0, x1, y1);
+    if (t.k === 'wall' || (t.k === 'net' && !S.edit.remove)) return legs(x0, y0, x1, y1).map(([x, y]) => idx(x, y));
     for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++)
       for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) r.push(idx(x, y));
     return r;
@@ -2127,8 +2140,14 @@ export class View {
     cmd(
       (t.k === 'net'
         ? { ...t, on: !S.edit.remove, ...r }
-        : t.k === 'road' && S.edit.swap
-          ? { ...t, swap: true, ...r }
+        : t.k === 'road' || t.k === 'rail' || t.k === 'viaduct'
+          ? {
+              ...t,
+              ...r,
+              shape: S.edit.shape,
+              ...(S.edit.shape === 'free' && this.trail.length > 1 && { pts: this.trail.slice(0, MAX_COURSE) }),
+              ...(t.k === 'road' && S.edit.swap && { swap: true }),
+            }
           : t.k === 'rally' || t.k === 'strike' || t.k === 'nuke' || t.k === 'survey'
             ? { k: t.k, x: r.x1, y: r.y1 }
             : t.k === 'build'
@@ -2407,6 +2426,7 @@ export class View {
           if (!plot(cx(this.pinned), cy(this.pinned), n).includes(start)) this.pinned = -1;
         }
         if (start >= 0) this.drag = { x: cx(start), y: cy(start) };
+        this.trail = start >= 0 ? [start] : [];
         if (S.tool?.k === 'brush' && start >= 0) this.grab();
         this.dirty.over = true;
       }
@@ -2525,8 +2545,11 @@ export class View {
   rotate(d: number) {
     this.yawTo += (d * Math.PI) / 2;
   }
+  /** Cells under the hand since the button went down, for lines drawn freely. */
+  private trail: number[] = [];
   private setHover(i: number) {
     if (i !== this.hover) {
+      if (this.drag && i >= 0) extend(this.trail, cx(i), cy(i));
       if (this.drag && (cx(i) !== this.drag.x || cy(i) !== this.drag.y)) this.pinned = -1;
       this.hover = i;
       this.dirty.over = true;
@@ -2549,7 +2572,9 @@ export class View {
     this.traffic.hurdle = this.pilot.hurdle;
     for (const [k, id, x, z, a, pitch, lean, walks] of this.pilot.actors())
       this.actor(n, k, id, x, z, a, pitch, lean, walks);
-    this.traffic.update(t, sec, this.zoom, (k, id, x, z, a, pitch, lean) => this.actor(n, k, id, x, z, a, pitch, lean));
+    this.traffic.update(t, sec, this.zoom, (k, id, x, z, a, pitch, lean, up) =>
+      this.actor(n, k, id, x, z, a, pitch, lean, true, up),
+    );
     this.crowd(n, sec, wide);
     if (this.rides.size) this.park();
     this.life.umbrellas(this.wet);
@@ -2570,6 +2595,7 @@ export class View {
     pitch: number,
     lean: number,
     walks = true,
+    up = 0,
   ) {
     if (n[k] >= this.actors[k].instanceMatrix.count) return;
     const o = this.pilot.hurdle;
@@ -2584,7 +2610,7 @@ export class View {
       }
     }
     const big = k === 0 ? Math.max(1, Math.min(1.7, this.zoom / 13)) : Math.max(1, Math.min(1.5, this.zoom / 26)),
-      y = this.yRoad(x, z);
+      y = this.yRoad(x, z) + up;
     if (!k && this.folks(`p${id}`, passer(id), x, y - 0.02, z, a)) return;
     if (k && this.pilot.on && this.ride(k, id, x, y, z, a, pitch, lean)) return;
     this.m4.compose(
@@ -2848,7 +2874,7 @@ export class View {
     g.opacity = on ? 0.16 : 1;
     g.depthWrite = !on;
     g.needsUpdate = true;
-    this.beyond.visible = this.sea.visible = this.roads.visible = this.bridges.visible = !on;
+    this.beyond.visible = this.sea.visible = this.ways.group.visible = !on;
     for (const t of this.trees) t.visible = !on;
     for (const c of this.chunks) c.mesh.visible = !on && c.ids.length > 0;
     for (const q of this.groups.values()) q.mesh.visible = !on;
@@ -2861,23 +2887,8 @@ export class View {
     return this.wasUnder;
   }
   private along(t: TripDTO, f: number) {
-    const p = t.p;
-    let L = 0;
-    for (let i = 1; i < p.length; i++) L += Math.abs(cx(p[i]) - cx(p[i - 1])) + Math.abs(cy(p[i]) - cy(p[i - 1]));
-    let d = f * L;
-    for (let i = 1; i < p.length; i++) {
-      const ax = cx(p[i - 1]),
-        ay = cy(p[i - 1]),
-        dx = cx(p[i]) - ax,
-        dy = cy(p[i]) - ay,
-        l = Math.abs(dx) + Math.abs(dy);
-      if (d <= l || i === p.length - 1) {
-        const u = l ? Math.min(1, d / l) : 0;
-        return { x: ax + dx * u + 0.5, z: ay + dy * u + 0.5, a: Math.atan2(dx, dy) };
-      }
-      d -= l;
-    }
-    return { x: cx(p[0]) + 0.5, z: cy(p[0]) + 0.5, a: 0 };
+    const q = bend(t.p, f * length(t.p));
+    return { x: q.x, z: q.z, a: Math.atan2(q.dx, q.dz) };
   }
 
   private frame(ms: number) {
@@ -2912,7 +2923,7 @@ export class View {
       uni.flood.value = this.water;
       this.sea.position.y = this.water * HS;
       if (D.h) {
-        const s = this.print(S.h, S.road, S.at, S.rail);
+        const s = this.print(S.h, S.road, S.at, S.rail, S.span);
         if (s !== this.sig[0]) {
           this.sig[0] = s;
           this.heights();
@@ -2931,7 +2942,7 @@ export class View {
       }
       if (D.road) {
         this.buildRoads();
-        this.traffic.buildTracks();
+        this.traffic.gate();
         this.life.buildWalls();
         this.life.buildLines();
         this.streams.build((x, z) => this.yAt(x, z));
@@ -3144,6 +3155,7 @@ export class View {
     if (S.opts.fine && !this.tired && !this.wasUnder)
       this.finish.render(this.scene, this.lens, W === 'clear' || W === 'heatwave' ? 0.13 * day : 0.2 * day);
     else this.r.render(this.scene, this.lens);
+    this.ways.far(this.zoom);
     this.posts.visible = this.zoom < 45 && !this.wasUnder;
     this.frames++;
     if (live) this.placeLabels();
@@ -3294,149 +3306,6 @@ export class View {
 }
 
 /** Atlas of 32 tiles: 16 junctions for the street, 16 for the avenue. */
-const ASPHALT = ['#606266', '#53565a', '#44474c'];
-/** `fine`: pixels per point, larger and without grain for the photographed street. */
-function roadAtlas(r: T.WebGLRenderer, fine = 2) {
-  const s = 128,
-    c = document.createElement('canvas');
-  c.width = s * 8 * fine;
-  c.height = s * 6 * fine;
-  const g = c.getContext('2d')!;
-  g.scale(fine, fine);
-  // Street, avenue, motorway.
-  for (let lv = 0; lv < 3; lv++)
-    for (let m = 0; m < 16; m++) {
-      g.save();
-      g.translate((m % 8) * s, ((m >> 3) + lv * 2) * s);
-      g.beginPath();
-      g.rect(0, 0, s, s);
-      g.clip();
-      g.fillStyle = lv ? '#cfcabd' : '#c4c1b6';
-      g.fillRect(0, 0, s, s);
-      g.strokeStyle = 'rgba(0,0,0,.06)';
-      g.lineWidth = 1;
-      for (let i = 0; i < s; i += 12) {
-        g.beginPath();
-        g.moveTo(i, 0);
-        g.lineTo(i, s);
-        g.moveTo(0, i);
-        g.lineTo(s, i);
-        g.stroke();
-      }
-      const w = [66, 86, 112][lv],
-        a = (s - w) / 2;
-      g.fillStyle = '#8f8b80';
-      for (const e of [1.6]) {
-        g.beginPath();
-        g.roundRect(a - e, a - e, w + e * 2, w + e * 2, 10);
-        g.fill();
-        if (m & 1) g.fillRect(a - e, 0, w + e * 2, s / 2);
-        if (m & 4) g.fillRect(a - e, s / 2, w + e * 2, s / 2);
-        if (m & 8) g.fillRect(0, a - e, s / 2, w + e * 2);
-        if (m & 2) g.fillRect(s / 2, a - e, s / 2, w + e * 2);
-      }
-      g.fillStyle = ASPHALT[lv];
-      g.beginPath();
-      g.roundRect(a, a, w, w, 10);
-      g.fill();
-      if (m & 1) g.fillRect(a, 0, w, s / 2);
-      if (m & 4) g.fillRect(a, s / 2, w, s / 2);
-      if (m & 8) g.fillRect(0, a, s / 2, w);
-      if (m & 2) g.fillRect(s / 2, a, s / 2, w);
-      const bend = ({ 3: [s, 0], 6: [s, s], 12: [0, s], 9: [0, 0] } as Record<number, number[]>)[m];
-      if (bend) {
-        g.fillStyle = lv ? '#cfcabd' : '#c4c1b6';
-        g.fillRect(0, 0, s, s);
-        for (const [W, C] of [
-          [w + 3.2, '#8f8b80'],
-          [w, ASPHALT[lv]],
-        ] as [number, string][]) {
-          g.strokeStyle = C;
-          g.lineWidth = W;
-          g.beginPath();
-          g.arc(bend[0], bend[1], s / 2, 0, 7);
-          g.stroke();
-        }
-      }
-      const n = [1, 2, 4, 8].filter((b) => m & b).length;
-      if (lv === 2) {
-        motorwayLines(g, s, m, bend);
-        g.restore();
-        continue;
-      }
-      g.strokeStyle = lv ? '#f5cf57' : 'rgba(255,255,255,.75)';
-      g.lineWidth = lv ? 3 : 2.5;
-      g.setLineDash(lv ? [] : [12, 9]);
-      const line = (x0: number, y0: number, x1: number, y1: number) => {
-          g.beginPath();
-          g.moveTo(x0, y0);
-          g.lineTo(x1, y1);
-          g.stroke();
-        },
-        in0 = n > 2 ? a - 12 : s / 2;
-      if (bend) {
-        g.beginPath();
-        g.arc(bend[0], bend[1], s / 2, 0, 7);
-        g.stroke();
-      } else {
-        if (m & 1) line(s / 2, 0, s / 2, in0);
-        if (m & 4) line(s / 2, s, s / 2, s - in0);
-        if (m & 8) line(0, s / 2, in0, s / 2);
-        if (m & 2) line(s, s / 2, s - in0, s / 2);
-      }
-      g.setLineDash([]);
-      if (n > 2) {
-        g.fillStyle = 'rgba(255,255,255,.82)';
-        for (let i = a + 5; i < a + w - 6; i += 12) {
-          if (m & 1) g.fillRect(i, a - 14, 6, 11);
-          if (m & 4) g.fillRect(i, s - a + 3, 6, 11);
-          if (m & 8) g.fillRect(a - 14, i, 11, 6);
-          if (m & 2) g.fillRect(s - a + 3, i, 11, 6);
-        }
-      }
-      g.restore();
-    }
-  const im = g.getImageData(0, 0, c.width, c.height),
-    D = im.data;
-  for (let i = 0; i < D.length && fine === 2; i += 4) {
-    const n = (hash(i * 0.37) - 0.5) * 13 + Math.sin(i * 0.0007) * 2;
-    D[i] += n;
-    D[i + 1] += n;
-    D[i + 2] += n;
-  }
-  g.putImageData(im, 0, 0);
-  const t = new T.CanvasTexture(c);
-  t.colorSpace = T.SRGBColorSpace;
-  t.anisotropy = Math.min(8, r.capabilities.getMaxAnisotropy());
-  return t;
-}
-/** Two lanes each way, hard shoulders and a central barrier; the barrier opens at interchanges. */
-function motorwayLines(g: CanvasRenderingContext2D, s: number, m: number, bend?: number[]) {
-  const line = (off: number, w: number, c: string, dash: number[] = []) => {
-    g.strokeStyle = c;
-    g.lineWidth = w;
-    g.setLineDash(dash);
-    const ns = !(m & 10);
-    g.beginPath();
-    if (bend) g.arc(bend[0], bend[1], s / 2 + off, 0, 7);
-    else if (ns || (m & 5) === 5) {
-      g.moveTo(s / 2 + off, 0);
-      g.lineTo(s / 2 + off, s);
-    }
-    if (!bend && !ns && (m & 10) === 10 && (m & 5) !== 5) {
-      g.moveTo(0, s / 2 + off);
-      g.lineTo(s, s / 2 + off);
-    }
-    g.stroke();
-  };
-  for (const k of [-1, 1]) {
-    line(k * 50, 2, '#f1f1ec');
-    line(k * 25, 2, 'rgba(255,255,255,.85)', [14, 18]);
-    line(k * 5.5, 2, '#f5cf57');
-  }
-  if ([1, 2, 4, 8].filter((b) => m & b).length < 3) line(0, 4.5, '#c9cdd0');
-  g.setLineDash([]);
-}
 function glowTex() {
   const c = document.createElement('canvas');
   c.width = c.height = 64;

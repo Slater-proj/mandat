@@ -692,6 +692,7 @@ const LAYERS = [
   'flora',
   'burn',
   'rail',
+  'span',
   'net',
   'forage',
   'fallout',
@@ -713,8 +714,10 @@ export class World {
   flora = new Uint8Array(CELLS);
   /** Forest fire: 1 to 60 hours of burning, 100 to 200 scorched ground. */
   burn = new Uint8Array(CELLS);
-  /** Railway tracks. A track may cross a road: that is a level crossing. */
+  /** Railway: 1 single track, 2 double track. A track may cross a road: that is a level crossing. */
   rail = new Uint8Array(CELLS);
+  /** Raised motorway above a cell: 1 to 3 on a slope, 4 on the deck, which streets and tracks may pass under. */
+  span = new Uint8Array(CELLS);
   /** Utilities buried or hung over a cell: bits of NETS. */
   net = new Uint8Array(CELLS);
   /** What there is to eat for grazing animals, 0 to 200 (see fauna.ts). */
@@ -958,9 +961,15 @@ export class World {
     this.touch(i);
     this.grid.bump();
   }
-  setRail(i: number, on: boolean) {
-    this.rail[i] = on ? 1 : 0;
-    if (on) {
+  setSpan(i: number, high: number) {
+    this.span[i] = high;
+    if (high) this.tree[i] = this.zone[i] = this.wall[i] = 0;
+    this.touch(i);
+    this.roads.bump();
+  }
+  setRail(i: number, tracks: number) {
+    this.rail[i] = tracks;
+    if (tracks) {
       this.tree[i] = 0;
       this.zone[i] = 0;
       this.wall[i] = 0;
@@ -1193,7 +1202,7 @@ export const encodeLayer = b64;
 
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 13,
+    v: 14,
     side: w.side,
     tick: w.tick,
     seed: w.seed,
@@ -1285,7 +1294,8 @@ export function deserialize(json: string): World {
   if (d.v === 10) migrate10(d);
   if (d.v === 11) migrate11(d);
   if (d.v === 12) migrate12(d);
-  if (d.v !== 13) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 13) migrate13(d);
+  if (d.v !== 14) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -1338,6 +1348,13 @@ const PLOTS_V7: Partial<Record<BType, number>> = Object.fromEntries([
   ...'hospital courthouse rescue gasplant hydro station wheel arch glasshouse'.split(' ').map((t) => [t, 2]),
   ['intl', 4],
 ]);
+/** v13 to v14 (both 1.2): single tracks and viaducts. All tracks were double until then. */
+function migrate13(d: Save) {
+  d.v = 14;
+  const rail = Buffer.from(d.layers.rail, 'base64');
+  d.layers.rail = b64(new Uint8Array(rail.map((v) => (v ? 2 : 0))));
+  d.layers.span = b64(new Uint8Array(rail.length));
+}
 /** v12 (1.1) to v13 (1.2): the sky gets its own clock. */
 function migrate12(d: Save) {
   d.v = 13;
