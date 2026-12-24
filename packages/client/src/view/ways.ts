@@ -1,15 +1,46 @@
 /** Roads, viaducts and railways as real geometry: kerbs, lanes, junctions with rounded corners, switches, platforms. */
-import { CELLS, cx, cy, DECK, idx, inMap, type LineDTO, MAP, WATER } from '@mandat/shared';
+import {
+  CELLS,
+  cx,
+  cy,
+  idx,
+  inMap,
+  isTrack,
+  type LineDTO,
+  levelAt,
+  MAP,
+  outOf,
+  toward,
+  WATER,
+  wayAt,
+} from '@mandat/shared';
 import * as T from 'three';
 import { S } from '../state.ts';
-import { bend, covered, paved, plaza, RISE, rings, type Spot, stretches, survey, tracksFrom, ways } from './bends.ts';
+import {
+  bend,
+  covered,
+  lift,
+  motor,
+  paved,
+  plaza,
+  rings,
+  type Spot,
+  stretches,
+  survey,
+  tracksFrom,
+  ways,
+} from './bends.ts';
 import type { Job } from './errands.ts';
+import { PIT, uni } from './look.ts';
 import { RING } from './manners.ts';
+import { ruleOf } from './rules.ts';
 
 const hue = (c: string) => new T.Color(c);
 const PAVE = [hue('#cac6ba'), hue('#cac6ba')],
   KERB = hue('#8f8b80'),
   VERGE = hue('#9d9678'),
+  /** Inside a tunnel. */
+  NIGHT = hue('#07080a'),
   TAR = [hue('#5c5f63'), hue('#5c5f63'), hue('#5c5f63'), hue('#474a4f')],
   WHITE = hue('#e6e6e2'),
   MEDIAN = hue('#c9cdd0'),
@@ -27,7 +58,23 @@ const PAVE = [hue('#cac6ba'), hue('#cac6ba')],
 /** Half-width of a street, an avenue, a motorway. */
 const HALF = [0, 0.258, 0.336, 0.436],
   /** From the middle of a street to the garden walls: the edge of the pavement. */
-  WALK = 0.4999;
+  WALK = 0.4999,
+  /** Half-width of a dirt track. */
+  DIRT = 0.19;
+/** A track of beaten earth: no kerb, no pavement, no paint. */
+const rough = (n: number) => n < CELLS && isTrack(S.surf[n]);
+/** Half-width of the way through a cell of the network. */
+const wide = (n: number) => (motor(n) ? CARRIAGE : rough(n) ? DIRT : HALF[levelAt(S, n)]);
+/** Half-width of one carriageway of a motorway: two lanes and a hard shoulder, all driven the same way. */
+const CARRIAGE = 0.335;
+/** Its lines, from the middle of the carriageway, right-hand side positive: fast lane edge, between lanes, shoulder. */
+const LINES = [-0.285, -0.035, 0.215];
+/** Does this stretch run along with the traffic, or against it? */
+const sense = (p: number[]) => {
+  for (let k = 1; k < p.length; k++)
+    if (motor(p[k - 1])) return outOf(wayAt(S, p[k - 1])) === toward(p[k - 1] % CELLS, p[k] % CELLS) ? 1 : -1;
+  return motor(p[p.length - 1]) ? 1 : 0;
+};
 /** Half-gauge, and distance from the middle of a double track to each of its tracks. */
 const GAUGE = 0.052;
 export const TRACK = 0.17;
@@ -92,6 +139,9 @@ export class Ways {
   private solid: T.Mesh;
   private roads: number[] = [];
   private tracks: number[] = [];
+  /** Where the ground is open above the slopes of tunnels, as `uni.pit` wants it. */
+  private pit = new Uint8Array((MAP * PIT) ** 2);
+  private open = new T.DataTexture(new Uint8Array((MAP * PIT) ** 2), MAP * PIT, MAP * PIT, T.RedFormat);
   constructor(
     /** Height of roads and tracks. */
     private y: Height,
@@ -113,6 +163,9 @@ export class Ways {
     this.rails = mesh(6);
     this.solid = mesh(0, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }));
     this.solid.castShadow = true;
+    this.open.minFilter = this.open.magFilter = T.LinearFilter;
+    this.open.needsUpdate = true;
+    uni.pit.value = this.open;
   }
   /** Reads the network again. Bends must be known before the ground is levelled for them. */
   survey() {
@@ -122,7 +175,7 @@ export class Ways {
     const mark = (p: number[], half: number, rail: boolean) => {
       for (let d = 0; d <= p.length - 1; d += 0.34) {
         const q = bend(p, d, rail);
-        if (q.up > 0.3) continue;
+        if (q.up > 0.3 || q.up < -0.6) continue;
         for (const o of [-half, 0, half]) {
           const x = Math.floor(q.x - q.dz * o),
             z = Math.floor(q.z + q.dx * o);
@@ -148,6 +201,7 @@ export class Ways {
       solid = new Mould();
     // A long street weighs more than a dead end: slices are counted in triangles.
     let done = 0;
+    this.pit.fill(0);
     const heavy = () => {
       const n = base.p.length + tar.p.length + paint.p.length;
       if (n - done < 30000) return false;
@@ -165,7 +219,7 @@ export class Ways {
     // No scrap of grass is left between four cells of street, even where a bend passes through them.
     for (const n of this.roads) {
       if (n >= CELLS || cx(n) === MAP - 1 || cy(n) === MAP - 1) continue;
-      if ([1, MAP, MAP + 1].some((d) => !S.road[n + d])) continue;
+      if ([0, 1, MAP, MAP + 1].some((d) => !S.road[n + d] || rough(n + d) || motor(n + d))) continue;
       const q = [
         [0.7, 0.7],
         [1.3, 0.7],
@@ -183,6 +237,8 @@ export class Ways {
     const laid = new Set<string>();
     for (const l of lines) if (l.k === 'tram') this.steel(l.p, 0, cellsLong(l.p), rails, [-TRACK, TRACK], 0.03, laid);
     const ready: [T.Mesh, T.BufferGeometry][] = [];
+    (this.open.image.data as Uint8Array).set(this.pit);
+    this.open.needsUpdate = true;
     for (const [m, q] of [
       [this.base, base],
       [this.tar, tar],
@@ -234,7 +290,7 @@ export class Ways {
         v = b(c),
         row = [u, (u + v) / 2, v].map((o) => this.at(c.x - c.dz * o, c.z + c.dx * o, e, c.up));
       // On a deck the road stays flat from side to side.
-      if (c.up > 0.05) row[0][1] = row[2][1] = row[1][1] = this.y(c.x, c.z) + e + c.up;
+      if (Math.abs(c.up) > 0.05) row[0][1] = row[2][1] = row[1][1] = this.y(c.x, c.z) + e + c.up;
       if (was) for (const s of [0, 1]) m.quad(was[s], row[s], row[s + 1], was[s + 1], k);
       was = row;
     }
@@ -262,7 +318,7 @@ export class Ways {
       if (!ok(a)) continue;
       const q = (c: Spot, o: number) => {
         const r = this.at(c.x - c.dz * o, c.z + c.dx * o, e, c.up);
-        if (c.up > 0.05) r[1] = this.y(c.x, c.z) + e + c.up;
+        if (Math.abs(c.up) > 0.05) r[1] = this.y(c.x, c.z) + e + c.up;
         return r;
       };
       m.quad(q(a, off - half), q(b, off - half), q(b, off + half), q(a, off + half), k);
@@ -270,8 +326,8 @@ export class Ways {
   }
   private stretch(p: number[], base: Mould, tar: Mould, paint: Mould, solid: Mould) {
     const L = p.length - 1,
-      lv = (n: number) => (n >= CELLS ? 3 : S.road[n]),
-      half = (n: number) => (n >= CELLS ? HALF[3] - 0.03 : HALF[lv(n)]),
+      lv = (n: number) => levelAt(S, n),
+      half = (n: number) => wide(n) - (n >= CELLS && !motor(n) ? 0.03 : 0),
       ring = p[0] === p[L],
       // A ring reads past its own start, so that the seam bends like the rest.
       way = ring ? [p[L - 2], p[L - 1], ...p, p[1], p[2]] : p,
@@ -282,16 +338,20 @@ export class Ways {
       l = this.cuts(way, from, to, half);
     // Verge in the open, pavement in town, kerb everywhere, tarmac on top.
     this.walks(l, way, lv, base);
-    this.band(
-      base,
-      l,
-      (c) => -c.half - 0.016,
-      (c) => c.half + 0.016,
-      -0.009,
-      KERB,
-    );
     for (let k = 1; k < l.length; k++) {
       const n = way[Math.max(0, Math.min(way.length - 1, Math.round((l[k - 1].d + l[k].d) / 2)))];
+      if (rough(n)) {
+        this.trail(tar, l[k - 1], l[k]);
+        continue;
+      }
+      this.band(
+        base,
+        [l[k - 1], l[k]],
+        (c) => -c.half - 0.016,
+        (c) => c.half + 0.016,
+        -0.009,
+        KERB,
+      );
       this.band(
         tar,
         [l[k - 1], l[k]],
@@ -302,6 +362,7 @@ export class Ways {
       );
     }
     this.marks(way, o, L, paint, lv, ring);
+    this.middle(l, way, solid);
     this.raise(l, solid);
   }
   /**
@@ -309,7 +370,7 @@ export class Ways {
    * where the last house is behind, it narrows down to the verge instead of stopping dead.
    */
   private walks(l: Cut[], way: number[], lv: (n: number) => number, m: Mould) {
-    const has = (n: number) => (n < CELLS && paved[n] && lv(n) < 3 && S.h[n] >= WATER ? 1 : 0),
+    const has = (n: number) => (n < CELLS && paved[n] && !rough(n) && lv(n) < 3 && S.h[n] >= WATER ? 1 : 0),
       share = (c: Cut) => {
         const k = Math.max(0, Math.min(way.length - 2, Math.floor(c.d))),
           t = Math.max(0, Math.min(1, c.d - k)),
@@ -317,6 +378,7 @@ export class Ways {
         return has(way[k]) * (1 - s) + has(way[k + 1]) * s;
       };
     for (let k = 1; k < l.length; k++) {
+      if (rough(way[Math.max(0, Math.min(way.length - 1, Math.round((l[k - 1].d + l[k].d) / 2)))])) continue;
       const two = [l[k - 1], l[k]],
         [a, b] = two.map(share),
         edge = (c: Cut) => c.half + 0.016 + (Math.max(WALK, c.half + 0.1) - c.half - 0.016) * (c === two[0] ? a : b);
@@ -340,25 +402,51 @@ export class Ways {
         );
     }
   }
+  /**
+   * A length of track. Its colour is not a colour: red says how far from the middle, green and blue that this is earth.
+   * The materials draw the ruts, the grass between them and the ragged edges (see `trail` in look.ts).
+   */
+  private trail(m: Mould, a: Cut, b: Cut) {
+    const at = (c: Cut, o: number) => this.at(c.x - c.dz * o * c.half, c.z + c.dx * o * c.half, -0.0052, c.up);
+    for (const o of [-1, 0]) {
+      m.quad(at(a, o), at(b, o), at(b, o + 1), at(a, o + 1), WHITE);
+      this.earth(m, 6, (x, z) => {
+        const u = [x - a.x, z - a.z];
+        return Math.min(1, Math.abs(u[1] * a.dx - u[0] * a.dz) / a.half);
+      });
+    }
+  }
+  /** Marks the last `n` corners as earth. */
+  private earth(m: Mould, n: number, far: (x: number, z: number) => number) {
+    for (let k = m.p.length - n * 3; k < m.p.length; k += 3) {
+      m.c[k] = far(m.p[k], m.p[k + 2]);
+      m.c[k + 1] = 0.6;
+      m.c[k + 2] = 0;
+    }
+  }
   /** Lines on the tarmac, stopped short of the junctions. */
   private marks(p: number[], o: number, L: number, m: Mould, lv: (n: number) => number, ring: boolean) {
-    const clear = (n: number) => (ring || ways(n).length < 3 ? 0 : reach(n) + 0.17),
+    const run = sense(p),
+      clear = (n: number) => (ring || motor(n) || ways(n).length < 3 ? 0 : reach(n) + 0.17),
+      // The edge of the shoulder opens where a slip road joins.
+      gap = (n: number) => (motor(n) && ways(n).length > 2 ? 0.5 : 0),
       a = o + clear(p[o]),
       b = o + L - clear(p[o + L]);
     if (b - a < 0.2 || p.every((n) => n < CELLS && plaza(n))) return;
     // One run per kind of road.
     for (let k = o; k < o + L; ) {
-      const kind = Math.min(lv(p[k]), lv(p[k + 1])) || 1;
+      const of = (q: number) => (rough(p[q]) || rough(p[q + 1]) ? 0 : Math.min(lv(p[q]), lv(p[q + 1])) || 1),
+        kind = of(k);
       let e = k + 1;
-      while (e < o + L && (Math.min(lv(p[e]), lv(p[e + 1])) || 1) === kind) e++;
+      while (e < o + L && of(e) === kind) e++;
       const s = Math.max(a, k),
         t = Math.min(b, e);
       k = e;
-      if (t - s < 0.2) continue;
-      const line = (off: number, w: number, c: T.Color) =>
+      if (t - s < 0.2 || !kind) continue;
+      const line = (off: number, w: number, c: T.Color, S0 = s, T0 = t) =>
         this.band(
           m,
-          this.cuts(p, s, t, () => 0),
+          this.cuts(p, S0, T0, () => 0),
           () => off - w,
           () => off + w,
           0.001,
@@ -368,6 +456,11 @@ export class Ways {
       else if (kind === 2) {
         line(-0.018, 0.007, WHITE);
         line(0.018, 0.007, WHITE);
+      } else if (run) {
+        line(run * LINES[0], 0.008, WHITE);
+        this.dashes(m, p, s, t, run * LINES[1], 0.007, 0.16, 0.5, 0.001, WHITE);
+        const [u, v] = [s + (s <= a + 1e-6 ? gap(p[o]) : 0), t - (t >= b - 1e-6 ? gap(p[o + L]) : 0)];
+        if (v - u > 0.2) line(run * LINES[2], 0.009, WHITE, u, v);
       } else {
         line(0, 0.022, MEDIAN);
         for (const q of [-1, 1]) {
@@ -375,6 +468,22 @@ export class Ways {
           this.dashes(m, p, s, t, q * 0.2, 0.007, 0.16, 0.36, 0.001, WHITE);
         }
       }
+    }
+  }
+  /** Between both carriageways: a barrier nobody drives through, halfway to the other one. */
+  private middle(l: Cut[], way: number[], m: Mould) {
+    const s = sense(way);
+    if (!s) return;
+    const on = (c: Cut) => motor(way[Math.max(0, Math.min(way.length - 1, Math.round(c.d)))]) && Math.abs(c.up) < 0.02,
+      // Two staircases side by side come closer together in a diagonal.
+      off = (c: Cut) => (-s * Math.max(Math.abs(c.dx), Math.abs(c.dz))) / 2,
+      e = (c: Cut, o: number, h: number) => this.at(c.x - c.dz * (off(c) + o), c.z + c.dx * (off(c) + o), h);
+    for (let k = 1; k < l.length; k++) {
+      const [a, b] = [l[k - 1], l[k]];
+      if (!on(a) || !on(b)) continue;
+      for (const o of [-0.012, 0.012])
+        m.quad(e(a, o, -0.02), e(b, o, -0.02), e(b, o, 0.052), e(a, o, 0.052), MEDIAN, false);
+      m.quad(e(a, -0.012, 0.052), e(b, -0.012, 0.052), e(b, 0.012, 0.052), e(a, 0.012, 0.052), MEDIAN, false);
     }
   }
   /** What holds a bridge or a viaduct: deck, parapets, embankments and piers. */
@@ -385,6 +494,10 @@ export class Ways {
     for (let k = 1; k < l.length; k++) {
       const a = l[k - 1],
         b = l[k];
+      if (a.up < -0.02 || b.up < -0.02) {
+        this.dig(a, b, m);
+        continue;
+      }
       if (a.up < 0.02 && b.up < 0.02 && !(wet(a) || wet(b))) continue;
       for (const s of [-1, 1]) {
         const e = (c: Cut, o: number, h: number) => [c.x - c.dz * o, this.y(c.x, c.z) + c.up + h, c.z + c.dx * o],
@@ -408,6 +521,51 @@ export class Ways {
       }
     }
   }
+  /** The trench that leads down to a tunnel: walls, the strip of ground they hold, and the portal. */
+  private dig(a: Cut, b: Cut, m: Mould) {
+    const top = (c: Cut, o: number, h = 0.012) => this.at(c.x - c.dz * o, c.z + c.dx * o, h),
+      low = (c: Cut, o: number) => [c.x - c.dz * o, this.y(c.x, c.z) + c.up - 0.012, c.z + c.dx * o];
+    if (Math.min(a.up, b.up) < PORTAL && Math.max(a.up, b.up) < PORTAL) return;
+    for (const s of [-1, 1]) {
+      const w = (c: Cut) => s * (c.half + 0.02),
+        // The coping hides the edge of the grass.
+        v = (c: Cut) => w(c) + s * COPING;
+      m.quad(low(a, w(a)), low(b, w(b)), top(b, w(b), 0.05), top(a, w(a), 0.05), SHADE, false);
+      m.quad(top(a, w(a), 0.05), top(b, w(b), 0.05), top(b, v(b), 0.05), top(a, v(a), 0.05), CONCRETE, false);
+      m.quad(top(a, v(a), 0.05), top(b, v(b), 0.05), top(b, v(b), -0.05), top(a, v(a), -0.05), CONCRETE, false);
+    }
+    this.clear(a, b);
+    // The mouth of the tunnel, where the slope has gone deep enough.
+    const [near, far] = a.up > b.up ? [a, b] : [b, a];
+    if (far.up >= PORTAL || near.up < PORTAL) return;
+    const h = this.y(far.x, far.z),
+      at = (o: number, y: number) => [far.x - far.dz * o, h + y, far.z + far.dx * o],
+      W = far.half + 0.02 + COPING,
+      roof = far.up + 0.4;
+    m.quad(at(-W, roof), at(W, roof), at(W, 0.06), at(-W, 0.06), CONCRETE, false);
+    m.quad(at(-W, 0.06), at(W, 0.06), at(W, 0.05), at(-W, 0.05), STONE, false);
+    m.quad(at(-W, far.up - 0.3), at(W, far.up - 0.3), at(W, roof), at(-W, roof), NIGHT, false);
+    // Seen from behind, the parapet is a wall like another.
+    m.box(far.x, h - 0.04, far.z, W * 2, 0.1, 0.05, Math.atan2(far.dx, far.dz), CONCRETE);
+  }
+  /** Opens the ground between two cuts, up to the middle of the coping. */
+  private clear(a: Cut, b: Cut) {
+    const n = MAP * PIT,
+      far = Math.max(a.half, b.half) + 0.3,
+      long = Math.hypot(b.x - a.x, b.z - a.z) || 1,
+      [ux, uz] = [(b.x - a.x) / long, (b.z - a.z) / long],
+      cell = (v: number) => Math.max(0, Math.min(n - 1, Math.round(v * PIT)));
+    for (let j = cell(Math.min(a.z, b.z) - far); j <= cell(Math.max(a.z, b.z) + far); j++)
+      for (let i = cell(Math.min(a.x, b.x) - far); i <= cell(Math.max(a.x, b.x) + far); i++) {
+        const [x, z] = [(i + 0.5) / PIT - a.x, (j + 0.5) / PIT - a.z],
+          t = x * ux + z * uz;
+        if (t < -0.02 || t > long + 0.02) continue;
+        // Grows evenly towards the middle, so that the edge falls exactly on the wall once smoothed.
+        const half = a.half + ((b.half - a.half) * t) / long + 0.02 + COPING / 2,
+          v = 128 + (half - Math.abs(x * uz - z * ux)) * PIT * 64;
+        this.pit[j * n + i] = Math.max(this.pit[j * n + i], Math.min(255, Math.max(0, v)));
+      }
+  }
   /** Rounded corners where streets meet, crossings for walkers, and the end of a cul-de-sac. */
   private junction(n: number, base: Mould, tar: Mould, paint: Mould, solid: Mould) {
     const l = ways(n),
@@ -415,12 +573,24 @@ export class Ways {
       up = n >= CELLS,
       x = cx(i) + 0.5,
       z = cy(i) + 0.5,
-      own = up ? 3 : S.road[i],
-      e = up ? (S.span[i] / DECK) * RISE : 0,
+      own = levelAt(S, n),
+      mid = wide(n),
+      e = lift(n),
       put = (u: number, v: number, h: number) => this.at(x + u, z + v, h, e);
     if (l.length === 2) return;
     if (l.length < 2) {
-      if (rim(i)) return;
+      // A motorway that is not finished stops as it is.
+      if (rim(i) || motor(n)) return;
+      if (rough(n)) {
+        // Where the track stops, grass takes over.
+        for (let k = 0; k < 12; k++) {
+          const at = (q: number, r: number) =>
+            put(Math.sin((q / 12) * 6.2832) * r, Math.cos((q / 12) * 6.2832) * r, -0.0053);
+          tar.tri(at(0, 0), at(k, DIRT), at(k + 1, DIRT), WHITE);
+          this.earth(tar, 3, (a, b) => 0.55 + (Math.hypot(a - x, b - z) / DIRT) * 0.45);
+        }
+        return;
+      }
       // Turning circle.
       for (const [m, h, r, c] of [
         [base, -0.012, paved[i] && own < 3 ? WALK : HALF[own] + 0.06, paved[i] && own < 3 ? PAVE[own - 1] : VERGE],
@@ -436,16 +606,19 @@ export class Ways {
     }
     const arm = (dx: number, dz: number) => {
         const m = l.find((q) => cx(q % CELLS) === cx(i) + dx && cy(q % CELLS) === cy(i) + dz);
-        return m === undefined ? 0 : Math.min(HALF[m >= CELLS ? 3 : S.road[m]], HALF[own]);
+        return m === undefined ? 0 : Math.min(wide(m), mid);
       },
-      wide = (dx: number, dz: number) => !up && inMap(cx(i) + dx, cy(i) + dz) && S.road[i + dz * MAP + dx] > 0;
+      street = (dx: number, dz: number) => S.road[i + dz * MAP + dx] > 0 && !motor(i + dz * MAP + dx),
+      open = (dx: number, dz: number) =>
+        !up && inMap(cx(i) + dx, cy(i) + dz) && street(dx, dz) && street(dx, 0) && street(0, dz) && !motor(n);
+    if (rough(n)) return;
     let square = false;
     for (const sx of [-1, 1])
       for (const sz of [-1, 1]) {
         const h = arm(sx, 0),
           v = arm(0, sz);
         if (!h || !v) continue;
-        if (wide(sx, sz)) {
+        if (open(sx, sz)) {
           // Four cells of street in a square make a plaza of tarmac, not four crossroads.
           square = true;
           const q = [
@@ -476,11 +649,36 @@ export class Ways {
     if (ring) this.island(put, i, base, tar, paint, solid);
     if (up || square || !paved[i] || own === 3) return;
     const from = ring ? RING.out + 0.012 : reach(n) + 0.035;
+    for (let way = 0; way < 4; way++) {
+      // On the right half of the street, seen by whoever arrives: a full line for a stop, a broken one to give way.
+      const rule = ruleOf(i, way),
+        [dx, dz] = [
+          [-1, 0],
+          [1, 0],
+          [0, -1],
+          [0, 1],
+        ][way],
+        q = l.find((k) => k < CELLS && cx(k) === cx(i) + dx && cy(k) === cy(i) + dz);
+      if (q === undefined || rough(q) || ring || rule === 'free' || rule === 'right') continue;
+      const w = Math.min(wide(q), mid),
+        c = (d: number, s: number) => put(dx * d + dz * s, dz * d - dx * s, 0.0012),
+        far = from + 0.108,
+        thick = rule === 'yield' ? 0.016 : 0.024,
+        step = rule === 'yield' ? 0.045 : w - 0.03;
+      for (let s = 0.015; s < w - 0.02; s += step)
+        paint.quad(
+          c(far, s),
+          c(far + thick, s),
+          c(far + thick, Math.min(w - 0.015, s + (rule === 'yield' ? 0.028 : step))),
+          c(far, Math.min(w - 0.015, s + (rule === 'yield' ? 0.028 : step))),
+          WHITE,
+        );
+    }
     for (const q of l) {
-      if (q >= CELLS || S.road[q] === 3) continue;
+      if (q >= CELLS || S.road[q] === 3 || rough(q)) continue;
       const dx = cx(q) - cx(i),
         dz = cy(q) - cy(i),
-        w = Math.min(HALF[S.road[q]], HALF[own]);
+        w = Math.min(wide(q), mid);
       for (let o = -w + 0.05; o < w - 0.02; o += 0.09) {
         const c = (d: number, s: number) => put(dx * d - dz * s, dz * d + dx * s, 0.001);
         paint.quad(
@@ -638,12 +836,12 @@ export class Ways {
             piece(p, k - 1, k + 1);
           }
       } else if (l.length === 1 && !rim(n)) {
-        // The end of the line: a buffer stop.
+        // The end of the line: a buffer stop, bolted on the last sleepers.
         const a = Math.atan2(cx(n) - cx(l[0]), cy(n) - cy(l[0])),
           c = [cx(n) + 0.5, cy(n) + 0.5];
         for (const o of S.rail[n] > 1 ? [-TRACK, TRACK] : [0]) {
-          const x = c[0] + Math.cos(a) * o + Math.sin(a) * 0.12,
-            z = c[1] - Math.sin(a) * o + Math.cos(a) * 0.12;
+          const x = c[0] + Math.cos(a) * o - Math.sin(a) * 0.05,
+            z = c[1] - Math.sin(a) * o - Math.cos(a) * 0.05;
           for (const s of [-1, 1])
             solid.box(x + Math.cos(a) * s * 0.05, this.y(x, z), z - Math.sin(a) * s * 0.05, 0.016, 0.075, 0.1, a, RUST);
           solid.box(
@@ -721,9 +919,12 @@ const clampCell = (v: number) => Math.max(0, Math.min(MAP - 1, Math.floor(v)));
 const rim = (i: number) => cx(i) === 0 || cy(i) === 0 || cx(i) === MAP - 1 || cy(i) === MAP - 1;
 /** A way that leaves the region runs on until the haze swallows it. */
 const AFAR = 46.5;
+/** Depth from which a tunnel is roofed over. */
+const PORTAL = -0.55;
+/** Width of the concrete that runs along the top of a trench. */
+const COPING = 0.05;
 /** Half-width of the box of a junction. */
-const reach = (n: number) =>
-  Math.max(...ways(n).map((q) => Math.min(HALF[q >= CELLS ? 3 : S.road[q]], HALF[n >= CELLS ? 3 : S.road[n]])));
+const reach = (n: number) => Math.max(...ways(n).map((q) => Math.min(wide(q), wide(n))));
 /** The next cells of a track away from a junction, as far as there is no doubt. */
 function on(a: number, from: number): number[] {
   const l = [a];

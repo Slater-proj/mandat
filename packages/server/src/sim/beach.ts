@@ -2,7 +2,7 @@
  * Going to the beach. A town has one when a street comes close to free sand along open water; people only stay when it
  * is clean, quiet and warm. Nothing is saved: it is read from the map every morning.
  */
-import { CELLS, cx, cy, idx, inMap, MAP, WATER } from '@mandat/shared';
+import { CELLS, cx, cy, idx, inMap, MAP, taken, WATER } from '@mandat/shared';
 import { clamp } from './rng.ts';
 import type { City, World } from './world.ts';
 
@@ -17,7 +17,8 @@ export interface Beach {
 /** Below this, nobody puts a towel down. */
 export const BATHING = 40;
 const REACH = 5,
-  SEA = 90;
+  // The sea, or a lake worth the trip.
+  SEA = 45;
 const kept = new WeakMap<World, { day: number; list: (Beach | null)[] }>();
 
 /** Cells of water that belong to a large body: ponds and streams have no beach. */
@@ -57,7 +58,7 @@ function find(w: World, c: City, sea: Uint8Array): Beach | null {
   const sand = new Uint8Array(CELLS);
   for (let i = 0; i < CELLS; i++) {
     if (w.owner[i] !== c.id + 1 || w.height[i] < WATER || w.height[i] > WATER + 1.2) continue;
-    if (w.at[i] || w.road[i] || w.rail[i] || w.wall[i] || w.span[i]) continue;
+    if (w.at[i] || w.road[i] || w.rail[i] || w.wall[i] || taken(w.span[i])) continue;
     const x = cx(i),
       y = cy(i);
     if (
@@ -122,4 +123,24 @@ export function swimWeather(w: World, c: City): number {
   if (!b || b.q < BATHING || w.weather.temp < 19 || c.alert > w.tick) return 0;
   if (k !== 'clear' && k !== 'cloudy' && k !== 'heatwave') return 0;
   return (w.weather.temp - 14) * 1.5 + (b.q - 60) * 0.25;
+}
+/** People from the other towns on this beach right now: a few by car, many more where there is a hotel to sleep in. */
+export function bathers(w: World, c: City): number {
+  const pull = c.linked ? swimWeather(w, c) : 0;
+  if (!pull) return 0;
+  const far = w.cities.reduce((s, o) => s + (o.id === c.id || !o.founded ? 0 : o.pop), 0),
+    hotel = w.of(c.id, 'riviera').filter((b) => b.on).length;
+  return Math.round(Math.min(90, far * (0.012 + 0.03 * Math.min(2, hotel)) * (pull / 20)));
+}
+/** What a seaside resort earns in a day: nothing without a beach, little out of season, a fortune when it is hot. */
+export function shoreDay(w: World, c: City, staff: number, k: number): { income: number; out: string } {
+  const b = beachOf(w, c);
+  if (!b) return { income: 0, out: 'Pas de plage accessible : il faut du sable libre près d’une rue' };
+  if (b.q < BATHING) return { income: 0, out: `Baignade interdite : ${b.why || 'trop de nuisances'}` };
+  const T = w.weather.temp,
+    season = clamp((T - 8) / 18, 0.12, 1.4),
+    sky = { clear: 1, cloudy: 0.8, heatwave: 1.25 }[w.weather.kind as string] ?? 0.4,
+    far = c.linked ? w.cities.reduce((s, o) => s + (o.id === c.id ? 0 : o.pop), 0) * 0.3 : 0,
+    seen = Math.round((c.pop * 0.35 + far) * 0.16 * season * sky * (b.q / 85) * k * Math.min(1, staff / 7));
+  return { income: seen * 4.4, out: `${seen} estivants, plage notée ${b.q} sur 100` };
 }

@@ -78,5 +78,7 @@ export const BICO: Record<string, Ico> = {
   sports: I.Volleyball,
   zoo: I.Rabbit,
   fair: I.RollerCoaster,
+  ski: I.CableCar,
+  riviera: I.Umbrella,
   cemetery: I.Church,
 };

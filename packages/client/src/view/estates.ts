@@ -3,10 +3,12 @@
  * One cell is about twenty metres. Every plot is laid out by hand, then a seed moves, swaps and recolours its parts, so
  * that two farms of the same region never look like twins. The street is always towards +z.
  */
+
 import * as T from 'three';
-import { coach, PAINT, type Still, still, stillOf } from './fleet.ts';
+import { PAINT, type Still, still, stillOf } from './fleet.ts';
 import { LEISURE } from './leisure.ts';
-import { type Kit, plot } from './models.ts';
+import { BUS_BAYS } from './lots.ts';
+import { driveway, type Kit, plot } from './models.ts';
 import { ball, smooth } from './sculpt.ts';
 
 const ASPH = '#5c6268',
@@ -24,6 +26,8 @@ type P2 = readonly [number, number];
 export class Plot {
   /** Half the side. */
   L: number;
+  /** Only for those who come on foot. */
+  foot = false;
   constructor(
     public k: Kit,
     public n: number,
@@ -99,9 +103,30 @@ export class Plot {
         const X = x - w / 2 + (i * w) / m,
           Z = z - d / 2 + (j + 0.5) * (d / rows);
         this.k.box(X, 0.0275, Z, 0.008, 0.002, 0.19, '#f3f4f2');
-        if (i < m && this.k.rnd() < full) this.car(X + w / m / 2, Z, this.k.rnd() < 0.5 ? Math.PI : 0);
+        // Left empty: the cars are those of people who really drove here.
+        if (i < m) this.k.yard.bays.push([X + w / m / 2, Z, this.k.rnd() < 0.5 ? Math.PI : 0]);
       }
+    void full;
     return this;
+  }
+  /**
+   * Way in from the street: the tarmac runs through the gate, down the dropped kerb and across the pavement, with a
+   * line where one gives way to those who walk and drive there. `to`: how far it goes into the plot.
+   */
+  mouth(x: number, w = 0.34, to = this.L - 0.12) {
+    driveway(this.k, this.L, x, w, to);
+    return this;
+  }
+  /** Whoever marked bays without saying how one gets there has a lane drawn to them. Nobody parks in the way. */
+  open() {
+    const { yard } = this.k;
+    if (!yard.mouth && yard.bays.length) {
+      const near = Math.max(...yard.bays.map((b) => b[1])),
+        row = yard.bays.filter((b) => b[1] > near - 0.1).map((b) => b[0]);
+      this.mouth(this.v % 2 ? Math.max(...row) : Math.min(...row), 0.28, near - 0.2);
+    }
+    const m = yard.mouth;
+    if (m) yard.bays = yard.bays.filter(([x, z]) => z < m[2] - 0.1 || Math.abs(x - m[0]) > m[1] / 2 + 0.05);
   }
   /** Fence or wall around the plot, with a gate on the street. */
   fence(h = 0.12, c = '#8b979d', gate: P2 = [0, 0.5], solid = false, e = 0.08) {
@@ -120,6 +145,7 @@ export class Plot {
       r = a - gate[0] - gate[1] / 2;
     if (l > 0.05) run(-a + l / 2, a, l, 0);
     if (r > 0.05) run(a - r / 2, a, r, 0);
+    if (gate[1] >= 0.36 && !solid && !this.foot) this.mouth(gate[0], gate[1] - 0.06);
     return this;
   }
   /** Building with rows of windows, a parapet and something on the roof. */
@@ -358,6 +384,35 @@ export class Plot {
   }
 }
 
+/** Glazed vault along x: ribs of white steel over panes that glow at night. */
+export function vault(p: Plot, x: number, y: number, z: number, w: number, d: number) {
+  const sides = 6;
+  for (let i = 0; i < sides; i++) {
+    const [a, b] = [i, i + 1].map((q) => (q / sides) * Math.PI),
+      [z0, y0, z1, y1] = [
+        (-Math.cos(a) * d) / 2,
+        Math.sin(a) * d * 0.42,
+        (-Math.cos(b) * d) / 2,
+        Math.sin(b) * d * 0.42,
+      ],
+      g = new T.BoxGeometry(w, 0.01, Math.hypot(z1 - z0, y1 - y0));
+    g.rotateX(-Math.atan2(y1 - y0, z1 - z0));
+    g.translate(x, y + (y0 + y1) / 2, z + (z0 + z1) / 2);
+    p.k.add(g, '#9fd0e0', 0.35);
+  }
+  for (let i = 0; i <= Math.round(w / 0.3); i++)
+    for (let s = 0; s < sides; s++) {
+      const [a, b] = [s, s + 1].map((q) => (q / sides) * Math.PI),
+        X = x - w / 2 + (i * w) / Math.round(w / 0.3);
+      p.beam(
+        [X, y + Math.sin(a) * d * 0.43, z - (Math.cos(a) * d) / 2],
+        [X, y + Math.sin(b) * d * 0.43, z - (Math.cos(b) * d) / 2],
+        0.014,
+        0.014,
+        '#ffffff',
+      );
+    }
+}
 /** Fields of a farm: centre, size, and what grows there (5: a pasture). The cattle and the tractor go by it. */
 export function paddocks(v: number, n: number): [number, number, number, number, number][] {
   const L = n / 2,
@@ -748,9 +803,30 @@ const PLANS: Record<string, (p: Plot) => void> = {
         .add(d, '#6fa79a')
         .cyl(0, 1.4, -0.95, 0.03, 0.01, 0.16, '#c9a24c', 8);
     } else {
-      const g = new T.CylinderGeometry(0.42, 0.3, 1.1, 7);
-      g.translate(0, 0.57, -0.75);
-      k.add(g, GLASS, 0.35).cyl(0, 1.12, -0.75, 0.44, 0.44, 0.03, '#ffffff', 7);
+      // Library in a round glass tower: four reading floors between white slabs, slim uprights, a lantern on the roof.
+      const R = 0.36,
+        z = -0.72,
+        floor = 0.27;
+      for (let i = 0; i < 4; i++)
+        k.cyl(0, 0.03 + i * floor, z, R, R, floor - 0.03, GLASS, 24, 0.35).cyl(
+          0,
+          (i + 1) * floor,
+          z,
+          R + 0.035,
+          R + 0.035,
+          0.03,
+          '#ffffff',
+          24,
+        );
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        k.box(Math.sin(a) * R, 0.02, z + Math.cos(a) * R, 0.012, floor * 4, 0.012, '#dfe6e8');
+      }
+      k.cyl(0, 0.03 + floor * 4, z, R - 0.03, R - 0.03, 0.012, '#7fb060', 24)
+        .cyl(0, 0.04 + floor * 4, z, 0.15, 0.15, 0.1, GLASS, 16, 0.5)
+        .cyl(0, 0.14 + floor * 4, z, 0.17, 0.17, 0.02, '#ffffff', 16)
+        .box(0, 0.02, z + R + 0.03, 0.2, 0.17, 0.1, '#ffffff')
+        .box(0, 0.02, z + R + 0.082, 0.12, 0.13, 0.004, '#2b3a45');
     }
     // Library, amphitheatre, fountain, sports ground at the back of the lawn.
     k.cyl(0, 0.02, 0.35, 0.17, 0.17, 0.05, '#e4ddcc', 16).cyl(0, 0.05, 0.35, 0.14, 0.14, 0.025, '#5cb7d6', 16, 0.1);
@@ -1686,12 +1762,8 @@ const PLANS: Record<string, (p: Plot) => void> = {
       k.box(0, 0.37, z, 1.72, 0.02, 0.34, '#bfe0df').box(0, 0.39, z, 1.72, 0.02, 0.03, c);
       for (const x of [-0.45, 0.05, 0.5]) k.bench(x, z);
     }
-    for (const [x, z] of [
-      [-0.45, 0.02],
-      [0.35, 0.02],
-      [-0.2, 0.62],
-    ])
-      if (p.r() < 0.85) p.put(x, z, Math.PI / 2, () => coach(k, c), 0.95, 0.024);
+    // The buses themselves come and go (see traffic.ts): here, only their bays.
+    for (const [x, z] of BUS_BAYS) for (const s of [-1, 1]) k.box(x, 0.024, z + s * 0.1, 0.5, 0.002, 0.008, '#ffffff');
     p.block(0, -0.75, 1.7, 0.34, 2, WHITE, c);
     k.box(0.85, 0.02, 0.86, 0.04, 0.5, 0.04, '#59636a').box(0.85, 0.46, 0.86, 0.18, 0.14, 0.05, c, 0.7);
   },
@@ -1700,10 +1772,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
     p.ground('#9aa67c');
     p.block(-0.45, 0.35, 0.75, 0.55, 2, '#c9c4b6', '#5f6a4c');
     k.box(0.4, 0.02, -0.35, 0.36, 0.5, 0.36, '#b8b48f').cyl(0.4, 0.52, -0.35, 0.12, 0.1, 0.1, '#59636a', 10);
-    const d = new T.SphereGeometry(0.5, 18, 6, 0, 6.2832, 0, 0.95);
-    d.rotateX(-1.9);
-    d.translate(0.4, 0.88, 0.1);
-    k.add(d, WHITE);
+    k.dish(0.4, 0.88, 0.1, 0.5, 0.95, -1.9, WHITE);
     for (const q of [-0.16, 0.16]) p.beam([0.4 + q, 0.72, -0.3], [0.4, 0.98, 0.12], 0.014, 0.014, '#59636a');
     k.box(0.4, 0.95, 0.12, 0.06, 0.06, 0.06, '#39424a');
     for (const [x, z, h] of [
@@ -1739,7 +1808,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
   },
   spaceport(p) {
     const { k, L } = p;
-    p.ground('#a8b98a').flat(0, 0, 2.7, 2.5, '#b7b9b6').flat(-0.9, 1.82, 2.8, 1, ASPH);
+    p.ground('#a8b98a').flat(0, 0, 2.7, 2.5, '#c9cbc4').flat(-0.9, 1.82, 2.8, 1, ASPH);
     // The launch table stands in the very middle, on six legs over a steel plate; rocket and arms: see starship.ts.
     k.cyl(0, 0.02, 0, 0.8, 0.74, 0.06, '#8d938f', 28).box(1.1, 0.02, 0, 1, 0.05, 0.5, '#5a5f60');
     for (let i = 0; i < 6; i++)
@@ -1765,8 +1834,17 @@ const PLANS: Record<string, (p: Plot) => void> = {
     // Assembly hall: tall, blind, with a door for giants.
     k.box(-1.5, 0.02, -1.6, 1.6, 2.1, 1.5, '#eef0ee')
       .box(-1.5, 2.12, -1.6, 1.66, 0.06, 1.56, '#9aa3a5')
+      .box(-1.5, 0.02, -1.6, 1.63, 0.14, 1.53, '#8d938f')
       .box(-1.5, 0.02, -0.84, 0.8, 1.8, 0.02, '#2c3f5c')
       .box(-2.1, 0.9, -0.845, 0.24, 0.8, 0.02, '#e2543a');
+    // Its steel frame shows on every side, under a band of glass that lets the day in.
+    for (let i = 0; i <= 6; i++) {
+      const u = i / 6 - 0.5;
+      for (const s of [-1, 1]) k.box(-1.5 + s * 0.805, 0.02, -1.6 + u * 1.44, 0.03, 2.1, 0.035, '#c6ccce');
+      k.box(-1.5 + u * 1.56, 0.02, -2.355, 0.035, 2.1, 0.03, '#c6ccce');
+      if (Math.abs(u) > 0.3) k.box(-1.5 + u * 1.56, 0.02, -0.845, 0.035, 2.1, 0.03, '#c6ccce');
+    }
+    k.box(-1.5, 1.86, -1.6, 1.62, 0.13, 1.52, '#6fa7bd', 0.35).box(-1.5, 1.2, -1.6, 1.615, 0.1, 1.515, '#2453a6');
     // Mission control, fuel spheres, dish.
     p.block(-1.5, 1.72, 1.2, 0.6, 2, WHITE, '#2c5f8a');
     for (const [x, z] of [
@@ -1774,15 +1852,14 @@ const PLANS: Record<string, (p: Plot) => void> = {
       [2, 1.6],
       [1.35, 1.75],
     ]) {
-      const g = new T.SphereGeometry(0.27, 16, 12);
+      const g = new T.SphereGeometry(0.27, 26, 18);
       g.translate(x, 0.42, z);
       k.add(g, WHITE);
       for (const s of [-0.16, 0.16]) k.box(x + s, 0.02, z, 0.03, 0.3, 0.03, STEEL);
     }
-    const d = new T.SphereGeometry(0.42, 18, 6, 0, 6.2832, 0, 0.95);
-    d.rotateX(-1.9);
-    d.translate(-0.2, 0.75, 1.95);
-    k.add(d, WHITE).cyl(-0.2, 0.02, 1.8, 0.1, 0.06, 0.5, STEEL, 8);
+    k.dish(-0.2, 0.75, 1.95, 0.42, 0.95, -1.9, WHITE).cyl(-0.2, 0.02, 1.53, 0.1, 0.06, 0.6, STEEL, 8);
+    p.beam([-0.2, 0.63, 1.56], [-0.2, 0.75, 1.93], 0.014, 0.014, '#59636a');
+    k.box(-0.2, 0.73, 1.93, 0.05, 0.05, 0.05, '#39424a');
     for (let i = 0; i < 5; i++) p.car(-L + 0.5 + i * 0.3, 2.2, 0, p.pick(['#c94f3d', '#3e6ea5', '#e8e6df', '#4a5257']));
     p.fence(0.14, '#8b979d', [-1, 0.6]);
   },
@@ -1858,7 +1935,10 @@ const PLANS: Record<string, (p: Plot) => void> = {
 export function estate(k: Kit, type: string, n: number, v: number): boolean {
   const draw = PLANS[type] ?? LEISURE[type];
   if (!draw) return false;
-  draw(new Plot(k, n, v));
+  const p = new Plot(k, n, v);
+  p.foot = type in LEISURE;
+  draw(p);
+  p.open();
   return true;
 }
 export const hasPlan = (type: string) => type in PLANS || type in LEISURE;

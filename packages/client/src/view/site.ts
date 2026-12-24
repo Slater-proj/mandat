@@ -100,6 +100,17 @@ const smooth = (g: T.BufferGeometry) => {
   }
   return g;
 };
+/** Colour of loose earth by the layer it came from, see `Soil.tone`: humus, loam, clay, gravel. */
+const LAYER = ['#2e2015', '#4a3322', '#7a4d25', '#6f665a'].map((c) => new T.Color(c)),
+  shade = new T.Color();
+export function hue(tone: number): T.Color {
+  const u = Math.min(
+      2.999,
+      Math.max(0, tone < 0.15 ? tone / 0.15 : tone < 0.5 ? 1 + (tone - 0.15) / 0.35 : 2 + (tone - 0.5) * 2),
+    ),
+    k = Math.floor(u);
+  return shade.copy(LAYER[k]).lerp(LAYER[k + 1], u - k);
+}
 const mobile = matchMedia('(pointer: coarse)').matches;
 const field = (n: number) => {
   const t = new T.DataTexture(new Float32Array(n * n * 4), n, n, T.RGBAFormat, T.FloatType);
@@ -180,7 +191,10 @@ function soilMat(map: T.Texture, f: T.Texture, marks: T.Texture, x0: number, z0:
       )
       .replace(
         '#include <normal_fragment_maps>',
-        `${EARTH}
+        `// Kind of earth lying loose here, and how much of it, smoothed between samples.
+        vec2 kind; { vec2 q = (vW - uOrg) * ${FINE}.0, t = fract(q); ivec2 o = ivec2(q);
+          kind = mix(mix(texelFetch(uMarks, o, 0).ba, texelFetch(uMarks, o + ivec2(1, 0), 0).ba, t.x), mix(texelFetch(uMarks, o + ivec2(0, 1), 0).ba, texelFetch(uMarks, o + ivec2(1, 1), 0).ba, t.x), t.y); }
+        ${EARTH}
         #include <normal_fragment_maps>
         { // Marks of tracks and tyres: bars pressed in the earth, across the way the machine went.
           vec4 k = texture2D(uMarks, ((vW - uOrg) * ${FINE}.0 + 0.5) / ${NODES}.0);
@@ -290,7 +304,7 @@ export class Site {
     this.pool.renderOrder = 1;
     const mat = boulder();
     this.stones = new T.InstancedMesh(crag(level > 1 ? 4 : 2), mat, 220);
-    const dirt = new T.MeshLambertMaterial({ color: '#4a3322', flatShading: true });
+    const dirt = new T.MeshLambertMaterial({ flatShading: true });
     this.bits = new T.InstancedMesh(lump(3), dirt, CLODS);
     this.lumps = new T.InstancedMesh(lump(8), dirt, LUMPS + ROLLS);
     this.lumps.count = 0;
@@ -377,6 +391,8 @@ export class Site {
             d[k + 3] = o.fixed[i] && o.paved[i] ? 1 : Math.min(0, o.h[i] - o.was[i]);
             k4[k] = o.print[i];
             k4[k + 1] = o.way[i];
+            k4[k + 2] = o.tone[i] * 255;
+            k4[k + 3] = Math.min(1, o.loose[i] / 0.05) * 255;
           }
           const s = (z * NODES + x0) * 4,
             n = (x1 - x0 + 1) * 4;
@@ -416,6 +432,7 @@ export class Site {
           r = (0.0028 + ((h * 31.7) % 1) ** 5 * 0.013) * Math.min(1, edge * 5) * (1 - o.wet[i] * 0.35);
         this.q.setFromAxisAngle(this.ax.set((h * 3) % 1, (h * 5) % 1, 0.4).normalize(), h * 40);
         this.m4.compose(this.p.set(this.x0 + x, o.y(x, z) + r * 0.25, this.z0 + z), this.q, this.s.set(r, r * 0.75, r));
+        this.lumps.setColorAt(k, hue(o.tone[i]));
         this.lumps.setMatrixAt(k++, this.m4);
       }
     this.still = k;
@@ -447,9 +464,11 @@ export class Site {
         this.s.setScalar(r),
       );
       this.lumps.setMatrixAt(this.still + i, this.m4);
+      this.lumps.setColorAt(this.still + i, hue(o.tone[Math.round(q.z * FINE) * NODES + Math.round(q.x * FINE)]));
     });
     this.lumps.count = this.still + this.rolls.length;
     this.lumps.instanceMatrix.needsUpdate = true;
+    if (this.lumps.instanceColor) this.lumps.instanceColor.needsUpdate = true;
   }
   /** `eye`: the camera; `at`: where the work goes on. A tree that would hide the machine steps out of the picture. */
   update(dt: number, eye: T.Vector3, at: { x: number; z: number }) {
@@ -507,9 +526,11 @@ export class Site {
         this.s.set(r, r * (0.7 + (i % 5) * 0.1), r),
       );
       this.bits.setMatrixAt(i, this.m4);
+      this.bits.setColorAt(i, hue(c.tone));
     }
     this.bits.count = n;
     this.bits.instanceMatrix.needsUpdate = true;
+    if (this.bits.instanceColor) this.bits.instanceColor.needsUpdate = true;
     for (const t of this.stems) {
       const p = t.p,
         near = t.cell >= 0 && p.rooted && (this.x0 + p.x - eye.x) ** 2 + (this.z0 + p.z - eye.z) ** 2 < 0.4,

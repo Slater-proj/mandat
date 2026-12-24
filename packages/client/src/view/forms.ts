@@ -2,6 +2,7 @@
  * Other shapes for homes, shops, towers and workshops. The generator of build.ts draws the usual ones; these give each
  * street a few buildings that do not follow the pattern. Same conventions: one cell, front towards +z, ground at 0.02.
  */
+
 import { type BuildingDTO, LOFT } from '@mandat/shared';
 import type { Around, Look, Raw } from './build.ts';
 
@@ -130,6 +131,8 @@ function loft(k: Raw, a: Around) {
   garden(k, 1, a.green);
   return true;
 }
+/** Roofs of the mountains: slate, stone slabs, larch shingles gone grey. */
+const SLATES = ['#5d6670', '#6f7274', '#7d7468', '#565d5a'];
 /** Detached homes of another shape. Returns false when the usual house should be drawn. */
 export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
   if (b.look === LOFT) return loft(k, a);
@@ -140,9 +143,13 @@ export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
     kind = L.win === 2 ? 1 : L.win,
     s = k.has(0.5) ? 1 : -1,
     modern = L.win === 2,
-    form = modern
-      ? k.pick(['cubes', 'cubes', 'barn', 'dome', 'twins', 'patio', 'stilts', 'wedge'])
-      : k.pick(['chalet', 'twins', 'ell', 'manor', 'long', 'barn', 'veranda', 'thatch', 'gambrel', 'patio']);
+    // Snow slides off a steep roof: up there a house is a chalet, or it does not last.
+    high = !!a.high && k.has(0.8),
+    form = high
+      ? 'chalet'
+      : modern
+        ? k.pick(['cubes', 'cubes', 'barn', 'dome', 'twins', 'patio', 'stilts', 'wedge'])
+        : k.pick(['chalet', 'twins', 'ell', 'manor', 'long', 'barn', 'veranda', 'thatch', 'gambrel', 'patio']);
   k.plot(k.pick(LAWN));
   let dx = 0;
   if (form === 'chalet') {
@@ -151,7 +158,7 @@ export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
       d = k.rng(0.4, 0.5),
       h = 0.36 + b.f * 0.07;
     k.box(0, 0.02, -0.08, w * 0.94, 0.05, d, '#a9a294');
-    k.gable(0, 0.05, -0.08, w, h, d, col, k.pick(['#c89b68', '#b5875a', '#a97c55']), true);
+    k.gable(0, 0.05, -0.08, w, h, d, high ? k.pick(SLATES) : col, k.pick(['#c89b68', '#b5875a', '#a97c55']), true);
     k.box(0, 0.06, -0.08 + d / 2 + 0.004, w * 0.36, h * 0.5, 0.01, '#cfe3ea', { win: { k: 1, u: 2, v: 2 } });
     k.box(0, 0.05 + h * 0.46, -0.08 + d / 2 + 0.05, w * 0.5, 0.014, 0.1, '#8a6a48');
     k.box(0, 0.06 + h * 0.46, -0.08 + d / 2 + 0.096, w * 0.5, 0.045, 0.008, '#a97c55');
@@ -540,20 +547,28 @@ export function oddTower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boo
     }
     k.cyl(0, y, 0, 0.05, 0.004, 0.6, '#dfe5e8', 6, { glow: 0.4 });
   } else if (form === 'stack') {
-    // Blocks piled up like crates, gardens on the ledges.
+    // Blocks of the same width kept apart by a recessed glazed floor, gardens on the ledges.
+    const other = k.pick(L.wall);
     let y = y0,
       left = n;
     for (let i = 0; left > 0; i++) {
-      const v = Math.min(left, 2 + (i % 2)),
-        ox = k.rng(-0.1, 0.1),
-        oz = k.rng(-0.08, 0.08);
-      k.box(ox, y, oz, 0.6, v * fh, 0.54, i % 2 ? k.pick(L.wall) : skin, {
+      // Never a last block of a single floor.
+      const v = left < 6 ? left : 4;
+      k.box(0, y, 0, 0.62, v * fh, 0.56, i % 2 ? other : skin, {
         win: { k: i % 2 ? kind : 2, u: 4, v },
-        top: '#7fb060',
+        top: '#d6d1c4',
       });
       y += v * fh;
       left -= v;
-      if (left > 0 && k.has(0.7)) k.tree(ox + (ox > 0 ? -0.26 : 0.26), oz + 0.2, 0.42, y);
+      k.rim(0, y, 0, 0.63, 0.57, trim, 0.03, 0.018);
+      if (left < 1) break;
+      // The floor between two blocks: columns at the edge, glass behind, a hedge along the ledge.
+      k.box(0, y, 0, 0.48, fh, 0.42, '#55666f', { win: { k: 2, u: 4, v: 1 } });
+      k.box(0, y + 0.002, 0.245, 0.5, 0.04, 0.035, '#5a9150').box(0.275, y + 0.002, 0, 0.035, 0.04, 0.44, '#5a9150');
+      for (const q of [-1, 1]) for (const e of [-1, 1]) k.box(q * 0.285, y, e * 0.255, 0.022, fh, 0.022, trim);
+      y += fh;
+      left--;
+      k.box(0, y - 0.012, 0, 0.64, 0.014, 0.58, trim);
     }
     k.tree(-0.1, 0.05, 0.7, y).tree(0.14, -0.08, 0.6, y);
   } else if (form === 'forest') {

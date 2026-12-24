@@ -3,8 +3,10 @@
  * life on the map: it feeds, looks up, walks to another spot, runs away from people, and never slides or spins. All of
  * it belongs to the ground: moving the camera moves nobody.
  */
+
 import { ANIMALS, type Animal, idx, inMap, MAP, WATER, type WildDTO } from '@mandat/shared';
 import { S } from '../state.ts';
+import { LENGTHS, lifelike } from './beasts.ts';
 import { paddocks } from './estates.ts';
 import { FOLK, furrow, GAIT, stroll, turned } from './gaits.ts';
 import { type Life, SEA } from './life.ts';
@@ -90,6 +92,10 @@ const KEYS = [
   'firefly',
   'salmon',
   'dog',
+  'basset',
+  'cat',
+  'goat',
+  'hen',
   'bird',
   'gull',
   'pigeon',
@@ -98,6 +104,18 @@ const KEYS = [
   'pig',
   'tractor',
 ] as const;
+/** Coats of dogs, cats and hens, as white takes them. */
+const DOGS = [0xc98f5a, 0x3b3430, 0xefe6d8, 0x8a6a4a, 0xb8b2a8, 0x6b4a34, 0xd9b07a],
+  CATS = [0x3a3634, 0xd08a45, 0x8f8a84, 0xf0ebe2, 0x6f5a48],
+  HENS = [0xb5672f, 0xf3efe6, 0x4a3a34, 0xd9a55a],
+  GOATS = [0xf0ebe0, 0x8a6a4c, 0x5a4a40, 0xc9b190];
+/** The dog of somebody: its model, its size and its coat, for life. */
+const breed = (id: number): ['dog' | 'basset', number, number] => [
+  id % 3 === 1 ? 'basset' : 'dog',
+  // From the terrier to the great dane.
+  id % 3 === 1 ? 0.8 + h1(id * 3.3) * 0.35 : 0.72 + h1(id * 3.3) * 0.55,
+  DOGS[Math.floor(h1(id * 7.1) * DOGS.length)] + (id % 7),
+];
 export class Menagerie {
   private pack = new Map<number, Beast>();
   /** People and vehicles animals keep away from: x, z, x, z... */
@@ -195,7 +213,8 @@ export class Menagerie {
     if (Math.abs(h.x - T.x) + Math.abs(h.y - T.z) > Z * 1.9 + 8) return;
     const [walk, run, shy] = PACES[h.k],
       room = 0.7 + Math.sqrt(h.n) * 0.42,
-      big = Math.max(1, Math.min(1.8, Z / 16)),
+      // Their real size up close; from afar they grow, or nobody would ever see a deer.
+      big = lifelike(h.k) * Math.max(1, Math.min(2.4, Z / 9)),
       swims = h.k === 'duck',
       hunted = !ANIMALS[h.k].prey.length,
       old = Math.max(1, h.n - h.c),
@@ -309,7 +328,8 @@ export class Menagerie {
       [b.tx, b.tz, b.mode, b.until] = [mx, mz, 1, t + 2];
       return;
     }
-    const reach = 0.16 * (h.k === 'horse' ? 1.5 : h.k === 'rabbit' || h.k === 'squirrel' || h.k === 'duck' ? 0.5 : 1),
+    // Half a body each, and the width of a hand.
+    const reach = LENGTHS[h.k][1] * 0.045 * Math.max(1, Math.min(2.4, this.v.zoom / 9)),
       axis = h1(h.i + 7) * 6.28 + (FIGHT.has(h.k) ? 0 : u * 0.9) + (first ? 0 : Math.PI),
       charge = FIGHT.has(h.k) ? Math.max(0, Math.sin(u * 1.7)) * 0.34 : 0,
       x = mx + Math.sin(axis) * (reach + charge),
@@ -440,22 +460,42 @@ export class Menagerie {
       L = this.leads;
     for (let i = 0; i < L.length; i += 5) {
       const id = L[i + 3];
+      const [k, size, coat] = breed(id);
       this.draw(
-        'dog',
+        k,
         L[i],
         this.ground(L[i], L[i + 1]) + 0.02,
         L[i + 1],
         L[i + 2],
-        L[i + 4] * 1.25,
+        L[i + 4] * lifelike(k) * size * this.v.larger,
         live ? GAIT.walk : GAIT.stand,
-        [0xc98f5a, 0x3b3430, 0xefe6d8, 0x8a6a4a, 0xb8b2a8][id % 5] + (id % 7),
+        coat,
       );
     }
     for (const b of S.buildings.values()) {
       if (b.st || Math.abs(b.x - T.x) + Math.abs(b.y - T.z) > Z * 1.7 + 5) continue;
       if (b.type === 'park' || b.type === 'hall' || b.type === 'market') this.square(b, t, big, night, live);
-      if (b.type === 'farm' && b.n > 3) this.farm(b, t, night, big, live);
+      if (b.type === 'farm' && b.n > 3) this.farm(b, t, night, live);
+      // One house in five has a cat, out at dawn and at dusk rather than at noon.
+      if (b.type === 'res' && b.lv === 1 && Z < 18 && h1(b.id * 5.3) < 0.2 && night > 0.02 + h1(b.id) * 0.1) {
+        const p = stroll(b.id * 17 + 3, t, 16 + h1(b.id) * 20, b.n * 0.42, 0.05, 0.05);
+        this.draw(
+          'cat',
+          ...this.front(b, p.x, p.z),
+          p.a,
+          lifelike('cat') * this.v.larger,
+          p.on && live ? GAIT.walk : GAIT.stand,
+          CATS[Math.floor(h1(b.id * 9.7) * CATS.length)] + (b.id % 5),
+        );
+      }
     }
+  }
+  /** A place just inside the fence of a plot, on the side of the street. */
+  private front(b: { x: number; y: number; n: number }, x: number, z: number): [number, number, number] {
+    const rot = this.v.facing(b as never),
+      [c, s] = [Math.cos(rot), Math.sin(rot)],
+      w = b.n / 2 - 0.07 + z;
+    return [b.x + b.n / 2 + x * c + w * s, this.v.yBase(b.x, b.y, b.n) + 0.024, b.y + b.n / 2 - x * s + w * c];
   }
   private square(
     b: { id: number; x: number; y: number; n: number; type: string },
@@ -470,15 +510,16 @@ export class Menagerie {
       y = this.v.yBase(b.x, b.y, k) + 0.025;
     if (b.type === 'park' && night < 0.7) {
       const p = stroll(b.id * 11 + 5, t, 3.4 + h1(b.id) * 2, 0.33, 0.33, 0.4);
+      const [k, size, coat] = breed(b.id);
       this.draw(
-        'dog',
+        k,
         X + p.x,
         y,
         Z + p.z,
         p.a,
-        1.25 * big,
+        lifelike(k) * size * this.v.larger,
         p.on && live ? GAIT.run : GAIT.stand,
-        [0xc98f5a, 0x3b3430, 0xefe6d8, 0x8a6a4a][b.id % 4] + (b.id % 9),
+        coat,
       );
     }
     if (night > 0.6) return;
@@ -523,7 +564,6 @@ export class Menagerie {
     b: { id: number; x: number; y: number; n: number; v: number; on: boolean | 0 | 1; type: string },
     t: number,
     night: number,
-    big: number,
     live: boolean,
   ) {
     const rot = this.v.facing(b as never),
@@ -533,11 +573,11 @@ export class Menagerie {
       Z = b.y + b.n / 2,
       y = this.v.yBase(b.x, b.y, b.n) + 0.024,
       plots = paddocks(b.v, b.n),
-      size = Math.min(1.3, big);
+      size = Math.min(1.6, Math.max(1, this.v.zoom / 14));
     let ploughed = false;
     plots.forEach(([u, w, W, D, kind], q) => {
       if (kind === 5 && night < 0.85) {
-        const k = (['cow', 'sheep', 'pig'] as const)[(b.id + q) % 3],
+        const k = (['cow', 'sheep', 'pig', 'goat'] as const)[(b.id + q) % 4],
           m = Math.min(k === 'cow' ? 7 : 11, Math.round(W * D * (k === 'cow' ? 1.5 : 2.4)));
         for (let i = 0; i < m; i++) {
           const id = b.id * 40 + q * 13 + i,
@@ -548,11 +588,28 @@ export class Menagerie {
             y,
             Z - (u + p.x) * s + (w + p.z) * c,
             p.a + rot,
-            (0.9 + h1(id + 1) * 0.2) * size,
+            (0.9 + h1(id + 1) * 0.2) * size * lifelike(k),
             p.on && live ? GAIT.walk : GAIT.stand,
-            k === 'cow' && b.id % 2 ? 0xc98f62 + i * 257 : tint(id, 0.08),
+            k === 'goat' ? GOATS[id % 4] : k === 'cow' && b.id % 2 ? 0xc98f62 + i * 257 : tint(id, 0.08),
           );
         }
+        // Hens scratch about in a corner of the meadow, close to one another.
+        if (night < 0.4 && this.v.zoom < 26)
+          for (let i = 0; i < 7; i++) {
+            const id = b.id * 60 + q * 17 + i,
+              p = stroll(id, t, 4 + h1(id) * 6, 0.3, 0.22, 0.06),
+              [hx, hz] = [u + W / 2 - 0.55 + p.x, w + D / 2 - 0.45 + p.z];
+            this.draw(
+              'hen',
+              X + hx * c + hz * s,
+              y,
+              Z - hx * s + hz * c,
+              p.a + rot,
+              size * lifelike('hen'),
+              p.on && live ? GAIT.walk : GAIT.stand,
+              HENS[id % HENS.length],
+            );
+          }
       }
       // One field at a time, in working hours: up a furrow, a half-turn on the headland, down another.
       if (kind < 4 && !ploughed && b.on && night < 0.55 && !/storm|snow|hail/.test(S.weather.kind)) {

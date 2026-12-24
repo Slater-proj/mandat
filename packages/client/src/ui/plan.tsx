@@ -12,6 +12,7 @@ import {
   MAX_QUARTERS,
   MAX_ROUTES,
   MAX_VEHICLES,
+  METRO_POP,
   type OfferDTO,
   QUARTER_HUES,
   type QuarterDTO,
@@ -291,6 +292,15 @@ export function Lines({ c, view }: { c: CityDTO; view: View }) {
           <button type="button" class="btn ghost" onClick={() => startRoute('tram')}>
             <I.TramFront size={17} /> Tracer un tramway
           </button>
+          <button
+            type="button"
+            class="btn ghost"
+            disabled={!isGod() && c.pop < METRO_POP}
+            title={c.pop < METRO_POP ? `À partir de ${METRO_POP} habitants` : undefined}
+            onClick={() => startRoute('metro')}
+          >
+            <I.TrainFrontTunnel size={17} /> Creuser un métro
+          </button>
         </div>
       )}
       {!c.routes.length && (
@@ -309,7 +319,13 @@ function Line({ r, own, view }: { r: RouteDTO; own: boolean; view: View }) {
   return (
     <div class="route" style={{ '--hue': ROUTE_HUES[r.hue] }}>
       <h4>
-        {r.k === 'tram' ? <I.TramFront size={18} /> : <I.Bus size={18} />}
+        {r.k === 'metro' ? (
+          <I.TrainFrontTunnel size={18} />
+        ) : r.k === 'tram' ? (
+          <I.TramFront size={18} />
+        ) : (
+          <I.Bus size={18} />
+        )}
         {r.name}
         <small class={l && !l.on ? 'bad' : ''}>
           {l && !l.on ? l.why : `${plural(n, 'voyageur')} hier, ${r.cash >= r.cost ? '+' : ''}${eur(r.cash - r.cost)}`}
@@ -415,7 +431,8 @@ export function Drawing() {
   const R = S.route,
     s = sketch(R.k, R.stops, R.id),
     town = isGod() ? S.viewCity : S.me?.city,
-    depot = [...S.buildings.values()].some((b) => b.type === 'bus' && b.city === town),
+    deep = R.k === 'metro',
+    depot = deep || [...S.buildings.values()].some((b) => b.type === 'bus' && b.city === town),
     lack = isGod() ? 0 : s.cost - (myCity()?.money ?? 0);
   return (
     <div class="drawing">
@@ -424,10 +441,12 @@ export function Drawing() {
         {!depot
           ? 'Il faut d’abord un dépôt de bus (Services).'
           : R.stops.length < 2
-            ? 'Touchez une rue pour poser chaque arrêt, dans l’ordre. Retouchez le dernier pour l’enlever.'
-            : s.why ||
-              (lack > 0 && `Il manque ${eur(lack)} pour ouvrir cette ligne.`) ||
-              `${plural(R.stops.length, 'arrêt')}, ${s.path.length} cases. À deux pas : de quoi loger ${nf(s.homes)} personnes, ${nf(s.jobs)} emplois.`}
+            ? `Touchez une rue pour poser chaque ${deep ? 'station : le tunnel passe tout droit, sous les maisons.' : 'arrêt, dans l’ordre.'} Retouchez le dernier pour l’enlever.`
+            : R.held >= 0
+              ? `${deep ? 'Station' : 'Arrêt'} en main : touchez sa nouvelle place, ou retouchez-${deep ? 'la' : 'le'} pour l’enlever.`
+              : s.why ||
+                (lack > 0 && `Il manque ${eur(lack)} pour ouvrir cette ligne.`) ||
+                `${plural(R.stops.length, deep ? 'station' : 'arrêt')}, ${s.path.length} cases. À deux pas : de quoi loger ${nf(s.homes)} personnes, ${nf(s.jobs)} emplois.`}
       </p>
       <button
         type="button"
@@ -435,6 +454,7 @@ export function Drawing() {
         disabled={!R.stops.length}
         onClick={() => {
           R.stops = R.stops.slice(0, -1);
+          R.held = -1;
           fire('tool');
           notify();
         }}

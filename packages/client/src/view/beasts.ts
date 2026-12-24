@@ -269,6 +269,56 @@ const KINDS: Record<string, Quad> = {
     sock: '#f2efe8',
     nose: '#26211f',
   },
+  // Basset, terrier, dachshund: a long body close to the ground.
+  basset: {
+    long: 0.07,
+    wide: 0.0135,
+    deep: 0.0145,
+    leg: 0.017,
+    back: FLAT,
+    neck: [0.012, 0.016, 0.0098],
+    head: [0.029, 0.0112],
+    ear: [0.017, 0.0068],
+    tail: [0.028, 0.0036, 0.9],
+    shin: 0.0042,
+    coat: '#ffffff',
+    belly: '#f6f2ea',
+    sock: '#f2efe8',
+    nose: '#26211f',
+  },
+  // Supple back, small round head, a long tail held up.
+  cat: {
+    long: 0.052,
+    wide: 0.0088,
+    deep: 0.0098,
+    leg: 0.02,
+    back: HEAVY,
+    neck: [0.008, 0.009, 0.0068],
+    head: [0.0135, 0.0086],
+    ear: [0.0082, 0.0042],
+    tail: [0.044, 0.0032, 1.1],
+    shin: 0.0026,
+    coat: '#ffffff',
+    belly: '#f7f3ec',
+    sock: '#f4f0e8',
+    nose: '#c98b84',
+  },
+  goat: {
+    long: 0.098,
+    wide: 0.02,
+    deep: 0.026,
+    leg: 0.05,
+    back: DEER,
+    neck: [0.02, 0.036, 0.0115],
+    head: [0.036, 0.0108],
+    ear: [0.017, 0.005],
+    tail: [0.014, 0.0045, 0.7],
+    shin: 0.0042,
+    coat: '#ffffff',
+    belly: '#efe9dd',
+    sock: '#4a4038',
+    nose: '#3b342f',
+  },
   cow: {
     long: 0.2,
     wide: 0.041,
@@ -640,12 +690,13 @@ function fowl(k: Kit, kind: string) {
   const up = kind.endsWith('Up') || kind === 'bird' || kind === 'gull',
     tall = kind.startsWith('stork'),
     duck = kind === 'duck',
+    hen = kind === 'hen',
     small = kind === 'bird' || kind === 'gull' || kind === 'pigeon',
-    body = tall ? '#f7f5ef' : small ? '#ffffff' : duck ? '#a89c8b' : '#8d8376',
-    neck = tall ? '#f7f5ef' : small ? '#ffffff' : duck ? '#1f5d46' : '#5a5047',
-    tip = tall ? '#22252a' : small ? '#c9ccd0' : duck ? '#3b3a45' : '#4b443c',
+    body = tall ? '#f7f5ef' : small || hen ? '#ffffff' : duck ? '#a89c8b' : '#8d8376',
+    neck = tall ? '#f7f5ef' : small || hen ? '#ffffff' : duck ? '#1f5d46' : '#5a5047',
+    tip = tall ? '#22252a' : small ? '#c9ccd0' : hen ? '#6d5a4c' : duck ? '#3b3a45' : '#4b443c',
     bill = tall ? '#d5462f' : duck ? '#d9b13c' : '#e0953a',
-    S = small || duck ? 0.72 : tall ? 1.25 : 1,
+    S = small || duck || hen ? 0.72 : tall ? 1.25 : 1,
     H = up ? 0 : tall ? 0.092 : small || duck ? 0.014 : 0.03,
     y = H + 0.02 * S;
   k.tag(SKIN);
@@ -670,7 +721,7 @@ function fowl(k: Kit, kind: string) {
     ],
     tip,
   );
-  const long = small ? 0.012 : duck ? 0.024 : tall ? 0.075 : 0.062,
+  const long = small ? 0.012 : duck || hen ? 0.024 : tall ? 0.075 : 0.062,
     fz = up ? 1 : 0.2,
     fy = up ? 0.12 : 1,
     hz = 0.044 * S + long * fz,
@@ -697,6 +748,11 @@ function fowl(k: Kit, kind: string) {
     bill,
     5,
   );
+  // Comb and wattle.
+  if (hen) {
+    ball(k, 0, hy + 0.011, hz + 0.003, 0.0052, '#c8372f', 0.4, 0.9, 1.3);
+    ball(k, 0, hy - 0.008, hz + r, 0.0032, '#c8372f', 0.6, 1.3, 0.8);
+  }
   for (const s of [-1, 1]) {
     ball(k, s * r * 0.78, hy + 0.0045, hz + 0.008, 0.0016, '#14110f');
     if (up) {
@@ -814,13 +870,42 @@ function butterfly(k: Kit) {
     );
   }
 }
+/** Length of each model from nose to tail, in cells, and of the animal itself, in metres. */
+export const LENGTHS: Record<string, [number, number]> = {
+  deer: [0.229, 1.35],
+  boar: [0.227, 1.5],
+  fox: [0.231, 1.1],
+  wolf: [0.241, 1.65],
+  bear: [0.303, 2.1],
+  rabbit: [0.088, 0.55],
+  horse: [0.349, 2.5],
+  chamois: [0.199, 1.35],
+  lynx: [0.188, 1.15],
+  dog: [0.135, 1],
+  basset: [0.12, 0.75],
+  cat: [0.095, 0.62],
+  goat: [0.14, 1.2],
+  hen: [0.105, 0.48],
+  cow: [0.289, 2.5],
+  sheep: [0.156, 1.35],
+  pig: [0.171, 1.4],
+  duck: [0.127, 0.6],
+  goose: [0.171, 0.9],
+  stork: [0.236, 1.15],
+  squirrel: [0.085, 0.45],
+};
+/** Fourteen metres to a cell, as for people and cars: next to its walker, a dog reaches the knee. */
+export const lifelike = (kind: string) => {
+  const l = LENGTHS[kind];
+  return l ? l[1] / 14 / l[0] : 1;
+};
 /** Draws an animal facing +z. False for anything that is not one. */
 export function beast(k: Kit, kind: string): boolean {
   if (KINDS[kind]) quad(k, kind);
   else if (kind === 'rabbit') rabbit(k);
   else if (kind === 'salmon') salmon(k);
   else if (kind === 'butterfly') butterfly(k);
-  else if (/^(goose|stork)(Up)?$|^bird$|^gull$|^pigeon$|^duck$/.test(kind)) fowl(k, kind);
+  else if (/^(goose|stork)(Up)?$|^bird$|^gull$|^pigeon$|^duck$|^hen$/.test(kind)) fowl(k, kind);
   else return false;
   return true;
 }

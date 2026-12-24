@@ -11,6 +11,7 @@ import {
   MAP,
   ORIGINS,
   RETIRE,
+  taken,
   WATER,
   WAYS,
   type Way,
@@ -257,7 +258,7 @@ function clearing(w: World, c: City): [number, number] | null {
     if (
       w.at[i] ||
       w.rail[i] ||
-      w.span[i] ||
+      taken(w.span[i]) ||
       w.road[i] ||
       w.wall[i] ||
       w.height[i] < WATER + 1 ||

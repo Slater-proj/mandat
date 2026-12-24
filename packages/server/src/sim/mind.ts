@@ -12,12 +12,13 @@ import {
   CHILD,
   cx,
   cy,
-  HIGHWAY,
   HOBBIES,
   HOBBY_BEST,
   HOBBY_PLACE,
   type Load,
+  levelOver,
   OUTINGS,
+  peril,
   ROAD_CAPACITY,
   ROAD_TIME,
   regimeAt,
@@ -29,10 +30,11 @@ import {
 } from '@mandat/shared';
 import { beachOf, swimWeather } from './beach.ts';
 import { actIndex, advice, OUT, perceive, reflect } from './brain.ts';
+import { call } from './calls.ts';
 import { shoot } from './fauna.ts';
 import { cycles, rackNear, rides } from './garage.ts';
-import { crash, crashRisk } from './hazards.ts';
-import { bent, gaitOf, warmth, zeal } from './humours.ts';
+import { crash, crashRisk, streets } from './hazards.ts';
+import { bent, gaitOf, reckless, warmth, zeal } from './humours.ts';
 import { climb, DRIVE, sell } from './lives.ts';
 import { circled, park, unpark } from './parking.ts';
 import { befriend, mark, remember } from './people.ts';
@@ -41,14 +43,19 @@ import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
 import { lineFor } from './routes.ts';
 import { gossip } from './rumours.ts';
+import { onSlopes, slopesCall } from './ski.ts';
 import { fairWeather, outside, roadPace, skyMoment, snowDay } from './sky.ts';
 import { harden, shift } from './views.ts';
 import type { Act, Agent, Building, City, World } from './world.ts';
 
 type Opt = [Act, number, Building | null, number]; // activity, score, place, duration in hours
 const H = TICKS_PER_HOUR;
+/** Most dangerous cell there can be (see `peril`). */
+const WORST = 10;
 /** Free time that does the body good. */
-const HEALTHY = new Set<BType>(['park', 'stadium', 'sports', 'pool']);
+const HEALTHY = new Set<BType>(['park', 'stadium', 'sports', 'pool', 'ski']);
+/** Index of the hikers in HOBBIES. */
+const HIKING = 5;
 const HUNTING = HOBBIES.indexOf('chasse');
 /** Younger than this, nobody goes out alone except to school. */
 const LITTLE = 6;
@@ -167,6 +174,23 @@ export function decide(w: World, a: Agent) {
       const swim = swimWeather(w, c);
       if (swim)
         o.push(['beach', gap(n.fun) * 0.95 + swim + (small ? 12 : 0) + (cal.weekend ? 6 : 0), null, r.range(2, 4)]);
+    }
+    // Up the mountain: on skis while the snow lasts, on foot in summer.
+    if (h >= 8.5 && h < 18) {
+      const lift = nearest(w, a, w.of(a.city, 'ski')),
+        pull = lift && age < 72 ? slopesCall(w, c, lift) : 0;
+      if (pull)
+        o.push([
+          'leisure',
+          gap(n.fun) * 0.95 + pull + (a.hobby === HIKING ? 9 : 0) + (cal.weekend ? 7 : -4),
+          lift,
+          r.range(2, 4.5),
+        ]);
+    }
+    // Too hot to think: the pools fill up.
+    if (w.weather.temp > 26 && h >= 9.5 && h < 21) {
+      const pool = nearest(w, a, w.of(a.city, 'pool'));
+      if (pool) o.push(['leisure', gap(n.fun) * 0.9 + (w.weather.temp - 18) * 1.3, pool, r.range(1.5, 3.5)]);
     }
     if (c.fete && h >= 14) {
       const hall = w.of(a.city, 'hall')[0];
@@ -396,10 +420,12 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         }
       }
       jam = 0;
-      const load = [0, 1, 0.12, 0.03, 0.35][m];
+      // Under the ground nobody is in the way of anybody.
+      const deep = m === 2 && line?.r.k === 'metro',
+        load = deep ? 0 : [0, 1, 0.12, 0.03, 0.35][m];
       for (const i of path) {
         // Up on a viaduct nobody meets the streets below.
-        const kind = i < CELLS ? w.road[i] : HIGHWAY;
+        const kind = i < CELLS ? w.road[i] : levelOver(w.over[i - CELLS]);
         if (i < CELLS) jam += w.traffic[i] / ROAD_CAPACITY[kind];
         time += ROAD_TIME[kind];
         if (load && i < CELLS) w.traffic[i] += load;
@@ -408,11 +434,13 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
       jam = Math.min(1.6, jam / len) * (c.policies.includes('roundabouts') ? 0.85 : 1);
       // Two wheels slip through traffic; only engines enjoy faster roads.
       const slow = roadPace(w),
-        engine = m === 1 || m === 2 || m === 4;
+        engine = !deep && (m === 1 || m === 2 || m === 4);
       travel = Math.max(
         2,
         Math.round(
-          ((engine ? time : len) / [4, 9.4, 6.6, 6.5, 10.5][m]) * (engine ? 1 + jam * (m === 4 ? 0.35 : 1) : 1) * slow,
+          ((engine ? time : len) / (deep ? 12 : [4, 9.4, 6.6, 6.5, 10.5][m])) *
+            (engine ? 1 + jam * (m === 4 ? 0.35 : 1) : 1) *
+            slow,
         ),
       );
       travel += lost;
@@ -420,14 +448,16 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         a.need.fun = clamp(a.need.fun - 6);
         if (w.rng.chance(0.1)) remember(w, a, 'Encore coincé·e dans les bouchons', -8);
       }
-      if (
-        (m === 1 || m === 4) &&
-        fromCell < 0 &&
-        w.rng.chance(
-          crashRisk(w, c) * (m === 4 ? 2.5 : 1) * (local(w, path[path.length >> 1] % CELLS, 'calm') ? 0.4 : 1),
-        )
-      ) {
-        crash(w, a, c, path[path.length >> 1] % CELLS);
+      const rash = (m === 1 || m === 4) && reckless(a),
+        // Where it could go wrong: any cell of the way, junctions without a sign more than others.
+        spot =
+          (m === 1 || m === 4) &&
+          fromCell < 0 &&
+          w.rng.chance(crashRisk(w, c) * WORST * (m === 4 ? 2.5 : 1) * (rash ? 4 : 1))
+            ? w.rng.pick(path)
+            : CELLS;
+      if (spot < CELLS && w.rng.chance((peril(streets(w), spot) / WORST) * (local(w, spot, 'calm') ? 0.4 : 1))) {
+        crash(w, a, c, spot, rash);
         w.rides.delete(a.id);
         unpark(w, a);
         place = null;
@@ -439,6 +469,7 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         ...(age < CHILD && { y: 1 as const }),
         ...(!m && age >= CHILD && gaitOf(a)),
         ...(!m && h && { h }),
+        ...(rash && { b: 1 as const }),
         m,
         p: RoadNet.corners(path),
         s: w.tick,
@@ -538,6 +569,7 @@ export function complete(w: World, a: Agent) {
         n.health = clamp(n.health + (HEALTHY.has(b.type) ? 3 : 0));
         // Reading for pleasure still teaches something.
         if (b.type === 'library') a.tr.con = clamp(a.tr.con + 0.15);
+        else if (b.type === 'ski') onSlopes(w, a, c, b);
         else if (b.type === 'com') {
           const s = Math.min(30, a.money);
           a.money -= s;
@@ -554,6 +586,12 @@ export function complete(w: World, a: Agent) {
         n.health = clamp(n.health - 9);
         remember(w, a, `Une plage gâchée : ${k.why || 'trop de monde'}`, -8);
       } else if (r.chance(0.07)) remember(w, a, 'Une belle journée à la plage', 11);
+      // The sea is not a swimming pool: children, the old, and the days of wind.
+      if (k && r.chance(0.002 + (w.age(a) > 62 || w.age(a) < CHILD ? 0.003 : 0) + w.weather.wind * 0.004))
+        if (call(w, c, 'drown', { i: k.road, who: a })) {
+          n.health = clamp(n.health - 18, 4);
+          remember(w, a, 'Emporté·e par le courant', -16);
+        }
       break;
     }
     case 'worship':
@@ -704,6 +742,7 @@ function heist(w: World, a: Agent, c: City, b?: Building) {
     arrest(w, a, c, 'braquage');
     return;
   }
+  call(w, c, 'heist', { b, by: a });
   const loot = w.rng.int(3000, 9000);
   a.money += loot;
   b.cash -= 900;
@@ -737,6 +776,7 @@ function doCrime(w: World, a: Agent, c: City, b?: Building) {
     }
   }
   if (w.rng.chance(0.06 + cop * 0.0016 + (c.policies.includes('cctv') ? 0.08 : 0))) arrest(w, a, c, 'trafic');
+  else if (b && w.rng.chance(0.12)) call(w, c, 'burglary', { b, by: a });
 }
 export function arrest(w: World, a: Agent, c: City, why: string) {
   a.record++;

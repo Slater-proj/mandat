@@ -1,5 +1,7 @@
 /** Gangs, brawls, mafia, corruption and scandals. */
+
 import { MAP, regimeAt } from '@mandat/shared';
+import { call } from './calls.ts';
 import { die } from './city.ts';
 import { openCrisis } from './crises.ts';
 import { arrest } from './mind.ts';
@@ -131,6 +133,7 @@ export function brawl(w: World, c: City) {
   lose.power = clamp(lose.power - 9);
   w.danger[cell] = 100;
   c.crimes += 3;
+  call(w, c, 'brawl', { i: near(w, c, x, y), who: A[0], by: B[0] });
   c.boost -= dead ? 2 : 0.8;
   w.say(
     c.id,
@@ -138,6 +141,14 @@ export function brawl(w: World, c: City) {
     `Rixe entre ${g.name} et ${h.name} : ${hurt} blessés${dead ? `, ${dead} mort${dead > 1 ? 's' : ''}` : ''}${jail ? `, ${jail} arrestations` : ''}`,
     { x, y, big: dead > 0 },
   );
+}
+/** Street closest to a place, for those who have to get there. */
+function near(w: World, c: City, x: number, y: number) {
+  const b = w
+    .of(c.id, 'res')
+    .filter((q) => q.road >= 0)
+    .sort((p, q) => Math.hypot(p.x - x, p.y - y) - Math.hypot(q.x - x, q.y - y))[0];
+  return b?.road ?? -1;
 }
 export const RAID = 4000;
 /** Dawn raid on the mafia and the gangs. The better the police covers the town, the fewer are warned in time. */

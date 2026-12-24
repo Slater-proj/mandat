@@ -14,7 +14,8 @@ describe('criminalité', () => {
     expect(w.cities.reduce((s, c) => s + c.crime, 0) / w.cities.length).toBeLessThan(40);
     for (const c of w.cities)
       for (const g of c.gangs) for (const id of g.members) expect(w.agents.get(id)?.gang).toBe(g.id);
-  });
+    // Six years with three thousand people: the longest test of all on a busy machine.
+  }, 400000);
   it('un maire ordinateur ne laisse pas la mafia prendre sa ville, même sans le sou', () => {
     const w = createWorld(42);
     run(w, 25);

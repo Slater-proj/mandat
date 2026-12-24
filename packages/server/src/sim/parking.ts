@@ -11,7 +11,19 @@ const STROLL = 11;
 /** What a driver pays for the day. */
 export const FEE = 4;
 /** Places that were planned with their own car park, however large the crowd. */
-const OWN = new Set<BType>(['stadium', 'airport', 'station', 'intl', 'hospital', 'fair', 'zoo', 'port', 'univ']);
+const OWN = new Set<BType>([
+  'stadium',
+  'airport',
+  'station',
+  'intl',
+  'hospital',
+  'fair',
+  'ski',
+  'riviera',
+  'zoo',
+  'port',
+  'univ',
+]);
 
 /** Room for cars along the walls of a building, or on its own land. */
 export const room = (b: Building) => {

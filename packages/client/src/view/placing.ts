@@ -16,7 +16,10 @@ import {
   NUISANCE,
   OFFSHORE,
   REMOTE,
+  skiIssue,
   slopeMax,
+  TRACK_REACH,
+  taken,
   WATER,
 } from '@mandat/shared';
 import { isGod, myCity, S } from '../state.ts';
@@ -43,7 +46,7 @@ function* rim(x: number, y: number, n: number) {
     ])
       if (inMap(a, b)) yield idx(a, b);
 }
-const busy = (i: number) => S.at[i] || S.road[i] || S.rail[i] || S.span[i] || S.wall[i];
+const busy = (i: number) => S.at[i] || S.road[i] || S.rail[i] || taken(S.span[i]) || S.wall[i];
 /** The known deposit this building would work on. */
 function vein(t: BType, x: number, y: number) {
   if (t !== 'mine' && t !== 'well' && t !== 'rig') return undefined;
@@ -104,6 +107,7 @@ export function verdict(t: BType, x: number, y: number): Verdict {
     if (!REMOTE.has(t)) return say('Doit toucher une route');
     if (!line) return say(`Doit toucher une route ou une ${d.water > 0 ? 'canalisation' : 'ligne électrique'}`);
   }
+  if (t === 'ski') return say(skiIssue(S.h, (i) => !!busy(i) || S.h[i] < WATER, x, y, n));
   if (t === 'lumber') {
     let trees = 0;
     for (let b = -9; b <= 9 + n; b++)
@@ -149,14 +153,30 @@ export function spots(t: BType): Uint8Array {
   for (const i of good) for (const j of plot(cx(i), cy(i), n)) out[j] = 2;
   return out;
 }
-/** Land worth zoning: 2 next to a street, 1 a bit too far for a door to open on it. */
+/** Land worth zoning: 2 where a street or a dirt track laid by the builders can lead, 1 where nobody will ever go. */
 export function served(): Uint8Array {
   const out = new Uint8Array(N),
     me = (S.me?.city ?? -1) + 1;
+  let edge: number[] = [];
   for (let i = 0; i < N; i++) {
     if (S.owner[i] !== me || busy(i) || S.h[i] < WATER) continue;
     out[i] = 1;
-    for (const j of rim(cx(i), cy(i), 1)) if (S.road[j]) out[i] = 2;
+    for (const j of rim(cx(i), cy(i), 1))
+      if (S.road[j] && out[i] < 2) {
+        out[i] = 2;
+        edge.push(i);
+      }
+  }
+  // Same reach as in the simulation, see `way` in lots.ts.
+  for (let d = 1; d < TRACK_REACH && edge.length; d++) {
+    const next: number[] = [];
+    for (const i of edge)
+      for (const j of rim(cx(i), cy(i), 1))
+        if (out[j] === 1) {
+          out[j] = 2;
+          next.push(j);
+        }
+    edge = next;
   }
   return out;
 }

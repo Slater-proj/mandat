@@ -3,30 +3,55 @@
  * between quays, airliners between runways. The server gives where each of them should be; here they obey physics:
  * they accelerate, brake, keep their distance, wait at junctions and at level crossings, lean into slopes and bends.
  */
+
 import {
   altitude,
   type BuildingDTO,
+  busAt,
   CELLS,
+  type CrewKind,
   cx,
   cy,
+  HAUL_HUES,
   HIGHWAY,
   idx,
   inMap,
+  isTrack,
   type LineDTO,
+  levelAt,
   MAP,
+  nextNode,
   pointAt,
+  type Rule,
   vehicleAt,
   vehiclesOn,
   WATER,
 } from '@mandat/shared';
 import * as T from 'three';
 import { S } from '../state.ts';
-import { bend, length, paved, plaza, rings } from './bends.ts';
+import { bend, length, motor, plaza, rings } from './bends.ts';
+import { CARS } from './gaits.ts';
 import { inside, type Journey, outward } from './journeys.ts';
-import { doorOf, keyOf, stands } from './kerb.ts';
+import { doorOf, gateOf, keyOf, type Stand, stands, yards } from './kerb.ts';
 import { uni } from './look.ts';
-import { type Comer, FROM_RIGHT, heading, leftToWalk, light, ringAt, ringBusy, signal, yields } from './manners.ts';
+import { BUS_BAYS } from './lots.ts';
+import {
+  type Comer,
+  FROM_RIGHT,
+  heading,
+  justRed,
+  leftToWalk,
+  light,
+  ringAt,
+  ringBusy,
+  signal,
+  yields,
+} from './manners.ts';
 import { gear } from './models.ts';
+import { kerbside, type Plan, plan, sideOf, whereabouts } from './pavement.ts';
+import { bumpy, lights, ruleOf } from './rules.ts';
+import { type Run, rushing } from './sirens.ts';
+import { bore, depthOf } from './tunnel.ts';
 import { TRACK } from './ways.ts';
 
 const h1 = (n: number) => {
@@ -35,7 +60,20 @@ const h1 = (n: number) => {
 };
 const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** Actor models on the road: 1 car, 2 bus, 3 cycle, 4 motorbike. Same numbers as the trip modes. */
-const LONG = [0, 0.28, 0.5, 0.12, 0.16, 1.3];
+const LONG = [0, 0.28, 0.5, 0.12, 0.16, 1.3, 0.42, 0.3, 0.29, 0.36, 0.44];
+/** Emergency vehicles, drawn here with their lamps. */
+const HELP: Partial<Record<CrewKind, number>> = { truck: 6, ambulance: 7, patrol: 8, plow: 9 };
+/** A bus or a tram of a line. `yard`: still between its depot and the line. */
+interface Coach {
+  l: LineDTO;
+  n: number;
+  d: number;
+  back: boolean;
+  gone: boolean;
+  yard?: LineDTO['yard'];
+}
+/** Lorries of the companies: mode 5 of a trip, a number of their own here. */
+export const HGV = 10;
 /** A tramway is on the road like a bus, but bends in three parts and needs its own drawing. */
 const TRAM = 5,
   PART = 0.44;
@@ -56,6 +94,10 @@ interface Drive {
   wait: number;
   /** Brake lights stay on for this long, in seconds. */
   brake: number;
+  /** Has it come to a halt at the line of this junction? */
+  stood: boolean;
+  /** Pulled over to the right to let a siren through: 0 to 1. Below zero: overtaking those who did. */
+  pull: number;
 }
 interface Vehicle {
   key: string;
@@ -72,6 +114,9 @@ interface Vehicle {
   dz: number;
   /** Trip of somebody, played at its own pace; null for a line and its timetable. */
   j: Journey | null;
+  /** Fire engine, ambulance, patrol or plough, and whether its siren is on. */
+  run: Run | null;
+  hot: boolean;
   /** On a viaduct: whatever happens below is none of its business. */
   high: boolean;
 }
@@ -84,8 +129,26 @@ export type Draw = (
   pitch: number,
   lean: number,
   up: number,
-  /** 1, or less while it appears and goes away. */
+  /** Is it moving? Cyclists turn their pedals. */
+  goes?: boolean,
 ) => void;
+
+/** Which pavement a walker follows, decided once from the doors at both ends of the trip. */
+export function planOf(j: Journey): Plan {
+  if (j.plan) return j.plan;
+  const door = (id: number | undefined, d: number) => {
+    const b = id ? S.buildings.get(id) : undefined,
+      q = bend(j.p, d);
+    return sideOf(b ? doorOf(b) : null, q.x, q.z, Math.atan2(q.dx, q.dz));
+  };
+  j.plan = plan(
+    j.L,
+    door(j.f, 0),
+    door(j.t, j.L),
+    j.p.flatMap((c, k) => (k && c < CELLS && links(c) > 2 && !plaza(c) && S.road[c] !== HIGHWAY ? [k] : [])),
+  );
+  return j.plan;
+}
 
 export class Traffic {
   private drives = new Map<string, Drive>();
@@ -102,10 +165,10 @@ export class Traffic {
   private busy = new Map<number, number>();
   /** Angles of whoever drives round each roundabout, and whoever comes close to each junction. */
   private round = new Map<number, number[]>();
-  private comers = new Map<number, (Comer & { v: number })[]>();
+  private comers = new Map<number, (Comer & { v: number; hot: boolean })[]>();
   /** Ways into a junction that somebody is crossing on foot. */
   private afoot = new Map<number, Set<number>>();
-  private signals: { i: number; axis: number; x: number; z: number; a: number }[] = [];
+  private signals: { i: number; r: Rule; axis: number; x: number; z: number; a: number }[] = [];
   /** Small lamps: brakes, indicators and traffic lights. */
   private glow: T.InstancedMesh;
   private lit = 0;
@@ -124,17 +187,30 @@ export class Traffic {
       ['ferry', 24],
       ['cargo', 16],
       ['liner', 24],
+      ['locoMark', 24],
+      ['wagonMark', 160],
+      ['cargoMark', 16],
+      ['linerMark', 24],
       ['gate', 240],
       ['arm', 240],
       ['tram', 60],
       ['tramEnd', 120],
       ['stop', 160],
+      ['mouth', 160],
+      ['metro', 80],
       ['light', 400],
+      ['truck', 40],
+      ['ambulance', 40],
+      ['patrol', 40],
+      ['plow', 24],
+      ['signStop', 400],
+      ['signYield', 400],
     ] as const) {
       const i = new T.InstancedMesh(gear(k), mat, n);
       i.count = 0;
       i.frustumCulled = false;
       i.castShadow = i.receiveShadow = true;
+      if (k.endsWith('Mark')) i.setColorAt(0, this.c.set('#ffffff'));
       this.m[k] = i;
       scene.add(i);
     }
@@ -169,27 +245,33 @@ export class Traffic {
     }
   }
   hide(on: boolean) {
-    for (const k in this.m) this.m[k].visible = !on;
+    this.deep = on;
+    for (const k in this.m) this.m[k].visible = k === 'metro' ? on : !on;
     this.glow.visible = !on;
   }
-  /** Lights on avenues, on the right of whoever arrives. */
+  /** Lights and signs, on the pavement, on the right of whoever arrives. */
   private posts() {
     this.signals = [];
-    for (let i = 0; i < CELLS && this.signals.length < 400; i++) {
-      if (!fit(i) || !paved[i]) continue;
+    for (let i = 0; i < CELLS && this.signals.length < 1400; i++) {
+      if (links(i) < 3 || plaza(i)) continue;
       for (let way = 0; way < 4; way++) {
         const a = heading(way),
           dx = Math.round(Math.sin(a)),
           dz = Math.round(Math.cos(a)),
           x = cx(i) - dx,
-          y = cy(i) - dz;
-        if (!inMap(x, y) || !S.road[idx(x, y)]) continue;
+          y = cy(i) - dz,
+          r = ruleOf(i, way);
+        // Nobody puts a sign up on a dirt track.
+        if (!inMap(x, y) || !S.road[idx(x, y)] || isTrack(S.surf[idx(x, y)]) || r === 'free' || r === 'right') continue;
+        const back = r === 'light' ? 0.4 : 0.46,
+          side = S.road[idx(x, y)] === 2 || S.road[i] === 2 ? 0.42 : 0.36;
         this.signals.push({
           i,
+          r,
           axis: way >> 1,
           a: a + Math.PI,
-          x: cx(i) + 0.5 - dx * 0.4 - dz * 0.4,
-          z: cy(i) + 0.5 - dz * 0.4 + dx * 0.4,
+          x: cx(i) + 0.5 - dx * back - dz * side,
+          z: cy(i) + 0.5 - dz * back + dx * side,
         });
       }
     }
@@ -202,9 +284,13 @@ export class Traffic {
   }
   private semaphores(sec: number, n: Record<string, number>, seen: (x: number, z: number) => boolean) {
     for (const s of this.signals) {
-      if (!seen(s.x, s.z) || !lights(s.i)) continue;
-      const y = this.yDeck(s.x, s.z),
-        on = light(s.i, s.axis, sec),
+      if (!seen(s.x, s.z)) continue;
+      const y = this.yDeck(s.x, s.z);
+      if (s.r !== 'light') {
+        this.put(s.r === 'stop' ? 'signStop' : 'signYield', n, s.x, y, s.z, s.a);
+        continue;
+      }
+      const on = light(s.i, s.axis, sec),
         fx = Math.sin(s.a) * 0.016,
         fz = Math.cos(s.a) * 0.016;
       this.put('light', n, s.x, y, s.z, s.a);
@@ -232,17 +318,25 @@ export class Traffic {
     for (const k in this.m) n[k] = 0;
     this.last = sec;
     this.closed.clear();
-    const buses: { l: LineDTO; n: number; d: number; back: boolean; gone: boolean }[] = [];
+    const buses: Coach[] = [];
+    this.berth.clear();
     for (const l of S.lines) {
       if (!l.on) continue;
+      this.brand = l.firm ? (HAUL_HUES[S.haulers.find((h) => h.id === l.firm)?.hue ?? -1] ?? '') : '';
       for (let i = 0; i < vehiclesOn(l); i++) {
+        if (l.k === 'bus') {
+          this.bus(l, i, t, buses, draw);
+          continue;
+        }
         const v = vehicleAt(l, i, t);
-        if (l.k === 'bus' || l.k === 'tram') buses.push({ l, n: i, ...v });
+        if (l.k === 'tram') buses.push({ l, n: i, ...v });
+        else if (l.k === 'metro') this.deep && this.metro(l, v, n);
         else if (l.k === 'train' || l.k === 'freight') this.train(l, v, n);
         else if (l.k === 'flight') this.plane(l, v, n);
         else this.ship(l, i, v, n, sec, zoom);
       }
     }
+    this.brand = '';
     this.barriers(dt, n);
     if (zoom < 80) this.shelters(n);
     this.lit = 0;
@@ -257,6 +351,7 @@ export class Traffic {
     for (const k in this.m) {
       this.m[k].count = Math.min(n[k], this.m[k].instanceMatrix.count);
       if (n[k]) this.m[k].instanceMatrix.needsUpdate = true;
+      if (n[k] && this.m[k].instanceColor) this.m[k].instanceColor!.needsUpdate = true;
     }
   }
   /** A shelter at each stop, on the pavement, open towards the street. */
@@ -265,6 +360,10 @@ export class Traffic {
     for (const c of S.cities)
       for (const r of c.routes)
         for (const i of r.stops) {
+          if (r.k === 'metro') {
+            this.mouth(i, n);
+            continue;
+          }
           if (seen.has(i) || !S.road[i]) continue;
           seen.add(i);
           const x = cx(i),
@@ -274,6 +373,37 @@ export class Traffic {
             Z = y + 0.5 + (ns ? 0 : 0.42);
           this.put('stop', n, X, this.yDeck(X, Z), Z, ns ? -Math.PI / 2 : Math.PI);
         }
+  }
+  /** Two stairs down to a station, one on each pavement, and those of the corner it stands at. */
+  private mouth(i: number, n: Record<string, number>) {
+    if (!S.road[i]) return;
+    const x = cx(i),
+      y = cy(i),
+      ns = (inMap(x, y - 1) && S.road[i - MAP] > 0) || (inMap(x, y + 1) && S.road[i + MAP] > 0),
+      // Against the houses where the carriageway is wide.
+      far = S.road[i] > 1 ? 0.425 : 0.4;
+    for (const s of [-1, 1]) {
+      const X = x + 0.5 + s * (ns ? far : 0.2),
+        Z = y + 0.5 + s * (ns ? 0.2 : far);
+      this.put('mouth', n, X, this.yDeck(X, Z), Z, ns ? (s > 0 ? 0 : Math.PI) : (s * Math.PI) / 2);
+    }
+  }
+  /** Set while the ground is transparent: that is when one sees the trains below. */
+  deep = false;
+  private metro(l: LineDTO, v: { d: number; back: boolean }, n: Record<string, number>) {
+    const long = 0.53,
+      way = v.back ? -1 : 1;
+    for (let c = 0; c < 3; c++) {
+      const d = Math.min(l.len - 0.3, Math.max(0.3, v.d + (c - 1) * long)),
+        p = bore(l.p, d - 0.2),
+        q = bore(l.p, d + 0.2),
+        a = Math.atan2(q.x - p.x, q.y - p.y),
+        x = (p.x + q.x) / 2 + 0.5 - Math.cos(a) * 0.13 * way,
+        z = (p.y + q.y) / 2 + 0.5 + Math.sin(a) * 0.13 * way,
+        y0 = depthOf(l.p, d - 0.2, this.yDeck),
+        y1 = depthOf(l.p, d + 0.2, this.yDeck);
+      this.put('metro', n, x, (y0 + y1) / 2 + 0.03, z, a, -Math.atan2(y1 - y0, 0.4));
+    }
   }
   private put(
     k: string,
@@ -290,7 +420,15 @@ export class Traffic {
     if (n[k] >= m.instanceMatrix.count) return;
     this.m4.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(rx, a, rz, 'YXZ')), this.s.setScalar(sc));
     m.setMatrixAt(n[k]++, this.m4);
+    const mark = this.brand && this.m[`${k}Mark`],
+      i = n[`${k}Mark`];
+    if (!mark || i >= mark.instanceMatrix.count) return;
+    mark.setMatrixAt(i, this.m4);
+    mark.setColorAt(i, this.c.set(this.brand));
+    n[`${k}Mark`]++;
   }
+  /** Colour of the transport company whose vehicles are being placed, or nothing. */
+  private brand = '';
 
   /** A train is a chain: each carriage finds its own place on the track, so the whole bends in curves. */
   private train(l: LineDTO, v: { d: number; back: boolean; gone: boolean }, n: Record<string, number>) {
@@ -333,6 +471,61 @@ export class Traffic {
       const p = pointAt(l.p, d),
         i = idx(Math.round(p.x), Math.round(p.y));
       if (S.road[i]) this.closed.add(i);
+    }
+  }
+  /** Buses already in the yard of each depot. */
+  private berth = new Map<number, number>();
+  /** One bus: on its line, on the way from its depot, or in its bay there. Nothing appears, nothing vanishes. */
+  private bus(l: LineDTO, i: number, t: number, out: Coach[], draw: Draw) {
+    const v = busAt(l, i, t),
+      home = l.yard && S.buildings.get(l.yard.b),
+      row = this.berth.get(l.yard?.b ?? 0) ?? 0;
+    if (l.yard) this.berth.set(l.yard.b, row + 1);
+    if (v.at === 'line') out.push({ l, n: i, d: v.d, back: v.back, gone: false });
+    else if (v.at !== 'bay' && v.gate >= 1 && l.yard!.p.length > 1)
+      out.push({ l, n: i, d: v.d, back: v.at === 'in', gone: false, yard: l.yard });
+    else if (home && row < BUS_BAYS.length) {
+      const [bx, bz] = BUS_BAYS[row],
+        f = facing(home, home.n),
+        road = home.n / 2 + 0.36,
+        out0 = Math.min(-0.66, yards.get(home.id)?.mouth?.[0] ?? -0.8),
+        // Out of the bay, along the lane, through the gate, into the street.
+        way: [number, number][] = [
+          [bx, bz],
+          [out0 + 0.2, bz],
+          [out0, bz + 0.18],
+          [out0, road - 0.14],
+          [out0 + 0.14, road],
+          [out0 + 0.4, road],
+        ],
+        u = v.at === 'bay' ? 0 : v.gate * v.gate * (3 - 2 * v.gate);
+      let long = 0;
+      for (let k = 1; k < way.length; k++) long += Math.hypot(way[k][0] - way[k - 1][0], way[k][1] - way[k - 1][1]);
+      const at = (d: number): [number, number] => {
+          let q = d;
+          for (let k = 1; k < way.length; k++) {
+            const [a, b] = [way[k - 1], way[k]],
+              m = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            if (q <= m || k === way.length - 1) return [a[0] + ((b[0] - a[0]) * q) / m, a[1] + ((b[1] - a[1]) * q) / m];
+            q -= m;
+          }
+          return way[0];
+        },
+        d = u * long,
+        p = at(d - 0.14),
+        q = at(d + 0.14),
+        [s, c] = [Math.sin(f), Math.cos(f)],
+        x = (p[0] + q[0]) / 2,
+        z = (p[1] + q[1]) / 2,
+        X = home.x + home.n / 2 + x * c + z * s,
+        Z = home.y + home.n / 2 - x * s + z * c;
+      let a = Math.atan2(q[0] - p[0], q[1] - p[1]);
+      if (v.at === 'in') {
+        // Home nose first as far as the lane, then backwards into its bay: ready for tomorrow.
+        const w = Math.min(1, d / (Math.abs(out0 - bx) + 0.1));
+        a = w < 1 ? (-Math.PI / 2) * (1 + w * w * (3 - 2 * w)) : a + Math.PI;
+      }
+      draw(2, 0, X, Z, f + a, 0, 0, 0.024);
     }
   }
   private barriers(dt: number, n: Record<string, number>) {
@@ -455,7 +648,7 @@ export class Traffic {
   private road(
     sec: number,
     dt: number,
-    buses: { l: LineDTO; n: number; d: number; back: boolean; gone: boolean }[],
+    buses: Coach[],
     zoom: number,
     draw: Draw,
     n: Record<string, number>,
@@ -465,14 +658,40 @@ export class Traffic {
   ) {
     const all: Vehicle[] = [],
       real = new Set(buses.map((b) => b.l.a)),
-      add = (key: string, id: number, k: number, p: number[], d: number, back: boolean, j: Journey | null = null) => {
+      add = (
+        key: string,
+        id: number,
+        k: number,
+        p: number[],
+        d: number,
+        back: boolean,
+        j: Journey | null = null,
+        run: Run | null = null,
+      ) => {
         let s = this.drives.get(key);
         // New here, or too far from the timetable (pause, fast forward): straight to the right place.
         if (!s || Math.abs(d - s.e) > 3.5) {
-          s = { e: d, want: d, v: 0, a: Number.NaN, seen: sec, wait: 0, brake: 0 };
+          s = { e: d, want: d, v: 0, a: Number.NaN, seen: sec, wait: 0, brake: 0, stood: false, pull: 0 };
           this.drives.set(key, s);
         }
-        all.push({ key, id, k, p, d, back, len: LONG[k], s, x: 0, z: 0, dx: 0, dz: 0, high: false, j });
+        all.push({
+          key,
+          id,
+          k,
+          p,
+          d,
+          back,
+          len: LONG[k],
+          s,
+          x: 0,
+          z: 0,
+          dx: 0,
+          dz: 0,
+          high: false,
+          j,
+          run,
+          hot: !!run && rushing(run),
+        });
       };
     for (const tr of S.trips.values()) {
       // At both ends it stands at the kerb, see `Kerb.where`.
@@ -482,11 +701,16 @@ export class Traffic {
       // Passengers are inside a scheduled bus. Without any line, one bus is drawn for nine of them.
       if (tr.m === 2 && !followed && (real.size || tr.i % 9)) continue;
       if (zoom > 75 && tr.m === 3) continue;
-      add(`t${tr.i}`, tr.i, tr.m, tr.p, tr.e, false, tr);
+      add(`t${tr.i}`, tr.i, tr.m === 5 ? HGV : tr.m, tr.p, tr.e, false, tr);
       tr.driven = true;
     }
+    for (const r of S.runs.values()) {
+      add(`r${r.crew}${r.home ? 'b' : ''}`, r.i, HELP[r.kind] ?? 6, r.p, r.e, false, r, r);
+      r.driven = true;
+    }
     for (const b of buses)
-      if (!b.gone)
+      if (b.yard) add(`${b.l.id}/${b.n}/y${b.back ? 1 : 0}`, 0, 2, b.yard.p, b.back ? b.yard.len - b.d : b.d, b.back);
+      else if (!b.gone)
         add(
           `${b.l.id}/${b.n}/${b.back ? 1 : 0}`,
           0,
@@ -515,7 +739,7 @@ export class Traffic {
         q = approach(v, way);
       if (!q || q.left > 0.75) continue;
       const l = this.comers.get(q.i),
-        o = { way, left: q.left, wait: v.s.wait, v: v.s.v };
+        o = { way, left: q.left, wait: v.s.wait, v: v.s.v, hot: v.hot };
       if (l) l.push(o);
       else this.comers.set(q.i, [o]);
     }
@@ -524,6 +748,7 @@ export class Traffic {
         sgn = way % 2 ? -1 : 1,
         along = (v: Vehicle) => (way < 2 ? v.x : v.z) * sgn;
       l.sort((a, b) => along(b) - along(a));
+      const sirens = l.filter((v) => v.hot);
       for (let i = 0; i < l.length; i++) {
         const v = l[i],
           s = v.s,
@@ -533,12 +758,18 @@ export class Traffic {
         // On a motorway one drives faster; at the end of a trip, one looks for a place along the kerb.
         let go = v.j
           ? Math.min(
-              cruise * (v.high || S.road[idx(Math.floor(v.x), Math.floor(v.z))] === HIGHWAY ? 1.8 : 1),
+              cruise * (levelAt(S, (v.high ? CELLS : 0) + idx(Math.floor(v.x), Math.floor(v.z))) === HIGHWAY ? 1.8 : 1),
               outward(v.j) ? 9 : (v.j.L - s.e) * 2.2 + 0.05,
             )
           : Math.min(top, Math.max(0, pace + (v.d - s.e) * 1.4));
+        // A siren behind: everybody slows down and pulls over to the right; the siren goes by on the left.
+        const chased =
+            !v.hot && !v.j?.rest && sirens.some((o) => along(v) - along(o) > -0.1 && along(v) - along(o) < 2.6),
+          passing = v.hot && l.some((o, n) => n < i && along(o) - along(v) < 1.6 && o.s.pull > 0.2);
+        s.pull += ((chased ? 1 : passing ? -1 : 0) - s.pull) * Math.min(1, dt * 3);
+        if (chased) go = Math.min(go, 0.3);
         // Keep a distance that grows with speed. Two wheels slip along the queue.
-        if (i && (v.k < 3 || v.k === TRAM)) {
+        if (i && !(v.hot && l[i - 1].s.pull > 0.5) && (v.k < 3 || v.k >= TRAM)) {
           const slim = l[i - 1].k === 3 || l[i - 1].k === 4,
             lead = slim ? l[i - 2] : l[i - 1];
           if (lead) {
@@ -559,10 +790,16 @@ export class Traffic {
         // Whoever has waited long enough goes: no junction stays locked for good.
         const stop = v.high || s.wait > 7 ? 9 : this.halt(v, way, sec);
         if (stop < 9) go = Math.min(go, Math.max(0, stop * 4));
+        // Having stopped once at the line is enough, until the junction is behind.
+        if (s.wait > 0.6) s.stood = true;
+        else if (s.v > 0.5) s.stood = false;
         s.wait = s.v < 0.05 && !v.j?.rest ? s.wait + dt : s.wait > 7 && s.v < 0.8 ? s.wait : 0;
         const here = idx(Math.floor(v.x), Math.floor(v.z)),
           ring = !v.high && rings[here] > 0;
         if (ring) go = Math.min(go, 0.85 * Math.max(1, beat));
+        if (!v.high && bumpy(here)) go = Math.min(go, 0.9 * Math.max(1, beat));
+        // Even with the siren on, nobody goes blindly through a junction.
+        if (v.hot && links(here) > 2) go = Math.min(go, 1.5 * Math.max(1, beat));
         const push = Math.max(pace, 0.8);
         // Foot on the brake: the lights stay on for a moment, and as long as one is stopped.
         s.brake = go < s.v - 0.12 || (s.v < 0.05 && !v.j?.rest) ? 0.3 : s.brake - dt;
@@ -601,9 +838,26 @@ export class Traffic {
         continue;
       }
       const cell = idx(Math.floor(v.x), Math.floor(v.z)),
-        wide = v.high ? HIGHWAY : S.road[cell],
+        wide = levelAt(S, v.high ? CELLS + cell : cell),
         // Lanes: cycles hug the kerb, a motorway has two lanes each way.
-        lane = v.k === 3 ? 0.225 : wide === HIGHWAY ? (h1(v.id) > 0.45 ? 0.27 : 0.12) : wide === 2 ? 0.17 : 0.14,
+        lane =
+          v.k === 3
+            ? 0.225
+            : (motor(v.high ? CELLS + cell : cell)
+                ? // Most keep to the right, a few overtake.
+                  h1(v.id) > 0.35
+                  ? 0.09
+                  : -0.16
+                : wide === HIGHWAY
+                  ? h1(v.id) > 0.45
+                    ? 0.27
+                    : 0.12
+                  : wide === 2
+                    ? 0.17
+                    : 0.14) +
+              // Stopped where they are needed, along the kerb.
+              (v.run && !v.run.home ? Math.max(0, 1 - (v.j!.L - s.e) * 1.4) * 0.05 : 0) +
+              s.pull * (s.pull > 0 ? 0.06 : 0.09),
         // Cars leave the very place where they stood, and drive to the one that waits for them.
         lx = turning ? turning.x : at.x - Math.cos(s.a) * lane,
         lz = turning ? turning.z : at.z + Math.sin(s.a) * lane,
@@ -615,14 +869,62 @@ export class Traffic {
         sx = Math.sin(head) * 0.15,
         sz = Math.cos(head) * 0.15,
         pitch = -Math.atan2(this.yDeck(x + sx, z + sz) - this.yDeck(x - sx, z - sz), 0.3);
-      draw(v.k, v.id, x, z, head, pitch, v.k > 2 ? Math.max(-0.5, Math.min(0.5, -da * 0.8)) : 0, at.up);
-      if (zoom < 24 && v.k !== 3 && seen(x, z)) this.lamps(v, x, z, at.up, sec, kerb, L);
+      if (v.run) {
+        this.put(
+          v.run.kind,
+          n,
+          x,
+          this.yDeck(x, z) + at.up,
+          z,
+          head,
+          pitch,
+          0,
+          CARS * Math.max(1, Math.min(1.45, zoom / 22)),
+        );
+        if (zoom < 60 && !v.run.home && seen(x, z)) this.beacon(v, x, z, at.up, head, sec);
+        if (zoom < 24 && seen(x, z)) this.lamps(v, x, z, head, at.up, sec, kerb, L);
+        continue;
+      }
+      draw(
+        v.k,
+        v.id,
+        x,
+        z,
+        head,
+        pitch,
+        v.k === 3 || v.k === 4 ? Math.max(-0.5, Math.min(0.5, -da * 0.8)) : 0,
+        at.up,
+        v.s.v > 0.06,
+      );
+      if (zoom < 24 && v.k !== 3 && seen(x, z)) this.lamps(v, x, z, head, at.up, sec, kerb, L);
     }
     if (this.drives.size > 4000 || Math.random() < 0.01)
       for (const [k, s] of this.drives) if (sec - s.seen > 4) this.drives.delete(k);
   }
+  /** Two lights that answer each other on the roof: blue for those who hurry, amber for a plough. */
+  private beacon(v: Vehicle, x: number, z: number, up: number, a: number, sec: number) {
+    const [f, w, h] =
+        v.k === 6
+          ? [0.17, 0.045, 0.165]
+          : v.k === 7
+            ? [0.035, 0.035, 0.155]
+            : v.k === 8
+              ? [-0.02, 0.03, 0.115]
+              : [0.11, 0.02, 0.19],
+      y = this.yDeck(x, z) + up + h,
+      on = Math.floor(sec * 5 + v.id) % 2;
+    for (const s of [-1, 1])
+      this.bulb(
+        x + Math.sin(a) * f - Math.cos(a) * w * s,
+        y,
+        z + Math.cos(a) * f + Math.sin(a) * w * s,
+        a,
+        v.k === 9 ? (on ? '#ffb020' : '#5a3a08') : on === (s > 0 ? 1 : 0) ? '#5ab4ff' : '#12305a',
+        on === (s > 0 ? 1 : 0) ? 2.1 : 1.3,
+      );
+  }
   /** Brakes and indicators, at the four corners. */
-  private lamps(v: Vehicle, x: number, z: number, up: number, sec: number, kerb: number, L: number) {
+  private lamps(v: Vehicle, x: number, z: number, head: number, up: number, sec: number, kerb: number, L: number) {
     const s = v.s,
       way = wayOf(v),
       near = approach(v, way),
@@ -633,12 +935,13 @@ export class Traffic {
         return Math.atan2(p.dx * k, p.dy * k);
       },
       at = near && near.left < 0.7 ? s.e + 1.3 : s.e + 0.55,
-      side = kerb > 0.02 && !v.j?.rest ? (s.e < 1 ? -1 : 1) : signal(there(s.e - 0.1), there(at)),
+      // Those who drive badly do not bother to signal.
+      side = v.j?.b ? 0 : kerb > 0.02 && !v.j?.rest ? (s.e < 1 ? -1 : 1) : signal(there(s.e - 0.1), there(at)),
       half = v.len / 2 - 0.004,
       wide = v.k === 4 ? 0.012 : v.k === 2 ? 0.066 : 0.05,
       y = this.yDeck(x, z) + up + (v.k === 2 ? 0.055 : 0.052),
       put = (f: number, r: number, c: string) =>
-        this.bulb(x + Math.sin(s.a) * f - Math.cos(s.a) * r, y, z + Math.cos(s.a) * f + Math.sin(s.a) * r, s.a, c);
+        this.bulb(x + Math.sin(head) * f - Math.cos(head) * r, y, z + Math.cos(head) * f + Math.sin(head) * r, head, c);
     if (s.brake > 0) for (const r of [-wide, wide]) put(-half, r, '#ff2a1c');
     if (side && (sec * 1.5 + h1(v.id + 1)) % 1 < 0.55) {
       put(half, side * wide, '#ffa21a');
@@ -653,7 +956,10 @@ export class Traffic {
       const was = j.held;
       j.held = false;
       if (j.rest || j.p.length < 2) continue;
-      const p = pointAt(j.p, j.e),
+      const q = planOf(j),
+        { d, s } = whereabouts(q, j.e),
+        side = s < 0 ? -1 : 1,
+        p = pointAt(j.p, d),
         way = wayOf({ dx: p.dx, dz: p.dy }),
         x = p.x + 0.5,
         z = p.y + 0.5,
@@ -662,30 +968,44 @@ export class Traffic {
         dz = Math.sign(Math.round(p.dy)),
         i = links(c) > 2 ? c : inMap(cx(c) + dx, cy(c) + dz) ? c + dx + dz * MAP : -1;
       if (i < 0 || links(i) < 3 || S.road[i] === HIGHWAY) continue;
-      const u = (x - cx(i) - 0.5) * dx + (z - cy(i) - 0.5) * dz;
+      const u = (x - cx(i) - 0.5) * dx + (z - cy(i) - 0.5) * dz,
+        /** Nobody steps in front of a car, nor on a red light; after a while they do, like everyone. */
+        waits = (walk: number, from: number) => {
+          const go = lights(i)
+            ? leftToWalk(i, walk, sec) > 1.8
+            : !(this.comers.get(i) ?? []).some((o) => o.way === from && o.left < 0.6 && o.v > 0.25);
+          if (!go && j.stood < 12) {
+            j.held = true;
+            j.stood += dt;
+            return true;
+          }
+          if (!was) j.stood = 0;
+          return false;
+        },
+        stop = (from: number) => {
+          const l = this.afoot.get(i);
+          if (l) l.add(from);
+          else this.afoot.set(i, new Set([from]));
+        };
+      // Across the street they follow, from one pavement to the other.
+      if (s !== q.from && s !== q.to) {
+        stop(way);
+        continue;
+      }
+      if (u > -0.6 && kerbside(q, j.e) && waits((way >> 1) ^ 1, way)) continue;
       if (u < -0.56 || u > 0.34) continue;
-      // The street that opens on their right is the one they have to cross.
-      const rx = cx(i) - dz,
-        rz = cy(i) + dx;
+      // The street that opens on the side of their pavement is the one they have to cross.
+      const rx = cx(i) - dz * side,
+        rz = cy(i) + dx * side;
       if (!inMap(rx, rz) || !S.road[idx(rx, rz)]) continue;
-      const out = pointAt(j.p, Math.min(j.L, j.e - u + 0.6));
-      if (out.dx * -dz + out.dy * dx > 0.5) continue;
-      const from = FROM_RIGHT[way];
+      const out = pointAt(j.p, Math.min(j.L, d - u + 0.6));
+      if ((out.dx * -dz + out.dy * dx) * side > 0.5) continue;
+      const from = side > 0 ? FROM_RIGHT[way] : FROM_RIGHT[way] ^ 1;
       if (u < -0.4) {
-        const go = lights(i)
-          ? leftToWalk(i, way >> 1, sec) > 1.8
-          : !(this.comers.get(i) ?? []).some((o) => o.way === from && o.left < 0.6 && o.v > 0.25);
-        if (!go && j.stood < 12) {
-          j.held = true;
-          j.stood += dt;
-          continue;
-        }
-        if (!was) j.stood = 0;
+        if (waits(way >> 1, from)) continue;
         if (u < -0.44) continue;
       }
-      const l = this.afoot.get(i);
-      if (l) l.add(from);
-      else this.afoot.set(i, new Set([from]));
+      stop(from);
     }
   }
   /** Three articulated parts, each on its own piece of track. */
@@ -724,6 +1044,15 @@ export class Traffic {
     v.dz = p.dy * w;
     v.high = p.high;
   }
+  private turnsLeft(v: Vehicle) {
+    const L = v.j?.L ?? length(v.p),
+      at = (d: number) => {
+        const p = pointAt(v.p, Math.max(0, Math.min(L, v.back ? L - d : d))),
+          k = v.back ? -1 : 1;
+        return Math.atan2(p.dx * k, p.dy * k);
+      };
+    return signal(at(v.s.e), at(v.s.e + 1.3)) < 0;
+  }
   /** Distance to the line where this vehicle has to wait, or 9 when the way is clear. */
   private halt(v: Vehicle, way: number, sec: number): number {
     const q = approach(v, way);
@@ -734,17 +1063,34 @@ export class Traffic {
     if (links(i) < 3 || S.road[i] === HIGHWAY) return 9;
     // Somebody is crossing.
     if (this.afoot.get(i)?.has(way)) return left;
+    // With the siren on, one goes through whatever the lights say. The others hear it and wait.
+    if (v.hot) return 9;
+    if ((this.comers.get(i) ?? []).some((o) => o.hot && o.way !== way)) return left;
     if (rings[i]) return ringBusy(heading(way) + Math.PI, this.round.get(i) ?? []) ? left : 9;
-    const axis = way >> 1;
-    if (lights(i)) {
+    const axis = way >> 1,
+      rule = ruleOf(i, way),
+      rash = !!v.j?.b,
+      all = this.comers.get(i) ?? [],
+      on = this.busy.get(i);
+    if (rule === 'light') {
       const c = light(i, axis, sec);
-      // Too close to stop when it turns amber: go on.
-      return c === 'green' || (c === 'amber' && left < 0.12) ? 9 : left;
+      // Too close to stop when it turns amber: go on. The reckless ones speed up instead.
+      if (c === 'red' ? !(rash && justRed(i, axis, sec)) : c === 'amber' && !rash && left >= 0.12) return left;
+      // Turning left across those who come the other way: they go first.
+      return this.turnsLeft(v) && all.some((o) => o.way === (way ^ 1) && o.left < 0.55 && o.v > 0.2) ? left : 9;
     }
-    // Elsewhere, whoever is on the junction goes first, then whoever comes from the right.
-    const on = this.busy.get(i);
+    // Whoever is on the junction already has it.
     if (on !== undefined && on !== axis) return left;
-    return yields({ way, left, wait: v.s.wait }, this.comers.get(i) ?? []) ? left : 9;
+    if (rule === 'free')
+      return this.turnsLeft(v) && all.some((o) => o.way === (way ^ 1) && o.left < 0.5 && o.v > 0.2) ? left : 9;
+    if (rule === 'right') return yields({ way, left, wait: v.s.wait }, all) ? left : 9;
+    // A stop sign means standing still, even when nobody comes. Some only slow down.
+    if (rule === 'stop' && !rash && v.s.wait < 0.7 && !v.s.stood) return left;
+    return all.some(
+      (o) => o.way >> 1 !== axis && (ruleOf(i, o.way) === 'free' || o.wait > v.s.wait + 0.4) && o.left < 0.7,
+    )
+      ? left
+      : 9;
   }
 }
 /**
@@ -759,21 +1105,61 @@ export function berth(j: Journey, e: number, x: number, z: number, a: number) {
     s = (first ? from : outward(j) ? null : to) ?? gate(b);
   if (!s) return null;
   // The further the place is from the lane, the earlier one turns.
-  const reach = Math.min(j.L / 2, Math.max(0.7, Math.hypot(s.x - x, s.z - z) * 1.25)),
+  const far = s.via ? long([[x, z], ...s.via, [s.x, s.z]]) * 0.7 : Math.hypot(s.x - x, s.z - z) * 1.25,
+    reach = Math.min(j.L / 2, Math.max(0.7, far)),
     gone = first ? e : left;
   if (gone >= reach) return null;
   const u = 1 - gone / reach,
     w = u * u * (3 - 2 * u);
+  if (s.via) {
+    if (!first) stands.turn(keyOf(j.i, j.m), a);
+    return { ...through([[x, z], ...s.via, [s.x, s.z]], w, first, a, s.a), w };
+  }
   // Parked the way one comes, not the way the house would like it.
   const other = Math.cos(s.a - a) < 0 && !first,
     face = other ? s.a + Math.PI : s.a;
   if (!first) stands.turn(keyOf(j.i, j.m), a);
   return { x: x + (s.x - x) * w, z: z + (s.z - z) * w, a: a + turn(face - a) * w * w, w };
 }
+type P2 = [number, number];
+const long = (l: P2[]) => l.reduce((s, p, i) => s + (i ? Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0);
+/**
+ * On the way through a yard: `w` 0 in the street, 1 in the bay. One drives in nose first and backs out as far as the
+ * aisle. Corners are rounded, so that no car turns on the spot.
+ */
+function through(l: P2[], w: number, leaving: boolean, a: number, rest: number) {
+  const L = long(l),
+    at = (d: number): P2 => {
+      let k = Math.max(0, Math.min(L, d));
+      for (let i = 1; i < l.length; i++) {
+        const n = Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]);
+        if (k <= n || i === l.length - 1) {
+          const u = n ? Math.min(1, k / n) : 0;
+          return [l[i - 1][0] + (l[i][0] - l[i - 1][0]) * u, l[i - 1][1] + (l[i][1] - l[i - 1][1]) * u];
+        }
+        k -= n;
+      }
+      return l[0];
+    },
+    d = w * L,
+    R = 0.13,
+    [p, q, m] = [at(d - R), at(d + R), at(d)],
+    x = (p[0] + q[0] + m[0] * 2) / 4,
+    z = (p[1] + q[1] + m[1] * 2) / 4;
+  // Both ends of the way are known: the lane, and the bay as it is painted.
+  if (d < R * 0.6) return { x, z, a };
+  const go = Math.atan2(q[0] - p[0], q[1] - p[1]) + (leaving ? Math.PI : 0),
+    last = Math.max(0, 1 - (L - d) / 0.24),
+    // Backing out of a bay: the bonnet stays where it was until the aisle.
+    face = last > 0 ? go + turn((Math.cos(rest - go) < 0 ? rest + Math.PI : rest) - go) * last : go;
+  return { x, z, a: leaving && last > 0.3 && Math.cos(rest - go) < 0 ? face + Math.PI : face };
+}
 /** Where a car goes in when there is no room outside. */
-const gate = (id?: number) => {
+const gate = (id?: number): Stand | null => {
   const b = id ? S.buildings.get(id) : undefined;
   if (!b) return null;
+  const yard = gateOf(b);
+  if (yard) return yard;
   const d = doorOf(b);
   return { x: d.x - Math.sin(d.a) * 0.2, z: d.z - Math.cos(d.a) * 0.2, a: d.a + Math.PI };
 };
@@ -787,11 +1173,6 @@ function approach(v: Vehicle, way: number): { i: number; left: number } | null {
     Z = Math.floor(v.z) + (way === 2 ? 1 : way === 3 ? -1 : 0);
   return left < -0.12 || !inMap(X, Z) ? null : { i: idx(X, Z), left };
 }
-/** Avenues have lights where they meet another street, unless that makes a plaza: the post would stand in its middle. */
-const fit = (i: number) => S.road[i] === 2 && !rings[i] && links(i) > 2 && !plaza(i);
-/** Traffic lights are for traffic: in a hamlet people look right and wave. */
-const BUSY = 150;
-const lights = (i: number) => fit(i) && (S.cities[S.owner[i] - 1]?.pop ?? BUSY) >= BUSY;
 /** Place of a vehicle on the roundabout it is driving round, or null anywhere else. */
 function circle(v: Vehicle): { x: number; z: number; a: number; at: number } | null {
   const i = idx(Math.floor(v.x), Math.floor(v.z));
@@ -819,13 +1200,8 @@ function circle(v: Vehicle): { x: number; z: number; a: number; at: number } | n
 /** Number of roads meeting on a cell. */
 function links(i: number) {
   if (!S.road[i]) return 0;
-  const x = cx(i),
-    y = cy(i);
   let n = 0;
-  if (x && S.road[i - 1]) n++;
-  if (x < MAP - 1 && S.road[i + 1]) n++;
-  if (y && S.road[i - MAP]) n++;
-  if (y < MAP - 1 && S.road[i + MAP]) n++;
+  for (let k = 0; k < 4; k++) if (nextNode(S, i, k) >= 0) n++;
   return n;
 }
 /** Centre and take-off direction of a runway, chosen towards the destination. */
@@ -856,6 +1232,17 @@ export function facing(b: { x: number; y: number }, n: number) {
         : side((k) => rd(b.x - 1, b.y + k))
           ? -Math.PI / 2
           : 0;
+}
+/** Is the street in front of this building an avenue, whose pavements are narrower? */
+export function onAvenue(b: { x: number; y: number }, n: number) {
+  const f = facing(b, n),
+    [s, c] = [Math.round(Math.sin(f)), Math.round(Math.cos(f))];
+  for (let k = 0; k < n; k++) {
+    const x = s ? b.x + (s > 0 ? n : -1) : b.x + k,
+      y = c ? b.y + (c > 0 ? n : -1) : b.y + k;
+    if (inMap(x, y) && S.road[idx(x, y)] === 2) return true;
+  }
+  return false;
 }
 /** 1 on a double track, where trains keep to their right, 0 on a single one, and a smooth shift between the two. */
 function pairs(p: number[], d: number) {

@@ -1,7 +1,9 @@
 /** Jointed people: every knee and elbow bends in the shader, from the angles of `poses.ts`. Thousands cost one draw call. */
+
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { carried } from './arms.ts';
+import { ARMY, CAMO, white } from './camo.ts';
 import { Cast, type Who } from './cast.ts';
 import { BODY, type Pose } from './poses.ts';
 
@@ -10,7 +12,9 @@ const PART = { torso: 0, thighL: 1, shinL: 2, thighR: 3, shinR: 4, upL: 5, foreL
 type Part = keyof typeof PART;
 /** Where the colour comes from: the model, the clothes of the person, their skin, hair or trousers. */
 const PAINT = { fixed: 0, cloth: 1, skin: 2, hair: 3, legs: 4 } as const;
-export type Role = 'soldier' | 'gunner' | 'adult' | 'child';
+export type Role = 'soldier' | 'gunner' | 'leader' | 'medic' | 'support' | 'adult' | 'child';
+/** Trades of a squad, in the order its members line up. */
+export const SQUAD: Role[] = ['leader', 'soldier', 'support', 'soldier', 'medic'];
 
 class Body {
   /** `fine`: seen from two steps away, with round limbs and soft edges. */
@@ -86,7 +90,7 @@ const GREEN = '#66704e',
   GUN = '#262926';
 function model(role: Role, fine = false) {
   const b = new Body(fine),
-    war = role === 'soldier' || role === 'gunner',
+    war = role !== 'adult' && role !== 'child',
     { hip, knee, shoulder, elbow } = BODY,
     W = war ? 0.036 : 0.033;
   for (const [s, th, sh, up, fo] of [
@@ -115,12 +119,50 @@ function model(role: Role, fine = false) {
       .box('torso', 'fixed', -0.013, 0.09, 0.026, 0.016, 0.016, 0.008, '#3a4130')
       .box('torso', 'fixed', 0.013, 0.09, 0.026, 0.016, 0.016, 0.008, '#3a4130')
       .box('torso', 'fixed', 0, 0.092, -0.031, 0.042, 0.046, 0.022, '#3f4634')
-      .ball('torso', 'fixed', 0.173, -0.001, 0.0245, 1, Math.PI * 0.55, GREEN);
-    const band = new T.CylinderGeometry(0.0252, 0.0256, 0.007, fine ? 26 : 10);
-    band.translate(0, 0.176, -0.001);
+      .ball('torso', 'fixed', 0.173, -0.001, 0.0245, role === 'leader' ? 0.72 : 1, Math.PI * 0.55, GREEN);
+    // The colour of the city: a band around the helmet, or a whole beret for the one who gives the orders.
+    const beret = role === 'leader',
+      band = new T.CylinderGeometry(
+        beret ? 0.0262 : 0.0252,
+        beret ? 0.0235 : 0.0256,
+        beret ? 0.013 : 0.007,
+        fine ? 26 : 10,
+      );
+    if (beret) band.rotateZ(-0.16);
+    band.translate(beret ? 0.003 : 0, beret ? 0.186 : 0.176, -0.001);
     b.add(band, 'torso', 'cloth');
+    if (beret)
+      // Field glasses on the chest, and the radio with its aerial.
+      b.box('torso', 'fixed', 0, 0.118, 0.028, 0.022, 0.012, 0.012, '#1b1d1a')
+        .box('torso', 'fixed', 0.014, 0.12, -0.04, 0.014, 0.024, 0.01, '#1f221d')
+        .box('torso', 'fixed', 0.018, 0.14, -0.04, 0.0016, 0.085, 0.0016, '#15160f');
+    if (role === 'medic') {
+      // White pack and armbands, red cross on both.
+      b.box('torso', 'fixed', 0, 0.088, -0.034, 0.046, 0.052, 0.026, '#e9ebe6')
+        .box('torso', 'fixed', 0, 0.108, -0.0478, 0.022, 0.007, 0.001, '#c8262c')
+        .box('torso', 'fixed', 0, 0.1005, -0.0478, 0.007, 0.022, 0.001, '#c8262c');
+      for (const s of [-1, 1])
+        b.box(s < 0 ? 'upL' : 'upR', 'fixed', s * W, elbow + 0.012, 0, 0.0215, 0.013, 0.0215, '#e9ebe6').box(
+          s < 0 ? 'upL' : 'upR',
+          'fixed',
+          s * (W + 0.0108),
+          elbow + 0.0155,
+          0,
+          0.0008,
+          0.006,
+          0.006,
+          '#c8262c',
+        );
+    }
+    if (role === 'support')
+      // Belts of ammunition across the chest.
+      for (const s of [-1, 1]) b.box('torso', 'fixed', s * 0.004, 0.104, 0.0235, 0.007, 0.05, 0.004, '#a8843c');
     // The weapon follows the right forearm: along it, hence down when the arm hangs.
-    if (role === 'soldier')
+    if (role === 'support')
+      b.box('foreR', 'fixed', W - 0.006, elbow - 0.135, 0.006, 0.0075, 0.1, 0.0085, GUN)
+        .box('foreR', 'fixed', W - 0.006, elbow - 0.05, 0.007, 0.012, 0.07, 0.018, '#2c2f29')
+        .box('foreR', 'fixed', W + 0.008, elbow - 0.056, 0.004, 0.018, 0.022, 0.02, '#4d5438');
+    else if (role !== 'gunner')
       b.box('foreR', 'fixed', W - 0.006, elbow - 0.105, 0.006, 0.007, 0.07, 0.009, GUN)
         .box('foreR', 'fixed', W - 0.006, elbow - 0.04, 0.007, 0.009, 0.05, 0.014, '#3b372f')
         .box('foreR', 'fixed', W - 0.006, elbow - 0.056, -0.006, 0.006, 0.014, 0.02, GUN);
@@ -194,16 +236,22 @@ void joint(inout vec3 p, inout vec3 n) {
 }`;
 function skinned(m: T.Material, normals: boolean) {
   m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}`);
+    s.uniforms.uWhiteArmy = white;
+    s.vertexShader = s.vertexShader.replace(
+      '#include <common>',
+      `#include <common>\n${HEAD}${normals ? `\nvarying float vArmy; ${ARMY}` : ''}`,
+    );
     if (normals)
       // Camouflage and the weave of the cloth, painted on the body at rest: they follow every movement.
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec4 vRest;')
+        .replace(
+          '#include <common>',
+          `#include <common>\nvarying vec4 vRest; varying float vArmy; uniform float uWhiteArmy; ${CAMO}`,
+        )
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
-        if (vRest.w > 0.5) { vec3 q = vRest.xyz * 130.0; float n = sin(q.x + sin(q.y * 1.3) * 1.7) + sin(q.y * 1.1 + sin(q.z * 1.2 + q.x * 0.6) * 1.9) + sin(q.z * 1.4 + 2.0);
-          diffuseColor.rgb *= n > 0.85 ? vec3(0.52, 0.55, 0.45) : n < -0.95 ? vec3(1.42, 1.3, 1.05) : vec3(1.0); }`,
+        if (vRest.w > 0.5) diffuseColor.rgb = drab(diffuseColor.rgb, floor(vArmy + 0.5), vRest.xyz * 130.0, uWhiteArmy * 0.92);`,
         );
     if (normals)
       s.vertexShader = s.vertexShader
@@ -214,7 +262,7 @@ function skinned(m: T.Material, normals: boolean) {
         .replace('#include <begin_vertex>', 'vec3 transformed = body;')
         .replace(
           '#include <color_vertex>',
-          `vColor = vec4(color, 1.0); vRest = vec4(position, part.y < 0.5 && color.g > color.r * 1.04 && color.g > color.b * 1.15 ? 1.0 : 0.0);
+          `vColor = vec4(color, 1.0); vArmy = armyOf(vec3(0.1, 0.2, 0.1), instanceColor.rgb); vRest = vec4(position, part.y < 0.5 && color.g > color.r * 1.04 && color.g > color.b * 1.15 ? 1.0 : 0.0);
           { float hc = fract(dot(instanceColor.rgb, vec3(91.7, 47.3, 73.1))), a = fract(hc * 13.0), b = fract(hc * 29.0), k = part.y;
             if (k == 1.0) vColor.rgb = instanceColor.rgb;
             if (k == 2.0) vColor.rgb = a < 0.42 ? vec3(0.80, 0.56, 0.42) : a < 0.72 ? vec3(0.52, 0.30, 0.18) : vec3(0.2, 0.095, 0.055);
@@ -248,10 +296,16 @@ export class Puppets {
     for (const [k, n] of [
       ['soldier', 1400],
       ['gunner', 520],
+      ['leader', 420],
+      ['medic', 420],
+      ['support', 420],
       ['adult', 500],
       ['child', 500],
       ['soldier+', 90],
       ['gunner+', 40],
+      ['leader+', 24],
+      ['medic+', 24],
+      ['support+', 24],
       ['adult+', 90],
       ['child+', 60],
     ] as [Role | `${Role}+`, number][]) {

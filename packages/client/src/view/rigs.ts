@@ -1,7 +1,9 @@
 /** The machines one can drive, in separate parts so that every joint moves. All face +z, wheels on the ground at y = 0. */
+
 import * as T from 'three';
 import { type Digger, SPECS } from '../drive/digger.ts';
 import { Body, Ram, tyre } from './shop.ts';
+import { hue } from './site.ts';
 
 const YELLOW = '#f0a512',
   SHADE = '#c27f0c',
@@ -56,6 +58,17 @@ const heap = (w: number, d: number) => {
   g.computeVertexNormals();
   return new Body(true).add('earth', g, EARTH).build();
 };
+/** Earth on board has the colour of the layer it was dug from. */
+const stain = (heap: T.Object3D, tone: number) =>
+  heap.traverse((o) => {
+    const m = o as T.Mesh;
+    if (!m.isMesh) return;
+    // Its own material, made the first time: the others keep the colour of topsoil.
+    if (m.userData.of !== m.material) m.userData.of = m.material = (m.material as T.MeshLambertMaterial).clone();
+    const c = hue(tone);
+    (m.material as T.MeshLambertMaterial).color.setRGB(c.r / BROWN.r, c.g / BROWN.g, c.b / BROWN.b);
+  });
+const BROWN = new T.Color(EARTH);
 /** Steel arm along +z, of length 1, deeper in the middle. */
 const beam = (w: number, h0: number, h1: number, c = YELLOW) =>
   new Body(true)
@@ -679,7 +692,10 @@ export class Rig {
     for (const w of this.wheels)
       w.m.rotation.set(d.roller / w.r, w.front && d.kind !== 'loader' ? -d.steer : w.front ? -d.steer * 0.7 : 0, 0);
     if (this.pads) this.tracks(d);
-    if (this.pile) this.pile.visible = f > 0.03;
+    if (this.pile) {
+      this.pile.visible = f > 0.03;
+      stain(this.pile, d.tone);
+    }
     if (d.kind === 'loader' || d.kind === 'dozer') this.front(d, f);
     if (this.bed) {
       this.bed.rotation.x = -d.tilt * 0.95;
@@ -740,6 +756,7 @@ export class Rig {
     const near = 1 - (d.reach - H.min) / (H.max - H.min);
     this.claw.rotation.set(0.12 - near * 0.55 - h * 0.45 + d.armTilt * 1.7, Math.PI, 0, 'YXZ');
     this.armPile.visible = h > 0.03;
+    stain(this.armPile, d.armTone);
     this.armPile.position.set(0, 0.012, -0.06);
     this.armPile.scale.set(0.5 + 0.5 * h, 0.02 + 0.19 * h, 0.5 + 0.5 * h);
     const nx = -Math.sin(up),

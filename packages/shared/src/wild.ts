@@ -15,6 +15,12 @@ export const SPECIES = [
   { name: 'Érable', dry: 0.8, pioneer: 0 },
   { name: 'Mélèze', dry: 1.1, pioneer: 1 },
   { name: 'Châtaignier', dry: 0.8, pioneer: 0 },
+  { name: 'Frêne', dry: 0.8, pioneer: 0 },
+  { name: 'Aulne', dry: 0.4, pioneer: 1 },
+  { name: 'Sorbier', dry: 0.9, pioneer: 1 },
+  { name: 'Tilleul', dry: 0.7, pioneer: 0 },
+  { name: 'Cyprès', dry: 1.6, pioneer: 0 },
+  { name: 'Pommier sauvage', dry: 0.9, pioneer: 0 },
 ] as const;
 export const OAK = 1;
 export const BEECH = 2;
@@ -28,6 +34,12 @@ export const POPLAR = 9;
 export const MAPLE = 10;
 export const LARCH = 11;
 export const CHESTNUT = 12;
+export const ASHTREE = 13;
+export const ALDER = 14;
+export const ROWAN = 15;
+export const LINDEN = 16;
+export const CYPRESS = 17;
+export const APPLE = 18;
 
 /** `burn` layer: 1 to BURN_MAX is a fire, by hours; above ASH the ground is scorched and heals day after day. */
 export const BURN_MAX = 60;

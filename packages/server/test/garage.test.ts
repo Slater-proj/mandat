@@ -1,3 +1,4 @@
+import { idx } from '@mandat/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { docksDaily, moved, RACK, vehicles } from '../src/sim/garage.ts';
 import { go } from '../src/sim/mind.ts';
@@ -41,6 +42,22 @@ describe('véhicules', () => {
     const { w, c } = town();
     c.policies.push('bikeShare');
     c.pop = 900;
+    // A rack a few steps from every shop and from most homes, whatever this young town has already built.
+    for (const b of [...w.of(c.id, 'com'), ...w.of(c.id, 'res').slice(0, 8)])
+      for (const [x, y] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        const [X, Y] = [b.x + x * 2, b.y + y * 2],
+          i = idx(X, Y);
+        if (w.at[i] || w.road[i] || w.isWater(i) || w.roadBeside(X, Y, 1) < 0) continue;
+        const q = w.addBuilding(c.id, 'park', X, Y);
+        q.ready = 0;
+        q.on = true;
+        break;
+      }
     docksDaily(w);
     const total = () => [...w.docks.values()].reduce((a, b) => a + b, 0),
       all = total();

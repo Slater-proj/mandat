@@ -2,6 +2,7 @@
 import { cx, cy, idx, inMap, WATER, YOUNG } from '@mandat/shared';
 import { S } from '../state.ts';
 import { FOLK, GAIT, stroll } from './gaits.ts';
+import { GUEST } from './hauling.ts';
 import { type Life, SEA } from './life.ts';
 import type { View } from './view.ts';
 
@@ -20,6 +21,8 @@ export type Figure = (
   gait: number,
   size: number,
   rx: number,
+  /** On skis or on a board. */
+  deed?: 'ski' | 'board',
 ) => void;
 
 /** Everybody on the sand and in the water around the camera. */
@@ -35,6 +38,8 @@ export function seaside(v: View, o: Life, figure: Figure) {
         l: [number, number][] = [];
       for (let i = 0; i < S.crowd.length; i += 3)
         if (S.crowd[i + 1] === -1 - c.id) l.push([S.crowd[i], S.crowd[i + 2]]);
+      // And those who came from the other towns for the day.
+      for (let i = 0; i < b.guests; i++) l.push([GUEST + 9e5 + c.id * 1000 + i, i % 4 === 0 ? YOUNG : 0]);
       for (const [i, [id, act]] of l.entries()) {
         const cell = b.cells[(i * 7 + (id % 3)) % b.cells.length],
           X = cx(cell),
@@ -93,7 +98,7 @@ export function seaside(v: View, o: Life, figure: Figure) {
             CLOTH[(id >> 1) % 7],
             0.12,
           );
-        figure(id, x - dx * 0.09 * big, y + 0.035, z - dz * 0.09 * big, out, GAIT.stand, size, Math.PI / 2);
+        figure(id, x + dx * 0.06 * big, y + 0.02, z + dz * 0.06 * big, out, GAIT.stand, size, Math.PI / 2);
       }
     }
   o.done('towel', towels);

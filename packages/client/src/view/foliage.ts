@@ -65,9 +65,10 @@ export interface Clump {
 }
 /**
  * A lumpy heart, and leaves lying on it like tiles that have come loose: seen from any side the outline is one of
- * leaves, never the edge of a solid. `detail`: of the heart. `many`: leaves, two triangles each.
+ * leaves, never the edge of a solid. `detail`: of the heart, `core`: its radius. `many`: leaves, two
+ * triangles each.
  */
-export function clump(detail: number, many: number, seed: number, size = 0.46): Clump {
+export function clump(detail: number, many: number, seed: number, size = 0.46, core = 0.76): Clump {
   const p: number[] = [],
     light: number[] = [],
     heart = new T.IcosahedronGeometry(1, detail).attributes.position.array,
@@ -81,9 +82,10 @@ export function clump(detail: number, many: number, seed: number, size = 0.46): 
     at = new T.Vector3();
   for (let i = 0; i < heart.length; i += 3) {
     const [a, b, c] = [heart[i], heart[i + 1], heart[i + 2]],
-      r = 0.86 * (1 + Math.sin(a * 4 + seed) * Math.cos(c * 3.4 + b * 2.6 + seed * 2) * 0.17);
+      r = core * (1 + Math.sin(a * 4 + seed) * Math.cos(c * 3.4 + b * 2.6 + seed * 2) * 0.2);
     p.push(a * r, b * r, c * r);
-    light.push(0.86);
+    // What shows between the leaves is the shade inside the crown, never a green ball.
+    light.push(0.5 + 0.12 * Math.max(0, b) + 0.08 * Math.sin(a * 9 + c * 7 + seed));
   }
   for (let i = 0; i < many; i++) {
     // From the top down to a little under the middle: nobody sees the rest.
@@ -115,9 +117,9 @@ export function clump(detail: number, many: number, seed: number, size = 0.46): 
   return { p, light };
 }
 /** Masses for the map, for distant trees, and for gardens drawn by the thousand in one piece. */
-const RICH = [1, 2, 3].map((s) => clump(1, 16, s, 0.5)),
+const RICH = [1, 2, 3].map((s) => clump(1, 18, s, 0.54, 0.52)),
   /** Under the crown and behind it: the leaves do all the work. */
-  LOW = [9, 10].map((s) => clump(0, 14, s, 0.6)),
+  LOW = [9, 10].map((s) => clump(0, 15, s, 0.62, 0.52)),
   PLAIN = [4, 5].map((s) => clump(1, 12, s, 0.5));
 export const SMALL = [6, 7, 8].map((s) => clump(0, 9, s, 0.62));
 /** Tufts around a heart. `wide`, `tall`: half sizes of the crown. White takes the instance colour. */

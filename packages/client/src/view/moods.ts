@@ -3,7 +3,7 @@
  * quarry, the same kiln or the same pots of paint. So each district draws one mood among those of its style, its
  * buildings share it, and each of them wears its own nuance of it: older, paler, warmer than next door.
  */
-import type { BuildingDTO } from '@mandat/shared';
+import { type BuildingDTO, mix, quarterOf } from '@mandat/shared';
 
 export interface Mood {
   wall: string[];
@@ -218,20 +218,11 @@ export const MOODS: Mood[][] = [
     },
   ],
 ];
-/** Side of a district, in cells: about two hundred metres. */
-const DISTRICT = 16;
 export const PLAIN = [1, 1, 1] as const;
-const mix = (a: number, b: number, c: number) => {
-  let h = Math.imul(a + 374761, 668265263) ^ Math.imul(b + 982451, 374761393) ^ Math.imul(c + 7919, 1274126177);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-};
 type Spot = Pick<BuildingDTO, 'x' | 'y' | 'g' | 'city'>;
-/** Mood of a building among `n`. Edges are not drawn with a ruler: near one, some houses belong to the other side. */
+/** Mood of a building among `n`: that of its district. */
 export function moodOf(b: Spot, n: number) {
-  const blur = (s: number) => (mix(b.g, s, 3) - 0.5) * 5,
-    x = Math.floor((b.x + blur(1)) / DISTRICT),
-    y = Math.floor((b.y + blur(2)) / DISTRICT);
+  const [x, y] = quarterOf(b);
   return Math.floor(mix(x, y, b.city) * n) % n;
 }
 /** The nuance of a building: a little paler or darker, warmer or colder. Never another colour. */

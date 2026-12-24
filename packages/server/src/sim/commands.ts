@@ -1,6 +1,7 @@
 /** Single entry point for every city change: player, NPC mayor and deputy all go through here. */
 
 import {
+  ALL_NETS,
   type Brush,
   type BType,
   BUILDABLE,
@@ -8,43 +9,59 @@ import {
   CLASH,
   COST,
   type Command,
+  callDef,
   course,
   cultureOf,
   cx,
   cy,
   DECK,
+  DUTIES,
   FEATS,
   GIFTS,
+  gateOf,
   HALL_COST,
   HIGHWAY,
+  heightOf,
   horizon,
   idx,
   inMap,
+  isTrack,
   isTunable,
-  MAP,
+  levelOver,
   MAX_PROMISES,
   MODES,
   type Net,
+  type Network,
   OFFSHORE,
+  type Plan,
   POLICIES,
   PROMISES,
   packHall,
+  planCost,
+  planExit,
+  planMotorway,
+  planStreet,
   type Raze,
   RESOURCES,
+  ROADWORKS,
   ROOTS,
   RULES,
   SCHOOLS,
+  SERVICE_NAMES,
   STYLES,
+  settled,
+  skiIssue,
   slopeMax,
   TECHS,
   TICKS_PER_HOUR,
+  taken,
   techOf,
   UNITS,
-  viaduct,
 } from '@mandat/shared';
 import { crisisActions } from './actions.ts';
 import { disarm, forge, launch } from './atom.ts';
 import { plead, revolt, ruleOver } from './bonds.ts';
+import { sendTo } from './calls.ts';
 import { ballot, force, levy, lobby } from './council.ts';
 import { canSpeed, craftAct, lockOf, mayorOf, pickTalent, priceHere, talent } from './crafts.ts';
 import { CRISES, resolve } from './crises.ts';
@@ -58,6 +75,7 @@ import { decideFile } from './files.ts';
 import { borrow, repay } from './finance.ts';
 import { remote } from './grid.ts';
 import { earth } from './hands.ts';
+import { haul } from './haulers.ts';
 import { legend, tale } from './heritage.ts';
 import { lead } from './lead.ts';
 import { gesture } from './meet.ts';
@@ -71,8 +89,10 @@ import { dropQuarter, localLaw, nameQuarter, newQuarter, paintQuarter } from './
 import { rescue } from './renewal.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
+import { mendArea } from './roadworks.ts';
 import { dropRoute, layRoute } from './routes.ts';
 import { reply } from './rumours.ts';
+import { blocked } from './ski.ts';
 import { served } from './transport.ts';
 import { answer, propose } from './treaties.ts';
 import { askPeace, atWar, breakPact, canDeclare, declareWar, order, recruit, unitsOf, unqueue } from './war.ts';
@@ -97,6 +117,7 @@ export function siteIssue(w: World, c: City, t: BType, x: number, y: number, n =
   }
   if (d.tech && !knows(c, d.tech)) return `Recherche nécessaire : ${TECHS[d.tech].name}`;
   if (t === 'lumber' && grownTrees(w, x, y, d.radius!).length < 12) return 'Il faut une vraie forêt à moins de 9 cases';
+  if (t === 'ski') return skiIssue(w.height, (i) => blocked(w, i), x, y, n);
   // On a known deposit, any ground will do.
   const vein = t === 'mine' ? veinAt(w, t, x, y, n) : null;
   if (d.minH && !(vein && knowsVein(c, vein)) && !w.footprint(x, y, n).some((i) => w.height[i] >= d.minH!))
@@ -119,6 +140,61 @@ export function siteIssue(w: World, c: City, t: BType, x: number, y: number, n =
 /** Starts works that were paid for day after day. */
 export const breakGround = (w: World, c: City, q: Project) =>
   run(w, c, { k: 'build', type: q.type, x: q.x, y: q.y, rig: q.rig }, undefined, q);
+/** The network as the planners of shared/carriage.ts read it. */
+const site = (w: World): Network => ({
+  road: w.road,
+  flow: w.flow,
+  span: w.span,
+  over: w.over,
+  rail: w.rail,
+  at: w.at,
+  wet: (i) => w.isWater(i),
+});
+/** Carries out the plan of a road, a bridge, a tunnel or a motorway, or says why it cannot be. */
+function pave(w: World, c: City, q: Plan, p?: Player, swap = false): Result {
+  if (q.why) return no(q.why);
+  const s = site(w),
+    motor = q.ground.some(([, lv]) => lv === HIGHWAY),
+    // Whoever gives up its street to a slope or a motorway must not leave a house without a way out.
+    lost = new Set([...q.gone, ...q.ground.filter(([i, lv]) => lv === HIGHWAY && w.road[i]).map(([i]) => i)]);
+  if (lost.size)
+    for (const b of w.buildings.values())
+      if (lost.has(b.road)) return no('Des bâtiments donnent sur cette rue : ils perdraient leur accès');
+  const kept = staked(w, c),
+    ours = (i: number) => mine(w, c, i) || !w.owner[i],
+    // A slip road stays one when the street that leads to it is widened.
+    ground = q.ground.map(([i, lv, f]): Plan['ground'][0] => [i, lv, f || (gateOf(w.flow[i]) >= 0 ? w.flow[i] : 0)]),
+    fresh = ground.filter(([i, lv, f]) => swap || isTrack(w.surf[i]) || f !== w.flow[i] || !settled(s, i, lv, f)),
+    // A plain street simply stops at the border; half a bridge or half a motorway would be worse than none.
+    all = motor || q.up.length > 0;
+  if ([...fresh, ...q.up].some(([i]) => kept.has(i)) && (p || all))
+    return no('Un projet est prévu ici : annulez-le d’abord');
+  if (all && [...fresh, ...q.up].some(([i]) => !ours(i))) return no('Ce terrain appartient à une autre ville');
+  const own = fresh.filter(([i]) => ours(i) && !kept.has(i));
+  if (!own.length && !q.up.length)
+    return no(fresh.length ? 'Ce terrain appartient à une autre ville' : 'Rien à construire ici');
+  const cost = swap
+    ? own.reduce((n, [, lv]) => n + [0, COST.street, COST.avenue, COST.highway][lv], 0)
+    : planCost({ ...q, ground: own }, s) +
+      own.filter(([i, lv, f]) => isTrack(w.surf[i]) && settled(s, i, lv, f)).length * COST.street;
+  if (broke(c, cost)) return no(`Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`);
+  c.money -= cost;
+  for (const [i, lv, f] of own) {
+    if (!swap && !isTrack(w.surf[i]) && settled(s, i, lv, f)) {
+      // Only the slip road is new: the street under it stays as it is.
+      w.flow[i] = f;
+      w.touch(i);
+      w.roads.bump();
+    } else w.setRoad(i, swap ? lv : lv === HIGHWAY ? lv : Math.max(lv, w.flow[i] ? 0 : w.road[i]), f);
+  }
+  for (const i of q.gone) w.setRoad(i, 0);
+  for (const [i, span, over] of q.up) {
+    w.setSpan(i, span, over);
+    // Cables and pipes cross with the street.
+    if (levelOver(over) < HIGHWAY && !w.net[i]) w.setNet(i, ALL_NETS);
+  }
+  return ok('', cost);
+}
 /** Runs a command. What a player changes on the map is recorded, so that they can take it back. */
 export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
   return p && EDITS.has(cmd.k) ? recorded(w, c, cmd, p.id, () => run(w, c, cmd, p)) : run(w, c, cmd, p);
@@ -130,42 +206,33 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
   const poor = (n: number) => broke(c, n);
   switch (cmd.k) {
     case 'road': {
-      // Swapping narrows as well as widens, but never lays anything new.
       const l = course(cmd);
       if (!l) return no('Tracé impossible');
-      if (!cmd.swap && l.some((i) => w.span[i] && w.span[i] < DECK)) return no('Une bretelle est sur le tracé');
-      const list = l.filter(
-        (i) => !w.at[i] && (cmd.swap ? w.road[i] && w.road[i] !== cmd.level : w.road[i] < cmd.level),
-      );
       if (cmd.level === HIGHWAY && !canSpeed(w, c)) return no('Savoir-faire nécessaire : Chantier, niveau 1');
-      if (cmd.level === HIGHWAY) {
-        // A motorway serves nobody on its way: it must not cut a house off from its street.
-        const cut = list.some((i) =>
-          [1, -1, MAP, -MAP].some((d) => {
-            const b = w.buildings.get(w.at[i + d]);
-            return b && b.road === i;
-          }),
-        );
-        if (cut) return no('Des bâtiments donnent sur cette rue : une autoroute les couperait du réseau');
+      if (cmd.swap && cmd.level < HIGHWAY) {
+        // Swapping narrows as well as widens, but never lays anything new.
+        const list = l.filter((i) => w.road[i] && !w.flow[i] && (w.road[i] !== cmd.level || isTrack(w.surf[i])));
+        return pave(w, c, { ground: list.map((i) => [i, cmd.level, 0]), up: [], gone: [], why: '' }, p, true);
       }
-      const kept = staked(w, c);
-      if (p && list.some((i) => kept.has(i))) return no('Un projet est prévu ici : annulez-le d’abord');
-      const own = list.filter((i) => (mine(w, c, i) || !w.owner[i]) && !kept.has(i));
-      if (!own.length) return no(list.length ? 'Ce terrain appartient à une autre ville' : 'Rien à construire ici');
-      const cost = own.reduce(
-        (s, i) => s + (w.isWater(i) ? COST.bridge : [0, COST.street, COST.avenue, COST.highway][cmd.level]),
-        0,
+      const pass = cmd.pass ?? 'auto';
+      return pave(
+        w,
+        c,
+        cmd.level === HIGHWAY ? planMotorway(l, pass, site(w)) : planStreet(l, cmd.level, pass, site(w)),
+        p,
       );
-      if (poor(cost)) return no(`Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`);
-      pay(cost);
-      for (const i of own) w.setRoad(i, cmd.level);
-      return ok('', cost);
     }
+    case 'exit':
+      if (!canSpeed(w, c)) return no('Savoir-faire nécessaire : Chantier, niveau 1');
+      return pave(w, c, planExit(idx(cmd.x, cmd.y), site(w)), p);
     case 'rail': {
       const l = course(cmd),
         tracks = cmd.two === false ? 1 : 2;
       if (!l) return no('Tracé impossible');
-      if (l.some((i) => w.span[i] && w.span[i] < DECK)) return no('Une bretelle est sur le tracé');
+      if (l.some((i) => w.span[i] && Math.abs(heightOf(w.span[i])) < DECK))
+        return no('Une pente de route est sur le tracé');
+      if (l.some((i) => w.flow[i] && w.road[i] === HIGHWAY))
+        return no('Une voie ferrée ne coupe pas une autoroute : posez les rails d’abord, l’autoroute les enjambera');
       const list = l.filter((i) => w.rail[i] < tracks);
       if (list.some((i) => w.at[i])) return no('Un bâtiment est sur le tracé');
       const foreign = list.filter((i) => w.owner[i] && !mine(w, c, i));
@@ -189,26 +256,6 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       for (const i of list) w.setRail(i, tracks);
       return ok(p ? served(w, list[0]) : '', cost);
     }
-    case 'viaduct': {
-      if (!canSpeed(w, c)) return no('Savoir-faire nécessaire : Chantier, niveau 1');
-      const l = course(cmd);
-      if (!l) return no('Tracé impossible');
-      const v = viaduct(l, w.span, w.road);
-      if (v.why) return no(v.why);
-      const all = [...v.up.map(([i]) => i), ...v.ground];
-      if (all.some((i) => w.at[i])) return no('Un bâtiment est sur le tracé');
-      if (all.some((i) => w.owner[i] && !mine(w, c, i))) return no('Ce terrain appartient à une autre ville');
-      if (v.up.some(([i, h]) => h < DECK && (w.road[i] || w.rail[i])))
-        return no('La pente croise une rue ou une voie : commencez plus tôt');
-      if (v.up.some(([i, h]) => h < DECK && w.isWater(i))) return no('Une bretelle doit reposer sur la terre ferme');
-      const fresh = v.up.filter(([i]) => !w.span[i]),
-        cost = fresh.length * COST.viaduct + v.ground.length * COST.highway;
-      if (poor(cost)) return no(`Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`);
-      pay(cost);
-      for (const [i, h] of fresh) w.setSpan(i, h);
-      for (const i of v.ground) w.setRoad(i, HIGHWAY);
-      return ok('', cost);
-    }
     case 'zone': {
       const l = cells(cmd);
       if (!l) return no('Zone trop grande');
@@ -217,7 +264,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
           mine(w, c, i) &&
           !w.road[i] &&
           !w.rail[i] &&
-          !w.span[i] &&
+          !taken(w.span[i]) &&
           !w.at[i] &&
           !w.wall[i] &&
           !w.isWater(i) &&
@@ -246,7 +293,8 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       if (f.some((i) => !mine(w, c, i) && !(afloat && !w.owner[i]))) return no('Hors de votre territoire');
       if (afloat && !f.every((i) => w.isWater(i))) return no('Se pose entièrement sur l’eau');
       if (!afloat && f.some((i) => w.isWater(i))) return no('Impossible sur l’eau');
-      if (f.some((i) => w.at[i] || w.road[i] || w.rail[i] || w.span[i] || w.wall[i])) return no('Emplacement occupé');
+      if (f.some((i) => w.at[i] || w.road[i] || w.rail[i] || taken(w.span[i]) || w.wall[i]))
+        return no('Emplacement occupé');
       if (!old && !cmd.plan) {
         const kept = staked(w, c);
         if (f.some((i) => kept.has(i))) return no('Un projet est prévu ici : annulez-le d’abord');
@@ -394,6 +442,8 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       return spot(w, c, cmd.r, cmd.n, cmd.buy);
     case 'contract':
       return signContract(w, c, cmd.id, cmd.yes);
+    case 'haul':
+      return haul(w, c, cmd);
     case 'tariff':
       return setTariff(w, c, cmd.v);
     case 'lease':
@@ -420,7 +470,8 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       const l = cells(cmd, 400);
       if (!l) return no('Zone trop grande');
       const t = l.filter(
-        (i) => mine(w, c, i) && !w.at[i] && !w.road[i] && !w.rail[i] && !w.span[i] && !w.isWater(i) && !w.tree[i],
+        (i) =>
+          mine(w, c, i) && !w.at[i] && !w.road[i] && !w.rail[i] && !taken(w.span[i]) && !w.isWater(i) && !w.tree[i],
       );
       if (!t.length) return no('Rien à planter ici');
       const cost = t.length * COST.tree;
@@ -434,7 +485,14 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     }
     case 'wall': {
       const t = roadLine(cmd.x0, cmd.y0, cmd.x1, cmd.y1).filter(
-        (i) => mine(w, c, i) && !w.at[i] && !w.road[i] && !w.rail[i] && !w.span[i] && !w.isWater(i) && w.wall[i] < 100,
+        (i) =>
+          mine(w, c, i) &&
+          !w.at[i] &&
+          !w.road[i] &&
+          !w.rail[i] &&
+          !taken(w.span[i]) &&
+          !w.isWater(i) &&
+          w.wall[i] < 100,
       );
       if (!t.length) return no('Aucun terrain libre à vous ici');
       const cost = t.length * COST.wall;
@@ -460,10 +518,29 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       c.mines.push(...t);
       return ok('Mines posées. Vous seul savez où.', cost);
     }
+    case 'mend':
+      return mendArea(w, c, cmd);
+    case 'duty':
+      c.duty[cmd.s] = cmd.v;
+      return ok(`${SERVICE_NAMES[cmd.s].name} : ${DUTIES[cmd.v].name.toLowerCase()}`);
+    case 'dispatch': {
+      const q = w.calls.find((o) => o.id === cmd.call && o.city === c.id);
+      if (!q) return no('Cet appel est déjà terminé');
+      const from = cmd.from ? w.buildings.get(cmd.from) : undefined;
+      if (cmd.from && from?.city !== c.id) return no('Cette équipe n’est pas à vous');
+      const r = sendTo(w, q, cmd.s, from);
+      if (r === 'far') return no('Aucune route ne mène là-bas');
+      if (r === 'none') return no(`${SERVICE_NAMES[cmd.s].name} : aucune équipe disponible`);
+      q.mine = true;
+      return ok(`${SERVICE_NAMES[cmd.s].unit} en route : ${callDef(q.k).name.toLowerCase()}`);
+    }
+    case 'roadworks':
+      c.roadworks = cmd.v;
+      return ok(ROADWORKS[cmd.v].name);
     case 'plu': {
       const s = STYLES[cmd.style];
       if (s.tech && !knows(c, s.tech)) return no(`Recherche nécessaire : ${TECHS[s.tech].name}`);
-      c.plu = { style: cmd.style, height: cmd.height, green: cmd.green };
+      c.plu = { style: cmd.style, height: cmd.height, green: cmd.green, lots: cmd.lots };
       return ok('Règlement appliqué aux prochaines constructions et rénovations');
     }
     case 'tech':

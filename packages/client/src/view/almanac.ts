@@ -2,13 +2,9 @@
  * The year and the day as one sees them, without a step anywhere: how far a season has turned into the next one, when each
  * tree changes its leaves, when the sun rises, and how many windows are lit. Pure functions, tested in almanac.test.ts.
  */
-const soft = (a: number, b: number, v: number) => {
-  const u = Math.max(0, Math.min(1, (v - a) / (b - a)));
-  return u * u * (3 - 2 * u);
-};
-/** `turn`: season and how much of it has gone, 0 to 4. A season is itself for its first half, then leans to the next. */
-export const lean = (turn: number) => soft(0.45, 1, turn - Math.floor(turn));
-export const next = (season: number) => (season + 1) % 4;
+import { along, lean, next, soft } from '@mandat/shared';
+
+export { along, lean, next };
 /** What a plant looks like, `own` being its character (0 early, 1 late): from one season to another, and how far. */
 export function turning(turn: number, own: number) {
   const season = Math.floor(turn) % 4,
@@ -17,11 +13,6 @@ export function turning(turn: number, own: number) {
 }
 /** The season most plants have reached. */
 export const mostly = (turn: number) => Math.floor(turn + 0.3) % 4;
-/** A value given for each season, sliding from one to the next. */
-export const along = (l: readonly number[], turn: number) => {
-  const s = Math.floor(turn) % 4;
-  return l[s] + (l[next(s)] - l[s]) * lean(turn);
-};
 /** Steps of the year at which the plants are drawn again: often while they change, never in between. */
 export const phase = (turn: number) =>
   Math.floor(turn) * 100 + Math.max(0, Math.floor((turn - Math.floor(turn) - 0.45) * 36));

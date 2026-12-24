@@ -45,9 +45,10 @@ describe('grandes catastrophes', () => {
     expect(bad.q.hurt).toBeGreaterThan(5);
     expect(bad.w.wrath).toBeNull();
     expect(bad.c.endured).toBe(1);
-    const hp = (s: typeof bad) =>
-      [...s.w.buildings.values()].filter((b) => b.city === s.c.id).reduce((n, b) => n + b.hp, 0);
-    expect(hp(good)).toBeGreaterThan(hp(bad));
+    // What is left of the walls that stood before: how much was built meanwhile says nothing about the storm.
+    const old = [...deserialize(town).buildings.values()].filter((b) => !b.dead).map((b) => b.id),
+      left = (s: typeof bad) => old.reduce((n, id) => n + (s.w.buildings.get(id)?.hp ?? 0), 0);
+    expect(left(good)).toBeGreaterThan(left(bad));
   });
   it('une tornade ne détruit qu’un couloir', () => {
     const { w, q } = strike('tornado', 1);

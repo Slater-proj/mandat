@@ -22,8 +22,11 @@ import {
   type FurnitureKey,
   type FxDTO,
   featOf,
+  type HaulerDTO,
   type HouseCmd,
+  isLorry,
   type LineDTO,
+  lorryOf,
   MAP,
   type MarketDTO,
   type MeDTO,
@@ -31,6 +34,7 @@ import {
   type NewsDTO,
   type Options,
   type PaperDTO,
+  type Pass,
   type PersonLine,
   type PlaceDTO,
   type PlayMode,
@@ -50,7 +54,8 @@ import {
 } from '@mandat/shared';
 import { useEffect, useState } from 'preact/hooks';
 import type { Verdict } from './view/bench.ts';
-import { depart, type Journey, journey } from './view/journeys.ts';
+import { depart, type Journey, journey, keyOf, ownerOf } from './view/journeys.ts';
+import { heed, type Run } from './view/sirens.ts';
 
 export type PanelId =
   | 'city'
@@ -72,6 +77,8 @@ export type PanelId =
   | 'economy'
   | 'nature'
   | 'transport'
+  | 'wheel'
+  | 'rescue'
   | 'quests'
   | 'crafts'
   | 'world';
@@ -84,9 +91,10 @@ export type Tool =
   | { k: 'net'; net: Net }
   | { k: 'tree' }
   | { k: 'annex' }
+  | { k: 'mend' }
   | { k: 'wall' }
   | { k: 'rail'; two: boolean }
-  | { k: 'viaduct' }
+  | { k: 'exit' }
   | { k: 'minefield' }
   | { k: 'route' }
   | { k: 'quarterPaint'; id: number }
@@ -113,6 +121,8 @@ export const S = {
   status: 'offline' as 'offline' | 'login' | 'live',
   error: '',
   me: null as MeDTO | null,
+  /** Cell of the street whose sheet is open, -1 when there is none. */
+  street: -1,
   tick: 0,
   ms: 0,
   /** Name of the game that runs, and list of all of them once asked for. */
@@ -136,6 +146,7 @@ export const S = {
   fallout: u8(),
   /** District of each cell, 0 for none. */
   quarter: u8(),
+  /** State of the streets: see `TRACK`. */ surf: u8(),
   market: null as MarketDTO | null,
   /** Disaster under way or on its way, and the tick its position was given for. */
   wrath: null as WrathDTO | null,
@@ -147,16 +158,22 @@ export const S = {
   saga: { era: 'dawn', since: 0, log: [], dim: 0, lost: [], firsts: {}, salvos: [] } as SagaDTO,
   rail: u8(),
   span: u8(),
+  over: u8(),
+  flow: u8(),
   net: u8(),
   /** Bus or tram line being drawn, stop after stop. `id`: existing line being changed. */
-  route: { k: 'bus' as RouteKind, id: 0, stops: [] as number[] },
+  /** `held`: position of the stop taken in hand, waiting for its new place, or -1. */
+  route: { k: 'bus' as RouteKind, id: 0, stops: [] as number[], held: -1 },
   /** Last district painted, and what colours the map on behalf of an open panel. */
   painted: 0,
   tint: '' as '' | 'routes' | 'quarters',
   /** Answer of the adviser. */
   counsel: null as CounselDTO | 'wait' | null,
   lines: [] as LineDTO[],
-  wild: { heat: [], herds: [], crews: [], wrecks: [], ruins: [], flood: 0, dry: 0, snow: 0 } as WildDTO,
+  haulers: [] as HaulerDTO[],
+  /** Lorry whose sheet is open, or 0. */
+  lorry: 0,
+  wild: { heat: [], herds: [], crews: [], calls: [], wrecks: [], ruins: [], flood: 0, dry: 0, snow: 0 } as WildDTO,
   options: {} as Options,
   treaties: [] as TreatyDTO[],
   online: [] as { name: string; mode: PlayMode; city: number; admin: boolean }[],
@@ -165,7 +182,17 @@ export const S = {
   shouts: [] as { who: string; text: string }[],
   console: [] as { text: string; ok: boolean }[],
   /** Settings of the editing tools: brush, laying or removing, converting existing roads. `quote`: estimated price. */
-  edit: { size: 4, force: 2, remove: false, swap: false, quote: 0, shape: 'corner' as Shape, bend: 3, turn: false },
+  edit: {
+    size: 4,
+    force: 2,
+    remove: false,
+    swap: false,
+    quote: 0,
+    shape: 'corner' as Shape,
+    bend: 3,
+    turn: false,
+    pass: 'auto' as Pass,
+  },
   /** How the next public building is paid: at once, by instalments, or overbilled. */
   deal: '' as '' | 'plan' | 'rig',
   /** Furniture being placed at home, with its rotation. `n`: index of an item being moved. */
@@ -182,6 +209,8 @@ export const S = {
   crowd: [] as number[],
   /** Building where each vehicle stands, by owner and kind: see view/kerb.ts. */
   rest: new Map<number, number>(),
+  /** What everybody looks like, see shared/wardrobe.ts. */
+  looks: new Map<number, number>(),
   wars: [] as WarDTO[],
   lapse: false,
   fresh: new Map<number, number>(),
@@ -190,6 +219,8 @@ export const S = {
   buildings: new Map<number, BuildingDTO>(),
   /** Trips as they are shown, see view/journeys.ts. */
   trips: new Map<number, Journey>(),
+  /** Emergency vehicles on show, see view/sirens.ts. */
+  runs: new Map<number, Run>(),
   cities: [] as CityDTO[],
   contracts: [] as ContractDTO[],
   news: [] as NewsDTO[],
@@ -236,6 +267,9 @@ export const S = {
     deep?: number;
   },
 };
+let alarmed = '';
+const urgent = (w: WildDTO) =>
+  `${w.calls.map((q) => `${q.i}${q.d.length}`)}/${w.crews.map((k) => `${k.i}${k.b}${k.r ?? 0}`)}`;
 type Hook = 'wild' | 'rest' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
 const hooks = new Map<Hook, ((x?: unknown) => void)[]>(),
   subs = new Set<() => void>();
@@ -447,6 +481,22 @@ function setUnits(l: UnitDTO[]) {
 function stand(l: number[]) {
   for (let i = 0; i < l.length; i += 2) l[i + 1] ? S.rest.set(l[i], l[i + 1]) : S.rest.delete(l[i]);
 }
+function dressed(l: number[]) {
+  for (let i = 0; i < l.length; i += 2) l[i + 1] ? S.looks.set(l[i], l[i + 1]) : S.looks.delete(l[i]);
+}
+/** Lorries of the companies: at home until they are seen elsewhere, gone when they are sold. */
+function garage() {
+  const all = new Set<number>();
+  for (const h of S.haulers)
+    if (h.k === 'road')
+      for (let n = 0; n < h.n; n++) {
+        const i = lorryOf(h.id, n),
+          key = keyOf(i, 5);
+        all.add(key);
+        if (!S.rest.has(key) && !S.trips.has(i) && h.at[n]) S.rest.set(key, h.at[n]);
+      }
+  for (const key of S.rest.keys()) if (isLorry(ownerOf(key)) && !all.has(key)) S.rest.delete(key);
+}
 /** Where no line runs yet, whoever would take the bus walks. */
 const ridden = (t: TripDTO): TripDTO => (t.m === 2 && !S.cities[t.c]?.routes.length ? { ...t, m: 0 } : t);
 function mark(b: BuildingDTO, v: number) {
@@ -495,13 +545,19 @@ function receive(m: ServerMsg) {
       S.burn = bin(m.map.burn);
       S.fallout = bin(m.map.fallout);
       S.quarter = bin(m.map.quarter);
+      S.surf = bin(m.map.surf);
       S.saga = m.saga;
       S.rail = bin(m.map.rail);
       S.span = bin(m.map.span);
+      S.over = bin(m.map.over);
+      S.flow = bin(m.map.flow);
       S.net = bin(m.map.net);
       S.lines = m.lines;
+      S.haulers = m.haulers;
       S.places = m.places;
       S.wild = m.wild;
+      S.runs.clear();
+      heed(S.runs, m.wild.crews, true);
       S.options = m.options;
       S.treaties = m.treaties;
       S.wars = m.wars;
@@ -513,8 +569,11 @@ function receive(m: ServerMsg) {
       for (const b of m.buildings) mark(b, b.id);
       S.cities = m.cities;
       S.rest.clear();
+      S.looks.clear();
+      dressed(m.looks);
       stand(m.rest);
       S.trips = new Map(m.trips.map((t) => [t.i, journey(ridden(t), (m.tick - t.s) / t.d)]));
+      garage();
       S.news = m.news;
       S.contracts = m.contracts;
       S.weather = m.weather;
@@ -536,11 +595,17 @@ function receive(m: ServerMsg) {
       S.sky = m.sky;
       S.skyAt = performance.now();
       S.speed = m.speed;
-      for (const t of m.trips) depart(S.trips, ridden(t));
+      for (const t of m.trips) {
+        depart(S.trips, ridden(t));
+        // A lorry waits where its trip ends, or out of the map.
+        if (t.m === 5) stand([keyOf(t.i, 5), t.t ?? 0]);
+      }
       if (m.tick % 6) return;
       break;
     case 'lines':
       S.lines = m.lines;
+      S.haulers = m.haulers;
+      garage();
       break;
     case 'map': {
       for (let i = 0; i < m.cells.length; i += CELL) {
@@ -558,6 +623,9 @@ function receive(m: ServerMsg) {
         S.net[c] = m.cells[i + 11];
         S.fallout[c] = m.cells[i + 12];
         S.quarter[c] = m.cells[i + 13];
+        S.surf[c] = m.cells[i + 14];
+        S.over[c] = m.cells[i + 15];
+        S.flow[c] = m.cells[i + 16];
       }
       for (const id of m.rm) {
         const b = S.buildings.get(id);
@@ -660,6 +728,9 @@ function receive(m: ServerMsg) {
       stand(m.l);
       fire('rest');
       return;
+    case 'looks':
+      dressed(m.l);
+      return;
     case 'lapse':
       S.lapse = m.on;
       break;
@@ -672,7 +743,13 @@ function receive(m: ServerMsg) {
       break;
     case 'wild':
       S.wild = m.wild;
+      heed(S.runs, m.wild.crews);
       fire('wild');
+      // Herds move all the time and no panel cares; a call for help changes what is on the screen.
+      if (urgent(m.wild) !== alarmed) {
+        alarmed = urgent(m.wild);
+        notify();
+      }
       return;
     case 'options':
       S.options = m.options;
@@ -710,6 +787,7 @@ export function setPanel(p: PanelId | '') {
     wanted = '';
     S.agent = null;
     S.building = null;
+    S.street = -1;
   }
   notify();
 }
@@ -741,7 +819,7 @@ export function tint(k: typeof S.tint) {
 }
 /** Takes the pencil to draw a line, new or existing. */
 export function startRoute(k: RouteKind, r?: RouteDTO) {
-  S.route = { k, id: r?.id ?? 0, stops: r ? [...r.stops] : [] };
+  S.route = { k, id: r?.id ?? 0, stops: r ? [...r.stops] : [], held: -1 };
   setTool({ k: 'route' });
 }
 export function setTool(t: Tool | null) {
@@ -759,6 +837,7 @@ export function setTool(t: Tool | null) {
     wanted = '';
     S.agent = null;
     S.building = null;
+    S.street = -1;
     S.panel = '';
   }
   fire('tool');
@@ -773,18 +852,37 @@ export function setLayer(id: string) {
 }
 export function openAgent(id: number) {
   wanted = 'agent';
+  S.street = -1;
+  S.lorry = 0;
   S.building = null;
   S.panel = '';
   send({ t: 'agent', id });
 }
 export function openBuilding(id: number) {
   wanted = 'building';
+  S.street = -1;
   S.agent = null;
   S.panel = '';
   S.follow = 0;
   send({ t: 'building', id });
 }
+/** Sheet of a street. All it shows is already here. */
+export function openStreet(i: number) {
+  closeInfo();
+  S.panel = '';
+  S.street = i;
+  notify();
+}
+/** One lorry of a company: what it carries, for whom, and the company behind it. */
+export function openLorry(i: number) {
+  closeInfo();
+  S.panel = '';
+  S.lorry = i;
+  notify();
+}
 export function closeInfo() {
+  S.street = -1;
+  S.lorry = 0;
   wanted = '';
   S.agent = null;
   S.building = null;

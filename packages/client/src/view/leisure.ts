@@ -284,6 +284,140 @@ function pool(p: Plot) {
   for (let i = 0; i < 3; i++) parasol(k, -0.6 + i * 0.42, 0.88, BRIGHT[(i * 2 + v) % 6]);
   p.fence(0.12, '#7fa7b8', [0.8, 0.2], false, 0.05).row(0.6, 0.84, 0.9, 0.84, 2, 1.1);
 }
+/** A palm: a slender trunk that leans, a crown of drooping leaves. */
+function palm(p: Plot, x: number, z: number, h: number) {
+  const a = p.r(0, 6.28),
+    lean = 0.05 * h,
+    top: [number, number, number] = [x + Math.cos(a) * lean, h, z + Math.sin(a) * lean];
+  p.beam([x, 0.02, z], top, 0.02, 0.02, '#9a7f5f');
+  for (let i = 0; i < 9; i++) {
+    const t = (i / 9) * 6.283 + a,
+      r = 0.13 + (i % 3) * 0.02,
+      mid: [number, number, number] = [top[0] + Math.cos(t) * r * 0.55, h + 0.03, top[2] + Math.sin(t) * r * 0.55],
+      end: [number, number, number] = [top[0] + Math.cos(t) * r, h - 0.05, top[2] + Math.sin(t) * r],
+      c = i % 2 ? '#5f8f45' : '#6f9f4d';
+    p.beam(top, mid, 0.034, 0.004, c).beam(mid, end, 0.026, 0.004, c);
+  }
+}
+/** Seaside resort: a white hotel with awnings, a casino with a dome, beach huts, palms along the promenade. */
+function riviera(p: Plot) {
+  const { k, v } = p,
+    wall = p.pick(['#f6f1e6', '#f3e3cf', '#eef0ee', '#f5ead9']),
+    slate = p.pick(['#6d7f8c', '#7b8a80', '#5f7f86']),
+    cloth = p.pick(BRIGHT);
+  p.ground('#e9dfc8');
+  p.flat(0, 1.0, 2.9, 0.62, '#d9cdb4', 1);
+  // The hotel: a long front between two towers, four floors of balconies.
+  const Z = -0.42,
+    H = 0.72;
+  k.box(0, 0.02, Z, 1.5, H, 0.5, wall).windows(0, 0.04, Z, 1.5, 0.5, 4, 0.17, 13, 4, '#7fa9bd', 0.55);
+  k.hip(0, 0.02 + H, Z, 1.6, 0.17, 0.6, slate, 0.7);
+  for (let f = 1; f < 4; f++) k.box(0, 0.04 + f * 0.17, Z + 0.275, 1.46, 0.01, 0.06, '#ffffff');
+  for (const s of [-1, 1]) {
+    k.box(s * 0.84, 0.02, Z + 0.03, 0.3, 0.88, 0.56, wall)
+      .windows(s * 0.84, 0.04, Z + 0.03, 0.3, 0.56, 5, 0.17, 2, 4, '#7fa9bd', 0.5)
+      .box(s * 0.84, 0.9, Z + 0.03, 0.34, 0.03, 0.6, '#ffffff')
+      .hip(s * 0.84, 0.93, Z + 0.03, 0.34, 0.3, 0.6, slate, 0.3)
+      .cyl(s * 0.84, 1.2, Z + 0.03, 0.006, 0.004, 0.16, '#d9cdb4', 6);
+    k.box(s * 0.84 + 0.045, 1.3, Z + 0.03, 0.08, 0.05, 0.003, cloth);
+  }
+  // Striped awning over the terrace, tables under it.
+  for (let i = 0; i < 15; i++)
+    k.box(-0.65 + i * 0.093, 0.2 - 0.002 * (i % 2), Z + 0.35, 0.093, 0.012, 0.2, i % 2 ? '#ffffff' : cloth);
+  for (let i = 0; i < 6; i++) k.cyl(-0.6 + i * 0.24, 0.02, Z + 0.42, 0.04, 0.04, 0.05, '#ffffff', 8);
+  // Casino: a rotunda under a copper dome.
+  k.cyl(1.12, 0.02, 0.36, 0.27, 0.27, 0.3, wall, 20).cyl(1.12, 0.32, 0.36, 0.3, 0.3, 0.025, '#ffffff', 20);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * 6.283;
+    k.box(
+      1.12 + Math.cos(a) * 0.27,
+      0.07,
+      0.36 + Math.sin(a) * 0.27,
+      0.05,
+      0.19,
+      0.05,
+      i % 2 ? '#7fa9bd' : '#ffffff',
+      i % 2 ? 0.7 : 0,
+    );
+  }
+  const dome = new T.SphereGeometry(0.25, 20, 8, 0, 6.2832, 0, Math.PI / 2);
+  dome.translate(1.12, 0.345, 0.36);
+  k.add(dome, '#6fae9c').cyl(1.12, 0.58, 0.36, 0.04, 0.03, 0.07, '#ffffff', 10);
+  // Pool of the hotel, loungers around it.
+  k.box(-0.62, 0.02, 0.28, 0.9, 0.018, 0.4, '#f7f5ee');
+  water(k, -0.62, 0.28, 0.82, 0.32, 0.036);
+  for (let i = 0; i < 6; i++) lounger(k, -1.0 + i * 0.15, 0.56, BRIGHT[(i + v) % 6]);
+  for (let i = 0; i < 3; i++) parasol(k, -0.92 + i * 0.3, 0.6, cloth);
+  // Beach huts, each its own colour.
+  for (let i = 0; i < 8; i++) {
+    const x = -1.32 + i * 0.12;
+    k.box(x, 0.02, -1.02, 0.09, 0.12, 0.1, i % 2 ? '#ffffff' : BRIGHT[(i + v) % 6])
+      .gable(x, 0.14, -1.02, 0.1, 0.05, 0.12, i % 2 ? BRIGHT[(i + v) % 6] : '#ffffff')
+      .box(x, 0.02, -0.968, 0.045, 0.09, 0.004, '#fbf7ee');
+  }
+  p.park(0.72, -1.1, 1.3, 0.5, 0.7);
+  for (let i = 0; i < 7; i++) palm(p, -1.32 + i * 0.44, 1.18, 0.42 + (i % 3) * 0.05);
+  for (const x of [-1.35, 1.38]) palm(p, x, 0.02, 0.5);
+  for (let i = 0; i < 5; i++) k.bench(-1.1 + i * 0.55, 0.84, Math.PI);
+}
+/** Valley station: cabins turn in the hall, whichever way the summit lies; tickets, skis to rent, and a hot chocolate. */
+function ski(p: Plot) {
+  const { k, v } = p,
+    timber = p.pick(['#b98d5e', '#a97c55', '#c89b68']),
+    slate = p.pick(['#5d6670', '#6b5a4c', '#4f5a63']);
+  p.ground('#cfcabd');
+  p.flat(0, 0.78, 2.8, 0.62, '#ddd8cb', 1);
+  // The hall: open on every side at the height of the rope, a wheel under a roof that floats.
+  k.box(0, 0.02, 0, 0.84, 0.36, 0.84, '#a9a294')
+    .windows(0, 0.05, 0, 0.84, 0.84, 1, 0.26, 7, 7, GLASS, 0.8)
+    .box(0, 0.38, 0, 0.98, 0.03, 0.98, timber);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) k.box(a * 0.43, 0.41, b * 0.43, 0.045, 0.5, 0.045, timber);
+  k.cyl(0, 0.41, 0, 0.05, 0.05, 0.42, STEEL, 10).cyl(0, 0.79, 0, 0.17, 0.17, 0.02, '#d8a021', 18);
+  k.hip(0, 0.9, 0, 1.12, 0.26, 1.12, slate, 0.35).box(0, 0.88, 0, 1.12, 0.025, 1.12, timber);
+  for (const s of [-1, 1])
+    k.box(0, 0.41, s * 0.47, 0.9, 0.05, 0.014, timber).box(s * 0.47, 0.41, 0, 0.014, 0.05, 0.9, timber);
+  // Wide stairs up to the platform.
+  for (let i = 0; i < 7; i++) k.box(0, 0.02, 0.47 + i * 0.05, 0.3, 0.33 - i * 0.047, 0.05, '#c4beb0');
+  // Rental shop and ticket office, two chalets side by side.
+  for (const [x, z, w, d, h] of [
+    [-1.02, -0.12, 0.66, 0.72, 0.3],
+    [1.04, -0.3, 0.6, 0.6, 0.22],
+  ]) {
+    k.box(x, 0.02, z, w, 0.09, d, '#a9a294')
+      .box(x, 0.11, z, w, h, d, timber)
+      .windows(x, 0.12, z, w, d, 1, h - 0.03, 4, 4, '#8fc0cf', 0.55)
+      .gable(x, 0.11 + h, z, w + 0.16, 0.24, d + 0.18, slate, true)
+      .box(x, 0.11 + h - 0.05, z + d / 2 + 0.05, w * 0.94, 0.012, 0.1, timber)
+      .box(x, 0.11 + h - 0.038, z + d / 2 + 0.096, w * 0.94, 0.045, 0.008, timber)
+      .box(x + w * 0.24, 0.11 + h + 0.1, z - 0.1, 0.06, 0.2, 0.06, '#a9a294');
+    for (let i = 0; i < 5; i++)
+      k.box(x - w * 0.36 + i * w * 0.18, 0.11 + h + 0.008, z + d / 2 + 0.1, 0.035, 0.022, 0.02, BRIGHT[(i + v) % 6]);
+  }
+  // Rack of skis against the wall, benches to put the boots on.
+  for (let i = 0; i < 9; i++) k.box(-1.26 + i * 0.05, 0.04, 0.3, 0.014, 0.13, 0.012, BRIGHT[(i * 5 + v) % 6], 0, 0.2);
+  k.box(-1.06, 0.02, 0.31, 0.5, 0.03, 0.03, WOOD).bench(-0.62, 0.7, 0).bench(-0.98, 0.7, 0);
+  // Terrace of the café.
+  for (let i = 0; i < 3; i++) {
+    const x = 0.78 + i * 0.24;
+    k.cyl(x, 0.02, 0.24, 0.05, 0.05, 0.05, '#f4f1ea', 8);
+    parasol(k, x, 0.24, BRIGHT[(i + v) % 6]);
+  }
+  // Map of the runs, flags, sledges for hire.
+  k.box(-0.36, 0.02, 0.98, 0.012, 0.2, 0.012, WOOD).box(-0.12, 0.02, 0.98, 0.012, 0.2, 0.012, WOOD);
+  k.box(-0.24, 0.1, 0.98, 0.3, 0.17, 0.014, '#eef6fb').box(-0.24, 0.13, 0.989, 0.2, 0.09, 0.002, '#7fb3cf');
+  for (let i = 0; i < 4; i++) {
+    k.box(0.36 + i * 0.16, 0.02, 1.02, 0.008, 0.4, 0.008, '#e9e4d8');
+    k.box(0.395 + i * 0.16, 0.3, 1.02, 0.066, 0.11, 0.003, BRIGHT[(i * 2 + v) % 6]);
+  }
+  p.park(-0.1, -1.08, 2.3, 0.62, 0.7);
+  for (const [x, z] of [
+    [-1.34, 0.66],
+    [1.36, 0.5],
+    [1.32, 0.94],
+    [-1.36, 1.0],
+  ])
+    k.tree(x, z, 0.62, '#3f6b4a');
+}
 function museum(p: Plot) {
   const { k, v } = p;
   p.ground('#d6d0c0');
@@ -503,6 +637,8 @@ function cemetery(p: Plot) {
 }
 export const LEISURE: Record<string, (p: Plot) => void> = {
   fair,
+  ski,
+  riviera,
   zoo,
   pool,
   museum,
@@ -517,6 +653,8 @@ export const LEISURE: Record<string, (p: Plot) => void> = {
 /** Where visitors walk on these plots: middle and half sizes, off the pens, the graves and the water. */
 export const STROLL: Record<string, [number, number, number, number]> = {
   fair: [0.3, 0.95, 0.75, 0.42],
+  ski: [-0.2, 0.78, 0.6, 0.16],
+  riviera: [0, 0.98, 1.2, 0.14],
   zoo: [0, -0.12, 1.65, 0.1],
   pool: [0, 0.8, 0.8, 0.1],
   sports: [0, 0.42, 0.85, 0.36],

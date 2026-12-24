@@ -24,7 +24,7 @@ import { crash } from './hazards.ts';
 import { remember } from './people.ts';
 import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
-import { capacity, drawnLines, routesDaily, track } from './routes.ts';
+import { capacity, drawnLines, routesDaily, track, yardOf } from './routes.ts';
 import { embargoed, partners } from './treaties.ts';
 import { atWar } from './war.ts';
 import { efficiency } from './works.ts';
@@ -84,7 +84,7 @@ const lengthOf = (p: number[]) => {
   return d;
 };
 /** Buildings at both ends of a line. */
-export const stops = (l: LineDTO) => l.id.slice(l.k.length).split('-').map(Number);
+export const stops = (l: LineDTO) => l.id.slice(l.k.length).split('#')[0].split('-').map(Number);
 function line(k: LineKind, a: Building, b: Building | null, path: number[], tag = ''): LineDTO {
   return {
     id: `${k}${a.id}-${b?.id ?? tag}`,
@@ -264,9 +264,33 @@ export function liftTracks(w: World) {
     }
   }
 }
+/** Goods trains, ships and planes of the transport companies: they run where a line already goes. */
+function fleets(w: World, all: LineDTO[]): LineDTO[] {
+  const out: LineDTO[] = [];
+  for (const h of w.haulers) {
+    const near = all.filter((l) => !l.firm && stops(l).includes(h.base));
+    if (h.k === 'rail') for (const l of near.filter((q) => q.k === 'freight').slice(0, h.n)) l.firm = h.id;
+    else if (h.k !== 'road') {
+      const kinds: LineKind[] = h.k === 'sea' ? ['ferry', 'cargo'] : ['flight'],
+        l =
+          near.filter((q) => kinds.includes(q.k))[h.id % Math.max(1, near.length)] ??
+          near.find((q) => kinds.includes(q.k));
+      if (!l) continue;
+      const k: LineKind = h.k === 'sea' ? 'cargo' : 'flight';
+      out.push({
+        ...l,
+        k,
+        id: `${k}${l.id.slice(l.k.length)}#${h.id}`,
+        firm: h.id,
+        ...(k === 'cargo' && { veh: h.n }),
+      });
+    }
+  }
+  return out;
+}
 /** Rebuilds every line when something was built, closed or demolished. */
 export function refreshLines(w: World) {
-  const key = `${w.roads.version}/${w.railVersion}/${w.landVersion}/${w.bVersion}`;
+  const key = `${w.roads.version}/${w.railVersion}/${w.landVersion}/${w.bVersion}/${w.hauls}`;
   if (key !== w.linesKey) {
     w.linesKey = key;
     const old = new Map(w.lines.map((l) => [l.id, l])),
@@ -292,6 +316,7 @@ export function refreshLines(w: World) {
       if (a.type === 'intl')
         next.push(line('flight', a, null, [from, idx(clamp(a.x + ((a.id * 5) % 41) - 20, 0, MAP - 1), y)], 'y'));
     });
+    next.push(...fleets(w, next));
     // Drawn lines replace the loops that depots run by themselves.
     next.push(...drawnLines(w));
     for (const c of w.cities)
@@ -337,31 +362,63 @@ export function clash(a: LineDTO, b: LineDTO): number {
 /** One period for a whole network, and for each line the departure that keeps it clear of the others. */
 function timetable(l: LineDTO[]) {
   if (!l.length) return;
+  // Trains waiting in the stations take room: where that leaves a line without a slot, they all wait out of sight.
+  if (depart(l, false) && l[0].k !== 'flight') depart(l, true);
+}
+/** How many of these lines run past one end of a line: the busier it is, the worse a place to wait. */
+function crowd(l: LineDTO[], a: LineDTO, end: 0 | 1): number {
+  const q = pointAt(a.p, end ? a.len : 0);
+  let n = 0;
+  for (const b of l) {
+    if (b !== a && b.rest !== undefined && !b.hide) {
+      const p = pointAt(b.p, b.rest ? b.len : 0);
+      if (Math.hypot(p.x - q.x, p.y - q.y) < HEADWAY) n += 3;
+    }
+    for (let d = 0; d <= b.len; d += 2) {
+      const p = pointAt(b.p, d);
+      if (Math.hypot(p.x - q.x, p.y - q.y) > 2) continue;
+      n++;
+      break;
+    }
+  }
+  return n;
+}
+/** `hide`: idle trains leave the platforms. Returns how many lines found no departure. */
+function depart(l: LineDTO[], hide: boolean): number {
   const per = Math.ceil(Math.max(...l.map(roundTrip), 72) + l.length * 24),
-    done: LineDTO[] = [];
+    done: LineDTO[] = [],
+    quiet = (a: LineDTO): (0 | 1)[] => (crowd(l, a, 0) < crowd(l, a, 1) ? [0, 1] : [1, 0]);
   for (const a of l) {
     a.per = per;
+    // When every departure is taken, a plane may still fly above the others. A train waits at one of its two stations,
+    // beyond the edge of the map when it goes there, and out of sight only if every platform is needed.
+    const ways: Partial<LineDTO>[] =
+      a.k === 'flight'
+        ? Array.from({ length: LEVELS }, (_, fl) => ({ fl }))
+        : (a.b < 0 ? [1 as const] : a.ring ? [0 as const] : quiet(a)).map((rest) => ({ rest }));
+    if (a.k !== 'flight') {
+      ways.push({ ...ways[0], hide: true });
+      if (hide) ways.splice(0, ways.length - 1);
+    }
     let best = 1e9,
-      at = 0;
-    let level = 0;
-    // When every departure is taken, a plane may still fly above the others.
-    for (let fl = 0; fl < (a.k === 'flight' ? LEVELS : 1) && best; fl++)
+      pick: Partial<LineDTO> = {};
+    for (const way of ways)
       for (let ph = 0; ph < per && best; ph += 6) {
-        a.ph = ph;
-        if (a.k === 'flight') a.fl = fl;
-        const n = done.reduce((s, b) => s + clash(a, b), 0);
+        Object.assign(a, way, { ph });
+        let n = 0;
+        for (const b of done) if ((n += clash(a, b)) >= best) break;
         if (n < best) {
           best = n;
-          at = ph;
-          level = fl;
+          pick = { ...way, ph };
         }
       }
-    a.ph = at;
-    if (a.k === 'flight') a.fl = level;
+    delete a.hide;
+    Object.assign(a, pick);
     // No room left at all: this line waits for a better network rather than causing a collision.
-    if (best) a.full = true;
-    else done.push(a);
+    a.full = best ? true : undefined;
+    if (!best) done.push(a);
   }
+  return l.length - done.length;
 }
 /** A bus route joins the depot, a place people need, the town hall and homes far away. */
 function busLoop(w: World, c: City, d: Building, out: LineDTO[]) {
@@ -385,7 +442,7 @@ function busLoop(w: World, c: City, d: Building, out: LineDTO[]) {
     if (!p) return;
     path.push(...(path.length ? p.slice(1) : p));
   }
-  if (path.length > 6) out.push(line('bus', d, null, path, 'loop'));
+  if (path.length > 6) out.push({ ...line('bus', d, null, path, 'loop'), yard: yardOf(w, d, d.road) });
 }
 /** Why a line is not running right now, or ''. */
 function halted(w: World, l: LineDTO): string {
@@ -394,6 +451,11 @@ function halted(w: World, l: LineDTO): string {
     a = stops(l)[0],
     dep = w.buildings.get(a);
   if (!w.opts.transport) return 'Lignes suspendues par l’administration';
+  if (l.k === 'metro') {
+    if (!track(w, l.stops!, 'metro')) return 'Une station n’a plus de rue';
+    if (w.flood > 1.5) return 'Tunnels inondés';
+    return w.cities[l.a].power[0] < w.cities[l.a].power[1] * 0.5 ? 'Plus de courant' : '';
+  }
   if (l.route) {
     if (!dep) return 'Aucun dépôt de bus';
     if (!track(w, l.stops!)) return 'Rue coupée entre deux arrêts';
@@ -422,6 +484,11 @@ export function transportDaily(w: World) {
     // Passengers of drawn lines were counted one by one (see routes.ts).
     if (l.route) continue;
     l.load = l.cash = 0;
+    // The till of a company is its own (see haulers.ts).
+    if (l.id.includes('#')) {
+      l.load = w.haulers.find((h) => h.id === l.firm)?.moved ?? 0;
+      continue;
+    }
     if (!l.on) continue;
     const A = w.cities[l.a],
       B = l.b >= 0 ? w.cities[l.b] : null,
@@ -483,6 +550,7 @@ export function transportDaily(w: World) {
         flight: 'Premier vol',
         bus: '',
         tram: '',
+        metro: '',
       }[l.k];
       if (what)
         w.say(A.id, 'region', `${what} : ${A.name}${B ? ` et ${B.name} sont reliées` : ' s’ouvre au monde'}`, {

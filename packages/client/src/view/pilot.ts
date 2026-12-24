@@ -395,10 +395,37 @@ export class Pilot {
       );
     }
   }
-  /** Opens a building site around the centre of the picture. */
+  /** Middle of the free ground nearest to the centre of the picture: nobody should have to look for it. */
+  private ground(): [number, number] {
+    const x = Math.round(this.v.target.x),
+      z = Math.round(this.v.target.z),
+      me = (S.me?.city ?? -1) + 1,
+      free = (X: number, Z: number) => {
+        let n = 0;
+        for (let b = 1 - SITE / 2; b < SITE / 2 - 1; b++)
+          for (let a = 1 - SITE / 2; a < SITE / 2 - 1; a++) {
+            const i = inMap(X + a, Z + b) ? idx(X + a, Z + b) : -1;
+            if (i < 0 || S.at[i] || S.road[i] || S.rail[i] || S.wall[i] || !(isGod() || S.owner[i] === me)) continue;
+            if (this.v.yAt(X + a + 0.5, Z + b + 0.5) > SEA) n++;
+          }
+        return n;
+      };
+    // An empty field a little further beats a garden between two houses.
+    for (const enough of [0.62, 0.4])
+      for (let r = 0; r <= 40; r += 3)
+        for (let k = 0; k < Math.max(1, r * 2); k++) {
+          const a = (k / Math.max(1, r * 2)) * Math.PI * 2,
+            X = Math.round(x + Math.sin(a) * r),
+            Z = Math.round(z + Math.cos(a) * r);
+          if (free(X, Z) >= enough * SITE * SITE) return [X, Z];
+        }
+    return [x, z];
+  }
+  /** Opens a building site on the free ground nearest to the centre of the picture. */
   private open(kind: Machine): string {
-    const x0 = Math.max(0, Math.min(MAP - SITE, Math.round(this.v.target.x) - SITE / 2)),
-      z0 = Math.max(0, Math.min(MAP - SITE, Math.round(this.v.target.z) - SITE / 2)),
+    const [mx, mz] = this.ground(),
+      x0 = Math.max(0, Math.min(MAP - SITE, mx - SITE / 2)),
+      z0 = Math.max(0, Math.min(MAP - SITE, mz - SITE / 2)),
       at = (x: number, z: number) => idx(x0 + x, z0 + z),
       locked = (x: number, z: number) => {
         if (x < 0 || z < 0 || x >= SITE || z >= SITE) return true;
@@ -429,6 +456,7 @@ export class Pilot {
       locked,
       sea: SEA + uni.flood.value * HS,
       wet: rain ? 0.6 : 0.18,
+      frost: Math.max(0, Math.min(1, -S.weather.temp / 5)),
       rnd: Math.random,
     });
     // The chosen machine first, then the others wherever there is room to park them.

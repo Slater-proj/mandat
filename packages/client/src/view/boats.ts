@@ -232,6 +232,10 @@ export function boat(k: Kit, kind: string): boolean {
         }
       return true;
     }
+    // The funnel in the colour of the company: see 'locoMark'.
+    case 'cargoMark':
+      k.cyl(0, 0.302, -0.6, 0.0372, 0.0315, 0.112, '#ffffff', 12);
+      return true;
     case 'ship': {
       // Frigate: slanted grey sides, gun ahead, radar mast, helicopter deck behind.
       hull(k, lines(1.1, 0.1, 0.1, 0.05, 0.42, 0.86), '#7f8d97', '#6d2f2b', '#69757e');

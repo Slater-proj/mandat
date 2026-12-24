@@ -3,10 +3,15 @@
  * all times: along the kerb in front of the building where its owner went, or in the garage of that building when the
  * street is full. Nothing appears or shrinks: a trip starts from the very place where the last one ended.
  */
-import { type BuildingDTO, idx, inMap } from '@mandat/shared';
+
+import { type BuildingDTO, cx, cy, idx, inMap } from '@mandat/shared';
 import { S } from '../state.ts';
-import { inside, type Journey } from './journeys.ts';
-import { BAYS } from './lots.ts';
+import { inside, type Journey, keyOf, kindOf } from './journeys.ts';
+
+export { keyOf, kindOf, ownerOf } from './journeys.ts';
+
+import { BAYS, wayIn } from './lots.ts';
+import type { Yard } from './models.ts';
 import { facing } from './traffic.ts';
 
 /** Place and heading of a vehicle at rest. */
@@ -16,13 +21,9 @@ export interface Stand {
   a: number;
   /** Height above the base of the building, in a car park with floors. */
   y?: number;
+  /** Corners of the way from the street to this place, when one does not simply pull up along the kerb. */
+  via?: [number, number][];
 }
-/** What stands where, as the server tells it: one number for the owner and the kind (1 car, 3 bicycle, 4 motorbike). */
-export const keyOf = (id: number, kind: number) => id * 8 + kind;
-/** Bicycles of the town have no owner: their numbers are below zero. */
-export const ownerOf = (key: number) => (key < 0 ? 0 : key >> 3);
-export const kindOf = (key: number) => (key < 0 ? 3 : key & 7);
-
 /** From the middle of the street to a car along the kerb, and room it takes along it. */
 const SIDE = 0.262,
   LONG = 0.5,
@@ -42,6 +43,13 @@ export function doorOf(b: BuildingDTO) {
     d = b.n / 2 - 0.05;
   return { x: b.x + b.n / 2 + Math.sin(f) * d, z: b.y + b.n / 2 + Math.cos(f) * d, a: f };
 }
+/** Is this spot on the stairs of the metro? `near`: room to leave around them. */
+function onStairs(b: BuildingDTO, x: number, z: number, near: number) {
+  for (const r of S.cities[b.city]?.routes ?? [])
+    if (r.k === 'metro')
+      for (const i of r.stops) if (Math.abs(cx(i) + 0.5 - x) + Math.abs(cy(i) + 0.5 - z) < near) return true;
+  return false;
+}
 /** Places along the kerbs of a building: only where the street runs straight past it, never on a crossing. */
 export function carPlaces(b: BuildingDTO): Stand[] {
   const out: Stand[] = [];
@@ -56,6 +64,7 @@ export function carPlaces(b: BuildingDTO): Stand[] {
       if (!inMap(X, Z) || S.road[idx(X, Z)] !== 1 || S.rail[idx(X, Z)]) continue;
       const [u, v] = [Math.abs(c), Math.abs(s)];
       if (!flat(X + u, Z + v) || !flat(X - u, Z - v) || flat(X + v, Z + u) || flat(X - v, Z - u)) continue;
+      if (onStairs(b, x, z, 0.8)) continue;
       // One drives on the right: the kerb is on the right hand too.
       out.push({ x, z, a: f - Math.PI / 2 });
     }
@@ -67,11 +76,50 @@ export function bayPlaces(b: BuildingDTO): Stand[] {
   const f = facing(b, b.n),
     [s, c] = [Math.sin(f), Math.cos(f)];
   return BAYS[b.type].map((q, i) => ({
+    via: wayIn(b.type, q).map(([x, z]) => placed(b, x, z)),
     x: b.x + b.n / 2 + q.x * c + q.z * s,
     z: b.y + b.n / 2 - q.x * s + q.z * c,
     a: f + (i % 3 ? 0 : Math.PI),
     y: q.y,
   }));
+}
+/** From the plot of a building to the map. */
+function placed(b: BuildingDTO, x: number, z: number): [number, number] {
+  const f = facing(b, b.n),
+    [s, c] = [Math.sin(f), Math.cos(f)];
+  return [b.x + b.n / 2 + x * c + z * s, b.y + b.n / 2 - x * s + z * c];
+}
+/** Yard of each building on show, as its model draws it. */
+export const yards = new Map<number, Yard>();
+/** Bays marked in the yard of a supermarket, a factory, an estate of flats. */
+export function yardPlaces(b: BuildingDTO): Stand[] {
+  const y = yards.get(b.id);
+  if (!y?.mouth) return [];
+  const f = facing(b, b.n),
+    x = y.mouth[0];
+  return y.bays.map(([X, Z, a]) => {
+    const [px, pz] = placed(b, X, Z),
+      aisle = Z + 0.3;
+    return {
+      x: px,
+      z: pz,
+      a: f + a,
+      y: 0.03,
+      via: [
+        placed(b, x, b.n / 2 + 0.24),
+        placed(b, x, Math.max(aisle, y.mouth![2])),
+        placed(b, x, aisle),
+        placed(b, X, aisle),
+      ],
+    };
+  });
+}
+/** The way to a garage or a yard without a marked bay left: in through the gate, and out of sight. */
+export function gateOf(b: BuildingDTO): Stand | null {
+  const m = yards.get(b.id)?.mouth;
+  if (!m) return null;
+  const [x, z] = placed(b, m[0], m[2] - 0.15);
+  return { x, z, a: facing(b, b.n), via: [placed(b, m[0], b.n / 2 + 0.24)] };
 }
 export function rackPlaces(b: BuildingDTO): Stand[] {
   const out: Stand[] = [],
@@ -82,7 +130,10 @@ export function rackPlaces(b: BuildingDTO): Stand[] {
     const along = (j + 0.5 - m / 2) * RACK,
       off = b.n / 2 + WALL;
     if (Math.abs(along) < 0.13) continue;
-    out.push({ x: b.x + b.n / 2 + c * along + s * off, z: b.y + b.n / 2 - s * along + c * off, a: f - Math.PI / 2 });
+    const x = b.x + b.n / 2 + c * along + s * off,
+      z = b.y + b.n / 2 - s * along + c * off;
+    if (onStairs(b, x, z, 0.95)) continue;
+    out.push({ x, z, a: f - Math.PI / 2 });
   }
   return out;
 }
@@ -105,13 +156,20 @@ export class Kerb {
   reset() {
     for (const m of [this.berths, this.taken, this.places]) m.clear();
   }
-  private row = (b: number, kind: number) => b * 2 + (kind === 1 ? 0 : 1);
+  /** Lorries (5) share the bays of cars. */
+  private row = (b: number, kind: number) => b * 2 + (kind === 1 || kind === 5 ? 0 : 1);
   private at(b: number, kind: number): Stand[] {
     const r = this.row(b, kind);
     let l = this.places.get(r);
     if (!l) {
       const q = S.buildings.get(b);
-      l = q ? (kind !== 1 ? rackPlaces(q) : BAYS[q.type] ? bayPlaces(q) : carPlaces(q)) : [];
+      l = q
+        ? kind !== 1 && kind !== 5
+          ? rackPlaces(q)
+          : BAYS[q.type]
+            ? bayPlaces(q)
+            : [...yardPlaces(q), ...carPlaces(q)]
+        : [];
       this.places.set(r, l);
     }
     return l;

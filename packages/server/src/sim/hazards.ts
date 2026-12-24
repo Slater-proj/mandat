@@ -1,6 +1,20 @@
 /** Disasters and those who fight them: fires in town and forest, floods, quakes, lightning, collapses, road accidents. */
 
-import { BUILDINGS, CELLS, cx, cy, idx, inMap, MAP, NETS, TICKS_PER_HOUR, WATER } from '@mandat/shared';
+import {
+  BUILDINGS,
+  CELLS,
+  cx,
+  cy,
+  HIGHWAY,
+  idx,
+  inMap,
+  MAP,
+  NETS,
+  type Streets,
+  TICKS_PER_HOUR,
+  WATER,
+} from '@mandat/shared';
+import { call, callsHourly, callsTick, ready, serve } from './calls.ts';
 import { die } from './city.ts';
 import { pace } from './director.ts';
 import { alarm, douse, fight, firesHourly, ignite, igniteTree, putOut, wetSky } from './fire.ts';
@@ -82,26 +96,24 @@ function send(
     x: cx(from),
     y: cy(from),
     path,
+    way: [...path],
     target,
     busy: false,
     back: false,
+    call: 0,
+    left: 0,
+    staff: (base?.work ?? []).slice(0, 2),
   });
 }
-/** Sends whatever is available to whatever burns. Called every hour, or half hour with smoke detection. */
+/** Engines and planes for the woods that burn; fires in town are calls like others. Every hour, or half hour with smoke detection. */
 export function dispatch(w: World) {
-  const burning = [...w.buildings.values()].filter((b) => b.fire && b.road >= 0);
   for (const c of w.cities) {
     const stations = w.of(c.id, 'fire').filter((b) => b.on && b.road >= 0 && b.work.length);
     for (const s of stations) {
       const max = s.mode === 2 ? 1 : 2,
         out = w.crews.filter((k) => k.base === s.id).length;
       for (let n = out; n < max; n++) {
-        const job = burning
-          .filter((b) => !w.crews.some((k) => k.k === 'truck' && k.target === b.road))
-          .map((b) => [b, Math.hypot(b.x - s.x, b.y - s.y)] as const)
-          .filter(([, d]) => d < 48)
-          .sort((p, q) => p[1] - q[1])[0];
-        const goal = job ? job[0].road : woodFireByRoad(w, s);
+        const goal = w.flames.size ? woodFireByRoad(w, s) : -1;
         const path = goal >= 0 ? w.roads.path(s.road, goal) : null;
         if (!path) break;
         send(w, 'truck', c.id, s, s.road, goal, path);
@@ -155,17 +167,18 @@ const retire = (w: World, k: Crew) => {
   w.crews = w.crews.filter((q) => q !== k);
 };
 function groundTick(w: World, k: Crew) {
-  // Two or three cells per tick: slow enough to be followed with the eyes.
-  for (let n = k.k === 'plow' ? 1 : 3; n > 0 && k.path.length; n--) {
+  // Slow enough to be followed with the eyes.
+  for (let n = k.k === 'plow' ? 1 : 2; n > 0 && k.path.length; n--) {
     const i = k.path.shift()!;
     k.x = cx(i);
     k.y = cy(i);
   }
   if (k.path.length) return;
   if (k.back || k.k === 'plow') return retire(w, k);
-  if (k.k === 'ambulance') {
+  if (k.call && w.calls.find((q) => q.id === k.call)?.k !== 'fire') {
     k.busy = true;
-    if (w.wrecks.some((q) => q.i === k.target) && w.rng.chance(0.85)) return;
+    if (--k.left > 0) return;
+    serve(w, k);
     return goHome(w, k);
   }
   // Fire engine at work: buildings within two cells first, then the edge of the woods.
@@ -190,6 +203,7 @@ function goHome(w: World, k: Crew) {
   k.busy = false;
   k.back = true;
   k.path = path;
+  k.way = [...path];
 }
 /** Planes loop between the closest water and the fire front. `busy` means the tank is full. */
 function planeTick(w: World, k: Crew) {
@@ -408,32 +422,44 @@ export function crashRisk(w: World, c: City): number {
         : wetSky(w)
           ? 2
           : 1;
-  // One drives round slowly, and nobody burns a red light.
-  const calm = c.policies.includes('roundabouts') ? 0.5 : 1;
-  return 0.00007 * calm * sky * w.opts.accidents * (knows(c, 'autonomous') ? 0.2 : 1);
+  return 0.00009 * sky * w.opts.accidents * (knows(c, 'autonomous') ? 0.2 : 1);
 }
-export function crash(w: World, a: Agent, c: City, i: number) {
+/** The streets as the highway code sees them. */
+export const streets = (w: World): Streets => ({
+  road: w.road,
+  surf: w.surf,
+  ring: (i) => w.road[i] < HIGHWAY && !!w.cities[w.owner[i] - 1]?.policies.includes('roundabouts'),
+  pop: (i) => (w.owner[i] ? w.cities[w.owner[i] - 1].pop : 100),
+});
+/** `rash`: the driver had no business going so fast. */
+export function crash(w: World, a: Agent, c: City, i: number, rash = false) {
   w.wrecks.push({ i, until: w.tick + w.rng.int(3, 7) * TICKS_PER_HOUR });
   w.traffic[i] += 40;
   w.fx.push({ k: 'crash', x: cx(i), y: cy(i), r: 1 });
-  const care = [...w.of(c.id, 'hospital'), ...w.of(c.id, 'clinic')].find((b) => b.on && b.road >= 0),
-    path = care ? w.roads.path(care.road, i) : null;
-  if (care && path) send(w, 'ambulance', c.id, care, care.road, i, path);
+  const help =
+    call(w, c, 'crash', { i, who: a }) && [...w.of(c.id, 'hospital'), ...w.of(c.id, 'clinic')].some((b) => ready(w, b));
   if (w.rng.chance(0.3)) a.car = false;
   const slippery = w.weather.kind === 'snow' ? ' sur la neige' : w.weather.kind === 'fog' ? ' dans le brouillard' : '';
-  w.say(c.id, 'city', `Accident de voiture${slippery} : ${w.name(a)} blessé·e`, { x: cx(i), y: cy(i), who: a.id });
+  w.say(
+    c.id,
+    'city',
+    `Accident de voiture${slippery} : ${w.name(a)} blessé·e${rash ? ', la vitesse est en cause' : ''}`,
+    { x: cx(i), y: cy(i), who: a.id },
+  );
   // An emergency service that arrives quickly saves lives.
-  a.need.health = clamp(a.need.health - w.rng.range(15, 60) * (path ? 0.7 : 1), 3);
+  a.need.health = clamp(a.need.health - w.rng.range(15, 60) * (help ? 0.7 : 1), 3);
   remember(w, a, `Accident de la route${slippery}`, -24);
 }
 /** Snow ploughs patrol the avenues as soon as it snows. */
 function plows(w: World) {
-  if (w.weather.kind !== 'snow') return;
+  if (w.weather.kind !== 'snow' && w.snowpack < 12) return;
   for (const c of w.cities) {
-    if (!c.policies.includes('snowplows') || w.crews.filter((k) => k.city === c.id && k.k === 'plow').length > 1)
+    // One for a village, half a dozen for a city.
+    const fleet = 1 + Math.min(5, Math.floor(c.pop / 200));
+    if (!c.policies.includes('snowplows') || w.crews.filter((k) => k.city === c.id && k.k === 'plow').length >= fleet)
       continue;
     const hall = w.of(c.id, 'hall')[0],
-      goal = w.rng.pick(w.of(c.id, 'res'));
+      goal = w.rng.pick([...w.of(c.id, 'res'), ...w.of(c.id, 'com'), ...w.of(c.id, 'ski')]);
     const path = hall && goal && hall.road >= 0 && goal.road >= 0 ? w.roads.path(hall.road, goal.road) : null;
     if (path) send(w, 'plow', c.id, hall, hall.road, goal.road, path);
   }
@@ -461,6 +487,7 @@ function gasLeaks(w: World) {
 }
 
 export function hazardsTick(w: World) {
+  callsTick(w);
   crewsTick(w);
   if (w.weather.kind === 'storm') lightning(w);
   if (w.wrecks.length) w.wrecks = w.wrecks.filter((k) => k.until > w.tick);
@@ -470,6 +497,7 @@ export function hazardsTick(w: World) {
 export { alarm, douse, firesHourly, ignite, igniteTree };
 export function hazardsHourly(w: World) {
   firesHourly(w);
+  callsHourly(w);
   floodHourly(w);
   plows(w);
 }

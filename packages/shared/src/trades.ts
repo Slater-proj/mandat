@@ -385,6 +385,22 @@ export const ROSTERS: Partial<Record<BType, Post[]>> = {
     'vendeur·se de barbe à papa|3|0|day|0|soc',
     'agent de sécurité|2|0|evening|4',
   ),
+  ski: roster(
+    'pisteur·se secouriste|3|1|day|14|con',
+    'moniteur·rice de ski|4|1|day|10|soc',
+    'conducteur·rice de téléphérique|3|1|day|12|con',
+    'conducteur·rice de dameuse|2|0|night|14',
+    'loueur·se de skis|2|0|day|0|soc',
+    'cuisinier·ère d’altitude|2|1|day|6',
+  ),
+  riviera: roster(
+    'réceptionniste|2|1|day|6|soc',
+    'femme ou valet de chambre|3|0|dawn|2|con',
+    'sauveteur·se en mer|2|1|day|14|con',
+    'cuisinier·ère de grand hôtel|2|1|evening|12',
+    'serveur·se de plage|3|0|day|0|soc',
+    'croupier·ère|1|1|night|16|cha',
+  ),
   cemetery: roster('fossoyeur·se|1|0|dawn|4|con', 'marbrier·ère|1|1|day|8'),
   temple: roster('guide spirituel·le|1|1|day|4|hon', 'gardien·ne du temple|1|0|dawn|0'),
   mine: roster(

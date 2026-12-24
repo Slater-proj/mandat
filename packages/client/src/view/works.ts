@@ -213,6 +213,13 @@ export function rolling(q: Kit, k: string): boolean {
         .box(0, 0.06, -0.2, 0.125, 0.11, 0.36, '#c98a3a');
       for (const z of [0.06, 0.2, 0.34, -0.06, -0.2, -0.34]) q.box(0, 0.06, z, 0.128, 0.11, 0.008, '#dfe3e5');
       break;
+    // What a transport company paints in its own colour, laid over the plain vehicle: white takes the instance colour.
+    case 'locoMark':
+      q.box(0, 0.049, -0.06, 0.1345, 0.032, 0.702, '#ffffff');
+      break;
+    case 'wagonMark':
+      for (const z of [-0.2, 0.2]) q.box(0, 0.0605, z, 0.127, 0.1105, 0.362, '#ffffff');
+      break;
     case 'gate':
       q.box(0, 0, 0, 0.05, 0.14, 0.05, '#e9e4d8')
         .box(0, 0.14, 0, 0.012, 0.16, 0.012, STEEL)

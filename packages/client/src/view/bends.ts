@@ -3,7 +3,7 @@
  * through: a staircase becomes a straight diagonal, a corner a bend, and open country lets the bend grow wider.
  * Whoever draws a road and whoever drives on it read the same line, so nobody leaves the tarmac.
  */
-import { CELLS, cx, cy, DECK, inMap, joined, MAP } from '@mandat/shared';
+import { CELLS, cx, cy, DECK, heightOf, inMap, MAP, nextNode, oneWay } from '@mandat/shared';
 import { S } from '../state.ts';
 
 /** Height of a viaduct above the ground, in cells. */
@@ -34,20 +34,17 @@ const beside = (i: number, k: number) => {
 };
 /** What a cell of road leads to. `CELLS + i` is the viaduct above cell `i`. */
 export function ways(n: number): number[] {
-  const up = n >= CELLS,
-    i = n % CELLS,
-    r: number[] = [];
+  const r: number[] = [];
   for (let k = 0; k < 4; k++) {
-    const j = beside(i, k);
-    if (j < 0) continue;
-    if (!up) {
-      if (S.road[j]) r.push(j);
-      else if (S.span[j] === 1) r.push(CELLS + j);
-    } else if (joined(S.span[i], S.span[j])) r.push(CELLS + j);
-    else if (S.span[i] === 1 && S.road[j]) r.push(j);
+    const j = nextNode(S, n, k);
+    if (j >= 0) r.push(j);
   }
   return r;
 }
+/** A carriageway of a motorway, on either level. */
+export const motor = (n: number) => oneWay(S, n);
+/** Height above the ground of the way through a node, in cells. Below zero in a tunnel. */
+export const lift = (n: number) => (n >= CELLS ? (heightOf(S.span[n - CELLS]) / DECK) * RISE : 0);
 export function tracksFrom(i: number): number[] {
   const r: number[] = [];
   for (let k = 0; k < 4; k++) {
@@ -190,13 +187,14 @@ export function survey() {
 
 /** Four cells of street in a square are one open space, not four crossroads. */
 export const plaza = (i: number) =>
+  !motor(i) &&
   [-1, 1].some((dx) =>
     [-1, 1].some((dz) =>
       [
         [dx, 0],
         [0, dz],
         [dx, dz],
-      ].every(([a, b]) => inMap(cx(i) + a, cy(i) + b) && S.road[i + a + b * MAP] > 0),
+      ].every(([a, b]) => inMap(cx(i) + a, cy(i) + b) && S.road[i + a + b * MAP] > 0 && !motor(i + a + b * MAP)),
     ),
   );
 /** Length of a route given by its corners. */
@@ -236,7 +234,6 @@ function cellAt(p: number[], d: number): number {
   }
   return p[0];
 }
-const lift = (n: number) => (n >= CELLS ? (S.span[n - CELLS] / DECK) * RISE : 0);
 /** `wheels`: for vehicles. Where a route really passes at distance `d`: the mean of the cells before and after. `open` for a flight or a ship. */
 export function bend(p: number[], d: number, rail = false, wheels = false): Spot {
   if (p.length < 2) return { x: X(p[0]) + 0.5, z: Y(p[0]) + 0.5, dx: 0, dz: 1, up: lift(p[0]) };
@@ -304,6 +301,8 @@ export function bend(p: number[], d: number, rail = false, wheels = false): Spot
             ? lift(A) * (1 - q) + lift(B) * q
             : lift(B) * (2 - q) + lift(C) * (q - 1);
     up = (g(t - 0.5) + 2 * g(t) + g(t + 0.5)) / 4;
+    // Digging starts at the edge of its cell, not before: the ground is still whole up to there.
+    if (up < 0) up = Math.min(0, (up + RISE * 0.13) / 0.87);
   }
   return { x: sx / (2 * w) + 0.5, z: sz / (2 * w) + 0.5, dx: (bx - ax) / L, dz: (bz - az) / L, up };
 }

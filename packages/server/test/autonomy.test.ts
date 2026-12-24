@@ -4,6 +4,8 @@ import { run, withPlayer, YEAR } from './helpers.ts';
 describe('autonomie', () => {
   it('sans joueur, les villes voisines et le bras droit bâtissent, votent et restent vivables', () => {
     const { w, c } = withPlayer(11);
+    // How a town runs itself, not how it is conquered: war.test.ts looks after that.
+    w.opts.wars = 0;
     run(w, YEAR * 5);
     expect(c.linked).toBe(true);
     expect(c.pop).toBeGreaterThan(80);

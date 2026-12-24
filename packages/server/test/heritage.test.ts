@@ -86,14 +86,23 @@ describe('rancunes', () => {
     declareWar(w, a, b, 'land');
     endWar(w, w.wars[0], -1, 'essai');
     expect(b.feuds[0]).toMatchObject({ city: a.id, cause: 'war', wars: 1 });
-    const from = w.day;
-    for (let i = 0; i < 5 * YEAR; i++) {
-      w.tick += 144;
-      heritageDaily(w);
+    const from = w.day,
+      saved = serialize(w);
+    // One period of five years may stay quiet by luck, not four of them.
+    let acts = 0;
+    for (let k = 1; k <= 4; k++) {
+      const v = deserialize(saved),
+        c = v.cities[b.id];
+      v.rng.state = k * 7919;
+      for (let i = 0; i < 5 * YEAR; i++) {
+        v.tick += 144;
+        heritageDaily(v);
+      }
+      expect(v.day - from).toBe(5 * YEAR);
+      acts += c.feuds[0].acts;
+      expect(c.relations[a.id]).toBeLessThan(50);
     }
-    expect(w.day - from).toBe(5 * YEAR);
-    expect(b.feuds[0].acts).toBeGreaterThan(0);
-    expect(b.relations[a.id]).toBeLessThan(50);
+    expect(acts).toBeGreaterThan(0);
   });
   it('elle s’éteint quand plus rien ne la nourrit', () => {
     const w = settled(),

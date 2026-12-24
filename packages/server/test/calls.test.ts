@@ -1,0 +1,108 @@
+import { TICKS_PER_HOUR } from '@mandat/shared';
+import { describe, expect, it } from 'vitest';
+import { call, callsHourly, callsTick, ready, sendTo } from '../src/sim/calls.ts';
+import { apply } from '../src/sim/commands.ts';
+import { ignite } from '../src/sim/fire.ts';
+import { crash, crewsTick } from '../src/sim/hazards.ts';
+import type { Building, World } from '../src/sim/world.ts';
+import { run, withPlayer } from './helpers.ts';
+
+/** A town with one house of each kind, staffed, and no emergency under way. */
+function town() {
+  const x = withPlayer(42);
+  run(x.w, 6);
+  const { w, c } = x,
+    homes = w.of(c.id, 'res').filter((b) => b.road >= 0),
+    staff = [...w.people(c.id)].filter((a) => w.age(a) > 20);
+  const houses = (['fire', 'police', 'clinic'] as const).map((t, i) => {
+    const b = w.of(c.id, t)[0] ?? homes[i];
+    Object.assign(b, { type: t, on: true, lv: 1, work: staff.slice(i * 3, i * 3 + 3).map((a) => a.id) });
+    return b;
+  });
+  w.bVersion++;
+  w.calls = [];
+  w.crews = [];
+  return { ...x, houses, home: homes.at(-1)!, who: staff.at(-1)! };
+}
+/** Lets the emergency services work, and nothing else. */
+function pass(w: World, hours: number) {
+  for (let n = 0; n < hours * TICKS_PER_HOUR; n++) {
+    w.tick++;
+    callsTick(w);
+    crewsTick(w);
+  }
+}
+describe('appels et secours', () => {
+  it('un accident fait venir la police et une ambulance, qui rentrent ensuite', () => {
+    const { w, c, home, who } = town();
+    crash(w, who, c, home.road);
+    expect(w.calls).toHaveLength(1);
+    const kinds = new Set<string>();
+    for (let n = 0; n < 60 && w.calls.length; n++) {
+      pass(w, 0.2);
+      for (const k of w.crews) kinds.add(k.k);
+    }
+    expect([...kinds].sort()).toEqual(['ambulance', 'patrol']);
+    expect(c.sos.done).toBe(1);
+    pass(w, 12);
+    expect(w.crews).toHaveLength(0);
+  });
+  it('sur ordre du maire seulement, personne ne sort avant', () => {
+    const { w, p, c, home, houses } = town();
+    c.player = p.id;
+    for (const s of ['fire', 'police', 'health'] as const) expect(apply(w, c, { k: 'duty', s, v: 2 }, p).ok).toBe(true);
+    const q = call(w, c, 'burglary', { b: home })!;
+    pass(w, 3);
+    expect(w.crews).toHaveLength(0);
+    expect(apply(w, c, { k: 'dispatch', call: q.id, s: 'police', from: houses[1].id }, p).ok).toBe(true);
+    expect(w.crews[0]).toMatchObject({ k: 'patrol', base: houses[1].id, call: q.id });
+    // One vehicle is enough, and firemen have nothing to do there.
+    expect(apply(w, c, { k: 'dispatch', call: q.id, s: 'police', from: 0 }, p).ok).toBe(false);
+    expect(apply(w, c, { k: 'dispatch', call: q.id, s: 'fire', from: 0 }, p).ok).toBe(false);
+  });
+  it('« vous d’abord » laisse deux heures au maire', () => {
+    const { w, p, c, home } = town();
+    c.player = p.id;
+    c.duty.police = 1;
+    call(w, c, 'noise', { b: home });
+    pass(w, 1.5);
+    expect(w.crews).toHaveLength(0);
+    pass(w, 1);
+    expect(w.crews).toHaveLength(1);
+  });
+  it('un appel oublié se paie', () => {
+    const { w, c, home, who, houses } = town();
+    for (const b of houses) b.work = [];
+    const before = c.boost;
+    who.need.health = 60;
+    call(w, c, 'malaise', { b: home, who });
+    pass(w, 8);
+    expect(w.calls).toHaveLength(0);
+    expect(c.sos.lost).toBe(1);
+    expect(c.boost).toBeLessThan(before);
+    expect(who.need.health).toBeLessThan(60);
+  });
+  it('les pompiers viennent éteindre une maison', () => {
+    const { w, home } = town();
+    ignite(w, home);
+    callsHourly(w);
+    expect(w.calls.some((q) => q.k === 'fire' && q.b === home.id)).toBe(true);
+    for (let n = 0; n < 40 && home.fire; n++) pass(w, 1);
+    expect(home.fire).toBe(0);
+    pass(w, 1);
+    expect(w.calls.some((q) => q.k === 'fire')).toBe(false);
+  });
+  it('sans personnel ou tous dehors, une maison n’envoie plus personne', () => {
+    const { w, c, home, houses } = town();
+    const [, police] = houses as Building[];
+    expect(ready(w, police)).toBe(2);
+    const others = w.of(c.id, 'res').filter((b) => b.road >= 0 && b.road !== home.road);
+    for (const b of [home, others[0], others[1]]) {
+      const q = call(w, c, 'noise', { b })!;
+      expect(q).not.toBeNull();
+      sendTo(w, q, 'police', police);
+    }
+    expect(w.crews.filter((k) => k.base === police.id)).toHaveLength(2);
+    expect(ready(w, police)).toBe(0);
+  });
+});

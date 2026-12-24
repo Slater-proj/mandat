@@ -4,8 +4,12 @@
  *
  * The skeleton is solved here, in the space of the body and in centimetres, then written straight into the bone texture.
  */
+
 import * as T from 'three';
+import { CLOTH, white } from './camo.ts';
+import { mix } from './dress.ts';
 import type { Pose } from './poses.ts';
+import { TEAMS } from './teams.ts';
 
 export type Kind =
   'woman' | 'man' | 'girl' | 'boy' | 'soldier' | 'swat' | 'police' | 'fire' | 'medic' | 'builder' | 'suit';
@@ -13,6 +17,7 @@ export type Kind =
 export interface Who {
   key: string;
   kind: Kind;
+  woman?: boolean;
   /** Movement asked for; without it, the pace decides between standing, walking and running. */
   act?: string;
   /** Weapon in the hands. */
@@ -120,7 +125,13 @@ async function dress(id: string, tall: number, woman: boolean): Promise<Look> {
   };
 }
 /** Skin shines a little, cloth does not; blood spreads from the belly of the wounded. */
-function flesh(l: Look, blood: { value: number }, team: { value: T.Color }, band: { value: number }) {
+function flesh(
+  l: Look,
+  blood: { value: number },
+  team: { value: T.Color },
+  band: { value: number },
+  cloth: { value: T.Vector3 },
+) {
   const m = new T.MeshStandardMaterial({
     map: l.map,
     normalMap: l.bump,
@@ -134,21 +145,29 @@ function flesh(l: Look, blood: { value: number }, team: { value: T.Color }, band
     s.uniforms.uBlood = blood;
     s.uniforms.uTeam = team;
     s.uniforms.uBand = band;
+    s.uniforms.uCloth = cloth;
+    s.uniforms.uWhiteArmy = white;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position * 0.01;');
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vRest; uniform float uBlood, uBand; uniform vec3 uTeam;',
+        '#include <common>\nvarying vec3 vRest; uniform float uBlood, uBand, uWhiteArmy; uniform vec3 uTeam, uCloth;',
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         float skin = smoothstep(0.02, 0.12, diffuseColor.r - diffuseColor.b) * step(0.4, vMapUv.x) * step(vMapUv.x, 0.8);
         float stain = 0.0;
-        // Band of the army around both arms.
+        // Uniform of the army: its own tint, white in winter. Faces, hands and boots stay as they are.
         float along = abs(vRest.x) * 0.72 + (150.0 - vRest.y) * 0.69;
+        if (uBand > 0.5) {
+          float bare = smoothstep(0.05, 0.13, diffuseColor.r - diffuseColor.b) * max(step(147.0, vRest.y), step(60.0, along) * step(21.0, abs(vRest.x)));
+          float cloth = (1.0 - bare) * smoothstep(10.0, 13.0, vRest.y), grey = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * uCloth, vec3(0.62, 0.66, 0.7) * (0.45 + 2.4 * grey), uWhiteArmy * 0.92), cloth);
+        }
+        // Band of the army around both arms.
         if (uBand > 0.5 && abs(vRest.x) > 21.0 && vRest.y > 112.0) diffuseColor.rgb = mix(diffuseColor.rgb, uTeam * (0.55 + 0.9 * diffuseColor.g), smoothstep(26.0, 26.6, along) * (1.0 - smoothstep(35.0, 35.6, along)));
         if (uBlood > 0.0) {
           vec3 q = vRest - vec3(9.0, 108.0, 8.0);
@@ -181,6 +200,7 @@ const B = {} as Record<string, number>,
   Q = new T.Quaternion(),
   R = new T.Quaternion(),
   X = new T.Vector3(1, 0, 0),
+  EU = new T.Euler(),
   M = new T.Matrix4(),
   M2 = new T.Matrix4();
 let moves: Moves | null = null,
@@ -221,9 +241,19 @@ export function body(id: string): Promise<Look> {
   return l;
 }
 /** Bodies of a trade. */
-export const roster = (kind: Kind) => moves!.cast.filter((c) => c.kind === kind).map((c) => c.id);
-/** Matrices of every bone at a moment of a movement, three lines of four numbers each, in centimetres. */
-export function freeze(look: Look, c: Clip, t: number, out: Float32Array) {
+export function roster(kind: Kind, woman?: boolean): string[] {
+  const l = moves!.cast.filter((c) => c.kind === kind),
+    // Some trades were only scanned on one side: rather the right clothes than nobody.
+    own = woman === undefined ? l : l.filter((c) => c.woman === woman);
+  return (own.length ? own : l).map((c) => c.id);
+}
+/** Turns added to a captured movement, bone by bone, in radians: about the axis of the shoulders, then of the body. */
+export type Bend = Record<string, [number, number?]>;
+/**
+ * Matrices of every bone at a moment of a movement, three lines of four numbers each, in centimetres. A `bend` makes
+ * another attitude of it; the feet stay where they were, so that whoever bends their knees goes down.
+ */
+export function freeze(look: Look, c: Clip, t: number, out: Float32Array, bend?: Bend) {
   const m = moves!,
     N = m.bones.length,
     f = Math.min(c.n - 1, Math.floor((t / c.s) * c.n)),
@@ -236,15 +266,32 @@ export function freeze(look: Look, c: Clip, t: number, out: Float32Array) {
     q[b].set(s[a], s[a + 1], s[a + 2], s[a + 3]).normalize();
   }
   p[0].fromArray(m.roots, (c.from + f) * 3).multiplyScalar(0.01 * (r[1] / 89.5));
+  const own = bend && q.map((v) => v.clone()),
+    // Where the feet are, on average.
+    feet = () => C.addVectors(p[B.L_Foot], p[B.R_Foot]).multiplyScalar(0.5),
+    solve = (more?: Bend) => {
+      for (let b = 0; b < N; b++) {
+        const u = m.parents[b];
+        if (b) {
+          p[b]
+            .set(r[b * 7], r[b * 7 + 1], r[b * 7 + 2])
+            .applyQuaternion(q[u])
+            .add(p[u]);
+          q[b].premultiply(q[u]);
+        }
+        const [x, y = 0] = more?.[m.bones[b].replace('Bip01_', '')] ?? [0];
+        if (x || y) q[b].premultiply(Q.setFromEuler(EU.set(x, y, 0)));
+      }
+    };
+  solve();
+  if (own) {
+    const at = feet().clone();
+    for (let b = 0; b < N; b++) q[b].copy(own[b]);
+    solve(bend);
+    at.sub(feet());
+    for (const v of p) v.add(at);
+  }
   for (let b = 0; b < N; b++) {
-    const u = m.parents[b];
-    if (b) {
-      p[b]
-        .set(r[b * 7], r[b * 7 + 1], r[b * 7 + 2])
-        .applyQuaternion(q[u])
-        .add(p[u]);
-      q[b].premultiply(q[u]);
-    }
     M.compose(p[b], q[b], C.set(1, 1, 1)).multiply(M2.fromArray(look.inv, b * 16));
     const e = M.elements;
     for (let k = 0; k < 3; k++) out.set([e[k], e[k + 4], e[k + 8], e[k + 12]], (b * 3 + k) * 4);
@@ -270,6 +317,7 @@ class Actor {
   readonly blood = { value: 0 };
   private team = { value: new T.Color() };
   private band = { value: 0 };
+  private cloth = { value: new T.Vector3(1, 1, 1) };
   used = true;
   private skeleton: Bare;
   /** Places and headings of the bones, in the space of the body. */
@@ -300,7 +348,7 @@ class Actor {
     this.q = Array.from({ length: n }, () => new T.Quaternion());
     this.l = Array.from({ length: n }, () => new T.Quaternion());
     this.skeleton = new Bare(n);
-    this.mesh = new T.SkinnedMesh(look.near, flesh(look, this.blood, this.team, this.band));
+    this.mesh = new T.SkinnedMesh(look.near, flesh(look, this.blood, this.team, this.band, this.cloth));
     this.mesh.bindMode = T.DetachedBindMode;
     this.mesh.bind(this.skeleton, new T.Matrix4());
     this.mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 9000, 0), 15000);
@@ -675,7 +723,10 @@ class Actor {
     } else if (armed) this.carry(w.gun!, Math.min(1, Math.max(0, o.arms[0] - 0.35)), w.pitch ?? 0, o.lay, arms);
     this.blood.value = w.blood ?? 0;
     this.band.value = w.team ? 1 : 0;
-    if (w.team) this.team.value.set(w.team);
+    if (w.team) {
+      this.team.value.set(w.team);
+      this.cloth.value.set(...CLOTH[Math.max(0, TEAMS.indexOf(w.team))]);
+    }
     this.write(!!w.self && !(w.self !== true && w.self.seen));
     this.mesh.geometry = far ? this.look.far : this.look.near;
     if (this.gun?.visible) {
@@ -747,6 +798,8 @@ export class Cast {
   private last = 0;
   /** How far there is a body for everyone: shrinks when the street is crowded. */
   private radius = 5;
+  /** Its largest value. */
+  reach = 5;
   /** People drawn this way at the same time. */
   limit = 0;
   constructor(
@@ -769,21 +822,23 @@ export class Cast {
     return !!l;
   }
   private wear(w: Who): Look | null {
-    const l = moves!.cast.filter((c) => c.kind === w.kind);
+    const l = roster(w.kind, w.woman);
     let h = 5;
     for (let i = 0; i < w.key.length; i++) h = (h * 33 + w.key.charCodeAt(i)) >>> 0;
-    const c = l[(h >>> 3) % l.length],
-      k = this.looks.get(c.id);
+    // A resident has the same body here and on the map.
+    if (/^[pd]\d+$/.test(w.key)) h = mix(+w.key.slice(1));
+    const id = l[(h >>> 3) % l.length],
+      k = this.looks.get(id);
     if (k && typeof k !== 'string') return k;
     if (!k) {
-      this.looks.set(c.id, 'wait');
-      body(c.id)
-        .then((v) => this.looks.set(c.id, v))
-        .catch(() => this.looks.set(c.id, 'none'));
+      this.looks.set(id, 'wait');
+      body(id)
+        .then((v) => this.looks.set(id, v))
+        .catch(() => this.looks.set(id, 'none'));
     }
     // Somebody else of the same trade meanwhile.
     for (const o of l) {
-      const q = this.looks.get(o.id);
+      const q = this.looks.get(o);
       if (q && typeof q !== 'string') return q;
     }
     return null;
@@ -796,7 +851,7 @@ export class Cast {
     if (this.calls.size > this.limit) {
       const far = [...this.calls.values()].map((c) => c.d).sort((p, q) => p - q);
       this.radius = Math.max(0.6, far[this.limit - 1]);
-    } else this.radius = Math.min(5, this.radius * (1 + dt * 0.4));
+    } else this.radius = Math.min(this.reach, this.radius * (1 + dt * 0.4));
     for (const c of this.calls.values()) {
       let a = this.actors.get(c.w.key);
       if (!a) this.actors.set(c.w.key, (a = new Actor(c.l, c.w.key, this.scene)));

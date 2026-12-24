@@ -13,6 +13,7 @@ import {
   FEE_EXCHANGE,
   FREIGHT,
   FUNDS,
+  HAULERS,
   type IndustryDTO,
   LEASABLE,
   LEASE,
@@ -107,6 +108,8 @@ export function freight(w: World, c: City): number {
   let v: number = FREIGHT.road;
   for (const t of ['station', 'port', 'airport', 'intl'] as const)
     if (t !== 'port' || !ice) v += FREIGHT[t] * w.of(c.id, t).filter((b) => b.on).length;
+  // And what the companies of the town can take on top of it.
+  for (const h of w.haulers) if (h.city === c.id && w.buildings.get(h.base)?.on) v += h.n * HAULERS[h.k].room;
   return v;
 }
 /** Takes room in the day's convoys. Returns how much fits. */

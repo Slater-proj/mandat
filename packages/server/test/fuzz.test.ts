@@ -52,6 +52,8 @@ function draw(s: Any, r: Rng, w: World, c: City, key = ''): unknown {
       return r.pick(Object.values(d.entries as object));
     case 'optional':
       return r.chance(0.4) ? sub(d.innerType) : undefined;
+    case 'nullable':
+      return r.chance(0.7) ? sub(d.innerType) : null;
     case 'boolean':
       return r.chance(0.5);
     case 'array':

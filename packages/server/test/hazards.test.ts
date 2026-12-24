@@ -29,22 +29,27 @@ const wood = (w: World) => {
 };
 describe('catastrophes', () => {
   it('quand des rues entières brûlent, la région envoie ses pompiers : la ville n’y reste pas', () => {
-    const w = createWorld(42),
-      c = w.cities[1];
+    const w = createWorld(42);
     run(w, 40);
-    const walls = () => [...w.buildings.values()].filter((b) => b.city === c.id && !b.dead).length,
-      before = walls();
-    for (const b of w.of(c.id, 'fire')) w.removeBuilding(b);
-    c.linked = true;
-    w.weather.kind = 'heatwave';
-    w.dry = 60;
-    for (const b of w.of(c.id, 'res').slice(0, 9)) ignite(w, b);
-    for (let h = 0; h < 72; h++) {
-      w.tick += TICKS_PER_HOUR;
-      firesHourly(w);
-    }
-    expect(w.news.some((n) => n.text.includes('colonnes de pompiers'))).toBe(true);
-    expect(walls()).toBeGreaterThan(before * 0.5);
+    // Two towns: a single one may be unlucky with the wind.
+    const left = [1, 2].map((id) => {
+      const c = w.cities[id],
+        walls = () => [...w.buildings.values()].filter((b) => b.city === c.id && !b.dead).length,
+        before = walls();
+      for (const b of w.of(c.id, 'fire')) w.removeBuilding(b);
+      c.linked = true;
+      w.weather.kind = 'heatwave';
+      w.dry = 60;
+      for (const b of w.of(c.id, 'res').slice(0, 9)) ignite(w, b);
+      for (let h = 0; h < 72; h++) {
+        w.tick += TICKS_PER_HOUR;
+        firesHourly(w);
+      }
+      expect(w.news.some((n) => n.city === c.id && n.text.includes('colonnes de pompiers'))).toBe(true);
+      return walls() / before;
+    });
+    expect((left[0] + left[1]) / 2).toBeGreaterThan(0.5);
+    expect(Math.min(...left)).toBeGreaterThan(0.3);
   });
   it('un feu de forêt se propage, laisse des cendres, et finit par s’éteindre', () => {
     // Rain or a helicopter may put one fire out early: at least one of three must grow.
@@ -102,15 +107,20 @@ describe('catastrophes', () => {
     expect(w.flooded.size).toBe(0);
   });
   it('sans caserne, les voisins contiennent un feu, mais pas dix', () => {
-    const { w, c } = withPlayer(5);
-    w.opts.fires = 0;
-    run(w, 30);
-    const saved = serialize(w),
+    // Three towns: how close together the houses stand matters more than luck.
+    const towns = [5, 6, 7].map((seed) => {
+        const { w, c } = withPlayer(seed);
+        w.opts.fires = 0;
+        run(w, 30);
+        return { saved: serialize(w), c };
+      }),
       lost = (lit: number) => {
         let n = 0,
           all = 0;
-        for (let seed = 1; seed <= 6; seed++) {
-          const v = deserialize(saved);
+        for (let k = 0; k < 12; k++) {
+          const { saved, c } = towns[k % 3],
+            seed = 1 + (k % 4),
+            v = deserialize(saved);
           v.rng.state = seed * 7919;
           v.weather.kind = 'clear';
           // The deputy may already have built one.

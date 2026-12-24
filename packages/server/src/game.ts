@@ -45,12 +45,14 @@ import { exile } from './sim/exile.ts';
 import { moved, vehicles } from './sim/garage.ts';
 import { godApply, miracle } from './sim/god.ts';
 import { release } from './sim/hands.ts';
+import { haulersDTO } from './sim/haulers.ts';
 import { houseCmd, newHouse } from './sim/house.ts';
 import { leadOf } from './sim/lead.ts';
 import { runSky } from './sim/nature.ts';
 import { begin, questAct } from './sim/quest.ts';
 import { roleAct } from './sim/roles.ts';
 import { refreshLines } from './sim/transport.ts';
+import { looks } from './sim/wardrobe.ts';
 import { type City, encodeLayer, type Player, playerV2, playerV3, unitDTO, type World } from './sim/world.ts';
 import * as store from './store.ts';
 import { talk } from './talk.ts';
@@ -295,10 +297,11 @@ export class Game {
       this.placesSent = w.places.length;
     }
     // Timetables change with the weather and the works: sent only then, vehicles need nothing more.
-    const key = JSON.stringify(w.lines);
+    const haulers = haulersDTO(w),
+      key = JSON.stringify([w.lines, haulers]);
     if (key !== this.linesSent) {
       this.linesSent = key;
-      this.all({ t: 'lines', lines: w.lines });
+      this.all({ t: 'lines', lines: w.lines, haulers });
     }
   }
   /** Who is connected: sent whenever it changes. */
@@ -314,6 +317,7 @@ export class Game {
   /** People visible away from home: [citizen, building, activity]. */
   /** What stands where, as every client knows it. */
   private rest = new Map<number, number>();
+  private looks = new Map<number, number>();
   private restOf: World | null = null;
   private sendRest() {
     if (this.restOf !== this.world) return;
@@ -321,6 +325,14 @@ export class Game {
       l = moved(this.rest, now);
     this.rest = now;
     if (l.length) this.all({ t: 'rest', l });
+  }
+  /** Once a day: people age, change jobs, make a fortune, arrive and die. */
+  private sendLooks() {
+    if (this.restOf !== this.world) return;
+    const now = looks(this.world),
+      l = moved(this.looks, now);
+    this.looks = now;
+    if (l.length) this.all({ t: 'looks', l });
   }
   private sendCrowd() {
     const w = this.world,
@@ -447,6 +459,9 @@ export class Game {
           w.net[i],
           w.fallout[i],
           w.quarter[i],
+          w.surf[i],
+          w.over[i],
+          w.flow[i],
         );
       this.all({
         t: 'map',
@@ -475,6 +490,7 @@ export class Game {
     if (!this.lapse) {
       this.sendCrowd();
       this.sendRest();
+      if (hist) this.sendLooks();
     }
   }
   private sendCities(c: Client, hist: boolean) {
@@ -1058,6 +1074,7 @@ export class Game {
     // Everybody follows the same list, sent once in full and then change by change.
     if (this.restOf !== w) {
       this.rest = vehicles(w);
+      this.looks = looks(w);
       this.restOf = w;
     }
     this.send(c, {
@@ -1080,8 +1097,11 @@ export class Game {
         burn: encodeLayer(w.burn),
         fallout: encodeLayer(w.fallout),
         quarter: encodeLayer(w.quarter),
+        surf: encodeLayer(w.surf),
         rail: encodeLayer(w.rail),
         span: encodeLayer(w.span),
+        over: encodeLayer(w.over),
+        flow: encodeLayer(w.flow),
         net: encodeLayer(w.net),
       },
       units: [...w.units.values()].map((u) => unitDTO(u, leadOf(w, u)?.s)),
@@ -1089,11 +1109,13 @@ export class Game {
       buildings: [...w.buildings.values()].map(buildingDTO),
       trips: [...w.trips.values()],
       rest: [...this.rest].flat(),
+      looks: [...this.looks].flat(),
       cities: w.cities.map((k) => cityDTO(w, k, p, true)),
       news: w.news.slice(-80),
       contracts: w.contracts,
       treaties: w.treaties.filter((t) => t.wait < 0 || t.a === p.city || t.b === p.city),
       lines: w.lines,
+      haulers: haulersDTO(w),
       weather: weatherDTO(w),
       market: marketDTO(w),
       wrath: w.wrath,

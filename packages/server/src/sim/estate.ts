@@ -3,11 +3,13 @@
  * drops while it stays empty and rises when it is full. Households look for the best place they can afford, wealthy
  * people build houses or buy buildings to let: districts and inequalities emerge from there.
  */
+
 import { ADULT, idx, RETIRE } from '@mandat/shared';
 import { mark, remember, setHome } from './people.ts';
 import { local } from './quarters.ts';
 import { clamp } from './rng.ts';
 import type { Agent, Building, City, World } from './world.ts';
+import { manor, spread } from './world.ts';
 
 /** Price of one plot of land. */
 export const landPrice = (w: World, i: number, index = w.cities[w.owner[i] - 1]?.realty.index ?? 1) =>
@@ -16,10 +18,15 @@ export const landPrice = (w: World, i: number, index = w.cities[w.owner[i] - 1]?
 export function buildingPrice(w: World, b: Building): number {
   const i = w.cellOf(b),
     c = w.cities[b.city];
-  if (b.dead) return Math.round(landPrice(w, i, c.realty.index) * 0.8);
+  if (b.dead) return Math.round(landPrice(w, i, c.realty.index) * b.n * b.n * 0.8);
   return Math.round(
-    landPrice(w, i, c.realty.index) +
-      (900 + w.value[i] * 14) * b.lv ** 1.4 * (1 + b.q * 0.45) * c.realty.index * (1 - b.wear * 0.004),
+    landPrice(w, i, c.realty.index) * b.n * b.n +
+      (manor(b) ? 1.5 : spread(b)) *
+        (900 + w.value[i] * 14) *
+        b.lv ** 1.4 *
+        (1 + b.q * 0.45) *
+        c.realty.index *
+        (1 - b.wear * 0.004),
   );
 }
 /** Rent per adult and per day that the place deserves. */

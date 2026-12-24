@@ -131,6 +131,8 @@ export function grown(k: Raw, b: BuildingDTO, L: Look, a: Around, shop: boolean,
         k.box(q.x, 0.02 + low * FLOOR, q.z, q.w * 0.94, (f - low) * FLOOR, q.d * 0.94, second, {
           win: { k: kind, u, v: f - low, d: v },
         });
+        // A cornice where the material changes, or the building looks sawn through.
+        k.rim(q.x, 0.02 + low * FLOOR, q.z, q.w + 0.014, q.d + 0.014, trim, 0.026, 0.026);
       } else k.box(q.x, 0.02 + FLOOR, q.z, q.w, (f - 1) * FLOOR, q.d, c, { win: { k: kind, u, v: f - 1, d: v } });
     }
     if (band)

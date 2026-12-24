@@ -5,7 +5,7 @@ import { S, type UnitView } from '../state.ts';
 import { Armour } from './arms.ts';
 import type { Dust } from './dust.ts';
 import { burst } from './dust.ts';
-import { Puppets } from './puppets.ts';
+import { Puppets, SQUAD } from './puppets.ts';
 import { drill, duck, muster, type Squad, stance, volley } from './squad.ts';
 
 /** What this client remembers of a unit between two messages. */
@@ -209,9 +209,9 @@ export class Field {
         q = { x, z, a: u.a, h: u.h, s: u.s };
       m.squad ??= muster(q, n);
       const before = m.squad.men.filter((k) => k.state === 'up').length;
-      drill(m.squad, q, n, sec, dt, led ? 1.7 : sc);
+      drill(m.squad, q, n, sec, dt, led ? 1.7 : sc * this.foot);
       if (m.squad.men.filter((k) => k.state === 'up').length < before) this.bleed(m.squad);
-      this.squad(m, m.squad, q, n, sec, sc, team, led);
+      this.squad(m, m.squad, q, n, sec, sc * this.foot, team, led);
       // Sappers keep their lorry.
       return u.k !== 'eng';
     }
@@ -289,6 +289,8 @@ export class Field {
       if (m.state !== 'up' && m.t < 0.05 && this.stains.length < 118)
         this.stains.push({ x: m.x, y: this.ground(m.x, m.z) + 0.006, z: m.z, t: 0, r: 0.018 + m.luck * 0.014 });
   }
+  /** Size of soldiers beside vehicles: true to life from close by, larger from afar so that a squad can be read. */
+  foot = 1;
   /** The same soldier keeps the same face. */
   private names = new WeakMap<object, string>();
   private count = 0;
@@ -308,9 +310,9 @@ export class Field {
     led = false,
   ) {
     const part = u ? ((u.h / 100) * n) % 1 : 0,
-      role = m.k === 'rocket' ? 'gunner' : 'soldier',
       up = q.men.filter((k) => k.state === 'up');
-    for (const k of q.men) {
+    for (const [i, k] of q.men.entries()) {
+      const role = m.k === 'rocket' ? 'gunner' : m.k === 'eng' ? 'soldier' : SQUAD[i % SQUAD.length];
       // The first of the squad is the player: drawn elsewhere, or not at all.
       if (led && k === up[0]) continue;
       // Nor does a comrade stand between the player and the camera.
@@ -354,9 +356,9 @@ export class Field {
         this.seen.delete(id);
         continue;
       }
-      drill(m.squad, null, MEN[m.k as 'inf'], sec, dt, sc);
+      drill(m.squad, null, MEN[m.k as 'inf'], sec, dt, sc * this.foot);
       if (!m.squad.men.length) this.seen.delete(id);
-      else this.squad(m, m.squad, null, 5, sec, sc, team(m.c));
+      else this.squad(m, m.squad, null, 5, sec, sc * this.foot, team(m.c));
     }
     for (const w of this.wrecks) {
       w.t += dt;

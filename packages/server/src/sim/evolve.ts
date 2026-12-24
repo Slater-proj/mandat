@@ -2,12 +2,14 @@
  * Life of a building after its opening: wear, repairs, extensions, new equipment. Owners look after what is theirs,
  * the town hall after the rest; what nobody looks after works less and less well.
  */
-import { BUILDINGS, EXT, eraName, GEN, genOf, MAX_EXT, TICKS_PER_HOUR, type Work } from '@mandat/shared';
+
+import { BUILDINGS, CAR_PARKS, EXT, eraName, GEN, genOf, MAX_EXT, TICKS_PER_HOUR, type Work } from '@mandat/shared';
 import { classOf } from './estate.ts';
 import { remember } from './people.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
 import type { Building, City, World } from './world.ts';
+import { manor, spread } from './world.ts';
 
 /** What age, size and equipment do to the output of a building. 1 for a new one. */
 export const vigour = (b: Building) =>
@@ -21,7 +23,7 @@ export const patina = (b: Building) => Math.min(4, Math.floor(b.wear / 20));
 /** Price of bringing a derelict building back to life. */
 export function rescuePrice(b: Building): number {
   const def = BUILDINGS[b.type],
-    whole = def.cat === 'zone' ? 3200 * b.lv ** 1.3 * (1 + b.q * 0.2) : def.cost * 0.7;
+    whole = def.cat === 'zone' ? 3200 * (manor(b) ? 1.5 : spread(b)) * b.lv ** 1.3 * (1 + b.q * 0.2) : def.cost * 0.7;
   return Math.round((whole * (0.15 + decay(b) * 0.85)) / 10) * 10;
 }
 const isPublic = (b: Building) => BUILDINGS[b.type].cat !== 'zone' && !b.keep;
@@ -29,7 +31,9 @@ const isPublic = (b: Building) => BUILDINGS[b.type].cat !== 'zone' && !b.keep;
 export function workPrice(c: City, b: Building, k: Work): number {
   if (!isPublic(b) || b.dead) return 0;
   const base = Math.max(900, BUILDINGS[b.type].cost);
-  if (k === 'extend') return b.ext >= MAX_EXT ? 0 : Math.round((base * (0.45 + b.ext * 0.15)) / 10) * 10;
+  // Nothing is built on a car park: a storey more is a multi-storey one.
+  if (k === 'extend')
+    return b.ext >= MAX_EXT || CAR_PARKS[b.type] ? 0 : Math.round((base * (0.45 + b.ext * 0.15)) / 10) * 10;
   if (k === 'renew') {
     const gap = genOf(c.tech.done) - b.gen;
     return gap > 0 ? Math.round((base * 0.18 * Math.min(4, gap)) / 10) * 10 : 0;
@@ -117,7 +121,7 @@ function age(w: World, b: Building) {
   b.hp = Math.max(b.hp, 100);
   const newer = gen > b.gen && (rich > 1 || r.chance(0.4));
   if (newer) b.gen = Math.min(gen, b.gen + 2);
-  if (rich > 1 && b.ext < 2 && r.chance(0.35)) b.ext++;
+  if (rich > 1 && b.ext < 2 && !CAR_PARKS[b.type] && r.chance(0.35)) b.ext++;
   if (lord && b.owner === lord.id) {
     lord.money -= 300 + rich * 250;
     remember(w, lord, newer ? 'A modernisé sa maison' : 'A refait la façade', 7);

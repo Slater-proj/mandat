@@ -5,6 +5,8 @@
 import {
   type BType,
   BUILDINGS,
+  cx,
+  cy,
   instalment,
   isFluid,
   isTunable,
@@ -14,6 +16,8 @@ import {
   type LocalLaw,
   MAP,
   MAX_ROUTES,
+  METRO_GAP,
+  METRO_POP,
   POLICIES,
   purseDef,
   RECIPES,
@@ -77,6 +81,8 @@ export function treasurer(w: World, c: City, need: number) {
 /** Sites a town in the red can live without for a while, when it has too many or too few people for them. */
 const SPARE: BType[] = [
   'fair',
+  'ski',
+  'riviera',
   'zoo',
   'museum',
   'pool',
@@ -358,10 +364,21 @@ export function lineBuilder(w: World, c: City, p: Persona, reserve: number) {
   if (!H || H.road < 0 || homes.length < 6 || !work.length) return;
   const from = homes[r.int(0, homes.length >> 2)],
     to = work[r.int(0, work.length >> 1)],
+    rich = c.money - reserve,
+    deep = c.pop > METRO_POP * 1.4 && rich > 60000 && !own.some((q) => q.k === 'metro'),
     type = c.pop > 650 && c.money > 16000 + reserve && p.eco > -20 ? 'tram' : 'bus',
     a = w.roads.path(from.road, H.road),
     b = w.roads.path(H.road, to.road);
   if (!a || !b || a.length < 8) return;
+  if (deep) {
+    // The first line crosses the town from the last homes to the works, by the town hall.
+    const all = [...a, ...b.slice(1)].filter((i) => w.road[i] === 1 || w.road[i] === 2),
+      line: number[] = [];
+    for (const i of all)
+      if (!line.length || Math.min(...line.map((j) => Math.hypot(cx(i) - cx(j), cy(i) - cy(j)))) > METRO_GAP + 3)
+        line.push(i);
+    if (line.length > 2 && apply(w, c, { k: 'route', type: 'metro', stops: line.slice(0, 10), veh: 3 }).ok) return;
+  }
   const way = [...a, ...b.slice(1)],
     stops = way.filter((_, i) => i % 8 === 0 || i === way.length - 1).slice(0, 12);
   if (new Set(stops).size < 3) return;

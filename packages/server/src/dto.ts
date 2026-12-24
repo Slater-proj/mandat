@@ -41,7 +41,7 @@ import {
 } from '@mandat/shared';
 import { lore } from './sim/ages.ts';
 import { shieldOf } from './sim/atom.ts';
-import { beachOf } from './sim/beach.ts';
+import { bathers, beachOf } from './sim/beach.ts';
 import { isAdult } from './sim/beasts.ts';
 import { mercy, resentment } from './sim/bonds.ts';
 import { BRAIN_ACTS } from './sim/brain.ts';
@@ -63,8 +63,10 @@ import { parkingOf } from './sim/parking.ts';
 import { purseOf, purseOfAgent } from './sim/purse.ts';
 import { questDTO } from './sim/quest.ts';
 import { heading } from './sim/regime.ts';
+import { RoadNet } from './sim/roads.ts';
 import { rank, salary } from './sim/roles.ts';
 import { rumourLayer, told } from './sim/rumours.ts';
+import { slopesOf } from './sim/ski.ts';
 import { thought } from './sim/thoughts.ts';
 import { asks } from './sim/voice.ts';
 import { might, slots, unitsOf } from './sim/war.ts';
@@ -114,7 +116,29 @@ export const buildingDTO = (b: Building): BuildingDTO => ({
 const cubs = (w: World, h: Herd) => h.m.reduce((n, m) => n + (isAdult(w, h.k, m) ? 0 : 1), 0);
 export const wildDTO = (w: World): WildDTO => ({
   herds: w.herds.map((h) => ({ i: h.id, k: h.k, x: r1(h.x), y: r1(h.y), n: h.m.length, c: cubs(w, h), s: h.s })),
-  crews: w.crews.map((k) => ({ i: k.id, k: k.k, x: r1(k.x), y: r1(k.y), b: k.busy ? 1 : 0 })),
+  crews: w.crews.map((k) => ({
+    i: k.id,
+    k: k.k,
+    x: r1(k.x),
+    y: r1(k.y),
+    b: k.busy ? 1 : 0,
+    ...(k.way.length > 1 && { p: RoadNet.corners(k.way) }),
+    ...(k.back && { r: 1 as const }),
+    h: k.base,
+    o: k.call,
+    w: k.staff,
+  })),
+  calls: w.calls.map((q) => ({
+    i: q.id,
+    k: q.k,
+    c: q.city,
+    at: q.i,
+    b: q.b,
+    who: q.who,
+    s: q.at,
+    u: q.until,
+    d: q.done,
+  })),
   wrecks: w.wrecks.map((k) => k.i),
   flood: w.flood,
   dry: r(w.dry),
@@ -199,7 +223,8 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     n++;
   }
   const own = !!p && c.player === p.id,
-    sand = c.founded ? beachOf(w, c) : null;
+    sand = c.founded ? beachOf(w, c) : null,
+    slopes = c.founded ? slopesOf(w, c) : [];
   const o: CityDTO = {
     id: c.id,
     name: c.name,
@@ -209,7 +234,24 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     mayorPlayer: c.player > 0,
     founded: c.founded,
     linked: c.linked,
-    beach: sand && { x: cx(sand.road), y: cy(sand.road), cells: sand.cells, q: sand.q, why: sand.why },
+    swept: c.policies.includes('snowplows'),
+    beach: sand && {
+      x: cx(sand.road),
+      y: cy(sand.road),
+      cells: sand.cells,
+      q: sand.q,
+      why: sand.why,
+      guests: bathers(w, c),
+    },
+    slopes: slopes.map((s) => ({
+      b: s.b,
+      x: s.peak.x,
+      y: s.peak.y,
+      run: s.run,
+      snow: Math.round(s.snow * 100),
+      m: s.mode,
+      seen: s.seen,
+    })),
     pop: c.pop,
     homeless: c.homeless,
     adults: c.adults,
@@ -278,6 +320,11 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     relations: c.relations.map(r),
     trend: trend(c, w.tick),
     plu: c.plu,
+    roadworks: c.roadworks,
+    duty: c.duty,
+    sos: { ...c.sos, wait: r1(c.sos.wait) },
+    streets: c.streets,
+    mended: c.mended,
     tech: { ...c.tech, pts: r(c.tech.pts) },
     crafts: craftsDTO(w, c),
     army: Object.fromEntries((Object.keys(UNITS) as UnitKind[]).map((k) => [k, 0])) as Record<UnitKind, number>,

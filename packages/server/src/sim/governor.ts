@@ -28,9 +28,11 @@ import {
   POLICIES,
   purseDef,
   slopeMax,
+  taken,
   WATER,
 } from '@mandat/shared';
 import { forge } from './atom.ts';
+import { beachOf } from './beach.ts';
 import { gust } from './city.ts';
 import { annex, apply, siteIssue } from './commands.ts';
 import { lockOf, priceHere, study } from './crafts.ts';
@@ -39,6 +41,7 @@ import { rel } from './crises.ts';
 import { maintain } from './evolve.ts';
 import { revenue } from './finance.ts';
 import { taste } from './heritage.ts';
+import { largest, plotsFor } from './lots.ts';
 import { cellsOf, type Deposit } from './minerals.ts';
 import { missionIssue, orbitPlan } from './orbit.ts';
 import { hunted } from './parking.ts';
@@ -46,6 +49,8 @@ import { knows } from './progress.ts';
 import { guarded, purseOf } from './purse.ts';
 import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
+import { planFor } from './roadworks.ts';
+import { alpine } from './ski.ts';
 import { industrialist, lineBuilder, townPlanner, treasurer, unclog } from './steward.ts';
 import { around, beside, quay, sides, stops } from './transport.ts';
 import { atWar, military } from './war.ts';
@@ -106,6 +111,10 @@ function comforts(w: World, c: City, plan: Plan) {
       ['museum', P > 380 ? 1 : 0],
       ['zoo', P > 520 ? 1 + p.eco / 400 : 0],
       ['fair', P > 620 ? 1 : 0],
+      // A clean beach and warm summers: the neighbours would pay for that.
+      ['riviera', P > 200 && (beachOf(w, c)?.q ?? 0) > 62 ? 1 + p.eco / 500 : 0],
+      // A mountain at the door is a trade like another.
+      ['ski', P > 160 && alpine(w, c) ? 1 + p.eco / 500 : 0],
     ],
     spare = net(c),
     heed = purseDef(purseOf(w, c)).heed;
@@ -322,6 +331,10 @@ export function govern(w: World, c: City, plan: Plan) {
   if (!c.player) {
     treasurer(w, c, saving);
     townPlanner(w, c, p);
+    if (r.chance(0.1)) {
+      c.roadworks = planFor(c);
+      c.plu.lots = plotsFor(c);
+    }
     lineBuilder(w, c, p, plan.reserve);
     unclog(w, c, plan.reserve);
     industrialist(w, c, p, plan.reserve + saving, (t, v) =>
@@ -408,6 +421,7 @@ export function govern(w: World, c: City, plan: Plan) {
         style: like.includes(c.plu.style) ? c.plu.style : r.pick(like),
         height: p.tradition > 45 ? 2 : 3,
         green: p.eco > 25 ? 2 : p.liberty > 30 ? 0 : 1,
+        lots: plotsFor(c),
       };
     }
     if (r.chance(0.12))
@@ -640,7 +654,7 @@ export function outskirts(
       !w.at[i] &&
       !w.wall[i] &&
       !w.rail[i] &&
-      !w.span[i] &&
+      !taken(w.span[i]) &&
       w.height[i] >= WATER,
     W1 = MAP + 1,
     // Running sums: any square is judged empty, wooded or lived-in with four readings.
@@ -727,12 +741,13 @@ export function outskirts(
     price = plan.later ? 0 : priceHere(w, c, t) * 1.1 + (d.cat === 'energy' ? 0 : plan.reserve);
   if (c.money < price + buy * COST.annex + fresh * COST.street * 1.2 + 200) return false;
   const turns = RoadNet.corners(p);
-  if (fresh)
-    for (let k = 1; k < turns.length; k++) {
-      const seg = { x0: cx(turns[k - 1]), y0: cy(turns[k - 1]), x1: cx(turns[k]), y1: cy(turns[k]) };
-      if (p.some((i) => !w.owner[i])) apply(w, c, { k: 'annex', ...seg });
-      apply(w, c, { k: 'road', level: 1, ...seg });
-    }
+  const wild = p.some((i) => !w.owner[i]);
+  for (let k = 1; k < turns.length; k++) {
+    const seg = { x0: cx(turns[k - 1]), y0: cy(turns[k - 1]), x1: cx(turns[k]), y1: cy(turns[k]) };
+    // A country road nobody owns has to be taken over too: land beside it would not touch the territory otherwise.
+    if (wild) apply(w, c, { k: 'annex', ...seg });
+    if (fresh) apply(w, c, { k: 'road', level: 1, ...seg });
+  }
   apply(w, c, { k: 'annex', x0: site.x, y0: site.y, x1: site.x + n - 1, y1: site.y + n - 1 });
   return apply(w, c, { k: 'build', type: t, ...site, plan: plan.later }).ok;
 }
@@ -829,18 +844,35 @@ export function motorway(w: World, c: City): boolean {
     exit = hall?.road >= 0 ? w.roads.exitFor(hall.road) : -1,
     p = exit >= 0 ? w.roads.path(hall.road, exit) : null;
   if (!p) return false;
-  const l = p.filter(
-    (i) =>
-      w.road[i] === 2 &&
-      Math.hypot(cx(i) - c.x, cy(i) - c.y) > 13 &&
-      [1, -1, MAP, -MAP].every((d) => !w.at[i + d]) &&
-      (!w.owner[i] || w.owner[i] === c.id + 1),
+  // The longest stretch in the open, along which nobody has a front door.
+  const open = (i: number) =>
+    w.road[i] === 2 &&
+    !w.flow[i] &&
+    Math.hypot(cx(i) - c.x, cy(i) - c.y) > 13 &&
+    [1, -1, MAP, -MAP].every((d) => !w.at[i + d]) &&
+    (!w.owner[i] || w.owner[i] === c.id + 1);
+  let l: number[] = [],
+    run: number[] = [];
+  for (const i of p) {
+    run = open(i) ? [...run, i] : [];
+    if (run.length > l.length) l = run;
+  }
+  if (l.length < 9 || l.length * COST.highway * 2 > c.money * 0.7) return false;
+  // The second carriageway goes on whichever side is free.
+  const done = [l, [...l].reverse()].some(
+    (q) =>
+      apply(w, c, {
+        k: 'road',
+        level: 3,
+        x0: cx(q[0]),
+        y0: cy(q[0]),
+        x1: cx(q[q.length - 1]),
+        y1: cy(q[q.length - 1]),
+        pts: q,
+      }).ok,
   );
-  if (l.length < 8 || l.length * COST.highway > c.money * 0.7) return false;
-  let done = 0;
-  for (const i of l) if (apply(w, c, { k: 'road', level: 3, x0: cx(i), y0: cy(i), x1: cx(i), y1: cy(i) }).ok) done++;
   if (done) w.say(c.id, 'region', `${c.name} inaugure son autoroute`, { x: cx(l[0]), y: cy(l[0]), big: true });
-  return done > 0;
+  return done;
 }
 
 /** Those whom smoke and lorries harm most: nobody opens a school against the fence of a tip. */
@@ -861,7 +893,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
   if (!plan.later && c.money < priceHere(w, c, t) + (d.cat === 'energy' ? 0 : plan.reserve)) return false;
   if (d.size > 2) {
     if (outskirts(w, c, t, plan)) return true;
-    if (d.shore || d.minH || t === 'lumber') c.lessons[t] = 0.6;
+    if (d.shore || d.minH || t === 'lumber' || t === 'ski') c.lessons[t] = 0.6;
     return false;
   }
   const comp = w.roads.components(),
@@ -889,13 +921,13 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
             w.at[i] ||
             w.road[i] ||
             w.rail[i] ||
-            w.span[i] ||
+            taken(w.span[i]) ||
             w.wall[i] ||
             w.height[i] < WATER,
         )
       )
         continue;
-      if ((d.shore || d.minH || t === 'lumber') && siteIssue(w, c, t, x, y)) continue;
+      if ((d.shore || d.minH || t === 'lumber' || t === 'ski') && siteIssue(w, c, t, x, y)) continue;
       const h = f.map((i) => w.height[i]);
       if (Math.max(...h) - Math.min(...h) > slopeMax(d.size)) continue;
       const rd = w.roadBeside(x, y, d.size);
@@ -1015,7 +1047,15 @@ export function expand(w: World, c: City, zone: number, blank = false): boolean 
               // A street through the future school would send its money back.
               if (kept.has(q)) bad += 9;
             }
-          } else if (!w.road[q] && !w.rail[q] && !w.span[q] && !w.at[q] && !w.zone[q] && !w.isWater(q) && !kept.has(q))
+          } else if (
+            !w.road[q] &&
+            !w.rail[q] &&
+            !taken(w.span[q]) &&
+            !w.at[q] &&
+            !w.zone[q] &&
+            !w.isWater(q) &&
+            !kept.has(q)
+          )
             free++;
         }
       const tot = (bx - 1) * (by - 1);
@@ -1062,7 +1102,9 @@ export function expand(w: World, c: City, zone: number, blank = false): boolean 
   if (!blank) {
     apply(w, c, { k: 'zone', zone: zone + 1, x0: x0 + 1, y0: y0 + 1, x1: x1 - 1, y1: y1 - 1 });
     // Shops on the street side, homes behind: lively districts rather than dead zones.
-    if (zone === 1) apply(w, c, { k: 'zone', zone: 1, x0: x0 + 1, y0: y0 + 2, x1: x1 - 1, y1: y1 - 1 });
+    // A town large enough for a supermarket gives it the depth it needs.
+    const row = y0 + 1 + largest(w, c, 1);
+    if (zone === 1 && row < y1) apply(w, c, { k: 'zone', zone: 1, x0: x0 + 1, y0: row, x1: x1 - 1, y1: y1 - 1 });
     // Garden city: a planted court at the heart of the block.
     if (zone === 0 && c.plu.green === 2 && by > 3)
       for (let x = x0 + 2; x < x1 - 1; x++) {

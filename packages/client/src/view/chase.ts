@@ -50,7 +50,7 @@ export function chase(v: View, o: Life, figure: Figure, startle: (x: number, z: 
       shot = !p.on && turn % 1 < 0.006;
     figure(id, x, y, z, p.on ? p.a : aim, p.on && v.beat ? GAIT.walk : GAIT.stand, big, 0);
     o.put('rifle', guns++, x, y, z, p.on ? p.a : aim, big);
-    o.zoo.leads.push(x + 0.13 * big, z + 0.1 * big, p.on ? p.a : aim, id, big);
+    o.zoo.leads.push(x + 0.13 * big, z + 0.1 * big, p.on ? p.a : aim, id, 1);
     if (shot && v.beat) {
       o.put('muzzle', flash++, x + Math.sin(aim) * 0.16 * big, y + 0.15 * big, z + Math.cos(aim) * 0.16 * big, 0, 1);
       startle(x, z);

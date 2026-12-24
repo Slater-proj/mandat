@@ -186,6 +186,26 @@ export const MODES: Partial<Record<BType, Mode[]>> = {
       effect: 0.85,
     },
   ],
+  riviera: [
+    { name: 'Plage pour tous', desc: 'Des familles, des pelles et des seaux.' },
+    { name: 'Palace', desc: 'Peu de monde, de très grosses notes.', cost: 1.35, income: 30, mood: -0.03 },
+    { name: 'Colonies de vacances', desc: 'La ville offre la mer aux enfants.', cost: 1.2, effect: 0.9, mood: 0.08 },
+  ],
+  ski: [
+    { name: 'Domaine familial', desc: 'La neige qui tombe, et rien de plus.' },
+    {
+      name: 'Canons à neige',
+      desc: 'La saison dure plus longtemps et commence plus bas. L’eau et l’électricité se paient.',
+      cost: 1.45,
+      mood: -0.02,
+    },
+    {
+      name: 'Ski nocturne',
+      desc: 'Pistes éclairées jusqu’à vingt-deux heures.',
+      cost: 1.2,
+      effect: 1.15,
+    },
+  ],
   fair: [
     { name: 'Saison ordinaire', desc: 'Il tourne quand il fait beau.' },
     {

@@ -16,6 +16,14 @@ const swing = (n: number) => {
   const x = Math.sin(n * 127.1) * 43758.5453;
   return x - Math.floor(x);
 };
+/** A point every cell and a half, on a smooth curve: older regions only gave one every six cells. */
+function resample(line: number[]): number[] {
+  const p: T.Vector3[] = [];
+  for (let i = 0; i < line.length; i += 2) p.push(new T.Vector3(line[i], 0, line[i + 1]));
+  if (p.length < 3) return line;
+  const c = new T.CatmullRomCurve3(p, false, 'centripetal');
+  return c.getSpacedPoints(Math.max(3, Math.round(c.getLength() / 1.5))).flatMap((q) => [q.x, q.z]);
+}
 export class Streams {
   private mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial>;
   constructor(scene: T.Scene) {
@@ -58,12 +66,14 @@ void main() {
     const pos: number[] = [],
       run: number[] = [],
       ix: number[] = [];
-    for (const { line } of S.places) {
-      if (!line) continue;
-      const m = line.length / 2,
+    for (const place of S.places) {
+      if (!place.line) continue;
+      const line = resample(place.line),
+        m = line.length / 2,
         seed = line[0] * 7 + line[1] * 13,
         knots: T.Vector3[] = [];
-      // The course of the server goes from cell to cell. Water does not: it winds, more so where the ground is flat.
+      let turn = seed;
+      // The course of the server goes from cell to cell. Water does not: it dodges every boulder, less so where it falls.
       for (let i = 0; i < m; i++) {
         const x = line[i * 2] + 0.5,
           z = line[i * 2 + 1] + 0.5,
@@ -72,18 +82,24 @@ void main() {
           dx = line[e * 2] - line[o * 2],
           dz = line[e * 2 + 1] - line[o * 2 + 1],
           l = Math.hypot(dx, dz) || 1,
-          flat =
-            1 -
-            Math.min(
-              1,
-              Math.abs(
-                ground(line[o * 2] + 0.5, line[o * 2 + 1] + 0.5) - ground(line[e * 2] + 0.5, line[e * 2 + 1] + 0.5),
-              ) /
-                l /
-                0.45,
-            ),
-          ends = Math.min(1, i / 2, (m - 1 - i) / 2),
-          s = (Math.sin(i * 1.35 + seed) * 0.3 + (swing(seed + i * 3.7) - 0.5) * 0.45) * (0.45 + flat * 0.75) * ends;
+          fall =
+            Math.abs(
+              ground(line[o * 2] + 0.5, line[o * 2 + 1] + 0.5) - ground(line[e * 2] + 0.5, line[e * 2 + 1] + 0.5),
+            ) / l,
+          flat = 1 - Math.min(1, fall / 0.45),
+          ends = Math.min(1, i / 2, (m - 1 - i) / 2);
+        turn += 1.1 + swing(seed + i * 3.7) * 1.2;
+        const want = Math.sin(turn) * (0.22 + flat * 0.26) * ends;
+        // Between here and there, water takes the lowest way.
+        let s = want,
+          low = 1e9;
+        for (const q of [0.25, 0.6, 1, 1.35]) {
+          const h = ground(x - (dz / l) * want * q, z + (dx / l) * want * q) - q * 0.02;
+          if (h < low) {
+            low = h;
+            s = want * q;
+          }
+        }
         knots.push(new T.Vector3(x - (dz / l) * s, 0, z + (dx / l) * s));
       }
       // It runs on under the sea for a while, fanning out.
@@ -102,8 +118,9 @@ void main() {
           Y = Math.floor(p.z),
           c = idx(X, Y),
           y = ground(p.x, p.z);
-        // Distance run since it met the sea or the river.
+        // Distance run since it met the sea or the river. Out of a pond, it is a stream again.
         if (y < SEA + 0.03) out += STEP;
+        else out = Math.max(0, out - STEP * 3);
         const left = 1 - out / 1.9;
         if (!inMap(X, Y) || S.road[c] || S.at[c] || S.rail[c] || covered[c] || left <= 0) {
           was = -1;

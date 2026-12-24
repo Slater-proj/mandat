@@ -425,12 +425,14 @@ b {
 }
 .tools .head {
   display: flex;
+  /* Tools with many settings get a line of their own. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px 14px;
   padding: 2px 5px 5px;
 }
 .tools .head p {
-  flex: 1 1 200px;
+  flex: 1 1 260px;
   padding: 0 4px;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -440,6 +442,7 @@ b {
 }
 .tuning {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px 12px;
   font-size: 0.86rem;
@@ -459,7 +462,7 @@ b {
   align-items: center;
   gap: 7px;
 }
-.tuning input {
+.tuning input[type="range"] {
   width: 96px;
   min-width: 64px;
   flex-shrink: 0;
@@ -472,6 +475,7 @@ b {
 }
 .tuning .back {
   flex-wrap: nowrap;
+  margin-left: auto;
 }
 .tuning .back button {
   padding: 5px 8px;
@@ -1264,6 +1268,8 @@ blockquote {
   overflow: hidden;
 }
 .labels button {
+  /* Until the 3D view has put it in its place. */
+  visibility: hidden;
   position: absolute;
   left: 0;
   top: 0;
@@ -2046,13 +2052,14 @@ label.row {
   }
   .tuning {
     flex: 1;
+    flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
   }
   .tuning .back {
     margin-left: auto;
   }
-  .tuning input {
+  .tuning input[type="range"] {
     width: 72px;
   }
 }
@@ -4373,4 +4380,96 @@ details summary {
 .bench tr.on > * {
   font-weight: 700;
   background: color-mix(in srgb, var(--email) 12%, transparent);
+}
+
+/* Calls for help: pins over the map, and their list. */
+.pins button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50% 50% 50% 4px;
+  rotate: none;
+}
+.pins .late {
+  background: var(--low);
+}
+.pins .waits::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--sun);
+  border-radius: inherit;
+  animation: waits 1.2s ease-out infinite;
+}
+@keyframes waits {
+  to {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+.calls {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.call {
+  background: var(--wash);
+  border-radius: var(--r);
+  padding: 10px 12px;
+  display: grid;
+  gap: 8px;
+}
+.call.late {
+  box-shadow: inset 3px 0 0 var(--low);
+}
+.call-t {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.call-t small {
+  color: var(--soft);
+  margin-right: auto;
+}
+.call .row {
+  flex-wrap: wrap;
+}
+.call .tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.86rem;
+  color: var(--soft);
+}
+.call .tag.ok {
+  color: var(--ok);
+}
+.btn.small {
+  padding: 6px 10px;
+  font-size: 0.88rem;
+  min-height: 34px;
+}
+.duty {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.duty p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.duty small {
+  color: var(--soft);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pins .waits::after {
+    animation: none;
+  }
 }

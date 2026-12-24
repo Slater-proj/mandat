@@ -1,11 +1,13 @@
 import { type BType, BUILDINGS, type BuildingDTO, FACTORIES, HALL_YARDS, HALLS, packHall, SHOPS } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { BICO } from '../src/ui/icons.ts';
+import { LENGTHS, lifelike } from '../src/view/beasts.ts';
 import { construct, dress, LOOK, Raw, scaffold } from '../src/view/build.ts';
 import { gear, model, variants } from '../src/view/models.ts';
 import { patina } from '../src/view/patina.ts';
 import { cut, hoist, step, steps, top, works } from '../src/view/rise.ts';
 import { DRAWN } from '../src/view/shops.ts';
+import { bike, moto } from '../src/view/twowheels.ts';
 import { vacant } from '../src/view/vacant.ts';
 
 /** Geometry is only numbers: what can be checked without a screen. `x`: reach above the ground, where neighbours live. */
@@ -21,6 +23,14 @@ const bounds = (p: ArrayLike<number>) => {
   }
   return b;
 };
+/** Points that stand up: the apron of a driveway crosses the pavement, flat on the ground. */
+const standing = (p: ArrayLike<number>) => {
+  const r: number[] = [];
+  for (let i = 0; i < p.length; i += 3) if (p[i + 1] > 0.036) r.push(p[i], p[i + 1], p[i + 2]);
+  return r;
+};
+/** How far an apron goes, from the edge of the plot to the street. */
+const APRON = 0.25;
 const around = { left: false, right: false, corner: 0, green: 1 };
 const zoned = (type: BType, lv: number, s: number, g: number): BuildingDTO =>
   ({
@@ -55,7 +65,8 @@ describe('bâtiments procéduraux', () => {
         const g = model(t, 1, v),
           b = bounds(g.attributes.position.array),
           c = g.attributes.color.array;
-        expect(b.x, t).toBeLessThan(d.size / 2 + 0.22);
+        expect(b.x, t).toBeLessThan(d.size / 2 + APRON);
+        expect(bounds(standing(g.attributes.position.array)).x, t).toBeLessThan(d.size / 2 + 0.22);
         expect(b.y, t).toBeGreaterThan(0.02);
         // Under the lawn, a bank goes down to the ground of a slope, and never without end.
         expect(b.foot, t).toBeLessThan(d.size / 2 + 0.9);
@@ -66,10 +77,39 @@ describe('bâtiments procéduraux', () => {
       }
     }
   });
+  it('chaque service public a plusieurs visages, et chaque animal sa vraie taille', () => {
+    for (const t of ['school', 'police', 'fire', 'clinic', 'culture', 'temple', 'courthouse', 'water']) {
+      const seen = new Set(Array.from({ length: variants(t) }, (_, v) => model(t, 1, v).attributes.position.count));
+      expect(seen.size, t).toBeGreaterThan(2);
+    }
+    // Real length of each model, within a quarter of what the table says.
+    for (const [k, [long, metres]] of Object.entries(LENGTHS)) {
+      const p = gear(k).attributes.position.array;
+      let [a, b] = [9, -9];
+      for (let i = 2; i < p.length; i += 3) [a, b] = [Math.min(a, p[i]), Math.max(b, p[i])];
+      expect(Math.abs((b - a) / long - 1), k).toBeLessThan(0.25);
+      expect(lifelike(k) * (b - a) * 14, k).toBeLessThan(metres * 1.25);
+    }
+  });
+  it('les deux-roues ont leur vraie taille, et leurs pilotes aussi', () => {
+    const size = (g: ReturnType<typeof bike>, axis: number) => {
+      const p = g.attributes.position.array;
+      let [a, b] = [9, -9];
+      for (let i = axis; i < p.length; i += 3) [a, b] = [Math.min(a, p[i]), Math.max(b, p[i])];
+      return (b - a) * 14;
+    };
+    // Metres: length on the ground, then height with somebody on it.
+    expect(size(bike(true), 2)).toBeCloseTo(1.73, 1);
+    expect(size(moto(true), 2)).toBeCloseTo(2.03, 1);
+    for (const g of [bike(), moto()]) {
+      expect(size(g, 1)).toBeGreaterThan(1.6);
+      expect(size(g, 1)).toBeLessThan(1.95);
+    }
+  });
   it('un bâtiment agrandi ou modernisé reste sur sa parcelle, à toutes les époques', () => {
     for (const t of ['school', 'hospital', 'police', 'coal', 'stadium'] as const)
       for (let gen = 0; gen < 24; gen += 3) {
-        const b = bounds(model(t, 1, 0, BUILDINGS[t].size, 3, gen).attributes.position.array);
+        const b = bounds(standing(model(t, 1, 0, BUILDINGS[t].size, 3, gen).attributes.position.array));
         expect(b.x, `${t} ${gen}`).toBeLessThan(BUILDINGS[t].size / 2 + 0.14);
       }
   });
@@ -79,7 +119,8 @@ describe('bâtiments procéduraux', () => {
       for (let yard = 0; yard < HALL_YARDS.length; yard++) {
         const g = model('hall', 1, packHall({ shape, wall: shape, roof: yard, yard }) + (yard % 3) * 4096).attributes
           .position.array;
-        expect(bounds(g).x).toBeLessThan(1.14);
+        expect(bounds(g).x).toBeLessThan(1 + APRON);
+        expect(bounds(standing(g)).x).toBeLessThan(1.14);
         seen.add(g.length);
       }
     expect(seen.size).toBeGreaterThan(HALLS.length * 3);
@@ -240,7 +281,7 @@ describe('chantiers', () => {
       seen = 0;
     for (let s = 0; s < steps(b); s++) {
       const k = new Raw().at(0, 0, 0, 0, b.g),
-        h = scaffold(k, b, around, s);
+        { h } = scaffold(k, b, around, s);
       expect(h).toBeGreaterThan(was);
       // Only the scaffolding and the starter bars stand higher than the walls.
       expect(top(k, 0)).toBeLessThan(h + 0.2);
@@ -275,7 +316,7 @@ describe('chantiers', () => {
     }
   });
   it('un édifice public s’élève aussi', () => {
-    const [a, c] = [1, 4].map((s) => works('clinic', 1, 0, BUILDINGS.clinic.size, 0, 0, s, 6).userData.level);
+    const [a, c] = [1, 4].map((s) => works('clinic', 1, 0, BUILDINGS.clinic.size, 0, 0, s, 6).userData.floor.h);
     expect(c).toBeGreaterThan(a);
   });
   it('la grue ne lâche rien : sa charge passe au-dessus de la dalle et se pose dessus', () => {

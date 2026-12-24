@@ -1,5 +1,19 @@
 /** Help for whoever draws a bus or tram line: the streets it will follow, who lives nearby, what it will cost. */
-import { type BType, BUILDINGS, CELLS, cx, cy, idx, inMap, MAP, pointAt, ROUTES, type RouteKind } from '@mandat/shared';
+import {
+  type BType,
+  BUILDINGS,
+  CELLS,
+  cx,
+  cy,
+  idx,
+  inMap,
+  MAP,
+  metroIssue,
+  pointAt,
+  ROUTES,
+  type RouteKind,
+  tube,
+} from '@mandat/shared';
 import { S } from '../state.ts';
 
 const STEP = [0, 4, 3, 2],
@@ -116,9 +130,19 @@ export function kerb(i: number): number {
   }
   return -1;
 }
+/** A new stop: at the end, or between two others when one points at the line that already joins them. */
+export function insert(stops: number[], i: number, s: Sketch): number[] {
+  const at = s.path.indexOf(i);
+  if (at <= 0 || at >= s.path.length - 1) return [...stops, i];
+  let n = s.legs.length;
+  while (n > 1 && s.legs[n - 1] > at) n--;
+  return [...stops.slice(0, n), i, ...stops.slice(n)];
+}
 export interface Sketch {
   path: number[];
   /** Cells within walking distance of a stop. */
+  /** Where each stretch between two stops starts in `path`. */
+  legs: number[];
   near: Set<number>;
   homes: number;
   jobs: number;
@@ -128,10 +152,20 @@ export interface Sketch {
 /** What the line being drawn is worth, with the stop under the pointer if there is one. */
 export function sketch(k: RouteKind, stops: number[], id: number): Sketch {
   const R = ROUTES[k],
-    s: Sketch = { path: [], near: new Set(), homes: 0, jobs: 0, cost: 0, why: '' },
+    s: Sketch = { path: [], legs: [], near: new Set(), homes: 0, jobs: 0, cost: 0, why: '' },
     old = S.cities.flatMap((c) => c.routes).find((r) => r.id === id),
-    rails = new Set(S.lines.filter((l) => l.k === 'tram' && l.a === S.me?.city).flatMap((l) => cellsOf(l.p)));
+    rails = new Set(
+      S.lines
+        .filter((l) => l.k === k && k !== 'bus' && l.a === S.me?.city)
+        .flatMap((l) => (k === 'metro' ? tube(l.p) : cellsOf(l.p))),
+    );
+  if (k === 'metro') {
+    s.path = tube(stops);
+    s.why = metroIssue(stops);
+  }
   for (let n = 1; n < stops.length; n++) {
+    s.legs.push(k === 'metro' ? tube(stops.slice(0, n)).length - 1 : Math.max(0, s.path.length - 1));
+    if (k === 'metro') continue;
     const p = way(stops[n - 1], stops[n]);
     if (!p) s.why = 'Aucune rue ne relie ces arrêts';
     else s.path.push(...(s.path.length ? p.slice(1) : p));

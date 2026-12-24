@@ -17,6 +17,7 @@ import {
   SPECIES,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
+  taken,
 } from '@mandat/shared';
 import { fell, isBird } from './fauna.ts';
 import { cityNear, collapse, trouble } from './hazards.ts';
@@ -64,7 +65,7 @@ const parched = (w: World, i: number) =>
   !w.tree[i] &&
   !w.road[i] &&
   !w.rail[i] &&
-  !w.span[i] &&
+  !taken(w.span[i]) &&
   !w.at[i] &&
   !w.wall[i] &&
   !w.zone[i] &&
@@ -277,7 +278,7 @@ function buckets(w: World, b: Building, all: Building[]) {
         y: b.y,
         big: true,
       });
-    } else if (w.tick >= due) help += 0.13;
+    } else if (w.tick >= due) help += 0.17;
   }
   return help;
 }

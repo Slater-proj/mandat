@@ -19,6 +19,10 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 - **Un ciel en temps réel** : le soleil se lève à votre heure, une averse dure une averse. La mairie, elle, avance assez vite pour jouer. Tout se règle.
 - **Une vie sans fin** : si la dernière ville tombe, un colon arrive, bâtit une maison et devient maire d'un hameau. On peut aussi partir d'une terre vierge.
 - **Une circulation vraie** : chaque voiture transporte un habitant qui va quelque part, et doit se garer. Priorités, feux, ronds-points, parkings, bouchons, et des gens qui changent de route ou prennent le bus.
+- **Un vrai code de la route** : feux, stops, cédez-le-passage, passages piétons, mauvais conducteurs et accidents. Les rues s'usent, se réparent par section ou selon un plan d'entretien.
+- **Des secours en action** : police, pompiers et ambulances partent seuls sur les appels, ou sur vos ordres.
+- **Des quartiers comme en vrai** : parcelles d'une à huit cases, résidences aux immeubles identiques, rues où chaque maison diffère, chemins d'accès partout.
+- **La montagne et la mer** : neige au sommet, remontées mécaniques, dameuses, chalets, chasse-neige ; plages et piscines bondées aux grandes chaleurs.
 - **Des bâtiments qui évoluent** : ils s'usent, tombent en ruine si personne ne les occupe, sont repris ou rénovés, s'agrandissent, se modernisent, et une recherche sans fin les fait changer d'époque. Votre mairie se dessine.
 - **Des quartiers qui se forment seuls** : villas, immeubles modestes, cités délaissées, selon le terrain, le bruit, les services. Personne ne veut d'une déchetterie sous ses fenêtres.
 - **Des maires bons et mauvais** : prévoyants, avares, dépensiers, dépassés ou véreux. Leurs dettes passent à leur successeur, et la ville s'en souvient.
@@ -26,7 +30,7 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 - **Des peuples et des rancunes** : chaque ville a son origine, sa foi, son tempérament et sa mémoire. Les rivalités durent des années, les vaincus paient tribut, et finissent par se révolter.
 - **Des gens qui ne se ressemblent pas** : doux, cruels, fantasques, appliqués. Leur caractère change ce qu'ils disent et ce qu'ils font.
 - **Des loisirs** : bibliothèque, piscine, musée, parc animalier, fête foraine dont le grand huit tourne vraiment.
-- **Routes courbes, viaducs, bretelles, voies ferrées simples ou doubles**, en boucle si vous voulez.
+- **Routes courbes, ponts, tunnels, autoroutes à deux chaussées, échangeurs, voies ferrées simples ou doubles**, en boucle si vous voulez.
 - **Quatre tailles de carte et plusieurs parties**, à reprendre depuis le menu.
 - **Prenez les commandes** : pelleteuse, bouteur ou camion dans une terre qui s'éboule vraiment, la vie d'un habitant vue par ses yeux, ou un soldat au combat. Le relief que vous modelez reste sur la carte.
 - **Un sous-sol à exploiter** : charbon, fer, cuivre, or, cobalt, uranium, pétrole et gaz, placés au hasard. Mines, puits et plateformes en mer font la fortune d'une ville, ou pas.
@@ -55,7 +59,7 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 - **Un feu qui se comporte en feu** : il chauffe, grandit, court avec le vent, lance des braises par-dessus les rivières, et s'étouffe sous la pluie.
 - **Une météo qui compte** : onze ciels, des prévisions, et des habitants qui sortent, s'abritent ou se chauffent en conséquence.
 - **Un environnement à gérer** : air, bruit, eaux usées et rivière, gaz, au même titre que l'électricité et l'eau.
-- **De vrais transports** : bus, trains, passages à niveau, autoroutes, cargos, ferries et avions, avec horaires, recettes et voyageurs.
+- **De vrais transports** : bus, métro, trains, passages à niveau, autoroutes, cargos, ferries et avions, avec horaires, recettes et voyageurs, et des compagnies de fret à diriger.
 - **Des lignes à dessiner** : bus et tramways, arrêt par arrêt, avec les voyageurs qui montent vraiment.
 - **Des quartiers avec leurs lois** : on les peint sur la carte, on leur donne leurs règles, leurs habitants jugent.
 - **Des emprunts** : une note de crédit, quatre prêteurs, et des créanciers qui n'oublient pas.

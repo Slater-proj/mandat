@@ -1,7 +1,9 @@
 /** Weapons and fighting vehicles seen from close: same workshop as the building machines. Everything faces +z. */
+
 import type { UnitKind } from '@mandat/shared';
 import * as T from 'three';
 import type { Copter, Hull } from '../drive/trooper.ts';
+import { alike, repaint } from './camo.ts';
 import { Body, type Stuff } from './shop.ts';
 
 const GUN = '#23262a',
@@ -227,6 +229,33 @@ export function carried(kind: 'rifle' | 'tube') {
 }
 /** How a vehicle stands: driven by the player, or by the server. */
 export type Stand = Pick<Hull, 'x' | 'y' | 'z' | 'a' | 'pitch' | 'roll' | 'top' | 'lift' | 'roller' | 'rock'>;
+/** A caterpillar track: flat under the road wheels, up to the two end wheels, and back above. All in the side plane. */
+const FLAT = 0.2,
+  END: [number, number] = [0.07, 0.2475],
+  ROLL = 0.036,
+  SOLE = 0.004,
+  /** From the last road wheel to the end wheel: slope of the tangent, and its length. */
+  FAR = Math.hypot(END[0] - SOLE, END[1] - FLAT),
+  RISE = Math.atan2(END[0] - SOLE, END[1] - FLAT) - Math.asin(ROLL / FAR),
+  SLOPE = Math.sqrt(FAR * FAR - ROLL * ROLL),
+  TURN = (Math.PI - RISE) * ROLL;
+/** Its length. */
+export const TRACK = 2 * (FLAT + SLOPE + TURN + END[1]);
+/** Height, place along the hull and tilt of the shoe at distance `u` along the track. It closes on itself. */
+export function shoeAt(u: number): [number, number, number] {
+  let v = ((u % TRACK) + TRACK) % TRACK;
+  // Both halves are mirrored: from the middle of the ground run to the middle of the upper one.
+  const s = v < TRACK / 2 ? -1 : 1;
+  if (s > 0) v = TRACK - v;
+  let y: number, z: number, a: number;
+  if (v < FLAT) [y, z, a] = [SOLE, v, 0];
+  else if ((v -= FLAT) < SLOPE) [y, z, a] = [SOLE + Math.sin(RISE) * v, FLAT + Math.cos(RISE) * v, RISE];
+  else if ((v -= SLOPE) < TURN) {
+    a = RISE + v / ROLL;
+    [y, z] = [END[0] - Math.cos(a) * ROLL, END[1] + Math.sin(a) * ROLL];
+  } else [y, z, a] = [END[0] + ROLL, END[1] - (v - TURN), Math.PI];
+  return [y, s * z, -s * a];
+}
 /** Tank, gun carrier or anti-aircraft vehicle, with a hull, a turret and a barrel that move apart. */
 export class Armour {
   readonly group = new T.Group();
@@ -378,6 +407,7 @@ export class Armour {
     this.pads.castShadow = true;
     this.pads.frustumCulled = false;
     this.group.add(h.build(), this.turret, this.pads);
+    repaint(this.group, team);
     this.group.scale.setScalar(this.size);
   }
   /** Smoke and fire blacken the paint: 0 as new, 1 burnt out. */
@@ -388,7 +418,7 @@ export class Armour {
       if (!(o instanceof T.Mesh)) return;
       const m = o.material as T.MeshStandardMaterial;
       if (!o.userData.own) {
-        o.material = m.clone();
+        o.material = alike(m);
         o.userData.own = true;
       }
       (o.material as T.MeshStandardMaterial).color.setScalar(1 - k * 0.88);
@@ -410,32 +440,14 @@ export class Armour {
     this.gun.rotation.x = -d.lift;
     this.gun.position.z = -recoil * 0.035;
     for (const w of this.wheels) w.rotation.x = d.roller / 0.036;
-    const n = 64,
-      L = 0.495,
-      R = 0.035,
-      P = 2 * L + 2 * Math.PI * R;
+    const n = 64;
     for (let k = 0; k < 2; k++)
       for (let i = 0; i < n; i++) {
-        let u = ((i / n) * P - d.roller / this.size) % P,
-          y: number,
-          z: number,
-          a: number;
-        if (u < 0) u += P;
-        if (u < L) [y, z, a] = [0, L / 2 - u, 0];
-        else if (u < L + Math.PI * R) {
-          a = (u - L) / R;
-          [y, z] = [R - Math.cos(a) * R, -L / 2 - Math.sin(a) * R];
-        } else if (u < 2 * L + Math.PI * R) [y, z, a] = [2 * R, -L / 2 + u - L - Math.PI * R, Math.PI];
-        else {
-          a = Math.PI + (u - 2 * L - Math.PI * R) / R;
-          [y, z] = [R - Math.cos(a) * R, L / 2 - Math.sin(a) * R];
-        }
-        // The upper run sags, and the lower one follows the ends upwards.
-        y += a === 0 ? Math.max(0, Math.abs(z) - 0.2) * 0.55 : 0;
+        const [y, z, a] = shoeAt((i / n) * TRACK - d.roller / this.size);
         this.q.setFromAxisAngle(this.ex, a);
         this.pads.setMatrixAt(
           k * n + i,
-          this.m4.makeRotationFromQuaternion(this.q).setPosition((k ? 1 : -1) * 0.12, y + 0.004, z),
+          this.m4.makeRotationFromQuaternion(this.q).setPosition((k ? 1 : -1) * 0.12, y, z),
         );
       }
     this.pads.instanceMatrix.needsUpdate = true;

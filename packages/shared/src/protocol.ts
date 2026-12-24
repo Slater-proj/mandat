@@ -11,7 +11,8 @@ import {
   UNIT_KINDS,
   type UnitKind,
 } from './army.ts';
-import type { BType, Plu, ServiceKey, Weather } from './catalog.ts';
+import { type CallKind, type Duty, SERVICES, type Service } from './calls.ts';
+import type { BType, Plu, Roadworks, ServiceKey, Weather } from './catalog.ts';
 import { type CouncilDTO, type DebateDTO, type PaperDTO, REPLIES, type RumourDTO, type RumourReply } from './civic.ts';
 import { MAP, MAX_H } from './constants.ts';
 import { MAX_BEND, MAX_COURSE, SHAPE_KEYS, type Shape } from './course.ts';
@@ -19,6 +20,7 @@ import type { CraftDTO, CraftId, TalentId } from './crafts.ts';
 import { BRUSH_KEYS, HAND_SITE, MAX_BRUSH, NET_KEYS, RAZE_KEYS } from './edit.ts';
 import { HALL_YARDS, HALLS, type Work } from './evolve.ts';
 import { type FinanceDTO, LENDER_KEYS } from './finance.ts';
+import { HAUL_KINDS, type HaulerDTO, type HaulKind } from './haulers.ts';
 import { type Bond, CULTURE_IDS, type CultureId, type Feud, type MindId } from './heritage.ts';
 import type { HumourId } from './humours.ts';
 import {
@@ -70,10 +72,12 @@ export const Command = z.discriminatedUnion('k', [
     level: z.union([z.literal(1), z.literal(2), z.literal(3)]),
     /** Replaces existing roads by this one, wider or narrower, without laying anything new. */
     swap: z.boolean().optional(),
+    /** On the ground, on a bridge or in a tunnel: see carriage.ts. */
+    pass: z.enum(['auto', 'over', 'under']).optional(),
     ...drawn,
   }),
-  /** Raised motorway, slip roads included: see `viaduct`. */
-  z.object({ k: z.literal('viaduct'), ...drawn }),
+  /** Interchange on a motorway. */
+  z.object({ k: z.literal('exit'), x: c, y: c }),
   /** Lays or removes a single utility: a cable, a water main, a gas pipe. */
   z.object({ k: z.literal('net'), net: z.enum(NET_KEYS as [string, ...string[]]), on: z.boolean(), ...rect }),
   z.object({ k: z.literal('rail'), two: z.boolean().optional(), ...drawn }),
@@ -189,7 +193,7 @@ export const Command = z.discriminatedUnion('k', [
   z.object({
     k: z.literal('route'),
     id: z.number().int().optional(),
-    type: z.enum(['bus', 'tram']),
+    type: z.enum(['bus', 'tram', 'metro']),
     stops: z
       .array(
         z
@@ -209,6 +213,18 @@ export const Command = z.discriminatedUnion('k', [
   z.object({ k: z.literal('rule'), r: res, v: z.enum(['auto', 'keep', 'sell']) }),
   z.object({ k: z.literal('spot'), r: res, n: z.number().int().min(1).max(2000), buy: z.boolean() }),
   z.object({ k: z.literal('contract'), id: z.number().int(), yes: z.boolean() }),
+  /** Transport companies of the town hall: open one, buy or sell vehicles, give it a standing order, close it. */
+  z.object({
+    k: z.literal('haul'),
+    do: z.enum(['open', 'fleet', 'order', 'close']),
+    kind: z.enum(HAUL_KINDS as [HaulKind, ...HaulKind[]]).optional(),
+    id: z.number().int().optional(),
+    n: z.number().int().min(1).max(8).optional(),
+    order: z
+      .object({ k: z.enum(RESOURCE_KEYS as [Resource, ...Resource[]]), to: z.number().int().min(-1).max(8) })
+      .nullable()
+      .optional(),
+  }),
   z.object({ k: z.literal('tariff'), v: z.number().int().min(0).max(MAX_TARIFF) }),
   /** Hands a plant to a private company, or buys it back. */
   z.object({ k: z.literal('lease'), id: z.number().int(), on: z.boolean() }),
@@ -227,11 +243,18 @@ export const Command = z.discriminatedUnion('k', [
   z.object({ k: z.literal('annex'), ...rect }),
   z.object({ k: z.literal('wall'), ...rect }),
   z.object({ k: z.literal('minefield'), ...rect }),
+  /** Lays the surface of the streets of a rectangle again. `all`: of the street under its first corner, whole. */
+  z.object({ k: z.literal('mend'), ...rect, all: z.boolean().optional() }),
+  /** Who sends help out, and one vehicle sent to a call by the mayor (`from`: a house, 0 for the closest). */
+  z.object({ k: z.literal('duty'), s: z.enum(SERVICES), v: z.union([z.literal(0), z.literal(1), z.literal(2)]) }),
+  z.object({ k: z.literal('dispatch'), call: z.number().int(), s: z.enum(SERVICES), from: z.number().int().min(0) }),
+  z.object({ k: z.literal('roadworks'), v: z.union([z.literal(0), z.literal(1), z.literal(2)]) }),
   z.object({
     k: z.literal('plu'),
     style: z.number().int().min(0).max(5),
     height: z.union([z.literal(1), z.literal(2), z.literal(3)]),
     green: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+    lots: z.union([z.literal(1), z.literal(2), z.literal(4), z.literal(8)]),
   }),
   z.object({ k: z.literal('tech'), id: z.string().max(12) }),
   /** Crafts of the city: what to learn first, plans to buy, a master to lure away. Then the talents of the mayor. */
@@ -501,6 +524,7 @@ export type FxDTO =
         | 'down'
         | 'collapse'
         | 'raze'
+        | 'mend'
         | 'bolt'
         | 'drop'
         | 'quake'
@@ -516,7 +540,7 @@ export type FxDTO =
     }
   | { k: 'shot'; x: number; y: number; X: number; Y: number; u: UnitKind | 'sam' | 'nest' | 'turret' | 'pulse' };
 /** Emergency vehicles on the move. */
-export type CrewKind = 'truck' | 'plane' | 'ambulance' | 'plow';
+export type CrewKind = 'truck' | 'plane' | 'ambulance' | 'plow' | 'patrol';
 /** A wild species as naturalists count it. */
 export interface SpeciesDTO {
   k: Animal;
@@ -558,10 +582,38 @@ export interface DemoDTO {
   /** Distant event sending families here, or ''. */
   wave: string;
 }
+export interface CrewDTO {
+  i: number;
+  k: CrewKind;
+  x: number;
+  y: number;
+  /** At work on the spot. */
+  b: 0 | 1;
+  /** Corners of the way it drives, and whether this is the way back. Planes have none. */
+  p?: number[];
+  r?: 1;
+  /** House it comes from, call it answers, who is on board. */
+  h: number;
+  o: number;
+  w: number[];
+}
+export interface CallDTO {
+  i: number;
+  k: CallKind;
+  c: number;
+  /** Street cell, building. */
+  at: number;
+  b: number;
+  who: number;
+  s: number;
+  u: number;
+  d: Service[];
+}
 /** Everything alive or urgent outside buildings. Herds: id, species, x, y, size, young, state (1 asleep, 2 flying). Crews: id, kind, x, y, busy. */
 export interface WildDTO {
   herds: { i: number; k: Animal; x: number; y: number; n: number; c: number; s: 0 | 1 | 2 }[];
-  crews: { i: number; k: CrewKind; x: number; y: number; b: 0 | 1 }[];
+  crews: CrewDTO[];
+  calls: CallDTO[];
   /** Cells blocked by a crashed car. */
   wrecks: number[];
   /** Rise of the water, in height steps. */
@@ -632,8 +684,8 @@ export interface AnnalDTO {
   mayor: string;
   note: string;
 }
-/** On foot, by car, by bus, by bike, by motorbike. */
-export type TripMode = 0 | 1 | 2 | 3 | 4;
+/** On foot, by car, by bus, by bike, by motorbike, and the lorries of the transport companies. */
+export type TripMode = 0 | 1 | 2 | 3 | 4 | 5;
 /** In the hand of a walker: 1 shopping, 2 a school bag, 3 a briefcase, 4 flowers. */
 export type Load = 1 | 2 | 3 | 4;
 export interface TripDTO {
@@ -654,6 +706,10 @@ export interface TripDTO {
   /** Buildings at both ends, when there are any. */
   f?: number;
   t?: number;
+  /** Drives badly: too fast, no signals, late through the lights. */
+  b?: 1;
+  /** Load of a lorry; without it, it runs empty. */
+  k?: Resource;
   /** On a bicycle of the town, taken from one rack and left at another. */
   r?: 1;
 }
@@ -703,6 +759,16 @@ export interface HistoryDTO {
   crime: number[];
   mood: number[];
 }
+export interface SlopeDTO {
+  b: number;
+  x: number;
+  y: number;
+  run: number[];
+  snow: number;
+  /** Mode of the resort (see MODES), and visitors of the day. */
+  m: number;
+  seen: number;
+}
 export interface CityDTO {
   id: number;
   name: string;
@@ -712,8 +778,12 @@ export interface CityDTO {
   mayorPlayer: boolean;
   founded: boolean;
   linked: boolean;
+  /** Ploughs clear its streets when it snows. */
+  swept: boolean;
   /** Where people swim: street, sand, quality from 0 to 100 and what spoils it. */
-  beach: { x: number; y: number; cells: number[]; q: number; why: string } | null;
+  beach: { x: number; y: number; cells: number[]; q: number; why: string; guests: number } | null;
+  /** Ski resorts: building, summit of the cable car, run from top to bottom, share of it under snow (0 to 100). */
+  slopes: SlopeDTO[];
   pop: number;
   homeless: number;
   adults: number;
@@ -765,6 +835,12 @@ export interface CityDTO {
   relations: number[];
   trend: string;
   plu: Plu;
+  /** Upkeep plan (index in ROADWORKS), state of the streets from 0 to 100, and what the crew spent today. */
+  roadworks: Roadworks;
+  duty: Record<Service, Duty>;
+  sos: { done: number; lost: number; wait: number };
+  streets: number;
+  mended: number;
   tech: { done: string[]; cur: string; pts: number; rate: number };
   crafts: Record<CraftId, CraftDTO>;
   army: Record<UnitKind, number>;
@@ -1051,7 +1127,7 @@ export interface MeDTO {
   talents: TalentId[];
 }
 /** Numbers sent per changed cell in a `map` message. Written and read with this constant, never by hand. */
-export const CELL = 14;
+export const CELL = 17;
 
 /** Days lived by the copies of the world, and what is compared at the end. */
 export const TWIN_DAYS = 12;
@@ -1088,8 +1164,11 @@ export type ServerMsg =
         fallout: string;
         rail: string;
         span: string;
+        over: string;
+        flow: string;
         net: string;
         quarter: string;
+        surf: string;
       };
       /** Names of the region, and the course of its mountain streams. */
       places: PlaceDTO[];
@@ -1102,11 +1181,14 @@ export type ServerMsg =
       trips: TripDTO[];
       /** Same as the `rest` message, complete. */
       rest: number[];
+      /** Same as the `looks` message, complete. */
+      looks: number[];
       cities: CityDTO[];
       news: NewsDTO[];
       contracts: ContractDTO[];
       treaties: TreatyDTO[];
       lines: LineDTO[];
+      haulers: HaulerDTO[];
       weather: WeatherDTO;
       market: MarketDTO;
       wrath: WrathDTO | null;
@@ -1131,7 +1213,7 @@ export type ServerMsg =
     }
   | { t: 'wild'; wild: WildDTO }
   | { t: 'places'; places: PlaceDTO[] }
-  | { t: 'lines'; lines: LineDTO[] }
+  | { t: 'lines'; lines: LineDTO[]; haulers: HaulerDTO[] }
   | { t: 'admin'; text: string; ok: boolean }
   | { t: 'shout'; who: string; text: string; id: number }
   | { t: 'online'; players: { name: string; mode: PlayMode; city: number; admin: boolean }[]; motd: string }
@@ -1140,6 +1222,8 @@ export type ServerMsg =
   | { t: 'crowd'; l: number[] }
   /** What stands where: vehicle (owner * 8 + kind, below zero for the town's bicycles), building, vehicle, building... */
   | { t: 'rest'; l: number[] }
+  /** Residents and what they look like, as pairs; 0 for whoever is gone. See wardrobe.ts. */
+  | { t: 'looks'; l: number[] }
   | { t: 'lapse'; on: boolean; city: number }
   | { t: 'chat'; id: number; text: string; local: boolean }
   | { t: 'news'; items: NewsDTO[] }

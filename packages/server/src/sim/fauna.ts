@@ -244,14 +244,20 @@ export function faunaTick(w: World) {
 }
 export const isBird = (k: Animal) => k === 'goose' || k === 'stork' || k === 'duck';
 
+/** How much further away a rare prey seems. */
+const SCARCE = 3;
 function hunt(w: World, h: Herd) {
   const prey = ANIMALS[h.k].prey;
   let best: Herd | null = null,
     bd = 36;
   for (const o of w.herds) {
     if (!o.m.length || !prey.includes(o.k)) continue;
-    // A pack goes for the closest, but knows where a real meal is.
-    const d = Math.hypot(o.x - h.x, o.y - h.y) * (o.k === 'rabbit' && h.k === 'wolf' ? 2 : 1);
+    // A pack goes for the closest, but knows where a real meal is. Nobody wears themselves out looking for what has
+    // become scarce: hunters turn to whatever abounds, and that is what lets a species recover.
+    const d =
+      Math.hypot(o.x - h.x, o.y - h.y) *
+      (o.k === 'rabbit' && h.k === 'wolf' ? 2 : 1) *
+      (w.eco.rare.includes(o.k) ? SCARCE : 1);
     if (d < bd) {
       bd = d;
       best = o;
@@ -260,10 +266,13 @@ function hunt(w: World, h: Herd) {
   if (!best) return;
   h.tx = clamp(best.x, 1, MAP - 2);
   h.ty = clamp(best.y, 1, MAP - 2);
-  if (bd > (best.k === 'salmon' ? 3.5 : 1.8)) return;
+  if (Math.hypot(best.x - h.x, best.y - h.y) > (best.k === 'salmon' ? 3.5 : 1.8)) return;
   const lead = leader(h),
     watch = best.m.reduce((s, m) => Math.max(s, m.g[G.wary]), 0),
-    odds = 0.42 + lead.g[G.wary] * 0.25 + Math.min(0.2, h.m.length * 0.04) - watch * 0.42;
+    odds =
+      (0.42 + lead.g[G.wary] * 0.25 + Math.min(0.2, h.m.length * 0.04) - watch * 0.42) *
+      // The last ones keep to the thickets.
+      (w.eco.rare.includes(best.k) ? 0.5 : 1);
   if (w.rng.chance(clamp(odds, 0.06, 0.85))) {
     // The slow, the young, the weak and the careless go first.
     fell(w, best, 'prey', (m) => m.e / 100 + m.g[G.wary] * 0.7 + m.g[G.size] * 0.3 + (isAdult(w, best.k, m) ? 0.4 : 0));

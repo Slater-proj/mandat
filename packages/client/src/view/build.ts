@@ -13,7 +13,7 @@ import { grown, scars } from './grown.ts';
 import { BANK, TREE } from './models.ts';
 import { MOODS, moodOf, PLAIN, washOf } from './moods.ts';
 import { patina } from './patina.ts';
-import { cut, props, steps, top } from './rise.ts';
+import { cut, footing, props, steps, top, turned } from './rise.ts';
 import { plant, storefront } from './shops.ts';
 import { renewed, reskin } from './upgrades.ts';
 
@@ -60,6 +60,10 @@ export class Raw {
   /** Height of the ground under the building being drawn. */
   get floor() {
     return this.oy;
+  }
+  /** Middle of the plot being drawn, and which way it looks. */
+  get place() {
+    return { x: this.ox, z: this.oz, turn: Math.atan2(this.sn, this.cs) };
   }
   private oz = 0;
   private cs = 1;
@@ -142,6 +146,8 @@ export class Raw {
     }
     return best;
   }
+  /** People live here: see `face`. */
+  home = false;
   /** Facet with 3 or 4 vertices, counter-clockwise when seen from outside. */
   face(v: number[][], c: C, glow = 0, uv?: number[][], kind = 0) {
     const [a, b, d] = v,
@@ -163,7 +169,8 @@ export class Raw {
       mt = this.mat.get(c) ?? 0,
       // Built stuff only: stone, brick, render, wood, metal, tiles. Never lawns, paving or cars.
       t = (mt > 0 && mt < 6) || mt === 8 ? this.wash : PLAIN,
-      sd = kind ? kind + (this.dark ? 10 : 0) + 0.05 + this.r() * 0.9 : 0;
+      // Glazed homes (6) look like offices (2), but light up when their people come home.
+      sd = kind ? (kind === 2 && this.home ? 6 : kind) + (this.dark ? 10 : 0) + 0.05 + this.r() * 0.9 : 0;
     // Lawns and their banks are lit like the ground around them.
     if (mt === 9) [nx, ny, nz] = [0, 1, 0];
     for (const i of v.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) {
@@ -540,6 +547,8 @@ export interface Around {
   right: boolean;
   corner: number;
   green: number;
+  /** Up where snow stays for months. */
+  high?: boolean;
 }
 /** Look of a building: the style asked by the planning rules, in the colours of its district. */
 const looks = new Map<string, { L: Look; mat: Map<C, number> }>();
@@ -853,6 +862,8 @@ function tower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boolean) {
     kind = office || L.win === 2 ? 2 : L.win,
     u = Math.round(w * 7),
     ox = k.rng(-0.05, 0.05);
+  /** Middle of the top floor, front to back. */
+  let oz = 0;
   if (form === 'twist') {
     const t = k.rng(0.05, 0.12) * (k.has(0.5) ? 1 : -1);
     for (let i = 0; i < left; i++) {
@@ -893,15 +904,26 @@ function tower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boolean) {
       if (left < 1) break;
     }
   } else if (form === 'shift') {
-    const n = 3,
-      q = Math.floor(left / n);
+    // Terraces stepping back from the street, all against the same back wall: never slices slid over one another.
+    const n = Math.min(3, left),
+      q = Math.floor(left / n),
+      back = -d / 2;
     for (let i = 0; i < n; i++) {
-      const m = i === n - 1 ? left - q * (n - 1) : q;
-      k.box(ox + (i % 2 ? 0.07 : -0.07), y, i === 1 ? 0.05 : -0.03, w, m * fh, d, i % 2 ? k.pick(L.wall) : skin, {
-        win: { k: kind, u, v: m },
+      const m = i === n - 1 ? left - q * (n - 1) : q,
+        e = d * (1 - i * 0.2);
+      k.box(ox, y, back + e / 2, w, m * fh, e, skin, {
+        win: { k: kind, u, v: m, d: Math.max(1, Math.round(e * 7)) },
+        top: a.green ? '#8dbb62' : '#d6d1c4',
       });
       y += m * fh;
+      if (i < n - 1) {
+        k.rim(ox, y, back + e / 2, w + 0.01, e + 0.01, trim, 0.035, 0.018);
+        if (k.has(0.7)) k.tree(ox + k.rng(-0.3, 0.3) * w, back + e - d * 0.08, 0.32, y);
+      }
     }
+    // What crowns the tower stands on the last block.
+    d *= 1 - (n - 1) * 0.2;
+    oz = back + d / 2;
   } else {
     k.box(ox, y, 0, w, left * fh, d, skin, { win: { k: kind, u, v: left } });
     if (!office && k.has(0.75))
@@ -928,22 +950,22 @@ function tower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boolean) {
         if (form === 'slab')
           k.box(ox + q * (w / 2 - 0.012), 0.02 + ph, e * (d / 2 - 0.012), 0.034, y - ph - 0.02, 0.034, trim);
   // Crown
-  k.box(ox, y, 0, w * 0.94, 0.02, d * 0.94, '#eef0ee', {
+  k.box(ox, y, oz, w * 0.94, 0.02, d * 0.94, '#eef0ee', {
     // Tiles belong on houses: towers end in gravel, membrane, copper, or a garden.
     top:
       a.green > 1 || b.s === 5 ? '#7fb060' : k.pick(['#c9c6bd', '#b4b9bb', '#d8d5cb', '#8fa7a0', '#a3a9ad', '#c2b7a3']),
-  }).rim(ox, y, 0, w + 0.012, d + 0.012, office ? '#dfe4e4' : wall, 0.06, 0.024);
-  for (let i = 0; i < 2; i++) k.vent(ox + k.rng(-0.3, 0.3) * w, y + 0.02, k.rng(0.1, 0.34) * d, 1);
+  }).rim(ox, y, oz, w + 0.012, d + 0.012, office ? '#dfe4e4' : wall, 0.06, 0.024);
+  for (let i = 0; i < 2; i++) k.vent(ox + k.rng(-0.3, 0.3) * w, y + 0.02, oz + k.rng(0.1, 0.34) * d, 1);
   const c = k.r();
   // One tower in four carries something you would recognise from afar.
   if (k.has(0.26)) {
     const form2 = (k.r() * 3) | 0,
       h = k.rng(0.35, 0.75);
     if (form2 === 0)
-      k.hip(ox, y + 0.03, 0, w * 0.86, h, d * 0.86, k.pick(['#6f9f92', '#54707f', '#8d6b4f']), 0.04).cyl(
+      k.hip(ox, y + 0.03, oz, w * 0.86, h, d * 0.86, k.pick(['#6f9f92', '#54707f', '#8d6b4f']), 0.04).cyl(
         ox,
         y + h,
-        0,
+        oz,
         0.012,
         0.003,
         0.4,
@@ -952,19 +974,21 @@ function tower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boolean) {
         { glow: 0.5 },
       );
     else if (form2 === 1) {
-      k.cyl(ox, y + 0.03, 0, w * 0.3, w * 0.3, h * 0.5, glass, 12, { win: { k: 2, u: 10, v: 2 } });
-      k.cyl(ox, y + 0.03 + h * 0.5, 0, w * 0.34, w * 0.05, 0.14, '#e8ecec', 12);
-    } else
-      for (let i = 0; i < 4; i++)
-        k.box(ox, y + 0.03 + i * h * 0.24, 0, w * (0.72 - i * 0.17), h * 0.24, d * (0.72 - i * 0.17), skin, {
-          win: { k: 2, u: 4, v: 1 },
-          glow: 0,
-        });
+      k.cyl(ox, y + 0.03, oz, w * 0.3, w * 0.3, h * 0.5, glass, 12, { win: { k: 2, u: 10, v: 2 } });
+      k.cyl(ox, y + 0.03 + h * 0.5, oz, w * 0.34, w * 0.05, 0.14, '#e8ecec', 12);
+    }
+    // Two floors set back, as tall as the others: smaller ones would look like a toy put on the roof.
+    else
+      for (let i = 0; i < 2; i++)
+        k.box(ox, y + 0.03 + i * fh, oz, w * (0.74 - i * 0.24), fh, d * (0.74 - i * 0.24), skin, {
+          win: { k: kind, u: 4 - i, v: 1 },
+          top: '#cfcabd',
+        }).rim(ox, y + 0.03 + (i + 1) * fh, oz, w * (0.75 - i * 0.24), d * (0.75 - i * 0.24), trim, 0.022, 0.014);
   } else if (c < 0.35)
-    k.box(ox + w * 0.1, y + 0.03, -d * 0.1, w * 0.36, 0.1, d * 0.36, '#8b979d').cyl(
+    k.box(ox + w * 0.1, y + 0.03, oz - d * 0.1, w * 0.36, 0.1, d * 0.36, '#8b979d').cyl(
       ox + w * 0.1,
       y + 0.13,
-      -d * 0.1,
+      oz - d * 0.1,
       0.012,
       0.004,
       k.rng(0.2, 0.5),
@@ -973,19 +997,19 @@ function tower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boolean) {
       { glow: 0.8 },
     );
   else if (c < 0.6) {
-    k.tree(ox - w * 0.25, d * 0.2, 0.7, y + 0.03).tree(ox + w * 0.25, -d * 0.2, 0.6, y + 0.03);
+    k.tree(ox - w * 0.25, oz + d * 0.2, 0.7, y + 0.03).tree(ox + w * 0.25, oz - d * 0.2, 0.6, y + 0.03);
   } else if (c < 0.75 && office)
-    k.cyl(ox, y + 0.03, 0, w * 0.32, w * 0.32, 0.02, '#5d6970', 12).box(
+    k.cyl(ox, y + 0.03, oz, w * 0.32, w * 0.32, 0.02, '#5d6970', 12).box(
       ox,
       y + 0.052,
-      0,
+      oz,
       0.03,
       0.004,
       w * 0.3,
       '#ffffff',
     );
-  else if (L.win === 1) k.hip(ox, y + 0.03, 0, w * 0.9, 0.2, d * 0.9, col, 0.2);
-  else k.box(ox, y + 0.03, 0, w * 0.5, 0.05, 0.05, k.pick(SHOP), { glow: 0.9 });
+  else if (L.win === 1) k.hip(ox, y + 0.03, oz, w * 0.9, 0.2, d * 0.9, col, 0.2);
+  else k.box(ox, y + 0.03, oz, w * 0.5, 0.05, 0.05, k.pick(SHOP), { glow: 0.9 });
   return y;
 }
 function store(k: Raw, b: BuildingDTO, L: Look, a: Around) {
@@ -1131,6 +1155,7 @@ export function construct(k: Raw, b: BuildingDTO, a: Around): number[][] {
   const { L, mat } = dressed(b);
   k.mat = mat;
   k.wash = washOf(b);
+  k.home = b.type === 'res';
   let out: number[][] = [];
   const from = k.p.length;
   if (b.type === 'res') {
@@ -1168,7 +1193,7 @@ export function construct(k: Raw, b: BuildingDTO, a: Around): number[][] {
   return out;
 }
 
-/** Construction site of a home, shop or workshop at one of its `steps`. Returns the height its walls have reached. */
+/** Construction site of a home, shop or workshop at one of its `steps`. Returns where one walks there. */
 export function scaffold(k: Raw, b: BuildingDTO, a: Parameters<typeof construct>[2], at: number) {
   const from = k.g.length,
     trees = k.trees.length,
@@ -1181,9 +1206,13 @@ export function scaffold(k: Raw, b: BuildingDTO, a: Parameters<typeof construct>
     last = at >= all - 1,
     h = last ? full : 0.05 + (full - 0.05) * (at / (all - 1));
   if (!last) cut(k, from, ground + h);
+  const { x, z, turn } = k.place,
+    floor = footing(k.p, from, 1, h, x, z, ground),
+    // The drawing is turned towards its street: back to its own axes for what is added to it.
+    own = turned(floor, -turn);
   base(k, '#b3a184');
-  props(k, 1, Math.min(h, full * 0.8), last);
-  return h;
+  props(k, 1, Math.min(h, full * 0.8), last, own);
+  return floor;
 }
 /** What life adds to a building: the marks of time, air conditioners, a pool behind a villa, brambles around a ruin. */
 export function dress(k: Raw, b: BuildingDTO, ac: boolean, from = k.p.length) {

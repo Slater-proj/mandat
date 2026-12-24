@@ -1,5 +1,20 @@
 /** The forest lives: trees grow, age, die, spread their seeds and heal burnt ground. */
-import { ASH, BIRCH, CELLS, CHESTNUT, cx, cy, idx, inMap, OAK, PINE, SPECIES, THORN, TREELINE } from '@mandat/shared';
+import {
+  ASH,
+  BIRCH,
+  CELLS,
+  CHESTNUT,
+  cx,
+  cy,
+  idx,
+  inMap,
+  OAK,
+  PINE,
+  ROWAN,
+  SPECIES,
+  THORN,
+  TREELINE,
+} from '@mandat/shared';
 import { hemmed } from './concrete.ts';
 import { clamp } from './rng.ts';
 import { speciesAt } from './terrain.ts';
@@ -84,7 +99,7 @@ function seed(w: World, i: number, k: number) {
       : parent && r.chance(0.6)
         ? parent
         : r.chance(0.2)
-          ? r.pick([BIRCH, THORN])
+          ? r.pick(w.height[i] > 8 ? [BIRCH, ROWAN] : [BIRCH, THORN])
           : speciesAt(w.height, x, y);
   w.touch(i);
 }

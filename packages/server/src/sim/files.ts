@@ -1,6 +1,6 @@
 /** The mayor's desk: permits, requests from citizens and companies, brown envelopes, and projects paid over time. */
 
-import { type BType, BUILDINGS, type FileDTO, POLICIES, type ProjectDTO } from '@mandat/shared';
+import { type BType, BUILDINGS, type FileDTO, joinEstate, POLICIES, type ProjectDTO } from '@mandat/shared';
 import { apply, breakGround } from './commands.ts';
 import { place } from './governor.ts';
 import { note } from './moves.ts';
@@ -259,7 +259,9 @@ export function upgrade(w: World, b: Building) {
   b.lv++;
   b.born = w.day;
   b.v = w.rng.int(0, 5);
-  Object.assign(b, w.design(b.city, b.type, b.lv));
+  Object.assign(b, w.design(b.city, b.type, b.lv, b.n));
+  // Whoever rebuilds a street does it with one plan.
+  joinEstate(b, w.buildings.values());
   w.dirtyBuildings.add(b.id);
 }
 export function openFile(w: World, c: City, key: string, at: number) {

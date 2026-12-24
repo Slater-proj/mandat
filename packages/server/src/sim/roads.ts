@@ -1,26 +1,46 @@
-import { CELLS, cx, cy, idx, joined, MAP, onResize, ROAD_CAPACITY } from '@mandat/shared';
+import { CELLS, cx, cy, fair, idx, levelOver, MAP, nextNode, onResize, ROAD_CAPACITY } from '@mandat/shared';
 import type { World } from './world.ts';
 
+/** Wear from which drivers avoid a street. Tracks are above it too. */
+const POOR = 80,
+  /** Added to a neighbour one can only reach against the traffic. */
+  MARK = 1 << 24;
 let D: number[] = [];
 onResize(() => {
   D = [1, -1, MAP, -MAP];
 });
 /** Cost of crossing a cell: a street, an avenue, a motorway. Drivers go for the fastest way, not the shortest. */
 const STEP = [0, 4, 3, 2],
-  LANES = 9;
+  /** A dirt track, then a street full of potholes, are only taken by those who must. */
+  ROUGH = 3,
+  LANES = 12,
+  /** Nobody drives up a motorway the wrong way, unless there is no other way at all. */
+  WRONG = 11;
 /**
  * Road network. Each destination has a travel-time field (Dijkstra with buckets), computed on demand and cached:
  * a thousand citizens heading to the same place cost a single traversal.
  *
- * Two levels: cell `i` on the ground, `CELLS + i` on a viaduct. The upper one only exists once somebody builds it.
+ * Two levels: cell `i` on the ground, `CELLS + i` on a bridge or in a tunnel. The second one only exists once somebody
+ * builds it. The rules for going from one cell to the next are those of shared/carriage.ts.
  */
 export class RoadNet {
   version = 1;
   private fields = new Map<number, Uint16Array>();
-  private fv = 0;
+  /**
+   * The streets alone, numbered from 0: there are twenty times fewer of them than cells, and so are the fields.
+   * `at`: number of a node, or -1. `node`: the way back. `link`: neighbours, four each. `cost`: time to leave, four each.
+   */
+  private at = new Int32Array(0);
+  private node = new Int32Array(0);
+  private link = new Int32Array(0);
+  private cost = new Uint8Array(0);
+  private gv = 0;
+  private ring: number[][] = Array.from({ length: LANES }, () => []);
   private compV = 0;
   private upV = 0;
   private upper = false;
+  /** Neighbours of every node, once some of them are bridges or motorways: -1 none, +MARK when driven backwards. */
+  private to = new Int32Array(0);
   comp = new Int32Array(CELLS);
   edgeCells: number[] = [];
   private q = new Int32Array(CELLS * 2);
@@ -28,28 +48,43 @@ export class RoadNet {
   bump() {
     this.version++;
   }
-  /** Is there a viaduct anywhere? */
+  /** Is there anything but plain streets? */
   private raised() {
     if (this.upV !== this.version) {
       this.upV = this.version;
-      this.upper = this.w.span.some((v) => v > 0);
+      const { road, span, flow } = this.w;
+      this.upper = span.some((v) => v > 0) || flow.some((v) => v > 0);
+      if (this.upper) {
+        if (!this.to.length) this.to = new Int32Array(CELLS * 8);
+        this.to.fill(-1);
+        for (let n = 0; n < CELLS * 2; n++) {
+          if (!(n < CELLS ? road[n] : span[n - CELLS])) continue;
+          for (let k = 0; k < 4; k++) {
+            const j = nextNode(this.w, n, k);
+            if (j >= 0) this.to[n * 4 + k] = fair(this.w, n, j, k) ? j : j + MARK;
+          }
+        }
+      }
     }
     return this.upper;
   }
-  /** Neighbour in a direction, on the same level or the other end of a slope. -1 when there is none. */
+  /** Neighbour in a direction, on the same level or at the foot of a slope. -1 when there is none. */
   private next(n: number, k: number): number {
-    const up = n >= CELLS,
-      i = up ? n - CELLS : n,
-      x = i % MAP;
-    if ((k === 0 && x === MAP - 1) || (k === 1 && x === 0) || (k === 2 && i >= CELLS - MAP) || (k === 3 && i < MAP))
+    if (this.upper) {
+      const j = this.to[n * 4 + k];
+      return j >= MARK ? j - MARK : j;
+    }
+    const x = n % MAP;
+    if ((k === 0 && x === MAP - 1) || (k === 1 && x === 0) || (k === 2 && n >= CELLS - MAP) || (k === 3 && n < MAP))
       return -1;
-    const j = i + D[k],
-      { road, span } = this.w;
-    if (!up) return road[j] ? j : this.upper && span[j] === 1 ? CELLS + j : -1;
-    return joined(span[i], span[j]) ? CELLS + j : span[i] === 1 && road[j] ? j : -1;
+    return this.w.road[n + D[k]] ? n + D[k] : -1;
   }
-  private step(n: number) {
-    return n >= CELLS ? STEP[3] : STEP[this.w.road[n]] + this.w.crowd[n];
+  /** Time to leave `n` in direction `k`. */
+  private step(n: number, k: number) {
+    if (this.upper && this.to[n * 4 + k] >= MARK) return WRONG;
+    return n >= CELLS
+      ? STEP[levelOver(this.w.over[n - CELLS])]
+      : STEP[this.w.road[n]] + this.w.crowd[n] + (this.w.surf[n] >= POOR ? ROUGH : 0);
   }
   /** Looks at the streets again. Nothing is computed twice when they have not really changed. */
   watch() {
@@ -71,35 +106,56 @@ export class RoadNet {
       crowd[i] = v;
       moved = true;
     }
-    if (moved) this.fields.clear();
+    if (moved) this.gv = 0;
+  }
+  /** Numbers the streets again after a change, and forgets every field. */
+  private graph() {
+    if (this.gv === this.version) return;
+    this.gv = this.version;
+    this.fields.clear();
+    const top = this.raised() ? CELLS * 2 : CELLS,
+      { road, span } = this.w,
+      list: number[] = [];
+    if (this.at.length !== CELLS * 2) this.at = new Int32Array(CELLS * 2);
+    this.at.fill(-1);
+    for (let n = 0; n < top; n++)
+      if (n < CELLS ? road[n] : span[n - CELLS]) {
+        this.at[n] = list.length;
+        list.push(n);
+      }
+    this.node = Int32Array.from(list);
+    this.link = new Int32Array(list.length * 4);
+    this.cost = new Uint8Array(list.length * 4);
+    list.forEach((n, i) => {
+      for (let k = 0; k < 4; k++) {
+        const j = this.next(n, k);
+        this.link[i * 4 + k] = j < 0 ? -1 : this.at[j];
+        this.cost[i * 4 + k] = this.step(n, k);
+      }
+    });
   }
 
-  field(dest: number): Uint16Array {
-    if (this.fv !== this.version) {
-      this.fields.clear();
-      this.fv = this.version;
-    }
+  /** Travel time from every street to this one, by number of street. */
+  private field(dest: number): Uint16Array {
     let f = this.fields.get(dest);
     if (f) return f;
-    if (this.fields.size > 700) this.fields.delete(this.fields.keys().next().value!);
-    f = new Uint16Array(this.raised() ? CELLS * 2 : CELLS).fill(65535);
-    const ring: number[][] = Array.from({ length: LANES }, () => []);
-    let left = 0;
-    if (this.w.road[dest]) {
-      f[dest] = 0;
-      ring[0].push(dest);
-      left = 1;
-    }
-    // Steps cost at most 8: nine buckets, used in turn, are enough to keep the queue sorted.
+    if (this.fields.size > 1500) this.fields.delete(this.fields.keys().next().value!);
+    const { link, cost, ring } = this;
+    f = new Uint16Array(this.node.length).fill(65535);
+    f[dest] = 0;
+    ring[0].push(dest);
+    let left = 1;
+    // Steps cost at most 11: twelve buckets, used in turn, are enough to keep the queue sorted.
     for (let d = 0; left; d++) {
       const l = ring[d % LANES];
       for (const i of l) {
         left--;
         if (f[i] !== d) continue;
         for (let k = 0; k < 4; k++) {
-          const j = this.next(i, k);
+          const j = link[i * 4 + k];
           if (j < 0) continue;
-          const n = d + this.step(j);
+          // Towards the destination: one leaves `j` the other way round.
+          const n = d + cost[j * 4 + (k ^ 1)];
           if (f[j] > n) {
             f[j] = n;
             ring[n % LANES].push(j);
@@ -117,32 +173,35 @@ export class RoadNet {
    * `habit`: on a grid many ways take the same time. Everyone has theirs, and keeps to it.
    */
   drive(from: number, dest: number, habit = 0): number[] | null {
-    const f = this.field(dest);
-    if (from < 0 || f[from] === 65535) return null;
-    const r = [from];
-    let i = from,
+    this.graph();
+    const { at, node, link, cost } = this,
+      goal = dest < 0 ? -1 : at[dest];
+    let i = from < 0 ? -1 : at[from],
       last = -1;
-    const good = (n: number) => n >= 0 && f[n] + this.step(i) === f[i];
-    while (i !== dest) {
+    if (goal < 0 || i < 0) return null;
+    const f = this.field(goal);
+    if (f[i] === 65535) return null;
+    const r = [from];
+    while (i !== goal) {
+      const e = i * 4,
+        here = f[i];
       // Some know every side street and turn before the others.
-      if (habit & 4 && (i * 31 + habit) % 7 === 0) last = -1;
-      let n = last >= 0 ? this.next(i, last) : -1,
-        nk = last;
+      if (habit & 4 && (node[i] * 31 + habit) % 7 === 0) last = -1;
+      let n = last >= 0 ? link[e + last] : -1;
       // Prefers going straight on: more natural trips.
-      if (!good(n)) {
+      if (n < 0 || f[n] + cost[e + last] !== here) {
         n = -1;
         for (let q = 0; q < 4; q++) {
           const k = (q + habit) & 3,
-            j = this.next(i, k);
-          if (!good(j)) continue;
+            j = link[e + k];
+          if (j < 0 || f[j] + cost[e + k] !== here) continue;
           n = j;
-          nk = k;
-          if (j >= CELLS || this.w.road[j] >= 2) break;
+          last = k;
+          if (node[j] >= CELLS || this.w.road[node[j]] >= 2) break;
         }
       }
       if (n < 0) return null;
-      r.push(n);
-      last = nk;
+      r.push(node[n]);
       i = n;
     }
     return r;

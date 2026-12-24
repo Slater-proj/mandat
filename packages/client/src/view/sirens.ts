@@ -1,0 +1,72 @@
+/**
+ * Emergency vehicles as the eye follows them: out of the station, through the traffic with the siren on, a stay on the
+ * spot, and all the way back. The simulation may already be done with them: nobody vanishes in the middle of a street.
+ */
+import type { CrewDTO, CrewKind } from '@mandat/shared';
+import { type Journey, journey } from './journeys.ts';
+
+/** Cells per second with the siren on. A snow plough takes its time. */
+const RUSH: Partial<Record<CrewKind, number>> = { truck: 2, ambulance: 2.3, patrol: 2.5, plow: 0.55 };
+const CALM = 1.1;
+/** Shortest stay on the spot, in seconds: time to be seen at work. */
+export const STAY = 9;
+export interface Run extends Journey {
+  crew: number;
+  kind: CrewKind;
+  call: number;
+  staff: number[];
+  /** On the way back, siren off. */
+  home: boolean;
+  /** Way back once the simulation has given it, and whether nobody waits for this vehicle any more. */
+  back?: number[];
+  over: boolean;
+}
+function run(c: CrewDTO, p: number[], done = 0): Run {
+  return {
+    // Below zero: never mistaken for somebody's trip.
+    ...journey({ i: -c.i, m: 1, p, s: 0, d: 0, c: 0, f: c.h }, done),
+    v: RUSH[c.k] ?? CALM,
+    crew: c.i,
+    kind: c.k,
+    call: c.o,
+    staff: c.w,
+    home: false,
+    over: false,
+  };
+}
+/** What the server says of its crews. `late`: we have just arrived, those on the spot are there already. */
+export function heed(all: Map<number, Run>, crews: CrewDTO[], late = false) {
+  const seen = new Set<number>();
+  for (const c of crews) {
+    if (!c.p || c.k === 'plane') continue;
+    seen.add(c.i);
+    const r = all.get(c.i);
+    if (!r) {
+      if (!c.r) all.set(c.i, run(c, c.p, late && c.b ? 1 : 0));
+    } else if (c.r && !r.home) r.back = c.p;
+  }
+  for (const [id, r] of all) if (!seen.has(id)) r.over = true;
+}
+const turned = (p: number[]) => [...p].reverse();
+/** `dt`: seconds, already multiplied by the speed of the game. */
+export function roll(all: Map<number, Run>, dt: number) {
+  for (const [id, r] of all) {
+    r.age += dt;
+    if (!r.driven && !r.rest) r.e += r.v * dt;
+    r.driven = false;
+    if (r.e < r.L - 0.02) continue;
+    r.e = r.L;
+    r.rest += dt;
+    // Ploughs have nothing to do at the end of the street.
+    if (r.home) all.delete(id);
+    else if ((r.back || r.over) && (r.rest > STAY || r.kind === 'plow')) {
+      const p = r.back ?? turned(r.p),
+        j = journey({ i: r.i, m: 1, p, s: 0, d: 0, c: 0, t: r.f });
+      all.set(id, { ...r, ...j, f: undefined, v: r.kind === 'plow' ? 0.55 : CALM, home: true });
+    }
+  }
+}
+/** Siren on? */
+export const rushing = (r: Run) => !r.home && !r.rest && r.kind !== 'plow';
+/** Stopped where they are needed. */
+export const atWork = (r: Run) => !r.home && r.rest > 0 && r.kind !== 'plow';

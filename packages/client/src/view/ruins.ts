@@ -39,7 +39,7 @@ const WALLS = ['#b9a892', '#a8664a', '#c9c4b6', '#8f8a80', '#d8c7a4', '#9aa1a3']
     const x = Math.sin(n * 91.7) * 43758.5453;
     return x - Math.floor(x);
   },
-  zoned = (t: string) => t === 'res' || t === 'com' || t === 'ind';
+  zoned = (b: { type: string; n: number }) => b.n < 2 && (b.type === 'res' || b.type === 'com' || b.type === 'ind');
 /** What is left: a scorched slab, stumps of walls, tilted beams, broken stones. */
 function rubble(k: Kit, q: RuinDTO, y: number) {
   const L = q.n / 2,
@@ -186,13 +186,13 @@ export class Ruins {
       way: Way = razed ? (tall ? 'blast' : 'digger') : 'struck';
     if (this.falls.length > 9) return;
     let g: T.BufferGeometry;
-    if (zoned(b.type)) {
+    if (zoned(b)) {
       const k = new Raw().at(0, 0, 0, 0, b.g, 0.95, true);
       construct(k, b, { left: false, right: false, corner: 0, green: 1 });
       g = k.build();
     } else g = model(b.type as BType, b.lv, 0, b.n);
     const cut = shatter(g, id % 1000);
-    if (zoned(b.type)) g.dispose();
+    if (zoned(b)) g.dispose();
     cut.computeBoundingBox();
     const h = cut.boundingBox!.max.y,
       a = hash(id) * Math.PI * 2,

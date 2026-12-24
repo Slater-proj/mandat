@@ -18,15 +18,18 @@ import {
   type Resource,
   STORAGE,
   STORAGE_DEPOT,
+  taken,
   thrift,
 } from '@mandat/shared';
 import { light } from './atom.ts';
+import { shoreDay } from './beach.ts';
 import { dig, industryDaily, surplus } from './economy.ts';
 import { decay, upkeepOf, vigour } from './evolve.ts';
 import { collapse } from './hazards.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
+import { resortDay } from './ski.ts';
 import { outside } from './sky.ts';
 import { speciesAt } from './terrain.ts';
 import { stops } from './transport.ts';
@@ -202,6 +205,18 @@ export function productionDaily(w: World, c: City): number {
           : 'Aucune ligne : reliez-la à une autre ville';
         break;
       }
+      case 'riviera': {
+        const d = shoreDay(w, c, n, k);
+        income += d.income;
+        b.out = d.out;
+        break;
+      }
+      case 'ski': {
+        const d = resortDay(w, c, b, n, k);
+        income += d.income;
+        b.out = d.out;
+        break;
+      }
       // Tickets: the region comes on fine days, as long as a road leads here.
       case 'museum':
       case 'zoo':
@@ -338,5 +353,11 @@ export function derelictDaily(w: World) {
 }
 /** Ground that can carry wild plants. */
 export const isWildGround = (w: World, i: number) =>
-  !w.road[i] && !w.rail[i] && !w.span[i] && !w.at[i] && !w.wall[i] && !w.isWater(i) && !(w.burn[i] && w.burn[i] < ASH);
+  !w.road[i] &&
+  !w.rail[i] &&
+  !taken(w.span[i]) &&
+  !w.at[i] &&
+  !w.wall[i] &&
+  !w.isWater(i) &&
+  !(w.burn[i] && w.burn[i] < ASH);
 export const spot = (i: number) => ({ x: cx(i), y: cy(i) });

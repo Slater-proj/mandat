@@ -1,4 +1,4 @@
-import { idx } from '@mandat/shared';
+import { busAt, idx, METRO_POP, ROUTES } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { absorb, secede } from '../src/sim/ages.ts';
 import { apply } from '../src/sim/commands.ts';
@@ -127,5 +127,60 @@ describe('les lignes tracées à la main', () => {
     secede(w, c, B.id, 'Neuve');
     expect(w.owner[stops[2]]).toBe(B.id + 1);
     expect(w.routes).toHaveLength(0);
+  });
+  it('un métro va tout droit sous les maisons, dans une grande ville seulement, et n’a pas besoin de dépôt', () => {
+    const { w, c, b, at, stops } = street(),
+      dig = (l: number[]) => apply(w, c, { k: 'route', type: 'metro', stops: l });
+    w.removeBuilding(b);
+    c.pop = METRO_POP - 1;
+    expect(dig(stops).ok).toBe(false);
+    c.pop = METRO_POP;
+    // Two stations side by side, or the same one twice, make no sense.
+    expect(dig([at(2), at(4), at(20)]).ok).toBe(false);
+    expect(dig([at(2), at(12), at(2)]).ok).toBe(false);
+    expect(dig(stops)).toMatchObject({ ok: true, cost: 3 * ROUTES.metro.stop + 23 * ROUTES.metro.cell });
+    // The street is cut between two stations: nobody notices down there.
+    w.setRoad(at(7), 0);
+    c.power = [100, 60];
+    refreshLines(w);
+    const l = w.lines.find((q) => q.k === 'metro')!;
+    expect(l).toMatchObject({ on: true, p: stops });
+    expect(l.len).toBeCloseTo(22, 5);
+    expect(lineFor(w, at(2), at(24))?.r.k).toBe('metro');
+    // No current, no train. No street above a station, no way in.
+    c.power = [10, 60];
+    refreshLines(w);
+    expect(w.lines.find((q) => q.k === 'metro')).toMatchObject({ on: false, why: 'Plus de courant' });
+    c.power = [100, 60];
+    w.setRoad(at(12), 0);
+    refreshLines(w);
+    expect(w.lines.find((q) => q.k === 'metro')!.on).toBe(false);
+  });
+  it('chaque bus dort au dépôt, en sort pour son service et y rentre, sans jamais sauter d’un endroit à l’autre', () => {
+    const { w, c, b, stops } = street();
+    // Right on the street this time.
+    w.removeBuilding(b);
+    w.addBuilding(0, 'bus', b.x, b.y + 1).ready = 0;
+    apply(w, c, { k: 'route', type: 'bus', stops: [...stops].reverse(), veh: 4 });
+    refreshLines(w);
+    const l = w.lines.find((q) => q.route)!;
+    expect(l.yard?.len).toBeGreaterThan(0);
+    for (let n = 0; n < 4; n++) {
+      const seen = new Set<string>();
+      let was = busAt(l, n, 0);
+      for (let t = 0; t < 288; t += 0.1) {
+        const v = busAt(l, n, t),
+          step = `${was.at}>${v.at}`;
+        seen.add(v.at);
+        if (v.at === was.at) {
+          if (v.at !== 'bay' && was.at !== 'bay') expect(Math.abs(v.d - was.d)).toBeLessThan(0.3);
+        } else expect(['bay>out', 'out>line', 'line>in', 'in>bay', 'in>out']).toContain(step);
+        // Onto the line where the way from the depot ends.
+        if (step === 'out>line' && v.at === 'line') expect(v.d).toBeLessThan(0.5);
+        if (step === 'line>in' && was.at === 'line') expect(was.d).toBeLessThan(0.5);
+        was = v;
+      }
+      expect([...seen].sort()).toEqual(['bay', 'in', 'line', 'out']);
+    }
   });
 });

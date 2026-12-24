@@ -225,6 +225,8 @@ describe('équilibre', () => {
     for (const k of ANIMAL_KEYS) {
       const n = count(w, k) + (w.away[k]?.length ?? 0);
       expect(n, k).toBeGreaterThan(0);
+      // Hunters leave a rare prey alone: the herds recover instead of ending in the last wolf.
+      if (k === 'deer') expect(n).toBeGreaterThan(12);
       // Geese breed in the arctic: what bounds them is the whole flyway, not this region alone.
       expect(n, k).toBeLessThan(k === 'goose' ? 160 : capacity(w, k) * 2.6 + 40);
     }

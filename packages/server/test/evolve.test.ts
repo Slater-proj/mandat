@@ -8,7 +8,8 @@ import { run } from './helpers.ts';
 const setup = () => {
   const w = createWorld(42),
     c = w.cities[1];
-  run(w, 8);
+  // Long enough for a first service with staff: which one, and when, is up to the mayor.
+  run(w, 12);
   c.money = 1e6;
   const b = [...w.buildings.values()].find(
     (k) => k.city === c.id && k.type !== 'hall' && BUILDINGS[k.type].cat !== 'zone' && BUILDINGS[k.type].jobs[0] > 3,

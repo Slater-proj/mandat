@@ -38,8 +38,8 @@ describe('traversée du désert', () => {
   });
   it('le règlement d’urbanisme limite vraiment la hauteur et change les façades', () => {
     const { w, c, p } = withPlayer(42);
-    expect(apply(w, c, { k: 'plu', style: 3, height: 1, green: 2 }, p).ok).toBe(true);
-    expect(apply(w, c, { k: 'plu', style: 5, height: 1, green: 2 }, p).msg).toContain('Recherche');
+    expect(apply(w, c, { k: 'plu', style: 3, height: 1, green: 2, lots: 2 }, p).ok).toBe(true);
+    expect(apply(w, c, { k: 'plu', style: 5, height: 1, green: 2, lots: 2 }, p).msg).toContain('Recherche');
     const old = new Set(w.buildings.keys());
     run(w, 60);
     const l = [...w.buildings.values()].filter(
@@ -48,7 +48,12 @@ describe('traversée du désert', () => {
     expect(l.length).toBeGreaterThan(5);
     expect(Math.max(...l.map((b) => b.lv))).toBe(1);
     expect(l.filter((b) => b.s === 3).length / l.length).toBeGreaterThan(0.6);
-    expect(new Set(l.map((b) => b.g)).size).toBeGreaterThan(l.length * 0.9);
+    // Estates repeat a model; nothing else does.
+    const models = (q: typeof l) => new Set(q.map((b) => b.g)).size,
+      homes = l.filter((b) => b.type === 'res'),
+      rest = l.filter((b) => b.type !== 'res');
+    expect(models(rest)).toBeGreaterThan(rest.length * 0.9);
+    expect(models(homes)).toBeGreaterThan(homes.length * 0.4);
   });
   it('relit une sauvegarde de la version 1', () => {
     const { w } = withPlayer(8);
@@ -83,7 +88,7 @@ describe('traversée du désert', () => {
     const x = deserialize(JSON.stringify(d));
     run(x, 6);
     expect(x.cities[0].brain.steps).toBeGreaterThan(0);
-    expect(JSON.parse(serialize(x)).v).toBe(19);
+    expect(JSON.parse(serialize(x)).v).toBe(20);
     expect([...x.buildings.values()].every((b) => b.hp > 0 && b.g > 0)).toBe(true);
     expect(x.players[0].anchor).toHaveLength(4);
   });

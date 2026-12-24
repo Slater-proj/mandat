@@ -1,6 +1,6 @@
 /** Image: ground and water materials, foliage, then finishing (ambient occlusion, clouds, bloom, grading). */
 
-import { MAP, WATER } from '@mandat/shared';
+import { isTrack, MAP, WATER } from '@mandat/shared';
 import * as T from 'three';
 import { clump, crown, fringe } from './foliage.ts';
 import { Kit } from './models.ts';
@@ -45,6 +45,30 @@ function noiseTex() {
 }
 /** How far the land goes on, outside the map, before melting into the haze. */
 export const BEYOND = 56;
+function wearTex() {
+  const t = new T.DataTexture(new Uint8Array(MAP * MAP * 2), MAP, MAP, T.RGFormat);
+  t.magFilter = t.minFilter = T.LinearFilter;
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
+  return t;
+}
+/**
+ * Tells the materials how worn each street is, and where no plough ever goes: snow stays on those. Tracks have no tarmac
+ * to wear.
+ */
+export function setWear(surf: Uint8Array, white: (i: number) => boolean) {
+  const d = uni.wear.value.image.data as Uint8Array;
+  let same = true;
+  for (let i = 0; i < d.length / 2; i++) {
+    const v = isTrack(surf[i]) ? 0 : Math.floor(Math.min(255, surf[i] * 2.55)),
+      s = white(i) ? 255 : 0;
+    if (d[i * 2] === v && d[i * 2 + 1] === s) continue;
+    d[i * 2] = v;
+    d[i * 2 + 1] = s;
+    same = false;
+  }
+  if (!same) uni.wear.value.needsUpdate = true;
+}
 export const uni = {
   /** Colour of the distance: the sky, as the horizon sees it. */
   air: { value: new T.Color('#a9cbe0') },
@@ -64,15 +88,21 @@ export const uni = {
   turf: { value: new T.Color() },
   turfK: { value: 0.6 },
   snow: { value: 0 },
+  /** Colour of lying snow: bluer under the golden sun of the high settings, so that it looks white in the end. */
+  white: { value: new T.Vector3(0.88, 0.92, 0.97) },
   /** 1 in cold weather: coats come out. */
   cold: { value: 0 },
   /** Frozen water and soaked ground, 0 to 1. */
   ice: { value: 0 },
   wet: { value: 0 },
+  /** Wear of the streets, one point a cell: 0 new, 1 ruined. */
+  wear: { value: wearTex() },
   /** Rise of the water during a flood, in height steps. */
   flood: { value: 0 },
   /** Part of the map replaced by a building site: x, z, x, z. */
   hole: { value: new T.Vector4(-9, -9, -9, -9) },
+  /** Ground dug out for the slopes of tunnels, `PIT` points to a cell, above one half where nothing is drawn. */
+  pit: { value: null as T.Texture | null },
   /** 1 when photographed materials are seen from the map: paint keeps its colour. */
   vivid: { value: 0 },
   /** Around the player, trees are drawn with all their leaves (see scenery.ts): x, z, radius. */
@@ -96,29 +126,56 @@ float fbm(vec2 p) { return texture2D(uNoise, p / 32.0).r; }`;
 export function worn(m: T.Material) {
   m.customProgramCacheKey = () => 'worn';
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uNoise: uni.noise, uSnow: uni.snow, uWet: uni.wet });
+    Object.assign(s.uniforms, { uNoise: uni.noise, uSnow: uni.snow, uWet: uni.wet, uWear: uni.wear });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vW; uniform float uSnow, uWet;${NOISE}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vW; uniform float uSnow, uWet;${NOISE}${WEAR}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        { float lm = diffuseColor.g, tar = 1.0 - smoothstep(0.14, 0.2, lm), walk = smoothstep(0.42, 0.5, lm) * (1.0 - smoothstep(0.62, 0.7, lm)), line = smoothstep(0.68, 0.76, lm);
+        if (diffuseColor.b < 0.0005 && diffuseColor.g > 0.3) {
+        vec3 q = trail(vW, diffuseColor.r, uSnow); diffuseColor.rgb = q * (1.0 - uWet * 0.4);
+        } else { float lm = diffuseColor.g, tar = 1.0 - smoothstep(0.14, 0.2, lm), walk = smoothstep(0.42, 0.5, lm) * (1.0 - smoothstep(0.62, 0.7, lm)), line = smoothstep(0.68, 0.76, lm);
         float blot = fbm(vW * 0.6), fine = vn(vW * 6.0), wear = fbm(vW * 2.4 + 9.0), px = max(fwidth(vW.x), fwidth(vW.y));
         // Resurfaced stretches have a clean edge; the rest is only a shade.
         diffuseColor.rgb *= mix(1.0, (0.8 + blot * 0.38) * (0.93 + fine * 0.14) * (1.0 - 0.13 * smoothstep(0.6, 0.615, fbm(vW * 0.33 + 21.0))), tar);
         vec2 q = abs(fract(vW * 8.0) - 0.5) / 8.0; float joint = smoothstep(0.0625 - max(0.003, px), 0.0625, max(q.x, q.y)) * (1.0 - smoothstep(0.008, 0.03, px));
         diffuseColor.rgb *= mix(1.0, (0.86 + blot * 0.26) * (0.95 + 0.1 * h21(floor(vW * 8.0 + 0.5))) * (1.0 - joint * 0.2), walk);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16), line * smoothstep(0.56, 0.8, wear) * 0.55);
-        float white = clamp(uSnow * (walk * 0.95 + (1.0 - walk) * smoothstep(0.45, 0.75, vn(vW * 3.0) * 0.6 + wear * 0.4) * 0.22), 0.0, 1.0);
+        vec3 old = spent(vW, px); diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0 + old.x * 0.55 - old.y * 0.6), tar);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.105, 0.08) * (0.6 + fine * 0.6), tar * old.z);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16), line * max(smoothstep(0.62, 0.86, wear) * 0.45, smoothstep(0.25, 0.8, old.x + wear * 0.35 - 0.2)));
+        float white = clamp(uSnow * (walk * 0.95 + (1.0 - walk) * (smoothstep(0.45, 0.75, vn(vW * 3.0) * 0.6 + wear * 0.4) * 0.22 + packed(vW) * (0.6 + wear * 0.3))), 0.0, 1.0);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.85, 0.92), white);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.62 + vec3(0.012, 0.018, 0.024) * smoothstep(0.5, 0.64, fbm(vW * 1.3 + 5.0)) * 3.0, uWet * (1.0 - white)); }`,
       );
   };
   return m;
 }
+/**
+ * Age of the streets. `spent`: how grey the tarmac has turned, cracks, potholes. `trail`: a track of beaten earth, from
+ * its grassy middle (0) to its ragged edges (1), with a rut on each side.
+ */
+export const WEAR = `
+uniform sampler2D uWear;
+// Snow packed by the wheels where nobody clears it, thinner in the ruts.
+float packed(vec2 p) { return texture2D(uWear, p / ${MAP.toFixed(1)}).g * (0.45 + 0.4 * fbm(p * 1.9 + 31.0)); }
+vec3 spent(vec2 p, float px) {
+  float w = texture2D(uWear, p / ${MAP.toFixed(1)}).r, near = 1.0 - smoothstep(0.012, 0.05, px);
+  float net = min(abs(fbm(p * 2.6 + 3.0) - 0.5), abs(vn(p * 3.7 + 11.0) - 0.5) * 0.45);
+  float crack = (1.0 - smoothstep(0.002, 0.009, net)) * smoothstep(0.38, 0.75, w) * smoothstep(0.62 - w * 0.4, 0.75 - w * 0.3, fbm(p * 0.9 + 19.0) + 0.12);
+  float hole = smoothstep(0.73, 0.77, vn(p * 4.4 + 5.0)) * smoothstep(0.74, 0.86, w);
+  return vec3(smoothstep(0.05, 0.75, w), crack * near, hole);
+}
+vec3 trail(vec2 p, float e, float snow) {
+  float n = fbm(p * 1.7), f = vn(p * 7.0);
+  if (e + (n - 0.5) * 0.9 + (f - 0.5) * 0.3 > 0.86) discard;
+  float rut = smoothstep(0.24, 0.0, abs(e - 0.5)), mid = smoothstep(0.3, 0.05, e + (f - 0.5) * 0.3) * smoothstep(0.38, 0.56, n);
+  vec3 c = mix(vec3(0.255, 0.175, 0.098), vec3(0.18, 0.118, 0.065), rut * 0.75) * (0.72 + n * 0.4 + f * 0.18);
+  c = mix(c, vec3(0.105, 0.15, 0.035) * (0.7 + f * 0.6), max(mid, smoothstep(0.66, 0.95, e) * 0.6) * 0.85);
+  return mix(c, vec3(0.80, 0.85, 0.92), clamp(snow * (1.1 - rut * 0.7) * (0.5 + n), 0.0, 1.0));
+}`;
 /** Outside the map, land and water dissolve into the air. */
 export const HAZE = `#include <colorspace_fragment>
         { vec2 o = max(abs(vW - ${(MAP / 2).toFixed(1)}) - ${(MAP / 2).toFixed(1)}, 0.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(uAir, 1.0)).rgb, smoothstep(3.0, ${(BEYOND - 6).toFixed(1)}, length(o) + (fbm(vW * 0.07) - 0.5) * 14.0 * step(0.01, length(o)))); }`;
@@ -148,6 +205,8 @@ vec3 patches(vec3 c, vec2 vW, float snow) {
   c = mix(c, c * vec3(1.30, 1.10, 0.92), dryland * 0.62 * green);
   return mix(c, c * vec3(0.72, 0.88, 0.86), damp * 0.55 * green);
 }`;
+/** Points of `uni.pit` along the side of a cell. */
+export const PIT = 8;
 /** Height of still water, see SEA in life.ts. */
 const SHORE = (WATER - 0.45) * 0.34;
 /** Grass, soil and sand: the texture gives the tint, the noise gives the substance. */
@@ -159,6 +218,7 @@ export function groundMat(map: T.Texture) {
     s.uniforms.uSnow = uni.snow;
     s.uniforms.uWet = uni.wet;
     s.uniforms.uHole = uni.hole;
+    s.uniforms.uPit = uni.pit;
     s.uniforms.uAir = uni.air;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vW; varying float vUp, vH;')
@@ -169,13 +229,14 @@ export function groundMat(map: T.Texture) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec2 vW; varying float vUp, vH; uniform float uTurfK, uSnow, uWet; uniform vec4 uHole; uniform vec3 uAir;${NOISE}${MEADOW}`,
+        `#include <common>\nvarying vec2 vW; varying float vUp, vH; uniform float uTurfK, uSnow, uWet; uniform vec4 uHole; uniform vec3 uAir; uniform sampler2D uPit;${NOISE}${MEADOW}`,
       )
       .replace('#include <colorspace_fragment>', HAZE)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         ${HOLE}
+        { vec2 q = vW * ${PIT}.0 / vec2(textureSize(uPit, 0)); if (q.x > 0.0 && q.y > 0.0 && q.x < 1.0 && q.y < 1.0 && texture2D(uPit, q).r > 0.5) discard; }
         float px = fwidth(vW.x) + fwidth(vW.y), near1 = 1.0 - smoothstep(0.02, 0.16, px), near2 = 1.0 - smoothstep(0.006, 0.05, px);
         float blade = vn(vec2(vW.x * 46.0 + vW.y * 9.0, vW.y * 21.0)); diffuseColor.rgb = meadow(diffuseColor.rgb, vW, near1, near2, uSnow);
         // Bare rock: broken faces and cracks on whatever is both steep and without grass.

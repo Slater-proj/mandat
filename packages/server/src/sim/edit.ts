@@ -15,10 +15,12 @@ import {
   MAX_H,
   NETS,
   type Net,
+  partner,
   type Raze,
   SUBMARINE,
   TICKS_PER_DAY,
   TREELINE,
+  taken,
   WATER,
 } from '@mandat/shared';
 import { buildingPrice, expropriation } from './estate.ts';
@@ -98,6 +100,9 @@ function clear(w: World, i: number, only: Raze): boolean {
   let done = false;
   // Pipes and cables go with the street above them: nobody expects pylons to grow where a road was.
   if (w.road[i] && (any || only === 'road')) {
+    // Half a motorway is of no use to anyone.
+    const twin = partner(w, i);
+    if (twin >= 0 && w.owner[twin] === w.owner[i]) w.setRoad(twin, 0);
     w.setRoad(i, 0);
     done = true;
   }
@@ -318,7 +323,7 @@ function slide(
 /** A new mountain is no billiard table: scattered trees low down, bare rock above. */
 function dress(w: World, l: number[]) {
   for (const i of l)
-    if (!w.road[i] && !w.rail[i] && !w.span[i] && !w.zone[i] && !w.wall[i] && !w.at[i]) {
+    if (!w.road[i] && !w.rail[i] && !taken(w.span[i]) && !w.zone[i] && !w.wall[i] && !w.at[i]) {
       if (w.height[i] > TREELINE) w.tree[i] = 0;
       else if (!w.isWater(i) && !w.tree[i] && w.rng.chance(0.3)) {
         w.tree[i] = 1;
@@ -333,7 +338,7 @@ function dress(w: World, l: number[]) {
 export const EDITS = new Set<Command['k']>([
   'road',
   'rail',
-  'viaduct',
+  'exit',
   'net',
   'zone',
   'bulldoze',
@@ -342,7 +347,20 @@ export const EDITS = new Set<Command['k']>([
   'tree',
   'wall',
 ]);
-const UNDOABLE = ['height', 'tree', 'flora', 'road', 'rail', 'span', 'net', 'zone', 'wall'] as const;
+const UNDOABLE = [
+  'height',
+  'tree',
+  'flora',
+  'road',
+  'rail',
+  'span',
+  'over',
+  'flow',
+  'net',
+  'zone',
+  'wall',
+  'surf',
+] as const;
 interface Edit {
   city: number;
   /** Flat list: cell, layer number, value before, value after. */

@@ -382,6 +382,42 @@ export function engine(k: Kit) {
 }
 const beacon = (k: Kit, y: number, z: number, c: string) => k.box(0, y, z, 0.05, 0.011, 0.014, c, 1);
 type Model = (k: Kit) => void;
+/** Chassis and cab of a lorry, cab forward. White takes the colour of the company. */
+function truck(k: Kit) {
+  k.box(0, 0.026, -0.02, 0.09, 0.018, 0.42, DARK);
+  hull(
+    k,
+    [
+      [0.112, 0.03],
+      [0.112, 0.146],
+      [0.176, 0.146],
+      [0.2, 0.092],
+      [0.204, 0.03],
+    ],
+    0.068,
+    0.062,
+    '#ffffff',
+    0.03,
+    0.146,
+  );
+  hull(
+    k,
+    [
+      [0.176, 0.139],
+      [0.181, 0.138],
+      [0.2005, 0.096],
+      [0.195, 0.094],
+    ],
+    0.058,
+    0.056,
+    GLASS,
+    0.09,
+    0.14,
+  );
+  for (const s of [-1, 1]) k.box(s * 0.0655, 0.092, 0.152, 0.006, 0.036, 0.036, GLASS);
+  wheels(k, 0.06, [-0.17, -0.11, 0.15], 0.03);
+  lamps(k, 0.05, 0.044, 0.205, 0.234);
+}
 const MODELS = {
   sedan: (k) => motor(k, sedan),
   hatch: (k) => motor(k, hatch),
@@ -431,43 +467,85 @@ const MODELS = {
     k.box(0, 0.142, -0.06, 0.05, 0.01, 0.05, '#cfd4d6').box(0, 0.142, 0.03, 0.07, 0.004, 0.06, '#24405e');
     k.box(0, 0.05, -0.171, 0.05, 0.03, 0.01, '#5b6167');
   },
-  // Cab forward, tarpaulin behind.
+  // Lorries: the same cab, in the colours of the company, and a body for each trade.
   lorry: (k) => {
-    k.box(0, 0.026, -0.02, 0.09, 0.018, 0.42, DARK);
-    hull(
-      k,
-      [
-        [0.112, 0.03],
-        [0.112, 0.146],
-        [0.176, 0.146],
-        [0.2, 0.092],
-        [0.204, 0.03],
-      ],
-      0.068,
-      0.062,
-      '#ffffff',
-      0.03,
-      0.146,
-    );
-    hull(
-      k,
-      [
-        [0.176, 0.139],
-        [0.181, 0.138],
-        [0.2005, 0.096],
-        [0.195, 0.094],
-      ],
-      0.058,
-      0.056,
-      GLASS,
-      0.09,
-      0.14,
-    );
-    for (const s of [-1, 1]) k.box(s * 0.0655, 0.092, 0.152, 0.006, 0.036, 0.036, GLASS);
+    truck(k);
     k.box(0, 0.046, -0.068, 0.142, 0.124, 0.33, '#e9e4d8').box(0, 0.17, -0.068, 0.134, 0.006, 0.322, '#d8d2c2');
     for (let i = 0; i < 5; i++) k.box(0, 0.046, -0.21 + i * 0.071, 0.1445, 0.1245, 0.005, '#c9c2b0');
-    wheels(k, 0.06, [-0.17, -0.11, 0.15], 0.03);
-    lamps(k, 0.05, 0.044, 0.205, 0.234);
+    // Name of the company along the sheet.
+    for (const s of [-1, 1]) k.box(s * 0.0725, 0.078, -0.068, 0.002, 0.044, 0.25, '#ffffff');
+  },
+  tipper: (k) => {
+    truck(k);
+    k.box(0, 0.044, -0.068, 0.12, 0.012, 0.32, '#59636a');
+    for (const s of [-1, 1]) {
+      k.box(s * 0.066, 0.056, -0.068, 0.008, 0.07, 0.32, '#ffffff');
+      for (let i = 0; i < 6; i++) k.box(s * 0.071, 0.056, -0.21 + i * 0.057, 0.005, 0.068, 0.008, '#8b9298');
+    }
+    k.box(0, 0.056, 0.092, 0.138, 0.094, 0.008, '#ffffff').box(0, 0.056, -0.228, 0.138, 0.07, 0.008, '#8b9298');
+    // Heaped gravel.
+    for (const [z, h, l] of [
+      [-0.15, 0.052, 0.1],
+      [-0.06, 0.066, 0.11],
+      [0.035, 0.056, 0.1],
+    ])
+      k.box(0, 0.056, z, 0.122, h, l, '#7d7468').box(0, 0.056 + h, z, 0.07, 0.012, l * 0.6, '#8b8274');
+  },
+  tanker: (k) => {
+    truck(k);
+    const g = new T.CylinderGeometry(0.056, 0.056, 0.32, 14);
+    g.rotateX(Math.PI / 2);
+    g.scale(1.18, 1, 1);
+    g.translate(0, 0.106, -0.068);
+    k.add(g, '#e6eaec');
+    for (const z of [-0.2, -0.068, 0.064]) {
+      const r = new T.CylinderGeometry(0.0575, 0.0575, 0.01, 14);
+      r.rotateX(Math.PI / 2);
+      r.scale(1.18, 1, 1);
+      r.translate(0, 0.106, z);
+      k.add(r, '#ffffff');
+      k.box(0, 0.16, z, 0.03, 0.01, 0.03, '#59636a');
+    }
+    k.box(0, 0.163, -0.068, 0.034, 0.003, 0.29, '#8b9298').box(0, 0.085, -0.2295, 0.03, 0.02, 0.003, '#f08a24');
+    for (const s of [-1, 1]) k.box(s * 0.045, 0.042, -0.068, 0.02, 0.02, 0.24, '#59636a');
+  },
+  logger: (k) => {
+    truck(k);
+    k.box(0, 0.044, -0.068, 0.1, 0.012, 0.33, '#39424a');
+    for (const z of [-0.2, -0.09, 0.03])
+      for (const s of [-1, 1]) k.box(s * 0.064, 0.05, z, 0.006, 0.1, 0.008, '#59636a');
+    k.box(0, 0.05, 0.095, 0.13, 0.11, 0.006, '#59636a');
+    const bark = ['#7a5a3c', '#84664a', '#6f5238', '#8d6d4c'];
+    let n = 0;
+    for (const [y, l] of [
+      [0.07, [-0.044, -0.015, 0.015, 0.044]],
+      [0.096, [-0.03, 0, 0.03]],
+      [0.121, [-0.015, 0.016]],
+    ] as [number, number[]][])
+      for (const x of l) {
+        const log = new T.CylinderGeometry(0.0145, 0.0135, 0.31 + (n % 3) * 0.012, 7, 1, true);
+        log.rotateX(Math.PI / 2);
+        log.translate(x, y, -0.072);
+        k.add(log, bark[n++ % 4]);
+        k.box(x, y - 0.009, -0.234, 0.018, 0.018, 0.004, '#d9b98a');
+      }
+  },
+  carrier: (k) => {
+    truck(k);
+    for (const y of [0.044, 0.118]) k.box(0, y, -0.068, 0.13, 0.006, 0.34, '#59636a');
+    for (const z of [-0.23, -0.068, 0.09])
+      for (const s of [-1, 1]) k.box(s * 0.064, 0.044, z, 0.007, 0.08, 0.01, '#ffffff');
+    const tint = ['#a8322b', '#2f4f80', '#e4e6e6', '#3b4046'];
+    [
+      [0.05, -0.155],
+      [0.05, 0.015],
+      [0.124, -0.155],
+      [0.124, 0.015],
+    ].forEach(([y, z], i) => {
+      k.box(0, y + 0.006, z, 0.088, 0.024, 0.15, tint[i])
+        .box(0, y + 0.03, z - 0.008, 0.074, 0.02, 0.078, DARK)
+        .box(0, y + 0.05, z - 0.008, 0.066, 0.003, 0.066, tint[i]);
+    });
   },
   police: (k) => {
     motor(k, hatch);
@@ -510,16 +588,21 @@ export function still(kind: keyof typeof STILL | 'lorry'): Still {
 }
 /** How common each kind is, out of a hundred. */
 const SHARE: Record<VehicleKind, number> = {
-  sedan: 24,
-  hatch: 26,
-  suv: 17,
+  sedan: 26,
+  hatch: 28,
+  suv: 19,
   sport: 4,
   taxi: 5,
-  pickup: 6,
+  pickup: 7,
   van: 9,
   camper: 2,
-  lorry: 5,
-  police: 2,
+  // Those belong to a company, or to the town: nobody goes shopping in them.
+  lorry: 0,
+  tipper: 0,
+  tanker: 0,
+  logger: 0,
+  carrier: 0,
+  police: 0,
 };
 /** The vehicle somebody drives, the same all their life. `u`: 0 to 1, drawn from their number. */
 export function vehicleOf(u: number): VehicleKind {
@@ -588,3 +671,6 @@ export const headlightMat = () =>
     polygonOffsetFactor: -4,
     polygonOffsetUnits: -4,
   });
+
+/** Police patrol, on the road among the others. */
+export const cop = (k: Kit) => MODELS.police(k);

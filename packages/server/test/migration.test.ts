@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { BUILDINGS, POLICIES, PROMISES, SCHOOLS, STANCES, TECHS } from '@mandat/shared';
+import { BUILDINGS, LOTS, POLICIES, PROMISES, SCHOOLS, STANCES, TECHS } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { questAct } from '../src/sim/quest.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
@@ -196,6 +196,20 @@ describe('migration des sauvegardes', () => {
     c.policies.push('bikeShare');
     run(w, 1);
     expect(w.docks.size).toBeGreaterThan(0);
+    const again = deserialize(serialize(w));
+    run(w, 1);
+    run(again, 1);
+    expect(serialize(again)).toBe(serialize(w));
+  });
+  it('une partie d’avant la 1.6 a des rues déjà vécues, et garde ses petites parcelles', () => {
+    const w = load(19);
+    for (let i = 0; i < w.road.length; i++) expect(w.surf[i] > 0).toBe(w.road[i] > 0);
+    expect(Math.max(...w.surf)).toBeLessThan(30);
+    for (const c of w.cities) {
+      expect(LOTS).toContain(c.plu.lots);
+      expect(c).toMatchObject({ roadworks: 1, mended: 0 });
+    }
+    run(w, 2);
     const again = deserialize(serialize(w));
     run(w, 1);
     run(again, 1);

@@ -18,6 +18,8 @@ export const gaitOf = (a: Agent) => {
   const g = humourDef(nature(a)).gait;
   return g ? { g } : undefined;
 };
+/** Those who drive too fast, forget to signal and go through when the lights have just changed. */
+export const reckless = (a: Agent) => a.tr.con < 24 || (a.tr.agr > 70 && a.tr.con < 45) || a.addict > 40;
 /** Odds that a character shows on a given day. */
 const SHOWS = 0.022;
 /** Somebody who shares a roof, a workplace or a friendship with this person. */

@@ -60,6 +60,9 @@ export class Digger {
   /** Earth on board of each tool. */
   load = 0;
   armLoad = 0;
+  /** What kind of earth is on board, see `Soil.tone`. */
+  tone = 0;
+  armTone = 0;
   swing = 0;
   reach = 0.7;
   drop = 0.25;
@@ -340,7 +343,12 @@ export class Digger {
     // The hydraulics only let the lip bite so deep: a machine that digs its own grave is no fun to drive. What they add
     // goes away with the obstacle, and the lever finds its place again.
     const [bx, by, bz] = this.lip();
-    this.guard = Math.max(this.guard * Math.exp(-dt * 4), soil.firm(bx, bz) - BITE - by, 0);
+    // Stiff clay and frozen ground let it in a finger at a time.
+    this.guard = Math.max(
+      this.guard * Math.exp(-dt * 4),
+      soil.firm(bx, bz) - BITE / Math.max(1, soil.tough(bx, bz)) - by,
+      0,
+    );
     this.lift += this.guard;
     this.level = level + this.guard;
     this.tilt += ((q.tip ? 1 : 0) - this.tilt) * (1 - Math.exp(-dt * 6));
@@ -351,6 +359,7 @@ export class Digger {
       // The bucket fills first. A blade carries nothing, and neither does a full bucket: earth rolls ahead of them.
       let got = blade ? 0 : soil.cut(x, z, dx, dz, s.wide, s.long + this.v * dt, y, s.cap - this.load);
       this.load += got;
+      if (got) this.tone += ((soil.taken - this.tone) * got) / this.load;
       if (blade || this.load > s.cap * 0.995) got += soil.shove(x, z, dx, dz, s.wide, s.long, y);
       this.moved += got * (blade ? 0.1 : 1);
       // Cutting deep stalls the engine.
@@ -426,6 +435,7 @@ export class Digger {
     if (!q.tip && (q.go < 0 || q.lift < 0)) {
       const got = soil.cut(x, z, dx, dz, ARM.wide, 0.09, y, ARM.cap - this.armLoad, 0.008);
       this.armLoad += got;
+      if (got) this.armTone += ((soil.taken - this.armTone) * got) / this.armLoad;
       // Full, it goes on scraping: the earth heaps up in front of it.
       if (this.armLoad > ARM.cap * 0.995 && out < 0) soil.shove(x, z, dx, dz, ARM.wide, 0.09, y);
       // The machine leans towards what it pulls on.
@@ -438,7 +448,7 @@ export class Digger {
       const bit = Math.min(this.armLoad, 0.00004);
       this.armLoad -= bit;
       const side = (Math.random() * 2 - 1) * ARM.wide;
-      soil.spill(x + dz * side, y + 0.03, z - dx * side, 0, 0, bit);
+      soil.spill(x + dz * side, y + 0.03, z - dx * side, 0, 0, bit, -0.1, this.armTone);
     }
     this.empty(
       soil,
@@ -478,6 +488,8 @@ export class Digger {
         (Math.random() - 0.5) * 0.12,
         (Math.random() - 0.5) * 0.12,
         out / n,
+        -0.1,
+        k === 'load' ? this.tone : this.armTone,
       );
     }
     if (this[k] === 0) return;

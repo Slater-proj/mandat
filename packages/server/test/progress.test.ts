@@ -283,16 +283,24 @@ describe('génération du monde', () => {
         }
       const rivers = places.filter((p) => p.k === 'river');
       expect(rivers.length, kind).toBeGreaterThan(1);
-      const reach = (x: number, y: number) => {
+      const streams: number[][] = [];
+      const reach = (x: number, y: number, first: boolean) => {
+        // High up, a stream may also meet another that was there first.
+        if (streams.some(([a, b]) => Math.hypot(a - x, b - y) < 0.01)) return true;
         for (let b = -3; b <= 3; b++)
-          for (let a = -3; a <= 3; a++) if (wet[idx(Math.round(x) + a, Math.round(y) + b)]) return true;
+          for (let a = -3; a <= 3; a++) {
+            const i = idx(Math.round(x) + a, Math.round(y) + b);
+            // The main river finds the sea; a lake among the hills may keep the water of the others.
+            if (first ? wet[i] : height[i] < WATER) return true;
+          }
         return false;
       };
-      for (const { line } of rivers) {
+      for (const [n, { line }] of rivers.entries()) {
         if (!line) continue;
         const alt = (k: number) => height[idx(Math.round(line[k]), Math.round(line[k + 1]))];
         expect(alt(0), kind).toBeGreaterThan(alt(line.length - 2));
-        expect(reach(line[line.length - 2], line[line.length - 1]), `${kind} ${line}`).toBe(true);
+        expect(reach(line[line.length - 2], line[line.length - 1], !n), `${kind} ${line}`).toBe(true);
+        for (let k = 0; k < line.length; k += 2) streams.push([line[k], line[k + 1]]);
       }
     }
     const w = createWorld(12),

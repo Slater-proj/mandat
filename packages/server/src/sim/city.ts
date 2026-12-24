@@ -11,13 +11,15 @@ import {
   depth,
   evaded,
   FUNDS,
-  HIGHWAY,
   idx,
+  joinEstate,
+  levelOver,
   MAP,
   NET_KEYS,
   NETS,
   type Net,
   ORIGINS,
+  oneOff,
   POLICIES,
   RAIL_UPKEEP,
   RETIRE,
@@ -42,6 +44,8 @@ import { openFile, upgrade } from './files.ts';
 import { owed, serviceDebt } from './finance.ts';
 import { docksDaily } from './garage.ts';
 import { remote } from './grid.ts';
+import { ownResult } from './haulers.ts';
+import { openTrack, plotAt, vacant, wanted } from './lots.ts';
 import { go } from './mind.ts';
 import { departures, note, surge, turnYear, waveMark } from './moves.ts';
 import { harsh } from './nature.ts';
@@ -69,7 +73,7 @@ import {
   runningCost,
   underConstruction,
 } from './works.ts';
-import { type Agent, type Building, type City, cityV3, staked, type World } from './world.ts';
+import { type Agent, type Building, type City, cityV3, manor, siteTicks, spread, staked, type World } from './world.ts';
 import { strain } from './wrath.ts';
 
 /** Production and use of one connected network. */
@@ -206,7 +210,7 @@ export function utilities(w: World) {
       const power = at(b, 'power'),
         water = at(b, 'water'),
         gas = at(b, 'gas'),
-        k = b.type === 'res' ? Math.max(1, b.res.length) : b.type === 'com' || b.type === 'ind' ? b.lv : 1;
+        k = b.type === 'res' ? Math.max(1, b.res.length) : b.type === 'com' || b.type === 'ind' ? b.lv * spread(b) : 1;
       const city = w.cities[b.city];
       // Homes heat with gas when the pipe reaches them, with electricity otherwise.
       let warm = 0;
@@ -753,12 +757,14 @@ function business(w: World, c: City): number {
         8 +
         c.mafia.power * (t === 'com' ? 0.12 : 0.03);
       const o = w.agents.get(b.owner);
-      if (b.cash > 600 && o) {
-        const d = (b.cash - 600) * 0.3;
+      // What is a fortune for a corner shop is one good day for a factory.
+      const scale = spread(b);
+      if (b.cash > 600 * scale && o) {
+        const d = (b.cash - 600 * scale) * 0.3;
         b.cash -= d;
         o.money += d;
-      } else if (b.cash > 1500) b.cash = 1500;
-      if (b.cash < -900 && w.day - b.born > 12) {
+      } else if (b.cash > 1500 * scale) b.cash = 1500 * scale;
+      if (b.cash < -900 * scale && w.day - b.born > 12) {
         if (o) {
           remember(w, o, 'Son commerce a fait faillite', -32);
           w.say(c.id, 'economy', `Faillite : le commerce de ${w.name(o)} ferme`, { who: o.id, x: b.x, y: b.y });
@@ -953,6 +959,12 @@ export function attractiveness(c: City) {
   );
 }
 
+/** What the town hears about a large site: middling, then big. */
+const PLOT_NAMES = [
+  ['un domaine', 'un grand ensemble'],
+  ['un supermarché', 'un centre commercial'],
+  ['une usine', 'un complexe industriel'],
+];
 /** Developers build on served zones, good districts densify. */
 function growth(w: World, c: City) {
   if (!c.linked) return;
@@ -961,18 +973,7 @@ function growth(w: World, c: City) {
   for (let y = 0; y < MAP; y++)
     for (let x = 0; x < MAP; x++) {
       const i = idx(x, y);
-      if (
-        w.zone[i] &&
-        !w.at[i] &&
-        !w.road[i] &&
-        !w.rail[i] &&
-        !w.span[i] &&
-        !w.wall[i] &&
-        !w.rubble[i] &&
-        w.owner[i] === c.id + 1 &&
-        !w.isWater(i)
-      )
-        lots[w.zone[i] - 1].push(i);
+      if (vacant(w, c, i)) lots[w.zone[i] - 1].push(i);
     }
   const kept = staked(w, c),
     T = ['res', 'com', 'ind'] as const;
@@ -1000,18 +1001,46 @@ function growth(w: World, c: City) {
     }
     // Garden-city rule: some lots become squares at the developer's expense.
     if (z === 0 && c.policies.includes('rentCap') && w.rng.chance(0.3)) n--;
-    for (const [i] of l.slice(0, Math.max(0, n))) {
+    // Land away from the street waits for a track. One a day per kind of zone: the heart fills after the edge.
+    if (l.length < n + 3 && lots[z].length > l.length) openTrack(w, c, z, (i) => kept.has(i));
+    for (const [i] of l) {
+      if (n-- <= 0) break;
+      // A larger plot may have taken this ground a moment ago.
+      if (!vacant(w, c, i)) {
+        n++;
+        continue;
+      }
       if (z === 0 && c.pop > 60 && w.rng.chance(c.plu.green * 0.025)) {
         w.addBuilding(c.id, 'park', cx(i), cy(i));
         continue;
       }
-      const b = w.addBuilding(c.id, T[z], cx(i), cy(i));
-      if (z) continue;
       // A family with means builds its own house; otherwise a developer decides what sells here.
-      const owner = w.rng.chance(0.35) ? selfBuilder(w, c, i) : null;
-      b.q = gradeFor(w, c, i, owner ?? undefined);
+      const owner = !z && w.rng.chance(0.35) ? selfBuilder(w, c, i) : null;
+      let size = wanted(w, c, z, i, owner),
+        at = i;
+      for (; size > 1; size--) {
+        at = plotAt(w, c, i, size, (j) => kept.has(j));
+        if (at >= 0) break;
+      }
+      if (size < 2) at = i;
+      const b = w.addBuilding(c.id, T[z], cx(at), cy(at), size);
+      if (size > 1) {
+        // One large plot answers the demand of several.
+        n -= size - 1;
+        if (!owner) {
+          if (!z) b.lv = c.plu.height > 2 && canRise(w, c) && c.pop > 380 ? 3 : 2;
+          Object.assign(b, w.design(c.id, T[z], b.lv, size));
+        }
+        b.ready = w.divine ? 0 : w.tick + siteTicks(b);
+        if (size > 2 || z)
+          w.say(c.id, 'economy', `Le chantier commence : ${PLOT_NAMES[z][size > 2 ? 1 : 0]}`, { x: b.x, y: b.y });
+      }
+      if (z) continue;
+      if (owner) oneOff(b);
+      else joinEstate(b, w.buildings.values());
+      b.q = size > 1 && !owner ? Math.min(1, gradeFor(w, c, i)) : gradeFor(w, c, i, owner ?? undefined);
       if (owner) {
-        owner.money -= landPrice(w, i, c.realty.index) + 2600 + b.q * 1400;
+        owner.money -= landPrice(w, i, c.realty.index) * size * size + (2600 + b.q * 1400) * (size > 1 ? 1.5 : 1);
         b.owner = owner.id;
         owner.owns.push(b.id);
         c.realty.sales++;
@@ -1024,6 +1053,8 @@ function growth(w: World, c: City) {
         (b) =>
           b.on &&
           b.lv < c.plu.height &&
+          // Grounds stay grounds, and a shopping centre spreads rather than climbs.
+          (b.n < 2 || (b.type === 'res' && !manor(b))) &&
           !(b.lv > 1 && local(w, w.cellOf(b), 'heritage')) &&
           // Nobody raises a tower before the town has seasoned builders.
           (b.lv === 1 || towers) &&
@@ -1111,7 +1142,7 @@ function budget(w: World, c: City, sales: number, special: number) {
     if (b.city === c.id) {
       const d = BUILDINGS[b.type];
       if (b.dead) continue;
-      if (d.cat === 'zone') val += b.lv * 95 * (0.6 + w.value[w.cellOf(b)] / 90);
+      if (d.cat === 'zone') val += (manor(b) ? b.n * 1.6 : spread(b)) * b.lv * 95 * (0.6 + w.value[w.cellOf(b)] / 90);
       else {
         const k = {
           energy: 'Réseaux',
@@ -1157,6 +1188,8 @@ function budget(w: World, c: City, sales: number, special: number) {
   if (w.fees[c.id]) inc.Stationnement = w.fees[c.id];
   w.fees[c.id] = 0;
   if (lines) inc['Trains, bateaux et avions'] = lines;
+  const trucks = ownResult(w, c);
+  if (trucks) (trucks > 0 ? inc : exp)['Compagnies de transport'] = Math.abs(trucks);
   if (c.gas[1] && w.of(c.id, 'gasworks').length)
     exp['Achat de gaz'] = Math.min(c.gas[0], c.gas[1]) * 0.35 * (1 - c.gasSaved);
   const arm = upkeep(w, c);
@@ -1171,13 +1204,14 @@ function budget(w: World, c: City, sales: number, special: number) {
     if (w.owner[i] === c.id + 1) {
       road += (RAIL_UPKEEP * w.rail[i]) / 2;
       // Concrete in the air costs twice as much to look after.
-      if (w.span[i]) road += ROAD_UPKEEP[HIGHWAY] * 2;
+      if (w.span[i]) road += ROAD_UPKEEP[levelOver(w.over[i])] * 2;
     }
   // Networks under a street are part of it; those of their own need crews and clearings.
   for (let i = 0; i < CELLS; i++)
     if (w.net[i] && !w.road[i] && w.owner[i] === c.id + 1)
       for (const k of NET_KEYS) if (w.net[i] & NETS[k].bit) road += NETS[k].upkeep;
   exp['Voirie et rails'] = road;
+  if (c.mended) exp['Réfection des rues'] = c.mended;
   exp['Administration et aides'] = (c.pop * 3.5 + c.pop * c.pop * 0.0045) * (talent(w, c, 'ledger') ? 0.9 : 1);
   if (c.money > 0 && talent(w, c, 'yield')) inc.Placements = Math.min(600, Math.max(0, c.money - owed(c)) * 0.004);
   const pol = c.policies.reduce((s, p) => s + POLICIES[p].perCap * c.pop, 0);

@@ -6,18 +6,27 @@ import {
   type BType,
   BUILDINGS,
   type BuildingDTO,
+  bodyOf,
   CELL,
   CELL_M,
   CELLS,
   COST,
   type Command,
+  climb,
   cx,
   cy,
   DECK,
   extend,
   genOf,
+  HAUL_HUES,
+  HIGHLAND,
+  HIGHWAY,
+  haulerOf,
+  heightOf,
   idx,
   inMap,
+  isLorry,
+  isTrack,
   legs,
   MAP,
   MAX_BEND,
@@ -25,18 +34,31 @@ import {
   MAX_COURSE,
   MAX_GROUP,
   MAX_STOPS,
+  mendCost,
   NETS,
+  type Network,
   NUISANCE,
+  ON_DUTY,
+  opposite,
+  planCost,
+  planExit,
+  planMotorway,
+  planStreet,
+  pointAt,
   QUARTER_HUES,
   ROUTE_HUES,
   RULE_REST,
   SUBMARINE,
   SURVEY,
+  snowline,
+  TRADE,
   type TripDTO,
+  taken,
   trace,
   VEINS,
-  viaduct,
   WATER,
+  wearOf,
+  whiteAt,
   YOUNG,
 } from '@mandat/shared';
 import * as T from 'three';
@@ -52,6 +74,8 @@ import {
   on,
   openAgent,
   openBuilding,
+  openLorry,
+  openStreet,
   power,
   S,
   saveOpts,
@@ -63,13 +87,16 @@ import {
   toast,
 } from '../state.ts';
 import { along, awake, lean, mostly, phase, sunHeight, turning } from './almanac.ts';
-import { Bench } from './bench.ts';
+import { Alps } from './alps.ts';
+import { Bench, LOOKS } from './bench.ts';
 import { bend, covered, length, paved } from './bends.ts';
 import { construct, dress, Raw, scaffold } from './build.ts';
+import { livery, white } from './camo.ts';
 import { CM, type Kind } from './cast.ts';
 import { chase, HUNTING } from './chase.ts';
 import { Crowd, type Deed, TALL } from './crowd.ts';
 import { Coach, Cycle, type Hold } from './cycle.ts';
+import { type Dress, dressOf } from './dress.ts';
 import { soft } from './dust.ts';
 import { Ease, giveUp, type Step } from './ease.ts';
 import { Fall, type FallKind, flames } from './elements.ts';
@@ -82,8 +109,9 @@ import { LEAVES, leaves } from './foliage.ts';
 import { CARS, FOLK, GAIT, MANNER, stroll } from './gaits.ts';
 import { grading } from './grade.ts';
 import { cull, grove, type Planted, Sight } from './grove.ts';
+import { GUEST } from './hauling.ts';
 import { advance, boarding, guide, inside, type Journey } from './journeys.ts';
-import { doorOf, keyOf, kindOf, ownerOf, stands } from './kerb.ts';
+import { doorOf, keyOf, kindOf, ownerOf, stands, yards } from './kerb.ts';
 import { STROLL } from './leisure.ts';
 import { Life } from './life.ts';
 import {
@@ -100,6 +128,7 @@ import {
   oak,
   pine,
   post,
+  setWear,
   slim,
   specks,
   uni,
@@ -109,21 +138,25 @@ import {
 } from './look.ts';
 import { inLine, jostle, rank, type Walker } from './manners.ts';
 import { Mist } from './mist.ts';
-import { bike, blades, bus, capsule, model, moto, variants, walker } from './models.ts';
+import { blades, bus, capsule, model, variants, walker } from './models.ts';
+import { LINE, whereabouts } from './pavement.ts';
 import { Pilot } from './pilot.ts';
 import { anchor, bother, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
 import { ASTRIDE, pose, SEATED } from './poses.ts';
 import { land, open, sky, street, swap, twin, walls, weather } from './real.ts';
-import { props, step, steps, top, works } from './rise.ts';
+import { type Floor, gang, props, step, steps, top, turned, works } from './rise.ts';
 import { between, block, rounding, STEPS } from './round.ts';
-import { cellsOf, kerb, type Sketch, sketch, smooth, snap } from './routing.ts';
+import { cellsOf, insert, kerb, type Sketch, sketch, smooth, snap } from './routing.ts';
+import { readRules } from './rules.ts';
 import { Saloon } from './saloon.ts';
 import { Scenery } from './scenery.ts';
-import { seaside } from './seaside.ts';
+import { type Figure, seaside } from './seaside.ts';
+import { atWork, roll } from './sirens.ts';
 import { type Felled, Site } from './site.ts';
 import { Steps } from './steps.ts';
 import { Streams } from './streams.ts';
-import { facing, Traffic } from './traffic.ts';
+import { facing, HGV, onAvenue, planOf, Traffic } from './traffic.ts';
+import { bike, moto } from './twowheels.ts';
 import { vacant } from './vacant.ts';
 import { Ways } from './ways.ts';
 
@@ -162,8 +195,6 @@ function quote(t: Tool, i: number): number {
       const more = Math.max(0, (t.two ? 2 : 1) - S.rail[i]);
       return ((sea ? COST.railBridge : COST.rail) * more * (t.two ? 1 : 1.3)) / 2;
     }
-    case 'viaduct':
-      return S.span[i] ? 0 : COST.viaduct;
     case 'net':
       if (S.edit.remove) return S.net[i] & NETS[t.net].bit ? 2 : 0;
       return S.net[i] & NETS[t.net].bit ? 0 : NETS[t.net].cost * (sea ? SUBMARINE : 1);
@@ -175,10 +206,34 @@ function quote(t: Tool, i: number): number {
       return S.wall[i] || S.road[i] ? 0 : COST.wall;
     case 'annex':
       return S.owner[i] ? 0 : COST.annex;
+    case 'mend':
+      return mendCost(S.road[i], S.surf[i]);
     default:
       return 0;
   }
 }
+/** The network as shared/carriage.ts reads it to plan works. Layers are replaced on arrival: read again each time. */
+const SITE: Network = {
+  get road() {
+    return S.road;
+  },
+  get flow() {
+    return S.flow;
+  },
+  get span() {
+    return S.span;
+  },
+  get over() {
+    return S.over;
+  },
+  get rail() {
+    return S.rail;
+  },
+  get at() {
+    return S.at;
+  },
+  wet: (i) => S.h[i] < WATER,
+};
 const mobile = matchMedia('(pointer: coarse)').matches;
 /** Light left by each sky, colour of the horizon, what falls, and the veil over the picture. */
 const DIM: Record<string, number> = {
@@ -265,7 +320,8 @@ const FIRES = 2600;
 const FUMES = 230 * 8;
 const CH = 16,
   NC = Math.ceil(MAP / CH);
-const zoned = (t: string) => t === 'res' || t === 'com' || t === 'ind';
+/** Drawn block by block with its neighbours. Larger plots have a plan of their own, see parcels.ts. */
+const zoned = (b: { type: string; n: number }) => b.n < 2 && (b.type === 'res' || b.type === 'com' || b.type === 'ind');
 const hash = (n: number) => {
   const x = Math.sin(n * 127.1) * 43758.5453;
   return x - Math.floor(x);
@@ -281,6 +337,7 @@ function lit(o: T.MeshLambertMaterialParameters = {}, tint = false, leaf = false
       uTurf: uni.turf,
       uTurfK: uni.turfK,
       uSnow: uni.snow,
+      uWhite: uni.white,
       uTime: uni.time,
       uStride: uni.stride,
       uNoise: uni.noise,
@@ -321,7 +378,7 @@ vG = (modelMatrix * vec4(position, 1.0)).xz;
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uNight, uAwake, uHour, uGold, uBare, uTime; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform sampler2D uSoil; uniform vec3 uTurf; uniform float uTurfK, uSnow; float lamp = 0.0, sod = 0.0;${NOISE}${GRASS}${LEAVES}${FACADE}`,
+        `#include <common>\nuniform float uNight, uAwake, uHour, uGold, uBare, uTime; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform sampler2D uSoil; uniform vec3 uTurf, uWhite; uniform float uTurfK, uSnow; float lamp = 0.0, sod = 0.0;${NOISE}${GRASS}${LEAVES}${FACADE}`,
       )
       .replace('#include <color_fragment>', leaf ? LEAF : WINDOWS)
       .replace(
@@ -357,6 +414,9 @@ const BEAST = `
       float feed = still * smoothstep(0.05, 0.45, sin(uTime * 0.33 + hc * 80.0)), a = feed * 1.15 + sin(ph * 2.0) * 0.05 * walk, c = cos(a), s = sin(a); vec2 d = vec2(position.z - win.x, position.y - win.y);
       transformed.z = win.x + d.x * c + d.y * s; transformed.y = win.y + d.y * c - d.x * s; }
     else transformed.y += abs(cos(quick)) * 0.003 * amp;`;
+/** Whoever rides a bicycle (see twowheels.ts): each foot turns with its pedal and takes the knee along, unless it waits. */
+const RIDER = `
+    if (k == 33.0 || k == 34.0) { float a = uStride * 0.55 + hc * 60.0, on = walk; transformed.y += win.x * mix(0.0, cos(a), on) * 0.0118 * win.y; transformed.z += win.x * mix(1.0, sin(a), on) * 0.0118 * win.y * (win.y < 0.99 ? 0.4 : 1.0); }`;
 /** Passers-by: the role of each part is in win.z, the look derives from the clothing colour, unique to each person. */
 const PEOPLE = `
 #ifdef USE_INSTANCING_COLOR
@@ -367,7 +427,8 @@ if (win.z < -0.5) {
   // The way of walking says who they are (see MANNER): brisk, dragging, bouncing, erratic, stooped.
   float mn = floor((length(instanceMatrix[2].xyz) / length(instanceMatrix[0].xyz) - 1.0) * 100.0 + 0.5), brisk = 1.0 - step(0.5, abs(mn - 1.0)), drag = 1.0 - step(0.5, abs(mn - 2.0)), hop = 1.0 - step(0.5, abs(mn - 3.0)), odder = 1.0 - step(0.5, abs(mn - 4.0)), stoop = 1.0 - step(0.5, abs(mn - 5.0));
   float ph = uStride * (1.0 + run * 0.55 + brisk * 0.25 - drag * 0.25 + hop * 0.1) + hc * 60.0, side = sign(win.x), amp = walk * (1.0 + run * 0.5 + brisk * 0.22 - drag * 0.35 + hop * 0.2 - stoop * 0.25); vWin = vec3(0.0);
-  if (k > 19.5) {
+  if (k > 29.5) {${RIDER}
+  } else if (k > 19.5) {
     ${BEAST}
   } else {
     bool leg = win.x != 0.0 && win.y < 0.1, arm = win.x != 0.0 && win.y > 0.1;
@@ -412,6 +473,12 @@ if (win.z < -0.5) {
   else if (k == 2.0 || k == 7.0 || k == 10.0) vColor.rgb = hair;
   else if (k == 12.0) vColor.rgb = instanceColor.brg * 0.8;
   else if (k == 3.0) vColor.rgb = hc > 0.62 ? skin * 0.85 : a < 0.4 ? vec3(0.045, 0.075, 0.15) : a < 0.7 ? vec3(0.05, 0.05, 0.06) : vec3(0.34, 0.27, 0.18);
+  // On two wheels: jersey, skin, trousers, leg, pedal, helmet.
+  else if (k == 30.0) vColor.rgb = instanceColor.brg * 0.8 + 0.04;
+  else if (k == 31.0) vColor.rgb = skin;
+  else if (k == 32.0 || k == 33.0) vColor.rgb = a < 0.4 ? vec3(0.045, 0.075, 0.15) : a < 0.7 ? vec3(0.05, 0.05, 0.06) : vec3(0.34, 0.27, 0.18);
+  else if (k == 34.0) vColor.rgb = color.rgb;
+  else if (k == 35.0) vColor.rgb = b < 0.4 ? vec3(0.75) : b < 0.6 ? vec3(0.03) : instanceColor.gbr;
   else if (k > 19.5) vColor.rgb = color.rgb * instanceColor.rgb;
   else if (k == 6.0 || k == 8.0 || k == 11.0 || k == 15.0) vColor.rgb = color.rgb;
 } else {
@@ -439,7 +506,7 @@ if (vGlow < -0.5) {
   else if (mt > 8.5 && mt < 9.5) {
     // A lawn is the ground of the map itself, only better kept: it has no edge where the plot ends.
     float px = fwidth(vG.x) + fwidth(vG.y); sod = 1.0; sh = 1.0 + (step(0.5, fract((vG.x + vG.y) * 5.0)) - 0.5) * 0.05 * (1.0 - smoothstep(0.03, 0.12, px)) * flatTop;
-    diffuseColor.rgb = patches(meadow(texture2D(uSoil, vG / ${MAP}.0).rgb, vG, 1.0 - smoothstep(0.02, 0.16, px), 1.0 - smoothstep(0.006, 0.05, px), uSnow), vG, uSnow); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.90, 0.96) * (0.92 + fbm(vG * 0.6) * 0.14), drift(vG, uSnow));
+    diffuseColor.rgb = patches(meadow(texture2D(uSoil, vG / ${MAP}.0).rgb, vG, 1.0 - smoothstep(0.02, 0.16, px), 1.0 - smoothstep(0.006, 0.05, px), uSnow), vG, uSnow); diffuseColor.rgb = mix(diffuseColor.rgb, uWhite * (0.92 + fbm(vG * 0.6) * 0.14), drift(vG, uSnow));
   } else if (mt > 10.5) {
     // Water of a pool: a net of light that drifts, brighter where two ripples cross.
     vec2 w1 = vL.xz * 7.0 + uTime * vec2(0.09, 0.05), w2 = vL.zx * 5.6 - uTime * vec2(0.06, 0.08);
@@ -457,9 +524,9 @@ if (vGlow < -0.5) {
 /** Window grid: vWin = (bay, floor, kind + random). Kind above 10: power cut. */
 const WINDOWS = `#include <color_fragment>
 ${SURFACE}
-{ float gr = smoothstep(0.09, 0.18, diffuseColor.g - max(diffuseColor.r, diffuseColor.b * 1.8)), lm = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, uTurf * lm / max(0.05, dot(uTurf, vec3(0.2126, 0.7152, 0.0722))) * 0.85, gr * uTurfK * (1.0 - sod)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), drift(vG, uSnow * 1.2) * (1.0 - sod) * smoothstep(0.45, 0.8, vN0.y) * (1.0 - 0.88 * step(0.97, vN0.y) * (1.0 - smoothstep(0.09, 0.14, lm)))); }
+{ float gr = smoothstep(0.09, 0.18, diffuseColor.g - max(diffuseColor.r, diffuseColor.b * 1.8)), lm = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, uTurf * lm / max(0.05, dot(uTurf, vec3(0.2126, 0.7152, 0.0722))) * 0.85, gr * uTurfK * (1.0 - sod)); diffuseColor.rgb = mix(diffuseColor.rgb, uWhite, drift(vG, uSnow * 1.2) * (1.0 - sod) * smoothstep(0.45, 0.8, vN0.y) * (1.0 - 0.88 * step(0.97, vN0.y) * (1.0 - smoothstep(0.09, 0.14, lm)))); }
 if (vWin.z > 0.5) {
-  float kd = floor(vWin.z), off = step(9.5, kd); kd -= off * 10.0; vec2 c = floor(vWin.xy), f = fract(vWin.xy), fw = fwidth(vWin.xy) + 1e-4;
+  float kd = floor(vWin.z), off = step(9.5, kd); kd -= off * 10.0; float flat6 = step(5.5, kd), who = kd - flat6 * 5.0; kd -= flat6 * 4.0; vec2 c = floor(vWin.xy), f = fract(vWin.xy), fw = fwidth(vWin.xy) + 1e-4;
   float house = floor(fract(vWin.z) * 512.0), rn = fract(sin(dot(c, vec2(12.9898, 78.233)) + house * 1.7) * 43758.5453);
   vec3 r = kd < 1.5 ? vec3(0.23, 0.24, 0.8) : kd < 2.5 ? vec3(0.47, 0.14, 0.9) : kd < 3.5 ? vec3(0.43, 0.08, 0.72) : kd < 4.5 ? vec3(0.17, 0.22, 0.8) : vec3(0.44, 0.42, 0.86);
   float dx = abs(f.x - 0.5), m = (1.0 - smoothstep(r.x - fw.x, r.x + fw.x, dx)) * smoothstep(r.y - fw.y, r.y + fw.y, f.y) * (1.0 - smoothstep(r.z - fw.y, r.z + fw.y, f.y));
@@ -476,7 +543,7 @@ if (vWin.z > 0.5) {
   glass *= 1.0 - 0.5 * smoothstep(r.z - 0.16, r.z, f.y); if (kd < 1.5 || kd > 3.5) glass = mix(glass, vec3(0.72, 0.68, 0.60), step(0.55, fract(rn * 7.0)) * step(r.x * 0.45, dx) * 0.7);
   float mull = kd < 2.5 && kd > 1.5 ? 0.0 : (1.0 - smoothstep(0.0, 0.025 + fw.x, dx)) * (1.0 - far); diffuseColor.rgb = mix(diffuseColor.rgb, glass, m * (1.0 - mull * 0.5));
   vec3 bare = diffuseColor.rgb; diffuseColor.rgb = dress(bare, kd, c, f, fw, dx, far, house, rn, r); m *= 1.0 - smoothstep(0.02, 0.12, distance(bare, diffuseColor.rgb)) * step(1.0, c.y) * 0.8;
-  lamp = m * (1.0 - off) * mix(litAt(rn, kd, uHour), uAwake, far) * (0.45 + rn * 0.6); bulb = mix(bulbOf(rn, uTime), vec3(0.96, 0.68, 0.38), far);
+  lamp = m * (1.0 - off) * mix(litAt(rn, who, uHour), uAwake, far) * (0.45 + rn * 0.6); bulb = mix(bulbOf(rn, uTime), vec3(0.96, 0.68, 0.38), far);
   // Drawn curtains let less light out.
   if (kd < 1.5 || kd > 3.5) lamp *= 1.0 - 0.6 * step(0.55, fract(rn * 7.0)) * step(r.x * 0.45, dx) * (1.0 - far);
   sign3 *= (1.0 - off) * max(0.25, uAwake);
@@ -493,7 +560,7 @@ const LEAF = `#include <color_fragment>
     // Leaves on the bright side let some of the light through.
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.18, 1.08, 0.70), leaf.g * max(vN0.y, 0.0) * 0.6);
   }
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), drift(vG * 2.0 + vL.y * 3.0, uSnow) * smoothstep(0.1, 0.6, vN0.y) * 0.85); }`;
+  diffuseColor.rgb = mix(diffuseColor.rgb, uWhite, drift(vG * 2.0 + vL.y * 3.0, uSnow) * smoothstep(0.1, 0.6, vN0.y) * 0.85); }`;
 /** Number of tree geometries: conifer, broadleaf, slim, pine, bush, bare. */
 const SHAPES = 9;
 /** How long the scaffolding of a mended facade stays, in seconds. */
@@ -551,7 +618,7 @@ const WOODS: Wood[] = [
     1.05,
     1,
     1.05,
-    ['#d8d4ca', '#e6e2d8'],
+    ['#aaa398', '#b9b2a6'],
     ['#a5c968', '#98bf60'],
     ['#82ab52', '#90b55c'],
     ['#e3bb45', '#d9a838'],
@@ -648,7 +715,81 @@ const WOODS: Wood[] = [
     ['#41702f', '#4c7c37'],
     ['#a5742f', '#8c5f2a'],
   ),
+  // Ash: tall and airy, the last to wake up in spring, yellow for a week in autumn.
+  wood(
+    1,
+    true,
+    1.2,
+    0.95,
+    1.15,
+    ['#9b958a', '#8a857b'],
+    ['#a8bd7c', '#97b06b'],
+    ['#6f9d55', '#7ba75f'],
+    ['#d8c65a', '#c9b44e'],
+  ),
+  // Alder: dark, by the water, and green until its leaves fall.
+  wood(
+    2,
+    true,
+    0.95,
+    1.25,
+    0.92,
+    ['#5f4d42', '#6d584a'],
+    ['#7d9c52', '#6f8f48'],
+    ['#40693a', '#4a7340'],
+    ['#5c7440', '#6b7a45'],
+  ),
+  // Rowan: small, red with berries before it is red with leaves.
+  wood(
+    1,
+    true,
+    0.72,
+    0.95,
+    1.05,
+    TRUNK,
+    ['#a9c878', '#d6dcb4'],
+    ['#6f9a4c', '#7f9a4a', '#b0713c'],
+    ['#d2452c', '#e0672f', '#c23a34'],
+  ),
+  // Linden: a full dome, pale with flowers in early summer.
+  wood(
+    1,
+    true,
+    1.3,
+    1.08,
+    1.1,
+    TRUNK,
+    ['#a6cb68', '#98bf5c'],
+    ['#7fae52', '#8fb75c', '#a3bf66'],
+    ['#e0c345', '#d2ae3a'],
+  ),
+  // Cypress: a dark flame, the same all year round.
+  wood(
+    8,
+    false,
+    0.95,
+    0.8,
+    1,
+    ['#2f4b38', '#36543f'],
+    ['#3a5e42', '#42684a'],
+    ['#335540', '#3b5f46'],
+    ['#345440', '#3c5c45'],
+  ),
+  // Crab apple: low and crooked, all white and pink for ten days.
+  wood(
+    6,
+    true,
+    0.68,
+    1.1,
+    1.05,
+    TRUNK,
+    ['#fbeef0', '#f6d5de', '#ffffff'],
+    ['#6d9950', '#7ba45a'],
+    ['#c9a03e', '#b9803a', '#c4583a'],
+  ),
 ];
+/** Trees that turn up alone among the others: neither cypress nor willow, which have a place of their own. */
+const STRAYS = [1, 2, 3, 4, 5, 10, 13, 16];
 /** Zoned plots have their own materials; the empty ones are drawn plain. */
 const PLAIN = new Map<string, number>();
 const MEADOW = [
@@ -750,11 +891,16 @@ const pastime = (act: number, id: number, young: boolean, at: string, look: numb
   const d = doing(act, id, young, at);
   return d === 'shout' ? 'cheer' : d === 'talk' && look > 1 && id % 5 === 0 ? 'phone' : d;
 };
+/** On the way to their job or back: that is when people wear its clothes in the street. */
+const commutes = (id: number, t?: TripDTO): boolean => {
+  const n = t && S.looks.get(id),
+    garb = n ? wearOf(n).garb : 'plain';
+  if (!t || !ON_DUTY.has(garb) || garb === 'apron') return false;
+  return [t.f, t.t].some((b) => !!b && TRADE[S.buildings.get(b)?.type ?? 'res'] === garb);
+};
+const bodyOfDress = (d: Dress) => ({ kind: d.kind, woman: d.woman });
 const CALM = matchMedia('(prefers-reduced-motion: reduce)');
 const STAND = pose();
-/** Man or woman for the one who passes by: always the same for a resident, with a few uniforms in the crowd. */
-const passer = (id: number): Kind =>
-  id % 23 === 7 ? 'suit' : id % 41 === 9 ? 'police' : id % 53 === 11 ? 'medic' : hash(id * 1.3) < 0.5 ? 'woman' : 'man';
 /** What an activity of the simulation looks like: same order as `sendCrowd` on the server. */
 /** Rank of 'clinic' in that list. */
 const WAITING = 15;
@@ -861,6 +1007,7 @@ export class View {
   private stale = new Set<number>();
   private home = new Map<number, number>();
   private life!: Life;
+  private alps!: Alps;
   private wasUnder = false;
   /** Pointer of the building grid: x, z, strength, reach. */
   private mesh = { uPen: { value: new T.Vector4(0, 0, 0, 14) } };
@@ -1010,7 +1157,8 @@ export class View {
     }
     this.streams = new Streams(this.scene);
     this.mist = new Mist(this.scene, this.bed, HS);
-    this.life = new Life(this, this.bMat, A);
+    this.life = new Life(this, this.bMat, A, livery(lit({}, true)));
+    this.alps = new Alps(this, this.life, this.bMat);
     this.pilot = new Pilot(this);
     this.people = new Crowd(this.scene);
     this.traffic = new Traffic(this.scene, V, (x, z) => this.yRoad(x, z));
@@ -1364,7 +1512,7 @@ export class View {
         [128, 154, 78],
         [132, 146, 80],
       ]),
-      summit = along([15, 21, 24, 20], this.turn);
+      summit = snowline(this.turn);
     const cones = S.places.filter((p) => p.k === 'volcano'),
       craters = S.places.filter((p) => p.k === 'crater'),
       shore = new Uint8Array(N);
@@ -1414,9 +1562,16 @@ export class View {
           r -= (h - 5) * 3;
           g -= (h - 5) * 3;
         }
-        if (h > 15) {
-          // Eternal snow on the highest summits, lower in winter.
-          const t = Math.min(1, Math.max(0, (h - summit + n / 5) / 4));
+        const run = this.alps.piste.has(i);
+        if (run && h < 24) {
+          // Mown under the snow, and a lighter green all summer long.
+          r += (136 - r) * 0.45;
+          g += (172 - g) * 0.45;
+          b += (92 - b) * 0.45;
+        }
+        if (h > 6) {
+          // The snow line of the rules: eternal on the highest summits, down to the villages in winter.
+          const t = whiteAt(h + n / 5, summit - (run ? this.alps.boost(i) : 0));
           r += (240 - r) * t;
           g += (244 - g) * t;
           b += (248 - b) * t;
@@ -1499,10 +1654,13 @@ export class View {
     this.gTex.needsUpdate = true;
   }
   private *buildRoads(): Job {
+    this.sweep();
+    readRules();
     yield* this.ways.build(S.lines);
     this.traffic.gate();
     this.life.buildWalls();
     this.life.buildLines();
+    this.alps.dirty = true;
     this.streams.build((x, z) => this.yAt(x, z));
     if (this.wasUnder) this.life.underground(true);
     yield;
@@ -1510,7 +1668,7 @@ export class View {
     for (let i = 0; i < N && lp < 9000; i++) {
       const lv = S.road[i];
       // Lamps light streets where people live, and motorways.
-      if (!lv || S.h[i] < WATER || !(paved[i] || lv === 3) || (cx(i) + cy(i) * 2) % 3) continue;
+      if (!lv || S.h[i] < WATER || !(paved[i] || lv === 3) || isTrack(S.surf[i]) || (cx(i) + cy(i) * 2) % 3) continue;
       const x = cx(i),
         y = cy(i),
         to = (a: number, b: number) => inMap(x + a, y + b) && S.road[idx(x + a, y + b)] > 0,
@@ -1539,13 +1697,13 @@ export class View {
     this.smokers = [];
     this.embers = null;
     for (const b of S.buildings.values()) {
-      if (zoned(b.type)) {
+      if (zoned(b)) {
         continue;
       }
       const n0 = b.n,
         // The town hall looks as its mayor likes, and dresses according to the regime.
         v0 = b.type === 'hall' ? b.look + this.mood(b.city) * 4096 : b.v % variants(b.type),
-        k = `${b.type}:${b.lv}:${v0}:${n0}:${b.ext}:${b.gen < 2 || b.st === 2 ? 0 : b.gen}${b.st === 1 ? `:${step(b, now())}:${steps(b)}` : ''}`;
+        k = `${b.type}:${b.lv}:${v0}:${n0}:${b.ext}:${b.gen < 2 || b.st === 2 ? 0 : b.gen}:${+onAvenue(b, n0)}${b.st === 1 ? `:${step(b, now())}:${steps(b)}` : ''}`;
       let l = by.get(k);
       if (!l) by.set(k, (l = []));
       l.push(b.id);
@@ -1557,9 +1715,11 @@ export class View {
       }
     for (const [k, ids] of by) {
       let g = this.groups.get(k);
-      const [t, lv, v, size, ext, gen, at, all] = k.split(':');
+      const [t, lv, v, size, ext, gen, av, at, all] = k.split(':');
       if (!g || g.mesh.instanceMatrix.count < ids.length) {
-        const geo = g?.mesh.geometry ?? (all ? works : model)(t, +lv, +v, +size, +ext, +gen, +at, +all);
+        const geo =
+          g?.mesh.geometry ??
+          (all ? works(t, +lv, +v, +size, +ext, +gen, +at, +all) : model(t, +lv, +v, +size, +ext, +gen, av === '1'));
         if (g) {
           this.scene.remove(g.mesh);
           g.mesh.dispose();
@@ -1573,8 +1733,14 @@ export class View {
       g.mesh.count = ids.length;
       if (!g.mesh.geometry.boundingBox) g.mesh.geometry.computeBoundingBox();
       const roof = g.mesh.geometry.boundingBox!.max.y * 0.92;
-      for (const id of ids) this.roofs.set(id, roof);
-      if (all) for (const id of ids) this.decks.set(id, g.mesh.geometry.userData.level ?? 0.1);
+      const yard = g.mesh.geometry.userData.yard;
+      for (const id of ids) {
+        this.roofs.set(id, roof);
+        if (yard) yards.set(id, yard);
+      }
+      if (all)
+        for (const id of ids)
+          this.decks.set(id, turned(g.mesh.geometry.userData.floor, this.facing(S.buildings.get(id)!)));
       ids.forEach((id, i) => {
         const b = S.buildings.get(id)!,
           n = b.n,
@@ -1674,7 +1840,7 @@ export class View {
   private sites = new Set<number>();
   /** Step at which each site was last drawn, and the height its walls have reached. */
   private reached = new Map<number, number>();
-  readonly decks = new Map<number, number>();
+  readonly decks = new Map<number, Floor>();
   /** Wear each house was last drawn with, and until when (in seconds) its facade stays behind scaffolding once mended. */
   private aged = new Map<number, number>();
   private mending = new Map<number, number>();
@@ -1697,7 +1863,7 @@ export class View {
       if (s === was) continue;
       this.reached.set(id, s);
       if (was === undefined) continue;
-      if (zoned(b.type)) this.stale.add(((b.y / CH) | 0) * NC + ((b.x / CH) | 0));
+      if (zoned(b)) this.stale.add(((b.y / CH) | 0) * NC + ((b.x / CH) | 0));
       else this.dirty.b = true;
     }
     for (const id of this.reached.keys())
@@ -1718,7 +1884,7 @@ export class View {
         if (inMap(x + a, y + b)) this.stale.add((((y + b) / CH) | 0) * NC + (((x + a) / CH) | 0));
     };
     for (let i = 0; i < m.cells.length; i += CELL) mark(cx(m.cells[i]), cy(m.cells[i]));
-    for (const b of m.up) if (zoned(b.type)) mark(b.x, b.y);
+    for (const b of m.up) if (zoned(b)) mark(b.x, b.y);
     for (const b of m.up) {
       if (b.st === 1) this.sites.add(b.id);
       else if (this.sites.delete(b.id) && !b.st) this.life.built(b);
@@ -1754,7 +1920,7 @@ export class View {
           }
           continue;
         }
-        if (!zoned(b.type)) continue;
+        if (!zoned(b)) continue;
         const rot = this.facing(b),
           c = Math.round(Math.cos(rot)),
           s = Math.round(Math.sin(rot)),
@@ -1787,6 +1953,7 @@ export class View {
           right: joins(1),
           corner: (road(1) ? 1 : road(-1) ? -1 : 0) as -1 | 0 | 1,
           green: S.cities[b.city]?.plu.green ?? 1,
+          high: S.h[idx(b.x, b.y)] >= HIGHLAND,
         };
         if (b.st === 1) {
           this.decks.set(b.id, scaffold(k, b, near, step(b, now())));
@@ -1824,7 +1991,7 @@ export class View {
       S.road[i] ||
       S.rail[i] ||
       covered[i] ||
-      S.span[i] ||
+      taken(S.span[i]) ||
       S.tree[i] ||
       S.wall[i] ||
       S.burn[i] ||
@@ -1938,13 +2105,24 @@ export class View {
   /** Seconds lived by the people of the map: this clock stops with the game. */
   lived = 0;
   private felt = 0;
+  /** Seconds lived since the last picture. */
+  private lap = 0;
   private pulse(sec: number) {
     const dt = Math.min(0.1, Math.max(0, sec - this.felt));
     this.felt = sec;
+    this.lap = dt * this.beat;
     this.beat = S.ms && S.status === 'live' ? Math.min(4, Math.max(1, S.speed)) : 0;
     this.lived += dt * this.beat;
     uni.stride.value = (uni.stride.value + dt * this.beat * 9.2) % 6283.185;
     advance(S.trips, dt * this.beat);
+    roll(S.runs, dt * this.beat);
+  }
+  /** What the automatic choice rests upon, told to the player: the card found, and the picture it gets. */
+  found() {
+    const p = measure(mobile),
+      best = [0, 1, 1, 2][p.level],
+      now = Math.max(0, this.look3);
+    return `Trouvé : ${p.name}. Image choisie : ${LOOKS[best]}${now < best ? `, allégée en ${LOOKS[now]} pour rester fluide` : ''}.`;
   }
   /** Follows the choice of the player, or what the graphics card can do. */
   private paintwork() {
@@ -1978,14 +2156,16 @@ export class View {
   dress(level: Level, map = false) {
     this.finish.sharp = level > 1;
     uni.vivid.value = level && map ? 1 : 0;
-    if (!map) this.cast.open([0, mobile ? 6 : 9, 18, 30][level]);
+    if (level && map) uni.white.value.set(0.74, 0.88, 1.08);
+    else uni.white.value.set(0.88, 0.92, 0.97);
+    this.cast.open((map ? [0, 0, mobile ? 8 : 24] : [0, mobile ? 6 : 9, 18, 30])[map ? this.look3 : level] ?? 0);
     swap(this.scene, level > 0);
     // A film for the eye on the ground; on the map, colours keep their name.
     this.r.toneMapping = level && !map ? T.ACESFilmicToneMapping : T.NeutralToneMapping;
     this.r.toneMappingExposure = level ? (map ? 1.12 : 0.95) : 1.22;
-    // The margins are shares of the depth seen by the sun. On the map a leg would be lost in them.
-    this.sun.shadow.normalBias = level && !map ? 0.004 : 0.02;
-    this.sun.shadow.bias = level && !map ? -0.00007 : -0.0005;
+    // The margins are shares of the depth seen by the sun. Those of the map follow the zoom.
+    this.sun.shadow.normalBias = 0.004;
+    this.sun.shadow.bias = -0.00007;
     if (level) void open(level > 2 && !mobile ? 1024 : 512);
     else sky.on.value = 0;
     if (!!level !== !!this.fine) {
@@ -2130,7 +2310,7 @@ export class View {
         const i = idx(x, y);
         add(S.tree[i] + S.flora[i] * 5 + (S.burn[i] ? (S.burn[i] < ASH ? 90 : 60) : 0));
         add(
-          (S.road[i] || S.rail[i] || S.at[i] || covered[i] || S.span[i] ? 1 : 0) +
+          (S.road[i] || S.rail[i] || S.at[i] || covered[i] || taken(S.span[i]) ? 1 : 0) +
             (S.zone[i] || S.wall[i] ? 2 : 0) +
             (S.owner[i] ? 4 : 0) +
             S.h[i] * 8,
@@ -2160,24 +2340,27 @@ export class View {
   private sow(q: { trees: T.InstancedMesh[]; herbs: T.InstancedMesh[] }, X: number, Y: number) {
     const put: Planted[][] = Array.from({ length: SHAPES }, () => []),
       herb: Planted[][] = HERBS.map(() => []),
-      white = new T.Color('#ffffff'),
+      white = new T.Color(0.9, 1, 1.12),
       snow = this.wasSnow / 9,
+      line = snowline(this.turn),
       BARE = 5;
     for (let y = Y; y < Math.min(MAP, Y + SECTOR); y++)
       for (let x = X; x < Math.min(MAP, X + SECTOR); x++) {
         const i = idx(x, y),
           t = S.tree[i];
-        if (S.road[i] || S.rail[i] || S.at[i] || covered[i] || S.span[i]) continue;
+        if (S.road[i] || S.rail[i] || S.at[i] || covered[i] || taken(S.span[i]) || this.alps.piste.has(i)) continue;
         const burnt = S.burn[i] > 0,
-          hidden = this.cleared.has(i);
-        this.plant(i, hidden ? this.weeds : herb, 0, snow, burnt);
+          hidden = this.cleared.has(i),
+          // Up there it lies much longer than in the valley.
+          frost = whiteAt(S.h[i], line);
+        this.plant(i, hidden ? this.weeds : herb, 0, Math.max(snow, frost), burnt);
         if (!t) continue;
         const look = WOODS[S.flora[i]] ?? WOODS[0];
         for (let k = 0, all = this.stems(i); k < all; k++) {
           const h = hash(i * 7 + k * 31),
             [a, b] = this.trunk(i, k),
             // A few neighbours of another species: no wood is ever pure.
-            w = hash(i * 17 + k * 5) < 0.12 ? WOODS[1 + ((h * 6) | 0)] : look,
+            w = hash(i * 17 + k * 5) < 0.12 ? WOODS[STRAYS[(h * STRAYS.length) | 0]] : look,
             // Each tree has its own calendar: a wood never turns in one night.
             own = turning(this.turn, hash(i * 23 + k * 11)),
             sees = own.k > 0.5 ? own.next : own.season,
@@ -2200,7 +2383,8 @@ export class View {
             else this.c.set(of(own.season)).lerp(this.hue.set(of(own.next)), own.k);
             this.c.multiplyScalar(0.92 + hash(i * 2 + k) * 0.18);
           }
-          if (snow > 0.3 && kind !== BARE) this.c.lerp(white, snow * 0.4);
+          if (kind !== BARE && (snow > 0.3 || frost > 0.2))
+            this.c.lerp(white, Math.max(snow * 0.4, frost * (w.shape === 3 ? 0.52 : 0.2)));
           const o = { m: this.m4.clone(), c: this.c.clone() };
           if (hidden) this.felled.push({ kind, ...o, cell: i });
           else put[kind].push(o);
@@ -2493,7 +2677,27 @@ export class View {
           list = this.cells(t, from, at);
         let price = 0,
           stop = 0;
+        const works =
+          t.k === 'exit'
+            ? planExit(at, SITE)
+            : t.k !== 'road' || list.length < 2 || (S.edit.swap && t.level < HIGHWAY)
+              ? null
+              : t.level === HIGHWAY
+                ? planMotorway(list, S.edit.pass, SITE)
+                : planStreet(list, t.level, S.edit.pass, SITE);
+        // Bridges in blue, tunnels in purple, ground in the colour of the tool.
+        if (works && !works.why) {
+          for (const [i] of works.ground) set(i, 255, 201, 51, 215);
+          for (const [i, h] of works.up) {
+            const deep = heightOf(h) < 0,
+              q = 110 + Math.abs(heightOf(h)) * 30;
+            if (deep) set(i, 150, 90, 230, q);
+            else set(i, 70, 150, 255, q);
+          }
+          price = planCost(works, SITE);
+        }
         for (const i of list) {
+          if (works && !works.why && (t.k === 'exit' || !S.at[i])) continue;
           const own = god || S.owner[i] === me,
             bad = this.refused(t, i, own, god),
             z = tint(t);
@@ -2507,13 +2711,21 @@ export class View {
           for (const i of [list[0], list[list.length - 1]])
             if (!this.refused(t, i, god || S.owner[i] === me, god)) set(i, 255, 255, 255, 235);
         this.estimate(god ? 0 : price);
-        const wrong = t.k === 'viaduct' && drawing ? viaduct(list, S.span, S.road).why : '',
+        const wrong = works?.why ?? '',
           lost = t.k === 'rail' && drawing && list.length > 1 && !this.leads(list);
+        if (t.k === 'exit' && works)
+          tip = {
+            at,
+            n: 1,
+            text: works.why || `Échangeur : entrée et sortie dans les deux sens, ${price.toLocaleString('fr-FR')} €`,
+            bad: !!works.why,
+            ask: false,
+          };
         if (drawing && list.length > 1) {
           const w = Math.abs(cx(at) - cx(from)) + 1,
             h = Math.abs(cy(at) - cy(from)) + 1,
             size =
-              t.k === 'zone' || t.k === 'annex' || t.k === 'quarterPaint' || t.k === 'bulldoze'
+              t.k === 'zone' || t.k === 'annex' || t.k === 'quarterPaint' || t.k === 'bulldoze' || t.k === 'mend'
                 ? `${w} × ${h}`
                 : `${list.length * CELL_M} m${this.draws(t) && S.edit.shape === 'corner' ? `, virage ${bendName(this.sharp ? 0 : S.edit.bend, cx(at) - cx(from), cy(at) - cy(from))}` : ''}`;
           tip = {
@@ -2526,7 +2738,8 @@ export class View {
         }
       }
     }
-    this.foresee(this.draws(t) && at >= 0 && this.root >= 0 ? this.cells(t!, this.root, at) : [], t);
+    const line = this.draws(t) && at >= 0 && this.root >= 0 ? this.cells(t!, this.root, at) : [];
+    this.foresee(t?.k === 'road' && t.level === HIGHWAY ? [line, line.length > 1 ? opposite(line) : []] : [line], t);
     // On a touch screen no pointer hovers: the start of the line has to show by itself.
     if (this.chain >= 0 && this.draws(t)) set(this.chain, 255, 255, 255, 250);
     if (at >= 0) this.mesh.uPen.value.set(cx(at) + 0.5, cy(at) + 0.5, t ? 1 : 0, t?.k === 'build' ? 18 : 13);
@@ -2538,12 +2751,12 @@ export class View {
   }
   /** The road being drawn, as it will really lie: cells alone would show a staircase where there will be a curve. */
   private ribbon: T.Mesh | null = null;
-  private foresee(l: number[], t: Tool | null) {
+  private foresee(lines: number[][], t: Tool | null) {
     if (this.ribbon) {
       this.ribbon.geometry.dispose();
       this.ribbon.visible = false;
     }
-    if (l.length < 2) return;
+    if (lines[0].length < 2) return;
     if (!this.ribbon) {
       this.ribbon = new T.Mesh(
         new T.BufferGeometry(),
@@ -2554,16 +2767,21 @@ export class View {
       this.scene.add(this.ribbon);
     }
     const half = t?.k === 'rail' ? 0.12 : t?.k === 'road' && t.level === 1 ? 0.17 : 0.25,
-      line = smooth(l),
       pos: number[] = [],
       ix: number[] = [];
-    line.forEach(([x, z], k) => {
-      const [a, b] = [line[Math.max(0, k - 1)], line[Math.min(line.length - 1, k + 1)]],
-        n = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
-        [sx, sz] = [(-(b[1] - a[1]) / n) * half, ((b[0] - a[0]) / n) * half];
-      for (const s of [-1, 1]) pos.push(x + sx * s, this.yRoad(x + sx * s, z + sz * s) + 0.03, z + sz * s);
-      if (k) ix.push(k * 2 - 2, k * 2 - 1, k * 2, k * 2 - 1, k * 2 + 1, k * 2);
-    });
+    for (const l of lines) {
+      if (l.length < 2) continue;
+      const line = smooth(l),
+        first = pos.length / 3;
+      line.forEach(([x, z], k) => {
+        const [a, b] = [line[Math.max(0, k - 1)], line[Math.min(line.length - 1, k + 1)]],
+          n = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
+          [sx, sz] = [(-(b[1] - a[1]) / n) * half, ((b[0] - a[0]) / n) * half],
+          v = first + k * 2;
+        for (const s of [-1, 1]) pos.push(x + sx * s, this.yRoad(x + sx * s, z + sz * s) + 0.03, z + sz * s);
+        if (k) ix.push(v - 2, v - 1, v, v - 1, v + 1, v);
+      });
+    }
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     g.setIndex(ix);
@@ -2586,7 +2804,10 @@ export class View {
       h = LINE_HUES[(R.id ? (myCity()?.routes.find((q) => q.id === R.id)?.hue ?? 0) : 0) % LINE_HUES.length];
     for (const i of s.near) set(i, h[0], h[1], h[2], S.at[i] ? 125 : 45);
     for (const i of s.path) set(i, h[0], h[1], h[2], 235);
-    for (const i of R.stops) set(i, 255, 255, 255, 255);
+    R.stops.forEach((i, n) => {
+      if (n === R.held) set(i, 255, 201, 51, 255);
+      else set(i, 255, 255, 255, 255);
+    });
     if (at >= 0) set(at, 120, 235, 150, 250);
   }
   private plan: { key: string; s: Sketch | null } = { key: '', s: null };
@@ -2674,7 +2895,10 @@ export class View {
       case 'rally':
       case 'survey':
       case 'bulldoze':
+      case 'exit':
         return false;
+      case 'mend':
+        return S.road[i] > 0 && !own;
       case 'annex':
         return own && !god;
       case 'quarterPaint':
@@ -2683,9 +2907,7 @@ export class View {
         return S.owner[i] > 0 && !own;
       case 'road':
       case 'rail':
-        return S.at[i] > 0 || (S.span[i] > 0 && S.span[i] < DECK) || (S.owner[i] > 0 && !own);
-      case 'viaduct':
-        return S.at[i] > 0 || (S.owner[i] > 0 && !own);
+        return S.at[i] > 0 || (S.span[i] > 0 && Math.abs(heightOf(S.span[i])) < DECK) || (S.owner[i] > 0 && !own);
       case 'strike':
       case 'nuke':
         return S.owner[i] === 0 || own;
@@ -2696,7 +2918,7 @@ export class View {
           !own ||
           S.at[i] > 0 ||
           S.h[i] < WATER ||
-          (t.k === 'build' && (S.road[i] > 0 || S.rail[i] > 0 || S.span[i] > 0))
+          (t.k === 'build' && (S.road[i] > 0 || S.rail[i] > 0 || taken(S.span[i])))
         );
     }
   }
@@ -2709,11 +2931,11 @@ export class View {
   private chain = -1;
   /** Direction in which the last stretch arrived: the next one goes on the same way. */
   private going: [number, number] = [0, 0];
-  private readonly draws = (t: Tool | null) => t?.k === 'road' || t?.k === 'rail' || t?.k === 'viaduct';
+  private readonly draws = (t: Tool | null) => t?.k === 'road' || t?.k === 'rail';
   /** End of a line under the hand, drawn to the street or the track beside it. */
   private hook(t: Tool | null, i: number) {
     if (i < 0 || !this.draws(t) || S.edit.shape === 'free') return i;
-    return snap(i, t!.k === 'rail' ? S.rail : t!.k === 'viaduct' ? S.span.map((v, k) => v || S.road[k]) : S.road);
+    return snap(i, t!.k === 'rail' ? S.rail : S.edit.pass === 'over' ? S.road.map((v, k) => v || S.span[k]) : S.road);
   }
   /** Start of the line in progress, if any. */
   private get root() {
@@ -2746,13 +2968,45 @@ export class View {
     this.dirty.over = true;
     notify();
   }
+  /** Towns whose ploughs were out when the streets were last looked at. */
+  private swept = '';
+  private sweep() {
+    this.swept = S.cities.map((c) => +c.swept).join('');
+    setWear(S.surf, (i) => S.road[i] > 0 && S.road[i] < HIGHWAY && !S.cities[S.owner[i] - 1]?.swept);
+  }
+  /** A mountain road between two points; kept while neither moves. */
+  private laced = { key: '', l: [] as number[] };
+  private lace(a: number, b: number): number[] {
+    const key = `${a},${b},${this.stamp}`;
+    if (key !== this.laced.key)
+      this.laced = {
+        key,
+        l: climb(
+          S.h,
+          (i) => !!(S.at[i] || S.wall[i] || (S.rail[i] && !S.road[i])) || S.h[i] < WATER,
+          cx(a),
+          cy(a),
+          cx(b),
+          cy(b),
+        ),
+      };
+    return this.laced.l;
+  }
   private cells(t: NonNullable<typeof S.tool>, a: number, b: number): number[] {
     const x0 = cx(a),
       y0 = cy(a),
       x1 = cx(b),
       y1 = cy(b),
       r: number[] = [];
-    if (t.k === 'route' || t.k === 'rally' || t.k === 'strike' || t.k === 'nuke' || t.k === 'power' || t.k === 'survey')
+    if (
+      t.k === 'route' ||
+      t.k === 'rally' ||
+      t.k === 'strike' ||
+      t.k === 'nuke' ||
+      t.k === 'power' ||
+      t.k === 'survey' ||
+      t.k === 'exit'
+    )
       return [b];
     if (t.k === 'brush') {
       const n = S.edit.size;
@@ -2761,10 +3015,12 @@ export class View {
           if (Math.hypot(x, y) <= n - 0.4 && inMap(x1 + x, y1 + y)) r.push(idx(x1 + x, y1 + y));
       return r;
     }
-    if (t.k === 'road' || t.k === 'rail' || t.k === 'viaduct')
+    if (t.k === 'road' || t.k === 'rail')
       return S.edit.shape === 'free' && this.trail.length
         ? this.trail
-        : trace(S.edit.shape, x0, y0, x1, y1, this.sharp ? 0 : S.edit.bend, this.side(a, b));
+        : S.edit.shape === 'climb'
+          ? this.lace(a, b)
+          : trace(S.edit.shape, x0, y0, x1, y1, this.sharp ? 0 : S.edit.bend, this.side(a, b));
     if (t.k === 'wall' || (t.k === 'net' && !S.edit.remove)) return legs(x0, y0, x1, y1).map(([x, y]) => idx(x, y));
     for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++)
       for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) r.push(idx(x, y));
@@ -2784,11 +3040,20 @@ export class View {
     if (t.k === 'brush') return;
     if (t.k === 'route') {
       const i = kerb(b),
-        l = S.route.stops;
-      if (i < 0) toast('Posez les arrêts sur une rue', true);
-      else if (l[l.length - 1] === i) S.route.stops = l.slice(0, -1);
+        R = S.route,
+        l = R.stops,
+        near = l.findIndex((s) => Math.abs(cx(s) - cx(b)) + Math.abs(cy(s) - cy(b)) < 2);
+      if (R.held >= 0) {
+        // In hand: put down somewhere else, or taken away when one points at it again.
+        if (near === R.held) R.stops = l.filter((_, n) => n !== R.held);
+        else if (i >= 0 && !l.includes(i)) R.stops = l.map((s, n) => (n === R.held ? i : s));
+        else toast('Posez les arrêts sur une rue', true);
+        R.held = -1;
+      } else if (near === l.length - 1 && near >= 0) R.stops = l.slice(0, -1);
+      else if (near >= 0) R.held = near;
+      else if (i < 0) toast('Posez les arrêts sur une rue', true);
       else if (l.length >= MAX_STOPS) toast(`${MAX_STOPS} arrêts au maximum`, true);
-      else S.route.stops = [...l, i];
+      else R.stops = insert(l, i, sketch(R.k, l, R.id));
       this.dirty.over = true;
       notify();
       return;
@@ -2796,16 +3061,17 @@ export class View {
     cmd(
       (t.k === 'net'
         ? { ...t, on: !S.edit.remove, ...r }
-        : t.k === 'road' || t.k === 'rail' || t.k === 'viaduct'
+        : t.k === 'road' || t.k === 'rail'
           ? {
               ...t,
               ...r,
               shape: S.edit.shape,
               ...(S.edit.shape === 'corner' && { bend: this.sharp ? 0 : S.edit.bend, turn: this.side(a, b) }),
               ...(S.edit.shape === 'free' && this.trail.length > 1 && { pts: this.trail.slice(0, MAX_COURSE) }),
-              ...(t.k === 'road' && S.edit.swap && { swap: true }),
+              ...(S.edit.shape === 'climb' && { pts: this.lace(a, b).slice(0, MAX_COURSE) }),
+              ...(t.k === 'road' && (S.edit.swap && t.level < HIGHWAY ? { swap: true } : { pass: S.edit.pass })),
             }
-          : t.k === 'rally' || t.k === 'strike' || t.k === 'nuke' || t.k === 'survey'
+          : t.k === 'rally' || t.k === 'strike' || t.k === 'nuke' || t.k === 'survey' || t.k === 'exit'
             ? { k: t.k, x: r.x1, y: r.y1 }
             : t.k === 'build'
               ? {
@@ -3029,6 +3295,14 @@ export class View {
             best = this.actorIds[k][i];
           }
         }
+    if (best >= GUEST) {
+      toast('Quelqu’un d’une autre ville, venu pour la journée');
+      return;
+    }
+    if (isLorry(Math.abs(best))) {
+      openLorry(Math.abs(best));
+      return;
+    }
     if (best) {
       // A parked car leads to its owner.
       openAgent(Math.abs(best));
@@ -3051,7 +3325,9 @@ export class View {
             hd = h.distance;
             hit = K.ids[K.from.findIndex((e) => h.faceIndex! < e)];
           }
+    const at = hit ? -1 : this.pick(x, y);
     if (hit) openBuilding(hit);
+    else if (at >= 0 && S.road[at]) openStreet(at);
     else closeInfo();
   }
   private input() {
@@ -3266,6 +3542,7 @@ export class View {
     this.mark.visible = false;
     this.wet = [];
     this.people.begin(sec);
+    this.people.cold = Math.min(1, Math.max(0, (13 - S.weather.temp) / 14));
     this.held = [];
     // People step aside for each other before anybody is drawn.
     const walkers: (Walker & { tr: Journey })[] = [],
@@ -3295,7 +3572,8 @@ export class View {
         if (street) this.traffic.meet(p.x, p.z);
         this.actor(n, 0, tr.i, p.x, p.z, p.a, 0, 0, this.beat > 0 && !tr.held, 0, tr.y ? CHILDHOOD : 1, tr.g);
         const [sin, cos] = [Math.sin(p.a), Math.cos(p.a)];
-        if (tr.h && this.zoom < 45 && !this.pilot.on) this.held.push(p.x, this.yRoad(p.x, p.z), p.z, p.a, tr.i, tr.h);
+        if (tr.h && this.zoom < 45 && !this.pilot.on)
+          this.held.push(p.x, this.yRoad(p.x, p.z), p.z, p.a, tr.i, tr.h, tr.y ? CHILDHOOD : 1);
         // One in nine is out with the dog, a step ahead on the leash.
         if (tr.i % 9 === 4)
           this.life.zoo.leads.push(p.x + cos * 0.08 + sin * 0.13, p.z - sin * 0.08 + cos * 0.13, p.a, tr.i, 1);
@@ -3322,13 +3600,15 @@ export class View {
       t,
       sec,
       this.zoom,
-      (k, id, x, z, a, pitch, lean, up) => this.actor(n, k, id, x, z, a, pitch, lean, true, up),
+      (k, id, x, z, a, pitch, lean, up, goes) =>
+        this.actor(n, k === HGV ? 1 : k, id, x, z, a, pitch, lean, goes ?? true, up),
       this.beat,
       (x, z) => this.sight.has(x, this.lift, z),
     );
     this.standing(n);
     this.crowd(n, wide);
     if (!wide && !this.wasUnder) seaside(this, this.life, this.bather);
+    if (!this.wasUnder) this.alps.update(this.lap, this.bather);
     if (this.rides.size) this.park();
     this.people.end();
     this.life.umbrellas(this.wet);
@@ -3376,11 +3656,11 @@ export class View {
       y = this.yRoad(x, z) + up;
     if (!k) {
       const t = S.trips.get(id),
-        kid = !!(t?.w || t?.y);
+        look = this.clothes(id, !!(t?.w || t?.y), commutes(id, t));
       if (/rain|drizzle|hail/.test(S.weather.kind) && id % 4 && this.zoom < 40) this.wet.push(x, y, z, a, id);
       if (
-        this.folks(`p${id}`, passer(id), x, y - 0.02, z, a, undefined, STAND, t?.w ? TODDLER : t?.y ? CHILDHOOD : 1) ||
-        this.body(id, kid ? (id % 2 ? 'boy' : 'girl') : passer(id), x, y - 0.012, z, a, t?.w ? 0.78 : 1)
+        this.folks(id, look, x, y - 0.02, z, a, undefined, STAND, t?.w ? TODDLER : t?.y ? CHILDHOOD : 1) ||
+        this.body(id, look, x, y - 0.012, z, a, t?.w ? 0.78 : 1)
       ) {
         if (id && !this.pilot.on && (S.follow === id || S.agent?.id === id)) this.circle(id, x, y, z);
         return;
@@ -3388,7 +3668,8 @@ export class View {
     }
     // Below zero: at rest, nobody inside. It looks exactly as it does on the road.
     const who = Math.abs(id),
-      model = k === 1 ? vehicleOf(hash(who * 1.7 + 2)) : 'sedan',
+      firm = k === 1 && isLorry(who) ? S.haulers.find((h) => h.id === haulerOf(who)) : undefined,
+      model = firm ? bodyOf(who, firm.order) : k === 1 ? vehicleOf(hash(who * 1.7 + 2)) : 'sedan',
       still = k >= this.idle ? k - this.idle + 3 : 0;
     if (k && this.pilot.on && isCar(model) && this.ride(still || k, id, x, y, z, a, pitch, lean)) return;
     if (k && k !== 3 && id >= 0 && !still) this.beam(x, y, z, a, big);
@@ -3396,20 +3677,26 @@ export class View {
     if (k === 1) {
       const q = S.owner[idx(Math.floor(x), Math.floor(z))],
         gen = q ? genOf(S.cities[q - 1]?.tech.done ?? []) : 0;
-      if (gen > 1 && hash(who * 3.1) < (gen - 1) * 0.22) k = 5;
+      if (!firm && gen > 1 && hash(who * 3.1) < (gen - 1) * 0.22) k = 5;
       else if (model !== 'sedan') k = 5 + FLEET.indexOf(model);
     }
     this.m4.compose(
       this.v.set(x, y, z),
       this.q.setFromEuler(this.eu.set(pitch, a, lean, 'YXZ')),
-      this.s3.set(big, k === 0 && walks ? big * GAIT.walk : big, k ? big : big * (1 + manner * MANNER)),
+      this.s3.set(big, (k === 0 || k === 3) && walks ? big * GAIT.walk : big, k ? big : big * (1 + manner * MANNER)),
     );
     this.actors[k].setMatrixAt(n[k], this.m4);
-    this.c.setHSL(hash(who), k === 0 ? 0.25 + hash(id + 9) * 0.4 : 0.4, k === 0 ? 0.3 + hash(id + 4) * 0.35 : 0.5);
+    this.c.setHSL(
+      hash(who),
+      k === 0 ? 0.25 + hash(id + 9) * 0.4 : 0.12 + hash(who + 9) * 0.55,
+      k === 0 ? 0.3 + hash(id + 4) * 0.35 : 0.16 + hash(who + 4) * 0.45,
+    );
     if (k === 3 || still === 3) {
-      if (still ? !who : S.trips.get(id)?.r) this.c.set(SHARED);
+      if (still ? !who : S.trips.get(id)?.r) this.c.set(SHARED).offsetHSL(0, 0, (hash(who) - 0.5) * 0.05);
     } else if (k === 1 || k > 3)
-      this.c.set((k > 5 && LIVERY[model]) || PAINT[Math.floor(hash(who + 5) * PAINT.length)]);
+      this.c.set(
+        firm ? HAUL_HUES[firm.hue] : (k > 5 && LIVERY[model]) || PAINT[Math.floor(hash(who + 5) * PAINT.length)],
+      );
     if (k === 2) this.c.set('#fff');
     this.actors[k].setColorAt(n[k], this.c);
     this.actorIds[k][n[k]++] = id;
@@ -3421,10 +3708,37 @@ export class View {
   }
   /** The people of the map with real bodies: see crowd.ts. */
   private people!: Crowd;
-  private body(id: number, kind: Kind, x: number, y: number, z: number, a: number, size = 1, act?: Deed, lying = 0) {
+  /** What somebody wears right now. */
+  private closet = new Map<number, { n: number; d: Dress }>();
+  private clothes(id: number, young = false, atWork = false, off = false): Dress {
+    const l = S.looks.get(id) ?? 0,
+      n = l * 8 + +young + +atWork * 2 + +off * 4,
+      had = this.closet.get(id);
+    if (had?.n === n) return had.d;
+    const w = l ? wearOf(l) : undefined,
+      q = young
+        ? { woman: w?.woman ?? id % 2 === 0, garb: 'pupil' as const, means: w?.means ?? 1, age: 0 as const }
+        : w,
+      d = dressOf(id, off && q ? { ...q, garb: 'plain' } : q, atWork);
+    if (this.closet.size > 6000) this.closet.clear();
+    this.closet.set(id, { n, d });
+    return d;
+  }
+  private body(
+    id: number,
+    look: Dress | Kind,
+    x: number,
+    y: number,
+    z: number,
+    a: number,
+    size = 1,
+    act?: Deed,
+    lying = 0,
+  ) {
     if (this.look3 < 1 || this.lean || this.zoom > 30) return false;
     const big = this.pilot.on ? CM / TALL : this.larger;
-    return this.people.put(id, kind, x, y, z, a, size * big, act, lying, this.beat);
+    const d = typeof look === 'string' ? { ...dressOf(id, undefined, false), kind: look } : look;
+    return this.people.put(id, d, x, y, z, a, size * big, act, lying, this.beat);
   }
   /** The ring on the ground around whoever is followed. */
   private circle(id: number, x: number, y: number, z: number) {
@@ -3436,7 +3750,7 @@ export class View {
   /** Pools of light that vehicles push ahead of them, at night. */
   private beams!: T.InstancedMesh;
   private shine = 0;
-  private beam(x: number, y: number, z: number, a: number, big: number) {
+  beam(x: number, y: number, z: number, a: number, big: number) {
     if (uni.night.value < 0.25 || this.zoom > 60 || this.shine >= this.beams.instanceMatrix.count) return;
     this.m4.compose(
       this.v.set(x + Math.sin(a) * 0.13 * big, y + 0.012, z + Math.cos(a) * 0.13 * big),
@@ -3476,7 +3790,7 @@ export class View {
       const drawn = this.cast.put(
         {
           key: `d${id}`,
-          kind: passer(id),
+          ...bodyOfDress(this.clothes(id)),
           self: { ...at.hands, feet: (at as Hold).feet, seen: true },
           eye: at.eye,
         },
@@ -3505,8 +3819,8 @@ export class View {
   }
   /** Draws somebody near the player with a real body. False: the simple figure of the map will do. */
   private folks(
-    key: string,
-    kind: Kind,
+    id: number,
+    look: Dress | Kind,
     x: number,
     y: number,
     z: number,
@@ -3519,7 +3833,16 @@ export class View {
     return (
       this.pilot.bodies &&
       this.pilot.on &&
-      this.cast.put({ key, kind, act }, x, y, z, a, size, o, Math.hypot(x - c.x, z - c.z))
+      this.cast.put(
+        { key: `p${id}`, ...(typeof look === 'string' ? { kind: look } : bodyOfDress(look)), act },
+        x,
+        y,
+        z,
+        a,
+        size,
+        o,
+        Math.hypot(x - c.x, z - c.z),
+      )
     );
   }
   private tread = new Steps();
@@ -3527,17 +3850,20 @@ export class View {
   private watched = new Set<number>();
   /** Place and heading of somebody on foot after `e` cells, along the pavement, from one door to the other. */
   private pace(tr: Journey, e: number, side: number) {
-    const lane = 0.37 + hash(tr.i) * 0.07 + side,
+    // Between the kerb and the plots, shoulders included: nobody walks on the garden walls.
+    const way = planOf(tr),
+      lane = (s: number) => s * Math.min(0.455, LINE - 0.03 + hash(tr.i) * 0.07 + side * (s < 0 ? -1 : 1)),
       [A, B] = [tr.f, tr.t].map((id) => {
         const b = id ? S.buildings.get(id) : undefined;
         return b ? doorOf(b) : null;
       }),
       last = this.tread.last(tr.i),
       at = (d: number) => {
-        const q = Math.max(0, Math.min(tr.L, d)),
-          p = this.along(tr, q / (tr.L || 1));
-        let x = p.x - Math.cos(p.a) * lane,
-          z = p.z + Math.sin(p.a) * lane;
+        const { d: q, s } = whereabouts(way, Math.max(0, Math.min(tr.L, d))),
+          p = this.along(tr, q / (tr.L || 1)),
+          off = lane(s);
+        let x = p.x - Math.cos(p.a) * off,
+          z = p.z + Math.sin(p.a) * off;
         for (const [o, gone] of [
           [A, q],
           [B, tr.L - q],
@@ -3559,7 +3885,7 @@ export class View {
       o = at(Math.max(0, e - 0.04)),
       far = Math.hypot(q.x - o.x, q.z - o.z),
       late = tr.from ? Math.max(0, 1 - e / 0.6) : 0,
-      mid = this.along(tr, e / (tr.L || 1));
+      mid = this.along(tr, whereabouts(way, e).d / (tr.L || 1));
     if (tr.from && late) {
       p.x += (tr.from.x - p.x) * late;
       p.z += (tr.from.z - p.z) * late;
@@ -3604,7 +3930,7 @@ export class View {
         up = s.y === undefined ? 0 : this.yBase(b.x, b.y, b.n) + s.y - this.yRoad(s.x, s.z);
       this.actor(
         n,
-        kind === 1 ? 1 : kind === 3 ? this.idle : this.idle + 1,
+        kind === 1 || kind === 5 ? 1 : kind === 3 ? this.idle : this.idle + 1,
         -ownerOf(key),
         s.x,
         s.z,
@@ -3620,16 +3946,17 @@ export class View {
   private readonly idle = 5 + FLEET.length;
   private drawn: number[] = [];
   /** One more figure, drawn in its own colours: on the sand, in the water, after game. */
-  private bather = (id: number, x: number, y: number, z: number, a: number, gait: number, size: number, rx: number) => {
+  private bather: Figure = (id, x, y, z, a, gait, size, rx, deed) => {
     const n = this.drawn;
     if (n[0] >= 5900) return;
-    if (
-      this.body(id, passer(id), x, y, z, a, size / (this.larger * FOLK), gait === GAIT.stand ? 'idle' : undefined, -rx)
-    )
-      return;
+    const tall = size / (this.larger * FOLK),
+      act = deed ?? (gait === GAIT.stand ? 'idle' : undefined),
+      // Nobody skis in uniform, nor in a suit.
+      look = this.clothes(id, tall < 0.9, false, !!deed);
+    if (this.body(id, look, x, y, z, a, tall < 0.9 ? 1 : tall, act, -rx)) return;
     this.m4.compose(
       this.v.set(x, y, z),
-      this.q.setFromEuler(this.eu.set(rx, a, 0, 'YXZ')),
+      this.q.setFromEuler(this.eu.set(-rx, a, 0, 'YXZ')),
       this.s3.set(size, size * gait, size),
     );
     this.actors[0].setMatrixAt(n[0], this.m4);
@@ -3675,6 +4002,7 @@ export class View {
         S.trips.has(id) ||
         id === this.pilot.who ||
         out?.has(id) ||
+        (b.type === 'ski' && this.alps.away(id, b)) ||
         // Those who found no game go home the short way.
         (act === HUNTING && b.type === 'res') ||
         Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R
@@ -3760,24 +4088,14 @@ export class View {
               : play
                 ? GAIT.run
                 : GAIT.walk;
+      const look = this.clothes(id, young, act === 10);
       if (this.pilot.on) {
-        if (
-          this.folks(
-            `p${id}`,
-            young ? (id % 2 ? 'boy' : 'girl') : passer(id),
-            X,
-            y,
-            Z,
-            dir,
-            still && !at.go ? doing(act, id, young, b.type) : undefined,
-          )
-        )
-          continue;
+        if (this.folks(id, look, X, y, Z, dir, still && !at.go ? doing(act, id, young, b.type) : undefined)) continue;
       }
       const deed = !at.go && (still || act === 1) ? pastime(act, id, young, b.type, this.look3) : undefined;
       if (act === 1 && id % 2 && signs.length < 300) signs.push([X, y, Z, rot]);
       if (S.follow === id || S.agent?.id === id) this.circle(id, X, y, Z);
-      if (this.body(id, young ? (id % 2 ? 'boy' : 'girl') : passer(id), X, y, Z, dir, 1, deed)) continue;
+      if (this.body(id, look, X, y, Z, dir, 1, deed)) continue;
       const own = young ? big * CHILDHOOD : big;
       this.m4.compose(this.v.set(X, y, Z), this.q.setFromAxisAngle(this.up, dir), this.s3.set(own, own * gait, own));
       this.actors[0].setMatrixAt(n[0], this.m4);
@@ -3803,52 +4121,32 @@ export class View {
       const b = S.buildings.get(id);
       if (!b || Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R) continue;
       const k = b.n,
-        ground = this.yBase(b.x, b.y, k) + 0.02,
-        slab = this.decks.get(id) ?? 0,
+        ground = this.yBase(b.x, b.y, k),
+        floor = this.decks.get(id),
         // Nobody walks on a finished roof: at the last step they work around the building.
         open = step(b, now()) < steps(b) - 1;
+      if (!floor) continue;
       for (let i = 0; i < 2 + k && n[0] < 5900; i++) {
+        const spots = gang(floor, i, open && i % 3 !== 2, hash(id * 3 + i * 11));
+        if (!spots.length) continue;
         const w = this.lived * 0.09 + i * 2.1 + id,
           // They walk to a spot, stop there to hammer, and move on.
           q = Math.floor(w),
           f = Math.min(1, (w - q) * 2.2),
-          high = open && i % 3 !== 2,
-          y = high ? ground + slab : ground,
-          at = (s: number) => (hash(id * 3 + i * 11 + s) - 0.5) * k * (high ? 0.5 : 0.8),
-          X = b.x + k / 2 + at(q) + (at(q + 1) - at(q)) * f,
-          Z = b.y + k / 2 + at(q + 50) + (at(q + 51) - at(q + 50)) * f;
+          at = (s: number) => spots[Math.floor(hash(id * 3 + i * 11 + s) * spots.length)],
+          [from, to] = [at(q), at(q + 1)],
+          X = b.x + k / 2 + from.x + (to.x - from.x) * f,
+          Z = b.y + k / 2 + from.z + (to.z - from.z) * f,
+          y = ground + from.y + (to.y - from.y) * f,
+          way = f < 1 && from !== to ? Math.atan2(to.x - from.x, to.z - from.z) : hash(q + i) * 6;
         if (
-          this.folks(
-            `b${id}-${i}`,
-            'builder',
-            X,
-            y,
-            Z,
-            f < 1 ? Math.atan2(at(q + 1) - at(q), at(q + 51) - at(q + 50)) : hash(q + i) * 6,
-            i % 3 ? 'work' : 'note',
-          ) ||
-          this.body(
-            -(id * 16 + i),
-            'builder',
-            X,
-            y,
-            Z,
-            f < 1 ? Math.atan2(at(q + 1) - at(q), at(q + 51) - at(q + 50)) : hash(q + i) * 6,
-            1,
-            i % 3 ? 'work' : 'note',
-          )
+          this.folks(-(id * 16 + i), 'builder', X, y, Z, way, i % 3 ? 'work' : 'note') ||
+          this.body(-(id * 16 + i), 'builder', X, y, Z, way, 1, i % 3 ? 'work' : 'note')
         )
           continue;
         this.m4.compose(
           this.v.set(X, y, Z),
-          this.q.setFromEuler(
-            this.eu.set(
-              f < 1 ? 0 : Math.abs(Math.sin(this.lived * 5 + i)) * 0.35,
-              f < 1 ? Math.atan2(at(q + 1) - at(q), at(q + 51) - at(q + 50)) : hash(q + i) * 6,
-              0,
-              'YXZ',
-            ),
-          ),
+          this.q.setFromEuler(this.eu.set(f < 1 ? 0 : Math.abs(Math.sin(this.lived * 5 + i)) * 0.35, way, 0, 'YXZ')),
           this.s3.set(big, f < 1 && this.beat ? big * GAIT.walk : big, big),
         );
         this.actors[0].setMatrixAt(n[0], this.m4);
@@ -3856,7 +4154,67 @@ export class View {
         this.actorIds[0][n[0]++] = 0;
       }
     }
+    this.gangs(n, big, R);
+    this.rescuers(R);
     this.life.signs(signs);
+  }
+  /** Road crews at work: where, and until when. */
+  readonly paving: { x: number; z: number; till: number }[] = [];
+  /** Two workers of the road crew with their cones, for as long as the tarmac cools. */
+  /** Those who got out of the vehicle, at work beside it, and the one they came for. */
+  private rescuers(R: number) {
+    for (const r of S.runs.values()) {
+      if (!atWork(r)) continue;
+      const p = pointAt(r.p, r.L),
+        a = Math.atan2(p.dx, p.dy),
+        [X, Z] = [p.x + 0.5, p.y + 0.5],
+        kind = r.kind === 'truck' ? 'fire' : r.kind === 'patrol' ? 'police' : 'medic',
+        q = S.wild.calls.find((o) => o.i === r.call);
+      if (Math.abs(X - this.target.x) + Math.abs(Z - this.target.z) > R) continue;
+      // They step out one after the other, on the pavement side, and stand in front of the bonnet.
+      const put = (f: number, s: number, id: number, k: Dress | Kind, turn: number, act?: Deed, lying = 0) => {
+        const x = X + Math.sin(a) * f - Math.cos(a) * s,
+          z = Z + Math.cos(a) * f + Math.sin(a) * s;
+        this.body(id, k, x, this.yRoad(x, z) - 0.012, z, a + turn, 1, act, lying);
+      };
+      for (let i = 0; i < 2; i++)
+        if (r.rest > 1 + i * 0.8)
+          put(
+            [0.36, 0.44][i],
+            [0.17, 0.32][i],
+            r.staff[i] ?? 9e6 + r.crew * 2 + i,
+            kind,
+            [-1.2, 2.2][i],
+            i === 0 && kind !== 'police' ? 'work' : 'note',
+          );
+      if (kind === 'medic' && q?.who) put(0.42, 0.22, -q.who, this.clothes(q.who), 1.6, undefined, 1);
+    }
+  }
+  private gangs(n: number[], big: number, R: number) {
+    const t = performance.now() / 1000;
+    for (let g = this.paving.length - 1; g >= 0; g--) {
+      const m = this.paving[g];
+      if (m.till < t) {
+        this.paving.splice(g, 1);
+        continue;
+      }
+      if (Math.abs(m.x - this.target.x) + Math.abs(m.z - this.target.z) > R) continue;
+      for (let i = 0; i < 3 && n[0] < 5900; i++) {
+        const X = m.x + [-0.16, 0.12, 0.42][i],
+          Z = m.z + [0.05, -0.14, 0.36][i],
+          a = [1.9, -1.2, -2.3][i],
+          y = this.yRoad(X, Z) - 0.012;
+        if (this.body(-(g * 8 + i + 9e6), 'builder', X, y, Z, a, 1, i < 2 ? 'work' : 'note')) continue;
+        this.m4.compose(
+          this.v.set(X, y, Z),
+          this.q.setFromEuler(this.eu.set(i < 2 ? Math.abs(Math.sin(this.lived * 5 + i)) * 0.35 : 0, a, 0, 'YXZ')),
+          this.s3.setScalar(big),
+        );
+        this.actors[0].setMatrixAt(n[0], this.m4);
+        this.actors[0].setColorAt(n[0], this.c.set(i < 2 ? '#e8b021' : '#e2683c'));
+        this.actorIds[0][n[0]++] = 0;
+      }
+    }
   }
   /** The ground turns transparent: networks, cellars, shelters and galleries show. */
   private under(on: boolean) {
@@ -3901,8 +4259,10 @@ export class View {
       // Snow settles and melts gradually, at the same pace on slow devices; the ground is repainted by steps.
       const ease = 1 - Math.exp(-Math.min(5, sec - this.eased) * 0.8);
       this.eased = sec;
+      if (this.swept !== S.cities.map((c) => +c.swept).join('')) this.sweep();
       const lying = Math.min(1, S.wild.snow / 22);
       uni.snow.value += (lying * 0.88 - uni.snow.value) * ease;
+      white.value = Math.min(1, uni.snow.value * 1.6);
       const step = Math.round(uni.snow.value * 9);
       // The plots of the towns follow the seasons too.
       const most = mostly(cal.turn);
@@ -3924,13 +4284,14 @@ export class View {
       const start = (name: string, job: Job) => (this.urgent ? finish(job) : this.errands.start(name, job)),
         moving = () => this.errands.busy('relief');
       if (D.h && !moving()) {
-        const s = this.print(S.h, S.road, S.at, S.rail, S.span);
+        const s = this.print(S.h, S.road, S.at, S.rail, S.span, S.over, S.flow);
         if (s !== this.sig[0]) {
           this.sig[0] = s;
           start('relief', this.heights());
         }
         D.h = false;
       }
+      if (!moving() && this.alps.read()) D.ground = D.tree = true;
       if (D.ground && !this.errands.busy('ground')) {
         start('ground', this.paintGround());
         D.ground = false;
@@ -3939,6 +4300,8 @@ export class View {
       if (D.road && !moving() && !this.errands.busy('roads')) {
         start('roads', this.buildRoads());
         D.road = false;
+        // Ways in reach the kerb of the street as it is now.
+        D.b = true;
       }
       if ((S.layerId === 'underground') !== this.wasUnder) this.under(!this.wasUnder);
       if (!moving())
@@ -4117,6 +4480,12 @@ export class View {
     sc.bottom = -q;
     sc.near = hand ? 40 : 1;
     sc.far = hand ? 130 : 260;
+    if (!hand) {
+      // Margins of a pixel or so of the shadow, whatever the zoom: any more, and people lose the shadow of their feet.
+      const dot = (q * 2) / this.sun.shadow.mapSize.x;
+      this.sun.shadow.normalBias = 0.003 + dot * 1.1;
+      this.sun.shadow.bias = -(0.004 + dot * 1.2) / (sc.far - sc.near);
+    }
     sc.updateProjectionMatrix();
     // Effects
     for (let i = 0; i < this.windmills.length; i++) {
@@ -4311,6 +4680,8 @@ export class View {
   private mist!: Mist;
   labels: (HTMLElement | null)[] = [];
   names: (HTMLElement | null)[] = [];
+  /** Pins over the calls for help, by call. */
+  readonly pins = new Map<number, HTMLElement>();
   private placeTip() {
     const t = this.tipAt,
       e = this.tip;
@@ -4321,6 +4692,18 @@ export class View {
     e.style.transform = `translate(${Math.round(((this.v.x + 1) / 2) * innerWidth)}px, ${Math.round(((1 - this.v.y) / 2) * innerHeight)}px) translate(-50%, -100%)`;
   }
   private placeLabels() {
+    for (const q of S.wild.calls) {
+      const e = this.pins.get(q.i);
+      if (!e) continue;
+      const x = cx(q.at) + 0.5,
+        z = cy(q.at) + 0.5;
+      this.v.set(x, this.yAt(x, z) + 0.9, z).project(this.cam);
+      // Seen from very far, one would only see pins.
+      const on = this.zoom < 90 && Math.abs(this.v.x) < 1.05 && Math.abs(this.v.y) < 1.05;
+      e.style.visibility = on ? 'visible' : 'hidden';
+      if (on)
+        e.style.transform = `translate(${((this.v.x + 1) / 2) * innerWidth}px, ${((1 - this.v.y) / 2) * innerHeight}px) translate(-50%, -100%)`;
+    }
     S.places.forEach((p, i) => {
       const e = this.names[i];
       if (!e) return;

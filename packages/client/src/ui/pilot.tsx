@@ -11,7 +11,7 @@ import { eur } from './bits.tsx';
 type Pad = Parameters<View['pilot']['press']>[0];
 const touch = matchMedia('(pointer: coarse)').matches;
 
-const USES: Record<Machine, string> = {
+export const USES: Record<Machine, string> = {
   loader: 'Charger, creuser une tranchée',
   dozer: 'Pousser, niveler, abattre les arbres',
   shovel: 'Creuser profond, charger le camion',

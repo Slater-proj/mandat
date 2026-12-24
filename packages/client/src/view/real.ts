@@ -7,7 +7,7 @@
 import { MAP } from '@mandat/shared';
 import * as T from 'three';
 import { FACADE } from './facade.ts';
-import { HAZE, HOLE, MEADOW, NOISE, uni } from './look.ts';
+import { HAZE, HOLE, MEADOW, NOISE, uni, WEAR } from './look.ts';
 
 /** Average linear colour of each picture, in the order of the files: a wall keeps its own tint around it. */
 const MEAN = [
@@ -180,7 +180,7 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
     vec3 tint = texture2D(uSoil, vG / ${MAP}.0).rgb; float mid = fbm(vG * 1.3 + 11.0), herb = smoothstep(0.03, 0.10, tint.g - tint.b) * smoothstep(1.10, 0.98, tint.r / max(0.01, tint.g));
     gUv = vG; diffuseColor.rgb = sward(tint, vG, herb, mid, gRel) * (0.78 + fbm(vG * 0.16) * 0.42);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.02, 0.72), smoothstep(0.5, 0.75, fbm(vG * 0.33 + 40.0)) * 0.5 * herb); gRel.z = max(gRel.z, 0.8);
-    float cover = drift(vG, uSnow); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.84, 0.90), cover); gRel = mix(gRel, vec3(gRel.xy * 0.35, 0.65), cover);
+    float cover = drift(vG, uSnow); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.88, 1.08), cover); gRel = mix(gRel, vec3(gRel.xy * 0.35, 0.65), cover);
   }
   #endif
   // Rain makes everything darker and shiny.
@@ -189,7 +189,7 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
 #define SPAN(v, a, b, w) (smoothstep((a) - (w), (a) + (w), v) * (1.0 - smoothstep((b) - (w), (b) + (w), v)))
 vec2 wf = vec2(0.5); vec2 fw = fwidth(vWin.xy) + 1e-4; float rn = 0.0, open1 = 1.0, wide = 1.4; bool shop = false;
 if (vWin.z > 0.5) {
-  float kd = floor(vWin.z), off = step(9.5, kd); kd -= off * 10.0; vec2 c = floor(vWin.xy), f = fract(vWin.xy);
+  float kd = floor(vWin.z), off = step(9.5, kd); kd -= off * 10.0; float flat6 = step(5.5, kd), who = kd - flat6 * 5.0; kd -= flat6 * 4.0; vec2 c = floor(vWin.xy), f = fract(vWin.xy);
   float house = floor(fract(vWin.z) * 512.0); rn = fract(sin(dot(c, vec2(12.9898, 78.233)) + house * 1.7) * 43758.5453); bulb = bulbOf(rn, uTime);
   vec3 r = kd < 1.5 ? vec3(0.23, 0.24, 0.8) : kd < 2.5 ? vec3(0.47, 0.14, 0.9) : kd < 3.5 ? vec3(0.43, 0.08, 0.72) : kd < 4.5 ? vec3(0.17, 0.22, 0.8) : vec3(0.44, 0.42, 0.86);
   float dx = abs(f.x - 0.5), far = smoothstep(0.45, 1.1, max(fw.x, fw.y)); shop = kd > 2.5 && kd < 3.5;
@@ -207,14 +207,15 @@ if (vWin.z > 0.5) {
   frame *= 1.0 - far; vec3 fc = dwelling ? vec3(0.62, 0.61, 0.58) : vec3(0.07, 0.075, 0.08); diffuseColor.rgb = mix(diffuseColor.rgb, fc, hole * frame); gRel = mix(gRel, vec3(0.0, 0.0, 0.42), hole * frame);
   if (shop) { diffuseColor.rgb = board(diffuseColor.rgb, c, f, far, house); sign3 *= (1.0 - off) * max(0.25, uAwake); }
   vec3 bare = diffuseColor.rgb; diffuseColor.rgb = dress(bare, kd, c, f, fw, dx, far, house, rn, r); float veil = smoothstep(0.02, 0.12, distance(bare, diffuseColor.rgb)) * step(1.0, c.y);
-  pane = hole * (1.0 - frame) * (1.0 - veil); open1 = (1.0 - off) * mix(litAt(rn, kd, uHour), uAwake, far); wf = vec2((f.x - 0.5 + r.x) / (2.0 * r.x), (f.y - r.y) / (r.z - r.y)); fw /= vec2(2.0 * r.x, r.z - r.y); wide = shop ? 1.6 : 0.75;
+  pane = hole * (1.0 - frame) * (1.0 - veil); open1 = (1.0 - off) * mix(litAt(rn, who, uHour), uAwake, far); wf = vec2((f.x - 0.5 + r.x) / (2.0 * r.x), (f.y - r.y) / (r.z - r.y)); fw /= vec2(2.0 * r.x, r.z - r.y); wide = shop ? 1.6 : 0.75;
 } else if (vWin.z < -0.5 && !flatTop) {
   // Panes set one by one: the place inside the pane, and its width for one of height.
   wide = -vWin.z - 1.0; wf = vWin.xy; rn = fract(vGlow * 91.7 + wide * 3.1); open1 = step(0.05, vGlow);
   vec2 e = min(wf, 1.0 - wf) * vec2(wide, 1.0); float w = fw.y, bars = wide > 1.15 ? floor(wide * 0.9 + 0.6) : 1.0;
   float frame = 1.0 - smoothstep(0.045, 0.045 + w, min(e.x, e.y)); if (bars > 1.0) frame = max(frame, 1.0 - smoothstep(0.02, 0.02 + w, abs(fract(wf.x * bars + 0.5) - 0.5) * wide / bars)); else frame = max(frame, (1.0 - smoothstep(0.018, 0.018 + w, abs(wf.x - 0.5) * wide)) * step(0.5, wide));
   frame *= 1.0 - smoothstep(0.25, 0.8, w); diffuseColor.rgb = vec3(0.30, 0.31, 0.32); gRel = vec3(0.0, 0.0, 0.45); pane = 1.0 - frame;
-} else if (vGlow > 0.02 && vGlow <= 1.0 && diffuseColor.b > diffuseColor.r * 1.35 && !flatTop) pane = 1.0;
+// Bluish and lit from inside: glass. A true blue is the paint of a sign.
+} else if (vGlow > 0.02 && vGlow <= 1.0 && diffuseColor.b > diffuseColor.r * 1.35 && diffuseColor.b < diffuseColor.r * 6.5 && !flatTop) pane = 1.0;
 if (pane > 0.001) {
   // Behind the glass, a real room: its walls slide as the eye moves, with curtains on some of the windows.
   float turn = vWin.z > 0.5 ? sign(dFdx(vWin.x) * dFdx(tx) + dFdy(vWin.x) * dFdy(tx)) : vWin.z < -0.5 ? sign(dFdx(vWin.x) * dFdx(tx) + dFdy(vWin.x) * dFdy(tx)) : 1.0;
@@ -228,11 +229,14 @@ if (pane > 0.001) {
     vec3 trade = mix(vec3(0.42, 0.30, 0.18), mix(vec3(0.34, 0.12, 0.09), vec3(0.12, 0.20, 0.27), step(0.5, fract(rn * 23.0))), fract(q * 13.0)); trade = mix(trade, vec3(0.62, 0.58, 0.50), step(0.62, fract(q * 29.0))) * (0.55 + 0.7 * fract(q * 3.1));
     wall = mix(vec3(0.075, 0.06, 0.045), trade, step(0.1, e) * step(e, tall) * step(0.07, fract(h.x * wd * wide)) * step(0.1, q)); if (e < 0.1) wall = vec3(0.24, 0.18, 0.12); wall *= 0.6 + 0.6 * smoothstep(0.0, 1.0, h.y);
   }
-  inside = wall * exp(-h.z * 0.9); float cloth = step(0.5, fract(rn * 7.0)) * step(0.27, abs(wf.x - 0.5)) * (shop ? 0.0 : 1.0); if (fract(rn * 3.7) > 0.86 && !shop) cloth = step(0.45, wf.y);
+  inside = wall * exp(-h.z * 0.9);
+  // From above every room shows the same corner of floor, cut across the pane: there, glass gives back the sky instead.
+  inside = mix(inside, shop ? vec3(0.20, 0.17, 0.13) * (0.7 + 0.6 * wf.y) : mix(vec3(0.20, 0.27, 0.34), vec3(0.50, 0.60, 0.68), wf.y * 0.55 + rn * 0.4), uVivid * (shop ? 0.6 : 0.86));
+  float cloth = step(0.5, fract(rn * 7.0)) * step(0.27, abs(wf.x - 0.5)) * (shop ? 0.0 : 1.0); if (fract(rn * 3.7) > 0.86 && !shop) cloth = step(0.45, wf.y);
   inside = mix(inside, vec3(0.58, 0.55, 0.49) * (0.75 + 0.25 * sin(wf.x * 90.0)), cloth);
   // The reveal of the wall throws its shadow on the top of the glass.
   inside *= 1.0 - 0.45 * smoothstep(0.72, 1.0, wf.y); float day = 1.0 - uNight;
-  diffuseColor.rgb = mix(diffuseColor.rgb, inside * mix(0.16, 0.34, day) * (shop ? 1.5 : 1.0), pane); vec2 warp = (vec2(rn, fract(rn * 11.0)) - 0.5) * 0.05 + (texture2D(uNoise, gUv * 0.9).rg - 0.5) * 0.02; gRel = mix(gRel, vec3(warp, 0.04), pane);
+  diffuseColor.rgb = mix(diffuseColor.rgb, inside * mix(0.16, 0.34 + 0.2 * uVivid, day) * (shop ? 1.5 : 1.0), pane); vec2 warp = (vec2(rn, fract(rn * 11.0)) - 0.5) * 0.05 + (texture2D(uNoise, gUv * 0.9).rg - 0.5) * 0.02; gRel = mix(gRel, vec3(warp, 0.04), pane);
   lamp = pane * open1 * (0.45 + rn * 0.6);
 }`;
 /** Boulders and pebbles: photographed rock on every side, moss or snow on top. */
@@ -359,7 +363,9 @@ export function land(map: T.Texture) {
         if (stone > 0.01) { vec3 rr, q = wild(12, vW, rr); diffuseColor.rgb = mix(diffuseColor.rgb, q * mix(vec3(lm) * 0.7, MEAN[12], 0.3), stone); gRel = mix(gRel, rr * vec3(1.6, 1.6, 1.0), stone); }
         if (beach > 0.01) { vec3 rr, q = wild(14, vW, rr); diffuseColor.rgb = mix(diffuseColor.rgb, q * mix(paint * 0.75, MEAN[14] * 1.5, 0.5), beach); gRel = mix(gRel, rr, beach); }
         diffuseColor.rgb *= 0.78 + big * 0.42; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.02, 0.72), smoothstep(0.5, 0.75, fbm(vW * 0.33 + 40.0)) * (0.5 - uVivid * 0.35) * herb);
-        gRel.z = max(gRel.z, 0.8); float white = drift(vW, uSnow) * smoothstep(0.55, 0.85, vUp); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.84, 0.90), white); gRel = mix(gRel, vec3(gRel.xy * 0.35, 0.65), white);
+        gRel.z = max(gRel.z, 0.8); // Snow of the summits is painted on the map; it thins out into patches, and never holds on a cliff.
+        float ice = smoothstep(0.30, 0.56, paint.b + (mid - 0.5) * 0.3) * smoothstep(0.86, 0.96, paint.b / max(0.01, paint.r));
+        float white = max(drift(vW, uSnow) * smoothstep(0.55, 0.85, vUp), ice * smoothstep(0.42, 0.68, vUp + (big - 0.5) * 0.3)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.88, 1.08) * (0.93 + mid * 0.1), white); gRel = mix(gRel, vec3(gRel.xy * 0.35, 0.65), white);
         float pool = uWet * smoothstep(0.985, 0.997, vUp) * smoothstep(0.58, 0.68, fbm(vW * 0.9 + 5.0)) * (1.0 - white); diffuseColor.rgb *= 1.0 - uWet * 0.25 - pool * 0.4; gRel = mix(vec3(gRel.xy, gRel.z * (1.0 - uWet * 0.25)), vec3(0.0, 0.0, 0.05), pool);`,
       )
       .replace('#include <roughnessmap_fragment>', FEEL.rough)
@@ -379,28 +385,31 @@ export function street(o: T.MeshStandardMaterialParameters) {
   m.customProgramCacheKey = () => 'street';
   m.onBeforeCompile = (s) => {
     bind(s);
-    Object.assign(s.uniforms, { uSnow: uni.snow, uWet: uni.wet });
+    Object.assign(s.uniforms, { uSnow: uni.snow, uWet: uni.wet, uWear: uni.wear });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vW; uniform float uSnow, uWet;${NOISE}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vW; uniform float uSnow, uWet;${NOISE}${WEAR}`)
       .replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SHOT}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        gUv = vW; vec3 k = diffuseColor.rgb; float gold = smoothstep(0.12, 0.35, k.r - k.b), lm = k.g;
+        gUv = vW; if (diffuseColor.b < 0.0005 && diffuseColor.g > 0.3) {
+        vec3 rt, d = wild(10, vW * 1.6, rt); float e = diffuseColor.r; diffuseColor.rgb = trail(vW, e, uSnow) * mix(vec3(1.0), d, 0.75) * (1.0 - uWet * 0.42); gRel = vec3(rt.xy * 1.3, mix(0.95, 0.5, uWet * smoothstep(0.2, 0.0, abs(e - 0.5))));
+        } else { vec3 k = diffuseColor.rgb; float gold = smoothstep(0.12, 0.35, k.r - k.b), lm = k.g;
         float line = max(gold, smoothstep(0.62, 0.74, lm)), walk = smoothstep(0.38, 0.46, lm) * (1.0 - line), kerb = smoothstep(0.17, 0.22, lm) * (1.0 - walk) * (1.0 - line);
         vec3 ra, rw, a = shot(0, vW, ra), a2 = shot(0, vW.yx * 0.27 + 0.4, rw); a = mix(a, a2, 0.35); vec3 w = shot(1, vW, rw);
         float wear = fbm(vW * 1.1), blot = fbm(vW * 0.35 + 7.0);
-        // Patches of newer asphalt, oil in the middle of the lanes, tar in the cracks.
-        vec3 tar = a * MEAN[0] * (0.85 + lm * 3.0) * (0.75 + blot * 0.5); float crack = (1.0 - smoothstep(0.0, 0.018, abs(fbm(vW * 1.6 + 3.0) - 0.5))) * smoothstep(0.5, 0.62, fbm(vW * 0.5 + 19.0)); tar *= 1.0 - crack * 0.6;
+        // Patches of newer asphalt, oil in the middle of the lanes. Cracks come with age only.
+        vec3 tar = a * MEAN[0] * (0.85 + lm * 3.0) * (0.75 + blot * 0.5);
+        vec3 old = spent(vW, max(fwidth(vW.x), fwidth(vW.y))); tar *= 1.0 + old.x * 0.5 - old.y * 0.62; tar = mix(tar, vec3(0.12, 0.095, 0.07) * (0.5 + a.g * 0.5), old.z);
         vec3 slab = w * MEAN[1] * 1.25 * (0.72 + blot * 0.45); diffuseColor.rgb = mix(tar, slab, walk); gRel = mix(ra, rw, walk);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.27, 0.265, 0.25) * (0.7 + wear * 0.5), kerb); gRel.xy *= 1.0 - kerb * 0.6;
-        float paint = line * smoothstep(0.26, 0.42, wear + (a.g - 1.0) * 0.12); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.60, 0.59, 0.56), vec3(0.56, 0.36, 0.05), gold) * (0.75 + 0.25 * a.g), paint * 0.92);
-        float white = clamp(uSnow * (walk * 1.1 + 0.25 + kerb) * (0.5 + wear), 0.0, 1.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.84, 0.90), white); gRel.z = mix(gRel.z, 0.65, white);
+        float paint = line * smoothstep(0.26, 0.42, wear + (a.g - 1.0) * 0.12 + 0.1 - old.x * 0.34 - old.z); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.60, 0.59, 0.56), vec3(0.56, 0.36, 0.05), gold) * (0.75 + 0.25 * a.g), paint * 0.92);
+        float white = clamp(uSnow * (walk * 1.1 + 0.25 + kerb + packed(vW)) * (0.5 + wear), 0.0, 1.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.88, 1.08), white); gRel.z = mix(gRel.z, 0.65, white);
         // Rain: dark, shiny, with puddles that mirror the façades of the sky.
-        float pool = uWet * smoothstep(0.52, 0.62, fbm(vW * 0.75 + 5.0)) * (1.0 - white); diffuseColor.rgb *= 1.0 - uWet * 0.38; gRel = mix(vec3(gRel.xy * (1.0 - uWet * 0.4), mix(gRel.z, 0.28, uWet)), vec3(0.0, 0.0, 0.05), pool);`,
+        float pool = uWet * smoothstep(0.52, 0.62, fbm(vW * 0.75 + 5.0)) * (1.0 - white); diffuseColor.rgb *= 1.0 - uWet * 0.38; gRel = mix(vec3(gRel.xy * (1.0 - uWet * 0.4), mix(gRel.z, 0.28, uWet)), vec3(0.0, 0.0, 0.05), max(pool, uWet * old.z * (1.0 - white))); }`,
       )
       .replace('#include <roughnessmap_fragment>', FEEL.rough)
       .replace('#include <normal_fragment_maps>', FEEL.bump);
@@ -412,7 +421,7 @@ export const EARTH = `{ float lump = fbm(vW * 9.0), vein = fbm(vW * 2.1 + 5.0), 
   vec3 r1, r2, a = wild(10, vW * 1.7, r1), b = wild(11, vW * 1.4, r2); float grit = smoothstep(0.55, 0.72, vein) * 0.75;
   vec3 earth = mix(a * MEAN[10] * 1.7, b * MEAN[11] * 0.32, grit) * (0.75 + lump * 0.5);
   // Layers of the ground, in the walls of a dig: humus full of roots, loam, ochre clay in beds, then gravel.
-  { float d = max(0.0, -vSoil.a) + (vein - 0.5) * 0.05, wall = smoothstep(0.004, 0.02, max(0.0, -vSoil.a)), thin = fbm(vec2(vW.x + vW.y, d * 30.0) * vec2(2.0, 1.0));
+  { float low = max(0.0, -vSoil.a), heap = smoothstep(0.25, 0.8, kind.y), d = mix(low, kind.x * 0.5, heap) + (vein - 0.5) * 0.05, wall = max(smoothstep(0.004, 0.02, low), heap), thin = fbm(vec2(vW.x + vW.y, d * 30.0) * vec2(2.0, 1.0));
     vec3 clay = a * vec3(0.30, 0.165, 0.062) * (0.8 + thin * 0.5), rock = b * MEAN[11] * (0.24 + thin * 0.2);
     vec3 bed = mix(a * vec3(0.048, 0.032, 0.02) * (0.7 + lump * 0.7), earth, smoothstep(0.03, 0.05, d)); bed = mix(bed, clay, smoothstep(0.17, 0.23, d + (thin - 0.5) * 0.04)); bed = mix(bed, rock, smoothstep(0.42, 0.5, d + (lump - 0.5) * 0.08));
     earth = mix(earth, bed, wall); }

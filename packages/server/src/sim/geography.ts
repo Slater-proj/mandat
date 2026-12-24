@@ -301,6 +301,30 @@ function course(
   for (let i = to; i >= 0 && path.length < CELLS; i = back[i]) path.push(i);
   return path.reverse();
 }
+/**
+ * Meanders. A torrent swings from one side of its gully to the other, a river takes wide loops on the plain; both hurry
+ * straight down where it is steep. No loop is as long or as wide as the one before.
+ */
+function wind(trace: number[][], part: number[], foot: number, high: number[]) {
+  const from = trace.map(([x, y]) => [x, y]),
+    seed = from[0][0] * 12.9 + from[0][1] * 78.2;
+  let turn = seed;
+  for (let k = 1; k < trace.length - 1; k++) {
+    const p = part[k],
+      n = Math.min(high.length - 2, Math.floor(p)),
+      torrent = p < foot,
+      steep = Math.min(1, Math.max(0, high[n] - high[n + 1]) / 9),
+      [ax, ay] = from[k - 1],
+      [bx, by] = from[k + 1],
+      l = Math.hypot(bx - ax, by - ay) || 1,
+      uneven = Math.sin(k * 0.31 + seed) * 0.5 + Math.sin(k * 0.117 + seed * 1.7) * 0.5;
+    // Radians per point: a loop of seven to eleven cells up there, of eleven to nineteen below.
+    turn += (torrent ? 0.72 : 0.42) * (1 + uneven * 0.55);
+    const room = Math.min(1, k / 5, (trace.length - 1 - k) / 5),
+      swing = Math.sin(turn) * (torrent ? 1.5 * (1 - steep * 0.55) : 1.9) * (0.7 - uneven * 0.75) * room;
+    trace[k] = [from[k][0] - ((by - ay) / l) * swing, from[k][1] + ((bx - ax) / l) * swing];
+  }
+}
 /** Digs a bed along a path: a torrent on the slopes, a river from the foot of the hills, widest at its mouth. */
 function carve(rng: Rng, f: Float32Array, path: number[], source: number, mouth: number, wide = false): number[] {
   if (path.length < 4) return [];
@@ -329,32 +353,52 @@ function carve(rng: Rng, f: Float32Array, path: number[], source: number, mouth:
       return [x - ((g - b) / l) * swing[n], y + ((e - a) / l) * swing[n]];
     }),
     at = (n: number) => line[clamp(n, 0, line.length - 1)],
-    bed: number[] = [];
-  for (let n = 0; n < line.length; n++)
-    bed.push(n >= foot ? WATER - 1.7 : Math.max(WATER - 1.7, Math.min(high[n] - 0.9, bed[n - 1] ?? 99)));
+    // Catmull-Rom: passes through every knot without a corner. One point per cell or so.
+    trace: number[][] = [],
+    part: number[] = [];
   for (let n = 0; n < line.length - 1; n++)
-    for (let q = 0; q < 12; q++) {
-      const t = q / 12,
-        // Catmull-Rom: passes through every knot without a corner.
-        [px, py] = [0, 1].map((c) => {
+    for (let q = 0; q < 6; q++) {
+      const t = q / 6;
+      trace.push(
+        [0, 1].map((c) => {
           const [a, b, d, e] = [at(n - 1)[c], at(n)[c], at(n + 1)[c], at(n + 2)[c]];
           return b + 0.5 * t * (d - a + t * (2 * a - 5 * b + 4 * d - e + t * (3 * (b - d) + e - a)));
         }),
-        level = lerp(bed[n], bed[n + 1], t),
-        run = clamp((n + t - foot) / Math.max(1, line.length - 1 - foot), 0, 1),
-        w = n < foot ? 0.5 : lerp(source, mouth, run) * (1 + smooth(0.86, 1, run) * (mouth > 1.5 ? 0.7 : 0)),
-        side = n < foot ? 1.25 : 0.95,
+      );
+      part.push(n + t);
+    }
+  trace.push(line[line.length - 1]);
+  part.push(line.length - 1);
+  wind(trace, part, foot, high);
+  const last = line.length - 1,
+    level = (p: number) => {
+      const n = Math.min(last - 1, Math.floor(p));
+      return lerp(bed[n], bed[n + 1], p - n);
+    },
+    bed: number[] = [];
+  for (let n = 0; n < line.length; n++)
+    bed.push(n >= foot ? WATER - 1.7 : Math.max(WATER - 1.7, Math.min(high[n] - 0.9, bed[n - 1] ?? 99)));
+  for (let k = 0; k < trace.length - 1; k++)
+    for (let q = 0; q < 2; q++) {
+      const p = lerp(part[k], part[k + 1], q / 2),
+        [px, py] = [0, 1].map((c) => lerp(trace[k][c], trace[k + 1][c], q / 2)),
+        deep = level(p),
+        run = clamp((p - foot) / Math.max(1, last - foot), 0, 1),
+        w = p < foot ? 0.5 : lerp(source, mouth, run) * (1 + smooth(0.86, 1, run) * (mouth > 1.5 ? 0.7 : 0)),
+        side = p < foot ? 1.25 : 0.95,
         // As far as the slope still cuts something: a valley has no vertical edge.
-        R = Math.ceil(w + (SUMMIT - level) / side);
+        R = Math.ceil(w + (SUMMIT - deep) / side);
       for (let y = Math.floor(py) - R; y <= py + R; y++)
         for (let x = Math.floor(px) - R; x <= px + R; x++) {
           if (!inMap(x, y)) continue;
           const d = Math.hypot(x - px, y - py),
-            top = d <= w ? level : level + 1.1 + (d - w) * side;
+            top = d <= w ? deep : deep + 1.1 + (d - w) * side;
           if (f[idx(x, y)] > top) f[idx(x, y)] = top;
         }
     }
-  return line.slice(0, foot + 1).flatMap(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+  return trace
+    .filter((_, k) => part[k] <= foot)
+    .flatMap(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
 }
 /** Where towns may start: columns and rows, by side of the map. A small map only uses two opposite corners. */
 const PLAN: Record<number, [number, number]> = { 120: [2, 2], 160: [2, 2], 208: [3, 2], 256: [3, 3] };
@@ -572,13 +616,26 @@ export function generateTerrain(rng: Rng, kind: Landscape = rng.pick([...LANDSCA
   }
   const height = new Uint8Array(CELLS);
   for (let i = 0; i < CELLS; i++) height[i] = clamp(Math.round(f[i]), 0, SUMMIT);
-  // A stream ends where it meets the river, the lake or the sea.
+  // A stream ends where it meets the river, the lake or the sea, or another stream that was there first.
+  const beds: number[][] = [];
   for (const p of places) {
     if (!p.line) continue;
-    let n = 0;
-    while (n < p.line.length && height[idx(Math.round(p.line[n]), Math.round(p.line[n + 1]))] >= WATER) n += 2;
-    if (n > 2) p.line = p.line.slice(0, n + 2);
-    else delete p.line;
+    // Its last step on dry land: a pond on the way is crossed, the stream leaves it on the other side.
+    let n = p.line.length;
+    while (n > 0 && height[idx(Math.round(p.line[n - 2]), Math.round(p.line[n - 1]))] < WATER) n -= 2;
+    if (n <= 2) {
+      delete p.line;
+      continue;
+    }
+    p.line = p.line.slice(0, n + 2);
+    for (let k = 8; k < p.line.length; k += 2) {
+      const [x, y] = [p.line[k], p.line[k + 1]],
+        met = beds.find(([a, b]) => Math.hypot(a - x, b - y) < 1);
+      if (!met) continue;
+      p.line = [...p.line.slice(0, k), ...met];
+      break;
+    }
+    for (let k = 0; k < p.line.length; k += 2) beds.push([p.line[k], p.line[k + 1]]);
   }
   const tree = woods(rng, f, height, F, town);
   rng.shuffle(sites);

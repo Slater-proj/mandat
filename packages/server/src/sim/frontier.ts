@@ -4,7 +4,7 @@
  * to whoever weighs more, and the loser does not forget it.
  */
 
-import { CELLS, cx, cy, idx, inMap, MAP, WATER } from '@mandat/shared';
+import { CELLS, cx, cy, idx, inMap, MAP, taken, WATER } from '@mandat/shared';
 import { unitsOf } from './battle.ts';
 import { grudge } from './heritage.ts';
 import { clamp } from './rng.ts';
@@ -80,7 +80,9 @@ export function frontierDaily(w: World) {
     for (const [id, l] of met[c.id]) {
       const o = w.cities[id];
       if (c.allies.includes(id) || pull[c.id] < pull[id] * 1.45 || own[id] < 260) continue;
-      const free = l.filter((i) => !w.at[i] && !w.road[i] && !w.zone[i] && !w.rail[i] && !w.span[i] && !w.wall[i]);
+      const free = l.filter(
+        (i) => !w.at[i] && !w.road[i] && !w.zone[i] && !w.rail[i] && !taken(w.span[i]) && !w.wall[i],
+      );
       if (free.length < 3) continue;
       const got = free.slice(0, Math.round(6 * w.opts.borders));
       for (const i of got) take(w, c, i);

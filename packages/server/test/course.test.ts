@@ -1,7 +1,7 @@
-import { CELLS, cx, cy, DECK, idx, MAP, trace, vehicleAt, viaduct } from '@mandat/shared';
+import { CELLS, climb, course, cx, cy, DECK, idx, legs, MAP, pointAt, trace, vehicleAt } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { apply } from '../src/sim/commands.ts';
-import { liftTracks, refreshLines, served } from '../src/sim/transport.ts';
+import { HEADWAY, liftTracks, refreshLines, served } from '../src/sim/transport.ts';
 import type { World } from '../src/sim/world.ts';
 import { withPlayer } from './helpers.ts';
 
@@ -109,7 +109,7 @@ describe('viaducs', () => {
   it('enjambe une voie, redescend à chaque bout, et les voitures le prennent', () => {
     const { w, c, p } = cross();
     expect(w.roads.drive(idx(25, 30), idx(45, 30))).toBeNull();
-    expect(apply(w, c, { k: 'viaduct', x0: 25, y0: 30, x1: 45, y1: 30 }, p).ok).toBe(true);
+    expect(apply(w, c, { k: 'road', level: 2, pass: 'over', x0: 25, y0: 30, x1: 45, y1: 30 }, p).ok).toBe(true);
     expect([26, 27, 28, 29, 35, 41, 42, 43, 44].map((x) => w.span[idx(x, 30)])).toEqual([1, 2, 3, 4, 4, 4, 3, 2, 1]);
     // The track underneath is still there.
     expect(w.rail[idx(35, 30)]).toBe(2);
@@ -122,22 +122,24 @@ describe('viaducs', () => {
   });
   it('une rue passe dessous sans s’y brancher, une bretelle les relie', () => {
     const { w, c, p } = cross();
-    apply(w, c, { k: 'viaduct', x0: 25, y0: 30, x1: 45, y1: 30 }, p);
+    apply(w, c, { k: 'road', level: 2, pass: 'over', x0: 25, y0: 30, x1: 45, y1: 30 }, p);
     expect(apply(w, c, { k: 'road', level: 1, x0: 38, y0: 28, x1: 38, y1: 36 }, p).ok).toBe(true);
     expect(w.roads.drive(idx(38, 36), idx(45, 30))).toBeNull();
     apply(w, c, { k: 'road', level: 1, x0: 38, y0: 36, x1: 33, y1: 36 }, p);
     // From the deck down to the street: five cells, both ends included.
-    expect(apply(w, c, { k: 'viaduct', x0: 33, y0: 30, x1: 33, y1: 34 }, p).ok).toBe(true);
+    expect(apply(w, c, { k: 'road', level: 2, pass: 'over', x0: 33, y0: 30, x1: 33, y1: 34 }, p).ok).toBe(true);
     expect([31, 32, 33].map((y) => w.span[idx(33, y)])).toEqual([3, 2, 1]);
     apply(w, c, { k: 'road', level: 1, x0: 33, y0: 34, x1: 33, y1: 36 }, p);
     expect(w.roads.drive(idx(38, 36), idx(45, 30))).not.toBeNull();
   });
   it('refuse une pente trop courte ou posée sur une rue, et se démolit', () => {
     const { w, c, p } = cross();
-    expect(viaduct(trace('line', 25, 30, 30, 30), w.span, w.road).why).toMatch(/Trop court/);
+    expect(apply(w, c, { k: 'road', level: 1, pass: 'over', x0: 25, y0: 30, x1: 30, y1: 30 }, p).ok).toBe(false);
     apply(w, c, { k: 'road', level: 1, x0: 27, y0: 25, x1: 27, y1: 35 }, p);
-    expect(apply(w, c, { k: 'viaduct', x0: 25, y0: 30, x1: 45, y1: 30 }, p)).toMatchObject({ ok: false });
-    expect(apply(w, c, { k: 'viaduct', x0: 28, y0: 40, x1: 45, y1: 40 }, p).ok).toBe(true);
+    expect(apply(w, c, { k: 'road', level: 2, pass: 'over', x0: 25, y0: 30, x1: 45, y1: 30 }, p)).toMatchObject({
+      ok: false,
+    });
+    expect(apply(w, c, { k: 'road', level: 2, pass: 'over', x0: 28, y0: 40, x1: 45, y1: 40 }, p).ok).toBe(true);
     expect(w.span[idx(35, 40)]).toBe(DECK);
     // Nothing gets built under it by mistake.
     expect(apply(w, c, { k: 'build', type: 'park', x: 38, y: 40 }, p).ok).toBe(false);
@@ -185,8 +187,28 @@ describe('voies ferrées', () => {
         const v = vehicleAt(q, 0, t);
         return !v.gone && v.moving;
       });
-      // On these thirty cells or so two trains at once must be well apart: see the timetable.
-      expect(out.length).toBeLessThanOrEqual(2);
+      // Trains may follow each other, never within sight of a collision.
+      const at = out.map((q) => pointAt(q.p, vehicleAt(q, 0, t).d));
+      for (const [n, a] of at.entries())
+        for (const b of at.slice(n + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y), `à ${t}`).toBeGreaterThan(HEADWAY);
+    }
+  });
+  it('un train attend en gare, et ne disparaît jamais entre deux gares', () => {
+    const { w } = start();
+    meadow(w, 20, 20, 100, 50);
+    for (const x of [24, 60, 90]) station(w, 0, x, 30);
+    for (let x = 24; x < 92; x++) w.setRail(idx(x, 32), 2);
+    refreshLines(w);
+    const l = w.lines.filter((q) => q.k === 'train' && !q.full);
+    expect(l.length).toBeGreaterThan(1);
+    for (const q of l) {
+      let was = vehicleAt(q, 0, -1);
+      for (let t = 0; t < q.per! * 2; t++) {
+        const v = vehicleAt(q, 0, t);
+        expect(v.gone, `${q.id} à ${t}`).toBe(false);
+        expect(Math.abs(v.d - was.d), `${q.id} à ${t}`).toBeLessThan(4);
+        was = v;
+      }
     }
   });
   it('dit où mène la voie, et retire celles qui ne mènent à rien', () => {
@@ -210,5 +232,18 @@ describe('voies ferrées', () => {
     expect(w.rail[idx(0, 26)]).toBe(2);
     expect(w.rail[idx(40, 26)]).toBe(2);
     expect(MAP).toBe(160);
+  });
+  it('un tracé en lacets monte moins raide que la ligne droite, et contourne les obstacles', () => {
+    const h = new Float32Array(MAP * MAP);
+    for (let i = 0; i < h.length; i++) h[i] = Math.max(0, Math.min(14, cx(i) - 20));
+    const wall = (i: number) => cx(i) === 26 && cy(i) > 24 && cy(i) < 60,
+      l = climb(h, wall, 18, 30, 36, 30),
+      doubles = (q: number[]) =>
+        q.filter((c, k) => k > 1 && h[c] !== h[q[k - 1]] && h[q[k - 1]] !== h[q[k - 2]]).length;
+    expect([l[0], l[l.length - 1]]).toEqual([idx(18, 30), idx(36, 30)]);
+    expect(l.some(wall)).toBe(false);
+    expect(course({ x0: 18, y0: 30, x1: 36, y1: 30, pts: l })).toEqual(l);
+    expect(doubles(l)).toBeLessThan(3);
+    expect(doubles(legs(18, 30, 36, 30).map(([x, y]) => idx(x, y)))).toBeGreaterThan(9);
   });
 });

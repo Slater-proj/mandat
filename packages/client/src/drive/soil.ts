@@ -17,6 +17,9 @@ const PER = FINE / COARSE,
   GRAVITY = 3.4;
 /** Height of the middle of a stone at rest, as a share of its radius: it sits in its own dent. */
 const REST = 0.55;
+/** Depth at which the ground is nothing but gravel, and thickness of the frozen crust. */
+const LAYERS = 0.5,
+  CRUST = 0.07;
 const AROUND = [
   [1, 0],
   [-1, 0],
@@ -55,6 +58,8 @@ export interface Clod {
   vy: number;
   vz: number;
   vol: number;
+  /** Where it came from, see `tone`. */
+  tone: number;
 }
 /** The bed of a lorry: whatever falls into it stays on board. */
 export interface Bin {
@@ -66,7 +71,7 @@ export interface Bin {
   l: number;
   top: number;
   cap: number;
-  hold: { load: number };
+  hold: { load: number; tone: number };
   /** Stones on board, and their place on the bed. `open`: the bed is up, they slide out. */
   rocks: { s: Stone; x: number; z: number }[];
   open: boolean;
@@ -89,6 +94,8 @@ export interface SiteInit {
   sea: number;
   /** 0 dry, 1 soaked. */
   wet: number;
+  /** 0 mild, 1 hard winter: the first handful of ground is like stone. */
+  frost?: number;
   rnd: () => number;
 }
 
@@ -102,6 +109,14 @@ export class Soil {
   readonly was = new Float32Array(NODES * NODES);
   /** Depth of loosened earth. */
   readonly loose = new Float32Array(NODES * NODES);
+  /**
+   * How deep the loose earth here came from: 0 dark topsoil, 0.4 clay, 1 gravel. It travels with every shovelful, so
+   * that the heap beside a deep hole shows what was at the bottom.
+   */
+  readonly tone = new Float32Array(NODES * NODES);
+  /** The same, for what the last `cut` took. */
+  taken = 0;
+  private frost: number;
   /** 0 dry, 1 soaked. */
   readonly wet = new Float32Array(NODES * NODES);
   readonly fixed = new Uint8Array(NODES * NODES);
@@ -137,6 +152,7 @@ export class Soil {
   constructor(q: SiteInit) {
     this.sea = q.sea;
     this.rnd = q.rnd;
+    this.frost = q.frost ?? 0;
     for (let z = 0; z < NODES; z++)
       for (let x = 0; x < NODES; x++) {
         const i = z * NODES + x;
@@ -200,13 +216,24 @@ export class Soil {
   firm(x: number, z: number) {
     return this.y(x, z) - bilinear(this.loose, NODES, x * FINE, z * FINE);
   }
-  /** Upward slope towards +x and +z, over about the width of a wheel. */
   /** How hard it is to dig here: 0.3 in loose earth, 1 in untouched ground, more in the stiff clay below, less in mud. */
   tough(x: number, z: number) {
     const i = this.near(clamp(x, 0, SITE), clamp(z, 0, SITE)),
       low = Math.max(0, this.was[i] - this.h[i]);
-    return (this.loose[i] > 0.03 ? 0.3 : 1 + Math.min(1, low * 1.6)) * (1 - this.wet[i] * 0.55);
+    if (this.loose[i] > 0.03) return 0.3 * (1 - this.wet[i] * 0.55);
+    // Frozen ground does not care how wet it is; below the frost, it does.
+    const ice = this.frost * Math.max(0, 1 - low / CRUST);
+    return (1 + Math.min(1, low * 1.6)) * (1 - this.wet[i] * 0.55 * (1 - ice)) + ice * 1.6;
   }
+  /** Layer that lies bare at a sample once whatever is loose has gone. */
+  private layer(i: number) {
+    return clamp((this.was[i] - this.h[i] + this.loose[i]) / LAYERS, 0, 1);
+  }
+  /** Mixes earth of another kind into what lies loose at a sample. */
+  private blend(i: number, vol: number, tone: number) {
+    this.tone[i] += (tone - this.tone[i]) * Math.min(1, vol / (this.loose[i] + vol + 1e-6));
+  }
+  /** Upward slope towards +x and +z, over about the width of a wheel. */
   slope(x: number, z: number, e = 0.06): [number, number] {
     return [(this.y(x + e, z) - this.y(x - e, z)) / (2 * e), (this.y(x, z + e) - this.y(x, z - e)) / (2 * e)];
   }
@@ -260,7 +287,8 @@ export class Soil {
       Z = Math.round(z * FINE),
       hit: number[] = [],
       deep: number[] = [];
-    let want = 0;
+    let want = 0,
+      kind = 0;
     for (let b = Math.max(0, Z - R); b <= Math.min(NODES - 1, Z + R); b++)
       for (let a = Math.max(0, X - R); a <= Math.min(NODES - 1, X + R); a++) {
         const i = b * NODES + a,
@@ -283,13 +311,19 @@ export class Soil {
       Math.max(this.dug[3], Math.min(NODES - 1, Z + R)),
     ];
     for (const [n, i] of hit.entries()) {
-      const take = deep[n] * k;
+      const take = deep[n] * k,
+        crumbs = Math.min(take, this.loose[i]);
       this.h[i] -= take;
+      // Loose earth comes first, then the layer in place below it.
+      const below = clamp((this.was[i] - this.h[i] - take * 0.5) / LAYERS, 0, 1);
+      kind += crumbs * this.tone[i] + (take - crumbs) * below;
       this.loose[i] = Math.max(0, this.loose[i] - take) + 0.012;
+      if (crumbs < take) this.tone[i] = below;
       this.print[i] = 0;
     }
     this.wake(X, Z, R + 3);
     const vol = want * AREA * k;
+    this.taken = kind / (want * k);
     // Digging brings stones up, now and then.
     this.dugSince += vol;
     if (this.dugSince > 0.012 && this.rnd() < 0.25) {
@@ -308,6 +342,7 @@ export class Soil {
       Z = Math.round(z * FINE),
       to: [number, number][] = [];
     let vol = 0,
+      kind = 0,
       sum = 0;
     for (let b = Math.max(0, Z - R); b <= Math.min(NODES - 1, Z + R); b++)
       for (let a = Math.max(0, X - R); a <= Math.min(NODES - 1, X + R); a++) {
@@ -320,8 +355,11 @@ export class Soil {
         if (along <= D * 0.75) {
           const take = this.h[i] - lip;
           if (take <= 0) continue;
+          const from = this.loose[i] > take * 0.5 ? this.tone[i] : this.layer(i);
           vol += take;
+          kind += take * from;
           this.h[i] = lip;
+          this.tone[i] = from;
           this.loose[i] = Math.max(0, this.loose[i] - take) + 0.01;
           this.print[i] = 0;
         } else {
@@ -334,11 +372,12 @@ export class Soil {
     if (vol <= 0) return 0;
     if (!sum) {
       // A wall ahead: nowhere to go but around.
-      this.pour(x + dx * 0.05, z + dz * 0.05, vol * AREA);
+      this.pour(x + dx * 0.05, z + dz * 0.05, vol * AREA, 0.1, kind / vol);
       return vol * AREA;
     }
     for (const [i, w] of to) {
       const up = (vol * w) / sum;
+      this.blend(i, up, kind / vol);
       this.h[i] += up;
       this.loose[i] += up;
       this.print[i] = 0;
@@ -360,7 +399,7 @@ export class Soil {
     return (s / (n * (2 * n + 1))) * far * wide * 2;
   }
   /** Puts loose earth down in a small mound. Refused by locked ground: it then slides to the nearest free sample. */
-  pour(x: number, z: number, vol: number, r = 0.1) {
+  pour(x: number, z: number, vol: number, r = 0.1, tone = 0.15) {
     const R = Math.ceil(r * FINE),
       X = Math.round(x * FINE),
       Z = Math.round(z * FINE),
@@ -378,6 +417,7 @@ export class Soil {
     if (!sum) return;
     for (const [i, w] of l) {
       const up = (vol * w) / sum / AREA;
+      this.blend(i, up, tone);
       this.h[i] += up;
       this.loose[i] += up;
       this.print[i] = 0;
@@ -423,9 +463,9 @@ export class Soil {
     if (sum || moved) this.wake(Math.round(x * FINE), Math.round(z * FINE), n + 4);
   }
   /** Throws earth in the air: it will land by itself. */
-  spill(x: number, y: number, z: number, vx: number, vz: number, vol: number, vy = -0.1) {
-    if (this.clods.length > 1100) return this.pour(x, z, vol);
-    this.clods.push({ x, y, z, vx, vy, vz, vol });
+  spill(x: number, y: number, z: number, vx: number, vz: number, vol: number, vy = -0.1, tone = 0.15) {
+    if (this.clods.length > 1100) return this.pour(x, z, vol, 0.1, tone);
+    this.clods.push({ x, y, z, vx, vy, vz, vol, tone });
   }
 
   step(dt: number, rain: number) {
@@ -452,14 +492,16 @@ export class Soil {
       c.y += c.vy * dt;
       c.z = clamp(c.z + c.vz * dt, 0.1, SITE - 0.1);
       const b = this.bins.length ? this.under(c) : undefined;
-      if (b) b.hold.load += c.vol;
-      else if (c.y > this.y(c.x, c.z)) continue;
+      if (b) {
+        b.hold.load += c.vol;
+        b.hold.tone += ((c.tone - b.hold.tone) * c.vol) / b.hold.load;
+      } else if (c.y > this.y(c.x, c.z)) continue;
       else {
         if (this.depth(c.x, c.z) > 0.02) {
           this.ripple(c.x, c.z, 0.02);
           if (this.rnd() < 0.3) this.knocks.push({ k: 'splash', x: c.x, z: c.z, size: 0.2 });
         }
-        this.pour(c.x, c.z, c.vol, 0.05);
+        this.pour(c.x, c.z, c.vol, 0.05, c.tone);
       }
       this.clods[i] = this.clods[this.clods.length - 1];
       this.clods.pop();
@@ -540,6 +582,7 @@ export class Soil {
               ux = (n === 0 || n === 2 ? 1 : n === 3 ? -1 : 0) * s,
               uz = (n > 0 ? 1 : 0) * s,
               v = 0.1 + this.rnd() * 0.15;
+            const from = this.layer(top);
             h[top] -= take;
             print[top] = 0;
             this.spill(
@@ -549,6 +592,8 @@ export class Soil {
               ux * v,
               uz * v,
               take * AREA,
+              -0.1,
+              from,
             );
             if (x < X0) X0 = x;
             if (x > X1) X1 = x;
@@ -558,6 +603,7 @@ export class Soil {
           }
           const move = Math.max(Math.min(over * 0.22, loose[top]), hard * 0.22);
           if (move < 2e-5) continue;
+          this.blend(low, move, loose[top] > move * 0.5 ? this.tone[top] : this.layer(top));
           h[top] -= move;
           h[low] += move;
           loose[low] += move;
@@ -641,6 +687,7 @@ export class Soil {
         vol += take * AREA;
       }
     if (!vol) return false;
+    const from = clamp((this.was[i] - h[i] + drop * 0.35) / LAYERS, 0, 1);
     // A third of it breaks up in the air, the rest lands in one go at the foot.
     const X = x * D,
       Z = z * D;
@@ -654,10 +701,12 @@ export class Soil {
         dx * v,
         dz * v,
         (vol * 0.35) / 22,
+        -0.1,
+        from,
       );
     }
     for (const s of [-0.5, 0, 0.5])
-      this.pour(X + dx * 7 * D + dz * s * long * D, Z + dz * 7 * D - dx * s * long * D, (vol * 0.65) / 3, 0.09);
+      this.pour(X + dx * 7 * D + dz * s * long * D, Z + dz * 7 * D - dx * s * long * D, (vol * 0.65) / 3, 0.09, from);
     this.knocks.push({ k: 'wall', x: X, z: Z, size: Math.min(1, 0.3 + vol * 60) });
     this.wake(x, z, 16);
     return true;

@@ -1,17 +1,23 @@
 import {
+  ALDER,
+  APPLE,
+  ASHTREE,
   BEECH,
   BIRCH,
   CELLS,
   CHERRY,
   CHESTNUT,
+  CYPRESS,
   idx,
   inMap,
   LARCH,
+  LINDEN,
   MAP,
   MAPLE,
   OAK,
   PINE,
   POPLAR,
+  ROWAN,
   SPRUCE,
   THORN,
   TREELINE,
@@ -83,9 +89,9 @@ export function erode(rng: Rng, f: Float32Array, drops: number) {
 /** Repeatable pseudo-random value in [0, 1) for a cell: no generator state involved. */
 export const hash01 = (n: number) => (Math.imul(n ^ (n >>> 13), 1274126177) >>> 0) / 4294967296;
 /**
- * Natural species of each cell, by altitude and closeness to water, in patches: willows along rivers, maritime pines
- * behind the beaches, oak and beech on the plains, birch and pine on the hills, spruce up to the tree line. It only
- * depends on the terrain.
+ * Natural species of each cell, by altitude and closeness to water, in patches: willows and alders along rivers,
+ * maritime pines and cypresses behind the beaches, oak and beech on the plains, birch, rowan and pine on the hills,
+ * spruce up to the tree line. It only depends on the terrain.
  */
 export function speciesAt(height: Uint8Array, x: number, y: number): number {
   const h = height[idx(x, y)];
@@ -101,15 +107,16 @@ export function speciesAt(height: Uint8Array, x: number, y: number): number {
   const patch = Math.sin(x * 0.19 + Math.sin(y * 0.11) * 2) + Math.cos(y * 0.23 + Math.sin(x * 0.13) * 2),
     odd = hash01(idx(x, y) * 7 + 3);
   // Salt, sand and wind: only pines and thorns hold on beside open water.
-  if (wide > 15) return odd < 0.75 ? PINE : THORN;
+  if (wide > 15) return odd < 0.6 ? PINE : odd < 0.78 ? CYPRESS : THORN;
   if (h >= TREELINE - 2) return odd < 0.4 ? LARCH : odd < 0.8 ? SPRUCE : PINE;
   // Trees in blossom are a surprise, on the edge of a wood: a forest is not an orchard.
-  if (odd < 0.012) return CHERRY;
+  if (odd < 0.012) return h < 8 && patch > 0 ? APPLE : CHERRY;
   if (odd < 0.035) return THORN;
-  if (near && h < 9) return odd < 0.7 ? WILLOW : POPLAR;
+  if (near && h < 9) return odd < 0.45 ? WILLOW : odd < 0.8 ? ALDER : POPLAR;
   if (h >= 12) return patch > 0.6 ? LARCH : odd < 0.85 ? SPRUCE : PINE;
+  if (h >= 8 && odd > 0.93) return ROWAN;
   if (h >= 8) return patch > 0.5 ? PINE : patch > -0.4 ? BEECH : odd < 0.6 ? BIRCH : SPRUCE;
-  if (odd > 0.86) return odd > 0.93 ? MAPLE : CHESTNUT;
+  if (odd > 0.8) return odd > 0.95 ? LINDEN : odd > 0.9 ? MAPLE : odd > 0.85 ? CHESTNUT : ASHTREE;
   return patch > 0.7 ? BEECH : patch < -0.9 ? BIRCH : patch < -0.6 && odd > 0.6 ? POPLAR : OAK;
 }
 export function seedFlora(height: Uint8Array) {

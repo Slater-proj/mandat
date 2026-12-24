@@ -12,7 +12,7 @@ import type { City, Player, World } from './world.ts';
 const ALLOWED = new Set<Command['k']>([
   'road',
   'rail',
-  'viaduct',
+  'exit',
   'net',
   'brush',
   'earth',
@@ -23,6 +23,10 @@ const ALLOWED = new Set<Command['k']>([
   'bulldoze',
   'tree',
   'wall',
+  'mend',
+  'roadworks',
+  'duty',
+  'dispatch',
   'plu',
   'tax',
   'policy',
@@ -31,17 +35,7 @@ const ALLOWED = new Set<Command['k']>([
   'tune',
   'annex',
 ]);
-const BORDERLESS = new Set<Command['k']>([
-  'road',
-  'rail',
-  'viaduct',
-  'net',
-  'bulldoze',
-  'brush',
-  'earth',
-  'undo',
-  'redo',
-]);
+const BORDERLESS = new Set<Command['k']>(['road', 'rail', 'exit', 'net', 'bulldoze', 'brush', 'earth', 'undo', 'redo']);
 /** Runs a mayor's command with divine privileges on the city closest to the cursor. */
 export function godApply(w: World, home: City, cmd: Command, p?: Player): Result {
   if (!ALLOWED.has(cmd.k)) return no('Sans effet en mode dieu');

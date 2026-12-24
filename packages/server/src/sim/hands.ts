@@ -2,7 +2,7 @@
  * What comes back from the hands-on mode. The player drove a digger or a car on their own screen, at sixty frames a
  * second; the world only receives the result, and checks it like any other command: it never trusts the driver.
  */
-import { BUILDINGS, type Command, HAND_SITE, idx, inMap, MAX_H, TICKS_PER_HOUR } from '@mandat/shared';
+import { BUILDINGS, type Command, HAND_SITE, idx, inMap, MAX_H, TICKS_PER_HOUR, taken } from '@mandat/shared';
 import { no, ok, type Result } from './commands.ts';
 import { reshape } from './edit.ts';
 import { clamp } from './rng.ts';
@@ -19,7 +19,12 @@ export function earth(w: World, c: City, q: Extract<Command, { k: 'earth' }>): R
         y = q.y + Math.floor(n / HAND_SITE);
       if (!inMap(x, y)) return -1;
       const i = idx(x, y);
-      return w.at[i] || w.road[i] || w.rail[i] || w.span[i] || w.wall[i] || !(w.divine || w.owner[i] === c.id + 1)
+      return w.at[i] ||
+        w.road[i] ||
+        w.rail[i] ||
+        taken(w.span[i]) ||
+        w.wall[i] ||
+        !(w.divine || w.owner[i] === c.id + 1)
         ? -1
         : i;
     };

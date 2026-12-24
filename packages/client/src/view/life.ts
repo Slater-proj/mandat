@@ -8,6 +8,7 @@ import {
   idx,
   inMap,
   MAP,
+  ROUTE_HUES,
   UNIT_KINDS,
   UNITS,
   WATER,
@@ -27,6 +28,8 @@ import { gear } from './models.ts';
 import { hoist } from './rise.ts';
 import { Rockets } from './rockets.ts';
 import { Ruins } from './ruins.ts';
+import { TEAMS } from './teams.ts';
+import { bore, depthOf } from './tunnel.ts';
 import type { View } from './view.ts';
 import { beam, POLES, WHEEL } from './wonders.ts';
 
@@ -34,7 +37,7 @@ const h1 = (n: number) => {
   const x = Math.sin(n * 127.1) * 43758.5453;
   return x - Math.floor(x);
 };
-export const TEAM = ['#ffc933', '#e25848', '#48aa96', '#9664c8'];
+export const TEAM = TEAMS;
 export const SEA = (WATER - 0.45) * 0.34;
 interface Boat {
   port: number;
@@ -72,6 +75,8 @@ interface Fx {
   arc: number;
 }
 
+/** Painted in the colours of their army, see camo.ts. */
+const ARMY = new Set(['rocket', 'eng', 'heavy', 'heavyTop', 'tankTop', 'aa', 'heli', 'inf', 'tank', 'art', 'air']);
 /** Parts drawn in white on these models take the colour of the instance. */
 const TINTED = new Set([
   'rocket',
@@ -88,6 +93,10 @@ const TINTED = new Set([
   'ship',
   'sub',
   'dog',
+  'basset',
+  'cat',
+  'goat',
+  'hen',
   'bird',
   'gull',
   'pigeon',
@@ -144,6 +153,12 @@ const FLAGS = ['#2f5fa8', '#c0392f', '#2f7d57', '#d79a2b'];
 /** Buildings with a part that moves, besides those that fly a flag. */
 /** Models of the cars at rest, and their paint. */
 const MOVERS = new Set(['wheel', 'observatory', 'lighthouse', 'fountain', 'park', 'fair', 'zoo']);
+/** Distance from the start of a line to its `n`th corner. */
+function lengthTo(p: number[], n: number) {
+  let l = 0;
+  for (let k = 1; k <= n; k++) l += Math.hypot(cx(p[k]) - cx(p[k - 1]), cy(p[k]) - cy(p[k - 1]));
+  return l;
+}
 export class Life {
   private m: Record<string, T.InstancedMesh> = {};
   private m4 = new T.Matrix4();
@@ -188,6 +203,7 @@ export class Life {
     private v: View,
     private mat: T.Material,
     people: T.Material,
+    army: T.Material,
   ) {
     for (const [k, n] of [
       ['inf', 260],
@@ -230,13 +246,14 @@ export class Life {
       ['gooseUp', 160],
       ['storkUp', 40],
       ['salmon', 80],
-      ['truck', 60],
-      ['ambulance', 40],
-      ['plow', 24],
       ['plane', 16],
       ['wreck', 40],
       ['cone', 160],
       ['dog', 90],
+      ['basset', 60],
+      ['cat', 60],
+      ['goat', 60],
+      ['hen', 160],
       ['bird', 220],
       ['gull', 60],
       ['pigeon', 120],
@@ -268,14 +285,20 @@ export class Life {
       ['cloth', 640],
       ['kite', 40],
       ['tractor', 40],
+      ['telecab', 160],
+      ['skis', 160],
+      ['board', 60],
+      ['groomer', 8],
     ] as const) {
       // Sparks shine by themselves; everything else takes the light of the scene.
       const own =
           k === 'spark' || k === 'firefly'
             ? new T.MeshBasicMaterial({ toneMapped: false })
-            : TINTED.has(k)
-              ? people
-              : mat,
+            : ARMY.has(k)
+              ? army
+              : TINTED.has(k)
+                ? people
+                : mat,
         i = new T.InstancedMesh(gear(k), own, n);
       i.count = 0;
       i.frustumCulled = false;
@@ -364,6 +387,10 @@ export class Life {
       return;
     }
     const sec = performance.now() / 1000;
+    if (f.k === 'mend') {
+      if (this.v.paving.length < 40) this.v.paving.push({ x: f.x, z: f.y, till: sec + 45 });
+      return;
+    }
     if (f.k === 'nuke') return this.rockets.nuke(f.x, f.y, sec);
     if (f.k === 'launch') return this.rockets.launch(f.x, f.y, sec, f.r);
     if ((f.k === 'collapse' || f.k === 'raze') && f.id) {
@@ -644,7 +671,7 @@ export class Life {
       if (k === 1 && b.lv < 2) continue; // houses are built by hand
       const size = 0.55 + b.f * 0.11 + k * 0.2,
         y = this.v.yBase(b.x, b.y, k),
-        slab = this.v.decks.get(b.id) ?? 0.1,
+        slab = this.v.decks.get(b.id)?.h ?? 0.1,
         jib = 1.45 * size,
         c = hoist(sec + b.id * 7.3, slab, jib),
         // It swings from the pile in the corner to the middle of the works.
@@ -899,15 +926,15 @@ export class Life {
       );
     this.done('umbrella', l.length / 5);
   }
-  /** What people carry: x, y, z, heading, identity, load. */
+  /** What people carry: x, y, z, heading, identity, load, size of who carries it. */
   loads(l: number[]) {
     const n = { bag: 0, satchel: 0, bouquet: 0 },
       sc = this.v.larger * FOLK;
-    for (let i = 0; i < l.length; i += 6) {
-      const [x, y, z, a, id, h] = l.slice(i, i + 6),
+    for (let i = 0; i < l.length; i += 7) {
+      const [x, y, z, a, id, h, tall] = l.slice(i, i + 7),
         k = h === 2 ? 'satchel' : h === 4 ? 'bouquet' : 'bag',
         c = h === 3 ? CASES : k === 'bouquet' ? BLOOMS : BAGS;
-      this.put(k, n[k]++, x, y, z, a, sc, c[id % c.length]);
+      this.put(k, n[k]++, x, y, z, a, sc * tall, c[id % c.length]);
     }
     for (const k of ['bag', 'satchel', 'bouquet'] as const) this.done(k, n[k]);
   }
@@ -982,9 +1009,6 @@ export class Life {
         gooseUp: 0,
         storkUp: 0,
         salmon: 0,
-        truck: 0,
-        ambulance: 0,
-        plow: 0,
         plane: 0,
         wreck: 0,
         cone: 0,
@@ -1002,6 +1026,8 @@ export class Life {
       else this.shoal(h, t, n, sec, big);
     }
     for (const c of S.wild.crews) {
+      // Those on wheels are part of the traffic, see sirens.ts.
+      if (c.p || c.k !== 'plane') continue;
       const t = this.track(`c${c.i}`, c.x, c.y, sec, dt, c.k === 'plane' ? 1.6 : 2.4),
         fly = c.k === 'plane';
       if (fly) t.up += ((c.b ? 2.6 : 4.2) - t.up) * dt;
@@ -1030,6 +1056,18 @@ export class Life {
         [0.42, 0.4],
       ])
         this.put('cone', n.cone++, x + a, y, z + b, 0, big);
+    }
+    // Road crews close the lane while they lay the new surface.
+    for (const m of this.v.paving) {
+      if (!near || Math.abs(m.x - this.v.target.x) + Math.abs(m.z - this.v.target.z) > Z * 1.8) continue;
+      for (const [a, b] of [
+        [-0.42, -0.24],
+        [0, -0.26],
+        [0.42, -0.24],
+        [-0.42, 0.1],
+        [0.42, 0.1],
+      ])
+        this.put('cone', n.cone++, m.x + a, this.v.yAt(m.x + a, m.z + b) + 0.03, m.z + b, 0, big);
     }
     for (const k in n) this.done(k, n[k]);
     if (this.tracks.size > 400) for (const [k, t] of this.tracks) if (sec - t.seen > 5) this.tracks.delete(k);
@@ -1075,7 +1113,13 @@ export class Life {
     this.dark.instanceMatrix.needsUpdate = true;
   }
   private units(sec: number) {
-    const n: Record<string, number> = { rotor: 0, ...Object.fromEntries(UNIT_KINDS.map((k) => [k, 0])) },
+    // Turrets too: whoever is drawn in detail must leave nothing of its simple model behind.
+    const n: Record<string, number> = {
+        rotor: 0,
+        tankTop: 0,
+        heavyTop: 0,
+        ...Object.fromEntries(UNIT_KINDS.map((k) => [k, 0])),
+      },
       pn = performance.now(),
       sc = this.v.pilot.on ? 1 : Math.max(1, Math.min(2.6, this.v.zoom / 22)),
       near = this.v.zoom < CLOSE_UP && !this.v.below,
@@ -1091,7 +1135,12 @@ export class Life {
         n[k]++;
       };
     this.drilled = sec;
-    this.field.people.eye = this.v.pilot.on && this.v.pilot.level ? this.v.pilot.cam.position : null;
+    // Real bodies and the detailed armour, around the player on the ground and in the middle of a close picture.
+    const on = this.v.pilot.on,
+      close = !on && this.v.zoom < 11 && this.v.cast.limit > 0;
+    this.field.people.eye = on && this.v.pilot.level ? this.v.pilot.cam.position : close ? this.v.target : null;
+    this.v.cast.reach = close ? 12 : 5;
+    this.field.foot = on ? 1 : Math.min(1, Math.max(0.68, 0.68 + (this.v.zoom - 11) * 0.03));
     this.field.people.begin();
     for (const u of S.units.values()) {
       const f = Math.min(1, (pn - u.at) / Math.max(60, S.ms || 60)),
@@ -1138,7 +1187,9 @@ export class Life {
   }
   /** Life bars, stripes and selection rings, always facing the eye. */
   private badges(sc: number) {
-    const q = this.v.lens.quaternion,
+    // Their size on the screen stops growing when one looks from very close.
+    const z = sc * Math.min(1, 0.25 + this.v.zoom / 16),
+      q = this.v.lens.quaternion,
       war = S.wars.length > 0,
       near = this.v.zoom < 46 && !this.v.pilot.on;
     let nb = 0,
@@ -1152,8 +1203,8 @@ export class Life {
         this.rings.setMatrixAt(nr++, this.m4);
       }
       if (!near || !(on || (war && u.h < 100)) || nb > 596) continue;
-      const w = 0.42 * sc,
-        y = u.Y + 0.34 * sc,
+      const w = 0.42 * z,
+        y = u.Y + (UNITS[u.k].skin === 'foot' ? 0.14 * sc + 0.2 * z : 0.34 * sc),
         bar = (len: number, h: number, off: number, c: string, up = 0) => {
           this.p.set(off, up, 0).applyQuaternion(q);
           this.m4.compose(this.p.add(this.s.set(u.X, y, u.Z)), q, this.s.set(len, h, 1));
@@ -1161,10 +1212,10 @@ export class Life {
           this.bars.setColorAt(nb++, this.c.set(c));
         },
         v = Math.max(0.04, u.h / 100);
-      bar(w + 0.03 * sc, 0.075 * sc, 0, '#10161c');
-      bar(w * v, 0.045 * sc, (-w * (1 - v)) / 2, v > 0.6 ? '#4fd27a' : v > 0.3 ? '#f2c12e' : '#f0503c');
+      bar(w + 0.03 * z, 0.075 * z, 0, '#10161c');
+      bar(w * v, 0.045 * z, (-w * (1 - v)) / 2, v > 0.6 ? '#4fd27a' : v > 0.3 ? '#f2c12e' : '#f0503c');
       for (let i = 0; i < u.r && ns < 300; i++, ns++)
-        bar(0.045 * sc, 0.045 * sc, -w / 2 + (0.03 + i * 0.07) * sc, '#ffd24a', 0.08 * sc);
+        bar(0.045 * z, 0.045 * z, -w / 2 + (0.03 + i * 0.07) * z, '#ffd24a', 0.08 * z);
     }
     this.bars.count = nb;
     this.rings.count = nr;
@@ -1448,7 +1499,7 @@ export class Life {
     const k = new Raw(),
       wires: number[] = [],
       air = (x: number, y: number) =>
-        inMap(x, y) && (S.net[idx(x, y)] & 1) > 0 && !S.road[idx(x, y)] && !S.at[idx(x, y)],
+        inMap(x, y) && (S.net[idx(x, y)] & 1) > 0 && !S.road[idx(x, y)] && !S.at[idx(x, y)] && !S.span[idx(x, y)],
       live = (x: number, y: number) => inMap(x, y) && (S.net[idx(x, y)] & 1) > 0,
       H = 1.25;
     let any = false;
@@ -1465,7 +1516,7 @@ export class Life {
     for (let i = 0; i < MAP * MAP; i++) {
       const x = cx(i),
         y = cy(i);
-      if (S.net[i] & 4 && !S.road[i] && !S.at[i] && (x + y) % 4 === 0 && S.h[i] >= WATER) {
+      if (S.net[i] & 4 && !S.road[i] && !S.at[i] && !S.span[i] && (x + y) % 4 === 0 && S.h[i] >= WATER) {
         any = true;
         k.at(x + 0.3, this.v.yAt(x + 0.3, y + 0.3), y + 0.3, 0, i)
           .box(0, -0.1, 0, 0.05, 0.36, 0.05, '#f2c230')
@@ -1574,6 +1625,62 @@ export class Life {
         if (n < 2) k.box(t.o, t.y - 0.02, t.o, t.w + 0.09, t.w + 0.09, t.w + 0.09, n ? t.c : '#e23c32', { glow: 0.8 });
       }
       if (R[i] >= 2) k.box(0, -0.42, 0, 0.9, 0.22, 0.9, '#a59c8c');
+    }
+    // Metro: two tubes from station to station in the colour of the line, and the platforms.
+    const tubes = new Map(S.cities.flatMap((c) => c.routes.map((r) => [r.id, r] as const)));
+    for (const l of S.lines) {
+      const r = l.k === 'metro' && l.route ? tubes.get(l.route) : undefined;
+      if (!r) continue;
+      const hue = ROUTE_HUES[r.hue % ROUTE_HUES.length],
+        high = (x: number, z: number) => Math.max(this.v.yAt(x, z), SEA),
+        stops = r.stops.map((_, i) => lengthTo(l.p, i)),
+        /** Stands on the line between two distances, facing along it. Returns the length of the piece. */
+        lay = (d: number, e: number) => {
+          const [p, q] = [bore(l.p, d), bore(l.p, e)];
+          k.at(
+            (p.x + q.x) / 2 + 0.5,
+            (depthOf(l.p, d, high) + depthOf(l.p, e, high)) / 2,
+            (p.y + q.y) / 2 + 0.5,
+            Math.atan2(q.x - p.x, q.y - p.y),
+            d,
+          );
+          return Math.hypot(q.x - p.x, q.y - p.y) + 0.04;
+        };
+      for (let d = 0, e = 0; d < l.len - 0.01; d = e) {
+        // Shorter pieces where it bends.
+        e = Math.min(l.len, d + (stops.some((s) => Math.abs(s - d) < 5.2) ? 0.2 : 0.5));
+        const long = lay(d, e);
+        // An open cutaway: floor, kerbs of light, and the rails.
+        k.box(0, -0.05, 0, 0.62, 0.05, long, '#59636a');
+        for (const s of [-1, 1]) {
+          k.box(s * 0.32, -0.05, 0, 0.05, 0.13, long + 0.03, hue, { glow: 0.55 });
+          for (const o of [0.075, 0.185]) k.box(s * o, 0, 0, 0.014, 0.02, long, '#c7ced3');
+        }
+      }
+      for (const [n, i] of r.stops.entries()) {
+        // The platforms follow the track. At the end of the line, they stop with it.
+        const [from, to] = [Math.max(0, stops[n] - 0.95), Math.min(l.len, stops[n] + 0.95)],
+          part = (to - from) / 8;
+        for (let j = 0; j < 8; j++) {
+          const long = lay(from + part * j, from + part * (j + 1));
+          for (const s of [-1, 1])
+            k.box(s * 0.5, -0.05, 0, 0.32, 0.14, long + 0.05, '#e9edf0', { glow: 0.35 }).box(
+              s * 0.35,
+              0.09,
+              0,
+              0.02,
+              0.006,
+              long,
+              '#ffc933',
+              { glow: 0.6 },
+            );
+        }
+        const mid = Math.min(to - 0.05, Math.max(from + 0.05, stops[n]));
+        lay(mid - 0.05, mid + 0.05);
+        const drop = high(cx(i) + 0.5, cy(i) + 0.5) - depthOf(l.p, mid, high);
+        for (const s of [-1, 1]) k.box(s * 0.62, 0.09, 0, 0.05, drop - 0.1, 0.05, hue, { glow: 0.5 });
+        k.box(0, drop - 0.04, 0, 1.3, 0.03, 0.12, hue, { glow: 0.6 });
+      }
     }
     for (const b of S.buildings.values()) {
       const n = b.n,

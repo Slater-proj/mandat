@@ -99,30 +99,180 @@ export function hoist(sec: number, slab: number, jib: number) {
       (high - low) * ease(0.84, 1);
   return { hook, turn: 1.1 * (ease(0.26, 0.46) - ease(0.66, 0.86)), full: t < 0.57 };
 }
+/** A place where somebody can stand: from the middle of the plot, and height above its ground. */
+export interface Spot {
+  x: number;
+  z: number;
+  y: number;
+}
+/** Where one walks on a site: the slab the works have reached, and the open ground around. `crew`: see `gang`. */
+export interface Floor {
+  h: number;
+  step: number;
+  high: Spot[];
+  low: Spot[];
+  /** What stands there already: each volume, and its height. */
+  walls: Volume[];
+  crew: Map<number, Spot[]>;
+}
+interface Volume {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  h: number;
+}
+/** Height of a step nobody notices, and of a station platform. */
+const LOW = 0.14;
+/**
+ * Reads a drawing, from corner `from` on, as those who work there do: what is under each point of the plot. `size`: side
+ * of the plot, around (`cx`, `cz`); `ground`: height of its ground; `h`: height of the slab.
+ */
+export function footing(
+  p: ArrayLike<number>,
+  from: number,
+  size: number,
+  h: number,
+  cx = 0,
+  cz = 0,
+  ground = 0,
+): Floor {
+  const m = Math.max(6, Math.round(size * 6)),
+    step = size / m,
+    top = new Float32Array(m * m).fill(0.02),
+    // Middle of a column of points.
+    at = (i: number) => (i + 0.5) * step - size / 2;
+  for (let i = from * 3; i < p.length; i += 9) {
+    const [ax, ay, az, bx, by, bz, dx, dy, dz] = Array.from({ length: 9 }, (_, j) => p[i + j]),
+      area = (bz - az) * (dx - ax) - (bx - ax) * (dz - az);
+    // Walls, and what looks down.
+    if (area < 1e-7) continue;
+    const span = (a: number, b: number, d: number, c: number) => [
+      Math.max(0, Math.ceil((Math.min(a, b, d) - c + size / 2) / step - 0.5)),
+      Math.min(m - 1, Math.floor((Math.max(a, b, d) - c + size / 2) / step - 0.5)),
+    ];
+    const [x0, x1] = span(ax, bx, dx, cx),
+      [z0, z1] = span(az, bz, dz, cz);
+    for (let v = z0; v <= z1; v++)
+      for (let u = x0; u <= x1; u++) {
+        const X = at(u) + cx - ax,
+          Z = at(v) + cz - az,
+          s = (Z * (dx - ax) - X * (dz - az)) / area,
+          t = ((bz - az) * X - (bx - ax) * Z) / area;
+        if (s < 0 || t < 0 || s + t > 1) continue;
+        top[v * m + u] = Math.max(top[v * m + u], ay + s * (by - ay) + t * (dy - ay) - ground);
+      }
+  }
+  const f: Floor = { h, step, high: [], low: [], walls: volumes(top, m, step, size), crew: new Map() };
+  // Not on the very edge, where the scaffolding stands.
+  for (let v = 1; v < m - 1; v++)
+    for (let u = 1; u < m - 1; u++) {
+      const y = top[v * m + u];
+      if (y < LOW) f.low.push({ x: at(u), z: at(v), y });
+      else if (Math.abs(y - h) < 0.05) f.high.push({ x: at(u), z: at(v), y });
+    }
+  return f;
+}
+/** The volumes higher than a man, largest first: points that touch each other, and the box around them. */
+function volumes(top: Float32Array, m: number, step: number, size: number): Volume[] {
+  const seen = new Uint8Array(m * m),
+    out: (Volume & { n: number })[] = [];
+  for (let i = 0; i < m * m; i++) {
+    if (seen[i] || top[i] < 0.24) continue;
+    const l = [i];
+    seen[i] = 1;
+    const b = { x0: m, x1: 0, z0: m, z1: 0, h: 0, n: 0 };
+    for (let k = 0; k < l.length; k++) {
+      const u = l[k] % m,
+        v = Math.floor(l[k] / m);
+      b.x0 = Math.min(b.x0, u);
+      b.x1 = Math.max(b.x1, u + 1);
+      b.z0 = Math.min(b.z0, v);
+      b.z1 = Math.max(b.z1, v + 1);
+      b.h = Math.max(b.h, top[l[k]]);
+      for (const [d, ok] of [
+        [-1, u > 0],
+        [1, u < m - 1],
+        [-m, v > 0],
+        [m, v < m - 1],
+      ] as const)
+        if (ok && !seen[l[k] + d] && top[l[k] + d] >= 0.24) {
+          seen[l[k] + d] = 1;
+          l.push(l[k] + d);
+        }
+    }
+    const at = (c: number) => c * step - size / 2;
+    // Posts and masts need no scaffolding.
+    if (l.length > 5) out.push({ x0: at(b.x0), x1: at(b.x1), z0: at(b.z0), z1: at(b.z1), h: b.h, n: l.length });
+  }
+  return out.sort((a, b) => b.n - a.n).slice(0, 4);
+}
+/** The same floor under a building turned by `a`. */
+export function turned(f: Floor, a: number): Floor {
+  const [s, c] = [Math.sin(a), Math.cos(a)],
+    go = (l: Spot[]) => l.map(({ x, z, y }) => ({ x: x * c + z * s, z: z * c - x * s, y }));
+  return {
+    ...f,
+    high: go(f.high),
+    low: go(f.low),
+    walls: f.walls.map((b) => {
+      const [p, q] = go([
+        { x: b.x0, z: b.z0, y: 0 },
+        { x: b.x1, z: b.z1, y: 0 },
+      ]);
+      return {
+        x0: Math.min(p.x, q.x),
+        x1: Math.max(p.x, q.x),
+        z0: Math.min(p.z, q.z),
+        z1: Math.max(p.z, q.z),
+        h: b.h,
+      };
+    }),
+    crew: new Map(),
+  };
+}
+/** Spots of worker `i`, all within a few steps of each other without a gap between them: nobody walks on air. */
+export function gang(f: Floor, i: number, up: boolean, luck: number): Spot[] {
+  let l = f.crew.get(i);
+  if (l) return l;
+  const all = up && f.high.length ? f.high : f.low;
+  l = all.length ? [all[Math.floor(luck * all.length) % all.length]] : [];
+  for (let k = 0; k < l.length && l.length < 9; k++)
+    for (const o of all)
+      if (!l.includes(o) && Math.hypot(o.x - l[k].x, o.z - l[k].z) < f.step * 1.1 && l.length < 9) l.push(o);
+  f.crew.set(i, l);
+  return l;
+}
 const [STEEL, PLANK] = ['#8b979d', '#d8b27a'];
 /**
  * What surrounds the works on a plot `size` wide: scaffolding that follows the walls up to `h`, starter bars above the
- * slab, bricks and sand on the ground.
+ * slab, bricks and sand on the ground. `floor`: where that slab is, in the axes of the drawing.
  */
-export function props(k: Raw, size: number, h: number, last: boolean) {
+export function props(k: Raw, size: number, h: number, last: boolean, floor?: Floor) {
   const r = size / 2 - 0.035,
-    n = Math.max(3, Math.round(size * 3)),
-    up = h + (last ? 0.02 : 0.13);
-  for (let i = 0; i <= n; i++) {
-    const t = -r + (i * 2 * r) / n;
-    k.box(t, 0.01, r, 0.011, up, 0.011, STEEL);
-    k.box(r, 0.01, t, 0.011, up, 0.011, STEEL);
-  }
-  for (let y = 0.22; y < up; y += 0.24) {
-    k.box(0, y, r - 0.022, r * 2, 0.01, 0.05, PLANK);
-    k.box(r - 0.022, y, 0, 0.05, 0.01, r * 2, PLANK);
-    if (y + 0.08 > up) continue;
-    k.box(0, y + 0.07, r, r * 2, 0.007, 0.007, STEEL);
-    k.box(r, y + 0.07, 0, 0.007, 0.007, r * 2, STEEL);
+    // Around what stands, not around the garden. Without a drawing to read, around the whole plot.
+    all = floor?.walls ?? [{ x0: -r, x1: r, z0: -r, z1: r, h }];
+  for (const b of all) {
+    const [x0, x1, z0, z1] = [b.x0, Math.min(r, b.x1 + 0.05), b.z0, Math.min(r, b.z1 + 0.05)],
+      [w, d] = [x1 - x0, z1 - z0],
+      [nx, nz] = [w, d].map((l) => Math.max(1, Math.round(l * 3))),
+      up = Math.min(h, b.h) + (last ? 0.02 : 0.13);
+    for (let i = 0; i <= nx; i++) k.box(x0 + (i * w) / nx, 0.01, z1, 0.011, up, 0.011, STEEL);
+    for (let i = 0; i < nz; i++) k.box(x1, 0.01, z0 + (i * d) / nz, 0.011, up, 0.011, STEEL);
+    for (let y = 0.22; y < up; y += 0.24) {
+      k.box((x0 + x1) / 2, y, z1 - 0.022, w, 0.01, 0.05, PLANK);
+      k.box(x1 - 0.022, y, (z0 + z1) / 2, 0.05, 0.01, d, PLANK);
+      if (y + 0.08 > up) continue;
+      k.box((x0 + x1) / 2, y + 0.07, z1, w, 0.007, 0.007, STEEL);
+      k.box(x1, y + 0.07, (z0 + z1) / 2, 0.007, 0.007, d, STEEL);
+    }
   }
   if (last) return;
   for (const x of [-0.24, 0, 0.24])
-    for (const z of [-0.22, 0.12]) k.box(x * size, Math.max(0.02, h - 0.01), z * size, 0.016, 0.075, 0.016, '#7a5a48');
+    for (const z of [-0.22, 0.12]) {
+      const on = floor?.high.find((o) => Math.hypot(o.x - x * size, o.z - z * size) < floor.step);
+      if (on) k.box(on.x, on.y - 0.01, on.z, 0.016, 0.075, 0.016, '#7a5a48');
+    }
   k.box(-r + 0.09, 0.02, r - 0.12, 0.12, 0.06, 0.08, '#b5563f').box(-r + 0.1, 0.02, r - 0.24, 0.1, 0.035, 0.07, PLANK);
 }
 /** Site of a public building: its model, cut at the height reached. Same arguments as `model`, then the step and how many. */
@@ -153,8 +303,9 @@ export function works(
     // Low installations have no floors: they are only fenced.
     h = last ? full : 0.06 + (Math.min(full, 3) - 0.06) * (at / (all - 1));
   if (!last) cut(k, 0, h);
-  props(k, size, Math.min(h, full * 0.8, 2.2), last);
+  const floor = footing(k.p, 0, size, h);
+  props(k, size, Math.min(h, full * 0.8, 2.2), last, floor);
   const g = k.build();
-  g.userData.level = h;
+  g.userData.floor = floor;
   return g;
 }

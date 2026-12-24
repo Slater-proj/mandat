@@ -1,4 +1,5 @@
 /** Weather, environment and transport: what the sky does, what the city breathes, and how people and goods travel. */
+
 import {
   AIR_KEYS,
   AIR_NAMES,
@@ -16,6 +17,7 @@ import type { ComponentChildren } from 'preact';
 import { S, setLayer, setPanel } from '../state.ts';
 import type { View } from '../view/view.ts';
 import { Bar, eur, nf, plural, Sec, Sheet } from './bits.tsx';
+import { Companies } from './haulers.tsx';
 import { Lines } from './plan.tsx';
 
 type Ico = typeof I.X;
@@ -35,6 +37,7 @@ export const SKY: Record<Weather, Ico> = {
 const LINE_ICON: Record<LineKind, Ico> = {
   bus: I.Bus,
   tram: I.TramFront,
+  metro: I.TrainFrontTunnel,
   train: I.TrainFront,
   freight: I.Container,
   ferry: I.Ship,
@@ -210,6 +213,7 @@ export function Transport({ c, view }: { c: CityDTO; view: View }) {
           {eur(cash)} de recettes.
         </p>
       </Sec>
+      <Companies c={c} view={view} />
       <Lines c={c} view={view} />
       {!mine.length && !c.routes.length && (
         <Sec t="Aucune ligne">

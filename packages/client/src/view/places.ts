@@ -1,7 +1,7 @@
 /** Buildings added in 0.3, construction sites, animals and rescue vehicles. Same kit as models.ts. */
 
 import * as T from 'three';
-import { engine, utility } from './fleet.ts';
+import { cop, engine, utility } from './fleet.ts';
 import type { Kit } from './models.ts';
 
 const LAWN = '#8dbb62',
@@ -244,7 +244,7 @@ export function place(k: Kit, type: string): boolean {
       k.box(0, 0.8, 0.02, 1.14, 0.07, 0.34, '#fbf5e6')
         .gable(0, 0.87, 0.02, 1.16, 0.22, 0.34, '#fbf5e6')
         .hip(0, 0.82, -0.42, 1.5, 0.16, 0.74, '#5d7180', 0.85);
-      k.cyl(0, 0.93, 0.196, 0.05, 0.05, 0.01, '#d9a53a', 14);
+      k.disc(0, 0.94, 0.194, 0.05, '#d9a53a');
       for (const x of [-0.78, 0.78])
         k.cyl(x, 0.02, 0.6, 0.06, 0.06, 0.12, '#c9c4b6', 8)
           .cyl(x, 0.14, 0.6, 0.03, 0.02, 0.2, '#5f7f70', 7)
@@ -352,6 +352,9 @@ export function moving(q: Kit, k: string): boolean {
       break;
     case 'ambulance':
       utility(q, 0, 0, 0, 0.27, '#ffffff', '#d6453a', true);
+      break;
+    case 'patrol':
+      cop(q);
       break;
     case 'plow':
       q.box(0, 0.035, -0.05, 0.14, 0.09, 0.24, '#f2b43c')

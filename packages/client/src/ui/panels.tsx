@@ -9,6 +9,7 @@ import {
   CLASH,
   DAYS_PER_YEAR,
   EDU,
+  estateName,
   evaded,
   FAITHS,
   FEELINGS,
@@ -24,6 +25,7 @@ import {
   purseDef,
   SCHOOLS,
   START_YEAR,
+  siblings,
   TICKS_PER_DAY,
   VEIN_KEYS,
   VEINS,
@@ -63,8 +65,11 @@ import { Counsel, Loans, Quarters, Vision } from './plan.tsx';
 import { Chroniques, Defense, Exil, Gestures, Habits, Recherche, Talk, Urbanisme } from './power.tsx';
 import { Quests } from './quest.tsx';
 import { Regime } from './regime.tsx';
+import { Rescue, Squad } from './rescue.tsx';
 import { Transport } from './sky.tsx';
+import { Upkeep } from './street.tsx';
 import { Twin } from './twin.tsx';
+import { Wheel } from './wheel.tsx';
 import { WorldPanel } from './world.tsx';
 
 /** Where somebody stands between two ideas, in words. */
@@ -312,6 +317,7 @@ function Budget({ c }: { c: CityDTO }) {
           </tbody>
         </table>
       </Sec>
+      <Upkeep />
     </Sheet>
   );
 }
@@ -971,6 +977,7 @@ const Reglages = ({ view }: { view: View }) => (
           'Matières photographiées, vrais feuillages, herbe et reflets du ciel. Demande une bonne carte graphique.',
         ][S.opts.look + 1]
       }
+      {S.opts.look < 0 && ` ${view.found()}`}
     </p>
     <label class="row">
       <span>Décor de la prise en main</span>
@@ -1092,6 +1099,10 @@ export function Panels({ view }: { view: View }) {
       return <Me />;
     case 'nature':
       return <Nature c={c} view={view} />;
+    case 'rescue':
+      return <Rescue c={c} view={view} />;
+    case 'wheel':
+      return <Wheel view={view} />;
     case 'transport':
       return <Transport c={c} view={view} />;
     case 'world':
@@ -1172,6 +1183,17 @@ function Tune({ b }: { b: NonNullable<typeof S.building> }) {
   );
 }
 /** Who runs the plant: the town hall, or a company that pays for the right. */
+/** The housing estate a home belongs to. */
+function Estate({ id }: { id: number }) {
+  const b = S.buildings.get(id),
+    n = b?.type === 'res' ? siblings(b, S.buildings.values()) : 0;
+  if (!b || n < 3) return null;
+  return (
+    <p>
+      {estateName(b)} : {n} logements du même modèle.
+    </p>
+  );
+}
 function Firm({ b }: { b: NonNullable<typeof S.building> }) {
   const f = b.firm;
   if (!f) return null;
@@ -1422,6 +1444,7 @@ export function Info({ view }: { view: View }) {
       <Sheet key={b.id} title={b.name} sub={S.cities[b.city]?.name} onClose={closeInfo}>
         <p class={`state ${b.on ? '' : 'off'}`}>{b.on ? 'En service' : b.why || 'Hors service'}</p>
         {b.output && <p>{b.output}</p>}
+        <Estate id={b.id} />
         {b.beside && (
           <p class="state off">
             Les habitants se plaignent : {b.beside.name} est trop près ({b.beside.how}).
@@ -1437,6 +1460,7 @@ export function Info({ view }: { view: View }) {
         )}
         <Recruit b={b} />
         <Evolve b={b} />
+        <Squad id={b.id} view={view} />
         <Tune b={b} />
         <Firm b={b} />
         <Bar label="Attractivité du quartier" v={b.value} />

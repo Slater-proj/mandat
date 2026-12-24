@@ -3,11 +3,13 @@
  * nobody could walk that fast. The map plays each trip at a natural pace instead, and lets it finish: people are seen
  * leaving a door, walking all the way, and going in. A new trip waits for the end of the one on show.
  */
+
 import { cx, cy, MAP, type TripDTO } from '@mandat/shared';
 import { length } from './bends.ts';
+import type { Plan } from './pavement.ts';
 
-/** Cells per second on foot, by car, by bus, by bicycle, by motorbike. A cell is about fourteen metres. */
-export const PACE = [0.2, 1.1, 0.95, 0.55, 1.25];
+/** Cells per second on foot, by car, by bus, by bicycle, by motorbike, by lorry. A cell is about fourteen metres. */
+export const PACE = [0.2, 1.1, 0.95, 0.55, 1.25, 0.9];
 /** How fast each way of walking goes, see `gait` in HUMOURS: ordinary, brisk, dragging, bouncing, erratic, stooped. */
 export const STEP = [1, 1.28, 0.76, 1.08, 0.95, 0.86];
 /** Nobody stays on the road longer than this, in seconds: long errands are run a little faster. */
@@ -36,6 +38,8 @@ export interface Journey extends TripDTO {
   ends?: { from: Place | null; to: Place | null };
   /** On foot: where they were already standing when the trip began, if somebody saw them. */
   from?: Place;
+  /** On foot: which pavement, and where they cross. */
+  plan?: Plan;
 }
 interface Place {
   x: number;
@@ -117,7 +121,7 @@ export const guide = (all: Map<number, Journey>, j: Journey) => {
   const by = j.w ? all.get(j.w) : undefined;
   return by?.s === j.s ? by : undefined;
 };
-export const wheels = (j: TripDTO) => j.m === 1 || j.m === 3 || j.m === 4;
+export const wheels = (j: TripDTO) => j.m === 1 || j.m > 2;
 const pause = (id: number) => 5 + ((id * 7919) % 97) / 8;
 /** The last cell is on the edge of the map: the road goes on, and so do they. */
 export const outward = (j: TripDTO) => {
@@ -136,3 +140,10 @@ export function boarding(j: Journey): number | null {
   if (j.age < 0) return j.f && j.age > -BOARD ? 1 + j.age / BOARD : null;
   return j.rest && j.t && j.rest < BOARD ? 1 - j.rest / BOARD : null;
 }
+
+// --- Vehicles at rest ---
+/** What stands where, as the server tells it: one number for the owner and the kind (1 car, 3 bicycle, 4 motorbike). */
+export const keyOf = (id: number, kind: number) => id * 8 + kind;
+/** Bicycles of the town have no owner: their numbers are below zero. */
+export const ownerOf = (key: number) => (key < 0 ? 0 : key >> 3);
+export const kindOf = (key: number) => (key < 0 ? 3 : key & 7);

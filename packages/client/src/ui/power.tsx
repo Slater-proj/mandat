@@ -19,6 +19,8 @@ import {
   genOf,
   HEIGHTS,
   horizon,
+  LOT_NAMES,
+  LOTS,
   POLICIES,
   STYLES,
   TECHS,
@@ -42,7 +44,8 @@ const today = () => Math.floor(S.tick / TICKS_PER_DAY),
 export function Urbanisme({ c }: { c: CityDTO }) {
   const own = !!c.mine,
     p = c.plu,
-    set = (o: Partial<typeof p>) => cmd({ k: 'plu', style: p.style, height: p.height, green: p.green, ...o });
+    set = (o: Partial<typeof p>) =>
+      cmd({ k: 'plu', style: p.style, height: p.height, green: p.green, lots: p.lots, ...o });
   return (
     <>
       <p class="muted">
@@ -90,6 +93,26 @@ export function Urbanisme({ c }: { c: CityDTO }) {
           ))}
         </div>
         <p class="muted">Plus bas : quartiers plus chers et plus calmes. Plus haut : plus d’habitants par parcelle.</p>
+      </Sec>
+      <Sec t="Taille des parcelles">
+        <div class="chips">
+          {LOTS.map((n) => (
+            <button
+              type="button"
+              key={n}
+              disabled={!own}
+              class={p.lots === n ? 'on' : ''}
+              aria-pressed={p.lots === n}
+              onClick={() => set({ lots: n })}
+            >
+              {LOT_NAMES[n]}
+            </button>
+          ))}
+        </div>
+        <p class="muted">
+          C’est un plafond, jusqu’à {p.lots} × {p.lots} cases. Les promoteurs ne voient grand que si la population suit
+          : supermarché vers 200 habitants, centre commercial vers 900.
+        </p>
       </Sec>
       <Sec t="Place du végétal">
         <div class="chips">

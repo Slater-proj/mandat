@@ -39,6 +39,7 @@ import {
   type Bond,
   type BType,
   BUILDINGS,
+  type CallKind,
   CELLS,
   CRAFT_IDS,
   type CraftId,
@@ -50,6 +51,7 @@ import {
   cx,
   cy,
   DAYS_PER_YEAR,
+  type Duty,
   defaultOptions,
   type EraId,
   EXT,
@@ -62,6 +64,7 @@ import {
   type HistoryDTO,
   idx,
   inMap,
+  joinEstate,
   type Landscape,
   LEAN,
   type LineDTO,
@@ -82,17 +85,20 @@ import {
   packHall,
   type QuarterDTO,
   type QuestDTO,
+  type Roadworks,
   type RouteDTO,
   RULE_REST,
   type RuinDTO,
   resize,
   type SalvoDTO,
   type ScenarioId,
+  type Service,
   type ServiceKey,
   type TalentId,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
   type TripDTO,
+  taken,
   UNITS,
   VETERANCY,
   type VisionDTO,
@@ -109,6 +115,7 @@ import type { Facts } from './gazette.ts';
 import { generateTerrain } from './geography.ts';
 import { Grid } from './grid.ts';
 import { emptyHabitat, type Habitat, sense } from './habitat.ts';
+import type { Hauler } from './haulers.ts';
 import { newHouse } from './house.ts';
 import { seedAway } from './journeys.ts';
 import { migrate2, type Save } from './migrate.ts';
@@ -264,9 +271,19 @@ export interface Building {
   gen: number;
   wear: number;
   look: number;
+  /** Days without a street or a track to its door. */
+  cut?: number;
   /** Private company running the plant: its treasury, and what it owes the city each day. */
   firm: { cash: number; due: number } | null;
 }
+/**
+ * How many ordinary plots a large one is worth, in people and in work. A villa in its grounds is one home however wide
+ * the lawn; elsewhere car parks and courtyards take their share. Public buildings already count their size.
+ */
+export const spread = (b: Building) =>
+  b.n < 2 || BUILDINGS[b.type].cat !== 'zone' || manor(b) ? 1 : b.n * b.n * (b.type === 'res' ? 0.85 : 0.6);
+/** A house alone in its grounds. */
+export const manor = (b: Building) => b.type === 'res' && b.n > 1 && b.lv === 1;
 /** Ground set aside for works still being paid for. Nobody else builds there, or months of savings end in a refund. */
 export const staked = (w: World, c: City) => new Set(c.projects.flatMap((q) => w.footprint(q.x, q.y, q.n)));
 /** Every town starts with a hall unlike its neighbours'. Mayors change it as they like. */
@@ -305,6 +322,30 @@ export interface Crew {
   target: number;
   busy: boolean;
   back: boolean;
+  /** The whole way of this leg, for those who watch it go. */
+  way: number[];
+  /** Call it answers, 0 for a fire in the woods or the snow; ticks of work left, and who is on board. */
+  call: number;
+  left: number;
+  staff: number[];
+}
+/** Somebody needs help: see calls.ts. */
+export interface Call {
+  id: number;
+  k: CallKind;
+  city: number;
+  /** Street cell where they are waited for. */
+  i: number;
+  /** Building, person in trouble and culprit, 0 when there is none. */
+  b: number;
+  who: number;
+  by: number;
+  at: number;
+  until: number;
+  /** Services that have done their part. */
+  done: Service[];
+  /** The mayor sent somebody in person. */
+  mine: boolean;
 }
 export interface Project {
   id: number;
@@ -535,6 +576,15 @@ export interface City {
   axis: { bx: number; by: number };
   brain: Brain;
   plu: Plu;
+  /** Upkeep of the streets: see ROADWORKS. */
+  roadworks: Roadworks;
+  /** Who decides to send help, service by service. */
+  duty: Record<Service, Duty>;
+  /** Calls answered in time, calls missed, and hours it usually takes. */
+  sos: { done: number; lost: number; wait: number };
+  /** State of the streets, 0 to 100, and what the road crew spent today. */
+  streets: number;
+  mended: number;
   tech: { done: string[]; cur: string; pts: number; rate: number };
   stance: Stance;
   /** Units being built: hours left, and price paid. */
@@ -728,10 +778,13 @@ const LAYERS = [
   'burn',
   'rail',
   'span',
+  'over',
+  'flow',
   'net',
   'forage',
   'fallout',
   'quarter',
+  'surf',
 ] as const;
 
 export class World {
@@ -751,8 +804,12 @@ export class World {
   burn = new Uint8Array(CELLS);
   /** Railway: 1 single track, 2 double track. A track may cross a road: that is a level crossing. */
   rail = new Uint8Array(CELLS);
-  /** Raised motorway above a cell: 1 to 3 on a slope, 4 on the deck, which streets and tracks may pass under. */
+  /** Second level: 1 to 3 on a slope, 4 on a bridge that streets and tracks pass under, 5 to 8 for tunnels. */
   span = new Uint8Array(CELLS);
+  /** What the second level carries: see `overOf` in shared/carriage.ts. */
+  over = new Uint8Array(CELLS);
+  /** Way through each cell of motorway: see `Lanes` in shared/carriage.ts. */
+  flow = new Uint8Array(CELLS);
   /** Utilities buried or hung over a cell: bits of NETS. */
   net = new Uint8Array(CELLS);
   /** What there is to eat for grazing animals, 0 to 200 (see fauna.ts). */
@@ -761,6 +818,8 @@ export class World {
   fallout = new Uint8Array(CELLS);
   /** District number, 0 for none (see quarters.ts). */
   quarter = new Uint8Array(CELLS);
+  /** State of the streets: see `TRACK` in shared/constants.ts. */
+  surf = new Uint8Array(CELLS);
   at = new Int32Array(CELLS); // id of the building standing on the cell
   pollution = new Float32Array(CELLS);
   value = new Float32Array(CELLS);
@@ -823,6 +882,11 @@ export class World {
   /** What animals sense, refreshed every day. */
   habitat: Habitat = emptyHabitat();
   crews: Crew[] = [];
+  /** Calls for help still open. */
+  calls: Call[] = [];
+  /** Transport companies, and a number that moves with their fleets (see haulers.ts). */
+  haulers: Hauler[] = [];
+  hauls = 0;
   /** Crashed cars: cell and tick of removal. */
   wrecks: { i: number; until: number }[] = [];
   /** Current price of each resource compared with its usual price. */
@@ -1012,10 +1076,13 @@ export class World {
     this.dirtyCells.add(i);
   }
   /** Lays, changes or (level 0) removes a road. A new road brings every utility with it, and takes them away. */
-  setRoad(i: number, lv: number) {
+  setRoad(i: number, lv: number, flow = 0) {
     if (!lv) this.net[i] = 0;
     else if (!this.road[i]) this.net[i] = ALL_NETS;
     this.road[i] = lv;
+    this.flow[i] = flow;
+    // Freshly laid, or gone.
+    this.surf[i] = 0;
     this.tree[i] = 0;
     this.zone[i] = 0;
     this.wall[i] = 0;
@@ -1028,9 +1095,10 @@ export class World {
     this.touch(i);
     this.grid.bump();
   }
-  setSpan(i: number, high: number) {
+  setSpan(i: number, high: number, over = 0) {
     this.span[i] = high;
-    if (high) this.tree[i] = this.zone[i] = this.wall[i] = 0;
+    this.over[i] = high ? over : 0;
+    if (taken(high) && !this.road[i] && !this.at[i]) this.tree[i] = this.zone[i] = this.wall[i] = 0;
     this.touch(i);
     this.roads.bump();
   }
@@ -1159,9 +1227,9 @@ export class World {
         }
   }
   /** Design of a new or renovated building: unique seed, planning style, period, number of floors. */
-  design(city: number, type: BType, lv: number) {
+  design(city: number, type: BType, lv: number, n = 1) {
     const r = this.rng,
-      p = this.cities[city]?.plu ?? { style: 0, height: 3, green: 1 };
+      p = this.cities[city]?.plu ?? { style: 0, height: 3, green: 1, lots: 2 };
     // Some owners do as they please: the city keeps its surprises.
     const s = r.chance(0.88) ? p.style : r.int(0, 4),
       e = Math.floor(this.cal.year / 10) * 10,
@@ -1181,7 +1249,8 @@ export class World {
               ? r.int(3, 4)
               : r.int(10, 14) + Math.round(grand * 8)
           : lv;
-    return { g: r.int(1, 1e6), s, e, f };
+    // Shopping centres and factories are wide and low.
+    return { g: r.int(1, 1e6), s, e, f: n > 1 && type !== 'res' ? r.int(1, 2) : f };
   }
   /** Everyone leaves the building: homes and jobs are lost. */
   evict(b: Building) {
@@ -1233,7 +1302,7 @@ export class World {
     if (b.dead || b.keep) return 0;
     // A room more under the roof, a floor more on a tower.
     return b.type === 'res'
-      ? Math.round(BUILDINGS.res.cap[b.lv - 1] * (1 + 0.2 * b.ext))
+      ? Math.round(BUILDINGS.res.cap[b.lv - 1] * (1 + 0.2 * b.ext) * spread(b))
       : b.type === 'cabin'
         ? BUILDINGS.cabin.cap[0]
         : 0;
@@ -1242,7 +1311,7 @@ export class World {
     // A plant out on its own is watched from town: nobody can walk there.
     if (b.dead || b.road < 0) return 0;
     const j = BUILDINGS[b.type].jobs;
-    return Math.round(j[Math.min(b.lv, j.length) - 1] * (1 + EXT.jobs * b.ext));
+    return Math.round(j[Math.min(b.lv, j.length) - 1] * (1 + EXT.jobs * b.ext) * spread(b));
   }
   cellOf(b: Building) {
     return idx(b.x, b.y);
@@ -1260,7 +1329,7 @@ export function siteTicks(b: Building) {
       b.type === 'cabin'
         ? 0
         : d.cat === 'zone'
-          ? 5 + b.lv * 4
+          ? (5 + b.lv * 4) * (1 + (b.n - 1) * 0.35)
           : b.type === 'park'
             ? 4
             : b.n === 1
@@ -1276,7 +1345,7 @@ export const encodeLayer = b64;
 
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 19,
+    v: 20,
     side: w.side,
     tick: w.tick,
     seed: w.seed,
@@ -1323,6 +1392,8 @@ const FIELDS = [
   'wave',
   'eco',
   'crews',
+  'calls',
+  'haulers',
   'wrecks',
   'prices',
   'treaties',
@@ -1383,7 +1454,8 @@ export function deserialize(json: string): World {
   if (d.v === 16) migrate16(d);
   if (d.v === 17) migrate17(d);
   if (d.v === 18) migrate18(d);
-  if (d.v !== 19) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 19) migrate19(d);
+  if (d.v !== 20) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -1446,6 +1518,36 @@ const PLOTS_V7: Partial<Record<BType, number>> = Object.fromEntries([
   ...'hospital courthouse rescue gasplant hydro station wheel arch glasshouse'.split(' ').map((t) => [t, 2]),
   ['intl', 4],
 ]);
+const rescueV20 = () => ({
+  duty: { fire: 0, police: 0, health: 0 } as Record<Service, Duty>,
+  sos: { done: 0, lost: 0, wait: 0 },
+});
+/** v19 to v20 (both 1.6): streets wear out, plots have a size of their own, and help answers calls. */
+function migrate19(d: Save) {
+  d.v = 20;
+  // Those who were on their way are back at the station.
+  d.crews = [];
+  d.calls = [];
+  d.haulers = [];
+  // Houses built one by one since the beginning find their estate, in the order they were built. Nothing tells any more
+  // which ones a family designed for itself.
+  const seen: Building[] = [];
+  for (const b of d.buildings as Building[]) {
+    if (b.type !== 'res') continue;
+    joinEstate(b, seen);
+    seen.push(b);
+  }
+  const road = new Uint8Array(Buffer.from(d.layers.road, 'base64'));
+  // What is already there is neither new nor in ruins.
+  d.layers.surf = b64(road.map((r, i) => (r ? 4 + ((i * 37) % 26) : 0)));
+  // Older motorways are a single road driven both ways: they stay as they are.
+  d.layers.over = b64(new Uint8Array(road.length));
+  d.layers.flow = b64(new Uint8Array(road.length));
+  for (const c of d.cities) {
+    c.plu.lots = c.pop > 500 ? 4 : 2;
+    Object.assign(c, { roadworks: 1, streets: 85, mended: 0, ...rescueV20() });
+  }
+}
 /** v18 (1.5) to v19 (1.6): the town may own bicycles. */
 function migrate18(d: Save) {
   d.v = 19;
@@ -1656,7 +1758,11 @@ function migrate1(d: Save) {
 }
 export const cityV2 = (n: number, id: number) => ({
   brain: newBrain(),
-  plu: { style: id % 5, height: 3, green: 1 } as Plu,
+  plu: { style: id % 5, height: 3, green: 1, lots: 4 } as Plu,
+  roadworks: 1 as Roadworks,
+  ...rescueV20(),
+  streets: 100,
+  mended: 0,
   tech: { done: [], cur: 'grid', pts: 0, rate: 0 },
   stance: 'guard' as Stance,
   rally: null,

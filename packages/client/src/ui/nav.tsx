@@ -2,11 +2,13 @@
  * Finding one's way: a handful of sections instead of a wall of buttons, tabs between neighbours, and a search box that
  * opens any screen, tool or view of the map by its name or by what one would call it.
  */
+
 import { mayorLevel, type PlayMode } from '@mandat/shared';
 import * as I from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { myCity, notify, type PanelId, S, setPanel } from '../state.ts';
+import { pendingCalls } from './rescue.tsx';
 
 type Ico = typeof I.X;
 const ALL: PlayMode[] = ['mayor', 'citizen', 'god', 'watch'],
@@ -50,6 +52,13 @@ export const SECTIONS: Section[] = [
       page('city', 'Ville', I.Building2, ALL, 'population logement chômage quartier peuple racines'),
       page('citizens', 'Habitants', I.Users, ALL, 'gens annuaire personne chercher quelqu’un démographie'),
       page('nature', 'Nature', I.Leaf, ALL, 'météo pollution animaux faune forêt air eau'),
+      page(
+        'rescue',
+        'Secours',
+        I.Siren,
+        ALL,
+        'police pompiers ambulance accident incendie agression mission intervention urgence',
+      ),
       page('transport', 'Transports', I.TrainFront, ALL, 'bus tram train ligne avion port'),
     ],
   },
@@ -80,6 +89,19 @@ export const SECTIONS: Section[] = [
     ],
   },
   {
+    name: 'Piloter',
+    icon: I.Gamepad2,
+    pages: [
+      page(
+        'wheel',
+        'Aux commandes',
+        I.Gamepad2,
+        LIFE,
+        'première personne fps conduire piloter pelleteuse tractopelle bulldozer chantier voiture marcher soldat char avion',
+      ),
+    ],
+  },
+  {
     name: 'Ma vie',
     icon: I.House,
     pages: [
@@ -100,6 +122,7 @@ export const points = () => (S.me && S.options.progress ? Math.max(0, mayorLevel
 function waiting(id: PanelId): number | true | undefined {
   const c = myCity();
   if (id === 'desk') return c?.mine?.files.length || undefined;
+  if (id === 'rescue') return pendingCalls() || undefined;
   if (id === 'crafts') return points() || undefined;
   if (id === 'politics') return !!c?.election.campaign || undefined;
   if (id === 'defense') return S.wars.some((w) => w.a === c?.id || w.b === c?.id) || undefined;

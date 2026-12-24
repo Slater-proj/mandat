@@ -1,4 +1,15 @@
 /** World dimensions and time. 1 tick = 10 game minutes. */
+/**
+ * `surf` layer, state of the streets: wear from 0 (new) to 100 (broken up), plus `TRACK` for a dirt track. A track has the
+ * traffic rules of a street, but it is narrow, slow and never wears out.
+ */
+export const TRACK = 128;
+/** Farthest a track goes into a zone, in cells. */
+export const TRACK_REACH = 9;
+export const isTrack = (v: number) => v >= TRACK;
+export const wornOf = (v: number) => v % TRACK;
+/** What the eye sees of the wear: 0 sound, 1 dull, 2 cracked, 3 potholes. */
+export const stageOf = (v: number) => (isTrack(v) ? 0 : v < 30 ? 0 : v < 55 ? 1 : v < 80 ? 2 : 3);
 /** Side of a cell on the ground, in metres. */
 export const CELL_M = 14;
 /** Side of the map in cells. A world keeps the size it was born with; one process holds one world at a time. */

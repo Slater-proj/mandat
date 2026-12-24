@@ -1,0 +1,53 @@
+import { type CrewDTO, idx } from '@mandat/shared';
+import { describe, expect, it, vi } from 'vitest';
+import type { Run } from '../src/view/sirens.ts';
+
+vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {} }));
+vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
+const { atWork, heed, roll, rushing, STAY } = await import('../src/view/sirens.ts');
+
+const crew = (o: Partial<CrewDTO> = {}): CrewDTO => ({
+  i: 7,
+  k: 'truck',
+  x: 10,
+  y: 10,
+  b: 0,
+  p: [idx(10, 10), idx(20, 10)],
+  h: 3,
+  o: 1,
+  w: [1, 2],
+  ...o,
+});
+const go = (all: Map<number, Run>, s: number) => {
+  for (let t = 0; t < s; t += 0.1) roll(all, 0.1);
+};
+describe('véhicules de secours', () => {
+  it('font tout le trajet, restent sur place et rentrent, même si la simulation a déjà fini', () => {
+    const all = new Map<number, Run>();
+    heed(all, [crew()]);
+    go(all, 2);
+    heed(all, []);
+    const r = all.get(7)!;
+    expect(rushing(r)).toBe(true);
+    expect(r.e).toBeGreaterThan(2);
+    go(all, 4);
+    expect(atWork(all.get(7)!)).toBe(true);
+    go(all, STAY + 1);
+    const back = all.get(7)!;
+    expect(back.home).toBe(true);
+    expect(back.p).toEqual([idx(20, 10), idx(10, 10)]);
+    expect(back.t).toBe(3);
+    go(all, 12);
+    expect(all.size).toBe(0);
+  });
+  it('attendent sur place tant que le travail n’est pas fini', () => {
+    const all = new Map<number, Run>();
+    heed(all, [crew({ b: 1 })], true);
+    go(all, 60);
+    expect(atWork(all.get(7)!)).toBe(true);
+    const p = [idx(20, 10), idx(20, 14), idx(10, 14)];
+    heed(all, [crew({ r: 1, p })]);
+    go(all, 0.3);
+    expect(all.get(7)!.p).toEqual(p);
+  });
+});

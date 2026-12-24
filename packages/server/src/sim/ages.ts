@@ -326,7 +326,7 @@ export function clear(w: World, c: City) {
       w.wall[i] = 0;
       w.tree[i] = 0;
       if (w.rail[i]) w.rail[i] = 0;
-      if (w.span[i]) w.span[i] = 0;
+      if (w.span[i]) w.span[i] = w.over[i] = 0;
       w.touch(i);
     }
   w.railVersion++;

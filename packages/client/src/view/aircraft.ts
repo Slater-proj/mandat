@@ -2,10 +2,28 @@
 import type { Kit } from './models.ts';
 import { flap, loft } from './sculpt.ts';
 
+const fin = (k: Kit, Y: number, half: number, c: string) => {
+  for (const x of [-half, half])
+    flap(
+      k,
+      [
+        [x, Y + 0.036, -0.32],
+        [x * 0.4, Y + 0.2, -0.45],
+        [x * 0.4, Y + 0.2, -0.51],
+        [x, Y + 0.036, -0.485],
+      ],
+      c,
+    );
+};
 export function aircraft(k: Kit, kind: string): boolean {
-  if (kind !== 'liner') return false;
   const Y = 0.055,
     R = 0.052;
+  // The tail fin in the colour of the company: see 'locoMark' in works.ts.
+  if (kind === 'linerMark') {
+    fin(k, Y, 0.0055, '#ffffff');
+    return true;
+  }
+  if (kind !== 'liner') return false;
   loft(
     k,
     [
@@ -63,17 +81,6 @@ export function aircraft(k: Kit, kind: string): boolean {
     );
     k.box(s * 0.18, Y - 0.026, 0.05, 0.006, 0.026, 0.07, '#cfd6da');
   }
-  // Tail fin in the colours of the company.
-  for (const x of [-0.004, 0.004])
-    flap(
-      k,
-      [
-        [x, Y + 0.036, -0.32],
-        [x * 0.4, Y + 0.2, -0.45],
-        [x * 0.4, Y + 0.2, -0.51],
-        [x, Y + 0.036, -0.485],
-      ],
-      '#d8433b',
-    );
+  fin(k, Y, 0.004, '#d8433b');
   return true;
 }

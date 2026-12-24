@@ -22,6 +22,8 @@ export function light(i: number, axis: number, sec: number): Light {
   if (Math.floor(p) % 2 !== axis) return 'red';
   return f < 0.78 ? 'green' : f < 0.9 ? 'amber' : 'red';
 }
+/** Red for less than a second: the moment when bad drivers still go through. */
+export const justRed = (i: number, axis: number, sec: number) => light(i, axis, sec - 0.9) !== 'red';
 /** Time left before the lights of that axis change, in seconds; 0 when they are not green. */
 export function leftToWalk(i: number, axis: number, sec: number): number {
   const p = sec / PHASE + (i % 7) * 0.4;

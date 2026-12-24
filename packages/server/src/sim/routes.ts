@@ -12,18 +12,22 @@ import {
   type LineDTO,
   MAP,
   MAX_ROUTES,
+  METRO_POP,
+  metroIssue,
   ROUTE_HUES,
   ROUTES,
   type RouteDTO,
   type RouteKind,
+  tube,
 } from '@mandat/shared';
 import { broke, mine } from './edit.ts';
 import { no, ok, type Result } from './result.ts';
 import { RoadNet } from './roads.ts';
-import type { City, World } from './world.ts';
+import type { Building, City, World } from './world.ts';
 
-/** Cells joined by the stops, along the streets, or null when a street is missing. */
-export function track(w: World, stops: number[]): number[] | null {
+/** Cells joined by the stops, along the streets or right under the town, or null when a street is missing. */
+export function track(w: World, stops: number[], k: RouteKind = 'bus'): number[] | null {
+  if (k === 'metro') return stops.every((i) => w.road[i]) ? tube(stops) : null;
   const path: number[] = [];
   for (let k = 1; k < stops.length; k++) {
     if (!w.road[stops[k]] || !w.road[stops[k - 1]]) return null;
@@ -37,7 +41,7 @@ const depots = (w: World, c: City) => w.of(c.id, 'bus').filter((b) => b.ready <=
 /** Price of new works, counting only the rails that are not there yet. */
 function price(w: World, k: RouteKind, stops: number[], path: number[], was: RouteDTO | undefined): number {
   const laid = new Set(
-      w.routes.filter((r) => r.k === 'tram' && r.city === was?.city).flatMap((r) => track(w, r.stops) ?? []),
+      w.routes.filter((r) => r.k === k && r.city === was?.city).flatMap((r) => track(w, r.stops, k) ?? []),
     ),
     old = new Set(was?.stops);
   return (
@@ -57,7 +61,8 @@ export function layRoute(
   if (o.id && !r) return no('Ligne inconnue');
   if (!r && own.length >= MAX_ROUTES) return no(`${MAX_ROUTES} lignes au maximum`);
   if (!r && !o.stops) return no('Placez au moins deux arrêts');
-  if (!r && !depots(w, c).length) return no('Il faut d’abord un dépôt de bus en service');
+  if (!r && k === 'metro' && c.pop < METRO_POP) return no(`Un métro demande une ville de ${METRO_POP} habitants`);
+  if (!r && k !== 'metro' && !depots(w, c).length) return no('Il faut d’abord un dépôt de bus en service');
   if (o.stops) {
     const stops = o.stops.filter((i, n) => i !== o.stops![n - 1]);
     if (stops.length < 2) return no('Placez au moins deux arrêts');
@@ -65,7 +70,9 @@ export function layRoute(
       if (!w.road[i] || w.road[i] === 3) return no('Un arrêt se pose sur une rue ou une avenue');
       if (!mine(w, c, i)) return no('Un arrêt est hors de votre territoire');
     }
-    const path = track(w, stops);
+    const wrong = k === 'metro' ? metroIssue(stops) : '';
+    if (wrong) return no(wrong);
+    const path = track(w, stops, k);
     if (!path) return no('Aucune rue ne relie ces arrêts');
     if (path.length < 5) return no('Ligne trop courte : on irait plus vite à pied');
     if (path.length > 260) return no('Ligne trop longue');
@@ -89,7 +96,7 @@ export function layRoute(
         id: w.id(),
         city: c.id,
         k,
-        name: k === 'tram' ? `Tram ${'ABCDEFGH'[n - 1]}` : `Ligne ${n}`,
+        name: k === 'metro' ? `Métro ${n}` : k === 'tram' ? `Tram ${'ABCDEFGH'[n - 1]}` : `Ligne ${n}`,
         hue,
         stops,
         veh: o.veh ?? 2,
@@ -144,29 +151,38 @@ const nearest = (r: RouteDTO, i: number) => {
   });
   return best;
 };
-/** Line that takes somebody from one cell to the other, if one runs today and still has room. */
+/** Line that takes somebody from one cell to the other, if one runs today and still has room. The metro first. */
 export function lineFor(w: World, from: number, to: number) {
   const both = w.near[from] & w.near[to];
   if (!both) return null;
+  let best: { r: World['routes'][number]; a: number } | null = null;
   for (let n = 0; n < w.routes.length; n++) {
     if (!(both & (1 << n))) continue;
     const r = w.routes[n];
     if (!r.live) continue;
     const a = nearest(r, from),
       b = nearest(r, to);
-    if (a !== b && r.now[a] < r.live) return { r, a };
+    if (a === b || r.now[a] >= r.live) continue;
+    if (r.k === 'metro') return { r, a };
+    best ??= { r, a };
   }
-  return null;
+  return best;
+}
+/** The way from a depot to the first stop of a line. */
+export function yardOf(w: World, d: Building, to: number): LineDTO['yard'] {
+  const gate = d.road >= 0 ? d.road : w.access(d),
+    p = gate >= 0 && gate !== to ? w.roads.path(gate, to) : null;
+  return { b: d.id, p: p ? RoadNet.corners(p) : [to], len: p ? p.length - 1 : 0 };
 }
 /** The lines as the timetable wants them. */
 export function drawnLines(w: World): LineDTO[] {
   const out: LineDTO[] = [];
   for (const r of w.routes) {
     const c = w.cities[r.city],
-      d = depots(w, c)[0],
-      path = track(w, r.stops);
+      d = r.k === 'metro' ? undefined : depots(w, c)[0],
+      path = track(w, r.stops, r.k);
     // Without a depot or a street the line stays on the map, stopped, with the reason.
-    const p = path ?? r.stops;
+    const p = r.k === 'metro' ? r.stops : (path ?? r.stops);
     let len = 0;
     for (let k = 1; k < p.length; k++) len += Math.hypot(cx(p[k]) - cx(p[k - 1]), cy(p[k]) - cy(p[k - 1]));
     out.push({
@@ -174,7 +190,7 @@ export function drawnLines(w: World): LineDTO[] {
       k: r.k,
       a: r.city,
       b: -1,
-      p: path ? RoadNet.corners(path) : p,
+      p: path && r.k !== 'metro' ? RoadNet.corners(path) : p,
       len: Math.round(len * 100) / 100,
       on: true,
       why: '',
@@ -183,6 +199,7 @@ export function drawnLines(w: World): LineDTO[] {
       route: r.id,
       stops: r.stops,
       veh: r.veh,
+      ...(r.k === 'bus' && d && path && { yard: yardOf(w, d, r.stops[0]) }),
     });
   }
   return out;

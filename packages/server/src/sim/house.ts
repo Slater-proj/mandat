@@ -1,5 +1,5 @@
 /** The player's own life: a salary, a home to buy, extend and furnish, and dinners that make a reputation. */
-import { comfortOf, cx, cy, FURNITURE, fits, HOMES, type HouseDTO, type PlacedItem } from '@mandat/shared';
+import { comfortOf, cx, cy, FURNITURE, fits, HOMES, type HouseDTO, type PlacedItem, taken } from '@mandat/shared';
 import { no, ok, type Result } from './commands.ts';
 import { clamp } from './rng.ts';
 import { type City, type Player, staked, type World } from './world.ts';
@@ -45,7 +45,7 @@ function settle(w: World, p: Player, c: City) {
   let best = -1,
     top = -1e9;
   for (let i = 0; i < w.zone.length; i++) {
-    if (kept.has(i) || w.zone[i] > 1 || w.at[i] || w.road[i] || w.rail[i] || w.span[i] || w.wall[i]) continue;
+    if (kept.has(i) || w.zone[i] > 1 || w.at[i] || w.road[i] || w.rail[i] || taken(w.span[i]) || w.wall[i]) continue;
     if (w.owner[i] !== c.id + 1 || w.isWater(i)) continue;
     const x = cx(i),
       y = cy(i);

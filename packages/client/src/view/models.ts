@@ -1,15 +1,18 @@
 /** Building library: procedural geometries, one per type, level and variant. */
 
-import { type BType, BUILDINGS } from '@mandat/shared';
+import { type BType, BUILDINGS, CAR_PARKS } from '@mandat/shared';
 import * as T from 'three';
 import { aircraft } from './aircraft.ts';
 import { beast } from './beasts.ts';
 import { boat } from './boats.ts';
+import { civic, faces } from './civic.ts';
 import { estate, hasPlan } from './estates.ts';
 import { coach, utility } from './fleet.ts';
 import { garden, SMALL } from './foliage.ts';
 import { hall } from './halls.ts';
+import { hauling } from './hauling.ts';
 import { ride } from './leisure.ts';
+import { parcel } from './parcels.ts';
 import { moving, place, site } from './places.ts';
 import { troop } from './troops.ts';
 import { annex, pod, reskin } from './upgrades.ts';
@@ -30,6 +33,7 @@ const MATS: Record<C, number> = {
   '#3f7fa8': 2,
   '#c93f33': 3,
   '#b5382d': 3,
+  '#a5573f': 3,
   '#f4ecd8': 5,
   '#fbf5e6': 5,
   '#e4ddcc': 5,
@@ -57,14 +61,30 @@ const MATS: Record<C, number> = {
   '#b0a999': 5,
   '#c9c4b6': 5,
 };
+/** Drawn by revolution, with enough sides for a circle rather than a hexagon. */
+function round(g: T.BufferGeometry) {
+  const { widthSegments: a = 0, radialSegments: b = 0 } =
+    (g as { parameters?: { widthSegments?: number; radialSegments?: number } }).parameters ?? {};
+  return (/Sphere/.test(g.type) && a >= 7) || (/Cylinder|Cone|Torus/.test(g.type) && b >= 12);
+}
+/** Ground of a building open to vehicles: `mouth` is the lane from the street (x, width, how far in), bays are x, z, heading. */
+export interface Yard {
+  mouth: [number, number, number] | null;
+  bays: [number, number, number][];
+}
+/** Any green ground is the grass of the map: it grows, yellows and whitens with it. */
+const grassy = (c: C) => {
+  const { r, g, b } = col.set(c);
+  return g > r * 1.05 && g > b * 1.4;
+};
 /**
  * What a building stands on. A garden slopes down into the land around it; a paved yard is held by a low stone wall with
  * a coping. Neither is a block laid on the grass.
  */
 export function plot(k: Kit, w: number, c: C) {
-  if (MATS[c] === 9) {
+  if (MATS[c] === 9 || grassy(c)) {
     const from = k.n.length;
-    k.hip(0, -1.2, 0, w + BANK, 1.22, w + BANK, c, w / (w + BANK));
+    k.hip(0, -1.2, 0, w + BANK, 1.22, w + BANK, LAWN, w / (w + BANK));
     // Lit like the ground around it.
     for (let i = from; i < k.n.length; i += 3) [k.n[i], k.n[i + 1], k.n[i + 2]] = [0, 1, 0];
     return k;
@@ -103,7 +123,8 @@ export class Kit {
   }
   add(geo: T.BufferGeometry, c: C, glow = 0) {
     const q = geo.index ? geo.toNonIndexed() : geo;
-    q.computeVertexNormals();
+    // Tanks, domes and drums are round; everything else has edges.
+    if (!round(geo)) q.computeVertexNormals();
     const P = q.attributes.position,
       N = q.attributes.normal;
     col.set(c);
@@ -113,6 +134,19 @@ export class Kit {
       this.c.push(col.r, col.g, col.b);
       this.g.push(glow || -(MATS[c] ?? 0));
       this.w.push(...this.cur);
+    }
+    return this;
+  }
+  /** An aerial dish leaning by `lean`, with its hollow side too: seen from the front, a bare bowl would vanish. */
+  dish(x: number, y: number, z: number, r: number, open: number, lean: number, c: C) {
+    for (const s of [1, -1]) {
+      const g = new T.SphereGeometry(r * (s > 0 ? 1 : 0.985), 18, 6, 0, Math.PI * 2, 0, open),
+        l = g.index!;
+      if (s < 0) for (let i = 0; i < l.count; i += 3) l.setXYZ(i, l.getX(i), l.getX(i + 2), l.getX(i + 1));
+      // Its own normals follow the outside: the hollow needs them turned.
+      if (s < 0)
+        for (let i = 0, n = g.attributes.normal; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+      this.add(g.rotateX(lean).translate(x, y, z), c);
     }
     return this;
   }
@@ -126,6 +160,13 @@ export class Kit {
   cyl(x: number, y: number, z: number, r0: number, r1: number, h: number, c: C, seg = 10, glow = 0) {
     const g = new T.CylinderGeometry(r1, r0, h, seg);
     g.translate(x, y + h / 2, z);
+    return this.add(g, c, glow);
+  }
+  /** A round plate facing the street: clock, seal, top of an arch. */
+  disc(x: number, y: number, z: number, r: number, c: C, glow = 0) {
+    const g = new T.CylinderGeometry(r, r, 0.01, 18);
+    g.rotateX(Math.PI / 2);
+    g.translate(x, y, z);
     return this.add(g, c, glow);
   }
   gable(x: number, y: number, z: number, w: number, h: number, d: number, c: C, turn = false) {
@@ -246,8 +287,11 @@ export class Kit {
     utility(this, x, z, ry + Math.PI / 2, long, c, band, c === '#ffffff' || c === '#d63427');
     return this;
   }
+  /** Where vehicles come in from the street, along the front, and the bays marked on the ground: see `Yard`. */
+  yard: Yard = { mouth: null, bays: [] };
   build() {
     const g = new T.BufferGeometry();
+    g.userData.yard = this.yard;
     g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3));
     g.setAttribute('normal', new T.Float32BufferAttribute(this.n, 3));
     g.setAttribute('color', new T.Float32BufferAttribute(this.c, 3));
@@ -262,6 +306,46 @@ const LAWN = '#8dbb62',
   PAVE = '#cfcdc4';
 const base = plot;
 
+/** What a building lays on the pavement of a street, in front of its plot, is shortened by this on that of an avenue. */
+const NARROW = 0.66;
+/** Tarmac from the street into a plot of half side `L`: see `Plot.mouth`. */
+export function driveway(k: Kit, L: number, x: number, w: number, to: number) {
+  const out = L + 0.24;
+  k.yard.mouth = [x, w, to];
+  k.box(x, 0.0215, (to + out) / 2, w, 0.0095, out - to, '#5c6268');
+  // Sloping kerb stones on both sides, and a bollard that keeps the wheels off the pavement.
+  for (const s of [-1, 1])
+    k.box(x + s * (w / 2 + 0.012), 0.02, L + 0.11, 0.024, 0.012, 0.26, '#d9d4c6').cyl(
+      x + s * (w / 2 + 0.03),
+      0.02,
+      L + 0.02,
+      0.009,
+      0.009,
+      0.07,
+      '#59636a',
+      6,
+    );
+  for (let i = 0; i < 4; i++) k.box(x + w * (0.08 + i * 0.12), 0.0312, L + 0.21, w * 0.075, 0.001, 0.014, '#f3f4f2');
+}
+/** Services with vehicles of their own whose ground is open to the street: where these come out, how wide, how deep. */
+const DRIVES: Partial<Record<BType, [number, number, number]>> = {
+  fire: [-0.1, 0.7, 0.22],
+  police: [0.3, 0.24, 0.2],
+  clinic: [0.27, 0.24, 0.3],
+  prison: [0.9, 0.36, 0.9],
+  hall: [0.7, 0.26, 0.6],
+  bus: [-0.55, 0.7, 0.68],
+  depot: [0, 1.5, 0.8],
+  market: [-0.75, 0.3, 0.6],
+  lumber: [0.5, 0.5, 1.1],
+  quarry: [0.6, 0.5, 1.9],
+  farm: [0.8, 0.4, 2.2],
+  reserve: [0.6, 0.3, 0.6],
+  biogas: [0.6, 0.34, 0.6],
+  hydro: [0.9, 0.34, 1],
+  port: [-1, 0.6, 1.4],
+};
+
 /** A building, with the wings and the generation of equipment it was given. */
 export function model(
   type: string,
@@ -270,18 +354,27 @@ export function model(
   n = BUILDINGS[type as BType]?.size ?? 1,
   ext = 0,
   gen = 0,
+  avenue = false,
 ): T.BufferGeometry {
-  const k = shape(type, lv, v, n);
+  const k = shape(type, lv, v, n),
+    d = DRIVES[type as BType];
+  if (d && !k.yard.mouth && n >= (BUILDINGS[type as BType]?.size ?? 1)) driveway(k, n / 2, ...d);
   if (type !== 'site') {
     reskin(k, 0, 0, gen, type.length);
-    annex(k, ext, gen, n);
+    annex(k, CAR_PARKS[type as BType] ? 0 : ext, gen, n);
   }
+  // The carriageway of an avenue is wider: the way in stops at its kerb, not on the tarmac.
+  if (avenue && k.yard.mouth)
+    for (let i = 2; i < k.p.length; i += 3)
+      if (k.p[i] > n / 2 && k.p[i - 1] > 0) k.p[i] = n / 2 + (k.p[i] - n / 2) * NARROW;
   return k.build();
 }
 function shape(type: string, lv: number, v: number, n: number): Kit {
   const k = new Kit((type === 'hall' ? 0 : v) + lv * 11 + type.length * 3);
   // Plots drawn at full scale since 0.8. Older, smaller ones keep the building they were given.
   if (n >= (BUILDINGS[type as BType]?.size ?? 1) && estate(k, type, n, v)) return k;
+  if (n > 1 && parcel(k, type, lv, n, v)) return k;
+  if (type !== 'hall' && civic(k, type, v)) return k;
   switch (type) {
     case 'hall':
       // Low bits: what the mayor chose. High bits: the regime (see halls.ts).
@@ -804,10 +897,7 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
         k.add(g, '#e6e9e2');
       }
       {
-        const g = new T.SphereGeometry(0.17, 10, 6, 0, 6.3, 0, 1.2);
-        g.rotateX(1.0);
-        g.translate(0.3, 0.42, -0.28);
-        k.add(g, '#cfd6da').cyl(0.3, 0.02, -0.3, 0.025, 0.02, 0.36, '#777', 6);
+        k.dish(0.3, 0.42, -0.15, 0.17, 1.2, -2.1, '#cfd6da').cyl(0.3, 0.02, -0.3, 0.025, 0.02, 0.32, '#777', 6);
       }
       break;
     case 'bunker':
@@ -831,7 +921,10 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
   return k;
 }
 /** Different drawings of the same building. Only those in use are ever built. */
-export const variants = (t: string) => (t === 'farm' ? 12 : hasPlan(t) ? 6 : t === 'park' ? 2 : 1);
+export const variants = (t: string) =>
+  t === 'farm' ? 12 : hasPlan(t) ? 6 : t === 'park' ? 2 : LARGE.has(t) ? 6 : faces(t);
+/** Zoned kinds: on more than one cell they have a plan each, see parcels.ts. */
+const LARGE = new Set(['res', 'com', 'ind']);
 export function blades() {
   const k = new Kit();
   for (let i = 0; i < 3; i++) {
@@ -853,55 +946,6 @@ const wheels = (k: Kit, w: number, z: number[], r: number) => {
   return k;
 };
 export const capsule = () => pod(wheels(new Kit(), 0.052, [-0.08, 0.08], 0.02)).build();
-/** Two wheels in line, at a given distance. */
-const pair = (k: Kit, z: number, r: number) => {
-  for (const Z of [-z, z]) {
-    const g = new T.CylinderGeometry(r, r, 0.012, 12);
-    g.rotateZ(Math.PI / 2);
-    g.translate(0, r, Z);
-    k.add(g, '#1d2024');
-  }
-  return k;
-};
-/** Rider leaning towards the handlebar. The clothes take the colour of the instance. */
-const rider = (k: Kit, y: number, helmet: string) => {
-  const g = new T.CylinderGeometry(0.02, 0.017, 0.07, 7);
-  g.rotateX(0.35);
-  g.translate(0, y + 0.035, -0.005);
-  k.add(g, '#ffffff');
-  for (const s of [-1, 1]) {
-    const leg = new T.BoxGeometry(0.011, 0.06, 0.013);
-    leg.rotateX(-0.5);
-    leg.translate(s * 0.02, y - 0.022, 0.01);
-    k.add(leg, '#2f3a4a');
-    const arm = new T.BoxGeometry(0.009, 0.05, 0.01);
-    arm.rotateX(-1);
-    arm.translate(s * 0.022, y + 0.045, 0.028);
-    k.add(arm, '#ffffff');
-  }
-  const head = new T.SphereGeometry(0.018, 8, 6);
-  head.translate(0, y + 0.088, 0.018);
-  return k.add(head, helmet);
-};
-/** `rest`: leaning against a wall, nobody on it. */
-export function bike(rest = false) {
-  const k = pair(new Kit(), 0.045, 0.026);
-  k.box(0, 0.05, 0.005, 0.007, 0.007, 0.07, '#c8543f')
-    .box(0, 0.03, 0, 0.007, 0.03, 0.008, '#c8543f')
-    .box(0, 0.066, 0.04, 0.05, 0.006, 0.006, '#2b2f35')
-    .box(0, 0.066, -0.022, 0.014, 0.007, 0.025, '#2b2f35');
-  return (rest ? k : rider(k, 0.075, '#e9eef0')).build();
-}
-export function moto(rest = false) {
-  const k = pair(new Kit(), 0.058, 0.03);
-  k.box(0, 0.032, 0, 0.028, 0.035, 0.07, '#4a4f55')
-    .box(0, 0.06, 0.015, 0.03, 0.022, 0.055, '#ffffff')
-    .box(0, 0.062, -0.035, 0.026, 0.012, 0.055, '#1d2024')
-    .box(0, 0.085, 0.05, 0.06, 0.007, 0.007, '#2b2f35')
-    .box(0, 0.068, 0.066, 0.022, 0.02, 0.01, '#fff3c4', 1)
-    .box(0, 0.062, -0.066, 0.016, 0.01, 0.006, '#e0352b', 0.8);
-  return (rest ? k : rider(k, 0.078, '#23252b')).build();
-}
 export function bus() {
   const k = new Kit();
   coach(k);
@@ -910,8 +954,22 @@ export function bus() {
 /** Passer-by: 1 skin, 2 hair, 3 trousers, 4 clothes, 5 dress, 6 backpack, 7 long hair. The shader picks each look and animates walking. */
 export function walker(face = false) {
   const k = new Kit(),
-    limb = (x: number, y: number, z: number, r0: number, r1: number, h: number, seg = 5) =>
-      k.cyl(x, y, z, r0, r1, h, '#ffffff', seg),
+    // Lit as something round: a thigh with five flat sides would look like a crate.
+    round = (from: number, x: number, z: number, flat = 1) => {
+      for (let i = from; i < k.n.length; i += 3) {
+        const X = k.p[i] - x,
+          Z = (k.p[i + 2] - z) / flat,
+          l = Math.hypot(X, Z);
+        if (Math.abs(k.n[i + 1]) > 0.8 || l < 1e-4) continue;
+        k.n[i] = X / l;
+        k.n[i + 2] = Z / l;
+      }
+    },
+    limb = (x: number, y: number, z: number, r0: number, r1: number, h: number, seg = face ? 9 : 5) => {
+      const n = k.n.length;
+      k.cyl(x, y, z, r0, r1, h, '#ffffff', seg);
+      round(n, x, z);
+    },
     ball = (r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, half = Math.PI) => {
       const g = new T.SphereGeometry(r, 7, 5, 0, Math.PI * 2, 0, half);
       g.scale(sx, sy, sz);
@@ -933,15 +991,19 @@ export function walker(face = false) {
     limb(s * 0.0135, 0.008, 0, 0.0085, 0.0125, 0.078);
     k.tag(8, s * 0.55, 0.082).box(s * 0.0135, 0, 0.005, 0.016, 0.011, 0.031, '#2a2624');
     k.tag(4, s * -0.5, 0.135);
-    limb(s * 0.0335, 0.092, 0, 0.0075, 0.0095, 0.044);
+    limb(s * 0.0325, 0.092, 0, 0.0075, 0.0095, 0.042);
+    // The round of the shoulder, joined to the body whatever the swing of the arm.
+    ball(0.0112, s * 0.0305, 0.134, 0, 1, 0.92, 1);
     k.tag(1, s * -0.5, 0.135);
-    limb(s * 0.0335, 0.07, 0, 0.006, 0.0068, 0.023);
+    limb(s * 0.0325, 0.07, 0, 0.006, 0.0068, 0.023);
   }
   k.tag(4);
-  const t = new T.CylinderGeometry(0.0285, 0.0215, 0.062, 8);
+  const t = new T.CylinderGeometry(0.0285, 0.0215, 0.062, face ? 14 : 8);
   t.scale(1, 1, 0.62);
   t.translate(0, 0.11, 0);
+  let from = k.n.length;
   k.add(t, '#ffffff');
+  round(from, 0, 0, 0.62);
   ball(0.0285, 0, 0.141, 0, 1, 0.3, 0.62, Math.PI / 2);
   k.tag(3);
   const p = new T.CylinderGeometry(0.0215, 0.0235, 0.016, 8);
@@ -956,10 +1018,12 @@ export function walker(face = false) {
   k.tag(7);
   ball(0.017, 0, 0.158, -0.012, 1.05, 1.5, 0.62);
   k.tag(5);
-  const d = new T.CylinderGeometry(0.0215, 0.036, 0.055, 9);
+  const d = new T.CylinderGeometry(0.0215, 0.036, 0.055, face ? 16 : 9);
   d.scale(1, 1, 0.8);
   d.translate(0, 0.066, 0);
+  from = k.n.length;
   k.add(d, '#ffffff');
+  round(from, 0, 0, 0.8);
   k.tag(6).box(0, 0.095, -0.026, 0.034, 0.043, 0.02, '#a24b3a');
   if (face) {
     // Seen from close: eyes, brows, nose, mouth, ears, and for some a beard, glasses or a cap.
@@ -987,7 +1051,7 @@ export function walker(face = false) {
     ball(0.0222, 0, 0.1765, -0.001, 1, 0.92, 1.04, Math.PI / 2);
     k.box(0, 0.1762, 0.0215, 0.03, 0.0022, 0.02, '#ffffff');
     // Hands, and a belt.
-    for (const s of [-1, 1]) k.tag(1, s * -0.5, 0.135).box(s * 0.0335, 0.062, 0.001, 0.009, 0.012, 0.011, '#ffffff');
+    for (const s of [-1, 1]) k.tag(1, s * -0.5, 0.135).box(s * 0.0325, 0.062, 0.001, 0.009, 0.012, 0.011, '#ffffff');
     k.tag(15).box(0, 0.0785, 0, 0.0445, 0.0055, 0.0305, '#33261d');
   }
   return k.build();
@@ -1003,7 +1067,8 @@ export function gear(k: string) {
     moving(q, k) ||
     rolling(q, k) ||
     motion(q, k) ||
-    ride(q, k)
+    ride(q, k) ||
+    hauling(q, k)
   )
     return q.build();
   switch (k) {
@@ -1032,10 +1097,73 @@ export function gear(k: string) {
       break;
     // Bus shelter: glass back, roof, bench, and the sign on its pole.
     // Traffic lights: the three lamps are lit by whoever draws the traffic.
+    case 'signStop': {
+      q.box(0, 0, -0.006, 0.009, 0.2, 0.009, '#8b9399');
+      const disc = (r: number, z: number, c: string) => {
+        const g = new T.CylinderGeometry(r, r, 0.004, 8);
+        g.rotateY(Math.PI / 8);
+        g.rotateX(Math.PI / 2);
+        g.translate(0, 0.205, z);
+        q.add(g, c);
+      };
+      disc(0.042, 0, '#f4f4f2');
+      disc(0.038, 0.001, '#c8202c');
+      // STOP, five dots high.
+      ['11110111010111', '10001101101101', '11101101010111', '00101101010100', '11101100100100'].forEach((l, j) => {
+        for (let i = 0; i < l.length; i++)
+          if (l[i] === '1') q.box((i - 6.5) * 0.0042, 0.2105 - j * 0.0042, 0.0032, 0.0042, 0.0042, 0.001, '#ffffff');
+      });
+      break;
+    }
+    case 'signYield': {
+      q.box(0, 0, -0.006, 0.009, 0.2, 0.009, '#8b9399');
+      const flag = (r: number, z: number, c: string) => {
+        const g = new T.CylinderGeometry(r, r, 0.004, 3);
+        g.rotateX(Math.PI / 2);
+        g.rotateZ(Math.PI);
+        g.translate(0, 0.205, z);
+        q.add(g, c);
+      };
+      flag(0.052, 0, '#c8202c');
+      flag(0.034, 0.001, '#f7f7f4');
+      break;
+    }
     case 'light':
       q.box(0, 0, 0, 0.014, 0.26, 0.014, '#4b5157')
         .box(0, 0.25, 0, 0.04, 0.1, 0.026, '#23282c')
         .box(0, 0.35, 0.006, 0.046, 0.005, 0.034, '#23282c');
+      break;
+    // Way down to the metro: a stair between two railings, and the sign that shows from afar.
+    case 'mouth':
+      q.box(0, 0, 0, 0.17, 0.008, 0.36, '#cfd4d8').box(0, 0.008, 0.015, 0.11, 0.002, 0.3, '#14181c');
+      for (let i = 0; i < 6; i++)
+        q.box(0, 0.009, 0.15 - i * 0.045, 0.11, 0.004 - i * 0.0005, 0.022, i < 3 ? '#a9b0b5' : '#6b737a');
+      for (const s of [-1, 1]) {
+        q.box(s * 0.068, 0.008, 0, 0.01, 0.05, 0.33, '#3c6b53').box(s * 0.068, 0.082, 0, 0.012, 0.008, 0.34, '#2c5140');
+        for (const z of [-0.16, -0.08, 0, 0.08, 0.16]) q.box(s * 0.068, 0.05, z, 0.008, 0.036, 0.008, '#2c5140');
+      }
+      q.box(0, 0.008, -0.165, 0.14, 0.05, 0.01, '#3c6b53').box(0, 0.082, -0.165, 0.146, 0.008, 0.012, '#2c5140');
+      for (const s of [-1, 1]) q.box(s * 0.068, 0, 0.165, 0.012, 0.25, 0.012, '#2c5140');
+      q.box(0, 0.215, 0.165, 0.15, 0.04, 0.014, '#2f5f9e', 0.4);
+      // M, seen from both sides.
+      for (const z of [0.1735, 0.1565])
+        ['10001', '11011', '10101', '10001', '10001'].forEach((l, j) => {
+          for (let i = 0; i < 5; i++)
+            if (l[i] === '1') q.box((i - 2) * 0.0055, 0.246 - j * 0.0055, z, 0.0055, 0.0055, 0.001, '#ffffff', 0.9);
+        });
+      break;
+    // A metro car: short, wide doors, one coloured band.
+    case 'metro':
+      q.box(0, 0.02, 0, 0.17, 0.055, 0.5, '#e9edf0')
+        .box(0, 0.075, 0, 0.172, 0.06, 0.48, '#26343f', 0.6)
+        .box(0, 0.135, 0, 0.17, 0.025, 0.5, '#ffffff')
+        .box(0, 0.05, 0, 0.176, 0.016, 0.5, '#2f9a75', 0.3);
+      for (const z of [-0.17, 0, 0.17])
+        for (const s of [-1, 1]) q.box(s * 0.0865, 0.024, z, 0.003, 0.1, 0.07, '#c7ced3', 0.3);
+      for (const s of [-1, 1])
+        q.box(0, 0.075, s * 0.2505, 0.13, 0.055, 0.004, '#1d2a34')
+          .box(-0.05, 0.045, s * 0.252, 0.03, 0.014, 0.004, '#fff3c4', 1)
+          .box(0.05, 0.045, s * 0.252, 0.03, 0.014, 0.004, '#fff3c4', 1);
       break;
     case 'stop':
       q.box(0, 0, 0, 0.36, 0.012, 0.12, '#cfd4d8')

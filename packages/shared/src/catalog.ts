@@ -77,6 +77,8 @@ export type BType =
   | 'sports'
   | 'zoo'
   | 'fair'
+  | 'ski'
+  | 'riviera'
   | 'cemetery'
   | 'carpark'
   | 'garage';
@@ -582,6 +584,20 @@ export const BUILDINGS: Record<BType, BDef> = {
     power: -14,
     desc: 'Montagnes russes, manège et tour de chute. Recettes les beaux jours, vacarme pour les voisins.',
   }),
+  ski: b('Station de ski', 'leisure', 3, 16000, 240, [16], {
+    service: 'leisure',
+    radius: 26,
+    power: -12,
+    desc: 'Téléphérique, pistes et chalet d’altitude. À bâtir au pied d’un sommet. Skieurs l’hiver, randonneurs l’été.',
+  }),
+  riviera: b('Station balnéaire', 'leisure', 3, 14000, 210, [14], {
+    service: 'leisure',
+    radius: 24,
+    power: -9,
+    water: -8,
+    shore: true,
+    desc: 'Grand hôtel, promenade et jetée au bord de l’eau. Vit d’une plage propre et des étés chauds.',
+  }),
   cemetery: b('Cimetière', 'services', 2, 1800, 20, [1], {
     service: 'faith',
     radius: 16,
@@ -602,9 +618,10 @@ export const COST = {
   street: 25,
   avenue: 60,
   bridge: 260,
-  // Tracks and motorways: price left to the city, the region pays the other half.
-  highway: 75,
-  viaduct: 170,
+  // Tracks and motorways: price left to the city, the region pays the other half. Per carriageway, one cell wide.
+  highway: 45,
+  viaduct: 130,
+  tunnel: 210,
   rail: 19,
   railBridge: 105,
   zone: 8,
@@ -617,6 +634,21 @@ export const COST = {
 export const ROAD_NAMES = ['', 'Rue', 'Avenue', 'Autoroute'];
 export const ROAD_UPKEEP = [0, 0.35, 0.9, 1.7];
 export const RAIL_UPKEEP = 0.5;
+/** Price of laying the surface of one cell again when it is ruined, by road level. */
+export const MEND = [0, 38, 90, 120];
+/** State of a street, by `stageOf`. */
+export const STAGES = ['Chaussée en bon état', 'Chaussée usée', 'Chaussée fissurée', 'Nids-de-poule'];
+/** Care taken of the streets. `from`: wear at which the road crew comes by itself, 0 for never. */
+export const ROADWORKS = [
+  { name: 'Sur demande', desc: 'Rien n’est réparé sans votre ordre. Gratuit, jusqu’aux nids-de-poule.', from: 0 },
+  { name: 'Entretien courant', desc: 'L’équipe voirie refait les chaussées fissurées.', from: 60 },
+  {
+    name: 'Entretien soigné',
+    desc: 'Les rues sont refaites avant de se fissurer : plus cher, toujours lisses.',
+    from: 34,
+  },
+] as const;
+export type Roadworks = 0 | 1 | 2;
 /** Vehicles a cell absorbs before it jams, and time needed to cross it (a street is 1). */
 /** Places in each kind of car park. */
 export const CAR_PARKS: Partial<Record<BType, number>> = { carpark: 32, garage: 140 };
@@ -1063,7 +1095,18 @@ export interface Plu {
   style: number;
   height: 1 | 2 | 3;
   green: 0 | 1 | 2;
+  /** Side of the largest plot a developer may ask for, in cells. */
+  lots: Lots;
 }
+/** Plot sizes a planning rule may allow. */
+export const LOTS = [1, 2, 4, 8] as const;
+export type Lots = (typeof LOTS)[number];
+export const LOT_NAMES: Record<Lots, string> = {
+  1: 'Petites parcelles',
+  2: 'Immeubles et villas',
+  4: 'Grands ensembles',
+  8: 'Centres commerciaux',
+};
 
 // --- Research: slow progress that changes the city over decades ---
 export interface TechDef {

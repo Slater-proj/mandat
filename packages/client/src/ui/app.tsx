@@ -12,12 +12,16 @@ import {
   featOf,
   GIFTS,
   GRANTS,
+  HIGHWAY,
   MAX_BRUSH,
+  METRO_POP,
   NEEDS,
   NET_KEYS,
   NETS,
   type Net,
   NUISANCE,
+  PASSES,
+  type Pass,
   POWERS,
   type Power,
   RAZE,
@@ -58,6 +62,7 @@ import { dayNow, days, eur, nf, plural, SEASONS, short, since } from './bits.tsx
 import { DebateStage } from './civic.tsx';
 import { Command } from './command.tsx';
 import { Glory } from './crafts.tsx';
+import { LorrySheet } from './haulers.tsx';
 import { BICO } from './icons.ts';
 import { Login } from './lobby.tsx';
 import { Arrival, MainMenu, setMenu } from './menu.tsx';
@@ -67,7 +72,9 @@ import { Climb, Controls, Gate } from './pilot.tsx';
 import { Drawing } from './plan.tsx';
 import { LapseBar } from './power.tsx';
 import { SceneDialog, sceneOpen, Tracker } from './quest.tsx';
+import { Pins } from './rescue.tsx';
 import { SKY } from './sky.tsx';
+import { StreetSheet } from './street.tsx';
 
 type Ico = typeof I.X;
 const PICO: Record<Power, Ico> = {
@@ -165,15 +172,22 @@ const CATS: Cat[] = [
         t: { k: 'road', level: 3 },
         name: 'Autoroute',
         icon: I.Milestone,
-        cost: `${COST.highway} €`,
-        desc: 'La plus rapide, et la plus bruyante. Aucun bâtiment ne peut s’y brancher : reliez-la à vos avenues.',
+        cost: `${COST.highway * 2} €`,
+        desc: 'Deux chaussées, deux cases de large. Elle enjambe seule les rues et les rails qu’elle croise. Commencez et finissez sur une rue, ajoutez des échangeurs en chemin.',
       },
       {
-        t: { k: 'viaduct' },
-        name: 'Viaduc et bretelle',
-        icon: I.Cable,
-        cost: `${COST.viaduct} €`,
-        desc: 'Autoroute surélevée : elle enjambe rues et rails, et redescend seule à chaque bout. Tirez du viaduc vers une rue pour créer une bretelle d’entrée et de sortie.',
+        t: { k: 'mend' },
+        name: 'Réparer',
+        icon: I.Construction,
+        cost: 'selon l’usure',
+        desc: 'Encadrez les rues à refaire. Une seule rue ? Touchez-la, sans outil : sa fiche s’ouvre.',
+      },
+      {
+        t: { k: 'exit' },
+        name: 'Échangeur',
+        icon: I.Split,
+        cost: 'selon le terrain',
+        desc: 'Touchez une autoroute en ligne droite : un pont et deux bretelles s’y posent d’un coup. Reliez ensuite vos rues à chaque bout du pont.',
       },
       {
         t: { k: 'rail', two: false },
@@ -204,6 +218,14 @@ const CATS: Cat[] = [
         icon: I.TramFront,
         cost: `${ROUTES.tram.cell} € la case`,
         desc: 'Trois fois plus de places qu’un bus, et ses propres rails dans la rue.',
+      },
+      {
+        t: { k: 'route' },
+        kind: 'metro',
+        name: 'Métro',
+        icon: I.TrainFrontTunnel,
+        cost: `${ROUTES.metro.stop} € la station`,
+        desc: `Pour les grandes villes, dès ${METRO_POP} habitants. Le tunnel passe sous les maisons et ignore les bouchons. Touchez une station pour la déplacer, le tracé pour en ajouter une.`,
       },
     ],
   },
@@ -550,8 +572,28 @@ function Tuning({ view }: { view: View }) {
   return (
     <div class="tuning">
       {t?.k === 'net' && swap('remove', 'Poser', 'Retirer')}
-      {t?.k === 'road' && swap('swap', 'Tracer', 'Convertir l’existant')}
-      {(t?.k === 'road' || t?.k === 'rail' || t?.k === 'viaduct') && (
+      {t?.k === 'road' && t.level < HIGHWAY && swap('swap', 'Tracer', 'Convertir l’existant')}
+      {t?.k === 'road' && (t.level === HIGHWAY || !e.swap) && (
+        <fieldset class="chips" aria-label="Passage">
+          {(Object.keys(PASSES) as Pass[]).map((k) => (
+            <button
+              type="button"
+              key={k}
+              class={e.pass === k ? 'on' : ''}
+              aria-pressed={e.pass === k}
+              title={PASSES[k].desc}
+              onClick={() => {
+                e.pass = k;
+                fire('tool');
+                notify();
+              }}
+            >
+              {PASSES[k].name}
+            </button>
+          ))}
+        </fieldset>
+      )}
+      {(t?.k === 'road' || t?.k === 'rail') && (
         <fieldset class="chips" aria-label="Forme du tracé">
           {SHAPE_KEYS.map((k) => (
             <button
@@ -570,7 +612,7 @@ function Tuning({ view }: { view: View }) {
           ))}
         </fieldset>
       )}
-      {(t?.k === 'road' || t?.k === 'rail' || t?.k === 'viaduct') && e.shape === 'corner' && (
+      {(t?.k === 'road' || t?.k === 'rail') && e.shape === 'corner' && (
         <label title="Pendant le tracé : molette ou + et -. Maj maintenue : angle droit. F : virage de l’autre côté.">
           Virage
           <input
@@ -742,7 +784,7 @@ function Build({ view }: { view: View }) {
 function Steps() {
   const c = myCity();
   if (!c || c.pop > 60) return <Tracker />;
-  if (S.panel || S.agent || S.building || S.tool) return null;
+  if (S.panel || S.agent || S.building || S.street >= 0 || S.tool) return null;
   const z = [0, 0, 0, 0];
   for (let i = 0; i < S.zone.length; i++) if (S.zone[i] && S.owner[i] === c.id + 1) z[S.zone[i]]++;
   const l: [boolean, string][] = [
@@ -884,7 +926,7 @@ function Ticker({ view }: { view: View }) {
     .filter((n) => S.tick - n.tick < TICKS_PER_DAY * 1.2 && (n.big || n.city === S.viewCity))
     .filter((n, i, a) => a.findLastIndex((q) => q.text === n.text) === i)
     .slice(-3);
-  if (S.panel || S.agent || S.building) return null;
+  if (S.panel || S.agent || S.building || S.street >= 0) return null;
   return (
     <ul class="ticker">
       {l.map((n) => (
@@ -982,8 +1024,9 @@ export function App({ view }: { view: View }) {
       </div>
     );
   return (
-    <div class={`hud ${S.panel || S.agent || S.building ? 'has-sheet' : ''}`}>
+    <div class={`hud ${S.panel || S.agent || S.building || S.street >= 0 ? 'has-sheet' : ''}`}>
       <Labels view={view} />
+      <Pins view={view} />
       <Top view={view} />
       <Nav find={() => setFinding(true)}>
         <LayerButton />
@@ -994,6 +1037,8 @@ export function App({ view }: { view: View }) {
       <Command view={view} />
       <Panels view={view} />
       <Info view={view} />
+      <StreetSheet />
+      <LorrySheet />
       <Sky />
       <Ultimatum />
       <Crisis />

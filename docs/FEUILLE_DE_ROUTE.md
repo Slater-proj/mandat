@@ -144,28 +144,33 @@ Un mode en plus ; la carte et la stratégie restent le cœur du jeu, et la vue d
 - [x] Bitume, dalles, pluie et neige sur les rues ; places sans feux au milieu ; cascades entières
 - [x] Installation en une ligne, diagnostic, HTTPS en une commande. *Critère : essai réel dans la CI.*
 
-## Version 1.6 (en cours) : la ville qu'on dessine vraiment
+## Version 1.6 (livrée) : la ville qu'on dessine vraiment
 Issue d'un essai de la version en ligne par le commanditaire. Chaque point est repris de sa liste.
 
 - [x] R1 **Outil de route** : départ sur une rue existante, clic après clic, virage réglable pendant la pose (molette, + et -, Maj pour l'angle droit, F pour l'autre côté), aperçu de la vraie courbe. *Critère : `course.test.ts`, `drawing.test.ts`.*
 - [x] R2 **Véhicules persistants** : chaque voiture, vélo ou moto appartient à quelqu'un, attend où on l'a laissé et ne disparaît jamais en route ; vélos en libre-service ; les voitures freinent devant les passants. *Critère : `garage.test.ts`, `kerb.test.ts`.*
 - [x] R3 **Faux parcs retirés, forêts denses, arbres moins cubiques, qualité automatique juste**. *Critère : `ease.test.ts`, `trees.test.ts`.*
-- [ ] R4 **Personnages et animaux** : mêmes proportions que les voitures, aucun trou, gestes naturels, ouvriers compris.
-- [ ] R5 **Zones pleines** : la zone suit le dessin ; parcelles de 1 à 8 cases selon la demande et la richesse ; chemin d'accès obligatoire, abandon sans accès.
-- [ ] R6 **Entretien des rues** : usure lente, réparation d'un tronçon ou d'une zone, plan d'entretien avec budget.
-- [ ] R7 **Code de la route** : feux, stops, priorités, panneaux ; mauvais conducteurs et accidents.
-- [ ] R8 **Interventions** : police, pompiers et secours, en automatique ou envoyés par le joueur.
-- [ ] R9 **Autoroutes larges de deux cases**, croisées par pont ou tunnel, avec bretelles.
-- [ ] R10 **Montagne** : ruisseaux sinueux, sommets enneigés, stations de ski, téléphériques, chalets.
-- [ ] R11 **Neige et canicule** : chasse-neige, dameuses ; piscines, plages et lacs bondés.
-- [ ] R12 **Compagnies de transport** : camions, avions, bateaux, trains.
+- [x] R4 **Personnages et animaux** : mêmes proportions que les voitures, aucun trou, gestes naturels ; les ouvriers ne marchent que sur ce qui est bâti. *Critère : `dress.test.ts`, `site.test.ts`, `arms.test.ts`.*
+- [x] R5 **Zones pleines** : la zone suit le dessin ; parcelles de 1 à 8 cases de côté selon la demande et la richesse ; chemin d'accès obligatoire, abandon sans accès. *Critère : `lots.test.ts`.*
+- [x] R6 **Entretien des rues** : usure lente, réparation d'un tronçon ou d'une zone, plan d'entretien avec budget. *Critère : `roadworks.test.ts`.*
+- [x] R7 **Code de la route** : feux, stops, priorités, panneaux ; mauvais conducteurs et accidents. *Critère : `signs.test.ts`.*
+- [x] R8 **Interventions** : police, pompiers et secours, en automatique ou envoyés par le joueur. *Critère : `calls.test.ts`, `sirens.test.ts`.*
+- [x] R9 **Autoroutes larges de deux cases**, croisées par pont ou tunnel, avec échangeur posé d'un clic. Aperçu : jaune au sol, bleu en pont, violet en tunnel. *Critère : `motorway.test.ts`, `bends.test.ts`.*
+- [x] R10 **Montagne** : ruisseaux sinueux, sommets enneigés, stations de ski avec téléphérique, piste damée qui contourne la forêt, skieurs, chalets, routes en lacets. *Critère : `ski.test.ts`, `alps.test.ts`.*
+- [x] R11 **Neige et canicule** : chasse-neige dans les rues, dameuses la nuit ; piscines, plages et lacs bondés, stations balnéaires. *Critère : `beach.test.ts`, `ski.test.ts`.*
+- [x] R12 **Compagnies de transport** : camions, trains, cargos et avions, privés ou municipaux. Chaque camion est un vrai véhicule, avec sa base, sa couleur, sa caisse (bâchée, benne, citerne, grumier, porte-voitures) et sa tournée sauvegardée. *Critère : `haulers.test.ts`.*
+- [x] R13 **Sorties de parking** : chaque parking, garage ou dépôt a une entrée qui donne sur la rue, trottoir abaissé, et les voitures passent par là. *Critère : `yards.test.ts`.*
+- [x] R14 **Diversité** : trois à cinq modèles par service public, dix-huit essences d'arbres, chiens de toutes tailles, chats, poules et chèvres, habits selon l'âge, les moyens et le métier, quatre camouflages d'armée et la tenue blanche sur la neige, chef, infirmier et mitrailleur dans chaque escouade. *Critère : `forms.test.ts`, `species.test.ts`, `wardrobe.test.ts`.*
+- [x] R17 **Lotissements** : les maisons et immeubles bâtis à la suite par un même promoteur ont le même modèle, avec un nom de quartier, dans un tiers des quartiers ; les autres restent variés ; une famille qui bâtit pour elle a une maison unique. *Critère : `estates.test.ts`.*
+- [x] R15 **Transports persistants** : chaque bus dort dans son dépôt, en sort pour son service et y rentre ; chaque train attend en gare entre deux trajets ; métro des grandes villes, avec stations à déplacer ou insérer. *Critère : `routes.test.ts`, `transport.test.ts`, `metro.test.ts`.*
+- [x] R16 **Première personne** : menu Piloter pour prendre un engin, un habitant ou un soldat ; terre en couches (humus, argile, gravier), croûte gelée en hiver. *Critère : `ground.test.ts`.*
 
 ## Après la 1.6 (proposé)
 Issue de la revue de la 1.5. Dans chaque liste, le plus utile d'abord.
 
 ### Corriger
 - [ ] A1 **Mesurer sur de vraies machines** (1.1a) : carte graphique, téléphone, batterie. Tout a été jugé en rendu logiciel.
-- [ ] A2 **Minuit sans à-coup** : le bilan du jour coûte 130 à 280 ms d'un bloc ; l'étaler sur plusieurs ticks. *Critère : aucun tick au-delà de 40 ms à 4 000 habitants.*
+- [ ] A2 **Minuit sans à-coup** : le bilan du jour coûte 130 à 280 ms d'un bloc ; l'étaler sur plusieurs ticks. *Critère : aucun tick au-delà de 40 ms à 4 000 habitants.* Le tick courant est passé de 3,5 à 2 à 2,5 ms en 1.6.
 - [ ] A3 **Prévenir avant de passer** : un tiers des visites trouvent encore porte close, l'ami étant sorti entre-temps.
 - [ ] A4 **Garde des tout-petits** : crèche ou voisin quand les parents travaillent ; aujourd'hui ils restent à la maison ou rentrent seuls de l'école.
 - [ ] A5 **Anciennes erreurs d'implantation** : des écoles et cliniques déjà bâties près d'une décharge ; les maires doivent les déménager.

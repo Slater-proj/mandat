@@ -34,10 +34,12 @@ import { floraDaily } from './flora.ts';
 import { frontierDaily } from './frontier.ts';
 import { gazetteDaily } from './gazette.ts';
 import { connect, deputyPlan, expand, govern, place } from './governor.ts';
+import { haulersDaily, lorriesHourly } from './haulers.ts';
 import { hazardsDaily, hazardsHourly, hazardsTick } from './hazards.ts';
 import { heritageDaily, legend, newFolk, tale } from './heritage.ts';
 import { humoursDaily } from './humours.ts';
 import { livesDaily, seedHermits } from './lives.ts';
+import { stranded } from './lots.ts';
 import { complete, decide } from './mind.ts';
 import { hearsay } from './minerals.ts';
 import { wavesDaily } from './moves.ts';
@@ -53,6 +55,7 @@ import { quartersDaily } from './quarters.ts';
 import { questsDaily } from './quest.ts';
 import { regimeDaily } from './regime.ts';
 import { renewalDaily } from './renewal.ts';
+import { streetsDaily } from './roadworks.ts';
 import { rumoursDaily } from './rumours.ts';
 import { feteDaily, feteHourly } from './sky.ts';
 import { austerity } from './steward.ts';
@@ -219,6 +222,7 @@ export function blankCity(w: World, i: number, name: string): City {
       style: r.chance(0.75) ? cultureOf(c.folk).style : r.int(0, 4),
       height: 3,
       green: q.eco > 25 ? 2 : q.liberty > 25 ? 0 : 1,
+      lots: q.tradition > 45 ? 2 : 4,
     };
   }
   return c;
@@ -268,6 +272,7 @@ export function step(w: World, o: EngineOpts) {
   skyTick(w);
   if (w.tick % TICKS_PER_HOUR === 0) {
     hazardsHourly(w);
+    lorriesHourly(w);
     wrathHourly(w);
     feteHourly(w);
     produce(w);
@@ -300,6 +305,8 @@ function daily(w: World, o: EngineOpts) {
   wrathDaily(w);
   marketDaily(w);
   landDaily(w);
+  streetsDaily(w);
+  for (const c of w.cities) if (c.founded) stranded(w, c);
   derelictDaily(w);
   wearDaily(w);
   renewalDaily(w);
@@ -362,6 +369,7 @@ function daily(w: World, o: EngineOpts) {
       d.loyalty = Math.max(0, Math.min(100, d.loyalty + (here ? 0.25 : -0.06 * (d.ambition / 50))));
     }
   }
+  haulersDaily(w);
   questsDaily(w, o.online ?? (() => true));
   careerDaily(w);
 }

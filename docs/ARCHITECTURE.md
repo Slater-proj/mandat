@@ -147,6 +147,20 @@ Tout se passe chez le joueur ; le serveur ne reçoit qu'un résultat (`earth`, `
 - **Véhicules.** `garage.ts` dit ce que chacun possède et où cela attend. Le message `rest` n'envoie que ce qui a changé de place ; `view/kerb.ts` attribue à chaque véhicule une place fixe au trottoir, au râtelier ou à la borne.
 - **Trajets.** Un trajet porte ses bâtiments de départ et d'arrivée (`f`, `t`) : on marche jusqu'au véhicule, on y monte, on se gare, on finit à pied. `view/steps.ts` fait marcher un passant là où il aurait sauté.
 - **Tracé.** `course.ts` calcule virage, rayon et côté, pour l'aperçu comme pour le serveur. `view/routing.ts` accroche la main à la rue voisine (`snap`) et dessine la courbe à venir (`smooth`). Un angle demandé seul reste court ; seuls les escaliers s'ouvrent.
+- **Parcelles.** `sim/lots.ts` découpe la zone dessinée en terrains de 1 à 8 cases de côté, selon la demande, la population et le plan d'urbanisme (`Plu.lots`). Sans accès à une rue ou à un chemin, rien ne se bâtit, et ce qui existe finit abandonné.
+- **Rues.** `sim/roadworks.ts` use, répare et planifie. `shared/signs.ts` donne la règle de chaque branche d'un carrefour, la même pour les panneaux dessinés, les conducteurs et le risque d'accident.
+- **Interventions.** Un appel (`sim/calls.ts`) naît d'un fait : incendie, accident, vol, malaise. Selon le réglage, le service part seul, vous laisse la main d'abord, ou attend votre ordre.
+- **Montagne et mer.** `shared/snow.ts` dit où tient la neige, pour le serveur comme pour l'image. `sim/ski.ts` trace la piste ; `sim/beach.ts` compte les baigneurs selon la chaleur.
+- **Compagnies.** `sim/haulers.ts` tient les compagnies de transport : contrats entre villes, caisse, flotte. La tournée de chaque camion (`Round`) est sauvegardée avec elle. Leurs numéros sur la carte partent de `LORRY`, au-dessus de tous les habitants. Trains, cargos et avions roulent sur les lignes de `sim/transport.ts`, marquées `firm`.
+- **Bus et métro.** `busAt` (`shared/transport.ts`) donne la place d'un bus à partir de l'heure seule : au dépôt, en chemin ou sur sa ligne. Rien à envoyer, rien à sauvegarder. Un métro va en ligne droite de station en station, sans suivre les rues. Entre deux trajets, un train attend à quai (`LineDTO.rest`), dans la gare la moins chargée.
+- **Lotissements.** `shared/estates.ts` : les logements d’un même programme partagent leur graine (`g`), donc tout ce que le générateur en tire. La graine dit aussi combien de logements compte le programme.
+- **Garde-robe.** `sim/wardrobe.ts` résume chaque habitant en un nombre (âge, moyens, métier), envoyé une fois puis par différences. `view/dress.ts` en tire la même tenue sur la carte et en vue rapprochée. Un corps pas encore chargé est remplacé par un autre, teint aux mêmes couleurs.
+- **Terre en couches.** `drive/soil.ts` : humus, argile, gravier, plus une croûte gelée. La couleur suit la terre du godet au tas.
+- **Tailles.** Une case fait 14 m. `lifelike` (`view/beasts.ts`) ramène chaque animal à sa vraie taille ; `FOLK` et `CARS` (`view/gaits.ts`) font de même pour les gens et les voitures.
+- **Modèles de services.** Le premier est dans `view/models.ts`, les autres dans `view/civic.ts` ; `BuildingDTO.v` choisit.
+- **Réseau à deux étages.** `shared/carriage.ts` est la seule source : une autoroute est faite de deux chaussées à sens unique côte à côte (`flow`), un pont ou un tunnel est un second étage (`span`, `over`), numéroté `CELLS + i`. `nextNode` dit où mène chaque case ; tout le monde l'utilise : itinéraires, dessin, voitures, panneaux. `planStreet`, `planMotorway` et `planExit` calculent les travaux, pour l'aperçu comme pour le serveur.
+- **Tunnels.** `view/ways.ts` creuse la rampe et écrit dans `uni.pit` où le sol ne se dessine plus.
+- **Entrées.** Chaque modèle déclare son accès (`Kit.yard`) : la voiture suit l'allée au lieu de traverser le trottoir.
 - **Qualité automatique.** `view/ease.ts` mesure les images des premières secondes, puis monte ou descend.
 
 ### Pourquoi pas un grand modèle pour chaque habitant ?
@@ -162,7 +176,7 @@ Mots de passe dérivés par scrypt, blocage après 8 échecs, comptes stockés d
 | Monde | Tick moyen | Pire tick (passage d'un jour) | Mémoire du serveur |
 |---|---|---|---|
 | 1 500 habitants | 1,2 ms | | |
-| 3 000 habitants | 2 ms environ (1,8 à 2,2) | 0,14 s | 180 Mo |
+| 3 000 habitants | 2 à 2,5 ms | 0,14 s | 180 Mo |
 | 4 800 habitants, 30 joueurs connectés | 5 ms | 0,12 s | 300 Mo |
 
 Avec 30 joueurs au rythme d'un jour par minute, le serveur occupe 15 % d'un cœur et envoie environ 45 Ko/s à chacun. Sauvegarder 3 000 habitants prend 70 ms, puis 1,6 Mo sur le disque.

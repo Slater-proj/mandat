@@ -1,4 +1,15 @@
-import { ANIMAL_KEYS, ANIMALS, CHESTNUT, LARCH, MAPLE, SPECIES, TICKS_PER_DAY } from '@mandat/shared';
+import {
+  ALDER,
+  ANIMAL_KEYS,
+  ANIMALS,
+  ASHTREE,
+  CHESTNUT,
+  LARCH,
+  LINDEN,
+  MAPLE,
+  SPECIES,
+  TICKS_PER_DAY,
+} from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { createWorld } from '../src/sim/engine.ts';
 import { addHerd, count, shoot } from '../src/sim/fauna.ts';
@@ -35,7 +46,7 @@ describe('espèces', () => {
     w.flora.forEach((f, i) => {
       if (w.tree[i]) n[f]++;
     });
-    for (const k of [MAPLE, LARCH, CHESTNUT]) expect(n[k], SPECIES[k].name).toBeGreaterThan(10);
+    for (const k of [MAPLE, LARCH, CHESTNUT, ASHTREE, ALDER, LINDEN]) expect(n[k], SPECIES[k].name).toBeGreaterThan(10);
   });
   it('personne ne tire sur les chevaux', () => {
     const w = createWorld(42);

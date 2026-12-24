@@ -197,3 +197,28 @@ describe('les plantes', () => {
     expect(safe.lean).toBe(0);
   });
 });
+describe('les couches du sol', () => {
+  it('le fond d’un trou ne ressemble pas à sa surface, et cela se voit sur le tas', () => {
+    const s = site();
+    s.cut(6, 6, 0, 1, 0.3, 0.6, 1.97, 9);
+    const top = s.taken;
+    for (let y = 1.9; y > 1.6; y -= 0.05) s.cut(6, 6, 0, 1, 0.3, 0.6, y, 9);
+    expect(top).toBeLessThan(0.1);
+    expect(s.taken).toBeGreaterThan(0.6);
+    s.pour(3, 3, 0.05, 0.2, s.taken);
+    const at = Math.round(3 * FINE) * (NODES + 1);
+    expect(s.tone[at]).toBeGreaterThan(0.6);
+    // Topsoil thrown over it covers it.
+    s.pour(3, 3, 0.4, 0.2, 0);
+    expect(s.tone[at]).toBeLessThan(0.2);
+  });
+  it('le gel durcit la surface, pas ce qui est dessous ni ce qui est remué', () => {
+    const mild = site(),
+      cold = site({ frost: 1 });
+    expect(cold.tough(6, 6)).toBeGreaterThan(mild.tough(6, 6) * 2);
+    for (const s of [mild, cold]) s.cut(6, 6, 0, 1, 0.2, 0.3, 1.88, 9);
+    expect(cold.tough(6, 5.9)).toBeCloseTo(mild.tough(6, 5.9), 5);
+    cold.pour(3, 3, 0.05, 0.12);
+    expect(cold.tough(3, 3)).toBeLessThan(0.4);
+  });
+});
