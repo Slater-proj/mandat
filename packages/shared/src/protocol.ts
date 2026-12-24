@@ -458,6 +458,9 @@ export interface BuildingDTO {
   ext: number;
   gen: number;
   look: number;
+  /** Works under way: tick at which they end, and how many ticks such works take from nothing. 0 otherwise. */
+  till: number;
+  long: number;
 }
 /** Military unit: position in cells. */
 export interface UnitDTO {

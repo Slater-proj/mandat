@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BICO } from '../src/ui/icons.ts';
 import { construct, dress, LOOK, Raw, scaffold } from '../src/view/build.ts';
 import { gear, model, variants } from '../src/view/models.ts';
+import { cut, hoist, step, steps, top, works } from '../src/view/rise.ts';
 import { vacant } from '../src/view/vacant.ts';
 
 /** Geometry is only numbers: what can be checked without a screen. `x`: reach above the ground, where neighbours live. */
@@ -39,6 +40,8 @@ const zoned = (type: BType, lv: number, s: number, g: number): BuildingDTO =>
     ext: g % 3,
     gen: g % 9,
     look: 0,
+    till: 0,
+    long: 0,
   }) as unknown as BuildingDTO;
 
 describe('bâtiments procéduraux', () => {
@@ -129,12 +132,72 @@ describe('bâtiments procéduraux', () => {
       vacant(k, i % 3 === 0);
       expect(bounds(k.p).x).toBeLessThan(0.56);
       const q = new Raw().at(0, 0, 0, 0, i + 1);
-      scaffold(q, zoned('res', 1 + (i % 3), i % 6, i));
+      const b = zoned('res', 1 + (i % 3), i % 6, i),
+        s = i % steps(b);
+      scaffold(q, b, around, s);
+      expect(top(q, 0)).toBeLessThan(4);
       expect(bounds(q.p).x).toBeLessThan(0.6);
     }
   });
   it('les pièces mobiles existent', () => {
     for (const k of ['wheel', 'gondola', 'dome', 'pole', 'cloth', 'kite', 'tractor'])
       expect(bounds(gear(k).attributes.position.array).n, k).toBeGreaterThan(50);
+  });
+});
+
+describe('chantiers', () => {
+  const b = { ...zoned('res', 3, 2, 41), st: 1 as const, till: 1000, long: 400 };
+  it('montent étage par étage, dans l’ordre, jusqu’au toit', () => {
+    let was = -1,
+      seen = 0;
+    for (let s = 0; s < steps(b); s++) {
+      const k = new Raw().at(0, 0, 0, 0, b.g),
+        h = scaffold(k, b, around, s);
+      expect(h).toBeGreaterThan(was);
+      // Only the scaffolding and the starter bars stand higher than the walls.
+      expect(top(k, 0)).toBeLessThan(h + 0.2);
+      expect(k.p.every(Number.isFinite)).toBe(true);
+      for (const l of [k.n, k.c, k.w]) expect(l.length).toBe(k.p.length);
+      expect(k.g.length * 3).toBe(k.p.length);
+      was = h;
+      seen++;
+    }
+    expect(seen).toBeGreaterThan(5);
+  });
+  it('avancent avec le temps ; une rénovation part d’un bâtiment déjà debout', () => {
+    expect(step(b, 600)).toBe(0);
+    expect(step(b, 800)).toBeGreaterThan(step(b, 700));
+    expect(step(b, 999)).toBe(steps(b) - 1);
+    expect(step({ ...b, till: 700 }, 600)).toBeGreaterThan(4);
+  });
+  it('coupent les murs sans déplacer leurs fenêtres', () => {
+    const k = {
+      p: [0, 0, 0, 1, 0, 0, 0, 2, 0],
+      n: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+      c: Array(9).fill(1),
+      g: [0, 0, 0],
+      w: [0, 0, 1.5, 4, 0, 1.5, 0, 8, 1.5],
+    };
+    cut(k, 0, 1);
+    expect(k.g.length).toBe(6);
+    for (let i = 0; i < k.p.length; i += 3) {
+      expect(k.p[i + 1]).toBeLessThanOrEqual(1);
+      expect(k.w[i + 1]).toBeCloseTo(k.p[i + 1] * 4);
+      expect(k.w[i + 2]).toBe(1.5);
+    }
+  });
+  it('un édifice public s’élève aussi', () => {
+    const [a, c] = [1, 4].map((s) => works('clinic', 1, 0, BUILDINGS.clinic.size, 0, 0, s, 6).userData.level);
+    expect(c).toBeGreaterThan(a);
+  });
+  it('la grue ne lâche rien : sa charge passe au-dessus de la dalle et se pose dessus', () => {
+    let was = hoist(0, 0.8, 1.6).hook;
+    for (let t = 0; t < 24; t += 0.05) {
+      const q = hoist(t, 0.8, 1.6);
+      expect(Math.abs(q.hook - was)).toBeLessThan(0.05);
+      expect(q.hook).toBeLessThan(1.6);
+      if (q.turn > 0.2) expect(q.hook).toBeGreaterThan(0.8);
+      was = q.hook;
+    }
   });
 });

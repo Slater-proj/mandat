@@ -68,7 +68,17 @@ import { thought } from './sim/thoughts.ts';
 import { asks } from './sim/voice.ts';
 import { might, slots, unitsOf } from './sim/war.ts';
 import { runningCost, storage } from './sim/works.ts';
-import type { Agent, Building, City, Debate, Herd, Player, Rumour, World } from './sim/world.ts';
+import {
+  type Agent,
+  type Building,
+  type City,
+  type Debate,
+  type Herd,
+  type Player,
+  type Rumour,
+  siteTicks,
+  type World,
+} from './sim/world.ts';
 
 const r = Math.round,
   r1 = (v: number) => Math.round(v * 10) / 10;
@@ -95,6 +105,8 @@ export const buildingDTO = (b: Building): BuildingDTO => ({
   ext: b.ext,
   gen: b.gen,
   look: b.look,
+  till: b.why === 'En chantier' && !b.dead ? b.ready : 0,
+  long: b.why === 'En chantier' && !b.dead ? siteTicks(b) : 0,
 });
 /** Young of the year, drawn smaller than their parents. */
 const cubs = (w: World, h: Herd) => h.m.reduce((n, m) => n + (isAdult(w, h.k, m) ? 0 : 1), 0);

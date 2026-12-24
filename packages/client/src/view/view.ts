@@ -107,6 +107,7 @@ import { Pilot } from './pilot.ts';
 import { anchor, bother, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
 import { ASTRIDE, pose, SEATED } from './poses.ts';
 import { land, open, sky, street, swap, twin, walls, weather } from './real.ts';
+import { step, steps, works } from './rise.ts';
 import { between, block, rounding, STEPS } from './round.ts';
 import { cellsOf, kerb, type Sketch, sketch } from './routing.ts';
 import { Saloon } from './saloon.ts';
@@ -1470,10 +1471,7 @@ export class View {
       const n0 = b.n,
         // The town hall looks as its mayor likes, and dresses according to the regime.
         v0 = b.type === 'hall' ? b.look + this.mood(b.city) * 4096 : b.v % variants(b.type),
-        k =
-          b.st === 1
-            ? `site:${n0}:0:${n0}:0:0`
-            : `${b.type}:${b.lv}:${v0}:${n0}:${b.ext}:${b.gen < 2 || b.st === 2 ? 0 : b.gen}`;
+        k = `${b.type}:${b.lv}:${v0}:${n0}:${b.ext}:${b.gen < 2 || b.st === 2 ? 0 : b.gen}${b.st === 1 ? `:${step(b, now())}:${steps(b)}` : ''}`;
       let l = by.get(k);
       if (!l) by.set(k, (l = []));
       l.push(b.id);
@@ -1485,9 +1483,9 @@ export class View {
       }
     for (const [k, ids] of by) {
       let g = this.groups.get(k);
-      const [t, lv, v, size, ext, gen] = k.split(':');
+      const [t, lv, v, size, ext, gen, at, all] = k.split(':');
       if (!g || g.mesh.instanceMatrix.count < ids.length) {
-        const geo = g?.mesh.geometry ?? model(t, +lv, +v, +size, +ext, +gen);
+        const geo = g?.mesh.geometry ?? (all ? works : model)(t, +lv, +v, +size, +ext, +gen, +at, +all);
         if (g) {
           this.scene.remove(g.mesh);
           g.mesh.dispose();
@@ -1502,6 +1500,7 @@ export class View {
       if (!g.mesh.geometry.boundingBox) g.mesh.geometry.computeBoundingBox();
       const roof = g.mesh.geometry.boundingBox!.max.y * 0.92;
       for (const id of ids) this.roofs.set(id, roof);
+      if (all) for (const id of ids) this.decks.set(id, g.mesh.geometry.userData.level ?? 0.1);
       ids.forEach((id, i) => {
         const b = S.buildings.get(id)!,
           n = b.n,
@@ -1597,6 +1596,28 @@ export class View {
   }
   /** Building sites in progress, to celebrate the day they open. */
   private sites = new Set<number>();
+  /** Step at which each site was last drawn, and the height its walls have reached. */
+  private reached = new Map<number, number>();
+  readonly decks = new Map<number, number>();
+  /** Sites that have gained a floor since they were drawn. */
+  private rise() {
+    for (const id of this.sites) {
+      const b = S.buildings.get(id);
+      if (!b) continue;
+      const s = step(b, now()),
+        was = this.reached.get(id);
+      if (s === was) continue;
+      this.reached.set(id, s);
+      if (was === undefined) continue;
+      if (zoned(b.type)) this.stale.add(((b.y / CH) | 0) * NC + ((b.x / CH) | 0));
+      else this.dirty.b = true;
+    }
+    for (const id of this.reached.keys())
+      if (!this.sites.has(id)) {
+        this.reached.delete(id);
+        this.decks.delete(id);
+      }
+  }
   /** Only affected blocks are redrawn. */
   private touch(m: { cells: number[]; rm: number[]; up: BuildingDTO[] }) {
     const mark = (x: number, y: number) => {
@@ -1670,19 +1691,20 @@ export class View {
             (b.hp < 100 ? 0.45 + b.hp / 180 : 1) * (b.st === 2 ? 0.7 : 1) * (b.type === 'res' && !b.q ? 0.9 : 1),
           shade = (0.95 + hash(b.id) * 0.08) * hurt;
         k.at(x + 0.5, h, y + 0.5, rot, b.g, shade, !b.on || b.hp < 40);
+        const near = {
+          left: joins(-1),
+          right: joins(1),
+          corner: (road(1) ? 1 : road(-1) ? -1 : 0) as -1 | 0 | 1,
+          green: S.cities[b.city]?.plu.green ?? 1,
+        };
         if (b.st === 1) {
-          scaffold(k, b);
+          this.decks.set(b.id, scaffold(k, b, near, step(b, now())));
           ids.push(b.id);
           from.push(k.p.length / 9);
           continue;
         }
         const drawn = k.p.length;
-        for (const [a, u, w] of construct(k, b, {
-          left: joins(-1),
-          right: joins(1),
-          corner: road(1) ? 1 : road(-1) ? -1 : 0,
-          green: S.cities[b.city]?.plu.green ?? 1,
-        }))
+        for (const [a, u, w] of construct(k, b, near))
           if (b.on && b.st !== 2) smoke.push(new T.Vector3(x + 0.5 + a * c + w * s, h + u, y + 0.5 - a * s + w * c));
         dress(k, b, hash(b.id * 3.3) < (S.cities[b.city]?.ac ?? 0), drawn);
         ids.push(b.id);
@@ -3326,13 +3348,19 @@ export class View {
     for (const id of this.sites) {
       const b = S.buildings.get(id);
       if (!b || Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R) continue;
-      const k = b.n;
+      const k = b.n,
+        ground = this.yBase(b.x, b.y, k) + 0.02,
+        slab = this.decks.get(id) ?? 0,
+        // Nobody walks on a finished roof: at the last step they work around the building.
+        open = step(b, now()) < steps(b) - 1;
       for (let i = 0; i < 2 + k && n[0] < 5900; i++) {
         const w = this.lived * 0.09 + i * 2.1 + id,
           // They walk to a spot, stop there to hammer, and move on.
           q = Math.floor(w),
           f = Math.min(1, (w - q) * 2.2),
-          at = (s: number) => (hash(id * 3 + i * 11 + s) - 0.5) * k * 0.8,
+          high = open && i % 3 !== 2,
+          y = high ? ground + slab : ground,
+          at = (s: number) => (hash(id * 3 + i * 11 + s) - 0.5) * k * (high ? 0.5 : 0.8),
           X = b.x + k / 2 + at(q) + (at(q + 1) - at(q)) * f,
           Z = b.y + k / 2 + at(q + 50) + (at(q + 51) - at(q + 50)) * f;
         if (
@@ -3340,7 +3368,7 @@ export class View {
             `b${id}-${i}`,
             'builder',
             X,
-            this.yBase(b.x, b.y, k) + 0.02,
+            y,
             Z,
             f < 1 ? Math.atan2(at(q + 1) - at(q), at(q + 51) - at(q + 50)) : hash(q + i) * 6,
             i % 3 ? 'work' : 'note',
@@ -3348,7 +3376,7 @@ export class View {
         )
           continue;
         this.m4.compose(
-          this.v.set(X, this.yBase(b.x, b.y, k) + 0.02, Z),
+          this.v.set(X, y, Z),
           this.q.setFromEuler(
             this.eu.set(
               f < 1 ? 0 : Math.abs(Math.sin(this.lived * 5 + i)) * 0.35,
@@ -3471,6 +3499,7 @@ export class View {
         D.over = false;
         this.lastOver = ms;
       }
+      if (this.frames % 40 === 0) this.rise();
       this.moveActors(t, sec);
       if (this.frames % 90 === 0) {
         const m = S.cities.map((c) => this.mood(c.id)).join();

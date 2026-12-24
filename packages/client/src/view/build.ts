@@ -10,6 +10,7 @@ import { garden } from './foliage.ts';
 import { oddHouse, oddRow, oddShop, oddTower, oddWorks } from './forms.ts';
 import { corner, grown, scars } from './grown.ts';
 import { BANK, TREE } from './models.ts';
+import { cut, props, steps, top } from './rise.ts';
 import { renewed, reskin } from './upgrades.ts';
 
 type C = string;
@@ -1093,18 +1094,22 @@ export function construct(k: Raw, b: BuildingDTO, a: Around): number[][] {
   return out;
 }
 
-/** Construction site of a home, shop or workshop: slab, first walls, scaffolding as high as the future building. */
-export function scaffold(k: Raw, b: BuildingDTO) {
-  const h = 0.26 + b.lv * 0.3;
+/** Construction site of a home, shop or workshop at one of its `steps`. Returns the height its walls have reached. */
+export function scaffold(k: Raw, b: BuildingDTO, a: Parameters<typeof construct>[2], at: number) {
+  const from = k.g.length,
+    trees = k.trees.length,
+    ground = k.floor,
+    all = steps(b);
+  construct(k, b, a);
+  // Gardens are planted at the very end.
+  k.trees.length = trees;
+  const full = top(k, from) - ground,
+    last = at >= all - 1,
+    h = last ? full : 0.05 + (full - 0.05) * (at / (all - 1));
+  if (!last) cut(k, from, ground + h);
   base(k, '#b3a184');
-  k.box(0, 0.02, -0.04, 0.72, 0.05, 0.66, '#c9c5b8');
-  k.box(0, 0.07, -0.35, 0.68, h * 0.6, 0.05, '#c9a58a')
-    .box(-0.32, 0.07, -0.04, 0.05, h * 0.4, 0.6, '#c9a58a')
-    .box(0.32, 0.07, -0.04, 0.05, h * 0.25, 0.6, '#c9a58a');
-  for (let y = 0.3; y < h; y += 0.3) k.box(0, y, -0.12, 0.68, 0.03, 0.44, '#bdb8aa');
-  for (const x of [-0.38, -0.13, 0.13, 0.38]) k.box(x, 0.02, 0.36, 0.012, h, 0.012, '#8b979d');
-  for (let y = 0.2; y < h; y += 0.2) k.box(0, y, 0.36, 0.78, 0.012, 0.06, '#d8b27a');
-  k.box(k.rng(-0.3, 0.3), 0.02, 0.44, 0.12, 0.06, 0.08, '#b5563f');
+  props(k, 1, Math.min(h, full * 0.8), last);
+  return h;
 }
 /** What life adds to a building: air conditioners, a pool behind a villa, ivy on the walls of a ruin. */
 export function dress(k: Raw, b: BuildingDTO, ac: boolean, from = k.p.length) {

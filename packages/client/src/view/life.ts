@@ -24,6 +24,7 @@ import { Gale } from './gale.ts';
 import { PENS, rides } from './leisure.ts';
 import { Menagerie } from './menagerie.ts';
 import { gear } from './models.ts';
+import { hoist } from './rise.ts';
 import { Rockets } from './rockets.ts';
 import { Ruins } from './ruins.ts';
 import type { View } from './view.ts';
@@ -247,6 +248,8 @@ export class Life {
       ['spark', 1500],
       ['sign', 300],
       ['crane', 60],
+      ['load', 60],
+      ['cable', 60],
       ['wheel', 8],
       ['gondola', 96],
       ['dome', 8],
@@ -628,17 +631,23 @@ export class Life {
       if (b.st !== 1 || n >= 60) continue;
       const k = b.n;
       if (k === 1 && b.lv < 2) continue; // houses are built by hand
-      this.put(
-        'crane',
-        n++,
-        b.x + k - 0.08,
-        this.v.yBase(b.x, b.y, k),
-        b.y + 0.08,
-        Math.sin(sec * 0.35 + b.id) * 1.6 + b.id,
-        0.55 + b.f * 0.11 + k * 0.2,
-      );
+      const size = 0.55 + b.f * 0.11 + k * 0.2,
+        y = this.v.yBase(b.x, b.y, k),
+        slab = this.v.decks.get(b.id) ?? 0.1,
+        jib = 1.45 * size,
+        c = hoist(sec + b.id * 7.3, slab, jib),
+        // It swings from the pile in the corner to the middle of the works.
+        a = b.id % 4 > 1 ? 2.4 + c.turn : 2.4 - c.turn,
+        [X, Z] = [b.x + k - 0.08, b.y + 0.08],
+        [x, z] = [X + Math.cos(a) * 0.6 * size, Z - Math.sin(a) * 0.6 * size];
+      this.put('crane', n, X, y, Z, a, size);
+      this.put('load', n, x, y + c.hook, z, a, c.full ? 1 : 0.001);
+      this.m4.makeScale(1, Math.max(0.01, jib - c.hook), 1).setPosition(x, y + c.hook, z);
+      this.m.cable.setMatrixAt(n++, this.m4);
     }
     this.done('crane', n);
+    this.done('load', n);
+    this.done('cable', n);
     this.units(sec);
     this.effects(sec);
     this.shake *= 0.9;
