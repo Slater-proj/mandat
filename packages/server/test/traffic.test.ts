@@ -77,8 +77,13 @@ describe('ce que l’on porte', () => {
     expect(load(3, 'home', 'work', null)).toBe(3);
     expect(load(1, 'home', 'leisure', null)).toBeUndefined();
     const w = createWorld(7);
-    run(w, 3.5);
-    const seen = [...w.trips.values()];
+    run(w, 3);
+    // A whole day, half an hour at a time: hands are not full at every moment.
+    const seen = [];
+    for (let i = 0; i < 48; i++) {
+      run(w, 1 / 48);
+      seen.push(...w.trips.values());
+    }
     expect(seen.some((t) => t.h)).toBe(true);
     // Only walkers have something in hand: the others put it in the boot.
     expect(seen.every((t) => !t.h || t.m === 0)).toBe(true);
