@@ -104,9 +104,9 @@ La fenêtre noire est le serveur : on y tape les commandes (`help`), et la ferme
 **Sur un serveur (Docker)**
 
 ```sh
-# Sans récupérer le code :
-docker run -d --name mandat --restart unless-stopped -p 8080:8080 -v mandat_monde:/data ghcr.io/slater-proj/mandat:latest
-# Avec le code :
+# Installation complète, dans ./mandat :
+curl -fsSL https://raw.githubusercontent.com/Slater-proj/mandat/main/installer.sh -o installer.sh && sh installer.sh
+# Ou, dans le dossier du jeu :
 ./serveur.sh start        # ou : docker compose up -d --build
 ```
 Un cœur et 1 à 2 Go de mémoire suffisent, sans carte graphique : c'est l'appareil de chaque joueur qui dessine ([détails](docs/EXPLOITATION.md#quelle-machine-)).
@@ -125,6 +125,7 @@ npm run dev               # puis http://localhost:5173
 | Commande                                                        | Effet                  |
 | --------------------------------------------------------------- | ---------------------- |
 | `./serveur.sh start`, `stop`, `restart`, `logs`, `update`       | cycle de vie           |
+| `./serveur.sh check`, `set`, `https <domaine>`, `local`         | diagnostic, réglages, Internet |
 | `./serveur.sh status`, `players`                                | état du monde, joueurs |
 | `./serveur.sh backup`, `backups`, `restore <fichier>`, `export` | sauvegardes            |
 | `./serveur.sh ban`, `mute`, `whitelist`, `admin`, `motd`, `log` | gestion des joueurs    |

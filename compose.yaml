@@ -38,6 +38,19 @@ services:
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
+  # Optional: the game on the Internet, with a certificate obtained and renewed alone. ./serveur.sh https ville.exemple.fr
+  https:
+    image: caddy:2-alpine
+    container_name: mandat-https
+    profiles: [https]
+    restart: unless-stopped
+    mem_limit: 128m
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to mandat:8080
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - certificats:/data
   # Optional: local language model for conversations. docker compose --profile ia up -d
   ia:
     image: ollama/ollama
@@ -53,6 +66,8 @@ services:
     volumes:
       - modeles:/root/.ollama
 volumes:
+  certificats:
+    name: mandat_certificats
   modeles:
     name: mandat_modeles
   monde:

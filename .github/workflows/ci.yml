@@ -94,6 +94,17 @@ jobs:
           docker stats --no-stream essai
           docker stop -t 20 essai
           docker logs essai | grep sauvegardé
+      - name: The commands of the host start it, change a setting and open it over HTTPS
+        run: |
+          shellcheck serveur.sh installer.sh
+          ./serveur.sh start
+          ./serveur.sh set MAX_PLAYERS 12
+          ./serveur.sh check
+          ./serveur.sh https localhost
+          for i in $(seq 20); do curl -fsk https://localhost/healthz && break || sleep 1; done
+          curl -fsk https://localhost/healthz
+          ./serveur.sh local
+          curl -fs localhost:8080/healthz
   windows:
     # The way most players start the game at home: no Docker, a double-click.
     name: Windows
