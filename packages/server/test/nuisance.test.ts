@@ -1,6 +1,8 @@
 import { BUILDINGS, cx, cy, NUISANCE } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
+import { layer } from '../src/dto.ts';
 import { badNeighbour, displease, nuisanceDaily } from '../src/sim/nuisance.ts';
+import { deserialize, serialize } from '../src/sim/world.ts';
 import { run, withPlayer } from './helpers.ts';
 
 describe('nuisances', () => {
@@ -30,6 +32,19 @@ describe('nuisances', () => {
     nuisanceDaily(w);
     expect(w.nuisance[i]).toBeLessThan(near * 0.6);
     expect(cx(i) + cy(i)).toBeGreaterThan(0);
+  });
+  it('les cartes de bruit, de nuisances et de niveau de vie survivent à un redémarrage', () => {
+    const { w, c } = withPlayer(4);
+    w.addBuilding(0, 'dump', c.x + 8, c.y + 8);
+    run(w, 12);
+    const again = deserialize(serialize(w));
+    for (const id of ['noise', 'nuisance', 'standing', 'pollution', 'price']) {
+      expect(
+        layer(w, id)!.some((v) => v > 0),
+        id,
+      ).toBe(true);
+      expect(layer(again, id), id).toEqual(layer(w, id));
+    }
   });
   it('chaque nuisance vise un bâtiment qui existe', () => {
     for (const k of Object.keys(NUISANCE)) expect(BUILDINGS[k as keyof typeof BUILDINGS]).toBeTruthy();

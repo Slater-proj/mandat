@@ -187,6 +187,19 @@ describe('partie à plusieurs', () => {
     expect(game.world.day).toBeLessThan(c.electionDay - 40);
     other.close();
   });
+  it('un administrateur confie une mairie, sans voler celle d’un autre joueur', async () => {
+    const w = game.world,
+      p = w.players.find((q) => q.city < 0)!,
+      town = w.cities.find((c) => c.founded && !c.player)!;
+    expect(await admin(`nommer ${town.id} ${p.name}`)).toContain(town.name);
+    expect(town.player).toBe(p.id);
+    expect(p.city).toBe(town.id);
+    const o = w.players.find((q) => q.city < 0);
+    if (o) await expect(admin(`nommer ${town.id} ${o.name}`)).rejects.toThrow('déjà');
+    await expect(admin(`nommer ${town.id} Personne`)).rejects.toThrow('inconnu');
+    await admin(`destituer ${town.id}`);
+    expect(p.city).toBe(-1);
+  });
   it('la liste d’invités ferme la porte aux autres', async () => {
     await admin('whitelist add Alix');
     await admin('whitelist on');

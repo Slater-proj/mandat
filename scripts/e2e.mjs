@@ -174,6 +174,8 @@ try {
     await until(() => logs.includes('prend le relais'), 'passation');
     ok(true, 'le bras droit prend le relais');
     console.log(cli('skip', '70').trim());
+    // Two elections went by, and how they ended depends on chance: the rest of this visit needs the town hall.
+    console.log(cli('nommer', '0', 'Camille').trim());
     console.log(cli('status').trim());
     const back = await visit({ viewport: { width: 1180, height: 700 } });
     await enter(back);

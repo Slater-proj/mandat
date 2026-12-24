@@ -1243,6 +1243,7 @@ export function serialize(w: World): string {
     value: b64(w.value),
     standing: b64(w.standing),
     nuisance: b64(w.nuisance),
+    noise: b64(w.noise),
     danger: b64(w.danger),
     // Animals act on what they sensed this morning, not on what is true right now.
     habitat: Object.fromEntries(Object.entries(w.habitat).map(([k, v]) => [k, b64(v)])),
@@ -1349,9 +1350,10 @@ export function deserialize(json: string): World {
   w.traffic = f32(d.traffic);
   w.pollution = f32(d.pollution);
   w.value = f32(d.value);
-  // Absent before 1.2: both are worked out again on the first morning.
+  // Absent before 1.2: all three are worked out again on the first morning.
   if (d.standing) w.standing = f32(d.standing);
   if (d.nuisance) w.nuisance = f32(d.nuisance);
+  if (d.noise) w.noise = f32(d.noise);
   w.danger = f32(d.danger);
   for (const k of Object.keys(d.cover)) w.cover[k as ServiceKey] = u8(d.cover[k]);
   for (const a of d.agents) w.agents.set(a.id, a);

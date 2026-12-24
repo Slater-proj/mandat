@@ -23,7 +23,7 @@ import { CRISES, openCrisis } from './sim/crises.ts';
 import { exile } from './sim/exile.ts';
 import { ignite, igniteTree, quake, storm } from './sim/hazards.ts';
 import { impose } from './sim/nature.ts';
-import { impeach } from './sim/politics.ts';
+import { impeach, install } from './sim/politics.ts';
 import { atWar, boom, declareWar, endWar } from './sim/war.ts';
 import * as store from './store.ts';
 
@@ -53,6 +53,7 @@ export const HELP = `Commandes :
   money <n°ville> <montant>  crédite une ville
   event <n°ville> <clé>      déclenche un événement (${Object.keys(CRISES).join(', ')}, incendie, foret, seisme, tempete, crue, rixe, bombe, paix)
   destituer <n°ville>  met fin au mandat du maire
+  nommer <n°ville> <joueur>  confie la mairie à un joueur
   guerre <n°attaquant> <n°défenseur>  déclenche une guerre
   new [graine] --oui         repart d'un monde neuf (sauvegarde l'ancien)
   stop [minutes]             prévient les joueurs, sauvegarde et arrête le serveur`;
@@ -204,6 +205,17 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
       const c = city();
       impeach(w, c, 'décision de l’administrateur');
       return `Le maire de ${c.name} est destitué`;
+    }
+    case 'nommer': {
+      const c = city(),
+        name = a.slice(1).join(' ').toLowerCase(),
+        p = w.players.find((q) => q.name.toLowerCase() === name);
+      if (!p) throw new Error('Joueur inconnu (voir players)');
+      if (p.city >= 0 && p.city !== c.id) throw new Error(`${p.name} dirige déjà ${w.cities[p.city].name}`);
+      if (c.player && c.player !== p.id) throw new Error(`${c.name} a déjà un joueur pour maire (voir destituer)`);
+      if (p.city !== c.id) install(w, c, p.id, 0, []);
+      g.resync();
+      return `${p.name} est maire de ${c.name}`;
     }
     case 'guerre': {
       const c = city(),
