@@ -39,7 +39,7 @@ import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
 import { industrialist, lineBuilder, townPlanner, treasurer } from './steward.ts';
-import { around, beside, stops } from './transport.ts';
+import { around, beside, quay, sides, stops } from './transport.ts';
 import { atWar, military } from './war.ts';
 import type { Building, City, Persona, World } from './world.ts';
 
@@ -211,6 +211,7 @@ export function govern(w: World, c: City, plan: Plan) {
   if (Math.max(c.crime, c.mafia.power) > ALARM) cleanup(w, c, p);
   if (!c.player && r.chance(0.35)) maintain(w, c, saving || plan.reserve);
   if (r.chance(0.2)) railway(w, c, plan.reserve);
+  if (r.chance(0.2)) platforms(w, c);
   if (P > 520 && c.money > 9000 + plan.reserve && r.chance(0.06)) motorway(w, c);
   // Extend the city when lots run short. The heart of a block has no street: nothing will ever open a door there.
   const lots = [0, 0, 0];
@@ -630,6 +631,18 @@ function platform(w: World, c: City, v: Deposit): boolean {
       return true;
   return false;
 }
+/** Brings every line of the town alongside its station: rails never stop at the corner of a building. */
+export function platforms(w: World, c: City) {
+  const free = (i: number) =>
+    !w.at[i] && !w.wall[i] && !w.road[i] && !w.isWater(i) && (!w.owner[i] || w.owner[i] === c.id + 1);
+  for (const b of w.of(c.id, 'station')) {
+    const l = quay(w, b, free);
+    if (!l) continue;
+    const two = l.some((i) => w.rail[i] > 1),
+      [a, z] = [l[0], l[l.length - 1]];
+    apply(w, c, { k: 'rail', x0: cx(a), y0: cy(a), x1: cx(z), y1: cy(z), pts: l, two });
+  }
+}
 /** Joins the station to the closest railway: another city's station, an existing track, or the edge of the map. */
 export function railway(w: World, c: City, reserve: number): boolean {
   const linked = (b: Building, far: boolean) =>
@@ -640,7 +653,26 @@ export function railway(w: World, c: City, reserve: number): boolean {
     s = alone ?? (c.money > 14000 + reserve ? all.find((b) => !linked(b, true)) : undefined);
   if (!s) return false;
   const free = (i: number) => !w.at[i] && !w.wall[i],
-    from = around(s, 2, (i) => beside(s, 2, i) && free(i) && (!w.owner[i] || w.owner[i] === c.id + 1)),
+    reach = around(s, 2, (i) => beside(s, 2, i) && free(i) && (!w.owner[i] || w.owner[i] === c.id + 1)),
+    // A second line leaves from the platform already there: trains run through the station.
+    laid = around(s, 2, (i) => w.rail[i] > 0),
+    // Otherwise a straight platform first, and the bend beyond it. The canopies stand on the side away from the street.
+    off = (l: number[]) => (s.road < 0 ? 0 : Math.hypot(cx(l[1]) - cx(s.road), cy(l[1]) - cy(s.road))),
+    clear = (i: number) =>
+      free(i) && !w.road[i] && !w.isWater(i) && (!w.owner[i] || w.owner[i] === c.id + 1) && !w.rail[i],
+    leave = (ok: (i: number) => boolean) => {
+      const p = laid.length ? route(laid, ok, step) : [];
+      if (p.length) return p;
+      for (const side of sides(s).sort((a, b) => off(b) - off(a))) {
+        const back = [...side].reverse(),
+          // Room for the buffers past the platform is welcome, not required.
+          berths = [side, back, side.slice(1), back.slice(1)].filter((l) => l.every(clear)),
+          q = berths.length ? route([...new Set(berths.map((l) => l[l.length - 1]))], ok, step) : [],
+          fit = berths.find((l) => l[l.length - 1] === q[0] && !l.slice(0, -1).some((i) => q.includes(i)));
+        if (fit) return [...fit.slice(0, -1), ...q];
+      }
+      return route(reach, ok, step);
+    },
     ends = new Set<number>();
   for (const o of w.cities) {
     if (o.id === c.id || (c.relations[o.id] ?? 50) < 40) continue;
@@ -657,8 +689,8 @@ export function railway(w: World, c: City, reserve: number): boolean {
         : 5 + hill * 9 + (w.isWater(j) ? 26 : 0) + (w.road[j] ? (w.road[i] ? 40 : 7) : 0) + (w.zone[j] ? 14 : 0);
     },
     // A neighbour is worth a detour; the rest of the country is the fallback.
-    near = ends.size ? route(from, (i) => ends.has(i), step) : [],
-    away = alone ? route(from, atEdge, step) : [],
+    near = ends.size ? leave((i) => ends.has(i)) : [],
+    away = alone ? leave(atEdge) : [],
     p = near.length && (!alone || near.length < away.length * 2 + 30) ? near : away;
   if (p.length < 4) return false;
   const cost = p.reduce((n, i) => n + (w.rail[i] ? 0 : w.isWater(i) ? COST.railBridge : COST.rail), 0);

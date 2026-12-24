@@ -132,6 +132,8 @@ Identité : la plaque de rue émaillée (bleu, blanc, jaune de signalisation). C
 | [AI Town](https://github.com/a16z-infra/ai-town) (MIT) | mémoire et dialogues par LLM, piste de la phase 5 |
 
 ## Journal d'équilibrage
+- v1.2 : les voies des villes PNJ s'arrêtaient au coin de leur gare. Elles longent maintenant tout le quai, la courbe vient après, et une seconde ligne part du même quai. Les anciennes parties se corrigent seules.
+- v1.2 : les maires PNJ bâtissaient stade et prison avant l'université. Elle passe devant : de 3 à 5 découvertes ou plus en cinq ans.
 - v1.2 : un maire PNJ sans argent coupait le budget de sa police, la mafia prenait la ville (crime à 88 sur 100) et il ne réagissait jamais. Il finance désormais sa police avant d'épargner, puis lance une descente.
 - v1.2 : les villes PNJ stagnaient. Armées nulles, recherche nulle, aucune raison de s'étendre. En 200 jours et sur trois graines, les terres revendiquées passent de 900 à environ 2 600 cases.
 - v1.1 : le trou d'une pelleteuse devenait un entonnoir lisse, parce que toute paroi fraîche passait pour de la terre remuée. Seule la fine couche de miettes coule désormais, le reste tient puis cède par pans.

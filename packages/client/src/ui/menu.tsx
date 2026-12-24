@@ -206,7 +206,14 @@ export function MainMenu() {
               <I.FolderOpen size={20} /> Mes parties
               {!!S.games && <small>{S.games.length}</small>}
             </button>
-            <button type="button" onClick={() => go('me')}>
+            <button
+              type="button"
+              onClick={() => {
+                go('me');
+                // The role sits at the bottom of a long page: bring it into view once the page is there.
+                setTimeout(() => document.getElementById('role')?.scrollIntoView({ block: 'start' }), 60);
+              }}
+            >
               <I.UserRound size={20} /> Changer de rôle
             </button>
             <button type="button" onClick={() => go('settings')}>

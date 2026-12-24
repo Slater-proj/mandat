@@ -124,6 +124,55 @@ export const beside = (b: { x: number; y: number }, size: number, i: number) => 
     y = cy(i) - b.y;
   return (x >= 0 && x < size && (y === -1 || y === size)) || (y >= 0 && y < size && (x === -1 || x === size));
 };
+/** Runs a path that reaches a station on along its platform, so that the train stops beside it and not at its corner. */
+function berth(w: World, path: number[], b: Building): number[] {
+  const ring = new Set(around(b, 2, (i) => w.rail[i] > 0)),
+    more: number[] = [];
+  let at = path[0],
+    d = 0;
+  for (let k = 0; k < 3; k++) {
+    // Straight on once the direction is known.
+    const next: number | undefined = (d ? [d] : FOUR.map(([x, y]) => x + y * MAP)).find(
+      (q) => ring.has(at + q) && at + q !== path[1] && Math.abs(cx(at + q) - cx(at)) < 2,
+    );
+    if (next === undefined) break;
+    d = next;
+    at += d;
+    more.unshift(at);
+  }
+  return [...more, ...path];
+}
+/** The four sides of a station: two cells of platform each, and one more at both ends. */
+export function sides(b: { x: number; y: number }): number[][] {
+  const out: number[][] = [];
+  for (const [x, y, d] of [
+    [-1, -1, 1],
+    [-1, 2, 1],
+    [-1, -1, MAP],
+    [2, -1, MAP],
+  ])
+    if (inMap(b.x + x, b.y + y) && inMap(b.x + x + (d === 1 ? 3 : 0), b.y + y + (d === 1 ? 0 : 3)))
+      out.push([0, 1, 2, 3].map((k) => idx(b.x + x, b.y + y) + k * d));
+  return out;
+}
+/** Missing cells of the platform track of a station where a line ends short of it, or null when nothing is to be done. */
+export function quay(w: World, b: Building, free: (i: number) => boolean): number[] | null {
+  const near = (i: number) =>
+    FOUR.filter(([x, y]) => inMap(cx(i) + x, cy(i) + y)).map(([x, y]) => idx(cx(i) + x, cy(i) + y));
+  for (const side of sides(b)) {
+    const has = side.map((i) => w.rail[i] > 0);
+    if (!(has[1] || has[2]) || (has[0] && has[1] && has[2]) || (has[1] && has[2] && has[3])) continue;
+    // Which end does the line come from? Rails go on to the other one.
+    const out = (k: number) => near(side[k]).some((i) => w.rail[i] && !side.includes(i)),
+      left = [0, 1].some((k) => has[k] && out(k)),
+      want = left ? side.slice(has[0] ? 0 : 1) : side.slice(0, has[3] ? 4 : 3);
+    if (want.every((i) => w.rail[i] || free(i))) return want;
+    // No room for the buffers beyond the platform: the platform alone will do.
+    const short = side.slice(1, 3);
+    if (!(has[1] && has[2]) && short.every((i) => w.rail[i] || free(i))) return short;
+  }
+  return null;
+}
 const railed = (w: World) => (i: number) => w.rail[i] > 0;
 /** A way back that never uses the same track twice: with it, a line becomes a circuit. */
 function circuit(w: World, path: number[]): number[] | null {
@@ -157,10 +206,11 @@ function railways(w: World, stations: Building[]): LineDTO[] {
   for (const { a, b, path } of connectAll(stations, 2, FOUR, railed(w))) {
     const home = b ? circuit(w, path) : null,
       all = home ? [...path, ...home.slice(1)] : path,
+      run = home ? all : berth(w, b ? berth(w, [...path].reverse(), b).reverse() : path, a),
       more = { ...(single(all) && { one: true }), ...(home && { ring: path.length - 1 }) };
     if (b) met.add(a.id).add(b.id);
-    if (a.mode !== 2 || !b) out.push({ ...line('train', a, b, all), ...more });
-    if (a.mode !== 1 && (!b || a.city !== b.city)) out.push({ ...line('freight', a, b, all), ...more });
+    if (a.mode !== 2 || !b) out.push({ ...line('train', a, b, run), ...more });
+    if (a.mode !== 1 && (!b || a.city !== b.city)) out.push({ ...line('freight', a, b, run), ...more });
   }
   // A lone station on a loop of track still runs a train: round and round, with a halt half way.
   for (const a of stations) {

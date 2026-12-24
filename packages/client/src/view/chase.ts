@@ -19,7 +19,8 @@ const h1 = (n: number) => {
 export function chase(v: View, o: Life, figure: Figure, startle: (x: number, z: number) => void): Set<number> {
   const out = new Set<number>(),
     big = Math.max(1, Math.min(1.7, v.zoom / 13));
-  let flash = 0;
+  let flash = 0,
+    guns = 0;
   for (let i = 0; i < S.crowd.length; i += 3) {
     if (S.crowd[i + 2] !== HUNTING) continue;
     const id = S.crowd[i],
@@ -48,7 +49,7 @@ export function chase(v: View, o: Life, figure: Figure, startle: (x: number, z: 
       turn = v.lived / 37 + h1(id + 7),
       shot = !p.on && turn % 1 < 0.006;
     figure(id, x, y, z, p.on ? p.a : aim, p.on && v.beat ? GAIT.walk : GAIT.stand, big, 0);
-    o.put('rifle', out.size - 1, x, y, z, p.on ? p.a : aim, big);
+    o.put('rifle', guns++, x, y, z, p.on ? p.a : aim, big);
     o.zoo.leads.push(x + 0.13 * big, z + 0.1 * big, p.on ? p.a : aim, id, big);
     if (shot && v.beat) {
       o.put('muzzle', flash++, x + Math.sin(aim) * 0.16 * big, y + 0.15 * big, z + Math.cos(aim) * 0.16 * big, 0, 1);
@@ -56,7 +57,7 @@ export function chase(v: View, o: Life, figure: Figure, startle: (x: number, z: 
       startle(herd.x, herd.y);
     }
   }
-  o.done('rifle', out.size);
+  o.done('rifle', guns);
   o.done('muzzle', flash);
   return out;
 }

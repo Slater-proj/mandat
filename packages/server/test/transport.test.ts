@@ -1,8 +1,8 @@
 import { altitude, CELLS, cx, idx, type LineDTO, MAP, pointAt, roundTrip, vehicleAt } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { apply } from '../src/sim/commands.ts';
-import { motorway, railway } from '../src/sim/governor.ts';
-import { clash, refreshLines, transportDaily } from '../src/sim/transport.ts';
+import { motorway, platforms, railway } from '../src/sim/governor.ts';
+import { around, beside, clash, refreshLines, transportDaily } from '../src/sim/transport.ts';
 import type { World } from '../src/sim/world.ts';
 import { run, withPlayer } from './helpers.ts';
 
@@ -164,6 +164,16 @@ describe('chantiers', () => {
     expect(railway(w, c, 0)).toBe(true);
     refreshLines(w);
     expect(w.lines.some((l) => l.k === 'train' && l.a === 1)).toBe(true);
+    // The rails run along the whole platform and a little further; the train stops there, not at the corner.
+    platforms(w, c);
+    refreshLines(w);
+    const b = w.of(1, 'station')[0],
+      side = around(b, 2, (i) => w.rail[i] > 0);
+    expect(side.filter((i) => beside(b, 2, i)).length).toBeGreaterThanOrEqual(2);
+    expect(side).toContain(w.lines.find((l) => l.k === 'train' && l.a === 1)!.p[0]);
+    const laid = w.rail.reduce((n, q) => n + (q ? 1 : 0), 0);
+    platforms(w, c);
+    expect(w.rail.reduce((n, q) => n + (q ? 1 : 0), 0)).toBe(laid);
     expect(() => motorway(w, c)).not.toThrow();
   });
 });

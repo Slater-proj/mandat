@@ -80,6 +80,28 @@ function leafBall(k: Kit, x: number, y: number, z: number, r: number, flat = 0.8
   g.translate(x, y, z);
   smooth(k, g, (i) => tint[i]);
 }
+/**
+ * A dense bush: many small clumps run into each other, high in the middle and ragged at the rim. Three big balls side by
+ * side look like a toy; ten small ones look like leaves.
+ */
+function mound(k: Kit, clumps: number, wide: number, tall: number, r: number) {
+  leafBall(k, 0, tall * 0.8, 0, r * 1.35, 0.85, '#ffffff', 1);
+  for (let i = 0; i < clumps; i++) {
+    const a = i * 2.4,
+      d = Math.sqrt((i + 1) / clumps),
+      l = wide * d * (0.82 + ((i * 5) % 4) * 0.09);
+    leafBall(
+      k,
+      Math.sin(a) * l,
+      tall * (1.15 - d * 0.75) + ((i * 3) % 3) * 0.006,
+      Math.cos(a) * l,
+      r * (1.05 - d * 0.32),
+      0.82,
+      ['#ffffff', '#e8eeda', '#f4f6ec'][i % 3],
+      1,
+    );
+  }
+}
 const make = (bend: number, draw: (k: Kit) => void) => () => {
   const k = new Kit(7);
   draw(k);
@@ -89,10 +111,7 @@ const make = (bend: number, draw: (k: Kit) => void) => () => {
 export const HERBS: Herb[] = [
   {
     make: make(0.35, (k) => {
-      leafBall(k, 0, 0.09, 0, 0.13, 0.8, '#ffffff', 1);
-      leafBall(k, 0.12, 0.06, 0.05, 0.09);
-      leafBall(k, -0.09, 0.055, 0.08, 0.085, 0.8, '#e4ead8');
-      leafBall(k, 0.03, 0.05, -0.12, 0.08, 0.8, '#eef0e2');
+      mound(k, 9, 0.082, 0.085, 0.078);
     }),
     tint: [
       ['#7d7460', '#8a8069', '#5e6b4a'],
@@ -139,21 +158,13 @@ export const HERBS: Herb[] = [
   {
     // Bramble and dog rose: low arches dotted with flowers, then berries.
     make: make(0.3, (k) => {
-      for (let i = 0; i < 5; i++) leafBall(k, Math.sin(i * 1.3) * 0.13, 0.05, Math.cos(i * 1.3) * 0.13, 0.085, 0.62);
-      for (let i = 0; i < 11; i++) {
+      mound(k, 10, 0.112, 0.05, 0.07);
+      for (let i = 0; i < 12; i++) {
         const a = i * 2.4,
-          r = 0.05 + (i % 4) * 0.04;
-        k.box(
-          Math.sin(a) * r,
-          0.095 - r * 0.12,
-          Math.cos(a) * r,
-          0.022,
-          0.016,
-          0.022,
-          i % 3 ? '#f0b7c6' : '#a8324a',
-          0,
-          a,
-        );
+          r = 0.02 + (i % 4) * 0.022,
+          g = new T.OctahedronGeometry(0.0085, 0);
+        g.translate(Math.sin(a) * r, 0.112 - r * 0.3, Math.cos(a) * r);
+        k.add(g, i % 3 ? '#f0b7c6' : '#a8324a');
       }
     }),
     tint: [

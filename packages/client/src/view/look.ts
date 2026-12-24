@@ -125,8 +125,8 @@ export function groundMat(map: T.Texture) {
         diffuseColor.rgb *= 1.0 - uWet * 0.2; diffuseColor.rgb = mix(diffuseColor.rgb, uAir * 0.5, uWet * 0.42 * near1 * smoothstep(0.985, 0.997, up) * smoothstep(0.6, 0.68, fbm(vW * 0.9 + 5.0)) * (1.0 - uSnow));
         // Grass tufts and wild flowers, on grass and up close only.
         float herb = smoothstep(0.02, 0.09, diffuseColor.g - diffuseColor.b) * step(diffuseColor.r, diffuseColor.g * 1.05) * near1 * (1.0 - uSnow);
-        for (int k = 0; k < 2; k++) { vec2 g0 = vW * (k == 0 ? 2.6 : 6.5) + float(k) * 17.0, c0 = floor(g0), o = vec2(h21(c0), h21(c0 + 31.7)) * 0.7 + 0.15; float rr = h21(c0 + 91.3), d0 = length(fract(g0) - o);
-          if (k == 0) diffuseColor.rgb *= 1.0 - herb * step(0.45, rr) * (1.0 - smoothstep(0.05, 0.05 + rr * 0.16, d0)) * 0.38;
+        for (int k = 0; k < 2; k++) { vec2 g0 = vW * (k == 0 ? 2.6 : 6.5) + float(k) * 17.0, c0 = floor(g0), o = vec2(h21(c0), h21(c0 + 31.7)) * 0.7 + 0.15; float rr = h21(c0 + 91.3), d0 = length(fract(g0) - o + (k == 0 ? (vec2(vn(vW * 9.0), vn(vW * 11.0 + 5.0)) - 0.5) * 0.5 : vec2(0.0)));
+          if (k == 0) diffuseColor.rgb *= 1.0 - herb * step(0.45, rr) * (1.0 - smoothstep(0.0, 0.1 + rr * 0.22, d0)) * (0.12 + blade * 0.2);
           else diffuseColor.rgb = mix(diffuseColor.rgb, rr > 0.93 ? vec3(0.62, 0.5, 0.75) : rr > 0.86 ? vec3(0.9, 0.7, 0.15) : vec3(0.88), herb * step(0.8, rr) * smoothstep(0.52, 0.66, fbm(vW * 0.4 + 9.0)) * (1.0 - smoothstep(0.08, 0.14, d0)) * step(uTurfK, 0.7)); }`,
       )
       .replace(

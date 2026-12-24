@@ -3,6 +3,9 @@ import { HALL_ROOFS, HALL_WALLS, hallLook } from '@mandat/shared';
 import * as T from 'three';
 import type { Kit } from './models.ts';
 
+/** Flower beds, from the heart to the rim. */
+const BLOOMS = ['#f4efe2', '#f2c84b', '#d9566a'];
+
 const TRIM = '#fbf5e6',
   GLASS = '#48607a',
   STEP = '#e4ddcc';
@@ -188,16 +191,18 @@ function square(k: Kit, yard: number) {
       for (const x of [-0.52, 0.52]) {
         k.box(x, 0.02, 0.7, 0.72, 0.012, 0.44, '#79a85a');
         for (const z of [0.5, 0.9]) k.box(x, 0.02, z, 0.74, 0.06, 0.03, '#4d7a3c');
-        for (let i = 0; i < 9; i++)
-          k.box(
-            x - 0.28 + i * 0.07,
-            0.032,
-            0.7 + (i % 2) * 0.05,
-            0.035,
-            0.025,
-            0.035,
-            ['#e0566a', '#f2c84b', '#ffffff'][i % 3],
-          );
+        // Two beds of dark soil: cushions of leaves, and small round blooms on top of them.
+        for (const s of [-1, 1]) {
+          k.box(x + s * 0.2, 0.03, 0.7, 0.26, 0.006, 0.16, '#6b4f38');
+          for (let i = 0; i < 22; i++) {
+            const a = i * 2.4,
+              r = Math.sqrt((i + 0.5) / 22),
+              u = x + s * 0.2 + Math.sin(a) * r * 0.115,
+              v = 0.7 + Math.cos(a) * r * 0.066;
+            if (i % 2) k.cyl(u, 0.034, v, 0.02, 0.012, 0.014, '#5d8f45', 6);
+            k.cyl(u, 0.045, v, 0.005, 0.0125, 0.009, BLOOMS[Math.floor(r * 2.99)], 6);
+          }
+        }
         k.cyl(x, 0.03, 0.7, 0.05, 0.005, 0.24, '#4d7a3c', 8);
       }
       break;

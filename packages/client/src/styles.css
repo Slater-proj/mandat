@@ -1794,13 +1794,17 @@ table.res {
   text-align: center;
   color: var(--ink);
 }
+label.row {
+  align-items: center;
+  justify-content: space-between;
+}
 @media (min-width: 761px) and (max-height: 860px) {
   .nav {
     gap: 0;
     padding: 3px 5px;
   }
   .nav > button {
-    padding: 4px 2px 2px;
+    padding: 3px 2px 0;
     gap: 0;
   }
   .nav > button svg {

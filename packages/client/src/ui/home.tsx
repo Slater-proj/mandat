@@ -472,6 +472,7 @@ function Role() {
     [n, setN] = useState('');
   return (
     <Sec t="Votre rôle sur ce serveur">
+      <span id="role" style={{ scrollMarginTop: '48px' }} />
       <Modes v={m} set={setM} />
       {m === 'mayor' && me.mode !== 'mayor' && me.seat < 0 && (
         <label class="field">
