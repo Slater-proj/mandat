@@ -113,6 +113,7 @@ export const CRISES: Record<string, Def> = {
         hint: 'Moins de malades, économie au ralenti',
         security: 0.4,
         social: 0.5,
+        cost: 2500,
         fx: (w, c) => {
           for (const a of w.people(c.id)) a.need.health = clamp(a.need.health - w.rng.range(0, 10));
           c.boost -= 3;
@@ -509,7 +510,8 @@ export function pickNpc(w: World, c: City, k: Crisis): number {
       (q.security ?? 0) * p.security * 0.5 +
       (q.social ?? 0) * (p.social * 0.5 + 12) +
       (q.crook ?? 0) * (46 - honest) * 1.5 -
-      (q.cost && c.money < big(c, q.cost) * 2 ? 60 : 0) +
+      // Reluctant when it would empty the coffers, and out of the question on credit unless nothing else is left.
+      (q.cost && c.money < big(c, q.cost) * 2 ? (c.money < big(c, q.cost) ? 200 : 60) : 0) +
       w.rng.range(0, 28);
     if (u > s) {
       s = u;

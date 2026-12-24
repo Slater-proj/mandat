@@ -7,6 +7,7 @@ import {
   BUILDINGS,
   instalment,
   isFluid,
+  isTunable,
   LEASABLE,
   LOCAL_KEYS,
   LOCAL_LAWS,
@@ -59,6 +60,10 @@ export function treasurer(w: World, c: City, need: number) {
 }
 /** Sites a town in the red can live without for a while, when it has too many or too few people for them. */
 const SPARE: BType[] = [
+  'fair',
+  'zoo',
+  'museum',
+  'pool',
   'stadium',
   'airport',
   'intl',
@@ -103,13 +108,23 @@ export function austerity(w: World, c: City): void {
     }
   }
   const t = c.taxes;
-  if (t.income < 16) {
+  // Refused by the council? Then the money has to come from somewhere else.
+  if (
+    t.income < 16 &&
     apply(w, c, {
       k: 'tax',
       income: t.income + 1,
       property: Math.min(15, t.property + 1),
       business: Math.min(13, t.business + 0.5),
-    });
+    }).ok
+  )
+    return;
+  // Every service makes do with less before any of them closes.
+  const fat = [...w.buildings.values()]
+    .filter((q) => q.city === c.id && q.fund > 0 && !q.shut && !q.dead && !q.firm && isTunable(q.type))
+    .sort((x, y) => BUILDINGS[y.type].upkeep - BUILDINGS[x.type].upkeep || x.id - y.id)[0];
+  if (fat) {
+    apply(w, c, { k: 'tune', id: fat.id, mode: fat.mode, fund: 0 });
     return;
   }
   // Nothing left but closing doors: the most expensive one first, never the last of what keeps people alive.

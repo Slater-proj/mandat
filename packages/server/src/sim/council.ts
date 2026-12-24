@@ -108,18 +108,24 @@ export const forecast = (w: World, c: City): Record<string, number> =>
       id,
       c.policies.includes('oneParty')
         ? c.council.length
-        : count(w, c, d.vec, c.policies.includes(id) ? -1 : 1, consulted(c)),
+        : count(w, c, d.vec, c.policies.includes(id) ? -1 : 1, consulted(c) + broke(c, id, !c.policies.includes(id))),
     ]),
   );
 /** Citizens were asked first: a councillor thinks twice before voting against them. */
 const consulted = (c: City) => (c.policies.includes('referendum') ? 9 : 0);
+/** Empty coffers are an argument against whatever costs a lot, and for repealing it. */
+const broke = (c: City, id: string, on: boolean) =>
+  c.money < 0 && POLICIES[id].perCap > 0.15 ? Math.min(34, 14 - c.money / 400) * (on ? -1 : 1) : 0;
 /** Puts an ordinance to the vote. '' when the council does not have to be asked. */
 export function ballot(w: World, c: City, id: string, on: boolean): { ok: boolean; text: string } {
   if (w.divine || !c.council.length) return { ok: true, text: '' };
   // One party, one opinion.
   if (c.policies.includes('oneParty')) return { ok: true, text: 'à l’unanimité' };
   const t = c.council.length,
-    n = Math.min(t, count(w, c, POLICIES[id].vec, on ? 1 : -1, consulted(c)) + (talent(w, c, 'whip') ? 1 : 0));
+    n = Math.min(
+      t,
+      count(w, c, POLICIES[id].vec, on ? 1 : -1, consulted(c) + broke(c, id, on)) + (talent(w, c, 'whip') ? 1 : 0),
+    );
   return { ok: passes(c, n), text: `${n} voix pour, ${t - n} contre` };
 }
 /** Heavy taxes need a majority; empty coffers are an argument. */
