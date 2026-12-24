@@ -3,6 +3,7 @@
  * their own ruins. The region goes through eras nobody decided. What drives the wheel is memory: people who have lived
  * through a war hold their mayor back, and when the last of them is gone, war becomes thinkable again.
  */
+
 import {
   AGES,
   ageGift,
@@ -18,11 +19,13 @@ import {
   MAP,
 } from '@mandat/shared';
 import { unitsOf } from './battle.ts';
+import { subdue } from './bonds.ts';
 import { fame, mayorOf } from './crafts.ts';
 import { rel } from './crises.ts';
 import { blankCity, found } from './engine.ts';
 import { lose } from './exile.ts';
 import { connect } from './governor.ts';
+import { belligerence, grudge, tale } from './heritage.ts';
 import { household, mark, moveCity, remember, removeAgent, setJob } from './people.ts';
 import { install, newDeputy } from './politics.ts';
 import { dropQuarter } from './quarters.ts';
@@ -50,6 +53,7 @@ function ageing(w: World, c: City) {
   }
   if (now <= c.best) return;
   c.best = now;
+  tale(w, c, `${c.name} devient ${AGES[now].name.toLowerCase()}`);
   c.money += ageGift(now);
   c.boost += 5;
   fame(w, mayorOf(w, c), 40 * now);
@@ -265,7 +269,8 @@ export function absorb(w: World, by: City, c: City) {
 }
 /** A conquered city that hates its masters takes its independence back. */
 export function secede(w: World, from: City, id: number, name: string) {
-  const c = reset(w, id, name),
+  const { folk, tales } = w.cities[id],
+    c = reset(w, id, name),
     near = (x: number, y: number) => Math.hypot(x - c.x, y - c.y) < Math.hypot(x - from.x, y - from.y);
   hand(w, from, c, near);
   const old = w.of(c.id, 'culture').find((b) => b.x === c.x + 1 && b.y === c.y + 1);
@@ -292,7 +297,11 @@ export function secede(w: World, from: City, id: number, name: string) {
     .sort((a, b) => a.trust - b.trust || a.id - b.id)[0];
   install(w, c, 0, m?.id ?? 0, []);
   newDeputy(w, c);
-  c.rancor[from.id] = 55;
+  // Conquered, not converted: they come back with their own past.
+  Object.assign(c, { folk, tales });
+  c.rancor[from.id] = 0;
+  grudge(w, c, from.id, 55, 'yoke');
+  tale(w, c, `${name} reprend son indépendance à ${from.name}`);
   rel(w, c, from.id, -30);
   from.pop -= c.pop;
   from.boost -= 6;
@@ -353,6 +362,7 @@ export function resettle(w: World, c: City, name: string, player = 0) {
     y: c.y,
   });
 }
+const settles = (o: City) => o.pop > 300 && o.money > 8000 && belligerence(o) > 1.2;
 const RENEW = ['Nouvelle-', 'Haute-', 'Belle-', 'Sainte-'];
 export function agesDaily(w: World) {
   for (const c of w.cities) {
@@ -369,6 +379,12 @@ export function agesDaily(w: World) {
       if (vacant(w) !== c || w.fallout[s.y * MAP + s.x] > 20 || w.agents.size > w.opts.people - 60) continue;
       const root = old.name.replace(/^(Nouvelle|Haute|Belle|Sainte)-/, '');
       resettle(w, c, `${w.rng.pick(RENEW)}${root}`.slice(0, 24));
+      // Rich and hungry neighbours send ships and a governor rather than condolences.
+      const lord = w.cities.find((o) => o.founded && o !== c && !o.player && !o.bond && settles(o));
+      if (lord && w.rng.chance(0.6)) {
+        c.folk = lord.folk;
+        subdue(w, lord, c, 'colony');
+      }
       continue;
     }
     c.peak = Math.max(c.peak, c.pop);

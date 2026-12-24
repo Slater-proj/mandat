@@ -36,13 +36,17 @@ import {
   ALL_NETS,
   ASH,
   ageOf,
+  type Bond,
   type BType,
   BUILDINGS,
   CELLS,
   CRAFT_IDS,
   type CraftId,
+  CULTURE_IDS,
+  type CultureId,
   calendar,
   craftLevel,
+  cultureOf,
   cx,
   cy,
   defaultOptions,
@@ -51,6 +55,7 @@ import {
   emptyStock,
   type FallenDTO,
   type FeatId,
+  type Feud,
   genOf,
   HIGHWAY,
   type HistoryDTO,
@@ -62,7 +67,10 @@ import {
   type LoanDTO,
   MAP,
   type Mark,
+  MIND_IDS,
+  type MindId,
   type MissionId,
+  mindFrom,
   type NewsDTO,
   type NewsKind,
   type OrbitDTO,
@@ -91,7 +99,7 @@ import {
   WATER,
   type Weather,
 } from '@mandat/shared';
-import { type Beast, blankEco, type Eco, stranger } from './beasts.ts';
+import { type Beast, blankEco, blankTally, type Eco, stranger } from './beasts.ts';
 import { type Brain, newBrain } from './brain.ts';
 import { crafted, FAME_START, talent } from './crafts.ts';
 import { type Market, newMarket } from './economy.ts';
@@ -538,6 +546,13 @@ export interface City {
   mines: number[];
   allies: number[];
   rancor: number[];
+  /** Its people, the story it tells about itself, its named grudges and who it answers to (see heritage.ts, bonds.ts). */
+  folk: CultureId;
+  tales: [day: number, text: string][];
+  feuds: Feud[];
+  bond: Bond | null;
+  /** How its present mayor thinks. */
+  mind: MindId;
   truce: number;
   alert: number;
   shelter: number;
@@ -1230,7 +1245,7 @@ export const encodeLayer = b64;
 
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 15,
+    v: 16,
     side: w.side,
     tick: w.tick,
     seed: w.seed,
@@ -1327,7 +1342,8 @@ export function deserialize(json: string): World {
   if (d.v === 12) migrate12(d);
   if (d.v === 13) migrate13(d);
   if (d.v === 14) migrate14(d);
-  if (d.v !== 15) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 15) migrate15(d);
+  if (d.v !== 16) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -1384,6 +1400,23 @@ const PLOTS_V7: Partial<Record<BType, number>> = Object.fromEntries([
   ...'hospital courthouse rescue gasplant hydro station wheel arch glasshouse'.split(' ').map((t) => [t, 2]),
   ['intl', 4],
 ]);
+/** v15 (1.2) to v16 (1.3): every town gets a people, a way of thinking and a memory. */
+function migrate15(d: Save) {
+  d.v = 16;
+  // New species start unknown: they come from outside, one after the other, wherever the land suits them.
+  for (const k of ['horse', 'chamois', 'lynx', 'duck', 'squirrel'] as const) {
+    d.eco.now[k] = blankTally();
+    d.eco.last[k] = blankTally();
+    d.eco.n[k] = d.eco.t.map(() => 0);
+  }
+  const mayors = new Map<number, Agent>(d.agents.map((a: Agent) => [a.id, a]));
+  for (const c of d.cities) {
+    const k = CULTURE_IDS[(d.seed + c.id * 3) % CULTURE_IDS.length],
+      m = mayors.get(c.mayorAgent);
+    Object.assign(c, cityV16(k, m ? mindFrom(m.tr) : MIND_IDS[(d.seed + c.id) % MIND_IDS.length]));
+    if (c.founded) c.tales.push([c.since ?? 0, cultureOf(k).myths[(d.seed + c.id) % 3].replaceAll('%', c.name)]);
+  }
+}
 /** v14 to v15 (both 1.2): buildings wear out, grow and are modernised; town halls have a look of their own. */
 function migrate14(d: Save) {
   d.v = 15;
@@ -1721,6 +1754,14 @@ export const cityV10 = () => ({
   kept: 0,
   stood: 0,
   endured: 0,
+});
+/** Fields added by 1.3. */
+export const cityV16 = (folk: CultureId, mind: MindId) => ({
+  folk,
+  mind,
+  tales: [] as [number, string][],
+  feuds: [] as Feud[],
+  bond: null as Bond | null,
 });
 export const agentV6 = () => ({ rum: [] as Agent['rum'] });
 export const agentV5 = () => ({ due: 0, sire: 0 });

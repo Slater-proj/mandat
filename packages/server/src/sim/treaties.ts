@@ -1,7 +1,9 @@
 /** Relations between cities: treaties with real flows, negotiated one to one, honoured or broken. */
+
 import { DEAL_DAYS, DEALS, type DealKind, RESOURCES, type Resource, type TreatyDTO } from '@mandat/shared';
 import { no, ok, type Result } from './commands.ts';
 import { rel } from './crises.ts';
+import { commerce } from './heritage.ts';
 import { clamp } from './rng.ts';
 import { atWar } from './war.ts';
 import type { City, World } from './world.ts';
@@ -192,7 +194,7 @@ export function treatiesDaily(w: World) {
     } else if (t.kind === 'embargo' && w.day % 8 === 0) rel(w, a, b.id, -1);
     if (w.day % 12 === 0 && t.kind !== 'embargo') rel(w, a, b.id, 1);
   }
-  for (const c of w.cities) if (c.founded && !c.player && c.pop > 80 && w.rng.chance(0.07)) seek(w, c);
+  for (const c of w.cities) if (c.founded && !c.player && c.pop > 80 && w.rng.chance(0.07 * commerce(c))) seek(w, c);
 }
 /** An NPC mayor looks at what is missing or in excess and calls the neighbours. */
 function seek(w: World, c: City) {

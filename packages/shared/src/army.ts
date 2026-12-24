@@ -274,6 +274,15 @@ export const GOALS = {
     'Raser la ville',
     'Il ne reste rien, tout le monde est chassé. La région entière vous le fera payer pendant des années.',
   ],
+  vassal: [
+    'En faire une vassale',
+    'Le vaincu garde son maire, mais verse un tribut chaque jour et ne décide plus de ses alliances.',
+  ],
+  colony: [
+    'En faire une colonie',
+    'Tribut lourd, matières premières emportées, culture imposée. La résistance durera autant que vous.',
+  ],
+  free: ['Gagner son indépendance', 'Réservé à une ville soumise : la victoire brise le lien avec sa suzeraine.'],
   regime: ['Renverser le maire', 'Le maire vaincu est destitué.'],
 } as const;
 export type Goal = keyof typeof GOALS;

@@ -3,7 +3,18 @@
  * question asked twice does not get the same sentence, and nobody speaks of themselves as if they were somebody else.
  * Display only: nothing here changes the simulation, nor draws from its random numbers.
  */
-import { AXES, type Axis, BUILDINGS, FAITHS, GOALS_OF_LIFE, HOBBIES, WEATHERS } from '@mandat/shared';
+import {
+  AXES,
+  type Axis,
+  BUILDINGS,
+  cultureOf,
+  FAITHS,
+  GOALS_OF_LIFE,
+  HOBBIES,
+  humourDef,
+  humourOf,
+  WEATHERS,
+} from '@mandat/shared';
 import { classOf } from './estate.ts';
 import { feeling } from './feelings.ts';
 import { badNeighbour } from './nuisance.ts';
@@ -500,7 +511,9 @@ export function speech(w: World, a: Agent, p: Player, theme: string, text: strin
   if (again) open = pick(['Encore ? ', 'Je vous l’ai déjà dit. ', 'Vous insistez. ']);
   else if (age < 14) open = pick(['Ben… ', 'Euh… ', '']);
   else if (r() < 0.55) open = pick(OPEN[tone]);
-  if (r() < 0.4) close = pick(CLOSE[tone]);
+  if (r() < 0.42) close = pick(age < 14 ? CLOSE[tone] : [...humourDef(humourOf(a.id, a.tr)).says]);
+  else if (r() < 0.3) close = pick(CLOSE[tone]);
+  else if (r() < 0.16 && !t.self) close = ` ${pick([...cultureOf(c.folk).sayings])}`;
   if (!close && r() < 0.35)
     close =
       f === 'rage'

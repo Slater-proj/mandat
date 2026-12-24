@@ -92,10 +92,10 @@ describe('jumeau numérique', () => {
     const r = await twin(w, c.id, { k: 'tax', income: 25, property: 25, business: 25 });
     expect(r.ok).toBe(true);
     expect(serialize(w)).toBe(before);
-    const money = r.gaps.find((g) => g.k === 'money')!,
+    const people = r.gaps.find((g) => g.k === 'pop')!,
       trust = r.gaps.find((g) => g.k === 'trust')!;
-    // Crushing taxes: everybody can guess, the twin must know.
-    expect(money.v).toBeGreaterThan(0);
+    // Crushing taxes: everybody can guess, the twin must know. Whether they pay depends on how many people stay.
+    expect(people.v).toBeLessThan(0);
     expect(trust.v).toBeLessThan(0);
     expect(trust.sure).toBe(true);
     expect((await twin(w, c.id, { k: 'policy', id: 'inconnue', on: true })).ok).toBe(false);

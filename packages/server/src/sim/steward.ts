@@ -13,6 +13,7 @@ import {
   type LocalLaw,
   MAP,
   MAX_ROUTES,
+  POLICIES,
   RECIPES,
   type Resource,
   rateFor,
@@ -55,6 +56,78 @@ export function treasurer(w: World, c: City, need: number) {
       apply(w, c, { k: 'loan', from: k, city: o, sum: Math.round(sum), days: 48 });
       return;
     }
+}
+/** Sites a town in the red can live without for a while, when it has too many or too few people for them. */
+const SPARE: BType[] = [
+  'stadium',
+  'airport',
+  'intl',
+  'univ',
+  'port',
+  'prison',
+  'courthouse',
+  'culture',
+  'rescue',
+  'temple',
+];
+/**
+ * A town in the red tightens its belt, one decision a day: works are called off, costly laws repealed, taxes raised, and
+ * at last something closes. Whatever closed opens again when money is back.
+ */
+export function austerity(w: World, c: City): void {
+  const flow = total(c.income) - total(c.expense),
+    all = SPARE.flatMap((t) => w.of(c.id, t));
+  if (c.money > 6000 && flow > 0) {
+    const b = all.find((q) => q.shut && flow > BUILDINGS[q.type].upkeep * 1.5);
+    if (b) apply(w, c, { k: 'tune', id: b.id, shut: false });
+    return;
+  }
+  // At war the army comes first, until nobody lends any more.
+  if (c.money > (atWar(w, c.id) ? -5000 : -500)) return;
+  const site = c.projects.filter((q) => q.paid > 0).sort((a, b) => b.paid - a.paid)[0] ?? c.projects[0];
+  if (site) {
+    apply(w, c, { k: 'dropProject', id: site.id });
+    return;
+  }
+  if (flow > revenue(c) * 0.06) return;
+  const law = c.policies
+    .filter((p) => POLICIES[p].perCap > 0.15 && (c.cool[`thrift-${p}`] ?? 0) <= w.day)
+    .sort((a, b) => POLICIES[b].perCap - POLICIES[a].perCap)[0];
+  if (law) {
+    // The council may refuse: no point in asking again every morning.
+    c.cool[`thrift-${law}`] = w.day + 10;
+    if (apply(w, c, { k: 'policy', id: law, on: false }).ok) {
+      // What was too expensive once will be for a while.
+      c.cool[`thrift-${law}`] = w.day + 72;
+      return;
+    }
+  }
+  const t = c.taxes;
+  if (t.income < 16) {
+    apply(w, c, {
+      k: 'tax',
+      income: t.income + 1,
+      property: Math.min(15, t.property + 1),
+      business: Math.min(13, t.business + 0.5),
+    });
+    return;
+  }
+  // Nothing left but closing doors: the most expensive one first, never the last of what keeps people alive.
+  const b = all
+    .filter((q) => !q.shut && !q.dead && !q.firm && BUILDINGS[q.type].upkeep > 40)
+    .sort((x, y) => BUILDINGS[y.type].upkeep - BUILDINGS[x.type].upkeep || x.id - y.id)[0];
+  if (b && (c.cool.closing ?? 0) <= w.day && apply(w, c, { k: 'tune', id: b.id, shut: true }).ok) {
+    c.cool.closing = w.day + 6;
+    w.say(
+      c.id,
+      'economy',
+      `${c.name} n’a plus un sou et ferme jusqu’à nouvel ordre : ${BUILDINGS[b.type].name.toLowerCase()}`,
+      {
+        x: b.x,
+        y: b.y,
+      },
+    );
+  }
 }
 /** Money a factory would make in a day at today's prices, everything bought on the market. */
 export function margin(w: World, t: BType): number {

@@ -2,17 +2,20 @@
 
 import {
   CELLS,
+  cultureOf,
   cx,
   cy,
   DAYS_PER_YEAR,
   type Landscape,
   MAP,
+  MIND_IDS,
   resize,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
 } from '@mandat/shared';
 import { agesDaily } from './ages.ts';
 import { atomDaily, atomTick } from './atom.ts';
+import { bondsDaily } from './bonds.ts';
 import { dailyCity, family, maps, stats, utilities } from './city.ts';
 import { landDaily } from './concrete.ts';
 import { contractsDaily } from './contracts.ts';
@@ -32,6 +35,8 @@ import { frontierDaily } from './frontier.ts';
 import { gazetteDaily } from './gazette.ts';
 import { connect, deputyPlan, expand, govern, place } from './governor.ts';
 import { hazardsDaily, hazardsHourly, hazardsTick } from './hazards.ts';
+import { heritageDaily, legend, newFolk, tale } from './heritage.ts';
+import { humoursDaily } from './humours.ts';
 import { livesDaily, seedHermits } from './lives.ts';
 import { complete, decide } from './mind.ts';
 import { hearsay } from './minerals.ts';
@@ -47,6 +52,7 @@ import { questsDaily } from './quest.ts';
 import { regimeDaily } from './regime.ts';
 import { rumoursDaily } from './rumours.ts';
 import { feteDaily, feteHourly } from './sky.ts';
+import { austerity } from './steward.ts';
 import { refreshLines, transportDaily } from './transport.ts';
 import { treatiesDaily } from './treaties.ts';
 import { caution, steered, visionDaily } from './vision.ts';
@@ -62,6 +68,7 @@ import {
   cityV8,
   cityV9,
   cityV10,
+  cityV16,
   type Player,
   World,
 } from './world.ts';
@@ -197,11 +204,13 @@ export function blankCity(w: World, i: number, name: string): City {
     ...cityV8(),
     ...cityV9(),
     ...cityV10(),
+    ...cityV16(newFolk(w), r.pick(MIND_IDS)),
   };
   {
     const q = c.persona;
     c.plu = {
-      style: q.tradition > 25 ? r.pick([0, 2]) : q.eco > 25 ? 3 : q.tradition < -15 ? 4 : r.int(0, 4),
+      // A people builds the way it always has.
+      style: r.chance(0.75) ? cultureOf(c.folk).style : r.int(0, 4),
       height: 3,
       green: q.eco > 25 ? 2 : q.liberty > 25 ? 0 : 1,
     };
@@ -212,6 +221,7 @@ export function blankCity(w: World, i: number, name: string): City {
 export function found(w: World, c: City, name: string, player = 0) {
   c.founded = true;
   c.name = name;
+  tale(w, c, legend(w, c));
   hearsay(w, c);
   c.electionDay = w.day + w.opts.term * DAYS_PER_YEAR + c.id * 9;
   c.mandateStart = w.day;
@@ -307,6 +317,8 @@ function daily(w: World, o: EngineOpts) {
   atomDaily(w);
   powersDaily(w, o.present);
   agesDaily(w);
+  heritageDaily(w);
+  bondsDaily(w);
   frontierDaily(w);
   for (const c of w.cities) {
     if (!c.founded) continue;
@@ -316,6 +328,7 @@ function daily(w: World, o: EngineOpts) {
     dailyCity(w, c);
     feteDaily(w, c);
     livesDaily(w, c);
+    humoursDaily(w, c);
     crimeDaily(w, c);
     crisesDaily(w, c);
     rumoursDaily(w, c);
@@ -331,9 +344,10 @@ function daily(w: World, o: EngineOpts) {
     visionDaily(w, c);
     // A god living here builds by hand: the NPC mayor only steps in when they are away.
     if (!c.player && o.present(c)) continue;
-    if (!c.player)
+    if (!c.player) {
+      austerity(w, c);
       govern(w, c, { persona: steered(c), reserve: caution(c), taxes: true, policies: true, military: true });
-    else {
+    } else {
       const here = o.present(c),
         d = c.deputy;
       // The deputy takes over as soon as the mayor disconnects.

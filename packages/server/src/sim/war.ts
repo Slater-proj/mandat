@@ -9,6 +9,7 @@ import {
   cx,
   cy,
   type Goal,
+  mindOf,
   type Order,
   QUEUE,
   regimeAt,
@@ -19,8 +20,10 @@ import {
 import { absorb, fall, scarred, tide } from './ages.ts';
 import { despair } from './atom.ts';
 import { atWar, cell, d2, enemyOf, flies, hall, isLand, isSea, mid, post, side, unitsOf } from './battle.ts';
+import { release, ruleOver, subdue } from './bonds.ts';
 import { fame, learn, lockOf, mayorOf, talent, unitLock } from './crafts.ts';
 import { openCrisis, rel } from './crises.ts';
+import { belligerence, feudOf, grudge, tale } from './heritage.ts';
 import { remember } from './people.ts';
 import { impeach } from './politics.ts';
 import { knows } from './progress.ts';
@@ -227,6 +230,9 @@ export function canDeclare(w: World, c: City, o: City): string {
   if (o && signed(w, c.id, o.id, 'truce')) return 'Un pacte de non-agression vous lie';
   if (!o?.founded || o.id === c.id) return 'Choisissez une autre ville';
   if (atWar(w, c.id) || atWar(w, o.id)) return 'Une guerre est déjà en cours';
+  if (c.bond) return `${w.cities[c.bond.lord].name} décide de vos guerres : révoltez-vous d’abord`;
+  if (o.bond?.lord === c.id) return `${o.name} vous est déjà soumise`;
+  if (o.bond) return `${o.name} est protégée par ${w.cities[o.bond.lord].name} : c’est elle qu’il faut affronter`;
   if (c.allies.includes(o.id)) return 'Rompez d’abord votre alliance';
   if (Math.max(c.truce, o.truce) > w.day) return `Trêve encore ${Math.max(c.truce, o.truce) - w.day} jours`;
   if (o.pop < 60) return 'Cette ville est trop petite pour être une menace';
@@ -249,8 +255,10 @@ export function declareWar(w: World, a: City, b: City, goal: Goal) {
     asked: 0,
   });
   rel(w, a, b.id, -60);
-  a.rancor[b.id] = clamp(a.rancor[b.id] + 15);
-  b.rancor[a.id] = clamp(b.rancor[a.id] + 45);
+  grudge(w, a, b.id, 15, 'war');
+  grudge(w, b, a.id, goal === 'free' ? 25 : 45, goal === 'free' ? 'revolt' : 'war');
+  tale(w, a, `Guerre contre ${b.name}`);
+  tale(w, b, `Guerre contre ${a.name}`);
   const p = w.players.find((q) => q.id === a.player);
   if (p) p.reputation = clamp(p.reputation - 6);
   for (const x of w.people(a.id)) x.trust = clamp(x.trust + (x.op[1] - x.op[2]) * 0.09 - 5); // hawks applaud, others do not
@@ -305,6 +313,11 @@ export function endWar(w: World, k: War, winner: number, why: string) {
     }
   }
   if (winner < 0) {
+    // Nobody won: whoever fought for its freedom keeps half of it.
+    if (k.goal === 'free' && A.bond) {
+      ruleOver(w, B, A.id, 'share', 0.05);
+      ruleOver(w, B, A.id, 'loosen');
+    }
     A.boost -= 3;
     B.boost -= 1;
     for (const c of [A, B]) w.say(c.id, 'war', `Cessez-le-feu entre ${A.name} et ${B.name} : ${why}`, { big: true });
@@ -319,7 +332,8 @@ export function endWar(w: World, k: War, winner: number, why: string) {
   W.money += pay;
   W.boost += 8;
   L.boost -= 12;
-  L.rancor[W.id] = clamp(L.rancor[W.id] + 30);
+  grudge(w, L, W.id, 30, 'defeat');
+  tale(w, W, `Victoire sur ${L.name}`);
   rel(w, W, L.id, -20);
   for (const c of [W, L])
     w.say(
@@ -330,9 +344,24 @@ export function endWar(w: World, k: War, winner: number, why: string) {
     );
   for (const a of w.people(W.id)) if (w.rng.chance(0.3)) remember(w, a, `Victoire contre ${L.name}`, 16);
   for (const a of w.people(L.id)) if (w.rng.chance(0.5)) remember(w, a, `Défaite contre ${W.name}`, -22);
-  if (winner !== k.a) return;
+  // Beating one's own lord is enough to be free, whatever the war was about.
+  if (W.bond?.lord === L.id) release(w, W, 'seized');
+  if (winner !== k.a) {
+    // Whoever attacked and lost is at the mercy of the other; old enemies are not given a third chance.
+    const { spoils } = mindOf(W.mind),
+      again = (feudOf(W, L.id)?.wars ?? 0) + (feudOf(L, W.id)?.wars ?? 0) > 1;
+    if (!W.player && !W.bond && !L.bond && W.pop > L.pop * 0.4 && (again || w.rng.chance(0.4)))
+      if (spoils === 'vassal' || spoils === 'colony') subdue(w, W, L, spoils);
+      else if (again && spoils !== 'none') subdue(w, W, L, 'vassal');
+    if (k.goal === 'free' && L.bond) {
+      ruleOver(w, W, L.id, 'tighten');
+      L.bond.unrest = 45;
+    }
+    return;
+  }
   if (k.goal === 'regime') impeach(w, L, `la défaite militaire face à ${W.name}`);
   else if (k.goal === 'absorb') absorb(w, W, L);
+  else if (k.goal === 'vassal' || k.goal === 'colony') subdue(w, W, L, k.goal);
   else if (k.goal === 'raze') {
     fall(w, L, 'razed', W);
     // Nobody signs anything with those who did this, and their own people are ashamed.
@@ -545,16 +574,16 @@ export function military(
     return;
   }
   // Alliances between cities that like each other; breakups when tempers rise.
-  if (r.chance(0.02))
+  if (r.chance(0.02) && !c.bond)
     for (const o of foes)
-      if (!o.player && (c.relations[o.id] ?? 50) > 72 && c.allies.length < 1 && o.allies.length < 1) {
+      if (!o.player && (c.relations[o.id] ?? 50) > 72 && c.allies.length < 1 && o.allies.length < 1 && !o.bond) {
         c.allies.push(o.id);
         o.allies.push(c.id);
         w.say(c.id, 'region', `${c.name} et ${o.name} signent une alliance défensive`, { big: true });
         break;
       }
   for (const id of c.allies) if ((c.relations[id] ?? 50) < 40) breakPact(w, c, w.cities[id]);
-  const taste = w.opts.wars * tide(w).war * (1 - c.witness * 0.75),
+  const taste = w.opts.wars * tide(w).war * (1 - c.witness * 0.75) * belligerence(c),
     hate = p.security * 0.4 - p.social * 0.25 - p.honest * 0.15;
   if (w.day < 45 || !r.chance(0.05 * taste)) return;
   for (const o of foes)
@@ -576,10 +605,14 @@ export function military(
 /** A town hemmed in by a larger neighbour ends up looking over the fence. */
 const envy = (c: City, o: City) => clamp((o.land - c.land) / 40, 0, 12);
 /** What an NPC mayor fights for: the harder the regime and the older the grudge, the worse. */
-function aim(w: World, c: City, o: City): Goal {
+export function aim(w: World, c: City, o: City): Goal {
   const r = w.rng;
   if (c.rule > 72 && c.rancor[o.id] > 75 && r.chance(0.4)) return 'raze';
   if (c.rule > 48 && c.pop > o.pop && r.chance(0.5)) return 'absorb';
+  // What a mayor does with a beaten town says who they are. After two wars, nobody signs a mere ceasefire.
+  const { spoils } = mindOf(c.mind);
+  if ((feudOf(c, o.id)?.wars ?? 0) > 1 && spoils !== 'none') return spoils === 'colony' ? 'colony' : 'vassal';
+  if (spoils !== 'none' && c.pop > o.pop * 0.7 && r.chance(0.65)) return spoils;
   return r.pick(['land', 'tribute', 'regime'] as Goal[]);
 }
 export function breakPact(w: World, c: City, o: City) {

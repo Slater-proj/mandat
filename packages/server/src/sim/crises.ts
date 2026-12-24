@@ -1,9 +1,10 @@
 /** The mayor's dilemmas. Adding a card = adding an entry here, nothing else to touch. */
 
 import type { CrisisDTO } from '@mandat/shared';
+import { ruleOver } from './bonds.ts';
 import { remember } from './people.ts';
 import { clamp } from './rng.ts';
-import { atWar, declareWar, edge, endWar } from './war.ts';
+import { aim, atWar, declareWar, edge, endWar } from './war.ts';
 import type { City, Crisis, World } from './world.ts';
 
 type Fx = (w: World, c: City, k: Crisis) => void;
@@ -395,8 +396,40 @@ export const CRISES: Record<string, Def> = {
         security: 1,
         fx: (w, c, k) => {
           const o = w.cities[+k.data.id];
-          if (o?.founded && !atWar(w, c.id) && !atWar(w, o.id))
-            declareWar(w, o, c, w.rng.pick(['land', 'tribute', 'regime'] as const));
+          if (o?.founded && !atWar(w, c.id) && !atWar(w, o.id)) declareWar(w, o, c, aim(w, o, c));
+        },
+      },
+    ],
+  },
+  freedom: {
+    title: 'Ils veulent être libres',
+    when: () => 0,
+    text: (_c, k) =>
+      `Une délégation de ${k.data.name ?? 'votre possession'} demande l’indépendance. Elle est venue à pied, avec un drapeau plié dans un sac.`,
+    choices: [
+      {
+        label: 'Accorder l’indépendance',
+        hint: 'Plus de tribut, mais une amie pour longtemps',
+        social: 1,
+        fx: (w, c, k) => void ruleOver(w, c, +k.data.id, 'free'),
+      },
+      {
+        label: 'Alléger le joug',
+        hint: 'Tribut réduit de moitié, colonie ramenée au rang de vassale',
+        fx: (w, c, k) => {
+          const b = w.cities[+k.data.id]?.bond;
+          if (!b) return;
+          ruleOver(w, c, +k.data.id, 'share', b.share / 2);
+          ruleOver(w, c, +k.data.id, 'loosen');
+        },
+      },
+      {
+        label: 'Refuser',
+        hint: 'La colère va monter là-bas',
+        security: 1,
+        fx: (w, _c, k) => {
+          const b = w.cities[+k.data.id]?.bond;
+          if (b) b.unrest = clamp(b.unrest + 14);
         },
       },
     ],

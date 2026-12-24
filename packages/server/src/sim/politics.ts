@@ -1,9 +1,10 @@
 /** Elections, polls, promises, handover of power. */
 
-import { ADULT, AXES, CAMPAIGN_DAYS, DAYS_PER_YEAR, MAX_PROMISES, PROMISES } from '@mandat/shared';
+import { ADULT, AXES, CAMPAIGN_DAYS, DAYS_PER_YEAR, MAX_PROMISES, mindOf, PROMISES } from '@mandat/shared';
 import { elect } from './council.ts';
 import { fame } from './crafts.ts';
 import { lose } from './exile.ts';
+import { mindOfAgent, tale } from './heritage.ts';
 import { align, remember } from './people.ts';
 import { rigged } from './regime.ts';
 import { clamp } from './rng.ts';
@@ -264,7 +265,13 @@ export function install(w: World, c: City, player: number, agent: number, promis
     c.player = 0;
     c.mayorAgent = agent;
     c.mayorName = m ? w.name(m) : 'Intérim';
-    if (m) c.persona = personaOf(m);
+    if (m) {
+      c.persona = personaOf(m);
+      const mind = mindOfAgent(m);
+      // A new head, a new way of thinking: neighbours learn to live with it.
+      if (!same && c.pop > 60) tale(w, c, `${c.mayorName} prend la mairie. ${mindOf(mind).desc}`);
+      c.mind = mind;
+    }
   }
   if (!same) {
     for (const a of w.people(c.id)) a.trust = clamp(50 + (a.vote === c.mayorName ? 14 : -6));

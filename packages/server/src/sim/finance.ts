@@ -1,4 +1,5 @@
 /** Loans: the credit note of a city, what each lender accepts, daily instalments, and what a default costs. */
+
 import {
   instalment,
   LENDER_KEYS,
@@ -13,6 +14,7 @@ import {
   ratingOf,
 } from '@mandat/shared';
 import { rel } from './crises.ts';
+import { grudge } from './heritage.ts';
 import { remember } from './people.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
@@ -157,7 +159,7 @@ function defaulted(w: World, c: City, l: LoanDTO) {
       break;
     case 'city':
       rel(w, w.cities[l.from], c.id, -38);
-      w.cities[l.from].rancor[c.id] = clamp(w.cities[l.from].rancor[c.id] + 18);
+      grudge(w, w.cities[l.from], c.id, 18, 'insult');
       break;
     case 'mafia': {
       c.mafia.power = clamp(c.mafia.power + 14);

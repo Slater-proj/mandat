@@ -3,7 +3,7 @@
  * language model is plugged in (see advisor.ts), it may choose in its place, from outside, like a player would: the
  * simulation only ever sees one of seven words, and a sentence to display.
  */
-import { DAYS_PER_YEAR, VISION_KEYS, type VisionId } from '@mandat/shared';
+import { DAYS_PER_YEAR, mindOf, VISION_KEYS, type VisionId } from '@mandat/shared';
 import { scoreOf } from './finance.ts';
 import { clamp } from './rng.ts';
 import { might } from './war.ts';
@@ -70,4 +70,5 @@ export function steered(c: City): Persona {
   }
 }
 /** Money kept aside by a mayor following that direction. */
-export const caution = (c: City) => (c.vision.k === 'save' ? 5000 : c.vision.k === 'grow' ? 900 : 1500);
+export const caution = (c: City) =>
+  (c.vision.k === 'save' ? 5000 : c.vision.k === 'grow' ? 900 : 1500) * mindOf(c.mind).save;

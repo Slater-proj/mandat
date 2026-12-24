@@ -28,6 +28,7 @@ import { beachOf, swimWeather } from './beach.ts';
 import { actIndex, advice, OUT, perceive, reflect } from './brain.ts';
 import { shoot } from './fauna.ts';
 import { crash, crashRisk } from './hazards.ts';
+import { bent, gaitOf, warmth, zeal } from './humours.ts';
 import { climb, DRIVE, sell } from './lives.ts';
 import { befriend, mark, remember } from './people.ts';
 import { local } from './quarters.ts';
@@ -223,10 +224,11 @@ export function decide(w: World, a: Agent) {
   // The city's network and personal habits nuance raw needs.
   const f = perceive(w, a, c, h, cal.weekend);
   advice(c.brain, f, a, tip);
-  const drive = a.goal ? DRIVE[a.goal] : undefined;
+  const drive = a.goal ? DRIVE[a.goal] : undefined,
+    own = bent(a);
   for (const q of o) {
     const k = actIndex(q[0]);
-    q[1] += r.range(0, 9) + (k >= 0 ? tip[k] : 0) + (drive?.[q[0]] ?? 0);
+    q[1] += r.range(0, 9) + (k >= 0 ? tip[k] : 0) + (drive?.[q[0]] ?? 0) + (own[q[0]] ?? 0);
   } // and a touch of the unexpected
   // Only the podium matters: no need to sort the rest.
   const top = Math.min(3, o.length);
@@ -329,6 +331,7 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
       const t: TripDTO = {
         i: a.id,
         ...(age < CHILD && { y: 1 as const }),
+        ...(!m && age >= CHILD && gaitOf(a)),
         m,
         p: RoadNet.corners(path),
         s: w.tick,
@@ -383,7 +386,7 @@ export function complete(w: World, a: Agent) {
       a.lr += Math.min(0.4, a.wage / 420);
       meet(w, a, 0.4);
       n.social = clamp(n.social + 14);
-      if (b && (b.type === 'ind' || b.type === 'com')) b.cash += 26 + a.edu * 9 + a.tr.con * 0.12;
+      if (b && (b.type === 'ind' || b.type === 'com')) b.cash += (26 + a.edu * 9 + a.tr.con * 0.12) * zeal(a);
       break;
     case 'study':
       a.workDay = w.cal.day;
@@ -510,7 +513,7 @@ function meet(w: World, a: Agent, p: number) {
   if (!o || o.id === a.id || o.city !== a.city) return;
   let diff = 0;
   for (let i = 0; i < a.op.length; i++) diff += Math.abs(a.op[i] - o.op[i]);
-  const like = 9 - diff / 26 - Math.max(0, a.tr.agr - 55) * 0.12 + w.rng.range(-4, 4);
+  const like = 9 - diff / 26 - Math.max(0, a.tr.agr - 55) * 0.12 + (warmth(a) + warmth(o)) * 0.6 + w.rng.range(-4, 4);
   befriend(w, a, o, like);
   if (a.rum.length || o.rum.length) gossip(w, a, o);
   if (like > 0)

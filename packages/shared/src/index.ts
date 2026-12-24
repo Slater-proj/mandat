@@ -8,6 +8,8 @@ export * from './crafts.ts';
 export * from './edit.ts';
 export * from './evolve.ts';
 export * from './finance.ts';
+export * from './heritage.ts';
+export * from './humours.ts';
 export * from './industry.ts';
 export * from './land.ts';
 export * from './lives.ts';

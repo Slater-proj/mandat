@@ -14,6 +14,7 @@ import {
   type Vec,
 } from '@mandat/shared';
 import { BRAIN_ACTS } from './brain.ts';
+import { raise } from './heritage.ts';
 import { clamp } from './rng.ts';
 import { CONVICTION } from './views.ts';
 import { type Agent, agentV3, agentV5, agentV6, agentV9, type Building, type City, type World } from './world.ts';
@@ -110,6 +111,7 @@ export function makeAgent(
     ...agentV6(),
     ...agentV9(),
   };
+  raise(w, a, p.length > 0);
   a.core = [...a.op];
   // Newcomers carry a past, which shaped them a little.
   if (!p.length) {

@@ -11,6 +11,7 @@ import { die } from './city.ts';
 import { no, ok, type Result } from './commands.ts';
 import { abyss } from './crater.ts';
 import { rel } from './crises.ts';
+import { grudge } from './heritage.ts';
 import { flown } from './orbit.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
@@ -102,7 +103,7 @@ export function atomTick(w: World) {
 function outrage(w: World, by: City, target: City | undefined, k: number) {
   by.pariah = Math.max(by.pariah, w.day + Math.round(ATOM.shame * k));
   by.boost -= 12 * k;
-  if (target) target.rancor[by.id] = 100;
+  if (target) grudge(w, target, by.id, 100, 'war');
   for (const o of w.cities) if (o.founded && o !== by) rel(w, by, o.id, -45 * k);
   w.treaties = w.treaties.filter((t) => (t.a !== by.id && t.b !== by.id) || t.kind === 'embargo');
   for (const id of by.allies) w.cities[id].allies = w.cities[id].allies.filter((q) => q !== by.id);

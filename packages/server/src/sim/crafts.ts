@@ -2,6 +2,7 @@
  * What a city knows how to do. Knowledge comes from people at work, spreads between friendly towns, and rests on a few
  * masters. Money can hurry it along: plans bought abroad, a master lured away. Neighbours play by the same rules.
  */
+
 import {
   type BType,
   BUILDINGS,
@@ -33,6 +34,7 @@ import {
   UNITS,
   type UnitKind,
 } from '@mandat/shared';
+import { grudge } from './heritage.ts';
 import { household, mark, moveCity } from './people.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
@@ -183,7 +185,7 @@ export function craftAct(w: World, c: City, m: { do: 'focus' | 'buy' | 'poach'; 
     [o, c],
   ])
     x.relations[y.id] = clamp(x.relations[y.id] - 12);
-  o.rancor[c.id] = clamp(o.rancor[c.id] + 6);
+  grudge(w, o, c.id, 6, 'insult');
   w.say(o.id, 'region', `${c.name} débauche ${w.name(a)}, maître du savoir-faire « ${CRAFTS[k].name} »`, {
     big: true,
     who: a.id,

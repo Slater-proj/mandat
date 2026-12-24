@@ -853,7 +853,14 @@ export const PROMISES: Record<string, PromiseDef> = {
 export const MAX_PROMISES = 4;
 
 /** Fictional spiritual currents, so as not to caricature any real religion. */
-export const FAITHS = ['Sans courant', 'Voie de la Lumière', 'Cercle des Ancêtres', 'Souffle du Vivant'];
+export const FAITHS = [
+  'Sans courant',
+  'Voie de la Lumière',
+  'Cercle des Ancêtres',
+  'Souffle du Vivant',
+  'Veilleurs des Flots',
+  'Raison commune',
+];
 export const HOBBIES = [
   'football',
   'jardinage',

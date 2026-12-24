@@ -1,4 +1,5 @@
 /** Translates the internal world into what the client sees. Never expose another city's secrets here. */
+
 import type { SagaDTO, WeatherDTO } from '@mandat/shared';
 import {
   type AgentDTO,
@@ -15,6 +16,7 @@ import {
   GOALS_OF_LIFE,
   GRADES,
   HOMES,
+  humourOf,
   isTunable,
   LEASABLE,
   type MeDTO,
@@ -22,6 +24,7 @@ import {
   ORIGINS,
   type PersonLine,
   RES_NAMES,
+  ROOTS,
   type RumourDTO,
   SHIFTS,
   type Stock,
@@ -38,6 +41,7 @@ import { lore } from './sim/ages.ts';
 import { shieldOf } from './sim/atom.ts';
 import { beachOf } from './sim/beach.ts';
 import { isAdult } from './sim/beasts.ts';
+import { mercy, resentment } from './sim/bonds.ts';
 import { BRAIN_ACTS } from './sim/brain.ts';
 import { councilState, forecast } from './sim/council.ts';
 import { craftsDTO, lureFor, plansFor, teacher } from './sim/crafts.ts';
@@ -260,6 +264,18 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     pariah: Math.max(0, c.pariah - w.day),
     orbit: c.orbit,
     allies: c.allies,
+    folk: c.folk,
+    mind: c.player ? '' : c.mind,
+    tales: c.tales,
+    feuds: c.feuds.map((f) => ({ ...f, heat: r(c.rancor[f.city]) })),
+    bond: c.bond && {
+      ...c.bond,
+      unrest: r(c.bond.unrest),
+      paid: r(c.bond.paid),
+      trend: Math.round(resentment(w, c) * 100) / 100,
+      mercy: Math.round(mercy(w, c) * 100),
+    },
+    roots: Math.max(0, ROOTS - (w.day - c.since)),
     shelter: c.shelter,
     rule: r(c.rule),
     lean: r(heading(w, c)),
@@ -490,6 +506,7 @@ export function agentDTO(w: World, a: Agent | undefined): AgentDTO | null {
     goal: a.goal ? GOALS_OF_LIFE[a.goal] : '',
     goalPct: r(goalProgress(w, a)),
     temper: temper(a.tr),
+    humour: humourOf(a.id, a.tr),
     crook: CROOKS[a.crook],
     way: a.way ? WAYS[a.way] : '',
     addict: r(a.addict),

@@ -20,6 +20,7 @@ import {
   MAX_COURSE,
   MISSION_IDS,
   MISSIONS,
+  mindOf,
   NET_KEYS,
   NETS,
   POLICIES,
@@ -33,6 +34,7 @@ import { lockOf, priceHere, study } from './crafts.ts';
 import { RAID, raid } from './crime.ts';
 import { rel } from './crises.ts';
 import { maintain } from './evolve.ts';
+import { taste } from './heritage.ts';
 import { cellsOf, type Deposit } from './minerals.ts';
 import { missionIssue, orbitPlan } from './orbit.ts';
 import { knows } from './progress.ts';
@@ -80,6 +82,13 @@ function dream(w: World, c: City): { build: BType; save: number } | null {
   const m = MISSION_IDS.find((k) => !missionIssue(w, c, k));
   if (own('spaceport')) return m ? { build: 'spaceport', save: MISSIONS[m].cost } : null;
   return { build: 'spaceport', save: priceHere(w, c, 'spaceport') };
+}
+/** Some mayors build because it is needed, others because they woke up with an idea. */
+function whim(w: World, c: City, plan: Plan) {
+  const t = w.rng.pick(['park', 'culture', 'stadium', 'temple', 'wheel', 'arch', 'glasshouse'] as BType[]);
+  if (lockOf(w, c, t) || c.projects.length || c.money < priceHere(w, c, t) * 1.8 + plan.reserve) return;
+  if (place(w, c, t, { ...plan, later: BUILDINGS[t].cost > LARGE }))
+    w.say(c.id, 'politics', `${c.mayorName} a eu une idée cette nuit : ${BUILDINGS[t].name.toLowerCase()} à ${c.name}`);
 }
 export function govern(w: World, c: City, plan: Plan) {
   const goal = dream(w, c);
@@ -172,11 +181,12 @@ export function govern(w: World, c: City, plan: Plan) {
       ['vfarm', knows(c, 'vertical') && P > 500 ? 0.8 : 0],
     ];
   // Experience: a facility that made people happy here is requested earlier next time.
-  for (const q of want) q[1] *= c.lessons[q[0]] ?? 1;
+  for (const q of want) q[1] *= (c.lessons[q[0]] ?? 1) * taste(c, q[0]);
   const open = want.filter(([t]) => !lockOf(w, c, t)),
     shut = want.filter(([t, q]) => q >= 0.5 && lockOf(w, c, t)).map((q) => q[0]);
   // What the city cannot build yet, it learns first. A human mayor decides alone what the city studies.
   if (!c.player) study(w, c, shut, plan.reserve);
+  if (!c.player && r.chance(mindOf(c.mind).whim * 0.12)) whim(w, c, plan);
   let saving = 0;
   open.sort((a, b) => n(a[0]) - a[1] - (n(b[0]) - b[1]));
   for (const [t, q] of open)
@@ -255,7 +265,8 @@ export function govern(w: World, c: City, plan: Plan) {
     }
     if (t.income !== c.taxes.income || t.business !== c.taxes.business) apply(w, c, { k: 'tax', ...t });
   }
-  if (plan.policies && r.chance(0.05) && P > 80) {
+  // No new promises while the coffers are empty.
+  if (plan.policies && r.chance(0.05) && P > 80 && c.money > 0) {
     const l = Object.entries(POLICIES)
       .map(([id, d]) => {
         let s = 0;
@@ -283,13 +294,14 @@ export function govern(w: World, c: City, plan: Plan) {
         return [id, s] as [string, number];
       })
       .sort((a, b) => b[1] - a[1]);
-    const add = l.find(([id, s]) => s > 14 && !c.policies.includes(id));
+    const add = l.find(([id, s]) => s > 14 && !c.policies.includes(id) && (c.cool[`thrift-${id}`] ?? 0) <= w.day);
     const bad = l.find(([id, s]) => s < -8 && c.policies.includes(id));
     if (bad) {
       apply(w, c, { k: 'policy', id: bad[0], on: false });
     } else if (add && c.policies.length < 6 && net(c) > 150) {
-      apply(w, c, { k: 'policy', id: add[0], on: true });
-      w.say(c.id, 'politics', `${c.name} adopte : ${POLICIES[add[0]].name}`);
+      // The council may well refuse: only what was voted makes the news.
+      if (apply(w, c, { k: 'policy', id: add[0], on: true }).ok)
+        w.say(c.id, 'politics', `${c.name} adopte : ${POLICIES[add[0]].name}`);
     }
     if (r.chance(0.04)) {
       // A mayor only changes the rules if they clash with their convictions: the city keeps a unity of style.

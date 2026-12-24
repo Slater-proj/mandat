@@ -19,6 +19,8 @@ import type { CraftDTO, CraftId, TalentId } from './crafts.ts';
 import { BRUSH_KEYS, HAND_SITE, MAX_BRUSH, NET_KEYS, RAZE_KEYS } from './edit.ts';
 import { HALL_YARDS, HALLS, type Work } from './evolve.ts';
 import { type FinanceDTO, LENDER_KEYS } from './finance.ts';
+import { type Bond, CULTURE_IDS, type CultureId, type Feud, type MindId } from './heritage.ts';
+import type { HumourId } from './humours.ts';
 import {
   type IndustryDTO,
   MAX_TARIFF,
@@ -270,6 +272,14 @@ export const Command = z.discriminatedUnion('k', [
   }),
   z.object({ k: z.literal('peace'), city: z.number().int().min(0).max(15) }),
   z.object({ k: z.literal('pact'), city: z.number().int().min(0).max(15), on: z.boolean() }),
+  /** Between a lord and its subjects: `city` is the subject, or anything when it speaks for itself. */
+  z.object({
+    k: z.literal('bond'),
+    city: z.number().int().min(0).max(15),
+    do: z.enum(['revolt', 'plead', 'share', 'loosen', 'tighten', 'free']),
+    v: z.number().min(0).max(1).optional(),
+  }),
+  z.object({ k: z.literal('folk'), id: z.enum(CULTURE_IDS as [CultureId, ...CultureId[]]) }),
   z.object({
     k: z.literal('exile'),
     id: z.enum(['settle', 'job', 'oped', 'probe', 'canvass', 'resign', 'takeover']),
@@ -618,6 +628,8 @@ export interface TripDTO {
   i: number;
   /** Child on the way. */
   y?: 1;
+  /** Way of walking, when it is not the ordinary one (see HUMOURS). */
+  g?: number;
   m: TripMode;
   p: number[];
   s: number;
@@ -743,6 +755,14 @@ export interface CityDTO {
   pariah: number;
   orbit: OrbitDTO;
   allies: number[];
+  /** Its people, how its mayor thinks (empty for a player), its story, grudges (with their strength) and lord. */
+  folk: CultureId;
+  mind: MindId | '';
+  tales: [day: number, text: string][];
+  feuds: (Feud & { heat: number })[];
+  bond: (Bond & { trend: number; mercy: number }) | null;
+  /** Days left to choose the origins of the town. */
+  roots: number;
   shelter: number;
   /** Authority, 0 (liberal democracy) to 100 (dictatorship), where it is heading, and dissent. */
   rule: number;
@@ -896,6 +916,8 @@ export interface AgentDTO {
   goal: string;
   goalPct: number;
   temper: string[];
+  /** What others make of them. */
+  humour: HumourId;
   /** Rung on the ladder of crime, and way of life outside society. */
   crook: string;
   way: string;

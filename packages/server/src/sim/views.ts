@@ -3,7 +3,7 @@
  * make hawks, unemployment makes socialists, a police state makes liberals of those who studied. Talk moves the opinion
  * of the day, never the conviction: that is what keeps a city from agreeing on everything after two years.
  */
-import { ADULT } from '@mandat/shared';
+import { ADULT, AXES, cultureOf, type Vec } from '@mandat/shared';
 import { clamp } from './rng.ts';
 import type { Agent, City, World } from './world.ts';
 
@@ -11,6 +11,8 @@ import type { Agent, City, World } from './world.ts';
 export const CONVICTION = 42;
 /** Share of the way back to one's convictions, per day. */
 const RETURN = 0.06;
+/** Weight of the culture of the town on the opinion of the day. */
+const AROUND = 0.3;
 const bound = (v: number) => clamp(v, -100, 100);
 
 /** An event changes somebody for good. Axes: ecology, security, solidarity, tradition, liberty. */
@@ -28,6 +30,8 @@ export function harden(a: Agent, o: Agent) {
 }
 /** One night of thinking: the opinion of the day drifts back to convictions, seen through the life one leads. */
 export function reflect(w: World, c: City, a: Agent, age: number) {
+  // What everybody around finds obvious.
+  const lean: Vec = cultureOf(c.folk).lean;
   const h = w.buildings.get(a.home),
     i = h ? w.cellOf(h) : -1,
     poor = age >= ADULT && a.money < 400,
@@ -39,7 +43,7 @@ export function reflect(w: World, c: City, a: Agent, age: number) {
       (c.taxes.income - 9) * 1.6 + Math.max(0, c.rule - 40) * (a.edu >= 2 ? 0.7 : 0.25),
     ];
   for (let k = 0; k < a.op.length; k++) {
-    a.op[k] = bound(a.op[k] + (a.core[k] + lived[k] - a.op[k]) * RETURN);
+    a.op[k] = bound(a.op[k] + (a.core[k] + lived[k] + (lean[AXES[k]] ?? 0) * AROUND - a.op[k]) * RETURN);
     // What lasts for years ends up being what one believes.
     a.core[k] = bound(a.core[k] + (a.op[k] - a.core[k]) * 0.004);
   }

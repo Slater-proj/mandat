@@ -9,6 +9,7 @@ import {
   COST,
   type Command,
   course,
+  cultureOf,
   cx,
   cy,
   DECK,
@@ -30,6 +31,7 @@ import {
   packHall,
   type Raze,
   RESOURCES,
+  ROOTS,
   RULES,
   SCHOOLS,
   STYLES,
@@ -42,6 +44,7 @@ import {
 } from '@mandat/shared';
 import { crisisActions } from './actions.ts';
 import { disarm, forge, launch } from './atom.ts';
+import { plead, revolt, ruleOver } from './bonds.ts';
 import { ballot, force, levy, lobby } from './council.ts';
 import { canSpeed, craftAct, lockOf, mayorOf, pickTalent, priceHere, talent } from './crafts.ts';
 import { CRISES, resolve } from './crises.ts';
@@ -55,6 +58,7 @@ import { decideFile } from './files.ts';
 import { borrow, repay } from './finance.ts';
 import { remote } from './grid.ts';
 import { earth } from './hands.ts';
+import { legend, tale } from './heritage.ts';
 import { lead } from './lead.ts';
 import { gesture } from './meet.ts';
 import { knowsVein, survey, veinAt } from './minerals.ts';
@@ -511,6 +515,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       const o = w.cities[cmd.city],
         e = canDeclare(w, c, o);
       if (e) return no(e);
+      if (cmd.goal === 'free') return no('Personne ne vous domine');
       declareWar(w, c, o, cmd.goal);
       return ok('La guerre est déclarée');
     }
@@ -527,6 +532,8 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
         return ok('Alliance rompue');
       }
       if (c.allies.includes(o.id)) return no('Déjà alliées');
+      if (c.bond) return no(`${w.cities[c.bond.lord].name} décide de vos alliances`);
+      if (o.bond) return no(`${o.name} n’est pas libre de signer`);
       if (atWar(w, c.id, o.id)) return no('Faites d’abord la paix');
       if (c.allies.length > 1 || o.allies.length > 1) return no('Deux alliances au maximum');
       if ((o.relations[c.id] ?? 50) < 60) return no(`${o.name} refuse : il faut une relation de 60 %`);
@@ -535,6 +542,19 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       w.say(c.id, 'region', `${c.name} et ${o.name} signent une alliance défensive`, { big: true });
       return ok('Alliance signée');
     }
+    case 'bond':
+      if (cmd.do === 'revolt') return revolt(w, c);
+      if (cmd.do === 'plead') return plead(w, c);
+      return ruleOver(w, c, cmd.city, cmd.do, cmd.v);
+    case 'folk':
+      // Origins are chosen while the first houses go up, not rewritten afterwards.
+      if (w.day - c.since > ROOTS) return no('Les origines d’une ville ne se réécrivent pas');
+      if (cmd.id === c.folk) return no('C’est déjà le cas');
+      c.folk = cmd.id;
+      c.plu.style = cultureOf(c.folk).style;
+      c.tales = [];
+      tale(w, c, legend(w, c));
+      return ok(`${c.name} sera la ville des ${cultureOf(c.folk).name}`);
     case 'exile':
       return no('Réservé aux anciens maires');
     case 'annex':

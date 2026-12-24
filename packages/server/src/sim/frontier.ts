@@ -3,8 +3,10 @@
  * towards what it lacks, along its roads, more slowly uphill. Where two towns meet, the empty fields between them go
  * to whoever weighs more, and the loser does not forget it.
  */
+
 import { CELLS, cx, cy, idx, inMap, MAP, WATER } from '@mandat/shared';
 import { unitsOf } from './battle.ts';
+import { grudge } from './heritage.ts';
 import { clamp } from './rng.ts';
 import type { City, World } from './world.ts';
 
@@ -84,7 +86,7 @@ export function frontierDaily(w: World) {
       for (const i of got) take(w, c, i);
       own[id] -= got.length;
       o.relations[c.id] = clamp((o.relations[c.id] ?? 50) - 1.2);
-      o.rancor[c.id] = clamp((o.rancor[c.id] ?? 0) + 1.5);
+      grudge(w, o, c.id, 1.5, 'border');
       if ((c.cool[`march-${id}`] ?? 0) <= w.day) {
         c.cool[`march-${id}`] = w.day + 24;
         const at = { x: cx(got[0]), y: cy(got[0]) };
