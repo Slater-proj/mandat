@@ -217,9 +217,8 @@ try {
       ['Nature', '30-environnement'],
       ['Transports', '31-transports'],
     ]) {
-      await back.evaluate(() => {
-        window.mandat.view.zoom = 30;
-      });
+      // Panels are what this part checks. A machine without a graphics card needs minutes to draw a big town behind them.
+      await back.evaluate(() => window.mandat.view.look(6, 6, 8));
       await back.click(`.nav button:has-text("${n}")`);
       await back.waitForTimeout(500);
       await shot(back, f);
