@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { steady } from './steady.mjs';
 
 /** Opens a screen the way a player does: its section, then its tab. */
 const HOME = {
@@ -90,33 +91,8 @@ try {
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
   const errors = [],
-    /**
-     * Without a graphics card, a busy machine piles up frames faster than it shows them, and the capture waits behind them
-     * all. When it does, the drawing holds still for the second try: the last picture stays on screen.
-     */
-    shot = async (p, n) => {
-      const take = (timeout) => p.screenshot({ path: `${out}/${n}.png`, timeout });
-      try {
-        await take(45000);
-      } catch (e) {
-        if (e.name !== 'TimeoutError') throw e;
-        console.log('  capture reprise, image figée :', n);
-        const hold = (on) =>
-          p.evaluate((on) => {
-            const { r } = window.mandat.view;
-            if (on) {
-              window.drawing = r.render;
-              r.render = () => {};
-            } else r.render = window.drawing;
-          }, on);
-        await hold(true);
-        try {
-          await take(120000);
-        } finally {
-          await hold(false);
-        }
-      }
-    };
+    // Without a graphics card, a busy machine may need a long while for the next frame.
+    shot = (p, n) => p.screenshot({ path: `${out}/${n}.png`, timeout: 120000 });
   /**
    * How long a picture takes, by the clock and once the graphics have really finished. When it is slow, what each part of
    * the scenery costs: the only way to know on a machine one cannot sit at.
@@ -180,6 +156,7 @@ try {
     await p.goto(`http://localhost:${port}`);
     // The map size is asked before the game itself is loaded (see boot.ts).
     await p.waitForFunction(() => window.mandat, undefined, { timeout: 30000 });
+    await p.evaluate(steady);
     // Software rendering is slow: half resolution is enough to check a journey.
     if (!process.argv.includes('--beau')) await p.evaluate(() => window.mandat.view.r.setPixelRatio(0.5));
     return p;

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { steady } from './steady.mjs';
 
 /** Opens a screen the way a player does: its section, then its tab. */
 const HOME = {
@@ -58,9 +59,15 @@ const b = await pw.chromium.launch({
   }),
   url = process.env.URL ?? `http://localhost:${port}`,
   name = `T${Date.now() % 1e8}`;
-const ok = (c, m) => {
-  console.log(c ? '  ok' : '  ÉCHEC', m);
-  if (!c) process.exitCode = 1;
+/** The server answers in its own time, and a machine without a graphics card is slow: a check is repeated for ten seconds. */
+const ok = async (check, m) => {
+  let good = await check();
+  for (let i = 0; !good && i < 40; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    good = await check();
+  }
+  console.log(good ? '  ok' : '  ÉCHEC', m);
+  if (!good) process.exitCode = 1;
 };
 const open = async (o) => {
   const c = await b.newContext(o);
@@ -73,6 +80,7 @@ const open = async (o) => {
   await p.click('.game button:has-text("Bac à sable")');
   await p.click('form .btn');
   await p.waitForSelector('.top');
+  await p.evaluate(steady);
   await p.waitForTimeout(1500);
   return p;
 };
@@ -113,31 +121,40 @@ const drag = async (a, z) => {
   await pc.waitForTimeout(900);
 };
 await drag([4, 3], [8, 3]);
-ok(
-  (await cell(pc, 'road', 6, 3)) === 1 && (await cell(pc, 'road', 8, 3)) === 1,
+await ok(
+  async () => (await cell(pc, 'road', 6, 3)) === 1 && (await cell(pc, 'road', 8, 3)) === 1,
   'rue tracée à la souris, au bon endroit',
 );
 await pc.click('.cats button:has-text("Zones")');
 await pc.click('.tools button:has-text("Habitat")');
 await drag([5, 4], [7, 5]);
-ok(
-  (await cell(pc, 'zone', 5, 4)) === 1 && (await cell(pc, 'zone', 7, 5)) === 1 && (await cell(pc, 'zone', 8, 5)) === 0,
+await ok(
+  async () =>
+    (await cell(pc, 'zone', 5, 4)) === 1 &&
+    (await cell(pc, 'zone', 7, 5)) === 1 &&
+    (await cell(pc, 'zone', 8, 5)) === 0,
   'zone rectangulaire exacte',
 );
 // Utilities: remove the cable under a street, see the ground turn transparent, take it back with Ctrl+Z.
 await pc.click('.cats button:has-text("Réseaux")');
 await pc.click('.tools button:has-text("Ligne électrique")');
 await pc.click('.tuning button:has-text("Retirer")');
-ok((await pc.evaluate(() => window.mandat.S.layerId)) === 'underground', 'l’outil réseau ouvre la vue du sous-sol');
+await ok(
+  async () => (await pc.evaluate(() => window.mandat.S.layerId)) === 'underground',
+  'l’outil réseau ouvre la vue du sous-sol',
+);
 await drag([6, 3], [6, 3]);
-ok((await cell(pc, 'net', 6, 3)) === 6 && (await cell(pc, 'road', 6, 3)) === 1, 'câble retiré, rue intacte');
+await ok(
+  async () => (await cell(pc, 'net', 6, 3)) === 6 && (await cell(pc, 'road', 6, 3)) === 1,
+  'câble retiré, rue intacte',
+);
 await pc.keyboard.press('Control+z');
 await pc.waitForTimeout(700);
-ok((await cell(pc, 'net', 6, 3)) === 7, 'Ctrl+Z remet le câble');
+await ok(async () => (await cell(pc, 'net', 6, 3)) === 7, 'Ctrl+Z remet le câble');
 // Earthworks: the ground rises for as long as the button is held, and one undo takes the whole stroke back.
 await pc.click('.cats button:has-text("Terrain")');
 await pc.click('.tools button:has-text("Élever")');
-ok((await pc.evaluate(() => window.mandat.S.layerId)) === '', 'la vue normale revient ensuite');
+await ok(async () => (await pc.evaluate(() => window.mandat.S.layerId)) === '', 'la vue normale revient ensuite');
 {
   const was = await cell(pc, 'h', -4, 5),
     q = await at(pc, -4, 5);
@@ -147,13 +164,13 @@ ok((await pc.evaluate(() => window.mandat.S.layerId)) === '', 'la vue normale re
   await pc.mouse.up();
   await pc.waitForTimeout(700);
   const up = await cell(pc, 'h', -4, 5);
-  ok(up >= was + 2, `le sol monte tant que le bouton est tenu (${was} puis ${up})`);
+  await ok(async () => up >= was + 2, `le sol monte tant que le bouton est tenu (${was} puis ${up})`);
   await pc.click('.tuning button[aria-label="Annuler"]');
   await pc.waitForTimeout(700);
-  ok((await cell(pc, 'h', -4, 5)) === was, 'un seul Annuler reprend tout le trait');
+  await ok(async () => (await cell(pc, 'h', -4, 5)) === was, 'un seul Annuler reprend tout le trait');
 }
 await pc.keyboard.press('Escape');
-ok(await pc.evaluate(() => !window.mandat.S.tool), 'Échap quitte l’outil');
+await ok(async () => await pc.evaluate(() => !window.mandat.S.tool), 'Échap quitte l’outil');
 // A district: named in the panel, painted on the map, then ruled.
 await screen(pc, 'Lois');
 await pc.click('.tabs button:has-text("Quartiers")');
@@ -183,16 +200,17 @@ const [qx, qy] = await pc.evaluate(() => {
   return best ?? [4, 2];
 });
 await drag([qx, qy], [qx + 4, qy + 3]);
-ok(
-  (await cell(pc, 'quarter', qx, qy)) > 0 &&
+await ok(
+  async () =>
+    (await cell(pc, 'quarter', qx, qy)) > 0 &&
     (await cell(pc, 'quarter', qx + 4, qy + 3)) > 0 &&
     (await cell(pc, 'quarter', qx + 5, qy + 3)) === 0,
   'quartier peint sur la carte',
 );
 await pc.click('.drawing button:has-text("Retirer")');
 await drag([qx, qy], [qx, qy + 3]);
-ok(
-  (await cell(pc, 'quarter', qx, qy)) === 0 && (await cell(pc, 'quarter', qx + 1, qy)) > 0,
+await ok(
+  async () => (await cell(pc, 'quarter', qx, qy)) === 0 && (await cell(pc, 'quarter', qx + 1, qy)) > 0,
   'la gomme retire des cases du quartier',
 );
 await pc.click('.drawing button:has-text("Terminé")');
@@ -211,21 +229,24 @@ for (const x of [4, 6, 8]) {
   await pc.mouse.click(q.x, q.y);
   await pc.waitForTimeout(400);
 }
-ok((await pc.evaluate(() => window.mandat.S.route.stops.length)) === 3, 'trois arrêts posés au clic');
-ok((await pc.textContent('.drawing')).includes('dépôt de bus'), 'le dépôt manquant est signalé');
-ok(await pc.isDisabled('.drawing .btn:has-text("Ouvrir la ligne")'), 'la ligne ne s’ouvre pas sans dépôt');
+await ok(async () => (await pc.evaluate(() => window.mandat.S.route.stops.length)) === 3, 'trois arrêts posés au clic');
+await ok(async () => (await pc.textContent('.drawing')).includes('dépôt de bus'), 'le dépôt manquant est signalé');
+await ok(
+  async () => await pc.isDisabled('.drawing .btn:has-text("Ouvrir la ligne")'),
+  'la ligne ne s’ouvre pas sans dépôt',
+);
 await pc.keyboard.press('Escape');
 const h = await at(pc, 1.5, 1.5);
 await pc.mouse.click(h.x, h.y - 12);
 await pc.waitForSelector('.sheet h2');
-ok((await pc.textContent('.sheet h2')) === 'Mairie', 'clic sur un bâtiment');
+await ok(async () => (await pc.textContent('.sheet h2')) === 'Mairie', 'clic sur un bâtiment');
 await pc.click('.sheet .x');
 const t0 = await pc.evaluate(() => window.mandat.view.target.x);
 await pc.mouse.move(500, 300);
 await pc.mouse.down();
 await pc.mouse.move(420, 260, { steps: 3 });
 await pc.mouse.up();
-ok(await pc.evaluate((t) => window.mandat.view.target.x !== t, t0), 'glisser déplace la vue');
+await ok(async () => await pc.evaluate((t) => window.mandat.view.target.x !== t, t0), 'glisser déplace la vue');
 await pc.context().close();
 const ph = await open({ ...pw.devices['Pixel 7'], deviceScaleFactor: 1 });
 await ph.tap('.cats button:has-text("Loisirs")');
@@ -233,7 +254,7 @@ await ph.tap('.tools button:has-text("Parc")');
 const q = await at(ph, 5, 2);
 await ph.touchscreen.tap(q.x, q.y);
 await ph.waitForTimeout(1200);
-ok((await cell(ph, 'at', 5, 2)) > 0, 'parc posé au doigt');
+await ok(async () => (await cell(ph, 'at', 5, 2)) > 0, 'parc posé au doigt');
 await b.close();
 // The private server is a child process: leaving stops it.
 process.exit(process.exitCode ?? 0);
