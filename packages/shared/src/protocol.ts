@@ -384,6 +384,8 @@ export const ClientMsg = z.discriminatedUnion('t', [
     name: z.string().trim().max(40).optional(),
     side: z.number().int().optional(),
     kind: z.enum(['', ...LANDSCAPES]).optional(),
+    /** Land where nobody has ever lived. */
+    virgin: z.boolean().optional(),
     seed: z.number().int().min(0).max(4294967295).optional(),
   }),
   /** Back after the server opened another game: the pass replaces the password, once. */

@@ -3,7 +3,21 @@
  * A small fire dies by itself; a large one feeds on its own heat, throws embers over roads and rivers, and fills the
  * region with smoke. Rain and crews are fighting intensity, not a dice roll.
  */
-import { ASH, BUILDINGS, BURN_MAX, CELLS, cx, cy, idx, inMap, MAP, onResize, SPECIES } from '@mandat/shared';
+import {
+  ASH,
+  BUILDINGS,
+  BURN_MAX,
+  CELLS,
+  cx,
+  cy,
+  idx,
+  inMap,
+  MAP,
+  onResize,
+  SPECIES,
+  TICKS_PER_DAY,
+  TICKS_PER_HOUR,
+} from '@mandat/shared';
 import { fell, isBird } from './fauna.ts';
 import { cityNear, collapse, trouble } from './hazards.ts';
 import { go } from './mind.ts';
@@ -240,15 +254,32 @@ export function firesHourly(w: World) {
   }
   forestFire(w, wet);
 }
+/** Hours before the engines of other towns arrive. */
+const COLUMN = 5;
 /**
  * A town without a fire station still has neighbours with buckets and a hand pump. They hold one or two houses, not a
- * whole street: past that, only a real station saves the town.
+ * whole street: past that, a station of its own saves the town, or the engines of the whole region save what is left.
  */
 function buckets(w: World, b: Building, all: Building[]) {
   const c = w.cities[b.city];
-  if (!c || w.of(b.city, 'fire').some((f) => f.on)) return 0;
-  const lit = all.reduce((n, o) => n + (o.city === b.city && o.fire ? 1 : 0), 0);
-  return (0.16 * Math.min(1, c.pop / 60)) / Math.max(1, lit / 2);
+  if (!c) return 0;
+  const lit = all.reduce((n, o) => n + (o.city === b.city && o.fire ? 1 : 0), 0),
+    own = w.of(b.city, 'fire').some((f) => f.on);
+  let help = own ? 0 : (0.16 * Math.min(1, c.pop / 60)) / Math.max(1, lit / 2);
+  // When whole streets burn, the glow is seen from afar: engines come from every town that a road leads to. They need
+  // hours to get there, which is what a station of one's own is for.
+  if (lit >= 6 && c.linked && !w.wars.some((k) => k.a === c.id || k.b === c.id)) {
+    const due = c.cool.engines ?? -1e9;
+    if (w.tick > due + 2 * TICKS_PER_DAY) {
+      c.cool.engines = w.tick + COLUMN * TICKS_PER_HOUR;
+      w.say(c.id, 'region', `${c.name} brûle : des colonnes de pompiers partent de toute la région`, {
+        x: b.x,
+        y: b.y,
+        big: true,
+      });
+    } else if (w.tick >= due) help += 0.13;
+  }
+  return help;
 }
 /** A burning building goes through a real curve: smouldering, blazing, then collapsing or dying out. */
 function burnBuilding(w: World, b: Building, all: Building[], hot: number, wet: number) {

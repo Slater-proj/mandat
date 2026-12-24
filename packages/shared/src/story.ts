@@ -310,7 +310,8 @@ export type ScenarioId =
   | 'lungs'
   | 'rush'
   | 'storms'
-  | 'comeback';
+  | 'comeback'
+  | 'pioneer';
 export interface Scenario {
   name: string;
   desc: string;
@@ -426,6 +427,18 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
     aims: [{ m: 'mayor', v: 1, text: 'Gagner une élection' }],
     days: [110, 170, 260],
     citizen: true,
+  },
+  pioneer: {
+    name: 'Partir de rien',
+    desc: 'Une cabane, un chemin, une famille et peu d’argent. Faites-en un bourg où l’on a envie de rester. Se joue sur un terrain vide.',
+    start: 'Il n’y a rien ici. C’est exactement ce que vous cherchiez.',
+    aims: [
+      { m: 'pop', v: 150, text: 'Réunir 150 habitants' },
+      { m: 'b:school', v: 1, text: 'Ouvrir une école' },
+      { m: 'mood', v: 50, text: 'Garder 50 % d’humeur', unit: '%' },
+      { m: 'money', v: 5000, text: 'Garder 5 000 € d’avance', unit: '€' },
+    ],
+    days: [48, 72, 120],
   },
 };
 export const SCENARIO_KEYS = Object.keys(SCENARIOS) as ScenarioId[];

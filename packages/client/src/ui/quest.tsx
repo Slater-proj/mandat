@@ -35,6 +35,7 @@ export const QUEST_ICON: Record<ScenarioId, typeof I.X> = {
   rush: I.Rocket,
   storms: I.CloudLightning,
   comeback: I.Undo2,
+  pioneer: I.TentTree,
   blackgold: I.Gem,
   empire: I.Crown,
   worldcity: I.Building2,

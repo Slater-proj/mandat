@@ -95,12 +95,12 @@ function orchard(k: Raw) {
 }
 /**
  * Draws one empty cell. Local ground is at 0. Nothing here has walls or a roof: it must never be taken for a building.
- * `lived`: people have their homes next to it.
+ * `lived`: people have their homes next to it. `urban`: something is built close by; elsewhere nobody wears a path.
  */
-export function vacant(k: Raw, winter: boolean, lived = false) {
+export function vacant(k: Raw, winter: boolean, lived = false, urban = true) {
   const use = k.r();
   if (lived && use < 0.2) return allotment(k, winter);
-  if (use < (lived ? 0.42 : 0.26)) return shortcut(k);
+  if (urban && use < (lived ? 0.42 : 0.26)) return shortcut(k);
   if (lived && use < 0.54) return orchard(k);
   const what = k.r();
   if (what < 0.45) {

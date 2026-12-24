@@ -136,7 +136,9 @@ export const eraHue = (gen: number) => (gen < 3 ? 0.55 : (0.47 + gen * 0.381966)
 // --- Appearance of a town hall ---------------------------------------------------------------
 /** Price of a new look. */
 export const HALL_COST = 800;
-export const HALLS = ['Classique', 'Beffroi', 'Château', 'Dôme', 'Moderne', 'Belle Époque'] as const;
+export const HALLS = ['Classique', 'Beffroi', 'Château', 'Dôme', 'Moderne', 'Belle Époque', 'Cabane'] as const;
+/** What a settler builds with their own hands, before there is a town to build a hall for. */
+export const CABIN = HALLS.indexOf('Cabane');
 export const HALL_WALLS = [
   '#f4ecd8',
   '#e9c9a4',

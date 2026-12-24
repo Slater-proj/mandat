@@ -267,6 +267,8 @@ export interface Building {
   /** Private company running the plant: its treasury, and what it owes the city each day. */
   firm: { cash: number; due: number } | null;
 }
+/** Ground set aside for works still being paid for. Nobody else builds there, or months of savings end in a refund. */
+export const staked = (w: World, c: City) => new Set(c.projects.flatMap((q) => w.footprint(q.x, q.y, q.n)));
 /** Every town starts with a hall unlike its neighbours'. Mayors change it as they like. */
 export const hallOf = (city: number) =>
   packHall({

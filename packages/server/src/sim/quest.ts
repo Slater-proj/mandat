@@ -37,6 +37,8 @@ import { connect, expand, place } from './governor.ts';
 import { quake } from './hazards.ts';
 import { knowsVein, veinUnder } from './minerals.ts';
 import { household, isAdult, mark, moveCity, remember } from './people.ts';
+import { homestead } from './pioneers.ts';
+import { newDeputy } from './politics.ts';
 import { threaten } from './powers.ts';
 import { clamp } from './rng.ts';
 import { whisper } from './rumours.ts';
@@ -295,12 +297,15 @@ export function begin(w: World, p: Player, id: ScenarioId): Result {
   if (p.quest) return no('Terminez ou abandonnez d’abord votre partie en cours');
   if (s.citizen && c) return no('Ce défi se joue sans mairie');
   if (!s.citizen && !c) return no('Il faut être maire pour cela');
+  // From nothing means from nothing: a town that already lives has another story to tell.
+  const lone = id === 'pioneer';
+  if (lone && (c.pop > 12 || w.of(c.id, 'res').length > 2)) return no('« Partir de rien » se joue sur un terrain vide');
   const story = id === 'story',
     acts = isCampaign(id) || id === 'horizon';
   p.quest = {
     id,
     city: p.city,
-    start: story || acts || s.citizen ? w.day : -1,
+    start: story || acts || lone || s.citizen ? w.day : -1,
     since: w.day,
     step: 0,
     scene: story || acts,
@@ -316,7 +321,11 @@ export function begin(w: World, p: Player, id: ScenarioId): Result {
   };
   if (acts) p.quest.list = isCampaign(id) ? CAMPAIGNS[id][0].aims : horizon(w, p, c);
   // An empty site gets a first district, the same as any neighbouring city at its foundation.
-  if (c && !story && c.pop < 20 && !w.of(c.id, 'res').length) {
+  if (lone) {
+    homestead(w, c);
+    connect(w, c);
+    newDeputy(w, c);
+  } else if (c && !story && c.pop < 20 && !w.of(c.id, 'res').length) {
     const cash = Math.max(c.money, 25000);
     c.money = 1e6;
     connect(w, c);
@@ -324,7 +333,9 @@ export function begin(w: World, p: Player, id: ScenarioId): Result {
     for (const t of ['wind', 'wind', 'water'] as const) place(w, c, t, { reserve: 0 });
     c.money = cash;
   }
-  return ok(!acts && !story && !s.citizen && c.pop < ALIVE ? `Le défi commencera à ${ALIVE} habitants` : s.start);
+  return ok(
+    !acts && !story && !lone && !s.citizen && c.pop < ALIVE ? `Le défi commencera à ${ALIVE} habitants` : s.start,
+  );
 }
 function answer(w: World, p: Player, choice: number): Result {
   const q = p.quest;

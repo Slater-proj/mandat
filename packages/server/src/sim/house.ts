@@ -2,7 +2,7 @@
 import { comfortOf, cx, cy, FURNITURE, fits, HOMES, type HouseDTO, type PlacedItem } from '@mandat/shared';
 import { no, ok, type Result } from './commands.ts';
 import { clamp } from './rng.ts';
-import type { City, Player, World } from './world.ts';
+import { type City, type Player, staked, type World } from './world.ts';
 
 /** What a mayor earns: running a metropolis pays better than running a village. */
 export const mayorPay = (c: City) => Math.round(35 + c.pop * 0.22 + Math.sqrt(c.pop) * 2);
@@ -41,10 +41,11 @@ function settle(w: World, p: Player, c: City) {
     p.house.b = 0;
   }
   if (p.house.tier < 3) return;
+  const kept = staked(w, c);
   let best = -1,
     top = -1e9;
   for (let i = 0; i < w.zone.length; i++) {
-    if (w.zone[i] > 1 || w.at[i] || w.road[i] || w.rail[i] || w.span[i] || w.wall[i]) continue;
+    if (kept.has(i) || w.zone[i] > 1 || w.at[i] || w.road[i] || w.rail[i] || w.span[i] || w.wall[i]) continue;
     if (w.owner[i] !== c.id + 1 || w.isWater(i)) continue;
     const x = cx(i),
       y = cy(i);

@@ -16,7 +16,7 @@ import {
   type WrathId,
 } from '@mandat/shared';
 import { hemmed } from './concrete.ts';
-import { collapse, harm, trouble } from './hazards.ts';
+import { cityNear, collapse, harm, trouble } from './hazards.ts';
 import { impose } from './nature.ts';
 import { served } from './orbit.ts';
 import { remember } from './people.ts';
@@ -54,7 +54,11 @@ const spared = (c: City, k: WrathId, ...l: MeasureId[]) =>
 /** Puts a disaster on the way. `soon`: ticks before it strikes, for tests, administrators and campaigns. */
 export function brew(w: World, k: WrathId, target?: City, soon = WRATHS[k].warn * TICKS_PER_DAY): WrathDTO {
   const r = w.rng,
-    c = target ?? r.pick(w.cities.filter((q) => q.founded && q.pop > 40)) ?? w.cities.find((q) => q.founded)!,
+    c =
+      target ??
+      r.pick(w.cities.filter((q) => q.founded && q.pop > 40)) ??
+      w.cities.find((q) => q.founded) ??
+      r.pick(w.cities),
     // Real time would hide them: a sky of its own still storms at a pace one can watch, but slower than the town's days.
     last = Math.round(r.int(...LAST[k]) * (w.free ? SLOWER[k] : 1)),
     a = r.range(0, Math.PI * 2),
@@ -130,10 +134,7 @@ function burst(w: World, q: WrathDTO) {
   impose(w, sky[q.k], q.until - q.from);
   w.say(cityUnder(w, q).id, 'weather', `${WRATHS[q.k].name} : c’est maintenant`, { big: true });
 }
-const cityUnder = (w: World, q: { x: number; y: number }) =>
-  w.cities
-    .filter((c) => c.founded)
-    .sort((a, b) => Math.hypot(a.x - q.x, a.y - q.y) - Math.hypot(b.x - q.x, b.y - q.y))[0];
+const cityUnder = (w: World, q: { x: number; y: number }) => cityNear(w, q.x, q.y);
 /** Wind on walls: `p` odds for each building in reach, `lo` to `hi` points of strength. */
 function blow(w: World, q: WrathDTO, p: number, lo: number, hi: number, k: 'tornado' | 'hurricane') {
   const r = w.rng,

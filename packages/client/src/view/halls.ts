@@ -1,5 +1,5 @@
 /** Town halls, as each mayor wants theirs: six shapes, eight stones, eight roofs, and what stands on the square. */
-import { HALL_ROOFS, HALL_WALLS, hallLook } from '@mandat/shared';
+import { CABIN, HALL_ROOFS, HALL_WALLS, hallLook } from '@mandat/shared';
 import * as T from 'three';
 import type { Kit } from './models.ts';
 
@@ -140,6 +140,10 @@ export function hall(k: Kit, look: number, regime: number) {
       stairs(k, 0.38, 0.56);
       break;
     }
+    case CABIN: {
+      cabin(k, W, R);
+      return;
+    }
     default: {
       k.box(0, 0.02, -0.2, 1.5, 0.12, 1.0, STEP).box(0, 0.14, -0.25, 1.36, 0.66, 0.8, W);
       k.windows(0, 0.16, -0.25, 1.36, 0.8, 2, 0.32, 9, 4, GLASS, 0.5).hip(0, 0.8, -0.25, 1.42, 0.24, 0.86, R, 0.8);
@@ -180,6 +184,53 @@ export function hall(k: Kit, look: number, regime: number) {
       );
       if (i === 0 || i === 13) k.cyl(-0.86 + t * 1.72, 0.02, 0.56, 0.012, 0.01, 0.64, '#c9a878', 5);
     }
+}
+/** Where it all begins: one room under a steep roof, a lean-to, a vegetable patch, and a flag because one has to start. */
+function cabin(k: Kit, wall: string, roof: string) {
+  const LOG = '#8a6242',
+    DARK = '#5e4330';
+  k.box(0, 0.02, 0, 1.9, 0.012, 1.9, '#8fae66').box(-0.1, 0.034, 0.52, 0.2, 0.008, 0.86, '#c2a878');
+  // Dry stone under logs, plastered gables the colour the mayor chose.
+  k.box(-0.1, 0.03, -0.25, 0.86, 0.07, 0.62, '#a9a294');
+  for (let i = 0; i < 6; i++) k.box(-0.1, 0.1 + i * 0.05, -0.25, i % 2 ? 0.8 : 0.83, 0.046, i % 2 ? 0.59 : 0.56, LOG);
+  k.gable(-0.1, 0.4, -0.25, 0.96, 0.34, 0.74, roof).box(-0.1, 0.4, 0.045, 0.3, 0.13, 0.02, wall);
+  k.box(-0.1, 0.1, 0.05, 0.13, 0.24, 0.02, DARK)
+    .box(-0.36, 0.2, 0.045, 0.13, 0.12, 0.014, GLASS, 1)
+    .box(0.16, 0.2, 0.045, 0.13, 0.12, 0.014, GLASS, 1);
+  k.box(0.22, 0.3, -0.38, 0.13, 0.52, 0.13, '#a08f7e').box(0.22, 0.82, -0.38, 0.16, 0.03, 0.16, '#84786b');
+  // The porch, its two posts and its bench.
+  k.box(-0.1, 0.36, 0.16, 0.5, 0.025, 0.26, roof);
+  for (const x of [-0.32, 0.12]) k.cyl(x, 0.03, 0.27, 0.014, 0.014, 0.34, DARK, 5);
+  k.box(-0.42, 0.1, 0.12, 0.22, 0.02, 0.07, LOG);
+  // Lean-to with firewood, sawhorse, and the axe where it was left.
+  k.box(-0.68, 0.28, -0.3, 0.32, 0.025, 0.46, roof);
+  for (const z of [-0.5, -0.1]) k.cyl(-0.81, 0.03, z, 0.012, 0.012, 0.26, DARK, 5);
+  for (let r = 0; r < 3; r++)
+    for (let i = 0; i < 4; i++)
+      k.box(-0.68, 0.035 + r * 0.05, -0.46 + i * 0.1, 0.2, 0.044, 0.085, r % 2 ? '#a77b52' : '#96693f');
+  k.cyl(-0.7, 0.03, 0.2, 0.07, 0.075, 0.09, '#94704c', 9).box(-0.68, 0.12, 0.2, 0.014, 0.14, 0.014, '#c9a878');
+  // Four rows of vegetables behind a low fence.
+  k.box(0.6, 0.034, 0.36, 0.56, 0.014, 0.8, '#6b4f38');
+  for (let i = 0; i < 4; i++)
+    for (let j = 0; j < 6; j++)
+      k.cyl(
+        0.4 + i * 0.13,
+        0.045,
+        0.05 + j * 0.125,
+        0.034,
+        0.012,
+        0.05 + ((i * 3 + j) % 3) * 0.012,
+        i % 2 ? '#6f9a45' : '#4f8447',
+        5,
+      );
+  for (let i = 0; i < 6; i++) k.box(0.9, 0.03, -0.05 + i * 0.16, 0.018, 0.13, 0.018, '#c9a878');
+  k.box(0.9, 0.11, 0.35, 0.012, 0.018, 0.84, '#c9a878');
+  // The well.
+  k.cyl(-0.62, 0.03, 0.62, 0.11, 0.11, 0.1, '#a9a294', 10);
+  for (const x of [-0.72, -0.52]) k.cyl(x, 0.12, 0.62, 0.01, 0.01, 0.17, DARK, 5);
+  k.gable(-0.62, 0.29, 0.62, 0.28, 0.08, 0.2, roof);
+  k.tree(0.68, -0.62, 1.7, '#5f9f4f');
+  flag(k, 0.36, 0.03, 0.2);
 }
 function square(k: Kit, yard: number) {
   const trees = () => {

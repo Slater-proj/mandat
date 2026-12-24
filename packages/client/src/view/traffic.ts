@@ -176,7 +176,7 @@ export class Traffic {
   private posts() {
     this.signals = [];
     for (let i = 0; i < CELLS && this.signals.length < 400; i++) {
-      if (!lights(i) || !paved[i]) continue;
+      if (!fit(i) || !paved[i]) continue;
       for (let way = 0; way < 4; way++) {
         const a = heading(way),
           dx = Math.round(Math.sin(a)),
@@ -202,7 +202,7 @@ export class Traffic {
   }
   private semaphores(sec: number, n: Record<string, number>, seen: (x: number, z: number) => boolean) {
     for (const s of this.signals) {
-      if (!seen(s.x, s.z)) continue;
+      if (!seen(s.x, s.z) || !lights(s.i)) continue;
       const y = this.yDeck(s.x, s.z),
         on = light(s.i, s.axis, sec),
         fx = Math.sin(s.a) * 0.016,
@@ -711,7 +711,7 @@ export class Traffic {
     if (this.afoot.get(i)?.has(way)) return left;
     if (rings[i]) return ringBusy(heading(way) + Math.PI, this.round.get(i) ?? []) ? left : 9;
     const axis = way >> 1;
-    if (S.road[i] === 2) {
+    if (lights(i)) {
       const c = light(i, axis, sec);
       // Too close to stop when it turns amber: go on.
       return c === 'green' || (c === 'amber' && left < 0.12) ? 9 : left;
@@ -733,7 +733,10 @@ function approach(v: Vehicle, way: number): { i: number; left: number } | null {
   return left < -0.12 || !inMap(X, Z) ? null : { i: idx(X, Z), left };
 }
 /** Avenues have lights where they meet another street. */
-const lights = (i: number) => S.road[i] === 2 && !rings[i] && links(i) > 2;
+/** Traffic lights are for traffic: in a hamlet people look right and wave. */
+const BUSY = 150;
+const fit = (i: number) => S.road[i] === 2 && !rings[i] && links(i) > 2;
+const lights = (i: number) => fit(i) && (S.cities[S.owner[i] - 1]?.pop ?? BUSY) >= BUSY;
 /** Place of a vehicle on the roundabout it is driving round, or null anywhere else. */
 function circle(v: Vehicle): { x: number; z: number; a: number; at: number } | null {
   const i = idx(Math.floor(v.x), Math.floor(v.z));

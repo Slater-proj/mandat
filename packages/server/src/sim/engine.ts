@@ -44,6 +44,7 @@ import { wavesDaily } from './moves.ts';
 import { skyTick } from './nature.ts';
 import { orbitDaily } from './orbit.ts';
 import { makeAgent } from './people.ts';
+import { pioneersDaily } from './pioneers.ts';
 import { install, newDeputy, personaOf, politicsDaily } from './politics.ts';
 import { powersDaily, powersTick } from './powers.ts';
 import { progressDaily } from './progress.ts';
@@ -95,8 +96,11 @@ export interface EngineOpts {
   online?: (p: Player) => boolean;
 }
 
-/** A region at its first morning. `side`: one of SIZES; `kind`: landscape, drawn when left out. */
-export function createWorld(seed: number, side = 160, kind?: Landscape): World {
+/**
+ * A region at its first morning. `side`: one of SIZES; `kind`: landscape, drawn when left out; `virgin`: nobody has ever
+ * lived there, and settlers will come one at a time.
+ */
+export function createWorld(seed: number, side = 160, kind?: Landscape, virgin = false): World {
   resize(side);
   const w = new World(seed, false, kind),
     r = w.rng,
@@ -104,10 +108,10 @@ export function createWorld(seed: number, side = 160, kind?: Landscape): World {
   w.tick = 8 * TICKS_PER_HOUR; // the world wakes up at 8 am
   w.sites.forEach((s, i) => {
     const c = blankCity(w, i, i ? names[i] : 'Votre ville');
-    c.founded = i > 0;
+    c.founded = i > 0 && !virgin;
     w.cities.push(c);
     for (let k = 0; k < CELLS; k++) if (Math.hypot(cx(k) - s.x, cy(k) - s.y) < HOMELAND) w.owner[k] = i + 1;
-    if (i) found(w, c, c.name);
+    if (c.founded) found(w, c, c.name);
   });
   seedFauna(w);
   utilities(w);
@@ -308,6 +312,7 @@ function daily(w: World, o: EngineOpts) {
   atomDaily(w);
   powersDaily(w, o.present);
   agesDaily(w);
+  pioneersDaily(w);
   heritageDaily(w);
   bondsDaily(w);
   frontierDaily(w);

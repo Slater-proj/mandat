@@ -47,7 +47,7 @@ import { RoadNet } from './roads.ts';
 import { industrialist, lineBuilder, townPlanner, treasurer } from './steward.ts';
 import { around, beside, quay, sides, stops } from './transport.ts';
 import { atWar, military } from './war.ts';
-import type { Building, City, Persona, World } from './world.ts';
+import { type Building, type City, type Persona, staked, type World } from './world.ts';
 
 interface Plan {
   persona: Persona;
@@ -203,7 +203,9 @@ export function govern(w: World, c: City, plan: Plan) {
       // Gangs left free to recruit are what drowns a town: the more members, the sooner the cells.
       [
         'prison',
-        P > 260 ? 0.7 + (c.prisoners + c.crime) / 60 + c.gangs.reduce((n, g) => n + g.members.length, 0) / 16 : 0,
+        P > 260 || (P > 120 && c.crime > 50)
+          ? 0.7 + (c.prisoners + c.crime) / 60 + c.gangs.reduce((n, g) => n + g.members.length, 0) / 16
+          : 0,
       ],
       // Research drives everything else: it comes before the next stadium.
       ['univ', P > 260 ? 1.7 + P / 800 : 0],
@@ -233,6 +235,15 @@ export function govern(w: World, c: City, plan: Plan) {
     ];
   // Experience: a facility that made people happy here is requested earlier next time.
   for (const q of want) q[1] *= (c.lessons[q[0]] ?? 1) * taste(c, q[0]);
+  // Two things no mayor, however odd, leaves a small town without: a doctor, and somewhere to learn to read;
+  // nor without a fire engine, as soon as one house can set the next street alight. And once
+  // the streets are lost, a police station and a cell come before an airport: a town can shrink under the old threshold and drown there.
+  const basic = (t: BType) =>
+    !n(t) &&
+    (((t === 'school' || t === 'clinic') && P > 90) ||
+      (t === 'fire' && P > 180) ||
+      ((t === 'police' || t === 'prison') && P > 120 && c.crime > 50));
+  for (const q of want) if (basic(q[0])) q[1] = Math.max(q[1], 1) + 1;
   const open = want.filter(([t]) => !lockOf(w, c, t)),
     shut = want.filter(([t, q]) => q >= 0.5 && lockOf(w, c, t)).map((q) => q[0]);
   // What the city cannot build yet, it learns first. A human mayor decides alone what the city studies.
@@ -250,10 +261,11 @@ export function govern(w: World, c: City, plan: Plan) {
       // Nor of a station, as long as streets and lots swallow every coin.
       // Unless the money is there and the need is pressing, as after an earthquake.
       const now = urgent && c.money > price * 1.4 + kept;
-      if (P > 200 && !now && (price > LARGE || (price > 2500 && c.money < price + kept))) {
+      if ((P > 200 || basic(t)) && !now && (price > LARGE || (price > 2500 && c.money < price + kept))) {
         // What cannot wait is paid for alongside whatever is already under way: factories always find a reason to come first.
         const under = c.projects.length;
-        if (under > (urgent ? 1 : 0) || c.projects.some((q) => q.type === t) || net(c) < price / 130) continue;
+        if (under > (basic(t) ? 2 : urgent ? 1 : 0) || c.projects.some((q) => q.type === t) || net(c) < price / 130)
+          continue;
         if (place(w, c, t, { ...plan, later: true })) break;
         c.cool[`site-${t}`] = w.day + 12;
         continue;
@@ -607,8 +619,15 @@ export function outskirts(
     n = d.size,
     hall = w.of(c.id, 'hall')[0],
     me = c.id + 1,
+    kept = staked(w, c),
     free = (i: number) =>
-      (!w.owner[i] || w.owner[i] === me) && !w.at[i] && !w.wall[i] && !w.rail[i] && !w.span[i] && w.height[i] >= WATER,
+      (!w.owner[i] || w.owner[i] === me) &&
+      !kept.has(i) &&
+      !w.at[i] &&
+      !w.wall[i] &&
+      !w.rail[i] &&
+      !w.span[i] &&
+      w.height[i] >= WATER,
     W1 = MAP + 1,
     // Running sums: any square is judged empty, wooded or lived-in with four readings.
     busy = new Int32Array(W1 * W1),
@@ -824,6 +843,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
     main = hall?.road >= 0 ? comp[hall.road] : 0,
     dirty = nasty(t),
     lay = d.service ? w.cover[d.service] : null,
+    kept = staked(w, c),
     R = 46;
   let best = -1e9,
     bx = -1,
@@ -837,6 +857,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
         f.some(
           (i) =>
             w.owner[i] !== c.id + 1 ||
+            kept.has(i) ||
             w.at[i] ||
             w.road[i] ||
             w.rail[i] ||
@@ -926,6 +947,7 @@ export function expand(w: World, c: City, zone: number, blank = false): boolean 
     comp = w.roads.components(),
     hall = w.of(c.id, 'hall')[0],
     main = hall?.road >= 0 ? comp[hall.road] : 0,
+    kept = staked(w, c),
     r = w.rng;
   let best = -1e9,
     bi = 0,
@@ -959,8 +981,11 @@ export function expand(w: World, c: City, zone: number, blank = false): boolean 
               newRoad++;
               if (w.isWater(q)) bad++;
               if (w.at[q] || w.wall[q]) bad += 3;
+              // A street through the future school would send its money back.
+              if (kept.has(q)) bad += 9;
             }
-          } else if (!w.road[q] && !w.rail[q] && !w.span[q] && !w.at[q] && !w.zone[q] && !w.isWater(q)) free++;
+          } else if (!w.road[q] && !w.rail[q] && !w.span[q] && !w.at[q] && !w.zone[q] && !w.isWater(q) && !kept.has(q))
+            free++;
         }
       const tot = (bx - 1) * (by - 1);
       if (bad > 3 || !touch || free < tot * 0.55 || newRoad === 0) continue;

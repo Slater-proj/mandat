@@ -6,6 +6,7 @@ import { ANIMALS, type Animal, CELLS, cx, cy, DAYS_PER_YEAR, idx, inMap, MAP } f
 import { type Beast, births, child, fading, isAdult, lost, stranger } from './beasts.ts';
 import { addHerd, count, goodSpot, tell } from './fauna.ts';
 import { capacity } from './habitat.ts';
+import { cityNear } from './hazards.ts';
 import { clamp } from './rng.ts';
 import type { Building, Herd, World } from './world.ts';
 
@@ -226,9 +227,7 @@ function fish(w: World) {
   }
   for (const h of w.herds) {
     if (h.k !== 'salmon') continue;
-    const near = w.cities
-      .filter((c) => c.founded)
-      .reduce((a, b) => (Math.hypot(a.x - h.x, a.y - h.y) < Math.hypot(b.x - h.x, b.y - h.y) ? a : b));
+    const near = cityNear(w, h.x, h.y);
     // Waste water smothers fish long before it bothers anyone else.
     const bad = clamp((52 - near.river) / 130, 0, 0.35);
     h.m = h.m.filter((m) => {

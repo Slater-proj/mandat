@@ -1,7 +1,8 @@
-import { ASH, cx, cy, idx } from '@mandat/shared';
+import { ASH, cx, cy, idx, TICKS_PER_HOUR } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { directorDaily, pace } from '../src/sim/director.ts';
-import { firesHourly } from '../src/sim/fire.ts';
+import { createWorld } from '../src/sim/engine.ts';
+import { firesHourly, ignite } from '../src/sim/fire.ts';
 import { crash, douse, igniteTree, quake, spreadWater } from '../src/sim/hazards.ts';
 import { abandon, derelictDaily, restore } from '../src/sim/works.ts';
 import { deserialize, serialize, type World } from '../src/sim/world.ts';
@@ -27,6 +28,24 @@ const wood = (w: World) => {
   return best;
 };
 describe('catastrophes', () => {
+  it('quand des rues entières brûlent, la région envoie ses pompiers : la ville n’y reste pas', () => {
+    const w = createWorld(42),
+      c = w.cities[1];
+    run(w, 40);
+    const walls = () => [...w.buildings.values()].filter((b) => b.city === c.id && !b.dead).length,
+      before = walls();
+    for (const b of w.of(c.id, 'fire')) w.removeBuilding(b);
+    c.linked = true;
+    w.weather.kind = 'heatwave';
+    w.dry = 60;
+    for (const b of w.of(c.id, 'res').slice(0, 9)) ignite(w, b);
+    for (let h = 0; h < 72; h++) {
+      w.tick += TICKS_PER_HOUR;
+      firesHourly(w);
+    }
+    expect(w.news.some((n) => n.text.includes('colonnes de pompiers'))).toBe(true);
+    expect(walls()).toBeGreaterThan(before * 0.5);
+  });
   it('un feu de forêt se propage, laisse des cendres, et finit par s’éteindre', () => {
     // Rain or a helicopter may put one fire out early: at least one of three must grow.
     let most = 0,

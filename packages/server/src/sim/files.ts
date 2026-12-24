@@ -355,7 +355,9 @@ function projectsDaily(w: World, c: City) {
     c.money += p.cost;
     const res = breakGround(w, c, p);
     if (res.ok) w.say(c.id, 'city', `Le chantier commence : ${BUILDINGS[p.type].name}`, { x: p.x, y: p.y, big: true });
-    else w.say(c.id, 'city', `Projet annulé (${res.msg.toLowerCase()}) : la ville est remboursée`, { x: p.x, y: p.y });
+    // An autonomous town looks for another plot. A player chooses their own.
+    else if (c.player || !place(w, c, p.type as BType, { reserve: 0 }))
+      w.say(c.id, 'city', `Projet annulé (${res.msg.toLowerCase()}) : la ville est remboursée`, { x: p.x, y: p.y });
   }
 }
 export const projectDTO = (p: City['projects'][number]): ProjectDTO => ({ ...p, paid: Math.round(p.paid) });

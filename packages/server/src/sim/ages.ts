@@ -90,6 +90,8 @@ function era(w: World): EraId {
     peace = w.day - Math.max(0, ...w.cities.map((c) => c.scar)),
     recent = (d: number) => w.lost.some((q) => q.why !== 'absorbed' && w.day - q.to < d),
     pairs = l.flatMap((a, i) => l.slice(i + 1).map((b) => [a, b] as const));
+  // With nobody left, only two things can be true: it is over, or it has not begun.
+  if (!l.length) return w.lost.length ? 'ashes' : 'dawn';
   if (w.dim > 18) return 'ashes';
   if (w.wars.length) return 'war';
   if (['ashes', 'war'].includes(w.era.k) || (w.era.k === 'rebirth' && w.day - w.era.since < 72)) return 'rebirth';
@@ -308,13 +310,13 @@ export function secede(w: World, from: City, id: number, name: string) {
   w.say(c.id, 'region', `${name} proclame son indépendance de ${from.name}`, { big: true, x: c.x, y: c.y });
 }
 /** A blank page for a site, keeping what does not belong to the people who lived there. */
-function reset(w: World, id: number, name: string): City {
+export function reset(w: World, id: number, name: string): City {
   const c = w.cities[id];
   Object.assign(c, blankCity(w, id, name), { since: w.day });
   return c;
 }
 /** Room for a square and a town hall in the middle of the ruins. */
-function clear(w: World, c: City) {
+export function clear(w: World, c: City) {
   for (let y = c.y - 1; y < c.y + 5; y++)
     for (let x = c.x - 1; x < c.x + 5; x++) {
       const i = y * MAP + x,
@@ -392,7 +394,8 @@ export function agesDaily(w: World) {
       ageing(w, c);
       witnesses(w, c);
     }
-    c.lean = c.peak >= 60 && c.pop < 9 ? c.lean + 1 : 0;
+    // A hamlet that never grew ends when its last inhabitant does. A player's empty site is only waiting for its first.
+    c.lean = (c.peak >= 60 ? c.pop < 9 : !c.pop && !c.player) ? c.lean + 1 : 0;
     if (c.lean >= 12) fall(w, c, w.fallout[c.y * MAP + c.x] > 40 ? 'burnt' : 'emptied');
   }
   // Conquered cities remember their name.

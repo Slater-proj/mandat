@@ -5,27 +5,9 @@ import { detonate, disarm, forge, launch, shieldOf } from '../src/sim/atom.ts';
 import { apply } from '../src/sim/commands.ts';
 import { orbitDaily, startMission } from '../src/sim/orbit.ts';
 import { declareWar, endWar, might } from '../src/sim/war.ts';
-import { type City, deserialize, serialize, type World } from '../src/sim/world.ts';
-import { run, withPlayer } from './helpers.ts';
+import { type City, deserialize, serialize } from '../src/sim/world.ts';
+import { run, sound, withPlayer } from './helpers.ts';
 
-/** Links that must hold whatever happens to a city. */
-function sound(w: World) {
-  for (const a of w.agents.values()) {
-    expect(w.cities[a.city].founded, w.name(a)).toBe(true);
-    if (a.home) {
-      const b = w.buildings.get(a.home)!;
-      expect(b.res).toContain(a.id);
-      expect(b.city).toBe(a.city);
-    }
-    if (a.job) {
-      const b = w.buildings.get(a.job)!;
-      expect(b.work).toContain(a.id);
-      expect(b.city).toBe(a.city);
-    }
-  }
-  for (const c of w.cities) if (c.founded) expect(w.of(c.id, 'hall'), c.name).toHaveLength(1);
-  for (const u of w.units.values()) expect(w.cities[u.city].founded).toBe(true);
-}
 /** A region of a year, and any building put on flat ground nearby without asking anybody. */
 function region(seed = 42) {
   const { w, p } = withPlayer(seed);

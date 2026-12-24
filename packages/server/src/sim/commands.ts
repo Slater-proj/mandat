@@ -76,7 +76,7 @@ import { served } from './transport.ts';
 import { answer, propose } from './treaties.ts';
 import { askPeace, atWar, breakPact, canDeclare, declareWar, order, recruit, unitsOf, unqueue } from './war.ts';
 import { consume, grownTrees } from './works.ts';
-import type { Building, City, Player, Project, World } from './world.ts';
+import { type Building, type City, type Player, type Project, staked, type World } from './world.ts';
 import { order as orderMeasure } from './wrath.ts';
 
 export { roadLine } from './edit.ts';
@@ -147,7 +147,9 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
         );
         if (cut) return no('Des bâtiments donnent sur cette rue : une autoroute les couperait du réseau');
       }
-      const own = list.filter((i) => mine(w, c, i) || !w.owner[i]);
+      const kept = staked(w, c);
+      if (p && list.some((i) => kept.has(i))) return no('Un projet est prévu ici : annulez-le d’abord');
+      const own = list.filter((i) => (mine(w, c, i) || !w.owner[i]) && !kept.has(i));
       if (!own.length) return no(list.length ? 'Ce terrain appartient à une autre ville' : 'Rien à construire ici');
       const cost = own.reduce(
         (s, i) => s + (w.isWater(i) ? COST.bridge : [0, COST.street, COST.avenue, COST.highway][cmd.level]),
@@ -244,6 +246,10 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       if (afloat && !f.every((i) => w.isWater(i))) return no('Se pose entièrement sur l’eau');
       if (!afloat && f.some((i) => w.isWater(i))) return no('Impossible sur l’eau');
       if (f.some((i) => w.at[i] || w.road[i] || w.rail[i] || w.span[i] || w.wall[i])) return no('Emplacement occupé');
+      if (!old && !cmd.plan) {
+        const kept = staked(w, c);
+        if (f.some((i) => kept.has(i))) return no('Un projet est prévu ici : annulez-le d’abord');
+      }
       const lock = old ? '' : lockOf(w, c, t);
       if (lock) return no(lock);
       const issue = siteIssue(w, c, t, cmd.x, cmd.y, n);

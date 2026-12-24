@@ -77,6 +77,8 @@ interface Client {
   chat: { id: number; l: { role: 'user' | 'assistant'; content: string }[] };
 }
 
+/** Town where someone without a home is received. In an empty region, the place where there will be one. */
+const refuge = (w: World) => w.rng.pick(w.cities.filter((q) => q.founded))?.id ?? 0;
 export class Game {
   world!: World;
   /** Bans, whitelist, welcome message and journal of administration. */
@@ -129,8 +131,8 @@ export class Game {
     this.world = this.create(seed, CONFIG.side);
     await store.save(this.world);
   }
-  create(seed: number, side = 160, kind?: Landscape, name = ''): World {
-    const w = createWorld(seed, side, kind);
+  create(seed: number, side = 160, kind?: Landscape, name = '', virgin = false): World {
+    const w = createWorld(seed, side, kind, virgin);
     w.key = newKey();
     w.title = name || `Région ${seed % 1000}`;
     log(`Nouveau monde créé, graine ${seed}, ${side} cases de côté`);
@@ -577,7 +579,7 @@ export class Game {
       if (m.act === 'new') {
         const seed = m.seed ?? randomBytes(4).readUInt32LE();
         this.house.audit(p.name, `nouvelle partie ${m.name ?? ''}`);
-        return await this.swap(() => this.create(seed, m.side, m.kind || undefined, m.name));
+        return await this.swap(() => this.create(seed, m.side, m.kind || undefined, m.name, m.virgin));
       }
       if (m.act === 'load' && m.id && m.id !== this.world.key) {
         this.house.audit(p.name, `partie ${m.id}`);
@@ -885,8 +887,7 @@ export class Game {
     // Watching is a pause, not a resignation: the deputy keeps the town, and its mayor finds it again.
     if (mode === 'watch' || (mode === 'mayor' && p.city >= 0)) {
       p.mode = mode;
-      if (p.home < 0 || !w.cities[p.home]?.founded)
-        p.home = p.city >= 0 ? p.city : w.rng.pick(w.cities.filter((q) => q.founded)).id;
+      if (p.home < 0 || !w.cities[p.home]?.founded) p.home = p.city >= 0 ? p.city : refuge(w);
       if (p.house.city < 0) p.house = newHouse(p.home);
       return '';
     }
@@ -909,7 +910,7 @@ export class Game {
         p.terms = Math.max(1, p.terms);
       }
     }
-    if (p.home < 0 || !w.cities[p.home]?.founded) p.home = w.rng.pick(w.cities.filter((q) => q.founded)).id;
+    if (p.home < 0 || !w.cities[p.home]?.founded) p.home = refuge(w);
     if (p.house.city < 0) p.house = newHouse(p.home);
     // Without a free site, a would-be mayor starts as a citizen and runs for office.
     p.mode = mode === 'mayor' && p.city < 0 ? 'citizen' : mode;

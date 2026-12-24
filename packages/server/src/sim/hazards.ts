@@ -17,9 +17,11 @@ import type { Agent, Building, City, Crew, World } from './world.ts';
 export function cityNear(w: World, x: number, y: number): City {
   const own = w.owner[idx(x, y)];
   if (own) return w.cities[own - 1];
-  return w.cities
-    .filter((c) => c.founded)
-    .reduce((a, b) => (Math.hypot(a.x - x, a.y - y) <= Math.hypot(b.x - x, b.y - y) ? a : b));
+  // When every town is gone, the ruins of the closest one still give their name to the place.
+  const l = w.cities.filter((c) => c.founded);
+  return (l.length ? l : w.cities).reduce((a, b) =>
+    Math.hypot(a.x - x, a.y - y) <= Math.hypot(b.x - x, b.y - y) ? a : b,
+  );
 }
 
 /** Odds adjusted by the director, unless the option is off. */

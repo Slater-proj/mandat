@@ -1770,7 +1770,10 @@ export class View {
       return b?.type === 'res';
     });
     const [from, trees] = [k.p.length, k.trees.length];
-    vacant(k, this.season === 0, lived);
+    let urban = lived;
+    for (let b = -2; b <= 2 && !urban; b++)
+      for (let a = -2; a <= 2; a++) if (inMap(x + a, y + b) && S.at[idx(x + a, y + b)]) urban = true;
+    vacant(k, this.season === 0, lived, urban);
     // Laid on the ground as it is: whatever stands there follows the slope.
     for (let q = from; q < k.p.length; q += 3) k.p[q + 1] += this.yAt(k.p[q], k.p[q + 2]);
     for (let q = trees; q < k.trees.length; q += 7) k.trees[q + 1] += this.yAt(k.trees[q], k.trees[q + 2]);

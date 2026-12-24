@@ -95,6 +95,7 @@ function NewGame({ back }: { back: () => void }) {
     [side, setSide] = useState(160),
     [kind, setKind] = useState<(typeof LANDSCAPES)[number] | ''>(''),
     [seed, setSeed] = useState(''),
+    [virgin, setVirgin] = useState(false),
     [busy, setBusy] = useState(false);
   return (
     <form
@@ -108,6 +109,7 @@ function NewGame({ back }: { back: () => void }) {
           name: name.trim() || undefined,
           side,
           kind,
+          virgin,
           seed: /^\d{1,9}$/.test(seed) ? +seed : undefined,
         });
       }}
@@ -134,6 +136,30 @@ function NewGame({ back }: { back: () => void }) {
           ))}
         </div>
         <p>{SIZES.find((s) => s.side === side)!.desc}</p>
+      </fieldset>
+      <fieldset>
+        <legend>Au premier matin</legend>
+        <div class="chips two">
+          {[
+            [false, 'Région habitée'],
+            [true, 'Terre vierge'],
+          ].map(([v, l]) => (
+            <button
+              type="button"
+              key={String(v)}
+              class={virgin === v ? 'on' : ''}
+              aria-pressed={virgin === v}
+              onClick={() => setVirgin(v as boolean)}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+        <p>
+          {virgin
+            ? 'Personne n’a jamais vécu ici. Des colons arrivent un à un, bâtissent une cabane, et leurs hameaux deviennent des villes. Idéal pour observer, ou pour « Partir de rien ».'
+            : 'Des villes voisines ont déjà leur maire, leurs habitants et leur caractère.'}
+        </p>
       </fieldset>
       <div class="pair">
         <label>

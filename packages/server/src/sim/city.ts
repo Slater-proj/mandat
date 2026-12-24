@@ -67,7 +67,7 @@ import {
   runningCost,
   underConstruction,
 } from './works.ts';
-import { type Agent, type Building, type City, cityV3, type World } from './world.ts';
+import { type Agent, type Building, type City, cityV3, staked, type World } from './world.ts';
 import { strain } from './wrath.ts';
 
 /** Production and use of one connected network. */
@@ -969,14 +969,15 @@ function growth(w: World, c: City) {
       )
         lots[w.zone[i] - 1].push(i);
     }
-  const T = ['res', 'com', 'ind'] as const;
+  const kept = staked(w, c),
+    T = ['res', 'com', 'ind'] as const;
   const okPower = c.power[0] > c.power[1] && c.water[0] > c.water[1];
   for (let z = 0; z < 3; z++) {
     if (c.demand[z] <= 0 || !okPower) continue;
     let n = 1 + Math.floor((c.demand[z] / 100) * (3 + c.pop / 70)) + (c.pop < 40 && z === 0 ? 2 : 0);
     if (z === 2 && c.policies.includes('freeZone')) n++;
     const l = lots[z]
-      .filter((i) => w.roadBeside(cx(i), cy(i), 1) >= 0 && !(z === 2 && local(w, i, 'noFactory')))
+      .filter((i) => !kept.has(i) && w.roadBeside(cx(i), cy(i), 1) >= 0 && !(z === 2 && local(w, i, 'noFactory')))
       .map((i) => [
         i,
         (z === 2 ? -w.value[i] * 0.2 : w.value[i] * 0.5) +
@@ -1046,11 +1047,13 @@ function migration(w: World, c: City) {
     r = w.rng,
     gate = c.policies.includes('closed') ? 0.3 : c.policies.includes('asylum') ? 1.35 : 1;
   // The very first settlers do not read statistics: empty houses are enough for them.
-  const young = c.pop < 40;
+  const young = c.pop < 40,
+    // Around a lone cabin people settle one family at a time, and not every day.
+    slow = w.day - (c.cool.lone ?? -99) < 24;
   if (c.linked && free > 2 && (young || (c.demand[0] > -45 && att > 30)) && w.agents.size < limit(w)) {
     let n = Math.min(Math.ceil(free / 4), Math.max(0, Math.floor((att - 30) / 10 + c.pop / 160 + r.next()))); // families per day
     n = Math.max(
-      w.opts.immigration ? (young ? 4 : c.pop < 140 && att > 45 ? 2 : 0) : 0,
+      w.opts.immigration ? (young ? (slow ? (r.chance(0.6) ? 1 : 0) : 4) : c.pop < 140 && att > 45 ? 2 : 0) : 0,
       Math.round((n * room(w) + r.next() * 0.4) * w.opts.immigration * surge(w) * gate),
     ); // pioneers always come
     while (n-- > 0) family(w, c);
