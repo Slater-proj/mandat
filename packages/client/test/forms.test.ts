@@ -5,12 +5,14 @@ import { construct, dress, LOOK, Raw, scaffold } from '../src/view/build.ts';
 import { gear, model, variants } from '../src/view/models.ts';
 import { vacant } from '../src/view/vacant.ts';
 
-/** Geometry is only numbers: what can be checked without a screen. */
+/** Geometry is only numbers: what can be checked without a screen. `x`: reach above the ground, where neighbours live. */
 const bounds = (p: ArrayLike<number>) => {
-  const b = { x: 0, y: 0, low: 0, n: p.length };
+  const b = { x: 0, foot: 0, y: 0, low: 0, n: p.length };
   for (let i = 0; i < p.length; i += 3) {
     if (!Number.isFinite(p[i] + p[i + 1] + p[i + 2])) throw new Error('Sommet invalide');
-    b.x = Math.max(b.x, Math.abs(p[i]), Math.abs(p[i + 2]));
+    const out = Math.max(Math.abs(p[i]), Math.abs(p[i + 2]));
+    if (p[i + 1] > -0.05) b.x = Math.max(b.x, out);
+    else b.foot = Math.max(b.foot, out);
     b.y = Math.max(b.y, p[i + 1]);
     b.low = Math.min(b.low, p[i + 1]);
   }
@@ -49,6 +51,8 @@ describe('bâtiments procéduraux', () => {
           c = g.attributes.color.array;
         expect(b.x, t).toBeLessThan(d.size / 2 + 0.14);
         expect(b.y, t).toBeGreaterThan(0.02);
+        // Under the lawn, a bank goes down to the ground of a slope, and never without end.
+        expect(b.foot, t).toBeLessThan(d.size / 2 + 0.9);
         // Unknown types are drawn in pink.
         let pink = 0;
         for (let i = 0; i < c.length; i += 3) if (c[i] > 0.99 && c[i + 1] < 0.01 && c[i + 2] > 0.99) pink++;
