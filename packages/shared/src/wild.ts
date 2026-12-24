@@ -12,6 +12,9 @@ export const SPECIES = [
   { name: 'Merisier', dry: 0.9, pioneer: 0 },
   { name: 'Aubépine', dry: 1.2, pioneer: 1 },
   { name: 'Peuplier', dry: 0.7, pioneer: 1 },
+  { name: 'Érable', dry: 0.8, pioneer: 0 },
+  { name: 'Mélèze', dry: 1.1, pioneer: 1 },
+  { name: 'Châtaignier', dry: 0.8, pioneer: 0 },
 ] as const;
 export const OAK = 1;
 export const BEECH = 2;
@@ -22,6 +25,9 @@ export const WILLOW = 6;
 export const CHERRY = 7;
 export const THORN = 8;
 export const POPLAR = 9;
+export const MAPLE = 10;
+export const LARCH = 11;
+export const CHESTNUT = 12;
 
 /** `burn` layer: 1 to BURN_MAX is a fire, by hours; above ASH the ground is scorched and heals day after day. */
 export const BURN_MAX = 60;
@@ -31,7 +37,7 @@ export const ASH = 100;
  * Wild species. A year lasts 24 days, so `life` and `adult` (in years) are really lived by each animal.
  * `herd`: typical group. `room`: animals fed by a perfect block of 4 by 4 cells. `eats`: fodder per day.
  * `litter`: young per birth. `seasons`: when they are born (1 spring, 2 summer). `speed`: cells per hour.
- * `moves`: seasonal journeys. `winter` visitors flee the frozen north, `summer` visitors come back from Africa,
+ * `woo`: season of courtship. `moves`: seasonal journeys. `winter` visitors flee the frozen north, `summer` visitors come back from Africa,
  * `run` fish climb the rivers in autumn to spawn, `slopes` animals go up in summer and down in winter.
  */
 interface AnimalDef {
@@ -45,8 +51,10 @@ interface AnimalDef {
   adult: number;
   litter: [number, number];
   seasons: number[];
+  /** Season of courtship: 0 winter, 1 spring, 2 summer, 3 autumn. Males fight, pairs form. */
+  woo: number;
   prey: readonly string[];
-  home: 'wood' | 'open' | 'shore' | 'river';
+  home: 'wood' | 'open' | 'shore' | 'river' | 'peak';
   moves: '' | 'winter' | 'summer' | 'run' | 'slopes';
 }
 const animal = (
@@ -64,6 +72,7 @@ const SPECIES_LIST = {
     adult: 0.4,
     litter: [2, 5],
     seasons: [1, 2],
+    woo: 1,
     prey: [],
     home: 'open',
   }),
@@ -76,6 +85,7 @@ const SPECIES_LIST = {
     adult: 1.5,
     litter: [1, 2],
     seasons: [1],
+    woo: 3,
     prey: [],
     home: 'wood',
     moves: 'slopes',
@@ -89,6 +99,7 @@ const SPECIES_LIST = {
     adult: 1,
     litter: [2, 5],
     seasons: [1],
+    woo: 0,
     prey: [],
     home: 'wood',
   }),
@@ -100,7 +111,8 @@ const SPECIES_LIST = {
     adult: 0.9,
     litter: [2, 4],
     seasons: [1],
-    prey: ['rabbit'],
+    woo: 0,
+    prey: ['rabbit', 'squirrel', 'duck'],
     home: 'open',
   }),
   wolf: animal('Loups', 'Loup', {
@@ -111,6 +123,7 @@ const SPECIES_LIST = {
     adult: 2,
     litter: [2, 5],
     seasons: [1],
+    woo: 0,
     prey: ['deer', 'boar', 'rabbit'],
     home: 'wood',
   }),
@@ -122,6 +135,7 @@ const SPECIES_LIST = {
     adult: 4,
     litter: [1, 2],
     seasons: [1],
+    woo: 2,
     prey: ['salmon', 'deer'],
     home: 'wood',
   }),
@@ -134,6 +148,7 @@ const SPECIES_LIST = {
     adult: 2,
     litter: [2, 5],
     seasons: [1],
+    woo: 1,
     prey: [],
     home: 'shore',
     moves: 'winter',
@@ -147,6 +162,7 @@ const SPECIES_LIST = {
     adult: 3,
     litter: [2, 4],
     seasons: [2],
+    woo: 1,
     prey: [],
     home: 'open',
     moves: 'summer',
@@ -159,9 +175,75 @@ const SPECIES_LIST = {
     adult: 1.7,
     litter: [6, 10],
     seasons: [1],
+    woo: 3,
     prey: [],
     home: 'river',
     moves: 'run',
+  }),
+  horse: animal('Chevaux sauvages', 'Cheval sauvage', {
+    herd: 6,
+    room: 0.05,
+    speed: 3,
+    eats: 13,
+    life: 18,
+    adult: 2.5,
+    litter: [1, 1],
+    seasons: [1],
+    woo: 2,
+    prey: [],
+    home: 'open',
+  }),
+  chamois: animal('Chamois', 'Chamois', {
+    herd: 7,
+    room: 0.12,
+    speed: 2.6,
+    eats: 7,
+    life: 13,
+    adult: 1.8,
+    litter: [1, 2],
+    seasons: [1],
+    woo: 3,
+    prey: [],
+    home: 'peak',
+    moves: 'slopes',
+  }),
+  lynx: animal('Lynx', 'Lynx', {
+    herd: 1,
+    room: 0.012,
+    speed: 2.4,
+    life: 13,
+    adult: 1.8,
+    litter: [1, 4],
+    seasons: [1],
+    woo: 0,
+    prey: ['rabbit', 'chamois', 'deer', 'squirrel'],
+    home: 'wood',
+  }),
+  duck: animal('Colverts', 'Colvert', {
+    herd: 6,
+    room: 0.5,
+    speed: 2,
+    eats: 1.2,
+    life: 7,
+    adult: 0.8,
+    litter: [3, 7],
+    seasons: [1],
+    woo: 0,
+    prey: [],
+    home: 'shore',
+  }),
+  squirrel: animal('Écureuils', 'Écureuil', {
+    herd: 4,
+    room: 0.22,
+    speed: 1,
+    eats: 1,
+    life: 5,
+    adult: 0.8,
+    litter: [2, 4],
+    seasons: [1, 2],
+    woo: 0,
+    prey: [],
+    home: 'wood',
   }),
 };
 export const ANIMALS: Record<keyof typeof SPECIES_LIST, AnimalDef> = SPECIES_LIST;

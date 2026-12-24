@@ -95,6 +95,12 @@ const TINTED = new Set([
   'bear',
   'goose',
   'stork',
+  'horse',
+  'chamois',
+  'lynx',
+  'duck',
+  'squirrel',
+  'butterfly',
   'gooseUp',
   'storkUp',
   'salmon',
@@ -192,6 +198,13 @@ export class Life {
       ['bear', 24],
       ['goose', 160],
       ['stork', 40],
+      ['horse', 60],
+      ['chamois', 120],
+      ['lynx', 24],
+      ['duck', 160],
+      ['squirrel', 120],
+      ['butterfly', 90],
+      ['firefly', 160],
       ['gooseUp', 160],
       ['storkUp', 40],
       ['salmon', 80],
@@ -230,7 +243,12 @@ export class Life {
       ['tractor', 40],
     ] as const) {
       // Sparks shine by themselves; everything else takes the light of the scene.
-      const own = k === 'spark' ? new T.MeshBasicMaterial({ toneMapped: false }) : TINTED.has(k) ? people : mat,
+      const own =
+          k === 'spark' || k === 'firefly'
+            ? new T.MeshBasicMaterial({ toneMapped: false })
+            : TINTED.has(k)
+              ? people
+              : mat,
         i = new T.InstancedMesh(gear(k), own, n);
       i.count = 0;
       i.frustumCulled = false;

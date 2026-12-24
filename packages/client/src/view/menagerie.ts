@@ -3,7 +3,7 @@
  * life on the map: it feeds, looks up, walks to another spot, runs away from people, and never slides or spins. All of
  * it belongs to the ground: moving the camera moves nobody.
  */
-import { type Animal, idx, inMap, MAP, WATER, type WildDTO } from '@mandat/shared';
+import { ANIMALS, type Animal, idx, inMap, MAP, WATER, type WildDTO } from '@mandat/shared';
 import { S } from '../state.ts';
 import { paddocks } from './estates.ts';
 import { furrow, GAIT, stroll, turned } from './gaits.ts';
@@ -22,6 +22,8 @@ interface Beast {
   until: number;
   born: number;
   seen: number;
+  /** 0 on its feet, 1 lying down. */
+  low: number;
 }
 /** Cells per second: at a walk, at full speed; and how close it lets people come. */
 const PACES: Record<Animal, [number, number, number]> = {
@@ -34,7 +36,31 @@ const PACES: Record<Animal, [number, number, number]> = {
   goose: [0.06, 0.3, 1.2],
   stork: [0.07, 0.3, 1.6],
   salmon: [0.1, 0.1, 0],
+  horse: [0.16, 1.25, 2.2],
+  chamois: [0.13, 0.95, 3.4],
+  lynx: [0.18, 0.95, 3.6],
+  duck: [0.05, 0.28, 0.7],
+  squirrel: [0.12, 0.6, 0.9],
 };
+/** How far the body sinks when the animal lies down: the length of its folded legs. */
+const LIE: Partial<Record<Animal, number>> = {
+  deer: 0.085,
+  boar: 0.036,
+  fox: 0.036,
+  wolf: 0.052,
+  bear: 0.06,
+  chamois: 0.062,
+  lynx: 0.05,
+  goose: 0.026,
+  duck: 0.012,
+};
+/** Those who hunt or feed at night sleep through the day. */
+const OWLS = new Set<Animal>(['wolf', 'fox', 'lynx', 'boar']);
+/** Males that settle it head against head. */
+const FIGHT = new Set<Animal>(['deer', 'chamois', 'horse', 'boar']);
+/** Seconds of a duel or of a courtship, then of peace. */
+const DUEL = 14,
+  PEACE = 26;
 const h1 = (n: number) => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
@@ -55,6 +81,13 @@ const KEYS = [
   'stork',
   'gooseUp',
   'storkUp',
+  'horse',
+  'chamois',
+  'lynx',
+  'duck',
+  'squirrel',
+  'butterfly',
+  'firefly',
   'salmon',
   'dog',
   'bird',
@@ -69,6 +102,9 @@ export class Menagerie {
   private pack = new Map<number, Beast>();
   /** People and vehicles animals keep away from: x, z, x, z... */
   private fears: number[] = [];
+  /** Hunters abroad: x, z, x, z... Their prey runs from them as it does from people. */
+  private fangs: number[] = [];
+  private night = 0;
   private looked = -1;
   /** When the pigeons of a square were last startled. */
   private scare = new Map<number, number>();
@@ -115,33 +151,43 @@ export class Menagerie {
         if (Math.abs(p.x - T.x) + Math.abs(p.z - T.z) < Z * 2) this.fears.push(p.x, p.z);
       }
     }
+    this.night = night;
+    this.fangs.length = 0;
+    if (near)
+      for (const h of S.wild.herds) {
+        if (!ANIMALS[h.k].prey.length || h.s) continue;
+        const b = this.pack.get(h.i * 64);
+        if (b) this.fangs.push(b.x, b.z);
+      }
     if (near) for (const h of S.wild.herds) if (h.s === 0 && h.k !== 'salmon') this.herd(h, t, dt);
     if (this.pack.size > 60) for (const [k, b] of this.pack) if (t - b.seen > 4) this.pack.delete(k);
     this.sky(t, night);
     if (Z < 40) this.town(t, night);
+    if (Z < 26) this.meadow(t, night);
     this.leads.length = 0;
     for (const k of KEYS) if (!/Up$|salmon/.test(k)) this.o.done(k, this.n[k]);
   }
   /** Nearest person within `r`, if any. */
-  private fear(x: number, z: number, r: number): [number, number] | null {
+  private fear(x: number, z: number, r: number, l = this.fears): [number, number] | null {
     let best = r * r,
       at: [number, number] | null = null;
-    for (let i = 0; i < this.fears.length; i += 2) {
-      const d = (this.fears[i] - x) ** 2 + (this.fears[i + 1] - z) ** 2;
+    for (let i = 0; i < l.length; i += 2) {
+      const d = (l[i] - x) ** 2 + (l[i + 1] - z) ** 2;
       if (d < best) {
         best = d;
-        at = [this.fears[i], this.fears[i + 1]];
+        at = [l[i], l[i + 1]];
       }
     }
     return at;
   }
   /** Where an animal can stand: no water, no roof; roads are only crossed in a hurry. */
-  private free(x: number, z: number, hurry: boolean) {
+  private free(x: number, z: number, hurry: boolean, swims = false) {
     const X = Math.floor(x),
       Y = Math.floor(z);
     if (!inMap(X, Y)) return false;
     const i = idx(X, Y);
-    return S.h[i] >= WATER && !S.at[i] && (hurry || !S.road[i]);
+    if (S.h[i] < WATER) return swims;
+    return !S.at[i] && (hurry || !S.road[i]);
   }
   private herd(h: Herd, t: number, dt: number) {
     const Z = this.v.zoom,
@@ -149,8 +195,17 @@ export class Menagerie {
     if (Math.abs(h.x - T.x) + Math.abs(h.y - T.z) > Z * 1.9 + 8) return;
     const [walk, run, shy] = PACES[h.k],
       room = 0.7 + Math.sqrt(h.n) * 0.42,
-      big = Math.max(1, Math.min(1.8, Z / 16));
-    for (let i = 0; i < h.n; i++) {
+      big = Math.max(1, Math.min(1.8, Z / 16)),
+      swims = h.k === 'duck',
+      hunted = !ANIMALS[h.k].prey.length,
+      old = Math.max(1, h.n - h.c),
+      // The season of courtship: every so often two of them step aside, to fight or to dance.
+      u = (t + h1(h.i) * 40) % (DUEL + PEACE),
+      woo = ANIMALS[h.k].woo === this.season() && h.n - h.c > 1 && u < DUEL,
+      sleeps = OWLS.has(h.k) ? this.night < 0.25 : this.night > 0.6;
+    // The young come last in the loop, so that their mother has already moved.
+    for (let q = 0; q < h.n; q++) {
+      const i = (q + h.c) % h.n;
       const id = h.i * 64 + i;
       let b = this.pack.get(id);
       if (!b || Math.hypot(b.x - h.x, b.z - h.y) > 16) {
@@ -158,13 +213,18 @@ export class Menagerie {
           r = 0.2 + Math.sqrt(i) * 0.36,
           x = h.x + Math.sin(a) * r,
           z = h.y + Math.cos(a) * r;
-        if (!this.free(x, z, false)) continue;
-        b = { x, z, a: h1(id) * 6.28, tx: x, tz: z, mode: 0, until: t + h1(id + 5) * 9, born: t, seen: t };
+        if (!this.free(x, z, false, swims)) continue;
+        b = { x, z, a: h1(id) * 6.28, tx: x, tz: z, mode: 0, until: t + h1(id + 5) * 9, born: t, seen: t, low: 0 };
         this.pack.set(id, b);
       }
       b.seen = t;
       const away = Math.hypot(h.x - b.x, h.y - b.z),
-        man = shy ? this.fear(b.x, b.z, shy) : null;
+        man = shy ? (this.fear(b.x, b.z, shy) ?? (hunted ? this.fear(b.x, b.z, 2.6, this.fangs) : null)) : null,
+        mum = i < h.c ? this.pack.get(h.i * 64 + h.c + (i % old)) : undefined,
+        mate =
+          woo && !man && (i === h.c || i === h.c + 1)
+            ? this.pack.get(h.i * 64 + (i === h.c ? h.c + 1 : h.c))
+            : undefined;
       if (man && (b.mode !== 2 || t > b.until)) {
         // Straight away from people, each at a slightly different angle.
         for (const swing of [0, 0.7, -0.7, 1.5, -1.5]) {
@@ -172,22 +232,33 @@ export class Menagerie {
             far = shy + 1 + h1(id + 2) * 2;
           b.tx = b.x + Math.sin(a) * far;
           b.tz = b.z + Math.cos(a) * far;
-          if (this.free(b.tx, b.tz, true)) break;
+          if (this.free(b.tx, b.tz, true, swims)) break;
         }
         b.mode = 2;
         b.until = t + 3;
+      } else if (mate) {
+        this.pair(h, b, mate, i === h.c, u, t);
+      } else if (mum) {
+        // The young trot behind their mother, one after the other.
+        const file = 0.13 + Math.floor(i / old) * (swims ? 0.07 : 0.11),
+          side = swims ? 0 : ((i % 2) - 0.5) * 0.1;
+        b.tx = mum.x - Math.sin(mum.a) * file + Math.cos(mum.a) * side;
+        b.tz = mum.z - Math.cos(mum.a) * file - Math.sin(mum.a) * side;
+        const late = Math.hypot(b.tx - b.x, b.tz - b.z);
+        b.mode = late > 0.45 ? 2 : late > 0.06 ? 1 : 0;
+        b.until = t + 1;
       } else if (b.mode === 0 ? t > b.until : Math.hypot(b.tx - b.x, b.tz - b.z) < 0.08 || t > b.until + 14) {
         // Arrived: feeds for a while. Rested: another spot near the herd, or a trot to catch up with it.
         if (b.mode && away < room * 1.8) {
           b.mode = 0;
-          b.until = t + 4 + h1(id + Math.floor(t)) * 12;
+          b.until = t + (sleeps ? 20 : 4) + h1(id + Math.floor(t)) * 12;
         } else {
           for (let k = 0; k < 4; k++) {
             const a = h1(id + t * 3 + k) * 6.28,
               r = Math.sqrt(h1(id + t + k * 7)) * room;
             b.tx = h.x + Math.sin(a) * r;
             b.tz = h.y + Math.cos(a) * r;
-            if (this.free(b.tx, b.tz, false)) break;
+            if (this.free(b.tx, b.tz, false, swims)) break;
           }
           b.mode = away > room * 2.5 ? 2 : 1;
           b.until = t;
@@ -200,26 +271,97 @@ export class Menagerie {
         const v = (b.mode === 2 ? run : walk) * Math.max(0.15, Math.cos(want)) * dt,
           x = b.x + Math.sin(b.a) * v,
           z = b.z + Math.cos(b.a) * v;
-        if (this.free(x, z, b.mode === 2) || !this.free(b.x, b.z, true)) [b.x, b.z] = [x, z];
+        if (this.free(x, z, b.mode === 2, swims) || !this.free(b.x, b.z, true, swims)) [b.x, b.z] = [x, z];
         else {
           b.mode = 0;
           b.until = t + 0.6;
         }
       }
       const moving = b.mode && this.v.beat,
-        hop = h.k === 'rabbit' && moving ? Math.abs(Math.sin(t * 6 + i)) * 0.045 : 0;
+        hops = h.k === 'rabbit' || h.k === 'squirrel',
+        hop = hops && moving ? Math.abs(Math.sin(t * 6 + i)) * (h.k === 'rabbit' ? 0.045 : 0.03) : 0,
+        size = (0.85 + h1(id + 3) * 0.35) * (i < h.c ? 0.6 : 1) * big * Math.min(1, (t - b.born) * 1.5 + 0.05),
+        ground = this.v.yAt(b.x, b.z),
+        afloat = swims && ground < SEA;
+      // Asleep, they lie in the grass; some keep watch.
+      const down = sleeps && !b.mode && h1(id + 9) < 0.8 ? 1 : 0;
+      b.low += (down - b.low) * Math.min(1, dt * 1.6);
       this.draw(
         h.k as 'deer',
         b.x,
-        this.v.yAt(b.x, b.z) + hop,
+        (afloat ? SEA - 0.012 * size + Math.sin(t * 1.4 + id) * 0.003 : ground) + hop - b.low * (LIE[h.k] ?? 0) * size,
         b.z,
         b.a,
-        // The young of the year trot along, smaller than the others.
-        (0.85 + h1(id + 3) * 0.35) * (i < h.c ? 0.6 : 1) * big * Math.min(1, (t - b.born) * 1.5 + 0.05),
-        !moving ? GAIT.stand : b.mode === 2 ? GAIT.run : GAIT.walk,
-        tint(id),
+        size,
+        !moving || afloat ? GAIT.stand : b.mode === 2 ? GAIT.run : GAIT.walk,
+        // Horses come in every coat, from grey to black.
+        tint(id, h.k === 'horse' ? 0.62 : 0.16),
       );
     }
+  }
+  private season = () => S.sky[1];
+  /** Two of them face to face: rivals step back and charge, lovers turn around each other. */
+  private pair(h: Herd, b: Beast, o: Beast, first: boolean, u: number, t: number) {
+    const mx = (b.x + o.x) / 2,
+      mz = (b.z + o.z) / 2;
+    if (Math.hypot(o.x - b.x, o.z - b.z) > 1.4) {
+      // Too far apart: they come together first.
+      [b.tx, b.tz, b.mode, b.until] = [mx, mz, 1, t + 2];
+      return;
+    }
+    const reach = 0.16 * (h.k === 'horse' ? 1.5 : h.k === 'rabbit' || h.k === 'squirrel' || h.k === 'duck' ? 0.5 : 1),
+      axis = h1(h.i + 7) * 6.28 + (FIGHT.has(h.k) ? 0 : u * 0.9) + (first ? 0 : Math.PI),
+      charge = FIGHT.has(h.k) ? Math.max(0, Math.sin(u * 1.7)) * 0.34 : 0,
+      x = mx + Math.sin(axis) * (reach + charge),
+      z = mz + Math.cos(axis) * (reach + charge);
+    if (!this.free(x, z, true, h.k === 'duck')) return;
+    // Heads towards each other, whatever way the feet go: that is why this one moves by itself.
+    b.x += (x - b.x) * 0.12;
+    b.z += (z - b.z) * 0.12;
+    b.a += turned(axis + Math.PI - b.a) * 0.12;
+    [b.tx, b.tz, b.mode, b.until] = [b.x, b.z, 0, t + 0.4];
+  }
+  /** Small lives of the meadows: butterflies by day, fireflies on summer nights. */
+  private meadow(t: number, night: number) {
+    const s = this.season();
+    if ((s !== 1 && s !== 2) || /rain|storm|hail|snow/.test(S.weather.kind)) return;
+    const T = this.v.target,
+      day = night < 0.3,
+      R = Math.min(9, Math.ceil(this.v.zoom * 0.7)),
+      big = Math.max(1, Math.min(2, this.v.zoom / 9));
+    if (!day && (night < 0.55 || s !== 2)) return;
+    for (let dz = -R; dz <= R; dz++)
+      for (let dx = -R; dx <= R; dx++) {
+        const X = Math.floor(T.x) + dx,
+          Z = Math.floor(T.z) + dz;
+        if (!this.free(X, Z, false) || !inMap(X, Z)) continue;
+        const i = idx(X, Z),
+          here = h1(i * 1.7);
+        if (day ? here > 0.16 : here > (S.tree[i] ? 0.5 : 0.14)) continue;
+        for (let k = 0; k < (day ? 1 : 2); k++) {
+          const q = i + k * 0.37,
+            p = t * (day ? 0.5 : 0.16) + h1(q) * 50,
+            x = X + 0.5 + Math.sin(p) * 0.45 + Math.sin(p * 2.7) * 0.14,
+            z = Z + 0.5 + Math.cos(p * 0.83) * 0.45,
+            y = this.v.yAt(x, z);
+          if (day)
+            this.draw(
+              'butterfly',
+              x,
+              y + 0.09 + Math.sin(p * 5.1) * 0.03 + Math.sin(p * 1.3) * 0.05,
+              z,
+              Math.atan2(Math.cos(p) * 0.45, -Math.sin(p * 0.83) * 0.37),
+              big * 1.2,
+              1,
+              [0xfff3d8, 0xf0b23a, 0xd9622b, 0x7aa5dd, 0xf7f7f2, 0xe9d44a][(h1(q + 4) * 6) | 0],
+            );
+          else {
+            const glow = Math.max(0, Math.sin(t * 1.3 + h1(q + 2) * 40)) ** 3;
+            if (glow > 0.03)
+              this.draw('firefly', x, y + 0.1 + Math.sin(p * 2.3) * 0.06, z, 0, big * (0.35 + glow * 0.6), 1, 0xd8ff6a);
+          }
+        }
+      }
   }
   /** Flocks have their own corner of the region, and turn above it; gulls keep to the harbours and the landfills. */
   private sky(t: number, night: number) {

@@ -83,6 +83,11 @@ const HABITS: Record<Animal, string> = {
   bear: 'Dort tout l’hiver, pêche le saumon en automne.',
   goose: 'Arrive du nord en automne, repart au printemps.',
   stork: 'Revient du sud au printemps, niche près de l’eau.',
+  horse: 'Vit en harde dans les plaines. Un étalon veille, personne ne le chasse.',
+  chamois: 'Tient sur les falaises, se bat pour les femelles en automne.',
+  lynx: 'Chasse seul, la nuit. On voit ses traces bien plus souvent que lui.',
+  duck: 'Reste toute l’année au bord de l’eau. Les canetons suivent en file.',
+  squirrel: 'Cache des glands, en oublie la moitié : la forêt lui doit des chênes.',
   salmon: 'Vit en mer, remonte la rivière en automne pour frayer. Un barrage fermé l’arrête.',
 };
 const status = (q: SpeciesDTO) =>

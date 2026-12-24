@@ -69,7 +69,7 @@ import { Fall, type FallKind, flames } from './elements.ts';
 import { FLUES } from './estates.ts';
 import { BLOOM, HAZEL, HERBS, herbTint, undergrowth } from './flora.ts';
 import { LEAVES, leaves } from './foliage.ts';
-import { GAIT, stroll } from './gaits.ts';
+import { GAIT, MANNER, stroll } from './gaits.ts';
 import { grade } from './grade.ts';
 import { advance, type Journey, shown } from './journeys.ts';
 import { Life } from './life.ts';
@@ -347,7 +347,9 @@ if (win.z < -0.5) {
   float hc = fract(dot(instanceColor.rgb, vec3(91.7, 47.3, 73.1))), k = floor(0.5 - win.z), gait = length(instanceMatrix[1].xyz) / length(instanceMatrix[0].xyz), he = 1.0 - step(0.5, hc), odd = fract(hc * 53.0);
   // The height of the figure says what it does (see GAIT): it stands, walks, runs or cheers.
   float walk = smoothstep(1.004, 1.009, gait) * (1.0 - step(1.025, gait)), run = step(1.015, gait) * walk, cheer = step(1.025, gait), still = 1.0 - max(walk, cheer);
-  float ph = uStride * (1.0 + run * 0.55) + hc * 60.0, side = sign(win.x), amp = walk * (1.0 + run * 0.5); vWin = vec3(0.0);
+  // The way of walking says who they are (see MANNER): brisk, dragging, bouncing, erratic, stooped.
+  float mn = floor((length(instanceMatrix[2].xyz) / length(instanceMatrix[0].xyz) - 1.0) * 100.0 + 0.5), brisk = 1.0 - step(0.5, abs(mn - 1.0)), drag = 1.0 - step(0.5, abs(mn - 2.0)), hop = 1.0 - step(0.5, abs(mn - 3.0)), odder = 1.0 - step(0.5, abs(mn - 4.0)), stoop = 1.0 - step(0.5, abs(mn - 5.0));
+  float ph = uStride * (1.0 + run * 0.55 + brisk * 0.25 - drag * 0.25 + hop * 0.1) + hc * 60.0, side = sign(win.x), amp = walk * (1.0 + run * 0.5 + brisk * 0.22 - drag * 0.35 + hop * 0.2 - stoop * 0.25); vWin = vec3(0.0);
   if (k > 19.5) {
     ${BEAST}
   } else {
@@ -364,6 +366,11 @@ if (win.z < -0.5) {
     // The body rises on each step, leans into it, and shifts its weight when it stands still.
     transformed.y += abs(cos(ph)) * 0.0035 * amp; transformed.z += position.y * position.y * (0.12 + run * 0.7) * walk;
     transformed.x += (sin(uTime * 0.6 + hc * 44.0) * 0.022 * still + sin(ph) * 0.012 * walk) * smoothstep(0.02, 0.1, position.y) * position.y;
+    // Shoulders fall forward, steps bounce, and some walk to a music of their own.
+    transformed.z += position.y * position.y * (stoop * 1.1 + drag * 0.5 - hop * 0.25) * max(walk, still);
+    transformed.y += abs(cos(ph)) * 0.008 * hop * walk - stoop * smoothstep(0.1, 0.18, position.y) * 0.007;
+    transformed.x += sin(uTime * 2.3 + hc * 30.0) * 0.5 * position.y * position.y * odder;
+    if (arm) transformed.y += odder * (0.5 + 0.5 * sin(uTime * 3.1 + hc * 50.0 + side * 1.4)) * down * 0.9;
     // Heads turn towards whoever passes by.
     if (position.y > 0.15) { float a = sin(uTime * 0.45 + hc * 70.0) * 0.75 * still, c = cos(a), s = sin(a); transformed.xz = vec2(transformed.x * c + transformed.z * s, transformed.z * c - transformed.x * s); }
   }
@@ -560,6 +567,42 @@ const WOODS: Wood[] = [
     ['#93bb58', '#86ae50'],
     ['#5e8f45', '#699a4b'],
     ['#e0b93f', '#cfa738'],
+  ),
+  // Maple: the fire of autumn.
+  wood(
+    1,
+    true,
+    1.05,
+    1.05,
+    1,
+    TRUNK,
+    ['#a3b84f', '#b5b257'],
+    ['#5f9340', '#6c9c48'],
+    ['#c8442a', '#d9622b', '#b5342b', '#e08a34'],
+  ),
+  // Larch: the only conifer that turns to gold and stands bare in winter.
+  wood(
+    0,
+    true,
+    1.1,
+    0.85,
+    1.1,
+    ['#8a7661', '#7a6754'],
+    ['#a9cc70', '#9ac263'],
+    ['#6f9f55', '#7dab5e'],
+    ['#dba63a', '#cf9330', '#e3b54e'],
+  ),
+  // Chestnut: wide, dark, and white with candles in spring.
+  wood(
+    1,
+    true,
+    1.3,
+    1.2,
+    0.95,
+    TRUNK,
+    ['#a8c477', '#d9dcc0', '#8fb45c'],
+    ['#41702f', '#4c7c37'],
+    ['#a5742f', '#8c5f2a'],
   ),
 ];
 /** Zoned plots have their own materials; the empty ones are drawn plain. */
@@ -1796,7 +1839,7 @@ export class View {
         const h = hash(i * 7 + k * 31),
           [a, b] = this.trunk(i, k),
           // A few neighbours of another species: no wood is ever pure.
-          w = hash(i * 17 + k * 5) < 0.12 ? WOODS[1 + ((h * 9) | 0)] : look,
+          w = hash(i * 17 + k * 5) < 0.12 ? WOODS[1 + ((h * (WOODS.length - 1)) | 0)] : look,
           kind = burnt || (w.fall && this.season === 0) ? (w.shape === 4 ? 4 : BARE) : w.shape,
           sc = (0.6 + hash(i * 13 + k) * 0.55) * (0.62 + t * 0.2) * w.size;
         this.m4.compose(
@@ -2737,6 +2780,7 @@ export class View {
           this.beat > 0,
           0,
           shown(tr),
+          tr.g,
         );
         // One in nine is out with the dog, a step ahead on the leash.
         if (tr.i % 9 === 4 && shown(tr) > 0.9)
@@ -2781,6 +2825,7 @@ export class View {
     walks = true,
     up = 0,
     size = 1,
+    manner = 0,
   ) {
     if (n[k] >= this.actors[k].instanceMatrix.count || size <= 0) return;
     const o = this.pilot.hurdle;
@@ -2809,7 +2854,7 @@ export class View {
     this.m4.compose(
       this.v.set(x, y, z),
       this.q.setFromEuler(this.eu.set(pitch, a, lean, 'YXZ')),
-      this.s3.set(big, k === 0 && walks ? big * GAIT.walk : big, big),
+      this.s3.set(big, k === 0 && walks ? big * GAIT.walk : big, k ? big : big * (1 + manner * MANNER)),
     );
     // Three walkers in four thought of their umbrella.
     if (!k && /rain|drizzle|hail/.test(S.weather.kind) && id % 4 && this.zoom < 40) this.wet.push(x, y, z, a, id);
@@ -3249,7 +3294,7 @@ export class View {
       dusk = Math.max(0, 1 - Math.abs(el - 0.08) * 4),
       W = S.weather.kind,
       dim = DIM[W] ?? 1;
-    uni.awake.value = h >= 17 && h < 23 ? 0.72 : h >= 5.5 && h < 9 ? 0.55 : 0.2;
+    uni.awake.value = h >= 17 && h < 23 ? 0.82 : h >= 5.5 && h < 9 ? 0.55 : 0.2;
     uni.night.value += (1 - day - uni.night.value) * 0.08;
     const nt = uni.night.value,
       az = (hand ? this.noon : this.yaw) - 1.12 + ((Math.min(20, Math.max(6, h)) - 13) / 8) * 0.5,
@@ -3262,11 +3307,11 @@ export class View {
     this.sun.color
       .set('#ffecc8')
       .lerp(this.c.set('#ff9a55'), dusk * 0.6)
-      .lerp(this.c.set('#7d9be0'), nt);
-    this.sun.intensity = (3.9 - nt * 2.75) * dim;
+      .lerp(this.c.set('#a9bdf0'), nt);
+    this.sun.intensity = (3.9 - nt * 1.9) * dim;
     uni.sunC.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.4);
-    this.hemi.color.set('#ccdcf2').lerp(this.c.set('#6f8ad0'), nt);
-    this.hemi.groundColor.set('#8d8468').lerp(this.c.set('#2c3560'), nt);
+    this.hemi.color.set('#ccdcf2').lerp(this.c.set('#8da3dc'), nt);
+    this.hemi.groundColor.set('#8d8468').lerp(this.c.set('#45507f'), nt);
     this.hemi.intensity = 1.55 - (1 - dim) * 0.75 + nt * 0.75;
     this.c
       .set(AIR[W] ?? '#a9cbe0')
@@ -3285,15 +3330,15 @@ export class View {
       this.scenery?.shine(this.posts, hand ? this.pilot.beam() : null, nt);
       if (sky.on.value) {
         (this.lamps.material as T.MeshBasicMaterial).opacity = nt * 0.12;
-        this.hemi.intensity = hand ? nt * 0.25 : 0.35 + nt * 0.6;
-        this.sun.intensity = (grey ? 1.1 : hand ? 5.2 : 4.6) * (1 - nt) + nt * (hand ? 0.35 : 0.9);
+        this.hemi.intensity = hand ? nt * 0.25 : 0.35 + nt * 0.95;
+        this.sun.intensity = (grey ? 1.1 : hand ? 5.2 : 4.6) * (1 - nt) + nt * (hand ? 0.35 : 1.7);
         // A warmer sun over the map: the blue of the sky already fills every shadow.
         if (!hand) this.sun.color.multiply(this.c.setRGB(1.05, 0.96, 0.82));
         this.scene.environmentIntensity = hand ? 1 : 0.8;
         uni.sunC.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.3);
       }
     }
-    (this.lamps.material as T.MeshBasicMaterial).opacity = nt * 0.42;
+    (this.lamps.material as T.MeshBasicMaterial).opacity = nt * 0.72;
     this.lamps.visible = nt > 0.03;
     const sc = this.sun.shadow.camera,
       q = hand ? 11 : Math.min(100, this.zoom * Math.max(1, a) * 0.72 + 4);

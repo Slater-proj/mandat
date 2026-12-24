@@ -361,7 +361,7 @@ export class Finish {
       // Aerial perspective: from high above, the far side of the land pales.
       c = mix(c, uAir, uFar * smoothstep(0.25, 1.0, vU.y) * 0.42);
       // Moonlight has no colour: only lamps and windows keep theirs.
-      float m = dot(c, vec3(0.2126, 0.7152, 0.0722)), warm = smoothstep(0.02, 0.22, c.r - c.b); c = mix(c, m * vec3(0.72, 0.95, 1.55) + vec3(0.002, 0.004, 0.012), uNight * (uSky > 0.5 ? 0.35 : 0.72) * (1.0 - warm) * (1.0 - smoothstep(0.35, 1.1, m)));
+      float m = dot(c, vec3(0.2126, 0.7152, 0.0722)), warm = smoothstep(0.02, 0.22, c.r - c.b) * smoothstep(0.10, 0.34, m); c = mix(c, m * vec3(0.72, 0.95, 1.55) + vec3(0.002, 0.004, 0.012), uNight * (uSky > 0.5 ? 0.35 : 0.5) * (1.0 - warm) * (1.0 - smoothstep(0.35, 1.1, m)));
       c += texture2D(tGlow, vU).rgb * (0.10 + uNight * 0.75);
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, uSky > 0.5 ? 0.98 : 1.06 + uVivid * 0.1), 0.0); c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.95), smoothstep(0.02, 0.5, l));
       vec2 q = vU - 0.5; c *= 1.0 - dot(q, q) * 0.28; gl_FragColor = vec4(c, 1.0);

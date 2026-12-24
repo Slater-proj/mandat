@@ -271,6 +271,9 @@ export function rolling(q: Kit, k: string): boolean {
     case 'spark':
       sphere(q, 0, 0, 0, 0.05, '#ffffff');
       break;
+    case 'firefly':
+      sphere(q, 0, 0, 0, 0.012, '#ffffff');
+      break;
     default:
       return false;
   }

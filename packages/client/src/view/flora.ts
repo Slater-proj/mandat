@@ -101,6 +101,18 @@ function mound(k: Kit, clumps: number, wide: number, tall: number, r: number) {
       1,
     );
   }
+  // Shoots break the outline: a bush is never smooth.
+  for (let i = 0; i < clumps * 3; i++) {
+    const a = i * 2.4 + 0.7,
+      d = Math.sqrt((i + 1) / (clumps * 3)),
+      n = k.p.length;
+    blade(k, a, 0, 0, r * 0.8, r * (0.35 + d * 0.5), r * 0.16, i % 2 ? '#dfe8cc' : '#ffffff');
+    for (let q = n; q < k.p.length; q += 3) {
+      k.p[q] += Math.sin(a) * wide * d * 1.02;
+      k.p[q + 1] += tall * (1.45 - d * 0.75);
+      k.p[q + 2] += Math.cos(a) * wide * d * 1.02;
+    }
+  }
 }
 const make = (bend: number, draw: (k: Kit) => void) => () => {
   const k = new Kit(7);
@@ -260,17 +272,20 @@ export const HERBS: Herb[] = [
   },
   {
     make: make(0.4, (k) => {
-      for (let i = 0; i < 6; i++)
-        leafBall(
-          k,
-          Math.sin(i * 1.05) * 0.1,
-          0.035,
-          Math.cos(i * 1.05) * 0.1,
-          0.06,
-          0.7,
-          i % 2 ? '#ffffff' : '#c9d2b0',
-        );
-      leafBall(k, 0, 0.05, 0, 0.07, 0.8);
+      // Heather: a cushion of upright sprigs, each a small spike of flowers on a woody stem.
+      for (let i = 0; i < 26; i++) {
+        const a = i * 2.4,
+          r = Math.sqrt(i / 26) * 0.13,
+          x = Math.sin(a) * r,
+          z = Math.cos(a) * r,
+          h = 0.1 - r * 0.32 + ((i * 7) % 5) * 0.007;
+        blade(k, a, x, z, h, 0.022, 0.012, i % 2 ? '#6d7550' : '#5c6644');
+        const g = new T.ConeGeometry(0.0125, 0.062, 5);
+        g.rotateX(0.3);
+        g.rotateY(a);
+        g.translate(x + Math.sin(a) * 0.014, h, z + Math.cos(a) * 0.014);
+        k.add(g, i % 3 ? '#ffffff' : '#e3dcd2');
+      }
     }),
     tint: [
       ['#6f5f58', '#7c6a5c'],

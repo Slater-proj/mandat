@@ -8,6 +8,8 @@ import { length } from './bends.ts';
 
 /** Cells per second on foot, by car, by bus, by bicycle, by motorbike. A cell is about twelve metres. */
 export const PACE = [0.24, 1.35, 1.15, 0.72, 1.6];
+/** How fast each way of walking goes, see `gait` in HUMOURS: ordinary, brisk, dragging, bouncing, erratic, stooped. */
+export const STEP = [1, 1.28, 0.76, 1.08, 0.95, 0.86];
 /** Nobody stays on the road longer than this, in seconds: long errands are run a little faster. */
 const LONGEST = 48;
 /** A car waits along the kerb for a while before it is put away, in seconds. */
@@ -33,7 +35,7 @@ export function journey(t: TripDTO, done = 0): Journey {
     ...t,
     e: L * Math.min(1, Math.max(0, done)),
     L,
-    v: Math.max(PACE[t.m], L / LONGEST),
+    v: Math.max(PACE[t.m] * (t.m ? 1 : (STEP[t.g ?? 0] ?? 1)), L / LONGEST),
     rest: 0,
     age: 0,
     driven: false,

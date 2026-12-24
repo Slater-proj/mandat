@@ -57,6 +57,72 @@ const DEER: [number, number][] = [
     [0.5, 0],
   ];
 const KINDS: Record<string, Quad> = {
+  // Deep chest, long neck and head, and a mane (see `quad`).
+  horse: {
+    long: 0.21,
+    wide: 0.036,
+    deep: 0.043,
+    leg: 0.122,
+    back: DEER,
+    neck: [0.054, 0.085, 0.023],
+    head: [0.078, 0.02],
+    ear: [0.019, 0.0072],
+    tail: [0.082, 0.011, -1.15],
+    shin: 0.0086,
+    coat: '#8a5a38',
+    belly: '#7d5233',
+    sock: '#33261f',
+    nose: '#2b211c',
+  },
+  chamois: {
+    long: 0.13,
+    wide: 0.025,
+    deep: 0.031,
+    leg: 0.074,
+    back: DEER,
+    neck: [0.028, 0.05, 0.0145],
+    head: [0.046, 0.014],
+    ear: [0.021, 0.0072],
+    tail: [0.014, 0.006, -0.4],
+    shin: 0.0055,
+    coat: '#7d5c3e',
+    belly: '#cdb692',
+    sock: '#3a2a1f',
+    nose: '#1f1814',
+  },
+  // A big cat: strong haunches, stub of a tail, tufted ears.
+  lynx: {
+    long: 0.125,
+    wide: 0.0205,
+    deep: 0.0255,
+    leg: 0.06,
+    back: DEER,
+    neck: [0.02, 0.026, 0.0165],
+    head: [0.034, 0.0165],
+    ear: [0.022, 0.0068],
+    tail: [0.026, 0.0075, 0.4],
+    shin: 0.0068,
+    coat: '#b98d5c',
+    belly: '#efe3cd',
+    sock: '#c9a474',
+    nose: '#5b3a33',
+  },
+  squirrel: {
+    long: 0.042,
+    wide: 0.0095,
+    deep: 0.0115,
+    leg: 0.011,
+    back: HEAVY,
+    neck: [0.007, 0.008, 0.0065],
+    head: [0.0165, 0.0075],
+    ear: [0.0085, 0.0028],
+    tail: [0.05, 0.0105, 1.15],
+    shin: 0.0024,
+    coat: '#a8502a',
+    belly: '#f0e4d2',
+    sock: '#8a4022',
+    nose: '#1f1712',
+  },
   // Long legs, thin neck held high.
   deer: {
     long: 0.15,
@@ -315,6 +381,29 @@ function quad(k: Kit, kind: string) {
         '#d8cbb0',
         5,
       );
+    if (kind === 'chamois')
+      // Upright horns, hooked back at the very top.
+      loft(
+        k,
+        [
+          [s * 0.005, ey, hz + 0.004, 0.0022, 0.0022],
+          [s * 0.008, ey + 0.026, hz + 0.006, 0.0016, 0.0016],
+          [s * 0.009, ey + 0.033, hz - 0.001, 0.0011, 0.0011],
+          [s * 0.009, ey + 0.028, hz - 0.007, 0.0004, 0.0004],
+        ],
+        '#241d19',
+        5,
+      );
+    if (kind === 'lynx')
+      loft(
+        k,
+        [
+          [ex + s * ew * 0.7, ey + eh, hz - ew * 0.4, 0.0011, 0.0011],
+          [ex + s * ew * 0.8, ey + eh + 0.012, hz - ew * 0.5, 0.0003, 0.0003],
+        ],
+        '#1c1613',
+        4,
+      );
     if (kind === 'boar')
       loft(
         k,
@@ -326,16 +415,30 @@ function quad(k: Kit, kind: string) {
         4,
       );
   }
+  if (kind === 'horse')
+    // The mane falls on both sides of the crest.
+    loft(
+      k,
+      [
+        [0, hy + hr * 1.1, hz + hl * 0.16, 0.004, 0.004],
+        [0, hy + hr * 0.9, hz - hr * 0.8, 0.0085, 0.012],
+        [0, (cy + hy) / 2 + nr * 0.9, (cz + hz) / 2 - nr * 0.7, 0.0095, 0.015],
+        [0, cy + D * 0.35, cz - 0.026, 0.005, 0.007],
+      ],
+      '#2b2019',
+      6,
+    );
   k.tag(SKIN);
   const [tl, tr, tilt] = a.tail,
-    end = kind === 'fox' ? '#f4ece0' : kind === 'cow' ? '#3a302a' : a.coat;
+    end = kind === 'fox' ? '#f4ece0' : kind === 'cow' ? '#3a302a' : kind === 'lynx' ? '#1c1613' : a.coat,
+    hair = kind === 'horse' ? '#2b2019' : a.coat;
   loft(
     k,
     [0, 0.3, 0.65, 0.9, 1].map((t, i): Ring => {
       const r = tr * [0.6, 0.9, 1, kind === 'cow' ? 2.2 : 0.8, 0.15][i];
       return [0, y + D * 0.35 + Math.sin(tilt) * tl * t, -L * 0.47 - Math.cos(tilt) * tl * t, r, r];
     }),
-    (t) => (t > 0.8 ? end : a.coat),
+    (t) => (t > 0.8 && kind !== 'horse' ? end : hair),
     6,
   );
   // Legs in two parts. Diagonal pairs move together: the sign of the swing says which.
@@ -400,13 +503,14 @@ function rabbit(k: Kit) {
 function fowl(k: Kit, kind: string) {
   const up = kind.endsWith('Up') || kind === 'bird' || kind === 'gull',
     tall = kind.startsWith('stork'),
+    duck = kind === 'duck',
     small = kind === 'bird' || kind === 'gull' || kind === 'pigeon',
-    body = tall ? '#f7f5ef' : small ? '#ffffff' : '#8d8376',
-    neck = tall ? '#f7f5ef' : small ? '#ffffff' : '#5a5047',
-    tip = tall ? '#22252a' : small ? '#c9ccd0' : '#4b443c',
-    bill = tall ? '#d5462f' : '#e0953a',
-    S = small ? 0.72 : tall ? 1.25 : 1,
-    H = up ? 0 : tall ? 0.092 : small ? 0.014 : 0.03,
+    body = tall ? '#f7f5ef' : small ? '#ffffff' : duck ? '#a89c8b' : '#8d8376',
+    neck = tall ? '#f7f5ef' : small ? '#ffffff' : duck ? '#1f5d46' : '#5a5047',
+    tip = tall ? '#22252a' : small ? '#c9ccd0' : duck ? '#3b3a45' : '#4b443c',
+    bill = tall ? '#d5462f' : duck ? '#d9b13c' : '#e0953a',
+    S = small || duck ? 0.72 : tall ? 1.25 : 1,
+    H = up ? 0 : tall ? 0.092 : small || duck ? 0.014 : 0.03,
     y = H + 0.02 * S;
   k.tag(SKIN);
   loft(
@@ -430,7 +534,7 @@ function fowl(k: Kit, kind: string) {
     ],
     tip,
   );
-  const long = small ? 0.012 : tall ? 0.075 : 0.062,
+  const long = small ? 0.012 : duck ? 0.024 : tall ? 0.075 : 0.062,
     fz = up ? 1 : 0.2,
     fy = up ? 0.12 : 1,
     hz = 0.044 * S + long * fz,
@@ -546,12 +650,41 @@ function salmon(k: Kit) {
     '#6d7a78',
   );
 }
+/** Four wings the shader beats together. */
+function butterfly(k: Kit) {
+  k.tag(SKIN);
+  ball(k, 0, 0, 0, 0.0018, '#2a231d', 1, 1, 5);
+  for (const s of [-1, 1]) {
+    k.tag(WING, 1.5, 0);
+    flap(
+      k,
+      [
+        [s * 0.001, 0, 0.005],
+        [s * 0.017, 0, 0.014],
+        [s * 0.019, 0, 0.003],
+        [s * 0.001, 0, -0.001],
+      ],
+      '#ffffff',
+    );
+    flap(
+      k,
+      [
+        [s * 0.001, 0, 0],
+        [s * 0.014, 0, 0],
+        [s * 0.011, 0, -0.012],
+        [s * 0.001, 0, -0.005],
+      ],
+      '#f2e9da',
+    );
+  }
+}
 /** Draws an animal facing +z. False for anything that is not one. */
 export function beast(k: Kit, kind: string): boolean {
   if (KINDS[kind]) quad(k, kind);
   else if (kind === 'rabbit') rabbit(k);
   else if (kind === 'salmon') salmon(k);
-  else if (/^(goose|stork)(Up)?$|^bird$|^gull$|^pigeon$/.test(kind)) fowl(k, kind);
+  else if (kind === 'butterfly') butterfly(k);
+  else if (/^(goose|stork)(Up)?$|^bird$|^gull$|^pigeon$|^duck$/.test(kind)) fowl(k, kind);
   else return false;
   return true;
 }

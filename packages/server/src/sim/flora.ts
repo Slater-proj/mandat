@@ -1,5 +1,5 @@
 /** The forest lives: trees grow, age, die, spread their seeds and heal burnt ground. */
-import { ASH, BIRCH, CELLS, cx, cy, idx, inMap, PINE, SPECIES, THORN, TREELINE } from '@mandat/shared';
+import { ASH, BIRCH, CELLS, CHESTNUT, cx, cy, idx, inMap, OAK, PINE, SPECIES, THORN, TREELINE } from '@mandat/shared';
 import { hemmed } from './concrete.ts';
 import { clamp } from './rng.ts';
 import { speciesAt } from './terrain.ts';
@@ -10,7 +10,23 @@ import type { World } from './world.ts';
 const samples = () => CELLS / 8;
 const VIGOUR = [0.15, 1.6, 1.1, 0.6];
 
+/** Squirrels bury acorns and chestnuts, and forget where: some of them become trees. */
+function forgotten(w: World) {
+  if (w.cal.season !== 3) return;
+  for (const h of w.herds) {
+    if (h.k !== 'squirrel' || !w.rng.chance(Math.min(0.5, h.m.length * 0.05) * w.opts.vegetation)) continue;
+    const x = Math.round(h.x + w.rng.range(-3, 3)),
+      y = Math.round(h.y + w.rng.range(-3, 3));
+    if (!inMap(x, y)) continue;
+    const i = idx(x, y);
+    if (w.tree[i] || !isWildGround(w, i) || w.zone[i] || w.owner[i] || w.height[i] > 11) continue;
+    w.tree[i] = 1;
+    w.flora[i] = w.rng.chance(0.7) ? OAK : CHESTNUT;
+    w.touch(i);
+  }
+}
 export function floraDaily(w: World) {
+  forgotten(w);
   const r = w.rng,
     k = VIGOUR[w.cal.season] * w.opts.vegetation * (w.weather.kind === 'heatwave' ? 0.4 : 1);
   healGround(w);

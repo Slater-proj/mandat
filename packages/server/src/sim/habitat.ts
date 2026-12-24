@@ -151,6 +151,11 @@ const RANGE: Partial<Record<Animal, readonly [number, number, number, number]>> 
   bear: [4, 9, 19, 25],
   goose: [0, 0, 6, 9],
   stork: [0, 0, 7, 11],
+  horse: [2, 3, 9, 14],
+  chamois: [7, 12, 26, 32],
+  lynx: [3, 7, 19, 26],
+  duck: [0, 0, 7, 12],
+  squirrel: [2, 3, 15, 20],
 };
 /** From 0.25 to 1: a pressed animal still crosses a place it does not like. */
 function altitude(k: Animal, h: number) {
@@ -166,6 +171,8 @@ export function suits(w: World, k: Animal, b: number): number {
     calm = 1 - Math.min(1, H.human[b] * 1.6) - H.foul[b] * 0.7;
   if (d.home === 'river') return H.water[b] > 0.3 ? 1 : 0;
   if (H.water[b] > 0.7) return 0;
+  // Cliffs and high pastures are for those who climb.
+  if (d.home === 'peak' && H.high[b] < 9) return 0;
   const place =
     d.home === 'wood'
       ? H.tree[b] * 1.5

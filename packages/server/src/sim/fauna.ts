@@ -17,8 +17,18 @@ const HUNTERS = new Set<Animal>(ANIMAL_KEYS.filter((k) => ANIMALS[k].prey.length
 export const isPredator = (k: Animal) => HUNTERS.has(k);
 /** Species that also live on bins, berries and roots. */
 const OMNIVORE = new Set<Animal>(['boar', 'fox', 'bear']);
+/** Nobody shoots these. */
+const SPARED = new Set<Animal>(['stork', 'horse', 'squirrel']);
 /** Meat on an animal, in points of reserves for the pack. */
-const MEAT: Partial<Record<Animal, number>> = { rabbit: 34, salmon: 40, deer: 170, boar: 180 };
+const MEAT: Partial<Record<Animal, number>> = {
+  rabbit: 34,
+  salmon: 40,
+  deer: 170,
+  boar: 180,
+  chamois: 120,
+  duck: 26,
+  squirrel: 12,
+};
 
 // --- Places ---------------------------------------------------------------------------------
 /** Is this place quiet and wooded enough for a wild animal? Higher is better, negative is refused. */
@@ -217,7 +227,7 @@ export function faunaTick(w: World) {
   }
   bury(w);
 }
-export const isBird = (k: Animal) => k === 'goose' || k === 'stork';
+export const isBird = (k: Animal) => k === 'goose' || k === 'stork' || k === 'duck';
 
 function hunt(w: World, h: Herd) {
   const prey = ANIMALS[h.k].prey;
@@ -384,7 +394,7 @@ function gather(w: World, h: Herd) {
     addHerd(w, h.k, h.x, h.y, h.m.splice(0, h.m.length >> 1)).s = h.s;
     return;
   }
-  if (h.s || h.m.length > d.herd / 2 || h.k === 'bear') return;
+  if (h.s || h.m.length > d.herd / 2 || d.herd === 1) return;
   const o = w.herds.find(
     (q) =>
       q !== h &&
@@ -462,7 +472,7 @@ export function shoot(w: World, x: number, y: number, r = 24): Animal | null {
       h.s !== 2 &&
       !isPredator(h.k) &&
       ANIMALS[h.k].home !== 'river' &&
-      h.k !== 'stork' &&
+      !SPARED.has(h.k) &&
       !w.eco.rare.includes(h.k)
     ) {
       bd = d;
