@@ -117,6 +117,56 @@ try {
         }
       }
     };
+  /**
+   * How long a picture takes, by the clock and once the graphics have really finished. When it is slow, what each part of
+   * the scenery costs: the only way to know on a machine one cannot sit at.
+   */
+  const pace = (p) =>
+    p.evaluate(async () => {
+      const { view, S } = window.mandat,
+        { r, scene } = view,
+        gl = r.getContext(),
+        px = new Uint8Array(4),
+        time = () => {
+          const t = performance.now();
+          r.render(scene, view.lens);
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+          return Math.round(performance.now() - t);
+        };
+      time();
+      const whole = time(),
+        out = [
+          `${whole} ms`,
+          `${(r.info.render.triangles / 1e6).toFixed(1)} M triangles`,
+          `${r.info.render.calls} appels`,
+          `${r.domElement.width}x${r.domElement.height}`,
+          `${Math.floor(S.sky?.[0] ?? 0)} h`,
+        ];
+      if (whole > 1500) {
+        const without = (name, l) => {
+          const was = l.map((o) => o.visible);
+          for (const o of l) o.visible = false;
+          out.push(`sans ${name} ${time()}`);
+          l.forEach((o, i) => {
+            o.visible = was[i];
+          });
+        };
+        without('arbres', view.trees);
+        without('herbes', view.herbs);
+        without('sol', view.tiles ?? []);
+        without(
+          'batiments',
+          [...(view.groups?.values() ?? [])].map((g) => g.mesh),
+        );
+        const lights = [];
+        scene.traverse((o) => o.isLight && !o.isAmbientLight && !o.isDirectionalLight && lights.push(o));
+        without(`${lights.length} lampes`, lights);
+        view.sun.castShadow = false;
+        out.push(`sans ombres ${time()}`);
+        view.sun.castShadow = true;
+      }
+      return out.join(', ');
+    });
   const visit = async (o) => {
     const c = await browser.newContext(o);
     if (!process.argv.includes('--beau'))
@@ -450,6 +500,7 @@ try {
     );
     await until(() => pilot('(q) => q.bodies'), 'corps et mouvements chargés', 60000);
     await until(() => pilot("(q) => q.eye === 'seat' && q.dressed"), 'le joueur a un corps, vu de l’intérieur', 30000);
+    console.log('  allure, au volant :', await pace(p));
     await shot(p, '46-au-volant');
     const from = await pilot('(q) => [q.car.x, q.car.z]');
     await p.keyboard.down('w');
@@ -482,6 +533,7 @@ try {
       'la souris tourne la tête et le corps suit',
       20000,
     );
+    console.log('  allure, à pied :', await pace(p));
     await shot(p, '47-a-pied');
     ok(true, 'à pied, le regard suit la souris');
     await p.evaluate(() => document.exitPointerLock());
