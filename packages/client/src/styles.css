@@ -10,7 +10,7 @@
   --sun: #ffc933;
   --ok: #1d8050;
   --mid: #d99a1c;
-  --low: #cf3f36;
+  --low: #bb342c;
   --r: 10px;
   --sh: 0 6px 24px rgba(18, 32, 66, 0.2);
   font-family: "Figtree Variable", system-ui, sans-serif;
@@ -1944,7 +1944,7 @@ label.row {
   line-height: 1.2;
 }
 .species small.bad {
-  color: #a82e26;
+  color: var(--low);
   opacity: 1;
 }
 .causes,
