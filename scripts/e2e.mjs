@@ -615,9 +615,14 @@ try {
     const ph = await visit({ ...devices['iPhone 14'] });
     await enter(ph);
     await ph.waitForTimeout(1500);
-    // The handler of `visit` may already have put the scene aside.
-    await ph.evaluate(() => document.querySelector('.modal footer .link')?.click());
-    await ph.waitForTimeout(800);
+    // A scene, and the report of a day that passed since the last visit: one hides the other.
+    for (let k = 0; k < 4 && (await ph.locator('.modal').count()); k++) {
+      await ph.evaluate(() => {
+        const last = [...document.querySelectorAll('.modal footer :is(.link, .btn)')].pop();
+        last?.click();
+      });
+      await ph.waitForTimeout(500);
+    }
     await shot(ph, '20-mobile');
     await screen(ph, 'Ville', 'tap');
     await ph.waitForTimeout(500);
