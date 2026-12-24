@@ -15,6 +15,7 @@ import {
   MAP,
   MAX_ROUTES,
   POLICIES,
+  purseDef,
   RECIPES,
   type Resource,
   rateFor,
@@ -26,6 +27,7 @@ import { priceNow } from './economy.ts';
 import type { Rect } from './edit.ts';
 import { offer, owed, revenue, scoreOf } from './finance.ts';
 import { type Deposit, veinsOf, veinUnder, whereToLook } from './minerals.ts';
+import { purseOf } from './purse.ts';
 import { AXES } from './quarters.ts';
 import { clamp } from './rng.ts';
 import { atWar } from './war.ts';
@@ -44,8 +46,17 @@ export function treasurer(w: World, c: City, need: number) {
     return;
   }
   const war = atWar(w, c.id);
-  if (c.loans.length || (!need && !war) || c.money > need * 1.1 + 1500 || !w.rng.chance(0.25)) return;
-  if (flow < day * 0.08 && !war) return;
+  // Some never owe anything, others build a town on credit.
+  const way = purseDef(purseOf(w, c));
+  if (!way.credit && !war) return;
+  if (
+    c.loans.length >= (way.credit > 0.8 ? 2 : 1) ||
+    (!need && !war) ||
+    c.money > need * 1.1 + 1500 ||
+    !w.rng.chance(0.25)
+  )
+    return;
+  if (flow < day * (way.credit > 0.6 ? 0.03 : 0.08) && !war) return;
   const want = Math.min(Math.max(need * 1.2 + 1500 - c.money, war ? day * 5 : 0), day * 9);
   // The cheapest lender who accepts.
   for (const k of ['city', 'bond', 'bank'] as const)
@@ -53,7 +64,11 @@ export function treasurer(w: World, c: City, need: number) {
       const q = offer(w, c, k, o),
         sum = Math.min(want, q.max);
       if (sum < Math.max(1000, want * 0.5)) continue;
-      if (instalment(sum, rateFor(k, scoreOf(w, c), 2), 48) > Math.max(flow, war ? day * 0.15 : 0) * 0.5) continue;
+      if (
+        instalment(sum, rateFor(k, scoreOf(w, c), 2), 48) >
+        Math.max(flow, war ? day * 0.15 : 0) * Math.max(0.3, way.credit)
+      )
+        continue;
       apply(w, c, { k: 'loan', from: k, city: o, sum: Math.round(sum), days: 48 });
       return;
     }
@@ -75,73 +90,91 @@ const SPARE: BType[] = [
   'rescue',
   'temple',
 ];
-/**
- * A town in the red tightens its belt, one decision a day: works are called off, costly laws repealed, taxes raised, and
- * at last something closes. Whatever closed opens again when money is back.
- */
-export function austerity(w: World, c: City): void {
-  const flow = total(c.income) - total(c.expense),
-    all = SPARE.flatMap((t) => w.of(c.id, t));
-  if (c.money > 6000 && flow > 0) {
-    const b = all.find((q) => q.shut && flow > BUILDINGS[q.type].upkeep * 1.5);
-    if (b) apply(w, c, { k: 'tune', id: b.id, shut: false });
-    return;
-  }
-  // At war the army comes first, until nobody lends any more.
-  if (c.money > (atWar(w, c.id) ? -5000 : -500)) return;
-  const site = c.projects.filter((q) => q.paid > 0).sort((a, b) => b.paid - a.paid)[0] ?? c.projects[0];
-  if (site) {
-    apply(w, c, { k: 'dropProject', id: site.id });
-    return;
-  }
-  if (flow > revenue(c) * 0.06) return;
-  const law = c.policies
-    .filter((p) => POLICIES[p].perCap > 0.15 && (c.cool[`thrift-${p}`] ?? 0) <= w.day)
-    .sort((a, b) => POLICIES[b].perCap - POLICIES[a].perCap)[0];
-  if (law) {
+/** What a town can do about its accounts. Which comes first is a matter of convictions. */
+type Cut = 'laws' | 'taxes' | 'funds' | 'doors';
+const PAUSES: Record<Cut, number> = { laws: 1, taxes: 2, funds: 1, doors: 6 };
+/** The left taxes before it closes, the right closes before it taxes, everybody else begins with the laws. */
+const priorities = (p: Persona): Cut[] =>
+  p.social > 25
+    ? ['taxes', 'laws', 'funds', 'doors']
+    : p.social < -20
+      ? ['laws', 'funds', 'doors', 'taxes']
+      : ['laws', 'taxes', 'funds', 'doors'];
+const CUTS: Record<Cut, (w: World, c: City) => boolean> = {
+  laws(w, c) {
+    const law = c.policies
+      .filter((p) => POLICIES[p].perCap > 0.15 && (c.cool[`thrift-${p}`] ?? 0) <= w.day)
+      .sort((a, b) => POLICIES[b].perCap - POLICIES[a].perCap)[0];
+    if (!law) return false;
     // The council may refuse: no point in asking again every morning.
     c.cool[`thrift-${law}`] = w.day + 10;
-    if (apply(w, c, { k: 'policy', id: law, on: false }).ok) {
-      // What was too expensive once will be for a while.
-      c.cool[`thrift-${law}`] = w.day + 72;
-      return;
-    }
-  }
-  const t = c.taxes;
-  // Refused by the council? Then the money has to come from somewhere else.
-  if (
-    t.income < 16 &&
-    apply(w, c, {
-      k: 'tax',
-      income: t.income + 1,
-      property: Math.min(15, t.property + 1),
-      business: Math.min(13, t.business + 0.5),
-    }).ok
-  )
-    return;
-  // Every service makes do with less before any of them closes.
-  const fat = [...w.buildings.values()]
-    .filter((q) => q.city === c.id && q.fund > 0 && !q.shut && !q.dead && !q.firm && isTunable(q.type))
-    .sort((x, y) => BUILDINGS[y.type].upkeep - BUILDINGS[x.type].upkeep || x.id - y.id)[0];
-  if (fat) {
-    apply(w, c, { k: 'tune', id: fat.id, mode: fat.mode, fund: 0 });
-    return;
-  }
-  // Nothing left but closing doors: the most expensive one first, never the last of what keeps people alive.
-  const b = all
-    .filter((q) => !q.shut && !q.dead && !q.firm && BUILDINGS[q.type].upkeep > 40)
-    .sort((x, y) => BUILDINGS[y.type].upkeep - BUILDINGS[x.type].upkeep || x.id - y.id)[0];
-  if (b && (c.cool.closing ?? 0) <= w.day && apply(w, c, { k: 'tune', id: b.id, shut: true }).ok) {
-    c.cool.closing = w.day + 6;
+    if (!apply(w, c, { k: 'policy', id: law, on: false }).ok) return false;
+    // What was too expensive once will be for a while.
+    c.cool[`thrift-${law}`] = w.day + 72;
+    return true;
+  },
+  taxes(w, c) {
+    const t = c.taxes;
+    return (
+      t.income < 16 &&
+      apply(w, c, {
+        k: 'tax',
+        income: t.income + 1,
+        property: Math.min(15, t.property + 1),
+        business: Math.min(13, t.business + 0.5),
+      }).ok
+    );
+  },
+  /** Every service makes do with less before any of them closes. */
+  funds(w, c) {
+    const b = [...w.buildings.values()]
+      .filter((q) => q.city === c.id && q.fund > 0 && !q.shut && !q.dead && !q.firm && isTunable(q.type))
+      .sort((x, y) => BUILDINGS[y.type].upkeep - BUILDINGS[x.type].upkeep || x.id - y.id)[0];
+    return !!b && apply(w, c, { k: 'tune', id: b.id, mode: b.mode, fund: 0 }).ok;
+  },
+  /** The most expensive door first, never the last of what keeps people alive. */
+  doors(w, c) {
+    const b = SPARE.flatMap((t) => w.of(c.id, t))
+      .filter((q) => !q.shut && !q.dead && !q.firm && BUILDINGS[q.type].upkeep > 40)
+      .sort((x, y) => BUILDINGS[y.type].upkeep - BUILDINGS[x.type].upkeep || x.id - y.id)[0];
+    if (!b || !apply(w, c, { k: 'tune', id: b.id, shut: true }).ok) return false;
     w.say(
       c.id,
       'economy',
       `${c.name} n’a plus un sou et ferme jusqu’à nouvel ordre : ${BUILDINGS[b.type].name.toLowerCase()}`,
-      {
-        x: b.x,
-        y: b.y,
-      },
+      { x: b.x, y: b.y },
     );
+    return true;
+  },
+};
+/**
+ * A town in the red tightens its belt, one decision a day. When it wakes up depends on who holds the purse: some see the
+ * hole coming two weeks ahead, others deny it until the wages are late. Whatever closed opens again when money is back.
+ */
+export function austerity(w: World, c: City): void {
+  const flow = total(c.income) - total(c.expense),
+    day = revenue(c),
+    k = purseDef(purseOf(w, c));
+  if (c.money > 6000 && flow > 0) {
+    const b = SPARE.flatMap((t) => w.of(c.id, t)).find((q) => q.shut && flow > BUILDINGS[q.type].upkeep * 1.5);
+    if (b) apply(w, c, { k: 'tune', id: b.id, shut: false });
+    return;
+  }
+  // At war the army comes first, until nobody lends any more.
+  const war = atWar(w, c.id),
+    coming = !war && k.foresight > 0 && flow < 0 && c.money + flow * k.foresight < 0;
+  if (!coming && c.money > (war ? -5000 : -500 - day * k.denial)) return;
+  const site = c.projects.filter((q) => q.paid > 0).sort((a, b) => b.paid - a.paid)[0] ?? c.projects[0];
+  // Seen early enough, a hole is filled without giving up what is already half built.
+  if (site && c.money < 0) {
+    apply(w, c, { k: 'dropProject', id: site.id });
+    return;
+  }
+  if (flow > day * 0.06) return;
+  for (const cut of priorities(c.persona)) {
+    if ((c.cool[`cut-${cut}`] ?? 0) > w.day || !CUTS[cut](w, c)) continue;
+    c.cool[`cut-${cut}`] = w.day + PAUSES[cut];
+    return;
   }
 }
 /** Money a factory would make in a day at today's prices, everything bought on the market. */

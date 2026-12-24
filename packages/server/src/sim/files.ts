@@ -5,6 +5,7 @@ import { apply, breakGround } from './commands.ts';
 import { place } from './governor.ts';
 import { note } from './moves.ts';
 import { makeAgent, mark, remember, setHome } from './people.ts';
+import { purseOf } from './purse.ts';
 import { clamp } from './rng.ts';
 import { restore } from './works.ts';
 import type { Agent, Building, City, Dossier, World } from './world.ts';
@@ -333,9 +334,19 @@ export const fileDTO = (w: World, c: City, f: Dossier): FileDTO => {
 };
 
 // --- Projects paid little by little ------------------------------------------------------
+/** Works that answer what is going wrong right now. */
+function pressing(c: City, t: BType): boolean {
+  if (t === 'prison' || t === 'police' || t === 'courthouse') return c.crime > 34;
+  if (BUILDINGS[t].cat === 'energy') return c.power[0] < c.power[1];
+  if (t === 'clinic' || t === 'hospital') return (c.cover.health ?? 100) < 55;
+  return false;
+}
 function projectsDaily(w: World, c: City) {
-  for (const p of [...c.projects]) {
-    const pay = Math.min(p.cost - p.paid, p.cost / 8, Math.max(0, c.money) * 0.25);
+  // First things first: while the town burns, the car factory can wait. A mayor out of their depth pays a bit of everything.
+  const hot = c.player || purseOf(w, c) === 'lost' ? [] : c.projects.filter((p) => pressing(c, p.type)),
+    share = hot.length ? 0.45 : 0.25;
+  for (const p of hot.length ? hot : [...c.projects]) {
+    const pay = Math.min(p.cost - p.paid, p.cost / 8, Math.max(0, c.money) * share);
     p.paid += pay;
     c.money -= pay;
     if (p.paid < p.cost - 1) continue;

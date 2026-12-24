@@ -6,6 +6,7 @@ import { fame } from './crafts.ts';
 import { lose } from './exile.ts';
 import { mindOfAgent, tale } from './heritage.ts';
 import { align, remember } from './people.ts';
+import { credible, handover } from './purse.ts';
 import { rigged } from './regime.ts';
 import { clamp } from './rng.ts';
 import { stain } from './rumours.ts';
@@ -88,7 +89,7 @@ export function appeal(w: World, c: City, a: Agent, k: Candidate): number {
   } else {
     const q = w.agents.get(k.id);
     if (q) {
-      u += (q.tr.cha - 50) * 0.2;
+      u += (q.tr.cha - 50) * 0.2 + credible(c, q, a);
       const f = a.friends.find((z) => z[0] === k.id);
       if (f) u += f[1] * 0.3;
       if (a.faith && a.faith === q.faith) u += 4;
@@ -237,7 +238,8 @@ function judge(w: World, c: City) {
   }
 }
 export function install(w: World, c: City, player: number, agent: number, promises: string[], same = false) {
-  const old = w.players.find((q) => q.id === c.player);
+  const old = w.players.find((q) => q.id === c.player),
+    before = c.mayorName;
   if (old && old.id !== player) lose(w, old, c);
   if (player) {
     const p = w.players.find((q) => q.id === player)!;
@@ -267,6 +269,8 @@ export function install(w: World, c: City, player: number, agent: number, promis
     c.mayorName = m ? w.name(m) : 'Intérim';
     if (m) {
       c.persona = personaOf(m);
+      // Whoever steps up from second to first needs a second of their own.
+      if (c.deputy?.agent === m.id) newDeputy(w, c);
       const mind = mindOfAgent(m);
       // A new head, a new way of thinking: neighbours learn to live with it.
       if (!same && c.pop > 60) tale(w, c, `${c.mayorName} prend la mairie. ${mindOf(mind).desc}`);
@@ -274,6 +278,7 @@ export function install(w: World, c: City, player: number, agent: number, promis
     }
   }
   if (!same) {
+    handover(w, c, before);
     for (const a of w.people(c.id)) a.trust = clamp(50 + (a.vote === c.mayorName ? 14 : -6));
     c.dirt = 0;
     c.secret = 0;
@@ -297,7 +302,7 @@ export function install(w: World, c: City, player: number, agent: number, promis
 }
 export function newDeputy(w: World, c: City, id = 0) {
   const pool = [...w.people(c.id)]
-    .filter((a) => w.age(a) >= 28 && !a.jail && a.id !== c.deputy?.agent)
+    .filter((a) => w.age(a) >= 28 && !a.jail && a.id !== c.deputy?.agent && (c.player > 0 || a.id !== c.mayorAgent))
     .sort((x, y) => y.edu * 20 + y.tr.con - x.edu * 20 - x.tr.con)
     .slice(0, 8);
   const a = id ? w.agents.get(id) : pool.length ? w.rng.pick(pool) : undefined,
@@ -323,11 +328,18 @@ export function impeach(w: World, c: City, why: string) {
     p.reputation = clamp(p.reputation - 28);
     lose(w, p, c, true);
   }
+  // Nobody succeeds themselves.
+  if (!c.player && c.deputy.agent === c.mayorAgent) newDeputy(w, c);
   const d = w.agents.get(c.deputy.agent);
   c.player = 0;
   c.mayorAgent = d?.id ?? 0;
   c.mayorName = d ? w.name(d) : 'Intérim';
-  if (d) c.persona = personaOf(d);
+  if (d) {
+    c.persona = personaOf(d);
+    c.mind = mindOfAgent(d);
+    newDeputy(w, c);
+    handover(w, c, name);
+  }
   c.dirt = 0;
   c.secret = 0;
   c.scandals = 0;

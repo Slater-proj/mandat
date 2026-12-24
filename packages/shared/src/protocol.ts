@@ -32,6 +32,7 @@ import {
 import type { PlaceDTO } from './land.ts';
 import { LANDSCAPES } from './land.ts';
 import { type Feeling, GESTURES, type Gesture, type MoveReason } from './lives.ts';
+import type { PurseId } from './purse.ts';
 import { LOCAL_KEYS, type QuarterDTO } from './quarter.ts';
 import { RESOURCE_KEYS, type Resource, type Stock } from './resources.ts';
 import { MISSIONS, type MissionId, type OrbitDTO, type SagaDTO } from './saga.ts';
@@ -653,6 +654,7 @@ export interface CandidateDTO {
   name: string;
   promises: string[];
   poll: number;
+  purse: PurseId | '';
   player: boolean;
   incumbent: boolean;
   you?: boolean;
@@ -758,6 +760,11 @@ export interface CityDTO {
   /** Its people, how its mayor thinks (empty for a player), its story, grudges (with their strength) and lord. */
   folk: CultureId;
   mind: MindId | '';
+  /** How its mayor handles money: empty for a player, and as long as nobody knows. Then what the accounts look like. */
+  purse: PurseId | '';
+  ledger: string;
+  /** Days left under guardianship of the State. */
+  guarded: number;
   tales: [day: number, text: string][];
   feuds: (Feud & { heat: number })[];
   bond: (Bond & { trend: number; mercy: number }) | null;
@@ -838,6 +845,7 @@ export interface CityDTO {
   };
 }
 export interface DeputyDTO {
+  purse: PurseId | '';
   name: string;
   agent: number;
   competence: number;

@@ -21,6 +21,7 @@ import {
   type PersonLine,
   POLICIES,
   PROMISES,
+  purseDef,
   SCHOOLS,
   START_YEAR,
   TICKS_PER_DAY,
@@ -464,7 +465,10 @@ function Politique({ c }: { c: CityDTO }) {
                   v={k.poll}
                   note={`${k.poll.toLocaleString('fr-FR')} %`}
                 />
-                <small>{k.promises.map((p) => PROMISES[p].name).join(', ')}</small>
+                <small>
+                  {k.promises.map((p) => PROMISES[p].name).join(', ')}
+                  {k.purse && `. Gestion ${purseDef(k.purse).name.toLowerCase()}`}
+                </small>
                 {k.id > 0 && (
                   <button type="button" class="link" onClick={() => openAgent(k.id)}>
                     Voir sa vie
@@ -549,6 +553,11 @@ function Politique({ c }: { c: CityDTO }) {
             </button>{' '}
             dirige la ville dès que vous vous déconnectez.
           </p>
+          {d.purse && (
+            <p>
+              Gestion <b>{purseDef(d.purse).name.toLowerCase()}</b>. {purseDef(d.purse).desc}
+            </p>
+          )}
           <Bar label="Compétence" v={d.competence} />
           <Bar label="Loyauté" v={d.loyalty} />
           <Bar label="Ambition" v={d.ambition} bad />

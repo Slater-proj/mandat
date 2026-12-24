@@ -48,6 +48,7 @@ import { nuisanceDaily } from './nuisance.ts';
 import { served } from './orbit.ts';
 import { befriend, household, isActive, makeAgent, mark, remember, removeAgent, setHome, setJob } from './people.ts';
 import { knows } from './progress.ts';
+import { abyss, guarded, rescue } from './purse.ts';
 import { local, localCost, localFeel } from './quarters.ts';
 import { clamp } from './rng.ts';
 import { routesCost, stopsCover } from './routes.ts';
@@ -1122,6 +1123,8 @@ function budget(w: World, c: City, sales: number, special: number) {
   inc['Taxe sur les entreprises'] = due(sales, c.taxes.business);
   // The State helps young towns onto their feet, then lets go of their hand.
   inc['Dotation de l’État'] = 180 + c.pop * 1.7 + 420 * clamp(1 - c.pop / 700, 0, 1) * clamp(c.pop / 60, 0, 1);
+  // Whoever was bailed out pays the State back with what it no longer receives.
+  if (guarded(w, c)) inc['Dotation de l’État'] *= 0.4;
   const con = w.contracts.filter((k) => k.winner === c.id && k.days > 0);
   if (con.length) inc['Marchés remportés'] = con.reduce((s, k) => s + k.reward, 0);
   const lines = fares(w, c);
@@ -1184,11 +1187,7 @@ function budget(w: World, c: City, sales: number, special: number) {
     if (c.bankruptDays % 24 === 1)
       w.say(c.id, 'economy', `${c.name} est en quasi-faillite, l’État s’inquiète`, { big: true });
     c.boost = Math.max(-25, c.boost - 0.8);
-    if (c.money < -40000) {
-      c.money = -5000;
-      c.boost -= 12;
-      w.say(c.id, 'economy', `L’État éponge la dette de ${c.name}. Humiliation publique.`, { big: true });
-    }
+    if (c.money < abyss(c)) rescue(w, c);
   }
 }
 

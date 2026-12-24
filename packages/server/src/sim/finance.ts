@@ -16,6 +16,7 @@ import {
 import { rel } from './crises.ts';
 import { grudge } from './heritage.ts';
 import { remember } from './people.ts';
+import { guarded } from './purse.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
 import { atWar } from './war.ts';
@@ -53,6 +54,7 @@ export function offer(w: World, c: City, k: Lender, from = -1): OfferDTO {
     // One lender looks at what the others are already owed.
     room = revenue(c) * LENDERS[k].reach * (k === 'mafia' ? 1 : clamp(score / 70, 0, 1.25)) - owed(c) * 0.6;
   let max = room;
+  if (guarded(w, c)) return refuse(`Ville sous tutelle encore ${c.cool.tutelage - w.day} jours`);
   if (!c.pop) return refuse('Il faut des habitants pour garantir un emprunt');
   if (c.loans.length >= MAX_LOANS) return refuse('Quatre emprunts au maximum');
   if (c.loans.some((l) => l.k === k && l.from === from)) return refuse('Remboursez d’abord le précédent');

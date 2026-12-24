@@ -19,10 +19,12 @@ import {
   humourOf,
   isTunable,
   LEASABLE,
+  ledger,
   type MeDTO,
   NATIVE,
   ORIGINS,
   type PersonLine,
+  type PurseId,
   RES_NAMES,
   ROOTS,
   type RumourDTO,
@@ -52,11 +54,12 @@ import { buildingPrice, classOf, landPrice } from './sim/estate.ts';
 import { workPrice } from './sim/evolve.ts';
 import { feeling } from './sim/feelings.ts';
 import { fileDTO, projectDTO } from './sim/files.ts';
-import { creditOf, financeOf } from './sim/finance.ts';
+import { creditOf, financeOf, revenue } from './sim/finance.ts';
 import { extensionPrice, homePrice, mayorPay, resale } from './sim/house.ts';
 import { goalProgress } from './sim/lives.ts';
 import { helpFor } from './sim/meet.ts';
 import { badNeighbour } from './sim/nuisance.ts';
+import { purseOf, purseOfAgent } from './sim/purse.ts';
 import { questDTO } from './sim/quest.ts';
 import { heading } from './sim/regime.ts';
 import { rank, salary } from './sim/roles.ts';
@@ -165,6 +168,13 @@ export const sagaDTO = (w: World): SagaDTO => ({
   firsts: w.firsts,
   salvos: w.salvos,
 });
+const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0),
+  knack = (w: World, id: number): PurseId => {
+    const a = w.agents.get(id);
+    return a ? purseOfAgent(a) : 'steady';
+  },
+  /** Nobody introduces themselves as a crook: that way of handling money stays blank until a scandal. */
+  plain = (k: PurseId, known: boolean): PurseId | '' => (k === 'crooked' && !known ? '' : k);
 export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): CityDTO {
   const f = [0, 0, 0, 0],
     op = [0, 0, 0, 0, 0];
@@ -240,6 +250,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
         name: k.name,
         promises: k.promises,
         poll: k.poll,
+        purse: k.player ? '' : plain(knack(w, k.id), false),
         player: k.player > 0,
         incumbent: k.player ? k.player === c.player : !c.player && k.id === c.mayorAgent,
         you: !!p && k.player === p.id,
@@ -266,6 +277,9 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     allies: c.allies,
     folk: c.folk,
     mind: c.player ? '' : c.mind,
+    purse: c.player ? '' : plain(purseOf(w, c), c.scandals > 0),
+    ledger: ledger(c.money, revenue(c), sum(c.income) - sum(c.expense)),
+    guarded: Math.max(0, (c.cool.tutelage ?? 0) - w.day),
     tales: c.tales,
     feuds: c.feuds.map((f) => ({ ...f, heat: r(c.rancor[f.city]) })),
     bond: c.bond && {
@@ -351,7 +365,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
       files: c.files.map((f) => fileDTO(w, c, f)),
       projects: c.projects.map(projectDTO),
       crises: c.crises.map((k) => crisisDTO(c, k)),
-      deputy: c.deputy,
+      deputy: { ...c.deputy, purse: plain(knack(w, c.deputy.agent), c.deputy.honesty < 30 && c.dirt > 20) },
       cooldowns: Object.fromEntries(
         Object.entries(c.cool)
           .filter(([k]) => k.startsWith(`${p.id}:`))

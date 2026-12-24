@@ -47,6 +47,7 @@ import { makeAgent } from './people.ts';
 import { install, newDeputy, personaOf, politicsDaily } from './politics.ts';
 import { powersDaily, powersTick } from './powers.ts';
 import { progressDaily } from './progress.ts';
+import { purseDaily, reliefDaily } from './purse.ts';
 import { quartersDaily } from './quarters.ts';
 import { questsDaily } from './quest.ts';
 import { regimeDaily } from './regime.ts';
@@ -316,6 +317,7 @@ function daily(w: World, o: EngineOpts) {
     if (m && !c.player) c.persona = personaOf(m);
     if (c.player && !w.agents.has(c.deputy.agent) && c.pop > 20) newDeputy(w, c);
     dailyCity(w, c);
+    reliefDaily(w, c);
     feteDaily(w, c);
     livesDaily(w, c);
     humoursDaily(w, c);
@@ -335,6 +337,7 @@ function daily(w: World, o: EngineOpts) {
     // A god living here builds by hand: the NPC mayor only steps in when they are away.
     if (!c.player && o.present(c)) continue;
     if (!c.player) {
+      purseDaily(w, c);
       austerity(w, c);
       govern(w, c, { persona: steered(c), reserve: caution(c), taxes: true, policies: true, military: true });
     } else {

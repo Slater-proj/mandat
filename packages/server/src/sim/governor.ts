@@ -25,6 +25,7 @@ import {
   NET_KEYS,
   NETS,
   POLICIES,
+  purseDef,
   slopeMax,
   WATER,
 } from '@mandat/shared';
@@ -35,10 +36,12 @@ import { lockOf, priceHere, study } from './crafts.ts';
 import { RAID, raid } from './crime.ts';
 import { rel } from './crises.ts';
 import { maintain } from './evolve.ts';
+import { revenue } from './finance.ts';
 import { taste } from './heritage.ts';
 import { cellsOf, type Deposit } from './minerals.ts';
 import { missionIssue, orbitPlan } from './orbit.ts';
 import { knows } from './progress.ts';
+import { guarded, purseOf } from './purse.ts';
 import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
 import { industrialist, lineBuilder, townPlanner, treasurer } from './steward.ts';
@@ -102,14 +105,15 @@ function comforts(w: World, c: City, plan: Plan) {
       ['zoo', P > 520 ? 1 + p.eco / 400 : 0],
       ['fair', P > 620 ? 1 : 0],
     ],
-    spare = net(c);
+    spare = net(c),
+    heed = purseDef(purseOf(w, c)).heed;
   for (const [t, q] of want) {
     const own = w.of(c.id, t).length;
     if (q * (c.lessons[t] ?? 1) * taste(c, t) - own < 0.5 || lockOf(w, c, t) || (c.cool[`site-${t}`] ?? 0) > w.day)
       continue;
     const price = priceHere(w, c, t, own);
     // Paid day after day, like all large works.
-    if (c.money < 300 || spare < BUILDINGS[t].upkeep * 1.5 + price / 60) continue;
+    if (c.money < 300 || spare < BUILDINGS[t].upkeep * 1.5 * heed + price / 60) continue;
     if (!place(w, c, t, { ...plan, later: true })) c.cool[`site-${t}`] = w.day + 12;
     c.cool.comfort = w.day + DAYS_PER_YEAR / 2;
     return;
@@ -141,7 +145,11 @@ export function govern(w: World, c: City, plan: Plan) {
     plan = { ...plan, reserve: plan.reserve + Math.min(goal.save, Math.max(0, c.money - 1500)) };
   }
   const { persona: p } = plan,
+    k = purseDef(purseOf(w, c)),
     r = w.rng;
+  // Under guardianship nothing new is ordered but what keeps the town alive.
+  const day = revenue(c);
+  plan = { ...plan, reserve: Math.max(plan.reserve * k.save, day * k.cushion) * (guarded(w, c) ? 3 : 1) };
   // A less competent ruler lets days slip by.
   if (!r.chance((0.45 + p.skill / 180) * (c.player ? 1 : Math.min(1.4, w.opts.rivals)))) return;
   if (!c.linked && !connect(w, c)) return;
@@ -240,7 +248,9 @@ export function govern(w: World, c: City, plan: Plan) {
         kept = urgent ? Math.min(300, plan.reserve) : plan.reserve;
       // Nobody ever has the price of a university in cash: large works are paid day after day.
       // Nor of a station, as long as streets and lots swallow every coin.
-      if (P > 200 && (price > LARGE || (price > 2500 && c.money < price + kept))) {
+      // Unless the money is there and the need is pressing, as after an earthquake.
+      const now = urgent && c.money > price * 1.4 + kept;
+      if (P > 200 && !now && (price > LARGE || (price > 2500 && c.money < price + kept))) {
         // What cannot wait is paid for alongside whatever is already under way: factories always find a reason to come first.
         const under = c.projects.length;
         if (under > (urgent ? 1 : 0) || c.projects.some((q) => q.type === t) || net(c) < price / 130) continue;
@@ -248,7 +258,7 @@ export function govern(w: World, c: City, plan: Plan) {
         c.cool[`site-${t}`] = w.day + 12;
         continue;
       }
-      if (c.money > price + kept && (urgent || net(c) > BUILDINGS[t].upkeep * 0.6 - 60)) {
+      if (c.money > price + kept && (urgent || net(c) > BUILDINGS[t].upkeep * 0.6 * k.heed - 60)) {
         // Nowhere to put it: forget it for half a year instead of blocking everything else.
         // Just short of money, since plots have a price too: keep saving.
         if (!place(w, c, t, plan)) {
@@ -301,12 +311,17 @@ export function govern(w: World, c: City, plan: Plan) {
       flow = net(c);
     // Raised in the red, and a little when schools and stations keep being postponed.
     if (
-      (flow < 0 && c.money < 12000) ||
+      // Whoever denies the hole also refuses to say the word tax.
+      (flow < 0 && c.money < (k.denial > 1 ? -day * k.denial * 0.5 : 12000)) ||
       (saving > c.money + flow * 8 && flow < 1000 && t.income < 11 && r.chance(0.25))
     ) {
       t.income = Math.min(15, t.income + 0.5);
       t.property = Math.min(14, t.property + 0.5);
       t.business = Math.min(13, t.business + 0.25);
+    } else if (k.gifts > 1 && c.trust < 66 && c.electionDay - w.day < DAYS_PER_YEAR && t.income > 6 && r.chance(0.3)) {
+      // Lower taxes this year, whoever pays for them next year.
+      t.income -= 0.5;
+      t.property = Math.max(6, t.property - 0.5);
     } else if (c.money > 45000 && flow > 400) {
       t.income = Math.max(5 + Math.max(0, p.social / 40), t.income - 0.5);
       t.business = Math.max(6, t.business - 0.25);
@@ -346,7 +361,7 @@ export function govern(w: World, c: City, plan: Plan) {
     const bad = l.find(([id, s]) => s < -8 && c.policies.includes(id));
     if (bad) {
       apply(w, c, { k: 'policy', id: bad[0], on: false });
-    } else if (add && c.policies.length < 6 && net(c) > 150) {
+    } else if (add && c.policies.length < 6 && net(c) > (k.denial > 1 ? -day * 0.06 : 150)) {
       // The council may well refuse: only what was voted makes the news.
       if (apply(w, c, { k: 'policy', id: add[0], on: true }).ok)
         w.say(c.id, 'politics', `${c.name} adopte : ${POLICIES[add[0]].name}`);

@@ -10,6 +10,7 @@ import {
   FAITHS,
   gulf,
   mindOf,
+  purseDef,
 } from '@mandat/shared';
 import * as I from 'lucide-preact';
 import { useState } from 'preact/hooks';
@@ -213,6 +214,16 @@ export function Folk({ c }: { c: CityDTO }) {
           <b>{c.mayor}</b>, tempérament <b>{m.name.toLowerCase()}</b>. {m.desc}
         </p>
       )}
+      <p>
+        Comptes : <b>{c.ledger.toLowerCase()}</b>.{' '}
+        {c.guarded > 0
+          ? `Sous tutelle encore ${days(c.guarded)} : un préfet tient la caisse, plus personne ne lui prête.`
+          : c.purse && (
+              <>
+                Gestion <b>{purseDef(c.purse).name.toLowerCase()}</b>. {purseDef(c.purse).desc}
+              </>
+            )}
+      </p>
       <Yoke c={c} />
       <Feuds c={c} />
       {c.tales.length > 0 && (

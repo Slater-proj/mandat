@@ -8,6 +8,7 @@ import { fall } from './nature.ts';
 import { served } from './orbit.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
+import { claim } from './purse.ts';
 import { clamp } from './rng.ts';
 import { reached } from './terrain.ts';
 import type { Agent, Building, City, Crew, World } from './world.ts';
@@ -53,8 +54,12 @@ export function collapse(w: World, b: Building, why: string, loud = true) {
     w.say(b.city, 'city', `${BUILDINGS[b.type].name} : ${why}${toll}`, { x: b.x, y: b.y, big: true });
     w.cities[b.city].boost -= 1.5;
   }
+  // Struck by the sky, the water or the ground, a public building is rebuilt with the help of the whole country.
+  if (NATURAL.test(why)) claim(w.cities[b.city], b);
   w.wreck(b);
 }
+/** Causes the State recognises as a natural disaster. */
+const NATURAL = /crue|secousse|tornade|ouragan|eaux/;
 
 // --- Emergency crews ---------------------------------------------------------------------
 const crewAt = (c: Crew) => idx(clamp(Math.round(c.x), 0, MAP - 1), clamp(Math.round(c.y), 0, MAP - 1));
