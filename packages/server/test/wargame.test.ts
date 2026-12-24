@@ -97,13 +97,23 @@ describe('la table du général', () => {
   it('reste assez rapide pour un serveur modeste', () => {
     const { w, k } = front(12, 12);
     // The best of twenty runs: what the code costs, not what else the machine is doing.
-    let best = Infinity;
-    for (let i = 0; i < 20; i++) {
-      const t = performance.now();
-      imagine(w, k, 1, meet(w));
-      best = Math.min(best, performance.now() - t);
-    }
-    expect(best).toBeLessThan(60);
+    const cost = (f: () => void) => {
+      let best = Infinity;
+      for (let i = 0; i < 20; i++) {
+        const t = performance.now();
+        f();
+        best = Math.min(best, performance.now() - t);
+      }
+      return best;
+    };
+    // Shared machines differ by a factor of three: the limit is counted in a fixed piece of arithmetic timed on the spot.
+    let sum = 0;
+    const yard = cost(() => {
+      for (let i = 0; i < 1e6; i++) sum += Math.hypot(i & 255, (i * 7) & 255);
+    });
+    expect(sum).toBeGreaterThan(0);
+    const table = cost(() => imagine(w, k, 1, meet(w)));
+    expect(table / yard).toBeLessThan(3);
   });
   it('une armée vide ne casse rien', () => {
     const { w, k } = front(0, 0);

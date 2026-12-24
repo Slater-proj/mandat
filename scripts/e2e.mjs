@@ -342,15 +342,27 @@ try {
     await until(async () => (await items()) > before, 'meuble livré');
     ok(true, 'la maison se meuble');
     await screen(back, 'Politique');
-    const town = await back.evaluate(() => {
-      const { S } = window.mandat;
-      const c = S.cities
-        .filter((q) => q.id && q.founded && !q.election.campaign)
-        .sort((a, b) => a.election.day - b.election.day)[0];
-      S.viewCity = c.id;
-      window.mandat.view.look(c.x, c.y, 30);
-      return c.name;
-    });
+    // How many days have gone by depends on the machine: every neighbour may be voting at once. A day later, one has voted.
+    const calm = () =>
+      back.evaluate(() => {
+        const { S, view } = window.mandat;
+        const c = S.cities
+          .filter((q) => q.id && q.founded && !q.election.campaign)
+          .sort((a, b) => a.election.day - b.election.day)[0];
+        if (!c) return '';
+        S.viewCity = c.id;
+        view.look(c.x, c.y, 30);
+        return c.name;
+      });
+    let town = await calm();
+    for (let i = 0; !town && i < 15; i++) {
+      const t = await back.evaluate(() => window.mandat.S.tick);
+      cli('skip', '1');
+      // The whole map is sent again, and goes back to the player's own town: choose only once it is there.
+      await back.waitForFunction((t) => window.mandat.S.tick > t + 100, t);
+      town = await calm();
+    }
+    ok(town, 'une ville voisine n’est pas en campagne');
     const d0 = await back.evaluate(() => window.mandat.S.tick);
     await back.click('.sheet button:has-text("Avancer jusqu’à la campagne")');
     // A campaign about to open leaves no time to see the clock run: its result is then on the screen at once.
