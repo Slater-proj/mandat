@@ -77,7 +77,9 @@ export type BType =
   | 'sports'
   | 'zoo'
   | 'fair'
-  | 'cemetery';
+  | 'cemetery'
+  | 'carpark'
+  | 'garage';
 export type ServiceKey = 'police' | 'fire' | 'health' | 'edu' | 'leisure' | 'green' | 'faith' | 'transit';
 
 export interface BDef {
@@ -202,6 +204,16 @@ export const BUILDINGS: Record<BType, BDef> = {
     service: 'transit',
     radius: 26,
     desc: 'Transport public : moins de voitures, moins de bouchons.',
+  }),
+  carpark: b('Parking', 'services', 2, 1500, 25, [0], {
+    power: -1,
+    water: 0,
+    desc: '32 places en plein air. Qui trouve à se garer ne tourne plus dans le quartier.',
+  }),
+  garage: b('Parking à étages', 'services', 2, 7500, 110, [2], {
+    power: -4,
+    water: 0,
+    desc: '140 places sur cinq niveaux, pour les centres où l’on tourne en rond.',
   }),
   park: b('Parc', 'leisure', 1, 900, 14, [0], {
     service: 'green',
@@ -606,6 +618,9 @@ export const ROAD_NAMES = ['', 'Rue', 'Avenue', 'Autoroute'];
 export const ROAD_UPKEEP = [0, 0.35, 0.9, 1.7];
 export const RAIL_UPKEEP = 0.5;
 /** Vehicles a cell absorbs before it jams, and time needed to cross it (a street is 1). */
+/** Places in each kind of car park. */
+export const CAR_PARKS: Partial<Record<BType, number>> = { carpark: 32, garage: 140 };
+export const isCarPark = (t: BType) => t in CAR_PARKS;
 export const ROAD_CAPACITY = [1, 36, 90, 240];
 export const ROAD_TIME = [1, 1, 0.75, 0.5];
 export const HIGHWAY = 3;

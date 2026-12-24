@@ -15,6 +15,7 @@ import {
   DAYS_PER_YEAR,
   idx,
   inMap,
+  isCarPark,
   isTunable,
   LEAN,
   MAP,
@@ -40,11 +41,12 @@ import { revenue } from './finance.ts';
 import { taste } from './heritage.ts';
 import { cellsOf, type Deposit } from './minerals.ts';
 import { missionIssue, orbitPlan } from './orbit.ts';
+import { hunted } from './parking.ts';
 import { knows } from './progress.ts';
 import { guarded, purseOf } from './purse.ts';
 import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
-import { industrialist, lineBuilder, townPlanner, treasurer } from './steward.ts';
+import { industrialist, lineBuilder, townPlanner, treasurer, unclog } from './steward.ts';
 import { around, beside, quay, sides, stops } from './transport.ts';
 import { atWar, military } from './war.ts';
 import { type Building, type City, type Persona, staked, type World } from './world.ts';
@@ -191,6 +193,7 @@ export function govern(w: World, c: City, plan: Plan) {
   if (goal?.build === 'silo' && !c.heads && !c.forge && c.money > ATOM.cost + 2500) forge(w, c);
   const n = (t: BType) => has(w, c, t) + c.projects.filter((q) => q.type === t).length,
     P = c.pop,
+    hunt = hunted(w, c),
     want: [BType, number][] = [
       ['clinic', P / 260 + (P > 45 ? 0.5 : 0)],
       ['school', c.kids / 85 + (P > 55 ? 0.5 : 0)],
@@ -199,7 +202,10 @@ export function govern(w: World, c: City, plan: Plan) {
       ['park', P / 70 + p.eco / 60],
       ['culture', P / 420 + (P > 110 ? 0.4 : 0)],
       ['temple', P / 500 + (P > 90 ? 0.3 : 0) + p.tradition / 200],
-      ['bus', P / 480 + (P > 160 ? 0.3 : 0) + p.eco / 250],
+      ['bus', P / 480 + (P > 160 ? 0.3 : 0) + p.eco / 250 + (P > 220 ? c.traffic / 90 : 0)],
+      // Drivers going round in circles ask for a car park, and downtown for one with floors.
+      ['carpark', P > 160 && hunt.n > 6 ? n('carpark') + (n('carpark') < P / 160 ? Math.min(1.5, hunt.n / 16) : 0) : 0],
+      ['garage', P > 520 && hunt.n > 25 ? n('garage') + (n('garage') < P / 500 ? Math.min(1.5, hunt.n / 45) : 0) : 0],
       // Gangs left free to recruit are what drowns a town: the more members, the sooner the cells.
       [
         'prison',
@@ -227,7 +233,11 @@ export function govern(w: World, c: City, plan: Plan) {
       ['gasworks', P > 210 ? Math.max(1.05, c.gas[1] / 260 + 0.3) - p.eco / 400 : 0],
       ['biogas', P > 300 && p.eco > 10 ? 0.8 : 0],
       ['sewer', P > 150 ? P / 560 + 0.35 + (c.river < 55 ? 0.5 : 0) : 0],
-      ['station', P > 300 ? 1.4 : 0],
+      // A station is worth more once there is another one to go to.
+      [
+        'station',
+        P > 300 ? 1.4 + P / 1500 + (w.cities.some((o) => o.id !== c.id && w.of(o.id, 'station').length) ? 0.4 : 0) : 0,
+      ],
       ['intl', P > 850 && n('airport') ? 1 : 0],
       ['reserve', P > 200 && p.eco > 10 ? 0.8 : 0],
       ['recycler', knows(c, 'sorting') && P > 500 ? 0.9 : 0],
@@ -242,6 +252,8 @@ export function govern(w: World, c: City, plan: Plan) {
     !n(t) &&
     (((t === 'school' || t === 'clinic') && P > 90) ||
       (t === 'fire' && P > 180) ||
+      // Streets full from wall to wall: the first buses do more than any wider road.
+      (t === 'bus' && P > 380 && c.traffic > 26) ||
       ((t === 'police' || t === 'prison') && P > 120 && c.crime > 50));
   for (const q of want) if (basic(q[0])) q[1] = Math.max(q[1], 1) + 1;
   const open = want.filter(([t]) => !lockOf(w, c, t)),
@@ -273,7 +285,8 @@ export function govern(w: World, c: City, plan: Plan) {
       if (c.money > price + kept && (urgent || net(c) > BUILDINGS[t].upkeep * 0.6 * k.heed - 60)) {
         // Nowhere to put it: forget it for half a year instead of blocking everything else.
         // Just short of money, since plots have a price too: keep saving.
-        if (!place(w, c, t, plan)) {
+        // What is pressing is not held back by the savings set aside for a dream.
+        if (!place(w, c, t, { ...plan, reserve: kept })) {
           if (c.money > price * 1.3 + kept + 1200) c.cool[`site-${t}`] = w.day + 12;
           else saving = price * 1.3;
         }
@@ -310,6 +323,7 @@ export function govern(w: World, c: City, plan: Plan) {
     treasurer(w, c, saving);
     townPlanner(w, c, p);
     lineBuilder(w, c, p, plan.reserve);
+    unclog(w, c, plan.reserve);
     industrialist(w, c, p, plan.reserve + saving, (t, v) =>
       t === 'rig'
         ? !!v && platform(w, c, v)
@@ -843,6 +857,8 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
     main = hall?.road >= 0 ? comp[hall.road] : 0,
     dirty = nasty(t),
     lay = d.service ? w.cover[d.service] : null,
+    // A car park stands where people look for one.
+    spot = isCarPark(t) ? hunted(w, c).at : null,
     kept = staked(w, c),
     R = 46;
   let best = -1e9,
@@ -883,6 +899,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
               : -dist * (lay ? 0.7 : 1);
       // A station wants open country for its tracks, not the middle of a block.
       if (t === 'station') s -= Math.abs(dist - 13) * 1.5;
+      if (spot) s = -(Math.abs(x - spot.x) + Math.abs(y - spot.y)) * 2;
       if (lay) s -= lay[idx(x, y)] * 0.55;
       s -= f.filter((i) => w.zone[i]).length * 6;
       s += w.rng.range(0, 6);

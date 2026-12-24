@@ -100,12 +100,12 @@ function line(k: LineKind, a: Building, b: Building | null, path: number[], tag 
   };
 }
 /** Joins places two by two along a medium, and each of them to the edge of the map when it can be reached. */
-function connectAll(list: Building[], size: number, dirs: [number, number][], ok: (i: number) => boolean) {
+function connectAll(list: Building[], dirs: [number, number][], ok: (i: number) => boolean) {
   const pairs: { a: Building; b: Building | null; path: number[] }[] = [];
   list.forEach((a, n) => {
-    const f = flood(around(a, size, ok), dirs, ok);
+    const f = flood(around(a, a.n, ok), dirs, ok);
     for (const b of list.slice(n + 1)) {
-      const end = around(b, size, ok)
+      const end = around(b, b.n, ok)
         .filter((i) => f.prev[i] !== -2)
         .map((i) => back(f.prev, i))
         .sort((p, q) => p.length - q.length)[0];
@@ -203,7 +203,7 @@ function railways(w: World, stations: Building[]): LineDTO[] {
   const out: LineDTO[] = [],
     met = new Set<number>(),
     single = (p: number[]) => p.some((i) => w.rail[i] === 1);
-  for (const { a, b, path } of connectAll(stations, 2, FOUR, railed(w))) {
+  for (const { a, b, path } of connectAll(stations, FOUR, railed(w))) {
     const home = b ? circuit(w, path) : null,
       all = home ? [...path, ...home.slice(1)] : path,
       run = home ? all : berth(w, b ? berth(w, [...path].reverse(), b).reverse() : path, a),
@@ -274,7 +274,7 @@ export function refreshLines(w: World) {
         w.cities.flatMap((c) => w.of(c.id, t)).filter((b) => b.ready <= w.tick);
     const next: LineDTO[] = [];
     next.push(...railways(w, all('station')));
-    const ports = connectAll(all('port'), 2, EIGHT, (i) => w.isWater(i));
+    const ports = connectAll(all('port'), EIGHT, (i) => w.isWater(i));
     for (const { a, b, path } of ports) next.push(line(b ? 'ferry' : 'cargo', a, b, path));
     // The big airport takes over from the small airfield of the same city for regular flights.
     const fields = [

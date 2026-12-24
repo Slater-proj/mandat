@@ -27,6 +27,7 @@ import { priceNow } from './economy.ts';
 import type { Rect } from './edit.ts';
 import { offer, owed, revenue, scoreOf } from './finance.ts';
 import { type Deposit, veinsOf, veinUnder, whereToLook } from './minerals.ts';
+import { bottleneck } from './parking.ts';
 import { purseOf } from './purse.ts';
 import { AXES } from './quarters.ts';
 import { clamp } from './rng.ts';
@@ -328,10 +329,19 @@ const clip = (x0: number, y0: number, x1: number, y1: number): Rect => {
   const f = (v: number) => clamp(v, 0, MAP - 1);
   return { x0: f(x0), y0: f(y0), x1: f(x1), y1: f(y1) };
 };
+/** Streets that cannot take the crowd any more are widened, one stretch at a time, where it is worst. */
+export function unclog(w: World, c: City, reserve: number) {
+  if (c.pop < 150 || c.traffic < 18 || c.money < 1200 + Math.min(reserve, 600) || !w.rng.chance(0.2)) return;
+  const q = bottleneck(w, c);
+  if (!q || q.load < 1.4) return;
+  if (apply(w, c, { k: 'road', level: 2, swap: true, x0: q.x0, y0: q.y0, x1: q.x1, y1: q.y1 }).ok)
+    w.say(c.id, 'city', `${c.name} élargit une rue engorgée`, { x: q.x0, y: q.y0 });
+}
 /** A line from home to work: the farthest homes, the town hall, then the largest employers. */
 export function lineBuilder(w: World, c: City, p: Persona, reserve: number) {
   const r = w.rng;
-  if (c.pop < 300 || !r.chance(0.015) || !w.of(c.id, 'bus').some((b) => b.on)) return;
+  // The worse the streets, the sooner somebody draws a line.
+  if (c.pop < 300 || !r.chance(0.015 + c.traffic / 2500) || !w.of(c.id, 'bus').some((b) => b.on)) return;
   const own = w.routes.filter((q) => q.city === c.id);
   // A line nobody takes is closed.
   const idle = own.find((q) => q.cash < q.cost * 0.15 && q.day < w.day - 24);

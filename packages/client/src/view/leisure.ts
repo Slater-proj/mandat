@@ -5,6 +5,7 @@
  */
 import * as T from 'three';
 import type { Plot } from './estates.ts';
+import { carpark, garage } from './lots.ts';
 import type { Kit } from './models.ts';
 
 /** Material of water that ripples (see SURFACE in view.ts). */
@@ -509,6 +510,8 @@ export const LEISURE: Record<string, (p: Plot) => void> = {
   library,
   nursery,
   cemetery,
+  carpark,
+  garage,
 };
 
 /** Where visitors walk on these plots: middle and half sizes, off the pens, the graves and the water. */

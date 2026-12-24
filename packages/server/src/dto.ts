@@ -3,9 +3,11 @@
 import type { SagaDTO, WeatherDTO } from '@mandat/shared';
 import {
   type AgentDTO,
+  type BType,
   BUILDINGS,
   type BuildingDTO,
   type BuildingInfoDTO,
+  CAR_PARKS,
   type CityDTO,
   CLASSES,
   CRAFT_IDS,
@@ -59,6 +61,7 @@ import { extensionPrice, homePrice, mayorPay, resale } from './sim/house.ts';
 import { goalProgress } from './sim/lives.ts';
 import { helpFor } from './sim/meet.ts';
 import { badNeighbour } from './sim/nuisance.ts';
+import { parkingOf } from './sim/parking.ts';
 import { purseOf, purseOfAgent } from './sim/purse.ts';
 import { questDTO } from './sim/quest.ts';
 import { heading } from './sim/regime.ts';
@@ -118,6 +121,9 @@ export const wildDTO = (w: World): WildDTO => ({
   dry: r(w.dry),
   snow: r(w.snowpack),
   ruins: w.ruins.map(({ day: _, ...q }) => ({ ...q, w: r(q.w) })),
+  lots: (Object.keys(CAR_PARKS) as BType[]).flatMap((t) =>
+    w.cities.flatMap((c) => w.of(c.id, t).flatMap((b) => (w.lots.has(b.id) ? [b.id, w.lots.get(b.id)!] : []))),
+  ),
   heat: [...w.heat].flatMap(([i, h]) => [i, Math.max(1, Math.ceil(h))]),
 });
 /** The forecast travels as hours from now: only the server knows what time it is in the sky. */
@@ -224,6 +230,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     edu: r(c.edu),
     health: r(c.health),
     traffic: r(c.traffic),
+    parking: parkingOf(w, c),
     cars: c.cars,
     money: r(c.money),
     income: c.income,

@@ -54,6 +54,8 @@ export const PRACTICE: Partial<Record<BType, CraftId>> = {
   intl: 'trade',
   station: 'trade',
   bus: 'trade',
+  carpark: 'trade',
+  garage: 'trade',
   stadium: 'trade',
   library: 'mind',
   museum: 'mind',

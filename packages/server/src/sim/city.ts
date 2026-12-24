@@ -46,6 +46,7 @@ import { departures, note, surge, turnYear, waveMark } from './moves.ts';
 import { harsh } from './nature.ts';
 import { nuisanceDaily } from './nuisance.ts';
 import { served } from './orbit.ts';
+import { parkingDaily } from './parking.ts';
 import { befriend, household, isActive, makeAgent, mark, remember, removeAgent, setHome, setJob } from './people.ts';
 import { knows } from './progress.ts';
 import { abyss, guarded, rescue } from './purse.ts';
@@ -267,6 +268,8 @@ export function maps(w: World) {
     }
   }
   stopsCover(w);
+  w.roads.watch();
+  parkingDaily(w);
   for (let i = 0; i < CELLS; i++) {
     w.traffic[i] *= 0.55;
     w.danger[i] *= 0.94 - w.cover.police[i] * 0.0008 - (local(w, i, 'cameras') ? 0.09 : 0);
@@ -1149,6 +1152,8 @@ function budget(w: World, c: City, sales: number, special: number) {
   c.trade = { imports: 0, exports: 0, local: 0 };
   if (special > 0) inc['Recettes des établissements'] = special;
   if (harbour) inc.Port = harbour;
+  if (w.fees[c.id]) inc.Stationnement = w.fees[c.id];
+  w.fees[c.id] = 0;
   if (lines) inc['Trains, bateaux et avions'] = lines;
   if (c.gas[1] && w.of(c.id, 'gasworks').length)
     exp['Achat de gaz'] = Math.min(c.gas[0], c.gas[1]) * 0.35 * (1 - c.gasSaved);

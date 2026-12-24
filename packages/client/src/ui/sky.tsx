@@ -186,6 +186,24 @@ export function Transport({ c, view }: { c: CityDTO; view: View }) {
         }
       >
         <Bar label="Encombrement des rues" v={c.traffic} bad />
+        {c.parking[2] > 0 && (
+          <Bar
+            label="Parkings occupés"
+            v={c.parking[1]}
+            max={c.parking[2]}
+            bad
+            note={`${nf(c.parking[1])} / ${nf(c.parking[2])}`}
+          />
+        )}
+        <p>
+          {c.parking[0] < 6
+            ? 'On trouve à se garer sans mal.'
+            : `${plural(c.parking[0], 'conducteur')} ont tourné sans trouver de place ces derniers jours. ${
+                c.parking[2]
+                  ? 'Un parking de plus, ou une ligne de bus, soulagerait les rues.'
+                  : 'Un parking soulagerait les rues.'
+              }`}
+        </p>
         <p class="muted">
           {motorway ? `${plural(motorway, 'case')} d’autoroute` : 'Pas d’autoroute'},{' '}
           {rail ? plural(rail, 'case') : 'aucune case'} de voie ferrée sur vos terres. {nf(riders)} voyageurs hier,{' '}

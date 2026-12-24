@@ -167,4 +167,16 @@ describe('migration des sauvegardes', () => {
     const again = deserialize(serialize(w));
     expect(serialize(again)).toBe(serialize(w));
   });
+  it('une partie 1.3 découvre le stationnement, rues vides au premier matin', () => {
+    const w = load(16);
+    expect(w.parked.size + w.lots.size + w.seek.size).toBe(0);
+    run(w, 2.5);
+    expect(w.parked.size).toBeGreaterThan(0);
+    const again = deserialize(serialize(w));
+    expect([...again.lots].sort()).toEqual([...w.lots].sort());
+    // Same traffic jams, same drivers going round in circles: the same future.
+    run(w, 1);
+    run(again, 1);
+    expect(serialize(again)).toBe(serialize(w));
+  });
 });

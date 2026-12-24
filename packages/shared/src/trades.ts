@@ -369,6 +369,7 @@ export const ROSTERS: Partial<Record<BType, Post[]>> = {
     'gardien·ne de salle|3|0|day|1',
     'veilleur·se de nuit|1|0|night|4',
   ),
+  garage: roster('gardien·ne de parking|1|0|night|2', 'agent de stationnement|1|0|day|2'),
   sports: roster('animateur·rice sportif·ve|1|1|day|4|soc', 'gardien·ne de gymnase|1|0|evening|1'),
   zoo: roster(
     'soigneur·se animalier·ère|6|1|dawn|6|con',

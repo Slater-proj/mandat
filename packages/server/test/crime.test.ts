@@ -34,4 +34,19 @@ describe('criminalité', () => {
     }
     expect(raids).toBeGreaterThan(0);
   }, 60000);
+  it('l’épargne d’un grand projet n’attend pas que la ville sombre : le commissariat passe avant', () => {
+    const { w } = withPlayer(7);
+    run(w, 24);
+    for (const c of w.cities)
+      if (c.founded) {
+        for (const b of w.of(c.id, 'police')) w.removeBuilding(b);
+        c.projects = [];
+        c.cool = {};
+        c.crime = 80;
+        c.money = 40000;
+      }
+    run(w, 14);
+    for (const c of w.cities)
+      if (c.founded && c.pop > 120) expect(w.of(c.id, 'police').length, c.name).toBeGreaterThan(0);
+  });
 });

@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { apply } from '../src/sim/commands.ts';
 import { family } from '../src/sim/engine.ts';
 import { met, questAct, questDTO, questsDaily } from '../src/sim/quest.ts';
-import { deserialize, type Player, serialize, type World } from '../src/sim/world.ts';
+import { deserialize, type Player, serialize, staked, type World } from '../src/sim/world.ts';
 import { run, withPlayer } from './helpers.ts';
 
 const always = () => true;
@@ -224,12 +224,21 @@ describe('ambitions et monuments', () => {
   it('une ambition réalisée débloque son monument, un seul par ville', () => {
     const { w, p, c } = grown();
     c.money = 90000;
+    // Land set aside for a project of the town is not free.
+    const kept = staked(w, c);
     const free = () => {
       for (let r = 2; r < 24; r++)
         for (let y = c.y - r; y <= c.y + r; y++)
           for (let x = c.x - r; x <= c.x + r; x++) {
             const i = y * 160 + x;
-            if (w.owner[i] === c.id + 1 && !w.at[i] && !w.road[i] && !w.isWater(i) && w.roadBeside(x, y, 1) >= 0)
+            if (
+              w.owner[i] === c.id + 1 &&
+              !kept.has(i) &&
+              !w.at[i] &&
+              !w.road[i] &&
+              !w.isWater(i) &&
+              w.roadBeside(x, y, 1) >= 0
+            )
               return { x, y };
           }
       throw new Error('Pas de place');

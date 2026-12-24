@@ -155,7 +155,7 @@ export const S = {
   /** Answer of the adviser. */
   counsel: null as CounselDTO | 'wait' | null,
   lines: [] as LineDTO[],
-  wild: { heat: [], herds: [], crews: [], wrecks: [], ruins: [], flood: 0, dry: 0, snow: 0 } as WildDTO,
+  wild: { heat: [], herds: [], crews: [], wrecks: [], ruins: [], lots: [], flood: 0, dry: 0, snow: 0 } as WildDTO,
   options: {} as Options,
   treaties: [] as TreatyDTO[],
   online: [] as { name: string; mode: PlayMode; city: number; admin: boolean }[],

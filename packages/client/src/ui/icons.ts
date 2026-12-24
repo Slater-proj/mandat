@@ -20,6 +20,8 @@ export const BICO: Record<string, Ico> = {
   school: I.School,
   univ: I.GraduationCap,
   bus: I.Bus,
+  carpark: I.CircleParking,
+  garage: I.SquareParking,
   park: I.Trees,
   stadium: I.Trophy,
   culture: I.Drama,

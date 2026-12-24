@@ -569,6 +569,8 @@ export interface WildDTO {
   /** Intensity of each burning cell, from 1 (smouldering) to 4 (inferno): [cell, intensity, cell, intensity...]. */
   heat: number[];
   ruins: RuinDTO[];
+  /** Cars in each car park that is not empty: [building, cars, building, cars...]. */
+  lots: number[];
 }
 /** A decision waiting on the mayor's desk. */
 export interface FileDTO {
@@ -723,6 +725,8 @@ export interface CityDTO {
   policies: string[];
   school: string;
   schooled: number;
+  /** Drivers who went round in circles for want of a place, and places in the car parks: taken, built. */
+  parking: [number, number, number];
   cover: Partial<Record<ServiceKey, number>>;
   power: [number, number];
   water: [number, number];

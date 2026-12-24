@@ -32,6 +32,7 @@ import { shoot } from './fauna.ts';
 import { crash, crashRisk } from './hazards.ts';
 import { bent, gaitOf, warmth, zeal } from './humours.ts';
 import { climb, DRIVE, sell } from './lives.ts';
+import { circled, park, unpark } from './parking.ts';
 import { befriend, mark, remember } from './people.ts';
 import { local } from './quarters.ts';
 import { clamp } from './rng.ts';
@@ -268,14 +269,19 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
   a.act = act;
   a.since = w.tick;
   let travel = 0;
+  unpark(w, a);
   const from = fromCell >= 0 ? fromCell : came >= 0 ? came : (w.buildings.get(a.at)?.road ?? -1),
-    to = place ? (place.id !== a.at ? place.road : -1) : sand;
+    goal = place ? (place.id !== a.at ? place.road : -1) : sand;
+  let to = goal;
   if (from >= 0 && to >= 0) {
-    const path = w.roads.drive(from, to);
+    let path = w.roads.drive(from, to, a.id % 8);
     if (path && path.length > 1) {
       const c = w.cities[a.city],
-        len = path.length,
         age = w.age(a);
+      let len = path.length,
+        jam = 0;
+      for (const i of path) if (i < CELLS) jam += w.traffic[i] / ROAD_CAPACITY[w.road[i]];
+      jam /= len;
       const line = lineFor(w, from, to),
         bus = !!line || (w.cover.transit[from] > 0 && w.cover.transit[to] > 0),
         // Clean-air districts turn old engines away at either end of the trip.
@@ -286,13 +292,15 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         age >= ADULT &&
         !((shut || c.policies.includes('lowEmission')) && w.rng.chance(0.5)) &&
         !(c.smog && c.policies.includes('altTraffic') && (a.id + w.day) % 2);
-      const fair = fairWeather(w, c),
+      // Bumper to bumper, or with nowhere to stop at the other end, the bus looks better.
+      const hard = Math.min(0.35, jam * 0.14) + (place && (w.seek.get(place.id) ?? 0) > 2 ? 0.15 : 0),
+        fair = fairWeather(w, c),
         // One driver in nine prefers two wheels; cyclists are green, sporty, or simply young.
         moto = a.id % 9 === 0 && age < 58,
         cyclist = age > 10 && age < 68 && (a.op[0] > 25 || a.hobby === CYCLING || a.id % 6 === 0);
       const m: TripMode =
         fromCell >= 0 ||
-        (wantCar && !(bus && w.rng.chance((c.policies.includes('freeBus') ? 0.6 : 0.3) + (line ? 0.25 : 0))))
+        (wantCar && !(bus && w.rng.chance((c.policies.includes('freeBus') ? 0.6 : 0.3) + (line ? 0.25 : 0) + hard)))
           ? fair && moto && fromCell < 0
             ? 4
             : 1
@@ -302,8 +310,27 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
               ? 2
               : 0;
       if (m === 2 && line) line.r.now[line.a]++;
-      let jam = 0,
-        time = 0;
+      let time = 0,
+        lost = 0;
+      if (m === 1 && place && place.type !== 'res' && fromCell < 0) {
+        const spot = park(w, a, place);
+        if (spot && spot !== place) {
+          // The car stops at the car park; the last steps are on foot.
+          const way = w.roads.drive(from, spot.road, a.id % 8);
+          if (way && way.length > 1) {
+            path = way;
+            to = spot.road;
+            len = way.length;
+            lost = 1;
+          }
+        } else if (!spot) {
+          circled(w, place);
+          lost = 3;
+          for (const i of path.slice(-6)) if (i < CELLS) w.traffic[i] += 1.5;
+          if (w.rng.chance(0.03)) remember(w, a, 'A tourné longtemps pour se garer', -5);
+        }
+      }
+      jam = 0;
       const load = [0, 1, 0.12, 0.03, 0.35][m];
       for (const i of path) {
         // Up on a viaduct nobody meets the streets below.
@@ -323,6 +350,7 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
           ((engine ? time : len) / [4, 9.4, 6.6, 6.5, 10.5][m]) * (engine ? 1 + jam * (m === 4 ? 0.35 : 1) : 1) * slow,
         ),
       );
+      travel += lost;
       if (jam > 0.9 && w.rng.chance(0.05)) {
         a.need.fun = clamp(a.need.fun - 6);
         if (w.rng.chance(0.1)) remember(w, a, 'Encore coincé·e dans les bouchons', -8);

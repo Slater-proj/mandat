@@ -1,4 +1,4 @@
-import { CELLS, cx, cy, idx, joined, MAP, onResize } from '@mandat/shared';
+import { CELLS, cx, cy, idx, joined, MAP, onResize, ROAD_CAPACITY } from '@mandat/shared';
 import type { World } from './world.ts';
 
 let D: number[] = [];
@@ -6,7 +6,8 @@ onResize(() => {
   D = [1, -1, MAP, -MAP];
 });
 /** Cost of crossing a cell: a street, an avenue, a motorway. Drivers go for the fastest way, not the shortest. */
-const STEP = [0, 4, 3, 2];
+const STEP = [0, 4, 3, 2],
+  LANES = 9;
 /**
  * Road network. Each destination has a travel-time field (Dijkstra with buckets), computed on demand and cached:
  * a thousand citizens heading to the same place cost a single traversal.
@@ -48,7 +49,29 @@ export class RoadNet {
     return joined(span[i], span[j]) ? CELLS + j : span[i] === 1 && road[j] ? j : -1;
   }
   private step(n: number) {
-    return n >= CELLS ? STEP[3] : STEP[this.w.road[n]];
+    return n >= CELLS ? STEP[3] : STEP[this.w.road[n]] + this.w.crowd[n];
+  }
+  /** Looks at the streets again. Nothing is computed twice when they have not really changed. */
+  watch() {
+    const { road, traffic, crowd } = this.w;
+    let moved = false;
+    for (let i = 0; i < CELLS; i++) {
+      const r = road[i] ? traffic[i] / ROAD_CAPACITY[road[i]] : 0,
+        // People change their ways when a street has clearly changed, not for a car more or less.
+        k = crowd[i],
+        v =
+          r > 2 + (k === 4 ? -0.4 : 0.2)
+            ? 4
+            : r > 1.1 + (k >= 2 ? -0.2 : 0.2)
+              ? 2
+              : r > 0.65 + (k ? -0.15 : 0.1)
+                ? 1
+                : 0;
+      if (v === k) continue;
+      crowd[i] = v;
+      moved = true;
+    }
+    if (moved) this.fields.clear();
   }
 
   field(dest: number): Uint16Array {
@@ -60,16 +83,16 @@ export class RoadNet {
     if (f) return f;
     if (this.fields.size > 700) this.fields.delete(this.fields.keys().next().value!);
     f = new Uint16Array(this.raised() ? CELLS * 2 : CELLS).fill(65535);
-    const ring: number[][] = [[], [], [], [], []];
+    const ring: number[][] = Array.from({ length: LANES }, () => []);
     let left = 0;
     if (this.w.road[dest]) {
       f[dest] = 0;
       ring[0].push(dest);
       left = 1;
     }
-    // Steps cost at most 4: five buckets, used in turn, are enough to keep the queue sorted.
+    // Steps cost at most 8: nine buckets, used in turn, are enough to keep the queue sorted.
     for (let d = 0; left; d++) {
-      const l = ring[d % 5];
+      const l = ring[d % LANES];
       for (const i of l) {
         left--;
         if (f[i] !== d) continue;
@@ -79,7 +102,7 @@ export class RoadNet {
           const n = d + this.step(j);
           if (f[j] > n) {
             f[j] = n;
-            ring[n % 5].push(j);
+            ring[n % LANES].push(j);
             left++;
           }
         }
@@ -89,8 +112,11 @@ export class RoadNet {
     this.fields.set(dest, f);
     return f;
   }
-  /** Way by the streets and the viaducts, or null when nothing joins the two. Raised cells are `CELLS + i`. */
-  drive(from: number, dest: number): number[] | null {
+  /**
+   * Way by the streets and the viaducts, or null when nothing joins the two. Raised cells are `CELLS + i`.
+   * `habit`: on a grid many ways take the same time. Everyone has theirs, and keeps to it.
+   */
+  drive(from: number, dest: number, habit = 0): number[] | null {
     const f = this.field(dest);
     if (from < 0 || f[from] === 65535) return null;
     const r = [from];
@@ -98,13 +124,16 @@ export class RoadNet {
       last = -1;
     const good = (n: number) => n >= 0 && f[n] + this.step(i) === f[i];
     while (i !== dest) {
+      // Some know every side street and turn before the others.
+      if (habit & 4 && (i * 31 + habit) % 7 === 0) last = -1;
       let n = last >= 0 ? this.next(i, last) : -1,
         nk = last;
       // Prefers going straight on: more natural trips.
       if (!good(n)) {
         n = -1;
-        for (let k = 0; k < 4; k++) {
-          const j = this.next(i, k);
+        for (let q = 0; q < 4; q++) {
+          const k = (q + habit) & 3,
+            j = this.next(i, k);
           if (!good(j)) continue;
           n = j;
           nk = k;
