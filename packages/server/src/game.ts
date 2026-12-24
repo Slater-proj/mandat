@@ -999,7 +999,8 @@ export class Game {
   private digest(p: Player, snap: Record<string, number>, since: number, lapse?: ReportDTO['lapse']): ReportDTO | null {
     const w = this.world,
       days = Math.floor((w.tick - since) / TICKS_PER_DAY);
-    if (days < 1) return null;
+    // Back after an hour: nothing to tell. But whoever asked for the campaign is told it is there, even the same day.
+    if (days < 1 && !lapse) return null;
     const city = snap.city,
       c = w.cities[city],
       after = {

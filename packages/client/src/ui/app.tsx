@@ -803,7 +803,9 @@ function Report({ view }: { view: View }) {
         <p>
           {y >= 1
             ? `${plural(Math.round(y * 10) / 10, 'année')} ont passé en ville.`
-            : `${since(r.days)} ${r.days > 1 ? 'ont' : 'a'} passé en ville.`}{' '}
+            : r.days
+              ? `${since(r.days)} ${r.days > 1 ? 'ont' : 'a'} passé en ville.`
+              : 'Quelques heures ont suffi.'}{' '}
           {r.lapse
             ? `${r.mayor} tient la mairie. ${r.lapse.campaign.length ? `La campagne est ouverte : ${r.lapse.campaign.join(', ')}.` : ''}`
             : r.stillMayor

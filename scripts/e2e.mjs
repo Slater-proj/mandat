@@ -295,7 +295,8 @@ try {
     });
     const d0 = await back.evaluate(() => window.mandat.S.tick);
     await back.click('.sheet button:has-text("Avancer jusqu’à la campagne")');
-    await back.waitForSelector('.lapse');
+    // A campaign about to open leaves no time to see the clock run: its result is then on the screen at once.
+    await back.waitForSelector('.lapse, .modal.wide');
     await back.waitForTimeout(2500);
     await shot(back, '23-accelere');
     await back.waitForSelector('.modal.wide', { timeout: 90000 });

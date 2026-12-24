@@ -4,6 +4,7 @@ import path from 'node:path';
 import { CELL, type ServerMsg } from '@mandat/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Game } from '../src/game.ts';
+import { step } from '../src/sim/engine.ts';
 
 /** Plays through the real message handler, with fake sockets: what a browser would send, what it would receive. */
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mandat-'));
@@ -186,6 +187,24 @@ describe('partie à plusieurs', () => {
     await expect.poll(() => game.lapse, { timeout: 4000 }).toBeNull();
     expect(game.world.day).toBeLessThan(c.electionDay - 40);
     other.close();
+  });
+  it('une campagne qui ouvre le jour même est annoncée quand même', async () => {
+    const f = await join('Alix'),
+      c = game.world.cities[1];
+    c.candidates = [];
+    // A hamlet holds no election.
+    for (let i = 0; i < 6000 && c.pop < 14; i++) step(game.world, { present: () => false });
+    while (game.world.tick % 144 !== 72) step(game.world, { present: () => false });
+    // Noon. It opens at midnight: less than a day away.
+    c.electionDay = game.world.day + 5;
+    const from = game.world.tick;
+    await f.say({ t: 'lapse', city: 1, on: true }, 'lapse');
+    await expect
+      .poll(() => f.last('welcome')?.report?.lapse?.campaign.length ?? 0, { timeout: 8000 })
+      .toBeGreaterThan(0);
+    expect(game.world.tick - from).toBeLessThanOrEqual(144);
+    expect(game.lapse).toBeNull();
+    f.close();
   });
   it('un administrateur confie une mairie, sans voler celle d’un autre joueur', async () => {
     const w = game.world,
