@@ -72,7 +72,7 @@ import { Fall, type FallKind, flames } from './elements.ts';
 import { Errands, finish, type Job } from './errands.ts';
 import { FLUES } from './estates.ts';
 import { FACADE, POOL, pools } from './facade.ts';
-import { FLEET, headlight, headlightMat, isCar, LIVERY, vehicle, vehicleOf } from './fleet.ts';
+import { FLEET, headlight, headlightMat, isCar, LIVERY, PAINT, vehicle, vehicleOf } from './fleet.ts';
 import { BLOOM, CATTAIL, HAZEL, HERBS, herbTint, patch, undergrowth } from './flora.ts';
 import { LEAVES, leaves } from './foliage.ts';
 import { GAIT, MANNER, stroll } from './gaits.ts';
@@ -101,7 +101,7 @@ import {
   waterMat,
   willow,
 } from './look.ts';
-import { jostle, rank, type Walker } from './manners.ts';
+import { inLine, jostle, rank, type Walker } from './manners.ts';
 import { Mist } from './mist.ts';
 import { bike, blades, bus, capsule, model, moto, variants, walker } from './models.ts';
 import { Pilot } from './pilot.ts';
@@ -350,12 +350,6 @@ const BEAST = `
       float feed = still * smoothstep(0.05, 0.45, sin(uTime * 0.33 + hc * 80.0)), a = feed * 1.15 + sin(ph * 2.0) * 0.05 * walk, c = cos(a), s = sin(a); vec2 d = vec2(position.z - win.x, position.y - win.y);
       transformed.z = win.x + d.x * c + d.y * s; transformed.y = win.y + d.y * c - d.x * s; }
     else transformed.y += abs(cos(quick)) * 0.003 * amp;`;
-/** Colours cars are really sold in: white, greys and black first, then blue, red, and the odd original. */
-const PAINT = [
-  ...['#f1f3f4', '#f1f3f4', '#e4e6e6', '#b9bfc3', '#b9bfc3', '#8b9298', '#8b9298', '#5b6167', '#3b4046', '#3b4046'],
-  ...['#24272b', '#24272b', '#2f4f80', '#3f6fa0', '#22395c', '#a8322b', '#c0453a', '#7a2a2c', '#d8cdb6', '#5a6b50'],
-  ...['#d08a35', '#6fa3b5'],
-];
 /** Passers-by: the role of each part is in win.z, the look derives from the clothing colour, unique to each person. */
 const PEOPLE = `
 #ifdef USE_INSTANCING_COLOR
@@ -463,9 +457,13 @@ if (vWin.z > 0.5) {
   vec3 r = kd < 1.5 ? vec3(0.23, 0.24, 0.8) : kd < 2.5 ? vec3(0.47, 0.14, 0.9) : kd < 3.5 ? vec3(0.43, 0.08, 0.72) : kd < 4.5 ? vec3(0.17, 0.22, 0.8) : vec3(0.44, 0.42, 0.86);
   float dx = abs(f.x - 0.5), m = (1.0 - smoothstep(r.x - fw.x, r.x + fw.x, dx)) * smoothstep(r.y - fw.y, r.y + fw.y, f.y) * (1.0 - smoothstep(r.z - fw.y, r.z + fw.y, f.y));
   float far = smoothstep(0.45, 1.1, max(fw.x, fw.y)); m = mix(m, 2.0 * r.x * (r.z - r.y), far);
-  if (kd > 3.5 && kd < 4.5) { float s = step(r.x + 0.02, dx) * step(dx, 0.34) * step(r.y, f.y) * step(f.y, r.z) * (1.0 - far); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.42, 0.45), s); }
+  // Whatever is painted goes with the wall: each building has its own shutters, and smoked, bronze or blue panes.
+  vec3 wall = max(vColor.rgb, vec3(0.004)); float wl = dot(wall, vec3(0.3, 0.59, 0.11)), pot = fract(dot(vColor.rgb, vec3(91.7, 47.3, 73.1)));
+  vec3 shutter = pot < 0.24 ? vec3(0.2, 0.42, 0.45) : pot < 0.42 ? vec3(0.13, 0.27, 0.17) : pot < 0.58 ? vec3(0.09, 0.2, 0.38) : pot < 0.72 ? vec3(0.32, 0.08, 0.06) : pot < 0.86 ? vec3(0.3, 0.17, 0.09) : vec3(0.62, 0.6, 0.55);
+  if (kd > 3.5 && kd < 4.5) { float s = step(r.x + 0.02, dx) * step(dx, 0.34) * step(r.y, f.y) * step(f.y, r.z) * (1.0 - far); diffuseColor.rgb = mix(diffuseColor.rgb, shutter, s); }
   if (kd > 2.5 && kd < 3.5) diffuseColor.rgb = board(diffuseColor.rgb, c, f, far, house);
   vec3 glass = kd > 2.5 && kd < 3.5 ? mix(vec3(0.30, 0.34, 0.36), vec3(0.85, 0.74, 0.5), rn * 0.6) : mix(vec3(0.10, 0.17, 0.25), vec3(0.34, 0.50, 0.62), f.y * 0.55 + rn * 0.35);
+  if (kd > 1.5 && kd < 2.5) glass = mix(glass, dot(glass, vec3(0.3, 0.59, 0.11)) * mix(vec3(1.0), vec3(wall.r, wall.g, min(wall.b, wall.g)) / wl, 0.4), 0.2 + pot * 0.6) * mix(0.72, 1.06, smoothstep(0.05, 0.5, wl));
   float fr = (1.0 - smoothstep(r.x + 0.055, r.x + 0.055 + fw.x, dx)) * smoothstep(r.y - 0.075 - fw.y, r.y - 0.075, f.y) * (1.0 - smoothstep(r.z + 0.05, r.z + 0.05 + fw.y, f.y)) * (1.0 - far);
   if (kd < 1.5 || (kd > 3.5 && kd < 4.5)) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.78, 0.72), fr * 0.75); diffuseColor.rgb *= 1.0 - 0.35 * fr * step(f.y, r.y - 0.045); }
   glass *= 1.0 - 0.5 * smoothstep(r.z - 0.16, r.z, f.y); if (kd < 1.5 || kd > 3.5) glass = mix(glass, vec3(0.72, 0.68, 0.60), step(0.55, fract(rn * 7.0)) * step(r.x * 0.45, dx) * 0.7);
@@ -746,13 +744,15 @@ const STAND = pose();
 const passer = (id: number): Kind =>
   id % 23 === 7 ? 'suit' : id % 41 === 9 ? 'police' : id % 53 === 11 ? 'medic' : hash(id * 1.3) < 0.5 ? 'woman' : 'man';
 /** What an activity of the simulation looks like: same order as `sendCrowd` on the server. */
+/** Rank of 'clinic' in that list. */
+const WAITING = 15;
 const doing = (act: number, id: number, young: boolean, at: string) =>
   young
     ? 'play'
     : act === 1
       ? 'shout'
       : act === 7
-        ? 'dance'
+        ? 'shout'
         : act === 10
           ? 'work'
           : act === 2 || act === 5 || act === 11
@@ -3063,11 +3063,14 @@ export class View {
 
   // --- render loop ---
   private jostled = 0;
+  /** Seconds since the last picture. */
+  private lapse = 0;
   private moveActors(t: number, sec: number) {
     const n = this.actors.map(() => 0),
       wide = this.zoom > 75;
     this.mark.visible = false;
     this.wet = [];
+    this.held = [];
     // People step aside for each other before anybody is drawn.
     const walkers: (Walker & { tr: Journey })[] = [];
     if (!wide)
@@ -3085,7 +3088,8 @@ export class View {
           tr,
         });
       }
-    jostle(walkers, Math.min(0.1, Math.max(0, sec - this.jostled)) * Math.min(2, this.beat));
+    this.lapse = Math.min(0.1, Math.max(0, sec - this.jostled));
+    jostle(walkers, this.lapse * Math.min(2, this.beat));
     this.jostled = sec;
     if (!wide)
       for (const { tr, side } of walkers) {
@@ -3109,6 +3113,11 @@ export class View {
           shown(tr),
           tr.g,
         );
+        if (tr.h && this.zoom < 45 && shown(tr) > 0.6 && !this.pilot.on) {
+          const X = p.x - Math.cos(p.a) * off,
+            Z = p.z + Math.sin(p.a) * off;
+          this.held.push(X, this.yRoad(X, Z), Z, p.a, tr.i, tr.h);
+        }
         // One in nine is out with the dog, a step ahead on the leash.
         if (tr.i % 9 === 4 && shown(tr) > 0.9)
           this.life.zoo.leads.push(
@@ -3134,6 +3143,7 @@ export class View {
     if (!wide && !this.wasUnder) seaside(this, this.life, this.bather);
     if (this.rides.size) this.park();
     this.life.umbrellas(this.wet);
+    this.life.loads(this.held);
     this.beams.count = this.shine;
     this.beams.instanceMatrix.needsUpdate = true;
     (this.beams.material as T.MeshBasicMaterial).opacity = Math.max(0, uni.night.value - 0.25) * 0.75;
@@ -3323,6 +3333,10 @@ export class View {
     this.actors[0].setColorAt(n[0], this.c);
     this.actorIds[0][n[0]++] = id;
   };
+  /** What walkers carry, see `Life.loads`. */
+  private held: number[] = [];
+  /** Place of everybody who queues, as drawn: they step forward when the first one goes in. */
+  private queued = new Map<number, number>();
   /** Those who have arrived: in the park, on a terrace, at the protest, in the school yard. */
   private crowd(n: number[], wide: boolean) {
     this.drawn = n;
@@ -3338,7 +3352,11 @@ export class View {
     }
     // Gatherings are counted first, so that everybody has a place in the rows.
     const all = new Map<number, number>(),
-      stood = new Map<number, number>();
+      stood = new Map<number, number>(),
+      waits = new Map<number, number>(),
+      queued = new Map<number, number>(),
+      // Places gained per picture: two a second.
+      pace = this.lapse * 2;
     for (let i = 0; i < l.length; i += 3)
       if ((l[i + 2] & (YOUNG - 1)) === 1) all.set(l[i + 1], (all.get(l[i + 1]) ?? 0) + 1);
     for (let i = 0; i < l.length && n[0] < 5900; i += 3) {
@@ -3365,7 +3383,14 @@ export class View {
         r2 = hash(id * 1.7 + 3),
         walk = STROLL[b.type],
         open = !!walk || b.type === 'park' || b.type === 'stadium' || b.type === 'hall',
-        play = act === 7 || (young && b.type === 'park');
+        play = act === 7 || (young && b.type === 'park'),
+        ticket = act === WAITING || (act === 3 && b.type === 'com') ? (waits.get(b.id) ?? 0) : -1,
+        // The clinic calls one after the other; a shop only has a queue once two customers are looking around.
+        turn = act === WAITING ? ticket : ticket - 2;
+      if (ticket >= 0) waits.set(b.id, ticket + 1);
+      const line = turn >= 0 && turn < 12;
+      // The others are inside.
+      if (turn >= 12) continue;
       // Everybody goes from one spot to the next and stops there a while: a bench, a friend, a shop window.
       let mx = 0,
         mz = 0,
@@ -3394,14 +3419,27 @@ export class View {
         x = at.x + (r2 - 0.5) * 0.03;
         z = at.z + (hash(id * 2.3) - 0.5) * 0.03;
       }
+      let face = go.a,
+        still = !go.on;
+      if (line) {
+        const was = this.queued.get(id) ?? turn,
+          at = was + Math.sign(turn - was) * Math.min(pace, Math.abs(turn - was)),
+          p = inLine(Math.floor(at), k),
+          q = inLine(Math.ceil(at), k);
+        queued.set(id, at);
+        x = p.x + (q.x - p.x) * (at % 1) + (r2 - 0.5) * 0.015;
+        z = p.z + (q.z - p.z) * (at % 1);
+        face = p.a + (r2 - 0.5) * 0.5;
+        still = at === turn;
+      }
       const X = b.x + k / 2 + x * c + z * s,
         Z = b.y + k / 2 - x * s + z * c,
         y =
           open && act !== 1
             ? this.yBase(b.x, b.y, k) + 0.03
             : Math.max(this.yBase(b.x, b.y, k) + 0.01, this.yRoad(X, Z) - 0.02),
-        dir = act === 1 ? rot + Math.PI : go.a + rot,
-        gait = act === 1 ? GAIT.cheer : !go.on || !this.beat ? GAIT.stand : play ? GAIT.run : GAIT.walk;
+        dir = act === 1 ? rot + Math.PI : face + rot,
+        gait = act === 1 ? GAIT.cheer : still || !this.beat ? GAIT.stand : play ? GAIT.run : GAIT.walk;
       if (this.pilot.on) {
         if (
           this.folks(
@@ -3411,7 +3449,7 @@ export class View {
             y,
             Z,
             dir,
-            go.on ? undefined : doing(act, id, young, b.type),
+            still ? doing(act, id, young, b.type) : undefined,
           )
         )
           continue;
@@ -3429,6 +3467,7 @@ export class View {
         this.mark.visible = true;
       }
     }
+    this.queued = queued;
     // Builders, in their yellow jackets, on every site one can see.
     for (const id of this.sites) {
       const b = S.buildings.get(id);

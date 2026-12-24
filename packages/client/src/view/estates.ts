@@ -4,6 +4,7 @@
  * that two farms of the same region never look like twins. The street is always towards +z.
  */
 import * as T from 'three';
+import { coach, PAINT, type Still, still, stillOf } from './fleet.ts';
 import { LEISURE } from './leisure.ts';
 import { type Kit, plot } from './models.ts';
 import { ball, smooth } from './sculpt.ts';
@@ -63,19 +64,27 @@ export class Plot {
     }
     return this;
   }
-  car(x: number, z: number, ry = 0, c = this.pick(CARS)) {
-    return this.put(x, z, ry, () =>
-      this.k.box(0, 0.032, 0, 0.082, 0.032, 0.17, c).box(0, 0.064, -0.012, 0.07, 0.026, 0.085, '#26323d'),
-    );
+  /** One more triangle list, painted: see `still` in fleet.ts. */
+  private stand(l: Still, c: string) {
+    for (const t of l) {
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(t.v.flat(), 3));
+      this.k.add(g, t.c || c);
+    }
+  }
+  car(x: number, z: number, ry = 0, c = '') {
+    // Digits far down the draw: two neighbours seldom get the same paint.
+    const own = PAINT[Math.floor(((this.k.rnd() * 997) % 1) * PAINT.length)];
+    return this.put(x, z, ry, () => this.stand(still(stillOf((this.k.rnd() * 991) % 1)), c || own), 0.8, 0.026);
   }
   truck(x: number, z: number, ry = 0, c = this.pick(CARS), load = '') {
+    if (!load) return this.put(x, z, ry, () => this.stand(still('lorry'), c), 0.95, 0.022);
     return this.put(x, z, ry, () => {
       this.k
         .box(0, 0.04, 0.17, 0.11, 0.11, 0.1, c)
         .box(0, 0.095, 0.222, 0.095, 0.045, 0.004, '#26323d')
         .box(0, 0.04, -0.03, 0.1, 0.02, 0.32, '#39424a');
-      if (load) this.k.box(0, 0.06, -0.04, 0.13, 0.05, 0.28, c).box(0, 0.09, -0.04, 0.11, 0.035, 0.24, load);
-      else this.k.box(0, 0.06, -0.04, 0.12, 0.14, 0.28, WHITE);
+      this.k.box(0, 0.06, -0.04, 0.13, 0.05, 0.28, c).box(0, 0.09, -0.04, 0.11, 0.035, 0.24, load);
       for (const s of [-1, 1])
         for (const w of [0.16, -0.06, -0.14]) this.k.box(s * 0.055, 0.022, w, 0.02, 0.045, 0.045, '#1d2024');
     });
@@ -1109,7 +1118,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
     // Test loop around the yard of finished cars.
     p.flat(-0.6, 1.25, 3.4, 1.9, ASPH, 1).flat(-0.6, 1.25, 2.9, 1.4, '#a4bd84', 2).flat(-0.6, 1.25, 2.6, 1.1, ASPH, 3);
     for (let z = 0; z < 4; z++)
-      for (let x = 0; x < 14; x++) if (p.r() < 0.88) p.car(-1.75 + x * 0.177, 0.84 + z * 0.27, 0, p.pick(CARS));
+      for (let x = 0; x < 14; x++) if (p.r() < 0.88) p.car(-1.75 + x * 0.177, 0.84 + z * 0.27);
     p.car(-2.18, 1.2, 0, RED).car(0.95, 1.5, Math.PI, '#ffffff');
     for (let i = 0; i < 3; i++) p.truck(1.45 + i * 0.32, 1.25, 0, WHITE);
     p.stack(2.2, -2.2, 0.08, 1.35).fence(0.13, '#8b979d', [1.75, 0.7]);
@@ -1682,13 +1691,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
       [0.35, 0.02],
       [-0.2, 0.62],
     ])
-      if (p.r() < 0.85)
-        p.put(x, z, Math.PI / 2, () =>
-          k
-            .box(0, 0.04, 0, 0.13, 0.07, 0.46, c)
-            .box(0, 0.11, 0, 0.126, 0.06, 0.45, '#2c3b47')
-            .box(0, 0.17, 0, 0.13, 0.02, 0.46, '#f3f4f2'),
-        );
+      if (p.r() < 0.85) p.put(x, z, Math.PI / 2, () => coach(k, c), 0.95, 0.024);
     p.block(0, -0.75, 1.7, 0.34, 2, WHITE, c);
     k.box(0.85, 0.02, 0.86, 0.04, 0.5, 0.04, '#59636a').box(0.85, 0.46, 0.86, 0.18, 0.14, 0.05, c, 0.7);
   },

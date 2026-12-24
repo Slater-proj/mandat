@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   around,
   heading,
+  inLine,
   jostle,
   leftToWalk,
   light,
@@ -85,6 +86,21 @@ describe('clignotants', () => {
     expect(signal(heading(2), heading(0))).toBe(-1);
     expect(signal(heading(3), heading(0))).toBe(1);
     expect(signal(heading(0), heading(0))).toBe(0);
+  });
+});
+describe('files d’attente', () => {
+  it('avancent place par place vers la porte, sans que deux personnes se marchent dessus', () => {
+    for (const k of [1, 2, 3]) {
+      const l = Array.from({ length: 12 }, (_, n) => inLine(n, k));
+      expect(l.every((q) => Math.abs(q.x) < k / 2)).toBe(true);
+      for (let i = 0; i < l.length; i++) {
+        // In front of the wall, and not on the road.
+        expect(l[i].z).toBeGreaterThan(k / 2);
+        expect(l[i].z).toBeLessThan(k / 2 + 0.36);
+        for (let j = 0; j < i; j++) expect(Math.hypot(l[i].x - l[j].x, l[i].z - l[j].z)).toBeGreaterThan(0.09);
+        if (i) expect(Math.hypot(l[i].x - l[i - 1].x, l[i].z - l[i - 1].z)).toBeLessThan(0.1);
+      }
+    }
   });
 });
 describe('foules', () => {

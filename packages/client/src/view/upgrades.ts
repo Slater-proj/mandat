@@ -200,7 +200,8 @@ export function reskin(m: Mesh, from: number, floor: number, gen: number, seed: 
     const up = m.n[i + 1] > 0.3;
     if (up && m.p[i + 1] - floor < 0.16) continue;
     const to = up ? roof : shell,
-      k = up ? t : t * 0.85;
+      // Streets keep their own colours, even in the age of robots.
+      k = up ? t : Math.min(0.28, t * 0.5);
     m.c[i] = r + (to.r - r) * k;
     m.c[i + 1] = g + (to.g - g) * k;
     m.c[i + 2] = b + (to.b - b) * k;

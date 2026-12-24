@@ -6,10 +6,12 @@
 
 import type { BuildingDTO } from '@mandat/shared';
 import * as T from 'three';
+import { PAINT, still, stillOf } from './fleet.ts';
 import { garden } from './foliage.ts';
 import { oddHouse, oddRow, oddTower, oddWorks } from './forms.ts';
 import { grown, scars } from './grown.ts';
 import { BANK, TREE } from './models.ts';
+import { MOODS, moodOf, PLAIN, washOf } from './moods.ts';
 import { patina } from './patina.ts';
 import { cut, props, steps, top } from './rise.ts';
 import { plant, storefront } from './shops.ts';
@@ -66,6 +68,8 @@ export class Raw {
   private s = 1;
   private f = 1;
   private dark = false;
+  /** Nuance of this very building, laid over its walls and roof. White: none. */
+  wash: readonly number[] = PLAIN;
   at(x: number, y: number, z: number, rot: number, seed: number, shade = 1, dark = false) {
     this.ox = x;
     this.oy = y;
@@ -75,6 +79,7 @@ export class Raw {
     this.s = (seed % 2147483646) + 1;
     this.f = shade;
     this.dark = dark;
+    this.wash = PLAIN;
     for (let i = 0; i < 4; i++) this.r();
     return this;
   }
@@ -157,6 +162,8 @@ export class Raw {
     const q = rgb(c),
       f = this.f,
       mt = this.mat.get(c) ?? 0,
+      // Built stuff only: stone, brick, render, wood, metal, tiles. Never lawns, paving or cars.
+      t = (mt > 0 && mt < 6) || mt === 8 ? this.wash : PLAIN,
       sd = kind ? kind + (this.dark ? 10 : 0) + 0.05 + this.r() * 0.9 : 0;
     // Lawns and their banks are lit like the ground around them.
     if (mt === 9) [nx, ny, nz] = [0, 1, 0];
@@ -164,7 +171,7 @@ export class Raw {
       const e = v[i];
       this.p.push(this.ox + e[0] * this.cs + e[2] * this.sn, this.oy + e[1], this.oz - e[0] * this.sn + e[2] * this.cs);
       this.n.push(nx * this.cs + nz * this.sn, ny, -nx * this.sn + nz * this.cs);
-      this.c.push(q[0] * f, q[1] * f, q[2] * f);
+      this.c.push(q[0] * f * t[0], q[1] * f * t[1], q[2] * f * t[2]);
       this.g.push(glow ? (this.dark ? 0 : glow) : -mt);
       if (uv) this.w.push(uv[i][0], uv[i][1], sd);
       else this.w.push(0, 0, 0);
@@ -404,6 +411,16 @@ export class Raw {
       [this.g[i + 1], this.g[i + 2]] = [this.g[i + 2], this.g[i + 1]];
     }
   }
+  /** A car at rest, one of the models of the roads. */
+  car(x: number, z: number, ry = 0, c: C = this.pick(PAINT), y = 0.022, size = 0.84) {
+    const [q, s] = [Math.cos(ry) * size, Math.sin(ry) * size];
+    for (const t of still(stillOf(this.r())))
+      this.face(
+        t.v.map(([a, b, d]) => [x + a * q + d * s, y + b * size, z - a * s + d * q]),
+        t.c || c,
+      );
+    return this;
+  }
   build() {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3));
@@ -524,6 +541,23 @@ export interface Around {
   right: boolean;
   corner: number;
   green: number;
+}
+/** Look of a building: the style asked by the planning rules, in the colours of its district. */
+const looks = new Map<string, { L: Look; mat: Map<C, number> }>();
+function dressed(b: BuildingDTO) {
+  const s = LOOK[b.s] ? b.s : 0,
+    m = moodOf(b, MOODS[s].length),
+    key = `${s}/${m}`;
+  let l = looks.get(key);
+  if (!l) {
+    const { wall, roof, trim, brick, tile } = MOODS[s][m],
+      mat = new Map(MATTER[s]);
+    for (const c of wall) mat.set(c, brick?.includes(c) ? 3 : [5, 3, 8, 4, 8, 8][s]);
+    for (const c of roof) mat.set(c, tile ? 1 : [2, 2, 1, 2, 8, 8][s]);
+    l = { L: { ...LOOK[s], wall, roof, trim }, mat };
+    looks.set(key, l);
+  }
+  return l;
 }
 const base = (k: Raw, c: C) => k.plot(c);
 /** Roof matching the style; returns the added height. */
@@ -656,10 +690,7 @@ function house(k: Raw, b: BuildingDTO, L: Look, a: Around) {
     k.box(gx, 0.02, 0.012, 0.12, 0.12, 0.01, '#eef0ee');
     k.box(gx, 0.02, 0.25, 0.13, 0.004, 0.46, '#bdb9ae');
     if (k.has(0.6)) {
-      const c = k.pick(['#c23b34', '#e9ecee', '#2f4f7d', '#3a3f45', '#8fa3ad', '#d9a441']);
-      k.box(gx, 0.034, 0.18, 0.098, 0.03, 0.21, c).hip(gx, 0.064, 0.165, 0.088, 0.036, 0.14, '#27323c', 0.55, c);
-      for (const q of [-1, 1])
-        for (const e of [-1, 1]) k.box(gx + q * 0.044, 0.024, 0.18 + e * 0.062, 0.018, 0.036, 0.038, '#1d2024');
+      k.car(gx, 0.19);
     }
   } else if (k.has(0.5)) {
     const X = x > 0 ? -0.34 : 0.34;
@@ -1098,8 +1129,9 @@ function works(k: Raw, b: BuildingDTO, L: Look): number[][] {
 }
 /** Draws a zoned building. Returns chimney outlets in local coordinates. */
 export function construct(k: Raw, b: BuildingDTO, a: Around): number[][] {
-  const L = LOOK[b.s] ?? LOOK[0];
-  k.mat = MATTER[b.s] ?? MATTER[0];
+  const { L, mat } = dressed(b);
+  k.mat = mat;
+  k.wash = washOf(b);
   let out: number[][] = [];
   const from = k.p.length;
   if (b.type === 'res') {

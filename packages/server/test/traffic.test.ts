@@ -1,7 +1,7 @@
 import { type BType, CAR_PARKS, MAP, ROAD_CAPACITY, WATER } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { createWorld } from '../src/sim/engine.ts';
-import { go } from '../src/sim/mind.ts';
+import { go, load } from '../src/sim/mind.ts';
 import { bottleneck, circled, hunted, park, parkingDaily, parkingOf, room, unpark } from '../src/sim/parking.ts';
 import { unclog } from '../src/sim/steward.ts';
 import { refreshLines } from '../src/sim/transport.ts';
@@ -68,6 +68,20 @@ describe('circulation', () => {
     for (let k = 0; k < 60 && w.road[i] === 1; k++) unclog(w, c, 0);
     expect(w.road[i]).toBe(2);
     expect(c.money).toBeLessThan(20000);
+  });
+});
+describe('ce que l’on porte', () => {
+  it('dit d’où l’on vient ou ce que l’on va faire', () => {
+    expect(load(1, 'shop', 'home', null)).toBe(1);
+    expect(load(1, 'home', 'study', null)).toBe(2);
+    expect(load(3, 'home', 'work', null)).toBe(3);
+    expect(load(1, 'home', 'leisure', null)).toBeUndefined();
+    const w = createWorld(7);
+    run(w, 3.5);
+    const seen = [...w.trips.values()];
+    expect(seen.some((t) => t.h)).toBe(true);
+    // Only walkers have something in hand: the others put it in the boot.
+    expect(seen.every((t) => !t.h || t.m === 0)).toBe(true);
   });
 });
 describe('stationnement', () => {

@@ -634,12 +634,16 @@ export interface AnnalDTO {
 }
 /** On foot, by car, by bus, by bike, by motorbike. */
 export type TripMode = 0 | 1 | 2 | 3 | 4;
+/** In the hand of a walker: 1 shopping, 2 a school bag, 3 a briefcase, 4 flowers. */
+export type Load = 1 | 2 | 3 | 4;
 export interface TripDTO {
   i: number;
   /** Child on the way. */
   y?: 1;
   /** Way of walking, when it is not the ordinary one (see HUMOURS). */
   g?: number;
+  /** What they carry, when it says where they come from or go to. */
+  h?: Load;
   m: TripMode;
   p: number[];
   s: number;

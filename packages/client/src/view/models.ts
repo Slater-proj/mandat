@@ -6,6 +6,7 @@ import { aircraft } from './aircraft.ts';
 import { beast } from './beasts.ts';
 import { boat } from './boats.ts';
 import { estate, hasPlan } from './estates.ts';
+import { coach, utility } from './fleet.ts';
 import { garden } from './foliage.ts';
 import { hall } from './halls.ts';
 import { ride } from './leisure.ts';
@@ -240,16 +241,9 @@ export class Kit {
     );
   }
   /** Parked vehicle, at street scale. */
-  van(x: number, z: number, c: C, band: C, long = 0.24, ry = 0) {
-    const C = Math.cos(ry),
-      S = Math.sin(ry),
-      b = (a: number, y: number, e: number, w: number, h: number, d: number, k: C, g = 0) =>
-        this.box(x + a * C + e * S, y, z - a * S + e * C, w, h, d, k, g, ry);
-    b(0, 0.036, 0, long, 0.075, 0.1, c);
-    b(long * 0.36, 0.066, 0, long * 0.2, 0.034, 0.103, '#26323d');
-    b(0, 0.062, 0, long * 0.6, 0.014, 0.104, band);
-    b(long * 0.1, 0.111, 0, 0.05, 0.012, 0.06, '#4aa3ff', 1);
-    for (const q of [-0.32, 0.32]) b(long * q, 0.02, 0, 0.042, 0.036, 0.108, '#1d2024');
+  van(x: number, z: number, c: string, band: string, long = 0.24, ry = 0) {
+    // Those who may be called at any time keep their light on the roof.
+    utility(this, x, z, ry + Math.PI / 2, long, c, band, c === '#ffffff' || c === '#d63427');
     return this;
   }
   build() {
@@ -908,24 +902,8 @@ export function moto() {
   return rider(k, 0.078, '#23252b').build();
 }
 export function bus() {
-  const k = wheels(new Kit(), 0.066, [-0.15, 0.15], 0.028)
-    .box(0, 0.022, 0, 0.15, 0.062, 0.48, '#2a9d8f')
-    .box(0, 0.084, 0, 0.146, 0.056, 0.474, '#2c3b47')
-    .box(0, 0.14, 0, 0.15, 0.022, 0.48, '#f3f4f2')
-    .box(0, 0.162, -0.06, 0.09, 0.016, 0.2, '#c9d0d2')
-    .box(0, 0.142, 0.241, 0.1, 0.015, 0.004, '#ffc861', 1);
-  for (let i = -3; i <= 3; i++) k.box(0, 0.084, i * 0.068, 0.151, 0.056, 0.006, '#2a9d8f');
-  for (const s of [-1, 1])
-    k.box(s * 0.05, 0.035, 0.241, 0.028, 0.013, 0.004, '#fff3c4', 1).box(
-      s * 0.05,
-      0.035,
-      -0.241,
-      0.028,
-      0.013,
-      0.004,
-      '#e0352b',
-      0.8,
-    );
+  const k = new Kit();
+  coach(k);
   return k.build();
 }
 /** Passer-by: 1 skin, 2 hair, 3 trousers, 4 clothes, 5 dress, 6 backpack, 7 long hair. The shader picks each look and animates walking. */

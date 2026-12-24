@@ -63,11 +63,6 @@ function stall(k: Raw, x: number, z: number, w: number, colours: C[]) {
 const drums = (k: Raw, x: number, z: number, c: C, n = 4) => {
   for (let i = 0; i < n; i++) k.cyl(x + (i % 2) * 0.06, 0.02, z + ((i / 2) | 0) * 0.06, 0.026, 0.026, 0.07, c, 8);
 };
-function car(k: Raw, x: number, z: number, c: C, y = 0.02) {
-  k.box(x, y + 0.014, z, 0.098, 0.03, 0.21, c).box(x, y + 0.044, z, 0.07, 0.034, 0.15, '#27323c', { top: c });
-  for (const q of [-1, 1])
-    for (const e of [-1, 1]) k.box(x + q * 0.036, y, z + e * 0.075, 0.03, 0.03, 0.034, '#1d2024');
-}
 /** Usual small building: ground floor with a shopfront, homes above, pitched or flat roof. Returns the face of its front. */
 function shell(k: Raw, L: Look, wall: C, w: number, d: number, floors: number, front: C = wall) {
   const z = -0.1;
@@ -235,9 +230,9 @@ const CORNER: Record<string, Draw> = {
     k.box(-0.25, 0.14, 0.105, 0.28, 0.08, 0.01, '#a5afb4').box(-0.08, 0.02, 0.1, 0.03, 0.22, 0.02, '#d9dcd8');
     panel(k, -0.08, 0.245, 0.1, 0.72, s);
     k.box(0.09, 0.02, 0.17, 0.02, 0.1, 0.02, '#e8a321').box(0.09, 0.115, 0.17, 0.1, 0.012, 0.16, '#e8a321');
-    car(k, 0.09, 0.17, '#c23b34', 0.127);
-    car(k, -0.26, 0.32, k.pick(['#e9ecee', '#2f4f7d', '#d9a441']));
-    car(k, 0.39, 0.3, k.pick(['#3a3f45', '#8fa3ad', '#5d8a56']));
+    k.car(0.09, 0.17, 0, '#c23b34', 0.127);
+    k.car(-0.26, 0.32);
+    k.car(0.39, 0.3);
     for (let i = 0; i < 4; i++) k.cyl(0.38, 0.02 + i * 0.022, -0.06, 0.04, 0.04, 0.02, '#23272b', 9);
     drums(k, 0.36, -0.3, '#3b7a9e');
   },
@@ -328,7 +323,7 @@ const STREET: Record<string, Draw> = {
     k.box(0.14, 0.22, z + 0.05, 0.56, 0.012, 0.1, s);
     for (const x of [-0.22, 0.12, 0.3]) k.vent(x, 0.29, -0.16);
     ['#e9ecee', '#2f4f7d', '#c23b34', '#3a3f45'].forEach((c, i) => {
-      if (i !== 1 || k.has(0.6)) car(k, -0.1 + i * 0.15, 0.37, c);
+      if (i !== 1 || k.has(0.6)) k.car(-0.1 + i * 0.15, 0.37, 0, c);
     });
     // Trolleys in their shelter.
     for (let i = 0; i < 4; i++) k.box(-0.42, 0.03, 0.3 + i * 0.035, 0.05, 0.05, 0.024, '#b9c3c9');
@@ -566,7 +561,7 @@ const PLANT: Record<string, Plant> = {
     panel(k, 0, h - 0.04, 0.092, 0.5, '#c8543f');
     // The day's production, in rows.
     const c = ['#c23b34', '#e9ecee', '#2f4f7d', '#3a3f45', '#d9a441', '#5d8a56'];
-    for (let i = 0; i < 6; i++) car(k, -0.38 + i * 0.152, 0.35, c[i]);
+    for (let i = 0; i < 6; i++) k.car(-0.38 + i * 0.152, 0.35, 0, c[i]);
     return [];
   },
   'Laboratoire pharmaceutique'(k, lv) {
@@ -586,7 +581,7 @@ const PLANT: Record<string, Plant> = {
       { glow: 0.8 },
     );
     k.box(0.26, 0.021, 0.3, 0.3, 0.004, 0.26, '#8dbb62').tree(0.2, 0.34, 0.8).tree(0.38, 0.24, 0.7);
-    car(k, -0.28, 0.36, '#e9ecee');
+    k.car(-0.28, 0.36, 0, '#e9ecee');
     return [];
   },
   'Usine robotique'(k, lv) {

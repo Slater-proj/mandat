@@ -1,5 +1,7 @@
 /** Buildings added in 0.3, construction sites, animals and rescue vehicles. Same kit as models.ts. */
+
 import * as T from 'three';
+import { engine, utility } from './fleet.ts';
 import type { Kit } from './models.ts';
 
 const LAWN = '#8dbb62',
@@ -346,21 +348,10 @@ export function site(k: Kit, size: number) {
 export function moving(q: Kit, k: string): boolean {
   switch (k) {
     case 'truck':
-      q.box(0, 0.035, -0.03, 0.15, 0.1, 0.36, '#d63427')
-        .box(0, 0.035, 0.19, 0.15, 0.1, 0.09, '#d63427')
-        .box(0, 0.085, 0.215, 0.14, 0.05, 0.05, '#26323d')
-        .box(0, 0.09, -0.03, 0.153, 0.014, 0.36, '#f3efe6')
-        .box(0, 0.14, -0.05, 0.05, 0.014, 0.4, '#d5d9da')
-        .box(0, 0.14, 0.18, 0.1, 0.018, 0.03, '#4aa3ff', 1);
-      for (const s of [-1, 1]) for (const z of [-0.12, 0.15]) q.box(s * 0.066, 0, z, 0.024, 0.055, 0.055, '#1d2024');
+      engine(q);
       break;
     case 'ambulance':
-      q.box(0, 0.03, -0.03, 0.13, 0.11, 0.22, '#ffffff')
-        .box(0, 0.03, 0.1, 0.13, 0.065, 0.08, '#ffffff')
-        .box(0, 0.085, 0.085, 0.12, 0.035, 0.05, '#26323d')
-        .box(0, 0.07, -0.03, 0.133, 0.018, 0.222, '#d6453a')
-        .box(0, 0.14, 0.04, 0.09, 0.016, 0.03, '#4aa3ff', 1);
-      for (const s of [-1, 1]) for (const z of [-0.09, 0.09]) q.box(s * 0.058, 0, z, 0.02, 0.046, 0.046, '#1d2024');
+      utility(q, 0, 0, 0, 0.27, '#ffffff', '#d6453a', true);
       break;
     case 'plow':
       q.box(0, 0.035, -0.05, 0.14, 0.09, 0.24, '#f2b43c')

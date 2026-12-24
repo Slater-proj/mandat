@@ -20,7 +20,7 @@ import { wake } from './boats.ts';
 import { Raw } from './build.ts';
 import { Dust, disc, fireball, soft } from './dust.ts';
 import { CLOSE_UP, Field, type PutVehicle } from './field.ts';
-import { vehicle } from './fleet.ts';
+import { PAINT, vehicle } from './fleet.ts';
 import { GAIT, stroll } from './gaits.ts';
 import { Gale } from './gale.ts';
 import { PENS, rides } from './leisure.ts';
@@ -56,6 +56,10 @@ interface Boat {
   v: number;
 }
 const UP = new T.Vector3(0, 1, 0);
+/** Paints of shopping and school bags, briefcases and flowers. */
+const BAGS = ['#f0ece0', '#c8372f', '#5d8a56', '#d9a441', '#2f6fae', '#b9855a'],
+  CASES = ['#4a3222', '#23252b', '#6b4526'],
+  BLOOMS = ['#e0567a', '#f2c14e', '#ffffff', '#b06ac0'];
 /** What people come to see from the sky. */
 const SIGHTS = new Set(['wheel', 'arch', 'glasshouse', 'reserve', 'lighthouse', 'memorial', 'stadium', 'fair', 'zoo']);
 interface Fx {
@@ -121,6 +125,9 @@ const TINTED = new Set([
   'sign',
   'umbrella',
   'parasol',
+  'bag',
+  'satchel',
+  'bouquet',
   'muzzle',
   'towel',
   'spark',
@@ -139,8 +146,7 @@ type Herd = WildDTO['herds'][number];
 const FLAGS = ['#2f5fa8', '#c0392f', '#2f7d57', '#d79a2b'];
 /** Buildings with a part that moves, besides those that fly a flag. */
 /** Models of the cars at rest, and their paint. */
-const RESTING = ['sedan', 'hatch', 'suv'] as const,
-  PAINTS = ['#c8543f', '#f2f4f5', '#3b7a9e', '#4a545c', '#d9a53a', '#a9b3b8', '#2f7d57', '#7a2f3a', '#e4dccb'];
+const RESTING = ['sedan', 'hatch', 'suv'] as const;
 const MOVERS = new Set(['wheel', 'observatory', 'lighthouse', 'fountain', 'park', 'fair', 'zoo']);
 export class Life {
   private m: Record<string, T.InstancedMesh> = {};
@@ -247,6 +253,9 @@ export class Life {
       ['balloon', 6],
       ['snowman', 90],
       ['umbrella', 900],
+      ['bag', 700],
+      ['satchel', 500],
+      ['bouquet', 120],
       ['parasol', 160],
       ['rifle', 60],
       ['muzzle', 12],
@@ -727,7 +736,7 @@ export class Life {
             b.y + b.n / 2 - q.x * s + z * c,
             rot + nose + (h1(id + 2) - 0.5) * 0.05,
             0.86,
-            PAINTS[Math.floor(h1(id + 3) * PAINTS.length)],
+            PAINT[Math.floor(h1(id + 3) * PAINT.length)],
           );
         }
       }
@@ -948,6 +957,18 @@ export class Life {
         ['#23252b', '#c8372f', '#2747a0', '#f2b43c', '#5d8a56', '#23252b'][l[i + 4] % 6],
       );
     this.done('umbrella', l.length / 5);
+  }
+  /** What people carry: x, y, z, heading, identity, load. */
+  loads(l: number[]) {
+    const n = { bag: 0, satchel: 0, bouquet: 0 },
+      sc = Math.max(1, Math.min(1.7, this.v.zoom / 13));
+    for (let i = 0; i < l.length; i += 6) {
+      const [x, y, z, a, id, h] = l.slice(i, i + 6),
+        k = h === 2 ? 'satchel' : h === 4 ? 'bouquet' : 'bag',
+        c = h === 3 ? CASES : k === 'bouquet' ? BLOOMS : BAGS;
+      this.put(k, n[k]++, x, y, z, a, sc, c[id % c.length]);
+    }
+    for (const k of ['bag', 'satchel', 'bouquet'] as const) this.done(k, n[k]);
   }
   /** Follows a moving thing smoothly between two messages of the server. */
   private track(key: string, x: number, z: number, sec: number, dt: number, speed: number) {

@@ -116,6 +116,23 @@ export function jostle(l: Walker[], dt: number) {
   }
 }
 /**
+ * Place `n` of a queue in front of a building `k` cells wide: in single file along the window, then back again one
+ * step further out.
+ * `a`: where they look, seen from the building.
+ */
+export function inLine(n: number, k: number) {
+  const step = 0.095,
+    row = Math.floor((k - 0.16) / step),
+    r = Math.floor(n / row),
+    i = n % row,
+    back = r % 2;
+  return {
+    x: 0.08 - k / 2 + (back ? row - 1 - i : i) * step,
+    z: k / 2 + 0.05 + r * step,
+    a: back ? Math.PI / 2 : -Math.PI / 2,
+  };
+}
+/**
  * Places of a gathering in front of a building `k` cells wide: rows facing it, shoulder to shoulder, no deeper than the
  * street. A large one spreads along the street instead of piling up.
  */

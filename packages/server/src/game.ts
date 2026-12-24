@@ -331,6 +331,7 @@ export class Game {
         'forage',
         'wander',
         'beach',
+        'clinic',
       ];
     // Large worlds are thinned out evenly: every city keeps its crowd, not only the first ones.
     const thin = Math.ceil(w.agents.size / 1800);

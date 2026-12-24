@@ -14,14 +14,6 @@ const FH = 0.205,
   DOOR = ['#7b4a32', '#2f5d50', '#8c2f2f', '#30455e', '#c98a2c'];
 const door = (k: Raw, x: number, z: number, c: C = k.pick(DOOR)) =>
   k.box(x, 0.02, z + 0.006, 0.072, 0.15, 0.014, c).box(x, 0.02, z + 0.03, 0.11, 0.016, 0.06, '#cbc4b5');
-function car(k: Raw, x: number, z: number, ry = 0) {
-  const c = k.pick(['#c23b34', '#e9ecee', '#2f4f7d', '#3a3f45', '#8fa3ad', '#d9a441']),
-    turned = Math.abs(Math.sin(ry)) > 0.5,
-    [w, l] = turned ? [0.21, 0.098] : [0.098, 0.21];
-  k.box(x, 0.034, z, w, 0.03, l, c).box(x, 0.064, z, w * 0.72, 0.034, l * 0.72, '#27323c', { top: c });
-  for (const q of [-1, 1])
-    for (const e of [-1, 1]) k.box(x + q * w * 0.36, 0.022, z + e * l * 0.36, 0.034, 0.03, 0.034, '#1d2024');
-}
 /** What people keep in a garden. One or two of these per plot. */
 function garden(k: Raw, side: number, green: number) {
   const n = 1 + green + (k.has(0.5) ? 1 : 0);
@@ -354,7 +346,7 @@ export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
     k.box(0, 0.18, -0.02, 0.7, 0.014, 0.66, '#c9a878').rim(0, 0.194, -0.02, 0.7, 0.66, trim, 0.045, 0.008);
     k.box(-s * 0.12, 0.02, -0.14, 0.24, 0.16, 0.24, '#cfd4d6', { win: { k: 2, u: 2, v: 1 } });
     for (let i = 0; i < 6; i++) k.box(s * 0.28, 0.03 + i * 0.027, 0.44 - i * 0.026, 0.1, 0.012, 0.03, '#c9a878');
-    car(k, s * 0.12, -0.1);
+    k.car(s * 0.12, -0.1);
     dx = s * 0.28;
   } else if (form === 'wedge') {
     // One great slope covered with solar panels, all glass on the high side.
@@ -403,7 +395,7 @@ export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
   }
   k.box(dx, 0.02, 0.31, 0.075, 0.005, 0.36, '#d8d2c2');
   garden(k, dx > 0 ? -1 : 1, a.green);
-  if (k.has(0.3)) car(k, dx > 0 ? 0.33 : -0.33, 0.32);
+  if (k.has(0.3)) k.car(dx > 0 ? 0.33 : -0.33, 0.32);
   else edge(k, dx);
   return true;
 }
@@ -612,7 +604,7 @@ export function oddShop(k: Raw, L: Look, form: OddShop) {
         .box(x, 0.02, 0.2, 0.06, 0.11, 0.045, s)
         .box(x, 0.02, 0.04, 0.06, 0.11, 0.045, s);
     }
-    car(k, 0.02, 0.14);
+    k.car(0.02, 0.14);
     k.box(-0.43, 0.02, 0.42, 0.02, 0.3, 0.02, '#8b979d').box(-0.43, 0.3, 0.42, 0.11, 0.13, 0.03, s, { glow: 0.8 });
   } else if (form === 'diner') {
     k.box(0, 0.02, 0, 0.8, 0.19, 0.36, '#e6ebee', { win: { k: 2, u: 6, v: 1 } });
@@ -628,7 +620,7 @@ export function oddShop(k: Raw, L: Look, form: OddShop) {
         0.026,
         s,
       );
-    car(k, 0.3, -0.36, 1.57);
+    k.car(0.3, -0.36, 1.57);
   } else if (form === 'plants') {
     k.box(-0.18, 0.02, -0.14, 0.44, 0.2, 0.5, '#cfe6ea', { win: { k: 5, u: 4, v: 1 }, glow: 0 });
     k.gable(-0.18, 0.22, -0.14, 0.46, 0.12, 0.52, '#dff0f2', '#cfe6ea', true);
@@ -754,7 +746,7 @@ export function oddWorks(k: Raw, b: BuildingDTO): number[][] | null {
       }
       k.box(x, 0.02, 0.258, 0.16, 0.13, 0.014, ['#d9a53a', '#3b7a9e', '#c8543f'][i]);
     }
-    car(k, 0.3, 0.4, 1.57);
+    k.car(0.3, 0.4, 1.57);
     if (b.lv > 1) chimney(0.44, -0.44, 0.8 + b.lv * 0.1, '#eef2f2');
   }
   return tops;

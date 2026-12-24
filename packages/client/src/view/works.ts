@@ -246,6 +246,19 @@ export function rolling(q: Kit, k: string): boolean {
         .box(0.055, 0.12, 0, 0.05, 0.005, 0.005, '#6b4a2e')
         .box(-0.055, 0.12, 0, 0.05, 0.005, 0.005, '#6b4a2e');
       break;
+    // Hangs from the hand, beside the leg. The first box takes the colour of the instance.
+    case 'bag':
+      q.box(0.042, 0.03, 0.008, 0.02, 0.034, 0.036, '#ffffff').box(0.042, 0.064, 0.008, 0.004, 0.014, 0.02, '#4a4238');
+      break;
+    // On the shoulders.
+    case 'satchel':
+      q.box(0, 0.088, -0.034, 0.042, 0.046, 0.024, '#ffffff').box(0, 0.092, -0.048, 0.028, 0.02, 0.006, '#e8e2d2');
+      break;
+    case 'bouquet':
+      q.box(0.03, 0.1, 0.04, 0.012, 0.03, 0.012, '#6d9a58');
+      sphere(q, 0.03, 0.138, 0.044, 0.017, '#ffffff');
+      sphere(q, 0.042, 0.13, 0.036, 0.012, '#f3e3a4');
+      break;
     case 'umbrella': {
       const g = new T.ConeGeometry(0.075, 0.032, 8, 1, true);
       g.translate(0, 0.232, 0);

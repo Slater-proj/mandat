@@ -16,6 +16,7 @@ import {
   HOBBIES,
   HOBBY_BEST,
   HOBBY_PLACE,
+  type Load,
   OUTINGS,
   ROAD_CAPACITY,
   ROAD_TIME,
@@ -261,11 +262,19 @@ function outdoors(w: World, a: Agent, o: Opt[], h: number, home: Building | null
   o.push(['forage', (100 - n.food) * 0.7 + (a.way === 'forager' ? 26 : 10) - (w.cal.season === 0 ? 14 : 0), home, 2.5]);
   if (a.way === 'hunter') o.push(['hunt', (100 - n.food) * 0.6 + 30, home, 3.5]);
 }
+/** What somebody has in hand on the way from `was` to `act`. Nothing most of the time. */
+export function load(id: number, was: Act, act: Act, to: Building | null): Load | undefined {
+  if (was === 'shop') return 1;
+  if (act === 'study' || was === 'study') return 2;
+  if (to?.type === 'cemetery' || (act === 'social' && id % 5 === 0)) return 4;
+  return (act === 'work' || was === 'work') && id % 3 === 0 ? 3 : undefined;
+}
 /** Starts the trip (car, bus or on foot), then the activity. */
 export function go(w: World, a: Agent, act: Act, place: Building | null, hours: number, fromCell = -1) {
   // The beach is no building: people leave the road at its closest street, and come back to it.
   const sand = act === 'beach' ? (beachOf(w, w.cities[a.city])?.road ?? -1) : -1,
-    came = a.act === 'beach' ? (beachOf(w, w.cities[a.city])?.road ?? -1) : -1;
+    came = a.act === 'beach' ? (beachOf(w, w.cities[a.city])?.road ?? -1) : -1,
+    h = load(a.id, a.act, act, place);
   a.act = act;
   a.since = w.tick;
   let travel = 0;
@@ -371,6 +380,7 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         i: a.id,
         ...(age < CHILD && { y: 1 as const }),
         ...(!m && age >= CHILD && gaitOf(a)),
+        ...(!m && h && { h }),
         m,
         p: RoadNet.corners(path),
         s: w.tick,
