@@ -1942,10 +1942,9 @@ label.row {
   margin-top: 3px;
   font-size: 0.75rem;
   line-height: 1.2;
-  opacity: 0.75;
 }
 .species small.bad {
-  color: var(--low);
+  color: #a82e26;
   opacity: 1;
 }
 .causes,
@@ -3176,7 +3175,7 @@ p.twin {
   display: flex;
   gap: 12px;
   padding-bottom: 16px;
-  opacity: 0.72;
+  opacity: 0.94;
 }
 .missions li.open,
 .missions li.done {

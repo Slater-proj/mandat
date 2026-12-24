@@ -122,7 +122,7 @@ export function Recherche({ c }: { c: CityDTO }) {
     doors = horizon(t.done);
   return (
     <>
-      <h4 style={{ color: `hsl(${eraHue(gen) * 360} 60% 42%)` }}>
+      <h4 style={{ color: `hsl(${eraHue(gen) * 360} 60% 30%)` }}>
         {eraName(gen)} <small>({gen}ᵉ génération)</small>
       </h4>
       <p class="muted">
