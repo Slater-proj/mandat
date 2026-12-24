@@ -4,7 +4,7 @@
  * that two farms of the same region never look like twins. The street is always towards +z.
  */
 import * as T from 'three';
-import type { Kit } from './models.ts';
+import { type Kit, plot } from './models.ts';
 import { ball, smooth } from './sculpt.ts';
 
 const ASPH = '#5c6268',
@@ -36,7 +36,7 @@ class Plot {
     return l[Math.min(l.length - 1, Math.floor(this.k.rnd() * l.length))];
   }
   ground(c: string) {
-    this.k.box(0, -1.2, 0, this.n - 0.04, 1.22, this.n - 0.04, c);
+    plot(this.k, this.n - 0.04, c);
     return this;
   }
   /** Flat surface: tarmac, lawn, water. `up`: which layer it lies on. */
@@ -304,7 +304,7 @@ class Plot {
     }
     if (kind === 5) {
       // Pasture: fence, cattle, trough.
-      this.flat(x, z, w - q, d - q, '#86bd5c');
+      this.flat(x, z, w - q, d - q, '#8dbb62');
       for (const s of [-1, 1]) {
         this.k
           .box(x, 0.075, z + s * (d / 2 - 0.05), w - 0.1, 0.01, 0.01, '#d8cdb4')
@@ -378,7 +378,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
     const { k, L, v } = p,
       m = v % 2 ? 1 : -1,
       barn = p.pick(['#a8432f', '#8a5f3c', '#6b7f88', '#b06a3c']);
-    p.ground('#a8bd78');
+    p.ground('#8dbb62');
     // Farmyard on one side of the street, a dirt track to the far fields.
     p.flat(m * 1.75, L - 1.15, 2.2, 2.1, DIRT, 1).flat(m * 0.5, 0, 0.3, p.n - 0.1, DIRT, 1);
     p.shed(m * 2.2, L - 1.6, 1.1, 0.46, 0.75, barn, '#5f6a4c', true, '#f3efe6');
@@ -1293,7 +1293,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
   },
   airport(p) {
     const { k, L } = p;
-    p.ground('#a8bd78').runway(-1.9, 4.8, 0.62);
+    p.ground('#8dbb62').runway(-1.9, 4.8, 0.62);
     p.flat(0, -1.2, 4.2, 0.2, '#6a6e72')
       .flat(-1.7, -1.45, 0.2, 0.5, '#6a6e72')
       .flat(1.7, -1.45, 0.2, 0.5, '#6a6e72')
@@ -1631,7 +1631,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
   },
   biogas(p) {
     const { k } = p;
-    p.ground('#a8bd78');
+    p.ground('#8dbb62');
     for (const [x, z, r, c] of [
       [-0.48, -0.42, 0.4, '#5f8f4e'],
       [0.45, -0.45, 0.36, '#4f7f46'],
@@ -1650,7 +1650,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
   },
   sewer(p) {
     const { k } = p;
-    p.ground('#a8bd78');
+    p.ground('#8dbb62');
     for (const [x, z, r] of [
       [-0.47, -0.45, 0.4],
       [0.47, -0.45, 0.4],

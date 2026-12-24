@@ -8,10 +8,13 @@ import type { BuildingDTO } from '@mandat/shared';
 import * as T from 'three';
 import { oddHouse, oddRow, oddShop, oddTower, oddWorks } from './forms.ts';
 import { corner, grown, scars } from './grown.ts';
-import { TREE } from './models.ts';
+import { BANK, TREE } from './models.ts';
 import { renewed, reskin } from './upgrades.ts';
 
 type C = string;
+/** Greens of the garden trees, and the two shapes their crowns are made of. */
+const LEAVES = ['#5b9a4a', '#6fae4d', '#4a8a4d', '#7cb255', '#8fbf5a'],
+  CROWN = [0, 1].map((d) => new T.IcosahedronGeometry(1, d).attributes.position.array);
 const tmp = new T.Color(),
   cache = new Map<C, [number, number, number]>();
 const rgb = (c: C) => {
@@ -132,6 +135,8 @@ export class Raw {
       f = this.f,
       mt = this.mat.get(c) ?? 0,
       sd = kind ? kind + (this.dark ? 10 : 0) + 0.05 + this.r() * 0.9 : 0;
+    // Lawns and their banks are lit like the ground around them.
+    if (mt === 9) [nx, ny, nz] = [0, 1, 0];
     for (const i of v.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) {
       const e = v[i];
       this.p.push(this.ox + e[0] * this.cs + e[2] * this.sn, this.oy + e[1], this.oz - e[0] * this.sn + e[2] * this.cs);
@@ -237,6 +242,12 @@ export class Raw {
     }
     return this;
   }
+  /** What the building stands on: see `plot` in models.ts. */
+  plot(c: C) {
+    const w = 0.98;
+    if (this.mat.get(c) === 9) return this.hip(0, -1.2, 0, w + BANK, 1.22, w + BANK, c, w / (w + BANK));
+    return this.box(0, -1.2, 0, w - 0.03, 1.2, w - 0.03, '#b0a999').box(0, -0.012, 0, w, 0.032, w, c);
+  }
   /** Parapet: the hollow rim of a flat roof. */
   rim(x: number, y: number, z: number, w: number, d: number, c: C, h = 0.045, t = 0.028) {
     return this.box(x, y, z + d / 2 - t / 2, w, h, t, c)
@@ -282,9 +293,40 @@ export class Raw {
       ...(rgb(c) as [number, number, number]),
     );
   }
+  /**
+   * A tuft of leaves at `at`, `R` wide, in a plant whose heart is `heart`: the light turns around the whole plant, and its
+   * underside stays dark.
+   */
+  private puff(at: number[], R: number, heart: number[], reach: number, c: C, fine = false) {
+    const round = CROWN[fine ? 1 : 0],
+      q = rgb(c),
+      mt = LEAVES.includes(c) ? 10 : (this.mat.get(c) ?? 10),
+      turn = this.r() * 6.28,
+      [C, S] = [Math.cos(turn), Math.sin(turn)];
+    for (let i = 0; i < round.length; i += 3) {
+      const a = round[i] * C + round[i + 2] * S,
+        e = round[i + 1],
+        b = round[i + 2] * C - round[i] * S,
+        j = R * (1 + Math.sin(a * 5 + turn) * Math.cos(b * 4 + e * 3) * 0.12),
+        [vx, vy, vz] = [at[0] + a * j, at[1] + e * j * 0.92, at[2] + b * j],
+        [nx, ny, nz] = [vx - heart[0] + a * R * 0.6, vy - heart[1] + e * R * 0.6, vz - heart[2] + b * R * 0.6],
+        l = Math.hypot(nx, ny, nz) || 1,
+        f = this.f * Math.min(1.08, 0.8 + ((vy - heart[1]) / reach) * 0.4);
+      this.p.push(this.ox + vx * this.cs + vz * this.sn, this.oy + vy, this.oz - vx * this.sn + vz * this.cs);
+      this.n.push((nx * this.cs + nz * this.sn) / l, ny / l, (nz * this.cs - nx * this.sn) / l);
+      this.c.push(q[0] * f, q[1] * f, q[2] * f);
+      this.g.push(-mt);
+      this.w.push(0, 0, 0);
+    }
+  }
   bush(x: number, z: number, r: number, c: C) {
     const from = this.w.length;
-    this.cyl(x, 0, z, r * 0.7, r, r * 0.6, c, 6).cyl(x, r * 0.6, z, r, r * 0.45, r * 0.6, c, 6);
+    for (const [a, b, e, q] of [
+      [0, 0.55, 0, 0.85],
+      [0.5, 0.4, 0.25, 0.6],
+      [-0.4, 0.42, -0.3, 0.62],
+    ])
+      this.puff([x + a * r, b * r, z + e * r], q * r, [x, 0, z], r, c);
     this.leafy(from, x, 0, z, r * 5.6, c);
     return this;
   }
@@ -301,13 +343,12 @@ export class Raw {
     return this;
   }
   tree(x: number, z: number, s: number, y = 0.02) {
-    const c = this.pick(['#5b9a4a', '#6fae4d', '#4a8a4d', '#7cb255', '#8fbf5a']),
+    const c = this.pick(LEAVES),
       from = this.w.length;
     this.cyl(x, y, z, 0.013 * s, 0.009 * s, 0.11 * s, '#5f4934', 4);
-    const ball = (X: number, Y: number, Z: number, R: number) => {
-      this.cyl(X, Y - R * 0.75, Z, R * 0.6, R, R * 0.7, c, 6).cyl(X, Y - R * 0.05, Z, R, R * 0.55, R * 0.62, c, 6);
-    };
-    ball(x, y + 0.2 * s, z, 0.078 * s);
+    const ball = (X: number, Y: number, Z: number, R: number, fine = false) =>
+      this.puff([X, Y, Z], R, [x, y + 0.15 * s, z], 0.17 * s, c, fine);
+    ball(x, y + 0.2 * s, z, 0.084 * s, true);
     ball(x + 0.045 * s, y + 0.15 * s, z + 0.03 * s, 0.055 * s);
     ball(x - 0.04 * s, y + 0.155 * s, z + 0.025 * s, 0.05 * s);
     for (let i = from + 2; i < this.w.length; i += 3) this.w[i] = TREE;
@@ -424,9 +465,10 @@ const MATTER = LOOK.map((L, i) => {
     ['#8f9aa0', 2],
     ['#a5afb4', 2],
     ['#8d979c', 2],
-    ['#4c8248', 7],
-    ['#5a9150', 7],
-    ...LAWN.map((c) => [c, 7] as [C, number]),
+    ['#4c8248', 10],
+    ['#5a9150', 10],
+    ...LAWN.map((c) => [c, 9] as [C, number]),
+    ...LEAVES.map((c) => [c, 10] as [C, number]),
   ]);
   for (const c of L.roof) m.set(c, [2, 2, 1, 2, 8, 8][i]);
   for (const c of L.wall) m.set(c, [5, 3, 8, 4, 8, 8][i]);
@@ -440,7 +482,7 @@ export interface Around {
   corner: number;
   green: number;
 }
-const base = (k: Raw, c: C) => k.box(0, -1.2, 0, 0.98, 1.22, 0.98, c);
+const base = (k: Raw, c: C) => k.plot(c);
 /** Roof matching the style; returns the added height. */
 function roof(
   k: Raw,

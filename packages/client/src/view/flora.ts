@@ -78,7 +78,7 @@ function leafBall(k: Kit, x: number, y: number, z: number, r: number, flat = 0.8
   };
   const tint = Array.from({ length: p.count }, (_, i) => shade(i));
   g.translate(x, y, z);
-  smooth(k, g, (i) => tint[i]);
+  smooth(k, g, (i) => tint[i], -10);
 }
 /**
  * A dense bush: many small clumps run into each other, high in the middle and ragged at the rim. Three big balls side by

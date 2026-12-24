@@ -3,8 +3,10 @@
  * the ones below when the player takes the controls, and put back afterwards (see `swap`). Pictures are CC0, see
  * `public/real/CREDITS.md`; they are only downloaded the first time the mode opens.
  */
+
+import { MAP } from '@mandat/shared';
 import * as T from 'three';
-import { HAZE, HOLE, NOISE, uni } from './look.ts';
+import { HAZE, HOLE, MEADOW, NOISE, uni } from './look.ts';
 
 /** Average linear colour of each picture, in the order of the files: a wall keeps its own tint around it. */
 const MEAN = [
@@ -115,6 +117,13 @@ vec3 tilted(vec3 n, vec2 uv, vec2 slope) {
   vec3 a = cross(q1, n), b = cross(n, q0), t = a * s0.x + b * s1.x, u = a * s0.y + b * s1.y; float d = max(dot(t, t), dot(u, u)), k = d == 0.0 ? 0.0 : inversesqrt(d);
   return normalize(n + (t * slope.x + u * slope.y) * k);
 }`;
+/** Grass worn through in places. `paint`: tint of the ground map. Same for the country and for the lawns of the town. */
+const SWARD = `
+vec3 sward(vec3 paint, vec2 vW, float herb, float mid, out vec3 rel) {
+  float bald = herb * smoothstep(0.60, 0.72, fbm(vW * 0.55 + 31.0) + (mid - 0.5) * 0.3);
+  vec3 rg, re, c = wild(9, vW, rg), e = wild(10, vW, re); vec3 grass = c * mix(paint * 0.55, MEAN[9], 0.55), earth = e * mix(paint * 0.5, MEAN[15] * 1.5, 0.6);
+  float blend = clamp(herb * (1.0 - bald * 0.85), 0.0, 1.0); rel = mix(re, rg, blend); return mix(earth, grass, blend);
+}`;
 const bind = (s: { uniforms: Record<string, T.IUniform> }) => {
   Object.assign(s.uniforms, { uTone: sheet.tone, uBump: sheet.bump, uNoise: uni.noise });
 };
@@ -133,8 +142,9 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   #ifdef SLEEK
   mt = 0;
   #endif
+  bool sod = mt == 9; if (mt == 10) mt = 0;
   vec3 paint = diffuseColor.rgb; float lm = dot(paint, vec3(0.2126, 0.7152, 0.0722));
-  bool lawn = mt == 7 || paint.g - max(paint.r, paint.b * 1.6) > 0.05 && flatTop;
+  bool lawn = mt == 7 || sod || paint.g - max(paint.r, paint.b * 1.6) > 0.05 && flatTop;
   int l = lawn ? 9 : mt == 1 ? 4 : mt == 2 ? 5 : mt == 3 ? 2 : mt == 4 ? 8 : mt == 5 ? 6 : mt == 6 ? 1 : flatTop ? 7 : 3;
   // How much of the photographed colour replaces the paint of the map, and how strong its pattern is.
   float pull = lawn ? 0.75 : mt == 1 ? 0.55 : mt == 2 ? 0.5 : mt == 3 ? 0.6 : mt == 5 ? 0.45 : mt == 6 ? 0.65 : 0.0, amp = mt == 0 && !lawn ? (vGlow > 0.02 ? 0.0 : 0.6) : 1.0;
@@ -161,8 +171,17 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
     if (!flatTop) { float foot = 1.0 - smoothstep(0.02, 0.075 + 0.05 * run, vL.y); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.50, 0.50, 0.43), foot * 0.75); } }
   float herbs = lawn ? 1.0 : 0.0; vec3 turf = uTurf * lm / max(0.05, dot(uTurf, vec3(0.2126, 0.7152, 0.0722)));
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, turf * tone * 0.6, uTurfK * 0.5) * vec3(0.52, 0.62, 0.36), herbs);
-  float white = uSnow * smoothstep(0.45, 0.8, vN0.y) * (1.0 - 0.88 * step(0.97, vN0.y) * (1.0 - smoothstep(0.09, 0.14, lm))) * (0.75 + 0.4 * age);
+  float white = drift(vG, uSnow * 1.2) * smoothstep(0.45, 0.8, vN0.y) * (1.0 - 0.88 * step(0.97, vN0.y) * (1.0 - smoothstep(0.09, 0.14, lm))) * (0.75 + 0.4 * age);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.86, 0.92), clamp(white, 0.0, 1.0)); gRel = mix(gRel, vec3(gRel.xy * 0.2, 0.7), clamp(white, 0.0, 1.0));
+  #ifndef SLEEK
+  if (sod) {
+    // The lawn is the ground of the map: same grass, same light, no edge.
+    vec3 tint = texture2D(uSoil, vG / ${MAP}.0).rgb; float mid = fbm(vG * 1.3 + 11.0), herb = smoothstep(0.03, 0.10, tint.g - tint.b) * smoothstep(1.10, 0.98, tint.r / max(0.01, tint.g));
+    gUv = vG; diffuseColor.rgb = sward(tint, vG, herb, mid, gRel) * (0.78 + fbm(vG * 0.16) * 0.42);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.02, 0.72), smoothstep(0.5, 0.75, fbm(vG * 0.33 + 40.0)) * 0.5 * herb); gRel.z = max(gRel.z, 0.8);
+    float cover = drift(vG, uSnow); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.84, 0.90), cover); gRel = mix(gRel, vec3(gRel.xy * 0.35, 0.65), cover);
+  }
+  #endif
   // Rain makes everything darker and shiny.
   float soak = uWet * (flatTop ? 1.0 : 0.45); diffuseColor.rgb *= 1.0 - soak * 0.3; gRel.z = mix(gRel.z, 0.12, soak * (flatTop ? 0.85 : 0.4)); if (flatTop) gRel.xy *= 1.0 - soak * 0.7;
 }
@@ -265,11 +284,12 @@ export function walls(o: T.MeshStandardMaterialParameters = {}, sleek = false) {
       uAwake: uni.awake,
       uVivid: uni.vivid,
       uGrove: uni.grove,
+      uSoil: uni.soil,
     });
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float glow; attribute vec3 win; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; uniform vec3 uGrove;',
+        '#include <common>\nattribute float glow; attribute vec3 win; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; varying vec2 vG; uniform vec3 uGrove;',
       )
       .replace(
         '#include <begin_vertex>',
@@ -279,15 +299,16 @@ export function walls(o: T.MeshStandardMaterialParameters = {}, sleek = false) {
           #ifdef USE_INSTANCING
           q = q * instanceMatrix;
           #endif
+          vG = (q * vec4(position, 1.0)).xz;
           vRay = transpose(mat3(q)) * ((q * vec4(position, 1.0)).xyz - cameraPosition);
           if (win.z < -0.2 && win.z > -0.4) { vWin.z = 0.0; if (distance((q * vec4(position, 1.0)).xz, uGrove.xy) < uGrove.z - 0.2) transformed = vec3(0.0, -90.0, 0.0); } }`,
       );
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform float uNight, uAwake, uTurfK, uSnow, uWet, uVivid; uniform vec3 uTurf; uniform sampler2D uNoise; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; float lamp = 0.0;',
+        `#include <common>\nuniform float uNight, uAwake, uTurfK, uSnow, uWet, uVivid; uniform vec3 uTurf; uniform sampler2D uSoil; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; varying vec2 vG; float lamp = 0.0;${NOISE}${MEADOW}`,
       )
-      .replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SHOT}`)
+      .replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SHOT}${SWARD}`)
       .replace('#include <color_fragment>', WALLS)
       .replace('#include <roughnessmap_fragment>', FEEL.rough)
       .replace('#include <normal_fragment_maps>', FEEL.bump)
@@ -318,9 +339,9 @@ export function land(map: T.Texture) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec2 vW; varying float vUp; uniform float uSnow, uWet; uniform vec4 uHole; uniform vec3 uAir;${NOISE}`,
+        `#include <common>\nvarying vec2 vW; varying float vUp; uniform float uSnow, uWet; uniform vec4 uHole; uniform vec3 uAir;${NOISE}${MEADOW}`,
       )
-      .replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SHOT}`)
+      .replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SHOT}${SWARD}`)
       .replace('#include <colorspace_fragment>', HAZE)
       .replace(
         '#include <color_fragment>',
@@ -329,14 +350,11 @@ export function land(map: T.Texture) {
         gUv = vW; vec3 paint = diffuseColor.rgb; float lm = dot(paint, vec3(0.2126, 0.7152, 0.0722)), big = fbm(vW * 0.16), mid = fbm(vW * 1.3 + 11.0);
         float herb = smoothstep(0.03, 0.10, paint.g - paint.b) * smoothstep(1.10, 0.98, paint.r / max(0.01, paint.g)), warm = paint.r - paint.b;
         float stone = (1.0 - smoothstep(0.05, 0.13, paint.g - paint.b)) * smoothstep(0.995, 0.93, vUp) * (1.0 - herb), beach = (1.0 - herb) * smoothstep(0.30, 0.42, lm) * smoothstep(0.05, 0.12, warm) * (1.0 - stone);
-        // Worn patches in the grass, where the earth shows.
-        float bald = herb * smoothstep(0.60, 0.72, fbm(vW * 0.55 + 31.0) + (mid - 0.5) * 0.3);
-        vec3 rg, re, c = wild(9, vW, rg), e = wild(10, vW, re); vec3 grass = c * mix(paint * 0.55, MEAN[9], 0.55), earth = e * mix(paint * 0.5, MEAN[15] * 1.5, 0.6);
-        float blend = clamp(herb * (1.0 - bald * 0.85), 0.0, 1.0); diffuseColor.rgb = mix(earth, grass, blend); gRel = mix(re, rg, blend);
+        diffuseColor.rgb = sward(paint, vW, herb, mid, gRel);
         if (stone > 0.01) { vec3 rr, q = wild(12, vW, rr); diffuseColor.rgb = mix(diffuseColor.rgb, q * mix(vec3(lm) * 0.7, MEAN[12], 0.3), stone); gRel = mix(gRel, rr * vec3(1.6, 1.6, 1.0), stone); }
         if (beach > 0.01) { vec3 rr, q = wild(14, vW, rr); diffuseColor.rgb = mix(diffuseColor.rgb, q * mix(paint * 0.75, MEAN[14] * 1.5, 0.5), beach); gRel = mix(gRel, rr, beach); }
         diffuseColor.rgb *= 0.78 + big * 0.42; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.02, 0.72), smoothstep(0.5, 0.75, fbm(vW * 0.33 + 40.0)) * 0.5 * herb);
-        gRel.z = max(gRel.z, 0.8); float white = clamp(uSnow * 1.2 * (0.7 + 0.5 * mid) * smoothstep(0.6, 0.9, vUp), 0.0, 1.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.84, 0.90), white); gRel = mix(gRel, vec3(gRel.xy * 0.35, 0.65), white);
+        gRel.z = max(gRel.z, 0.8); float white = drift(vW, uSnow) * smoothstep(0.55, 0.85, vUp); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.84, 0.90), white); gRel = mix(gRel, vec3(gRel.xy * 0.35, 0.65), white);
         float pool = uWet * smoothstep(0.985, 0.997, vUp) * smoothstep(0.58, 0.68, fbm(vW * 0.9 + 5.0)) * (1.0 - white); diffuseColor.rgb *= 1.0 - uWet * 0.25 - pool * 0.4; gRel = mix(vec3(gRel.xy, gRel.z * (1.0 - uWet * 0.25)), vec3(0.0, 0.0, 0.05), pool);`,
       )
       .replace('#include <roughnessmap_fragment>', FEEL.rough)

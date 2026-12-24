@@ -64,9 +64,11 @@ import { construct, dress, Raw, scaffold } from './build.ts';
 import type { Kind } from './cast.ts';
 import { chase, HUNTING } from './chase.ts';
 import { Coach, Cycle, type Hold } from './cycle.ts';
+import { soft } from './dust.ts';
 import { Fall, type FallKind, flames } from './elements.ts';
 import { FLUES } from './estates.ts';
 import { BLOOM, HAZEL, HERBS, herbTint, undergrowth } from './flora.ts';
+import { LEAVES, leaves } from './foliage.ts';
 import { GAIT, stroll } from './gaits.ts';
 import { grade } from './grade.ts';
 import { advance, type Journey, shown } from './journeys.ts';
@@ -77,8 +79,10 @@ import {
   bush,
   conifer,
   Finish,
+  MEADOW as GRASS,
   groundMat,
   leafy,
+  NOISE,
   pine,
   post,
   slim,
@@ -237,6 +241,8 @@ const CLOSE = 1.2;
 const REACH = Math.max(130, MAP * 0.82);
 /** Most fires drawn at once. */
 const FIRES = 2600;
+/** Puffs of smoke above all chimneys. */
+const FUMES = 230 * 8;
 const CH = 16,
   NC = Math.ceil(MAP / CH);
 const zoned = (t: string) => t === 'res' || t === 'com' || t === 'ind';
@@ -258,15 +264,23 @@ function lit(o: T.MeshLambertMaterialParameters = {}, tint = false, leaf = false
       uTime: uni.time,
       uStride: uni.stride,
       uNoise: uni.noise,
+      uSoil: uni.soil,
+      uLeaf: leaves,
     });
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float glow; attribute vec3 win; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; uniform float uTime, uCold, uStride;',
+        '#include <common>\nattribute float glow; attribute vec3 win; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform float uTime, uCold, uStride;',
       )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvGlow = glow; vWin = win; vN0 = normal; vL = position;',
+        `#include <begin_vertex>
+vGlow = glow; vWin = win; vN0 = normal; vL = position;
+#ifdef USE_INSTANCING
+vG = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xz;
+#else
+vG = (modelMatrix * vec4(position, 1.0)).xz;
+#endif`,
       );
     if (leaf) {
       s.uniforms.uGust = uni.gust;
@@ -284,7 +298,7 @@ function lit(o: T.MeshLambertMaterialParameters = {}, tint = false, leaf = false
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform float uNight; uniform float uAwake; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; uniform sampler2D uNoise; uniform vec3 uTurf; uniform float uTurfK, uSnow; float lamp = 0.0;',
+        `#include <common>\nuniform float uNight; uniform float uAwake; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform sampler2D uSoil; uniform vec3 uTurf; uniform float uTurfK, uSnow; float lamp = 0.0, sod = 0.0;${NOISE}${GRASS}${LEAVES}`,
       )
       .replace('#include <color_fragment>', leaf ? LEAF : WINDOWS)
       .replace(
@@ -398,12 +412,17 @@ if (vGlow < -0.5) {
   else if (mt < 5.5) { float r = floor(ty / 0.068), bx = tx + mod(r, 2.0) * 0.075; sh *= (1.0 - 0.17 * max(JOINT(ty, 0.068, 0.002), JOINT(bx, 0.15, 0.002)) * SEEN(0.03)) * (1.0 + (fract(sin(r * 7.1 + floor(bx / 0.15) * 31.2) * 4358.5) - 0.5) * 0.09); }
   else if (mt < 6.5) sh *= (1.0 - 0.16 * max(JOINT(vL.x, 0.1, 0.0022), JOINT(vL.z, 0.1, 0.0022)) * SEEN(0.04)) * (1.0 + (fract(sin(floor(vL.x / 0.1) * 12.9 + floor(vL.z / 0.1) * 78.2) * 43758.5) - 0.5) * 0.12);
   else if (mt < 7.5) sh += (texture2D(uNoise, vL.xz * 1.4).r - 0.5) * 0.5 + (texture2D(uNoise, vL.xz * 5.0).g - 0.5) * 0.35;
+  else if (mt > 8.5 && mt < 9.5) {
+    // A lawn is the ground of the map itself, only better kept: it has no edge where the plot ends.
+    float px = fwidth(vG.x) + fwidth(vG.y); sod = 1.0; sh = 1.0 + (step(0.5, fract((vG.x + vG.y) * 5.0)) - 0.5) * 0.05 * (1.0 - smoothstep(0.03, 0.12, px)) * flatTop;
+    diffuseColor.rgb = patches(meadow(texture2D(uSoil, vG / ${MAP}.0).rgb, vG, 1.0 - smoothstep(0.02, 0.16, px), 1.0 - smoothstep(0.006, 0.05, px), uSnow), vG, uSnow); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.90, 0.96) * (0.92 + fbm(vG * 0.6) * 0.14), drift(vG, uSnow));
+  } else if (mt > 9.5) sh = 0.15 + leafy(vL * 1.5, vN0).r * 1.35;
   diffuseColor.rgb *= sh;
 }`;
 /** Window grid: vWin = (bay, floor, kind + random). Kind above 10: power cut. */
 const WINDOWS = `#include <color_fragment>
 ${SURFACE}
-{ float gr = smoothstep(0.09, 0.18, diffuseColor.g - max(diffuseColor.r, diffuseColor.b * 1.8)), lm = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, uTurf * lm / max(0.05, dot(uTurf, vec3(0.2126, 0.7152, 0.0722))) * 0.85, gr * uTurfK); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), uSnow * smoothstep(0.45, 0.8, vN0.y) * (1.0 - 0.88 * step(0.97, vN0.y) * (1.0 - smoothstep(0.09, 0.14, lm)))); }
+{ float gr = smoothstep(0.09, 0.18, diffuseColor.g - max(diffuseColor.r, diffuseColor.b * 1.8)), lm = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, uTurf * lm / max(0.05, dot(uTurf, vec3(0.2126, 0.7152, 0.0722))) * 0.85, gr * uTurfK * (1.0 - sod)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), drift(vG, uSnow * 1.2) * (1.0 - sod) * smoothstep(0.45, 0.8, vN0.y) * (1.0 - 0.88 * step(0.97, vN0.y) * (1.0 - smoothstep(0.09, 0.14, lm)))); }
 if (vWin.z > 0.5) {
   float kd = floor(vWin.z), off = step(9.5, kd); kd -= off * 10.0; vec2 c = floor(vWin.xy), f = fract(vWin.xy), fw = fwidth(vWin.xy) + 1e-4;
   float rn = fract(sin(dot(c, vec2(12.9898, 78.233)) + floor(fract(vWin.z) * 512.0) * 1.7) * 43758.5453);
@@ -418,9 +437,17 @@ if (vWin.z > 0.5) {
   float mull = kd < 2.5 && kd > 1.5 ? 0.0 : (1.0 - smoothstep(0.0, 0.025 + fw.x, dx)) * (1.0 - far); diffuseColor.rgb = mix(diffuseColor.rgb, glass, m * (1.0 - mull * 0.5));
   lamp = m * (1.0 - off) * mix(step(1.0 - uAwake, rn), uAwake, far) * (0.45 + rn * 0.6);
 }`;
-/** Foliage: leaf grain, snow on top. */
+/** Foliage: heaped leaves, snow on top. Trunks are brown, and keep their bark. */
 const LEAF = `#include <color_fragment>
-{ vec3 q = floor(vL * 46.0); float n = fract(sin(dot(q, vec3(12.99, 78.23, 37.7))) * 43758.5), nr = 1.0 - smoothstep(0.012, 0.05, fwidth(vL.x) + fwidth(vL.y) + fwidth(vL.z)); diffuseColor.rgb *= 1.0 + (n - 0.5) * 0.42 * nr; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), uSnow * smoothstep(0.1, 0.75, vN0.y) * 0.8); }`;
+{ float fw = fwidth(vL.x) + fwidth(vL.y) + fwidth(vL.z), near = 1.0 - smoothstep(0.012, 0.09, fw); bool green = vGlow < -9.5;
+  if (green) {
+    vec2 leaf = leafy(vL, vN0); diffuseColor.rgb *= mix(1.02, 0.30 + leaf.r * 1.14, 0.35 + near * 0.65);
+    // The outline is torn into leaves: a crown never ends like the edge of a ball.
+    if (abs(normalize(vNormal).z) < (0.72 - leaf.g) * 0.75 * near) discard;
+    // Leaves on the bright side let some of the light through.
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.18, 1.08, 0.70), leaf.g * max(vN0.y, 0.0) * 0.6);
+  }
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), drift(vG * 2.0 + vL.y * 3.0, uSnow) * smoothstep(0.1, 0.6, vN0.y) * 0.85); }`;
 /** Number of tree geometries: conifer, broadleaf, slim, pine, bush, bare. */
 const SHAPES = 6;
 interface Wood {
@@ -698,6 +725,8 @@ export class View {
   private flames: T.InstancedMesh;
   private blaze: ReturnType<typeof flames>;
   private smoke: T.InstancedMesh;
+  /** Colour and opacity of each puff of smoke. */
+  private fume = new T.InstancedBufferAttribute(new Float32Array(FUMES * 4), 4);
   private smokers: T.Vector3[] = [];
   private finish!: Finish;
   private bed = new T.DataTexture(new Uint8Array(M1 * M1), M1, M1, T.RedFormat);
@@ -778,6 +807,7 @@ export class View {
     this.gTex = new T.DataTexture(new Uint8Array(MAP * MAP * 16), MAP * 2, MAP * 2);
     this.gTex.colorSpace = T.SRGBColorSpace;
     this.gTex.wrapS = this.gTex.wrapT = T.MirroredRepeatWrapping;
+    uni.soil.value = this.gTex;
     this.gTex.magFilter = T.LinearFilter;
     this.gTex.minFilter = T.LinearFilter;
     this.oTex = new T.DataTexture(new Uint8Array(N * 4), MAP, MAP);
@@ -878,11 +908,8 @@ export class View {
     this.blaze = flames(FIRES);
     this.flames = this.inst(this.blaze.geometry, this.blaze.material, FIRES);
     this.flames.renderOrder = 3;
-    this.smoke = this.inst(
-      new T.IcosahedronGeometry(0.16, 1),
-      new T.MeshLambertMaterial({ color: '#dfe3e6', transparent: true, opacity: 0.42, depthWrite: false }),
-      1200,
-    );
+    this.smoke = this.inst(new T.PlaneGeometry(1, 1).setAttribute('look', this.fume), soft('#ffffff', 1, true), FUMES);
+    this.smoke.renderOrder = 4;
     this.mark = new T.Mesh(
       new T.RingGeometry(0.16, 0.22, 24).rotateX(-Math.PI / 2),
       new T.MeshBasicMaterial({ color: '#ffc933', depthTest: false, transparent: true, toneMapped: false }),
@@ -1140,7 +1167,8 @@ export class View {
     uni.turf.value.setRGB(tf[0] / 255, tf[1] / 255, tf[2] / 255, T.SRGBColorSpace);
     uni.turfK.value = this.season === 0 || this.season === 3 ? 0.85 : 0.65;
     const d = this.gTex.image.data as Uint8Array,
-      snow = Math.max(uni.snow.value * 0.95, this.season === 0 ? 0.1 : 0),
+      // Hoarfrost only: the snow itself is laid by the shader.
+      snow = this.season === 0 ? 0.1 : 0,
       W = MAP * 2;
     const G =
       this.season === 3
@@ -3290,20 +3318,26 @@ export class View {
     let ns = 0;
     if (this.zoom < 70)
       for (let i = 0; i < this.smokers.length; i++)
-        for (let j = 0; j < 5; j++) {
-          const f = (sec * 0.16 + j / 5 + hash(i)) % 1,
-            o = this.smokers[i];
+        for (let j = 0; j < 8; j++) {
+          const f = (sec * 0.11 + j / 8 + hash(i)) % 1,
+            o = this.smokers[i],
+            // It rises fast, then bends with the wind, spreads and thins out.
+            lean = f * f * (0.5 + S.weather.wind * 2.6),
+            sway = Math.sin(sec * 0.7 + i + f * 7) * 0.06 * f;
           this.m4.compose(
             this.v.set(
-              o.x + f * (0.3 + S.weather.wind * 1.6) * Math.cos(S.weather.dir),
-              o.y + f * 1.3,
-              o.z + f * (0.3 + S.weather.wind * 1.6) * Math.sin(S.weather.dir),
+              o.x + lean * Math.cos(S.weather.dir) + sway,
+              o.y + 0.02 + (1 - (1 - f) ** 1.7) * 1.15,
+              o.z + lean * Math.sin(S.weather.dir) - sway,
             ),
             this.q.identity(),
-            this.s3.setScalar(0.4 + f * 1.8 * (1 - f * 0.3)),
+            this.s3.setScalar(0.12 + f * 0.95),
           );
+          const tone = 0.62 + 0.3 * f + hash(i * 7) * 0.08;
+          this.fume.setXYZW(ns, tone, tone, tone * 1.02, 0.5 * Math.min(1, f * 9) * (1 - f) ** 1.4);
           this.smoke.setMatrixAt(ns++, this.m4);
         }
+    this.fume.needsUpdate = true;
     this.smoke.count = ns;
     this.smoke.instanceMatrix.needsUpdate = true;
     this.blaze.time.value = sec % 1000;

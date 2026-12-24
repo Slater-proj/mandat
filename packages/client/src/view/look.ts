@@ -2,6 +2,7 @@
 
 import { MAP } from '@mandat/shared';
 import * as T from 'three';
+import { crown } from './foliage.ts';
 import { Kit } from './models.ts';
 import { DOME, sky, skyUniforms } from './real.ts';
 
@@ -74,6 +75,8 @@ export const uni = {
   sun: { value: new T.Vector3(0, 1, 0) },
   eye: { value: new T.Vector3(0, 1, 0) },
   sunC: { value: new T.Color() },
+  /** The ground map, so that a lawn takes the tint of the land around it. */
+  soil: { value: null as T.Texture | null },
 };
 export const NOISE = `
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -86,6 +89,25 @@ export const HAZE = `#include <colorspace_fragment>
         { vec2 o = max(abs(vW - ${(MAP / 2).toFixed(1)}) - ${(MAP / 2).toFixed(1)}, 0.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(uAir, 1.0)).rgb, smoothstep(3.0, ${(BEYOND - 6).toFixed(1)}, length(o) + (fbm(vW * 0.07) - 0.5) * 14.0 * step(0.01, length(o)))); }`;
 /** Neither ground nor water inside a building site: it draws its own. */
 export const HOLE = 'if (vW.x > uHole.x && vW.y > uHole.y && vW.x < uHole.z && vW.y < uHole.w) discard;';
+/**
+ * Grass as it grows, for the open country and for the lawns of the town alike: a garden goes on into the meadow next to
+ * it. `c`: tint of the ground map; `near1`, `near2`: how close the eye is.
+ */
+export const MEADOW = `
+// Snow lies in patches: the hollows whiten first and stay white last. 1 where the ground is covered.
+float drift(vec2 w, float snow) { float t = mix(0.80, 0.16, clamp(snow * 1.15, 0.0, 1.0)), n = fbm(w * 1.1 + 3.0) * 0.55 + fbm(w * 0.21 + 9.0) * 0.45; return smoothstep(t, t + 0.10, n); }
+vec3 meadow(vec3 c, vec2 vW, float near1, float near2, float snow) {
+  float big = fbm(vW * 0.16), mid = fbm(vW * 1.3 + 11.0), fine = vn(vW * 13.0), blade = vn(vec2(vW.x * 46.0 + vW.y * 9.0, vW.y * 21.0));
+  float lum = 0.80 + (big - 0.5) * 0.42 + 0.20 + (mid - 0.5) * 0.34 * near1 + (fine - 0.5) * 0.22 * near1 + (blade - 0.5) * 0.26 * near2;
+  lum = mix(lum, 1.0 + (lum - 1.0) * 0.3, snow); c *= lum;
+  return mix(c, c * vec3(1.10, 1.02, 0.78), smoothstep(0.5, 0.75, fbm(vW * 0.33 + 40.0)) * 0.45 * (1.0 - snow));
+}
+// Meadows, fallows and damp hollows: large patches that keep the land alive from high above.
+vec3 patches(vec3 c, vec2 vW, float snow) {
+  float dryland = smoothstep(0.46, 0.66, fbm(vW * 0.075 + 71.0)), damp = smoothstep(0.52, 0.68, fbm(vW * 0.11 + 23.0)), green = smoothstep(0.0, 0.08, c.g - c.b) * (1.0 - snow);
+  c = mix(c, c * vec3(1.30, 1.10, 0.92), dryland * 0.62 * green);
+  return mix(c, c * vec3(0.72, 0.88, 0.86), damp * 0.55 * green);
+}`;
 /** Grass, soil and sand: the texture gives the tint, the noise gives the substance. */
 export function groundMat(map: T.Texture) {
   const m = new T.MeshLambertMaterial({ map });
@@ -102,7 +124,7 @@ export function groundMat(map: T.Texture) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec2 vW; varying float vUp; uniform float uTurfK, uSnow, uWet; uniform vec4 uHole; uniform vec3 uAir;${NOISE}`,
+        `#include <common>\nvarying vec2 vW; varying float vUp; uniform float uTurfK, uSnow, uWet; uniform vec4 uHole; uniform vec3 uAir;${NOISE}${MEADOW}`,
       )
       .replace('#include <colorspace_fragment>', HAZE)
       .replace(
@@ -110,21 +132,17 @@ export function groundMat(map: T.Texture) {
         `#include <color_fragment>
         ${HOLE}
         float px = fwidth(vW.x) + fwidth(vW.y), near1 = 1.0 - smoothstep(0.02, 0.16, px), near2 = 1.0 - smoothstep(0.006, 0.05, px);
-        float big = fbm(vW * 0.16), mid = fbm(vW * 1.3 + 11.0), fine = vn(vW * 13.0), blade = vn(vec2(vW.x * 46.0 + vW.y * 9.0, vW.y * 21.0));
-        float lum = 0.80 + (big - 0.5) * 0.42 + 0.20 + (mid - 0.5) * 0.34 * near1 + (fine - 0.5) * 0.22 * near1 + (blade - 0.5) * 0.26 * near2;
-        lum = mix(lum, 1.0 + (lum - 1.0) * 0.3, uSnow); diffuseColor.rgb *= lum; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.10, 1.02, 0.78), smoothstep(0.5, 0.75, fbm(vW * 0.33 + 40.0)) * 0.45 * (1.0 - uSnow));
+        float blade = vn(vec2(vW.x * 46.0 + vW.y * 9.0, vW.y * 21.0)); diffuseColor.rgb = meadow(diffuseColor.rgb, vW, near1, near2, uSnow);
         // Bare rock: broken faces and cracks on whatever is both steep and without grass.
         float up = vUp, warm = diffuseColor.g - diffuseColor.b;
         float rock = (1.0 - smoothstep(0.05, 0.13, warm)) * smoothstep(0.995, 0.93, up) * (1.0 - uSnow * 0.7);
         float split = abs(fbm(vW * 0.62 + 3.0) - 0.5) * 2.0, flaw = abs(fbm(vW * vec2(1.7, 1.1) + 17.0) - 0.5) * 2.0;
         diffuseColor.rgb *= mix(1.0, 0.62 + smoothstep(0.0, 0.32, split) * 0.3 + smoothstep(0.0, 0.25, flaw) * 0.22, rock);
-        // Meadows, fallows and damp hollows: large patches that keep the land alive from high above.
-        float dryland = smoothstep(0.46, 0.66, fbm(vW * 0.075 + 71.0)), damp = smoothstep(0.52, 0.68, fbm(vW * 0.11 + 23.0));
-        float green = smoothstep(0.0, 0.08, diffuseColor.g - diffuseColor.b) * (1.0 - uSnow); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.30, 1.10, 0.92), dryland * 0.62 * green); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.88, 0.86), damp * 0.55 * green);
+        diffuseColor.rgb = patches(diffuseColor.rgb, vW, uSnow); float white = drift(vW, uSnow) * smoothstep(0.55, 0.85, up); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.90, 0.96) * (0.92 + fbm(vW * 0.6) * 0.14), white);
         // Rain darkens the soil, then stands in the hollows and mirrors the sky.
         diffuseColor.rgb *= 1.0 - uWet * 0.2; diffuseColor.rgb = mix(diffuseColor.rgb, uAir * 0.5, uWet * 0.42 * near1 * smoothstep(0.985, 0.997, up) * smoothstep(0.6, 0.68, fbm(vW * 0.9 + 5.0)) * (1.0 - uSnow));
         // Grass tufts and wild flowers, on grass and up close only.
-        float herb = smoothstep(0.02, 0.09, diffuseColor.g - diffuseColor.b) * step(diffuseColor.r, diffuseColor.g * 1.05) * near1 * (1.0 - uSnow);
+        float herb = smoothstep(0.02, 0.09, diffuseColor.g - diffuseColor.b) * step(diffuseColor.r, diffuseColor.g * 1.05) * near1 * (1.0 - white);
         for (int k = 0; k < 2; k++) { vec2 g0 = vW * (k == 0 ? 2.6 : 6.5) + float(k) * 17.0, c0 = floor(g0), o = vec2(h21(c0), h21(c0 + 31.7)) * 0.7 + 0.15; float rr = h21(c0 + 91.3), d0 = length(fract(g0) - o + (k == 0 ? (vec2(vn(vW * 9.0), vn(vW * 11.0 + 5.0)) - 0.5) * 0.5 : vec2(0.0)));
           if (k == 0) diffuseColor.rgb *= 1.0 - herb * step(0.45, rr) * (1.0 - smoothstep(0.0, 0.1 + rr * 0.22, d0)) * (0.12 + blade * 0.2);
           else diffuseColor.rgb = mix(diffuseColor.rgb, rr > 0.93 ? vec3(0.62, 0.5, 0.75) : rr > 0.86 ? vec3(0.9, 0.7, 0.15) : vec3(0.88), herb * step(0.8, rr) * smoothstep(0.52, 0.66, fbm(vW * 0.4 + 9.0)) * (1.0 - smoothstep(0.08, 0.14, d0)) * step(uTurfK, 0.7)); }`,
@@ -191,53 +209,22 @@ export function waterMat(bed: T.Texture, level: number) {
   return m;
 }
 
-/** Lumps of a crown: broad ones, then smaller ones on top of them. */
-const lumps = (a: number, b: number, c: number, seed: number) =>
-  1 + Math.sin(a * 40 + seed) * Math.cos(c * 37 + b * 29) * 0.09 + Math.sin(b * 71 + a * 53 + seed * 3) * 0.045;
-/** Foliage ball: normals radiate from the heart of the tree, darker underneath. White takes the instance colour. */
-function blob(k: Kit, x: number, y: number, z: number, r: number, heart: number, seed: number, detail = 0) {
-  const g = new T.IcosahedronGeometry(r, detail),
-    p = g.attributes.position;
-  g.rotateY(seed * 2.1);
-  g.rotateX(seed * 1.3);
-  for (let i = 0; i < p.count; i++) {
-    const a = p.getX(i),
-      b = p.getY(i),
-      c = p.getZ(i),
-      j = lumps(a, b, c, seed),
-      X = x + a * j,
-      Y = y + b * j * 0.92,
-      Z = z + c * j;
-    const nx = X * 0.7 + a,
-      ny = (Y - heart) * 0.7 + b,
-      nz = Z * 0.7 + c,
-      L = Math.hypot(nx, ny, nz) || 1,
-      s = Math.min(1, 0.5 + Math.max(0, (Y - heart + 0.2) / 0.4) * 0.5);
-    k.w.push(0, 0, 0);
-    k.p.push(X, Y, Z);
-    k.n.push(nx / L, ny / L, nz / L);
-    k.c.push(s, s, s * 0.97);
-    k.g.push(0);
-  }
-}
 export function leafy(light: boolean) {
-  const k = new Kit(3).cyl(0, 0, 0, 0.034, 0.02, 0.26, '#5d4632', 5),
-    B = light
-      ? [
-          [0, 0.38, 0, 0.19],
-          [0.11, 0.3, 0.06, 0.13],
-        ]
-      : [
-          [0, 0.41, 0, 0.17],
-          [0.12, 0.32, 0.05, 0.125],
-          [-0.11, 0.33, 0.07, 0.12],
-          [0.01, 0.31, -0.12, 0.125],
-          [-0.03, 0.29, 0.13, 0.1],
-        ];
-  B.forEach(([x, y, z, r], i) => {
-    blob(k, x, y, z, r, 0.34, i * 1.7 + 1, light ? 0 : 1);
-  });
-  return k.build();
+  const k = new Kit(3).cyl(0, 0, 0, 0.034, 0.02, 0.26, '#5d4632', 5);
+  if (light) return crown(k, 0.02, 0.36, 0, 0.19, 0.18, 3, 1).build();
+  // Two boughs show under the crown.
+  for (const [a, l] of [
+    [0.6, 0.13],
+    [3.4, 0.11],
+  ]) {
+    const g = new T.CylinderGeometry(0.007, 0.013, l, 4);
+    g.translate(0, l / 2, 0);
+    g.rotateX(0.8);
+    g.rotateY(a);
+    g.translate(0, 0.16, 0);
+    k.add(g, '#5d4632');
+  }
+  return crown(k, 0.01, 0.37, 0.01, 0.2, 0.185, 15, 1.7).build();
 }
 export function conifer(light: boolean) {
   const k = new Kit().cyl(0, 0, 0, 0.03, 0.024, 0.16, '#57422f', 5),
@@ -273,13 +260,13 @@ export function conifer(light: boolean) {
         k.p.push(...v);
         k.n.push((m[0] / d) * 0.82, 0.57, (m[2] / d) * 0.82);
         k.c.push(s, s, s);
-        k.g.push(0);
+        k.g.push(-10);
       }
       for (const v of [b, a, [0, y + 0.03, 0]]) {
         k.p.push(...v);
         k.n.push(0, -1, 0);
         k.c.push(0.35, 0.35, 0.35);
-        k.g.push(0);
+        k.g.push(-10);
       }
     }
   });
@@ -470,54 +457,19 @@ export class Finish {
 export function slim(light: boolean) {
   const k = new Kit(5).cyl(0, 0, 0, 0.019, 0.011, 0.34, '#e6e2d8', 5);
   if (!light) for (const y of [0.07, 0.13, 0.2]) k.box(0.006, y, 0.012, 0.018, 0.007, 0.012, '#3b3a38');
-  const B = light
-    ? [
-        [0, 0.42, 0, 0.125],
-        [0.02, 0.29, 0.01, 0.1],
-      ]
-    : [
-        [0, 0.52, 0, 0.082],
-        [0.03, 0.42, 0.02, 0.105],
-        [-0.035, 0.35, -0.02, 0.1],
-        [0.02, 0.27, -0.03, 0.085],
-      ];
-  B.forEach(([x, y, z, r], i) => {
-    blob(k, x, y, z, r, 0.36, i * 2.3 + 2, light ? 0 : 1);
-  });
-  return k.build();
+  return crown(k, 0, 0.4, 0, 0.115, 0.2, light ? 2 : 13, 2.3).build();
 }
 /** Scots pine: bare reddish trunk under a flat umbrella. */
 export function pine(light: boolean) {
   const k = new Kit(7).cyl(0, 0, 0, 0.028, 0.017, 0.42, '#96603f', light ? 4 : 6);
-  if (!light) k.cyl(0.03, 0.3, 0, 0.01, 0.007, 0.14, '#96603f', 4);
-  const B = light
-    ? [[0, 0.47, 0, 0.16]]
-    : [
-        [0, 0.52, 0, 0.12],
-        [0.11, 0.45, 0.03, 0.095],
-        [-0.1, 0.46, 0.05, 0.1],
-        [0, 0.44, -0.11, 0.095],
-      ];
-  B.forEach(([x, y, z, r], i) => {
-    blob(k, x, y, z, r, 0.42, i * 1.9 + 3, light ? 0 : 1);
-  });
-  return k.build();
+  if (light) return crown(k, 0, 0.47, 0, 0.17, 0.08, 2, 3).build();
+  k.cyl(0.03, 0.3, 0, 0.01, 0.007, 0.14, '#96603f', 4);
+  crown(k, 0.02, 0.5, 0, 0.16, 0.07, 9, 3.1);
+  return crown(k, -0.08, 0.42, 0.05, 0.08, 0.04, 4, 5.2).build();
 }
 /** Low thorn bush, also used for undergrowth and ruins. */
 export function bush(light: boolean) {
-  const k = new Kit(11),
-    B = light
-      ? [[0, 0.08, 0, 0.12]]
-      : [
-          [0, 0.09, 0, 0.1],
-          [0.09, 0.06, 0.03, 0.075],
-          [-0.07, 0.06, 0.06, 0.08],
-          [0.01, 0.05, -0.09, 0.07],
-        ];
-  B.forEach(([x, y, z, r], i) => {
-    blob(k, x, y, z, r, 0.05, i * 2.7 + 1, light ? 0 : 1);
-  });
-  return k.build();
+  return crown(new Kit(11), 0, 0.06, 0, 0.14, 0.085, light ? 2 : 11, 4.1).build();
 }
 /** Broadleaf in winter, or a burnt trunk: branches only. White takes the instance colour. */
 export function bare(light: boolean) {

@@ -3,7 +3,7 @@ import * as T from 'three';
 import type { Kit } from './models.ts';
 
 const PAVE = '#cfcdc4',
-  LAWN = '#a8bd78',
+  LAWN = '#8dbb62',
   STEEL = '#8b979d',
   GLASS = '#6fa7bd';
 const base = (k: Kit, w: number, c: string) => k.box(0, -1.2, 0, w, 1.22, w, c);

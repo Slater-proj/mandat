@@ -12,7 +12,6 @@ const FH = 0.205,
   GLASS = ['#6fa7bd', '#7f9fc4', '#8fb8b4', '#5f8fb0', '#a9bccb', '#88b0a0', '#c2a27c'],
   SIGN = ['#d8433b', '#1f6f8b', '#e8a321', '#2f7d57', '#7a4a9c', '#e2683c', '#c23a6b'],
   DOOR = ['#7b4a32', '#2f5d50', '#8c2f2f', '#30455e', '#c98a2c'];
-const slab = (k: Raw, c: C) => k.box(0, -1.2, 0, 0.98, 1.22, 0.98, c);
 const door = (k: Raw, x: number, z: number, c: C = k.pick(DOOR)) =>
   k.box(x, 0.02, z + 0.006, 0.072, 0.15, 0.014, c).box(x, 0.02, z + 0.03, 0.11, 0.016, 0.06, '#cbc4b5');
 function car(k: Raw, x: number, z: number, ry = 0) {
@@ -95,7 +94,7 @@ export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
     form = modern
       ? k.pick(['cubes', 'cubes', 'barn', 'dome', 'twins'])
       : k.pick(['chalet', 'twins', 'ell', 'manor', 'long', 'barn']);
-  slab(k, k.pick(LAWN));
+  k.plot(k.pick(LAWN));
   let dx = 0;
   if (form === 'chalet') {
     // The roof comes down almost to the ground.
@@ -233,7 +232,7 @@ export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
 /** A row of narrow facades, each with its own colour, height and gable. */
 export function oddRow(k: Raw, b: BuildingDTO, L: Look, a: Around, shop: boolean): boolean {
   if (L.win === 2 || !k.has(0.42)) return false;
-  slab(k, PAVE);
+  k.plot(PAVE);
   const x0 = a.left ? -0.5 : -0.45,
     x1 = a.right ? 0.5 : 0.45,
     n = 3,
@@ -288,7 +287,7 @@ export function oddTower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boo
     form = office
       ? k.pick(['deco', 'sail', 'pair', 'hex', 'crown', 'needle', 'stack'])
       : k.pick(['forest', 'pair', 'hex', 'waves', 'deco', 'stack', 'cross']);
-  slab(k, PAVE);
+  k.plot(PAVE);
   // Ground floor and its canopy, shared by all.
   k.box(0, 0.02, 0, 0.9, 0.2, 0.86, office ? '#e8e9e6' : wall, {
     win: { k: 3, u: 4, v: 1 },
@@ -427,7 +426,7 @@ export function oddShop(k: Raw, L: Look): boolean {
   if (!k.has(0.55)) return false;
   const s = k.pick(SIGN),
     form = k.pick(['cinema', 'fuel', 'diner', 'plants', 'kiosk', 'arcade']);
-  slab(k, PAVE);
+  k.plot(PAVE);
   if (form === 'cinema') {
     k.box(0, 0.02, -0.12, 0.76, 0.42, 0.6, k.pick(L.wall), { top: '#9aa0a0' });
     k.box(0, 0.02, 0.19, 0.7, 0.18, 0.03, '#2b3a45', { win: { k: 3, u: 3, v: 1 } });
@@ -513,7 +512,7 @@ export function oddWorks(k: Raw, b: BuildingDTO): number[][] | null {
       k.cyl(x, 0.02, z, 0.05, 0.036, h, c, 8).cyl(x, 0.02 + h * 0.86, z, 0.043, 0.042, 0.05, '#ffffff', 8);
       tops.push([x, h + 0.04, z]);
     };
-  slab(k, '#b9b4a8');
+  k.plot('#b9b4a8');
   if (form === 'tanks') {
     for (const [x, z, r] of [
       [-0.24, -0.22, 0.2],

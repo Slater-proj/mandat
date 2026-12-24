@@ -16,7 +16,7 @@ const roofX = (k: Kit, x: number, y: number, z: number, w: number, h: number, d:
 export function place(k: Kit, type: string): boolean {
   switch (type) {
     case 'farm': {
-      base(k, 1.96, '#a8bd78');
+      base(k, 1.96, '#8dbb62');
       // Ploughed strips of various crops.
       const crops = ['#c9a94e', '#7da04a', '#8a6a45', '#a8b85a', '#d2b75c'];
       for (let i = 0; i < 9; i++)

@@ -473,7 +473,7 @@ function leafMat(sheet: T.Texture, far = false) {
         bool sheet = vCard.z > 0.5 && vCard.z < 1.5;
         if (sheet) { vec4 l = texture2D(uSheet, vCard.xy); if (l.a < 0.42) discard; diffuseColor.rgb *= l.rgb * 0.95; float lm = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); if (diffuseColor.g > diffuseColor.r) diffuseColor.rgb = mix(diffuseColor.rgb, lm * vec3(1.02, 1.12, 0.36), 0.6); }
         else if (vCard.z < 0.5) { float turn = atan(vN.x, vN.z), rib = texture2D(uNoise, vec2(turn * 0.55, vP.y * 0.35)).r * 0.6 + texture2D(uNoise, vec2(turn * 1.3, vP.y * 1.1)).g * 0.4; diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.33))), diffuseColor.rgb, 0.6) * (0.25 + 1.25 * smoothstep(0.25, 0.75, rib)); }
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), uSnow * smoothstep(0.2, 0.8, vN.y) * 0.8);`,
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), smoothstep(0.15, 0.7, uSnow) * smoothstep(0.2, 0.8, vN.y) * 0.8);`,
       )
       // Both faces of a leaf are lit alike, and the sun shines through.
       .replace(

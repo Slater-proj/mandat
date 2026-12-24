@@ -14,7 +14,8 @@ import { network, rolling } from './works.ts';
 
 type C = string | number;
 const col = new T.Color();
-/** Materials drawn by the shader: 1 tiles, 2 zinc or slate, 3 bricks, 4 cladding, 5 ashlar, 6 paving, 7 lawn, 8 render. */
+/** Materials drawn by the shader: 1 tiles, 2 zinc or slate, 3 bricks, 4 cladding, 5 ashlar, 6 paving, 7 planted roof, 8 render,
+ *  9 lawn (drawn like the ground of the map), 10 foliage. */
 const MATS: Record<C, number> = {
   '#c25b40': 1,
   '#c06a3f': 1,
@@ -38,7 +39,7 @@ const MATS: Record<C, number> = {
   '#cfcdc4': 6,
   '#c3bfb2': 6,
   '#c9cbc4': 6,
-  '#8dbb62': 7,
+  '#8dbb62': 9,
   '#86bd5c': 7,
   '#96b872': 7,
   '#86a862': 7,
@@ -52,6 +53,22 @@ const MATS: Record<C, number> = {
   '#b0a999': 5,
   '#c9c4b6': 5,
 };
+/**
+ * What a building stands on. A garden slopes down into the land around it; a paved yard is held by a low stone wall with
+ * a coping. Neither is a block laid on the grass.
+ */
+export function plot(k: Kit, w: number, c: C) {
+  if (MATS[c] === 9) {
+    const from = k.n.length;
+    k.hip(0, -1.2, 0, w + BANK, 1.22, w + BANK, c, w / (w + BANK));
+    // Lit like the ground around it.
+    for (let i = from; i < k.n.length; i += 3) [k.n[i], k.n[i + 1], k.n[i + 2]] = [0, 1, 0];
+    return k;
+  }
+  return k.box(0, -1.2, 0, w - 0.03, 1.2, w - 0.03, '#b0a999').box(0, -0.012, 0, w, 0.032, w, c);
+}
+/** How far a bank spreads at its foot, 1.2 under the lawn. */
+export const BANK = 1.7;
 /** Mark of the vertices of a town tree in `win.z`: near the player, real leaves take its place. */
 export const TREE = -0.3;
 export class Kit {
@@ -177,7 +194,7 @@ export class Kit {
       [0.05, -0.03, 0.025, 0.058],
       [-0.045, -0.025, 0.03, 0.054],
     ]) {
-      const g = new T.IcosahedronGeometry(R * s, 0),
+      const g = new T.IcosahedronGeometry(R * s, a ? 0 : 1),
         P = g.attributes.position;
       for (let i = 0; i < P.count; i++) {
         const X = P.getX(i),
@@ -191,7 +208,7 @@ export class Kit {
         this.p.push(x + nx, H + ny, z + nz);
         this.n.push(nx / l, ny / l, nz / l);
         this.c.push(col.r * q, col.g * q, col.b * q);
-        this.g.push(0);
+        this.g.push(-10);
         this.w.push(...this.cur);
       }
     }
@@ -249,7 +266,7 @@ export class Kit {
 }
 const LAWN = '#8dbb62',
   PAVE = '#cfcdc4';
-const base = (k: Kit, w: number, c: C) => k.box(0, -1.2, 0, w, 1.22, w, c);
+const base = plot;
 
 /** A building, with the wings and the generation of equipment it was given. */
 export function model(
@@ -307,7 +324,7 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
         .box(0.3, 0.02, 0.3, 0.14, 0.1, 0.12, '#dfe3e2');
       break;
     case 'solar':
-      base(k, 1.96, '#a8bd78');
+      base(k, 1.96, '#8dbb62');
       for (let j = 0; j < 4; j++)
         for (let i = 0; i < 3; i++) {
           const g = new T.BoxGeometry(0.54, 0.02, 0.32);
@@ -441,7 +458,7 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
         k.tree(x, z, 1.6, '#5f9f4f');
       break;
     case 'park':
-      base(k, 0.99, '#86bd5c');
+      base(k, 0.99, '#8dbb62');
       if (v % 2)
         k.cyl(0.12, 0.012, 0.1, 0.23, 0.23, 0.014, '#61b9d8', 14).cyl(
           0.12,
@@ -692,7 +709,7 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
         .cyl(0.7, 0.77, 0.7, 0.05, 0.05, 0.08, '#fff0b0', 8, 1);
       break;
     case 'airport':
-      base(k, 1.96, '#a8bd78');
+      base(k, 1.96, '#8dbb62');
       k.box(0, 0.021, -0.55, 1.9, 0.006, 0.42, '#5c6268');
       for (let i = 0; i < 9; i++) k.box(-0.8 + i * 0.2, 0.028, -0.55, 0.1, 0.003, 0.02, '#ffffff', 0.6);
       k.box(0, 0.021, 0.02, 1.9, 0.005, 0.6, '#b7bab8')
