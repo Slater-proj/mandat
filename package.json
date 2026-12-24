@@ -1,6 +1,6 @@
 {
   "name": "mandat",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "description": "MANDAT — simulateur autonome de ville et de vie de maire",

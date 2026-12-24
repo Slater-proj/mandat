@@ -116,6 +116,16 @@ Un mode en plus ; la carte et la stratégie restent le cœur du jeu, et la vue d
 - [x] Trois niveaux de graphismes
 - [x] Quatre tailles de carte, plusieurs parties, observateur sans objectifs dont la ville continue. *Critère : `sizes.test.ts`, `server.test.ts`.*
 
+## Version 1.3 (livrée) : des peuples, des rancunes, une nature qui se perpétue
+- [x] Bâtiments, rues et rails posés dans le terrain : talus, soubassements, trottoirs qui se rejoignent
+- [x] Villes avec un peuple, une foi, un tempérament et une mémoire ; rivalités de plusieurs années, vassaux, colonies, révoltes. *Critère : `heritage.test.ts`.*
+- [x] Habitants aux caractères tranchés, qui changent leurs choix et leurs paroles. *Critère : `humours.test.ts`.*
+- [x] Cinq espèces de plus, parades, petits qui suivent, sommeil. *Critère : `species.test.ts`.*
+- [x] Huit lieux de loisirs et de vie, dont un cimetière, avec métiers, effets et animations. *Critère : `leisure.test.ts`.*
+- [x] Dix modèles de véhicules, phares, ciel qui change en douceur, impacts de pluie. *Critère : `fleet.test.ts`.*
+- [x] Menus en six rubriques, recherche, tailles adaptées au doigt
+- [x] Mairies en déficit qui économisent vraiment ; plus de rues doublées. *Critère : `finance.test.ts`, `world.test.ts`, neuf graines inédites sur neuf ans.*
+
 ### Reste ouvert
 - [ ] 1.1a **Mesurer sur de vraies cartes graphiques et de vrais téléphones** : seul un rendu logiciel était disponible.
 - [ ] 1.1b **Descendre de l'engin à pied** sur le chantier.
@@ -127,7 +137,7 @@ Un mode en plus ; la carte et la stratégie restent le cœur du jeu, et la vue d
 ## Phase 2 : profondeur de la ville
 - [x] 2.1 **Son** : ambiance par zoom et par heure, météo ; coupable (les notifications restent muettes). *Critère : aucun son avant un geste du joueur.*
 - [x] 2.2 **Lignes de bus et tramway** tracées par le joueur.
-- [ ] 2.3 **Cimetière** (déchets livrés en 0.3, chauffage d'hiver en 0.4).
+- [x] 2.3 **Cimetière** (1.3 ; déchets livrés en 0.3, chauffage d'hiver en 0.4).
 - [x] 2.4 **Quartiers nommés** avec statistiques et règles locales. *Critère : une règle limitée à un quartier n'agit que là.*
 - [x] 2.5 **Emprunts et obligations**. *Critère : un prêt mal remboursé conduit à l'interdit bancaire.*
 - [ ] 2.6 **Terrain et architecture** : quais et trois styles régionaux (plages et viaducs livrés en 1.2).

@@ -20,6 +20,9 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 - **Des bâtiments qui évoluent** : ils s'usent, s'agrandissent, se modernisent, et une recherche sans fin les fait changer d'époque. Votre mairie se dessine.
 - **Des quartiers qui se forment seuls** : villas, immeubles modestes, cités délaissées, selon le terrain, le bruit, les services. Personne ne veut d'une déchetterie sous ses fenêtres.
 - **Des voisins ambitieux** : les autres villes s'étendent, s'arment, cherchent, et peuvent convoiter vos terres.
+- **Des peuples et des rancunes** : chaque ville a son origine, sa foi, son tempérament et sa mémoire. Les rivalités durent des années, les vaincus paient tribut, et finissent par se révolter.
+- **Des gens qui ne se ressemblent pas** : doux, cruels, fantasques, appliqués. Leur caractère change ce qu'ils disent et ce qu'ils font.
+- **Des loisirs** : bibliothèque, piscine, musée, parc animalier, fête foraine dont le grand huit tourne vraiment.
 - **Routes courbes, viaducs, bretelles, voies ferrées simples ou doubles**, en boucle si vous voulez.
 - **Quatre tailles de carte et plusieurs parties**, à reprendre depuis le menu.
 - **Prenez les commandes** : pelleteuse, bouteur ou camion dans une terre qui s'éboule vraiment, la vie d'un habitant vue par ses yeux, ou un soldat au combat. Le relief que vous modelez reste sur la carte.
@@ -45,7 +48,7 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 - **Des bâtiments tous différents**, dessinés selon votre règlement d'urbanisme, l'époque et leurs voisins, en trois niveaux de graphismes.
 - **Une vraie édition** : routes, rails, câbles, eau et gaz se posent, se modifient et se retirent ; collines, montagnes et lacs se sculptent au pinceau, et tout s'annule.
 - **Quatre façons de jouer** : maire, simple habitant avec un métier et une maison à meubler, observateur, ou mode dieu.
-- **Une nature vivante** : neuf essences d'arbres, quatre saisons, crues et séismes. Neuf espèces animales naissent, migrent, s'adaptent et transmettent leurs gènes. La forêt reprend les bâtiments abandonnés.
+- **Une nature vivante** : neuf essences d'arbres, quatre saisons, crues et séismes. Quatorze espèces animales naissent, se courtisent, migrent, s'adaptent et transmettent leurs gènes. La forêt reprend les bâtiments abandonnés.
 - **Un feu qui se comporte en feu** : il chauffe, grandit, court avec le vent, lance des braises par-dessus les rivières, et s'étouffe sous la pluie.
 - **Une météo qui compte** : onze ciels, des prévisions, et des habitants qui sortent, s'abritent ou se chauffent en conséquence.
 - **Un environnement à gérer** : air, bruit, eaux usées et rivière, gaz, au même titre que l'électricité et l'eau.

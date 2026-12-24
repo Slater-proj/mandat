@@ -43,7 +43,7 @@ Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait pas
 
 **Nature.** Saisons, onze ciels et leurs prévisions, tempêtes, crues près de l'eau. Un feu dure tant qu'il a du bois sec et du vent ; il chasse les bêtes, tue les plus lentes, et la forêt repousse en quelques années.
 
-**Vie sauvage.** Neuf espèces naissent à leur saison, grandissent, vieillissent et meurent de faim, de froid, de maladie, d'un prédateur, d'un fusil ou d'une voiture. L'herbe pousse au printemps et s'épuise sous trop de dents. Les bêtes les moins craintives s'approchent des poubelles ; là où l'on chasse, les prudentes l'emportent. Oies l'hiver, cigognes l'été, saumons à l'automne : un barrage fermé, une rivière sale ou un pré bétonné les font disparaître. Une espèce perdue peut revenir si le milieu guérit.
+**Vie sauvage.** Quatorze espèces naissent à leur saison, grandissent, vieillissent et meurent de faim, de froid, de maladie, d'un prédateur, d'un fusil ou d'une voiture. L'herbe pousse au printemps et s'épuise sous trop de dents. Les bêtes les moins craintives s'approchent des poubelles ; là où l'on chasse, les prudentes l'emportent. Oies l'hiver, cigognes l'été, saumons à l'automne : un barrage fermé, une rivière sale ou un pré bétonné les font disparaître. Une espèce perdue peut revenir si le milieu guérit.
 
 **Démographie.** Neuf mois séparent l'envie d'un enfant de sa naissance. On quitte une ville pour une raison précise, vers celle qui offre ce qui manque. De temps en temps, un événement lointain jette des familles sur les routes.
 
@@ -102,6 +102,8 @@ Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait pas
 **Nuisances.** Déchetterie, prison, aéroport, usines, casernes : chacun a son rayon de gêne, montré avant la pose. Les riverains protestent, le terrain perd sa valeur, les plus aisés partent.
 
 **Quartiers sociaux.** Le prix du terrain trie la ville : villas près de l'eau et des parcs, immeubles modestes près du bruit, cités délaissées là où la police et l'emploi manquent. Tout peut s'inverser.
+
+**Loisirs.** Bibliothèque, piscine, musée, terrains de sport, parc animalier, fête foraine : chacun attire ceux dont c'est la passion, et les familles le week-end. Musée, parc et fête font aussi venir des visiteurs, selon le temps. Une crèche facilite les naissances, un cimetière adoucit le deuil. Un maire PNJ ne les bâtit qu'avec un excédent, et par versements.
 
 **Plages.** Une plage attire du monde s'il fait beau, si l'eau est propre et si rien de gênant ne la borde.
 
