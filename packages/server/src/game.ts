@@ -42,6 +42,7 @@ import { chatReader, speechReader, understand } from './sim/corpus.ts';
 import { marketDTO } from './sim/economy.ts';
 import { createWorld, step } from './sim/engine.ts';
 import { exile } from './sim/exile.ts';
+import { moved, vehicles } from './sim/garage.ts';
 import { godApply, miracle } from './sim/god.ts';
 import { release } from './sim/hands.ts';
 import { houseCmd, newHouse } from './sim/house.ts';
@@ -311,6 +312,16 @@ export class Game {
     });
   }
   /** People visible away from home: [citizen, building, activity]. */
+  /** What stands where, as every client knows it. */
+  private rest = new Map<number, number>();
+  private restOf: World | null = null;
+  private sendRest() {
+    if (this.restOf !== this.world) return;
+    const now = vehicles(this.world),
+      l = moved(this.rest, now);
+    this.rest = now;
+    if (l.length) this.all({ t: 'rest', l });
+  }
   private sendCrowd() {
     const w = this.world,
       l: number[] = [],
@@ -461,7 +472,10 @@ export class Game {
     this.lastDay = w.day;
     this.lastCities = performance.now();
     for (const c of this.clients) if (c.player) this.sendCities(c, hist);
-    if (!this.lapse) this.sendCrowd();
+    if (!this.lapse) {
+      this.sendCrowd();
+      this.sendRest();
+    }
   }
   private sendCities(c: Client, hist: boolean) {
     const w = this.world,
@@ -1041,6 +1055,11 @@ export class Game {
       return;
     }
     c.player = p;
+    // Everybody follows the same list, sent once in full and then change by change.
+    if (this.restOf !== w) {
+      this.rest = vehicles(w);
+      this.restOf = w;
+    }
     this.send(c, {
       t: 'welcome',
       me: meDTO(w, p, this.canLapse(p)),
@@ -1069,6 +1088,7 @@ export class Game {
       wars: warsDTO(w),
       buildings: [...w.buildings.values()].map(buildingDTO),
       trips: [...w.trips.values()],
+      rest: [...this.rest].flat(),
       cities: w.cities.map((k) => cityDTO(w, k, p, true)),
       news: w.news.slice(-80),
       contracts: w.contracts,

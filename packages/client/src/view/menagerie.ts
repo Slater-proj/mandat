@@ -6,7 +6,7 @@
 import { ANIMALS, type Animal, idx, inMap, MAP, WATER, type WildDTO } from '@mandat/shared';
 import { S } from '../state.ts';
 import { paddocks } from './estates.ts';
-import { furrow, GAIT, stroll, turned } from './gaits.ts';
+import { FOLK, furrow, GAIT, stroll, turned } from './gaits.ts';
 import { type Life, SEA } from './life.ts';
 import type { View } from './view.ts';
 
@@ -435,7 +435,7 @@ export class Menagerie {
   private town(t: number, night: number) {
     const Z = this.v.zoom,
       T = this.v.target,
-      big = Math.max(1, Math.min(1.7, Z / 13)),
+      big = this.v.larger * FOLK * 1.15,
       live = this.v.beat > 0,
       L = this.leads;
     for (let i = 0; i < L.length; i += 5) {

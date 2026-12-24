@@ -41,6 +41,7 @@ import {
   type Shape,
   TICKS_PER_DAY,
   type TreatyDTO,
+  type TripDTO,
   type UnitDTO,
   type WarDTO,
   type WeatherDTO,
@@ -155,7 +156,7 @@ export const S = {
   /** Answer of the adviser. */
   counsel: null as CounselDTO | 'wait' | null,
   lines: [] as LineDTO[],
-  wild: { heat: [], herds: [], crews: [], wrecks: [], ruins: [], lots: [], flood: 0, dry: 0, snow: 0 } as WildDTO,
+  wild: { heat: [], herds: [], crews: [], wrecks: [], ruins: [], flood: 0, dry: 0, snow: 0 } as WildDTO,
   options: {} as Options,
   treaties: [] as TreatyDTO[],
   online: [] as { name: string; mode: PlayMode; city: number; admin: boolean }[],
@@ -164,7 +165,7 @@ export const S = {
   shouts: [] as { who: string; text: string }[],
   console: [] as { text: string; ok: boolean }[],
   /** Settings of the editing tools: brush, laying or removing, converting existing roads. `quote`: estimated price. */
-  edit: { size: 4, force: 2, remove: false, swap: false, quote: 0, shape: 'line' as Shape },
+  edit: { size: 4, force: 2, remove: false, swap: false, quote: 0, shape: 'corner' as Shape, bend: 3, turn: false },
   /** How the next public building is paid: at once, by instalments, or overbilled. */
   deal: '' as '' | 'plan' | 'rig',
   /** Furniture being placed at home, with its rotation. `n`: index of an item being moved. */
@@ -179,6 +180,8 @@ export const S = {
   /** Buildings removed lately, so that their fall can be drawn. */
   fallen: new Map<number, BuildingDTO>(),
   crowd: [] as number[],
+  /** Building where each vehicle stands, by owner and kind: see view/kerb.ts. */
+  rest: new Map<number, number>(),
   wars: [] as WarDTO[],
   lapse: false,
   fresh: new Map<number, number>(),
@@ -233,7 +236,7 @@ export const S = {
     deep?: number;
   },
 };
-type Hook = 'wild' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
+type Hook = 'wild' | 'rest' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
 const hooks = new Map<Hook, ((x?: unknown) => void)[]>(),
   subs = new Set<() => void>();
 export const on = (h: Hook, f: (x?: never) => void) => {
@@ -440,6 +443,12 @@ function setUnits(l: UnitDTO[]) {
   for (const i of S.sel) if (!m.has(i)) lost = S.sel.delete(i) || lost;
   if (lost) notify();
 }
+/** Vehicles that moved, were bought, or are gone (building 0). */
+function stand(l: number[]) {
+  for (let i = 0; i < l.length; i += 2) l[i + 1] ? S.rest.set(l[i], l[i + 1]) : S.rest.delete(l[i]);
+}
+/** Where no line runs yet, whoever would take the bus walks. */
+const ridden = (t: TripDTO): TripDTO => (t.m === 2 && !S.cities[t.c]?.routes.length ? { ...t, m: 0 } : t);
 function mark(b: BuildingDTO, v: number) {
   const n = b.n;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) S.at[(b.y + y) * MAP + b.x + x] = v;
@@ -502,8 +511,10 @@ function receive(m: ServerMsg) {
       S.buildings = new Map(m.buildings.map((b) => [b.id, b]));
       S.at.fill(0);
       for (const b of m.buildings) mark(b, b.id);
-      S.trips = new Map(m.trips.map((t) => [t.i, journey(t, (m.tick - t.s) / t.d)]));
       S.cities = m.cities;
+      S.rest.clear();
+      stand(m.rest);
+      S.trips = new Map(m.trips.map((t) => [t.i, journey(ridden(t), (m.tick - t.s) / t.d)]));
       S.news = m.news;
       S.contracts = m.contracts;
       S.weather = m.weather;
@@ -525,7 +536,7 @@ function receive(m: ServerMsg) {
       S.sky = m.sky;
       S.skyAt = performance.now();
       S.speed = m.speed;
-      for (const t of m.trips) depart(S.trips, t);
+      for (const t of m.trips) depart(S.trips, ridden(t));
       if (m.tick % 6) return;
       break;
     case 'lines':
@@ -644,6 +655,10 @@ function receive(m: ServerMsg) {
       return;
     case 'crowd':
       S.crowd = m.l;
+      return;
+    case 'rest':
+      stand(m.l);
+      fire('rest');
       return;
     case 'lapse':
       S.lapse = m.on;

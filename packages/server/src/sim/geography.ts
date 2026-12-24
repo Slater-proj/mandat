@@ -612,8 +612,10 @@ function woods(rng: Rng, f: Float32Array, height: Uint8Array, F: Frame, town: (i
       t = patch[0](x / MAP, y / MAP) * 0.7 + patch[1](x / MAP, y / MAP) * 0.3 + mood + wet,
       // Trees line the rivers, but leave the sand alone.
       bank = water[i] <= 2 ? (F.coast - F.s[i] < 5 ? 0.12 : 1.5) : 1,
-      p = town(i) < 9 ? 0.02 : (t > 0.6 ? 0.8 : t > 0.5 ? 0.3 : 0.03) * bank;
-    if (rng.chance(Math.min(0.85, p))) tree[i] = rng.int(1, 3);
+      // Three ages of woodland: closed forest, its thinning edge, and lone trees in the fields.
+      deep = t > 0.575,
+      p = town(i) < 9 ? 0.02 : (deep ? 0.97 : t > 0.54 ? 0.6 : t > 0.5 ? 0.22 : 0.03) * bank;
+    if (rng.chance(Math.min(deep ? 0.97 : 0.85, p))) tree[i] = deep ? rng.int(2, 3) : rng.int(1, 3);
   }
   return tree;
 }

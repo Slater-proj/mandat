@@ -664,6 +664,12 @@ export const POLICIES: Record<string, PolicyDef> = {
     perCap: 1,
     vec: { eco: 35, social: 50 },
   },
+  bikeShare: {
+    name: 'Vélos en libre-service',
+    desc: 'Huit vélos à la mairie, aux parcs, aux écoles et à la gare : moins de voitures sur les petits trajets.',
+    perCap: 0.35,
+    vec: { eco: 45, social: 15 },
+  },
   cctv: {
     name: 'Vidéosurveillance',
     desc: 'Criminalité en baisse, libertés aussi.',

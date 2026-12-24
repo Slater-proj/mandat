@@ -40,6 +40,7 @@ import { appeal, budgetOf, estateDaily, gradeFor, housingCost, landPrice, selfBu
 import { vigour } from './evolve.ts';
 import { openFile, upgrade } from './files.ts';
 import { owed, serviceDebt } from './finance.ts';
+import { docksDaily } from './garage.ts';
 import { remote } from './grid.ts';
 import { go } from './mind.ts';
 import { departures, note, surge, turnYear, waveMark } from './moves.ts';
@@ -270,6 +271,7 @@ export function maps(w: World) {
   stopsCover(w);
   w.roads.watch();
   parkingDaily(w);
+  docksDaily(w);
   for (let i = 0; i < CELLS; i++) {
     w.traffic[i] *= 0.55;
     w.danger[i] *= 0.94 - w.cover.police[i] * 0.0008 - (local(w, i, 'cameras') ? 0.09 : 0);

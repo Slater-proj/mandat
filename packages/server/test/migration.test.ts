@@ -189,4 +189,16 @@ describe('migration des sauvegardes', () => {
     run(again, 1);
     expect(serialize(again)).toBe(serialize(w));
   });
+  it('une partie 1.5 reçoit des vélos en libre-service si la ville les vote', () => {
+    const w = load(18),
+      c = w.cities.find((q) => q.founded)!;
+    expect(w.docks.size).toBe(0);
+    c.policies.push('bikeShare');
+    run(w, 1);
+    expect(w.docks.size).toBeGreaterThan(0);
+    const again = deserialize(serialize(w));
+    run(w, 1);
+    run(again, 1);
+    expect(serialize(again)).toBe(serialize(w));
+  });
 });

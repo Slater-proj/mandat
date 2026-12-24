@@ -2,7 +2,6 @@
 
 import {
   type BuildingDTO,
-  CAR_PARKS,
   cx,
   cy,
   type FxDTO,
@@ -20,11 +19,9 @@ import { wake } from './boats.ts';
 import { Raw } from './build.ts';
 import { Dust, disc, fireball, soft } from './dust.ts';
 import { CLOSE_UP, Field, type PutVehicle } from './field.ts';
-import { PAINT, vehicle } from './fleet.ts';
-import { GAIT, stroll } from './gaits.ts';
+import { FOLK, GAIT, stroll } from './gaits.ts';
 import { Gale } from './gale.ts';
 import { PENS, rides } from './leisure.ts';
-import { BAYS, rank, shown } from './lots.ts';
 import { Menagerie } from './menagerie.ts';
 import { gear } from './models.ts';
 import { hoist } from './rise.ts';
@@ -146,7 +143,6 @@ type Herd = WildDTO['herds'][number];
 const FLAGS = ['#2f5fa8', '#c0392f', '#2f7d57', '#d79a2b'];
 /** Buildings with a part that moves, besides those that fly a flag. */
 /** Models of the cars at rest, and their paint. */
-const RESTING = ['sedan', 'hatch', 'suv'] as const;
 const MOVERS = new Set(['wheel', 'observatory', 'lighthouse', 'fountain', 'park', 'fair', 'zoo']);
 export class Life {
   private m: Record<string, T.InstancedMesh> = {};
@@ -286,14 +282,6 @@ export class Life {
       i.castShadow = true;
       i.receiveShadow = true;
       this.m[k] = i;
-      v.scene.add(i);
-    }
-    for (const k of RESTING) {
-      const i = new T.InstancedMesh(vehicle(k), mat, 500);
-      i.count = 0;
-      i.frustumCulled = false;
-      i.castShadow = i.receiveShadow = true;
-      this.m[`rest-${k}`] = i;
       v.scene.add(i);
     }
     const add = (g: T.BufferGeometry, m: T.Material, n: number) => {
@@ -648,7 +636,6 @@ export class Life {
     this.harbour(lived, step, sec);
     this.season(night);
     this.townscape(sec, night, near);
-    this.resting(sec);
     // Building sites
     let n = 0;
     for (const b of S.buildings.values()) {
@@ -695,52 +682,6 @@ export class Life {
       Z: 0,
       arc: 0,
     });
-  }
-  /** Cars standing in each car park, as they are drawn: whoever arrives slides in, whoever leaves backs out. */
-  private stood = new Map<number, number>();
-  private restAt = 0;
-  private resting(sec: number) {
-    const n = { sedan: 0, hatch: 0, suv: 0 },
-      R = this.v.zoom * 1.7 + 4,
-      dt = Math.min(1, Math.max(0, sec - this.restAt)),
-      cars = new Map<number, number>();
-    this.restAt = sec;
-    for (let i = 0; i < S.wild.lots.length; i += 2) cars.set(S.wild.lots[i], S.wild.lots[i + 1]);
-    if (this.v.zoom < 62)
-      for (const b of S.buildings.values()) {
-        const bays = BAYS[b.type];
-        if (!bays || b.st || Math.abs(b.x - this.v.target.x) + Math.abs(b.y - this.v.target.z) > R) continue;
-        const goal = shown(b.type, cars.get(b.id) ?? 0, CAR_PARKS[b.type]!),
-          was = this.stood.get(b.id) ?? goal,
-          // A rush hour takes a few seconds, whatever the size of the place.
-          pace = dt * Math.max(0.7, Math.abs(goal - was) / 5),
-          now = was + Math.max(-pace, Math.min(pace, goal - was)),
-          rot = this.v.facing(b),
-          c = Math.cos(rot),
-          s = Math.sin(rot),
-          y = this.v.yBase(b.x, b.y, b.n);
-        this.stood.set(b.id, now);
-        for (let j = 0; j < Math.ceil(now); j++) {
-          const q = bays[rank(b.id, j, bays.length)],
-            id = b.id * 13 + j * 7,
-            kind = RESTING[Math.floor(h1(id) * 3)],
-            // Only the last one is still moving.
-            away = 1 - Math.min(1, now - j),
-            z = q.z + (b.type === 'carpark' ? q.out * away * 0.34 : 0),
-            nose = h1(id + 1) < 0.7 ? 0 : Math.PI;
-          this.put(
-            `rest-${kind}`,
-            n[kind]++,
-            b.x + b.n / 2 + q.x * c + z * s,
-            y + q.y,
-            b.y + b.n / 2 - q.x * s + z * c,
-            rot + nose + (h1(id + 2) - 0.5) * 0.05,
-            0.86,
-            PAINT[Math.floor(h1(id + 3) * PAINT.length)],
-          );
-        }
-      }
-    for (const k of RESTING) this.done(`rest-${k}`, n[k]);
   }
   /** What moves in a town that lives: monuments, fountains, flags in the wind, kites, tractors. */
   private townscape(sec: number, night: number, near: boolean) {
@@ -953,7 +894,7 @@ export class Life {
         l[i + 1],
         l[i + 2],
         l[i + 3],
-        Math.max(1, Math.min(1.7, this.v.zoom / 13)),
+        this.v.larger * FOLK,
         ['#23252b', '#c8372f', '#2747a0', '#f2b43c', '#5d8a56', '#23252b'][l[i + 4] % 6],
       );
     this.done('umbrella', l.length / 5);
@@ -961,7 +902,7 @@ export class Life {
   /** What people carry: x, y, z, heading, identity, load. */
   loads(l: number[]) {
     const n = { bag: 0, satchel: 0, bouquet: 0 },
-      sc = Math.max(1, Math.min(1.7, this.v.zoom / 13));
+      sc = this.v.larger * FOLK;
     for (let i = 0; i < l.length; i += 6) {
       const [x, y, z, a, id, h] = l.slice(i, i + 6),
         k = h === 2 ? 'satchel' : h === 4 ? 'bouquet' : 'bag',
@@ -1446,7 +1387,7 @@ export class Life {
   }
   signs(l: [number, number, number, number][]) {
     l.forEach(([x, y, z, a], i) => {
-      this.put('sign', i, x, y, z, a, 1.3, ['#ffffff', '#ffd84a', '#ff8f7a'][i % 3]);
+      this.put('sign', i, x, y, z, a, 1.3 * FOLK, ['#ffffff', '#ffd84a', '#ff8f7a'][i % 3]);
     });
     this.done('sign', l.length);
   }

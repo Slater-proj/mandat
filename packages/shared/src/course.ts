@@ -3,13 +3,18 @@ import { cx, cy, idx, MAP } from './constants.ts';
 import { legs } from './edit.ts';
 
 export const SHAPES = {
-  curve: { name: 'Courbe', desc: 'Un grand virage régulier entre les deux points.' },
+  corner: {
+    name: 'Virage',
+    desc: 'Deux lignes droites et un virage, du coude serré à la grande courbe. Réglez-le avec la molette pendant le tracé.',
+  },
   line: { name: 'Direct', desc: 'Au plus court, en diagonale si besoin.' },
-  corner: { name: 'Équerre', desc: 'Deux segments et un angle droit.' },
+  curve: { name: 'Courbe', desc: 'Un seul grand virage régulier entre les deux points.' },
   free: { name: 'Libre', desc: 'Suit exactement votre geste.' },
 } as const;
 export type Shape = keyof typeof SHAPES;
 export const SHAPE_KEYS = Object.keys(SHAPES) as Shape[];
+/** Widest bend one may ask for, in cells. Beyond the length of the shorter side it changes nothing. */
+export const MAX_BEND = 40;
 /** Longest line drawn in one go, in cells. */
 export const MAX_COURSE = 700;
 
@@ -39,8 +44,36 @@ export function extend(l: number[], x: number, y: number) {
     else l.push(c);
   }
 }
+/**
+ * Two straight stretches joined by a quarter of a circle of radius `r`. `turn`: leaves along the shorter side instead of
+ * the longer one, which puts the bend on the other side of the line between both points.
+ */
+function rounded(x0: number, y0: number, x1: number, y1: number, r: number, turn: boolean): number[] {
+  const [dx, dy] = [x1 - x0, y1 - y0],
+    [w, h] = [Math.abs(dx), Math.abs(dy)],
+    wide = w >= h !== turn,
+    R = Math.min(r, w, h),
+    [sx, sy] = [Math.sign(dx), Math.sign(dy)],
+    // Corner of the square angle, and centre of the arc that rounds it.
+    [qx, qy] = wide ? [x1, y0] : [x0, y1],
+    [ox, oy] = wide ? [qx - sx * R, qy + sy * R] : [qx + sx * R, qy - sy * R],
+    l: number[] = [];
+  extend(l, x0, y0);
+  if (wide) extend(l, qx - sx * R, qy);
+  else extend(l, qx, qy - sy * R);
+  for (let k = 1, n = Math.max(1, R * 4); R > 0 && k < n; k++) {
+    const a = ((k / n) * Math.PI) / 2,
+      [c, s] = [Math.cos(a), Math.sin(a)];
+    if (wide) extend(l, Math.round(ox + sx * R * s), Math.round(oy - sy * R * c));
+    else extend(l, Math.round(ox - sx * R * c), Math.round(oy + sy * R * s));
+  }
+  if (!R) extend(l, qx, qy);
+  extend(l, x1, y1);
+  return l;
+}
 /** Cells of a line drawn between two points. */
-export function trace(shape: Shape, x0: number, y0: number, x1: number, y1: number): number[] {
+export function trace(shape: Shape, x0: number, y0: number, x1: number, y1: number, r = 0, turn = false): number[] {
+  if (shape === 'corner' && (r || turn)) return rounded(x0, y0, x1, y1, r, turn);
   if (shape === 'corner' || shape === 'free') return legs(x0, y0, x1, y1).map(([x, y]) => idx(x, y));
   const l: number[] = [];
   extend(l, x0, y0);
@@ -69,12 +102,15 @@ export interface Course {
   x1: number;
   y1: number;
   shape?: Shape;
+  /** Radius of the bend, and side it is on: see `trace`. */
+  bend?: number;
+  turn?: boolean;
   /** Line drawn by hand, cell after cell. */
   pts?: number[];
 }
 /** The line of a command, or null when it makes no sense. */
 export function course(q: Course): number[] | null {
-  if (!q.pts?.length) return trace(q.shape ?? 'corner', q.x0, q.y0, q.x1, q.y1);
+  if (!q.pts?.length) return trace(q.shape ?? 'corner', q.x0, q.y0, q.x1, q.y1, q.bend, q.turn);
   const l = q.pts;
   for (let k = 0; k < l.length; k++) {
     if (l[k] >= MAP * MAP) return null;

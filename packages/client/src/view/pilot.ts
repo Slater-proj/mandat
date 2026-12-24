@@ -667,7 +667,7 @@ export class Pilot {
         if (S.road[i]) return false;
         if (S.wall[i]) return true;
         if (v.yAt(x, z) < SEA - 0.08) return true;
-        for (let k = 0; k < S.tree[i]; k++) {
+        for (let k = 0, n = v.stems(i); k < n; k++) {
           const [a, c] = v.trunk(i, k);
           if ((a - x) ** 2 + (c - z) ** 2 < 0.0025) return true;
         }

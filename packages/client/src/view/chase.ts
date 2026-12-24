@@ -1,7 +1,7 @@
 /** Hunters at work: they walk up to a real herd against its flight, wait, aim, fire once in a while, their dog beside them. */
 import { type Animal, idx, inMap, WATER } from '@mandat/shared';
 import { S } from '../state.ts';
-import { GAIT, stroll } from './gaits.ts';
+import { FOLK, GAIT, stroll } from './gaits.ts';
 import type { Life } from './life.ts';
 import type { Figure } from './seaside.ts';
 import type { View } from './view.ts';
@@ -18,7 +18,7 @@ const h1 = (n: number) => {
 /** Draws the hunters who found game; returns who they are, so that nobody appears twice. */
 export function chase(v: View, o: Life, figure: Figure, startle: (x: number, z: number) => void): Set<number> {
   const out = new Set<number>(),
-    big = Math.max(1, Math.min(1.7, v.zoom / 13));
+    big = v.larger * FOLK;
   let flash = 0,
     guns = 0;
   for (let i = 0; i < S.crowd.length; i += 3) {

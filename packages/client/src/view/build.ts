@@ -7,7 +7,7 @@
 import type { BuildingDTO } from '@mandat/shared';
 import * as T from 'three';
 import { PAINT, still, stillOf } from './fleet.ts';
-import { garden } from './foliage.ts';
+import { garden, SMALL } from './foliage.ts';
 import { oddHouse, oddRow, oddTower, oddWorks } from './forms.ts';
 import { grown, scars } from './grown.ts';
 import { BANK, TREE } from './models.ts';
@@ -18,10 +18,9 @@ import { plant, storefront } from './shops.ts';
 import { renewed, reskin } from './upgrades.ts';
 
 type C = string;
-/** Greens of the garden trees, and the two shapes their crowns are made of. */
+/** Greens of the garden trees. */
 const LEAVES = ['#5b9a4a', '#6fae4d', '#4a8a4d', '#7cb255', '#8fbf5a'],
-  CROWN = [0, 1].map((d) => new T.IcosahedronGeometry(1, d).attributes.position.array);
-const tmp = new T.Color(),
+  tmp = new T.Color(),
   cache = new Map<C, [number, number, number]>();
 const rgb = (c: C) => {
   let r = cache.get(c);
@@ -328,7 +327,8 @@ export class Raw {
    * underside stays dark.
    */
   private puff(at: number[], R: number, heart: number[], reach: number, c: C, fine = false, tall = 0.92) {
-    const round = CROWN[fine ? 1 : 0],
+    const { p: round, light } = SMALL[Math.floor(R * 997) % 3],
+      wide = R * (fine ? 1.05 : 1.12),
       q = rgb(c),
       mt = LEAVES.includes(c) ? 10 : (this.mat.get(c) ?? 10),
       turn = this.r() * 6.28,
@@ -337,11 +337,10 @@ export class Raw {
       const a = round[i] * C + round[i + 2] * S,
         e = round[i + 1],
         b = round[i + 2] * C - round[i] * S,
-        j = R * (1 + Math.sin(a * 5 + turn) * Math.cos(b * 4 + e * 3) * 0.12),
-        [vx, vy, vz] = [at[0] + a * j, at[1] + e * j * tall, at[2] + b * j],
+        [vx, vy, vz] = [at[0] + a * wide, at[1] + e * wide * tall, at[2] + b * wide],
         [nx, ny, nz] = [vx - heart[0] + a * R * 0.6, vy - heart[1] + e * R * 0.6, vz - heart[2] + b * R * 0.6],
         l = Math.hypot(nx, ny, nz) || 1,
-        f = this.f * Math.min(1.08, 0.8 + ((vy - heart[1]) / reach) * 0.4);
+        f = this.f * Math.min(1.08, 0.8 + ((vy - heart[1]) / reach) * 0.4) * light[i / 3];
       this.p.push(this.ox + vx * this.cs + vz * this.sn, this.oy + vy, this.oz - vx * this.sn + vz * this.cs);
       this.n.push((nx * this.cs + nz * this.sn) / l, ny / l, (nz * this.cs - nx * this.sn) / l);
       this.c.push(q[0] * f, q[1] * f, q[2] * f);

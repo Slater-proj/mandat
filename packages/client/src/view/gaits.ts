@@ -2,6 +2,12 @@
 
 /** What a figure does, told to the shader by its height compared with its width. */
 export const GAIT = { stand: 1, walk: 1.01, run: 1.02, cheer: 1.03 };
+/**
+ * One scale for everybody: a car is 4.4 m long and a person 1.75 m tall, on a cell of about fourteen metres. The simple
+ * figure and the vehicles were modelled at other sizes; these factors bring them together.
+ */
+export const FOLK = 0.64;
+export const CARS = 1.08;
 /** The way of walking (see `gait` in HUMOURS) is told by its depth compared with its width. */
 export const MANNER = 0.01;
 export const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));

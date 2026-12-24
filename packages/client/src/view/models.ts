@@ -7,7 +7,7 @@ import { beast } from './beasts.ts';
 import { boat } from './boats.ts';
 import { estate, hasPlan } from './estates.ts';
 import { coach, utility } from './fleet.ts';
-import { garden } from './foliage.ts';
+import { garden, SMALL } from './foliage.ts';
 import { hall } from './halls.ts';
 import { ride } from './leisure.ts';
 import { moving, place, site } from './places.ts';
@@ -195,17 +195,17 @@ export class Kit {
     col.set(c);
     for (const [a, up, d, R, tall, fine] of garden(x, z, s)) {
       const b = up - 0.17,
-        g = new T.IcosahedronGeometry(R * s, fine ? 1 : 0),
-        P = g.attributes.position;
-      for (let i = 0; i < P.count; i++) {
-        const X = P.getX(i),
-          Y = P.getY(i) * tall,
-          Z = P.getZ(i),
+        { p: P, light } = SMALL[Math.floor(R * 997) % 3],
+        r = R * s * (fine ? 1.05 : 1.12);
+      for (let i = 0; i < light.length; i++) {
+        const X = P[i * 3] * r,
+          Y = P[i * 3 + 1] * tall * r,
+          Z = P[i * 3 + 2] * r,
           nx = X + a * s,
           ny = Y + b * s,
           nz = Z + d * s,
           l = Math.hypot(nx, ny, nz) || 1,
-          q = 0.72 + Math.max(-0.25, Math.min(0.3, (ny / (0.1 * s)) * 0.3));
+          q = (0.72 + Math.max(-0.25, Math.min(0.3, (ny / (0.1 * s)) * 0.3))) * light[i];
         this.p.push(x + nx, H + ny, z + nz);
         this.n.push(nx / l, ny / l, nz / l);
         this.c.push(col.r * q, col.g * q, col.b * q);
@@ -883,15 +883,16 @@ const rider = (k: Kit, y: number, helmet: string) => {
   head.translate(0, y + 0.088, 0.018);
   return k.add(head, helmet);
 };
-export function bike() {
+/** `rest`: leaning against a wall, nobody on it. */
+export function bike(rest = false) {
   const k = pair(new Kit(), 0.045, 0.026);
   k.box(0, 0.05, 0.005, 0.007, 0.007, 0.07, '#c8543f')
     .box(0, 0.03, 0, 0.007, 0.03, 0.008, '#c8543f')
     .box(0, 0.066, 0.04, 0.05, 0.006, 0.006, '#2b2f35')
     .box(0, 0.066, -0.022, 0.014, 0.007, 0.025, '#2b2f35');
-  return rider(k, 0.075, '#e9eef0').build();
+  return (rest ? k : rider(k, 0.075, '#e9eef0')).build();
 }
-export function moto() {
+export function moto(rest = false) {
   const k = pair(new Kit(), 0.058, 0.03);
   k.box(0, 0.032, 0, 0.028, 0.035, 0.07, '#4a4f55')
     .box(0, 0.06, 0.015, 0.03, 0.022, 0.055, '#ffffff')
@@ -899,7 +900,7 @@ export function moto() {
     .box(0, 0.085, 0.05, 0.06, 0.007, 0.007, '#2b2f35')
     .box(0, 0.068, 0.066, 0.022, 0.02, 0.01, '#fff3c4', 1)
     .box(0, 0.062, -0.066, 0.016, 0.01, 0.006, '#e0352b', 0.8);
-  return rider(k, 0.078, '#23252b').build();
+  return (rest ? k : rider(k, 0.078, '#23252b')).build();
 }
 export function bus() {
   const k = new Kit();

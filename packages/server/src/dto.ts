@@ -3,11 +3,9 @@
 import type { SagaDTO, WeatherDTO } from '@mandat/shared';
 import {
   type AgentDTO,
-  type BType,
   BUILDINGS,
   type BuildingDTO,
   type BuildingInfoDTO,
-  CAR_PARKS,
   type CityDTO,
   CLASSES,
   CRAFT_IDS,
@@ -122,9 +120,6 @@ export const wildDTO = (w: World): WildDTO => ({
   dry: r(w.dry),
   snow: r(w.snowpack),
   ruins: w.ruins.map(({ day: _, ...q }) => ({ ...q, w: r(q.w) })),
-  lots: (Object.keys(CAR_PARKS) as BType[]).flatMap((t) =>
-    w.cities.flatMap((c) => w.of(c.id, t).flatMap((b) => (w.lots.has(b.id) ? [b.id, w.lots.get(b.id)!] : []))),
-  ),
   heat: [...w.heat].flatMap(([i, h]) => [i, Math.max(1, Math.ceil(h))]),
 });
 /** The forecast travels as hours from now: only the server knows what time it is in the sky. */

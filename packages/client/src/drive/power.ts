@@ -15,8 +15,12 @@ export interface Power {
 const NONE = /swiftshader|llvmpipe|softpipe|software|basic render|warp/i,
   WEAK =
     /intel.*(hd|uhd) graphics|gma|mali-[4t]|adreno.*\b[3-5]\d\d\b|powervr sgx|geforce (gt )?[2-7]\d\dm?\b|radeon hd/i;
+/** Cards that run everything. At rest they answer slowly: their name weighs more than the exercise. */
+const STRONG =
+  /\b(rtx|quadro rtx|titan)\b|gtx (1[06]\d\d|9[78]0)|radeon.* rx (5[67]|6|7|8|9)\d\d\d?|radeon (vii|pro w)|\barc\b.* [ab]\d\d\d|apple m\d/i;
 export function grade(name: string, ms: number, mobile: boolean): Level {
   if (NONE.test(name) || ms > 260) return 0;
+  if (STRONG.test(name) && !mobile) return 3;
   const l = ms > 70 ? 1 : ms > 22 ? 2 : 3;
   return Math.min(l, WEAK.test(name) ? 1 : 3, mobile ? 2 : 3) as Level;
 }

@@ -49,6 +49,42 @@ describe('tracer une voie', () => {
         for (let k = 1; k < l.length; k++) expect(near(l[k], l[k - 1])).toBe(true);
       }
   });
+  it('le virage a le rayon demandé, du bon côté, et reste dans ce que le tracé permet', () => {
+    const square = trace('corner', 30, 30, 50, 44),
+      corner = idx(50, 30),
+      off = (l: number[], c: number) => Math.min(...l.map((i) => Math.hypot(cx(i) - cx(c), cy(i) - cy(c))));
+    expect(square).toContain(corner);
+    expect(trace('corner', 30, 30, 50, 44, 0)).toEqual(square);
+    // The wider the radius, the further from the corner: (√2 - 1) times the radius for a true arc.
+    let was = 0;
+    for (const r of [2, 5, 9, 14, 40]) {
+      const l = trace('corner', 30, 30, 50, 44, r),
+        d = off(l, corner);
+      expect(d).toBeGreaterThanOrEqual(was);
+      expect(Math.abs(d - Math.min(r, 14) * (Math.SQRT2 - 1))).toBeLessThan(0.9);
+      expect(l).toContain(idx(31, 30));
+      was = d;
+    }
+    // Turned over, the bend is at the opposite corner.
+    expect(off(trace('corner', 30, 30, 50, 44, 0, true), idx(30, 44))).toBe(0);
+    for (const turn of [false, true])
+      for (const r of [0, 1, 3, 7, 20])
+        for (const [x, y] of [
+          [50, 44],
+          [12, 41],
+          [33, 9],
+          [30, 41],
+          [18, 30],
+          [31, 31],
+          [30, 30],
+        ]) {
+          const l = trace('corner', 30, 30, x, y, r, turn);
+          expect([l[0], l.at(-1)]).toEqual([idx(30, 30), idx(x, y)]);
+          expect(new Set(l).size).toBe(l.length);
+          expect(l.length).toBe(Math.abs(x - 30) + Math.abs(y - 30) + 1);
+          for (let k = 1; k < l.length; k++) expect(near(l[k], l[k - 1])).toBe(true);
+        }
+  });
   it('un tracé libre doit se tenir, sinon rien n’est posé', () => {
     const { w, c, p } = start(),
       at = { x0: 25, y0: 25, x1: 27, y1: 26 },

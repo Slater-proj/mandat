@@ -1,4 +1,6 @@
 /** World dimensions and time. 1 tick = 10 game minutes. */
+/** Side of a cell on the ground, in metres. */
+export const CELL_M = 14;
 /** Side of the map in cells. A world keeps the size it was born with; one process holds one world at a time. */
 export let MAP = 160;
 export let CELLS = MAP * MAP;

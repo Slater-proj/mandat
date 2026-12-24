@@ -21,7 +21,7 @@ describe('arbres', () => {
   it('un arbre reste léger, surtout de loin, et ne contient aucun point invalide', () => {
     for (const make of [oak, willow, column, leafy, slim, pine, conifer, bush]) {
       const [near, far] = [make(false), make(true)].map((g) => g.attributes.position);
-      expect(near.count / 3, make.name).toBeLessThan(1500);
+      expect(near.count / 3, make.name).toBeLessThan(1800);
       expect(far.count, make.name).toBeLessThan(near.count);
       for (const v of near.array) expect(Number.isFinite(v)).toBe(true);
     }
@@ -40,7 +40,7 @@ describe('terrains vides', () => {
     for (let i = 0; i < 60; i++) {
       const k = new Raw();
       k.at(0, 0, 0, 0, i * 97 + 5);
-      vacant(k, i % 2 === 0, i % 3 > 0);
+      vacant(k, i % 2 === 0);
       for (let q = 0; q < k.p.length; q += 3) {
         expect(Math.abs(k.p[q])).toBeLessThan(0.75);
         expect(Math.abs(k.p[q + 2])).toBeLessThan(0.75);

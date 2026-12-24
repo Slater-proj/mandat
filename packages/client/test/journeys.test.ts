@@ -72,9 +72,12 @@ describe('trips on show', () => {
       j.e = j.L;
       j.rest = 1;
     }
-    expect(J.shown(foot)).toBe(0);
-    expect(J.shown(car)).toBe(1);
-    expect(J.shown(gone)).toBe(0);
+    for (const j of [foot, car, gone]) expect(J.afoot(j)).toBe(false);
+    // The driver gets out and walks to the door; whoever left the map has no door to go to.
+    car.t = 5;
+    expect(J.boarding(car)).toBeGreaterThan(0);
+    expect(J.boarding(foot)).toBeNull();
+    expect(J.boarding(gone)).toBeNull();
   });
 });
 

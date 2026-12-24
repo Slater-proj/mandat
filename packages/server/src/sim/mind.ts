@@ -30,6 +30,7 @@ import {
 import { beachOf, swimWeather } from './beach.ts';
 import { actIndex, advice, OUT, perceive, reflect } from './brain.ts';
 import { shoot } from './fauna.ts';
+import { cycles, rackNear, rides } from './garage.ts';
 import { crash, crashRisk } from './hazards.ts';
 import { bent, gaitOf, warmth, zeal } from './humours.ts';
 import { climb, DRIVE, sell } from './lives.ts';
@@ -49,7 +50,6 @@ const H = TICKS_PER_HOUR;
 /** Free time that does the body good. */
 const HEALTHY = new Set<BType>(['park', 'stadium', 'sports', 'pool']);
 const HUNTING = HOBBIES.indexOf('chasse');
-const CYCLING = HOBBIES.indexOf('vélo');
 /** Younger than this, nobody goes out alone except to school. */
 const LITTLE = 6;
 /** Hour at which children are expected in bed. */
@@ -340,12 +340,11 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
       // Bumper to bumper, or with nowhere to stop at the other end, the bus looks better.
       const hard = Math.min(0.35, jam * 0.14) + (place && (w.seek.get(place.id) ?? 0) > 2 ? 0.15 : 0),
         fair = fairWeather(w, c),
-        // One driver in nine prefers two wheels; cyclists are green, sporty, or simply young.
-        moto = a.id % 9 === 0 && age < 58,
-        cyclist = age > 10 && age < 68 && (a.op[0] > 25 || a.hobby === CYCLING || a.id % 6 === 0);
+        moto = rides(a, age),
+        cyclist = cycles(a, age);
       const own = w.rides.get(a.id),
         away = fromCell < 0 && a.at !== a.home;
-      const m: TripMode = away
+      let m: TripMode = away
         ? // Out already: back with what waits outside, or else by bus or on foot.
           (own ?? (bus && len > 8 ? 2 : 0))
         : fromCell >= 0 ||
@@ -358,7 +357,21 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
             : bus && len > 8
               ? 2
               : 0;
-      if (place?.id === a.home) w.rides.delete(a.id);
+      // The town lends bicycles to those who have nothing with them: from one rack to another.
+      const start = fromCell < 0 ? w.buildings.get(a.at) : undefined;
+      let racks: [Building, Building] | null = null;
+      if ((m === 0 || m === 2) && !own && start && place && fair && !kids.length && age > 14 && age < 70)
+        if (len > 5 && len < 28 && c.policies.includes('bikeShare') && w.rng.chance(0.5)) {
+          const [A, B] = [rackNear(w, c, start, true), rackNear(w, c, place, false)];
+          if (A && B && A !== B) {
+            w.docks.set(A.id, w.docks.get(A.id)! - 1);
+            w.docks.set(B.id, (w.docks.get(B.id) ?? 0) + 1);
+            racks = [A, B];
+            m = 3;
+          }
+        }
+      let stop = place;
+      if (place?.id === a.home || racks) w.rides.delete(a.id);
       else if (m === 1 || m === 3 || m === 4) w.rides.set(a.id, m);
       if (m === 2 && line) line.r.now[line.a]++;
       let time = 0,
@@ -371,6 +384,7 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
           if (way && way.length > 1) {
             path = way;
             to = spot.road;
+            stop = spot;
             len = way.length;
             lost = 1;
           }
@@ -430,6 +444,9 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         s: w.tick,
         d: travel,
         c: a.city,
+        ...(start && { f: racks?.[0].id ?? start.id }),
+        ...(place && stop && { t: racks?.[1].id ?? stop.id }),
+        ...(racks && { r: 1 as const }),
       };
       w.trips.set(a.id, t);
       w.newTrips.push(t);

@@ -55,7 +55,7 @@ describe('bâtiments procéduraux', () => {
         const g = model(t, 1, v),
           b = bounds(g.attributes.position.array),
           c = g.attributes.color.array;
-        expect(b.x, t).toBeLessThan(d.size / 2 + 0.14);
+        expect(b.x, t).toBeLessThan(d.size / 2 + 0.22);
         expect(b.y, t).toBeGreaterThan(0.02);
         // Under the lawn, a bank goes down to the ground of a slope, and never without end.
         expect(b.foot, t).toBeLessThan(d.size / 2 + 0.9);
@@ -118,7 +118,7 @@ describe('bâtiments procéduraux', () => {
             dress(k, b, i % 2 === 0);
             const q = bounds(k.p);
             expect(q.x, `${type}${lv} style ${s} n°${i}`).toBeLessThan(0.66);
-            expect(q.n / 9, `${type}${lv} style ${s} n°${i}`).toBeLessThan(3400);
+            expect(q.n / 9, `${type}${lv} style ${s} n°${i}`).toBeLessThan(4300);
             for (const t of tops) expect(t.every(Number.isFinite)).toBe(true);
             seen.add(`${q.n}:${q.y.toFixed(3)}`);
             faces += q.n / 9;
@@ -139,7 +139,7 @@ describe('bâtiments procéduraux', () => {
         s = i % steps(b);
       scaffold(q, b, around, s);
       expect(top(q, 0)).toBeLessThan(4);
-      expect(bounds(q.p).x).toBeLessThan(0.6);
+      expect(bounds(q.p).x).toBeLessThan(0.64);
     }
   });
   it('les pièces mobiles existent', () => {

@@ -22,7 +22,8 @@ import {
 import * as T from 'three';
 import { S } from '../state.ts';
 import { bend, length, paved, plaza, rings } from './bends.ts';
-import { inside, type Journey, outward, shown } from './journeys.ts';
+import { inside, type Journey, outward } from './journeys.ts';
+import { doorOf, keyOf, stands } from './kerb.ts';
 import { uni } from './look.ts';
 import { type Comer, FROM_RIGHT, heading, leftToWalk, light, ringAt, ringBusy, signal, yields } from './manners.ts';
 import { gear } from './models.ts';
@@ -84,7 +85,6 @@ export type Draw = (
   lean: number,
   up: number,
   /** 1, or less while it appears and goes away. */
-  size: number,
 ) => void;
 
 export class Traffic {
@@ -418,6 +418,37 @@ export class Traffic {
     );
   }
 
+  /** People in the middle of the street, by cell: those of the last picture. */
+  private folk = new Map<number, number[]>();
+  meet(x: number, z: number) {
+    if (!inMap(Math.floor(x), Math.floor(z))) return;
+    const i = idx(Math.floor(x), Math.floor(z)),
+      l = this.folk.get(i);
+    if (l) l.push(x, z);
+    else this.folk.set(i, [x, z]);
+  }
+  /** Speed that leaves time to stop before whoever is in front of the bonnet. */
+  private beware(v: Vehicle): number {
+    if (!this.folk.size) return 9;
+    let go = 9;
+    const lane = v.k === 3 ? 0.225 : 0.14,
+      [x, z] = [v.x - v.dz * lane, v.z + v.dx * lane],
+      l = [Math.floor(x), Math.floor(z)];
+    for (const [a, b] of [
+      [0, 0],
+      [Math.round(v.dx), Math.round(v.dz)],
+    ]) {
+      if (!inMap(l[0] + a, l[1] + b)) continue;
+      const q = this.folk.get(idx(l[0] + a, l[1] + b));
+      if (q)
+        for (let i = 0; i < q.length; i += 2) {
+          const f = (q[i] - x) * v.dx + (q[i + 1] - z) * v.dz - v.len / 2,
+            side = Math.abs((q[i] - x) * v.dz - (q[i + 1] - z) * v.dx);
+          if (f > -0.02 && f < 0.8 && side < 0.1) go = Math.min(go, Math.max(0, f - 0.1) * 3);
+        }
+    }
+    return go;
+  }
   /** Car of the player, if any. */
   hurdle: { x: number; z: number } | null = null;
   // --- Roads ----------------------------------------------------------------------------------------
@@ -444,7 +475,8 @@ export class Traffic {
         all.push({ key, id, k, p, d, back, len: LONG[k], s, x: 0, z: 0, dx: 0, dz: 0, high: false, j });
       };
     for (const tr of S.trips.values()) {
-      if ((tr.rest && outward(tr)) || inside(tr)) continue;
+      // At both ends it stands at the kerb, see `Kerb.where`.
+      if (tr.rest || inside(tr)) continue;
       if (!tr.m || tr.p.length < 2) continue;
       const followed = S.agent?.id === tr.i || S.follow === tr.i;
       // Passengers are inside a scheduled bus. Without any line, one bus is drawn for nine of them.
@@ -522,6 +554,8 @@ export class Traffic {
             side = Math.abs((o.x - v.x) * v.dz - (o.z - v.z) * v.dx + 0.14);
           if (f > -0.05 && f < 1.1 && side < 0.13) go = Math.min(go, Math.max(0, f - v.len / 2 - 0.22) * 3);
         }
+        // Somebody walks in the street, on a crossing or not: nobody drives through them.
+        if (s.wait < 9 && !v.high) go = Math.min(go, this.beware(v));
         // Whoever has waited long enough goes: no junction stays locked for good.
         const stop = v.high || s.wait > 7 ? 9 : this.halt(v, way, sec);
         if (stop < 9) go = Math.min(go, Math.max(0, stop * 4));
@@ -548,6 +582,7 @@ export class Traffic {
       }
     }
     this.busy = next;
+    this.folk.clear();
     this.round = round;
     for (const v of all) {
       this.locate(v);
@@ -569,29 +604,19 @@ export class Traffic {
         wide = v.high ? HIGHWAY : S.road[cell],
         // Lanes: cycles hug the kerb, a motorway has two lanes each way.
         lane = v.k === 3 ? 0.225 : wide === HIGHWAY ? (h1(v.id) > 0.45 ? 0.27 : 0.12) : wide === 2 ? 0.17 : 0.14,
-        // Cars leave the kerb they were parked at, and pull over when they arrive.
-        kerb =
-          v.j && (v.k === 1 || v.k === 4) && wide !== HIGHWAY
-            ? Math.max(0, 1 - Math.min(s.e, outward(v.j) ? 9 : v.j.L - s.e) / 0.8)
-            : 0,
-        side = lane + (0.262 - lane) * kerb * kerb * (3 - 2 * kerb),
-        x = turning ? turning.x : at.x - Math.cos(s.a) * side,
-        z = turning ? turning.z : at.z + Math.sin(s.a) * side,
-        sx = Math.sin(s.a) * 0.15,
-        sz = Math.cos(s.a) * 0.15,
+        // Cars leave the very place where they stood, and drive to the one that waits for them.
+        lx = turning ? turning.x : at.x - Math.cos(s.a) * lane,
+        lz = turning ? turning.z : at.z + Math.sin(s.a) * lane,
+        side = v.j && !v.high ? berth(v.j, s.e, lx, lz, s.a) : null,
+        kerb = side ? side.w : 0,
+        x = side ? side.x : lx,
+        z = side ? side.z : lz,
+        head = side ? side.a : s.a,
+        sx = Math.sin(head) * 0.15,
+        sz = Math.cos(head) * 0.15,
         pitch = -Math.atan2(this.yDeck(x + sx, z + sz) - this.yDeck(x - sx, z - sz), 0.3);
-      draw(
-        v.k,
-        v.id,
-        x,
-        z,
-        s.a,
-        pitch,
-        v.k > 2 ? Math.max(-0.5, Math.min(0.5, -da * 0.8)) : 0,
-        at.up,
-        v.j ? shown(v.j) : 1,
-      );
-      if (zoom < 24 && v.k !== 3 && (!v.j || shown(v.j) > 0.8) && seen(x, z)) this.lamps(v, x, z, at.up, sec, kerb, L);
+      draw(v.k, v.id, x, z, head, pitch, v.k > 2 ? Math.max(-0.5, Math.min(0.5, -da * 0.8)) : 0, at.up);
+      if (zoom < 24 && v.k !== 3 && seen(x, z)) this.lamps(v, x, z, at.up, sec, kerb, L);
     }
     if (this.drives.size > 4000 || Math.random() < 0.01)
       for (const [k, s] of this.drives) if (sec - s.seen > 4) this.drives.delete(k);
@@ -722,6 +747,36 @@ export class Traffic {
     return yields({ way, left, wait: v.s.wait }, this.comers.get(i) ?? []) ? left : 9;
   }
 }
+/**
+ * Way in and out of a parking place. Close to either end of a trip the vehicle is somewhere between its lane and the
+ * place itself; `w`: 1 in the place, 0 in the lane. Without a place outside, the garage door is the place.
+ */
+export function berth(j: Journey, e: number, x: number, z: number, a: number) {
+  const { from, to } = stands.ends(j),
+    left = j.L - e,
+    first = e < left,
+    b = first ? j.f : outward(j) ? 0 : j.t,
+    s = (first ? from : outward(j) ? null : to) ?? gate(b);
+  if (!s) return null;
+  // The further the place is from the lane, the earlier one turns.
+  const reach = Math.min(j.L / 2, Math.max(0.7, Math.hypot(s.x - x, s.z - z) * 1.25)),
+    gone = first ? e : left;
+  if (gone >= reach) return null;
+  const u = 1 - gone / reach,
+    w = u * u * (3 - 2 * u);
+  // Parked the way one comes, not the way the house would like it.
+  const other = Math.cos(s.a - a) < 0 && !first,
+    face = other ? s.a + Math.PI : s.a;
+  if (!first) stands.turn(keyOf(j.i, j.m), a);
+  return { x: x + (s.x - x) * w, z: z + (s.z - z) * w, a: a + turn(face - a) * w * w, w };
+}
+/** Where a car goes in when there is no room outside. */
+const gate = (id?: number) => {
+  const b = id ? S.buildings.get(id) : undefined;
+  if (!b) return null;
+  const d = doorOf(b);
+  return { x: d.x - Math.sin(d.a) * 0.2, z: d.z - Math.cos(d.a) * 0.2, a: d.a + Math.PI };
+};
 const wayOf = (v: { dx: number; dz: number }) => (v.dx > 0.5 ? 0 : v.dx < -0.5 ? 1 : v.dz > 0.5 ? 2 : 3);
 /** The next cell on the way and the distance to its edge, once the edge is near. */
 function approach(v: Vehicle, way: number): { i: number; left: number } | null {

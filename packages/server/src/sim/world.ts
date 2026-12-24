@@ -880,6 +880,8 @@ export class World {
   /** What the crowd adds to the time each cell of street takes, 0 to 4: drivers know which ones are blocked. */
   crowd = new Uint8Array(CELLS);
   lots = new Map<number, number>();
+  /** Bicycles of the town, by rack: see garage.ts. */
+  docks = new Map<number, number>();
   /** Drivers who found no room, by destination, and what car parks brought to each town today. */
   seek = new Map<number, number>();
   fees: number[] = [];
@@ -1274,7 +1276,7 @@ export const encodeLayer = b64;
 
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 18,
+    v: 19,
     side: w.side,
     tick: w.tick,
     seed: w.seed,
@@ -1286,6 +1288,7 @@ export function serialize(w: World): string {
     crowd: b64(w.crowd),
     parked: [...w.parked],
     rides: [...w.rides],
+    docks: [...w.docks],
     seek: [...w.seek],
     pollution: b64(w.pollution),
     value: b64(w.value),
@@ -1379,7 +1382,8 @@ export function deserialize(json: string): World {
   if (d.v === 15) migrate15(d);
   if (d.v === 16) migrate16(d);
   if (d.v === 17) migrate17(d);
-  if (d.v !== 18) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 18) migrate18(d);
+  if (d.v !== 19) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -1403,6 +1407,7 @@ export function deserialize(json: string): World {
   w.crowd = u8(d.crowd);
   w.parked = new Map(d.parked);
   w.rides = new Map(d.rides);
+  w.docks = new Map(d.docks);
   w.seek = new Map(d.seek);
   for (const at of w.parked.values()) w.lots.set(at, (w.lots.get(at) ?? 0) + 1);
   w.pollution = f32(d.pollution);
@@ -1441,6 +1446,11 @@ const PLOTS_V7: Partial<Record<BType, number>> = Object.fromEntries([
   ...'hospital courthouse rescue gasplant hydro station wheel arch glasshouse'.split(' ').map((t) => [t, 2]),
   ['intl', 4],
 ]);
+/** v18 (1.5) to v19 (1.6): the town may own bicycles. */
+function migrate18(d: Save) {
+  d.v = 19;
+  d.docks = [];
+}
 /** v17 (1.4) to v18 (1.5): people go home with what they came with. Cars were the only thing left outside until then. */
 function migrate17(d: Save) {
   d.v = 18;

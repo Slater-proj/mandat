@@ -53,7 +53,9 @@ describe('vieillissement et secondes vies', () => {
   it('un habitant qui a des économies rachète la ruine, la paie et s’y installe', () => {
     const { w, c, b } = setup();
     for (const a of w.people(c.id)) a.money = Math.min(a.money, 100);
-    const a = [...w.people(c.id)].find((q) => w.age(q) > 28 && w.age(q) < 50 && !q.owns.length && q.id !== c.boss)!;
+    const a = [...w.people(c.id)].find(
+      (q) => w.age(q) > 28 && w.age(q) < 50 && !q.owns.length && !q.way && !q.jail && q.id !== c.boss,
+    )!;
     a.money = 60000;
     a.tr.con = a.tr.amb = 90;
     const bill = buildingPrice(w, b) + rescuePrice(b);
@@ -74,7 +76,10 @@ describe('vieillissement et secondes vies', () => {
     restore(w, b);
     abandon(w, shop);
     c.demand[0] = 20;
-    const a = [...w.people(c.id)].find((q) => w.age(q) > 28 && w.age(q) < 50 && !q.owns.length && q.id !== c.boss)!;
+    for (const q of w.people(c.id)) q.money = Math.min(q.money, 100);
+    const a = [...w.people(c.id)].find(
+      (q) => w.age(q) > 28 && w.age(q) < 50 && !q.owns.length && !q.way && !q.jail && q.id !== c.boss,
+    )!;
     a.money = 1e6;
     a.tr.con = a.tr.amb = 100;
     for (let k = 0; k < 500 && shop.dead; k++) renewalDaily(w);

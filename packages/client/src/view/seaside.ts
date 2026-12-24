@@ -1,7 +1,7 @@
 /** The beach of each town in warm weather: parasols, towels, bathers, children running along the water. */
 import { cx, cy, idx, inMap, WATER, YOUNG } from '@mandat/shared';
 import { S } from '../state.ts';
-import { GAIT, stroll } from './gaits.ts';
+import { FOLK, GAIT, stroll } from './gaits.ts';
 import { type Life, SEA } from './life.ts';
 import type { View } from './view.ts';
 
@@ -31,7 +31,7 @@ export function seaside(v: View, o: Life, figure: Figure) {
     for (const c of S.cities) {
       const b = c.beach;
       if (!b || Math.abs(b.x - v.target.x) + Math.abs(b.y - v.target.z) > v.zoom * 1.8 + 6) continue;
-      const big = Math.max(1, Math.min(1.7, v.zoom / 13)),
+      const big = v.larger * FOLK,
         l: [number, number][] = [];
       for (let i = 0; i < S.crowd.length; i += 3)
         if (S.crowd[i + 1] === -1 - c.id) l.push([S.crowd[i], S.crowd[i + 2]]);

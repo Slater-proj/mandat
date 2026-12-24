@@ -197,7 +197,8 @@ const BARK: [number, number, number] = [0.12, 0.075, 0.045];
 /** Same order and size as the simple shapes of the map. `far`: a third of the leaves, three times as large. */
 function woods(far = false) {
   const spruce = new Crown();
-  spruce.trunk(0.66, 0.03, BARK);
+  // The leader of the tree is green: the trunk stops under it.
+  spruce.trunk(0.52, 0.028, BARK);
   const q = new T.Quaternion(),
     e = new T.Euler();
   for (let l = 0; l < 9; l += far ? 2 : 1) {
@@ -533,7 +534,7 @@ function leafMat(sheet: T.Texture, far = false) {
         // Branches part in front of the eye instead of blinding it.
         if (vCard.z > 0.5 && distance(vP, cameraPosition) < 0.22 + 0.3 * fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5)) discard;
         bool sheet = vCard.z > 0.5 && vCard.z < 1.5;
-        if (sheet) { vec4 l = texture2D(uSheet, vCard.xy); if (l.a < 0.42) discard; diffuseColor.rgb *= l.rgb * 0.95; float lm = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); if (diffuseColor.g > diffuseColor.r) diffuseColor.rgb = mix(diffuseColor.rgb, lm * vec3(1.02, 1.12, 0.36), 0.6); }
+        if (sheet) { vec4 l = texture2D(uSheet, vCard.xy); if (l.a < 0.42) discard; diffuseColor.rgb *= mix(l.rgb, vec3(l.g), 0.6) * 1.32; float lm = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); if (diffuseColor.g > diffuseColor.r) diffuseColor.rgb = mix(diffuseColor.rgb, lm * vec3(0.95, 1.12, 0.6), 0.25); }
         else if (vCard.z < 0.5) { float turn = atan(vN.x, vN.z), rib = texture2D(uNoise, vec2(turn * 0.55, vP.y * 0.35)).r * 0.6 + texture2D(uNoise, vec2(turn * 1.3, vP.y * 1.1)).g * 0.4; diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.33))), diffuseColor.rgb, 0.6) * (0.25 + 1.25 * smoothstep(0.25, 0.75, rib)); }
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), smoothstep(0.15, 0.7, uSnow) * smoothstep(0.2, 0.8, vN.y) * 0.8);`,
       )

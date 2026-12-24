@@ -168,12 +168,14 @@ export function survey() {
     },
     // A staircase of streets needs the wider window, or it would swing from side to side.
     stairs = new Set(roads.filter((n) => turns(n) && ways(n).some(turns)));
+  // A lone corner between two straight stretches was asked for: it stays as short as it was drawn.
+  const lone = new Set(roads.filter((n) => turns(n) && !stairs.has(n)));
   for (const n of [...stairs]) for (const m of ways(n)) stairs.add(m);
   spread(
     soft,
     roads,
     ways,
-    (n) => paved[n % CELLS] > 0 || S.h[n % CELLS] < 3,
+    (n) => paved[n % CELLS] > 0 || S.h[n % CELLS] < 3 || lone.has(n),
     (n) => (stairs.has(n) ? 1 : TOWN),
   );
   spread(

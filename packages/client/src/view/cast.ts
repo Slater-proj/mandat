@@ -28,7 +28,7 @@ export interface Who {
   /** Colour of the band on the arm of a soldier. */
   team?: string;
 }
-interface Clip {
+export interface Clip {
   from: number;
   n: number;
   s: number;
@@ -43,7 +43,9 @@ interface Moves {
   quats: Int16Array;
   roots: Int16Array;
 }
-interface Look {
+export interface Look {
+  /** The same clothes for the map, where a person is a few dozen pixels tall. */
+  small: T.Texture;
   near: T.BufferGeometry;
   far: T.BufferGeometry;
   map: T.Texture;
@@ -53,9 +55,9 @@ interface Look {
   tall: number;
   woman: boolean;
 }
+/** Seen from the ground, a person of 180 cm is 0.19 cells high. */
+export const CM = 0.19 / 180;
 const BASE = `${import.meta.env?.BASE_URL ?? '/'}real/people/`,
-  /** A person of 180 cm is 0.19 cells high. */
-  CM = 0.19 / 180,
   TYPES = { Int16Array, Int8Array, Uint16Array, Uint8Array, Float32Array },
   mobile = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
@@ -78,6 +80,17 @@ async function picture(name: string, srgb: boolean): Promise<T.Texture> {
   t.anisotropy = mobile ? 2 : 8;
   return t;
 }
+/** A quarter of the picture: enough from above, and sixteen times less memory. */
+function reduced(t: T.Texture): T.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  c.getContext('2d')!.drawImage(t.image as CanvasImageSource, 0, 0, 256, 256);
+  const s = new T.CanvasTexture(c);
+  s.colorSpace = T.SRGBColorSpace;
+  s.flipY = true;
+  s.anisotropy = 4;
+  return s;
+}
 async function dress(id: string, tall: number, woman: boolean): Promise<Look> {
   const [d, map, bump] = await Promise.all([
       unpack(`${id}.bin`),
@@ -95,6 +108,7 @@ async function dress(id: string, tall: number, woman: boolean): Promise<Look> {
       return g;
     };
   return {
+    small: reduced(map),
     near: shape(d.near as Uint16Array),
     far: shape(d.far as Uint16Array),
     map,
@@ -171,6 +185,71 @@ const B = {} as Record<string, number>,
   M2 = new T.Matrix4();
 let moves: Moves | null = null,
   under: number[][] = [];
+// --- What the crowd of the map shares with the people near the player ---
+let asked: Promise<void> | null = null;
+/** Fetches the movements, once for everybody. */
+export function library(): Promise<void> {
+  asked ??= unpack('moves.bin')
+    .then((m) => {
+      moves = m as unknown as Moves;
+      moves.bones.forEach((b, i) => {
+        B[b.replace('Bip01_', '')] = i;
+      });
+      under = moves.bones.map((_, b) => {
+        const l = [b];
+        for (let k = b + 1; k < moves!.bones.length; k++) if (l.includes(moves!.parents[k])) l.push(k);
+        return l;
+      });
+    })
+    .catch(() => {
+      asked = null;
+    });
+  return asked;
+}
+export const ready = () => !!moves;
+export const clips = () => moves!.clips;
+export const BONES = () => moves!.bones.length;
+const wardrobe = new Map<string, Promise<Look>>();
+/** The files of one body, fetched once. */
+export function body(id: string): Promise<Look> {
+  let l = wardrobe.get(id);
+  if (!l) {
+    const c = moves!.cast.find((k) => k.id === id)!;
+    wardrobe.set(id, (l = dress(c.id, c.tall, c.woman)));
+    l.catch(() => wardrobe.delete(id));
+  }
+  return l;
+}
+/** Bodies of a trade. */
+export const roster = (kind: Kind) => moves!.cast.filter((c) => c.kind === kind).map((c) => c.id);
+/** Matrices of every bone at a moment of a movement, three lines of four numbers each, in centimetres. */
+export function freeze(look: Look, c: Clip, t: number, out: Float32Array) {
+  const m = moves!,
+    N = m.bones.length,
+    f = Math.min(c.n - 1, Math.floor((t / c.s) * c.n)),
+    p = Array.from({ length: N }, () => new T.Vector3()),
+    q = Array.from({ length: N }, () => new T.Quaternion()),
+    r = look.rest,
+    s = m.quats;
+  for (let b = 0; b < N; b++) {
+    const a = ((c.from + f) * N + b) * 4;
+    q[b].set(s[a], s[a + 1], s[a + 2], s[a + 3]).normalize();
+  }
+  p[0].fromArray(m.roots, (c.from + f) * 3).multiplyScalar(0.01 * (r[1] / 89.5));
+  for (let b = 0; b < N; b++) {
+    const u = m.parents[b];
+    if (b) {
+      p[b]
+        .set(r[b * 7], r[b * 7 + 1], r[b * 7 + 2])
+        .applyQuaternion(q[u])
+        .add(p[u]);
+      q[b].premultiply(q[u]);
+    }
+    M.compose(p[b], q[b], C.set(1, 1, 1)).multiply(M2.fromArray(look.inv, b * 16));
+    const e = M.elements;
+    for (let k = 0; k < 3; k++) out.set([e[k], e[k + 4], e[k + 8], e[k + 12]], (b * 3 + k) * 4);
+  }
+}
 /** Movements that take the place of the walk: name in the game, clips to draw from. */
 export const ACTS: Record<string, string[]> = {
   idle: ['idle', 'idle2', 'look', 'wait'],
@@ -665,7 +744,6 @@ export class Cast {
   private looks = new Map<string, Look | 'wait' | 'none'>();
   private actors = new Map<string, Actor>();
   private calls = new Map<string, Call>();
-  private asked = false;
   private last = 0;
   /** How far there is a body for everyone: shrinks when the street is crowded. */
   private radius = 5;
@@ -678,23 +756,7 @@ export class Cast {
   /** Fetches the movements, once. Without them everything stays drawn the simple way. */
   open(limit: number) {
     this.limit = limit;
-    if (this.asked || !limit) return;
-    this.asked = true;
-    unpack('moves.bin')
-      .then((m) => {
-        moves = m as unknown as Moves;
-        moves.bones.forEach((b, i) => {
-          B[b.replace('Bip01_', '')] = i;
-        });
-        under = moves.bones.map((_, b) => {
-          const l = [b];
-          for (let k = b + 1; k < moves!.bones.length; k++) if (l.includes(moves!.parents[k])) l.push(k);
-          return l;
-        });
-      })
-      .catch(() => {
-        this.asked = false;
-      });
+    if (limit) void library();
   }
   get ready() {
     return this.limit > 0 && !!moves;
@@ -715,7 +777,7 @@ export class Cast {
     if (k && typeof k !== 'string') return k;
     if (!k) {
       this.looks.set(c.id, 'wait');
-      dress(c.id, c.tall, c.woman)
+      body(c.id)
         .then((v) => this.looks.set(c.id, v))
         .catch(() => this.looks.set(c.id, 'none'));
     }

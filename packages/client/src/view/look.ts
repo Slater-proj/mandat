@@ -2,7 +2,7 @@
 
 import { MAP, WATER } from '@mandat/shared';
 import * as T from 'three';
-import { crown, fringe } from './foliage.ts';
+import { clump, crown, fringe } from './foliage.ts';
 import { Kit } from './models.ts';
 import { DOME, sky, skyUniforms } from './real.ts';
 
@@ -301,7 +301,7 @@ export function oak(light: boolean) {
   }
   for (const [i, [x, y, z, w, h]] of BOUGHS.entries()) {
     bough(k, 0.15, x * 0.9, y - h * 0.5, z * 0.9, 0.015, '#5a4430');
-    crown(k, x, y, z, w, h, 6, i * 1.9 + 1);
+    crown(k, x, y, z, w, h, 5, i * 1.9 + 1);
     fringe(k, x, y, z, w, h, 16, 0.045, 0.2, i + 1);
   }
   return k.build();
@@ -353,50 +353,55 @@ export function column(light: boolean) {
   }
   return k.build();
 }
+/** Spruce: whorls of drooping branches, shorter and shorter up to the leader, around a dark heart. */
 export function conifer(light: boolean) {
-  const k = new Kit().cyl(0, 0, 0, 0.03, 0.024, 0.16, '#57422f', 5),
-    n = light ? 6 : 8,
-    L = light
-      ? [
-          [0.1, 0.21, 0.3],
-          [0.3, 0.15, 0.34],
-        ]
-      : [
-          [0.08, 0.22, 0.22],
-          [0.22, 0.18, 0.22],
-          [0.36, 0.135, 0.2],
-          [0.49, 0.085, 0.2],
-        ];
-  L.forEach(([y, r, h], l) => {
+  const k = new Kit().cyl(0, 0, 0, 0.03, 0.02, 0.16, '#57422f', light ? 4 : 5),
+    tri = (l: number[][], n: number[], f: number[]) => {
+      l.forEach((v, i) => {
+        k.p.push(...v);
+        k.n.push(...n);
+        k.c.push(f[i], f[i], f[i] * 0.97);
+        k.g.push(-10);
+        k.w.push(0, 0, 0);
+      });
+    },
+    whorls = light ? 5 : 9,
+    each = light ? 7 : 9;
+  // Between the branches the eye meets shade, never the other side of the wood.
+  for (let i = 0; i < 6; i++) {
+    const [a, b] = [i, i + 1].map((q) => (q / 6) * Math.PI * 2),
+      foot = (r: number) => [Math.sin(r) * 0.125, 0.1, Math.cos(r) * 0.125];
+    tri(
+      [foot(a), foot(b), [0, 0.6, 0]],
+      [Math.sin((a + b) / 2) * 0.9, 0.4, Math.cos((a + b) / 2) * 0.9],
+      [0.34, 0.34, 0.42],
+    );
+  }
+  for (let l = 0; l < whorls; l++) {
+    const f = l / (whorls - 1),
+      y = 0.13 + f * 0.47,
+      n = Math.max(4, Math.round(each * (1 - f * 0.5)));
     for (let i = 0; i < n; i++) {
-      const P = (q: number) => {
-          const a = ((q + l * 0.5) / n) * Math.PI * 2,
-            R = r * (1 + (q % 2 ? 0.1 : -0.08));
-          return [Math.sin(a) * R, y - (q % 2 ? 0.02 : 0), Math.cos(a) * R];
-        },
-        a = P(i),
-        b = P(i + 1),
-        t = [0, y + h, 0];
-      for (const [v, s] of [
-        [a, 0.55],
-        [b, 0.55],
-        [t, 1.05],
-      ] as [number[], number][]) {
-        const m = v === t ? [(a[0] + b[0]) / 2, 0, (a[2] + b[2]) / 2] : v,
-          d = Math.hypot(m[0], m[2]) || 1;
-        k.p.push(...v);
-        k.n.push((m[0] / d) * 0.82, 0.57, (m[2] / d) * 0.82);
-        k.c.push(s, s, s);
-        k.g.push(-10);
-      }
-      for (const v of [b, a, [0, y + 0.03, 0]]) {
-        k.p.push(...v);
-        k.n.push(0, -1, 0);
-        k.c.push(0.35, 0.35, 0.35);
-        k.g.push(-10);
-      }
+      const a = ((i + (l % 2) * 0.5) / n) * Math.PI * 2 + Math.sin(l * 5 + i * 3) * 0.12,
+        r = (0.205 * (1 - f) ** 0.85 + 0.026) * (0.86 + 0.26 * Math.abs(Math.sin(i * 2.7 + l * 1.9))),
+        w = r * (light ? 0.62 : 0.48) + 0.008,
+        [s, c] = [Math.sin(a), Math.cos(a)],
+        up = 0.035 + r * 0.34,
+        root = [s * r * 0.08, y + up, c * r * 0.08],
+        tip = [s * r, y - r * 0.16, c * r],
+        L = [s * r * 0.62 + c * w * 0.5, y + up * 0.12, c * r * 0.62 - s * w * 0.5],
+        R = [s * r * 0.62 - c * w * 0.5, y + up * 0.12, c * r * 0.62 + s * w * 0.5],
+        g = 0.72 + f * 0.24 + Math.sin(i * 7.3 + l) * 0.07;
+      tri([root, tip, L], [s * 0.6 + c * 0.35, 0.7, c * 0.6 - s * 0.35], [g * 0.62, g * 1.12, g]);
+      tri([root, R, tip], [s * 0.6 - c * 0.35, 0.7, c * 0.6 + s * 0.35], [g * 0.62, g * 0.94, g * 1.12]);
     }
-  });
+  }
+  // The leader.
+  for (let i = 0; i < 3; i++) {
+    const [a, b] = [i, i + 1].map((q) => (q / 3) * Math.PI * 2),
+      foot = (r: number) => [Math.sin(r) * 0.02, 0.6, Math.cos(r) * 0.02];
+    tri([foot(a), foot(b), [0, 0.71, 0]], [Math.sin((a + b) / 2), 0.4, Math.cos((a + b) / 2)], [0.8, 0.8, 1]);
+  }
   return k.build();
 }
 /** Street lamp: the off-white part glows at night. */
@@ -490,7 +495,7 @@ export class Finish {
       // Moonlight has no colour: only lamps and windows keep theirs.
       float m = dot(c, vec3(0.2126, 0.7152, 0.0722)), warm = smoothstep(0.02, 0.22, c.r - c.b) * smoothstep(0.10, 0.34, m); c = mix(c, m * vec3(0.78, 0.95, 1.36) + vec3(0.002, 0.004, 0.010), uNight * (uSky > 0.5 ? 0.35 : 0.5) * (1.0 - warm) * (1.0 - smoothstep(0.35, 1.1, m)));
       c += texture2D(tGlow, vU).rgb * (0.10 + uNight * 0.75);
-      float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, uSky > 0.5 ? 0.98 : 1.06 + uVivid * 0.1), 0.0); c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.95), smoothstep(0.02, 0.5, l));
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, uSky > 0.5 ? 0.98 : 1.06 - uVivid * 0.04), 0.0); c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.95), smoothstep(0.02, 0.5, l));
       vec2 q = vU - 0.5; c *= 1.0 - dot(q, q) * 0.28; gl_FragColor = vec4(c, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -601,19 +606,47 @@ export function pine(light: boolean) {
 export function bush(light: boolean) {
   return crown(new Kit(11), 0, 0.06, 0, 0.14, 0.085, light ? 2 : 11, 4.1).build();
 }
-/** Broadleaf in winter, or a burnt trunk: branches only. White takes the instance colour. */
-export function bare(light: boolean) {
-  const k = new Kit(13).cyl(0, 0, 0, 0.032, 0.012, 0.36, '#ffffff', 5),
-    n = light ? 5 : 11;
+/**
+ * Broadleaf in winter, or a burnt trunk: boughs that fork twice into fine twigs. White takes the instance colour.
+ * `far`: seen from high up, a few strokes that still read as branches.
+ */
+export function bare(light: boolean, far = false) {
+  const k = new Kit(13).cyl(0, 0, 0, far ? 0.03 : 0.032, 0.012, 0.3, '#ffffff', far ? 3 : 5),
+    up = new T.Vector3(0, 1, 0),
+    // One limb from `at`, towards `to`; its own limbs spring from its second half.
+    limb = (at: T.Vector3, to: T.Vector3, long: number, r: number, depth: number, seed: number) => {
+      const g = new T.CylinderGeometry(r * 0.45, r, long, 3, 1, true);
+      g.translate(0, long / 2, 0);
+      g.applyQuaternion(new T.Quaternion().setFromUnitVectors(up, to));
+      g.translate(at.x, at.y, at.z);
+      k.add(g, '#ffffff');
+      if (!depth) return;
+      for (let i = 0; i < 3; i++) {
+        const h = Math.sin(seed * 9.7 + i * 4.1),
+          side = new T.Vector3(Math.sin(i * 2.1 + seed), 0.25, Math.cos(i * 2.1 + seed));
+        limb(
+          at.clone().addScaledVector(to, long * (0.52 + i * 0.22)),
+          to.clone().addScaledVector(side, 0.75).normalize(),
+          long * (0.58 + h * 0.12),
+          r * 0.5,
+          depth - 1,
+          seed + i * 1.7 + 1,
+        );
+      }
+    },
+    n = far ? 5 : light ? 6 : 8;
   for (let i = 0; i < n; i++) {
-    const a = i * 2.4,
-      L = 0.13 + ((i * 7) % 5) * 0.018,
-      g = new T.CylinderGeometry(0.003, 0.009, L, 3);
-    g.translate(0, L / 2, 0);
-    g.rotateX(0.75 - (i / n) * 0.35);
-    g.rotateY(a);
-    g.translate(0, 0.17 + (i / n) * 0.18, 0);
-    k.add(g, '#ffffff');
+    const a = i * 2.39996 + 0.4,
+      f = i / (n - 1),
+      out = 0.95 - f * 0.75;
+    limb(
+      new T.Vector3(0, 0.15 + f * 0.13, 0),
+      new T.Vector3(Math.sin(a) * out, 0.7, Math.cos(a) * out).normalize(),
+      far ? 0.25 : 0.17 - f * 0.02,
+      far ? 0.014 : 0.0105,
+      far ? 0 : light ? 1 : 2,
+      i * 2.3,
+    );
   }
   return k.build();
 }
@@ -634,7 +667,9 @@ export function rock() {
 }
 /** Trees seen from the sky: one low-poly crown, no trunk. Same order as the detailed shapes. */
 export function specks() {
-  const fir = conifer(true);
+  const fir = conifer(true),
+    // Leaves that stick out: without them a wood seen from the sky is a heap of balls.
+    tufts = clump(0, 9, 3, 0.55);
   const crowns = [
     [0.19, 1, 0.33],
     [0.12, 1.7, 0.36],
@@ -645,15 +680,25 @@ export function specks() {
     [0.18, 0.95, 0.27],
     [0.085, 3.2, 0.36],
   ].map(([r, tall, y], i) => {
+    if (i === 4) return bare(true, true);
     // A ball lit as one round crown: soft shade below, no facet, forty triangles.
     const g = new T.SphereGeometry(r, 6, 4).toNonIndexed(),
       p = g.attributes.position,
       k = new Kit(29);
     for (let v = 0; v < p.count; v++) {
       const [a, b, c] = [p.getX(v) / r, p.getY(v) / r, p.getZ(v) / r],
-        lump = 1 + 0.12 * Math.sin(a * 5 + i * 2) * Math.cos(c * 5 + b * 3),
-        s = i === 4 ? 1 : 0.62 + 0.38 * (b * 0.5 + 0.5);
+        lump = 1 + 0.17 * Math.sin(a * 5 + i * 2) * Math.cos(c * 5 + b * 3),
+        s = 0.62 + 0.38 * (b * 0.5 + 0.5);
       k.p.push(a * r * lump, y + b * r * tall * lump, c * r * lump);
+      k.n.push(a * 0.86, b * 0.86 + 0.3, c * 0.86);
+      k.c.push(s, s, s * 0.97);
+      k.g.push(0);
+      k.w.push(0, 0, 0);
+    }
+    for (let v = 60; v < tufts.light.length; v++) {
+      const [a, b, c] = [tufts.p[v * 3], tufts.p[v * 3 + 1], tufts.p[v * 3 + 2]],
+        s = (0.62 + 0.38 * (b * 0.5 + 0.5)) * tufts.light[v];
+      k.p.push(a * r * 1.08, y + b * r * tall * 1.06, c * r * 1.08);
       k.n.push(a * 0.86, b * 0.86 + 0.3, c * 0.86);
       k.c.push(s, s, s * 0.97);
       k.g.push(0);

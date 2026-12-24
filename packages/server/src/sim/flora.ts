@@ -76,7 +76,7 @@ function seed(w: World, i: number, k: number) {
     bank = burnt > 1 ? 0.03 : 0.0006;
   // Close to the tree line, one year in three is warm enough.
   if (w.height[i] > TREELINE - 3 && !r.chance(0.35)) return;
-  if (!r.chance((bank + trees * 0.006 * (trees > 6 ? 0.4 : 1)) * k * owned * burnt)) return;
+  if (!r.chance((bank + trees * 0.006) * k * owned * burnt)) return;
   w.tree[i] = 1;
   w.flora[i] =
     burnt > 1

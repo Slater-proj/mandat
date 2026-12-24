@@ -121,8 +121,8 @@ vec3 tilted(vec3 n, vec2 uv, vec2 slope) {
 /** Grass worn through in places. `paint`: tint of the ground map. Same for the country and for the lawns of the town. */
 const SWARD = `
 vec3 sward(vec3 paint, vec2 vW, float herb, float mid, out vec3 rel) {
-  float bald = herb * smoothstep(0.60, 0.72, fbm(vW * 0.55 + 31.0) + (mid - 0.5) * 0.3);
-  vec3 rg, re, c = wild(9, vW, rg), e = wild(10, vW, re); vec3 grass = c * mix(paint * 0.55, MEAN[9], 0.55), earth = e * mix(paint * 0.5, MEAN[15] * 1.5, 0.6);
+  float bald = herb * smoothstep(0.60, 0.72, fbm(vW * 0.55 + 31.0) + (mid - 0.5) * 0.3) * (1.0 - uVivid * 0.6);
+  vec3 rg, re, c = wild(9, vW, rg), e = wild(10, vW, re); vec3 grass = c * mix(mix(paint * 0.55, MEAN[9], 0.55), mix(vec3(dot(paint, vec3(0.2126, 0.7152, 0.0722))), paint, 0.86) * 0.84, uVivid), earth = e * mix(mix(paint * 0.5, MEAN[15] * 1.5, 0.6), paint * 0.8, uVivid * 0.7);
   float blend = clamp(herb * (1.0 - bald * 0.85), 0.0, 1.0); rel = mix(re, rg, blend); return mix(earth, grass, blend);
 }`;
 const bind = (s: { uniforms: Record<string, T.IUniform> }) => {
@@ -156,7 +156,7 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   vec3 rel, tone = lawn ? wild(l, gUv, rel) : shot(l, gUv, rel);
   // Colours of the map are those of a toy: real paint is duller, and darker.
   // From above, a town is read by its colours: they come back, and the photograph only gives the grain.
-  paint = min(mix(vec3(lm), paint, mix(flatTop ? 0.74 : 0.6, 1.12, uVivid)), vec3(0.62 + uVivid * 0.2)) * mix(flatTop ? 0.86 : 0.74, 0.95, uVivid);
+  paint = min(mix(vec3(lm), paint, mix(flatTop ? 0.74 : 0.6, 1.0, uVivid)), vec3(0.62 + uVivid * 0.2)) * mix(flatTop ? 0.86 : 0.74, 0.95, uVivid);
   paint = mix(max(paint, 0.0), MEAN[l] * (0.55 + lm * 1.1), pull * (1.0 - uVivid * 0.6));
   diffuseColor.rgb = paint * mix(vec3(1.0), tone, amp); gRel = vec3(rel.xy * amp, mix(0.62, rel.z, amp));
   // Years of rain: streaks under the edges, grime in the hollows, moss where it never dries.
@@ -337,14 +337,14 @@ export function land(map: T.Texture) {
   m.customProgramCacheKey = () => 'land';
   m.onBeforeCompile = (s) => {
     bind(s);
-    Object.assign(s.uniforms, { uSnow: uni.snow, uWet: uni.wet, uHole: uni.hole, uAir: uni.air });
+    Object.assign(s.uniforms, { uSnow: uni.snow, uWet: uni.wet, uHole: uni.hole, uAir: uni.air, uVivid: uni.vivid });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vW; varying float vUp;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz; vUp = normal.y;');
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec2 vW; varying float vUp; uniform float uSnow, uWet; uniform vec4 uHole; uniform vec3 uAir;${NOISE}${MEADOW}`,
+        `#include <common>\nvarying vec2 vW; varying float vUp; uniform float uSnow, uWet, uVivid; uniform vec4 uHole; uniform vec3 uAir;${NOISE}${MEADOW}`,
       )
       .replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SHOT}${SWARD}`)
       .replace('#include <colorspace_fragment>', HAZE)
@@ -358,7 +358,7 @@ export function land(map: T.Texture) {
         diffuseColor.rgb = sward(paint, vW, herb, mid, gRel);
         if (stone > 0.01) { vec3 rr, q = wild(12, vW, rr); diffuseColor.rgb = mix(diffuseColor.rgb, q * mix(vec3(lm) * 0.7, MEAN[12], 0.3), stone); gRel = mix(gRel, rr * vec3(1.6, 1.6, 1.0), stone); }
         if (beach > 0.01) { vec3 rr, q = wild(14, vW, rr); diffuseColor.rgb = mix(diffuseColor.rgb, q * mix(paint * 0.75, MEAN[14] * 1.5, 0.5), beach); gRel = mix(gRel, rr, beach); }
-        diffuseColor.rgb *= 0.78 + big * 0.42; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.02, 0.72), smoothstep(0.5, 0.75, fbm(vW * 0.33 + 40.0)) * 0.5 * herb);
+        diffuseColor.rgb *= 0.78 + big * 0.42; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.02, 0.72), smoothstep(0.5, 0.75, fbm(vW * 0.33 + 40.0)) * (0.5 - uVivid * 0.35) * herb);
         gRel.z = max(gRel.z, 0.8); float white = drift(vW, uSnow) * smoothstep(0.55, 0.85, vUp); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.84, 0.90), white); gRel = mix(gRel, vec3(gRel.xy * 0.35, 0.65), white);
         float pool = uWet * smoothstep(0.985, 0.997, vUp) * smoothstep(0.58, 0.68, fbm(vW * 0.9 + 5.0)) * (1.0 - white); diffuseColor.rgb *= 1.0 - uWet * 0.25 - pool * 0.4; gRel = mix(vec3(gRel.xy, gRel.z * (1.0 - uWet * 0.25)), vec3(0.0, 0.0, 0.05), pool);`,
       )

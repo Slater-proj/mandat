@@ -143,6 +143,12 @@ Tout se passe chez le joueur ; le serveur ne reçoit qu'un résultat (`earth`, `
 - **Thermomètre.** Trois degrés par heure au plus, et l'air change dans les sept heures qui précèdent un nouveau temps.
 - **Voisinage.** Les maires PNJ éloignent écoles et soins des nuisances, et les nuisances des logements.
 
+## Une ville qu'on dessine vraiment (1.6)
+- **Véhicules.** `garage.ts` dit ce que chacun possède et où cela attend. Le message `rest` n'envoie que ce qui a changé de place ; `view/kerb.ts` attribue à chaque véhicule une place fixe au trottoir, au râtelier ou à la borne.
+- **Trajets.** Un trajet porte ses bâtiments de départ et d'arrivée (`f`, `t`) : on marche jusqu'au véhicule, on y monte, on se gare, on finit à pied. `view/steps.ts` fait marcher un passant là où il aurait sauté.
+- **Tracé.** `course.ts` calcule virage, rayon et côté, pour l'aperçu comme pour le serveur. `view/routing.ts` accroche la main à la rue voisine (`snap`) et dessine la courbe à venir (`smooth`). Un angle demandé seul reste court ; seuls les escaliers s'ouvrent.
+- **Qualité automatique.** `view/ease.ts` mesure les images des premières secondes, puis monte ou descend.
+
 ### Pourquoi pas un grand modèle pour chaque habitant ?
 Trois mille habitants prennent des dizaines de milliers de décisions par jour de jeu. Un petit réseau répond en microsecondes ; un modèle de langage, en secondes. Le grand modèle est donc placé là où il est bon : une question rare, générale, où les mots comptent. Les calculs répétés (déplacements, batailles) restent à des méthodes rapides et vérifiables.
 

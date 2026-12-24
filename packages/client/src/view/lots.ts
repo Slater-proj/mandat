@@ -110,10 +110,3 @@ export function garage(p: Plot) {
     k.cyl(x, top, 0, 0.008, 0.007, 0.26, '#59636a', 5).box(x, top + 0.26, 0, 0.16, 0.008, 0.024, '#fff1c4', 1);
   entrance(p, -0.62, 0.74);
 }
-/** Order in which bays fill up: not one row after the other, but the same every day. */
-export const rank = (id: number, i: number, m: number) => (i * 5 + id * 3) % m;
-/** Cars drawn for `n` drivers, when `room` can stop here. */
-export const shown = (type: string, n: number, room: number) => {
-  const m = BAYS[type].length;
-  return Math.min(m, Math.ceil((n / room) * m));
-};

@@ -144,7 +144,23 @@ Un mode en plus ; la carte et la stratégie restent le cœur du jeu, et la vue d
 - [x] Bitume, dalles, pluie et neige sur les rues ; places sans feux au milieu ; cascades entières
 - [x] Installation en une ligne, diagnostic, HTTPS en une commande. *Critère : essai réel dans la CI.*
 
-## Version 1.6 (proposée)
+## Version 1.6 (en cours) : la ville qu'on dessine vraiment
+Issue d'un essai de la version en ligne par le commanditaire. Chaque point est repris de sa liste.
+
+- [x] R1 **Outil de route** : départ sur une rue existante, clic après clic, virage réglable pendant la pose (molette, + et -, Maj pour l'angle droit, F pour l'autre côté), aperçu de la vraie courbe. *Critère : `course.test.ts`, `drawing.test.ts`.*
+- [x] R2 **Véhicules persistants** : chaque voiture, vélo ou moto appartient à quelqu'un, attend où on l'a laissé et ne disparaît jamais en route ; vélos en libre-service ; les voitures freinent devant les passants. *Critère : `garage.test.ts`, `kerb.test.ts`.*
+- [x] R3 **Faux parcs retirés, forêts denses, arbres moins cubiques, qualité automatique juste**. *Critère : `ease.test.ts`, `trees.test.ts`.*
+- [ ] R4 **Personnages et animaux** : mêmes proportions que les voitures, aucun trou, gestes naturels, ouvriers compris.
+- [ ] R5 **Zones pleines** : la zone suit le dessin ; parcelles de 1 à 8 cases selon la demande et la richesse ; chemin d'accès obligatoire, abandon sans accès.
+- [ ] R6 **Entretien des rues** : usure lente, réparation d'un tronçon ou d'une zone, plan d'entretien avec budget.
+- [ ] R7 **Code de la route** : feux, stops, priorités, panneaux ; mauvais conducteurs et accidents.
+- [ ] R8 **Interventions** : police, pompiers et secours, en automatique ou envoyés par le joueur.
+- [ ] R9 **Autoroutes larges de deux cases**, croisées par pont ou tunnel, avec bretelles.
+- [ ] R10 **Montagne** : ruisseaux sinueux, sommets enneigés, stations de ski, téléphériques, chalets.
+- [ ] R11 **Neige et canicule** : chasse-neige, dameuses ; piscines, plages et lacs bondés.
+- [ ] R12 **Compagnies de transport** : camions, avions, bateaux, trains.
+
+## Après la 1.6 (proposé)
 Issue de la revue de la 1.5. Dans chaque liste, le plus utile d'abord.
 
 ### Corriger

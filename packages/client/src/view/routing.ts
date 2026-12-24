@@ -37,6 +37,40 @@ export function way(from: number, to: number): number[] | null {
   }
   return null;
 }
+/** Centre line of a road still on paper: the same averaging as the drawing of real streets, four points per cell. */
+export function smooth(l: number[]): [number, number][] {
+  const r: [number, number][] = [],
+    n = l.length - 1,
+    // Alone, a square corner stays short. In a staircase the window opens.
+    turns = (k: number) => k > 0 && k < n && cx(l[k - 1]) !== cx(l[k + 1]) && cy(l[k - 1]) !== cy(l[k + 1]),
+    wide = l.map((_, k) => (turns(k) && (turns(k - 1) || turns(k + 1) || turns(k - 2) || turns(k + 2)) ? 4 : 0.7)),
+    at = (d: number): [number, number] => {
+      // Past its ends the line goes straight on.
+      const k = Math.max(0, Math.min(n - 1, Math.floor(d))),
+        f = d - k;
+      return [cx(l[k]) + 0.5 + (cx(l[k + 1]) - cx(l[k])) * f, cy(l[k]) + 0.5 + (cy(l[k + 1]) - cy(l[k])) * f];
+    };
+  for (let q = 0; q <= n * 4; q++) {
+    const d = q / 4;
+    let w = 0,
+      s = 0;
+    // The window itself opens and closes gently.
+    for (let k = Math.max(0, Math.ceil(d - 2.5)); k <= Math.min(n, d + 2.5); k++) {
+      w += wide[k] * (3 - Math.abs(k - d));
+      s += 3 - Math.abs(k - d);
+    }
+    w /= s;
+    let x = 0,
+      y = 0;
+    for (let k = -8; k <= 8; k++) {
+      const [a, b] = at(d + (k / 8) * w);
+      x += a / 17;
+      y += b / 17;
+    }
+    r.push([x, y]);
+  }
+  return r;
+}
 /** Every cell of a line sent as a list of corners. */
 export function cellsOf(p: number[]): number[] {
   const l: number[] = [];
@@ -48,6 +82,30 @@ export function cellsOf(p: number[]): number[] {
     if (l[l.length - 1] !== i) l.push(i);
   }
   return l;
+}
+/**
+ * Where a road really starts or ends for a hand that aims at `i`: on the street right beside it rather than a cell away,
+ * and on the street in front of a building rather than on its roof.
+ */
+export function snap(i: number, on: ArrayLike<number> = S.road): number {
+  if (i < 0 || on[i]) return i;
+  const inside = S.at[i] > 0,
+    R = inside ? 5 : 1;
+  let best = i,
+    top = 99;
+  for (let y = -R; y <= R; y++)
+    for (let x = -R; x <= R; x++) {
+      const [a, b] = [cx(i) + x, cy(i) + y];
+      if (!inMap(a, b)) continue;
+      const j = idx(a, b),
+        // Beside a street only a direct neighbour attracts; from a roof, whatever is free will do, a street first.
+        d = Math.hypot(x, y) + (on[j] ? 0 : inside && !S.at[j] ? 1.5 : 99);
+      if (d < top && (inside || Math.abs(x) + Math.abs(y) < 2)) {
+        top = d;
+        best = j;
+      }
+    }
+  return top < 50 ? best : i;
 }
 /** Closest cell of street under a finger, one cell around at most. */
 export function kerb(i: number): number {

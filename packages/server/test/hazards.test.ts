@@ -124,9 +124,10 @@ describe('catastrophes', () => {
         }
         return n / all;
       };
-    // One fire costs less than an eighth of the town, ten cost more: buckets have their limits.
-    expect(lost(1)).toBeLessThan(0.12);
-    expect(lost(10)).toBeGreaterThan(0.12);
+    // One fire costs a few houses. Ten cost far more than the ten that were lit: buckets have their limits.
+    const [one, ten] = [lost(1), lost(10)];
+    expect(one).toBeLessThan(0.08);
+    expect(ten).toBeGreaterThan(one + 0.05);
   });
   it('un accident laisse une épave, vite dégagée', () => {
     const { w, c } = withPlayer(42);

@@ -461,8 +461,12 @@ b {
 }
 .tuning input {
   width: 96px;
+  min-width: 64px;
+  flex-shrink: 0;
 }
+.tuning b,
 .tuning output {
+  white-space: nowrap;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }

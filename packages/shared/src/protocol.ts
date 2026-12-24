@@ -14,7 +14,7 @@ import {
 import type { BType, Plu, ServiceKey, Weather } from './catalog.ts';
 import { type CouncilDTO, type DebateDTO, type PaperDTO, REPLIES, type RumourDTO, type RumourReply } from './civic.ts';
 import { MAP, MAX_H } from './constants.ts';
-import { MAX_COURSE, SHAPE_KEYS, type Shape } from './course.ts';
+import { MAX_BEND, MAX_COURSE, SHAPE_KEYS, type Shape } from './course.ts';
 import type { CraftDTO, CraftId, TalentId } from './crafts.ts';
 import { BRUSH_KEYS, HAND_SITE, MAX_BRUSH, NET_KEYS, RAZE_KEYS } from './edit.ts';
 import { HALL_YARDS, HALLS, type Work } from './evolve.ts';
@@ -53,6 +53,8 @@ const rect = { x0: c, y0: c, x1: c, y1: c };
 const drawn = {
   ...rect,
   shape: z.enum(SHAPE_KEYS as [Shape, ...Shape[]]).optional(),
+  bend: z.number().int().min(0).max(MAX_BEND).optional(),
+  turn: z.boolean().optional(),
   pts: z.array(z.number().int().min(0)).max(MAX_COURSE).optional(),
 };
 // The browser never compiles schemas: probing for it would trip the content security policy.
@@ -571,8 +573,6 @@ export interface WildDTO {
   /** Intensity of each burning cell, from 1 (smouldering) to 4 (inferno): [cell, intensity, cell, intensity...]. */
   heat: number[];
   ruins: RuinDTO[];
-  /** Cars in each car park that is not empty: [building, cars, building, cars...]. */
-  lots: number[];
 }
 /** A decision waiting on the mayor's desk. */
 export interface FileDTO {
@@ -651,6 +651,11 @@ export interface TripDTO {
   s: number;
   d: number;
   c: number;
+  /** Buildings at both ends, when there are any. */
+  f?: number;
+  t?: number;
+  /** On a bicycle of the town, taken from one rack and left at another. */
+  r?: 1;
 }
 export interface NewsDTO {
   id: number;
@@ -1095,6 +1100,8 @@ export type ServerMsg =
       wars: WarDTO[];
       buildings: BuildingDTO[];
       trips: TripDTO[];
+      /** Same as the `rest` message, complete. */
+      rest: number[];
       cities: CityDTO[];
       news: NewsDTO[];
       contracts: ContractDTO[];
@@ -1131,6 +1138,8 @@ export type ServerMsg =
   | { t: 'options'; options: Options }
   | { t: 'units'; u: UnitDTO[]; fx: FxDTO[] }
   | { t: 'crowd'; l: number[] }
+  /** What stands where: vehicle (owner * 8 + kind, below zero for the town's bicycles), building, vehicle, building... */
+  | { t: 'rest'; l: number[] }
   | { t: 'lapse'; on: boolean; city: number }
   | { t: 'chat'; id: number; text: string; local: boolean }
   | { t: 'news'; items: NewsDTO[] }

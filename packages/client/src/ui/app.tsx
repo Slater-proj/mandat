@@ -4,6 +4,7 @@ import {
   type Brush,
   type BType,
   BUILDINGS,
+  CELL_M,
   COST,
   CRAFTS,
   calendar,
@@ -34,6 +35,7 @@ import * as I from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import {
   cmd,
+  fire,
   isGod,
   myCity,
   notify,
@@ -524,7 +526,7 @@ const shortcuts = (): Find[] => [
   })),
 ];
 /** Settings of the tool in hand, estimated price, and the way back. */
-function Tuning() {
+function Tuning({ view }: { view: View }) {
   const t = S.tool,
     e = S.edit,
     swap = (k: 'remove' | 'swap', off: string, on: string) => (
@@ -567,6 +569,27 @@ function Tuning() {
             </button>
           ))}
         </fieldset>
+      )}
+      {(t?.k === 'road' || t?.k === 'rail' || t?.k === 'viaduct') && e.shape === 'corner' && (
+        <label title="Pendant le tracé : molette ou + et -. Maj maintenue : angle droit. F : virage de l’autre côté.">
+          Virage
+          <input
+            type="range"
+            min={0}
+            max={BEND_SLIDER}
+            value={Math.min(BEND_SLIDER, e.bend)}
+            aria-valuetext={e.bend ? `rayon de ${e.bend * CELL_M} mètres` : 'angle droit'}
+            onInput={(v) => {
+              e.bend = +v.currentTarget.value;
+              fire('tool');
+              notify();
+            }}
+          />
+          <b>{e.bend ? `${e.bend * CELL_M} m` : 'net'}</b>
+          <button type="button" aria-pressed={e.turn} title="Tourner de l’autre côté (F)" onClick={() => view.flip()}>
+            <I.FlipHorizontal2 size={17} />
+          </button>
+        </label>
       )}
       {t?.k === 'brush' && (
         <>
@@ -614,6 +637,8 @@ function Tuning() {
     </div>
   );
 }
+/** Widest bend offered by the slider; the wheel goes further. */
+const BEND_SLIDER = 16;
 const HOW = {
   '': 'Le chantier démarre tout de suite',
   plan: 'La ville épargne chaque jour et lance le chantier quand la somme est réunie.',
@@ -647,7 +672,7 @@ function Build({ view }: { view: View }) {
                 'Choisissez un outil.'
               )}
             </p>
-            {c.id !== 'powers' && <Tuning />}
+            {c.id !== 'powers' && <Tuning view={view} />}
           </div>
           {c.id === 'terrain' && <Climb view={view} />}
           {S.tool?.k === 'build' && !god && (
