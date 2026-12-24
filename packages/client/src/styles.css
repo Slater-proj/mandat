@@ -4304,3 +4304,15 @@ details summary {
     right: 6px;
   }
 }
+/* Fingers need room: controls that are fine under a mouse grow on touch screens. */
+@media (pointer: coarse) {
+  .sheet .chips button,
+  .sheet .tabs button,
+  .siblings button,
+  .sheet .btn {
+    min-height: 40px;
+  }
+  .sheet .link {
+    min-height: 34px;
+  }
+}
