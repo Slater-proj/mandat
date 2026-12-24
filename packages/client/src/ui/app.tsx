@@ -51,6 +51,7 @@ import {
 } from '../state.ts';
 import type { View } from '../view/view.ts';
 import { Sky, Ultimatum } from './alert.tsx';
+import { BenchCard } from './bench.tsx';
 import { dayNow, days, eur, nf, plural, SEASONS, short, since } from './bits.tsx';
 import { DebateStage } from './civic.tsx';
 import { Command } from './command.tsx';
@@ -947,6 +948,12 @@ export function App({ view }: { view: View }) {
         <Toasts />
       </div>
     );
+  if (S.bench && !S.bench.verdict)
+    return (
+      <div class="hud">
+        <BenchCard view={view} />
+      </div>
+    );
   return (
     <div class={`hud ${S.panel || S.agent || S.building ? 'has-sheet' : ''}`}>
       <Labels view={view} />
@@ -971,6 +978,7 @@ export function App({ view }: { view: View }) {
       <Glory />
       <Arrival />
       <MainMenu />
+      <BenchCard view={view} />
       {finding && <Finder more={shortcuts()} close={() => setFinding(false)} />}
       {S.tool && (
         <button type="button" class="cancel" onClick={() => setTool(null)}>

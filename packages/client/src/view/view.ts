@@ -52,6 +52,7 @@ import {
   openBuilding,
   power,
   S,
+  saveOpts,
   select,
   setCommand,
   setTool,
@@ -59,6 +60,7 @@ import {
   type Tool,
   toast,
 } from '../state.ts';
+import { Bench } from './bench.ts';
 import { bend, covered, length, paved } from './bends.ts';
 import { construct, dress, Raw, scaffold } from './build.ts';
 import type { Kind } from './cast.ts';
@@ -66,12 +68,14 @@ import { chase, HUNTING } from './chase.ts';
 import { Coach, Cycle, type Hold } from './cycle.ts';
 import { soft } from './dust.ts';
 import { Fall, type FallKind, flames } from './elements.ts';
+import { Errands, finish, type Job } from './errands.ts';
 import { FLUES } from './estates.ts';
 import { FLEET, headlight, headlightMat, isCar, LIVERY, vehicle, vehicleOf } from './fleet.ts';
 import { BLOOM, HAZEL, HERBS, herbTint, undergrowth } from './flora.ts';
 import { LEAVES, leaves } from './foliage.ts';
 import { GAIT, MANNER, stroll } from './gaits.ts';
-import { grade } from './grade.ts';
+import { grading } from './grade.ts';
+import { cull, grove, type Planted, Sight } from './grove.ts';
 import { advance, type Journey, shown } from './journeys.ts';
 import { STROLL } from './leisure.ts';
 import { Life } from './life.ts';
@@ -98,7 +102,7 @@ import { Pilot } from './pilot.ts';
 import { anchor, bother, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
 import { ASTRIDE, pose, SEATED } from './poses.ts';
 import { land, open, sky, street, swap, twin, walls, weather } from './real.ts';
-import { between, block, rounded, STEPS } from './round.ts';
+import { between, block, rounding, STEPS } from './round.ts';
 import { cellsOf, kerb, type Sketch, sketch } from './routing.ts';
 import { Saloon } from './saloon.ts';
 import { Scenery } from './scenery.ts';
@@ -464,6 +468,9 @@ const LEAF = `#include <color_fragment>
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), drift(vG * 2.0 + vL.y * 3.0, uSnow) * smoothstep(0.1, 0.6, vN0.y) * 0.85); }`;
 /** Number of tree geometries: conifer, broadleaf, slim, pine, bush, bare. */
 const SHAPES = 6;
+/** The map is planted by squares: this many each way, this many cells wide. */
+const SECTORS = 8,
+  SECTOR = Math.ceil(MAP / SECTORS);
 interface Wood {
   shape: number;
   /** Loses its leaves in winter. */
@@ -630,7 +637,7 @@ const heat = [
 ];
 
 /** Binomial blur of an RGBA square, in place, edges repeated. */
-function soften(d: Uint8Array, n: number) {
+function* soften(d: Uint8Array, n: number): Job {
   const line = new Float32Array(n);
   for (const [step, next] of [
     [4, n * 4],
@@ -642,6 +649,7 @@ function soften(d: Uint8Array, n: number) {
           at = (i: number) => d[o + (i < 0 ? 0 : i >= n ? n - 1 : i) * step];
         for (let i = 0; i < n; i++) line[i] = (at(i - 2) + 4 * at(i - 1) + 6 * at(i) + 4 * at(i + 1) + at(i + 2)) / 16;
         for (let i = 0; i < n; i++) d[o + i * step] = line[i];
+        if (l % 64 === 63) yield;
       }
 }
 /** Flat frame around the map, one vertex per cell corner. Heights come from the map itself, mirrored. */
@@ -740,7 +748,7 @@ export class View {
   yawTo = Math.PI / 4;
   private corner = new Float32Array(M1 * M1);
   private deck = new Float32Array(M1 * M1);
-  private sig = [0, 0];
+  private sig = [0];
   private ground!: T.Mesh;
   private over!: T.Mesh;
   private gTex: T.DataTexture;
@@ -1030,6 +1038,9 @@ export class View {
   }
   all() {
     for (const k in this.dirty) this.dirty[k as keyof typeof this.dirty] = true;
+    this.urgent = true;
+    for (const j of ['relief', 'roads', 'ground', 'woods']) this.errands.drop(j);
+    this.sig[0] = Number.NaN;
   }
   look(x: number, z: number, zoom?: number) {
     this.target.set(x, 1, z);
@@ -1073,53 +1084,42 @@ export class View {
     }
     return l;
   }
-  private heights() {
+  /**
+   * Ground, embankments and light on the slopes, a few rows at a time. Everything is worked out apart,
+   * then put in place in one go: nobody sees half a hill.
+   */
+  private *heights(): Job {
     this.ways.survey();
-    const c = this.corner,
-      old = c.slice(),
-      // Tracks need the same earthworks as roads.
-      ways = S.road.map((r, i) => r || S.rail[i] || covered[i]),
-      g0 = grade(S.h, ways, S.at, MAP, WATER, this.levels());
-    for (let i = 0; i < c.length; i++) {
-      c[i] = g0.ground[i] * HS;
-      this.deck[i] = Math.max(g0.deck[i] * HS, SEA + 0.12);
-    }
-    // Only blocks whose ground moved are redrawn.
-    for (let y = 0; y < MAP; y += CH)
-      for (let x = 0; x < MAP; x += CH) {
-        let ch = false;
-        for (let b = y; b <= y + CH && !ch; b++)
-          for (let a = x; a <= x + CH; a++)
-            if (Math.abs(old[b * M1 + a] - c[b * M1 + a]) > 0.004) {
-              ch = true;
-              break;
-            }
-        if (ch) this.stale.add((y / CH) * NC + x / CH);
-      }
-    const p = this.ground.geometry.attributes.position as T.BufferAttribute;
-    for (let i = 0; i < c.length; i++) p.setY(i, c[i]);
-    p.needsUpdate = true;
+    yield;
+    // Tracks need the same earthworks as roads.
+    const ways = S.road.map((r, i) => r || S.rail[i] || covered[i]),
+      g0 = yield* grading(S.h, ways, S.at, MAP, WATER, this.levels()),
+      c = g0.ground.map((v) => v * HS);
+    yield;
     // Each cell is split along its flattest diagonal and lighting follows a softened relief: no shards on slopes.
-    const ix = this.ground.geometry.index!,
-      nn = this.ground.geometry.attributes.normal ?? new T.BufferAttribute(new Float32Array(M1 * M1 * 3), 3),
-      bd = this.bed.image.data as Uint8Array,
-      soft = this.softened(c),
+    const soft = this.softened(c),
+      split = new Uint32Array(N * 6),
+      slope = new Float32Array(M1 * M1 * 3),
       at = (x: number, y: number) => soft[Math.min(MAP, Math.max(0, y)) * M1 + Math.min(MAP, Math.max(0, x))];
-    for (let i = 0; i < N; i++) {
-      const a = cy(i) * M1 + cx(i),
-        b = a + 1,
-        e = a + M1,
-        f = e + 1;
-      (ix.array as Uint32Array).set(
-        Math.abs(c[a] - c[f]) < Math.abs(c[b] - c[e]) ? [a, e, f, a, f, b] : [a, e, b, b, e, f],
-        i * 6,
-      );
-    }
-    ix.needsUpdate = true;
-    for (let y = 0; y < M1; y++)
+    yield;
+    for (let y = 0; y < M1; y++) {
+      if (y % 32 === 31) yield;
       for (let x = 0; x < M1; x++) {
-        const i = y * M1 + x,
-          dx =
+        const i = y * M1 + x;
+        if (x < MAP && y < MAP) {
+          const b = i + 1,
+            e = i + M1,
+            f = e + 1,
+            fall = Math.abs(c[i] - c[f]) < Math.abs(c[b] - c[e]),
+            o = (y * MAP + x) * 6;
+          split[o] = i;
+          split[o + 1] = e;
+          split[o + 2] = fall ? f : b;
+          split[o + 3] = fall ? i : b;
+          split[o + 4] = fall ? f : e;
+          split[o + 5] = fall ? b : f;
+        }
+        const dx =
             (at(x - 1, y) * 2 +
               at(x - 2, y) +
               at(x - 1, y - 1) +
@@ -1140,17 +1140,59 @@ export class View {
               at(x + 1, y + 1)) /
             12,
           l = Math.hypot(dx, 1, dz);
-        nn.setXYZ(i, dx / l, 1 / l, dz / l);
-        bd[i] = Math.min(255, (c[i] / HS) * 20);
+        slope[i * 3] = dx / l;
+        slope[i * 3 + 1] = 1 / l;
+        slope[i * 3 + 2] = dz / l;
       }
-    this.ground.geometry.setAttribute('normal', nn);
+    }
+    const lay = this.fine ? yield* this.curve(c) : null;
+    yield;
+    // In place, all at once. Only blocks whose ground moved are redrawn.
+    const old = this.corner.slice();
+    this.corner.set(c);
+    for (let i = 0; i < c.length; i++) this.deck[i] = Math.max(g0.deck[i] * HS, SEA + 0.12);
+    for (let y = 0; y < MAP; y += CH)
+      for (let x = 0; x < MAP; x += CH) {
+        let ch = false;
+        for (let b = y; b <= y + CH && !ch; b++)
+          for (let a = x; a <= x + CH; a++)
+            if (Math.abs(old[b * M1 + a] - c[b * M1 + a]) > 0.004) {
+              ch = true;
+              break;
+            }
+        if (ch) this.stale.add((y / CH) * NC + x / CH);
+      }
+    const g = this.ground.geometry,
+      p = g.attributes.position as T.BufferAttribute,
+      ix = g.index!,
+      bd = this.bed.image.data as Uint8Array;
+    for (let i = 0; i < c.length; i++) {
+      p.array[i * 3 + 1] = c[i];
+      bd[i] = Math.min(255, (c[i] / HS) * 20);
+    }
+    p.needsUpdate = true;
+    (ix.array as Uint32Array).set(split);
+    ix.needsUpdate = true;
+    const nn = (g.attributes.normal as T.BufferAttribute) ?? new T.BufferAttribute(new Float32Array(M1 * M1 * 3), 3);
+    nn.array.set(slope);
+    g.setAttribute('normal', nn);
     nn.needsUpdate = true;
     this.bed.needsUpdate = true;
+    // The player may have left the ground in the meantime.
+    if (lay && this.fine) {
+      lay();
+      this.scenery?.relief();
+    }
+    this.streams.build((x, z) => this.yAt(x, z));
+    this.dirty.tree = this.dirty.b = true;
+    yield;
+    // The land beyond the edge mirrors the region.
     const out = this.beyond.geometry,
       op = out.attributes.position as T.BufferAttribute,
       on = out.attributes.normal as T.BufferAttribute,
       fold = (v: number) => (v < 0 ? -v : v > MAP ? 2 * MAP - v : v);
     for (let i = 0; i < op.count; i++) {
+      if (i % 12000 === 11999) yield;
       const x = op.getX(i),
         z = op.getZ(i),
         k = fold(z) * M1 + fold(x);
@@ -1162,34 +1204,45 @@ export class View {
   /** Finer ground while the player stands on it, and its pieces. */
   private fine: Float32Array | null = null;
   private tiles: T.Mesh[] = [];
-  /** Rounds the ground for somebody standing on it, or gives the map its own ground back. */
-  private round(on: boolean) {
+  /** Gives the map its own angular ground back. */
+  private flatten() {
     for (const m of this.tiles) {
       m.geometry.dispose();
       this.scene.remove(m);
     }
     this.tiles = [];
-    this.ground.visible = !on;
-    if (!on) {
-      this.fine = null;
-      return;
-    }
-    this.fine ??= new Float32Array((MAP * STEPS + 1) ** 2);
-    const hard = new Uint8Array(M1 * M1);
+    this.fine = null;
+    this.ground.visible = true;
+  }
+  /** Rounds the ground above these corners. The result is put in place by the function it returns. */
+  private *curve(corner: Float32Array): Generator<void, () => void, void> {
+    const fine = new Float32Array((MAP * STEPS + 1) ** 2),
+      hard = new Uint8Array(M1 * M1);
     for (let i = 0; i < N; i++)
       if (S.road[i] || S.rail[i] || S.at[i] || S.wall[i] || covered[i]) {
         const a = cy(i) * M1 + cx(i);
         hard[a] = hard[a + 1] = hard[a + M1] = hard[a + M1 + 1] = 1;
       }
-    const curved = rounded(this.corner, hard, MAP, this.fine),
+    const curved = yield* rounding(corner, hard, MAP, fine),
+      tiles: T.Mesh[] = [],
       size = 20;
     for (let z = 0; z < MAP; z += size)
       for (let x = 0; x < MAP; x += size) {
-        const m = new T.Mesh(block(this.fine, curved, MAP, x, z, size), this.ground.material);
+        yield;
+        const m = new T.Mesh(block(fine, curved, MAP, x, z, size), this.ground.material);
         m.receiveShadow = true;
-        this.tiles.push(m);
-        this.scene.add(m);
+        tiles.push(m);
       }
+    return () => {
+      // The scenery holds on to the array itself.
+      const keep = this.fine;
+      this.flatten();
+      if (keep) keep.set(fine);
+      this.fine = keep ?? fine;
+      this.ground.visible = false;
+      this.tiles = tiles;
+      this.scene.add(...tiles);
+    };
   }
   yAt(x: number, z: number, c = this.corner) {
     if (this.fine && c === this.corner) return between(this.fine, MAP, x, z);
@@ -1224,7 +1277,8 @@ export class View {
     return Math.max(m, SEA) + 0.01;
   }
 
-  private paintGround() {
+  /** Colours of the ground, a few rows at a time. The picture keeps the old ones until all is ready. */
+  private *paintGround(): Job {
     const tf = [
       [118, 124, 88],
       [112, 150, 66],
@@ -1233,7 +1287,7 @@ export class View {
     ][this.season] ?? [124, 146, 66];
     uni.turf.value.setRGB(tf[0] / 255, tf[1] / 255, tf[2] / 255, T.SRGBColorSpace);
     uni.turfK.value = this.season === 0 || this.season === 3 ? 0.85 : 0.65;
-    const d = this.gTex.image.data as Uint8Array,
+    const d = this.easel,
       // Hoarfrost only: the snow itself is laid by the shader.
       snow = this.season === 0 ? 0.1 : 0,
       W = MAP * 2;
@@ -1252,7 +1306,8 @@ export class View {
       if (S.h[i] < WATER)
         for (let b = -2; b <= 2; b++)
           for (let a = -2; a <= 2; a++) if (inMap(cx(i) + a, cy(i) + b)) shore[idx(cx(i) + a, cy(i) + b)] = 1; // Sand only lines the water.
-    for (let y = 0; y < W; y++)
+    for (let y = 0; y < W; y++) {
+      if (y % 16 === 15) yield;
       for (let x = 0; x < W; x++) {
         const i = idx(x >> 1, y >> 1),
           h = S.h[i],
@@ -1358,13 +1413,21 @@ export class View {
         d[k + 2] = b + n;
         d[k + 3] = 255;
       }
+    }
     // Beaches, undergrowth and rock are decided cell by cell: a soft brush hides the squares.
-    soften(d, W);
-    soften(d, W);
+    yield* soften(d, W);
+    yield* soften(d, W);
+    (this.gTex.image.data as Uint8Array).set(d);
     this.gTex.needsUpdate = true;
   }
-  private buildRoads() {
-    this.ways.build(S.lines);
+  private *buildRoads(): Job {
+    yield* this.ways.build(S.lines);
+    this.traffic.gate();
+    this.life.buildWalls();
+    this.life.buildLines();
+    this.streams.build((x, z) => this.yAt(x, z));
+    if (this.wasUnder) this.life.underground(true);
+    yield;
     let lp = 0;
     for (let i = 0; i < N && lp < 9000; i++) {
       const lv = S.road[i];
@@ -1547,24 +1610,25 @@ export class View {
       if (k !== undefined) this.stale.add(k);
     }
   }
-  private buildChunk(key: number) {
+  /** One block of houses, two rows of plots at a time. */
+  private *buildChunk(key: number): Job {
     const K = this.chunks[key],
       X = (key % NC) * CH,
       Y = ((key / NC) | 0) * CH,
       k = new Raw();
-    for (const id of K.ids) this.home.delete(id);
-    K.ids = [];
-    K.from = [];
-    K.smoke = [];
-    for (let y = Y; y < Math.min(MAP, Y + CH); y++)
+    const ids: number[] = [],
+      from: number[] = [],
+      smoke: T.Vector3[] = [];
+    for (let y = Y; y < Math.min(MAP, Y + CH); y++) {
+      if (y > Y && y % 2 === 0) yield;
       for (let x = X; x < Math.min(MAP, X + CH); x++) {
         const b = S.buildings.get(S.at[idx(x, y)]);
         if (!b) {
           this.fallow(k, x, y);
           // Not a building: a click there selects nothing, but its triangles must be counted.
-          if (k.p.length / 9 > (K.from.at(-1) ?? 0)) {
-            K.ids.push(0);
-            K.from.push(k.p.length / 9);
+          if (k.p.length / 9 > (from.at(-1) ?? 0)) {
+            ids.push(0);
+            from.push(k.p.length / 9);
           }
           continue;
         }
@@ -1598,9 +1662,8 @@ export class View {
         k.at(x + 0.5, h, y + 0.5, rot, b.g, shade, !b.on || b.hp < 40);
         if (b.st === 1) {
           scaffold(k, b);
-          K.ids.push(b.id);
-          K.from.push(k.p.length / 9);
-          this.home.set(b.id, key);
+          ids.push(b.id);
+          from.push(k.p.length / 9);
           continue;
         }
         const drawn = k.p.length;
@@ -1610,16 +1673,22 @@ export class View {
           corner: road(1) ? 1 : road(-1) ? -1 : 0,
           green: S.cities[b.city]?.plu.green ?? 1,
         }))
-          if (b.on && b.st !== 2) K.smoke.push(new T.Vector3(x + 0.5 + a * c + w * s, h + u, y + 0.5 - a * s + w * c));
+          if (b.on && b.st !== 2) smoke.push(new T.Vector3(x + 0.5 + a * c + w * s, h + u, y + 0.5 - a * s + w * c));
         dress(k, b, hash(b.id * 3.3) < (S.cities[b.city]?.ac ?? 0), drawn);
-        K.ids.push(b.id);
-        K.from.push(k.p.length / 9);
-        this.home.set(b.id, key);
+        ids.push(b.id);
+        from.push(k.p.length / 9);
       }
+    }
+    yield;
+    const shape = ids.length ? k.build() : new T.BufferGeometry();
+    if (ids.length) shape.computeBoundingSphere();
+    for (const id of K.ids) if (this.home.get(id) === key) this.home.delete(id);
+    for (const id of ids) if (id) this.home.set(id, key);
+    Object.assign(K, { ids, from, smoke });
+    this.dirty.b = true;
     K.mesh.geometry.dispose();
     K.mesh.visible = K.ids.length > 0 && !this.wasUnder;
-    K.mesh.geometry = K.ids.length ? k.build() : new T.BufferGeometry();
-    if (K.ids.length) K.mesh.geometry.computeBoundingSphere();
+    K.mesh.geometry = shape;
   }
   /** Dresses an empty, level plot inside a town, close to a street. */
   private fallow(k: Raw, x: number, y: number) {
@@ -1651,13 +1720,6 @@ export class View {
   }
   private windmills: [number, number, number, number][] = [];
   private bMat = lit();
-  /** Fingerprint of what the forest looks like: burning cells count, not the exact hour of the fire. */
-  private woods() {
-    let s = 17;
-    for (let i = 0; i < N; i++)
-      s = (Math.imul(s, 31) + S.tree[i] + S.flora[i] * 5 + (S.burn[i] ? (S.burn[i] < ASH ? 90 : 60) : 0)) | 0;
-    return s;
-  }
   /** Where the k-th tree of a cell stands. */
   trunk(i: number, k: number): [number, number] {
     return [cx(i) + 0.18 + hash(i + k * 101) * 0.64, cy(i) + 0.18 + hash(i * 3 + k * 77) * 0.64];
@@ -1666,15 +1728,20 @@ export class View {
   private cleared = new Set<number>();
   private felled: Felled[] = [];
   /** Undergrowth of these cells, by kind. */
-  private weeds: { m: T.Matrix4; c: T.Color }[][] = [];
+  private weeds: Planted[][] = [];
+  /** How many times cells were lent or given back: whatever grows there is drawn again. */
+  private clearings = 0;
   readonly pilot: Pilot;
   get paint() {
     return this.bMat;
   }
   openSite(soil: Soil, x0: number, z0: number, cells: number[]) {
     this.cleared = new Set(cells);
-    this.sig[1] = -1;
-    this.buildTrees();
+    this.clearings++;
+    this.felled = [];
+    this.weeds = HERBS.map(() => []);
+    this.errands.drop('woods');
+    finish(this.grow());
     const r = this.scenery;
     return new Site(
       this.scene,
@@ -1701,7 +1768,7 @@ export class View {
     if (!on) this.plain();
     if (!on && this.cleared.size) {
       this.cleared.clear();
-      this.sig[1] = -1;
+      this.clearings++;
       this.dirty.tree = true;
     }
   }
@@ -1762,10 +1829,14 @@ export class View {
     if (level) void open(level > 2 && !mobile ? 1024 : 512);
     else sky.on.value = 0;
     if (!!level !== !!this.fine) {
-      this.round(level > 0);
+      if (level) {
+        const g = this.curve(this.corner);
+        let r = g.next();
+        while (!r.done) r = g.next();
+        r.value();
+      } else this.flatten();
       // Whatever grows follows the ground.
-      this.sig[1] = 0;
-      this.buildTrees();
+      this.errands.start('woods', this.grow());
       this.streams.build((x, z) => this.yAt(x, z));
     }
     this.scenery?.dispose();
@@ -1826,106 +1897,187 @@ export class View {
       if (u.up < 0.3 && Math.abs(u.X - p.x) + Math.abs(u.Z - p.z) < 0.6) l.push({ x: u.X, z: u.Z });
     return l;
   }
-  private buildTrees() {
-    const s = this.woods() + this.print(S.road, S.at, S.rail) + this.sig[0] + this.season * 7 + this.wasSnow * 3;
-    if (s === this.sig[1]) return;
-    this.sig[1] = s;
-    // Sixty-four sectors, each culled when it leaves the image.
-    const G = 8,
-      W = MAP / G,
-      // Small plants are only drawn close up: finer sectors, so that few of them are out of sight.
-      P = 8,
-      Q = MAP / P,
-      put: { m: T.Matrix4; c: T.Color }[][] = Array.from({ length: G * G * SHAPES }, () => []),
-      herb: { m: T.Matrix4; c: T.Color }[][] = Array.from({ length: P * P * HERBS.length }, () => []),
+  /** Long jobs under way, done a few milliseconds at a time. */
+  private errands = new Errands();
+  private lastMs = 0;
+  private bench: Bench | null = null;
+  /** Flies over the busiest town to find the finest picture that stays smooth here. */
+  test() {
+    const c = [...S.cities].sort((a, b) => b.pop - a.pop)[0],
+      kept = { look: S.opts.look, shadows: S.opts.shadows };
+    if (this.bench || !c || this.pilot.on) return;
+    S.follow = 0;
+    S.panel = '';
+    this.keys.clear();
+    this.bench = new Bench(
+      this,
+      { x: c.x + 2, z: c.y + 2 },
+      (look, shadows) => {
+        Object.assign(S.opts, { look, shadows });
+        // Whatever was given up on the way is put back: each quality is tried at its best.
+        this.worn = 0;
+        this.look3 = -1;
+      },
+      (done, text) => {
+        S.bench = { done, text, verdict: null };
+        if (this.frames % 8 === 0) notify();
+      },
+      (v) => {
+        this.bench = null;
+        Object.assign(S.opts, v ? { look: v.look, shadows: v.shadows } : kept);
+        this.look3 = -1;
+        S.bench = v ? { done: 1, text: '', verdict: v } : null;
+        saveOpts();
+      },
+      measure(mobile).level > 0,
+    );
+    S.bench = { done: 0, text: 'Préparation', verdict: null };
+    notify();
+  }
+  cancelTest() {
+    this.bench?.stop(null);
+  }
+  private easel = new Uint8Array(MAP * MAP * 16);
+  /** The game has just opened, or changed region: nothing is worth waiting for. */
+  private urgent = true;
+  /** Sectors of forest and undergrowth: each has its own print, and is only planted again when something changed in it. */
+  private sectors = Array.from({ length: SECTORS * SECTORS }, () => ({
+    sig: Number.NaN,
+    trees: [] as T.InstancedMesh[],
+    herbs: [] as T.InstancedMesh[],
+  }));
+  private forest() {
+    this.trees = this.sectors.flatMap((q) => q.trees);
+    this.herbs = this.sectors.flatMap((q) => q.herbs);
+  }
+  /** Everything the plants of a sector depend on. The cells around it count: they make its shores and edges. */
+  private sectorPrint(X: number, Y: number) {
+    let s = this.season * 7 + this.wasSnow * 3 + this.clearings * 1009 + (this.fine ? 499 : 0);
+    const add = (v: number) => {
+      s = (Math.imul(s, 31) + v) | 0;
+    };
+    for (let y = Math.max(0, Y - 1); y < Math.min(MAP, Y + SECTOR + 1); y++)
+      for (let x = Math.max(0, X - 1); x < Math.min(MAP, X + SECTOR + 1); x++) {
+        const i = idx(x, y);
+        add(S.tree[i] + S.flora[i] * 5 + (S.burn[i] ? (S.burn[i] < ASH ? 90 : 60) : 0));
+        add(
+          (S.road[i] || S.rail[i] || S.at[i] || covered[i] || S.span[i] ? 1 : 0) +
+            (S.zone[i] || S.wall[i] ? 2 : 0) +
+            (S.owner[i] ? 4 : 0) +
+            S.h[i] * 8,
+        );
+        add(Math.round(this.corner[y * M1 + x] * 200));
+      }
+    return s;
+  }
+  /** Plants again whatever changed, one sector at a time. */
+  private *grow(): Job {
+    for (let k = 0; k < this.sectors.length; k++) {
+      const X = (k % SECTORS) * SECTOR,
+        Y = ((k / SECTORS) | 0) * SECTOR,
+        q = this.sectors[k],
+        s = this.sectorPrint(X, Y);
+      if (k % 16 === 15) yield;
+      if (s === q.sig) continue;
+      q.sig = s;
+      this.sow(q, X, Y);
+      this.forest();
+      this.scenery?.stale();
+      this.clothe();
+      this.framed = '';
+      yield;
+    }
+  }
+  private sow(q: { trees: T.InstancedMesh[]; herbs: T.InstancedMesh[] }, X: number, Y: number) {
+    const put: Planted[][] = Array.from({ length: SHAPES }, () => []),
+      herb: Planted[][] = HERBS.map(() => []),
       white = new T.Color('#ffffff'),
       snow = this.wasSnow / 9,
       BARE = 5;
-    this.felled = [];
-    this.weeds = HERBS.map(() => []);
-    for (let i = 0; i < N; i++) {
-      const t = S.tree[i];
-      if (S.road[i] || S.rail[i] || S.at[i] || covered[i] || S.span[i]) continue;
-      const x = cx(i),
-        y = cy(i),
-        burnt = S.burn[i] > 0;
-      const hidden = this.cleared.has(i);
-      this.plant(
-        i,
-        hidden ? this.weeds : herb,
-        hidden ? 0 : (((y / Q) | 0) * P + ((x / Q) | 0)) * HERBS.length,
-        snow,
-        burnt,
-      );
-      if (!t) continue;
-      const look = WOODS[S.flora[i]] ?? WOODS[0];
-      for (let k = 0; k < t; k++) {
-        const h = hash(i * 7 + k * 31),
-          [a, b] = this.trunk(i, k),
-          // A few neighbours of another species: no wood is ever pure.
-          w = hash(i * 17 + k * 5) < 0.12 ? WOODS[1 + ((h * (WOODS.length - 1)) | 0)] : look,
-          kind = burnt || (w.fall && this.season === 0) ? (w.shape === 4 ? 4 : BARE) : w.shape,
-          sc = (0.6 + hash(i * 13 + k) * 0.55) * (0.62 + t * 0.2) * w.size;
-        this.m4.compose(
-          this.v.set(a, this.yAt(a, b) - 0.02, b),
-          this.q.setFromAxisAngle(this.up, h * 6),
-          this.s3.set(sc * w.wide, sc * w.tall, sc * w.wide),
-        );
-        if (burnt) this.c.set('#2b2623');
-        else {
-          const l = w.leaf[this.season] ?? w.leaf[2];
-          this.c.set(l[(hash(i + k * 3) * l.length) | 0]).multiplyScalar(0.92 + hash(i * 2 + k) * 0.18);
+    for (let y = Y; y < Math.min(MAP, Y + SECTOR); y++)
+      for (let x = X; x < Math.min(MAP, X + SECTOR); x++) {
+        const i = idx(x, y),
+          t = S.tree[i];
+        if (S.road[i] || S.rail[i] || S.at[i] || covered[i] || S.span[i]) continue;
+        const burnt = S.burn[i] > 0,
+          hidden = this.cleared.has(i);
+        this.plant(i, hidden ? this.weeds : herb, 0, snow, burnt);
+        if (!t) continue;
+        const look = WOODS[S.flora[i]] ?? WOODS[0];
+        for (let k = 0; k < t; k++) {
+          const h = hash(i * 7 + k * 31),
+            [a, b] = this.trunk(i, k),
+            // A few neighbours of another species: no wood is ever pure.
+            w = hash(i * 17 + k * 5) < 0.12 ? WOODS[1 + ((h * (WOODS.length - 1)) | 0)] : look,
+            kind = burnt || (w.fall && this.season === 0) ? (w.shape === 4 ? 4 : BARE) : w.shape,
+            sc = (0.6 + hash(i * 13 + k) * 0.55) * (0.62 + t * 0.2) * w.size;
+          this.m4.compose(
+            this.v.set(a, this.yAt(a, b) - 0.02, b),
+            this.q.setFromAxisAngle(this.up, h * 6),
+            this.s3.set(sc * w.wide, sc * w.tall, sc * w.wide),
+          );
+          if (burnt) this.c.set('#2b2623');
+          else {
+            const l = w.leaf[this.season] ?? w.leaf[2];
+            this.c.set(l[(hash(i + k * 3) * l.length) | 0]).multiplyScalar(0.92 + hash(i * 2 + k) * 0.18);
+          }
+          if (snow > 0.3 && kind !== BARE) this.c.lerp(white, snow * 0.4);
+          const o = { m: this.m4.clone(), c: this.c.clone() };
+          if (hidden) this.felled.push({ kind, ...o, cell: i });
+          else put[kind].push(o);
         }
-        if (snow > 0.3 && kind !== BARE) this.c.lerp(white, snow * 0.4);
-        if (hidden) this.felled.push({ kind, m: this.m4.clone(), c: this.c.clone(), cell: i });
-        else put[(((y / W) | 0) * G + ((x / W) | 0)) * SHAPES + kind].push({ m: this.m4.clone(), c: this.c.clone() });
       }
+    for (const m of [...q.trees, ...q.herbs]) {
+      this.scene.remove(m);
+      m.dispose();
     }
-    for (const t of this.trees) {
-      this.scene.remove(t);
-      t.dispose();
-    }
-    this.trees = [];
-    this.scenery?.stale();
-    put.forEach((l, k) => {
+    q.trees = [];
+    q.herbs = [];
+    put.forEach((l, kind) => {
       if (!l.length) return;
-      const m = new T.InstancedMesh(this.wood[this.lod][k % SHAPES], this.leaf, l.length);
-      l.forEach((o, i) => {
-        m.setMatrixAt(i, o.m);
-        m.setColorAt(i, o.c);
-      });
-      m.userData.kind = k % SHAPES;
+      const m = grove(this.wood[this.lod][kind], this.leaf, l);
+      m.userData.kind = kind;
       m.castShadow = m.receiveShadow = true;
       m.visible = !this.wasUnder;
-      m.computeBoundingSphere();
       this.scene.add(m);
-      this.trees.push(m);
+      q.trees.push(m);
     });
-    for (const t of this.herbs) {
-      this.scene.remove(t);
-      t.dispose();
-    }
-    this.herbs = [];
-    herb.forEach((l, q) => {
+    herb.forEach((l, k) => {
       if (!l.length) return;
-      const k = q % HERBS.length;
       let g = this.sprigs.get(k);
       if (!g) this.sprigs.set(k, (g = HERBS[k].make()));
-      const m = new T.InstancedMesh(g, this.leaf, l.length);
-      l.forEach((o, n) => {
-        m.setMatrixAt(n, o.m);
-        m.setColorAt(n, o.c);
-      });
+      const m = grove(g, this.leaf, l);
       m.userData.herb = k;
       m.userData.far = HERBS[k].far * (mobile ? 0.7 : 1);
       m.castShadow = HERBS[k].shadow && !mobile;
       m.receiveShadow = true;
       m.visible = false;
-      m.computeBoundingSphere();
       this.scene.add(m);
-      this.herbs.push(m);
+      q.herbs.push(m);
     });
-    this.clothe();
+  }
+  /** What the picture shows, and for which camera the plants were last sorted. */
+  private sight = new Sight();
+  private framed = '';
+  /** Keeps only the plants in sight. Far away nearly everything is: nothing is sorted then. */
+  private frameGroves(hand: boolean) {
+    const near = !hand && this.zoom < 40,
+      key = near
+        ? [this.target.x, this.target.z, this.lift, this.yaw * 12, Math.log(this.zoom) * 12, innerWidth / innerHeight]
+            .map(Math.round)
+            .join() + this.scenery?.sown
+        : 'all';
+    // Vehicles and walkers are sorted at each picture, plants when the camera has moved by a cell.
+    if (hand) this.sight.on = false;
+    else this.sight.aim(this.cam, 3 + this.zoom * 0.08);
+    if (key === this.framed) return;
+    this.framed = key;
+    if (this.scenery) for (const m of this.scenery.near) cull(m, this.sight);
+    const was = this.sight.on;
+    if (!near) this.sight.on = false;
+    for (const l of [this.trees, this.herbs])
+      for (const m of l) if (m.userData.far === undefined || this.zoom < m.userData.far || !near) cull(m, this.sight);
+    this.sight.on = was;
   }
   /** Colours of the meadow this cell belongs to, if any. One eleven-cell square in four holds one. */
   private meadow(i: number, x: number, y: number) {
@@ -2856,6 +3008,8 @@ export class View {
     manner = 0,
   ) {
     if (n[k] >= this.actors[k].instanceMatrix.count || size <= 0) return;
+    // Out of the picture: nothing to draw, unless it is being followed.
+    if (!this.sight.has(x, this.lift, z, 0.15) && S.follow !== id && S.agent?.id !== id) return;
     const o = this.pilot.hurdle;
     if (o && !k && id !== this.pilot.who) {
       // Nobody lets a car run them over: they jump aside.
@@ -3210,45 +3364,34 @@ export class View {
       this.water += (S.wild.flood - this.water) * ease;
       uni.flood.value = this.water;
       this.sea.position.y = this.water * HS;
-      if (D.h) {
+      // On arrival everything is made at once; later, long jobs are spread over many pictures.
+      const start = (name: string, job: Job) => (this.urgent ? finish(job) : this.errands.start(name, job)),
+        moving = () => this.errands.busy('relief');
+      if (D.h && !moving()) {
         const s = this.print(S.h, S.road, S.at, S.rail, S.span);
         if (s !== this.sig[0]) {
           this.sig[0] = s;
-          this.heights();
-          if (this.fine) {
-            this.round(true);
-            this.scenery?.relief();
-          }
-          this.streams.build((x, z) => this.yAt(x, z));
-          D.tree = D.b = true;
+          start('relief', this.heights());
         }
         D.h = false;
       }
-      if (D.ground && this.frames % 6 === 0) {
-        this.paintGround();
+      if (D.ground && !this.errands.busy('ground')) {
+        start('ground', this.paintGround());
         D.ground = false;
       }
-      if (D.road) {
-        this.buildRoads();
-        this.traffic.gate();
-        this.life.buildWalls();
-        this.life.buildLines();
-        this.streams.build((x, z) => this.yAt(x, z));
-        if (this.wasUnder) this.life.underground(true);
+      // Streets, houses and trees stand on the ground: they wait until it is ready.
+      if (D.road && !moving() && !this.errands.busy('roads')) {
+        start('roads', this.buildRoads());
         D.road = false;
       }
       if ((S.layerId === 'underground') !== this.wasUnder) this.under(!this.wasUnder);
-      if (this.stale.size) {
-        let k = 0;
-        const c = this.stale.size > 40 ? 12 : 4;
+      if (!moving())
         for (const q of this.stale) {
+          if (this.errands.busy('block')) break;
           this.stale.delete(q);
-          this.buildChunk(q);
-          D.b = true;
-          if (++k >= c) break;
+          start('block', this.buildChunk(q));
         }
-      }
-      if (D.b) {
+      if (D.b && !moving()) {
         this.buildBuildings();
         D.b = false;
       }
@@ -3256,10 +3399,14 @@ export class View {
         this.embers = S.wild;
         this.kindleAll();
       }
-      if (D.tree && this.frames % 6 === 0) {
-        this.buildTrees();
+      if (D.tree && !moving()) {
+        start('woods', this.grow());
         D.tree = false;
       }
+      if (S.at.length) this.urgent = false;
+      // A fifth of the picture's own time: imperceptible on a fast device, and a slow one still gets there.
+      this.errands.step(Math.min(60, Math.max(4, (ms - this.lastMs) * 0.2)));
+      this.lastMs = ms;
       if (D.over && ms - this.lastOver > 30) {
         this.paintOver();
         D.over = false;
@@ -3287,6 +3434,7 @@ export class View {
       this.yaw += 0.0006;
       this.yawTo = this.yaw;
     }
+    if (document.visibilityState === 'visible') this.bench?.tick(ms);
     // Camera
     const hand = this.pilot.on,
       k = this.keys,
@@ -3318,6 +3466,7 @@ export class View {
     this.cam.lookAt(this.target.x, this.lift, this.target.z);
     this.cam.updateProjectionMatrix();
     this.cam.updateMatrixWorld();
+    this.frameGroves(hand);
     this.pulse(sec);
     this.paintwork();
     if (!hand && this.scenery) this.scenery.update(this.target.x, this.target.z, NOWHERE, 0, this.zoom);

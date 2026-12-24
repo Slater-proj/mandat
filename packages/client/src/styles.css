@@ -4316,3 +4316,57 @@ details summary {
     min-height: 34px;
   }
 }
+
+/* Test of the machine */
+.bench {
+  position: absolute;
+  left: 50%;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100dvh - 150px);
+  overflow: auto;
+  padding: 16px 18px;
+  background: var(--paper);
+  border-radius: 14px;
+  box-shadow: var(--sh);
+  z-index: 8;
+  pointer-events: auto;
+}
+.bench header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 8px;
+}
+.bench h2 {
+  font-size: 1.15rem;
+  margin: 0;
+}
+.bench progress {
+  width: 100%;
+  margin: 10px 0;
+  accent-color: var(--email);
+}
+.bench table {
+  width: 100%;
+  margin: 10px 0;
+  border-collapse: collapse;
+}
+.bench td,
+.bench thead th:not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bench th {
+  text-align: left;
+  font-weight: 500;
+  padding: 5px 6px;
+}
+.bench td {
+  padding: 5px 6px;
+}
+.bench tr.on > * {
+  font-weight: 700;
+  background: color-mix(in srgb, var(--email) 12%, transparent);
+}

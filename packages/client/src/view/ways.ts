@@ -3,6 +3,7 @@ import { CELLS, cx, cy, DECK, idx, inMap, type LineDTO, MAP, WATER } from '@mand
 import * as T from 'three';
 import { S } from '../state.ts';
 import { bend, covered, paved, RISE, type Spot, stretches, survey, tracksFrom, ways } from './bends.ts';
+import type { Job } from './errands.ts';
 
 const hue = (c: string) => new T.Color(c);
 const PAVE = [hue('#c4c1b6'), hue('#cfcabd')],
@@ -60,13 +61,12 @@ class Mould {
     this.quad(at(W, 0, L), at(W, 0, -L), at(W, h, -L), at(W, h, L), k, false);
     this.quad(at(-W, 0, -L), at(-W, 0, L), at(-W, h, L), at(-W, h, -L), k, false);
   }
-  into(m: T.Mesh) {
+  shape() {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3));
     g.setAttribute('normal', new T.Float32BufferAttribute(this.n, 3));
     g.setAttribute('color', new T.Float32BufferAttribute(this.c, 3));
-    m.geometry.dispose();
-    m.geometry = g;
+    return g;
   }
 }
 interface Cut extends Spot {
@@ -134,14 +134,30 @@ export class Ways {
     this.ties.visible = zoom < 50;
   }
 
-  build(lines: LineDTO[]) {
+  /** Lays everything again, stretch by stretch; the old streets stay until the new ones are all there. */
+  *build(lines: LineDTO[]): Job {
     const base = new Mould(),
       tar = new Mould(),
       paint = new Mould(),
       solid = new Mould();
+    // A long street weighs more than a dead end: slices are counted in triangles.
+    let done = 0;
+    const heavy = () => {
+      const n = base.p.length + tar.p.length + paint.p.length;
+      if (n - done < 30000) return false;
+      done = n;
+      return true;
+    };
     this.pavement(base);
-    for (const p of stretches(this.roads, ways)) this.stretch(p, base, tar, paint, solid);
-    for (const n of this.roads) this.junction(n, base, tar, paint);
+    yield;
+    for (const p of stretches(this.roads, ways)) {
+      this.stretch(p, base, tar, paint, solid);
+      if (heavy()) yield;
+    }
+    for (const n of this.roads) {
+      this.junction(n, base, tar, paint);
+      if (heavy()) yield;
+    }
     // No scrap of grass is left between four cells of street, even where a bend passes through them.
     for (const n of this.roads) {
       if (n >= CELLS || cx(n) === MAP - 1 || cy(n) === MAP - 1) continue;
@@ -154,20 +170,31 @@ export class Ways {
       ].map(([a, b]) => this.at(cx(n) + a, cy(n) + b, -0.005));
       tar.quad(q[0], q[1], q[2], q[3], TAR[S.road[n]]);
     }
-    base.into(this.base);
-    tar.into(this.tar);
-    paint.into(this.paint);
+    yield;
     const stone = new Mould(),
       ties = new Mould(),
       rails = new Mould();
-    this.railway(stone, ties, rails, solid);
+    yield* this.railway(stone, ties, rails, solid);
     // Trams run in the street: a groove in the tarmac and nothing else.
     const laid = new Set<string>();
     for (const l of lines) if (l.k === 'tram') this.steel(l.p, 0, cellsLong(l.p), rails, [-TRACK, TRACK], 0.03, laid);
-    stone.into(this.stone);
-    ties.into(this.ties);
-    rails.into(this.rails);
-    solid.into(this.solid);
+    const ready: [T.Mesh, T.BufferGeometry][] = [];
+    for (const [m, q] of [
+      [this.base, base],
+      [this.tar, tar],
+      [this.paint, paint],
+      [this.stone, stone],
+      [this.ties, ties],
+      [this.rails, rails],
+      [this.solid, solid],
+    ] as const) {
+      yield;
+      ready.push([m, q.shape()]);
+    }
+    for (const [m, g] of ready) {
+      m.geometry.dispose();
+      m.geometry = g;
+    }
   }
   private at(x: number, z: number, e: number, up = 0) {
     return [x, this.y(x, z) + e + up, z];
@@ -484,7 +511,7 @@ export class Ways {
   }
 
   // --- Railways ----------------------------------------------------------------------------------
-  private railway(stone: Mould, ties: Mould, rails: Mould, solid: Mould) {
+  private *railway(stone: Mould, ties: Mould, rails: Mould, solid: Mould): Job {
     const two = (n: number) => (S.rail[n] > 1 ? 1 : 0),
       knot = (n: number) => tracksFrom(n).length > 2,
       piece = (p: number[], from: number, to: number) => {
@@ -536,7 +563,12 @@ export class Ways {
         }
         this.raise(l, solid);
       };
+    let done = 0;
     for (const p of stretches(this.tracks, tracksFrom)) {
+      if (ties.p.length + rails.p.length - done > 30000) {
+        done = ties.p.length + rails.p.length;
+        yield;
+      }
       const L = p.length - 1,
         ring = p[0] === p[L] && !knot(p[0]),
         way = ring ? [p[L - 2], p[L - 1], ...p, p[1], p[2]] : p;

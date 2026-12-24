@@ -16,7 +16,20 @@ const through = (a: number, b: number, c: number, d: number, t: number) =>
  * `c`: heights at the corners of a map of `n` cells a side. `hard`: corners that must keep their straight edges, next to
  * streets and buildings. Fills `out`, `n * STEPS + 1` samples a side, and says which cells are curved.
  */
-export function rounded(c: Float32Array, hard: Uint8Array, n: number, out: Float32Array) {
+export function rounded(c: Float32Array, hard: Uint8Array, n: number, out: Float32Array): Uint8Array {
+  const g = rounding(c, hard, n, out);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+/** The same, a few rows at a time. */
+export function* rounding(
+  c: Float32Array,
+  hard: Uint8Array,
+  n: number,
+  out: Float32Array,
+): Generator<void, Uint8Array, void> {
   const M = n + 1,
     F = n * STEPS + 1,
     soft = new Uint8Array(M * M),
@@ -35,7 +48,8 @@ export function rounded(c: Float32Array, hard: Uint8Array, n: number, out: Float
       soft[i] = bend > 0.012 ? 1 : 0;
     }
   const row = [0, 0, 0, 0];
-  for (let z = 0; z < n; z++)
+  for (let z = 0; z < n; z++) {
+    if (z % 16 === 0) yield;
     for (let x = 0; x < n; x++) {
       const i = z * M + x,
         [a, b, d, e] = [c[i], c[i + 1], c[i + M], c[i + M + 1]],
@@ -64,6 +78,7 @@ export function rounded(c: Float32Array, hard: Uint8Array, n: number, out: Float
           out[(z * STEPS + q) * F + x * STEPS + p] = y;
         }
     }
+  }
   return curved;
 }
 

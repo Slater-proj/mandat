@@ -10,6 +10,7 @@ import { FINE, NODES } from '../drive/soil.ts';
 import { S } from '../state.ts';
 import { covered } from './bends.ts';
 import { BRAMBLE, CATTAIL, FERN, GRASS, HAZEL, HEATHER, ROCK, SHRUB } from './flora.ts';
+import { type Grove, grove } from './grove.ts';
 import { bare, uni } from './look.ts';
 import { ambience, boulder, sky, vault } from './real.ts';
 import { STEPS } from './round.ts';
@@ -561,7 +562,8 @@ export class Scenery {
   private where: T.DataTexture;
   private env: T.WebGLRenderTarget | null = null;
   private lit = [-1, 0, 0, 0];
-  private near: T.InstancedMesh[] = [];
+  /** Leafy trees around the eye. The map only draws those in sight. */
+  near: T.InstancedMesh[] = [];
   private at = [-99, -99];
   private u: Record<string, T.IUniform>;
   readonly shapes = woods();
@@ -802,20 +804,25 @@ export class Scenery {
     });
   }
   /** Trees around the player get their leaves; the map hides its own there. */
+  /** How many times the leafy trees were planted. */
+  sown = 0;
   private plant(x: number, z: number) {
+    this.sown++;
     this.at = [x, z];
     this.fields();
     const R = RICH[this.level].wood;
     if (!R) return;
     const l: { m: T.Matrix4; c: T.Color }[][] = this.shapes.map(() => []);
     for (const t of this.trees()) {
-      const e = t.instanceMatrix.array;
-      for (let i = 0; i < t.count; i++) {
+      // The whole sector, not only what the map was showing of it.
+      const g = t.userData.grove as Grove,
+        e = g.matrices;
+      for (let i = 0; i < e.length / 16; i++) {
         if (Math.hypot(e[i * 16 + 12] - x, e[i * 16 + 14] - z) > R) continue;
         const m = new T.Matrix4(),
           c = new T.Color();
-        t.getMatrixAt(i, m);
-        t.getColorAt(i, c);
+        m.fromArray(e, i * 16);
+        c.fromArray(g.colors, i * 3);
         l[t.userData.kind].push({ m, c });
       }
     }
@@ -834,15 +841,10 @@ export class Scenery {
     this.fell();
     l.forEach((q, k) => {
       if (!q.length) return;
-      const m = new T.InstancedMesh(this.shapes[k], this.leaf, q.length);
-      q.forEach((o, i) => {
-        m.setMatrixAt(i, o.m);
-        m.setColorAt(i, o.c);
-      });
+      const m = grove(this.shapes[k], this.leaf, q);
       m.receiveShadow = true;
       m.castShadow = true;
       m.customDepthMaterial = this.shade;
-      m.computeBoundingSphere();
       this.scene.add(m);
       this.near.push(m);
     });

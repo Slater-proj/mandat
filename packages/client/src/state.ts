@@ -48,6 +48,7 @@ import {
   type WrathDTO,
 } from '@mandat/shared';
 import { useEffect, useState } from 'preact/hooks';
+import type { Verdict } from './view/bench.ts';
 import { depart, type Journey, journey } from './view/journeys.ts';
 
 export type PanelId =
@@ -213,6 +214,8 @@ export const S = {
   toasts: [] as { id: number; text: string; bad: boolean }[],
   follow: 0,
   viewCity: 0,
+  /** Test of the machine: under way, then its answer. */
+  bench: null as { done: number; text: string; verdict: Verdict | null } | null,
   opts: {
     shadows: true,
     dayNight: true,

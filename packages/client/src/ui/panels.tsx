@@ -49,6 +49,7 @@ import {
   toast,
 } from '../state.ts';
 import type { View } from '../view/view.ts';
+import { TestButton } from './bench.tsx';
 import { Bar, Chart, dateOf, dayNow, days, eur, nf, plural, Sec, Sheet, Switch, short } from './bits.tsx';
 import { Council, Gazette, Rumours, Tally } from './civic.tsx';
 import { Crafts } from './crafts.tsx';
@@ -940,8 +941,12 @@ function Journal({ view }: { view: View }) {
     </Sheet>
   );
 }
-const Reglages = () => (
+const Reglages = ({ view }: { view: View }) => (
   <Sheet title="Réglages" onClose={close}>
+    <TestButton view={view} />
+    <p class="muted">
+      Un survol de la ville de trente secondes, puis le jeu choisit la plus belle image qui reste fluide.
+    </p>
     <label class="row">
       <span>Graphismes</span>
       <select
@@ -1078,7 +1083,7 @@ export function Panels({ view }: { view: View }) {
     case 'news':
       return <Journal view={view} />;
     case 'settings':
-      return <Reglages />;
+      return <Reglages view={view} />;
     case 'desk':
       return <Desk c={myCity() ?? c} view={view} />;
     case 'economy':

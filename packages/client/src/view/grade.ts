@@ -10,7 +10,15 @@ export interface Graded {
   ground: Float32Array;
   deck: Float32Array;
 }
-export function grade(
+export function grade(...a: Parameters<typeof grading>): Graded {
+  const g = grading(...a);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+/** The same, in slices: it may be put down at every `yield`. */
+export function* grading(
   h: ArrayLike<number>,
   road: ArrayLike<number>,
   at: ArrayLike<number>,
@@ -18,7 +26,7 @@ export function grade(
   water: number,
   /** Cells of street and track that share one level, such as those along a station. */
   flat: number[][] = [],
-): Graded {
+): Generator<void, Graded, void> {
   const n = size * size,
     u = new Float32Array(n),
     kind = new Uint8Array(n),
@@ -42,7 +50,8 @@ export function grade(
   }
   // Long profile: each cell tends to the mean of its road neighbours, held back by the original relief.
   const own = roads.map((i) => u[i]);
-  for (let t = 0; t < 48; t++)
+  for (let t = 0; t < 48; t++) {
+    if (t % 8 === 0) yield;
     for (let q = 0; q < roads.length; q++) {
       const r = t & 1 ? roads.length - 1 - q : q,
         i = roads[r];
@@ -63,6 +72,8 @@ export function grade(
           for (const j of g) u[j] = m;
         }
     }
+  }
+  yield;
   const level = new Map<number, number>();
   for (const [id, l] of pads) {
     let s = 0,
@@ -112,11 +123,13 @@ export function grade(
       }
     return o;
   };
+  yield;
   const urban: number[] = [];
   for (let i = 0; i < n; i++) if (seen[i]) urban.push(i);
   ring = grow(urban);
   const rings = [ring, grow(ring)];
   rings.push(grow(rings[1]));
+  yield;
   for (let t = 0; t < 5; t++)
     rings.forEach((R, d) => {
       const w = [0.62, 0.42, 0.24][d];
@@ -133,6 +146,7 @@ export function grade(
         if (c) u[i] = h[i] * (1 - w) + (s / c) * w;
       }
     });
+  yield;
   // From cells to corners: the road sets its level first, then the platform, then nature.
   const m = size + 1,
     ground = new Float32Array(m * m),
