@@ -18,7 +18,10 @@ port() { p=$(get PORT); echo "${p:-8080}"; }
 address() {
   site=$(get DOMAIN)
   case ",$(get COMPOSE_PROFILES)," in
-    *,https,*) p=$(get HTTPS_PORT); [ "${p:-443}" = 443 ] && echo "https://$site" || echo "https://$site:$p"; return ;;
+    *,https,*)
+      p=$(get HTTPS_PORT)
+      if [ "${p:-443}" = 443 ]; then p=''; fi
+      echo "https://$site${p:+:$p}"; return ;;
   esac
   echo "http://localhost:$(port)"
   # The address to type on a phone of the same network.
