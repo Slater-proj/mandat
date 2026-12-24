@@ -28,6 +28,10 @@ export interface Journey extends TripDTO {
   /** Moved by the traffic, which knows about junctions and queues. */
   driven: boolean;
   next: TripDTO | null;
+  /** On foot: waiting at the kerb, for how long, and sidestep to let others by. */
+  held: boolean;
+  stood: number;
+  side: number;
 }
 export function journey(t: TripDTO, done = 0): Journey {
   const L = length(t.p);
@@ -40,27 +44,48 @@ export function journey(t: TripDTO, done = 0): Journey {
     age: 0,
     driven: false,
     next: null,
+    held: false,
+    stood: 0,
+    side: 0,
   };
 }
+/** Seconds until the next person can come out, by starting cell. A door lets people through one after the other. */
+const doors = new Map<number, number>();
+const DOOR = 0.22,
+  GATE = 0.6,
+  /** Even the largest factory is empty after this long: several doors open. */
+  EMPTIED = 24;
+function queue(j: Journey): Journey {
+  if (outward({ ...j, p: [j.p[0]] })) return j;
+  const at = j.p[0],
+    d = doors.get(at) ?? 0;
+  j.age = -Math.min(d, EMPTIED * (0.7 + 0.3 * (((j.i * 7919) % 97) / 97)));
+  doors.set(at, d + (j.m ? GATE : DOOR));
+  return j;
+}
+/** Not out of the door yet. */
+export const inside = (j: Journey) => j.age < 0;
 /** A trip starts now, or after the one still on show. */
 export function depart(all: Map<number, Journey>, t: TripDTO) {
   const j = all.get(t.i);
   if (j && !j.rest) j.next = t;
-  else all.set(t.i, journey(t));
+  else all.set(t.i, queue(journey(t)));
 }
 /** `dt`: seconds, already multiplied by the speed of the game. */
 export function advance(all: Map<number, Journey>, dt: number) {
   if (!dt) return;
+  for (const [c, d] of doors) d > dt ? doors.set(c, d - dt) : doors.delete(c);
   for (const [id, j] of all) {
     j.age += dt;
+    if (j.age < 0) continue;
     // Somebody expected elsewhere hurries up.
-    if (!j.driven) j.e += j.v * (j.next ? 1.35 : 1) * dt;
+    if (!j.driven && !j.held) j.e += j.v * (j.next ? 1.35 : 1) * dt;
     j.driven = false;
     if (j.e < j.L - 0.02) continue;
     j.e = j.L;
     j.rest += dt;
     // Between two errands they stay inside for a moment; the car waits at the kerb if it leaves from there.
-    if (j.next && j.rest > (outward(j) ? 0 : pause(id))) all.set(id, journey(j.next));
+    if (j.next && j.rest > (outward(j) ? 0 : pause(id))) all.set(id, queue(journey(j.next)));
     else if (!j.next && j.rest > (wheels(j) && !outward(j) ? PARKED : 0)) all.delete(id);
   }
 }
@@ -75,6 +100,7 @@ export const outward = (j: TripDTO) => {
 };
 /** How much of somebody shows: nobody pops in or out, they step through a door. */
 export const shown = (j: Journey) => {
+  if (j.age < 0) return 0;
   const come = Math.min(1, j.age / 0.5 + 0.05);
   if (outward(j)) return j.rest ? 0 : come;
   if (!wheels(j)) return Math.min(come, j.rest ? 0 : (j.L - j.e) / j.v / 0.5 + 0.05);

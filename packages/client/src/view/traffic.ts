@@ -21,9 +21,10 @@ import {
 } from '@mandat/shared';
 import * as T from 'three';
 import { S } from '../state.ts';
-import { bend, length } from './bends.ts';
-import { type Journey, outward, shown } from './journeys.ts';
+import { bend, length, paved, rings } from './bends.ts';
+import { inside, type Journey, outward, shown } from './journeys.ts';
 import { uni } from './look.ts';
+import { type Comer, FROM_RIGHT, heading, leftToWalk, light, ringAt, ringBusy, signal, yields } from './manners.ts';
 import { gear } from './models.ts';
 import { TRACK } from './ways.ts';
 
@@ -52,6 +53,8 @@ interface Drive {
   seen: number;
   /** Seconds spent stuck at a junction. */
   wait: number;
+  /** Brake lights stay on for this long, in seconds. */
+  brake: number;
 }
 interface Vehicle {
   key: string;
@@ -97,6 +100,16 @@ export class Traffic {
   private closed = new Set<number>();
   /** Junction cells and the axis of whoever is on them. */
   private busy = new Map<number, number>();
+  /** Angles of whoever drives round each roundabout, and whoever comes close to each junction. */
+  private round = new Map<number, number[]>();
+  private comers = new Map<number, (Comer & { v: number })[]>();
+  /** Ways into a junction that somebody is crossing on foot. */
+  private afoot = new Map<number, Set<number>>();
+  private signals: { i: number; axis: number; x: number; z: number; a: number }[] = [];
+  /** Small lamps: brakes, indicators and traffic lights. */
+  private glow: T.InstancedMesh;
+  private lit = 0;
+  private c = new T.Color();
   private last = 0;
   constructor(
     scene: T.Scene,
@@ -116,6 +129,7 @@ export class Traffic {
       ['tram', 60],
       ['tramEnd', 120],
       ['stop', 160],
+      ['light', 400],
     ] as const) {
       const i = new T.InstancedMesh(gear(k), mat, n);
       i.count = 0;
@@ -124,10 +138,20 @@ export class Traffic {
       this.m[k] = i;
       scene.add(i);
     }
+    this.glow = new T.InstancedMesh(
+      new T.BoxGeometry(0.02, 0.013, 0.01),
+      new T.MeshBasicMaterial({ toneMapped: false }),
+      1600,
+    );
+    this.glow.count = 0;
+    this.glow.frustumCulled = false;
+    this.glow.setColorAt(0, this.c);
+    scene.add(this.glow);
   }
 
   /** Barriers wherever a street crosses a railway, one on each side, on the right of incoming traffic. */
   gate() {
+    this.posts();
     this.gates = [];
     for (let i = 0; i < CELLS && this.gates.length < 120; i++) {
       if (!S.rail[i] || !S.road[i]) continue;
@@ -146,10 +170,63 @@ export class Traffic {
   }
   hide(on: boolean) {
     for (const k in this.m) this.m[k].visible = !on;
+    this.glow.visible = !on;
+  }
+  /** Lights on avenues, on the right of whoever arrives. */
+  private posts() {
+    this.signals = [];
+    for (let i = 0; i < CELLS && this.signals.length < 400; i++) {
+      if (!lights(i) || !paved[i]) continue;
+      for (let way = 0; way < 4; way++) {
+        const a = heading(way),
+          dx = Math.round(Math.sin(a)),
+          dz = Math.round(Math.cos(a)),
+          x = cx(i) - dx,
+          y = cy(i) - dz;
+        if (!inMap(x, y) || !S.road[idx(x, y)]) continue;
+        this.signals.push({
+          i,
+          axis: way >> 1,
+          a: a + Math.PI,
+          x: cx(i) + 0.5 - dx * 0.4 - dz * 0.4,
+          z: cy(i) + 0.5 - dz * 0.4 + dx * 0.4,
+        });
+      }
+    }
+  }
+  private bulb(x: number, y: number, z: number, a: number, color: string, k = 1) {
+    if (this.lit >= this.glow.instanceMatrix.count) return;
+    this.m4.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(0, a, 0, 'YXZ')), this.s.setScalar(k));
+    this.glow.setMatrixAt(this.lit, this.m4);
+    this.glow.setColorAt(this.lit++, this.c.set(color));
+  }
+  private semaphores(sec: number, n: Record<string, number>, seen: (x: number, z: number) => boolean) {
+    for (const s of this.signals) {
+      if (!seen(s.x, s.z)) continue;
+      const y = this.yDeck(s.x, s.z),
+        on = light(s.i, s.axis, sec),
+        fx = Math.sin(s.a) * 0.016,
+        fz = Math.cos(s.a) * 0.016;
+      this.put('light', n, s.x, y, s.z, s.a);
+      for (const [k, h, c, off] of [
+        ['red', 0.33, '#ff3b2e', '#451512'],
+        ['amber', 0.3, '#ffb020', '#43300c'],
+        ['green', 0.27, '#35e07a', '#0e3a20'],
+      ] as const)
+        this.bulb(s.x + fx, y + h, s.z + fz, s.a, on === k ? c : off, 1.15);
+    }
   }
 
   // --- Every frame --------------------------------------------------------------------------------
-  update(t: number, sec: number, zoom: number, draw: Draw, beat: number) {
+  update(
+    t: number,
+    sec: number,
+    zoom: number,
+    draw: Draw,
+    beat: number,
+    /** Is this place in the picture? */
+    seen: (x: number, z: number) => boolean = () => true,
+  ) {
     const dt = Math.min(0.1, Math.max(0.001, sec - this.last)),
       n: Record<string, number> = {};
     for (const k in this.m) n[k] = 0;
@@ -168,7 +245,15 @@ export class Traffic {
     }
     this.barriers(dt, n);
     if (zoom < 80) this.shelters(n);
-    this.road(sec, dt, buses, zoom, draw, n, beat);
+    this.lit = 0;
+    this.pedestrians(sec, dt);
+    this.road(sec, dt, buses, zoom, draw, n, beat, seen);
+    if (zoom < 30) this.semaphores(sec, n, seen);
+    this.glow.count = this.lit;
+    if (this.lit) {
+      this.glow.instanceMatrix.needsUpdate = true;
+      this.glow.instanceColor!.needsUpdate = true;
+    }
     for (const k in this.m) {
       this.m[k].count = Math.min(n[k], this.m[k].instanceMatrix.count);
       if (n[k]) this.m[k].instanceMatrix.needsUpdate = true;
@@ -345,6 +430,7 @@ export class Traffic {
     n: Record<string, number>,
     /** Speed of the game: 0 on pause. */
     beat: number,
+    seen: (x: number, z: number) => boolean,
   ) {
     const all: Vehicle[] = [],
       real = new Set(buses.map((b) => b.l.a)),
@@ -352,13 +438,13 @@ export class Traffic {
         let s = this.drives.get(key);
         // New here, or too far from the timetable (pause, fast forward): straight to the right place.
         if (!s || Math.abs(d - s.e) > 3.5) {
-          s = { e: d, want: d, v: 0, a: Number.NaN, seen: sec, wait: 0 };
+          s = { e: d, want: d, v: 0, a: Number.NaN, seen: sec, wait: 0, brake: 0 };
           this.drives.set(key, s);
         }
         all.push({ key, id, k, p, d, back, len: LONG[k], s, x: 0, z: 0, dx: 0, dz: 0, high: false, j });
       };
     for (const tr of S.trips.values()) {
-      if (tr.rest && outward(tr)) continue;
+      if ((tr.rest && outward(tr)) || inside(tr)) continue;
       if (!tr.m || tr.p.length < 2) continue;
       const followed = S.agent?.id === tr.i || S.follow === tr.i;
       // Passengers are inside a scheduled bus. Without any line, one bus is drawn for nine of them.
@@ -381,13 +467,26 @@ export class Traffic {
     const lanes = new Map<number, Vehicle[]>();
     for (const v of all) {
       this.locate(v);
-      const way = v.dx > 0.5 ? 0 : v.dx < -0.5 ? 1 : v.dz > 0.5 ? 2 : 3,
+      const way = wayOf(v),
         key = (way + (v.high ? 4 : 0)) * MAP + Math.round(way < 2 ? v.z - 0.5 : v.x - 0.5),
         l = lanes.get(key);
       if (l) l.push(v);
       else lanes.set(key, [v]);
     }
-    const next = new Map<number, number>();
+    const next = new Map<number, number>(),
+      round = new Map<number, number[]>();
+    // Who is about to reach which junction: priorities are given knowing everybody.
+    this.comers.clear();
+    for (const v of all) {
+      if (v.high || v.j?.rest) continue;
+      const way = wayOf(v),
+        q = approach(v, way);
+      if (!q || q.left > 0.75) continue;
+      const l = this.comers.get(q.i),
+        o = { way, left: q.left, wait: v.s.wait, v: v.s.v };
+      if (l) l.push(o);
+      else this.comers.set(q.i, [o]);
+    }
     for (const [key, l] of lanes) {
       const way = Math.floor(key / MAP) % 4,
         sgn = way % 2 ? -1 : 1,
@@ -427,23 +526,37 @@ export class Traffic {
         const stop = v.high || s.wait > 7 ? 9 : this.halt(v, way, sec);
         if (stop < 9) go = Math.min(go, Math.max(0, stop * 4));
         s.wait = s.v < 0.05 && !v.j?.rest ? s.wait + dt : s.wait > 7 && s.v < 0.8 ? s.wait : 0;
+        const here = idx(Math.floor(v.x), Math.floor(v.z)),
+          ring = !v.high && rings[here] > 0;
+        if (ring) go = Math.min(go, 0.85 * Math.max(1, beat));
         const push = Math.max(pace, 0.8);
+        // Foot on the brake: the lights stay on for a moment, and as long as one is stopped.
+        s.brake = go < s.v - 0.12 || (s.v < 0.05 && !v.j?.rest) ? 0.3 : s.brake - dt;
         s.v += Math.max(-push * 7 * dt, Math.min(push * 2.6 * dt, go - s.v));
         s.e += Math.max(0, s.v) * dt;
         s.want = v.d;
         if (v.j) v.j.e = s.e = Math.min(v.j.L, s.e);
         s.seen = sec;
-        const cell = idx(Math.floor(v.x), Math.floor(v.z));
-        if (!v.high && links(cell) > 2) next.set(cell, way >> 1);
+        if (ring) {
+          const q = circle(v);
+          if (q) {
+            const l = round.get(here);
+            if (l) l.push(q.at);
+            else round.set(here, [q.at]);
+          }
+        } else if (!v.high && links(here) > 2) next.set(here, way >> 1);
       }
     }
     this.busy = next;
+    this.round = round;
     for (const v of all) {
       this.locate(v);
       const s = v.s,
-        at = bend(v.p, v.back ? length(v.p) - s.e : s.e),
+        L = length(v.p),
+        at = bend(v.p, v.back ? L - s.e : s.e, false, v.k !== TRAM),
         w = v.back ? -1 : 1,
-        a = Math.atan2(at.dx * w, at.dz * w);
+        turning = v.k === TRAM || v.high ? null : circle(v),
+        a = turning ? turning.a : Math.atan2(at.dx * w, at.dz * w);
       if (Number.isNaN(s.a)) s.a = a;
       const da = turn(a - s.a);
       // The road itself bends: the vehicle points where the lane does.
@@ -462,8 +575,8 @@ export class Traffic {
             ? Math.max(0, 1 - Math.min(s.e, outward(v.j) ? 9 : v.j.L - s.e) / 0.8)
             : 0,
         side = lane + (0.262 - lane) * kerb * kerb * (3 - 2 * kerb),
-        x = at.x - Math.cos(s.a) * side,
-        z = at.z + Math.sin(s.a) * side,
+        x = turning ? turning.x : at.x - Math.cos(s.a) * side,
+        z = turning ? turning.z : at.z + Math.sin(s.a) * side,
         sx = Math.sin(s.a) * 0.15,
         sz = Math.cos(s.a) * 0.15,
         pitch = -Math.atan2(this.yDeck(x + sx, z + sz) - this.yDeck(x - sx, z - sz), 0.3);
@@ -478,9 +591,77 @@ export class Traffic {
         at.up,
         v.j ? shown(v.j) : 1,
       );
+      if (zoom < 24 && v.k !== 3 && (!v.j || shown(v.j) > 0.8) && seen(x, z)) this.lamps(v, x, z, at.up, sec, kerb, L);
     }
     if (this.drives.size > 4000 || Math.random() < 0.01)
       for (const [k, s] of this.drives) if (sec - s.seen > 4) this.drives.delete(k);
+  }
+  /** Brakes and indicators, at the four corners. */
+  private lamps(v: Vehicle, x: number, z: number, up: number, sec: number, kerb: number, L: number) {
+    const s = v.s,
+      way = wayOf(v),
+      near = approach(v, way),
+      // Signals before the junction, during the turn, and when leaving or reaching the kerb.
+      there = (d: number) => {
+        const p = pointAt(v.p, Math.max(0, Math.min(L, v.back ? L - d : d))),
+          k = v.back ? -1 : 1;
+        return Math.atan2(p.dx * k, p.dy * k);
+      },
+      at = near && near.left < 0.7 ? s.e + 1.3 : s.e + 0.55,
+      side = kerb > 0.02 && !v.j?.rest ? (s.e < 1 ? -1 : 1) : signal(there(s.e - 0.1), there(at)),
+      half = v.len / 2 - 0.004,
+      wide = v.k === 4 ? 0.012 : v.k === 2 ? 0.066 : 0.05,
+      y = this.yDeck(x, z) + up + (v.k === 2 ? 0.055 : 0.052),
+      put = (f: number, r: number, c: string) =>
+        this.bulb(x + Math.sin(s.a) * f - Math.cos(s.a) * r, y, z + Math.cos(s.a) * f + Math.sin(s.a) * r, s.a, c);
+    if (s.brake > 0) for (const r of [-wide, wide]) put(-half, r, '#ff2a1c');
+    if (side && (sec * 1.5 + h1(v.id + 1)) % 1 < 0.55) {
+      put(half, side * wide, '#ffa21a');
+      put(-half, side * wide * 1.12, '#ffa21a');
+    }
+  }
+  /** Walkers look before they cross: lights on avenues, traffic elsewhere. Once on the crossing, cars wait for them. */
+  private pedestrians(sec: number, dt: number) {
+    this.afoot.clear();
+    for (const j of S.trips.values()) {
+      if (j.m || inside(j)) continue;
+      const was = j.held;
+      j.held = false;
+      if (j.rest || j.p.length < 2) continue;
+      const p = pointAt(j.p, j.e),
+        way = wayOf({ dx: p.dx, dz: p.dy }),
+        x = p.x + 0.5,
+        z = p.y + 0.5,
+        c = idx(Math.min(MAP - 1, Math.floor(x)), Math.min(MAP - 1, Math.floor(z))),
+        dx = Math.sign(Math.round(p.dx)),
+        dz = Math.sign(Math.round(p.dy)),
+        i = links(c) > 2 ? c : inMap(cx(c) + dx, cy(c) + dz) ? c + dx + dz * MAP : -1;
+      if (i < 0 || links(i) < 3 || S.road[i] === HIGHWAY) continue;
+      const u = (x - cx(i) - 0.5) * dx + (z - cy(i) - 0.5) * dz;
+      if (u < -0.56 || u > 0.34) continue;
+      // The street that opens on their right is the one they have to cross.
+      const rx = cx(i) - dz,
+        rz = cy(i) + dx;
+      if (!inMap(rx, rz) || !S.road[idx(rx, rz)]) continue;
+      const out = pointAt(j.p, Math.min(j.L, j.e - u + 0.6));
+      if (out.dx * -dz + out.dy * dx > 0.5) continue;
+      const from = FROM_RIGHT[way];
+      if (u < -0.4) {
+        const go = lights(i)
+          ? leftToWalk(i, way >> 1, sec) > 1.8
+          : !(this.comers.get(i) ?? []).some((o) => o.way === from && o.left < 0.6 && o.v > 0.25);
+        if (!go && j.stood < 12) {
+          j.held = true;
+          j.stood += dt;
+          continue;
+        }
+        if (!was) j.stood = 0;
+        if (u < -0.44) continue;
+      }
+      const l = this.afoot.get(i);
+      if (l) l.add(from);
+      else this.afoot.set(i, new Set([from]));
+    }
   }
   /** Three articulated parts, each on its own piece of track. */
   private tram(v: Vehicle, n: Record<string, number>) {
@@ -520,23 +701,62 @@ export class Traffic {
   }
   /** Distance to the line where this vehicle has to wait, or 9 when the way is clear. */
   private halt(v: Vehicle, way: number, sec: number): number {
-    const c = way < 2 ? v.x : v.z,
-      f = c - Math.floor(c),
-      left = (way % 2 ? f : 1 - f) - v.len / 2 - 0.03;
-    if (left < -0.12 || left > 0.6) return 9;
-    const X = Math.floor(v.x) + (way === 0 ? 1 : way === 1 ? -1 : 0),
-      Z = Math.floor(v.z) + (way === 2 ? 1 : way === 3 ? -1 : 0);
-    if (!inMap(X, Z)) return 9;
-    const i = idx(X, Z);
+    const q = approach(v, way);
+    if (!q || q.left > 0.6) return 9;
+    const { i, left } = q;
     // Trains always come first, even for cyclists.
     if (this.closed.has(i)) return left;
     if (links(i) < 3 || S.road[i] === HIGHWAY) return 9;
+    // Somebody is crossing.
+    if (this.afoot.get(i)?.has(way)) return left;
+    if (rings[i]) return ringBusy(heading(way) + Math.PI, this.round.get(i) ?? []) ? left : 9;
     const axis = way >> 1;
-    // Traffic lights on avenues; elsewhere, whoever is on the junction goes first.
-    if (S.road[i] === 2) return Math.floor(sec / 4.5 + (i % 7) * 0.4) % 2 === axis ? 9 : left;
+    if (S.road[i] === 2) {
+      const c = light(i, axis, sec);
+      // Too close to stop when it turns amber: go on.
+      return c === 'green' || (c === 'amber' && left < 0.12) ? 9 : left;
+    }
+    // Elsewhere, whoever is on the junction goes first, then whoever comes from the right.
     const on = this.busy.get(i);
-    return on !== undefined && on !== axis ? left : 9;
+    if (on !== undefined && on !== axis) return left;
+    return yields({ way, left, wait: v.s.wait }, this.comers.get(i) ?? []) ? left : 9;
   }
+}
+const wayOf = (v: { dx: number; dz: number }) => (v.dx > 0.5 ? 0 : v.dx < -0.5 ? 1 : v.dz > 0.5 ? 2 : 3);
+/** The next cell on the way and the distance to its edge, once the edge is near. */
+function approach(v: Vehicle, way: number): { i: number; left: number } | null {
+  const c = way < 2 ? v.x : v.z,
+    f = c - Math.floor(c),
+    left = (way % 2 ? f : 1 - f) - v.len / 2 - 0.03,
+    X = Math.floor(v.x) + (way === 0 ? 1 : way === 1 ? -1 : 0),
+    Z = Math.floor(v.z) + (way === 2 ? 1 : way === 3 ? -1 : 0);
+  return left < -0.12 || !inMap(X, Z) ? null : { i: idx(X, Z), left };
+}
+/** Avenues have lights where they meet another street. */
+const lights = (i: number) => S.road[i] === 2 && !rings[i] && links(i) > 2;
+/** Place of a vehicle on the roundabout it is driving round, or null anywhere else. */
+function circle(v: Vehicle): { x: number; z: number; a: number; at: number } | null {
+  const i = idx(Math.floor(v.x), Math.floor(v.z));
+  if (!rings[i]) return null;
+  const X = cx(i) + 0.5,
+    Z = cy(i) + 0.5,
+    L = length(v.p),
+    ox = v.x - X,
+    oz = v.z - Z,
+    u = Math.hypot(ox, oz) * (ox * v.dx + oz * v.dz < 0 ? -1 : 1),
+    mid = v.s.e - u,
+    arm = (d: number) => {
+      const p = pointAt(v.p, v.back ? L - d : d);
+      return Math.atan2(p.x + 0.5 - X, p.y + 0.5 - Z);
+    },
+    ahead = Math.atan2(v.dx, v.dz),
+    from = mid > 0.9 ? arm(mid - 1) : ahead + Math.PI,
+    to = mid < L - 0.9 ? arm(mid + 1) : ahead,
+    lane = S.road[i] === 2 ? 0.17 : 0.14,
+    p = ringAt(from, to, 0.5 + u, lane),
+    b = ringAt(from, to, 0.46 + u, lane),
+    f = ringAt(from, to, 0.54 + u, lane);
+  return { x: X + p.x, z: Z + p.z, a: Math.atan2(f.x - b.x, f.z - b.z), at: p.at };
 }
 /** Number of roads meeting on a cell. */
 function links(i: number) {

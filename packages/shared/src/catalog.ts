@@ -703,6 +703,12 @@ export const POLICIES: Record<string, PolicyDef> = {
     perCap: 0.2,
     vec: { social: 20, liberty: 20 },
   },
+  roundabouts: {
+    name: 'Ronds-points',
+    desc: 'Les carrefours où cela tient deviennent des ronds-points : plus de feux, moitié moins d’accidents, moins de bouchons.',
+    perCap: 0.45,
+    vec: { liberty: 15, tradition: -15 },
+  },
   snowplows: {
     name: 'Déneigement des rues',
     desc: 'Des chasse-neige sortent dès les premiers flocons : trois fois moins d’accidents.',

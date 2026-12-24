@@ -1053,6 +1053,12 @@ export function gear(k: string) {
         .box(0.05, 0.045, 0.227, 0.03, 0.014, 0.006, '#fff3c4', 1);
       break;
     // Bus shelter: glass back, roof, bench, and the sign on its pole.
+    // Traffic lights: the three lamps are lit by whoever draws the traffic.
+    case 'light':
+      q.box(0, 0, 0, 0.014, 0.26, 0.014, '#4b5157')
+        .box(0, 0.25, 0, 0.04, 0.1, 0.026, '#23282c')
+        .box(0, 0.35, 0.006, 0.046, 0.005, 0.034, '#23282c');
+      break;
     case 'stop':
       q.box(0, 0, 0, 0.36, 0.012, 0.12, '#cfd4d8')
         .box(0, 0.012, -0.045, 0.3, 0.15, 0.008, '#9fc3cf')

@@ -17,6 +17,8 @@ export const soft = new Float32Array(CELLS * 2).fill(1);
 export const softRail = new Float32Array(CELLS).fill(1);
 /** Cells crossed by a road or a track that belongs to a neighbouring cell: nothing may grow there. */
 export const covered = new Uint8Array(CELLS);
+/** Crossroads laid out as roundabouts, where the town has chosen them and where one fits. */
+export const rings = new Uint8Array(CELLS);
 /** Streets with something built beside them get a pavement. */
 export const paved = new Uint8Array(CELLS);
 
@@ -113,6 +115,26 @@ export function survey() {
       for (let y = -1; y < 2; y++)
         for (let x = -1; x < 2; x++) if (inMap(cx(i) + x, cy(i) + y)) paved[i + y * MAP + x] = 1;
   }
+  // Trams cannot go round, trains even less, and two rings side by side would touch.
+  const tram = new Set<number>(),
+    asked = S.cities.map((c) => c.policies.includes('roundabouts'));
+  for (const l of S.lines)
+    if (l.k === 'tram')
+      for (let k = 1; k < l.p.length; k++) {
+        const [a, b] = [l.p[k - 1], l.p[k]],
+          n = Math.max(Math.abs(cx(b) - cx(a)), Math.abs(cy(b) - cy(a))),
+          step = n ? (b - a) / n : 0;
+        for (let q = 0; q <= n; q++) tram.add(a + step * q);
+      }
+  rings.fill(0);
+  for (const i of roads) {
+    if (i >= CELLS || !asked[S.owner[i] - 1] || S.road[i] > 2 || S.rail[i] || S.span[i] || S.h[i] < 3 || tram.has(i))
+      continue;
+    const l = ways(i);
+    if (l.length < 3 || l.some((n) => n >= CELLS || S.road[n] > 2 || S.rail[n] || rings[n] || ways(n).length > 2))
+      continue;
+    rings[i] = 1;
+  }
   spread(soft, roads, ways, (n) => paved[n % CELLS] > 0 || S.h[n % CELLS] < 3);
   spread(softRail, tracks, tracksFrom, (n) => paved[n] > 0 || S.road[n] > 0);
   return { roads, tracks };
@@ -156,14 +178,16 @@ function cellAt(p: number[], d: number): number {
   return p[0];
 }
 const lift = (n: number) => (n >= CELLS ? (S.span[n - CELLS] / DECK) * RISE : 0);
-/** Where a route really passes at distance `d`: the mean of the cells before and after. `open` for a flight or a ship. */
-export function bend(p: number[], d: number, rail = false): Spot {
+/** `wheels`: for vehicles. Where a route really passes at distance `d`: the mean of the cells before and after. `open` for a flight or a ship. */
+export function bend(p: number[], d: number, rail = false, wheels = false): Spot {
   if (p.length < 2) return { x: X(p[0]) + 0.5, z: Y(p[0]) + 0.5, dx: 0, dz: 1, up: lift(p[0]) };
   const f0 = Math.floor(d),
     t = d - f0,
     A = cellAt(p, f0),
     B = cellAt(p, f0 + 1),
-    w = rail ? softRail[A % CELLS] * (1 - t) + softRail[B % CELLS] * t : soft[A] * (1 - t) + soft[B] * t,
+    // Nobody cuts the corner of a roundabout: vehicles reach it straight, see `ringAt`.
+    tight = (n: number) => (wheels && n < CELLS && rings[n] ? 0.02 : soft[n]),
+    w = rail ? softRail[A % CELLS] * (1 - t) + softRail[B % CELLS] * t : tight(A) * (1 - t) + tight(B) * t,
     a = d - w,
     b = d + w;
   let s = 0,

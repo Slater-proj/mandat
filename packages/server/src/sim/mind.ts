@@ -312,7 +312,8 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         time += ROAD_TIME[kind];
         if (load && i < CELLS) w.traffic[i] += load;
       }
-      jam = Math.min(1.6, jam / len);
+      // Roundabouts keep things moving.
+      jam = Math.min(1.6, jam / len) * (c.policies.includes('roundabouts') ? 0.85 : 1);
       // Two wheels slip through traffic; only engines enjoy faster roads.
       const slow = roadPace(w),
         engine = m === 1 || m === 2 || m === 4;

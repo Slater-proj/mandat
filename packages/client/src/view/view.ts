@@ -76,7 +76,7 @@ import { LEAVES, leaves } from './foliage.ts';
 import { GAIT, MANNER, stroll } from './gaits.ts';
 import { grading } from './grade.ts';
 import { cull, grove, type Planted, Sight } from './grove.ts';
-import { advance, type Journey, shown } from './journeys.ts';
+import { advance, inside, type Journey, shown } from './journeys.ts';
 import { STROLL } from './leisure.ts';
 import { Life } from './life.ts';
 import {
@@ -96,6 +96,7 @@ import {
   uni,
   waterMat,
 } from './look.ts';
+import { jostle, rank, type Walker } from './manners.ts';
 import { Mist } from './mist.ts';
 import { bike, blades, bus, capsule, model, moto, variants, walker } from './models.ts';
 import { Pilot } from './pilot.ts';
@@ -1543,6 +1544,7 @@ export class View {
     return r >= 60 ? 2 : r < 18 ? 1 : 0;
   }
   private moods = '';
+  private rounds = '';
   /** Redraws every fire at its present strength: buildings by age of the blaze, woods by heat. */
   private kindleAll() {
     this.hearths = [];
@@ -2931,17 +2933,37 @@ export class View {
   }
 
   // --- render loop ---
+  private jostled = 0;
   private moveActors(t: number, sec: number) {
     const n = this.actors.map(() => 0),
       wide = this.zoom > 75;
     this.mark.visible = false;
     this.wet = [];
+    // People step aside for each other before anybody is drawn.
+    const walkers: (Walker & { tr: Journey })[] = [];
     if (!wide)
       for (const tr of S.trips.values()) {
-        if (tr.m || tr.rest || tr.i === this.pilot.who) continue;
+        if (tr.m || tr.rest || inside(tr) || tr.i === this.pilot.who) continue;
+        const p = this.along(tr, tr.e / (tr.L || 1));
+        if (!this.sight.has(p.x, this.lift, p.z, 0.3) && S.follow !== tr.i && S.agent?.id !== tr.i) continue;
+        const lane = 0.37 + hash(tr.i) * 0.07 + tr.side;
+        walkers.push({
+          id: tr.i,
+          x: p.x - Math.cos(p.a) * lane,
+          z: p.z + Math.sin(p.a) * lane,
+          a: p.a,
+          side: tr.side,
+          tr,
+        });
+      }
+    jostle(walkers, Math.min(0.1, Math.max(0, sec - this.jostled)) * Math.min(2, this.beat));
+    this.jostled = sec;
+    if (!wide)
+      for (const { tr, side } of walkers) {
+        tr.side = side;
         const p = this.along(tr, tr.e / (tr.L || 1)),
           // Out of the door, along the pavement each at their own distance from the wall, and in again.
-          lane = 0.37 + hash(tr.i) * 0.07,
+          lane = 0.37 + hash(tr.i) * 0.07 + side,
           door = Math.max(0, 1 - Math.min(tr.e, tr.L - tr.e) / 0.45),
           off = lane + door * door * 0.16;
         this.actor(
@@ -2953,7 +2975,7 @@ export class View {
           p.a,
           0,
           0,
-          this.beat > 0,
+          this.beat > 0 && !tr.held,
           0,
           shown(tr),
           tr.g,
@@ -2977,6 +2999,7 @@ export class View {
       this.zoom,
       (k, id, x, z, a, pitch, lean, up, size) => this.actor(n, k, id, x, z, a, pitch, lean, true, up, size),
       this.beat,
+      (x, z) => this.sight.has(x, this.lift, z),
     );
     this.crowd(n, wide);
     if (!wide && !this.wasUnder) seaside(this, this.life, this.bather);
@@ -3184,6 +3207,11 @@ export class View {
       this.life.signs(signs);
       return;
     }
+    // Gatherings are counted first, so that everybody has a place in the rows.
+    const all = new Map<number, number>(),
+      stood = new Map<number, number>();
+    for (let i = 0; i < l.length; i += 3)
+      if ((l[i + 2] & (YOUNG - 1)) === 1) all.set(l[i + 1], (all.get(l[i + 1]) ?? 0) + 1);
     for (let i = 0; i < l.length && n[0] < 5900; i += 3) {
       const id = l[i],
         b = S.buildings.get(l[i + 1]),
@@ -3199,7 +3227,8 @@ export class View {
         Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R
       )
         continue;
-      if (this.pilot.on && !young && hash(id * 7.7) < 0.45) this.leave(n, id, b, kerb);
+      // Some came by car. It waits along the kerb.
+      if (!young && hash(id * 7.7) < (this.pilot.on ? 0.45 : this.zoom < 30 ? 0.2 : 0)) this.leave(n, id, b, kerb);
       const k = b.n,
         rot = this.facing(b),
         c = Math.cos(rot),
@@ -3225,10 +3254,18 @@ export class View {
       else if (act === 1) [mz, wx, wz, every] = [k / 2 + 0.42, 0.9, 0.36, 1e5];
       else [mz, wx, wz, every] = [k / 2 - 0.02, k * 0.43, 0.05, 24 + r2 * 30];
       if (play) [v, every] = [0.42, 2.6 + r2 * 2];
-      const go = stroll(id, this.lived, every, wx, wz, v),
-        x = mx + go.x,
-        z = mz + go.z,
-        X = b.x + k / 2 + x * c + z * s,
+      const go = stroll(id, this.lived, every, wx, wz, v);
+      let x = mx + go.x,
+        z = mz + go.z;
+      if (act === 1) {
+        const q = stood.get(b.id) ?? 0,
+          at = rank(q, all.get(b.id) ?? 1, k);
+        stood.set(b.id, q + 1);
+        // In rows, but not on parade.
+        x = at.x + (r2 - 0.5) * 0.03;
+        z = at.z + (hash(id * 2.3) - 0.5) * 0.03;
+      }
+      const X = b.x + k / 2 + x * c + z * s,
         Z = b.y + k / 2 - x * s + z * c,
         y =
           open && act !== 1
@@ -3417,6 +3454,13 @@ export class View {
         const m = S.cities.map((c) => this.mood(c.id)).join();
         if (m !== this.moods) D.b = true;
         this.moods = m;
+        // Roundabouts come and go with the vote of the council.
+        const o = S.cities.map((c) => +c.policies.includes('roundabouts')).join();
+        if (o !== this.rounds && this.rounds) {
+          this.sig[0] = Number.NaN;
+          D.h = D.road = true;
+        }
+        this.rounds = o;
       }
       this.life.update(sec, uni.night.value);
       this.life.gale.update(sec, t, this.zoom, this.target);

@@ -406,7 +406,9 @@ export function crashRisk(w: World, c: City): number {
         : wetSky(w)
           ? 2
           : 1;
-  return 0.00007 * sky * w.opts.accidents * (knows(c, 'autonomous') ? 0.2 : 1);
+  // One drives round slowly, and nobody burns a red light.
+  const calm = c.policies.includes('roundabouts') ? 0.5 : 1;
+  return 0.00007 * calm * sky * w.opts.accidents * (knows(c, 'autonomous') ? 0.2 : 1);
 }
 export function crash(w: World, a: Agent, c: City, i: number) {
   w.wrecks.push({ i, until: w.tick + w.rng.int(3, 7) * TICKS_PER_HOUR });

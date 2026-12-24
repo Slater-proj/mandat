@@ -2,8 +2,9 @@
 import { CELLS, cx, cy, DECK, idx, inMap, type LineDTO, MAP, WATER } from '@mandat/shared';
 import * as T from 'three';
 import { S } from '../state.ts';
-import { bend, covered, paved, RISE, type Spot, stretches, survey, tracksFrom, ways } from './bends.ts';
+import { bend, covered, paved, RISE, rings, type Spot, stretches, survey, tracksFrom, ways } from './bends.ts';
 import type { Job } from './errands.ts';
+import { RING } from './manners.ts';
 
 const hue = (c: string) => new T.Color(c);
 const PAVE = [hue('#c4c1b6'), hue('#cfcabd')],
@@ -19,7 +20,10 @@ const PAVE = [hue('#c4c1b6'), hue('#cfcabd')],
   STEEL = hue('#c3c8cc'),
   RUST = hue('#4a4540'),
   CONCRETE = hue('#bdbab2'),
-  SHADE = hue('#96938b');
+  SHADE = hue('#96938b'),
+  LAWN = hue('#7f9f4e'),
+  SHRUB = hue('#4d7038'),
+  FLOWERS = ['#d8574a', '#f0c33c', '#e9e4ec', '#a86bb0', '#e58a3a'].map(hue);
 /** Half-width of a street, an avenue, a motorway. */
 const HALF = [0, 0.258, 0.336, 0.436];
 /** Half-gauge, and distance from the middle of a double track to each of its tracks. */
@@ -155,7 +159,7 @@ export class Ways {
       if (heavy()) yield;
     }
     for (const n of this.roads) {
-      this.junction(n, base, tar, paint);
+      this.junction(n, base, tar, paint, solid);
       if (heavy()) yield;
     }
     // No scrap of grass is left between four cells of street, even where a bend passes through them.
@@ -428,7 +432,7 @@ export class Ways {
     }
   }
   /** Rounded corners where streets meet, crossings for walkers, and the end of a cul-de-sac. */
-  private junction(n: number, base: Mould, tar: Mould, paint: Mould) {
+  private junction(n: number, base: Mould, tar: Mould, paint: Mould, solid: Mould) {
     const l = ways(n),
       i = n % CELLS,
       up = n >= CELLS,
@@ -490,8 +494,10 @@ export class Ways {
             m.tri(t[0], t[1], t[2], c);
           }
       }
+    const ring = !up && !square && rings[i] > 0;
+    if (ring) this.island(put, i, base, tar, paint, solid);
     if (up || square || !paved[i] || own === 3) return;
-    const from = reach(n) + 0.035;
+    const from = ring ? RING.out + 0.012 : reach(n) + 0.035;
     for (const q of l) {
       if (q >= CELLS || S.road[q] === 3) continue;
       const dx = cx(q) - cx(i),
@@ -507,6 +513,72 @@ export class Ways {
           WHITE,
         );
       }
+    }
+  }
+
+  /** Roundabout: a ring of tarmac and, in the middle, what the gardeners made of it. */
+  private island(
+    put: (u: number, v: number, h: number) => number[],
+    i: number,
+    base: Mould,
+    tar: Mould,
+    paint: Mould,
+    solid: Mould,
+  ) {
+    const N = 24,
+      on = (k: number, r: number, h: number) => put(Math.sin((k / N) * 6.2832) * r, Math.cos((k / N) * 6.2832) * r, h),
+      R = RING.island;
+    for (let k = 0; k < N; k++) {
+      base.tri(put(0, 0, -0.009), on(k, RING.out + 0.016, -0.009), on(k + 1, RING.out + 0.016, -0.009), KERB);
+      tar.tri(put(0, 0, -0.0045), on(k, RING.out, -0.0045), on(k + 1, RING.out, -0.0045), TAR[S.road[i]]);
+      // Broken line around the island.
+      if (k % 2)
+        paint.quad(
+          on(k, R + 0.03, 0.001),
+          on(k + 1, R + 0.03, 0.001),
+          on(k + 1, R + 0.04, 0.001),
+          on(k, R + 0.04, 0.001),
+          WHITE,
+        );
+      solid.quad(
+        on(k, R + 0.012, -0.01),
+        on(k + 1, R + 0.012, -0.01),
+        on(k + 1, R, 0.02),
+        on(k, R, 0.02),
+        MEDIAN,
+        false,
+      );
+      solid.quad(on(k, R, 0.02), on(k + 1, R, 0.02), on(k + 1, R * 0.45, 0.042), on(k, R * 0.45, 0.042), LAWN, false);
+      solid.tri(put(0, 0, 0.048), on(k, R * 0.45, 0.042), on(k + 1, R * 0.45, 0.042), LAWN, false);
+      // A ring of flowers, of the colour this gardener likes.
+      if (k % 2 === 0) {
+        const c = on(k + 0.5, R * 0.68, 0.03);
+        solid.box(c[0], c[1], c[2], 0.022, 0.018, 0.022, k, FLOWERS[(i * 7 + (k >> 1) * (i % 3)) % FLOWERS.length]);
+      }
+    }
+    const [x, y, z] = put(0, 0, 0.045);
+    if (i % 3 === 0) {
+      // Stone needle.
+      solid.box(x, y, z, 0.06, 0.02, 0.06, 0.4, CONCRETE);
+      solid.box(x, y + 0.02, z, 0.026, 0.2, 0.026, 0.4, CONCRETE);
+    } else if (i % 3 === 1) {
+      // Clipped shrubs.
+      for (let k = 0; k < 3; k++)
+        solid.box(
+          x + Math.sin(k * 2.1) * 0.035,
+          y,
+          z + Math.cos(k * 2.1) * 0.035,
+          0.04,
+          0.05 + k * 0.015,
+          0.04,
+          k,
+          SHRUB,
+        );
+    } else {
+      // Basin.
+      solid.box(x, y, z, 0.1, 0.022, 0.1, 0.8, CONCRETE);
+      solid.box(x, y + 0.0225, z, 0.082, 0.001, 0.082, 0.8, hue('#5aa3bf'));
+      solid.box(x, y, z, 0.02, 0.07, 0.02, 0, CONCRETE);
     }
   }
 

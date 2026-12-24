@@ -25,6 +25,16 @@ describe('trips on show', () => {
     expect(all.get(1).e).toBeGreaterThan(0.7);
     expect(all.get(1).e).toBeLessThan(1.4);
   });
+  it('a whole factory leaves one by one, and is empty before long', () => {
+    const all = new Map();
+    for (let i = 0; i < 120; i++) J.depart(all, trip(5000 + i, 0, line(60, 70, 60)));
+    const out = () => [...all.values()].filter((j) => !J.inside(j)).length;
+    J.advance(all, 1);
+    expect(out()).toBeGreaterThan(2);
+    expect(out()).toBeLessThan(10);
+    for (let k = 0; k < 240; k++) J.advance(all, 0.1);
+    expect(out()).toBe(120);
+  });
   it('stop with the game', () => {
     const all = new Map();
     J.depart(all, trip(1, 1, line(40, 50)));
