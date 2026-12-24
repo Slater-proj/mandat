@@ -11,6 +11,8 @@ import type { Kit } from './models.ts';
 
 const hex = (h: number, s: number, l: number) => `#${new T.Color().setHSL(h, s, l).getHexString()}`;
 const light = (gen: number) => hex(eraHue(gen), 0.75, 0.62);
+/** A strip of light seen by day: frosted glass, not neon. It only shines after dark. */
+const OFF = '#a9b2b0';
 /** Above this generation, a building shows its age of technology. */
 const SHOWS = 2;
 
@@ -45,8 +47,8 @@ export function annex(k: Kit, ext: number, gen: number, n: number) {
     big = Math.min(1, (gen - 1) / 6);
   // Lit studs along the pavement.
   for (const s of [-1, 1]) {
-    k.box(s * (n / 2 - 0.03), 0.02, 0, 0.012, 0.012, n * 0.86, L, 0.9);
-    k.box(0, 0.02, s * (n / 2 - 0.03), n * 0.86, 0.012, 0.012, L, 0.9);
+    k.box(s * (n / 2 - 0.03), 0.02, 0, 0.012, 0.012, n * 0.86, OFF, 0.9);
+    k.box(0, 0.02, s * (n / 2 - 0.03), n * 0.86, 0.012, 0.012, OFF, 0.9);
   }
   for (const s of [-1, 1]) {
     const h = 0.42 + big * 0.5;
@@ -168,7 +170,7 @@ export function renewed(k: Raw, b: BuildingDTO, from: number) {
   } else {
     // A charging post and a thread of light along the fence.
     k.box(0.44, 0.02, 0.4, 0.028, 0.12, 0.028, '#eef1f2').box(0.44, 0.11, 0.416, 0.02, 0.02, 0.006, L, { glow: 1 });
-    k.box(0, 0.021, 0.485, 0.8, 0.008, 0.008, L, { glow: 0.8 });
+    k.box(0, 0.021, 0.485, 0.8, 0.008, 0.008, OFF, { glow: 0.8 });
     if (b.gen > 3)
       k.box(-0.43, 0.02, 0.38, 0.05, 0.3, 0.05, '#e6eaeb').box(-0.43, 0.32, 0.38, 0.12, 0.012, 0.12, L, { glow: 0.7 });
   }

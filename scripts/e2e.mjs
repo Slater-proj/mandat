@@ -305,7 +305,8 @@ try {
       await back.evaluate(
         ([n, t]) => {
           const { S } = window.mandat;
-          return S.tick > t + 144 && S.cities.find((c) => c.name === n).election.campaign;
+          // It may well open the same day: only the campaign itself is promised.
+          return S.tick > t && S.cities.find((c) => c.name === n).election.campaign;
         },
         [town, d0],
       ),

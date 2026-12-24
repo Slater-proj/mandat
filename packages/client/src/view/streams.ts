@@ -8,7 +8,9 @@ import { S } from '../state.ts';
 import { covered } from './bends.ts';
 import { uni } from './look.ts';
 
-const STEP = 0.18,
+const STEP = 0.12,
+  /** Points across the bed, from one bank to the other. */
+  ACROSS = [-1, -0.6, -0.2, 0.2, 0.6, 1],
   SEA = (WATER - 0.45) * 0.34;
 const swing = (n: number) => {
   const x = Math.sin(n * 127.1) * 43758.5453;
@@ -28,10 +30,12 @@ void main() { vR = run; gl_Position = projectionMatrix * modelViewMatrix * vec4(
 void main() {
   float n = texture2D(uNoise, vec2(vR.x * 0.03, vR.y * 0.045 - uTime * (0.05 + vR.z * 0.05))).r;
   float m = texture2D(uNoise, vec2(vR.x * 0.07 + 0.4, vR.y * 0.13 - uTime * 0.13)).r;
+  // Falling water comes apart in threads, some of them faster than others.
+  float threads = smoothstep(0.3, 0.7, texture2D(uNoise, vec2(vR.x * 0.34, vR.y * 0.02 - uTime * 0.11)).g * 0.6 + texture2D(uNoise, vec2(vR.x * 0.15 + 0.3, vR.y * 0.035 - uTime * 0.07)).r * 0.4);
   float foam = smoothstep(0.62 - vR.z * 0.35, 0.8 - vR.z * 0.3, n * 0.6 + m * 0.4 + 0.12) * smoothstep(0.35, 1.0, vR.w) * (0.55 + 0.45 * vR.z);
   // Water in the middle, then wet pebbles, then nothing: the bank is never a straight line.
   float e = abs(vR.x) + (texture2D(uNoise, vec2(vR.x * 0.05 + 0.7, vR.y * 0.09)).r - 0.5) * 0.7, wet = smoothstep(0.72, 0.6, e), a = smoothstep(1.02, 0.78, e) * vR.w * vR.w;
-  vec3 c = mix(vec3(0.10, 0.33, 0.38), vec3(0.88, 0.95, 0.96), foam) * mix(1.0, 0.35, uNight);
+  vec3 c = mix(vec3(0.10, 0.33, 0.38), vec3(0.88, 0.95, 0.96), foam * mix(1.0, 0.42 + threads * 0.75, vR.z)) * mix(1.0, 0.35, uNight);
   c = mix(mix(vec3(0.36, 0.32, 0.25), vec3(0.62, 0.58, 0.49), m) * mix(1.0, 0.35, uNight), c, max(wet, 1.0 - vR.w));
   // In deep winter, half of it is ice.
   c = mix(c, vec3(0.8, 0.9, 0.96) * mix(1.0, 0.4, uNight), uSnow * 0.55);
@@ -107,19 +111,29 @@ void main() {
         }
         const fall = Math.min(1, Math.max(0, ground(a.x, a.z) - ground(b.x, b.z)) / l / 0.7),
           // The first steps are a trickle; it swells with every gully it meets, and opens at its mouth.
-          mouth = Math.max(0, 1 - Math.max(0, n - i - 1.6 / STEP) / 14),
+          mouth = Math.max(0, 1 - (Math.max(0, n - i - 1.6 / STEP) * STEP) / 2.5),
           w =
-            (0.13 + 0.3 * Math.min(1, i / 110)) *
-            (0.85 + Math.sin(i * 0.31 + seed) * 0.16) *
+            (0.13 + 0.3 * Math.min(1, (i * STEP) / 20)) *
+            (0.85 + Math.sin(i * STEP * 1.72 + seed) * 0.16) *
             (1 + mouth * 0.75 + out * 0.5),
           k = pos.length / 3;
-        for (const side of [-1, 0, 1]) {
+        // Over a steep bank the ground bulges between two samples: the water rides on the highest one around.
+        const e = 0.09 * fall,
+          top = (x: number, z: number) =>
+            fall < 0.15
+              ? ground(x, z)
+              : Math.max(ground(x, z), ground(x - e, z), ground(x + e, z), ground(x, z - e), ground(x, z + e));
+        for (const side of ACROSS) {
           const x = p.x - ((b.z - a.z) / l) * w * side,
             z = p.z + ((b.x - a.x) / l) * w * side;
-          pos.push(x, Math.max(SEA + 0.008, ground(x, z) + 0.03), z);
-          run.push(side, i * STEP, fall, Math.min(1, left * 1.3));
+          pos.push(x, Math.max(SEA + 0.008, top(x, z) + 0.03 + fall * 0.05), z);
+          // It dies away before a plot or a street next to its bed.
+          const o = inMap(Math.floor(x), Math.floor(z)) ? idx(Math.floor(x), Math.floor(z)) : c;
+          run.push(side, i * STEP, fall, S.at[o] || S.road[o] || S.rail[o] ? 0 : Math.min(1, left * 1.3));
         }
-        if (was >= 0) for (const o of [0, 1]) ix.push(was + o, was + o + 1, k + o, k + o, was + o + 1, k + o + 1);
+        if (was >= 0)
+          for (let o = 0; o < ACROSS.length - 1; o++)
+            ix.push(was + o, was + o + 1, k + o, k + o, was + o + 1, k + o + 1);
         was = k;
       });
     }

@@ -2,7 +2,7 @@
 import { CELLS, cx, cy, DECK, idx, inMap, type LineDTO, MAP, WATER } from '@mandat/shared';
 import * as T from 'three';
 import { S } from '../state.ts';
-import { bend, covered, paved, RISE, rings, type Spot, stretches, survey, tracksFrom, ways } from './bends.ts';
+import { bend, covered, paved, plaza, RISE, rings, type Spot, stretches, survey, tracksFrom, ways } from './bends.ts';
 import type { Job } from './errands.ts';
 import { RING } from './manners.ts';
 
@@ -345,7 +345,7 @@ export class Ways {
     const clear = (n: number) => (ring || ways(n).length < 3 ? 0 : reach(n) + 0.17),
       a = o + clear(p[o]),
       b = o + L - clear(p[o + L]);
-    if (b - a < 0.2) return;
+    if (b - a < 0.2 || p.every((n) => n < CELLS && plaza(n))) return;
     // One run per kind of road.
     for (let k = o; k < o + L; ) {
       const kind = Math.min(lv(p[k]), lv(p[k + 1])) || 1;

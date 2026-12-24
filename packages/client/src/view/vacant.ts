@@ -12,7 +12,8 @@ const FLOWERS: C[][] = [
 const shrub = (k: Raw, x: number, z: number, r: number, c: C) => k.bush(x, z, r, c);
 
 const WOOD = '#8a6a48',
-  EARTH = '#6b4c33';
+  EARTH = '#6b4c33',
+  WORN = '#94835c';
 /** Kitchen gardens shared by the street: beds of vegetables, a path between them, a low fence and a water butt. */
 function allotment(k: Raw, winter: boolean) {
   const crops = ['#5f9a3f', '#7fb04a', '#4b8a4e', '#9bb84a', '#8a5a7a'];
@@ -69,11 +70,23 @@ function bench(k: Raw, x: number, z: number, ry: number) {
 }
 /** A short cut that feet have worn, with a bench in the shade and a bin. */
 function shortcut(k: Raw) {
-  for (let i = 0; i < 8; i++) {
-    const t = i / 7 - 0.5;
-    k.box(t * 0.84, 0, Math.sin(t * 5) * 0.1, 0.17, 0.018 + (i % 2) * 0.001, 0.1, '#b39b74', {
-      ry: -Math.cos(t * 5) * 0.5,
-    });
+  // Trodden earth, just above the grass and edged by it, wider where people cut the corner.
+  const n = 18;
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1) - 0.5;
+    k.box(
+      t * 0.92,
+      0,
+      Math.sin(t * 5) * 0.1,
+      0.075,
+      0.017 + (i % 3) * 0.0008,
+      0.06 + Math.sin(i * 1.9) * 0.012,
+      '#64793a',
+      {
+        top: WORN,
+        ry: -Math.cos(t * 5) * 0.5,
+      },
+    );
   }
   k.tree(-0.22, -0.26, k.rng(1.4, 1.9), 0);
   if (k.has(0.6)) k.tree(0.28, 0.28, k.rng(1.2, 1.7), 0);

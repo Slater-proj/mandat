@@ -100,6 +100,7 @@ import {
   uni,
   waterMat,
   willow,
+  worn,
 } from './look.ts';
 import { inLine, jostle, rank, type Walker } from './manners.ts';
 import { Mist } from './mist.ts';
@@ -943,7 +944,7 @@ export class View {
       (x, z) => this.yRoad(x, z),
       (order) => {
         const o = { vertexColors: true, polygonOffset: true, polygonOffsetFactor: -order, polygonOffsetUnits: -order };
-        return twin(new T.MeshLambertMaterial(o), () => street(o));
+        return twin(worn(new T.MeshLambertMaterial(o)), () => street(o));
       },
     );
     const L = lit();

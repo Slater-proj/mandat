@@ -186,6 +186,17 @@ export function survey() {
   return { roads, tracks };
 }
 
+/** Four cells of street in a square are one open space, not four crossroads. */
+export const plaza = (i: number) =>
+  [-1, 1].some((dx) =>
+    [-1, 1].some((dz) =>
+      [
+        [dx, 0],
+        [0, dz],
+        [dx, dz],
+      ].every(([a, b]) => inMap(cx(i) + a, cy(i) + b) && S.road[i + a + b * MAP] > 0),
+    ),
+  );
 /** Length of a route given by its corners. */
 export function length(p: number[]) {
   let L = 0;

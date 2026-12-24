@@ -137,13 +137,60 @@ Un mode en plus ; la carte et la stratégie restent le cœur du jeu, et la vue d
 - [x] Virages et trottoirs de largeur constante ; prairies, sous-bois et rivages. *Critère : `bends.test.ts`.*
 - [x] Affichage limité à ce qui se voit, travaux découpés, test de la machine. *Critère : `bench.test.ts`.*
 
+## Version 1.5 (livrée) : des vies qui se tiennent
+- [x] Chacun rentre avec le véhicule qu'il a pris ; tout-petits accompagnés, main dans la main ; visites chez des gens présents. *Critère : `traffic.test.ts`, `journeys.test.ts`.*
+- [x] Thermomètre progressif, enchaînement plausible des ciels. *Critère : `environment.test.ts`.*
+- [x] Écoles et soins loin des nuisances ; bêtes qui contournent les bâtiments. *Critère : `wildlife.test.ts`.*
+- [x] Bitume, dalles, pluie et neige sur les rues ; places sans feux au milieu ; cascades entières
+- [x] Installation en une ligne, diagnostic, HTTPS en une commande. *Critère : essai réel dans la CI.*
+
+## Version 1.6 (proposée)
+Issue de la revue de la 1.5. Dans chaque liste, le plus utile d'abord.
+
+### Corriger
+- [ ] A1 **Mesurer sur de vraies machines** (1.1a) : carte graphique, téléphone, batterie. Tout a été jugé en rendu logiciel.
+- [ ] A2 **Minuit sans à-coup** : le bilan du jour coûte 130 à 280 ms d'un bloc ; l'étaler sur plusieurs ticks. *Critère : aucun tick au-delà de 40 ms à 4 000 habitants.*
+- [ ] A3 **Prévenir avant de passer** : un tiers des visites trouvent encore porte close, l'ami étant sorti entre-temps.
+- [ ] A4 **Garde des tout-petits** : crèche ou voisin quand les parents travaillent ; aujourd'hui ils restent à la maison ou rentrent seuls de l'école.
+- [ ] A5 **Anciennes erreurs d'implantation** : des écoles et cliniques déjà bâties près d'une décharge ; les maires doivent les déménager.
+- [ ] A6 **Voirie des maires PNJ** : quelques impasses et blocs de bitume de deux cases sur deux à nettoyer.
+- [ ] A7 **Sentiers des terrains vagues** : épouser le relief au lieu d'être posés dessus.
+
+### Améliorer
+- [ ] B1 **Lisibilité** : expliquer chaque chiffre par ses causes, en un clic, dans tous les panneaux.
+- [ ] B2 **Équilibre de longue durée** : cinquante ans simulés, avec des écarts de richesse et de taille qui restent intéressants.
+- [ ] B3 **Loisirs** : les maires PNJ bâtissent peu de stades, cinémas et parcs d'attractions.
+- [ ] B4 **Animations de groupe** : marchés, sorties d'école, matchs, cortèges.
+- [ ] B5 **Traces dans la neige**, brouillard dans les vallées, inondation visible rue par rue.
+- [ ] B6 **Sauvegarde sans pause** : 65 à 120 ms aujourd'hui ; l'écrire depuis un autre fil.
+- [ ] B7 **Premier quart d'heure** : le faire essayer à des joueurs et retirer ce qui bloque.
+
+### Ajouter
+- [ ] C1 **Dynasties** (3.4) : arbres généalogiques, archives, fortunes et rancunes qui se transmettent.
+- [ ] C2 **Enquêtes** (4.2) : journalistes et juges suivent des pistes réelles, jusqu'au maire.
+- [ ] C3 **Crises en chaîne** (4.5) : pénurie, puis grève, puis chute d'un gouvernement.
+- [ ] C4 **Carrières et grèves** (3.2), **associations et cultes** (3.5).
+- [ ] C5 **Descendre de l'engin à pied** (1.1b).
+- [ ] C6 **Notifications** (6.3) et **traduction anglaise** (6.5).
+
+### Innover
+- [ ] D1 **Remonter le temps** : revoir en accéléré l'histoire de sa ville, depuis le premier chemin.
+- [ ] D2 **Suivre une vie** : un habitant de la naissance à la mort, raconté comme un feuilleton à partir de faits réels.
+- [ ] D3 **Le journal du monde** : au retour du joueur, les trois histoires qui comptent, avec leurs lieux.
+- [ ] D4 **Villes échangées** : exporter la sienne et l'installer comme voisine dans la partie d'un ami.
+
+### Serveur
+- [ ] S1 **Image Docker publiée** à chaque version : l'installation ne compile plus rien.
+- [ ] S2 **Simulation dans son propre fil** (6.4) : l'affichage des joueurs ne dépend plus d'elle.
+- [ ] S3 **Essai sur un Debian neuf avec un vrai nom de domaine** (6.1) : seul `localhost` a été vérifié.
+
 ### Reste ouvert
 - [ ] 1.1a **Mesurer sur de vraies cartes graphiques et de vrais téléphones** : seul un rendu logiciel était disponible.
 - [ ] 1.1b **Descendre de l'engin à pied** sur le chantier.
 - [x] 0.8a **Général entraîné utile** (0.9). *Critère : bat l'assaut permanent sur des cartes jamais vues (0,228 contre 0,088 en 0.9, sur 360 batailles).*
 - [ ] 0.3a **Apprentissage continu utile**. *Critère : bat le réseau figé sur 8 graines, au-delà de l'incertitude.*
 - [x] 0.3b **Grands équipements** (école, université, prison, port, bases) au même niveau de détail que la caserne ou la clinique.
-- [ ] 0.3c **Ronds-points** (les courbes et les diagonales sont livrées en 1.2).
+- [x] 0.3c **Ronds-points** (1.4).
 
 ## Phase 2 : profondeur de la ville
 - [x] 2.1 **Son** : ambiance par zoom et par heure, météo ; coupable (les notifications restent muettes). *Critère : aucun son avant un geste du joueur.*

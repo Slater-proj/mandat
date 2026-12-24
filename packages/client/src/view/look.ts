@@ -89,6 +89,36 @@ uniform sampler2D uNoise;
 float vn(vec2 p) { return texture2D(uNoise, p / 32.0).g; }
 float fbm(vec2 p) { return texture2D(uNoise, p / 32.0).r; }`;
 
+/**
+ * Streets as they age, on the simple material: tarmac laid at different times, greyed where wheels pass, slabs with their
+ * joints, paint that wears off; dark and mottled in the rain, white on the pavements in the snow.
+ */
+export function worn(m: T.Material) {
+  m.customProgramCacheKey = () => 'worn';
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uNoise: uni.noise, uSnow: uni.snow, uWet: uni.wet });
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec2 vW; uniform float uSnow, uWet;${NOISE}`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        { float lm = diffuseColor.g, tar = 1.0 - smoothstep(0.14, 0.2, lm), walk = smoothstep(0.42, 0.5, lm) * (1.0 - smoothstep(0.62, 0.7, lm)), line = smoothstep(0.68, 0.76, lm);
+        float blot = fbm(vW * 0.6), fine = vn(vW * 6.0), wear = fbm(vW * 2.4 + 9.0), px = max(fwidth(vW.x), fwidth(vW.y));
+        // Resurfaced stretches have a clean edge; the rest is only a shade.
+        diffuseColor.rgb *= mix(1.0, (0.8 + blot * 0.38) * (0.93 + fine * 0.14) * (1.0 - 0.13 * smoothstep(0.6, 0.615, fbm(vW * 0.33 + 21.0))), tar);
+        vec2 q = abs(fract(vW * 8.0) - 0.5) / 8.0; float joint = smoothstep(0.0625 - max(0.003, px), 0.0625, max(q.x, q.y)) * (1.0 - smoothstep(0.008, 0.03, px));
+        diffuseColor.rgb *= mix(1.0, (0.86 + blot * 0.26) * (0.95 + 0.1 * h21(floor(vW * 8.0 + 0.5))) * (1.0 - joint * 0.2), walk);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16), line * smoothstep(0.56, 0.8, wear) * 0.55);
+        float white = clamp(uSnow * (walk * 0.95 + (1.0 - walk) * smoothstep(0.45, 0.75, vn(vW * 3.0) * 0.6 + wear * 0.4) * 0.22), 0.0, 1.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.85, 0.92), white);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.62 + vec3(0.012, 0.018, 0.024) * smoothstep(0.5, 0.64, fbm(vW * 1.3 + 5.0)) * 3.0, uWet * (1.0 - white)); }`,
+      );
+  };
+  return m;
+}
 /** Outside the map, land and water dissolve into the air. */
 export const HAZE = `#include <colorspace_fragment>
         { vec2 o = max(abs(vW - ${(MAP / 2).toFixed(1)}) - ${(MAP / 2).toFixed(1)}, 0.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(uAir, 1.0)).rgb, smoothstep(3.0, ${(BEYOND - 6).toFixed(1)}, length(o) + (fbm(vW * 0.07) - 0.5) * 14.0 * step(0.01, length(o)))); }`;

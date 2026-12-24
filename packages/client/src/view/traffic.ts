@@ -21,7 +21,7 @@ import {
 } from '@mandat/shared';
 import * as T from 'three';
 import { S } from '../state.ts';
-import { bend, length, paved, rings } from './bends.ts';
+import { bend, length, paved, plaza, rings } from './bends.ts';
 import { inside, type Journey, outward, shown } from './journeys.ts';
 import { uni } from './look.ts';
 import { type Comer, FROM_RIGHT, heading, leftToWalk, light, ringAt, ringBusy, signal, yields } from './manners.ts';
@@ -732,10 +732,10 @@ function approach(v: Vehicle, way: number): { i: number; left: number } | null {
     Z = Math.floor(v.z) + (way === 2 ? 1 : way === 3 ? -1 : 0);
   return left < -0.12 || !inMap(X, Z) ? null : { i: idx(X, Z), left };
 }
-/** Avenues have lights where they meet another street. */
+/** Avenues have lights where they meet another street, unless that makes a plaza: the post would stand in its middle. */
+const fit = (i: number) => S.road[i] === 2 && !rings[i] && links(i) > 2 && !plaza(i);
 /** Traffic lights are for traffic: in a hamlet people look right and wave. */
 const BUSY = 150;
-const fit = (i: number) => S.road[i] === 2 && !rings[i] && links(i) > 2;
 const lights = (i: number) => fit(i) && (S.cities[S.owner[i] - 1]?.pop ?? BUSY) >= BUSY;
 /** Place of a vehicle on the roundabout it is driving round, or null anywhere else. */
 function circle(v: Vehicle): { x: number; z: number; a: number; at: number } | null {
