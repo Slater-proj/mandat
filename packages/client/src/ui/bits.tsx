@@ -3,6 +3,7 @@ import { X } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { S } from '../state.ts';
+import { Siblings } from './nav.tsx';
 export const nf = (n: number) => Math.round(n).toLocaleString('fr-FR');
 export const eur = (n: number) => `${nf(n)} €`;
 export const short = (n: number) =>
@@ -61,6 +62,7 @@ export function Sheet({
           <X size={20} />
         </button>
       </header>
+      <Siblings />
       {/* Focusable, so that the keyboard can scroll it. */}
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region has to be reachable */}
       <div class="sheet-b" tabIndex={0}>

@@ -4119,3 +4119,188 @@ p.twin {
   outline: 3px solid var(--email2);
   outline-offset: 2px;
 }
+
+/* Peoples, grudges and bonds between towns. */
+details summary {
+  cursor: pointer;
+  font-weight: 550;
+  padding: 8px 4px;
+  border-radius: 7px;
+}
+.city .more {
+  padding: 0 8px 6px 28px;
+}
+.folk {
+  display: grid;
+  gap: 10px;
+  padding: 2px 0 8px;
+}
+.folk .who {
+  display: flex;
+  gap: 10px;
+  align-items: start;
+}
+.folk .who span {
+  display: grid;
+  gap: 2px;
+}
+.folk .who svg {
+  flex: none;
+  color: var(--email2);
+}
+.folk blockquote {
+  margin: 0;
+  font-style: italic;
+  color: var(--soft);
+}
+.folk .tags span,
+.yoke .tags span {
+  background: var(--wash);
+}
+.yoke {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 9px;
+  background: #fbeeea;
+}
+.yoke > p:first-child {
+  display: flex;
+  gap: 8px;
+}
+.yoke .tags span {
+  background: #fff;
+}
+.yoke svg {
+  flex: none;
+  margin-top: 3px;
+}
+.feuds {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.humour b {
+  text-transform: capitalize;
+}
+
+/* Neighbours of a screen, and the search box. */
+.siblings {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 0 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--email);
+}
+.siblings button {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 10px 8px;
+  border-radius: 9px 9px 0 0;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 550;
+}
+.siblings button:hover {
+  background: var(--email2);
+}
+.siblings .on,
+.siblings .on:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+.siblings i {
+  min-width: 9px;
+  height: 9px;
+  border-radius: 9px;
+  background: var(--low);
+}
+.siblings i.num {
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 0.72rem;
+  font-style: normal;
+  line-height: 17px;
+  text-align: center;
+}
+.finder-veil {
+  align-items: start;
+  padding-top: min(14dvh, 110px);
+}
+.finder {
+  padding: 10px;
+  gap: 8px;
+}
+.finder label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 10px;
+}
+.finder input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: 1.1rem;
+}
+.finder label:focus-within {
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 2px var(--email);
+}
+.found {
+  display: grid;
+  max-height: min(56dvh, 480px);
+  overflow-y: auto;
+}
+.found button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  text-align: left;
+}
+.found b {
+  font-weight: 600;
+}
+.found small {
+  margin-left: auto;
+  text-align: right;
+}
+.found button:hover,
+.found .on {
+  background: var(--wash);
+}
+.finder > p {
+  padding: 4px 12px 10px;
+}
+@media (max-width: 760px) {
+  .nav > button {
+    flex: 1 0 47px;
+    width: auto;
+    min-height: 48px;
+    padding-inline: 0;
+  }
+  .nav > button > span {
+    font-size: 0.69rem;
+  }
+  .nav > button > i,
+  .nav > button > i.num {
+    right: 6px;
+  }
+}

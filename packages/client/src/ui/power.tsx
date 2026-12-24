@@ -265,11 +265,13 @@ export function Defense({ c, view }: { c: CityDTO; view: View }) {
             <label class="field">
               But de guerre
               <select value={goal} onChange={(e) => setGoal(e.currentTarget.value as Goal)}>
-                {(Object.keys(GOALS) as Goal[]).map((g) => (
-                  <option key={g} value={g}>
-                    {GOALS[g][0]}
-                  </option>
-                ))}
+                {(Object.keys(GOALS) as Goal[])
+                  .filter((g) => g !== 'free')
+                  .map((g) => (
+                    <option key={g} value={g}>
+                      {GOALS[g][0]}
+                    </option>
+                  ))}
               </select>
               <small>{GOALS[goal][1]}</small>
             </label>

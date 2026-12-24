@@ -5,6 +5,23 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 
+/** Opens a screen the way a player does: its section, then its tab. */
+const HOME = {
+  Mairie: ['Bureau', 'Objectifs', 'Savoirs'],
+  Ville: ['Ville', 'Habitants', 'Nature', 'Transports'],
+  Pouvoir: ['Politique', 'Lois', 'Ombre'],
+  Économie: ['Économie', 'Budget'],
+  Région: ['Région', 'Défense', 'Monde'],
+  'Ma vie': ['Ma vie', 'Journal', 'Réglages'],
+};
+async function screen(page, name, act = 'click') {
+  const home = Object.keys(HOME).find((k) => HOME[k].includes(name)),
+    door = page.locator(`.nav button:has-text("${home}")`),
+    tab = page.locator(`.siblings button:has-text("${name}")`);
+  if ((await door.getAttribute('aria-pressed')) !== 'true') await door[act]();
+  await tab[act]();
+}
+
 const req = createRequire(import.meta.url);
 let pw;
 try {
@@ -159,7 +176,7 @@ try {
     await pc.evaluate(() => (window.mandat.view.zoom = 20));
     await pc.waitForTimeout(2500);
     await shot(pc, '03-premiers-habitants');
-    await pc.click('.nav button:has-text("Habitants")');
+    await screen(pc, 'Habitants');
     await pc.waitForSelector('.people button');
     await pc.click('.people button >> nth=0');
     await pc.waitForSelector('blockquote');
@@ -219,12 +236,12 @@ try {
     ]) {
       // Panels are what this part checks. A machine without a graphics card needs minutes to draw a big town behind them.
       await back.evaluate(() => window.mandat.view.look(6, 6, 8));
-      await back.click(`.nav button:has-text("${n}")`);
+      await screen(back, n);
       await back.waitForTimeout(500);
       await shot(back, f);
     }
     await back.click('.sheet .x');
-    await back.click('.nav button:has-text("Lois")');
+    await screen(back, 'Lois');
     await back.click('.tabs button:has-text("Urbanisme")');
     await back.waitForTimeout(300);
     await shot(back, '17-urbanisme');
@@ -238,7 +255,7 @@ try {
       'règlement',
     );
     ok(true, 'le règlement d’urbanisme s’applique');
-    await back.click('.nav button:has-text("Habitants")');
+    await screen(back, 'Habitants');
     await back.click('.people button >> nth=0');
     await back.click('.sheet .chips button:has-text("maire")');
     await back.waitForSelector('.chat li:not(.me):not(.wait)');
@@ -252,7 +269,7 @@ try {
     await back.click('.ousted .link');
     await back.waitForTimeout(400);
     await shot(back, '19-ancien-maire');
-    await back.click('.nav button:has-text("Ma vie")');
+    await screen(back, 'Ma vie');
     await back.click('.sheet .card:has-text("Journaliste")');
     await back.waitForTimeout(900);
     await shot(back, '28-ma-vie');
@@ -266,7 +283,7 @@ try {
     await back.locator('.room.placing polygon[aria-label="Case 1, 4"]').click();
     await until(async () => (await items()) > before, 'meuble livré');
     ok(true, 'la maison se meuble');
-    await back.click('.nav button:has-text("Politique")');
+    await screen(back, 'Politique');
     const town = await back.evaluate(() => {
       const { S } = window.mandat;
       const c = S.cities
@@ -304,12 +321,12 @@ try {
     await p.evaluate(() => {
       window.mandat.S.report = null;
     });
-    await p.click('.nav button:has-text("Lois")');
+    await screen(p, 'Lois');
     await p.click('.tabs button:has-text("Conseil")');
     await p.waitForTimeout(300);
     await shot(p, '32-conseil');
     ok(await p.locator('.sheet svg circle').count(), 'le conseil municipal siège');
-    await p.click('.nav button:has-text("Politique")');
+    await screen(p, 'Politique');
     await p.waitForSelector('.rumour');
     await shot(p, '33-rumeurs');
     ok(true, 'les rumeurs arrivent à la mairie');
@@ -328,7 +345,7 @@ try {
     }
     await p.waitForSelector('.debate', { state: 'detached' });
     ok(true, 'le débat se joue en trois réponses libres');
-    await p.click('.nav button:has-text("Journal")');
+    await screen(p, 'Journal');
     await p.waitForSelector('.paper');
     await p.waitForTimeout(300);
     await shot(p, '35-gazette');
@@ -350,7 +367,7 @@ try {
     await until(() => mine((c) => c.measures.length > 0), 'mesure ordonnée');
     await shot(p, '42-ouragan');
     ok(true, 'le maire prépare la ville à l’ouragan');
-    await p.click('.nav button:has-text("Économie")');
+    await screen(p, 'Économie');
     await p.click('.tabs button:has-text("Marché")');
     const gold = await mine((c) => c.stock.gold);
     await p.click('.wares .link:text-is("Or")');
@@ -523,7 +540,7 @@ try {
     const later = p.locator('.modal:not(.scene) footer .link', { hasText: 'Plus tard' });
     await p.addLocatorHandler(later, () => postpone(p), { noWaitAfter: true });
     const quest = () => p.evaluate(() => window.mandat.S.me.quest);
-    await p.click('.nav button:has-text("Objectifs")');
+    await screen(p, 'Objectifs');
     await p.waitForSelector('.feats .done');
     await shot(p, '37-objectifs');
     await p.click('.quests li:has-text("cendres") .btn');
@@ -556,7 +573,7 @@ try {
     await shot(p, '40-monuments');
     ok((await p.locator('.shelf button').count()) >= 8, 'huit monuments à bâtir');
     await p.setViewportSize({ width: 390, height: 780 });
-    await p.click('.nav button:has-text("Objectifs")').catch(() => {});
+    await screen(p, 'Objectifs').catch(() => {});
     await p.waitForTimeout(700);
     await shot(p, '41-objectifs-telephone');
     await p.close();
@@ -600,7 +617,7 @@ try {
     await ph.evaluate(() => document.querySelector('.modal footer .link')?.click());
     await ph.waitForTimeout(800);
     await shot(ph, '20-mobile');
-    await ph.tap('.nav button:has-text("Ville")');
+    await screen(ph, 'Ville', 'tap');
     await ph.waitForTimeout(500);
     await shot(ph, '21-mobile-panneau');
     ok(

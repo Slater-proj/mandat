@@ -17,7 +17,6 @@ import {
   NETS,
   type Net,
   NUISANCE,
-  type PlayMode,
   POWERS,
   type Power,
   RAZE,
@@ -32,14 +31,13 @@ import {
   WEATHERS,
 } from '@mandat/shared';
 import * as I from 'lucide-preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import {
   cmd,
   isGod,
   myCity,
   notify,
   openAgent,
-  type PanelId,
   S,
   seenCity,
   send,
@@ -56,11 +54,12 @@ import { Sky, Ultimatum } from './alert.tsx';
 import { dayNow, days, eur, nf, plural, SEASONS, short, since } from './bits.tsx';
 import { DebateStage } from './civic.tsx';
 import { Command } from './command.tsx';
-import { Glory, points } from './crafts.tsx';
+import { Glory } from './crafts.tsx';
 import { BICO } from './icons.ts';
 import { Login } from './lobby.tsx';
 import { Arrival, MainMenu, setMenu } from './menu.tsx';
-import { Info, Layers, NewsList, net, Panels } from './panels.tsx';
+import { type Find, Finder, Nav } from './nav.tsx';
+import { Info, LAYERS, Layers, NewsList, net, Panels } from './panels.tsx';
 import { Climb, Controls, Gate } from './pilot.tsx';
 import { Drawing } from './plan.tsx';
 import { LapseBar } from './power.tsx';
@@ -441,57 +440,6 @@ function Top({ view }: { view: View }) {
     </header>
   );
 }
-const ALL: PlayMode[] = ['mayor', 'citizen', 'watch', 'god'],
-  LIFE: PlayMode[] = ['mayor', 'citizen'],
-  MAYOR: PlayMode[] = ['mayor'];
-/** Panels, and the kinds of players who need them. */
-const NAV: [PanelId, string, Ico, PlayMode[]][] = [
-  ['desk', 'Bureau', I.Inbox, MAYOR],
-  ['city', 'Ville', I.Building2, ALL],
-  ['quests', 'Objectifs', I.Target, LIFE],
-  ['crafts', 'Savoirs', I.Sparkles, MAYOR],
-  ['me', 'Ma vie', I.House, ALL],
-  ['politics', 'Politique', I.Vote, ALL],
-  ['laws', 'Lois', I.Scale, ALL],
-  ['economy', 'Économie', I.ChartPie, ALL],
-  ['nature', 'Nature', I.Leaf, ALL],
-  ['transport', 'Transports', I.TrainFront, ALL],
-  ['region', 'Région', I.Map, ALL],
-  ['defense', 'Défense', I.Swords, MAYOR],
-  ['citizens', 'Habitants', I.Users, ALL],
-  ['shadow', 'Ombre', I.VenetianMask, LIFE],
-  ['news', 'Journal', I.Newspaper, ALL],
-  ['world', 'Monde', I.Globe, ALL],
-  ['settings', 'Réglages', I.Settings, ALL],
-];
-function Nav() {
-  const c = myCity(),
-    // A mayor without a town sees what a citizen sees.
-    mode: PlayMode = c ? 'mayor' : S.me?.mode === 'mayor' ? 'citizen' : (S.me?.mode ?? 'watch'),
-    files = c?.mine?.files.length ?? 0,
-    alert = c?.election.campaign,
-    war = S.wars.some((w) => w.a === c?.id || w.b === c?.id);
-  return (
-    <nav class="nav">
-      {NAV.filter((n) => n[3].includes(mode)).map(([k, l, Ic]) => (
-        <button
-          type="button"
-          key={k}
-          class={S.panel === k ? 'on' : ''}
-          aria-pressed={S.panel === k}
-          onClick={() => setPanel(k)}
-        >
-          <Ic size={21} />
-          <span>{l}</span>
-          {((k === 'politics' && alert) || (k === 'defense' && war)) && <i />}
-          {k === 'desk' && files > 0 && <i class="num">{files}</i>}
-          {k === 'crafts' && points() > 0 && <i class="num">{points()}</i>}
-        </button>
-      ))}
-      <LayerButton />
-    </nav>
-  );
-}
 function LayerButton() {
   const [o, setO] = useState(false);
   return (
@@ -531,6 +479,37 @@ function locked(t: Tool): string {
   if (k && !S.me?.feats.includes(k)) return featOf(k).name;
   return n && c && S.options.progress && craftLevel(c.crafts[n[0]].xp) < n[1] ? `${CRAFTS[n[0]].name} ${n[1]}` : '';
 }
+/** Takes a tool, or puts it back. A locked building leads to the craft that opens it. */
+function take(t: Cat['tools'][number], held = false) {
+  const n = t.t.k === 'build' && locked(t.t) ? NEEDS[t.t.type as BType] : undefined;
+  if (n) {
+    S.craft = n[0];
+    setPanel('crafts');
+  } else if (t.kind && !held) startRoute(t.kind);
+  else setTool(held ? null : t.t);
+}
+const shelves = () => (isGod() ? [MIRACLES, ...CATS] : CATS);
+/** Tools and views of the map, for the search box. */
+const shortcuts = (): Find[] => [
+  ...(myCity() || isGod()
+    ? shelves().flatMap((c) =>
+        c.tools.map((t) => ({
+          name: t.name,
+          kind: `${c.name}, ${locked(t.t) || t.cost}`,
+          icon: locked(t.t) ? I.Lock : t.icon,
+          also: `${c.name} ${t.desc}`,
+          go: () => take(t),
+        })),
+      )
+    : []),
+  ...LAYERS.map(([k, name]) => ({
+    name,
+    kind: 'Calque de la carte',
+    icon: I.Layers,
+    also: 'calque voir carte',
+    go: () => S.layerId !== k && setLayer(k),
+  })),
+];
 /** Settings of the tool in hand, estimated price, and the way back. */
 function Tuning() {
   const t = S.tool,
@@ -630,10 +609,15 @@ const HOW = {
 function Build({ view }: { view: View }) {
   const [cat, setCat] = useState(''),
     god = isGod(),
-    cats = god ? [MIRACLES, ...CATS] : CATS,
+    cats = shelves(),
     c = cats.find((x) => x.id === cat),
     mark = (t: Cat['tools'][number]) => same(S.tool, t.t) && (!t.kind || t.kind === S.route.k),
     cur = c?.tools.find(mark);
+  // A tool taken from elsewhere opens its own shelf.
+  useEffect(() => {
+    const home = S.tool && !cur && cats.find((x) => x.tools.some(mark));
+    if (home) setCat(home.id);
+  }, [S.tool]);
   if ((!myCity() && !god) || S.command) return null;
   return (
     <div class="build">
@@ -686,15 +670,7 @@ function Build({ view }: { view: View }) {
                 key={t.name}
                 class={mark(t) ? 'on' : ''}
                 aria-pressed={mark(t)}
-                onClick={() => {
-                  // A locked building leads to the craft that opens it.
-                  const n = t.t.k === 'build' && locked(t.t) ? NEEDS[t.t.type as BType] : undefined;
-                  if (n) {
-                    S.craft = n[0];
-                    setPanel('crafts');
-                  } else if (t.kind && !mark(t)) startRoute(t.kind);
-                  else setTool(mark(t) ? null : t.t);
-                }}
+                onClick={() => take(t, mark(t))}
               >
                 {locked(t.t) ? <I.Lock size={22} /> : <t.icon size={22} />}
                 <b>{t.name}</b>
@@ -937,6 +913,18 @@ const Toasts = () => (
 );
 export function App({ view }: { view: View }) {
   useS();
+  const [finding, setFinding] = useState(false);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const at = e.target as HTMLElement;
+      if (/INPUT|TEXTAREA|SELECT/.test(at.tagName) || !S.me || view.pilot.on) return;
+      if (e.key !== '/' && !(e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey))) return;
+      e.preventDefault();
+      setFinding(true);
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, []);
   if (S.status !== 'live' && !S.me) return <Login />;
   const c = myCity();
   if (view.pilot.on)
@@ -950,7 +938,9 @@ export function App({ view }: { view: View }) {
     <div class={`hud ${S.panel || S.agent || S.building ? 'has-sheet' : ''}`}>
       <Labels view={view} />
       <Top view={view} />
-      <Nav />
+      <Nav find={() => setFinding(true)}>
+        <LayerButton />
+      </Nav>
       <Steps />
       <Ticker view={view} />
       <Build view={view} />
@@ -968,6 +958,7 @@ export function App({ view }: { view: View }) {
       <Glory />
       <Arrival />
       <MainMenu />
+      {finding && <Finder more={shortcuts()} close={() => setFinding(false)} />}
       {S.tool && (
         <button type="button" class="cancel" onClick={() => setTool(null)}>
           <I.X size={18} />

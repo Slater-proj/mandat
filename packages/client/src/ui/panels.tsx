@@ -3,6 +3,7 @@ import {
   AXES,
   AXIS_LABEL,
   type Axis,
+  BONDS,
   CHILD,
   type CityDTO,
   CLASH,
@@ -13,6 +14,7 @@ import {
   FEELINGS,
   FUNDS,
   HOBBIES,
+  humourDef,
   LEAN,
   MAX_PROMISES,
   MODES,
@@ -52,6 +54,7 @@ import { Crafts } from './crafts.tsx';
 import { Desk, Economy, Treaties } from './desk.tsx';
 import { Evolve, Recruit } from './evolve.tsx';
 import { Face } from './face.tsx';
+import { Folk, Roots } from './heritage.tsx';
 import { Me } from './home.tsx';
 import { Nature, Population } from './life.tsx';
 import { Counsel, Loans, Quarters, Vision } from './plan.tsx';
@@ -68,7 +71,7 @@ const leaning = (x: Axis, v: number) => {
     side = AXIS_LABEL[x][v > 0 ? 1 : 0];
   return k < 12 ? 'Sans avis' : k < 35 ? `Plutôt ${side.toLowerCase()}` : k < 65 ? side : `Très ${side.toLowerCase()}`;
 };
-const LAYERS: [string, string][] = [
+export const LAYERS: [string, string][] = [
   ['territory', 'Territoires'],
   ['veins', 'Gisements'],
   ['underground', 'Réseaux enterrés'],
@@ -147,6 +150,7 @@ function Ville({ c }: { c: CityDTO }) {
           <span>sans-abri</span>
         </div>
       </div>
+      <Roots c={c} />
       <Vision c={c} />
       <Counsel c={c} />
       <Sec t="Évolution">
@@ -599,7 +603,7 @@ function Region({ view }: { view: View }) {
   const [sub, setSub] = useState<Record<number, number>>({}),
     mine = myCity();
   return (
-    <Sheet title="Région" sub="Quatre villes, un seul territoire à se partager" onClose={close}>
+    <Sheet title="Région" sub={`${plural(S.cities.length, 'ville')}, un seul territoire à se partager`} onClose={close}>
       <Sec t="Villes">
         {S.cities.map((c) => (
           <div class={`city ${S.viewCity === c.id ? 'on' : ''}`} key={c.id}>
@@ -643,6 +647,15 @@ function Region({ view }: { view: View }) {
                   </div>
                 )}
               </dl>
+            )}
+            {c.founded && (
+              <details class="more" open={S.viewCity === c.id || !!c.bond}>
+                <summary>
+                  Peuple, croyances et histoire
+                  {c.bond && ` (${BONDS[c.bond.kind].name.toLowerCase()} de ${S.cities[c.bond.lord].name})`}
+                </summary>
+                <Folk c={c} />
+              </details>
             )}
           </div>
         ))}
@@ -1202,6 +1215,9 @@ export function Info({ view }: { view: View }) {
         <p class="feel">
           <b class={`f-${a.feel}`}>{FEELINGS[a.feel]}</b>
           {a.feelWhy && <span>{a.feelWhy}</span>}
+        </p>
+        <p class="humour">
+          <b>{humourDef(a.humour).name}</b> {humourDef(a.humour).desc}
         </p>
         <p class="tags">
           <span>{a.klass}</span>

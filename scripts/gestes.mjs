@@ -5,6 +5,23 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 
+/** Opens a screen the way a player does: its section, then its tab. */
+const HOME = {
+  Mairie: ['Bureau', 'Objectifs', 'Savoirs'],
+  Ville: ['Ville', 'Habitants', 'Nature', 'Transports'],
+  Pouvoir: ['Politique', 'Lois', 'Ombre'],
+  Économie: ['Économie', 'Budget'],
+  Région: ['Région', 'Défense', 'Monde'],
+  'Ma vie': ['Ma vie', 'Journal', 'Réglages'],
+};
+async function screen(page, name, act = 'click') {
+  const home = Object.keys(HOME).find((k) => HOME[k].includes(name)),
+    door = page.locator(`.nav button:has-text("${home}")`),
+    tab = page.locator(`.siblings button:has-text("${name}")`);
+  if ((await door.getAttribute('aria-pressed')) !== 'true') await door[act]();
+  await tab[act]();
+}
+
 const req = createRequire(import.meta.url);
 let pw;
 try {
@@ -138,7 +155,7 @@ ok((await pc.evaluate(() => window.mandat.S.layerId)) === '', 'la vue normale re
 await pc.keyboard.press('Escape');
 ok(await pc.evaluate(() => !window.mandat.S.tool), 'Échap quitte l’outil');
 // A district: named in the panel, painted on the map, then ruled.
-await pc.click('.nav button:has-text("Lois")');
+await screen(pc, 'Lois');
 await pc.click('.tabs button:has-text("Quartiers")');
 await pc.fill('[aria-label="Nom du nouveau quartier"]', 'Les Quais');
 await pc.click('.sheet button:has-text("Créer")');

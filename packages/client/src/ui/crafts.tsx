@@ -30,6 +30,7 @@ import { cmd, myCity, notify, openAgent, S, setPanel } from '../state.ts';
 import type { View } from '../view/view.ts';
 import { Bar, days, eur, nf, plural, Sec, Sheet } from './bits.tsx';
 import { Face } from './face.tsx';
+import { points } from './nav.tsx';
 import { Ages, Era, Space } from './saga.tsx';
 
 export const CRAFT_ICON: Record<CraftId, typeof I.X> = {
@@ -52,7 +53,6 @@ const MAX = CRAFT_XP.length,
   R0 = 40,
   STEP = 21;
 /** Talents the mayor may choose right now. */
-export const points = () => (S.me && S.options.progress ? Math.max(0, mayorLevel(S.me.fame) - S.me.talents.length) : 0);
 const names = (k: CraftId, l: number) => {
   const o = opensAt(k, l);
   return [...o.buildings.map((t) => BUILDINGS[t].name), ...o.units.map((u) => UNITS[u].name)];
