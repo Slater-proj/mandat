@@ -50,6 +50,12 @@ const H = TICKS_PER_HOUR;
 const HEALTHY = new Set<BType>(['park', 'stadium', 'sports', 'pool']);
 const HUNTING = HOBBIES.indexOf('chasse');
 const CYCLING = HOBBIES.indexOf('vélo');
+/** Younger than this, nobody goes out alone except to school. */
+const LITTLE = 6;
+/** Hour at which children are expected in bed. */
+const BEDTIME = 20.5;
+/** What parents do with the little ones at their side. */
+const TOGETHER = new Set<Act>(['leisure', 'social', 'shop', 'beach', 'worship', 'clinic']);
 
 function nearest(w: World, a: Agent, list: Building[], ok?: (b: Building) => boolean): Building | null {
   const from = w.buildings.get(a.at) ?? w.buildings.get(a.home);
@@ -83,6 +89,12 @@ export function decide(w: World, a: Agent) {
     n = a.need,
     age = w.age(a),
     home = w.buildings.get(a.home) ?? null;
+  const little = age < LITTLE;
+  // The little ones stay with the parent who took them out, until that parent moves.
+  if (little && home && a.at !== home.id && a.act !== 'study' && w.parentAt(a)) {
+    go(w, a, a.act, w.buildings.get(a.at) ?? null, 0.5);
+    return;
+  }
   if (a.jail) {
     go(w, a, 'jail', w.of(a.city, 'prison')[0] ?? null, 24);
     return;
@@ -132,7 +144,7 @@ export function decide(w: World, a: Agent) {
       age < 18 ? nearest(w, a, w.of(a.city, 'school')) : a.edu === 3 ? null : nearest(w, a, w.of(a.city, 'univ'));
     if (s && !snowDay(w, c)) o.push(['study', 82 + a.tr.con * 0.2, s, clamp(16 - h, 3, 8)]);
   }
-  if (h >= 8 && h < 23.5) {
+  if (h >= 8 && h < (age < CHILD ? BEDTIME - 0.5 : 23.5) && !little) {
     const pl = HOBBY_PLACE[a.hobby];
     let p = pl === 'home' ? home : nearest(w, a, w.of(a.city, pl as BType));
     // A place made for it is better, when the town has one within reach.
@@ -165,8 +177,13 @@ export function decide(w: World, a: Agent) {
       if (t) o.push(['worship', gap(n.faith) * a.devotion * 0.009 + (cal.weekend ? 12 : 0), t, 1.2]);
     }
     if (a.friends.length || a.partner) {
-      const f = a.friends.length ? w.agents.get(r.pick(a.friends)[0]) : undefined,
-        fb = f && f.city === a.city && !f.jail ? w.buildings.get(f.home) : undefined;
+      // Nobody rings at the door of someone who is out.
+      let fb: Building | undefined;
+      for (let k = 0; k < 4 && !fb && a.friends.length; k++) {
+        const f = w.agents.get(r.pick(a.friends)[0]);
+        if (f?.home && f.at === f.home && f.city === a.city && !f.jail && f.act !== 'sleep')
+          fb = w.buildings.get(f.home);
+      }
       const place =
         r.chance(0.5) && fb
           ? fb
@@ -251,7 +268,9 @@ export function decide(w: World, a: Agent) {
   }
   a.why = o.slice(0, 3).map((q) => [q[0], Math.round(q[1])]);
   reflect(w, a, c, f, actIndex(o[0][0]));
-  go(w, a, o[0][0], o[0][2], o[0][3]);
+  // Children are home before bedtime.
+  const early = age < CHILD && h < BEDTIME && o[0][2] !== home;
+  go(w, a, o[0][0], o[0][2], early ? Math.max(0.4, Math.min(o[0][3], BEDTIME - 0.5 - h)) : o[0][3]);
 }
 
 /** Days of those who live in the woods: no office hours, but game, berries and long walks. */
@@ -269,22 +288,39 @@ export function load(id: number, was: Act, act: Act, to: Building | null): Load 
   if (to?.type === 'cemetery' || (act === 'social' && id % 5 === 0)) return 4;
   return (act === 'work' || was === 'work') && id % 3 === 0 ? 3 : undefined;
 }
+/** The little ones who leave with this adult: from home for an outing, and back home whatever happens next. */
+function family(w: World, a: Agent, act: Act, place: Building | null): Agent[] {
+  if (!a.kids.length || w.age(a) < ADULT) return [];
+  const out = a.at !== a.home,
+    h = w.cal.hour;
+  if (!(out && place?.id === a.home) && (!TOGETHER.has(act) || h < 8 || h > BEDTIME - 1.5)) return [];
+  return a.kids.flatMap((id) => {
+    const k = w.agents.get(id);
+    return k && k.home === a.home && k.at === a.at && w.age(k) < LITTLE && k.act !== 'sleep' ? [k] : [];
+  });
+}
 /** Starts the trip (car, bus or on foot), then the activity. */
 export function go(w: World, a: Agent, act: Act, place: Building | null, hours: number, fromCell = -1) {
   // The beach is no building: people leave the road at its closest street, and come back to it.
   const sand = act === 'beach' ? (beachOf(w, w.cities[a.city])?.road ?? -1) : -1,
     came = a.act === 'beach' ? (beachOf(w, w.cities[a.city])?.road ?? -1) : -1,
-    h = load(a.id, a.act, act, place);
+    h = load(a.id, a.act, act, place),
+    kids = fromCell < 0 ? family(w, a, act, place) : [];
   a.act = act;
   a.since = w.tick;
   let travel = 0;
-  unpark(w, a);
+  // Nothing waits outside for someone who is at home.
+  if (a.at === a.home) {
+    w.rides.delete(a.id);
+    unpark(w, a);
+  }
   const from = fromCell >= 0 ? fromCell : came >= 0 ? came : (w.buildings.get(a.at)?.road ?? -1),
     goal = place ? (place.id !== a.at ? place.road : -1) : sand;
   let to = goal;
   if (from >= 0 && to >= 0) {
     let path = w.roads.drive(from, to, a.id % 8);
     if (path && path.length > 1) {
+      unpark(w, a);
       const c = w.cities[a.city],
         age = w.age(a);
       let len = path.length,
@@ -307,21 +343,27 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         // One driver in nine prefers two wheels; cyclists are green, sporty, or simply young.
         moto = a.id % 9 === 0 && age < 58,
         cyclist = age > 10 && age < 68 && (a.op[0] > 25 || a.hobby === CYCLING || a.id % 6 === 0);
-      const m: TripMode =
-        fromCell >= 0 ||
-        (wantCar && !(bus && w.rng.chance((c.policies.includes('freeBus') ? 0.6 : 0.3) + (line ? 0.25 : 0) + hard)))
-          ? fair && moto && fromCell < 0
+      const own = w.rides.get(a.id),
+        away = fromCell < 0 && a.at !== a.home;
+      const m: TripMode = away
+        ? // Out already: back with what waits outside, or else by bus or on foot.
+          (own ?? (bus && len > 8 ? 2 : 0))
+        : fromCell >= 0 ||
+            (wantCar && !(bus && w.rng.chance((c.policies.includes('freeBus') ? 0.6 : 0.3) + (line ? 0.25 : 0) + hard)))
+          ? fair && moto && fromCell < 0 && !kids.length
             ? 4
             : 1
-          : fair && cyclist && len > 5 && len < 30
+          : fair && cyclist && !kids.length && len > 5 && len < 30
             ? 3
             : bus && len > 8
               ? 2
               : 0;
+      if (place?.id === a.home) w.rides.delete(a.id);
+      else if (m === 1 || m === 3 || m === 4) w.rides.set(a.id, m);
       if (m === 2 && line) line.r.now[line.a]++;
       let time = 0,
         lost = 0;
-      if (m === 1 && place && place.type !== 'res' && fromCell < 0) {
+      if (m === 1 && place && place.id !== a.home && fromCell < 0) {
         const spot = park(w, a, place);
         if (spot && spot !== place) {
           // The car stops at the car park; the last steps are on foot.
@@ -372,6 +414,8 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         )
       ) {
         crash(w, a, c, path[path.length >> 1] % CELLS);
+        w.rides.delete(a.id);
+        unpark(w, a);
         place = null;
         hours = 3;
         travel = Math.max(1, travel >> 1);
@@ -389,12 +433,31 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
       };
       w.trips.set(a.id, t);
       w.newTrips.push(t);
+      // Hand in hand: the little ones walk the same way, one step behind. In a car or a bus they are on the back seat.
+      if (!m && place)
+        for (const k of kids) {
+          const q: TripDTO = { ...t, i: k.id, y: 1, w: a.id };
+          delete q.h;
+          w.trips.set(k.id, q);
+          w.newTrips.push(q);
+        }
     }
   }
   a.lr -= Math.min(0.12, travel * 0.004); // time lost on the road counts
   if (place) a.at = place.id;
   else if (sand >= 0) a.at = 0;
   w.wake(a, w.tick + travel + Math.max(3, Math.round(hours * H)));
+  if (place || sand >= 0)
+    for (const k of kids) {
+      complete(w, k);
+      if (!w.agents.has(k.id)) continue;
+      // Shopping is no game, but the outing is.
+      k.act = place?.id === a.home ? 'home' : act === 'beach' ? 'beach' : 'leisure';
+      k.since = w.tick;
+      k.at = a.at;
+      // The parent decides first, a moment before.
+      w.wake(k, a.next + 1);
+    }
 }
 
 /** Effects of the activity that just ended on the citizen and the world. */
@@ -419,6 +482,11 @@ export function complete(w: World, a: Agent) {
       n.fun = clamp(n.fun + 8);
       n.energy = clamp(n.energy + 6);
       if (a.partner || a.kids.length) n.social = clamp(n.social + 8);
+      // The whole house is a playground.
+      if (w.age(a) < LITTLE) {
+        n.fun = clamp(n.fun + 26);
+        n.social = clamp(n.social + 22);
+      }
       break;
     case 'shop': {
       const spend = Math.min(Math.max(8, a.money * 0.06), 90);

@@ -78,7 +78,7 @@ import { LEAVES, leaves } from './foliage.ts';
 import { GAIT, MANNER, stroll } from './gaits.ts';
 import { grading } from './grade.ts';
 import { cull, grove, type Planted, Sight } from './grove.ts';
-import { advance, inside, type Journey, shown } from './journeys.ts';
+import { advance, guide, inside, type Journey, shown } from './journeys.ts';
 import { STROLL } from './leisure.ts';
 import { Life } from './life.ts';
 import {
@@ -762,6 +762,9 @@ const doing = (act: number, id: number, young: boolean, at: string) =>
               : id % 4 === 0
                 ? 'phone'
                 : 'idle';
+/** Height of children compared with adults: under thirteen, and those who still hold a hand. */
+const CHILDHOOD = 0.74,
+  TODDLER = 0.56;
 
 export class View {
   r: T.WebGLRenderer;
@@ -3072,10 +3075,16 @@ export class View {
     this.wet = [];
     this.held = [];
     // People step aside for each other before anybody is drawn.
-    const walkers: (Walker & { tr: Journey })[] = [];
+    const walkers: (Walker & { tr: Journey })[] = [],
+      // Children by the hand: they walk beside their parent, on the side of the houses.
+      led: Journey[] = [];
     if (!wide)
       for (const tr of S.trips.values()) {
         if (tr.m || tr.rest || inside(tr) || tr.i === this.pilot.who) continue;
+        if (guide(S.trips, tr)) {
+          led.push(tr);
+          continue;
+        }
         const p = this.along(tr, tr.e / (tr.L || 1));
         if (!this.sight.has(p.x, this.lift, p.z, 0.3) && S.follow !== tr.i && S.agent?.id !== tr.i) continue;
         const lane = 0.37 + hash(tr.i) * 0.07 + tr.side;
@@ -3110,7 +3119,7 @@ export class View {
           0,
           this.beat > 0 && !tr.held,
           0,
-          shown(tr),
+          shown(tr) * (tr.y ? CHILDHOOD : 1),
           tr.g,
         );
         if (tr.h && this.zoom < 45 && shown(tr) > 0.6 && !this.pilot.on) {
@@ -3128,6 +3137,30 @@ export class View {
             1,
           );
       }
+    const hands = new Map<number, number>();
+    for (const tr of led) {
+      const by = guide(S.trips, tr)!,
+        k = hands.get(by.i) ?? 0,
+        p = this.along(by, by.e / (by.L || 1)),
+        door = Math.max(0, 1 - Math.min(by.e, by.L - by.e) / 0.45),
+        // The first on one side, the second on the other, the next ones behind.
+        off = 0.37 + hash(by.i) * 0.07 + by.side + door * door * 0.16 + (k % 2 ? -0.062 : 0.062),
+        late = 0.012 + (k >> 1) * 0.09;
+      hands.set(by.i, k + 1);
+      this.actor(
+        n,
+        0,
+        tr.i,
+        p.x - Math.cos(p.a) * off - Math.sin(p.a) * late,
+        p.z + Math.sin(p.a) * off - Math.cos(p.a) * late,
+        p.a,
+        0,
+        0,
+        this.beat > 0 && !by.held,
+        0,
+        shown(by) * TODDLER,
+      );
+    }
     this.traffic.hurdle = this.pilot.hurdle;
     for (const [k, id, x, z, a, pitch, lean, walks] of this.pilot.actors())
       this.actor(n, k, id, x, z, a, pitch, lean, walks);
@@ -3187,7 +3220,21 @@ export class View {
         Math.max(0.01, size) *
         (k === 0 ? Math.max(1, Math.min(1.7, this.zoom / 13)) : Math.max(1, Math.min(1.5, this.zoom / 26))),
       y = this.yRoad(x, z) + up;
-    if (!k && this.folks(`p${id}`, passer(id), x, y - 0.02, z, a)) return;
+    if (
+      !k &&
+      this.folks(
+        `p${id}`,
+        passer(id),
+        x,
+        y - 0.02,
+        z,
+        a,
+        undefined,
+        STAND,
+        S.trips.get(id)?.w ? TODDLER : S.trips.get(id)?.y ? CHILDHOOD : 1,
+      )
+    )
+      return;
     const model = k === 1 ? vehicleOf(hash(id * 1.7 + 2)) : 'sedan';
     if (k && this.pilot.on && isCar(model) && this.ride(k, id, x, y, z, a, pitch, lean)) return;
     if (k && k !== 3) this.beam(x, y, z, a, big);
@@ -3288,12 +3335,22 @@ export class View {
       }
   }
   /** Draws somebody near the player with a real body. False: the simple figure of the map will do. */
-  private folks(key: string, kind: Kind, x: number, y: number, z: number, a: number, act?: string, o = STAND) {
+  private folks(
+    key: string,
+    kind: Kind,
+    x: number,
+    y: number,
+    z: number,
+    a: number,
+    act?: string,
+    o = STAND,
+    size = 1,
+  ) {
     const c = this.pilot.cam.position;
     return (
       this.pilot.bodies &&
       this.pilot.on &&
-      this.cast.put({ key, kind, act }, x, y, z, a, 1, o, Math.hypot(x - c.x, z - c.z))
+      this.cast.put({ key, kind, act }, x, y, z, a, size, o, Math.hypot(x - c.x, z - c.z))
     );
   }
   /** The car of whoever has arrived waits along the kerb, in front of the door. `kerb`: places taken by building. */

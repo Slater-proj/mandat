@@ -136,6 +136,13 @@ Tout se passe chez le joueur ; le serveur ne reçoit qu'un résultat (`earth`, `
 - `view/bends.ts` : rues et trottoirs suivent la même courbe, à largeur constante.
 - Sauvegarde v17, avec migration et témoin de la v16.
 
+## Des vies qui se tiennent (1.5)
+- **Allers et retours.** `World.rides` dit ce qui attend chacun dehors (voiture, vélo, moto). Parti en bus, on ne rentre pas au volant.
+- **Tout-petits.** Sous six ans, on ne sort qu'avec un parent (`family` dans `mind.ts`) ou pour l'école. Le trajet de l'enfant porte `w`, l'identifiant de qui lui tient la main ; le client les fait marcher côte à côte.
+- **Visites.** On ne sonne que chez quelqu'un qui est là. Les moins de treize ans sont rentrés à 20 h 30.
+- **Thermomètre.** Trois degrés par heure au plus, et l'air change dans les sept heures qui précèdent un nouveau temps.
+- **Voisinage.** Les maires PNJ éloignent écoles et soins des nuisances, et les nuisances des logements.
+
 ### Pourquoi pas un grand modèle pour chaque habitant ?
 Trois mille habitants prennent des dizaines de milliers de décisions par jour de jeu. Un petit réseau répond en microsecondes ; un modèle de langage, en secondes. Le grand modèle est donc placé là où il est bon : une question rare, générale, où les mots comptent. Les calculs répétés (déplacements, batailles) restent à des méthodes rapides et vérifiables.
 

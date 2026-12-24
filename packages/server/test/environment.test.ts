@@ -155,6 +155,24 @@ describe('le ciel', () => {
   });
 });
 
+describe('le thermomètre', () => {
+  it('monte et descend par degrés, et sent venir le changement de temps', () => {
+    const { w } = withPlayer(3);
+    w.opts.wrath = 0;
+    run(w, 1);
+    let was = w.weather.temp,
+      wet = 0;
+    for (let i = 0; i < 24 * 96; i++) {
+      run(w, 1 / 24);
+      const { kind, temp } = w.weather;
+      expect(Math.abs(temp - was)).toBeLessThanOrEqual(kind === 'snow' ? 6 : 3);
+      was = temp;
+      if (kind === 'rain') wet++;
+      if (kind === 'snow') expect(temp).toBeLessThanOrEqual(2);
+    }
+    expect(wet).toBeGreaterThan(10);
+  });
+});
 describe('la pollution', () => {
   it('dérive avec le vent et se dissipe quand la source s’arrête', () => {
     const { w } = withPlayer(42);

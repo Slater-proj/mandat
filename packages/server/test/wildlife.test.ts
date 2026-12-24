@@ -6,6 +6,7 @@ import { addHerd, count, faunaDaily, faunaTick, fell, shoot } from '../src/sim/f
 import { capacity, forageDaily, graze, sense } from '../src/sim/habitat.ts';
 import { upstream } from '../src/sim/journeys.ts';
 import { deserialize, serialize, type World } from '../src/sim/world.ts';
+import { run, withPlayer } from './helpers.ts';
 
 /** Nature alone: animals live their days without the cost of running cities. */
 const wild = (w: World, days: number) => {
@@ -27,6 +28,24 @@ const beast = (o: Partial<Beast>, k: keyof typeof ANIMALS = 'deer'): Beast => ({
   ...o,
 });
 
+describe('déplacements', () => {
+  it('une bête qui traverse la ville contourne les maisons', () => {
+    const { w, c } = withPlayer(42);
+    run(w, 6);
+    w.herds = [];
+    const h = addHerd(w, 'deer', c.x - 14, c.y - 1, 3);
+    let steps = 0;
+    for (let i = 0; i < 400 && Math.abs(h.x - c.x) < 16; i++) {
+      Object.assign(h, { tx: c.x + 15, ty: c.y + 1, hunger: 0 });
+      w.tick++;
+      const was = h.x;
+      faunaTick(w);
+      if (h.x !== was) steps++;
+      expect(w.at[idx(Math.round(h.x), Math.round(h.y))]).toBe(0);
+    }
+    expect(steps).toBeGreaterThan(20);
+  });
+});
 describe('cycle de vie des animaux', () => {
   it('naît au printemps, grandit, vieillit et meurt', () => {
     const w = createWorld(5);

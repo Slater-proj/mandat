@@ -68,7 +68,9 @@ export const inside = (j: Journey) => j.age < 0;
 /** A trip starts now, or after the one still on show. */
 export function depart(all: Map<number, Journey>, t: TripDTO) {
   const j = all.get(t.i);
-  if (j && !j.rest) j.next = t;
+  // The little ones follow whoever holds their hand, whatever they were doing.
+  if (t.w) all.set(t.i, journey(t));
+  else if (j && !j.rest) j.next = t;
   else all.set(t.i, queue(journey(t)));
 }
 /** `dt`: seconds, already multiplied by the speed of the game. */
@@ -76,6 +78,16 @@ export function advance(all: Map<number, Journey>, dt: number) {
   if (!dt) return;
   for (const [c, d] of doors) d > dt ? doors.set(c, d - dt) : doors.delete(c);
   for (const [id, j] of all) {
+    const by = guide(all, j);
+    if (by) {
+      Object.assign(j, { e: by.e, age: by.age, rest: 0 });
+      continue;
+    }
+    // The parent is still busy with an earlier errand: the child waits indoors.
+    if (j.w && all.get(j.w)?.next?.s === j.s) {
+      j.age = -1;
+      continue;
+    }
     j.age += dt;
     if (j.age < 0) continue;
     // Somebody expected elsewhere hurries up.
@@ -89,6 +101,11 @@ export function advance(all: Map<number, Journey>, dt: number) {
     else if (!j.next && j.rest > (wheels(j) && !outward(j) ? PARKED : 0)) all.delete(id);
   }
 }
+/** The person who holds the hand of this one, when both are on the same way. */
+export const guide = (all: Map<number, Journey>, j: Journey) => {
+  const by = j.w ? all.get(j.w) : undefined;
+  return by?.s === j.s ? by : undefined;
+};
 const wheels = (j: Journey) => j.m === 1 || j.m === 4;
 const pause = (id: number) => 5 + ((id * 7919) % 97) / 8;
 /** The last cell is on the edge of the map: the road goes on, and so do they. */

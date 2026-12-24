@@ -707,7 +707,8 @@ export function outskirts(
             (t === 'lumber' ? 0 : trees * 0.12) +
             own * 0.25 -
             (bad ? near * 0.8 + Math.abs(dist - 22) * 0.8 : dist * 1.1 - Math.min(near, 14) * 0.5) +
-            w.rng.range(0, 4);
+            w.rng.range(0, 4) -
+            (FRAIL.has(t) ? Math.min(60, w.nuisance[idx(x, y)]) * 0.9 : 0);
         if (!best || score > best.score) best = { x, y, end: i, score };
       }
     return seen >= (on ? 8 : SITES);
@@ -842,6 +843,17 @@ export function motorway(w: World, c: City): boolean {
   return done > 0;
 }
 
+/** Those whom smoke and lorries harm most: nobody opens a school against the fence of a tip. */
+const FRAIL = new Set<BType>(['school', 'clinic', 'hospital', 'park', 'univ', 'library', 'pool', 'culture', 'temple']);
+/** Homes and frail places within three cells of a plot. */
+function neighbours(w: World, x: number, y: number, n: number) {
+  let k = 0;
+  for (const i of w.footprint(x - 3, y - 3, n + 6)) {
+    const b = w.at[i] ? w.buildings.get(w.at[i]) : undefined;
+    if (b && !b.dead && (b.type === 'res' || FRAIL.has(b.type))) k++;
+  }
+  return k;
+}
 /** Finds the best free spot along a connected road. */
 export function place(w: World, c: City, t: BType, plan: { reserve: number; later?: boolean }): boolean {
   const d = BUILDINGS[t];
@@ -902,6 +914,8 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
       if (spot) s = -(Math.abs(x - spot.x) + Math.abs(y - spot.y)) * 2;
       if (lay) s -= lay[idx(x, y)] * 0.55;
       s -= f.filter((i) => w.zone[i]).length * 6;
+      if (dirty) s -= Math.min(16, neighbours(w, x, y, d.size)) * 2.5;
+      else if (FRAIL.has(t)) s -= Math.min(60, w.nuisance[idx(x, y)]) * 0.9;
       s += w.rng.range(0, 6);
       if (s > best) {
         best = s;

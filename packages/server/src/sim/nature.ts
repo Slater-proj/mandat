@@ -22,16 +22,16 @@ const CLIMATE: Record<Weather, [number, number, number, number]> = {
 };
 /** What tends to follow what: multiplies the climate. Anything not listed counts for 1. */
 const NEXT: Partial<Record<Weather, Partial<Record<Weather, number>>>> = {
-  clear: { rain: 0.15, storm: 0.1, hail: 0, drizzle: 0.2, cloudy: 2.2, snow: 0.3, heatwave: 1.6, coldsnap: 1.5 },
+  clear: { rain: 0.1, storm: 0.05, hail: 0, drizzle: 0.2, cloudy: 2.2, snow: 0.3, heatwave: 1.6, coldsnap: 1.5 },
   cloudy: { rain: 2.2, drizzle: 2, storm: 1.5, snow: 2.4, clear: 1.2, heatwave: 0.2, cloudy: 0.1 },
-  drizzle: { rain: 2, cloudy: 1.5, clear: 0.6, heatwave: 0, drizzle: 0 },
-  rain: { cloudy: 1.6, clear: 1, storm: 1.4, fog: 2, heatwave: 0, rain: 0.2 },
-  storm: { clear: 2, rain: 2, cloudy: 1.4, heatwave: 0, storm: 0, hail: 0 },
-  hail: { rain: 2, clear: 1.5, heatwave: 0, hail: 0 },
-  wind: { clear: 1.6, rain: 1.6, storm: 1.4, fog: 0, wind: 0.1 },
-  fog: { clear: 2.2, cloudy: 1.4, storm: 0, wind: 0.4, fog: 0 },
-  snow: { coldsnap: 2.2, clear: 1.4, cloudy: 1.2, snow: 0.3, rain: 0.4 },
-  coldsnap: { clear: 2, snow: 1.6, rain: 0.1, fog: 1.4, coldsnap: 0.1 },
+  drizzle: { rain: 2, cloudy: 1.5, clear: 0.6, storm: 0.4, hail: 0, heatwave: 0, coldsnap: 0.3, drizzle: 0 },
+  rain: { cloudy: 1.6, clear: 1, storm: 1.4, fog: 2, heatwave: 0, coldsnap: 0.3, rain: 0.2 },
+  storm: { clear: 1.2, rain: 2, cloudy: 2, heatwave: 0, coldsnap: 0, fog: 0.5, storm: 0, hail: 0 },
+  hail: { rain: 2, clear: 1.5, heatwave: 0, coldsnap: 0, fog: 0.2, hail: 0 },
+  wind: { clear: 1.6, rain: 1.6, storm: 1.4, hail: 0.3, fog: 0, wind: 0.1 },
+  fog: { clear: 2.2, cloudy: 1.4, storm: 0, hail: 0, wind: 0.4, fog: 0 },
+  snow: { coldsnap: 2.2, clear: 1.4, cloudy: 1.2, snow: 0.3, rain: 0.4, storm: 0, hail: 0 },
+  coldsnap: { clear: 2, snow: 1.6, rain: 0.1, drizzle: 0.2, storm: 0, hail: 0, fog: 1.4, coldsnap: 0.1 },
   heatwave: { storm: 5, hail: 3, clear: 1.6, rain: 0.8, heatwave: 0.1, fog: 0 },
 };
 /** Shortest and longest spell, in hours. */
@@ -103,7 +103,7 @@ export function foresee(w: World) {
 export function impose(w: World, kind: Weather, ticks: number) {
   Object.assign(w.weather, { kind, until: w.sun + ticks * w.pace, next: [], wind: windOf(w, kind) });
   foresee(w);
-  thermometer(w);
+  w.weather.temp = airOf(w, kind);
 }
 /** Usual temperature of each season, reached in its middle: the year warms and cools a little every day. */
 const MILD = [4, 14, 25, 13];
@@ -113,19 +113,31 @@ export function warmth(turn: number) {
     u = t - a;
   return MILD[a] + (MILD[(a + 1) % 4] - MILD[a]) * u;
 }
+/** Drops fall from it, not flakes. */
+const LIQUID = new Set<Weather>(['rain', 'drizzle', 'storm']);
+/** Dust in the high atmosphere and great disasters: the nuclear winter comes on top of any sky. */
+const burden = (w: World) => (w.wrath && w.tick >= w.wrath.from ? (GRIP[w.wrath.k] ?? 0) : 0) - w.dim * 0.14;
 /** Season, hour and sky. A sky ordered out of season brings its own air: no snow at twenty degrees. */
+function airOf(w: World, kind: Weather) {
+  const { turn, hour } = w.sky,
+    temp = warmth(turn) + (HEAT[kind] ?? 0) + Math.sin(((hour - 9) / 24) * Math.PI * 2) * 5,
+    low = kind === 'heatwave' ? 29 : LIQUID.has(kind) ? 1 : -40,
+    high = kind === 'snow' ? 1 : kind === 'coldsnap' ? -4 : 50;
+  return Math.round(Math.max(low, Math.min(high, temp)) + burden(w));
+}
+/** Hours before a change of sky during which the new air already makes itself felt, and degrees gained or lost in one. */
+const FRONT = 7,
+  PACE = 3;
+/** The air warms and cools step by step, and begins to do so before the sky turns: that is how one feels snow coming. */
 function thermometer(w: World) {
   const W = w.weather,
-    { turn, hour } = w.sky,
-    temp = warmth(turn) + (HEAT[W.kind] ?? 0) + Math.sin(((hour - 9) / 24) * Math.PI * 2) * 5,
-    low = W.kind === 'heatwave' ? 29 : -40,
-    high = W.kind === 'snow' ? 1 : W.kind === 'coldsnap' ? -4 : 50;
-  // Dust in the high atmosphere: the nuclear winter comes on top of any sky.
-  W.temp = Math.round(
-    Math.max(low, Math.min(high, temp)) -
-      w.dim * 0.14 +
-      (w.wrath && w.tick >= w.wrath.from ? (GRIP[w.wrath.k] ?? 0) : 0),
-  );
+    now = airOf(w, W.kind),
+    left = (W.until - w.sun) / TICKS_PER_HOUR,
+    then = left < FRONT && W.next.length ? airOf(w, W.next[0][0]) : now,
+    goal = now + (then - now) * Math.max(0, 1 - left / FRONT);
+  W.temp = Math.round(Math.max(W.temp - PACE, Math.min(W.temp + PACE, goal)));
+  // As long as it snows, it is cold enough to snow.
+  if (W.kind === 'snow') W.temp = Math.min(W.temp, 2);
 }
 const windOf = (w: World, k: Weather) =>
   k === 'storm' || k === 'wind' || k === 'hail'
@@ -172,7 +184,9 @@ export function weatherHourly(w: World) {
   foresee(w);
   if (w.sun >= W.until) {
     W.began = w.tick;
-    const [k] = W.next.shift()!;
+    let [k] = W.next.shift()!;
+    // Rain that would fall through freezing air is snow.
+    if (LIQUID.has(k) && warmth(w.sky.turn) + burden(w) < 0) k = 'snow';
     W.kind = k;
     foresee(w);
     W.until = W.next[0][1];

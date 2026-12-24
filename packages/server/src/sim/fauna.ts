@@ -203,7 +203,9 @@ export function faunaTick(w: World) {
       hungry = isPredator(h.k) && h.hunger > 48;
     if (h.s === 0) {
       if (hungry && gap < 1.5) hunt(w, h);
-      else if (gap < 0.6 && r.chance(night ? 0.3 : 0.12)) wander(w, h, hunters);
+      // Nobody naps in the middle of a street.
+      else if (gap < 0.6 && (w.road[idx(Math.round(h.x), Math.round(h.y))] || r.chance(night ? 0.3 : 0.12)))
+        wander(w, h, hunters);
     }
     if (gap <= 0.1) {
       // A flock that reached the edge of the map waits there to leave: it does not settle.
@@ -211,9 +213,22 @@ export function faunaTick(w: World) {
       continue;
     }
     const step = Math.min(gap, (d.speed * HERD_STEP * (hungry ? 1.6 : 1)) / TICKS_PER_HOUR),
-      nx = h.x + ((h.tx - h.x) / gap) * step,
-      ny = h.y + ((h.ty - h.y) / gap) * step,
-      i = idx(clamp(Math.round(nx), 0, MAP - 1), clamp(Math.round(ny), 0, MAP - 1));
+      way = Math.atan2(h.ty - h.y, h.tx - h.x),
+      cell = (x: number, y: number) => idx(clamp(Math.round(x), 0, MAP - 1), clamp(Math.round(y), 0, MAP - 1)),
+      // Walls are walked around, not through: first to one side, then to the other, wider and wider.
+      side = h.id % 2 ? 1 : -1;
+    let nx = h.x + Math.cos(way) * step,
+      ny = h.y + Math.sin(way) * step;
+    if (h.s === 0 && !isBird(h.k) && w.at[cell(nx, ny)] && !w.at[cell(h.x, h.y)])
+      for (const turn of [0.7, -0.7, 1.4, -1.4, 2.1, -2.1]) {
+        const x = h.x + Math.cos(way + turn * side) * step,
+          y = h.y + Math.sin(way + turn * side) * step;
+        if (w.at[cell(x, y)] || w.isWater(cell(x, y))) continue;
+        nx = x;
+        ny = y;
+        break;
+      }
+    const i = cell(nx, ny);
     // Birds on their way fly over everything.
     if (h.s === 2 || !w.isWater(i)) {
       h.x = nx;

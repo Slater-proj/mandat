@@ -2,6 +2,8 @@ import { idx, MAP, type TripDTO } from '@mandat/shared';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { furrow, stroll } from '../src/view/gaits.ts';
 
+import type { Journey } from '../src/view/journeys.ts';
+
 type Journeys = typeof import('../src/view/journeys.ts');
 let J: Journeys;
 beforeAll(async () => {
@@ -76,6 +78,32 @@ describe('trips on show', () => {
   });
 });
 
+describe('hand in hand', () => {
+  it('a child keeps step with the parent, even one who is held up or still busy', () => {
+    const all = new Map<number, Journey>(),
+      way = line(80, 90, 80);
+    J.depart(all, trip(1, 0, line(70, 74, 80)));
+    // The outing is announced while the parent still walks home from work.
+    J.depart(all, { ...trip(1, 0, way), s: 50 });
+    J.depart(all, { ...trip(2, 0, way), s: 50, y: 1, w: 1 });
+    J.advance(all, 0.5);
+    expect(J.inside(all.get(2)!)).toBe(true);
+    let together = 0;
+    for (let i = 0; i < 900 && all.has(1); i++) {
+      const p = all.get(1)!;
+      if (p.s === 50) p.held = i % 7 === 0;
+      J.advance(all, 0.1);
+      const [a, b] = [all.get(1), all.get(2)];
+      if (a?.s === 50 && b && a.age > 0.2 && !a.rest) {
+        expect(Math.abs(a.e - b.e)).toBeLessThan(0.08);
+        together++;
+      }
+    }
+    expect(together).toBeGreaterThan(30);
+    for (let i = 0; i < 40; i++) J.advance(all, 0.5);
+    expect(all.size).toBe(0);
+  });
+});
 describe('strolls and furrows', () => {
   it('never jump, and stand still between two walks', () => {
     let still = 0;

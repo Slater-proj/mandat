@@ -179,4 +179,14 @@ describe('migration des sauvegardes', () => {
     run(again, 1);
     expect(serialize(again)).toBe(serialize(w));
   });
+  it('une partie 1.4 garde ses voitures garées, et chacun rentre avec la sienne', () => {
+    const w = load(17);
+    expect(w.parked.size).toBeGreaterThan(0);
+    expect([...w.rides.keys()].sort()).toEqual([...w.parked.keys()].sort());
+    run(w, 1);
+    const again = deserialize(serialize(w));
+    run(w, 1);
+    run(again, 1);
+    expect(serialize(again)).toBe(serialize(w));
+  });
 });

@@ -31,7 +31,8 @@ export function unpark(w: World, a: Agent) {
 }
 /** Finds a place for a car near `b`. Null: none, and the driver goes round and round. */
 export function park(w: World, a: Agent, b: Building): Building | null {
-  let at: Building | null = used(w, b.id) < room(b) ? b : null;
+  // Visitors squeeze in: nobody keeps count of the cars in front of a house.
+  let at: Building | null = b.type === 'res' || used(w, b.id) < room(b) ? b : null;
   if (!at) {
     let best = STROLL;
     for (const t of Object.keys(CAR_PARKS) as BType[])
@@ -86,6 +87,7 @@ export function parkingDaily(w: World) {
     if (n < 0.5) w.seek.delete(id);
     else w.seek.set(id, n);
   }
+  for (const id of w.rides.keys()) if (!w.agents.has(id)) w.rides.delete(id);
   for (const [id, at] of w.parked) if (!w.agents.has(id) || !w.buildings.has(at)) w.parked.delete(id);
   w.lots.clear();
   for (const at of w.parked.values()) w.lots.set(at, used(w, at) + 1);

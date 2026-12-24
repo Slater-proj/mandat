@@ -875,6 +875,8 @@ export class World {
   newTrips: TripDTO[] = [];
   /** Cars at rest: building where each driver left theirs, and how many stand at each building. */
   parked = new Map<number, number>();
+  /** What waits outside for those who are out: they go home with what they came with (1 car, 3 bicycle, 4 motorbike). */
+  rides = new Map<number, 1 | 3 | 4>();
   /** What the crowd adds to the time each cell of street takes, 0 to 4: drivers know which ones are blocked. */
   crowd = new Uint8Array(CELLS);
   lots = new Map<number, number>();
@@ -900,6 +902,13 @@ export class World {
       l = this.diary.get(t);
     if (l) l.push(a.id);
     else this.diary.set(t, [a.id]);
+  }
+  /** One of the parents is in the same place. */
+  parentAt(a: Agent) {
+    return a.parents.some((id) => {
+      const p = this.agents.get(id);
+      return !!p && p.at === a.at && (a.at !== 0 || p.act === 'beach');
+    });
   }
   /** Citizens due now, oldest identifier first, each of them once. */
   due(): number[] {
@@ -1265,7 +1274,7 @@ export const encodeLayer = b64;
 
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 17,
+    v: 18,
     side: w.side,
     tick: w.tick,
     seed: w.seed,
@@ -1276,6 +1285,7 @@ export function serialize(w: World): string {
     traffic: b64(w.traffic),
     crowd: b64(w.crowd),
     parked: [...w.parked],
+    rides: [...w.rides],
     seek: [...w.seek],
     pollution: b64(w.pollution),
     value: b64(w.value),
@@ -1368,7 +1378,8 @@ export function deserialize(json: string): World {
   if (d.v === 14) migrate14(d);
   if (d.v === 15) migrate15(d);
   if (d.v === 16) migrate16(d);
-  if (d.v !== 17) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 17) migrate17(d);
+  if (d.v !== 18) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -1391,6 +1402,7 @@ export function deserialize(json: string): World {
   w.traffic = f32(d.traffic);
   w.crowd = u8(d.crowd);
   w.parked = new Map(d.parked);
+  w.rides = new Map(d.rides);
   w.seek = new Map(d.seek);
   for (const at of w.parked.values()) w.lots.set(at, (w.lots.get(at) ?? 0) + 1);
   w.pollution = f32(d.pollution);
@@ -1429,6 +1441,11 @@ const PLOTS_V7: Partial<Record<BType, number>> = Object.fromEntries([
   ...'hospital courthouse rescue gasplant hydro station wheel arch glasshouse'.split(' ').map((t) => [t, 2]),
   ['intl', 4],
 ]);
+/** v17 (1.4) to v18 (1.5): people go home with what they came with. Cars were the only thing left outside until then. */
+function migrate17(d: Save) {
+  d.v = 18;
+  d.rides = (d.parked as [number, number][]).map(([id]) => [id, 1]);
+}
 /** v16 (1.3) to v17 (1.4): cars take room. The streets are empty on the first morning, and fill up by themselves. */
 function migrate16(d: Save) {
   d.v = 17;

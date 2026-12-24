@@ -640,6 +640,8 @@ export interface TripDTO {
   i: number;
   /** Child on the way. */
   y?: 1;
+  /** Holding the hand of this person, who makes the same trip. */
+  w?: number;
   /** Way of walking, when it is not the ordinary one (see HUMOURS). */
   g?: number;
   /** What they carry, when it says where they come from or go to. */

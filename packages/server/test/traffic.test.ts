@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { type BType, CAR_PARKS, MAP, ROAD_CAPACITY, WATER } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { createWorld } from '../src/sim/engine.ts';
@@ -87,6 +89,50 @@ describe('ce que l’on porte', () => {
     expect(seen.some((t) => t.h)).toBe(true);
     // Only walkers have something in hand: the others put it in the boot.
     expect(seen.every((t) => !t.h || t.m === 0)).toBe(true);
+  });
+});
+/** A town that has already grown: a new one has too few drivers and children. */
+const grown = () =>
+  deserialize(gunzipSync(fs.readFileSync(new URL('./fixtures/world-v7.json.gz', import.meta.url))).toString());
+describe('allers et retours', () => {
+  it('on rentre avec ce qui attend dehors, jamais avec une voiture restée à la maison', () => {
+    const w = grown();
+    run(w, 1);
+    w.newTrips = [];
+    const was = new Map<number, number>();
+    let back = 0;
+    for (let i = 0; i < 288; i++) {
+      const out = new Map([...w.agents.values()].map((a) => [a.id, a.at !== a.home]));
+      run(w, 1 / 144);
+      for (const t of w.newTrips) {
+        const a = w.agents.get(t.i);
+        if (!a || a.act === 'arrive') continue;
+        if (out.get(a.id) && was.has(a.id) && (t.m === 1 || t.m === 4)) {
+          expect(was.get(a.id)).toBe(t.m);
+          back++;
+        }
+        was.set(a.id, t.m);
+      }
+      w.newTrips = [];
+    }
+    expect(back).toBeGreaterThan(20);
+  });
+  it('les tout-petits ne sortent qu’avec un parent, ou pour l’école', () => {
+    const w = grown();
+    run(w, 1);
+    w.newTrips = [];
+    let seen = 0;
+    for (let i = 0; i < 432; i++) {
+      run(w, 1 / 144);
+      for (const t of w.newTrips) {
+        const a = w.agents.get(t.i);
+        if (!a || w.age(a) >= 6 || a.at === a.home || a.act === 'study' || a.act === 'arrive') continue;
+        expect(w.parentAt(a)).toBe(true);
+        seen++;
+      }
+      w.newTrips = [];
+    }
+    expect(seen).toBeGreaterThan(5);
   });
 });
 describe('stationnement', () => {
