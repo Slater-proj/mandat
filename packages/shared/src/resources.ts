@@ -164,6 +164,39 @@ export const MODES: Partial<Record<BType, Mode[]>> = {
     { name: 'Scène populaire', desc: 'Salles pleines, critiques vides.', income: 10, effect: 0.95 },
     { name: 'Entrée libre', desc: 'La culture pour tous.', cost: 1.5, effect: 1.2, mood: 0.08 },
   ],
+  library: [
+    { name: 'Horaires de bureau', desc: 'Ouverte quand vous travaillez.' },
+    { name: 'Ouverte le soir', desc: 'Les étudiants et les insomniaques vous remercient.', cost: 1.4, effect: 1.25 },
+  ],
+  pool: [
+    { name: 'Tarif familial', desc: 'Des enfants, du chlore, des cris.' },
+    { name: 'Club nautique', desc: 'Les lignes d’eau se paient.', income: 14, effect: 0.85 },
+    { name: 'Entrée libre', desc: 'Tout le quartier se baigne.', cost: 1.5, effect: 1.2, mood: 0.08 },
+  ],
+  museum: [
+    { name: 'Collection permanente', desc: 'La ville, de sa fondation à hier.' },
+    { name: 'Grandes expositions', desc: 'On vient de loin, et on paie.', cost: 1.5, income: 34 },
+    { name: 'Gratuit le dimanche', desc: 'Des familles entières découvrent la peinture.', cost: 1.2, mood: 0.07 },
+  ],
+  zoo: [
+    { name: 'Parc de visite', desc: 'Du pop-corn et des girafes.' },
+    {
+      name: 'Conservation',
+      desc: 'Moins de spectacle : la faune sauvage de la région s’en porte mieux.',
+      effect: 0.85,
+    },
+  ],
+  fair: [
+    { name: 'Saison ordinaire', desc: 'Il tourne quand il fait beau.' },
+    {
+      name: 'Nocturnes',
+      desc: 'Des lumières jusqu’à minuit, et des voisins furieux.',
+      cost: 1.25,
+      income: 26,
+      mood: -0.05,
+    },
+    { name: 'Billet solidaire', desc: 'Même les plus pauvres montent dans le grand huit.', cost: 1.3, mood: 0.12 },
+  ],
   prison: [
     { name: 'Régime classique', desc: 'Peines exécutées.' },
     { name: 'Réinsertion', desc: 'Deux fois moins de récidive.', cost: 1.4 },

@@ -69,4 +69,12 @@ export const BICO: Record<string, Ico> = {
   observatory: I.Telescope,
   lighthouse: I.Lightbulb,
   memorial: I.Flower,
+  library: I.BookOpen,
+  nursery: I.Baby,
+  pool: I.WavesLadder,
+  museum: I.Palette,
+  sports: I.Volleyball,
+  zoo: I.Rabbit,
+  fair: I.RollerCoaster,
+  cemetery: I.Church,
 };

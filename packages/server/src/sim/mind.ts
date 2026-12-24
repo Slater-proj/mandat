@@ -14,7 +14,9 @@ import {
   cy,
   HIGHWAY,
   HOBBIES,
+  HOBBY_BEST,
   HOBBY_PLACE,
+  OUTINGS,
   ROAD_CAPACITY,
   ROAD_TIME,
   regimeAt,
@@ -42,6 +44,8 @@ import type { Act, Agent, Building, City, World } from './world.ts';
 
 type Opt = [Act, number, Building | null, number]; // activity, score, place, duration in hours
 const H = TICKS_PER_HOUR;
+/** Free time that does the body good. */
+const HEALTHY = new Set<BType>(['park', 'stadium', 'sports', 'pool']);
 const HUNTING = HOBBIES.indexOf('chasse');
 const CYCLING = HOBBIES.indexOf('vélo');
 
@@ -129,10 +133,16 @@ export function decide(w: World, a: Agent) {
   if (h >= 8 && h < 23.5) {
     const pl = HOBBY_PLACE[a.hobby];
     let p = pl === 'home' ? home : nearest(w, a, w.of(a.city, pl as BType));
+    // A place made for it is better, when the town has one within reach.
+    for (const t of HOBBY_BEST[a.hobby] ?? []) p = nearest(w, a, w.of(a.city, t)) ?? p;
     // Children play outside whenever they can, and one parent in the family often watches over them.
     const small = age < CHILD,
       watch = !small && a.kids.length > 0 && a.kids.some((k) => young(w, k)) && r.chance(0.45);
-    if ((small || watch) && h < 20) p = nearest(w, a, w.of(a.city, 'park')) ?? p;
+    if ((small || watch) && h < 20) {
+      p = nearest(w, a, w.of(a.city, 'park')) ?? p;
+      // On a day off, something better than the sandbox.
+      if (cal.weekend && r.chance(0.4)) p = nearest(w, a, w.of(a.city, r.pick(OUTINGS))) ?? p;
+    }
     // Rain on the picnic: a museum or a covered market will do.
     if (bad < 0.7 && (pl === 'park' || pl === 'stadium'))
       p = nearest(w, a, w.of(a.city, 'culture')) ?? nearest(w, a, w.of(a.city, 'market')) ?? home;
@@ -401,8 +411,10 @@ export function complete(w: World, a: Agent) {
       if (b?.type !== 'res') skyMoment(w, a, c, b);
       if (b && b.type !== 'res') {
         meet(w, a, 0.45);
-        n.health = clamp(n.health + (b.type === 'park' || b.type === 'stadium' ? 3 : 0));
-        if (b.type === 'com') {
+        n.health = clamp(n.health + (HEALTHY.has(b.type) ? 3 : 0));
+        // Reading for pleasure still teaches something.
+        if (b.type === 'library') a.tr.con = clamp(a.tr.con + 0.15);
+        else if (b.type === 'com') {
           const s = Math.min(30, a.money);
           a.money -= s;
           b.cash += s;

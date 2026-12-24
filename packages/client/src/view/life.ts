@@ -19,7 +19,9 @@ import { wake } from './boats.ts';
 import { Raw } from './build.ts';
 import { Dust, disc, fireball, soft } from './dust.ts';
 import { CLOSE_UP, Field, type PutVehicle } from './field.ts';
+import { GAIT, stroll } from './gaits.ts';
 import { Gale } from './gale.ts';
+import { PENS, rides } from './leisure.ts';
 import { Menagerie } from './menagerie.ts';
 import { gear } from './models.ts';
 import { Rockets } from './rockets.ts';
@@ -51,7 +53,7 @@ interface Boat {
 }
 const UP = new T.Vector3(0, 1, 0);
 /** What people come to see from the sky. */
-const SIGHTS = new Set(['wheel', 'arch', 'glasshouse', 'reserve', 'lighthouse', 'memorial', 'stadium']);
+const SIGHTS = new Set(['wheel', 'arch', 'glasshouse', 'reserve', 'lighthouse', 'memorial', 'stadium', 'fair', 'zoo']);
 interface Fx {
   k: FxDTO['k'] | 'open' | 'flag';
   t: number;
@@ -97,6 +99,11 @@ const TINTED = new Set([
   'stork',
   'horse',
   'chamois',
+  'elephant',
+  'giraffe',
+  'zebra',
+  'cart',
+  'horsey',
   'lynx',
   'duck',
   'squirrel',
@@ -127,7 +134,7 @@ type Herd = WildDTO['herds'][number];
 /** Colours of the four cities. */
 const FLAGS = ['#2f5fa8', '#c0392f', '#2f7d57', '#d79a2b'];
 /** Buildings with a part that moves, besides those that fly a flag. */
-const MOVERS = new Set(['wheel', 'observatory', 'lighthouse', 'fountain', 'park']);
+const MOVERS = new Set(['wheel', 'observatory', 'lighthouse', 'fountain', 'park', 'fair', 'zoo']);
 export class Life {
   private m: Record<string, T.InstancedMesh> = {};
   private m4 = new T.Matrix4();
@@ -201,6 +208,12 @@ export class Life {
       ['horse', 60],
       ['chamois', 120],
       ['lynx', 24],
+      ['elephant', 24],
+      ['giraffe', 32],
+      ['zebra', 40],
+      ['cart', 40],
+      ['horsey', 112],
+      ['lift', 8],
       ['duck', 160],
       ['squirrel', 120],
       ['butterfly', 90],
@@ -652,7 +665,20 @@ export class Life {
   }
   /** What moves in a town that lives: monuments, fountains, flags in the wind, kites, tractors. */
   private townscape(sec: number, night: number, near: boolean) {
-    const n = { wheel: 0, gondola: 0, dome: 0, pole: 0, cloth: 0, kite: 0 },
+    const n = {
+        wheel: 0,
+        gondola: 0,
+        dome: 0,
+        pole: 0,
+        cloth: 0,
+        kite: 0,
+        cart: 0,
+        horsey: 0,
+        lift: 0,
+        elephant: 0,
+        giraffe: 0,
+        zebra: 0,
+      },
       W = S.weather,
       R = this.v.zoom * 1.7,
       calm = !/rain|storm|hail|snow|fog/.test(W.kind),
@@ -703,6 +729,36 @@ export class Life {
             Math.sin(sec * 1.3 + i) * 0.07,
           );
         }
+      } else if (b.type === 'fair') {
+        // Closed for the night, in the rain, or without staff: everything waits at the station.
+        rides(b.on && calm ? this.v.lived + b.id * 7 : b.id * 7, (m, u, up, w, ry, rx, col) =>
+          this.put(m, n[m]++, X + u * c + w * s, y + up, Z - u * s + w * c, rot + ry, 1, col, rx),
+        );
+      } else if (b.type === 'zoo') {
+        if (near)
+          PENS.forEach((q, j) => {
+            for (let i = 0; i < q.m; i++) {
+              const id = b.id * 31 + j * 11 + i,
+                g = stroll(id, this.v.lived, 26 + i * 5, q.w * 0.72, q.d * 0.6, q.k === 'zebra' ? 0.11 : 0.07),
+                u = q.x + g.x,
+                w = q.z + g.z + q.d * 0.14,
+                // The last one of each pen is still a child.
+                size = i && i === q.m - 1 ? 0.55 : 0.92 + h1(id) * 0.14;
+              this.put(
+                q.k,
+                n[q.k]++,
+                X + u * c + w * s,
+                y + 0.026,
+                Z - u * s + w * c,
+                rot + g.a,
+                size,
+                0xffffff - Math.floor(h1(id + 2) * 14) * 0x010101,
+                0,
+                0,
+                g.on ? GAIT.walk : GAIT.stand,
+              );
+            }
+          });
       } else if (b.type === 'observatory')
         this.put('dome', n.dome++, X - 0.02 * s, y + 0.41, Z - 0.02 * c, rot + sec * 0.05, 1);
       else if (b.type === 'lighthouse' && b.on && night > 0.25 && lights < 12) {

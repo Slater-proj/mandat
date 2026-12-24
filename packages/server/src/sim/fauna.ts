@@ -359,6 +359,8 @@ export function faunaDaily(w: World) {
     if (!rare && full[k] < 0.35) w.eco.rare.push(k);
     else if (rare && full[k] > 0.55) w.eco.rare = w.eco.rare.filter((q) => q !== k);
   }
+  // Animal parks that work for conservation leave wild mothers a little more room.
+  const haven = w.cities.some((c) => w.of(c.id, 'zoo').some((b) => b.on && b.mode === 1)) ? 0.9 : 1;
   for (const h of [...w.herds]) {
     if (ANIMALS[h.k].home === 'river') continue;
     slumber(w, h);
@@ -366,7 +368,7 @@ export function faunaDaily(w: World) {
     reap(w, h, !!w.eco.plague[h.k]);
     if (!w.opts.wildlife && r.chance(0.3)) h.m.pop();
     if (!h.m.length) continue;
-    const young = births(w, h.k, h.m, full[h.k], kin(w, h));
+    const young = births(w, h.k, h.m, full[h.k] * haven, kin(w, h));
     if (young.length) {
       h.m.push(...young);
       w.eco.now[h.k].born += young.length;

@@ -35,5 +35,7 @@ export const NUISANCE: Partial<Record<BType, Nuisance>> = {
   intl: n(14, 50, 'l’aéroport', 'bruit des avions'),
   spaceport: n(14, 40, 'le centre spatial', 'vacarme des lancements'),
   stadium: n(4, 14, 'le stade', 'soirs de match'),
+  fair: n(7, 26, 'le parc d’attractions', 'cris, musique et foule'),
+  zoo: n(3, 8, 'le parc animalier', 'odeurs, cris d’animaux la nuit'),
   depot: n(4, 16, 'l’entrepôt', 'camions'),
 };

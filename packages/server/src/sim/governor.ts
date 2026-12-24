@@ -12,6 +12,7 @@ import {
   COST,
   cx,
   cy,
+  DAYS_PER_YEAR,
   idx,
   inMap,
   isTunable,
@@ -83,9 +84,51 @@ function dream(w: World, c: City): { build: BType; save: number } | null {
   if (own('spaceport')) return m ? { build: 'spaceport', save: MISSIONS[m].cost } : null;
   return { build: 'spaceport', save: priceHere(w, c, 'spaceport') };
 }
+/**
+ * What makes a town pleasant once it works: paid out of a comfortable surplus, and only if the town can also run it. Never
+ * instead of a school or a station, which `govern` has already looked at.
+ */
+function comforts(w: World, c: City, plan: Plan) {
+  if (c.projects.length || w.threat?.city === c.id) return;
+  const P = c.pop,
+    p = plan.persona,
+    want: [BType, number][] = [
+      ['sports', P > 90 ? 0.8 + P / 700 : 0],
+      ['nursery', P > 130 ? 0.8 + P / 900 : 0],
+      ['library', P > 150 ? 0.8 + P / 900 : 0],
+      ['cemetery', P > 180 ? 0.9 + p.tradition / 300 : 0],
+      ['pool', P > 280 ? 0.8 + P / 1600 : 0],
+      ['museum', P > 380 ? 1 : 0],
+      ['zoo', P > 520 ? 1 + p.eco / 400 : 0],
+      ['fair', P > 620 ? 1 : 0],
+    ],
+    spare = net(c);
+  for (const [t, q] of want) {
+    const own = w.of(c.id, t).length;
+    if (q * (c.lessons[t] ?? 1) * taste(c, t) - own < 0.5 || lockOf(w, c, t) || (c.cool[`site-${t}`] ?? 0) > w.day)
+      continue;
+    const price = priceHere(w, c, t, own);
+    // Paid day after day, like all large works.
+    if (c.money < 300 || spare < BUILDINGS[t].upkeep * 1.5 + price / 60) continue;
+    if (!place(w, c, t, { ...plan, later: true })) c.cool[`site-${t}`] = w.day + 12;
+    c.cool.comfort = w.day + DAYS_PER_YEAR / 2;
+    return;
+  }
+}
 /** Some mayors build because it is needed, others because they woke up with an idea. */
 function whim(w: World, c: City, plan: Plan) {
-  const t = w.rng.pick(['park', 'culture', 'stadium', 'temple', 'wheel', 'arch', 'glasshouse'] as BType[]);
+  const t = w.rng.pick([
+    'park',
+    'culture',
+    'stadium',
+    'temple',
+    'wheel',
+    'arch',
+    'glasshouse',
+    'zoo',
+    'fair',
+    'museum',
+  ] as BType[]);
   if (lockOf(w, c, t) || c.projects.length || c.money < priceHere(w, c, t) * 1.8 + plan.reserve) return;
   if (place(w, c, t, { ...plan, later: BUILDINGS[t].cost > LARGE }))
     w.say(c.id, 'politics', `${c.mayorName} a eu une idée cette nuit : ${BUILDINGS[t].name.toLowerCase()} à ${c.name}`);
@@ -196,8 +239,11 @@ export function govern(w: World, c: City, plan: Plan) {
         urgent = q - n(t) >= 1.3,
         kept = urgent ? Math.min(300, plan.reserve) : plan.reserve;
       // Nobody ever has the price of a university in cash: large works are paid day after day.
-      if (price > LARGE && P > 200) {
-        if (c.projects.length || net(c) < price / 130) continue;
+      // Nor of a station, as long as streets and lots swallow every coin.
+      if (P > 200 && (price > LARGE || (price > 2500 && c.money < price + kept))) {
+        // What cannot wait is paid for alongside whatever is already under way: factories always find a reason to come first.
+        const under = c.projects.length;
+        if (under > (urgent ? 1 : 0) || c.projects.some((q) => q.type === t) || net(c) < price / 130) continue;
         if (place(w, c, t, { ...plan, later: true })) break;
         c.cool[`site-${t}`] = w.day + 12;
         continue;
@@ -217,6 +263,8 @@ export function govern(w: World, c: City, plan: Plan) {
         break;
       }
     }
+  // Something is always missing in a town: pleasure gets its turn twice a year, not what is left over.
+  if ((c.cool.comfort ?? 0) <= w.day) comforts(w, c, plan);
   if (r.chance(0.08)) tuneBuildings(w, c, p);
   if (Math.max(c.crime, c.mafia.power) > ALARM) cleanup(w, c, p);
   if (!c.player && r.chance(0.35)) maintain(w, c, saving || plan.reserve);

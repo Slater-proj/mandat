@@ -1,0 +1,398 @@
+/**
+ * What drives through the streets. Bodies are cut from their side view, like a tin toy, then narrowed towards the roof:
+ * a few dozen triangles are enough to tell a van from a sports car. White takes the colour of the instance.
+ */
+import * as T from 'three';
+import { Kit } from './models.ts';
+
+const GLASS = '#22303c',
+  TYRE = '#1b1d21',
+  DARK = '#2b2f35';
+type Side = [z: number, y: number][];
+/** A side view given some width: `low` and `top` are the half widths at the sills and at the roof. */
+function hull(k: Kit, side: Side, low: number, top: number, c: string, y0: number, y1: number, x = 0) {
+  const w = (y: number) => low + ((top - low) * Math.min(1, Math.max(0, y - y0))) / (y1 - y0 || 1),
+    flat = side.map(([z, y]) => new T.Vector2(z, y));
+  if (T.ShapeUtils.isClockWise(flat)) flat.reverse();
+  const p: number[] = [];
+  for (const t of T.ShapeUtils.triangulateShape(flat, []))
+    for (const s of [1, -1])
+      for (const i of s > 0 ? [t[0], t[2], t[1]] : t) p.push(x + s * w(flat[i].y), flat[i].y, flat[i].x);
+  for (let i = 0; i < flat.length; i++) {
+    const a = flat[i],
+      b = flat[(i + 1) % flat.length],
+      [A, B, C, D] = [
+        [w(a.y), a.y, a.x],
+        [-w(a.y), a.y, a.x],
+        [-w(b.y), b.y, b.x],
+        [w(b.y), b.y, b.x],
+      ];
+    for (const q of [A, C, B, A, D, C]) p.push(x + q[0], q[1], q[2]);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+  g.computeVertexNormals();
+  k.add(g, c);
+}
+function wheels(k: Kit, w: number, z: number[], r: number) {
+  for (const Z of z)
+    for (const s of [-1, 1])
+      for (const [R, d, c] of [
+        [r, 0.022, TYRE],
+        [r * 0.55, 0.026, '#a9b0b5'],
+      ] as const) {
+        const g = new T.CylinderGeometry(R, R, d, R === r ? 10 : 6);
+        g.rotateZ(Math.PI / 2);
+        g.translate(s * w, r, Z);
+        k.add(g, c);
+      }
+}
+/** Lamps at both ends. They only shine at night. */
+function lamps(k: Kit, x: number, y: number, front: number, back: number, w = 0.026) {
+  for (const s of [-1, 1])
+    k.box(s * x, y, front, w, 0.012, 0.007, '#fff3c4', 1)
+      .box(s * x, y + 0.002, -back, w * 0.8, 0.013, 0.007, '#e0352b', 0.8)
+      .box(s * (x + 0.024), y + 0.028, front - 0.088, 0.011, 0.01, 0.012, '#ffffff');
+}
+interface Shape {
+  body: Side;
+  glass: Side;
+  roof: [from: number, to: number, y: number];
+  wheels: number[];
+  r?: number;
+  half?: number;
+}
+/** Body, windows all around, roof: any private car. */
+function motor(k: Kit, s: Shape) {
+  const h = s.half ?? 0.063,
+    ys = s.body.map((q) => q[1]),
+    belt = Math.max(...ys),
+    top = s.roof[2],
+    front = Math.max(...s.body.map((q) => q[0])),
+    back = -Math.min(...s.body.map((q) => q[0]));
+  k.box(0, 0.016, 0, h * 2.04, 0.012, (front + back) * 0.96, DARK);
+  hull(k, s.body, h, h * 0.94, '#ffffff', 0.02, belt);
+  hull(k, s.glass, h * 0.9, h * 0.68, GLASS, belt - 0.004, top);
+  const [a, b] = s.roof;
+  hull(
+    k,
+    [
+      [a, top - 0.001],
+      [a + 0.004, top + 0.005],
+      [b - 0.004, top + 0.005],
+      [b, top - 0.001],
+    ],
+    h * 0.7,
+    h * 0.62,
+    '#ffffff',
+    top,
+    top + 0.005,
+  );
+  // Pillars between the doors.
+  for (const u of [0.42, 0.06])
+    for (const q of [-1, 1]) {
+      const g = new T.BoxGeometry(0.003, top - belt + 0.004, 0.007);
+      g.rotateZ(q * 0.34);
+      g.translate(q * h * 0.8, (top + belt) / 2, a + (b - a) * u);
+      k.add(g, '#ffffff');
+    }
+  wheels(k, h * 0.93, s.wheels, s.r ?? 0.024);
+  lamps(k, h * 0.7, 0.036, front, back);
+  k.box(0, 0.024, front, 0.05, 0.01, 0.006, DARK);
+}
+const sedan: Shape = {
+  body: [
+    [-0.136, 0.02],
+    [-0.14, 0.05],
+    [-0.128, 0.061],
+    [-0.08, 0.064],
+    [0.062, 0.064],
+    [0.126, 0.054],
+    [0.138, 0.042],
+    [0.136, 0.02],
+  ],
+  glass: [
+    [-0.098, 0.062],
+    [-0.062, 0.1],
+    [0.018, 0.1],
+    [0.066, 0.062],
+  ],
+  roof: [-0.064, 0.02, 0.1],
+  wheels: [-0.084, 0.086],
+};
+const hatch: Shape = {
+  body: [
+    [-0.11, 0.02],
+    [-0.115, 0.066],
+    [0.05, 0.066],
+    [0.1, 0.055],
+    [0.112, 0.042],
+    [0.11, 0.02],
+  ],
+  glass: [
+    [-0.112, 0.064],
+    [-0.092, 0.108],
+    [0.008, 0.108],
+    [0.056, 0.064],
+  ],
+  roof: [-0.096, 0.01, 0.108],
+  wheels: [-0.074, 0.072],
+};
+const suv: Shape = {
+  body: [
+    [-0.132, 0.026],
+    [-0.136, 0.078],
+    [0.056, 0.078],
+    [0.122, 0.07],
+    [0.134, 0.054],
+    [0.132, 0.026],
+  ],
+  glass: [
+    [-0.132, 0.076],
+    [-0.12, 0.124],
+    [0.014, 0.124],
+    [0.06, 0.076],
+  ],
+  roof: [-0.123, 0.017, 0.124],
+  wheels: [-0.084, 0.084],
+  r: 0.029,
+  half: 0.067,
+};
+const sport: Shape = {
+  body: [
+    [-0.134, 0.018],
+    [-0.138, 0.054],
+    [-0.09, 0.058],
+    [0.05, 0.05],
+    [0.13, 0.036],
+    [0.14, 0.026],
+    [0.136, 0.018],
+  ],
+  glass: [
+    [-0.112, 0.054],
+    [-0.05, 0.082],
+    [-0.004, 0.082],
+    [0.056, 0.048],
+  ],
+  roof: [-0.054, -0.002, 0.082],
+  wheels: [-0.086, 0.088],
+  half: 0.066,
+};
+/** Straight load space behind a cab: vans, campers, ambulances. */
+function box(k: Kit, long: number, tall: number, c: string, cab = 0.05) {
+  const f = long / 2,
+    h = 0.066;
+  k.box(0, 0.016, 0, h * 2.02, 0.012, long * 0.97, DARK);
+  hull(
+    k,
+    [
+      [-f, 0.022],
+      [-f, tall],
+      [f - cab - 0.034, tall],
+      [f - cab * 0.55, 0.078],
+      [f - 0.004, 0.06],
+      [f, 0.022],
+    ],
+    h,
+    h * 0.92,
+    c,
+    0.02,
+    tall,
+  );
+  // Windscreen and side windows of the cab, a little proud of the metal.
+  hull(
+    k,
+    [
+      [f - cab - 0.026, tall - 0.008],
+      [f - cab - 0.022, tall - 0.007],
+      [f - cab * 0.55 + 0.003, 0.081],
+      [f - cab * 0.55 - 0.003, 0.077],
+    ],
+    h * 0.86,
+    h * 0.82,
+    GLASS,
+    0.07,
+    tall,
+  );
+  for (const s of [-1, 1])
+    k.box(s * h * 0.965, 0.074, f - cab - 0.034, 0.005, Math.min(0.036, tall - 0.086), 0.042, GLASS);
+  wheels(k, h * 0.93, [-f * 0.6, f * 0.62], 0.026);
+  lamps(k, h * 0.72, 0.038, f, f);
+}
+const beacon = (k: Kit, y: number, z: number, c: string) => k.box(0, y, z, 0.05, 0.011, 0.014, c, 1);
+type Model = (k: Kit) => void;
+const MODELS = {
+  sedan: (k) => motor(k, sedan),
+  hatch: (k) => motor(k, hatch),
+  suv: (k) => {
+    motor(k, suv);
+    for (const s of [-1, 1]) k.box(s * 0.04, 0.129, -0.05, 0.005, 0.005, 0.12, '#8b9298');
+  },
+  // Low, wide, with a wing nobody needs in town.
+  sport: (k) => {
+    motor(k, sport);
+    k.box(0, 0.068, -0.126, 0.116, 0.004, 0.02, '#ffffff');
+    for (const s of [-1, 1]) k.box(s * 0.042, 0.054, -0.126, 0.005, 0.015, 0.012, DARK);
+  },
+  taxi: (k) => {
+    motor(k, sedan);
+    k.box(0, 0.105, -0.02, 0.05, 0.013, 0.018, '#ffe9a0', 1);
+    for (const s of [-1, 1])
+      for (let i = 0; i < 6; i++) k.box(s * 0.0625, 0.044, -0.06 + i * 0.022, 0.002, 0.009, 0.011, '#23262b');
+  },
+  pickup: (k) => {
+    motor(k, {
+      ...suv,
+      glass: [
+        [-0.034, 0.076],
+        [-0.03, 0.12],
+        [0.018, 0.12],
+        [0.06, 0.076],
+      ],
+      roof: [-0.033, 0.021, 0.12],
+    });
+    // The load bed, and what it carries.
+    k.box(0, 0.0785, -0.086, 0.108, 0.002, 0.088, DARK)
+      .box(0.02, 0.079, -0.098, 0.05, 0.026, 0.05, '#a9814f')
+      .box(-0.03, 0.079, -0.07, 0.032, 0.018, 0.036, '#6f8c4a');
+  },
+  van: (k) => {
+    box(k, 0.29, 0.128, '#ffffff');
+    k.box(0, 0.026, -0.1455, 0.004, 0.094, 0.002, DARK);
+    for (const s of [-1, 1]) k.box(s * 0.0665, 0.036, -0.05, 0.002, 0.004, 0.13, DARK);
+  },
+  camper: (k) => {
+    box(k, 0.33, 0.142, '#f1ede2', 0.052);
+    for (const s of [-1, 1])
+      k.box(s * 0.0652, 0.052, -0.045, 0.003, 0.012, 0.23, '#ffffff')
+        .box(s * 0.0642, 0.086, -0.09, 0.004, 0.026, 0.06, GLASS)
+        .box(s * 0.0642, 0.086, 0.0, 0.004, 0.026, 0.05, GLASS);
+    k.box(0, 0.142, -0.06, 0.05, 0.01, 0.05, '#cfd4d6').box(0, 0.142, 0.03, 0.07, 0.004, 0.06, '#24405e');
+    k.box(0, 0.05, -0.171, 0.05, 0.03, 0.01, '#5b6167');
+  },
+  // Cab forward, tarpaulin behind.
+  lorry: (k) => {
+    k.box(0, 0.026, -0.02, 0.09, 0.018, 0.42, DARK);
+    hull(
+      k,
+      [
+        [0.112, 0.03],
+        [0.112, 0.146],
+        [0.176, 0.146],
+        [0.2, 0.092],
+        [0.204, 0.03],
+      ],
+      0.068,
+      0.062,
+      '#ffffff',
+      0.03,
+      0.146,
+    );
+    hull(
+      k,
+      [
+        [0.176, 0.139],
+        [0.181, 0.138],
+        [0.2005, 0.096],
+        [0.195, 0.094],
+      ],
+      0.058,
+      0.056,
+      GLASS,
+      0.09,
+      0.14,
+    );
+    for (const s of [-1, 1]) k.box(s * 0.0655, 0.092, 0.152, 0.006, 0.036, 0.036, GLASS);
+    k.box(0, 0.046, -0.068, 0.142, 0.124, 0.33, '#e9e4d8').box(0, 0.17, -0.068, 0.134, 0.006, 0.322, '#d8d2c2');
+    for (let i = 0; i < 5; i++) k.box(0, 0.046, -0.21 + i * 0.071, 0.1445, 0.1245, 0.005, '#c9c2b0');
+    wheels(k, 0.06, [-0.17, -0.11, 0.15], 0.03);
+    lamps(k, 0.05, 0.044, 0.205, 0.234);
+  },
+  police: (k) => {
+    motor(k, hatch);
+    for (const s of [-1, 1]) k.box(s * 0.0622, 0.042, -0.01, 0.003, 0.014, 0.17, '#1f4fa3');
+    beacon(k, 0.113, -0.04, '#3f8cff');
+  },
+} satisfies Record<string, Model>;
+export type VehicleKind = keyof typeof MODELS;
+export const FLEET = Object.keys(MODELS) as VehicleKind[];
+/** How common each kind is, out of a hundred. */
+const SHARE: Record<VehicleKind, number> = {
+  sedan: 24,
+  hatch: 26,
+  suv: 17,
+  sport: 4,
+  taxi: 5,
+  pickup: 6,
+  van: 9,
+  camper: 2,
+  lorry: 5,
+  police: 2,
+};
+/** The vehicle somebody drives, the same all their life. `u`: 0 to 1, drawn from their number. */
+export function vehicleOf(u: number): VehicleKind {
+  let left = u * 100;
+  for (const k of FLEET) {
+    left -= SHARE[k];
+    if (left < 0) return k;
+  }
+  return 'sedan';
+}
+/** Colour a trade gives to its vehicles, or '' for the taste of the owner. */
+export const LIVERY: Partial<Record<VehicleKind, string>> = { taxi: '#f2b92e', police: '#f3f5f6', camper: '#3f8f8a' };
+/** Those a driver can be drawn in, seen from the pavement (see saloon.ts). */
+export const isCar = (k: VehicleKind) =>
+  k === 'sedan' || k === 'hatch' || k === 'taxi' || k === 'police' || k === 'sport';
+export function vehicle(kind: VehicleKind) {
+  const k = new Kit();
+  MODELS[kind](k);
+  return k.build();
+}
+
+/** Two cones of light lying on the road, brighter near the bumper, fading ahead and on both sides. */
+export function headlight() {
+  const p: number[] = [],
+    c: number[] = [],
+    rows = 6,
+    cols = 6,
+    at = (u: number, v: number) => {
+      const half = 0.05 + u * 0.17;
+      return [(v * 2 - 1) * half, 0, u * 0.78];
+    },
+    lit = (u: number, v: number) => {
+      const side = Math.abs(v * 2 - 1),
+        q = (1 - u) ** 1.5 * Math.max(0, 1 - side ** 2) * Math.min(1, u * 7 + 0.35);
+      return [q, q * 0.86, q * 0.58];
+    };
+  for (let i = 0; i < rows; i++)
+    for (let j = 0; j < cols; j++) {
+      const q = [
+        [i, j],
+        [i + 1, j],
+        [i + 1, j + 1],
+        [i, j],
+        [i + 1, j + 1],
+        [i, j + 1],
+      ];
+      for (const [a, b] of q) {
+        p.push(...at(a / rows, b / cols));
+        c.push(...lit(a / rows, b / cols));
+      }
+    }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+  g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+  return g;
+}
+export const headlightMat = () =>
+  new T.MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    side: T.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+  });

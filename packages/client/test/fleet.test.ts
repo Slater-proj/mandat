@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { FLEET, vehicle, vehicleOf } from '../src/view/fleet.ts';
+
+describe('véhicules', () => {
+  it('chaque modèle tient dans sa voie, roues au sol, et reste léger', () => {
+    for (const k of FLEET) {
+      const g = vehicle(k),
+        p = g.attributes.position;
+      g.computeBoundingBox();
+      const { min, max } = g.boundingBox!;
+      expect(min.y, k).toBeGreaterThan(-0.001);
+      expect(min.y, k).toBeLessThan(0.004);
+      expect(max.x - min.x, k).toBeLessThan(0.19);
+      expect(max.z - min.z, k).toBeLessThan(0.46);
+      expect(p.count / 3, k).toBeLessThan(900);
+      // Every face looks outwards: together they enclose a positive volume.
+      let inside = 0;
+      const a = p.array;
+      for (let i = 0; i < p.count * 3; i += 9)
+        inside +=
+          a[i] * (a[i + 4] * a[i + 8] - a[i + 5] * a[i + 7]) -
+          a[i + 1] * (a[i + 3] * a[i + 8] - a[i + 5] * a[i + 6]) +
+          a[i + 2] * (a[i + 3] * a[i + 7] - a[i + 4] * a[i + 6]);
+      expect(inside / 6, k).toBeGreaterThan(0.0012);
+      for (let i = 0; i < p.count * 3; i++) expect(Number.isFinite(p.array[i])).toBe(true);
+    }
+  });
+  it('le parc est varié, et chacun garde le même véhicule', () => {
+    const n = new Map<string, number>();
+    for (let i = 0; i < 1000; i++) n.set(vehicleOf(i / 1000), (n.get(vehicleOf(i / 1000)) ?? 0) + 1);
+    expect(n.size).toBe(FLEET.length);
+    for (const [k, v] of n) expect(v, k).toBeLessThan(300);
+  });
+});

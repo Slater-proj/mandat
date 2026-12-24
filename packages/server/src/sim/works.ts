@@ -28,6 +28,7 @@ import { collapse } from './hazards.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
+import { outside } from './sky.ts';
 import { speciesAt } from './terrain.ts';
 import { stops } from './transport.ts';
 import type { Building, City, World } from './world.ts';
@@ -200,6 +201,17 @@ export function productionDaily(w: World, c: City): number {
         b.out = l.length
           ? `${l.reduce((v, q) => v + (q.k === 'freight' ? 0 : q.load), 0)} voyageurs, ${l.length} ligne${l.length > 1 ? 's' : ''}`
           : 'Aucune ligne : reliez-la à une autre ville';
+        break;
+      }
+      // Tickets: the region comes on fine days, as long as a road leads here.
+      case 'museum':
+      case 'zoo':
+      case 'fair': {
+        const sky = b.type === 'museum' ? 1 : clamp(outside(w, c, 30), 0.1, 1),
+          far = c.linked ? w.cities.reduce((s, q) => s + (q.id === c.id ? 0 : q.pop), 0) * 0.25 : 0,
+          seen = Math.round((c.pop * 0.12 + far * 0.12) * sky * k * Math.min(1, n / 6));
+        income += seen * (b.type === 'fair' ? 3.2 : 2.2);
+        b.out = `${seen} visiteurs${sky < 0.5 ? ', le temps n’aide pas' : ''}`;
         break;
       }
       case 'univ':

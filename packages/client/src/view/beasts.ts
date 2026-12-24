@@ -74,6 +74,55 @@ const KINDS: Record<string, Quad> = {
     sock: '#33261f',
     nose: '#2b211c',
   },
+  // Residents of the animal park. Trunk, tusks and stripes are added in `quad`.
+  elephant: {
+    long: 0.27,
+    wide: 0.075,
+    deep: 0.082,
+    leg: 0.125,
+    back: HEAVY,
+    neck: [0.03, 0.02, 0.055],
+    head: [0.07, 0.05],
+    ear: [0.02, 0.01],
+    tail: [0.08, 0.006, -1.35],
+    shin: 0.028,
+    coat: '#8f8b88',
+    belly: '#85817e',
+    sock: '#7a7673',
+    nose: '#7d7976',
+  },
+  giraffe: {
+    long: 0.17,
+    wide: 0.034,
+    deep: 0.042,
+    leg: 0.2,
+    back: DEER,
+    neck: [0.08, 0.215, 0.019],
+    head: [0.06, 0.016],
+    ear: [0.02, 0.006],
+    tail: [0.09, 0.005, -1.4],
+    shin: 0.0095,
+    coat: '#d9a860',
+    belly: '#efdcb4',
+    sock: '#efdcb4',
+    nose: '#6b4a33',
+  },
+  zebra: {
+    long: 0.18,
+    wide: 0.034,
+    deep: 0.041,
+    leg: 0.1,
+    back: DEER,
+    neck: [0.046, 0.07, 0.022],
+    head: [0.066, 0.018],
+    ear: [0.02, 0.007],
+    tail: [0.07, 0.007, -1.25],
+    shin: 0.0085,
+    coat: '#f1eee6',
+    belly: '#f6f4ee',
+    sock: '#2b2725',
+    nose: '#2b2725',
+  },
   chamois: {
     long: 0.13,
     wide: 0.025,
@@ -278,7 +327,12 @@ function quad(k: Kit, kind: string) {
     hide: Coat =
       kind === 'cow'
         ? (t, high) => (Math.sin(t * 9 + high * 2.4) + Math.sin(t * 5 - high * 4) > 0.5 ? '#2c2623' : coat(t, high))
-        : coat;
+        : kind === 'giraffe'
+          ? (t, high) =>
+              Math.sin(t * 17 + high * 2) * Math.sin(high * 6 + t * 5) > -0.12 && high > -0.6
+                ? '#a8672f'
+                : coat(t, high)
+          : coat;
   k.tag(SKIN);
   loft(
     k,
@@ -286,6 +340,27 @@ function quad(k: Kit, kind: string) {
     hide,
     10,
   );
+  if (kind === 'zebra')
+    // Stripes: thin dark hoops just over the skin, wider towards the haunches.
+    for (let i = 0; i < 9; i++) {
+      const t = (i + 0.5) / 9,
+        j = Math.min(5, Math.floor(t * 6)),
+        f = t * 6 - j,
+        r = a.back[j][0] + (a.back[j + 1][0] - a.back[j][0]) * f,
+        up = a.back[j][1] + (a.back[j + 1][1] - a.back[j][1]) * f,
+        z = (t - 0.5) * L,
+        e = 0.0042 - i * 0.0002;
+      loft(
+        k,
+        [
+          [0, y + up * D, z - e, W * r * 0.9, D * r * 0.9],
+          [0, y + up * D, z, W * r * 1.05, D * r * 1.05],
+          [0, y + up * D, z + e, W * r * 0.9, D * r * 0.9],
+        ],
+        (_, high) => (high < -0.75 ? a.belly : '#2b2725'),
+        10,
+      );
+    }
   if (kind === 'sheep')
     for (let i = 0; i < 16; i++) {
       const t = i * 2.4,
@@ -299,7 +374,8 @@ function quad(k: Kit, kind: string) {
     hz = cz + nf,
     hy = cy + nu,
     [hl, hr] = a.head;
-  k.tag(HEAD, cz, cy);
+  // A giraffe eats from the trees: its neck stays up.
+  if (kind !== 'giraffe') k.tag(HEAD, cz, cy);
   loft(
     k,
     [
@@ -415,7 +491,67 @@ function quad(k: Kit, kind: string) {
         4,
       );
   }
-  if (kind === 'horse')
+  if (kind === 'elephant') {
+    // Trunk hanging in a curve, ears like sails, tusks.
+    loft(
+      k,
+      [
+        [0, hy - hr * 0.1, hz + hl * 0.55, hr * 0.42, hr * 0.42],
+        [0, hy - hr * 0.8, hz + hl * 1.0, hr * 0.32, hr * 0.32],
+        [0, hy - hr * 2.0, hz + hl * 1.12, hr * 0.24, hr * 0.24],
+        [0, hy - hr * 3.0, hz + hl * 1.05, hr * 0.17, hr * 0.17],
+        [0, hy - hr * 3.4, hz + hl * 1.25, hr * 0.12, hr * 0.12],
+      ],
+      a.coat,
+      7,
+    );
+    for (const s of [-1, 1]) {
+      ball(k, s * hr * 1.35, hy - hr * 0.05, hz - hr * 0.25, hr, '#837f7b', 0.75, 1.15, 0.16);
+      loft(
+        k,
+        [
+          [s * hr * 0.45, hy - hr * 0.6, hz + hl * 0.7, 0.006, 0.006],
+          [s * hr * 0.6, hy - hr * 1.1, hz + hl * 1.15, 0.0045, 0.0045],
+          [s * hr * 0.55, hy - hr * 1.0, hz + hl * 1.55, 0.001, 0.001],
+        ],
+        '#f3ead2',
+        5,
+      );
+    }
+  }
+  if (kind === 'giraffe') {
+    for (const s of [-1, 1])
+      loft(
+        k,
+        [
+          [s * hr * 0.4, hy + hr * 0.8, hz, 0.0028, 0.0028],
+          [s * hr * 0.45, hy + hr * 1.9, hz - 0.004, 0.0034, 0.0034],
+        ],
+        '#5a4030',
+        5,
+      );
+    // The same patches climb along the neck.
+    for (let i = 0; i < 12; i++) {
+      const t = 0.1 + (i / 12) * 0.85,
+        s = i % 2 ? 1 : -1;
+      ball(k, s * nr * (1.05 - t * 0.35), cy + (hy - cy) * t, cz + (hz - cz) * t, 0.0125, '#a8672f', 0.45, 1, 0.9);
+    }
+  }
+  if (kind === 'zebra')
+    for (let i = 0; i < 5; i++) {
+      const t = 0.18 + i * 0.17;
+      loft(
+        k,
+        [-1, 0, 1].map((e): Ring => {
+          const u = t + e * 0.035,
+            q = (e ? 0.9 : 1.1) * nr * (1.35 - t * 0.35);
+          return [0, cy + (hy - cy) * u, cz + (hz - cz) * u, q, q * 1.15];
+        }),
+        '#2b2725',
+        8,
+      );
+    }
+  if (kind === 'horse' || kind === 'zebra')
     // The mane falls on both sides of the crest.
     loft(
       k,

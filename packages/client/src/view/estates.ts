@@ -4,6 +4,7 @@
  * that two farms of the same region never look like twins. The street is always towards +z.
  */
 import * as T from 'three';
+import { LEISURE } from './leisure.ts';
 import { type Kit, plot } from './models.ts';
 import { ball, smooth } from './sculpt.ts';
 
@@ -19,7 +20,7 @@ const ASPH = '#5c6268',
 type P2 = readonly [number, number];
 
 /** A plot being furnished. Thin layer over the kit: everything here is made of its boxes, cylinders and roofs. */
-class Plot {
+export class Plot {
   /** Half the side. */
   L: number;
   constructor(
@@ -1852,12 +1853,12 @@ const PLANS: Record<string, (p: Plot) => void> = {
 };
 /** Draws the plot when it has a plan of its own. */
 export function estate(k: Kit, type: string, n: number, v: number): boolean {
-  const draw = PLANS[type];
+  const draw = PLANS[type] ?? LEISURE[type];
   if (!draw) return false;
   draw(new Plot(k, n, v));
   return true;
 }
-export const hasPlan = (type: string) => type in PLANS;
+export const hasPlan = (type: string) => type in PLANS || type in LEISURE;
 /** Chimneys in local coordinates, for smoke. */
 export const FLUES: Record<string, [number, number, number][]> = {
   steelworks: [

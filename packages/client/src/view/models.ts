@@ -6,6 +6,7 @@ import { beast } from './beasts.ts';
 import { boat } from './boats.ts';
 import { estate, hasPlan } from './estates.ts';
 import { hall } from './halls.ts';
+import { ride } from './leisure.ts';
 import { moving, place, site } from './places.ts';
 import { troop } from './troops.ts';
 import { annex, pod, reskin } from './upgrades.ts';
@@ -859,20 +860,6 @@ const wheels = (k: Kit, w: number, z: number[], r: number) => {
   return k;
 };
 export const capsule = () => pod(wheels(new Kit(), 0.052, [-0.08, 0.08], 0.02)).build();
-export function car() {
-  const k = wheels(new Kit(), 0.056, [-0.078, 0.082], 0.024);
-  k.box(0, 0.02, 0, 0.128, 0.036, 0.27, '#ffffff').box(0, 0.018, 0, 0.132, 0.012, 0.276, '#2b2f35');
-  const cab = new T.CylinderGeometry(0.62 * Math.SQRT1_2, Math.SQRT1_2, 0.045, 4, 1);
-  cab.rotateY(Math.PI / 4);
-  cab.scale(0.116, 1, 0.17);
-  cab.translate(0, 0.078, -0.018);
-  k.add(cab, '#26323d').box(0, 0.0995, -0.018, 0.074, 0.005, 0.108, '#ffffff');
-  for (const s of [-1, 1])
-    k.box(s * 0.045, 0.036, 0.135, 0.028, 0.012, 0.006, '#fff3c4', 1)
-      .box(s * 0.045, 0.038, -0.135, 0.028, 0.012, 0.006, '#e0352b', 0.8)
-      .box(s * 0.066, 0.062, 0.045, 0.012, 0.01, 0.012, '#ffffff');
-  return k.build();
-}
 /** Two wheels in line, at a given distance. */
 const pair = (k: Kit, z: number, r: number) => {
   for (const Z of [-z, z]) {
@@ -1030,7 +1017,16 @@ export function walker(face = false) {
 /** Units, animals, boats and planes: the front faces +z. */
 export function gear(k: string) {
   const q = new Kit();
-  if (beast(q, k) || boat(q, k) || aircraft(q, k) || troop(q, k) || moving(q, k) || rolling(q, k) || motion(q, k))
+  if (
+    beast(q, k) ||
+    boat(q, k) ||
+    aircraft(q, k) ||
+    troop(q, k) ||
+    moving(q, k) ||
+    rolling(q, k) ||
+    motion(q, k) ||
+    ride(q, k)
+  )
     return q.build();
   switch (k) {
     // Middle part of a tramway: low floor, wide windows, a bellows at each end and the pantograph.

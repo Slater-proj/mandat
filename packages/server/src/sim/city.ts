@@ -435,7 +435,7 @@ export function population(w: World, c: City) {
       age <= 42 &&
       a.kids.length < 4 &&
       h &&
-      r.chance(0.0052 * (1.2 - a.kids.length * 0.25) * (a.mood > 45 ? 1.3 : 0.6))
+      r.chance(0.0052 * (1.2 - a.kids.length * 0.25) * (a.mood > 45 ? 1.3 : 0.6) * (cradled(w, h) ? 1.25 : 1))
     ) {
       a.due = w.day + PREGNANCY;
       a.sire = p.id;
@@ -460,6 +460,9 @@ export function population(w: World, c: City) {
 }
 /** Three quarters of a year, in days. */
 const PREGNANCY = Math.round(DAYS_PER_YEAR * 0.75);
+/** A nursery within reach of a home: having a child looks less like jumping off a cliff. */
+const cradled = (w: World, h: Building) =>
+  w.of(h.city, 'nursery').some((b) => b.on && Math.hypot(b.x - h.x, b.y - h.y) <= BUILDINGS.nursery.radius!);
 /** The child is born, even if the father has died or left since. Twins, now and then. */
 function deliver(w: World, c: City, a: Agent) {
   const r = w.rng,
@@ -518,16 +521,18 @@ function birthday(w: World, c: City, a: Agent, age: number) {
   }
 }
 export function die(w: World, c: City, a: Agent, why: string) {
+  // Somewhere to go and remember: grief weighs a quarter less.
+  const rest = w.of(c.id, 'cemetery').some((b) => b.on) ? 0.75 : 1;
   for (const id of [a.partner, ...a.kids, ...a.parents]) {
     const k = w.agents.get(id);
     if (!k) continue;
     mark(w, k, `Décès de ${w.name(a)}`);
-    remember(w, k, `Décès de ${w.name(a)}`, -38);
+    remember(w, k, `Décès de ${w.name(a)}`, -38 * rest);
   }
   for (const [id, v] of a.friends)
     if (v > 45) {
       const k = w.agents.get(id);
-      if (k) remember(w, k, `Décès de ${w.name(a)}, un proche`, -16);
+      if (k) remember(w, k, `Décès de ${w.name(a)}, un proche`, -16 * rest);
     }
   c.flows.died++;
   c.flows.years += w.age(a);

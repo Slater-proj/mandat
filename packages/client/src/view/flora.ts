@@ -106,10 +106,10 @@ function mound(k: Kit, clumps: number, wide: number, tall: number, r: number) {
     const a = i * 2.4 + 0.7,
       d = Math.sqrt((i + 1) / (clumps * 3)),
       n = k.p.length;
-    blade(k, a, 0, 0, r * 0.8, r * (0.35 + d * 0.5), r * 0.16, i % 2 ? '#dfe8cc' : '#ffffff');
+    blade(k, a, 0, 0, r * 0.42, r * (0.3 + d * 0.4), r * 0.24, i % 2 ? '#dfe8cc' : '#ffffff');
     for (let q = n; q < k.p.length; q += 3) {
       k.p[q] += Math.sin(a) * wide * d * 1.02;
-      k.p[q + 1] += tall * (1.45 - d * 0.75);
+      k.p[q + 1] += tall * (1.36 - d * 0.75);
       k.p[q + 2] += Math.cos(a) * wide * d * 1.02;
     }
   }

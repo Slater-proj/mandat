@@ -67,11 +67,13 @@ import { Coach, Cycle, type Hold } from './cycle.ts';
 import { soft } from './dust.ts';
 import { Fall, type FallKind, flames } from './elements.ts';
 import { FLUES } from './estates.ts';
+import { FLEET, headlight, headlightMat, isCar, LIVERY, vehicle, vehicleOf } from './fleet.ts';
 import { BLOOM, HAZEL, HERBS, herbTint, undergrowth } from './flora.ts';
 import { LEAVES, leaves } from './foliage.ts';
 import { GAIT, MANNER, stroll } from './gaits.ts';
 import { grade } from './grade.ts';
 import { advance, type Journey, shown } from './journeys.ts';
+import { STROLL } from './leisure.ts';
 import { Life } from './life.ts';
 import {
   BEYOND,
@@ -91,7 +93,7 @@ import {
   waterMat,
 } from './look.ts';
 import { Mist } from './mist.ts';
-import { bike, blades, bus, capsule, car, model, moto, variants, walker } from './models.ts';
+import { bike, blades, bus, capsule, model, moto, variants, walker } from './models.ts';
 import { Pilot } from './pilot.ts';
 import { anchor, bother, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
 import { ASTRIDE, pose, SEATED } from './poses.ts';
@@ -298,7 +300,7 @@ vG = (modelMatrix * vec4(position, 1.0)).xz;
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uNight; uniform float uAwake; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform sampler2D uSoil; uniform vec3 uTurf; uniform float uTurfK, uSnow; float lamp = 0.0, sod = 0.0;${NOISE}${GRASS}${LEAVES}`,
+        `#include <common>\nuniform float uNight, uAwake, uTime; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform sampler2D uSoil; uniform vec3 uTurf; uniform float uTurfK, uSnow; float lamp = 0.0, sod = 0.0;${NOISE}${GRASS}${LEAVES}`,
       )
       .replace('#include <color_fragment>', leaf ? LEAF : WINDOWS)
       .replace(
@@ -423,6 +425,11 @@ if (vGlow < -0.5) {
     // A lawn is the ground of the map itself, only better kept: it has no edge where the plot ends.
     float px = fwidth(vG.x) + fwidth(vG.y); sod = 1.0; sh = 1.0 + (step(0.5, fract((vG.x + vG.y) * 5.0)) - 0.5) * 0.05 * (1.0 - smoothstep(0.03, 0.12, px)) * flatTop;
     diffuseColor.rgb = patches(meadow(texture2D(uSoil, vG / ${MAP}.0).rgb, vG, 1.0 - smoothstep(0.02, 0.16, px), 1.0 - smoothstep(0.006, 0.05, px), uSnow), vG, uSnow); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.90, 0.96) * (0.92 + fbm(vG * 0.6) * 0.14), drift(vG, uSnow));
+  } else if (mt > 10.5) {
+    // Water of a pool: a net of light that drifts, brighter where two ripples cross.
+    vec2 w1 = vL.xz * 7.0 + uTime * vec2(0.09, 0.05), w2 = vL.zx * 5.6 - uTime * vec2(0.06, 0.08);
+    float net = abs(texture2D(uNoise, w1 * 0.12).r - texture2D(uNoise, w2 * 0.12).g), k = 1.0 - smoothstep(0.0, 0.09, net);
+    sh = 0.94 + k * 0.5 * (1.0 - smoothstep(0.03, 0.14, fw));
   } else if (mt > 9.5) sh = 0.15 + leafy(vL * 1.5, vN0).r * 1.35;
   diffuseColor.rgb *= sh;
 }`;
@@ -446,7 +453,7 @@ if (vWin.z > 0.5) {
 }`;
 /** Foliage: heaped leaves, snow on top. Trunks are brown, and keep their bark. */
 const LEAF = `#include <color_fragment>
-{ float fw = fwidth(vL.x) + fwidth(vL.y) + fwidth(vL.z), near = 1.0 - smoothstep(0.012, 0.09, fw); bool green = vGlow < -9.5;
+{ float fw = fwidth(vL.x) + fwidth(vL.y) + fwidth(vL.z), near = 1.0 - smoothstep(0.012, 0.09, fw); bool green = vGlow < -9.5 && vGlow > -10.5;
   if (green) {
     vec2 leaf = leafy(vL, vN0); diffuseColor.rgb *= mix(1.02, 0.30 + leaf.r * 1.14, 0.35 + near * 0.65);
     // The outline is torn into leaves: a crown never ends like the edge of a ball.
@@ -760,7 +767,7 @@ export class View {
   private eased = 0;
   private blade: T.InstancedMesh;
   private actors: T.InstancedMesh[] = [];
-  private actorIds: number[][] = [[], [], [], [], [], []];
+  private actorIds: number[][] = [[], [], [], [], [], [], ...FLEET.slice(1).map(() => [])];
   private traffic!: Traffic;
   /** Fire report of the server already drawn. */
   private embers: unknown = null;
@@ -913,11 +920,13 @@ export class View {
       V = lit({}, false, false, true);
     this.actors = [
       this.inst(this.folk[0], A, 6000),
-      this.inst(car(), A, 2500),
+      this.inst(vehicle('sedan'), A, 2500),
       this.inst(bus(), V, 1200),
       this.inst(bike(), A, 500),
       this.inst(moto(), A, 400),
       this.inst(capsule(), A, 2500),
+      // One more kind of actor per model of the fleet, in the order of FLEET.
+      ...FLEET.slice(1).map((k) => this.inst(vehicle(k), A, 1200)),
     ];
     for (let i = 0; i < NC * NC; i++) {
       const mesh = new T.Mesh(new T.BufferGeometry(), this.bMat);
@@ -932,6 +941,9 @@ export class View {
     this.pilot = new Pilot(this);
     this.traffic = new Traffic(this.scene, V, (x, z) => this.yRoad(x, z));
     for (const a of this.actors) a.castShadow = true;
+    this.beams = this.inst(headlight(), headlightMat(), 900);
+    this.beams.receiveShadow = false;
+    this.beams.renderOrder = 3;
     const lg = new T.PlaneGeometry(1.9, 1.9);
     lg.rotateX(-Math.PI / 2);
     this.lamps = this.inst(
@@ -2756,7 +2768,7 @@ export class View {
 
   // --- render loop ---
   private moveActors(t: number, sec: number) {
-    const n = [0, 0, 0, 0, 0, 0],
+    const n = this.actors.map(() => 0),
       wide = this.zoom > 75;
     this.mark.visible = false;
     this.wet = [];
@@ -2806,6 +2818,10 @@ export class View {
     if (!wide && !this.wasUnder) seaside(this, this.life, this.bather);
     if (this.rides.size) this.park();
     this.life.umbrellas(this.wet);
+    this.beams.count = this.shine;
+    this.beams.instanceMatrix.needsUpdate = true;
+    (this.beams.material as T.MeshBasicMaterial).opacity = Math.max(0, uni.night.value - 0.25) * 0.75;
+    this.shine = 0;
     this.actors.forEach((a, k) => {
       a.count = n[k];
       a.instanceMatrix.needsUpdate = true;
@@ -2844,12 +2860,15 @@ export class View {
         (k === 0 ? Math.max(1, Math.min(1.7, this.zoom / 13)) : Math.max(1, Math.min(1.5, this.zoom / 26))),
       y = this.yRoad(x, z) + up;
     if (!k && this.folks(`p${id}`, passer(id), x, y - 0.02, z, a)) return;
-    if (k && this.pilot.on && this.ride(k, id, x, y, z, a, pitch, lean)) return;
+    const model = k === 1 ? vehicleOf(hash(id * 1.7 + 2)) : 'sedan';
+    if (k && this.pilot.on && isCar(model) && this.ride(k, id, x, y, z, a, pitch, lean)) return;
+    if (k && k !== 3) this.beam(x, y, z, a, big);
     // Cars follow the technology of the town they drive in, a few more with each generation.
     if (k === 1) {
       const q = S.owner[idx(Math.floor(x), Math.floor(z))],
         gen = q ? genOf(S.cities[q - 1]?.tech.done ?? []) : 0;
       if (gen > 1 && hash(id * 3.1) < (gen - 1) * 0.22) k = 5;
+      else if (model !== 'sedan') k = 5 + FLEET.indexOf(model);
     }
     this.m4.compose(
       this.v.set(x, y, z),
@@ -2860,7 +2879,7 @@ export class View {
     if (!k && /rain|drizzle|hail/.test(S.weather.kind) && id % 4 && this.zoom < 40) this.wet.push(x, y, z, a, id);
     this.actors[k].setMatrixAt(n[k], this.m4);
     this.c.setHSL(hash(id), k === 0 ? 0.25 + hash(id + 9) * 0.4 : 0.4, k === 0 ? 0.3 + hash(id + 4) * 0.35 : 0.5);
-    if (k === 1 || k > 3) this.c.set(PAINT[Math.floor(hash(id + 5) * PAINT.length)]);
+    if (k === 1 || k > 3) this.c.set((k > 5 && LIVERY[model]) || PAINT[Math.floor(hash(id + 5) * PAINT.length)]);
     if (k === 2) this.c.set('#fff');
     this.actors[k].setColorAt(n[k], this.c);
     this.actorIds[k][n[k]++] = id;
@@ -2869,6 +2888,18 @@ export class View {
     this.mark.scale.setScalar(1 + Math.sin(performance.now() / 180) * 0.15 + this.zoom / 40);
     this.mark.visible = true;
     if (S.follow === id) this.target.lerp(this.v.set(x, 1, z), 0.12);
+  }
+  /** Pools of light that vehicles push ahead of them, at night. */
+  private beams!: T.InstancedMesh;
+  private shine = 0;
+  private beam(x: number, y: number, z: number, a: number, big: number) {
+    if (uni.night.value < 0.25 || this.zoom > 60 || this.shine >= this.beams.instanceMatrix.count) return;
+    this.m4.compose(
+      this.v.set(x + Math.sin(a) * 0.13 * big, y + 0.012, z + Math.cos(a) * 0.13 * big),
+      this.q.setFromEuler(this.eu.set(0, a, 0, 'YXZ')),
+      this.s3.setScalar(big),
+    );
+    this.beams.setMatrixAt(this.shine++, this.m4);
   }
   /** Detailed vehicles for the nearest ones, taken back once they are gone. */
   private rides = new Map<number, { s: Saloon | Cycle | Coach; x: number; z: number; v: number; seen: number }>();
@@ -3008,7 +3039,8 @@ export class View {
         c = Math.cos(rot),
         s = Math.sin(rot),
         r2 = hash(id * 1.7 + 3),
-        open = b.type === 'park' || b.type === 'stadium' || b.type === 'hall',
+        walk = STROLL[b.type],
+        open = !!walk || b.type === 'park' || b.type === 'stadium' || b.type === 'hall',
         play = act === 7 || (young && b.type === 'park');
       // Everybody goes from one spot to the next and stops there a while: a bench, a friend, a shop window.
       let mx = 0,
@@ -3022,6 +3054,7 @@ export class View {
         [mx, mz, wx, wz, v, every] = [0, 0, 3.2, 3.2, 0.2, 26 + r2 * 20];
       } else if (b.type === 'park') [wx, wz] = [0.36 * k, 0.36 * k];
       else if (b.type === 'stadium') [wx, wz] = [0.4 * k, 0.3 * k];
+      else if (walk && act !== 1) [mx, mz, wx, wz] = walk;
       else if (act === 8) [mz, wx, wz] = [k * 0.27, k * 0.42, k * 0.18];
       else if (act === 1) [mz, wx, wz, every] = [k / 2 + 0.42, 0.9, 0.36, 1e5];
       else [mz, wx, wz, every] = [k / 2 - 0.02, k * 0.43, 0.05, 24 + r2 * 30];
@@ -3122,6 +3155,7 @@ export class View {
     for (const q of this.groups.values()) q.mesh.visible = !on;
     this.blade.visible = this.smoke.visible = this.posts.visible = !on;
     for (const a of this.actors) a.visible = !on;
+    this.beams.visible = !on;
     this.traffic.hide(on);
     this.life.underground(on);
   }

@@ -69,7 +69,15 @@ export type BType =
   | 'glasshouse'
   | 'observatory'
   | 'lighthouse'
-  | 'memorial';
+  | 'memorial'
+  | 'library'
+  | 'nursery'
+  | 'pool'
+  | 'museum'
+  | 'sports'
+  | 'zoo'
+  | 'fair'
+  | 'cemetery';
 export type ServiceKey = 'police' | 'fire' | 'health' | 'edu' | 'leisure' | 'green' | 'faith' | 'transit';
 
 export interface BDef {
@@ -519,6 +527,56 @@ export const BUILDINGS: Record<BType, BDef> = {
     water: 0,
     desc: 'Quatre cents noms sur une pierre sombre, et toujours des fleurs fraîches.',
   }),
+  library: b('Médiathèque', 'services', 1, 3600, 80, [5], {
+    service: 'edu',
+    radius: 13,
+    edu: 1,
+    desc: 'Lecture, écrans et salles d’étude. Qui la fréquente apprend plus vite.',
+  }),
+  nursery: b('Crèche', 'services', 1, 3200, 95, [6], {
+    radius: 14,
+    edu: 1,
+    desc: 'Les couples qui habitent à moins de 14 cases osent davantage avoir un enfant.',
+  }),
+  pool: b('Piscine', 'leisure', 2, 6500, 130, [6], {
+    service: 'leisure',
+    radius: 18,
+    power: -5,
+    water: -9,
+    desc: 'Bassin couvert et bassin de plein air. On en sort en meilleure santé, et rafraîchi l’été.',
+  }),
+  museum: b('Musée', 'leisure', 2, 9500, 140, [8], {
+    service: 'leisure',
+    radius: 24,
+    edu: 2,
+    desc: 'Raconte la ville et ses vieilles histoires. Attire les visiteurs de toute la région.',
+  }),
+  sports: b('Terrains de sport', 'leisure', 2, 2600, 35, [2], {
+    service: 'leisure',
+    radius: 14,
+    power: -1,
+    desc: 'Tennis, basket et piste. Modeste, mais toujours plein.',
+  }),
+  zoo: b('Parc animalier', 'leisure', 4, 15000, 230, [14], {
+    service: 'leisure',
+    radius: 28,
+    pollution: -4,
+    edu: 1,
+    desc: 'Éléphants, girafes et zèbres en enclos. Les enfants en rêvent, les visiteurs paient.',
+  }),
+  fair: b('Parc d’attractions', 'leisure', 4, 19000, 260, [18], {
+    service: 'leisure',
+    radius: 34,
+    power: -14,
+    desc: 'Montagnes russes, manège et tour de chute. Recettes les beaux jours, vacarme pour les voisins.',
+  }),
+  cemetery: b('Cimetière', 'services', 2, 1800, 20, [1], {
+    service: 'faith',
+    radius: 16,
+    power: 0,
+    water: 0,
+    desc: 'Un endroit où se souvenir. Le deuil des familles y est moins lourd.',
+  }),
 };
 export const BTYPES = Object.keys(BUILDINGS) as BType[];
 export const BUILDABLE = BTYPES.filter((t) => !['res', 'com', 'ind', 'hall', 'cabin'].includes(t));
@@ -898,6 +956,17 @@ export const HOBBY_PLACE: (BType | 'home')[] = [
   'home',
   'park',
 ];
+/** Places made for a hobby (same order as HOBBIES): whoever has one nearby goes there first. */
+export const HOBBY_BEST: Partial<Record<number, BType[]>> = {
+  0: ['sports'],
+  2: ['library'],
+  6: ['library'],
+  9: ['museum'],
+  10: ['pool', 'sports'],
+  13: ['zoo'],
+};
+/** Where children drag their parents on a free day. */
+export const OUTINGS: BType[] = ['fair', 'zoo', 'pool', 'museum'];
 
 export const EDU = ['Sans diplôme', 'Formation de base', 'Bac', 'Université'];
 export const ACTS: Record<string, string> = {
