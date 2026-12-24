@@ -49,6 +49,7 @@ import {
   cultureOf,
   cx,
   cy,
+  DAYS_PER_YEAR,
   defaultOptions,
   type EraId,
   EXT,
@@ -948,10 +949,19 @@ export class World {
   get cal() {
     return calendar(this.tick);
   }
-  /** What one sees by the window: hour of the sun and season of the sky. */
+  /** What one sees by the window: hour of the sun, season of the sky, and the same with how much of it has gone. */
   get sky() {
-    if (!this.free) return this.cal;
-    return { hour: (this.sun % TICKS_PER_DAY) / TICKS_PER_HOUR, season: Math.floor(this.turn) % 4 };
+    if (!this.free) {
+      const { hour, season } = this.cal,
+        // Winter is made of the last month and the first two.
+        year = ((this.tick / TICKS_PER_DAY) % DAYS_PER_YEAR) / DAYS_PER_YEAR;
+      return { hour, season, turn: (year * 4 + 1 / 3) % 4 };
+    }
+    return {
+      hour: (this.sun % TICKS_PER_DAY) / TICKS_PER_HOUR,
+      season: Math.floor(this.turn) % 4,
+      turn: this.turn % 4,
+    };
   }
   id() {
     return this.nextId++;

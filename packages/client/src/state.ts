@@ -412,7 +412,9 @@ export const now = () => {
 /** What the sky shows: hour of the sun, and season. */
 export const sky = () => ({
   hour: (S.sky[0] + (S.sky[2] * Math.min(120_000, performance.now() - S.skyAt)) / 1000) % 24,
-  season: S.sky[1],
+  season: Math.floor(S.sky[1]) % 4,
+  /** The same, with how much of it has gone. */
+  turn: S.sky[1],
 });
 const bin = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 function setUnits(l: UnitDTO[]) {

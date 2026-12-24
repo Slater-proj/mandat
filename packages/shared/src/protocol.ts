@@ -1129,7 +1129,7 @@ export type ServerMsg =
   | { t: 'demo'; d: DemoDTO }
   | { t: 'say'; text: string }
   | { t: 'error'; msg: string };
-/** Hour, season (0 winter to 3 autumn) and hours that pass in a real second. */
+/** Hour, season with how much of it has gone (0 winter begins, 3.99 autumn ends) and hours that pass in a real second. */
 export type SkyDTO = [number, number, number];
 export interface GameDTO {
   id: string;

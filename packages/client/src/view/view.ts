@@ -60,6 +60,7 @@ import {
   type Tool,
   toast,
 } from '../state.ts';
+import { along, awake, lean, mostly, phase, sunHeight, turning } from './almanac.ts';
 import { Bench } from './bench.ts';
 import { bend, covered, length, paved } from './bends.ts';
 import { construct, dress, Raw, scaffold } from './build.ts';
@@ -306,11 +307,14 @@ vG = (modelMatrix * vec4(position, 1.0)).xz;
         .replace('#include <color_vertex>', `#include <color_vertex>\n${PEOPLE_C}`)
         .replace('vL = position;', `vL = position;\n${PEOPLE}`);
     s.uniforms.uAwake = uni.awake;
+    s.uniforms.uHour = uni.hour;
+    s.uniforms.uGold = uni.gold;
+    s.uniforms.uBare = uni.bare;
     s.uniforms.uCold = uni.cold;
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uNight, uAwake, uTime; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform sampler2D uSoil; uniform vec3 uTurf; uniform float uTurfK, uSnow; float lamp = 0.0, sod = 0.0;${NOISE}${GRASS}${LEAVES}${FACADE}`,
+        `#include <common>\nuniform float uNight, uAwake, uHour, uGold, uBare, uTime; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform sampler2D uSoil; uniform vec3 uTurf; uniform float uTurfK, uSnow; float lamp = 0.0, sod = 0.0;${NOISE}${GRASS}${LEAVES}${FACADE}`,
       )
       .replace('#include <color_fragment>', leaf ? LEAF : WINDOWS)
       .replace(
@@ -440,7 +444,13 @@ if (vGlow < -0.5) {
     vec2 w1 = vL.xz * 7.0 + uTime * vec2(0.09, 0.05), w2 = vL.zx * 5.6 - uTime * vec2(0.06, 0.08);
     float net = abs(texture2D(uNoise, w1 * 0.12).r - texture2D(uNoise, w2 * 0.12).g), k = 1.0 - smoothstep(0.0, 0.09, net);
     sh = 0.94 + k * 0.5 * (1.0 - smoothstep(0.03, 0.14, fw));
-  } else if (mt > 9.5) sh = 0.15 + leafy(vL * 1.5, vN0).r * 1.35;
+  } else if (mt > 9.5) {
+    // Garden trees and shrubs: a third of them are evergreen, the others turn and lose their leaves, each in its time.
+    vec2 lf = leafy(vL * 1.5, vN0); sh = 0.15 + lf.r * 1.35; float own = texture2D(uNoise, vG * 0.13).g, falls = smoothstep(0.40, 0.46, own);
+    float turned = falls * smoothstep(own * 0.5, own * 0.5 + 0.35, uGold), lost = falls * smoothstep(own * 0.5, own * 0.5 + 0.35, uBare);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.62, 0.30, 0.04), vec3(0.42, 0.09, 0.03), step(0.55, own)), turned * 0.8);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.14, 0.10), lost * 0.7); if (lf.g < lost * 0.62) discard;
+  }
   diffuseColor.rgb *= sh;
 }`;
 /** Window grid: vWin = (bay, floor, kind + random). Kind above 10: power cut. */
@@ -461,7 +471,7 @@ if (vWin.z > 0.5) {
   glass *= 1.0 - 0.5 * smoothstep(r.z - 0.16, r.z, f.y); if (kd < 1.5 || kd > 3.5) glass = mix(glass, vec3(0.72, 0.68, 0.60), step(0.55, fract(rn * 7.0)) * step(r.x * 0.45, dx) * 0.7);
   float mull = kd < 2.5 && kd > 1.5 ? 0.0 : (1.0 - smoothstep(0.0, 0.025 + fw.x, dx)) * (1.0 - far); diffuseColor.rgb = mix(diffuseColor.rgb, glass, m * (1.0 - mull * 0.5));
   vec3 bare = diffuseColor.rgb; diffuseColor.rgb = dress(bare, kd, c, f, fw, dx, far, house, rn, r); m *= 1.0 - smoothstep(0.02, 0.12, distance(bare, diffuseColor.rgb)) * step(1.0, c.y) * 0.8;
-  lamp = m * (1.0 - off) * mix(step(1.0 - uAwake, rn), uAwake, far) * (0.45 + rn * 0.6); bulb = mix(bulbOf(rn, uTime), vec3(0.96, 0.68, 0.38), far);
+  lamp = m * (1.0 - off) * mix(litAt(rn, kd, uHour), uAwake, far) * (0.45 + rn * 0.6); bulb = mix(bulbOf(rn, uTime), vec3(0.96, 0.68, 0.38), far);
   // Drawn curtains let less light out.
   if (kd < 1.5 || kd > 3.5) lamp *= 1.0 - 0.6 * step(0.55, fract(rn * 7.0)) * step(r.x * 0.45, dx) * (1.0 - far);
   sign3 *= (1.0 - off) * max(0.25, uAwake);
@@ -837,6 +847,8 @@ export class View {
   private drag: { x: number; y: number } | null = null;
   private keys = new Set<string>();
   private season = -1;
+  private turn = 0;
+  private hue = new T.Color();
   private frames = 0;
   private slowT = 0;
   private lastOver = 0;
@@ -1288,26 +1300,32 @@ export class View {
 
   /** Colours of the ground, a few rows at a time. The picture keeps the old ones until all is ready. */
   private *paintGround(): Job {
-    const tf = [
-      [118, 124, 88],
-      [112, 150, 66],
-      [124, 146, 66],
-      [122, 138, 72],
-    ][this.season] ?? [124, 146, 66];
+    const slide = (l: number[][]) =>
+        [0, 1, 2].map((c) =>
+          along(
+            l.map((q) => q[c]),
+            this.turn,
+          ),
+        ),
+      tf = slide([
+        [118, 124, 88],
+        [112, 150, 66],
+        [124, 146, 66],
+        [122, 138, 72],
+      ]);
     uni.turf.value.setRGB(tf[0] / 255, tf[1] / 255, tf[2] / 255, T.SRGBColorSpace);
-    uni.turfK.value = this.season === 0 || this.season === 3 ? 0.85 : 0.65;
+    uni.turfK.value = along([0.85, 0.65, 0.65, 0.85], this.turn);
     const d = this.easel,
       // Hoarfrost only: the snow itself is laid by the shader.
-      snow = this.season === 0 ? 0.1 : 0,
+      snow = along([0.1, 0, 0, 0], this.turn),
       W = MAP * 2;
-    const G =
-      this.season === 3
-        ? [132, 146, 80]
-        : this.season === 2
-          ? [128, 154, 78]
-          : this.season === 0
-            ? [138, 142, 108]
-            : [116, 158, 78];
+    const G = slide([
+        [138, 142, 108],
+        [116, 158, 78],
+        [128, 154, 78],
+        [132, 146, 80],
+      ]),
+      summit = along([15, 21, 24, 20], this.turn);
     const cones = S.places.filter((p) => p.k === 'volcano'),
       craters = S.places.filter((p) => p.k === 'crater'),
       shore = new Uint8Array(N);
@@ -1350,7 +1368,7 @@ export class View {
         }
         if (h > 15) {
           // Eternal snow on the highest summits, lower in winter.
-          const t = Math.min(1, Math.max(0, (h - [15, 21, 24, 20][this.season] + n / 5) / 4));
+          const t = Math.min(1, Math.max(0, (h - summit + n / 5) / 4));
           r += (240 - r) * t;
           g += (244 - g) * t;
           b += (248 - b) * t;
@@ -1450,7 +1468,7 @@ export class View {
         b = to(0, 1) && !to(0, -1) ? 0.1 : to(0, -1) && !to(0, 1) ? 0.9 : 0.1,
         h = this.yRoad(x + a, y + b) - 0.012;
       // The head of the lamp leans over the road: its pool is there, not in the middle of the cell.
-      this.m4.makeTranslation(x + a + (0.5 - a) * 0.4, this.yRoad(x + 0.5, y + 0.5) + 0.012, y + b + (0.5 - b) * 0.4);
+      this.m4.makeTranslation(x + a + (0.5 - a) * 0.4, this.yRoad(x + 0.5, y + 0.5) + 0.035, y + b + (0.5 - b) * 0.4);
       this.lamps.setMatrixAt(lp, this.m4);
       this.m4.makeTranslation(x + a, h, y + b);
       this.posts.setMatrixAt(lp++, this.m4);
@@ -2000,7 +2018,7 @@ export class View {
   }
   /** Everything the plants of a sector depend on. The cells around it count: they make its shores and edges. */
   private sectorPrint(X: number, Y: number) {
-    let s = this.season * 7 + this.wasSnow * 3 + this.clearings * 1009 + (this.fine ? 499 : 0);
+    let s = phase(this.turn) * 7 + this.wasSnow * 3 + this.clearings * 1009 + (this.fine ? 499 : 0);
     const add = (v: number) => {
       s = (Math.imul(s, 31) + v) | 0;
     };
@@ -2057,7 +2075,10 @@ export class View {
             [a, b] = this.trunk(i, k),
             // A few neighbours of another species: no wood is ever pure.
             w = hash(i * 17 + k * 5) < 0.12 ? WOODS[1 + ((h * (WOODS.length - 1)) | 0)] : look,
-            kind = burnt || (w.fall && this.season === 0) ? (w.shape === 4 ? 4 : BARE) : w.shape,
+            // Each tree has its own calendar: a wood never turns in one night.
+            own = turning(this.turn, hash(i * 23 + k * 11)),
+            sees = own.k > 0.5 ? own.next : own.season,
+            kind = burnt || (w.fall && sees === 0) ? (w.shape === 4 ? 4 : BARE) : w.shape,
             sc = (0.6 + hash(i * 13 + k) * 0.55) * (0.62 + t * 0.2) * w.size;
           this.m4.compose(
             this.v.set(a, this.yAt(a, b) - 0.02, b),
@@ -2066,8 +2087,15 @@ export class View {
           );
           if (burnt) this.c.set('#2b2623');
           else {
-            const l = w.leaf[this.season] ?? w.leaf[2];
-            this.c.set(l[(hash(i + k * 3) * l.length) | 0]).multiplyScalar(0.92 + hash(i * 2 + k) * 0.18);
+            const pick = hash(i + k * 3),
+              of = (q: number) => {
+                const l = w.leaf[q] ?? w.leaf[2];
+                return l[(pick * l.length) | 0];
+              };
+            // Bare wood has the colour of bark: leaves never fade into it, they fall.
+            if (w.fall && (own.season === 0 || own.next === 0)) this.c.set(of(sees));
+            else this.c.set(of(own.season)).lerp(this.hue.set(of(own.next)), own.k);
+            this.c.multiplyScalar(0.92 + hash(i * 2 + k) * 0.18);
           }
           if (snow > 0.3 && kind !== BARE) this.c.lerp(white, snow * 0.4);
           const o = { m: this.m4.clone(), c: this.c.clone() };
@@ -2127,7 +2155,9 @@ export class View {
   }
   /** Colours of the meadow this cell belongs to, if any. One eleven-cell square in four holds one. */
   private meadow(i: number, x: number, y: number) {
-    if ((this.season !== 1 && this.season !== 2) || S.h[i] > 8) return null;
+    const own = turning(this.turn, hash(i * 3 + 1)),
+      sees = own.k > 0.5 ? own.next : own.season;
+    if ((sees !== 1 && sees !== 2) || S.h[i] > 8) return null;
     const X = (x / 11) | 0,
       Y = (y / 11) | 0,
       s = hash(X * 131 + Y * 17 + 5);
@@ -2172,7 +2202,8 @@ export class View {
         draw,
       );
     for (const k of l) {
-      const tint = k === BLOOM && bloom ? bloom : herbTint(k, this.season);
+      const own = turning(this.turn, hash(i * 41 + k * 13)),
+        tint = k === BLOOM && bloom ? bloom : herbTint(k, own.k > 0.5 ? own.next : own.season);
       if (!tint) continue;
       const a = x + 0.08 + draw() * 0.84,
         b = y + 0.08 + draw() * 0.84;
@@ -3440,10 +3471,14 @@ export class View {
       uni.snow.value += (lying * 0.88 - uni.snow.value) * ease;
       const step = Math.round(uni.snow.value * 9);
       // The plots of the towns follow the seasons too.
-      if ((cal.season === 0) !== (this.season === 0))
+      const most = mostly(cal.turn);
+      if ((most === 0) !== (this.season === 0))
         for (const [q, c] of this.chunks.entries()) if (c.ids.includes(0)) this.stale.add(q);
-      if (cal.season !== this.season || step !== this.wasSnow) {
-        this.season = cal.season;
+      uni.gold.value = along([0, 0, 0, 1], cal.turn);
+      uni.bare.value = cal.season === 3 ? lean(cal.turn) : cal.season === 0 ? 1 - lean(cal.turn) : 0;
+      if (phase(cal.turn) !== phase(this.turn) || most !== this.season || step !== this.wasSnow) {
+        this.season = most;
+        this.turn = cal.turn;
         this.wasSnow = step;
         D.ground = D.tree = true;
       }
@@ -3579,7 +3614,7 @@ export class View {
     // Light: beyond x4 we freeze a late afternoon to avoid strobing.
     const cyc = S.opts.dayNight && !S.lapse && (S.ms === 0 || S.ms > 140),
       h = cyc ? cal.hour : 15.5,
-      el = Math.sin(((h - 5.5) / 15) * Math.PI),
+      el = sunHeight(h, cal.turn),
       day = Math.min(1, Math.max(0, el * 2.6 + 0.25)),
       dusk = Math.max(0, 1 - Math.abs(el - 0.08) * 4),
       W = S.weather.kind,
@@ -3589,7 +3624,8 @@ export class View {
       ease = (pace: number) => 1 - Math.exp(-lag * pace),
       dim = (this.gloom += ((DIM[W] ?? 1) - this.gloom) * ease(0.7));
     this.lit = sec;
-    uni.awake.value = h >= 17 && h < 23 ? 0.82 : h >= 5.5 && h < 9 ? 0.55 : 0.2;
+    uni.awake.value = awake(h);
+    uni.hour.value = h;
     uni.night.value += (1 - day - uni.night.value) * ease(2.4);
     const nt = uni.night.value,
       az = (hand ? this.noon : this.yaw) - 1.12 + ((Math.min(20, Math.max(6, h)) - 13) / 8) * 0.5,

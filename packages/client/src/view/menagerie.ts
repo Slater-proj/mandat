@@ -299,7 +299,7 @@ export class Menagerie {
       );
     }
   }
-  private season = () => S.sky[1];
+  private season = () => Math.floor(S.sky[1]) % 4;
   /** Two of them face to face: rivals step back and charge, lovers turn around each other. */
   private pair(h: Herd, b: Beast, o: Beast, first: boolean, u: number, t: number) {
     const mx = (b.x + o.x) / 2,

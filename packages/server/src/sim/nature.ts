@@ -105,11 +105,19 @@ export function impose(w: World, kind: Weather, ticks: number) {
   foresee(w);
   thermometer(w);
 }
+/** Usual temperature of each season, reached in its middle: the year warms and cools a little every day. */
+const MILD = [4, 14, 25, 13];
+export function warmth(turn: number) {
+  const t = (turn + 3.5) % 4,
+    a = Math.floor(t),
+    u = t - a;
+  return MILD[a] + (MILD[(a + 1) % 4] - MILD[a]) * u;
+}
 /** Season, hour and sky. A sky ordered out of season brings its own air: no snow at twenty degrees. */
 function thermometer(w: World) {
   const W = w.weather,
-    { season, hour } = w.sky,
-    temp = [4, 14, 25, 13][season] + (HEAT[W.kind] ?? 0) + Math.sin(((hour - 9) / 24) * Math.PI * 2) * 5,
+    { turn, hour } = w.sky,
+    temp = warmth(turn) + (HEAT[W.kind] ?? 0) + Math.sin(((hour - 9) / 24) * Math.PI * 2) * 5,
     low = W.kind === 'heatwave' ? 29 : -40,
     high = W.kind === 'snow' ? 1 : W.kind === 'coldsnap' ? -4 : 50;
   // Dust in the high atmosphere: the nuclear winter comes on top of any sky.

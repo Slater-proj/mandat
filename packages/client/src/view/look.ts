@@ -55,7 +55,12 @@ export const uni = {
   stride: { value: 0 },
   /** Direction of the wind (x, z) and its strength, 0 to 1. */
   gust: { value: new T.Vector3(1, 0, 0.2) },
+  /** Share of the windows lit on average, and the hour, from which each window draws its own habits. */
   awake: { value: 0.6 },
+  hour: { value: 20 },
+  /** Leaves of the gardens: how golden, and how bare, 0 to 1. */
+  gold: { value: 0 },
+  bare: { value: 0 },
   turf: { value: new T.Color() },
   turfK: { value: 0.6 },
   snow: { value: 0 },

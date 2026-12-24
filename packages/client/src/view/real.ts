@@ -207,7 +207,7 @@ if (vWin.z > 0.5) {
   frame *= 1.0 - far; vec3 fc = dwelling ? vec3(0.62, 0.61, 0.58) : vec3(0.07, 0.075, 0.08); diffuseColor.rgb = mix(diffuseColor.rgb, fc, hole * frame); gRel = mix(gRel, vec3(0.0, 0.0, 0.42), hole * frame);
   if (shop) { diffuseColor.rgb = board(diffuseColor.rgb, c, f, far, house); sign3 *= (1.0 - off) * max(0.25, uAwake); }
   vec3 bare = diffuseColor.rgb; diffuseColor.rgb = dress(bare, kd, c, f, fw, dx, far, house, rn, r); float veil = smoothstep(0.02, 0.12, distance(bare, diffuseColor.rgb)) * step(1.0, c.y);
-  pane = hole * (1.0 - frame) * (1.0 - veil); open1 = (1.0 - off) * mix(step(1.0 - uAwake, rn), uAwake, far); wf = vec2((f.x - 0.5 + r.x) / (2.0 * r.x), (f.y - r.y) / (r.z - r.y)); fw /= vec2(2.0 * r.x, r.z - r.y); wide = shop ? 1.6 : 0.75;
+  pane = hole * (1.0 - frame) * (1.0 - veil); open1 = (1.0 - off) * mix(litAt(rn, kd, uHour), uAwake, far); wf = vec2((f.x - 0.5 + r.x) / (2.0 * r.x), (f.y - r.y) / (r.z - r.y)); fw /= vec2(2.0 * r.x, r.z - r.y); wide = shop ? 1.6 : 0.75;
 } else if (vWin.z < -0.5 && !flatTop) {
   // Panes set one by one: the place inside the pane, and its width for one of height.
   wide = -vWin.z - 1.0; wf = vWin.xy; rn = fract(vGlow * 91.7 + wide * 3.1); open1 = step(0.05, vGlow);
@@ -286,6 +286,7 @@ export function walls(o: T.MeshStandardMaterialParameters = {}, sleek = false) {
       uWet: uni.wet,
       uTime: uni.time,
       uAwake: uni.awake,
+      uHour: uni.hour,
       uVivid: uni.vivid,
       uGrove: uni.grove,
       uSoil: uni.soil,
@@ -310,7 +311,7 @@ export function walls(o: T.MeshStandardMaterialParameters = {}, sleek = false) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uNight, uAwake, uTurfK, uSnow, uWet, uVivid, uTime; uniform vec3 uTurf; uniform sampler2D uSoil; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; varying vec2 vG; float lamp = 0.0;${NOISE}${MEADOW}${FACADE}`,
+        `#include <common>\nuniform float uNight, uAwake, uHour, uTurfK, uSnow, uWet, uVivid, uTime; uniform vec3 uTurf; uniform sampler2D uSoil; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; varying vec2 vG; float lamp = 0.0;${NOISE}${MEADOW}${FACADE}`,
       )
       .replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SHOT}${SWARD}`)
       .replace('#include <color_fragment>', WALLS)

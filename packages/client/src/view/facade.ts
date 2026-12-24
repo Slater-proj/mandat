@@ -45,6 +45,19 @@ vec3 board(vec3 wall, vec2 c, vec2 f, float far, float house) {
   letter = mix(letter, step(abs(x), 1.0) * 0.3, smoothstep(0.2, 0.7, far)); sign3 = mix(back * 0.35, ink, letter) * (0.5 + 0.7 * step(0.35, fh(id + 5.0)));
   return mix(back, ink, letter);
 }
+// Who is at home and up at this hour. Each window has its own: one gets up at six, another reads until two, some are away.
+float litAt(float rn, float kd, float h) {
+  float t = h < 4.5 ? h + 24.0 : h, e = 0.012, a = fh(rn * 13.0), b = fh(rn * 29.0), c = fh(rn * 37.0), on;
+  if (kd > 1.5 && kd < 2.5) on = smoothstep(0.0, e, t - 6.8 - 1.9 * a) * (1.0 - smoothstep(0.0, e, t - 17.4 - 4.2 * b * b)) + step(0.965, c) * step(22.0, t);
+  else if (kd > 2.5 && kd < 3.5) on = smoothstep(0.0, e, t - 7.0 - 2.0 * a) * (1.0 - smoothstep(0.0, e, t - 19.0 - 2.5 * b)) + step(0.55, c) * 0.35;
+  else {
+    float home = 16.8 + 3.6 * a, bed = 21.3 + 4.2 * b, wake = 5.3 + 2.0 * c;
+    on = smoothstep(0.0, e, t - home) * (1.0 - smoothstep(0.0, e, t - bed)) + smoothstep(0.0, e, t - wake) * (1.0 - smoothstep(0.0, e, t - wake - 0.6 - 1.6 * a));
+    // Somebody gets up for a glass of water; somebody else cannot sleep.
+    on = max(on, max(step(0.986, fh(rn * 71.0 + floor(h * 8.0) * 3.7)), step(0.975, fh(rn * 53.0)))); on *= step(0.10, fh(rn * 61.0));
+  }
+  return clamp(on, 0.0, 1.0);
+}
 // Warm lamps mostly, some white ones, a lampshade here and there, and the changing blue of a screen.
 vec3 bulbOf(float rn, float time) {
   float q = fh(rn * 41.0);
@@ -62,16 +75,25 @@ export function pools() {
     depthWrite: false,
     blending: T.AdditiveBlending,
     toneMapped: false,
-    uniforms: { uOn: { value: 0 }, uWet: uni.wet, uEye: uni.eye, uTime: uni.time, uNoise: uni.noise },
-    vertexShader: `varying vec2 vP, vW;
-void main() { vP = position.xz; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vW = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform float uOn, uWet, uTime; uniform vec3 uEye; uniform sampler2D uNoise; varying vec2 vP, vW;
+    uniforms: {
+      uOn: { value: 0 },
+      uNight: uni.night,
+      uWet: uni.wet,
+      uEye: uni.eye,
+      uTime: uni.time,
+      uNoise: uni.noise,
+    },
+    vertexShader: `varying vec2 vP, vW; varying float vLit; uniform float uNight, uTime;
+void main() { vP = position.xz; vec2 foot = floor(instanceMatrix[3].xz); float own = fract(sin(dot(foot, vec2(12.9898, 78.233))) * 43758.5453), at = 0.12 + own * 0.42;
+  // Lamps come on one after the other, and stammer as they do.
+  vLit = smoothstep(at, at + 0.10, uNight); if (vLit > 0.02 && vLit < 0.6) vLit *= step(0.4, fract(sin(floor(uTime * 9.0) * 7.1 + own * 50.0) * 4375.5)); vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vW = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform float uOn, uWet, uTime; uniform vec3 uEye; uniform sampler2D uNoise; varying vec2 vP, vW; varying float vLit;
 void main() {
   float d2 = dot(vP, vP), edge = 1.0 - smoothstep(0.7, ${(POOL / 2).toFixed(1)}, sqrt(d2));
   float pool = exp(-d2 * 3.4) * 0.52 + exp(-d2 * 16.0) * 0.22;
   vec2 way = normalize(uEye.xz + 1e-4); float along = dot(vP, way), across = vP.x * way.y - vP.y * way.x, n = texture2D(uNoise, vW * 0.9 + vec2(0.0, uTime * 0.03)).r;
   float beam = exp(-across * across * mix(420.0, 130.0, smoothstep(0.0, 1.0, along))) * smoothstep(-0.12, 0.06, along) * exp(-max(along, 0.0) * 1.7) * (0.45 + n * 1.1);
-  gl_FragColor = vec4((vec3(1.0, 0.66, 0.33) * pool * (1.0 - uWet * 0.25) + vec3(1.0, 0.78, 0.5) * beam * uWet * 0.85) * edge * uOn, 1.0);
+  gl_FragColor = vec4((vec3(1.0, 0.66, 0.33) * pool * (1.0 - uWet * 0.25) + vec3(1.0, 0.78, 0.5) * beam * uWet * 0.85) * edge * uOn * vLit, 1.0);
 }`,
   });
 }

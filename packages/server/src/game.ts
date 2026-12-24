@@ -260,11 +260,15 @@ export class Game {
       this.sendWild();
     } else this.flushIdle();
   }
-  /** Hour and season of the sky, and how many hours pass in a second. */
+  /** Hour and season of the sky (2.5: the middle of summer), and how many hours pass in a second. */
   private skyNow(): SkyDTO {
-    const { hour, season } = this.world.sky,
+    const { hour, turn } = this.world.sky,
       still = this.paused || !this.speed;
-    return [Math.round(hour * 1000) / 1000, season, still ? 0 : 24 / (this.skyDay * 60)];
+    return [
+      Math.round(hour * 1000) / 1000,
+      Math.min(3.999, Math.round(turn * 1000) / 1000),
+      still ? 0 : 24 / (this.skyDay * 60),
+    ];
   }
   private sendUnits(force = false) {
     const w = this.world;
