@@ -18,7 +18,7 @@ port() { p=$(get PORT); echo "${p:-8080}"; }
 address() {
   site=$(get DOMAIN)
   case ",$(get COMPOSE_PROFILES)," in
-    *,https,*) echo "https://$site"; return ;;
+    *,https,*) p=$(get HTTPS_PORT); [ "${p:-443}" = 443 ] && echo "https://$site" || echo "https://$site:$p"; return ;;
   esac
   echo "http://localhost:$(port)"
   # The address to type on a phone of the same network.
@@ -47,7 +47,11 @@ https() {
   # Only the proxy talks to the outside from now on, and it tells the real address of visitors.
   put BIND 127.0.0.1
   put TRUST_PROXY 1
-  docker compose up -d --build
+  # A proxy that found its port taken would start again without any network: remove it, so that the next try is a clean one.
+  if ! docker compose up -d --build; then
+    docker compose --profile https rm -sf https
+    fail "HTTPS n’a pas démarré, voir ci-dessus. Si un port est déjà pris (sudo ss -ltnp) : libérez-le, ou changez HTTP_PORT et HTTPS_PORT dans .env"
+  fi
   ready
   echo "Le nom $1 doit mener à cette machine, ports 80 et 443 ouverts : le certificat arrive alors seul."
   echo "Une fois les comptes créés : ./serveur.sh set REGISTRATION closed"

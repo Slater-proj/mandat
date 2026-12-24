@@ -100,10 +100,12 @@ jobs:
           ./serveur.sh start
           ./serveur.sh set MAX_PLAYERS 12
           ./serveur.sh check
-          # Something on the machine may hold port 443 for a moment: say who, and try once more.
-          ./serveur.sh https localhost || { sudo ss -ltnp | grep ':443 ' || true; sleep 15; ./serveur.sh https localhost; }
-          for i in $(seq 20); do curl -fsk https://localhost/healthz && break || sleep 1; done
-          curl -fsk https://localhost/healthz
+          # The runner keeps port 443 for a proxy of its own.
+          ./serveur.sh set HTTPS_PORT 8443
+          ./serveur.sh set HTTP_PORT 8081
+          ./serveur.sh https localhost
+          for i in $(seq 20); do curl -fsk https://localhost:8443/healthz && break || sleep 1; done
+          curl -fsk https://localhost:8443/healthz
           ./serveur.sh local
           curl -fs localhost:8080/healthz
   windows:
