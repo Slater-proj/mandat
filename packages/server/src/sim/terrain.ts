@@ -103,8 +103,9 @@ export function speciesAt(height: Uint8Array, x: number, y: number): number {
   // Salt, sand and wind: only pines and thorns hold on beside open water.
   if (wide > 15) return odd < 0.75 ? PINE : THORN;
   if (h >= TREELINE - 2) return odd < 0.4 ? LARCH : odd < 0.8 ? SPRUCE : PINE;
-  if (odd < 0.05) return CHERRY;
-  if (odd < 0.1) return THORN;
+  // Trees in blossom are a surprise, on the edge of a wood: a forest is not an orchard.
+  if (odd < 0.012) return CHERRY;
+  if (odd < 0.035) return THORN;
   if (near && h < 9) return odd < 0.7 ? WILLOW : POPLAR;
   if (h >= 12) return patch > 0.6 ? LARCH : odd < 0.85 ? SPRUCE : PINE;
   if (h >= 8) return patch > 0.5 ? PINE : patch > -0.4 ? BEECH : odd < 0.6 ? BIRCH : SPRUCE;

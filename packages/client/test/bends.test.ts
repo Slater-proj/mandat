@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.stubGlobal('matchMedia', () => ({ matches: false }));
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
 const { S } = await import('../src/state.ts');
-const { bend, covered, length, stretches, survey, ways } = await import('../src/view/bends.ts');
+const { bend, covered, length, paved, stretches, survey, ways } = await import('../src/view/bends.ts');
 
 const lay = (l: number[], level = 1) => {
   for (const i of l) S.road[i] = level;
@@ -21,11 +21,14 @@ describe('le dessin des routes', () => {
   it('une diagonale en escalier devient une ligne droite', () => {
     const l = trace('line', 40, 40, 60, 60);
     lay(l);
-    for (let d = 6; d < l.length - 7; d += 0.5) {
+    const side: number[] = [];
+    for (let d = 6; d < l.length - 7; d += 0.1) {
       const q = bend(l, d);
+      side.push(q.x - q.z);
       expect(Math.abs(q.x - q.z)).toBeLessThan(0.6);
-      expect(q.dx).toBeCloseTo(Math.SQRT1_2, 1);
     }
+    // Half a metre of play over a hundred: nobody sees it.
+    expect(Math.max(...side) - Math.min(...side)).toBeLessThan(0.09);
   });
   it('passe droit au milieu des cases et tourne sans jamais quitter la sienne en ville', () => {
     const l = trace('corner', 40, 40, 50, 48);
@@ -69,5 +72,36 @@ describe('le dessin des routes', () => {
     expect(bend(p, 6).up).toBeGreaterThan(0.6);
     for (let d = 0.1; d < 12; d += 0.1) expect(Math.abs(bend(p, d).up - bend(p, d - 0.1).up)).toBeLessThan(0.03);
     expect(covered.some((v) => v > 0)).toBe(false);
+  });
+  it('un virage garde sa largeur : ni cassure, ni ondulation, en ville comme en rase campagne', () => {
+    for (const town of [true, false]) {
+      S.road.fill(0);
+      S.at.fill(0);
+      const l = [...trace('corner', 40, 40, 60, 52), ...trace('corner', 60, 52, 80, 70).slice(1)];
+      if (town) for (const i of l) S.at[i + 1] = 7;
+      lay(l);
+      const at = (d: number) => {
+        const [a, b] = [bend(l, d - 0.04), bend(l, d + 0.04)];
+        return Math.atan2(b.z - a.z, b.x - a.x);
+      };
+      let was = at(2);
+      for (let d = 2.05; d < l.length - 3; d += 0.05) {
+        const now = at(d),
+          a = bend(l, d - 0.05),
+          b = bend(l, d),
+          run = Math.hypot(b.x - a.x, b.z - a.z),
+          turn = Math.abs(Math.atan2(Math.sin(now - was), Math.cos(now - was)));
+        // Radius of the turn: always wider than half of the street, or its inner kerb would fold.
+        if (turn > 0.01) expect(run / turn).toBeGreaterThan(0.3);
+        was = now;
+      }
+    }
+  });
+  it('un trottoir ne s’interrompt pas pour quelques terrains vides', () => {
+    const l = trace('line', 40, 40, 60, 40);
+    S.at[idx(44, 41)] = S.at[idx(50, 41)] = 7;
+    lay(l);
+    for (let x = 43; x <= 51; x++) expect(paved[idx(x, 40)]).toBe(1);
+    expect(paved[idx(58, 40)]).toBe(0);
   });
 });

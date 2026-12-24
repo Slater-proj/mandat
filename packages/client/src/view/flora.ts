@@ -355,6 +355,10 @@ export function patch(x: number, y: number, size: number, seed: number) {
     b = v * v * (3 - 2 * v);
   return (h(X, Y) * (1 - a) + h(X + 1, Y) * a) * (1 - b) + (h(X, Y + 1) * (1 - a) + h(X + 1, Y + 1) * a) * b;
 }
+const rise = (v: number, a: number, b: number) => {
+  const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 interface Spot {
   height: number;
   trees: number;
@@ -386,7 +390,7 @@ export function undergrowth(x: number, y: number, s: Spot, r: () => number): num
     add(GRASS, 1);
     return out;
   }
-  if (s.height > 8) {
+  if (s.height > 8 && !s.trees) {
     if (r() < 0.24) add(ROCK, 1 + ((r() * 2) | 0));
     if (s.height < 12 && patch(x, y, 7, 3) > 0.52 && r() < 0.6) add(HEATHER, 2);
     return out;
@@ -394,17 +398,21 @@ export function undergrowth(x: number, y: number, s: Spot, r: () => number): num
   const lush = patch(x, y, 9, 1),
     wild = patch(x, y, 6, 2);
   if (s.trees) {
-    if (r() < 0.34) add(FERN, 1 + ((r() * 3) | 0));
-    if (r() < 0.05) add(LOG, 1);
-    if (r() < 0.1) add(HAZEL, 1);
+    // Ferns come in beds, brambles and young hazels where the light gets through, a fallen trunk now and then.
+    if (r() < 0.25 + rise(lush, 0.3, 0.7) * 0.6) add(FERN, 2 + ((r() * 3) | 0));
+    if (r() < 0.06) add(s.height > 8 && r() < 0.6 ? ROCK : LOG, 1);
+    if (r() < 0.08 + rise(wild, 0.45, 0.75) * 0.3) add(r() < 0.45 ? HAZEL : BRAMBLE, 1);
+    if (r() < 0.2) add(GRASS, 1);
     return out;
   }
-  if (s.edge && r() < 0.42) add(wild > 0.55 ? BRAMBLE : r() < 0.5 ? HAZEL : SHRUB, 1);
+  if (s.edge && r() < 0.62) add(wild > 0.55 ? BRAMBLE : r() < 0.5 ? HAZEL : SHRUB, 1 + (r() < 0.3 ? 1 : 0));
+  if (s.edge && r() < 0.4) add(FERN, 1);
   if (s.town) {
     if (lush > 0.6 && r() < 0.3) add(GRASS, 1);
     return out;
   }
-  if (lush > 0.52) add(GRASS, lush > 0.62 ? 5 : 2 + ((r() * 2) | 0));
+  // Tall grass thins out little by little: a meadow has no border.
+  add(GRASS, Math.round(rise(lush, 0.3, 0.72) * 5 * (0.4 + r() * 0.9)));
   if (wild > 0.68 && r() < 0.5) add(r() < 0.5 ? BRAMBLE : SHRUB, 1);
   else if (r() < 0.035) add(r() < 0.6 ? SHRUB : ROCK, 1);
   return out;

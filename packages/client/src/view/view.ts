@@ -73,7 +73,7 @@ import { Errands, finish, type Job } from './errands.ts';
 import { FLUES } from './estates.ts';
 import { FACADE, POOL, pools } from './facade.ts';
 import { FLEET, headlight, headlightMat, isCar, LIVERY, vehicle, vehicleOf } from './fleet.ts';
-import { BLOOM, HAZEL, HERBS, herbTint, undergrowth } from './flora.ts';
+import { BLOOM, CATTAIL, HAZEL, HERBS, herbTint, patch, undergrowth } from './flora.ts';
 import { LEAVES, leaves } from './foliage.ts';
 import { GAIT, MANNER, stroll } from './gaits.ts';
 import { grading } from './grade.ts';
@@ -483,6 +483,8 @@ const LEAF = `#include <color_fragment>
     vec2 leaf = leafy(vL, vN0); diffuseColor.rgb *= mix(1.02, 0.30 + leaf.r * 1.14, 0.35 + near * 0.65);
     // The outline is torn into leaves: a crown never ends like the edge of a ball.
     if (abs(normalize(vNormal).z) < (0.72 - leaf.g) * 0.75 * near) discard;
+    // Foliage is duller than one remembers: what shines is the light on it.
+    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.30, 0.59, 0.11))), diffuseColor.rgb, 0.78);
     // Leaves on the bright side let some of the light through.
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.18, 1.08, 0.70), leaf.g * max(vN0.y, 0.0) * 0.6);
   }
@@ -1333,6 +1335,15 @@ export class View {
       if (S.h[i] < WATER)
         for (let b = -2; b <= 2; b++)
           for (let a = -2; a <= 2; a++) if (inMap(cx(i) + a, cy(i) + b)) shore[idx(cx(i) + a, cy(i) + b)] = 1; // Sand only lines the water.
+    // How deep in the woods each cell is: 1 when trees stand all around.
+    const wood = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      let t = 0;
+      for (let b = -1; b <= 1; b++)
+        for (let a = -1; a <= 1; a++)
+          if (inMap(cx(i) + a, cy(i) + b)) t += Math.min(2, S.tree[idx(cx(i) + a, cy(i) + b)]) * (a || b ? 1 : 2);
+      wood[i] = Math.min(1, t / 13);
+    }
     for (let y = 0; y < W; y++) {
       if (y % 16 === 15) yield;
       for (let x = 0; x < W; x++) {
@@ -1417,12 +1428,15 @@ export class View {
           g += (64 - g) * q;
           b += (56 - b) * q;
         }
-        if (S.tree[i] && !S.road[i]) {
-          // Needles under conifers, humus under broadleaves.
-          const nd = S.flora[i] === 4 || S.flora[i] === 5;
-          r *= nd ? 0.94 : 0.86;
-          g *= nd ? 0.86 : 0.91;
-          b *= nd ? 0.74 : 0.82;
+        if (wood[i] > 0.1 && h >= WATER && !S.road[i] && !S.at[i] && !S.zone[i]) {
+          // Little light reaches the ground of a wood: red needles under conifers, dead leaves and moss under the others.
+          const nd = S.flora[i] === 4 || S.flora[i] === 5,
+            // Glades and mossy hollows: large soft patches where the grass holds on.
+            open = patch(x / 2, y / 2, 5, 4),
+            k = wood[i] ** 1.3 * (0.28 + open * 0.55 + n * 0.02) * (h > 15 ? 0.4 : 1);
+          r += ((nd ? 118 : 104) - r) * k;
+          g += ((nd ? 104 : 112) - g) * k;
+          b += ((nd ? 66 : 62) - b) * k;
         }
         if (S.zone[i] && !S.at[i]) {
           r += (182 - r) * 0.3;
@@ -1464,9 +1478,14 @@ export class View {
         y = cy(i),
         to = (a: number, b: number) => inMap(x + a, y + b) && S.road[idx(x + a, y + b)] > 0,
         // On the outside of a bend, never on the tarmac.
-        a = to(1, 0) && !to(-1, 0) ? 0.1 : to(-1, 0) && !to(1, 0) ? 0.9 : 0.1,
-        b = to(0, 1) && !to(0, -1) ? 0.1 : to(0, -1) && !to(0, 1) ? 0.9 : 0.1,
+        u = +to(-1, 0) - +to(1, 0),
+        w = +to(0, -1) - +to(0, 1),
+        // How far from the middle, on the outer side of a corner: its pavement turns with it.
+        far = u && w ? 0.15 : 0.4,
+        a = 0.5 + (u || -1) * far,
+        b = 0.5 + (w || -1) * far,
         h = this.yRoad(x + a, y + b) - 0.012;
+
       // The head of the lamp leans over the road: its pool is there, not in the middle of the cell.
       this.m4.makeTranslation(x + a + (0.5 - a) * 0.4, this.yRoad(x + 0.5, y + 0.5) + 0.035, y + b + (0.5 - b) * 0.4);
       this.lamps.setMatrixAt(lp, this.m4);
@@ -2077,7 +2096,7 @@ export class View {
           const h = hash(i * 7 + k * 31),
             [a, b] = this.trunk(i, k),
             // A few neighbours of another species: no wood is ever pure.
-            w = hash(i * 17 + k * 5) < 0.12 ? WOODS[1 + ((h * (WOODS.length - 1)) | 0)] : look,
+            w = hash(i * 17 + k * 5) < 0.12 ? WOODS[1 + ((h * 6) | 0)] : look,
             // Each tree has its own calendar: a wood never turns in one night.
             own = turning(this.turn, hash(i * 23 + k * 11)),
             sees = own.k > 0.5 ? own.next : own.season,
@@ -2208,8 +2227,18 @@ export class View {
       const own = turning(this.turn, hash(i * 41 + k * 13)),
         tint = k === BLOOM && bloom ? bloom : herbTint(k, own.k > 0.5 ? own.next : own.season);
       if (!tint) continue;
-      const a = x + 0.08 + draw() * 0.84,
-        b = y + 0.08 + draw() * 0.84;
+      let a = x + 0.04 + draw() * 0.92,
+        b = y + 0.04 + draw() * 0.92;
+      if (k === CATTAIL) {
+        // Reeds have their feet in the water, or just out of it.
+        const off = (p: number, q: number) => Math.abs(this.yAt(p, q) - SEA + 0.02);
+        for (let t = 0; t < 6 && off(a, b) > 0.05; t++) {
+          const p = x - 0.3 + draw() * 1.6,
+            q = y - 0.3 + draw() * 1.6;
+          if (p > 0 && q > 0 && p < MAP && q < MAP && off(p, q) < off(a, b)) [a, b] = [p, q];
+        }
+        if (off(a, b) > 0.1) continue;
+      }
       this.m4.compose(
         this.v.set(a, this.yAt(a, b) - 0.01, b),
         this.q.setFromAxisAngle(this.up, draw() * 6.3),

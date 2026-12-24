@@ -1,6 +1,6 @@
 /** Image: ground and water materials, foliage, then finishing (ambient occlusion, clouds, bloom, grading). */
 
-import { MAP } from '@mandat/shared';
+import { MAP, WATER } from '@mandat/shared';
 import * as T from 'three';
 import { crown, fringe } from './foliage.ts';
 import { Kit } from './models.ts';
@@ -105,6 +105,11 @@ vec3 meadow(vec3 c, vec2 vW, float near1, float near2, float snow) {
   float big = fbm(vW * 0.16), mid = fbm(vW * 1.3 + 11.0), fine = vn(vW * 13.0), blade = vn(vec2(vW.x * 46.0 + vW.y * 9.0, vW.y * 21.0));
   float lum = 0.80 + (big - 0.5) * 0.42 + 0.20 + (mid - 0.5) * 0.34 * near1 + (fine - 0.5) * 0.22 * near1 + (blade - 0.5) * 0.26 * near2;
   lum = mix(lum, 1.0 + (lum - 1.0) * 0.3, snow); c *= lum;
+  // Real grass is a mix of green blades, straw and earth: never one pure green, and never the same from one step to the next.
+  float sod = smoothstep(0.0, 0.06, c.g - c.b) * (1.0 - snow), grey = dot(c, vec3(0.30, 0.59, 0.11));
+  c = mix(c, mix(vec3(grey), c, 0.72) * vec3(1.05, 0.97, 1.0), sod);
+  c = mix(c, vec3(1.22, 1.0, 0.70) * grey, sod * smoothstep(0.54, 0.74, mid) * 0.34);
+  c = mix(c, c * vec3(0.80, 0.95, 0.80), sod * smoothstep(0.54, 0.70, fbm(vW * 0.52 + 87.0)) * 0.6);
   return mix(c, c * vec3(1.10, 1.02, 0.78), smoothstep(0.5, 0.75, fbm(vW * 0.33 + 40.0)) * 0.45 * (1.0 - snow));
 }
 // Meadows, fallows and damp hollows: large patches that keep the land alive from high above.
@@ -113,6 +118,8 @@ vec3 patches(vec3 c, vec2 vW, float snow) {
   c = mix(c, c * vec3(1.30, 1.10, 0.92), dryland * 0.62 * green);
   return mix(c, c * vec3(0.72, 0.88, 0.86), damp * 0.55 * green);
 }`;
+/** Height of still water, see SEA in life.ts. */
+const SHORE = (WATER - 0.45) * 0.34;
 /** Grass, soil and sand: the texture gives the tint, the noise gives the substance. */
 export function groundMat(map: T.Texture) {
   const m = new T.MeshLambertMaterial({ map });
@@ -124,12 +131,15 @@ export function groundMat(map: T.Texture) {
     s.uniforms.uHole = uni.hole;
     s.uniforms.uAir = uni.air;
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vW; varying float vUp;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz; vUp = normal.y;');
+      .replace('#include <common>', '#include <common>\nvarying vec2 vW; varying float vUp, vH;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvW = position.xz; vUp = normal.y; vH = position.y;',
+      );
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec2 vW; varying float vUp; uniform float uTurfK, uSnow, uWet; uniform vec4 uHole; uniform vec3 uAir;${NOISE}${MEADOW}`,
+        `#include <common>\nvarying vec2 vW; varying float vUp, vH; uniform float uTurfK, uSnow, uWet; uniform vec4 uHole; uniform vec3 uAir;${NOISE}${MEADOW}`,
       )
       .replace('#include <colorspace_fragment>', HAZE)
       .replace(
@@ -144,6 +154,8 @@ export function groundMat(map: T.Texture) {
         float split = abs(fbm(vW * 0.62 + 3.0) - 0.5) * 2.0, flaw = abs(fbm(vW * vec2(1.7, 1.1) + 17.0) - 0.5) * 2.0;
         diffuseColor.rgb *= mix(1.0, 0.62 + smoothstep(0.0, 0.32, split) * 0.3 + smoothstep(0.0, 0.25, flaw) * 0.22, rock);
         diffuseColor.rgb = patches(diffuseColor.rgb, vW, uSnow); float white = drift(vW, uSnow) * smoothstep(0.55, 0.85, up); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.90, 0.96) * (0.92 + fbm(vW * 0.6) * 0.14), white);
+        // The edge of the water: sand darkened by the last wave.
+        diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.13, 0.02, vH - ${SHORE.toFixed(3)} + (fbm(vW * 1.4) - 0.5) * 0.10) * (1.0 - uSnow);
         // Rain darkens the soil, then stands in the hollows and mirrors the sky.
         diffuseColor.rgb *= 1.0 - uWet * 0.2; diffuseColor.rgb = mix(diffuseColor.rgb, uAir * 0.5, uWet * 0.42 * near1 * smoothstep(0.985, 0.997, up) * smoothstep(0.6, 0.68, fbm(vW * 0.9 + 5.0)) * (1.0 - uSnow));
         // Grass tufts and wild flowers, on grass and up close only.
@@ -196,8 +208,9 @@ export function waterMat(bed: T.Texture, level: number) {
         float deep = clamp((${level.toFixed(3)} + uFlood - texture2D(uBed, (vW + 0.5) / ${(MAP + 1).toFixed(1)}).r * 12.75) / 2.2, 0.0, 1.0), px = fwidth(vW.x) + fwidth(vW.y), near = 1.0 - smoothstep(0.05, 0.4, px);
         float e = 0.06, a0 = wave(vW); vec2 g = vec2(wave(vW + vec2(e, 0)) - a0, wave(vW + vec2(0, e)) - a0) / e; vec3 wn = normalize(vec3(-g.x * 0.16 * near, 1.0, -g.y * 0.16 * near));
         vec3 tone = mix(vec3(0.16, 0.46, 0.46), vec3(0.018, 0.13, 0.22), smoothstep(0.0, 0.85, deep)); tone = mix(tone, vec3(0.30, 0.24, 0.15), min(0.75, uFlood * 0.7)); tone *= 0.86 + (fbm(vW * 0.22 + uTime * 0.01) - 0.5) * 0.35 + (a0 - 1.0) * 0.35 * near;
-        float edge = 1.0 - smoothstep(0.0, 0.16, deep), foam = smoothstep(0.45, 0.8, edge * (0.62 + 0.38 * sin(deep * 70.0 - uTime * 1.3 + vn(vW * 2.0) * 6.0)) * (0.5 + vn(vW * 7.0 + uTime * 0.2)));
-        diffuseColor = vec4(mix(tone, vec3(0.86, 0.93, 0.92), foam * 0.7), mix(0.45, 0.95, smoothstep(0.0, 0.35, deep)) + foam * 0.3);
+        // The sheet of water thins out to nothing: its outline is the one of the relief, not of the grid.
+        float veil = smoothstep(0.004, 0.07, deep), edge = smoothstep(0.0, 0.035, deep) * (1.0 - smoothstep(0.05, 0.17, deep)), foam = smoothstep(0.45, 0.8, edge * (0.62 + 0.38 * sin(deep * 70.0 - uTime * 1.3 + vn(vW * 2.0) * 6.0)) * (0.5 + vn(vW * 7.0 + uTime * 0.2)));
+        diffuseColor = vec4(mix(tone, vec3(0.86, 0.93, 0.92), foam * 0.6), (mix(0.34, 0.95, smoothstep(0.0, 0.35, deep)) + foam * 0.3) * veil);
         // Ice grows from the banks: rivers and lakes close first, the open sea hardly ever.
         float floe = fbm(vW * 0.8), ice = smoothstep(0.0, 0.16, uIce * 1.25 - deep * 0.95 + (floe - 0.5) * 0.7 - 0.08);
         float crack = smoothstep(0.035, 0.0, abs(vn(vW * 1.9 + floe * 2.0) - 0.5)) * 0.35;
@@ -267,19 +280,20 @@ export function oak(light: boolean) {
 export function willow(light: boolean) {
   const k = new Kit(23).cyl(0, 0, 0, 0.04, 0.024, 0.28, '#6b5a44', light ? 4 : 6);
   crown(k, 0, 0.4, 0, 0.15, 0.1, light ? 0 : 9, 2.7);
-  const n = light ? 9 : 34;
+  const n = light ? 14 : 38;
   for (let i = 0; i < n; i++) {
     const a = i * 2.39996,
-      r = light ? 0.16 : 0.1 + 0.09 * ((i * 0.618) % 1),
+      r = light ? 0.13 + 0.04 * ((i * 0.618) % 1) : 0.1 + 0.09 * ((i * 0.618) % 1),
       [s, c] = [Math.sin(a), Math.cos(a)],
-      w = light ? 0.075 : 0.026 + 0.014 * ((i * 0.37) % 1),
-      top = 0.43 - r * 0.35,
+      w = light ? 0.05 : 0.026 + 0.014 * ((i * 0.37) % 1),
+      // Each curtain springs from the heart of the crown: started at its rim, together they would make a bowl.
+      top = 0.485 - r * 0.25,
       low = 0.07 + 0.13 * ((i * 0.713) % 1);
     // Three widths down each curtain: it bulges out, then falls straight.
     const at = (y: number, o: number, side: number) => [s * o + c * w * side, y, c * o - s * w * side],
-      mid = (top + low) / 2 + 0.03,
+      mid = low + (top - low) * 0.62,
       strip = [
-        [at(top, r, -0.6), at(top, r, 0.6), at(mid, r * 1.18, 1), at(mid, r * 1.18, -1)],
+        [at(top, r * 0.42, -0.5), at(top, r * 0.42, 0.5), at(mid, r * 1.18, 1), at(mid, r * 1.18, -1)],
         [at(mid, r * 1.18, -1), at(mid, r * 1.18, 1), at(low, r * 1.2, 0.15), at(low, r * 1.2, -0.15)],
       ];
     for (const [A, B, C, D] of strip)

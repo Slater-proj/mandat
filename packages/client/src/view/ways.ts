@@ -7,7 +7,7 @@ import type { Job } from './errands.ts';
 import { RING } from './manners.ts';
 
 const hue = (c: string) => new T.Color(c);
-const PAVE = [hue('#c4c1b6'), hue('#cfcabd')],
+const PAVE = [hue('#cac6ba'), hue('#cac6ba')],
   KERB = hue('#8f8b80'),
   VERGE = hue('#9d9678'),
   TAR = [hue('#5c5f63'), hue('#5c5f63'), hue('#5c5f63'), hue('#474a4f')],
@@ -25,7 +25,9 @@ const PAVE = [hue('#c4c1b6'), hue('#cfcabd')],
   SHRUB = hue('#4d7038'),
   FLOWERS = ['#d8574a', '#f0c33c', '#e9e4ec', '#a86bb0', '#e58a3a'].map(hue);
 /** Half-width of a street, an avenue, a motorway. */
-const HALF = [0, 0.258, 0.336, 0.436];
+const HALF = [0, 0.258, 0.336, 0.436],
+  /** From the middle of a street to the garden walls: the edge of the pavement. */
+  WALK = 0.4999;
 /** Half-gauge, and distance from the middle of a double track to each of its tracks. */
 const GAUGE = 0.052;
 export const TRACK = 0.17;
@@ -152,8 +154,6 @@ export class Ways {
       done = n;
       return true;
     };
-    this.pavement(base);
-    yield;
     for (const p of stretches(this.roads, ways)) {
       this.stretch(p, base, tar, paint, solid);
       if (heavy()) yield;
@@ -203,68 +203,27 @@ export class Ways {
   private at(x: number, z: number, e: number, up = 0) {
     return [x, this.y(x, z) + e + up, z];
   }
-  /** Paving stones between the street and the plots, all over the cell. */
-  private pavement(m: Mould) {
-    for (const i of this.roads) {
-      if (i >= CELLS || !paved[i] || S.h[i] < WATER || S.road[i] === 3) continue;
-      const x = cx(i),
-        z = cy(i),
-        c = PAVE[S.road[i] > 1 ? 1 : 0],
-        out = this.elbow(i);
-      for (let a = 0; a < 2; a++)
-        for (let b = 0; b < 2; b++) {
-          if (out && a === (out[0] + 1) / 2 && b === (out[1] + 1) / 2) {
-            // Outside of a bend: the kerb turns with the street, grass takes the corner.
-            const e = (k: number, r: number) =>
-              this.at(
-                x + 0.5 + out[0] * r * Math.cos((k * Math.PI) / 12),
-                z + 0.5 + out[1] * r * Math.sin((k * Math.PI) / 12),
-                -0.012,
-              );
-            for (let k = 0; k < 6; k++) {
-              const l = [e(k, 0), e(k, 0.4999), e(k + 1, 0.4999), e(k + 1, 0)];
-              if (out[0] * out[1] > 0) l.reverse();
-              m.quad(l[0], l[1], l[2], l[3], c);
-            }
-            continue;
-          }
-          const [u, v] = [x + a / 2, z + b / 2],
-            q = (s: number, t: number) =>
-              this.at(u + s * 0.5 * (s ? 0.9998 : 0), v + t * 0.5 * (t ? 0.9998 : 0), -0.012);
-          m.quad(q(0, 0), q(0, 1), q(1, 1), q(1, 0), c);
-        }
-    }
-  }
-  /** Outer side of a street that turns here with nothing built around the corner. */
-  private elbow(i: number): [number, number] | null {
-    const x = cx(i),
-      z = cy(i),
-      road = (a: number, b: number) => inMap(x + a, z + b) && S.road[idx(x + a, z + b)] > 0,
-      h = [road(-1, 0), road(1, 0)],
-      v = [road(0, -1), road(0, 1)];
-    if (h[0] === h[1] || v[0] === v[1]) return null;
-    const a = h[0] ? 1 : -1,
-      b = v[0] ? 1 : -1;
-    for (const [p, q] of [
-      [a, 0],
-      [0, b],
-      [a, b],
-    ])
-      if (inMap(x + p, z + q) && S.at[idx(x + p, z + q)]) return null;
-    return [a, b];
-  }
   /** Cross-sections of a stretch, closer together where it bends. */
   private cuts(p: number[], from: number, to: number, half: (n: number) => number, rail = false): Cut[] {
     const l: Cut[] = [];
     for (let d = from; ; ) {
       const q = bend(p, d, rail),
+        // Direction of the line as it is really drawn: a width measured across anything else would swell and shrink.
+        u = bend(p, d - 0.04, rail),
+        v = bend(p, d + 0.04, rail),
+        L = Math.hypot(v.x - u.x, v.z - u.z),
         k = Math.max(0, Math.min(p.length - 2, Math.floor(d))),
         t = Math.max(0, Math.min(1, d - k)),
         s = t * t * (3 - 2 * t);
+      if (L > 1e-4) {
+        q.dx = (v.x - u.x) / L;
+        q.dz = (v.z - u.z) / L;
+      }
       l.push({ ...q, d, half: half(p[k]) * (1 - s) + half(p[k + 1]) * s });
       if (d >= to - 1e-6) return l;
-      const e = bend(p, Math.min(to, d + 0.5), rail);
-      d = Math.min(to, d + (Math.abs(e.dx * q.dz - e.dz * q.dx) > 0.01 ? 0.167 : 0.5));
+      const e = [0.25, 0.5].map((h) => bend(p, Math.min(to, d + h), rail)),
+        turn = Math.max(...e.map((c) => Math.abs(c.dx * q.dz - c.dz * q.dx)));
+      d = Math.min(to, d + (turn > 0.01 ? (rail ? 0.167 : 0.1) : 0.5));
     }
   }
   /** A band that follows the road, between two offsets from its middle. */
@@ -320,27 +279,9 @@ export class Ways {
       out = (n: number) => ways(n).length < 2 && n < CELLS && rim(n),
       from = o - (!ring && out(p[0]) ? AFAR : 0),
       to = o + L + (!ring && out(p[L]) ? AFAR : 0),
-      l = this.cuts(way, from, to, half),
-      open = (c: Cut) => !paved[idx(clampCell(c.x), clampCell(c.z))];
-    // Verge in the open, kerb everywhere, tarmac on top.
-    let run: Cut[] = [];
-    for (const c of [...l, null]) {
-      if (c && open(c) && c.up < 0.05) {
-        run.push(c);
-        continue;
-      }
-      if (c && run.length) run.push(c);
-      if (run.length > 1)
-        this.band(
-          base,
-          run,
-          (q) => -q.half - 0.06,
-          (q) => q.half + 0.06,
-          -0.013,
-          VERGE,
-        );
-      run = [];
-    }
+      l = this.cuts(way, from, to, half);
+    // Verge in the open, pavement in town, kerb everywhere, tarmac on top.
+    this.walks(l, way, lv, base);
     this.band(
       base,
       l,
@@ -362,6 +303,42 @@ export class Ways {
     }
     this.marks(way, o, L, paint, lv, ring);
     this.raise(l, solid);
+  }
+  /**
+   * Both sides of a street. The pavement follows the tarmac and always ends as far from the middle, in bends as elsewhere;
+   * where the last house is behind, it narrows down to the verge instead of stopping dead.
+   */
+  private walks(l: Cut[], way: number[], lv: (n: number) => number, m: Mould) {
+    const has = (n: number) => (n < CELLS && paved[n] && lv(n) < 3 && S.h[n] >= WATER ? 1 : 0),
+      share = (c: Cut) => {
+        const k = Math.max(0, Math.min(way.length - 2, Math.floor(c.d))),
+          t = Math.max(0, Math.min(1, c.d - k)),
+          s = t * t * (3 - 2 * t);
+        return has(way[k]) * (1 - s) + has(way[k + 1]) * s;
+      };
+    for (let k = 1; k < l.length; k++) {
+      const two = [l[k - 1], l[k]],
+        [a, b] = two.map(share),
+        edge = (c: Cut) => c.half + 0.016 + (Math.max(WALK, c.half + 0.1) - c.half - 0.016) * (c === two[0] ? a : b);
+      if (Math.min(a, b) < 1 && Math.max(two[0].up, two[1].up) < 0.05)
+        this.band(
+          m,
+          two,
+          (c) => -c.half - 0.06,
+          (c) => c.half + 0.06,
+          -0.0135,
+          VERGE,
+        );
+      if (Math.max(a, b) > 0)
+        this.band(
+          m,
+          two,
+          (c) => -edge(c),
+          edge,
+          -0.012,
+          PAVE[lv(way[Math.max(0, Math.min(way.length - 1, Math.round((two[0].d + two[1].d) / 2)))]) > 1 ? 1 : 0],
+        );
+    }
   }
   /** Lines on the tarmac, stopped short of the junctions. */
   private marks(p: number[], o: number, L: number, m: Mould, lv: (n: number) => number, ring: boolean) {
@@ -446,6 +423,7 @@ export class Ways {
       if (rim(i)) return;
       // Turning circle.
       for (const [m, h, r, c] of [
+        [base, -0.012, paved[i] && own < 3 ? WALK : HALF[own] + 0.06, paved[i] && own < 3 ? PAVE[own - 1] : VERGE],
         [base, -0.009, HALF[own] + 0.016, KERB],
         [tar, -0.005, HALF[own], TAR[own]],
       ] as const)

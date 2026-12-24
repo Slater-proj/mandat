@@ -8,12 +8,18 @@ import { S } from '../state.ts';
 
 /** Height of a viaduct above the ground, in cells. */
 export const RISE = 0.66;
-/** Longest half-window of the average, in cells: 1 in town, more where nothing stands beside the road. */
-const WIDE = 7;
+/** Longest half-window of the average, in cells, where nothing stands beside the road. */
+const WIDE = 5,
+  /** Half-window in town: the corner stays round, and the pavement keeps its width on both sides of it. */
+  TOWN = 0.7,
+  /** How much the window grows from one cell to the next. Any faster, and the edges of the road would wave. */
+  EASE = 0.35,
+  /** Unbuilt stretch, in cells, that a pavement crosses rather than stop and start again. */
+  GAP = 7;
 const D = [1, -1, MAP, -MAP];
 
 /** Half-window of the average around each cell, on both levels, then for tracks. */
-export const soft = new Float32Array(CELLS * 2).fill(1);
+export const soft = new Float32Array(CELLS * 2).fill(TOWN);
 export const softRail = new Float32Array(CELLS).fill(1);
 /** Cells crossed by a road or a track that belongs to a neighbouring cell: nothing may grow there. */
 export const covered = new Uint8Array(CELLS);
@@ -81,7 +87,14 @@ export function stretches(all: number[], next: (n: number) => number[]): number[
   return out;
 }
 /** Distance to the closest junction or built-up cell decides how freely a road may cut its corners. */
-function spread(out: Float32Array, all: number[], next: (n: number) => number[], tight: (n: number) => boolean) {
+function spread(
+  out: Float32Array,
+  all: number[],
+  next: (n: number) => number[],
+  tight: (n: number) => boolean,
+  /** Smallest half-window at a cell. */
+  least: (n: number) => number,
+) {
   const far = new Map<number, number>(),
     q: number[] = [];
   for (const n of all)
@@ -91,15 +104,15 @@ function spread(out: Float32Array, all: number[], next: (n: number) => number[],
     }
   for (let a = 0; a < q.length; a++) {
     const d = far.get(q[a])!;
-    if (d > 7) continue;
+    if (d > WIDE / EASE) continue;
     for (const m of next(q[a]))
       if (!far.has(m)) {
         far.set(m, d + 1);
         q.push(m);
       }
   }
-  out.fill(1);
-  for (const n of all) out[n] = Math.max(1, Math.min(WIDE, (far.get(n) ?? 9) * 0.9));
+  out.fill(least(-1));
+  for (const n of all) out[n] = Math.min(WIDE, least(n) + (far.get(n) ?? WIDE / EASE) * EASE);
 }
 /** To be called whenever roads, tracks or buildings change, before anything reads a bend. */
 export function survey() {
@@ -114,6 +127,20 @@ export function survey() {
     if (S.at[i])
       for (let y = -1; y < 2; y++)
         for (let x = -1; x < 2; x++) if (inMap(cx(i) + x, cy(i) + y)) paved[i + y * MAP + x] = 1;
+  }
+  // A pavement that stops for a few empty plots and starts again further on is no pavement.
+  for (const p of stretches(
+    roads.filter((n) => n < CELLS),
+    ways,
+  )) {
+    let last = -1;
+    for (let k = 0; k < p.length; k++) {
+      if (p[k] >= CELLS || S.h[p[k]] < 3) last = -1;
+      else if (paved[p[k]]) {
+        if (last >= 0 && k - last <= GAP) for (let q = last + 1; q < k; q++) paved[p[q]] = 1;
+        last = k;
+      }
+    }
   }
   // Trams cannot go round, trains even less, and two rings side by side would touch.
   const tram = new Set<number>(),
@@ -135,8 +162,27 @@ export function survey() {
       continue;
     rings[i] = 1;
   }
-  spread(soft, roads, ways, (n) => paved[n % CELLS] > 0 || S.h[n % CELLS] < 3);
-  spread(softRail, tracks, tracksFrom, (n) => paved[n] > 0 || S.road[n] > 0);
+  const turns = (n: number) => {
+      const l = ways(n);
+      return l.length === 2 && cx(l[0] % CELLS) !== cx(l[1] % CELLS) && cy(l[0] % CELLS) !== cy(l[1] % CELLS);
+    },
+    // A staircase of streets needs the wider window, or it would swing from side to side.
+    stairs = new Set(roads.filter((n) => turns(n) && ways(n).some(turns)));
+  for (const n of [...stairs]) for (const m of ways(n)) stairs.add(m);
+  spread(
+    soft,
+    roads,
+    ways,
+    (n) => paved[n % CELLS] > 0 || S.h[n % CELLS] < 3,
+    (n) => (stairs.has(n) ? 1 : TOWN),
+  );
+  spread(
+    softRail,
+    tracks,
+    tracksFrom,
+    (n) => paved[n] > 0 || S.road[n] > 0,
+    () => 1,
+  );
   return { roads, tracks };
 }
 
@@ -187,7 +233,16 @@ export function bend(p: number[], d: number, rail = false, wheels = false): Spot
     B = cellAt(p, f0 + 1),
     // Nobody cuts the corner of a roundabout: vehicles reach it straight, see `ringAt`.
     tight = (n: number) => (wheels && n < CELLS && rings[n] ? 0.02 : soft[n]),
-    w = rail ? softRail[A % CELLS] * (1 - t) + softRail[B % CELLS] * t : tight(A) * (1 - t) + tight(B) * t,
+    ring = wheels && ((A < CELLS && rings[A]) || (B < CELLS && rings[B])),
+    from = (n: number) => (rail ? softRail[n % CELLS] : soft[n]),
+    // The window changes without a jerk (cubic B-spline): a jerk here is a kink in the road.
+    w = ring
+      ? tight(A) * (1 - t) + tight(B) * t
+      : (from(cellAt(p, f0 - 1)) * (1 - t) ** 3 +
+          from(A) * (3 * t ** 3 - 6 * t * t + 4) +
+          from(B) * (3 * (1 - t) ** 3 - 6 * (1 - t) ** 2 + 4) +
+          from(cellAt(p, f0 + 2)) * t ** 3) /
+        6,
     a = d - w,
     b = d + w;
   let s = 0,
@@ -206,8 +261,8 @@ export function bend(p: number[], d: number, rail = false, wheels = false): Spot
       // Beyond its ends a route goes straight on.
       lo = k === 1 ? -1e6 : s,
       hi = k === p.length - 1 ? 1e6 : s + n,
-      from = Math.max(a, lo),
-      to = Math.min(b, hi);
+      since = Math.max(a, lo),
+      till = Math.min(b, hi);
     if (a >= lo && a <= hi) {
       ax = x + ux * (a - s);
       az = z + uz * (a - s);
@@ -216,10 +271,10 @@ export function bend(p: number[], d: number, rail = false, wheels = false): Spot
       bx = x + ux * (b - s);
       bz = z + uz * (b - s);
     }
-    if (to > from) {
-      const m = (from + to) / 2 - s;
-      sx += (x + ux * m) * (to - from);
-      sz += (z + uz * m) * (to - from);
+    if (till > since) {
+      const m = (since + till) / 2 - s;
+      sx += (x + ux * m) * (till - since);
+      sz += (z + uz * m) * (till - since);
     }
     s += n;
     if (s > b) break;
