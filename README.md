@@ -122,17 +122,17 @@ npm run dev               # puis http://localhost:5173
 
 ## Commandes du serveur
 
-| Commande                                                        | Effet                  |
-| --------------------------------------------------------------- | ---------------------- |
-| `./serveur.sh start`, `stop`, `restart`, `logs`, `update`       | cycle de vie           |
+| Commande                                                        | Effet                          |
+| --------------------------------------------------------------- | ------------------------------ |
+| `./serveur.sh start`, `stop`, `restart`, `logs`, `update`       | cycle de vie                   |
 | `./serveur.sh check`, `set`, `https <domaine>`, `local`         | diagnostic, réglages, Internet |
-| `./serveur.sh status`, `players`                                | état du monde, joueurs |
-| `./serveur.sh backup`, `backups`, `restore <fichier>`, `export` | sauvegardes            |
-| `./serveur.sh ban`, `mute`, `whitelist`, `admin`, `motd`, `log` | gestion des joueurs    |
-| `./serveur.sh options`, `option wars 0`                         | réglages du monde      |
-| `./serveur.sh skip 24`                                          | avance d'un an         |
-| `./serveur.sh event 0 mafia`                                    | déclenche un événement |
-| `./serveur.sh help`                                             | toutes les commandes   |
+| `./serveur.sh status`, `players`                                | état du monde, joueurs         |
+| `./serveur.sh backup`, `backups`, `restore <fichier>`, `export` | sauvegardes                    |
+| `./serveur.sh ban`, `mute`, `whitelist`, `admin`, `motd`, `log` | gestion des joueurs            |
+| `./serveur.sh options`, `option wars 0`                         | réglages du monde              |
+| `./serveur.sh skip 24`                                          | avance d'un an                 |
+| `./serveur.sh event 0 mafia`                                    | déclenche un événement         |
+| `./serveur.sh help`                                             | toutes les commandes           |
 
 Réglages : copier `.env.example` en `.env`. Détails dans [Exploitation](docs/EXPLOITATION.md).
 
