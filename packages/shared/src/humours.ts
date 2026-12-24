@@ -175,22 +175,29 @@ const NORM: Record<Trait, [number, number]> = {
   con: [55, 18],
   cha: [50, 20],
 };
+/** The traits each character is recognised by, laid out once: this is asked thousands of times a day. */
+const SIGNS = Object.fromEntries(
+  HUMOUR_IDS.map((k) => {
+    const by = (Object.entries(humourDef(k).from) as [Trait, number][]).map(([t, v]) => ({
+      t,
+      v,
+      m: NORM[t][0],
+      d: NORM[t][1],
+    }));
+    return [k, { by, norm: Math.sqrt(by.reduce((n, q) => n + q.v * q.v, 0)) }];
+  }),
+) as Record<HumourId, { by: { t: Trait; v: number; m: number; d: number }[]; norm: number }>;
 /** What others make of somebody. `id` settles what traits do not: one person in thirty sees the world their own way. */
 export function humourOf(id: number, tr: Record<Trait, number>): HumourId {
   if ((id * 2654435761) % 4294967296 < 4294967296 / 30) return 'mad';
   let best: HumourId = 'plain',
     top = 0.95;
   for (const k of HUMOUR_IDS) {
-    let s = 0,
-      n = 0;
-    for (const t in humourDef(k).from) {
-      const v = humourDef(k).from[t as Trait]!,
-        [m, d] = NORM[t as Trait];
-      s += ((tr[t as Trait] - m) / d) * v;
-      n += v * v;
-    }
-    if (!n) continue;
-    s /= Math.sqrt(n);
+    const { by, norm } = SIGNS[k];
+    if (!norm) continue;
+    let s = 0;
+    for (const q of by) s += ((tr[q.t] - q.m) / q.d) * q.v;
+    s /= norm;
     if (s > top) {
       top = s;
       best = k;

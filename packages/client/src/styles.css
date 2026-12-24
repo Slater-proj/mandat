@@ -1415,7 +1415,7 @@ blockquote {
     left: 8px;
     right: auto;
     width: min(300px, 78vw);
-    top: 104px;
+    top: calc(var(--bar, 96px) + 8px);
     padding: 11px 13px;
     font-size: 0.92rem;
   }
@@ -1425,7 +1425,7 @@ blockquote {
   .ticker {
     left: 8px;
     right: 60px;
-    top: 160px;
+    top: calc(var(--bar, 96px) + 64px);
     max-width: none;
   }
   .ticker li:not(:last-child) {
@@ -1433,19 +1433,19 @@ blockquote {
   }
   .turn {
     bottom: auto;
-    top: 104px;
+    top: calc(var(--bar, 96px) + 8px);
     right: 8px;
   }
   .cancel {
-    top: 104px;
+    top: calc(var(--bar, 96px) + 8px);
   }
   .crisis-pill {
-    top: 152px;
+    top: calc(var(--bar, 96px) + 56px);
   }
   /* The story waits below the first steps, never over them. */
   .steps ~ .crisis-pill.story,
   #ui:has(.steps) .crisis-pill.story {
-    top: 208px;
+    top: calc(var(--bar, 96px) + 112px);
   }
   .toasts {
     bottom: 215px;

@@ -33,7 +33,7 @@ void main() {
   float depth = smoothstep(0.0, 4.5, uAt.x - land);
   float a = smoothstep(0.36, 0.66, n + depth * 0.16 - uAt.y * 0.12) * depth * uThick;
   if (a < 0.01) discard;
-  gl_FragColor = vec4(mix(vec3(0.86, 0.9, 0.92), vec3(0.2, 0.24, 0.32), uNight), a * 0.4);
+  gl_FragColor = vec4(mix(vec3(0.86, 0.9, 0.92), vec3(0.2, 0.24, 0.32), uNight), a * 0.27);
   #include <colorspace_fragment>
 }`,
             transparent: true,

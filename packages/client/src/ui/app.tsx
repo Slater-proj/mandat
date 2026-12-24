@@ -342,6 +342,18 @@ const CATS: Cat[] = [
 ];
 const same = (a: Tool | null, b: Tool) => JSON.stringify(a) === JSON.stringify(b);
 
+/** The bar at the top takes one, two or three rows on a phone: what hangs below it must know where it ends. */
+const barSize =
+  typeof ResizeObserver === 'undefined'
+    ? null
+    : new ResizeObserver(([e]) => {
+        const r = e.target.getBoundingClientRect();
+        if (r.height) document.documentElement.style.setProperty('--bar', `${Math.round(r.bottom)}px`);
+      });
+const measure = (el: HTMLElement | null) => {
+  barSize?.disconnect();
+  if (el) barSize?.observe(el);
+};
 function Top({ view }: { view: View }) {
   const c = seenCity()!,
     cal = skyNow(),
@@ -363,7 +375,7 @@ function Top({ view }: { view: View }) {
     send({ t: 'speed', v });
   };
   return (
-    <header class="top">
+    <header class="top" ref={measure}>
       <button type="button" class="pill burger" aria-label="Menu principal" onClick={() => setMenu(true)}>
         <I.Menu size={18} />
       </button>
@@ -713,7 +725,8 @@ function Steps() {
       [c.water[0] > 0, 'Ajoutez une station de pompage'],
       [z[1] > 5, 'Zonez de l’habitat au bord des rues'],
       [z[2] + z[3] > 3, 'Zonez commerces et ateliers pour l’emploi'],
-      [c.pop > 0, 'Accueillez vos premiers habitants'],
+      // A few hermits are there before the town: they are not newcomers.
+      [c.pop >= 8, 'Accueillez vos premiers habitants'],
     ],
     k = l.findIndex((x) => !x[0]);
   // Once the town stands on its own feet, the reminder of the objectives takes this place.

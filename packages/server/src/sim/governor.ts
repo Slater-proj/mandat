@@ -438,6 +438,15 @@ function mend(w: World, c: City) {
     }
   }
 }
+/** Would paving `j` after `i` lay asphalt right beside a street that is already there? */
+function doubles(w: World, i: number, j: number) {
+  if (w.road[j]) return false;
+  const s = Math.abs(j - i) === 1 ? MAP : 1;
+  return [s, -s].some((k) => w.road[i + k] > 0 && w.road[j + k] > 0);
+}
+/** Close to town, an avenue follows the lines on which the next blocks will be drawn. */
+const offGrid = (c: City, x: number, y: number, a: number) =>
+  Math.hypot(x - c.x, y - c.y) < 34 && (a ? (y - c.y) % c.axis.by !== 0 : (x - c.x) % c.axis.bx !== 0);
 export function connect(w: World, c: City): boolean {
   if (atWar(w, c.id) && w.rng.chance(0.7)) return false;
   const start: number[] = [];
@@ -470,7 +479,12 @@ export function connect(w: World, c: City): boolean {
         const j = idx(x + a, y + b);
         if (w.at[j] || (w.owner[j] && w.owner[j] !== c.id + 1 && !w.road[j])) continue;
         const turn = prev[i] >= 0 && i - prev[i] !== j - i ? 2 : 0,
-          k = d + (w.road[j] ? 1 : w.isWater(j) ? 22 : 4 + Math.abs(w.height[j] - w.height[i]) * 5) + turn;
+          k =
+            d +
+            (w.road[j] ? 1 : w.isWater(j) ? 22 : 4 + Math.abs(w.height[j] - w.height[i]) * 5) +
+            turn +
+            (doubles(w, i, j) ? 16 : 0) +
+            (offGrid(c, x, y, a) ? 6 : 0);
         if (k < dist[j]) {
           dist[j] = k;
           prev[j] = i;

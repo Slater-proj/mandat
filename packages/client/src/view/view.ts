@@ -195,7 +195,7 @@ const DIM: Record<string, number> = {
     heatwave: { v: 0.4, size: 2, streak: 0, op: 0.5, col: '#e2c08a', drift: 5, sway: 1, many: 0.12 },
   },
   VEIL: Record<string, [string, number]> = {
-    fog: ['222,229,233', 0.2],
+    fog: ['222,229,233', 0.13],
     heatwave: ['255,196,110', 0.1],
     coldsnap: ['190,220,255', 0.13],
     hail: ['200,212,222', 0.12],

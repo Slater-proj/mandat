@@ -1,3 +1,4 @@
+import { idx, MAP } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { createWorld } from '../src/sim/engine.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
@@ -10,6 +11,17 @@ describe('monde', () => {
     run(a, 20);
     run(b, 20);
     expect(serialize(a)).toBe(serialize(b));
+  });
+  it('ne pose pas deux rues côte à côte en fondant les villes', () => {
+    for (const seed of [3, 7, 42, 101]) {
+      const w = createWorld(seed);
+      run(w, 12);
+      let slabs = 0;
+      for (let y = 0; y < MAP - 1; y++)
+        for (let x = 0; x < MAP - 1; x++)
+          if ([idx(x, y), idx(x + 1, y), idx(x, y + 1), idx(x + 1, y + 1)].every((i) => w.road[i])) slabs++;
+      expect(slabs, `graine ${seed}`).toBe(0);
+    }
   });
   it('survit à une sauvegarde : la suite est identique', () => {
     const a = createWorld(8);

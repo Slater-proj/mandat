@@ -1,7 +1,9 @@
-import { instalment, type LENDER_KEYS, rateFor, ratingOf } from '@mandat/shared';
+import { instalment, type LENDER_KEYS, POLICIES, rateFor, ratingOf } from '@mandat/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { absorb } from '../src/sim/ages.ts';
 import { apply } from '../src/sim/commands.ts';
+import { forecast } from '../src/sim/council.ts';
+import { CRISES } from '../src/sim/crises.ts';
 import { early, offer, owed, scoreOf, serviceDebt } from '../src/sim/finance.ts';
 import { met } from '../src/sim/quest.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
@@ -20,6 +22,23 @@ const town = () => {
   c.money = 5000;
   return { w, c };
 };
+describe('caisses vides', () => {
+  it('toute issue de crise qui coûte annonce son prix', () => {
+    for (const [id, d] of Object.entries(CRISES))
+      for (const q of d.choices)
+        if (/money\s*-=/.test(String(q.fx))) expect(q.cost, `${id} : ${q.label}`).toBeGreaterThan(0);
+  });
+  it('le conseil abroge plus volontiers une loi coûteuse quand la ville est endettée', () => {
+    const { w, c } = town();
+    if (!c.council.length) throw new Error('la ville doit avoir un conseil');
+    const dear = Object.keys(POLICIES).filter((k) => POLICIES[k].perCap > 0.15);
+    c.policies = dear.filter((k) => k !== 'oneParty');
+    const votes = () => c.policies.reduce((s, k) => s + forecast(w, c)[k], 0);
+    const rich = votes();
+    c.money = -20000;
+    expect(votes()).toBeGreaterThan(rich);
+  });
+});
 const ask = (from: (typeof LENDER_KEYS)[number], sum: number, city = -1, days: 24 | 48 | 96 = 48) =>
   ({ k: 'loan', from, city, sum, days }) as const;
 

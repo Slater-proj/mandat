@@ -227,24 +227,14 @@ export function found(w: World, c: City, name: string, player = 0) {
   c.mandateStart = w.day;
   const x = c.x,
     y = c.y;
-  for (const [a, b] of [
-    [0, 0],
-    [1, 0],
-    [2, 0],
-    [3, 0],
-    [0, 1],
-    [0, 2],
-    [0, 3],
-    [1, 3],
-    [2, 3],
-    [3, 3],
-    [3, 1],
-    [3, 2],
-  ]) {
-    const i = (y + b) * MAP + x + a;
-    w.height[i] = Math.max(4, w.height[i]);
-    w.setRoad(i, 2);
-  }
+  // Streets around the hall. A neighbour's lie on its own grid, or the next block would lay a second street alongside.
+  const deep = player ? 3 : Math.max(3, c.axis.by);
+  for (let b = 0; b <= deep; b++)
+    for (let a = 0; a <= 3; a++) {
+      const i = (y + b) * MAP + x + a;
+      w.height[i] = Math.max(4, w.height[i]);
+      if (!a || !b || a === 3 || b === deep) w.setRoad(i, 2);
+    }
   for (const i of w.footprint(x + 1, y + 1, 2)) w.height[i] = Math.max(4, w.height[i]);
   w.addBuilding(c.id, 'hall', x + 1, y + 1).ready = 0;
   if (player) {
