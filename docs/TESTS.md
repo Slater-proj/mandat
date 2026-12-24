@@ -7,6 +7,7 @@
 | Simulation | `npm test` | règles, déterminisme, sauvegarde identique, liens cohérents, autonomie sur 5 ans, élections, toutes les crises, édition et annulation, réseaux coupés, cycle de vie et migrations des animaux, naissances et départs, rumeurs, conseil, débat, compréhension des phrases, message serveur |
 | Son | `npm test` | le mélange suit le lieu, l'heure et le temps, sans saturer |
 | Bâtiments | `npm test` | plus de 1 500 bâtiments tiennent sur leur parcelle, sous leur budget de triangles |
+| Vieillissement et circulation | `npm test` | usure, reprises et lofts ; trajets, stationnement, files, priorités ; couleurs cohérentes par quartier |
 | Vol spatial | `npm test` | booster et vaisseau se déplacent sans saut et se posent où il faut |
 | Général PNJ | `npm run manoeuvres` | gain de la tactique apprise sur des cartes inconnues |
 | Économie et ciel | `npm test` | gisements, chaînes de production, contrats, ultimatums, cinq catastrophes et leurs mesures, ville qui couvre la carte |

@@ -17,8 +17,11 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 ![La région en hiver](docs/images/hiver.jpg)
 
 - **Un ciel en temps réel** : le soleil se lève à votre heure, une averse dure une averse. La mairie, elle, avance assez vite pour jouer. Tout se règle.
-- **Des bâtiments qui évoluent** : ils s'usent, s'agrandissent, se modernisent, et une recherche sans fin les fait changer d'époque. Votre mairie se dessine.
+- **Une vie sans fin** : si la dernière ville tombe, un colon arrive, bâtit une maison et devient maire d'un hameau. On peut aussi partir d'une terre vierge.
+- **Une circulation vraie** : chaque voiture transporte un habitant qui va quelque part, et doit se garer. Priorités, feux, ronds-points, parkings, bouchons, et des gens qui changent de route ou prennent le bus.
+- **Des bâtiments qui évoluent** : ils s'usent, tombent en ruine si personne ne les occupe, sont repris ou rénovés, s'agrandissent, se modernisent, et une recherche sans fin les fait changer d'époque. Votre mairie se dessine.
 - **Des quartiers qui se forment seuls** : villas, immeubles modestes, cités délaissées, selon le terrain, le bruit, les services. Personne ne veut d'une déchetterie sous ses fenêtres.
+- **Des maires bons et mauvais** : prévoyants, avares, dépensiers, dépassés ou véreux. Leurs dettes passent à leur successeur, et la ville s'en souvient.
 - **Des voisins ambitieux** : les autres villes s'étendent, s'arment, cherchent, et peuvent convoiter vos terres.
 - **Des peuples et des rancunes** : chaque ville a son origine, sa foi, son tempérament et sa mémoire. Les rivalités durent des années, les vaincus paient tribut, et finissent par se révolter.
 - **Des gens qui ne se ressemblent pas** : doux, cruels, fantasques, appliqués. Leur caractère change ce qu'ils disent et ce qu'ils font.
@@ -45,10 +48,10 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 - **Un débat électoral avec vos propres mots** : un petit modèle de langage embarqué comprend votre phrase, et chaque électeur la juge selon sa vie.
 - **Une gazette** écrite à partir de ce qui s'est vraiment passé.
 - **Une ambiance sonore** synthétisée en direct selon ce que vous regardez, sans aucun fichier audio.
-- **Des bâtiments tous différents**, dessinés selon votre règlement d'urbanisme, l'époque et leurs voisins, en trois niveaux de graphismes.
+- **Des bâtiments tous différents**, dessinés selon votre règlement d'urbanisme, l'époque et leurs voisins, une architecture par métier, et des quartiers qui ont chacun leurs couleurs. Trois niveaux de graphismes.
 - **Une vraie édition** : routes, rails, câbles, eau et gaz se posent, se modifient et se retirent ; collines, montagnes et lacs se sculptent au pinceau, et tout s'annule.
 - **Quatre façons de jouer** : maire, simple habitant avec un métier et une maison à meubler, observateur, ou mode dieu.
-- **Une nature vivante** : neuf essences d'arbres, quatre saisons, crues et séismes. Quatorze espèces animales naissent, se courtisent, migrent, s'adaptent et transmettent leurs gènes. La forêt reprend les bâtiments abandonnés.
+- **Une nature vivante** : neuf essences d'arbres, des saisons qui glissent de l'une à l'autre, crues et séismes. Quatorze espèces animales naissent, se courtisent, migrent, s'adaptent et transmettent leurs gènes. La forêt reprend les bâtiments abandonnés.
 - **Un feu qui se comporte en feu** : il chauffe, grandit, court avec le vent, lance des braises par-dessus les rivières, et s'étouffe sous la pluie.
 - **Une météo qui compte** : onze ciels, des prévisions, et des habitants qui sortent, s'abritent ou se chauffent en conséquence.
 - **Un environnement à gérer** : air, bruit, eaux usées et rivière, gaz, au même titre que l'électricité et l'eau.

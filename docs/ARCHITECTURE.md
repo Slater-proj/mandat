@@ -127,6 +127,15 @@ Tout se passe chez le joueur ; le serveur ne reçoit qu'un résultat (`earth`, `
 - `drive/power.ts` : mesure la machine et choisit entre quatre niveaux. Sans carte graphique, le joueur est prévenu.
 - Images et corps (`client/public/real/`, 24 Mo) ne se téléchargent qu'à l'entrée du mode. Provenance et licences : `CREDITS.md` à côté.
 
+## Un monde sans fin (1.4)
+- `sim/evolve.ts` use les bâtiments, `sim/renewal.ts` les fait revenir : propriétaire, repreneur, loft, mairie. Le client ne reçoit qu'un stade d'usure de 0 à 4 (`age`), et un message seulement quand il change.
+- `sim/parking.ts` : places, recherche, retenue. `sim/steward.ts` (`unclog`) : ce qu'un maire PNJ fait d'un point noir.
+- `TripDTO.h` dit ce que porte un marcheur ; le dessin n'invente rien.
+- `view/moods.ts` : gamme d'un quartier, calculée depuis sa position, donc sans rien enregistrer. `view/shops.ts` : une architecture par métier. `view/patina.ts` : l'âge, lu sur les triangles déjà dessinés.
+- `view/fleet.ts` : une seule source pour les véhicules, qui roulent (`vehicle`) ou stationnent (`still`).
+- `view/bends.ts` : rues et trottoirs suivent la même courbe, à largeur constante.
+- Sauvegarde v17, avec migration et témoin de la v16.
+
 ### Pourquoi pas un grand modèle pour chaque habitant ?
 Trois mille habitants prennent des dizaines de milliers de décisions par jour de jeu. Un petit réseau répond en microsecondes ; un modèle de langage, en secondes. Le grand modèle est donc placé là où il est bon : une question rare, générale, où les mots comptent. Les calculs répétés (déplacements, batailles) restent à des méthodes rapides et vérifiables.
 

@@ -111,6 +111,16 @@ Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait pas
 
 **Colères du ciel.** Environ une tous les deux ans, jamais la première année : ouragan, tornade, déluge, grand froid, canicule. L'alerte laisse un à trois jours pour abriter, consolider, poser des sacs de sable, ouvrir des salles chauffées ou fraîches. Les habitants se souviennent d'un maire prêt, et de l'autre.
 
+**Manières de gérer.** Sept façons de tenir la caisse, lues dans le caractère et les études d'un maire, jamais tirées au sort : prévoyant, avare, audacieux, dépensier, dépassé, véreux, ordinaire. Chacune passe par de vrais mécanismes : le moment où l'on voit un trou, la réserve gardée, l'envie d'emprunter, les cadeaux avant un vote, ce qui s'évapore. Une dette passe au successeur, et l'État finit par mettre la ville sous tutelle.
+
+**Renaissance.** Quand la dernière ville tombe, un colon arrive quelques jours plus tard. Une cabane, une maison, puis des familles une à une ; à soixante habitants, la cabane devient une mairie. Une partie peut commencer sur une terre vierge, et le défi « Partir de rien » en fait un scénario.
+
+**Circulation.** Le trafic n'est que la somme des trajets réels : travail, école, courses, loisirs, visites. Qui prend sa voiture doit la garer. Sans place, on tourne, on perd du temps, et la fois suivante on pense au bus, au vélo ou à la marche. Leviers : parkings au sol et en ouvrage, lignes, voies plus larges, ronds-points, gare. Les maires PNJ lisent le point noir et choisissent.
+
+**Vieillissement.** Tout s'use, plus vite quand c'est vide. Un logement usé perd de la valeur et finit parfois à l'abandon. Une ruine revient à la vie de quatre façons : son propriétaire, un habitant qui l'achète, un atelier transformé en lofts, ou la mairie qui paie (le logement devient alors social). Plus la ruine est ancienne, plus c'est long et cher.
+
+**Couleurs.** Un quartier tire sa gamme parmi celles de son style : pierre blonde, brique jaune, bois rouge, façades de port. Ses bâtiments la partagent, chacun avec sa nuance. Rien n'est uniforme, rien ne jure.
+
 **Béton.** Routes et toits scellent le sol. L'eau monte plus vite, la chaleur reste, rien ne repousse. Une ville peut couvrir la carte entière ; elle n'aura presque plus rien de vivant.
 
 **Campagnes.** L'or noir, l'empire, la ville-monde, les colères du ciel : quatre campagnes en actes, à choisir, ou le bac à sable. Quand tout est fini, un nouvel horizon s'ouvre, puis un autre.
@@ -134,6 +144,11 @@ Identité : la plaque de rue émaillée (bleu, blanc, jaune de signalisation). C
 | [AI Town](https://github.com/a16z-infra/ai-town) (MIT) | mémoire et dialogues par LLM, piste de la phase 5 |
 
 ## Journal d'équilibrage
+- v1.4 : un tiers des grands chantiers finissait remboursé, parce qu'une maison ou une rue prenait leur terrain. Il est désormais réservé jusqu'au bout.
+- v1.4 : une nuit sèche pouvait effacer une ville. Des renforts de la région arrivent cinq heures après l'alerte.
+- v1.4 : la réserve gardée pour un grand projet bloquait les achats urgents, et des villes se croyaient sans terrain. Les deux caisses sont séparées.
+- v1.4 : la plupart des ports ne pouvaient ouvrir aucune ligne, faute de chercher l'eau autour de leur vraie emprise.
+- v1.4 : les ruines, presque toutes des ateliers, ne trouvaient jamais preneur. Elles deviennent des lofts, au rythme de 4 % par jour si la ville manque de logements : sur neuf ans, 12 reprises pour 46 abandons.
 - v1.2 : les voies des villes PNJ s'arrêtaient au coin de leur gare. Elles longent maintenant tout le quai, la courbe vient après, et une seconde ligne part du même quai. Les anciennes parties se corrigent seules.
 - v1.2 : les maires PNJ bâtissaient stade et prison avant l'université. Elle passe devant : de 3 à 5 découvertes ou plus en cinq ans.
 - v1.2 : un maire PNJ sans argent coupait le budget de sa police, la mafia prenait la ville (crime à 88 sur 100) et il ne réagissait jamais. Il finance désormais sa police avant d'épargner, puis lance une descente.

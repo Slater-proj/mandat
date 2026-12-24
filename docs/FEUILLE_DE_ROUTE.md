@@ -126,6 +126,17 @@ Un mode en plus ; la carte et la stratégie restent le cœur du jeu, et la vue d
 - [x] Menus en six rubriques, recherche, tailles adaptées au doigt
 - [x] Mairies en déficit qui économisent vraiment ; plus de rues doublées. *Critère : `finance.test.ts`, `world.test.ts`, neuf graines inédites sur neuf ans.*
 
+## Version 1.4 (livrée) : un monde qui ne s'arrête jamais
+- [x] Maires bons, mauvais, avares, véreux : causes et suites réelles. *Critère : `purse.test.ts`.*
+- [x] Un colon refonde une ville quand tout est détruit ; terre vierge ; défi « Partir de rien ». *Critère : `pioneers.test.ts`.*
+- [x] Trafic issu des trajets réels, stationnement, bouchons, choix de la route et du mode. *Critère : `traffic.test.ts`.*
+- [x] Priorités, feux, clignotants, ronds-points, piétons qui attendent, files d'attente. *Critère : `manners.test.ts`.*
+- [x] Vieillissement, abandon, reprise, lofts, sauvetage par la mairie. *Critère : `renewal.test.ts`.*
+- [x] Une architecture par métier, couleurs par quartier, vraies voitures à l'arrêt. *Critères : `forms.test.ts`, `moods.test.ts`.*
+- [x] Chantiers étage par étage ; saisons progressives ; fenêtres qui s'allument une à une
+- [x] Virages et trottoirs de largeur constante ; prairies, sous-bois et rivages. *Critère : `bends.test.ts`.*
+- [x] Affichage limité à ce qui se voit, travaux découpés, test de la machine. *Critère : `bench.test.ts`.*
+
 ### Reste ouvert
 - [ ] 1.1a **Mesurer sur de vraies cartes graphiques et de vrais téléphones** : seul un rendu logiciel était disponible.
 - [ ] 1.1b **Descendre de l'engin à pied** sur le chantier.
