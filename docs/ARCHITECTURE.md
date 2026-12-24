@@ -163,6 +163,13 @@ Tout se passe chez le joueur ; le serveur ne reçoit qu'un résultat (`earth`, `
 - **Entrées.** Chaque modèle déclare son accès (`Kit.yard`) : la voiture suit l'allée au lieu de traverser le trottoir.
 - **Qualité automatique.** `view/ease.ts` mesure les images des premières secondes, puis monte ou descend.
 
+### Merveilles (1.7)
+- **Données.** `shared/marvels.ts` est la seule table : nom, taille, prix, attrait, niveau des maçons. `marvelDefs()` la verse dans `BUILDINGS` avec la catégorie `marvel`, `marvelNeeds()` dans `NEEDS`. En ajouter une : une ligne là, un modèle, une icône ; les tests réclament ce qui manque.
+- **Règle.** `sim/marvels.ts` : `holderOf` parcourt bâtiments et projets de toutes les villes. Rien de plus n'est sauvegardé.
+- **Modèles.** `view/skyline.ts` (tours), `view/antiquity.ts` (anciennes), `view/emblems.ts`, dessinés avec les outils de `view/carve.ts` : contours levés en murs, formes au tour, arcs, treillis, toits courbes, falaises. Tout finit dans un `Kit`, comme les autres bâtiments.
+- **Chantier.** `view/rise.ts` coupe le modèle à la hauteur atteinte, en seize étapes au lieu de onze, sous une grue.
+- **Matières.** 12 : marbre et acier polis ; 13 : roche nue (`MATS` dans `view/models.ts`).
+
 ### Pourquoi pas un grand modèle pour chaque habitant ?
 Trois mille habitants prennent des dizaines de milliers de décisions par jour de jeu. Un petit réseau répond en microsecondes ; un modèle de langage, en secondes. Le grand modèle est donc placé là où il est bon : une question rare, générale, où les mots comptent. Les calculs répétés (déplacements, batailles) restent à des méthodes rapides et vérifiables.
 

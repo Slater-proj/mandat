@@ -69,6 +69,8 @@ Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait pas
 
 **Défis et ambitions.** Un défi impose un départ ou une contrainte et un temps limité, compté seulement quand le joueur est là. Les ambitions se gagnent dans n'importe quelle partie et débloquent les monuments.
 
+**Merveilles.** Trente-deux monuments et gratte-ciel mythiques. Il n'y en a qu'un de chaque sur la carte : dès qu'une ville le bâtit, ou commence à le payer, les autres y renoncent. C'est un rêve, pas un placement : il faut plus de cent jours de visites pour rembourser la plus populaire. Une seule en chantier à la fois. La cinquième d'une même ville attire deux fois moins que la première. Démolie ou détruite, elle redevient à prendre. Les maires PNJ n'en veulent que riches, sans dettes, au-delà de 320 habitants, et une par ville.
+
 **Villes voisines.** Trois maires PNJ avec leurs convictions. Ils appliquent les mêmes règles que le joueur, lui disputent marchés, familles et terres.
 
 **Âges et époques.** Sept âges, du hameau (moins de 100 habitants) à la mégalopole (1 500), qui demandent des habitants et des savoirs. Une ville qui se vide perd son rang. La région traverse des époques : aube, essor, âge d'or, rivalités, guerre, guerre froide, cendres, renaissance, étoiles. La mémoire de la guerre retient les maires ; quand les témoins meurent, elle redevient possible.

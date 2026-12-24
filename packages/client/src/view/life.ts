@@ -7,7 +7,9 @@ import {
   type FxDTO,
   idx,
   inMap,
+  isMarvel,
   MAP,
+  MARVEL_KEYS,
   ROUTE_HUES,
   UNIT_KINDS,
   UNITS,
@@ -24,8 +26,8 @@ import { FOLK, GAIT, stroll } from './gaits.ts';
 import { Gale } from './gale.ts';
 import { PENS, rides } from './leisure.ts';
 import { Menagerie } from './menagerie.ts';
-import { gear } from './models.ts';
-import { hoist } from './rise.ts';
+import { gear, MAST } from './models.ts';
+import { hoist, mast } from './rise.ts';
 import { Rockets } from './rockets.ts';
 import { Ruins } from './ruins.ts';
 import { TEAMS } from './teams.ts';
@@ -61,7 +63,18 @@ const BAGS = ['#f0ece0', '#c8372f', '#5d8a56', '#d9a441', '#2f6fae', '#b9855a'],
   CASES = ['#4a3222', '#23252b', '#6b4526'],
   BLOOMS = ['#e0567a', '#f2c14e', '#ffffff', '#b06ac0'];
 /** What people come to see from the sky. */
-const SIGHTS = new Set(['wheel', 'arch', 'glasshouse', 'reserve', 'lighthouse', 'memorial', 'stadium', 'fair', 'zoo']);
+const SIGHTS = new Set([
+  'wheel',
+  'arch',
+  'glasshouse',
+  'reserve',
+  'lighthouse',
+  'memorial',
+  'stadium',
+  'fair',
+  'zoo',
+  ...MARVEL_KEYS,
+]);
 interface Fx {
   k: FxDTO['k'] | 'open' | 'flag';
   t: number;
@@ -276,6 +289,7 @@ export class Life {
       ['spark', 1500],
       ['sign', 300],
       ['crane', 60],
+      ['mast', 400],
       ['load', 60],
       ['cable', 60],
       ['wheel', 8],
@@ -664,26 +678,32 @@ export class Life {
     this.season(night);
     this.townscape(sec, night, near);
     // Building sites
-    let n = 0;
+    let n = 0,
+      lengths = 0;
     for (const b of S.buildings.values()) {
       if (b.st !== 1 || n >= 60) continue;
       const k = b.n;
       if (k === 1 && b.lv < 2) continue; // houses are built by hand
-      const size = 0.55 + b.f * 0.11 + k * 0.2,
+      const size = 0.55 + b.f * 0.11 + k * 0.2 + (isMarvel(b.type) ? 0.6 : 0),
         y = this.v.yBase(b.x, b.y, k),
         slab = this.v.decks.get(b.id)?.h ?? 0.1,
-        jib = 1.45 * size,
+        // It climbs with the works, one length of mast at a time.
+        up = Math.min(400 - lengths, mast(slab, 1.45 * size, MAST * size)),
+        lift = up * MAST * size,
+        jib = lift + 1.45 * size,
         c = hoist(sec + b.id * 7.3, slab, jib),
         // It swings from the pile in the corner to the middle of the works.
         a = b.id % 4 > 1 ? 2.4 + c.turn : 2.4 - c.turn,
         [X, Z] = [b.x + k - 0.08, b.y + 0.08],
         [x, z] = [X + Math.cos(a) * 0.6 * size, Z - Math.sin(a) * 0.6 * size];
-      this.put('crane', n, X, y, Z, a, size);
+      for (let i = 0; i < up; i++) this.put('mast', lengths++, X, y + i * MAST * size, Z, a, size);
+      this.put('crane', n, X, y + lift, Z, a, size);
       this.put('load', n, x, y + c.hook, z, a, c.full ? 1 : 0.001);
       this.m4.makeScale(1, Math.max(0.01, jib - c.hook), 1).setPosition(x, y + c.hook, z);
       this.m.cable.setMatrixAt(n++, this.m4);
     }
     this.done('crane', n);
+    this.done('mast', lengths);
     this.done('load', n);
     this.done('cable', n);
     this.units(sec);

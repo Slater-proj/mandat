@@ -74,6 +74,8 @@ import {
   MIND_IDS,
   type MindId,
   type MissionId,
+  marvelHours,
+  marvelOf,
   mindFrom,
   type NewsDTO,
   type NewsKind,
@@ -1328,15 +1330,17 @@ export function siteTicks(b: Building) {
     hours =
       b.type === 'cabin'
         ? 0
-        : d.cat === 'zone'
-          ? (5 + b.lv * 4) * (1 + (b.n - 1) * 0.35)
-          : b.type === 'park'
-            ? 4
-            : b.n === 1
-              ? 12
-              : d.cost > 15000
-                ? 36
-                : 22;
+        : marvelOf(b.type)
+          ? marvelHours(marvelOf(b.type)!)
+          : d.cat === 'zone'
+            ? (5 + b.lv * 4) * (1 + (b.n - 1) * 0.35)
+            : b.type === 'park'
+              ? 4
+              : b.n === 1
+                ? 12
+                : d.cost > 15000
+                  ? 36
+                  : 22;
   return hours * TICKS_PER_HOUR;
 }
 const b64 = (a: Uint8Array | Float32Array | Int32Array) =>

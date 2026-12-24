@@ -43,6 +43,23 @@ export class Sight {
     this.my = 1 + (margin * 2) / (cam.top - cam.bottom);
     this.on = true;
   }
+  private eye = { x: 0, z: 0, a: 0, b: 0, reach: 0 };
+  /** Same question on foot. `reach`: beyond, in cells, somebody is smaller than a pixel or two. 0: seen from above. */
+  walk(cam: T.Camera | null, reach = 0) {
+    this.eye.reach = reach;
+    if (!cam) return;
+    const e = cam.matrixWorld.elements,
+      l = Math.hypot(e[8], e[10]) || 1;
+    Object.assign(this.eye, { x: e[12], z: e[14], a: -e[8] / l, b: -e[10] / l });
+  }
+  /** Whatever stands close counts even behind: it can be run into, and its shadow shows. */
+  ahead(x: number, z: number) {
+    const { eye } = this;
+    if (!eye.reach) return true;
+    const [dx, dz] = [x - eye.x, z - eye.z],
+      d = Math.hypot(dx, dz);
+    return d < 8 || (d < eye.reach && dx * eye.a + dz * eye.b > d * 0.25);
+  }
   has(x: number, y: number, z: number, slack = 0) {
     if (!this.on) return true;
     const e = this.e,

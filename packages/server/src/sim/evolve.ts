@@ -3,7 +3,18 @@
  * the town hall after the rest; what nobody looks after works less and less well.
  */
 
-import { BUILDINGS, CAR_PARKS, EXT, eraName, GEN, genOf, MAX_EXT, TICKS_PER_HOUR, type Work } from '@mandat/shared';
+import {
+  BUILDINGS,
+  CAR_PARKS,
+  EXT,
+  eraName,
+  GEN,
+  genOf,
+  isMarvel,
+  MAX_EXT,
+  TICKS_PER_HOUR,
+  type Work,
+} from '@mandat/shared';
 import { classOf } from './estate.ts';
 import { remember } from './people.ts';
 import { no, ok, type Result } from './result.ts';
@@ -30,7 +41,11 @@ const isPublic = (b: Building) => BUILDINGS[b.type].cat !== 'zone' && !b.keep;
 /** Price of a piece of work, 0 when there is nothing to do. */
 export function workPrice(c: City, b: Building, k: Work): number {
   if (!isPublic(b) || b.dead) return 0;
-  const base = Math.max(900, BUILDINGS[b.type].cost);
+  const marvel = isMarvel(b.type),
+    // Stone that has seen centuries asks for less than its price suggests.
+    base = Math.max(900, BUILDINGS[b.type].cost * (marvel ? 0.3 : 1));
+  // Nobody adds a wing to a pyramid, nor brings it up to date.
+  if (marvel && k !== 'repair') return 0;
   // Nothing is built on a car park: a storey more is a multi-storey one.
   if (k === 'extend')
     return b.ext >= MAX_EXT || CAR_PARKS[b.type] ? 0 : Math.round((base * (0.45 + b.ext * 0.15)) / 10) * 10;

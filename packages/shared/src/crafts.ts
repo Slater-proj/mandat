@@ -5,6 +5,7 @@
  */
 import type { UnitKind } from './army.ts';
 import type { BType } from './catalog.ts';
+import { marvelNeeds } from './marvels.ts';
 
 export const CRAFTS = {
   build: { name: 'Chantier', desc: 'Chaque chantier terminé et chaque atelier au travail forment des bâtisseurs.' },
@@ -101,6 +102,7 @@ export const PRACTICE: Partial<Record<BType, CraftId>> = {
 type Need = readonly [CraftId, number];
 /** Level of a craft each building calls for. Not listed: open to the smallest village. */
 export const NEEDS: Partial<Record<BType, Need>> = {
+  ...marvelNeeds(),
   coal: ['energy', 1],
   solar: ['energy', 1],
   gasworks: ['energy', 1],

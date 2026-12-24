@@ -40,6 +40,7 @@ import { heritageDaily, legend, newFolk, tale } from './heritage.ts';
 import { humoursDaily } from './humours.ts';
 import { livesDaily, seedHermits } from './lives.ts';
 import { stranded } from './lots.ts';
+import { marvelsDaily } from './marvels.ts';
 import { complete, decide } from './mind.ts';
 import { hearsay } from './minerals.ts';
 import { wavesDaily } from './moves.ts';
@@ -333,6 +334,7 @@ function daily(w: World, o: EngineOpts) {
     dailyCity(w, c);
     reliefDaily(w, c);
     feteDaily(w, c);
+    marvelsDaily(w, c);
     livesDaily(w, c);
     humoursDaily(w, c);
     crimeDaily(w, c);

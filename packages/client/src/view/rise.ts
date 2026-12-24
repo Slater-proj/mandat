@@ -2,7 +2,7 @@
  * Building sites that go up. What stands on a site is the very building that will open there, cut at the height the works
  * have reached: its walls rise floor by floor under a bare slab, and its roof comes last.
  */
-import type { BuildingDTO } from '@mandat/shared';
+import { type BuildingDTO, isMarvel } from '@mandat/shared';
 import type * as T from 'three';
 import { Raw } from './build.ts';
 import { model } from './models.ts';
@@ -16,7 +16,9 @@ export interface Mesh {
   w: number[];
 }
 /** Steps of a site: foundations, each floor, then the finishing under scaffolding. */
-export const steps = (b: { f: number; lv: number }) => 2 + Math.max(2, Math.min(9, b.f || b.lv + 1));
+export const steps = (b: { f: number; lv: number; type?: string }) =>
+  // A marvel is watched for days: it grows by small steps.
+  b.type && isMarvel(b.type) ? 16 : 2 + Math.max(2, Math.min(9, b.f || b.lv + 1));
 /** Step reached at a tick, from 0. Renovations are short works: they start on a building that already stands. */
 export function step(b: BuildingDTO, tick: number) {
   if (!b.till) return 0;
@@ -99,6 +101,9 @@ export function hoist(sec: number, slab: number, jib: number) {
       (high - low) * ease(0.84, 1);
   return { hook, turn: 1.1 * (ease(0.26, 0.46) - ease(0.66, 0.86)), full: t < 0.57 };
 }
+/** Lengths of mast, each `piece` high, under a crane whose jib stands at `jib`, so that it clears the slab. */
+export const mast = (slab: number, jib: number, piece: number) =>
+  Math.max(0, Math.min(40, Math.ceil((slab + 0.6 - jib) / piece)));
 /** A place where somebody can stand: from the middle of the plot, and height above its ground. */
 export interface Spot {
   x: number;
@@ -301,7 +306,7 @@ export function works(
   const full = top(k, 0),
     last = at >= all - 1,
     // Low installations have no floors: they are only fenced.
-    h = last ? full : 0.06 + (Math.min(full, 3) - 0.06) * (at / (all - 1));
+    h = last ? full : 0.06 + (isMarvel(t) ? full : Math.min(full, 3) - 0.06) * (at / (all - 1));
   if (!last) cut(k, 0, h);
   const floor = footing(k.p, 0, size, h);
   props(k, size, Math.min(h, full * 0.8, 2.2), last, floor);

@@ -165,8 +165,15 @@ Issue d'un essai de la version en ligne par le commanditaire. Chaque point est r
 - [x] R15 **Transports persistants** : chaque bus dort dans son dépôt, en sort pour son service et y rentre ; chaque train attend en gare entre deux trajets ; métro des grandes villes, avec stations à déplacer ou insérer. *Critère : `routes.test.ts`, `transport.test.ts`, `metro.test.ts`.*
 - [x] R16 **Première personne** : menu Piloter pour prendre un engin, un habitant ou un soldat ; terre en couches (humus, argile, gravier), croûte gelée en hiver. *Critère : `ground.test.ts`.*
 
-## Après la 1.6 (proposé)
-Issue de la revue de la 1.5. Dans chaque liste, le plus utile d'abord.
+## Version 1.7 (livrée) : les merveilles du monde
+- [x] M1 **Trente-deux merveilles** : douze gratte-ciel, quatorze monuments anciens, six emblèmes, modélisés un par un, éclairés la nuit. *Critère : `packages/client/test/marvels.test.ts` (chaque face tournée du bon côté, plus de 900 triangles, sur sa parcelle).*
+- [x] M2 **Une seule de chaque par carte**, toutes villes confondues, projets compris, même en mode dieu. Démolie, elle redevient libre. *Critère : `packages/server/test/marvels.test.ts`.*
+- [x] M3 **Un vrai projet de ville** : de 45 000 à 260 000 €, des maçons expérimentés, quatre à onze jours de chantier sous une grue, une seule à la fois ; puis fête, visiteurs payants venus de la région, sorties du week-end.
+- [x] M4 **Course** : un maire voisin riche et sans dettes peut en bâtir une avant vous ; toute la région l'apprend.
+- [x] M5 **Matières** : marbre et acier polis, roche nue, dans les trois niveaux de graphismes.
+
+## Après la 1.7 (proposé)
+Issue de la revue de la 1.5, puis de celle des grands jeux de gestion et de stratégie (liste E). Dans chaque liste, le plus utile d'abord.
 
 ### Corriger
 - [ ] A1 **Mesurer sur de vraies machines** (1.1a) : carte graphique, téléphone, batterie. Tout a été jugé en rendu logiciel.
@@ -199,6 +206,23 @@ Issue de la revue de la 1.5. Dans chaque liste, le plus utile d'abord.
 - [ ] D2 **Suivre une vie** : un habitant de la naissance à la mort, raconté comme un feuilleton à partir de faits réels.
 - [ ] D3 **Le journal du monde** : au retour du joueur, les trois histoires qui comptent, avec leurs lieux.
 - [ ] D4 **Villes échangées** : exporter la sienne et l'installer comme voisine dans la partie d'un ami.
+
+### Idées des grands jeux
+Ce que font les références du genre et que MANDAT n'a pas encore. Entre parenthèses, le jeu, puis l'effort.
+- [ ] E1 **Plans de quartier** : copier un bout de ville, le garder, le reposer ailleurs, le partager (Factorio, Anno ; moyen).
+- [ ] E2 **Brouillard de guerre et renseignement** : on ne voit l'ennemi que par ses troupes, ses radars, ses espions (Age of Empires, StarCraft ; moyen).
+- [ ] E3 **Tenir un bâtiment** : une escouade s'installe dans un immeuble, l'ennemi doit l'en déloger (Company of Heroes ; moyen).
+- [ ] E4 **Discours et constitution** : promesses prononcées pendant la campagne, puis une règle du jeu modifiée par mandat (Tropico ; moyen).
+- [ ] E5 **Matériaux livrés au chantier** : le béton arrive en camion, un chantier mal servi s'arrête ; option de difficulté (Workers & Resources ; grand).
+- [ ] E6 **Chaînes de besoins par classe sociale** : chaque milieu réclame ses biens, qui ouvrent le suivant (Anno ; grand).
+- [ ] E7 **Merveille par étapes** : fondations, gros œuvre, finitions, chacune avec ses matières (Anno ; petit).
+- [ ] E8 **Protéger un bâtiment** : classé, il ne change plus quand le quartier évolue (Cities: Skylines II ; petit).
+- [ ] E9 **Pinceau de décor** : arbres, bancs, fleurs, clôtures posés à la main (Cities: Skylines II ; petit).
+- [ ] E10 **Ralenti tactique** : donner ses ordres pendant que la bataille ralentit, en partie solo (Company of Heroes 3 ; petit).
+- [ ] E11 **Revoir une bataille** : la rejouer vue du ciel, avec les ordres des deux camps (StarCraft II ; moyen).
+- [ ] E12 **Marchands ambulants et monopoles** : racheter toute une ressource, fixer son prix (Manor Lords, Offworld Trading Company ; moyen).
+- [ ] E13 **Voler une merveille** : la démonter pierre par pierre après une victoire (Tropico 6 ; petit).
+- [ ] E14 **Contenu des joueurs** : charger ses propres modèles de bâtiments (Cities: Skylines ; grand).
 
 ### Serveur
 - [ ] S1 **Image Docker publiée** à chaque version : l'installation ne compile plus rien.

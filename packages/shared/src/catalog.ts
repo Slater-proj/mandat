@@ -1,5 +1,8 @@
 /** Game catalogue: buildings, policies, promises, etc. Single source shared by client and server. */
+import { type MarvelId, marvelDefs } from './marvels.ts';
+
 export type BType =
+  | MarvelId
   | 'res'
   | 'com'
   | 'ind'
@@ -86,7 +89,8 @@ export type ServiceKey = 'police' | 'fire' | 'health' | 'edu' | 'leisure' | 'gre
 
 export interface BDef {
   name: string;
-  cat: 'zone' | 'energy' | 'services' | 'leisure' | 'order' | 'economy' | 'defense' | 'wonder';
+  /** A 'wonder' is earned by an ambition, a 'marvel' is bought and stands once on the map (see marvels.ts). */
+  cat: 'zone' | 'energy' | 'services' | 'leisure' | 'order' | 'economy' | 'defense' | 'wonder' | 'marvel';
   /** Side of the plot, in cells. One already built keeps the plot it was given (Building.n). */
   size: number;
   cost: number;
@@ -605,6 +609,7 @@ export const BUILDINGS: Record<BType, BDef> = {
     water: 0,
     desc: 'Un endroit où se souvenir. Le deuil des familles y est moins lourd.',
   }),
+  ...marvelDefs(),
 };
 export const BTYPES = Object.keys(BUILDINGS) as BType[];
 export const BUILDABLE = BTYPES.filter((t) => !['res', 'com', 'ind', 'hall', 'cabin'].includes(t));

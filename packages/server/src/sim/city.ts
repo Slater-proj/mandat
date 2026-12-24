@@ -1152,6 +1152,7 @@ function budget(w: World, c: City, sales: number, special: number) {
           economy: 'Équipements',
           defense: 'Défense',
           wonder: 'Monuments',
+          marvel: 'Merveilles',
         }[d.cat as string]!;
         if (b.dead || b.firm || underConstruction(w, b)) continue;
         exp[k] = (exp[k] ?? 0) + runningCost(b, c) * (b.type === 'school' ? SCHOOLS[c.school].cost : 1);

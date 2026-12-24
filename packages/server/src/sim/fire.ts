@@ -12,6 +12,7 @@ import {
   cy,
   idx,
   inMap,
+  isMarvel,
   MAP,
   onResize,
   SPECIES,
@@ -213,7 +214,12 @@ export function alarm(w: World, i: number) {
 // --- In town ------------------------------------------------------------------------------------
 /** How well a building burns: timber frames and derelict houses first, glass towers last. */
 const timber = (b: Building) =>
-  (b.type === 'ind' ? 1.5 : 1) * (b.s === 3 ? 1.5 : b.s >= 4 ? 0.7 : 1) * (b.dead ? 1.6 : 1) * (b.e >= 2040 ? 0.7 : 1);
+  // Stone, iron and guards: a marvel seldom burns.
+  (isMarvel(b.type) ? 0.25 : 1) *
+  (b.type === 'ind' ? 1.5 : 1) *
+  (b.s === 3 ? 1.5 : b.s >= 4 ? 0.7 : 1) *
+  (b.dead ? 1.6 : 1) *
+  (b.e >= 2040 ? 0.7 : 1);
 /** Heat of the woods pressing on a building, 0 when nothing burns nearby. */
 function pressure(w: World, b: Building) {
   let h = 0;

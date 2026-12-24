@@ -59,7 +59,7 @@ const doing = (w: World, b: Building, job: boolean): Act => {
   if (b.type === 'temple') return 'worship';
   if (b.type === 'clinic' || b.type === 'hospital') return 'clinic';
   if (b.type === 'res') return 'social';
-  return BUILDINGS[b.type].cat === 'leisure' || b.type === 'park'
+  return ['leisure', 'marvel'].includes(BUILDINGS[b.type].cat) || b.type === 'park'
     ? 'leisure'
     : w.rng.chance(0.5)
       ? 'leisure'

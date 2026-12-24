@@ -1,6 +1,6 @@
 /** Building library: procedural geometries, one per type, level and variant. */
 
-import { type BType, BUILDINGS, CAR_PARKS } from '@mandat/shared';
+import { type BType, BUILDINGS, CAR_PARKS, isMarvel } from '@mandat/shared';
 import * as T from 'three';
 import { aircraft } from './aircraft.ts';
 import { beast } from './beasts.ts';
@@ -12,6 +12,7 @@ import { garden, SMALL } from './foliage.ts';
 import { hall } from './halls.ts';
 import { hauling } from './hauling.ts';
 import { ride } from './leisure.ts';
+import { marvel } from './marvels.ts';
 import { parcel } from './parcels.ts';
 import { moving, place, site } from './places.ts';
 import { troop } from './troops.ts';
@@ -22,8 +23,8 @@ import { network, rolling } from './works.ts';
 type C = string | number;
 const col = new T.Color();
 /** Materials drawn by the shader: 1 tiles, 2 zinc or slate, 3 bricks, 4 cladding, 5 ashlar, 6 paving, 7 planted roof, 8 render,
- *  9 lawn (drawn like the ground of the map), 10 foliage. */
-const MATS: Record<C, number> = {
+ *  9 lawn (drawn like the ground of the map), 10 foliage, 11 pool, 12 polished marble or steel, 13 bare rock. */
+export const MATS: Record<C, number> = {
   '#c25b40': 1,
   '#c06a3f': 1,
   '#5d7180': 2,
@@ -60,6 +61,26 @@ const MATS: Record<C, number> = {
   '#dcd8cd': 8,
   '#b0a999': 5,
   '#c9c4b6': 5,
+  // Marble, tiles and steel of the marvels, then the rocks they are cut from.
+  '#93cbb6': 12,
+  '#7ab29d': 12,
+  '#eeece4': 12,
+  '#d8d5ca': 12,
+  '#f8f6ef': 12,
+  '#ece7da': 12,
+  '#dfe6eb': 12,
+  '#ccd5da': 12,
+  '#b4bfc6': 12,
+  '#9eaab2': 12,
+  '#f2efe7': 12,
+  '#9a9a90': 13,
+  '#a8a79b': 13,
+  '#8d8e86': 13,
+  '#b0aea0': 13,
+  '#9b978b': 13,
+  '#8f8b80': 13,
+  '#a5a092': 13,
+  '#969180': 13,
 };
 /** Drawn by revolution, with enough sides for a circle rather than a hexagon. */
 function round(g: T.BufferGeometry) {
@@ -359,7 +380,8 @@ export function model(
   const k = shape(type, lv, v, n),
     d = DRIVES[type as BType];
   if (d && !k.yard.mouth && n >= (BUILDINGS[type as BType]?.size ?? 1)) driveway(k, n / 2, ...d);
-  if (type !== 'site') {
+  // A marvel stays as it was drawn, whatever the century.
+  if (type !== 'site' && !isMarvel(type)) {
     reskin(k, 0, 0, gen, type.length);
     annex(k, CAR_PARKS[type as BType] ? 0 : ext, gen, n);
   }
@@ -914,7 +936,7 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
       break;
     default:
       // Unknown types show in pink: easier to notice than an empty plot.
-      if (!place(k, type) && !network(k, type) && !wonder(k, type)) base(k, 0.9, '#ff00ff');
+      if (!place(k, type) && !network(k, type) && !wonder(k, type) && !marvel(k, type)) base(k, 0.9, '#ff00ff');
   }
   // The great greenhouse grew with its plot.
   if (type === 'glasshouse' && n > 2) for (let i = 0; i < k.p.length; i++) k.p[i] *= i % 3 === 1 ? 1.3 : n / 2;
@@ -1055,6 +1077,17 @@ export function walker(face = false) {
     k.tag(15).box(0, 0.0785, 0, 0.0445, 0.0055, 0.0305, '#33261d');
   }
   return k.build();
+}
+/** Height of one length of a crane's mast. */
+export const MAST = 0.29;
+const CRANE = '#f2b43c';
+/** One length of lattice mast, from `y` up: four legs, rungs on every side. */
+function mastPiece(q: Kit, y: number, tone: string) {
+  for (const x of [-0.024, 0.024]) for (const z of [-0.024, 0.024]) q.box(x, y, z, 0.01, MAST, 0.01, tone);
+  for (let i = 0; i < 4; i++)
+    for (const s of [-0.024, 0.024])
+      if (i % 2) q.box(s, y + i * (MAST / 4), 0, 0.007, 0.007, 0.048, tone);
+      else q.box(0, y + i * (MAST / 4), s, 0.048, 0.007, 0.007, tone);
 }
 /** Units, animals, boats and planes: the front faces +z. */
 export function gear(k: string) {
@@ -1224,10 +1257,20 @@ export function gear(k: string) {
       q.box(0, 0, 0, 0.007, 1, 0.007, '#33373b');
       break;
     case 'crane':
-      q.box(0, 0, 0, 0.05, 1.5, 0.05, '#f2b43c')
-        .box(0.28, 1.45, 0, 0.95, 0.045, 0.045, '#f2b43c')
-        .box(-0.16, 1.36, 0, 0.12, 0.1, 0.08, '#8b979d')
-        .box(0, 1.5, 0, 0.03, 0.16, 0.03, '#d6433a');
+      for (let i = 0; i < 5; i++) mastPiece(q, i * MAST, CRANE);
+      // Jib: two bottom rails and a top one, tied together; the counterweight behind.
+      for (const s of [-0.02, 0.02]) q.box(0.28, 1.45, s, 0.95, 0.009, 0.009, CRANE);
+      q.box(0.36, 1.5, 0, 0.76, 0.009, 0.009, CRANE);
+      for (let x = 0.02; x < 0.74; x += 0.08)
+        q.box(x, 1.455, 0, 0.007, 0.05, 0.007, CRANE).box(x, 1.45, 0, 0.007, 0.007, 0.04, CRANE);
+      q.box(-0.16, 1.37, 0, 0.1, 0.09, 0.06, '#8b979d')
+        .box(0.045, 1.36, 0.045, 0.05, 0.075, 0.045, '#f1f4f5')
+        .box(0.071, 1.385, 0.045, 0.004, 0.04, 0.036, '#4d6a7a')
+        .box(0, 1.45, 0, 0.022, 0.17, 0.022, CRANE)
+        .box(0, 1.62, 0, 0.014, 0.014, 0.014, '#d6433a');
+      break;
+    case 'mast':
+      mastPiece(q, 0, CRANE);
       break;
   }
   return q.build();

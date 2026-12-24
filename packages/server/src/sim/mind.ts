@@ -36,6 +36,7 @@ import { cycles, rackNear, rides } from './garage.ts';
 import { crash, crashRisk, streets } from './hazards.ts';
 import { bent, gaitOf, reckless, warmth, zeal } from './humours.ts';
 import { climb, DRIVE, sell } from './lives.ts';
+import { marvelsOf } from './marvels.ts';
 import { circled, park, unpark } from './parking.ts';
 import { befriend, mark, remember } from './people.ts';
 import { local } from './quarters.ts';
@@ -163,6 +164,11 @@ export function decide(w: World, a: Agent) {
       p = nearest(w, a, w.of(a.city, 'park')) ?? p;
       // On a day off, something better than the sandbox.
       if (cal.weekend && r.chance(0.4)) p = nearest(w, a, w.of(a.city, r.pick(OUTINGS))) ?? p;
+    }
+    // People show their marvels to their children, and to themselves.
+    if (cal.weekend && bad > 0.5) {
+      const l = marvelsOf(w, a.city).filter((b) => b.on);
+      if (l.length && r.chance(0.3)) p = r.pick(l);
     }
     // Rain on the picnic: a museum or a covered market will do.
     if (bad < 0.7 && (pl === 'park' || pl === 'stadium'))

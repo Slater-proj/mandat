@@ -90,8 +90,33 @@ try {
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
   const errors = [],
-    // Without a graphics card, a busy machine may need a long while for the next frame.
-    shot = (p, n) => p.screenshot({ path: `${out}/${n}.png`, timeout: 90000 });
+    /**
+     * Without a graphics card, a busy machine piles up frames faster than it shows them, and the capture waits behind them
+     * all. When it does, the drawing holds still for the second try: the last picture stays on screen.
+     */
+    shot = async (p, n) => {
+      const take = (timeout) => p.screenshot({ path: `${out}/${n}.png`, timeout });
+      try {
+        await take(45000);
+      } catch (e) {
+        if (e.name !== 'TimeoutError') throw e;
+        console.log('  capture reprise, image figée :', n);
+        const hold = (on) =>
+          p.evaluate((on) => {
+            const { r } = window.mandat.view;
+            if (on) {
+              window.drawing = r.render;
+              r.render = () => {};
+            } else r.render = window.drawing;
+          }, on);
+        await hold(true);
+        try {
+          await take(120000);
+        } finally {
+          await hold(false);
+        }
+      }
+    };
   const visit = async (o) => {
     const c = await browser.newContext(o);
     if (!process.argv.includes('--beau'))
@@ -574,6 +599,20 @@ try {
     await p.waitForTimeout(400);
     await shot(p, '40-monuments');
     ok((await p.locator('.shelf button').count()) >= 8, 'huit monuments à bâtir');
+    await p.click('.cats button:has-text("Merveilles")');
+    await p.waitForTimeout(400);
+    ok((await p.locator('.shelf button').count()) >= 30, 'plus de trente merveilles à bâtir');
+    const there = () =>
+      p.evaluate(() => {
+        const { S, view } = window.mandat,
+          b = [...S.buildings.values()].find((q) => q.type === 'flatiron');
+        return !!b && Math.hypot(view.target.x - b.x - b.n / 2, view.target.z - b.y - b.n / 2) < 3;
+      });
+    ok(!(await there()), 'la merveille du voisin est loin');
+    await p.click('.shelf button:has-text("Flatiron")');
+    await until(there, 'un clic emmène voir celle d’un voisin', 20000);
+    await p.waitForTimeout(1500);
+    await shot(p, '40-merveille');
     await p.setViewportSize({ width: 390, height: 780 });
     await screen(p, 'Objectifs').catch(() => {});
     await p.waitForTimeout(700);

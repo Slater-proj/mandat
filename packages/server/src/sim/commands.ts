@@ -25,6 +25,7 @@ import {
   horizon,
   idx,
   inMap,
+  isMarvel,
   isTrack,
   isTunable,
   levelOver,
@@ -78,6 +79,7 @@ import { earth } from './hands.ts';
 import { haul } from './haulers.ts';
 import { legend, tale } from './heritage.ts';
 import { lead } from './lead.ts';
+import { herald, marvelIssue } from './marvels.ts';
 import { gesture } from './meet.ts';
 import { knowsVein, survey, veinAt } from './minerals.ts';
 import { displease } from './nuisance.ts';
@@ -114,6 +116,10 @@ export function siteIssue(w: World, c: City, t: BType, x: number, y: number, n =
     if (!w.players.some((p) => p.id === c.player && p.feats.includes(gift)))
       return `Ambition à réaliser : ${FEATS[gift].name}`;
     if (w.of(c.id, t).length || c.projects.some((q) => q.type === t)) return 'Un seul par ville';
+  }
+  if (isMarvel(t)) {
+    const why = marvelIssue(w, c, t);
+    if (why) return why;
   }
   if (d.tech && !knows(c, d.tech)) return `Recherche nécessaire : ${TECHS[d.tech].name}`;
   if (t === 'lumber' && grownTrees(w, x, y, d.radius!).length < 12) return 'Il faut une vraie forêt à moins de 9 cases';
@@ -326,7 +332,12 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
         if (c.projects.some((q) => q.x < cmd.x + n && cmd.x < q.x + q.n && q.y < cmd.y + n && cmd.y < q.y + q.n))
           return no('Un projet est déjà prévu ici');
         c.projects.push({ id: w.id(), type: t, x: cmd.x, y: cmd.y, n, cost, paid: 0, rig: !!cmd.rig });
-        return ok(`Projet lancé : ${d.name}, financé en huit jours`);
+        herald(w, c, t, cmd.x, cmd.y, true);
+        return ok(
+          isMarvel(t)
+            ? `Merveille réservée : ${d.name}. La ville la paie jour après jour, le chantier suivra`
+            : `Projet lancé : ${d.name}, financé en huit jours`,
+        );
       }
       if (poor(cost)) return no(`Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`);
       pay(cost);
@@ -341,6 +352,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       }
       const b = w.addBuilding(c.id, t, cmd.x, cmd.y, n);
       if (t !== 'park') for (const k of ['wood', 'stone'] as const) consume(w, c, k, Math.min(160, 10 * n * n));
+      herald(w, c, t, cmd.x, cmd.y, false);
       watch(w, c, t);
       displease(w, c, t, cmd.x, cmd.y);
       const hours = Math.ceil((b.ready - w.tick) / TICKS_PER_HOUR);

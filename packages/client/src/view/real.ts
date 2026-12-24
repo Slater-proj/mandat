@@ -143,29 +143,32 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   #ifdef SLEEK
   mt = 0;
   #endif
-  bool sod = mt == 9; if (mt == 10) mt = 0;
+  // Polished marble and steel, then bare rock.
+  bool sod = mt == 9, sleek = mt == 12, crag = mt == 13; if (mt == 10 || sleek) mt = 0;
   vec3 paint = diffuseColor.rgb; float lm = dot(paint, vec3(0.2126, 0.7152, 0.0722));
   bool lawn = mt == 7 || sod || paint.g - max(paint.r, paint.b * 1.6) > 0.05 && flatTop;
-  int l = lawn ? 9 : mt == 1 ? 4 : mt == 2 ? 5 : mt == 3 ? 2 : mt == 4 ? 8 : mt == 5 ? 6 : mt == 6 ? 1 : flatTop ? 7 : 3;
+  int l = crag ? 12 : lawn ? 9 : mt == 1 ? 4 : mt == 2 ? 5 : mt == 3 ? 2 : mt == 4 ? 8 : mt == 5 ? 6 : mt == 6 ? 1 : flatTop ? 7 : 3;
   // How much of the photographed colour replaces the paint of the map, and how strong its pattern is.
-  float pull = lawn ? 0.75 : mt == 1 ? 0.55 : mt == 2 ? 0.5 : mt == 3 ? 0.6 : mt == 5 ? 0.45 : mt == 6 ? 0.65 : 0.0, amp = mt == 0 && !lawn ? (vGlow > 0.02 ? 0.0 : 0.6) : 1.0;
+  float pull = crag ? 0.15 : lawn ? 0.75 : mt == 1 ? 0.55 : mt == 2 ? 0.5 : mt == 3 ? 0.6 : mt == 5 ? 0.45 : mt == 6 ? 0.65 : 0.0, amp = sleek ? 0.0 : mt == 0 && !lawn ? (vGlow > 0.02 ? 0.0 : 0.6) : 1.0;
   #ifdef SLEEK
   lawn = false; amp = 0.0;
   #endif
   gUv = flatTop ? vL.xz : vec2(tx, -vL.y / max(0.3, sqrt(max(0.0, 1.0 - vN0.y * vN0.y))));
-  vec3 rel, tone = lawn ? wild(l, gUv, rel) : shot(l, gUv, rel);
+  vec3 rel, tone = lawn || crag ? wild(l, gUv, rel) : shot(l, gUv, rel);
   // Colours of the map are those of a toy: real paint is duller, and darker.
   // From above, a town is read by its colours: they come back, and the photograph only gives the grain.
   paint = min(mix(vec3(lm), paint, mix(flatTop ? 0.74 : 0.6, 1.0, uVivid)), vec3(0.62 + uVivid * 0.2)) * mix(flatTop ? 0.86 : 0.74, 0.95, uVivid);
   paint = mix(max(paint, 0.0), MEAN[l] * (0.55 + lm * 1.1), pull * (1.0 - uVivid * 0.6));
   diffuseColor.rgb = paint * mix(vec3(1.0), tone, amp); gRel = vec3(rel.xy * amp, mix(0.62, rel.z, amp));
+  if (sleek) { diffuseColor.rgb *= 1.12; gRel.z = 0.34; }
   // Years of rain: streaks under the edges, grime in the hollows, moss where it never dries.
   float age = texture2D(uNoise, vL.xz * 0.05 + vL.y * 0.021).r, run = texture2D(uNoise, vec2(tx * 0.75, vL.y * 0.045 + 0.3)).r;
   #ifdef SLEEK
   gRel.z = 0.3 + age * 0.25; diffuseColor.rgb *= 0.86 + age * 0.25;
   if (false) {
   #else
-  if (!lawn && vGlow <= 0.02) {
+  if (sleek) diffuseColor.rgb *= 0.9 + age * 0.14;
+  else if (!lawn && vGlow <= 0.02) {
   #endif
     diffuseColor.rgb *= flatTop ? 0.72 + age * 0.5 : 0.66 + 0.36 * smoothstep(0.25, 0.6, run) + 0.2 * (age - 0.5);
     // Splashes and damp climb from the pavement: walls are darker and greener at the foot.

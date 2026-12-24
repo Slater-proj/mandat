@@ -18,6 +18,7 @@ import {
   FRIEND,
   fameFor,
   HIGH,
+  isMarvel,
   MASTERY,
   mayorLevel,
   NEEDS,
@@ -104,14 +105,20 @@ export function learn(w: World, c: City, k: CraftId, v: number) {
   c.crafts[k] = Math.round(Math.min(CRAFT_XP[CRAFT_XP.length - 1] * 1.5, c.crafts[k] + v) * 100) / 100;
   for (let l = before + 1; l <= levelOf(c, k); l++) {
     const { buildings, units } = opensAt(k, l),
-      list = [...buildings.map((t) => BUILDINGS[t].name), ...units.map((u) => UNITS[u].name)];
+      // Marvels keep their capitals, and are counted: a dozen names would hide the news.
+      wonders = buildings.filter(isMarvel).length,
+      list = [
+        ...buildings.filter((t) => !isMarvel(t)).map((t) => BUILDINGS[t].name),
+        ...units.map((u) => UNITS[u].name),
+      ].map((s) => s.toLowerCase());
+    if (wonders) list.push(wonders > 1 ? `${wonders} merveilles` : 'une merveille');
     c.boost += 1.5;
     fame(w, mayorOf(w, c), 30 * l);
     if (w.opts.progress)
       w.say(
         c.id,
         'science',
-        `${CRAFTS[k].name} : ${c.name} compte désormais des ${CRAFT_RANKS[l].toLowerCase()}${list.length ? `. Nouveau : ${list.join(', ').toLowerCase()}` : ''}`,
+        `${CRAFTS[k].name} : ${c.name} compte désormais des ${CRAFT_RANKS[l].toLowerCase()}${list.length ? `. Nouveau : ${list.join(', ')}` : ''}`,
         { big: l > 1 },
       );
   }

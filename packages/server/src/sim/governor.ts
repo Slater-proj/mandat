@@ -42,6 +42,7 @@ import { maintain } from './evolve.ts';
 import { revenue } from './finance.ts';
 import { taste } from './heritage.ts';
 import { largest, plotsFor } from './lots.ts';
+import { legacy } from './marvels.ts';
 import { cellsOf, type Deposit } from './minerals.ts';
 import { missionIssue, orbitPlan } from './orbit.ts';
 import { hunted } from './parking.ts';
@@ -270,6 +271,10 @@ export function govern(w: World, c: City, plan: Plan) {
   // What the city cannot build yet, it learns first. A human mayor decides alone what the city studies.
   if (!c.player) study(w, c, shut, plan.reserve);
   if (!c.player && r.chance(mindOf(c.mind).whim * 0.12)) whim(w, c, plan);
+  if (!c.player && !guarded(w, c) && w.threat?.city !== c.id) {
+    const t = legacy(w, c, net(c));
+    if (t && !place(w, c, t, { ...plan, later: true })) c.cool.marvel = w.day + DAYS_PER_YEAR;
+  }
   let saving = 0;
   open.sort((a, b) => n(a[0]) - a[1] - (n(b[0]) - b[1]));
   for (const [t, q] of open)

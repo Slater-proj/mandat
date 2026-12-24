@@ -15,7 +15,7 @@
 | Terrassement | `npm test` | routes plates en travers, plateformes, ponts, nature intacte au loin |
 | Apprentissage | `npm run entrainer -- --eval 901 --mode vivant` | gain du réseau (comparer à `sans` et `fige`) |
 | Équilibrage | `npm run sim -- --years 8 --every 2 --seed 7 --news` | le monde reste vivant et crédible |
-| Navigateur | `npm run build && npm run e2e -- bureau`, `mobile`, `dieu`, `civique`, `histoire`, `economie`, `mains` | fonder, partir, perdre du temps, revenir, arrêter proprement ; `civique` : conseil, rumeurs, débat et gazette dans une ville préparée par `tools/scene.ts` ; `histoire` : scènes, objectifs, défis, monuments |
+| Navigateur | `npm run build && npm run e2e -- bureau`, `mobile`, `dieu`, `civique`, `histoire`, `economie`, `mains` | fonder, partir, perdre du temps, revenir, arrêter proprement ; `civique` : conseil, rumeurs, débat et gazette dans une ville préparée par `tools/scene.ts` ; `histoire` : scènes, objectifs, défis, monuments, visite de la merveille d'un voisin |
 | Santé du monde | `npm run sim -- --years 5 --every 5 --seed 7 --check` | échoue si une ville s'effondre ou s'emballe |
 | Gestes | `npm run gestes` | souris et tactile au bon endroit |
 

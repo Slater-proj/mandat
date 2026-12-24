@@ -79,3 +79,30 @@ describe('gros travaux étalés', () => {
     expect(l.length).toBe(4);
   });
 });
+
+describe('ce que voit un piéton', () => {
+  const s = new Sight(),
+    eye = new T.PerspectiveCamera(58, 1.6, 0.02, 150);
+  eye.position.set(10, 1, 10);
+  eye.lookAt(20, 1, 10);
+  eye.updateMatrixWorld();
+  it('devant lui et tout près, rien ne disparaît', () => {
+    s.walk(eye, 45);
+    for (const [x, z] of [
+      [12, 10],
+      [50, 10],
+      [30, 28],
+      [4, 10],
+    ])
+      expect(s.ahead(x, z), `${x},${z}`).toBe(true);
+  });
+  it('loin derrière ou trop loin, on ne dessine pas', () => {
+    s.walk(eye, 45);
+    expect(s.ahead(-20, 10)).toBe(false);
+    expect(s.ahead(60, 10)).toBe(false);
+  });
+  it('vu de la carte, la question ne se pose plus', () => {
+    s.walk(null);
+    expect(s.ahead(-500, 10)).toBe(true);
+  });
+});

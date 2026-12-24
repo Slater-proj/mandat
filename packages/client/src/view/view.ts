@@ -507,6 +507,13 @@ if (vGlow < -0.5) {
     // A lawn is the ground of the map itself, only better kept: it has no edge where the plot ends.
     float px = fwidth(vG.x) + fwidth(vG.y); sod = 1.0; sh = 1.0 + (step(0.5, fract((vG.x + vG.y) * 5.0)) - 0.5) * 0.05 * (1.0 - smoothstep(0.03, 0.12, px)) * flatTop;
     diffuseColor.rgb = patches(meadow(texture2D(uSoil, vG / ${MAP}.0).rgb, vG, 1.0 - smoothstep(0.02, 0.16, px), 1.0 - smoothstep(0.006, 0.05, px), uSnow), vG, uSnow); diffuseColor.rgb = mix(diffuseColor.rgb, uWhite * (0.92 + fbm(vG * 0.6) * 0.14), drift(vG, uSnow));
+  } else if (mt > 12.5) {
+    // Bare rock: broken in blocks, darker in the cracks.
+    float crag = texture2D(uNoise, vL.xz * 0.7 + vL.y * vec2(0.23, 0.61)).r, vein = texture2D(uNoise, vec2(tx * 1.9, ty * 3.1)).g;
+    sh = 0.62 + crag * 0.42 + vein * 0.34;
+  } else if (mt > 11.5) {
+    // Polished marble and steel: hardly a vein.
+    sh = 1.0 + soft * 0.10;
   } else if (mt > 10.5) {
     // Water of a pool: a net of light that drifts, brighter where two ripples cross.
     vec2 w1 = vL.xz * 7.0 + uTime * vec2(0.09, 0.05), w2 = vL.zx * 5.6 - uTime * vec2(0.06, 0.08);
@@ -2205,6 +2212,32 @@ export class View {
         m.material = this.leaf;
         m.customDepthMaterial = undefined;
       }
+    this.thinned = '';
+  }
+  private thinned = '';
+  /**
+   * On foot, only the groves around are drawn with their leaves: those further away take the shape they have on the wide
+   * map. Without it, a street under trees costs more than the whole town seen from above.
+   */
+  private thin() {
+    const { x, z } = this.pilot.cam.position,
+      rich = this.scenery,
+      key = `${Math.round(x / 3)},${Math.round(z / 3)}`;
+    if (key === this.thinned) return;
+    this.thinned = key;
+    const beyond = (m: T.InstancedMesh, reach: number) => {
+      if (!m.boundingSphere) m.computeBoundingSphere();
+      const { center, radius } = m.boundingSphere!;
+      return Math.hypot(center.x - x, center.z - z) - radius > reach;
+    };
+    // Undergrowth that far is thinner than a pixel.
+    for (const m of this.herbs) m.userData.lost = beyond(m, (rich?.horizon ?? 9) * 0.8);
+    for (const m of this.trees) {
+      const far = beyond(m, rich?.horizon ?? 9),
+        kind = m.userData.kind,
+        mass = this.wood[2][kind];
+      m.geometry = rich ? (far ? rich.mass(kind, mass) : rich.crown(kind)) : far ? mass : this.wood[this.lod][kind];
+    }
   }
   /** Bodies of the people near the player. */
   get cast() {
@@ -2429,6 +2462,7 @@ export class View {
             .join() + this.scenery?.sown
         : 'all';
     // Vehicles and walkers are sorted at each picture, plants when the camera has moved by a cell.
+    this.sight.walk(hand ? this.pilot.cam : null, hand ? [30, 45, 80, 140][this.scenery?.level ?? 0] : 0);
     if (hand) this.sight.on = false;
     else this.sight.aim(this.cam, 3 + this.zoom * 0.08);
     if (key === this.framed) return;
@@ -3640,7 +3674,8 @@ export class View {
   ) {
     if (n[k] >= this.actors[k].instanceMatrix.count || size <= 0) return;
     // Out of the picture: nothing to draw, unless it is being followed.
-    if (!this.sight.has(x, this.lift, z, 0.15) && S.follow !== id && S.agent?.id !== id) return;
+    if (!(this.sight.has(x, this.lift, z, 0.15) && this.sight.ahead(x, z)) && S.follow !== id && S.agent?.id !== id)
+      return;
     const o = this.pilot.hurdle;
     if (o && !k && id !== this.pilot.who) {
       // Nobody lets a car run them over: they jump aside.
@@ -4540,11 +4575,13 @@ export class View {
     const lod = hand ? (this.lean ? 1 : 0) : this.lean || this.zoom > 34 ? 2 : this.zoom > 12 ? 1 : 0;
     const near = this.folk[this.zoom < 7 || hand ? 1 : 0];
     if (this.actors[0].geometry !== near) this.actors[0].geometry = near;
-    for (const h of this.herbs) h.visible = !this.lean && this.zoom < h.userData.far && !this.wasUnder;
+    for (const h of this.herbs)
+      h.visible = !this.lean && this.zoom < h.userData.far && !this.wasUnder && !(hand && h.userData.lost);
     if (lod !== this.lod) {
       this.lod = lod;
       this.clothe();
     }
+    if (hand) this.thin();
     if (this.look3 > 0 && !this.wasUnder)
       this.finish.render(this.scene, this.lens, W === 'clear' || W === 'heatwave' ? 0.13 * day : 0.2 * day);
     else this.r.render(this.scene, this.lens);

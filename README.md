@@ -46,6 +46,7 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 - **Un jumeau numérique** : avant une loi ou un impôt, le serveur l'essaie sur des copies de votre ville et montre ce qui change.
 - **Une histoire** en sept chapitres, « Les cendres de Vauclair ». Ses personnages sont de vrais habitants de votre ville, vos choix restent, et il y a quatre fins.
 - **Des défis et des ambitions** : redresser une ville ruinée, chasser la mafia, partir de rien. Médailles à la clé, et des ambitions qui débloquent huit monuments.
+- **Trente-deux merveilles** : tour Eiffel, Taj Mahal, Burj Khalifa, Pétra, Colisée… Une seule de chaque par carte. Il faut des années d'épargne, et un voisin peut vous la souffler.
 - **Des habitants qui apprennent** : un petit réseau de neurones par ville, entraîné sur le jeu, continue d'apprendre en jouant.
 - **Des rumeurs** qui passent de bouche à oreille, se déforment, et coûtent des voix. À vous de démentir, prouver, remonter à la source, en rire ou avouer.
 - **Un conseil municipal** élu à la proportionnelle, qui vote vos ordonnances et vos hausses d'impôt. On peut convaincre, arranger, ou passer en force.
@@ -82,6 +83,10 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 ![Le cratère laissé par une bombe atomique, devenu un lac](docs/images/cratere.jpg)
 
 ![Une scène de l'histoire](docs/images/histoire.jpg)
+
+![Une ville et ses merveilles](docs/images/merveilles.jpg)
+
+![Seize des trente-deux merveilles](docs/images/merveilles-planche.jpg)
 
 ![Les monuments à débloquer](docs/images/monuments.jpg)
 

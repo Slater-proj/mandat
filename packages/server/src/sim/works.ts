@@ -13,6 +13,7 @@ import {
   inMap,
   MODES,
   type Mode,
+  marvelOf,
   PRACTICE,
   RESOURCES,
   type Resource,
@@ -26,6 +27,7 @@ import { shoreDay } from './beach.ts';
 import { dig, industryDaily, surplus } from './economy.ts';
 import { decay, upkeepOf, vigour } from './evolve.ts';
 import { collapse } from './hazards.ts';
+import { visits } from './marvels.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
@@ -114,6 +116,13 @@ export function productionDaily(w: World, c: City): number {
       n = b.work.length,
       k = (m.effect ?? 1) * FUNDS[b.fund].effect;
     if (m.income) income += m.income * n;
+    const sight = marvelOf(b.type);
+    if (sight) {
+      const d = visits(w, c, b, sight, n, k);
+      income += d.income;
+      b.out = d.out;
+      continue;
+    }
     const give = (res: Resource, v: number) => {
       const q = Math.round(v);
       produce(c, res, q);

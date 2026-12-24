@@ -70,7 +70,17 @@ for (const type of Object.keys(GIFTS) as BType[]) {
   if (!near(30).some(([x, y]) => apply(w, c, { k: 'build', type, x, y }, p).ok))
     console.log(`${BUILDINGS[type].name} : pas de place`);
 }
-for (const b of w.buildings.values()) if (b.type in GIFTS) b.ready = 0;
+// A neighbour was first to raise one of the marvels: the menu must say so.
+for (const o of w.cities.filter((o) => o.founded && o.id !== c.id)) {
+  const [had, knew] = [o.money, o.crafts.build];
+  o.money = 400000;
+  o.crafts.build = 2300;
+  const done = near(24, o).some(([x, y]) => apply(w, o, { k: 'build', type: 'flatiron', x, y }).ok);
+  o.money = had;
+  o.crafts.build = knew;
+  if (done) break;
+}
+for (const b of w.buildings.values()) if (b.type in GIFTS || b.type === 'flatiron') b.ready = 0;
 c.money = 30000;
 c.money = Math.max(c.money, 20000);
 if (war) battlefield();
@@ -122,10 +132,10 @@ function battlefield() {
 function dist(o: { x: number; y: number }) {
   return Math.hypot(o.x - c.x, o.y - c.y);
 }
-/** Cells around the town hall, closest first. */
-function near(R: number): [number, number][] {
+/** Cells around the town hall of a city, ours by default, closest first. */
+function near(R: number, o = c): [number, number][] {
   const l: [number, number][] = [];
-  for (let y = Math.max(1, c.y - R); y < Math.min(MAP - 2, c.y + R); y++)
-    for (let x = Math.max(1, c.x - R); x < Math.min(MAP - 2, c.x + R); x++) l.push([x, y]);
-  return l.sort((a, b) => Math.hypot(a[0] - c.x, a[1] - c.y) - Math.hypot(b[0] - c.x, b[1] - c.y));
+  for (let y = Math.max(1, o.y - R); y < Math.min(MAP - 2, o.y + R); y++)
+    for (let x = Math.max(1, o.x - R); x < Math.min(MAP - 2, o.x + R); x++) l.push([x, y]);
+  return l.sort((a, b) => Math.hypot(a[0] - o.x, a[1] - o.y) - Math.hypot(b[0] - o.x, b[1] - o.y));
 }

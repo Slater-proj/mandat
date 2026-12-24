@@ -5,7 +5,7 @@ import { LENGTHS, lifelike } from '../src/view/beasts.ts';
 import { construct, dress, LOOK, Raw, scaffold } from '../src/view/build.ts';
 import { gear, model, variants } from '../src/view/models.ts';
 import { patina } from '../src/view/patina.ts';
-import { cut, hoist, step, steps, top, works } from '../src/view/rise.ts';
+import { cut, hoist, mast, step, steps, top, works } from '../src/view/rise.ts';
 import { DRAWN } from '../src/view/shops.ts';
 import { bike, moto } from '../src/view/twowheels.ts';
 import { vacant } from '../src/view/vacant.ts';
@@ -318,6 +318,10 @@ describe('chantiers', () => {
   it('un édifice public s’élève aussi', () => {
     const [a, c] = [1, 4].map((s) => works('clinic', 1, 0, BUILDINGS.clinic.size, 0, 0, s, 6).userData.floor.h);
     expect(c).toBeGreaterThan(a);
+  });
+  it('la grue monte avec les travaux, sans jamais toucher ce qui est bâti', () => {
+    expect(mast(0.8, 1.6, 0.4)).toBe(0);
+    for (const slab of [1.4, 3, 6.5, 12]) expect(1.6 + mast(slab, 1.6, 0.4) * 0.4).toBeGreaterThanOrEqual(slab + 0.6);
   });
   it('la grue ne lâche rien : sa charge passe au-dessus de la dalle et se pose dessus', () => {
     let was = hoist(0, 0.8, 1.6).hook;

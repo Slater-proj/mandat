@@ -4,6 +4,7 @@ import {
   type Brush,
   type BType,
   BUILDINGS,
+  type BuildingDTO,
   CELL_M,
   COST,
   CRAFTS,
@@ -13,6 +14,7 @@ import {
   GIFTS,
   GRANTS,
   HIGHWAY,
+  isMarvel,
   MAX_BRUSH,
   METRO_POP,
   NEEDS,
@@ -53,6 +55,7 @@ import {
   sky as skyNow,
   startRoute,
   type Tool,
+  toast,
   useS,
 } from '../state.ts';
 import type { View } from '../view/view.ts';
@@ -273,6 +276,7 @@ const CATS: Cat[] = [
       ['economy', 'Économie', I.Pickaxe],
       ['defense', 'Défense', I.Swords],
       ['wonder', 'Monuments', I.Landmark],
+      ['marvel', 'Merveilles', I.Gem],
     ] as const
   ).map(([id, name, icon]) => ({
     id,
@@ -286,7 +290,7 @@ const CATS: Cat[] = [
           name: BUILDINGS[b].name,
           icon: BICO[b],
           cost: short(BUILDINGS[b].cost),
-          desc: `${BUILDINGS[b].desc} ${GRANTS[b] ? `La région paie ${Math.round(GRANTS[b]! * 100)} % du premier. ` : ''}Entretien : ${BUILDINGS[b].upkeep} € par jour.${NUISANCE[b] ? ` Gêne les logements à moins de ${NUISANCE[b]!.r} cases (${NUISANCE[b]!.how}).` : ''}`,
+          desc: `${BUILDINGS[b].desc} ${GRANTS[b] ? `La région paie ${Math.round(GRANTS[b]! * 100)} % du premier. ` : ''}Entretien : ${BUILDINGS[b].upkeep} € par jour.${NUISANCE[b] ? ` Gêne les logements à moins de ${NUISANCE[b]!.r} cases (${NUISANCE[b]!.how}).` : ''}${isMarvel(b) ? ' Une seule sur toute la carte.' : ''}`,
         }))
         .concat(
           id !== 'defense'
@@ -507,6 +511,11 @@ function LayerButton() {
     </>
   );
 }
+/** The marvel that already stands, or is being built, somewhere on the map: there is one of each. */
+const standing = (t: Tool): BuildingDTO | undefined =>
+  t.k === 'build' && isMarvel(t.type)
+    ? [...S.buildings.values()].find((b) => b.type === t.type && b.st !== 2)
+    : undefined;
 /** The ambition still missing for a monument, or ''. */
 function locked(t: Tool): string {
   if (t.k !== 'build' || isGod()) return '';
@@ -516,8 +525,20 @@ function locked(t: Tool): string {
   if (k && !S.me?.feats.includes(k)) return featOf(k).name;
   return n && c && S.options.progress && craftLevel(c.crafts[n[0]].xp) < n[1] ? `${CRAFTS[n[0]].name} ${n[1]}` : '';
 }
+/** Where the marvel already is, for its button. */
+const whose = (t: Tool) => {
+  const b = standing(t);
+  return b ? (S.cities[b.city]?.name ?? 'Déjà bâtie') : '';
+};
 /** Takes a tool, or puts it back. A locked building leads to the craft that opens it. */
-function take(t: Cat['tools'][number], held = false) {
+function take(t: Cat['tools'][number], held = false, view?: View) {
+  const there = standing(t.t);
+  if (there && view) {
+    // Nothing left to build: it is worth a visit.
+    view.look(there.x + there.n / 2, there.y + there.n / 2, there.n * 2.4 + 3);
+    toast(`${BUILDINGS[there.type].name} : une seule par carte, à ${S.cities[there.city]?.name ?? 'la campagne'}`);
+    return;
+  }
   const n = t.t.k === 'build' && locked(t.t) ? NEEDS[t.t.type as BType] : undefined;
   if (n) {
     S.craft = n[0];
@@ -750,11 +771,11 @@ function Build({ view }: { view: View }) {
                 key={t.name}
                 class={mark(t) ? 'on' : ''}
                 aria-pressed={mark(t)}
-                onClick={() => take(t, mark(t))}
+                onClick={() => take(t, mark(t), view)}
               >
-                {locked(t.t) ? <I.Lock size={22} /> : <t.icon size={22} />}
+                {locked(t.t) && !standing(t.t) ? <I.Lock size={22} /> : <t.icon size={22} />}
                 <b>{t.name}</b>
-                <small>{locked(t.t) || t.cost}</small>
+                <small>{whose(t.t) || locked(t.t) || t.cost}</small>
               </button>
             ))}
           </div>

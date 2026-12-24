@@ -1,7 +1,8 @@
 /** The mayor's desk: permits, requests from citizens and companies, brown envelopes, and projects paid over time. */
 
-import { type BType, BUILDINGS, type FileDTO, joinEstate, POLICIES, type ProjectDTO } from '@mandat/shared';
+import { type BType, BUILDINGS, type FileDTO, isMarvel, joinEstate, POLICIES, type ProjectDTO } from '@mandat/shared';
 import { apply, breakGround } from './commands.ts';
+import { revenue } from './finance.ts';
 import { place } from './governor.ts';
 import { note } from './moves.ts';
 import { makeAgent, mark, remember, setHome } from './people.ts';
@@ -343,12 +344,14 @@ function pressing(c: City, t: BType): boolean {
   if (t === 'clinic' || t === 'hospital') return (c.cover.health ?? 100) < 55;
   return false;
 }
-function projectsDaily(w: World, c: City) {
+export function projectsDaily(w: World, c: City) {
   // First things first: while the town burns, the car factory can wait. A mayor out of their depth pays a bit of everything.
   const hot = c.player || purseOf(w, c) === 'lost' ? [] : c.projects.filter((p) => pressing(c, p.type)),
     share = hot.length ? 0.45 : 0.25;
   for (const p of hot.length ? hot : [...c.projects]) {
-    const pay = Math.min(p.cost - p.paid, p.cost / 8, Math.max(0, c.money) * share);
+    // A marvel is paid out of what is really to spare: two days of revenue always stay in the till.
+    const free = c.money - (isMarvel(p.type) ? revenue(c) * 2 : 0),
+      pay = Math.min(p.cost - p.paid, p.cost / 8, Math.max(0, free) * share);
     p.paid += pay;
     c.money -= pay;
     if (p.paid < p.cost - 1) continue;

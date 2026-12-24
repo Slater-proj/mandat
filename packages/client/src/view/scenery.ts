@@ -17,11 +17,12 @@ import { STEPS } from './round.ts';
 import { crag } from './site.ts';
 
 /** Tufts, how far they grow, how far trees have leaves. */
-const RICH: Record<Level, { tufts: number; reach: number; wood: number }> = {
-  0: { tufts: 0, reach: 0, wood: 0 },
-  1: { tufts: 9000, reach: 3.2, wood: 6 },
-  2: { tufts: 34000, reach: 5, wood: 11 },
-  3: { tufts: 80000, reach: 7.5, wood: 18 },
+/** `wood`: trees in full around the eye, in cells. `far`: beyond, a grove is a few masses of leaves. */
+const RICH: Record<Level, { tufts: number; reach: number; wood: number; far: number }> = {
+  0: { tufts: 0, reach: 0, wood: 0, far: 0 },
+  1: { tufts: 9000, reach: 3.2, wood: 6, far: 13 },
+  2: { tufts: 34000, reach: 5, wood: 11, far: 24 },
+  3: { tufts: 80000, reach: 7.5, wood: 18, far: 40 },
 };
 let seed = 3;
 const rnd = () => {
@@ -194,6 +195,18 @@ class Crown {
   }
 }
 const BARK: [number, number, number] = [0.12, 0.075, 0.045];
+/** Marks a simple shape as wood and masses, without a single leaf cut out of the sheet. */
+function solid(g: T.BufferGeometry) {
+  const n = g.attributes.position.count;
+  g.setAttribute(
+    'card',
+    new T.BufferAttribute(
+      new Float32Array(n * 3).map((_, i) => (i % 3 === 2 ? 2 : 0)),
+      3,
+    ),
+  );
+  return g;
+}
 /** Same order and size as the simple shapes of the map. `far`: a third of the leaves, three times as large. */
 function woods(far = false) {
   const spruce = new Crown();
@@ -302,18 +315,7 @@ function woods(far = false) {
       BARK,
       20,
     ),
-    (() => {
-      const g = bare(false),
-        n = g.attributes.position.count;
-      g.setAttribute(
-        'card',
-        new T.BufferAttribute(
-          new Float32Array(n * 3).map((_, i) => (i % 3 === 2 ? 2 : 0)),
-          3,
-        ),
-      );
-      return g;
-    })(),
+    solid(bare(far)),
     // Oak: masses of leaves apart from each other, on spread boughs.
     make(
       [
@@ -640,15 +642,33 @@ export class Scenery {
   private bushes = thickets();
   private stone = boulder();
   private cairn = cairn();
+  /** Tree of the middle distance. */
+  crown(kind: number) {
+    return this.distant[kind];
+  }
   bush(kind: number) {
     if (kind === GRASS) return undefined;
     return this.bushes.get(kind);
+  }
+  private masses = new Map<number, T.BufferGeometry>();
+  /** From where the groves are only masses of leaves, in cells. */
+  get horizon() {
+    return RICH[this.level].far;
+  }
+  /** Shape of a tree beyond the horizon, made from the one of the wide map. */
+  mass(kind: number, from: T.BufferGeometry) {
+    let g = this.masses.get(kind);
+    if (!g) {
+      g = solid(from.clone());
+      this.masses.set(kind, g);
+    }
+    return g;
   }
   /** Gives leaves to a forest of the map, or to its undergrowth. False: this plant stays as it is. */
   clothe(m: T.InstancedMesh, tree: boolean): boolean {
     // Without its leaves a plant is the same everywhere.
     if (!tree && HERBS[m.userData.herb].naked && this.season() === 0) return false;
-    const g = tree ? this.distant[m.userData.kind] : this.bushes.get(m.userData.herb);
+    const g = tree ? this.crown(m.userData.kind) : this.bushes.get(m.userData.herb);
     if (g) {
       m.geometry = g;
       m.material = tree ? this.haze : this.leaf;
@@ -939,7 +959,8 @@ export class Scenery {
     this.high.dispose();
     this.where.dispose();
     this.env?.dispose();
-    for (const g of [...this.shapes, ...this.distant, ...this.bushes.values(), this.cairn]) g.dispose();
+    for (const g of [...this.shapes, ...this.distant, ...this.masses.values(), ...this.bushes.values(), this.cairn])
+      g.dispose();
     for (const m of [this.leaf, this.haze, this.shade, this.gloom, this.stone]) m.dispose();
     this.sheet.dispose();
   }
