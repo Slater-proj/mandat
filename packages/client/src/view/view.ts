@@ -70,6 +70,7 @@ import { soft } from './dust.ts';
 import { Fall, type FallKind, flames } from './elements.ts';
 import { Errands, finish, type Job } from './errands.ts';
 import { FLUES } from './estates.ts';
+import { FACADE, POOL, pools } from './facade.ts';
 import { FLEET, headlight, headlightMat, isCar, LIVERY, vehicle, vehicleOf } from './fleet.ts';
 import { BLOOM, HAZEL, HERBS, herbTint, undergrowth } from './flora.ts';
 import { LEAVES, leaves } from './foliage.ts';
@@ -83,18 +84,21 @@ import {
   BEYOND,
   bare,
   bush,
+  column,
   conifer,
   Finish,
   MEADOW as GRASS,
   groundMat,
   leafy,
   NOISE,
+  oak,
   pine,
   post,
   slim,
   specks,
   uni,
   waterMat,
+  willow,
 } from './look.ts';
 import { jostle, rank, type Walker } from './manners.ts';
 import { Mist } from './mist.ts';
@@ -305,12 +309,12 @@ vG = (modelMatrix * vec4(position, 1.0)).xz;
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uNight, uAwake, uTime; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform sampler2D uSoil; uniform vec3 uTurf; uniform float uTurfK, uSnow; float lamp = 0.0, sod = 0.0;${NOISE}${GRASS}${LEAVES}`,
+        `#include <common>\nuniform float uNight, uAwake, uTime; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform sampler2D uSoil; uniform vec3 uTurf; uniform float uTurfK, uSnow; float lamp = 0.0, sod = 0.0;${NOISE}${GRASS}${LEAVES}${FACADE}`,
       )
       .replace('#include <color_fragment>', leaf ? LEAF : WINDOWS)
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += max(vGlow, 0.0) * uNight * mix(vec3(1.0,0.72,0.36), diffuseColor.rgb, 0.35) * 1.25 + lamp * uNight * vec3(1.0,0.7,0.36);',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += max(vGlow, 0.0) * uNight * mix(vec3(1.0,0.72,0.36), diffuseColor.rgb, 0.35) * 1.25 + lamp * uNight * bulb + sign3 * uNight * 0.8;',
       );
   };
   return leaf || tint ? m : twin(m, () => walls({ side: o.side }, sleek));
@@ -444,17 +448,22 @@ ${SURFACE}
 { float gr = smoothstep(0.09, 0.18, diffuseColor.g - max(diffuseColor.r, diffuseColor.b * 1.8)), lm = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, uTurf * lm / max(0.05, dot(uTurf, vec3(0.2126, 0.7152, 0.0722))) * 0.85, gr * uTurfK * (1.0 - sod)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), drift(vG, uSnow * 1.2) * (1.0 - sod) * smoothstep(0.45, 0.8, vN0.y) * (1.0 - 0.88 * step(0.97, vN0.y) * (1.0 - smoothstep(0.09, 0.14, lm)))); }
 if (vWin.z > 0.5) {
   float kd = floor(vWin.z), off = step(9.5, kd); kd -= off * 10.0; vec2 c = floor(vWin.xy), f = fract(vWin.xy), fw = fwidth(vWin.xy) + 1e-4;
-  float rn = fract(sin(dot(c, vec2(12.9898, 78.233)) + floor(fract(vWin.z) * 512.0) * 1.7) * 43758.5453);
+  float house = floor(fract(vWin.z) * 512.0), rn = fract(sin(dot(c, vec2(12.9898, 78.233)) + house * 1.7) * 43758.5453);
   vec3 r = kd < 1.5 ? vec3(0.23, 0.24, 0.8) : kd < 2.5 ? vec3(0.47, 0.14, 0.9) : kd < 3.5 ? vec3(0.43, 0.08, 0.72) : kd < 4.5 ? vec3(0.17, 0.22, 0.8) : vec3(0.44, 0.42, 0.86);
   float dx = abs(f.x - 0.5), m = (1.0 - smoothstep(r.x - fw.x, r.x + fw.x, dx)) * smoothstep(r.y - fw.y, r.y + fw.y, f.y) * (1.0 - smoothstep(r.z - fw.y, r.z + fw.y, f.y));
   float far = smoothstep(0.45, 1.1, max(fw.x, fw.y)); m = mix(m, 2.0 * r.x * (r.z - r.y), far);
   if (kd > 3.5 && kd < 4.5) { float s = step(r.x + 0.02, dx) * step(dx, 0.34) * step(r.y, f.y) * step(f.y, r.z) * (1.0 - far); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.42, 0.45), s); }
+  if (kd > 2.5 && kd < 3.5) diffuseColor.rgb = board(diffuseColor.rgb, c, f, far, house);
   vec3 glass = kd > 2.5 && kd < 3.5 ? mix(vec3(0.30, 0.34, 0.36), vec3(0.85, 0.74, 0.5), rn * 0.6) : mix(vec3(0.10, 0.17, 0.25), vec3(0.34, 0.50, 0.62), f.y * 0.55 + rn * 0.35);
   float fr = (1.0 - smoothstep(r.x + 0.055, r.x + 0.055 + fw.x, dx)) * smoothstep(r.y - 0.075 - fw.y, r.y - 0.075, f.y) * (1.0 - smoothstep(r.z + 0.05, r.z + 0.05 + fw.y, f.y)) * (1.0 - far);
   if (kd < 1.5 || (kd > 3.5 && kd < 4.5)) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.78, 0.72), fr * 0.75); diffuseColor.rgb *= 1.0 - 0.35 * fr * step(f.y, r.y - 0.045); }
   glass *= 1.0 - 0.5 * smoothstep(r.z - 0.16, r.z, f.y); if (kd < 1.5 || kd > 3.5) glass = mix(glass, vec3(0.72, 0.68, 0.60), step(0.55, fract(rn * 7.0)) * step(r.x * 0.45, dx) * 0.7);
   float mull = kd < 2.5 && kd > 1.5 ? 0.0 : (1.0 - smoothstep(0.0, 0.025 + fw.x, dx)) * (1.0 - far); diffuseColor.rgb = mix(diffuseColor.rgb, glass, m * (1.0 - mull * 0.5));
-  lamp = m * (1.0 - off) * mix(step(1.0 - uAwake, rn), uAwake, far) * (0.45 + rn * 0.6);
+  vec3 bare = diffuseColor.rgb; diffuseColor.rgb = dress(bare, kd, c, f, fw, dx, far, house, rn, r); m *= 1.0 - smoothstep(0.02, 0.12, distance(bare, diffuseColor.rgb)) * step(1.0, c.y) * 0.8;
+  lamp = m * (1.0 - off) * mix(step(1.0 - uAwake, rn), uAwake, far) * (0.45 + rn * 0.6); bulb = mix(bulbOf(rn, uTime), vec3(0.96, 0.68, 0.38), far);
+  // Drawn curtains let less light out.
+  if (kd < 1.5 || kd > 3.5) lamp *= 1.0 - 0.6 * step(0.55, fract(rn * 7.0)) * step(r.x * 0.45, dx) * (1.0 - far);
+  sign3 *= (1.0 - off) * max(0.25, uAwake);
 }`;
 /** Foliage: heaped leaves, snow on top. Trunks are brown, and keep their bark. */
 const LEAF = `#include <color_fragment>
@@ -468,7 +477,7 @@ const LEAF = `#include <color_fragment>
   }
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), drift(vG * 2.0 + vL.y * 3.0, uSnow) * smoothstep(0.1, 0.6, vN0.y) * 0.85); }`;
 /** Number of tree geometries: conifer, broadleaf, slim, pine, bush, bare. */
-const SHAPES = 6;
+const SHAPES = 9;
 /** The map is planted by squares: this many each way, this many cells wide. */
 const SECTORS = 8,
   SECTOR = Math.ceil(MAP / SECTORS);
@@ -495,7 +504,7 @@ const wood = (shape: number, fall: boolean, size: number, wide: number, tall: nu
 const WOODS: Wood[] = [
   wood(1, true, 1, 1, 1, TRUNK, ['#8cb35a', '#7ba850'], ['#5b8a40', '#6b9a46'], ['#b8762f', '#bd9438']),
   wood(
-    1,
+    6,
     true,
     1.2,
     1.12,
@@ -549,7 +558,7 @@ const WOODS: Wood[] = [
     ['#35603f', '#3d6b45', '#467549'],
     ['#38613f', '#416a46'],
   ),
-  wood(1, true, 1.05, 1.35, 0.85, TRUNK, ['#a9c878', '#b6cf82'], ['#86a862', '#93b36c'], ['#c4b455', '#b3a94e']),
+  wood(7, true, 1.05, 1.15, 1, TRUNK, ['#a9c878', '#b6cf82'], ['#86a862', '#93b36c'], ['#c4b455', '#b3a94e']),
   wood(
     1,
     true,
@@ -573,11 +582,11 @@ const WOODS: Wood[] = [
     ['#94793c', '#a5683a'],
   ),
   wood(
-    2,
+    8,
     true,
     1.35,
-    0.72,
-    1.35,
+    1,
+    1.12,
     ['#cfc9bc', '#bdb6a8'],
     ['#93bb58', '#86ae50'],
     ['#5e8f45', '#699a4b'],
@@ -609,7 +618,7 @@ const WOODS: Wood[] = [
   ),
   // Chestnut: wide, dark, and white with candles in spring.
   wood(
-    1,
+    6,
     true,
     1.3,
     1.2,
@@ -920,7 +929,17 @@ export class View {
     const L = lit();
     const F = lit({}, false, true);
     this.leaf = F;
-    this.wood = [mobile, true].map((l) => [conifer(l), leafy(l), slim(l), pine(l), bush(l), bare(l)]);
+    this.wood = [mobile, true].map((l) => [
+      conifer(l),
+      leafy(l),
+      slim(l),
+      pine(l),
+      bush(l),
+      bare(l),
+      oak(l),
+      willow(l),
+      column(l),
+    ]);
     this.wood.push(specks());
     this.posts = this.inst(post(), L, 9000);
     this.posts.castShadow = true;
@@ -965,21 +984,9 @@ export class View {
       300,
     );
     this.drops.receiveShadow = false;
-    const lg = new T.PlaneGeometry(1.9, 1.9);
+    const lg = new T.PlaneGeometry(POOL, POOL);
     lg.rotateX(-Math.PI / 2);
-    this.lamps = this.inst(
-      lg,
-      new T.MeshBasicMaterial({
-        map: glowTex(),
-        transparent: true,
-        depthWrite: false,
-        blending: T.AdditiveBlending,
-        color: '#ffb35c',
-        opacity: 0,
-        toneMapped: false,
-      }),
-      9000,
-    );
+    this.lamps = this.inst(lg, pools(), 9000);
     this.lamps.renderOrder = 2;
     this.blaze = flames(FIRES);
     this.flames = this.inst(this.blaze.geometry, this.blaze.material, FIRES);
@@ -1441,7 +1448,8 @@ export class View {
         a = to(1, 0) && !to(-1, 0) ? 0.1 : to(-1, 0) && !to(1, 0) ? 0.9 : 0.1,
         b = to(0, 1) && !to(0, -1) ? 0.1 : to(0, -1) && !to(0, 1) ? 0.9 : 0.1,
         h = this.yRoad(x + a, y + b) - 0.012;
-      this.m4.makeTranslation(x + 0.5, this.yRoad(x + 0.5, y + 0.5) + 0.01, y + 0.5);
+      // The head of the lamp leans over the road: its pool is there, not in the middle of the cell.
+      this.m4.makeTranslation(x + a + (0.5 - a) * 0.4, this.yRoad(x + 0.5, y + 0.5) + 0.012, y + b + (0.5 - b) * 0.4);
       this.lamps.setMatrixAt(lp, this.m4);
       this.m4.makeTranslation(x + a, h, y + b);
       this.posts.setMatrixAt(lp++, this.m4);
@@ -1707,18 +1715,25 @@ export class View {
       S.h[i] < WATER
     )
       return;
-    if (hash(i * 29 + 3) > 0.5) return;
+    if (hash(i * 29 + 3) > 0.72) return;
     let near = 9;
     for (let b = -2; b <= 2; b++)
       for (let a = -2; a <= 2; a++)
         if (inMap(x + a, y + b) && S.road[idx(x + a, y + b)]) near = Math.min(near, Math.abs(a) + Math.abs(b));
     if (near > 2) return;
-    const c = [0, 1, M1, M1 + 1].map((q) => this.corner[y * M1 + x + q]),
-      lo = Math.min(...c);
-    if (Math.max(...c) - lo > 0.07) return;
+    const c = [0, 1, M1, M1 + 1].map((q) => this.corner[y * M1 + x + q]);
+    if (Math.max(...c) - Math.min(...c) > 0.5) return;
     k.mat = PLAIN;
-    k.at(x + 0.5, Math.max(...c) + 0.004, y + 0.5, ((hash(i) * 4) | 0) * (Math.PI / 2), i * 97 + 5);
-    vacant(k, this.season === 0);
+    k.at(x + 0.5, 0.006, y + 0.5, ((hash(i) * 4) | 0) * (Math.PI / 2), i * 97 + 5);
+    const lived = [-1, 1, -M1 + 1, M1 - 1].some((d) => {
+      const b = S.buildings.get(S.at[i + d] ?? 0);
+      return b?.type === 'res';
+    });
+    const [from, trees] = [k.p.length, k.trees.length];
+    vacant(k, this.season === 0, lived);
+    // Laid on the ground as it is: whatever stands there follows the slope.
+    for (let q = from; q < k.p.length; q += 3) k.p[q + 1] += this.yAt(k.p[q], k.p[q + 2]);
+    for (let q = trees; q < k.trees.length; q += 7) k.trees[q + 1] += this.yAt(k.trees[q], k.trees[q + 2]);
   }
   private windmills: [number, number, number, number][] = [];
   private bMat = lit();
@@ -1863,7 +1878,7 @@ export class View {
     ] as const)
       for (const m of l) {
         if ((this.pilot.on || this.lod < 2) && this.scenery?.clothe(m, tree)) continue;
-        m.geometry = tree ? this.wood[this.lod][m.userData.kind] : this.sprigs.get(m.userData.herb)!;
+        m.geometry = tree ? this.wood[this.lod][m.userData.kind] : this.sprig(m.userData.herb);
         m.material = this.leaf;
         m.customDepthMaterial = undefined;
       }
@@ -1948,6 +1963,15 @@ export class View {
     trees: [] as T.InstancedMesh[],
     herbs: [] as T.InstancedMesh[],
   }));
+  /** Shape of a small plant at this season. */
+  private sprig(k: number) {
+    const { make, naked } = HERBS[k],
+      bare = naked && this.season === 0,
+      at = bare ? k + HERBS.length : k;
+    let g = this.sprigs.get(at);
+    if (!g) this.sprigs.set(at, (g = bare ? naked() : make()));
+    return g;
+  }
   private forest() {
     this.trees = this.sectors.flatMap((q) => q.trees);
     this.herbs = this.sectors.flatMap((q) => q.herbs);
@@ -2046,9 +2070,7 @@ export class View {
     });
     herb.forEach((l, k) => {
       if (!l.length) return;
-      let g = this.sprigs.get(k);
-      if (!g) this.sprigs.set(k, (g = HERBS[k].make()));
-      const m = grove(g, this.leaf, l);
+      const m = grove(this.sprig(k), this.leaf, l);
       m.userData.herb = k;
       m.userData.far = HERBS[k].far * (mobile ? 0.7 : 1);
       m.castShadow = HERBS[k].shadow && !mobile;
@@ -3551,18 +3573,19 @@ export class View {
     this.sun.color
       .set('#ffecc8')
       .lerp(this.c.set('#ff9a55'), dusk * 0.6)
-      .lerp(this.c.set('#a9bdf0'), nt);
-    this.sun.intensity = (3.9 - nt * 1.9) * dim;
+      .lerp(this.c.set('#b4c2e6'), nt);
+    this.sun.intensity = (3.9 - nt * 2.35) * dim;
     uni.sunC.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.4);
-    this.hemi.color.set('#ccdcf2').lerp(this.c.set('#8da3dc'), nt);
-    this.hemi.groundColor.set('#8d8468').lerp(this.c.set('#45507f'), nt);
-    this.hemi.intensity = 1.55 - (1 - dim) * 0.75 + nt * 0.75;
+    this.hemi.color.set('#ccdcf2').lerp(this.c.set('#8e9dc6'), nt);
+    this.hemi.groundColor.set('#8d8468').lerp(this.c.set('#474e6c'), nt);
+    this.hemi.intensity = 1.55 - (1 - dim) * 0.75 + nt * 0.45;
     this.c
       .copy(this.airy.lerp(this.c.set(AIR[W] ?? '#a9cbe0'), ease(0.7)))
       .lerp(new T.Color('#e8a98a'), dusk * 0.35 * (1 - nt))
       .lerp(new T.Color('#141d3d'), nt * 0.92);
     this.scene.background = this.bg.copy(this.c);
     uni.air.value.copy(this.c);
+    let glow = 1;
     if (hand || this.scenery) {
       // Real light: the sky does the filling, the sun does the rest.
       if (this.frames % 30 === 0) swap(this.scene, true);
@@ -3573,7 +3596,7 @@ export class View {
       sky.dim.value = (1 - nt * 0.8) * (0.6 + dim * 0.4);
       this.scenery?.shine(this.posts, hand ? this.pilot.beam() : null, nt);
       if (sky.on.value) {
-        (this.lamps.material as T.MeshBasicMaterial).opacity = nt * 0.12;
+        glow = 0.35;
         this.hemi.intensity = hand ? nt * 0.25 : 0.35 + nt * 0.95;
         this.sun.intensity = (1.1 + ((hand ? 5.2 : 4.6) - 1.1) * sky.clear.value) * (1 - nt) + nt * (hand ? 0.35 : 1.7);
         // A warmer sun over the map: the blue of the sky already fills every shadow.
@@ -3582,7 +3605,7 @@ export class View {
         uni.sunC.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.3);
       }
     }
-    (this.lamps.material as T.MeshBasicMaterial).opacity = nt * 0.72;
+    (this.lamps.material as T.ShaderMaterial).uniforms.uOn.value = nt * glow;
     this.lamps.visible = nt > 0.03;
     const sc = this.sun.shadow.camera,
       q = hand ? 11 : Math.min(100, this.zoom * Math.max(1, a) * 0.72 + 4);
@@ -3843,17 +3866,4 @@ export class View {
 }
 
 /** Atlas of 32 tiles: 16 junctions for the street, 16 for the avenue. */
-function glowTex() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d')!,
-    r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  r.addColorStop(0, 'rgba(255,255,255,1)');
-  r.addColorStop(0.4, 'rgba(255,255,255,.35)');
-  r.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = r;
-  g.fillRect(0, 0, 64, 64);
-  return new T.CanvasTexture(c);
-}
-
 export { CELLS };

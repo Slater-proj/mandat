@@ -1,5 +1,6 @@
 /** Undergrowth: bushes, brambles, tall grass, ferns, reeds, heather, flowers, rocks and fallen trunks, for every season. */
 import * as T from 'three';
+import { crown, fringe } from './foliage.ts';
 import { rock } from './look.ts';
 import { Kit } from './models.ts';
 import { smooth } from './sculpt.ts';
@@ -17,6 +18,8 @@ export const SHRUB = 0,
   LOG = 9;
 interface Herb {
   make: () => T.BufferGeometry;
+  /** What is left of it in winter, when its leaves are gone. */
+  naked?: () => T.BufferGeometry;
   /** Colours for winter, spring, summer, autumn. An empty season: the plant is gone. */
   tint: string[][];
   size: number;
@@ -114,6 +117,17 @@ function mound(k: Kit, clumps: number, wide: number, tall: number, r: number) {
     }
   }
 }
+function stems(k: Kit) {
+  for (let i = 0; i < 7; i++) {
+    const a = i * 0.9,
+      l = 0.03 + (i % 3) * 0.02,
+      g = new T.CylinderGeometry(0.005, 0.01, 0.26, 4);
+    g.rotateX(0.28);
+    g.rotateY(a);
+    g.translate(Math.sin(a) * l, 0.12, Math.cos(a) * l);
+    k.add(g, '#7a6248');
+  }
+}
 const make = (bend: number, draw: (k: Kit) => void) => () => {
   const k = new Kit(7);
   draw(k);
@@ -136,25 +150,23 @@ export const HERBS: Herb[] = [
     far: 34,
   },
   {
-    // Hazel: a fan of stems under a loose crown.
+    // Hazel: a fan of stems under one ragged crown.
     make: make(0.5, (k) => {
-      for (let i = 0; i < 7; i++) {
-        const a = i * 0.9,
-          l = 0.05 + (i % 3) * 0.035,
-          g = new T.CylinderGeometry(0.006, 0.01, 0.26, 4);
-        g.rotateX(0.28);
+      stems(k);
+      crown(k, 0, 0.23, 0, 0.13, 0.1, 9, 2.2);
+      fringe(k, 0, 0.23, 0, 0.135, 0.105, 30, 0.045, 0.1, 4);
+    }),
+    // Only its rods in winter.
+    naked: make(0.5, (k) => {
+      stems(k);
+      for (let i = 0; i < 16; i++) {
+        const a = i * 2.4,
+          g = new T.CylinderGeometry(0.002, 0.005, 0.13, 3);
+        g.translate(0, 0.065, 0);
+        g.rotateX(0.3 + (i % 3) * 0.2);
         g.rotateY(a);
-        g.translate(Math.sin(a) * l, 0.12, Math.cos(a) * l);
-        k.add(g, '#7a6248');
-        leafBall(
-          k,
-          Math.sin(a) * (l + 0.06),
-          0.25 + (i % 2) * 0.05,
-          Math.cos(a) * (l + 0.06),
-          0.075,
-          0.85,
-          i % 2 ? '#ffffff' : '#e8edda',
-        );
+        g.translate(Math.sin(a) * 0.05, 0.13 + (i % 4) * 0.025, Math.cos(a) * 0.05);
+        k.add(g, '#8a7258');
       }
     }),
     tint: [
@@ -176,7 +188,7 @@ export const HERBS: Herb[] = [
           r = 0.02 + (i % 4) * 0.022,
           g = new T.OctahedronGeometry(0.0085, 0);
         g.translate(Math.sin(a) * r, 0.112 - r * 0.3, Math.cos(a) * r);
-        k.add(g, i % 3 ? '#f0b7c6' : '#a8324a');
+        k.add(g, i % 3 ? '#fff4f8' : '#ffd9c9');
       }
     }),
     tint: [

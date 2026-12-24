@@ -6,6 +6,7 @@
 
 import type { BuildingDTO } from '@mandat/shared';
 import * as T from 'three';
+import { garden } from './foliage.ts';
 import { oddHouse, oddRow, oddShop, oddTower, oddWorks } from './forms.ts';
 import { corner, grown, scars } from './grown.ts';
 import { BANK, TREE } from './models.ts';
@@ -297,7 +298,7 @@ export class Raw {
    * A tuft of leaves at `at`, `R` wide, in a plant whose heart is `heart`: the light turns around the whole plant, and its
    * underside stays dark.
    */
-  private puff(at: number[], R: number, heart: number[], reach: number, c: C, fine = false) {
+  private puff(at: number[], R: number, heart: number[], reach: number, c: C, fine = false, tall = 0.92) {
     const round = CROWN[fine ? 1 : 0],
       q = rgb(c),
       mt = LEAVES.includes(c) ? 10 : (this.mat.get(c) ?? 10),
@@ -308,7 +309,7 @@ export class Raw {
         e = round[i + 1],
         b = round[i + 2] * C - round[i] * S,
         j = R * (1 + Math.sin(a * 5 + turn) * Math.cos(b * 4 + e * 3) * 0.12),
-        [vx, vy, vz] = [at[0] + a * j, at[1] + e * j * 0.92, at[2] + b * j],
+        [vx, vy, vz] = [at[0] + a * j, at[1] + e * j * tall, at[2] + b * j],
         [nx, ny, nz] = [vx - heart[0] + a * R * 0.6, vy - heart[1] + e * R * 0.6, vz - heart[2] + b * R * 0.6],
         l = Math.hypot(nx, ny, nz) || 1,
         f = this.f * Math.min(1.08, 0.8 + ((vy - heart[1]) / reach) * 0.4);
@@ -346,11 +347,9 @@ export class Raw {
     const c = this.pick(LEAVES),
       from = this.w.length;
     this.cyl(x, y, z, 0.013 * s, 0.009 * s, 0.11 * s, '#5f4934', 4);
-    const ball = (X: number, Y: number, Z: number, R: number, fine = false) =>
-      this.puff([X, Y, Z], R, [x, y + 0.15 * s, z], 0.17 * s, c, fine);
-    ball(x, y + 0.2 * s, z, 0.084 * s, true);
-    ball(x + 0.045 * s, y + 0.15 * s, z + 0.03 * s, 0.055 * s);
-    ball(x - 0.04 * s, y + 0.155 * s, z + 0.025 * s, 0.05 * s);
+    // The form comes from the place, not from the dice: the rest of the building stays as it was.
+    for (const [X, Y, Z, R, tall, fine] of garden(x, z, s))
+      this.puff([x + X * s, y + Y * s, z + Z * s], R * s, [x, y + 0.15 * s, z], 0.17 * s, c, !!fine, tall);
     for (let i = from + 2; i < this.w.length; i += 3) this.w[i] = TREE;
     this.trees.push(
       this.ox + x * this.cs + z * this.sn,

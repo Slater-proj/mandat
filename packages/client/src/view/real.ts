@@ -6,6 +6,7 @@
 
 import { MAP } from '@mandat/shared';
 import * as T from 'three';
+import { FACADE } from './facade.ts';
 import { HAZE, HOLE, MEADOW, NOISE, uni } from './look.ts';
 
 /** Average linear colour of each picture, in the order of the files: a wall keeps its own tint around it. */
@@ -189,7 +190,7 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
 vec2 wf = vec2(0.5); vec2 fw = fwidth(vWin.xy) + 1e-4; float rn = 0.0, open1 = 1.0, wide = 1.4; bool shop = false;
 if (vWin.z > 0.5) {
   float kd = floor(vWin.z), off = step(9.5, kd); kd -= off * 10.0; vec2 c = floor(vWin.xy), f = fract(vWin.xy);
-  rn = fract(sin(dot(c, vec2(12.9898, 78.233)) + floor(fract(vWin.z) * 512.0) * 1.7) * 43758.5453);
+  float house = floor(fract(vWin.z) * 512.0); rn = fract(sin(dot(c, vec2(12.9898, 78.233)) + house * 1.7) * 43758.5453); bulb = bulbOf(rn, uTime);
   vec3 r = kd < 1.5 ? vec3(0.23, 0.24, 0.8) : kd < 2.5 ? vec3(0.47, 0.14, 0.9) : kd < 3.5 ? vec3(0.43, 0.08, 0.72) : kd < 4.5 ? vec3(0.17, 0.22, 0.8) : vec3(0.44, 0.42, 0.86);
   float dx = abs(f.x - 0.5), far = smoothstep(0.45, 1.1, max(fw.x, fw.y)); shop = kd > 2.5 && kd < 3.5;
   bool dwelling = kd < 1.5 || (kd > 3.5 && kd < 4.5);
@@ -204,7 +205,9 @@ if (vWin.z > 0.5) {
   float bar = kd > 1.5 && kd < 2.5 ? 0.012 : 0.022, frame = max(1.0 - SPAN(dx, -1.0, r.x - bar * 1.4, fw.x), 1.0 - SPAN(f.y, r.y + bar * 1.2, r.z - bar * 1.2, fw.y));
   if (dwelling) frame = max(frame, max(1.0 - smoothstep(bar * 0.55, bar * 0.55 + fw.x, dx), SPAN(f.y, r.y + (r.z - r.y) * 0.66 - bar * 0.4, r.y + (r.z - r.y) * 0.66 + bar * 0.4, fw.y)));
   frame *= 1.0 - far; vec3 fc = dwelling ? vec3(0.62, 0.61, 0.58) : vec3(0.07, 0.075, 0.08); diffuseColor.rgb = mix(diffuseColor.rgb, fc, hole * frame); gRel = mix(gRel, vec3(0.0, 0.0, 0.42), hole * frame);
-  pane = hole * (1.0 - frame); open1 = (1.0 - off) * mix(step(1.0 - uAwake, rn), uAwake, far); wf = vec2((f.x - 0.5 + r.x) / (2.0 * r.x), (f.y - r.y) / (r.z - r.y)); fw /= vec2(2.0 * r.x, r.z - r.y); wide = shop ? 1.6 : 0.75;
+  if (shop) { diffuseColor.rgb = board(diffuseColor.rgb, c, f, far, house); sign3 *= (1.0 - off) * max(0.25, uAwake); }
+  vec3 bare = diffuseColor.rgb; diffuseColor.rgb = dress(bare, kd, c, f, fw, dx, far, house, rn, r); float veil = smoothstep(0.02, 0.12, distance(bare, diffuseColor.rgb)) * step(1.0, c.y);
+  pane = hole * (1.0 - frame) * (1.0 - veil); open1 = (1.0 - off) * mix(step(1.0 - uAwake, rn), uAwake, far); wf = vec2((f.x - 0.5 + r.x) / (2.0 * r.x), (f.y - r.y) / (r.z - r.y)); fw /= vec2(2.0 * r.x, r.z - r.y); wide = shop ? 1.6 : 0.75;
 } else if (vWin.z < -0.5 && !flatTop) {
   // Panes set one by one: the place inside the pane, and its width for one of height.
   wide = -vWin.z - 1.0; wf = vWin.xy; rn = fract(vGlow * 91.7 + wide * 3.1); open1 = step(0.05, vGlow);
@@ -281,6 +284,7 @@ export function walls(o: T.MeshStandardMaterialParameters = {}, sleek = false) {
       uTurfK: uni.turfK,
       uSnow: uni.snow,
       uWet: uni.wet,
+      uTime: uni.time,
       uAwake: uni.awake,
       uVivid: uni.vivid,
       uGrove: uni.grove,
@@ -306,7 +310,7 @@ export function walls(o: T.MeshStandardMaterialParameters = {}, sleek = false) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uNight, uAwake, uTurfK, uSnow, uWet, uVivid; uniform vec3 uTurf; uniform sampler2D uSoil; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; varying vec2 vG; float lamp = 0.0;${NOISE}${MEADOW}`,
+        `#include <common>\nuniform float uNight, uAwake, uTurfK, uSnow, uWet, uVivid, uTime; uniform vec3 uTurf; uniform sampler2D uSoil; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; varying vec2 vG; float lamp = 0.0;${NOISE}${MEADOW}${FACADE}`,
       )
       .replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SHOT}${SWARD}`)
       .replace('#include <color_fragment>', WALLS)
@@ -320,7 +324,7 @@ export function walls(o: T.MeshStandardMaterialParameters = {}, sleek = false) {
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        totalEmissiveRadiance += max(vGlow, 0.0) * (1.0 - pane) * uNight * mix(vec3(1.0, 0.72, 0.36), diffuseColor.rgb, 0.35) * 1.25 + lamp * uNight * vec3(1.0, 0.72, 0.4) * (inside * 2.2 + 0.12);`,
+        totalEmissiveRadiance += max(vGlow, 0.0) * (1.0 - pane) * uNight * mix(vec3(1.0, 0.72, 0.36), diffuseColor.rgb, 0.35) * 1.25 + lamp * uNight * bulb * (inside * 2.2 + 0.12) + sign3 * uNight * 0.8;`,
       );
   };
   return m;

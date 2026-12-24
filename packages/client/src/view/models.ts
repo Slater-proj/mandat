@@ -1,10 +1,12 @@
 /** Building library: procedural geometries, one per type, level and variant. */
+
 import { type BType, BUILDINGS } from '@mandat/shared';
 import * as T from 'three';
 import { aircraft } from './aircraft.ts';
 import { beast } from './beasts.ts';
 import { boat } from './boats.ts';
 import { estate, hasPlan } from './estates.ts';
+import { garden } from './foliage.ts';
 import { hall } from './halls.ts';
 import { ride } from './leisure.ts';
 import { moving, place, site } from './places.ts';
@@ -184,22 +186,19 @@ export class Kit {
       }
     return this;
   }
-  /** Ornamental tree: three balls with radiating normals, hence soft foliage. */
+  /** Ornamental tree: balls with radiating normals, hence soft foliage. See `garden` for its form. */
   tree(x: number, z: number, s = 1, c: C = '#5b9a4a', y = 0) {
     const from = this.w.length;
     this.cyl(x, y, z, 0.015 * s, 0.01 * s, 0.13 * s, '#5f4934', 5);
     const H = y + 0.19 * s;
     col.set(c);
-    for (const [a, b, d, R] of [
-      [0, 0.02, 0, 0.08],
-      [0.05, -0.03, 0.025, 0.058],
-      [-0.045, -0.025, 0.03, 0.054],
-    ]) {
-      const g = new T.IcosahedronGeometry(R * s, a ? 0 : 1),
+    for (const [a, up, d, R, tall, fine] of garden(x, z, s)) {
+      const b = up - 0.17,
+        g = new T.IcosahedronGeometry(R * s, fine ? 1 : 0),
         P = g.attributes.position;
       for (let i = 0; i < P.count; i++) {
         const X = P.getX(i),
-          Y = P.getY(i),
+          Y = P.getY(i) * tall,
           Z = P.getZ(i),
           nx = X + a * s,
           ny = Y + b * s,

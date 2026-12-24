@@ -9,7 +9,7 @@ import type { Level } from '../drive/power.ts';
 import { FINE, NODES } from '../drive/soil.ts';
 import { S } from '../state.ts';
 import { covered } from './bends.ts';
-import { BRAMBLE, CATTAIL, FERN, GRASS, HAZEL, HEATHER, ROCK, SHRUB } from './flora.ts';
+import { BRAMBLE, CATTAIL, FERN, GRASS, HAZEL, HEATHER, HERBS, ROCK, SHRUB } from './flora.ts';
 import { type Grove, grove } from './grove.ts';
 import { bare, uni } from './look.ts';
 import { ambience, boulder, sky, vault } from './real.ts';
@@ -313,8 +313,69 @@ function woods(far = false) {
       );
       return g;
     })(),
+    // Oak: masses of leaves apart from each other, on spread boughs.
+    make(
+      [
+        [0.02, 0.43, 0, 0.13],
+        [0.18, 0.33, 0.05, 0.105],
+        [-0.16, 0.35, 0.08, 0.11],
+        [0.04, 0.32, -0.18, 0.105],
+        [-0.05, 0.29, 0.19, 0.095],
+      ],
+      0.33,
+      0.3,
+      0.05,
+      BARK,
+      24,
+    ),
+    // Willow: long sheets hanging all around a low dome.
+    (() => {
+      const k = new Crown();
+      k.trunk(0.34, 0.04, BARK, [
+        [0.1, 0.38, 0.03, 0.5],
+        [-0.09, 0.38, 0.05, 0.55],
+        [0, 0.38, -0.1, 0.5],
+      ]);
+      k.cloud(0, 0.4, 0, 0.14, 0.3, far ? 9 : 26, false, far ? 1.65 : 1);
+      const n = far ? 26 : 84;
+      for (let i = 0; i < n; i++) {
+        const a = i * 2.39996,
+          r = 0.13 + 0.08 * rnd(),
+          y = 0.4 - 0.28 * ((i * 0.618) % 1);
+        e.set(rnd() * 0.3 - 0.15, a + rnd() * 0.6 - 0.3, rnd() * 0.4, 'YXZ');
+        k.sheet(
+          Math.sin(a) * r,
+          y,
+          Math.cos(a) * r,
+          far ? 0.075 : 0.042,
+          q.setFromEuler(e),
+          new T.Vector3(Math.sin(a) * 0.8, 0.5, Math.cos(a) * 0.8),
+          0.5 + y * 0.9,
+          false,
+        );
+      }
+      return k.build();
+    })(),
+    // Poplar: a flame.
+    make(
+      [
+        [0, 0.17, 0, 0.075],
+        [0.008, 0.27, 0.005, 0.085],
+        [-0.006, 0.37, 0.006, 0.083],
+        [0.005, 0.47, -0.006, 0.07],
+        [0, 0.56, 0, 0.052],
+        [0, 0.63, 0, 0.034],
+      ],
+      0.36,
+      0.6,
+      0.024,
+      [0.3, 0.26, 0.2],
+      20,
+    ),
   ];
 }
+/** Garden trees: mostly round ones, a birch, a spreading one, a poplar. */
+const GARDEN = [1, 1, 1, 2, 6, 8];
 /** Bushes, brambles and heather with real leaves, in place of the simple ones of the map. */
 function thickets() {
   const grow = (B: number[][], each: number, stems: [number, number, number][] = []) => {
@@ -583,6 +644,8 @@ export class Scenery {
   }
   /** Gives leaves to a forest of the map, or to its undergrowth. False: this plant stays as it is. */
   clothe(m: T.InstancedMesh, tree: boolean): boolean {
+    // Without its leaves a plant is the same everywhere.
+    if (!tree && HERBS[m.userData.herb].naked && this.season() === 0) return false;
     const g = tree ? this.distant[m.userData.kind] : this.bushes.get(m.userData.herb);
     if (g) {
       m.geometry = g;
@@ -836,7 +899,7 @@ export class Scenery {
         if (season === 0) return l[5].push({ m, c: c.set('#8a7a68') });
         if (season === 3) c.lerp(new T.Color(gold[Math.floor(h * 97) % 4]), 0.75);
       }
-      return l[low ? 4 : 1].push({ m, c });
+      return l[low ? 4 : GARDEN[Math.floor(h * 131) % GARDEN.length]].push({ m, c });
     });
     this.fell();
     l.forEach((q, k) => {

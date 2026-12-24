@@ -1,0 +1,77 @@
+/**
+ * What makes two facades differ without one more triangle: balconies, flower boxes, shop signs, stains of age, and lamps of
+ * several colours behind the windows. Shared by the materials of the map (view.ts) and those of the ultra quality (real.ts).
+ */
+import * as T from 'three';
+import { uni } from './look.ts';
+
+/** `bulb`: colour of the light behind this window. `sign`: light given by a shop sign. */
+export const FACADE = `
+vec3 bulb = vec3(1.0, 0.70, 0.36), sign3 = vec3(0.0);
+float fh(float x) { return fract(sin(x * 91.345 + 4.7) * 47453.5453); }
+vec3 paintOf(float q) { return q < 0.17 ? vec3(0.42, 0.05, 0.04) : q < 0.34 ? vec3(0.03, 0.17, 0.12) : q < 0.5 ? vec3(0.03, 0.09, 0.26) : q < 0.66 ? vec3(0.05, 0.05, 0.055) : q < 0.82 ? vec3(0.62, 0.36, 0.05) : vec3(0.33, 0.06, 0.20); }
+// c, f: bay and floor, and the place in it. house: number of the building. dx: distance to the middle of the bay. far: 1 when too small to see.
+vec3 dress(vec3 wall, float kd, vec2 c, vec2 f, vec2 fw, float dx, float far, float house, float rn, vec3 r) {
+  float near = 1.0 - far, age = fh(house * 0.71), live = kd < 1.5 || (kd > 3.5 && kd < 4.5) ? 1.0 : 0.0;
+  // Rain streaks below the sills, and damp rising from the pavement, on the walls nobody repaints.
+  float streak = fh(floor((c.x + f.x) * 9.0) + house) * smoothstep(r.y, r.y - 0.3, f.y) * step(f.y, r.y) * step(dx, r.x + 0.06);
+  wall *= 1.0 - near * smoothstep(0.45, 1.0, age) * (streak * 0.34 + (c.y < 0.5 ? smoothstep(0.35, 0.0, f.y) * 0.25 : 0.0));
+  if (live > 0.5 && c.y > 0.5) {
+    // Whole columns of balconies on some houses, a few alone on others.
+    float col = step(0.58, fh(c.x * 3.1 + house)) * step(0.42, fh(house * 1.9)), has = max(col, step(0.93, fh(rn * 57.0))) * (kd < 1.5 ? 1.0 : 0.0) * near;
+    float on = has * (1.0 - smoothstep(0.37, 0.37 + fw.x, dx));
+    if (on > 0.0) {
+      float fine = 1.0 - smoothstep(0.02, 0.075, fw.x), bar = mix(0.45, step(0.5, fract(f.x * 17.0)), fine), top = step(0.40, f.y) * step(f.y, 0.45), rail = step(0.12, f.y) * step(f.y, 0.45), slab = step(0.05, f.y) * step(f.y, 0.12), under = smoothstep(-0.02, 0.05, f.y) * step(f.y, 0.05);
+      vec3 iron = fh(house * 2.3) < 0.6 ? vec3(0.035, 0.04, 0.045) : vec3(0.55, 0.54, 0.51);
+      wall = mix(wall, iron, on * max(top, rail * bar * 0.85)); wall = mix(wall, vec3(0.50, 0.48, 0.44), on * slab); wall *= 1.0 - on * under * 0.5;
+      // Washing, a plant or a cloth hangs there.
+      float q = fh(rn * 131.0); if (q > 0.72) { float w = step(abs(f.x - 0.36 - 0.28 * fh(rn * 17.0)), 0.09) * step(0.17, f.y) * step(f.y, 0.42); wall = mix(wall, q > 0.86 ? paintOf(fh(rn * 23.0)) * 1.8 : vec3(0.10, 0.24, 0.06), on * w); }
+    } else if (fh(rn * 77.0) > 0.80) {
+      // Flower box.
+      float box = near * step(dx, r.x + 0.03), leaf = fh(floor(f.x * 34.0) + floor(f.y * 34.0) * 7.0 + rn * 99.0);
+      wall = mix(wall, vec3(0.24, 0.10, 0.05), box * step(r.y - 0.10, f.y) * step(f.y, r.y - 0.035)); vec3 bloom = leaf > 0.66 ? (rn > 0.5 ? vec3(0.72, 0.05, 0.08) : vec3(0.75, 0.35, 0.55)) : vec3(0.08, 0.24, 0.05);
+      wall = mix(wall, bloom, box * step(r.y - 0.035, f.y) * step(f.y, r.y + 0.045 + leaf * 0.03));
+    }
+  }
+  return wall;
+}
+// Name board over a shop: two bays wide, painted letters, lit from inside after dark.
+vec3 board(vec3 wall, vec2 c, vec2 f, float far, float house) {
+  float shop = floor(c.x / 2.0), u = (mod(c.x, 2.0) + f.x) / 2.0, id = house * 3.7 + shop * 11.3;
+  float on = step(0.78, f.y) * step(f.y, 0.96) * step(0.04, u) * step(u, 0.96); if (on < 0.5) return wall;
+  vec3 back = paintOf(fh(id)), ink = fh(id + 1.0) < 0.6 ? vec3(0.80, 0.75, 0.62) : vec3(0.85, 0.60, 0.14);
+  float len = 0.22 + 0.16 * fh(id + 2.0), x = (u - 0.5) / len, k = floor((x + 1.0) * 5.0), e = fract((x + 1.0) * 5.0);
+  float letter = step(abs(x), 1.0) * step(0.18, e) * step(e, 0.62 + 0.2 * fh(k + id)) * step(0.82, f.y) * step(f.y, 0.90 + 0.02 * step(0.6, fh(k * 3.0 + id))) * step(0.12, fh(k * 7.0 + id));
+  letter = mix(letter, step(abs(x), 1.0) * 0.3, smoothstep(0.2, 0.7, far)); sign3 = mix(back * 0.35, ink, letter) * (0.5 + 0.7 * step(0.35, fh(id + 5.0)));
+  return mix(back, ink, letter);
+}
+// Warm lamps mostly, some white ones, a lampshade here and there, and the changing blue of a screen.
+vec3 bulbOf(float rn, float time) {
+  float q = fh(rn * 41.0);
+  return q < 0.52 ? vec3(1.0, 0.68, 0.34) : q < 0.76 ? vec3(0.92, 0.80, 0.60) : q < 0.88 ? vec3(0.95, 0.46, 0.20) : vec3(0.30, 0.48, 0.85) * (0.7 + 0.3 * sin(time * 3.1 + rn * 90.0) * sin(time * 7.3 + rn * 40.0));
+}
+`;
+/**
+ * Light of a street lamp on the ground: a soft pool, and on a wet road the long trembling reflection that points at whoever
+ * is looking.
+ */
+export const POOL = 3;
+export function pools() {
+  return new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    toneMapped: false,
+    uniforms: { uOn: { value: 0 }, uWet: uni.wet, uEye: uni.eye, uTime: uni.time, uNoise: uni.noise },
+    vertexShader: `varying vec2 vP, vW;
+void main() { vP = position.xz; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vW = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform float uOn, uWet, uTime; uniform vec3 uEye; uniform sampler2D uNoise; varying vec2 vP, vW;
+void main() {
+  float d2 = dot(vP, vP), edge = 1.0 - smoothstep(0.7, ${(POOL / 2).toFixed(1)}, sqrt(d2));
+  float pool = exp(-d2 * 3.4) * 0.52 + exp(-d2 * 16.0) * 0.22;
+  vec2 way = normalize(uEye.xz + 1e-4); float along = dot(vP, way), across = vP.x * way.y - vP.y * way.x, n = texture2D(uNoise, vW * 0.9 + vec2(0.0, uTime * 0.03)).r;
+  float beam = exp(-across * across * mix(420.0, 130.0, smoothstep(0.0, 1.0, along))) * smoothstep(-0.12, 0.06, along) * exp(-max(along, 0.0) * 1.7) * (0.45 + n * 1.1);
+  gl_FragColor = vec4((vec3(1.0, 0.66, 0.33) * pool * (1.0 - uWet * 0.25) + vec3(1.0, 0.78, 0.5) * beam * uWet * 0.85) * edge * uOn, 1.0);
+}`,
+  });
+}

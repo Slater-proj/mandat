@@ -95,3 +95,83 @@ export function crown(k: Kit, x: number, y: number, z: number, wide: number, tal
   }
   return k;
 }
+
+/**
+ * Sprigs that stick out of a crown: without them its outline is that of a ball. `droop`: how much they hang, from -1 (up)
+ * to 1 (down).
+ */
+export function fringe(
+  k: Kit,
+  x: number,
+  y: number,
+  z: number,
+  wide: number,
+  tall: number,
+  many: number,
+  long: number,
+  droop = 0.25,
+  seed = 1,
+) {
+  for (let i = 0; i < many; i++) {
+    const h = 1 - ((i + 0.5) / many) * 1.7,
+      a = i * 2.39996 + seed * 1.7,
+      q = Math.sqrt(Math.max(0, 1 - h * h)),
+      [s, c] = [Math.sin(a), Math.cos(a)],
+      r = 0.9 + 0.12 * Math.sin(i * 7.1 + seed),
+      base = [x + s * q * wide * r, y + h * tall * r, z + c * q * wide * r],
+      l = long * (0.75 + 0.5 * Math.abs(Math.sin(i * 3.7))),
+      tip = [
+        base[0] + s * l * (1 - Math.abs(droop) * 0.7),
+        base[1] + (h * 0.5 - droop) * l,
+        base[2] + c * l * (1 - Math.abs(droop) * 0.7),
+      ],
+      w = l * 0.42,
+      A = [base[0] + c * w, base[1] + w * 0.3, base[2] - s * w],
+      B = [base[0] - c * w, base[1] - w * 0.3, base[2] + s * w],
+      n = Math.hypot(s * q, h + 0.35, c * q) || 1,
+      light = 0.62 + Math.max(0, 0.5 + h * 0.5) * 0.36;
+    for (const v of [A, B, tip, B, A, tip]) {
+      const f = v === tip ? light * 1.08 : light * 0.86;
+      k.p.push(...v);
+      k.n.push((s * q) / n, (h + 0.35) / n, (c * q) / n);
+      k.c.push(f, f, f * 0.95);
+      k.g.push(-10);
+      k.w.push(0, 0, 0);
+    }
+  }
+  return k;
+}
+/** Garden trees, as masses of leaves: x, y, z, radius, how tall for its width, and whether it is finely round. */
+const GARDEN: number[][][] = [
+  // Round, as an apple tree.
+  [
+    [0, 0.2, 0, 0.076, 0.92, 1],
+    [0.052, 0.155, 0.03, 0.05, 0.9],
+    [-0.046, 0.16, 0.028, 0.048, 0.9],
+    [0.004, 0.165, -0.056, 0.048, 0.9],
+  ],
+  // Spreading, in storeys.
+  [
+    [0.02, 0.225, 0, 0.066, 0.62],
+    [0.08, 0.175, 0.03, 0.056, 0.6],
+    [-0.074, 0.185, 0.035, 0.058, 0.6],
+    [0, 0.17, -0.082, 0.056, 0.6],
+    [-0.012, 0.155, 0.088, 0.048, 0.6],
+  ],
+  // Upright, as a cypress or a clipped hornbeam.
+  [
+    [0, 0.12, 0, 0.044, 1.5],
+    [0.003, 0.2, 0.002, 0.046, 1.6],
+    [-0.002, 0.29, 0, 0.034, 1.7],
+  ],
+  // Oval and light, as a birch.
+  [
+    [0, 0.24, 0, 0.05, 1.35],
+    [0.032, 0.18, 0.012, 0.038, 1.2],
+    [-0.028, 0.19, 0.022, 0.037, 1.2],
+    [0.002, 0.175, -0.035, 0.036, 1.2],
+  ],
+];
+/** The form of the tree at a place: always the same one there. */
+export const garden = (x: number, z: number, s: number) =>
+  GARDEN[Math.floor(Math.abs(Math.sin(x * 57.3 + z * 91.7 + s * 13)) * 997) % GARDEN.length];

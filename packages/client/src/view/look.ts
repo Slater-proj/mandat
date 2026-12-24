@@ -2,7 +2,7 @@
 
 import { MAP } from '@mandat/shared';
 import * as T from 'three';
-import { crown } from './foliage.ts';
+import { crown, fringe } from './foliage.ts';
 import { Kit } from './models.ts';
 import { DOME, sky, skyUniforms } from './real.ts';
 
@@ -224,7 +224,85 @@ export function leafy(light: boolean) {
     g.translate(0, 0.16, 0);
     k.add(g, '#5d4632');
   }
-  return crown(k, 0.01, 0.37, 0.01, 0.2, 0.185, 15, 1.7).build();
+  crown(k, 0.01, 0.37, 0.01, 0.185, 0.175, 15, 1.7);
+  return fringe(k, 0.01, 0.37, 0.01, 0.19, 0.18, 44, 0.05).build();
+}
+/** A leaning bough from the trunk, `at` high, to a place of the crown. */
+function bough(k: Kit, at: number, x: number, y: number, z: number, r: number, c: string) {
+  const d = new T.Vector3(x, y - at, z),
+    g = new T.CylinderGeometry(r * 0.5, r, d.length(), 4);
+  g.translate(0, d.length() / 2, 0);
+  g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()));
+  g.translate(0, at, 0);
+  k.add(g, c);
+}
+/** Masses of an oak: several crowns on spread boughs, with daylight between them. x, y, z, half width, half height. */
+const BOUGHS = [
+  [0.02, 0.43, 0, 0.13, 0.105],
+  [0.17, 0.33, 0.05, 0.105, 0.075],
+  [-0.15, 0.35, 0.08, 0.11, 0.08],
+  [0.04, 0.32, -0.17, 0.105, 0.075],
+  [-0.05, 0.29, 0.18, 0.09, 0.062],
+];
+/** Oak, chestnut: a short thick trunk and a crown wider than it is tall. */
+export function oak(light: boolean) {
+  const k = new Kit(19).cyl(0, 0, 0, 0.05, 0.03, 0.2, '#5a4430', light ? 4 : 6);
+  if (light) {
+    for (const [x, y, z, w, h] of BOUGHS.slice(0, 4)) crown(k, x, y, z, w * 1.15, h * 1.15, 0, x * 9);
+    return k.build();
+  }
+  for (const [i, [x, y, z, w, h]] of BOUGHS.entries()) {
+    bough(k, 0.15, x * 0.9, y - h * 0.5, z * 0.9, 0.015, '#5a4430');
+    crown(k, x, y, z, w, h, 6, i * 1.9 + 1);
+    fringe(k, x, y, z, w, h, 16, 0.045, 0.2, i + 1);
+  }
+  return k.build();
+}
+/** Weeping willow: a low dome from which curtains of thin branches hang nearly to the ground. */
+export function willow(light: boolean) {
+  const k = new Kit(23).cyl(0, 0, 0, 0.04, 0.024, 0.28, '#6b5a44', light ? 4 : 6);
+  crown(k, 0, 0.4, 0, 0.15, 0.1, light ? 0 : 9, 2.7);
+  const n = light ? 9 : 34;
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.39996,
+      r = light ? 0.16 : 0.1 + 0.09 * ((i * 0.618) % 1),
+      [s, c] = [Math.sin(a), Math.cos(a)],
+      w = light ? 0.075 : 0.026 + 0.014 * ((i * 0.37) % 1),
+      top = 0.43 - r * 0.35,
+      low = 0.07 + 0.13 * ((i * 0.713) % 1);
+    // Three widths down each curtain: it bulges out, then falls straight.
+    const at = (y: number, o: number, side: number) => [s * o + c * w * side, y, c * o - s * w * side],
+      mid = (top + low) / 2 + 0.03,
+      strip = [
+        [at(top, r, -0.6), at(top, r, 0.6), at(mid, r * 1.18, 1), at(mid, r * 1.18, -1)],
+        [at(mid, r * 1.18, -1), at(mid, r * 1.18, 1), at(low, r * 1.2, 0.15), at(low, r * 1.2, -0.15)],
+      ];
+    for (const [A, B, C, D] of strip)
+      for (const v of [A, B, C, A, C, D, B, A, C, C, A, D]) {
+        const f = 0.58 + 0.42 * Math.max(0, (v[1] - 0.05) / 0.4);
+        k.p.push(...v);
+        k.n.push(s * 0.8, 0.6, c * 0.8);
+        k.c.push(f, f, f * 0.94);
+        k.g.push(-10);
+        k.w.push(0, 0, 0);
+      }
+  }
+  return k.build();
+}
+/** Lombardy poplar: a flame of upright branches from the ground up. */
+export function column(light: boolean) {
+  const k = new Kit(31).cyl(0, 0, 0, 0.026, 0.012, 0.3, '#77695a', light ? 4 : 5);
+  if (light) return crown(k, 0, 0.36, 0, 0.09, 0.28, 0, 1.3).build();
+  for (const [y, w, h] of [
+    [0.2, 0.08, 0.12],
+    [0.33, 0.088, 0.14],
+    [0.46, 0.07, 0.13],
+    [0.57, 0.042, 0.11],
+  ]) {
+    crown(k, Math.sin(y * 31) * 0.012, y, Math.cos(y * 23) * 0.012, w, h, 4, y * 9);
+    fringe(k, 0, y, 0, w, h, 12, 0.05, -0.75, y * 7);
+  }
+  return k.build();
 }
 export function conifer(light: boolean) {
   const k = new Kit().cyl(0, 0, 0, 0.03, 0.024, 0.16, '#57422f', 5),
@@ -361,7 +439,7 @@ export class Finish {
       // Aerial perspective: from high above, the far side of the land pales.
       c = mix(c, uAir, uFar * smoothstep(0.25, 1.0, vU.y) * 0.42);
       // Moonlight has no colour: only lamps and windows keep theirs.
-      float m = dot(c, vec3(0.2126, 0.7152, 0.0722)), warm = smoothstep(0.02, 0.22, c.r - c.b) * smoothstep(0.10, 0.34, m); c = mix(c, m * vec3(0.72, 0.95, 1.55) + vec3(0.002, 0.004, 0.012), uNight * (uSky > 0.5 ? 0.35 : 0.5) * (1.0 - warm) * (1.0 - smoothstep(0.35, 1.1, m)));
+      float m = dot(c, vec3(0.2126, 0.7152, 0.0722)), warm = smoothstep(0.02, 0.22, c.r - c.b) * smoothstep(0.10, 0.34, m); c = mix(c, m * vec3(0.78, 0.95, 1.36) + vec3(0.002, 0.004, 0.010), uNight * (uSky > 0.5 ? 0.35 : 0.5) * (1.0 - warm) * (1.0 - smoothstep(0.35, 1.1, m)));
       c += texture2D(tGlow, vU).rgb * (0.10 + uNight * 0.75);
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, uSky > 0.5 ? 0.98 : 1.06 + uVivid * 0.1), 0.0); c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.95), smoothstep(0.02, 0.5, l));
       vec2 q = vU - 0.5; c *= 1.0 - dot(q, q) * 0.28; gl_FragColor = vec4(c, 1.0);
@@ -457,7 +535,9 @@ export class Finish {
 export function slim(light: boolean) {
   const k = new Kit(5).cyl(0, 0, 0, 0.019, 0.011, 0.34, '#e6e2d8', 5);
   if (!light) for (const y of [0.07, 0.13, 0.2]) k.box(0.006, y, 0.012, 0.018, 0.007, 0.012, '#3b3a38');
-  return crown(k, 0, 0.4, 0, 0.115, 0.2, light ? 2 : 13, 2.3).build();
+  crown(k, 0, 0.4, 0, 0.105, 0.19, light ? 2 : 13, 2.3);
+  // Birch twigs hang.
+  return (light ? k : fringe(k, 0, 0.38, 0, 0.11, 0.19, 34, 0.05, 0.8, 2)).build();
 }
 /** Scots pine: bare reddish trunk under a flat umbrella. */
 export function pine(light: boolean) {
@@ -465,7 +545,8 @@ export function pine(light: boolean) {
   if (light) return crown(k, 0, 0.47, 0, 0.17, 0.08, 2, 3).build();
   k.cyl(0.03, 0.3, 0, 0.01, 0.007, 0.14, '#96603f', 4);
   crown(k, 0.02, 0.5, 0, 0.16, 0.07, 9, 3.1);
-  return crown(k, -0.08, 0.42, 0.05, 0.08, 0.04, 4, 5.2).build();
+  crown(k, -0.08, 0.42, 0.05, 0.08, 0.04, 4, 5.2);
+  return fringe(k, 0.02, 0.5, 0, 0.16, 0.07, 26, 0.04, -0.2, 3).build();
 }
 /** Low thorn bush, also used for undergrowth and ruins. */
 export function bush(light: boolean) {
@@ -511,6 +592,9 @@ export function specks() {
     [0.17, 0.62, 0.46],
     [0.12, 0.7, 0.08],
     [0.07, 2, 0.2],
+    [0.23, 0.66, 0.35],
+    [0.18, 0.95, 0.27],
+    [0.085, 3.2, 0.36],
   ].map(([r, tall, y], i) => {
     // A ball lit as one round crown: soft shade below, no facet, forty triangles.
     const g = new T.SphereGeometry(r, 6, 4).toNonIndexed(),
