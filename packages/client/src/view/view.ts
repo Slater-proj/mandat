@@ -944,6 +944,18 @@ export class View {
     this.beams = this.inst(headlight(), headlightMat(), 900);
     this.beams.receiveShadow = false;
     this.beams.renderOrder = 3;
+    this.drops = this.inst(
+      new T.RingGeometry(0.72, 1, 14).rotateX(-Math.PI / 2),
+      new T.MeshBasicMaterial({
+        color: '#dcebf5',
+        transparent: true,
+        opacity: 0.5,
+        blending: T.AdditiveBlending,
+        depthWrite: false,
+      }),
+      300,
+    );
+    this.drops.receiveShadow = false;
     const lg = new T.PlaneGeometry(1.9, 1.9);
     lg.rotateX(-Math.PI / 2);
     this.lamps = this.inst(
@@ -3327,9 +3339,14 @@ export class View {
       day = Math.min(1, Math.max(0, el * 2.6 + 0.25)),
       dusk = Math.max(0, 1 - Math.abs(el - 0.08) * 4),
       W = S.weather.kind,
-      dim = DIM[W] ?? 1;
+      // The light follows the clouds over several seconds: no sky changes like a lamp being switched off.
+      // In seconds and not in frames: a slow telephone sees the same dusk as a fast one.
+      lag = Math.min(1.5, Math.max(0, sec - this.lit)),
+      ease = (pace: number) => 1 - Math.exp(-lag * pace),
+      dim = (this.gloom += ((DIM[W] ?? 1) - this.gloom) * ease(0.7));
+    this.lit = sec;
     uni.awake.value = h >= 17 && h < 23 ? 0.82 : h >= 5.5 && h < 9 ? 0.55 : 0.2;
-    uni.night.value += (1 - day - uni.night.value) * 0.08;
+    uni.night.value += (1 - day - uni.night.value) * ease(2.4);
     const nt = uni.night.value,
       az = (hand ? this.noon : this.yaw) - 1.12 + ((Math.min(20, Math.max(6, h)) - 13) / 8) * 0.5,
       alt = 0.3 + Math.max(0.05, el) * 0.5;
@@ -3348,7 +3365,7 @@ export class View {
     this.hemi.groundColor.set('#8d8468').lerp(this.c.set('#45507f'), nt);
     this.hemi.intensity = 1.55 - (1 - dim) * 0.75 + nt * 0.75;
     this.c
-      .set(AIR[W] ?? '#a9cbe0')
+      .copy(this.airy.lerp(this.c.set(AIR[W] ?? '#a9cbe0'), ease(0.7)))
       .lerp(new T.Color('#e8a98a'), dusk * 0.35 * (1 - nt))
       .lerp(new T.Color('#141d3d'), nt * 0.92);
     this.scene.background = this.bg.copy(this.c);
@@ -3358,14 +3375,14 @@ export class View {
       if (this.frames % 30 === 0) swap(this.scene, true);
       const grey = W !== 'clear' && W !== 'heatwave';
       weather(nt > 0.6 ? 'night' : grey ? 'grey' : dusk > 0.35 || el < 0.3 ? 'dusk' : 'fair', 1 / 30);
-      sky.clear.value += ((grey ? 0 : 1) - sky.clear.value) * 0.05;
+      sky.clear.value += ((grey ? 0 : 1) - sky.clear.value) * ease(0.7);
       sky.turn.value = az;
       sky.dim.value = (1 - nt * 0.8) * (0.6 + dim * 0.4);
       this.scenery?.shine(this.posts, hand ? this.pilot.beam() : null, nt);
       if (sky.on.value) {
         (this.lamps.material as T.MeshBasicMaterial).opacity = nt * 0.12;
         this.hemi.intensity = hand ? nt * 0.25 : 0.35 + nt * 0.95;
-        this.sun.intensity = (grey ? 1.1 : hand ? 5.2 : 4.6) * (1 - nt) + nt * (hand ? 0.35 : 1.7);
+        this.sun.intensity = (1.1 + ((hand ? 5.2 : 4.6) - 1.1) * sky.clear.value) * (1 - nt) + nt * (hand ? 0.35 : 1.7);
         // A warmer sun over the map: the blue of the sky already fills every shadow.
         if (!hand) this.sun.color.multiply(this.c.setRGB(1.05, 0.96, 0.82));
         this.scene.environmentIntensity = hand ? 1 : 0.8;
@@ -3428,6 +3445,7 @@ export class View {
     this.flames.instanceMatrix.needsUpdate = true;
     this.life.soot(this.hearths, sec);
     this.fall(W, live, sec);
+    this.splash(W, live, sec);
     // Shadows refresh one frame in three, and on every camera move. Far away, trees are simplified.
     const cam = this.target.x * 7 + this.target.z * 13 + this.zoom * 31 + this.yaw * 101;
     if (this.frames % 3 === 0 || Math.abs(cam - this.seen) > 1e-3) this.r.shadowMap.needsUpdate = true;
@@ -3529,6 +3547,37 @@ export class View {
         this.veil.style.background = `linear-gradient(rgba(${v[0]},${v[1]}), rgba(${v[0]},${(v[1] as number) * 0.55}) 60%, rgba(${v[0]},${v[1]}))`;
     }
   }
+  /** Rings where drops hit the ground, around the point one looks at. */
+  private splash(W: string, live: boolean, sec: number) {
+    const many = { drizzle: 70, rain: 190, storm: 300, hail: 160 }[W] ?? 0,
+      R = this.zoom * 0.95,
+      wet = live && many > 0 && S.weather.temp > 0 && this.zoom < 16 && !this.lean && !this.wasUnder;
+    this.drops.count = wet ? many : 0;
+    if (!wet) return;
+    for (let i = 0; i < many; i++) {
+      // Each ring lives a third of a second, then the next one appears somewhere else.
+      const u = sec * 2.9 + hash(i * 3.7),
+        k = Math.floor(u),
+        f = u - k,
+        x = Math.floor(this.target.x) + (hash(i + k * 1.37) * 2 - 1) * R,
+        z = Math.floor(this.target.z) + (hash(i * 1.9 + k * 2.11 + 9) * 2 - 1) * R,
+        s = 0.012 + f * 0.05;
+      if (x < 1 || z < 1 || x > MAP - 2 || z > MAP - 2) {
+        this.drops.setMatrixAt(i, this.m4.makeScale(0, 0, 0));
+        continue;
+      }
+      this.m4.makeScale(s, 1, s).setPosition(x, Math.max(SEA, this.yRoad(x, z)) + 0.014, z);
+      this.drops.setMatrixAt(i, this.m4);
+      this.drops.setColorAt(i, this.c.setScalar((1 - f) * (1 - uni.night.value * 0.6)));
+    }
+    this.drops.instanceMatrix.needsUpdate = true;
+    if (this.drops.instanceColor) this.drops.instanceColor.needsUpdate = true;
+  }
+  private drops!: T.InstancedMesh;
+  /** When the light was last computed. */
+  private lit = 0;
+  private gloom = 1;
+  private airy = new T.Color('#a9cbe0');
   private sky = '';
   private airAt = 0;
   /** Slow traces of the weather: fog in the valleys, soaked ground, ice on the water. */
