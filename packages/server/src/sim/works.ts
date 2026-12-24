@@ -18,12 +18,11 @@ import {
   type Resource,
   STORAGE,
   STORAGE_DEPOT,
-  TICKS_PER_HOUR,
   thrift,
 } from '@mandat/shared';
 import { light } from './atom.ts';
 import { dig, industryDaily, surplus } from './economy.ts';
-import { upkeepOf, vigour } from './evolve.ts';
+import { decay, upkeepOf, vigour } from './evolve.ts';
 import { collapse } from './hazards.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
@@ -31,7 +30,7 @@ import { clamp } from './rng.ts';
 import { outside } from './sky.ts';
 import { speciesAt } from './terrain.ts';
 import { stops } from './transport.ts';
-import type { Building, City, World } from './world.ts';
+import { type Building, type City, siteTicks, type World } from './world.ts';
 
 const PLAIN: Mode = { name: '', desc: '' };
 export const modeOf = (b: Building): Mode => MODES[b.type]?.[b.mode] ?? PLAIN;
@@ -267,15 +266,16 @@ export function abandon(w: World, b: Building) {
   w.bVersion++;
   w.dirtyBuildings.add(b.id);
 }
-/** Someone moves back in: works take a day. */
+/** Someone moves back in. The works take up what is left of the walls: the worse their state, the longer they last. */
 export function restore(w: World, b: Building) {
+  b.ready = w.tick + Math.round(siteTicks(b) * (0.35 + decay(b) * 0.6));
   b.dead = 0;
   b.wild = 0;
+  b.wear = 0;
   b.hp = 100;
   b.cash = 0;
   b.why = 'En chantier';
   b.born = w.day;
-  b.ready = w.tick + 12 * TICKS_PER_HOUR;
   w.bVersion++;
   w.dirtyBuildings.add(b.id);
 }
@@ -323,7 +323,8 @@ export function derelictDaily(w: World) {
     if (!b.dead) {
       if (b.keep) continue;
       const empty = (b.type === 'res' || b.type === 'cabin') && !b.res.length && w.day - b.born > 30;
-      if (empty && r.chance(b.type === 'cabin' ? 0.05 : 0.006 + (b.on ? 0 : 0.03))) abandon(w, b);
+      if (empty && r.chance(b.type === 'cabin' ? 0.05 : 0.001 + (b.wear / 100) ** 2 * 0.05 + (b.on ? 0 : 0.03)))
+        abandon(w, b);
       continue;
     }
     const before = b.wild;

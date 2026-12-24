@@ -2,7 +2,7 @@
  * Other shapes for homes, shops, towers and workshops. The generator of build.ts draws the usual ones; these give each
  * street a few buildings that do not follow the pattern. Same conventions: one cell, front towards +z, ground at 0.02.
  */
-import type { BuildingDTO } from '@mandat/shared';
+import { type BuildingDTO, LOFT } from '@mandat/shared';
 import type { Around, Look, Raw } from './build.ts';
 
 type C = string;
@@ -82,9 +82,66 @@ function edge(k: Raw, dx: number) {
   k.box(dx, 0.02, 0.47, 0.08, 0.004, 0.06, '#d8d2c2');
 }
 
+/** An old workshop where people now live: its bricks and its saw-toothed roof, with a garden where the yard was. */
+function loft(k: Raw, a: Around) {
+  const c = k.pick(['#b46a4c', '#a35d4a']),
+    [w, d, h, n] = [0.72, 0.46, 0.3, 3],
+    z = -0.16;
+  k.plot(k.pick(LAWN));
+  k.box(0, 0.02, z, w, h, d, c, { win: { k: 2, u: 5, v: 1 } });
+  for (let i = 0; i < n; i++) {
+    const x = -w / 2 + (w / n) * i,
+      e = x + w / n,
+      y = 0.02 + h,
+      [f, r] = [z + d / 2, z - d / 2];
+    k.face(
+      [
+        [x, y, f],
+        [e, y, f],
+        [x, y + 0.13, f],
+      ],
+      c,
+    )
+      .face(
+        [
+          [e, y, r],
+          [x, y, r],
+          [x, y + 0.13, r],
+        ],
+        c,
+      )
+      .face(
+        [
+          [e, y, f],
+          [e, y, r],
+          [x, y + 0.13, r],
+          [x, y + 0.13, f],
+        ],
+        '#59636a',
+      )
+      .face(
+        [
+          [x, y, r],
+          [x, y, f],
+          [x, y + 0.13, f],
+          [x, y + 0.13, r],
+        ],
+        '#cfe6ea',
+      );
+  }
+  // The great door of the vans is now a window; the chimney stayed, with a stork's nest.
+  k.box(0.14, 0.02, z + d / 2 + 0.006, 0.2, 0.2, 0.014, '#cfe3ea', { win: { k: 2, u: 3, v: 2 } });
+  k.cyl(-0.4, 0.02, -0.34, 0.036, 0.026, 0.72, c, 8).cyl(-0.4, 0.74, -0.34, 0.03, 0.055, 0.03, '#8a7a66', 8);
+  door(k, -0.16, z + d / 2);
+  k.box(0.14, 0.02, 0.19, 0.34, 0.012, 0.2, '#c9a878').box(-0.16, 0.02, 0.28, 0.075, 0.005, 0.38, '#d8d2c2');
+  k.cyl(0.14, 0.03, 0.2, 0.04, 0.04, 0.04, '#f4f1ea', 8);
+  garden(k, 1, a.green);
+  return true;
+}
 /** Detached homes of another shape. Returns false when the usual house should be drawn. */
 export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
-  if (!k.has(0.6)) return false;
+  if (b.look === LOFT) return loft(k, a);
+  if (!k.has(0.7)) return false;
   const wall = k.pick(L.wall),
     col = k.pick(L.roof),
     trim = k.pick(L.trim),
@@ -92,8 +149,8 @@ export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
     s = k.has(0.5) ? 1 : -1,
     modern = L.win === 2,
     form = modern
-      ? k.pick(['cubes', 'cubes', 'barn', 'dome', 'twins'])
-      : k.pick(['chalet', 'twins', 'ell', 'manor', 'long', 'barn']);
+      ? k.pick(['cubes', 'cubes', 'barn', 'dome', 'twins', 'patio', 'stilts', 'wedge'])
+      : k.pick(['chalet', 'twins', 'ell', 'manor', 'long', 'barn', 'veranda', 'thatch', 'gambrel', 'patio']);
   k.plot(k.pick(LAWN));
   let dx = 0;
   if (form === 'chalet') {
@@ -200,6 +257,128 @@ export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
     k.box(0, 0.02, 0.3, 0.44, 0.014, 0.18, '#b08a5e');
     k.box(s * 0.3, 0.02, -0.2, 0.17, 0.13, 0.26, c, { top: '#8b979d' });
     dx = 0;
+  } else if (form === 'veranda') {
+    // A deep porch runs around the house, with a swing seat.
+    const h = b.f * 0.19 + 0.03;
+    k.box(0, 0.02, -0.08, 0.76, 0.035, 0.66, '#c9b79a');
+    k.box(0, 0.055, -0.1, 0.52, h, 0.42, wall, { win: { k: kind, u: 4, v: b.f } });
+    k.hip(0, 0.22, -0.08, 0.8, 0.06, 0.7, col, 0.72);
+    k.hip(0, 0.055 + h, -0.1, 0.58, 0.15, 0.48, col, 0.25);
+    for (const x of [-0.36, -0.18, 0, 0.18, 0.36]) k.box(x, 0.055, 0.235, 0.014, 0.17, 0.014, trim);
+    for (const x of [-0.27, 0.27]) k.box(x, 0.09, 0.238, 0.17, 0.01, 0.008, trim);
+    k.box(s * 0.26, 0.085, 0.17, 0.12, 0.012, 0.05, '#a97c55').box(
+      s * 0.26,
+      0.095,
+      0.148,
+      0.12,
+      0.04,
+      0.008,
+      '#a97c55',
+    );
+    door(k, 0, 0.115);
+    k.stack(-s * 0.16, 0.07 + h, -0.16, 0.18);
+    dx = 0;
+  } else if (form === 'thatch') {
+    // Thick thatch pulled down over low white walls.
+    const w = k.rng(0.58, 0.7),
+      thatch = k.pick(['#a58d5f', '#94804f', '#b39a6b']);
+    k.box(0, 0.02, -0.12, w, 0.15, 0.32, '#f1ece0', { win: { k: kind, u: 4, v: 1 } });
+    k.gable(0, 0.13, -0.12, w + 0.1, 0.26, 0.48, thatch, '#e6dfd0');
+    k.box(0, 0.375, -0.12, w + 0.1, 0.024, 0.05, '#7d6a42');
+    for (const q of [-0.16, 0.16])
+      k.box(q, 0.2, 0.02, 0.08, 0.07, 0.09, '#f1ece0', { win: { k: 1, u: 1, v: 1, d: 1 } }).gable(
+        q,
+        0.265,
+        0.01,
+        0.13,
+        0.05,
+        0.14,
+        thatch,
+        '#f1ece0',
+        true,
+      );
+    k.stack(s * w * 0.42, 0.2, -0.12, 0.26, 0.07, 0.07);
+    door(k, 0, 0.04);
+    for (let i = 0; i < 8; i++)
+      k.box(
+        -0.3 + i * 0.085,
+        0.02,
+        0.08,
+        0.05,
+        k.rng(0.03, 0.07),
+        0.03,
+        k.pick(['#e36a86', '#b06fc4', '#f2c84b', '#6b9c46']),
+      );
+    dx = 0;
+  } else if (form === 'gambrel') {
+    // Roof broken in two slopes, as roomy as a barn.
+    const w = 0.5,
+      d = 0.46,
+      h = 0.17,
+      P = (x: number, y: number, z: number) => [x, 0.02 + h + y, -0.08 + z],
+      [a, c] = [w / 2 + 0.03, w * 0.3],
+      e = d / 2 + 0.02;
+    k.box(0, 0.02, -0.08, w, h, d, wall, { win: { k: kind, u: 3, v: 1 } });
+    for (const q of [-1, 1]) {
+      const low = [P(q * a, 0, e), P(q * a, 0, -e), P(q * c, 0.17, -e), P(q * c, 0.17, e)],
+        top = [P(q * c, 0.17, e), P(q * c, 0.17, -e), P(0, 0.25, -e), P(0, 0.25, e)];
+      k.face(q > 0 ? low : low.reverse(), col).face(q > 0 ? top : top.reverse(), col);
+    }
+    for (const q of [-1, 1]) {
+      const z = (q * d) / 2,
+        f = [P(-w / 2, 0, z), P(w / 2, 0, z), P(c, 0.165, z), P(-c, 0.165, z)],
+        t = [P(-c, 0.165, z), P(c, 0.165, z), P(0, 0.24, z)];
+      k.face(q > 0 ? f : f.reverse(), wall).face(q > 0 ? t : t.reverse(), wall);
+    }
+    k.box(0, 0.23, 0.152, 0.16, 0.1, 0.01, '#cfe3ea', { win: { k: 1, u: 2, v: 1 } });
+    door(k, s * 0.12, 0.15);
+    k.box(-s * 0.35, 0.02, -0.12, 0.17, 0.12, 0.3, wall, { top: col });
+    k.stack(-s * 0.1, 0.36, -0.2, 0.12);
+    dx = s * 0.12;
+  } else if (form === 'patio') {
+    // Rooms around a court, blank walls outside, a tree in the middle.
+    const h = 0.17;
+    k.box(0, 0.02, -0.32, 0.8, h, 0.2, wall, { win: { k: kind, u: 5, v: 1 }, top: col });
+    for (const q of [-1, 1])
+      k.box(q * 0.31, 0.02, -0.02, 0.18, h, 0.4, wall, { win: { k: kind, u: 1, v: 1, d: 3 }, top: col });
+    k.box(0, 0.02, 0.16, 0.44, 0.1, 0.022, wall).box(0, 0.021, -0.03, 0.44, 0.005, 0.36, '#e0d2b8');
+    k.rim(0, 0.19, -0.32, 0.8, 0.2, trim, 0.02, 0.014);
+    k.box(-s * 0.1, 0.022, 0.02, 0.16, 0.006, 0.11, '#efece4', { top: '#49b6d6' });
+    k.tree(s * 0.1, -0.1, 1.1);
+    k.box(0, 0.02, 0.172, 0.08, 0.13, 0.014, k.pick(DOOR));
+    dx = 0;
+  } else if (form === 'stilts') {
+    // The living room floats over the garden.
+    for (const x of [-0.24, 0.24]) for (const z of [-0.26, 0.1]) k.box(x, 0.02, z, 0.02, 0.17, 0.02, '#5a6168');
+    k.box(0, 0.19, -0.08, 0.62, 0.19, 0.5, wall, { win: { k: 2, u: 5, v: 1 }, top: a.green ? '#7fb060' : '#dfe2df' });
+    k.box(0, 0.18, -0.02, 0.7, 0.014, 0.66, '#c9a878').rim(0, 0.194, -0.02, 0.7, 0.66, trim, 0.045, 0.008);
+    k.box(-s * 0.12, 0.02, -0.14, 0.24, 0.16, 0.24, '#cfd4d6', { win: { k: 2, u: 2, v: 1 } });
+    for (let i = 0; i < 6; i++) k.box(s * 0.28, 0.03 + i * 0.027, 0.44 - i * 0.026, 0.1, 0.012, 0.03, '#c9a878');
+    car(k, s * 0.12, -0.1);
+    dx = s * 0.28;
+  } else if (form === 'wedge') {
+    // One great slope covered with solar panels, all glass on the high side.
+    const [x, y, z] = [0.29, 0.02, 0.24],
+      P = (q: number, h: number, e: number) => [q * x, y + h, -0.1 + e * z];
+    k.face(
+      [P(-1, 0, 1), P(1, 0, 1), P(1, 0.42, 1), P(-1, 0.42, 1)],
+      '#cfe3ea',
+      0,
+      [
+        [0, 0],
+        [4, 0],
+        [4, 2],
+        [0, 2],
+      ],
+      2,
+    )
+      .face([P(1, 0, 1), P(1, 0, -1), P(1, 0.15, -1), P(1, 0.42, 1)], wall)
+      .face([P(-1, 0, -1), P(-1, 0, 1), P(-1, 0.42, 1), P(-1, 0.15, -1)], wall)
+      .face([P(1, 0, -1), P(-1, 0, -1), P(-1, 0.15, -1), P(1, 0.15, -1)], wall)
+      .face([P(-1.1, 0.43, 1.1), P(1.1, 0.43, 1.1), P(1.1, 0.145, -1.1), P(-1.1, 0.145, -1.1)], '#24407a');
+    k.box(0, 0.02, 0.24, 0.6, 0.012, 0.18, '#c9a878');
+    door(k, s * 0.2, 0.145, trim);
+    dx = s * 0.2;
   } else if (form === 'dome') {
     // Earth-sheltered round house under a planted roof.
     k.cyl(0, 0.02, -0.06, 0.34, 0.31, 0.16, wall, 16, { win: { k: 2, u: 12, v: 1 } });
@@ -421,20 +600,11 @@ export function oddTower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boo
   return true;
 }
 
-/** Small shops one remembers: cinema, filling station, diner, garden centre, bakery kiosk. */
-export function oddShop(k: Raw, L: Look): boolean {
-  if (!k.has(0.55)) return false;
-  const s = k.pick(SIGN),
-    form = k.pick(['cinema', 'fuel', 'diner', 'plants', 'kiosk', 'arcade']);
-  k.plot(PAVE);
-  if (form === 'cinema') {
-    k.box(0, 0.02, -0.12, 0.76, 0.42, 0.6, k.pick(L.wall), { top: '#9aa0a0' });
-    k.box(0, 0.02, 0.19, 0.7, 0.18, 0.03, '#2b3a45', { win: { k: 3, u: 3, v: 1 } });
-    k.box(0, 0.21, 0.28, 0.8, 0.06, 0.2, s).box(0, 0.225, 0.385, 0.72, 0.034, 0.008, '#fff3c4', { glow: 1 });
-    k.box(0.3, 0.27, 0.22, 0.09, 0.4, 0.05, s);
-    for (let i = 0; i < 5; i++) k.cyl(0.3, 0.31 + i * 0.07, 0.25, 0.016, 0.016, 0.03, '#ffe08a', 6, { glow: 1 });
-    for (const x of [-0.22, -0.02]) k.box(x, 0.29, 0.186, 0.13, 0.12, 0.01, k.pick(SIGN), { glow: 0.35 });
-  } else if (form === 'fuel') {
+export type OddShop = 'fuel' | 'diner' | 'plants' | 'kiosk' | 'arcade';
+/** Other faces of a few trades: filling station, diner, garden centre, kiosk, arcade. See shops.ts. */
+export function oddShop(k: Raw, L: Look, form: OddShop) {
+  const s = k.pick(SIGN);
+  if (form === 'fuel') {
     k.box(0, 0.02, -0.3, 0.6, 0.17, 0.26, '#f4f4f0', { win: { k: 3, u: 3, v: 1 }, top: '#c9c6bd' });
     k.box(0, 0.27, 0.12, 0.74, 0.045, 0.4, '#ffffff').box(0, 0.275, 0.325, 0.74, 0.034, 0.01, s, { glow: 0.7 });
     for (const x of [-0.24, 0.24]) {
@@ -500,7 +670,6 @@ export function oddShop(k: Raw, L: Look): boolean {
     }
     k.box(0, 0.24, 0.385, 0.36, 0.05, 0.02, s, { glow: 0.8 }).box(0, 0.021, 0, 0.3, 0.004, 0.9, '#e6dcc4');
   }
-  return true;
 }
 
 /** Workshops without a sawtooth roof: tanks, container yard, brewery, sawmill sheds. Returns its chimneys. */

@@ -7,10 +7,12 @@
 import type { BuildingDTO } from '@mandat/shared';
 import * as T from 'three';
 import { garden } from './foliage.ts';
-import { oddHouse, oddRow, oddShop, oddTower, oddWorks } from './forms.ts';
-import { corner, grown, scars } from './grown.ts';
+import { oddHouse, oddRow, oddTower, oddWorks } from './forms.ts';
+import { grown, scars } from './grown.ts';
 import { BANK, TREE } from './models.ts';
+import { patina } from './patina.ts';
 import { cut, props, steps, top } from './rise.ts';
+import { plant, storefront } from './shops.ts';
 import { renewed, reskin } from './upgrades.ts';
 
 type C = string;
@@ -89,13 +91,32 @@ export class Raw {
   rng(a: number, b: number) {
     return a + (b - a) * this.r();
   }
-  /** Largest wall that looks away from the street among what was drawn since `from`: things hang on it, not in the air. */
-  back(from: number) {
+  /** Height of the roof above a point of the plot, among what was drawn since `from`. 0 when only the sky is there. */
+  deck(from: number, x: number, z: number) {
+    const X = this.ox + x * this.cs + z * this.sn,
+      Z = this.oz - x * this.sn + z * this.cs,
+      p = this.p;
+    let best = 0;
+    for (let i = from; i < p.length; i += 9) {
+      if (this.n[i + 1] < 0.45) continue;
+      const side = (a: number, b: number) =>
+          (p[i + b] - p[i + a]) * (Z - p[i + a + 2]) - (p[i + b + 2] - p[i + a + 2]) * (X - p[i + a]),
+        [s, t, u] = [side(0, 3), side(3, 6), side(6, 0)];
+      if (!((s >= 0 && t >= 0 && u >= 0) || (s <= 0 && t <= 0 && u <= 0))) continue;
+      const all = s + t + u;
+      if (!all) continue;
+      // Weights of the three corners give the height at that very point.
+      best = Math.max(best, (p[i + 1] * t + p[i + 4] * u + p[i + 7] * s) / all - this.oy);
+    }
+    return best;
+  }
+  /** Largest wall that looks away from the street, or at it with `front`, among what was drawn since `from`: things hang on it, not in the air. */
+  back(from: number, front = false) {
     let best: { x0: number; x1: number; y0: number; y1: number; z: number } | null = null,
       top = 0.02;
     for (let i = from; i < this.p.length; i += 9) {
       const nz = this.n[i] * this.sn + this.n[i + 2] * this.cs;
-      if (nz > -0.95) continue;
+      if ((front ? -nz : nz) > -0.95) continue;
       const w = { x0: 9, x1: -9, y0: 9, y1: -9, z: 0 };
       for (let j = i; j < i + 9; j += 3) {
         const dx = this.p[j] - this.ox,
@@ -360,6 +381,28 @@ export class Raw {
       ...(rgb(c) as [number, number, number]),
     );
     return this;
+  }
+  /** Turns what was drawn since corner `from` and tree `trees` into its mirror image, left for right. */
+  mirror(from: number, trees: number) {
+    const flip = (l: number[], i: number, ox: number, oz: number) => {
+      const x = (l[i] - ox) * this.cs - (l[i + 2] - oz) * this.sn;
+      l[i] -= 2 * x * this.cs;
+      l[i + 2] += 2 * x * this.sn;
+    };
+    for (let i = from; i < this.p.length; i += 3) {
+      flip(this.p, i, this.ox, this.oz);
+      flip(this.n, i, 0, 0);
+    }
+    for (let i = trees; i < this.trees.length; i += 7) flip(this.trees, i, this.ox, this.oz);
+    // A mirror turns every triangle inside out: two of its corners change places.
+    for (let i = from / 3; i < this.g.length; i += 3) {
+      for (const l of [this.p, this.n, this.c, this.w])
+        for (let q = 0; q < 3; q++) {
+          const [a, b] = [(i + 1) * 3 + q, (i + 2) * 3 + q];
+          [l[a], l[b]] = [l[b], l[a]];
+        }
+      [this.g[i + 1], this.g[i + 2]] = [this.g[i + 2], this.g[i + 1]];
+    }
   }
   build() {
     const g = new T.BufferGeometry();
@@ -1066,17 +1109,17 @@ export function construct(k: Raw, b: BuildingDTO, a: Around): number[][] {
       grown(k, b, L, a, shop, false) || oddRow(k, b, L, a, shop) || block(k, b, L, a, shop);
     } else grown(k, b, L, a, false, true) || oddTower(k, b, L, a, false) || tower(k, b, L, a, false);
   } else if (b.type === 'com') {
-    if (b.lv === 1) (b.f < 2 && !a.left && !a.right && (corner(k, L) || oddShop(k, L))) || store(k, b, L, a);
-    else if (b.lv === 2) grown(k, b, L, a, true, false) || oddRow(k, b, L, a, true) || block(k, b, L, a, true);
+    if (b.lv === 1) storefront(k, b, L) || store(k, b, L, a);
+    else if (b.lv === 2)
+      (!a.left && !a.right && k.has(0.8) && storefront(k, b, L)) ||
+        grown(k, b, L, a, true, false) ||
+        oddRow(k, b, L, a, true) ||
+        block(k, b, L, a, true);
     else grown(k, b, L, a, true, true) || oddTower(k, b, L, a, true) || tower(k, b, L, a, true);
-  } else out = oddWorks(k, b) ?? works(k, b, L);
-  // Height reached by what was just drawn.
+  } else out = (k.has(0.85) ? plant(k, b) : null) ?? oddWorks(k, b) ?? works(k, b, L);
   if ((b.ext || b.gen > 1) && b.st !== 2) {
-    let top = 0;
-    for (let i = from + 1; i < k.p.length; i += 3) top = Math.max(top, k.p[i] - k.floor);
-    // Aerials and chimneys do not count as a roof.
     reskin(k, from, k.floor, b.gen, b.g);
-    renewed(k, b, Math.min(top, 0.3 + b.f * 0.16));
+    renewed(k, b, from);
   }
   scars(k, from, b.hp);
   if (b.hp < 70)
@@ -1111,29 +1154,22 @@ export function scaffold(k: Raw, b: BuildingDTO, a: Parameters<typeof construct>
   props(k, 1, Math.min(h, full * 0.8), last);
   return h;
 }
-/** What life adds to a building: air conditioners, a pool behind a villa, ivy on the walls of a ruin. */
+/** What life adds to a building: the marks of time, air conditioners, a pool behind a villa, brambles around a ruin. */
 export function dress(k: Raw, b: BuildingDTO, ac: boolean, from = k.p.length) {
+  patina(k, b, from);
   if (b.st === 2) {
-    const n = Math.round(b.w / 9);
-    for (let i = 0; i < n; i++) {
-      const s = i % 4,
-        t = k.rng(-0.34, 0.34),
-        H = k.rng(0.12, 0.2 + b.w * 0.004),
-        x = s === 0 ? 0.4 : s === 1 ? -0.4 : t,
-        z = s === 2 ? 0.36 : s === 3 ? -0.4 : t;
-      k.box(
-        x,
-        0,
-        z,
-        s < 2 ? 0.035 : k.rng(0.08, 0.2),
-        H,
-        s < 2 ? k.rng(0.08, 0.2) : 0.035,
-        k.pick(['#5b7d3c', '#6b8f45', '#4d6e35']),
-      );
-      k.box(k.rng(-0.46, 0.46), 0, k.rng(0.36, 0.47), k.rng(0.05, 0.11), k.rng(0.04, 0.1), 0.07, '#66893f', {
-        ry: k.r() * 3,
-      });
+    // Brambles close in on the walls, and a notice waits for a buyer while there is still something to buy.
+    for (let i = 0; i < Math.round(b.w / 11); i++) {
+      const s = k.rng(-0.44, 0.44),
+        far = k.rng(0.37, 0.46) * (k.has(0.5) ? 1 : -1);
+      if (k.has(0.5)) k.tree(s, far, k.rng(0.25, 0.3 + b.w * 0.006));
+      else k.tree(far, s, k.rng(0.25, 0.3 + b.w * 0.006));
     }
+    if (b.w < 60)
+      k.box(-0.3, 0.02, 0.45, 0.012, 0.17, 0.012, '#8a7a66')
+        .box(-0.3, 0.115, 0.458, 0.13, 0.075, 0.006, '#f4f1ea')
+        .box(-0.3, 0.15, 0.4615, 0.1, 0.016, 0.002, '#d8433b')
+        .box(-0.3, 0.13, 0.4615, 0.07, 0.008, 0.002, '#59636a');
     return;
   }
   const wall = ac && b.type !== 'ind' ? k.back(from) : null;

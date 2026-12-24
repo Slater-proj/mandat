@@ -34,6 +34,19 @@ const PLANS: ((k: Raw, s: number) => Mass[])[] = [
   (k) => [m(-0.24, 0, 0.36, 0.8), m(0.24, 0, 0.36, 0.8, k.rng(0.65, 0.95)), m(0, 0, 0.14, 0.36, 0.6)],
   // Steps rising towards the back.
   () => [m(0, -0.24, 0.86, 0.34), m(0, 0.04, 0.86, 0.26, 0.68), m(0, 0.26, 0.86, 0.2, 0.38)],
+  // Two long wings held together in the middle, like an H.
+  (k) => [m(-0.3, 0, 0.28, 0.82), m(0.3, 0, 0.28, 0.82, k.rng(0.8, 1)), m(0, 0, 0.34, 0.26, k.rng(0.5, 0.85))],
+  // Houses that slide past one another along the plot.
+  (k) => [m(-0.3, -0.16, 0.27, 0.5, k.rng(0.6, 0.85)), m(0, 0, 0.33, 0.56), m(0.3, 0.14, 0.27, 0.5, k.rng(0.5, 0.8))],
+  // Slim tower on a broad low base.
+  (k, s) => [m(s * 0.2, -0.16, 0.42, 0.46), m(0, 0.06, 0.88, 0.7, k.rng(0.2, 0.34))],
+  // Cloister: four wings around a garden.
+  (k) => [
+    m(0, -0.3, 0.88, 0.24),
+    m(-0.32, 0.02, 0.24, 0.4, 0.8),
+    m(0.32, 0.02, 0.24, 0.4, 0.8),
+    m(0, 0.32, 0.88, 0.22, k.rng(0.4, 0.65)),
+  ],
 ];
 /** What finishes a volume at the top. */
 function crown(k: Raw, L: Look, q: Mass, y: number, wall: string, roof: string, trim: string, high: boolean) {
@@ -188,104 +201,6 @@ export function grown(k: Raw, b: BuildingDTO, L: Look, a: Around, shop: boolean,
   return true;
 }
 
-/** Shops of the twenty-first century and of always. Returns false to leave the choice to forms.ts. */
-export function corner(k: Raw, L: Look): boolean {
-  if (!k.has(0.35)) return false;
-  const s = k.pick(SIGN),
-    wall = k.pick(L.wall),
-    form = k.pick(['pharmacy', 'hall', 'gym', 'hotel', 'cars', 'bistro', 'books']);
-  k.box(0, -1.2, 0, 0.98, 1.22, 0.98, PAVE);
-  if (form === 'pharmacy') {
-    k.box(0, 0.02, -0.08, 0.7, 0.24, 0.56, '#f4f7f4', { win: { k: 3, u: 3, v: 1 }, top: '#d6d9d6' });
-    k.rim(0, 0.26, -0.08, 0.7, 0.56, '#2f9d62', 0.05, 0.02);
-    for (const [w, h] of [
-      [0.13, 0.044],
-      [0.044, 0.13],
-    ])
-      k.box(0.3, 0.37 - h / 2, 0.24, w, h, 0.04, '#3ddc84', { glow: 1 });
-  } else if (form === 'hall') {
-    // Covered market: iron posts and a long lantern roof.
-    for (const x of [-0.4, -0.13, 0.13, 0.4])
-      for (const z of [-0.36, 0.36]) k.cyl(x, 0.02, z, 0.012, 0.012, 0.26, '#3f6f5a', 6);
-    k.hip(0, 0.28, 0, 0.94, 0.12, 0.86, '#7f919e', 0.5).box(0, 0.39, 0, 0.44, 0.06, 0.3, '#dff0f2', {
-      win: { k: 2, u: 5, v: 1 },
-    });
-    k.gable(0, 0.45, 0, 0.48, 0.07, 0.36, '#7f919e', '#dff0f2');
-    for (let i = 0; i < 9; i++)
-      k.box(-0.28 + (i % 3) * 0.28, 0.02, -0.24 + ((i / 3) | 0) * 0.24, 0.2, 0.06, 0.1, '#a97c55', {
-        top: ['#d8433b', '#e8a321', '#6b9c46', '#e6dcc4'][i % 4],
-      });
-  } else if (form === 'gym') {
-    k.box(0, 0.02, -0.06, 0.8, 0.3, 0.64, '#3a4148', { win: { k: 2, u: 6, v: 1 }, top: '#59636a' });
-    k.box(0, 0.3, 0.27, 0.8, 0.06, 0.02, s, { glow: 0.8 });
-    k.box(0, 0.32, -0.1, 0.62, 0.008, 0.4, '#c8663a').box(0, 0.33, -0.1, 0.008, 0.002, 0.4, '#fff');
-    for (const x of [-0.31, 0.31])
-      k.box(x, 0.32, -0.1, 0.01, 0.13, 0.01, '#eee').box(x * 0.94, 0.42, -0.1, 0.01, 0.06, 0.1, '#fff');
-  } else if (form === 'hotel') {
-    k.box(0, 0.02, -0.1, 0.72, 0.62, 0.5, wall, { win: { k: 1, u: 6, v: 3 } }).box(
-      0,
-      0.02,
-      0.16,
-      0.76,
-      0.18,
-      0.06,
-      '#e8e4d8',
-      { win: { k: 3, u: 4, v: 1 } },
-    );
-    k.hip(0, 0.64, -0.1, 0.76, 0.14, 0.54, k.pick(L.roof), 0.6);
-    for (let i = 0; i < 5; i++) k.box(0.39, 0.24 + i * 0.075, 0.12, 0.05, 0.06, 0.02, s, { glow: 0.9 });
-    k.box(0, 0.2, 0.26, 0.24, 0.014, 0.16, s);
-    for (const x of [-0.28, 0.28]) k.cyl(x, 0.02, 0.34, 0.04, 0.05, 0.06, '#8f8a80', 8).tree(x, 0.34, 0.5, 0.07);
-  } else if (form === 'cars') {
-    k.cyl(-0.12, 0.02, -0.16, 0.3, 0.3, 0.2, '#dfe9ea', 14, { win: { k: 2, u: 12, v: 1 }, top: '#eceeea' }).cyl(
-      -0.12,
-      0.22,
-      -0.16,
-      0.33,
-      0.33,
-      0.03,
-      s,
-      14,
-    );
-    ['#c23b34', '#e9ecee', '#2f4f7d', '#d9a441', '#3a3f45'].forEach((c, i) => {
-      const x = -0.36 + i * 0.18;
-      k.box(x, 0.034, 0.34, 0.098, 0.03, 0.2, c).box(x, 0.064, 0.34, 0.07, 0.03, 0.12, '#27323c', { top: c });
-    });
-    for (const x of [-0.45, 0, 0.45])
-      k.cyl(x, 0.02, 0.47, 0.006, 0.006, 0.32, '#dfe4e4', 4).box(x + 0.035, 0.24, 0.47, 0.06, 0.1, 0.006, s);
-  } else if (form === 'bistro') {
-    k.box(0, 0.02, -0.2, 0.74, 0.4, 0.42, wall, { win: { k: 1, u: 5, v: 2 } }).box(
-      0,
-      0.02,
-      0.014,
-      0.74,
-      0.18,
-      0.02,
-      '#2b3a32',
-      { win: { k: 3, u: 4, v: 1 } },
-    );
-    k.gable(0, 0.42, -0.2, 0.78, 0.16, 0.48, k.pick(L.roof), wall).stack(0.24, 0.5, -0.26, 0.14);
-    for (let i = 0; i < 6; i++) k.box(-0.31 + i * 0.124, 0.19, 0.09, 0.124, 0.014, 0.16, i % 2 ? '#ffffff' : s);
-    for (let i = 0; i < 5; i++)
-      k.cyl(-0.34 + i * 0.17, 0.06, 0.28 + (i % 2) * 0.1, 0.04, 0.04, 0.01, '#f4f1ea', 7).cyl(
-        -0.34 + i * 0.17,
-        0.02,
-        0.28 + (i % 2) * 0.1,
-        0.007,
-        0.007,
-        0.05,
-        '#4a5156',
-        4,
-      );
-  } else {
-    // Bookshop: the facade is a shelf.
-    k.box(0, 0.02, -0.1, 0.66, 0.44, 0.52, '#efe6d2', { win: { k: 1, u: 4, v: 2 }, top: '#8a7a64' });
-    for (let i = 0; i < 9; i++)
-      k.box(-0.29 + i * 0.0725, 0.04, 0.18, 0.062, k.rng(0.26, 0.42), 0.05, k.pick([...SIGN, '#efece4', '#3a4452']));
-    k.box(0, 0.02, 0.24, 0.12, 0.16, 0.02, '#2b3a45').tree(-0.42, 0.36, 0.7);
-  }
-  return true;
-}
 /**
  * Marks of fire and shells on a building still standing. They are cut into its own walls and roofs: a triangle is drawn
  * by lot according to its size, and a hole with burnt edges is laid on it. `from`: where the building starts in `k.p`.

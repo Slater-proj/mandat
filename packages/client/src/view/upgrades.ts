@@ -120,27 +120,41 @@ function emblem(k: Kit, gen: number, r: number, y: number, X: number, Z: number)
       }
   }
 }
-/** Same thing on homes, shops and workshops, which are drawn one by one. `top`: height of what was just drawn. */
-export function renewed(k: Raw, b: BuildingDTO, top: number) {
+/** Same thing on homes, shops and workshops, which are drawn one by one. `from`: first
+ * corner of the building in `k.p`; whatever is added hangs on its real walls and stands on its real roof. */
+export function renewed(k: Raw, b: BuildingDTO, from: number) {
+  const front = k.back(from, true),
+    on = (x: number, z: number) => k.deck(from, x, z);
   if (b.ext && b.lv === 1) {
     // Conservatory on the garden side, then a room over it.
     k.box(-0.25, 0.02, -0.4, 0.3, 0.15, 0.14, '#cfe3ea', { win: { k: 3, u: 4, v: 1 }, top: '#e9f1f3' });
     if (b.ext > 1) k.box(0.26, 0.02, -0.4, 0.26, 0.24, 0.14, '#e8dcc4', { win: { k: 1, u: 2, v: 1 }, top: '#8a765c' });
   } else if (b.ext)
-    for (let i = 0; i < b.ext; i++)
-      k.box((i ? 1 : -1) * 0.16, top - 0.01, -0.08, 0.22, 0.13, 0.26, '#dfe4e4', {
-        win: { k: 3, u: 3, v: 1 },
-        top: '#7f8a72',
-      });
+    for (let i = 0; i < b.ext; i++) {
+      const x = (i ? 1 : -1) * 0.16,
+        y = on(x, -0.08);
+      // On a flat roof only: the four corners must rest on it.
+      if (y < 0.3 || [-0.1, 0.1].some((q) => Math.abs(on(x + q, 0.02) - y) + Math.abs(on(x + q, -0.18) - y) > 0.03))
+        continue;
+      k.box(x, y - 0.01, -0.08, 0.22, 0.13, 0.26, '#dfe4e4', { win: { k: 3, u: 3, v: 1 }, top: '#7f8a72' });
+    }
   if (b.gen < SHOWS) return;
   const L = light(b.gen);
   if (b.lv > 1) {
     // Lines of light down the corners, and something alive on the roof.
-    for (const s of [-1, 1]) k.box(s * 0.405, 0.1, 0.37, 0.012, Math.max(0.2, top - 0.2), 0.012, L, { glow: 0.9 });
+    if (front && front.y1 - front.y0 > 0.25)
+      for (const x of [front.x0, front.x1])
+        k.box(x, Math.max(0.05, front.y0), front.z + 0.004, 0.012, front.y1 - Math.max(0.05, front.y0), 0.012, L, {
+          glow: 0.9,
+        });
     if (b.gen > 2)
-      for (let i = 0; i < 4; i++)
-        k.box(-0.24 + i * 0.16, top, 0.16, 0.1, 0.05 + (i % 2) * 0.04, 0.1, i % 2 ? '#6d9a58' : '#86ad63');
-    if (b.gen > 3)
+      for (let i = 0; i < 4; i++) {
+        const x = -0.24 + i * 0.16,
+          y = on(x, 0.12);
+        if (y > 0.3) k.box(x, y - 0.004, 0.12, 0.1, 0.05 + (i % 2) * 0.04, 0.1, i % 2 ? '#6d9a58' : '#86ad63');
+      }
+    const top = on(0, 0.02);
+    if (b.gen > 3 && top > 0.3)
       k.box(0, top, 0.02, 0.018, 0.22 + (b.g % 5) * 0.05, 0.018, '#eef1f2').box(
         0,
         top + 0.22 + (b.g % 5) * 0.05,

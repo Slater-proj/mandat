@@ -14,6 +14,16 @@ export const vigour = (b: Building) =>
   (1 + EXT.output * b.ext) * (1 + GEN.output * b.gen) * (1 - Math.max(0, b.wear - 20) * 0.005);
 /** Same, on what it costs every day. */
 export const upkeepOf = (b: Building) => (1 + EXT.upkeep * b.ext) * GEN.thrift ** b.gen * (1 + b.wear * 0.002);
+/** How far gone a building is, 0 to 1. */
+export const decay = (b: Building) => Math.max(b.wear, b.wild, 100 - b.hp) / 100;
+/** What the eye can tell of its age: 0 like new, 4 falling to pieces. */
+export const patina = (b: Building) => Math.min(4, Math.floor(b.wear / 20));
+/** Price of bringing a derelict building back to life. */
+export function rescuePrice(b: Building): number {
+  const def = BUILDINGS[b.type],
+    whole = def.cat === 'zone' ? 3200 * b.lv ** 1.3 * (1 + b.q * 0.2) : def.cost * 0.7;
+  return Math.round((whole * (0.15 + decay(b) * 0.85)) / 10) * 10;
+}
 const isPublic = (b: Building) => BUILDINGS[b.type].cat !== 'zone' && !b.keep;
 /** Price of a piece of work, 0 when there is nothing to do. */
 export function workPrice(c: City, b: Building, k: Work): number {
@@ -69,42 +79,50 @@ export function improve(w: World, c: City, b: Building | undefined, k: Work): Re
 }
 /** One night of rain, use and neglect; owners and developers at work. */
 export function wearDaily(w: World) {
-  const r = w.rng;
   for (const b of w.buildings.values()) {
-    if (b.dead || b.ready > w.tick) continue;
-    const c = w.cities[b.city];
-    if (isPublic(b)) {
-      // Money spent on staff and cleaning is money saved on roofs.
-      b.wear = clamp(b.wear + [0.75, 0.42, 0.2][b.fund] * (b.type === 'park' ? 0.6 : 1));
-      if (b.wear > 92 && r.chance(0.02)) {
-        b.hp = Math.max(30, b.hp - 12);
-        b.wear = 70;
-        w.dirtyBuildings.add(b.id);
-        w.say(b.city, 'city', `${BUILDINGS[b.type].name} : une partie du toit s’effondre, faute d’entretien`, {
-          x: b.x,
-          y: b.y,
-        });
-      }
-      continue;
-    }
-    if (b.type === 'cabin') continue;
-    b.wear = clamp(b.wear + 0.35);
-    // Homes and shops: whoever has means repairs, then modernises, then adds a room.
-    const lord = w.agents.get(b.owner) ?? w.agents.get(b.res[0]),
-      rich = b.type === 'res' ? (lord ? classOf(w, lord) : 0) : b.cash > 300 ? 3 : b.cash > 0 ? 1 : 0;
-    if (b.wear < 30 || !r.chance(0.006 + rich * 0.012)) continue;
-    const gen = genOf(c.tech.done);
-    b.wear = 0;
-    b.hp = Math.max(b.hp, 100);
-    const newer = gen > b.gen && (rich > 1 || r.chance(0.4));
-    if (newer) b.gen = Math.min(gen, b.gen + 2);
-    if (rich > 1 && b.ext < 2 && r.chance(0.35)) b.ext++;
-    if (lord && b.owner === lord.id) {
-      lord.money -= 300 + rich * 250;
-      remember(w, lord, newer ? 'A modernisé sa maison' : 'A refait la façade', 7);
-    }
-    w.dirtyBuildings.add(b.id);
+    if (b.ready > w.tick) continue;
+    const was = patina(b);
+    // Without a roof that anybody mends, the rest follows.
+    if (b.dead) b.wear = clamp(b.wear + 0.9);
+    else age(w, b);
+    if (patina(b) !== was) w.dirtyBuildings.add(b.id);
   }
+}
+function age(w: World, b: Building) {
+  const r = w.rng;
+  const c = w.cities[b.city];
+  if (isPublic(b)) {
+    // Money spent on staff and cleaning is money saved on roofs.
+    b.wear = clamp(b.wear + [0.75, 0.42, 0.2][b.fund] * (b.type === 'park' ? 0.6 : 1));
+    if (b.wear > 92 && r.chance(0.02)) {
+      b.hp = Math.max(30, b.hp - 12);
+      b.wear = 70;
+      w.dirtyBuildings.add(b.id);
+      w.say(b.city, 'city', `${BUILDINGS[b.type].name} : une partie du toit s’effondre, faute d’entretien`, {
+        x: b.x,
+        y: b.y,
+      });
+    }
+    return;
+  }
+  if (b.type === 'cabin') return;
+  // An empty home is neither heated nor aired.
+  b.wear = clamp(b.wear + (b.type === 'res' && !b.res.length ? 0.8 : 0.35));
+  // Homes and shops: whoever has means repairs, then modernises, then adds a room.
+  const lord = w.agents.get(b.owner) ?? w.agents.get(b.res[0]),
+    rich = b.type === 'res' ? (lord ? classOf(w, lord) : 0) : b.cash > 300 ? 3 : b.cash > 0 ? 1 : 0;
+  if (b.wear < 30 || !r.chance(0.006 + rich * 0.012)) return;
+  const gen = genOf(c.tech.done);
+  b.wear = 0;
+  b.hp = Math.max(b.hp, 100);
+  const newer = gen > b.gen && (rich > 1 || r.chance(0.4));
+  if (newer) b.gen = Math.min(gen, b.gen + 2);
+  if (rich > 1 && b.ext < 2 && r.chance(0.35)) b.ext++;
+  if (lord && b.owner === lord.id) {
+    lord.money -= 300 + rich * 250;
+    remember(w, lord, newer ? 'A modernisé sa maison' : 'A refait la façade', 7);
+  }
+  w.dirtyBuildings.add(b.id);
 }
 /** What a careful mayor does with some spare money: mend first, then enlarge what is full, then modernise. */
 export function maintain(w: World, c: City, reserve: number) {

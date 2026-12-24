@@ -166,6 +166,8 @@ export interface HallLook {
   roof: number;
   yard: number;
 }
+/** Look of a home made in an old workshop (see renewal.ts). Ordinary homes have 0. */
+export const LOFT = 1;
 export const packHall = (l: HallLook) => l.shape + l.wall * 8 + l.roof * 64 + l.yard * 512;
 export const hallLook = (v: number): HallLook => ({
   shape: (v & 7) % HALLS.length,

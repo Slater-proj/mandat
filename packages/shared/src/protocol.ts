@@ -456,6 +456,8 @@ export interface BuildingDTO {
   st: 0 | 1 | 2;
   /** How far nature has taken it back, 0 to 100. */
   w: number;
+  /** Wear that shows on its walls: 0 like new, 4 falling to pieces. */
+  age: number;
   /** Wings added, generation of equipment, chosen look (see evolve.ts). */
   ext: number;
   gen: number;
@@ -982,6 +984,8 @@ export interface BuildingInfoDTO {
   ext: number;
   gen: number;
   wear: number;
+  /** Derelict: only good for being saved or pulled down. */
+  ruined: boolean;
   look: number;
   works: Record<Work, number>;
   /** Plants that a company may run: is one doing so, its treasury, what it owes the city each day, and the price asked. */

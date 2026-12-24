@@ -56,12 +56,28 @@ export function Evolve({ b }: { b: BuildingInfoDTO }) {
           <span>{b.ext ? `${b.ext} extension${b.ext > 1 ? 's' : ''}` : 'Taille d’origine'}</span>
         </p>
         <Bar label="Usure" v={b.wear} bad />
-        {house && (
+        {house && !b.ruined && (
           <p class="muted">
             Ses propriétaires le rénovent, le modernisent et l’agrandissent quand ils en ont les moyens.
           </p>
         )}
-        {own && !house && (
+        {b.ruined && (
+          <p class="muted">
+            Ruine : plus elle attend, plus elle coûte cher à sauver. Un habitant peut la racheter pour la retaper, ou la
+            ville s’en charge.
+          </p>
+        )}
+        {own && b.ruined && (
+          <button
+            type="button"
+            class="big"
+            disabled={c.money < b.works.repair}
+            onClick={() => cmd({ k: 'improve', id: b.id, do: 'repair' })}
+          >
+            Sauver ce bâtiment : {eur(b.works.repair)}
+          </button>
+        )}
+        {own && !house && !b.ruined && (
           <div class="cards one">
             {(Object.keys(WORKS) as Work[]).map((k) => {
               const p = b.works[k];

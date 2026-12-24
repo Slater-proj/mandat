@@ -53,7 +53,7 @@ import { crisisDTO } from './sim/crises.ts';
 import { kindOf } from './sim/districts.ts';
 import { industryDTO, leasePrice } from './sim/economy.ts';
 import { buildingPrice, classOf, landPrice } from './sim/estate.ts';
-import { workPrice } from './sim/evolve.ts';
+import { patina, rescuePrice, workPrice } from './sim/evolve.ts';
 import { feeling } from './sim/feelings.ts';
 import { fileDTO, projectDTO } from './sim/files.ts';
 import { creditOf, financeOf, revenue } from './sim/finance.ts';
@@ -105,6 +105,7 @@ export const buildingDTO = (b: Building): BuildingDTO => ({
   q: b.q,
   st: b.dead ? 2 : b.why === 'En chantier' ? 1 : 0,
   w: r(b.wild),
+  age: patina(b),
   ext: b.ext,
   gen: b.gen,
   look: b.look,
@@ -579,11 +580,12 @@ export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO
     ext: b.ext,
     gen: b.gen,
     wear: r(b.wear),
+    ruined: b.dead > 0,
     look: b.look,
     works: {
       extend: workPrice(w.cities[b.city], b, 'extend'),
       renew: workPrice(w.cities[b.city], b, 'renew'),
-      repair: workPrice(w.cities[b.city], b, 'repair'),
+      repair: b.dead && b.type !== 'cabin' ? rescuePrice(b) : workPrice(w.cities[b.city], b, 'repair'),
     },
     residents: L(b.res),
     workers: L(b.work),

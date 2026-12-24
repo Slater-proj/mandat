@@ -18,7 +18,8 @@ export function buildingPrice(w: World, b: Building): number {
     c = w.cities[b.city];
   if (b.dead) return Math.round(landPrice(w, i, c.realty.index) * 0.8);
   return Math.round(
-    landPrice(w, i, c.realty.index) + (900 + w.value[i] * 14) * b.lv ** 1.4 * (1 + b.q * 0.45) * c.realty.index,
+    landPrice(w, i, c.realty.index) +
+      (900 + w.value[i] * 14) * b.lv ** 1.4 * (1 + b.q * 0.45) * c.realty.index * (1 - b.wear * 0.004),
   );
 }
 /** Rent per adult and per day that the place deserves. */
@@ -54,7 +55,9 @@ export function appeal(w: World, a: Agent, b: Building): number {
   return (
     w.value[w.cellOf(b)] * (0.35 + k * 0.22) +
     b.q * (k - 1) * 7 -
-    b.ask * (2.1 - k * 0.42) +
+    b.ask * (2.1 - k * 0.42) -
+    // Stained walls and a leaking roof are for those who have no choice.
+    Math.max(0, b.wear - 40) * k * 0.07 +
     // People look for neighbours like themselves, the well-off most of all.
     (w.standing[w.cellOf(b)] ? -Math.abs(w.standing[w.cellOf(b)] - k) * (3 + k * 1.6) : 0) -
     (k > 2 ? (b.lv - 1) * 9 : 0)

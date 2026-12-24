@@ -1,9 +1,11 @@
-import { type BType, BUILDINGS, type BuildingDTO, HALL_YARDS, HALLS, packHall } from '@mandat/shared';
+import { type BType, BUILDINGS, type BuildingDTO, FACTORIES, HALL_YARDS, HALLS, packHall, SHOPS } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { BICO } from '../src/ui/icons.ts';
 import { construct, dress, LOOK, Raw, scaffold } from '../src/view/build.ts';
 import { gear, model, variants } from '../src/view/models.ts';
+import { patina } from '../src/view/patina.ts';
 import { cut, hoist, step, steps, top, works } from '../src/view/rise.ts';
+import { DRAWN } from '../src/view/shops.ts';
 import { vacant } from '../src/view/vacant.ts';
 
 /** Geometry is only numbers: what can be checked without a screen. `x`: reach above the ground, where neighbours live. */
@@ -36,6 +38,7 @@ const zoned = (type: BType, lv: number, s: number, g: number): BuildingDTO =>
     st: 0,
     on: 1,
     w: 0,
+    age: 0,
     v: 0,
     ext: g % 3,
     gen: g % 9,
@@ -142,6 +145,91 @@ describe('bâtiments procéduraux', () => {
   it('les pièces mobiles existent', () => {
     for (const k of ['wheel', 'gondola', 'dome', 'pole', 'cloth', 'kite', 'tractor'])
       expect(bounds(gear(k).attributes.position.array).n, k).toBeGreaterThan(50);
+  });
+});
+
+describe('toits', () => {
+  it('la hauteur du toit se lit au-dessus de chaque point, quelle que soit l’orientation', () => {
+    for (let q = 0; q < 4; q++) {
+      const k = new Raw().at(5, 2, 7, (q * Math.PI) / 2, 3);
+      k.box(0.2, 0, 0.1, 0.4, 0.5, 0.4, '#ffffff').gable(-0.25, 0, 0, 0.3, 0.4, 0.6, '#ffffff', '#ffffff');
+      expect(k.deck(0, 0.25, 0.12)).toBeCloseTo(0.5);
+      expect(k.deck(0, -0.25, 0)).toBeCloseTo(0.4);
+      expect(k.deck(0, -0.25, 0.15)).toBeCloseTo(0.2);
+      expect(k.deck(0, 0.3, -0.4)).toBe(0);
+      expect(k.back(0, true)!.z).toBeCloseTo(0.3);
+    }
+  });
+});
+describe('miroir', () => {
+  it('retourne un dessin de gauche à droite sans le mettre à l’envers', () => {
+    const k = new Raw().at(5, 2, 7, 0.7, 3);
+    k.box(0.2, 0, 0.1, 0.4, 0.5, 0.2, '#ffffff').tree(0.4, 0.4, 1);
+    k.mirror(0, 0);
+    expect(k.deck(0, -0.2, 0.1)).toBeCloseTo(0.5);
+    expect(k.deck(0, 0.2, 0.1)).toBe(0);
+    for (let i = 0; i < k.p.length; i += 9) {
+      const e = [0, 1, 2].map((q) => k.p[i + 3 + q] - k.p[i + q]),
+        f = [0, 1, 2].map((q) => k.p[i + 6 + q] - k.p[i + q]),
+        out =
+          (e[1] * f[2] - e[2] * f[1]) * k.n[i] +
+          (e[2] * f[0] - e[0] * f[2]) * k.n[i + 1] +
+          (e[0] * f[1] - e[1] * f[0]) * k.n[i + 2];
+      // Leaves share the light of their whole crown: only plain faces are checked.
+      if (k.g[i / 3] > -9) expect(out).toBeGreaterThanOrEqual(-1e-9);
+    }
+  });
+});
+describe('métiers', () => {
+  it('chaque commerce et chaque atelier a l’architecture de son métier', () => {
+    const [corner, street, plants] = DRAWN;
+    expect([...corner].sort()).toEqual(SHOPS[0].map((t) => t.name).sort());
+    expect([...street].sort()).toEqual(SHOPS[1].map((t) => t.name).sort());
+    expect([...plants].sort()).toEqual(
+      FACTORIES.flat()
+        .map((t) => t.name)
+        .sort(),
+    );
+  });
+});
+describe('marques du temps', () => {
+  const draw = (type: BType, lv: number, g: number, more: object) => {
+    const k = new Raw().at(0, 0, 0, 0, g),
+      b = { ...zoned(type, lv, g % LOOK.length, g), ext: 0, gen: 0, ...more };
+    construct(k, b, around);
+    const plain = k.p.length;
+    patina(k, b, 0);
+    return { k, plain };
+  };
+  it('un bâtiment neuf ne porte aucune trace, et chaque âge en ajoute', () => {
+    // Round walls are made of facets too narrow for a stain: those only lose their colour.
+    let stained = 0;
+    for (let g = 1; g < 60; g++) {
+      const lv = 1 + (g % 3),
+        type = (['res', 'com', 'ind'] as const)[g % 3],
+        n = [{ age: 0 }, { age: 4 }, { age: 4, st: 2, w: 80 }].map((m) => {
+          const { k, plain } = draw(type, lv, g * 7919, m);
+          return k.p.length - plain;
+        });
+      expect(n[0]).toBe(0);
+      if (n[1]) stained++;
+      expect(n[2]).toBeGreaterThan(n[1]);
+    }
+    expect(stained).toBeGreaterThan(50);
+  });
+  it('elles restent collées aux murs, sans sommet invalide ni nuée de triangles', () => {
+    for (let g = 1; g < 90; g++) {
+      const { k, plain } = draw((['res', 'com', 'ind'] as const)[g % 3], 1 + (g % 3), g * 104729, {
+        age: 4,
+        st: 2,
+        w: 100,
+      });
+      expect(bounds(k.p).x).toBeLessThan(0.75);
+      expect((k.p.length - plain) / 9).toBeLessThan(2600);
+      for (const l of [k.n, k.c, k.w]) expect(l.length).toBe(k.p.length);
+      expect(k.g.length * 3).toBe(k.p.length);
+      expect(k.c.every((v) => Number.isFinite(v) && v >= 0)).toBe(true);
+    }
   });
 });
 

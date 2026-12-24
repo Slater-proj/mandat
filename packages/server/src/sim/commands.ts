@@ -68,6 +68,7 @@ import { remember, setJob } from './people.ts';
 import { answerThreat } from './powers.ts';
 import { knows, watch, watchLaw } from './progress.ts';
 import { dropQuarter, localLaw, nameQuarter, newQuarter, paintQuarter } from './quarters.ts';
+import { rescue } from './renewal.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
 import { dropRoute, layRoute } from './routes.ts';
@@ -331,8 +332,12 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       w.dirtyBuildings.add(b.id);
       return ok('Consignes transmises aux équipes');
     }
-    case 'improve':
-      return improve(w, c, w.buildings.get(cmd.id), cmd.do);
+    case 'improve': {
+      const b = w.buildings.get(cmd.id);
+      return b?.dead && b.city === c.id && b.type !== 'cabin' && cmd.do === 'repair'
+        ? rescue(w, c, b)
+        : improve(w, c, b, cmd.do);
+    }
     case 'hall': {
       const b = w.of(c.id, 'hall')[0];
       if (!b) return no('La ville n’a plus de mairie');

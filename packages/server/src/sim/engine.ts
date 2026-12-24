@@ -52,6 +52,7 @@ import { purseDaily, reliefDaily } from './purse.ts';
 import { quartersDaily } from './quarters.ts';
 import { questsDaily } from './quest.ts';
 import { regimeDaily } from './regime.ts';
+import { renewalDaily } from './renewal.ts';
 import { rumoursDaily } from './rumours.ts';
 import { feteDaily, feteHourly } from './sky.ts';
 import { austerity } from './steward.ts';
@@ -301,6 +302,7 @@ function daily(w: World, o: EngineOpts) {
   landDaily(w);
   derelictDaily(w);
   wearDaily(w);
+  renewalDaily(w);
   treatiesDaily(w);
   transportDaily(w);
   for (const c of w.cities) if (c.founded) quartersDaily(w, c);

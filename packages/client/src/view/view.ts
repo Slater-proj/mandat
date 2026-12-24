@@ -108,7 +108,7 @@ import { Pilot } from './pilot.ts';
 import { anchor, bother, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
 import { ASTRIDE, pose, SEATED } from './poses.ts';
 import { land, open, sky, street, swap, twin, walls, weather } from './real.ts';
-import { step, steps, works } from './rise.ts';
+import { props, step, steps, top, works } from './rise.ts';
 import { between, block, rounding, STEPS } from './round.ts';
 import { cellsOf, kerb, type Sketch, sketch } from './routing.ts';
 import { Saloon } from './saloon.ts';
@@ -491,6 +491,8 @@ const LEAF = `#include <color_fragment>
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), drift(vG * 2.0 + vL.y * 3.0, uSnow) * smoothstep(0.1, 0.6, vN0.y) * 0.85); }`;
 /** Number of tree geometries: conifer, broadleaf, slim, pine, bush, bare. */
 const SHAPES = 9;
+/** How long the scaffolding of a mended facade stays, in seconds. */
+const MEND = 50;
 /** The map is planted by squares: this many each way, this many cells wide. */
 const SECTORS = 8,
   SECTOR = Math.ceil(MAP / SECTORS);
@@ -1551,6 +1553,8 @@ export class View {
         this.c.setRGB(j, j, j);
         if (b.st === 2) this.c.setRGB(0.5 - b.w * 0.0012, 0.52, 0.42 - b.w * 0.001);
         else if (!b.on && b.st !== 1 && b.type !== 'hall') this.c.setRGB(0.62, 0.62, 0.66);
+        // Public buildings share their drawing: age only dulls them, more in blue than in red.
+        else if (b.age) this.c.setRGB(j * (1 - b.age * 0.05), j * (1 - b.age * 0.06), j * (1 - b.age * 0.085));
         g!.mesh.setColorAt(i, this.c);
         if (b.type === 'wind' && !b.st && nb < 400) this.windmills[nb++] = [x, y + 2, z, rot];
         if (b.on && FLUES[b.type] && this.smokers.length < 200) {
@@ -1636,6 +1640,18 @@ export class View {
   /** Step at which each site was last drawn, and the height its walls have reached. */
   private reached = new Map<number, number>();
   readonly decks = new Map<number, number>();
+  /** Wear each house was last drawn with, and until when (in seconds) its facade stays behind scaffolding once mended. */
+  private aged = new Map<number, number>();
+  private mending = new Map<number, number>();
+  /** Takes down the scaffolding of finished facades. */
+  private unveil(sec: number) {
+    for (const [id, end] of this.mending) {
+      const k = this.home.get(id);
+      if (sec < end && k !== undefined) continue;
+      this.mending.delete(id);
+      if (k !== undefined) this.stale.add(k);
+    }
+  }
   /** Sites that have gained a floor since they were drawn. */
   private rise() {
     for (const id of this.sites) {
@@ -1672,8 +1688,11 @@ export class View {
       if (b.st === 1) this.sites.add(b.id);
       else if (this.sites.delete(b.id) && !b.st) this.life.built(b);
     }
+    for (const b of m.up)
+      if (!b.st && !b.age && (this.aged.get(b.id) ?? 0) > 1) this.mending.set(b.id, performance.now() / 1000 + MEND);
     for (const id of m.rm) {
       this.sites.delete(id);
+      this.aged.delete(id);
       const k = this.home.get(id);
       if (k !== undefined) this.stale.add(k);
     }
@@ -1740,10 +1759,13 @@ export class View {
           from.push(k.p.length / 9);
           continue;
         }
+        this.aged.set(b.id, b.age);
         const drawn = k.p.length;
         for (const [a, u, w] of construct(k, b, near))
           if (b.on && b.st !== 2) smoke.push(new T.Vector3(x + 0.5 + a * c + w * s, h + u, y + 0.5 - a * s + w * c));
+        const roof = top(k, drawn / 3) - h;
         dress(k, b, hash(b.id * 3.3) < (S.cities[b.city]?.ac ?? 0), drawn);
+        if (this.mending.has(b.id)) props(k, 1, Math.min(roof * 0.8, 2.6), true);
         ids.push(b.id);
         from.push(k.p.length / 9);
       }
@@ -3566,7 +3588,10 @@ export class View {
         D.over = false;
         this.lastOver = ms;
       }
-      if (this.frames % 40 === 0) this.rise();
+      if (this.frames % 40 === 0) {
+        this.rise();
+        this.unveil(performance.now() / 1000);
+      }
       this.moveActors(t, sec);
       if (this.frames % 90 === 0) {
         const m = S.cities.map((c) => this.mood(c.id)).join();
