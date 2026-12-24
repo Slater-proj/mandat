@@ -71,6 +71,7 @@ const ok = async (check, m) => {
 };
 const open = async (o) => {
   const c = await b.newContext(o);
+  c.setDefaultTimeout(120000);
   await c.addInitScript(() => localStorage.setItem('mandat.opts', '{"shadows":false,"dayNight":false,"look":0}'));
   const p = await c.newPage();
   await p.goto(url);

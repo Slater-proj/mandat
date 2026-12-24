@@ -71,7 +71,12 @@ srv.stdout.on('data', (d) => {
 });
 const cli = (...a) =>
   execFileSync('node', ['packages/server/dist/cli.js', ...a], { env, encoding: 'utf8', timeout: 90000 });
-const until = async (f, what, ms = 20000) => {
+/**
+ * One patience for every wait, in milliseconds. Drawing without a graphics card is several times slower on a shared machine:
+ * these limits only stop a hang, they do not measure speed.
+ */
+const PATIENCE = 120000;
+const until = async (f, what, ms = PATIENCE) => {
   const t = Date.now();
   for (;;) {
     const v = await f();
@@ -92,7 +97,7 @@ try {
   });
   const errors = [],
     // Without a graphics card, a busy machine may need a long while for the next frame.
-    shot = (p, n) => p.screenshot({ path: `${out}/${n}.png`, timeout: 120000 });
+    shot = (p, n) => p.screenshot({ path: `${out}/${n}.png`, timeout: PATIENCE });
   /**
    * How long a picture takes, by the clock and once the graphics have really finished. When it is slow, what each part of
    * the scenery costs: the only way to know on a machine one cannot sit at.
@@ -145,6 +150,7 @@ try {
     });
   const visit = async (o) => {
     const c = await browser.newContext(o);
+    c.setDefaultTimeout(PATIENCE);
     if (!process.argv.includes('--beau'))
       await c.addInitScript(() => localStorage.setItem('mandat.opts', '{"shadows":false,"look":0}'));
     const p = await c.newPage();
@@ -155,7 +161,7 @@ try {
     await p.addLocatorHandler(later, () => postpone(p), { noWaitAfter: true });
     await p.goto(`http://localhost:${port}`);
     // The map size is asked before the game itself is loaded (see boot.ts).
-    await p.waitForFunction(() => window.mandat, undefined, { timeout: 30000 });
+    await p.waitForFunction(() => window.mandat);
     await p.evaluate(steady);
     // Software rendering is slow: half resolution is enough to check a journey.
     if (!process.argv.includes('--beau')) await p.evaluate(() => window.mandat.view.r.setPixelRatio(0.5));
@@ -176,7 +182,7 @@ try {
     if (await p.locator('.modes').count()) await p.click(`.modes button:has-text("${role}")`);
     if (await p.locator('input[placeholder]').count()) await p.fill('input[placeholder]', 'Belle-Rive');
     await p.click('form .btn');
-    await p.waitForSelector('.top', { timeout: 15000 });
+    await p.waitForSelector('.top');
   };
   const runs = (k) => what === 'tout' || what === k;
   if (runs('bureau')) {
@@ -317,7 +323,7 @@ try {
     // Impeached: life as a former mayor, then fast-forward to the campaign.
     cli('destituer', '0');
     await back.click('.sheet .x');
-    await back.waitForSelector('.ousted', { timeout: 20000 });
+    await back.waitForSelector('.ousted');
     await back.click('.ousted .link');
     await back.waitForTimeout(400);
     await shot(back, '19-ancien-maire');
@@ -351,7 +357,7 @@ try {
     await back.waitForSelector('.lapse, .modal.wide');
     await back.waitForTimeout(2500);
     await shot(back, '23-accelere');
-    await back.waitForSelector('.modal.wide', { timeout: 90000 });
+    await back.waitForSelector('.modal.wide');
     await shot(back, '24-campagne');
     ok(
       await back.evaluate(
@@ -371,7 +377,7 @@ try {
     await p.fill('input[autocomplete=username]', 'Camille');
     await p.fill('input[type=password]', 'secret');
     await p.click('form .btn');
-    await p.waitForSelector('.top', { timeout: 15000 });
+    await p.waitForSelector('.top');
     await p.evaluate(() => {
       window.mandat.S.report = null;
     });
@@ -411,7 +417,7 @@ try {
     await p.fill('input[autocomplete=username]', 'Camille');
     await p.fill('input[type=password]', 'secret');
     await p.click('form .btn');
-    await p.waitForSelector('.top', { timeout: 15000 });
+    await p.waitForSelector('.top');
     const mine = (f) => p.evaluate(`(${f})(window.mandat.S.cities[window.mandat.S.me.city])`);
     // The report, a scene or a crisis may be open: the alert comes back once they are read.
     await p.evaluate(() => {
@@ -444,12 +450,11 @@ try {
   if (what === 'mains') {
     // Realistic scenery on a processor alone: a small picture, and patience for the captures.
     const p = await visit({ viewport: { width: 720, height: 440 } });
-    p.setDefaultTimeout(120000);
     if (!process.argv.includes('--beau')) await p.evaluate(() => window.mandat.view.r.setPixelRatio(0.5));
     await p.fill('input[autocomplete=username]', 'Camille');
     await p.fill('input[type=password]', 'secret');
     await p.click('form .btn');
-    await p.waitForSelector('.top', { timeout: 15000 });
+    await p.waitForSelector('.top');
     // No graphics card here: the lightest scenery, chosen in advance, avoids the warning.
     await p.evaluate(() => {
       const { S, view } = window.mandat;
@@ -475,8 +480,8 @@ try {
         }),
       'le maire prend la main sur un habitant',
     );
-    await until(() => pilot('(q) => q.bodies'), 'corps et mouvements chargés', 60000);
-    await until(() => pilot("(q) => q.eye === 'seat' && q.dressed"), 'le joueur a un corps, vu de l’intérieur', 30000);
+    await until(() => pilot('(q) => q.bodies'), 'corps et mouvements chargés');
+    await until(() => pilot("(q) => q.eye === 'seat' && q.dressed"), 'le joueur a un corps, vu de l’intérieur');
     console.log('  allure, au volant :', await pace(p));
     await shot(p, '46-au-volant');
     const from = await pilot('(q) => [q.car.x, q.car.z]');
@@ -484,15 +489,14 @@ try {
     await until(
       () => pilot(`(q) => Math.hypot(q.car.x - ${from[0]}, q.car.z - ${from[1]}) > 0.05`),
       'la voiture avance',
-      40000,
     );
     await p.keyboard.up('w');
     ok(true, 'il conduit, mains sur le volant');
     await p.keyboard.down('Space');
-    await until(() => pilot('(q) => Math.abs(q.car.v) < 0.05'), 'la voiture s’arrête', 40000);
+    await until(() => pilot('(q) => Math.abs(q.car.v) < 0.05'), 'la voiture s’arrête');
     await p.keyboard.up('Space');
     await p.keyboard.press('f');
-    await until(() => pilot('(q) => q.strolls && q.dressed'), 'il marche, vu par ses propres yeux', 30000);
+    await until(() => pilot('(q) => q.strolls && q.dressed'), 'il marche, vu par ses propres yeux');
     const face = await pilot('(q) => q.walker.a');
     await p.mouse.move(430, 220);
     await p.mouse.down();
@@ -508,7 +512,6 @@ try {
     await until(
       () => pilot(`(q) => Math.abs(q.walker.a - ${face}) > 0.05`),
       'la souris tourne la tête et le corps suit',
-      20000,
     );
     console.log('  allure, à pied :', await pace(p));
     await shot(p, '47-a-pied');
@@ -581,7 +584,7 @@ try {
     );
     await p.goto(`http://localhost:${port}`);
     // The map size is asked before the game itself is loaded (see boot.ts).
-    await p.waitForFunction(() => window.mandat, undefined, { timeout: 30000 });
+    await p.waitForFunction(() => window.mandat);
     ok(await p.locator('.game .on:has-text("Campagne")').count(), 'l’accueil propose la campagne');
     await p.click('.game button:has-text("Défi")');
     await shot(p, '36-choix-partie');
@@ -589,7 +592,7 @@ try {
     await p.fill('input[autocomplete=username]', 'Camille');
     await p.fill('input[type=password]', 'secret');
     await p.click('form .btn');
-    await p.waitForSelector('.top', { timeout: 15000 });
+    await p.waitForSelector('.top');
     await p.evaluate(() => {
       window.mandat.S.report = null;
     });
@@ -639,7 +642,7 @@ try {
       });
     ok(!(await there()), 'la merveille du voisin est loin');
     await p.click('.shelf button:has-text("Flatiron")');
-    await until(there, 'un clic emmène voir celle d’un voisin', 20000);
+    await until(there, 'un clic emmène voir celle d’un voisin');
     await p.waitForTimeout(1500);
     await shot(p, '40-merveille');
     await p.setViewportSize({ width: 390, height: 780 });
@@ -675,7 +678,7 @@ try {
     // A fire set in a dry wood grows on its own.
     cli('weather', 'heatwave', '200');
     cli('event', '1', 'foret');
-    await until(() => god.evaluate(() => window.mandat.S.wild.heat.length > 0), 'feu de forêt', 40000);
+    await until(() => god.evaluate(() => window.mandat.S.wild.heat.length > 0), 'feu de forêt');
     ok(true, 'le feu prend et la météo change sur commande');
     await god.context().close();
   }
