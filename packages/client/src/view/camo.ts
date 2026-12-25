@@ -144,3 +144,25 @@ export const CLOTH: [number, number, number][] = [
   [0.7, 0.84, 1.12],
   [1.12, 0.86, 0.62],
 ];
+
+/**
+ * GLSL: what a soldier wears over the photographs of a body. The tint of their army, white in winter; faces, hands and
+ * boots stay as they are. A band of the colour of the town around both arms, and blood on the wounded. `at`: point of the
+ * body at rest, in centimetres. Writes `diffuseColor` and `stain`.
+ */
+export const FATIGUES = (v: { at: string; cloth: string; team: string; blood: string; on?: string }) => `
+{
+  float side = abs(${v.at}.x), high = ${v.at}.y, along = side * 0.72 + (150.0 - high) * 0.69;
+  if (${v.on ?? '1.0'} > 0.5) {
+    float bare = smoothstep(0.05, 0.13, diffuseColor.r - diffuseColor.b) * max(step(147.0, high), step(60.0, along) * step(21.0, side));
+    float cloth = (1.0 - bare) * smoothstep(10.0, 13.0, high), grey = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * ${v.cloth}, vec3(0.62, 0.66, 0.7) * (0.45 + 2.4 * grey), uWhiteArmy * 0.92), cloth);
+    if (side > 21.0 && high > 112.0) diffuseColor.rgb = mix(diffuseColor.rgb, ${v.team} * (0.55 + 0.9 * diffuseColor.g), smoothstep(26.0, 26.6, along) * (1.0 - smoothstep(35.0, 35.6, along)));
+  }
+  if (${v.blood} > 0.0) {
+    vec3 q = ${v.at} - vec3(9.0, 108.0, 8.0);
+    float w = sin(${v.at}.x * 0.9 + sin(${v.at}.y * 0.7) * 2.0) + sin(${v.at}.y * 0.5 + ${v.at}.z);
+    stain = 1.0 - smoothstep(0.0, 1.0, (length(q * vec3(1.0, 0.6, 0.8)) + w * 2.4) / (4.0 + ${v.blood} * 20.0));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.006, 0.004), min(1.0, stain * 2.2) * 0.92);
+  }
+}`;

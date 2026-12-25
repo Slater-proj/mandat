@@ -84,6 +84,8 @@ export const uni = {
   hour: { value: 20 },
   /** Leaves of the gardens: how golden, and how bare, 0 to 1. */
   gold: { value: 0 },
+  /** Real balconies and frames stand on the walls in view (see relief.ts): the painted ones step back. */
+  relief: { value: 0 },
   bare: { value: 0 },
   turf: { value: new T.Color() },
   turfK: { value: 0.6 },

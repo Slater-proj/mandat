@@ -6,7 +6,7 @@
  */
 
 import * as T from 'three';
-import { CLOTH, white } from './camo.ts';
+import { CLOTH, FATIGUES, white } from './camo.ts';
 import { CUTS, type Dress, HATS } from './dress.ts';
 import { DYE } from './dye.ts';
 import type { Pose } from './poses.ts';
@@ -176,22 +176,8 @@ function flesh(
         `#include <color_fragment>
         float skin = smoothstep(0.02, 0.12, diffuseColor.r - diffuseColor.b) * step(0.4, vMapUv.x) * step(vMapUv.x, 0.8);
         float stain = 0.0;
-        // Uniform of the army: its own tint, white in winter. Faces, hands and boots stay as they are.
-        float along = abs(vRest.x) * 0.72 + (150.0 - vRest.y) * 0.69;
-        if (uBand > 0.5) {
-          float bare = smoothstep(0.05, 0.13, diffuseColor.r - diffuseColor.b) * max(step(147.0, vRest.y), step(60.0, along) * step(21.0, abs(vRest.x)));
-          float cloth = (1.0 - bare) * smoothstep(10.0, 13.0, vRest.y), grey = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * uCloth, vec3(0.62, 0.66, 0.7) * (0.45 + 2.4 * grey), uWhiteArmy * 0.92), cloth);
-        }
         if (uWorn >= 0.0) diffuseColor.rgb = dyed(diffuseColor.rgb, vRest * 180.0 / uTall, uTop, uLow, uSelf, uWorn);
-        // Band of the army around both arms.
-        if (uBand > 0.5 && abs(vRest.x) > 21.0 && vRest.y > 112.0) diffuseColor.rgb = mix(diffuseColor.rgb, uTeam * (0.55 + 0.9 * diffuseColor.g), smoothstep(26.0, 26.6, along) * (1.0 - smoothstep(35.0, 35.6, along)));
-        if (uBlood > 0.0) {
-          vec3 q = vRest - vec3(9.0, 108.0, 8.0);
-          float w = sin(vRest.x * 0.9 + sin(vRest.y * 0.7) * 2.0) + sin(vRest.y * 0.5 + vRest.z) ;
-          stain = 1.0 - smoothstep(0.0, 1.0, (length(q * vec3(1.0, 0.6, 0.8)) + w * 2.4) / (4.0 + uBlood * 20.0));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.006, 0.004), min(1.0, stain * 2.2) * 0.92);
-        }`,
+        if (uBand > 0.5 || uBlood > 0.0) { ${FATIGUES({ at: 'vRest', cloth: 'uCloth', team: 'uTeam', blood: 'uBlood', on: 'uBand' })} }`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -329,6 +315,8 @@ export const ACTS: Record<string, string[]> = {
   drink: ['drink'],
 };
 
+/** Hips folded further back than this: somebody who leans out of a window. */
+const SILLED = -1.2;
 class Actor {
   readonly mesh: T.SkinnedMesh;
   readonly blood = { value: 0 };
@@ -581,7 +569,11 @@ class Actor {
     }
     // Lying on the belly, the head looks ahead.
     if (o.lay > 0.7) this.swing(B.Neck, Q.setFromAxisAngle(X, -0.75));
-    this.ground(o.lay ? 9 : 0);
+    // Behind a window sill the legs are folded back and touch nothing: the hips stay where they are.
+    if (o.legs[0] < SILLED) {
+      const up = this.look.rest[1] - this.p[B.Pelvis].y;
+      for (const p of this.p) p.y += up;
+    } else this.ground(o.lay ? 9 : 0);
   }
   private lean(a: number) {
     if (Math.abs(a) < 0.02) return;
@@ -719,7 +711,7 @@ class Actor {
     } else this.sample(this.clip, this.t, 1);
     this.solve();
     const armed = !!w.gun && o.lay >= 0,
-      posed = Math.abs(o.lay) > 0.02 || o.legs[0] > 1.2;
+      posed = Math.abs(o.lay) > 0.02 || o.legs[0] > 1.2 || o.legs[0] < SILLED;
     if (this.gun) this.gun.visible = false;
     if (jump || posed || w.eye) this.soles.L.on = this.soles.R.on = false;
     else this.plant(dt, x, z, a, sc);
@@ -765,6 +757,25 @@ class Actor {
     }
     this.mesh.matrixWorldNeedsUpdate = true;
     this.mesh.visible = true;
+  }
+  /**
+   * One attitude for the soldiers of the map (see ranks.ts), written as three lines per bone, then three for the weapon.
+   * `aim`: 0 across the chest, 1 at the shoulder; the weapon is not drawn when `gun` is null.
+   */
+  strike(name: string, t: number, o: Pose, gun: 'rifle' | 'tube' | null, aim: number, out: Float32Array) {
+    this.sample(name, t, 1);
+    this.solve();
+    if (Math.abs(o.lay) > 0.02 || o.legs[0] > 1.2 || o.legs[0] < SILLED) this.bend(o, !!gun && o.lay >= 0);
+    else this.lean(Math.max(0.1, o.lean));
+    if (gun) this.carry(gun, aim, 0, o.lay, () => new T.Object3D());
+    const N = this.p.length,
+      line = (b: number, m: T.Matrix4) => {
+        const e = m.elements;
+        for (let k = 0; k < 3; k++) out.set([e[k], e[k + 4], e[k + 8], e[k + 12]], (b * 3 + k) * 4);
+      };
+    for (let b = 0; b < N; b++)
+      line(b, M.compose(this.p[b], this.q[b], C.set(1, 1, 1)).multiply(M2.fromArray(this.look.inv, b * 16)));
+    line(N, gun ? (this.gun!.userData.m as T.Matrix4) : M.makeScale(0, 0, 0));
   }
   /** Height and build of a resident; hands on a wheel or a weapon belong to an ordinary body. */
   private build({ dress: d, self }: Who, k: number) {
@@ -824,6 +835,9 @@ class Actor {
     this.skeleton.dispose();
   }
 }
+
+/** Somebody who only poses: the attitudes of the soldiers of the map are taken from them, off stage. */
+export const model = (l: Look): Pick<Actor, 'strike' | 'dispose'> => new Actor(l, 'model', new T.Scene());
 
 interface Call {
   w: Who;

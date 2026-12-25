@@ -152,6 +152,7 @@ import { anchor, bother, plot, served, spots, type Verdict, verdict, within } fr
 import { Plaques } from './plaques.ts';
 import { ASTRIDE, pose, SEATED } from './poses.ts';
 import { land, open, sky, street, swap, twin, walls, weather } from './real.ts';
+import { Relief } from './relief.ts';
 import { busy, type Floor, gang, inWorks, props, step, steps, top, turned, works } from './rise.ts';
 import { between, block, rounding, STEPS } from './round.ts';
 import { cellsOf, insert, kerb, type Sketch, sketch, smooth, snap } from './routing.ts';
@@ -380,6 +381,7 @@ vG = (modelMatrix * vec4(position, 1.0)).xz;
         .replace('vL = position;', `vL = position;\n${ROLES}`);
     s.uniforms.uAwake = uni.awake;
     s.uniforms.uHour = uni.hour;
+    s.uniforms.uRelief = uni.relief;
     s.uniforms.uGold = uni.gold;
     s.uniforms.uBare = uni.bare;
     s.uniforms.uCold = uni.cold;
@@ -495,7 +497,7 @@ if (vWin.z > 0.5) {
   float far = smoothstep(0.45, 1.1, max(fw.x, fw.y)); m = mix(m, 2.0 * r.x * (r.z - r.y), far);
   // Whatever is painted goes with the wall: each building has its own shutters, and smoked, bronze or blue panes.
   vec3 wall = max(vColor.rgb, vec3(0.004)); float wl = dot(wall, vec3(0.3, 0.59, 0.11)), pot = fract(dot(vColor.rgb, vec3(91.7, 47.3, 73.1)));
-  vec3 shutter = pot < 0.24 ? vec3(0.2, 0.42, 0.45) : pot < 0.42 ? vec3(0.13, 0.27, 0.17) : pot < 0.58 ? vec3(0.09, 0.2, 0.38) : pot < 0.72 ? vec3(0.32, 0.08, 0.06) : pot < 0.86 ? vec3(0.3, 0.17, 0.09) : vec3(0.62, 0.6, 0.55);
+  vec3 shutter = shutterOf(vColor.rgb);
   if (kd > 3.5 && kd < 4.5) { float s = step(r.x + 0.02, dx) * step(dx, 0.34) * step(r.y, f.y) * step(f.y, r.z) * (1.0 - far); diffuseColor.rgb = mix(diffuseColor.rgb, shutter, s); }
   if (kd > 2.5 && kd < 3.5) diffuseColor.rgb = board(diffuseColor.rgb, c, f, far, house);
   vec3 glass = kd > 2.5 && kd < 3.5 ? mix(vec3(0.30, 0.34, 0.36), vec3(0.85, 0.74, 0.5), rn * 0.6) : mix(vec3(0.10, 0.17, 0.25), vec3(0.34, 0.50, 0.62), f.y * 0.55 + rn * 0.35);
@@ -972,6 +974,7 @@ export class View {
   private stale = new Set<number>();
   private home = new Map<number, number>();
   private life!: Life;
+  private relief!: Relief;
   private alps!: Alps;
   private plaques!: Plaques;
   private wasUnder = false;
@@ -1124,6 +1127,7 @@ export class View {
     }
     this.streams = new Streams(this.scene);
     this.mist = new Mist(this.scene, this.bed, HS);
+    this.relief = new Relief(this.scene, this);
     this.life = new Life(this, this.bMat, A, livery(lit({}, true)));
     this.alps = new Alps(this, this.life, this.bMat);
     this.plaques = new Plaques(this.scene, this.bMat);
@@ -2141,6 +2145,8 @@ export class View {
     if (n === this.look3) return;
     this.look3 = n;
     this.people.open([0, mobile ? 140 : 420, mobile ? 260 : 1100][n], n > 1);
+    this.life.field.people.ranks.open([0, mobile ? 40 : 120, mobile ? 80 : 220][n], n > 1);
+    this.relief.level = n;
     if (!this.pilot.on) this.plain();
     this.clothe();
   }
@@ -4442,6 +4448,7 @@ export class View {
         this.rounds = o;
       }
       this.life.update(sec, uni.night.value);
+      this.relief.frame(S.buildings.values(), this.target.x, this.target.z, this.pilot.on ? 1e9 : this.zoom);
       this.life.gale.update(sec, t, this.zoom, this.target);
       this.climate(sec);
       if (this.frames % 900 === 0) {

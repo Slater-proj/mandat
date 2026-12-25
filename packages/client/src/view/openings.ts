@@ -28,6 +28,79 @@ const A = new T.Vector3(),
   U = new T.Vector3(),
   V = new T.Vector3(),
   N = new T.Vector3();
+/** One painted wall: where it stands, its bays and floors, and what is painted on it. */
+export interface Face {
+  /** Way it looks, distance to the origin that way, and extent along it (see `along`) and upwards. */
+  a: number;
+  off: number;
+  s0: number;
+  s1: number;
+  y0: number;
+  y1: number;
+  /** Width of a bay, height of a floor, and place of the first bay and floor. */
+  w: number;
+  h: number;
+  u0: number;
+  v0: number;
+  /** 1 windows, 2 glass wall, 3 shop fronts, 4 shutters, 5 wide windows: see WINDOWS in view.ts. */
+  kind: number;
+  tint: [number, number, number];
+}
+/** Kind of wall in the numbers its vertices carry: power cuts and offices in flats put aside. */
+export const kindOf = (z: number) => {
+  let k = Math.floor(z);
+  if (k > 9.5) k -= 10;
+  return k > 5.5 ? k - 4 : k;
+};
+/** The painted walls of a building, as drawn. */
+export function facesOf(q: Shape): Face[] {
+  const p = q.geo.getAttribute('position'),
+    g = q.geo.getAttribute('win'),
+    col = q.geo.getAttribute('color'),
+    ix = q.geo.index,
+    seen = new Map<string, Face>();
+  if (!p || !g) return [];
+  for (let t = q.from; t < q.to; t++) {
+    const [i, j, k] = [0, 1, 2].map((n) => (ix ? ix.getX(t * 3 + n) : t * 3 + n));
+    if (g.getZ(i) < 0.5) continue;
+    A.fromBufferAttribute(p, i);
+    B.fromBufferAttribute(p, j);
+    C.fromBufferAttribute(p, k);
+    if (q.at) for (const v of [A, B, C]) v.applyMatrix4(q.at);
+    N.crossVectors(U.subVectors(B, A), V.subVectors(C, A)).normalize();
+    if (Math.abs(N.y) > 0.02) continue;
+    const a = Math.atan2(N.x, N.z),
+      s = [A, B, C].map((v) => v.x * Math.cos(a) - v.z * Math.sin(a)),
+      y = [A.y, B.y, C.y],
+      u = [i, j, k].map((n) => g.getX(n)),
+      v = [i, j, k].map((n) => g.getY(n)),
+      [s0, s1, y0, y1] = [Math.min(...s), Math.max(...s), Math.min(...y), Math.max(...y)],
+      du = Math.max(...u) - Math.min(...u),
+      dv = Math.max(...v) - Math.min(...v);
+    if (du < 0.5 || dv < 0.5 || s1 - s0 < 0.05) continue;
+    // Bays may be counted from either end.
+    const lead = u[s.indexOf(s0)] <= u[s.indexOf(s1)],
+      w = (s1 - s0) / du,
+      from = Math.min(...u),
+      last = Math.max(...u),
+      f: Face = {
+        a,
+        off: A.x * Math.sin(a) + A.z * Math.cos(a),
+        s0,
+        s1,
+        y0,
+        y1,
+        w,
+        h: (y1 - y0) / dv,
+        u0: lead ? s0 + (Math.ceil(from - 1e-3) - from) * w : s0 + (last - Math.floor(last + 1e-3)) * w,
+        v0: y0 + (Math.ceil(Math.min(...v) - 1e-3) - Math.min(...v)) * ((y1 - y0) / dv),
+        kind: kindOf(g.getZ(i)),
+        tint: col ? [col.getX(i), col.getY(i), col.getZ(i)] : [0.7, 0.68, 0.62],
+      };
+    seen.set([a, f.off, s0, s1, y0, y1].map((n) => n.toFixed(2)).join(), f);
+  }
+  return [...seen.values()];
+}
 /** Every window of a building: those painted on its walls, from the grid its facades carry, and panes set in them. */
 export function windowsOf(q: Shape): Slot[] {
   const p = q.geo.getAttribute('position'),

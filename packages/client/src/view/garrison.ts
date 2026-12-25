@@ -343,7 +343,8 @@ export class Garrisons {
         y = roof ? s.y - (1 - rise) * 0.03 : s.y - 0.082 * size - (1 - rise) * 0.07;
       used.add(k);
       const p = roof ? kneel(firing ? 1 : 0.35, kick) : leanOut(firing ? 1 : 0.4, kick);
-      if (roof || rise > 0.05)
+      // Below the sill the wall hides him: a rifle must not come out before its owner.
+      if (roof || rise > 0.35)
         people.put(
           u.k === 'rocket' ? 'gunner' : u.k === 'eng' ? 'soldier' : SQUAD[i % SQUAD.length],
           x,

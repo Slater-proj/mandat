@@ -97,12 +97,13 @@ interface Someone {
 }
 const MOST = 180,
   FADE = 0.22;
-const SKIN = `
+/** Bends a body by its line of the texture of movements. */
+export const SKIN = `
 attribute vec4 skinIndex, skinWeight, aFrame, aDress; uniform highp sampler2D uReel;
 mat4 joint(float b, float f) { ivec2 p = ivec2(int(b + 0.5) * 3, int(f + 0.5)); vec4 x = texelFetch(uReel, p, 0), y = texelFetch(uReel, p + ivec2(1, 0), 0), z = texelFetch(uReel, p + ivec2(2, 0), 0); return mat4(x.x, y.x, z.x, 0.0, x.y, y.y, z.y, 0.0, x.z, y.z, z.z, 0.0, x.w, y.w, z.w, 1.0); }
 mat4 bent(float b) { mat4 a = joint(b, aFrame.x); return aFrame.z < 0.02 ? a : a * (1.0 - aFrame.z) + joint(b, aFrame.y) * aFrame.z; }
 mat4 posed() { mat4 m = bent(skinIndex.x) * skinWeight.x; if (skinWeight.y > 0.0) m += bent(skinIndex.y) * skinWeight.y; if (skinWeight.z > 0.0) m += bent(skinIndex.z) * skinWeight.z; if (skinWeight.w > 0.0) m += bent(skinIndex.w) * skinWeight.w; return m; }`;
-function bending<M extends T.Material>(m: M, reel: T.Texture, lit: boolean, tall = 180): M {
+export function bending<M extends T.Material>(m: M, reel: T.Texture, lit: boolean, tall = 180): M {
   m.onBeforeCompile = (s) => {
     s.uniforms.uReel = { value: reel };
     s.uniforms.uTall = { value: tall };

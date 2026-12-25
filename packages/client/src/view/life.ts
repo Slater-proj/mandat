@@ -1200,7 +1200,7 @@ export class Life {
     this.field.people.eye = on && this.v.pilot.level ? this.v.pilot.cam.position : close ? this.v.target : null;
     this.v.cast.reach = close ? 12 : 5;
     this.field.foot = on ? 1 : Math.min(1, Math.max(0.68, 0.68 + (this.v.zoom - 11) * 0.03));
-    this.field.people.begin();
+    this.field.people.begin(sec);
     this.garrisons.begin();
     for (const u of S.units.values()) {
       if (u.b) {
