@@ -19,7 +19,8 @@ export function tend(w: World, c: City, p: Persona, spare: number) {
     turn = (sw: GameSwitch, on: boolean) => {
       if (g[sw] !== on) apply(w, c, { k: 'wild', sw, on });
     };
-  const green = c.money < 900 ? 0 : p.eco > 38 || rich < 0 ? 1 : p.tradition > 5 && p.skill > 45 && rich > 9000 ? 3 : 2;
+  // Even a poor town keeps one gardener, until it can no longer pay anybody.
+  const green = c.money < 250 ? 0 : p.eco > 38 || rich < 0 ? 1 : p.tradition > 5 && p.skill > 45 && rich > 9000 ? 3 : 2;
   if (green !== c.greens.level) wild({ green });
   const plant = c.money < 1500 ? 0 : p.eco > 5 || p.skill > 65 ? 1 : p.eco > -45 ? 2 : 0;
   if (plant !== c.woods.plant) wild({ plant });

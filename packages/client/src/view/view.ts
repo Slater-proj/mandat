@@ -173,6 +173,13 @@ const HS = 0.34,
   M1 = MAP + 1,
   N = MAP * MAP;
 /** Colours of the tools on the ground. */
+/** Forest plans on the map: selective, clear-cut, protected. */
+const PLAN_TINT: [number, number, number][] = [
+  [0, 0, 0],
+  [255, 201, 51],
+  [226, 88, 72],
+  [70, 190, 150],
+];
 const ZONE_TINT = [
     [0, 0, 0],
     [70, 190, 95],
@@ -214,6 +221,8 @@ function quote(t: Tool, i: number): number {
       return S.wall[i] || S.road[i] ? 0 : COST.wall;
     case 'annex':
       return S.owner[i] ? 0 : COST.annex;
+    case 'forest':
+      return 0;
     case 'mend':
       return mendCost(S.road[i], S.surf[i]);
     default:
@@ -2690,6 +2699,12 @@ export class View {
         const c = TC[(S.owner[i] - 1) % 4];
         set(i, c[0], c[1], c[2], 105);
       }
+      if (t?.k === 'forest' && S.owner[i] === me) {
+        const plan = S.wood[i] & 3,
+          tint = PLAN_TINT[plan];
+        if (plan) set(i, tint[0], tint[1], tint[2], S.tree[i] ? 150 : 90);
+        continue;
+      }
       if (towns && S.quarter[i] && S.owner[i]) {
         const c = HUES[(S.quarter[i] - 1) % HUES.length],
           // A darker edge draws the border.
@@ -2848,7 +2863,12 @@ export class View {
           const w = Math.abs(cx(at) - cx(from)) + 1,
             h = Math.abs(cy(at) - cy(from)) + 1,
             size =
-              t.k === 'zone' || t.k === 'annex' || t.k === 'quarterPaint' || t.k === 'bulldoze' || t.k === 'mend'
+              t.k === 'zone' ||
+              t.k === 'annex' ||
+              t.k === 'quarterPaint' ||
+              t.k === 'bulldoze' ||
+              t.k === 'mend' ||
+              t.k === 'forest'
                 ? `${w} × ${h}`
                 : `${list.length * CELL_M} m${this.draws(t) && S.edit.shape === 'corner' ? `, virage ${bendName(this.sharp ? 0 : S.edit.bend, cx(at) - cx(from), cy(at) - cy(from))}` : ''}`;
           tip = {
@@ -3022,6 +3042,8 @@ export class View {
         return false;
       case 'mend':
         return S.road[i] > 0 && !own;
+      case 'forest':
+        return !own;
       case 'annex':
         return own && !god;
       case 'quarterPaint':

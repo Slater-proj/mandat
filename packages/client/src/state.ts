@@ -20,6 +20,7 @@ import {
   type DemoDTO,
   type EcoDTO,
   type FeatId,
+  type ForestPlan,
   type FurnitureKey,
   type FxDTO,
   featOf,
@@ -101,6 +102,8 @@ export type Tool =
   | { k: 'tree' }
   | { k: 'annex' }
   | { k: 'mend' }
+  /** Rectangle: what may be felled there. */
+  | { k: 'forest'; v: ForestPlan }
   | { k: 'wall' }
   | { k: 'rail'; two: boolean }
   | { k: 'exit' }

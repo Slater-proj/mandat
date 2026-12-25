@@ -360,6 +360,13 @@ const CATS: Cat[] = [
         desc: 'Les arbres filtrent l’air.',
       },
       {
+        t: { k: 'forest', v: 3 },
+        name: 'Coupes et réserves',
+        icon: I.Axe,
+        cost: 'gratuit',
+        desc: 'Encadrez une forêt et dites ce qu’on y coupe : un arbre par-ci par-là, tout, ou rien.',
+      },
+      {
         t: { k: 'annex' },
         name: 'Acheter',
         icon: I.Flag,

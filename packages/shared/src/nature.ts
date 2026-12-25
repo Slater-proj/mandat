@@ -188,11 +188,8 @@ export const NATURE_YEAR: Record<keyof NatureYear, string> = {
   hurt: 'accidents de chasse',
   sheep: 'bêtes d’élevage tuées',
   cared: 'animaux soignés',
-  crops: 'de récolte mangée',
+  crops: 'rations de récolte mangées',
 };
-/** Tonnes of carbon a grown tree cell keeps out of the air: two and a half football goals of ground, some 200 m². */
-export const CARBON = 2;
-
 /** Hands at work outdoors, shown for a while where they are. */
 export const TOILS = ['mow', 'trim', 'prune', 'rake', 'bed', 'fell', 'plant', 'slide', 'theft', 'snap'] as const;
 export type Toil = (typeof TOILS)[number];
