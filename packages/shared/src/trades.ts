@@ -3,6 +3,7 @@
  * stadium really employs players, coaches, guards, groundskeepers and snack sellers. Shops and factories first pick a
  * trade (bakery, garage, brewery...) from their unique seed, then use the roster of that trade.
  */
+import { YARD } from './building.ts';
 import type { BType } from './catalog.ts';
 
 /** Working hours: start hour of each shift. A shift lasts eight hours; `night` crosses midnight. */
@@ -232,6 +233,16 @@ export const FACTORIES: Trade[][] = [
 ];
 const pick = (list: Trade[], seed: number) => list[Math.abs(Math.imul(seed, 2654435761) >>> 8) % list.length];
 
+/** A builders' yard, whatever the workshop was before (see building.ts). */
+export const BUILDERS: Trade = trade(
+  'Entreprise de construction',
+  'maçon·ne|4|0|day|10',
+  'grutier·ère|1|1|day|18|con',
+  'charpentier·ère|2|1|day|14',
+  'couvreur·se|1|1|day|14',
+  'conducteur·rice d’engins|2|0|day|12',
+  'chef·fe de chantier|1|2|day|28|amb',
+);
 /** Rosters of every other building. */
 export const ROSTERS: Partial<Record<BType, Post[]>> = {
   hall: roster(
@@ -543,13 +554,21 @@ export const ROSTERS: Partial<Record<BType, Post[]>> = {
 const FALLBACK = roster('employé·e|1|0|day|0');
 
 /** Trade of a shop or factory: fixed by its seed and level. */
-export const tradeOf = (type: BType, level: number, seed: number): Trade | null =>
-  type === 'com' ? pick(SHOPS[level - 1], seed) : type === 'ind' ? pick(FACTORIES[level - 1], seed) : null;
-export const rosterOf = (type: BType, level: number, seed: number): Post[] =>
-  tradeOf(type, level, seed)?.posts ?? ROSTERS[type] ?? FALLBACK;
+export const tradeOf = (type: BType, level: number, seed: number, look = 0): Trade | null =>
+  type === 'com'
+    ? pick(SHOPS[level - 1], seed)
+    : type === 'ind'
+      ? look === YARD
+        ? BUILDERS
+        : pick(FACTORIES[level - 1], seed)
+      : null;
+export const rosterOf = (type: BType, level: number, seed: number, look = 0): Post[] =>
+  tradeOf(type, level, seed, look)?.posts ?? ROSTERS[type] ?? FALLBACK;
 /** Every distinct profession in the game. */
 export const PROFESSIONS = [
   ...new Set(
-    [...[...SHOPS, ...FACTORIES].flat().map((t) => t.posts), ...Object.values(ROSTERS)].flat().map((p) => p.name),
+    [...[...SHOPS, ...FACTORIES, [BUILDERS]].flat().map((t) => t.posts), ...Object.values(ROSTERS)]
+      .flat()
+      .map((p) => p.name),
   ),
 ];

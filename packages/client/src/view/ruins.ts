@@ -66,10 +66,12 @@ function rubble(k: Kit, q: RuinDTO, y: number) {
   );
   // Stumps along the old facade, higher in the corners.
   const e = L * 0.72,
-    m = Math.ceil(q.n * 2.4);
+    m = Math.ceil(q.n * 2.4),
+    // Carried away lorry by lorry: the walls go first, then the heap shrinks.
+    left = q.cart ? q.cart / (q.loads ?? q.cart) : 1;
   for (let s = 0; s < 4; s++)
     for (let i = 0; i < m; i++) {
-      if (k.rnd() < 0.42) continue;
+      if (k.rnd() < 0.42 || left < 0.75) continue;
       const u = ((i + 0.5) / m - 0.5) * 2 * e,
         h = r(0.05, 0.16) + (Math.abs(u) > e * 0.7 ? r(0.05, 0.12) * (1 + q.lv) : 0);
       s < 2
@@ -78,6 +80,7 @@ function rubble(k: Kit, q: RuinDTO, y: number) {
     }
   const count = Math.min(70, Math.round(12 + q.n * q.n * 4 + q.lv * 5));
   for (let i = 0; i < count; i++) {
+    if (i > count * left) break;
     const a = r(0, 6.28),
       d = Math.sqrt(k.rnd()) * L * 0.86,
       up = Math.max(0, 1 - d / L) * (0.05 + q.lv * 0.05);
@@ -91,7 +94,7 @@ function rubble(k: Kit, q: RuinDTO, y: number) {
       i % 4 ? c : '#6a635a',
     );
   }
-  for (let i = 0; i < 3 + q.n * 2; i++)
+  for (let i = 0; i < (3 + q.n * 2) * left; i++)
     chunk(
       r(-0.6, 0.6) * L,
       r(0.05, 0.12) + q.lv * 0.03,
@@ -160,7 +163,7 @@ export class Ruins {
         // While the walls are still coming down, nothing lies on the ground.
         return t === undefined || sec > t;
       }),
-      key = `${sky().season}/${l.map((q) => `${q.i}:${Math.floor(q.w / 8)}`).join()}`;
+      key = `${sky().season}/${l.map((q) => `${q.i}:${Math.floor(q.w / 8)}:${q.cart ?? ''}`).join()}`;
     if (key === this.key && !force) return;
     this.key = key;
     this.field.geometry.dispose();

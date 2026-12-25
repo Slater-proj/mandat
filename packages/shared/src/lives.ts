@@ -123,6 +123,7 @@ export const MOVES = {
   mood: 'mal-être',
   freedom: 'manque de libertés',
   taxes: 'impôts trop lourds',
+  needs: 'besoins non satisfaits',
 } as const;
 export type MoveReason = keyof typeof MOVES;
 export const MOVE_KEYS = Object.keys(MOVES) as MoveReason[];

@@ -50,6 +50,13 @@ export const SECTIONS: Section[] = [
     icon: I.Building2,
     pages: [
       page('city', 'Ville', I.Building2, ALL, 'population logement chômage quartier peuple racines'),
+      page(
+        'needs',
+        'Besoins',
+        I.Smile,
+        ALL,
+        'classes sociales satisfaction manque attentes riches pauvres consommation',
+      ),
       page('citizens', 'Habitants', I.Users, ALL, 'gens annuaire personne chercher quelqu’un démographie'),
       page('nature', 'Nature', I.Leaf, ALL, 'météo pollution animaux faune forêt air eau'),
       page(

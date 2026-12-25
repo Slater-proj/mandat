@@ -61,11 +61,13 @@ import { Face } from './face.tsx';
 import { Folk, Roots } from './heritage.tsx';
 import { Me } from './home.tsx';
 import { Nature, Population } from './life.tsx';
+import { Heirlooms, HomeNeeds, Listing, Needs } from './needs.tsx';
 import { Counsel, Loans, Quarters, Vision } from './plan.tsx';
 import { Chroniques, Defense, Exil, Gestures, Habits, Recherche, Talk, Urbanisme } from './power.tsx';
 import { Quests } from './quest.tsx';
 import { Regime } from './regime.tsx';
 import { Rescue, Squad } from './rescue.tsx';
+import { Worksite } from './site.tsx';
 import { Transport } from './sky.tsx';
 import { Upkeep } from './street.tsx';
 import { Twin } from './twin.tsx';
@@ -82,6 +84,7 @@ export const LAYERS: [string, string][] = [
   ['territory', 'Territoires'],
   ['veins', 'Gisements'],
   ['underground', 'Réseaux enterrés'],
+  ['needs', 'Besoins'],
   ['value', 'Attractivité'],
   ['standing', 'Niveau de vie'],
   ['price', 'Prix du terrain'],
@@ -133,7 +136,7 @@ const close = () => setPanel(S.panel);
 /** Observers and gods have no life in town: neither job nor candidacy. */
 const living = () => S.me?.mode === 'mayor' || S.me?.mode === 'citizen';
 
-function Ville({ c }: { c: CityDTO }) {
+function Ville({ c, view }: { c: CityDTO; view: View }) {
   const [m, setM] = useState<'pop' | 'money' | 'trust' | 'mood' | 'crime'>('pop'),
     h = c.history,
     cov = c.cover;
@@ -160,6 +163,7 @@ function Ville({ c }: { c: CityDTO }) {
       <Roots c={c} />
       <Vision c={c} />
       <Counsel c={c} />
+      <Heirlooms c={c} view={view} />
       <Sec t="Évolution">
         <div class="chips">
           {(
@@ -1072,7 +1076,9 @@ export function Panels({ view }: { view: View }) {
   if (!c) return null;
   switch (S.panel) {
     case 'city':
-      return <Ville c={c} />;
+      return <Ville c={c} view={view} />;
+    case 'needs':
+      return <Needs key={c.id} c={c} view={view} />;
     case 'budget':
       return <Budget key={c.id} c={c} />;
     case 'laws':
@@ -1444,6 +1450,7 @@ export function Info({ view }: { view: View }) {
       <Sheet key={b.id} title={b.name} sub={S.cities[b.city]?.name} onClose={closeInfo}>
         <p class={`state ${b.on ? '' : 'off'}`}>{b.on ? 'En service' : b.why || 'Hors service'}</p>
         {b.output && <p>{b.output}</p>}
+        <Worksite key={`w${b.id}`} b={b} />
         <Estate id={b.id} />
         {b.beside && (
           <p class="state off">
@@ -1458,6 +1465,8 @@ export function Info({ view }: { view: View }) {
             {b.price > 0 && <span>Valeur : {eur(b.price)}</span>}
           </p>
         )}
+        <HomeNeeds b={b} />
+        <Listing key={`l${b.id}`} b={b} />
         <Recruit b={b} />
         <Evolve b={b} />
         <Squad id={b.id} view={view} />

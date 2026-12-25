@@ -32,6 +32,8 @@ export async function twin(w: World, city: number, cmd: Command, alive = () => t
       const q = deserialize(s),
         c = q.cities[city];
       await breath();
+      // Another game may have been opened meanwhile, on a map of another size.
+      if (!alive()) return { ok: false, msg: 'Simulation interrompue', gaps: [] };
       q.rng.state = (q.rng.state + k * 7919) | 0;
       if (decided) {
         // The question is what the decision does, not whether the council would let it pass.

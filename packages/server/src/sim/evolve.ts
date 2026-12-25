@@ -19,6 +19,7 @@ import { classOf } from './estate.ts';
 import { remember } from './people.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
+import { begin, settle } from './sites.ts';
 import type { Building, City, World } from './world.ts';
 import { manor, spread } from './world.ts';
 
@@ -31,16 +32,24 @@ export const upkeepOf = (b: Building) => (1 + EXT.upkeep * b.ext) * GEN.thrift *
 export const decay = (b: Building) => Math.max(b.wear, b.wild, 100 - b.hp) / 100;
 /** What the eye can tell of its age: 0 like new, 4 falling to pieces. */
 export const patina = (b: Building) => Math.min(4, Math.floor(b.wear / 20));
+/** What building a home, a shop or a workshop costs its owner. */
+const zoneCost = (b: Building) => 3200 * (manor(b) ? 1.5 : spread(b)) * b.lv ** 1.3 * (1 + b.q * 0.2);
 /** Price of bringing a derelict building back to life. */
 export function rescuePrice(b: Building): number {
   const def = BUILDINGS[b.type],
-    whole = def.cat === 'zone' ? 3200 * (manor(b) ? 1.5 : spread(b)) * b.lv ** 1.3 * (1 + b.q * 0.2) : def.cost * 0.7;
+    whole = def.cat === 'zone' ? zoneCost(b) : def.cost * 0.7;
   return Math.round((whole * (0.15 + decay(b) * 0.85)) / 10) * 10;
 }
 const isPublic = (b: Building) => BUILDINGS[b.type].cat !== 'zone' && !b.keep;
 /** Price of a piece of work, 0 when there is nothing to do. */
 export function workPrice(c: City, b: Building, k: Work): number {
-  if (!isPublic(b) || b.dead) return 0;
+  if (b.dead) return 0;
+  // Stone cutters and gilders: a listed house is repaired as it was, at the expense of the town.
+  if (b.listed && k !== 'repair') return 0;
+  if (!isPublic(b))
+    return !b.listed || k !== 'repair' || (b.wear < 8 && b.hp > 96)
+      ? 0
+      : Math.round((zoneCost(b) * 1.25 * (b.wear * 0.0022 + (100 - b.hp) * 0.004)) / 10) * 10;
   const marvel = isMarvel(b.type),
     // Stone that has seen centuries asks for less than its price suggests.
     base = Math.max(900, BUILDINGS[b.type].cost * (marvel ? 0.3 : 1));
@@ -58,9 +67,11 @@ export function workPrice(c: City, b: Building, k: Work): number {
 /** A site inside the walls: the building closes for a while, then opens better. */
 export function improve(w: World, c: City, b: Building | undefined, k: Work): Result {
   if (!b || b.city !== c.id || b.dead) return no('Ce bâtiment n’est pas à vous');
-  if (!isPublic(b)) return no('Ses propriétaires s’en chargent eux-mêmes');
+  if (b.listed && k !== 'repair') return no('Bâtiment classé : on le restaure, on ne le change pas');
+  if (!isPublic(b) && !b.listed) return no('Ses propriétaires s’en chargent eux-mêmes');
   if (b.firm) return no('Une société dirige ce site : rachetez-le d’abord');
-  if (b.ready > w.tick) return no('Un chantier est déjà en cours');
+  settle(w, b);
+  if (b.ready > w.tick || b.site) return no('Un chantier est déjà en cours');
   if (b.fire) return no('Éteignez d’abord l’incendie');
   const cost = workPrice(c, b, k);
   if (!cost)
@@ -75,15 +86,18 @@ export function improve(w: World, c: City, b: Building | undefined, k: Work): Re
   c.money -= cost;
   if (k === 'extend') b.ext++;
   if (k === 'renew') b.gen = genOf(c.tech.done);
-  if (k !== 'extend') {
+  // Repairs last as long as the scaffolding: the wear goes with it.
+  const shut = k !== 'repair' && b.type !== 'hall' && !w.divine;
+  if (k !== 'extend' && (k === 'renew' || !begin(w, b, 'mend'))) {
     b.wear = 0;
     b.hp = 100;
   }
   // Repairs are done around the staff; a new wing closes the place for a day or so.
-  if (k !== 'repair' && b.type !== 'hall' && !w.divine) {
+  if (shut) {
     b.ready = w.tick + TICKS_PER_HOUR * (k === 'extend' ? 12 : 6) * Math.max(1, Math.round(b.n / 2));
     b.on = false;
     b.why = 'En chantier';
+    begin(w, b, k === 'extend' ? 'wing' : 'gear');
   }
   w.dirtyBuildings.add(b.id);
   const what = BUILDINGS[b.type].name;
@@ -92,7 +106,7 @@ export function improve(w: World, c: City, b: Building | undefined, k: Work): Re
       ? `${what} : une aile en plus`
       : k === 'renew'
         ? `${what} : ${eraName(b.gen)}`
-        : `${what} : remis à neuf`,
+        : `${what} : les travaux commencent`,
     cost,
   );
 }
@@ -126,17 +140,20 @@ function age(w: World, b: Building) {
   }
   if (b.type === 'cabin') return;
   // An empty home is neither heated nor aired.
-  b.wear = clamp(b.wear + (b.type === 'res' && !b.res.length ? 0.8 : 0.35));
+  // The grant of a listed building pays for gutters and slates.
+  b.wear = clamp(b.wear + (b.type === 'res' && !b.res.length ? 0.8 : 0.35) * (b.listed ? 0.7 : 1));
   // Homes and shops: whoever has means repairs, then modernises, then adds a room.
   const lord = w.agents.get(b.owner) ?? w.agents.get(b.res[0]),
     rich = b.type === 'res' ? (lord ? classOf(w, lord) : 0) : b.cash > 300 ? 3 : b.cash > 0 ? 1 : 0;
-  if (b.wear < 30 || !r.chance(0.006 + rich * 0.012)) return;
+  if (b.wear < 30 || b.site || !r.chance(0.006 + rich * 0.012)) return;
   const gen = genOf(c.tech.done);
-  b.wear = 0;
-  b.hp = Math.max(b.hp, 100);
-  const newer = gen > b.gen && (rich > 1 || r.chance(0.4));
+  if (!begin(w, b, 'mend')) {
+    b.wear = 0;
+    b.hp = Math.max(b.hp, 100);
+  }
+  const newer = !b.listed && gen > b.gen && (rich > 1 || r.chance(0.4));
   if (newer) b.gen = Math.min(gen, b.gen + 2);
-  if (rich > 1 && b.ext < 2 && !CAR_PARKS[b.type] && r.chance(0.35)) b.ext++;
+  if (rich > 1 && !b.listed && b.ext < 2 && !CAR_PARKS[b.type] && r.chance(0.35)) b.ext++;
   if (lord && b.owner === lord.id) {
     lord.money -= 300 + rich * 250;
     remember(w, lord, newer ? 'A modernisé sa maison' : 'A refait la façade', 7);
@@ -156,7 +173,7 @@ export function maintain(w: World, c: City, reserve: number) {
     }
   };
   for (const b of w.buildings.values()) {
-    if (b.city !== c.id || !isPublic(b) || b.ready > w.tick || b.firm || b.shut) continue;
+    if (b.city !== c.id || !isPublic(b) || b.ready > w.tick || b.site || b.firm || b.shut) continue;
     if (b.wear > 45 || b.hp < 70) try1(b, 'repair', b.wear + (100 - b.hp));
     const cat = BUILDINGS[b.type].cat;
     if ((cat === 'services' || cat === 'order') && c.pop > 300 && b.ext < 2)

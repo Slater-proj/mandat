@@ -6,7 +6,6 @@ import {
   type BType,
   BUILDABLE,
   BUILDINGS,
-  CLASH,
   COST,
   type Command,
   callDef,
@@ -55,6 +54,7 @@ import {
   skiIssue,
   slopeMax,
   TECHS,
+  TENDERS,
   TICKS_PER_HOUR,
   taken,
   techOf,
@@ -63,8 +63,9 @@ import {
 import { crisisActions } from './actions.ts';
 import { disarm, forge, launch } from './atom.ts';
 import { plead, revolt, ruleOver } from './bonds.ts';
+import { firmName, tenderPrice } from './builders.ts';
 import { sendTo } from './calls.ts';
-import { ballot, force, levy, lobby } from './council.ts';
+import { ballot, clashOf, force, levy, lobby } from './council.ts';
 import { canSpeed, craftAct, lockOf, mayorOf, pickTalent, priceHere, talent } from './crafts.ts';
 import { CRISES, resolve } from './crises.ts';
 import { answerDebate } from './debate.ts';
@@ -83,6 +84,7 @@ import { haul } from './haulers.ts';
 import { legend, tale } from './heritage.ts';
 import { setGame } from './hunting.ts';
 import { lead } from './lead.ts';
+import { list } from './listing.ts';
 import { herald, marvelIssue } from './marvels.ts';
 import { gesture } from './meet.ts';
 import { knowsVein, survey, veinAt } from './minerals.ts';
@@ -98,11 +100,12 @@ import { clamp } from './rng.ts';
 import { mendArea } from './roadworks.ts';
 import { dropRoute, layRoute } from './routes.ts';
 import { reply } from './rumours.ts';
+import { begin, siteOrder } from './sites.ts';
 import { blocked } from './ski.ts';
 import { served } from './transport.ts';
 import { answer, propose } from './treaties.ts';
 import { askPeace, atWar, breakPact, canDeclare, declareWar, order, recruit, unitsOf, unqueue } from './war.ts';
-import { consume, grownTrees } from './works.ts';
+import { grownTrees } from './works.ts';
 import { type Building, type City, type Player, type Project, staked, type World } from './world.ts';
 import { order as orderMeasure } from './wrath.ts';
 
@@ -355,12 +358,19 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
         c.dirt = clamp(c.dirt + 4 + fair / 4000);
       }
       const b = w.addBuilding(c.id, t, cmd.x, cmd.y, n);
-      if (t !== 'park') for (const k of ['wood', 'stone'] as const) consume(w, c, k, Math.min(160, 10 * n * n));
+      // The crew, its price and its first orders. A friend takes his time, and cuts corners.
+      const site = begin(w, b, 'new'),
+        extra = site ? tenderPrice(c, cost) : 0;
+      c.money -= extra;
+      if (site && cmd.rig) {
+        site.pace *= 0.85;
+        site.risk *= 1.5;
+      }
       herald(w, c, t, cmd.x, cmd.y, false);
       watch(w, c, t);
       displease(w, c, t, cmd.x, cmd.y);
       const hours = Math.ceil((b.ready - w.tick) / TICKS_PER_HOUR);
-      return ok(`${d.name} : chantier de ${hours} heures`, cost);
+      return ok(`${d.name} : chantier de ${hours} heures${site ? `, ${firmName(w, site.firm)}` : ''}`, cost + extra);
     }
     case 'dropProject': {
       const q = c.projects.find((k) => k.id === cmd.id);
@@ -396,6 +406,11 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       w.dirtyBuildings.add(b.id);
       return ok('Consignes transmises aux équipes');
     }
+    case 'tender':
+      c.tender = cmd.rule;
+      return ok(`Marchés publics : ${TENDERS[cmd.rule].name.toLowerCase()}`);
+    case 'site':
+      return siteOrder(w, c, cmd);
     case 'improve': {
       const b = w.buildings.get(cmd.id);
       return b?.dead && b.city === c.id && b.type !== 'cabin' && cmd.do === 'repair'
@@ -405,6 +420,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     case 'hall': {
       const b = w.of(c.id, 'hall')[0];
       if (!b) return no('La ville n’a plus de mairie');
+      if (b.listed) return no('Votre mairie est classée : elle reste comme elle est');
       const cost = packHall(cmd) === b.look ? 0 : HALL_COST;
       if (poor(cost)) return no(`Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`);
       pay(cost);
@@ -464,6 +480,8 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       return setTariff(w, c, cmd.v);
     case 'lease':
       return lease(w, c, cmd.id, cmd.on);
+    case 'list':
+      return list(w, c, cmd.id, cmd.on);
     case 'threat':
       return answerThreat(w, c, cmd.do);
     case 'measure':
@@ -479,9 +497,9 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     case 'quarterDrop':
       return dropQuarter(w, c, cmd.id);
     case 'undo':
-      return undo(w, p?.id ?? 0);
+      return undo(w, p?.id ?? 0, c);
     case 'redo':
-      return redo(w, p?.id ?? 0);
+      return redo(w, p?.id ?? 0, c);
     case 'tree': {
       const l = cells(cmd, 400);
       if (!l) return no('Zone trop grande');
@@ -680,9 +698,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     case 'policy': {
       if (!POLICIES[cmd.id]) return no('Ordonnance inconnue');
       if (cmd.on === c.policies.includes(cmd.id)) return no(cmd.on ? 'Déjà en vigueur' : 'Pas en vigueur');
-      const clash = CLASH.map(([a, b]) => (a === cmd.id ? b : b === cmd.id ? a : '')).find((q) =>
-        c.policies.includes(q),
-      );
+      const clash = clashOf(c, cmd.id);
       if (cmd.on && clash) return no(`Incompatible avec : ${POLICIES[clash].name}`);
       const v = ballot(w, c, cmd.id, cmd.on);
       if (!v.ok) return no(`Le conseil rejette le texte : ${v.text}`);
