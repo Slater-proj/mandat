@@ -63,6 +63,8 @@ interface Lead {
   aid: number;
   fog: number;
   build: number;
+  /** The second weapon has its own rate of fire. */
+  small: { until: number; left: number };
 }
 /** Not saved: after a restart, units go back to their orders. */
 const leads = new WeakMap<World, Map<number, Lead>>();
@@ -81,6 +83,9 @@ const SILENT = 4,
   FOG = 60,
   THICK = 44,
   WIDE = 0.9;
+/** Machine gun beside the cannon, carbine of whoever carries a launcher: rifle bullets, whatever the main weapon. */
+const SMALL: LeadRule = { go: 0, gap: 1, hits: 6, dmg: 1, range: 6 },
+  SECOND = new Set<Unit['k']>(['tank', 'heavy', 'rocket']);
 /** Smoke thrown by led squads. Not saved either: it is gone in half a minute. */
 const veils = new WeakMap<World, { x: number; y: number; until: number }[]>();
 /** Is this unit in the smoke? Whoever aims at it aims badly. */
@@ -162,6 +167,7 @@ export function lead(w: World, c: City, q: Extract<Command, { k: 'lead' }>): Res
         aid: 0,
         fog: 0,
         build: 0,
+        small: { until: 0, left: 0 },
       }),
     );
   else if (w.tick - l.at > SILENT) [l.x, l.y] = [u.x, u.y];
@@ -236,25 +242,28 @@ function fire(w: World, u: Unit, l: Lead, r: LeadRule, foe: number, q: Extract<C
   // The player cannot be far ahead of the unit the others see.
   if (d2(from, u) > r.go * 3 + 1) return no('');
   if (q.nade) {
-    if (u.k !== 'inf' || w.tick < l.nade || q.X === undefined || q.Y === undefined) return no('');
+    if (!(u.k in MEN) || w.tick < l.nade || q.X === undefined || q.Y === undefined) return no('');
     if (Math.hypot(q.X - from.x, q.Y - from.y) > THROW) return no('');
     l.nade = w.tick + NADE;
     blast(w, q.X, q.Y, 0.8, 34, u);
     return ok('');
   }
-  if (w.tick >= l.until) {
-    l.until = w.tick + r.gap;
-    l.left = r.hits;
+  const side = !!q.small && SECOND.has(u.k),
+    c = side ? l.small : l;
+  if (side) r = SMALL;
+  if (w.tick >= c.until) {
+    c.until = w.tick + r.gap;
+    c.left = r.hits;
   }
-  const n = Math.min(l.left, q.n ?? 0);
+  const n = Math.min(c.left, q.n ?? 0);
   if (n <= 0) return no('');
   const prey = q.foe ? w.units.get(q.foe) : undefined,
     b = q.at ? w.buildings.get(q.at) : undefined,
     skill = VETERANCY[vetOf(u.xp)].dmg;
   if (prey && prey.city === foe) {
-    const k = UNITS[u.k].vs[UNITS[prey.k].skin] ?? 1;
+    const k = UNITS[side ? 'inf' : u.k].vs[UNITS[prey.k].skin] ?? 1;
     if (!k || d2(from, prey) > r.range + 1 || (!r.arc && !clear(w, from, prey, prey.fort))) return no('');
-    l.left -= n;
+    c.left -= n;
     if (r.blast) blast(w, prey.x, prey.y, r.blast, r.dmg * skill, u);
     else inflict(w, u, prey, n * r.dmg * k * skill * shelter(w, prey));
     return ok('');
@@ -262,7 +271,7 @@ function fire(w: World, u: Unit, l: Lead, r: LeadRule, foe: number, q: Extract<C
   if (b && b.city === foe) {
     const m = { x: b.x + b.n / 2, y: b.y + b.n / 2 };
     if (d2(from, m) > r.range + b.n || (!r.arc && !clear(w, from, m, b.id))) return no('');
-    l.left -= n;
+    c.left -= n;
     if (r.blast) blast(w, m.x, m.y, r.blast, r.dmg * skill, u);
     else hurt(w, b, n * r.dmg * (UNITS[u.k].vs.wall ?? 1) * 0.5, u.city);
     return ok('');

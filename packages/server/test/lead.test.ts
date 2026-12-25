@@ -165,4 +165,14 @@ describe('une unité menée par le joueur', () => {
     u.sup = 0;
     expect(news({ build: 1 }).ok).toBe(false);
   });
+  it('la mitrailleuse d’un char blesse comme un fusil, et ne vide pas le canon', () => {
+    u.k = 'tank';
+    const hp = e.hp;
+    expect(news({ n: 6, foe: e.id, small: true }).ok).toBe(true);
+    const bullets = hp - e.hp;
+    expect(bullets).toBeGreaterThan(0);
+    expect(bullets).toBeLessThan(15);
+    expect(news({ n: 6, foe: e.id, small: true }).ok).toBe(false);
+    expect(news({ n: 1, foe: e.id }).ok).toBe(true);
+  });
 });

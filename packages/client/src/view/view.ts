@@ -66,6 +66,7 @@ import {
   wearOf,
   whiteAt,
   YOUNG,
+  UNITS,
 } from '@mandat/shared';
 import * as T from 'three';
 import { type Level, measure } from '../drive/power.ts';
@@ -170,6 +171,7 @@ import { type Figure, seaside } from './seaside.ts';
 import { atWork, LIFT, roll } from './sirens.ts';
 import { type Felled, Site } from './site.ts';
 import { Steps } from './steps.ts';
+import { type Bulk, bulkOf, MAN, Solids, TRACKED } from './solids.ts';
 import { Streams } from './streams.ts';
 import { facing, HGV, onAvenue, planOf, Traffic } from './traffic.ts';
 import { HOLDS, LISTENING, type Moment, moment, place, platform, reply, Seats, shut } from './tribune.ts';
@@ -2275,22 +2277,36 @@ export class View {
   jolt(k: number) {
     this.life.shake = Math.max(this.life.shake, k);
   }
+  readonly solids = new Solids(this);
   /** Vehicles around the player, as drawn on the last frame. */
-  near(p: { x: number; z: number }, me: number) {
-    const l: { x: number; z: number }[] = [];
+  near(p: { x: number; z: number }, me: number): Bulk[] {
+    const l: Bulk[] = [];
     for (let k = 1; k < this.actors.length; k++)
       for (let i = 0; i < this.actors[k].count; i++) {
         if (this.actorIds[k][i] === me) continue;
         const e = this.actors[k].instanceMatrix.array,
           x = e[i * 16 + 12],
           z = e[i * 16 + 14];
-        if (Math.abs(x - p.x) + Math.abs(z - p.z) < 0.6) l.push({ x, z });
+        if (Math.abs(x - p.x) + Math.abs(z - p.z) > 0.8) continue;
+        const g = this.actors[k].geometry,
+          b = g.boundingBox ?? (g.computeBoundingBox(), g.boundingBox!),
+          big = Math.hypot(e[i * 16 + 4], e[i * 16 + 5], e[i * 16 + 6]);
+        l.push({
+          x,
+          z,
+          a: Math.atan2(e[i * 16 + 8], e[i * 16 + 10]),
+          long: (b.max.z - b.min.z) * 0.5 * big,
+          wide: (b.max.x - b.min.x) * 0.5 * big,
+          y: e[i * 16 + 13],
+          tall: b.max.y * big,
+        });
       }
     for (const [id, r] of this.rides)
-      if (id !== me && Math.abs(r.x - p.x) + Math.abs(r.z - p.z) < 0.6) l.push({ x: r.x, z: r.z });
+      if (id !== me && Math.abs(r.x - p.x) + Math.abs(r.z - p.z) < 0.8) l.push(bulkOf(r.s, r.x, r.z));
     // Nobody drives through a tank either.
     for (const u of S.units.values())
-      if (u.up < 0.3 && Math.abs(u.X - p.x) + Math.abs(u.Z - p.z) < 0.6) l.push({ x: u.X, z: u.Z });
+      if (u.up < 0.3 && Math.abs(u.X - p.x) + Math.abs(u.Z - p.z) < 0.6 && !u.b)
+        l.push({ x: u.X, z: u.Z, a: u.a, y: u.Y, unit: u.i, ...(UNITS[u.k].skin === 'foot' ? MAN : TRACKED) });
     return l;
   }
   /** Long jobs under way, done a few milliseconds at a time. */

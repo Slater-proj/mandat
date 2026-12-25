@@ -6,12 +6,14 @@
  */
 
 import * as T from 'three';
+import type { Model } from '../drive/arsenal.ts';
 import { CLOTH, FATIGUES, white } from './camo.ts';
 import { CUTS, type Dress, HATS } from './dress.ts';
 import { DYE } from './dye.ts';
 import type { Pose } from './poses.ts';
 import { TEAMS } from './teams.ts';
 import { bodyFor, UNIFORM } from './tint.ts';
+import { LAYOUT } from './weapons.ts';
 
 export type Kind =
   'woman' | 'man' | 'girl' | 'boy' | 'soldier' | 'swat' | 'police' | 'fire' | 'medic' | 'builder' | 'suit';
@@ -23,7 +25,7 @@ export interface Who {
   /** Movement asked for; without it, the pace decides between standing, walking and running. */
   act?: string;
   /** Weapon in the hands. */
-  gun?: 'rifle' | 'tube';
+  gun?: Model;
   /** The player seen from inside: no head, and hands on these two points of the world. */
   self?: { right: T.Matrix4; left: T.Matrix4; seen?: boolean; feet?: { right: T.Vector3; left: T.Vector3 } } | true;
   /** 0 to 1. */
@@ -348,6 +350,7 @@ class Actor {
   private z = 0;
   private v = 0;
   private gun: T.Object3D | null = null;
+  private model: Model | null = null;
   private seed: number;
   constructor(
     readonly look: Look,
@@ -601,13 +604,15 @@ class Actor {
   }
   /** Rifle: at the shoulder when `aim` is 1, across the chest when 0. */
   private carry(
-    kind: 'rifle' | 'tube',
+    kind: Model,
     aim: number,
     pitch: number,
     lay: number,
-    arms: (k: 'rifle' | 'tube') => T.Object3D,
+    arms: (k: Model) => T.Object3D,
   ) {
-    if (!this.gun) {
+    if (!this.gun || this.model !== kind) {
+      if (this.gun) this.scene.remove(this.gun);
+      this.model = kind;
       this.gun = arms(kind);
       this.scene.add(this.gun);
     }
@@ -629,7 +634,7 @@ class Actor {
     this.hold(M.clone(), kind);
   }
   /** Both hands on a weapon placed in the space of the body. */
-  private hold(m: T.Matrix4, kind: 'rifle' | 'tube') {
+  private hold(m: T.Matrix4, kind: Model) {
     const k = 72,
       pt = (x: number, y: number, z: number) => new T.Vector3(x * k, y * k, z * k).applyMatrix4(m),
       f = new T.Vector3().setFromMatrixColumn(m, 2),
@@ -639,10 +644,9 @@ class Actor {
       this.gun.visible = true;
       this.gun.userData.m = m.clone().scale(D.setScalar(k));
     }
-    const [gr, gl] =
-      kind === 'tube'
-        ? [pt(-0.02, -0.26, 0.1), pt(0.02, -0.2, 0.42)]
-        : [pt(-0.03, -0.235, 0.03), pt(0.045, -0.165, 0.5)];
+    const { right, left } = LAYOUT[kind],
+      gr = pt(...right.p),
+      gl = pt(...left.p);
     this.reach('R', gr, C.copy(y).multiplyScalar(-1).addScaledVector(x, -0.7));
     this.grip(
       'R',
@@ -669,7 +673,7 @@ class Actor {
     sc: number,
     o: Pose,
     far: boolean,
-    arms: (k: 'rifle' | 'tube') => T.Object3D,
+    arms: (k: Model) => T.Object3D,
   ) {
     const m = moves!,
       jump = Number.isNaN(this.x) || Math.hypot(x - this.x, z - this.z) > 0.4,
@@ -765,7 +769,7 @@ class Actor {
    * One attitude for the soldiers of the map (see ranks.ts), written as three lines per bone, then three for the weapon.
    * `aim`: 0 across the chest, 1 at the shoulder; the weapon is not drawn when `gun` is null.
    */
-  strike(name: string, t: number, o: Pose, gun: 'rifle' | 'tube' | null, aim: number, out: Float32Array) {
+  strike(name: string, t: number, o: Pose, gun: Model | null, aim: number, out: Float32Array) {
     this.sample(name, t, 1);
     this.solve();
     if (Math.abs(o.lay) > 0.02 || o.legs[0] > 1.2 || o.legs[0] < SILLED) this.bend(o, !!gun && o.lay >= 0);
@@ -866,7 +870,7 @@ export class Cast {
   limit = 0;
   constructor(
     private scene: T.Scene,
-    private arms: (k: 'rifle' | 'tube') => T.Object3D,
+    private arms: (k: Model) => T.Object3D,
   ) {}
   /** Fetches the movements, once. Without them everything stays drawn the simple way. */
   open(limit: number) {

@@ -190,6 +190,8 @@ export const Command = z.discriminatedUnion('k', [
     n: z.number().int().min(0).max(12).optional(),
     foe: z.number().int().optional(),
     at: z.number().int().optional(),
+    /** With the second weapon: machine gun of a tank, carbine of a gunner. */
+    small: z.boolean().optional(),
     /** A grenade, and where it lands. */
     nade: z.boolean().optional(),
     X: z
