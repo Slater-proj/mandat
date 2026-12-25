@@ -35,6 +35,7 @@ import {
 } from './industry.ts';
 import type { PlaceDTO } from './land.ts';
 import { LANDSCAPES } from './land.ts';
+import type { Album, LoreDTO } from './legends.ts';
 import type { HeirloomDTO, ListingDTO } from './listing.ts';
 import { type Feeling, GESTURES, type Gesture, type MoveReason } from './lives.ts';
 import {
@@ -55,6 +56,7 @@ import { MISSIONS, type MissionId, type OrbitDTO, type SagaDTO } from './saga.ts
 import { DEAL_KINDS, FURNITURE, type HouseDTO, type PlayMode, POWERS, type TreatyDTO } from './society.ts';
 import { type FeatId, type QuestDTO, SCENARIO_KEYS, type ScenarioId } from './story.ts';
 import { type Air, type LineDTO, MAX_STOPS, MAX_VEHICLES, type RouteDTO } from './transport.ts';
+import { MARCH_ANSWERS, type MarchDTO, SQUAT_ANSWERS, type SquatDTO } from './unrest.ts';
 import type { CounselDTO, VisionDTO } from './vision.ts';
 import type { Animal, Death, Options } from './wild.ts';
 
@@ -276,6 +278,9 @@ export const Command = z.discriminatedUnion('k', [
   /** Who sends help out, and one vehicle sent to a call by the mayor (`from`: a house, 0 for the closest). */
   z.object({ k: z.literal('duty'), s: z.enum(SERVICES), v: z.union([z.literal(0), z.literal(1), z.literal(2)]) }),
   z.object({ k: z.literal('dispatch'), call: z.number().int(), s: z.enum(SERVICES), from: z.number().int().min(0) }),
+  /** What the town hall answers to a march, or to the people living in an empty building. */
+  z.object({ k: z.literal('march'), id: z.number().int(), v: z.enum(MARCH_ANSWERS) }),
+  z.object({ k: z.literal('squat'), b: z.number().int(), v: z.enum(SQUAT_ANSWERS) }),
   z.object({ k: z.literal('roadworks'), v: z.union([z.literal(0), z.literal(1), z.literal(2)]) }),
   z.object({
     k: z.literal('plu'),
@@ -472,6 +477,8 @@ export const ClientMsg = z.discriminatedUnion('t', [
     x: c,
     y: c,
   }),
+  /** A legend was on the screen of the player: its number. */
+  z.object({ t: z.literal('sight'), i: z.number().int() }),
   z.object({ t: z.literal('admin'), line: z.string().trim().min(1).max(300) }),
   z.object({ t: z.literal('shout'), text: z.string().trim().min(1).max(200) }),
   z.object({ t: z.literal('option'), key: z.string().max(14), v: z.number().min(0).max(5000) }),
@@ -604,6 +611,8 @@ export type FxDTO =
     }
   /** People at work with plants. `d`: the way a tree falls or a slope slides, in radians. */
   | { k: 'toil'; t: Toil; x: number; y: number; d: number }
+  /** A march that turns bad: a charge, a shop window (`d`: the shop), a burning bin. Otherwise `d` is a direction. */
+  | { k: 'street'; t: 'charge' | 'smash' | 'bin'; x: number; y: number; d: number }
   | { k: 'shot'; x: number; y: number; X: number; Y: number; u: UnitKind | 'sam' | 'nest' | 'turret' | 'pulse' };
 /** Emergency vehicles on the move. */
 export type CrewKind = 'truck' | 'plane' | 'ambulance' | 'plow' | 'patrol';
@@ -662,6 +671,8 @@ export interface CrewDTO {
   h: number;
   o: number;
   w: number[];
+  /** Patient taken to hospital. */
+  a?: number;
 }
 export interface CallDTO {
   i: number;
@@ -680,6 +691,8 @@ export interface WildDTO {
   herds: { i: number; k: Animal; x: number; y: number; n: number; c: number; s: 0 | 1 | 2; f: number }[];
   crews: CrewDTO[];
   calls: CallDTO[];
+  marches: MarchDTO[];
+  squats: SquatDTO[];
   /** Cells blocked by a crashed car. */
   wrecks: number[];
   /** Rise of the water, in height steps. */
@@ -691,6 +704,8 @@ export interface WildDTO {
   /** Intensity of each burning cell, from 1 (smouldering) to 4 (inferno): [cell, intensity, cell, intensity...]. */
   heat: number[];
   ruins: RuinDTO[];
+  /** What nobody believes, and what it left behind (see legends.ts). */
+  lore: LoreDTO;
 }
 /** A decision waiting on the mayor's desk. */
 export interface FileDTO {
@@ -1219,6 +1234,8 @@ export interface MeDTO {
   /** Best medal of each challenge (1 gold to 3 bronze), best ending of the campaign, ambitions fulfilled. */
   medals: Partial<Record<ScenarioId, number>>;
   feats: FeatId[];
+  /** Legends heard of (1) or seen (2), and the day. */
+  album: Album;
   /** Town kept warm by the deputy while its mayor watches, or -1. */
   seat: number;
   /** Has not chosen yet how to take part in this game. */

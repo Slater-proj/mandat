@@ -34,6 +34,7 @@ import type {
 import {
   type Air,
   ALL_NETS,
+  type Album,
   ASH,
   ageOf,
   type Bond,
@@ -126,6 +127,7 @@ import { emptyHabitat, type Habitat, sense } from './habitat.ts';
 import type { Hauler } from './haulers.ts';
 import { newHouse } from './house.ts';
 import { seedAway } from './journeys.ts';
+import type { March } from './marches.ts';
 import { migrate2, type Save } from './migrate.ts';
 import { type Deposit, seedVeins } from './minerals.ts';
 import { blankFlows, type Wave } from './moves.ts';
@@ -133,10 +135,21 @@ import { clamp, Rng } from './rng.ts';
 import { RoadNet } from './roads.ts';
 import { reachable } from './routes.ts';
 import type { Site } from './sites.ts';
+import type { Squat } from './squats.ts';
 import { type General, newGeneral } from './tactics.ts';
 import { reached, seedFlora } from './terrain.ts';
 import { loadsOf, type Run } from './trucks.ts';
-import { type CityV21, migrate20, needsBuilding, needsV21 } from './upgrade21.ts';
+import {
+  type CityV21,
+  type Lore,
+  legendsPlayer,
+  legendsV21,
+  migrate20,
+  needsBuilding,
+  needsV21,
+  newLore,
+} from './upgrade21.ts';
+import { migrate21 } from './upgrade22.ts';
 import { CONVICTION } from './views.ts';
 
 export type Act =
@@ -361,6 +374,8 @@ export interface Crew {
   call: number;
   left: number;
   staff: number[];
+  /** Patient on the stretcher, on the way to hospital. */
+  rider?: number;
 }
 /** Somebody needs help: see calls.ts. */
 export interface Call {
@@ -754,6 +769,8 @@ export interface Player {
   quest: Quest | null;
   medals: Partial<Record<ScenarioId, number>>;
   feats: FeatId[];
+  /** Legends heard of, or met (see legends.ts). */
+  album: Album;
   /** Fame earned in office, talents chosen with it, and hundreds of inhabitants already celebrated. */
   fame: number;
   talents: TalentId[];
@@ -950,11 +967,16 @@ export class World {
   away: Partial<Record<Animal, Beast[]>> = {};
   /** Census of the wild: births, deaths and their causes, curves. */
   eco: Eco = blankEco();
+  /** Legends of the region (see legends.ts). */
+  lore: Lore;
   /** What animals sense, refreshed every day. */
   habitat: Habitat = emptyHabitat();
   crews: Crew[] = [];
   /** Calls for help still open. */
   calls: Call[] = [];
+  /** Crowds in the street, and people living in empty buildings. */
+  marches: March[] = [];
+  squats: Squat[] = [];
   /** Transport companies, and a number that moves with their fleets (see haulers.ts). */
   haulers: Hauler[] = [];
   /** Construction firms, and their vehicles on the road (see builders.ts, trucks.ts). */
@@ -1080,6 +1102,7 @@ export class World {
   constructor(seed: number, blank = false, kind?: Landscape) {
     this.seed = seed;
     this.rng = new Rng(seed);
+    this.lore = newLore(seed);
     const mk = () => new Uint8Array(CELLS);
     this.cover = {
       police: mk(),
@@ -1447,7 +1470,7 @@ export const encodeLayer = b64;
 
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 21,
+    v: 22,
     side: w.side,
     tick: w.tick,
     seed: w.seed,
@@ -1497,6 +1520,8 @@ const FIELDS = [
   'eco',
   'crews',
   'calls',
+  'marches',
+  'squats',
   'haulers',
   'builders',
   'runs',
@@ -1526,6 +1551,7 @@ const FIELDS = [
   'free',
   'turn',
   'fees',
+  'lore',
   'bared',
   'ward',
 ] as const;
@@ -1568,7 +1594,9 @@ export function deserialize(json: string): World {
   if (d.v === 20) migrate20(d);
   // Worlds saved while 1.8 was being written lack what came last.
   if (d.v === 21 && d.cities.some((c: City) => !c.heirlooms)) needsV21(d);
-  if (d.v !== 21) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v >= 21 && !d.lore) legendsV21(d);
+  if (d.v === 21) migrate21(d);
+  if (d.v !== 22) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -2067,6 +2095,7 @@ export const playerV3 = () => ({
   house: newHouse(-1),
   ...playerV7(),
   ...playerV8(),
+  ...legendsPlayer(),
 });
 export type { Resource };
 /** `low`: posture chosen by a player who leads the unit in person. */

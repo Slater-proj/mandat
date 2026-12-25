@@ -42,6 +42,11 @@ export interface Face {
   h: number;
   u0: number;
   v0: number;
+  /** Number of that bay and of that floor as the shader counts them, which way bays go, and number of the building. */
+  bay: number;
+  floor: number;
+  way: 1 | -1;
+  house: number;
   /** 1 windows, 2 glass wall, 3 shop fronts, 4 shutters, 5 wide windows: see WINDOWS in view.ts. */
   kind: number;
   tint: [number, number, number];
@@ -94,6 +99,10 @@ export function facesOf(q: Shape): Face[] {
         h: (y1 - y0) / dv,
         u0: lead ? s0 + (Math.ceil(from - 1e-3) - from) * w : s0 + (last - Math.floor(last + 1e-3)) * w,
         v0: y0 + (Math.ceil(Math.min(...v) - 1e-3) - Math.min(...v)) * ((y1 - y0) / dv),
+        bay: lead ? Math.ceil(from - 1e-3) : Math.floor(last + 1e-3) - 1,
+        floor: Math.ceil(Math.min(...v) - 1e-3),
+        way: lead ? 1 : -1,
+        house: Math.floor((g.getZ(i) - Math.floor(g.getZ(i))) * 512),
         kind: kindOf(g.getZ(i)),
         tint: col ? [col.getX(i), col.getY(i), col.getZ(i)] : [0.7, 0.68, 0.62],
       };
@@ -101,6 +110,35 @@ export function facesOf(q: Shape): Face[] {
   }
   return [...seen.values()];
 }
+/** Bays that already have something in front of them: a modelled balcony, an awning, a drain. Keys as in `spotOf`. */
+export function clutter(q: Shape, l: Face[]): Set<string> {
+  const p = q.geo.getAttribute('position'),
+    g = q.geo.getAttribute('win'),
+    ix = q.geo.index,
+    out = new Set<string>();
+  for (let t = q.from; t < q.to; t++) {
+    const k = [0, 1, 2].map((n) => (ix ? ix.getX(t * 3 + n) : t * 3 + n));
+    if (g.getZ(k[0]) > 0.5) continue;
+    A.fromBufferAttribute(p, k[0]);
+    B.fromBufferAttribute(p, k[1]);
+    C.fromBufferAttribute(p, k[2]);
+    if (q.at) for (const v of [A, B, C]) v.applyMatrix4(q.at);
+    for (const [n, f] of l.entries()) {
+      const [sin, cos] = [Math.sin(f.a), Math.cos(f.a)],
+        d = [A, B, C].map((v) => v.x * sin + v.z * cos - f.off);
+      if (Math.max(...d) < 0.015 || Math.min(...d) > 0.12) continue;
+      const s = [A, B, C].map((v) => v.x * cos - v.z * sin),
+        y = [A.y, B.y, C.y],
+        [b0, b1] = [Math.min(...s), Math.max(...s)].map((v) => (v - f.u0) / f.w),
+        [k0, k1] = [Math.min(...y), Math.max(...y)].map((v) => (v - f.v0) / f.h);
+      if (b1 < 0 || k1 < 0 || b0 > (f.s1 - f.u0) / f.w || k0 > (f.y1 - f.v0) / f.h) continue;
+      for (let b = Math.max(0, Math.floor(b0 + 0.05)); b < b1 - 0.05 && b < 80; b++)
+        for (let e = Math.max(0, Math.floor(k0 + 0.02)); e < k1 - 0.02 && e < 80; e++) out.add(spotOf(n, b, e));
+    }
+  }
+  return out;
+}
+export const spotOf = (face: number, bay: number, floor: number) => `${face}:${bay}:${floor}`;
 /** Every window of a building: those painted on its walls, from the grid its facades carry, and panes set in them. */
 export function windowsOf(q: Shape): Slot[] {
   const p = q.geo.getAttribute('position'),
@@ -184,7 +222,29 @@ export function windowsOf(q: Shape): Slot[] {
     o.floor = Math.round((o.y - low.y) / (o.h * 1.04));
     seen.set(`${o.x.toFixed(2)},${o.y.toFixed(2)},${o.z.toFixed(2)}`, o);
   }
-  return [...seen.values()];
+  return open([...seen.values()], q);
+}
+const RAY = new T.Ray(),
+  HIT = new T.Vector3();
+/** Walls go on under the slope of a roof, windows included: nobody looks out of those. */
+function open(l: Slot[], q: Shape): Slot[] {
+  const p = q.geo.getAttribute('position'),
+    ix = q.geo.index,
+    slopes: T.Vector3[][] = [];
+  for (let t = q.from; t < q.to; t++) {
+    const v = [0, 1, 2].map((n) => new T.Vector3().fromBufferAttribute(p, ix ? ix.getX(t * 3 + n) : t * 3 + n));
+    if (q.at) for (const o of v) o.applyMatrix4(q.at);
+    N.crossVectors(U.subVectors(v[1], v[0]), V.subVectors(v[2], v[0]));
+    const s = N.length(),
+      up = Math.abs(N.y) / s;
+    if (s > 0.02 && up > 0.2 && up < 0.97) slopes.push(v);
+  }
+  if (!slopes.length) return l;
+  return l.filter((o) => {
+    RAY.direction.set(Math.sin(o.a), 0, Math.cos(o.a));
+    RAY.origin.set(o.x, o.y + o.h * 0.35, o.z).addScaledVector(RAY.direction, 0.01);
+    return !slopes.some((v) => RAY.intersectTriangle(v[0], v[1], v[2], false, HIT) && HIT.distanceTo(RAY.origin) < 0.6);
+  });
 }
 /** Places along the rim of the highest flat roof, none under a ridge. */
 export function roofOf(q: Shape): Slot[] {

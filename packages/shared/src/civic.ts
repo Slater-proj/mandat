@@ -1,5 +1,6 @@
 /** Public life: rumours, municipal council, debates and local press. Contents and network shapes. */
 import type { Vec } from './catalog.ts';
+import type { LegendId } from './legends.ts';
 
 export type RumourKind =
   'till' | 'pact' | 'taxes' | 'water' | 'beast' | 'war' | 'school' | 'affair' | 'treasure' | 'rival';
@@ -231,5 +232,7 @@ export interface PaperDTO {
   portrait: { id: number; name: string; text: string } | null;
   letter: { id: number; name: string; text: string } | null;
   corner: string;
+  /** A blurred picture nobody can quite explain: which legend, its number, what the paper prints under it. */
+  photo?: { k: LegendId; n: number; text: string; note: string };
   whisper: string;
 }

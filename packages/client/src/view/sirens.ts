@@ -10,6 +10,8 @@ const RUSH: Partial<Record<CrewKind, number>> = { truck: 2, ambulance: 2.3, patr
 const CALM = 1.1;
 /** Shortest stay on the spot, in seconds: time to be seen at work. */
 export const STAY = 9;
+/** Seconds to roll the stretcher to the back of the ambulance and close the doors. */
+export const LIFT = 5;
 export interface Run extends Journey {
   crew: number;
   kind: CrewKind;
@@ -20,6 +22,9 @@ export interface Run extends Journey {
   /** Way back once the simulation has given it, and whether nobody waits for this vehicle any more. */
   back?: number[];
   over: boolean;
+  /** Patient who leaves with them, and seconds since the stretcher started to roll. */
+  rider: number;
+  lift: number;
 }
 function run(c: CrewDTO, p: number[], done = 0): Run {
   return {
@@ -32,6 +37,8 @@ function run(c: CrewDTO, p: number[], done = 0): Run {
     staff: c.w,
     home: false,
     over: false,
+    rider: c.a ?? 0,
+    lift: 0,
   };
 }
 /** What the server says of its crews. `late`: we have just arrived, those on the spot are there already. */
@@ -43,7 +50,10 @@ export function heed(all: Map<number, Run>, crews: CrewDTO[], late = false) {
     const r = all.get(c.i);
     if (!r) {
       if (!c.r) all.set(c.i, run(c, c.p, late && c.b ? 1 : 0));
-    } else if (c.r && !r.home) r.back = c.p;
+    } else if (c.r && !r.home) {
+      r.back = c.p;
+      r.rider = c.a ?? 0;
+    }
   }
   for (const [id, r] of all) if (!seen.has(id)) r.over = true;
 }
@@ -60,6 +70,10 @@ export function roll(all: Map<number, Run>, dt: number) {
     // Ploughs have nothing to do at the end of the street.
     if (r.home) all.delete(id);
     else if ((r.back || r.over) && (r.rest > STAY || r.kind === 'plow')) {
+      if (r.rider && r.lift < LIFT) {
+        r.lift += dt;
+        continue;
+      }
       const p = r.back ?? turned(r.p),
         j = journey({ i: r.i, m: 1, p, s: 0, d: 0, c: 0, t: r.f });
       all.set(id, { ...r, ...j, f: undefined, v: r.kind === 'plow' ? 0.55 : CALM, home: true });

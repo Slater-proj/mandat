@@ -1,5 +1,6 @@
 /** Army on the move: vehicles and squads added in 0.8, facing +z. White parts take the colour of the city. */
 import * as T from 'three';
+import { sapper } from './fleet.ts';
 import type { Kit } from './models.ts';
 
 const GREEN = '#6b7552',
@@ -54,15 +55,7 @@ export function troop(q: Kit, k: string): boolean {
       }
       return true;
     case 'eng':
-      // A small lorry full of tools, with its crane.
-      q.box(0, 0.035, -0.03, 0.12, 0.03, 0.26, GUN)
-        .box(0, 0.06, 0.06, 0.12, 0.08, 0.08, '#d9a53a')
-        .box(0, 0.095, 0.102, 0.1, 0.035, 0.004, '#26323d')
-        .box(0, 0.06, -0.08, 0.12, 0.035, 0.18, '#d9a53a')
-        .box(0, 0.142, 0.05, 0.08, 0.01, 0.06, '#ffffff')
-        .box(0.03, 0.09, -0.13, 0.02, 0.09, 0.02, GUN)
-        .box(-0.02, 0.17, -0.12, 0.13, 0.016, 0.016, GUN);
-      for (const s of [-1, 1]) for (const z of [0.06, -0.11]) q.box(s * 0.06, 0, z, 0.02, 0.05, 0.05, '#1d2024');
+      sapper(q);
       return true;
     case 'tank': {
       tracks(q, 0.115, 0.058, 0.42);

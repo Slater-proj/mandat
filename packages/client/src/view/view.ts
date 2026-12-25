@@ -121,6 +121,7 @@ import { cull, grove, type Planted, Sight } from './grove.ts';
 import { GUEST } from './hauling.ts';
 import { advance, boarding, guide, inside, type Journey } from './journeys.ts';
 import { doorOf, keyOf, kindOf, ownerOf, stands, yards } from './kerb.ts';
+import { Legends } from './legends.ts';
 import { STROLL } from './leisure.ts';
 import { Life } from './life.ts';
 import {
@@ -151,6 +152,7 @@ import { Mist } from './mist.ts';
 import { blades, bus, capsule, model, variants, walker } from './models.ts';
 import type { Shape } from './openings.ts';
 import { FISHING, Outdoors, WATCHING } from './outdoors.ts';
+import { Streets } from './parade.ts';
 import { LINE, whereabouts } from './pavement.ts';
 import { Pilot } from './pilot.ts';
 import { anchor, bother, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
@@ -165,7 +167,7 @@ import { readRules } from './rules.ts';
 import { Saloon } from './saloon.ts';
 import { Scenery } from './scenery.ts';
 import { type Figure, seaside } from './seaside.ts';
-import { atWork, roll } from './sirens.ts';
+import { atWork, LIFT, roll } from './sirens.ts';
 import { type Felled, Site } from './site.ts';
 import { Steps } from './steps.ts';
 import { Streams } from './streams.ts';
@@ -173,6 +175,7 @@ import { facing, HGV, onAvenue, planOf, Traffic } from './traffic.ts';
 import { HOLDS, LISTENING, type Moment, moment, place, platform, reply, Seats, shut } from './tribune.ts';
 import { bike, moto } from './twowheels.ts';
 import { vacant } from './vacant.ts';
+import { Walls } from './walls.ts';
 import { Ways } from './ways.ts';
 
 const HS = 0.34,
@@ -994,6 +997,12 @@ export class View {
   private home = new Map<number, number>();
   private life!: Life;
   private relief!: Relief;
+  /** Where nobody can stand: see walls.ts. */
+  readonly walls = new Walls(
+    (id) => this.shape(id),
+    (b) => this.yBase(b.x, b.y, b.n),
+  );
+  legends!: Legends;
   private alps!: Alps;
   private plaques!: Plaques;
   private wasUnder = false;
@@ -1147,9 +1156,13 @@ export class View {
     this.streams = new Streams(this.scene);
     this.mist = new Mist(this.scene, this.bed, HS);
     this.relief = new Relief(this.scene, this);
+    stands.clear = (x, z) => !this.walls.solid(x, z);
     this.life = new Life(this, this.bMat, A, livery(lit({}, true)));
     this.outdoors = new Outdoors(this, this.bMat);
+    this.streets = new Streets(this, this.bMat);
     this.alps = new Alps(this, this.life, this.bMat);
+    this.legends = new Legends(this);
+    this.scene.add(this.legends.group);
     this.plaques = new Plaques(this.scene, this.bMat);
     this.pilot = new Pilot(this);
     this.people = new Crowd(this.scene);
@@ -3696,6 +3709,7 @@ export class View {
     this.mark.visible = false;
     this.wet = [];
     this.people.begin(sec);
+    this.walls.begin();
     this.closet.cold = this.people.cold = Math.min(1, Math.max(0, (13 - S.weather.temp) / 14));
     this.held = [];
     // People step aside for each other before anybody is drawn.
@@ -3763,6 +3777,7 @@ export class View {
     this.crowd(n, wide);
     if (!wide && !this.wasUnder) seaside(this, this.life, this.bather);
     if (!this.wasUnder) this.alps.update(this.lap, this.bather);
+    if (!wide && !this.wasUnder) this.legends.people(this.bather, this.larger * FOLK);
     if (this.rides.size) this.park();
     this.people.end();
     this.life.umbrellas(this.wet);
@@ -3808,6 +3823,10 @@ export class View {
         x = o.x + (dx / (d || 1)) * 0.26;
         z = o.z + (dz / (d || 1)) * 0.26;
       }
+    }
+    if (!k && id !== this.pilot.who && this.zoom < 40) {
+      const p = this.walls.aside(x, z);
+      if (p) [x, z] = p;
     }
     const big = Math.max(0.01, size) * this.larger * (k === 3 || k === 4 || k >= this.idle ? 1 : CARS),
       y = this.yRoad(x, z) + up;
@@ -4133,8 +4152,12 @@ export class View {
       if (!b || !s) continue;
       const d = doorOf(b),
         out = j.age < 0 ? 0 : Math.PI,
-        x = d.x + (s.x - d.x) * u,
-        z = d.z + (s.z - d.z) * u;
+        // To the door of the car, on the side one comes from; right up to a bicycle.
+        side =
+          j.m === 1 || j.m === 5 ? (Math.cos(s.a) * (d.x - s.x) - Math.sin(s.a) * (d.z - s.z) < 0 ? -0.115 : 0.115) : 0,
+        [X, Z] = [s.x + Math.cos(s.a) * side, s.z - Math.sin(s.a) * side],
+        x = d.x + (X - d.x) * u,
+        z = d.z + (Z - d.z) * u;
       this.tread.mark(j.i, x, z, 0, j.t);
       this.actor(n, 0, j.i, x, z, Math.atan2(s.x - d.x, s.z - d.z) + out, 0, 0, this.beat > 0);
     }
@@ -4246,6 +4269,7 @@ export class View {
       R = Math.max(4, this.zoom * 1.5);
     if (wide || this.wasUnder) {
       this.outdoors.draw(true, 0);
+      this.streets.draw(true, 0, signs);
       this.life.signs(signs);
       this.life.podiums([]);
       return;
@@ -4261,6 +4285,7 @@ export class View {
     for (const b of S.buildings.values())
       if (Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) <= R) near.add(b.id);
     const rally = this.speakers(n, near);
+    this.streets.gather();
     for (const id of [...this.seats.keys()]) if (!rally.at.has(id)) this.seats.delete(id);
     for (const id of rally.at.keys()) {
       const came: number[] = [],
@@ -4272,7 +4297,8 @@ export class View {
       this.seats.set(id, s);
     }
     for (let i = 0; i < l.length; i += 3)
-      if ((l[i + 2] & (YOUNG - 1)) === 1) all.set(l[i + 1], (all.get(l[i + 1]) ?? 0) + 1);
+      if ((l[i + 2] & (YOUNG - 1)) === 1 && !this.streets.out.has(l[i]))
+        all.set(l[i + 1], (all.get(l[i + 1]) ?? 0) + 1);
     for (let i = 0; i < l.length && n[0] < 5900; i += 3) {
       const id = l[i],
         b = S.buildings.get(l[i + 1]),
@@ -4287,6 +4313,7 @@ export class View {
         id === this.pilot.who ||
         rally.who.has(id) ||
         out?.has(id) ||
+        this.streets.out.has(id) ||
         act === FISHING ||
         act === WATCHING ||
         (b.type === 'ski' && this.alps.away(id, b)) ||
@@ -4365,7 +4392,9 @@ export class View {
           this.watched.has(b.id) && !hears ? doorOf(b) : null,
           young ? 1 : 0,
         ),
-        { x: X, z: Z, a: dir } = at,
+        // Benches, kiosks, flower tubs: one walks around them.
+        [X, Z] = (this.zoom < 40 && !hears && this.walls.aside(at.x, at.z)) || [at.x, at.z],
+        dir = at.a,
         y =
           open && act !== 1 && !hears
             ? this.yBase(b.x, b.y, k) + 0.03
@@ -4447,9 +4476,20 @@ export class View {
     this.gangs(n, R);
     this.outdoors.draw(false, this.lapse);
     this.rescuers(n, R);
+    this.streets.draw(false, this.lapse, signs);
     this.life.signs(signs);
   }
   outdoors!: Outdoors;
+  streets!: Streets;
+  /** Somebody of this town in the street, in their own clothes, walking or not. */
+  walker(id: number, x: number, y: number, z: number, a: number, act?: Deed, walks = false) {
+    if (S.follow === id || S.agent?.id === id) this.circle(id, x, y, z);
+    const look = this.clothes(id);
+    if (this.folks(id, look, x, y, z, a, act) || this.body(id, look, x, y, z, a, 1, act)) return;
+    this.figure(this.drawn, id, look, x, y, z, a, {
+      gait: act === 'run' ? GAIT.run : walks && this.beat ? GAIT.walk : act === 'cheer' ? GAIT.cheer : GAIT.stand,
+    });
+  }
   get zoo() {
     return this.life.zoo;
   }
@@ -4480,13 +4520,26 @@ export class View {
         q = S.wild.calls.find((o) => o.i === r.call);
       if (Math.abs(X - this.target.x) + Math.abs(Z - this.target.z) > R) continue;
       // They step out one after the other, on the pavement side, and stand in front of the bonnet.
-      const put = (f: number, s: number, id: number, k: Dress | Kind, turn: number, act?: Deed, lying = 0) => {
+      const put = (f: number, s: number, id: number, k: Dress | Kind, turn: number, act?: Deed, lying = 0, up = 0) => {
         const x = X + Math.sin(a) * f - Math.cos(a) * s,
           z = Z + Math.cos(a) * f + Math.sin(a) * s;
-        const y = this.yRoad(x, z) - 0.012;
+        const y = this.yRoad(x, z) - 0.012 + up;
         if (!this.body(id, k, x, y, z, a + turn, 1, act, lying))
           this.figure(n, id, k, x, y, z, a + turn, { tilt: lying, who: Math.max(0, id) });
       };
+      if (r.rider && r.lift) {
+        // Along the pavement side to the back doors, one at each end of the stretcher, then in.
+        const t = Math.min(1, r.lift / (LIFT - 0.6)),
+          f = 0.42 - Math.min(1, t / 0.75) * 0.82,
+          s = t < 0.75 ? 0.24 : 0.24 * (1 - (t - 0.75) / 0.25);
+        if (r.lift > LIFT - 0.5) continue;
+        put(f, s, -r.rider, this.clothes(r.rider), 0, undefined, 1, 0.04);
+        const x = X + Math.sin(a) * f - Math.cos(a) * s,
+          z = Z + Math.cos(a) * f + Math.sin(a) * s;
+        this.streets.beds.push({ x, y: this.yRoad(x, z), z, a });
+        for (const i of [0, 1]) put(f + (i ? 0.11 : -0.11), s, r.staff[i] ?? 9e6 + r.crew * 2 + i, kind, Math.PI);
+        continue;
+      }
       for (let i = 0; i < 2; i++)
         if (r.rest > 1 + i * 0.8)
           put(
@@ -4497,7 +4550,8 @@ export class View {
             [-1.2, 2.2][i],
             i === 0 && kind !== 'police' ? 'work' : 'note',
           );
-      if (kind === 'medic' && q?.who) put(0.42, 0.22, -q.who, this.clothes(q.who), 1.6, undefined, 1);
+      const who = q?.who || r.rider;
+      if (kind === 'medic' && who) put(0.42, 0.22, -who, this.clothes(who), 1.6, undefined, 1);
     }
   }
   private gangs(n: number[], R: number) {
@@ -4657,6 +4711,7 @@ export class View {
       }
       this.life.update(sec, uni.night.value);
       this.relief.frame(S.buildings.values(), this.target.x, this.target.z, this.pilot.on ? 1e9 : this.zoom);
+      this.legends.update(sec, this.look3, this.wasUnder);
       this.life.gale.update(sec, t, this.zoom, this.target);
       this.climate(sec);
       if (this.frames % 900 === 0) {
@@ -4828,17 +4883,25 @@ export class View {
           this.fume.setXYZW(ns, tone, tone, tone * 1.02, 0.5 * Math.min(1, f * 9) * (1 - f) ** 1.4);
           this.smoke.setMatrixAt(ns++, this.m4);
         }
+    // Gas and smoke in the street, close to the ground.
+    for (const [x, y, z, size, f] of this.streets.puffs) {
+      if (ns >= this.smoke.instanceMatrix.count) break;
+      this.m4.compose(this.v.set(x, y, z), this.q.identity(), this.s3.setScalar(size * 2));
+      this.fume.setXYZW(ns, 0.93, 0.94, 0.92, 0.55 * Math.min(1, f * 6) * (1 - f));
+      this.smoke.setMatrixAt(ns++, this.m4);
+    }
     this.fume.needsUpdate = true;
     this.smoke.count = ns;
     this.smoke.instanceMatrix.needsUpdate = true;
     this.blaze.time.value = sec % 1000;
     this.blaze.lean.value = 0.45 * S.weather.wind * Math.cos(S.weather.dir + this.yaw);
-    this.hearths.forEach(([x, y, zz, s], i) => {
+    const lit = this.streets.fires.length ? [...this.hearths, ...this.streets.fires].slice(0, FIRES) : this.hearths;
+    lit.forEach(([x, y, zz, s], i) => {
       this.flames.setMatrixAt(i, this.m4.makeScale(s * 0.36, s * 0.52, s * 0.36).setPosition(x, y, zz));
     });
-    this.flames.count = this.hearths.length;
+    this.flames.count = lit.length;
     this.flames.instanceMatrix.needsUpdate = true;
-    this.life.soot(this.hearths, sec);
+    this.life.soot(lit, sec);
     this.fall(W, live, sec);
     this.splash(W, live, sec);
     // Shadows refresh one frame in three, and on every camera move. Far away, trees are simplified.

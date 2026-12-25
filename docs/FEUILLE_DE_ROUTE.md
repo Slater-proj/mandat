@@ -176,6 +176,10 @@ Issue d'un essai de la version en ligne par le commanditaire. Chaque point est r
 
 Demandé après la 1.8. Chaque ligne part de ce que le jeu fait déjà, pour l'améliorer plutôt que le doubler.
 
+### D'abord : même niveau partout, rien ne se traverse
+- [ ] Contrôle automatique dans le vrai jeu : habitants, véhicules, arbres et mobilier ne traversent ni murs, ni toits, ni voitures. *Critère : le contrôle passe sur plusieurs villes, à plusieurs heures.*
+- [ ] Modèles trop pauvres repris un par un : enseignes et panneaux vides, abris de jardin, dalles posées sur les tours, haies, climatiseurs, mobilier
+
 ### Images
 - [ ] Militaires du même dessin que les passants : mêmes corps, mêmes proportions, uniformes et armes soignés, aux fenêtres comme dans la rue
 - [ ] Façades plus détaillées de près : encadrements, corniches, balcons, gouttières, volets, vitrines, toits équipés ; mêmes couleurs dans les trois qualités
@@ -196,6 +200,12 @@ Demandé après la 1.8. Chaque ligne part de ce que le jeu fait déjà, pour l'a
 - [ ] Lieux de culte de plusieurs religions, aussi soignés que les merveilles
 - [ ] Spiritualité et radicalité de la population, nées de la société qu'on bâtit ; dans toutes les croyances comme hors d'elles, jamais liées à une seule
 - [ ] Tensions entre extrêmes si on les laisse monter ; attentats très rares, évitables, avec secours, deuil et enquête
+
+### Médias
+- [ ] Journaux, radios et télévisions : titres inventés, avec un propriétaire, une ligne, un public et une crédibilité ; bâtiments et équipes de tournage visibles
+- [ ] Presse indépendante, privée ou d'État : acheter un titre, subventionner, censurer, nommer un directeur, ou protéger la liberté de la presse
+- [ ] Manipulation : campagnes, fausses nouvelles, silence acheté. Chacun croit selon son instruction et ses opinions, et la confiance dans le média s'use quand le mensonge se voit
+- [ ] Enquêtes et scandales nés de faits réels de la partie (pots-de-vin, chantiers, promesses) : démentir, avouer, étouffer, sacrifier quelqu'un ; suites pour le maire, les élections et les journalistes
 
 ### Commerce
 - [ ] Zones commerciales : hypermarchés et grandes enseignes inventées (alimentation, mode, high-tech, bricolage, meubles), qui ouvrent plusieurs magasins reconnaissables

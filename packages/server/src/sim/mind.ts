@@ -39,6 +39,7 @@ import { bent, gaitOf, reckless, warmth, zeal } from './humours.ts';
 import { ANGLERS, angling, goesHunting, HUNTERS, outing, WATCHERS, watching } from './hunting.ts';
 import { lever } from './levers.ts';
 import { climb, DRIVE, sell } from './lives.ts';
+import { marching } from './marches.ts';
 import { marvelsOf } from './marvels.ts';
 import { circled, park, unpark } from './parking.ts';
 import { befriend, mark, remember } from './people.ts';
@@ -50,6 +51,7 @@ import { gossip } from './rumours.ts';
 import { onSlopes, slopesCall } from './ski.ts';
 import { fairWeather, outside, roadPace, skyMoment, snowDay } from './sky.ts';
 import { calling, invited } from './speech.ts';
+import { refuge } from './squats.ts';
 import { harden, shift } from './views.ts';
 import type { Act, Agent, Building, City, World } from './world.ts';
 
@@ -133,7 +135,7 @@ export function decide(w: World, a: Agent) {
     r = w.rng,
     n = a.need,
     age = w.age(a),
-    home = w.buildings.get(a.home) ?? null;
+    home = w.buildings.get(a.home) ?? refuge(w, a);
   const little = age < LITTLE;
   // The little ones stay with the parent who took them out, until that parent moves.
   if (little && home && a.at !== home.id && a.act !== 'study' && w.parentAt(a)) {
@@ -276,6 +278,11 @@ export function decide(w: World, a: Agent) {
     ) {
       const hall = w.of(a.city, 'hall')[0];
       if (hall) offer('protest', (45 - a.trust) * 1.3 + a.tr.agr * 0.35 - 12, hall, 2);
+    }
+    const walk = w.marches.length ? marching(w, c, a) : 0;
+    if (walk) {
+      const hall = w.of(a.city, 'hall')[0];
+      if (hall) offer('protest', 130 - a.trust * 0.5, hall, walk);
     }
     if (age >= ADULT && c.candidates.length && h > 16) {
       const mine = c.candidates.some((k) => k.id === a.id),

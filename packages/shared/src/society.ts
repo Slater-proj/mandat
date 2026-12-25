@@ -275,6 +275,7 @@ export const POWERS = {
   quake: { name: 'Séisme', desc: 'La terre tremble ici' },
   bolt: { name: 'Foudre', desc: 'Un éclair, précis' },
   flood: { name: 'Crue', desc: 'Les rivières montent' },
+  legend: { name: 'Légende', desc: 'Fait paraître la légende qui se plaît à cet endroit' },
   calm: { name: 'Apaiser', desc: 'Éteint, assèche, répare tout' },
   gold: { name: 'Prospérité', desc: '50 000 € à la ville' },
   joy: { name: 'Bonheur', desc: 'La ville rayonne' },

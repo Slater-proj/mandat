@@ -60,8 +60,10 @@ import { fileDTO, projectDTO } from './sim/files.ts';
 import { creditOf, financeOf, revenue } from './sim/finance.ts';
 import { extensionPrice, homePrice, mayorPay, resale } from './sim/house.ts';
 import { gameDTO } from './sim/hunting.ts';
+import { loreDTO } from './sim/legends.ts';
 import { listingDTO, patrimony } from './sim/listing.ts';
 import { goalProgress } from './sim/lives.ts';
+import { levelOf, officers, present } from './sim/marches.ts';
 import { helpFor } from './sim/meet.ts';
 import { homeNeeds, needsDTO, needsLayer } from './sim/needs.ts';
 import { badNeighbour } from './sim/nuisance.ts';
@@ -148,6 +150,7 @@ export const wildDTO = (w: World): WildDTO => ({
     h: k.base,
     o: k.call,
     w: k.staff,
+    ...(k.rider && { a: k.rider }),
   })),
   calls: w.calls.map((q) => ({
     i: q.id,
@@ -160,11 +163,34 @@ export const wildDTO = (w: World): WildDTO => ({
     u: q.until,
     d: q.done,
   })),
+  marches: w.marches.map((m) => ({
+    i: m.id,
+    c: m.city,
+    k: m.cause,
+    at: m.at,
+    u: m.until,
+    way: m.way,
+    v: m.answer,
+    l: levelOf(m),
+    w: w.tick < m.at ? [] : present(w, m).map((a) => a.id),
+    p: officers(w, m),
+    b: m.broken,
+    j: m.jailed,
+  })),
+  squats: w.squats.map((s) => ({
+    b: s.b,
+    c: s.city,
+    n: s.who.length,
+    w: s.who.filter((id) => w.agents.get(id)?.at === s.b),
+    s: s.since,
+    v: s.answer,
+  })),
   wrecks: w.wrecks.map((k) => k.i),
   flood: w.flood,
   dry: r(w.dry),
   snow: r(w.snowpack),
   ruins: w.ruins.map(({ day: _, ...q }) => ({ ...q, w: r(q.w) })),
+  lore: loreDTO(w),
   heat: [...w.heat].flatMap(([i, h]) => [i, Math.max(1, Math.ceil(h))]),
 });
 /** The forecast travels as hours from now: only the server knows what time it is in the sky. */
@@ -494,6 +520,7 @@ export const meDTO = (w: World, p: Player, canLapse = false): MeDTO => ({
   quest: p.mode === 'watch' || p.mode === 'god' ? null : questDTO(w, p),
   medals: p.medals,
   feats: p.feats,
+  album: p.album,
   fame: p.fame,
   talents: p.talents,
 });

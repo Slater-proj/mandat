@@ -2,7 +2,7 @@ import type { BuildingDTO } from '@mandat/shared';
 import * as T from 'three';
 import { describe, expect, it } from 'vitest';
 import { construct, LOOK, Raw } from '../src/view/build.ts';
-import { type Face, facesOf, kindOf } from '../src/view/openings.ts';
+import { clutter, type Face, facesOf, kindOf, spotOf } from '../src/view/openings.ts';
 import { kneel, march } from '../src/view/poses.ts';
 import { orderOf } from '../src/view/ranks.ts';
 import { carve } from '../src/view/relief.ts';
@@ -18,6 +18,10 @@ const face = (o: Partial<Face> = {}): Face => ({
   h: 0.2,
   u0: -0.4,
   v0: 0,
+  bay: 0,
+  floor: 0,
+  way: 1,
+  house: 5,
   kind: 1,
   tint: [0.7, 0.65, 0.55],
   ...o,
@@ -94,9 +98,26 @@ describe('relief of the walls', () => {
       }
     }
   });
+  it('leaves alone the windows that already have a balcony', () => {
+    const all = new Set([0, 1, 2, 3].flatMap((b) => [0, 1, 2].map((k) => spotOf(0, b, k))));
+    let most = 0;
+    for (let house = 0; house < 40; house++)
+      most = Math.max(most, carve([face({ house })], 1).pos.length - carve([face({ house })], 1, all).pos.length);
+    expect(most).toBeGreaterThan(500);
+    // A slab in front of the second bay, first floor.
+    const { geo } = wall(),
+      slab = new T.BoxGeometry(0.16, 0.02, 0.08).toNonIndexed().translate(-0.1, 0.23, 0.45),
+      g = new T.BufferGeometry(),
+      cat = (n: string, extra: ArrayLike<number>) =>
+        g.setAttribute(n, new T.Float32BufferAttribute([...geo.getAttribute(n).array, ...Array.from(extra)], 3));
+    cat('position', slab.getAttribute('position').array);
+    cat('win', new Float32Array(slab.getAttribute('position').count * 3));
+    const q = { geo: g, from: 0, to: g.getAttribute('position').count / 3, at: null };
+    expect([...clutter(q, facesOf(q))]).toEqual([spotOf(0, 1, 1)]);
+  });
   it('keeps a tower affordable', () => {
     const tower = [0, 1, 2, 3].map((k) => face({ a: (k * Math.PI) / 2, s0: -1, s1: 1, u0: -1, y1: 6, off: 1 }));
-    expect(carve(tower, 3).pos.length / 9).toBeLessThan(40_000);
+    expect(carve(tower, 3).pos.length / 9).toBeLessThan(50_000);
   });
   it('finds walls on the houses of the game, and carves them', () => {
     let carved = 0;

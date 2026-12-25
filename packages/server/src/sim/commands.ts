@@ -88,6 +88,7 @@ import { setGame } from './hunting.ts';
 import { lead } from './lead.ts';
 import { has, lever, nestEgg, sealed } from './levers.ts';
 import { list } from './listing.ts';
+import { respond } from './marches.ts';
 import { herald, marvelIssue } from './marvels.ts';
 import { gesture } from './meet.ts';
 import { knowsVein, survey, veinAt } from './minerals.ts';
@@ -107,6 +108,7 @@ import { reply } from './rumours.ts';
 import { begin, siteOrder } from './sites.ts';
 import { blocked } from './ski.ts';
 import { announce } from './speech.ts';
+import { settle } from './squats.ts';
 import { served } from './transport.ts';
 import { answer, propose } from './treaties.ts';
 import { askPeace, atWar, breakPact, canDeclare, declareWar, order, recruit, unitsOf, unqueue } from './war.ts';
@@ -584,6 +586,10 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       q.mine = true;
       return ok(`${SERVICE_NAMES[cmd.s].unit} en route : ${callDef(q.k).name.toLowerCase()}`);
     }
+    case 'march':
+      return respond(w, c, cmd.id, cmd.v);
+    case 'squat':
+      return settle(w, c, cmd.b, cmd.v);
     case 'roadworks':
       c.roadworks = cmd.v;
       return ok(ROADWORKS[cmd.v].name);

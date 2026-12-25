@@ -203,6 +203,8 @@ export class Life {
   private wires: T.LineSegments;
   private rainfall!: T.InstancedMesh;
   private jets: T.InstancedMesh;
+  private v3 = new T.Vector3();
+  private up = new T.Vector3(0, 1, 0);
   private beams = beam();
   private under = new T.Group();
   private bars!: T.InstancedMesh;
@@ -347,7 +349,17 @@ export class Life {
       400,
     );
     this.dark = add(disc(0.34), soft('#3a3734', 0.42), 2400);
-    this.jets = add(new T.BoxGeometry(0.022, 0.034, 0.022), new T.MeshBasicMaterial({ color: '#dff3fb' }), 900);
+    this.jets = add(
+      new T.SphereGeometry(1, 6, 5),
+      new T.MeshLambertMaterial({
+        color: '#e4f3f8',
+        emissive: '#5f8794',
+        transparent: true,
+        opacity: 0.62,
+        depthWrite: false,
+      }),
+      2400,
+    );
     const flat = { depthTest: false, transparent: true, toneMapped: false };
     this.bars = add(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial(flat), 600);
     this.bars.renderOrder = 8;
@@ -428,6 +440,7 @@ export class Life {
     }
     const sec = performance.now() / 1000;
     if (f.k === 'toil') return this.v.outdoors.begin(f);
+    if (f.k === 'street') return this.v.streets.begin(f);
     if (f.k === 'mend') {
       if (this.v.paving.length < 40) this.v.paving.push({ x: f.x, z: f.y, till: sec + 45 });
       return;
@@ -796,13 +809,22 @@ export class Life {
       lights = 0;
     /** One jet: drops along a parabola, falling back to the basin. */
     const jet = (x: number, y: number, z: number, a: number, out: number, up: number, m: number) => {
-      for (let i = 0; i < m && drops < 900; i++) {
-        const t = (sec * 0.9 + i / m) % 1,
-          h = up * 4 * t * (1 - t) - t * t * 0.1;
+      // A thread of water: long drops that touch one another on the way up, and come apart as they fall.
+      const n = m * 3;
+      for (let i = 0; i < n && drops < 2400; i++) {
+        const t = (sec * 0.9 + (i + h1(i * 5.1) * 0.7) / n) % 1,
+          h = up * 4 * t * (1 - t) - t * t * 0.1,
+          shake = (h1(i * 3.7) - 0.5) * 0.034 * t;
+        this.v3.set(Math.sin(a) * out, up * 4 * (1 - 2 * t) - 0.2 * t, Math.cos(a) * out);
+        const speed = this.v3.length();
         this.m4.compose(
-          this.p.set(x + Math.sin(a) * out * t, y + h, z + Math.cos(a) * out * t),
-          this.q.identity(),
-          this.s.setScalar(1.15 - t * 0.5),
+          this.p.set(x + Math.sin(a) * out * t + shake, y + h, z + Math.cos(a) * out * t - shake),
+          this.q.setFromUnitVectors(this.up, this.v3.normalize()),
+          this.s.set(
+            0.0062 - t * 0.0018,
+            Math.min(0.045, (0.42 * speed) / n + 0.007) * (1.1 - t * 0.5),
+            0.0062 - t * 0.0018,
+          ),
         );
         this.jets.setMatrixAt(drops++, this.m4);
       }
