@@ -67,6 +67,7 @@ import { Chroniques, Defense, Exil, Gestures, Habits, Recherche, Talk, Urbanisme
 import { Quests } from './quest.tsx';
 import { Regime } from './regime.tsx';
 import { Rescue, Squad } from './rescue.tsx';
+import { Worksite } from './site.tsx';
 import { Transport } from './sky.tsx';
 import { Upkeep } from './street.tsx';
 import { Twin } from './twin.tsx';
@@ -1449,6 +1450,7 @@ export function Info({ view }: { view: View }) {
       <Sheet key={b.id} title={b.name} sub={S.cities[b.city]?.name} onClose={closeInfo}>
         <p class={`state ${b.on ? '' : 'off'}`}>{b.on ? 'En service' : b.why || 'Hors service'}</p>
         {b.output && <p>{b.output}</p>}
+        <Worksite key={`w${b.id}`} b={b} />
         <Estate id={b.id} />
         {b.beside && (
           <p class="state off">

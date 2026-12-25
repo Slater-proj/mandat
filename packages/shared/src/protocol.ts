@@ -11,7 +11,7 @@ import {
   UNIT_KINDS,
   type UnitKind,
 } from './army.ts';
-import { type BuilderDTO, type SiteDTO, TENDER_KEYS, type WorksiteDTO } from './building.ts';
+import { type BuilderDTO, type SiteDTO, TENDER_KEYS, type Tender, type WorksiteDTO } from './building.ts';
 import { type CallKind, type Duty, SERVICES, type Service } from './calls.ts';
 import type { BType, Plu, Roadworks, ServiceKey, Weather } from './catalog.ts';
 import { type CouncilDTO, type DebateDTO, type PaperDTO, REPLIES, type RumourDTO, type RumourReply } from './civic.ts';
@@ -961,6 +961,8 @@ export interface CityDTO {
     finance: FinanceDTO;
     industry: IndustryDTO;
     permits: 0 | 1 | 2;
+    /** How the builders of the town hall are chosen (see building.ts). */
+    tender: Tender;
     files: FileDTO[];
     projects: ProjectDTO[];
   };

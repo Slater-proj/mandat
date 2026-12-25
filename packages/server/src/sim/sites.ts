@@ -83,7 +83,7 @@ export const closes = (k: JobKind) => k === 'new' || k === 'fix' || k === 'wing'
 // --- Opening ------------------------------------------------------------------------------------------
 /** Hours of work a small job takes when the building stays open. */
 const AROUND: Partial<Record<JobKind, (m: number) => number>> = {
-  raise: (m) => 9 + m * 2.6,
+  raise: (m) => 7 + m * 2.2,
   mend: (m) => 5 + Math.min(14, m * 1.2),
 };
 /** Opens the site of a building. Works that close it take the time `Building.ready` was set to. */
@@ -93,7 +93,7 @@ export function begin(w: World, b: Building, k: JobKind): Site | null {
     m = bulk(b.type, b.lv, b.n, manor(b)),
     round = isMarvel(b.type),
     // Works by the clock used to go on at night. Those by day go a little faster, and stop in the evening.
-    hours = Math.max(2, AROUND[k]?.(m) ?? ((b.ready - w.tick) / TICKS_PER_HOUR) * (round ? 1 : 0.8)),
+    hours = Math.max(2, AROUND[k]?.(m) ?? ((b.ready - w.tick) / TICKS_PER_HOUR) * (round ? 1 : 0.7)),
     s: Site = {
       k,
       firm: 0,
@@ -119,7 +119,8 @@ export function begin(w: World, b: Building, k: JobKind): Site | null {
   b.site = s;
   award(w, c, b, s);
   supply(w, c, b, s);
-  s.plan = eta(w, b, s) + 5 * TICKS_PER_HOUR;
+  // Nobody promises to the hour: a shower and a slow lorry are part of the price.
+  s.plan = Math.round(w.tick + (eta(w, b, s) - w.tick) * 1.2) + (isPublic(b) ? 20 : 8) * TICKS_PER_HOUR;
   if (closes(k)) b.ready = eta(w, b, s);
   w.dirtyBuildings.add(b.id);
   return s;

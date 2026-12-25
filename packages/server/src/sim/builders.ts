@@ -49,8 +49,8 @@ export interface Firm {
 }
 /** Price of a set of machines, its cost per day, and what a site pays per house built. */
 const SET = 900,
-  RUN = 9,
-  PAY = 150;
+  RUN = 16,
+  PAY = 75;
 
 export const firmOf = (w: World, id: number) => (id ? w.builders.find((f) => f.id === id) : undefined);
 export const firmsOf = (w: World, city: number) => w.builders.filter((f) => f.city === city);

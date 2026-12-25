@@ -433,6 +433,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
       dirt: r(c.dirt),
       pact: c.mafia.pact,
       permits: c.permits,
+      tender: c.tender,
       files: c.files.map((f) => fileDTO(w, c, f)),
       projects: c.projects.map(projectDTO),
       crises: c.crises.map((k) => crisisDTO(c, k)),

@@ -4662,3 +4662,120 @@ details summary {
 .plate b {
   display: block;
 }
+/* Building sites */
+.phases {
+  display: flex;
+  gap: 4px;
+  list-style: none;
+  padding: 0;
+  margin: 2px 0 8px;
+}
+.phases li {
+  flex: 1;
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.phases i {
+  display: block;
+  height: 7px;
+  border-radius: 7px;
+  background: var(--wash);
+  margin-bottom: 4px;
+}
+.phases .done i {
+  background: var(--ok);
+}
+.phases .now {
+  flex: 2.4;
+}
+.phases .now i {
+  background: var(--mid);
+}
+.halt {
+  display: flex;
+  gap: 9px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--wash);
+  border-left: 4px solid var(--mid);
+}
+.halt svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--mid);
+}
+.loads {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  display: grid;
+  gap: 7px;
+}
+.loads li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(40px, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.89rem;
+}
+.loads li > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.loads .bar-b {
+  margin: 0;
+}
+.loads b {
+  font-variant-numeric: tabular-nums;
+  min-width: 62px;
+  text-align: right;
+}
+.crewline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.crewline > i {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+}
+.bids {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  display: grid;
+  gap: 8px;
+}
+.bids li,
+.siteline {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.bids small,
+.siteline small {
+  display: block;
+  color: var(--soft);
+  font-weight: 400;
+}
+.siteline {
+  width: 100%;
+  padding: 8px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.siteline small.bad {
+  color: var(--low);
+}
+.orders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+  align-items: center;
+}
