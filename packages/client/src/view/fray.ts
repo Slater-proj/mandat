@@ -6,6 +6,7 @@
 import type { MarchDTO } from '@mandat/shared';
 import * as T from 'three';
 import { S } from '../state.ts';
+import { crew } from './crew.ts';
 import type { Deed } from './crowd.ts';
 import { hash } from './gaits.ts';
 import type { Streets } from './parade.ts';
@@ -30,8 +31,14 @@ export function fray(st: Streets, m: MarchDTO, near: (x: number, z: number) => b
   const l = m.w.filter((id) => !S.trips.has(id)),
     // People keep clear of their own heaps.
     clear = (s: number) => {
-      for (const [b] of m.bars) if (Math.abs(b - s) < 0.13) return b - 0.14;
+      for (const [b] of m.bars) if (Math.abs(b - s) < 0.2) return b - 0.21;
       return s;
+    },
+    // Whoever passes a heap walks round it, along the houses.
+    round = (s: number, side: number) => {
+      let k = 0;
+      for (const [b] of m.bars) k = Math.max(k, 1 - Math.max(0, Math.abs(b - s) - 0.12) / 0.2);
+      return k > 0 ? side + ((side < 0 ? -0.5 : 0.5) - side) * ease(Math.min(1, k)) : side;
     },
     faced = m.p > 0;
   l.forEach((id, i) => {
@@ -53,7 +60,8 @@ export function fray(st: Streets, m: MarchDTO, near: (x: number, z: number) => b
       goes = true;
     } else if (throws) {
       // Out to the edge of the heap, one throw, and back among the others.
-      const edge = front + 0.16 + h(8.3) * 0.1,
+      const ahead = Math.min(front + 0.37, ...m.bars.map(([b]) => (b > home ? b : 1e9))),
+        edge = Math.max(home + 0.04, ahead - 0.21 + h(8.3) * 0.04),
         out = beat < 0.24 ? ease(beat / 0.24) : beat < 0.52 ? 1 : beat < 0.76 ? 1 - ease((beat - 0.52) / 0.24) : 0;
       s = home + (edge - home) * out;
       act = beat < 0.24 ? 'run' : beat < 0.4 ? 'aim' : beat < 0.52 ? 'hurl' : beat < 0.76 ? 'run' : 'boo';
@@ -62,7 +70,7 @@ export function fray(st: Streets, m: MarchDTO, near: (x: number, z: number) => b
       const t = ((beat - 0.42) * period) / FLIES;
       if (t > 0 && t < 1.6) shot(st, m, id, edge, side0, t);
     } else act = h(4.4 + Math.floor(T0 / 6)) < 0.45 ? 'boo' : h(9.1) < 0.4 ? 'cheer' : 'idle';
-    const p = st.on(m.way, s, side0);
+    const p = st.on(m.way, s, throws ? side0 : round(s, side0));
     v.walker(id, p.x, v.yRoad(p.x, p.z) - 0.012, p.z, p.a + turn, act, goes);
   });
   for (const [b, hp, lit] of m.bars) {
@@ -71,12 +79,14 @@ export function fray(st: Streets, m: MarchDTO, near: (x: number, z: number) => b
       k = 0.62 + (hp / 100) * 0.38;
     st.put('pile', p.x, y - (1 - k) * 0.03, p.z, p.a + (Math.floor(b * 7) % 2 ? Math.PI : 0), 1, k, 1);
     if (lit)
-      for (let i = 0; i < 5; i++) {
-        const q = st.on(m.way, b + (hash(i + b) - 0.5) * 0.05, (i - 2) * 0.13 + (hash(i * 3.3 + b) - 0.5) * 0.06);
-        st.fires.push([q.x, y + 0.055, q.z, (0.34 + hash(i * 5.1 + b) * 0.3) * k]);
+      for (let i = 0; i < 9; i++) {
+        const q = st.on(m.way, b + (hash(i + b) - 0.5) * 0.07, (i - 4) * 0.075 + (hash(i * 3.3 + b) - 0.5) * 0.05);
+        // Many low flames and one or two tall ones, taller than a man where the tyres are.
+        st.fires.push([q.x, y + 0.045, q.z, (0.13 + hash(i * 5.1 + b) ** 3 * 0.26) * k]);
       }
   }
   if (faced) shields(st, m, front, rush);
+  crew(st, m, front + (faced ? GAP : 0.6), true);
 }
 /** A stone or a bottle on its way to the shields, then on the ground. */
 function shot(st: Streets, m: MarchDTO, id: number, from: number, side: number, t: number) {

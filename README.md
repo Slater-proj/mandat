@@ -32,7 +32,7 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 - **Des loisirs** : bibliothèque, piscine, musée, parc animalier, fête foraine dont le grand huit tourne vraiment.
 - **Routes courbes, ponts, tunnels, autoroutes à deux chaussées, échangeurs, voies ferrées simples ou doubles**, en boucle si vous voulez.
 - **Quatre tailles de carte et plusieurs parties**, à reprendre depuis le menu.
-- **Prenez les commandes** : pelleteuse, bouteur ou camion dans une terre qui s'éboule vraiment, la vie d'un habitant vue par ses yeux, ou un soldat au combat. Le relief que vous modelez reste sur la carte.
+- **Prenez les commandes** : neuf engins avec leurs vrais leviers dans une terre qui s'éboule vraiment, la vie d'un habitant vue par ses yeux, ou un soldat au combat. Le relief que vous modelez reste sur la carte.
 - **Un sous-sol à exploiter** : charbon, fer, cuivre, or, cobalt, uranium, pétrole et gaz, placés au hasard. Mines, puits et plateformes en mer font la fortune d'une ville, ou pas.
 - **Une économie de marché** : usines, cours mondiaux qui bougent, contrats avec l'étranger, douanes, concessions, bourse, et commerce des armes.
 - **Un monde au-delà de la carte** : des puissances qui achètent, vendent, et parfois menacent.
@@ -51,6 +51,8 @@ Vous fondez une ville : une avenue vers l'extérieur, une éolienne, de l'eau, q
 - **Des rumeurs** qui passent de bouche à oreille, se déforment, et coûtent des voix. À vous de démentir, prouver, remonter à la source, en rire ou avouer.
 - **Un conseil municipal** élu à la proportionnelle, qui vote vos ordonnances et vos hausses d'impôt. On peut convaincre, arranger, ou passer en force.
 - **Un débat électoral avec vos propres mots** : un petit modèle de langage embarqué comprend votre phrase, et chaque électeur la juge selon sa vie.
+- **Des syndicats et une rue qui répond** : patrons, employés et agents de la ville défilent pour leurs propres raisons, avec de vrais habitants qui manquent à leur poste. Mal géré, un cortège finit en barricades.
+- **Des médias à lire ou à manipuler** : journal, radio, télévision, libres, municipaux ou aux mains d'un magnat. Une enquête sérieuse peut vous faire tomber.
 - **Une gazette** écrite à partir de ce qui s'est vraiment passé.
 - **Une ambiance sonore** synthétisée en direct selon ce que vous regardez, sans aucun fichier audio.
 - **Des bâtiments tous différents**, dessinés selon votre règlement d'urbanisme, l'époque et leurs voisins, une architecture par métier, et des quartiers qui ont chacun leurs couleurs. Trois niveaux de graphismes.

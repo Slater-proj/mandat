@@ -186,12 +186,13 @@ Demandé après la 1.8. Chaque ligne part de ce que le jeu fait déjà, pour l'a
 - [ ] Échelle réelle : aéroport, centre spatial et base de lancement agrandis, avions et fusées justes face aux habitants
 
 ### Ordre public
-- [ ] Immeubles vides occupés par des squatteurs : tolérer, reloger ou faire évacuer par la police, avec des suites pour chaque choix
-- [ ] Manifestations pacifiques ou violentes (vitrines, mobilier urbain, feux de poubelle) : laisser faire, encadrer ou disperser
-- [ ] Patrouilles visibles qui arrêtent les hors-la-loi ; quartiers plus ou moins sûrs selon leur vie réelle
+- [x] Immeubles vides occupés par des squatteurs : tolérer, reloger ou faire évacuer par la police, avec des suites pour chaque choix
+- [x] Manifestations pacifiques ou violentes (vitrines, mobilier urbain, feux de poubelle) : laisser faire, encadrer ou disperser
+- [x] Trois syndicats inventés (patrons, employés, agents de la ville), grèves d'habitants absents de leur poste, cortèges à la taille de la ville, émeutes avec barricades et police
+- [x] Patrouilles visibles qui arrêtent les hors-la-loi ; quartiers plus ou moins sûrs selon leur vie réelle
 
 ### Secours
-- [ ] Ambulances qui vont chercher les malades chez eux et les blessés sur les accidents et les incendies
+- [x] Ambulances qui vont chercher les malades chez eux et les blessés sur les accidents et les incendies
 - [ ] Canadairs : aérodrome spécial avec bassin et hangars, avions qui y restent garés, écopage sur l'eau, largage sur les feux de forêt et de ville
 - [ ] Parc d'avions persistant : chaque avion a sa place, roule, décolle, revient ; achat, entretien, retraite
 
@@ -203,9 +204,9 @@ Demandé après la 1.8. Chaque ligne part de ce que le jeu fait déjà, pour l'a
 
 ### Médias
 - [ ] Journaux, radios et télévisions : titres inventés, avec un propriétaire, une ligne, un public et une crédibilité ; bâtiments et équipes de tournage visibles
-- [ ] Presse indépendante, privée ou d'État : acheter un titre, subventionner, censurer, nommer un directeur, ou protéger la liberté de la presse
-- [ ] Manipulation : campagnes, fausses nouvelles, silence acheté. Chacun croit selon son instruction et ses opinions, et la confiance dans le média s'use quand le mensonge se voit
-- [ ] Enquêtes et scandales nés de faits réels de la partie (pots-de-vin, chantiers, promesses) : démentir, avouer, étouffer, sacrifier quelqu'un ; suites pour le maire, les élections et les journalistes
+- [x] Presse indépendante, privée ou d'État : acheter un titre, subventionner, censurer, nommer un directeur, ou protéger la liberté de la presse
+- [x] Manipulation : campagnes, fausses nouvelles, silence acheté. Chacun croit selon son instruction et ses opinions, et la confiance dans le média s'use quand le mensonge se voit
+- [x] Enquêtes et scandales nés de faits réels de la partie (pots-de-vin, chantiers, promesses) : démentir, avouer, étouffer, sacrifier quelqu'un ; suites pour le maire, les élections et les journalistes
 
 ### Commerce
 - [ ] Zones commerciales : hypermarchés et grandes enseignes inventées (alimentation, mode, high-tech, bricolage, meubles), qui ouvrent plusieurs magasins reconnaissables

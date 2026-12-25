@@ -59,7 +59,7 @@ function glazed(k: Raw, i: number, s: number, t: number, wide: number) {
     up = ((at(1) % 1) + 1) % 1;
   return side < 0.3 + wide && up > 0.12 && up < 0.92;
 }
-/** Irregular spot laid on triangle `i`, inside its inscribed circle; its rim melts into the wall. */
+/** Irregular spot laid on triangle `i`, inside its inscribed circle; its rim melts into the wall. False when nothing fits. */
 function spot(k: Raw, i: number, size: number, col: V, lift = 0.0035, stretch = 1, soft = false) {
   const [a, b, c] = [at(k.p, i), at(k.p, i + 3), at(k.p, i + 6)],
     n = at(k.n, i),
@@ -68,7 +68,7 @@ function spot(k: Raw, i: number, size: number, col: V, lift = 0.0035, stretch = 
     half = per / 2,
     R = Math.sqrt(Math.max(0, ((half - x) * (half - y) * (half - z)) / half)),
     r = Math.min(R, size);
-  if (r < 0.018) return;
+  if (r < 0.018) return false;
   const mid = [0, 1, 2].map((q) => (a[q] * y + b[q] * z + c[q] * x) / per) as V,
     u = sub(b, a).map((q) => q / (x || 1)) as V,
     w = cross(n, u),
@@ -82,7 +82,7 @@ function spot(k: Raw, i: number, size: number, col: V, lift = 0.0035, stretch = 
       t = dot(cross(sub(b, a), sub(p, a)), n) / area;
     if (!glazed(k, i, s, t, 0.08)) o = go(p, n, lift, u, 0, w, 0);
   }
-  if (!o) return;
+  if (!o) return false;
   const N = soft ? 14 : 11,
     seed = k.r() * 9,
     ring = Array.from({ length: N }, (_, q) => {
@@ -105,6 +105,7 @@ function spot(k: Raw, i: number, size: number, col: V, lift = 0.0035, stretch = 
     facet(k, a1, a2, b2, n, [col, wall, wall], mat);
     facet(k, a1, b2, b1, n, [col, wall, col], mat);
   }
+  return true;
 }
 /** Planks nailed over windows. The grid of the windows is read from the wall itself, so that each one covers a real opening. */
 function board(k: Raw, i: number) {
@@ -198,22 +199,24 @@ export function patina(k: Raw, b: BuildingDTO, from: number) {
   }
   if (age < 2) return;
   const wall = lottery(k, from, end, (n, low, high) => Math.abs(n[1]) < 0.2 && low > -0.05 && high - low > 0.09);
+  // A facade in relief is cut into many pieces: one that has no room for a stain leaves it to another.
   if (wall)
-    for (let q = 0; q < [0, 0, 3, 7, 12][age]; q++) {
+    for (let q = 0, tries = 0; q < [0, 0, 3, 7, 12][age] && tries < 60; tries++) {
       const i = wall(),
         c = at(k.c, i),
         // Fallen plaster shows bricks; elsewhere, only soot and rust under the gutters.
         bare = k.has(0.45),
-        d = k.rng(0.55, 0.75);
-      spot(
-        k,
-        i,
-        k.rng(0.03, 0.055 + age * 0.012),
-        bare ? [0.3 * d, 0.15 * d, 0.1 * d] : [c[0] * d, c[1] * d, c[2] * d * 0.92],
-        0.0035,
-        bare ? 0.8 : 1.5,
-        !bare,
-      );
+        d = k.rng(0.55, 0.75),
+        laid = spot(
+          k,
+          i,
+          k.rng(0.03, 0.055 + age * 0.012),
+          bare ? [0.3 * d, 0.15 * d, 0.1 * d] : [c[0] * d, c[1] * d, c[2] * d * 0.92],
+          0.0035,
+          bare ? 0.8 : 1.5,
+          !bare,
+        );
+      if (laid) q++;
     }
   if (!dead) return;
   const glass = lottery(k, from, end, (n, low) => Math.abs(n[1]) < 0.1 && low > -0.05),

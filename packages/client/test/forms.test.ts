@@ -243,8 +243,9 @@ describe('marques du temps', () => {
     return { k, plain };
   };
   it('un bâtiment neuf ne porte aucune trace, et chaque âge en ajoute', () => {
-    // Round walls are made of facets too narrow for a stain: those only lose their colour.
+    // A stain needs plain wall: curtain walls of glass and round tanks have none, and only lose their colour.
     let stained = 0;
+    const tone = (k: Raw, n: number) => k.c.slice(0, n).reduce((a, b) => a + b, 0);
     for (let g = 1; g < 60; g++) {
       const lv = 1 + (g % 3),
         type = (['res', 'com', 'ind'] as const)[g % 3],
@@ -254,9 +255,13 @@ describe('marques du temps', () => {
         });
       expect(n[0]).toBe(0);
       if (n[1]) stained++;
+      else {
+        const [fresh, old] = [0, 4].map((age) => draw(type, lv, g * 7919, { age }));
+        expect(tone(old.k, old.plain)).toBeLessThan(tone(fresh.k, fresh.plain) * 0.97);
+      }
       expect(n[2]).toBeGreaterThan(n[1]);
     }
-    expect(stained).toBeGreaterThan(50);
+    expect(stained).toBeGreaterThan(45);
   });
   it('elles restent collées aux murs, sans sommet invalide ni nuée de triangles', () => {
     for (let g = 1; g < 90; g++) {

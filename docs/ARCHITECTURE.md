@@ -120,8 +120,9 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 
 ## Prendre les commandes (1.1)
 Tout se passe chez le joueur ; le serveur ne reçoit qu'un résultat (`earth`, `leave`), qu'il vérifie et applique comme n'importe quelle commande.
-- `client/src/drive/` : la physique, sans dessin et donc testable. `soil.ts` : relief au pas de 25 cm. La terre en place tient presque debout (`FIRM`), les miettes coulent à leur talus (`LOOSE`), une paroi haute se fissure et glisse par pans (`crack`), plus tôt sous la pluie ou au bord d'un engin. `digger.ts` : engins, inertie hydraulique, résistance selon la profondeur. `plants.ts` : arbres et buissons. `car.ts` : voiture et marche.
-- `view/pilot.ts` : le chef d'orchestre du mode (entrées, caméra, tableau de bord). `view/site.ts` : le chantier dessiné. `view/fighter.ts` et `squad.ts` : combat.
+- `client/src/drive/` : la physique, sans dessin et donc testable. `body.ts`, `vehicle.ts`, `engine.ts` : corps, roues ou chenilles, moteur ; `specs.ts` : masses et forces de chaque engin ; `tools.ts` : godets, lame, fourche ; `soil.ts` et `bulk.ts` : terre en cinq couches, qui tient dans l'argile et s'éboule dans le sable ou sous la pluie ; `plants.ts` : tiges qui plient, cassent ou s'arrachent selon la force reçue. `controls.ts` est la seule table des commandes : clavier, manette et manches tactiles la lisent, l'aide à l'écran aussi.
+- `view/yard.ts` : le chantier dessiné. `view/rigs.ts` : les neuf engins.
+- `view/pilot.ts` : le chef d'orchestre du mode (entrées, caméra, tableau de bord). `view/fighter.ts` et `squad.ts` : combat.
 - `view/round.ts` : le relief de la carte n'a qu'une hauteur tous les 12 m. Au sol, chaque case courbe est redécoupée et arrondie, en passant par toutes les hauteurs d'origine ; rues et bâtiments gardent leurs arêtes. `yAt()` lit cette même surface : l'herbe, les pieds et les engins la touchent vraiment.
 - `view/real.ts` : chaque matière de la carte a un double photographié, échangé à l'entrée et rendu à la sortie. `view/scenery.ts` : herbe, feuilles et rochers autour de l'œil seulement. `view/cast.ts` : corps scannés, mouvements mélangés, mains et pieds placés par cinématique inverse.
 - `drive/power.ts` : mesure la machine et choisit entre quatre niveaux. Sans carte graphique, le joueur est prévenu.
@@ -169,6 +170,14 @@ Tout se passe chez le joueur ; le serveur ne reçoit qu'un résultat (`earth`, `
 - **Modèles.** `view/skyline.ts` (tours), `view/antiquity.ts` (anciennes), `view/emblems.ts`, dessinés avec les outils de `view/carve.ts` : contours levés en murs, formes au tour, arcs, treillis, toits courbes, falaises. Tout finit dans un `Kit`, comme les autres bâtiments.
 - **Chantier.** `view/rise.ts` coupe le modèle à la hauteur atteinte, en seize étapes au lieu de onze, sous une grue.
 - **Matières.** 12 : marbre et acier polis ; 13 : roche nue (`MATS` dans `view/models.ts`).
+
+## La rue et ce qu'on en dit (1.9)
+- **Syndicats et grèves.** `shared/unions.ts` : syndicats, revendications et accords. `sim/unions.ts` les fait naître d'un fait ; `sim/strikes.ts` dit qui est absent (`away`), lu par le travail, les commerces et les services.
+- **Cortèges.** `sim/marches.ts` choisit des habitants, leur trace un chemin jusqu'à la mairie et mesure leur colère. `sim/riot.ts` prend la suite quand elle déborde : `stand` cherche un bout de rue droit où les deux camps se voient. `sim/roads.ts` ferme les rues.
+- **Dessin.** `view/parade.ts` (cortège), `view/fray.ts` (affrontement), `view/heap.ts` (barricades et projectiles), `view/crew.ts` (équipes de tournage), `view/slogans.ts` (mots des pancartes). Les participants sont ceux de la simulation, leur identifiant compris.
+- **Médias.** `sim/media.ts` tient les titres (`City.press`). `swayed` donne leur effet sur la confiance, `fog` sur les rumeurs, `investigate` mène une enquête jusqu'au scandale. L'enquête en cours n'est envoyée qu'au maire concerné.
+- **Horaires.** `timetable` (`sim/transport.ts`) relève une fois les positions des trains et des avions, puis cherche les départs sans conflit. Le résultat reste valable tant que les lignes ne changent pas.
+- Sauvegarde v22, avec migration (`upgrade22.ts`).
 
 ### Pourquoi pas un grand modèle pour chaque habitant ?
 Trois mille habitants prennent des dizaines de milliers de décisions par jour de jeu. Un petit réseau répond en microsecondes ; un modèle de langage, en secondes. Le grand modèle est donc placé là où il est bon : une question rare, générale, où les mots comptent. Les calculs répétés (déplacements, batailles) restent à des méthodes rapides et vérifiables.

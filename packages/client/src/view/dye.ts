@@ -11,6 +11,8 @@
  */
 export const DYE = `
 vec3 dyeing(float h) { return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); }
+// Colours caps and wool are really sold in: dull ones, and most of them dark.
+vec3 wool(float h) { vec3 c = dyeing(h); return mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 0.42) * mix(0.16, 0.6, fract(h * 7.3) * fract(h * 7.3)); }
 vec3 dyed(vec3 k, vec3 rest, vec3 tone, vec3 below, vec3 look, float worn) {
   // Skin is orange and rather light: whatever is not wears the colour of its owner.
   float top = max(k.r, max(k.g, k.b)), warm = (k.r - k.b) / max(top, 0.02), skin = smoothstep(0.32, 0.5, warm) * step(k.b, k.g + 0.01) * smoothstep(0.05, 0.14, top);
@@ -32,13 +34,13 @@ vec3 dyed(vec3 k, vec3 rest, vec3 tone, vec3 below, vec3 look, float worn) {
   if (cut == 5.0 && (low || (!arm && !neck && rest.y < 138.0 && side < 13.0))) c = below * 1.5 * fold;
   if (cut == 4.0 && front && !arm && side < 14.0 && rest.y > 56.0 && rest.y < 132.0) c = mix(vec3(0.75), dyeing(look.z * 37.0) * 0.35, step(0.5, fract(look.z * 91.0))) * fold;
   if (cut == 6.0 && !front && rest.y > 148.0) c = tone * fold;
-  if (hat > 0.5 && gear < 1.5 && rest.y > (hat > 1.5 ? 171.0 : 172.5) - smoothstep(2.0, -6.0, rest.z) * 5.0) c = (hat > 1.5 ? vec3(0.68, 0.52, 0.27) : cut == 5.0 ? below * 1.2 : dyeing(look.z * 53.0) * 0.5) * fold;
+  if (hat > 0.5 && gear < 1.5 && rest.y > (hat > 1.5 ? 171.0 : 172.5) - smoothstep(2.0, -6.0, rest.z) * 5.0) c = (hat > 1.5 ? vec3(0.68, 0.52, 0.27) : cut == 5.0 ? below * 1.2 : wool(fract(look.z * 53.0))) * fold;
   if (gear > 0.5) {
     vec3 coat = mix(vec3(0.16), dyeing(hue) * 0.75, gear > 2.5 ? 0.85 : 0.3) * fold;
     if (gear > 2.5) { if (!neck) c = low ? mix(vec3(0.05, 0.06, 0.08), dyeing(hue + 0.45) * 0.3, step(0.5, fract(hue * 7.0))) * fold : hand ? vec3(0.03) : coat; }
     else if (!neck && !hand) c = mix(c, low ? vec3(0.07, 0.08, 0.1) : coat, skin);
     // A hat pulled down to the eyebrows, lower at the back.
-    if (gear > 1.5 && rest.y > 172.0 - smoothstep(2.0, -6.0, rest.z) * 9.0) c = mix(vec3(0.8), dyeing(fract(hue * 3.7)), 0.8) * 0.7;
+    if (gear > 1.5 && rest.y > 172.0 - smoothstep(2.0, -6.0, rest.z) * 9.0) c = wool(fract(hue * 3.7)) * 1.2;
   }
   return c;
 }`;

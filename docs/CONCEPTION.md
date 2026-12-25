@@ -37,7 +37,15 @@ Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait pas
 
 **Bras droit.** Compétence, honnêteté (cachée, révélée par un audit), loyauté, ambition. Il gouverne en l'absence du maire avec les pouvoirs délégués. Négligé et ambitieux, il se présente contre lui.
 
-**Ombre.** La mafia se nourrit de criminalité, de gangs et de compromission. Pacte, détournement, achat de voix : chaque acte ajoute des preuves. À partir de 12 % un scandale devient possible ; au-delà de 82 % il vaut destitution.
+**Ombre.** La mafia se nourrit de criminalité, de gangs et de compromission. Pacte, détournement, achat de voix : chaque acte ajoute des preuves. À partir de 12 % la presse libre peut ouvrir une enquête ; au-delà de 82 % il vaut destitution.
+
+**Presse.** Un journal dès 25 habitants, une radio à 260, une télévision à 620. Chaque titre a un propriétaire (la rédaction, la mairie ou un magnat), une ligne, un public et une crédibilité. Il influence ceux qui le croient, et perd cette crédibilité quand ce qu'il raconte s'éloigne trop de ce que les gens vivent. Le maire peut parler, acheter de la publicité, faire taire, détourner l'attention, racheter ou rendre sa liberté à un titre : chaque geste a un prix, immédiat ou plus tard. Les scandales ne tombent plus du ciel : il faut des preuves, un titre libre et une enquête qui aboutit.
+
+**Syndicats.** Trois, inventés : le Cercle du Comptoir (patrons), Les Bras Croisés (ouvriers, employés), Service d'Abord (agents de la ville). Une revendication naît d'un fait, et y répondre change vraiment la loi, l'impôt ou les salaires. Ce qui plaît à l'un coûte souvent à l'autre. Un jour de grève, les cortèges sont faits d'habitants qui ne sont pas à leur poste : production, ventes et services baissent d'autant. La taille du cortège suit celle de la ville (jusqu'à trois habitants sur dix, 900 au plus).
+
+**Émeutes.** Un cortège ignoré, ou dispersé trop fort, s'échauffe. À l'émeute, deux camps se font face dans une rue : barricades, pierres, voitures brûlées d'un côté ; boucliers, gaz et canon à eau de l'autre. Blessés, arrestations et dégâts sont ceux de vrais habitants et de vrais commerces, et la rue est fermée à la circulation.
+
+**Immeubles occupés.** Un immeuble vide attire ceux qui n'ont plus de toit. Tolérer, signer un bail précaire, reloger ou évacuer : quatre réponses, quatre suites.
 
 **Gangs.** Des jeunes peu scrupuleux et agressifs, surtout sans emploi, dans des rues peu surveillées ; avoir un ami dans la bande triple le risque. Deux bandes suffisent pour une rixe. Leviers : emploi, école, médiateurs, police, prison.
 

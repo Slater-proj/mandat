@@ -6,6 +6,7 @@
 import { alongWay, GATHER, headOf, type MarchDTO, SLOGANS, TICKS_PER_HOUR, UNIONS, WALK } from '@mandat/shared';
 import * as T from 'three';
 import { fire, now, S } from '../state.ts';
+import { CREW, crew, van } from './crew.ts';
 import type { Deed } from './crowd.ts';
 import { fray, gassed, torched } from './fray.ts';
 import { hash } from './gaits.ts';
@@ -34,6 +35,7 @@ const LASTS: Record<Happening['t'], number> = {
 };
 const PROPS = {
   ...FRAY,
+  ...CREW,
   /** Clear shield of the police, held in front of the body. */
   shield(k: Kit) {
     k.box(0, 0, 0, 0.042, 0.075, 0.003, '#a9c0cb').box(0, 0.047, 0.0022, 0.034, 0.011, 0.001, '#1d2b3a');
@@ -86,10 +88,16 @@ const PROPS = {
     k.box(0, 0, 0, 1, 1, 0.1, '#ffb45a', 1);
   },
 };
-export type Prop = keyof typeof PROPS | 'wreck';
-const NAMES = [...Object.keys(PROPS), 'wreck'] as Prop[],
+export type Prop = keyof typeof PROPS | keyof typeof WHOLE;
+/** Taken as they are from the vehicles of the town. */
+const WHOLE = { wreck, van };
+const NAMES = [...Object.keys(PROPS), ...Object.keys(WHOLE)] as Prop[],
   CAPS: Record<Prop, number> = {
     shield: 60,
+    camera: 8,
+    mike: 8,
+    dish: 4,
+    van: 4,
     bin: 30,
     stretcher: 12,
     board: 60,
@@ -144,8 +152,8 @@ export class Streets {
   ) {
     for (const k of NAMES) {
       const kit = new Kit();
-      if (k !== 'wreck') PROPS[k](kit);
-      const i = new T.InstancedMesh(k === 'wreck' ? wreck() : kit.build(), mat, CAPS[k]);
+      if (!(k in WHOLE)) PROPS[k as keyof typeof PROPS](kit);
+      const i = new T.InstancedMesh(k in WHOLE ? WHOLE[k as keyof typeof WHOLE]() : kit.build(), mat, CAPS[k]);
       i.count = 0;
       i.frustumCulled = false;
       i.castShadow = i.receiveShadow = k !== 'glow';
@@ -267,6 +275,7 @@ export class Streets {
       o.rotation.set(0, p.a, 0);
     });
     this.police(m, head, long, rush, moves);
+    crew(this, m, head, m.v === 'disperse' || m.l === 2);
     // They are heard before they are seen.
     if (this.t > this.shouted) {
       this.shouted = this.t + 5 + hash(Math.floor(this.t)) * 3;

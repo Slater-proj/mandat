@@ -38,6 +38,7 @@ const DO = {
   hurl: [['idle+hurl'], ['idleF+hurl'], 4],
   guard: [['idle+guard'], ['idleF+guard'], 4],
   nurse: [['idle+nurse'], ['idleF+nurse'], 4],
+  film: [['idle+film'], ['idleF+film'], 4],
 } as const;
 /** Attitudes nobody captured: made from a movement by bending joints. Negative swings a limb forward. */
 const BENDS: Record<string, Bend> = {
@@ -100,6 +101,15 @@ const BENDS: Record<string, Bend> = {
     L_Forearm: [-1.2, -0.35],
     R_UpperArm: [0.15, -0.35],
     R_Forearm: [-1.1, 0],
+  },
+  // A camera on the right shoulder, the left hand on the lens.
+  film: {
+    Spine: [0.06],
+    Neck: [0.02, 0.1],
+    R_UpperArm: [-0.75, -0.25],
+    R_Forearm: [-2.05, 0.2],
+    L_UpperArm: [-1.15, -0.2],
+    L_Forearm: [-1.35, -0.4],
   },
   // On one knee beside somebody on the ground.
   nurse: {
