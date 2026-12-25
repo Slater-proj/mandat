@@ -7,9 +7,11 @@
 
 import * as T from 'three';
 import { CLOTH, white } from './camo.ts';
-import { mix } from './dress.ts';
+import { CUTS, type Dress, HATS } from './dress.ts';
+import { DYE } from './dye.ts';
 import type { Pose } from './poses.ts';
 import { TEAMS } from './teams.ts';
+import { bodyFor, UNIFORM } from './tint.ts';
 
 export type Kind =
   'woman' | 'man' | 'girl' | 'boy' | 'soldier' | 'swat' | 'police' | 'fire' | 'medic' | 'builder' | 'suit';
@@ -32,6 +34,9 @@ export interface Who {
   pitch?: number;
   /** Colour of the band on the arm of a soldier. */
   team?: string;
+  /** What a resident wears, dyed as it is on the map, and against the cold: see dress.ts. */
+  dress?: Dress;
+  worn?: number;
 }
 export interface Clip {
   from: number;
@@ -124,6 +129,13 @@ async function dress(id: string, tall: number, woman: boolean): Promise<Look> {
     woman,
   };
 }
+/** Clothes of one person, for DYE. `uWorn` below zero: as photographed. */
+interface Own {
+  uTop: { value: T.Color };
+  uLow: { value: T.Color };
+  uSelf: { value: T.Vector3 };
+  uWorn: { value: number };
+}
 /** Skin shines a little, cloth does not; blood spreads from the belly of the wounded. */
 function flesh(
   l: Look,
@@ -131,6 +143,7 @@ function flesh(
   team: { value: T.Color },
   band: { value: number },
   cloth: { value: T.Vector3 },
+  own: Own,
 ) {
   const m = new T.MeshStandardMaterial({
     map: l.map,
@@ -147,13 +160,16 @@ function flesh(
     s.uniforms.uBand = band;
     s.uniforms.uCloth = cloth;
     s.uniforms.uWhiteArmy = white;
+    Object.assign(s.uniforms, own);
+    s.uniforms.uTall = { value: l.tall };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position * 0.01;');
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vRest; uniform float uBlood, uBand, uWhiteArmy; uniform vec3 uTeam, uCloth;',
+        '#include <common>\nvarying vec3 vRest; uniform float uBlood, uBand, uWhiteArmy; uniform vec3 uTeam, uCloth, uTop, uLow, uSelf; uniform float uWorn, uTall;' +
+          DYE,
       )
       .replace(
         '#include <color_fragment>',
@@ -167,6 +183,7 @@ function flesh(
           float cloth = (1.0 - bare) * smoothstep(10.0, 13.0, vRest.y), grey = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * uCloth, vec3(0.62, 0.66, 0.7) * (0.45 + 2.4 * grey), uWhiteArmy * 0.92), cloth);
         }
+        if (uWorn >= 0.0) diffuseColor.rgb = dyed(diffuseColor.rgb, vRest * 180.0 / uTall, uTop, uLow, uSelf, uWorn);
         // Band of the army around both arms.
         if (uBand > 0.5 && abs(vRest.x) > 21.0 && vRest.y > 112.0) diffuseColor.rgb = mix(diffuseColor.rgb, uTeam * (0.55 + 0.9 * diffuseColor.g), smoothstep(26.0, 26.6, along) * (1.0 - smoothstep(35.0, 35.6, along)));
         if (uBlood > 0.0) {
@@ -318,6 +335,13 @@ class Actor {
   private team = { value: new T.Color() };
   private band = { value: 0 };
   private cloth = { value: new T.Vector3(1, 1, 1) };
+  private own: Own = {
+    uTop: { value: new T.Color() },
+    uLow: { value: new T.Color() },
+    uSelf: { value: new T.Vector3() },
+    uWorn: { value: -1 },
+  };
+  private worn?: Dress;
   used = true;
   private skeleton: Bare;
   /** Places and headings of the bones, in the space of the body. */
@@ -348,7 +372,7 @@ class Actor {
     this.q = Array.from({ length: n }, () => new T.Quaternion());
     this.l = Array.from({ length: n }, () => new T.Quaternion());
     this.skeleton = new Bare(n);
-    this.mesh = new T.SkinnedMesh(look.near, flesh(look, this.blood, this.team, this.band, this.cloth));
+    this.mesh = new T.SkinnedMesh(look.near, flesh(look, this.blood, this.team, this.band, this.cloth, this.own));
     this.mesh.bindMode = T.DetachedBindMode;
     this.mesh.bind(this.skeleton, new T.Matrix4());
     this.mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 9000, 0), 15000);
@@ -701,7 +725,7 @@ class Actor {
     else this.plant(dt, x, z, a, sc);
     if (posed) this.bend(o, armed);
     else if (o.lean > 0.3 || armed) this.lean(o.lean > 0.3 ? o.lean : 0.1);
-    this.mesh.matrix.compose(A.set(x, y, z), Q.setFromAxisAngle(D.set(0, 1, 0), a), C.setScalar(CM * sc * 0.01));
+    this.mesh.matrix.compose(A.set(x, y, z), Q.setFromAxisAngle(D.set(0, 1, 0), a), this.build(w, CM * sc * 0.01));
     if (w.eye && !o.lay) {
       const n = A.copy(this.p[B.Neck]).multiplyScalar(100).applyMatrix4(this.mesh.matrix),
         e = this.mesh.matrix.elements;
@@ -727,6 +751,7 @@ class Actor {
       this.team.value.set(w.team);
       this.cloth.value.set(...CLOTH[Math.max(0, TEAMS.indexOf(w.team))]);
     }
+    this.wear(w);
     this.write(!!w.self && !(w.self !== true && w.self.seen));
     this.mesh.geometry = far ? this.look.far : this.look.near;
     if (this.gun?.visible) {
@@ -740,6 +765,26 @@ class Actor {
     }
     this.mesh.matrixWorldNeedsUpdate = true;
     this.mesh.visible = true;
+  }
+  /** Height and build of a resident; hands on a wheel or a weapon belong to an ordinary body. */
+  private build({ dress: d, self }: Who, k: number) {
+    return d && !self ? C.set(k * d.wide, k * d.tall, k * d.wide) : C.setScalar(k);
+  }
+  /** The same clothes as on the map. */
+  private wear({ dress: d, worn = 0 }: Who) {
+    const { uTop, uLow, uSelf, uWorn } = this.own;
+    uWorn.value = d ? worn : -1;
+    if (!d || d === this.worn) return;
+    this.worn = d;
+    if (UNIFORM.test(d.kind)) {
+      uTop.value.setScalar(0.34);
+      uLow.value.setScalar(0.34);
+      uSelf.value.set(d.grey, 7, d.skin);
+    } else {
+      uTop.value.setHSL(...d.top);
+      uLow.value.setHSL(...d.low);
+      uSelf.value.set(d.grey, CUTS.indexOf(d.cut) + 8 * HATS.indexOf(d.hat), d.skin);
+    }
   }
   /** Column 0: thumb side, column 1: away from the palm, column 2: fingers. */
   private mine(r: T.Matrix4, l: T.Matrix4) {
@@ -826,8 +871,7 @@ export class Cast {
     let h = 5;
     for (let i = 0; i < w.key.length; i++) h = (h * 33 + w.key.charCodeAt(i)) >>> 0;
     // A resident has the same body here and on the map.
-    if (/^[pd]\d+$/.test(w.key)) h = mix(+w.key.slice(1));
-    const id = l[(h >>> 3) % l.length],
+    const id = /^[pd]-?\d+$/.test(w.key) ? bodyFor(+w.key.slice(1), w.kind, !!w.woman).id : l[(h >>> 3) % l.length],
       k = this.looks.get(id);
     if (k && typeof k !== 'string') return k;
     if (!k) {
@@ -836,7 +880,8 @@ export class Cast {
         .then((v) => this.looks.set(id, v))
         .catch(() => this.looks.set(id, 'none'));
     }
-    // Somebody else of the same trade meanwhile.
+    // Residents keep the simple figure in their own clothes meanwhile; the others borrow a body of the same trade.
+    if (w.dress) return null;
     for (const o of l) {
       const q = this.looks.get(o);
       if (q && typeof q !== 'string') return q;

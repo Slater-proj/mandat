@@ -100,17 +100,18 @@ import { CM, type Kind } from './cast.ts';
 import { chase, HUNTING } from './chase.ts';
 import { Crowd, type Deed, TALL } from './crowd.ts';
 import { Coach, Cycle, type Hold } from './cycle.ts';
-import { type Dress, dressOf } from './dress.ts';
+import { against, type Dress, dressOf } from './dress.ts';
 import { soft } from './dust.ts';
 import { Ease, giveUp, type Step } from './ease.ts';
 import { Fall, type FallKind, flames } from './elements.ts';
 import { Errands, finish, type Job } from './errands.ts';
 import { FLUES } from './estates.ts';
 import { FACADE, POOL, pools } from './facade.ts';
+import { Closet, clad, folkMaterial, hand, wear } from './figures.ts';
 import { FLEET, headlight, headlightMat, isCar, LIVERY, PAINT, vehicle, vehicleOf } from './fleet.ts';
 import { BLOOM, CATTAIL, HAZEL, HERBS, herbTint, patch, undergrowth } from './flora.ts';
 import { LEAVES, leaves } from './foliage.ts';
-import { CARS, FOLK, GAIT, MANNER, stroll } from './gaits.ts';
+import { CARS, FOLK, GAIT, stroll } from './gaits.ts';
 import { garrisonOf, onFoot } from './garrison.ts';
 import { grading } from './grade.ts';
 import { cull, grove, type Planted, Sight } from './grove.ts';
@@ -375,8 +376,8 @@ vG = (modelMatrix * vec4(position, 1.0)).xz;
     }
     if (tint)
       s.vertexShader = s.vertexShader
-        .replace('#include <color_vertex>', `#include <color_vertex>\n${PEOPLE_C}`)
-        .replace('vL = position;', `vL = position;\n${PEOPLE}`);
+        .replace('#include <color_vertex>', `#include <color_vertex>\n${ROLES_C}`)
+        .replace('vL = position;', `vL = position;\n${ROLES}`);
     s.uniforms.uAwake = uni.awake;
     s.uniforms.uHour = uni.hour;
     s.uniforms.uGold = uni.gold;
@@ -421,74 +422,21 @@ const BEAST = `
       float feed = still * smoothstep(0.05, 0.45, sin(uTime * 0.33 + hc * 80.0)), a = feed * 1.15 + sin(ph * 2.0) * 0.05 * walk, c = cos(a), s = sin(a); vec2 d = vec2(position.z - win.x, position.y - win.y);
       transformed.z = win.x + d.x * c + d.y * s; transformed.y = win.y + d.y * c - d.x * s; }
     else transformed.y += abs(cos(quick)) * 0.003 * amp;`;
-/** Whoever rides a bicycle (see twowheels.ts): each foot turns with its pedal and takes the knee along, unless it waits. */
-const RIDER = `
-    if (k == 33.0 || k == 34.0) { float a = uStride * 0.55 + hc * 60.0, on = walk; transformed.y += win.x * mix(0.0, cos(a), on) * 0.0118 * win.y; transformed.z += win.x * mix(1.0, sin(a), on) * 0.0118 * win.y * (win.y < 0.99 ? 0.4 : 1.0); }`;
-/** Passers-by: the role of each part is in win.z, the look derives from the clothing colour, unique to each person. */
-const PEOPLE = `
+/** The role of each part is in win.z. People and riders have their own material, see figures.ts. */
+const ROLES = `
 #ifdef USE_INSTANCING_COLOR
 if (win.z < -0.5) {
-  float hc = fract(dot(instanceColor.rgb, vec3(91.7, 47.3, 73.1))), k = floor(0.5 - win.z), gait = length(instanceMatrix[1].xyz) / length(instanceMatrix[0].xyz), he = 1.0 - step(0.5, hc), odd = fract(hc * 53.0);
-  // The height of the figure says what it does (see GAIT): it stands, walks, runs or cheers.
-  float walk = smoothstep(1.004, 1.009, gait) * (1.0 - step(1.025, gait)), run = step(1.015, gait) * walk, cheer = step(1.025, gait), still = 1.0 - max(walk, cheer);
-  // The way of walking says who they are (see MANNER): brisk, dragging, bouncing, erratic, stooped.
-  float mn = floor((length(instanceMatrix[2].xyz) / length(instanceMatrix[0].xyz) - 1.0) * 100.0 + 0.5), brisk = 1.0 - step(0.5, abs(mn - 1.0)), drag = 1.0 - step(0.5, abs(mn - 2.0)), hop = 1.0 - step(0.5, abs(mn - 3.0)), odder = 1.0 - step(0.5, abs(mn - 4.0)), stoop = 1.0 - step(0.5, abs(mn - 5.0));
-  float ph = uStride * (1.0 + run * 0.55 + brisk * 0.25 - drag * 0.25 + hop * 0.1) + hc * 60.0, side = sign(win.x), amp = walk * (1.0 + run * 0.5 + brisk * 0.22 - drag * 0.35 + hop * 0.2 - stoop * 0.25); vWin = vec3(0.0);
-  if (k > 29.5) {${RIDER}
-  } else if (k > 19.5) {
-    ${BEAST}
-  } else {
-    bool leg = win.x != 0.0 && win.y < 0.1, arm = win.x != 0.0 && win.y > 0.1;
-    float down = win.y - position.y;
-    transformed.z += sin(ph) * win.x * down * amp;
-    // Knees fold while the leg comes forward, and the foot leaves the ground; elbows stay bent.
-    if (leg) { float fold = max(0.0, cos(ph) * side) * amp, shin = max(0.0, 0.045 - position.y); transformed.z -= fold * shin * (0.9 + run * 0.6); transformed.y += fold * (0.35 * shin + 0.005); }
-    if (arm) {
-      float fore = max(0.0, 0.106 - position.y); transformed.z += fore * (0.25 + run * 0.9) * walk; transformed.y += fore * run * 0.7;
-      // Some talk with their hands, others hold them up at a match or a march.
-      float talk = still * step(0.55, fract(hc * 11.0)) * smoothstep(0.1, 0.9, sin(uTime * 1.7 + hc * 90.0 + side)) * step(0.0, side); transformed.z += talk * fore * 1.5; transformed.y += talk * fore * 1.1;
-      float up = cheer * (0.75 + 0.25 * sin(uTime * 6.0 + hc * 40.0 + side)); transformed.y += down * 1.75 * up; transformed.x += side * down * 0.35 * up; }
-    // The body rises on each step, leans into it, and shifts its weight when it stands still.
-    transformed.y += abs(cos(ph)) * 0.0035 * amp; transformed.z += position.y * position.y * (0.12 + run * 0.7) * walk;
-    transformed.x += (sin(uTime * 0.6 + hc * 44.0) * 0.022 * still + sin(ph) * 0.012 * walk) * smoothstep(0.02, 0.1, position.y) * position.y;
-    // Shoulders fall forward, steps bounce, and some walk to a music of their own.
-    transformed.z += position.y * position.y * (stoop * 1.1 + drag * 0.5 - hop * 0.25) * max(walk, still);
-    transformed.y += abs(cos(ph)) * 0.008 * hop * walk - stoop * smoothstep(0.1, 0.18, position.y) * 0.007;
-    transformed.x += sin(uTime * 2.3 + hc * 30.0) * 0.5 * position.y * position.y * odder;
-    if (arm) transformed.y += odder * (0.5 + 0.5 * sin(uTime * 3.1 + hc * 50.0 + side * 1.4)) * down * 0.9;
-    // Heads turn towards whoever passes by.
-    if (position.y > 0.15) { float a = sin(uTime * 0.45 + hc * 70.0) * 0.75 * still, c = cos(a), s = sin(a); transformed.xz = vec2(transformed.x * c + transformed.z * s, transformed.z * c - transformed.x * s); }
-  }
-  if (k < 19.5 && position.y > 0.148) { transformed.x *= 0.93 + 0.14 * fract(hc * 17.0); transformed.y = 0.148 + (transformed.y - 0.148) * (0.94 + 0.13 * fract(hc * 23.0)); }
-  bool gone = (k == 5.0 && (hc < 0.62 || uCold > 0.5)) || (k == 7.0 && hc < 0.48) || (k == 15.0 && hc >= 0.62) || (k == 6.0 && fract(hc * 7.0) < 0.72)
-    || (k == 2.0 && he > 0.5 && odd < 0.13) || (k == 10.0 && (he < 0.5 || odd < 0.55)) || (k == 11.0 && fract(hc * 31.0) < 0.72)
-    || (k == 12.0 && fract(hc * 41.0) < (uCold > 0.5 ? 0.45 : 0.86));
-  if (gone) transformed = vec3(0.0, 0.1, 0.0);
+  float hc = fract(dot(instanceColor.rgb, vec3(91.7, 47.3, 73.1))), k = floor(0.5 - win.z), gait = length(instanceMatrix[1].xyz) / length(instanceMatrix[0].xyz);
+  // The height of the animal says what it does (see GAIT): it stands, walks or runs.
+  float walk = smoothstep(1.004, 1.009, gait), run = step(1.015, gait) * walk, still = 1.0 - walk;
+  float ph = uStride * (1.0 + run * 0.55) + hc * 60.0, side = sign(win.x), amp = walk * (1.0 + run * 0.5); vWin = vec3(0.0);
+  ${BEAST}
 }
 #endif`;
-const PEOPLE_C = `
+const ROLES_C = `
 #ifdef USE_INSTANCING_COLOR
-if (win.z < -0.5) {
-  float hc = fract(dot(instanceColor.rgb, vec3(91.7, 47.3, 73.1))), a = fract(hc * 13.0), b = fract(hc * 29.0), k = floor(0.5 - win.z);
-  vec3 skin = a < 0.2 ? vec3(0.87, 0.67, 0.53) : a < 0.42 ? vec3(0.76, 0.50, 0.36) : a < 0.58 ? vec3(0.66, 0.40, 0.26) : a < 0.72 ? vec3(0.45, 0.24, 0.14) : a < 0.86 ? vec3(0.27, 0.13, 0.075) : vec3(0.15, 0.07, 0.045);
-  vec3 hair = a > 0.72 ? vec3(0.02, 0.014, 0.012) : b < 0.3 ? vec3(0.045, 0.028, 0.02) : b < 0.5 ? vec3(0.13, 0.065, 0.03) : b < 0.64 ? vec3(0.42, 0.27, 0.10) : b < 0.72 ? vec3(0.62, 0.45, 0.2) : b < 0.86 ? vec3(0.40, 0.40, 0.40) : vec3(0.28, 0.09, 0.035);
-  if (k == 1.0 && abs(win.x) > 0.0 && uCold > 0.5) vColor.rgb = color.rgb * instanceColor.rgb;
-  else if (k == 1.0) vColor.rgb = skin;
-  else if (k == 9.0) vColor.rgb = skin * 0.74;
-  else if (k == 13.0) vColor.rgb = mix(skin, vec3(0.42, 0.07, 0.06), 0.5);
-  else if (k == 14.0) vColor.rgb = a > 0.72 || b < 0.45 ? vec3(0.055, 0.025, 0.014) : b < 0.7 ? vec3(0.07, 0.17, 0.30) : vec3(0.10, 0.19, 0.07);
-  else if (k == 2.0 || k == 7.0 || k == 10.0) vColor.rgb = hair;
-  else if (k == 12.0) vColor.rgb = instanceColor.brg * 0.8;
-  else if (k == 3.0) vColor.rgb = hc > 0.62 ? skin * 0.85 : a < 0.4 ? vec3(0.045, 0.075, 0.15) : a < 0.7 ? vec3(0.05, 0.05, 0.06) : vec3(0.34, 0.27, 0.18);
-  // On two wheels: jersey, skin, trousers, leg, pedal, helmet.
-  else if (k == 30.0) vColor.rgb = instanceColor.brg * 0.8 + 0.04;
-  else if (k == 31.0) vColor.rgb = skin;
-  else if (k == 32.0 || k == 33.0) vColor.rgb = a < 0.4 ? vec3(0.045, 0.075, 0.15) : a < 0.7 ? vec3(0.05, 0.05, 0.06) : vec3(0.34, 0.27, 0.18);
-  else if (k == 34.0) vColor.rgb = color.rgb;
-  else if (k == 35.0) vColor.rgb = b < 0.4 ? vec3(0.75) : b < 0.6 ? vec3(0.03) : instanceColor.gbr;
-  else if (k > 19.5) vColor.rgb = color.rgb * instanceColor.rgb;
-  else if (k == 6.0 || k == 8.0 || k == 11.0 || k == 15.0) vColor.rgb = color.rgb;
-} else {
+if (win.z < -0.5) vColor.rgb = color.rgb * instanceColor.rgb;
+else {
   if (min(color.r, min(color.g, color.b)) < 0.97) vColor.rgb = color.rgb;
   // Burnt armour: see Life.units.
   float soot = clamp((length(instanceMatrix[0].xyz) / length(instanceMatrix[2].xyz) - 1.0005) * 33.0, 0.0, 0.9); vColor.rgb = mix(vColor.rgb, vec3(0.022, 0.02, 0.018), soot * (0.75 + 0.25 * sin(position.x * 60.0) * sin(position.z * 45.0)));
@@ -912,7 +860,6 @@ const commutes = (id: number, t?: TripDTO): boolean => {
   if (!t || !ON_DUTY.has(garb) || garb === 'apron') return false;
   return [t.f, t.t].some((b) => !!b && TRADE[S.buildings.get(b)?.type ?? 'res'] === garb);
 };
-const bodyOfDress = (d: Dress) => ({ kind: d.kind, woman: d.woman });
 const CALM = matchMedia('(prefers-reduced-motion: reduce)');
 const STAND = pose();
 /** What an activity of the simulation looks like: same order as `sendCrowd` on the server. */
@@ -944,7 +891,9 @@ const bendName = (r: number, dx: number, dy: number) => {
 const SHARED = '#25b365';
 /** Height of children compared with adults: under thirteen, and those who still hold a hand. */
 const CHILDHOOD = 0.74,
-  TODDLER = 0.56;
+  TODDLER = 0.56,
+  /** Whoever still holds a hand, compared with the scanned children. */
+  SMALL = 0.78;
 
 /** Vehicles of the region that come for a site: site yellow, like machines on hire everywhere. */
 const GUESTS = { hue: -1 };
@@ -1152,13 +1101,14 @@ export class View {
     this.posts.castShadow = true;
     this.blade = this.inst(blades(), L, 400);
     const A = lit({}, true),
-      V = lit({}, false, false, true);
+      V = lit({}, false, false, true),
+      P = folkMaterial(uni);
     this.actors = [
-      this.inst(this.folk[0], A, 6000),
+      this.inst(this.folk[0], P, 6000),
       this.inst(vehicle('sedan'), A, 2500),
       this.inst(bus(), V, 1200),
-      this.inst(bike(), A, 500),
-      this.inst(moto(), A, 400),
+      this.inst(bike(), P, 500),
+      this.inst(moto(), P, 400),
       this.inst(capsule(), A, 2500),
       // One more kind of actor per model of the fleet, in the order of FLEET.
       ...FLEET.slice(1).map((k) => this.inst(vehicle(k), A, 1200)),
@@ -1181,6 +1131,9 @@ export class View {
     this.people = new Crowd(this.scene);
     this.traffic = new Traffic(this.scene, V, (x, z) => this.yRoad(x, z));
     for (const a of this.actors) a.castShadow = true;
+    clad(this.actors[0], ...this.folk);
+    clad(this.actors[3]);
+    clad(this.actors[4]);
     this.beams = this.inst(headlight(), headlightMat(), 900);
     this.beams.receiveShadow = false;
     this.beams.renderOrder = 3;
@@ -3630,7 +3583,7 @@ export class View {
     this.mark.visible = false;
     this.wet = [];
     this.people.begin(sec);
-    this.people.cold = Math.min(1, Math.max(0, (13 - S.weather.temp) / 14));
+    this.closet.cold = this.people.cold = Math.min(1, Math.max(0, (13 - S.weather.temp) / 14));
     this.held = [];
     // People step aside for each other before anybody is drawn.
     const walkers: (Walker & { tr: Journey })[] = [],
@@ -3707,6 +3660,7 @@ export class View {
     this.shine = 0;
     this.actors.forEach((a, k) => {
       a.count = n[k];
+      if (a.userData.clad) hand(a, n[k]);
       a.instanceMatrix.needsUpdate = true;
       if (a.instanceColor) a.instanceColor.needsUpdate = true;
     });
@@ -3741,7 +3695,7 @@ export class View {
         z = o.z + (dz / (d || 1)) * 0.26;
       }
     }
-    const big = Math.max(0.01, size) * this.larger * (k === 0 ? FOLK : k === 3 || k === 4 || k >= this.idle ? 1 : CARS),
+    const big = Math.max(0.01, size) * this.larger * (k === 3 || k === 4 || k >= this.idle ? 1 : CARS),
       y = this.yRoad(x, z) + up;
     if (!k) {
       const t = S.trips.get(id),
@@ -3749,11 +3703,20 @@ export class View {
       if (/rain|drizzle|hail/.test(S.weather.kind) && id % 4 && this.zoom < 40) this.wet.push(x, y, z, a, id);
       if (
         this.folks(id, look, x, y - 0.02, z, a, undefined, STAND, t?.w ? TODDLER : t?.y ? CHILDHOOD : 1) ||
-        this.body(id, look, x, y - 0.012, z, a, t?.w ? 0.78 : 1)
+        this.body(id, look, x, y - 0.012, z, a, t?.w ? SMALL : 1)
       ) {
         if (id && !this.pilot.on && (S.follow === id || S.agent?.id === id)) this.circle(id, x, y, z);
         return;
       }
+      this.figure(n, id, look, x, y, z, a, {
+        gait: walks ? GAIT.walk : GAIT.stand,
+        size: t?.w ? SMALL : 1,
+        tilt: pitch,
+        roll: lean,
+        manner,
+      });
+      if (id && !this.pilot.on && (S.follow === id || S.agent?.id === id)) this.circle(id, x, y, z);
+      return;
     }
     // Below zero: at rest, nobody inside. It looks exactly as it does on the road.
     const who = Math.abs(id),
@@ -3779,14 +3742,10 @@ export class View {
     this.m4.compose(
       this.v.set(x, y, z),
       this.q.setFromEuler(this.eu.set(pitch, a, lean, 'YXZ')),
-      this.s3.set(big, (k === 0 || k === 3) && walks ? big * GAIT.walk : big, k ? big : big * (1 + manner * MANNER)),
+      this.s3.setScalar(big),
     );
     this.actors[k].setMatrixAt(n[k], this.m4);
-    this.c.setHSL(
-      hash(who),
-      k === 0 ? 0.25 + hash(id + 9) * 0.4 : 0.12 + hash(who + 9) * 0.55,
-      k === 0 ? 0.3 + hash(id + 4) * 0.35 : 0.16 + hash(who + 4) * 0.45,
-    );
+    this.c.setHSL(hash(who), 0.12 + hash(who + 9) * 0.55, 0.16 + hash(who + 4) * 0.45);
     if (k === 3 || still === 3) {
       if (still ? !who : S.trips.get(id)?.r) this.c.set(SHARED).offsetHSL(0, 0, (hash(who) - 0.5) * 0.05);
     } else if (k === 1 || k > 3)
@@ -3798,6 +3757,14 @@ export class View {
             : (k > 5 && LIVERY[model]) || PAINT[Math.floor(hash(who + 5) * PAINT.length)],
       );
     if (k === 2) this.c.set('#fff');
+    // Whoever rides keeps their clothes on.
+    if (k === 3 || k === 4)
+      wear(
+        this.actors[k],
+        n[k],
+        this.closet.get(id, this.clothes(id, false, commutes(id, S.trips.get(id)))),
+        walks ? GAIT.walk : GAIT.stand,
+      );
     this.actors[k].setColorAt(n[k], this.c);
     this.actorIds[k][n[k]++] = id;
     if (id && !this.pilot.on && (S.follow === id || S.agent?.id === id)) this.circle(id, x, y, z);
@@ -3809,19 +3776,62 @@ export class View {
   /** The people of the map with real bodies: see crowd.ts. */
   private people!: Crowd;
   /** What somebody wears right now. */
-  private closet = new Map<number, { n: number; d: Dress }>();
+  private worn = new Map<number, { n: number; d: Dress }>();
+  private closet = new Closet();
+  /** Draws somebody the simple way, in the same clothes and at the same size as their scanned body. */
+  private figure(
+    n: number[],
+    id: number,
+    look: Dress | Kind,
+    x: number,
+    y: number,
+    z: number,
+    a: number,
+    { gait = GAIT.stand, size = 1, tilt = 0, roll = 0, manner = 0, deed = '', who = id } = {},
+  ) {
+    const i = n[0];
+    if (i >= this.actors[0].instanceMatrix.count) return;
+    const w = this.closet.get(id, typeof look === 'string' ? this.trade(id, look) : look, deed),
+      // On the ground, true to life like the scanned bodies.
+      big = size * (this.pilot.on ? FOLK * (CM / TALL) : this.larger * FOLK);
+    this.m4.compose(
+      this.v.set(x, y, z),
+      this.q.setFromEuler(this.eu.set(tilt, a, roll, 'YXZ')),
+      this.s3.set(big * w.t.wide, big * w.t.tall, big * w.t.wide),
+    );
+    this.actors[0].setMatrixAt(i, this.m4);
+    wear(this.actors[0], i, w, gait, manner);
+    this.actorIds[0][i] = who;
+    n[0]++;
+  }
+  /** The same person for the bodies around the player. */
+  private garb(id: number, dress: Dress) {
+    return { kind: dress.kind, woman: dress.woman, dress, worn: against(id, dress.kind, '', this.closet.cold) };
+  }
+  /** Somebody known only by their trade: a builder, a fireman. */
+  private trades = new Map<string, Dress>();
+  private trade(id: number, kind: Kind): Dress {
+    const key = kind + id;
+    let d = this.trades.get(key);
+    if (!d) {
+      if (this.trades.size > 3000) this.trades.clear();
+      d = { ...dressOf(id, undefined, false), kind };
+      this.trades.set(key, d);
+    }
+    return d;
+  }
   private clothes(id: number, young = false, atWork = false, off = false): Dress {
     const l = S.looks.get(id) ?? 0,
       n = l * 8 + +young + +atWork * 2 + +off * 4,
-      had = this.closet.get(id);
+      had = this.worn.get(id);
     if (had?.n === n) return had.d;
     const w = l ? wearOf(l) : undefined,
       q = young
         ? { woman: w?.woman ?? id % 2 === 0, garb: 'pupil' as const, means: w?.means ?? 1, age: 0 as const }
         : w,
       d = dressOf(id, off && q ? { ...q, garb: 'plain' } : q, atWork);
-    if (this.closet.size > 6000) this.closet.clear();
-    this.closet.set(id, { n, d });
+    if (this.worn.size > 6000) this.worn.clear();
+    this.worn.set(id, { n, d });
     return d;
   }
   private body(
@@ -3837,7 +3847,7 @@ export class View {
   ) {
     if (this.look3 < 1 || this.lean || this.zoom > 30) return false;
     const big = this.pilot.on ? CM / TALL : this.larger;
-    const d = typeof look === 'string' ? { ...dressOf(id, undefined, false), kind: look } : look;
+    const d = typeof look === 'string' ? this.trade(id, look) : look;
     return this.people.put(id, d, x, y, z, a, size * big, act, lying, this.beat);
   }
   /** The ring on the ground around whoever is followed. */
@@ -3890,7 +3900,7 @@ export class View {
       const drawn = this.cast.put(
         {
           key: `d${id}`,
-          ...bodyOfDress(this.clothes(id)),
+          ...this.garb(id, this.clothes(id)),
           self: { ...at.hands, feet: (at as Hold).feet, seen: true },
           eye: at.eye,
         },
@@ -3934,7 +3944,7 @@ export class View {
       this.pilot.bodies &&
       this.pilot.on &&
       this.cast.put(
-        { key: `p${id}`, ...(typeof look === 'string' ? { kind: look } : bodyOfDress(look)), act },
+        { key: `p${id}`, ...this.garb(id, typeof look === 'string' ? this.trade(id, look) : look), act },
         x,
         y,
         z,
@@ -4054,15 +4064,7 @@ export class View {
       // Nobody skis in uniform, nor in a suit.
       look = this.clothes(id, tall < 0.9, false, !!deed);
     if (this.body(id, look, x, y, z, a, tall < 0.9 ? 1 : tall, act, -rx)) return;
-    this.m4.compose(
-      this.v.set(x, y, z),
-      this.q.setFromEuler(this.eu.set(-rx, a, 0, 'YXZ')),
-      this.s3.set(size, size * gait, size),
-    );
-    this.actors[0].setMatrixAt(n[0], this.m4);
-    this.c.setHSL(hash(id), 0.55, 0.5);
-    this.actors[0].setColorAt(n[0], this.c);
-    this.actorIds[0][n[0]++] = id;
+    this.figure(n, id, look, x, y, z, a, { gait, size: tall < 0.9 ? 1 : tall, tilt: -rx, deed });
   };
   /** What walkers carry, see `Life.loads`. */
   private held: number[] = [];
@@ -4074,7 +4076,6 @@ export class View {
     const out = wide || this.wasUnder ? null : chase(this, this.life, this.bather, this.life.zoo.startle);
     const signs: [number, number, number, number][] = [],
       l = S.crowd,
-      big = this.larger * FOLK,
       R = this.zoom * 1.5;
     if (wide || this.wasUnder) {
       this.life.signs(signs);
@@ -4196,13 +4197,7 @@ export class View {
       if (act === 1 && id % 2 && signs.length < 300) signs.push([X, y, Z, rot]);
       if (S.follow === id || S.agent?.id === id) this.circle(id, X, y, Z);
       if (this.body(id, look, X, y, Z, dir, 1, deed)) continue;
-      const own = young ? big * CHILDHOOD : big;
-      this.m4.compose(this.v.set(X, y, Z), this.q.setFromAxisAngle(this.up, dir), this.s3.set(own, own * gait, own));
-      this.actors[0].setMatrixAt(n[0], this.m4);
-      this.c.setHSL(hash(id), 0.25 + hash(id + 9) * 0.4, 0.3 + hash(id + 4) * 0.35);
-      if (act === 6) this.c.set('#23252b');
-      this.actors[0].setColorAt(n[0], this.c);
-      this.actorIds[0][n[0]++] = id;
+      this.figure(n, id, look, X, y, Z, dir, { gait });
     }
     this.queued = queued;
     this.watched = near;
@@ -4246,25 +4241,22 @@ export class View {
           this.body(-(id * 16 + i), 'builder', X, y, Z, way, 1, i % 3 ? 'work' : 'note')
         )
           continue;
-        this.m4.compose(
-          this.v.set(X, y, Z),
-          this.q.setFromEuler(this.eu.set(f < 1 ? 0 : Math.abs(Math.sin(this.lived * 5 + i)) * 0.35, way, 0, 'YXZ')),
-          this.s3.set(big, f < 1 && this.beat ? big * GAIT.walk : big, big),
-        );
-        this.actors[0].setMatrixAt(n[0], this.m4);
-        this.actors[0].setColorAt(n[0], this.c.set(i % 3 ? '#e8b021' : '#e2683c'));
-        this.actorIds[0][n[0]++] = 0;
+        this.figure(n, -(id * 16 + i), 'builder', X, y, Z, way, {
+          gait: f < 1 && this.beat ? GAIT.walk : GAIT.stand,
+          tilt: f < 1 ? 0 : Math.abs(Math.sin(this.lived * 5 + i)) * 0.35,
+          who: 0,
+        });
       }
     }
-    this.gangs(n, big, R);
-    this.rescuers(R);
+    this.gangs(n, R);
+    this.rescuers(n, R);
     this.life.signs(signs);
   }
   /** Road crews at work: where, and until when. */
   readonly paving: { x: number; z: number; till: number }[] = [];
   /** Two workers of the road crew with their cones, for as long as the tarmac cools. */
   /** Those who got out of the vehicle, at work beside it, and the one they came for. */
-  private rescuers(R: number) {
+  private rescuers(n: number[], R: number) {
     for (const r of S.runs.values()) {
       if (!atWork(r)) continue;
       const p = pointAt(r.p, r.L),
@@ -4277,7 +4269,9 @@ export class View {
       const put = (f: number, s: number, id: number, k: Dress | Kind, turn: number, act?: Deed, lying = 0) => {
         const x = X + Math.sin(a) * f - Math.cos(a) * s,
           z = Z + Math.cos(a) * f + Math.sin(a) * s;
-        this.body(id, k, x, this.yRoad(x, z) - 0.012, z, a + turn, 1, act, lying);
+        const y = this.yRoad(x, z) - 0.012;
+        if (!this.body(id, k, x, y, z, a + turn, 1, act, lying))
+          this.figure(n, id, k, x, y, z, a + turn, { tilt: lying, who: Math.max(0, id) });
       };
       for (let i = 0; i < 2; i++)
         if (r.rest > 1 + i * 0.8)
@@ -4292,7 +4286,7 @@ export class View {
       if (kind === 'medic' && q?.who) put(0.42, 0.22, -q.who, this.clothes(q.who), 1.6, undefined, 1);
     }
   }
-  private gangs(n: number[], big: number, R: number) {
+  private gangs(n: number[], R: number) {
     const t = performance.now() / 1000;
     for (let g = this.paving.length - 1; g >= 0; g--) {
       const m = this.paving[g];
@@ -4307,14 +4301,10 @@ export class View {
           a = [1.9, -1.2, -2.3][i],
           y = this.yRoad(X, Z) - 0.012;
         if (this.body(-(g * 8 + i + 9e6), 'builder', X, y, Z, a, 1, i < 2 ? 'work' : 'note')) continue;
-        this.m4.compose(
-          this.v.set(X, y, Z),
-          this.q.setFromEuler(this.eu.set(i < 2 ? Math.abs(Math.sin(this.lived * 5 + i)) * 0.35 : 0, a, 0, 'YXZ')),
-          this.s3.setScalar(big),
-        );
-        this.actors[0].setMatrixAt(n[0], this.m4);
-        this.actors[0].setColorAt(n[0], this.c.set(i < 2 ? '#e8b021' : '#e2683c'));
-        this.actorIds[0][n[0]++] = 0;
+        this.figure(n, -(g * 8 + i + 9e6), 'builder', X, y, Z, a, {
+          tilt: i < 2 ? Math.abs(Math.sin(this.lived * 5 + i)) * 0.35 : 0,
+          who: 0,
+        });
       }
     }
   }
