@@ -1594,7 +1594,7 @@ export function deserialize(json: string): World {
   if (d.v === 20) migrate20(d);
   // Worlds saved while 1.8 was being written lack what came last.
   if (d.v === 21 && d.cities.some((c: City) => !c.heirlooms)) needsV21(d);
-  if (d.v === 21 && !d.lore) legendsV21(d);
+  if (d.v >= 21 && !d.lore) legendsV21(d);
   if (d.v === 21) migrate21(d);
   if (d.v !== 22) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);

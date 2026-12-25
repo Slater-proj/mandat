@@ -175,6 +175,7 @@ import { facing, HGV, onAvenue, planOf, Traffic } from './traffic.ts';
 import { HOLDS, LISTENING, type Moment, moment, place, platform, reply, Seats, shut } from './tribune.ts';
 import { bike, moto } from './twowheels.ts';
 import { vacant } from './vacant.ts';
+import { Walls } from './walls.ts';
 import { Ways } from './ways.ts';
 
 const HS = 0.34,
@@ -996,6 +997,11 @@ export class View {
   private home = new Map<number, number>();
   private life!: Life;
   private relief!: Relief;
+  /** Where nobody can stand: see walls.ts. */
+  readonly walls = new Walls(
+    (id) => this.shape(id),
+    (b) => this.yBase(b.x, b.y, b.n),
+  );
   legends!: Legends;
   private alps!: Alps;
   private plaques!: Plaques;
@@ -1150,6 +1156,7 @@ export class View {
     this.streams = new Streams(this.scene);
     this.mist = new Mist(this.scene, this.bed, HS);
     this.relief = new Relief(this.scene, this);
+    stands.clear = (x, z) => !this.walls.solid(x, z);
     this.life = new Life(this, this.bMat, A, livery(lit({}, true)));
     this.outdoors = new Outdoors(this, this.bMat);
     this.streets = new Streets(this, this.bMat);
@@ -3702,6 +3709,7 @@ export class View {
     this.mark.visible = false;
     this.wet = [];
     this.people.begin(sec);
+    this.walls.begin();
     this.closet.cold = this.people.cold = Math.min(1, Math.max(0, (13 - S.weather.temp) / 14));
     this.held = [];
     // People step aside for each other before anybody is drawn.
@@ -3815,6 +3823,10 @@ export class View {
         x = o.x + (dx / (d || 1)) * 0.26;
         z = o.z + (dz / (d || 1)) * 0.26;
       }
+    }
+    if (!k && id !== this.pilot.who && this.zoom < 40) {
+      const p = this.walls.aside(x, z);
+      if (p) [x, z] = p;
     }
     const big = Math.max(0.01, size) * this.larger * (k === 3 || k === 4 || k >= this.idle ? 1 : CARS),
       y = this.yRoad(x, z) + up;
@@ -4140,8 +4152,12 @@ export class View {
       if (!b || !s) continue;
       const d = doorOf(b),
         out = j.age < 0 ? 0 : Math.PI,
-        x = d.x + (s.x - d.x) * u,
-        z = d.z + (s.z - d.z) * u;
+        // To the door of the car, on the side one comes from; right up to a bicycle.
+        side =
+          j.m === 1 || j.m === 5 ? (Math.cos(s.a) * (d.x - s.x) - Math.sin(s.a) * (d.z - s.z) < 0 ? -0.115 : 0.115) : 0,
+        [X, Z] = [s.x + Math.cos(s.a) * side, s.z - Math.sin(s.a) * side],
+        x = d.x + (X - d.x) * u,
+        z = d.z + (Z - d.z) * u;
       this.tread.mark(j.i, x, z, 0, j.t);
       this.actor(n, 0, j.i, x, z, Math.atan2(s.x - d.x, s.z - d.z) + out, 0, 0, this.beat > 0);
     }
@@ -4376,7 +4392,9 @@ export class View {
           this.watched.has(b.id) && !hears ? doorOf(b) : null,
           young ? 1 : 0,
         ),
-        { x: X, z: Z, a: dir } = at,
+        // Benches, kiosks, flower tubs: one walks around them.
+        [X, Z] = (this.zoom < 40 && !hears && this.walls.aside(at.x, at.z)) || [at.x, at.z],
+        dir = at.a,
         y =
           open && act !== 1 && !hears
             ? this.yBase(b.x, b.y, k) + 0.03

@@ -290,9 +290,9 @@ describe('légendes : sauvegarde et simulation', () => {
   it('un monde rechargé en pleine apparition continue à l’identique', () => {
     const a = createWorld(21);
     run(a, 3);
-    // Any place that suits one of them, whatever the towns have built since.
-    const spots = [80, 40, 120, 60, 100].flatMap((x) => [80, 40, 120, 60, 100].map((y) => [x, y]));
-    expect(spots.some(([x, y]) => conjure(a, '', x, y, 80).ok)).toBe(true);
+    // Legends only come near towns large enough to talk about them.
+    for (const c of a.cities) if (c.founded) c.pop = Math.max(c.pop, 80);
+    expect(conjure(a, '', 80, 80, 80).ok).toBe(true);
     const b = deserialize(serialize(a));
     for (const w of [a, b]) run(w, 6);
     expect(serialize(b)).toBe(serialize(a));

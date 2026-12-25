@@ -148,6 +148,12 @@ export class Menagerie {
     c: number,
     rz = 0,
   ) {
+    // On the ground among the houses, animals go around what is built, or stay out of the picture.
+    if (this.v.zoom < 40 && y - this.v.yAt(x, z) < 0.12) {
+      const p = this.v.walls.aside(x, z, 0.03, 0.3);
+      if (!p) return;
+      [x, z] = p;
+    }
     this.o.put(k, this.n[k]++, x, y, z, a, s, c, 0, rz, gait);
   }
   private ground = (x: number, z: number) => Math.max(SEA, this.v.yAt(x, z));
