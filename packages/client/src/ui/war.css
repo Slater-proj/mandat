@@ -3,6 +3,10 @@
   inset: 0;
   color: #f4f3ec;
   text-shadow: 0 1px 2px rgb(0 0 0 / 65%);
+  background: linear-gradient(to top, rgb(8 11 9 / 52%), transparent 120px);
+}
+.war.through {
+  background: none;
 }
 .war small {
   color: inherit;
@@ -179,11 +183,11 @@
   position: absolute;
   left: 50%;
   top: 50%;
-  width: min(430px, 88vw);
+  width: min(500px, 94vw);
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: radial-gradient(circle, rgb(14 18 15 / 25%) 30%, rgb(14 18 15 / 66%) 31%);
+  background: radial-gradient(circle, rgb(14 18 15 / 20%) 24%, rgb(14 18 15 / 74%) 25%);
 }
 .wheel2 > span {
   position: absolute;

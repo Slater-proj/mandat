@@ -199,7 +199,7 @@ function Wheel({ w, call }: { w: Scope; call: (i: number) => void }) {
             role="menuitem"
             key={t}
             class={`${i === w.radio ? 'on' : ''} ${i < 3 && w.squad === [1, 2, 0][i] ? 'set' : ''}`}
-            style={{ left: `${50 + Math.sin(a) * 39}%`, top: `${50 - Math.cos(a) * 39}%` }}
+            style={{ left: `${50 + Math.sin(a) * 35}%`, top: `${50 - Math.cos(a) * 37}%` }}
             onClick={() => call(i)}
           >
             {t}

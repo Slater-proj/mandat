@@ -466,7 +466,11 @@ export class Fighter {
       this.noise('clang', h.x, h.z, Math.min(1, h.bump));
     }
     h.bump = 0;
-    // Fifty tons do not go round a wall of sandbags.
+    // Fifty tons do not go round a wall of sandbags, nor round a lamp post.
+    for (const p of this.v.solids.mow(h.x, h.z, h.a, h.spec.long, h.spec.wide)) {
+      this.noise('clang', p.x, p.z, 0.7);
+      this.v.jolt(0.02);
+    }
     if (Math.abs(h.v) > 0.05)
       for (const s of this.works.crush(
         h.x + Math.sin(h.a) * h.spec.long * Math.sign(h.v),
@@ -496,7 +500,7 @@ export class Fighter {
     return {
       ...t,
       y: (x, z) => (this.foot ? s.ground(x, z) - 0.018 : t.y(x, z)),
-      solid: (x, z) => s.solid(x, z, high),
+      solid: (x, z) => s.solid(x, z, high, !!this.foot),
       deep: (x, z) => {
         const X = Math.floor(x),
           Z = Math.floor(z);

@@ -50,6 +50,12 @@ export function bulkOf(s: { group: T.Object3D }, x: number, z: number): Bulk {
   }
   return { x, z, a, y: g.position.y, ...q };
 }
+/** Something thin planted in a pavement. `fell` lays it down, away from what hit it. */
+export interface Pole {
+  x: number;
+  z: number;
+  fell: (a: number) => void;
+}
 /** How far below and above a step is only a step, in cells. */
 const STEP = 0.034;
 export class Solids {
@@ -119,8 +125,38 @@ export class Solids {
     for (const m of this.over(x, z)) y = Math.max(y, m.top(x, z));
     return y;
   }
-  /** A wall, a trunk or the edge of the map between the knees and `high` above the ground. */
-  solid(x: number, z: number, high = 0.15): boolean {
+  /** Lamp posts, traffic lights and signs within reach, looked for again now and then. */
+  private poles: Pole[] = [];
+  private round = [-99, -99, 0];
+  private near(x: number, z: number) {
+    const r = this.round,
+      t = performance.now();
+    if (Math.abs(x - r[0]) + Math.abs(z - r[1]) > 0.7 || t - r[2] > 1500) {
+      this.poles = this.v.poles(x, z, 1.6);
+      this.round = [x, z, t];
+    }
+    return this.poles;
+  }
+  /** The post standing within `r` of a point. */
+  pole(x: number, z: number, r = 0.013): Pole | null {
+    for (const p of this.near(x, z)) if (Math.abs(p.x - x) < r && Math.abs(p.z - z) < r) return p;
+    return null;
+  }
+  /** Fifty tons go over everything that stands on a pavement: the posts under this rectangle are thrown down. */
+  mow(x: number, z: number, a: number, long: number, wide: number): Pole[] {
+    const s = Math.sin(a),
+      c = Math.cos(a),
+      l = this.near(x, z).filter((p) => {
+        const dx = p.x - x,
+          dz = p.z - z;
+        return Math.abs(dx * c - dz * s) < wide && Math.abs(dx * s + dz * c) < long;
+      });
+    for (const p of l) p.fell(Math.atan2(p.x - x, p.z - z));
+    if (l.length) this.round[2] = 0;
+    return l;
+  }
+  /** A wall, a trunk, a post or the edge of the map between the knees and `high` above the ground. */
+  solid(x: number, z: number, high = 0.15, posts = true): boolean {
     const X = Math.floor(x),
       Z = Math.floor(z);
     if (!inMap(X, Z) || x < 0.4 || z < 0.4 || x > MAP - 0.4 || z > MAP - 0.4) return true;
@@ -128,7 +164,7 @@ export class Solids {
       y = this.v.yRoad(x, z);
     for (const m of this.over(x, z)) if (m.floor(x, z) > y + STEP || m.hit(x, z, y + STEP, y + high)) return true;
     if (S.wall[i] && !S.road[i]) return true;
-    return this.trunk(x, z, i) !== null;
+    return this.trunk(x, z, i) !== null || (posts && this.pole(x, z) !== null);
   }
   private trunk(x: number, z: number, i: number): [number, number] | null {
     if (S.road[i] || S.at[i]) return null;

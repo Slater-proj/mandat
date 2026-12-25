@@ -186,7 +186,7 @@ import { Scenery } from './scenery.ts';
 import { type Figure, seaside } from './seaside.ts';
 import { atWork, LIFT, roll } from './sirens.ts';
 import { type Felled, Site } from './site.ts';
-import { type Bulk, bulkOf, MAN, Solids, TRACKED } from './solids.ts';
+import { type Bulk, bulkOf, MAN, type Pole, Solids, TRACKED } from './solids.ts';
 import { Steps } from './steps.ts';
 import { Streams } from './streams.ts';
 import { facing, HGV, onAvenue, planOf, Traffic } from './traffic.ts';
@@ -2299,6 +2299,30 @@ export class View {
     return this.life.field
       .standing(x, z)
       .map((m) => ({ x: m.x, z: m.z, a: m.a, y: this.yRoad(m.x, m.z) - 0.02, ...MAN, unit: -1 }));
+  }
+  /** Lamp posts, traffic lights and signs that still stand around a point. */
+  poles(x: number, z: number, r: number): Pole[] {
+    const e = this.posts.instanceMatrix.array,
+      l = this.traffic.poles(x, z, r);
+    for (let i = 0; i < this.posts.count; i++) {
+      const X = e[i * 16 + 12],
+        Z = e[i * 16 + 14];
+      if (Math.abs(X - x) > r || Math.abs(Z - z) > r || e[i * 16 + 5] < 0.5) continue;
+      l.push({
+        x: X,
+        z: Z,
+        fell: (a) => {
+          this.m4.compose(
+            this.v.set(X, e[i * 16 + 13] + 0.02, Z),
+            this.q.setFromEuler(new T.Euler(1.5, a, 0, 'YXZ')),
+            this.s3.setScalar(1),
+          );
+          this.posts.setMatrixAt(i, this.m4);
+          this.posts.instanceMatrix.needsUpdate = true;
+        },
+      });
+    }
+    return l;
   }
   /** What a squad goes around here, or nothing when it is seen from too far to matter. */
   around(x: number, z: number, id: number) {
