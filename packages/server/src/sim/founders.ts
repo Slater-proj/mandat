@@ -132,7 +132,9 @@ export function wish(w: World, c: City, id: ArticleId): number {
     c.charter.articles.map((q) => q.id),
     id,
   );
-  return own(id) - (gone.length ? 12 + Math.max(0, ...gone.map(own)) : 0) - 12;
+  // Nobody goes down in history by copying the town next door.
+  const copies = w.cities.filter((q) => q.founded && q.id !== c.id && has(q, id)).length;
+  return own(id) - (gone.length ? 12 + Math.max(0, ...gone.map(own)) : 0) - 12 - Math.min(16, copies * 8);
 }
 /** The way a mayor gets a rule through, or '' when nobody would follow. */
 function way(w: World, c: City, id: ArticleId): Assent | '' {
