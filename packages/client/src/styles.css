@@ -4703,11 +4703,10 @@ details summary {
 }
 .live {
   position: absolute;
-  left: 50%;
-  bottom: 84px;
-  transform: translateX(-50%);
-  width: min(560px, calc(100vw - 16px));
-  max-height: 46vh;
+  right: 12px;
+  top: 66px;
+  width: 360px;
+  max-height: calc(100vh - 150px);
   overflow: auto;
   background: var(--paper);
   border-radius: 14px;
@@ -4785,7 +4784,12 @@ details summary {
     grid-template-columns: 1fr 1fr;
   }
   .live {
-    bottom: 74px;
+    top: auto;
+    bottom: 66px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-height: 44vh;
     padding: 10px 13px;
   }
 }

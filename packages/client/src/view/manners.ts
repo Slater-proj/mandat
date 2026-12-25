@@ -138,12 +138,11 @@ export function inLine(n: number, k: number) {
  * Places of a gathering in front of a building `k` cells wide: rows facing it, shoulder to shoulder, no deeper than the
  * street. A large one spreads along the street instead of piling up.
  */
-/** `gap`: room left free in front of the first row, for a platform. */
-export function rank(n: number, all: number, k: number, gap = 0) {
+export function rank(n: number, all: number, k: number) {
   const step = 0.105,
-    deep = 8 - Math.ceil(gap / step),
+    deep = 8,
     cols = Math.max(Math.round((k * 0.9) / step), Math.ceil(all / deep)),
     row = Math.floor(n / cols),
     inRow = Math.min(cols, all - row * cols);
-  return { x: ((n % cols) - (inRow - 1) / 2) * step + (row % 2) * step * 0.4, z: k / 2 + 0.07 + gap + row * step };
+  return { x: ((n % cols) - (inRow - 1) / 2) * step + (row % 2) * step * 0.4, z: k / 2 + 0.07 + row * step };
 }

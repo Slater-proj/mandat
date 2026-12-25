@@ -69,7 +69,8 @@ const voice = (w: World, c: City) => {
     m = w.agents.get(c.mayorAgent);
   return p ? (p.reputation - 50) * 0.1 : ((m?.tr.cha ?? 50) - 50) * 0.12;
 };
-const lean = (a: Agent) => (a.trust - 50) * 0.2 + taste(a);
+/** Before the first word: how much they trust, their taste, and the reserve anybody has towards a new mayor. */
+const lean = (a: Agent) => (a.trust - 55) * 0.2 + taste(a) - 5;
 
 /** Subjects people wait for tonight, most pressing first, and whether each promise already holds. */
 export function awaited(w: World, c: City): [string, boolean][] {

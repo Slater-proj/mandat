@@ -88,7 +88,7 @@ function Vote({ c, k, id, on }: { c: CityDTO; k: Desk; id: ArticleId; on: boolea
       ],
       [
         'people',
-        `Environ ${people} % de oui${k.poll ? `. ${eur(k.poll)}` : ', à main levée'}`,
+        `Environ ${people} % de oui${k.poll ? `. ${eur(k.poll)}${c.money < k.poll ? ', la caisse n’y suffit pas' : ''}` : ', à main levée'}`,
         c.money >= k.poll,
         people > 50,
       ],
@@ -406,6 +406,14 @@ function Notes({ c, k }: { c: CityDTO; k: Desk }) {
     </div>
   );
 }
+/** Brings the camera in front of the town hall. On a phone the square stays above the words. */
+const square = (c: CityDTO, view: View) => {
+  const b = [...S.buildings.values()].find((q) => q.type === 'hall' && q.city === c.id);
+  if (!b) return;
+  const a = view.facing(b),
+    low = innerWidth <= 760 ? 0.4 : 0;
+  view.look(b.x + b.n / 2 + Math.sin(a) * 1.2 + low, b.y + b.n / 2 + Math.cos(a) * 1.2 + low, 3.6);
+};
 const ANSWERS: [number, string][] = [
   [75, 'La place gronde de joie'],
   [58, 'On applaudit'],
@@ -462,7 +470,7 @@ function Live({ c, view, close }: { c: CityDTO; view: View; close: () => void })
             Écrire dans la charte
           </button>
         ) : (
-          <button type="button" class="btn" onClick={() => view.look(c.x + 2, c.y + 3.6, 7)}>
+          <button type="button" class="btn" onClick={() => square(c, view)}>
             Voir la place
           </button>
         )}

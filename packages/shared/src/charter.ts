@@ -186,11 +186,11 @@ export const ARTICLES = {
     good: ['La confiance grandit, la dissidence s’éteint', 'Les rumeurs meurent plus vite'],
     bad: [
       'Vos affaires sortent bien plus souvent',
-      'L’usure du pouvoir va un tiers plus vite',
+      'L’usure du pouvoir va un cinquième plus vite',
       'Une promesse non tenue coûte moitié plus',
     ],
     vec: { liberty: 34, security: -14 },
-    fx: { graft: 1.2, wear: 1.33 },
+    fx: { graft: 1.2, wear: 1.2 },
     lean: -3,
     holds: 'freePress',
     bars: ['press', 'cult'],
@@ -432,13 +432,13 @@ export const SPEECH_THEMES: Record<
 };
 /** What a mayor says when making a promise in public. `$`: number of days left to keep it. */
 export const VOWS: Record<string, string> = {
-  lowTaxes: 'Dans $ jours, l’impôt sur le revenu sera à 8 %, pas un de plus.',
+  lowTaxes: 'Dans $ jours, l’impôt sur le revenu sera à 8 %, pas un de plus.',
   healthcare: 'Dans $ jours, trois habitants sur quatre auront un médecin près de chez eux.',
   schooling: 'Dans $ jours, huit enfants sur dix, au moins, auront leur place en classe.',
   safety: 'Dans $ jours, la délinquance sera revenue sous 20. Vous compterez avec moi.',
   transport: 'Dans $ jours, un bus passera près de chez six habitants sur dix.',
   greenCity: 'Dans $ jours, vous respirerez mieux, et vous aurez un parc à portée de marche.',
-  employment: 'Dans $ jours, le chômage sera passé sous les 7 %.',
+  employment: 'Dans $ jours, le chômage sera passé sous les 7 %.',
   housing: 'Dans $ jours, plus personne ne dormira dehors dans cette ville.',
   culture: 'Dans $ jours, vous aurez de quoi sortir le soir, près de chez vous.',
   cleanHands: 'Dans $ jours, la mafia aura reculé, et aucun scandale ne portera mon nom.',

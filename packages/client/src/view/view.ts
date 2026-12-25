@@ -161,7 +161,7 @@ import { type Felled, Site } from './site.ts';
 import { Steps } from './steps.ts';
 import { Streams } from './streams.ts';
 import { facing, HGV, onAvenue, planOf, Traffic } from './traffic.ts';
-import { APART, LISTENING, type Moment, moment, platform, reply } from './tribune.ts';
+import { HOLDS, LISTENING, type Moment, moment, place, platform, reply, Seats, shut } from './tribune.ts';
 import { bike, moto } from './twowheels.ts';
 import { vacant } from './vacant.ts';
 import { Ways } from './ways.ts';
@@ -3686,6 +3686,7 @@ export class View {
     manner = 0,
   ) {
     if (n[k] >= this.actors[k].instanceMatrix.count || size <= 0) return;
+    if (k && this.seats.size && this.closed(x, z)) return;
     // Out of the picture: nothing to draw, unless it is being followed.
     if (!(this.sight.has(x, this.lift, z, 0.15) && this.sight.ahead(x, z)) && S.follow !== id && S.agent?.id !== id)
       return;
@@ -4027,6 +4028,18 @@ export class View {
   private held: number[] = [];
   /** Answers already heard, so that each is played once. */
   private answered = new Map<number, string>();
+  private seats = new Map<number, Seats>();
+  /** The street is closed where people listen to the mayor: nothing drives through them. */
+  private closed(x: number, z: number) {
+    for (const [id, s] of this.seats) {
+      const b = S.buildings.get(id);
+      if (!b) continue;
+      const a = this.facing(b),
+        [u, v] = [x - b.x - b.n / 2, z - b.y - b.n / 2];
+      if (shut(u * Math.cos(a) - v * Math.sin(a), u * Math.sin(a) + v * Math.cos(a), s.all, b.n)) return true;
+    }
+    return false;
+  }
   /** Platforms in the picture tonight, with the mayor on them. Who is up there, and what each square is doing. */
   private speakers(n: number[], near: Set<number>, big: number) {
     const who = new Set<number>(),
@@ -4077,7 +4090,8 @@ export class View {
     const signs: [number, number, number, number][] = [],
       l = S.crowd,
       big = this.larger * FOLK,
-      R = this.zoom * 1.5;
+      // From very close, a gathering still belongs to a building whose corner is off the picture.
+      R = Math.max(4, this.zoom * 1.5);
     if (wide || this.wasUnder) {
       this.life.signs(signs);
       this.life.podiums([]);
@@ -4094,14 +4108,26 @@ export class View {
     for (const b of S.buildings.values())
       if (Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) <= R) near.add(b.id);
     const rally = this.speakers(n, near, big);
+    for (const id of [...this.seats.keys()]) if (!rally.at.has(id)) this.seats.delete(id);
+    for (const id of rally.at.keys()) {
+      const came: number[] = [],
+        passing: number[] = [];
+      for (let i = 0; i < l.length; i += 3)
+        if (l[i + 1] === id && !S.trips.has(l[i])) ((l[i + 2] & (YOUNG - 1)) === LISTENING ? came : passing).push(l[i]);
+      const s = this.seats.get(id) ?? new Seats();
+      s.fill([...came, ...passing].slice(0, HOLDS));
+      this.seats.set(id, s);
+    }
     for (let i = 0; i < l.length; i += 3)
-      if ([1, LISTENING].includes(l[i + 2] & (YOUNG - 1))) all.set(l[i + 1], (all.get(l[i + 1]) ?? 0) + 1);
+      if ((l[i + 2] & (YOUNG - 1)) === 1) all.set(l[i + 1], (all.get(l[i + 1]) ?? 0) + 1);
     for (let i = 0; i < l.length && n[0] < 5900; i += 3) {
       const id = l[i],
         b = S.buildings.get(l[i + 1]),
         young = l[i + 2] >= YOUNG,
         act = l[i + 2] & (YOUNG - 1),
-        hears = act === LISTENING;
+        // Whatever brought them to the town hall, they listen as well.
+        seats = this.seats.get(b?.id ?? -1),
+        hears = !!seats;
       if (
         !b ||
         S.trips.has(id) ||
@@ -4114,6 +4140,7 @@ export class View {
         Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R
       )
         continue;
+      if (seats && seats.at(id) < 0) continue;
       const k = b.n,
         rot = this.facing(b),
         c = Math.cos(rot),
@@ -4150,8 +4177,8 @@ export class View {
       let x = mx + go.x,
         z = mz + go.z;
       if (act === 1 || hears) {
-        const q = stood.get(b.id) ?? 0,
-          at = rank(q, all.get(b.id) ?? 1, k, hears ? APART : 0);
+        const q = seats ? seats.at(id) : (stood.get(b.id) ?? 0),
+          at = seats ? place(q, seats.all, k) : rank(q, all.get(b.id) ?? 1, k);
         stood.set(b.id, q + 1);
         // In rows, but not on parade.
         x = at.x + (r2 - 0.5) * 0.03;
@@ -4172,14 +4199,15 @@ export class View {
       }
       // Listeners turn towards whoever speaks.
       if (hears) face = Math.atan2(-x, platform(k) - z);
-      const goal = act === 1 ? rot + Math.PI : face + rot,
+      const goal = act === 1 && !hears ? rot + Math.PI : face + rot,
         at = this.tread.put(
           id,
           b.x + k / 2 + x * c + z * s,
           b.y + k / 2 - x * s + z * c,
           goal,
           b.id,
-          this.watched.has(b.id) ? doorOf(b) : null,
+          // Listeners come from the street, never through the platform.
+          this.watched.has(b.id) && !hears ? doorOf(b) : null,
           young ? 1 : 0,
         ),
         { x: X, z: Z, a: dir } = at,
@@ -4207,7 +4235,7 @@ export class View {
         : !at.go && (still || act === 1)
           ? pastime(act, id, young, b.type, this.look3)
           : undefined;
-      if (act === 1 && id % 2 && signs.length < 300) signs.push([X, y, Z, rot]);
+      if (act === 1 && !hears && id % 2 && signs.length < 300) signs.push([X, y, Z, rot]);
       if (S.follow === id || S.agent?.id === id) this.circle(id, X, y, Z);
       if (this.body(id, look, X, y, Z, dir, 1, deed)) continue;
       const own = young ? big * CHILDHOOD : big;

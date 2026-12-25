@@ -2,15 +2,66 @@
 import { GATHER_AT, PART, PARTS, SPEAK_AT, type SpeechDTO, TICKS_PER_HOUR } from '@mandat/shared';
 import { hash } from './gaits.ts';
 
-/** Rank of 'listen' in the list of `sendCrowd`. */
-export const LISTENING = 17;
-/** From the middle of the hall to the platform, for a building of `k` cells; the first row stands this much further. */
+/** From the middle of the hall to the platform, for a building of `k` cells. */
 export const platform = (k: number) => k / 2 - 0.1;
-export const APART = 0.13;
+const APART = 0.2,
+  STEP = 0.076,
+  DEEP = 5;
+/** Listeners side by side in front of the platform: on the pavement and the near half of the street, never beyond. */
+const long = (all: number) => Math.max(18, Math.ceil(all / DEEP));
+export function place(n: number, all: number, k: number) {
+  const cols = long(all),
+    row = Math.floor(n / cols);
+  // From the middle outwards: a small audience stands close to the lectern.
+  const c = n % cols,
+    side = c % 2 ? -1 : 1;
+  return { x: side * Math.ceil(c / 2) * STEP + (row % 2) * STEP * 0.5, z: k / 2 + APART + row * STEP };
+}
+/** The stretch of street these people stand on, seen from the middle of the hall: no traffic there tonight. */
+export const shut = (x: number, z: number, all: number, k: number) =>
+  Math.abs(x) < (long(all) / 2) * STEP + 0.2 && z > k / 2 && z < k / 2 + APART + DEEP * STEP + 0.12;
 /** Ticks the square answers each part, and ticks the platform stays once all is said. */
 const ANSWER = 2.6,
   AFTER = 6;
 
+/** Rank of 'listen' in the list of `sendCrowd`. */
+export const LISTENING = 17;
+/** Most people a square holds: the others are inside, at the windows. */
+export const HOLDS = 240;
+/** Places on a square. Whoever has one keeps it: when others come or go, a crowd does not reshuffle. */
+export class Seats {
+  private of = new Map<number, number>();
+  /** Who is there now. Those who left free their place, newcomers take the closest to the front. */
+  fill(ids: number[]) {
+    const here = new Set(ids);
+    for (const id of [...this.of.keys()]) if (!here.has(id)) this.of.delete(id);
+    const taken = new Set(this.of.values());
+    let n = 0;
+    for (const id of ids) {
+      if (this.of.has(id)) continue;
+      while (taken.has(n)) n++;
+      taken.add(n);
+      this.of.set(id, n);
+    }
+    // Somebody left near the front: one at a time, those at the back step closer.
+    const size = this.of.size;
+    let far: [number, number] = [-1, -1];
+    for (const e of this.of) if (e[1] > far[1]) far = e;
+    if (far[1] >= size * 1.1) {
+      n = 0;
+      while (taken.has(n)) n++;
+      taken.delete(far[1]);
+      taken.add(n);
+      this.of.set(far[0], n);
+    }
+    // Rounded up, so that rows keep their length while people arrive.
+    this.all = Math.max(48, Math.ceil((Math.max(-1, ...taken) + 1) / 48) * 48);
+  }
+  all = 48;
+  at(id: number) {
+    return this.of.get(id) ?? -1;
+  }
+}
 export interface Moment {
   /** The platform is up. */
   up: boolean;

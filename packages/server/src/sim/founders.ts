@@ -91,7 +91,7 @@ function moment(w: World, c: City, id: ArticleId): number {
     case 'strong':
       return (c.mind === 'conqueror' || c.mind === 'hothead' ? 8 : 0) - Math.max(0, 34 - c.rule) * 0.8;
     case 'property':
-      return (c.demand[0] > 25 ? 6 : 0) + (rich ? 4 : -4) + (c.mind === 'merchant' ? 6 : 0);
+      return (c.demand[0] > 25 ? 3 : 0) + (rich ? 2 : -6) + (c.mind === 'merchant' ? 6 : 0);
     case 'requisition':
       return Math.min(16, c.homeless * 1.2) + (rich ? -4 : 4);
     case 'golden':
