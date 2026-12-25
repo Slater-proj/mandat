@@ -28,6 +28,7 @@ import {
   WATER,
 } from '@mandat/shared';
 import * as T from 'three';
+import type { Bulk } from '../drive/bulk.ts';
 import { S } from '../state.ts';
 import { bend, length, motor, plaza, rings } from './bends.ts';
 import { CARS } from './gaits.ts';
@@ -642,8 +643,8 @@ export class Traffic {
     }
     return go;
   }
-  /** Car of the player, if any. */
-  hurdle: { x: number; z: number } | null = null;
+  /** What the player drives, and the machines of their site. `l`: half its length. */
+  hurdle: Bulk[] = [];
   // --- Roads ----------------------------------------------------------------------------------------
   private road(
     sec: number,
@@ -779,11 +780,16 @@ export class Traffic {
           }
         }
         // Somebody drives by hand: no timetable is worth a crash.
-        const o = this.hurdle;
-        if (o) {
+        for (const o of this.hurdle) {
           const f = (o.x - v.x) * v.dx + (o.z - v.z) * v.dz,
-            side = Math.abs((o.x - v.x) * v.dz - (o.z - v.z) * v.dx + 0.14);
-          if (f > -0.05 && f < 1.1 && side < 0.13) go = Math.min(go, Math.max(0, f - v.len / 2 - 0.22) * 3);
+            side = Math.abs((o.x - v.x) * v.dz - (o.z - v.z) * v.dx + 0.14),
+            // Seen from the lane, a machine across the road is as long as it is wide.
+            along = Math.abs(Math.sin(o.a) * v.dx + Math.cos(o.a) * v.dz),
+            across = Math.sqrt(Math.max(0, 1 - along * along)),
+            deep = o.l * along + o.w * across,
+            wide = o.w * along + o.l * across;
+          if (f > -0.05 && f < 1.1 + deep && side < 0.05 + wide)
+            go = Math.min(go, Math.max(0, f - v.len / 2 - deep - 0.04) * 3);
         }
         // Somebody walks in the street, on a crossing or not: nobody drives through them.
         if (s.wait < 9 && !v.high) go = Math.min(go, this.beware(v));

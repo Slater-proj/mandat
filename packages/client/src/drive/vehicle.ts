@@ -389,7 +389,8 @@ export class Vehicle implements Host {
       this.hook.v = this.hook.v.map((v) => v * (1 - dt * 0.12)) as V3;
       this.hook.w = [0, 0, 0];
     }
-    const h = dt / SUB;
+    const h = dt / SUB,
+      was = this.stance();
     for (let k = 0; k < SUB; k++) {
       this.power(q, h, oil);
       this.pump.step(moves, h);
@@ -411,6 +412,7 @@ export class Vehicle implements Host {
       this.arm?.felt(this.body);
       this.front?.felt();
     }
+    this.clash(was);
     // The edge of the site is the end of the world for a machine.
     const [px, , pz] = this.body.p,
       far = SITE * METRES - 5;
@@ -635,27 +637,36 @@ export class Vehicle implements Host {
   /** Houses, walls, deep water, other machines. */
   private walls(blocked: Blocked) {
     this.hits.length = 0;
-    const { half, nose, tail } = this.hullOf();
+    const [w, , l] = this.spec.size,
+      half = this.front?.s.kind === 'blade' ? this.front.s.wide / 2 : w / 2,
+      at: [V3, boolean][] = [];
     for (const [x, z] of [
-      [half, nose],
-      [0, nose],
-      [-half, nose],
-      [half, -tail],
-      [0, -tail],
-      [-half, -tail],
+      [half, l / 2],
+      [0, l / 2],
+      [-half, l / 2],
+      [half, -l / 2],
+      [0, -l / 2],
+      [-half, -l / 2],
       [half, 0],
       [-half, 0],
-    ]) {
-      const p = this.body.at([x, 0.8, z]),
-        [X, Z] = [cells(p[0]), cells(p[2])];
-      if (!blocked(X, Z)) continue;
+    ])
+      at.push([[x, 0.8, z], false]);
+    for (const p of this.tips()) at.push([p, true]);
+    if (this.trailer) for (const x of [-1.2, 1.2]) for (const z of [-2.6, 0, 2.6]) at.push([[x, 0.8, z], false]);
+    at.forEach(([q, tool], k) => {
+      // The last six belong to the trailer.
+      const own = !this.trailer || k < at.length - 6,
+        p = (own ? this.body : this.trailer!.body).at(q),
+        [X, Z] = [cells(p[0]), cells(p[2])],
+        full = (x: number, z: number) => (tool ? !!this.solid?.(x, z, cells(p[1])) : blocked(x, z));
+      if (!full(X, Z)) return;
       // The way out: towards whatever is free around.
       let a = 0,
         b = 0;
       for (let k = 0; k < 12; k++) {
         const u = Math.sin(k * 0.5236) * 0.09,
           w = Math.cos(k * 0.5236) * 0.09;
-        if (!blocked(X + u, Z + w)) {
+        if (!full(X + u, Z + w)) {
           a += u;
           b += w;
         }
@@ -665,7 +676,63 @@ export class Vehicle implements Host {
         w: V3 = [a / n, 0, b / n];
       if (dot(this.body.speed(p), w) < -0.6) this.knock('wall', p, 0.6);
       this.hits.push({ p, n: w });
+    });
+  }
+  /** Is there a wall, or another machine, at this place and height? All in cells. Set by whoever owns the site. */
+  solid: ((x: number, z: number, y: number) => boolean) | null = null;
+  /** What reaches out of the machine, seen from it: joints and lip of its tools. */
+  private tips(): V3[] {
+    const a = this.arm,
+      f = this.front,
+      B = this.boom,
+      out: V3[] = [];
+    if (a) {
+      const { elbow, wrist, tip } = a.joints(),
+        w = a.wide / 2;
+      out.push(a.local(elbow), a.local([(elbow[0] + wrist[0]) / 2, (elbow[1] + wrist[1]) / 2]), a.local(wrist));
+      out.push(a.local(tip, w), a.local(tip, -w));
     }
+    if (f && f.s.kind !== 'mid') for (const s of [-1, 0, 1]) out.push(f.lip(this, (s * f.s.wide) / 2));
+    if (B) {
+      const h = B.head();
+      out.push(h, [h[0] * 0.6, h[1] * 0.6 + B.s.py * 0.4, h[2] * 0.6 + B.s.ring * 0.4]);
+    }
+    return out;
+  }
+  /** A tool that has just met something hard goes back where it was, and its oil stops. */
+  private clash(was: number[]) {
+    if (!this.solid || !this.tips().some((p) => this.touches(p))) return;
+    const now = this.stance();
+    this.stance(was);
+    // It was in there already: let it out.
+    if (this.tips().some((p) => this.touches(p))) return void this.stance(now);
+    for (const m of [this.arm?.m, this.front?.m, this.boom?.m].flatMap((q) =>
+      q ? (Object.values(q) as Move[]) : [],
+    )) {
+      if (Math.abs(m.rate) > 0.25) this.knock('steel', this.body.at(this.tips()[0]), 0.5);
+      m.rate = 0;
+    }
+    if (this.arm) this.arm.turn = 0;
+    if (this.boom) this.boom.turn = 0;
+  }
+  private touches(p: V3) {
+    const q = this.body.at(p);
+    return this.solid!(cells(q[0]), cells(q[2]), cells(q[1]));
+  }
+  /** Angles of the tools, read or put back. */
+  private stance(to?: number[]): number[] {
+    const { arm: a, front: f, boom: b } = this;
+    if (to) {
+      if (a) [a.swing, a.boom, a.stick, a.bucket] = to;
+      if (f) [f.lift, f.curl, f.yaw, f.cant] = to.slice(4);
+      if (b) [b.swing, b.luff, b.long] = to.slice(8);
+      return to;
+    }
+    return [
+      ...(a ? [a.swing, a.boom, a.stick, a.bucket] : [0, 0, 0, 0]),
+      ...(f ? [f.lift, f.curl, f.yaw, f.cant] : [0, 0, 0, 0]),
+      ...(b ? [b.swing, b.luff, b.long] : [0, 0, 0]),
+    ];
   }
   /** Blocks: pushed, they slow the machine by their weight; small ones go into the bucket. */
   private stones(soil: Soil, dt: number) {

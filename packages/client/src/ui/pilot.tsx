@@ -232,7 +232,7 @@ export function Controls({ view }: { view: View }) {
   useS();
   const p = view.pilot,
     d = p.dash,
-    [more, setMore] = useState(!touch);
+    [more, setMore] = useState(!touch && innerWidth > 760);
   if (!d) return null;
   const dig = d.kind === 'digger',
     war = d.kind === 'war',
@@ -282,7 +282,7 @@ export function Controls({ view }: { view: View }) {
           {dig && (
             <>
               {cab && <Board view={view} c={cab} load={d.load} speed={d.speed} />}
-              <small>
+              <small class="note">
                 {d.up || d.down
                   ? `Sur la carte : ${d.down} m³ creusés, ${d.up} m³ remblayés, ${eur(d.cost)}`
                   : 'La terre remuée ira sur la carte : votre équipe prolonge chacun de vos gestes, huit fois plus gros.'}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { clear } from '../src/drive/bulk.ts';
 import { Car, type Streets, Walker } from '../src/drive/car.ts';
 import { help, layout, orders, type Seat } from '../src/drive/controls.ts';
 import { Plants } from '../src/drive/plants.ts';
@@ -178,6 +179,35 @@ describe('engins', () => {
     v.engine.start();
     go({ go: 1 }, 240);
     expect(v.z).toBeGreaterThan(z + 0.1);
+  });
+  it('ni l’engin ni son bras ne traversent un mur ; au-dessus, le bras passe', () => {
+    for (const high of [1.5, 0.05]) {
+      const s = site(),
+        { v, go } = work('shovel', s);
+      go({ stick: 1, boom: 0.5 }, 90);
+      const a = v.arm!,
+        wall = (x: number) => x > 6.45;
+      v.solid = (x, _z, y) => wall(x) && y < 2 + high;
+      go({ swing: -1 }, high > 1 ? 240 : 125);
+      const far = Math.max(...[a.joints().wrist, a.joints().tip].map((p) => v.body.at(a.local(p))[0] / 10));
+      if (high > 1) expect(far).toBeLessThan(6.47);
+      else expect(far).toBeGreaterThan(6.6);
+    }
+    const s = site(),
+      { v } = work('truck', s);
+    for (let i = 0; i < 600; i++) {
+      v.step(s, { go: 1 }, DT, (_x, z) => z > 5.5);
+      s.step(DT, 0);
+    }
+    expect(v.z).toBeGreaterThan(4.8);
+    expect(v.z + v.spec.size[2] / 20).toBeLessThan(5.56);
+  });
+  it('les passants sortent par le côté le plus proche', () => {
+    const o = { x: 5, z: 5, a: Math.PI / 2, w: 0.15, l: 0.3 };
+    const [x, z] = clear(o, 5.1, 5.05);
+    expect(x).toBeCloseTo(5.1);
+    expect(z).toBeCloseTo(5.2);
+    expect(clear(o, 5.4, 5)).toEqual([5.4, 5]);
   });
   it('un arbre : l’engin lourd le brise, le tracteur ne fait que le plier', () => {
     const push = (mass: number, force: number) => {

@@ -4007,6 +4007,7 @@ p.twin {
   .pilot .dials li {
     grid-template-columns: 50px 1fr;
   }
+  .pilot .note,
   .pilot .dials b,
   .pilot .dials li:nth-child(n + 3) {
     display: none;

@@ -4,6 +4,7 @@
  */
 import { idx, MAP } from '@mandat/shared';
 import * as T from 'three';
+import type { Bulk } from '../drive/bulk.ts';
 import { cap, help, layout, orders, type Seat, type Tap } from '../drive/controls.ts';
 import { lever, type Pads } from '../drive/input.ts';
 import type { Motor } from '../drive/motor.ts';
@@ -237,24 +238,32 @@ export class Yard {
   run(dt: number) {
     const m = this.me.d,
       s = this.soil,
-      wall = (x: number, z: number) => {
-        const i = idx(clamp(Math.floor(this.x0 + x), 0, MAP - 1), clamp(Math.floor(this.z0 + z), 0, MAP - 1));
-        return !!(S.at[i] && S.buildings.get(S.at[i])?.type !== 'park') || S.wall[i] > 0 || s.depth(x, z) > 0.2;
+      built = (x: number, z: number) => {
+        const [X, Z] = [this.x0 + x, this.z0 + z],
+          i = idx(clamp(Math.floor(X), 0, MAP - 1), clamp(Math.floor(Z), 0, MAP - 1));
+        // Awnings and porches reach out of their plot: the plans of the models know.
+        return !!(S.at[i] && S.buildings.get(S.at[i])?.type !== 'park') || S.wall[i] > 0 || this.v.walls.solid(X, Z);
+      },
+      wall = (x: number, z: number) => built(x, z) || s.depth(x, z) > 0.2,
+      /** Another machine stands there: how high it reaches, in cells above its own feet. 0: nobody. */
+      other = (x: number, z: number, room: number) => {
+        for (const { d } of this.fleet) {
+          if (d === m) continue;
+          const X = x - d.x,
+            Z = z - d.z,
+            [w, h, l] = d.spec.size,
+            along = (X * Math.sin(d.a) + Z * Math.cos(d.a)) * METRES;
+          if (Math.abs(X * Math.cos(d.a) - Z * Math.sin(d.a)) * METRES > w / 2 + room || Math.abs(along) > l / 2 + room)
+            continue;
+          // Over the bed of a lorry, a bucket may come down to its floor.
+          const b = d.spec.bed;
+          return d.y + (b && Math.abs(along - b.z) < b.l ? b.y + 0.1 : h) / METRES;
+        }
+        return -9;
       },
       // Machines do not drive through each other.
-      busy = (x: number, z: number) =>
-        wall(x, z) ||
-        this.fleet.some((f) => {
-          if (f.d === m) return false;
-          const X = x - f.d.x,
-            Z = z - f.d.z,
-            a = f.d.a,
-            [w, , l] = f.d.spec.size;
-          return (
-            Math.abs(X * Math.cos(a) - Z * Math.sin(a)) < (w / 2 + 0.15) / METRES &&
-            Math.abs(X * Math.sin(a) + Z * Math.cos(a)) < (l / 2 + 0.15) / METRES
-          );
-        });
+      busy = (x: number, z: number) => wall(x, z) || other(x, z, 0.15) > -9;
+    m.solid = (x, z, y) => (built(x, z) && y < s.y(x, z) + 1.5) || y < other(x, z, 0);
     m.assist = S.opts.assist !== false;
     m.step(s, this.read(dt), dt, busy);
     for (const f of this.fleet) if (f.d !== m) f.d.step(s, {}, dt, wall);
@@ -518,6 +527,21 @@ export class Yard {
     seat.set(x - Math.sin(round) * far, d.y + high, z - Math.cos(round) * far);
     look.set(x + s * ahead, d.y + (B && work ? 0.5 : 0.13), z + c * ahead);
     return { near: 0.03, fov: 54, up: new T.Vector3(0, 1, 0) };
+  }
+  /** Room every machine takes on the map, for cars and people: middle, heading, half width, half length. */
+  *bulks(): Generator<Bulk> {
+    for (const { d } of this.fleet) {
+      yield { x: this.x0 + d.x, z: this.z0 + d.z, a: d.a, w: d.hullOf().half / METRES, l: d.spec.size[2] / 2 / METRES };
+      const t = d.trailer?.body;
+      if (t)
+        yield {
+          x: this.x0 + t.p[0] / METRES,
+          z: this.z0 + t.p[2] / METRES,
+          a: Math.atan2(t.z[0], t.z[2]),
+          w: 0.13,
+          l: 0.29,
+        };
+    }
   }
   dispose() {
     for (const f of this.fleet) f.rig.dispose();

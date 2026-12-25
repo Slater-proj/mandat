@@ -4,6 +4,7 @@
  */
 import { type Command, cx, cy, EARTH, HAND_SITE, idx, inMap, LEAD, MAP, toSteps, UNITS } from '@mandat/shared';
 import * as T from 'three';
+import type { Bulk } from '../drive/bulk.ts';
 import { Car, KMH, type Streets, Walker } from '../drive/car.ts';
 import { Pads } from '../drive/input.ts';
 import { Motor } from '../drive/motor.ts';
@@ -1183,8 +1184,10 @@ export class Pilot {
     if (w && this.eye === 'chase' && !this.level) yield [0, this.who, w.x, w.z, w.a, 0, 0, w.v > 0.04];
   }
   /** What traffic has to wait behind. */
-  get hurdle() {
-    if (this.war) return this.war.copter ? null : this.war.body;
-    return this.who ? (this.car ?? this.walker) : null;
+  get hurdle(): Bulk[] {
+    if (this.yard) return [...this.yard.bulks()];
+    const o = this.war ? (this.war.copter ? null : this.war.body) : this.who ? (this.car ?? this.walker) : null,
+      size = o && (this.car || this.war?.hull) ? [0.1, 0.22] : [0.02, 0.02];
+    return o ? [{ x: o.x, z: o.z, a: o.a, w: size[0], l: size[1] }] : [];
   }
 }
