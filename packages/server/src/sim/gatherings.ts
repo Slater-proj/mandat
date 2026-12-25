@@ -81,7 +81,9 @@ const idleShare = (c: City) => (c.adults ? 100 * (1 - c.employed / Math.max(1, c
 // --- Feasts of the calendar ------------------------------------------------------------------------
 /** How a feast would go in this town: people without work, without trust, or simply sad have little to celebrate. */
 export function sourness(c: City): Sour {
-  const cross = Math.max(0, 46 - c.mood) * 1.2 + Math.max(0, 40 - c.trust) + Math.max(0, idleShare(c) - 14) * 0.9,
+  // Looking for work weighs on those who are unhappy already: settlers who have just arrived still dance.
+  const idle = Math.max(0, idleShare(c) - 14) * clamp((70 - c.mood) / 24, 0, 0.9),
+    cross = Math.max(0, 46 - c.mood) * 1.2 + Math.max(0, 40 - c.trust) + idle,
     calm = c.feasts.guard ? 12 : 0;
   return cross > 34 + calm ? 2 : cross > 14 ? 1 : 0;
 }

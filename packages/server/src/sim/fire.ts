@@ -35,6 +35,8 @@ onResize(() => {
 /** Enough for a disaster that everyone will remember, while keeping the server fast. */
 const MAX_FLAMES = 1800;
 export const INFERNO = 3;
+/** Burning cells from which the whole region comes to dig a line. */
+const LINE = 90;
 const inside = (i: number, d: number) => i + d >= 0 && i + d < CELLS && Math.abs(cx(i + d) - cx(i)) <= 1;
 
 /** How much water falls from the sky: 0 for nothing, about 1 for proper rain. */
@@ -119,6 +121,10 @@ function forestFire(w: World, wet: number) {
   const wx = Math.cos(W.dir) * W.wind,
     wy = Math.sin(W.dir) * W.wind,
     front = [...w.flames],
+    // Dew settles at night, and the wind drops: fires creep until the sun is back.
+    dew = w.cal.hour > 21 || w.cal.hour < 7 ? 0.4 : 1,
+    // The larger the front, the more people hold it: engines of the whole region, farmers with ploughs, backfires.
+    held = clamp((front.length - LINE) / 700, 0, 0.45),
     heat = new Map(front.map((i) => [i, intensity(w, i)]));
   for (const i of front) {
     const h = heat.get(i)!;
@@ -126,7 +132,7 @@ function forestFire(w: World, wet: number) {
     w.burn[i]++;
     const life = w.tree[i] ? 3 + w.tree[i] * 2 : 2;
     // Rain wins quickly over small flames, slowly over a furnace.
-    if (w.burn[i] > Math.min(life, BURN_MAX) || r.chance((wet * 0.45) / (0.6 + h))) {
+    if (w.burn[i] > Math.min(life, BURN_MAX) || r.chance((wet * 0.45) / (0.6 + h) + held)) {
       burnOut(w, i);
       continue;
     }
@@ -139,7 +145,7 @@ function forestFire(w: World, wet: number) {
         // Fire climbs slopes faster than it goes down.
         slope = 1 + clamp((w.height[j] - w.height[i]) * 0.25, -0.4, 0.75),
         fuel = grass ? 0.35 : SPECIES[w.flora[j]].dry;
-      if (r.chance(0.075 * h * fuel * (w.dry / 60) * Math.max(0.1, 1 + along * 1.1) * slope * (1 - wet * 0.6)))
+      if (r.chance(0.075 * h * fuel * (w.dry / 60) * Math.max(0.1, 1 + along * 1.1) * slope * (1 - wet * 0.6) * dew))
         igniteTree(w, j, grass);
     }
     if (h > 1.7 && r.chance(0.035 * h * W.wind)) ember(w, i, h);
