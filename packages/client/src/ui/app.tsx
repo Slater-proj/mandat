@@ -80,6 +80,7 @@ import { SceneDialog, sceneOpen, Tracker } from './quest.tsx';
 import { Pins } from './rescue.tsx';
 import { SKY } from './sky.tsx';
 import { StreetSheet } from './street.tsx';
+import { March } from './unrest.tsx';
 
 type Ico = typeof I.X;
 const PICO: Record<Power, Ico> = {
@@ -1072,6 +1073,7 @@ export function App({ view }: { view: View }) {
       <StreetSheet />
       <LorrySheet />
       <Sky />
+      <March view={view} />
       <Ultimatum />
       <Crisis />
       <SceneDialog />

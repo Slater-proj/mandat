@@ -205,6 +205,7 @@ const BURST: Record<string, [number, number, number]> = {
   raze: [520, 1, 3],
   quake: [130, 2.4, 4],
   crash: [1800, 0.7, 0.5],
+  glass: [6500, 0.55, 0.4],
   firework: [2400, 0.6, 0.8],
 };
 /** Follows the camera. */

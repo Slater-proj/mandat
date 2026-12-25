@@ -3588,11 +3588,13 @@ p.twin {
   display: grid;
   gap: 8px;
 }
+.choices,
 .alarm ul {
   list-style: none;
   padding: 0;
   display: grid;
 }
+.choices li,
 .alarm li {
   display: flex;
   gap: 10px;
@@ -3600,17 +3602,21 @@ p.twin {
   padding: 8px 0;
   border-top: 1px solid var(--line);
 }
+.choices li span,
 .alarm li span {
   flex: 1;
   display: grid;
   line-height: 1.25;
 }
+.choices li small,
 .alarm li small {
   color: var(--soft);
 }
+.choices li .btn,
 .alarm li .btn {
   white-space: nowrap;
 }
+.choices em,
 .alarm em {
   display: flex;
   gap: 4px;

@@ -151,6 +151,7 @@ import { Mist } from './mist.ts';
 import { blades, bus, capsule, model, variants, walker } from './models.ts';
 import type { Shape } from './openings.ts';
 import { FISHING, Outdoors, WATCHING } from './outdoors.ts';
+import { Streets } from './parade.ts';
 import { LINE, whereabouts } from './pavement.ts';
 import { Pilot } from './pilot.ts';
 import { anchor, bother, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
@@ -1149,6 +1150,7 @@ export class View {
     this.relief = new Relief(this.scene, this);
     this.life = new Life(this, this.bMat, A, livery(lit({}, true)));
     this.outdoors = new Outdoors(this, this.bMat);
+    this.streets = new Streets(this, this.bMat);
     this.alps = new Alps(this, this.life, this.bMat);
     this.plaques = new Plaques(this.scene, this.bMat);
     this.pilot = new Pilot(this);
@@ -4246,6 +4248,7 @@ export class View {
       R = Math.max(4, this.zoom * 1.5);
     if (wide || this.wasUnder) {
       this.outdoors.draw(true, 0);
+      this.streets.draw(true, 0, signs);
       this.life.signs(signs);
       this.life.podiums([]);
       return;
@@ -4261,6 +4264,7 @@ export class View {
     for (const b of S.buildings.values())
       if (Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) <= R) near.add(b.id);
     const rally = this.speakers(n, near);
+    this.streets.gather();
     for (const id of [...this.seats.keys()]) if (!rally.at.has(id)) this.seats.delete(id);
     for (const id of rally.at.keys()) {
       const came: number[] = [],
@@ -4272,7 +4276,8 @@ export class View {
       this.seats.set(id, s);
     }
     for (let i = 0; i < l.length; i += 3)
-      if ((l[i + 2] & (YOUNG - 1)) === 1) all.set(l[i + 1], (all.get(l[i + 1]) ?? 0) + 1);
+      if ((l[i + 2] & (YOUNG - 1)) === 1 && !this.streets.out.has(l[i]))
+        all.set(l[i + 1], (all.get(l[i + 1]) ?? 0) + 1);
     for (let i = 0; i < l.length && n[0] < 5900; i += 3) {
       const id = l[i],
         b = S.buildings.get(l[i + 1]),
@@ -4287,6 +4292,7 @@ export class View {
         id === this.pilot.who ||
         rally.who.has(id) ||
         out?.has(id) ||
+        this.streets.out.has(id) ||
         act === FISHING ||
         act === WATCHING ||
         (b.type === 'ski' && this.alps.away(id, b)) ||
@@ -4446,10 +4452,21 @@ export class View {
     }
     this.gangs(n, R);
     this.outdoors.draw(false, this.lapse);
+    this.streets.draw(false, this.lapse, signs);
     this.rescuers(n, R);
     this.life.signs(signs);
   }
   outdoors!: Outdoors;
+  streets!: Streets;
+  /** Somebody of this town in the street, in their own clothes, walking or not. */
+  walker(id: number, x: number, y: number, z: number, a: number, act?: Deed, walks = false) {
+    if (S.follow === id || S.agent?.id === id) this.circle(id, x, y, z);
+    const look = this.clothes(id);
+    if (this.folks(id, look, x, y, z, a, act) || this.body(id, look, x, y, z, a, 1, act)) return;
+    this.figure(this.drawn, id, look, x, y, z, a, {
+      gait: act === 'run' ? GAIT.run : walks && this.beat ? GAIT.walk : act === 'cheer' ? GAIT.cheer : GAIT.stand,
+    });
+  }
   get zoo() {
     return this.life.zoo;
   }
@@ -4828,17 +4845,25 @@ export class View {
           this.fume.setXYZW(ns, tone, tone, tone * 1.02, 0.5 * Math.min(1, f * 9) * (1 - f) ** 1.4);
           this.smoke.setMatrixAt(ns++, this.m4);
         }
+    // Gas and smoke in the street, close to the ground.
+    for (const [x, y, z, size, f] of this.streets.puffs) {
+      if (ns >= this.smoke.instanceMatrix.count) break;
+      this.m4.compose(this.v.set(x, y, z), this.q.identity(), this.s3.setScalar(size * 2));
+      this.fume.setXYZW(ns, 0.93, 0.94, 0.92, 0.55 * Math.min(1, f * 6) * (1 - f));
+      this.smoke.setMatrixAt(ns++, this.m4);
+    }
     this.fume.needsUpdate = true;
     this.smoke.count = ns;
     this.smoke.instanceMatrix.needsUpdate = true;
     this.blaze.time.value = sec % 1000;
     this.blaze.lean.value = 0.45 * S.weather.wind * Math.cos(S.weather.dir + this.yaw);
-    this.hearths.forEach(([x, y, zz, s], i) => {
+    const lit = this.streets.fires.length ? [...this.hearths, ...this.streets.fires].slice(0, FIRES) : this.hearths;
+    lit.forEach(([x, y, zz, s], i) => {
       this.flames.setMatrixAt(i, this.m4.makeScale(s * 0.36, s * 0.52, s * 0.36).setPosition(x, y, zz));
     });
-    this.flames.count = this.hearths.length;
+    this.flames.count = lit.length;
     this.flames.instanceMatrix.needsUpdate = true;
-    this.life.soot(this.hearths, sec);
+    this.life.soot(lit, sec);
     this.fall(W, live, sec);
     this.splash(W, live, sec);
     // Shadows refresh one frame in three, and on every camera move. Far away, trees are simplified.

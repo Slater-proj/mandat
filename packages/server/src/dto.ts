@@ -62,7 +62,7 @@ import { extensionPrice, homePrice, mayorPay, resale } from './sim/house.ts';
 import { gameDTO } from './sim/hunting.ts';
 import { listingDTO, patrimony } from './sim/listing.ts';
 import { goalProgress } from './sim/lives.ts';
-import { levelOf, present } from './sim/marches.ts';
+import { levelOf, officers, present } from './sim/marches.ts';
 import { helpFor } from './sim/meet.ts';
 import { homeNeeds, needsDTO, needsLayer } from './sim/needs.ts';
 import { badNeighbour } from './sim/nuisance.ts';
@@ -171,10 +171,18 @@ export const wildDTO = (w: World): WildDTO => ({
     v: m.answer,
     l: levelOf(m),
     w: w.tick < m.at ? [] : present(w, m).map((a) => a.id),
+    p: officers(w, m),
     b: m.broken,
     j: m.jailed,
   })),
-  squats: w.squats.map((s) => ({ b: s.b, c: s.city, n: s.who.length, s: s.since, v: s.answer })),
+  squats: w.squats.map((s) => ({
+    b: s.b,
+    c: s.city,
+    n: s.who.length,
+    w: s.who.filter((id) => w.agents.get(id)?.at === s.b),
+    s: s.since,
+    v: s.answer,
+  })),
   wrecks: w.wrecks.map((k) => k.i),
   flood: w.flood,
   dry: r(w.dry),

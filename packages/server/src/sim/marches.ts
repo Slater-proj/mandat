@@ -81,7 +81,7 @@ export function marchesDaily(w: World, c: City) {
     if (n > most) [best, most] = [k, n];
   }
   const share = (most * step) / Math.max(1, c.pop);
-  if (!best || !w.rng.chance(clamp((share - 0.07) * 0.8, 0, 0.16))) return;
+  if (!best || !w.rng.chance(clamp((share - 0.05) * 1.1, 0, 0.2))) return;
   notice(w, c, best, all);
 }
 /** Gives notice of a march for tomorrow afternoon. */
@@ -163,6 +163,12 @@ function force(w: World, c: City, n: number) {
     w.crews.filter((k) => k.city === c.id && k.k === 'patrol').length;
   return clamp((cars * 26) / Math.max(20, n), 0, 1);
 }
+/** Officers one can count beside the march. */
+export function officers(w: World, m: March): number {
+  if ((m.answer !== 'escort' && m.answer !== 'disperse') || w.tick < m.at) return 0;
+  const n = Math.max(1, present(w, m).length);
+  return Math.min(14, Math.ceil(force(w, w.cities[m.city], n) * Math.min(14, 4 + n / 6)));
+}
 
 export function marchesHourly(w: World) {
   if (!w.marches.length) return;
@@ -187,7 +193,9 @@ function hour(w: World, c: City, m: March, l: Agent[]) {
     police = m.answer === 'escort' || m.answer === 'disperse' ? force(w, c, l.length) : 0;
   // A calm crowd keeps itself calm, an angry one feeds itself.
   m.heat += (m.heat - 46) * 0.12 + r.range(-5, 6);
-  if (m.answer === 'hear') m.heat -= (c.cool[`heard:${m.cause}`] ?? 0) > w.day ? -4 : 15;
+  // A delegation is received once the banner has reached the door, not before.
+  if (m.answer === 'hear' && w.tick >= m.at + (GATHER + WALK) * TICKS_PER_HOUR)
+    m.heat -= (c.cool[`heard:${m.cause}`] ?? 0) > w.day ? -4 : 15;
   if (m.answer === 'escort') m.heat += m.heat < TENSE ? -2 : 2;
   if (m.answer === 'disperse') charge(w, c, m, l, police);
   if (w.weather.kind === 'rain' || w.weather.kind === 'storm') m.heat -= 6;

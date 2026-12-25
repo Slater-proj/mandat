@@ -76,6 +76,7 @@ import { Worksite } from './site.tsx';
 import { Transport } from './sky.tsx';
 import { Upkeep } from './street.tsx';
 import { Twin } from './twin.tsx';
+import { Squat } from './unrest.tsx';
 import { Wheel } from './wheel.tsx';
 import { WorldPanel } from './world.tsx';
 
@@ -1482,6 +1483,7 @@ export function Info({ view }: { view: View }) {
             {b.price > 0 && <span>Valeur : {eur(b.price)}</span>}
           </p>
         )}
+        <Squat b={b} />
         <HomeNeeds b={b} />
         <Listing key={`l${b.id}`} b={b} />
         <Recruit b={b} />

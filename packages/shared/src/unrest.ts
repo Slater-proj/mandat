@@ -58,6 +58,8 @@ export interface MarchDTO {
   l: 0 | 1 | 2;
   /** Marchers present, shops broken, people arrested. */
   w: number[];
+  /** Officers in the street. */
+  p: number;
   b: number;
   j: number;
 }
@@ -65,6 +67,8 @@ export interface SquatDTO {
   b: number;
   c: number;
   n: number;
+  /** Those who are there now. */
+  w: number[];
   /** Day they came in. */
   s: number;
   v: SquatAnswer;
