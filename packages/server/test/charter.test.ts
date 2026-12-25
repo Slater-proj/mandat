@@ -396,7 +396,7 @@ describe('la charte dans la vie de la région', () => {
   }, 120000);
   it('un étranger voit la charte, pas les coulisses du vote', () => {
     const { w, c } = start(),
-      o = cityDTO(w, c, undefined, false);
+      o = cityDTO(w, c, null, false);
     expect(o.charter.articles).toEqual([]);
     expect(o.charter.desk).toBeUndefined();
   });

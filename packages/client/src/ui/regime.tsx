@@ -1,11 +1,12 @@
 /** Where a city stands between liberal democracy and dictatorship, and what it changes. */
-import { type CityDTO, LEAN, POLICIES, REGIMES, regimeAt, UNREST, UPRISING } from '@mandat/shared';
+import { articleOf, type CityDTO, LEAN, POLICIES, REGIMES, regimeAt, UNREST, UPRISING } from '@mandat/shared';
 import { Bar, Sec } from './bits.tsx';
 
 export function Regime({ c }: { c: CityDTO }) {
   const r = regimeAt(c.rule),
     to = regimeAt(c.lean),
     drift = c.lean - c.rule,
+    tilt = c.charter.articles.reduce((s, a) => s + articleOf(a.id).lean, 0),
     why = c.policies
       .filter((k) => LEAN[k])
       .sort((a, b) => Math.abs(LEAN[b]) - Math.abs(LEAN[a]))
@@ -39,6 +40,7 @@ export function Regime({ c }: { c: CityDTO }) {
             : `Avec ces lois, elle deviendra : ${to.name.toLowerCase()}.`}
         {why.length > 0 &&
           ` En cause : ${why.map((k) => `${POLICIES[k].name.toLowerCase()} (${LEAN[k] > 0 ? '+' : '−'}${Math.abs(LEAN[k])})`).join(', ')}.`}
+        {tilt !== 0 && ` La charte y ajoute ${tilt > 0 ? '+' : '−'}${Math.abs(tilt)}.`}
       </p>
       <ul class="pros">
         {r.good.map((x) => (

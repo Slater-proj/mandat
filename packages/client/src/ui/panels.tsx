@@ -3,6 +3,7 @@ import {
   AXES,
   AXIS_LABEL,
   type Axis,
+  articleOf,
   BONDS,
   CHILD,
   type CityDTO,
@@ -14,6 +15,7 @@ import {
   FAITHS,
   FEELINGS,
   FUNDS,
+  HELD_COST,
   HOBBIES,
   humourDef,
   LEAN,
@@ -53,6 +55,7 @@ import {
 import type { View } from '../view/view.ts';
 import { TestButton } from './bench.tsx';
 import { Bar, Chart, dateOf, dayNow, days, eur, nf, plural, Sec, Sheet, Switch, short } from './bits.tsx';
+import { Constitution, convened, Settled } from './charter.tsx';
 import { Council, Gazette, Rumours, Tally } from './civic.tsx';
 import { Crafts } from './crafts.tsx';
 import { Desk, Economy, Treaties } from './desk.tsx';
@@ -385,7 +388,7 @@ function Lois({ c }: { c: CityDTO }) {
                 <Switch
                   label={p.name}
                   desc={p.desc}
-                  side={`${eur(p.perCap * c.pop)}/j`}
+                  side={`${eur(p.perCap * c.pop * (c.charter.articles.some((a) => articleOf(a.id).holds === k) ? HELD_COST : 1))}/j`}
                   on={c.policies.includes(k)}
                   set={(v) => own && cmd({ k: 'policy', id: k, on: v })}
                 />
@@ -398,6 +401,7 @@ function Lois({ c }: { c: CityDTO }) {
                     })}
                   </small>
                 )}
+                <Settled c={c} id={k} />
                 <Tally c={c} id={k} />
                 {own && <Twin of={`p:${k}`} cmd={{ k: 'policy', id: k, on: !c.policies.includes(k) }} />}
               </div>
@@ -455,6 +459,13 @@ function Politique({ c }: { c: CityDTO }) {
           {left > 1 ? 'jours' : 'jour'} avant l’élection{S.ms ? '' : ' (temps figé)'}
         </span>
       </div>
+      {convened(c) && <p class="tally">{convened(c)}</p>}
+      {c.charter.vow && (
+        <p class="tally">
+          Promesse de la place : {PROMISES[c.charter.vow.p].name.toLowerCase()}, jugée dans{' '}
+          {days(Math.max(1, c.charter.vow.due - dayNow()))}.
+        </p>
+      )}
       {S.me && S.me.city < 0 && living() && <Exil c={c} />}
       <Sec t="Confiance des habitants">
         <Bar label={`Envers ${c.mayor}`} v={c.trust} />
@@ -1077,6 +1088,8 @@ export function Panels({ view }: { view: View }) {
       return <Budget key={c.id} c={c} />;
     case 'laws':
       return <Lois c={c} />;
+    case 'charter':
+      return <Constitution key={c.id} c={c} close={close} />;
     case 'politics':
       return <Politique c={c} />;
     case 'defense':

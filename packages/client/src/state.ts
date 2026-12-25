@@ -62,6 +62,7 @@ export type PanelId =
   | 'budget'
   | 'politics'
   | 'laws'
+  | 'charter'
   | 'region'
   | 'citizens'
   | 'shadow'
