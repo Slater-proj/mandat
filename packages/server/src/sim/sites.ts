@@ -324,6 +324,10 @@ function toil(w: World, c: City, b: Building, s: Site, hour: number) {
   if (closes(s.k)) b.ready = eta(w, b, s);
   if (`${wait}${miss}${phaseAt(s.k, s.u).phase}` !== was || (rate && hour % 4 === 0)) w.dirtyBuildings.add(b.id);
 }
+/** Closes a site whose building somebody has already opened, without waiting for the hour. */
+export function settle(w: World, b: Building) {
+  if (b.site && closes(b.site.k) && b.ready <= w.tick) finish(w, b, b.site, true);
+}
 /** The keys. `forced`: something else ended the works, nobody is thanked nor blamed. */
 export function finish(w: World, b: Building, s: Site, forced: boolean) {
   b.site = undefined;

@@ -19,7 +19,7 @@ import { classOf } from './estate.ts';
 import { remember } from './people.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
-import { begin } from './sites.ts';
+import { begin, settle } from './sites.ts';
 import type { Building, City, World } from './world.ts';
 import { manor, spread } from './world.ts';
 
@@ -70,6 +70,7 @@ export function improve(w: World, c: City, b: Building | undefined, k: Work): Re
   if (b.listed && k !== 'repair') return no('Bâtiment classé : on le restaure, on ne le change pas');
   if (!isPublic(b) && !b.listed) return no('Ses propriétaires s’en chargent eux-mêmes');
   if (b.firm) return no('Une société dirige ce site : rachetez-le d’abord');
+  settle(w, b);
   if (b.ready > w.tick || b.site) return no('Un chantier est déjà en cours');
   if (b.fire) return no('Éteignez d’abord l’incendie');
   const cost = workPrice(c, b, k);

@@ -25,6 +25,7 @@ import {
   featOf,
   firmOfTruck,
   GUEST,
+  HAUL_HUES,
   type HaulerDTO,
   type HouseCmd,
   isLorry,
@@ -59,6 +60,7 @@ import {
 } from '@mandat/shared';
 import { useEffect, useState } from 'preact/hooks';
 import type { Verdict } from './view/bench.ts';
+import { PAINTS } from './view/depot.ts';
 import { depart, type Journey, journey, keyOf, ownerOf } from './view/journeys.ts';
 import { heed, type Run } from './view/sirens.ts';
 
@@ -512,6 +514,8 @@ function garage() {
         all.add(key);
         if (!S.rest.has(key) && !S.trips.has(i) && h.at[n]) S.rest.set(key, h.at[n]);
       }
+  PAINTS.clear();
+  for (const f of S.builders) PAINTS.set(f.base, HAUL_HUES[f.hue]);
   for (const f of S.builders)
     f.at.forEach((b, n) => {
       const i = truckOf(f.id, n),

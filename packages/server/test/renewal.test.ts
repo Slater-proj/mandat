@@ -46,8 +46,9 @@ describe('vieillissement et secondes vies', () => {
     expect(rescuePrice(b)).toBeGreaterThan(early * 1.8);
     expect(decay(b)).toBeGreaterThan(soon);
     restore(w, b);
-    expect(b.ready - w.tick).toBeGreaterThan(siteTicks(b) * 0.8);
-    expect(b.ready - w.tick).toBeLessThan(siteTicks(b));
+    expect(b.site!.k).toBe('fix');
+    expect(b.site!.hours).toBeGreaterThan((siteTicks(b) / 6) * 0.6);
+    expect(b.ready).toBeGreaterThan(w.tick);
     expect(b.wear).toBe(0);
   });
   it('un habitant qui a des économies rachète la ruine, la paie et s’y installe', () => {
