@@ -346,35 +346,37 @@ try {
     const calm = () =>
       back.evaluate(() => {
         const { S, view } = window.mandat;
+        // A campaign opens ten days before the vote: two days of margin, or it opens under the click on a slow machine.
         const c = S.cities
-          .filter((q) => q.id && q.founded && !q.election.campaign)
+          .filter((q) => q.id && q.founded && !q.election.campaign && q.election.day * 144 - S.tick > 12 * 144)
           .sort((a, b) => a.election.day - b.election.day)[0];
         if (!c) return '';
         S.viewCity = c.id;
         view.look(c.x, c.y, 30);
         return c.name;
       });
-    const jump = back.locator('.sheet button:has-text("Avancer jusqu’à la campagne")');
-    let town = await calm(),
-      d0 = 0,
-      gone = false;
-    for (let i = 0; !gone && i < 15; i++) {
-      if (town) {
-        d0 = await back.evaluate(() => window.mandat.S.tick);
-        // The campaign of this town may open by itself before the click lands: the button is then gone, try another town.
-        gone = await jump.click({ timeout: 20000 }).then(
-          () => true,
-          () => false,
-        );
-        if (gone) break;
-      }
+    let town = await calm();
+    for (let i = 0; !town && i < 15; i++) {
       const t = await back.evaluate(() => window.mandat.S.tick);
       cli('skip', '1');
       // The whole map is sent again, and goes back to the player's own town: choose only once it is there.
       await back.waitForFunction((t) => window.mandat.S.tick > t + 100, t);
       town = await calm();
     }
-    ok(gone, 'une ville voisine n’est pas en campagne');
+    ok(town, 'une ville voisine n’est pas en campagne');
+    const d0 = await back.evaluate(() => window.mandat.S.tick);
+    // Clicked at once: the sheet is drawn again too often for a slow machine to see the button stand still.
+    await until(
+      () =>
+        back.evaluate(() => {
+          const b = [...document.querySelectorAll('.sheet button')].find((q) =>
+            q.textContent.includes('Avancer jusqu’à la campagne'),
+          );
+          b?.click();
+          return !!b;
+        }),
+      'bouton pour avancer',
+    );
     // A campaign about to open leaves no time to see the clock run: its result is then on the screen at once.
     await back.waitForSelector('.lapse, .modal.wide');
     await back.waitForTimeout(2500);
