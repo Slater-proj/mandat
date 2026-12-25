@@ -53,7 +53,7 @@ export function victory(w: World, W: City, L: City, asked: boolean) {
       const pay = Math.min(Math.max(0, L.money), backPrice(def(l)));
       L.money -= pay;
       sendBack(w, l);
-      tell(w, l, `La paix l’exige : ${def(l).name} rentre à ${W.name}`);
+      tell(w, l, `La paix l’exige, une merveille rentre à ${W.name} : ${def(l).name}`);
     }
   if (!marvelsOf(w, L.id).some((b) => !whyNot(w, b))) return;
   w.spoils = w.spoils.filter((s) => s.city !== W.id || s.from !== L.id);
@@ -70,7 +70,7 @@ export function victory(w: World, W: City, L: City, asked: boolean) {
 function whyNot(w: World, b: Building): string {
   const d = marvelOf(b.type);
   if (!d || b.dead) return 'Ce n’est pas une merveille debout';
-  if (rooted(b.type)) return `${d.name} ne se démonte pas : elle tient au sol`;
+  if (rooted(b.type)) return `${d.name} : cette merveille tient au sol, elle ne se démonte pas`;
   if (w.loot.some((l) => l.b === b.id && l.phase === 'taking')) return 'Elle est déjà en cours de démontage';
   if (b.ready > w.tick) return 'Elle est encore en chantier';
   if (b.fire) return 'Elle brûle : éteignez d’abord l’incendie';
@@ -123,7 +123,7 @@ export function take(w: World, c: City, b: Building | undefined): Result {
   scaffold(w, l, b);
   if (!l.home) shame(w, L, c, d.name);
   c.boost += 3;
-  w.say(c.id, 'region', `${c.name} démonte ${d.name} pour l’emporter. ${L.name} regarde`, {
+  w.say(c.id, 'region', `${c.name} démonte une merveille de ${L.name} pour l’emporter : ${d.name}`, {
     x: b.x,
     y: b.y,
     big: true,
@@ -144,8 +144,8 @@ function shame(w: World, L: City, c: City, name: string) {
   rel(w, L, c.id, -35);
   for (const o of w.cities) if (o.founded && o !== L && o !== c) rel(w, o, c.id, -7);
   L.boost -= 8;
-  tale(w, L, `${c.name} emporte ${name}, pierre par pierre`);
-  tale(w, c, `${name} est prise à ${L.name}`);
+  tale(w, L, `${c.name} emporte notre merveille, pierre par pierre : ${name}`);
+  tale(w, c, `Une merveille prise à ${L.name} : ${name}`);
   for (const a of w.people(L.id)) if (w.rng.chance(0.4)) remember(w, a, `A vu partir en caisses : ${name}`, -18);
   // At home some are proud, others would rather look away.
   for (const a of w.people(c.id)) a.trust = clamp(a.trust + (a.op[1] > 20 ? 2 : a.op[1] < -20 ? -4 : 0));
@@ -176,7 +176,7 @@ function arrive(w: World, l: Loot) {
   w.say(
     c.id,
     'city',
-    `${d.name} est arrivée à ${c.name} en caisses numérotées${lost > 9 ? `. Le voyage l’a abîmée : état ${l.hp} %` : ''}. Il reste à choisir où la remonter`,
+    `Une merveille arrive à ${c.name} en caisses numérotées : ${d.name}${lost > 9 ? `. Le voyage l’a abîmée : état ${l.hp} %` : ''}. Il reste à choisir où la remonter`,
     { x: c.x, y: c.y, big: true },
   );
 }
@@ -249,7 +249,7 @@ export function lootHourly(w: World) {
 function homecoming(w: World, l: Loot) {
   const c = w.cities[l.to];
   c.boost += 5;
-  tale(w, c, `${def(l).name} est revenue`);
+  tale(w, c, `La merveille est revenue : ${def(l).name}`);
 }
 /** A town is no more. `by`: the one that takes what it had. */
 export function lootClosed(w: World, c: City, by?: City) {
@@ -311,13 +311,18 @@ export function giveBack(w: World, c: City, id: number): Result {
   c.boost -= 2;
   o.boost += 6;
   const f = feudOf(o, c.id);
-  tale(w, c, `${d.name} est rendue à ${o.name}`);
-  w.say(c.id, 'region', `${c.name} rend ${d.name} à ${o.name}${f ? '. La rancune retombe d’un cran' : ''}`, {
-    x: o.x,
-    y: o.y,
-    big: true,
-  });
-  return ok(`${d.name} repart pour ${o.name}`, cost - (paid ? pleaPrice(d) : 0));
+  tale(w, c, `Une merveille rendue à ${o.name} : ${d.name}`);
+  w.say(
+    c.id,
+    'region',
+    `${c.name} rend sa merveille à ${o.name} : ${d.name}${f ? '. La rancune retombe d’un cran' : ''}`,
+    {
+      x: o.x,
+      y: o.y,
+      big: true,
+    },
+  );
+  return ok(`La merveille repart pour ${o.name}`, cost - (paid ? pleaPrice(d) : 0));
 }
 /** The first town asks for it, money in hand. Another player decides when they like, a mayor of the computer at once. */
 export function reclaim(w: World, c: City, id: number): Result {
@@ -332,7 +337,11 @@ export function reclaim(w: World, c: City, id: number): Result {
   c.cool.plea = w.day + 5;
   l.plea = { sum, until: w.day + 6 };
   if (o.player) {
-    w.say(o.id, 'region', `${c.name} offre ${euros(sum)} pour retrouver ${def(l).name}`, { x: o.x, y: o.y, big: true });
+    w.say(o.id, 'region', `${c.name} offre ${euros(sum)} pour retrouver sa merveille : ${def(l).name}`, {
+      x: o.x,
+      y: o.y,
+      big: true,
+    });
     return ok(`Offre de ${euros(sum)} envoyée à ${o.name}`);
   }
   if (!yields(w, o, c)) {
