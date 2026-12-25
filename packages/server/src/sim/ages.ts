@@ -225,6 +225,7 @@ function hand(w: World, from: City, to: City, pick: (x: number, y: number) => bo
       for (const g of from.gangs) g.members = g.members.filter((q) => q !== a.id);
     }
     a.city = to.id;
+    w.agents.moves++;
     a.bond = 0;
     a.vote = '';
     // Work on the other side of a border is lost.
