@@ -46,6 +46,7 @@ import { legacy } from './marvels.ts';
 import { cellsOf, type Deposit } from './minerals.ts';
 import { missionIssue, orbitPlan } from './orbit.ts';
 import { hunted } from './parking.ts';
+import { crave } from './needs.ts';
 import { knows } from './progress.ts';
 import { guarded, purseOf } from './purse.ts';
 import { clamp } from './rng.ts';
@@ -127,7 +128,7 @@ function comforts(w: World, c: City, plan: Plan) {
     heed = purseDef(purseOf(w, c)).heed;
   // What is missed most comes first, whatever the list says: a town with everything but a pool builds a pool.
   const lack = want
-    .map(([t, q]) => [t, q * (c.lessons[t] ?? 1) * taste(c, t) - w.of(c.id, t).length] as const)
+    .map(([t, q]) => [t, q * (c.lessons[t] ?? 1) * taste(c, t) + crave(w, c, t) - w.of(c.id, t).length] as const)
     .filter(([t, q]) => q >= 0.5 && !lockOf(w, c, t) && (c.cool[`site-${t}`] ?? 0) <= w.day)
     .sort((a, b) => b[1] - a[1]);
   for (const [t] of lack) {
@@ -266,7 +267,8 @@ export function govern(w: World, c: City, plan: Plan) {
       ['vfarm', knows(c, 'vertical') && P > 500 ? 0.8 : 0],
     ];
   // Experience: a facility that made people happy here is requested earlier next time.
-  for (const q of want) q[1] *= (c.lessons[q[0]] ?? 1) * taste(c, q[0]);
+  // What people miss most, class by class, comes on top.
+  for (const q of want) q[1] = q[1] * (c.lessons[q[0]] ?? 1) * taste(c, q[0]) + crave(w, c, q[0]);
   // Two things no mayor, however odd, leaves a small town without: a doctor, and somewhere to learn to read;
   // nor without a fire engine, as soon as one house can set the next street alight. And once
   // the streets are lost, a police station and a cell come before an airport: a town can shrink under the old threshold and drown there.

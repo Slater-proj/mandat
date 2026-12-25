@@ -3,6 +3,7 @@
  * and every arrival a reason to choose this city over another. Waves of newcomers start with events far away.
  */
 import { ADULT, type MoveReason, RETIRE, TOXIC } from '@mandat/shared';
+import { fedUp } from './needs.ts';
 import { household, mark, moveCity, remember, removeAgent } from './people.ts';
 import { atWar } from './war.ts';
 import type { Agent, City, Flows, World } from './world.ts';
@@ -37,7 +38,8 @@ function push(w: World, c: City, a: Agent): MoveReason | null {
   if (c.rule > 58 && a.trust < 42 && (a.edu >= 2 || a.op[4] > 20)) return 'freedom';
   // Those who earn well have most to gain by paying their taxes elsewhere.
   if (c.taxes.income > 14 && a.wage > 130 && a.trust < 60) return 'taxes';
-  return a.mood < 33 ? 'mood' : null;
+  if (a.mood < 33) return 'mood';
+  return age < RETIRE && fedUp(w, a, h) ? 'needs' : null;
 }
 /** How often each reason actually makes someone pack, per day. */
 const RESOLVE: Record<MoveReason, number> = {
@@ -53,6 +55,7 @@ const RESOLVE: Record<MoveReason, number> = {
   mood: 0.02,
   freedom: 0.03,
   taxes: 0.02,
+  needs: 0.014,
   region: 0,
   far: 0,
 };
@@ -81,12 +84,16 @@ function pull(w: World, c: City, o: City, a: Agent, why: MoveReason): number {
       return o.rule < c.rule - 15 ? 3 + base : -1;
     case 'taxes':
       return o.taxes.income < c.taxes.income - 4 ? 3 + base : -1;
+    case 'needs':
+      return ease(o) > ease(c) + 8 ? 2 + base : -1;
     case 'family':
       return kin ? 3 + kin : -1;
     default:
       return base;
   }
 }
+/** What people say of life there, all classes together. */
+const ease = (c: City) => c.needs.ease.reduce((s, v) => s + v, 0) / c.needs.ease.length;
 const FAREWELL: Partial<Record<MoveReason, string>> = {
   war: 'Fuit la guerre',
   study: 'Part étudier',
@@ -98,6 +105,7 @@ const FAREWELL: Partial<Record<MoveReason, string>> = {
   disaster: 'Chassé·e par une catastrophe',
   freedom: 'Fuit le régime',
   taxes: 'Fuit les impôts',
+  needs: 'Part vivre mieux ailleurs',
 };
 export function departures(w: World, c: City) {
   const r = w.rng,
@@ -135,7 +143,7 @@ export function departures(w: World, c: City) {
           `${fam.length > 1 ? `La famille ${a.last}` : w.name(a)} quitte ${c.name} pour ${to.name} : ${(FAREWELL[why] ?? 'déménage').toLowerCase()}`,
           { who: a.id },
         );
-    } else if ((why === 'mood' || why === 'housing' || why === 'war' || why === 'freedom') && r.chance(0.4)) {
+    } else if ((why === 'mood' || why === 'housing' || why === 'war' || why === 'freedom' || why === 'needs') && r.chance(0.4)) {
       note(c, 'out', why, fam.length);
       for (const f of fam) removeAgent(w, f);
     }

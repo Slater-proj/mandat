@@ -32,6 +32,7 @@ import {
 } from '@mandat/shared';
 import { extract, veinDTOs } from './minerals.ts';
 import { remember, setJob } from './people.ts';
+import { gadgets } from './needs.ts';
 import { knows } from './progress.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
@@ -274,6 +275,7 @@ function localSales(w: World, c: City) {
   };
   sell('fuel', c.cars * 0.22);
   sell('cars', c.pop * 0.0018);
+  sell('chips', gadgets(c));
   // One unit of natural gas replaces twenty cubic metres bought from the terminal.
   const burn = Math.min(c.gas[0], c.gas[1]) / 20;
   sell('gas', w.of(c.id, 'gasworks').length ? burn : 0);
