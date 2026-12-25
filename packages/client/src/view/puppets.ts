@@ -6,6 +6,7 @@ import { carried } from './arms.ts';
 import { ARMY, CAMO, white } from './camo.ts';
 import { Cast, type Who } from './cast.ts';
 import { BODY, type Pose } from './poses.ts';
+import { Ranks } from './ranks.ts';
 
 /** Parts of the body, as the shader knows them. */
 const PART = { torso: 0, thighL: 1, shinL: 2, thighR: 3, shinR: 4, upL: 5, foreL: 6, upR: 7, foreR: 8 } as const;
@@ -289,8 +290,11 @@ export class Puppets {
   eye: { x: number; z: number } | null = null;
   /** Scanned bodies for the nearest ones, once their files are there. */
   readonly cast: Cast;
+  /** The same bodies for all the others. */
+  readonly ranks: Ranks;
   constructor(scene: T.Scene) {
     this.cast = new Cast(scene, carried);
+    this.ranks = new Ranks(scene, carried);
     const mat = skinned(new T.MeshLambertMaterial({ vertexColors: true }), true),
       deep = skinned(new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }), false);
     for (const [k, n] of [
@@ -326,13 +330,15 @@ export class Puppets {
       this.m[k] = { mesh, a, n: 0 };
     }
   }
-  begin() {
+  begin(sec: number) {
+    this.ranks.begin(sec);
     for (const e of Object.values(this.m)) e.n = 0;
   }
   put(role: Role, x: number, y: number, z: number, a: number, sc: number, p: Pose, col: T.Color | string, who?: Who) {
     const o = this.eye,
       d = o ? (x - o.x) ** 2 + (z - o.z) ** 2 : 99;
     if (who && o && this.cast.put(who, x, y, z, a, sc, p, Math.sqrt(d))) return;
+    if (who && this.ranks.put(who, x, y, z, a, sc, p, role === 'gunner')) return;
     const best = this.m[`${role}+`],
       e = d < 12 && best.n < best.mesh.instanceMatrix.count ? best : this.m[role],
       i = e.n;
@@ -350,6 +356,7 @@ export class Puppets {
     e.a[2].setXYZW(i, p.lean, p.lay, p.roll, p.up);
   }
   end(hidden: boolean) {
+    this.ranks.end(hidden);
     for (const e of Object.values(this.m)) {
       e.mesh.count = hidden ? 0 : e.n;
       if (!e.n) continue;

@@ -33,6 +33,7 @@ import {
 } from '@mandat/shared';
 import { forge } from './atom.ts';
 import { beachOf } from './beach.ts';
+import { foreman } from './builders.ts';
 import { gust } from './city.ts';
 import { annex, apply, siteIssue } from './commands.ts';
 import { lockOf, priceHere, study } from './crafts.ts';
@@ -41,18 +42,23 @@ import { rel } from './crises.ts';
 import { maintain } from './evolve.ts';
 import { revenue } from './finance.ts';
 import { taste } from './heritage.ts';
+import { sealed } from './levers.ts';
+import { conserve } from './listing.ts';
 import { largest, plotsFor } from './lots.ts';
 import { legacy } from './marvels.ts';
 import { cellsOf, type Deposit } from './minerals.ts';
+import { crave } from './needs.ts';
 import { missionIssue, orbitPlan } from './orbit.ts';
 import { hunted } from './parking.ts';
 import { knows } from './progress.ts';
 import { guarded, purseOf } from './purse.ts';
+import { tend } from './ranger.ts';
 import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
 import { planFor } from './roadworks.ts';
 import { alpine } from './ski.ts';
 import { industrialist, lineBuilder, townPlanner, treasurer, unclog } from './steward.ts';
+import { tidying } from './tidy.ts';
 import { around, beside, quay, sides, stops } from './transport.ts';
 import { atWar, military } from './war.ts';
 import { type Building, type City, type Persona, staked, type World } from './world.ts';
@@ -127,7 +133,7 @@ function comforts(w: World, c: City, plan: Plan) {
     heed = purseDef(purseOf(w, c)).heed;
   // What is missed most comes first, whatever the list says: a town with everything but a pool builds a pool.
   const lack = want
-    .map(([t, q]) => [t, q * (c.lessons[t] ?? 1) * taste(c, t) - w.of(c.id, t).length] as const)
+    .map(([t, q]) => [t, q * (c.lessons[t] ?? 1) * taste(c, t) + crave(w, c, t) - w.of(c.id, t).length] as const)
     .filter(([t, q]) => q >= 0.5 && !lockOf(w, c, t) && (c.cool[`site-${t}`] ?? 0) <= w.day)
     .sort((a, b) => b[1] - a[1]);
   for (const [t] of lack) {
@@ -266,7 +272,8 @@ export function govern(w: World, c: City, plan: Plan) {
       ['vfarm', knows(c, 'vertical') && P > 500 ? 0.8 : 0],
     ];
   // Experience: a facility that made people happy here is requested earlier next time.
-  for (const q of want) q[1] *= (c.lessons[q[0]] ?? 1) * taste(c, q[0]);
+  // What people miss most, class by class, comes on top.
+  for (const q of want) q[1] = q[1] * (c.lessons[q[0]] ?? 1) * taste(c, q[0]) + crave(w, c, q[0]);
   // Two things no mayor, however odd, leaves a small town without: a doctor, and somewhere to learn to read;
   // nor without a fire engine, as soon as one house can set the next street alight. And once
   // the streets are lost, a police station and a cell come before an airport: a town can shrink under the old threshold and drown there.
@@ -328,7 +335,13 @@ export function govern(w: World, c: City, plan: Plan) {
   if ((c.cool.comfort ?? 0) <= w.day) comforts(w, c, plan);
   if (r.chance(0.08)) tuneBuildings(w, c, p);
   if (Math.max(c.crime, c.mafia.power) > ALARM) cleanup(w, c, p);
+  foreman(w, c, p, plan.reserve);
   if (!c.player && r.chance(0.35)) maintain(w, c, saving || plan.reserve);
+  conserve(w, c, plan.reserve);
+  // Once a week the road menders take up what leads nowhere.
+  if (!c.player && w.day % 7 === c.id % 7)
+    for (const i of tidying(w, c, 3))
+      apply(w, c, { k: 'bulldoze', only: 'road', x0: cx(i), y0: cy(i), x1: cx(i), y1: cy(i) });
   if (r.chance(0.2)) railway(w, c, plan.reserve);
   if (r.chance(0.2)) platforms(w, c);
   if (P > 520 && c.money > 9000 + plan.reserve && r.chance(0.06)) motorway(w, c);
@@ -345,6 +358,7 @@ export function govern(w: World, c: City, plan: Plan) {
     // Booming towns open two sites at once.
     if (c.demand[z] > 45 && need[z] > 4 && c.money > 2500 + plan.reserve) expand(w, c, z);
   }
+  if (!c.player || plan.policies) tend(w, c, p, plan.reserve);
   if (!c.player) {
     treasurer(w, c, saving);
     townPlanner(w, c, p);
@@ -408,6 +422,8 @@ export function govern(w: World, c: City, plan: Plan) {
         if ((LEAN[id] ?? 0) < 0) s += Math.max(0, c.dissent - 40) * (p.social + p.liberty + 40) * 0.006;
         if (CLASH.some(([a, b]) => (a === id && c.policies.includes(b)) || (b === id && c.policies.includes(a))))
           s -= 60;
+        // What the charter settled is no longer the mayor's to decide.
+        if (sealed(c, id, !c.policies.includes(id))) return [id, 0] as [string, number];
         // What earlier attempts taught this town hall.
         s += ((c.lessons[`p:${id}`] ?? 1) - 1) * 40;
         return [id, s] as [string, number];
@@ -487,7 +503,7 @@ function tuneBuildings(w: World, c: City, p: Persona) {
     mode = c.society.addicts > 12 && l.filter((q) => q.type === 'clinic').length > 1 ? 2 : p.social > 45 ? 1 : 0;
   else if (b.type === 'prison') mode = p.social > 15 ? 1 : 0;
   else if (b.type === 'farm') mode = p.eco > 35 ? 2 : p.eco < -35 ? 1 : 0;
-  else if (b.type === 'lumber') mode = p.eco > 45 ? 2 : 0;
+  else if (b.type === 'lumber') mode = p.eco > 45 ? 2 : p.eco < -30 && p.skill < 70 ? 1 : 0;
   else if (b.type === 'gasworks' || b.type === 'sewer') mode = c.money > 12000 && p.skill > 60 ? 1 : 0;
   else if (b.type === 'univ') mode = p.tradition < 0 ? 1 : 0;
   if (b.type === 'police' && c.crime > ALARM * 0.7) fund ||= 1;
@@ -573,6 +589,39 @@ export function connect(w: World, c: City): boolean {
   for (const i of path) w.setRoad(i, 2);
   w.say(c.id, 'region', `${c.name} ouvre sa route vers l’extérieur`, { big: true });
   return true;
+}
+
+/**
+ * Streets of a town founded again on its ruins: those of old rarely touch the new ones. Joins each street that serves a
+ * home to the hall, since power and water follow the asphalt. The settlers pave it themselves, at no cost.
+ */
+export function rejoin(w: World, c: City) {
+  const hall = [...w.buildings.values()].find((b) => b.city === c.id && b.type === 'hall' && !b.dead);
+  if (!hall || hall.road < 0) return;
+  const flood = () => {
+    const seen = new Set([hall.road]);
+    for (const i of seen)
+      for (const j of [i + 1, i - 1, i + MAP, i - MAP])
+        if (j >= 0 && j < CELLS && w.road[j] && Math.abs(cx(j) - cx(i)) < 2) seen.add(j);
+    return seen;
+  };
+  let town = flood();
+  for (const b of w.buildings.values()) {
+    if (b.city !== c.id || b.type !== 'res' || b.dead || b.road < 0 || town.has(b.road)) continue;
+    const way = route(
+      [...town],
+      (i) => i === b.road,
+      (j, i) =>
+        w.at[j] || w.isWater(j) || (w.owner[j] && w.owner[j] !== c.id + 1)
+          ? -1
+          : w.road[j]
+            ? 1
+            : 3 + Math.abs(w.height[j] - w.height[i]) * 4,
+      160,
+    );
+    for (const i of way) if (!w.road[i]) w.setRoad(i, 1);
+    if (way.length) town = flood();
+  }
 }
 
 /**

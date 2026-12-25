@@ -3,6 +3,7 @@ import {
   AXES,
   AXIS_LABEL,
   type Axis,
+  articleOf,
   BONDS,
   CHILD,
   type CityDTO,
@@ -14,6 +15,7 @@ import {
   FAITHS,
   FEELINGS,
   FUNDS,
+  HELD_COST,
   HOBBIES,
   humourDef,
   LEAN,
@@ -53,19 +55,24 @@ import {
 import type { View } from '../view/view.ts';
 import { TestButton } from './bench.tsx';
 import { Bar, Chart, dateOf, dayNow, days, eur, nf, plural, Sec, Sheet, Switch, short } from './bits.tsx';
+import { Constitution, convened, Settled } from './charter.tsx';
 import { Council, Gazette, Rumours, Tally } from './civic.tsx';
 import { Crafts } from './crafts.tsx';
 import { Desk, Economy, Treaties } from './desk.tsx';
 import { Evolve, Recruit } from './evolve.tsx';
 import { Face } from './face.tsx';
+import { Garrison } from './garrison.tsx';
 import { Folk, Roots } from './heritage.tsx';
 import { Me } from './home.tsx';
 import { Nature, Population } from './life.tsx';
+import { Heirlooms, HomeNeeds, Listing, Needs } from './needs.tsx';
 import { Counsel, Loans, Quarters, Vision } from './plan.tsx';
+import { Spoils } from './plunder.tsx';
 import { Chroniques, Defense, Exil, Gestures, Habits, Recherche, Talk, Urbanisme } from './power.tsx';
 import { Quests } from './quest.tsx';
 import { Regime } from './regime.tsx';
 import { Rescue, Squad } from './rescue.tsx';
+import { Worksite } from './site.tsx';
 import { Transport } from './sky.tsx';
 import { Upkeep } from './street.tsx';
 import { Twin } from './twin.tsx';
@@ -82,6 +89,7 @@ export const LAYERS: [string, string][] = [
   ['territory', 'Territoires'],
   ['veins', 'Gisements'],
   ['underground', 'Réseaux enterrés'],
+  ['needs', 'Besoins'],
   ['value', 'Attractivité'],
   ['standing', 'Niveau de vie'],
   ['price', 'Prix du terrain'],
@@ -133,7 +141,7 @@ const close = () => setPanel(S.panel);
 /** Observers and gods have no life in town: neither job nor candidacy. */
 const living = () => S.me?.mode === 'mayor' || S.me?.mode === 'citizen';
 
-function Ville({ c }: { c: CityDTO }) {
+function Ville({ c, view }: { c: CityDTO; view: View }) {
   const [m, setM] = useState<'pop' | 'money' | 'trust' | 'mood' | 'crime'>('pop'),
     h = c.history,
     cov = c.cover;
@@ -160,6 +168,7 @@ function Ville({ c }: { c: CityDTO }) {
       <Roots c={c} />
       <Vision c={c} />
       <Counsel c={c} />
+      <Heirlooms c={c} view={view} />
       <Sec t="Évolution">
         <div class="chips">
           {(
@@ -385,7 +394,7 @@ function Lois({ c }: { c: CityDTO }) {
                 <Switch
                   label={p.name}
                   desc={p.desc}
-                  side={`${eur(p.perCap * c.pop)}/j`}
+                  side={`${eur(p.perCap * c.pop * (c.charter.articles.some((a) => articleOf(a.id).holds === k) ? HELD_COST : 1))}/j`}
                   on={c.policies.includes(k)}
                   set={(v) => own && cmd({ k: 'policy', id: k, on: v })}
                 />
@@ -398,6 +407,7 @@ function Lois({ c }: { c: CityDTO }) {
                     })}
                   </small>
                 )}
+                <Settled c={c} id={k} />
                 <Tally c={c} id={k} />
                 {own && <Twin of={`p:${k}`} cmd={{ k: 'policy', id: k, on: !c.policies.includes(k) }} />}
               </div>
@@ -455,6 +465,13 @@ function Politique({ c }: { c: CityDTO }) {
           {left > 1 ? 'jours' : 'jour'} avant l’élection{S.ms ? '' : ' (temps figé)'}
         </span>
       </div>
+      {convened(c) && <p class="tally">{convened(c)}</p>}
+      {c.charter.vow && (
+        <p class="tally">
+          Promesse de la place : {PROMISES[c.charter.vow.p].name.toLowerCase()}, jugée dans{' '}
+          {days(Math.max(1, c.charter.vow.due - dayNow()))}.
+        </p>
+      )}
       {S.me && S.me.city < 0 && living() && <Exil c={c} />}
       <Sec t="Confiance des habitants">
         <Bar label={`Envers ${c.mayor}`} v={c.trust} />
@@ -1072,11 +1089,15 @@ export function Panels({ view }: { view: View }) {
   if (!c) return null;
   switch (S.panel) {
     case 'city':
-      return <Ville c={c} />;
+      return <Ville c={c} view={view} />;
+    case 'needs':
+      return <Needs key={c.id} c={c} view={view} />;
     case 'budget':
       return <Budget key={c.id} c={c} />;
     case 'laws':
       return <Lois c={c} />;
+    case 'charter':
+      return <Constitution key={c.id} c={c} close={close} />;
     case 'politics':
       return <Politique c={c} />;
     case 'defense':
@@ -1444,6 +1465,9 @@ export function Info({ view }: { view: View }) {
       <Sheet key={b.id} title={b.name} sub={S.cities[b.city]?.name} onClose={closeInfo}>
         <p class={`state ${b.on ? '' : 'off'}`}>{b.on ? 'En service' : b.why || 'Hors service'}</p>
         {b.output && <p>{b.output}</p>}
+        <Worksite key={`w${b.id}`} b={b} />
+        <Garrison id={b.id} />
+        <Spoils b={b} />
         <Estate id={b.id} />
         {b.beside && (
           <p class="state off">
@@ -1458,6 +1482,8 @@ export function Info({ view }: { view: View }) {
             {b.price > 0 && <span>Valeur : {eur(b.price)}</span>}
           </p>
         )}
+        <HomeNeeds b={b} />
+        <Listing key={`l${b.id}`} b={b} />
         <Recruit b={b} />
         <Evolve b={b} />
         <Squad id={b.id} view={view} />

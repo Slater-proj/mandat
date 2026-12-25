@@ -12,6 +12,7 @@ import { no, ok, type Result } from './commands.ts';
 import { abyss } from './crater.ts';
 import { rel } from './crises.ts';
 import { grudge } from './heritage.ts';
+import { has } from './levers.ts';
 import { flown } from './orbit.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
@@ -22,6 +23,7 @@ import type { City, World } from './world.ts';
 const silos = (w: World, c: City) => w.of(c.id, 'silo').filter((b) => b.on);
 export function forge(w: World, c: City): Result {
   if (!w.opts.atom) return no('Les armes atomiques sont interdites dans ce monde');
+  if (has(c, 'peace') && !w.divine) return no('Votre charte l’interdit : « Ville de paix »');
   const l = silos(w, c);
   if (!l.length) return no('Il faut un silo en service');
   if (c.forge) return no(`Une ogive est déjà en fabrication, encore ${c.forge} jours`);

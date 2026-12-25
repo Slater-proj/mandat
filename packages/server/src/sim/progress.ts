@@ -13,6 +13,7 @@ import {
   TICKS_PER_DAY,
   techOf,
 } from '@mandat/shared';
+import { lever } from './levers.ts';
 import { flown } from './orbit.ts';
 import { clamp } from './rng.ts';
 import { partners } from './treaties.ts';
@@ -39,6 +40,7 @@ export function progressDaily(w: World, c: City) {
     Math.round(
       t.rate *
         regimeAt(c.rule).science *
+        lever(c, 'science') *
         (c.school === 'science' ? 1.25 : 1) *
         (1 + partners(w, c.id, 'science') * 0.15) *
         (flown(c, 'station') ? 1.35 : 1) *

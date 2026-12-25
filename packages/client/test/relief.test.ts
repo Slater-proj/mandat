@@ -1,0 +1,129 @@
+import type { BuildingDTO } from '@mandat/shared';
+import * as T from 'three';
+import { describe, expect, it } from 'vitest';
+import { construct, LOOK, Raw } from '../src/view/build.ts';
+import { type Face, facesOf, kindOf } from '../src/view/openings.ts';
+import { kneel, march } from '../src/view/poses.ts';
+import { orderOf } from '../src/view/ranks.ts';
+import { carve } from '../src/view/relief.ts';
+
+const face = (o: Partial<Face> = {}): Face => ({
+  a: 0,
+  off: 0.4,
+  s0: -0.4,
+  s1: 0.4,
+  y0: 0,
+  y1: 0.6,
+  w: 0.2,
+  h: 0.2,
+  u0: -0.4,
+  v0: 0,
+  kind: 1,
+  tint: [0.7, 0.65, 0.55],
+  ...o,
+});
+const house = (lv: number, s: number, g: number) =>
+  ({
+    id: g,
+    type: 'res',
+    lv,
+    s,
+    g,
+    x: 0,
+    y: 0,
+    f: [2, 5, 14][lv - 1],
+    e: 2030,
+    q: 2,
+    hp: 100,
+    st: 0,
+    on: 1,
+    w: 0,
+    age: 0,
+    v: 0,
+    ext: g % 3,
+    gen: g % 9,
+    look: 0,
+    till: 0,
+    long: 0,
+  }) as unknown as BuildingDTO;
+/** A wall of four bays and three floors, seen from outside. */
+function wall(turn = 0) {
+  const g = new T.PlaneGeometry(0.8, 0.6).toNonIndexed(),
+    uv = g.getAttribute('uv'),
+    win: number[] = [];
+  for (let i = 0; i < uv.count; i++) win.push(uv.getX(i) * 4, uv.getY(i) * 3, 1.3);
+  g.setAttribute('win', new T.Float32BufferAttribute(win, 3));
+  g.translate(0, 0.3, 0.4);
+  g.rotateY(turn);
+  return { geo: g, from: 0, to: 2, at: null };
+}
+
+describe('relief of the walls', () => {
+  it('reads each painted wall once, whatever way it looks', () => {
+    for (const a of [0, Math.PI / 2, -Math.PI / 2]) {
+      const l = facesOf(wall(a));
+      expect(l).toHaveLength(1);
+      expect(l[0].a).toBeCloseTo(a);
+      expect(l[0].off).toBeCloseTo(0.4);
+      expect(l[0].s1 - l[0].s0).toBeCloseTo(0.8);
+      expect([l[0].w, l[0].h, l[0].kind]).toEqual([expect.closeTo(0.2), expect.closeTo(0.2), 1]);
+    }
+  });
+  it('tells the kind of a wall without power, or of flats let as offices', () => {
+    expect([1.4, 11.4, 6.2, 16.2, 3.9].map(kindOf)).toEqual([1, 1, 2, 2, 3]);
+  });
+  it('stands out from the wall, never far, and always faces outwards', () => {
+    for (const a of [0, Math.PI / 2, Math.PI]) {
+      const j = carve([face({ a })], 7),
+        [sx, sz] = [Math.sin(a), Math.cos(a)];
+      expect(j.pos.length).toBeGreaterThan(900);
+      expect(j.nor.length).toBe(j.pos.length);
+      expect(j.col.length).toBe(j.pos.length);
+      const v = [0, 1, 2].map(() => new T.Vector3()),
+        n = new T.Vector3();
+      for (let i = 0; i < j.pos.length; i += 9) {
+        for (const [k, q] of v.entries()) q.fromArray(j.pos, i + k * 3);
+        for (const q of v) {
+          const d = q.x * sx + q.z * sz - 0.4;
+          expect(d).toBeGreaterThan(-1e-6);
+          expect(d).toBeLessThan(0.08);
+        }
+        // The winding agrees with the normal: no face is seen from behind.
+        n.crossVectors(v[1].clone().sub(v[0]), v[2].clone().sub(v[0]));
+        expect(n.dot(new T.Vector3().fromArray(j.nor, i))).toBeGreaterThan(0);
+      }
+    }
+  });
+  it('keeps a tower affordable', () => {
+    const tower = [0, 1, 2, 3].map((k) => face({ a: (k * Math.PI) / 2, s0: -1, s1: 1, u0: -1, y1: 6, off: 1 }));
+    expect(carve(tower, 3).pos.length / 9).toBeLessThan(40_000);
+  });
+  it('finds walls on the houses of the game, and carves them', () => {
+    let carved = 0;
+    for (let i = 0; i < 24; i++) {
+      const k = new Raw().at(0, 0, 0, 0, 7 + i * 7919);
+      construct(k, house(1 + (i % 3), i % LOOK.length, i), { left: false, right: false, corner: 0, green: 1 });
+      const geo = new T.BufferGeometry()
+        .setAttribute('position', new T.Float32BufferAttribute(k.p, 3))
+        .setAttribute('win', new T.Float32BufferAttribute(k.w, 3))
+        .setAttribute('color', new T.Float32BufferAttribute(k.c, 3));
+      const l = facesOf({ geo, from: 0, to: k.p.length / 9, at: null });
+      if (!l.length) continue;
+      carved++;
+      const j = carve(l, i);
+      expect(j.pos.every(Number.isFinite)).toBe(true);
+      expect(j.pos.length / 9).toBeLessThan(60_000);
+    }
+    expect(carved).toBeGreaterThan(18);
+  });
+});
+describe('attitudes of a soldier', () => {
+  it('follows the pose and the pace', () => {
+    expect(orderOf(march(0, 0, 0), 0, true)).toBe('ready');
+    expect(orderOf(march(0, 1, 0), 100, true)).toBe('walk');
+    expect(orderOf(march(0, 1, 0, 1), 100, true, true)).toBe('limp');
+    expect(orderOf(march(0, 1, 0), 300, true)).toBe('run');
+    expect(orderOf(march(0, 0, 1), 0, true)).toBe('aim');
+    expect(orderOf(kneel(1, 0), 0, true)).toBe('kneel');
+  });
+});

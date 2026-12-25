@@ -7,7 +7,10 @@ import { uni } from './look.ts';
 
 /** `bulb`: colour of the light behind this window. `sign`: light given by a shop sign. */
 export const FACADE = `
+uniform float uRelief;
 vec3 bulb = vec3(1.0, 0.70, 0.36), sign3 = vec3(0.0);
+// Shutters of a house: one colour for the whole of it, drawn from that of its walls.
+vec3 shutterOf(vec3 wall) { float pot = fract(dot(wall, vec3(91.7, 47.3, 73.1))); return pot < 0.24 ? vec3(0.2, 0.42, 0.45) : pot < 0.42 ? vec3(0.13, 0.27, 0.17) : pot < 0.58 ? vec3(0.09, 0.2, 0.38) : pot < 0.72 ? vec3(0.32, 0.08, 0.06) : pot < 0.86 ? vec3(0.3, 0.17, 0.09) : vec3(0.62, 0.6, 0.55); }
 float fh(float x) { return fract(sin(x * 91.345 + 4.7) * 47453.5453); }
 vec3 paintOf(float q) { return q < 0.17 ? vec3(0.42, 0.05, 0.04) : q < 0.34 ? vec3(0.03, 0.17, 0.12) : q < 0.5 ? vec3(0.03, 0.09, 0.26) : q < 0.66 ? vec3(0.05, 0.05, 0.055) : q < 0.82 ? vec3(0.62, 0.36, 0.05) : vec3(0.33, 0.06, 0.20); }
 // c, f: bay and floor, and the place in it. house: number of the building. dx: distance to the middle of the bay. far: 1 when too small to see.
@@ -18,7 +21,7 @@ vec3 dress(vec3 wall, float kd, vec2 c, vec2 f, vec2 fw, float dx, float far, fl
   wall *= 1.0 - near * smoothstep(0.45, 1.0, age) * (streak * 0.34 + (c.y < 0.5 ? smoothstep(0.35, 0.0, f.y) * 0.25 : 0.0));
   if (live > 0.5 && c.y > 0.5) {
     // Whole columns of balconies on some houses, a few alone on others.
-    float col = step(0.58, fh(c.x * 3.1 + house)) * step(0.42, fh(house * 1.9)), has = max(col, step(0.93, fh(rn * 57.0))) * (kd < 1.5 ? 1.0 : 0.0) * near;
+    float col = step(0.58, fh(c.x * 3.1 + house)) * step(0.42, fh(house * 1.9)), has = max(col, step(0.93, fh(rn * 57.0))) * (kd < 1.5 ? 1.0 : 0.0) * near * step(uRelief, 0.5);
     float on = has * (1.0 - smoothstep(0.37, 0.37 + fw.x, dx));
     if (on > 0.0) {
       float fine = 1.0 - smoothstep(0.02, 0.075, fw.x), bar = mix(0.45, step(0.5, fract(f.x * 17.0)), fine), top = step(0.40, f.y) * step(f.y, 0.45), rail = step(0.12, f.y) * step(f.y, 0.45), slab = step(0.05, f.y) * step(f.y, 0.12), under = smoothstep(-0.02, 0.05, f.y) * step(f.y, 0.05);

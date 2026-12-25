@@ -21,20 +21,26 @@ import {
   STORAGE_DEPOT,
   taken,
   thrift,
+  YARD,
 } from '@mandat/shared';
 import { light } from './atom.ts';
 import { shoreDay } from './beach.ts';
 import { dig, industryDaily, surplus } from './economy.ts';
 import { decay, upkeepOf, vigour } from './evolve.ts';
+import { finishFelling, LOGS, markTrees } from './forestry.ts';
 import { collapse } from './hazards.ts';
+import { raid } from './hunting.ts';
 import { visits } from './marvels.ts';
+import { market, sale } from './needs.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
+import { begin } from './sites.ts';
 import { resortDay } from './ski.ts';
 import { outside } from './sky.ts';
 import { speciesAt } from './terrain.ts';
 import { stops } from './transport.ts';
+import { loadsOf } from './trucks.ts';
 import { type Building, type City, siteTicks, type World } from './world.ts';
 
 const PLAIN: Mode = { name: '', desc: '' };
@@ -107,8 +113,10 @@ export function productionDaily(w: World, c: City): number {
   c.used = emptyStock();
   let income = 0,
     handled = 0;
+  finishFelling(w, c);
   const r = w.rng,
     list = [...w.buildings.values()].filter((b) => b.city === c.id && !b.dead);
+  const pull = market(w, c);
   for (const b of list) {
     b.out = '';
     if (!b.on) continue;
@@ -132,7 +140,11 @@ export function productionDaily(w: World, c: City): number {
       case 'farm': {
         const sky =
           { heatwave: 0.6, hail: 0.55, coldsnap: 0.7, rain: 1.1, drizzle: 1.1 }[w.weather.kind as string] ?? 1;
-        give('food', n * 21 * k * harvest(w) * sky * light(w) * (1 - w.fallout[w.cellOf(b)] / 255));
+        const eaten = raid(w, b),
+          crop = n * 21 * k * harvest(w) * sky * light(w) * (1 - w.fallout[w.cellOf(b)] / 255);
+        give('food', crop * (1 - eaten));
+        c.nature.now.crops += Math.round(crop * eaten);
+        if (eaten > 0.05) b.out += `, ${Math.round(eaten * 100)} % mangés par les bêtes`;
         break;
       }
       case 'vfarm':
@@ -161,18 +173,15 @@ export function productionDaily(w: World, c: City): number {
         consume(w, c, 'coal', 20 * k);
         break;
       case 'lumber': {
-        const trees = r.shuffle(grownTrees(w, b.x, b.y, BUILDINGS.lumber.radius!)),
-          cut = Math.min(trees.length, Math.ceil((n * 4.5 * k) / 22));
-        for (const i of trees.slice(0, cut)) {
-          // Clear cutting leaves bare ground, the other methods leave a sapling.
-          w.tree[i] = b.mode === 1 ? 0 : 1;
-          w.touch(i);
-        }
-        give('wood', cut * 22);
-        if (!cut) b.out = 'Plus aucun arbre adulte à portée';
+        // Marked now, felled one by one until the evening (see forestry.ts).
+        const cut = markTrees(w, c, b, (n * 4.5 * FUNDS[b.fund].effect) / LOGS);
+        c.made.wood += cut * LOGS;
+        b.out = cut ? `${cut * LOGS} bois` : 'Plus aucun arbre adulte à couper à portée';
         break;
       }
       case 'ind': {
+        // A builders' yard makes nothing: its people are out on the sites.
+        if (b.look === YARD) break;
         const q = n * 2 * (knows(c, 'robotics') ? 1.5 : 1) * (1 + 0.08 * depth(c.tech.done, 'work')),
           local = Math.min(q / 2, c.stock.ore);
         // Workshops pay for the iron they take from the town's yard, and find the rest themselves.
@@ -182,7 +191,7 @@ export function productionDaily(w: World, c: City): number {
         break;
       }
       case 'com': {
-        const q = Math.min(n * 1.4, c.stock.goods);
+        const q = sale(w, c, b, pull);
         consume(w, c, 'goods', q);
         b.cash += q * 0.8; // local supply is cheaper: better margins
         b.out = `${Math.round(q)} marchandises vendues`;
@@ -286,12 +295,14 @@ export function abandon(w: World, b: Building) {
   w.evict(b);
   b.dead = Math.max(1, w.day);
   b.on = false;
+  b.site = undefined;
   b.why = 'Abandonné';
   w.bVersion++;
   w.dirtyBuildings.add(b.id);
 }
 /** Someone moves back in. The works take up what is left of the walls: the worse their state, the longer they last. */
 export function restore(w: World, b: Building) {
+  b.site = undefined;
   b.ready = w.tick + Math.round(siteTicks(b) * (0.35 + decay(b) * 0.6));
   b.dead = 0;
   b.wild = 0;
@@ -299,9 +310,11 @@ export function restore(w: World, b: Building) {
   b.hp = 100;
   b.cash = 0;
   b.why = 'En chantier';
-  b.born = w.day;
+  // A listed building is saved as it was, age included.
+  if (!b.listed) b.born = w.day;
   w.bVersion++;
   w.dirtyBuildings.add(b.id);
+  begin(w, b, 'fix');
 }
 /** Empty homes are abandoned, derelict buildings are overgrown and finally fall down. */
 /**
@@ -320,13 +333,14 @@ function clearRubble(w: World, lush: number) {
       continue;
     }
     // A house that nature brought down belongs to nature; far from towns, everything does.
-    if (!c || q.w - (w.day - q.day) * 2.2 > 20) continue;
+    if (!c || q.cart || q.w - (w.day - q.day) * 2.2 > 20) continue;
     if (w.wars.some((k) => k.a === c.id || k.b === c.id)) continue;
     const cost = 90 * q.n * q.n,
       days = (4 + q.n * 2) * (w.of(c.id, 'rescue').some((b) => b.on) ? 0.5 : 1);
     if (w.day - q.day < days || (c.money < cost && !w.rng.chance(0.03))) continue;
     c.money -= Math.min(cost, Math.max(0, c.money));
-    w.clearRuin(q.i);
+    // Lorries take it away, a load at a time (see trucks.ts).
+    q.cart = q.loads = loadsOf(q);
   }
 }
 /** Young trees of the species that belong there. */

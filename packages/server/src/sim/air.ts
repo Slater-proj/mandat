@@ -4,6 +4,7 @@
  */
 import { AIR_KEYS, type Air, BUILDINGS, CELLS, cx, cy, depth, GEN, HIGHWAY, idx, inMap, MAP } from '@mandat/shared';
 import { wetSky } from './fire.ts';
+import { lever } from './levers.ts';
 import { harsh } from './nature.ts';
 import { knows } from './progress.ts';
 import { local } from './quarters.ts';
@@ -66,6 +67,7 @@ export function airDaily(w: World) {
           ? (0.6 + b.lv * 0.4) *
             (modeOf(b).pollution ?? 1) *
             (c.policies.includes('recycling') ? 0.8 : 1) *
+            lever(c, 'smoke') *
             (b.type === 'ind' && knows(c, 'materials') ? 0.5 : 1)
           : 1;
       emit(

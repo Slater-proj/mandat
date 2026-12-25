@@ -7,20 +7,10 @@
  */
 
 import * as T from 'three';
-import {
-  type Bend,
-  BONES,
-  body,
-  type Clip,
-  clips,
-  freeze,
-  type Kind,
-  type Look,
-  library,
-  ready,
-  roster,
-} from './cast.ts';
-import { CUTS, type Dress, HATS, mix, packRgb } from './dress.ts';
+import { type Bend, BONES, body, type Clip, clips, freeze, type Kind, type Look, library, ready } from './cast.ts';
+import { against, CUTS, type Dress, HATS, mix, packRgb } from './dress.ts';
+import { DYE } from './dye.ts';
+import { bodyFor, UNIFORM } from './tint.ts';
 
 /** Cells per centimetre of person: 175 cm next to a car of 4.4 m, see FOLK. */
 export const TALL = 0.126 / 175;
@@ -30,6 +20,9 @@ const DO = {
   phone: [['phone'], ['phone'], 3],
   talk: [['talk', 'listen'], ['talkF', 'listen'], 3],
   cheer: [['cheer', 'clap'], ['cheer', 'clap'], 3],
+  hear: [['listen', 'idle'], ['listen', 'idleF'], 3],
+  speak: [['talk'], ['talkF'], 3],
+  boo: [['idle+boo'], ['idleF+boo'], 4],
   play: [['play'], ['play'], 3],
   sit: [['sit'], ['sit2'], 4],
   work: [['work', 'bench'], ['work'], 3],
@@ -57,6 +50,15 @@ const BENDS: Record<string, Bend> = {
     L_Forearm: [-0.75, -0.25],
     R_Forearm: [-0.75, 0.25],
   },
+  // Hands around the mouth, leaning in: whoever wants to be heard from the back row.
+  boo: {
+    Spine: [0.14],
+    Neck: [-0.18],
+    L_UpperArm: [-1.15, 0.12],
+    R_UpperArm: [-1.15, -0.12],
+    L_Forearm: [-1.75, -0.3],
+    R_Forearm: [-1.75, 0.3],
+  },
   board: {
     Spine: [0.3],
     Neck: [-0.2, -0.9],
@@ -72,9 +74,6 @@ const BENDS: Record<string, Bend> = {
     R_Forearm: [-0.5],
   },
 };
-/** Winter clothes over the summer ones of the scans: 1 long sleeves and trousers, 2 a hat as well, 3 dressed to ski. */
-const wear = (deed: string, cold: number, h: number) =>
-  deed === 'ski' || deed === 'board' ? 3 : cold > 0.35 + ((h >>> 5) % 10) / 40 ? (cold > 0.7 && h % 3 ? 2 : 1) : 0;
 export type Deed = keyof typeof DO;
 /** Pace on the map, in centimetres per second of this body, to the movement that suits it. */
 export const going = (v: number): Deed | null =>
@@ -108,17 +107,15 @@ interface Someone {
   v: number;
   seen: number;
 }
-/** Whoever wears a uniform wears the same one. */
-const UNIFORM = /police|fire|medic|builder|swat|soldier/,
-  YOUNG = /girl|boy/;
 const MOST = 180,
   FADE = 0.22;
-const SKIN = `
+/** Bends a body by its line of the texture of movements. */
+export const SKIN = `
 attribute vec4 skinIndex, skinWeight, aFrame, aDress; uniform highp sampler2D uReel;
 mat4 joint(float b, float f) { ivec2 p = ivec2(int(b + 0.5) * 3, int(f + 0.5)); vec4 x = texelFetch(uReel, p, 0), y = texelFetch(uReel, p + ivec2(1, 0), 0), z = texelFetch(uReel, p + ivec2(2, 0), 0); return mat4(x.x, y.x, z.x, 0.0, x.y, y.y, z.y, 0.0, x.z, y.z, z.z, 0.0, x.w, y.w, z.w, 1.0); }
 mat4 bent(float b) { mat4 a = joint(b, aFrame.x); return aFrame.z < 0.02 ? a : a * (1.0 - aFrame.z) + joint(b, aFrame.y) * aFrame.z; }
 mat4 posed() { mat4 m = bent(skinIndex.x) * skinWeight.x; if (skinWeight.y > 0.0) m += bent(skinIndex.y) * skinWeight.y; if (skinWeight.z > 0.0) m += bent(skinIndex.z) * skinWeight.z; if (skinWeight.w > 0.0) m += bent(skinIndex.w) * skinWeight.w; return m; }`;
-function bending<M extends T.Material>(m: M, reel: T.Texture, lit: boolean, tall = 180): M {
+export function bending<M extends T.Material>(m: M, reel: T.Texture, lit: boolean, tall = 180): M {
   m.onBeforeCompile = (s) => {
     s.uniforms.uReel = { value: reel };
     s.uniforms.uTall = { value: tall };
@@ -141,38 +138,11 @@ function bending<M extends T.Material>(m: M, reel: T.Texture, lit: boolean, tall
         '#include <common>',
         `#include <common>
 varying vec3 vBody, vLook, vLow; varying float vWear;
-vec3 dye(float h) { return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); }`,
+${DYE}`,
       );
-      // Skin is orange and rather light: whatever is not wears the colour of its owner.
       s.fragmentShader = s.fragmentShader.replace(
         '#include <color_fragment>',
-        `{ vec3 k = diffuseColor.rgb; float top = max(k.r, max(k.g, k.b)), warm = (k.r - k.b) / max(top, 0.02), skin = smoothstep(0.32, 0.5, warm) * step(k.b, k.g + 0.01) * smoothstep(0.05, 0.14, top);
-        // The body at rest holds its arms at 45 degrees: distance along them, down to the wrists.
-        float side = abs(vBody.x), along = side * 0.72 + (150.0 - vBody.y) * 0.69, fold = 0.75 + 0.5 * top, cut = mod(floor(vLook.y + 0.5), 8.0), hat = floor((vLook.y + 0.5) / 8.0);
-        bool arm = side > 17.0 && vBody.y > 90.0, hand = arm && along > 63.0, low = vBody.y < 92.0 && !arm, neck = vBody.y > 150.0, front = vBody.z > 1.0;
-        vec3 cloth = (low ? vLow : vColor.rgb) * 3.1;
-        // Woven in the cloth, faded away where a pixel holds several stripes.
-        float fine = fwidth(vBody.y) + fwidth(vBody.x) + fwidth(vBody.z), weave = smoothstep(5.0, 1.5, fine);
-        if (!low && !neck && cut == 1.0) cloth *= mix(1.0, 0.42, step(0.5, fract((arm ? along : vBody.y) / 6.5)) * weave);
-        if (!low && !neck && cut == 2.0) cloth *= mix(1.0, 0.6, (step(0.6, fract(vBody.y / 7.0)) + step(0.6, fract((vBody.x + vBody.z) / 7.0))) * 0.5 * weave);
-        // Hair: turns grey, then white.
-        if (vBody.y > 156.0) cloth = mix(vec3(1.35), vec3(0.62) * (0.5 + top) / max(k, vec3(0.03)), vLook.x);
-        // Everyday clothes are bleached before they are dyed: a blue coat dyed red would stay blue. Uniforms are not.
-        vec3 raw = cut > 6.5 || vBody.y > 156.0 ? k : mix(k, vec3(max(top, 0.1) * 0.86), 0.86);
-        diffuseColor.rgb = mix(raw * cloth, k * 1.35 * vLook.z, skin);
-        float gear = floor(vWear + 0.001), hue = fract(vWear + 0.001);
-        // Work clothes cover what is below them.
-        if (cut == 5.0 && (low || (!arm && !neck && vBody.y < 138.0 && side < 13.0))) diffuseColor.rgb = vLow * 1.5 * fold;
-        if (cut == 4.0 && front && !arm && side < 14.0 && vBody.y > 56.0 && vBody.y < 132.0) diffuseColor.rgb = mix(vec3(0.75), dye(vLook.z * 37.0) * 0.35, step(0.5, fract(vLook.z * 91.0))) * fold;
-        if (cut == 6.0 && !front && vBody.y > 148.0) diffuseColor.rgb = vColor.rgb * fold;
-        if (hat > 0.5 && gear < 1.5 && vBody.y > (hat > 1.5 ? 171.0 : 172.5) - smoothstep(2.0, -6.0, vBody.z) * 5.0) diffuseColor.rgb = (hat > 1.5 ? vec3(0.68, 0.52, 0.27) : cut == 5.0 ? vLow * 1.2 : dye(vLook.z * 53.0) * 0.5) * fold;
-        if (gear > 0.5) {
-          vec3 coat = mix(vec3(0.16), dye(hue) * 0.75, gear > 2.5 ? 0.85 : 0.3) * fold;
-          if (gear > 2.5) { if (!neck) diffuseColor.rgb = low ? mix(vec3(0.05, 0.06, 0.08), dye(hue + 0.45) * 0.3, step(0.5, fract(hue * 7.0))) * fold : hand ? vec3(0.03) : coat; }
-          else if (!neck && !hand) diffuseColor.rgb = mix(diffuseColor.rgb, low ? vec3(0.07, 0.08, 0.1) : coat, skin);
-          // A hat pulled down to the eyebrows, lower at the back.
-          if (gear > 1.5 && vBody.y > 172.0 - smoothstep(2.0, -6.0, vBody.z) * 9.0) diffuseColor.rgb = mix(vec3(0.8), dye(fract(hue * 3.7)), 0.8) * 0.7;
-        } }`,
+        'diffuseColor.rgb = dyed(diffuseColor.rgb, vBody, vColor.rgb, vLow, vLook, vWear);',
       );
     }
   };
@@ -215,7 +185,7 @@ async function reel(l: Look): Promise<{ map: T.DataTexture; reels: Map<string, R
 
 export class Crowd {
   private troupes = new Map<string, Troupe | 'wait' | 'none'>();
-  private known = new Map<number, { body: string; kind: Kind; s: Someone }>();
+  private known = new Map<number, { body: string; kind: Kind; woman: boolean; s: Someone }>();
   /** People drawn on this picture and where, for whoever clicks on them: id, x, y, z. */
   private spots: number[] = [];
   private most = 0;
@@ -257,12 +227,8 @@ export class Crowd {
     for (const t of this.troupes.values()) if (typeof t !== 'string') t.n = 0;
   }
   /** Fetches a body, one at a time: nobody waits for it. */
-  private hire(own: string) {
+  private hire(id: string) {
     if (this.busy) return;
-    // One body of each sort first: they stand in for all the others until these arrive.
-    this.first ??= (['woman', 'man', 'girl', 'boy'] as const).flatMap((k) => roster(k).slice(0, 1));
-    const id = this.first.find((f) => !this.troupes.has(f)) ?? own;
-    if (this.troupes.has(id)) return;
     this.busy = true;
     this.troupes.set(id, 'wait');
     body(id)
@@ -299,25 +265,22 @@ export class Crowd {
         this.busy = false;
       });
   }
-  /** The body of somebody: the same one for life. Another of the same trade while the file is on its way. */
+  /**
+   * The body of somebody: the same one for life. Until its file is there they keep the simple figure, which wears the same
+   * clothes: a body lent by somebody else would change them twice.
+   */
   private cast(key: number, { kind, woman }: Dress): { t: Troupe; s: Someone } | null {
     const k = this.known.get(key),
-      had = k && this.troupes.get(k.body);
-    if (k?.kind === kind && had && typeof had !== 'string') return { t: had, s: k.s };
-    const l = roster(kind, woman);
-    if (!l.length) return null;
-    const h = mix(key),
-      own = l[(h >>> 3) % l.length];
-    this.hire(own);
-    const at = this.troupes.get(own),
-      here = at && typeof at !== 'string',
-      stand = here ? at : this.standIn(kind, woman, h);
-    if (!stand) return null;
-    // The movement goes on when the right body takes over.
+      had = k?.kind === kind && k.woman === woman ? k.body : bodyFor(key, kind, woman).id,
+      t = this.troupes.get(had);
+    if (!t) this.hire(had);
+    if (!t || typeof t === 'string') return null;
+    if (k?.body === had) return { t, s: k.s };
+    // The movement goes on when they change clothes.
     const s: Someone = k?.s ?? {
       id: key,
       deed: '',
-      t: (h % 1000) / 90,
+      t: (mix(key) % 1000) / 90,
       from: 0,
       fade: 0,
       x: Number.NaN,
@@ -325,30 +288,8 @@ export class Crowd {
       v: 0,
       seen: 0,
     };
-    this.known.set(key, { body: here ? own : '', kind, s });
-    return { t: stand, s };
-  }
-  /**
-   * Somebody in the same clothes, or in clothes that can be dyed the same, while a file is on its way: a body of another
-   * making among the others would be noticed far more than a face.
-   */
-  private standIn(kind: Kind, woman: boolean, h: number): Troupe | null {
-    const free: Troupe[] = [],
-      best: Troupe[] = [],
-      same = new Set(YOUNG.test(kind) ? [...roster('girl'), ...roster('boy')] : roster(kind)),
-      dyed = !YOUNG.test(kind);
-    for (const [id, t] of this.troupes)
-      if (typeof t === 'string') continue;
-      else if (same.has(id)) best.push(t);
-      else if (dyed && t.look.woman === woman && this.civil(id)) free.push(t);
-    // The right uniform on another face, if there is one; else plain clothes for a few seconds.
-    return best.length ? best[h % best.length] : free.length ? free[h % free.length] : null;
-  }
-  private first: string[] | null = null;
-  private plain: Set<string> | null = null;
-  private civil(id: string) {
-    this.plain ??= new Set((['woman', 'man', 'suit'] as const).flatMap((k) => roster(k)));
-    return this.plain.has(id);
+    this.known.set(key, { body: had, kind, woman, s });
+    return { t, s };
   }
   /**
    * One person. `act`: what they do when they stand still. `size`: 1 for a grown-up at the scale of the map. `lying`:
@@ -408,10 +349,7 @@ export class Crowd {
     );
     t.mesh.setMatrixAt(i, this.m4);
     // Two people with the same coat never have quite the same one: the shader keeps skin and hair out of it.
-    const h = mix(key ^ 0x5bd1e995);
-    // Whole part: what is worn against the cold. The rest: its colour.
-    const warm =
-      lying && act === 'idle' ? 0 : wear(want, UNIFORM.test(kind) ? 0 : this.cold, h) + ((h >>> 14) % 97) / 100;
+    const warm = against(key, kind, act, this.cold);
     if (s.fade > 0) t.frames.setXYZW(i, r.at + (k % r.n), s.from, s.fade, warm);
     else t.frames.setXYZW(i, r.at + (k % r.n), r.at + ((k + 1) % r.n), f - k, warm);
     // A uniform keeps the colours it was photographed in; everything else is dyed.

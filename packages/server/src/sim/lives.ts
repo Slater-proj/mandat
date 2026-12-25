@@ -114,7 +114,7 @@ export const DRIVE: Partial<Record<LifeGoal, Partial<Record<Act, number>>>> = {
   shop: { work: 8, shop: -5 },
   rich: { work: 10, shop: -8, leisure: -4 },
   star: { leisure: 10 },
-  politics: { social: 7, campaign: 12, protest: 4 },
+  politics: { social: 7, campaign: 12, protest: 4, listen: 14 },
   wild: { leisure: 5, social: -8 },
   clean: { rehab: 25, clinic: 10, social: 5 },
   straight: { work: 12, crime: -40, deal: -40, heist: -60 },

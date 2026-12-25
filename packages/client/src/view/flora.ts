@@ -15,7 +15,12 @@ export const SHRUB = 0,
   CATTAIL = 6,
   BLOOM = 7,
   HEATHER = 8,
-  LOG = 9;
+  LOG = 9,
+  /** What people leave: stumps, piles of logs, a lawn gone wild, a flower bed. */
+  STUMP = 10,
+  STACK = 11,
+  HAY = 12,
+  BED = 13;
 interface Herb {
   make: () => T.BufferGeometry;
   /** What is left of it in winter, when its leaves are gone. */
@@ -334,11 +339,133 @@ export const HERBS: Herb[] = [
     shadow: true,
     far: 26,
   },
+  {
+    // Sawn flat, bark around it, a hinge of torn wood on one side and chips at its foot. The instance colours the cut.
+    make: make(0, (k) => {
+      k.cyl(0, -0.02, 0, 0.034, 0.025, 0.056, '#6a533c', 8)
+        .cyl(0, 0.0365, 0, 0.0225, 0.0225, 0.0012, '#ffffff', 8)
+        .cyl(0, 0.0378, 0, 0.012, 0.012, 0.0006, '#e4cfa8', 8)
+        .box(0.017, 0.034, 0, 0.004, 0.012, 0.022, '#e8d6b4');
+      for (let i = 0; i < 4; i++) {
+        const a = i * 1.57 + 0.4,
+          g = new T.ConeGeometry(0.012, 0.05, 4);
+        g.rotateX(1.25);
+        g.rotateY(a);
+        g.translate(Math.sin(a) * 0.036, 0.006, Math.cos(a) * 0.036);
+        k.add(g, '#5f4a36');
+      }
+      for (let i = 0; i < 7; i++) {
+        const a = i * 2.4;
+        k.box(Math.sin(a) * (0.045 + (i % 3) * 0.014), 0.001, Math.cos(a) * 0.05, 0.012, 0.003, 0.008, '#f3e4c4', 0, a);
+      }
+    }),
+    tint: [['#e2bd86', '#d8b07a', '#eac795'], [], [], []],
+    size: 1,
+    shadow: true,
+    far: 30,
+  },
+  {
+    // Logs waiting for the lorry, held by two stakes, with the brushwood beside them.
+    make: make(0, (k) => {
+      let n = 0;
+      for (let row = 0; row < 3; row++)
+        for (let i = 0; i < 5 - row; i++) {
+          const x = (i - (4 - row) / 2) * 0.043,
+            y = 0.021 + row * 0.037,
+            r = 0.0195 + ((n * 7) % 3) * 0.0012,
+            d = (((n * 13) % 7) - 3) * 0.006;
+          const g = new T.CylinderGeometry(r, r, 0.36, 7);
+          g.rotateX(Math.PI / 2);
+          g.translate(x, y, d);
+          k.add(g, n % 3 ? '#7a6046' : '#6b543e');
+          for (const s of [-1, 1]) {
+            const e = new T.CylinderGeometry(r * 0.86, r * 0.86, 0.002, 7);
+            e.rotateX(Math.PI / 2);
+            e.translate(x, y, d + s * 0.181);
+            k.add(e, '#ffffff');
+          }
+          n++;
+        }
+      for (const s of [-1, 1]) for (const z of [-0.1, 0.1]) k.cyl(s * 0.115, 0, z, 0.006, 0.005, 0.12, '#9b7d58', 4);
+      for (let i = 0; i < 12; i++) {
+        const a = i * 0.9,
+          g = new T.CylinderGeometry(0.002, 0.005, 0.15, 3);
+        g.rotateX(1.35 + (i % 3) * 0.1);
+        g.rotateY(a);
+        g.translate(0.21 + (i % 4) * 0.015, 0.02 + (i % 3) * 0.012, (i % 5) * 0.03 - 0.06);
+        k.add(g, i % 2 ? '#6d5a45' : '#7f8a55');
+      }
+    }),
+    tint: [['#e2bd86', '#d8b07a', '#eac795'], [], [], []],
+    size: 1.1,
+    shadow: true,
+    far: 34,
+  },
+  {
+    // High grass gone to seed, a few umbels above it.
+    make: make(1, (k) => {
+      for (let i = 0; i < 16; i++) {
+        const a = i * 2.4,
+          r = 0.02 + (i % 6) * 0.028,
+          h = 0.055 + ((i * 7) % 5) * 0.012;
+        blade(k, a, Math.sin(a) * r, Math.cos(a) * r, h, 0.03 + (i % 4) * 0.012, 0.011, i % 3 ? '#ffffff' : '#d9e0b4');
+      }
+      for (let i = 0; i < 7; i++) {
+        const a = i * 2.1 + 0.3,
+          r = 0.03 + (i % 3) * 0.04;
+        blade(k, a, Math.sin(a) * r, Math.cos(a) * r, 0.115 + (i % 3) * 0.014, 0.03, 0.0032, '#e9dba6');
+      }
+    }),
+    tint: [
+      ['#b0a074', '#a39468'],
+      ['#8db84f', '#9ac05c'],
+      ['#b3ac5a', '#c2b468', '#9aa64c'],
+      ['#c0a45c', '#b39550'],
+    ],
+    size: 1,
+    shadow: false,
+    far: 26,
+  },
+  {
+    // A municipal flower bed: a rounded island of earth, box edging, two rows of flowers.
+    make: make(0.12, (k) => {
+      const soil = new T.CylinderGeometry(0.2, 0.225, 0.02, 18);
+      soil.scale(1, 1, 0.62);
+      soil.translate(0, 0.008, 0);
+      k.add(soil, '#5a4130');
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * 6.283,
+          g = new T.DodecahedronGeometry(0.018, 0);
+        g.translate(Math.sin(a) * 0.205, 0.024, Math.cos(a) * 0.127);
+        k.add(g, i % 2 ? '#3f6b33' : '#4a7a3b');
+      }
+      for (let i = 0; i < 44; i++) {
+        const a = i * 2.4,
+          r = Math.sqrt((i + 0.5) / 44) * 0.175,
+          x = Math.sin(a) * r,
+          z = Math.cos(a) * r * 0.6,
+          h = 0.03 + (1 - r / 0.18) * 0.024;
+        k.box(x, 0.016, z, 0.004, h, 0.004, '#5d8a40');
+        const g = new T.IcosahedronGeometry(0.0125, 0);
+        g.translate(x, h + 0.02, z);
+        k.add(g, i % 5 === 0 ? '#fff3c9' : i % 3 ? '#ffffff' : '#f0dfe0');
+      }
+    }),
+    tint: [
+      ['#8a6fb5', '#e8e2f0', '#b8587a'],
+      ['#e04a3f', '#f2c230', '#e67fa6'],
+      ['#e8447a', '#f08a2c', '#d63b3b'],
+      ['#d98324', '#a8402f', '#e3b22d'],
+    ],
+    size: 1,
+    shadow: false,
+    far: 34,
+  },
 ];
 /** Colours of one plant this season, or null when there is nothing to see. */
 export const herbTint = (k: number, season: number): string[] | null => {
   const t = HERBS[k].tint;
-  if (k === ROCK || k === LOG) return t[0];
+  if (k === ROCK || k === LOG || k === STUMP || k === STACK) return t[0];
   return t[season]?.length ? t[season] : null;
 };
 /** Smooth value noise over the map: grass and brambles grow in patches, never one by one. */

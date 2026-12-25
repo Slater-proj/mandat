@@ -46,9 +46,13 @@ describe('chute et renaissance', () => {
     expect(w.lost[0]).toMatchObject({ name, why: 'emptied' });
     expect(vacant(w)).toBe(A);
     resettle(w, A, 'Nouvelle-Vie');
-    run(w, 20);
+    // Its old streets are joined to the new ones: the houses opened up again have power and water.
+    run(w, 1);
+    const cut = [...w.buildings.values()].filter((b) => b.city === A.id && b.type === 'res' && !b.dead && b.why);
+    expect(cut.map((b) => b.why)).toEqual([]);
+    run(w, 19);
     sound(w);
-    expect(A.pop).toBeGreaterThan(10);
+    expect(A.pop).toBeGreaterThan(40);
   });
   it('un joueur peut refonder sa ville disparue', () => {
     const { w, p } = region();

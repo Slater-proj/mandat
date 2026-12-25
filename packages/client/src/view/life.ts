@@ -20,20 +20,23 @@ import * as T from 'three';
 import { on, S } from '../state.ts';
 import { wake } from './boats.ts';
 import { Raw } from './build.ts';
+import { Convoys } from './convoy.ts';
 import { Dust, disc, fireball, soft } from './dust.ts';
 import { CLOSE_UP, Field, type PutVehicle } from './field.ts';
 import { FOLK, GAIT, stroll } from './gaits.ts';
 import { Gale } from './gale.ts';
+import { Garrisons } from './garrison.ts';
 import { PENS, rides } from './leisure.ts';
 import { Menagerie } from './menagerie.ts';
 import { gear, MAST } from './models.ts';
-import { hoist, mast } from './rise.ts';
+import { busy, hoist, inWorks, mast } from './rise.ts';
 import { Rockets } from './rockets.ts';
 import { Ruins } from './ruins.ts';
 import { TEAMS } from './teams.ts';
 import { bore, depthOf } from './tunnel.ts';
 import type { View } from './view.ts';
 import { beam, POLES, WHEEL } from './wonders.ts';
+import { Yards } from './yards.ts';
 
 const h1 = (n: number) => {
   const x = Math.sin(n * 127.1) * 43758.5453;
@@ -212,6 +215,7 @@ export class Life {
   private last = 0;
   private popAt = 0;
   shake = 0;
+  private yards: Yards;
   constructor(
     private v: View,
     private mat: T.Material,
@@ -229,8 +233,8 @@ export class Life {
       ['aa', 120],
       ['heli', 80],
       ['rotor', 80],
-      ['digger', 12],
-      ['arm', 12],
+      ['digger', 60],
+      ['arm', 60],
       ['art', 120],
       ['air', 80],
       ['ship', 80],
@@ -288,6 +292,7 @@ export class Life {
       ['towel', 320],
       ['spark', 1500],
       ['sign', 300],
+      ['podium', 8],
       ['crane', 60],
       ['mast', 400],
       ['load', 60],
@@ -352,6 +357,24 @@ export class Life {
     this.rings.renderOrder = 7;
     const dust = new Dust(v.scene);
     this.field = new Field(v.scene, dust, (x, z) => Math.max(SEA, v.yRoad(x, z)) - 0.02);
+    this.yards = new Yards(v.scene, mat, v);
+    this.garrisons = new Garrisons(
+      v.scene,
+      dust,
+      {
+        shape: (id) => v.shape(id),
+        base: (b) => v.yBase(b.x, b.y, b.n),
+        tall: (b) => v.tall(b),
+        facing: (b) => v.facing(b),
+      },
+      (x, y, z, r, sec) => this.field.muzzle(x, y, z, r, sec),
+    );
+    this.convoys = new Convoys(
+      v.scene,
+      mat,
+      (x, z) => v.yRoad(x, z),
+      (x, z) => v.yAt(x, z),
+    );
     this.ruins = new Ruins(v.scene, mat, () => v.shell(), v, dust);
     this.rockets = new Rockets(v.scene, dust, (x, z) => Math.max(SEA, v.yAt(x, z)));
     this.gale = new Gale(v.scene, dust, (x, z) => Math.max(SEA, v.yAt(x, z)));
@@ -378,9 +401,12 @@ export class Life {
       for (const f of (l ?? []) as FxDTO[]) this.boom(f);
     });
   }
+  readonly garrisons: Garrisons;
+  private convoys: Convoys;
   private rockets: Rockets;
   private boom(f: FxDTO) {
-    this.field.hear(f, performance.now() / 1000);
+    const window = this.garrisons.hear(f, performance.now() / 1000);
+    if (!window) this.field.hear(f, performance.now() / 1000);
     const t = performance.now() / 1000 + Math.random() * 0.5;
     if (this.fx.length > 160) this.fx.shift();
     const g = (x: number, y: number) => Math.max(SEA, this.v.yAt(x, y)) + 0.12;
@@ -389,11 +415,11 @@ export class Life {
       this.fx.push({
         k: 'shot',
         t,
-        x: f.x,
-        y: g(f.x, f.y),
-        z: f.y,
+        x: window?.x ?? f.x,
+        y: window ? window.y + 0.06 : g(f.x, f.y),
+        z: window?.z ?? f.y,
         X: f.X,
-        Y: f.u === 'sam' ? 6 : g(f.X, f.Y),
+        Y: f.u === 'sam' ? 6 : (this.garrisons.height(f.X, f.Y) ?? g(f.X, f.Y)),
         Z: f.Y,
         r: 0,
         arc: hi,
@@ -401,10 +427,12 @@ export class Life {
       return;
     }
     const sec = performance.now() / 1000;
+    if (f.k === 'toil') return this.v.outdoors.begin(f);
     if (f.k === 'mend') {
       if (this.v.paving.length < 40) this.v.paving.push({ x: f.x, z: f.y, till: sec + 45 });
       return;
     }
+    if (f.k === 'smoke') return this.garrisons.fumes(f.id ?? 0, sec);
     if (f.k === 'nuke') return this.rockets.nuke(f.x, f.y, sec);
     if (f.k === 'launch') return this.rockets.launch(f.x, f.y, sec, f.r);
     if ((f.k === 'collapse' || f.k === 'raze') && f.id) {
@@ -445,6 +473,14 @@ export class Life {
       Z: 0,
       arc: 0,
     });
+  }
+  /** Time of each crane, in seconds of work. It finishes what it holds, then stands still until somebody is back. */
+  private cranes = new Map<number, number>();
+  private swing(b: BuildingDTO, dt: number): number {
+    const t = this.cranes.get(b.id) ?? (b.id * 7.3) % 24,
+      next = busy(b) || t % 24 > 0.5 ? t + dt : t;
+    this.cranes.set(b.id, next);
+    return next;
   }
   put(
     k: string,
@@ -632,6 +668,7 @@ export class Life {
   }
   update(sec: number, night: number) {
     this.rockets.update(sec);
+    this.convoys.update(this.v.below);
     this.shake = Math.max(this.shake, this.rockets.shake * 0.9);
     this.ruins.update(sec);
     for (const [x, z, k] of this.ruins.shocks) {
@@ -639,7 +676,9 @@ export class Life {
       this.shake = Math.max(this.shake, Math.max(0, 1 - d / (this.v.zoom * 1.6)) * k * 0.4);
     }
     let dig = 0;
-    for (const [x, y, z, a, reach] of this.ruins.diggers(sec)) {
+    const { x: tx, z: tz } = this.v.target;
+    this.yards.update(sec, Math.min(0.1, sec - this.last), tx, tz, this.v.zoom, this.v.yaw, night, this.v.below);
+    for (const [x, y, z, a, reach] of [...this.ruins.diggers(sec), ...this.yards.digging]) {
       this.put('digger', dig, x, y, z, a);
       this.put(
         'arm',
@@ -681,9 +720,11 @@ export class Life {
     let n = 0,
       lengths = 0;
     for (const b of S.buildings.values()) {
-      if (b.st !== 1 || n >= 60) continue;
-      const k = b.n;
-      if (k === 1 && b.lv < 2) continue; // houses are built by hand
+      if (!inWorks(b) || n >= 60) continue;
+      const k = b.n,
+        job = b.site?.k;
+      // Houses are built by hand, and a front is painted from its scaffolding.
+      if ((k === 1 && b.lv < 2) || job === 'mend' || job === 'gear' || b.type === 'park') continue;
       const size = 0.55 + b.f * 0.11 + k * 0.2 + (isMarvel(b.type) ? 0.6 : 0),
         y = this.v.yBase(b.x, b.y, k),
         slab = this.v.decks.get(b.id)?.h ?? 0.1,
@@ -691,7 +732,7 @@ export class Life {
         up = Math.min(400 - lengths, mast(slab, 1.45 * size, MAST * size)),
         lift = up * MAST * size,
         jib = lift + 1.45 * size,
-        c = hoist(sec + b.id * 7.3, slab, jib),
+        c = hoist(this.swing(b, dt), slab, jib),
         // It swings from the pile in the corner to the middle of the works.
         a = b.id % 4 > 1 ? 2.4 + c.turn : 2.4 - c.turn,
         [X, Z] = [b.x + k - 0.08, b.y + 0.08],
@@ -1161,8 +1202,15 @@ export class Life {
     this.field.people.eye = on && this.v.pilot.level ? this.v.pilot.cam.position : close ? this.v.target : null;
     this.v.cast.reach = close ? 12 : 5;
     this.field.foot = on ? 1 : Math.min(1, Math.max(0.68, 0.68 + (this.v.zoom - 11) * 0.03));
-    this.field.people.begin();
+    this.field.people.begin(sec);
+    this.garrisons.begin();
     for (const u of S.units.values()) {
+      if (u.b) {
+        // Drawn at the windows of its building; its badge floats over the roof, next to those of its comrades.
+        [u.X, u.Y, u.Z] = this.garrisons.badge(u, sc);
+        u.up = 0;
+        continue;
+      }
       const f = Math.min(1, (pn - u.at) / Math.max(60, S.ms || 60)),
         led = this.v.pilot.led(u.i),
         x = led ? led.x : u.px + (u.x - u.px) * f,
@@ -1199,6 +1247,7 @@ export class Life {
       u.Y = y;
       u.Z = z;
     }
+    this.garrisons.draw(this.field.people, sec, dt, near, sc * this.field.foot, this.v.zoom, (c) => TEAM[c % 4]);
     this.v.pilot.pose(this.field.people);
     this.field.finish(sec, sc, near, put, (c) => TEAM[c % 4]);
     this.field.people.end(this.v.below);
@@ -1217,12 +1266,30 @@ export class Life {
       ns = 0;
     for (const u of S.units.values()) {
       const on = S.sel.has(u.i);
-      if (on && nr < 200) {
+      if (on && u.b && nr < 200) {
+        // On the ground in front of its door.
+        const b = S.buildings.get(u.b);
+        if (b) {
+          const r = 0.3,
+            a = this.v.facing(b),
+            d = b.n / 2 + 0.1;
+          this.m4.compose(
+            this.p.set(
+              b.x + b.n / 2 + Math.sin(a) * d,
+              this.v.yBase(b.x, b.y, b.n) + 0.05,
+              b.y + b.n / 2 + Math.cos(a) * d,
+            ),
+            this.q.identity(),
+            this.s.set(r, 1, r),
+          );
+          this.rings.setMatrixAt(nr++, this.m4);
+        }
+      } else if (on && nr < 200) {
         const r = (u.k === 'ship' || u.k === 'heavy' || u.k === 'air' ? 0.42 : 0.3) * sc;
         this.m4.compose(this.p.set(u.X, u.Y - u.up + 0.02, u.Z), this.q.identity(), this.s.set(r, 1, r));
         this.rings.setMatrixAt(nr++, this.m4);
       }
-      if (!near || !(on || (war && u.h < 100)) || nb > 596) continue;
+      if (!near || !(on || u.b || (war && u.h < 100)) || nb > 596) continue;
       const w = 0.42 * z,
         y = u.Y + (UNITS[u.k].skin === 'foot' ? 0.14 * sc + 0.2 * z : 0.34 * sc),
         bar = (len: number, h: number, off: number, c: string, up = 0) => {
@@ -1455,6 +1522,13 @@ export class Life {
     if (np) this.puff.instanceMatrix.needsUpdate = true;
     this.lines.geometry.setDrawRange(0, nl);
     if (nl) P.needsUpdate = true;
+  }
+  /** Platforms of the mayors who speak tonight. */
+  podiums(l: [number, number, number, number][]) {
+    l.forEach(([x, y, z, a], i) => {
+      this.put('podium', i, x, y, z, a);
+    });
+    this.done('podium', l.length);
   }
   signs(l: [number, number, number, number][]) {
     l.forEach(([x, y, z, a], i) => {

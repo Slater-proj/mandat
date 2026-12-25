@@ -1,6 +1,8 @@
 /** Portraits: every inhabitant has a face, drawn from their number. Same person, same face, on every screen. */
 import type { Feeling } from '@mandat/shared';
 import type { ComponentChildren } from 'preact';
+import { S } from '../state.ts';
+import { likeness } from './portrait.ts';
 
 const SKIN = ['#f8dcc6', '#f3cbab', '#e8b792', '#d9a176', '#c58a5e', '#a86f48', '#85543a', '#653d29'],
   HAIR = ['#17161a', '#2a201c', '#4a3324', '#6b4529', '#8f6236', '#b98d4e', '#d8b878', '#94431f', '#b8622e'],
@@ -182,25 +184,38 @@ export function Face({
   size?: number;
   name?: string;
 }) {
-  const r = draw(id),
-    skin = pick(SKIN, r()),
-    dark = SKIN.indexOf(skin) > 4,
-    young = pick(dark ? HAIR.slice(0, 3) : HAIR, r()),
+  // Residents look like themselves in the street; the rest of the face is drawn from their number.
+  const like = likeness(id, S.looks.get(id)),
+    r = draw(id),
+    any = pick(SKIN, r()),
+    skin = like?.skin ?? any,
+    dark = like ? Number.parseInt(skin.slice(3, 5), 16) < 125 : SKIN.indexOf(any) > 4,
+    tress = pick(dark ? HAIR.slice(0, 3) : HAIR, r()),
+    young = like?.hair ?? tress,
     white = r() * 26 + 48,
     // Hair turns grey over a few years, not overnight.
-    grey = Math.max(0, Math.min(1, (age - white) / 9)),
+    grey = like?.grey ? 0 : Math.max(0, Math.min(like ? 0.5 : 1, (age - white) / 9)),
     hair = mix(young, pick(GREY, r()), grey),
-    cloth = pick(CLOTH, r()),
-    second = pick(CLOTH, r()),
+    [c1, c2] = [pick(CLOTH, r()), pick(CLOTH, r())],
+    cloth = like?.cloth ?? c1,
+    second = like && (like.hat !== 'none' || like.veil) ? like.second : c2,
     cut = r(),
     head = pick(HEADS, r()),
     child = age < 14,
     W = head.w + (r() - 0.5) * 2 + (child ? 1.2 : 0),
     chin = head.y + (r() - 0.5) * 2 - (child ? 5 : 0),
     bald = !sex && age > 34 && r() < 0.12 + age * 0.004,
-    beard = !sex && age > 21 && r() < 0.46 ? pick(BEARD, r()) : '',
+    beard = !sex && age > 21 && (like ? like.beard : r() < 0.46) ? pick(BEARD, r()) : '',
     glasses = r() < (age > 50 ? 0.5 : 0.2) ? 1 + Math.floor(r() * 3) : 0,
-    wear = r(),
+    collar = r(),
+    // The same collar as their clothes: a tie with the suit, stripes on the jersey.
+    wear = !like
+      ? collar
+      : like.collar === 'tie'
+        ? 0.1
+        : like.collar === 'stripes'
+          ? 0.7
+          : 0.2 + collar * 0.68 + (collar > 0.61 ? 0.12 : 0),
     apart = 9 + r() * 2.6,
     big = (child ? 1.22 : 1) * (0.88 + r() * 0.26),
     tilt = (r() - 0.5) * 2.4,
@@ -222,10 +237,14 @@ export function Face({
     ey = 45,
     my = chin - 11,
     ny = 45 + (my - 45) * 0.56,
-    veil = !!sex && age > 14 && hat < 0.07,
-    capped = !veil && hat < 0.17,
+    veil = like ? like.veil : !!sex && age > 14 && hat < 0.07,
+    // Cap, woollen hat or beret.
+    cap = !like ? hat : like.hat === 'none' ? 1 : like.hat === 'beanie' ? 0.12 : 0.08,
+    capped = !veil && cap < 0.17,
     // Under a cap or a scarf, no topknot.
-    [behind, fringe] = sex ? pick(LONG, cut) : ['', pick(SHORT, cut)],
+    [behind, fringe] = sex
+      ? pick(like ? like.cuts.map((i) => LONG[i]) : LONG, cut)
+      : ['', pick(like ? like.cuts.map((i) => SHORT[i]) : SHORT, cut)],
     g = `g${id}-${size}`,
     eye = (s: number) => {
       const x = 50 + s * apart,
@@ -484,7 +503,7 @@ export function Face({
           />
         )}
         {capped &&
-          (hat < 0.1 ? (
+          (cap < 0.1 ? (
             // Cap.
             <>
               <path d="M26 34C26 18 36 11 50 11s24 7 24 23Z" fill={second} />
@@ -493,7 +512,7 @@ export function Face({
                 fill={mix(second, '#000000', 0.25)}
               />
             </>
-          ) : hat < 0.135 ? (
+          ) : cap < 0.135 ? (
             // Woollen hat.
             <>
               <path d="M26 33C25 14 36 8 50 8s25 6 24 25Z" fill={second} />

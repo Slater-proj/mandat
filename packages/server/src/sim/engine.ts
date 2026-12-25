@@ -10,12 +10,15 @@ import {
   MAP,
   MIND_IDS,
   resize,
+  SITE_DAY,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
 } from '@mandat/shared';
 import { agesDaily } from './ages.ts';
 import { atomDaily, atomTick } from './atom.ts';
 import { bondsDaily } from './bonds.ts';
+import { buildersDaily } from './builders.ts';
+import { charterDaily } from './charter.ts';
 import { dailyCity, family, maps, stats, utilities } from './city.ts';
 import { landDaily } from './concrete.ts';
 import { contractsDaily } from './contracts.ts';
@@ -31,13 +34,18 @@ import { exileDaily } from './exile.ts';
 import { faunaDaily, faunaTick, seedFauna } from './fauna.ts';
 import { filesDaily } from './files.ts';
 import { floraDaily } from './flora.ts';
+import { forestryDaily, forestryHourly } from './forestry.ts';
+import { foundersDaily } from './founders.ts';
 import { frontierDaily } from './frontier.ts';
+import { gardensDaily, gardensHourly } from './gardens.ts';
 import { gazetteDaily } from './gazette.ts';
 import { connect, deputyPlan, expand, govern, place } from './governor.ts';
 import { haulersDaily, lorriesHourly } from './haulers.ts';
 import { hazardsDaily, hazardsHourly, hazardsTick } from './hazards.ts';
 import { heritageDaily, legend, newFolk, tale } from './heritage.ts';
 import { humoursDaily } from './humours.ts';
+import { wildDaily } from './hunting.ts';
+import { nestEgg } from './levers.ts';
 import { livesDaily, seedHermits } from './lives.ts';
 import { stranded } from './lots.ts';
 import { marvelsDaily } from './marvels.ts';
@@ -48,6 +56,7 @@ import { skyTick } from './nature.ts';
 import { orbitDaily } from './orbit.ts';
 import { makeAgent } from './people.ts';
 import { pioneersDaily } from './pioneers.ts';
+import { lootDaily, lootHourly } from './plunder.ts';
 import { install, newDeputy, personaOf, politicsDaily } from './politics.ts';
 import { powersDaily, powersTick } from './powers.ts';
 import { progressDaily } from './progress.ts';
@@ -58,10 +67,13 @@ import { regimeDaily } from './regime.ts';
 import { renewalDaily } from './renewal.ts';
 import { streetsDaily } from './roadworks.ts';
 import { rumoursDaily } from './rumours.ts';
+import { sitesHourly } from './sites.ts';
 import { feteDaily, feteHourly } from './sky.ts';
+import { speechTick, vowDaily } from './speech.ts';
 import { austerity } from './steward.ts';
 import { refreshLines, transportDaily } from './transport.ts';
 import { treatiesDaily } from './treaties.ts';
+import { cartHourly, crewsOut, runsTick } from './trucks.ts';
 import { cityV21 } from './upgrade21.ts';
 import { caution, steered, visionDaily } from './vision.ts';
 import { produce, warDaily, warTick } from './war.ts';
@@ -273,11 +285,18 @@ const HOMELAND = 12.5;
 export function step(w: World, o: EngineOpts) {
   w.tick++;
   skyTick(w);
+  runsTick(w);
   if (w.tick % TICKS_PER_HOUR === 0) {
     hazardsHourly(w);
     lorriesHourly(w);
+    if ((w.tick / TICKS_PER_HOUR) % 24 === SITE_DAY[0]) crewsOut(w);
+    cartHourly(w, (w.tick / TICKS_PER_HOUR) % 24);
+    sitesHourly(w);
+    lootHourly(w);
     wrathHourly(w);
     feteHourly(w);
+    forestryHourly(w);
+    gardensHourly(w);
     produce(w);
   }
   for (const id of w.due()) {
@@ -294,6 +313,7 @@ export function step(w: World, o: EngineOpts) {
   wrathTick(w);
   faunaTick(w);
   hazardsTick(w);
+  speechTick(w);
   if (w.tick % (TICKS_PER_HOUR * 3) === 0) {
     utilities(w);
     refreshLines(w);
@@ -309,7 +329,10 @@ const REGION: Job[] = [
   maps,
   (w) => {
     floraDaily(w);
+    forestryDaily(w);
+    gardensDaily(w);
     faunaDaily(w);
+    wildDaily(w);
     hazardsDaily(w);
   },
   (w) => {
@@ -322,6 +345,7 @@ const REGION: Job[] = [
     wearDaily(w);
     renewalDaily(w);
     treatiesDaily(w);
+    lootDaily(w);
   },
   transportDaily,
   (w, o) => {
@@ -367,6 +391,8 @@ const TOWN: CityJob[] = [
   (w, c, o) => {
     gazetteDaily(w, c);
     regimeDaily(w, c);
+    charterDaily(w, c);
+    vowDaily(w, c);
     progressDaily(w, c);
     craftsDaily(w, c);
     orbitDaily(w, c);
@@ -378,6 +404,7 @@ const TOWN: CityJob[] = [
 const LAST: Job[] = [
   (w, o) => {
     haulersDaily(w);
+    buildersDaily(w);
     questsDaily(w, o.online ?? (() => true));
     careerDaily(w);
   },
@@ -389,7 +416,14 @@ function rule(w: World, c: City, o: EngineOpts) {
   if (!c.player) {
     purseDaily(w, c);
     austerity(w, c);
-    govern(w, c, { persona: steered(c), reserve: caution(c), taxes: true, policies: true, military: true });
+    foundersDaily(w, c);
+    govern(w, c, {
+      persona: steered(c),
+      reserve: caution(c) + nestEgg(c),
+      taxes: true,
+      policies: true,
+      military: true,
+    });
     return;
   }
   const here = o.present(c),

@@ -46,7 +46,11 @@ describe('évolution des bâtiments', () => {
     b.ready = 0;
     c.money = 1e6;
     expect(apply(w, c, { k: 'improve', id: b.id, do: 'repair' }).ok).toBe(true);
-    expect(b.wear).toBe(0);
+    // It stays open behind its scaffolding, and comes out of it like new, or nearly.
+    expect(b.on).toBe(true);
+    run(w, 4);
+    expect(b.site).toBeUndefined();
+    expect(b.wear).toBeLessThan(25);
   });
   it('on ne touche ni aux logements privés ni aux bâtiments des voisins', () => {
     const { w, c } = setup(),

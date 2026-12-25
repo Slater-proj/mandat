@@ -547,6 +547,52 @@ const MODELS = {
         .box(0, y + 0.05, z - 0.008, 0.066, 0.003, 0.066, tint[i]);
     });
   },
+  // Concrete: a drum with its spiral in the colours of the firm, the hopper above, the chute behind.
+  mixer: (k) => {
+    truck(k);
+    k.box(0, 0.044, -0.068, 0.1, 0.014, 0.33, '#39424a');
+    const turn = (g: T.BufferGeometry) => {
+        g.rotateX(Math.PI / 2 - 0.16);
+        g.translate(0, 0.116, -0.062);
+        return g;
+      },
+      ring = (y: number, r: number, R: number, h: number) => {
+        const g = new T.CylinderGeometry(R, r, h, 14, 1, true);
+        g.translate(0, y, 0);
+        return turn(g);
+      };
+    k.add(ring(0.075, 0.062, 0.045, 0.07), '#e6e2d8')
+      .add(ring(0, 0.064, 0.062, 0.08), '#e6e2d8')
+      .add(ring(-0.085, 0.032, 0.064, 0.09), '#e6e2d8');
+    for (const [y, r] of [
+      [0.07, 0.056],
+      [0.02, 0.0655],
+      [-0.03, 0.0655],
+      [-0.075, 0.052],
+    ])
+      k.add(ring(y, r, r * 0.985, 0.014), '#ffffff');
+    k.box(0, 0.05, 0.075, 0.06, 0.075, 0.016, '#59636a').box(0, 0.05, -0.185, 0.09, 0.062, 0.012, '#59636a');
+    k.box(0, 0.158, -0.212, 0.056, 0.026, 0.034, '#8b9298').box(0, 0.066, -0.236, 0.03, 0.052, 0.01, '#8b9298');
+    k.box(0.05, 0.05, 0.088, 0.03, 0.04, 0.026, '#cfd6da');
+  },
+  // Beams and planks strapped on an open bed, with a small crane behind the cab.
+  flatbed: (k) => {
+    truck(k);
+    k.box(0, 0.044, -0.068, 0.134, 0.012, 0.33, '#6b5a45').box(0, 0.056, 0.094, 0.13, 0.07, 0.008, '#ffffff');
+    for (const s of [-1, 1]) k.box(s * 0.066, 0.048, -0.068, 0.005, 0.016, 0.33, '#ffffff');
+    for (const x of [-0.042, -0.014, 0.014, 0.042])
+      k.box(x, 0.058, -0.075, 0.02, 0.004, 0.3, '#a4532f')
+        .box(x, 0.062, -0.075, 0.005, 0.014, 0.3, '#a4532f')
+        .box(x, 0.076, -0.075, 0.02, 0.004, 0.3, '#b9623a');
+    for (const [y, w] of [
+      [0.081, 0.09],
+      [0.09, 0.09],
+      [0.099, 0.074],
+    ])
+      k.box(0, y, -0.085, w, 0.008, 0.24, y > 0.095 ? '#d8b071' : '#c99f5f');
+    for (const z of [-0.17, 0.0]) k.box(0, 0.058, z, 0.102, 0.051, 0.006, '#f0a92e');
+    k.box(0, 0.056, 0.078, 0.02, 0.1, 0.02, '#f0a92e').box(0.03, 0.146, 0.06, 0.075, 0.014, 0.016, '#f0a92e');
+  },
   police: (k) => {
     motor(k, hatch);
     for (const s of [-1, 1]) k.box(s * 0.0622, 0.042, -0.01, 0.003, 0.014, 0.17, '#1f4fa3');
@@ -598,6 +644,8 @@ const SHARE: Record<VehicleKind, number> = {
   camper: 2,
   // Those belong to a company, or to the town: nobody goes shopping in them.
   lorry: 0,
+  mixer: 0,
+  flatbed: 0,
   tipper: 0,
   tanker: 0,
   logger: 0,
