@@ -166,6 +166,8 @@ export type HumourId = keyof typeof HUMOURS;
 export const HUMOUR_IDS = Object.keys(HUMOURS) as HumourId[];
 export const humourDef = (k: HumourId): Humour => HUMOURS[k];
 
+/** Order in which the traits are laid out below. */
+const TRAITS: Trait[] = ['amb', 'soc', 'hon', 'agr', 'con', 'cha'];
 /** Averages and spreads of the traits in a town. */
 const NORM: Record<Trait, [number, number]> = {
   amb: [48, 20],
@@ -175,28 +177,31 @@ const NORM: Record<Trait, [number, number]> = {
   con: [55, 18],
   cha: [50, 20],
 };
-/** The traits each character is recognised by, laid out once: this is asked thousands of times a day. */
-const SIGNS = Object.fromEntries(
-  HUMOUR_IDS.map((k) => {
-    const by = (Object.entries(humourDef(k).from) as [Trait, number][]).map(([t, v]) => ({
-      t,
-      v,
-      m: NORM[t][0],
-      d: NORM[t][1],
-    }));
-    return [k, { by, norm: Math.sqrt(by.reduce((n, q) => n + q.v * q.v, 0)) }];
-  }),
-) as Record<HumourId, { by: { t: Trait; v: number; m: number; d: number }[]; norm: number }>;
+/** The traits each character is recognised by, laid out once and flat: this is asked thousands of times a day. */
+const SIGNS = HUMOUR_IDS.map((k) => {
+  const by = (Object.entries(humourDef(k).from) as [Trait, number][]).map(([t, v]) => ({
+    t: TRAITS.indexOf(t),
+    v,
+  }));
+  return { k, by, norm: Math.sqrt(by.reduce((n, q) => n + q.v * q.v, 0)) };
+}).filter((q) => q.norm);
+/** How far each trait of the person being looked at stands from the average. */
+const far = new Float64Array(TRAITS.length);
 /** What others make of somebody. `id` settles what traits do not: one person in thirty sees the world their own way. */
 export function humourOf(id: number, tr: Record<Trait, number>): HumourId {
   if ((id * 2654435761) % 4294967296 < 4294967296 / 30) return 'mad';
   let best: HumourId = 'plain',
     top = 0.95;
-  for (const k of HUMOUR_IDS) {
-    const { by, norm } = SIGNS[k];
-    if (!norm) continue;
+  far[0] = (tr.amb - NORM.amb[0]) / NORM.amb[1];
+  far[1] = (tr.soc - NORM.soc[0]) / NORM.soc[1];
+  far[2] = (tr.hon - NORM.hon[0]) / NORM.hon[1];
+  far[3] = (tr.agr - NORM.agr[0]) / NORM.agr[1];
+  far[4] = (tr.con - NORM.con[0]) / NORM.con[1];
+  far[5] = (tr.cha - NORM.cha[0]) / NORM.cha[1];
+  for (let i = 0; i < SIGNS.length; i++) {
+    const { k, by, norm } = SIGNS[i];
     let s = 0;
-    for (const q of by) s += ((tr[q.t] - q.m) / q.d) * q.v;
+    for (let j = 0; j < by.length; j++) s += far[by[j].t] * by[j].v;
     s /= norm;
     if (s > top) {
       top = s;

@@ -247,21 +247,21 @@ export function candidate(w: World, c: City, least = 40): Building | null {
 }
 /** How a mayor who is not human looks after old stones: by conviction, by culture, and never on an empty purse. */
 export function conserve(w: World, c: City, reserve: number) {
+  if (c.player) return;
   const r = w.rng;
   for (const h of standing(c)) {
     const b = w.buildings.get(h.id);
     if (!b || b.ready > w.tick || (b.wear < SHABBY + 5 && !b.dead && b.hp > 60)) continue;
     if (c.money > 1500 && r.chance(0.3) && apply(w, c, { k: 'improve', id: b.id, do: 'repair' }).ok) return;
   }
-  if (c.player) return;
   const love = c.persona.tradition / 140 + (cultureOf(c.folk).lean.tradition ?? 0) / 90;
   if (love < -0.25 && c.money < 0 && standing(c).length && r.chance(0.01)) {
     apply(w, c, { k: 'list', id: r.pick(standing(c)).id, on: false });
     return;
   }
-  if (!r.chance(0.06) || standing(c).length >= Math.ceil(listRoom(c.pop) * clamp(0.4 + love, 0.1, 1))) return;
-  const b = candidate(w, c, 44 - love * 12);
-  if (b && c.money > studyCost(b) * 3 + reserve * 0.5) apply(w, c, { k: 'list', id: b.id, on: true });
+  if (!r.chance(0.08) || standing(c).length >= Math.ceil(listRoom(c.pop) * clamp(0.4 + love, 0.1, 1))) return;
+  const b = candidate(w, c, 40 - love * 14);
+  if (b && c.money > studyCost(b) * 1.6 + reserve * 0.3) apply(w, c, { k: 'list', id: b.id, on: true });
 }
 
 // --- For the client -----------------------------------------------------------------------------------
