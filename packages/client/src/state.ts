@@ -283,6 +283,10 @@ export const S = {
     invert?: boolean;
     fov?: number;
     bob?: boolean;
+    /** On machines: SAE levers, helps for beginners, lesson on the screen. */
+    sae?: boolean;
+    assist?: boolean;
+    lesson?: boolean;
     /** Picture of the map: -1 as the graphics card allows, 0 low, 1 medium, 2 ultra. */
     look: number;
     sound: boolean;

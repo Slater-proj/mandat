@@ -323,6 +323,9 @@ export class Vehicle implements Host {
     this.orders = q;
     let busy = false;
     for (const k in q) if (q[k]) busy = true;
+    // Somebody is loading it.
+    const b = this.bed;
+    if (b && Math.abs(b.bin.hold.load * CUBE - b.load) > 0.001) busy = true;
     // Parked and still: it costs nothing until the ground moves under it.
     if (!busy && !this.moving()) {
       this.asleep++;

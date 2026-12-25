@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Digger } from '../src/drive/digger.ts';
 import { type Heavy, Plants } from '../src/drive/plants.ts';
 import { FINE, NODES, Soil } from '../src/drive/soil.ts';
+import { Vehicle } from '../src/drive/vehicle.ts';
 
 const seeded =
   (s = 7) =>
@@ -24,6 +24,8 @@ const machine = (o: Partial<Heavy> = {}): Heavy => ({
   half: 0.3,
   nose: 0.44,
   tail: 0.3,
+  high: 0.9,
+  mass: 17000,
   ...o,
 });
 
@@ -131,10 +133,11 @@ describe('les rochers', () => {
   it('le bouteur pousse un gros rocher, qui le ralentit', () => {
     const go = (r: number) => {
       const s = one(r),
-        d = new Digger('dozer', 6, 5, 0);
+        d = new Vehicle('dozer', 6, 5, 0);
       let v = 0;
       run(240, () => {
-        d.step(s, { go: 1, turn: 0, lift: 0, tip: false }, DT, free);
+        d.step(s, { go: 1, lift: d.front!.under < 0 ? -0.5 : 0 }, DT, free);
+        d.park = false;
         s.step(DT, 0);
         v += d.v;
       });

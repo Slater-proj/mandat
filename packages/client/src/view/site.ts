@@ -2,6 +2,7 @@
 import { MAP } from '@mandat/shared';
 import * as T from 'three';
 import { type Plant, Plants } from '../drive/plants.ts';
+import { METRES } from '../drive/scale.ts';
 import { COARSE, FINE, NODES, POOL_NODES, SITE, type Soil } from '../drive/soil.ts';
 import { NOISE, uni } from './look.ts';
 import { boulder, EARTH, land } from './real.ts';
@@ -26,10 +27,13 @@ interface Stem {
   /** Cell of a tree, -1 for a bush. */
   cell: number;
   hid: boolean;
+  shook?: boolean;
   i: number;
   mesh: T.InstancedMesh;
   /** Lean, way and place as last drawn. */
   last: number;
+  /** Foot of a trunk that broke: its stump does not follow the log. */
+  stump?: [number, number, number];
 }
 /** Most clods in the air, lumps lying around the machine and crumbs on the move. */
 const CLODS = 900,
@@ -100,17 +104,28 @@ const smooth = (g: T.BufferGeometry) => {
   }
   return g;
 };
-/** Colour of loose earth by the layer it came from, see `Soil.tone`: humus, loam, clay, gravel. */
-const LAYER = ['#2e2015', '#4a3322', '#7a4d25', '#6f665a'].map((c) => new T.Color(c)),
+/** Colour of loose earth by the layer it came from, on the scale of `Soil.tone`: humus, clay, sand, gravel, rock. */
+const LAYER = ['#2e2015', '#7a4d25', '#a08055', '#6f665a', '#5d5a56'].map((c) => new T.Color(c)),
+  AT = [0, 0.4, 0.65, 0.85, 1],
   shade = new T.Color();
 export function hue(tone: number): T.Color {
-  const u = Math.min(
-      2.999,
-      Math.max(0, tone < 0.15 ? tone / 0.15 : tone < 0.5 ? 1 + (tone - 0.15) / 0.35 : 2 + (tone - 0.5) * 2),
-    ),
-    k = Math.floor(u);
-  return shade.copy(LAYER[k]).lerp(LAYER[k + 1], u - k);
+  let k = 0;
+  while (k < 3 && tone > AT[k + 1]) k++;
+  return shade.copy(LAYER[k]).lerp(LAYER[k + 1], Math.max(0, Math.min(1, (tone - AT[k]) / (AT[k + 1] - AT[k]))));
 }
+/** Disc of roots and earth, of radius one, flat side towards the trunk. */
+const roots = () => {
+  const g = new T.CylinderGeometry(0.86, 0.6, 0.34, 18, 2).translate(0, -0.14, 0),
+    p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)],
+      a = Math.atan2(z, x),
+      k = 1 + 0.2 * Math.sin(a * 5) + 0.14 * Math.sin(a * 11 + 1);
+    p.setXYZ(i, x * k, y * (1 + 0.35 * Math.sin(a * 7)), z * k);
+  }
+  g.computeVertexNormals();
+  return g;
+};
 const mobile = matchMedia('(pointer: coarse)').matches;
 const field = (n: number) => {
   const t = new T.DataTexture(new Float32Array(n * n * 4), n, n, T.RGBAFormat, T.FloatType);
@@ -198,8 +213,10 @@ function soilMat(map: T.Texture, f: T.Texture, marks: T.Texture, x0: number, z0:
         #include <normal_fragment_maps>
         { // Marks of tracks and tyres: bars pressed in the earth, across the way the machine went.
           vec4 k = texture2D(uMarks, ((vW - uOrg) * ${FINE}.0 + 0.5) / ${NODES}.0);
-          if (k.r > 0.0) {
-            float a = k.g * 6.2831853, kind = k.r * 255.0, soft = smoothstep(0.12, 0.5, vSoil.g + vSoil.b * 0.3); vec2 d = vec2(sin(a), cos(a)), o = vec2(d.y, -d.x);
+          // Grass and mark share a number; the drum of a roller leaves the ground smooth.
+          float mark = mod(k.r * 255.0 + 0.5, 8.0);
+          if (mark > 1.0 && mark < 3.0) {
+            float a = k.g * 6.2831853, kind = floor(mark), soft = smoothstep(0.12, 0.5, vSoil.g + vSoil.b * 0.3); vec2 d = vec2(sin(a), cos(a)), o = vec2(d.y, -d.x);
             float along = dot(vW, d) / ${SHOE.toFixed(4)}, side = dot(vW, o) / 0.03, skew = kind > 1.5 ? abs(fract(side) - 0.5) * 1.6 : 0.0, u = fract(along + skew);
             float px = fwidth(along), sharp = smoothstep(0.9, 0.25, px), groove = smoothstep(0.0, 0.16, u) * smoothstep(0.52, 0.36, u), slope = (smoothstep(0.0, 0.08, u) * smoothstep(0.16, 0.08, u) - smoothstep(0.36, 0.44, u) * smoothstep(0.52, 0.44, u));
             normal = normalize(normal + (viewMatrix * vec4(d.x, 0.0, d.y, 0.0)).xyz * slope * 0.75 * soft * sharp);
@@ -257,7 +274,7 @@ export class Site {
   }
   private w = field(POOL_NODES);
   /** Marks on the ground, two small numbers per sample. */
-  private marks: T.DataTexture;
+  readonly marks: T.DataTexture;
   /** Lumps lying on freshly moved earth around the machine, and those rolling down a slope. */
   private lumps: T.InstancedMesh;
   private rolls: { x: number; y: number; z: number; vx: number; vz: number; t: number; r: number }[] = [];
@@ -268,6 +285,9 @@ export class Site {
   private stones: T.InstancedMesh;
   private bits: T.InstancedMesh;
   private woods: T.InstancedMesh[] = [];
+  /** What stays of a broken tree, and the disc of earth between the roots of a torn one. */
+  private stumps: T.InstancedMesh;
+  private plates: T.InstancedMesh;
   private stems: Stem[] = [];
   readonly plants: Plants;
   private m4 = new T.Matrix4();
@@ -362,7 +382,37 @@ export class Site {
       m.castShadow = m.receiveShadow = true;
       if (shade) m.customDepthMaterial = shade;
     }
-    for (const m of [this.ground, this.pool, this.stones, this.bits, this.lumps, ...this.woods]) {
+    const cut = new T.CylinderGeometry(0.92, 1.18, 1, 14, 3).translate(0, 0.5, 0),
+      up = cut.attributes.position;
+    // Splinters: wood never breaks clean.
+    for (let i = 0; i < up.count; i++)
+      if (up.getY(i) > 0.99)
+        up.setY(i, 1 + 0.14 * Math.sin(up.getX(i) * 9 + up.getZ(i) * 13) + 0.1 * Math.sin(i * 7.7));
+    cut.computeVertexNormals();
+    this.stumps = new T.InstancedMesh(
+      cut,
+      [
+        new T.MeshStandardMaterial({ color: '#4a3b2c', roughness: 1 }),
+        new T.MeshStandardMaterial({ color: '#c9a677', roughness: 0.9 }),
+        new T.MeshStandardMaterial({ color: '#4a3b2c' }),
+      ],
+      Math.max(1, trees.length),
+    );
+    this.plates = new T.InstancedMesh(roots(), dirt, Math.max(1, trees.length));
+    for (const m of [this.stumps, this.plates]) {
+      m.count = 0;
+      m.castShadow = m.receiveShadow = true;
+    }
+    for (const m of [
+      this.ground,
+      this.pool,
+      this.stones,
+      this.bits,
+      this.lumps,
+      this.stumps,
+      this.plates,
+      ...this.woods,
+    ]) {
       m.frustumCulled = false;
       scene.add(m);
     }
@@ -389,9 +439,10 @@ export class Site {
             d[k + 1] = Math.max(d[k + 1], Math.min(1, Math.max(o.loose[i] * 45, Math.abs(o.h[i] - o.was[i]) * 30)));
             // Depth of the dig, below zero: which layer of the ground shows.
             d[k + 3] = o.fixed[i] && o.paved[i] ? 1 : Math.min(0, o.h[i] - o.was[i]);
-            k4[k] = o.print[i];
+            k4[k] = o.print[i] | ((o.grass[i] >> 3) << 3);
             k4[k + 1] = o.way[i];
-            k4[k + 2] = o.tone[i] * 255;
+            // Loose earth keeps the colour of where it came from; under it shows the layer the dig has reached.
+            k4[k + 2] = (o.loose[i] > 0.012 ? o.tone[i] : o.stratum(i, Math.max(0, o.was[i] - o.h[i]))) * 255;
             k4[k + 3] = Math.min(1, o.loose[i] / 0.05) * 255;
           }
           const s = (z * NODES + x0) * 4,
@@ -470,8 +521,11 @@ export class Site {
     this.lumps.instanceMatrix.needsUpdate = true;
     if (this.lumps.instanceColor) this.lumps.instanceColor.needsUpdate = true;
   }
-  /** `eye`: the camera; `at`: where the work goes on. A tree that would hide the machine steps out of the picture. */
-  update(dt: number, eye: T.Vector3, at: { x: number; z: number }) {
+  /**
+   * `eye`: the camera; `at`: where the work goes on. Seen from outside, a tree that would hide the machine steps out of
+   * the picture; `inside` the cab, everything stays: this is where one watches it bend.
+   */
+  update(dt: number, eye: T.Vector3, at: { x: number; z: number }, inside = false) {
     const o = this.soil;
     if (this.upload() || Math.hypot(at.x - this.spot[0], at.z - this.spot[1]) > 0.06) {
       this.spot = [at.x, at.z];
@@ -531,30 +585,61 @@ export class Site {
     this.bits.count = n;
     this.bits.instanceMatrix.needsUpdate = true;
     if (this.bits.instanceColor) this.bits.instanceColor.needsUpdate = true;
+    this.clock += dt;
+    let broken = 0,
+      torn = 0;
     for (const t of this.stems) {
       const p = t.p,
-        near = t.cell >= 0 && p.rooted && (this.x0 + p.x - eye.x) ** 2 + (this.z0 + p.z - eye.z) ** 2 < 0.4,
+        near = !inside && t.cell >= 0 && p.rooted && (this.x0 + p.x - eye.x) ** 2 + (this.z0 + p.z - eye.z) ** 2 < 0.4,
         now = p.lean * 3 + p.a + p.x * 7 + p.y * 11 + p.z * 13;
       if (!p.rooted && t.cell >= 0) this.felled.add(t.cell);
-      if (near === t.hid && Math.abs(now - t.last) < 1e-5) continue;
+      if (p.stump) {
+        t.stump ??= [p.x, p.y - p.stump, p.z];
+        const r = p.thick / 2 / METRES;
+        this.m4.compose(
+          this.p.set(this.x0 + t.stump[0], t.stump[1] - 0.01, this.z0 + t.stump[2]),
+          this.q.setFromAxisAngle(this.ax.set(0, 1, 0), p.thick * 50),
+          this.s.set(r, p.stump + 0.01, r),
+        );
+        this.stumps.setMatrixAt(broken++, this.m4);
+      }
+      if (p.plate) {
+        this.q.setFromAxisAngle(this.ax.set(Math.cos(p.a), 0, -Math.sin(p.a)), p.lean);
+        this.m4.compose(this.p.set(this.x0 + p.x, p.y, this.z0 + p.z), this.q, this.s.setScalar(p.plate));
+        this.plates.setColorAt(torn, hue(0.12));
+        this.plates.setMatrixAt(torn++, this.m4);
+      }
+      if (near === t.hid && !p.shake && !t.shook && Math.abs(now - t.last) < 1e-5) continue;
+      t.shook = p.shake > 0;
       t.hid = near;
       t.last = now;
       if (near) this.m4.makeScale(0, 0, 0);
       else {
-        this.q.setFromAxisAngle(this.ax.set(Math.cos(p.a), 0, -Math.sin(p.a)), p.lean);
+        this.q.setFromAxisAngle(this.ax.set(Math.cos(p.a), 0, -Math.sin(p.a)), p.lean + this.shiver(p, 0));
+        if (p.shake) this.q.multiply(this.q2.setFromAxisAngle(this.ax.set(0.6, 0, 0.8), this.shiver(p, 1)));
         this.m4.compose(this.p.set(this.x0 + p.x, p.y, this.z0 + p.z), this.q, this.s.setScalar(1));
         this.m4.multiply(this.n4.copy(t.m).setPosition(0, 0, 0));
       }
       t.mesh.setMatrixAt(t.i, this.m4);
       t.mesh.instanceMatrix.needsUpdate = true;
     }
+    this.stumps.count = broken;
+    this.plates.count = torn;
+    this.stumps.instanceMatrix.needsUpdate = this.plates.instanceMatrix.needsUpdate = true;
+    if (this.plates.instanceColor) this.plates.instanceColor.needsUpdate = true;
+  }
+  private clock = 0;
+  private q2 = new T.Quaternion();
+  /** Quick shiver of a crown that was hit, smaller on a tall tree. */
+  private shiver(p: Plant, k: number) {
+    return p.shake ? (Math.sin(this.clock * (13 + k * 4) + p.x * 31 + k * 2) * p.shake * 0.028) / (0.5 + p.tall) : 0;
   }
   dispose() {
     uni.hole.value.set(-9, -9, -9, -9);
-    for (const m of [this.ground, this.pool, this.stones, this.bits, this.lumps]) {
+    for (const m of [this.ground, this.pool, this.stones, this.bits, this.lumps, this.stumps, this.plates]) {
       this.scene.remove(m);
       m.geometry.dispose();
-      (m.material as T.Material).dispose();
+      for (const q of [m.material].flat()) q.dispose();
     }
     // Shapes and leaves belong to the forest of the map.
     for (const m of this.woods) {

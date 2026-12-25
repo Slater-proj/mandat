@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Car, type Streets, Walker } from '../src/drive/car.ts';
-import { Digger, SPECS } from '../src/drive/digger.ts';
-import { FINE, NODES, SITE, Soil } from '../src/drive/soil.ts';
+import { help, layout, orders, type Seat } from '../src/drive/controls.ts';
+import { Plants } from '../src/drive/plants.ts';
+import { FINE, NODES, Soil } from '../src/drive/soil.ts';
+import { GEARS, type Gear, HITCHES, type Hitch, MACHINES, type Machine } from '../src/drive/specs.ts';
+import { Vehicle } from '../src/drive/vehicle.ts';
 
 const seeded =
   (s = 7) =>
@@ -12,8 +15,7 @@ const seeded =
 const site = (o: Partial<ConstructorParameters<typeof Soil>[0]> = {}) =>
   new Soil({ ground: () => 2, locked: () => false, sea: 1, wet: 0.1, rnd: seeded(), ...o });
 const DT = 1 / 60,
-  free = () => false,
-  REST = { go: 0, turn: 0, lift: 0, tip: false };
+  free = () => false;
 
 describe('terre, cailloux et eau du chantier', () => {
   it('les rues et les terrains d’autrui ne bougent pas', () => {
@@ -38,132 +40,200 @@ describe('terre, cailloux et eau du chantier', () => {
     const s = site({ ground: (x) => 2 + Math.abs(x - 6) * 0.9 }),
       o = s.stones.reduce((a, b) => (Math.abs(b.x - 6) > Math.abs(a.x - 6) ? b : a)),
       far = Math.abs(o.x - 6);
+    s.stones.splice(0, s.stones.length, o);
     for (let i = 0; i < 1200; i++) s.step(DT, 0);
     expect(Math.abs(o.x - 6)).toBeLessThan(far * 0.4);
     expect(Math.hypot(o.vx, o.vz)).toBeLessThan(0.05);
   });
 });
+/** A machine at work: `go` holds some orders for a number of steps. */
+const work = (k: Machine, s: Soil, x = 6, z = 4) => {
+  const v = new Vehicle(k, x, z, 0, seeded(3));
+  s.stones.length = 0;
+  v.park = false;
+  const go = (q: Record<string, number>, n: number) => {
+    for (let i = 0; i < n; i++) {
+      v.step(s, q, DT, free);
+      s.step(DT, 0);
+    }
+  };
+  go({}, 60);
+  return { v, go };
+};
+/** Nose down, teeth in, stick back: one bucket of an excavator. */
+const dig = (go: (q: Record<string, number>, n: number) => void) => {
+  go({ stick: 1, bucket: 0.8 }, 80);
+  go({ boom: -1 }, 150);
+};
 describe('engins', () => {
-  it('le godet se remplit en avançant, garde la terre, puis la rend ailleurs', () => {
+  it('la pelleteuse se soulève en appuyant, remplit son godet, pivote et vide sans perdre de terre', () => {
     const s = site(),
-      d = new Digger('loader', 6, 4, 0),
-      all = () => s.mass() + d.load + d.armLoad,
-      before = all();
-    for (let i = 0; i < 60; i++) d.step(s, { ...REST, lift: -1 }, DT, free);
-    for (let i = 0; i < 240; i++) {
-      d.step(s, { ...REST, go: 1 }, DT, free);
-      s.step(DT, 0);
-    }
-    expect(d.load).toBeGreaterThan(SPECS.loader.cap * 0.8);
-    for (let i = 0; i < 90; i++) d.step(s, { ...REST, lift: 1 }, DT, free);
-    const held = d.load;
-    expect(held).toBeGreaterThan(SPECS.loader.cap * 0.8);
-    for (let i = 0; i < 120; i++) {
-      d.step(s, { ...REST, tip: true }, DT, free);
-      s.step(DT, 0);
-    }
-    expect(d.load).toBe(0);
-    expect(all()).toBeCloseTo(before, 2);
+      m = s.mass(),
+      { v, go } = work('shovel', s),
+      a = v.arm!,
+      flat = v.pitch;
+    dig(go);
+    expect(v.pitch).toBeLessThan(flat - 0.05);
+    go({ stick: -1, boom: 0.15 }, 200);
+    go({ bucket: -1 }, 80);
+    go({ boom: 1 }, 120);
+    const load = a.load;
+    expect(load).toBeGreaterThan(0.3);
+    expect(load).toBeLessThanOrEqual(a.cap);
+    go({ swing: 1 }, 120);
+    expect(Math.abs(a.swing)).toBeGreaterThan(0.8);
+    go({ bucket: 1 }, 150);
+    expect(a.load).toBeLessThan(load * 0.2);
+    expect(s.mass() + a.load / 1000).toBeCloseTo(m, 6);
   });
-  it('le bras creuse un trou profond derrière l’engin', () => {
+  it('la chargeuse et le bulldozer déplacent des mètres cubes, au poids qu’ils supportent', () => {
     const s = site(),
-      d = new Digger('loader', 6, 6, 0);
-    d.tool = 'arm';
-    for (let n = 0; n < 14; n++) {
-      d.reach = 1;
-      d.drop = 0.1;
-      d.swing = 0;
-      for (let i = 0; i < 90; i++) d.step(s, { ...REST, lift: -1 }, DT, free);
-      for (let i = 0; i < 60; i++) d.step(s, { ...REST, go: -1, lift: -0.2 }, DT, free);
-      d.drop = 0.4;
-      d.swing = 1.4;
-      for (let i = 0; i < 60; i++) {
-        d.step(s, { ...REST, tip: true }, DT, free);
-        s.step(DT, 0);
+      m = s.mass(),
+      { v, go } = work('wheeler', s, 6, 3);
+    go({ lift: -1 }, 70);
+    go({ go: 0.9 }, 210);
+    go({ go: 0.4, curl: 1 }, 50);
+    go({ lift: 1, curl: 0.5 }, 90);
+    expect(v.front!.load).toBeGreaterThan(0.6);
+    expect(s.mass() + v.front!.load / 1000).toBeCloseTo(m, 6);
+    const t = site(),
+      n = t.mass(),
+      d = work('dozer', t, 6, 3);
+    d.go({ lift: -1 }, 75);
+    d.go({ go: 1 }, 420);
+    expect(d.v.front!.push).toBeGreaterThan(1);
+    expect(d.v.z).toBeGreaterThan(3.3);
+    expect(t.mass()).toBeCloseTo(n, 6);
+  });
+  it('le camion chargé pèse plus lourd, puis sa benne se vide en glissant', () => {
+    const s = site(),
+      { v, go } = work('truck', s, 6, 5),
+      b = v.bed!,
+      empty = v.body.m;
+    s.bins.push(b.bin);
+    for (let i = 0; i < 14; i++) {
+      for (let k = 0; k < 20; k++)
+        s.spill(6 + ((k % 4) - 1.5) * 0.03, 2.3, 5 - 0.135 + ((k % 5) - 2) * 0.08, 0, 0, 0.00002, -0.05, 0.3);
+      go({}, 20);
+    }
+    const full = b.load;
+    expect(full).toBeGreaterThan(3);
+    expect(v.body.m).toBeGreaterThan(empty + 5000);
+    go({ tip: 1 }, 600);
+    expect(b.load).toBeLessThan(full * 0.1);
+  });
+  it('chaque passage du compacteur tasse un peu moins, et la vibration en ajoute', () => {
+    const s = site();
+    for (let z = 3.5; z < 5; z += 0.04) for (let x = 5.8; x < 6.25; x += 0.04) s.pour(x, z, 0.00004, 0.06, 0.1);
+    for (let i = 0; i < 120; i++) s.step(DT, 0);
+    const h = [s.y(6, 4)],
+      { v, go } = work('roller', s, 6, 2);
+    go({ go: 1 }, 700);
+    h.push(s.y(6, 4));
+    go({ go: -1 }, 700);
+    h.push(s.y(6, 4));
+    v.spin = true;
+    go({ go: 1 }, 700);
+    h.push(s.y(6, 4));
+    expect(h[1]).toBeLessThan(h[0]);
+    expect(h[2]).toBeLessThan(h[1]);
+    expect(h[1] - h[2]).toBeLessThan(h[0] - h[1]);
+    expect(h[2] - h[3]).toBeGreaterThan(h[1] - h[2] - 1e-4);
+  });
+  it('la charrue ameublit, la faucheuse coupe l’herbe', () => {
+    for (const h of ['plough', 'mower'] as const) {
+      const s = site(),
+        { v, go } = work('tractor', s, 6, 3);
+      v.couple(h, s);
+      v.spin = true;
+      go({ hitch: -1 }, 130);
+      go({ go: 1 }, 420);
+      const i = Math.round((v.z - 0.6) * FINE) * NODES + Math.round(6 * FINE);
+      if (h === 'plough') expect(s.loose[i]).toBeGreaterThan(0.01);
+      else expect(s.grass[i]).toBe(64);
+    }
+  });
+  it('à l’arrêt, rien ne bouge ni ne prend d’élan', () => {
+    const { v, go } = work('shovel', site());
+    v.park = true;
+    go({}, 120);
+    const [x, y, z] = [v.x, v.y, v.z];
+    go({}, 300);
+    expect(Math.hypot(v.x - x, v.y - y, v.z - z)).toBeLessThan(0.003);
+    expect(Math.hypot(...v.body.v)).toBeLessThan(0.02);
+  });
+  it('couché sur le flanc, l’engin ne roule plus ; redressé, il repart', () => {
+    const s = site(),
+      { v, go } = work('loader', s);
+    v.body.q = [0, 0, Math.sin(0.8), Math.cos(0.8)];
+    v.body.p[1] += 1;
+    go({}, 120);
+    expect(v.over).toBe(true);
+    v.recover(s);
+    go({}, 60);
+    expect(v.over).toBe(false);
+    const z = v.z;
+    v.park = false;
+    v.engine.start();
+    go({ go: 1 }, 240);
+    expect(v.z).toBeGreaterThan(z + 0.1);
+  });
+  it('un arbre : l’engin lourd le brise, le tracteur ne fait que le plier', () => {
+    const push = (mass: number, force: number) => {
+      const s = site(),
+        l = new Plants(s),
+        t = l.add(6, 2, 5, 0.6, 0.12, true);
+      let z = 4.5,
+        v = 0.12;
+      for (let i = 0; i < 400; i++) {
+        l.step(DT, { x: 6, z, a: 0, v, half: 0.15, nose: 0.3, tail: 0.3, high: 0.9, mass });
+        // What the trunk refuses, the machine does not cover.
+        v = l.force > force ? 0 : 0.12;
+        z += v * DT;
       }
-    }
-    expect(s.h.reduce((a, b) => Math.min(a, b))).toBeLessThan(1.75);
-    expect(s.h.reduce((a, b) => Math.max(a, b))).toBeGreaterThan(2.05);
-    expect(d.moved).toBeGreaterThan(0.1);
-  });
-  it('le bulldozer nivelle une bosse, et le relevé rend le bon volume à la carte', () => {
-    const s = site({ ground: (x, z) => 2 + Math.max(0, 0.3 - Math.hypot(x - 6, z - 6) * 0.25) }),
-      d = new Digger('dozer', 6, 3.5, 0);
-    const top = s.y(6, 6);
-    d.lift = 0.02;
-    let heap = 0;
-    for (let i = 0; i < 900; i++) {
-      d.step(s, { ...REST, go: 1 }, DT, free);
-      s.step(DT, 0);
-      heap = Math.max(heap, d.push);
-    }
-    expect(s.y(6, 6)).toBeLessThan(top - 0.04);
-    // The blade carries nothing: what it took lies on the ground, in a heap ahead and in ridges on both sides.
-    expect(d.load).toBe(0);
-    expect(heap).toBeGreaterThan(0.02);
-    const r = s.rise();
-    expect(r).toHaveLength(SITE * SITE);
-    expect(r.reduce((a, b) => a + b, 0)).toBeCloseTo(-d.load, 1);
-  });
-  it('la pelleteuse charge le camion, qui déverse plus loin sans rien perdre', () => {
-    const s = site(),
-      d = new Digger('shovel', 5, 6, 0),
-      t = new Digger('truck', 6.1, 6, 0),
-      all = () => s.mass() + d.armLoad + t.load + s.clods.reduce((q, c) => q + c.vol, 0),
-      before = all();
-    s.bins.push(t.bin!);
-    d.tool = 'arm';
-    t.step(s, REST, DT, free);
-    for (let n = 0; n < 6; n++) {
-      Object.assign(d, { reach: 1.3, drop: 0.1, swing: 0 });
-      for (let i = 0; i < 90; i++) d.step(s, { ...REST, lift: -1 }, DT, free);
-      for (let i = 0; i < 60; i++) d.step(s, { ...REST, go: -1, lift: -0.2 }, DT, free);
-      const bucket = d.armLoad;
-      expect(bucket).toBeGreaterThan(0.02);
-      Object.assign(d, { reach: 1.1, drop: 0.6, swing: Math.PI / 2 });
-      for (let i = 0; i < 90; i++) {
-        d.step(s, { ...REST, tip: true }, DT, free);
-        s.step(DT, 0);
-      }
-    }
-    expect(t.load).toBeGreaterThan(0.12);
-    for (let i = 0; i < 160; i++) t.step(s, { ...REST, go: 1 }, DT, free);
-    const z = t.z;
-    for (let i = 0; i < 400; i++) {
-      t.step(s, { ...REST, tip: true }, DT, free);
-      s.step(DT, 0);
-    }
-    expect(t.load).toBeLessThan(0.02);
-    let top = 0;
-    for (let k = 0.3; k < 0.9; k += 0.05) top = Math.max(top, s.y(t.x, z - k));
-    expect(top).toBeGreaterThan(2.06);
-    expect(all()).toBeCloseTo(before, 2);
-  });
-  it('le compacteur aplanit et durcit la terre meuble', () => {
-    const s = site(),
-      d = new Digger('roller', 6, 3.5, 0),
-      mass = s.mass();
-    for (let z = 5; z < 7; z += 0.3) s.pour(6, z, 0.01, 0.06);
-    const rough = () => {
-        let q = 0;
-        for (let z = 5; z < 7; z += 0.05) q += Math.abs(s.y(6, z + 0.05) - s.y(6, z));
-        return q;
-      },
-      was = rough();
-    for (let i = 0; i < 1500; i++) d.step(s, { ...REST, go: i % 750 < 375 ? 1 : -1 }, DT, free);
-    expect(rough()).toBeLessThan(was * 0.6);
-    expect(s.mass() - mass).toBeCloseTo(0.07, 2);
-  });
-  it('la boue et la pente ralentissent l’engin, un mur l’arrête', () => {
-    const run = (o: Parameters<typeof site>[0], wall = free as (x: number, z: number) => boolean) => {
-      const s = site(o),
-        d = new Digger('loader', 6, 3, 0);
-      for (let i = 0; i < 180; i++) d.step(s, { ...REST, go: 1 }, DT, wall);
-      return d.z - 3;
+      return t;
     };
-    const flat = run({});
-    expect(run({ ground: (_, z) => 2 + z * 0.45 })).toBeLessThan(flat * 0.9);
-    expect(run({}, (_, z) => z > 4)).toBeLessThan(1);
+    expect(push(17000, 120000).rooted).toBe(false);
+    const bent = push(1500, 3000);
+    expect(bent.rooted).toBe(true);
+    expect(bent.lean).toBeGreaterThan(0);
+  });
+});
+describe('commandes', () => {
+  const SEATS: Seat[] = MACHINES.flatMap((kind) => [
+    { kind, arming: false },
+    { kind, arming: true },
+    ...(kind === 'shovel' ? (Object.keys(GEARS) as Gear[]).map((gear) => ({ kind, arming: true, gear })) : []),
+    ...(kind === 'tractor' ? (Object.keys(HITCHES) as Hitch[]).map((hitch) => ({ kind, arming: false, hitch })) : []),
+  ]);
+  it('jamais deux gestes sur la même touche, le même bouton ou le même pouce', () => {
+    for (const s of SEATS)
+      for (const sae of [false, true]) {
+        const { levers, taps } = layout({ ...s, sae, over: true }),
+          keys = [...levers.flatMap((v) => v.keys), ...taps.map((t) => t.key), 'KeyV', 'Space'],
+          pads = [...levers.flatMap((v) => v.pad ?? []), ...taps.flatMap((t) => t.pad ?? [])],
+          thumbs = levers.flatMap((v) => v.touch ?? []);
+        for (const l of [keys, pads, thumbs]) expect(l.length, JSON.stringify(s)).toBe(new Set(l).size);
+      }
+  });
+  it('clavier, manette et pouce donnent le même ordre', () => {
+    const s: Seat = { kind: 'shovel', arming: true },
+      none = () => 0;
+    expect(orders(s, (c) => c === 'KeyS', null, none, none).stick).toBe(-1);
+    expect(
+      orders(
+        s,
+        () => false,
+        null,
+        (k) => (k === 'ly' ? -0.5 : 0),
+        none,
+      ).stick,
+    ).toBe(-0.5);
+    // Pushing the right stick lowers the boom, as in a real cab; SAE moves it to the other hand.
+    const stick = (k: string) => ({ axis: (q: string) => (q === k ? 1 : 0), held: () => false });
+    expect(orders(s, () => false, stick('ry'), none, none).boom).toBe(-1);
+    expect(orders({ ...s, sae: true }, () => false, stick('ly'), none, none).boom).toBe(-1);
+    for (const q of SEATS) expect(help(q, false).every(([k, t]) => k && t)).toBe(true);
   });
 });
 describe('conduite', () => {

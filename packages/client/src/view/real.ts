@@ -424,10 +424,10 @@ export function street(o: T.MeshStandardMaterialParameters) {
 export const EARTH = `{ float lump = fbm(vW * 9.0), vein = fbm(vW * 2.1 + 5.0), bare = smoothstep(0.15, 0.7, vSoil.g + (lump - 0.5) * 0.5);
   vec3 r1, r2, a = wild(10, vW * 1.7, r1), b = wild(11, vW * 1.4, r2); float grit = smoothstep(0.55, 0.72, vein) * 0.75;
   vec3 earth = mix(a * MEAN[10] * 1.7, b * MEAN[11] * 0.32, grit) * (0.75 + lump * 0.5);
-  // Layers of the ground, in the walls of a dig: humus full of roots, loam, ochre clay in beds, then gravel.
-  { float low = max(0.0, -vSoil.a), heap = smoothstep(0.25, 0.8, kind.y), d = mix(low, kind.x * 0.5, heap) + (vein - 0.5) * 0.05, wall = max(smoothstep(0.004, 0.02, low), heap), thin = fbm(vec2(vW.x + vW.y, d * 30.0) * vec2(2.0, 1.0));
-    vec3 clay = a * vec3(0.30, 0.165, 0.062) * (0.8 + thin * 0.5), rock = b * MEAN[11] * (0.24 + thin * 0.2);
-    vec3 bed = mix(a * vec3(0.048, 0.032, 0.02) * (0.7 + lump * 0.7), earth, smoothstep(0.03, 0.05, d)); bed = mix(bed, clay, smoothstep(0.17, 0.23, d + (thin - 0.5) * 0.04)); bed = mix(bed, rock, smoothstep(0.42, 0.5, d + (lump - 0.5) * 0.08));
+  // Layers of the ground, in the walls of a dig: humus full of roots, ochre clay, sand, gravel, rock.
+  { float low = max(0.0, -vSoil.a), heap = smoothstep(0.25, 0.8, kind.y), wall = max(smoothstep(0.004, 0.02, low), heap), thin = fbm(vec2(vW.x + vW.y, low * 30.0) * vec2(2.0, 1.0)), d = kind.x + (thin - 0.5) * 0.1;
+    vec3 clay = a * vec3(0.30, 0.165, 0.062) * (0.8 + thin * 0.5), sand = a * vec3(0.44, 0.31, 0.17) * (0.85 + thin * 0.3), rock = b * MEAN[11] * (0.24 + thin * 0.2);
+    vec3 bed = mix(a * vec3(0.048, 0.032, 0.02) * (0.7 + lump * 0.7), clay, smoothstep(0.06, 0.34, d)); bed = mix(bed, sand, smoothstep(0.46, 0.6, d)); bed = mix(bed, b * MEAN[11] * 0.42, smoothstep(0.7, 0.82, d + (lump - 0.5) * 0.06)); bed = mix(bed, rock, smoothstep(0.9, 0.98, d));
     earth = mix(earth, bed, wall); }
   earth *= 1.0 - vSoil.b * 0.55;
   diffuseColor.rgb = mix(diffuseColor.rgb, earth, bare); gRel = mix(gRel, mix(r1, r2, grit) * vec3(1.5, 1.5, 1.0), bare); gRel.z = mix(gRel.z, 0.35, vSoil.b * bare * 0.8); roughnessFactor = clamp(gRel.z, 0.03, 1.0); }`;
