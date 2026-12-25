@@ -34,6 +34,7 @@ import {
 import type { PlaceDTO } from './land.ts';
 import { LANDSCAPES } from './land.ts';
 import { type Feeling, GESTURES, type Gesture, type MoveReason } from './lives.ts';
+import type { NeedId, NeedsDTO } from './needs.ts';
 import type { PurseId } from './purse.ts';
 import { LOCAL_KEYS, type QuarterDTO } from './quarter.ts';
 import { RESOURCE_KEYS, type Resource, type Stock } from './resources.ts';
@@ -892,6 +893,8 @@ export interface CityDTO {
   vision: VisionDTO;
   gini: number;
   classes: number[];
+  /** What each class expects, and how far it has it. */
+  needs: NeedsDTO;
   /** Tons waiting in the streets, and tons handled per day. */
   waste: number;
   handled: number;
@@ -1075,6 +1078,8 @@ export interface BuildingInfoDTO {
   ruined: boolean;
   look: number;
   works: Record<Work, number>;
+  /** Homes: patience of its people (0 to 100), highest class living there, and each need they voice (0 to 100). */
+  home: { ease: number; klass: string; list: [NeedId, number][] } | null;
   /** Plants that a company may run: is one doing so, its treasury, what it owes the city each day, and the price asked. */
   firm: { on: boolean; cash: number; due: number; price: number } | null;
 }

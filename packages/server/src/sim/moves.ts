@@ -143,7 +143,10 @@ export function departures(w: World, c: City) {
           `${fam.length > 1 ? `La famille ${a.last}` : w.name(a)} quitte ${c.name} pour ${to.name} : ${(FAREWELL[why] ?? 'déménage').toLowerCase()}`,
           { who: a.id },
         );
-    } else if ((why === 'mood' || why === 'housing' || why === 'war' || why === 'freedom' || why === 'needs') && r.chance(0.4)) {
+    } else if (
+      (why === 'mood' || why === 'housing' || why === 'war' || why === 'freedom' || why === 'needs') &&
+      r.chance(0.4)
+    ) {
       note(c, 'out', why, fam.length);
       for (const f of fam) removeAgent(w, f);
     }

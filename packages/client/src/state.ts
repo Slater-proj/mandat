@@ -81,6 +81,7 @@ export type PanelId =
   | 'rescue'
   | 'quests'
   | 'crafts'
+  | 'needs'
   | 'world';
 export type Tool =
   | { k: 'road'; level: 1 | 2 | 3 }

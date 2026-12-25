@@ -61,6 +61,7 @@ import { Face } from './face.tsx';
 import { Folk, Roots } from './heritage.tsx';
 import { Me } from './home.tsx';
 import { Nature, Population } from './life.tsx';
+import { HomeNeeds, Needs } from './needs.tsx';
 import { Counsel, Loans, Quarters, Vision } from './plan.tsx';
 import { Chroniques, Defense, Exil, Gestures, Habits, Recherche, Talk, Urbanisme } from './power.tsx';
 import { Quests } from './quest.tsx';
@@ -82,6 +83,7 @@ export const LAYERS: [string, string][] = [
   ['territory', 'Territoires'],
   ['veins', 'Gisements'],
   ['underground', 'Réseaux enterrés'],
+  ['needs', 'Besoins'],
   ['value', 'Attractivité'],
   ['standing', 'Niveau de vie'],
   ['price', 'Prix du terrain'],
@@ -1073,6 +1075,8 @@ export function Panels({ view }: { view: View }) {
   switch (S.panel) {
     case 'city':
       return <Ville c={c} />;
+    case 'needs':
+      return <Needs key={c.id} c={c} view={view} />;
     case 'budget':
       return <Budget key={c.id} c={c} />;
     case 'laws':
@@ -1458,6 +1462,7 @@ export function Info({ view }: { view: View }) {
             {b.price > 0 && <span>Valeur : {eur(b.price)}</span>}
           </p>
         )}
+        <HomeNeeds b={b} />
         <Recruit b={b} />
         <Evolve b={b} />
         <Squad id={b.id} view={view} />

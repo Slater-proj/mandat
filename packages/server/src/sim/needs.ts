@@ -16,6 +16,7 @@ import {
   NEED_IDS,
   NEEDS_OF_LIFE,
   type NeedId,
+  type NeedsDTO,
   NOTICE,
   OPENS,
   RESOURCES,
@@ -372,6 +373,21 @@ export function homeNeeds(w: World, b: Building) {
     ease: Math.round(b.ease),
     klass: CLASSES[k],
     list: l.map((q) => [q, Math.round(100 * has(w, q, b, i, o))] as [NeedId, number]),
+  };
+}
+export function needsDTO(c: City): NeedsDTO {
+  const { best: _, ...n } = c.needs,
+    s = n.shop;
+  return {
+    ...n,
+    met: Object.fromEntries(Object.entries(n.met).map(([k, v]) => [k, Math.round(v)])),
+    ease: n.ease.map(Math.round),
+    shop: {
+      want: Math.round(s.want),
+      sold: Math.round(s.sold),
+      room: Math.round(s.room * BUSY),
+      local: Math.round(s.local),
+    },
   };
 }
 /** Homes on the map, from quiet to fed up. */

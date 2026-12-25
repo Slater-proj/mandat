@@ -31,8 +31,8 @@ import {
   WEIGHT,
 } from '@mandat/shared';
 import { extract, veinDTOs } from './minerals.ts';
-import { remember, setJob } from './people.ts';
 import { gadgets } from './needs.ts';
+import { remember, setJob } from './people.ts';
 import { knows } from './progress.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
