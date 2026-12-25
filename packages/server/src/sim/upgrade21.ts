@@ -28,6 +28,8 @@ export const armyCity = (): ArmyCity => ({});
 export function armyV21(d: Save) {
   // Nobody held a building before.
   for (const u of d.units) Object.assign(u, { fort: 0, dug: 0, cut: 0 });
+  // Nor carried a marvel home.
+  Object.assign(d, { loot: [], spoils: [] });
 }
 
 /** Every field 1.8 adds to a town. */

@@ -34,6 +34,7 @@ import {
 import type { PlaceDTO } from './land.ts';
 import { LANDSCAPES } from './land.ts';
 import { type Feeling, GESTURES, type Gesture, type MoveReason } from './lives.ts';
+import type { PlunderDTO } from './plunder.ts';
 import type { PurseId } from './purse.ts';
 import { LOCAL_KEYS, type QuarterDTO } from './quarter.ts';
 import { RESOURCE_KEYS, type Resource, type Stock } from './resources.ts';
@@ -297,6 +298,7 @@ export const Command = z.discriminatedUnion('k', [
     goal: z.enum(Object.keys(GOALS) as [Goal, ...Goal[]]),
   }),
   z.object({ k: z.literal('peace'), city: z.number().int().min(0).max(15) }),
+  z.object({ k: z.literal('loot'), do: z.enum(['take', 'back', 'plea']), id: z.number().int().positive() }),
   z.object({ k: z.literal('pact'), city: z.number().int().min(0).max(15), on: z.boolean() }),
   /** Between a lord and its subjects: `city` is the subject, or anything when it speaks for itself. */
   z.object({
@@ -479,6 +481,8 @@ export interface BuildingDTO {
   q: number;
   /** 0 normal, 1 under construction, 2 derelict. */
   st: 0 | 1 | 2;
+  /** The works take it down. */
+  down?: 1;
   /** How far nature has taken it back, 0 to 100. */
   w: number;
   /** Wear that shows on its walls: 0 like new, 4 falling to pieces. */
@@ -1192,6 +1196,7 @@ export type ServerMsg =
       news: NewsDTO[];
       contracts: ContractDTO[];
       treaties: TreatyDTO[];
+      plunder: PlunderDTO;
       lines: LineDTO[];
       haulers: HaulerDTO[];
       weather: WeatherDTO;
@@ -1208,6 +1213,7 @@ export type ServerMsg =
       t: 'cities';
       cities: CityDTO[];
       treaties: TreatyDTO[];
+      plunder: PlunderDTO;
       contracts: ContractDTO[];
       me: MeDTO;
       weather: WeatherDTO;

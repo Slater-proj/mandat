@@ -435,7 +435,7 @@ export function quarters(w: World, k: War, c: City) {
       hh,
       RING,
       foot.filter((u) => u.k !== 'eng' && d2(u, hh) < 14),
-      guns > 0.25 ? 0.25 : 0.6,
+      guns > 0.25 ? 0.2 : 0.4,
       (b) => b.city === c.id,
     );
   if (!away && w.day - k.start >= 1)

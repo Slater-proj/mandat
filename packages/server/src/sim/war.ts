@@ -26,6 +26,7 @@ import { openCrisis, rel } from './crises.ts';
 import { closed, heldBy, isFoot, nooks, roomLeft, stepOut, vacate } from './garrison.ts';
 import { belligerence, feudOf, grudge, tale } from './heritage.ts';
 import { remember } from './people.ts';
+import { victory } from './plunder.ts';
 import { impeach } from './politics.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
@@ -405,6 +406,7 @@ export function endWar(w: World, k: War, winner: number, why: string) {
     for (const c of [A, B]) w.say(c.id, 'war', `Cessez-le-feu entre ${A.name} et ${B.name} : ${why}`, { big: true });
     return;
   }
+  victory(w, w.cities[winner], w.cities[enemyOf(k, winner)], winner !== k.a);
   fame(w, mayorOf(w, w.cities[winner]), 150);
   learn(w, w.cities[winner], 'arms', 60);
   const W = w.cities[winner],

@@ -69,6 +69,7 @@ import {
   LEAN,
   type LineDTO,
   type LoanDTO,
+  type Loot,
   MAP,
   type Mark,
   MIND_IDS,
@@ -91,15 +92,18 @@ import {
   type RouteDTO,
   RULE_REST,
   type RuinDTO,
+  raiseHours,
   resize,
   type SalvoDTO,
   type ScenarioId,
   type Service,
   type ServiceKey,
+  type Spoil,
   type TalentId,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
   type TripDTO,
+  takeHours,
   taken,
   UNITS,
   VETERANCY,
@@ -232,6 +236,8 @@ export interface Agent {
   rum: [number, number, number, number][];
 }
 export interface Building {
+  /** A marvel on the move: 1 being taken down, 2 being put up again from its crates. */
+  away?: 0 | 1 | 2;
   id: number;
   type: BType;
   x: number;
@@ -944,6 +950,9 @@ export class World {
   rumours: Rumour[] = [];
   /** Rubble on the map, and the ruin lying on each cell (its number, 0 for none). */
   ruins: Ruin[] = [];
+  /** Marvels carried off after a war, and rights of the last winners. See plunder.ts. */
+  loot: Loot[] = [];
+  spoils: Spoil[] = [];
   rubble = new Int32Array(CELLS);
   /** Scheduled transport, derived from stations, tracks, ports and airports (see transport.ts). */
   lines: LineDTO[] = [];
@@ -1376,17 +1385,19 @@ export function siteTicks(b: Building) {
     hours =
       b.type === 'cabin'
         ? 0
-        : marvelOf(b.type)
-          ? marvelHours(marvelOf(b.type)!)
-          : d.cat === 'zone'
-            ? (5 + b.lv * 4) * (1 + (b.n - 1) * 0.35)
-            : b.type === 'park'
-              ? 4
-              : b.n === 1
-                ? 12
-                : d.cost > 15000
-                  ? 36
-                  : 22;
+        : b.away
+          ? (b.away === 1 ? takeHours : raiseHours)(marvelOf(b.type)!)
+          : marvelOf(b.type)
+            ? marvelHours(marvelOf(b.type)!)
+            : d.cat === 'zone'
+              ? (5 + b.lv * 4) * (1 + (b.n - 1) * 0.35)
+              : b.type === 'park'
+                ? 4
+                : b.n === 1
+                  ? 12
+                  : d.cost > 15000
+                    ? 36
+                    : 22;
   return hours * TICKS_PER_HOUR;
 }
 const b64 = (a: Uint8Array | Float32Array | Int32Array) =>
@@ -1453,6 +1464,8 @@ const FIELDS = [
   'rumours',
   'opened',
   'ruins',
+  'loot',
+  'spoils',
   'era',
   'salvos',
   'dim',

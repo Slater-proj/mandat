@@ -20,6 +20,7 @@ export * from './land.ts';
 export * from './lives.ts';
 export * from './marvels.ts';
 export * from './nuisance.ts';
+export * from './plunder.ts';
 export * from './protocol.ts';
 export * from './purse.ts';
 export * from './quarter.ts';

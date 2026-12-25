@@ -111,6 +111,7 @@ export const buildingDTO = (b: Building): BuildingDTO => ({
   look: b.look,
   till: b.why === 'En chantier' && !b.dead ? b.ready : 0,
   long: b.why === 'En chantier' && !b.dead ? siteTicks(b) : 0,
+  ...(b.away === 1 && { down: 1 as const }),
 });
 /** Young of the year, drawn smaller than their parents. */
 const cubs = (w: World, h: Herd) => h.m.reduce((n, m) => n + (isAdult(w, h.k, m) ? 0 : 1), 0);

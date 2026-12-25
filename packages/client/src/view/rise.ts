@@ -22,7 +22,9 @@ export const steps = (b: { f: number; lv: number; type?: string }) =>
 /** Step reached at a tick, from 0. Renovations are short works: they start on a building that already stands. */
 export function step(b: BuildingDTO, tick: number) {
   if (!b.till) return 0;
-  const done = 1 - (b.till - tick) / Math.max(1, b.long);
+  const left = (b.till - tick) / Math.max(1, b.long),
+    // A marvel carried off comes down the same way it went up.
+    done = b.down ? left : 1 - left;
   return Math.max(0, Math.min(steps(b) - 1, Math.floor(done * steps(b))));
 }
 const SLAB = [0.44, 0.42, 0.38];
