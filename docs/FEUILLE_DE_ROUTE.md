@@ -172,6 +172,41 @@ Issue d'un essai de la version en ligne par le commanditaire. Chaque point est r
 - [x] M4 **Course** : un maire voisin riche et sans dettes peut en bâtir une avant vous ; toute la région l'apprend.
 - [x] M5 **Matières** : marbre et acier polis, roche nue, dans les trois niveaux de graphismes.
 
+## Version 1.9 (en cours) : une ville qui vit, à la bonne échelle
+
+Demandé après la 1.8. Chaque ligne part de ce que le jeu fait déjà, pour l'améliorer plutôt que le doubler.
+
+### Images
+- [ ] Militaires du même dessin que les passants : mêmes corps, mêmes proportions, uniformes et armes soignés, aux fenêtres comme dans la rue
+- [ ] Façades plus détaillées de près : encadrements, corniches, balcons, gouttières, volets, vitrines, toits équipés ; mêmes couleurs dans les trois qualités
+- [ ] Échelle réelle : aéroport, centre spatial et base de lancement agrandis, avions et fusées justes face aux habitants
+
+### Ordre public
+- [ ] Immeubles vides occupés par des squatteurs : tolérer, reloger ou faire évacuer par la police, avec des suites pour chaque choix
+- [ ] Manifestations pacifiques ou violentes (vitrines, mobilier urbain, feux de poubelle) : laisser faire, encadrer ou disperser
+- [ ] Patrouilles visibles qui arrêtent les hors-la-loi ; quartiers plus ou moins sûrs selon leur vie réelle
+
+### Secours
+- [ ] Ambulances qui vont chercher les malades chez eux et les blessés sur les accidents et les incendies
+- [ ] Canadairs : aérodrome spécial avec bassin et hangars, avions qui y restent garés, écopage sur l'eau, largage sur les feux de forêt et de ville
+- [ ] Parc d'avions persistant : chaque avion a sa place, roule, décolle, revient ; achat, entretien, retraite
+
+### Vie de la ville
+- [ ] Concerts au stade, fêtes de quartier, enfants qui jouent, mariages dans les lieux de culte
+- [ ] Lieux de culte de plusieurs religions, aussi soignés que les merveilles
+- [ ] Spiritualité et radicalité de la population, nées de la société qu'on bâtit ; dans toutes les croyances comme hors d'elles, jamais liées à une seule
+- [ ] Tensions entre extrêmes si on les laisse monter ; attentats très rares, évitables, avec secours, deuil et enquête
+
+### Commerce
+- [ ] Zones commerciales : hypermarchés et grandes enseignes inventées (alimentation, mode, high-tech, bricolage, meubles), qui ouvrent plusieurs magasins reconnaissables
+- [ ] Produits rares ou de qualité liés à l'import et à l'export
+- [ ] Quartiers marqués : affaires, usines, résidences, maisons, beaux quartiers, logements sociaux avec plus de difficultés
+
+### Grands projets
+- [ ] Merveilles, arme atomique et grande fusée bien plus longues et chères, par étapes : études, essais, construction
+- [ ] Espace : essais moteur au sol, petit lanceur, lanceur moyen, puis la grande fusée ; on lance chaque recherche en cliquant sur le site, avec argent et savants engagés
+- [ ] Vol complet : séparation en altitude, retour du premier étage, puis retour du vaisseau une fois sa mission finie
+
 ## Après la 1.7 (proposé)
 Issue de la revue de la 1.5, puis de celle des grands jeux de gestion et de stratégie (liste E). Dans chaque liste, le plus utile d'abord.
 
