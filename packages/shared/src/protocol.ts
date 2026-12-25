@@ -38,6 +38,7 @@ import { LANDSCAPES } from './land.ts';
 import type { Album, LoreDTO } from './legends.ts';
 import type { HeirloomDTO, ListingDTO } from './listing.ts';
 import { type Feeling, GESTURES, type Gesture, type MoveReason } from './lives.ts';
+import { MEDIA_ACTS, type PressDTO } from './media.ts';
 import {
   GAME_SWITCH_KEYS,
   type GameSwitch,
@@ -286,6 +287,12 @@ export const Command = z.discriminatedUnion('k', [
     k: z.literal('union'),
     u: z.union([z.literal(0), z.literal(1), z.literal(2)]),
     v: z.enum(['grant', 'word']),
+  }),
+  /** Something the mayor asks of a newsroom: 0 the newspaper, 1 the radio, 2 the television. */
+  z.object({
+    k: z.literal('media'),
+    m: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+    v: z.enum(MEDIA_ACTS),
   }),
   z.object({ k: z.literal('squat'), b: z.number().int(), v: z.enum(SQUAT_ANSWERS) }),
   z.object({ k: z.literal('roadworks'), v: z.union([z.literal(0), z.literal(1), z.literal(2)]) }),
@@ -951,6 +958,7 @@ export interface CityDTO {
   } & Record<GameSwitch, boolean>;
   /** The three unions, in the order of UNIONS, and the strike announced or under way. */
   unions: UnionDTO[];
+  press: PressDTO;
   stoppage: StrikeDTO | null;
   nature: { now: NatureYear; last: NatureYear };
   tech: { done: string[]; cur: string; pts: number; rate: number };

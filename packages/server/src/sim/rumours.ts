@@ -8,6 +8,7 @@
 import { ADULT, MAP, REPLIES, RUMOURS, type RumourKind, type RumourReply } from '@mandat/shared';
 import { scandal } from './crime.ts';
 import { has } from './levers.ts';
+import { fog } from './media.ts';
 import { align, remember } from './people.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
@@ -132,7 +133,8 @@ export function rumoursDaily(w: World, c: City) {
   const mine = w.rumours.filter((r) => r.city === c.id),
     r = w.rng;
   // Doubt fades by itself, faster in a head that has seen other stories.
-  const calm = has(c, 'press') ? 0.93 : 0.965,
+  // Where nobody believes the news any more, the street tells its own.
+  const calm = Math.min(0.985, (has(c, 'press') ? 0.93 : 0.965) ** (1 / fog(c))),
     n = new Map<number, [number, number, number[]]>(mine.map((q) => [q.id, [0, 0, [0, 0, 0, 0]]]));
   let pop = 0;
   for (const a of w.people(c.id)) {

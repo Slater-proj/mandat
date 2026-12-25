@@ -52,6 +52,7 @@ import { livesDaily, seedHermits } from './lives.ts';
 import { stranded } from './lots.ts';
 import { marchesDaily, marchesHourly, of as marchOf, temper } from './marches.ts';
 import { marvelsDaily } from './marvels.ts';
+import { handler, mediaDaily } from './media.ts';
 import { complete, decide } from './mind.ts';
 import { hearsay } from './minerals.ts';
 import { wavesDaily } from './moves.ts';
@@ -396,6 +397,7 @@ const TOWN: CityJob[] = [
     crimeDaily(w, c);
     crisesDaily(w, c);
     rumoursDaily(w, c);
+    mediaDaily(w, c);
     councilDaily(w, c);
     debateDaily(w, c);
     politicsDaily(w, c);
@@ -430,6 +432,9 @@ function street(w: World, c: City) {
   if (m) apply(w, c, { k: 'march', id: m.id, v: temper(w, c, m) });
   const u = parley(w, c);
   if (u) apply(w, c, { k: 'union', ...u });
+  // The deputy speaks to the press with their own honesty, an NPC mayor with theirs.
+  const q = handler(w, c, c.player ? c.deputy.honesty : c.persona.honest);
+  if (q) apply(w, c, { k: 'media', m: q.m as 0 | 1 | 2, v: q.v });
   deal(w, c);
 }
 /** Who decides in this town today: its NPC mayor, its deputy, or nobody when the player is there. */

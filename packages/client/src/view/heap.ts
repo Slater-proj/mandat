@@ -51,25 +51,48 @@ function fence(k: Kit, x: number, y: number, z: number, r: number[]) {
   bar(0, 0.012, 0.15, 0.003);
   for (let i = 0; i < 12; i++) bar(-0.075 + (i * 0.15) / 11, 0.04, 0.0022, 0.06);
 }
+/** A slab of tarmac or a kerb stone, broken: no two alike. */
+function rubble(k: Kit, x: number, y: number, z: number, d: number, i: number) {
+  const g = new T.DodecahedronGeometry(d, 0);
+  g.scale(1.1, 0.62, 0.95);
+  g.rotateY(i * 2.4);
+  g.rotateZ((hash(i * 3.1) - 0.5) * 0.7);
+  g.translate(x, y, z);
+  k.add(g, ['#5d5c59', '#4b4c4e', '#77736a', '#8b857a'][i % 4]);
+}
+/** A rubbish bag: a soft lump, tied at the top. */
+function sack(k: Kit, x: number, y: number, z: number, i: number) {
+  const g = new T.SphereGeometry(0.027, 9, 7),
+    p = g.attributes.position;
+  for (let j = 0; j < p.count; j++) {
+    const a = Math.atan2(p.getZ(j), p.getX(j)),
+      m = 1 + 0.09 * Math.sin(a * 5 + i) + 0.06 * Math.sin(p.getY(j) * 190 + i);
+    p.setXYZ(j, p.getX(j) * m, p.getY(j) * (p.getY(j) > 0 ? 0.92 : 0.6), p.getZ(j) * m);
+  }
+  const knot = new T.ConeGeometry(0.007, 0.016, 7),
+    c = ['#20242a', '#2b3037', '#20242a', '#39506a', '#4a4f45'][i % 5];
+  for (const q of [g, knot]) {
+    if (q === knot) q.translate(0, 0.03, 0);
+    q.rotateZ((hash(i * 5.7) - 0.5) * 0.9);
+    q.rotateY(i * 1.9);
+    q.translate(x, y, z);
+    q.computeVertexNormals();
+    k.add(q, c);
+  }
+}
 export const FRAY = {
   /** The whole width of a street, lower on the pavements. */
   pile(k: Kit) {
     const r = (i: number) => hash(i * 7.31) - 0.5;
-    // What is underneath, dark and packed: nothing shows through the heap.
-    for (let i = 0; i < 16; i++) {
-      const x = -0.36 + (i * 0.72) / 15,
-        h = 0.034 + 0.03 * Math.cos(x * 3.4) + r(i) * 0.014;
-      chunk(
-        k,
-        x,
-        h / 2,
-        r(i + 40) * 0.05,
-        0.07,
-        h,
-        0.085 + r(i + 80) * 0.03,
-        [r(i) * 0.5, r(i + 9) * 1.4, r(i + 5) * 0.4],
-        ['#5b4a36', '#4a4d50', '#6a5539', '#57524a'][i % 4],
-      );
+    // What is underneath: torn paving, then rubbish bags piled on it. Nothing shows through the heap.
+    for (let i = 0; i < 34; i++) {
+      const x = -0.375 + (i * 0.75) / 33;
+      rubble(k, x, 0.012, r(i + 40) * 0.09, 0.024 + r(i + 80) * 0.012, i);
+    }
+    for (let i = 0; i < 30; i++) {
+      const x = r(i + 120) * 0.68,
+        top = 0.05 * Math.cos(x * 3.2);
+      sack(k, x, 0.018 + (i % 3) * 0.5 * top, r(i + 160) * 0.07 * (1 - (i % 3) * 0.3), i);
     }
     // Two bins lying down, a third one still standing.
     for (const [x, z, a, c] of [

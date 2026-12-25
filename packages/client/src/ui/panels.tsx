@@ -65,6 +65,7 @@ import { Garrison } from './garrison.tsx';
 import { Folk, Roots } from './heritage.tsx';
 import { Me } from './home.tsx';
 import { Nature, Population } from './life.tsx';
+import { Media } from './media.tsx';
 import { Heirlooms, HomeNeeds, Listing, Needs } from './needs.tsx';
 import { Counsel, Loans, Quarters, Vision } from './plan.tsx';
 import { Spoils } from './plunder.tsx';
@@ -932,7 +933,7 @@ function Journal({ view }: { view: View }) {
   return (
     <Sheet title="Journal" onClose={close}>
       <div class="chips tabs">
-        {['La Gazette', 'En direct', 'Chroniques'].map((t, i) => (
+        {['La Gazette', 'Médias', 'En direct', 'Chroniques'].map((t, i) => (
           <button
             type="button"
             key={t}
@@ -946,7 +947,9 @@ function Journal({ view }: { view: View }) {
       </div>
       {tab === 0 && c ? (
         <Gazette c={c} view={view} />
-      ) : tab === 2 && c ? (
+      ) : tab === 1 && c ? (
+        <Media c={c} view={view} />
+      ) : tab === 3 && c ? (
         <Chroniques c={c} />
       ) : (
         <>

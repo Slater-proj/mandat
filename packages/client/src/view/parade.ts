@@ -304,7 +304,8 @@ export class Streets {
         a = p.a + turn;
       v.hand(
         id,
-        'police',
+        // Escorting is done in uniform; clearing a street is done behind a helmet.
+        m.v === 'disperse' ? 'swat' : 'police',
         p.x,
         y,
         p.z,

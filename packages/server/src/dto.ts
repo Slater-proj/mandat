@@ -64,6 +64,7 @@ import { loreDTO } from './sim/legends.ts';
 import { listingDTO, patrimony } from './sim/listing.ts';
 import { goalProgress } from './sim/lives.ts';
 import { levelOf, officers, present } from './sim/marches.ts';
+import { pressDTO } from './sim/media.ts';
 import { helpFor } from './sim/meet.ts';
 import { homeNeeds, needsDTO, needsLayer } from './sim/needs.ts';
 import { badNeighbour } from './sim/nuisance.ts';
@@ -381,6 +382,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     greens: { ...c.greens, pruned: r(c.greens.pruned), leaves: r(c.greens.leaves) },
     game: gameDTO(w, c),
     unions: unionsDTO(w, c),
+    press: pressDTO(w, c, !!p && (c.player === p.id || p.admin)),
     stoppage: c.stoppage ? { u: c.stoppage.u, day: c.stoppage.day, ...toll(w, c) } : null,
     nature: c.nature,
     tech: { ...c.tech, pts: r(c.tech.pts) },

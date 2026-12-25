@@ -128,6 +128,7 @@ import type { Hauler } from './haulers.ts';
 import { newHouse } from './house.ts';
 import { seedAway } from './journeys.ts';
 import type { March } from './marches.ts';
+import { newPress } from './media.ts';
 import { migrate2, type Save } from './migrate.ts';
 import { type Deposit, seedVeins } from './minerals.ts';
 import { blankFlows, type Wave } from './moves.ts';
@@ -1597,6 +1598,8 @@ export function deserialize(json: string): World {
   if (d.v >= 21 && !d.lore) legendsV21(d);
   if (d.v === 21) migrate21(d);
   if (d.v === 22 && d.cities.some((c: City) => !c.unions)) strikesV22(d);
+  // Newsrooms came a little later still.
+  for (const c of d.cities) c.press ??= newPress();
   if (d.v !== 22) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),

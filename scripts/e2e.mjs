@@ -369,6 +369,8 @@ try {
       town = await calm();
     }
     ok(town, 'une ville voisine n’est pas en campagne');
+    // The sheet still shows the town seen before until it is drawn again: its button would send time to the wrong place.
+    await back.waitForFunction((n) => document.querySelector('.top')?.textContent.includes(n), town);
     const d0 = await back.evaluate(() => window.mandat.S.tick);
     // Clicked at once: the sheet is drawn again too often for a slow machine to see the button stand still.
     await until(
@@ -388,17 +390,19 @@ try {
     await shot(back, '23-accelere');
     await back.waitForSelector('.modal.wide');
     await shot(back, '24-campagne');
-    ok(
-      await back.evaluate(
-        ([n, t]) => {
-          const { S } = window.mandat;
-          // It may well open the same day: only the campaign itself is promised.
-          return S.tick > t && S.cities.find((c) => c.name === n).election.campaign;
-        },
-        [town, d0],
-      ),
-      `accéléré jusqu’à la campagne de ${town}`,
+    // Any other news of those days opens the same kind of window: what counts is the campaign itself, once time has run.
+    await until(
+      () =>
+        back.evaluate(
+          ([n, t]) => {
+            const { S } = window.mandat;
+            return S.tick > t && S.cities.find((c) => c.name === n).election.campaign;
+          },
+          [town, d0],
+        ),
+      `campagne de ${town}`,
     );
+    ok(true, `accéléré jusqu’à la campagne de ${town}`);
     await back.context().close();
   }
   if (what === 'civique') {

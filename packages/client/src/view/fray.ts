@@ -114,7 +114,7 @@ function shields(st: Streets, m: MarchDTO, front: number, rush: number) {
         : st.on(m.way, line + back, side),
       y = v.yRoad(p.x, p.z),
       a = p.a + Math.PI;
-    v.hand(8e6 + m.i * 80 + i, 'police', p.x, y, p.z, a, rush > 0.05 ? 'run' : held ? 'guard' : 'idle', rush > 0.05);
+    v.hand(8e6 + m.i * 80 + i, 'swat', p.x, y, p.z, a, rush > 0.05 ? 'run' : held ? 'guard' : 'idle', rush > 0.05);
     if (held && rank < 2) st.put('shield', p.x + Math.sin(a) * 0.036, y + 0.02, p.z + Math.cos(a) * 0.036, a);
   }
   if (!truck) return;

@@ -50,6 +50,7 @@ import { alms } from './legends.ts';
 import { has, holding, lever } from './levers.ts';
 import { ceiling, charm, listingDaily, patrimony } from './listing.ts';
 import { openTrack, plotAt, vacant, wanted } from './lots.ts';
+import { swayed } from './media.ts';
 import { go } from './mind.ts';
 import { departures, note, surge, turnYear, waveMark } from './moves.ts';
 import { harsh } from './nature.ts';
@@ -613,7 +614,8 @@ function trust(w: World, c: City, a: Agent, i: number, tax: number) {
       (c.policies.includes('cult') ? 6 - a.edu * 2.5 : 0) +
       (c.policies.includes('freePress') ? 2 : 0) +
       lever(c, 'trust') -
-      (a.rum.length ? doubt(w, a) : 0),
+      (a.rum.length ? doubt(w, a) : 0) +
+      swayed(w, c, a),
   );
   a.trust += (target - a.trust) * 0.1;
 }

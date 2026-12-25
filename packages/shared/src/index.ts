@@ -23,6 +23,7 @@ export * from './legends.ts';
 export * from './listing.ts';
 export * from './lives.ts';
 export * from './marvels.ts';
+export * from './media.ts';
 export * from './nature.ts';
 export * from './needs.ts';
 export * from './nuisance.ts';
