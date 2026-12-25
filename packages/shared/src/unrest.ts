@@ -1,5 +1,6 @@
 /** The street against the mayor: marches, and people who move into empty buildings. Same words for the server and the map. */
 import { cx, cy, TICKS_PER_HOUR } from './constants.ts';
+import { DEMANDS } from './unions.ts';
 
 /** What a mayor can answer to a march. */
 export const MARCH_ANSWERS = ['none', 'hear', 'escort', 'disperse'] as const;
@@ -38,8 +39,11 @@ export const SQUAT_CHOICES: Record<SquatAnswer, { name: string; desc: string }> 
 export const SIGNED = 7,
   REHOUSED = 380;
 
-/** Hours of gathering, of walking and of standing before the town hall, and the hour the first ones arrive. */
-export const MARCH_AT = 16,
+/**
+ * Hours of gathering, of walking and of standing before the town hall, and the hour the first ones arrive. In the morning,
+ * on a working day: whoever walks is not at work.
+ */
+export const MARCH_AT = 10,
   GATHER = 1,
   WALK = 2,
   STAND = 2;
@@ -62,6 +66,14 @@ export interface MarchDTO {
   p: number;
   b: number;
   j: number;
+  /** Union that called for it (index in UNIONS), -1 when the inhabitants did it alone. */
+  s: number;
+  /** Once it is a riot: how far along the way the two sides face each other. */
+  f?: number;
+  /** Barricades: place along the way, solidity from 0 to 100, and whether it burns. */
+  bars: [number, number, boolean][];
+  /** Wounded among the crowd and among the police, cars burnt. */
+  h: [number, number, number];
 }
 export interface SquatDTO {
   b: number;
@@ -74,7 +86,8 @@ export interface SquatDTO {
   v: SquatAnswer;
 }
 /** How far the head of the march has come, in cells along its way. */
-export function headOf(m: Pick<MarchDTO, 'at' | 'way'>, tick: number): number {
+export function headOf(m: Pick<MarchDTO, 'at' | 'way' | 'f'>, tick: number): number {
+  if (m.f !== undefined) return m.f;
   const t = (tick - m.at) / TICKS_PER_HOUR - GATHER;
   return Math.max(0, Math.min(1, t / WALK)) * (m.way.length - 1);
 }
@@ -94,6 +107,7 @@ export function alongWay(way: number[], s: number): { x: number; y: number; a: n
 }
 /** What is written on the signs. */
 export const SLOGANS: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(DEMANDS).map(([k, d]) => [k, d.slogan])),
   lowTaxes: 'Trop d’impôts',
   healthcare: 'Des soins, maintenant',
   schooling: 'Une école pour nos enfants',

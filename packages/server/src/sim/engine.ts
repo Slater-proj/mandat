@@ -68,6 +68,7 @@ import { quartersDaily } from './quarters.ts';
 import { questsDaily } from './quest.ts';
 import { regimeDaily } from './regime.ts';
 import { renewalDaily } from './renewal.ts';
+import { riotTick } from './riot.ts';
 import { streetsDaily } from './roadworks.ts';
 import { rumoursDaily } from './rumours.ts';
 import { sitesHourly } from './sites.ts';
@@ -78,7 +79,9 @@ import { austerity } from './steward.ts';
 import { refreshLines, transportDaily } from './transport.ts';
 import { treatiesDaily } from './treaties.ts';
 import { cartHourly, crewsOut, runsTick } from './trucks.ts';
+import { parley, unionsDaily } from './unions.ts';
 import { cityV21 } from './upgrade21.ts';
+import { cityV22 } from './upgrade22.ts';
 import { caution, steered, visionDaily } from './vision.ts';
 import { produce, warDaily, warTick } from './war.ts';
 import { derelictDaily } from './works.ts';
@@ -233,6 +236,7 @@ export function blankCity(w: World, i: number, name: string): City {
     ...cityV10(),
     ...cityV16(newFolk(w), r.pick(MIND_IDS)),
     ...cityV21(),
+    ...cityV22(w.day),
   };
   {
     const q = c.persona;
@@ -318,6 +322,7 @@ export function step(w: World, o: EngineOpts) {
   wrathTick(w);
   faunaTick(w);
   hazardsTick(w);
+  if (w.marches.length) riotTick(w);
   speechTick(w);
   legendsTick(w, () => w.players.some(o.online ?? (() => true)));
   if (w.tick % (TICKS_PER_HOUR * 3) === 0) {
@@ -394,6 +399,7 @@ const TOWN: CityJob[] = [
     councilDaily(w, c);
     debateDaily(w, c);
     politicsDaily(w, c);
+    unionsDaily(w, c);
     marchesDaily(w, c);
     squatsDaily(w, c);
   },
@@ -422,6 +428,8 @@ const LAST: Job[] = [
 function street(w: World, c: City) {
   const m = marchOf(w, c);
   if (m) apply(w, c, { k: 'march', id: m.id, v: temper(w, c, m) });
+  const u = parley(w, c);
+  if (u) apply(w, c, { k: 'union', ...u });
   deal(w, c);
 }
 /** Who decides in this town today: its NPC mayor, its deputy, or nobody when the player is there. */

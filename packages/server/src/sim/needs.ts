@@ -29,6 +29,7 @@ import { classOf } from './estate.ts';
 import { lively } from './listing.ts';
 import { mark, remember } from './people.ts';
 import { clamp } from './rng.ts';
+import { hands } from './strikes.ts';
 import { efficiency } from './works.ts';
 import type { Agent, Building, City, World } from './world.ts';
 
@@ -130,7 +131,7 @@ const VAT = 0.12;
 export function market(w: World, c: City): number {
   const s = c.needs.shop;
   s.want = c.classes.reduce((t, n, k) => t + n * BASKET[k], 0);
-  s.room = w.of(c.id, 'com').reduce((t, b) => t + (b.on ? b.work.length * SELLS : 0), 0);
+  s.room = w.of(c.id, 'com').reduce((t, b) => t + (b.on ? hands(w, b) * SELLS : 0), 0);
   s.local = 0;
   s.sold = 0;
   // People passing through buy a little, whatever the number of inhabitants.
@@ -139,7 +140,7 @@ export function market(w: World, c: City): number {
 /** What one shop takes from the stock of the town. */
 export function sale(w: World, c: City, b: Building, pull: number): number {
   const s = c.needs.shop,
-    ask = b.work.length * SELLS * pull,
+    ask = hands(w, b) * SELLS * pull,
     q = Math.min(ask, c.stock.goods);
   s.sold += ask;
   s.local += q;

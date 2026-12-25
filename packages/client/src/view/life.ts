@@ -11,6 +11,7 @@ import {
   MAP,
   MARVEL_KEYS,
   ROUTE_HUES,
+  UNIONS,
   UNIT_KINDS,
   UNITS,
   WATER,
@@ -29,6 +30,7 @@ import { Garrisons } from './garrison.ts';
 import { PENS, rides } from './leisure.ts';
 import { Menagerie } from './menagerie.ts';
 import { gear, MAST } from './models.ts';
+import type { Sign } from './parade.ts';
 import { busy, hoist, inWorks, mast } from './rise.ts';
 import { Rockets } from './rockets.ts';
 import { Ruins } from './ruins.ts';
@@ -1552,9 +1554,9 @@ export class Life {
     });
     this.done('podium', l.length);
   }
-  signs(l: [number, number, number, number][]) {
-    l.forEach(([x, y, z, a], i) => {
-      this.put('sign', i, x, y, z, a, 1.3 * FOLK, ['#ffffff', '#ffd84a', '#ff8f7a'][i % 3]);
+  signs(l: Sign[]) {
+    l.forEach(([x, y, z, a, u], i) => {
+      this.put('sign', i, x, y, z, a, 1.3 * FOLK, UNIONS[u ?? -1]?.color ?? ['#ffffff', '#ffd84a', '#ff8f7a'][i % 3]);
     });
     this.done('sign', l.length);
   }

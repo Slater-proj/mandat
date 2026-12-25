@@ -149,7 +149,7 @@ import {
   needsV21,
   newLore,
 } from './upgrade21.ts';
-import { migrate21 } from './upgrade22.ts';
+import { type CityV22, migrate21, strikesV22 } from './upgrade22.ts';
 import { CONVICTION } from './views.ts';
 
 export type Act =
@@ -562,7 +562,7 @@ export interface Flows {
   died: number;
   years: number;
 }
-export interface City extends CityV21 {
+export interface City extends CityV21, CityV22 {
   id: number;
   name: string;
   x: number;
@@ -1596,6 +1596,7 @@ export function deserialize(json: string): World {
   if (d.v === 21 && d.cities.some((c: City) => !c.heirlooms)) needsV21(d);
   if (d.v >= 21 && !d.lore) legendsV21(d);
   if (d.v === 21) migrate21(d);
+  if (d.v === 22 && d.cities.some((c: City) => !c.unions)) strikesV22(d);
   if (d.v !== 22) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),

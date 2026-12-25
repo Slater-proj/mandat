@@ -5308,3 +5308,30 @@ details summary {
   align-items: center;
   justify-content: center;
 }
+/* One card per union, under its own colour. */
+.union {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  margin-top: 8px;
+  background: var(--wash);
+  border-radius: var(--r);
+  border-left: 5px solid var(--camp);
+}
+.union header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: baseline;
+}
+.union header small {
+  color: var(--soft);
+}
+.union p {
+  margin: 0;
+}
+.union footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

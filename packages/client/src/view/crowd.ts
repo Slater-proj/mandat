@@ -33,6 +33,11 @@ const DO = {
   run: [['jog'], ['runF'], 1],
   ski: [['idle+ski'], ['idleF+ski'], 4],
   board: [['idle+board'], ['idleF+board'], 4],
+  // A throw is two attitudes and the passage from one to the other.
+  aim: [['idle+aim'], ['idleF+aim'], 4],
+  hurl: [['idle+hurl'], ['idleF+hurl'], 4],
+  guard: [['idle+guard'], ['idleF+guard'], 4],
+  nurse: [['idle+nurse'], ['idleF+nurse'], 4],
 } as const;
 /** Attitudes nobody captured: made from a movement by bending joints. Negative swings a limb forward. */
 const BENDS: Record<string, Bend> = {
@@ -58,6 +63,56 @@ const BENDS: Record<string, Bend> = {
     R_UpperArm: [-1.15, -0.12],
     L_Forearm: [-1.75, -0.3],
     R_Forearm: [-1.75, 0.3],
+  },
+  // The arm behind the head, the weight on the back leg.
+  aim: {
+    Spine: [-0.16, 0.35],
+    Neck: [0.05, -0.3],
+    R_UpperArm: [-2.7, -0.35],
+    R_Forearm: [-1.35, 0],
+    L_UpperArm: [-1.2, 0.25],
+    L_Forearm: [-0.3, 0],
+    L_Thigh: [-0.35],
+    R_Thigh: [0.3],
+    R_Calf: [0.35],
+  },
+  hurl: {
+    Spine: [0.42, -0.3],
+    Neck: [-0.3, 0.2],
+    R_UpperArm: [-1.35, 0.1],
+    R_Forearm: [-0.15, 0],
+    L_UpperArm: [0.5, 0.3],
+    L_Forearm: [-0.7, 0],
+    L_Thigh: [-0.55],
+    L_Calf: [0.5],
+    R_Thigh: [0.45],
+    R_Calf: [0.3],
+  },
+  // Knees bent, the shield held in front by the left arm, the right one ready.
+  guard: {
+    Spine: [0.22],
+    Neck: [-0.18],
+    L_Thigh: [-0.55, 0.12],
+    L_Calf: [0.75],
+    R_Thigh: [0.05, -0.12],
+    R_Calf: [0.45],
+    L_UpperArm: [-0.75, -0.1],
+    L_Forearm: [-1.2, -0.35],
+    R_UpperArm: [0.15, -0.35],
+    R_Forearm: [-1.1, 0],
+  },
+  // On one knee beside somebody on the ground.
+  nurse: {
+    Spine: [0.55],
+    Neck: [0.15],
+    L_Thigh: [-1.45],
+    L_Calf: [1.5],
+    R_Thigh: [-0.1],
+    R_Calf: [1.6],
+    L_UpperArm: [-0.9, 0.05],
+    R_UpperArm: [-0.9, -0.05],
+    L_Forearm: [-0.5],
+    R_Forearm: [-0.5],
   },
   board: {
     Spine: [0.3],

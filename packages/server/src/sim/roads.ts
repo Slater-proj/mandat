@@ -1,4 +1,16 @@
-import { CELLS, cx, cy, fair, idx, levelOver, MAP, nextNode, onResize, ROAD_CAPACITY } from '@mandat/shared';
+import {
+  CELLS,
+  cx,
+  cy,
+  fair,
+  idx,
+  levelOver,
+  MAP,
+  nextNode,
+  onResize,
+  ROAD_CAPACITY,
+  TICKS_PER_HOUR,
+} from '@mandat/shared';
 import type { World } from './world.ts';
 
 /** Wear from which drivers avoid a street. Tracks are above it too. */
@@ -46,7 +58,24 @@ export class RoadNet {
   comp = new Int32Array(CELLS);
   edgeCells: number[] = [];
   private q = new Int32Array(CELLS * 2);
+  /** Streets a march has taken, and which marches those were. */
+  private taken = new Set<number>();
+  private crowds = 0;
   constructor(private w: World) {}
+  /**
+   * Nobody drives through a march: its streets are closed an hour before it gathers. Worked out from the marches alone,
+   * so that a world reloaded in the middle of one sends its drivers the same way.
+   */
+  private closures() {
+    const l = this.w.marches;
+    let s = 0;
+    for (const m of l) if (this.w.tick >= m.at - TICKS_PER_HOUR) s += m.id;
+    if (s === this.crowds) return;
+    this.crowds = s;
+    this.taken.clear();
+    for (const m of l) if (this.w.tick >= m.at - TICKS_PER_HOUR) for (const i of m.way) this.taken.add(i);
+    this.gv = 0;
+  }
   bump() {
     this.version++;
   }
@@ -83,7 +112,7 @@ export class RoadNet {
   }
   /** Time to leave `n` in direction `k`. */
   private step(n: number, k: number) {
-    if (this.upper && this.to[n * 4 + k] >= MARK) return WRONG;
+    if ((this.upper && this.to[n * 4 + k] >= MARK) || this.taken.has(n)) return WRONG;
     return n >= CELLS
       ? STEP[levelOver(this.w.over[n - CELLS])]
       : STEP[this.w.road[n]] + this.w.crowd[n] + (this.w.surf[n] >= POOR ? ROUGH : 0);
@@ -112,6 +141,7 @@ export class RoadNet {
   }
   /** Numbers the streets again after a change, and forgets every field. */
   private graph() {
+    if (this.w.marches.length || this.crowds) this.closures();
     if (this.gv === this.version) return;
     this.gv = this.version;
     this.fields.clear();
