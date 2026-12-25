@@ -167,8 +167,7 @@ function dread(w: World, c: City, f: number) {
   // Where people are, right now.
   const crowd = new Map<number, Agent[]>();
   for (const a of w.people(c.id)) {
-    const t = w.trips.get(a.id);
-    if (!a.at || a.jail || (t && t.s + t.d > w.tick)) continue;
+    if (!a.at || a.jail || w.onTheWay(a.id)) continue;
     const b = w.buildings.get(a.at);
     if (!b || b.type === 'res' || b.creed === f) continue;
     crowd.set(b.id, [...(crowd.get(b.id) ?? []), a]);

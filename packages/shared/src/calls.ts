@@ -80,6 +80,13 @@ export const CALLS = {
     work: 1,
     late: 'La rixe a duré des heures sans qu’une patrouille se montre',
   },
+  shooting: {
+    name: 'Coups de feu',
+    need: ['police', 'health'],
+    hours: 5,
+    work: 2,
+    late: 'Des coups de feu dans la foule, et personne n’est venu',
+  },
   malaise: { name: 'Malaise', need: ['health'], hours: 6, work: 0.7, late: 'Un malade a attendu l’ambulance en vain' },
   work: {
     name: 'Accident du travail',

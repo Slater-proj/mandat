@@ -10,7 +10,6 @@ import {
   BUILDINGS,
   CELLS,
   CHILD,
-  closing,
   cx,
   cy,
   HOBBY_BEST,
@@ -61,6 +60,7 @@ import { onSlopes, slopesCall } from './ski.ts';
 import { dayOff, fairWeather, outside, roadPace, skyMoment, snowDay } from './sky.ts';
 import { calling, invited } from './speech.ts';
 import { refuge } from './squats.ts';
+import { escort } from './stars.ts';
 import { away } from './strikes.ts';
 import { harden, shift } from './views.ts';
 import type { Act, Agent, Building, City, World } from './world.ts';
@@ -431,7 +431,7 @@ function receives(w: World, f: Agent, h: number) {
 }
 /** The friend one is on the way to see stays in: at least until the guest has sat down for a while. */
 function expected(w: World, a: Agent, b: Building, h: number) {
-  const until = w.tick + (w.trips.get(a.id)?.d ?? 0) + H;
+  const until = w.tick + w.onTheWay(a.id) + H;
   for (const [id] of a.friends) {
     const f = w.agents.get(id);
     if (f?.home !== b.id || !receives(w, f, h)) continue;
@@ -472,7 +472,9 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
   const sand = act === 'beach' ? (beachOf(w, w.cities[a.city])?.road ?? -1) : -1,
     came = a.act === 'beach' ? (beachOf(w, w.cities[a.city])?.road ?? -1) : -1,
     h = load(a.id, a.act, act, place),
-    kids = fromCell < 0 ? family(w, a, act, place) : [];
+    kids = fromCell < 0 ? family(w, a, act, place) : [],
+    // Guards never leave their star: same way, one step behind.
+    guards = fromCell < 0 && place ? escort(w, a) : [];
   a.act = act;
   a.since = w.tick;
   let travel = 0;
@@ -626,8 +628,9 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
       w.newTrips.push(t);
       // Hand in hand: the little ones walk the same way, one step behind. In a car or a bus they are on the back seat.
       if (!m && place)
-        for (const k of kids) {
-          const q: TripDTO = { ...t, i: k.id, y: 1, w: a.id };
+        for (const k of [...kids, ...guards]) {
+          const q: TripDTO = { ...t, i: k.id, w: a.id };
+          if (kids.includes(k)) q.y = 1;
           delete q.h;
           w.trips.set(k.id, q);
           w.newTrips.push(q);
@@ -638,11 +641,21 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
   if (place) a.at = place.id;
   else if (sand >= 0) a.at = 0;
   // The doors close at the same time for everybody, those who arrive late included.
-  if (place && act !== 'work' && venueOf(place.type)) {
-    const off = w.cal.weekend || dayOff(w.cities[a.city]);
-    hours = Math.min(hours, closing(place.type, off) - w.cal.hour - travel / H);
+  let least = 3;
+  if (place && act !== 'work' && (act === 'shop' || venueOf(place.type))) {
+    const shut = hoursOf(place, restOf(w.day, dayOff(w.cities[a.city])))?.[1] ?? 48;
+    hours = Math.min(hours, shut - w.cal.hour - travel / H);
+    // In front of a lowered shutter one turns round.
+    if (hours <= 0) least = 1;
   }
-  w.wake(a, w.tick + travel + Math.max(3, Math.round(hours * H)));
+  w.wake(a, w.tick + travel + Math.max(least, Math.round(hours * H)));
+  if (place)
+    for (const g of guards) {
+      complete(w, g);
+      if (!w.agents.has(g.id) || g.jail) continue;
+      Object.assign(g, { act: 'guard', since: w.tick, at: a.at });
+      w.wake(g, a.next + 1);
+    }
   if (place || sand >= 0)
     for (const k of kids) {
       complete(w, k);

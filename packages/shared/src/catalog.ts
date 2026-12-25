@@ -706,7 +706,7 @@ export const ROADWORKS = [
 export type Roadworks = 0 | 1 | 2;
 /** Vehicles a cell absorbs before it jams, and time needed to cross it (a street is 1). */
 /** Places in each kind of car park. */
-export const CAR_PARKS: Partial<Record<BType, number>> = { carpark: 32, garage: 140 };
+export const CAR_PARKS: Partial<Record<BType, number>> = { carpark: 20, garage: 140 };
 export const isCarPark = (t: BType) => t in CAR_PARKS;
 export const ROAD_CAPACITY = [1, 36, 90, 240];
 export const ROAD_TIME = [1, 1, 0.75, 0.5];
@@ -1097,6 +1097,7 @@ export const ACTS: Record<string, string> = {
   protest: 'Manifeste',
   listen: 'Écoute le discours',
   gather: 'À la fête',
+  guard: 'Veille sur une vedette',
   campaign: 'Fait campagne',
   home: 'Se repose',
   jail: 'En prison',

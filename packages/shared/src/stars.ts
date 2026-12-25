@@ -76,6 +76,8 @@ export const renown = (fame: number) =>
 export interface StarDTO {
   /** The inhabitant. */
   i: number;
+  n: string;
+  c: number;
   a: StarArtId;
   /** Fame in each town, 0 to 100. */
   f: number[];

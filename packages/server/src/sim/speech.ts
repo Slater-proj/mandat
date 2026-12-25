@@ -147,13 +147,7 @@ export function calling(w: World, c: City): number {
 export const invited = (c: City, a: Agent) => a.id !== c.mayorAgent && a.id % Math.ceil(c.pop / 420) === 0;
 /** Those who have reached the square. */
 function square(w: World, c: City, hall: Building): Agent[] {
-  const l: Agent[] = [];
-  for (const a of w.people(c.id)) {
-    if (a.act !== 'listen' || a.at !== hall.id) continue;
-    const t = w.trips.get(a.id);
-    if (!t || t.s + t.d <= w.tick) l.push(a);
-  }
-  return l;
+  return [...w.people(c.id)].filter((a) => a.act === 'listen' && a.at === hall.id && !w.onTheWay(a.id));
 }
 export function speechTick(w: World) {
   for (const c of w.cities) {

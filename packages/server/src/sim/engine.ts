@@ -80,6 +80,7 @@ import { feteDaily, feteHourly } from './sky.ts';
 import { speechTick, vowDaily } from './speech.ts';
 import { fleetOrder, squadronDaily } from './squadron.ts';
 import { deal, squatsDaily } from './squats.ts';
+import { starsDaily, starsHourly } from './stars.ts';
 import { austerity } from './steward.ts';
 import { refreshLines, transportDaily } from './transport.ts';
 import { treatiesDaily } from './treaties.ts';
@@ -313,6 +314,7 @@ export function step(w: World, o: EngineOpts) {
     produce(w);
     marchesHourly(w);
     gatheringsHourly(w);
+    starsHourly(w);
   }
   for (const id of w.due()) {
     // Someone earlier in the list may have ended their days.
@@ -378,6 +380,7 @@ const REGION: Job[] = [
     powersDaily(w, o.present);
     agesDaily(w);
     pioneersDaily(w);
+    starsDaily(w);
   },
   (w) => {
     heritageDaily(w);

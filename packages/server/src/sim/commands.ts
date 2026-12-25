@@ -115,6 +115,7 @@ import { blocked } from './ski.ts';
 import { announce } from './speech.ts';
 import { trade } from './squadron.ts';
 import { settle } from './squats.ts';
+import { starAct } from './stars.ts';
 import { served } from './transport.ts';
 import { answer, propose } from './treaties.ts';
 import { treat } from './unions.ts';
@@ -608,6 +609,8 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       return setLine(c, cmd.v);
     case 'feasts':
       return setFeasts(c, cmd.v, cmd.guard);
+    case 'star':
+      return starAct(w, c, cmd.id, cmd.v);
     case 'plane':
       return trade(w, c, cmd.b, cmd.i);
     case 'squat':

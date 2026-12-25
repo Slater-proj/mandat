@@ -736,6 +736,7 @@ function jobs(w: World, c: City) {
     .filter(
       (a) =>
         !a.job &&
+        !w.stars.some((s) => s.id === a.id || s.guards.includes(a.id)) &&
         !a.way &&
         isActive(w, a) &&
         !(w.age(a) < 22 && a.edu === 2 && w.of(c.id, 'univ').length && a.tr.con > 50),
@@ -885,7 +886,8 @@ export function stats(w: World, c: City) {
       edu += a.edu;
       if (g >= RETIRE) sen++;
       else if (!a.jail && !a.way) act++;
-      if (a.job) emp++;
+      // Stars and their guards have a living, if not an office.
+      if (a.job || (w.stars.length && w.stars.some((s) => s.id === a.id || s.guards.includes(a.id)))) emp++;
     }
     if (g >= 16) {
       tr += a.trust;

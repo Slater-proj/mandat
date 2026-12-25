@@ -5,6 +5,7 @@
  */
 import {
   agenda,
+  type BType,
   CELLS,
   CHILD,
   cx,
@@ -19,6 +20,7 @@ import {
   HOURS,
   MAP,
   type Sour,
+  type StarArtId,
   starCost,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
@@ -234,7 +236,11 @@ function concert(w: World, c: City, day: number, star: boolean): Gathering | nul
     .map((q) => q.a);
   if (fans.length < FEW) return null;
   c.cool.concert = day + 12 + w.rng.int(0, 10);
-  return add(w, c, 'concert', b, day, w.rng.pick(BANDS), fans);
+  // A voice of the town sings at home rather than a band from far away.
+  const own = w.stars.find((s) => s.art === 'song' && s.city === c.id && s.fame[c.id] > 45 && w.agents.has(s.id)),
+    g = add(w, c, 'concert', b, day, own?.name ?? w.rng.pick(BANDS), fans);
+  if (own) g.pair = [own.id];
+  return g;
 }
 /** The mayor pays a band to come, tomorrow evening whatever the day. */
 export function invite(w: World, c: City): Result {
@@ -251,6 +257,30 @@ export function invite(w: World, c: City): Result {
     ...placeOf(w, g.b),
   });
   return ok(`${g.name} arrive demain à ${HOURS.concert[0]} heures`, cost);
+}
+
+// --- Stars ---------------------------------------------------------------------------------------
+/** A star presents what they have just done, tomorrow evening, at the door of a place that suits it. */
+export function meetStar(w: World, c: City, a: Agent, art: StarArtId, title: string, crowd: number) {
+  const day = today(w) + 1,
+    where = (
+      art === 'film' ? ['cinema', 'mall'] : art === 'song' ? ['mall', 'cinema', 'com'] : ['stadium', 'gym', 'mall']
+    ) as BType[],
+    b = where.flatMap((t) => w.of(c.id, t)).find((q) => q.on && !q.dead && q.road >= 0);
+  if (!b || grim(w, c) || !w.opts.festivals || w.gatherings.some((g) => g.b === b.id)) return;
+  const who = [...w.people(c.id)]
+    .filter((q) => q.id !== a.id && free(w, q) && w.age(q) >= 8)
+    .map((q) => ({ q, g: q.tr.soc + (100 - q.need.fun) * 0.4 + w.rng.range(0, 60) }))
+    .sort((p, q) => q.g - p.g || p.q.id - q.q.id)
+    .slice(0, clamp(Math.round(crowd), 12, 140))
+    .map((o) => o.q);
+  if (who.length < FEW) return;
+  const g = add(w, c, 'meet', b, day, `${w.name(a)} (« ${title} »)`, [a, ...who]);
+  g.pair = [a.id];
+  w.say(c.id, 'life', `Demain à ${HOURS.meet[0]} h, ${w.name(a)} vient présenter « ${title} » à ${c.name}`, {
+    who: a.id,
+    ...placeOf(w, b.id),
+  });
 }
 
 // --- Street parties ------------------------------------------------------------------------------
@@ -349,15 +379,11 @@ export const eager = (g: Gathering, a: Agent) =>
     : g.kind === 'wedding'
       ? 120
       : (g.kind === 'concert' ? 78 : g.kind === 'feast' ? (g.sour ? 62 : 80) : 82) + a.tr.soc * 0.3;
-/** Everybody who chose to be there, those still on their way included. Trips are not saved: rules read this list. */
+/** Everybody who chose to be there, those still on their way included. */
 const guests = (w: World, g: Gathering): Agent[] =>
   g.who.map((id) => w.agents.get(id)).filter((a): a is Agent => a?.act === 'gather' && a.at === g.b);
 /** Those one can see there now. */
-export const attending = (w: World, g: Gathering): Agent[] =>
-  guests(w, g).filter((a) => {
-    const t = w.trips.get(a.id);
-    return !t || t.s + t.d <= w.tick;
-  });
+export const attending = (w: World, g: Gathering): Agent[] => guests(w, g).filter((a) => !w.onTheWay(a.id));
 const IDLE = new Set<Agent['act']>(['home', 'leisure', 'social', 'eat', 'shop', 'wander']);
 /** An hour before, the guests look at the clock: nobody is late because of a cup of coffee. */
 function ring(w: World, g: Gathering) {
@@ -379,7 +405,7 @@ export function gatheringsHourly(w: World) {
     if (w.tick < g.at) return true;
     const l = guests(w, g);
     g.peak = Math.max(g.peak, l.length);
-    if (w.tick === g.at && (grim(w, c) || (g.kind !== 'wedding' && stormy(w)))) {
+    if (w.tick === g.at && (grim(w, c) || (g.kind !== 'wedding' && g.kind !== 'meet' && stormy(w)))) {
       w.say(
         c.id,
         'life',
@@ -399,6 +425,7 @@ const LOST: Record<GatheringKind, string> = {
   street: 'Fête de quartier annulée',
   wedding: 'Mariage reporté',
   feast: 'Fête annulée',
+  meet: 'Rencontre annulée',
 };
 function over(w: World, c: City, g: Gathering, l: Agent[], b: Building) {
   const at = { x: b.x, y: b.y };
@@ -414,6 +441,11 @@ function over(w: World, c: City, g: Gathering, l: Agent[], b: Building) {
     return;
   }
   if (g.peak < FEW) return;
+  if (g.kind === 'meet') {
+    c.boost += clamp((g.peak / Math.max(1, c.pop)) * 5, 0.1, 0.8);
+    w.say(c.id, 'life', `${g.peak} personnes pour voir ${g.name} à ${c.name}`, { ...at, who: g.pair[0] });
+    return;
+  }
   if (g.kind === 'feast') {
     const f = feastOf(g.feast!),
       style = FEAST_STYLES[c.feasts.style];
@@ -454,8 +486,15 @@ export function enjoyed(w: World, a: Agent) {
     n = a.need;
   n.fun = clamp(n.fun + 45);
   n.social = clamp(n.social + 35);
-  if (!g) return;
-  if (g.kind === 'concert') remember(w, a, `Concert de ${g.name} au stade`, 14);
+  if (!g) {
+    // Stopped in the street by a familiar face: see stars.ts.
+    const s = w.stars.find((q) => q.crowd.includes(a.id));
+    if (s) remember(w, a, `A rencontré ${s.name} en vrai`, 10);
+    return;
+  }
+  if (g.kind === 'meet') {
+    if (g.pair[0] !== a.id) remember(w, a, `A vu ${g.name} de tout près`, 12);
+  } else if (g.kind === 'concert') remember(w, a, `Concert de ${g.name} au stade`, 14);
   else if (g.kind === 'feast')
     remember(w, a, g.sour === 2 ? `${g.name}, gâchée par des bagarres` : g.name, g.sour ? 2 : 13);
   else if (g.kind === 'street') remember(w, a, 'Fête avec les voisins, au milieu de la rue', 12);

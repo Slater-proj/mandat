@@ -84,6 +84,7 @@ import { siteDTO, worksiteDTO } from './sim/sites.ts';
 import { slopesOf } from './sim/ski.ts';
 import { ear } from './sim/speech.ts';
 import { planesDTO } from './sim/squadron.ts';
+import { starsDTO } from './sim/stars.ts';
 import { thought } from './sim/thoughts.ts';
 import { toll, unionsDTO } from './sim/unions.ts';
 import { asks } from './sim/voice.ts';
@@ -189,6 +190,7 @@ export const wildDTO = (w: World): WildDTO => ({
     bars: m.bars.map((b): [number, number, boolean] => [Math.round(b.s * 100) / 100, Math.round(b.hp), b.fire]),
     h: [m.hurt, m.fallen, m.cars] as [number, number, number],
   })),
+  stars: starsDTO(w),
   gatherings: w.gatherings
     .filter((g) => w.tick >= g.at - TICKS_PER_DAY)
     .map((g) => ({
@@ -200,7 +202,8 @@ export const wildDTO = (w: World): WildDTO => ({
       u: g.until,
       s: g.name,
       w: w.tick < g.at - TICKS_PER_HOUR ? [] : attending(w, g).map((a) => (w.age(a) < CHILD ? -a.id : a.id)),
-      ...(g.pair.length ? { pair: [g.pair[0], g.pair[1]] as [number, number] } : {}),
+      ...(g.pair.length === 1 && { o: g.pair[0] }),
+      ...(g.pair.length > 1 ? { pair: [g.pair[0], g.pair[1]] as [number, number] } : {}),
       ...(g.way.length ? { way: g.way } : {}),
       ...(g.feast && { f: g.feast }),
       ...(g.sour && w.tick >= g.at && { z: g.sour }),

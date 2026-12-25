@@ -142,6 +142,7 @@ import { reachable } from './routes.ts';
 import type { Site } from './sites.ts';
 import type { Plane } from './squadron.ts';
 import type { Squat } from './squats.ts';
+import type { Star } from './stars.ts';
 import { type General, newGeneral } from './tactics.ts';
 import { reached, seedFlora } from './terrain.ts';
 import { loadsOf, type Run } from './trucks.ts';
@@ -186,7 +187,8 @@ export type Act =
   | 'rehab'
   | 'beach'
   | 'listen'
-  | 'gather';
+  | 'gather'
+  | 'guard';
 export interface Memory {
   d: number;
   t: string;
@@ -1001,6 +1003,7 @@ export class World {
   squats: Squat[] = [];
   /** Concerts, street parties and weddings to come or under way. */
   gatherings: Gathering[] = [];
+  stars: Star[] = [];
   /** Day before which nobody in the region plans an attack again. */
   dread = 0;
   /** Transport companies, and a number that moves with their fleets (see haulers.ts). */
@@ -1063,6 +1066,11 @@ export class World {
   flooded = new Set<number>();
   // --- transient data, broadcast then emptied by the network layer ---
   trips = new Map<number, TripDTO>();
+  /** Ticks before somebody on the way gets there, 0 for whoever has arrived. Rules ask this, never the trip itself. */
+  onTheWay(id: number): number {
+    const t = this.trips.get(id);
+    return t ? Math.max(0, t.s + t.d - this.tick) : 0;
+  }
   newTrips: TripDTO[] = [];
   /** Cars at rest: building where each driver left theirs, and how many stand at each building. */
   parked = new Map<number, number>();
@@ -1524,6 +1532,8 @@ export function serialize(w: World): string {
     habitat: Object.fromEntries(Object.entries(w.habitat).map(([k, v]) => [k, b64(v)])),
     cover: Object.fromEntries(Object.entries(w.cover).map(([k, v]) => [k, b64(v)])),
     agents: [...w.agents.values()],
+    // Whoever is in the street when the server stops is still there when it starts again.
+    trips: [...w.trips.values()].filter((t) => t.s + t.d > w.tick).sort((a, b) => a.i - b.i),
     buildings: [...w.buildings.values()],
     cities: w.cities,
     players: w.players,
@@ -1532,6 +1542,8 @@ export function serialize(w: World): string {
     wars: w.wars,
     news: w.news,
     weather: w.weather,
+    // With what each earned last night: the towns are paid in the morning. Always written in the same order.
+    lines: w.lines.map((l) => Object.fromEntries(Object.entries(l).sort(([a], [b]) => (a < b ? -1 : 1)))),
     // In the order they were lit: a fire read again must burn as it would have.
     fires: [...w.flames].map((i) => [i, w.heat.get(i) ?? 1]),
     ...Object.fromEntries(FIELDS.map((k) => [k, w[k]])),
@@ -1553,6 +1565,7 @@ const FIELDS = [
   'marches',
   'squats',
   'gatherings',
+  'stars',
   'dread',
   'haulers',
   'builders',
@@ -1631,6 +1644,7 @@ export function deserialize(json: string): World {
   if (d.v === 21) migrate21(d);
   if (d.v === 22 && d.cities.some((c: City) => !c.unions)) strikesV22(d);
   d.gatherings ??= [];
+  d.stars ??= [];
   d.dread ??= 0;
   for (const c of d.cities) {
     c.creeds ??= newCreeds();
@@ -1664,6 +1678,8 @@ export function deserialize(json: string): World {
   for (const l of LAYERS) w[l] = u8(d.layers[l]);
   w.traffic = f32(d.traffic);
   w.crowd = u8(d.crowd);
+  w.trips = new Map((d.trips ?? []).map((t: TripDTO) => [t.i, t]));
+  w.lines = d.lines ?? [];
   w.parked = new Map(d.parked);
   w.rides = new Map(d.rides);
   w.docks = new Map(d.docks);

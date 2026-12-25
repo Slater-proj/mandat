@@ -60,6 +60,7 @@ import { LOCAL_KEYS, type QuarterDTO } from './quarter.ts';
 import { RESOURCE_KEYS, type Resource, type Stock } from './resources.ts';
 import { MISSIONS, type MissionId, type OrbitDTO, type SagaDTO } from './saga.ts';
 import { DEAL_KINDS, FURNITURE, type HouseDTO, type PlayMode, POWERS, type TreatyDTO } from './society.ts';
+import { STAR_ACTS, type StarDTO } from './stars.ts';
 import { type FeatId, type QuestDTO, SCENARIO_KEYS, type ScenarioId } from './story.ts';
 import { type Air, type LineDTO, MAX_STOPS, MAX_VEHICLES, type RouteDTO } from './transport.ts';
 import type { StrikeDTO, UnionDTO } from './unions.ts';
@@ -314,6 +315,7 @@ export const Command = z.discriminatedUnion('k', [
   }),
   z.object({ k: z.literal('creeds'), v: z.enum(CREED_LINES) }),
   z.object({ k: z.literal('feasts'), v: z.enum(FEAST_WAYS), guard: z.boolean() }),
+  z.object({ k: z.literal('star'), id: z.number().int(), v: z.enum(STAR_ACTS) }),
   z.object({ k: z.literal('plane'), b: z.number().int(), i: z.number().int().min(0) }),
   z.object({ k: z.literal('squat'), b: z.number().int(), v: z.enum(SQUAT_ANSWERS) }),
   z.object({ k: z.literal('roadworks'), v: z.union([z.literal(0), z.literal(1), z.literal(2)]) }),
@@ -648,7 +650,13 @@ export type FxDTO =
   /** People at work with plants. `d`: the way a tree falls or a slope slides, in radians. */
   | { k: 'toil'; t: Toil; x: number; y: number; d: number }
   /** A march that turns bad: a charge, a shop window (`d`: the shop), a burning bin. Otherwise `d` is a direction. */
-  | { k: 'street'; t: 'charge' | 'smash' | 'bin' | 'throw' | 'gas' | 'water' | 'car'; x: number; y: number; d: number }
+  | {
+      k: 'street';
+      t: 'charge' | 'smash' | 'bin' | 'throw' | 'gas' | 'water' | 'car' | 'shot';
+      x: number;
+      y: number;
+      d: number;
+    }
   | { k: 'shot'; x: number; y: number; X: number; Y: number; u: UnitKind | 'sam' | 'nest' | 'turret' | 'pulse' };
 /** Emergency vehicles on the move. */
 export type CrewKind = 'truck' | 'plane' | 'ambulance' | 'plow' | 'patrol' | 'van';
@@ -731,6 +739,7 @@ export interface WildDTO {
   marches: MarchDTO[];
   squats: SquatDTO[];
   gatherings: GatheringDTO[];
+  stars: StarDTO[];
   /** Cells blocked by a crashed car. */
   wrecks: number[];
   /** Rise of the water, in height steps. */
