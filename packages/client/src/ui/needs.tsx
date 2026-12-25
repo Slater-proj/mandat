@@ -156,21 +156,25 @@ export function Needs({ c, view }: { c: CityDTO; view: View }) {
           <Next size={20} />
           {step.need
             ? `${NEEDS_OF_LIFE[step.need].name} : il en manque à ${100 - (n.met[step.need] ?? 0)} %`
-            : step.grow
-              ? `Encore ${nf(step.grow)} habitants`
-              : step.rung > 0
-                ? 'Tout va bien, laissez-les s’installer'
-                : 'Personne ne manque de rien'}
+            : c.pop < 8
+              ? 'Accueillez vos premiers habitants'
+              : step.grow
+                ? `Encore ${nf(step.grow)} habitants`
+                : step.rung > 0
+                  ? 'Tout va bien, laissez-les s’installer'
+                  : 'Personne ne manque de rien'}
         </h3>
         {step.need ? (
           <Answer c={c} k={step.need} view={view} />
         ) : (
           <p>
-            {step.grow
-              ? `À ${nf(RUNGS[step.rung].from)} habitants, les classes ${RUNGS[step.rung].name.toLowerCase()} regarderont votre ville. Agrandissez-la.`
-              : step.rung > 0
-                ? `Les classes ${RUNGS[step.rung].name.toLowerCase()} arrivent quand la satisfaction dépasse ${OPENS} %.`
-                : 'Toutes les classes vivent ici. Gardez de l’avance quand la ville grandit.'}
+            {c.pop < 8
+              ? 'Tracez une rue depuis la mairie, posez des logements au bord, puis de l’eau et du courant. Leurs besoins viendront un par un.'
+              : step.grow
+                ? `À ${nf(RUNGS[step.rung].from)} habitants, les classes ${RUNGS[step.rung].name.toLowerCase()} regarderont votre ville. Agrandissez-la.`
+                : step.rung > 0
+                  ? `Les classes ${RUNGS[step.rung].name.toLowerCase()} arrivent quand la satisfaction dépasse ${OPENS} %.`
+                  : 'Toutes les classes vivent ici. Gardez de l’avance quand la ville grandit.'}
           </p>
         )}
         {step.rung > 0 && step.need && (

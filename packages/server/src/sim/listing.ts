@@ -238,6 +238,8 @@ export function candidate(w: World, c: City, least = 40): Building | null {
   for (const b of w.buildings.values()) {
     if (b.city !== c.id || b.listed || b.dead || b.ready > w.tick || BUILDINGS[b.type].cat === 'energy') continue;
     const m = merit(w, b);
+    // Every town has a hall: only an old one deserves a plaque before the houses around it.
+    if (b.type === 'hall' && m < 60) continue;
     if (m > top && !((c.cool[`list-${b.id}`] ?? 0) > w.day)) {
       top = m;
       best = b;
