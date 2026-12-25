@@ -5,7 +5,8 @@ import { Gait, type Joint, type Lump, Pace, Puppet, Skin, Way } from '../src/vie
 /** Every edge shared by exactly two triangles, once in each direction: no hole, no flipped face. */
 export function closed(g: T.BufferGeometry) {
   const P = g.attributes.position,
-    key = (i: number) => `${P.getX(i).toFixed(5)},${P.getY(i).toFixed(5)},${P.getZ(i).toFixed(5)}`,
+    r = (v: number) => Math.round(v * 1e5) + 0,
+    key = (i: number) => `${r(P.getX(i))},${r(P.getY(i))},${r(P.getZ(i))}`,
     n = new Map<string, number>(),
     ix = g.index!.array;
   for (let i = 0; i < ix.length; i += 3)

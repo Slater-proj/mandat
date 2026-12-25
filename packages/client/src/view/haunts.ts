@@ -237,6 +237,10 @@ class Being {
   get root() {
     return this.puppet.root;
   }
+  /** From afar one layer of hair in three is plenty. */
+  comb(big: number) {
+    for (let i = 1; i < this.skins.length; i++) this.skins[i].visible = big < 1.1 || i % 3 === 1;
+  }
   /** Fades in and out, and casts no shadow while it is hardly there. */
   veil(v: number) {
     this.fade.value = v;
@@ -300,6 +304,7 @@ abstract class Walker implements Haunt {
     r.position.copy(this.at);
     r.rotation.y = this.a;
     r.scale.setScalar(M * a.big);
+    this.being.comb(a.big);
     this.pose(a, halt, u);
   }
   /** Where foot `k` stands, `side` metres off the way and `ahead` in front, in the space of the body. */
@@ -659,7 +664,7 @@ class Lake implements Haunt {
     this.group.add(this.being.root, this.wash);
   }
   move(a: Air) {
-    const s = M * a.big,
+    const s = M * a.big * 1.45,
       d = this.pace.at(a.t) + 0.9,
       p = this.being.puppet,
       [halt, u] = this.pace.halt(a.t),
@@ -1002,7 +1007,7 @@ class Saucer implements Haunt {
     const m = new T.Matrix4();
     for (let i = 0; i < 16; i++) {
       const g = (i / 16) * Math.PI * 2;
-      this.lamps.setMatrixAt(i, m.makeTranslation(Math.cos(g) * 6.55, -0.22, Math.sin(g) * 6.55));
+      this.lamps.setMatrixAt(i, m.makeTranslation(Math.cos(g) * 7.35, 0.14, Math.sin(g) * 7.35));
       this.lamps.setColorAt(i, new T.Color('#ffffff'));
     }
     this.ship.add(this.lamps);
