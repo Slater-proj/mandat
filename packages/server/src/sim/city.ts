@@ -35,6 +35,7 @@ import {
 import { airDaily, chill, paint, smogDaily } from './air.ts';
 import { light } from './atom.ts';
 import { fits, suits } from './careers.ts';
+import { affinity, lawCost, solace } from './charter.ts';
 import { canRise, talent } from './crafts.ts';
 import { districtsDaily } from './districts.ts';
 import { customs } from './economy.ts';
@@ -45,6 +46,7 @@ import { owed, serviceDebt } from './finance.ts';
 import { docksDaily } from './garage.ts';
 import { remote } from './grid.ts';
 import { ownResult } from './haulers.ts';
+import { has, holding, lever } from './levers.ts';
 import { openTrack, plotAt, vacant, wanted } from './lots.ts';
 import { go } from './mind.ts';
 import { departures, note, surge, turnYear, waveMark } from './moves.ts';
@@ -377,7 +379,8 @@ export function population(w: World, c: City) {
         (a.rum.length ? worry(w, a) : 0) +
         (c.policies.includes('traditions') ? 2.5 : 0) +
         (c.policies.includes('curfew') ? -3 : 0) +
-        reign.mood -
+        reign.mood +
+        solace(c, a) -
         // A bill nobody can forget, every single day.
         Math.max(0, taxAvg - 11) * 0.7,
     );
@@ -567,6 +570,8 @@ function trust(w: World, c: City, a: Agent, i: number, tax: number) {
         (a.op[['eco', 'security', 'social', 'tradition', 'liberty'].indexOf(k)] * (v as Record<string, number>)[k]) /
         100;
   }
+  // The rules above the laws: everybody has an opinion on them too.
+  pol += affinity(c, a);
   const sv = SCHOOLS[c.school].vec;
   for (const k in sv)
     pol +=
@@ -585,7 +590,7 @@ function trust(w: World, c: City, a: Agent, i: number, tax: number) {
       m = [p.eco, p.security, p.social, p.tradition, p.liberty];
     for (let k = 0; k < 5; k++) pol += (a.op[k] * m[k]) / 130;
   }
-  const wear = Math.min(16, (w.day - c.mandateStart + (c.mandate - 1) * 96) * 0.045);
+  const wear = Math.min(16, (w.day - c.mandateStart + (c.mandate - 1) * 96) * 0.045) * lever(c, 'wear');
   const target = clamp(
     49 -
       wear +
@@ -600,7 +605,8 @@ function trust(w: World, c: City, a: Agent, i: number, tax: number) {
       c.scandals * 3 +
       // Portraits on every wall convince those who read little.
       (c.policies.includes('cult') ? 6 - a.edu * 2.5 : 0) +
-      (c.policies.includes('freePress') ? 2 : 0) -
+      (c.policies.includes('freePress') ? 2 : 0) +
+      lever(c, 'trust') -
       (a.rum.length ? doubt(w, a) : 0),
   );
   a.trust += (target - a.trust) * 0.1;
@@ -648,7 +654,8 @@ function housing(w: World, c: City) {
     const tight = h && h.ask > budgetOf(w, a) * 1.15 && !a.owns.includes(h.id) && w.rng.chance(0.06);
     if (h && !apart && !crowded && !tight && !w.rng.chance(a.mood < 34 ? 0.02 : 0.004)) continue;
     const fam = household(w, a),
-      v = freeHome(w, c, fam.length, a);
+      // Requisitioned homes go to whoever sleeps outside, whatever the rent.
+      v = freeHome(w, c, fam.length, !h && has(c, 'requisition') ? undefined : a);
     if (v) {
       for (const f of fam) if (f.home !== v.id) setHome(w, f, v);
       if (h || w.rng.chance(0.3)) remember(w, a, tight ? 'Un loyer enfin raisonnable' : 'Nouveau logement', 9);
@@ -747,6 +754,7 @@ function business(w: World, c: City): number {
         (1 + (c.tariff * 0.002 - (c.tariff > 15 ? (c.tariff - 15) * 0.006 : 0))) *
         (1 + partners(w, c.id, 'trade') * 0.04) *
         regimeAt(c.rule).trade *
+        lever(c, 'trade') *
         (c.policies.includes('curfew') && t === 'com' ? 0.85 : 1) *
         (net && t === 'com' ? 1.12 : 1) *
         (t !== 'com' ? 1 : local(w, w.cellOf(b), 'nightlife') ? 1.2 : local(w, w.cellOf(b), 'calm') ? 0.94 : 1);
@@ -926,7 +934,12 @@ export function stats(w: World, c: City) {
   c.demand = [
     clamp((attract - 34) * 2 * room(w) + empty * 60 - (free / (cap + 12)) * 260 + (pop < 40 ? 45 : 0), -100, 100),
     clamp(
-      18 + (res * 0.42 - com) * scale + (idle * 130) / (act + 20) - empty * 260 - (c.taxes.business - 9) * 4,
+      18 +
+        (res * 0.42 - com) * scale +
+        (idle * 130) / (act + 20) -
+        empty * 260 -
+        (c.taxes.business - 9) * 4 +
+        lever(c, 'shops'),
       -100,
       100,
     ),
@@ -936,7 +949,8 @@ export function stats(w: World, c: City) {
         (idle * 150) / (act + 20) -
         empty * 260 -
         (c.taxes.business - 9) * 5 +
-        (c.policies.includes('freeZone') ? 22 : 0),
+        (c.policies.includes('freeZone') ? 22 : 0) +
+        lever(c, 'plants'),
       -100,
       100,
     ),
@@ -954,6 +968,7 @@ export function attractiveness(c: City) {
       c.crime * 0.22 -
       (c.taxes.income - 9) * 1.6 +
       (c.policies.includes('housingAid') ? 7 : 0) +
+      lever(c, 'attract') +
       (c.pop < 60 ? 14 : 0) +
       c.boost * 0.2,
   );
@@ -982,6 +997,9 @@ function growth(w: World, c: City) {
     if (c.demand[z] <= 0 || !okPower) continue;
     let n = 1 + Math.floor((c.demand[z] / 100) * (3 + c.pop / 70)) + (c.pop < 40 && z === 0 ? 2 : 0);
     if (z === 2 && c.policies.includes('freeZone')) n++;
+    // Builders go where their property is safe.
+    const safe = lever(c, 'lots');
+    if (safe && w.rng.chance(Math.abs(safe))) n += Math.sign(safe);
     const l = lots[z]
       .filter((i) => !kept.has(i) && w.roadBeside(cx(i), cy(i), 1) >= 0 && !(z === 2 && local(w, i, 'noFactory')))
       .map((i) => [
@@ -1155,11 +1173,15 @@ function budget(w: World, c: City, sales: number, special: number) {
           marvel: 'Merveilles',
         }[d.cat as string]!;
         if (b.dead || b.firm || underConstruction(w, b)) continue;
-        exp[k] = (exp[k] ?? 0) + runningCost(b, c) * (b.type === 'school' ? SCHOOLS[c.school].cost : 1);
+        exp[k] =
+          (exp[k] ?? 0) +
+          runningCost(b, c) *
+            (b.type === 'school' ? SCHOOLS[c.school].cost : b.type === 'temple' ? lever(c, 'altar') : 1);
       }
     }
   inc['Impôt sur le revenu'] = due(wages, c.taxes.income);
-  inc['Taxe foncière'] = due(val, c.taxes.property);
+  inc['Taxe foncière'] = due(val, c.taxes.property) * lever(c, 'value');
+  if (has(c, 'hunt')) inc['Permis de chasse'] = c.pop * 0.15;
   inc['Taxe sur les entreprises'] = due(sales, c.taxes.business);
   // The State helps young towns onto their feet, then lets go of their hand.
   inc['Dotation de l’État'] = 180 + c.pop * 1.7 + 420 * clamp(1 - c.pop / 700, 0, 1) * clamp(c.pop / 60, 0, 1);
@@ -1215,7 +1237,7 @@ function budget(w: World, c: City, sales: number, special: number) {
   if (c.mended) exp['Réfection des rues'] = c.mended;
   exp['Administration et aides'] = (c.pop * 3.5 + c.pop * c.pop * 0.0045) * (talent(w, c, 'ledger') ? 0.9 : 1);
   if (c.money > 0 && talent(w, c, 'yield')) inc.Placements = Math.min(600, Math.max(0, c.money - owed(c)) * 0.004);
-  const pol = c.policies.reduce((s, p) => s + POLICIES[p].perCap * c.pop, 0);
+  const pol = c.policies.reduce((s, p) => s + lawCost(p, !!holding(c, p)) * c.pop, 0);
   if (pol) exp.Ordonnances = pol;
   if (c.money < 0) exp['Intérêts de la dette'] = -c.money * 0.004;
   if (c.loans.length) exp['Remboursement des emprunts'] = serviceDebt(w, c);

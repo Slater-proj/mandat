@@ -16,6 +16,7 @@ import {
 import { agesDaily } from './ages.ts';
 import { atomDaily, atomTick } from './atom.ts';
 import { bondsDaily } from './bonds.ts';
+import { charterDaily } from './charter.ts';
 import { dailyCity, family, maps, stats, utilities } from './city.ts';
 import { landDaily } from './concrete.ts';
 import { contractsDaily } from './contracts.ts';
@@ -31,6 +32,7 @@ import { exileDaily } from './exile.ts';
 import { faunaDaily, faunaTick, seedFauna } from './fauna.ts';
 import { filesDaily } from './files.ts';
 import { floraDaily } from './flora.ts';
+import { foundersDaily } from './founders.ts';
 import { frontierDaily } from './frontier.ts';
 import { gazetteDaily } from './gazette.ts';
 import { connect, deputyPlan, expand, govern, place } from './governor.ts';
@@ -38,6 +40,7 @@ import { haulersDaily, lorriesHourly } from './haulers.ts';
 import { hazardsDaily, hazardsHourly, hazardsTick } from './hazards.ts';
 import { heritageDaily, legend, newFolk, tale } from './heritage.ts';
 import { humoursDaily } from './humours.ts';
+import { nestEgg } from './levers.ts';
 import { livesDaily, seedHermits } from './lives.ts';
 import { stranded } from './lots.ts';
 import { marvelsDaily } from './marvels.ts';
@@ -59,6 +62,7 @@ import { renewalDaily } from './renewal.ts';
 import { streetsDaily } from './roadworks.ts';
 import { rumoursDaily } from './rumours.ts';
 import { feteDaily, feteHourly } from './sky.ts';
+import { speechTick, vowDaily } from './speech.ts';
 import { austerity } from './steward.ts';
 import { refreshLines, transportDaily } from './transport.ts';
 import { treatiesDaily } from './treaties.ts';
@@ -294,6 +298,7 @@ export function step(w: World, o: EngineOpts) {
   wrathTick(w);
   faunaTick(w);
   hazardsTick(w);
+  speechTick(w);
   if (w.tick % (TICKS_PER_HOUR * 3) === 0) {
     utilities(w);
     refreshLines(w);
@@ -367,6 +372,8 @@ const TOWN: CityJob[] = [
   (w, c, o) => {
     gazetteDaily(w, c);
     regimeDaily(w, c);
+    charterDaily(w, c);
+    vowDaily(w, c);
     progressDaily(w, c);
     craftsDaily(w, c);
     orbitDaily(w, c);
@@ -389,7 +396,14 @@ function rule(w: World, c: City, o: EngineOpts) {
   if (!c.player) {
     purseDaily(w, c);
     austerity(w, c);
-    govern(w, c, { persona: steered(c), reserve: caution(c), taxes: true, policies: true, military: true });
+    foundersDaily(w, c);
+    govern(w, c, {
+      persona: steered(c),
+      reserve: caution(c) + nestEgg(c),
+      taxes: true,
+      policies: true,
+      military: true,
+    });
     return;
   }
   const here = o.present(c),

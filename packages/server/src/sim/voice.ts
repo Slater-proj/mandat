@@ -394,6 +394,7 @@ const SAY: Record<string, (t: Talk) => Said[]> = {
       social: 'Je vois des amis.',
       clinic: 'J’attends le médecin.',
       protest: 'Je manifeste. Et je ne suis pas près de rentrer.',
+      listen: 'J’écoute le maire. Enfin, j’essaie : chut.',
       home: 'Rien. Je suis chez moi, et c’est très bien.',
       sleep: 'Je dormais.',
       hunt: 'Je suis sur une piste. Parlez moins fort.',

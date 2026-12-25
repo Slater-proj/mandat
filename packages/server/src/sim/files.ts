@@ -4,6 +4,7 @@ import { type BType, BUILDINGS, type FileDTO, isMarvel, joinEstate, POLICIES, ty
 import { apply, breakGround } from './commands.ts';
 import { revenue } from './finance.ts';
 import { place } from './governor.ts';
+import { nestEgg } from './levers.ts';
 import { note } from './moves.ts';
 import { makeAgent, mark, remember, setHome } from './people.ts';
 import { purseOf } from './purse.ts';
@@ -350,7 +351,8 @@ export function projectsDaily(w: World, c: City) {
     share = hot.length ? 0.45 : 0.25;
   for (const p of hot.length ? hot : [...c.projects]) {
     // A marvel is paid out of what is really to spare: two days of revenue always stay in the till.
-    const free = c.money - (isMarvel(p.type) ? revenue(c) * 2 : 0),
+    const free =
+        c.money - (isMarvel(p.type) ? revenue(c) * 2 : 0) - (BUILDINGS[p.type].cat === 'energy' ? 0 : nestEgg(c)),
       pay = Math.min(p.cost - p.paid, p.cost / 8, Math.max(0, free) * share);
     p.paid += pay;
     c.money -= pay;

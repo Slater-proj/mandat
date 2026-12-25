@@ -15,6 +15,7 @@ import {
 } from '@mandat/shared';
 import { rel } from './crises.ts';
 import { grudge } from './heritage.ts';
+import { lever } from './levers.ts';
 import { remember } from './people.ts';
 import { guarded } from './purse.ts';
 import { no, ok, type Result } from './result.ts';
@@ -52,7 +53,12 @@ export function offer(w: World, c: City, k: Lender, from = -1): OfferDTO {
   const score = scoreOf(w, c),
     refuse = (why: string): OfferDTO => ({ k, from, max: 0, why }),
     // One lender looks at what the others are already owed.
-    room = revenue(c) * LENDERS[k].reach * (k === 'mafia' ? 1 : clamp(score / 70, 0, 1.25)) - owed(c) * 0.6;
+    room =
+      revenue(c) *
+        (k === 'mafia' ? 1 : lever(c, 'debt')) *
+        LENDERS[k].reach *
+        (k === 'mafia' ? 1 : clamp(score / 70, 0, 1.25)) -
+      owed(c) * 0.6;
   let max = room;
   if (guarded(w, c)) return refuse(`Ville sous tutelle encore ${c.cool.tutelage - w.day} jours`);
   if (!c.pop) return refuse('Il faut des habitants pour garantir un emprunt');
@@ -103,7 +109,7 @@ export function borrow(w: World, c: City, k: Lender, from: number, sum: number, 
   const o = offer(w, c, k, from);
   if (!o.max) return no(o.why);
   if (sum > o.max) return no(`Le prêteur s’arrête à ${o.max.toLocaleString('fr-FR')} €`);
-  const rate = rateFor(k, scoreOf(w, c), days / 24);
+  const rate = rateFor(k, scoreOf(w, c), days / 24) * (k === 'mafia' ? 1 : lever(c, 'rates'));
   if (k === 'bond') sum = gather(w, c, sum);
   if (k === 'city') w.cities[from].money -= sum;
   c.money += sum;

@@ -36,6 +36,7 @@ import {
   type UnitKind,
 } from '@mandat/shared';
 import { grudge } from './heritage.ts';
+import { lever } from './levers.ts';
 import { household, mark, moveCity } from './people.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
@@ -64,7 +65,8 @@ export const canSpeed = (w: World, c: City) => open(w) || levelOf(c, 'build') >=
 export function priceHere(w: World, c: City, t: BType, owned = w.of(c.id, t).length): number {
   const k = PRACTICE[t],
     cut = (k && w.opts.progress ? 1 - CRAFT_CUT * levelOf(c, k) : 1) * (talent(w, c, 'frugal') ? 0.92 : 1);
-  return Math.round(priceOf(t, owned) * cut);
+  const dirty = (BUILDINGS[t].pollution ?? 0) > 0 ? lever(c, 'heavy') : 1;
+  return Math.round(priceOf(t, owned) * cut * dirty);
 }
 
 // --- Every day ---

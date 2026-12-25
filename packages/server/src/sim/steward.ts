@@ -30,6 +30,7 @@ import { lockOf, priceHere } from './crafts.ts';
 import { priceNow } from './economy.ts';
 import type { Rect } from './edit.ts';
 import { offer, owed, revenue, scoreOf } from './finance.ts';
+import { holding } from './levers.ts';
 import { type Deposit, veinsOf, veinUnder, whereToLook } from './minerals.ts';
 import { bottleneck } from './parking.ts';
 import { purseOf } from './purse.ts';
@@ -110,7 +111,7 @@ const priorities = (p: Persona): Cut[] =>
 const CUTS: Record<Cut, (w: World, c: City) => boolean> = {
   laws(w, c) {
     const law = c.policies
-      .filter((p) => POLICIES[p].perCap > 0.15 && (c.cool[`thrift-${p}`] ?? 0) <= w.day)
+      .filter((p) => !holding(c, p) && POLICIES[p].perCap > 0.15 && (c.cool[`thrift-${p}`] ?? 0) <= w.day)
       .sort((a, b) => POLICIES[b].perCap - POLICIES[a].perCap)[0];
     if (!law) return false;
     // The council may refuse: no point in asking again every morning.

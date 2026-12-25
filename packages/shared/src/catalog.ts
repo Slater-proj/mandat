@@ -1045,6 +1045,7 @@ export const ACTS: Record<string, string> = {
   clinic: 'Se fait soigner',
   crime: 'Trafique',
   protest: 'Manifeste',
+  listen: 'Écoute le discours',
   campaign: 'Fait campagne',
   home: 'Se repose',
   jail: 'En prison',

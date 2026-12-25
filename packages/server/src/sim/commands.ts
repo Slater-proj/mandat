@@ -7,6 +7,7 @@ import {
   BUILDABLE,
   BUILDINGS,
   CLASH,
+  CONSULT_COST,
   COST,
   type Command,
   callDef,
@@ -63,6 +64,7 @@ import { crisisActions } from './actions.ts';
 import { disarm, forge, launch } from './atom.ts';
 import { plead, revolt, ruleOver } from './bonds.ts';
 import { sendTo } from './calls.ts';
+import { amend } from './charter.ts';
 import { ballot, force, levy, lobby } from './council.ts';
 import { canSpeed, craftAct, lockOf, mayorOf, pickTalent, priceHere, talent } from './crafts.ts';
 import { CRISES, resolve } from './crises.ts';
@@ -79,6 +81,7 @@ import { earth } from './hands.ts';
 import { haul } from './haulers.ts';
 import { legend, tale } from './heritage.ts';
 import { lead } from './lead.ts';
+import { has, lever, nestEgg, sealed } from './levers.ts';
 import { herald, marvelIssue } from './marvels.ts';
 import { gesture } from './meet.ts';
 import { knowsVein, survey, veinAt } from './minerals.ts';
@@ -95,6 +98,7 @@ import { mendArea } from './roadworks.ts';
 import { dropRoute, layRoute } from './routes.ts';
 import { reply } from './rumours.ts';
 import { blocked } from './ski.ts';
+import { announce } from './speech.ts';
 import { served } from './transport.ts';
 import { answer, propose } from './treaties.ts';
 import { askPeace, atWar, breakPact, canDeclare, declareWar, order, recruit, unitsOf, unqueue } from './war.ts';
@@ -323,7 +327,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
           return no(`Doit toucher une route ou une ${d.water > 0 ? 'canalisation' : 'ligne électrique'}`);
       }
       // Zoned plots belong to someone: the town hall buys them at market price.
-      const land = f.reduce((s, i) => s + (w.zone[i] ? landPrice(w, i, c.realty.index) : 0), 0),
+      const land = f.reduce((s, i) => s + (w.zone[i] ? landPrice(w, i, c.realty.index) : 0), 0) * lever(c, 'land'),
         fair = priceHere(w, c, t) + (afloat ? 0 : earth * COST.terra) + (w.divine ? 0 : land),
         cost = Math.round(cmd.rig ? fair * RIG : fair);
       if (cmd.plan) {
@@ -340,6 +344,9 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
         );
       }
       if (poor(cost)) return no(`Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`);
+      // Two days of expenses are out of reach, except to keep the lights on and the water running.
+      if (!old && !w.divine && d.cat !== 'energy' && c.money - cost < nestEgg(c) && has(c, 'golden'))
+        return no(`Règle d’or : ${Math.round(nestEgg(c)).toLocaleString('fr-FR')} € doivent rester en caisse`);
       pay(cost);
       if (afloat)
         for (const i of f) {
@@ -672,12 +679,18 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
         c.policies.includes(q),
       );
       if (cmd.on && clash) return no(`Incompatible avec : ${POLICIES[clash].name}`);
+      const seal = sealed(c, cmd.id, cmd.on),
+        // The charter may want everybody to be asked first.
+        ask = has(c, 'people') && !w.divine ? Math.round(c.pop * CONSULT_COST) : 0;
+      if (seal) return no(seal);
+      if (ask && cmd.on && poor(ask)) return no(`Consultation des habitants : ${ask.toLocaleString('fr-FR')} €`);
       const v = ballot(w, c, cmd.id, cmd.on);
       if (!v.ok) return no(`Le conseil rejette le texte : ${v.text}`);
+      pay(ask);
       if (cmd.on && !c.policies.includes(cmd.id)) c.policies.push(cmd.id);
       if (!cmd.on) c.policies = c.policies.filter((q) => q !== cmd.id);
       watchLaw(w, c, cmd.id, cmd.on);
-      return ok(`${POLICIES[cmd.id].name} : ${cmd.on ? 'adoptée' : 'abrogée'}${v.text ? `, ${v.text}` : ''}`);
+      return ok(`${POLICIES[cmd.id].name} : ${cmd.on ? 'adoptée' : 'abrogée'}${v.text ? `, ${v.text}` : ''}`, ask);
     }
     case 'school':
       if (!SCHOOLS[cmd.id]) return no('Programme inconnu');
@@ -706,6 +719,10 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       return lobby(w, c, cmd.seat, cmd.how, p);
     case 'force':
       return force(w, c, cmd.id);
+    case 'charter':
+      return amend(w, c, cmd.id, cmd.on, cmd.how, p);
+    case 'address':
+      return announce(w, c, cmd.tone, cmd.theme, cmd.vow);
     case 'speech': {
       const k = c.candidates.find((q) => q.player === p?.id);
       return p && k ? answerDebate(w, c, k, p, cmd.text) : no('Il faut être candidat');

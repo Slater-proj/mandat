@@ -25,6 +25,7 @@ import { die } from './city.ts';
 import { talent } from './crafts.ts';
 import { pit } from './crater.ts';
 import { crouch, follow } from './lead.ts';
+import { lever } from './levers.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
@@ -587,6 +588,7 @@ function engage(w: World, u: Unit, t: Unit) {
       w.rng.range(0.6, 1.3) *
       cover *
       home *
+      lever(w.cities[u.city], 'force') *
       shape(u).fire *
       (d.vs[UNITS[t.k].skin] ?? 1) *
       VETERANCY[vetOf(u.xp)].dmg;

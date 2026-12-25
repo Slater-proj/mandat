@@ -13,6 +13,7 @@ import {
 } from './army.ts';
 import { type CallKind, type Duty, SERVICES, type Service } from './calls.ts';
 import type { BType, Plu, Roadworks, ServiceKey, Weather } from './catalog.ts';
+import { ARTICLES, type ArticleId, type CharterDTO, SPEECH_THEMES, type Theme, TONES, type Tone } from './charter.ts';
 import { type CouncilDTO, type DebateDTO, type PaperDTO, REPLIES, type RumourDTO, type RumourReply } from './civic.ts';
 import { MAP, MAX_H } from './constants.ts';
 import { MAX_BEND, MAX_COURSE, SHAPE_KEYS, type Shape } from './course.ts';
@@ -342,6 +343,20 @@ export const Command = z.discriminatedUnion('k', [
   }),
   z.object({ k: z.literal('lobby'), seat: z.number().int(), how: z.enum(['talk', 'gift']) }),
   z.object({ k: z.literal('force'), id: z.string().max(24) }),
+  /** Changes one article of the charter: by vote of the council or of everybody, or alone. */
+  z.object({
+    k: z.literal('charter'),
+    id: z.enum(Object.keys(ARTICLES) as [ArticleId, ...ArticleId[]]),
+    on: z.boolean(),
+    how: z.enum(['council', 'people', 'decree']),
+  }),
+  /** Inaugural speech: tone, subject, and a promise or none. */
+  z.object({
+    k: z.literal('address'),
+    tone: z.enum(Object.keys(TONES) as [Tone, ...Tone[]]),
+    theme: z.enum(Object.keys(SPEECH_THEMES) as [Theme, ...Theme[]]),
+    vow: z.string().max(24),
+  }),
   z.object({ k: z.literal('speech'), text: z.string().trim().min(1).max(240) }),
   z.object({ k: z.literal('school'), id: z.string().max(24) }),
   z.object({ k: z.literal('deputy'), active: z.boolean(), taxes: z.boolean(), policies: z.boolean() }),
@@ -904,6 +919,8 @@ export interface CityDTO {
   annals?: AnnalDTO[];
   rumours: RumourDTO[];
   council: CouncilDTO;
+  /** Rules above the laws, last speech and the promise made in it (see charter.ts). */
+  charter: CharterDTO;
   /** Number of the latest issue of the local newspaper. */
   paper: number;
   /** What the city learned: measured effect of its past facilities, and progress of its brains. */
