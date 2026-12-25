@@ -475,9 +475,9 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     case 'quarterDrop':
       return dropQuarter(w, c, cmd.id);
     case 'undo':
-      return undo(w, p?.id ?? 0);
+      return undo(w, p?.id ?? 0, c);
     case 'redo':
-      return redo(w, p?.id ?? 0);
+      return redo(w, p?.id ?? 0, c);
     case 'tree': {
       const l = cells(cmd, 400);
       if (!l) return no('Zone trop grande');
