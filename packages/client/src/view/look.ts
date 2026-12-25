@@ -265,7 +265,7 @@ export function groundMat(map: T.Texture) {
         ${HOLE}
         { vec2 q = vW * ${PIT}.0 / vec2(textureSize(uPit, 0)); if (q.x > 0.0 && q.y > 0.0 && q.x < 1.0 && q.y < 1.0 && texture2D(uPit, q).r > 0.5) discard; }
         float px = fwidth(vW.x) + fwidth(vW.y), near1 = 1.0 - smoothstep(0.02, 0.16, px), near2 = 1.0 - smoothstep(0.006, 0.05, px);
-        float blade = vn(vec2(vW.x * 46.0 + vW.y * 9.0, vW.y * 21.0)); vec4 groom = texture2D(uGroom, vW / ${MAP.toFixed(1)});
+        float blade = vn(vec2(vW.x * 46.0 + vW.y * 9.0, vW.y * 21.0)); vec4 groom = texture2D(uGroom, (vW + (vec2(fbm(vW * 1.1), fbm(vW * 1.1 + 13.0)) - 0.5) * 0.9) / ${MAP.toFixed(1)});
         diffuseColor.rgb = meadow(diffuseColor.rgb, vW, near1, near2, uSnow);
         // Lawns: bands where the mower went up and down, straw and flowers where it never goes. Clearings: litter and torn earth.
         { float turf = smoothstep(0.0, 0.05, diffuseColor.g - diffuseColor.b), up = smoothstep(0.012, 0.045, abs(fract(vW.x * 2.5 + (fbm(vW * 0.5) - 0.5) * 0.05) - 0.5)) * sign(fract(vW.x * 2.5) - 0.5);
@@ -337,7 +337,7 @@ export function waterMat(bed: T.Texture, level: number) {
         float veil = smoothstep(0.004, 0.07, deep), edge = smoothstep(0.0, 0.035, deep) * (1.0 - smoothstep(0.05, 0.17, deep)), foam = smoothstep(0.45, 0.8, edge * (0.62 + 0.38 * sin(deep * 70.0 - uTime * 1.3 + vn(vW * 2.0) * 6.0)) * (0.5 + vn(vW * 7.0 + uTime * 0.2)));
         diffuseColor = vec4(mix(tone, vec3(0.86, 0.93, 0.92), foam * 0.6), (mix(0.34, 0.95, smoothstep(0.0, 0.35, deep)) + foam * 0.3) * veil);
         // Ice grows from the banks: rivers and lakes close first, the open sea hardly ever.
-        float floe = fbm(vW * 0.8), ice = smoothstep(0.0, 0.16, uIce * 1.25 - deep * 0.95 + (floe - 0.5) * 0.7 - 0.08);
+        float floe = fbm(vW * 0.8), ice = smoothstep(0.0, 0.16, uIce * 1.25 - deep * 0.95 + (floe - 0.5) * 0.7 - 0.08) * smoothstep(0.0, 0.08, uIce);
         float crack = smoothstep(0.035, 0.0, abs(vn(vW * 1.9 + floe * 2.0) - 0.5)) * 0.35;
         diffuseColor = mix(diffuseColor, vec4(mix(vec3(0.62, 0.77, 0.84), vec3(0.93, 0.96, 0.98), smoothstep(0.35, 0.65, floe)) - crack * 0.5, 0.97), ice);`,
       )

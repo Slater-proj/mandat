@@ -2471,6 +2471,7 @@ export class View {
         this.plant(i, hidden ? this.weeds : herb, 0, Math.max(snow, frost), burnt);
         if (!t) continue;
         for (let k = 0, all = this.stems(i); k < all; k++) {
+          if (this.streams.wet(...this.trunk(i, k))) continue;
           const kind = this.oneTree(i, k, t, burnt, snow, frost);
           const o = { m: this.m4.clone(), c: this.c.clone() };
           if (hidden) this.felled.push({ kind, ...o, cell: i });
