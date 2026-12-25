@@ -1213,6 +1213,8 @@ function budget(w: World, c: City, sales: number, special: number) {
       for (const k of NET_KEYS) if (w.net[i] & NETS[k].bit) road += NETS[k].upkeep;
   exp['Voirie et rails'] = road;
   if (c.mended) exp['Réfection des rues'] = c.mended;
+  if (c.greens.cost) exp['Parcs et jardins'] = c.greens.cost;
+  if (c.game.cost) (c.game.cost > 0 ? exp : inc)['Gardes, chasse et troupeaux'] = Math.abs(c.game.cost);
   exp['Administration et aides'] = (c.pop * 3.5 + c.pop * c.pop * 0.0045) * (talent(w, c, 'ledger') ? 0.9 : 1);
   if (c.money > 0 && talent(w, c, 'yield')) inc.Placements = Math.min(600, Math.max(0, c.money - owed(c)) * 0.004);
   const pol = c.policies.reduce((s, p) => s + POLICIES[p].perCap * c.pop, 0);

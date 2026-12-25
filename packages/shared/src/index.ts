@@ -18,6 +18,7 @@ export * from './industry.ts';
 export * from './land.ts';
 export * from './lives.ts';
 export * from './marvels.ts';
+export * from './nature.ts';
 export * from './nuisance.ts';
 export * from './protocol.ts';
 export * from './purse.ts';

@@ -34,6 +34,15 @@ import {
 import type { PlaceDTO } from './land.ts';
 import { LANDSCAPES } from './land.ts';
 import { type Feeling, GESTURES, type Gesture, type MoveReason } from './lives.ts';
+import {
+  GAME_SWITCH_KEYS,
+  type GameSwitch,
+  type GreenLevel,
+  type NatureYear,
+  type Replant,
+  type Three,
+  type Toil,
+} from './nature.ts';
 import type { PurseId } from './purse.ts';
 import { LOCAL_KEYS, type QuarterDTO } from './quarter.ts';
 import { RESOURCE_KEYS, type Resource, type Stock } from './resources.ts';
@@ -51,6 +60,8 @@ const c = z
   // Read at the time of the message: the next world may have another size.
   .refine((v) => v < MAP);
 const rect = { x0: c, y0: c, x1: c, y1: c };
+const three = z.union([z.literal(0), z.literal(1), z.literal(2)]),
+  four = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
 /** A line drawn from one point to another, in one of the shapes of `course`. */
 const drawn = {
   ...rect,
@@ -240,6 +251,17 @@ export const Command = z.discriminatedUnion('k', [
   z.object({ k: z.literal('undo') }),
   z.object({ k: z.literal('redo') }),
   z.object({ k: z.literal('tree'), ...rect }),
+  /** What may be done to the trees of a rectangle (FOREST_PLANS), then the other choices about nature: one at a time. */
+  z.object({ k: z.literal('forest'), ...rect, v: four }),
+  z.object({
+    k: z.literal('wild'),
+    plant: three.optional(),
+    green: four.optional(),
+    quota: three.optional(),
+    wardens: three.optional(),
+    sw: z.enum(GAME_SWITCH_KEYS as [GameSwitch, ...GameSwitch[]]).optional(),
+    on: z.boolean().optional(),
+  }),
   z.object({ k: z.literal('annex'), ...rect }),
   z.object({ k: z.literal('wall'), ...rect }),
   z.object({ k: z.literal('minefield'), ...rect }),
@@ -538,6 +560,8 @@ export type FxDTO =
       /** The building that falls, so that it can be seen falling. */
       id?: number;
     }
+  /** People at work with plants. `d`: the way a tree falls or a slope slides, in radians. */
+  | { k: 'toil'; t: Toil; x: number; y: number; d: number }
   | { k: 'shot'; x: number; y: number; X: number; Y: number; u: UnitKind | 'sam' | 'nest' | 'turret' | 'pulse' };
 /** Emergency vehicles on the move. */
 export type CrewKind = 'truck' | 'plane' | 'ambulance' | 'plow' | 'patrol';
@@ -609,9 +633,9 @@ export interface CallDTO {
   u: number;
   d: Service[];
 }
-/** Everything alive or urgent outside buildings. Herds: id, species, x, y, size, young, state (1 asleep, 2 flying). Crews: id, kind, x, y, busy. */
+/** Everything alive or urgent outside buildings. Herds: id, species, x, y, size, young, state (1 asleep, 2 flying), fear of people. Crews: id, kind, x, y, busy. */
 export interface WildDTO {
-  herds: { i: number; k: Animal; x: number; y: number; n: number; c: number; s: 0 | 1 | 2 }[];
+  herds: { i: number; k: Animal; x: number; y: number; n: number; c: number; s: 0 | 1 | 2; f: number }[];
   crews: CrewDTO[];
   calls: CallDTO[];
   /** Cells blocked by a crashed car. */
@@ -841,6 +865,27 @@ export interface CityDTO {
   sos: { done: number; lost: number; wait: number };
   streets: number;
   mended: number;
+  /** Forests, gardens and hunting: choices, state (see nature.ts), and the year so far then the last one. */
+  woods: { plant: Replant; bare: number; kept: number; grown: number; marked: number[] };
+  greens: {
+    level: GreenLevel;
+    trim: number;
+    pruned: number;
+    leaves: number;
+    wild: number;
+    lawns: number;
+    cost: number;
+  };
+  game: {
+    quota: Three;
+    wardens: Three;
+    left: number;
+    open: boolean;
+    raids: number;
+    ward: number;
+    clinic: boolean;
+  } & Record<GameSwitch, boolean>;
+  nature: { now: NatureYear; last: NatureYear };
   tech: { done: string[]; cur: string; pts: number; rate: number };
   crafts: Record<CraftId, CraftDTO>;
   army: Record<UnitKind, number>;
@@ -1127,7 +1172,7 @@ export interface MeDTO {
   talents: TalentId[];
 }
 /** Numbers sent per changed cell in a `map` message. Written and read with this constant, never by hand. */
-export const CELL = 17;
+export const CELL = 19;
 
 /** Days lived by the copies of the world, and what is compared at the end. */
 export const TWIN_DAYS = 12;
@@ -1169,6 +1214,8 @@ export type ServerMsg =
         net: string;
         quarter: string;
         surf: string;
+        wood: string;
+        lawn: string;
       };
       /** Names of the region, and the course of its mountain streams. */
       places: PlaceDTO[];

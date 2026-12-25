@@ -56,12 +56,14 @@ import { feeling } from './sim/feelings.ts';
 import { fileDTO, projectDTO } from './sim/files.ts';
 import { creditOf, financeOf, revenue } from './sim/finance.ts';
 import { extensionPrice, homePrice, mayorPay, resale } from './sim/house.ts';
+import { gameDTO } from './sim/hunting.ts';
 import { goalProgress } from './sim/lives.ts';
 import { helpFor } from './sim/meet.ts';
 import { badNeighbour } from './sim/nuisance.ts';
 import { parkingOf } from './sim/parking.ts';
 import { purseOf, purseOfAgent } from './sim/purse.ts';
 import { questDTO } from './sim/quest.ts';
+import { marked } from './sim/ranger.ts';
 import { heading } from './sim/regime.ts';
 import { RoadNet } from './sim/roads.ts';
 import { rank, salary } from './sim/roles.ts';
@@ -115,7 +117,16 @@ export const buildingDTO = (b: Building): BuildingDTO => ({
 /** Young of the year, drawn smaller than their parents. */
 const cubs = (w: World, h: Herd) => h.m.reduce((n, m) => n + (isAdult(w, h.k, m) ? 0 : 1), 0);
 export const wildDTO = (w: World): WildDTO => ({
-  herds: w.herds.map((h) => ({ i: h.id, k: h.k, x: r1(h.x), y: r1(h.y), n: h.m.length, c: cubs(w, h), s: h.s })),
+  herds: w.herds.map((h) => ({
+    i: h.id,
+    k: h.k,
+    x: r1(h.x),
+    y: r1(h.y),
+    n: h.m.length,
+    c: cubs(w, h),
+    s: h.s,
+    f: h.f,
+  })),
   crews: w.crews.map((k) => ({
     i: k.id,
     k: k.k,
@@ -325,6 +336,10 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     sos: { ...c.sos, wait: r1(c.sos.wait) },
     streets: c.streets,
     mended: c.mended,
+    woods: { plant: c.woods.plant, bare: c.woods.bare, kept: c.woods.kept, grown: c.woods.grown, marked: marked(c) },
+    greens: { ...c.greens, pruned: r(c.greens.pruned), leaves: r(c.greens.leaves) },
+    game: gameDTO(w, c),
+    nature: c.nature,
     tech: { ...c.tech, pts: r(c.tech.pts) },
     crafts: craftsDTO(w, c),
     army: Object.fromEntries((Object.keys(UNITS) as UnitKind[]).map((k) => [k, 0])) as Record<UnitKind, number>,

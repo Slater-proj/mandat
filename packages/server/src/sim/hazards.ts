@@ -18,6 +18,7 @@ import { call, callsHourly, callsTick, ready, serve } from './calls.ts';
 import { die } from './city.ts';
 import { pace } from './director.ts';
 import { alarm, douse, fight, firesHourly, ignite, igniteTree, putOut, wetSky } from './fire.ts';
+import { runoff } from './forestry.ts';
 import { fall } from './nature.ts';
 import { served } from './orbit.ts';
 import { remember } from './people.ts';
@@ -288,7 +289,8 @@ export function floodHourly(w: World) {
               : 0) +
       melt * 1.4,
   );
-  const target = w.opts.floods ? clamp(((w.wet - 80) / 13) * Math.min(1.4, w.opts.floods), 0, 2) : 0,
+  // Hills laid bare send the rain down at once.
+  const target = w.opts.floods ? clamp(((w.wet * runoff(w) - 80) / 13) * Math.min(1.4, w.opts.floods), 0, 2) : 0,
     before = Math.floor(w.flood + 0.25);
   w.flood = Math.round(clamp(w.flood + clamp(target - w.flood, -0.05, 0.09), 0, 2) * 1000) / 1000;
   const level = Math.floor(w.flood + 0.25);

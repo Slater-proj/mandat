@@ -11,6 +11,7 @@ import {
   MAP,
   MARVEL_KEYS,
   ROUTE_HUES,
+  type Toil,
   UNIT_KINDS,
   UNITS,
   WATER,
@@ -379,6 +380,12 @@ export class Life {
     });
   }
   private rockets: Rockets;
+  /** People at work with plants, in the order they started: see loggers.ts and gardeners.ts. */
+  toils: { t: Toil; x: number; z: number; d: number; at: number }[] = [];
+  private toil(f: Extract<FxDTO, { k: 'toil' }>, sec: number) {
+    this.toils.push({ t: f.t, x: f.x, z: f.y, d: f.d, at: sec });
+    if (this.toils.length > 60) this.toils.shift();
+  }
   private boom(f: FxDTO) {
     this.field.hear(f, performance.now() / 1000);
     const t = performance.now() / 1000 + Math.random() * 0.5;
@@ -401,6 +408,7 @@ export class Life {
       return;
     }
     const sec = performance.now() / 1000;
+    if (f.k === 'toil') return this.toil(f, sec);
     if (f.k === 'mend') {
       if (this.v.paving.length < 40) this.v.paving.push({ x: f.x, z: f.y, till: sec + 45 });
       return;

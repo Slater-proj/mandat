@@ -150,6 +150,8 @@ export type Act =
   | 'brawl'
   | 'shelter'
   | 'hunt'
+  | 'fish'
+  | 'watch'
   | 'forage'
   | 'wander'
   | 'deal'
@@ -311,6 +313,15 @@ export interface Herd {
   hunger: number;
   /** 0 awake, 1 hibernating, 2 on a long flight. */
   s: 0 | 1 | 2;
+  /** Fear of people it has learned, 0 to 100 (see hunting.ts). */
+  f: number;
+}
+/** A wild animal being nursed: its town, and the day it goes home. */
+export interface Patient {
+  k: Animal;
+  m: Beast;
+  city: number;
+  until: number;
 }
 /** Emergency vehicle. `base` is the building it returns to, 0 when it comes from the region. */
 export interface Crew {
@@ -788,6 +799,8 @@ const LAYERS = [
   'fallout',
   'quarter',
   'surf',
+  'wood',
+  'lawn',
 ] as const;
 
 /** Everyone alive, and who lives in which town without asking all the others. */
@@ -847,6 +860,9 @@ export class World {
   quarter = new Uint8Array(CELLS);
   /** State of the streets: see `TRACK` in shared/constants.ts. */
   surf = new Uint8Array(CELLS);
+  /** Choices of the towns for their forests and how fresh the stumps are, then the height of mown grass (nature.ts). */
+  wood = new Uint8Array(CELLS);
+  lawn = new Uint8Array(CELLS);
   at = new Int32Array(CELLS); // id of the building standing on the cell
   pollution = new Float32Array(CELLS);
   value = new Float32Array(CELLS);
@@ -900,6 +916,9 @@ export class World {
   snowpack = 0;
   dry = 30;
   herds: Herd[] = [];
+  /** Wounded animals in care, and cells of the region laid bare by clear cuts. */
+  ward: Patient[] = [];
+  bared = 0;
   /** Distant event that puts families on the road, if any. */
   wave: Wave | null = null;
   /** Migrants currently beyond the map, waiting for their season. */
@@ -1453,6 +1472,8 @@ const FIELDS = [
   'free',
   'turn',
   'fees',
+  'bared',
+  'ward',
 ] as const;
 export function deserialize(json: string): World {
   const d = JSON.parse(json);

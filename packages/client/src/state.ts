@@ -147,6 +147,8 @@ export const S = {
   /** District of each cell, 0 for none. */
   quarter: u8(),
   /** State of the streets: see `TRACK`. */ surf: u8(),
+  /** Choices for the forests and stumps, height of the lawns: see nature.ts. */ wood: u8(),
+  lawn: u8(),
   market: null as MarketDTO | null,
   /** Disaster under way or on its way, and the tick its position was given for. */
   wrath: null as WrathDTO | null,
@@ -546,6 +548,8 @@ function receive(m: ServerMsg) {
       S.fallout = bin(m.map.fallout);
       S.quarter = bin(m.map.quarter);
       S.surf = bin(m.map.surf);
+      S.wood = bin(m.map.wood);
+      S.lawn = bin(m.map.lawn);
       S.saga = m.saga;
       S.rail = bin(m.map.rail);
       S.span = bin(m.map.span);
@@ -626,6 +630,8 @@ function receive(m: ServerMsg) {
         S.surf[c] = m.cells[i + 14];
         S.over[c] = m.cells[i + 15];
         S.flow[c] = m.cells[i + 16];
+        S.wood[c] = m.cells[i + 17];
+        S.lawn[c] = m.cells[i + 18];
       }
       for (const id of m.rm) {
         const b = S.buildings.get(id);

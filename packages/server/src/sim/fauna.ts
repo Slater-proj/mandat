@@ -3,9 +3,22 @@
  * weighing what they sense with the genes of their oldest female. Nothing scripts their numbers: fodder, winters,
  * predators, hunters, roads and cities do.
  */
-import { ANIMAL_KEYS, ANIMALS, type Animal, type Death, idx, inMap, MAP, TICKS_PER_HOUR, TOXIC } from '@mandat/shared';
+import {
+  ANIMAL_KEYS,
+  ANIMALS,
+  type Animal,
+  CALM,
+  type Death,
+  idx,
+  inMap,
+  MAP,
+  TICKS_PER_HOUR,
+  TOXIC,
+  wariness,
+} from '@mandat/shared';
 import { ageOf, appetite, type Beast, births, fading, G, isAdult, lost, newYear, stranger } from './beasts.ts';
 import { BLOCK, blockAt, browse, capacity, forageDaily, graze, SIDE, seedForage, sense, suits } from './habitat.ts';
+import { rescued, scare } from './hunting.ts';
 import { journeysDaily, seedJourneys, swim } from './journeys.ts';
 import { clamp } from './rng.ts';
 import type { Herd, World } from './world.ts';
@@ -76,7 +89,7 @@ export function goodSpot(w: World, k: Animal, x: number, y: number, r: number, t
 // --- Herds ----------------------------------------------------------------------------------
 export function addHerd(w: World, k: Animal, x: number, y: number, who: number | Beast[] = ANIMALS[k].herd): Herd {
   const m = typeof who === 'number' ? Array.from({ length: who }, () => stranger(w, k)) : who,
-    h: Herd = { id: w.id(), k, x, y, m, tx: x, ty: y, hunger: 20, s: 0 };
+    h: Herd = { id: w.id(), k, x, y, m, tx: x, ty: y, hunger: 20, s: 0, f: CALM };
   w.herds.push(h);
   return h;
 }
@@ -138,7 +151,7 @@ function appeal(w: World, h: Herd, g: number[], b: number, hunters: Herd[]): num
   let s =
     suits(w, h.k, b) +
     H.tree[b] * g[G.cover] * 0.8 -
-    H.human[b] * (0.3 + g[G.shy] * 2.6) -
+    H.human[b] * (0.3 + g[G.shy] * 2.6) * wariness(h.f) -
     H.foul[b] * 0.8 +
     w.rng.next() * 0.25;
   if (d.eats) s += H.food[b] * (0.3 + g[G.greed] * 1.5);
@@ -174,6 +187,7 @@ function cross(w: World, h: Herd, i: number) {
   if (!w.road[i]) return;
   const p = CROSSING[w.road[i]] * Math.min(2.2, 0.25 + w.traffic[i] / 50) * w.opts.accidents;
   if (!w.rng.chance(p)) return;
+  if (rescued(w, h)) return;
   fell(w, h, 'road', (m) => m.g[G.wary] + m.g[G.shy]);
   tell(w, 'road', 40, `Collision avec un animal sur la route : ${ANIMALS[h.k].one.toLowerCase()} percuté`, h.x, h.y);
 }
@@ -417,7 +431,7 @@ const kin = (w: World, h: Herd) =>
 function gather(w: World, h: Herd) {
   const d = ANIMALS[h.k];
   if (h.m.length > d.herd * 2 && w.herds.length < MAX_HERDS) {
-    addHerd(w, h.k, h.x, h.y, h.m.splice(0, h.m.length >> 1)).s = h.s;
+    Object.assign(addHerd(w, h.k, h.x, h.y, h.m.splice(0, h.m.length >> 1)), { s: h.s, f: h.f });
     return;
   }
   if (h.s || h.m.length > d.herd / 2 || d.herd === 1) return;
@@ -507,8 +521,10 @@ export function shoot(w: World, x: number, y: number, r = 24): Animal | null {
   }
   if (!best) return null;
   fell(w, best, 'hunt', (m) => m.g[G.wary] - m.g[G.size] + (ageOf(w, m) < 0.4 ? 1 : 0));
-  const s = goodSpot(w, best.k, best.x, best.y, 18);
+  const s = goodSpot(w, best.k, best.x, best.y, 18),
+    [x0, y0] = [best.x, best.y];
   if (s) [best.tx, best.ty] = s;
+  scare(w, x0, y0, 15, 26);
   bury(w);
   return best.k;
 }

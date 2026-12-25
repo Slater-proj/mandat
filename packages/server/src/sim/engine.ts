@@ -31,13 +31,16 @@ import { exileDaily } from './exile.ts';
 import { faunaDaily, faunaTick, seedFauna } from './fauna.ts';
 import { filesDaily } from './files.ts';
 import { floraDaily } from './flora.ts';
+import { forestryDaily, forestryHourly } from './forestry.ts';
 import { frontierDaily } from './frontier.ts';
+import { gardensDaily, gardensHourly } from './gardens.ts';
 import { gazetteDaily } from './gazette.ts';
 import { connect, deputyPlan, expand, govern, place } from './governor.ts';
 import { haulersDaily, lorriesHourly } from './haulers.ts';
 import { hazardsDaily, hazardsHourly, hazardsTick } from './hazards.ts';
 import { heritageDaily, legend, newFolk, tale } from './heritage.ts';
 import { humoursDaily } from './humours.ts';
+import { wildDaily } from './hunting.ts';
 import { livesDaily, seedHermits } from './lives.ts';
 import { stranded } from './lots.ts';
 import { marvelsDaily } from './marvels.ts';
@@ -278,6 +281,8 @@ export function step(w: World, o: EngineOpts) {
     lorriesHourly(w);
     wrathHourly(w);
     feteHourly(w);
+    forestryHourly(w);
+    gardensHourly(w);
     produce(w);
   }
   for (const id of w.due()) {
@@ -309,7 +314,10 @@ const REGION: Job[] = [
   maps,
   (w) => {
     floraDaily(w);
+    forestryDaily(w);
+    gardensDaily(w);
     faunaDaily(w);
+    wildDaily(w);
     hazardsDaily(w);
   },
   (w) => {
