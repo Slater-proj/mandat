@@ -523,7 +523,7 @@ export class Fighter {
     for (const b of this.bulks)
       if (b.unit !== this.id && Math.abs(b.x - x) + Math.abs(b.z - z) < 0.7)
         // The thin side of a wall faces its direction: for a car, that is its length.
-        l.push({ x: b.x, y: b.z, a: b.a, long: b.wide, wide: b.long, foot: b.y, top: b.y + b.tall });
+        l.push({ x: b.x, y: b.z, a: b.a, long: b.wide, wide: b.long, foot: b.y, top: b.y + (b.unit === -1 ? 9 : b.tall) });
     return l;
   }
   private grips(u: UnitView): Hold {

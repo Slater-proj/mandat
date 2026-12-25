@@ -5,6 +5,7 @@
   text-shadow: 0 1px 2px rgb(0 0 0 / 65%);
 }
 .war small {
+  color: inherit;
   font-size: 0.82rem;
 }
 .lens {
@@ -268,7 +269,11 @@
 .help2 h3 {
   margin: 0 0 6px;
 }
+.war .help2 small {
+  color: var(--soft);
+}
 .help2 dl {
+  display: block;
   margin: 0;
 }
 .help2 dl > div {
