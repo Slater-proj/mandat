@@ -4,6 +4,7 @@
  * checked here, and only the simulation takes strength away from anybody.
  */
 import {
+  type BType,
   type Command,
   cx,
   cy,
@@ -120,13 +121,44 @@ export const leadOf = (w: World, u: Unit): Lead | undefined => {
   if (l && w.tick >= Math.max(l.until, l.nade)) all(w).delete(u.id);
   return undefined;
 };
-/** Nothing solid between two points, except where the shot comes from and what it aims at. */
+/** Plots that are mostly fields, courts, tarmac or lawn: one sees across them. */
+const OPEN = new Set<BType>([
+  'park',
+  'farm',
+  'sports',
+  'cemetery',
+  'solar',
+  'carpark',
+  'airport',
+  'intl',
+  'quarry',
+  'dump',
+  'lumber',
+  'reserve',
+  'mine',
+  'spaceport',
+  'fountain',
+  'statue',
+  'stonehenge',
+  'moai',
+  'wind',
+  'well',
+]);
+/**
+ * Nothing solid between two points, except where the shot comes from and what it aims at. A building does not fill its
+ * plot: the player, who sees the real walls, may shoot past a corner but not through a house.
+ */
 function clear(w: World, a: { x: number; y: number }, b: { x: number; y: number }, but: number) {
-  const n = Math.ceil(d2(a, b) * 3);
+  const far = d2(a, b),
+    n = Math.ceil(far * 6);
+  let shut = 0;
   for (let k = 1; k < n; k++) {
     const i = idx(Math.floor(a.x + ((b.x - a.x) * k) / n), Math.floor(a.y + ((b.y - a.y) * k) / n)),
       id = w.at[i];
-    if ((id && id !== but && id !== w.at[cell(a)] && w.buildings.get(id)?.type !== 'park') || w.wall[i]) return false;
+    if (w.wall[i]) return false;
+    if (!id || id === but || id === w.at[cell(a)] || OPEN.has(w.buildings.get(id)?.type ?? 'park')) continue;
+    shut += far / n;
+    if (shut > 0.55) return false;
   }
   return true;
 }

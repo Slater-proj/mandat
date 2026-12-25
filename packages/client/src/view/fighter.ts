@@ -1125,6 +1125,9 @@ export class Fighter {
     if (foe || h?.at) this.score(foe, foe ? undefined : h?.at, 1);
   }
   private score(foe: number | undefined, at: number | undefined, n: number) {
+    // Our own walls stop a bullet too, but there is nothing to tell the server.
+    const b = at ? S.buildings.get(at) : undefined;
+    if (!foe && (!b || S.owner[idx(b.x, b.y)] - 1 === S.me?.city)) return;
     const small = (this.k === 'tank' || this.k === 'heavy' || this.k === 'rocket') && !this.gun.spec.shell,
       k = `${foe ?? 0}:${at ?? 0}:${small}`,
       e = this.pending.get(k) ?? { foe, at, n: 0, ...(small ? { small } : {}) };

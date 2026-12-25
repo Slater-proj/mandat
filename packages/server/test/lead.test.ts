@@ -72,6 +72,19 @@ describe('une unité menée par le joueur', () => {
     const pal = put(me, 'inf', X + 1, Y + 1);
     expect(news({ n: 1, foe: pal.id }).ok).toBe(false);
   });
+  it('une maison arrête les balles, un champ non, le coin d’une parcelle non plus', () => {
+    const h = w.addBuilding(foe.id, 'police', X + 1, Y);
+    expect(news({ n: 1, foe: e.id }).ok).toBe(false);
+    h.type = 'sports';
+    expect(news({ n: 1, foe: e.id }).ok).toBe(true);
+    h.type = 'police';
+    warTick(w);
+    // The same house, but the line only cuts its corner.
+    Object.assign(e, { x: X + 1.8, y: Y + 1.6 });
+    u.x = X + 0.75;
+    u.y = Y + 0.45;
+    expect(news({ n: 1, foe: e.id }).ok).toBe(true);
+  });
   it('une grenade creuse et blesse, une seule à la fois', () => {
     e.x = X + 2;
     const hp = e.hp,
