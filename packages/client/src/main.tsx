@@ -14,7 +14,7 @@ comeBack();
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (S.tool) setTool(null);
-    else if (S.agent || S.building) closeInfo();
+    else if (S.agent || S.building || S.street >= 0 || S.lorry) closeInfo();
     else if (S.panel) setPanel(S.panel);
     else if (S.status === 'live') {
       S.menu = !S.menu;

@@ -586,6 +586,7 @@ export class Game {
       this.busy = false;
       this.due = performance.now();
     }
+    for (const [k, s] of this.passes) if (s.until < Date.now()) this.passes.delete(k);
     for (const c of [...this.clients]) {
       if (!c.player) {
         c.ws.close(4001, 'Une autre partie vient de commencer');
