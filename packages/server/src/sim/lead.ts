@@ -6,6 +6,7 @@
 import { type Command, cx, cy, idx, inMap, LEAD, type LeadRule, UNITS, VETERANCY, vetOf } from '@mandat/shared';
 import { atWar, blast, cell, d2, enemyOf, flies, hurt, inflict, isLand, mines, occupy, shelter } from './battle.ts';
 import { no, ok, type Result } from './commands.ts';
+import { stepOut } from './garrison.ts';
 import type { City, Unit, World } from './world.ts';
 
 interface Lead {
@@ -67,6 +68,8 @@ export function lead(w: World, c: City, q: Extract<Command, { k: 'lead' }>): Res
   if (land >= 0 && land !== c.id && land !== foe && !c.allies.includes(land))
     return no(`Demi-tour : ce territoire appartient à ${w.cities[land].name}`);
   let l = all(w).get(u.id);
+  // Led in person, a squad comes out first.
+  if (u.fort) stepOut(w, u);
   if (!l) all(w).set(u.id, (l = { x: u.x, y: u.y, s: 0, at: w.tick, until: 0, left: 0, nade: 0 }));
   l.at = w.tick;
   l.s = q.s;

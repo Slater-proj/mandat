@@ -503,6 +503,10 @@ export interface UnitDTO {
   r: number;
   /** Under fire: 0 standing, 1 crouching, 2 flat on the ground. Only for troops on foot. */
   s: number;
+  /** Building it holds, sandbags in place (0 to 9), and whether it is surrounded and short of everything. */
+  b?: number;
+  w?: number;
+  d?: 1;
 }
 /** What is left of a building: rubble on its whole plot, until somebody clears it. */
 export interface RuinDTO {
@@ -531,7 +535,8 @@ export type FxDTO =
         | 'crash'
         | 'firework'
         | 'launch'
-        | 'nuke';
+        | 'nuke'
+        | 'smoke';
       x: number;
       y: number;
       r: number;

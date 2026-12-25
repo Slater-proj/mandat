@@ -11,6 +11,7 @@ export * from './edit.ts';
 export * from './estates.ts';
 export * from './evolve.ts';
 export * from './finance.ts';
+export * from './garrison.ts';
 export * from './haulers.ts';
 export * from './heritage.ts';
 export * from './humours.ts';
