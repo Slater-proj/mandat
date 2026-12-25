@@ -17,12 +17,13 @@ const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
 const at = (l: number[], i: number): V => [l[i], l[i + 1], l[i + 2]];
 
 /** One triangle, facing `n` whatever the order of its corners. `glow`: material, see SURFACE in view.ts. */
-function facet(k: Raw, a: V, b: V, c: V, n: V, col: V, glow = 0) {
-  const ok = dot(cross(sub(b, a), sub(c, a)), n) >= 0;
-  for (const v of ok ? [a, b, c] : [a, c, b]) {
-    k.p.push(...v);
+function facet(k: Raw, a: V, b: V, c: V, n: V, col: V | V[], glow = 0) {
+  const ok = dot(cross(sub(b, a), sub(c, a)), n) >= 0,
+    l = [a, b, c];
+  for (const q of ok ? [0, 1, 2] : [0, 2, 1]) {
+    k.p.push(...l[q]);
     k.n.push(...n);
-    k.c.push(...col);
+    k.c.push(...((Array.isArray(col[0]) ? col[q] : col) as V));
     k.g.push(glow);
     k.w.push(0, 0, 0);
   }
@@ -48,8 +49,18 @@ function lottery(k: Raw, from: number, end: number, want: (n: V, low: number, hi
       }
     : null;
 }
-/** Irregular spot laid on triangle `i`, inside its inscribed circle. */
-function spot(k: Raw, i: number, size: number, col: V, lift = 0.0035, stretch = 1) {
+/** Does this place of a triangle fall on a window, or too close to one? Shares of its corners: `s` of the second, `t` of the third. */
+function glazed(k: Raw, i: number, s: number, t: number, wide: number) {
+  const kind = Math.floor(k.w[i + 2]) % 10;
+  if (!kind) return false;
+  if (kind === 2 || kind === 6) return true;
+  const at = (o: number) => k.w[i + o] + (k.w[i + 3 + o] - k.w[i + o]) * s + (k.w[i + 6 + o] - k.w[i + o]) * t,
+    side = Math.abs((((at(0) % 1) + 1) % 1) - 0.5),
+    up = ((at(1) % 1) + 1) % 1;
+  return side < 0.3 + wide && up > 0.12 && up < 0.92;
+}
+/** Irregular spot laid on triangle `i`, inside its inscribed circle; its rim melts into the wall. */
+function spot(k: Raw, i: number, size: number, col: V, lift = 0.0035, stretch = 1, soft = false) {
   const [a, b, c] = [at(k.p, i), at(k.p, i + 3), at(k.p, i + 6)],
     n = at(k.n, i),
     [x, y, z] = [Math.hypot(...sub(b, a)), Math.hypot(...sub(c, b)), Math.hypot(...sub(a, c))],
@@ -61,17 +72,39 @@ function spot(k: Raw, i: number, size: number, col: V, lift = 0.0035, stretch = 
   const mid = [0, 1, 2].map((q) => (a[q] * y + b[q] * z + c[q] * x) / per) as V,
     u = sub(b, a).map((q) => q / (x || 1)) as V,
     w = cross(n, u),
-    // Not always in the middle: anywhere the spot still fits, along both directions.
-    [dx, dy] = [k.rng(-0.7, 0.7) * (R - r), k.rng(-0.7, 0.7) * (R - r)],
-    o = go(mid, u, dx, w, dy, n, lift),
-    N = 7,
+    e2 = sub(c, a),
+    area = dot(cross(sub(b, a), e2), n);
+  // Not always in the middle: anywhere the spot still fits, along both directions, and never over a window.
+  let o: V | null = null;
+  for (let q = 0; q < 5 && !o; q++) {
+    const p = go(mid, u, k.rng(-0.7, 0.7) * (R - r), w, k.rng(-0.7, 0.7) * (R - r), n, 0),
+      s = dot(cross(sub(p, a), e2), n) / area,
+      t = dot(cross(sub(b, a), sub(p, a)), n) / area;
+    if (!glazed(k, i, s, t, 0.08)) o = go(p, n, lift, u, 0, w, 0);
+  }
+  if (!o) return;
+  const N = soft ? 14 : 11,
     seed = k.r() * 9,
     ring = Array.from({ length: N }, (_, q) => {
       const t = (q / N) * Math.PI * 2,
-        e = r * (0.62 + 0.38 * Math.abs(Math.sin(q * 2.3 + seed)));
-      return go(o, u, Math.cos(t) * e, w, Math.sin(t) * e * stretch, n, 0);
-    });
-  for (let q = 0; q < N; q++) facet(k, o, ring[q], ring[(q + 1) % N], n, col);
+        e = r * (0.74 + 0.14 * Math.sin(t * 2 + seed) + 0.12 * Math.sin(t * 5 + seed * 3));
+      return [Math.cos(t) * e, Math.sin(t) * e * stretch];
+    }),
+    place = o,
+    put = (q: number, f: number) => go(place, u, ring[q % N][0] * f, w, ring[q % N][1] * f, n, 0),
+    wall = at(k.c, i),
+    mat = k.g[i / 3];
+  for (let q = 0; q < N; q++) {
+    if (!soft) {
+      facet(k, place, put(q, 1), put(q + 1, 1), n, col);
+      continue;
+    }
+    // The heart of the stain, then a band that fades to the colour of the wall, in the same render or brick.
+    const [a1, b1, a2, b2] = [put(q, 0.45), put(q + 1, 0.45), put(q, 1), put(q + 1, 1)];
+    facet(k, place, a1, b1, n, col, mat);
+    facet(k, a1, a2, b2, n, [col, wall, wall], mat);
+    facet(k, a1, b2, b1, n, [col, wall, col], mat);
+  }
 }
 /** Planks nailed over windows. The grid of the windows is read from the wall itself, so that each one covers a real opening. */
 function board(k: Raw, i: number) {
@@ -178,7 +211,8 @@ export function patina(k: Raw, b: BuildingDTO, from: number) {
         k.rng(0.03, 0.055 + age * 0.012),
         bare ? [0.3 * d, 0.15 * d, 0.1 * d] : [c[0] * d, c[1] * d, c[2] * d * 0.92],
         0.0035,
-        bare ? 0.8 : 1,
+        bare ? 0.8 : 1.5,
+        !bare,
       );
     }
   if (!dead) return;

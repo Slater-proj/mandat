@@ -254,7 +254,14 @@ export class Raw {
     if (B > 0.004 || A > 0.004) this.face([P(-A, h, B), P(A, h, B), P(A, h, -B), P(-A, h, -B)], top ?? c);
     return this;
   }
-  cyl(x: number, y: number, z: number, r0: number, r1: number, h: number, c: C, n = 8, o: O = {}) {
+  cyl(x: number, y: number, z: number, r0: number, r1: number, h: number, c: C, sides = 8, o: O = {}) {
+    // Tanks, silos and chimneys are round: enough sides for their size, lit as one curve. Up to six sides, or with
+    // windows, the corners are meant: posts, turrets, towers.
+    const R = Math.max(r0, r1),
+      curved = sides > 6 && !o.win,
+      n = curved ? Math.max(sides, R > 0.3 ? 28 : R > 0.12 ? 20 : R > 0.05 ? 14 : 10) : sides,
+      lean = (r0 - r1) / (Math.hypot(h, r0 - r1) || 1),
+      flat = h / (Math.hypot(h, r0 - r1) || 1);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 6.2832,
         b = ((i + 1) / n) * 6.2832,
@@ -273,7 +280,15 @@ export class Raw {
         [x + B[0] * r1, y + h, z + B[1] * r1],
         [x + A[0] * r1, y + h, z + A[1] * r1],
       ];
+      const from = this.n.length;
       this.face(r1 > 0.001 ? v : v.slice(0, 3), c, o.glow ?? 0, u, W?.k);
+      if (curved)
+        for (let q = from, k = 0; q < this.n.length; q += 3, k++) {
+          const [s, e] = (r1 > 0.001 ? [A, B, B, A, B, A] : [A, B, B])[k];
+          this.n[q] = (s * this.cs + e * this.sn) * flat;
+          this.n[q + 1] = lean;
+          this.n[q + 2] = (e * this.cs - s * this.sn) * flat;
+        }
       if (r1 > 0.001) this.face([v[3], v[2], [x, y + h, z]], o.top ?? c, o.glow ?? 0);
     }
     return this;
