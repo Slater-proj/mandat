@@ -81,11 +81,10 @@ const high = <O extends T.Object3D>(o: O, y: number) => {
   }
   return o;
 };
-/** Seat, wheel and simple driver, the floor of the cab being at y = 0 and its middle at z = 0. */
+/** Seat and wheel, the floor of the cab being at y = 0 and its middle at z = 0. */
 const fittings = (l: number, gear: Gear) => {
   const b = new Body(true),
     chair = new Body(),
-    people = new Body(),
     s = -l * 0.14;
   // Drawn around its own axis: on a backhoe, it turns to face the arm.
   chair
@@ -114,22 +113,7 @@ const fittings = (l: number, gear: Gear) => {
   }
   // Pedals.
   for (const a of [-1, 1]) b.box('steel', a * 0.022, 0.006, l * 0.33, 0.016, 0.004, 0.026, IRON, -0.5);
-  people
-    .box('matte', 0, 0.05, s, 0.056, 0.074, 0.034, '#e35b26', 0.06)
-    .rod('matte', [0, 0.12, s], [0, 0.133, s + 0.002], 0.009, '#c98f68');
-  for (const a of [-1, 1])
-    people
-      .rod('matte', [a * 0.033, 0.115, s], [a * 0.046, 0.078, s + 0.025], 0.0095, '#e35b26', 0.008)
-      .rod('matte', [a * 0.046, 0.078, s + 0.025], [a * 0.05, 0.09, s + 0.055], 0.008, '#e35b26', 0.007)
-      .rod('matte', [a * 0.016, 0.055, s], [a * 0.02, 0.052, s + 0.055], 0.013, '#2d3b55', 0.011)
-      .rod('matte', [a * 0.02, 0.052, s + 0.055], [a * 0.02, 0.008, s + 0.066], 0.011, '#2d3b55', 0.009);
-  const head = new T.SphereGeometry(0.019, 16, 12);
-  head.scale(0.94, 1.12, 1);
-  head.translate(0, 0.15, s + 0.003);
-  const hat = new T.SphereGeometry(0.0235, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
-  hat.translate(0, 0.155, s + 0.001);
-  people.add('matte', head, '#c98f68').add('paint', hat, '#f4f4f0');
-  return [high(b.build(), 0.24), people.build(), chair.build()] as const;
+  return [high(b.build(), 0.24), chair.build()] as const;
 };
 /** Cab with real windows. `tight`: a boom moves along its right side, nothing may stick out there. The panes are apart: from the seat, a clean windscreen is one nobody sees. */
 const cab = (w: number, h: number, l: number, frame = YELLOW, tight = false) => {
@@ -312,7 +296,6 @@ const c10 = (v: number) => v / METRES;
 export class Rig {
   readonly group = new T.Group();
   /** What would stand in the way of the driver's eyes. */
-  private seat: T.Object3D[] = [];
   /** The front half of a machine that bends in the middle. */
   private nose = new T.Group();
   private wheels: { m: T.Object3D; n: number }[] = [];
@@ -383,13 +366,12 @@ export class Rig {
   private told = 0;
   private room = 0.2;
   private cabin(at: P3, [w, h, l]: P3, gear: Gear, to: T.Object3D = this.group, shell = true) {
-    const [inside, man, chair] = fittings(l, gear);
+    const [inside, chair] = fittings(l, gear);
     chair.position.z = -l * 0.14;
     this.chair = chair;
     this.room = l;
     this.booth.position.set(c10(at[0]), c10(at[1]), c10(at[2]));
-    this.booth.add(inside, man, chair);
-    this.seat.push(man);
+    this.booth.add(inside, chair);
     if (shell) {
       const [box, panes] = cab(w, h, l, YELLOW, this.d.kind === 'shovel' || this.d.kind === 'crane');
       this.booth.add(box, panes);
@@ -1359,8 +1341,8 @@ export class Rig {
   private q = new T.Quaternion();
   private ex = new T.Vector3(1, 0, 0);
   private feel: Record<string, number> = {};
-  /** `x0, z0`: corner of the site on the map. `alone`: nobody on board. `real`: a scanned driver sits there already. */
-  update(x0: number, z0: number, seat: boolean, alone = false, real = false) {
+  /** `x0, z0`: corner of the site on the map. `seat`: seen from the driver's seat. `alone`: nobody on board. */
+  update(x0: number, z0: number, seat: boolean, alone = false) {
     const d = this.d,
       g = this.group,
       b = d.body,
@@ -1370,7 +1352,6 @@ export class Rig {
     g.position.set(x0 + c10(o[0]), c10(o[1]), z0 + c10(o[2]));
     this.m4.makeBasis(new T.Vector3(...b.x), new T.Vector3(...b.y), new T.Vector3(...b.z));
     g.quaternion.setFromRotationMatrix(this.m4);
-    for (const m of this.seat) m.visible = !seat && !alone && !real;
     if (this.panes) this.panes.visible = !seat;
     const turned = d.kind === 'loader' && d.arming;
     if (this.chair) this.chair.rotation.y = turned ? Math.PI : 0;

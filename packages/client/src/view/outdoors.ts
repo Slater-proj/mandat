@@ -64,6 +64,8 @@ export class Outdoors {
       i.count = 0;
       i.frustumCulled = false;
       i.castShadow = i.receiveShadow = true;
+      i.userData.hard = /^(forwarder|cargo|patrol|hide)$/.test(k);
+      i.name = k;
       this.m[k] = i;
       this.n[k] = 0;
       v.scene.add(i);
@@ -567,7 +569,7 @@ export class Outdoors {
         const p = stroll(key + day, this.t, 15, 0.8, 0.8, 0.09),
           X = q.x + Math.cos(a) * 0.3 + p.x * 0.6,
           Z = q.z - Math.sin(a) * 0.3 + p.z * 0.6;
-        v.hand(-(9.4e6 + key), 'builder', X, v.yAt(X, Z) + 0.012, Z, p.a, p.on ? 'walk' : 'note', p.on);
+        v.hand(-(9.4e6 + key), 'builder', X, v.yAt(X, Z) + 0.012, Z, p.a, p.on ? 'walk' : 'note');
       }
     }
   }
@@ -583,7 +585,7 @@ export class Outdoors {
         x = X + p.x,
         z = Z + b.n / 2 + 0.35 + p.z * 0.2,
         y = v.yAt(x, z);
-      v.hand(-(9.6e6 + b.id), 'man', x, y + 0.012, z, p.a, p.on ? 'walk' : 'idle', p.on);
+      v.hand(-(9.6e6 + b.id), 'man', x, y + 0.012, z, p.a, p.on ? 'walk' : 'idle');
       this.put('crook', x, y, z, p.a, v.larger * FOLK * 1.6);
       for (let k = 0; k < 2; k++) v.zoo.flocks.push(b.id * 2 + k, x, z);
     }

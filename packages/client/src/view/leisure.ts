@@ -5,8 +5,11 @@
  */
 import * as T from 'three';
 import type { Plot } from './estates.ts';
+import { pin, rod, shell, soft, turned } from './forge.ts';
 import { carpark, garage } from './lots.ts';
 import type { Kit } from './models.ts';
+import { lay } from './outdoor.ts';
+import { loft } from './sculpt.ts';
 import { VENUE_PLANS } from './venues.ts';
 
 /** Material of water that ripples (see SURFACE in view.ts). */
@@ -357,7 +360,7 @@ function riviera(p: Plot) {
       .gable(x, 0.14, -1.02, 0.1, 0.05, 0.12, i % 2 ? BRIGHT[(i + v) % 6] : '#ffffff')
       .box(x, 0.02, -0.968, 0.045, 0.09, 0.004, '#fbf7ee');
   }
-  p.park(0.72, -1.1, 1.3, 0.5, 0.7);
+  p.park(0.72, -1.1, 1.3, 0.5);
   for (let i = 0; i < 7; i++) palm(p, -1.32 + i * 0.44, 1.18, 0.42 + (i % 3) * 0.05);
   for (const x of [-1.35, 1.38]) palm(p, x, 0.02, 0.5);
   for (let i = 0; i < 5; i++) k.bench(-1.1 + i * 0.55, 0.84, Math.PI);
@@ -411,7 +414,7 @@ function ski(p: Plot) {
     k.box(0.36 + i * 0.16, 0.02, 1.02, 0.008, 0.4, 0.008, '#e9e4d8');
     k.box(0.395 + i * 0.16, 0.3, 1.02, 0.066, 0.11, 0.003, BRIGHT[(i * 2 + v) % 6]);
   }
-  p.park(-0.1, -1.08, 2.3, 0.62, 0.7);
+  p.park(-0.1, -1.08, 2.3, 0.62);
   for (const [x, z] of [
     [-1.34, 0.66],
     [1.36, 0.5],
@@ -581,9 +584,8 @@ function nursery(p: Plot) {
   k.box(0, 0.02, 0.016, 0.07, 0.14, 0.008, '#c23a6b');
   // Garden: sandpit, slide, hopscotch, low coloured fence.
   p.flat(-0.26, 0.26, 0.24, 0.22, SAND, 1);
-  k.box(-0.3, 0.02, 0.22, 0.03, 0.022, 0.03, '#d8433b').box(-0.22, 0.02, 0.29, 0.025, 0.018, 0.025, '#3b7a9e');
-  k.box(0.3, 0.02, 0.14, 0.05, 0.12, 0.05, '#3b7a9e');
-  p.beam([0.3, 0.14, 0.16], [0.3, 0.035, 0.36], 0.05, 0.01, '#e8a321');
+  lay(k, 'toys', -0.27, 0.031, 0.25, '#d8433b', 0.4);
+  lay(k, 'slide', 0.3, 0.02, 0.24, '#e8a321');
   for (let i = 0; i < 6; i++)
     k.box(0.04 + (i % 2) * 0.03 * (i > 1 ? 1 : 0), 0.022, 0.1 + i * 0.045, 0.034, 0.003, 0.034, BRIGHT[i]);
   for (let i = 0; i < 27; i++)
@@ -610,7 +612,7 @@ function cemetery(p: Plot) {
             k.box(x, 0.02, z - 0.01, 0.012, 0.09, 0.012, c).box(x, 0.075, z - 0.01, 0.045, 0.012, 0.012, c);
           else k.box(x, 0.02, z - 0.01, 0.05, p.r(0.045, 0.07), 0.014, c);
           if (p.r() < 0.45)
-            k.box(x + 0.01, 0.032, z + 0.05, 0.018, 0.02, 0.018, p.pick(['#e36a86', '#f2c84b', '#ffffff', '#b06fc4']));
+            lay(k, 'posy', x + 0.01, 0.032, z + 0.05, p.pick(['#e36a86', '#f2c84b', '#ffffff', '#b06fc4']));
         }
   // Chapel at the end of the walk, cypresses on both sides.
   k.box(0, 0.02, -0.8, 0.24, 0.24, 0.26, '#e8e0cc')
@@ -668,74 +670,169 @@ export const STROLL: Record<string, [number, number, number, number]> = {
 /** Parts of the rides, drawn once and moved by `Life`. */
 export function ride(q: Kit, k: string): boolean {
   switch (k) {
-    case 'cart':
-      q.box(0, 0.012, 0, 0.075, 0.034, 0.12, '#ffffff')
-        .box(0, 0.046, -0.044, 0.066, 0.04, 0.014, '#2b2f35')
-        .box(0, 0.024, 0.062, 0.05, 0.016, 0.01, '#ffe08a', 0.8);
-      // Two passengers with their arms up.
+    // Car of the big dipper: a shell open at the top, two seats, lamps, wheels that grip the rail.
+    case 'cart': {
+      shell(
+        q,
+        [
+          { z: -0.062, w: 0.026, y0: 0.012, y1: 0.05, e: 4 },
+          { z: -0.056, w: 0.035, y0: 0.008, y1: 0.062, e: 5 },
+          { z: -0.03, w: 0.038, y0: 0.006, y1: 0.06, e: 5 },
+          { z: 0.025, w: 0.038, y0: 0.006, y1: 0.052, e: 5 },
+          { z: 0.05, w: 0.032, y0: 0.008, y1: 0.044, e: 4 },
+          { z: 0.064, w: 0.02, y0: 0.014, y1: 0.034, e: 3 },
+          { z: 0.068, w: 0.004, y0: 0.02, y1: 0.026 },
+        ],
+        (z, up, x) => (up > 0.86 && Math.abs(x) < 0.03 && z < 0.025 && z > -0.05 ? '#2b2f35' : '#ffffff'),
+        30,
+      );
       for (const s of [-1, 1]) {
-        const c = s > 0 ? '#3b7a9e' : '#e2683c';
-        q.box(s * 0.018, 0.046, -0.012, 0.022, 0.03, 0.018, c).box(
-          s * 0.018,
-          0.076,
-          -0.012,
-          0.014,
-          0.016,
-          0.014,
-          '#e2b190',
-        );
-        for (const e of [-1, 1]) q.box(s * 0.018 + e * 0.011, 0.072, -0.008, 0.005, 0.034, 0.005, c);
+        soft(q, s * 0.017, 0.055, -0.042, 0.03, 0.044, 0.014, '#2b2f35', 0.004);
+        soft(q, s * 0.017, 0.024, 0.061, 0.013, 0.008, 0.012, '#ffe08a', 0.003, 0.8);
+        // Bar across the knees.
+        rod(q, [s * 0.034, 0.05, 0.02], [s * 0.034, 0.075, 0.004], 0.0022, '#c9ced1');
+        for (const z of [-0.036, 0.036]) pin(q, s * 0.024, z, 0.006, 0.0085, 0.008, '#3a3f45');
       }
+      rod(q, [-0.034, 0.075, 0.004], [0.034, 0.075, 0.004], 0.003, '#e8c04a');
       return true;
-    case 'horsey':
-      // Wooden horse on its brass pole.
-      q.cyl(0, -0.14, 0, 0.004, 0.004, 0.4, '#e8c04a', 5)
-        .box(0, 0, 0, 0.026, 0.032, 0.085, '#ffffff')
-        .box(0, 0.02, 0.046, 0.018, 0.05, 0.022, '#ffffff')
-        .box(0, 0.058, 0.062, 0.016, 0.018, 0.04, '#ffffff')
-        .box(0, 0.03, 0.034, 0.008, 0.05, 0.012, '#5a3a2a')
-        .box(0, 0.032, -0.004, 0.03, 0.01, 0.034, '#d8433b')
-        .box(0, 0.004, -0.05, 0.01, 0.03, 0.012, '#5a3a2a');
-      for (const s of [-1, 1])
-        for (const [z, a] of [
-          [0.03, 0.6],
-          [-0.03, -0.5],
-        ]) {
-          const g = new T.BoxGeometry(0.007, 0.045, 0.009);
-          g.translate(0, -0.02, 0);
-          g.rotateX(-a);
-          g.translate(s * 0.009, 0.004, z);
-          q.add(g, '#ffffff');
+    }
+    // Wooden horse at the gallop, on its brass pole.
+    case 'horsey': {
+      loft(
+        q,
+        [
+          [0, 0.018, -0.05, 0.005, 0.006],
+          [0, 0.018, -0.042, 0.0125, 0.0145],
+          [0, 0.014, -0.02, 0.0135, 0.0155],
+          [0, 0.013, 0.008, 0.0135, 0.0155],
+          [0, 0.02, 0.028, 0.0125, 0.0155],
+          [0, 0.037, 0.041, 0.0085, 0.0125],
+          [0, 0.055, 0.049, 0.0065, 0.0095],
+          [0, 0.064, 0.054, 0.0062, 0.0085],
+          [0, 0.06, 0.067, 0.0052, 0.0065],
+          [0, 0.053, 0.078, 0.0042, 0.0045],
+          [0, 0.051, 0.081, 0.001, 0.001],
+        ],
+        '#ffffff',
+        12,
+      );
+      // Mane and tail carved in locks, harness, saddle.
+      loft(
+        q,
+        [
+          [0, 0.074, 0.053, 0.001, 0.001],
+          [0, 0.066, 0.043, 0.0035, 0.006],
+          [0, 0.05, 0.034, 0.0038, 0.0075],
+          [0, 0.034, 0.024, 0.0035, 0.006],
+          [0, 0.026, 0.016, 0.001, 0.001],
+        ],
+        '#5a3a2a',
+        8,
+      );
+      loft(
+        q,
+        [
+          [0, 0.024, -0.048, 0.003, 0.003],
+          [0, 0.024, -0.06, 0.0052, 0.0055],
+          [0, 0.008, -0.068, 0.0055, 0.006],
+          [0, -0.014, -0.066, 0.001, 0.001],
+        ],
+        '#5a3a2a',
+        8,
+      );
+      soft(q, 0, 0.027, -0.006, 0.022, 0.006, 0.034, '#d8433b', 0.002);
+      soft(q, 0, 0.029, -0.022, 0.02, 0.01, 0.005, '#e8c04a', 0.002);
+      for (const s of [-1, 1]) {
+        loft(
+          q,
+          [
+            [s * 0.004, 0.068, 0.051, 0.0022, 0.0016],
+            [s * 0.0052, 0.079, 0.05, 0.0004, 0.0004],
+          ],
+          '#ffffff',
+          6,
+        );
+        q.box(s * 0.0128, 0.002, -0.002, 0.0016, 0.026, 0.008, '#e8c04a');
+        rod(q, [s * 0.0058, 0.055, 0.074], [s * 0.0095, 0.034, 0.02], 0.0009, '#e8c04a', 0.0009, 6);
+        // Forelegs folded and flung out, hind legs pushing.
+        for (const [z, l] of [
+          [0.026, s > 0 ? [0.026, -0.006, 0.012, -0.022] : [0.034, 0.002, 0.05, -0.016]],
+          [-0.04, s > 0 ? [-0.012, -0.02, -0.03, -0.036] : [-0.02, -0.016, -0.034, -0.036]],
+        ] as [number, number[]][]) {
+          const [kz, ky, hz, hy] = l;
+          loft(
+            q,
+            [
+              [s * 0.0075, 0.012, z, 0.0055, 0.0068],
+              [s * 0.0085, ky, z + kz * 0.62, 0.0034, 0.0038],
+              [s * 0.0085, hy, z + hz, 0.0022, 0.0024],
+            ],
+            '#ffffff',
+            8,
+          );
+          soft(q, s * 0.0085, hy - 0.006, z + hz + 0.0015, 0.0055, 0.0065, 0.0075, '#4a3426', 0.0015);
         }
-      return true;
-    case 'lift':
-      // Ring of seats of the drop tower.
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * 6.2832,
-          x = Math.sin(a) * 0.125,
-          z = Math.cos(a) * 0.125;
-        q.box(x, 0, z, 0.06, 0.05, 0.05, BRIGHT[i % 6], 0, a).box(
-          x * 1.16,
-          0.03,
-          z * 1.16,
-          0.018,
-          0.04,
-          0.018,
-          '#e2b190',
-          0,
-          a,
-        );
       }
-      q.cyl(0, 0.01, 0, 0.1, 0.1, 0.03, '#39424a', 12);
+      q.cyl(0, -0.14, 0, 0.0032, 0.0032, 0.4, '#e8c04a', 12);
+      return true;
+    }
+    // Ring of seats of the drop tower, with their shoulder bars.
+    case 'lift':
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2,
+          from = q.p.length,
+          c = BRIGHT[i % 6];
+        soft(q, 0, 0, 0.128, 0.058, 0.02, 0.046, c, 0.006);
+        soft(q, 0, 0, 0.106, 0.058, 0.098, 0.014, c, 0.006);
+        for (const s of [-1, 1]) {
+          rod(q, [s * 0.016, 0.092, 0.112], [s * 0.016, 0.086, 0.136], 0.0045, '#2b2f35');
+          rod(q, [s * 0.016, 0.086, 0.136], [s * 0.014, 0.04, 0.146], 0.0045, '#2b2f35');
+        }
+        const [C, S] = [Math.cos(a), Math.sin(a)];
+        for (const l of [q.p, q.n])
+          for (let j = from; j < l.length; j += 3)
+            [l[j], l[j + 2]] = [l[j] * C + l[j + 2] * S, l[j + 2] * C - l[j] * S];
+      }
+      turned(
+        q,
+        0,
+        0,
+        [
+          [0.05, 0],
+          [0.103, 0.002],
+          [0.106, 0.02],
+          [0.103, 0.05],
+          [0.05, 0.056],
+        ],
+        '#39424a',
+        32,
+      );
       return true;
   }
   return false;
 }
 type Put = (k: 'cart' | 'horsey' | 'lift', x: number, y: number, z: number, ry: number, rx: number, c?: string) => void;
-/** Places every moving part of a funfair, in the coordinates of the plot. `t` stops when the park is closed. */
-export function rides(t: number, put: Put) {
+/** Every ride stops to let people on and off: seconds at rest, then seconds of ride. */
+export const REST = 11;
+const SPIN = 34,
+  // Radians of one ride: a whole number of turns, so that the horses always stop at the same places.
+  TURN = Math.PI * 2 * 3,
+  smooth = (u: number) => u * u * (3 - 2 * u);
+/** For each ride, train, carousel, tower: number of the current run, and whether it stands still at its platform. */
+export function phase(t: number, i: number): [run: number, still: boolean] {
+  along(0);
+  const long = [round + REST, SPIN + REST, FALL + REST][i],
+    n = Math.floor(t / long);
+  return [n, t - n * long < REST];
+}
+/** One clock for each ride, in seconds. */
+export type Clocks = [train: number, carousel: number, tower: number];
+/** Places every moving part of a funfair, in the coordinates of the plot. */
+export function rides([t, t1, t2]: Clocks, put: Put) {
   // The train: five cars nose to tail.
-  const head = along(t);
+  along(0);
+  const lap = ((t % (round + REST)) + round + REST) % (round + REST) || 0,
+    head = along(Math.max(0, lap - REST));
   for (let i = 0; i < 5; i++) {
     const u = (head - i * 0.0185 + 1) % 1,
       [x, y, z] = track(u),
@@ -750,32 +847,50 @@ export function rides(t: number, put: Put) {
       i ? '#ffffff' : '#ffd24a',
     );
   }
-  const [cx, cz] = CAROUSEL;
+  const [cx, cz] = CAROUSEL,
+    s = Math.max(0, (t1 % (SPIN + REST)) - REST) / SPIN,
+    w = smooth(s) * TURN;
   for (let i = 0; i < 14; i++) {
     const inner = i > 8,
-      a = -t * 0.55 + (inner ? ((i - 9) / 5) * 6.2832 + 0.3 : (i / 9) * 6.2832),
-      r = inner ? 0.21 : 0.35;
+      a = -w + (inner ? ((i - 9) / 5) * 6.2832 + 0.3 : (i / 9) * 6.2832),
+      r = inner ? 0.21 : 0.35,
+      // Up and down as the platform turns: four times a turn, each at its own moment.
+      up = w * 4 + i * 2.2;
     put(
       'horsey',
       cx + Math.sin(a) * r,
-      0.19 + Math.sin(t * 2.1 + i * 2.2) * 0.035,
+      0.106 + Math.sin(up) * 0.018,
       cz + Math.cos(a) * r,
       a - Math.PI / 2,
-      Math.sin(t * 2.1 + i * 2.2 + 1.2) * 0.12,
+      Math.sin(up + 1.2) * 0.12,
       ['#ffffff', '#c9a27a', '#8d9aa5', '#f0d9b0'][i % 4],
     );
   }
-  put('lift', DROP[0], drop(t), DROP[1], t * 0.12, 0);
+  put('lift', DROP[0], drop(t2), DROP[1], 0, 0);
 }
+/** Seats of a car, of a horse and of the tower, from their middle: across, up, along, and the way one faces. */
+export const SEATS: Record<'cart' | 'horsey' | 'lift', [x: number, y: number, z: number, a: number][]> = {
+  cart: [
+    [-0.017, 0.05, -0.022, 0],
+    [0.017, 0.05, -0.022, 0],
+  ],
+  horsey: [[0, 0.033, -0.008, 0]],
+  lift: Array.from({ length: 8 }, (_, i) => {
+    const a = (i / 8) * Math.PI * 2;
+    return [Math.sin(a) * 0.126, 0.02, Math.cos(a) * 0.126, a];
+  }),
+};
+const FALL = 14;
 /** Height of the seats of the drop tower: up slowly, a pause, a fall, two rebounds on the brakes. */
 export function drop(t: number): number {
-  const s = ((t % 17) + 17) % 17,
+  const long = FALL + REST,
+    s = (((t % long) + long) % long) - REST,
     top = DROP[2] - 0.12,
-    low = 0.12;
-  if (s < 3) return low;
-  if (s < 10) return low + (top - low) * (0.5 - 0.5 * Math.cos(((s - 3) / 7) * Math.PI));
-  if (s < 12) return top;
-  const f = s - 12,
+    low = 0.088;
+  if (s < 0) return low;
+  if (s < 7) return low + (top - low) * (0.5 - 0.5 * Math.cos((s / 7) * Math.PI));
+  if (s < 9) return top;
+  const f = s - 9,
     fall = Math.sqrt((2 * (top - low)) / 3.4);
   if (f < fall) return top - 1.7 * f * f;
   return low + Math.abs(Math.sin((f - fall) * 3.2)) * 0.26 * Math.exp(-(f - fall) * 1.7);

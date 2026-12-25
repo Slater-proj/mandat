@@ -10,13 +10,14 @@ import { estate, hasPlan } from './estates.ts';
 import { coach, utility } from './fleet.ts';
 import { garden, SMALL } from './foliage.ts';
 import { hall } from './halls.ts';
-import { hauling } from './hauling.ts';
 import { ride } from './leisure.ts';
 import { marvel } from './marvels.ts';
+import { outpost } from './outposts.ts';
 import { parcel } from './parcels.ts';
 import { moving, place, site } from './places.ts';
 import { troop } from './troops.ts';
-import { annex, pod, reskin } from './upgrades.ts';
+import { annex, reskin } from './upgrades.ts';
+import { warbird } from './warbirds.ts';
 import { motion, wonder } from './wonders.ts';
 import { network, rolling } from './works.ts';
 
@@ -179,13 +180,22 @@ export class Kit {
     return this.add(g, c, glow);
   }
   cyl(x: number, y: number, z: number, r0: number, r1: number, h: number, c: C, seg = 10, glow = 0) {
-    const g = new T.CylinderGeometry(r1, r0, h, seg);
+    const r = Math.max(r0, r1),
+      // Three or four sides, or eight wide ones, are meant. Anything else is a round thing: as many sides as its size asks.
+      cut = seg < 5 || (seg < 9 && r > 0.07),
+      g = new T.CylinderGeometry(
+        r1,
+        r0,
+        h,
+        cut ? seg : Math.max(seg, r < 0.008 ? 6 : r < 0.02 ? 9 : r < 0.05 ? 14 : r < 0.15 ? 20 : 32),
+      );
+    if (!cut) g.userData.round = true;
     g.translate(x, y + h / 2, z);
     return this.add(g, c, glow);
   }
   /** A round plate facing the street: clock, seal, top of an arch. */
   disc(x: number, y: number, z: number, r: number, c: C, glow = 0) {
-    const g = new T.CylinderGeometry(r, r, 0.01, 18);
+    const g = new T.CylinderGeometry(r, r, 0.01, 28);
     g.rotateX(Math.PI / 2);
     g.translate(x, y, z);
     return this.add(g, c, glow);
@@ -414,6 +424,7 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
   const k = new Kit((type === 'hall' ? 0 : v) + lv * 11 + type.length * 3);
   // Plots drawn at full scale since 0.8. Older, smaller ones keep the building they were given.
   // Airfields of older games are smaller, and have a plan of their own.
+  if (outpost(k, type)) return k;
   if (n >= (isFleetBase(type as BType) ? 5 : (BUILDINGS[type as BType]?.size ?? 1)) && estate(k, type, n, v)) return k;
   if (n > 1 && parcel(k, type, lv, n, v)) return k;
   if (type !== 'hall' && civic(k, type, v)) return k;
@@ -700,25 +711,64 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
       break;
     }
     case 'culture': {
-      // A theatre: curved glass foyer, fly tower, marquee and posters.
+      // A theatre: curved glass foyer on slender columns, fly tower, marquee and posters.
       base(k, 0.96, '#d6cfc0');
-      const foyer = new T.CylinderGeometry(0.4, 0.4, 0.3, 20, 1, false, -Math.PI / 2, Math.PI);
-      foyer.scale(1, 1, 0.72);
-      foyer.translate(0, 0.17, 0.02);
-      k.add(foyer, '#8fb9cc');
+      const curve = (r: number, y: number, h: number, c: C, z = 0.02, deep = 0.72) => {
+        const g = new T.CylinderGeometry(r, r, h, 40, 1, false, -Math.PI / 2, Math.PI);
+        g.scale(1, 1, deep);
+        g.translate(0, y + h / 2, z);
+        k.add(g, c);
+      };
+      curve(0.425, 0.02, 0.014, '#e4ddcc');
+      curve(0.385, 0.034, 0.3, '#8fb9cc');
+      // Two floors behind the glass, mullions in front of it.
+      for (const y of [0.034, 0.172, 0.318]) curve(0.392, y, 0.012, '#fbf5e6');
+      for (let i = 0; i <= 20; i++) {
+        const a = -Math.PI / 2 + (i / 20) * Math.PI;
+        k.box(Math.sin(a) * 0.388, 0.034, 0.02 + Math.cos(a) * 0.28, 0.006, 0.296, 0.008, '#fbf5e6', 0, a);
+      }
       for (let i = 0; i <= 8; i++) {
         const a = -Math.PI / 2 + (i / 8) * Math.PI;
-        k.cyl(Math.sin(a) * 0.4, 0.02, 0.02 + Math.cos(a) * 0.288, 0.011, 0.011, 0.3, '#fbf5e6', 6);
+        k.cyl(Math.sin(a) * 0.418, 0.02, 0.02 + Math.cos(a) * 0.301, 0.0085, 0.0075, 0.31, '#fbf5e6', 12);
       }
-      const eave = new T.CylinderGeometry(0.44, 0.44, 0.035, 20, 1, false, -Math.PI / 2, Math.PI);
-      eave.scale(1, 1, 0.74);
-      eave.translate(0, 0.335, 0.02);
-      k.add(eave, '#b5402f');
-      k.box(0, 0.02, -0.2, 0.84, 0.4, 0.42, '#e8dcc4').box(0, 0.42, -0.2, 0.87, 0.025, 0.45, '#8a765c');
-      k.box(0, 0.44, -0.26, 0.42, 0.24, 0.28, '#dccdb0').hip(0, 0.68, -0.26, 0.46, 0.08, 0.32, '#8a765c', 0.6);
-      for (const s of [-1, 1]) k.box(s * 0.425, 0.12, -0.2, 0.012, 0.22, 0.16, ['#c96f8c', '#d9a53a'][s > 0 ? 1 : 0]);
-      k.box(0, 0.355, 0.3, 0.36, 0.06, 0.02, '#fff1c4', 0.9).box(0, 0.02, 0.33, 0.14, 0.17, 0.02, '#5a3d28');
-      k.tree(-0.4, 0.4, 0.9, '#5f9f4f').tree(0.4, 0.4, 0.9, '#5f9f4f');
+      curve(0.445, 0.33, 0.012, '#f3e6c8', 0.02, 0.74);
+      curve(0.438, 0.342, 0.022, '#b5402f', 0.02, 0.74);
+      curve(0.41, 0.364, 0.008, '#8d3226', 0.02, 0.74);
+      // Hall: base course, pilasters, cornice, parapet.
+      k.box(0, 0.02, -0.2, 0.84, 0.4, 0.42, '#e8dcc4').box(0, 0.02, -0.2, 0.855, 0.05, 0.435, '#c9b994');
+      for (const s of [-1, 1]) {
+        for (const z of [-0.39, -0.3, -0.1, -0.01]) k.box(s * 0.422, 0.07, z, 0.012, 0.33, 0.03, '#f3ead6');
+        k.box(s * 0.4245, 0.115, -0.2, 0.008, 0.236, 0.152, '#5a3d28')
+          .box(s * 0.429, 0.123, -0.2, 0.004, 0.22, 0.136, s > 0 ? '#c96f8c' : '#d9a53a', 0.12)
+          .box(s * 0.4315, 0.27, -0.2, 0.002, 0.03, 0.1, '#fff1c4', 0.2);
+        k.tree(s * 0.41, 0.4, 0.9, '#5f9f4f');
+      }
+      for (let i = -3; i <= 3; i++) k.box(i * 0.12, 0.07, -0.412, 0.03, 0.33, 0.012, '#f3ead6');
+      k.box(0, 0.4, -0.2, 0.88, 0.02, 0.46, '#c9b994')
+        .box(0, 0.42, -0.2, 0.84, 0.006, 0.42, '#8a765c')
+        .rim(0, 0.42, -0.2, 0.86, 0.44, '#e8dcc4', 0.026, 0.018);
+      // Fly tower with its blind arches and a hipped roof behind a cornice.
+      k.box(0, 0.42, -0.26, 0.42, 0.25, 0.28, '#dccdb0').box(0, 0.655, -0.26, 0.45, 0.018, 0.31, '#c9b994');
+      for (const s of [-1, 1])
+        for (let i = -2; i <= 2; i++) {
+          k.box(i * 0.078, 0.46, -0.26 + s * 0.141, 0.044, 0.13, 0.004, '#c4b492').disc(
+            i * 0.078,
+            0.59,
+            -0.26 + s * 0.138,
+            0.022,
+            '#c4b492',
+          );
+          if (Math.abs(i) < 2) k.box(s * 0.211, 0.46, -0.26 + i * 0.08, 0.004, 0.14, 0.044, '#c4b492');
+        }
+      k.hip(0, 0.673, -0.26, 0.45, 0.08, 0.31, '#7d6a52', 0.6).vent(0.28, 0.426, -0.12).vent(-0.28, 0.426, -0.12);
+      // Marquee over the doors, lit by its bulbs.
+      k.box(0, 0.205, 0.335, 0.38, 0.05, 0.1, '#7d2219').box(0, 0.213, 0.3865, 0.35, 0.034, 0.004, '#fff1c4', 0.9);
+      for (let i = 0; i < 13; i++) k.box(-0.174 + i * 0.029, 0.2, 0.37, 0.008, 0.005, 0.008, '#ffdf8a', 1);
+      for (const x of [-0.09, 0, 0.09])
+        k.box(x, 0.034, 0.297, 0.074, 0.15, 0.014, '#5a3d28')
+          .box(x - 0.017, 0.05, 0.305, 0.028, 0.12, 0.003, '#d9c58a', 0.35)
+          .box(x + 0.017, 0.05, 0.305, 0.028, 0.12, 0.003, '#d9c58a', 0.35);
+      k.box(0, 0.021, 0.4, 0.3, 0.004, 0.14, '#b23a30');
       break;
     }
     case 'temple':
@@ -968,33 +1018,6 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
         .box(0.7, 1.08, -0.6, 0.36, 0.1, 0.04, '#cfd6da')
         .cyl(0.75, 0.02, 0.1, 0.2, 0.2, 0.2, '#d9dcd8', 14);
       break;
-    case 'sam':
-      base(k, 0.98, '#9ea68c');
-      k.cyl(0, 0.02, 0, 0.34, 0.3, 0.07, '#7f8769', 12).cyl(-0.05, 0.09, 0.05, 0.13, 0.11, 0.12, '#5f6a4c', 10);
-      for (const [x, y] of [
-        [-0.09, 0],
-        [0.09, 0],
-        [-0.09, 0.11],
-        [0.09, 0.11],
-      ]) {
-        const g = new T.BoxGeometry(0.09, 0.09, 0.46);
-        g.rotateX(-0.75);
-        g.translate(-0.05 + x, 0.33 + y, 0.02);
-        k.add(g, '#e6e9e2');
-      }
-      {
-        k.dish(0.3, 0.42, -0.15, 0.17, 1.2, -2.1, '#cfd6da').cyl(0.3, 0.02, -0.3, 0.025, 0.02, 0.32, '#777', 6);
-      }
-      break;
-    case 'bunker':
-      base(k, 0.98, '#96b872');
-      k.cyl(0, 0, 0, 0.46, 0.2, 0.2, '#86a862', 12)
-        .box(0, 0.02, 0.3, 0.34, 0.2, 0.28, '#b4b2a6')
-        .box(0, 0.03, 0.445, 0.2, 0.14, 0.012, '#4d5a5f')
-        .box(0, 0.2, 0.445, 0.26, 0.05, 0.012, '#f2b43c', 0.8)
-        .cyl(-0.12, 0.18, -0.05, 0.03, 0.03, 0.1, '#8a8a80', 6)
-        .cyl(0.14, 0.18, -0.1, 0.03, 0.03, 0.1, '#8a8a80', 6);
-      break;
     case 'site':
       site(k, lv);
       break;
@@ -1054,127 +1077,9 @@ export function blades() {
   }
   return k.build();
 }
-const wheels = (k: Kit, w: number, z: number[], r: number) => {
-  for (const Z of z)
-    for (const s of [-1, 1]) {
-      const g = new T.CylinderGeometry(r, r, 0.022, 9);
-      g.rotateZ(Math.PI / 2);
-      g.translate(s * w, r, Z);
-      k.add(g, '#1d2024');
-    }
-  return k;
-};
-export const capsule = () => pod(wheels(new Kit(), 0.052, [-0.08, 0.08], 0.02)).build();
 export function bus() {
   const k = new Kit();
   coach(k);
-  return k.build();
-}
-/** Passer-by, in parts: see COLOURS in figures.ts, whose shader dresses each of them and makes them walk. */
-export function walker(face = false) {
-  const k = new Kit(),
-    // Lit as something round: a thigh with five flat sides would look like a crate.
-    round = (from: number, x: number, z: number, flat = 1) => {
-      for (let i = from; i < k.n.length; i += 3) {
-        const X = k.p[i] - x,
-          Z = (k.p[i + 2] - z) / flat,
-          l = Math.hypot(X, Z);
-        if (Math.abs(k.n[i + 1]) > 0.8 || l < 1e-4) continue;
-        k.n[i] = X / l;
-        k.n[i + 2] = Z / l;
-      }
-    },
-    limb = (x: number, y: number, z: number, r0: number, r1: number, h: number, seg = face ? 9 : 5) => {
-      const n = k.n.length;
-      k.cyl(x, y, z, r0, r1, h, '#ffffff', seg);
-      round(n, x, z);
-    },
-    ball = (r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, half = Math.PI) => {
-      const g = new T.SphereGeometry(r, 7, 5, 0, Math.PI * 2, 0, half);
-      g.scale(sx, sy, sz);
-      g.translate(x, y, z);
-      const n = k.n.length;
-      k.add(g, '#ffffff');
-      for (let i = n; i < k.n.length; i += 3) {
-        const X = k.p[i] - x,
-          Y = k.p[i + 1] - y,
-          Z = k.p[i + 2] - z,
-          l = Math.hypot(X, Y, Z) || 1;
-        k.n[i] = X / l;
-        k.n[i + 1] = Y / l;
-        k.n[i + 2] = Z / l;
-      }
-    };
-  for (const s of [-1, 1]) {
-    k.tag(3, s * 0.55, 0.082);
-    limb(s * 0.0135, 0.045, 0, 0.0104, 0.0125, 0.041);
-    k.tag(16, s * 0.55, 0.082);
-    limb(s * 0.0135, 0.008, 0, 0.0085, 0.0104, 0.037);
-    k.tag(17, s * 0.55, 0.082).box(s * 0.0135, 0, 0.005, 0.016, 0.011, 0.031, '#2a2624');
-    k.tag(18, s * -0.5, 0.135);
-    limb(s * 0.0325, 0.092, 0, 0.0075, 0.0095, 0.042);
-    // The round of the shoulder, joined to the body whatever the swing of the arm.
-    ball(0.0112, s * 0.0305, 0.134, 0, 1, 0.92, 1);
-    k.tag(19, s * -0.5, 0.135);
-    limb(s * 0.0325, 0.0765, 0, 0.0061, 0.0068, 0.0165);
-    k.tag(1, s * -0.5, 0.135);
-    limb(s * 0.0325, 0.066, 0, 0.0048, 0.0061, 0.011);
-  }
-  k.tag(4);
-  const t = new T.CylinderGeometry(0.0285, 0.0215, 0.062, face ? 14 : 8);
-  t.scale(1, 1, 0.62);
-  t.translate(0, 0.11, 0);
-  let from = k.n.length;
-  k.add(t, '#ffffff');
-  round(from, 0, 0, 0.62);
-  ball(0.0285, 0, 0.141, 0, 1, 0.3, 0.62, Math.PI / 2);
-  k.tag(3);
-  const p = new T.CylinderGeometry(0.0215, 0.0235, 0.016, 8);
-  p.scale(1, 1, 0.68);
-  p.translate(0, 0.078, 0);
-  k.add(p, '#ffffff');
-  k.tag(1);
-  limb(0, 0.143, 0, 0.008, 0.0075, 0.014);
-  ball(0.0185, 0, 0.17, 0.001, 0.92, 1.12, 1);
-  k.tag(2);
-  ball(0.0205, 0, 0.173, -0.0025, 0.95, 1.08, 1, Math.PI * 0.52);
-  k.tag(7);
-  ball(0.017, 0, 0.158, -0.012, 1.05, 1.5, 0.62);
-  k.tag(5);
-  const d = new T.CylinderGeometry(0.0215, 0.036, 0.055, face ? 16 : 9);
-  d.scale(1, 1, 0.8);
-  d.translate(0, 0.066, 0);
-  from = k.n.length;
-  k.add(d, '#ffffff');
-  round(from, 0, 0, 0.8);
-  if (face) {
-    // Seen from close: eyes, brows, nose, mouth, ears, and for some a beard, glasses or a cap.
-    const y = 0.172,
-      z = 0.0175;
-    for (const s of [-1, 1]) {
-      k.tag(8).box(s * 0.0068, y - 0.0018, z - 0.0012, 0.0066, 0.004, 0.002, '#f6f2ea');
-      k.tag(14).box(s * 0.0068, y - 0.0016, z - 0.0006, 0.0031, 0.0036, 0.0022, '#ffffff');
-      k.tag(8).box(s * 0.0068, y - 0.0008, z + 0.0003, 0.0014, 0.0018, 0.0016, '#120d0b');
-      k.tag(2).box(s * 0.0069, y + 0.0042, z - 0.0008, 0.0078, 0.0015, 0.0022, '#ffffff', 0, s * 0.18);
-      k.tag(1).box(s * 0.0174, y - 0.0048, -0.001, 0.0036, 0.0082, 0.0062, '#ffffff');
-      k.tag(11)
-        .box(s * 0.0068, y + 0.0036, z + 0.0016, 0.0112, 0.0012, 0.0012, '#1d222c')
-        .box(s * 0.0068, y - 0.0044, z + 0.0016, 0.0112, 0.0012, 0.0012, '#1d222c')
-        .box(s * 0.0124, y - 0.0044, z + 0.0016, 0.0012, 0.009, 0.0012, '#1d222c')
-        .box(s * 0.0012, y - 0.0044, z + 0.0016, 0.0012, 0.009, 0.0012, '#1d222c')
-        .box(s * 0.0158, y + 0.0022, 0.009, 0.001, 0.0014, 0.019, '#1d222c');
-    }
-    k.tag(9).box(0, y - 0.0078, z + 0.0006, 0.0052, 0.0022, 0.0044, '#ffffff');
-    k.tag(1).box(0, y - 0.0066, z + 0.0008, 0.0036, 0.0084, 0.0036, '#ffffff');
-    k.tag(13).box(0, y - 0.0128, z - 0.0024, 0.0088, 0.0021, 0.0032, '#ffffff');
-    k.tag(10);
-    ball(0.0168, 0, 0.1625, 0.0036, 0.98, 0.74, 0.92, Math.PI);
-    k.tag(12);
-    ball(0.0222, 0, 0.1765, -0.001, 1, 0.92, 1.04, Math.PI / 2);
-    k.box(0, 0.1762, 0.0215, 0.03, 0.0022, 0.02, '#ffffff');
-    // A belt.
-    k.tag(15).box(0, 0.0785, 0, 0.0445, 0.0055, 0.0305, '#33261d');
-  }
   return k.build();
 }
 /** Height of one length of a crane's mast. */
@@ -1195,38 +1100,15 @@ export function gear(k: string) {
     beast(q, k) ||
     boat(q, k) ||
     aircraft(q, k) ||
+    warbird(q, k) ||
     troop(q, k) ||
     moving(q, k) ||
     rolling(q, k) ||
     motion(q, k) ||
-    ride(q, k) ||
-    hauling(q, k)
+    ride(q, k)
   )
     return q.build();
   switch (k) {
-    // Middle part of a tramway: low floor, wide windows, a bellows at each end and the pantograph.
-    case 'tram':
-      q.box(0, 0.02, 0, 0.17, 0.05, 0.36, '#e9edf0')
-        .box(0, 0.07, 0, 0.172, 0.07, 0.35, '#26343f', 0.35)
-        .box(0, 0.14, 0, 0.17, 0.03, 0.36, '#ffffff')
-        .box(0, 0.045, 0, 0.176, 0.014, 0.36, '#ffc933')
-        .box(0, 0.03, 0.2, 0.14, 0.12, 0.05, '#4b5157')
-        .box(0, 0.03, -0.2, 0.14, 0.12, 0.05, '#4b5157')
-        .box(0, 0.17, 0, 0.1, 0.014, 0.12, '#8b949b')
-        .box(0, 0.184, 0, 0.012, 0.05, 0.012, '#5d6970')
-        .box(0, 0.234, 0, 0.13, 0.008, 0.016, '#3f4a51');
-      break;
-    case 'tramEnd':
-      q.box(0, 0.02, -0.01, 0.17, 0.05, 0.38, '#e9edf0')
-        .box(0, 0.07, -0.02, 0.172, 0.07, 0.36, '#26343f', 0.35)
-        .box(0, 0.14, -0.02, 0.17, 0.03, 0.37, '#ffffff')
-        .box(0, 0.045, -0.01, 0.176, 0.014, 0.38, '#ffc933')
-        // Rounded nose, windscreen and headlights.
-        .box(0, 0.02, 0.2, 0.14, 0.055, 0.05, '#e9edf0')
-        .box(0, 0.075, 0.185, 0.14, 0.06, 0.04, '#1d2a34')
-        .box(-0.05, 0.045, 0.227, 0.03, 0.014, 0.006, '#fff3c4', 1)
-        .box(0.05, 0.045, 0.227, 0.03, 0.014, 0.006, '#fff3c4', 1);
-      break;
     // Bus shelter: glass back, roof, bench, and the sign on its pole.
     // Traffic lights: the three lamps are lit by whoever draws the traffic.
     case 'signStop': {
@@ -1306,29 +1188,6 @@ export function gear(k: string) {
             if (l[i] === '1') q.box((i - 2) * 0.0055, 0.246 - j * 0.0055, z, 0.0055, 0.0055, 0.001, '#ffffff', 0.9);
         });
       break;
-    // A metro car: short, wide doors, one coloured band.
-    case 'metro':
-      q.box(0, 0.02, 0, 0.17, 0.055, 0.5, '#e9edf0')
-        .box(0, 0.075, 0, 0.172, 0.06, 0.48, '#26343f', 0.6)
-        .box(0, 0.135, 0, 0.17, 0.025, 0.5, '#ffffff')
-        .box(0, 0.05, 0, 0.176, 0.016, 0.5, '#2f9a75', 0.3);
-      for (const z of [-0.17, 0, 0.17])
-        for (const s of [-1, 1]) q.box(s * 0.0865, 0.024, z, 0.003, 0.1, 0.07, '#c7ced3', 0.3);
-      for (const s of [-1, 1])
-        q.box(0, 0.075, s * 0.2505, 0.13, 0.055, 0.004, '#1d2a34')
-          .box(-0.05, 0.045, s * 0.252, 0.03, 0.014, 0.004, '#fff3c4', 1)
-          .box(0.05, 0.045, s * 0.252, 0.03, 0.014, 0.004, '#fff3c4', 1);
-      break;
-    case 'stop':
-      q.box(0, 0, 0, 0.36, 0.012, 0.12, '#cfd4d8')
-        .box(0, 0.012, -0.045, 0.3, 0.15, 0.008, '#9fc3cf')
-        .box(0, 0.165, -0.01, 0.34, 0.014, 0.12, '#33414c')
-        .box(0, 0.05, -0.025, 0.2, 0.012, 0.03, '#8a6a48')
-        .box(-0.15, 0.012, -0.04, 0.01, 0.155, 0.01, '#5d6970')
-        .box(0.15, 0.012, -0.04, 0.01, 0.155, 0.01, '#5d6970')
-        .box(0.2, 0.012, 0.03, 0.01, 0.24, 0.01, '#5d6970')
-        .box(0.2, 0.2, 0.03, 0.012, 0.06, 0.06, '#ffc933', 0.3);
-      break;
     case 'art':
       q.box(0, 0.05, -0.05, 0.16, 0.06, 0.26, '#6b7552')
         .cyl(-0.11, 0.0, 0, 0.06, 0.06, 0.02, '#33372f', 8)
@@ -1340,32 +1199,6 @@ export function gear(k: string) {
         g.translate(0, 0.24, 0.14);
         q.add(g, '#4c5540');
       }
-      break;
-    case 'air':
-      q.box(0, 0, 0, 0.07, 0.06, 0.52, '#8f9aa2')
-        .box(0, 0.01, -0.04, 0.5, 0.016, 0.15, '#7d8890')
-        .box(0, 0.01, -0.22, 0.22, 0.014, 0.08, '#7d8890')
-        .box(0, 0.05, -0.22, 0.014, 0.1, 0.09, '#ffffff')
-        .box(0, 0.05, 0.12, 0.045, 0.03, 0.12, '#26445a')
-        .box(0, 0.015, -0.27, 0.045, 0.035, 0.02, '#ffb14a', 1)
-        .box(-0.17, 0.02, -0.04, 0.1, 0.008, 0.06, '#ffffff')
-        .box(0.17, 0.02, -0.04, 0.1, 0.008, 0.06, '#ffffff');
-      break;
-    case 'sub':
-      q.add(
-        (() => {
-          const g = new T.CapsuleGeometry(0.1, 0.56, 4, 10);
-          g.rotateX(Math.PI / 2);
-          return g;
-        })(),
-        '#2f3b45',
-      )
-        .box(0, 0.06, 0.04, 0.06, 0.13, 0.15, '#3b4854')
-        .box(0, 0.19, 0.06, 0.01, 0.12, 0.01, '#8b979d')
-        .box(0, 0.075, -0.2, 0.08, 0.03, 0.1, '#ffffff');
-      break;
-    case 'sign':
-      q.box(0, 0.1, 0, 0.008, 0.16, 0.008, '#a87f52').box(0, 0.22, 0.004, 0.12, 0.07, 0.008, '#ffffff');
       break;
     case 'podium':
       // A boarded platform with its skirt, a lectern with two microphones, a loudspeaker on each side.
@@ -1383,16 +1216,6 @@ export function gear(k: string) {
           .box(x, 0.15, -0.03, 0.04, 0.066, 0.034, '#2b2f35')
           .disc(x, 0.17, -0.012, 0.013, '#59636a')
           .disc(x, 0.199, -0.012, 0.008, '#59636a');
-      break;
-    case 'load':
-      // Hangs from its cable: the origin is the hook.
-      q.box(0, -0.075, 0, 0.13, 0.012, 0.04, '#7a868c')
-        .box(0, -0.062, 0, 0.11, 0.05, 0.05, '#c98a62')
-        .box(-0.045, -0.012, 0, 0.004, 0.02, 0.004, '#333333')
-        .box(0.045, -0.012, 0, 0.004, 0.02, 0.004, '#333333');
-      break;
-    case 'cable':
-      q.box(0, 0, 0, 0.007, 1, 0.007, '#33373b');
       break;
     case 'crane':
       for (let i = 0; i < 5; i++) mastPiece(q, i * MAST, CRANE);

@@ -2,7 +2,17 @@
  * The good days of a town: a band and its crowd on the grass of the stadium, a street closed by its neighbours with tables
  * from end to end, a couple who comes out under the petals. The server says who is really there; see gatherings.ts there.
  */
-import { alongWay, cx, cy, DOORS, FEASTS, type GatheringDTO, TICKS_PER_HOUR } from '@mandat/shared';
+import {
+  alongWay,
+  type BuildingDTO,
+  cx,
+  cy,
+  DOORS,
+  FEASTS,
+  type GatheringDTO,
+  type StarDTO,
+  TICKS_PER_HOUR,
+} from '@mandat/shared';
 import * as T from 'three';
 import { fire, now, S } from '../state.ts';
 import type { Deed } from './crowd.ts';
@@ -11,6 +21,7 @@ import { hash } from './gaits.ts';
 import { doorOf } from './kerb.ts';
 import { uni } from './look.ts';
 import { Kit } from './models.ts';
+import { FORECOURT, idol, kerbside, STAR_PROPS } from './premiere.ts';
 import { FEAST_PROPS, rose, tuft } from './stalls.ts';
 import { Seats } from './tribune.ts';
 import type { View } from './view.ts';
@@ -35,6 +46,7 @@ function drum(k: Kit, x: number, y: number, z: number, r: number, h: number, lea
 }
 const PROPS = {
   ...FEAST_PROPS,
+  ...STAR_PROPS,
   /** Deck, skirt, steps, four towers of truss, a rig of lamps, two walls of loudspeakers. The front looks along +z. */
   stage(k: Kit) {
     const { wide: W, deep: D, high: H } = STAGE,
@@ -428,6 +440,8 @@ const NAMES = Object.keys(PROPS) as Prop[],
     cone: 60,
     bucket: 60,
     bale: 30,
+    cord: 24,
+    blink: 40,
   };
 const WHITE = [0.1, 0.25, 0.95] as const,
   DARK = [0.61, 0.12, 0.17] as const;
@@ -463,6 +477,11 @@ export function guest(n: number): { x: number; z: number } {
   return { x: side * (0.075 + col * 0.066 + row * 0.02), z: 0.1 + row * 0.07 + col * 0.012 };
 }
 
+/** What one walks around: see hulls.ts. */
+const SOLID = new Set<Prop>([
+  ...(['stage', 'bar', 'drums', 'mast', 'table', 'pole', 'fence', 'grill', 'stall', 'fir', 'pumpkin', 'bale'] as const),
+  ...(['bucket', 'cord'] as const),
+]);
 export class Fair {
   private m = {} as Record<Prop, T.InstancedMesh>;
   private n = {} as Record<Prop, number>;
@@ -478,7 +497,7 @@ export class Fair {
   private s = new T.Vector3();
   private c = new T.Color();
   private seats = new Map<number, Seats>();
-  private t = 0;
+  t = 0;
   private sung = 0;
   /** Everybody drawn here: nobody else draws them. */
   readonly out = new Set<number>();
@@ -506,7 +525,10 @@ export class Fair {
         'bulbs',
         'sparks',
         'face',
+        'blink',
       ].includes(k);
+      i.userData.hard = SOLID.has(k);
+      i.name = k;
       this.m[k] = i;
       this.n[k] = 0;
       v.scene.add(i);
@@ -563,18 +585,7 @@ export class Fair {
     this.warmth.renderOrder = 3;
     v.scene.add(this.warmth);
   }
-  private put(
-    k: Prop,
-    x: number,
-    y: number,
-    z: number,
-    a: number,
-    size = 1,
-    col?: string,
-    tilt = 0,
-    long = size,
-    tall = size,
-  ) {
+  put(k: Prop, x: number, y: number, z: number, a: number, size = 1, col?: string, tilt = 0, long = size, tall = size) {
     const m = this.m[k],
       i = this.n[k];
     if (i >= CAPS[k]) return;
@@ -599,6 +610,10 @@ export class Fair {
   gather() {
     this.out.clear();
     for (const g of S.wild.gatherings) for (const id of g.w) this.out.add(Math.abs(id));
+    for (const s of S.wild.stars)
+      if (s.b || S.wild.gatherings.some((g) => g.o === s.i && g.w.includes(s.i))) {
+        for (const id of [s.i, ...s.g, ...s.l]) this.out.add(Math.abs(id));
+      }
   }
   draw(wide: boolean, dt: number) {
     const v = this.v;
@@ -624,7 +639,21 @@ export class Fair {
       if (g.k === 'concert') this.concert(g, s, l, hours);
       else if (g.k === 'feast' && (g.way?.length ?? 0) > 1) this.feast(g, s, l);
       else if (g.k === 'street') this.street(g, s, l);
+      else if (g.k === 'meet') this.meet(g, s, l, hours);
       else this.wedding(g, s, l, hours);
+    }
+    // Nothing planned: somebody recognised them at the door of a shop.
+    for (const q of S.wild.stars) {
+      const b = S.buildings.get(q.b);
+      if (!b || wide || S.trips.has(q.i)) continue;
+      const d = doorOf(b);
+      if (Math.abs(d.x - v.target.x) + Math.abs(d.z - v.target.z) > v.zoom * 1.6 + 6) continue;
+      const s = this.seats.get(-q.i) ?? new Seats(),
+        l = q.l.filter((id) => !S.trips.has(Math.abs(id)));
+      live.add(-q.i);
+      this.seats.set(-q.i, s);
+      s.fill(l);
+      this.crowd(q, s, l, -1, false, b);
     }
     for (const id of [...this.seats.keys()]) if (!live.has(id)) this.seats.delete(id);
     for (const k of NAMES) {
@@ -1058,6 +1087,42 @@ export class Fair {
         );
       }
   }
+  private crowd(q: StarDTO, s: Seats, l: number[], hours: number, gala: boolean, b: BuildingDTO) {
+    const v = this.v,
+      base = v.yBase(b.x, b.y, b.n) + 0.01,
+      d = doorOf(b),
+      [sin, cos] = [Math.sin(d.a), Math.cos(d.a)],
+      inside = b.type === 'cinema',
+      // Steps between the plot and the street: people stand below them.
+      drop = base - 0.01 - v.yRoad(d.x + sin * 0.13, d.z + cos * 0.13),
+      steps = drop > 0.02 ? Math.min(0.1, Math.ceil(drop / 0.0125) * 0.02) : 0;
+    idol(
+      this,
+      {
+        id: q.i,
+        guards: q.g.filter((id) => !S.trips.has(id)),
+        l,
+        seat: (id) => s.at(id),
+        hours,
+        gala,
+        where: inside ? FORECOURT : kerbside(hours >= 0, steps),
+      },
+      inside ? { x: b.x + b.n / 2, z: b.y + b.n / 2, a: d.a } : d,
+      (p) =>
+        (p.x - d.x) * sin + (p.z - d.z) * cos > 0.045
+          ? v.yRoad(p.x, p.z) - 0.012
+          : Math.max(v.yRoad(p.x, p.z), base) - 0.01,
+    );
+  }
+  private meet(g: GatheringDTO, s: Seats, l: number[], hours: number) {
+    const b = S.buildings.get(g.b),
+      q = S.wild.stars.find((o) => o.i === g.o);
+    if (!b || !q) return;
+    s.fill(l.filter((id) => id !== q.i && !q.g.includes(id)));
+    // Until the star is there, people look at the door.
+    if (l.includes(q.i)) this.crowd(q, s, l, Math.max(0, hours), q.a === 'film', b);
+    else this.wedding(g, s, l, -1);
+  }
   private wedding(g: GatheringDTO, seats: Seats, l: number[], hours: number) {
     const v = this.v,
       b = S.buildings.get(g.b)!,
@@ -1070,7 +1135,7 @@ export class Fair {
       walk = Math.max(0, Math.min(1, (hours - DOORS) / 0.35));
     const a = at(0, 0.055),
       c = at(0, 0.17);
-    this.put('arch', a.x, ground(a), a.z, d.a);
+    if (g.k === 'wedding') this.put('arch', a.x, ground(a), a.z, d.a);
     this.put('carpet', c.x, ground(c) + 0.008, c.z, d.a, 1, undefined, 0, 0.26);
     for (const id of l) {
       if (g.pair?.includes(id)) continue;

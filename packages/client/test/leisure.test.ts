@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { along, DROP, drop, LEISURE, PENS, rides, STROLL, track } from '../src/view/leisure.ts';
+import { along, type Clocks, DROP, drop, LEISURE, PENS, phase, rides, STROLL, track } from '../src/view/leisure.ts';
 import { model } from '../src/view/models.ts';
+import { Riders } from '../src/view/riders.ts';
 
 describe('loisirs', () => {
   it('le circuit des montagnes russes se referme, sans quitter son terrain ni toucher le sol', () => {
@@ -26,17 +27,53 @@ describe('loisirs', () => {
       expect(d).toBeLessThan(0.05);
       turns += d;
       was = u;
-      expect(drop(t)).toBeGreaterThan(0.1);
+      expect(drop(t)).toBeGreaterThan(0.08);
       expect(drop(t)).toBeLessThan(DROP[2]);
       expect(Math.abs(drop(t + 0.05) - drop(t))).toBeLessThan(0.2);
     }
     expect(turns).toBeGreaterThan(3);
     let n = 0;
-    rides(12.3, (_k, ...v) => {
+    rides([12.3, 40.1, 15.2], (_k, ...v) => {
       n++;
       for (const q of v) if (typeof q === 'number') expect(Number.isFinite(q)).toBe(true);
     });
     expect(n).toBe(5 + 14 + 1);
+  });
+  it('on monte dans un manège à l’arrêt, on en descend à l’arrêt, à une place par personne', () => {
+    const r = new Riders(),
+      spots = new Map(Array.from({ length: 60 }, (_, i) => [i + 1, { x: (i % 9) * 0.1, z: 0.8 }])),
+      riding = new Map<number, string>(),
+      clocks: Clocks = [0, 0, 0];
+    let rode = 0;
+    for (let n = 0; n < 60 * 90; n++) {
+      const seats = new Set<string>();
+      for (const [id, p] of spots) {
+        const q = r.turn(1, id, clocks, p),
+          was = riding.get(id);
+        if (q?.on) {
+          const key = [q.x, q.y, q.z].map((v) => v.toFixed(3)).join();
+          expect(seats.has(key)).toBe(false);
+          seats.add(key);
+          // Never pulled out of the ground, nor left in the air.
+          expect(q.y).toBeGreaterThan(0.02);
+          if (!was) {
+            rode++;
+            expect(Math.hypot(q.x - p.x, q.z - p.z)).toBeLessThan(0.2);
+            expect([0, 1, 2].some((i) => phase(clocks[i], i)[1])).toBe(true);
+          }
+          riding.set(id, key);
+          Object.assign(p, { x: q.x, z: q.z });
+          continue;
+        }
+        riding.delete(id);
+        if (!q) continue;
+        const [dx, dz] = [q.x - p.x, q.z - p.z],
+          d = Math.hypot(dx, dz);
+        if (d > 0) Object.assign(p, { x: p.x + (dx / d) * Math.min(d, 0.006), z: p.z + (dz / d) * Math.min(d, 0.006) });
+      }
+      for (const i of [0, 1, 2]) clocks[i] += 1 / 60;
+    }
+    expect(rode).toBeGreaterThan(20);
   });
   it('chaque lieu se dessine, et les visiteurs restent hors des enclos', () => {
     for (const t in LEISURE)

@@ -202,7 +202,7 @@ function flats(p: Plot, lv: number) {
     tall = lv > 2;
   p.ground(LAWN);
   // A street of the estate, its car park, paths to the doors.
-  p.park(0, L - 0.42, n - 0.5, 0.62, 0.7);
+  p.park(0, L - 0.42, n - 0.5, 0.62);
   p.mouth(m * -L * 0.55, 0.3, L - 0.2);
   p.flat(0, L * 0.28, n - 0.6, 0.1, PAVE, 1);
   if (tall) {
@@ -267,12 +267,12 @@ const trolleys = (p: Plot, x: number, z: number) => {
   p.k.box(x, 0.15, z, 0.26, 0.01, 0.12, '#9fd0e0').box(x, 0.03, z, 0.2, 0.05, 0.06, STEEL);
 };
 /** Car park broken up by rows of trees, with aisles between the bays. */
-function lots(p: Plot, x0: number, x1: number, z0: number, z1: number, full: number) {
+function lots(p: Plot, x0: number, x1: number, z0: number, z1: number) {
   p.flat((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, ASPH);
   const rows = Math.max(1, Math.floor((z1 - z0) / 0.72));
   for (let j = 0; j < rows; j++) {
     const z = z0 + ((j + 0.5) * (z1 - z0)) / rows;
-    p.park((x0 + x1) / 2, z, x1 - x0 - 0.36, 0.42, full);
+    p.park((x0 + x1) / 2, z, x1 - x0 - 0.36, 0.42);
     for (const x of [x0 + 0.1, x1 - 0.1]) p.k.tree(x, z, p.r(0.9, 1.2));
     p.lamp((x0 + x1) / 2, z + 0.25, 0.42);
   }
@@ -287,7 +287,7 @@ function shops(p: Plot) {
   if (n < 4) {
     // Supermarket: the building at the back, its car park on the street.
     const d = n * 0.46;
-    lots(p, -L + 0.12, L - 0.12, L - n * 0.42, L - 0.1, 0.65);
+    lots(p, -L + 0.12, L - 0.12, L - n * 0.42, L - 0.1);
     store(p, m * 0.04, -L + 0.2 + d / 2, n - 0.42, d, 0.36, hue);
     trolleys(p, m * -L * 0.5, L - n * 0.4);
     p.mouth(m * -L * 0.62, 0.36, L - 0.6);
@@ -308,7 +308,7 @@ function shops(p: Plot) {
   const deep = n * 0.4,
     z = -L + 0.35 + deep / 2,
     aw = n * 0.26;
-  lots(p, -L + 0.15, L - 0.15, z + deep / 2 + 0.5, L - 0.12, 0.6);
+  lots(p, -L + 0.15, L - 0.15, z + deep / 2 + 0.5, L - 0.12);
   p.mouth(m * L * 0.5, 0.44, L - 0.7);
   p.flat(0, z + deep / 2 + 0.26, n - 0.4, 0.46, PAVE, 2);
   store(p, -L + 0.25 + aw / 2, z, aw, deep, 0.46, hue);
@@ -418,7 +418,7 @@ function factory(p: Plot) {
     for (let h = 0; h < 1 + ((v + i) % 3); h++)
       k.box(m * -(L - 0.32) + m * i * 0.17, 0.02 + h * 0.105, L * 0.42, 0.13, 0.1, 0.36, SIGNS[(v + i + h) % 6]);
   for (let i = 0; i < Math.ceil(n / 2); i++) p.truck(m * (0.05 + i * 0.24), L * 0.42, 0);
-  p.park(m * L * 0.38, L - 0.34, L * 0.8, 0.4, 0.7);
+  p.park(m * L * 0.38, L - 0.34, L * 0.8, 0.4);
   if (n > 3) p.works(m * L * 0.35, -L * 0.62, n * 0.16, 0.3, n * 0.26, '#cfcdc4');
   for (let i = 0; i < n; i++) p.lamp(-L + 0.4 + i, L * 0.18, 0.42);
 }

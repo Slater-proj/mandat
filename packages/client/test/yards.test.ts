@@ -1,16 +1,30 @@
 // Whoever parks on a plot must be able to get out of it: gates, lanes and bays of all the models.
-import { type BType, BUILDINGS } from '@mandat/shared';
+import { type BType, BUILDINGS, CAR_PARKS } from '@mandat/shared';
+import type * as T from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { type Hull, overlap } from '../src/view/contact.ts';
+import { CARS } from '../src/view/gaits.ts';
+import { footOf } from '../src/view/hulls.ts';
 import type { Yard } from '../src/view/models.ts';
 
 let model: typeof import('../src/view/models.ts').model;
 let lots: typeof import('../src/view/lots.ts');
+let walls: typeof import('../src/view/walls.ts');
+let fleet: typeof import('../src/view/fleet.ts');
+/** Half length and half width of the largest car people own. */
+let [long, wide] = [0, 0];
 beforeAll(async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {} }));
   vi.stubGlobal('localStorage', { getItem: () => null, setItem() {} });
   ({ model } = await import('../src/view/models.ts'));
   lots = await import('../src/view/lots.ts');
+  walls = await import('../src/view/walls.ts');
+  fleet = await import('../src/view/fleet.ts');
+  const cars = fleet.FLEET.slice(0, 7).map((k) => footOf(fleet.vehicle(k))[0]);
+  long = Math.max(...cars.map((c) => c.long)) * CARS;
+  wide = Math.max(...cars.map((c) => c.wide)) * CARS;
 });
+const car = (x: number, z: number, a: number): Hull => ({ x, z, a, long, wide, y: 0, tall: 0.12 });
 const yardOf = (type: string, lv: number, v: number, n: number): Yard => model(type, lv, v, n).userData.yard;
 
 describe('ways out of the yards', () => {
@@ -53,5 +67,52 @@ describe('ways out of the yards', () => {
           expect(hit, `${b.x} ${b.z}`).toEqual([]);
         }
     }
+  });
+  it('gives each car of a car park its own room, away from hedges, pillars and lamp posts', () => {
+    expect(lots.BAYS.carpark).toHaveLength(CAR_PARKS.carpark!);
+    for (const type of ['carpark', 'garage'] as const) {
+      const g = model(type, 1, 0, 2, 0, 0) as T.BufferGeometry,
+        built = lots.BAYS[type].map((b) => {
+          const q = walls.slice({ geo: g, from: 0, to: g.attributes.position.count / 3, at: null }, [b.y + 0.045]);
+          return { x: b.x, z: b.z, y: b.y, q };
+        });
+      for (const b of built) {
+        for (const o of built)
+          if (o !== b && o.y === b.y)
+            expect(Math.abs(o.x - b.x) > wide * 2 || Math.abs(o.z - b.z) > long * 2, `${type} ${b.x} ${b.z}`).toBe(
+              true,
+            );
+        for (const u of [-1, 0, 1])
+          for (const v of [-1, -0.5, 0, 0.5, 1])
+            expect(!!b.q && walls.within(b.q, b.x + u * wide, b.z + v * long), `${type} ${b.x} ${b.z} ${u} ${v}`).toBe(
+              false,
+            );
+      }
+    }
+  });
+  it('gives each car of any other yard its own room too', () => {
+    const bad: string[] = [];
+    for (const [type, d] of Object.entries(BUILDINGS))
+      for (let v = 0; v < (d.size > 1 ? 4 : 2); v++) {
+        const g = model(type, 1, v, d.size) as T.BufferGeometry,
+          { bays } = g.userData.yard as Yard,
+          q = bays.length
+            ? walls.slice({ geo: g, from: 0, to: g.attributes.position.count / 3, at: null }, [0.08])
+            : null;
+        bays.forEach(([x, z, a], i) => {
+          for (const [X, Z, A] of bays.slice(i + 1))
+            if (overlap(car(x, z, a), car(X, Z, A), 0.004))
+              bad.push(`${type} ${v}: two cars in ${x.toFixed(2)},${z.toFixed(2)}`);
+          for (const u of [-0.9, 0, 0.9])
+            for (const w of [-0.9, -0.45, 0, 0.45, 0.9]) {
+              const [s, c] = [Math.sin(a), Math.cos(a)];
+              if (q && walls.within(q, x + u * wide * c + w * long * s, z - u * wide * s + w * long * c)) {
+                bad.push(`${type} ${v}: wall at ${x.toFixed(2)},${z.toFixed(2)} (${u},${w})`);
+                return;
+              }
+            }
+        });
+      }
+    expect(bad).toEqual([]);
   });
 });

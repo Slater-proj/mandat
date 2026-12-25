@@ -1,6 +1,8 @@
 /** Buildings and vehicles of the networks added in 0.4: gas, waste water, dams, stations and airports. */
 import * as T from 'three';
 import type { Kit } from './models.ts';
+import { train } from './trains.ts';
+import { trinket } from './trinkets.ts';
 
 const PAVE = '#cfcdc4',
   LAWN = '#8dbb62',
@@ -166,127 +168,16 @@ export function network(k: Kit, type: string): boolean {
   }
   return true;
 }
-const bogies = (q: Kit, l: number) => {
-  for (const z of [-l * 0.32, l * 0.32]) q.box(0, 0, z, 0.1, 0.035, 0.15, '#2b2f35');
-};
 /** Moving things, facing +z. Returns false for an unknown one. */
 export function rolling(q: Kit, k: string): boolean {
+  if (train(q, k) || trinket(q, k)) return true;
   switch (k) {
-    case 'loco': {
-      bogies(q, 0.84);
-      q.box(0, 0.035, -0.06, 0.13, 0.13, 0.7, '#f3f4f2')
-        .box(0, 0.05, -0.06, 0.133, 0.03, 0.7, '#c8372f')
-        .box(0, 0.105, -0.12, 0.134, 0.035, 0.52, '#26323d', 0.5)
-        .box(0, 0.165, -0.12, 0.09, 0.012, 0.4, STEEL);
-      // Slanted nose.
-      const g = new T.CylinderGeometry(0.35 * Math.SQRT1_2, Math.SQRT1_2, 0.13, 4, 1);
-      g.rotateY(Math.PI / 4);
-      g.scale(0.13, 1, 0.24);
-      g.translate(0, 0.1, 0.29);
-      q.add(g, '#c8372f').box(0, 0.115, 0.335, 0.08, 0.03, 0.04, '#26323d');
-      for (const s of [-1, 1])
-        q.box(s * 0.042, 0.05, 0.408, 0.024, 0.014, 0.008, '#fff3c4', 1).box(
-          s * 0.045,
-          0.06,
-          -0.412,
-          0.02,
-          0.012,
-          0.006,
-          '#e0352b',
-          0.8,
-        );
-      break;
-    }
-    case 'coach':
-      bogies(q, 0.84);
-      q.box(0, 0.035, 0, 0.13, 0.13, 0.84, '#f3f4f2')
-        .box(0, 0.05, 0, 0.133, 0.03, 0.84, '#c8372f')
-        .box(0, 0.105, 0, 0.134, 0.035, 0.76, '#26323d', 0.6)
-        .box(0, 0.165, 0, 0.1, 0.01, 0.78, '#c9d0d2')
-        .box(0, 0.06, 0.435, 0.08, 0.09, 0.04, '#33383d');
-      for (let i = -3; i <= 3; i++) q.box(0, 0.105, i * 0.11, 0.135, 0.035, 0.012, '#f3f4f2');
-      break;
-    case 'wagon':
-      bogies(q, 0.84);
-      q.box(0, 0.035, 0, 0.13, 0.025, 0.82, '#5c6268')
-        .box(0, 0.06, 0.2, 0.125, 0.11, 0.36, '#3b7a9e')
-        .box(0, 0.06, -0.2, 0.125, 0.11, 0.36, '#c98a3a');
-      for (const z of [0.06, 0.2, 0.34, -0.06, -0.2, -0.34]) q.box(0, 0.06, z, 0.128, 0.11, 0.008, '#dfe3e5');
-      break;
-    // What a transport company paints in its own colour, laid over the plain vehicle: white takes the instance colour.
-    case 'locoMark':
-      q.box(0, 0.049, -0.06, 0.1345, 0.032, 0.702, '#ffffff');
-      break;
-    case 'wagonMark':
-      for (const z of [-0.2, 0.2]) q.box(0, 0.0605, z, 0.127, 0.1105, 0.362, '#ffffff');
-      break;
-    case 'gate':
-      q.box(0, 0, 0, 0.05, 0.14, 0.05, '#e9e4d8')
-        .box(0, 0.14, 0, 0.012, 0.16, 0.012, STEEL)
-        .box(0, 0.24, 0, 0.07, 0.03, 0.02, '#23252b')
-        .box(-0.02, 0.247, 0, 0.018, 0.016, 0.026, '#ff3b30', 1)
-        .box(0.02, 0.247, 0, 0.018, 0.016, 0.026, '#ff3b30', 1);
-      break;
-    case 'arm':
-      for (let i = 0; i < 6; i++) q.box(0, -0.008, 0.04 + i * 0.07, 0.014, 0.018, 0.07, i % 2 ? '#d6433a' : '#ffffff');
-      break;
-    case 'balloon': {
-      const col = ['#d6433a', '#f2b43c', '#f6f1e2', '#3b7a9e'];
-      for (let i = 0; i < 12; i++) {
-        const g = new T.SphereGeometry(0.62, 3, 12, (i * Math.PI) / 6, Math.PI / 6);
-        g.scale(1, 1.15, 1);
-        g.translate(0, 1.25, 0);
-        q.add(g, col[i % 4]);
-      }
-      q.cyl(0, 0.42, 0, 0.1, 0.24, 0.2, '#c8543f', 12).box(0, 0, 0, 0.2, 0.15, 0.2, '#a87f52');
-      for (const x of [-0.09, 0.09]) for (const z of [-0.09, 0.09]) q.box(x, 0.15, z, 0.008, 0.3, 0.008, '#4a4540');
-      break;
-    }
-    case 'snowman':
-      sphere(q, 0, 0.045, 0, 0.05, '#ffffff');
-      sphere(q, 0, 0.115, 0, 0.036, '#ffffff');
-      sphere(q, 0, 0.168, 0, 0.025, '#ffffff');
-      q.box(0, 0.186, 0, 0.05, 0.005, 0.05, '#23252b')
-        .box(0, 0.19, 0, 0.032, 0.03, 0.032, '#23252b')
-        .box(0, 0.143, 0, 0.055, 0.009, 0.055, '#c8372f')
-        .box(0, 0.166, 0.032, 0.006, 0.006, 0.022, '#f2843c')
-        .box(0.055, 0.12, 0, 0.05, 0.005, 0.005, '#6b4a2e')
-        .box(-0.055, 0.12, 0, 0.05, 0.005, 0.005, '#6b4a2e');
-      break;
-    // Hangs from the hand, beside the leg. The first box takes the colour of the instance.
-    case 'bag':
-      q.box(0.042, 0.03, 0.008, 0.02, 0.034, 0.036, '#ffffff').box(0.042, 0.064, 0.008, 0.004, 0.014, 0.02, '#4a4238');
-      break;
-    // On the shoulders.
-    case 'satchel':
-      q.box(0, 0.088, -0.034, 0.042, 0.046, 0.024, '#ffffff').box(0, 0.092, -0.048, 0.028, 0.02, 0.006, '#e8e2d2');
-      break;
-    case 'bouquet':
-      q.box(0.03, 0.1, 0.04, 0.012, 0.03, 0.012, '#6d9a58');
-      sphere(q, 0.03, 0.138, 0.044, 0.017, '#ffffff');
-      sphere(q, 0.042, 0.13, 0.036, 0.012, '#f3e3a4');
-      break;
-    case 'umbrella': {
-      const g = new T.ConeGeometry(0.075, 0.032, 8, 1, true);
-      g.translate(0, 0.232, 0);
-      q.add(g, '#ffffff').box(0.012, 0.12, 0, 0.004, 0.12, 0.004, '#2b2f35');
-      break;
-    }
     // Held across the chest, barrel forward.
     case 'rifle':
       q.box(0.03, 0.128, 0.05, 0.007, 0.012, 0.13, '#3a3f45').box(0.03, 0.12, -0.02, 0.009, 0.02, 0.06, '#6b4526');
       break;
     case 'muzzle':
       sphere(q, 0, 0, 0, 0.035, '#ffd98a');
-      break;
-    case 'parasol': {
-      const g = new T.ConeGeometry(0.15, 0.055, 10, 1);
-      g.translate(0, 0.25, 0);
-      q.add(g, '#ffffff').cyl(0, 0, 0, 0.005, 0.005, 0.25, '#e9e4da', 5);
-      break;
-    }
-    case 'towel':
-      q.box(0, 0, 0, 0.1, 0.008, 0.24, '#ffffff').box(0, 0.001, 0.07, 0.102, 0.008, 0.02, '#f4efe6');
       break;
     case 'spray':
     case 'spark':

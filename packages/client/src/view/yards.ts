@@ -136,7 +136,7 @@ export class Yards {
   /** What each pile has grown to: a lorry tips its load, it does not appear. */
   private seen = new Map<number, number>();
   /** Excavators at work this frame: x, y, z, direction, reach of the arm. */
-  digging: [number, number, number, number, number][] = [];
+  digging: [number, number, number, number, number, number?][] = [];
   constructor(
     scene: T.Scene,
     mat: T.Material,
@@ -149,6 +149,8 @@ export class Yards {
       i.count = 0;
       i.frustumCulled = false;
       i.castShadow = i.receiveShadow = true;
+      i.userData.hard = key !== 'lamp' && key !== 'warning';
+      i.name = key;
       this.m[key] = i;
       scene.add(i);
     };
@@ -219,7 +221,7 @@ export class Yards {
         // It turns on itself while it digs, and rests with its bucket on the ground.
         const t = busy(b) ? sec * 0.35 + b.id : b.id,
           [dx, dz] = place(Math.sin(t * 0.31) * 0.22 * b.n, Math.cos(t * 0.23) * 0.2 * b.n);
-        this.digging.push([dx, y, dz, a + t * 0.8, busy(b) ? 0.5 + 0.5 * Math.sin(sec * 2.1 + b.id) : 0.9]);
+        this.digging.push([dx, y, dz, a + t * 0.8, busy(b) ? 0.5 + 0.5 * Math.sin(sec * 2.1 + b.id) : 0.9, a + b.id]);
       }
     }
     if (s.wait !== 'mat' && s.wait !== 'crew' && s.wait !== 'hurt') return;
@@ -243,6 +245,7 @@ export class Yards {
         Z,
         a + Math.PI + (on ? Math.sin(sec * 0.45 + q.i) * 1.9 : 0.3),
         on ? 0.5 + 0.5 * Math.sin(sec * 1.7 + q.i) : 0.9,
+        a + Math.PI / 2,
       ]);
     }
   }

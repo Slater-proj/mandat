@@ -27,6 +27,7 @@ const ICON = {
   burglary: I.DoorOpen,
   heist: I.Banknote,
   brawl: I.Users,
+  shooting: I.Siren,
   malaise: I.HeartPulse,
   work: I.HardHat,
   trapped: I.LifeBuoy,

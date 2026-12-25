@@ -7,11 +7,14 @@
 import { type Airfield, airfieldOf, FIELD, RUNWAY, STANDS } from '@mandat/shared';
 import * as T from 'three';
 import { aircraft } from './aircraft.ts';
-import { PAINT, type Still, still, stillOf } from './fleet.ts';
+import * as excavator from './excavator.ts';
+import { EARTH, PAINT, type Still, still, stillOf } from './fleet.ts';
+import { type P3, skin } from './forge.ts';
 import { LEISURE } from './leisure.ts';
 import { BUS_BAYS } from './lots.ts';
 import { driveway, type Kit, plot } from './models.ts';
 import { ball, smooth } from './sculpt.ts';
+import { boulder } from './wonders.ts';
 
 const ASPH = '#5c6268',
   LAWN = '#8dbb62',
@@ -72,44 +75,36 @@ export class Plot {
     return this;
   }
   /** One more triangle list, painted: see `still` in fleet.ts. */
-  private stand(l: Still, c: string) {
+  private stand(l: Still, c: string, load = '') {
     for (const t of l) {
       const g = new T.BufferGeometry();
       g.setAttribute('position', new T.Float32BufferAttribute(t.v.flat(), 3));
-      this.k.add(g, t.c || c);
+      g.setAttribute('normal', new T.Float32BufferAttribute(t.n.flat(), 3));
+      g.userData.round = true;
+      this.k.add(g, (load && t.c === EARTH ? load : t.c) || c);
     }
   }
   car(x: number, z: number, ry = 0, c = '') {
     // Digits far down the draw: two neighbours seldom get the same paint.
     const own = PAINT[Math.floor(((this.k.rnd() * 997) % 1) * PAINT.length)];
-    return this.put(x, z, ry, () => this.stand(still(stillOf((this.k.rnd() * 991) % 1)), c || own), 0.8, 0.026);
+    return this.put(x, z, ry, () => this.stand(still(stillOf((this.k.rnd() * 991) % 1)), c || own), 0.96, 0.026);
   }
   truck(x: number, z: number, ry = 0, c = this.pick(CARS), load = '') {
-    if (!load) return this.put(x, z, ry, () => this.stand(still('lorry'), c), 0.95, 0.022);
-    return this.put(x, z, ry, () => {
-      this.k
-        .box(0, 0.04, 0.17, 0.11, 0.11, 0.1, c)
-        .box(0, 0.095, 0.222, 0.095, 0.045, 0.004, '#26323d')
-        .box(0, 0.04, -0.03, 0.1, 0.02, 0.32, '#39424a');
-      this.k.box(0, 0.06, -0.04, 0.13, 0.05, 0.28, c).box(0, 0.09, -0.04, 0.11, 0.035, 0.24, load);
-      for (const s of [-1, 1])
-        for (const w of [0.16, -0.06, -0.14]) this.k.box(s * 0.055, 0.022, w, 0.02, 0.045, 0.045, '#1d2024');
-    });
+    return this.put(x, z, ry, () => this.stand(still(load ? 'tipper' : 'lorry'), c, load), 1.04, 0.022);
   }
-  /** Car park with marked bays, more or less full. */
-  park(x: number, z: number, w: number, d: number, full = 0.6) {
+  /** Car park with marked bays of 2.50 m, as everywhere. */
+  park(x: number, z: number, w: number, d: number) {
     this.flat(x, z, w, d, ASPH, 1);
-    const m = Math.max(1, Math.floor(w / 0.15)),
+    const m = Math.max(1, Math.floor(w / 0.178)),
       rows = Math.max(1, Math.floor(d / 0.42));
     for (let j = 0; j < rows; j++)
       for (let i = 0; i <= m; i++) {
         const X = x - w / 2 + (i * w) / m,
           Z = z - d / 2 + (j + 0.5) * (d / rows);
-        this.k.box(X, 0.0275, Z, 0.008, 0.002, 0.19, '#f3f4f2');
+        this.k.box(X, 0.0275, Z, 0.008, 0.002, 0.3, '#f3f4f2');
         // Left empty: the cars are those of people who really drove here.
         if (i < m) this.k.yard.bays.push([X + w / m / 2, Z, this.k.rnd() < 0.5 ? Math.PI : 0]);
       }
-    void full;
     return this;
   }
   /**
@@ -129,7 +124,7 @@ export class Plot {
       this.mouth(this.v % 2 ? Math.max(...row) : Math.min(...row), 0.28, near - 0.2);
     }
     const m = yard.mouth;
-    if (m) yard.bays = yard.bays.filter(([x, z]) => z < m[2] - 0.1 || Math.abs(x - m[0]) > m[1] / 2 + 0.05);
+    if (m) yard.bays = yard.bays.filter(([x, z]) => z < m[2] - 0.1 || Math.abs(x - m[0]) > m[1] / 2 + 0.085);
   }
   /** Fence or wall around the plot, with a gate on the street. */
   fence(h = 0.12, c = '#8b979d', gate: P2 = [0, 0.5], solid = false, e = 0.08) {
@@ -232,15 +227,27 @@ export class Plot {
   }
   /** Loose material: a cone whose foot is ragged. */
   heap(x: number, z: number, r: number, h: number, c: string) {
-    const g = new T.CylinderGeometry(r * 0.1, r, h, 11, 2),
-      q = g.attributes.position;
-    for (let i = 0; i < q.count; i++) {
-      const a = Math.atan2(q.getZ(i), q.getX(i)),
-        w = 1 + Math.sin(a * 3 + x * 9) * 0.1 + Math.sin(a * 5 + z * 7) * 0.07;
-      q.setXYZ(i, q.getX(i) * w, q.getY(i) * (1 + Math.sin(a * 2 + x) * 0.05), q.getZ(i) * w);
-    }
-    g.translate(x, 0.02 + h / 2, z);
-    this.k.add(g, c);
+    // Slides at its natural slope, spreads at the foot, blunt on top.
+    const ragged = (a: number, f: number) =>
+        1 + (Math.sin(a * 3 + x * 9) * 0.09 + Math.sin(a * 5 + z * 7) * 0.06 + Math.sin(a * 11 + x) * 0.02) * f,
+      side: [number, number][] = [
+        [1, 0],
+        [0.94, 0.03],
+        [0.82, 0.16],
+        [0.6, 0.38],
+        [0.36, 0.65],
+        [0.17, 0.88],
+        [0.06, 0.98],
+        [0, 1],
+      ],
+      rows = Array.from({ length: 29 }, (_, i) => {
+        const a = (i / 28) * Math.PI * 2;
+        return side.map(([d, y]) => {
+          const R = d * r * ragged(a, Math.min(1, d * 1.4));
+          return [x + Math.sin(a) * R, 0.02 + y * h, z + Math.cos(a) * R] as [number, number, number];
+        });
+      });
+    skin(this.k, rows, () => c);
     return this;
   }
   /** Straight beam between two points in space: conveyors, pipes, crane arms. */
@@ -263,14 +270,38 @@ export class Plot {
     }
     return this;
   }
+  /** An excavator at rest, its house turned on its tracks, its bucket on the ground. */
   digger(x: number, z: number, ry: number, c = '#e8a321') {
-    return this.put(x, z, ry, () => {
-      for (const s of [-1, 1]) this.k.box(s * 0.07, 0.02, 0, 0.045, 0.05, 0.24, '#33373b');
-      this.k.box(0, 0.075, -0.02, 0.16, 0.08, 0.2, c).box(-0.035, 0.155, 0.03, 0.075, 0.08, 0.09, '#26323d');
-      this.beam([0.04, 0.13, 0.08], [0.04, 0.34, 0.28], 0.03, 0.04, c);
-      this.beam([0.04, 0.34, 0.28], [0.04, 0.1, 0.42], 0.025, 0.03, c);
-      this.k.box(0.04, 0.045, 0.42, 0.08, 0.07, 0.06, '#39424a');
-    });
+    const { k } = this,
+      arm = excavator.stroke(this.r(0.7, 1)),
+      bone = (z: number, y: number, a: number, draw: () => void) => {
+        const from = k.p.length,
+          [q, s] = [Math.cos(a), Math.sin(a)];
+        draw();
+        for (const [l, dy, dz] of [
+          [k.p, y, z],
+          [k.n, 0, 0],
+        ] as const)
+          for (let i = from; i < l.length; i += 3) {
+            const [v, w] = [l[i + 1], l[i + 2]];
+            if (l === k.p) l[i] += excavator.FOOT.x;
+            l[i + 1] = v * q - w * s + dy;
+            l[i + 2] = v * s + w * q + dz;
+          }
+      };
+    this.put(x, z, ry + this.r(-0.9, 0.9), () => excavator.tracks(k, c), 1, 0.02);
+    return this.put(
+      x,
+      z,
+      ry,
+      () => {
+        excavator.house(k, c);
+        bone(excavator.FOOT.z, excavator.FOOT.y, arm.boom, () => excavator.boom(k, c));
+        bone(arm.pin[0], arm.pin[1], arm.stick, () => excavator.stick(k, c));
+      },
+      1,
+      0.02,
+    );
   }
   /** An airliner on the ground. Small ones, under 0.8, are the light aircraft of the flying club. */
   plane(x: number, z: number, ry: number, s = 1, tail = this.pick([RED, '#3f7fa8', '#2f7d57', '#e0a93a'])) {
@@ -636,7 +667,7 @@ function airfield(p: Plot, f: Airfield, big: boolean) {
   // Car parks either side of the way to the doors.
   const depth = L - 0.14 - front - 0.36,
     P = f.rows.length > 1 ? (L - 1.3) * 0.72 : L * 0.62;
-  if (depth > 0.35) for (const s of [-1, 1]) p.park(s * (P / 2 + 0.3), front + 0.36 + depth / 2, P, depth, 0.7);
+  if (depth > 0.35) for (const s of [-1, 1]) p.park(s * (P / 2 + 0.3), front + 0.36 + depth / 2, P, depth);
   p.flat(0, front + 0.22 + (L - front - 0.22) / 2, 0.42, L - front - 0.22, ASPH, 1).mouth(0, 0.36, front + 0.3);
   p.lamp(-0.26, L - 0.3)
     .lamp(0.26, L - 0.3)
@@ -724,32 +755,8 @@ const PLANS: Record<string, (p: Plot) => void> = {
     const { k, L, v } = p,
       stone = p.pick(['#cfc5ae', '#b9b6ad', '#d8c39c']);
     p.ground('#c9bda2');
-    // Benches: the hill is cut in steps, broken blocks along each edge.
-    for (let i = 0; i < 4; i++) {
-      const h = 1.05 - i * 0.24,
-        d = 0.5,
-        c = new T.Color(stone).multiplyScalar(1 - i * 0.05).getStyle();
-      for (let a = -L + 0.05; a < L - 0.1; a += 0.5) {
-        const w = 0.5,
-          j = p.r(-0.09, 0.09);
-        k.box(a + w / 2, 0.02, -L + 0.3 + i * d + j, w + 0.01, h + p.r(-0.05, 0.05), d + 0.1, c);
-        // The two arms of the horseshoe.
-        if (i < 3 && a < L - 1.9)
-          k.box(-L + 0.26 + i * 0.36 + j, 0.02, a + w / 2, 0.44, h * (1 - (a + L) / p.n) + 0.05, w + 0.01, c);
-      }
-    }
-    for (let i = 0; i < 16; i++)
-      k.box(
-        p.r(-1.2, L - 0.4),
-        0.02,
-        p.r(-0.35, 0.3),
-        p.r(0.06, 0.16),
-        p.r(0.05, 0.12),
-        p.r(0.06, 0.16),
-        stone,
-        0,
-        p.r(0, 3),
-      );
+    benches(k, L, p.n, stone, v);
+    for (let i = 0; i < 16; i++) boulder(k, p.r(-1.0, L - 0.4), 0.02, p.r(-0.1, 0.4), p.r(0.03, 0.08), i, stone);
     // Ramp, crusher, belts and sorted heaps.
     p.beam([L - 0.35, 0.05, 1.3], [L - 0.35, 0.8, -1.2], 0.42, 0.06, '#b8a988');
     p.digger(0.5, -0.12, Math.PI + p.r(-0.5, 0.5)).digger(-0.9, 0.2, p.r(1, 2), '#d98a2b');
@@ -811,7 +818,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
       .heap(m * 0.75, -1.95, 0.6, 0.55, '#7a6856')
       .heap(m * 1.95, -0.65, 0.5, 0.4, '#5d4f44')
       .belt([X + m * 0.2, 0.5, Z - 0.2], [m * 1.6, 1.05, -1.65], '#c79a3a');
-    p.block(m * 1.65, 1.95, 1.1, 0.5, 2, brick, '#5d7180').park(m * 0.35, 1.95, 1.1, 0.55, 0.7);
+    p.block(m * 1.65, 1.95, 1.1, 0.5, 2, brick, '#5d7180').park(m * 0.35, 1.95, 1.1, 0.55);
     p.truck(m * -1.3, 1.8, 1.2, '#e8a321', '#3a3532')
       .digger(m * 1.35, 0.2, 2, '#e8a321')
       .fence(0.12, '#8b979d', [m * -0.7, 0.8]);
@@ -1013,7 +1020,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
     ])
       k.box(x, y, z, 0.06, 0.18, 0.012, RED, 0.7).box(x, y + 0.06, z, 0.18, 0.06, 0.012, RED, 0.7);
     k.van(m * 0.28, 0.66, '#ffffff', RED).van(m * 0.55, 0.92, '#ffffff', RED, 0.24, 0.5);
-    p.park(m * -0.75, 1.05, 1.2, 0.8, 0.8)
+    p.park(m * -0.75, 1.05, 1.2, 0.8)
       .row(-1.38, -1.35, 1.38, -1.35, 7)
       .row(m * 1.38, -1, m * 1.38, 0.4, 4);
     p.lamp(0.05, 1.3).lamp(m * 1.2, 1.3);
@@ -1410,7 +1417,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
       '#c9d0d2',
     );
     k.cyl(1.65, 0.02, -1.6, 0.045, 0.03, 2.3, '#8d979d', 8).cyl(1.65, 2.32, -1.6, 0.06, 0, 0.28, '#ffa53a', 8, 1);
-    p.block(-0.95, 1.05, 1.1, 0.55, 2, '#e4ddcc').park(-0.95, 1.6, 1.1, 0.34, 0.6);
+    p.block(-0.95, 1.05, 1.1, 0.55, 2, '#e4ddcc').park(-0.95, 1.6, 1.1, 0.34);
     for (let i = 0; i < 3; i++) p.truck(0.35 + i * 0.4, 1.2, 0, '#c8543f');
     k.box(0.75, 0.5, 1.2, 1.35, 0.04, 0.5, '#d6433a')
       .box(0.12, 0.02, 1.2, 0.04, 0.48, 0.04, WHITE)
@@ -1429,7 +1436,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
       k.box(-0.95 + i * 0.47, 0.68, -0.75, 0.32, 0.15, 0.3, '#aeb8bc')
         .cyl(-0.95 + i * 0.47, 0.83, -0.75, 0.11, 0.11, 0.02, '#4d5b63', 12)
         .box(-0.95 + i * 0.47, 0.68, -0.25, 0.36, 0.05, 0.22, '#274a6b');
-    p.tank(1.28, 0.55, 0.12, 0.5, WHITE, '#2a8fa8').park(0.65, 0.95, 1.0, 0.44, 0.75);
+    p.tank(1.28, 0.55, 0.12, 0.5, WHITE, '#2a8fa8').park(0.65, 0.95, 1.0, 0.44);
     p.flat(-0.55, 0.95, 0.3, 0.85, PAVE, 2)
       .row(-L + 0.2, 0.75, -L + 0.2, 1.3, 3)
       .row(-0.95, 1.3, -1.2, 1.3, 1);
@@ -1445,8 +1452,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
     p.block(1.6, 0.05, 1.1, 0.7, 3, WHITE, hue);
     // Test loop around the yard of finished cars.
     p.flat(-0.6, 1.25, 3.4, 1.9, ASPH, 1).flat(-0.6, 1.25, 2.9, 1.4, '#a4bd84', 2).flat(-0.6, 1.25, 2.6, 1.1, ASPH, 3);
-    for (let z = 0; z < 4; z++)
-      for (let x = 0; x < 14; x++) if (p.r() < 0.88) p.car(-1.75 + x * 0.177, 0.84 + z * 0.27);
+    for (let z = 0; z < 3; z++) for (let x = 0; x < 14; x++) if (p.r() < 0.88) p.car(-1.75 + x * 0.177, 0.9 + z * 0.34);
     p.car(-2.18, 1.2, 0, RED).car(0.95, 1.5, Math.PI, '#ffffff');
     for (let i = 0; i < 3; i++) p.truck(1.45 + i * 0.32, 1.25, 0, WHITE);
     p.stack(2.2, -2.2, 0.08, 1.35).fence(0.13, '#8b979d', [1.75, 0.7]);
@@ -1650,7 +1656,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
     p.shed(-1.1, 0.75, 1.0, 0.42, 0.8, '#7d8763', '#5f6a4c').shed(0.15, 0.75, 1.0, 0.42, 0.8, '#7d8763', '#5f6a4c');
     p.tower(1.3, 0.75, 0.95, '#c9c4b6').block(1.95 - 0.7, 0.15, 0.6, 0.36, 2, '#c9c4b6', '#5f6a4c');
     // Radar dome and fuel.
-    const d = new T.IcosahedronGeometry(0.24, 2);
+    const d = new T.SphereGeometry(0.24, 32, 20);
     d.translate(-L + 0.4, 0.52, -0.55);
     k.box(-L + 0.4, 0.02, -0.55, 0.3, 0.3, 0.3, '#c9c4b6').add(d, '#ffffff');
     for (let i = 0; i < 3; i++) p.tank(L - 0.3, -0.7 + i * 0.34, 0.14, 0.24, '#7d8763', '#5f6a4c');
@@ -1878,7 +1884,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
     // Windsock, crash tender, cars of the crews, fence and trees.
     sock(k, -L + 0.25, -1.35);
     k.van(0.12, 0.62, RED, '#ffffff', 0.3, Math.PI / 2);
-    p.park(-1.2, 2.0, 1.7, 0.7, 0.75).park(1.1, 2.05, 1.6, 0.6, 0.6).flat(0, 2, 0.24, 0.95, ASPH, 1);
+    p.park(-1.2, 2.0, 1.7, 0.7).park(1.1, 2.05, 1.6, 0.6).flat(0, 2, 0.24, 0.95, ASPH, 1);
     p.row(-2.35, 1.6, -2.35, 2.35, 3).row(2.33, 1.85, 2.33, 2.35, 2).row(-2.35, 0.5, -2.35, 1.3, 3, 0.9);
     p.lamp(0.2, 1.62).lamp(-0.96, 0.32);
     p.fence(0.1, '#8b979d', [0, 0.5]);
@@ -1917,7 +1923,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
       [0.35, -0.5, 0.3],
       [-0.1, 0.3, 0.26],
     ]) {
-      const g = new T.IcosahedronGeometry(r, 2);
+      const g = new T.SphereGeometry(r, 36, 24);
       g.translate(x, r + 0.16, z);
       k.add(g, WHITE).cyl(x, r + 0.13, z, r + 0.008, r + 0.008, 0.05, p.pick(['#e0a93a', '#3b7a9e']), 18);
       for (let i = 0; i < 6; i++)
@@ -2080,74 +2086,52 @@ const PLANS: Record<string, (p: Plot) => void> = {
     for (let i = 0; i < 5; i++) p.car(-L + 0.5 + i * 0.3, 2.2, 0, p.pick(['#c94f3d', '#3e6ea5', '#e8e6df', '#4a5257']));
     p.fence(0.14, '#8b979d', [-1, 0.6]);
   },
-  nest(p) {
-    const { k } = p;
-    p.ground('#a39d86');
-    // Sandbags in a ring, a roof on posts, a heavy machine gun.
-    for (let r = 0; r < 3; r++)
-      for (let i = 0; i < 13; i++) {
-        const a = (i + (r % 2) * 0.5) * 0.4833;
-        if (r === 2 && Math.cos(a) > 0.55) continue;
-        k.box(
-          Math.sin(a) * 0.32,
-          0.02 + r * 0.062,
-          Math.cos(a) * 0.32,
-          0.17,
-          0.06,
-          0.09,
-          r % 2 ? '#c2ae84' : '#b8a479',
-          0,
-          a,
-        );
-      }
-    for (const [x, z] of [
-      [-0.2, -0.2],
-      [0.2, -0.2],
-      [-0.2, 0.16],
-      [0.2, 0.16],
-    ])
-      k.box(x, 0.02, z, 0.03, 0.36, 0.03, '#7c5a3a');
-    k.box(0, 0.38, -0.02, 0.56, 0.045, 0.5, '#6b7552')
-      .box(0, 0.02, 0.08, 0.05, 0.2, 0.05, '#39424a')
-      .box(0, 0.22, 0.12, 0.05, 0.05, 0.16, '#2c2f2c')
-      .box(0, 0.24, 0.3, 0.018, 0.018, 0.28, '#2c2f2c');
-    k.box(0.28, 0.02, -0.38, 0.12, 0.08, 0.08, '#5f6a4c');
-  },
-  turret(p) {
-    const { k } = p;
-    p.ground('#b0ab9c');
-    k.cyl(0, 0.02, 0, 0.42, 0.36, 0.2, '#a8a69a', 8)
-      .cyl(0, 0.22, 0, 0.3, 0.28, 0.08, '#7f8a78', 16)
-      .box(0, 0.28, -0.04, 0.36, 0.17, 0.4, '#6b7552')
-      .box(0, 0.32, 0.17, 0.26, 0.1, 0.1, '#5c6647');
-    for (const s of [-1, 1])
-      k.box(s * 0.07, 0.35, 0.36, 0.04, 0.04, 0.4, '#3f4538').box(s * 0.07, 0.34, 0.55, 0.055, 0.055, 0.07, '#2c2f2c');
-    k.cyl(0.1, 0.45, -0.1, 0.06, 0.06, 0.03, '#4c5540', 10).box(-0.1, 0.45, -0.05, 0.08, 0.05, 0.08, '#26445a', 0.3);
-    for (const [x, z] of [
-      [-0.4, -0.4],
-      [0.4, -0.4],
-      [-0.4, 0.4],
-      [0.4, 0.4],
-    ])
-      k.box(x, 0.02, z, 0.1, 0.12, 0.1, '#c9c4b6', 0, 0.78);
-  },
-  pulse(p) {
-    const { k } = p;
-    p.ground('#aab4b8');
-    k.cyl(0, 0.02, 0, 0.4, 0.32, 0.16, '#59636a', 8).cyl(0, 0.18, 0, 0.12, 0.07, 0.86, '#c9d0d2', 10);
-    for (let i = 0; i < 5; i++) {
-      const g = new T.TorusGeometry(0.17 - i * 0.02, 0.026, 6, 18);
-      g.rotateX(Math.PI / 2);
-      g.translate(0, 0.34 + i * 0.14, 0);
-      k.add(g, i % 2 ? '#c98a4a' : '#5ce0ff', i % 2 ? 0 : 1);
-    }
-    const s = new T.IcosahedronGeometry(0.14, 2);
-    s.translate(0, 1.12, 0);
-    k.add(s, '#e9fbff', 0.9);
-    for (let i = 0; i < 3; i++)
-      k.box(Math.sin(i * 2.09) * 0.38, 0.02, Math.cos(i * 2.09) * 0.38, 0.14, 0.24, 0.12, '#7f8a90', 0, i * 2.09);
-  },
 };
+/** Working face of a quarry: a horseshoe of four benches cut in the rock, sheer faces, dusty treads, drill marks. */
+function benches(k: Kit, L: number, n: number, stone: string, v: number) {
+  const STEP = 0.4,
+    // How far a point lies inside the hill, counted from the pit.
+    inside = (x: number, z: number) => {
+      const rough = Math.sin(x * 4.1 + v) * 0.06 + Math.sin(z * 5.3 + x * 2) * 0.05 + Math.sin(x * 13 + z * 9) * 0.022,
+        back = -L + 1.78 - z,
+        arm = -L + 1.22 - x - Math.max(0, z + L - 2.4) * 0.5;
+      return Math.max(back, arm) + rough;
+    },
+    height = (x: number, z: number) => {
+      const d = inside(x, z) / STEP;
+      if (d <= 0) return 0;
+      const f = Math.floor(d),
+        // The hill dies away towards the street.
+        low = Math.max(0, Math.min(1, (L - 0.2 - z) / (n * 0.6)));
+      return (f + Math.min(1, (d - f) / 0.16)) * 0.25 * low + Math.sin(x * 17 + z * 12) * 0.008;
+    },
+    N = 72,
+    edge = L - 0.05,
+    dark = new T.Color(stone).multiplyScalar(0.86).getStyle(),
+    seam = new T.Color(stone).multiplyScalar(0.72).getStyle(),
+    at = (i: number, j: number): P3 => {
+      const [x, z] = [-edge + (i / N) * edge * 2, -edge + (j / N) * edge * 2];
+      return [x, 0.018 + (i === 0 || j === 0 || i === N ? 0 : height(x, z)), z];
+    },
+    by = new Map<string, number[]>();
+  for (let i = 0; i < N; i++)
+    for (let j = 0; j < N; j++) {
+      const q = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)],
+        ys = q.map((t) => t[1]),
+        rise = Math.max(...ys) - Math.min(...ys);
+      if (Math.max(...ys) < 0.03) continue;
+      const c = rise < 0.05 ? stone : (i * 7 + j * 3) % 9 === 0 ? seam : dark;
+      let l = by.get(c);
+      if (!l) by.set(c, (l = []));
+      for (const t of [q[0], q[1], q[2], q[0], q[2], q[3]]) l.push(...t);
+    }
+  for (const [c, l] of by) {
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(l, 3));
+    g.computeVertexNormals();
+    k.add(g, c);
+  }
+}
 /** Draws the plot when it has a plan of its own. */
 export function estate(k: Kit, type: string, n: number, v: number): boolean {
   const draw = PLANS[type] ?? LEISURE[type];

@@ -209,18 +209,3 @@ export function reskin(m: Mesh, from: number, floor: number, gen: number, seed: 
     m.c[i + 2] = b + (to.b - b) * k;
   }
 }
-/** Vehicle of the ages to come: a closed shell without a driver, a band of light instead of headlamps. */
-export function pod(k: Kit) {
-  const g = new T.SphereGeometry(0.5, 16, 10);
-  g.scale(0.14, 0.12, 0.29);
-  g.translate(0, 0.062, 0);
-  k.add(g, '#ffffff');
-  const c = new T.SphereGeometry(0.5, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-  c.scale(0.118, 0.115, 0.21);
-  c.translate(0, 0.073, 0.012);
-  k.add(c, '#1e2a34');
-  k.box(0, 0.012, 0, 0.09, 0.016, 0.2, '#2b2f35')
-    .box(0, 0.056, 0.139, 0.075, 0.009, 0.012, '#dff6ff', 1)
-    .box(0, 0.056, -0.139, 0.075, 0.009, 0.012, '#ff4b3e', 0.9);
-  return k;
-}

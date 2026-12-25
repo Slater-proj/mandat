@@ -1,5 +1,6 @@
 /** Monuments earned by ambitions, their moving parts, and the small things that move above the streets. */
 import * as T from 'three';
+import { skin, turned } from './forge.ts';
 import type { Kit } from './models.ts';
 
 const PAVE = '#cfcdc4',
@@ -205,49 +206,225 @@ export function wonder(k: Kit, type: string): boolean {
       return true;
     case 'lighthouse':
       base(k, 0.98, '#b9b4a8');
-      for (let i = 0; i < 9; i++) {
-        const a = i * 0.7;
-        k.box(
-          Math.sin(a) * 0.4,
-          0,
-          Math.cos(a) * 0.4,
-          0.13,
-          0.07 + (i % 3) * 0.03,
-          0.12,
-          i % 2 ? '#8f8a80' : '#a39d92',
-          0,
+      for (let i = 0; i < 22; i++) {
+        const a = i * 0.286,
+          r = 0.4 + ((i * 7) % 5) * 0.012;
+        if (Math.abs(a) < 0.45 || a > 5.9) continue;
+        boulder(k, Math.sin(a) * r, 0.02, Math.cos(a) * r, 0.045 + ((i * 11) % 4) * 0.011, i);
+      }
+      // Tower on its plinth, five bands, a window in every second one, the door and its steps.
+      turned(
+        k,
+        0,
+        0,
+        [
+          [0.21, 0.02],
+          [0.21, 0.05],
+          [0.2, 0.06],
+          [0.178, 0.06],
+        ],
+        '#a8a398',
+        40,
+      );
+      turned(
+        k,
+        0,
+        0,
+        Array.from({ length: 11 }, (_, i) => [0.172 - 0.086 * (i / 10) ** 0.8, 0.06 + i * 0.12] as [number, number]),
+        (y) => (Math.floor((y - 0.06) / 0.24) % 2 ? '#d8433b' : '#f7f5ef'),
+        40,
+      );
+      for (const [y, a] of [
+        [0.36, 0],
+        [0.62, 2.1],
+        [0.9, 4.2],
+        [1.08, 0],
+      ]) {
+        const r = 0.172 - 0.086 * ((y + 0.02) / 1.2) ** 0.8 + 0.003;
+        k.box(Math.sin(a) * r, y, Math.cos(a) * r, 0.036, 0.05, 0.012, '#e4ddcc', 0, a).box(
+          Math.sin(a) * (r + 0.005),
+          y + 0.006,
+          Math.cos(a) * (r + 0.005),
+          0.024,
+          0.038,
+          0.006,
+          '#30455e',
+          0.3,
           a,
         );
       }
-      for (let i = 0; i < 5; i++) {
-        const r = 0.17 - i * 0.017;
-        k.cyl(0, 0.02 + i * 0.25, 0, r, r - 0.017, 0.25, i % 2 ? '#d8433b' : '#ffffff', 14);
+      k.box(0, 0.06, 0.172, 0.08, 0.14, 0.02, '#e4ddcc').box(0, 0.06, 0.18, 0.058, 0.126, 0.008, '#30455e');
+      for (let i = 0; i < 3; i++) k.box(0, 0.02, 0.235 - i * 0.014, 0.1, 0.013 * (i + 1), 0.05 - i * 0.012, '#c9c4b6');
+      // Gallery on its brackets, lantern room, ribbed dome.
+      turned(
+        k,
+        0,
+        0,
+        [
+          [0.086, 1.24],
+          [0.094, 1.258],
+          [0.128, 1.275],
+          [0.13, 1.288],
+          [0.06, 1.288],
+        ],
+        '#3a4452',
+        36,
+      );
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2;
+        k.cyl(Math.sin(a) * 0.124, 1.288, Math.cos(a) * 0.124, 0.0018, 0.0018, 0.05, '#3a4452', 6);
+        if (i % 3 === 0) k.box(Math.sin(a) * 0.066, 1.288, Math.cos(a) * 0.066, 0.005, 0.12, 0.005, '#3a4452', 0, a);
       }
-      k.cyl(0, 1.27, 0, 0.13, 0.13, 0.025, '#3a4452', 14)
-        .cyl(0, 1.295, 0, 0.066, 0.066, 0.12, '#fff3c4', 10, 1)
-        .cyl(0, 1.415, 0, 0.095, 0, 0.09, '#d8433b', 12)
-        .box(0.26, 0.02, 0.16, 0.26, 0.14, 0.24, '#fbf5e6')
-        .gable(0.26, 0.16, 0.16, 0.3, 0.09, 0.28, '#c25b40')
-        .box(0, 0.02, 0.166, 0.07, 0.13, 0.02, '#30455e');
+      for (const y of [1.312, 1.336])
+        k.add(new T.TorusGeometry(0.124, 0.0022, 8, 40).rotateX(Math.PI / 2).translate(0, y, 0), '#3a4452');
+      k.cyl(0, 1.288, 0, 0.063, 0.063, 0.12, '#fff3c4', 28, 1);
+      turned(
+        k,
+        0,
+        0,
+        [
+          [0.074, 1.402],
+          [0.082, 1.41],
+          [0.07, 1.436],
+          [0.042, 1.466],
+          [0.012, 1.482],
+          [0.012, 1.5],
+          [0, 1.508],
+        ],
+        '#d8433b',
+        32,
+      );
+      // The keeper's house.
+      k.box(0.27, 0.02, 0.17, 0.25, 0.13, 0.22, '#fbf5e6').box(0.27, 0.02, 0.17, 0.258, 0.02, 0.228, '#a8a398');
+      k.gable(0.27, 0.15, 0.17, 0.3, 0.09, 0.25, '#c25b40').box(0.33, 0.17, 0.1, 0.03, 0.09, 0.03, '#a8664a');
+      k.box(0.27, 0.02, 0.281, 0.05, 0.1, 0.006, '#30455e');
+      for (const x of [0.19, 0.35])
+        k.box(x, 0.06, 0.281, 0.044, 0.05, 0.006, '#fffdf6').box(x, 0.065, 0.2835, 0.034, 0.04, 0.004, '#3d5166', 0.4);
       return true;
     case 'memorial': {
       base(k, 0.98, PAVE);
-      k.cyl(0, 0.02, 0, 0.44, 0.44, 0.01, '#8d8f8c', 24);
-      // Seven slabs, one per name, around a flame.
-      for (let i = 0; i < 7; i++) {
-        const a = Math.PI * (0.62 + (i / 6) * 0.76);
-        k.box(Math.sin(a) * 0.36, 0.02, Math.cos(a) * 0.36, 0.12, 0.3 + (i % 2) * 0.05, 0.035, '#2f343b', 0, a);
+      // Two rings of paving, seven slabs carved with names around a flame, low hedges, cypresses.
+      for (const [r, c] of [
+        [0.45, '#9a9b96'],
+        [0.38, '#87898a'],
+        [0.17, '#a9aaa4'],
+      ] as const)
+        k.cyl(0, 0.02, 0, r, r, r > 0.4 ? 0.006 : r > 0.2 ? 0.009 : 0.013, c, 48);
+      for (let i = 0; i < 16; i++) {
+        const a = (i + 0.5) * (Math.PI / 8);
+        k.box(Math.sin(a) * 0.275, 0.0293, Math.cos(a) * 0.275, 0.003, 0.0006, 0.2, '#707376', 0, a);
       }
-      k.cyl(0, 0.02, 0, 0.13, 0.1, 0.06, '#2f343b', 12)
-        .cyl(0, 0.08, 0, 0.04, 0.05, 0.02, '#b8903e', 8)
-        .cyl(0, 0.1, 0, 0.026, 0, 0.09, '#ffb84a', 6, 1)
-        .box(0.03, 0.02, 0.17, 0.1, 0.02, 0.03, '#e36a86')
-        .box(-0.06, 0.02, 0.19, 0.08, 0.02, 0.03, '#ffffff');
-      for (const x of [-0.43, 0.43]) for (const z of [-0.4, 0.4]) k.cyl(x, 0.02, z, 0.045, 0.008, 0.42, '#3f6b42', 7);
+      for (let i = 0; i < 7; i++) {
+        const a = Math.PI * (0.62 + (i / 6) * 0.76),
+          [s, c] = [Math.sin(a), Math.cos(a)],
+          h = 0.3 + (i % 2) * 0.05,
+          top: [number, number][] = [];
+        for (let j = 0; j <= 10; j++) top.push([0.055 - j * 0.011, h + Math.sin((j / 10) * Math.PI) * 0.02]);
+        const g = new T.ExtrudeGeometry(
+          new T.Shape([new T.Vector2(-0.055, 0), new T.Vector2(0.055, 0), ...top.map((p) => new T.Vector2(...p))]),
+          {
+            ...{ depth: 0.024, bevelEnabled: true, bevelSize: 0.003, bevelThickness: 0.003, bevelSegments: 2 },
+          },
+        );
+        g.translate(0, 0.04, -0.012);
+        g.rotateY(a);
+        g.translate(s * 0.36, 0, c * 0.36);
+        k.add(g, '#2f343b').box(s * 0.36, 0.028, c * 0.36, 0.14, 0.016, 0.06, '#6b6f73', 0, a);
+        // Lines of names, too small to read, on the side of the flame.
+        for (let q = 0; q < 9; q++)
+          k.box(
+            s * 0.3443,
+            0.1 + q * 0.021,
+            c * 0.3443,
+            0.076 - ((q * 5 + i) % 3) * 0.012,
+            0.005,
+            0.0012,
+            '#b8a878',
+            0,
+            a,
+          );
+      }
+      turned(
+        k,
+        0,
+        0,
+        [
+          [0.13, 0.03],
+          [0.128, 0.05],
+          [0.1, 0.066],
+          [0.05, 0.07],
+          [0.046, 0.084],
+          [0.062, 0.1],
+          [0.052, 0.098],
+          [0, 0.09],
+        ],
+        (y) => (y > 0.072 ? '#b8903e' : '#2f343b'),
+        40,
+      );
+      for (const [r, h, c, x] of [
+        [0.026, 0.1, '#ffb84a', 0],
+        [0.016, 0.07, '#ffe29a', 0.006],
+      ] as const)
+        turned(
+          k,
+          x,
+          0,
+          [
+            [r * 0.6, 0.095],
+            [r, 0.095 + h * 0.22],
+            [r * 0.6, 0.095 + h * 0.55],
+            [r * 0.18, 0.095 + h * 0.85],
+            [0, 0.095 + h],
+          ],
+          () => [c, 1],
+          16,
+        );
+      // Two sprays of flowers.
+      for (const [x, c] of [
+        [0.05, '#e36a86'],
+        [-0.06, '#f4f1e8'],
+      ] as const) {
+        k.box(x, 0.032, 0.17, 0.09, 0.006, 0.028, '#4f7f46');
+        for (let i = 0; i < 9; i++)
+          k.add(
+            new T.SphereGeometry(0.007, 8, 6).translate(x - 0.036 + i * 0.009, 0.041, 0.17 + ((i % 3) - 1) * 0.008),
+            c,
+          );
+      }
+      for (const x of [-0.43, 0.43]) for (const z of [-0.4, 0.4]) cypress(k, x, z, 0.42);
       return true;
     }
   }
   return false;
+}
+
+/** A weathered stone: a lump with flat, uneven faces. */
+export function boulder(k: Kit, x: number, y: number, z: number, r: number, i: number, c?: string) {
+  const g = new T.IcosahedronGeometry(1, 1),
+    p = g.attributes.position;
+  for (let j = 0; j < p.count; j++) {
+    const [a, b, c] = [p.getX(j), p.getY(j), p.getZ(j)],
+      q = 1 + Math.sin(a * 3.1 + i) * 0.14 + Math.sin(b * 4.3 + i * 2) * 0.12 + Math.sin(c * 3.7 + i * 5) * 0.14;
+    p.setXYZ(j, x + a * r * q * 1.15, y + Math.max(-0.2, b) * r * q * 0.75, z + c * r * q);
+  }
+  k.add(g, c ?? ['#8f8a80', '#a39d92', '#99948a'][i % 3]);
+}
+/** Mediterranean cypress: a tall flame of dark needles on a short trunk. */
+export function cypress(k: Kit, x: number, z: number, h: number, y = 0.02) {
+  k.cyl(x, y, z, 0.008, 0.007, h * 0.12, '#5f4934', 8);
+  const rows = Array.from({ length: 19 }, (_, i) => {
+    const a = (i / 18) * Math.PI * 2;
+    return Array.from({ length: 13 }, (_, j) => {
+      const t = j / 12,
+        r =
+          0.105 *
+          h *
+          Math.sin(Math.PI * Math.min(1, 0.09 + t ** 0.75 * 0.91)) ** 0.8 *
+          (1 + Math.sin(a * 5 + j * 2.3 + x * 40) * 0.13);
+      return [x + Math.sin(a + t) * r, y + h * (0.08 + t * 0.92), z + Math.cos(a + t) * r] as [number, number, number];
+    });
+  });
+  skin(k, rows, (i, j) => ((i * 5 + j * 3) % 4 ? '#3f6b42' : '#4a7a49'));
 }
 
 /** Moving parts and street furniture that lives in the wind. */
@@ -280,11 +457,6 @@ export function motion(q: Kit, k: string): boolean {
       }
       return true;
     }
-    case 'gondola':
-      q.box(0, -0.15, 0, 0.13, 0.06, 0.13, '#ffffff')
-        .box(0, -0.09, 0, 0.012, 0.09, 0.012, '#9aa4a8')
-        .box(0, -0.05, 0, 0.15, 0.02, 0.15, '#ffffff');
-      return true;
     case 'dome': {
       const g = new T.SphereGeometry(0.27, 18, 8, 0, 6.2832, 0, Math.PI / 2);
       q.add(g, '#e6ebee').box(0, 0.02, 0.17, 0.07, 0.2, 0.16, '#23314a');
@@ -294,30 +466,10 @@ export function motion(q: Kit, k: string): boolean {
       q.add(t, '#b8903e');
       return true;
     }
-    case 'pole':
-      q.cyl(0, 0, 0, 0.009, 0.006, 0.62, '#d5dade', 6).cyl(0, 0.62, 0, 0.012, 0.004, 0.02, '#e9c65a', 6);
-      return true;
     case 'cloth':
       // One strip of a flag, hinged on its left edge, drawn on both sides.
       q.box(0, 0, 0.0165, 0.0016, 0.13, 0.034, '#ffffff');
       return true;
-    case 'kite': {
-      const g = new T.CylinderGeometry(0.1, 0.1, 0.008, 4);
-      g.scale(0.75, 1, 1.15);
-      g.rotateX(Math.PI / 2 - 0.5);
-      q.add(g, '#ffffff');
-      for (let i = 1; i < 5; i++)
-        q.box(
-          (i % 2 ? 1 : -1) * 0.012,
-          -0.1 - i * 0.055,
-          0.03 + i * 0.03,
-          0.03,
-          0.014,
-          0.004,
-          i % 2 ? '#d8433b' : '#f2c84b',
-        );
-      return true;
-    }
     case 'tractor': {
       // Bonnet with a rounded nose, glazed cab on four posts, big ribbed wheels behind, a harrow in tow.
       const wheel = (x: number, z: number, r: number, w: number) => {

@@ -24,8 +24,19 @@ export function vacant(k: Raw, winter: boolean) {
       const a = k.r() * 6.283,
         d = Math.sqrt(k.r()) * 0.46,
         h = k.rng(0.02, 0.05);
-      k.box(Math.sin(a) * d, 0, Math.cos(a) * d, 0.008, h, 0.008, '#7da052', { ry: a });
-      if (!winter) k.box(Math.sin(a) * d, h, Math.cos(a) * d, 0.02, 0.012, 0.02, k.pick(p), { ry: a });
+      const [x, z] = [Math.sin(a) * d, Math.cos(a) * d];
+      k.cyl(x, 0, z, 0.0022, 0.0014, h, '#7da052', 4);
+      // Two leaves at the foot, five petals around a yellow heart.
+      for (const q of [0, 2.6])
+        k.face(
+          [
+            [x, 0.002, z],
+            [x + Math.sin(a + q) * 0.016, h * 0.35, z + Math.cos(a + q) * 0.016],
+            [x + Math.sin(a + q + 0.5) * 0.007, h * 0.4, z + Math.cos(a + q + 0.5) * 0.007],
+          ],
+          '#6b9c46',
+        );
+      if (!winter) k.cyl(x, h, z, 0.0018, 0.0105, 0.0065, k.pick(p), 5, { top: '#e8c04a' });
     }
   } else {
     for (let i = 0; i < 3; i++) shrub(k, k.rng(-0.36, 0.36), k.rng(-0.36, 0.36), k.rng(0.03, 0.07), k.pick(GREENS));

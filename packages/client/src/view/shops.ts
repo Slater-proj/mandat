@@ -37,32 +37,11 @@ function awning(k: Raw, x: number, y: number, z: number, w: number, a: C, b: C =
 /** Lit panel along the front. */
 const panel = (k: Raw, x: number, y: number, z: number, w: number, c: C, h = 0.05) =>
   k.box(x, y, z + 0.01, w, h, 0.02, c, { glow: 0.65 });
-/** Table for two under a parasol. */
-function table(k: Raw, x: number, z: number, c: C) {
-  k.cyl(x, 0.02, z, 0.006, 0.006, 0.15, '#eeeeee', 4)
-    .cyl(x, 0.15, z, 0.085, 0, 0.04, c, 8)
-    .cyl(x, 0.055, z, 0.036, 0.036, 0.01, '#f4f1ea', 7);
-  for (const q of [-0.055, 0.055]) k.box(x + q, 0.02, z, 0.024, 0.03, 0.028, WOOD);
-}
-/** Crates of fruit on trestles. */
-function stall(k: Raw, x: number, z: number, w: number, colours: C[]) {
-  k.box(x, 0.02, z, w, 0.05, 0.1, '#a97c55');
-  const n = Math.max(2, Math.round(w / 0.075));
-  for (let i = 0; i < n; i++)
-    for (const r of [-0.024, 0.024])
-      k.box(
-        x - w / 2 + ((i + 0.5) * w) / n,
-        0.07,
-        z + r,
-        w / n - 0.012,
-        0.018,
-        0.04,
-        colours[(i * 2 + (r > 0 ? 1 : 0)) % colours.length],
-      );
-}
+/** Table under a parasol. */
+const table = (k: Raw, x: number, z: number, c: C) => k.thing('table', x, z, c, x * 9, 0.02, 0.82);
 /** Oil drums, paint, whatever comes in cans. */
 const drums = (k: Raw, x: number, z: number, c: C, n = 4) => {
-  for (let i = 0; i < n; i++) k.cyl(x + (i % 2) * 0.06, 0.02, z + ((i / 2) | 0) * 0.06, 0.026, 0.026, 0.07, c, 8);
+  for (let i = 0; i < n; i++) k.thing('drum', x + (i % 2) * 0.06, z + ((i / 2) | 0) * 0.06, c, i);
 };
 /** Usual small building: ground floor with a shopfront, homes above, pitched or flat roof. Returns the face of its front. */
 function shell(k: Raw, L: Look, wall: C, w: number, d: number, floors: number, front: C = wall) {
@@ -82,10 +61,10 @@ function shell(k: Raw, L: Look, wall: C, w: number, d: number, floors: number, f
   return z + d / 2;
 }
 /** Large hall for the shops of a city: tall windows below, plain walls above. */
-function hall(k: Raw, w: number, d: number, h: number, wall: C, front: C) {
+function hall(k: Raw, w: number, d: number, h: number, wall: C, front: C, flat = true) {
   k.box(0, 0.02, -0.06, w, h, d, wall, { top: '#c9c6bd' });
   k.box(0, 0.02, -0.06 + d / 2 + 0.008, w * 0.92, 0.19, 0.016, front, { win: { k: 3, u: 5, v: 1 } });
-  k.rim(0, 0.02 + h, -0.06, w, d, front, 0.03, 0.02);
+  if (flat) k.rim(0, 0.02 + h, -0.06, w, d, front, 0.03, 0.02);
   return -0.06 + d / 2 + 0.016;
 }
 const chimney = (k: Raw, tops: number[][], x: number, z: number, h: number, c: C) => {
@@ -138,16 +117,14 @@ function teeth(k: Raw, x: number, y: number, z: number, w: number, d: number, n:
 }
 
 // --- Corner shops -----------------------------------------------------------------
-const FRUIT = ['#d8433b', '#e8a321', '#6b9c46', '#f2c84b', '#c96a2b', '#8a3f6a'];
 const CORNER: Record<string, Draw> = {
   Boulangerie(k, L) {
     const z = shell(k, L, k.pick(L.wall), 0.66, 0.5, 2, '#e9c27c');
     awning(k, 0, 0.215, z, 0.6, '#c8803a', '#fbf0d8');
     // A golden loaf over the door, and the chimney of the oven.
-    for (let i = 0; i < 5; i++)
-      k.cyl(-0.09 + i * 0.045, 0.262, z + 0.035, 0.024 + (2 - Math.abs(i - 2)) * 0.007, 0.012, 0.045, '#d9973f', 7);
+    k.thing('loaf', 0, z + 0.035, undefined, 0, 0.262);
     k.stack(-0.22, 0.42, -0.26, 0.22, 0.08, 0.08);
-    k.box(0.36, 0.02, 0.3, 0.12, 0.09, 0.06, '#7a4a32').box(0.36, 0.11, 0.3, 0.1, 0.012, 0.05, '#d9973f');
+    k.thing('bread', 0.36, 0.3).thing('board', -0.38, 0.34, undefined, 0.35);
   },
   Café(k, L, s) {
     const z = shell(k, L, k.pick(L.wall), 0.6, 0.42, 2, '#33453b');
@@ -160,15 +137,7 @@ const CORNER: Record<string, Draw> = {
     ])
       table(k, x, q, k.has(0.5) ? s : '#fbf0d8');
     // Its sign is a cup.
-    k.cyl(0.24, 0.3, z + 0.03, 0.026, 0.04, 0.05, '#ffffff', 10).box(
-      0.285,
-      0.315,
-      z + 0.03,
-      0.014,
-      0.024,
-      0.01,
-      '#ffffff',
-    );
+    k.thing('cup', 0.24, z + 0.05, undefined, 0, 0.29);
   },
   Restaurant(k, L, s) {
     const z = shell(k, L, k.pick(L.wall), 0.74, 0.5, 2, '#5a2f2a');
@@ -183,28 +152,16 @@ const CORNER: Record<string, Draw> = {
   Épicerie(k, L) {
     const z = shell(k, L, k.pick(L.wall), 0.7, 0.48, k.has(0.5) ? 2 : 1, '#3f7d4c');
     awning(k, 0, 0.215, z, 0.68, '#3f8f58');
-    stall(k, -0.2, z + 0.1, 0.28, FRUIT);
-    stall(k, 0.2, z + 0.1, 0.28, FRUIT.slice(2));
-    k.box(0.4, 0.02, 0.34, 0.1, 0.07, 0.1, '#a97c55', { top: '#e8a321' });
-    k.box(-0.4, 0.02, 0.4, 0.07, 0.12, 0.012, '#2b3a32', { ry: 0.3 });
+    // Clear of the walls, with the way to the door between the two.
+    k.thing('stall', -0.2, z + 0.1).thing('stall', 0.2, z + 0.1);
+    k.thing('pallet', 0.4, 0.36, '#e8a321').thing('board', -0.4, 0.4, undefined, 0.3);
   },
   'Salon de coiffure'(k, L, s) {
     const z = shell(k, L, k.pick(L.wall), 0.56, 0.46, 2, '#f1e3e6');
     panel(k, 0, 0.215, z, 0.5, s);
     // The turning pole.
-    for (let i = 0; i < 6; i++)
-      k.cyl(0.25, 0.06 + i * 0.026, z + 0.05, 0.02, 0.02, 0.026, ['#d8433b', '#ffffff', '#2f5fa8'][i % 3], 8);
-    k.cyl(0.25, 0.216, z + 0.05, 0.026, 0.012, 0.02, '#e9ecee', 8).cyl(
-      0.25,
-      0.04,
-      z + 0.05,
-      0.026,
-      0.026,
-      0.02,
-      '#e9ecee',
-      8,
-    );
-    k.box(-0.2, 0.02, 0.32, 0.2, 0.03, 0.06, WOOD).tree(0.42, 0.36, 0.7);
+    k.thing('pole', 0.25, z + 0.05, undefined, 0, 0.03);
+    k.thing('seat', -0.2, 0.3).tree(0.42, 0.36, 0.7);
   },
   Pharmacie(k) {
     k.box(0, 0.02, -0.08, 0.7, 0.24, 0.56, '#f4f7f4', { win: { k: 3, u: 3, v: 1 }, top: '#d6d9d6' });
@@ -214,7 +171,7 @@ const CORNER: Record<string, Draw> = {
       [0.044, 0.13],
     ])
       k.box(0.3, 0.37 - h / 2, 0.24, w, h, 0.04, '#3ddc84', { glow: 1 });
-    k.box(-0.24, 0.02, 0.34, 0.2, 0.03, 0.06, WOOD).tree(0.42, 0.4, 0.7);
+    k.thing('seat', -0.24, 0.32).tree(0.42, 0.4, 0.7);
   },
   Librairie(k, _L) {
     // The front is a shelf.
@@ -222,7 +179,7 @@ const CORNER: Record<string, Draw> = {
     for (let i = 0; i < 9; i++)
       k.box(-0.29 + i * 0.0725, 0.04, 0.18, 0.062, k.rng(0.26, 0.42), 0.05, k.pick([...SIGN, '#efece4', '#3a4452']));
     k.box(0, 0.02, 0.24, 0.12, 0.16, 0.02, '#2b3a45').tree(-0.42, 0.36, 0.7);
-    stall(k, 0.26, 0.36, 0.24, SIGN);
+    k.thing('books', 0.26, 0.36).thing('board', -0.2, 0.38, undefined, -0.3);
   },
   Garage(k, _L, s) {
     // Two bays, one car on the lift, others waiting outside.
@@ -234,7 +191,7 @@ const CORNER: Record<string, Draw> = {
     k.car(0.09, 0.17, 0, '#c23b34', 0.127);
     k.car(-0.26, 0.32);
     k.car(0.39, 0.3);
-    for (let i = 0; i < 4; i++) k.cyl(0.38, 0.02 + i * 0.022, -0.06, 0.04, 0.04, 0.02, '#23272b', 9);
+    k.thing('tyres', 0.38, -0.06);
     drums(k, 0.36, -0.3, '#3b7a9e');
   },
   Fleuriste(k, L) {
@@ -243,37 +200,21 @@ const CORNER: Record<string, Draw> = {
     // Glasshouse on the side, buckets up to the kerb.
     k.box(0.35, 0.02, -0.12, 0.2, 0.16, 0.38, '#cfe6ea', { win: { k: 5, u: 2, v: 1 }, glow: 0 });
     k.gable(0.35, 0.18, -0.12, 0.22, 0.08, 0.4, '#dff0f2', '#cfe6ea', true);
-    for (let i = 0; i < 14; i++) {
-      const x = -0.36 + (i % 7) * 0.115,
-        q = 0.26 + ((i / 7) | 0) * 0.12;
-      k.cyl(x, 0.02, q, 0.018, 0.024, 0.04, '#9aa6ac', 6).cyl(
-        x,
-        0.06,
-        q,
-        0.034,
-        0.012,
-        0.035,
-        k.pick(['#e36a86', '#f2c84b', '#b06fc4', '#ffffff', '#e2683c']),
-        6,
-      );
-    }
+    k.thing('buckets', -0.14, 0.3).thing('buckets', 0.24, 0.3, undefined, 0, 0.02, 0.9);
+    k.thing('board', -0.4, 0.38, undefined, 0.3);
     k.tree(-0.42, -0.36, 0.9);
   },
   Boucherie(k, L) {
     const z = shell(k, L, k.pick(L.wall), 0.62, 0.48, 2, '#a8322e');
     awning(k, 0, 0.215, z, 0.58, '#b8352f');
     // A bull's head over the shop.
-    k.box(0, 0.29, z + 0.03, 0.06, 0.07, 0.05, '#d9a441').box(0, 0.275, z + 0.055, 0.04, 0.035, 0.03, '#e8c06a');
-    for (const q of [-1, 1]) k.box(q * 0.048, 0.345, z + 0.03, 0.05, 0.014, 0.014, '#f4f1ea', { ry: q * 0.3 });
-    k.box(0.38, 0.02, 0.36, 0.09, 0.14, 0.012, '#2b3a32', { ry: -0.3 });
+    k.thing('bull', 0, z + 0.024, undefined, 0, 0.27).thing('board', 0.38, 0.36, undefined, -0.3);
   },
   'Cabinet vétérinaire'(k, L) {
     const z = shell(k, L, k.pick(L.wall), 0.62, 0.46, 1, '#e6f0f2');
     panel(k, 0, 0.215, z, 0.44, '#2f8f9d');
     // A paw on a blue disc, a fenced run behind.
-    k.cyl(0.24, 0.27, z + 0.012, 0.055, 0.055, 0.012, '#2f8f9d', 12);
-    k.box(0.24, 0.284, z + 0.012, 0.04, 0.006, 0.034, '#ffffff');
-    for (const q of [-0.024, -0.008, 0.008, 0.024]) k.box(0.24 + q, 0.284, z - 0.018, 0.011, 0.006, 0.014, '#ffffff');
+    k.thing('paw', 0.24, z + 0.022, undefined, 0, 0.255);
     k.box(-0.28, 0.021, 0.32, 0.3, 0.004, 0.22, '#8dbb62');
     for (const [x, q, w, d] of [
       [-0.28, 0.43, 0.3, 0.01],
@@ -282,11 +223,7 @@ const CORNER: Record<string, Draw> = {
       [-0.13, 0.32, 0.01, 0.22],
     ])
       k.box(x, 0.02, q, w, 0.05, d, '#f0ede4');
-    for (const [x, q, c] of [
-      [-0.34, 0.3, '#a97c55'],
-      [-0.22, 0.36, '#3a3f45'],
-    ] as const)
-      k.box(x, 0.034, q, 0.05, 0.024, 0.022, c).box(x + 0.03, 0.05, q, 0.02, 0.02, 0.018, c);
+    k.thing('dogs', -0.28, 0.32, undefined, 0, 0.024);
     k.tree(0.4, 0.38, 0.8);
   },
   'Atelier d’artiste'(k, L) {
@@ -294,23 +231,10 @@ const CORNER: Record<string, Draw> = {
     const wall = k.pick(L.wall);
     k.box(-0.04, 0.02, -0.14, 0.62, 0.3, 0.5, wall, { win: { k: 2, u: 4, v: 1 } });
     teeth(k, -0.04, 0.32, -0.14, 0.62, 0.5, 2, wall, '#6d7986');
-    for (let i = 0; i < 5; i++) {
-      const x = -0.34 + i * 0.16;
-      k.box(x, 0.05, 0.24, 0.11, 0.1, 0.01, k.pick([...SIGN, '#f2c84b', '#8fb8b4'])).box(
-        x,
-        0.02,
-        0.232,
-        0.012,
-        0.14,
-        0.012,
-        WOOD,
-      );
-    }
+    for (let i = 0; i < 5; i++)
+      k.thing('easel', -0.34 + i * 0.155, 0.27, k.pick([...SIGN, '#f2c84b', '#8fb8b4']), k.rng(-0.25, 0.25));
     // Something in the garden that nobody dares to ask about.
-    k.cyl(0.38, 0.02, 0.0, 0.05, 0.05, 0.03, '#a9a294', 8)
-      .cyl(0.38, 0.05, 0, 0.012, 0.03, 0.12, '#c9603f', 6)
-      .cyl(0.38, 0.17, 0, 0.05, 0.012, 0.09, '#3b7a9e', 5)
-      .cyl(0.38, 0.26, 0, 0.014, 0.04, 0.06, '#e8a321', 6);
+    k.thing('muse', 0.39, 0);
   },
 };
 
@@ -327,7 +251,7 @@ const STREET: Record<string, Draw> = {
       if (i !== 1 || k.has(0.6)) k.car(-0.1 + i * 0.15, 0.37, 0, c);
     });
     // Trolleys in their shelter.
-    for (let i = 0; i < 4; i++) k.box(-0.42, 0.03, 0.3 + i * 0.035, 0.05, 0.05, 0.024, '#b9c3c9');
+    k.thing('trolleys', -0.42, 0.33);
   },
   Cinéma(k, L, s) {
     k.box(0, 0.02, -0.12, 0.76, 0.42, 0.6, k.pick(L.wall), { top: '#9aa0a0' });
@@ -343,8 +267,8 @@ const STREET: Record<string, Draw> = {
     k.box(0, 0.32, -0.1, 0.62, 0.008, 0.4, '#c8663a').box(0, 0.33, -0.1, 0.008, 0.002, 0.4, '#ffffff');
     for (const x of [-0.31, 0.31])
       k.box(x, 0.32, -0.1, 0.01, 0.13, 0.01, '#eeeeee').box(x * 0.94, 0.42, -0.1, 0.01, 0.06, 0.1, '#ffffff');
-    // Bicycles at the door.
-    for (let i = 0; i < 5; i++) k.box(-0.3 + i * 0.05, 0.02, 0.38, 0.008, 0.05, 0.09, i % 2 ? '#c23b34' : '#3b7a9e');
+    // Hoops for bicycles at the door.
+    k.thing('hoops', -0.24, 0.38);
   },
   Hôtel(k, L, s) {
     const wall = k.pick(L.wall),
@@ -374,13 +298,12 @@ const STREET: Record<string, Draw> = {
     awning(k, -0.16, 0.225, 0.27, 0.48, '#8a2f3a', '#8a2f3a');
   },
   Quincaillerie(k, _L, s) {
-    const z = hall(k, 0.72, 0.56, 0.26, '#c49a62', '#3b4a52');
+    const z = hall(k, 0.72, 0.56, 0.26, '#c49a62', '#3b4a52', false);
     k.gable(0, 0.28, -0.06, 0.76, 0.12, 0.6, '#7d8f86', '#c49a62');
     panel(k, 0, 0.225, z, 0.6, s, 0.055);
     // Ladders, planks and pots in the yard.
-    for (let i = 0; i < 5; i++) k.box(0.42, 0.02 + i * 0.016, 0.06, 0.05, 0.013, 0.4, i % 2 ? '#b08a5e' : '#d8b183');
-    for (const x of [-0.42, -0.385]) k.box(x, 0.02, 0.22, 0.008, 0.24, 0.008, '#d9a53a');
-    for (let i = 0; i < 5; i++) k.box(-0.402, 0.05 + i * 0.045, 0.22, 0.04, 0.006, 0.006, '#d9a53a');
+    k.thing('planks', 0.425, 0.02, undefined, Math.PI / 2);
+    k.thing('ladders', -0.41, 0.3, undefined, 0.2);
     drums(k, -0.2, 0.36, '#e6ebee');
     drums(k, 0.1, 0.36, '#c8543f', 2);
   },
@@ -392,7 +315,8 @@ const STREET: Record<string, Draw> = {
       win: { k: 2, u: 5, v: 1 },
     });
     k.gable(0, 0.45, 0, 0.48, 0.07, 0.36, '#7f919e', '#dff0f2');
-    for (let i = 0; i < 6; i++) stall(k, -0.28 + (i % 3) * 0.28, i < 3 ? 0.2 : -0.2, 0.22, FRUIT.slice(i % 3));
+    for (let i = 0; i < 6; i++)
+      k.thing('stall', -0.29 + (i % 3) * 0.29, i < 3 ? 0.2 : -0.2, undefined, i < 3 ? 0 : Math.PI, 0.02, 0.92);
   },
   'Club de jazz'(k) {
     // Dark bricks, a cellar door and neon.
@@ -401,9 +325,7 @@ const STREET: Record<string, Draw> = {
     k.box(0, 0.02, 0.186, 0.14, 0.17, 0.014, '#1d1a1f').box(0, 0.2, 0.25, 0.24, 0.016, 0.14, '#7a4a9c', { glow: 0.5 });
     k.box(-0.22, 0.24, 0.2, 0.1, 0.15, 0.02, '#ff5fa8', { glow: 1 });
     // A saxophone made of light.
-    k.box(0.22, 0.25, 0.2, 0.016, 0.16, 0.016, '#ffc94a', { glow: 1 })
-      .box(0.25, 0.245, 0.2, 0.06, 0.016, 0.016, '#ffc94a', { glow: 1 })
-      .cyl(0.28, 0.25, 0.2, 0.012, 0.03, 0.06, '#ffc94a', 8, { glow: 1 });
+    k.thing('sax', 0.2, 0.2, undefined, 0, 0.24);
     for (const x of [-0.3, 0.32]) table(k, x, 0.36, '#7a4a9c');
   },
 };
@@ -416,12 +338,7 @@ const PLANT: Record<string, Plant> = {
     k.box(-0.12, 0.02, -0.16, 0.6, 0.2, 0.46, '#a97c55', { win: { k: 5, u: 4, v: 1 } });
     k.gable(-0.12, 0.22, -0.16, 0.66, 0.16, 0.52, '#7d8f86', '#a97c55');
     // Trunks on one side, planks drying on the other.
-    for (let r = 0; r < 3; r++)
-      for (let i = 0; i < 4 - r; i++)
-        k.box(0.36, 0.02 + r * 0.05, -0.32 + r * 0.03 + i * 0.062, 0.2, 0.048, 0.05, i % 2 ? '#7a5a3f' : '#6b4f38');
-    for (let q = 0; q < 2; q++)
-      for (let i = 0; i < 6; i++)
-        k.box(-0.26 + q * 0.3, 0.02 + i * 0.022, 0.26, 0.24, 0.015, 0.12, i % 2 ? '#d8b183' : '#c89b68');
+    k.thing('logs', 0.355, -0.24).thing('planks', -0.27, 0.27).thing('planks', 0.03, 0.27);
     k.cyl(0.34, 0.02, 0.18, 0.05, 0.09, 0.16, STEEL, 8).cyl(0.34, 0.18, 0.18, 0.09, 0.02, 0.05, STEEL, 8);
     k.cyl(0.34, 0.02, 0.36, 0.09, 0, 0.09, '#e0c08a', 9);
     return [];
@@ -432,19 +349,8 @@ const PLANT: Record<string, Plant> = {
       h = 0.36 + lv * 0.06;
     k.box(-0.14, 0.02, -0.12, 0.56, h, 0.5, c, { win: { k: 1, u: 4, v: 2 } });
     k.gable(-0.14, 0.02 + h, -0.12, 0.58, 0.16, 0.54, '#7d8f86', c);
-    for (let i = 0; i < 3; i++)
-      k.cyl(0.32, 0.02, -0.3 + i * 0.2, 0.08, 0.08, 0.3, '#c9804a', 12).cyl(
-        0.32,
-        0.32,
-        -0.3 + i * 0.2,
-        0.08,
-        0.02,
-        0.07,
-        '#d9935a',
-        12,
-      );
-    for (let i = 0; i < 6; i++)
-      k.cyl(-0.36 + (i % 3) * 0.085, 0.02, 0.28 + ((i / 3) | 0) * 0.09, 0.036, 0.036, 0.08, '#9b7450', 8);
+    for (let i = 0; i < 3; i++) k.thing('vat', 0.32, -0.3 + i * 0.2);
+    for (let i = 0; i < 6; i++) k.thing('keg', -0.36 + (i % 3) * 0.085, 0.28 + ((i / 3) | 0) * 0.09, undefined, i);
     chimney(k, tops, -0.32, -0.3, 0.75 + lv * 0.1, c);
     return tops;
   },
@@ -455,9 +361,8 @@ const PLANT: Record<string, Plant> = {
       glow: 0.3,
     });
     // Rolls of paper, bundles ready for the night vans.
-    for (let i = 0; i < 6; i++)
-      k.cyl(0.08 + (i % 3) * 0.09, 0.02, 0.26 + ((i / 3) | 0) * 0.1, 0.04, 0.04, 0.08, '#f4f1ea', 10);
-    for (let i = 0; i < 3; i++) k.box(0.4, 0.02 + i * 0.03, 0.3, 0.1, 0.027, 0.1, i % 2 ? '#d8d2c2' : '#ffffff');
+    for (let i = 0; i < 6; i++) k.thing('reel', 0.08 + (i % 3) * 0.09, 0.26 + ((i / 3) | 0) * 0.1);
+    k.thing('pallet', 0.4, 0.3, '#f4f1ea');
     return [];
   },
   'Atelier de confection'(k) {
@@ -591,12 +496,8 @@ const PLANT: Record<string, Plant> = {
     k.box(-0.06, 0.06, 0.156, 0.7, h - 0.1, 0.012, '#8fd8e6', { win: { k: 2, u: 7, v: 2 } });
     k.box(-0.06, 0.02 + h, 0.14, 0.78, 0.03, 0.03, '#4fd0c4', { glow: 0.9 });
     // An arm taller than the gate greets visitors.
-    k.cyl(0.36, 0.02, 0.32, 0.06, 0.05, 0.05, '#4a5156', 10)
-      .box(0.36, 0.07, 0.32, 0.036, 0.2, 0.036, '#e8a321')
-      .cyl(0.36, 0.26, 0.32, 0.03, 0.03, 0.036, '#4a5156', 8)
-      .box(0.28, 0.265, 0.32, 0.18, 0.03, 0.03, '#e8a321')
-      .box(0.19, 0.2, 0.32, 0.024, 0.08, 0.024, '#4a5156');
-    for (let i = 0; i < 4; i++) k.box(-0.34 + i * 0.13, 0.02, 0.32, 0.09, 0.07, 0.09, k.pick(CRATE));
+    k.thing('robot', 0.36, 0.32);
+    for (let i = 0; i < 4; i++) k.thing('pallet', -0.36 + i * 0.125, 0.34, k.pick(CRATE));
     for (let i = 0; i < 3; i++)
       k.box(-0.3 + i * 0.24, 0.03 + h, -0.18, 0.19, 0.012, 0.28, '#24407a', { top: '#2f5596' });
     return [];
@@ -631,25 +532,16 @@ function yard(k: Raw, from: number) {
         drums(k, x - 0.03, z - 0.03, c, 2 + ((k.r() * 3) | 0));
         break;
       case 2:
-        for (let i = 0; i < 1 + ((k.r() * 3) | 0); i++)
-          k.box(x, 0.02 + i * 0.04, z, 0.1, 0.037, 0.08, i % 2 ? WOOD : c);
+        k.thing('pallet', x, z, c, k.has(0.5) ? 0 : Math.PI / 2);
         break;
       case 3:
-        k.cyl(x, 0.02, z, 0.045, 0.045, k.rng(0.1, 0.24), '#dfe4e4', 10);
+        k.thing('cistern', x, z, undefined, 0, 0.02, k.rng(0.7, 1.2));
         break;
       case 4:
-        k.box(x, 0.02, z, 0.12, k.rng(0.09, 0.13), 0.12, '#a5afb4', { top: '#7d8f86' }).box(
-          x,
-          0.02,
-          z + 0.062,
-          0.05,
-          0.08,
-          0.004,
-          '#3a3f45',
-        );
+        k.thing('reel', x, z, undefined, 0, 0.02, 0.9);
         break;
       default:
-        k.box(x, 0.02, z, 0.12, 0.05, 0.09, c, { top: '#59636a' });
+        k.thing('skip', x, z, c, 0, 0.02, 0.8);
     }
   }
 }

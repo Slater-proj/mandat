@@ -1,6 +1,7 @@
 /** What a riot is made of: barricades, burnt cars, what is thrown, and the lorry that throws water back. */
 import * as T from 'three';
 import { truck, vehicle } from './fleet.ts';
+import { turned } from './forge.ts';
 import { hash } from './gaits.ts';
 import type { Kit } from './models.ts';
 
@@ -174,10 +175,22 @@ export const FRAY = {
   },
   /** Bottle with a burning rag. */
   bottle(k: Kit) {
-    const g = new T.CylinderGeometry(0.003, 0.003, 0.012, 8),
-      n = new T.CylinderGeometry(0.0012, 0.0024, 0.006, 8);
-    n.translate(0, 0.009, 0);
-    k.add(g, '#4f7a4b').add(n, '#4f7a4b').box(0, 0.012, 0, 0.003, 0.005, 0.003, '#ffb84a', 1);
+    turned(
+      k,
+      0,
+      0,
+      [
+        [0, -0.006],
+        [0.0028, -0.006],
+        [0.003, -0.005],
+        [0.003, 0.004],
+        [0.0013, 0.0085],
+        [0.0012, 0.0125],
+      ],
+      '#4f7a4b',
+      12,
+    );
+    k.cyl(0, 0.0125, 0, 0.0014, 0.0004, 0.006, '#ffb84a', 9, 1);
   },
   can(k: Kit) {
     const g = new T.CylinderGeometry(0.0034, 0.0034, 0.013, 10);

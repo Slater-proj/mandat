@@ -268,6 +268,8 @@ export class Repairs {
       const i = new T.InstancedMesh(kit.build(), mat, MAX[k]);
       i.castShadow = k !== 'blink' && k !== 'trench' && k !== 'tar';
       i.receiveShadow = true;
+      i.userData.hard = /spoil|barrier|sign|cabinet|wreck|cone/.test(k);
+      i.name = k;
       this.m[k] = i;
     }
     this.water = new T.InstancedMesh(

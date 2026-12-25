@@ -1,8 +1,7 @@
 /** The beach of each town in warm weather: parasols, towels, bathers, children running along the water. */
 import { cx, cy, idx, inMap, WATER, YOUNG } from '@mandat/shared';
 import { S } from '../state.ts';
-import { FOLK, GAIT, stroll } from './gaits.ts';
-import { GUEST } from './hauling.ts';
+import { FOLK, GAIT, GUEST, stroll } from './gaits.ts';
 import { type Life, SEA } from './life.ts';
 import type { View } from './view.ts';
 

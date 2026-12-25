@@ -19,8 +19,7 @@ import {
 import * as T from 'three';
 import { S } from '../state.ts';
 import { Raw } from './build.ts';
-import { FOLK, GAIT } from './gaits.ts';
-import { GUEST } from './hauling.ts';
+import { FOLK, GAIT, GUEST } from './gaits.ts';
 import type { Life } from './life.ts';
 import type { Figure } from './seaside.ts';
 import type { View } from './view.ts';

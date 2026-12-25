@@ -75,16 +75,7 @@ function crown(k: Raw, L: Look, q: Mass, y: number, wall: string, roof: string, 
         k.tree(q.x + k.rng(-0.36, 0.36) * q.w, q.z + k.rng(-0.36, 0.36) * q.d, k.rng(0.35, 0.6), y);
     } else if (t === 'terrace') {
       k.box(q.x, y, q.z, q.w * 0.86, 0.01, q.d * 0.86, '#b98f63');
-      k.cyl(q.x + q.w * 0.2, y, q.z, 0.006, 0.006, 0.1, '#eee', 4).cyl(
-        q.x + q.w * 0.2,
-        y + 0.09,
-        q.z,
-        0.08,
-        0,
-        0.035,
-        k.pick(SIGN),
-        8,
-      );
+      k.thing('table', q.x + q.w * 0.18, q.z, k.pick(SIGN), k.rng(0, 1.5), y + 0.01, 0.9);
       k.box(q.x - q.w * 0.22, y, q.z - q.d * 0.2, 0.14, 0.09, 0.14, '#d8d5cc', { win: { k: 1, u: 1, v: 1 } });
     } else if (t === 'panels')
       for (let i = 0; i < 3; i++)

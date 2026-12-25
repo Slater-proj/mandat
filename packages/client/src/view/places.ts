@@ -2,6 +2,7 @@
 
 import * as T from 'three';
 import { cop, engine, utility } from './fleet.ts';
+import { rod } from './forge.ts';
 import type { Kit } from './models.ts';
 
 const LAWN = '#8dbb62',
@@ -52,25 +53,53 @@ export function place(k: Kit, type: string): boolean {
       break;
     }
     case 'vfarm':
+      // Ten decks of hanging crops behind glass, a service core, solar roof with its water tank.
       base(k, 0.98, PAVE);
-      k.box(0, 0.02, -0.04, 0.62, 1.5, 0.62, '#dfe9ea');
-      for (let f = 0; f < 6; f++) {
-        k.box(0, 0.07 + f * 0.24, -0.04, 0.68, 0.1, 0.68, f % 2 ? '#6fb04f' : '#86bd5c').box(
-          0,
-          0.17 + f * 0.24,
-          -0.04,
-          0.635,
-          0.05,
-          0.635,
-          '#ff9ae0',
-          0.7,
-        );
+      k.box(0, 0.02, -0.04, 0.56, 1.5, 0.56, '#dfe9ea').box(-0.2, 0.02, -0.29, 0.18, 1.62, 0.16, '#b9c4c6');
+      for (let f = 0; f < 7; f++) {
+        const y = 0.2 + f * 0.186;
+        k.box(0, y, -0.04, 0.7, 0.014, 0.7, '#eef2f1').box(0, y + 0.116, -0.04, 0.565, 0.012, 0.565, '#ff9ae0', 0.7);
+        for (let s = 0; s < 4; s++) {
+          const [c, q] = [Math.cos((s * Math.PI) / 2), Math.sin((s * Math.PI) / 2)],
+            put = (u: number, v: number, w: number, h: number, d: number, up: number, col: string, glow = 0) =>
+              k.box(u * c + v * q, y + up, -0.04 - u * q + v * c, s % 2 ? d : w, h, s % 2 ? w : d, col, glow);
+          // Trough, foliage in clumps, a glass screen in its frame.
+          put(0, 0.325, 0.66, 0.026, 0.044, 0.014, '#7c8a8d');
+          for (let i = 0; i < 11; i++) {
+            const n = (i * 7 + f * 5 + s * 3) % 5,
+              g = new T.SphereGeometry(0.5, 7, 4);
+            g.scale(0.074, 0.05 + n * 0.008, 0.06);
+            g.translate(-0.3 + i * 0.06, y + 0.05 + n * 0.003, 0.325 - (n % 2) * 0.008);
+            g.rotateY((s * Math.PI) / 2);
+            g.translate(0, 0, -0.04);
+            k.add(g, ['#6fb04f', '#86bd5c', '#5b9a4a', '#9cc765', '#79a848'][n]);
+          }
+          for (let i = 0; i < 4; i++) put(-0.255 + i * 0.17, 0.283, 0.01, 0.17, 0.008, 0.014, '#aab7ba');
+        }
       }
-      k.box(0, 1.52, -0.04, 0.66, 0.03, 0.66, '#23406f')
-        .vent(0.14, 1.55, 0.05)
-        .box(0, 0.02, 0.33, 0.2, 0.17, 0.1, '#26445a')
-        .tree(0.4, 0.4, 0.9)
-        .tree(-0.4, 0.4, 0.8);
+      k.box(0, 1.5, -0.04, 0.7, 0.02, 0.7, '#eef2f1').rim(0, 1.52, -0.04, 0.7, 0.7, '#dfe9ea', 0.02, 0.012);
+      for (let i = 0; i < 3; i++)
+        for (let j = 0; j < 4; j++) {
+          const g = new T.BoxGeometry(0.13, 0.006, 0.15);
+          g.rotateX(0.3);
+          g.translate(0.21 - j * 0.14 + 0.03, 1.555, 0.2 - i * 0.18);
+          if (!(j > 2 && i > 1)) k.add(g, '#23406f');
+        }
+      k.cyl(-0.2, 1.64, -0.29, 0.06, 0.06, 0.1, '#cfd6da', 24)
+        .cyl(-0.2, 1.74, -0.29, 0.063, 0.01, 0.022, '#8b979d', 24)
+        .vent(0.18, 1.52, -0.28);
+      // Entrance hall where the crates come down.
+      k.box(0, 0.02, 0.27, 0.34, 0.15, 0.08, '#35566a')
+        .box(0, 0.17, 0.29, 0.4, 0.014, 0.16, '#eef2f1')
+        .box(-0.07, 0.024, 0.311, 0.1, 0.13, 0.004, '#8fc3d4', 0.4)
+        .box(0.08, 0.024, 0.311, 0.1, 0.13, 0.004, '#59636a');
+      for (const [x, y, c] of [
+        [0.2, 0.02, '#a9814f'],
+        [0.255, 0.02, '#b98f5a'],
+        [0.225, 0.052, '#a9814f'],
+      ] as const)
+        k.box(x, y, 0.37, 0.046, 0.03, 0.04, c).box(x, y + 0.03, 0.37, 0.04, 0.008, 0.034, '#7ab24f');
+      k.tree(0.41, 0.42, 0.9).tree(-0.4, 0.42, 0.8);
       break;
     case 'lumber':
       base(k, 0.98, EARTH);
@@ -295,19 +324,132 @@ export function place(k: Kit, type: string): boolean {
       k.tree(-0.4, 0.12, 1.6, '#4a8a4d').tree(0.4, -0.36, 1.8).tree(0.1, 0.42, 1.2, '#6fb04f');
       break;
     case 'cabin':
-      k.box(0, -0.6, 0, 0.5, 0.62, 0.42, '#77716a')
-        .box(0, 0.02, 0, 0.42, 0.18, 0.32, '#7d5536')
-        .box(-0.06, 0.02, 0.162, 0.08, 0.13, 0.01, '#3b2a1e')
-        .box(0.1, 0.09, 0.162, 0.07, 0.06, 0.01, '#ffd083', 0.9);
-      roofX(k, 0, 0.2, 0, 0.5, 0.15, 0.42, '#5a6648');
-      k.box(0.14, 0.24, -0.06, 0.05, 0.16, 0.05, '#8a8379')
-        .box(-0.33, 0.0, 0.06, 0.1, 0.07, 0.2, '#a87b4f')
-        .box(0.32, 0, 0.18, 0.05, 0.05, 0.05, '#7d5536');
+      cabin(k);
       break;
     default:
       return false;
   }
   return true;
+}
+/** Log cabin: round logs crossed at the corners, shingled roof, porch, stone chimney, firewood under the eaves. */
+function cabin(k: Kit) {
+  const [W, D, H] = [0.4, 0.29, 0.155],
+    logs = ['#8a5f3d', '#7d5536', '#946845'],
+    log = (a: [number, number, number], b: [number, number, number], r: number, i: number) => {
+      rod(k, a, b, r, logs[i % 3], r, 10);
+      for (const [p, q] of [
+        [a, b],
+        [b, a],
+      ]) {
+        const l = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]),
+          e = p.map((v, j) => v + ((v - q[j]) / l) * 0.0006) as [number, number, number];
+        rod(k, p, e, r * 0.92, '#d3a878', r * 0.92, 10);
+      }
+    };
+  k.box(0, -0.6, 0, 0.5, 0.62, 0.42, '#77716a');
+  k.box(0, 0.02, 0, W, H, D, '#5d412b');
+  for (let i = 0; i < 8; i++) {
+    const y = 0.031 + i * 0.0195;
+    for (const s of [-1, 1]) {
+      log([-W / 2 - 0.022, y, (s * D) / 2], [W / 2 + 0.022, y, (s * D) / 2], 0.0108, i);
+      log([(s * W) / 2, y + 0.0098, -D / 2 - 0.022], [(s * W) / 2, y + 0.0098, D / 2 + 0.022], 0.0108, i + 1);
+    }
+  }
+  // Roof: gables of planks, two slopes laid in courses of shingles.
+  const y0 = 0.178,
+    up = 0.135,
+    deep = 0.235;
+  k.gable(-W / 2 + 0.004, y0, 0, D + 0.02, up * 0.62, 0.016, '#7d5536', true).gable(
+    W / 2 - 0.004,
+    y0,
+    0,
+    D + 0.02,
+    up * 0.62,
+    0.016,
+    '#7d5536',
+    true,
+  );
+  for (const s of [-1, 1])
+    for (let r = 0; r < 9; r++) {
+      const t = r / 9,
+        g = new T.BoxGeometry(0.5, 0.007, (deep / 9) * 1.35);
+      g.rotateX(s * (Math.atan2(up, deep) - 0.06));
+      g.translate(0, y0 - 0.02 + up * t + 0.01, s * (deep - deep * t - deep / 18));
+      k.add(g, r % 2 ? '#5a6648' : '#626e4e');
+      // Joints between the shingles, along the slope.
+      for (let i = 0; i < 11; i++) {
+        const j = new T.BoxGeometry(0.0022, 0.0015, (deep / 9) * 1.05);
+        j.rotateX(s * (Math.atan2(up, deep) - 0.06));
+        j.translate(
+          -0.218 + i * 0.042 + (r % 2) * 0.018,
+          y0 - 0.02 + up * t + 0.0142,
+          s * (deep - deep * t - deep / 18),
+        );
+        k.add(j, '#454f37');
+      }
+    }
+  k.box(0, y0 + up - 0.012, 0, 0.5, 0.012, 0.024, '#4d573d');
+  // Door, window with its shutters, porch step, lantern.
+  const z = D / 2 + 0.0105;
+  k.box(-0.07, 0.02, z, 0.078, 0.134, 0.006, '#4a3322').box(-0.07, 0.024, z + 0.002, 0.064, 0.124, 0.006, '#6b4a30');
+  for (const x of [-0.086, -0.07, -0.054]) k.box(x, 0.026, z + 0.0055, 0.0015, 0.12, 0.001, '#3b2a1e');
+  k.cyl(-0.046, 0.08, z + 0.006, 0.003, 0.003, 0.008, '#c9c2b0');
+  k.box(0.095, 0.075, z, 0.074, 0.064, 0.006, '#d9c7a4').box(
+    0.095,
+    0.081,
+    z + 0.002,
+    0.06,
+    0.052,
+    0.005,
+    '#ffd083',
+    0.9,
+  );
+  k.box(0.095, 0.081, z + 0.005, 0.004, 0.052, 0.002, '#d9c7a4').box(
+    0.095,
+    0.105,
+    z + 0.005,
+    0.06,
+    0.004,
+    0.002,
+    '#d9c7a4',
+  );
+  for (const s of [-1, 1]) k.box(0.095 + s * 0.054, 0.075, z + 0.001, 0.03, 0.064, 0.005, '#4f6b48');
+  k.box(-0.07, 0.02, z + 0.026, 0.12, 0.01, 0.04, '#9a8f80').box(
+    -0.013,
+    0.12,
+    z + 0.006,
+    0.01,
+    0.016,
+    0.01,
+    '#ffd083',
+    0.8,
+  );
+  // Chimney of field stones against the side wall.
+  for (let i = 0; i < 17; i++)
+    for (let j = 0; j < 2; j++) {
+      const w = 0.034 + ((i * 5 + j * 3) % 3) * 0.004,
+        odd = i % 2;
+      k.box(
+        0.235 + (odd ? (j - 0.5) * 0.034 : 0),
+        0.02 + i * 0.019,
+        -0.04 + (odd ? 0 : (j - 0.5) * 0.034),
+        odd ? w : 0.066,
+        0.0185,
+        odd ? 0.066 : w,
+        ['#8f887d', '#9d968a', '#7f796f', '#a8a094'][(i * 7 + j * 5) % 4],
+      );
+    }
+  k.box(0.235, 0.343, -0.04, 0.078, 0.01, 0.078, '#6f695f').box(0.235, 0.353, -0.04, 0.034, 0.012, 0.034, '#2c2a28');
+  // Firewood between two posts, a chopping block.
+  for (const q of [-0.1, 0.1]) k.box(-0.262, 0, q - 0.02, 0.012, 0.11, 0.012, '#6b4a30');
+  for (let r = 0; r < 5; r++)
+    for (let i = 0; i < 9 - (r % 2); i++) {
+      const Y = 0.0125 + r * 0.0185,
+        Z = -0.112 + (i + (r % 2) * 0.5) * 0.0205;
+      rod(k, [-0.29, Y, Z], [-0.225, Y, Z], 0.0098, '#6f5038', 0.0098, 8);
+      rod(k, [-0.29, Y, Z], [-0.2908, Y, Z], 0.0086, '#d3a878', 0.0086, 8);
+    }
+  k.cyl(0.29, 0, 0.18, 0.026, 0.024, 0.036, '#7d5b3e', 16).cyl(0.29, 0.036, 0.18, 0.0225, 0.0225, 0.001, '#d3a878', 16);
 }
 /** Construction site of a public building: slab, columns, scaffolding, pallets. */
 export function site(k: Kit, size: number) {

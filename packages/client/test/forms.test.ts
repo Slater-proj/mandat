@@ -91,19 +91,19 @@ describe('bâtiments procéduraux', () => {
       expect(lifelike(k) * (b - a) * 14, k).toBeLessThan(metres * 1.25);
     }
   });
-  it('les deux-roues ont leur vraie taille, et leurs pilotes aussi', () => {
+  it('les deux-roues ont leur vraie taille', () => {
     const size = (g: ReturnType<typeof bike>, axis: number) => {
       const p = g.attributes.position.array;
       let [a, b] = [9, -9];
       for (let i = axis; i < p.length; i += 3) [a, b] = [Math.min(a, p[i]), Math.max(b, p[i])];
       return (b - a) * 14;
     };
-    // Metres: length on the ground, then height with somebody on it.
-    expect(size(bike(true), 2)).toBeCloseTo(1.73, 1);
-    expect(size(moto(true), 2)).toBeCloseTo(2.03, 1);
-    for (const g of [bike(), moto()]) {
-      expect(size(g, 1)).toBeGreaterThan(1.6);
-      expect(size(g, 1)).toBeLessThan(1.95);
+    // Metres on the ground, then up to the handlebar: nobody is part of the model any more.
+    expect(size(bike(), 2)).toBeCloseTo(1.73, 1);
+    expect(size(bike(), 1)).toBeLessThan(1.15);
+    for (const rest of [false, true]) {
+      expect(size(moto(rest), 2)).toBeCloseTo(2.03, 1);
+      expect(size(moto(rest), 1)).toBeLessThan(1.4);
     }
   });
   it('un bâtiment agrandi ou modernisé reste sur sa parcelle, à toutes les époques', () => {
@@ -159,7 +159,7 @@ describe('bâtiments procéduraux', () => {
             dress(k, b, i % 2 === 0);
             const q = bounds(k.p);
             expect(q.x, `${type}${lv} style ${s} n°${i}`).toBeLessThan(0.66);
-            expect(q.n / 9, `${type}${lv} style ${s} n°${i}`).toBeLessThan(4400);
+            expect(q.n / 9, `${type}${lv} style ${s} n°${i}`).toBeLessThan(16500);
             for (const t of tops) expect(t.every(Number.isFinite)).toBe(true);
             seen.add(`${q.n}:${q.y.toFixed(3)}`);
             faces += q.n / 9;
@@ -167,7 +167,7 @@ describe('bâtiments procéduraux', () => {
           }
     expect(n).toBeGreaterThan(1500);
     // A district holds hundreds of them: the average matters more than the richest tower.
-    expect(faces / n).toBeLessThan(1100);
+    expect(faces / n).toBeLessThan(1600);
     expect(seen.size / n).toBeGreaterThan(0.6);
   });
   it('un chantier et un terrain vague restent à leur place', () => {

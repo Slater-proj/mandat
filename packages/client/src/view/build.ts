@@ -12,6 +12,7 @@ import { oddHouse, oddRow, oddTower, oddWorks } from './forms.ts';
 import { grown, scars } from './grown.ts';
 import { BANK, TREE } from './models.ts';
 import { MOODS, moodOf, PLAIN, washOf } from './moods.ts';
+import { type Outdoor, outdoor, ROOM } from './outdoor.ts';
 import { patina } from './patina.ts';
 import { cut, footing, props, steps, top, turned } from './rise.ts';
 import { plant, storefront } from './shops.ts';
@@ -55,6 +56,8 @@ export class Raw {
   w: number[] = [];
   /** Shader material (see SURFACE) for each colour, given the style of the current building. */
   mat = new Map<C, number>();
+  /** Where the building being drawn starts among the corners. */
+  private first = 0;
   private ox = 0;
   private oy = 0;
   /** Height of the ground under the building being drawn. */
@@ -80,6 +83,7 @@ export class Raw {
     this.cs = Math.cos(rot);
     this.sn = Math.sin(rot);
     this.s = (seed % 2147483646) + 1;
+    this.first = this.p.length;
     this.f = shade;
     this.dark = dark;
     this.wash = PLAIN;
@@ -149,7 +153,8 @@ export class Raw {
   /** People live here: see `face`. */
   home = false;
   /** Facet with 3 or 4 vertices, counter-clockwise when seen from outside. */
-  face(v: number[][], c: C, glow = 0, uv?: number[][], kind = 0) {
+  /** `own`: normals of a bent sheet, one for each corner; without them the face is flat. */
+  face(v: number[][], c: C, glow = 0, uv?: number[][], kind = 0, own?: number[][]) {
     const [a, b, d] = v,
       ux = b[0] - a[0],
       uy = b[1] - a[1],
@@ -176,7 +181,8 @@ export class Raw {
     for (const i of v.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) {
       const e = v[i];
       this.p.push(this.ox + e[0] * this.cs + e[2] * this.sn, this.oy + e[1], this.oz - e[0] * this.sn + e[2] * this.cs);
-      this.n.push(nx * this.cs + nz * this.sn, ny, -nx * this.sn + nz * this.cs);
+      const [X, Y, Z] = own?.[i] ?? [nx, ny, nz];
+      this.n.push(X * this.cs + Z * this.sn, Y, -X * this.sn + Z * this.cs);
       this.c.push(q[0] * f * t[0], q[1] * f * t[1], q[2] * f * t[2]);
       this.g.push(glow ? (this.dark ? 0 : glow) : -mt);
       if (uv) this.w.push(uv[i][0], uv[i][1], sd);
@@ -410,6 +416,56 @@ export class Raw {
     );
     return this;
   }
+  /**
+   * Is this place of the plot free? `low` is the half-size kept clear of everything on the lawn (beds, paths, pools),
+   * `high` the one kept clear of what is taller than a hedge.
+   */
+  private room(x: number, z: number, low: readonly [number, number], high: readonly [number, number]) {
+    const X = this.ox + x * this.cs + z * this.sn,
+      Z = this.oz - x * this.sn + z * this.cs,
+      turned = Math.abs(this.sn) > 0.7,
+      p = this.p;
+    for (let i = this.first; i < p.length; i += 9) {
+      const top = Math.max(p[i + 1], p[i + 4], p[i + 7]) - this.oy;
+      if (top < 0.022) continue;
+      const [a, b] = top < 0.09 ? low : high,
+        [w, d] = turned ? [b, a] : [a, b];
+      if (
+        Math.min(p[i], p[i + 3], p[i + 6]) < X + w &&
+        Math.max(p[i], p[i + 3], p[i + 6]) > X - w &&
+        Math.min(p[i + 2], p[i + 5], p[i + 8]) < Z + d &&
+        Math.max(p[i + 2], p[i + 5], p[i + 8]) > Z - d
+      )
+        return false;
+    }
+    return true;
+  }
+  /** Puts something on the lawn, on this side if it can, where it touches neither the house nor a path. */
+  settle(kind: Outdoor, side: number, c?: C) {
+    const h = ROOM[kind];
+    for (const x of [side * 0.3, side * 0.36, -side * 0.3, -side * 0.36])
+      for (const z of [0.27, 0.32, 0.2, 0.36]) {
+        if (z + h[1] > 0.445 || Math.abs(x) + h[0] > 0.465 || !this.room(x, z, h, h)) continue;
+        this.thing(kind, x, z, c);
+        return true;
+      }
+    return false;
+  }
+  /** Garden trees where nothing else stands. A crowded plot gets smaller ones, or fewer. */
+  plant(n: number, small: number, tall: number) {
+    for (let i = 0; i < n; i++) {
+      const s = this.rng(small, tall);
+      for (let t = 0; t < 14; t++) {
+        const q = t < 7 ? s : s * 0.65,
+          x = (this.has(0.5) ? -1 : 1) * this.rng(0.3, 0.42),
+          z = this.rng(-0.42, 0.41);
+        if (!this.room(x, z, [0.035, 0.035], [q * 0.135, q * 0.135])) continue;
+        this.tree(x, z, q);
+        break;
+      }
+    }
+    return this;
+  }
   /** Turns what was drawn since corner `from` and tree `trees` into its mirror image, left for right. */
   mirror(from: number, trees: number) {
     const flip = (l: number[], i: number, ox: number, oz: number) => {
@@ -432,13 +488,36 @@ export class Raw {
       [this.g[i + 1], this.g[i + 2]] = [this.g[i + 2], this.g[i + 1]];
     }
   }
+  /** Something from outdoor.ts, copied as it is. */
+  thing(kind: Outdoor, x: number, z: number, c?: C, ry = 0, y = 0.02, size = 1) {
+    const q = outdoor(kind, c),
+      [C, S] = [Math.cos(ry), Math.sin(ry)],
+      f = this.f;
+    for (let i = 0; i < q.p.length; i += 3) {
+      const [a, b, d] = [q.p[i] * size, q.p[i + 1] * size, q.p[i + 2] * size],
+        [X, Z] = [x + a * C + d * S, z - a * S + d * C],
+        [u, v] = [q.n[i] * C + q.n[i + 2] * S, q.n[i + 2] * C - q.n[i] * S],
+        g = q.g[i / 3];
+      this.p.push(this.ox + X * this.cs + Z * this.sn, this.oy + y + b, this.oz - X * this.sn + Z * this.cs);
+      this.n.push(u * this.cs + v * this.sn, q.n[i + 1], -u * this.sn + v * this.cs);
+      this.c.push(q.c[i] * f, q.c[i + 1] * f, q.c[i + 2] * f);
+      this.g.push(g > 0 && this.dark ? 0 : g);
+      this.w.push(0, 0, 0);
+    }
+    return this;
+  }
   /** A car at rest, one of the models of the roads. */
-  car(x: number, z: number, ry = 0, c: C = this.pick(PAINT), y = 0.022, size = 0.84) {
-    const [q, s] = [Math.cos(ry) * size, Math.sin(ry) * size];
+  car(x: number, z: number, ry = 0, c: C = this.pick(PAINT), y = 0.022, size = 0.96) {
+    const [C, S] = [Math.cos(ry), Math.sin(ry)],
+      [q, s] = [C * size, S * size];
     for (const t of still(stillOf(this.r())))
       this.face(
         t.v.map(([a, b, d]) => [x + a * q + d * s, y + b * size, z - a * s + d * q]),
         t.c || c,
+        0,
+        undefined,
+        0,
+        t.n.map(([a, b, d]) => [a * C + d * S, b, d * C - a * S]),
       );
     return this;
   }
@@ -717,14 +796,13 @@ function house(k: Raw, b: BuildingDTO, L: Look, a: Around) {
     }
   } else if (k.has(0.5)) {
     const X = x > 0 ? -0.34 : 0.34;
-    k.box(X, 0.02, 0.06, 0.2, 0.01, 0.2, '#b08a5e')
-      .cyl(X, 0.03, 0.06, 0.006, 0.006, 0.12, '#eee', 4)
-      .cyl(X, 0.14, 0.06, 0.085, 0, 0.035, k.pick(SHOP), 8)
-      .cyl(X, 0.03, 0.06, 0.035, 0.035, 0.035, '#f4f1ea', 7);
+    k.box(X, 0.02, 0.06, 0.21, 0.01, 0.21, '#b08a5e').thing('table', X, 0.06, k.pick(SHOP), k.rng(0, 1.5), 0.03);
   }
-  // Garden: the garden-city rule makes it more generous.
-  const n = 1 + a.green + ((k.r() * 2) | 0);
-  for (let i = 0; i < n; i++) k.tree(k.has(0.5) ? -0.4 : 0.4, k.rng(-0.42, 0.42), k.rng(0.7, 1.35));
+  // The side of the garage or of the terrace is taken; the other one gets a pool, vegetables or nothing at all.
+  if (k.has(0.16)) k.settle('pool', x > 0 ? 1 : -1);
+  else if (k.has(0.35)) k.settle('patch', x > 0 ? 1 : -1);
+  // The garden-city rule makes the garden more generous.
+  k.plant(1 + a.green + ((k.r() * 2) | 0), 0.7, 1.35);
   const hedge = k.pick(['#4c8248', '#5a9150', '#c9b79a', '#f0ede4']);
   const green = hedge.startsWith('#4') || hedge.startsWith('#5');
   for (const [q, l] of [
@@ -738,10 +816,7 @@ function house(k: Raw, b: BuildingDTO, L: Look, a: Around) {
     }
   }
   for (const q of [-1, 1]) k.hedge(q * 0.482, 0, 0.022, green ? 0.055 : 0.036, 0.94, green ? hedge : '#5a9150');
-  k.box(-0.055, 0.02, 0.47, 0.02, 0.075, 0.02, '#8b979d').box(-0.055, 0.095, 0.47, 0.034, 0.022, 0.03, '#c8433a');
-  if (k.has(0.16)) k.box(-s * 0.3, 0.02, 0.27, 0.2, 0.01, 0.13, '#eee9da', { top: '#58b8d8' });
-  else if (k.has(0.3))
-    for (let i = 0; i < 3; i++) k.box(-s * 0.3, 0.02, 0.2 + i * 0.07, 0.2, 0.022, 0.035, i % 2 ? '#6b9c46' : '#8a6a48');
+  k.thing('letterbox', -0.055, 0.47, k.pick(['#c8433a', '#2f5d50', '#30455e', '#e8a321']));
   if (b.e >= 2040 && k.has(0.4)) k.box(s * 0.33, 0.02, -0.42, 0.22, 0.05, 0.1, '#e6ebee', { top: '#294a80' });
 }
 /** Apartment block: shares walls with neighbours of the same scale, forming a real street front. */
@@ -1050,7 +1125,7 @@ function store(k: Raw, b: BuildingDTO, L: Look, a: Around) {
   const t = 1 + ((k.r() * 4) | 0);
   for (let i = 0; i < t; i++) {
     const x = -0.33 + i * 0.22;
-    k.cyl(x, 0.02, 0.42, 0.012, 0.012, 0.13, '#eee', 4).cyl(x, 0.15, 0.42, 0.075, 0, 0.045, i % 2 ? '#ffffff' : s, 6);
+    k.thing(i % 3 === 2 ? 'bistro' : 'table', x, 0.4, i % 2 ? '#dfe6ea' : s, i * 0.7, 0.02, 0.85);
   }
 }
 function works(k: Raw, b: BuildingDTO, L: Look): number[][] {

@@ -8,6 +8,7 @@ import * as T from 'three';
 import { fire, now, S } from '../state.ts';
 import { CREW, crew, van } from './crew.ts';
 import type { Deed } from './crowd.ts';
+import { type P3, rod, skin } from './forge.ts';
 import { fray, gassed, torched } from './fray.ts';
 import { hash } from './gaits.ts';
 import { FRAY, wreck } from './heap.ts';
@@ -32,14 +33,25 @@ const LASTS: Record<Happening['t'], number> = {
   gas: 16,
   water: 8,
   throw: 0,
+  shot: 0,
 };
 const PROPS = {
   ...FRAY,
   ...CREW,
   /** Clear shield of the police, held in front of the body. */
   shield(k: Kit) {
-    k.box(0, 0, 0, 0.042, 0.075, 0.003, '#a9c0cb').box(0, 0.047, 0.0022, 0.034, 0.011, 0.001, '#1d2b3a');
-    k.box(0, 0.004, -0.004, 0.012, 0.02, 0.005, '#23272b');
+    // Curved from side to side, with rounded corners, a dark rim and the grip behind.
+    const curve = (r: number, grow: number, back: boolean): P3[][] =>
+      Array.from({ length: 11 }, (_, i) => {
+        const u = ((back ? 10 - i : i) / 10) * 2 - 1,
+          h = 0.0375 + grow - 0.007 * Math.max(0, Math.abs(u) - 0.72) ** 2 * 12.7,
+          x = u * (0.021 + grow);
+        return [-1, -0.33, 0.33, 1].map((v): P3 => [x, 0.0375 + v * h, r - 0.007 * u * u]);
+      });
+    skin(k, curve(0.0024, 0.0012, false), (i, j) => (i === 0 || i === 9 ? '#2b3a45' : j === 1 ? '#a9c0cb' : '#b5cad4'));
+    skin(k, curve(0.0008, 0.0012, true), () => '#7f97a3');
+    k.box(0, 0.05, 0.0024, 0.026, 0.009, 0.0012, '#1d2b3a');
+    rod(k, [-0.009, 0.03, -0.004], [0.009, 0.03, -0.004], 0.0016, '#23272b', 0.0016, 7);
   },
   /** Wheeled bin, on its side once somebody has pushed it over. */
   bin(k: Kit) {
@@ -114,7 +126,7 @@ const NAMES = [...Object.keys(PROPS), ...Object.keys(WHOLE)] as Prop[],
   },
   CLOTHS = ['#c94f3d', '#e6e0d2', '#4d7fa8', '#e2b13c', '#7a9a55', '#efe9df'];
 interface Happening {
-  t: 'charge' | 'smash' | 'bin' | 'throw' | 'gas' | 'water' | 'car';
+  t: 'charge' | 'smash' | 'bin' | 'throw' | 'gas' | 'water' | 'car' | 'shot';
   x: number;
   z: number;
   d: number;
@@ -157,6 +169,8 @@ export class Streets {
       i.count = 0;
       i.frustumCulled = false;
       i.castShadow = i.receiveShadow = k !== 'glow';
+      i.userData.hard = /^(van|wreck|bin|pile|cannon)$/.test(k);
+      i.name = k;
       this.m[k] = i;
       this.n[k] = 0;
       v.scene.add(i);
@@ -165,6 +179,11 @@ export class Streets {
   begin(f: { t: Happening['t']; x: number; y: number; d: number }) {
     // Those who throw are seen throwing: see fray.ts.
     if (f.t === 'throw') return;
+    // Heard long before anybody understands where it comes from.
+    if (f.t === 'shot') {
+      for (let i = 0; i < 3; i++) setTimeout(() => fire('noise', [{ k: 'shot', x: f.x, y: f.y, r: 1 }]), i * 340);
+      return;
+    }
     this.l.push({ t: f.t, x: f.x, z: f.y, d: f.d, at: this.t });
     if (this.l.length > 90) this.l.shift();
     if (f.t !== 'bin' && f.t !== 'water')
@@ -266,7 +285,7 @@ export class Streets {
                 : r < 0.6
                   ? 'talk'
                   : 'idle';
-      v.walker(id, p.x, y, p.z, p.a + (flees ? Math.PI : moves ? 0 : (r - 0.5) * 0.7), act, moves || flees);
+      v.walker(id, p.x, y, p.z, p.a + (flees ? Math.PI : moves ? 0 : (r - 0.5) * 0.7), act);
       if (row && id % 4 === 0 && signs.length < 300) signs.push([p.x, y, p.z, p.a, m.s]);
     });
     this.banner(`m${m.i}`, SLOGANS[m.k] ?? '', m.s >= 0 ? -1 - m.s : m.i, 0.44, 0.066, used, (o) => {
@@ -320,7 +339,6 @@ export class Streets {
         p.z,
         a,
         rush > 0.05 ? 'run' : wall && !moves ? 'idle' : undefined,
-        moves || rush > 0,
       );
       if (wall) this.put('shield', p.x + Math.sin(a) * 0.026, y + 0.028, p.z + Math.cos(a) * 0.026, a);
     }
@@ -456,7 +474,7 @@ export class Streets {
         const side = (i - 0.5) * 0.11 + 0.12,
           x = b.x + b.n / 2 + Math.sin(front) * d + Math.cos(front) * side,
           z = b.y + b.n / 2 + Math.cos(front) * d - Math.sin(front) * side;
-        v.walker(id, x, v.yRoad(x, z) - 0.012, z, front + (i ? -0.9 : 0.9), i ? 'talk' : 'idle', false);
+        v.walker(id, x, v.yRoad(x, z) - 0.012, z, front + (i ? -0.9 : 0.9), i ? 'talk' : 'idle');
       });
     }
   }

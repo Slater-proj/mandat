@@ -199,6 +199,7 @@ export const S = {
     marches: [],
     squats: [],
     gatherings: [],
+    stars: [],
     wrecks: [],
     ruins: [],
     flood: 0,
@@ -311,7 +312,7 @@ export const S = {
 };
 let alarmed = '';
 const urgent = (w: WildDTO) =>
-  `${w.calls.map((q) => `${q.i}${q.d.length}`)}/${w.crews.map((k) => `${k.i}${k.b}${k.r ?? 0}`)}/${w.marches.map((m) => `${m.i}${m.v}${m.l}${m.b}${m.w.length > 0}`)}/${w.squats.map((s) => `${s.b}${s.n}${s.v}`)}/${w.gatherings.map((g) => `${g.i}${g.w.length > 0}`)}`;
+  `${w.calls.map((q) => `${q.i}${q.d.length}`)}/${w.crews.map((k) => `${k.i}${k.b}${k.r ?? 0}`)}/${w.marches.map((m) => `${m.i}${m.v}${m.l}${m.b}${m.w.length > 0}`)}/${w.squats.map((s) => `${s.b}${s.n}${s.v}`)}/${w.gatherings.map((g) => `${g.i}${g.w.length > 0}`)}/${w.stars.map((s) => `${s.i}${Math.round(s.f[0] / 4)}${s.g.length}${s.e}${s.m}${s.b}`)}`;
 type Hook = 'wild' | 'green' | 'rest' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
 const hooks = new Map<Hook, ((x?: unknown) => void)[]>(),
   subs = new Set<() => void>();

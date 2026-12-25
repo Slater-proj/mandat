@@ -1,42 +1,16 @@
 /**
- * What drives through the streets. Bodies are cut from their side view, like a tin toy, then narrowed towards the roof:
- * a few dozen triangles are enough to tell a van from a sports car. White takes the colour of the instance.
+ * What drives through the streets. Each body is given by its side view and bent by bodywork.ts, with more or fewer
+ * stations according to how close one looks. White takes the colour of the instance.
  */
 import * as T from 'three';
-import { arch, bend, plate, type Shape, type Side, wheel } from './bodywork.ts';
+import { arch, bend, disc, type Pod, plate, pod, type Shape, wheel } from './bodywork.ts';
 import { Kit } from './models.ts';
 
 const GLASS = '#22303c',
-  TYRE = '#1b1d21',
   DARK = '#2b2f35',
   RIM = '#b4bbc0';
 /** Set while a model is made for close views: same car, finer hands (see bodywork.ts). */
 let fine = false;
-/** A side view given some width: `low` and `top` are the half widths at the sills and at the roof. */
-function hull(k: Kit, side: Side, low: number, top: number, c: string, y0: number, y1: number, x = 0) {
-  const w = (y: number) => low + ((top - low) * Math.min(1, Math.max(0, y - y0))) / (y1 - y0 || 1),
-    flat = side.map(([z, y]) => new T.Vector2(z, y));
-  if (T.ShapeUtils.isClockWise(flat)) flat.reverse();
-  const p: number[] = [];
-  for (const t of T.ShapeUtils.triangulateShape(flat, []))
-    for (const s of [1, -1])
-      for (const i of s > 0 ? [t[0], t[2], t[1]] : t) p.push(x + s * w(flat[i].y), flat[i].y, flat[i].x);
-  for (let i = 0; i < flat.length; i++) {
-    const a = flat[i],
-      b = flat[(i + 1) % flat.length],
-      [A, B, C, D] = [
-        [w(a.y), a.y, a.x],
-        [-w(a.y), a.y, a.x],
-        [-w(b.y), b.y, b.x],
-        [w(b.y), b.y, b.x],
-      ];
-    for (const q of [A, C, B, A, D, C]) p.push(x + q[0], q[1], q[2]);
-  }
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
-  g.computeVertexNormals();
-  k.add(g, c);
-}
 function wheels(k: Kit, w: number, z: number[], r: number) {
   if (fine) {
     for (const Z of z)
@@ -46,17 +20,7 @@ function wheels(k: Kit, w: number, z: number[], r: number) {
       }
     return;
   }
-  for (const Z of z)
-    for (const s of [-1, 1])
-      for (const [R, d, c] of [
-        [r, 0.022, TYRE],
-        [r * 0.55, 0.026, '#a9b0b5'],
-      ] as const) {
-        const g = new T.CylinderGeometry(R, R, d, 12);
-        g.rotateZ(Math.PI / 2);
-        g.translate(s * w, r, Z);
-        k.add(g, c);
-      }
+  for (const Z of z) for (const s of [-1, 1]) disc(k, s * w, Z, r, 0.022);
 }
 /** Lamps at both ends. They only shine at night. */
 function lamps(k: Kit, x: number, y: number, front: number, back: number, w = 0.026) {
@@ -65,72 +29,8 @@ function lamps(k: Kit, x: number, y: number, front: number, back: number, w = 0.
       .box(s * x, y + 0.002, -back, w * 0.8, 0.013, 0.007, '#e0352b', 0.8)
       .box(s * (x + 0.024), y + 0.028, front - 0.088, 0.011, 0.01, 0.012, '#ffffff');
 }
-/** Body, windows all around, roof: any private car. */
-function motor(k: Kit, s: Shape, rest = false) {
-  if (fine && !rest) return bend(k, s);
-  const h = s.half ?? 0.063,
-    ys = s.body.map((q) => q[1]),
-    belt = Math.max(...ys),
-    top = s.roof[2],
-    front = Math.max(...s.body.map((q) => q[0])),
-    back = -Math.min(...s.body.map((q) => q[0]));
-  k.box(0, 0.016, 0, h * 2.04, 0.012, (front + back) * 0.96, DARK);
-  hull(k, s.body, h, h * 0.94, '#ffffff', 0.02, belt);
-  hull(k, s.glass, h * 0.9, h * 0.68, GLASS, belt - 0.004, top);
-  const [a, b] = s.roof;
-  hull(
-    k,
-    [
-      [a, top - 0.001],
-      [a + 0.004, top + 0.005],
-      [b - 0.004, top + 0.005],
-      [b, top - 0.001],
-    ],
-    h * 0.7,
-    h * 0.62,
-    '#ffffff',
-    top,
-    top + 0.005,
-  );
-  // Pillars between the doors.
-  for (const u of [0.42, 0.06])
-    for (const q of [-1, 1]) {
-      const g = new T.BoxGeometry(0.003, top - belt + 0.004, 0.007);
-      g.rotateZ(q * 0.34);
-      g.translate(q * h * 0.8, (top + belt) / 2, a + (b - a) * u);
-      k.add(g, '#ffffff');
-    }
-  if (rest) {
-    // At rest and by the hundred: same body, simpler wheels and no mirrors.
-    const r = s.r ?? 0.024;
-    for (const Z of s.wheels)
-      for (const q of [-1, 1]) {
-        const tyre = new T.CylinderGeometry(r, r, 0.022, 12, 1, true),
-          side = new T.CircleGeometry(r, 12),
-          rim = new T.CircleGeometry(r * 0.58, 10);
-        tyre.rotateZ(Math.PI / 2);
-        for (const g of [side, rim]) g.rotateY((q * Math.PI) / 2);
-        tyre.translate(q * h * 0.93, r, Z);
-        side.translate(q * (h * 0.93 + 0.011), r, Z);
-        rim.translate(q * (h * 0.93 + 0.0125), r, Z);
-        k.add(tyre, TYRE).add(side, TYRE).add(rim, '#a9b0b5');
-      }
-    for (const q of [-1, 1])
-      k.box(q * h * 0.7, 0.036, front, 0.026, 0.012, 0.007, '#f4f1e2').box(
-        q * h * 0.7,
-        0.038,
-        -back,
-        0.021,
-        0.013,
-        0.007,
-        '#b8322c',
-      );
-  } else {
-    wheels(k, h * 0.93, s.wheels, s.r ?? 0.024);
-    lamps(k, h * 0.7, 0.036, front, back);
-  }
-  k.box(0, 0.024, front, 0.05, 0.01, 0.006, DARK);
-}
+/** Body, windows all around, roof: any private car. At rest its lamps are out. */
+const motor = (k: Kit, s: Shape, rest = false) => bend(k, s, !rest, fine && !rest);
 const sedan: Shape = {
   body: [
     [-0.136, 0.02],
@@ -194,9 +94,10 @@ const sport: Shape = {
     [-0.134, 0.018],
     [-0.138, 0.054],
     [-0.09, 0.058],
-    [0.05, 0.05],
-    [0.13, 0.036],
-    [0.14, 0.026],
+    [0.05, 0.056],
+    [0.098, 0.052],
+    [0.13, 0.042],
+    [0.14, 0.03],
     [0.136, 0.018],
   ],
   glass: [
@@ -209,44 +110,52 @@ const sport: Shape = {
   wheels: [-0.086, 0.088],
   half: 0.066,
 };
+/** What people drive once a town has moved on from petrol: one line from the nose to the tail. */
+const pebble: Shape = {
+  body: [
+    [-0.13, 0.02],
+    [-0.137, 0.05],
+    [-0.128, 0.068],
+    [-0.06, 0.071],
+    [0.05, 0.067],
+    [0.112, 0.056],
+    [0.133, 0.043],
+    [0.132, 0.02],
+  ],
+  glass: [
+    [-0.12, 0.066],
+    [-0.058, 0.106],
+    [0.012, 0.108],
+    [0.082, 0.062],
+  ],
+  roof: [-0.062, 0.014, 0.108],
+  wheels: [-0.086, 0.088],
+  r: 0.027,
+  half: 0.065,
+  volt: true,
+};
 /** Straight load space behind a cab: vans, campers, ambulances. */
 function box(k: Kit, long: number, tall: number, c: string, cab = 0.05) {
   const f = long / 2,
     h = 0.066;
   k.box(0, 0.016, 0, h * 2.02, 0.012, long * 0.97, DARK);
-  hull(
+  pod(
     k,
-    [
-      [-f, 0.022],
-      [-f, tall],
-      [f - cab - 0.034, tall],
-      [f - cab * 0.55, 0.078],
-      [f - 0.004, 0.06],
-      [f, 0.022],
-    ],
-    h,
-    h * 0.92,
-    c,
-    0.02,
-    tall,
+    {
+      top: [
+        [-f, tall],
+        [f - cab - 0.036, tall],
+        [f - cab - 0.02, tall - 0.008],
+        [f - cab * 0.55, 0.079],
+        [f - 0.007, 0.062],
+        [f, 0.044],
+      ],
+      ...{ half: h, sill: 0.02, belt: 0.074, lintel: Math.min(0.11, tall - 0.012), paint: c },
+      panes: [[f - cab - 0.054, f - cab - 0.014]],
+      screen: [f - cab - 0.02, f - cab * 0.55],
+    },
+    fine,
   );
-  // Windscreen and side windows of the cab, a little proud of the metal.
-  hull(
-    k,
-    [
-      [f - cab - 0.026, tall - 0.008],
-      [f - cab - 0.022, tall - 0.007],
-      [f - cab * 0.55 + 0.003, 0.081],
-      [f - cab * 0.55 - 0.003, 0.077],
-    ],
-    h * 0.86,
-    h * 0.82,
-    GLASS,
-    0.07,
-    tall,
-  );
-  for (const s of [-1, 1])
-    k.box(s * h * 0.965, 0.074, f - cab - 0.034, 0.005, Math.min(0.036, tall - 0.086), 0.042, GLASS);
   wheels(k, h * 0.93, [-f * 0.6, f * 0.62], 0.026);
   lamps(k, h * 0.72, 0.038, f, f);
   if (!fine) return;
@@ -311,94 +220,48 @@ export function coach(k: Kit, c = '#2a9d8f') {
   const f = 0.24,
     h = 0.073;
   k.box(0, 0.018, 0, h * 1.96, 0.012, f * 1.95, DARK);
-  hull(
+  pod(
     k,
-    [
-      [-f, 0.026],
-      [-f, 0.088],
-      [f - 0.002, 0.088],
-      [f + 0.002, 0.06],
-      [f, 0.026],
-    ],
-    h,
-    h,
-    c,
-    0.02,
-    0.09,
+    {
+      top: [
+        [-f, 0.162],
+        [f - 0.034, 0.162],
+        [f - 0.018, 0.148],
+        [f - 0.002, 0.084],
+        [f, 0.05],
+      ],
+      ...{ half: h, sill: 0.024, belt: 0.084, lintel: 0.14, paint: c, roof: '#f3f4f2', rear: true },
+      panes: Array.from({ length: 7 }, (_, i) => [-f + 0.012 + i * 0.0605, -f + 0.068 + i * 0.0605]),
+      screen: [f - 0.018, f - 0.002],
+    },
+    fine,
   );
-  hull(
-    k,
-    [
-      [-f + 0.003, 0.086],
-      [-f + 0.007, 0.144],
-      [f - 0.02, 0.144],
-      [f - 0.004, 0.086],
-    ],
-    h * 0.985,
-    h * 0.93,
-    GLASS,
-    0.086,
-    0.144,
-  );
-  hull(
-    k,
-    [
-      [-f + 0.004, 0.142],
-      [-f + 0.014, 0.16],
-      [f - 0.045, 0.16],
-      [f - 0.016, 0.142],
-    ],
-    h * 0.95,
-    h * 0.84,
-    '#f3f4f2',
-    0.142,
-    0.16,
-  );
-  for (const s of [-1, 1]) {
-    for (let i = -3; i <= 3; i++) k.box(s * h * 0.96, 0.086, i * 0.066 - 0.012, 0.004, 0.057, 0.005, c);
-    k.box(s * h * 1.001, 0.064, 0, 0.002, 0.006, 0.44, '#f3f4f2');
-  }
+  for (const s of [-1, 1]) k.box(s * h * 1.001, 0.064, 0, 0.002, 0.006, 0.44, '#f3f4f2');
   for (const z of [0.175, -0.03])
     k.box(-h * 0.99, 0.03, z, 0.004, 0.106, 0.046, '#31404c').box(-h * 1.01, 0.03, z, 0.003, 0.106, 0.004, '#c9d0d2');
   k.box(0, 0.158, -0.07, 0.085, 0.016, 0.16, '#c9d0d2').box(0, 0.132, f - 0.013, 0.1, 0.013, 0.006, '#ffc861', 1);
   wheels(k, h * 0.94, [-0.145, 0.15], 0.029);
   lamps(k, 0.052, 0.042, f + 0.001, f + 0.001);
 }
+/** Cab forward: one tall pane in front, a window in each door. */
+const CAB: Pod = {
+  top: [
+    [0.108, 0.148],
+    [0.172, 0.148],
+    [0.186, 0.138],
+    [0.2005, 0.092],
+    [0.206, 0.05],
+  ],
+  ...{ half: 0.068, sill: 0.03, belt: 0.09, lintel: 0.132, paint: '#ffffff' },
+  panes: [[0.128, 0.172]],
+  screen: [0.186, 0.2005],
+};
 /** Fire engine: cab, lockers with their shutters, and the ladder on the roof. */
 export function engine(k: Kit) {
   k.box(0, 0.026, -0.01, 0.1, 0.018, 0.4, DARK);
-  hull(
-    k,
-    [
-      [0.09, 0.03],
-      [0.09, 0.142],
-      [0.166, 0.142],
-      [0.196, 0.09],
-      [0.2, 0.03],
-    ],
-    0.072,
-    0.066,
-    '#d63427',
-    0.03,
-    0.142,
-  );
-  hull(
-    k,
-    [
-      [0.169, 0.137],
-      [0.174, 0.136],
-      [0.1965, 0.095],
-      [0.191, 0.093],
-    ],
-    0.062,
-    0.058,
-    GLASS,
-    0.09,
-    0.138,
-  );
+  pod(k, { ...CAB, top: CAB.top.map(([z, y]) => [z - 0.004, y]), half: 0.072, paint: '#d63427' }, fine);
   k.box(0, 0.044, -0.06, 0.146, 0.104, 0.29, '#d63427').box(0, 0.066, 0, 0.1475, 0.012, 0.39, '#f3efe6');
   for (const s of [-1, 1]) {
-    k.box(s * 0.07, 0.09, 0.138, 0.006, 0.036, 0.042, GLASS);
     for (let i = 0; i < 3; i++) k.box(s * 0.073, 0.082, -0.155 + i * 0.088, 0.003, 0.056, 0.074, '#b9c0c4');
     k.box(s * 0.024, 0.16, -0.03, 0.006, 0.008, 0.38, '#d5d9da');
   }
@@ -412,39 +275,12 @@ type Model = (k: Kit) => void;
 /** Chassis and cab of a lorry, cab forward. White takes the colour of the company. */
 export function truck(k: Kit, paint = '#ffffff') {
   k.box(0, 0.026, -0.02, 0.09, 0.018, 0.42, DARK);
-  hull(
-    k,
-    [
-      [0.112, 0.03],
-      [0.112, 0.146],
-      [0.176, 0.146],
-      [0.2, 0.092],
-      [0.204, 0.03],
-    ],
-    0.068,
-    0.062,
-    paint,
-    0.03,
-    0.146,
-  );
-  hull(
-    k,
-    [
-      [0.176, 0.139],
-      [0.181, 0.138],
-      [0.2005, 0.096],
-      [0.195, 0.094],
-    ],
-    0.058,
-    0.056,
-    GLASS,
-    0.09,
-    0.14,
-  );
-  for (const s of [-1, 1]) k.box(s * 0.0655, 0.092, 0.152, 0.006, 0.036, 0.036, GLASS);
+  pod(k, { ...CAB, paint }, fine);
   wheels(k, 0.06, [-0.17, -0.11, 0.15], 0.03);
   lamps(k, 0.05, 0.044, 0.205, 0.234);
 }
+/** What a tipper carries, unless its owner says otherwise. */
+export const EARTH = '#7d7468';
 /** Lorry of the army engineers: tool lockers, spare timber, and a folding crane behind the cab. */
 export function sapper(k: Kit) {
   const OLIVE = '#6b7552',
@@ -514,7 +350,7 @@ const MODELS = {
     motor(k, sedan);
     k.box(0, 0.105, -0.02, 0.05, 0.013, 0.018, '#ffe9a0', 1);
     for (const s of [-1, 1])
-      for (let i = 0; i < 6; i++) k.box(s * 0.0625, 0.044, -0.06 + i * 0.022, 0.002, 0.009, 0.011, '#23262b');
+      for (let i = 0; i < 6; i++) k.box(s * 0.0642, 0.044, -0.06 + i * 0.022, 0.002, 0.009, 0.011, '#23262b');
   },
   pickup: (k) => {
     motor(k, {
@@ -562,13 +398,17 @@ const MODELS = {
       for (let i = 0; i < 6; i++) k.box(s * 0.071, 0.056, -0.21 + i * 0.057, 0.005, 0.068, 0.008, '#8b9298');
     }
     k.box(0, 0.056, 0.092, 0.138, 0.094, 0.008, '#ffffff').box(0, 0.056, -0.228, 0.138, 0.07, 0.008, '#8b9298');
-    // Heaped gravel.
-    for (const [z, h, l] of [
-      [-0.15, 0.052, 0.1],
-      [-0.06, 0.066, 0.11],
-      [0.035, 0.056, 0.1],
-    ])
-      k.box(0, 0.056, z, 0.122, h, l, '#7d7468').box(0, 0.056 + h, z, 0.07, 0.012, l * 0.6, '#8b8274');
+    // Gravel, heaped a little unevenly.
+    const g = new T.SphereGeometry(1, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2),
+      p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const [X, Y, Z] = [p.getX(i), p.getY(i), p.getZ(i)],
+        square = Math.max(Math.abs(X), Math.abs(Z)) / Math.hypot(X, Z) || 1,
+        n = 1 + 0.1 * Math.sin(X * 7 + Z * 5) * Math.cos(Z * 9);
+      p.setXYZ(i, (X / square) * 0.0615, 0.108 + Y * 0.03 * n, -0.068 + (Z / square) * 0.155);
+    }
+    g.computeVertexNormals();
+    k.add(g, EARTH);
   },
   tanker: (k) => {
     truck(k);
@@ -602,11 +442,11 @@ const MODELS = {
       [0.121, [-0.015, 0.016]],
     ] as [number, number[]][])
       for (const x of l) {
-        const log = new T.CylinderGeometry(0.0145, 0.0135, 0.31 + (n % 3) * 0.012, 7, 1, true);
+        const log = new T.CylinderGeometry(0.0145, 0.0135, 0.31 + (n % 3) * 0.012, 14, 1, true);
         log.rotateX(Math.PI / 2);
         log.translate(x, y, -0.072);
         k.add(log, bark[n++ % 4]);
-        k.box(x, y - 0.009, -0.234, 0.018, 0.018, 0.004, '#d9b98a');
+        k.add(new T.CircleGeometry(0.0135, 14).rotateY(Math.PI).translate(x, y, -0.2275 - (n % 3) * 0.001), '#d9b98a');
       }
   },
   carrier: (k) => {
@@ -615,15 +455,19 @@ const MODELS = {
     for (const z of [-0.23, -0.068, 0.09])
       for (const s of [-1, 1]) k.box(s * 0.064, 0.044, z, 0.007, 0.08, 0.01, '#ffffff');
     const tint = ['#a8322b', '#2f4f80', '#e4e6e6', '#3b4046'];
+    // New cars, the same as on the roads.
     [
-      [0.05, -0.155],
-      [0.05, 0.015],
-      [0.124, -0.155],
-      [0.124, 0.015],
+      [0.05, -0.158],
+      [0.05, 0.012],
+      [0.124, -0.158],
+      [0.124, 0.012],
     ].forEach(([y, z], i) => {
-      k.box(0, y + 0.006, z, 0.088, 0.024, 0.15, tint[i])
-        .box(0, y + 0.03, z - 0.008, 0.074, 0.02, 0.078, DARK)
-        .box(0, y + 0.05, z - 0.008, 0.066, 0.003, 0.066, tint[i]);
+      const from = k.c.length;
+      set(k, 0, y - 0.003, z, 0, 0.7, () => bend(k, i % 3 ? hatch : sedan, false, false));
+      // Their own paint, not the one of the haulier.
+      const c = new T.Color(tint[i]);
+      for (let j = from; j < k.c.length; j += 3)
+        if (k.c[j] > 0.98 && k.c[j + 2] > 0.98) k.c.splice(j, 3, c.r, c.g, c.b);
     });
   },
   // Concrete: a drum with its spiral in the colours of the firm, the hopper above, the chute behind.
@@ -651,7 +495,10 @@ const MODELS = {
     ])
       k.add(ring(y, r, r * 0.985, 0.014), '#ffffff');
     k.box(0, 0.05, 0.075, 0.06, 0.075, 0.016, '#59636a').box(0, 0.05, -0.185, 0.09, 0.062, 0.012, '#59636a');
-    k.box(0, 0.158, -0.212, 0.056, 0.026, 0.034, '#8b9298').box(0, 0.066, -0.236, 0.03, 0.052, 0.01, '#8b9298');
+    k.box(0, 0.158, -0.212, 0.056, 0.026, 0.034, '#8b9298')
+      .box(-0.024, 0.1, -0.215, 0.006, 0.06, 0.008, '#59636a')
+      .box(0.024, 0.1, -0.215, 0.006, 0.06, 0.008, '#59636a')
+      .box(0, 0.066, -0.236, 0.03, 0.052, 0.01, '#8b9298');
     k.box(0.05, 0.05, 0.088, 0.03, 0.04, 0.026, '#cfd6da');
   },
   // Beams and planks strapped on an open bed, with a small crane behind the cab.
@@ -674,7 +521,7 @@ const MODELS = {
   },
   police: (k) => {
     motor(k, hatch);
-    for (const s of [-1, 1]) k.box(s * 0.0622, 0.042, -0.01, 0.003, 0.014, 0.17, '#1f4fa3');
+    for (const s of [-1, 1]) k.box(s * 0.0638, 0.042, 0, 0.0022, 0.012, 0.094, '#1f4fa3');
     beacon(k, 0.113, -0.04, '#3f8cff');
   },
 } satisfies Record<string, Model>;
@@ -686,27 +533,29 @@ export const PAINT = [
   ...['#24272b', '#24272b', '#2f4f80', '#3f6fa0', '#22395c', '#a8322b', '#c0453a', '#7a2a2c', '#d8cdb6', '#5a6b50'],
   ...['#d08a35', '#6fa3b5'],
 ];
-/** Something at rest in a yard, triangle by triangle. No colour: the paint of its owner. */
-export type Still = { v: number[][]; c: string }[];
+/** Something at rest in a yard, triangle by triangle: corners, their normals, colour. No colour: the paint of its owner. */
+export type Still = { v: number[][]; n: number[][]; c: string }[];
 const STILL = { sedan, hatch, suv, sport },
   stills = new Map<string, Still>();
 /** Which car stands in a drive. `u`: 0 to 1. */
 export const stillOf = (u: number) => (u < 0.34 ? 'hatch' : u < 0.66 ? 'sedan' : u < 0.95 ? 'suv' : 'sport');
 /** The same cars as on the roads, for drives, forecourts and staff car parks: nothing in town is a box on four wheels. */
-export function still(kind: keyof typeof STILL | 'lorry'): Still {
+export function still(kind: keyof typeof STILL | 'lorry' | 'tipper'): Still {
   let l = stills.get(kind);
   if (!l) {
-    l = [];
-    const out = l,
-      k = new Kit();
-    k.add = (geo: T.BufferGeometry, c: string) => {
-      const P = (geo.index ? geo.toNonIndexed() : geo).attributes.position;
-      for (let i = 0; i < P.count; i += 3)
-        out.push({ v: [i, i + 1, i + 2].map((j) => [P.getX(j), P.getY(j), P.getZ(j)]), c: c === '#ffffff' ? '' : c });
-      return k;
-    };
-    if (kind === 'lorry') MODELS.lorry(k);
+    const k = new Kit(),
+      hex = new T.Color();
+    if (kind === 'lorry' || kind === 'tipper') MODELS[kind](k);
     else motor(k, STILL[kind], true);
+    const three = (a: number[], i: number) => [0, 3, 6].map((j) => a.slice(i + j, i + j + 3));
+    l = Array.from({ length: k.p.length / 9 }, (_, t) => {
+      const [r, g, b] = k.c.slice(t * 9, t * 9 + 3);
+      return {
+        v: three(k.p, t * 9),
+        n: three(k.n, t * 9),
+        c: r + g + b > 2.99 ? '' : `#${hex.setRGB(r, g, b).getHexString()}`,
+      };
+    });
     stills.set(kind, l);
   }
   return l;
@@ -747,10 +596,11 @@ export const isCar = (k: VehicleKind) =>
   k === 'sedan' || k === 'hatch' || k === 'taxi' || k === 'police' || k === 'sport';
 /** The same car inside a bigger model. */
 export const sketch = (k: Kit, kind: VehicleKind) => MODELS[kind](k);
-export function vehicle(kind: VehicleKind, close = false) {
+export function vehicle(kind: VehicleKind | 'volt', close = false) {
   const k = new Kit();
   fine = close;
-  MODELS[kind](k);
+  if (kind === 'volt') motor(k, pebble);
+  else MODELS[kind](k);
   fine = false;
   return k.build();
 }

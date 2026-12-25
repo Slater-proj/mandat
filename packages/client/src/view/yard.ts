@@ -475,11 +475,11 @@ export class Yard {
     };
   }
   /** Draws the machines. `inside`: the camera sits in the cab. */
-  draw(inside: boolean, dressed: boolean) {
+  draw(inside: boolean) {
     const rain = /rain|storm|drizzle|snow/.test(S.weather.kind);
     for (const f of this.fleet) {
       f.rig.rain = rain && f === this.me;
-      f.rig.update(this.x0, this.z0, f === this.me && inside, f !== this.me, dressed);
+      f.rig.update(this.x0, this.z0, f === this.me && inside, f !== this.me);
     }
   }
   /** Where the eye goes, on the map. `orbit`: how far the player turned their head. */

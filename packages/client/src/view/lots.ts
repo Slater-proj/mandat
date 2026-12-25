@@ -15,24 +15,30 @@ const TAR = '#5a6066',
   PAINT = '#f1f2ee',
   LEVELS = 5,
   FLOOR = 0.17;
-/** Four rows of eight, two aisles. */
+/** Middle of the two aisles, five metres wide: anything longer than a camper van would not turn there. */
+const AISLES = [-0.36, 0.37] as const;
+/** Three rows: one along the hedge, one in the middle, one along the street beside the gate. */
 const open: Bay[] = (
   [
-    [-0.79, 1],
-    [-0.17, -1],
-    [0.13, 1],
-    [0.75, -1],
+    [-0.73, 1, 0, 8],
+    [0.01, -1, 0, 7],
+    [0.73, -1, 2, 8],
   ] as const
 )
-  .flatMap(([z, out]) => Array.from({ length: 8 }, (_, i) => ({ x: -0.7 + i * 0.2, y: 0.03, z, out })))
-  // One comes in through the front row on the left, and goes round to the second aisle on the right.
-  .filter(({ x, z }) => !(z > 0.7 && x < -0.6) && !(Math.abs(z) < 0.2 && x > 0.6));
+  .flatMap(([z, out, from, to]) =>
+    Array.from({ length: to - from }, (_, i) => ({ x: -0.7 + (from + i) * 0.2, y: 0.03, z, out })),
+  )
+  // An island with its tree breaks the middle row.
+  .filter(({ x, z }) => !(Math.abs(z) < 0.2 && Math.abs(x + 0.1) < 0.05));
 /** What shows of a building with floors: a row behind each parapet, and the roof. */
 const stacked: Bay[] = Array.from({ length: LEVELS + 1 }, (_, f) =>
   ([1, -1] as const).flatMap((s) =>
-    Array.from({ length: 7 }, (_, i) => ({ x: -0.6 + i * 0.2, y: 0.045 + f * FLOOR, z: s * 0.55, out: -s as 1 | -1 })),
+    Array.from({ length: 7 }, (_, i) => ({ x: -0.6 + i * 0.2, y: 0.045 + f * FLOOR, z: s * 0.48, out: -s as 1 | -1 })),
   ),
-).flat();
+)
+  .flat()
+  // The stairs and the lift are in that corner.
+  .filter(({ x, z }) => x < 0.5 || z < 0);
 export const BAYS: Record<string, Bay[]> = { carpark: open, garage: stacked };
 type P2 = [number, number];
 /** Way from the street to a bay, in the plot: through the gate, along the aisles, in front of the bay. */
@@ -45,10 +51,10 @@ export function wayIn(type: string, b: Bay): P2[] {
     ];
   const l: P2[] = [
     [-0.7, 1.22],
-    [-0.7, 0.44],
+    [-0.7, AISLES[1]],
   ];
-  if (b.z < 0) l.push([0.7, 0.44], [0.7, -0.48]);
-  l.push([b.x, b.z < 0 ? -0.48 : 0.44]);
+  if (b.z < 0.3) l.push([0.7, AISLES[1]], [0.7, AISLES[0]]);
+  l.push([b.x, AISLES[b.z < 0.3 ? 0 : 1]]);
   return l;
 }
 
@@ -64,37 +70,43 @@ export function carpark(p: Plot) {
   const { k } = p;
   p.ground('#8aa863');
   p.flat(0, -0.02, 1.76, 1.84, TAR, 1);
-  for (const { x, z } of open) {
-    k.box(x - 0.1, 0.0275, z, 0.008, 0.002, 0.25, PAINT);
-    if (x > 0.65) k.box(x + 0.1, 0.0275, z, 0.008, 0.002, 0.25, PAINT);
+  for (const { x, z } of open)
+    for (const s of [-1, 1])
+      if (s < 0 || !open.some((o) => o.z === z && Math.abs(o.x - x - 0.2) < 0.01))
+        k.box(x + s * 0.1, 0.0275, z, 0.008, 0.002, 0.34, PAINT);
+  // Islands with a kerb and a tree, and a hedge that keeps the bonnets out of the neighbours' garden.
+  for (const [x, z] of [
+    [-0.1, 0.01],
+    [-0.5, 0.73],
+  ]) {
+    k.box(x, 0.02, z, 0.17, 0.018, 0.34, '#c9c6bd').box(x, 0.036, z, 0.15, 0.006, 0.32, '#7d9c58');
+    k.tree(x, z - 0.02, p.r(0.95, 1.2), '#5f9f4f');
   }
-  // The strip between the two middle rows, planted; and a hedge that keeps the bonnets out of the neighbours' garden.
-  k.box(-0.1, 0.025, -0.02, 1.4, 0.02, 0.05, '#7d9c58');
-  for (let i = 0; i < 4; i++) k.tree(-0.6 + i * 0.37, -0.02, p.r(0.95, 1.35), '#5f9f4f');
-  k.box(0, 0.02, -0.955, 1.84, 0.07, 0.05, '#557f41').box(-0.94, 0.02, -0.02, 0.05, 0.07, 1.8, '#557f41');
-  k.box(0.16, 0.02, 0.955, 1.36, 0.07, 0.05, '#557f41').box(0.94, 0.02, -0.02, 0.05, 0.07, 1.8, '#557f41');
+  k.box(0, 0.02, -0.966, 1.9, 0.07, 0.036, '#557f41').box(-0.96, 0.02, -0.02, 0.036, 0.07, 1.86, '#557f41');
+  k.box(0.18, 0.02, 0.966, 1.36, 0.07, 0.036, '#557f41').box(0.96, 0.02, -0.02, 0.036, 0.07, 1.86, '#557f41');
   p.mouth(-0.7, 0.3, 0.55);
   // The barrier, up: it opens by itself.
-  k.box(-0.52, 0.02, 0.9, 0.035, 0.1, 0.035, '#e0a02c')
-    .box(-0.535, 0.1, 0.885, 0.012, 0.26, 0.012, '#f4f4f2')
-    .box(-0.535, 0.2, 0.885, 0.013, 0.05, 0.013, '#d6433a');
+  k.box(-0.525, 0.02, 0.93, 0.035, 0.1, 0.035, '#e0a02c')
+    .box(-0.535, 0.1, 0.915, 0.012, 0.26, 0.012, '#f4f4f2')
+    .box(-0.535, 0.2, 0.915, 0.013, 0.05, 0.013, '#d6433a');
   // Arrows on the aisles.
   for (const [z, s] of [
-    [-0.48, 1],
-    [0.44, -1],
+    [AISLES[0], -1],
+    [AISLES[1], 1],
   ] as const)
     for (const x of [-0.4, 0.4])
       k.box(x, 0.0275, z, 0.14, 0.002, 0.012, PAINT).box(x + s * 0.06, 0.0275, z, 0.03, 0.002, 0.036, PAINT, 0, 0.78);
+  // Between two bays, where no bumper reaches.
   for (const x of [-0.45, 0.45])
-    k.cyl(x, 0.02, 0.44, 0.009, 0.007, 0.46, '#59636a', 6)
-      .box(x, 0.475, 0.44, 0.014, 0.01, 0.16, '#59636a')
-      .box(x, 0.468, 0.51, 0.024, 0.008, 0.05, '#fff1c4', 1)
-      .box(x, 0.468, 0.37, 0.024, 0.008, 0.05, '#fff1c4', 1);
-  entrance(p, -0.46, 0.9);
+    k.cyl(x + 0.15, 0.02, 0.215, 0.009, 0.007, 0.46, '#59636a', 14)
+      .box(x + 0.15, 0.475, 0.215, 0.014, 0.01, 0.16, '#59636a')
+      .box(x + 0.15, 0.468, 0.285, 0.024, 0.008, 0.05, '#fff1c4', 1)
+      .box(x + 0.15, 0.468, 0.145, 0.024, 0.008, 0.05, '#fff1c4', 1);
+  entrance(p, -0.46, 0.92);
 }
 /** The blue sign, the machine and the barrier. */
 function entrance({ k }: Plot, x: number, z: number) {
-  k.cyl(x, 0.02, z + 0.2, 0.008, 0.008, 0.3, '#8b979d', 5).box(x, 0.29, z + 0.2, 0.012, 0.13, 0.13, '#2b62b8', 0.5);
+  k.cyl(x, 0.02, z + 0.2, 0.008, 0.008, 0.3, '#8b979d', 14).box(x, 0.29, z + 0.2, 0.012, 0.13, 0.13, '#2b62b8', 0.5);
   // A letter on each face, so that it reads the right way round from both ends of the street.
   for (const s of [-1, 1])
     k.box(x + s * 0.007, 0.31, z + 0.2 + s * 0.025, 0.003, 0.09, 0.016, '#ffffff', 0.6)
@@ -126,7 +138,7 @@ export function garage(p: Plot) {
       if (f) k.box(0, y, s * 0.72, 1.52, 0.055, 0.02, skin);
       if (f) k.box(s * 0.75, y, 0, 0.02, 0.055, 1.44, skin);
       if (f === LEVELS) continue;
-      for (const x of [-0.7, -0.24, 0.24, 0.7]) k.box(x, y, s * 0.69, 0.045, FLOOR, 0.045, '#b9bdbd');
+      for (const x of [-0.7, -0.3, 0.3, 0.7]) k.box(x, y, s * 0.688, 0.036, FLOOR, 0.036, '#b9bdbd');
       // Strip lights under each ceiling.
       k.box(0, y + FLOOR - 0.012, s * 0.4, 1.2, 0.006, 0.014, '#fff3cf', 0.9);
     }
@@ -142,6 +154,6 @@ export function garage(p: Plot) {
   p.mouth(-0.86, 0.22, 0.6);
   for (let i = 0; i < 12; i++) k.box(-0.87, 0.02, 0.62 - i * 0.11, 0.2, 0.012 + (i * FLOOR) / 12, 0.112, '#8b9092');
   for (const x of [-0.45, 0.4])
-    k.cyl(x, top, 0, 0.008, 0.007, 0.26, '#59636a', 5).box(x, top + 0.26, 0, 0.16, 0.008, 0.024, '#fff1c4', 1);
+    k.cyl(x, top, 0, 0.008, 0.007, 0.26, '#59636a', 14).box(x, top + 0.26, 0, 0.16, 0.008, 0.024, '#fff1c4', 1);
   entrance(p, -0.62, 0.74);
 }

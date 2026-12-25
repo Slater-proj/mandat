@@ -85,6 +85,7 @@ import { Regime } from './regime.tsx';
 import { Rescue, Squad } from './rescue.tsx';
 import { Worksite } from './site.tsx';
 import { Transport } from './sky.tsx';
+import { Stars, starLine } from './stars.tsx';
 import { Networks, Upkeep } from './street.tsx';
 import { Twin } from './twin.tsx';
 import { Squat, Unions } from './unrest.tsx';
@@ -253,6 +254,7 @@ function Ville({ c, view }: { c: CityDTO; view: View }) {
       </Sec>
       <Creeds c={c} />
       <Feasts c={c} />
+      <Stars c={c} />
     </Sheet>
   );
 }
@@ -1389,6 +1391,14 @@ export function Info({ view }: { view: View }) {
           <Face id={a.id} sex={a.sex} age={a.age} mood={a.mood} feel={a.feel} name={a.name} size={96} />
           <blockquote>{a.thought}</blockquote>
         </div>
+        {S.wild.stars
+          .filter((s) => s.i === a.id)
+          .map((s) => (
+            <p class="feel" key={s.i}>
+              <b>Célèbre</b>
+              <span>{starLine(s)}</span>
+            </p>
+          ))}
         <p class="feel">
           <b class={`f-${a.feel}`}>{FEELINGS[a.feel]}</b>
           {a.feelWhy && <span>{a.feelWhy}</span>}

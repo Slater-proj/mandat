@@ -51,13 +51,11 @@ export function fray(st: Streets, m: MarchDTO, near: (x: number, z: number) => b
       home = clear(front - 0.12 - row * 0.2 + (h(2.3) - 0.5) * 0.16);
     let s = home,
       act: Deed | undefined,
-      turn = (h(6.1) - 0.5) * 0.9,
-      goes = false;
+      turn = (h(6.1) - 0.5) * 0.9;
     if (rush > 0.05) {
       s = home - rush * (1 + h(7.7) * 0.7) * Math.max(0.15, 1 - row / 14);
       turn = Math.PI;
       act = 'run';
-      goes = true;
     } else if (throws) {
       // Out to the edge of the heap, one throw, and back among the others.
       const ahead = Math.min(front + 0.37, ...m.bars.map(([b]) => (b > home ? b : 1e9))),
@@ -65,13 +63,12 @@ export function fray(st: Streets, m: MarchDTO, near: (x: number, z: number) => b
         out = beat < 0.24 ? ease(beat / 0.24) : beat < 0.52 ? 1 : beat < 0.76 ? 1 - ease((beat - 0.52) / 0.24) : 0;
       s = home + (edge - home) * out;
       act = beat < 0.24 ? 'run' : beat < 0.4 ? 'aim' : beat < 0.52 ? 'hurl' : beat < 0.76 ? 'run' : 'boo';
-      goes = beat < 0.24 || (beat >= 0.52 && beat < 0.76);
       turn = beat >= 0.52 && beat < 0.76 ? Math.PI : 0;
       const t = ((beat - 0.42) * period) / FLIES;
       if (t > 0 && t < 1.6) shot(st, m, id, edge, side0, t);
     } else act = h(4.4 + Math.floor(T0 / 6)) < 0.45 ? 'boo' : h(9.1) < 0.4 ? 'cheer' : 'idle';
     const p = st.on(m.way, s, throws ? side0 : round(s, side0));
-    v.walker(id, p.x, v.yRoad(p.x, p.z) - 0.012, p.z, p.a + turn, act, goes);
+    v.walker(id, p.x, v.yRoad(p.x, p.z) - 0.012, p.z, p.a + turn, act);
   });
   for (const [b, hp, lit] of m.bars) {
     const p = st.on(m.way, b, 0),
@@ -124,7 +121,7 @@ function shields(st: Streets, m: MarchDTO, front: number, rush: number) {
         : st.on(m.way, line + back, side),
       y = v.yRoad(p.x, p.z),
       a = p.a + Math.PI;
-    v.hand(8e6 + m.i * 80 + i, 'swat', p.x, y, p.z, a, rush > 0.05 ? 'run' : held ? 'guard' : 'idle', rush > 0.05);
+    v.hand(8e6 + m.i * 80 + i, 'swat', p.x, y, p.z, a, rush > 0.05 ? 'run' : held ? 'guard' : 'idle');
     if (held && rank < 2) st.put('shield', p.x + Math.sin(a) * 0.036, y + 0.02, p.z + Math.cos(a) * 0.036, a);
   }
   if (!truck) return;

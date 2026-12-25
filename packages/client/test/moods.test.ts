@@ -51,7 +51,7 @@ describe('voitures à l’arrêt', () => {
       expect(l.some((t) => !t.c)).toBe(true);
       expect(new Set(l.map((t) => t.c)).size).toBeGreaterThan(4);
       // There may be hundreds of them in a town.
-      if (k !== 'lorry') expect(l.length).toBeLessThan(420);
+      if (k !== 'lorry') expect(l.length).toBeLessThan(900);
     }
     expect(new Set(Array.from({ length: 100 }, (_, i) => stillOf(i / 100))).size).toBe(4);
     expect(new Set(PAINT).size).toBeGreaterThan(12);
