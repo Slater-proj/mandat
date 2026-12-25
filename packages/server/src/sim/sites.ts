@@ -75,7 +75,8 @@ export interface Site {
   /** Tick its progress was last counted. */
   at: number;
 }
-const isPublic = (t: BType) => BUILDINGS[t].cat !== 'zone';
+/** Works of the town hall: its own buildings, and those it looks after since they were listed. */
+export const isPublic = (b: Building) => BUILDINGS[b.type].cat !== 'zone' || !!b.listed;
 /** The building is closed while such works last; the others go on around those inside. */
 export const closes = (k: JobKind) => k === 'new' || k === 'fix' || k === 'wing' || k === 'gear';
 
@@ -153,7 +154,7 @@ const MAKE_DO = 48;
  */
 function supply(w: World, c: City, b: Building, s: Site) {
   const { phase } = phaseAt(s.k, s.u),
-    ours = isPublic(b.type),
+    ours = isPublic(b),
     sealed = cutOff(w, c);
   let blocked = false;
   for (const k of MATERIALS) {
@@ -349,7 +350,7 @@ export function siteOrder(w: World, c: City, q: { id: number; do: 'rush' | 'nigh
   const b = w.buildings.get(q.id),
     s = b?.site;
   if (!b || !s || b.city !== c.id) return no('Aucun chantier à vous ici');
-  if (!isPublic(b.type)) return no('Ce chantier est privé : son propriétaire décide');
+  if (!isPublic(b)) return no('Ce chantier est privé : son propriétaire décide');
   const pay = (v: number) => {
     if (c.money < v) return false;
     c.money -= v;
@@ -425,7 +426,7 @@ export function worksiteDTO(w: World, b: Building): WorksiteDTO | null {
   const s = b.site;
   if (!s) return null;
   const c = w.cities[b.city],
-    ours = isPublic(b.type),
+    ours = isPublic(b),
     end = closes(s.k) ? b.ready : eta(w, b, s);
   return {
     ...siteDTO(s),

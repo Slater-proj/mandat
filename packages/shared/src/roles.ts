@@ -33,7 +33,7 @@ export const ROLES: Record<string, Role> = {
     name: 'Entrepreneur',
     desc: 'Vous rachetez des commerces et encaissez leurs bénéfices chaque jour.',
     acts: {
-      buyshop: { name: 'Racheter un commerce', desc: '2 500 € pour une boutique du quartier', wait: 2 },
+      buyshop: { name: 'Racheter un commerce', desc: 'Une boutique du quartier, au prix du marché', wait: 2 },
       hire: { name: 'Embaucher un chômeur', desc: 'Il s’en souviendra longtemps', wait: 2 },
       sellshop: { name: 'Revendre un commerce', desc: 'Au prix du marché', wait: 1 },
     },

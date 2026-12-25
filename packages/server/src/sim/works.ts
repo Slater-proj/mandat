@@ -29,6 +29,7 @@ import { dig, industryDaily, surplus } from './economy.ts';
 import { decay, upkeepOf, vigour } from './evolve.ts';
 import { collapse } from './hazards.ts';
 import { visits } from './marvels.ts';
+import { market, sale } from './needs.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
@@ -112,6 +113,7 @@ export function productionDaily(w: World, c: City): number {
     handled = 0;
   const r = w.rng,
     list = [...w.buildings.values()].filter((b) => b.city === c.id && !b.dead);
+  const pull = market(w, c);
   for (const b of list) {
     b.out = '';
     if (!b.on) continue;
@@ -187,7 +189,7 @@ export function productionDaily(w: World, c: City): number {
         break;
       }
       case 'com': {
-        const q = Math.min(n * 1.4, c.stock.goods);
+        const q = sale(w, c, b, pull);
         consume(w, c, 'goods', q);
         b.cash += q * 0.8; // local supply is cheaper: better margins
         b.out = `${Math.round(q)} marchandises vendues`;
@@ -306,7 +308,8 @@ export function restore(w: World, b: Building) {
   b.hp = 100;
   b.cash = 0;
   b.why = 'En chantier';
-  b.born = w.day;
+  // A listed building is saved as it was, age included.
+  if (!b.listed) b.born = w.day;
   w.bVersion++;
   w.dirtyBuildings.add(b.id);
   begin(w, b, 'fix');

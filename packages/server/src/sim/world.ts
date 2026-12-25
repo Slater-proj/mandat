@@ -131,7 +131,7 @@ import type { Site } from './sites.ts';
 import { type General, newGeneral } from './tactics.ts';
 import { reached, seedFlora } from './terrain.ts';
 import { loadsOf, type Run } from './trucks.ts';
-import { type CityV21, migrate20 } from './upgrade21.ts';
+import { type CityV21, migrate20, needsBuilding, needsV21 } from './upgrade21.ts';
 import { CONVICTION } from './views.ts';
 
 export type Act =
@@ -279,6 +279,10 @@ export interface Building {
   look: number;
   /** Days without a street or a track to its door. */
   cut?: number;
+  /** Homes: how well the needs of its people are met, 0 to 100, slowly (see needs.ts). */
+  ease: number;
+  /** Day it was listed as part of the heritage, 0 when it is not (see listing.ts). */
+  listed: number;
   /** Private company running the plant: its treasury, and what it owes the city each day. */
   firm: { cash: number; due: number } | null;
   /** Works under way: phase, crew, materials (see sites.ts). */
@@ -962,7 +966,7 @@ export class World {
   landVersion = 1;
   /** Undo history of each player, never saved (see edit.ts). */
   journal = new Map<number, Journal>();
-  /** Intensity of burning cells, 0 to 4: follows `flames`, not saved. */
+  /** Intensity of burning cells, 0 to 4: follows `flames`. */
   heat = new Map<number, number>();
   /** True while a god-mode command runs: no compensation, no construction delay. */
   divine = false;
@@ -1068,8 +1072,15 @@ export class World {
   get day() {
     return Math.floor(this.tick / TICKS_PER_DAY);
   }
+  /** Asked several times by every decision: worked out once per tick. */
+  private page = calendar(0);
+  private pageTick = 0;
   get cal() {
-    return calendar(this.tick);
+    if (this.pageTick !== this.tick) {
+      this.pageTick = this.tick;
+      this.page = calendar(this.tick);
+    }
+    return this.page;
   }
   /** What one sees by the window: hour of the sun, season of the sky, and the same with how much of it has gone. */
   get sky() {
@@ -1427,6 +1438,8 @@ export function serialize(w: World): string {
     wars: w.wars,
     news: w.news,
     weather: w.weather,
+    // In the order they were lit: a fire read again must burn as it would have.
+    fires: [...w.flames].map((i) => [i, w.heat.get(i) ?? 1]),
     ...Object.fromEntries(FIELDS.map((k) => [k, w[k]])),
   });
 }
@@ -1508,6 +1521,8 @@ export function deserialize(json: string): World {
   if (d.v === 18) migrate18(d);
   if (d.v === 19) migrate19(d);
   if (d.v === 20) migrate20(d);
+  // Worlds saved while 1.8 was being written lack what came last.
+  if (d.v === 21 && d.cities.some((c: City) => !c.heirlooms)) needsV21(d);
   if (d.v !== 21) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
@@ -1548,8 +1563,13 @@ export function deserialize(json: string): World {
     w.buildings.set(b.id, b);
     for (const i of w.footprint(b.x, b.y, b.n)) w.at[i] = b.id;
   }
+  for (const [i, h] of (d.fires ?? []) as [number, number][]) {
+    w.flames.add(i);
+    w.heat.set(i, h);
+  }
+  // Saves older than that list: every fire is an ordinary one.
   for (let i = 0; i < CELLS; i++)
-    if (w.burn[i] && w.burn[i] < ASH) {
+    if (w.burn[i] && w.burn[i] < ASH && !w.flames.has(i)) {
       w.flames.add(i);
       w.heat.set(i, 1);
     }
@@ -1895,6 +1915,7 @@ export const buildingV3 = () => ({
   ask: 0,
   keep: 0,
   firm: null as { cash: number; due: number } | null,
+  ...needsBuilding(),
   ...buildingV15(),
 });
 export const cityV3 = () => ({

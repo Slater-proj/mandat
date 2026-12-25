@@ -86,6 +86,7 @@ export type PanelId =
   | 'rescue'
   | 'quests'
   | 'crafts'
+  | 'needs'
   | 'world';
 export type Tool =
   | { k: 'road'; level: 1 | 2 | 3 }
@@ -403,6 +404,12 @@ export function comeBack() {
   S.status = 'login';
   open();
 }
+/** Back to the front door, with the reason. Nothing will try again by itself. */
+function leave(why: string) {
+  cred = null;
+  S.me = null;
+  S.error = why;
+}
 function open() {
   if (ws && ws.readyState <= 1) {
     if (ws.readyState === 1 && cred) send({ t: 'hello', ...cred });
@@ -423,17 +430,21 @@ function open() {
     if (e.code >= 4000) {
       // The next world may not have the size this page was built for.
       if (e.code === 4001 && was === 'live') return location.reload();
-      cred = null;
-      S.error = e.reason;
+      leave(e.reason);
     }
     S.status = 'offline';
-    // The answer will never come through a new connection.
+    // The answers will never come through a new connection.
     if (S.counsel === 'wait' || S.counsel?.wait) S.counsel = null;
+    if (S.twin && !S.twin.r) S.twin = null;
+    S.chat.wait = false;
+    for (const f of [...asked.values()]) f(false);
+    asked.clear();
+    // Signed in with a pass: only the player knows the password.
+    if (S.me && !cred) leave('Connexion perdue : entrez votre mot de passe pour revenir');
     if (cred && was !== 'offline') {
-      if (was === 'login' && retry > 2) {
-        S.error = 'Serveur injoignable';
-        cred = null;
-      } else
+      // Someone in the middle of a game waits for the server for as long as it takes to start again.
+      if (was === 'login' && retry > 2 && !S.me) leave('Serveur injoignable');
+      else
         setTimeout(
           () => {
             S.status = 'login';
@@ -545,6 +556,7 @@ function receive(m: ServerMsg) {
       }
       S.game = m.game;
       S.status = 'live';
+      S.error = '';
       S.me = m.me;
       S.tick = clock = m.tick;
       clockAt = performance.now();
@@ -789,9 +801,8 @@ function receive(m: ServerMsg) {
       return;
     case 'error':
       if (S.status === 'login') {
-        S.error = m.msg;
+        leave(m.msg);
         S.status = 'offline';
-        cred = null;
         ws?.close();
       } else toast(m.msg, true);
       break;

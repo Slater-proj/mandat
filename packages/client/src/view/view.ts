@@ -145,6 +145,7 @@ import { blades, bus, capsule, model, variants, walker } from './models.ts';
 import { LINE, whereabouts } from './pavement.ts';
 import { Pilot } from './pilot.ts';
 import { anchor, bother, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
+import { Plaques } from './plaques.ts';
 import { ASTRIDE, pose, SEATED } from './poses.ts';
 import { land, open, sky, street, swap, twin, walls, weather } from './real.ts';
 import { busy, type Floor, gang, inWorks, props, step, steps, top, turned, works } from './rise.ts';
@@ -1020,6 +1021,7 @@ export class View {
   private home = new Map<number, number>();
   private life!: Life;
   private alps!: Alps;
+  private plaques!: Plaques;
   private wasUnder = false;
   /** Pointer of the building grid: x, z, strength, reach. */
   private mesh = { uPen: { value: new T.Vector4(0, 0, 0, 14) } };
@@ -1171,6 +1173,7 @@ export class View {
     this.mist = new Mist(this.scene, this.bed, HS);
     this.life = new Life(this, this.bMat, A, livery(lit({}, true)));
     this.alps = new Alps(this, this.life, this.bMat);
+    this.plaques = new Plaques(this.scene, this.bMat);
     this.pilot = new Pilot(this);
     this.people = new Crowd(this.scene);
     this.traffic = new Traffic(this.scene, V, (x, z) => this.yRoad(x, z));
@@ -1704,6 +1707,7 @@ export class View {
     this.lamps.instanceMatrix.needsUpdate = true;
   }
   private buildBuildings() {
+    this.plaques.update((b) => this.yBase(b.x, b.y, b.n), facing);
     const by = new Map<string, number[]>();
     let nb = 0;
     this.smokers = [];
@@ -4285,6 +4289,7 @@ export class View {
     for (const a of this.actors) a.visible = !on;
     this.beams.visible = !on;
     this.people.hide(on);
+    this.plaques.hide(on);
     this.traffic.hide(on);
     this.life.underground(on);
   }

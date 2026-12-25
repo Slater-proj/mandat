@@ -22,7 +22,7 @@ import { call } from './calls.ts';
 import { apply } from './commands.ts';
 import { remember, setJob } from './people.ts';
 import { clamp } from './rng.ts';
-import { closes, type Site } from './sites.ts';
+import { closes, isPublic, type Site } from './sites.ts';
 import { parkedAt, scrap } from './trucks.ts';
 import type { Agent, Building, City, World } from './world.ts';
 
@@ -97,14 +97,16 @@ const CARE: Record<Tender, number> = { sure: 0.7, cheap: 1.6, fast: 1.3, local: 
 export function award(w: World, c: City, b: Building, s: Site, firm?: number) {
   const old = firmOf(w, s.firm);
   if (old) old.sites = old.sites.filter((i) => i !== b.id);
-  const ours = BUILDINGS[b.type].cat !== 'zone',
+  const ours = isPublic(b),
     rule: Tender = ours ? c.tender : 'local',
     score = (o: BidDTO) =>
-      rule === 'cheap'
+      // Listed walls go to those who know old stone, whatever the rule says.
+      (b.listed && firmOf(w, o.firm)?.skill === 'old' ? 200 : 0) +
+      (rule === 'cheap'
         ? -o.price * 100
         : rule === 'fast'
           ? o.pace * 100
-          : (rule === 'local' && o.firm ? 40 : 0) + o.rep + o.pace * 20,
+          : (rule === 'local' && o.firm ? 40 : 0) + o.rep + o.pace * 20),
     l = offersFor(w, c, b, s).filter((o) => firm === undefined || o.firm === firm),
     o = l.length ? l.reduce((p, q) => (score(q) > score(p) ? q : p)) : { firm: 0, pace: 1, rep: 58 },
     f = firmOf(w, o.firm);
@@ -314,7 +316,7 @@ export function foreman(w: World, c: City, p: { honest: number; skill: number; s
   }
   for (const b of w.of(c.id, 'hall').length ? w.buildings.values() : []) {
     const s = b.site;
-    if (!s || b.city !== c.id || BUILDINGS[b.type].cat === 'zone' || s.wait !== 'mat') continue;
+    if (!s || b.city !== c.id || !isPublic(b) || s.wait !== 'mat') continue;
     if (w.tick - s.since < (110 - p.skill) * 2 || c.money < reserve * 0.5 + 1200) continue;
     apply(w, c, { k: 'site', id: b.id, do: 'rush' });
     return;
