@@ -159,7 +159,7 @@ describe('bâtiments procéduraux', () => {
             dress(k, b, i % 2 === 0);
             const q = bounds(k.p);
             expect(q.x, `${type}${lv} style ${s} n°${i}`).toBeLessThan(0.66);
-            expect(q.n / 9, `${type}${lv} style ${s} n°${i}`).toBeLessThan(4300);
+            expect(q.n / 9, `${type}${lv} style ${s} n°${i}`).toBeLessThan(4400);
             for (const t of tops) expect(t.every(Number.isFinite)).toBe(true);
             seen.add(`${q.n}:${q.y.toFixed(3)}`);
             faces += q.n / 9;

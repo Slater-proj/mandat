@@ -52,6 +52,7 @@ import { gear } from './models.ts';
 import { kerbside, type Plan, plan, sideOf, whereabouts } from './pavement.ts';
 import { bumpy, lights, ruleOf } from './rules.ts';
 import { type Run, rushing } from './sirens.ts';
+import type { Pole } from './solids.ts';
 import { bore, depthOf } from './tunnel.ts';
 import { TRACK } from './ways.ts';
 
@@ -169,7 +170,8 @@ export class Traffic {
   private comers = new Map<number, (Comer & { v: number; hot: boolean })[]>();
   /** Ways into a junction that somebody is crossing on foot. */
   private afoot = new Map<number, Set<number>>();
-  private signals: { i: number; r: Rule; axis: number; x: number; z: number; a: number }[] = [];
+  /** `down`: thrown to the ground, and which way. */
+  private signals: { i: number; r: Rule; axis: number; x: number; z: number; a: number; down?: number }[] = [];
   /** Small lamps: brakes, indicators and traffic lights. */
   private glow: T.InstancedMesh;
   private lit = 0;
@@ -277,6 +279,18 @@ export class Traffic {
       }
     }
   }
+  /** Signals and signs that still stand around a point. */
+  poles(x: number, z: number, r: number): Pole[] {
+    return this.signals
+      .filter((s) => s.down === undefined && Math.abs(s.x - x) < r && Math.abs(s.z - z) < r)
+      .map((s) => ({
+        x: s.x,
+        z: s.z,
+        fell: (a) => {
+          s.down = a;
+        },
+      }));
+  }
   private bulb(x: number, y: number, z: number, a: number, color: string, k = 1, tall = k) {
     if (this.lit >= this.glow.instanceMatrix.count) return;
     this.m4.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(0, a, 0, 'YXZ')), this.s.set(k, tall, k));
@@ -287,6 +301,18 @@ export class Traffic {
     for (const s of this.signals) {
       if (!seen(s.x, s.z)) continue;
       const y = this.yDeck(s.x, s.z);
+      if (s.down !== undefined) {
+        this.put(
+          s.r === 'light' ? 'light' : s.r === 'stop' ? 'signStop' : 'signYield',
+          n,
+          s.x,
+          y + 0.015,
+          s.z,
+          s.down,
+          1.5,
+        );
+        continue;
+      }
       if (s.r !== 'light') {
         this.put(s.r === 'stop' ? 'signStop' : 'signYield', n, s.x, y, s.z, s.a);
         continue;

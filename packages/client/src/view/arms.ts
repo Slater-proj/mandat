@@ -1,234 +1,20 @@
-/** Weapons and fighting vehicles seen from close: same workshop as the building machines. Everything faces +z. */
+/** Fighting vehicles seen from close: same workshop as the building machines. Everything faces +z. */
 
 import type { UnitKind } from '@mandat/shared';
 import * as T from 'three';
 import type { Copter, Hull } from '../drive/trooper.ts';
 import { alike, repaint } from './camo.ts';
-import { Body, type Stuff } from './shop.ts';
+import { Body } from './shop.ts';
 
 const GUN = '#23262a',
-  POLY = '#33382f',
   GREEN = '#5d6846',
   DEEP = '#454f36',
-  IRON = '#50565b',
-  SLEEVE = '#5f6b49';
+  IRON = '#50565b';
 
-type P3 = [number, number, number];
-/** A round-ended bar: fingers, sleeves. */
-function cap(b: Body, k: Stuff, p: P3, q: P3, r: number, c: string) {
-  const A = new T.Vector3(...p),
-    d = new T.Vector3(...q).sub(A),
-    g = new T.CapsuleGeometry(r, d.length(), 5, 12);
-  g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.clone().normalize()));
-  g.translate(A.x + d.x / 2, A.y + d.y / 2, A.z + d.z / 2);
-  b.add(k, g, c);
-}
-/** The short tube of a red dot sight, hollow, around the line of sight. */
-function sightRing(z: number) {
-  const g = new T.LatheGeometry(
-    [
-      [0.0335, 0],
-      [0.0385, 0],
-      [0.0385, 0.055],
-      [0.0335, 0.055],
-      [0.0335, 0],
-    ].map(([r, y]) => new T.Vector2(r, y)),
-    28,
-  );
-  g.rotateX(Math.PI / 2);
-  g.translate(0, 0, z);
-  return g;
-}
-/** A gloved hand closed around something: palm, four fingers, a thumb. `s`: 1 when the palm is on the +x side. */
-function hand(b: Body, [x, y, z]: P3, s: number, tilt: number, wide: number) {
-  const GLOVE = '#2e3029',
-    PALM = '#3b3a2e';
-  b.box('matte', x + s * wide, y - 0.045, z, 0.034, 0.088, 0.086, PALM, tilt);
-  for (let i = 0; i < 4; i++) {
-    const h = y + 0.03 - i * 0.021,
-      f = z + 0.03 + i * tilt * 0.02;
-    cap(b, 'matte', [x + s * wide, h, f + 0.014], [x - s * (wide - 0.006), h - 0.003, f + 0.03], 0.0108, GLOVE);
-    cap(
-      b,
-      'matte',
-      [x - s * (wide - 0.002), h - 0.003, f + 0.028],
-      [x - s * (wide + 0.002), h - 0.005, f + 0.002],
-      0.0102,
-      GLOVE,
-    );
-  }
-  cap(b, 'matte', [x + s * wide, y + 0.022, z - 0.016], [x + s * wide * 0.4, y + 0.052, z + 0.02], 0.012, GLOVE);
-}
-function sleeve(b: Body, p: P3, elbow: P3) {
-  const at = (k: number): P3 => [
-    p[0] + (elbow[0] - p[0]) * k,
-    p[1] + (elbow[1] - p[1]) * k,
-    p[2] + (elbow[2] - p[2]) * k,
-  ];
-  b.rod('matte', at(0.02), at(0.14), 0.036, '#2e3029', 0.031, 18);
-  b.rod('matte', at(0.13), at(1), 0.066, SLEEVE, 0.042, 20);
-  // Folds of the cloth, and a watch on the cuff.
-  for (let i = 0; i < 4; i++)
-    b.rod('matte', at(0.2 + i * 0.13), at(0.235 + i * 0.13), 0.049 + i * 0.0035, '#566242', 0.047 + i * 0.0035, 20);
-}
-/**
- * Rifle or launcher in both hands. The origin is the eye when it aims; `bolt` slides at each round, `mag` drops on
- * reload. Drawn ten times too large, then reduced, so that small parts keep their rounded edges.
- */
-/** `bare`: the weapon alone, for the hands of a real body. */
-export function held(kind: 'rifle' | 'tube', bare = false) {
-  const g = new T.Group(),
-    all = new T.Group(),
-    b = new Body();
-  let bolt: T.Object3D | null = null,
-    mag: T.Object3D | null = null;
-  if (kind === 'rifle') {
-    b.slab(
-      'steel',
-      [
-        [0.11, -0.122],
-        [0.5, -0.122],
-        [0.5, -0.062],
-        [0.17, -0.056],
-        [0.11, -0.075],
-      ],
-      0.05,
-      GUN,
-      0,
-      0.007,
-    )
-      .slab(
-        'matte',
-        [
-          [0.2, -0.15],
-          [0.47, -0.15],
-          [0.47, -0.118],
-          [0.2, -0.118],
-        ],
-        0.044,
-        POLY,
-      )
-      .box('steel', 0, -0.058, 0.44, 0.024, 0.012, 0.56, GUN)
-      .rod('matte', [0, -0.092, 0.5], [0, -0.092, 0.81], 0.035, POLY, 0.032, 8)
-      .rod('steel', [0, -0.092, 0.8], [0, -0.092, 0.98], 0.0115, GUN)
-      .rod('steel', [0, -0.092, 0.97], [0, -0.092, 1.06], 0.0175, GUN)
-      .rod('steel', [0, -0.098, -0.12], [0, -0.098, 0.12], 0.0155, GUN)
-      .slab(
-        'matte',
-        [
-          [-0.27, -0.25],
-          [-0.25, -0.115],
-          [0.02, -0.115],
-          [0.02, -0.142],
-          [-0.15, -0.172],
-          [-0.215, -0.25],
-        ],
-        0.04,
-        POLY,
-        0,
-        0.007,
-      )
-      .slab(
-        'matte',
-        [
-          [0.155, -0.14],
-          [0.225, -0.14],
-          [0.195, -0.25],
-          [0.125, -0.24],
-        ],
-        0.036,
-        POLY,
-        0,
-        0.008,
-      )
-      .rod('steel', [0, -0.178, 0.225], [0, -0.178, 0.31], 0.004, GUN)
-      .rod('steel', [0, -0.178, 0.31], [0, -0.148, 0.325], 0.004, GUN)
-      .rod('steel', [0, -0.146, 0.262], [0, -0.17, 0.255], 0.004, '#777d82')
-      .box('steel', 0, -0.05, 0.345, 0.036, 0.016, 0.075, GUN)
-      .box('steel', 0, -0.048, 0.775, 0.008, 0.034, 0.008, GUN);
-    for (let i = 0; i < 13; i++) b.box('matte', 0, -0.048, 0.42 + i * 0.027, 0.025, 0.005, 0.012, '#121416');
-    for (const s of [-1, 1])
-      for (let i = 0; i < 4; i++) b.box('matte', s * 0.0315, -0.1, 0.55 + i * 0.065, 0.006, 0.016, 0.042, '#0f1112');
-    // Red dot sight: a short tube one looks through.
-    b.add('steel', sightRing(0.32), '#191b1e')
-      .rod('steel', [-0.038, 0.0, 0.347], [-0.05, 0.0, 0.347], 0.01, GUN)
-      .rod('lamp', [0, 0, 0.36], [0, 0, 0.3605], 0.0013, '#ff1408');
-    bolt = new Body().box('steel', -0.0245, -0.1, 0.37, 0.007, 0.022, 0.09, '#9aa0a5').build(false);
-    mag = new Body()
-      .slab(
-        'matte',
-        [
-          [0.335, -0.14],
-          [0.42, -0.14],
-          [0.436, -0.21],
-          [0.47, -0.29],
-          [0.39, -0.312],
-          [0.354, -0.22],
-        ],
-        0.032,
-        '#202428',
-        0,
-        0.006,
-      )
-      .build(false);
-    all.add(bolt, mag);
-    if (!bare) {
-      hand(b, [0, -0.185, 0.165], -1, -0.25, 0.022);
-      cap(b, 'matte', [-0.026, -0.14, 0.2], [-0.026, -0.138, 0.265], 0.0105, '#2e3029');
-      sleeve(b, [-0.026, -0.2, 0.13], [-0.3, -0.62, -0.42]);
-      hand(b, [0, -0.128, 0.63], 1, 0, 0.034);
-      sleeve(b, [0.036, -0.155, 0.6], [0.42, -0.82, -0.05]);
-    }
-  } else {
-    // The tube rests on the shoulder, to the right of the eye; the sight hangs on its left.
-    const X = -0.1,
-      Y = -0.075,
-      tube = (k: Stuff, z0: number, z1: number, r: number, c: string, r2 = r) =>
-        b.rod(k, [X, Y, z0], [X, Y, z1], r, c, r2, 28);
-    tube('paint', 0.02, 0.86, 0.06, GREEN);
-    tube('matte', 0.85, 0.91, 0.072, GUN);
-    tube('matte', 0.0, 0.06, 0.072, GUN, 0.064);
-    tube('steel', 0.9, 1.0, 0.048, '#a03a2c', 0.012);
-    tube('paint', 0.42, 0.445, 0.062, '#d9b23c');
-    b.add('steel', sightRing(0.3), '#191b1e')
-      .box('steel', -0.03, -0.055, 0.327, 0.05, 0.018, 0.05, GUN)
-      .rod('lamp', [0, 0, 0.36], [0, 0, 0.3605], 0.0013, '#ff1408')
-      .slab(
-        'matte',
-        [
-          [0.19, -0.13],
-          [0.26, -0.13],
-          [0.23, -0.25],
-          [0.165, -0.24],
-        ],
-        0.036,
-        POLY,
-        X,
-        0.008,
-      );
-    if (!bare) {
-      hand(b, [X, -0.185, 0.2], -1, -0.25, 0.022);
-      sleeve(b, [X - 0.026, -0.2, 0.17], [-0.36, -0.64, -0.38]);
-      hand(b, [X, -0.13, 0.6], 1, 0, 0.05);
-      sleeve(b, [X + 0.05, -0.165, 0.57], [0.4, -0.82, -0.06]);
-    }
-  }
-  all.add(b.build(false));
-  all.scale.setScalar(0.1);
-  g.add(all);
-  return { g, bolt, mag, muzzle: kind === 'rifle' ? 0.107 : 0.105 };
-}
-
-/** Weapon carried by somebody else, in its own units: it is laid in their hands by cast.ts. */
-export function carried(kind: 'rifle' | 'tube') {
-  const h = held(kind, true),
-    all = h.g.children[0];
-  all.scale.setScalar(1);
-  if (kind === 'tube') all.position.set(0.1, 0.075, 0);
-  return h.g;
-}
 /** How a vehicle stands: driven by the player, or by the server. */
-export type Stand = Pick<Hull, 'x' | 'y' | 'z' | 'a' | 'pitch' | 'roll' | 'top' | 'lift' | 'roller' | 'rock'>;
+export type Stand = Pick<Hull, 'x' | 'y' | 'z' | 'a' | 'pitch' | 'roll' | 'top' | 'lift' | 'roller' | 'rock'> & {
+  twist?: number;
+};
 /** A caterpillar track: flat under the road wheels, up to the two end wheels, and back above. All in the side plane. */
 const FLAT = 0.2,
   END: [number, number] = [0.07, 0.2475],
@@ -439,11 +225,13 @@ export class Armour {
     this.turret.rotation.y = d.top - d.a;
     this.gun.rotation.x = -d.lift;
     this.gun.position.z = -recoil * 0.035;
-    for (const w of this.wheels) w.rotation.x = d.roller / 0.036;
+    // One track runs further than the other in a bend.
+    for (const w of this.wheels)
+      w.rotation.x = (d.roller - Math.sign(w.position.x) * (d.twist ?? 0)) / 0.036 / this.size;
     const n = 64;
     for (let k = 0; k < 2; k++)
       for (let i = 0; i < n; i++) {
-        const [y, z, a] = shoeAt((i / n) * TRACK - d.roller / this.size);
+        const [y, z, a] = shoeAt((i / n) * TRACK - (d.roller + (k ? -1 : 1) * (d.twist ?? 0)) / this.size);
         this.q.setFromAxisAngle(this.ex, a);
         this.pads.setMatrixAt(
           k * n + i,

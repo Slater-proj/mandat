@@ -371,7 +371,12 @@ export class Life {
     this.rings = add(ring, new T.MeshBasicMaterial({ ...flat, color: '#8dffb0', opacity: 0.9 }), 200);
     this.rings.renderOrder = 7;
     const dust = new Dust(v.scene);
-    this.field = new Field(v.scene, dust, (x, z) => Math.max(SEA, v.yRoad(x, z)) - 0.02);
+    this.field = new Field(
+      v.scene,
+      dust,
+      (x, z) => Math.max(SEA, v.yRoad(x, z)) - 0.02,
+      (x, z, id) => v.around(x, z, id),
+    );
     this.yards = new Yards(v.scene, mat, v);
     this.garrisons = new Garrisons(
       v.scene,
@@ -420,6 +425,7 @@ export class Life {
   private convoys: Convoys;
   private rockets: Rockets;
   private boom(f: FxDTO) {
+    this.v.pilot?.war?.hear(f);
     const window = this.garrisons.hear(f, performance.now() / 1000);
     if (!window) this.field.hear(f, performance.now() / 1000);
     const t = performance.now() / 1000 + Math.random() * 0.5;

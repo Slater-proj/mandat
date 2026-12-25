@@ -2,11 +2,11 @@
 
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { carried } from './arms.ts';
 import { ARMY, CAMO, white } from './camo.ts';
 import { Cast, type Who } from './cast.ts';
 import { BODY, type Pose } from './poses.ts';
 import { Ranks } from './ranks.ts';
+import { carried } from './weapons.ts';
 
 /** Parts of the body, as the shader knows them. */
 const PART = { torso: 0, thighL: 1, shinL: 2, thighR: 3, shinR: 4, upL: 5, foreL: 6, upR: 7, foreR: 8 } as const;

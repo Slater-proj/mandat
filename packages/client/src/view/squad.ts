@@ -22,6 +22,8 @@ export interface Man {
   shot: number;
   /** Fate, 0 to 1: some die at once, most are hurt. */
   luck: number;
+  /** Hand kept on the wall when going around something: 1 or -1. */
+  side: number;
   /** Comrade being pulled out. */
   mate: Man | null;
 }
@@ -86,11 +88,27 @@ function recruit(u: Unit, i: number, rnd: () => number): Man {
     dive: 0,
     shot: -9,
     luck: rnd(),
+    side: i % 2 ? 1 : -1,
     mate: null,
   };
 }
-/** One step. `n`: soldiers of a full squad. `wide`: scale of the drawing, larger from afar. */
-export function drill(q: Squad, u: Unit | null, n: number, sec: number, dt: number, wide = 1, rnd = Math.random) {
+/** Room between a man and a wall: his shoulders. */
+const ELBOW = 0.03,
+  TURNS = [0, 0.4, 0.8, 1.2, 1.57, 1.95, -0.4, -0.8, -1.2, -1.57, 2.4];
+/**
+ * One step. `n`: soldiers of a full squad. `wide`: scale of the drawing, larger from afar. `solid`: walls, trunks and
+ * vehicles, that men go around; without it the ground is open.
+ */
+export function drill(
+  q: Squad,
+  u: Unit | null,
+  n: number,
+  sec: number,
+  dt: number,
+  wide = 1,
+  rnd = Math.random,
+  solid?: (x: number, z: number) => boolean,
+) {
   const up = q.men.filter((m) => m.state === 'up');
   if (u) {
     q.x = u.x;
@@ -160,6 +178,12 @@ export function drill(q: Squad, u: Unit | null, n: number, sec: number, dt: numb
       } else if (w.state === 'down') [X, Z] = [w.x, w.z];
       else m.mate = null;
     }
+    // His place is inside a wall: closer to the others.
+    if (solid && !w)
+      for (let k = 0; k < 4 && solid(X, Z); k++) {
+        X += (q.x - X) * 0.34;
+        Z += (q.z - Z) * 0.34;
+      }
     const dx = X - m.x,
       dz = Z - m.z,
       d = Math.hypot(dx, dz),
@@ -175,8 +199,26 @@ export function drill(q: Squad, u: Unit | null, n: number, sec: number, dt: numb
     m.v += (want - m.v) * Math.min(1, dt * 9);
     if (d > 1e-4) {
       const go = Math.min(d, m.v * dt);
-      m.x += (dx / d) * go;
-      m.z += (dz / d) * go;
+      let [ux, uz] = [dx / d, dz / d];
+      // Something ahead: along it, on the side already chosen; back out of what has closed on him.
+      if (solid && go > 1e-5 && !solid(m.x, m.z)) {
+        const free = TURNS.find((t) => {
+          const r = t * m.side,
+            [vx, vz] = [ux * Math.cos(r) - uz * Math.sin(r), ux * Math.sin(r) + uz * Math.cos(r)],
+            [px, pz] = [m.x + vx * go, m.z + vz * go];
+          return !solid(px, pz) && !solid(px + vx * ELBOW, pz + vz * ELBOW);
+        });
+        if (free === undefined) {
+          m.side = -m.side;
+          m.v = 0;
+          continue;
+        }
+        if (free < 0) m.side = -m.side;
+        const r = Math.abs(free) * m.side;
+        [ux, uz] = [ux * Math.cos(r) - uz * Math.sin(r), ux * Math.sin(r) + uz * Math.cos(r)];
+      }
+      m.x += ux * go;
+      m.z += uz * go;
     }
     m.p += (m.v / wide) * dt * 26;
     const face =

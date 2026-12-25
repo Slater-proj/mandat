@@ -180,10 +180,20 @@ export const Command = z.discriminatedUnion('k', [
       .min(0)
       .refine((v) => v <= MAP),
     s: z.number().int().min(0).max(2),
+    /** Says they are behind a wall or a pile of logs, see works.ts; the comrades hold their fire, fire or pin down. */
+    cover: z.boolean().optional(),
+    squad: z.number().int().min(0).max(2).optional(),
+    /** Dresses the wounds of the squad; throws smoke at X, Y. */
+    aid: z.boolean().optional(),
+    smoke: z.boolean().optional(),
+    /** Engineers pile sandbags in front of them, in this direction. */
+    build: z.number().min(-10).max(10).optional(),
     /** Hits on a unit or on a building. */
     n: z.number().int().min(0).max(12).optional(),
     foe: z.number().int().optional(),
     at: z.number().int().optional(),
+    /** With the second weapon: machine gun of a tank, carbine of a gunner. */
+    small: z.boolean().optional(),
     /** A grenade, and where it lands. */
     nade: z.boolean().optional(),
     X: z

@@ -63,4 +63,14 @@ describe('une escouade, soldat par soldat', () => {
     play(q, null, 27, 2);
     expect(q.men).toHaveLength(0);
   });
+  it('les hommes contournent un mur sans jamais y entrer et retrouvent leur place', () => {
+    const wall = (x: number, z: number) => x > 4.6 && x < 5.4 && z > 5.6 && z < 5.75,
+      q = muster(at({ z: 5.2 }), 5, seeded());
+    for (let i = 0; i < 30 * 14; i++) {
+      const u = at({ z: Math.min(6.4, 5.2 + i / 200) });
+      drill(q, u, 5, i / 30, 1 / 30, 1, seeded(), wall);
+      for (const m of q.men) expect(wall(m.x, m.z), `pas ${i}`).toBe(false);
+    }
+    for (const m of q.men) expect(m.z).toBeGreaterThan(5.75);
+  });
 });

@@ -21,6 +21,8 @@ import {
   extend,
   firmOfTruck,
   GARDENS,
+  type Ground,
+  gapTo,
   genOf,
   HAUL_HUES,
   HIGHLAND,
@@ -60,11 +62,13 @@ import {
   type TripDTO,
   taken,
   trace,
+  UNITS,
   UNMOWN,
   VEINS,
   WATER,
   wearOf,
   whiteAt,
+  workAt,
   YOUNG,
 } from '@mandat/shared';
 import * as T from 'three';
@@ -113,7 +117,20 @@ import { FLUES } from './estates.ts';
 import { FACADE, POOL, pools } from './facade.ts';
 import { Closet, clad, folkMaterial, hand, wear } from './figures.ts';
 import { FLEET, headlight, headlightMat, isCar, LIVERY, PAINT, vehicle, vehicleOf } from './fleet.ts';
-import { BED, BLOOM, CATTAIL, HAY, HAZEL, HERBS, herbTint, patch, STACK, STUMP, undergrowth } from './flora.ts';
+import {
+  BED,
+  BLOOM,
+  CATTAIL,
+  HAY,
+  HAZEL,
+  HERBS,
+  herbTint,
+  patch,
+  STACK,
+  STUMP,
+  GRASS as TUFT,
+  undergrowth,
+} from './flora.ts';
 import { LEAVES, leaves } from './foliage.ts';
 import { CARS, FOLK, GAIT, stroll } from './gaits.ts';
 import { garrisonOf, onFoot } from './garrison.ts';
@@ -170,6 +187,7 @@ import { Scenery } from './scenery.ts';
 import { type Figure, seaside } from './seaside.ts';
 import { atWork, LIFT, roll } from './sirens.ts';
 import { type Felled, Site } from './site.ts';
+import { type Bulk, bulkOf, MAN, type Pole, Solids, TRACKED } from './solids.ts';
 import { Steps } from './steps.ts';
 import { Streams } from './streams.ts';
 import { facing, HGV, onAvenue, planOf, Traffic } from './traffic.ts';
@@ -2283,22 +2301,84 @@ export class View {
   jolt(k: number) {
     this.life.shake = Math.max(this.life.shake, k);
   }
+  readonly solids = new Solids(this);
+  /** Soldiers on their feet around a point, one by one. */
+  men(x: number, z: number): Bulk[] {
+    return this.life.field
+      .standing(x, z)
+      .map((m) => ({ x: m.x, z: m.z, a: m.a, y: this.yRoad(m.x, m.z) - 0.02, ...MAN, unit: -1 }));
+  }
+  /** Lamp posts, traffic lights and signs that still stand around a point. */
+  poles(x: number, z: number, r: number): Pole[] {
+    const e = this.posts.instanceMatrix.array,
+      l = this.traffic.poles(x, z, r);
+    for (let i = 0; i < this.posts.count; i++) {
+      const X = e[i * 16 + 12],
+        Z = e[i * 16 + 14];
+      if (Math.abs(X - x) > r || Math.abs(Z - z) > r || e[i * 16 + 5] < 0.5) continue;
+      l.push({
+        x: X,
+        z: Z,
+        fell: (a) => {
+          this.m4.compose(
+            this.v.set(X, e[i * 16 + 13] + 0.02, Z),
+            this.q.setFromEuler(new T.Euler(1.5, a, 0, 'YXZ')),
+            this.s3.setScalar(1),
+          );
+          this.posts.setMatrixAt(i, this.m4);
+          this.posts.instanceMatrix.needsUpdate = true;
+        },
+      });
+    }
+    return l;
+  }
+  /** What a squad goes around here, or nothing when it is seen from too far to matter. */
+  around(x: number, z: number, id: number) {
+    const e = this.cam.position;
+    if (Math.abs(e.x - x) + Math.abs(e.z - z) > 16 || e.y > this.yAt(x, z) + 8) return undefined;
+    const hulls = this.near({ x, z }, id);
+    return (X: number, Z: number) =>
+      this.solids.solid(X, Z) ||
+      hulls.some((o) => {
+        const s = Math.sin(o.a),
+          c = Math.cos(o.a),
+          u = X - o.x,
+          w = Z - o.z;
+        return Math.abs(u * c - w * s) < o.wide + 0.02 && Math.abs(u * s + w * c) < o.long + 0.02;
+      });
+  }
   /** Vehicles around the player, as drawn on the last frame. */
-  near(p: { x: number; z: number }, me: number) {
-    const l: { x: number; z: number }[] = [];
+  near(p: { x: number; z: number }, me: number): Bulk[] {
+    const l: Bulk[] = [];
     for (let k = 1; k < this.actors.length; k++)
       for (let i = 0; i < this.actors[k].count; i++) {
         if (this.actorIds[k][i] === me) continue;
         const e = this.actors[k].instanceMatrix.array,
           x = e[i * 16 + 12],
           z = e[i * 16 + 14];
-        if (Math.abs(x - p.x) + Math.abs(z - p.z) < 0.6) l.push({ x, z });
+        if (Math.abs(x - p.x) + Math.abs(z - p.z) > 0.8) continue;
+        const g = this.actors[k].geometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        const b = g.boundingBox!,
+          big = Math.hypot(e[i * 16 + 4], e[i * 16 + 5], e[i * 16 + 6]);
+        l.push({
+          x,
+          z,
+          a: Math.atan2(e[i * 16 + 8], e[i * 16 + 10]),
+          long: (b.max.z - b.min.z) * 0.5 * big,
+          wide: (b.max.x - b.min.x) * 0.5 * big,
+          y: e[i * 16 + 13],
+          tall: b.max.y * big,
+        });
       }
     for (const [id, r] of this.rides)
-      if (id !== me && Math.abs(r.x - p.x) + Math.abs(r.z - p.z) < 0.6) l.push({ x: r.x, z: r.z });
+      if (id !== me && Math.abs(r.x - p.x) + Math.abs(r.z - p.z) < 0.8) l.push(bulkOf(r.s, r.x, r.z));
     // Nobody drives through a tank either.
+    // Soldiers are counted one by one, see `men`.
     for (const u of S.units.values())
-      if (u.up < 0.3 && Math.abs(u.X - p.x) + Math.abs(u.Z - p.z) < 0.6) l.push({ x: u.X, z: u.Z });
+      if (u.i !== me && u.up < 0.3 && UNITS[u.k].skin !== 'foot' && !u.b)
+        if (Math.abs(u.X - p.x) + Math.abs(u.Z - p.z) < 0.6)
+          l.push({ x: u.X, z: u.Z, a: u.a, y: u.Y, unit: u.i, ...TRACKED });
     return l;
   }
   /** Long jobs under way, done a few milliseconds at a time. */
@@ -2585,6 +2665,11 @@ export class View {
       put(BED, x + 0.5, y + 0.5, ((hash(i) * 4) | 0) * 1.57, 1, herbTint(BED, season));
   }
   /** Undergrowth of one cell nobody has built on. */
+  /** The ground as `workAt` reads it: where low walls and sandbags stand. */
+  get land(): Ground {
+    const { at, road, rail, wall, tree, owner } = S;
+    return { at, road, rail, wall, tree, owner, wet: (i) => this.yAt(cx(i) + 0.5, cy(i) + 0.5) < SEA };
+  }
   private plant(i: number, to: { m: T.Matrix4; c: T.Color }[][], sector: number, snow: number, burnt: boolean) {
     if (S.h[i] < WATER || S.zone[i] || S.wall[i]) return;
     const x = cx(i),
@@ -2604,7 +2689,8 @@ export class View {
       if (S.tree[q]) edge = true;
     }
     let n = i * 23 + 7;
-    const draw = () => hash((n += 17)),
+    const low = workAt(this.land, i),
+      draw = () => hash((n += 17)),
       // Poppies, lavender, rape: whole meadows bloom in spring and summer.
       bloom = !S.tree[i] && !shore && !burnt && !snow ? this.meadow(i, x, y) : null,
       l = undergrowth(
@@ -2637,6 +2723,8 @@ export class View {
         }
         if (off(a, b) > 0.1) continue;
       }
+      // No hazel grows through a wall of stones or a heap of sandbags.
+      if (k !== TUFT && k !== BLOOM && low && gapTo(low, a, b) < 0.13) continue;
       this.m4.compose(
         this.v.set(a, this.yAt(a, b) - 0.01, b),
         this.q.setFromAxisAngle(this.up, draw() * 6.3),

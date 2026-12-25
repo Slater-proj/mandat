@@ -63,6 +63,9 @@ export class Field {
     private scene: T.Scene,
     private dust: Dust,
     private ground: (x: number, z: number) => number,
+    /** Walls, trunks and vehicles around a squad, when somebody looks closely enough to see them. */
+    private around: (x: number, z: number, id: number) => ((x: number, z: number) => boolean) | undefined = () =>
+      undefined,
   ) {
     this.people = new Puppets(scene);
     this.flash = new T.InstancedMesh(new T.PlaneGeometry(6, 6), burst(), 160);
@@ -166,6 +169,23 @@ export class Field {
     );
     return true;
   }
+  /** Soldiers on their feet within arm's reach of a point; the first of a led squad is the player. */
+  standing(x: number, z: number) {
+    const l: { x: number; z: number; a: number }[] = [];
+    for (const [id, m] of this.seen) {
+      let first = this.led === id;
+      for (const k of m.squad?.men ?? []) {
+        if (k.state !== 'up') continue;
+        if (first) {
+          first = false;
+          continue;
+        }
+        if (Math.abs(k.x - x) + Math.abs(k.z - z) < 0.5) l.push(k);
+      }
+    }
+    return l;
+  }
+  private led = 0;
   /** Whoever can be shot at, one volume per soldier or per vehicle. */
   *marks(me: number): Generator<{ id: number; x: number; y: number; z: number; h: number; r: number }> {
     const war = S.wars.find((w) => w.a === me || w.b === me),
@@ -200,6 +220,8 @@ export class Field {
       this.seen.set(id, m);
     }
     Object.assign(m, { x, y, z, a: u.a, h: u.h });
+    if (led) this.led = id;
+    else if (this.led === id) this.led = 0;
     if (UNITS[u.k].skin === 'foot') {
       if (!near) {
         m.squad = null;
@@ -209,7 +231,7 @@ export class Field {
         q = { x, z, a: u.a, h: u.h, s: u.s };
       m.squad ??= muster(q, n);
       const before = m.squad.men.filter((k) => k.state === 'up').length;
-      drill(m.squad, q, n, sec, dt, led ? 1.7 : sc * this.foot);
+      drill(m.squad, q, n, sec, dt, led ? 1.7 : sc * this.foot, Math.random, this.around(x, z, id));
       if (m.squad.men.filter((k) => k.state === 'up').length < before) this.bleed(m.squad);
       this.squad(m, m.squad, q, n, sec, sc * this.foot, team, led);
       // Sappers keep their lorry.
