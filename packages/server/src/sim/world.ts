@@ -1058,8 +1058,15 @@ export class World {
   get day() {
     return Math.floor(this.tick / TICKS_PER_DAY);
   }
+  /** Asked several times by every decision: worked out once per tick. */
+  private page = calendar(0);
+  private pageTick = 0;
   get cal() {
-    return calendar(this.tick);
+    if (this.pageTick !== this.tick) {
+      this.pageTick = this.tick;
+      this.page = calendar(this.tick);
+    }
+    return this.page;
   }
   /** What one sees by the window: hour of the sun, season of the sky, and the same with how much of it has gone. */
   get sky() {
