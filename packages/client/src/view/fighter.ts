@@ -523,7 +523,15 @@ export class Fighter {
     for (const b of this.bulks)
       if (b.unit !== this.id && Math.abs(b.x - x) + Math.abs(b.z - z) < 0.7)
         // The thin side of a wall faces its direction: for a car, that is its length.
-        l.push({ x: b.x, y: b.z, a: b.a, long: b.wide, wide: b.long, foot: b.y, top: b.y + (b.unit === -1 ? 9 : b.tall) });
+        l.push({
+          x: b.x,
+          y: b.z,
+          a: b.a,
+          long: b.wide,
+          wide: b.long,
+          foot: b.y,
+          top: b.y + (b.unit === -1 ? 9 : b.tall),
+        });
     return l;
   }
   private grips(u: UnitView): Hold {
@@ -1455,7 +1463,7 @@ export class Fighter {
     w.g.rotateY(Math.PI);
     const pistol = w.model === 'pistol',
       side = pistol ? 0.006 : w.model === 'tube' ? 0.003 : 0.0105,
-      down = pistol ? 0.006 : w.model === 'tube' ? 0.0035 : 0.0078;
+      down = pistol ? 0.006 : w.model === 'tube' ? 0.0035 : 0.0086;
     this.v3.set(
       -side * hip + Math.sin(f.p) * 0.0009 * bob + l.x * 0.0022 * hip - l.run * 0.003,
       -down * hip -
@@ -1464,7 +1472,7 @@ export class Fighter {
         l.away * 0.024 -
         load * 0.0035 -
         l.run * 0.003,
-      (w.model === 'mg' ? 0.002 : 0.0035) * hip -
+      (w.model === 'mg' ? 0.004 : 0.006) * hip -
         g.jolt * (w.model === 'pistol' ? 0.0012 : 0.0026) * (1 - q * 0.45) +
         hit * 0.022,
     );

@@ -31,6 +31,16 @@ export const HULLS: Record<string, Omit<HullSpec, 'long' | 'wide'>> = {
 /** Springs of the hull: a slow heavy sway, twice a second at most, gone after two or three. */
 const SPRING = 52,
   DAMP = 5.2;
+const EDGE = [
+  [1, 1],
+  [1, -1],
+  [-1, 1],
+  [-1, -1],
+  [0, 1],
+  [0, -1],
+  [1, 0],
+  [-1, 0],
+];
 export class Hull {
   y = 0;
   /** Speed ahead, in cells per second. */
@@ -120,7 +130,12 @@ export class Hull {
     const most = Math.min(s.turn, (0.42 * hold) / Math.max(0.1, Math.abs(v))),
       yaw = -(q.turn * most * (v < -0.4 ? -1 : 1) + lame * clamp(v, -3, 3) * 0.09) * (wet > 0.8 ? 0.6 : 1);
     this.yaw += clamp(yaw - this.yaw, -2 * dt, 2 * dt);
-    const turn = this.yaw * dt;
+    let turn = this.yaw * dt;
+    // The corners of the hull do not swing through a wall.
+    if (turn && !this.touch(t, this.x, this.z, this.a) && this.touch(t, this.x, this.z, this.a + turn)) {
+      this.bump = Math.max(this.bump, Math.abs(this.yaw) * s.long * 0.5);
+      this.yaw = turn = 0;
+    }
     this.a += turn;
     // What was forward is now a little sideways: the tracks scrape until it has gone.
     const w = v * Math.cos(turn) + this.side * Math.sin(turn);
@@ -133,6 +148,7 @@ export class Hull {
       f = Math.sign(v) * s.long,
       hit =
         [-1, 0, 1].some((r) => t.solid(X + dx * f + dz * r * s.wide, Z + dz * f - dx * r * s.wide)) ||
+        (this.touch(t, X, Z, this.a) && !this.touch(t, this.x, this.z, this.a)) ||
         (t.deep?.(X + dx * f, Z + dz * f) ?? 0) > 1.4 ||
         others.some((o) => (o.x - X) ** 2 + (o.z - Z) ** 2 < 0.05 && ((o.x - X) * dx + (o.z - Z) * dz) * v > 0);
     if (hit) {
@@ -171,6 +187,16 @@ export class Hull {
     [this.roll, this.rv] = settle(this.roll, this.rv, bank, SPRING * 1.2, DAMP);
     [this.y, this.yv] = settle(this.y, this.yv, y, 260, 22);
     if (this.y < y - 0.006) [this.y, this.yv] = [y - 0.006, Math.max(0, this.yv)];
+  }
+  /** Something solid under the edge of the hull. */
+  private touch(t: Terrain, x: number, z: number, a: number) {
+    const s = Math.sin(a),
+      c = Math.cos(a);
+    return EDGE.some(([p, q]) => {
+      const u = p * this.spec.long,
+        w = q * this.spec.wide;
+      return t.solid(x + s * u + c * w, z + c * u - s * w);
+    });
   }
   /** The gun fires: `push` in newton-seconds, against the turret ring. */
   recoil(push: number) {

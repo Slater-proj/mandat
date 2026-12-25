@@ -282,10 +282,14 @@ export class Trooper {
         }
         const ox = (eu * c + ew * s) / far,
           oz = (-eu * s + ew * c) / far;
+        // Shoved aside by a car, not thrown across the street.
+        out = Math.min(out, 0.02);
         x += ox * out;
         z += oz * out;
         this.brush(ox, oz);
       }
+      // Pushed by one thing into another: better stay where we are.
+      if (t.solid(x, z) && !t.solid(this.x, this.z)) return;
       this.x = x;
       this.z = z;
     }
@@ -356,6 +360,7 @@ export class Trooper {
         vault = h <= CLIMB.vault && thin && !t.solid(fx, fz) && (t.deep?.(fx, fz) ?? 0) < WADE.stop,
         d = vault ? beyond : first + Math.min(0.03, b.wide),
         [x, z] = [this.x + s * d, this.z + c * d];
+      if (t.solid(x, z)) continue;
       best = {
         t: 0,
         long: (vault ? 0.62 + h * 0.34 : 0.75 + h * 0.62) / this.heft,

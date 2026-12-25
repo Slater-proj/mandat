@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { V3 } from '../src/drive/ballistics.ts';
 import { Mass } from '../src/drive/mass.ts';
-import { type Terrain, Trooper } from '../src/drive/trooper.ts';
+import { HULLS, Hull, type Terrain, Trooper } from '../src/drive/trooper.ts';
 
 /** The four walls and the roof of a box, standing on a slab as wide as the plot. */
 function house() {
@@ -52,6 +52,41 @@ describe('masses des bâtiments', () => {
         const inside = s.x > 10.33 && s.x < 10.67 && s.z > 10.33 && s.z < 10.67;
         expect(inside, `cap ${k}, pas ${i}`).toBe(false);
       }
+    }
+  });
+  it('un char ne passe ni le nez ni les flancs dans la façade en pivotant', () => {
+    const m = house(),
+      t = yard(m),
+      h = new Hull(10.5, 9.9, Math.PI / 2, { ...HULLS.tank, long: 0.26, wide: 0.14 });
+    for (let i = 0; i < 600; i++) {
+      h.step({ go: Math.sin(i * 0.02), turn: Math.cos(i * 0.013) }, 0, 0, 0, t, 1 / 60);
+      for (const [p, q] of [
+        [1, 1],
+        [1, -1],
+        [-1, 1],
+        [-1, -1],
+      ]) {
+        const s = Math.sin(h.a),
+          c = Math.cos(h.a),
+          x = h.x + s * p * 0.26 + c * q * 0.14,
+          z = h.z + c * p * 0.26 - s * q * 0.14;
+        expect(m.hit(x, z, 1.055, 1.2), `pas ${i}`).toBe(false);
+      }
+    }
+    expect(Math.hypot(h.x - 10.5, h.z - 9.9)).toBeGreaterThan(0.05);
+  });
+  it('bousculé par une voiture contre un mur, un soldat ne traverse ni l’une ni l’autre', () => {
+    const m = house(),
+      s = new Trooper(10.5, 10.2, 0),
+      t = yard(m);
+    for (let i = 0; i < 200; i++) {
+      const y = 9.9 + i * 0.001;
+      s.step(
+        { go: 1, side: 0, run: false, jump: false },
+        { ...t, blocks: () => [{ x: 10.5, y, a: 0, long: 0.09, wide: 0.22, foot: 1, top: 1.35 }] },
+        1 / 60,
+      );
+      expect(m.hit(s.x, s.z, 1.055, 1.15), `pas ${i}`).toBe(false);
     }
   });
 });
