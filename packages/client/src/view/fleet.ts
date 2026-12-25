@@ -383,7 +383,7 @@ export function engine(k: Kit) {
 const beacon = (k: Kit, y: number, z: number, c: string) => k.box(0, y, z, 0.05, 0.011, 0.014, c, 1);
 type Model = (k: Kit) => void;
 /** Chassis and cab of a lorry, cab forward. White takes the colour of the company. */
-function truck(k: Kit) {
+function truck(k: Kit, paint = '#ffffff') {
   k.box(0, 0.026, -0.02, 0.09, 0.018, 0.42, DARK);
   hull(
     k,
@@ -396,7 +396,7 @@ function truck(k: Kit) {
     ],
     0.068,
     0.062,
-    '#ffffff',
+    paint,
     0.03,
     0.146,
   );
@@ -417,6 +417,58 @@ function truck(k: Kit) {
   for (const s of [-1, 1]) k.box(s * 0.0655, 0.092, 0.152, 0.006, 0.036, 0.036, GLASS);
   wheels(k, 0.06, [-0.17, -0.11, 0.15], 0.03);
   lamps(k, 0.05, 0.044, 0.205, 0.234);
+}
+/** Lorry of the army engineers: tool lockers, spare timber, and a folding crane behind the cab. */
+export function sapper(k: Kit) {
+  const OLIVE = '#6b7552',
+    ARM = '#d9a53a',
+    rod = (a: [number, number, number], b: [number, number, number], w: number, c: string) => {
+      const A = new T.Vector3(...a),
+        d = new T.Vector3(...b).sub(A),
+        g = new T.BoxGeometry(w, d.length(), w);
+      g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.clone().normalize()));
+      g.translate(A.x + d.x / 2, A.y + d.y / 2, A.z + d.z / 2);
+      k.add(g, c);
+    };
+  truck(k, OLIVE);
+  k.box(0, 0.05, -0.085, 0.134, 0.012, 0.29, '#565f42');
+  for (const s of [-1, 1]) {
+    // Lockers under the bed, low sides with their posts, a mudguard over each axle.
+    k.box(s * 0.054, 0.02, 0.02, 0.022, 0.03, 0.1, '#565f42').box(
+      s * 0.0655,
+      0.033,
+      0.02,
+      0.002,
+      0.004,
+      0.012,
+      '#c9cfb8',
+    );
+    k.box(s * 0.066, 0.062, -0.115, 0.004, 0.022, 0.23, OLIVE);
+    for (const z of [-0.225, -0.15, -0.075, -0.005]) k.box(s * 0.0685, 0.056, z, 0.003, 0.032, 0.006, '#565f42');
+    // Feet that hold the lorry when it lifts.
+    k.box(s * 0.072, 0.012, 0.075, 0.012, 0.05, 0.012, '#8d999f').box(
+      s * 0.072,
+      0.008,
+      0.075,
+      0.022,
+      0.005,
+      0.022,
+      DARK,
+    );
+  }
+  k.box(0, 0.062, -0.232, 0.134, 0.022, 0.004, OLIVE);
+  for (let i = 0; i < 4; i++)
+    k.box(-0.036 + (i % 2) * 0.018, 0.062 + (i >> 1) * 0.013, -0.13, 0.016, 0.011, 0.19, i % 3 ? '#b98f58' : '#a57d4a');
+  k.box(0.034, 0.062, -0.18, 0.05, 0.034, 0.07, '#4c5540').box(0.034, 0.062, -0.1, 0.044, 0.024, 0.05, '#7d6a48');
+  k.cyl(0, 0.062, 0.078, 0.022, 0.026, 0.028, DARK, 10);
+  rod([0, 0.085, 0.078], [0, 0.205, 0.07], 0.017, ARM);
+  rod([0, 0.2, 0.074], [0.01, 0.172, -0.09], 0.014, ARM);
+  rod([0.01, 0.174, -0.086], [0.014, 0.12, -0.15], 0.01, ARM);
+  rod([0, 0.13, 0.066], [0.004, 0.19, 0.014], 0.007, '#c9d0d2');
+  rod([0.014, 0.12, -0.15], [0.014, 0.102, -0.15], 0.004, DARK);
+  k.box(0.014, 0.092, -0.15, 0.012, 0.012, 0.007, '#c8543f');
+  // The mark of the town on the roof, and a beacon.
+  k.box(0, 0.147, 0.138, 0.07, 0.004, 0.034, '#ffffff').box(-0.045, 0.147, 0.14, 0.014, 0.012, 0.014, '#ffa726', 0.7);
 }
 const MODELS = {
   sedan: (k) => motor(k, sedan),
