@@ -42,6 +42,7 @@ import {
   planMotorway,
   planStreet,
   type Raze,
+  REPLANT,
   RESOURCES,
   ROADWORKS,
   ROOTS,
@@ -75,10 +76,13 @@ import { improve } from './evolve.ts';
 import { mayRun } from './exile.ts';
 import { decideFile } from './files.ts';
 import { borrow, repay } from './finance.ts';
+import { planForest } from './forestry.ts';
+import { setGreen } from './gardens.ts';
 import { remote } from './grid.ts';
 import { earth } from './hands.ts';
 import { haul } from './haulers.ts';
 import { legend, tale } from './heritage.ts';
+import { setGame } from './hunting.ts';
 import { lead } from './lead.ts';
 import { list } from './listing.ts';
 import { herald, marvelIssue } from './marvels.ts';
@@ -576,6 +580,14 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     case 'roadworks':
       c.roadworks = cmd.v;
       return ok(ROADWORKS[cmd.v].name);
+    case 'forest':
+      return planForest(w, c, cmd);
+    case 'wild':
+      if (cmd.plant !== undefined) {
+        c.woods.plant = cmd.plant;
+        return ok(`Après la coupe : ${REPLANT[cmd.plant].name.toLowerCase()}`);
+      }
+      return cmd.green !== undefined ? setGreen(c, cmd.green) : setGame(w, c, cmd);
     case 'plu': {
       const s = STYLES[cmd.style];
       if (s.tech && !knows(c, s.tech)) return no(`Recherche nécessaire : ${TECHS[s.tech].name}`);

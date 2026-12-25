@@ -12,7 +12,6 @@ import {
   CHILD,
   cx,
   cy,
-  HOBBIES,
   HOBBY_BEST,
   HOBBY_PLACE,
   type Load,
@@ -33,11 +32,11 @@ import { beachOf, swimWeather } from './beach.ts';
 import { actIndex, advice, OUT, perceive, reflect } from './brain.ts';
 import { dayWork, workplace } from './builders.ts';
 import { call } from './calls.ts';
-import { shoot } from './fauna.ts';
 import { cycles, rackNear, rides } from './garage.ts';
 import { haven, heldBy } from './garrison.ts';
 import { crash, crashRisk, streets } from './hazards.ts';
 import { bent, gaitOf, reckless, warmth, zeal } from './humours.ts';
+import { ANGLERS, angling, goesHunting, HUNTERS, outing, WATCHERS, watching } from './hunting.ts';
 import { climb, DRIVE, sell } from './lives.ts';
 import { marvelsOf } from './marvels.ts';
 import { circled, park, unpark } from './parking.ts';
@@ -94,7 +93,6 @@ const WORST = 10;
 const HEALTHY = new Set<BType>(['park', 'stadium', 'sports', 'pool', 'ski']);
 /** Index of the hikers in HOBBIES. */
 const HIKING = 5;
-const HUNTING = HOBBIES.indexOf('chasse');
 /** Younger than this, nobody goes out alone except to school. */
 const LITTLE = 6;
 /** Hour at which children are expected in bed. */
@@ -297,8 +295,10 @@ export function decide(w: World, a: Agent) {
       );
   }
   if (a.way) outdoors(w, a, h, home);
-  else if (a.hobby === HUNTING && c.policies.includes('hunting') && h > 6 && h < 19)
+  else if (a.hobby === HUNTERS && h > 6 && h < 19 && age >= ADULT && goesHunting(w, c, a))
     offer('hunt', gap(n.fun) * 0.8 + 14, home, 3);
+  else if (a.hobby === ANGLERS && h > 5 && h < 20 && cal.season) offer('fish', gap(n.fun) * 0.8 + 12, home, 3);
+  else if (a.hobby === WATCHERS && h > 5 && h < 20) offer('watch', gap(n.fun) * 0.8 + 12, home, 2.5);
   if (a.addict > 25 && h > 8 && h < 19) {
     const k = w.of(a.city, 'clinic').find((b) => b.on && b.mode === 2);
     if (k || c.policies.includes('injection'))
@@ -719,7 +719,7 @@ export function complete(w: World, a: Agent) {
     case 'hunt': {
       n.fun = clamp(n.fun + 34);
       const home = w.buildings.get(a.home),
-        game = home ? shoot(w, home.x, home.y, a.way ? 24 : 40) : null;
+        game = home ? outing(w, c, a) : null;
       if (game) {
         n.food = clamp(n.food + 70);
         a.money += game === 'rabbit' ? 12 : 45;
@@ -727,6 +727,12 @@ export function complete(w: World, a: Agent) {
       } else n.food = clamp(n.food + 18);
       break;
     }
+    case 'fish':
+      angling(w, c, a);
+      break;
+    case 'watch':
+      watching(w, c, a);
+      break;
     case 'deal':
       sell(w, c, a);
       climb(w, a);

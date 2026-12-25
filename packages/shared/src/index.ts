@@ -21,6 +21,7 @@ export * from './land.ts';
 export * from './listing.ts';
 export * from './lives.ts';
 export * from './marvels.ts';
+export * from './nature.ts';
 export * from './needs.ts';
 export * from './nuisance.ts';
 export * from './plunder.ts';

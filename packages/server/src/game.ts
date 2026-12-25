@@ -61,6 +61,8 @@ import { talk } from './talk.ts';
 import { twin } from './twin.ts';
 import { Tickets } from './web.ts';
 
+/** What people do away from every building: shown although the server keeps them at home. */
+const OUTDOORS = new Set<string>(['hunt', 'fish', 'watch']);
 const scrypt = promisify(_s) as (p: string, s: string, n: number) => Promise<Buffer>;
 const newKey = () => randomBytes(6).toString('hex');
 /** Time on the wall of the host, in hours. */
@@ -203,6 +205,7 @@ export class Game {
     const w = this.world;
     w.newTrips = [];
     w.dirtyCells.clear();
+    w.greened.clear();
     w.dirtyBuildings.clear();
     w.removed = [];
     w.freshNews = [];
@@ -358,6 +361,8 @@ export class Game {
         'wander',
         'beach',
         'clinic',
+        'fish',
+        'watch',
       ];
     // Large worlds are thinned out evenly: every city keeps its crowd, not only the first ones.
     const thin = Math.ceil(w.agents.size / 1800);
@@ -366,7 +371,7 @@ export class Game {
       if (k < 0 || (!a.at && a.act !== 'beach') || (k === 10 ? a.id % 5 : a.id % thin)) continue;
       const t = w.trips.get(a.id);
       if (t && t.s + t.d > w.tick) continue;
-      if (a.act !== 'hunt' && w.buildings.get(a.at)?.type === 'res') continue;
+      if (!OUTDOORS.has(a.act) && w.buildings.get(a.at)?.type === 'res') continue;
       // Children are drawn smaller, and play.
       // On the sand there is no building: the town takes its place, below zero.
       l.push(a.id, a.at || -1 - a.city, w.age(a) < CHILD ? k + YOUNG : k);
@@ -478,6 +483,10 @@ export class Game {
       w.dirtyCells.clear();
       w.dirtyBuildings.clear();
       w.removed = [];
+    }
+    if (w.greened.size) {
+      this.all({ t: 'green', l: [...w.greened].flatMap((i) => [i, w.wood[i], w.lawn[i]]) });
+      w.greened.clear();
     }
     if (w.freshNews.length) {
       this.all({ t: 'news', items: w.freshNews });
@@ -1132,6 +1141,8 @@ export class Game {
         fallout: encodeLayer(w.fallout),
         quarter: encodeLayer(w.quarter),
         surf: encodeLayer(w.surf),
+        wood: encodeLayer(w.wood),
+        lawn: encodeLayer(w.lawn),
         rail: encodeLayer(w.rail),
         span: encodeLayer(w.span),
         over: encodeLayer(w.over),

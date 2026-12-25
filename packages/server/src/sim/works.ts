@@ -27,7 +27,9 @@ import { light } from './atom.ts';
 import { shoreDay } from './beach.ts';
 import { dig, industryDaily, surplus } from './economy.ts';
 import { decay, upkeepOf, vigour } from './evolve.ts';
+import { finishFelling, LOGS, markTrees } from './forestry.ts';
 import { collapse } from './hazards.ts';
+import { raid } from './hunting.ts';
 import { visits } from './marvels.ts';
 import { market, sale } from './needs.ts';
 import { remember } from './people.ts';
@@ -111,6 +113,7 @@ export function productionDaily(w: World, c: City): number {
   c.used = emptyStock();
   let income = 0,
     handled = 0;
+  finishFelling(w, c);
   const r = w.rng,
     list = [...w.buildings.values()].filter((b) => b.city === c.id && !b.dead);
   const pull = market(w, c);
@@ -137,7 +140,11 @@ export function productionDaily(w: World, c: City): number {
       case 'farm': {
         const sky =
           { heatwave: 0.6, hail: 0.55, coldsnap: 0.7, rain: 1.1, drizzle: 1.1 }[w.weather.kind as string] ?? 1;
-        give('food', n * 21 * k * harvest(w) * sky * light(w) * (1 - w.fallout[w.cellOf(b)] / 255));
+        const eaten = raid(w, b),
+          crop = n * 21 * k * harvest(w) * sky * light(w) * (1 - w.fallout[w.cellOf(b)] / 255);
+        give('food', crop * (1 - eaten));
+        c.nature.now.crops += Math.round(crop * eaten);
+        if (eaten > 0.05) b.out += `, ${Math.round(eaten * 100)} % mangés par les bêtes`;
         break;
       }
       case 'vfarm':
@@ -166,15 +173,10 @@ export function productionDaily(w: World, c: City): number {
         consume(w, c, 'coal', 20 * k);
         break;
       case 'lumber': {
-        const trees = r.shuffle(grownTrees(w, b.x, b.y, BUILDINGS.lumber.radius!)),
-          cut = Math.min(trees.length, Math.ceil((n * 4.5 * k) / 22));
-        for (const i of trees.slice(0, cut)) {
-          // Clear cutting leaves bare ground, the other methods leave a sapling.
-          w.tree[i] = b.mode === 1 ? 0 : 1;
-          w.touch(i);
-        }
-        give('wood', cut * 22);
-        if (!cut) b.out = 'Plus aucun arbre adulte à portée';
+        // Marked now, felled one by one until the evening (see forestry.ts).
+        const cut = markTrees(w, c, b, (n * 4.5 * FUNDS[b.fund].effect) / LOGS);
+        c.made.wood += cut * LOGS;
+        b.out = cut ? `${cut * LOGS} bois` : 'Plus aucun arbre adulte à couper à portée';
         break;
       }
       case 'ind': {

@@ -4,6 +4,17 @@
  */
 import type { HeirloomDTO, NeedsDTO, Tender } from '@mandat/shared';
 
+import {
+  CALM,
+  CELLS,
+  type GameSwitch,
+  type GreenLevel,
+  type NatureYear,
+  natureYear,
+  type Replant,
+  type Three,
+} from '@mandat/shared';
+
 /** A save read from the disk, before it becomes a world. */
 // biome-ignore lint/suspicious/noExplicitAny: older shapes have no type any more
 type Save = any;
@@ -26,9 +37,40 @@ export function economyV21(d: Save) {
 }
 
 // --- Forests, animals, legends -------------------------------------------------------------------------------------
-export type NatureCity = Record<never, never>;
-export const natureCity = (): NatureCity => ({});
-export function natureV21(_d: Save) {}
+export interface NatureCity {
+  /** Felling of the day still to do (cell * 4 + plan), what follows a clear cut, and the state of the land in cells. */
+  woods: { queue: number[]; plant: Replant; bare: number; kept: number; grown: number };
+  /**
+   * Upkeep of parks and verges. `trim`: how neat they are, `pruned`: care given to street trees, `leaves`: how deep they
+   * lie, `wild`: share of lawns turned into meadow, all 0 to 100. `lawns`: cells to mow, `cost`: what yesterday cost.
+   */
+  greens: {
+    level: GreenLevel;
+    trim: number;
+    pruned: number;
+    leaves: number;
+    wild: number;
+    lawns: number;
+    cost: number;
+  };
+  /** Rules of the hunt. `left`: animals the season still allows, -1 out of season. */
+  game: { quota: Three; wardens: Three; left: number; cost: number } & Record<GameSwitch, boolean>;
+  nature: { now: NatureYear; last: NatureYear };
+}
+export const natureCity = (): NatureCity => ({
+  woods: { queue: [], plant: 0, bare: 0, kept: 0, grown: 0 },
+  greens: { level: 2, trim: 70, pruned: 70, leaves: 0, wild: 0, lawns: 0, cost: 0 },
+  game: { quota: 1, wardens: 0, left: -1, cost: 0, comp: false, herders: false, cull: false, care: false },
+  nature: { now: natureYear(), last: natureYear() },
+});
+export function natureV21(d: Save) {
+  const blank = () => Buffer.from(new Uint8Array(CELLS)).toString('base64');
+  d.layers.wood = blank();
+  d.layers.lawn = blank();
+  d.bared = 0;
+  d.ward = [];
+  for (const h of d.herds) h.f = CALM;
+}
 
 // --- Armies --------------------------------------------------------------------------------------------------------
 export type ArmyCity = Record<never, never>;

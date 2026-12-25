@@ -51,6 +51,7 @@ import { missionIssue, orbitPlan } from './orbit.ts';
 import { hunted } from './parking.ts';
 import { knows } from './progress.ts';
 import { guarded, purseOf } from './purse.ts';
+import { tend } from './ranger.ts';
 import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
 import { planFor } from './roadworks.ts';
@@ -356,6 +357,7 @@ export function govern(w: World, c: City, plan: Plan) {
     // Booming towns open two sites at once.
     if (c.demand[z] > 45 && need[z] > 4 && c.money > 2500 + plan.reserve) expand(w, c, z);
   }
+  if (!c.player || plan.policies) tend(w, c, p, plan.reserve);
   if (!c.player) {
     treasurer(w, c, saving);
     townPlanner(w, c, p);
@@ -498,7 +500,7 @@ function tuneBuildings(w: World, c: City, p: Persona) {
     mode = c.society.addicts > 12 && l.filter((q) => q.type === 'clinic').length > 1 ? 2 : p.social > 45 ? 1 : 0;
   else if (b.type === 'prison') mode = p.social > 15 ? 1 : 0;
   else if (b.type === 'farm') mode = p.eco > 35 ? 2 : p.eco < -35 ? 1 : 0;
-  else if (b.type === 'lumber') mode = p.eco > 45 ? 2 : 0;
+  else if (b.type === 'lumber') mode = p.eco > 45 ? 2 : p.eco < -30 && p.skill < 70 ? 1 : 0;
   else if (b.type === 'gasworks' || b.type === 'sewer') mode = c.money > 12000 && p.skill > 60 ? 1 : 0;
   else if (b.type === 'univ') mode = p.tradition < 0 ? 1 : 0;
   if (b.type === 'police' && c.crime > ALARM * 0.7) fund ||= 1;

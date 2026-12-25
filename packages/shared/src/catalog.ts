@@ -775,7 +775,7 @@ export const POLICIES: Record<string, PolicyDef> = {
   },
   hunting: {
     name: 'Chasse autorisée',
-    desc: 'Du gibier pour les chasseurs, moins de sangliers en ville, des hardes réduites.',
+    desc: 'En automne et en hiver, avec un quota. Moins de sangliers dans les champs et sur les routes, des hardes plus méfiantes, quelques accidents.',
     perCap: 0,
     vec: { tradition: 35, eco: -50 },
   },
@@ -1052,6 +1052,8 @@ export const ACTS: Record<string, string> = {
   brawl: 'Se bat',
   shelter: 'S’abrite',
   hunt: 'Chasse',
+  fish: 'Pêche au bord de l’eau',
+  watch: 'Observe les animaux',
   forage: 'Cueille en forêt',
   wander: 'Marche seul·e dans la nature',
   deal: 'Vend de la drogue',

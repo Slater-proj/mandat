@@ -29,6 +29,7 @@ import { cmd, fire, isGod, myCity, notify, S, send, setTool, startRoute, tint } 
 import { sketch } from '../view/routing.ts';
 import type { View } from '../view/view.ts';
 import { Bar, days, eur, nf, plural, Sec, Switch } from './bits.tsx';
+import { ForestBar } from './nature.tsx';
 
 const pct = (v: number) => `${(v * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %`,
   years = (d: number) => plural(d / 24, 'an');
@@ -427,6 +428,7 @@ export function Drawing() {
       </div>
     );
   }
+  if (t?.k === 'forest') return <ForestBar v={t.v} />;
   if (t?.k !== 'route') return null;
   const R = S.route,
     s = sketch(R.k, R.stops, R.id),

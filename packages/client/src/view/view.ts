@@ -20,6 +20,7 @@ import {
   DECK,
   extend,
   firmOfTruck,
+  GARDENS,
   genOf,
   HAUL_HUES,
   HIGHLAND,
@@ -59,6 +60,7 @@ import {
   type TripDTO,
   taken,
   trace,
+  UNMOWN,
   VEINS,
   WATER,
   wearOf,
@@ -109,7 +111,7 @@ import { FLUES } from './estates.ts';
 import { FACADE, POOL, pools } from './facade.ts';
 import { Closet, clad, folkMaterial, hand, wear } from './figures.ts';
 import { FLEET, headlight, headlightMat, isCar, LIVERY, PAINT, vehicle, vehicleOf } from './fleet.ts';
-import { BLOOM, CATTAIL, HAZEL, HERBS, herbTint, patch, undergrowth } from './flora.ts';
+import { BED, BLOOM, CATTAIL, HAY, HAZEL, HERBS, herbTint, patch, STACK, STUMP, undergrowth } from './flora.ts';
 import { LEAVES, leaves } from './foliage.ts';
 import { CARS, FOLK, GAIT, stroll } from './gaits.ts';
 import { garrisonOf, onFoot } from './garrison.ts';
@@ -134,6 +136,7 @@ import {
   oak,
   pine,
   post,
+  setGroom,
   setWear,
   slim,
   specks,
@@ -146,6 +149,7 @@ import { inLine, jostle, rank, type Walker } from './manners.ts';
 import { Mist } from './mist.ts';
 import { blades, bus, capsule, model, variants, walker } from './models.ts';
 import type { Shape } from './openings.ts';
+import { FISHING, Outdoors, WATCHING } from './outdoors.ts';
 import { LINE, whereabouts } from './pavement.ts';
 import { Pilot } from './pilot.ts';
 import { anchor, bother, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
@@ -174,6 +178,13 @@ const HS = 0.34,
   M1 = MAP + 1,
   N = MAP * MAP;
 /** Colours of the tools on the ground. */
+/** Forest plans on the map: selective, clear-cut, protected. */
+const PLAN_TINT: [number, number, number][] = [
+  [0, 0, 0],
+  [255, 201, 51],
+  [226, 88, 72],
+  [70, 190, 150],
+];
 const ZONE_TINT = [
     [0, 0, 0],
     [70, 190, 95],
@@ -215,6 +226,8 @@ function quote(t: Tool, i: number): number {
       return S.wall[i] || S.road[i] ? 0 : COST.wall;
     case 'annex':
       return S.owner[i] ? 0 : COST.annex;
+    case 'forest':
+      return 0;
     case 'mend':
       return mendCost(S.road[i], S.surf[i]);
     default:
@@ -552,6 +565,8 @@ const wood = (shape: number, fall: boolean, size: number, wide: number, tall: nu
   leaf,
 });
 /** Look of each species, in the order of SPECIES. */
+const BARE = 5;
+const FROSTED = new T.Color(0.9, 1, 1.12);
 const WOODS: Wood[] = [
   wood(1, true, 1, 1, 1, TRUNK, ['#8cb35a', '#7ba850'], ['#5b8a40', '#6b9a46'], ['#b8762f', '#bd9438']),
   wood(
@@ -1129,6 +1144,7 @@ export class View {
     this.mist = new Mist(this.scene, this.bed, HS);
     this.relief = new Relief(this.scene, this);
     this.life = new Life(this, this.bMat, A, livery(lit({}, true)));
+    this.outdoors = new Outdoors(this, this.bMat);
     this.alps = new Alps(this, this.life, this.bMat);
     this.plaques = new Plaques(this.scene, this.bMat);
     this.pilot = new Pilot(this);
@@ -1195,8 +1211,13 @@ export class View {
     on('map', (m?: never) => {
       this.touch(m as unknown as { cells: number[]; rm: number[]; up: BuildingDTO[] });
       // Grass changes with nature only: no need to repaint everything when a shop opens.
+      this.outdoors.forget();
       this.dirty.h = this.dirty.road = this.dirty.b = this.dirty.tree = this.dirty.ground = this.dirty.over = true;
       this.stamp++;
+    });
+    on('green', (grown?: never) => {
+      setGroom(S.lawn, S.wood, S.tree);
+      if (grown) this.dirty.tree = true;
     });
     on('layer', () => {
       this.dirty.over = true;
@@ -1630,6 +1651,7 @@ export class View {
   }
   private *buildRoads(): Job {
     this.sweep();
+    setGroom(S.lawn, S.wood, S.tree);
     readRules();
     yield* this.ways.build(S.lines);
     this.traffic.gate();
@@ -2325,7 +2347,12 @@ export class View {
   }
   /** Everything the plants of a sector depend on. The cells around it count: they make its shores and edges. */
   private sectorPrint(X: number, Y: number) {
-    let s = phase(this.turn) * 7 + this.wasSnow * 3 + this.clearings * 1009 + (this.fine ? 499 : 0);
+    let s =
+      phase(this.turn) * 7 +
+      this.wasSnow * 3 +
+      this.clearings * 1009 +
+      (this.fine ? 499 : 0) +
+      S.cities.reduce((n, c) => n * 2 + +GARDENS[c.greens.level].beds, 0) * 7919;
     const add = (v: number) => {
       s = (Math.imul(s, 31) + v) | 0;
     };
@@ -2339,6 +2366,7 @@ export class View {
             (S.owner[i] ? 4 : 0) +
             S.h[i] * 8,
         );
+        add((S.wood[i] >> 6) + (S.lawn[i] >= UNMOWN ? 4 : S.lawn[i] ? 8 : 0));
         add(Math.round(this.corner[y * M1 + x] * 200));
       }
     return s;
@@ -2361,13 +2389,58 @@ export class View {
       yield;
     }
   }
+  /**
+   * One tree of a cell, of age `t` (1 to 3): leaves its place in `m4` and its colour in `c`, returns the shape of its
+   * crown.
+   */
+  oneTree(i: number, k: number, t: number, burnt = false, snow = this.wasSnow / 9, frost = 0): number {
+    const look = WOODS[S.flora[i]] ?? WOODS[0];
+    const h = hash(i * 7 + k * 31),
+      [a, b] = this.trunk(i, k),
+      // A few neighbours of another species: no wood is ever pure.
+      w = hash(i * 17 + k * 5) < 0.12 ? WOODS[STRAYS[(h * STRAYS.length) | 0]] : look,
+      // Each tree has its own calendar: a wood never turns in one night.
+      own = turning(this.turn, hash(i * 23 + k * 11)),
+      sees = own.k > 0.5 ? own.next : own.season,
+      kind = burnt || (w.fall && sees === 0) ? (w.shape === 4 ? 4 : BARE) : w.shape,
+      sc = (0.6 + hash(i * 13 + k) * 0.55) * (0.62 + t * 0.2) * w.size;
+    this.m4.compose(
+      this.v.set(a, this.yAt(a, b) - 0.02, b),
+      this.q.setFromAxisAngle(this.up, h * 6),
+      this.s3.set(sc * w.wide, sc * w.tall, sc * w.wide),
+    );
+    if (burnt) this.c.set('#2b2623');
+    else {
+      const pick = hash(i + k * 3),
+        of = (q: number) => {
+          const l = w.leaf[q] ?? w.leaf[2];
+          return l[(pick * l.length) | 0];
+        };
+      // Bare wood has the colour of bark: leaves never fade into it, they fall.
+      if (w.fall && (own.season === 0 || own.next === 0)) this.c.set(of(sees));
+      else this.c.set(of(own.season)).lerp(this.hue.set(of(own.next)), own.k);
+      this.c.multiplyScalar(0.92 + hash(i * 2 + k) * 0.18);
+    }
+    if (kind !== BARE && (snow > 0.3 || frost > 0.2))
+      this.c.lerp(FROSTED, Math.max(snow * 0.4, frost * (w.shape === 3 ? 0.52 : 0.2)));
+    return kind;
+  }
+  /** What `oneTree` just worked out. */
+  get lastTree() {
+    return this.m4;
+  }
+  get lastTint() {
+    return this.c;
+  }
+  /** Geometry of such a tree and the matter of its leaves, for one that is about to fall. */
+  timber(kind: number): [T.BufferGeometry, T.Material] {
+    return [this.wood[this.lod][kind], this.leaf];
+  }
   private sow(q: { trees: T.InstancedMesh[]; herbs: T.InstancedMesh[] }, X: number, Y: number) {
     const put: Planted[][] = Array.from({ length: SHAPES }, () => []),
       herb: Planted[][] = HERBS.map(() => []),
-      white = new T.Color(0.9, 1, 1.12),
       snow = this.wasSnow / 9,
-      line = snowline(this.turn),
-      BARE = 5;
+      line = snowline(this.turn);
     for (let y = Y; y < Math.min(MAP, Y + SECTOR); y++)
       for (let x = X; x < Math.min(MAP, X + SECTOR); x++) {
         const i = idx(x, y),
@@ -2379,36 +2452,9 @@ export class View {
           frost = whiteAt(S.h[i], line);
         this.plant(i, hidden ? this.weeds : herb, 0, Math.max(snow, frost), burnt);
         if (!t) continue;
-        const look = WOODS[S.flora[i]] ?? WOODS[0];
         for (let k = 0, all = this.stems(i); k < all; k++) {
-          const h = hash(i * 7 + k * 31),
-            [a, b] = this.trunk(i, k),
-            // A few neighbours of another species: no wood is ever pure.
-            w = hash(i * 17 + k * 5) < 0.12 ? WOODS[STRAYS[(h * STRAYS.length) | 0]] : look,
-            // Each tree has its own calendar: a wood never turns in one night.
-            own = turning(this.turn, hash(i * 23 + k * 11)),
-            sees = own.k > 0.5 ? own.next : own.season,
-            kind = burnt || (w.fall && sees === 0) ? (w.shape === 4 ? 4 : BARE) : w.shape,
-            sc = (0.6 + hash(i * 13 + k) * 0.55) * (0.62 + t * 0.2) * w.size;
-          this.m4.compose(
-            this.v.set(a, this.yAt(a, b) - 0.02, b),
-            this.q.setFromAxisAngle(this.up, h * 6),
-            this.s3.set(sc * w.wide, sc * w.tall, sc * w.wide),
-          );
-          if (burnt) this.c.set('#2b2623');
-          else {
-            const pick = hash(i + k * 3),
-              of = (q: number) => {
-                const l = w.leaf[q] ?? w.leaf[2];
-                return l[(pick * l.length) | 0];
-              };
-            // Bare wood has the colour of bark: leaves never fade into it, they fall.
-            if (w.fall && (own.season === 0 || own.next === 0)) this.c.set(of(sees));
-            else this.c.set(of(own.season)).lerp(this.hue.set(of(own.next)), own.k);
-            this.c.multiplyScalar(0.92 + hash(i * 2 + k) * 0.18);
-          }
-          if (kind !== BARE && (snow > 0.3 || frost > 0.2))
-            this.c.lerp(white, Math.max(snow * 0.4, frost * (w.shape === 3 ? 0.52 : 0.2)));
+          if (this.streams.wet(...this.trunk(i, k))) continue;
+          const kind = this.oneTree(i, k, t, burnt, snow, frost);
           const o = { m: this.m4.clone(), c: this.c.clone() };
           if (hidden) this.felled.push({ kind, ...o, cell: i });
           else put[kind].push(o);
@@ -2477,11 +2523,55 @@ export class View {
     const d = Math.hypot(x - X * 11 - 3 - hash(s * 91) * 5, (y - Y * 11 - 3 - hash(s * 57) * 5) * 1.3);
     return d < 2.2 + hash(s * 33) * 2.4 + hash(i) * 0.9 ? MEADOW[(hash(s * 71) * MEADOW.length) | 0] : null;
   }
+  /** What foresters and gardeners leave on a cell: stumps and piles of logs, grass gone wild, flower beds. */
+  private tended(i: number, x: number, y: number, to: { m: T.Matrix4; c: T.Color }[][], sector: number, snow: number) {
+    const put = (k: number, a: number, b: number, turn: number, size: number, tint: string[] | null) => {
+      if (!tint) return;
+      this.m4.compose(
+        this.v.set(a, this.yAt(a, b), b),
+        this.q.setFromAxisAngle(this.up, turn),
+        this.s3.setScalar(HERBS[k].size * size),
+      );
+      this.c.set(tint[(hash(i * 3 + a * 91) * tint.length) | 0]);
+      if (snow > 0.3) this.c.lerp(WHITE, snow * 0.6);
+      to[sector + k].push({ m: this.m4.clone(), c: this.c.clone() });
+    };
+    const age = S.wood[i] >> 6;
+    if (age && S.tree[i] < 3)
+      for (let k = S.tree[i]; k < 4; k++) {
+        const [a, b] = this.trunk(i, k),
+          // A cut greys within two seasons.
+          pale = herbTint(STUMP, 0);
+        put(
+          STUMP,
+          a,
+          b,
+          hash(i + k) * 6,
+          0.8 + hash(i * 3 + k) * 0.5,
+          age > 2 ? pale : ['#b29d7c', '#a08c6e', '#94836a'],
+        );
+      }
+    if (age === 3 && hash(i * 11 + 5) < 0.3) put(STACK, x + 0.5, y + 0.5, hash(i * 7) * 6, 1, herbTint(STACK, 0));
+    if (!S.lawn[i]) return;
+    const own = turning(this.turn, hash(i * 41)),
+      season = own.k > 0.5 ? own.next : own.season;
+    if (S.lawn[i] >= UNMOWN)
+      for (let k = 0; k < 7; k++) {
+        const a = x + 0.06 + hash(i * 5 + k * 13) * 0.88,
+          b = y + 0.06 + hash(i * 9 + k * 17) * 0.88;
+        put(HAY, a, b, hash(i + k * 3) * 6, 0.8 + hash(i * 2 + k) * 0.6, herbTint(HAY, season));
+        if (k < 3 && hash(i * 7 + k) < 0.6)
+          put(BLOOM, b - y + x, a - x + y, hash(i + k) * 6, 0.9, herbTint(BLOOM, season));
+      }
+    else if (GARDENS[S.cities[S.owner[i] - 1]?.greens.level ?? 0].beds && hash(i * 19 + 3) < 0.22)
+      put(BED, x + 0.5, y + 0.5, ((hash(i) * 4) | 0) * 1.57, 1, herbTint(BED, season));
+  }
   /** Undergrowth of one cell nobody has built on. */
   private plant(i: number, to: { m: T.Matrix4; c: T.Color }[][], sector: number, snow: number, burnt: boolean) {
     if (S.h[i] < WATER || S.zone[i] || S.wall[i]) return;
     const x = cx(i),
       y = cy(i);
+    this.tended(i, x, y, to, sector, snow);
     let shore = false,
       edge = false;
     for (const [a, b] of [
@@ -2591,6 +2681,12 @@ export class View {
       if (terr && S.owner[i]) {
         const c = TC[(S.owner[i] - 1) % 4];
         set(i, c[0], c[1], c[2], 105);
+      }
+      if (t?.k === 'forest' && S.owner[i] === me) {
+        const plan = S.wood[i] & 3,
+          tint = PLAN_TINT[plan];
+        if (plan) set(i, tint[0], tint[1], tint[2], S.tree[i] ? 150 : 90);
+        continue;
       }
       if (towns && S.quarter[i] && S.owner[i]) {
         const c = HUES[(S.quarter[i] - 1) % HUES.length],
@@ -2750,7 +2846,12 @@ export class View {
           const w = Math.abs(cx(at) - cx(from)) + 1,
             h = Math.abs(cy(at) - cy(from)) + 1,
             size =
-              t.k === 'zone' || t.k === 'annex' || t.k === 'quarterPaint' || t.k === 'bulldoze' || t.k === 'mend'
+              t.k === 'zone' ||
+              t.k === 'annex' ||
+              t.k === 'quarterPaint' ||
+              t.k === 'bulldoze' ||
+              t.k === 'mend' ||
+              t.k === 'forest'
                 ? `${w} × ${h}`
                 : `${list.length * CELL_M} m${this.draws(t) && S.edit.shape === 'corner' ? `, virage ${bendName(this.sharp ? 0 : S.edit.bend, cx(at) - cx(from), cy(at) - cy(from))}` : ''}`;
           tip = {
@@ -2924,6 +3025,8 @@ export class View {
         return false;
       case 'mend':
         return S.road[i] > 0 && !own;
+      case 'forest':
+        return !own;
       case 'annex':
         return own && !god;
       case 'quarterPaint':
@@ -4084,6 +4187,7 @@ export class View {
       l = S.crowd,
       R = this.zoom * 1.5;
     if (wide || this.wasUnder) {
+      this.outdoors.draw(true, 0);
       this.life.signs(signs);
       return;
     }
@@ -4109,6 +4213,8 @@ export class View {
         S.trips.has(id) ||
         id === this.pilot.who ||
         out?.has(id) ||
+        act === FISHING ||
+        act === WATCHING ||
         (b.type === 'ski' && this.alps.away(id, b)) ||
         // Those who found no game go home the short way.
         (act === HUNTING && b.type === 'res') ||
@@ -4255,8 +4361,26 @@ export class View {
       }
     }
     this.gangs(n, R);
+    this.outdoors.draw(false, this.lapse);
     this.rescuers(n, R);
     this.life.signs(signs);
+  }
+  outdoors!: Outdoors;
+  get zoo() {
+    return this.life.zoo;
+  }
+  /** Somebody of this town who stands still outdoors, dressed as usual. */
+  idler(id: number, x: number, y: number, z: number, a: number) {
+    this.bather(id, x, y - 0.012, z, a, GAIT.stand, this.larger * FOLK, 0);
+  }
+  /** Somebody of the trades at work: a scanned body from close by, the simple figure in the same clothes otherwise. */
+  hand(id: number, kind: Kind, x: number, y: number, z: number, a: number, act?: Deed, walks = false) {
+    if (this.body(id, kind, x, y - 0.012, z, a, 1, act)) return;
+    this.figure(this.drawn, id, kind, x, y, z, a, {
+      gait: walks && this.beat ? GAIT.walk : GAIT.stand,
+      tilt: act === 'work' ? 0.25 + Math.sin(this.lived * 4 + id) * 0.18 : 0,
+      who: 0,
+    });
   }
   /** Road crews at work: where, and until when. */
   readonly paving: { x: number; z: number; till: number }[] = [];

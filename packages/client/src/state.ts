@@ -20,6 +20,7 @@ import {
   type DemoDTO,
   type EcoDTO,
   type FeatId,
+  type ForestPlan,
   type FurnitureKey,
   type FxDTO,
   featOf,
@@ -53,6 +54,7 @@ import {
   type TreatyDTO,
   type TripDTO,
   truckOf,
+  UNMOWN,
   type UnitDTO,
   type WarDTO,
   type WeatherDTO,
@@ -101,6 +103,8 @@ export type Tool =
   | { k: 'tree' }
   | { k: 'annex' }
   | { k: 'mend' }
+  /** Rectangle: what may be felled there. */
+  | { k: 'forest'; v: ForestPlan }
   | { k: 'wall' }
   | { k: 'rail'; two: boolean }
   | { k: 'exit' }
@@ -156,6 +160,8 @@ export const S = {
   /** District of each cell, 0 for none. */
   quarter: u8(),
   /** State of the streets: see `TRACK`. */ surf: u8(),
+  /** Choices for the forests and stumps, height of the lawns: see nature.ts. */ wood: u8(),
+  lawn: u8(),
   market: null as MarketDTO | null,
   /** Disaster under way or on its way, and the tick its position was given for. */
   wrath: null as WrathDTO | null,
@@ -281,7 +287,7 @@ export const S = {
 let alarmed = '';
 const urgent = (w: WildDTO) =>
   `${w.calls.map((q) => `${q.i}${q.d.length}`)}/${w.crews.map((k) => `${k.i}${k.b}${k.r ?? 0}`)}`;
-type Hook = 'wild' | 'rest' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
+type Hook = 'wild' | 'green' | 'rest' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
 const hooks = new Map<Hook, ((x?: unknown) => void)[]>(),
   subs = new Set<() => void>();
 export const on = (h: Hook, f: (x?: never) => void) => {
@@ -581,6 +587,8 @@ function receive(m: ServerMsg) {
       S.fallout = bin(m.map.fallout);
       S.quarter = bin(m.map.quarter);
       S.surf = bin(m.map.surf);
+      S.wood = bin(m.map.wood);
+      S.lawn = bin(m.map.lawn);
       S.saga = m.saga;
       S.rail = bin(m.map.rail);
       S.span = bin(m.map.span);
@@ -645,6 +653,18 @@ function receive(m: ServerMsg) {
       S.builders = m.builders;
       garage();
       break;
+    case 'green': {
+      // Most of the time only the length of the grass: nothing to plant again.
+      let grown = false;
+      for (let i = 0; i < m.l.length; i += 3) {
+        const [k, wood, lawn] = [m.l[i], m.l[i + 1], m.l[i + 2]];
+        if (S.wood[k] >> 6 !== wood >> 6 || S.lawn[k] >= UNMOWN !== lawn >= UNMOWN) grown = true;
+        S.wood[k] = wood;
+        S.lawn[k] = lawn;
+      }
+      fire('green', grown);
+      return;
+    }
     case 'map': {
       for (let i = 0; i < m.cells.length; i += CELL) {
         const c = m.cells[i];
