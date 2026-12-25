@@ -63,6 +63,9 @@ export class Field {
     private scene: T.Scene,
     private dust: Dust,
     private ground: (x: number, z: number) => number,
+    /** Walls, trunks and vehicles around a squad, when somebody looks closely enough to see them. */
+    private around: (x: number, z: number, id: number) => ((x: number, z: number) => boolean) | undefined = () =>
+      undefined,
   ) {
     this.people = new Puppets(scene);
     this.flash = new T.InstancedMesh(new T.PlaneGeometry(6, 6), burst(), 160);
@@ -228,7 +231,7 @@ export class Field {
         q = { x, z, a: u.a, h: u.h, s: u.s };
       m.squad ??= muster(q, n);
       const before = m.squad.men.filter((k) => k.state === 'up').length;
-      drill(m.squad, q, n, sec, dt, led ? 1.7 : sc * this.foot);
+      drill(m.squad, q, n, sec, dt, led ? 1.7 : sc * this.foot, Math.random, this.around(x, z, id));
       if (m.squad.men.filter((k) => k.state === 'up').length < before) this.bleed(m.squad);
       this.squad(m, m.squad, q, n, sec, sc * this.foot, team, led);
       // Sappers keep their lorry.

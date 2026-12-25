@@ -2284,6 +2284,21 @@ export class View {
       .standing(x, z)
       .map((m) => ({ x: m.x, z: m.z, a: m.a, y: this.yRoad(m.x, m.z) - 0.02, ...MAN, unit: -1 }));
   }
+  /** What a squad goes around here, or nothing when it is seen from too far to matter. */
+  around(x: number, z: number, id: number) {
+    const e = this.cam.position;
+    if (Math.abs(e.x - x) + Math.abs(e.z - z) > 16 || e.y > this.yAt(x, z) + 8) return undefined;
+    const hulls = this.near({ x, z }, id);
+    return (X: number, Z: number) =>
+      this.solids.solid(X, Z) ||
+      hulls.some((o) => {
+        const s = Math.sin(o.a),
+          c = Math.cos(o.a),
+          u = X - o.x,
+          w = Z - o.z;
+        return Math.abs(u * c - w * s) < o.wide + 0.02 && Math.abs(u * s + w * c) < o.long + 0.02;
+      });
+  }
   /** Vehicles around the player, as drawn on the last frame. */
   near(p: { x: number; z: number }, me: number): Bulk[] {
     const l: Bulk[] = [];
@@ -2311,9 +2326,11 @@ export class View {
     for (const [id, r] of this.rides)
       if (id !== me && Math.abs(r.x - p.x) + Math.abs(r.z - p.z) < 0.8) l.push(bulkOf(r.s, r.x, r.z));
     // Nobody drives through a tank either.
+    // Soldiers are counted one by one, see `men`.
     for (const u of S.units.values())
-      if (u.up < 0.3 && Math.abs(u.X - p.x) + Math.abs(u.Z - p.z) < 0.6 && !u.b)
-        l.push({ x: u.X, z: u.Z, a: u.a, y: u.Y, unit: u.i, ...(UNITS[u.k].skin === 'foot' ? MAN : TRACKED) });
+      if (u.i !== me && u.up < 0.3 && UNITS[u.k].skin !== 'foot' && !u.b)
+        if (Math.abs(u.X - p.x) + Math.abs(u.Z - p.z) < 0.6)
+          l.push({ x: u.X, z: u.Z, a: u.a, y: u.Y, unit: u.i, ...TRACKED });
     return l;
   }
   /** Long jobs under way, done a few milliseconds at a time. */
