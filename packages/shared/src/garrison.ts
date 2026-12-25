@@ -7,9 +7,9 @@ import type { BType } from './catalog.ts';
 export type Stuff = 0 | 1 | 2;
 /** Damage that still goes through, before anybody has piled up sandbags. */
 export const STUFF: { name: string; cover: number }[] = [
-  { name: 'Parois légères', cover: 0.58 },
-  { name: 'Maçonnerie', cover: 0.42 },
-  { name: 'Béton', cover: 0.32 },
+  { name: 'Parois légères', cover: 0.52 },
+  { name: 'Maçonnerie', cover: 0.38 },
+  { name: 'Béton', cover: 0.28 },
 ];
 /** Public buildings worth holding: squads they house, material, floors. Homes, shops and factories follow their size. */
 const PUBLIC: Partial<Record<BType, [rooms: number, stuff: Stuff, floors: number]>> = {
@@ -67,7 +67,7 @@ export function bastionOf(b: { type: BType; n: number; lv: number; f: number }):
 export const FOOT: UnitKind[] = ['inf', 'rocket', 'eng'];
 
 /** What sandbags add once they are all in place, and the time that takes, in ticks. */
-export const BAGS = { cover: 0.72, ticks: 12 };
+export const BAGS = { cover: 0.7, ticks: 12 };
 /** Share of the damage that reaches the troops inside. `dug`: sandbags in place, 0 to 1. */
 export const coverIn = (stuff: Stuff, dug: number) => STUFF[stuff].cover * (1 - (1 - BAGS.cover) * dug);
 /** Paid by the town to each resident whose home its own army takes over. */

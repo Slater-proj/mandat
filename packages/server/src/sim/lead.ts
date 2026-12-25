@@ -101,7 +101,7 @@ function fire(w: World, u: Unit, l: Lead, r: LeadRule, foe: number, q: Extract<C
     skill = VETERANCY[vetOf(u.xp)].dmg;
   if (prey && prey.city === foe) {
     const k = UNITS[u.k].vs[UNITS[prey.k].skin] ?? 1;
-    if (!k || d2(from, prey) > r.range + 1 || (!r.arc && !clear(w, from, prey, 0))) return no('');
+    if (!k || d2(from, prey) > r.range + 1 || (!r.arc && !clear(w, from, prey, prey.fort))) return no('');
     l.left -= n;
     if (r.blast) blast(w, prey.x, prey.y, r.blast, r.dmg * skill, u);
     else inflict(w, u, prey, n * r.dmg * k * skill * shelter(w, prey));

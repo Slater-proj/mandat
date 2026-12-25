@@ -58,6 +58,7 @@ import { Crafts } from './crafts.tsx';
 import { Desk, Economy, Treaties } from './desk.tsx';
 import { Evolve, Recruit } from './evolve.tsx';
 import { Face } from './face.tsx';
+import { Garrison } from './garrison.tsx';
 import { Folk, Roots } from './heritage.tsx';
 import { Me } from './home.tsx';
 import { Nature, Population } from './life.tsx';
@@ -1444,6 +1445,7 @@ export function Info({ view }: { view: View }) {
       <Sheet key={b.id} title={b.name} sub={S.cities[b.city]?.name} onClose={closeInfo}>
         <p class={`state ${b.on ? '' : 'off'}`}>{b.on ? 'En service' : b.why || 'Hors service'}</p>
         {b.output && <p>{b.output}</p>}
+        <Garrison id={b.id} />
         <Estate id={b.id} />
         {b.beside && (
           <p class="state off">

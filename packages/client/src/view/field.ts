@@ -281,7 +281,7 @@ export class Field {
       c: [k, k, k],
     });
   }
-  private muzzle(x: number, y: number, z: number, r: number, sec: number) {
+  muzzle(x: number, y: number, z: number, r: number, sec: number) {
     if (this.flashes.length < 150) this.flashes.push({ x, y, z, r, t: sec });
   }
   private bleed(q: Squad) {

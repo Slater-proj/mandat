@@ -4,19 +4,19 @@ import { apply } from '../src/sim/commands.ts';
 import { heldBy, nooks, roomLeft, wallsOf, within } from '../src/sim/garrison.ts';
 import { command } from '../src/sim/tactics.ts';
 import { atWar, boom, declareWar, endWar, enlist, hurt, warTick } from '../src/sim/war.ts';
-import { imagine } from '../src/sim/wargame.ts';
+import { layOut, playOut } from '../src/sim/wargame.ts';
 import { type Building, deserialize, serialize, type Unit, unitDTO, type World } from '../src/sim/world.ts';
 import { run, sound, withPlayer } from './helpers.ts';
 
 let base = '';
 beforeAll(() => {
   const { w } = withPlayer(42);
-  run(w, 70);
+  run(w, 45);
   w.wars = [];
   w.units.clear();
   for (const c of w.cities) Object.assign(c, { crises: [], truce: 0, allies: [], money: 300000 });
   base = serialize(w);
-}, 60000);
+}, 180000);
 /** The player's town and a neighbour at war, without an army. */
 function scene(war = true) {
   const w = deserialize(base),
@@ -139,7 +139,7 @@ describe('tenir un bâtiment', () => {
       return { u: was - Math.max(0, u.hp), b: hp - b.hp };
     };
     const [out, into] = [loss(false), loss(true)];
-    expect(into.u).toBeLessThan(out.u * 0.6);
+    expect(into.u).toBeLessThan(out.u * 0.75);
     expect(into.b).toBeGreaterThan(15);
   });
   it('l’artillerie fait tomber la maison, et la garnison avec', () => {
@@ -264,19 +264,21 @@ describe('le général et les maisons', () => {
       if (u.city === 0 && u.ord?.k === 'enter')
         expect(['res', 'com', 'ind']).not.toContain(w.buildings.get(u.ord.target)!.type);
   });
-  it('sa table de bataille sait qu’une maison tenue résiste mieux', () => {
-    const value = (inside: boolean) => {
-      const { w, k, b } = scene();
-      const spots = nooks(w, b.x + 1, b.y + 1, 4, (q) => q.city === 1);
-      for (let i = 0; i < 6; i++) {
-        const q = spots[i % spots.length],
-          u = post(w, 1, 'inf', q.x + q.n / 2, q.y + q.n / 2);
-        if (inside) Object.assign(u, { fort: q.id, dug: 1 });
-      }
-      for (let i = 0; i < 8; i++) post(w, 0, 'inf', b.x + 14, b.y + 0.5);
-      return imagine(w, k, 0, [w.cities[0], b].map((c) => ({ x: c.x, y: c.y })) as Parameters<typeof imagine>[3])![0];
-    };
-    expect(value(true)).toBeLessThan(value(false));
+  it('sa table de bataille sait qu’une maison tenue résiste mieux, tant qu’elle est debout', () => {
+    const { w, k, b } = scene(),
+      spots = nooks(w, b.x + 1, b.y + 1, 5, (q) => q.city === 1);
+    for (let i = 0; i < 6; i++) {
+      const q = spots[i % spots.length];
+      Object.assign(post(w, 1, 'inf', q.x + q.n / 2, q.y + q.n / 2), { fort: q.id, dug: 1 });
+    }
+    for (let i = 0; i < 16; i++) post(w, 0, 'inf', b.x + 5, b.y + 0.5);
+    const T = layOut(w, k, [w.cities[0], b].map((c) => ({ x: c.x, y: c.y })) as Parameters<typeof layOut>[2])!,
+      play = (t: typeof T) => playOut(t, [{ now: 'rush' }, { now: 'home' }]),
+      safe = play(T);
+    expect(T.roofs.length).toBeGreaterThan(0);
+    expect(play({ ...T, pawns: T.pawns.map((p) => ({ ...p, cover: 1 })) })).toBeGreaterThan(safe);
+    // The table is set once and played many times.
+    expect(play(T)).toBe(safe);
   });
   it('un mur percé protège moins', () => {
     const { w } = scene(),

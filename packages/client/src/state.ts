@@ -202,7 +202,7 @@ export const S = {
   /** Commanding the army on the map: chosen units, order waiting for a place, box drawn with a finger. */
   command: false,
   sel: new Set<number>(),
-  verb: '' as '' | 'move' | 'attack' | 'patrol',
+  verb: '' as '' | 'move' | 'attack' | 'patrol' | 'enter',
   lasso: false,
   /** Buildings removed lately, so that their fall can be drawn. */
   fallen: new Map<number, BuildingDTO>(),
