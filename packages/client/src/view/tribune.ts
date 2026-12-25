@@ -1,6 +1,6 @@
 /** The square on the evening of a speech: where the mayor stands, and how each one answers. Pure, from the clock alone. */
 import { GATHER_AT, PART, PARTS, SPEAK_AT, type SpeechDTO, TICKS_PER_HOUR } from '@mandat/shared';
-import { hash } from './noise.ts';
+import { hash } from './gaits.ts';
 
 /** Rank of 'listen' in the list of `sendCrowd`. */
 export const LISTENING = 17;

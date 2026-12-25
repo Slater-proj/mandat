@@ -70,12 +70,13 @@ export function godApply(w: World, home: City, cmd: Command, p?: Player): Result
       }
   const money = c.money,
     secret = c.secret,
-    dirt = c.dirt;
+    dirt = c.dirt,
+    soil = c.soil;
   c.money = 1e9;
   w.divine = true;
   const res = cmd.k === 'annex' ? ok('Terres rattachées') : apply(w, c, cmd, p);
   w.divine = false;
-  Object.assign(c, { money, secret, dirt });
+  Object.assign(c, { money, secret, dirt, soil });
   return { ...res, cost: 0 };
 }
 const SKIES: Partial<Record<Power, Weather>> = { sun: 'clear', rain: 'rain', snow: 'snow', storm: 'storm' };

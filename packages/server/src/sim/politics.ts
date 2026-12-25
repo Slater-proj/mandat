@@ -263,7 +263,16 @@ function judge(w: World, c: City) {
     a.trust = clamp(a.trust + (share - 0.5) * 14);
   }
 }
-export function install(w: World, c: City, player: number, agent: number, promises: string[], same = false) {
+/** `voted`: a seat taken without a ballot is neither a term won nor a deed to be proud of. */
+export function install(
+  w: World,
+  c: City,
+  player: number,
+  agent: number,
+  promises: string[],
+  same = false,
+  voted = true,
+) {
   const old = w.players.find((q) => q.id === c.player),
     before = c.mayorName;
   if (old && old.id !== player) {
@@ -279,15 +288,24 @@ export function install(w: World, c: City, player: number, agent: number, promis
       const d = w.agents.get(o.deputy.agent);
       o.mayorAgent = d?.id ?? 0;
       o.mayorName = d ? w.name(d) : 'Intérim';
-      if (d) o.persona = personaOf(d);
+      if (d) {
+        o.persona = personaOf(d);
+        o.mind = mindOfAgent(d);
+        newDeputy(w, o);
+      }
+      // What the player promised there, and their name on the ballot, leave with them.
+      o.promises = [];
+      o.candidates = o.candidates.filter((k) => k.player !== player);
       w.say(o.id, 'politics', `${p.name} quitte ${o.name} : ${o.mayorName} assure la suite`, { big: true });
     }
     p.city = c.id;
     p.mode = 'mayor';
     p.home = c.id;
     p.anchor[c.id] = 100;
-    p.terms++;
-    fame(w, p, 120);
+    if (voted) {
+      p.terms++;
+      fame(w, p, 120);
+    } else p.terms = Math.max(1, p.terms);
     c.player = player;
     c.mayorAgent = 0;
     c.mayorName = p.name;

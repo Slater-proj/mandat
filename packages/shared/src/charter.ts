@@ -155,13 +155,13 @@ export const ARTICLES = {
     theme: 'land',
     name: 'Règle d’or',
     text: 'La ville garde toujours de quoi vivre deux jours, et n’emprunte qu’à la mesure de ses recettes.',
-    good: ['Emprunts un tiers moins chers', '+1 point de confiance'],
+    good: ['Emprunts un tiers moins chers', 'Une réserve qui dort, prête pour les mauvais jours'],
     bad: [
       'Deux jours de dépenses restent bloqués : pas de chantier avec cette somme, sauf énergie et eau',
       'On ne peut emprunter que la moitié de l’habituel',
     ],
     vec: { liberty: 26, security: 6, social: -24 },
-    fx: { rates: 0.67, debt: 0.5, trust: 1 },
+    fx: { rates: 0.67, debt: 0.5 },
     lean: 0,
     not: [],
     from: 60,
@@ -184,9 +184,13 @@ export const ARTICLES = {
     name: 'Presse inviolable',
     text: 'Aucun maire ne relit un journal avant ses lecteurs.',
     good: ['La confiance grandit, la dissidence s’éteint', 'Les rumeurs meurent plus vite'],
-    bad: ['Vos affaires sortent bien plus souvent', 'Une promesse non tenue coûte moitié plus'],
+    bad: [
+      'Vos affaires sortent bien plus souvent',
+      'L’usure du pouvoir va un tiers plus vite',
+      'Une promesse non tenue coûte moitié plus',
+    ],
     vec: { liberty: 34, security: -14 },
-    fx: { graft: 1.2 },
+    fx: { graft: 1.2, wear: 1.33 },
     lean: -3,
     holds: 'freePress',
     bars: ['press', 'cult'],
@@ -456,6 +460,8 @@ export interface SpeechDTO {
   vow: string;
   days: number;
   by: string;
+  /** Who that is among the inhabitants, 0 for a player. */
+  who: number;
   mandate: number;
   /** Tick at which the mayor starts talking. */
   at: number;

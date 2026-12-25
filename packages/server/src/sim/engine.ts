@@ -10,12 +10,14 @@ import {
   MAP,
   MIND_IDS,
   resize,
+  SITE_DAY,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
 } from '@mandat/shared';
 import { agesDaily } from './ages.ts';
 import { atomDaily, atomTick } from './atom.ts';
 import { bondsDaily } from './bonds.ts';
+import { buildersDaily } from './builders.ts';
 import { charterDaily } from './charter.ts';
 import { dailyCity, family, maps, stats, utilities } from './city.ts';
 import { landDaily } from './concrete.ts';
@@ -61,11 +63,13 @@ import { regimeDaily } from './regime.ts';
 import { renewalDaily } from './renewal.ts';
 import { streetsDaily } from './roadworks.ts';
 import { rumoursDaily } from './rumours.ts';
+import { sitesHourly } from './sites.ts';
 import { feteDaily, feteHourly } from './sky.ts';
 import { speechTick, vowDaily } from './speech.ts';
 import { austerity } from './steward.ts';
 import { refreshLines, transportDaily } from './transport.ts';
 import { treatiesDaily } from './treaties.ts';
+import { cartHourly, crewsOut, runsTick } from './trucks.ts';
 import { cityV21 } from './upgrade21.ts';
 import { caution, steered, visionDaily } from './vision.ts';
 import { produce, warDaily, warTick } from './war.ts';
@@ -277,9 +281,13 @@ const HOMELAND = 12.5;
 export function step(w: World, o: EngineOpts) {
   w.tick++;
   skyTick(w);
+  runsTick(w);
   if (w.tick % TICKS_PER_HOUR === 0) {
     hazardsHourly(w);
     lorriesHourly(w);
+    if ((w.tick / TICKS_PER_HOUR) % 24 === SITE_DAY[0]) crewsOut(w);
+    cartHourly(w, (w.tick / TICKS_PER_HOUR) % 24);
+    sitesHourly(w);
     wrathHourly(w);
     feteHourly(w);
     produce(w);
@@ -385,6 +393,7 @@ const TOWN: CityJob[] = [
 const LAST: Job[] = [
   (w, o) => {
     haulersDaily(w);
+    buildersDaily(w);
     questsDaily(w, o.online ?? (() => true));
     careerDaily(w);
   },

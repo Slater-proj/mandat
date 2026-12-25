@@ -3,7 +3,7 @@
  * heavy taxes. Each seat votes with its own convictions, its opinion of the mayor and the favours it received.
  */
 
-import { ADULT, AXES, GROUPS, type Lobby, POLICIES, TAX_FREE, type Vec } from '@mandat/shared';
+import { ADULT, AXES, CLASH, GROUPS, type Lobby, POLICIES, TAX_FREE, type Vec } from '@mandat/shared';
 import { talent } from './crafts.ts';
 import { has, lever, sealed } from './levers.ts';
 import { align, remember } from './people.ts';
@@ -180,6 +180,9 @@ export function lobby(w: World, c: City, seat: number, how: Lobby, p?: Player): 
   c.dirt = clamp(c.dirt + 1.5);
   return ok(`Le quartier de ${w.name(a)} aura ses travaux : +18`, 700);
 }
+/** Ordinance in force that this one contradicts. */
+export const clashOf = (c: City, id: string) =>
+  CLASH.map(([a, b]) => (a === id ? b : b === id ? a : '')).find((q) => c.policies.includes(q));
 /** Adopts without a vote. Legal, brutal, remembered. */
 export function force(w: World, c: City, id: string): Result {
   if (!POLICIES[id]) return no('Ordonnance inconnue');
@@ -189,8 +192,10 @@ export function force(w: World, c: City, id: string): Result {
   if (seal) return no(seal);
   const wait = (c.cool.force ?? 0) - w.day;
   if (wait > 0) return no(`Encore ${wait} jours avant de pouvoir recommencer`);
+  const on = !c.policies.includes(id),
+    clash = on && clashOf(c, id);
+  if (clash) return no(`Incompatible avec : ${POLICIES[clash].name}`);
   c.cool.force = w.day + (has(c, 'strong') ? 9 : 18);
-  const on = !c.policies.includes(id);
   c.policies = on ? [...c.policies, id] : c.policies.filter((q) => q !== id);
   for (const s of c.council) {
     const a = w.agents.get(s.id);

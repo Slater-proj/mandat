@@ -388,19 +388,23 @@ describe('la charte dans la vie de la région', () => {
     run(w, 5);
     const big = w.cities.filter((c) => c.founded && c.pop > 80),
       all = big.map((c) => c.charter.articles.map((q) => q.id).join());
-    expect(big.every((c) => c.charter.since >= 0 && c.charter.speech)).toBe(true);
+    expect(big.every((c) => c.charter.since >= 0)).toBe(true);
+    // A mayor who has just taken office has not spoken yet.
+    expect(big.filter((c) => c.charter.speech).length).toBeGreaterThan(big.length / 2);
     expect(new Set(all).size).toBeGreaterThan(1);
     // Reloaded in the middle of a speech.
     const c = big[0];
     c.charter.since = w.day;
     c.charter.spoke = false;
-    w.tick = w.day * TICKS_PER_DAY + 13 * TICKS_PER_HOUR;
     expect(apply(w, c, { k: 'address', tone: 'humble', theme: 'care', vow: 'schooling' }).ok).toBe(true);
-    for (let i = 0; i < 6 * TICKS_PER_HOUR; i++) step(w, { present: () => false });
+    for (let i = 0; i < 2 * TICKS_PER_DAY && c.charter.speech!.heard !== 1; i++) step(w, { present: () => false });
+    expect(c.charter.speech!.heard).toBe(1);
     const k = deserialize(serialize(w));
     run(w, 1);
     run(k, 1);
-    expect(serialize(k)).toBe(serialize(w));
+    // Not `toBe`: a failure would print two whole worlds.
+    expect(serialize(k) === serialize(w)).toBe(true);
+    expect(c.charter.speech!.heard).toBe(PARTS.length);
   }, 120000);
   it('un étranger voit la charte, pas les coulisses du vote', () => {
     const { w, c } = start(),

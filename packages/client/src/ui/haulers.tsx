@@ -10,6 +10,7 @@ import {
   type HaulKind,
   type HaulOrder,
   haulerOf,
+  isTruck,
   type LorryBody,
   MAX_HAULERS,
   RESALE,
@@ -22,14 +23,18 @@ import { useState } from 'preact/hooks';
 import { closeInfo, cmd, isGod, myCity, openBuilding, S, setPanel } from '../state.ts';
 import type { View } from '../view/view.ts';
 import { eur, nf, plural, Sec, Sheet } from './bits.tsx';
+import { TruckSheet } from './site.tsx';
 
 const ICON = { road: I.Truck, rail: I.Container, sea: I.Ship, air: I.Plane } satisfies Record<HaulKind, unknown>;
-const BODIES: Record<LorryBody, string> = {
+export const BODIES: Record<LorryBody, string> = {
   lorry: 'Camion bâché',
   tipper: 'Camion-benne',
   tanker: 'Camion-citerne',
   logger: 'Grumier',
   carrier: 'Porte-voitures',
+  mixer: 'Toupie à béton',
+  flatbed: 'Plateau-grue',
+  van: 'Fourgon d’équipe',
 };
 const fleet = (h: HaulerDTO) => plural(h.n, HAULERS[h.k].one, HAULERS[h.k].many);
 
@@ -195,6 +200,7 @@ export function Companies({ c, view }: { c: CityDTO; view: View }) {
 export function LorrySheet() {
   const i = S.lorry,
     h = i ? S.haulers.find((q) => q.id === haulerOf(i)) : undefined;
+  if (i && isTruck(i)) return <TruckSheet i={i} />;
   if (!h) return null;
   const t = S.trips.get(i),
     moving = t && !t.rest && t.age >= 0,

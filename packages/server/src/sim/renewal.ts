@@ -18,7 +18,7 @@ export function rescue(w: World, c: City, b: Building): Result {
   if (c.money < cost) return no(`Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`);
   c.money -= cost;
   restore(w, b);
-  if (b.type === 'res' && !w.agents.has(b.owner)) {
+  if (b.type === 'res' && !b.listed && !w.agents.has(b.owner)) {
     b.owner = 0;
     b.q = 0;
   }
@@ -55,7 +55,7 @@ function takers(w: World, c: City, ruins: Building[]) {
   if (!r.chance(0.04)) return;
   // An old workshop makes a fine loft, unless the town already has more homes than people.
   const homes = ruins.filter(
-    (b) => b.lv === 1 && b.hp > 25 && (b.type === 'res' || (b.type === 'ind' && c.demand[0] > -40)),
+    (b) => b.lv === 1 && !b.listed && b.hp > 25 && (b.type === 'res' || (b.type === 'ind' && c.demand[0] > -40)),
   );
   if (!homes.length) return;
   const b = homes.reduce((p, q) =>
@@ -97,7 +97,7 @@ function programme(w: World, c: City, ruins: Building[]) {
     wanted = zoned < 0 || c.demand[zoned] > 8;
   if (wanted && decay(best) < 0.75 && c.money > 2500 + rescuePrice(best) * 2)
     apply(w, c, { k: 'improve', id: best.id, do: 'repair' });
-  else if (decay(worst) > (wanted ? 0.8 : 0.55) && c.money > 1500 && !w.agents.has(worst.owner))
+  else if (decay(worst) > (wanted ? 0.8 : 0.55) && c.money > 1500 && !w.agents.has(worst.owner) && !worst.listed)
     apply(w, c, { k: 'bulldoze', only: 'building', x0: worst.x, y0: worst.y, x1: worst.x, y1: worst.y });
 }
 /** Those who had a house built or saved go and live there on the day it opens. */

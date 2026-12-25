@@ -118,6 +118,7 @@ export function announce(w: World, c: City, tone: Tone, theme: Theme, vow: strin
     vow,
     days: vow ? judgement(w, c) - w.day : 0,
     by: c.mayorName,
+    who: c.player ? 0 : c.mayorAgent,
     mandate: c.mandate,
     at: day * TICKS_PER_DAY + SPEAK_AT * TICKS_PER_HOUR,
     heard: 0,
@@ -142,7 +143,7 @@ export function calling(w: World, c: City): number {
   return w.tick >= start && w.tick < end - PART ? (end - w.tick) / TICKS_PER_HOUR : 0;
 }
 /** One in so many is told about it: a square only holds so many people. */
-export const invited = (c: City, a: Agent) => a.id % Math.ceil(c.pop / 420) === 0;
+export const invited = (c: City, a: Agent) => a.id !== c.mayorAgent && a.id % Math.ceil(c.pop / 420) === 0;
 /** Those who have reached the square. */
 function square(w: World, c: City, hall: Building): Agent[] {
   const l: Agent[] = [];

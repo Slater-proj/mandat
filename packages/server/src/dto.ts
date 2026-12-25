@@ -21,6 +21,7 @@ import {
   isTunable,
   LEASABLE,
   ledger,
+  listRoom,
   type MeDTO,
   NATIVE,
   ORIGINS,
@@ -58,8 +59,10 @@ import { feeling } from './sim/feelings.ts';
 import { fileDTO, projectDTO } from './sim/files.ts';
 import { creditOf, financeOf, revenue } from './sim/finance.ts';
 import { extensionPrice, homePrice, mayorPay, resale } from './sim/house.ts';
+import { listingDTO, patrimony } from './sim/listing.ts';
 import { goalProgress } from './sim/lives.ts';
 import { helpFor } from './sim/meet.ts';
+import { homeNeeds, needsDTO, needsLayer } from './sim/needs.ts';
 import { badNeighbour } from './sim/nuisance.ts';
 import { parkingOf } from './sim/parking.ts';
 import { purseOf, purseOfAgent } from './sim/purse.ts';
@@ -68,6 +71,7 @@ import { heading } from './sim/regime.ts';
 import { RoadNet } from './sim/roads.ts';
 import { rank, salary } from './sim/roles.ts';
 import { rumourLayer, told } from './sim/rumours.ts';
+import { siteDTO, worksiteDTO } from './sim/sites.ts';
 import { slopesOf } from './sim/ski.ts';
 import { ear } from './sim/speech.ts';
 import { thought } from './sim/thoughts.ts';
@@ -114,6 +118,8 @@ export const buildingDTO = (b: Building): BuildingDTO => ({
   look: b.look,
   till: b.why === 'En chantier' && !b.dead ? b.ready : 0,
   long: b.why === 'En chantier' && !b.dead ? siteTicks(b) : 0,
+  ...(b.site && { site: siteDTO(b.site) }),
+  ...(b.listed && { l: 1 as const }),
 });
 /** Young of the year, drawn smaller than their parents. */
 const cubs = (w: World, h: Herd) => h.m.reduce((n, m) => n + (isAdult(w, h.k, m) ? 0 : 1), 0);
@@ -374,6 +380,9 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     vision: c.vision,
     gini: c.gini,
     classes: c.classes,
+    needs: needsDTO(c),
+    heirlooms: c.heirlooms,
+    heritage: { room: listRoom(c.pop), ...patrimony(w, c) },
     waste: r(c.waste),
     handled: c.handled,
     drugs: r(c.drugs),
@@ -428,6 +437,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
       dirt: r(c.dirt),
       pact: c.mafia.pact,
       permits: c.permits,
+      tender: c.tender,
       files: c.files.map((f) => fileDTO(w, c, f)),
       projects: c.projects.map(projectDTO),
       crises: c.crises.map((k) => crisisDTO(c, k)),
@@ -594,7 +604,9 @@ export function agentDTO(w: World, a: Agent | undefined): AgentDTO | null {
   };
 }
 export const name = (b: Building) =>
-  tradeOf(b.type, b.lv, b.g)?.name ?? (b.type === 'res' ? RES_NAMES : null)?.[b.lv - 1] ?? BUILDINGS[b.type].name;
+  tradeOf(b.type, b.lv, b.g, b.look)?.name ??
+  (b.type === 'res' ? RES_NAMES : null)?.[b.lv - 1] ??
+  BUILDINGS[b.type].name;
 export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO | null {
   if (!b) return null;
   const L = (ids: number[]) =>
@@ -633,6 +645,9 @@ export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO
       renew: workPrice(w.cities[b.city], b, 'renew'),
       repair: b.dead && b.type !== 'cabin' ? rescuePrice(b) : workPrice(w.cities[b.city], b, 'repair'),
     },
+    site: worksiteDTO(w, b),
+    listing: listingDTO(w, b),
+    home: b.type === 'res' && b.res.length && !b.dead ? homeNeeds(w, b) : null,
     residents: L(b.res),
     workers: L(b.work),
     cap: w.cap(b),
@@ -660,6 +675,7 @@ export function layer(w: World, id: string): Uint8Array | null {
   // Land prices have no table of their own: they follow attractiveness and the local market.
   if (id === 'price') return Uint8Array.from(w.value, (_, i) => (w.owner[i] ? Math.min(160, landPrice(w, i) / 14) : 0));
   if (id === 'rumour') return rumourLayer(w);
+  if (id === 'needs') return needsLayer(w);
   if (id === 'standing') return Uint8Array.from(w.standing, (v) => (v ? 20 + v * 35 : 0));
   const src =
     id === 'noise'

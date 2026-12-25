@@ -3,8 +3,9 @@
  * to a trade of trades.ts, so that what a building looks like is what people really do in it. Same conventions as
  * build.ts: one cell, front towards +z, ground at 0.02.
  */
-import { type BuildingDTO, tradeOf } from '@mandat/shared';
+import { type BuildingDTO, tradeOf, YARD } from '@mandat/shared';
 import type { Look, Raw } from './build.ts';
+import { depot, PAINTS } from './depot.ts';
 import { type OddShop, oddShop } from './forms.ts';
 
 type C = string;
@@ -670,6 +671,10 @@ export function storefront(k: Raw, b: BuildingDTO, L: Look): boolean {
 }
 /** Draws a workshop according to its trade and returns its chimneys, or null. */
 export function plant(k: Raw, b: BuildingDTO): number[][] | null {
+  if (b.look === YARD) {
+    k.plot('#b9ad97');
+    return depot(k, PAINTS.get(b.id) ?? '#e0a12b');
+  }
   const draw = PLANT[tradeOf('ind', b.lv, b.g)?.name ?? ''];
   if (!draw) return null;
   const [from, trees] = [k.p.length, k.trees.length];

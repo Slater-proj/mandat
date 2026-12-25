@@ -26,7 +26,7 @@ import { blankCity, found } from './engine.ts';
 import { lose } from './exile.ts';
 import { connect } from './governor.ts';
 import { belligerence, grudge, tale } from './heritage.ts';
-import { household, mark, moveCity, remember, removeAgent, setJob } from './people.ts';
+import { household, mark, moveCity, remember, removeAgent, setJob, vacate } from './people.ts';
 import { install, newDeputy } from './politics.ts';
 import { dropQuarter } from './quarters.ts';
 import { clamp } from './rng.ts';
@@ -224,6 +224,7 @@ function hand(w: World, from: City, to: City, pick: (x: number, y: number) => bo
       a.gang = 0;
       for (const g of from.gangs) g.members = g.members.filter((q) => q !== a.id);
     }
+    vacate(w, a);
     a.city = to.id;
     w.agents.moves++;
     a.bond = 0;
@@ -326,6 +327,8 @@ export function clear(w: World, c: City) {
       if (w.rubble[i]) w.clearRuin(w.rubble[i]);
       w.wall[i] = 0;
       w.tree[i] = 0;
+      // Neighbours may have run a street across the ruins.
+      if (w.road[i]) w.setRoad(i, 0);
       if (w.rail[i]) w.rail[i] = 0;
       if (w.span[i]) w.span[i] = w.over[i] = 0;
       w.touch(i);

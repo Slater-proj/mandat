@@ -110,6 +110,7 @@ import {
 } from '@mandat/shared';
 import { type Beast, blankEco, blankTally, type Eco, stranger } from './beasts.ts';
 import { type Brain, newBrain } from './brain.ts';
+import type { Firm } from './builders.ts';
 import { crafted, FAME_START, talent } from './crafts.ts';
 import { type Market, newMarket } from './economy.ts';
 import type { Journal } from './edit.ts';
@@ -126,9 +127,11 @@ import { blankFlows, type Wave } from './moves.ts';
 import { clamp, Rng } from './rng.ts';
 import { RoadNet } from './roads.ts';
 import { reachable } from './routes.ts';
+import type { Site } from './sites.ts';
 import { type General, newGeneral } from './tactics.ts';
 import { reached, seedFlora } from './terrain.ts';
-import { type CityV21, migrate20 } from './upgrade21.ts';
+import { loadsOf, type Run } from './trucks.ts';
+import { type CityV21, migrate20, needsBuilding, needsV21 } from './upgrade21.ts';
 import { CONVICTION } from './views.ts';
 
 export type Act =
@@ -277,9 +280,17 @@ export interface Building {
   look: number;
   /** Days without a street or a track to its door. */
   cut?: number;
+  /** Homes: how well the needs of its people are met, 0 to 100, slowly (see needs.ts). */
+  ease: number;
+  /** Day it was listed as part of the heritage, 0 when it is not (see listing.ts). */
+  listed: number;
   /** Private company running the plant: its treasury, and what it owes the city each day. */
   firm: { cash: number; due: number } | null;
+  /** Works under way: phase, crew, materials (see sites.ts). */
+  site?: Site;
 }
+/** Level people can use: the new floors only count once they are finished. */
+export const levelOf = (b: Building) => (b.site?.k === 'raise' ? Math.max(1, b.lv - 1) : b.lv);
 /**
  * How many ordinary plots a large one is worth, in people and in work. A villa in its grounds is one home however wide
  * the lawn; elsewhere car parks and courtyards take their share. Public buildings already count their size.
@@ -914,6 +925,9 @@ export class World {
   calls: Call[] = [];
   /** Transport companies, and a number that moves with their fleets (see haulers.ts). */
   haulers: Hauler[] = [];
+  /** Construction firms, and their vehicles on the road (see builders.ts, trucks.ts). */
+  builders: Firm[] = [];
+  runs: Run[] = [];
   hauls = 0;
   /** Crashed cars: cell and tick of removal. */
   wrecks: { i: number; until: number }[] = [];
@@ -953,7 +967,7 @@ export class World {
   landVersion = 1;
   /** Undo history of each player, never saved (see edit.ts). */
   journal = new Map<number, Journal>();
-  /** Intensity of burning cells, 0 to 4: follows `flames`, not saved. */
+  /** Intensity of burning cells, 0 to 4: follows `flames`. */
   heat = new Map<number, number>();
   /** True while a god-mode command runs: no compensation, no construction delay. */
   divine = false;
@@ -1059,8 +1073,15 @@ export class World {
   get day() {
     return Math.floor(this.tick / TICKS_PER_DAY);
   }
+  /** Asked several times by every decision: worked out once per tick. */
+  private page = calendar(0);
+  private pageTick = 0;
   get cal() {
-    return calendar(this.tick);
+    if (this.pageTick !== this.tick) {
+      this.pageTick = this.tick;
+      this.page = calendar(this.tick);
+    }
+    return this.page;
   }
   /** What one sees by the window: hour of the sun, season of the sky, and the same with how much of it has gone. */
   get sky() {
@@ -1302,9 +1323,14 @@ export class World {
   wreck(b: Building) {
     this.fx.push({ k: 'collapse', x: b.x + b.n / 2, y: b.y + b.n / 2, r: b.n + b.lv * 0.4, id: b.id });
     this.removeBuilding(b);
+    this.heap(b);
+  }
+  /** Leaves the rubble of a building on its plot. `cart`: lorries are already on their way for it. */
+  heap(b: Building, cart = false) {
     // A lawn or a cabin leaves nothing worth clearing.
     if (b.type === 'park' || b.type === 'cabin') return;
     const q: Ruin = { i: b.id, x: b.x, y: b.y, n: b.n, t: b.type, lv: b.lv, g: b.g, w: b.dead ? 25 : 0, day: this.day };
+    if (cart) q.cart = q.loads = loadsOf(q);
     this.ruins.push(q);
     for (const i of this.footprint(q.x, q.y, q.n)) this.rubble[i] = q.i;
   }
@@ -1330,7 +1356,7 @@ export class World {
     if (b.dead || b.keep) return 0;
     // A room more under the roof, a floor more on a tower.
     return b.type === 'res'
-      ? Math.round(BUILDINGS.res.cap[b.lv - 1] * (1 + 0.2 * b.ext) * spread(b))
+      ? Math.round(BUILDINGS.res.cap[levelOf(b) - 1] * (1 + 0.2 * b.ext) * spread(b))
       : b.type === 'cabin'
         ? BUILDINGS.cabin.cap[0]
         : 0;
@@ -1339,7 +1365,7 @@ export class World {
     // A plant out on its own is watched from town: nobody can walk there.
     if (b.dead || b.road < 0) return 0;
     const j = BUILDINGS[b.type].jobs;
-    return Math.round(j[Math.min(b.lv, j.length) - 1] * (1 + EXT.jobs * b.ext) * spread(b));
+    return Math.round(j[Math.min(levelOf(b), j.length) - 1] * (1 + EXT.jobs * b.ext) * spread(b));
   }
   cellOf(b: Building) {
     return idx(b.x, b.y);
@@ -1413,6 +1439,8 @@ export function serialize(w: World): string {
     wars: w.wars,
     news: w.news,
     weather: w.weather,
+    // In the order they were lit: a fire read again must burn as it would have.
+    fires: [...w.flames].map((i) => [i, w.heat.get(i) ?? 1]),
     ...Object.fromEntries(FIELDS.map((k) => [k, w[k]])),
   });
 }
@@ -1430,6 +1458,8 @@ const FIELDS = [
   'crews',
   'calls',
   'haulers',
+  'builders',
+  'runs',
   'wrecks',
   'prices',
   'treaties',
@@ -1492,6 +1522,8 @@ export function deserialize(json: string): World {
   if (d.v === 18) migrate18(d);
   if (d.v === 19) migrate19(d);
   if (d.v === 20) migrate20(d);
+  // Worlds saved while 1.8 was being written lack what came last.
+  if (d.v === 21 && d.cities.some((c: City) => !c.heirlooms)) needsV21(d);
   if (d.v !== 21) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
@@ -1532,8 +1564,13 @@ export function deserialize(json: string): World {
     w.buildings.set(b.id, b);
     for (const i of w.footprint(b.x, b.y, b.n)) w.at[i] = b.id;
   }
+  for (const [i, h] of (d.fires ?? []) as [number, number][]) {
+    w.flames.add(i);
+    w.heat.set(i, h);
+  }
+  // Saves older than that list: every fire is an ordinary one.
   for (let i = 0; i < CELLS; i++)
-    if (w.burn[i] && w.burn[i] < ASH) {
+    if (w.burn[i] && w.burn[i] < ASH && !w.flames.has(i)) {
       w.flames.add(i);
       w.heat.set(i, 1);
     }
@@ -1879,6 +1916,7 @@ export const buildingV3 = () => ({
   ask: 0,
   keep: 0,
   firm: null as { cash: number; due: number } | null,
+  ...needsBuilding(),
   ...buildingV15(),
 });
 export const cityV3 = () => ({

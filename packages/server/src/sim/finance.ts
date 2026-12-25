@@ -152,7 +152,8 @@ export function repay(w: World, c: City, id: number): Result {
   c.money -= v;
   settle(w, c, l, v);
   close(w, c, l);
-  c.credit = clamp(c.credit + 3, -50, 20);
+  // Lenders trust those who carried a debt, not those who gave the money back the same evening.
+  c.credit = clamp(c.credit + Math.min(3, Math.round(6 * (1 - l.left / l.days))), -50, 20);
   return ok('Emprunt remboursé', v);
 }
 /** Nobody waits forever. */

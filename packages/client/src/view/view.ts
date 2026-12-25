@@ -7,6 +7,7 @@ import {
   BUILDINGS,
   type BuildingDTO,
   bodyOf,
+  bodyOfTruck,
   CELL,
   CELL_M,
   CELLS,
@@ -17,6 +18,7 @@ import {
   cy,
   DECK,
   extend,
+  firmOfTruck,
   genOf,
   HAUL_HUES,
   HIGHLAND,
@@ -27,6 +29,7 @@ import {
   inMap,
   isLorry,
   isTrack,
+  isTruck,
   legs,
   MAP,
   MAX_BEND,
@@ -67,6 +70,7 @@ import type { Soil } from '../drive/soil.ts';
 import {
   closeInfo,
   cmd,
+  fire,
   isGod,
   myCity,
   notify,
@@ -142,9 +146,10 @@ import { blades, bus, capsule, model, variants, walker } from './models.ts';
 import { LINE, whereabouts } from './pavement.ts';
 import { Pilot } from './pilot.ts';
 import { anchor, bother, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
+import { Plaques } from './plaques.ts';
 import { ASTRIDE, pose, SEATED } from './poses.ts';
 import { land, open, sky, street, swap, twin, walls, weather } from './real.ts';
-import { type Floor, gang, props, step, steps, top, turned, works } from './rise.ts';
+import { busy, type Floor, gang, inWorks, props, step, steps, top, turned, works } from './rise.ts';
 import { between, block, rounding, STEPS } from './round.ts';
 import { cellsOf, insert, kerb, type Sketch, sketch, smooth, snap } from './routing.ts';
 import { readRules } from './rules.ts';
@@ -156,6 +161,7 @@ import { type Felled, Site } from './site.ts';
 import { Steps } from './steps.ts';
 import { Streams } from './streams.ts';
 import { facing, HGV, onAvenue, planOf, Traffic } from './traffic.ts';
+import { APART, LISTENING, type Moment, moment, platform, reply } from './tribune.ts';
 import { bike, moto } from './twowheels.ts';
 import { vacant } from './vacant.ts';
 import { Ways } from './ways.ts';
@@ -911,6 +917,8 @@ const STAND = pose();
 /** What an activity of the simulation looks like: same order as `sendCrowd` on the server. */
 /** Rank of 'clinic' in that list. */
 const WAITING = 15;
+/** A square where nothing is said yet. */
+const HUSH: Moment = { up: true, on: false, talks: false, part: -1, share: 50 };
 const doing = (act: number, id: number, young: boolean, at: string) =>
   young
     ? 'play'
@@ -939,6 +947,8 @@ const SHARED = '#25b365';
 const CHILDHOOD = 0.74,
   TODDLER = 0.56;
 
+/** Vehicles of the region that come for a site: site yellow, like machines on hire everywhere. */
+const GUESTS = { hue: -1 };
 export class View {
   r: T.WebGLRenderer;
   scene = new T.Scene();
@@ -1015,6 +1025,7 @@ export class View {
   private home = new Map<number, number>();
   private life!: Life;
   private alps!: Alps;
+  private plaques!: Plaques;
   private wasUnder = false;
   /** Pointer of the building grid: x, z, strength, reach. */
   private mesh = { uPen: { value: new T.Vector4(0, 0, 0, 14) } };
@@ -1166,6 +1177,7 @@ export class View {
     this.mist = new Mist(this.scene, this.bed, HS);
     this.life = new Life(this, this.bMat, A, livery(lit({}, true)));
     this.alps = new Alps(this, this.life, this.bMat);
+    this.plaques = new Plaques(this.scene, this.bMat);
     this.pilot = new Pilot(this);
     this.people = new Crowd(this.scene);
     this.traffic = new Traffic(this.scene, V, (x, z) => this.yRoad(x, z));
@@ -1219,7 +1231,7 @@ export class View {
       stands.reset();
       this.tread.clear();
       this.all();
-      this.sites = new Set([...S.buildings.values()].filter((b) => b.st === 1).map((b) => b.id));
+      this.sites = new Set([...S.buildings.values()].filter(inWorks).map((b) => b.id));
       for (let i = 0; i < NC * NC; i++) this.stale.add(i);
       const c = S.cities[S.viewCity];
       if (c && !S.follow) this.look(c.x + 2, c.y + 2, S.me?.city === S.viewCity ? 17 : 24);
@@ -1699,6 +1711,7 @@ export class View {
     this.lamps.instanceMatrix.needsUpdate = true;
   }
   private buildBuildings() {
+    this.plaques.update((b) => this.yBase(b.x, b.y, b.n), facing);
     const by = new Map<string, number[]>();
     let nb = 0;
     this.smokers = [];
@@ -1710,7 +1723,7 @@ export class View {
       const n0 = b.n,
         // The town hall looks as its mayor likes, and dresses according to the regime.
         v0 = b.type === 'hall' ? b.look + this.mood(b.city) * 4096 : b.v % variants(b.type),
-        k = `${b.type}:${b.lv}:${v0}:${n0}:${b.ext}:${b.gen < 2 || b.st === 2 ? 0 : b.gen}:${+onAvenue(b, n0)}${b.st === 1 ? `:${step(b, now())}:${steps(b)}` : ''}`;
+        k = `${b.type}:${b.lv}:${v0}:${n0}:${b.ext}:${b.gen < 2 || b.st === 2 ? 0 : b.gen}:${+onAvenue(b, n0)}${inWorks(b) ? `:${step(b, now())}:${steps(b)}` : ''}`;
       let l = by.get(k);
       if (!l) by.set(k, (l = []));
       l.push(b.id);
@@ -1893,7 +1906,7 @@ export class View {
     for (let i = 0; i < m.cells.length; i += CELL) mark(cx(m.cells[i]), cy(m.cells[i]));
     for (const b of m.up) if (zoned(b)) mark(b.x, b.y);
     for (const b of m.up) {
-      if (b.st === 1) this.sites.add(b.id);
+      if (inWorks(b)) this.sites.add(b.id);
       else if (this.sites.delete(b.id) && !b.st) this.life.built(b);
     }
     for (const b of m.up)
@@ -1962,7 +1975,7 @@ export class View {
           green: S.cities[b.city]?.plu.green ?? 1,
           high: S.h[idx(b.x, b.y)] >= HIGHLAND,
         };
-        if (b.st === 1) {
+        if (inWorks(b)) {
           this.decks.set(b.id, scaffold(k, b, near, step(b, now())));
           ids.push(b.id);
           from.push(k.p.length / 9);
@@ -3704,7 +3717,14 @@ export class View {
     // Below zero: at rest, nobody inside. It looks exactly as it does on the road.
     const who = Math.abs(id),
       firm = k === 1 && isLorry(who) ? S.haulers.find((h) => h.id === haulerOf(who)) : undefined,
-      model = firm ? bodyOf(who, firm.order) : k === 1 ? vehicleOf(hash(who * 1.7 + 2)) : 'sedan',
+      yard = k === 1 && isTruck(who) ? (S.builders.find((f) => f.id === firmOfTruck(who)) ?? GUESTS) : undefined,
+      model = yard
+        ? bodyOfTruck(who)
+        : firm
+          ? bodyOf(who, firm.order)
+          : k === 1
+            ? vehicleOf(hash(who * 1.7 + 2))
+            : 'sedan',
       still = k >= this.idle ? k - this.idle + 3 : 0;
     if (k && this.pilot.on && isCar(model) && this.ride(still || k, id, x, y, z, a, pitch, lean)) return;
     if (k && k !== 3 && id >= 0 && !still) this.beam(x, y, z, a, big);
@@ -3712,7 +3732,7 @@ export class View {
     if (k === 1) {
       const q = S.owner[idx(Math.floor(x), Math.floor(z))],
         gen = q ? genOf(S.cities[q - 1]?.tech.done ?? []) : 0;
-      if (!firm && gen > 1 && hash(who * 3.1) < (gen - 1) * 0.22) k = 5;
+      if (!firm && !yard && gen > 1 && hash(who * 3.1) < (gen - 1) * 0.22) k = 5;
       else if (model !== 'sedan') k = 5 + FLEET.indexOf(model);
     }
     this.m4.compose(
@@ -3730,7 +3750,11 @@ export class View {
       if (still ? !who : S.trips.get(id)?.r) this.c.set(SHARED).offsetHSL(0, 0, (hash(who) - 0.5) * 0.05);
     } else if (k === 1 || k > 3)
       this.c.set(
-        firm ? HAUL_HUES[firm.hue] : (k > 5 && LIVERY[model]) || PAINT[Math.floor(hash(who + 5) * PAINT.length)],
+        yard
+          ? (HAUL_HUES[yard.hue] ?? '#e8b23a')
+          : firm
+            ? HAUL_HUES[firm.hue]
+            : (k > 5 && LIVERY[model]) || PAINT[Math.floor(hash(who + 5) * PAINT.length)],
       );
     if (k === 2) this.c.set('#fff');
     this.actors[k].setColorAt(n[k], this.c);
@@ -4001,6 +4025,49 @@ export class View {
   };
   /** What walkers carry, see `Life.loads`. */
   private held: number[] = [];
+  /** Answers already heard, so that each is played once. */
+  private answered = new Map<number, string>();
+  /** Platforms in the picture tonight, with the mayor on them. Who is up there, and what each square is doing. */
+  private speakers(n: number[], near: Set<number>, big: number) {
+    const who = new Set<number>(),
+      at = new Map<number, Moment>(),
+      l: [number, number, number, number][] = [];
+    for (const c of S.cities) {
+      const s = c.charter.speech;
+      if (!s) continue;
+      const m = moment(s, S.tick);
+      if (!m.up) continue;
+      const b = [...S.buildings.values()].find((q) => q.type === 'hall' && q.city === c.id);
+      if (!b || !near.has(b.id)) continue;
+      at.set(b.id, m);
+      const rot = this.facing(b),
+        d = platform(b.n),
+        x = b.x + b.n / 2 + Math.sin(rot) * d,
+        z = b.y + b.n / 2 + Math.cos(rot) * d,
+        y = this.yBase(b.x, b.y, b.n) + 0.03;
+      l.push([x, y, z, rot]);
+      const key = `${s.at}:${m.part}`;
+      if (m.part >= 0 && this.answered.get(c.id) !== key) {
+        this.answered.set(c.id, key);
+        fire('noise', [{ k: 'answer', x, y: z, r: m.share / 100 }]);
+      }
+      if (!m.on) continue;
+      const id = s.who || -(9e6 + c.id),
+        X = x - Math.sin(rot) * 0.015,
+        Z = z - Math.cos(rot) * 0.015,
+        look = this.clothes(id),
+        act = m.talks ? 'speak' : 'idle';
+      who.add(id);
+      if (this.folks(id, look, X, y + 0.042, Z, rot, act) || this.body(id, look, X, y + 0.042, Z, rot, 1, act))
+        continue;
+      this.m4.compose(this.v.set(X, y + 0.042, Z), this.q.setFromAxisAngle(this.up, rot), this.s3.set(big, big, big));
+      this.actors[0].setMatrixAt(n[0], this.m4);
+      this.actors[0].setColorAt(n[0], this.c.set('#2b3550'));
+      this.actorIds[0][n[0]++] = Math.max(0, id);
+    }
+    this.life.podiums(l);
+    return { who, at };
+  }
   /** Place of everybody who queues, as drawn: they step forward when the first one goes in. */
   private queued = new Map<number, number>();
   /** Those who have arrived: in the park, on a terrace, at the protest, in the school yard. */
@@ -4013,6 +4080,7 @@ export class View {
       R = this.zoom * 1.5;
     if (wide || this.wasUnder) {
       this.life.signs(signs);
+      this.life.podiums([]);
       return;
     }
     // Gatherings are counted first, so that everybody has a place in the rows.
@@ -4025,17 +4093,20 @@ export class View {
       pace = this.lapse * 2;
     for (const b of S.buildings.values())
       if (Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) <= R) near.add(b.id);
+    const rally = this.speakers(n, near, big);
     for (let i = 0; i < l.length; i += 3)
-      if ((l[i + 2] & (YOUNG - 1)) === 1) all.set(l[i + 1], (all.get(l[i + 1]) ?? 0) + 1);
+      if ([1, LISTENING].includes(l[i + 2] & (YOUNG - 1))) all.set(l[i + 1], (all.get(l[i + 1]) ?? 0) + 1);
     for (let i = 0; i < l.length && n[0] < 5900; i += 3) {
       const id = l[i],
         b = S.buildings.get(l[i + 1]),
         young = l[i + 2] >= YOUNG,
-        act = l[i + 2] & (YOUNG - 1);
+        act = l[i + 2] & (YOUNG - 1),
+        hears = act === LISTENING;
       if (
         !b ||
         S.trips.has(id) ||
         id === this.pilot.who ||
+        rally.who.has(id) ||
         out?.has(id) ||
         (b.type === 'ski' && this.alps.away(id, b)) ||
         // Those who found no game go home the short way.
@@ -4065,7 +4136,7 @@ export class View {
         wz: number,
         v = 0.17,
         every = 11 + r2 * 9;
-      if (act > 11 || b.type === 'cabin') {
+      if ((act > 11 && !hears) || b.type === 'cabin') {
         // Hunters and hermits roam the woods around their cabin.
         [mx, mz, wx, wz, v, every] = [0, 0, 3.2, 3.2, 0.2, 26 + r2 * 20];
       } else if (b.type === 'park') [wx, wz] = [0.36 * k, 0.36 * k];
@@ -4078,9 +4149,9 @@ export class View {
       const go = stroll(id, this.lived, every, wx, wz, v);
       let x = mx + go.x,
         z = mz + go.z;
-      if (act === 1) {
+      if (act === 1 || hears) {
         const q = stood.get(b.id) ?? 0,
-          at = rank(q, all.get(b.id) ?? 1, k);
+          at = rank(q, all.get(b.id) ?? 1, k, hears ? APART : 0);
         stood.set(b.id, q + 1);
         // In rows, but not on parade.
         x = at.x + (r2 - 0.5) * 0.03;
@@ -4099,6 +4170,8 @@ export class View {
         face = p.a + (r2 - 0.5) * 0.5;
         still = at === turn;
       }
+      // Listeners turn towards whoever speaks.
+      if (hears) face = Math.atan2(-x, platform(k) - z);
       const goal = act === 1 ? rot + Math.PI : face + rot,
         at = this.tread.put(
           id,
@@ -4111,23 +4184,29 @@ export class View {
         ),
         { x: X, z: Z, a: dir } = at,
         y =
-          open && act !== 1
+          open && act !== 1 && !hears
             ? this.yBase(b.x, b.y, k) + 0.03
             : Math.max(this.yBase(b.x, b.y, k) + 0.01, this.yRoad(X, Z) - 0.02),
+        said = hears && !at.go ? reply(id, rally.at.get(b.id) ?? HUSH) : undefined,
         gait = at.go
           ? GAIT.walk
-          : act === 1
+          : act === 1 || said === 'cheer'
             ? GAIT.cheer
-            : still || !this.beat
+            : still || hears || !this.beat
               ? GAIT.stand
               : play
                 ? GAIT.run
                 : GAIT.walk;
       const look = this.clothes(id, young, act === 10);
       if (this.pilot.on) {
-        if (this.folks(id, look, X, y, Z, dir, still && !at.go ? doing(act, id, young, b.type) : undefined)) continue;
+        if (this.folks(id, look, X, y, Z, dir, said ?? (still && !at.go ? doing(act, id, young, b.type) : undefined)))
+          continue;
       }
-      const deed = !at.go && (still || act === 1) ? pastime(act, id, young, b.type, this.look3) : undefined;
+      const deed = said
+        ? said
+        : !at.go && (still || act === 1)
+          ? pastime(act, id, young, b.type, this.look3)
+          : undefined;
       if (act === 1 && id % 2 && signs.length < 300) signs.push([X, y, Z, rot]);
       if (S.follow === id || S.agent?.id === id) this.circle(id, X, y, Z);
       if (this.body(id, look, X, y, Z, dir, 1, deed)) continue;
@@ -4155,13 +4234,15 @@ export class View {
     for (const id of this.sites) {
       const b = S.buildings.get(id);
       if (!b || Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R) continue;
+      // At night, in a storm or without material, the site is empty.
+      if (!busy(b)) continue;
       const k = b.n,
         ground = this.yBase(b.x, b.y, k),
         floor = this.decks.get(id),
         // Nobody walks on a finished roof: at the last step they work around the building.
         open = step(b, now()) < steps(b) - 1;
       if (!floor) continue;
-      for (let i = 0; i < 2 + k && n[0] < 5900; i++) {
+      for (let i = 0; i < (b.site ? Math.min(b.site.crew, 3 + k * 2) : 2 + k) && n[0] < 5900; i++) {
         const spots = gang(floor, i, open && i % 3 !== 2, hash(id * 3 + i * 11));
         if (!spots.length) continue;
         const w = this.lived * 0.09 + i * 2.1 + id,
@@ -4267,6 +4348,7 @@ export class View {
     for (const a of this.actors) a.visible = !on;
     this.beams.visible = !on;
     this.people.hide(on);
+    this.plaques.hide(on);
     this.traffic.hide(on);
     this.life.underground(on);
   }

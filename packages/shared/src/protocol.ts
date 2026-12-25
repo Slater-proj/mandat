@@ -11,6 +11,7 @@ import {
   UNIT_KINDS,
   type UnitKind,
 } from './army.ts';
+import { type BuilderDTO, type SiteDTO, TENDER_KEYS, type Tender, type WorksiteDTO } from './building.ts';
 import { type CallKind, type Duty, SERVICES, type Service } from './calls.ts';
 import type { BType, Plu, Roadworks, ServiceKey, Weather } from './catalog.ts';
 import { ARTICLES, type ArticleId, type CharterDTO, SPEECH_THEMES, type Theme, TONES, type Tone } from './charter.ts';
@@ -34,7 +35,9 @@ import {
 } from './industry.ts';
 import type { PlaceDTO } from './land.ts';
 import { LANDSCAPES } from './land.ts';
+import type { HeirloomDTO, ListingDTO } from './listing.ts';
 import { type Feeling, GESTURES, type Gesture, type MoveReason } from './lives.ts';
+import type { NeedId, NeedsDTO } from './needs.ts';
 import type { PurseId } from './purse.ts';
 import { LOCAL_KEYS, type QuarterDTO } from './quarter.ts';
 import { RESOURCE_KEYS, type Resource, type Stock } from './resources.ts';
@@ -229,6 +232,7 @@ export const Command = z.discriminatedUnion('k', [
   z.object({ k: z.literal('tariff'), v: z.number().int().min(0).max(MAX_TARIFF) }),
   /** Hands a plant to a private company, or buys it back. */
   z.object({ k: z.literal('lease'), id: z.number().int(), on: z.boolean() }),
+  z.object({ k: z.literal('list'), id: z.number().int(), on: z.boolean() }),
   /** Answer to a power beyond the map, and orders before or during a disaster. */
   z.object({ k: z.literal('threat'), do: z.enum(['pay', 'talk', 'refuse']) }),
   z.object({ k: z.literal('measure'), id: z.enum(MEASURE_KEYS as [MeasureId, ...MeasureId[]]) }),
@@ -324,6 +328,13 @@ export const Command = z.discriminatedUnion('k', [
     k: z.literal('meet'),
     id: z.number().int(),
     do: z.enum(Object.keys(GESTURES) as [Gesture, ...Gesture[]]),
+  }),
+  z.object({ k: z.literal('tender'), rule: z.enum(TENDER_KEYS) }),
+  z.object({
+    k: z.literal('site'),
+    id: z.number().int(),
+    do: z.enum(['rush', 'night', 'firm']),
+    firm: z.number().int().min(0).optional(),
   }),
   z.object({ k: z.literal('improve'), id: z.number().int(), do: z.enum(['extend', 'renew', 'repair']) }),
   z.object({
@@ -505,6 +516,10 @@ export interface BuildingDTO {
   /** Works under way: tick at which they end, and how many ticks such works take from nothing. 0 otherwise. */
   till: number;
   long: number;
+  /** The site itself: phase, pace, what it waits for. */
+  site?: SiteDTO;
+  /** Listed as part of the heritage: a plaque by the door. */
+  l?: 1;
 }
 /** Military unit: position in cells. */
 export interface UnitDTO {
@@ -530,6 +545,9 @@ export interface RuinDTO {
   g: number;
   /** How far plants have covered it, 0 to 100. */
   w: number;
+  /** Lorries still to fill, and how many there were, once somebody clears it. */
+  cart?: number;
+  loads?: number;
 }
 export type FxDTO =
   | {
@@ -907,6 +925,11 @@ export interface CityDTO {
   vision: VisionDTO;
   gini: number;
   classes: number[];
+  /** What each class expects, and how far it has it. */
+  needs: NeedsDTO;
+  /** Listed buildings, and those it lost; how many it may list; visitors and daily cost. */
+  heirlooms: HeirloomDTO[];
+  heritage: { room: number; seen: number; income: number; cost: number };
   /** Tons waiting in the streets, and tons handled per day. */
   waste: number;
   handled: number;
@@ -955,6 +978,8 @@ export interface CityDTO {
     finance: FinanceDTO;
     industry: IndustryDTO;
     permits: 0 | 1 | 2;
+    /** How the builders of the town hall are chosen (see building.ts). */
+    tender: Tender;
     files: FileDTO[];
     projects: ProjectDTO[];
   };
@@ -1065,6 +1090,8 @@ export interface BuildingInfoDTO {
   why: string;
   residents: PersonLine[];
   workers: PersonLine[];
+  /** Its building site, when there is one. */
+  site: WorksiteDTO | null;
   cap: number;
   jobs: number;
   owner: string;
@@ -1092,6 +1119,9 @@ export interface BuildingInfoDTO {
   ruined: boolean;
   look: number;
   works: Record<Work, number>;
+  /** Homes: patience of its people (0 to 100), highest class living there, and each need they voice (0 to 100). */
+  listing: ListingDTO | null;
+  home: { ease: number; klass: string; list: [NeedId, number][] } | null;
   /** Plants that a company may run: is one doing so, its treasury, what it owes the city each day, and the price asked. */
   firm: { on: boolean; cash: number; due: number; price: number } | null;
 }
@@ -1206,6 +1236,7 @@ export type ServerMsg =
       treaties: TreatyDTO[];
       lines: LineDTO[];
       haulers: HaulerDTO[];
+      builders: BuilderDTO[];
       weather: WeatherDTO;
       market: MarketDTO;
       wrath: WrathDTO | null;
@@ -1230,7 +1261,7 @@ export type ServerMsg =
     }
   | { t: 'wild'; wild: WildDTO }
   | { t: 'places'; places: PlaceDTO[] }
-  | { t: 'lines'; lines: LineDTO[]; haulers: HaulerDTO[] }
+  | { t: 'lines'; lines: LineDTO[]; haulers: HaulerDTO[]; builders: BuilderDTO[] }
   | { t: 'admin'; text: string; ok: boolean }
   | { t: 'shout'; who: string; text: string; id: number }
   | { t: 'online'; players: { name: string; mode: PlayMode; city: number; admin: boolean }[]; motd: string }

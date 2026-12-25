@@ -33,6 +33,7 @@ import {
 } from '@mandat/shared';
 import { forge } from './atom.ts';
 import { beachOf } from './beach.ts';
+import { foreman } from './builders.ts';
 import { gust } from './city.ts';
 import { annex, apply, siteIssue } from './commands.ts';
 import { lockOf, priceHere, study } from './crafts.ts';
@@ -42,9 +43,11 @@ import { maintain } from './evolve.ts';
 import { revenue } from './finance.ts';
 import { taste } from './heritage.ts';
 import { sealed } from './levers.ts';
+import { conserve } from './listing.ts';
 import { largest, plotsFor } from './lots.ts';
 import { legacy } from './marvels.ts';
 import { cellsOf, type Deposit } from './minerals.ts';
+import { crave } from './needs.ts';
 import { missionIssue, orbitPlan } from './orbit.ts';
 import { hunted } from './parking.ts';
 import { knows } from './progress.ts';
@@ -54,6 +57,7 @@ import { RoadNet } from './roads.ts';
 import { planFor } from './roadworks.ts';
 import { alpine } from './ski.ts';
 import { industrialist, lineBuilder, townPlanner, treasurer, unclog } from './steward.ts';
+import { tidying } from './tidy.ts';
 import { around, beside, quay, sides, stops } from './transport.ts';
 import { atWar, military } from './war.ts';
 import { type Building, type City, type Persona, staked, type World } from './world.ts';
@@ -128,7 +132,7 @@ function comforts(w: World, c: City, plan: Plan) {
     heed = purseDef(purseOf(w, c)).heed;
   // What is missed most comes first, whatever the list says: a town with everything but a pool builds a pool.
   const lack = want
-    .map(([t, q]) => [t, q * (c.lessons[t] ?? 1) * taste(c, t) - w.of(c.id, t).length] as const)
+    .map(([t, q]) => [t, q * (c.lessons[t] ?? 1) * taste(c, t) + crave(w, c, t) - w.of(c.id, t).length] as const)
     .filter(([t, q]) => q >= 0.5 && !lockOf(w, c, t) && (c.cool[`site-${t}`] ?? 0) <= w.day)
     .sort((a, b) => b[1] - a[1]);
   for (const [t] of lack) {
@@ -267,7 +271,8 @@ export function govern(w: World, c: City, plan: Plan) {
       ['vfarm', knows(c, 'vertical') && P > 500 ? 0.8 : 0],
     ];
   // Experience: a facility that made people happy here is requested earlier next time.
-  for (const q of want) q[1] *= (c.lessons[q[0]] ?? 1) * taste(c, q[0]);
+  // What people miss most, class by class, comes on top.
+  for (const q of want) q[1] = q[1] * (c.lessons[q[0]] ?? 1) * taste(c, q[0]) + crave(w, c, q[0]);
   // Two things no mayor, however odd, leaves a small town without: a doctor, and somewhere to learn to read;
   // nor without a fire engine, as soon as one house can set the next street alight. And once
   // the streets are lost, a police station and a cell come before an airport: a town can shrink under the old threshold and drown there.
@@ -329,7 +334,13 @@ export function govern(w: World, c: City, plan: Plan) {
   if ((c.cool.comfort ?? 0) <= w.day) comforts(w, c, plan);
   if (r.chance(0.08)) tuneBuildings(w, c, p);
   if (Math.max(c.crime, c.mafia.power) > ALARM) cleanup(w, c, p);
+  foreman(w, c, p, plan.reserve);
   if (!c.player && r.chance(0.35)) maintain(w, c, saving || plan.reserve);
+  conserve(w, c, plan.reserve);
+  // Once a week the road menders take up what leads nowhere.
+  if (!c.player && w.day % 7 === c.id % 7)
+    for (const i of tidying(w, c, 3))
+      apply(w, c, { k: 'bulldoze', only: 'road', x0: cx(i), y0: cy(i), x1: cx(i), y1: cy(i) });
   if (r.chance(0.2)) railway(w, c, plan.reserve);
   if (r.chance(0.2)) platforms(w, c);
   if (P > 520 && c.money > 9000 + plan.reserve && r.chance(0.06)) motorway(w, c);
