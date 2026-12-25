@@ -577,8 +577,11 @@ export function oddTower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boo
     for (let i = 0; i < n; i++) {
       const y = y0 + i * fh,
         q = i % 2 ? 1 : -1;
-      k.box(q * 0.08, y, 0.27, 0.42, 0.02, 0.1, '#f4f4f0').box(-q * 0.3, y, -0.02, 0.12, 0.02, 0.34, '#f4f4f0');
-      k.box(q * 0.08, y + 0.02, 0.305, 0.4, 0.035, 0.024, '#5a9150');
+      // One balcony in front, one on the side, each with its edge, its planter and what grows over it.
+      k.box(q * 0.08, y, 0.272, 0.42, 0.014, 0.096, '#f4f4f0').box(-q * 0.295, y, -0.02, 0.1, 0.014, 0.34, '#f4f4f0');
+      k.box(q * 0.08, y + 0.014, 0.305, 0.42, 0.024, 0.03, '#e6e4dc');
+      k.box(q * 0.08, y + 0.038, 0.303, 0.4, 0.024, 0.036, '#5a9150');
+      k.box(-q * 0.328, y + 0.014, -0.02, 0.034, 0.044, 0.33, '#5a9150');
       if (i % 2 || k.has(0.5)) k.tree(q * 0.2, 0.28, 0.42, y + 0.02);
       if (k.has(0.45)) k.tree(-q * 0.31, k.rng(-0.12, 0.1), 0.42, y + 0.02);
     }

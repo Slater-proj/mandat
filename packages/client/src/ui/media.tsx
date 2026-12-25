@@ -63,10 +63,10 @@ export function Media({ c, view }: { c: CityDTO; view: View }) {
           <h4>
             {q.x !== undefined || q.who ? (
               <button type="button" class="link" onClick={() => go(q)}>
-                {q.title}
+                {q.title.replaceAll(' : ', '\u00a0: ')}
               </button>
             ) : (
-              q.title
+              q.title.replaceAll(' : ', '\u00a0: ')
             )}
           </h4>
           <p>
