@@ -34,6 +34,7 @@ import type {
 import {
   type Air,
   ALL_NETS,
+  type Album,
   ASH,
   ageOf,
   type Bond,
@@ -128,7 +129,7 @@ import { RoadNet } from './roads.ts';
 import { reachable } from './routes.ts';
 import { type General, newGeneral } from './tactics.ts';
 import { reached, seedFlora } from './terrain.ts';
-import { type CityV21, migrate20 } from './upgrade21.ts';
+import { type CityV21, type Lore, legendsPlayer, migrate20, newLore } from './upgrade21.ts';
 import { CONVICTION } from './views.ts';
 
 export type Act =
@@ -718,6 +719,8 @@ export interface Player {
   quest: Quest | null;
   medals: Partial<Record<ScenarioId, number>>;
   feats: FeatId[];
+  /** Legends heard of, or met (see legends.ts). */
+  album: Album;
   /** Fame earned in office, talents chosen with it, and hundreds of inhabitants already celebrated. */
   fame: number;
   talents: TalentId[];
@@ -906,6 +909,8 @@ export class World {
   away: Partial<Record<Animal, Beast[]>> = {};
   /** Census of the wild: births, deaths and their causes, curves. */
   eco: Eco = blankEco();
+  /** Legends of the region (see legends.ts). */
+  lore: Lore;
   /** What animals sense, refreshed every day. */
   habitat: Habitat = emptyHabitat();
   crews: Crew[] = [];
@@ -1030,6 +1035,7 @@ export class World {
   constructor(seed: number, blank = false, kind?: Landscape) {
     this.seed = seed;
     this.rng = new Rng(seed);
+    this.lore = newLore(seed);
     const mk = () => new Uint8Array(CELLS);
     this.cover = {
       police: mk(),
@@ -1453,6 +1459,7 @@ const FIELDS = [
   'free',
   'turn',
   'fees',
+  'lore',
 ] as const;
 export function deserialize(json: string): World {
   const d = JSON.parse(json);
@@ -1984,6 +1991,7 @@ export const playerV3 = () => ({
   house: newHouse(-1),
   ...playerV7(),
   ...playerV8(),
+  ...legendsPlayer(),
 });
 export type { Resource };
 /** `low`: posture chosen by a player who leads the unit in person. */

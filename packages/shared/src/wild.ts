@@ -416,6 +416,13 @@ export const OPTIONS = {
     base: 1,
     desc: 'Naissances et taille des hardes. À zéro, plus aucun animal.',
   },
+  legends: {
+    group: 'Nature',
+    name: 'Légendes',
+    max: 3,
+    base: 1,
+    desc: 'Tous les quatre ou cinq ans, quelqu’un voit ce que personne ne croit. Sans danger. À zéro, elles ne se montrent plus.',
+  },
   fires: { group: 'Événements', name: 'Incendies', max: 3, base: 1, desc: 'Départs de feu en ville et en forêt.' },
   transport: {
     group: 'Villes',

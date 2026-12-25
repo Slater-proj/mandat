@@ -45,6 +45,7 @@ import { owed, serviceDebt } from './finance.ts';
 import { docksDaily } from './garage.ts';
 import { remote } from './grid.ts';
 import { ownResult } from './haulers.ts';
+import { alms } from './legends.ts';
 import { openTrack, plotAt, vacant, wanted } from './lots.ts';
 import { go } from './mind.ts';
 import { departures, note, surge, turnYear, waveMark } from './moves.ts';
@@ -1182,6 +1183,8 @@ function budget(w: World, c: City, sales: number, special: number) {
   if (c.leases) inc.Concessions = c.leases;
   const gate = customs(w, c);
   if (gate) inc['Droits de douane'] = gate;
+  const gawkers = alms(w, c);
+  if (gawkers) inc['Curieux de passage'] = gawkers;
   c.leases = 0;
   c.trade = { imports: 0, exports: 0, local: 0 };
   if (special > 0) inc['Recettes des établissements'] = special;

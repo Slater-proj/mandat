@@ -48,6 +48,7 @@ import { release } from './sim/hands.ts';
 import { haulersDTO } from './sim/haulers.ts';
 import { houseCmd, newHouse } from './sim/house.ts';
 import { leadOf } from './sim/lead.ts';
+import { sighted } from './sim/legends.ts';
 import { runSky } from './sim/nature.ts';
 import { begin, questAct } from './sim/quest.ts';
 import { roleAct } from './sim/roles.ts';
@@ -790,6 +791,14 @@ export class Game {
         });
         this.flushMap();
         break;
+      case 'sight': {
+        const text = sighted(w, p, m.i);
+        if (text) {
+          this.send(c, { t: 'ack', n: 0, ok: true, msg: text, cost: 0 });
+          this.sendCities(c, false);
+        }
+        break;
+      }
       case 'mode': {
         const e = this.enter(p, m.v, m.cityName ?? '');
         if (!e && m.quest) {

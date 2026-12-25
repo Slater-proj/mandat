@@ -4,6 +4,7 @@ import { type BType, BUILDINGS, type FileDTO, isMarvel, joinEstate, POLICIES, ty
 import { apply, breakGround } from './commands.ts';
 import { revenue } from './finance.ts';
 import { place } from './governor.ts';
+import { debunk, fileText, honour } from './legends.ts';
 import { note } from './moves.ts';
 import { makeAgent, mark, remember, setHome } from './people.ts';
 import { purseOf } from './purse.ts';
@@ -243,6 +244,17 @@ export const FILES: Record<string, Template> = {
     accept: (w, c) => {
       apply(w, c, { k: 'policy', id: 'snowplows', on: true });
     },
+  },
+  legend: {
+    title: 'On a vu quelque chose',
+    text: (w, c) => fileText(w, c),
+    yes: 'Commander une statue',
+    no: 'Publier l’avis de la scientifique',
+    p: 0,
+    when: () => null,
+    cost: () => 900,
+    accept: (w, c) => honour(w, c),
+    refuse: (w, c) => debunk(w, c),
   },
 };
 const COMPANIES = [
