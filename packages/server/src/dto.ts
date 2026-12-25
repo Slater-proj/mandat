@@ -487,6 +487,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
   }
   if (p && c.player === p.id)
     o.mine = {
+      soil: r(c.soil),
       focus: c.focus,
       plans: Object.fromEntries(
         CRAFT_IDS.map((k) => [k, [plansFor(w, c, k), teacher(w, c, k)?.id ?? -1]]),

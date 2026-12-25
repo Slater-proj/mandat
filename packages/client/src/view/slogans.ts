@@ -1,6 +1,8 @@
 /** What people write on the boards they carry. Letters only: the board under them keeps the colour of its union. */
+
 import { UNIONS } from '@mandat/shared';
 import * as T from 'three';
+import { say } from '../lang/index.ts';
 
 const WORDS: [union: number, text: string][] = [
   [-1, 'ÉCOUTEZ-NOUS'],
@@ -91,7 +93,7 @@ function sheet(): T.Texture {
   WORDS.forEach(([, text], k) => {
     const x = (k % COLS) * W + W / 2,
       y = Math.floor(k / COLS) * H + H / 2,
-      words = text.split(' '),
+      words = say(text).split(' '),
       cut = words.length > 1 ? Math.ceil(words.length / 2) : 1,
       lines = [words.slice(0, cut).join(' '), words.slice(cut).join(' ')].filter(Boolean);
     let size = lines.length > 1 ? 74 : 92;

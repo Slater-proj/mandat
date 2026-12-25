@@ -3,8 +3,10 @@
  * broken shop windows, bins on fire, and the empty buildings where people have moved in. The server says who walks, how
  * angry they are and what is broken; see marches.ts and squats.ts there.
  */
+
 import { alongWay, GATHER, headOf, type MarchDTO, SLOGANS, TICKS_PER_HOUR, UNIONS, WALK } from '@mandat/shared';
 import * as T from 'three';
+import { say } from '../lang/index.ts';
 import { fire, now, S } from '../state.ts';
 import { CREW, crew, van } from './crew.ts';
 import type { Deed } from './crowd.ts';
@@ -530,7 +532,7 @@ function painted(text: string, seed: number, ratio: number): T.Texture {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   let size = 86;
-  const said = text.toUpperCase(),
+  const said = say(text).toUpperCase(),
     y0 = union ? 50 : c.height / 2,
     wild = union ? 0 : 1;
   if (union) size = 62;
@@ -550,7 +552,7 @@ function painted(text: string, seed: number, ratio: number): T.Texture {
   if (union) {
     g.font = '700 27px "Arial Narrow", Arial, sans-serif';
     g.textAlign = 'center';
-    g.fillText(union.name.toUpperCase(), c.width / 2, 105);
+    g.fillText(say(union.name).toUpperCase(), c.width / 2, 105);
     g.fillRect(c.width * 0.04, 84, c.width * 0.92, 3);
   } else g.fillRect(c.width * 0.05, c.height * 0.93, c.width * 0.9 * (0.6 + hash(seed) * 0.4), 4);
   const t = new T.CanvasTexture(c);

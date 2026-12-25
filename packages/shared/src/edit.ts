@@ -28,8 +28,16 @@ export const RAZE = {
 export type Raze = keyof typeof RAZE;
 export const RAZE_KEYS = Object.keys(RAZE) as Raze[];
 
-/** Terrain brushes. A `stamp` lands once; the others work as long as the tool is held down. */
-export const BRUSHES = {
+/** What a terrain tool is called and how it works. */
+export interface BrushDef {
+  name: string;
+  desc: string;
+  /** Lands once, instead of working as long as the tool is held down. */
+  stamp: boolean;
+  /** Drawn from one place to another, and dug when the hand lets go. */
+  line?: boolean;
+}
+const TOOLS = {
   raise: {
     name: 'Élever',
     stamp: false,
@@ -42,11 +50,24 @@ export const BRUSHES = {
   },
   level: { name: 'Niveler', stamp: false, desc: 'Le bulldozer amène tout à la hauteur de votre point de départ.' },
   smooth: { name: 'Adoucir', stamp: false, desc: 'Gomme les marches et arrondit les reliefs.' },
+  ramp: {
+    name: 'Rampe',
+    stamp: false,
+    line: true,
+    desc: 'Tirez du bas vers le haut : une pente régulière relie les deux points. Idéal avant une route.',
+  },
+  pad: {
+    name: 'Plate-forme',
+    stamp: false,
+    line: true,
+    desc: 'Encadrez un terrain : il devient parfaitement plat, prêt à bâtir.',
+  },
   hill: { name: 'Colline', stamp: true, desc: 'Dépose une colline douce de la taille du pinceau.' },
   mountain: { name: 'Montagne', stamp: true, desc: 'Dresse un massif avec ses crêtes et ses ravins.' },
   lake: { name: 'Lac', stamp: true, desc: 'Creuse un lac aux rives irrégulières.' },
-} as const;
-export type Brush = keyof typeof BRUSHES;
+} satisfies Record<string, BrushDef>;
+export type Brush = keyof typeof TOOLS;
+export const BRUSHES: Record<Brush, BrushDef> = TOOLS;
 export const BRUSH_KEYS = Object.keys(BRUSHES) as Brush[];
 export const MAX_BRUSH = 12;
 

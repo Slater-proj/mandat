@@ -22,7 +22,6 @@ import {
   HALL_COST,
   HIGHWAY,
   heightOf,
-  horizon,
   idx,
   inMap,
   isMarvel,
@@ -59,7 +58,6 @@ import {
   TENDERS,
   TICKS_PER_HOUR,
   taken,
-  techOf,
   UNITS,
 } from '@mandat/shared';
 import { crisisActions } from './actions.ts';
@@ -102,7 +100,7 @@ import { startMission } from './orbit.ts';
 import { remember, setJob } from './people.ts';
 import { cratesOf, giveBack, reclaim, remount, take } from './plunder.ts';
 import { answerThreat } from './powers.ts';
-import { knows, watch, watchLaw } from './progress.ts';
+import { knows, labAct, techAct, watch, watchLaw } from './progress.ts';
 import { dropQuarter, localLaw, nameQuarter, newQuarter, paintQuarter } from './quarters.ts';
 import { rescue } from './renewal.ts';
 import { no, ok, type Result } from './result.ts';
@@ -633,10 +631,9 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       return ok('Règlement appliqué aux prochaines constructions et rénovations');
     }
     case 'tech':
-      if (!techOf(cmd.id) || knows(c, cmd.id) || (cmd.id.startsWith('x:') && !horizon(c.tech.done).includes(cmd.id)))
-        return no('Recherche impossible');
-      c.tech.cur = cmd.id;
-      return ok(`Recherche : ${techOf(cmd.id)!.name}`);
+      return techAct(c, cmd.id, cmd.do);
+    case 'lab':
+      return labAct(c, cmd.fund);
     case 'craft':
       return craftAct(w, c, cmd);
     case 'talent': {

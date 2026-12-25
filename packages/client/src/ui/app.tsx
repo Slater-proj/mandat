@@ -5,7 +5,6 @@ import {
   type BType,
   BUILDINGS,
   type BuildingDTO,
-  CELL_M,
   COST,
   CRAFTS,
   calendar,
@@ -13,17 +12,13 @@ import {
   featOf,
   GIFTS,
   GRANTS,
-  HIGHWAY,
   isMarvel,
-  MAX_BRUSH,
   METRO_POP,
   NEEDS,
   NET_KEYS,
   NETS,
   type Net,
   NUISANCE,
-  PASSES,
-  type Pass,
   POWERS,
   type Power,
   RAZE,
@@ -31,8 +26,6 @@ import {
   type Raze,
   ROUTES,
   type RouteKind,
-  SHAPE_KEYS,
-  SHAPES,
   SURVEY,
   TICKS_PER_DAY,
   WEATHERS,
@@ -41,7 +34,6 @@ import * as I from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import {
   cmd,
-  fire,
   isGod,
   myCity,
   notify,
@@ -81,6 +73,7 @@ import { Pins } from './rescue.tsx';
 import { SKY } from './sky.tsx';
 import { StreetSheet } from './street.tsx';
 import { March } from './unrest.tsx';
+import { Pick, Workshop } from './workshop.tsx';
 
 type Ico = typeof I.X;
 const PICO: Record<Power, Ico> = {
@@ -132,8 +125,10 @@ const NET_ICON: Record<Net, Ico> = { power: I.Zap, water: I.Droplets, gas: I.Fla
     lower: I.ChevronsDown,
     level: I.AlignVerticalJustifyCenter,
     smooth: I.Waves,
-    hill: I.TrendingUp,
+    hill: I.Tent,
     mountain: I.MountainSnow,
+    ramp: I.TrendingUp,
+    pad: I.Square,
     lake: I.Droplet,
   };
 const MIRACLES: Cat = {
@@ -581,125 +576,24 @@ const shortcuts = (): Find[] => [
     go: () => S.layerId !== k && setLayer(k),
   })),
 ];
-/** Settings of the tool in hand, estimated price, and the way back. */
-function Tuning({ view }: { view: View }) {
+/** What is left to set for the simple tools, the estimated price, and the way back. */
+function Tuning() {
   const t = S.tool,
-    e = S.edit,
-    swap = (k: 'remove' | 'swap', off: string, on: string) => (
-      <fieldset class="chips" aria-label="Action">
-        {[off, on].map((l, n) => (
-          <button
-            type="button"
-            key={l}
-            class={e[k] === !!n ? 'on' : ''}
-            aria-pressed={e[k] === !!n}
-            onClick={() => {
-              e[k] = !!n;
-              notify();
-            }}
-          >
-            {l}
-          </button>
-        ))}
-      </fieldset>
-    );
+    e = S.edit;
   return (
     <div class="tuning">
-      {t?.k === 'net' && swap('remove', 'Poser', 'Retirer')}
-      {t?.k === 'road' && t.level < HIGHWAY && swap('swap', 'Tracer', 'Convertir l’existant')}
-      {t?.k === 'road' && (t.level === HIGHWAY || !e.swap) && (
-        <fieldset class="chips" aria-label="Passage">
-          {(Object.keys(PASSES) as Pass[]).map((k) => (
-            <button
-              type="button"
-              key={k}
-              class={e.pass === k ? 'on' : ''}
-              aria-pressed={e.pass === k}
-              title={PASSES[k].desc}
-              onClick={() => {
-                e.pass = k;
-                fire('tool');
-                notify();
-              }}
-            >
-              {PASSES[k].name}
-            </button>
-          ))}
-        </fieldset>
-      )}
-      {(t?.k === 'road' || t?.k === 'rail') && (
-        <fieldset class="chips" aria-label="Forme du tracé">
-          {SHAPE_KEYS.map((k) => (
-            <button
-              type="button"
-              key={k}
-              class={e.shape === k ? 'on' : ''}
-              aria-pressed={e.shape === k}
-              title={SHAPES[k].desc}
-              onClick={() => {
-                e.shape = k;
-                notify();
-              }}
-            >
-              {SHAPES[k].name}
-            </button>
-          ))}
-        </fieldset>
-      )}
-      {(t?.k === 'road' || t?.k === 'rail') && e.shape === 'corner' && (
-        <label title="Pendant le tracé : molette ou + et -. Maj maintenue : angle droit. F : virage de l’autre côté.">
-          Virage
-          <input
-            type="range"
-            min={0}
-            max={BEND_SLIDER}
-            value={Math.min(BEND_SLIDER, e.bend)}
-            aria-valuetext={e.bend ? `rayon de ${e.bend * CELL_M} mètres` : 'angle droit'}
-            onInput={(v) => {
-              e.bend = +v.currentTarget.value;
-              fire('tool');
-              notify();
-            }}
-          />
-          <b>{e.bend ? `${e.bend * CELL_M} m` : 'net'}</b>
-          <button type="button" aria-pressed={e.turn} title="Tourner de l’autre côté (F)" onClick={() => view.flip()}>
-            <I.FlipHorizontal2 size={17} />
-          </button>
-        </label>
-      )}
-      {t?.k === 'brush' && (
-        <>
-          <label>
-            Taille
-            <input
-              type="range"
-              min={1}
-              max={MAX_BRUSH}
-              value={e.size}
-              onInput={(v) => {
-                e.size = +v.currentTarget.value;
-                notify();
-              }}
-            />
-            <b>{e.size}</b>
-          </label>
-          <fieldset class="chips" aria-label="Force">
-            {['Doux', 'Moyen', 'Fort'].map((l, n) => (
-              <button
-                type="button"
-                key={l}
-                class={e.force === n + 1 ? 'on' : ''}
-                aria-pressed={e.force === n + 1}
-                onClick={() => {
-                  e.force = n + 1;
-                  notify();
-                }}
-              >
-                {l}
-              </button>
-            ))}
-          </fieldset>
-        </>
+      {t?.k === 'net' && (
+        <Pick
+          label="Action"
+          of={[
+            [0, 'Poser'],
+            [1, 'Retirer'],
+          ]}
+          on={e.remove ? 1 : 0}
+          set={(v) => {
+            e.remove = !!v;
+          }}
+        />
       )}
       {e.quote > 0 && <output>≈ {eur(e.quote)}</output>}
       <span class="chips back">
@@ -713,8 +607,6 @@ function Tuning({ view }: { view: View }) {
     </div>
   );
 }
-/** Widest bend offered by the slider; the wheel goes further. */
-const BEND_SLIDER = 16;
 const HOW = {
   '': 'Le chantier démarre tout de suite',
   plan: 'La ville épargne chaque jour et lance le chantier quand la somme est réunie.',
@@ -748,7 +640,7 @@ function Build({ view }: { view: View }) {
                 'Choisissez un outil.'
               )}
             </p>
-            {c.id !== 'powers' && <Tuning view={view} />}
+            {c.id !== 'powers' && <Tuning />}
           </div>
           {c.id === 'terrain' && <Climb view={view} />}
           {S.tool?.k === 'build' && !god && (
@@ -1069,6 +961,7 @@ export function App({ view }: { view: View }) {
       <Ticker view={view} />
       <Build view={view} />
       <Command view={view} />
+      <Workshop view={view} />
       <Panels view={view} />
       <Info view={view} />
       <StreetSheet />

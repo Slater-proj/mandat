@@ -3,9 +3,11 @@
 import {
   ASH,
   BRUSHES,
+  type Brush,
   type BType,
   BUILDINGS,
   type BuildingDTO,
+  balance,
   bastionOf,
   bodyOf,
   bodyOfTruck,
@@ -14,10 +16,12 @@ import {
   CELLS,
   COST,
   type Command,
+  type Shape as Course,
   climb,
   cx,
   cy,
   DECK,
+  earthBill,
   extend,
   firmOfTruck,
   GARDENS,
@@ -40,6 +44,7 @@ import {
   MAX_BRUSH,
   MAX_COURSE,
   MAX_GROUP,
+  MAX_NODES,
   MAX_STOPS,
   mendCost,
   NETS,
@@ -47,19 +52,23 @@ import {
   NUISANCE,
   ON_DUTY,
   opposite,
+  oversize,
   planCost,
   planExit,
-  planMotorway,
-  planStreet,
   pointAt,
   QUARTER_HUES,
   ROUTE_HUES,
   RULE_REST,
   restOf,
+  STEP_M3,
+  type Stroke,
+  type Study,
   SUBMARINE,
   SURVEY,
+  sculpt,
   sight,
   snowline,
+  study as survey,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
   TRADE,
@@ -78,7 +87,9 @@ import {
 import * as T from 'three';
 import { type Level, measure } from '../drive/power.ts';
 import type { Soil } from '../drive/soil.ts';
+import { say } from '../lang/index.ts';
 import {
+  ask,
   closeInfo,
   cmd,
   fire,
@@ -180,6 +191,8 @@ import { type Sign, Streets } from './parade.ts';
 import { LINE, whereabouts } from './pavement.ts';
 import { Pilot } from './pilot.ts';
 import { anchor, bother, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
+import { Planner } from './planner.ts';
+import { Plans } from './plans.ts';
 import { Plaques } from './plaques.ts';
 import { IN_LINE, Play, type Spot } from './play.ts';
 import { ASTRIDE, pose, SEATED } from './poses.ts';
@@ -1309,7 +1322,9 @@ export class View {
       this.hover = this.pinned = -1;
       // From one kind of street to another the line goes on; any other tool drops it.
       if (!this.draws(S.tool)) this.chain = -1;
+      if (!this.draws(S.tool)) this.planner.clear();
     });
+    this.plans = new Plans(this.scene, MAX_NODES, (x, z) => this.yRoad(x, z));
     this.r.setAnimationLoop((t) => this.frame(t));
   }
   private inst(g: T.BufferGeometry, m: T.Material, n: number) {
@@ -2871,7 +2886,10 @@ export class View {
         }
     if (t) for (const i of myCity()?.mine?.mines ?? []) set(i, 226, 60, 50, 230);
     const at = this.pinned >= 0 ? this.pinned : this.hover;
-    let tip: Tip | null = null;
+    let tip: Tip | null = null,
+      earth: Map<number, number> | null = null,
+      digs: View['digs'] = null,
+      study: Study | null = null;
     if (mined) {
       for (const v of myCity()?.mine?.industry.veins ?? []) {
         const h = parseInt(VEINS[v.k].hue.slice(1), 16);
@@ -2943,10 +2961,48 @@ export class View {
             if (D <= R && inMap(a, b)) set(idx(a, b), 255, 201, 51, D > R - 1 ? 230 : 60);
           }
         tip = found ?? { at, n: 1, text: `Prospecter ici, ${SURVEY.cost} €`, bad: false, ask: false };
-      } else if (t && t.k !== 'route' && at >= 0) {
-        const from = this.root >= 0 ? this.root : at,
-          drawing = this.root >= 0,
-          list = this.cells(t, from, at);
+      } else if (t?.k === 'brush' && at >= 0) {
+        const s = this.stroked(t.mode, this.drag ? idx(this.drag.x, this.drag.y) : at, at),
+          can = (i: number) => !S.at[i] && (god || S.owner[i] === me);
+        earth = sculpt(S.h, can, s);
+        const { up, down } = balance(S.h, earth),
+          big = oversize(s),
+          price = god ? 0 : Math.round(earthBill(myCity()?.mine?.soil ?? 0, up, down).cost);
+        for (const i of this.cells(t, at, at)) set(i, 255, 255, 255, can(i) ? 90 : 0);
+        for (const [i, h] of earth)
+          if (h > S.h[i]) set(i, 250, 184, 60, 150);
+          else set(i, 92, 158, 242, 150);
+        digs = { dig: down * STEP_M3, fill: up * STEP_M3 };
+        this.estimate(price);
+        const wrong = big || (can(at) ? '' : 'Hors de votre terrain, ou déjà bâti');
+        if (BRUSHES[t.mode].line ? this.drag : wrong)
+          tip = {
+            at,
+            n: 1,
+            text:
+              wrong ||
+              (t.mode === 'pad'
+                ? `${(Math.abs(cx(at) - this.drag!.x) + 1) * CELL_M} × ${(Math.abs(cy(at) - this.drag!.y) + 1) * CELL_M} m`
+                : `${Math.round(Math.hypot(cx(at) - this.drag!.x, cy(at) - this.drag!.y) * CELL_M)} m`) +
+                (price ? `, ≈ ${price.toLocaleString('fr-FR')} €` : ''),
+            bad: !!wrong,
+            ask: false,
+          };
+      } else if (t && t.k !== 'route' && (at >= 0 || this.drafting)) {
+        const draft = this.drafting,
+          list = draft ? this.planner.ahead(at) : this.cells(t, this.root >= 0 ? this.root : at, at),
+          from = draft ? list[0] : this.root >= 0 ? this.root : at,
+          drawing = draft ? list.length > 1 : this.root >= 0;
+        if (this.draws(t) && drawing && list.length > 1)
+          study = survey(
+            list,
+            t.k === 'road' && !(S.edit.swap && t.level < HIGHWAY) ? t.level : 0,
+            S.edit.pass,
+            SITE,
+            S.h,
+            S.tree,
+          );
+
         let price = 0,
           stop = 0;
         const works =
@@ -2954,9 +3010,7 @@ export class View {
             ? planExit(at, SITE)
             : t.k !== 'road' || list.length < 2 || (S.edit.swap && t.level < HIGHWAY)
               ? null
-              : t.level === HIGHWAY
-                ? planMotorway(list, S.edit.pass, SITE)
-                : planStreet(list, t.level, S.edit.pass, SITE);
+              : study!.plan;
         // Bridges in blue, tunnels in purple, ground in the colour of the tool.
         if (works && !works.why) {
           for (const [i] of works.ground) set(i, 255, 201, 51, 215);
@@ -2983,7 +3037,7 @@ export class View {
           for (const i of [list[0], list[list.length - 1]])
             if (!this.refused(t, i, god || S.owner[i] === me, god)) set(i, 255, 255, 255, 235);
         this.estimate(god ? 0 : price);
-        const wrong = works?.why ?? '',
+        const wrong = study?.why || works?.why || '',
           lost = t.k === 'rail' && drawing && list.length > 1 && !this.leads(list);
         if (t.k === 'exit' && works)
           tip = {
@@ -3004,9 +3058,9 @@ export class View {
               t.k === 'mend' ||
               t.k === 'forest'
                 ? `${w} × ${h}`
-                : `${list.length * CELL_M} m${this.draws(t) && S.edit.shape === 'corner' ? `, virage ${bendName(this.sharp ? 0 : S.edit.bend, cx(at) - cx(from), cy(at) - cy(from))}` : ''}`;
+                : `${list.length * CELL_M} m${this.draws(t) && !draft && S.edit.shape === 'corner' ? `, virage ${bendName(this.sharp ? 0 : S.edit.bend, cx(at) - cx(from), cy(at) - cy(from))}` : ''}`;
           tip = {
-            at,
+            at: at >= 0 ? at : list[list.length - 1],
             n: 1,
             text: `${size}${price && !god ? `, ≈ ${Math.round(price).toLocaleString('fr-FR')} €` : ''}${stop ? `, ${stop} impossible${stop > 1 ? 's' : ''}` : ''}${wrong ? `. ${wrong}` : ''}${lost ? '. Ne touche encore aucune gare' : ''}`,
             bad: stop === list.length || !!wrong,
@@ -3015,7 +3069,15 @@ export class View {
         }
       }
     }
-    const line = this.draws(t) && at >= 0 && this.root >= 0 ? this.cells(t!, this.root, at) : [];
+    if (!earth) this.present(study, null);
+    else this.present(null, digs);
+    this.plans.ground(S.h, earth);
+    this.plans.pins(this.drafting ? S.edit.draft.nodes : [], S.edit.draft.sel);
+    const line = this.drafting
+      ? this.planner.ahead(at)
+      : this.draws(t) && at >= 0 && this.root >= 0
+        ? this.cells(t!, this.root, at)
+        : [];
     this.foresee(t?.k === 'road' && t.level === HIGHWAY ? [line, line.length > 1 ? opposite(line) : []] : [line], t);
     // On a touch screen no pointer hovers: the start of the line has to show by itself.
     if (this.chain >= 0 && this.draws(t)) set(this.chain, 255, 255, 255, 250);
@@ -3025,6 +3087,73 @@ export class View {
     this.over.visible =
       !!t || !!S.layerId || !!S.tint || (me > 0 && S.zone.some((z, i) => z > 0 && !S.at[i] && S.owner[i] === me));
     this.oTex.needsUpdate = true;
+  }
+  /** What the drafting table beside the map reads: the line under study, the ground under the hand, earth to move. */
+  study: Study | null = null;
+  footing = -1;
+  digs: { dig: number; fill: number } | null = null;
+  private readonly planner = new Planner(S.edit.draft, () => S.edit.bend);
+  private plans!: Plans;
+  /** Is a road being laid out point by point? */
+  private get drafting() {
+    return S.edit.draft.on && this.draws(S.tool);
+  }
+  private present(s: Study | null, digs: View['digs']) {
+    const at = this.hover,
+      footing = at >= 0 && S.tool?.k === 'brush' ? S.h[at] : -1,
+      key = [s?.length, s?.slope, s?.cost, s?.why, s?.ground[0], digs?.dig, digs?.fill, footing].join();
+    this.study = s;
+    this.digs = digs;
+    this.footing = footing;
+    if (key === this.told) return;
+    this.told = key;
+    notify();
+  }
+  private told = '';
+  /** Gives up the plan on the table. */
+  forget() {
+    this.planner.clear();
+    this.dirty.over = true;
+    notify();
+  }
+  dropNode() {
+    this.planner.drop();
+    this.dirty.over = true;
+    notify();
+  }
+  /** Sends the plan to the works, in one piece: a single undo takes it back. It stays on the table when refused. */
+  layDraft() {
+    const t = S.tool;
+    if (!t || !this.drafting || !this.planner.ready) return;
+    const l = this.planner.path;
+    ask(this.course(t, l[0], l[l.length - 1], { shape: 'free', pts: l }), (ok) => ok && this.forget());
+  }
+  private course(t: Tool, a: number, b: number, how: { shape: Course; bend?: number; turn?: boolean; pts?: number[] }) {
+    return {
+      ...t,
+      x0: cx(a),
+      y0: cy(a),
+      x1: cx(b),
+      y1: cy(b),
+      ...how,
+      ...(t.k === 'road' && (S.edit.swap && t.level < HIGHWAY ? { swap: true } : { pass: S.edit.pass })),
+    } as Command;
+  }
+  /** One touch of the terrain tool in hand, from `a` (where a slope or a platform starts) to `b`. */
+  private stroked(mode: Brush, a: number, b: number): Stroke {
+    const { size, force, to } = S.edit;
+    return BRUSHES[mode].line
+      ? {
+          mode,
+          x: cx(a),
+          y: cy(a),
+          x2: cx(b),
+          y2: cy(b),
+          size,
+          force,
+          ...(to >= 0 && mode === 'pad' && { to }),
+        }
+      : { mode, x: cx(b), y: cy(b), size, force, to: to >= 0 ? to : this.drag ? this.toLevel : S.h[b] };
   }
   /** The road being drawn, as it will really lie: cells alone would show a staircase where there will be a curve. */
   private ribbon: T.Mesh | null = null;
@@ -3138,12 +3267,12 @@ export class View {
     if (!t || e.hidden) return;
     e.classList.toggle('no', t.bad);
     e.replaceChildren();
-    if (t.text) e.append(Object.assign(document.createElement('span'), { textContent: t.text }));
+    if (t.text) e.append(Object.assign(document.createElement('span'), { textContent: say(t.text) }));
     if (t.ask)
       e.append(
         Object.assign(document.createElement('button'), {
           type: 'button',
-          textContent: 'Construire ici',
+          textContent: say('Construire ici'),
           onclick: () => this.confirm(),
         }),
       );
@@ -3213,11 +3342,12 @@ export class View {
   private readonly draws = (t: Tool | null) => t?.k === 'road' || t?.k === 'rail';
   /** End of a line under the hand, drawn to the street or the track beside it. */
   private hook(t: Tool | null, i: number) {
-    if (i < 0 || !this.draws(t) || S.edit.shape === 'free') return i;
+    if (i < 0 || !this.draws(t) || (S.edit.shape === 'free' && !S.edit.draft.on)) return i;
     return snap(i, t!.k === 'rail' ? S.rail : S.edit.pass === 'over' ? S.road.map((v, k) => v || S.span[k]) : S.road);
   }
   /** Start of the line in progress, if any. */
   private get root() {
+    if (this.drafting) return -1;
     return this.drag ? idx(this.drag.x, this.drag.y) : this.draws(S.tool) ? this.chain : -1;
   }
   /** Which way the bend goes: straight on from the last stretch, unless the player turned it over. */
@@ -3316,7 +3446,10 @@ export class View {
       toast('Vous n’êtes pas maire', true);
       return;
     }
-    if (t.k === 'brush') return;
+    if (t.k === 'brush') {
+      if (BRUSHES[t.mode].line && a !== b) cmd({ k: 'brush', ...this.stroked(t.mode, a, b) });
+      return;
+    }
     if (t.k === 'route') {
       const i = kerb(b),
         R = S.route,
@@ -3341,15 +3474,12 @@ export class View {
       (t.k === 'net'
         ? { ...t, on: !S.edit.remove, ...r }
         : t.k === 'road' || t.k === 'rail'
-          ? {
-              ...t,
-              ...r,
+          ? this.course(t, a, b, {
               shape: S.edit.shape,
               ...(S.edit.shape === 'corner' && { bend: this.sharp ? 0 : S.edit.bend, turn: this.side(a, b) }),
               ...(S.edit.shape === 'free' && this.trail.length > 1 && { pts: this.trail.slice(0, MAX_COURSE) }),
               ...(S.edit.shape === 'climb' && { pts: this.lace(a, b).slice(0, MAX_COURSE) }),
-              ...(t.k === 'road' && (S.edit.swap && t.level < HIGHWAY ? { swap: true } : { pass: S.edit.pass })),
-            }
+            })
           : t.k === 'rally' || t.k === 'strike' || t.k === 'nuke' || t.k === 'survey' || t.k === 'exit'
             ? { k: t.k, x: r.x1, y: r.y1 }
             : t.k === 'build'
@@ -3371,16 +3501,17 @@ export class View {
     const t = S.tool,
       i = this.hover;
     if (t?.k !== 'brush' || i < 0) return this.lay();
-    const { size, force } = S.edit;
-    cmd({ k: 'brush', mode: t.mode, x: cx(i), y: cy(i), size, force, to: this.toLevel, stroke: this.stroke });
+    cmd({ k: 'brush', ...this.stroked(t.mode, i, i), stroke: this.stroke });
   }
   /** Brush on the ground: a first touch at once, then a steady rhythm. */
   private grab() {
     this.lay();
     this.stroke = Math.floor(Math.random() * 1e9) + 1;
     this.toLevel = S.h[Math.max(0, this.hover)];
+    const B = S.tool?.k === 'brush' && BRUSHES[S.tool.mode];
+    if (!B || B.line) return;
     this.sculpt();
-    if (S.tool?.k === 'brush' && !BRUSHES[S.tool.mode].stamp) this.press = setInterval(() => this.sculpt(), 150);
+    if (!B.stamp) this.press = setInterval(() => this.sculpt(), 150);
   }
   private lay() {
     clearInterval(this.press);
@@ -3663,7 +3794,29 @@ export class View {
         this.lay();
         this.dirty.over = true;
       } else if (!panning) {
-        start = this.hook(S.tool, this.pick(v.clientX, v.clientY));
+        const raw = this.pick(v.clientX, v.clientY);
+        if (S.tool?.k === 'brush' && S.edit.probe) {
+          // Reading a height: nothing is dug this time.
+          if (raw >= 0) S.edit.to = S.h[raw];
+          S.edit.probe = false;
+          start = -1;
+          this.dirty.over = true;
+          notify();
+          return;
+        }
+        if (this.drafting) {
+          start = -1;
+          if (raw < 0) return;
+          const reach = Math.max(1, this.zoom / 60) * (v.pointerType === 'mouse' ? 1 : 1.5),
+            p = this.planner,
+            wrong = p.press(p.node(raw, reach) >= 0 || p.path.includes(raw) ? raw : this.hook(S.tool, raw), reach);
+          if (wrong) toast(wrong, true);
+          this.hover = raw;
+          this.dirty.over = true;
+          notify();
+          return;
+        }
+        start = this.hook(S.tool, raw);
         this.hover = start;
         if (moved < 8 && S.tool?.k === 'build' && this.pinned >= 0) {
           const n = BUILDINGS[S.tool.type as BType].size;
@@ -3706,13 +3859,16 @@ export class View {
       else {
         if (this.sharp !== v.shiftKey) this.dirty.over = true;
         this.sharp = v.shiftKey;
-        this.setHover(this.hook(S.tool, this.pick(v.clientX, v.clientY)));
+        const i = this.hook(S.tool, this.pick(v.clientX, v.clientY));
+        if (this.drafting && this.planner.move(i)) notify();
+        this.setHover(i);
       }
     });
     const end = (v: PointerEvent) => {
       head = null;
       if (!pts.delete(v.pointerId)) return;
       this.lay();
+      this.planner.release();
       if (pts.size) {
         panning = true;
         moved = 99;
@@ -3739,6 +3895,7 @@ export class View {
           }
         } else if (!panning && t && start >= 0 && this.hover >= 0) this.use(start, this.hover);
         else if (t && v.button === 2 && moved < 8 && this.chain >= 0) this.chain = -1;
+        else if (v.button === 2 && moved < 8 && this.drafting && S.edit.draft.nodes.length) this.dropNode();
         // Right click puts the tool down, as everywhere else. Dragging with it still moves the map.
         else if (t && v.button === 2 && moved < 8) setTool(null);
         else if (S.command && !t) {
@@ -3771,6 +3928,13 @@ export class View {
           return;
         }
         // While a line is being drawn the wheel shapes its bend; Ctrl gives the zoom back.
+        const { draft } = S.edit;
+        if (this.drafting && draft.weave === 'square' && draft.nodes.length && !v.ctrlKey) {
+          S.edit.bend = Math.max(0, Math.min(MAX_BEND, S.edit.bend + ((v.deltaY || v.deltaX) < 0 ? 1 : -1)));
+          this.dirty.over = true;
+          notify();
+          return;
+        }
         if (this.root >= 0 && this.draws(S.tool) && S.edit.shape !== 'free' && !v.ctrlKey) {
           this.bend((v.deltaY || v.deltaX) < 0 ? 1 : -1);
           return;
@@ -3786,6 +3950,25 @@ export class View {
       if (S.command && !S.tool && this.commandKey(v, k)) {
         v.preventDefault();
         return;
+      }
+      if (this.drafting && S.edit.draft.nodes.length) {
+        // The plan on the table comes first: keys shape it before they touch the town.
+        const undo = (v.ctrlKey || v.metaKey) && k === 'z',
+          act =
+            k === 'enter'
+              ? () => this.layDraft()
+              : k === 'delete' || k === 'backspace' || undo
+                ? () => this.dropNode()
+                : k === 'escape'
+                  ? () => this.forget()
+                  : null;
+        if (undo) S.edit.draft.sel = -1;
+        if (act) {
+          v.preventDefault();
+          v.stopImmediatePropagation();
+          act();
+          return;
+        }
       }
       if ((v.ctrlKey || v.metaKey) && (k === 'z' || k === 'y') && (myCity() || isGod())) {
         v.preventDefault();
@@ -4153,6 +4336,10 @@ export class View {
       (X, Z) => this.yRoad(X, Z),
       ...([x, z, R] as const),
     );
+  }
+  /** Every way in and out of a parking place around here that a wall bars. */
+  drill(R = 12) {
+    return this.traffic.drill(this.target.x, this.target.z, R, (X, Z) => this.walls.solid(X, Z));
   }
   /** Points of the screen one cell takes. */
   get cell() {
@@ -5040,6 +5227,7 @@ export class View {
     this.cam.updateProjectionMatrix();
     this.cam.updateMatrixWorld();
     this.frameGroves(hand);
+    this.plans.update(this.zoom);
     this.pulse(sec);
     this.paintwork();
     if (!hand && this.scenery) this.scenery.update(this.target.x, this.target.z, NOWHERE, 0, this.zoom);

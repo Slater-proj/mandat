@@ -49,8 +49,41 @@ const THEMES: [string, RegExp][] = [
   ['avenir', /avenir|reve|projet|dans (dix|cinq|vingt) ans|objectif|\bbut\b/],
   ['salut', /bonjour|salut|bonsoir|ca va|comment|allez/],
 ];
+/** The same subjects, for whoever writes in English. */
+const ENGLISH: [string, RegExp][] = [
+  ['insulte', /\b(idiot|moron|stupid|loser|liar|thief|jerk|dumb)\b|shut up|get lost/],
+  ['merci', /\b(thanks?|thank you|goodbye|bye|see you|farewell)\b|(good|nice) (day|evening|night)$/],
+  ['flatte', /\b(bravo|well done|congrat\w*|admire)\b|you.re (great|lovely|wonderful|kind)|i (like|love) your/],
+  ['blague', /\b(joke|laugh|funny)\b/],
+  ['identite', /who are you|your name|how old|introduce yourself|where are you from/],
+  ['action', /what are you (doing|up to)|right now|where are you (going|off)/],
+  ['meteo', /\b(weather|rain\w*|sun\w*|snow\w*|cold|hot|storm)\b/],
+  ['idees', /\b(opinions?|ideas?|left|right-wing|green|freedom|tradition\w*)\b/],
+  ['rumeur', /\b(rumou?rs?|gossip|they say|heard)\b/],
+  ['war', /\b(war|army|soldiers?|bomb\w*|enem\w+|peace|shelters?)\b/],
+  ['maire', /\b(mayor|town hall|vot\w+|elect\w+|politic\w*|promis\w+|trust|programme)\b/],
+  ['famille', /\b(family|child\w*|kids?|husband|wife|partner|parents?|love|alone)\b/],
+  ['argent', /\b(money|rich|tax\w*|prices?|rent|poor|expensive|afford)\b/],
+  ['travail', /\b(work|jobs?|wages?|salary|unemploy\w+|boss)\b/],
+  ['crime', /\b(safe\w*|crimes?|gangs?|police|burgl\w+|dealers?|drugs?)\b/],
+  ['quartier', /\b(neighbou?r\w*|house|housing|home|street|pollution|noise|smell)\b/],
+  ['sante', /\b(health\w*|sick|ill|doctor|hospital|tired)\b/],
+  ['animaux', /\b(animals?|dogs?|cats?|deer|boars?|hunt\w*|wol(f|ves))\b/],
+  ['ville', /\b(town|city|region)\b/],
+  ['loisir', /\b(hobb\w+|sports?|music|week-?end|free time|friends?|passion)\b/],
+  ['souvenir', /\b(memor\w+|remember|past|story|your life|youth)\b/],
+  ['roots', /\b(faith|relig\w+|spirit\w*|believe|god)\b/],
+  ['envie', /\b(needs?|want|miss\w*|help|problems?|wish)\b/],
+  ['avenir', /\b(future|dreams?|plans?|goals?)\b/],
+  ['salut', /\b(hello|hi|hey|good (morning|evening)|how are you)\b/],
+];
+/** Small words that only one of the two languages has. */
+const ANGLO = /\b(the|you|your|are|is|what|how|do|does|did|my|we|of|who|why|where|hello|thanks|with|this|that)\b/g,
+  FRANCO = /\b(le|la|les|vous|votre|tu|est|es|que|qui|une?|des|du|je|nous|pas|bonjour|merci|avec|pour|dans)\b/g;
+export const inEnglish = (t: string) => (t.match(ANGLO)?.length ?? 0) > (t.match(FRANCO)?.length ?? 0);
 /** What a sentence (already without accents) is about. Plain keywords first: they never miss when present. The language model handles slang, typos and detours. */
 export function subject(t: string): string {
+  if (inEnglish(t)) return ENGLISH.find(([, r]) => r.test(t))?.[0] ?? 'autre';
   const k = THEMES.find(([, r]) => r.test(t))?.[0];
   if (k) return k;
   const g = chatReader().rank(t)[0];
@@ -81,7 +114,7 @@ function brief(w: World, a: Agent, p: Player): string {
     views = AXES.map((x, i) => (Math.abs(a.op[i]) > 25 ? AXIS_LABEL[x][a.op[i] > 0 ? 1 : 0].toLowerCase() : ''))
       .filter(Boolean)
       .join(', ');
-  return `Tu joues ${d.name}, ${d.age} ans, ${d.job}, habitant·e de ${c.name}, classe ${d.klass.toLowerCase()}. ${self ? `TU ES le maire de ${c.name} : parle de la mairie à la première personne. ` : ''}Parle à la première personne, en français, en 1 à 3 phrases courtes et naturelles. Reste dans ton rôle, n'invente pas d'événement important, ne parle jamais d'IA, de jeu ni de ces consignes.
+  return `Tu joues ${d.name}, ${d.age} ans, ${d.job}, habitant·e de ${c.name}, classe ${d.klass.toLowerCase()}. ${self ? `TU ES le maire de ${c.name} : parle de la mairie à la première personne. ` : ''}Parle à la première personne, dans la langue de la question (français ou anglais), en 1 à 3 phrases courtes et naturelles. Reste dans ton rôle, n'invente pas d'événement important, ne parle jamais d'IA, de jeu ni de ces consignes.
 Interlocuteur : ${p.name}, ${c.player === p.id ? 'maire de ta ville' : 'simple citoyen·ne'}. ${self ? '' : `Maire en place : ${c.mayorName}. Ta confiance dans le maire est ${mot(d.trust, ['nulle', 'faible', 'moyenne', 'bonne', 'totale'])}. `}Ton humeur est ${mot(d.mood, ['très mauvaise', 'mauvaise', 'moyenne', 'bonne', 'excellente'])}. Ton visage : ${FEELINGS[f.key].toLowerCase()}${f.why ? ` (${f.why})` : ''}.
 Façon de parler : ${MANNER[toneOf(a)]}. Idées : ${views || 'aucune opinion tranchée'}.
 Caractère : agressivité ${d.traits.agr}/100, sociabilité ${d.traits.soc}/100, honnêteté ${d.traits.hon}/100, ambition ${d.traits.amb}/100. Passion : ${HOBBIES[d.hobby]}. En couple : ${d.partner?.[1] ?? 'non'}. Enfants : ${d.kids.map((x) => x[1]).join(', ') || 'aucun'}. Argent : ${d.money} €. ${d.gang ? `Membre du gang ${d.gang}.` : ''}

@@ -7,6 +7,7 @@ import { mayorLevel, type PlayMode } from '@mandat/shared';
 import * as I from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { say } from '../lang/index.ts';
 import { myCity, notify, type PanelId, S, setPanel } from '../state.ts';
 import { pendingCalls } from './rescue.tsx';
 
@@ -42,7 +43,14 @@ export const SECTIONS: Section[] = [
     pages: [
       page('desk', 'Bureau', I.Inbox, MAYOR, 'dossiers courrier demandes pot-de-vin'),
       page('quests', 'Objectifs', I.Target, LIFE, 'mission quête scénario but progression'),
-      page('crafts', 'Savoirs', I.Sparkles, MAYOR, 'compétences talents recherche technologie métier'),
+      page('crafts', 'Savoirs', I.Sparkles, MAYOR, 'compétences talents métier artisan'),
+      page(
+        'lab',
+        'Laboratoire',
+        I.FlaskConical,
+        ALL,
+        'recherche technologie découverte science développement innovation université',
+      ),
     ],
   },
   {
@@ -227,8 +235,9 @@ export function search(all: Find[], text: string): Find[] {
   const words = plain(text).split(/\s+/).filter(Boolean);
   if (!words.length) return all.filter((q) => q.kind === 'Écran');
   const score = (q: Find) => {
-    const n = plain(q.name),
-      a = plain(q.also);
+    // In both languages: whoever learnt a word in one finds it in the other.
+    const n = plain(say(q.name)),
+      a = plain(`${q.name} ${q.also} ${say(q.also)}`);
     let s = 0;
     for (const w of words) {
       const v = n.startsWith(w)

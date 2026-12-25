@@ -74,12 +74,13 @@ import { Garrison } from './garrison.tsx';
 import { Hangar } from './hangar.tsx';
 import { Folk, Roots } from './heritage.tsx';
 import { Me } from './home.tsx';
+import { Lab } from './lab.tsx';
 import { Nature, Population } from './life.tsx';
 import { Media } from './media.tsx';
 import { Heirlooms, HomeNeeds, Listing, Needs } from './needs.tsx';
 import { Counsel, Loans, Quarters, Vision } from './plan.tsx';
 import { Spoils } from './plunder.tsx';
-import { Chroniques, Defense, Exil, Gestures, Habits, Recherche, Talk, Urbanisme } from './power.tsx';
+import { Chroniques, Defense, Exil, Gestures, Habits, Talk, Urbanisme } from './power.tsx';
 import { Quests } from './quest.tsx';
 import { Regime } from './regime.tsx';
 import { Rescue, Squad } from './rescue.tsx';
@@ -87,6 +88,7 @@ import { Worksite } from './site.tsx';
 import { Transport } from './sky.tsx';
 import { Stars, starLine } from './stars.tsx';
 import { Networks, Upkeep } from './street.tsx';
+import { Tongues } from './tongue.tsx';
 import { Twin } from './twin.tsx';
 import { Squat, Unions } from './unrest.tsx';
 import { Wheel } from './wheel.tsx';
@@ -359,7 +361,6 @@ function Lois({ c }: { c: CityDTO }) {
             ['quarters', 'Quartiers'],
             ['council', 'Conseil'],
             ['plu', 'Urbanisme'],
-            ['tech', 'Recherche'],
           ] as const
         ).map(([k, l]) => (
           <button
@@ -379,8 +380,6 @@ function Lois({ c }: { c: CityDTO }) {
         <Council c={c} />
       ) : tab === 'plu' ? (
         <Urbanisme c={c} />
-      ) : tab === 'tech' ? (
-        <Recherche c={c} />
       ) : (
         <>
           <Regime c={c} />
@@ -992,6 +991,10 @@ const Reglages = ({ view }: { view: View }) => (
     <p class="muted">
       Un survol de la ville de trente secondes, puis le jeu choisit la plus belle image qui reste fluide.
     </p>
+    <div class="row">
+      <span>Langue</span>
+      <Tongues />
+    </div>
     <label class="row">
       <span>Graphismes</span>
       <select
@@ -1230,6 +1233,8 @@ export function Panels({ view }: { view: View }) {
       return <Crafts view={view} />;
     case 'quests':
       return <Quests view={view} />;
+    case 'lab':
+      return <Lab c={c} />;
   }
   return null;
 }

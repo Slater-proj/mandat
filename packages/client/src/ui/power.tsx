@@ -9,23 +9,18 @@ import {
   BUILDINGS,
   type CityDTO,
   calendar,
-  eraHue,
-  eraName,
   GESTURES,
   type Gesture,
   GOALS,
   type Goal,
   GREENS,
-  genOf,
   HEIGHTS,
-  horizon,
   LOT_NAMES,
   LOTS,
   POLICIES,
   STYLES,
   TECHS,
   TICKS_PER_DAY,
-  techOf,
   UNIT_KINDS,
 } from '@mandat/shared';
 import { FastForward, Send } from 'lucide-preact';
@@ -39,7 +34,7 @@ import { Atom, Era } from './saga.tsx';
 
 const today = () => Math.floor(S.tick / TICKS_PER_DAY),
   close = () => setPanel(S.panel),
-  year = () => calendar(S.tick).year;
+  _year = () => calendar(S.tick).year;
 
 export function Urbanisme({ c }: { c: CityDTO }) {
   const own = !!c.mine,
@@ -131,69 +126,6 @@ export function Urbanisme({ c }: { c: CityDTO }) {
         </div>
         <p class="muted">Une cité-jardin garde des squares et plante les toits, au prix de terrains bâtis en moins.</p>
       </Sec>
-    </>
-  );
-}
-export function Recherche({ c }: { c: CityDTO }) {
-  const own = !!c.mine,
-    t = c.tech,
-    y = year(),
-    of = (k: string) => techOf(k)!,
-    cost = (k: string) => Math.round(of(k).cost * (y >= of(k).year ? 0.5 : 1)),
-    gen = genOf(t.done),
-    far = t.done.filter((k) => k.startsWith('x:')),
-    doors = horizon(t.done);
-  return (
-    <>
-      <h4 style={{ color: `hsl(${eraHue(gen) * 360} 60% 30%)` }}>
-        {eraName(gen)} <small>({gen}ᵉ génération)</small>
-      </h4>
-      <p class="muted">
-        Chaque génération embellit les bâtiments, qu’il faut moderniser depuis leur fiche, et renouvelle les véhicules.
-      </p>
-      <p class="muted">
-        {t.rate
-          ? `Écoles, ateliers et universités produisent ${t.rate.toLocaleString('fr-FR')} points par jour.`
-          : 'La recherche est à l’arrêt.'}{' '}
-        Un savoir devient public après son année et coûte alors moitié moins.
-      </p>
-      {t.cur && (
-        <Bar
-          label={`En cours : ${of(t.cur).name}`}
-          v={t.pts}
-          max={cost(t.cur)}
-          note={`${nf(t.pts)} / ${nf(cost(t.cur))}`}
-        />
-      )}
-      <div class="cards">
-        {[...doors.map((k) => [k, of(k)] as const), ...Object.entries(TECHS)].map(([k, d]) => {
-          const ok = t.done.includes(k);
-          return (
-            <button
-              type="button"
-              key={k}
-              disabled={!own || ok}
-              class={`card ${ok || t.cur === k ? 'on' : ''}`}
-              aria-pressed={t.cur === k}
-              onClick={() => cmd({ k: 'tech', id: k })}
-            >
-              <b>{d.name}</b>
-              <small>{d.desc}</small>
-              <small>{ok ? 'Acquis' : `${nf(cost(k))} points${y >= d.year ? '' : `, public en ${d.year}`}`}</small>
-            </button>
-          );
-        })}
-      </div>
-      {far.length > 0 && (
-        <p class="muted">
-          Percées récentes :{' '}
-          {far
-            .slice(-6)
-            .map((k) => of(k).name)
-            .join(', ')}
-          {far.length > 6 ? ` et ${far.length - 6} autres` : ''}.
-        </p>
-      )}
     </>
   );
 }
@@ -516,7 +448,8 @@ export function Talk({ a }: { a: AgentDTO }) {
       {!!l.length && (
         <ul class="chat" aria-live="polite">
           {l.map((m, i) => (
-            <li key={i} class={m.me ? 'me' : ''}>
+            // What the player wrote is theirs, except a question picked from the list.
+            <li key={i} class={m.me ? 'me' : ''} translate={!m.me || a.asks.includes(m.text)}>
               {m.text}
             </li>
           ))}

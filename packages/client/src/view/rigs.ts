@@ -4,6 +4,7 @@ import * as T from 'three';
 import { clamp, METRES } from '../drive/scale.ts';
 import { HITCHES } from '../drive/specs.ts';
 import type { Vehicle } from '../drive/vehicle.ts';
+import { say } from '../lang/index.ts';
 import { Body, Ram, type Stuff, tyre } from './shop.ts';
 import { hue } from './site.ts';
 
@@ -1605,7 +1606,7 @@ export class Rig {
       e = this.d.engine,
       bar = (y: number, k: number, name: string, c: string) => {
         g.fillStyle = '#9fb4bd';
-        g.fillText(name, 10, y);
+        g.fillText(say(name), 10, y);
         g.fillStyle = '#26343b';
         g.fillRect(62, y - 9, 88, 9);
         g.fillStyle = c;
@@ -1618,11 +1619,15 @@ export class Rig {
     g.fillText(`${Math.round(e.rpm / 10) * 10}`, 10, 32);
     g.font = '11px system-ui';
     g.fillStyle = '#9fb4bd';
-    g.fillText('tr/min', 78, 32);
+    g.fillText(say('tr/min'), 78, 32);
     const x = this.d.box;
     g.fillStyle = '#ffd45c';
     g.fillText(
-      x ? (x.way ? `${x.way > 0 ? 'AV' : 'AR'} ${x.gear + 1}` : 'N') : `${(Math.abs(this.d.v) * 36).toFixed(0)} km/h`,
+      x
+        ? x.way
+          ? `${x.way > 0 ? say('AV') : say('AR')} ${x.gear + 1}`
+          : 'N'
+        : `${(Math.abs(this.d.v) * 36).toFixed(0)} km/h`,
       122,
       32,
     );
@@ -1630,7 +1635,7 @@ export class Rig {
     bar(72, e.fuel / e.spec.tank, 'GAZOLE', '#58c48a');
     bar(90, this.d.pump.bar / this.d.pump.relief, 'HUILE', this.d.pump.squeal ? '#ff5a3c' : '#5aa9e0');
     g.fillStyle = this.d.park ? '#ff5a3c' : '#2f4149';
-    g.fillText('FREIN', 10, 106);
+    g.fillText(say('FREIN'), 10, 106);
     q.t.needsUpdate = true;
   }
   /** Shoes of the tracks run around their two wheels. */

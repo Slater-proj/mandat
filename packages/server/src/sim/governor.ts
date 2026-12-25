@@ -51,7 +51,7 @@ import { cellsOf, type Deposit } from './minerals.ts';
 import { crave } from './needs.ts';
 import { missionIssue, orbitPlan } from './orbit.ts';
 import { hunted } from './parking.ts';
-import { knows } from './progress.ts';
+import { grantFor, knows } from './progress.ts';
 import { guarded, purseOf } from './purse.ts';
 import { tend } from './ranger.ts';
 import { clamp } from './rng.ts';
@@ -376,6 +376,8 @@ export function govern(w: World, c: City, plan: Plan) {
     if (r.chance(0.1)) {
       c.roadworks = c.mains.care = planFor(c);
       c.plu.lots = plotsFor(c);
+      const f = grantFor(c);
+      if (f !== c.tech.fund) apply(w, c, { k: 'lab', fund: f });
     }
     lineBuilder(w, c, p, plan.reserve);
     unclog(w, c, plan.reserve);

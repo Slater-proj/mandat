@@ -27,7 +27,7 @@ function Players() {
         {S.shouts.length ? (
           <ul class="chat" aria-live="polite">
             {S.shouts.slice(-14).map((m, i) => (
-              <li key={i} class={m.who === S.me?.name ? 'me' : ''}>
+              <li key={i} class={m.who === S.me?.name ? 'me' : ''} translate={false}>
                 {m.who !== S.me?.name && <b>{m.who} </b>}
                 {m.text}
               </li>

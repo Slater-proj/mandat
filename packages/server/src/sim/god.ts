@@ -37,6 +37,7 @@ const ALLOWED = new Set<Command['k']>([
   'policy',
   'school',
   'tech',
+  'lab',
   'tune',
   'annex',
 ]);

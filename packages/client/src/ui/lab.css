@@ -1,0 +1,272 @@
+/* The laboratory: a wall of cards tied by threads, and beside it the card in hand. */
+.lab {
+  position: absolute;
+  inset: 66px 12px 74px;
+  max-width: 1360px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border-radius: 14px;
+  box-shadow: var(--sh);
+  pointer-events: auto;
+  overflow: hidden;
+}
+.lab > header {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 11px 12px 11px 18px;
+  background: var(--email);
+  color: #fff;
+}
+.lab > header > div {
+  flex: 1;
+}
+.lab > header p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  opacity: 0.88;
+}
+.lab .hue {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.lab > header dl {
+  display: flex;
+  gap: 24px;
+  margin: 0 12px 0 0;
+}
+.lab > header dt {
+  font-size: 0.76rem;
+  opacity: 0.8;
+}
+.lab > header dd {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+}
+.lab > header .x {
+  color: #fff;
+}
+.lab-b {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 318px;
+}
+.wall {
+  padding: 20px;
+  overflow: auto;
+}
+.lab h3 {
+  margin: 20px 0 6px;
+  font-size: 1rem;
+}
+.lab .grid {
+  position: relative;
+}
+.lab .grid svg:first-child {
+  position: absolute;
+  inset: 0;
+}
+.lab .grid path {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2.5;
+}
+.lab .grid path.got {
+  stroke: #7fb79a;
+}
+.lab .grid path.lit {
+  stroke: var(--sun);
+}
+.lab .spot {
+  position: absolute;
+}
+.find {
+  position: relative;
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  min-height: 62px;
+  padding: 8px 10px;
+  border: 1.5px solid var(--line);
+  border-radius: 11px;
+  background: #fff;
+  overflow: hidden;
+}
+.find > svg:first-child {
+  color: var(--email2);
+}
+.find b {
+  display: block;
+  font-size: 0.86rem;
+  line-height: 1.18;
+}
+.find small {
+  font-size: 0.78rem;
+}
+.find .mark {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+}
+.find i.mark {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--email2);
+  color: #fff;
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+}
+.find > u {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  background: var(--sun);
+}
+.find.is-done {
+  background: #e9f5ee;
+  border-color: #b5d9c4;
+}
+.find.is-done > svg {
+  color: var(--ok);
+}
+.find.is-far {
+  background: var(--wash);
+}
+.find.is-far > svg:first-child {
+  color: var(--soft);
+}
+.find.is-cur {
+  border-color: var(--sun);
+  background: #fffaea;
+}
+.find.lit {
+  border-color: var(--sun);
+}
+.find.on {
+  border-color: var(--email2);
+  box-shadow: 0 0 0 2px var(--email2);
+}
+.find:hover {
+  border-color: var(--email2);
+}
+.doors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.lab aside {
+  padding: 16px;
+  border-left: 1px solid var(--line);
+  overflow-y: auto;
+}
+.sheetlet {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--wash);
+}
+.sheetlet h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font-size: 1.12rem;
+}
+.sheetlet h3 svg {
+  color: var(--email2);
+  flex-shrink: 0;
+}
+.sheetlet .muted {
+  margin: 0;
+}
+.unlocks {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ok);
+  font-weight: 650;
+  font-size: 0.9rem;
+}
+.lab .program {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lab .program li {
+  display: flex;
+  align-items: center;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+}
+.lab .program li.cur {
+  border-color: var(--sun);
+  background: #fffaea;
+}
+.lab .program .name {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  min-width: 0;
+}
+.lab .program b,
+.lab .program small {
+  display: block;
+  line-height: 1.25;
+}
+.lab .program .x {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 36px;
+  color: var(--soft);
+}
+@media (max-width: 900px) {
+  .lab-b {
+    display: block;
+    overflow-y: auto;
+  }
+  .wall {
+    padding: 14px;
+  }
+  .lab aside {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    overflow: visible;
+  }
+}
+@media (max-width: 760px), (max-height: 520px) {
+  .lab {
+    inset: 58px 6px 66px;
+  }
+  .lab > header dl {
+    gap: 12px;
+    margin: 0;
+  }
+  .lab > header div:nth-child(3) {
+    display: none;
+  }
+  .lab > header dt {
+    font-size: 0.68rem;
+  }
+}

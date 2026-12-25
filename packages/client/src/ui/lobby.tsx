@@ -1,10 +1,12 @@
 /** Front door: name, password, and the way the player wants to take part. */
+
 import { MODES_OF_PLAY, type PlayMode, type ScenarioId } from '@mandat/shared';
 import { Eye, House, Landmark, Sparkles } from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import { login, S } from '../state.ts';
 import { nf } from './bits.tsx';
 import { GamePick } from './quest.tsx';
+import { Tongues } from './tongue.tsx';
 
 export const MODE_ICON = { mayor: Landmark, citizen: House, watch: Eye, god: Sparkles } as const;
 export const MODE_KEYS = Object.keys(MODES_OF_PLAY) as PlayMode[];
@@ -53,6 +55,7 @@ export function Login() {
         <div class="plaque xl">
           <span>MANDAT</span>
         </div>
+        <Tongues />
         <p class="pitch">Une ville qui vit, vote et complote, même sans vous.</p>
         {carte?.name && (
           <p class="muted">

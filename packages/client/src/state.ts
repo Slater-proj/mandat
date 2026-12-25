@@ -58,10 +58,12 @@ import {
   type UnitDTO,
   type WarDTO,
   type WeatherDTO,
+  type Weave,
   type WildDTO,
   type WrathDTO,
 } from '@mandat/shared';
 import { useEffect, useState } from 'preact/hooks';
+import { guess, type Lang } from './lang/index.ts';
 import type { Verdict } from './view/bench.ts';
 import { PAINTS } from './view/depot.ts';
 import { depart, type Journey, journey, keyOf, ownerOf } from './view/journeys.ts';
@@ -79,7 +81,7 @@ export type PanelId =
   | 'news'
   | 'settings'
   | 'urbanisme'
-  | 'recherche'
+  | 'lab'
   | 'defense'
   | 'histoire'
   | 'exil'
@@ -226,6 +228,12 @@ export const S = {
     bend: 3,
     turn: false,
     pass: 'auto' as Pass,
+    /** Road laid out point by point: on or off, points, the chosen one, and how the line runs through them. */
+    draft: { on: false, nodes: [] as number[], sel: -1, weave: 'smooth' as Weave },
+    /** Height wanted by the tools that flatten; -1: that of the ground where the hand comes down. */
+    to: -1,
+    /** The next touch reads a height instead of digging. */
+    probe: false,
   },
   /** How the next public building is paid: at once, by instalments, or overbilled. */
   deal: '' as '' | 'plan' | 'rig',
@@ -290,10 +298,12 @@ export const S = {
     sound: true,
     volume: 0.6,
     look: -1,
+    lang: guess(),
     ...JSON.parse(localStorage.getItem('mandat.opts') ?? '{}'),
   } as {
     shadows: boolean;
     dayNight: boolean;
+    lang: Lang;
     /** Seen from the ground: speed of the look, look up by pulling, wider or narrower eye, head that bobs. */
     sense?: number;
     invert?: boolean;

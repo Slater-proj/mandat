@@ -36,6 +36,7 @@ import {
   type MeasureId,
   type WrathDTO,
 } from './industry.ts';
+import { LAB_FUNDS } from './lab.ts';
 import type { PlaceDTO } from './land.ts';
 import { LANDSCAPES } from './land.ts';
 import type { Album, LoreDTO } from './legends.ts';
@@ -150,7 +151,10 @@ export const Command = z.discriminatedUnion('k', [
     y: c,
     size: z.number().int().min(1).max(MAX_BRUSH),
     force: z.number().int().min(1).max(3),
-    /** Target height of the level brush. */
+    /** Other end of a slope, opposite corner of a platform. */
+    x2: c.optional(),
+    y2: c.optional(),
+    /** Height wanted by the tools that flatten; that of the first cell when left out. */
     to: z.number().int().min(0).max(MAX_H).optional(),
     /** Same number for a whole stroke: undone in one go. */
     stroke: z.number().int().min(0).max(1e9).optional(),
@@ -326,7 +330,17 @@ export const Command = z.discriminatedUnion('k', [
     green: z.union([z.literal(0), z.literal(1), z.literal(2)]),
     lots: z.union([z.literal(1), z.literal(2), z.literal(4), z.literal(8)]),
   }),
-  z.object({ k: z.literal('tech'), id: z.string().max(12) }),
+  /** Looks for this at once (steps that lead there included), puts it last on the list, or takes it off. */
+  z.object({ k: z.literal('tech'), id: z.string().max(12), do: z.enum(['now', 'queue', 'drop']).optional() }),
+  /** Money the town puts on the table for its laboratory: see LAB_FUNDS. */
+  z.object({
+    k: z.literal('lab'),
+    fund: z
+      .number()
+      .int()
+      .min(0)
+      .max(LAB_FUNDS.length - 1),
+  }),
   /** Crafts of the city: what to learn first, plans to buy, a master to lure away. Then the talents of the mayor. */
   z.object({
     k: z.literal('craft'),
@@ -998,7 +1012,18 @@ export interface CityDTO {
   feasts: FeastDTO;
   stoppage: StrikeDTO | null;
   nature: { now: NatureYear; last: NatureYear };
-  tech: { done: string[]; cur: string; pts: number; rate: number };
+  /** `base`: points a day the town finds by itself; `rate`: with what the budget adds, for `cost` a day. */
+  tech: {
+    done: string[];
+    cur: string;
+    pts: number;
+    rate: number;
+    base: number;
+    queue: string[];
+    fund: number;
+    cost: number;
+    team: number;
+  };
   crafts: Record<CraftId, CraftDTO>;
   army: Record<UnitKind, number>;
   might: number;
@@ -1074,6 +1099,8 @@ export interface CityDTO {
   culture: { lessons: Record<string, number>; steps: number; error: number };
   /** Reserved for the city's mayor. */
   mine?: {
+    /** Earth on the spoil heap, in steps of height: it makes the next fill cheaper. */
+    soil: number;
     /** Craft learned first, price of the plans of each, and masters to lure: craft, city, price. */
     focus: CraftId | '';
     plans: Record<CraftId, [price: number, friend: number]>;

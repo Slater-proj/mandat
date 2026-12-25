@@ -1,0 +1,294 @@
+/* The drafting table: same enamel and paper as the sheets, but narrow, so that the map stays in sight. */
+.drafting {
+  position: absolute;
+  right: 12px;
+  top: 66px;
+  width: 336px;
+  max-height: calc(100% - 210px);
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border-radius: 14px;
+  box-shadow: var(--sh);
+  pointer-events: auto;
+  overflow: hidden;
+}
+.drafting > header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 9px 8px 9px 15px;
+  background: var(--email);
+  color: #fff;
+}
+.drafting > header h2 {
+  flex: 1;
+  font-size: 1.04rem;
+}
+.drafting > header .x {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: #fff;
+}
+.drafting > header .x:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.drafting-b {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px 13px;
+  overflow-y: auto;
+}
+.drafting .muted {
+  margin: 0;
+}
+.lanes {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+.lanes button {
+  grid-column: span 2;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 3px 3px 6px;
+  border-radius: 9px;
+  border: 1.5px solid var(--line);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.lanes button:nth-child(n + 4) {
+  grid-column: span 3;
+}
+.lanes .cut {
+  width: 100%;
+  height: 40px;
+}
+.lanes button:hover,
+.brushes button:hover {
+  background: var(--wash);
+}
+.lanes .on,
+.brushes .on {
+  background: #fff6da !important;
+  border-color: var(--sun);
+}
+.dial {
+  display: grid;
+  grid-template-columns: 74px 1fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.87rem;
+}
+label.dial {
+  grid-template-columns: 74px 1fr 78px;
+}
+.dial > span {
+  color: var(--soft);
+}
+.dial > b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dial input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--email2);
+}
+.seg {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--wash);
+}
+.seg button {
+  flex: 1 1 auto;
+  padding: 6px 5px;
+  border-radius: 7px;
+  text-align: center;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+.seg .on {
+  background: #fff;
+  color: var(--email);
+  font-weight: 650;
+  box-shadow: 0 1px 3px rgba(18, 32, 66, 0.22);
+}
+.brushes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.brushes button {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 8px 4px 7px;
+  border-radius: 9px;
+  border: 1.5px solid var(--line);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.brushes svg {
+  color: var(--email2);
+}
+.profile {
+  margin: 0;
+}
+.profile svg {
+  display: block;
+  width: 100%;
+  height: 74px;
+  border-radius: 8px;
+  background: linear-gradient(#dcebf6, #f3f8fc);
+}
+.profile .land {
+  fill: #a9bf86;
+}
+.profile .under {
+  fill: #7fb2d6;
+}
+.profile .deck {
+  fill: none;
+  stroke: var(--email2);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.profile .steep {
+  stroke: var(--low);
+}
+.profile figcaption {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 3px;
+  font-size: 0.78rem;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.sums {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 14px;
+  margin: 0;
+  font-size: 0.86rem;
+}
+.sums:empty {
+  display: none;
+}
+.sums div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 3px;
+}
+.sums dt {
+  color: var(--soft);
+}
+.sums dd {
+  margin: 0;
+  font-weight: 650;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.drafting .caution {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fbe9e7;
+  color: #7f1f19;
+  font-size: 0.86rem;
+}
+.drafting .caution.soft {
+  background: #fff4d6;
+  color: #6b4a06;
+}
+.doing {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.doing > :first-child {
+  flex: 1;
+}
+.doing label.dial {
+  grid-template-columns: 1fr 70px;
+}
+.doing label.dial > span {
+  display: none;
+}
+.doing .btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.doing .btn.on {
+  background: #fff6da;
+}
+.hints {
+  font-size: 0.78rem;
+  color: var(--soft);
+}
+.hints kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: #fff;
+  font: inherit;
+  color: var(--ink);
+}
+.hints kbd:not(:first-child) {
+  margin-left: 4px;
+}
+/* On a phone the table lies above the tools, and folds away to a single line. */
+@media (max-width: 760px), (max-height: 520px) {
+  .drafting {
+    top: auto;
+    right: 8px;
+    left: 8px;
+    bottom: calc(var(--tools, 190px) + 14px);
+    width: auto;
+    max-height: 42dvh;
+  }
+  .drafting-b {
+    gap: 9px;
+    padding: 10px 12px;
+  }
+  .lanes {
+    grid-template-columns: repeat(5, 1fr);
+  }
+  .lanes button,
+  .lanes button:nth-child(n + 4) {
+    grid-column: auto;
+    font-size: 0.74rem;
+    text-align: center;
+  }
+  .lanes .cut {
+    display: none;
+  }
+  .lanes button {
+    padding: 8px 2px;
+  }
+  .brushes {
+    grid-template-columns: repeat(5, 1fr);
+  }
+  .brushes button {
+    font-size: 0.72rem;
+    padding: 6px 1px;
+  }
+  .hints {
+    display: none;
+  }
+}

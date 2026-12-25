@@ -1,23 +1,23 @@
 /** Shaping the map: utilities, selective demolition, earthworks, and the history that lets a player change their mind. */
 import {
-  type Brush,
   BUILDINGS,
+  balance,
   CELLS,
   COST,
   type Command,
   cx,
   cy,
-  EARTH,
+  earthBill,
   idx,
-  inMap,
   legs,
-  MAP,
-  MAX_H,
   NETS,
   type Net,
+  oversize,
   partner,
   type Raze,
+  type Stroke,
   SUBMARINE,
+  sculpt,
   TICKS_PER_DAY,
   TREELINE,
   taken,
@@ -179,21 +179,11 @@ export function bulldoze(w: World, c: City, r: Rect, only: Raze): Result {
 }
 
 // --- Earthworks -----------------------------------------------------------------------------
-/** Digging pays for the machines and fills the city's spoil heap; filling draws on it before buying earth. */
-function earthwork(c: City, up: number, down: number) {
-  const reuse = Math.min(up, c.soil + down);
-  return { cost: down * EARTH.dig + reuse * EARTH.reuse + (up - reuse) * EARTH.fill, soil: c.soil + down - reuse };
-}
 /** Applies new heights, pays for them, and drowns what ends up under water. */
 export function reshape(w: World, c: City, next: Map<number, number>, share = 1): Result {
-  let up = 0,
-    down = 0;
-  for (const [i, h] of next) {
-    if (h > w.height[i]) up += h - w.height[i];
-    else down += w.height[i] - h;
-  }
+  const { up, down } = balance(w.height, next);
   if (!up && !down) return no('Rien à changer ici');
-  const bill = earthwork(c, up, down),
+  const bill = earthBill(c.soil, up, down),
     cost = Math.round(bill.cost * share),
     { soil } = bill;
   if (broke(c, cost)) return missing(c, cost);
@@ -215,126 +205,17 @@ function settle(w: World) {
 }
 /** A god shapes the whole world, a mayor their own land. Nobody digs under a building. */
 const workable = (w: World, c: City, i: number) => !w.at[i] && (w.divine || mine(w, c, i));
-export interface Stroke {
-  mode: Brush;
-  x: number;
-  y: number;
-  size: number;
-  force: number;
-  to?: number;
-}
-/** Steepest slope left by each strength, in steps of height per cell: gentle, natural, cliff. */
-const TALUS = [0, 1, 2, 4];
-/** How far earth may slide beyond the brush. */
-const SLIDE = 14;
-/** One touch of a terrain brush. Loose earth never stands steeper than its angle of repose: hills spread by themselves. */
+/** One touch of a terrain tool. The heights come from shared/ground.ts, where the browser reads them beforehand. */
 export function brush(w: World, c: City, s: Stroke): Result {
-  const at = idx(s.x, s.y),
-    r = s.size,
-    next = new Map<number, number>(),
-    H = (i: number) => next.get(i) ?? w.height[i],
-    set = (i: number, h: number) => {
-      const v = clamp(Math.round(h), 0, MAX_H);
-      if (workable(w, c, i) && v !== H(i)) next.set(i, v);
-    };
-  if (!w.divine && !mine(w, c, at)) return no('Hors de votre territoire');
-  const disc: [number, number][] = [];
-  for (let y = -r; y <= r; y++)
-    for (let x = -r; x <= r; x++)
-      if (inMap(s.x + x, s.y + y) && Math.hypot(x, y) <= r - 0.4)
-        disc.push([idx(s.x + x, s.y + y), Math.hypot(x, y) / r]);
-  // Two waves around the centre are enough for a natural outline: nothing dug by hand is a perfect circle.
-  const [p1, p2] = [(s.x * 7 + s.y * 13) % 6.28, (s.x * 3 + s.y * 5) % 6.28],
-    wavy = (i: number, d: number) => {
-      const a = Math.atan2(cy(i) - s.y, cx(i) - s.x);
-      return d * (1 + 0.16 * Math.sin(a * 3 + p1) + 0.1 * Math.sin(a * 5 + p2));
-    },
-    dome = (d: number) => (d >= 1 ? 0 : 0.5 + 0.5 * Math.cos(Math.PI * d));
-  const mid = w.height[at];
-  switch (s.mode) {
-    case 'raise':
-    case 'lower': {
-      // The centre leads by one step per touch, the rest of the brush follows in a dome.
-      const way = s.mode === 'raise' ? 1 : -1,
-        lead = mid + way * s.force;
-      for (const [i, d] of disc) {
-        const h = lead - way * Math.min(TALUS[s.force], 2) * r * 0.45 * d * d;
-        if ((h - w.height[i]) * way > 0) set(i, h);
-      }
-      break;
-    }
-    case 'level': {
-      const to = s.to ?? mid;
-      for (const [i] of disc) set(i, w.height[i] + clamp(to - w.height[i], -s.force, s.force));
-      break;
-    }
-    case 'smooth':
-      for (const [i] of disc) {
-        let t = 0,
-          n = 0;
-        for (let y = -1; y <= 1; y++)
-          for (let x = -1; x <= 1; x++)
-            if (inMap(cx(i) + x, cy(i) + y)) {
-              t += w.height[idx(cx(i) + x, cy(i) + y)];
-              n++;
-            }
-        set(i, t / n);
-      }
-      break;
-    case 'hill':
-      for (const [i, d] of disc) set(i, w.height[i] + dome(wavy(i, d)) * (1 + r * 0.32 * s.force));
-      break;
-    case 'mountain': {
-      const top = 3 + r * 0.75 * s.force;
-      for (const [i, d] of disc) {
-        // Ridges run down from the summit, ravines between them.
-        const a = Math.atan2(cy(i) - s.y, cx(i) - s.x),
-          ridge = 0.78 + 0.22 * Math.cos(a * 4 + p1 + d * 2.5) + 0.09 * Math.cos(a * 9 + p2);
-        set(i, w.height[i] + (1 - Math.min(1, wavy(i, d))) ** 1.15 * top * (d < 0.12 ? 1 : ridge));
-      }
-      break;
-    }
-    case 'lake':
-      for (const [i, d] of disc) {
-        const e = wavy(i, d);
-        if (e < 0.98) set(i, Math.min(w.height[i], WATER - 1 - Math.floor((1 - e) * s.force)));
-      }
-      break;
-  }
-  if (s.mode !== 'level' && s.mode !== 'smooth') slide(w, next, H, set, s.mode === 'mountain' ? 5 : TALUS[s.force], s);
+  if (!w.divine && !mine(w, c, idx(s.x, s.y))) return no('Hors de votre territoire');
+  const big = oversize(s);
+  if (big) return no(big);
+  const next = sculpt(w.height, (i) => workable(w, c, i), s);
   if (!next.size)
-    return no(disc.every(([i]) => !workable(w, c, i)) ? 'Aucun terrain libre à vous ici' : 'Le terrain est déjà ainsi');
+    return no(workable(w, c, idx(s.x, s.y)) ? 'Le terrain est déjà ainsi' : 'Aucun terrain libre à vous ici');
   const res = reshape(w, c, next);
   if (res.ok && s.mode === 'mountain') dress(w, [...next.keys()]);
   return res;
-}
-/** Earth slides until no neighbour differs by more than the slope allowed: up or down, whichever moved. */
-function slide(
-  w: World,
-  next: Map<number, number>,
-  H: (i: number) => number,
-  set: (i: number, h: number) => void,
-  talus: number,
-  s: Stroke,
-) {
-  let edge = [...next.keys()];
-  for (let round = 0; round < SLIDE && edge.length; round++) {
-    const moved = new Set<number>();
-    for (const i of edge)
-      for (const d of [1, -1, MAP, -MAP]) {
-        const j = i + d;
-        if (j < 0 || j >= CELLS || Math.abs(cx(j) - cx(i)) > 1) continue;
-        if (Math.hypot(cx(j) - s.x, cy(j) - s.y) > s.size + SLIDE) continue;
-        const gap = H(i) - H(j),
-          rose = H(i) > w.height[i];
-        // Only the side that was worked on moves its neighbours: a hand-made hill must not drag down natural cliffs.
-        if (rose && gap > talus) set(j, H(i) - talus);
-        else if (!rose && -gap > talus) set(j, H(i) + talus);
-        else continue;
-        if (next.has(j)) moved.add(j);
-      }
-    edge = [...moved];
-  }
 }
 /** A new mountain is no billiard table: scattered trees low down, bare rock above. */
 function dress(w: World, l: number[]) {

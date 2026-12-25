@@ -8,22 +8,76 @@ import {
   FUNDS,
   genOf,
   horizon,
+  LAB_FUNDS,
+  labCost,
+  MAX_QUEUE,
+  openTech,
   regimeAt,
+  routeTo,
   TECHS,
   TICKS_PER_DAY,
   techOf,
+  techPrice,
+  without,
 } from '@mandat/shared';
+import { revenue } from './finance.ts';
 import { lever } from './levers.ts';
 import { flown } from './orbit.ts';
+import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
 import { partners } from './treaties.ts';
 import { modeOf } from './works.ts';
-import type { City, World } from './world.ts';
+import type { City, Tech, World } from './world.ts';
 
 export const knows = (c: City, t: string) => c.tech.done.includes(t);
-export const techCost = (w: World, id: string) => {
-  const t = techOf(id);
-  return t ? Math.round(t.cost * (w.cal.year >= t.year ? 0.5 : 1)) : 1e9;
+export const techCost = (w: World, id: string) => techPrice(id, w.cal.year);
+/** The budget only helps while there is money to pay it. */
+function grant(c: City) {
+  const t = c.tech,
+    f = c.money > 0 ? t.fund : 0;
+  t.cost = labCost(t.base, f);
+  t.rate = Math.round(t.base * (1 + LAB_FUNDS[f].boost) * 10) / 10;
+}
+const plan = (t: Tech) => [t.cur, ...t.queue].filter(Boolean);
+/** Puts a discovery first, last, or off the list. Whatever leads to it comes along, whatever depends on it goes too. */
+export function techAct(c: City, id: string, how: 'now' | 'queue' | 'drop' = 'now'): Result {
+  const t = c.tech,
+    d = techOf(id),
+    list = plan(t);
+  let next: string[];
+  if (how === 'drop') {
+    if (!d || !list.includes(id)) return no('Cette recherche n’est pas au programme');
+    next = without(list, id);
+  } else {
+    const way = routeTo(id, t.done);
+    if (!d || !way.length) return no('Recherche impossible');
+    next =
+      how === 'now'
+        ? [...way, ...list.filter((k) => !way.includes(k))]
+        : [...list, ...way.filter((k) => !list.includes(k))];
+    if (next.length > MAX_QUEUE) return no(`${MAX_QUEUE} recherches au plus dans le programme`);
+  }
+  [t.cur = '', ...t.queue] = next;
+  return ok(
+    how === 'drop'
+      ? `${d.name} : retiré du programme`
+      : how === 'queue'
+        ? `${d.name} : au programme`
+        : `Recherche : ${techOf(t.cur)!.name}`,
+  );
+}
+export function labAct(c: City, fund: number): Result {
+  c.tech.fund = fund;
+  grant(c);
+  return ok(
+    fund ? `Budget de la recherche : ${LAB_FUNDS[fund].name.toLowerCase()}` : 'La ville ne finance plus la recherche',
+  );
+}
+/** Grant a computer mayor or a deputy votes: what the town can spare, a little more when they believe in science. */
+export const grantFor = (c: City): number => {
+  const days = c.money / revenue(c);
+  if (days < 3 || c.persona.skill < 35) return 0;
+  return days > 8 && (c.school === 'science' || c.persona.skill > 62) ? 2 : 1;
 };
 
 /** Speed of research: a first discovery within the first evening of play. */
@@ -31,14 +85,17 @@ const PACE = 1.7;
 export function progressDaily(w: World, c: City) {
   const t = c.tech;
   // Schools, workshops and curious minds find a little by themselves; a university finds ten times more.
-  t.rate = c.founded ? 1.2 + c.pop / 90 + w.of(c.id, 'school').filter((b) => b.on).length : 0;
+  t.team = 0;
+  t.base = c.founded ? 1.2 + c.pop / 90 + w.of(c.id, 'school').filter((b) => b.on).length : 0;
   for (const b of w.of(c.id, 'univ'))
     if (b.on)
-      for (const id of b.work)
-        t.rate += (0.8 + (w.agents.get(id)?.edu ?? 0) * 0.3) * (modeOf(b).effect ?? 1) * FUNDS[b.fund].effect;
-  t.rate =
+      for (const id of b.work) {
+        t.team++;
+        t.base += (0.8 + (w.agents.get(id)?.edu ?? 0) * 0.3) * (modeOf(b).effect ?? 1) * FUNDS[b.fund].effect;
+      }
+  t.base =
     Math.round(
-      t.rate *
+      t.base *
         regimeAt(c.rule).science *
         lever(c, 'science') *
         (c.school === 'science' ? 1.25 : 1) *
@@ -47,12 +104,15 @@ export function progressDaily(w: World, c: City) {
         PACE *
         10,
     ) / 10;
+  grant(c);
   t.pts += t.rate;
   const doors = horizon(t.done);
-  if (!techOf(t.cur) || knows(c, t.cur) || (t.cur.startsWith('x:') && !doors.includes(t.cur)))
+  t.queue = t.queue.filter((k) => !knows(c, k));
+  while (!openTech(t.cur, t.done) && t.queue.length) t.cur = t.queue.shift()!;
+  if (!openTech(t.cur, t.done))
     t.cur =
       Object.keys(TECHS)
-        .filter((k) => !knows(c, k))
+        .filter((k) => openTech(k, t.done))
         .sort((a, b) => techCost(w, a) - techCost(w, b))[0] ??
       // Past the great discoveries: a mayor's taste chooses among the three doors.
       doors[(c.id + w.day) % doors.length] ??
@@ -65,7 +125,7 @@ export function progressDaily(w: World, c: City) {
     w.say(c.id, 'science', `${c.name} maîtrise une nouvelle technologie : ${techOf(t.cur)!.name}`, { big: true });
     if (genOf(t.done) > before)
       w.say(c.id, 'science', `${c.name} entre dans une nouvelle époque : ${eraName(genOf(t.done))}`, { big: true });
-    t.cur = '';
+    t.cur = t.queue.shift() ?? '';
   }
   // Chronicles: one line a year, kept (almost) forever.
   if (w.day % DAYS_PER_YEAR === 0) {

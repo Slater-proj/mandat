@@ -491,6 +491,33 @@ export interface War {
   took: number[];
   asked: number;
 }
+/** The laboratory of a town: see shared/lab.ts. */
+export interface Tech {
+  done: string[];
+  /** Being looked for, and what comes next, in order. */
+  cur: string;
+  queue: string[];
+  pts: number;
+  /** Points a day the town finds by itself, then with the help of its budget. */
+  base: number;
+  rate: number;
+  /** Grant voted (rank in LAB_FUNDS), and what it really cost today. */
+  fund: number;
+  cost: number;
+  /** Researchers at work. */
+  team: number;
+}
+export const newTech = (): Tech => ({
+  done: [],
+  cur: 'grid',
+  queue: [],
+  pts: 0,
+  base: 0,
+  rate: 0,
+  fund: 0,
+  cost: 0,
+  team: 0,
+});
 export interface Persona {
   eco: number;
   security: number;
@@ -658,7 +685,7 @@ export interface City extends CityV21, CityV22 {
   mended: number;
   /** Upkeep of the networks (see faults.ts). */
   mains: Mains;
-  tech: { done: string[]; cur: string; pts: number; rate: number };
+  tech: Tech;
   stance: Stance;
   /** Units being built: hours left, and price paid. */
   queue: { id: number; k: UnitKind; base: number; left: number; cost: number }[];
@@ -1651,6 +1678,7 @@ export function deserialize(json: string): World {
     c.feasts ??= { style: 'plain', guard: false };
     c.mains ??= newMains();
     c.duty.works ??= 0;
+    c.tech = { ...newTech(), ...c.tech };
   }
   d.layers.pipes ??= oldPipes(d.layers.surf);
   d.pilots ??= {};
@@ -1972,7 +2000,7 @@ export const cityV2 = (n: number, id: number) => ({
   streets: 100,
   mended: 0,
   mains: newMains(),
-  tech: { done: [], cur: 'grid', pts: 0, rate: 0 },
+  tech: newTech(),
   stance: 'guard' as Stance,
   rally: null,
   strikes: [],
