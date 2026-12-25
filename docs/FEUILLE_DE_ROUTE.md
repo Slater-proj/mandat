@@ -193,14 +193,15 @@ Demandé après la 1.8. Chaque ligne part de ce que le jeu fait déjà, pour l'a
 
 ### Secours
 - [x] Ambulances qui vont chercher les malades chez eux et les blessés sur les accidents et les incendies
-- [ ] Canadairs : aérodrome spécial avec bassin et hangars, avions qui y restent garés, écopage sur l'eau, largage sur les feux de forêt et de ville
-- [ ] Parc d'avions persistant : chaque avion a sa place, roule, décolle, revient ; achat, entretien, retraite
+- [x] Canadairs : aérodrome spécial avec bassin et hangars, avions qui y restent garés, écopage sur l'eau, largage sur les feux de forêt et de ville
+- [x] Parc d'avions persistant : chaque avion a sa place, roule, décolle, revient ; achat, entretien, retraite
 
 ### Vie de la ville
-- [ ] Concerts au stade, fêtes de quartier, enfants qui jouent, mariages dans les lieux de culte
+- [x] Concerts au stade, fêtes de quartier, mariages dans les lieux de culte
+- [ ] Enfants qui jouent dans les parcs et les rues calmes, hors des fêtes
 - [ ] Lieux de culte de plusieurs religions, aussi soignés que les merveilles
-- [ ] Spiritualité et radicalité de la population, nées de la société qu'on bâtit ; dans toutes les croyances comme hors d'elles, jamais liées à une seule
-- [ ] Tensions entre extrêmes si on les laisse monter ; attentats très rares, évitables, avec secours, deuil et enquête
+- [x] Spiritualité et radicalité de la population, nées de la société qu'on bâtit ; dans toutes les croyances comme hors d'elles, jamais liées à une seule
+- [x] Tensions entre extrêmes si on les laisse monter ; attentats très rares, évitables, avec secours, deuil et enquête
 
 ### Médias
 - [ ] Journaux, radios et télévisions : titres inventés, avec un propriétaire, une ligne, un public et une crédibilité ; bâtiments et équipes de tournage visibles
@@ -217,6 +218,19 @@ Demandé après la 1.8. Chaque ligne part de ce que le jeu fait déjà, pour l'a
 - [ ] Merveilles, arme atomique et grande fusée bien plus longues et chères, par étapes : études, essais, construction
 - [ ] Espace : essais moteur au sol, petit lanceur, lanceur moyen, puis la grande fusée ; on lance chaque recherche en cliquant sur le site, avec argent et savants engagés
 - [ ] Vol complet : séparation en altitude, retour du premier étage, puis retour du vaisseau une fois sa mission finie
+
+### Fêtes, sorties et célébrités (demandé le 25 décembre)
+- [x] Calendrier de fêtes : Noël, Halloween, nouvel an, et la fête de chaque ville à sa propre date ; annonces, décorations, rassemblements. Dans une ville qui va mal, sifflets, boycott ou débordements
+- [ ] Horaires de travail visibles selon les métiers : matin, bureau, soir, nuit, week-end ; les rues suivent ce rythme
+- [ ] Sorties du soir et du week-end : cinéma, bowling, salle d'arcade, laser game, football, gymnase, piscine, stand de tir, centre commercial. Chaque lieu se construit, s'anime et reçoit de vrais habitants
+- [ ] Pannes nées de l'usure : fuites de gaz et d'eau, coupures de courant, réparées sur place par l'entreprise qui en a la charge, avec des suites si l'on tarde
+- [ ] Célébrités du cinéma et de la musique, connues dans une ou plusieurs villes : gardes du corps, attroupements, tournées ; tentative d'assassinat très rare, suivie d'une enquête et reprise par la presse
+
+### Éditeurs et langue (demandé le 25 décembre)
+- [ ] Éditeur de routes : clair, tolérant, aperçu du prix et du tracé avant de valider
+- [ ] Éditeur de terrain : mêmes gestes, mêmes aperçus, annulation
+- [ ] Recherche et développement : un arbre lisible, ce que chaque étape débloque, ce qu'elle coûte et qui y travaille
+- [ ] Jeu en anglais : tous les textes traduits quand la langue choisie est l'anglais
 
 ## Après la 1.7 (proposé)
 Issue de la revue de la 1.5, puis de celle des grands jeux de gestion et de stratégie (liste E). Dans chaque liste, le plus utile d'abord.

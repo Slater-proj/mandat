@@ -4,13 +4,17 @@ import {
   type BuildingDTO,
   cx,
   cy,
+  FIELD,
   type FxDTO,
   idx,
   inMap,
   isMarvel,
   MAP,
   MARVEL_KEYS,
+  OLD_STANDS,
   ROUTE_HUES,
+  STANDS,
+  TICKS_PER_DAY,
   UNIONS,
   UNIT_KINDS,
   UNITS,
@@ -268,7 +272,9 @@ export class Life {
       ['gooseUp', 160],
       ['storkUp', 40],
       ['salmon', 80],
-      ['plane', 16],
+      ['plane', 60],
+      ['planeDown', 44],
+      ['spray', 160],
       ['wreck', 40],
       ['cone', 160],
       ['dog', 90],
@@ -316,7 +322,7 @@ export class Life {
     ] as const) {
       // Sparks shine by themselves; everything else takes the light of the scene.
       const own =
-          k === 'spark' || k === 'firefly'
+          k === 'spark' || k === 'spray' || k === 'firefly'
             ? new T.MeshBasicMaterial({ toneMapped: false })
             : ARMY.has(k)
               ? army
@@ -1050,6 +1056,30 @@ export class Life {
     t.seen = sec;
     return t;
   }
+  /** Water bombers on their stands, wheels down. Those in the air leave theirs empty; those in the workshop too. */
+  private hangars(n: Record<string, number>) {
+    const Z = this.v.zoom,
+      day = S.tick / TICKS_PER_DAY;
+    if (Z > 60) return;
+    for (const q of S.wild.planes) {
+      const b = S.buildings.get(q.b);
+      if (
+        b?.type !== 'rescue' ||
+        q.o ||
+        (q.d && q.d > day) ||
+        Math.abs(b.x - this.v.target.x) + Math.abs(b.y - this.v.target.z) > Z * 1.8 + 5
+      )
+        continue;
+      const [x, z] = (b.n >= FIELD ? STANDS : OLD_STANDS)[q.s] ?? STANDS[0],
+        a = this.v.facing(b),
+        X = b.x + b.n / 2 + x * Math.cos(a) + z * Math.sin(a),
+        P = b.y + b.n / 2 - x * Math.sin(a) + z * Math.cos(a),
+        y = this.v.yBase(b.x, b.y, b.n) + 0.055;
+      // Noses towards the runway: ready to go.
+      this.put('plane', n.plane++, X, y, P, a + Math.PI, 1);
+      this.put('planeDown', n.planeDown++, X, y, P, a + Math.PI, 1);
+    }
+  }
   /** Migrating birds: a V in the sky, wings beating one after the other. */
   private flock(h: Herd, t: Track, n: Record<string, number>, sec: number, dt: number, big: number) {
     t.up += (4.5 - t.up) * Math.min(1, dt);
@@ -1102,6 +1132,8 @@ export class Life {
         storkUp: 0,
         salmon: 0,
         plane: 0,
+        planeDown: 0,
+        spray: 0,
         wreck: 0,
         cone: 0,
       },
@@ -1120,22 +1152,47 @@ export class Life {
     for (const c of S.wild.crews) {
       // Those on wheels are part of the traffic, see sirens.ts.
       if (c.p || c.k !== 'plane') continue;
-      const t = this.track(`c${c.i}`, c.x, c.y, sec, dt, c.k === 'plane' ? 1.6 : 2.4),
-        fly = c.k === 'plane';
-      if (fly) t.up += ((c.b ? 2.6 : 4.2) - t.up) * dt;
+      const base = S.buildings.get(c.h),
+        t = this.track(`c${c.i}`, c.x, c.y, sec, dt, 1.6),
+        ground = this.v.yAt(t.x, t.z),
+        low = ground < SEA - 0.02 && !c.b && !c.r,
+        // Down to skim the water with the scoops out, up over the trees, back to the runway at the end.
+        home = base && c.r ? Math.hypot(base.x + base.n / 2 - t.x, base.y + base.n / 2 - t.z) : 99,
+        goal = low ? 0.03 : home < 3 ? 0.4 : c.b ? 2.6 : 3.4;
+      t.up += (goal - t.up) * Math.min(1, dt * (low ? 2.4 : 1.1));
+      const y = Math.max(ground, SEA) + 0.03 + t.up,
+        roll = Math.sin(sec * 0.9 + c.i) * 0.1 * Math.min(1, t.up);
       this.put(
-        c.k,
-        n[c.k]++,
+        'plane',
+        n.plane++,
         t.x,
-        Math.max(this.v.yAt(t.x, t.z), SEA) + 0.04 + t.up,
+        y,
         t.z,
         t.a,
-        fly ? 1.25 : big,
+        1,
         undefined,
-        0,
-        fly ? Math.sin(sec * 0.9 + c.i) * 0.12 : 0,
+        low ? 0.02 : -Math.min(0.16, (goal - t.up) * 0.08),
+        roll,
       );
+      if (low && t.up < 0.4)
+        for (let i = 0; i < 10; i++) {
+          // Two wakes of spray behind the hull.
+          const u = (sec * 1.7 + h1(i * 3 + c.i)) % 1,
+            s = i % 2 ? 1 : -1,
+            back = 0.1 + u * 0.8;
+          this.put(
+            'spray',
+            n.spray++,
+            t.x - Math.sin(t.a) * back + Math.cos(t.a) * s * (0.04 + u * 0.16),
+            SEA + 0.03 + Math.sin(u * Math.PI) * 0.12,
+            t.z - Math.cos(t.a) * back - Math.sin(t.a) * s * (0.04 + u * 0.16),
+            sec + i,
+            0.9,
+            '#eef7fb',
+          );
+        }
     }
+    this.hangars(n);
     for (const i of S.wild.wrecks) {
       const x = cx(i) + 0.4,
         z = cy(i) + 0.45,

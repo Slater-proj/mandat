@@ -53,6 +53,7 @@ function onStairs(b: BuildingDTO, x: number, z: number, near: number) {
 /** Places along the kerbs of a building: only where the street runs straight past it, never on a crossing. */
 export function carPlaces(b: BuildingDTO): Stand[] {
   const out: Stand[] = [];
+  const gate = yards.get(b.id)?.mouth;
   for (const f of sides(b)) {
     const [s, c] = [Math.round(Math.sin(f)), Math.round(Math.cos(f))];
     for (let j = 0; j < b.n / LONG; j++) {
@@ -65,6 +66,8 @@ export function carPlaces(b: BuildingDTO): Stand[] {
       const [u, v] = [Math.abs(c), Math.abs(s)];
       if (!flat(X + u, Z + v) || !flat(X - u, Z - v) || flat(X + v, Z + u) || flat(X - v, Z - u)) continue;
       if (onStairs(b, x, z, 0.8)) continue;
+      // Nobody parks across a gate.
+      if (gate && f === facing(b, b.n) && Math.abs(along - gate[0]) < gate[1] / 2 + 0.2) continue;
       // One drives on the right: the kerb is on the right hand too.
       out.push({ x, z, a: f - Math.PI / 2 });
     }
@@ -125,11 +128,13 @@ export function rackPlaces(b: BuildingDTO): Stand[] {
   const out: Stand[] = [],
     f = facing(b, b.n),
     [s, c] = [Math.sin(f), Math.cos(f)],
-    m = Math.floor((b.n - 0.1) / RACK);
+    m = Math.floor((b.n - 0.1) / RACK),
+    gate = yards.get(b.id)?.mouth;
   for (let j = 0; j < m; j++) {
     const along = (j + 0.5 - m / 2) * RACK,
       off = b.n / 2 + WALL;
-    if (Math.abs(along) < 0.13) continue;
+    // Not in front of the door, nor where vehicles come out.
+    if (Math.abs(along) < 0.13 || (gate && Math.abs(along - gate[0]) < gate[1] / 2 + 0.1)) continue;
     const x = b.x + b.n / 2 + c * along + s * off,
       z = b.y + b.n / 2 - s * along + c * off;
     if (onStairs(b, x, z, 0.95)) continue;

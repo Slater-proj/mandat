@@ -81,6 +81,7 @@ import { decideFile } from './files.ts';
 import { borrow, repay } from './finance.ts';
 import { planForest } from './forestry.ts';
 import { setGreen } from './gardens.ts';
+import { setFeasts } from './gatherings.ts';
 import { remote } from './grid.ts';
 import { earth } from './hands.ts';
 import { haul } from './haulers.ts';
@@ -110,6 +111,7 @@ import { reply } from './rumours.ts';
 import { begin, siteOrder } from './sites.ts';
 import { blocked } from './ski.ts';
 import { announce } from './speech.ts';
+import { trade } from './squadron.ts';
 import { settle } from './squats.ts';
 import { served } from './transport.ts';
 import { answer, propose } from './treaties.ts';
@@ -597,6 +599,10 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       return influence(w, c, cmd.m, cmd.v);
     case 'creeds':
       return setLine(c, cmd.v);
+    case 'feasts':
+      return setFeasts(c, cmd.v, cmd.guard);
+    case 'plane':
+      return trade(w, c, cmd.b, cmd.i);
     case 'squat':
       return settle(w, c, cmd.b, cmd.v);
     case 'roadworks':

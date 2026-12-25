@@ -61,7 +61,7 @@ import { patina, rescuePrice, workPrice } from './sim/evolve.ts';
 import { feeling } from './sim/feelings.ts';
 import { fileDTO, projectDTO } from './sim/files.ts';
 import { creditOf, financeOf, revenue } from './sim/finance.ts';
-import { attending } from './sim/gatherings.ts';
+import { attending, feastsDTO } from './sim/gatherings.ts';
 import { extensionPrice, homePrice, mayorPay, resale } from './sim/house.ts';
 import { gameDTO } from './sim/hunting.ts';
 import { loreDTO } from './sim/legends.ts';
@@ -83,6 +83,7 @@ import { rumourLayer, told } from './sim/rumours.ts';
 import { siteDTO, worksiteDTO } from './sim/sites.ts';
 import { slopesOf } from './sim/ski.ts';
 import { ear } from './sim/speech.ts';
+import { planesDTO } from './sim/squadron.ts';
 import { thought } from './sim/thoughts.ts';
 import { toll, unionsDTO } from './sim/unions.ts';
 import { asks } from './sim/voice.ts';
@@ -158,6 +159,7 @@ export const wildDTO = (w: World): WildDTO => ({
     w: k.staff,
     ...(k.rider && { a: k.rider }),
   })),
+  planes: planesDTO(w),
   calls: w.calls.map((q) => ({
     i: q.id,
     k: q.k,
@@ -200,6 +202,8 @@ export const wildDTO = (w: World): WildDTO => ({
       w: w.tick < g.at - TICKS_PER_HOUR ? [] : attending(w, g).map((a) => (w.age(a) < CHILD ? -a.id : a.id)),
       ...(g.pair.length ? { pair: [g.pair[0], g.pair[1]] as [number, number] } : {}),
       ...(g.way.length ? { way: g.way } : {}),
+      ...(g.feast && { f: g.feast }),
+      ...(g.sour && w.tick >= g.at && { z: g.sour }),
     })),
   squats: w.squats.map((s) => ({
     b: s.b,
@@ -401,6 +405,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     game: gameDTO(w, c),
     unions: unionsDTO(w, c),
     creeds: creedsDTO(w, c),
+    feasts: feastsDTO(w, c),
     press: pressDTO(w, c, !!p && (c.player === p.id || p.admin)),
     stoppage: c.stoppage ? { u: c.stoppage.u, day: c.stoppage.day, ...toll(w, c) } : null,
     nature: c.nature,

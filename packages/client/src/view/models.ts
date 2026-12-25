@@ -1,6 +1,6 @@
 /** Building library: procedural geometries, one per type, level and variant. */
 
-import { type BType, BUILDINGS, CAR_PARKS, isMarvel } from '@mandat/shared';
+import { type BType, BUILDINGS, CAR_PARKS, isFleetBase, isMarvel } from '@mandat/shared';
 import * as T from 'three';
 import { aircraft } from './aircraft.ts';
 import { beast } from './beasts.ts';
@@ -308,17 +308,18 @@ export class Kit {
       .cyl(x, y + h + r * 1.68, z, r * 0.5, r * 0.12, r * 0.3, post, 12);
   }
   bench(x: number, z: number, ry = 0) {
-    return this.box(x, 0.045, z, 0.12, 0.01, 0.036, '#9b6b42', 0, ry).box(
-      x,
-      0.02,
-      z,
-      0.09,
-      0.026,
-      0.02,
-      '#50575d',
-      0,
-      ry,
-    );
+    // Three slats to sit on, two for the back, two feet of cast iron.
+    const [c, s] = [Math.cos(ry), Math.sin(ry)],
+      part = (u: number, y: number, w: number, a: number, h: number, d: number, col: C) =>
+        this.box(x + u * c + w * s, y, z - u * s + w * c, a, h, d, col, 0, ry);
+    for (let i = 0; i < 3; i++) part(0, 0.05, (i - 0.6) * 0.0125, 0.128, 0.004, 0.0105, '#9b6b42');
+    for (let i = 0; i < 2; i++) part(0, 0.062 + i * 0.0135, -0.0215 - i * 0.002, 0.128, 0.0105, 0.004, '#a5744a');
+    for (const u of [-0.046, 0.046]) {
+      part(u, 0.02, 0.014, 0.005, 0.03, 0.005, '#3a4147');
+      part(u, 0.02, -0.018, 0.005, 0.066, 0.005, '#3a4147');
+      part(u, 0.046, -0.002, 0.005, 0.004, 0.034, '#3a4147');
+    }
+    return this;
   }
   /** Parked vehicle, at street scale. */
   van(x: number, z: number, c: string, band: string, long = 0.24, ry = 0) {
@@ -362,7 +363,7 @@ export function driveway(k: Kit, L: number, x: number, w: number, to: number) {
       0.009,
       0.07,
       '#59636a',
-      6,
+      12,
     );
   for (let i = 0; i < 4; i++) k.box(x + w * (0.08 + i * 0.12), 0.0312, L + 0.21, w * 0.075, 0.001, 0.014, '#f3f4f2');
 }
@@ -412,7 +413,8 @@ export function model(
 function shape(type: string, lv: number, v: number, n: number): Kit {
   const k = new Kit((type === 'hall' ? 0 : v) + lv * 11 + type.length * 3);
   // Plots drawn at full scale since 0.8. Older, smaller ones keep the building they were given.
-  if (n >= (BUILDINGS[type as BType]?.size ?? 1) && estate(k, type, n, v)) return k;
+  // Airfields of older games are smaller, and have a plan of their own.
+  if (n >= (isFleetBase(type as BType) ? 5 : (BUILDINGS[type as BType]?.size ?? 1)) && estate(k, type, n, v)) return k;
   if (n > 1 && parcel(k, type, lv, n, v)) return k;
   if (type !== 'hall' && civic(k, type, v)) return k;
   switch (type) {
@@ -586,18 +588,41 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
       break;
     case 'park':
       base(k, 0.99, '#8dbb62');
-      if (v % 2)
-        k.cyl(0.12, 0.012, 0.1, 0.23, 0.23, 0.014, '#61b9d8', 14).cyl(
-          0.12,
-          0.008,
-          0.1,
-          0.26,
-          0.26,
-          0.014,
-          '#d6cba9',
-          14,
-        );
-      else
+      if (v % 2) {
+        // A pond behind its rim of stones, reeds on the far side.
+        k.cyl(0.12, 0.012, 0.1, 0.235, 0.235, 0.012, '#61b9d8', 40);
+        for (let i = 0; i < 34; i++) {
+          const a = (i / 34) * Math.PI * 2;
+          k.box(
+            0.12 + Math.sin(a) * 0.245,
+            0.012,
+            0.1 + Math.cos(a) * 0.245,
+            0.041,
+            0.018 + k.rnd() * 0.005,
+            0.03,
+            ['#cfc6ae', '#d9d1bb', '#c2b99f'][i % 3],
+            0,
+            a,
+          );
+        }
+        for (let i = 0; i < 26; i++) {
+          const a = Math.PI * (0.78 + k.rnd() * 0.5),
+            r = 0.17 + k.rnd() * 0.05,
+            h = 0.05 + k.rnd() * 0.05;
+          k.cyl(
+            0.12 + Math.sin(a) * r,
+            0.02,
+            0.1 + Math.cos(a) * r,
+            0.0028,
+            0.0008,
+            h,
+            i % 3 ? '#6f9a4a' : '#8aa85a',
+            5,
+          );
+          if (i % 5 === 0)
+            k.cyl(0.12 + Math.sin(a) * r, 0.02 + h * 0.8, 0.1 + Math.cos(a) * r, 0.004, 0.004, 0.017, '#6b4630', 8);
+        }
+      } else
         k.box(0, 0.021, 0, 0.12, 0.005, 0.98, '#d9c9a0')
           .box(0, 0.021, 0, 0.98, 0.005, 0.12, '#d9c9a0')
           .cyl(0, 0.02, 0, 0.12, 0.12, 0.05, '#e6e0d0', 12)
@@ -610,7 +635,18 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
         [-0.12, -0.4, 1.2],
       ])
         k.tree(x, z, s + v * 0.05, ['#5b9a4a', '#6fb04f', '#4a8a4d'][Math.floor(k.rnd() * 3)]);
-      k.box(-0.18, 0.04, 0.12, 0.14, 0.02, 0.05, '#9b6b42').box(0.24, 0.02, -0.12, 0.12, 0.025, 0.07, '#e36a86');
+      // A bench that looks at the middle, and a bed of flowers in its frame of boards.
+      k.bench(-0.2, 0.12, Math.PI / 2);
+      k.box(0.3, 0.02, -0.2, 0.2, 0.016, 0.09, '#8f6a43').box(0.3, 0.03, -0.2, 0.188, 0.009, 0.078, '#5b4632');
+      for (let i = 0; i < 36; i++) {
+        const X = 0.3 + ((i % 9) - 4) * 0.021 + (k.rnd() - 0.5) * 0.008,
+          Z = -0.2 + ((i / 9) | 0) * 0.019 - 0.029 + (k.rnd() - 0.5) * 0.006,
+          h = 0.012 + k.rnd() * 0.008;
+        k.cyl(X, 0.036, Z, 0.0045, 0.001, h, '#5f8f4d', 6).add(
+          new T.SphereGeometry(0.0062, 7, 5).translate(X, 0.04 + h, Z),
+          ['#e36a86', '#f2c84b', '#f7f1ea', '#b06fc4'][(i + ((i / 9) | 0)) % 4],
+        );
+      }
       break;
     case 'stadium': {
       base(k, 1.98, '#c9cbc4');

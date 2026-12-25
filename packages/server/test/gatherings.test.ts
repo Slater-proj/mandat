@@ -1,7 +1,20 @@
-import { HOURS, idx, MAP, starCost, TICKS_PER_DAY, TICKS_PER_HOUR } from '@mandat/shared';
+import {
+  FEASTS,
+  type FeastKey,
+  feastOn,
+  HOURS,
+  idx,
+  MAP,
+  starCost,
+  TICKS_PER_DAY,
+  TICKS_PER_HOUR,
+  townDay,
+} from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
+import { apply } from '../src/sim/commands.ts';
 import { step } from '../src/sim/engine.ts';
-import { attending, betroth, gatheringsDaily, invite } from '../src/sim/gatherings.ts';
+import { attending, betroth, gatheringsDaily, invite, sourness } from '../src/sim/gatherings.ts';
+import { feastToday } from '../src/sim/sky.ts';
 import { type City, deserialize, serialize, type World } from '../src/sim/world.ts';
 import { run, withPlayer } from './helpers.ts';
 
@@ -117,5 +130,79 @@ describe('les beaux jours', () => {
     c.stoppage = { u: 0, day: 0, who: [] };
     for (let i = 0; i < 20; i++) gatheringsDaily(w, c);
     expect(w.gatherings).toEqual([]);
+  });
+});
+/** The evening before the feast `k` of this town, with nothing else planned. */
+const eve = (w: World, c: City, k: FeastKey) => {
+  let d = Math.floor(w.tick / TICKS_PER_DAY) + 1;
+  while (feastToday(w, c, d) !== k) d++;
+  w.tick = (d - 1) * TICKS_PER_DAY;
+  w.gatherings = [];
+  c.money = 90_000;
+  gatheringsDaily(w, c);
+  return w.gatherings.find((g) => g.kind === 'feast')!;
+};
+describe('fêtes du calendrier', () => {
+  it('donne à chaque ville un jour à elle, et le même calendrier à toutes', () => {
+    const own = [0, 1, 2, 3].map((c) => townDay(c, 42));
+    expect(new Set(own).size).toBe(4);
+    for (const d of own) expect(feastOn(d, d)).toBe('town');
+    // Every feast has its day in the year of every town: none of them hides behind another.
+    for (const o of own) {
+      const l = Array.from({ length: 24 }, (_, d) => feastOn(d, o)).filter(Boolean);
+      expect(new Set(l).size).toBe(Object.keys(FEASTS).length);
+      expect(l.length).toBe(Object.keys(FEASTS).length);
+      // Under a real sky: two for the season, and that of the town.
+      for (const s of [0, 1, 2, 3])
+        expect(Array.from({ length: 24 }, (_, d) => feastOn(d, o, s)).filter(Boolean).length).toBe(3);
+    }
+  });
+  it('annonce la fête la veille et réunit de vrais habitants devant la mairie', () => {
+    const { w, c } = grown();
+    c.mood = 70;
+    c.trust = 60;
+    const g = eve(w, c, 'town');
+    expect(g.sour).toBe(0);
+    expect(g.way.length).toBeGreaterThan(1);
+    for (const i of g.way) expect(w.road[i]).toBe(1);
+    expect(w.news.some((n) => n.text.includes('Demain') && n.text.includes(g.name))).toBe(true);
+    until(w, g.at + 2 * TICKS_PER_HOUR);
+    expect(c.fete).toBe(FEASTS.town.name);
+    const l = attending(w, g);
+    expect(l.length).toBeGreaterThan(g.who.length * 0.35);
+    // A day off: workshops and schools are closed, nobody is missing from the hospital.
+    const busy = [...w.people(c.id)].filter((a) => a.act === 'work' && w.buildings.get(a.job)?.type === 'ind');
+    expect(busy.filter((a) => a.shift !== 'night').length).toBe(0);
+    const before = c.boost;
+    until(w, g.until + 1);
+    expect(c.boost).toBeGreaterThan(before);
+  });
+  it('se passe mal dans une ville qui va mal, moins si la police veille', () => {
+    const { w, c } = grown();
+    c.mood = 22;
+    c.trust = 12;
+    expect(sourness(c)).toBe(2);
+    const g = eve(w, c, 'summer');
+    expect(g.sour).toBe(2);
+    until(w, g.at + 2 * TICKS_PER_HOUR + 1);
+    expect(w.news.some((n) => n.text.includes('dégénère') || n.text.includes('Sifflets'))).toBe(true);
+    c.mood = 34;
+    c.trust = 32;
+    c.feasts.guard = false;
+    const alone = sourness(c);
+    c.feasts.guard = true;
+    expect(sourness(c)).toBeLessThanOrEqual(alone);
+  });
+  it('s’annule sans argent, et coûte selon le faste choisi', () => {
+    const { w, c } = grown();
+    eve(w, c, 'noel');
+    expect(apply(w, c, { k: 'feasts', v: 'grand', guard: true }).ok).toBe(true);
+    const grand = eve(w, c, 'noel').who.length;
+    apply(w, c, { k: 'feasts', v: 'sober', guard: false });
+    expect(eve(w, c, 'noel').who.length).toBeLessThan(grand);
+    c.money = 0;
+    w.gatherings = [];
+    gatheringsDaily(w, c);
+    expect(w.gatherings.some((g) => g.kind === 'feast')).toBe(false);
   });
 });

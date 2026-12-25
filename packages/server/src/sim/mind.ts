@@ -51,7 +51,7 @@ import { RoadNet } from './roads.ts';
 import { lineFor } from './routes.ts';
 import { gossip } from './rumours.ts';
 import { onSlopes, slopesCall } from './ski.ts';
-import { fairWeather, outside, roadPace, skyMoment, snowDay } from './sky.ts';
+import { dayOff, fairWeather, outside, roadPace, skyMoment, snowDay } from './sky.ts';
 import { calling, invited } from './speech.ts';
 import { refuge } from './squats.ts';
 import { away } from './strikes.ts';
@@ -149,7 +149,8 @@ export function decide(w: World, a: Agent) {
     go(w, a, 'jail', w.of(a.city, 'prison')[0] ?? null, 24);
     return;
   }
-  const bad = outside(w, c, age);
+  const bad = outside(w, c, age),
+    holiday = dayOff(c);
   offers = 0;
   const gap = (v: number) => {
     const g = 100 - v;
@@ -177,7 +178,7 @@ export function decide(w: World, a: Agent) {
       // Everyone keeps the hours of their trade, give or take an hour.
       const start = SHIFTS[a.shift] + (a.id % 3) * 0.5 - 0.5,
         off =
-          cal.weekend &&
+          (cal.weekend || holiday) &&
           a.shift !== 'night' &&
           (b.type === 'ind' || b.type === 'hall' || b.type === 'school' || b.type === 'univ');
       if (!off && h >= start - 1 && h <= start + 3)
@@ -189,7 +190,7 @@ export function decide(w: World, a: Agent) {
         );
     }
   }
-  if (age >= 4 && age < 23 && a.workDay !== cal.day && !cal.weekend && h >= 7 && h <= 11 && !a.job) {
+  if (age >= 4 && age < 23 && a.workDay !== cal.day && !cal.weekend && !holiday && h >= 7 && h <= 11 && !a.job) {
     const s =
       age < 18 ? nearest(w, a, w.of(a.city, 'school')) : a.edu === 3 ? null : nearest(w, a, w.of(a.city, 'univ'));
     if (s && !snowDay(w, c)) offer('study', 82 + a.tr.con * 0.2, s, clamp(16 - h, 3, 8));

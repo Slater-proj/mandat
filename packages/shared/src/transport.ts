@@ -73,6 +73,9 @@ export interface LineDTO {
   veh?: number;
   /** Depot where the buses of this line sleep, and the way from there to its first stop: corners and length. */
   yard?: { b: number; p: number[]; len: number };
+  /** Aircraft that flies it, and its stands at both ends (-1: beyond the map). See planes.ts. */
+  plane?: number;
+  pads?: [number, number];
   /** Transport company whose vehicle runs here. */
   firm?: number;
   /** Running today? Otherwise, the reason. */

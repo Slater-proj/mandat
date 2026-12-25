@@ -5,6 +5,7 @@
  */
 
 import {
+  airfieldOf,
   altitude,
   type BuildingDTO,
   busAt,
@@ -21,8 +22,12 @@ import {
   levelAt,
   MAP,
   nextNode,
+  onGround,
   pointAt,
   type Rule,
+  rolling,
+  standsOf,
+  TICKS_PER_DAY,
   vehicleAt,
   vehiclesOn,
   WATER,
@@ -189,11 +194,12 @@ export class Traffic {
       ['wagon', 160],
       ['ferry', 24],
       ['cargo', 16],
-      ['liner', 24],
+      ['liner', 60],
+      ['linerLegs', 60],
       ['locoMark', 24],
       ['wagonMark', 160],
       ['cargoMark', 16],
-      ['linerMark', 24],
+      ['linerMark', 60],
       ['gate', 240],
       ['arm', 240],
       ['tram', 60],
@@ -348,6 +354,11 @@ export class Traffic {
     const buses: Coach[] = [];
     this.berth.clear();
     for (const l of S.lines) {
+      if (l.k === 'flight') {
+        this.brand = l.firm ? (HAUL_HUES[S.haulers.find((h) => h.id === l.firm)?.hue ?? -1] ?? '') : TAILS[l.a % 4];
+        this.flight(l, t, n);
+        continue;
+      }
       if (!l.on) continue;
       this.brand = l.firm ? (HAUL_HUES[S.haulers.find((h) => h.id === l.firm)?.hue ?? -1] ?? '') : '';
       for (let i = 0; i < vehiclesOn(l); i++) {
@@ -359,10 +370,10 @@ export class Traffic {
         if (l.k === 'tram') buses.push({ l, n: i, ...v });
         else if (l.k === 'metro') this.deep && this.metro(l, v, n);
         else if (l.k === 'train' || l.k === 'freight') this.train(l, v, n);
-        else if (l.k === 'flight') this.plane(l, v, n);
         else this.ship(l, i, v, n, sec, zoom);
       }
     }
+    this.idle(n);
     this.brand = '';
     this.barriers(dt, n);
     if (zoom < 80) this.shelters(n);
@@ -597,8 +608,7 @@ export class Traffic {
     );
   }
   /** Airliners take off along their runway, climb, turn, and line up again before landing. */
-  private plane(l: LineDTO, v: { d: number; back: boolean; gone: boolean }, n: Record<string, number>) {
-    if (v.gone) return;
+  private plane(l: LineDTO, v: { d: number; back: boolean }, n: Record<string, number>) {
     const A = S.buildings.get(S.at[l.p[0]]),
       B = l.b >= 0 ? S.buildings.get(S.at[l.p[1]]) : undefined;
     if (!A) return;
@@ -624,18 +634,90 @@ export class Traffic {
       b0 = Math.atan2(m.x - p.x, m.z - p.z),
       b1 = Math.atan2(q.x - m.x, q.z - m.z),
       y0 = this.yDeck(from.x, from.z) * (1 - f) + (B ? this.yDeck(to.x, to.z) : 2) * f;
-    this.put(
-      'liner',
+    const f0 = airfieldOf(A.type, A.n)!,
+      y = Math.max(y0 + WHEELS(f0.scale) + m.y, m.y > 1 ? this.yDeck(m.x, m.z) + 1.2 : 0),
+      pitch = -Math.atan2(q.y - p.y, far) * 0.7,
+      roll = Math.max(-0.5, Math.min(0.5, turn(b1 - b0) * -7));
+    this.liner(n, m.x, y, m.z, a, f0.scale, pitch, roll, m.y < 2);
+  }
+  private liner(
+    n: Record<string, number>,
+    x: number,
+    y: number,
+    z: number,
+    a: number,
+    s: number,
+    rx = 0,
+    rz = 0,
+    legs = true,
+  ) {
+    this.put('liner', n, x, y, z, a, rx, rz, s);
+    if (legs) this.put('linerLegs', n, x, y, z, a, rx, rz, s);
+  }
+  /**
+   * Lines whose plane may not leave the ground, and the end where it waits. Weather or war never takes a plane out of the
+   * sky: it lands first, and once the line opens again it leaves at its next departure, not half way.
+   */
+  private kept = new Map<string, 0 | 1>();
+  private flight(l: LineDTO, t: number, n: Record<string, number>) {
+    if (!l.pads) {
+      this.kept.delete(l.id);
+      return;
+    }
+    const g = onGround(l, t),
+      held = this.kept.get(l.id);
+    if (l.on && (held === undefined || g?.end === held)) this.kept.delete(l.id);
+    else if (held === undefined && (g || !this.flying.has(l.id))) this.kept.set(l.id, g?.end ?? 0);
+    const still = this.kept.get(l.id);
+    if (still === undefined && !g) {
+      this.flying.add(l.id);
+      this.plane(l, vehicleAt(l, 0, t), n);
+      return;
+    }
+    this.flying.delete(l.id);
+    const end = still ?? g!.end;
+    if (end && l.b < 0) return;
+    const b = S.buildings.get(S.at[l.p[end ? 1 : 0]]),
+      own = S.buildings.get(S.at[l.p[0]]),
+      f = b && airfieldOf(b.type, b.n),
+      s = own && airfieldOf(own.type, own.n)?.scale;
+    if (!b || !f || !s) return;
+    const far = l.p[end ? 0 : 1],
+      side = field(b, cx(far), cy(far)).side;
+    this.ground(
+      b,
+      rolling(f, l.pads[end], side, still === undefined ? g!.t : 99, still === undefined ? g!.left : 99),
+      s,
       n,
-      m.x,
-      // Never lower than the hills below.
-      Math.max(y0 + 0.12 + m.y, m.y > 1 ? this.yDeck(m.x, m.z) + 1.2 : 0),
-      m.z,
-      a,
-      -Math.atan2(q.y - p.y, far) * 0.7,
-      Math.max(-0.5, Math.min(0.5, turn(b1 - b0) * -7)),
-      A.type === 'intl' || B?.type === 'intl' ? 1.35 : 1,
     );
+  }
+  private flying = new Set<string>();
+  /** A plane somewhere on its airfield, wheels on the tarmac. */
+  private ground(b: BuildingDTO, q: { x: number; z: number; a: number }, s: number, n: Record<string, number>) {
+    const r = facing(b, b.n),
+      [sin, cos] = [Math.sin(r), Math.cos(r)],
+      c = b.n / 2;
+    this.liner(
+      n,
+      b.x + c + q.x * cos + q.z * sin,
+      this.yDeck(b.x + c, b.y + c) + WHEELS(s),
+      b.y + c - q.x * sin + q.z * cos,
+      r + q.a,
+      s,
+    );
+  }
+  /** Those without a line wait on their stand. In the workshop, they are out of sight. */
+  private idle(n: Record<string, number>) {
+    const day = S.tick / TICKS_PER_DAY;
+    for (const q of S.wild.planes) {
+      if (q.l || (q.d && q.d > day)) continue;
+      const b = S.buildings.get(q.b),
+        f = b && airfieldOf(b.type, b.n),
+        at = f && standsOf(f)[q.s];
+      if (!at) continue;
+      this.brand = TAILS[b.city % 4];
+      this.ground(b, { x: at.x, z: at.z, a: 0 }, f.scale, n);
+    }
   }
 
   /** People in the middle of the street, by cell: those of the last picture. */
@@ -1238,16 +1320,18 @@ function links(i: number) {
 }
 /** Centre and take-off direction of a runway, chosen towards the destination. */
 function field(b: BuildingDTO, x: number, z: number) {
-  const big = b.type === 'intl',
-    n = b.n,
+  const n = b.n,
     rot = facing(b, n),
-    // The runway lies at the back of the plot; airports built before 0.8 have a shorter one.
-    off = big ? (n > 4 ? -2.85 : -1.4) : n > 2 ? -1.9 : -0.55,
+    off = airfieldOf(b.type, n)?.runway ?? 0,
     X = b.x + n / 2 + Math.sin(rot) * off,
     Z = b.y + n / 2 + Math.cos(rot) * off,
     s = Math.cos(rot) * (x - X) - Math.sin(rot) * (z - Z) > 0 ? 1 : -1;
-  return { x: X, z: Z, dx: Math.cos(rot) * s, dz: -Math.sin(rot) * s };
+  return { x: X, z: Z, dx: Math.cos(rot) * s, dz: -Math.sin(rot) * s, side: s };
 }
+/** Height of an airliner of this size above the ground it stands on. */
+const WHEELS = (s: number) => 0.026 + 0.045 * s;
+/** Tail of the planes of each town. */
+const TAILS = ['#d8433b', '#3f7fa8', '#2f7d57', '#e0a93a'];
 /** Facades face the street. */
 export function facing(b: { x: number; y: number }, n: number) {
   const rd = (X: number, Y: number) => inMap(X, Y) && S.road[idx(X, Y)] > 0,

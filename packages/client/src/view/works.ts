@@ -288,6 +288,7 @@ export function rolling(q: Kit, k: string): boolean {
     case 'towel':
       q.box(0, 0, 0, 0.1, 0.008, 0.24, '#ffffff').box(0, 0.001, 0.07, 0.102, 0.008, 0.02, '#f4efe6');
       break;
+    case 'spray':
     case 'spark':
       sphere(q, 0, 0, 0, 0.05, '#ffffff');
       break;

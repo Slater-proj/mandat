@@ -22,6 +22,8 @@ export interface Dress {
   /** Compared with the ordinary body. */
   tall: number;
   wide: number;
+  /** Scan to wear it on, when the occasion asks for one in particular. */
+  body?: string;
 }
 /** A number that has nothing in common with its neighbours. */
 export const mix = (n: number) => {

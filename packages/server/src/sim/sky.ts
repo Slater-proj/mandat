@@ -1,5 +1,14 @@
 /** How the sky shapes a day: where people go, how they travel, and what they remember of it. */
-import type { Weather } from '@mandat/shared';
+import {
+  FEAST_GUARD,
+  FEAST_STYLES,
+  FEASTS,
+  type FeastKey,
+  feastOf,
+  feastOn,
+  townDay,
+  type Weather,
+} from '@mandat/shared';
 import { mark, remember } from './people.ts';
 import type { Agent, Building, City, World } from './world.ts';
 
@@ -50,69 +59,50 @@ export function skyMoment(w: World, a: Agent, c: City, b: Building | undefined) 
 }
 
 // --- Festivals -----------------------------------------------------------------------------------
-interface Fete {
-  name: string;
-  /** Joy it brings, and fireworks at night. */
-  joy: number;
-  sky?: boolean;
-}
-/** By day of the year (24 days, two per month). */
-const CALENDAR: Record<number, Fete> = {
-  0: { name: 'Nouvel an', joy: 2, sky: true },
-  3: { name: 'Carnaval', joy: 2.4 },
-  8: { name: 'Fête des fleurs', joy: 1.8 },
-  11: { name: 'Fête de la musique', joy: 2.6 },
-  13: { name: 'Grand feu d’été', joy: 2.4, sky: true },
-  17: { name: 'Fête des récoltes', joy: 2 },
-  20: { name: 'Nuit des lanternes', joy: 1.8 },
-  23: { name: 'Marché de Noël', joy: 2.6 },
-};
-/** Two for each season of the sky: no Christmas market under a summer sun. */
-const SEASONAL = [
-  [23, 0],
-  [3, 8],
-  [11, 13],
-  [17, 20],
-];
-const today = (w: World): Fete | undefined => {
-  const d = w.day % 24;
-  if (!w.free) return CALENDAR[d];
-  return d === 5 || d === 17 ? CALENDAR[SEASONAL[w.sky.season][d === 5 ? 0 : 1]] : undefined;
-};
+/** Season of the sky when it follows a clock of its own, -1 when it goes with the calendar. */
+export const skySeason = (w: World) => (w.free ? w.sky.season : -1);
+export const feastToday = (w: World, c: City, day = w.day): FeastKey | null =>
+  w.opts.festivals ? feastOn(day, townDay(c.id, w.seed), skySeason(w)) : null;
+/** Nobody works today, except those a town cannot do without. */
+export const dayOff = (c: City) => c.fete === FEASTS.noel.name || c.fete === FEASTS.town.name;
 export function feteDaily(w: World, c: City) {
-  const f = today(w),
-    before = c.fete;
+  const k = feastToday(w, c);
   c.fete = '';
-  if (f && w.opts.festivals && c.pop > 60 && c.money > 1500 && !w.wars.some((k) => k.a === c.id || k.b === c.id)) {
-    const k = w.weather.kind;
-    if (k === 'storm' || k === 'hail') {
-      w.say(c.id, 'life', `${f.name} annulé à ${c.name} : le ciel en a décidé autrement`);
-      c.boost -= 0.5;
-    } else {
-      c.fete = f.name;
-      const warm = c.policies.includes('traditions') ? 1.5 : 1;
-      c.money -= Math.round(c.pop * 1.2);
-      c.boost += f.joy * warm * Math.min(1.5, w.opts.festivals);
-      if (!before) w.say(c.id, 'life', `${c.name} est en fête : ${f.name}`, { x: c.x, y: c.y });
+  if (k) {
+    const f = feastOf(k),
+      style = FEAST_STYLES[c.feasts.style],
+      bill = Math.round(c.pop * (style.cost + (c.feasts.guard ? FEAST_GUARD : 0))),
+      sky = w.weather.kind;
+    if (c.pop > 60 && c.money > bill + 1200 && !w.wars.some((q) => q.a === c.id || q.b === c.id)) {
+      if (sky === 'storm' || sky === 'hail') {
+        w.say(c.id, 'life', `${f.name} : annulation à ${c.name}, le ciel en a décidé autrement`);
+        c.boost -= 0.5;
+      } else {
+        c.fete = f.name;
+        c.money -= bill;
+      }
     }
   }
   curiosity(w, c);
 }
-/** Fireworks over the town hall, on the nights that deserve them. */
+/** Fireworks over the town hall, on the nights that deserve them: at midnight for the new year, after dark otherwise. */
 export function feteHourly(w: World) {
-  const f = today(w),
-    h = Math.floor(w.cal.hour);
-  // The rockets wait for the evening of the town, and for a real night when the sky has one.
-  if (!f?.sky || h < 21 || h > 23 || (w.free && w.sky.hour > 7 && w.sky.hour < 20)) return;
-  for (const c of w.cities)
-    if (c.fete)
-      for (let k = 0; k < 7; k++)
-        w.fx.push({
-          k: 'firework',
-          x: c.x + w.rng.range(-3, 6),
-          y: c.y + w.rng.range(-3, 6),
-          r: w.rng.range(0.7, 1.4),
-        });
+  const h = Math.floor(w.cal.hour);
+  // The rockets wait for a real night when the sky has one.
+  if (w.free && w.sky.hour > 7 && w.sky.hour < 20) return;
+  for (const g of w.gatherings) {
+    if (g.kind !== 'feast' || !g.feast || !feastOf(g.feast).sky || g.sour === 2 || w.tick < g.at || w.tick > g.until)
+      continue;
+    if (g.feast === 'year' ? h !== 0 : h < 21) continue;
+    const c = w.cities[g.city];
+    for (let k = 0; k < (c.feasts.style === 'grand' ? 14 : c.feasts.style === 'sober' ? 4 : 8); k++)
+      w.fx.push({
+        k: 'firework',
+        x: c.x + w.rng.range(-3, 6),
+        y: c.y + w.rng.range(-3, 6),
+        r: w.rng.range(0.7, 1.4),
+      });
+  }
 }
 /** Little stories without any consequence, or almost. */
 const CURIOUS: ((w: World, c: City) => string)[] = [

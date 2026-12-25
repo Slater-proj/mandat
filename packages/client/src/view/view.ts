@@ -4480,6 +4480,12 @@ export class View {
         x = at.x + (r2 - 0.5) * 0.03;
         z = at.z + (hash(id * 2.3) - 0.5) * 0.03;
       }
+      // One walks around the pond of a square, not across it.
+      if (b.type === 'park' && k === 1 && b.v % 2) {
+        const [dx, dz] = [x - 0.12, z - 0.1],
+          far = Math.hypot(dx, dz) || 0.001;
+        if (far < 0.285) [x, z] = [0.12 + (dx / far) * 0.285, 0.1 + (dz / far) * 0.285];
+      }
       let face = go.a,
         still = !go.on;
       if (line) {
@@ -4611,6 +4617,8 @@ export class View {
     if (this.folks(id, look, x, y, z, a, act) || this.body(id, look, x, y, z, a, 1, act)) return;
     this.figure(this.drawn, id, look, x, y, z, a, { gait: act === 'stroll' ? GAIT.walk : GAIT.stand, who: 0 });
   }
+  /** Top of the head of somebody drawn on this picture, for a hat. Null for the simple figures of far away. */
+  crown = (id: number) => this.people.crown(id);
   /** A child of this town at play. */
   kid(id: number, x: number, y: number, z: number, a: number, act?: Deed) {
     const look = this.clothes(id, true);

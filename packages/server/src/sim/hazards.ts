@@ -26,6 +26,7 @@ import { knows } from './progress.ts';
 import { claim } from './purse.ts';
 import { clamp } from './rng.ts';
 import { lookAround, pass, roundsHourly } from './rounds.ts';
+import { fit, landed } from './squadron.ts';
 import { reached } from './terrain.ts';
 import type { Agent, Building, City, Crew, World } from './world.ts';
 
@@ -89,8 +90,8 @@ function send(
   from: number,
   target: number,
   path: number[] = [],
-) {
-  w.crews.push({
+): Crew {
+  const crew: Crew = {
     id: w.id(),
     k,
     city,
@@ -105,7 +106,9 @@ function send(
     call: 0,
     left: 0,
     staff: (base?.work ?? []).slice(0, 2),
-  });
+  };
+  w.crews.push(crew);
+  return crew;
 }
 /** Engines and planes for the woods that burn; fires in town are calls like others. Every hour, or half hour with smoke detection. */
 export function dispatch(w: World) {
@@ -121,12 +124,17 @@ export function dispatch(w: World) {
         send(w, 'truck', c.id, s, s.road, goal, path);
       }
     }
-    // Water bombers fly to any forest fire of the region.
+    // Water bombers fly to any forest fire of the region, and to the great fires of their own town.
     for (const s of w.of(c.id, 'rescue')) {
-      if (!s.on || !w.flames.size) continue;
-      const max = s.mode === 1 ? 3 : 2;
-      for (let n = w.crews.filter((k) => k.base === s.id).length; n < max; n++)
-        send(w, 'plane', c.id, s, w.cellOf(s), -1);
+      if (!s.on || (!w.flames.size && !blazes(w, c.id).length)) continue;
+      const max = w.flames.size > 25 || s.mode === 1 ? 4 : 2;
+      for (let n = w.crews.filter((k) => k.base === s.id).length; n < max; n++) {
+        const t = fit(w, s);
+        if (!t) break;
+        const k = send(w, 'plane', c.id, s, w.cellOf(s), -1);
+        k.plane = t.id;
+        k.since = w.tick;
+      }
     }
   }
   // Without a local base, the region ends up sending a plane when the fire becomes serious.
@@ -140,6 +148,9 @@ export function dispatch(w: World) {
     for (let n = 0; n < 2; n++) send(w, 'plane', 0, null, idx(n * 4, clamp(cy(i), 0, MAP - 1)), -1);
   }
 }
+/** Buildings of a town that have burnt for hours: ladders are no longer enough. */
+const blazes = (w: World, city: number) =>
+  [...w.buildings.values()].filter((b) => b.fire > 4 && (city < 0 || b.city === city));
 function woodFireByRoad(w: World, s: Building): number {
   let best = -1,
     bd = 40;
@@ -167,6 +178,7 @@ export function crewsTick(w: World) {
 }
 const retire = (w: World, k: Crew) => {
   if (k.rider) admit(w, k);
+  if (k.plane) landed(w, k);
   w.crews = w.crews.filter((q) => q !== k);
 };
 function groundTick(w: World, k: Crew) {
@@ -231,6 +243,7 @@ function planeTick(w: World, k: Crew) {
   k.y += dy;
   if (k.back) return retire(w, k);
   if (k.busy) {
+    k.drops = (k.drops ?? 0) + 1;
     w.fx.push({ k: 'drop', x: k.x, y: k.y, r: 2.5 });
     for (let y = -3; y <= 3; y++)
       for (let x = -3; x <= 3; x++) {
@@ -247,7 +260,8 @@ function planeTick(w: World, k: Crew) {
   k.target = -1;
 }
 function nextWaypoint(w: World, k: Crew): number {
-  if (!w.flames.size) {
+  const town = blazes(w, w.buildings.has(k.base) ? k.city : -1);
+  if (!w.flames.size && !town.length) {
     k.back = true;
     const base = w.buildings.get(k.base);
     return base ? w.cellOf(base) : idx(0, Math.round(clamp(k.y, 0, MAP - 1)));
@@ -255,7 +269,7 @@ function nextWaypoint(w: World, k: Crew): number {
   let best = crewAt(k),
     bd = 1e9;
   if (k.busy) {
-    for (const i of w.flames) {
+    for (const i of [...w.flames, ...town.map((b) => w.cellOf(b))]) {
       const d = Math.hypot(cx(i) - k.x, cy(i) - k.y) + ((i * 7 + k.id) % 5);
       if (d < bd) {
         bd = d;

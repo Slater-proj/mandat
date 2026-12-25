@@ -58,6 +58,7 @@ import {
   EXT,
   emptyStock,
   type FallenDTO,
+  type FeastStyle,
   type FeatId,
   type Feud,
   genOf,
@@ -138,6 +139,7 @@ import { clamp, Rng } from './rng.ts';
 import { RoadNet } from './roads.ts';
 import { reachable } from './routes.ts';
 import type { Site } from './sites.ts';
+import type { Plane } from './squadron.ts';
 import type { Squat } from './squats.ts';
 import { type General, newGeneral } from './tactics.ts';
 import { reached, seedFlora } from './terrain.ts';
@@ -261,6 +263,8 @@ export interface Agent {
 export interface Building {
   /** A marvel on the move: 1 being taken down, 2 being put up again from its crates. */
   away?: 0 | 1 | 2;
+  /** Water bombers based here, see squadron.ts. */
+  planes?: Plane[];
   id: number;
   type: BType;
   x: number;
@@ -380,6 +384,10 @@ export interface Crew {
   call: number;
   left: number;
   staff: number[];
+  /** Water bomber it flies, tick of its take-off, drops of this mission. */
+  plane?: number;
+  since?: number;
+  drops?: number;
   /** Patient on the stretcher, on the way to hospital. */
   rider?: number;
 }
@@ -707,6 +715,8 @@ export interface City extends CityV21, CityV22 {
   noise: number;
   smog: boolean;
   fete: string;
+  /** How the mayor wants the feasts of the calendar, and whether the police watches over them. */
+  feasts: { style: FeastStyle; guard: boolean };
   /** Earth dug and kept for the next embankment, in steps of height. */
   soil: number;
   /** Demography of this year and of the last one. */
@@ -1028,6 +1038,8 @@ export class World {
   linesKey = '';
   /** Lines already inaugurated: the news are told once. */
   opened: string[] = [];
+  /** Plane that flies each air route, and the day they were last handed out. */
+  pilots: Record<string, number> = {};
   /** Bumped whenever a track is laid or removed. */
   railVersion = 1;
   /** Bumped by earthworks: shores move, and shipping lines with them. */
@@ -1543,6 +1555,7 @@ const FIELDS = [
   'tension',
   'rumours',
   'opened',
+  'pilots',
   'ruins',
   'loot',
   'spoils',
@@ -1611,7 +1624,11 @@ export function deserialize(json: string): World {
   if (d.v === 22 && d.cities.some((c: City) => !c.unions)) strikesV22(d);
   d.gatherings ??= [];
   d.dread ??= 0;
-  for (const c of d.cities) c.creeds ??= newCreeds();
+  for (const c of d.cities) {
+    c.creeds ??= newCreeds();
+    c.feasts ??= { style: 'plain', guard: false };
+  }
+  d.pilots ??= {};
   // Newsrooms came a little later still.
   for (const c of d.cities) c.press ??= newPress();
   if (d.v !== 22) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
@@ -2048,6 +2065,7 @@ export const cityV4 = () => ({
   noise: 0,
   smog: false,
   fete: '',
+  feasts: { style: 'plain' as FeastStyle, guard: false },
 });
 export const cityV5 = () => ({
   soil: 0,

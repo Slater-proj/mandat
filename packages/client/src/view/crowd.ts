@@ -7,7 +7,19 @@
  */
 
 import * as T from 'three';
-import { type Bend, BONES, body, type Clip, clips, freeze, type Kind, type Look, library, ready } from './cast.ts';
+import {
+  type Bend,
+  BONES,
+  body,
+  type Clip,
+  clips,
+  freeze,
+  HEAD,
+  type Kind,
+  type Look,
+  library,
+  ready,
+} from './cast.ts';
 import { against, CUTS, type Dress, HATS, mix, packRgb } from './dress.ts';
 import { DYE } from './dye.ts';
 import { bodyFor, UNIFORM } from './tint.ts';
@@ -169,6 +181,7 @@ interface Troupe {
   frames: T.InstancedBufferAttribute;
   dress: T.InstancedBufferAttribute;
   reels: Map<string, Reel>;
+  map: T.DataTexture;
   n: number;
   size: number;
 }
@@ -183,6 +196,12 @@ interface Someone {
   z: number;
   v: number;
   seen: number;
+  /** Body, line of the movement and scale of the last picture, to know where the head is. */
+  t0: Troupe | null;
+  line: number;
+  a: number;
+  y: number;
+  big: [number, number];
 }
 const MOST = 180,
   FADE = 0.22;
@@ -339,7 +358,7 @@ export class Crowd {
         mesh.receiveShadow = true;
         mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(MOST * 3), 3);
         this.scene.add(mesh);
-        this.troupes.set(id, { look: l, mesh, frames, dress, reels, n: 0, size: l.rest[1] / 89.5 });
+        this.troupes.set(id, { look: l, mesh, frames, dress, reels, map, n: 0, size: l.rest[1] / 89.5 });
       })
       .catch(() => this.troupes.set(id, 'none'))
       .finally(() => {
@@ -350,9 +369,9 @@ export class Crowd {
    * The body of somebody: the same one for life. Until its file is there they keep the simple figure, which wears the same
    * clothes: a body lent by somebody else would change them twice.
    */
-  private cast(key: number, { kind, woman }: Dress): { t: Troupe; s: Someone } | null {
+  private cast(key: number, { kind, woman, body }: Dress): { t: Troupe; s: Someone } | null {
     const k = this.known.get(key),
-      had = k?.kind === kind && k.woman === woman ? k.body : bodyFor(key, kind, woman).id,
+      had = body ?? (k?.kind === kind && k.woman === woman ? k.body : bodyFor(key, kind, woman).id),
       t = this.troupes.get(had);
     if (!t) this.hire(had);
     if (!t || typeof t === 'string') return null;
@@ -368,8 +387,14 @@ export class Crowd {
       z: 0,
       v: 0,
       seen: 0,
+      t0: null,
+      line: 0,
+      a: 0,
+      y: 0,
+      big: [1, 1],
     };
-    this.known.set(key, { body: had, kind, woman, s });
+    // Lent for the day: tomorrow they are themselves again.
+    if (!body || !k) this.known.set(key, { body: had, kind, woman, s });
     return { t, s };
   }
   /**
@@ -429,6 +454,11 @@ export class Crowd {
       this.s.set(TALL * size * dress.wide, TALL * size * dress.tall, TALL * size * dress.wide),
     );
     t.mesh.setMatrixAt(i, this.m4);
+    s.t0 = t;
+    s.line = r.at + (k % r.n);
+    s.a = a;
+    s.y = y;
+    s.big = [TALL * size * dress.wide, TALL * size * dress.tall];
     // Two people with the same coat never have quite the same one: the shader keeps skin and hair out of it.
     const warm = against(key, kind, act, this.cold);
     if (s.fade > 0) t.frames.setXYZW(i, r.at + (k % r.n), s.from, s.fade, warm);
@@ -446,6 +476,26 @@ export class Crowd {
     this.count++;
     if (key > 0) this.spots.push(key, x, y, z);
     return true;
+  }
+  /** Where the hair of somebody drawn on this picture ends, for a hat: place, and size of the body. */
+  crown(key: number): { x: number; y: number; z: number; size: number } | null {
+    const s = this.known.get(key)?.s;
+    if (!s?.t0 || s.seen !== this.tick) return null;
+    const { look, map } = s.t0,
+      d = map.image.data as Uint16Array,
+      at = (s.line * map.image.width + HEAD() * 3) * 4,
+      n = (i: number) => T.DataUtils.fromHalfFloat(d[at + i]),
+      // The top of the skull at rest, moved by the bone of the head.
+      [, h] = [0, look.tall - 5],
+      p = [n(1) * h + n(3), n(5) * h + n(7), n(9) * h + n(11)],
+      [w, tall] = s.big,
+      [sin, cos] = [Math.sin(s.a), Math.cos(s.a)];
+    return {
+      x: s.x + (p[0] * cos + p[2] * sin) * w,
+      y: s.y + p[1] * tall,
+      z: s.z + (p[2] * cos - p[0] * sin) * w,
+      size: tall / TALL,
+    };
   }
   end() {
     for (const t of this.troupes.values()) {

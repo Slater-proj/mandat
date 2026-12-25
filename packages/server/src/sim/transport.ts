@@ -25,6 +25,7 @@ import { remember } from './people.ts';
 import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
 import { capacity, drawnLines, routesDaily, track, yardOf } from './routes.ts';
+import { assign } from './squadron.ts';
 import { embargoed, partners } from './treaties.ts';
 import { atWar } from './war.ts';
 import { efficiency } from './works.ts';
@@ -291,7 +292,8 @@ function fleets(w: World, all: LineDTO[]): LineDTO[] {
 /** Rebuilds every line when something was built, closed or demolished. */
 export function refreshLines(w: World) {
   const key = `${w.roads.version}/${w.railVersion}/${w.landVersion}/${w.bVersion}/${w.hauls}`;
-  if (key !== w.linesKey) {
+  const fresh = key !== w.linesKey;
+  if (fresh) {
     w.linesKey = key;
     const old = new Map(w.lines.map((l) => [l.id, l])),
       all = (t: 'station' | 'port' | 'airport' | 'intl') =>
@@ -330,6 +332,10 @@ export function refreshLines(w: World) {
       next.filter((l) => l.k === 'flight'),
     );
     w.lines = next.map((l) => ({ ...l, load: old.get(l.id)?.load ?? 0, cash: old.get(l.id)?.cash ?? 0 }));
+  }
+  if (fresh || w.pilots.day !== w.day) {
+    assign(w, w.lines);
+    w.pilots.day = w.day;
   }
   for (const l of w.lines) {
     l.why = halted(w, l);
@@ -543,6 +549,7 @@ function halted(w: World, l: LineDTO): string {
   }
   if (!dep?.on) return dep?.why || 'Fermé';
   if (l.k === 'flight' && (sky === 'storm' || sky === 'hail' || sky === 'fog')) return 'Vols annulés : météo';
+  if (l.k === 'flight' && !l.plane && !l.firm) return 'Aucun avion disponible : commandez-en un à l’aéroport';
   if ((l.k === 'ferry' || l.k === 'cargo') && (sky === 'storm' || w.flood > 1)) return 'À quai : météo';
   if (l.b >= 0 && l.b !== l.a) {
     if (atWar(w, l.a, l.b)) return 'Interrompue par la guerre';

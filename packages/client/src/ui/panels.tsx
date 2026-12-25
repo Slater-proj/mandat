@@ -63,7 +63,9 @@ import { Creeds } from './creeds.tsx';
 import { Desk, Economy, Treaties } from './desk.tsx';
 import { Evolve, Recruit } from './evolve.tsx';
 import { Face } from './face.tsx';
+import { Feasts } from './feasts.tsx';
 import { Garrison } from './garrison.tsx';
+import { Hangar } from './hangar.tsx';
 import { Folk, Roots } from './heritage.tsx';
 import { Me } from './home.tsx';
 import { Nature, Population } from './life.tsx';
@@ -244,6 +246,7 @@ function Ville({ c, view }: { c: CityDTO; view: View }) {
         <Bar label="Lieu spirituel" v={cov.faith ?? 0} />
       </Sec>
       <Creeds c={c} />
+      <Feasts c={c} />
     </Sheet>
   );
 }
@@ -1552,6 +1555,7 @@ export function Info({ view }: { view: View }) {
         {b.output && <p>{b.output}</p>}
         <Worksite key={`w${b.id}`} b={b} />
         <Garrison id={b.id} />
+        <Hangar id={b.id} />
         <Spoils b={b} />
         <Estate id={b.id} />
         {b.beside && (

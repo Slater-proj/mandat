@@ -2,7 +2,7 @@
  * The good days of a town: a band and its crowd on the grass of the stadium, a street closed by its neighbours with tables
  * from end to end, a couple who comes out under the petals. The server says who is really there; see gatherings.ts there.
  */
-import { alongWay, DOORS, type GatheringDTO, TICKS_PER_HOUR } from '@mandat/shared';
+import { alongWay, cx, cy, DOORS, FEASTS, type GatheringDTO, TICKS_PER_HOUR } from '@mandat/shared';
 import * as T from 'three';
 import { fire, now, S } from '../state.ts';
 import type { Deed } from './crowd.ts';
@@ -11,6 +11,7 @@ import { hash } from './gaits.ts';
 import { doorOf } from './kerb.ts';
 import { uni } from './look.ts';
 import { Kit } from './models.ts';
+import { FEAST_PROPS, rose, tuft } from './stalls.ts';
 import { Seats } from './tribune.ts';
 import type { View } from './view.ts';
 
@@ -33,6 +34,7 @@ function drum(k: Kit, x: number, y: number, z: number, r: number, h: number, lea
   }
 }
 const PROPS = {
+  ...FEAST_PROPS,
   /** Deck, skirt, steps, four towers of truss, a rig of lamps, two walls of loudspeakers. The front looks along +z. */
   stage(k: Kit) {
     const { wide: W, deep: D, high: H } = STAGE,
@@ -286,7 +288,9 @@ const PROPS = {
         x = side ? side * r : Math.cos(a) * r,
         y = side ? (side < 0 ? t / 0.3 : (1 - t) / 0.3) * up : up + Math.sin(a) * r * 0.75;
       for (let j = 0; j < 3; j++) {
-        const g = new T.IcosahedronGeometry(0.0085 + hash(i * 3 + j) * 0.005, 1);
+        // Leaves in tufts, roses with their petals folded in.
+        const r = 0.0085 + hash(i * 3 + j) * 0.005,
+          g = j ? tuft(r, i * 3 + j) : rose(r * 0.8);
         g.translate(
           x + (hash(i + j * 7) - 0.5) * 0.016,
           y + 0.006 + (hash(i * 5 + j) - 0.5) * 0.012,
@@ -294,6 +298,77 @@ const PROPS = {
         );
         k.add(g, j ? ['#5f8f4d', '#74a35c'][j - 1] : ['#fdf6f0', '#f2c4cc', '#e98fa3'][i % 3]);
       }
+    }
+  },
+  /** Wedding dress around the bride: bodice, skirt in folds with a short train, and the veil. */
+  gown(k: Kit) {
+    // Height, half width, how deep the folds are, and how far the back trails: all in centimetres of somebody of 175.
+    const CM = 0.126 / 175,
+      rings = [
+        [0.4, 40, 3.2, 26],
+        [14, 36, 3, 14],
+        [40, 30, 2.4, 5],
+        [68, 24.5, 1.4, 1],
+        [90, 21, 0.5, 0],
+        [104, 16, 0, 0],
+        [116, 16.5, 0, 0],
+        [128, 18, 0, 0],
+      ],
+      M = 56,
+      sheet = (l: number[], ix: number[], c: string) => {
+        const g = new T.BufferGeometry();
+        g.setAttribute('position', new T.Float32BufferAttribute(l, 3));
+        g.setIndex(ix);
+        g.computeVertexNormals();
+        g.userData.round = true;
+        k.add(g, c);
+      };
+    const l: number[] = [],
+      ix: number[] = [];
+    rings.forEach(([y, r, fold, train], i) => {
+      for (let j = 0; j <= M; j++) {
+        const a = (j / M) * Math.PI * 2,
+          q = r + Math.cos(a * 14) * fold,
+          back = Math.max(0, -Math.cos(a)) ** 2 * train;
+        l.push(Math.sin(a) * q * CM, y * CM, (Math.cos(a) * q * (y > 80 ? 0.76 : 0.92) - back) * CM);
+        if (i && j) {
+          const o = i * (M + 1) + j;
+          ix.push(o - M - 2, o - M - 1, o - 1, o - 1, o - M - 1, o);
+        }
+      }
+    });
+    sheet(l, ix, '#fbf8f2');
+    k.add(
+      new T.TorusGeometry(16.2 * CM, 1.2 * CM, 8, 32)
+        .rotateX(Math.PI / 2)
+        .scale(1, 1, 0.78)
+        .translate(0, 104 * CM, 0),
+      '#ead9c8',
+    );
+    // The veil hangs from the crown of the head, seen from both sides.
+    for (const turn of [0, 1]) {
+      const v: number[] = [],
+        t: number[] = [],
+        H = 9,
+        W = 16;
+      for (let i = 0; i <= H; i++)
+        for (let j = 0; j <= W; j++) {
+          const h = i / H,
+            a = Math.PI + (j / W - 0.5) * (1.9 + h * 0.5),
+            r = 10.5 + h * 13 + Math.cos(j * 1.57) * h * 1.4 - turn * 0.3;
+          v.push(Math.sin(a) * r * CM, (173 - h * 88) * CM, (Math.cos(a) * r + 1.5) * CM);
+          if (i && j) {
+            const o = i * (W + 1) + j,
+              f = [o - W - 2, o - 1, o - W - 1, o - 1, o, o - W - 1];
+            t.push(...(turn ? f.reverse() : f));
+          }
+        }
+      sheet(v, t, '#ffffff');
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 6 - 0.5) * 2.4,
+        g = rose(1.7 * CM);
+      k.add(g.translate(Math.sin(a) * 9 * CM, 172.5 * CM, (Math.cos(a) * 8 + 1) * CM), i % 2 ? '#f2c4cc' : '#fdf6f0');
     }
   },
   carpet(k: Kit) {
@@ -304,7 +379,7 @@ const PROPS = {
   },
   bouquet(k: Kit) {
     for (let i = 0; i < 9; i++) {
-      const g = new T.IcosahedronGeometry(0.0034, 1),
+      const g = rose(0.0036),
         a = i * 2.4,
         r = Math.sqrt(i / 9) * 0.0075;
       g.translate(Math.cos(a) * r, 0.004 - r * 0.25, Math.sin(a) * r);
@@ -331,9 +406,28 @@ const NAMES = Object.keys(PROPS) as Prop[],
     grill: 10,
     ball: 10,
     arch: 4,
+    gown: 4,
     carpet: 4,
     petal: 500,
     bouquet: 8,
+    stall: 24,
+    awning: 24,
+    goods: 24,
+    pennantA: 20,
+    pennantB: 20,
+    pennantC: 20,
+    string: 20,
+    bulbs: 20,
+    fir: 2,
+    sparks: 2,
+    gift: 40,
+    pumpkin: 60,
+    face: 60,
+    witch: 60,
+    santa: 60,
+    cone: 60,
+    bucket: 60,
+    bale: 30,
   };
 const WHITE = [0.1, 0.25, 0.95] as const,
   DARK = [0.61, 0.12, 0.17] as const;
@@ -374,6 +468,9 @@ export class Fair {
   private n = {} as Record<Prop, number>;
   private rays: T.InstancedMesh;
   private lit = 0;
+  /** Light of the stalls: brightens whatever is under it, people included, instead of laying a haze over them. */
+  private warmth: T.InstancedMesh;
+  private warm = 0;
   private m4 = new T.Matrix4();
   private q = new T.Quaternion();
   private e = new T.Euler();
@@ -398,7 +495,18 @@ export class Fair {
       const i = new T.InstancedMesh(kit.build(), mat, CAPS[k]);
       i.count = 0;
       i.frustumCulled = false;
-      i.castShadow = i.receiveShadow = !['screen', 'bar', 'glow', 'lamp', 'petal', 'carpet'].includes(k);
+      i.castShadow = i.receiveShadow = ![
+        'screen',
+        'bar',
+        'glow',
+        'lamp',
+        'petal',
+        'carpet',
+        'string',
+        'bulbs',
+        'sparks',
+        'face',
+      ].includes(k);
       this.m[k] = i;
       this.n[k] = 0;
       v.scene.add(i);
@@ -427,6 +535,33 @@ export class Fair {
     this.rays.count = 0;
     this.rays.frustumCulled = false;
     v.scene.add(this.rays);
+    const disc = new T.RingGeometry(0, 0.52, 36, 8);
+    disc.rotateX(-Math.PI / 2);
+    const D = disc.attributes.position,
+      soft = new Float32Array(D.count * 3);
+    for (let i = 0; i < D.count; i++) {
+      const r = Math.hypot(D.getX(i), D.getZ(i)) / 0.52;
+      soft.fill((1 - r * r) ** 2, i * 3, i * 3 + 3);
+    }
+    disc.setAttribute('color', new T.BufferAttribute(soft, 3));
+    this.warmth = new T.InstancedMesh(
+      disc,
+      new T.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        blending: T.CustomBlending,
+        blendSrc: T.DstColorFactor,
+        blendDst: T.OneFactor,
+        depthWrite: false,
+        toneMapped: false,
+        fog: false,
+      }),
+      60,
+    );
+    this.warmth.count = 0;
+    this.warmth.frustumCulled = false;
+    this.warmth.renderOrder = 3;
+    v.scene.add(this.warmth);
   }
   private put(
     k: Prop,
@@ -452,6 +587,14 @@ export class Fair {
     if (col) m.setColorAt(i, this.c.set(col));
     this.n[k]++;
   }
+  /** A lamp above `x`, `z`, that people read a price by. */
+  private lamp(x: number, y: number, z: number, big: number, force = 1) {
+    const f = Math.max(0, uni.night.value - 0.1) * force;
+    if (f < 0.02 || this.warm >= 60) return;
+    this.m4.compose(this.p.set(x, y, z), this.q.identity(), this.s.setScalar(big));
+    this.warmth.setMatrixAt(this.warm, this.m4);
+    this.warmth.setColorAt(this.warm++, this.c.setRGB(1.35 * f, 0.98 * f, 0.55 * f));
+  }
   /** Before the crowds are drawn: who is here, and not anywhere else. */
   gather() {
     this.out.clear();
@@ -460,7 +603,7 @@ export class Fair {
   draw(wide: boolean, dt: number) {
     const v = this.v;
     for (const k of NAMES) this.n[k] = 0;
-    this.lit = 0;
+    this.lit = this.warm = 0;
     this.puffs = [];
     if (v.beat) this.t += dt * Math.min(2, v.beat);
     const live = new Set<number>();
@@ -470,12 +613,16 @@ export class Fair {
       // The stage is up in the afternoon; tables and flowers come out an hour before.
       if (!b || wide || hours < (g.k === 'concert' ? -6 : -1) || now() >= g.u) continue;
       live.add(g.i);
-      if (Math.abs(b.x - v.target.x) + Math.abs(b.y - v.target.z) > v.zoom * 1.6 + 5) continue;
+      // A closed street may be a few corners away from the building it belongs to.
+      const m = g.way?.length ? g.way[g.way.length >> 1] : -1,
+        [px, pz] = m < 0 ? [b.x + b.n / 2, b.y + b.n / 2] : [cx(m), cy(m)];
+      if (Math.abs(px - v.target.x) + Math.abs(pz - v.target.z) > v.zoom * 1.6 + 6) continue;
       const s = this.seats.get(g.i) ?? new Seats();
       this.seats.set(g.i, s);
       const l = g.w.filter((id) => !S.trips.has(Math.abs(id)));
       s.fill(g.pair ? l.filter((id) => !g.pair!.includes(id)) : l);
       if (g.k === 'concert') this.concert(g, s, l, hours);
+      else if (g.k === 'feast' && (g.way?.length ?? 0) > 1) this.feast(g, s, l);
       else if (g.k === 'street') this.street(g, s, l);
       else this.wedding(g, s, l, hours);
     }
@@ -486,6 +633,11 @@ export class Fair {
       if (!m.count) continue;
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
+    this.warmth.count = this.warm;
+    if (this.warm) {
+      this.warmth.instanceMatrix.needsUpdate = true;
+      if (this.warmth.instanceColor) this.warmth.instanceColor.needsUpdate = true;
     }
     this.rays.count = this.lit;
     if (this.lit) {
@@ -683,6 +835,229 @@ export class Fair {
       if (l.length > 6) fire('noise', [{ k: 'answer', x: p.x, y: p.z, r: 0.6 }]);
     }
   }
+  /**
+   * A feast of the calendar in front of the town hall: stalls along both kerbs, the fir or the band in the middle, people
+   * who queue, talk and dance where there is room for them. Everybody has a place of their own, clear of the furniture.
+   */
+  private feast(g: GatheringDTO, seats: Seats, l: number[]) {
+    const v = this.v,
+      way = g.way!,
+      N = way.length - 1,
+      key = g.f ?? 'town',
+      f = FEASTS[key],
+      hot = now() >= g.at,
+      late = (now() - g.at) / TICKS_PER_HOUR,
+      // After two hours a town that feels betrayed stops singing.
+      upset = g.z === 2 && late >= 2,
+      flat = !!g.z,
+      at = (s: number, side: number) => {
+        const p = alongWay(way, s),
+          d = s < 0 ? s : s > N ? s - N : 0;
+        return {
+          x: p.x + Math.cos(p.a) * side + Math.sin(p.a) * d,
+          z: p.y - Math.sin(p.a) * side + Math.cos(p.a) * d,
+          a: p.a,
+        };
+      },
+      put = (k: Prop, s: number, side: number, turn = 0, up = 0, size = 1, col?: string, tilt = 0) => {
+        const p = at(s, side);
+        this.put(k, p.x, v.yRoad(p.x, p.z) + up, p.z, p.a + turn, size, col, tilt);
+        return p;
+      },
+      mid = N / 2,
+      band = key === 'music' || key === 'summer' || key === 'town' || key === 'carnival' || key === 'year',
+      // Room kept free around what stands in the middle.
+      wide = key === 'noel' ? 0.3 : band ? 0.24 : 0;
+    for (let i = 0; i <= N; i++) {
+      const y = 0.3;
+      put('string', i, 0, 0, y, 0.94);
+      (['pennantA', 'pennantB', 'pennantC'] as const).forEach((k, j) => {
+        put(k, i, 0, 0, y, 0.94, f.hues[j]);
+      });
+      if (uni.night.value > 0.12) put('bulbs', i, 0, 0, y, 0.94);
+      for (const s of [-1, 1]) put('pole', i, s * 0.468);
+    }
+    for (const [s, turn] of [
+      [-0.42, Math.PI],
+      [N + 0.42, 0],
+    ])
+      for (const side of [-0.19, 0, 0.19]) put('fence', s, side, turn);
+    // Stalls back to the kerb, their counters towards the middle of the street.
+    const n = Math.max(1, Math.floor((N + 0.55) / 0.3)),
+      stalls: [number, number][] = [];
+    for (let i = 0; i < n; i++) for (const side of [-1, 1]) stalls.push([-0.27 + ((i + 0.5) * (N + 0.54)) / n, side]);
+    stalls.forEach(([s, side], i) => {
+      const turn = side < 0 ? Math.PI / 2 : -Math.PI / 2,
+        over = upset && hash(g.i + i * 3.3) < 0.4;
+      // Pushed over, it lies on its counter.
+      const p = put('stall', s, side * 0.32, turn, over ? 0.045 : 0, 1, undefined, over ? 1.45 : 0);
+      put(
+        'awning',
+        s,
+        side * 0.32,
+        turn,
+        over ? 0.045 : 0,
+        1,
+        f.hues[(i + (i >> 1)) % 2 && key !== 'year' ? 1 : 0],
+        over ? 1.45 : 0,
+      );
+      if (over) return;
+      put('goods', s, side * 0.32, turn);
+      const under = at(s, side * 0.23);
+      this.lamp(under.x, v.yRoad(p.x, p.z) + 0.2, under.z, 1);
+      if (i % 3 === 0 && hot)
+        for (let j = 0; j < 3; j++) {
+          const q = (this.t * 0.22 + j / 3 + i * 0.13) % 1;
+          this.puffs.push([
+            p.x + q * 0.03,
+            v.yRoad(p.x, p.z) + 0.09 + q * 0.15,
+            p.z,
+            0.015 + q * 0.045,
+            0.45 + q * 0.55,
+          ]);
+        }
+      // What belongs to this feast and to no other.
+      const beside = s + 0.125;
+      if (i < stalls.length - 2 || n * 0.3 < N)
+        if (key === 'halloween') {
+          put('pumpkin', beside, side * 0.27, turn + (hash(i) - 0.5));
+          put('face', beside, side * 0.27, turn + (hash(i) - 0.5));
+        } else if (key === 'harvest') {
+          put(i % 2 ? 'bale' : 'pumpkin', beside, side * 0.3, turn + 0.2, 0, i % 2 ? 0.8 : 1.3);
+        } else if (key === 'flowers' || key === 'summer')
+          put('bucket', beside, side * 0.275, 0, 0, 1, ['#ef9db0', '#f7e08a', '#fdf6f0', '#d9536f', '#b08ad0'][i % 5]);
+    });
+    if (key === 'noel') {
+      put('fir', mid, 0);
+      const tree = put('sparks', mid, 0);
+      this.lamp(tree.x, v.yRoad(tree.x, tree.z) + 0.9, tree.z, 1.5, 0.8);
+      for (let i = 0; i < 9; i++)
+        put(
+          'gift',
+          mid + Math.cos(i * 0.7) * 0.15,
+          Math.sin(i * 0.7) * 0.15,
+          i * 1.3,
+          0,
+          0.8 + hash(i) * 0.6,
+          f.hues[i % 2],
+        );
+    } else if (key === 'halloween')
+      for (let i = 0; i < 7; i++) {
+        put('pumpkin', mid + (i - 3) * 0.042, 0, Math.PI / 2, 0, 0.9 + (i % 3) * 0.25);
+        put('face', mid + (i - 3) * 0.042, 0, Math.PI / 2, 0, 0.9 + (i % 3) * 0.25);
+      }
+    if (band && hot && !upset) {
+      // The players stand in a ring that opens on both ends of the street.
+      const deeds: [number, number, Deed, string | null][] = [
+        [0.1, 0, 'speak', null],
+        [0, -0.09, 'strum', '#c8452f'],
+        [0, 0.09, 'strum', '#e2b13c'],
+        [-0.13, 0, 'sit', null],
+      ];
+      put('drums', mid - 0.09, 0);
+      put('mast', mid + 0.125, 0);
+      deeds.forEach(([s, side, act, col], i) => {
+        const p = at(mid + s, side),
+          y = v.yRoad(p.x, p.z) - 0.004;
+        v.guest(9.4e6 + g.i * 8 + i, ROCK[i], p.x, y, p.z, p.a, act);
+        if (col) this.put('guitar', p.x + Math.sin(p.a) * 0.0165, y + 0.071, p.z + Math.cos(p.a) * 0.0165, p.a, 1, col);
+      });
+      if (this.t > this.sung) {
+        this.sung = this.t + 4;
+        const p = at(mid, 0);
+        fire('noise', [
+          { k: 'band', x: p.x, y: p.z, r: Math.floor(this.t / 9) },
+          { k: 'answer', x: p.x, y: p.z, r: 0.5 },
+        ]);
+      }
+    }
+    // Places: two in front of each counter first, then rows in the middle, never on top of the fir or the band.
+    const spots: [number, number, number][] = [];
+    stalls.forEach(([s, side], i) => {
+      if (upset && hash(g.i + i * 3.3) < 0.4) return;
+      spots.push([s, side * 0.327, side < 0 ? Math.PI / 2 : -Math.PI / 2]);
+      for (const d of [-0.035, 0.035]) spots.push([s + d, side * 0.205, side < 0 ? -Math.PI / 2 : Math.PI / 2]);
+    });
+    const counter = spots.length;
+    for (let s = -0.3; s <= N + 0.3; s += 0.06)
+      for (const c of [0, -1, 1, -2, 2, -3, 3]) {
+        const side = c * 0.05 + (Math.round(s / 0.06) % 2) * 0.012;
+        if (wide && Math.hypot(s - mid, side * 1.3) < wide) continue;
+        if (key === 'halloween' && Math.abs(s - mid) < 0.2 && Math.abs(side) < 0.05) continue;
+        spots.push([s, side, wide ? Math.atan2(-side, mid - s) : NaN]);
+      }
+    // Nearest to the middle first: a small crowd stays together.
+    const open = spots.splice(counter).sort((a, b) => Math.abs(a[0] - mid) - Math.abs(b[0] - mid));
+    for (const id of l) {
+      const m = seats.at(id),
+        q = m < counter ? spots[m] : open[m - counter];
+      if (!q) continue;
+      const real = Math.abs(id),
+        r = hash(id * 4.1 + Math.floor(this.t / 9 + hash(id))),
+        keeper = m < counter && m % 3 === 0,
+        p = at(
+          q[0] + (m < counter ? 0 : (hash(real) - 0.5) * 0.022),
+          q[1] + (m < counter ? 0 : (hash(real * 1.7) - 0.5) * 0.018),
+        ),
+        y = v.yRoad(p.x, p.z) - 0.012,
+        a = p.a + (Number.isNaN(q[2]) ? hash(real * 3.1) * 6.28 : q[2] + (hash(real * 3.1) - 0.5) * 0.7),
+        act: Deed = keeper
+          ? 'work'
+          : m < counter
+            ? r < 0.6
+              ? 'talk'
+              : 'idle'
+            : upset
+              ? r < 0.35
+                ? 'boo'
+                : r < 0.6
+                  ? 'hurl'
+                  : 'phone'
+              : flat
+                ? r < 0.5
+                  ? 'talk'
+                  : 'idle'
+                : band && hot
+                  ? r < 0.5
+                    ? 'cheer'
+                    : r < 0.7
+                      ? 'hear'
+                      : 'talk'
+                  : r < 0.6
+                    ? 'talk'
+                    : r < 0.75
+                      ? 'phone'
+                      : 'idle';
+      if (id < 0) v.kid(real, p.x, y, p.z, a, act === 'hurl' || act === 'boo' ? 'idle' : act);
+      else v.walker(real, p.x, y, p.z, a, act);
+      const hat: Prop | null =
+          key === 'halloween' && (id < 0 || hash(real * 5) < 0.2)
+            ? 'witch'
+            : key === 'noel' && (keeper || hash(real * 5) < 0.22)
+              ? 'santa'
+              : (key === 'carnival' || key === 'year') && hash(real * 5) < 0.4
+                ? 'cone'
+                : null,
+        head = hat && v.crown(real);
+      if (hat && head)
+        this.put(hat, head.x, head.y, head.z, a, head.size, hat === 'cone' ? f.hues[real % 3] : undefined);
+    }
+    if ((key === 'carnival' || key === 'year' || key === 'town') && hot && !flat)
+      for (let i = 0; i < 260; i++) {
+        const q = (this.t * 0.13 + hash(i * 1.3)) % 1,
+          p = at(hash(i * 7.1) * N, (hash(i * 3.3) - 0.5) * 0.6 + Math.sin(this.t * 1.5 + i) * 0.015);
+        this.put(
+          'petal',
+          p.x,
+          v.yRoad(p.x, p.z) + 0.002 + Math.max(0, 1 - q * 1.2) * 0.34,
+          p.z,
+          i + this.t * 2,
+          0.8,
+          f.hues[i % 3],
+          q < 0.83 ? this.t * 3 + i : 0,
+        );
+      }
+  }
   private wedding(g: GatheringDTO, seats: Seats, l: number[], hours: number) {
     const v = this.v,
       b = S.buildings.get(g.b)!,
@@ -711,15 +1086,16 @@ export class Fair {
     }
     if (!open || !g.pair) return;
     g.pair.forEach((id, i) => {
-      const side = i ? 0.021 : -0.021,
+      const side = i ? 0.027 : -0.027,
         p = at(side, 0.02 + walk * 0.23),
         moves = walk < 1 && v.beat > 0,
         y = ground(p) + 0.003,
         own = v.clothes(id),
         look: Dress = own.woman
-          ? { ...own, kind: 'woman', top: WHITE, low: WHITE, cut: 'plain', hat: 'none' }
+          ? { ...own, kind: 'woman', top: WHITE, low: WHITE, cut: 'plain', hat: 'none', body: '01' }
           : { ...own, kind: 'suit', top: DARK, low: DARK, cut: 'plain', hat: 'none' };
       v.guest(id, look, p.x, y, p.z, d.a + (moves ? 0 : i ? -0.7 : 0.7), moves ? 'stroll' : 'talk');
+      if (own.woman) this.put('gown', p.x, y, p.z, d.a + (moves ? 0 : i ? -0.7 : 0.7));
       if (own.woman || (i === 1 && !v.clothes(g.pair![0]).woman))
         this.put('bouquet', p.x + sin * 0.02, y + 0.072, p.z + cos * 0.02, d.a);
     });

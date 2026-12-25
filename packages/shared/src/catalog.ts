@@ -263,11 +263,11 @@ export const BUILDINGS: Record<BType, BDef> = {
     shore: true,
     desc: 'Pêche et commerce fluvial. Au bord de l’eau.',
   }),
-  airport: b('Aérodrome', 'economy', 5, 24000, 260, [16], {
+  airport: b('Aéroport régional', 'economy', 8, 32000, 260, [16], {
     power: -9,
     pollution: 5,
     edu: 1,
-    desc: 'Visiteurs et affaires : rapporte selon la taille et le moral de la ville.',
+    desc: 'Piste, huit places et une flotte de quatre avions au plus : chacun ouvre une ligne. Rapporte selon la taille et le moral de la ville.',
   }),
   barracks: b('Base militaire', 'defense', 3, 9000, 160, [14], {
     desc: 'Forme et abrite dix unités à pied : fantassins, lance-missiles, génie.',
@@ -426,10 +426,10 @@ export const BUILDINGS: Record<BType, BDef> = {
     edu: 2,
     desc: 'Juge vite et bien : moins de récidive, mafia affaiblie.',
   }),
-  rescue: b('Base de sécurité civile', 'order', 3, 15000, 260, [12], {
+  rescue: b('Aérodrome de la sécurité civile', 'order', 5, 21000, 260, [12], {
     power: -5,
     edu: 1,
-    desc: 'Deux bombardiers d’eau qui combattent les feux de forêt de toute la région.',
+    desc: 'Piste, bassin et hangars pour quatre bombardiers d’eau, deux à la livraison. Ils écopent sur l’eau et combattent les feux de forêt de toute la région, et les grands incendies de la ville.',
   }),
   reserve: b('Maison de la nature', 'leisure', 2, 4400, 80, [6], {
     service: 'green',
@@ -480,12 +480,12 @@ export const BUILDINGS: Record<BType, BDef> = {
     power: -6,
     desc: 'Pose des rails jusqu’à une autre gare ou jusqu’au bord de la carte : des trains circulent, des voyageurs arrivent.',
   }),
-  intl: b('Aéroport international', 'economy', 7, 62000, 640, [48], {
+  intl: b('Aéroport international', 'economy', 12, 84000, 640, [48], {
     power: -30,
     water: -8,
     pollution: 7,
     edu: 1,
-    desc: 'Vraie piste, vols longs et foule de voyageurs. Bruyant : loin des logements.',
+    desc: 'Longue piste, cinq avions de ligne et autant de places pour ceux des autres. Foule de voyageurs, mais bruyant : loin des logements.',
   }),
   // Monuments: one of each per city, unlocked by the ambitions of its mayor (see story.ts).
   fountain: b('Grande fontaine', 'wonder', 1, 2500, 12, [0], {

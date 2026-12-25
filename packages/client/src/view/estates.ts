@@ -4,7 +4,9 @@
  * that two farms of the same region never look like twins. The street is always towards +z.
  */
 
+import { type Airfield, airfieldOf, FIELD, RUNWAY, STANDS } from '@mandat/shared';
 import * as T from 'three';
+import { aircraft } from './aircraft.ts';
 import { PAINT, type Still, still, stillOf } from './fleet.ts';
 import { LEISURE } from './leisure.ts';
 import { BUS_BAYS } from './lots.ts';
@@ -216,9 +218,9 @@ export class Plot {
   }
   tank(x: number, z: number, r: number, h: number, c = WHITE, band = '#3b7a9e') {
     this.k
-      .cyl(x, 0.02, z, r, r, h, c, 16)
-      .cyl(x, 0.02 + h, z, r, r * 0.2, r * 0.22, c, 16)
-      .cyl(x, 0.02 + h * 0.62, z, r + 0.005, r + 0.005, h * 0.12, band, 16)
+      .cyl(x, 0.02, z, r, r, h, c, 28)
+      .cyl(x, 0.02 + h, z, r, r * 0.2, r * 0.22, c, 28)
+      .cyl(x, 0.02 + h * 0.62, z, r + 0.005, r + 0.005, h * 0.12, band, 28)
       .box(x + r + 0.01, 0.02, z, 0.012, h + 0.02, 0.05, '#59636a');
     return this;
   }
@@ -270,26 +272,9 @@ export class Plot {
       this.k.box(0.04, 0.045, 0.42, 0.08, 0.07, 0.06, '#39424a');
     });
   }
+  /** An airliner on the ground. Small ones, under 0.8, are the light aircraft of the flying club. */
   plane(x: number, z: number, ry: number, s = 1, tail = this.pick([RED, '#3f7fa8', '#2f7d57', '#e0a93a'])) {
-    return this.put(
-      x,
-      z,
-      ry,
-      () =>
-        this.k
-          .cyl(0, 0.02, 0, 0, 0, 0.001, WHITE, 3)
-          .box(0, 0.06, 0, 0.1, 0.1, 0.72, '#ffffff')
-          .box(0, 0.075, 0.38, 0.075, 0.07, 0.08, '#ffffff')
-          .box(0, 0.115, 0.375, 0.077, 0.02, 0.05, '#26445a')
-          .box(0, 0.075, 0.02, 0.84, 0.014, 0.14, '#e3e7ea')
-          .box(0.2, 0.04, 0.07, 0.05, 0.05, 0.1, '#c9d0d2')
-          .box(-0.2, 0.04, 0.07, 0.05, 0.05, 0.1, '#c9d0d2')
-          .box(0, 0.15, -0.3, 0.014, 0.17, 0.11, tail)
-          .box(0, 0.12, -0.31, 0.32, 0.012, 0.08, '#e3e7ea')
-          .box(0, 0.02, 0.26, 0.015, 0.05, 0.03, '#33373b')
-          .box(0, 0.02, -0.02, 0.09, 0.05, 0.03, '#33373b'),
-      s,
-    );
+    return this.put(x, z, ry, () => void aircraft(this.k, 'linerDown', tail), s * 0.92, 0.024 + 0.045 * s * 0.92);
   }
   runway(z: number, w: number, d: number) {
     this.flat(0, z, w, d, '#4d5257');
@@ -305,10 +290,10 @@ export class Plot {
   }
   tower(x: number, z: number, h: number, c = WHITE) {
     this.k
-      .cyl(x, 0.02, z, 0.11, 0.08, h, c, 12)
-      .cyl(x, 0.02 + h, z, 0.12, 0.19, 0.16, GLASS, 12, 0.7)
-      .cyl(x, 0.18 + h, z, 0.2, 0.17, 0.04, '#ffffff', 12)
-      .cyl(x, 0.22 + h, z, 0.008, 0.006, 0.22, '#d8433b', 5);
+      .cyl(x, 0.02, z, 0.11, 0.08, h, c, 28)
+      .cyl(x, 0.02 + h, z, 0.12, 0.19, 0.16, GLASS, 28, 0.7)
+      .cyl(x, 0.18 + h, z, 0.2, 0.17, 0.04, '#ffffff', 28)
+      .cyl(x, 0.22 + h, z, 0.008, 0.006, 0.22, '#d8433b', 10);
     return this;
   }
   /** A row of trees, a bit uneven. */
@@ -452,6 +437,258 @@ export function paddocks(v: number, n: number): [number, number, number, number,
 }
 
 /** One drawing per type. */
+/** Hangar of arched steel whose doors look at the runway, one kept open on its workshop. `s`: 1 for a span of a cell. */
+function hangar(p: Plot, x: number, z: number, s: number, open: boolean, door: string) {
+  const { k } = p,
+    vault = (r: number, d: number, at: number, c: string) => {
+      const g = new T.CylinderGeometry(r, r, d, 28, 1, true, -Math.PI / 2, Math.PI);
+      k.add(
+        g
+          .rotateX(-Math.PI / 2)
+          .scale(1, 0.72, 1)
+          .translate(0, 0.14, at),
+        c,
+      );
+    };
+  p.put(
+    x,
+    z,
+    0,
+    () => {
+      vault(0.54, 0.86, 0, '#c3cace');
+      for (let i = 0; i <= 6; i++) vault(0.546, 0.014, (i / 6 - 0.5) * 0.86, '#a4aeb3');
+      for (const e of [-1, 1]) k.box(e * 0.535, 0, 0, 0.014, 0.15, 0.86, '#c3cace');
+      for (const e of [-1, 1]) {
+        const c = open && e < 0 ? '#23282d' : '#e6eaeb',
+          wall = new T.CircleGeometry(0.535, 28, 0, Math.PI);
+        if (e < 0) wall.rotateY(Math.PI);
+        k.add(wall.scale(1, 0.72, 1).translate(0, 0.14, e * 0.425), c).box(0, 0, e * 0.425, 1.07, 0.145, 0.006, c);
+      }
+      if (open) {
+        // Doors pushed aside, lamps on inside, an engine on its trolley and the tool chest.
+        for (const e of [-1, 1]) k.box(e * 0.43, 0, -0.435, 0.2, 0.36, 0.012, door);
+        k.box(0, 0.38, -0.426, 0.5, 0.012, 0.008, '#fff0c0', 0.8)
+          .box(-0.16, 0.03, -0.5, 0.06, 0.06, 0.12, '#d5dadd')
+          .box(-0.16, 0, -0.5, 0.08, 0.02, 0.14, '#33373b')
+          .box(0.16, 0, -0.49, 0.12, 0.09, 0.05, '#c8543f')
+          .box(0.16, 0.09, -0.49, 0.126, 0.006, 0.056, '#8b979d');
+      } else {
+        for (let i = 0; i < 6; i++)
+          k.box(-0.4 + i * 0.16, 0, -0.432, 0.15, 0.37 - Math.abs(i - 2.5) * 0.045, 0.012, door).box(
+            -0.32 + i * 0.16,
+            0,
+            -0.439,
+            0.006,
+            0.3,
+            0.004,
+            '#59636a',
+          );
+        k.box(0, 0.41, -0.435, 0.44, 0.055, 0.01, WHITE);
+      }
+    },
+    s,
+    0.02,
+  );
+}
+/** Airport of any size, drawn from the same plan as the planes that roll on it: see airfields.ts. */
+function airfield(p: Plot, f: Airfield, big: boolean) {
+  const { k, L } = p,
+    { scale: q, exit: E, runway: R } = f,
+    [home] = f.rows,
+    TAR = '#6a6e72',
+    YELLOW = '#f0c53a',
+    // Tarmac laid a hair higher than the grass, lines a hair higher than the tarmac.
+    line = (x: number, z: number, w: number, d: number, c = YELLOW) => k.box(x, 0.0262, z, w, 0.0016, d, c),
+    top = Math.min(...f.rows.map((r) => r.lane)),
+    end = home.z + 0.62 * q,
+    wide = Math.max(...home.xs) + 0.62 * q;
+  p.ground(LAWN).runway(R, L * 2 - 0.24, 0.62 * q);
+  // Numbers and touchdown marks at both ends.
+  for (const s of [-1, 1])
+    for (const e of [-1, 1])
+      for (let i = 0; i < 3; i++)
+        line(s * (L - 0.75 - i * 0.24), R + e * (0.1 + i * 0.02) * q, 0.13, 0.03 * q, '#ffffff');
+  for (const s of [-1, 1]) {
+    p.flat(s * E, (R + home.lane) / 2 + 0.05, 0.26 * q, home.lane - R - 0.1, TAR);
+    line(s * E, (R + home.lane) / 2, 0.014, home.lane - R);
+    // One holds here until the runway is free.
+    line(s * E, R + 0.46 * q, 0.24 * q, 0.012).box(s * E, 0.0262, R + 0.5 * q, 0.24 * q, 0.0016, 0.012, YELLOW);
+    for (let i = 0; i < 8; i++)
+      for (const e of [-1, 1])
+        k.cyl(
+          s * E + e * 0.16 * q,
+          0.02,
+          R + 0.45 * q + (i / 7) * (home.lane - R - 0.6 * q),
+          0.008,
+          0.007,
+          0.02,
+          '#4f8fd0',
+          10,
+        );
+  }
+  p.flat(0, (top + end) / 2 + 0.06, wide * 2, end - top + 0.14 * q, '#b7bab8');
+  for (const r of f.rows) {
+    p.flat(0, r.lane, E * 2 + 0.26 * q, 0.26 * q, TAR);
+    line(0, r.lane, E * 2, 0.014);
+    for (const x of r.xs) {
+      line(x, (r.lane + r.z) / 2 + 0.17 * q, 0.012, r.z - r.lane + 0.34 * q);
+      line(x, r.z + 0.36 * q, 0.1, 0.014);
+      for (const e of [-1, 1]) line(x + e * 0.545 * q, r.z, 0.008, 1.05 * q, '#ffffff');
+      // Cones, power unit and baggage train wait beside the nose.
+      k.box(x - 0.34 * q, 0.024, r.z + 0.42 * q, 0.07, 0.045, 0.045, '#e6b23a').box(
+        x - 0.34 * q,
+        0.069,
+        r.z + 0.42 * q,
+        0.05,
+        0.012,
+        0.035,
+        '#59636a',
+      );
+      for (let i = 0; i < 3; i++)
+        k.box(x - 0.44 * q, 0.036, r.z + (0.28 - i * 0.09) * q, 0.045, 0.03, 0.06, i % 2 ? '#a9835a' : '#5d7180').box(
+          x - 0.44 * q,
+          0.026,
+          r.z + (0.28 - i * 0.09) * q,
+          0.05,
+          0.01,
+          0.066,
+          '#33373b',
+        );
+      for (const e of [-1, 1]) k.cyl(x + e * 0.5 * q, 0.024, r.z - 0.4 * q, 0.008, 0.001, 0.028, '#e2683c', 10);
+    }
+  }
+  // Terminal: glass between white ribs under a roof like a wing, a bridge to the door of each plane.
+  const D = big ? 1.05 : Math.min(0.62, L - end - 0.95),
+    z = end + 0.14 + D / 2,
+    W = wide * 2 - (big ? 0.6 : 0.5),
+    H = big ? 0.52 : 0.4,
+    m = Math.round(W / 0.24);
+  k.box(0, 0.02, z, W, H, D, '#dfe6e9')
+    .box(0, 0.05, z, W + 0.012, H * 0.42, D + 0.012, GLASS, 0.45)
+    .box(0, 0.05 + H * 0.5, z, W + 0.012, H * 0.38, D + 0.012, GLASS, 0.45)
+    .box(0, 0.02 + H * 0.46, z, W + 0.03, 0.022, D + 0.03, WHITE);
+  for (let i = 0; i <= m; i++)
+    for (const e of [-1, 1]) k.box((i / m - 0.5) * W, 0.02, z + e * (D / 2 + 0.008), 0.014, H, 0.016, WHITE);
+  k.add(arch(W + 0.24, D + 0.22, 0.13 * (big ? 1.6 : 1)).translate(0, 0.02 + H, z), '#eef2f3');
+  for (let i = 0; i < Math.round(W / 0.7); i++)
+    k.box(
+      ((i + 0.5) / Math.round(W / 0.7) - 0.5) * W,
+      0.02 + H + 0.12 * (big ? 1.6 : 1),
+      z,
+      0.3,
+      0.02,
+      D * 0.3,
+      '#6f8fa3',
+      0.35,
+    );
+  for (const x of home.xs) {
+    // The bridge leaves the first floor, stands on two legs, and ends in a hood against the fuselage.
+    const from = end + 0.14,
+      X = x + 0.17 * q,
+      to = home.z + 0.33 * q;
+    k.box(X, 0.115, (from + to) / 2, 0.075, 0.075, from - to, '#e4e9eb')
+      .box(X, 0.13, (from + to) / 2, 0.079, 0.035, (from - to) * 0.9, '#3a5a6e', 0.4)
+      .box(X - 0.05 * q, 0.11, to, 0.12 * q, 0.09, 0.09, '#c9d2d6')
+      .box(X - 0.1 * q, 0.108, to, 0.02, 0.094, 0.094, '#33373b');
+    for (const u of [0.15, 0.8]) k.box(X, 0.02, to + (from - to) * u, 0.02, 0.1, 0.02, STEEL);
+  }
+  // Doors on the street side, canopy, sign.
+  const front = z + D / 2;
+  k.box(0, 0.16, front + 0.11, W * 0.62, 0.014, 0.22, WHITE).box(
+    0,
+    0.174,
+    front + 0.215,
+    W * 0.62,
+    0.02,
+    0.01,
+    '#3f7fa8',
+  );
+  for (let i = 0; i < 6; i++) k.cyl(((i / 5) * 2 - 1) * W * 0.29, 0.02, front + 0.2, 0.008, 0.008, 0.14, STEEL, 12);
+  for (let i = 0; i < 4; i++) k.box((i - 1.5) * W * 0.14, 0.03, front + 0.013, 0.11, 0.11, 0.006, '#23323c', 0.2);
+  // Tower, hangars, fuel, fire tender, all beyond the wings of whoever rolls by.
+  const side = L - 0.62;
+  p.tower(side, end + (big ? 1.4 : 0.35), big ? 1.9 : 1.15);
+  if (f.rows.length > 1) {
+    hangar(p, -side + (big ? 0 : 0.02), home.z + (big ? -0.05 : 0.1), big ? 1.12 : 1.02, true, '#3f7fa8');
+    if (big) {
+      hangar(p, side, home.z - 0.05, 1.12, false, '#3f7fa8');
+      hangar(p, -side, home.z + 1.4, 1.12, false, '#3f7fa8');
+    } else p.block(side, home.z - 0.05, 0.7, 0.5, 2, '#dfe3e2', '#59636a', 0.2);
+    for (let i = 0; i < (big ? 4 : 3); i++) p.tank(-L + 0.3 + i * 0.34, L - 0.32, 0.12, 0.26, WHITE, '#3f7fa8');
+  }
+  // Windsock near the runway, floodlights over the apron.
+  sock(k, -L + 0.3, R + 0.62 * q);
+  for (const r2 of f.rows)
+    for (let i = 0; i < r2.xs.length - 1; i++) {
+      const x = (r2.xs[i] + r2.xs[i + 1]) / 2;
+      if (r2 === home)
+        k.cyl(x, 0.02, end + 0.05, 0.009, 0.007, 0.5, '#8b979d', 12).box(
+          x,
+          0.5,
+          end + 0.02,
+          0.11,
+          0.028,
+          0.03,
+          '#fff3cf',
+          1,
+        );
+    }
+  // Car parks either side of the way to the doors.
+  const depth = L - 0.14 - front - 0.36,
+    P = f.rows.length > 1 ? (L - 1.3) * 0.72 : L * 0.62;
+  if (depth > 0.35) for (const s of [-1, 1]) p.park(s * (P / 2 + 0.3), front + 0.36 + depth / 2, P, depth, 0.7);
+  p.flat(0, front + 0.22 + (L - front - 0.22) / 2, 0.42, L - front - 0.22, ASPH, 1).mouth(0, 0.36, front + 0.3);
+  p.lamp(-0.26, L - 0.3)
+    .lamp(0.26, L - 0.3)
+    .lamp(P + 0.42, L - 0.5)
+    .lamp(-P - 0.42, L - 0.5);
+  if (f.rows.length > 1)
+    p.row(L - 0.2, L - 0.9, L - 0.2, L - 0.2, 3).row(P + 0.62, L - 0.16, L - 0.4, L - 0.16, big ? 4 : 2);
+}
+/** Roof curved from front to back, closed at both ends. Its foot at 0, seen from every side. */
+function arch(w: number, d: number, h: number) {
+  const s = new T.Shape(),
+    N = 20,
+    at = (i: number): P2 => [(i / N - 0.5) * d, 0.02 + Math.cos((i / N - 0.5) * Math.PI) ** 0.8 * h];
+  s.moveTo(-d / 2, 0);
+  for (let i = 0; i <= N; i++) s.lineTo(...at(i));
+  s.lineTo(d / 2, 0);
+  const g = new T.ExtrudeGeometry(s, { depth: w, bevelEnabled: false, steps: 1 });
+  return g.translate(0, 0, -w / 2).rotateY(Math.PI / 2);
+}
+/** Windsock on its mast. */
+function sock(k: Kit, x: number, z: number) {
+  k.cyl(x, 0.02, z, 0.01, 0.008, 0.42, '#d5d9da', 12);
+  for (let i = 0; i < 4; i++) {
+    const g = new T.CylinderGeometry(0.034 - i * 0.004, 0.038 - i * 0.004, 0.05, 14, 1, false).rotateZ(
+      Math.PI / 2 + 0.12,
+    );
+    k.add(g.translate(x + 0.04 + i * 0.05, 0.42 - i * 0.006, z), i % 2 ? WHITE : '#e2683c');
+  }
+}
+/** The base of before 1.9, too small for a runway. */
+function station(p: Plot) {
+  const { k } = p;
+  p.ground('#c3bfb2').flat(0.65, 0.55, 1.4, 1.5, '#8d9296', 1);
+  p.shed(-0.75, -0.75, 1.2, 0.5, 1.0, '#a84c3c', '#56636d', false, '#f3efe6').block(
+    0.75,
+    -0.95,
+    1.1,
+    0.5,
+    2,
+    WHITE,
+    RED,
+  );
+  // Its planes stand in front of the shed, see Life.
+  k.cyl(-0.85, 0.021, 0.75, 0.36, 0.36, 0.006, '#59636a', 22)
+    .cyl(-0.85, 0.024, 0.75, 0.31, 0.31, 0.005, '#6a7278', 22)
+    .box(-0.92, 0.03, 0.75, 0.03, 0.002, 0.24, '#ffffff', 0.5)
+    .box(-0.78, 0.03, 0.75, 0.03, 0.002, 0.24, '#ffffff', 0.5)
+    .box(-0.85, 0.03, 0.75, 0.12, 0.002, 0.03, '#ffffff', 0.5);
+  k.box(1.2, 0.02, -0.35, 0.24, 1.0, 0.24, '#a84c3c').windows(1.2, 0.05, -0.35, 0.24, 0.24, 4, 0.24, 1, 1);
+  k.van(-0.6, -0.05, RED, '#ffffff').van(-0.95, -0.05, RED, '#ffffff');
+  p.fence(0.1, '#8b979d', [0, 0.8]).lamp(0, 1.2);
+}
 const PLANS: Record<string, (p: Plot) => void> = {
   farm(p) {
     const { k, L, v } = p,
@@ -460,6 +697,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
     p.ground('#8dbb62');
     // Farmyard on one side of the street, a dirt track to the far fields.
     p.flat(m * 1.75, L - 1.15, 2.2, 2.1, DIRT, 1).flat(m * 0.5, 0, 0.3, p.n - 0.1, DIRT, 1);
+    p.mouth(m * 2.15, 0.4, L - 0.62);
     p.shed(m * 2.2, L - 1.6, 1.1, 0.46, 0.75, barn, '#5f6a4c', true, '#f3efe6');
     p.put(m * 1.25, L - 0.65, m * -0.5 * Math.PI, () => {
       k.box(0, 0.02, 0, 0.62, 0.32, 0.46, '#f4ecd8').windows(0, 0.05, 0, 0.62, 0.46, 1, 0.27, 4, 3);
@@ -1391,66 +1629,8 @@ const PLANS: Record<string, (p: Plot) => void> = {
     p.truck(0.25, -0.8, 0.1, '#3b7a9e').truck(0.25, 0.2, 3.1, '#c8543f').truck(-0.1, 1.2, 1.4, '#d9a53a');
     for (let i = 0; i < 5; i++) k.box(1.0 + (i % 3) * 0.17, 0.02, 0.8 + (i % 2) * 0.17, 0.14, 0.11, 0.14, '#a9835a');
   },
-  airport(p) {
-    const { k, L } = p;
-    p.ground('#8dbb62').runway(-1.9, 4.8, 0.62);
-    p.flat(0, -1.2, 4.2, 0.2, '#6a6e72')
-      .flat(-1.7, -1.45, 0.2, 0.5, '#6a6e72')
-      .flat(1.7, -1.45, 0.2, 0.5, '#6a6e72')
-      .flat(0.1, -0.1, 4.4, 1.9, '#b7bab8');
-    k.box(-0.3, 0.02, 1.15, 2.6, 0.36, 0.6, WHITE)
-      .windows(-0.3, 0.05, 1.15, 2.6, 0.6, 1, 0.32, 18, 4, GLASS, 0.86)
-      .box(-0.3, 0.38, 1.15, 2.74, 0.05, 0.76, '#3f7fa8')
-      .box(-0.3, 0.43, 1.15, 1.6, 0.08, 0.36, '#dfe6e9');
-    for (const x of [-1.15, -0.1, 0.9]) {
-      k.box(x + 0.24, 0.13, 0.66, 0.07, 0.08, 0.44, '#c9d0d2').box(x + 0.24, 0.02, 0.5, 0.05, 0.12, 0.05, STEEL);
-      if (p.r() < 0.85) p.plane(x, 0.25, Math.PI, 0.95);
-    }
-    p.plane(-1.9, -0.6, 2.2, 0.6).plane(-1.9, 0, 1.9, 0.6);
-    p.tower(1.35, 0.95, 1.2)
-      .shed(1.95, -0.1, 0.8, 0.36, 0.75, '#c3cace', STEEL)
-      .shed(1.95, 0.85, 0.7, 0.32, 0.6, '#c3cace', STEEL);
-    p.park(-1.2, 2.05, 1.9, 0.75, 0.75).park(0.9, 2.05, 1.7, 0.75, 0.6).flat(-0.12, 2, 0.24, 0.95, ASPH, 1);
-    k.van(0.6, 0.35, '#e0a93a', '#39424a')
-      .cyl(-L + 0.3, 0.02, 0.8, 0.012, 0.012, 0.4, '#8b979d', 5)
-      .box(-L + 0.4, 0.38, 0.8, 0.2, 0.05, 0.05, '#e2683c');
-    p.row(-2.35, 1.2, -2.35, 2.35, 5).row(2.3, 1.5, 2.3, 2.35, 4);
-  },
-  intl(p) {
-    const { k, L } = p;
-    p.ground(LAWN).runway(-2.85, 6.8, 0.72);
-    p.flat(0, -2.1, 6.2, 0.24, '#6a6e72').flat(0, -0.45, 6.2, 2.7, '#b7bab8');
-    for (const x of [-2.8, 0, 2.8]) p.flat(x, -2.35, 0.24, 0.6, '#6a6e72');
-    // Terminal shaped like a wing, two piers full of jets.
-    for (let i = 0; i < 11; i++) {
-      const u = (i - 5) / 5,
-        x = u * 2.2 - 0.3,
-        h = 0.42 + (1 - u * u) * 0.26;
-      k.box(x, 0.02, 1.35 + u * u * 0.22, 0.46, h, 0.8, WHITE)
-        .box(x, 0.06, 1.76 + u * u * 0.22, 0.42, h - 0.08, 0.012, GLASS, 0.5)
-        .box(x, 0.02 + h, 1.35 + u * u * 0.22, 0.47, 0.04, 0.95, i % 2 ? '#ffffff' : '#dfe6e9');
-    }
-    for (const x of [-1.6, 1.0]) {
-      k.box(x, 0.1, 0.1, 0.26, 0.24, 1.8, WHITE)
-        .windows(x, 0.1, 0.1, 0.26, 1.8, 1, 0.24, 2, 14, GLASS, 0.86)
-        .box(x, 0.34, 0.1, 0.32, 0.03, 1.86, '#3f7fa8');
-      for (const s of [-1, 1])
-        for (const z of [-0.45, 0.45]) {
-          k.box(x + s * 0.22, 0.13, z + 0.22, 0.22, 0.07, 0.07, '#c9d0d2');
-          if (p.r() < 0.88) p.plane(x + s * 0.72, z, s * (Math.PI / 2) + Math.PI, 1);
-        }
-    }
-    p.tower(2.45, 0.9, 1.7);
-    for (const z of [-0.9, 0.05]) p.shed(2.85, z, 0.95, 0.46, 0.8, '#c3cace', STEEL);
-    p.plane(-2.9, -0.9, 2, 0.6).plane(-2.9, -0.1, 1.7, 0.6);
-    p.block(-2.6, 2.4, 1.2, 0.9, 5, '#c9cbc4', '#59636a', 0.17).block(2.5, 2.4, 0.9, 0.7, 7, '#dfe9ea', '#23406f');
-    p.park(-0.75, 2.7, 2.1, 1.1, 0.75).park(1.2, 2.7, 1.3, 1.1, 0.75);
-    for (let i = 0; i < 4; i++) p.tank(-3.1, 0.7 + i * 0.32, 0.13, 0.28);
-    p.row(-L + 0.15, 3.35, -2.1, 3.35, 5)
-      .row(2.1, 3.35, L - 0.15, 3.35, 5)
-      .lamp(0.4, 3.2)
-      .lamp(-1.9, 2.1);
-  },
+  airport: (p) => airfield(p, airfieldOf('airport', p.n)!, false),
+  intl: (p) => airfield(p, airfieldOf('intl', p.n)!, true),
   airbase(p) {
     const { k, L } = p;
     p.ground('#9aa67c').runway(-1.9, 4.8, 0.55);
@@ -1650,35 +1830,58 @@ const PLANS: Record<string, (p: Plot) => void> = {
     p.row(-0.92, 0.9, 0.92, 0.92, 2, 1);
   },
   rescue(p) {
-    const { k } = p;
-    p.ground('#c3bfb2').flat(0.65, 0.55, 1.4, 1.5, '#8d9296', 1);
-    p.shed(-0.75, -0.75, 1.2, 0.5, 1.0, '#a84c3c', '#56636d', false, '#f3efe6').block(
-      0.75,
-      -0.95,
-      1.1,
-      0.5,
-      2,
-      WHITE,
-      RED,
-    );
-    // Water bomber on its stand, helicopter pad, training tower.
-    p.put(0.65, 0.45, 0.35, () => {
-      k.box(0, 0.06, 0, 0.17, 0.17, 0.92, '#e8b030')
-        .box(0, 0.22, 0.12, 1.25, 0.022, 0.2, '#d8433b')
-        .box(0, 0.2, -0.4, 0.02, 0.24, 0.15, '#d8433b')
-        .box(0, 0.42, -0.4, 0.44, 0.016, 0.12, '#e8b030')
-        .box(0, 0.17, 0.4, 0.12, 0.05, 0.1, '#26445a');
-      for (const s of [-1, 1])
-        k.box(s * 0.28, 0.16, 0.2, 0.09, 0.09, 0.22, '#e8b030').box(s * 0.28, 0.12, 0.32, 0.3, 0.012, 0.012, '#33373b');
-    });
-    k.cyl(-0.85, 0.021, 0.75, 0.36, 0.36, 0.006, '#59636a', 22)
-      .cyl(-0.85, 0.024, 0.75, 0.31, 0.31, 0.005, '#6a7278', 22)
-      .box(-0.92, 0.03, 0.75, 0.03, 0.002, 0.24, '#ffffff', 0.5)
-      .box(-0.78, 0.03, 0.75, 0.03, 0.002, 0.24, '#ffffff', 0.5)
-      .box(-0.85, 0.03, 0.75, 0.12, 0.002, 0.03, '#ffffff', 0.5);
-    k.box(1.2, 0.02, -0.35, 0.24, 1.0, 0.24, '#a84c3c').windows(1.2, 0.05, -0.35, 0.24, 0.24, 4, 0.24, 1, 1);
-    k.van(-0.6, -0.05, RED, '#ffffff').van(-0.95, -0.05, RED, '#ffffff');
-    p.fence(0.1, '#8b979d', [0, 0.8]).lamp(0, 1.2);
+    if (p.L < FIELD / 2) return station(p);
+    const { k, L } = p;
+    // Runway and taxiway at the back, four stands on the apron, hangars, the watchtower, and the basin where tanks are filled.
+    p.ground(LAWN).runway(RUNWAY, 4.8, 0.62);
+    p.flat(0, -1.28, 4.4, 0.18, '#6a6e72').flat(0, -0.42, 4.5, 1.4, '#b7bab8');
+    for (const x of [-2.1, 2.1]) p.flat(x, -1.5, 0.2, 0.4, '#6a6e72');
+    for (const [x, z] of STANDS) {
+      // Yellow line to the wheel mark, box around the stand, hydrant and its hose.
+      k.box(x, 0.0262, z - 0.42, 0.014, 0.002, 0.62, '#f0c53a').box(x, 0.0262, z + 0.02, 0.1, 0.002, 0.014, '#f0c53a');
+      for (const s of [-1, 1]) k.box(x + s * 0.57, 0.0262, z - 0.02, 0.008, 0.002, 0.86, '#ffffff');
+      k.cyl(x + 0.47, 0.024, z + 0.4, 0.014, 0.012, 0.055, RED, 12).cyl(
+        x + 0.47,
+        0.079,
+        z + 0.4,
+        0.016,
+        0.006,
+        0.012,
+        RED,
+        12,
+      );
+      const hose = new T.TorusGeometry(0.03, 0.006, 6, 16).rotateX(Math.PI / 2);
+      k.add(hose.translate(x + 0.4, 0.032, z + 0.4), '#d9c27a');
+      k.box(x - 0.45, 0.024, z + 0.4, 0.05, 0.05, 0.03, '#d9a53a');
+    }
+    hangar(p, -1.55, 0.92, 1, true, RED);
+    hangar(p, -0.35, 0.92, 1, false, RED);
+    // Crew building with its watch room, briefing terrace and mast.
+    p.block(0.72, 0.98, 0.78, 0.58, 2, WHITE, RED);
+    p.tower(0.72, 0.98, 0.95);
+    // Filling basin: concrete rim, blue water, pumps and red pipes to the stands; retardant tanks beside it.
+    k.box(1.75, 0.02, 0.86, 0.98, 0.05, 0.78, '#c9cbc4').box(1.75, 0.062, 0.86, 0.88, 0.01, 0.68, '#4f9fc0');
+    for (const s of [-1, 1])
+      k.box(1.75 + s * 0.3, 0.07, 0.46, 0.09, 0.05, 0.07, '#3f7fa9').box(
+        1.75 + s * 0.3,
+        0.05,
+        0.38,
+        0.02,
+        0.02,
+        0.16,
+        RED,
+      );
+    k.box(0.02, 0.03, 0.315, 4.1, 0.016, 0.016, RED);
+    for (let i = 0; i < 6; i++) k.box(1.3 + i * 0.18, 0.07, 1.245, 0.012, 0.06, 0.012, '#d5d9da');
+    k.box(1.75, 0.124, 1.245, 0.94, 0.007, 0.007, '#d5d9da');
+    for (const x of [1.42, 1.72, 2.02]) p.tank(x, 1.55, 0.11, 0.3, WHITE, RED);
+    // Windsock, crash tender, cars of the crews, fence and trees.
+    sock(k, -L + 0.25, -1.35);
+    k.van(0.12, 0.62, RED, '#ffffff', 0.3, Math.PI / 2);
+    p.park(-1.2, 2.0, 1.7, 0.7, 0.75).park(1.1, 2.05, 1.6, 0.6, 0.6).flat(0, 2, 0.24, 0.95, ASPH, 1);
+    p.row(-2.35, 1.6, -2.35, 2.35, 3).row(2.33, 1.85, 2.33, 2.35, 2).row(-2.35, 0.5, -2.35, 1.3, 3, 0.9);
+    p.lamp(0.2, 1.62).lamp(-0.96, 0.32);
+    p.fence(0.1, '#8b979d', [0, 0.5]);
   },
   reserve(p) {
     const { k } = p;

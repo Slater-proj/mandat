@@ -354,8 +354,38 @@ export function waterMat(bed: T.Texture, level: number) {
   return m;
 }
 
+/** Trunk of a tree: roots that spread at its foot, a slight sway on the way up, no edges. */
+function bole(k: Kit, foot: number, top: number, h: number, c: string, light: boolean) {
+  if (light) return k.cyl(0, 0, 0, foot, top, h, c, 4);
+  const M = 9,
+    N = 4,
+    p: number[] = [],
+    ix: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N,
+      flare = Math.max(0, 1 - t * 4.5),
+      sway = Math.sin(t * Math.PI * 1.3) * foot * 0.22;
+    for (let j = 0; j <= M; j++) {
+      const a = ((j % M) / M) * Math.PI * 2,
+        r =
+          (foot * 0.82 + (top - foot * 0.82) * t) * (1 + Math.sin(a * 3 + t) * 0.06) +
+          flare * flare * foot * (0.45 + 0.3 * Math.sin(a * 4 + foot * 90));
+      p.push(Math.sin(a) * r + sway, t * h, Math.cos(a) * r + sway * 0.5);
+      if (i && j) {
+        const o = i * (M + 1) + j;
+        ix.push(o - M - 2, o - M - 1, o - 1, o - 1, o - M - 1, o);
+      }
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+  g.setIndex(ix);
+  g.computeVertexNormals();
+  g.userData.round = true;
+  return k.add(g, c);
+}
 export function leafy(light: boolean) {
-  const k = new Kit(3).cyl(0, 0, 0, 0.034, 0.02, 0.26, '#5d4632', 5);
+  const k = bole(new Kit(3), 0.034, 0.02, 0.26, '#5d4632', light);
   if (light) return crown(k, 0.02, 0.36, 0, 0.19, 0.18, 3, 1).build();
   // Two boughs show under the crown.
   for (const [a, l] of [
@@ -375,7 +405,8 @@ export function leafy(light: boolean) {
 /** A leaning bough from the trunk, `at` high, to a place of the crown. */
 function bough(k: Kit, at: number, x: number, y: number, z: number, r: number, c: string) {
   const d = new T.Vector3(x, y - at, z),
-    g = new T.CylinderGeometry(r * 0.5, r, d.length(), 4);
+    g = new T.CylinderGeometry(r * 0.5, r, d.length(), 6);
+  g.userData.round = true;
   g.translate(0, d.length() / 2, 0);
   g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()));
   g.translate(0, at, 0);
@@ -391,7 +422,7 @@ const BOUGHS = [
 ];
 /** Oak, chestnut: a short thick trunk and a crown wider than it is tall. */
 export function oak(light: boolean) {
-  const k = new Kit(19).cyl(0, 0, 0, 0.05, 0.03, 0.2, '#5a4430', light ? 4 : 6);
+  const k = bole(new Kit(19), 0.05, 0.03, 0.2, '#5a4430', light);
   if (light) {
     for (const [x, y, z, w, h] of BOUGHS.slice(0, 4)) crown(k, x, y, z, w * 1.15, h * 1.15, 0, x * 9);
     return k.build();
@@ -405,7 +436,7 @@ export function oak(light: boolean) {
 }
 /** Weeping willow: a low dome from which curtains of thin branches hang nearly to the ground. */
 export function willow(light: boolean) {
-  const k = new Kit(23).cyl(0, 0, 0, 0.04, 0.024, 0.28, '#6b5a44', light ? 4 : 6);
+  const k = bole(new Kit(23), 0.04, 0.024, 0.28, '#6b5a44', light);
   crown(k, 0, 0.4, 0, 0.15, 0.1, light ? 0 : 9, 2.7);
   const n = light ? 14 : 38;
   for (let i = 0; i < n; i++) {
@@ -437,7 +468,7 @@ export function willow(light: boolean) {
 }
 /** Lombardy poplar: a flame of upright branches from the ground up. */
 export function column(light: boolean) {
-  const k = new Kit(31).cyl(0, 0, 0, 0.026, 0.012, 0.3, '#77695a', light ? 4 : 5);
+  const k = bole(new Kit(31), 0.026, 0.012, 0.3, '#77695a', light);
   if (light) return crown(k, 0, 0.36, 0, 0.09, 0.28, 0, 1.3).build();
   for (const [y, w, h] of [
     [0.2, 0.08, 0.12],
@@ -452,7 +483,7 @@ export function column(light: boolean) {
 }
 /** Spruce: whorls of drooping branches, shorter and shorter up to the leader, around a dark heart. */
 export function conifer(light: boolean) {
-  const k = new Kit().cyl(0, 0, 0, 0.03, 0.02, 0.16, '#57422f', light ? 4 : 5),
+  const k = bole(new Kit(), 0.03, 0.02, 0.16, '#57422f', light),
     tri = (l: number[][], n: number[], f: number[]) => {
       l.forEach((v, i) => {
         k.p.push(...v);
@@ -704,7 +735,7 @@ export class Finish {
 }
 /** Slim crown on a pale trunk: birch, and poplar once stretched. */
 export function slim(light: boolean) {
-  const k = new Kit(5).cyl(0, 0, 0, 0.019, 0.011, 0.34, '#e6e2d8', 5);
+  const k = bole(new Kit(5), 0.019, 0.011, 0.34, '#e6e2d8', light);
   if (!light) for (const y of [0.07, 0.13, 0.2]) k.box(0.006, y, 0.012, 0.018, 0.007, 0.012, '#3b3a38');
   crown(k, 0, 0.4, 0, 0.105, 0.19, light ? 2 : 13, 2.3);
   // Birch twigs hang.
@@ -712,7 +743,7 @@ export function slim(light: boolean) {
 }
 /** Scots pine: bare reddish trunk under a flat umbrella. */
 export function pine(light: boolean) {
-  const k = new Kit(7).cyl(0, 0, 0, 0.028, 0.017, 0.42, '#96603f', light ? 4 : 6);
+  const k = bole(new Kit(7), 0.028, 0.017, 0.42, '#96603f', light);
   if (light) return crown(k, 0, 0.47, 0, 0.17, 0.08, 2, 3).build();
   k.cyl(0.03, 0.3, 0, 0.01, 0.007, 0.14, '#96603f', 4);
   crown(k, 0.02, 0.5, 0, 0.16, 0.07, 9, 3.1);

@@ -4,21 +4,34 @@
  * bigger the town, the bigger the crowd. Nobody dances through a war, a strike day or a storm.
  */
 import {
+  agenda,
   CELLS,
+  CHILD,
   cx,
   cy,
   ENTRY,
+  FEAST_STYLES,
+  type FeastDTO,
+  type FeastKey,
+  type FeastStyle,
+  feastOf,
   type GatheringKind,
   HOURS,
   MAP,
+  type Sour,
   starCost,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
+  townDay,
 } from '@mandat/shared';
+import { call } from './calls.ts';
 import { housesOf } from './creeds.ts';
+import { harm } from './hazards.ts';
+import { arrest } from './mind.ts';
 import { mark, remember } from './people.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
+import { feastToday, skySeason } from './sky.ts';
 import type { Agent, Building, City, World } from './world.ts';
 
 export interface Gathering {
@@ -33,6 +46,9 @@ export interface Gathering {
   who: number[];
   pair: number[];
   way: number[];
+  /** Which feast, and how it turns: see `Sour`. */
+  feast?: FeastKey;
+  sour?: Sour;
   /** Most people seen at once. */
   peak: number;
 }
@@ -60,6 +76,121 @@ const today = (w: World) => Math.floor(w.tick / TICKS_PER_DAY);
 const grim = (w: World, c: City) =>
   c.policies.includes('martial') || !!c.stoppage || w.wars.some((k) => k.a === c.id || k.b === c.id);
 const stormy = (w: World) => w.weather.kind === 'storm' || w.weather.kind === 'hail';
+
+const idleShare = (c: City) => (c.adults ? 100 * (1 - c.employed / Math.max(1, c.adults - c.seniors)) : 0);
+// --- Feasts of the calendar ------------------------------------------------------------------------
+/** How a feast would go in this town: people without work, without trust, or simply sad have little to celebrate. */
+export function sourness(c: City): Sour {
+  const cross = Math.max(0, 46 - c.mood) * 1.2 + Math.max(0, 40 - c.trust) + Math.max(0, idleShare(c) - 14) * 0.9,
+    calm = c.feasts.guard ? 12 : 0;
+  return cross > 34 + calm ? 2 : cross > 14 ? 1 : 0;
+}
+/** The street nearest to the town hall that can be closed, as long as the crowd needs. */
+function square(w: World, hall: Building, crowd: number): number[] {
+  const n = clamp(Math.ceil(crowd / 26), 3, 9),
+    [x, y] = [hall.x + (hall.n >> 1), hall.y + (hall.n >> 1)];
+  let best: number[] = [],
+    top = 0;
+  for (let i = y - 8; i <= y + 8; i++)
+    for (let j = x - 8; j <= x + 8; j++) {
+      const at = i * MAP + j;
+      if (j < 0 || i < 0 || j >= MAP || i >= MAP || w.road[at] !== 1 || w.rail[at]) continue;
+      const l = stretch(w, at, n),
+        m = l[l.length >> 1],
+        g = Math.min(l.length, n) - Math.hypot(cx(m) - x, cy(m) - y) * 0.3;
+      if (l.length > 1 && (!best.length || g > top)) [best, top] = [l, g];
+    }
+  return best;
+}
+/** Tomorrow is a feast: the town hall puts up the garlands, and those who like company clear their evening. */
+function prepareFeast(w: World, c: City, day: number) {
+  const k = feastToday(w, c, day),
+    hall = w.of(c.id, 'hall')[0];
+  if (!k || !hall || hall.road < 0 || hall.dead) return;
+  const f = feastOf(k),
+    style = FEAST_STYLES[c.feasts.style];
+  if (c.money < c.pop * style.cost + 1200) {
+    w.say(c.id, 'life', `${c.name} n’a plus de quoi organiser : ${f.name}`);
+    c.boost -= 0.8;
+    return;
+  }
+  const sour = sourness(c),
+    want = clamp(Math.round(c.pop * 0.3 * style.crowd * (sour ? 0.55 : 1)), 14, 700),
+    young = k === 'halloween' || k === 'carnival' ? 40 : k === 'noel' ? 18 : 0,
+    who = [...w.people(c.id)]
+      .filter((a) => free(w, a) && (w.age(a) >= 12 || f.from < 19))
+      .map((a) => ({
+        a,
+        g: a.tr.soc + (100 - a.need.fun) * 0.5 + (w.age(a) < CHILD ? young : 0) + a.trust * 0.3 + w.rng.range(0, 45),
+      }))
+      .sort((p, q) => q.g - p.g || p.a.id - q.a.id)
+      .slice(0, want)
+      .map((q) => q.a);
+  if (who.length < FEW) return;
+  const g = add(w, c, 'feast', hall, day, k === 'town' ? `Fête de ${c.name}` : f.name, who);
+  g.at = Math.round((day * 24 + f.from) * TICKS_PER_HOUR);
+  g.until = g.at + Math.round(f.hours * TICKS_PER_HOUR);
+  g.feast = k;
+  g.sour = sour;
+  g.way = square(w, hall, want);
+  w.say(c.id, 'life', `Demain à ${c.name}, ${Math.floor(f.from)} h, ${g.name} : ${f.plan}`, {
+    big: c.player > 0 && k === 'town',
+    ...placeOf(w, hall.id),
+  });
+  if (sour)
+    w.say(
+      c.id,
+      'politics',
+      sour > 1
+        ? `Des appels à gâcher la fête circulent à ${c.name} : « rien à célébrer »`
+        : `Beaucoup boudent la fête à ${c.name} : « ce n’est pas le moment »`,
+      placeOf(w, hall.id),
+    );
+}
+/** Half way through, a town that feels badly governed says so where everybody can hear it. */
+function spoil(w: World, c: City, g: Gathering, l: Agent[], hall: Building) {
+  const cross = [...l].sort((a, b) => a.trust - b.trust || a.id - b.id);
+  for (const a of cross.slice(0, Math.ceil(l.length / 3))) a.trust = clamp(a.trust - 1.5);
+  if (g.sour !== 2 || cross.length < FEW) {
+    w.say(c.id, 'politics', `Sifflets pendant le discours du maire : ${g.name} tourne court`, placeOf(w, hall.id));
+    return;
+  }
+  const guard = (c.cover.police ?? 0) / 100 + (c.feasts.guard ? 0.3 : 0),
+    rough = cross.filter((a) => w.age(a) >= 15).slice(0, clamp(Math.round(l.length / 12), 3, 24));
+  let hurt = 0,
+    held = 0;
+  for (const a of rough)
+    if (w.rng.chance(guard * 0.35)) {
+      arrest(w, a, c, 'dégradations');
+      held++;
+    } else {
+      const v = w.rng.pick(l);
+      if (w.rng.chance(0.4 - guard * 0.2) && v.id !== a.id && w.agents.has(v.id)) {
+        hurt++;
+        harm(w, v, w.rng.range(5, 24), 'Pris·e dans une bagarre à la fête', 'une rixe');
+      }
+    }
+  const bill = Math.round(rough.length * 45 * (1 - Math.min(0.7, guard)));
+  c.money -= bill;
+  c.boost -= 1.5;
+  if (rough.length > 1) call(w, c, 'brawl', { b: hall, who: rough[0], by: rough[1] });
+  w.fx.push({ k: 'street', t: 'smash', x: hall.x + hall.n / 2, y: hall.y + hall.n / 2, d: hall.id });
+  w.say(
+    c.id,
+    'crime',
+    `${g.name} dégénère à ${c.name} : stands renversés, ${hurt} blessé${hurt > 1 ? 's' : ''}, ${held} interpellé${held > 1 ? 's' : ''}, ${bill} € de dégâts`,
+    { big: c.player > 0, ...placeOf(w, hall.id) },
+  );
+}
+export function setFeasts(c: City, style: FeastStyle, guard: boolean): Result {
+  c.feasts = { style, guard };
+  return ok(`Fêtes : ${FEAST_STYLES[style].name.toLowerCase()}${guard ? ', avec la police' : ''}`);
+}
+export const feastsDTO = (w: World, c: City): FeastDTO => ({
+  ...c.feasts,
+  next: w.opts.festivals ? agenda(w.tick, townDay(c.id, w.seed), skySeason(w)) : [],
+  sour: sourness(c),
+});
 
 const placeOf = (w: World, id: number) => {
   const b = w.buildings.get(id)!;
@@ -122,14 +253,17 @@ export function invite(w: World, c: City): Result {
 
 // --- Street parties ------------------------------------------------------------------------------
 /** A straight stretch of plain street in front of a house, without a crossing in the middle of the tables. */
-function stretch(w: World, from: number): number[] {
+function stretch(w: World, from: number, long = LONG): number[] {
   const plain = (i: number) => i >= 0 && i < CELLS && w.road[i] === 1 && !w.rail[i],
-    legs = (i: number) => [1, -1, MAP, -MAP].filter((d) => plain(i + d)).length;
+    // Neither a crossing nor a bend: tables and stalls need a straight kerb.
+    open = (i: number, d: number) =>
+      plain(i) && plain(i - d) && plain(i + d) && [1, MAP].every((e) => e === d || !(w.road[i + e] || w.road[i - e]));
   let best: number[] = [];
   for (const d of [1, MAP]) {
+    if (!open(from, d)) continue;
     const l = [from];
     for (const s of [1, -1])
-      for (let i = from + d * s, n = 0; n < 3 && l.length < LONG && plain(i) && legs(i) === 2; i += d * s, n++)
+      for (let i = from + d * s, n = 0; n < long / 2 && l.length < long && open(i, d); i += d * s, n++)
         s > 0 ? l.push(i) : l.unshift(i);
     if (l.length > best.length) best = l;
   }
@@ -189,6 +323,7 @@ export function betroth(w: World, a: Agent, o: Agent): boolean {
 export function gatheringsDaily(w: World, c: City) {
   if (c.pop < 60 || !w.opts.festivals || grim(w, c)) return;
   const day = today(w) + 1;
+  if (feastToday(w, c, day)) return prepareFeast(w, c, day);
   if (day % 7 < 5) return;
   if (c.pop > 140 && (c.cool.concert ?? 0) <= day && w.rng.chance(0.45)) concert(w, c, day, false);
   if ((c.cool.block ?? 0) <= day && w.weather.temp > 7 && w.rng.chance(0.4)) party(w, c, day);
@@ -207,7 +342,11 @@ export function awaited(w: World, a: Agent): { g: Gathering; h: number } | null 
 }
 /** How much they want to be there. Nobody misses their own wedding. */
 export const eager = (g: Gathering, a: Agent) =>
-  g.pair.includes(a.id) ? 220 : g.kind === 'wedding' ? 120 : (g.kind === 'concert' ? 78 : 82) + a.tr.soc * 0.3;
+  g.pair.includes(a.id)
+    ? 220
+    : g.kind === 'wedding'
+      ? 120
+      : (g.kind === 'concert' ? 78 : g.kind === 'feast' ? (g.sour ? 62 : 80) : 82) + a.tr.soc * 0.3;
 export const attending = (w: World, g: Gathering): Agent[] =>
   g.who
     .map((id) => w.agents.get(id))
@@ -246,6 +385,7 @@ export function gatheringsHourly(w: World) {
       c.boost -= 0.5;
       return false;
     }
+    if (g.sour && w.tick === g.at + 2 * TICKS_PER_HOUR) spoil(w, c, g, l, b);
     if (w.tick < g.until) return true;
     over(w, c, g, l, b);
     return false;
@@ -255,6 +395,7 @@ const LOST: Record<GatheringKind, string> = {
   concert: 'Concert annulé',
   street: 'Fête de quartier annulée',
   wedding: 'Mariage reporté',
+  feast: 'Fête annulée',
 };
 function over(w: World, c: City, g: Gathering, l: Agent[], b: Building) {
   const at = { x: b.x, y: b.y };
@@ -270,6 +411,26 @@ function over(w: World, c: City, g: Gathering, l: Agent[], b: Building) {
     return;
   }
   if (g.peak < FEW) return;
+  if (g.kind === 'feast') {
+    const f = feastOf(g.feast!),
+      style = FEAST_STYLES[c.feasts.style];
+    if (!g.sour)
+      c.boost +=
+        f.joy *
+        style.joy *
+        (c.policies.includes('traditions') ? 1.5 : 1) *
+        Math.min(1.5, w.opts.festivals) *
+        clamp((g.peak / Math.max(1, c.pop)) * 6, 0.4, 1.2);
+    // Stall keepers did well too: the town takes its share.
+    c.money += Math.round(g.peak * (g.sour ? 0.4 : 1.6));
+    w.say(
+      c.id,
+      'life',
+      `${g.name} : ${g.peak} personnes ${g.sour ? 'seulement ' : ''}devant la mairie de ${c.name}`,
+      at,
+    );
+    return;
+  }
   // What stays of it: a lighter town, in proportion to those who came.
   c.boost += clamp((g.peak / Math.max(1, c.pop)) * (g.kind === 'concert' ? 9 : 6), 0.3, 2.4);
   if (g.kind === 'concert') {
@@ -292,6 +453,8 @@ export function enjoyed(w: World, a: Agent) {
   n.social = clamp(n.social + 35);
   if (!g) return;
   if (g.kind === 'concert') remember(w, a, `Concert de ${g.name} au stade`, 14);
+  else if (g.kind === 'feast')
+    remember(w, a, g.sour === 2 ? `${g.name}, gâchée par des bagarres` : g.name, g.sour ? 2 : 13);
   else if (g.kind === 'street') remember(w, a, 'Fête avec les voisins, au milieu de la rue', 12);
   else
     remember(

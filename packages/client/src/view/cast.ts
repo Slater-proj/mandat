@@ -234,6 +234,7 @@ export function library(): Promise<void> {
 export const ready = () => !!moves;
 export const clips = () => moves!.clips;
 export const BONES = () => moves!.bones.length;
+export const HEAD = () => B.Head;
 const wardrobe = new Map<string, Promise<Look>>();
 /** The files of one body, fetched once. */
 export function body(id: string): Promise<Look> {

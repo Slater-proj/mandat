@@ -1,9 +1,12 @@
+import type { FeastKey } from './feasts.ts';
+
 /** What brings people together for pleasure: concerts, street parties, weddings. Same words for the server and the map. */
 
 export const GATHERINGS = {
   concert: { name: 'Concert', desc: 'Une scène sur la pelouse du stade, et une ville qui chante faux.' },
   street: { name: 'Fête de quartier', desc: 'La rue est fermée, chacun descend sa table et son plat.' },
   wedding: { name: 'Mariage', desc: 'Les proches attendent devant la porte, les poches pleines de pétales.' },
+  feast: { name: 'Fête', desc: 'Toute la ville devant la mairie, sous les guirlandes.' },
 } as const;
 export type GatheringKind = keyof typeof GATHERINGS;
 /** Hour each one begins, and how many hours it lasts. */
@@ -11,6 +14,8 @@ export const HOURS: Record<GatheringKind, readonly [number, number]> = {
   concert: [20, 3],
   street: [12, 5],
   wedding: [15, 2],
+  // Each feast has hours of its own, see feasts.ts.
+  feast: [15, 6],
 };
 /** Hours after the beginning of a wedding when the doors open and the couple comes out. */
 export const DOORS = 0.8;
@@ -36,4 +41,7 @@ export interface GatheringDTO {
   pair?: [number, number];
   /** Closed stretch of street, cell by cell. */
   way?: number[];
+  /** Which feast, and how it turns: 1 whistles, 2 stalls overturned. */
+  f?: FeastKey;
+  z?: 1 | 2;
 }

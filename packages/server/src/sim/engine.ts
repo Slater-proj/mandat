@@ -77,6 +77,7 @@ import { rumoursDaily } from './rumours.ts';
 import { sitesHourly } from './sites.ts';
 import { feteDaily, feteHourly } from './sky.ts';
 import { speechTick, vowDaily } from './speech.ts';
+import { fleetOrder, squadronDaily } from './squadron.ts';
 import { deal, squatsDaily } from './squats.ts';
 import { austerity } from './steward.ts';
 import { refreshLines, transportDaily } from './transport.ts';
@@ -396,6 +397,7 @@ const TOWN: CityJob[] = [
     feteDaily(w, c);
     gatheringsDaily(w, c);
     creedsDaily(w, c);
+    squadronDaily(w, c);
     marvelsDaily(w, c);
     livesDaily(w, c);
     humoursDaily(w, c);
@@ -437,6 +439,8 @@ function street(w: World, c: City) {
   if (m) apply(w, c, { k: 'march', id: m.id, v: temper(w, c, m) });
   const line = creedLine(c);
   if (line !== c.creeds.line) apply(w, c, { k: 'creeds', v: line });
+  const plane = fleetOrder(w, c);
+  if (plane) apply(w, c, { k: 'plane', ...plane });
   const u = parley(w, c);
   if (u) apply(w, c, { k: 'union', ...u });
   // The deputy speaks to the press with their own honesty, an NPC mayor with theirs.

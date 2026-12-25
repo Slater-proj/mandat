@@ -194,6 +194,7 @@ export const S = {
     heat: [],
     herds: [],
     crews: [],
+    planes: [],
     calls: [],
     marches: [],
     squats: [],
