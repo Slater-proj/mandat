@@ -24,7 +24,7 @@ import {
 import { die } from './city.ts';
 import { talent } from './crafts.ts';
 import { pit } from './crater.ts';
-import { crouch, follow } from './lead.ts';
+import { crouch, follow, veiled } from './lead.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
@@ -110,7 +110,8 @@ export function shelter(w: World, t: Unit): number {
     X = cx(i),
     Y = cy(i);
   if (w.wall[i] || nearWall(w, t)) return 0.5;
-  if (!onFoot(t)) return 1;
+  const fog = veiled(w, t) ? 0.5 : 1;
+  if (!onFoot(t)) return fog;
   let k = w.tree[i] || w.rubble[i] ? 0.7 : 1,
     rim = 0;
   for (const [a, b] of SIDES) {
@@ -121,7 +122,7 @@ export function shelter(w: World, t: Unit): number {
   }
   // A shell hole, or a trench dug by the engineers.
   if (rim >= 3) k = Math.min(k, 0.55);
-  return k;
+  return k * fog;
 }
 /** What damage and fear leave of a unit: speed, then firepower. Squads crawl under fire, vehicles lose a track. */
 export function shape(u: Unit): { go: number; fire: number } {
@@ -374,7 +375,7 @@ function towers(w: World, c: City, foe: number) {
   }
 }
 /** Best enemy in range: the one this weapon hurts most, weakened ones first. */
-function prey(
+export function prey(
   w: World,
   at: { x: number; y: number },
   foe: number,
@@ -570,7 +571,7 @@ const SIDES = [
 /** What fighting on one's own land is worth. */
 const HOME = 1.3;
 /** Fires at a unit. */
-function engage(w: World, u: Unit, t: Unit) {
+export function engage(w: World, u: Unit, t: Unit) {
   const d = UNITS[u.k];
   u.cd = 6;
   shot(w, u, t.x, t.y);

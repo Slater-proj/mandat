@@ -1,7 +1,8 @@
-import { idx, LEAD } from '@mandat/shared';
+import { hidden, idx, LEAD, workAt } from '@mandat/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { warTick } from '../src/sim/battle.ts';
+import { shelter, warTick, wound } from '../src/sim/battle.ts';
 import { apply } from '../src/sim/commands.ts';
+import { follow } from '../src/sim/lead.ts';
 import { declareWar, enlist } from '../src/sim/war.ts';
 import type { City, Unit, World } from '../src/sim/world.ts';
 import { withPlayer } from './helpers.ts';
@@ -81,5 +82,60 @@ describe('une unité menée par le joueur', () => {
     w.wars.length = 0;
     expect(news({ x: X + 1 }).ok).toBe(true);
     expect(news({ n: 3, foe: e.id }).ok).toBe(false);
+  });
+  it('derrière un vrai muret, on encaisse moins ; derrière un mur inventé, autant', () => {
+    const g = { at: w.at, road: w.road, rail: w.rail, wall: w.wall, tree: w.tree, owner: w.owner, wet: () => false };
+    let at: [number, number] | null = null;
+    for (let y = Y - 8; y <= Y + 8; y++)
+      for (let x = X - 8; x <= X + 8; x++) {
+        const q = workAt(g, idx(x, y));
+        if (q) at ??= [q.x + Math.sin(q.a) * (q.wide + 0.05), q.y + Math.cos(q.a) * (q.wide + 0.05)];
+      }
+    expect(at).not.toBeNull();
+    [u.x, u.y] = at!;
+    const loss = (o: object) => {
+      u.hp = 45;
+      u.sup = 0;
+      news({ s: 1, ...o });
+      wound(w, u, 10);
+      return 45 - u.hp;
+    };
+    expect(loss({ cover: true })).toBeLessThan(loss({}) * 0.7);
+    [u.x, u.y] = [X + 0.02, Y + 0.02];
+    if (!hidden(g, u.x, u.y)) expect(loss({ cover: true })).toBeCloseTo(loss({}));
+  });
+  it('un pansement soigne le blessé, jamais les morts, et pas à la chaîne', () => {
+    u.hp = 45 * 0.65;
+    u.sup = 0.3;
+    expect(news({ aid: true }).ok).toBe(true);
+    expect(u.hp).toBeGreaterThan(45 * 0.65);
+    expect(u.hp).toBeLessThanOrEqual(45 * 0.8 + 1e-9);
+    u.hp = 45 * 0.65;
+    expect(news({ aid: true }).ok).toBe(false);
+  });
+  it('un fumigène gêne ceux qui visent, puis se dissipe', () => {
+    const open = shelter(w, u);
+    expect(news({ smoke: true, X: u.x, Y: u.y }).ok).toBe(true);
+    expect(shelter(w, u)).toBeCloseTo(open / 2);
+    expect(news({ smoke: true, X: u.x, Y: u.y }).ok).toBe(false);
+    w.tick += 60;
+    expect(shelter(w, u)).toBeCloseTo(open);
+  });
+  it('les camarades ne tirent que sur ordre, et leur feu cloue l’ennemi au sol', () => {
+    const hp = () => e.hp;
+    e.x = X + 1.4;
+    news();
+    follow(w, u);
+    expect(hp()).toBe(45);
+    news({ squad: 2 });
+    follow(w, u);
+    expect(e.sup).toBeGreaterThan(0.3);
+    const left = hp();
+    expect(left).toBeGreaterThan(44);
+    u.cd = 0;
+    news({ squad: 1 });
+    follow(w, u);
+    expect(hp()).toBeLessThan(left);
+    expect(u.cd).toBeGreaterThan(6);
   });
 });

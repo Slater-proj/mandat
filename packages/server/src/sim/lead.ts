@@ -3,8 +3,38 @@
  * they hit, a few times per second, and believes none of it blindly: pace, reach, line of fire and rate of fire are
  * checked here, and only the simulation takes strength away from anybody.
  */
-import { type Command, cx, cy, idx, inMap, LEAD, type LeadRule, UNITS, VETERANCY, vetOf } from '@mandat/shared';
-import { atWar, blast, cell, d2, enemyOf, flies, hurt, inflict, isLand, mines, occupy, shelter } from './battle.ts';
+import {
+  type Command,
+  cx,
+  cy,
+  type Ground,
+  hidden,
+  idx,
+  inMap,
+  LEAD,
+  type LeadRule,
+  MEN,
+  UNITS,
+  VETERANCY,
+  vetOf,
+} from '@mandat/shared';
+import {
+  atWar,
+  blast,
+  cell,
+  d2,
+  enemyOf,
+  engage,
+  flies,
+  fullHp,
+  hurt,
+  inflict,
+  isLand,
+  mines,
+  occupy,
+  prey as pick,
+  shelter,
+} from './battle.ts';
 import { no, ok, type Result } from './commands.ts';
 import type { City, Unit, World } from './world.ts';
 
@@ -20,6 +50,13 @@ interface Lead {
   left: number;
   /** Tick from which the next grenade can fly. */
   nade: number;
+  /** Behind a wall that is really there. */
+  hid: boolean;
+  /** Orders to the rest of the squad: 0 hold fire, 1 fire at will, 2 keep their heads down. */
+  squad: number;
+  /** Ticks from which wounds can be dressed again, and smoke thrown. */
+  aid: number;
+  fog: number;
 }
 /** Not saved: after a restart, units go back to their orders. */
 const leads = new WeakMap<World, Map<number, Lead>>();
@@ -32,7 +69,30 @@ const all = (w: World) => {
 const SILENT = 4,
   /** A grenade every so many ticks, and how far an arm throws it. */
   NADE = 7,
-  THROW = 2.6;
+  THROW = 2.6,
+  /** Bandages and smoke: ticks between two uses, how long the smoke stays and how wide it spreads. */
+  AID = 20,
+  FOG = 60,
+  THICK = 44,
+  WIDE = 0.9;
+/** Smoke thrown by led squads. Not saved either: it is gone in half a minute. */
+const veils = new WeakMap<World, { x: number; y: number; until: number }[]>();
+/** Is this unit in the smoke? Whoever aims at it aims badly. */
+export function veiled(w: World, u: { x: number; y: number }): boolean {
+  const l = veils.get(w);
+  if (!l?.length) return false;
+  if (l[0].until <= w.tick) l.shift();
+  return l.some((q) => q.until > w.tick && Math.hypot(q.x - u.x, q.y - u.y) < WIDE);
+}
+const ground = (w: World): Ground => ({
+  at: w.at,
+  road: w.road,
+  rail: w.rail,
+  wall: w.wall,
+  tree: w.tree,
+  owner: w.owner,
+  wet: (i) => w.isWater(i),
+});
 export const leadOf = (w: World, u: Unit): Lead | undefined => {
   const l = all(w).get(u.id);
   if (l && w.tick - l.at <= SILENT) return l;
@@ -67,13 +127,57 @@ export function lead(w: World, c: City, q: Extract<Command, { k: 'lead' }>): Res
   if (land >= 0 && land !== c.id && land !== foe && !c.allies.includes(land))
     return no(`Demi-tour : ce territoire appartient à ${w.cities[land].name}`);
   let l = all(w).get(u.id);
-  if (!l) all(w).set(u.id, (l = { x: u.x, y: u.y, s: 0, at: w.tick, until: 0, left: 0, nade: 0 }));
+  if (!l)
+    all(w).set(
+      u.id,
+      (l = { x: u.x, y: u.y, s: 0, at: w.tick, until: 0, left: 0, nade: 0, hid: false, squad: 0, aid: 0, fog: 0 }),
+    );
   l.at = w.tick;
   l.s = q.s;
+  l.squad = q.squad ?? l.squad;
   // Neither through walls nor on water: the unit then waits at the last honest place.
   if (flies(u) || (!w.wall[i] && !w.isWater(i) && (!w.at[i] || w.buildings.get(w.at[i])?.type === 'park')))
     [l.x, l.y] = [q.x, q.y];
+  // Taken at their word about nothing: the wall is on the map, or it is not.
+  l.hid = !!q.cover && hidden(ground(w), l.x, l.y);
+  if (q.aid) return bandage(w, u, l);
+  if (q.smoke) return smoke(w, u, l, q);
   return q.n ? fire(w, u, l, r, foe, q) : ok('');
+}
+/** A dressing closes the wounds of whoever still stands, even under fire; nobody comes back from the dead. */
+function bandage(w: World, u: Unit, l: Lead): Result {
+  if (!(u.k in MEN) || w.tick < l.aid || u.sup > 0.6) return no('');
+  const man = fullHp(u) / MEN[u.k as 'inf'],
+    top = Math.ceil(u.hp / man - 1e-6) * man;
+  if (top - u.hp < 0.05) return no('');
+  l.aid = w.tick + AID;
+  u.hp = Math.min(top, u.hp + man * 0.7);
+  return ok('');
+}
+function smoke(w: World, u: Unit, l: Lead, q: Extract<Command, { k: 'lead' }>): Result {
+  if (w.tick < l.fog || q.X === undefined || q.Y === undefined) return no('');
+  if (UNITS[u.k].skin === 'air' || Math.hypot(q.X - l.x, q.Y - l.y) > THROW) return no('');
+  l.fog = w.tick + FOG;
+  const v = veils.get(w) ?? [];
+  v.push({ x: q.X, y: q.Y, until: w.tick + THICK });
+  veils.set(w, v);
+  return ok('');
+}
+/** The other soldiers of the squad fire on their own, or pour bullets on the enemy to keep them down. */
+function comrades(w: World, u: Unit, l: Lead, foe: number) {
+  if (!l.squad || u.cd || !(u.k in MEN) || u.hp <= fullHp(u) / MEN[u.k as 'inf']) return;
+  const d = UNITS[u.k],
+    t = pick(w, u, foe, d.range, d.vs, true);
+  if (!t || !clear(w, u, t, 0)) return;
+  if (l.squad === 2 && UNITS[t.k].skin === 'foot') {
+    inflict(w, u, t, 0.4);
+    t.sup = Math.min(1, t.sup + 0.34);
+    u.cd = 3;
+    return;
+  }
+  engage(w, u, t);
+  // One rifle fewer: that of the player.
+  u.cd += 2;
 }
 function fire(w: World, u: Unit, l: Lead, r: LeadRule, foe: number, q: Extract<Command, { k: 'lead' }>): Result {
   if (foe < 0) return no('');
@@ -134,9 +238,16 @@ export function follow(w: World, u: Unit): boolean {
   const k = atWar(w, u.city);
   if (k && isLand(u)) {
     mines(w, u, w.cities[enemyOf(k, u.city)]);
-    if (w.units.has(u.id)) occupy(w, u, k);
+    if (w.units.has(u.id)) {
+      occupy(w, u, k);
+      comrades(w, u, l, enemyOf(k, u.city));
+    }
   }
   return true;
 }
-/** Low on the ground, a led unit is harder to hit. */
-export const crouch = (w: World, u: Unit) => [1, 0.85, 0.65][leadOf(w, u)?.s ?? 0];
+/** Low on the ground, a led unit is harder to hit; behind a wall, harder still. */
+export function crouch(w: World, u: Unit) {
+  const l = leadOf(w, u),
+    s = l?.s ?? 0;
+  return [1, 0.85, 0.65][s] * (l?.hid ? [0.85, 0.6, 0.65][s] : 1);
+}

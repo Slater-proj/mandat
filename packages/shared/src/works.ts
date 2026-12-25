@@ -1,0 +1,109 @@
+/**
+ * What the open ground offers to whoever is shot at: dry-stone walls, log piles, sandbags, concrete barriers. Each cell
+ * has its own from the map alone, so that the soldier who crouches behind one on a screen and the server that reckons
+ * what a bullet is worth look at the same wall. Lengths in cells: ten metres at the height of a man.
+ */
+import { cx, cy, idx, inMap } from './constants.ts';
+
+export type WorkKind = 'bags' | 'stone' | 'jersey' | 'logs' | 'rock' | 'crates' | 'bales';
+export interface WorkShape {
+  /** Half length, half thickness, height. */
+  long: number;
+  wide: number;
+  tall: number;
+}
+export const WORKS: Record<WorkKind, WorkShape> = {
+  bags: { long: 0.14, wide: 0.032, tall: 0.108 },
+  stone: { long: 0.26, wide: 0.024, tall: 0.094 },
+  jersey: { long: 0.155, wide: 0.03, tall: 0.092 },
+  logs: { long: 0.19, wide: 0.062, tall: 0.125 },
+  rock: { long: 0.085, wide: 0.062, tall: 0.125 },
+  crates: { long: 0.085, wide: 0.045, tall: 0.1 },
+  bales: { long: 0.13, wide: 0.062, tall: 0.12 },
+};
+export interface Work extends WorkShape {
+  kind: WorkKind;
+  /** Cell it belongs to: one at most in each. */
+  i: number;
+  x: number;
+  y: number;
+  /** Direction its thin side faces. */
+  a: number;
+}
+/** What has to be known about the map: the same layers on both sides of the network. */
+export interface Ground {
+  at: ArrayLike<number>;
+  road: ArrayLike<number>;
+  rail: ArrayLike<number>;
+  wall: ArrayLike<number>;
+  tree: ArrayLike<number>;
+  owner: ArrayLike<number>;
+  wet: (i: number) => boolean;
+}
+/** A number from 0 to 1 that belongs to a cell. */
+const lot = (i: number, k: number) => {
+  let h = Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(k + 7, 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+};
+const NEXT = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ] as const,
+  TOWN: WorkKind[] = ['jersey', 'bags', 'crates', 'jersey', 'bags'],
+  FIELDS: WorkKind[] = ['stone', 'stone', 'bales', 'logs', 'bags'],
+  WILD: WorkKind[] = ['rock', 'rock', 'logs', 'stone'];
+export function workAt(g: Ground, i: number): Work | null {
+  if (g.at[i] || g.road[i] || g.rail[i] || g.wall[i] || g.tree[i] > 2 || g.wet(i)) return null;
+  const x = cx(i),
+    y = cy(i);
+  let built = false;
+  for (const [a, b] of NEXT) {
+    if (!inMap(x + a, y + b)) return null;
+    const j = idx(x + a, y + b);
+    if (g.at[j] || g.road[j] || g.wall[j]) built = true;
+  }
+  const owned = g.owner[i] > 0,
+    l = built ? TOWN : owned ? FIELDS : WILD;
+  if (lot(i, 0) > (built ? 0.3 : owned ? 0.2 : 0.13)) return null;
+  const kind = l[Math.floor(lot(i, 1) * l.length)],
+    quarter = Math.floor(lot(i, 2) * 4) * (Math.PI / 4),
+    s = WORKS[kind];
+  return {
+    kind,
+    i,
+    // Never across the edge of the cell: the next one may be a street.
+    x: x + 0.5 + (lot(i, 3) - 0.5) * 0.36,
+    y: y + 0.5 + (lot(i, 4) - 0.5) * 0.36,
+    a: quarter + (lot(i, 5) - 0.5) * 0.3,
+    long: s.long * (0.85 + lot(i, 6) * 0.3),
+    wide: s.wide,
+    tall: s.tall * (0.94 + lot(i, 7) * 0.12),
+  };
+}
+/** The works around a point, nearest cells only. */
+export function worksNear(g: Ground, x: number, y: number, r = 1): Work[] {
+  const l: Work[] = [],
+    X = Math.floor(x),
+    Y = Math.floor(y);
+  for (let b = -r; b <= r; b++)
+    for (let a = -r; a <= r; a++) {
+      const w = inMap(X + a, Y + b) ? workAt(g, idx(X + a, Y + b)) : null;
+      if (w) l.push(w);
+    }
+  return l;
+}
+/** Distance from a point to the outline of a work, 0 inside. */
+export function gapTo(w: Pick<Work, 'x' | 'y' | 'a' | 'long' | 'wide'>, x: number, y: number) {
+  const s = Math.sin(w.a),
+    c = Math.cos(w.a),
+    dx = x - w.x,
+    dy = y - w.y;
+  return Math.hypot(Math.max(0, Math.abs(dx * c - dy * s) - w.long), Math.max(0, Math.abs(dx * s + dy * c) - w.wide));
+}
+/** Close enough to hide behind it: an arm's length. */
+export const HUG = 0.11;
+export const hidden = (g: Ground, x: number, y: number) => worksNear(g, x, y).some((w) => gapTo(w, x, y) < HUG);

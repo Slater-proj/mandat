@@ -246,11 +246,12 @@ export interface LeadRule {
 export const LEAD: Partial<Record<UnitKind, LeadRule>> = {
   inf: { go: 1.5, gap: 1, hits: 8, dmg: 1.5, range: 6 },
   eng: { go: 1.5, gap: 1, hits: 8, dmg: 1, range: 5 },
-  rocket: { go: 1.3, gap: 3, hits: 1, dmg: 24, range: 7 },
-  tank: { go: 2.6, gap: 2, hits: 1, dmg: 24, range: 8 },
-  heavy: { go: 1.7, gap: 3, hits: 1, dmg: 42, range: 8 },
+  // One round at a time: what a round is worth follows the time it takes to load the next one.
+  rocket: { go: 1.3, gap: 6, hits: 1, dmg: 44, range: 9 },
+  tank: { go: 2.6, gap: 6, hits: 1, dmg: 40, range: 12 },
+  heavy: { go: 1.7, gap: 7, hits: 1, dmg: 80, range: 12 },
   aa: { go: 2.6, gap: 1, hits: 8, dmg: 1.8, range: 7 },
-  art: { go: 1.7, gap: 4, hits: 1, dmg: 26, range: 12, blast: 1, arc: true },
+  art: { go: 1.7, gap: 10, hits: 1, dmg: 40, range: 16, blast: 1, arc: true },
   heli: { go: 6, gap: 1, hits: 4, dmg: 3, range: 6 },
 };
 /** Units that survive learn their trade: experience needed for each rank, and what it brings. */
