@@ -40,6 +40,9 @@ const AGED: Partial<Record<string, number>> = {
   cemetery: 20,
   cabin: 16,
 };
+/** Marvels and wonders are born worth keeping. Anything else has to stand the test of time first. */
+const great = (b: Building) => isMarvel(b.type) || BUILDINGS[b.type].cat === 'wonder',
+  age = (w: World, b: Building) => Math.max(0, w.day - b.born) / DAYS_PER_YEAR;
 /** How much a building is worth keeping, 0 to 100: what it is, how well it was built, and how long it has stood. */
 export function merit(w: World, b: Building): number {
   const cat = BUILDINGS[b.type].cat,
@@ -51,9 +54,8 @@ export function merit(w: World, b: Building): number {
           ? 8 + b.q * 6 + (b.n > 1 ? 6 : 0)
           : b.type === 'com' || b.type === 'ind'
             ? 12
-            : (AGED[b.type] ?? 4),
-    years = Math.max(0, w.day - b.born) / DAYS_PER_YEAR;
-  return Math.round(clamp(kind + Math.min(40, years * 9) + (local(w, w.cellOf(b), 'heritage') ? 8 : 0)));
+            : (AGED[b.type] ?? 4);
+  return Math.round(clamp(kind + Math.min(40, age(w, b) * 9) + (local(w, w.cellOf(b), 'heritage') ? 8 : 0)));
 }
 /** What the town pays each day towards its upkeep. */
 export const grantOf = (b: Building) =>
@@ -72,7 +74,7 @@ export function listIssue(w: World, c: City, b: Building | undefined): string {
     return `Votre ville peut classer ${listRoom(c.pop)} bâtiment${listRoom(c.pop) > 1 ? 's' : ''} à sa taille : le compte y est`;
   if ((c.cool[`list-${b.id}`] ?? 0) > w.day) return 'Déclassé il y a peu : les experts ne reviendront pas avant un an';
   const m = merit(w, b);
-  if (m < WORTHY)
+  if (m < WORTHY || age(w, b) < (great(b) ? 0 : 1))
     return `Trop récent ou trop ordinaire : intérêt ${m} sur 100, il en faut ${WORTHY}. L’âge compte beaucoup.`;
   return '';
 }
@@ -236,7 +238,7 @@ export function candidate(w: World, c: City, least = 40): Building | null {
   let best: Building | null = null,
     top = least - 1;
   for (const b of w.buildings.values()) {
-    if (b.city !== c.id || b.listed || b.dead || b.ready > w.tick || BUILDINGS[b.type].cat === 'energy') continue;
+    if (b.city !== c.id || b.listed || b.dead || b.ready > w.tick || (!great(b) && age(w, b) < 2)) continue;
     const m = merit(w, b);
     // Every town has a hall: only an old one deserves a plaque before the houses around it.
     if (b.type === 'hall' && m < 60) continue;

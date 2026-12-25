@@ -155,7 +155,7 @@ export function Needs({ c, view }: { c: CityDTO; view: View }) {
         <h3>
           <Next size={20} />
           {step.need
-            ? `${NEEDS_OF_LIFE[step.need].name} : il en manque à ${100 - (n.met[step.need] ?? 0)} %`
+            ? `${NEEDS_OF_LIFE[step.need].name} : il en manque à ${100 - (n.met[step.need] ?? 0)} %`
             : c.pop < 8
               ? 'Accueillez vos premiers habitants'
               : step.grow
