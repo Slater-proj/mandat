@@ -168,8 +168,12 @@ function Stick({ view, x, y, seat }: { view: View; x: Thumb; y: Thumb; seat: Sea
       onPointerCancel={free}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {w[0] && <small class="u">{w[0]}</small>}
-      {w[2] && <small class="d">{w[2]}</small>}
+      {(['u', 'r', 'd', 'l'] as const).map((k, i) => (
+        // The verb is enough: the whole order is read aloud.
+        <small class={k} key={k}>
+          {w[i].split(/[ ,]/)[0]}
+        </small>
+      ))}
       <i style={{ transform: `translate(${at[0] * 38}px, ${-at[1] * 38}px)` }} />
     </div>
   );
@@ -282,7 +286,7 @@ export function Controls({ view }: { view: View }) {
           {dig && (
             <>
               {cab && <Board view={view} c={cab} load={d.load} speed={d.speed} />}
-              <small class="note">
+              <small class="crew">
                 {d.up || d.down
                   ? `Sur la carte : ${d.down} m³ creusés, ${d.up} m³ remblayés, ${eur(d.cost)}`
                   : 'La terre remuée ira sur la carte : votre équipe prolonge chacun de vos gestes, huit fois plus gros.'}

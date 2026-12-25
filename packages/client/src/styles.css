@@ -3947,7 +3947,7 @@ p.twin {
   width: 124px;
   height: 124px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--paper) 62%, transparent);
+  background: color-mix(in srgb, var(--paper) 78%, transparent);
   box-shadow: var(--sh);
   pointer-events: auto;
   touch-action: none;
@@ -3962,21 +3962,25 @@ p.twin {
   background: var(--sun);
   box-shadow: var(--sh);
 }
-.stick small {
+.pilot .stick small {
   position: absolute;
-  left: -8px;
-  right: -8px;
-  text-align: center;
-  font-size: 0.72rem;
+  color: var(--ink);
+  font-size: 0.7rem;
   font-weight: 650;
   line-height: 1.15;
   pointer-events: none;
 }
 .stick .u {
-  top: 7px;
+  top: 9px;
 }
 .stick .d {
-  bottom: 7px;
+  bottom: 9px;
+}
+.stick .l {
+  left: 3px;
+}
+.stick .r {
+  right: 3px;
 }
 .pads.l:has(.stick),
 .pads.r:has(.stick) {
@@ -4007,7 +4011,7 @@ p.twin {
   .pilot .dials li {
     grid-template-columns: 50px 1fr;
   }
-  .pilot .note,
+  .pilot .crew,
   .pilot .dials b,
   .pilot .dials li:nth-child(n + 3) {
     display: none;
@@ -4123,6 +4127,7 @@ p.twin {
     left: 354px;
     transform: none;
     max-width: calc(100vw - 366px);
+    flex-wrap: wrap;
     overflow-x: auto;
     pointer-events: auto;
   }
@@ -4150,6 +4155,7 @@ p.twin {
     right: 12px;
     bottom: 262px;
     max-width: none;
+    flex-wrap: nowrap;
   }
   .radar {
     top: 116px;
