@@ -48,7 +48,10 @@ describe('chute et renaissance', () => {
     resettle(w, A, 'Nouvelle-Vie');
     // Its old streets are joined to the new ones: the houses opened up again have power and water.
     run(w, 1);
-    const cut = [...w.buildings.values()].filter((b) => b.city === A.id && b.type === 'res' && !b.dead && b.why);
+    // Those still being repaired wait for their materials, not for the mains.
+    const cut = [...w.buildings.values()].filter(
+      (b) => b.city === A.id && b.type === 'res' && !b.dead && b.why && b.why !== 'En chantier',
+    );
     expect(cut.map((b) => b.why)).toEqual([]);
     run(w, 19);
     sound(w);
