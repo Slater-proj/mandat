@@ -62,6 +62,7 @@ import { Garrison } from './garrison.tsx';
 import { Folk, Roots } from './heritage.tsx';
 import { Me } from './home.tsx';
 import { Nature, Population } from './life.tsx';
+import { Heirlooms, HomeNeeds, Listing, Needs } from './needs.tsx';
 import { Counsel, Loans, Quarters, Vision } from './plan.tsx';
 import { Spoils } from './plunder.tsx';
 import { Chroniques, Defense, Exil, Gestures, Habits, Recherche, Talk, Urbanisme } from './power.tsx';
@@ -84,6 +85,7 @@ export const LAYERS: [string, string][] = [
   ['territory', 'Territoires'],
   ['veins', 'Gisements'],
   ['underground', 'Réseaux enterrés'],
+  ['needs', 'Besoins'],
   ['value', 'Attractivité'],
   ['standing', 'Niveau de vie'],
   ['price', 'Prix du terrain'],
@@ -135,7 +137,7 @@ const close = () => setPanel(S.panel);
 /** Observers and gods have no life in town: neither job nor candidacy. */
 const living = () => S.me?.mode === 'mayor' || S.me?.mode === 'citizen';
 
-function Ville({ c }: { c: CityDTO }) {
+function Ville({ c, view }: { c: CityDTO; view: View }) {
   const [m, setM] = useState<'pop' | 'money' | 'trust' | 'mood' | 'crime'>('pop'),
     h = c.history,
     cov = c.cover;
@@ -162,6 +164,7 @@ function Ville({ c }: { c: CityDTO }) {
       <Roots c={c} />
       <Vision c={c} />
       <Counsel c={c} />
+      <Heirlooms c={c} view={view} />
       <Sec t="Évolution">
         <div class="chips">
           {(
@@ -1074,7 +1077,9 @@ export function Panels({ view }: { view: View }) {
   if (!c) return null;
   switch (S.panel) {
     case 'city':
-      return <Ville c={c} />;
+      return <Ville c={c} view={view} />;
+    case 'needs':
+      return <Needs key={c.id} c={c} view={view} />;
     case 'budget':
       return <Budget key={c.id} c={c} />;
     case 'laws':
@@ -1462,6 +1467,8 @@ export function Info({ view }: { view: View }) {
             {b.price > 0 && <span>Valeur : {eur(b.price)}</span>}
           </p>
         )}
+        <HomeNeeds b={b} />
+        <Listing key={`l${b.id}`} b={b} />
         <Recruit b={b} />
         <Evolve b={b} />
         <Squad id={b.id} view={view} />

@@ -135,12 +135,18 @@ function clear(w: World, i: number, only: Raze): boolean {
 export function bulldoze(w: World, c: City, r: Rect, only: Raze): Result {
   const l = cells(r, only === 'all' || only === 'building' ? 400 : 1600);
   if (!l) return no('Zone trop grande');
-  const homes = only === 'all' || only === 'building',
-    targets = homes
-      ? [...new Set(l.map((i) => w.at[i]))]
-          .map((id) => w.buildings.get(id))
-          .filter((b): b is Building => !!b && b.city === c.id && b.type !== 'hall')
-      : [];
+  const homes = only === 'all' || only === 'building';
+  let targets = homes
+    ? [...new Set(l.map((i) => w.at[i]))]
+        .map((id) => w.buildings.get(id))
+        .filter((b): b is Building => !!b && b.city === c.id && b.type !== 'hall')
+    : [];
+  // What is listed stays, whoever holds the lever.
+  const saved = w.divine ? [] : targets.filter((b) => b.listed);
+  if (saved.length) {
+    if (saved.length === targets.length) return no('Bâtiment classé : il faut d’abord le déclasser');
+    targets = targets.filter((b) => !b.listed);
+  }
   if (targets.some((b) => leaving(w, b)))
     return no('Cette merveille est prise de guerre : les vainqueurs la démontent, et la gardent');
   // Private property is not the mayor's to take: owners must be compensated first.
