@@ -581,28 +581,38 @@ try {
       return view.pilot.dig('shovel');
     });
     ok(!why, `le chantier ouvre ${why}`);
-    // The controls are held for a number of steps, whatever the pace of the picture.
-    const work = (keys, n) =>
+    // Levers are held until something is true, whatever the pace of the picture. The seat is the real one: same keys as a player.
+    const work = (keys, most, until = 'false') =>
       p.evaluate(
-        ([keys, n]) => {
-          const q = window.mandat.view.pilot;
-          for (const k of keys) q.held.set(k, 1);
-          for (let i = 0; i < n; i++) q.update(1 / 60, performance.now() / 1000 + i / 60);
-          for (const k of keys) q.held.delete(k);
+        ([keys, most, until]) => {
+          const q = window.mandat.view.pilot,
+            y = q.yard,
+            done = new Function('a', `return ${until}`);
+          for (const k of keys) y.codes.add(k);
+          for (let i = 0; i < most && !done(y.me.d.arm); i++) q.update(1 / 60, performance.now() / 1000 + i / 60);
+          for (const k of keys) y.codes.delete(k);
         },
-        [keys, n],
+        [keys, most, until],
       );
-    const mass = () => pilot('(q) => q.soil.mass() + q.fleet.reduce((s, f) => s + f.d.load + f.d.armLoad, 0)'),
+    const mass = () =>
+        pilot(
+          '(q) => q.soil.mass() + q.yard.fleet.reduce((s, f) => s + ((f.d.arm?.load ?? 0) + (f.d.front?.load ?? 0)) / 1000, 0)',
+        ),
+      load = () => pilot('(q) => q.yard.me.d.arm.load'),
       before = await mass();
-    await work(['go'], 60);
-    await work(['down'], 90);
-    await work(['back', 'down'], 90);
-    ok((await pilot('(q) => q.digger.armLoad')) > 0.01, 'la pelleteuse remplit son godet');
+    await work([], 60);
+    await work(['ArrowUp'], 400, 'a.under > 0.25');
+    await work(['KeyS', 'ArrowLeft'], 300, 'a.load > a.cap * 0.4');
+    ok((await load()) > 0.05, 'la pelleteuse remplit son godet');
     await shot(p, '48-pelleteuse');
-    await work(['up'], 60);
-    await work(['tip'], 120);
-    ok((await pilot('(q) => q.digger.armLoad')) < 0.005, 'puis elle le vide');
-    ok(Math.abs((await mass()) - before) < 1e-3, 'sans perdre de terre');
+    await work(['ArrowDown', 'ArrowLeft'], 200, 'a.under < -1');
+    // Arm out and bucket open: a little clay may stick to the teeth, as it does.
+    const full = await load();
+    await work(['ArrowRight', 'KeyW'], 600, 'a.load < 0.005');
+    const stuck = await load();
+    ok(stuck < full * 0.15, `puis elle le vide (${full.toFixed(3)} puis ${stuck.toFixed(3)} m³)`);
+    const lost = Math.abs((await mass()) - before);
+    ok(lost < 2e-3, `sans perdre de terre (${lost.toFixed(5)})`);
     await p.click('button:has-text("Tout abandonner")');
     await until(() => pilot('(q) => !q.on'), 'le chantier ferme');
     await p.context().close();

@@ -97,6 +97,8 @@ function NewGame({ back }: { back: () => void }) {
     [seed, setSeed] = useState(''),
     [virgin, setVirgin] = useState(false),
     [busy, setBusy] = useState(false);
+  // The list only comes back here when the new game could not be made.
+  useEffect(() => setBusy(false), [S.games]);
   return (
     <form
       class="new-game"
