@@ -383,7 +383,7 @@ export function engine(k: Kit) {
 const beacon = (k: Kit, y: number, z: number, c: string) => k.box(0, y, z, 0.05, 0.011, 0.014, c, 1);
 type Model = (k: Kit) => void;
 /** Chassis and cab of a lorry, cab forward. White takes the colour of the company. */
-function truck(k: Kit, paint = '#ffffff') {
+export function truck(k: Kit, paint = '#ffffff') {
   k.box(0, 0.026, -0.02, 0.09, 0.018, 0.42, DARK);
   hull(
     k,

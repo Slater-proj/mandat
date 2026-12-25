@@ -152,7 +152,7 @@ import { Mist } from './mist.ts';
 import { blades, bus, capsule, model, variants, walker } from './models.ts';
 import type { Shape } from './openings.ts';
 import { FISHING, Outdoors, WATCHING } from './outdoors.ts';
-import { Streets } from './parade.ts';
+import { type Sign, Streets } from './parade.ts';
 import { LINE, whereabouts } from './pavement.ts';
 import { Pilot } from './pilot.ts';
 import { anchor, bother, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
@@ -4263,7 +4263,7 @@ export class View {
   private crowd(n: number[], wide: boolean) {
     this.drawn = n;
     const out = wide || this.wasUnder ? null : chase(this, this.life, this.bather, this.life.zoo.startle);
-    const signs: [number, number, number, number][] = [],
+    const signs: Sign[] = [],
       l = S.crowd,
       // From very close, a gathering still belongs to a building whose corner is off the picture.
       R = Math.max(4, this.zoom * 1.5);

@@ -76,7 +76,7 @@ import { Worksite } from './site.tsx';
 import { Transport } from './sky.tsx';
 import { Upkeep } from './street.tsx';
 import { Twin } from './twin.tsx';
-import { Squat } from './unrest.tsx';
+import { Squat, Unions } from './unrest.tsx';
 import { Wheel } from './wheel.tsx';
 import { WorldPanel } from './world.tsx';
 
@@ -478,6 +478,7 @@ function Politique({ c }: { c: CityDTO }) {
         <Bar label={`Envers ${c.mayor}`} v={c.trust} />
         {S.me && <Bar label="Votre réputation personnelle" v={S.me.reputation} />}
       </Sec>
+      <Unions c={c} />
       <Rumours c={c} />
       {c.election.campaign && (
         <Sec t="Intentions de vote">

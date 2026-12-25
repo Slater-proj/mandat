@@ -17,6 +17,7 @@ import { arrest } from './mind.ts';
 import { remember } from './people.ts';
 import { clamp } from './rng.ts';
 import { emptied } from './squats.ts';
+import { hands } from './strikes.ts';
 import type { Agent, Building, Call, City, Crew, World } from './world.ts';
 
 const VEHICLE = { fire: 'truck', police: 'patrol', health: 'ambulance' } as const;
@@ -56,7 +57,7 @@ const crewOf = (w: World, q: Call, s: Service) => w.crews.find((k) => k.call ===
 /** Vehicles still in the garage of a house. Without staff nobody drives them. */
 export const ready = (w: World, b: Building) =>
   b.on && b.road >= 0 && !b.dead && b.work.length
-    ? Math.max(0, Math.min(UNITS_OF[b.type] ?? 0, b.work.length) - w.crews.filter((k) => k.base === b.id).length)
+    ? Math.max(0, Math.min(UNITS_OF[b.type] ?? 0, hands(w, b)) - w.crews.filter((k) => k.base === b.id).length)
     : 0;
 /** Sends one vehicle of a service to a call, from a given house or from the closest one. */
 export function sendTo(w: World, q: Call, s: Service, from?: Building): 'ok' | 'none' | 'far' {

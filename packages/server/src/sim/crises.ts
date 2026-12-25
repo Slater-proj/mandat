@@ -109,7 +109,8 @@ export const CRISES: Record<string, Def> = {
   },
   strike: {
     title: 'Grève générale',
-    when: (_w, c) => (c.trust < 42 && c.employed > 40 ? 2 : 0.15),
+    // From a real town on, unions call their own strikes: see unions.ts.
+    when: (_w, c) => (c.pop >= 110 ? 0 : c.trust < 42 && c.employed > 40 ? 2 : 0.15),
     text: () => 'Les syndicats bloquent la ville. Ils réclament des hausses de salaire et du respect.',
     choices: [
       {
