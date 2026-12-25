@@ -19,6 +19,7 @@ import { type CouncilDTO, type DebateDTO, type PaperDTO, REPLIES, type RumourDTO
 import { MAP, MAX_H } from './constants.ts';
 import { MAX_BEND, MAX_COURSE, SHAPE_KEYS, type Shape } from './course.ts';
 import type { CraftDTO, CraftId, TalentId } from './crafts.ts';
+import { CREED_LINES, type CreedDTO } from './creeds.ts';
 import { BRUSH_KEYS, HAND_SITE, MAX_BRUSH, NET_KEYS, RAZE_KEYS } from './edit.ts';
 import { HALL_YARDS, HALLS, type Work } from './evolve.ts';
 import { type FinanceDTO, LENDER_KEYS } from './finance.ts';
@@ -305,6 +306,7 @@ export const Command = z.discriminatedUnion('k', [
     m: z.union([z.literal(0), z.literal(1), z.literal(2)]),
     v: z.enum(MEDIA_ACTS),
   }),
+  z.object({ k: z.literal('creeds'), v: z.enum(CREED_LINES) }),
   z.object({ k: z.literal('squat'), b: z.number().int(), v: z.enum(SQUAT_ANSWERS) }),
   z.object({ k: z.literal('roadworks'), v: z.union([z.literal(0), z.literal(1), z.literal(2)]) }),
   z.object({
@@ -972,6 +974,7 @@ export interface CityDTO {
   /** The three unions, in the order of UNIONS, and the strike announced or under way. */
   unions: UnionDTO[];
   press: PressDTO;
+  creeds: CreedDTO;
   stoppage: StrikeDTO | null;
   nature: { now: NatureYear; last: NatureYear };
   tech: { done: string[]; cur: string; pts: number; rate: number };

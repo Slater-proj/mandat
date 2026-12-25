@@ -25,6 +25,7 @@ import { landDaily } from './concrete.ts';
 import { contractsDaily } from './contracts.ts';
 import { councilDaily } from './council.ts';
 import { careerDaily, craftsDaily } from './crafts.ts';
+import { creedLine, creedsDaily } from './creeds.ts';
 import { crimeDaily, MAFIAS } from './crime.ts';
 import { crisesDaily } from './crises.ts';
 import { debateDaily } from './debate.ts';
@@ -394,6 +395,7 @@ const TOWN: CityJob[] = [
     reliefDaily(w, c);
     feteDaily(w, c);
     gatheringsDaily(w, c);
+    creedsDaily(w, c);
     marvelsDaily(w, c);
     livesDaily(w, c);
     humoursDaily(w, c);
@@ -433,6 +435,8 @@ const LAST: Job[] = [
 function street(w: World, c: City) {
   const m = marchOf(w, c);
   if (m) apply(w, c, { k: 'march', id: m.id, v: temper(w, c, m) });
+  const line = creedLine(c);
+  if (line !== c.creeds.line) apply(w, c, { k: 'creeds', v: line });
   const u = parley(w, c);
   if (u) apply(w, c, { k: 'union', ...u });
   // The deputy speaks to the press with their own honesty, an NPC mayor with theirs.

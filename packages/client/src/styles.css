@@ -5335,6 +5335,14 @@ details summary {
   flex-wrap: wrap;
   gap: 8px;
 }
+/* Beliefs: followers on the bar, tension in words under it. */
+.creed small {
+  color: var(--soft);
+}
+.creed small.bad {
+  font-weight: 600;
+  color: var(--bad);
+}
 /* Newsrooms: today's headline first, then who speaks and to whom. */
 .outlet {
   display: grid;

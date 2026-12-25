@@ -52,6 +52,7 @@ import { BRAIN_ACTS } from './sim/brain.ts';
 import { charterDTO } from './sim/charter.ts';
 import { councilState, forecast } from './sim/council.ts';
 import { craftsDTO, lureFor, plansFor, teacher } from './sim/crafts.ts';
+import { creedsDTO } from './sim/creeds.ts';
 import { crisisDTO } from './sim/crises.ts';
 import { kindOf } from './sim/districts.ts';
 import { industryDTO, leasePrice } from './sim/economy.ts';
@@ -399,6 +400,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     greens: { ...c.greens, pruned: r(c.greens.pruned), leaves: r(c.greens.leaves) },
     game: gameDTO(w, c),
     unions: unionsDTO(w, c),
+    creeds: creedsDTO(w, c),
     press: pressDTO(w, c, !!p && (c.player === p.id || p.admin)),
     stoppage: c.stoppage ? { u: c.stoppage.u, day: c.stoppage.day, ...toll(w, c) } : null,
     nature: c.nature,

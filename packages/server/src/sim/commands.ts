@@ -69,6 +69,7 @@ import { sendTo } from './calls.ts';
 import { amend } from './charter.ts';
 import { ballot, clashOf, force, levy, lobby } from './council.ts';
 import { canSpeed, craftAct, lockOf, mayorOf, pickTalent, priceHere, talent } from './crafts.ts';
+import { setLine } from './creeds.ts';
 import { CRISES, resolve } from './crises.ts';
 import { answerDebate } from './debate.ts';
 import { lease, setTariff, signContract, spot } from './economy.ts';
@@ -594,6 +595,8 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       return treat(w, c, cmd.u, cmd.v);
     case 'media':
       return influence(w, c, cmd.m, cmd.v);
+    case 'creeds':
+      return setLine(c, cmd.v);
     case 'squat':
       return settle(w, c, cmd.b, cmd.v);
     case 'roadworks':

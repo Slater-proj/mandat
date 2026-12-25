@@ -32,6 +32,7 @@ import { beachOf, swimWeather } from './beach.ts';
 import { actIndex, advice, OUT, perceive, reflect } from './brain.ts';
 import { dayWork, workplace } from './builders.ts';
 import { call } from './calls.ts';
+import { prayers } from './creeds.ts';
 import { cycles, rackNear, rides } from './garage.ts';
 import { haven, heldBy } from './garrison.ts';
 import { awaited, betroth, eager, enjoyed } from './gatherings.ts';
@@ -250,7 +251,7 @@ export function decide(w: World, a: Agent) {
       if (hall) offer('listen', (62 + Math.abs(a.trust - 50) * 0.5 + a.tr.soc * 0.25) * bad, hall, talk);
     }
     if (a.faith && a.devotion > 30) {
-      const t = nearest(w, a, w.of(a.city, 'temple'));
+      const t = nearest(w, a, prayers(w, a));
       if (t) offer('worship', gap(n.faith) * a.devotion * 0.009 + (cal.weekend ? 12 : 0), t, 1.2);
     }
     if (a.friends.length || a.partner) {

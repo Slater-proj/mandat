@@ -59,6 +59,7 @@ import { Bar, Chart, dateOf, dayNow, days, eur, nf, plural, Sec, Sheet, Switch, 
 import { Constitution, convened, Settled } from './charter.tsx';
 import { Council, Gazette, Rumours, Tally } from './civic.tsx';
 import { Crafts } from './crafts.tsx';
+import { Creeds } from './creeds.tsx';
 import { Desk, Economy, Treaties } from './desk.tsx';
 import { Evolve, Recruit } from './evolve.tsx';
 import { Face } from './face.tsx';
@@ -242,11 +243,7 @@ function Ville({ c, view }: { c: CityDTO; view: View }) {
         <Bar label="Culture et sport" v={cov.leisure ?? 0} />
         <Bar label="Lieu spirituel" v={cov.faith ?? 0} />
       </Sec>
-      <Sec t="Courants spirituels">
-        {c.faiths.map((n, i) => (
-          <Bar key={i} label={FAITHS[i]} v={n} max={Math.max(1, c.pop)} note={nf(n)} />
-        ))}
-      </Sec>
+      <Creeds c={c} />
     </Sheet>
   );
 }

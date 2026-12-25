@@ -231,6 +231,7 @@ async function reel(l: Look): Promise<{ map: T.DataTexture; reels: Map<string, R
   const reels = new Map<string, Reel>(),
     todo: [Clip, number, number, Bend | undefined][] = [];
   let lines = 0,
+    slice = 7,
     from = performance.now();
   for (const [men, women, thin] of Object.values(DO))
     for (const name of l.woman ? women : men) {
@@ -247,10 +248,13 @@ async function reel(l: Look): Promise<{ map: T.DataTexture; reels: Map<string, R
     d = new Uint16Array(W * 4 * lines);
   for (const [c, n, at, bend] of todo)
     for (let i = 0; i < n; i++) {
-      // A few milliseconds at a time: the game goes on meanwhile.
-      if (performance.now() - from > 7) {
+      // A few milliseconds at a time: the game goes on meanwhile. Where pictures are slow, the share stays the same:
+      // otherwise a modest machine would wait minutes for the first passer-by.
+      const t = performance.now();
+      if (t - from > slice) {
         await new Promise((r) => setTimeout(r, 0));
         from = performance.now();
+        slice = Math.min(400, Math.max(7, (from - t) * 0.2));
       }
       freeze(l, c, (i / n) * c.s, row, bend);
       for (let k = 0; k < row.length; k++) d[(at + i) * W * 4 + k] = T.DataUtils.toHalfFloat(row[k]);

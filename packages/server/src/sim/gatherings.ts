@@ -15,6 +15,7 @@ import {
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
 } from '@mandat/shared';
+import { housesOf } from './creeds.ts';
 import { mark, remember } from './people.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
@@ -163,7 +164,7 @@ function party(w: World, c: City, day: number): Gathering | null {
 /** Two inhabitants set a date: next Saturday, or the first free afternoon after it. */
 export function betroth(w: World, a: Agent, o: Agent): boolean {
   const c = w.cities[a.city],
-    church = a.faith && a.faith === o.faith ? w.of(c.id, 'temple').find((b) => b.on && !b.dead) : undefined,
+    church = a.faith && a.faith === o.faith ? housesOf(w, c, a.faith).find((b) => b.on) : undefined,
     b = church ?? w.of(c.id, 'hall')[0];
   if (!b || a.city !== o.city) return false;
   let day = today(w) + 1;

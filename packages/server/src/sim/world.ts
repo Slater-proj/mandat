@@ -117,6 +117,7 @@ import { type Beast, blankEco, blankTally, type Eco, stranger } from './beasts.t
 import { type Brain, newBrain } from './brain.ts';
 import type { Firm } from './builders.ts';
 import { crafted, FAME_START, talent } from './crafts.ts';
+import { newCreeds } from './creeds.ts';
 import { type Market, newMarket } from './economy.ts';
 import type { Journal } from './edit.ts';
 import { buried } from './garrison.ts';
@@ -292,6 +293,8 @@ export interface Building {
   /** Day it was abandoned (0: in use) and how far nature has taken it back, 0 to 100. */
   dead: number;
   wild: number;
+  /** Current a place of worship belongs to (index in FAITHS). */
+  creed?: number;
   /** Yesterday's result, in words. */
   out: string;
   /** Standing of a home (index in GRADES), rent asked per adult and per day, player who lives there. */
@@ -982,6 +985,8 @@ export class World {
   squats: Squat[] = [];
   /** Concerts, street parties and weddings to come or under way. */
   gatherings: Gathering[] = [];
+  /** Day before which nobody in the region plans an attack again. */
+  dread = 0;
   /** Transport companies, and a number that moves with their fleets (see haulers.ts). */
   haulers: Hauler[] = [];
   /** Construction firms, and their vehicles on the road (see builders.ts, trucks.ts). */
@@ -1528,6 +1533,7 @@ const FIELDS = [
   'marches',
   'squats',
   'gatherings',
+  'dread',
   'haulers',
   'builders',
   'runs',
@@ -1604,6 +1610,8 @@ export function deserialize(json: string): World {
   if (d.v === 21) migrate21(d);
   if (d.v === 22 && d.cities.some((c: City) => !c.unions)) strikesV22(d);
   d.gatherings ??= [];
+  d.dread ??= 0;
+  for (const c of d.cities) c.creeds ??= newCreeds();
   // Newsrooms came a little later still.
   for (const c of d.cities) c.press ??= newPress();
   if (d.v !== 22) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
