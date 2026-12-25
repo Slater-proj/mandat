@@ -260,6 +260,11 @@ export const S = {
   } as {
     shadows: boolean;
     dayNight: boolean;
+    /** Seen from the ground: speed of the look, look up by pulling, wider or narrower eye, head that bobs. */
+    sense?: number;
+    invert?: boolean;
+    fov?: number;
+    bob?: boolean;
     /** Picture of the map: -1 as the graphics card allows, 0 low, 1 medium, 2 ultra. */
     look: number;
     sound: boolean;

@@ -4,6 +4,8 @@
  * bucket, in the air, or further on.
  */
 
+import { clamp, GRAVITY } from './scale.ts';
+
 /** Side of the site in map cells, and samples per cell: one every 25 cm. Water runs on a grid four times as coarse. */
 export const SITE = 12;
 export const FINE = 48;
@@ -13,8 +15,7 @@ const PER = FINE / COARSE,
   POOL = SITE * PER + 1,
   D = 1 / FINE,
   /** Surface of one sample. */
-  AREA = D * D,
-  GRAVITY = 3.4;
+  AREA = D * D;
 /** Height of the middle of a stone at rest, as a share of its radius: it sits in its own dent. */
 const REST = 0.55;
 /** Depth at which the ground is nothing but gravel, and thickness of the frozen crust. */
@@ -732,7 +733,7 @@ export class Soil {
         s.y += s.vy * dt;
       }
       if (s.y <= floor + 0.003) {
-        if (s.vy < -0.3) this.land(s, g, depth);
+        if (s.vy < -0.16) this.land(s, g, depth);
         else s.vy = 0;
         s.y = Math.max(floor, s.y);
         const i = this.near(s.x, s.z),
@@ -764,11 +765,11 @@ export class Soil {
     const hit = -s.vy,
       soft = Math.min(1, this.loose[this.near(s.x, s.z)] * 16 + this.damp(s.x, s.z) * 0.5);
     s.vy = hit * 0.26 * (1 - soft * 0.85);
-    if (s.vy < 0.12) s.vy = 0;
+    if (s.vy < 0.06) s.vy = 0;
     else s.y += 0.004;
     this.knocks.push({ k: depth > 0.02 ? 'splash' : 'stone', x: s.x, z: s.z, size: s.r * hit * 12 });
     if (depth > 0.02) this.ripple(s.x, s.z, s.r);
-    if (hit < 0.55 || s.r < 0.03) return;
+    if (hit < 0.3 || s.r < 0.03) return;
     const vol = this.cut(s.x, s.z, 0, 1, s.r, s.r, g - s.r * 0.22 * hit * (0.4 + soft), 0.004);
     for (let k = 0; k < 9 && vol; k++) {
       const a = (k / 9) * 6.28 + this.rnd(),
@@ -967,7 +968,6 @@ function clash(a: Stone, b: Stone) {
   b.vx += n[0] * p * k;
   b.vz += n[2] * p * k;
 }
-const clamp = (v: number, a: number, b: number) => (v < a ? a : Math.min(v, b));
 function bilinear(f: Float32Array, n: number, x: number, z: number) {
   const X = clamp(x, 0, n - 1.001),
     Z = clamp(z, 0, n - 1.001),

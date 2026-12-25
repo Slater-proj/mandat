@@ -6,6 +6,7 @@ import { type Command, cx, cy, EARTH, HAND_SITE, idx, inMap, LEAD, MAP, toSteps,
 import * as T from 'three';
 import { Car, KMH, type Streets, Walker } from '../drive/car.ts';
 import { Digger, MACHINES, type Machine } from '../drive/digger.ts';
+import { Pads } from '../drive/input.ts';
 import { Motor } from '../drive/motor.ts';
 import { type Level, measure, type Power } from '../drive/power.ts';
 import { SITE, Soil } from '../drive/soil.ts';
@@ -96,6 +97,9 @@ export class Pilot {
   /** Resident being driven, 0 for none. */
   who = 0;
   private held = new Map<Pad, number>();
+  /** The same orders from a gamepad, strong or weak. */
+  private soft = new Map<Pad, number>();
+  readonly pads = new Pads();
   eye: Eye = 'chase';
   private orbit = { a: 0, h: 0 };
   /** Where a resident on foot looks, seen from the inside. */
@@ -174,8 +178,7 @@ export class Pilot {
       if (document.pointerLockElement !== el) return;
       // Browsers sometimes report a leap of half a screen when they take the mouse: no hand does that in one event.
       if (Math.abs(e.movementX) > 260 || Math.abs(e.movementY) > 260) return;
-      if (this.war) this.war.turn(e.movementX, e.movementY);
-      else if (this.strolls) this.glance(e.movementX, e.movementY);
+      this.head(e.movementX, e.movementY);
     });
   }
   /** On foot, through the eyes of the resident. */
@@ -185,6 +188,13 @@ export class Pilot {
   /** The mouse turns the head: a click takes it. */
   get grabs() {
     return !!this.war || this.strolls;
+  }
+  /** Turns the head of whoever is on foot or at war, at the speed the player likes. */
+  private head(dx: number, dy: number) {
+    const k = S.opts.sense ?? 1,
+      y = S.opts.invert ? -dy : dy;
+    if (this.war) this.war.turn(dx * k, y * k);
+    else if (this.strolls) this.glance(dx * k, y * k);
   }
   private glance(dx: number, dy: number) {
     this.gaze.a -= dx * 0.003;
@@ -219,16 +229,13 @@ export class Pilot {
   }
   /** The mouse or a finger turns the head. */
   turn(dx: number, dy: number) {
-    if (this.war) {
-      if (document.pointerLockElement !== this.v.canvas) this.war.turn(dx * 1.6, dy * 1.6);
+    if (this.grabs) {
+      if (document.pointerLockElement !== this.v.canvas) this.head(dx * 1.6, dy * 1.6);
       return;
     }
-    if (this.strolls) {
-      if (document.pointerLockElement !== this.v.canvas) this.glance(dx * 1.6, dy * 1.6);
-      return;
-    }
-    this.orbit.a -= dx * 0.005;
-    this.orbit.h = Math.max(-0.35, Math.min(1.1, this.orbit.h + dy * 0.004));
+    const k = S.opts.sense ?? 1;
+    this.orbit.a -= dx * 0.005 * k;
+    this.orbit.h = Math.max(-0.35, Math.min(1.1, this.orbit.h + dy * 0.004 * k * (S.opts.invert ? -1 : 1)));
   }
 
   crouch() {
@@ -671,7 +678,44 @@ export class Pilot {
 
   // --- Every frame ---
   private axis(a: Pad, b: Pad) {
-    return (this.held.get(a) ?? 0) - (this.held.get(b) ?? 0);
+    const of = (k: Pad) => Math.max(this.held.get(k) ?? 0, this.soft.get(k) ?? 0);
+    return of(a) - of(b);
+  }
+  private pressed(k: Pad) {
+    return this.held.has(k) || (this.soft.get(k) ?? 0) > 0.3;
+  }
+  /** A gamepad plays the same part as the keys, with a lighter touch. */
+  private gamepad(dt: number) {
+    const p = this.pads,
+      d = this.dash!,
+      s = this.soft;
+    p.poll();
+    s.clear();
+    if (!p.state) return;
+    const both = (v: number, more: Pad, less: Pad) => {
+      if (v) s.set(v > 0 ? more : less, Math.abs(v));
+    };
+    if (p.hit('BACK')) this.swap();
+    if (d.kind === 'digger') return;
+    const car = d.kind === 'car';
+    both(car ? p.axis('rt') - p.axis('lt') : p.axis('ly'), 'go', 'back');
+    both(p.axis('lx'), 'right', 'left');
+    if (p.held('A') || (d.kind === 'foot' && p.held('L3'))) s.set('tip', 1);
+    // About a turn in two seconds with the stick pushed to the end.
+    const [rx, ry] = [p.axis('rx') * dt * 900, p.axis('ry') * dt * -650];
+    if (rx || ry) this.grabs ? this.head(rx, ry) : this.turn(rx * 0.6, ry * 0.6);
+    if (this.war) {
+      if (p.held('L3')) s.set('run', 1);
+      if (p.axis('rt') > 0.3) s.set('fire', 1);
+      if (p.axis('lt') > 0.3) s.set('aim', 1);
+      both((p.held('RB') ? 1 : 0) - (p.held('LB') ? 1 : 0), 'up', 'down');
+      if (p.hit('B')) this.crouch();
+      if (p.hit('X')) this.reload();
+      if (p.hit('RB') && this.war.foot) this.grenade();
+    } else {
+      if (p.hit('Y')) this.step();
+      if (car && p.hit('X')) this.motor?.horn(S.opts.volume);
+    }
   }
   /** The town as a car or a walker feels it. */
   private streets(): Streets {
@@ -724,9 +768,11 @@ export class Pilot {
     const d = this.dash;
     if (!d) return;
     this.left = Math.min(0.12, this.left + dt);
+    this.gamepad(dt);
+    if (this.dash !== d) return;
     const go = this.axis('go', 'back'),
       turn = this.axis('right', 'left'),
-      tip = this.held.has('tip');
+      tip = this.pressed('tip');
     let work = 0,
       rub = 0,
       rev = 0;
@@ -742,7 +788,13 @@ export class Pilot {
         this.car.step({ go, turn, brake: tip }, this.streets(), 1 / 60, this.v.near(this.car, this.who));
       else if (this.walker) {
         const inside = this.strolls;
-        this.walker.step({ go, turn, brake: tip }, this.streets(), 1 / 60, inside ? this.gaze.a : this.head(), inside);
+        this.walker.step(
+          { go, turn, brake: tip },
+          this.streets(),
+          1 / 60,
+          inside ? this.gaze.a : this.bearing(),
+          inside,
+        );
       }
     }
     if (this.war) {
@@ -828,16 +880,15 @@ export class Pilot {
     this.film(dt);
   }
   private fight(sec: number) {
-    const h = this.held;
     return this.war!.step(
       {
         go: this.axis('go', 'back'),
         turn: this.axis('right', 'left'),
         up: this.axis('up', 'down'),
-        run: h.has('run'),
-        jump: h.has('tip'),
-        fire: h.has('fire'),
-        aim: h.has('aim'),
+        run: this.pressed('run'),
+        jump: this.pressed('tip'),
+        fire: this.pressed('fire'),
+        aim: this.pressed('aim'),
       },
       this.streets(),
       1 / 60,
@@ -969,7 +1020,7 @@ export class Pilot {
     fell.length = 0;
   }
   /** Where the player looks, on the ground plan. */
-  private head() {
+  private bearing() {
     return Math.atan2(this.look.x - this.seat.x, this.look.z - this.seat.z);
   }
   /** The camera follows on a spring, looks further ahead at speed, and never enters a house. */
@@ -1065,7 +1116,7 @@ export class Pilot {
       const w = this.walker!,
         up = this.gaze.h,
         flat = Math.cos(up),
-        gait = Math.min(1, w.v * 2.4),
+        gait = S.opts.bob === false ? 0 : Math.min(1, w.v * 2.4),
         side = Math.sin(w.p) * 0.0011 * gait,
         s = Math.sin(this.gaze.a),
         k = Math.cos(this.gaze.a);
@@ -1084,10 +1135,15 @@ export class Pilot {
     cam.lookAt(this.look);
     if (seat && !foot) cam.rotateZ(-(who as Car).roll * 0.7);
     this.tremble();
+    this.widen();
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     this.v.target.set(p.x, 1, p.z);
     this.v.yaw = this.v.yawTo = Math.atan2(this.seat.x - this.look.x, this.seat.z - this.look.z);
+  }
+  /** The angle of view the player prefers, on top of what the seat asks for. */
+  private widen() {
+    this.cam.fov = Math.max(20, Math.min(110, this.cam.fov + (S.opts.fov ?? 0)));
   }
   /** A blast nearby turns the head by a hair, never the picture upside down. */
   private tremble() {
@@ -1140,6 +1196,7 @@ export class Pilot {
     cam.lookAt(this.seat.x + d[0], this.seat.y + d[1], this.seat.z + d[2]);
     if (w.copter && seat) cam.rotateZ(-w.copter.roll);
     this.tremble();
+    this.widen();
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     this.v.target.set(b.x, 1, b.z);

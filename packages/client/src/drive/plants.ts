@@ -3,6 +3,7 @@
  * went over it; a tree topples with its own weight, bounces on its crown and lies there like the log it has become;
  * and what loses the earth around its roots comes down by itself.
  */
+import { clamp, GRAVITY } from './scale.ts';
 import type { Soil } from './soil.ts';
 
 export interface Plant {
@@ -38,8 +39,7 @@ export interface Heavy {
   tail: number;
 }
 export const FLAT = 1.52;
-const PULL = 3.4;
-const clamp = (v: number, a: number, b: number) => (v < a ? a : Math.min(v, b));
+const PULL = GRAVITY;
 
 export class Plants {
   readonly list: Plant[] = [];
@@ -180,9 +180,9 @@ export class Plants {
       p.lean += p.v * dt;
       if (p.lean < rest) return;
       p.lean = rest;
-      if (p.tree && p.v > 0.8)
+      if (p.tree && p.v > 0.45)
         this.thuds.push({ x: p.x + Math.sin(p.a) * s * 0.75, z: p.z + Math.cos(p.a) * s * 0.75, size: p.tall });
-      p.v = p.v > 0.5 ? -p.v * 0.22 : 0;
+      p.v = p.v > 0.3 ? -p.v * 0.22 : 0;
       p.lean += p.v * dt;
     } else {
       if (p.v < 0) p.lean += p.v * dt;

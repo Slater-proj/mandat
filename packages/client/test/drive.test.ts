@@ -65,10 +65,10 @@ describe('terre, cailloux et eau du chantier', () => {
     expect(deep.depth(3, 3)).toBe(0);
   });
   it('un caillou dévale la pente et s’arrête au fond', () => {
-    const s = site({ ground: (x) => 2 + Math.abs(x - 6) * 0.6 }),
+    const s = site({ ground: (x) => 2 + Math.abs(x - 6) * 0.9 }),
       o = s.stones.reduce((a, b) => (Math.abs(b.x - 6) > Math.abs(a.x - 6) ? b : a)),
       far = Math.abs(o.x - 6);
-    for (let i = 0; i < 900; i++) s.step(DT, 0);
+    for (let i = 0; i < 1200; i++) s.step(DT, 0);
     expect(Math.abs(o.x - 6)).toBeLessThan(far * 0.4);
     expect(Math.hypot(o.vx, o.vz)).toBeLessThan(0.05);
   });

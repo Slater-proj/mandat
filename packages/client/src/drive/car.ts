@@ -21,8 +21,8 @@ const G = 1.15,
   LONG = 0.17,
   WIDE = 0.075,
   clamp = (v: number, a: number, b: number) => (v < a ? a : Math.min(v, b));
-/** Cells per second shown as km/h: a cell is a plot, about twelve metres. */
-export const KMH = 34;
+
+export { KMH } from './scale.ts';
 
 export class Car {
   y = 0;
