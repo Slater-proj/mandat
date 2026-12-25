@@ -27,7 +27,7 @@ const ANSWER = 2.6,
 /** Rank of 'listen' in the list of `sendCrowd`. */
 export const LISTENING = 17;
 /** Most people a square holds: the others are inside, at the windows. */
-export const HOLDS = 240;
+export const HOLDS = 160;
 /** Places on a square. Whoever has one keeps it: when others come or go, a crowd does not reshuffle. */
 export class Seats {
   private of = new Map<number, number>();
