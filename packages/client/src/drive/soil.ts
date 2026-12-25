@@ -902,9 +902,9 @@ export class Soil {
     this.h[i] -= down;
     return down;
   }
-  private hold(i: number, firm: boolean) {
+  private hold(i: number, firm: boolean, drop = 0) {
     const w = this.wet[i],
-      t = ((firm ? this.layer(i) : this.tone[i]) * 256) | 0,
+      t = ((firm ? this.stratum(i, Math.max(0, this.was[i] - this.h[i]) + drop * 0.5) : this.tone[i]) * 256) | 0,
       dry = firm ? T.stand[t] : T.repose[t],
       s = soaked(w) * T.melt[t];
     return s ? dry * sticky(w) * (1 - s) + MUD * 1.4 * s : dry * sticky(w);
@@ -942,7 +942,7 @@ export class Soil {
               up = d > 0 ? d : -d,
               // Crumbs run down at their own slope; the earth in place underneath stands much steeper.
               over = loose[top] > 1e-6 ? up - this.hold(top, false) * grit[top] * run : 0,
-              hard = up > run * 0.45 ? up - this.hold(top, true) * grit[top] * run : 0;
+              hard = up > run * 0.45 ? up - this.hold(top, true, up) * grit[top] * run : 0;
             if (over < 3e-4 && hard < 3e-4) continue;
             // What stands too steep does not melt: lumps of it come away and fall.
             if (hard > 0.012 && loose[top] < 0.02 && this.rnd() < 0.05 && this.clods.length < 700) {
@@ -1048,12 +1048,14 @@ export class Soil {
       }
     const drop = h[i] - h[low];
     if (drop < 0.03) return false;
-    // Height at which a wall of this earth fails under its own weight: four times its cohesion over its weight.
-    const t = (this.stratum(i, Math.max(0, this.was[i] - h[i]) + drop * 0.6) * 256) | 0,
-      high =
-        (4 * T.glue[t] * sticky(this.wet[i]) * (1 - soaked(this.wet[i]) * T.melt[t])) /
-        ((T.heavy[t] * 9.81) / 1000) /
-        METRES;
+    // Height at which a wall of this earth fails under its own weight: four times its cohesion over its weight. The
+    // slab tears through every layer it crosses: what counts is their mean.
+    let high = 0;
+    for (const part of [0.2, 0.5, 0.85]) {
+      const t = (this.stratum(i, Math.max(0, this.was[i] - h[i]) + drop * part) * 256) | 0;
+      high += (4 * T.glue[t] * (1 - soaked(this.wet[i]) * T.melt[t])) / ((T.heavy[t] * 9.81) / 1000) / 3;
+    }
+    high *= sticky(this.wet[i]) / METRES;
     // An open slope does not fall: only what stands steeper than a heap does.
     if (drop < Math.max(0.03, high) * strong * this.grit[i] || drop < 0.125 * 0.9) return false;
     // The slab: along the wall, a few samples thick, thinner at both ends.

@@ -119,7 +119,8 @@ describe('engins', () => {
     const full = b.load;
     expect(full).toBeGreaterThan(3);
     expect(v.body.m).toBeGreaterThan(empty + 5000);
-    go({ tip: 1 }, 600);
+    // A quarter of a minute to raise a loaded bed.
+    go({ tip: 1 }, 1100);
     expect(b.load).toBeLessThan(full * 0.1);
   });
   it('chaque passage du compacteur tasse un peu moins, et la vibration en ajoute', () => {

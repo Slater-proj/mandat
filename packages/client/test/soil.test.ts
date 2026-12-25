@@ -96,8 +96,7 @@ describe('la terre se comporte comme de la terre', () => {
   it('une roue lourde marque le sol mouillé, à peine le sol sec, et la terre refoulée borde l’ornière', () => {
     const rut = (wet: number) => {
       const s = site({ wet });
-      for (let n = 0; n < 30; n++)
-        for (let k = 0; k < 30; k++) s.press(5.7 + k * 0.02, 6, 1, 0, 230, 0.025, 2);
+      for (let n = 0; n < 30; n++) for (let k = 0; k < 30; k++) s.press(5.7 + k * 0.02, 6, 1, 0, 230, 0.025, 2);
       return { deep: 2 - s.y(6, 6), edge: Math.max(s.y(6, 6.05), s.y(6, 6.06), s.y(6, 6.04)) - 2 };
     };
     const mud = rut(1),
