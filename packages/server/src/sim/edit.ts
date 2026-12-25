@@ -402,27 +402,41 @@ export function recorded(w: World, c: City, cmd: Command, who: number, run: () =
     stroke = cmd.k === 'brush' ? (cmd.stroke ?? 0) : 0,
     last = j.done.at(-1),
     // A demolished building does not come back, and neither does what was paid for it.
-    cost = w.buildings.size < built ? 0 : money - c.money;
+    // Nor do miracles: a god pays nothing, and must not leave a refund behind for the mayor.
+    cost = w.divine || w.buildings.size < built ? 0 : money - c.money,
+    earth = w.divine ? 0 : c.soil - soil;
   if (last && stroke && last.stroke === stroke && last.city === c.id) {
     last.diff.push(...diff);
     last.cost += cost;
-    last.soil += c.soil - soil;
+    last.soil += earth;
     last.tick = w.tick;
-  } else j.done.push({ city: c.id, diff, cost, soil: c.soil - soil, tick: w.tick, stroke });
+  } else j.done.push({ city: c.id, diff, cost, soil: earth, tick: w.tick, stroke });
   j.done = j.done.slice(-DEPTH);
   j.undone = [];
   w.journal.set(who, j);
   return res;
 }
-/** Writes one side of an edit back. Cells that changed since, or that carry a building now, are left alone. */
+/** Layers that live on by themselves: a street a little more worn is still the street that was laid. */
+const LOOSE = new Set<(typeof UNDOABLE)[number]>(['surf', 'flora']);
+/**
+ * Writes one side of an edit back, and returns the share of its cells that are as they were, or -1 when nothing could be
+ * done. Cells that changed since, or that carry a building now, are left alone: their money is spent for good.
+ */
 function replay(w: World, e: Edit, back: boolean): number {
-  const l = e.diff;
+  const l = e.diff,
+    all = new Set<number>(),
+    lost = new Set<number>();
   let n = 0;
   for (let q = 0; q < l.length; q += 4) {
     const k = back ? l.length - 4 - q : q,
       i = l[k],
-      layer = w[UNDOABLE[l[k + 1]]];
-    if (layer[i] !== l[k + (back ? 3 : 2)] || w.at[i]) continue;
+      id = UNDOABLE[l[k + 1]],
+      layer = w[id];
+    all.add(i);
+    if (layer[i] !== l[k + (back ? 3 : 2)] || w.at[i]) {
+      if (w.at[i] || !LOOSE.has(id)) lost.add(i);
+      continue;
+    }
     layer[i] = l[k + (back ? 2 : 3)];
     w.touch(i);
     n++;
@@ -431,34 +445,43 @@ function replay(w: World, e: Edit, back: boolean): number {
   w.grid.bump();
   w.railVersion++;
   settle(w);
-  return n;
+  return n ? 1 - lost.size / all.size : -1;
 }
-export function undo(w: World, who: number): Result {
+/** `now`: the town run today. Works done for another one belong to its next mayor. */
+export function undo(w: World, who: number, now?: City): Result {
   const j = w.journal.get(who),
     e = j?.done.pop();
   if (!j || !e) return no('Rien à annuler');
+  if (now && !w.divine && e.city !== now.id) {
+    j.done = [];
+    return no('Rien à annuler');
+  }
   if (w.tick - e.tick > REGRET) {
     j.done = [];
     return no('Trop tard : les travaux sont terminés');
   }
-  if (!replay(w, e, true)) return no('Le terrain a changé depuis : rien à annuler');
-  const c = w.cities[e.city];
-  c.money += e.cost;
-  c.soil = Math.max(0, c.soil - e.soil);
+  const part = replay(w, e, true);
+  if (part < 0) return no('Le terrain a changé depuis : rien à annuler');
+  const c = w.cities[e.city],
+    cost = Math.round(e.cost * part);
+  c.money += cost;
+  c.soil = Math.max(0, c.soil - e.soil * part);
   j.undone.push(e);
-  return ok('Annulé', -e.cost);
+  return ok('Annulé', -cost);
 }
-export function redo(w: World, who: number): Result {
+export function redo(w: World, who: number, now?: City): Result {
   const j = w.journal.get(who),
     e = j?.undone.at(-1);
-  if (!j || !e) return no('Rien à rétablir');
+  if (!j || !e || (now && !w.divine && e.city !== now.id)) return no('Rien à rétablir');
   const c = w.cities[e.city];
   if (broke(c, e.cost)) return missing(c, e.cost);
   j.undone.pop();
-  if (!replay(w, e, false)) return no('Le terrain a changé depuis : rien à rétablir');
-  c.money -= e.cost;
-  c.soil = Math.max(0, c.soil + e.soil);
+  const part = replay(w, e, false),
+    cost = Math.round(e.cost * part);
+  if (part < 0) return no('Le terrain a changé depuis : rien à rétablir');
+  c.money -= cost;
+  c.soil = Math.max(0, c.soil + e.soil * part);
   e.tick = w.tick;
   j.done.push(e);
-  return ok('Rétabli', e.cost);
+  return ok('Rétabli', cost);
 }

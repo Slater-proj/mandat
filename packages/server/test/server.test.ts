@@ -1,10 +1,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CELL, type ServerMsg } from '@mandat/shared';
+import { CELL, MAP, type ServerMsg } from '@mandat/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Game } from '../src/game.ts';
 import { step } from '../src/sim/engine.ts';
+import { install } from '../src/sim/politics.ts';
+import { deserialize, serialize } from '../src/sim/world.ts';
 
 /** Plays through the real message handler, with fake sockets: what a browser would send, what it would receive. */
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mandat-'));
@@ -31,6 +33,9 @@ class Fake {
   last<T extends ServerMsg['t']>(t: T) {
     return this.got.filter((m) => m.t === t).pop() as Extract<ServerMsg, { t: T }> | undefined;
   }
+  push(m: object) {
+    this.on_.message(Buffer.from(JSON.stringify(m)));
+  }
   async say(m: object, wait: ServerMsg['t']) {
     this.got = [];
     this.on_.message(Buffer.from(JSON.stringify(m)));
@@ -38,7 +43,7 @@ class Fake {
     return this.got;
   }
 }
-let game: Game, admin: (l: string) => Promise<string>;
+let game: Game, store: typeof import('../src/store.ts'), admin: (l: string) => Promise<string>;
 const join = async (name: string, mode?: string) => {
   const f = new Fake();
   game.connect(f as never, '127.0.0.1');
@@ -48,6 +53,7 @@ const join = async (name: string, mode?: string) => {
 beforeAll(async () => {
   const { Game } = await import('../src/game.ts');
   const { run } = await import('../src/admin.ts');
+  store = await import('../src/store.ts');
   game = new Game();
   await game.init();
   admin = (l) => run(game, l, () => {});
@@ -271,5 +277,59 @@ describe('partie à plusieurs', () => {
     expect(game.world.side).toBe(first.side);
     expect(game.world.day).toBe(first.day);
     expect(game.world.players.map((p) => p.name)).toContain('Alix');
+  }, 60000);
+  it('un monde importé n’hérite pas des connectés de l’ancien', async () => {
+    const a = await join('Alix'),
+      old = game.world.players.find((p) => p.name === 'Alix')!;
+    old.lastReal = 0;
+    await game.replace(await store.pack(game.world));
+    expect(a.closed).toBe('Nouveau monde');
+    // Leaving would have read the old office in the new world.
+    expect(old.lastReal).toBe(0);
+    expect(game.world.players).not.toContain(old);
+    const before = game.world;
+    await expect(game.replace(Buffer.from('non'))).rejects.toThrow('sauvegarde');
+    expect(game.world).toBe(before);
+    expect(game.busy).toBe(false);
+  }, 60000);
+  it('une partie ouverte pendant qu’on vérifie un mot de passe ne donne pas la place d’un autre', async () => {
+    const f = new Fake(),
+      old = game.world;
+    game.connect(f as never, '127.0.0.1');
+    const wait = f.say({ t: 'hello', name: 'Alix', pass: 'motdepasse' }, 'welcome').catch(() => 0);
+    game.world = deserialize(serialize(old));
+    await expect.poll(() => f.closed, { timeout: 8000 }).toContain('autre partie');
+    expect(f.last('welcome')).toBeUndefined();
+    game.world = old;
+    await wait;
+  }, 60000);
+  it('essayer dix mots de passe à la fois ne contourne pas la limite', async () => {
+    const guess = async () => {
+      const f = new Fake();
+      game.connect(f as never, '10.0.0.9');
+      await f.say({ t: 'hello', name: 'Alix', pass: 'mauvais mot' }, 'error');
+      const { msg } = f.last('error')!;
+      f.close();
+      return msg;
+    };
+    await Promise.all(Array.from({ length: 9 }, guess));
+    expect(await guess()).toContain('Trop d’essais');
+  }, 60000);
+  it('une simulation en cours n’abîme pas la carte de la partie suivante', async () => {
+    const a = await join('Alix'),
+      busy = () => (game as unknown as { twinOf: unknown }).twinOf,
+      p = game.world.players.find((q) => q.name === 'Alix')!,
+      c = game.world.cities.find((q) => q.founded && (!q.player || q.player === p.id))!;
+    if (p.city < 0) install(game.world, c, p.id, 0, []);
+    p.mode = 'mayor';
+    a.push({ t: 'twin', cmd: { k: 'tax', income: 5, property: 5, business: 5 } });
+    expect(busy()).toBeTruthy();
+    await admin('new 7 --taille 120 --oui');
+    expect(game.world.side).toBe(120);
+    // The twin copies the old world again for its second future, which used to bring back the size of the old map.
+    await expect.poll(() => busy() || a.last('twin'), { timeout: 30000 }).toBeTruthy();
+    for (let i = 0; i < 300 && busy(); i++) await new Promise((r) => setTimeout(r, 100));
+    expect(busy()).toBeNull();
+    expect(MAP).toBe(120);
   }, 60000);
 });

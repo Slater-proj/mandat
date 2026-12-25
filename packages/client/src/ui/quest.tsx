@@ -189,7 +189,11 @@ export function SceneDialog() {
             <p>{act ? act.text : HORIZONS[q.step % HORIZONS.length]}</p>
           </div>
           <Aims q={q} />
-          {act && <p class="muted">À la clé : {nf(act.gift)} € pour la ville.</p>}
+          {act && (
+            <p class="muted">
+              {q.paid ? 'La ville a déjà touché la prime de cet acte.' : `À la clé : ${nf(act.gift)} € pour la ville.`}
+            </p>
+          )}
           <footer>
             <button type="button" class="btn" onClick={() => cmd({ k: 'scene', choice: 0 })}>
               Au travail

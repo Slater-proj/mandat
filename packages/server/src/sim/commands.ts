@@ -6,7 +6,6 @@ import {
   type BType,
   BUILDABLE,
   BUILDINGS,
-  CLASH,
   COST,
   type Command,
   callDef,
@@ -63,7 +62,7 @@ import { crisisActions } from './actions.ts';
 import { disarm, forge, launch } from './atom.ts';
 import { plead, revolt, ruleOver } from './bonds.ts';
 import { sendTo } from './calls.ts';
-import { ballot, force, levy, lobby } from './council.ts';
+import { ballot, clashOf, force, levy, lobby } from './council.ts';
 import { canSpeed, craftAct, lockOf, mayorOf, pickTalent, priceHere, talent } from './crafts.ts';
 import { CRISES, resolve } from './crises.ts';
 import { answerDebate } from './debate.ts';
@@ -479,9 +478,9 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     case 'quarterDrop':
       return dropQuarter(w, c, cmd.id);
     case 'undo':
-      return undo(w, p?.id ?? 0);
+      return undo(w, p?.id ?? 0, c);
     case 'redo':
-      return redo(w, p?.id ?? 0);
+      return redo(w, p?.id ?? 0, c);
     case 'tree': {
       const l = cells(cmd, 400);
       if (!l) return no('Zone trop grande');
@@ -672,9 +671,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     case 'policy': {
       if (!POLICIES[cmd.id]) return no('Ordonnance inconnue');
       if (cmd.on === c.policies.includes(cmd.id)) return no(cmd.on ? 'Déjà en vigueur' : 'Pas en vigueur');
-      const clash = CLASH.map(([a, b]) => (a === cmd.id ? b : b === cmd.id ? a : '')).find((q) =>
-        c.policies.includes(q),
-      );
+      const clash = clashOf(c, cmd.id);
       if (cmd.on && clash) return no(`Incompatible avec : ${POLICIES[clash].name}`);
       const v = ballot(w, c, cmd.id, cmd.on);
       if (!v.ok) return no(`Le conseil rejette le texte : ${v.text}`);
