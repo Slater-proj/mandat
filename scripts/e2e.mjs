@@ -759,10 +759,13 @@ try {
     ok(places.length > 2, `${places.length} endroits animés à contrôler`);
     let bodies = 0,
       hulls = 0;
-    const lasting = [];
+    const lasting = [],
+      drills = new Set();
     for (const [i, at] of places.entries()) {
       await p.evaluate(([x, z]) => window.mandat.view.look(x, z, 7), at);
       await p.waitForTimeout(5000);
+      // Every way in and out of every parking place, tried on paper: a living town only shows a few of them.
+      for (const c of await p.evaluate(() => window.mandat.view.drill(10))) drills.add(`${c.a} : ${c.b}`);
       const seen = new Map();
       for (let n = 0; n < 5; n++) {
         const q = await p.evaluate(() => {
@@ -803,6 +806,7 @@ try {
       for (const [k, n] of seen) if (n > 1) lasting.push(k);
       if (i < 2) await shot(p, `40-solide-${i + 1}`);
     }
+    ok(!drills.size, `chaque place de stationnement s’atteint sans mur ${[...drills].slice(0, 5).join(' | ')}`);
     ok(bodies > 100 && hulls > 200, `${bodies} corps et ${hulls} obstacles observés`);
     // Two cars that manoeuvre nose to nose may brush for a moment on a machine that draws two pictures a second. Nothing
     // else may: neither somebody on foot, nor a wall, nor whatever is parked.

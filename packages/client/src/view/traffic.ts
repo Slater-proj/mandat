@@ -28,6 +28,7 @@ import {
   rolling,
   standsOf,
   TICKS_PER_DAY,
+  type TripDTO,
   vehicleAt,
   vehiclesOn,
   WATER,
@@ -35,10 +36,11 @@ import {
 import * as T from 'three';
 import type { Bulk } from '../drive/bulk.ts';
 import { S } from '../state.ts';
+import type { Clash } from './audit.ts';
 import { bend, length, motor, plaza, rings } from './bends.ts';
 import { type Hull, overlap } from './contact.ts';
 import { CARS } from './gaits.ts';
-import { inside, type Journey, outward } from './journeys.ts';
+import { inside, type Journey, journey, outward } from './journeys.ts';
 import { ACROSS, doorOf, gateOf, keyOf, type Stand, stands, yards } from './kerb.ts';
 import { uni } from './look.ts';
 import { BUS_BAYS } from './lots.ts';
@@ -863,17 +865,13 @@ export class Traffic {
       const q = this.stance(v, s.e, s.a, null);
       me = body(v, q.x, q.z, q.a);
     }
-    const here = idx(Math.floor(me.x), Math.floor(me.z));
     const pose = (far: number) => {
         const e = Math.max(0, Math.min(L, s.e + far)),
           at = bend(v.p, v.back ? L - e : e, false, true),
           w = v.back ? -1 : 1;
         return this.stance(v, e, Math.atan2(at.dx * w, at.dz * w), null);
       },
-      round: [Vehicle, Hull][] = [];
-    for (let c = 0; c < 9; c++)
-      for (const o of near.get(here + (c % 3) - 1 + (Math.floor(c / 3) - 1) * MAP) ?? [])
-        if (o !== v && o.s.hull && !o.high && o.k !== TRAM) round.push([o, o.s.hull]);
+      round = this.around(v, me, near);
     if (!round.length) return 9;
     // Pulling out: one waits in one's place for a gap in the lane, unless nobody has let one in for long.
     if (v.j && s.kerb > 0.8 && s.e < v.j.L / 2 && s.wait < 14)
@@ -912,6 +910,153 @@ export class Traffic {
       }
     }
     return go;
+  }
+  /**
+   * Drives in and out of every parking place around, on paper, from both ends of the street: what a few pictures of a
+   * living town only show by chance. Says where a wall stands in the way. See audit.ts.
+   */
+  drill(X: number, Z: number, R: number, wall: (x: number, z: number) => boolean): Clash[] {
+    const out: Clash[] = [];
+    for (const b of S.buildings.values()) {
+      if (Math.abs(b.x - X) > R || Math.abs(b.y - Z) > R) continue;
+      const d = doorOf(b),
+        [s, c] = [Math.round(Math.sin(d.a)), Math.round(Math.cos(d.a))],
+        [x0, z0] = [Math.floor(d.x + s * 0.55), Math.floor(d.z + c * 0.55)];
+      if (!inMap(x0, z0) || !S.road[idx(x0, z0)]) continue;
+      for (const way of [1, -1]) {
+        const p: number[] = [];
+        for (let k = 0; k < 5 && inMap(x0 + c * k * way, z0 - s * k * way); k++) {
+          const i = idx(x0 + c * k * way, z0 - s * k * way);
+          if (!S.road[i]) break;
+          p.push(i);
+        }
+        if (p.length < 3) continue;
+        for (const m of [1, 3]) {
+          const l: (Stand | null)[] = [...stands.every(b.id, m).filter((q) => !q.side), ...(m === 1 ? [null] : [])];
+          l.forEach((q, n) => {
+            for (const comes of [false, true]) {
+              const j = {
+                  ...journey({
+                    i: 1,
+                    m,
+                    p: comes ? [...p].reverse() : p,
+                    f: comes ? 0 : b.id,
+                    t: comes ? b.id : 0,
+                  } as TripDTO),
+                  ends: { from: comes ? null : q, to: comes ? q : null },
+                },
+                v = {
+                  k: m,
+                  id: 1,
+                  p: j.p,
+                  back: false,
+                  len: LONG[m],
+                  j,
+                  run: null,
+                  hot: false,
+                  high: false,
+                } as unknown as Vehicle;
+              v.s = { pull: 0, over: 0 } as Drive;
+              for (let e = 0; e <= j.L; e += 0.05) {
+                const at = bend(j.p, e, false, true);
+                [v.x, v.z] = [at.x, at.z];
+                const o = this.stance(v, e, Math.atan2(at.dx, at.dz), null);
+                // The last stretch into a garage is out of sight.
+                if (o.den && o.kerb > 0.1) continue;
+                const h = body(v, o.x, o.z, o.a),
+                  [u, w] = [Math.sin(o.a), Math.cos(o.a)],
+                  hit = [-0.92, -0.45, 0, 0.45, 0.92].some((f) =>
+                    [-0.85, 0.85].some((r) =>
+                      wall(o.x + r * h.wide * w + f * h.long * u, o.z - r * h.wide * u + f * h.long * w),
+                    ),
+                  );
+                if (!hit) continue;
+                out.push({
+                  // Not a text of the game: the console of whoever checks a town.
+                  a: [
+                    m === 1 ? 'car' : 'two',
+                    q ? n : 'garage',
+                    comes ? 'in' : 'out',
+                    e.toFixed(2),
+                    o.kerb.toFixed(2),
+                  ].join(', '),
+                  b: `${b.type} ${b.lv} v${b.v} ${b.x},${b.y} n${b.n}`,
+                  x: +o.x.toFixed(3),
+                  z: +o.z.toFixed(3),
+                });
+                break;
+              }
+            }
+          });
+        }
+      }
+    }
+    return out;
+  }
+  /** Those who are within reach of a place, with the room they take right now. */
+  private around(v: Vehicle, at: Hull, near: Map<number, Vehicle[]>): [Vehicle, Hull][] {
+    const l: [Vehicle, Hull][] = [],
+      here = idx(Math.floor(at.x), Math.floor(at.z));
+    for (let c = 0; c < 9; c++)
+      for (const o of near.get(here + (c % 3) - 1 + (Math.floor(c / 3) - 1) * MAP) ?? [])
+        if (o !== v && o.s.hull && !o.high && o.k !== TRAM) l.push([o, o.s.hull]);
+    return l;
+  }
+  /**
+   * The law of physics, whatever the driver decided: a step that would end inside another vehicle is not made. Those who
+   * move after this one see where it is now, so that two of them never take the same gap. Returns false when it stays.
+   */
+  private step(v: Vehicle, near: Map<number, Vehicle[]>, dt: number): boolean {
+    const s = v.s;
+    if (v.high || v.k === TRAM || settled(v) || Number.isNaN(s.a) || !s.hull || circle(v)) return true;
+    const L = length(v.p),
+      at = bend(v.p, v.back ? L - s.e : s.e, false, true),
+      w = v.back ? -1 : 1,
+      q = this.stance(
+        v,
+        s.e,
+        s.a + turn(Math.atan2(at.dx * w, at.dz * w) - s.a) * Math.min(1, dt * (8 + s.v * 9)),
+        null,
+      ),
+      me = s.hull,
+      next = body(v, q.x, q.z, q.a);
+    // Behind its garage door it meets nobody. And no street stays locked for good.
+    if (!(q.den && q.kerb > 0.96) && s.wait < 14)
+      for (const [o, it] of this.around(v, me, near)) {
+        if (!overlap(next, it, 0.004)) continue;
+        // Bicycles alongside: a matter of strips.
+        if ((v.k === 3 || o.k === 3) && Math.abs(Math.cos(it.a - me.a)) > 0.8) continue;
+        // Touching already: only what takes them apart.
+        if (overlap(me, it, 0.004) && Math.hypot(next.x - it.x, next.z - it.z) > Math.hypot(me.x - it.x, me.z - it.z))
+          continue;
+        return false;
+      }
+    s.hull = next;
+    return true;
+  }
+  /** Would this one appear on top of somebody? Then it waits a little before it sets off. */
+  private filled(j: Journey, k: number): boolean {
+    const at = bend(j.p, j.e, false, true),
+      v = {
+        k,
+        id: j.i,
+        p: j.p,
+        back: false,
+        len: LONG[k],
+        j,
+        run: null,
+        hot: false,
+        high: false,
+      } as unknown as Vehicle;
+    v.s = { pull: 0, over: 0 } as Drive;
+    [v.x, v.z] = [at.x, at.z];
+    const q = this.stance(v, j.e, Math.atan2(at.dx, at.dz), null),
+      me = body(v, q.x, q.z, q.a);
+    if (q.den && q.kerb > 0.96) return false;
+    for (const o of this.drives.values())
+      if (o.hull && Math.abs(o.hull.x - me.x) + Math.abs(o.hull.z - me.z) < 1.2 && overlap(me, o.hull, 0.004))
+        return true;
+    return false;
   }
   // --- Roads ----------------------------------------------------------------------------------------
   private road(
@@ -986,7 +1131,10 @@ export class Traffic {
       if (tr.m === 2 && !followed && (real.size || tr.i % 9)) continue;
       if (zoom > 75 && tr.m === 3) continue;
       // One car after the other through a garage door: the next one stays inside until the way is free.
-      if (!tr.e && !this.drives.has(`t${tr.i}`) && !stands.ends(tr).from && this.crowded(tr.f)) {
+      if (
+        !this.drives.has(`t${tr.i}`) &&
+        ((!tr.e && !stands.ends(tr).from && this.crowded(tr.f)) || this.filled(tr, tr.m === 5 ? HGV : tr.m))
+      ) {
         tr.driven = true;
         continue;
       }
@@ -1053,6 +1201,7 @@ export class Traffic {
       for (let i = 0; i < l.length; i++) {
         const v = l[i],
           s = v.s,
+          [pull, over, e] = [s.pull, s.over, s.e],
           cruise = v.j ? (v.j.rest ? 0 : v.j.v * beat * (v.j.next ? 1.35 : 1)) : 0,
           pace = v.j ? cruise : Math.max(0, (v.d - s.want) / dt),
           top = Math.max(0.5, pace * 1.6);
@@ -1066,7 +1215,14 @@ export class Traffic {
         // A siren behind: everybody slows down and pulls over to the right; the siren goes by on the left.
         const chased =
             !v.hot && !v.j?.rest && sirens.some((o) => along(v) - along(o) > -0.1 && along(v) - along(o) < 2.6),
-          passing = v.hot && !s.kerb && l.some((o, n) => n < i && along(o) - along(v) < 1.6 && o.s.pull > 0.2);
+          // On the wrong side of the line only where nobody comes, never in a bend.
+          free =
+            s.pull < -0.5 ||
+            (Math.max(Math.abs(v.dx), Math.abs(v.dz)) > 0.99 &&
+              !(lanes.get((way ^ 1) * MAP + (key % MAP)) ?? []).some(
+                (o) => o.k !== 3 && along(o) > along(v) - 0.4 && along(o) - along(v) < 2.4,
+              )),
+          passing = v.hot && !s.kerb && free && l.some((o, n) => n < i && along(o) - along(v) < 1.6 && o.s.pull > 0.2);
         s.pull += ((chased ? 1 : passing ? -1 : 0) - s.pull) * Math.min(1, dt * 3);
         if (chased) go = Math.min(go, 0.3);
         // A bicycle alongside: a little towards the middle, and back once it is behind.
@@ -1121,7 +1277,9 @@ export class Traffic {
         s.v += Math.max(-push * 7 * dt, Math.min(push * 2.6 * dt, go - s.v));
         s.e = Math.max(0, s.e + s.v * dt);
         s.want = v.d;
-        if (v.j) v.j.e = s.e = Math.min(v.j.L, s.e);
+        if (v.j) s.e = Math.min(v.j.L, s.e);
+        if (!this.step(v, near, dt)) [s.pull, s.over, s.e, s.v] = [pull, over, e, 0];
+        if (v.j) v.j.e = s.e;
         s.seen = sec;
         if (ring) {
           const q = circle(v);

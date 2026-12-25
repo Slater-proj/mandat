@@ -24,6 +24,8 @@ export interface Stand {
   y?: number;
   /** Corners of the way from the street to this place, when one does not simply pull up along the kerb. */
   via?: [number, number][];
+  /** Round the corner from the front door: for the neighbours who face that street, whose way does not cut the corner. */
+  side?: true;
 }
 /**
  * Across half a street, from its middle, in cells: the lane of the cars, that of the bicycles, the cars parked with two
@@ -96,7 +98,7 @@ export function carPlaces(b: BuildingDTO): Stand[] {
       // Nobody parks across a gate.
       if (gate && f === facing(b, b.n) && Math.abs(along - gate[0]) < gate[1] / 2 + 0.2) continue;
       // One drives on the right: the kerb is on the right hand too.
-      out.push({ x, z, a: f - Math.PI / 2 });
+      out.push({ x, z, a: f - Math.PI / 2, ...(f !== facing(b, b.n) && { side: true as const }) });
     }
   }
   return out;
@@ -255,6 +257,8 @@ export class Kerb {
     }
     return l;
   }
+  /** Every place of a building, taken or not: for the check of view/audit.ts. */
+  every = (b: number, kind: number): readonly Stand[] => this.at(b, kind);
   private vague = false;
   /** Without the places where a wall, a parapet or a sign stands in the way: from wheel to wheel, handlebar included. */
   private open(l: Stand[]) {
@@ -296,7 +300,7 @@ export class Kerb {
     if (!o) {
       // Not all from the same end: the first free place after one's own habit.
       const h = Math.abs(key * 7919),
-        k = l.length ? this.vacant(b, kind, h) : -1,
+        k = l.length ? this.vacant(b, kind, h, (p) => !p.side) : -1,
         at = k >= 0 ? { b, k } : kind === 1 || kind === 5 ? this.further(b, kind) : null;
       if (!at) return null;
       const r = this.row(at.b, kind),
