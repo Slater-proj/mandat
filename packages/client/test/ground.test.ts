@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Digger } from '../src/drive/digger.ts';
 import { type Heavy, Plants } from '../src/drive/plants.ts';
 import { FINE, NODES, Soil } from '../src/drive/soil.ts';
+import { Vehicle } from '../src/drive/vehicle.ts';
 
 const seeded =
   (s = 7) =>
@@ -24,6 +24,8 @@ const machine = (o: Partial<Heavy> = {}): Heavy => ({
   half: 0.3,
   nose: 0.44,
   tail: 0.3,
+  high: 0.9,
+  mass: 17000,
   ...o,
 });
 
@@ -66,7 +68,7 @@ describe('la terre', () => {
 describe('les parois', () => {
   /** Digs a trench `deep` cells deep, and tells how much ground its edges lose in ten seconds. */
   const trench = (deep: number, wet = 0.1) => {
-    const s = site({ wet }),
+    const s = site({ wet, sandy: 0 }),
       before = s.mass();
     let took = 0;
     for (let y = 0.05; y <= deep + 1e-6; y += 0.05) took += s.cut(6, 6.4, 0, 1, 0.2, 0.8, 2 - y, 9);
@@ -77,7 +79,7 @@ describe('les parois', () => {
     return lost / 26;
   };
   it('une tranchée peu profonde tient debout, une profonde s’éboule', () => {
-    expect(trench(0.15)).toBeLessThan(0.004);
+    expect(trench(0.15)).toBeLessThan(0.012);
     expect(trench(0.6)).toBeGreaterThan(0.02);
   });
   it('la pluie fait céder ce qui tenait', () => {
@@ -131,10 +133,11 @@ describe('les rochers', () => {
   it('le bouteur pousse un gros rocher, qui le ralentit', () => {
     const go = (r: number) => {
       const s = one(r),
-        d = new Digger('dozer', 6, 5, 0);
+        d = new Vehicle('dozer', 6, 5, 0);
       let v = 0;
-      run(240, () => {
-        d.step(s, { go: 1, turn: 0, lift: 0, tip: false }, DT, free);
+      run(400, () => {
+        d.step(s, { go: 1, lift: d.front!.under < 0 ? -0.5 : 0 }, DT, free);
+        d.park = false;
         s.step(DT, 0);
         v += d.v;
       });
@@ -219,6 +222,6 @@ describe('les couches du sol', () => {
     for (const s of [mild, cold]) s.cut(6, 6, 0, 1, 0.2, 0.3, 1.88, 9);
     expect(cold.tough(6, 5.9)).toBeCloseTo(mild.tough(6, 5.9), 5);
     cold.pour(3, 3, 0.05, 0.12);
-    expect(cold.tough(3, 3)).toBeLessThan(0.4);
+    expect(cold.tough(3, 3)).toBeLessThan(mild.tough(6, 6) * 0.4);
   });
 });

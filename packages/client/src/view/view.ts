@@ -68,6 +68,7 @@ import {
   YOUNG,
 } from '@mandat/shared';
 import * as T from 'three';
+import { clear } from '../drive/bulk.ts';
 import { type Level, measure } from '../drive/power.ts';
 import type { Soil } from '../drive/soil.ts';
 import {
@@ -3813,17 +3814,8 @@ export class View {
     // Out of the picture: nothing to draw, unless it is being followed.
     if (!(this.sight.has(x, this.lift, z, 0.15) && this.sight.ahead(x, z)) && S.follow !== id && S.agent?.id !== id)
       return;
-    const o = this.pilot.hurdle;
-    if (o && !k && id !== this.pilot.who) {
-      // Nobody lets a car run them over: they jump aside.
-      const dx = x - o.x,
-        dz = z - o.z,
-        d = Math.hypot(dx, dz);
-      if (d < 0.26) {
-        x = o.x + (dx / (d || 1)) * 0.26;
-        z = o.z + (dz / (d || 1)) * 0.26;
-      }
-    }
+    // Nobody lets a car or a machine run them over: they step out by the nearest side.
+    if (!k && id !== this.pilot.who) for (const o of this.traffic.hurdle) [x, z] = clear(o, x, z);
     if (!k && id !== this.pilot.who && this.zoom < 40) {
       const p = this.walls.aside(x, z);
       if (p) [x, z] = p;

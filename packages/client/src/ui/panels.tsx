@@ -1016,6 +1016,82 @@ const Reglages = ({ view }: { view: View }) => (
         <option value={3}>Maximal</option>
       </select>
     </label>
+    <details>
+      <summary>Aux commandes</summary>
+      <label class="row">
+        <span>Vitesse du regard</span>
+        <input
+          type="range"
+          min={0.3}
+          max={2.5}
+          step={0.1}
+          value={S.opts.sense ?? 1}
+          onInput={(e) => {
+            S.opts.sense = +e.currentTarget.value;
+            saveOpts();
+          }}
+        />
+      </label>
+      <label class="row">
+        <span>Champ de vision</span>
+        <input
+          type="range"
+          min={-15}
+          max={25}
+          step={1}
+          value={S.opts.fov ?? 0}
+          onInput={(e) => {
+            S.opts.fov = +e.currentTarget.value;
+            saveOpts();
+          }}
+        />
+      </label>
+      <Switch
+        label="Regard inversé"
+        desc="Tirer la souris vers soi lève les yeux"
+        on={!!S.opts.invert}
+        set={(v) => {
+          S.opts.invert = v;
+          saveOpts();
+        }}
+      />
+      <Switch
+        label="Balancement de la marche"
+        desc="À couper si l’image vous donne mal au cœur"
+        on={S.opts.bob !== false}
+        set={(v) => {
+          S.opts.bob = v;
+          saveOpts();
+        }}
+      />
+      <Switch
+        label="Aides à la conduite des engins"
+        desc="La lame garde sa hauteur et le godet reste droit. Sans elles, tout est entre vos mains."
+        on={S.opts.assist !== false}
+        set={(v) => {
+          S.opts.assist = v;
+          saveOpts();
+        }}
+      />
+      <Switch
+        label="Leviers américains (SAE)"
+        desc="Échange la flèche et le balancier entre les deux mains"
+        on={!!S.opts.sae}
+        set={(v) => {
+          S.opts.sae = v;
+          saveOpts();
+        }}
+      />
+      <Switch
+        label="Conseils pas à pas"
+        desc="Une consigne à la fois, pour apprendre chaque engin"
+        on={S.opts.lesson !== false}
+        set={(v) => {
+          S.opts.lesson = v;
+          saveOpts();
+        }}
+      />
+    </details>
     <Switch
       label="Ombres portées"
       desc="À couper sur un appareil ancien"

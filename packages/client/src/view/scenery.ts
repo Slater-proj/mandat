@@ -715,6 +715,7 @@ export class Scenery {
       uMe: { value: new T.Vector3(0, 0, L.reach) },
       uFoot: { value: new T.Vector4(0, 0, 0, 0) },
       uField: { value: null },
+      uMarks: { value: null },
       uSite: uni.hole,
       uTime: uni.time,
       uGust: uni.gust,
@@ -749,8 +750,9 @@ export class Scenery {
     this.high.needsUpdate = true;
   }
   /** The digger's ground: its relief, and bare earth where no blade is left. */
-  site(field: T.Texture | null) {
+  site(field: T.Texture | null, marks: T.Texture | null = null) {
     this.u.uField.value = field;
+    this.u.uMarks.value = marks;
   }
   private blades() {
     const m = new T.MeshLambertMaterial({ side: T.DoubleSide });
@@ -761,7 +763,7 @@ export class Scenery {
           '#include <common>',
           `#include <common>
           attribute vec4 seat; attribute float tip; varying float vTip; varying vec3 vTint; varying vec3 vAt;
-          uniform sampler2D uHigh, uWhere, uPaint, uField; uniform vec3 uMe, uGust; uniform vec4 uSite, uFoot; uniform float uTime, uSnow;
+          uniform sampler2D uHigh, uWhere, uPaint, uField, uMarks; uniform vec3 uMe, uGust; uniform vec4 uSite, uFoot; uniform float uTime, uSnow;
           float high(vec2 q) { vec2 p = q * ${STEPS}.0; ivec2 c = ivec2(floor(p)); vec2 f = fract(p);
             float a = texelFetch(uHigh, c, 0).r, b = texelFetch(uHigh, c + ivec2(1, 0), 0).r, d = texelFetch(uHigh, c + ivec2(0, 1), 0).r, e = texelFetch(uHigh, c + ivec2(1, 1), 0).r;
             return mix(mix(a, b, f.x), mix(d, e, f.x), f.y); }`,
@@ -769,12 +771,14 @@ export class Scenery {
         .replace(
           '#include <begin_vertex>',
           `vec3 transformed = vec3(0.0); vTip = tip;
-          { vec2 w = uMe.xy + mod(seat.xy - uMe.xy, uMe.z * 2.0) - uMe.z; float d = length(w - uMe.xy) / uMe.z, y, k = smoothstep(1.0, 0.72, d) * (0.65 + seat.z * 0.7);
+          { vec2 laid = vec2(0.0), w = uMe.xy + mod(seat.xy - uMe.xy, uMe.z * 2.0) - uMe.z; float d = length(w - uMe.xy) / uMe.z, y, tuft = 1.0, k = smoothstep(1.0, 0.72, d) * (0.65 + seat.z * 0.7);
             vec4 paint = texture2D(uPaint, w / ${MAP}.0);
-            if (w.x > uSite.x && w.y > uSite.y && w.x < uSite.z && w.y < uSite.w) { vec4 q = texture2D(uField, ((w - uSite.xy) * ${FINE}.0 + 0.5) / ${NODES}.0); y = q.r; k *= smoothstep(0.22, 0.08, q.g); }
+            if (w.x > uSite.x && w.y > uSite.y && w.x < uSite.z && w.y < uSite.w) { vec4 q = texture2D(uField, ((w - uSite.xy) * ${FINE}.0 + 0.5) / ${NODES}.0); y = q.r; k *= smoothstep(0.22, 0.08, q.g);
+              // Mown, or laid down under a track along the way it went.
+              vec4 g = texture2D(uMarks, ((w - uSite.xy) * ${FINE}.0 + 0.5) / ${NODES}.0); float n = floor(g.r * 255.0 + 0.5); tuft = floor(n / 8.0) / 31.0; k *= step(0.05, tuft); laid = mod(n, 8.0) > 0.5 ? vec2(sin(g.g * 6.2831853), cos(g.g * 6.2831853)) * (1.0 - tuft) : vec2(0.0); }
             else y = high(clamp(w, vec2(0.0), vec2(${MAP}.0 - 0.01)));
             k *= step(0.5, texelFetch(uWhere, ivec2(clamp(w, vec2(0.0), vec2(${MAP - 1}.0))), 0).r) * smoothstep(0.02, 0.07, paint.g - paint.b) * step(paint.r, paint.g * 1.12) * (1.0 - uSnow * 0.95);
-            float a = seat.w * 6.2832, c = cos(a), s = sin(a); vec3 p = position * k; p.y *= 0.7 + seat.z * 0.8; p.xz = vec2(p.x * c - p.z * s, p.x * s + p.z * c);
+            float a = seat.w * 6.2832, c = cos(a), s = sin(a); vec3 p = position * k; p.y *= (0.7 + seat.z * 0.8) * tuft; p.xz = vec2(p.x * c - p.z * s, p.x * s + p.z * c) + laid * tip * k * 0.04;
             // Wind runs over the meadow in waves, and feet or wheels lay it down.
             float wave = 0.5 + 0.5 * sin(dot(w, uGust.xy) * 1.4 - uTime * (1.4 + uGust.z * 2.0) + sin(w.x * 0.7) * 2.0), b = tip * tip * (0.006 + uGust.z * 0.03) * (wave + 0.35 * sin(uTime * 5.0 + seat.w * 40.0));
             p.xz += uGust.xy * b * k;

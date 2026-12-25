@@ -3899,6 +3899,125 @@ p.twin {
   }
 }
 
+/* Sticks and gauges of a machine */
+.pilot .dials,
+.pilot .keys ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+.pilot .keys ul {
+  max-height: 38vh;
+  overflow-y: auto;
+  pointer-events: auto;
+}
+.pilot .keys .link {
+  justify-self: start;
+}
+.pilot .dials li {
+  display: grid;
+  grid-template-columns: 58px minmax(50px, 1fr) 84px;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+}
+.pilot .dials b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pilot .meter i.low {
+  background: #c0392b;
+}
+.pilot .hint,
+.pilot .warn {
+  margin: 2px 0;
+  font-size: 0.9rem;
+}
+.pilot .hint .link {
+  margin-left: 8px;
+}
+.pilot .warn {
+  color: #b3261e;
+  font-weight: 650;
+}
+.stick {
+  position: relative;
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--paper) 78%, transparent);
+  box-shadow: var(--sh);
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  display: grid;
+  place-items: center;
+}
+.stick i {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--sun);
+  box-shadow: var(--sh);
+}
+.pilot .stick small {
+  position: absolute;
+  color: var(--ink);
+  font-size: 0.7rem;
+  font-weight: 650;
+  line-height: 1.15;
+  pointer-events: none;
+}
+.stick .u {
+  top: 9px;
+}
+.stick .d {
+  bottom: 9px;
+}
+.stick .l {
+  left: 3px;
+}
+.stick .r {
+  right: 3px;
+}
+.pads.l:has(.stick),
+.pads.r:has(.stick) {
+  display: block;
+}
+.knobs {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 134px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.knobs .pad {
+  width: 58px;
+  height: 46px;
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+.pilot .keys.over {
+  bottom: 270px;
+  right: 12px;
+  z-index: 1;
+}
+@media (max-width: 760px) {
+  .pilot .dials li {
+    grid-template-columns: 50px 1fr;
+  }
+  .pilot .crew,
+  .pilot .dials b,
+  .pilot .dials li:nth-child(n + 3) {
+    display: none;
+  }
+}
+
 /* The machines of the site, and the sight of a soldier */
 .pilot .fleet {
   position: absolute;
@@ -4004,8 +4123,11 @@ p.twin {
 }
 @media (max-width: 1500px) {
   .pilot .fleet {
-    top: 82px;
-    max-width: calc(100vw - 24px);
+    top: 74px;
+    left: 354px;
+    transform: none;
+    max-width: calc(100vw - 366px);
+    flex-wrap: wrap;
     overflow-x: auto;
     pointer-events: auto;
   }
@@ -4023,12 +4145,17 @@ p.twin {
 }
 @media (max-width: 1080px) {
   .pilot .fleet {
-    top: 104px;
+    top: 122px;
   }
 }
 @media (max-width: 760px) {
   .pilot .fleet {
-    top: 150px;
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: 262px;
+    max-width: none;
+    flex-wrap: nowrap;
   }
   .radar {
     top: 116px;

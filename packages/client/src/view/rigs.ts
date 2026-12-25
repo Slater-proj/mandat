@@ -1,8 +1,10 @@
 /** The machines one can drive, in separate parts so that every joint moves. All face +z, wheels on the ground at y = 0. */
 
 import * as T from 'three';
-import { type Digger, SPECS } from '../drive/digger.ts';
-import { Body, Ram, tyre } from './shop.ts';
+import { clamp, METRES } from '../drive/scale.ts';
+import { HITCHES } from '../drive/specs.ts';
+import type { Vehicle } from '../drive/vehicle.ts';
+import { Body, Ram, type Stuff, tyre } from './shop.ts';
 import { hue } from './site.ts';
 
 const YELLOW = '#f0a512',
@@ -69,27 +71,6 @@ const stain = (heap: T.Object3D, tone: number) =>
     (m.material as T.MeshLambertMaterial).color.setRGB(c.r / BROWN.r, c.g / BROWN.g, c.b / BROWN.b);
   });
 const BROWN = new T.Color(EARTH);
-/** Steel arm along +z, of length 1, deeper in the middle. */
-const beam = (w: number, h0: number, h1: number, c = YELLOW) =>
-  new Body(true)
-    .slab(
-      'paint',
-      [
-        [0, -h0 / 2],
-        [0.35, -h1 / 2 - 0.004],
-        [1, -h0 * 0.38],
-        [1, h0 * 0.38],
-        [0.4, h1 / 2 + 0.01],
-        [0, h0 / 2],
-      ],
-      w,
-      c,
-    )
-    .rod('steel', [-w * 0.7, 0, 0], [w * 0.7, 0, 0], h0 * 0.3, STEEL)
-    .rod('steel', [-w * 0.7, 0, 1], [w * 0.7, 0, 1], h0 * 0.28, STEEL)
-    .build();
-/** Arms work in the air: less mud than on the chassis. */
-const boom = (w: number, h0: number, h1: number, c = YELLOW) => high(beam(w, h0, h1, c), 0.13);
 /** What the driver holds: two joysticks, a steering wheel, or a wheel in front and sticks behind. */
 type Gear = 'sticks' | 'wheel' | 'both';
 /** Dirt gathers near the ground: tells a part drawn around its own origin how high it really stands. */
@@ -108,12 +89,12 @@ const fittings = (l: number, gear: Gear) => {
     s = -l * 0.14;
   // Drawn around its own axis: on a backhoe, it turns to face the arm.
   chair
-    .box('matte', 0, 0.012, -0.004, 0.075, 0.034, 0.07, '#2a2d31')
-    .box('matte', 0, 0.044, -0.004, 0.082, 0.012, 0.08, '#3a3f45')
-    .box('matte', 0, 0.05, -0.044, 0.078, 0.092, 0.014, '#3a3f45', -0.1);
+    .box('matte', 0, 0.012, -0.004, 0.075, 0.034, 0.07, '#565c63')
+    .box('matte', 0, 0.044, -0.004, 0.082, 0.012, 0.08, '#6d747b')
+    .box('matte', 0, 0.05, -0.044, 0.078, 0.092, 0.014, '#6d747b', -0.1);
   if (gear !== 'wheel')
     for (const a of [-1, 1])
-      b.box('matte', a * 0.062, 0.0, s + 0.02, 0.024, 0.058, 0.075, '#23262a').box(
+      b.box('matte', a * 0.062, 0.0, s + 0.02, 0.024, 0.058, 0.075, '#4e545a').box(
         'matte',
         a * 0.062,
         0.056,
@@ -121,12 +102,12 @@ const fittings = (l: number, gear: Gear) => {
         0.026,
         0.007,
         0.06,
-        '#3a3f45',
+        '#6d747b',
       );
   if (gear !== 'sticks') {
     // Dashboard and its dials, low enough to see the bucket.
-    b.box('matte', 0, 0.0, l * 0.42, 0.1, 0.075, 0.026, '#1d2024')
-      .box('matte', 0, 0.07, l * 0.415, 0.112, 0.014, 0.036, '#2a2d31')
+    b.box('matte', 0, 0.0, l * 0.42, 0.1, 0.075, 0.026, '#454b51')
+      .box('matte', 0, 0.07, l * 0.415, 0.112, 0.014, 0.036, '#565c63')
       .rod('steel', [0, 0.05, l * 0.38], [0, 0.082, l * 0.3], 0.005, IRON);
     for (const a of [-1, 0, 1])
       b.rod('lamp', [a * 0.028, 0.0755, l * 0.404], [a * 0.028, 0.086, l * 0.4], 0.008, '#dfe8d8');
@@ -157,8 +138,8 @@ const cab = (w: number, h: number, l: number, frame = YELLOW, tight = false) => 
     W = w / 2,
     L = l / 2;
   b.box('paint', 0, h - 0.004, 0, w + 0.026, 0.02, l + 0.04, frame)
-    .box('matte', 0, h - 0.009, 0, w - 0.01, 0.006, l - 0.01, '#4a4d50')
-    .box('matte', 0, -0.004, 0, w, 0.01, l, DARK);
+    .box('matte', 0, h - 0.009, 0, w - 0.01, 0.006, l - 0.01, '#b9bdbf')
+    .box('matte', 0, -0.004, 0, w, 0.01, l, '#5c6268');
   for (const a of [-1, 1]) {
     b.rod('paint', [a * W, 0, L], [a * W * 0.95, h, L * 0.86], 0.0065, DARK)
       .rod('paint', [a * W, 0, -L], [a * W, h, -L], 0.0065, DARK)
@@ -180,63 +161,212 @@ const cab = (w: number, h: number, l: number, frame = YELLOW, tight = false) => 
     .rod('matte', [-W * 0.5, h * 0.13, L * 1.0], [W * 0.45, h * 0.17, L * 1.0], 0.0022, '#111');
   return [high(b.build(), 0.2), glass.build()] as const;
 };
-/** Frame of a track: sprocket, idler, rollers. The shoes are drawn apart since they run. */
-const TRACK = { x: 0.185, l: 0.4, r: 0.05, w: 0.092 };
-const crawler = (k: Body, x = TRACK.x) => {
+type P3 = [number, number, number];
+/** The same workshop, measured in metres. */
+class Shop extends Body {
+  constructor() {
+    super(true);
+  }
+  b(k: Stuff, [x, y, z]: P3, [w, h, d]: P3, c: string, rx = 0, ry = 0, rz = 0) {
+    return this.box(k, x / 10, y / 10, z / 10, w / 10, h / 10, d / 10, c, rx, ry, rz);
+  }
+  r(k: Stuff, a: P3, b: P3, r: number, c: string, r2 = r, n = 16) {
+    const f = (p: P3): P3 => [p[0] / 10, p[1] / 10, p[2] / 10];
+    return this.rod(k, f(a), f(b), r / 10, c, r2 / 10, n);
+  }
+  s(k: Stuff, pts: [number, number][], w: number, c: string, x = 0, soft = 0.03) {
+    return this.slab(
+      k,
+      pts.map(([z, y]) => [z / 10, y / 10] as [number, number]),
+      w / 10,
+      c,
+      x / 10,
+      soft / 10,
+    );
+  }
+}
+/** Handrails, steps, mirrors: what makes a machine a workplace. */
+const rail = (k: Shop, pts: P3[], r = 0.018) => {
+  for (let i = 1; i < pts.length; i++) k.r('matte', pts[i - 1], pts[i], r, '#2b2e31', r, 8);
+};
+const lamps = (k: Shop, l: P3[], w = 0.2) => {
+  for (const p of l)
+    k.b('matte', [p[0], p[1] - 0.02, p[2] - 0.03], [w + 0.05, 0.17, 0.07], '#1b1d1f').b(
+      'lamp',
+      p,
+      [w, 0.13, 0.06],
+      '#fff4d8',
+    );
+};
+const grille = (k: Shop, x: number, y: number, z: number, w: number, h: number) => {
+  k.b('matte', [x, y, z], [w, h, 0.03], '#17191b');
+  for (let i = 0; i < 7; i++)
+    k.b('steel', [x, y + 0.04 + (i / 7) * h, z + Math.sign(z) * 0.015], [w * 0.94, 0.018, 0.02], IRON);
+};
+/** Digging bucket: pin at the origin, teeth at `C` along +z, its mouth towards -y. */
+const scoop = (wide: number, C: number, deep: number, teeth: number) => {
+  const b = new Shop(),
+    line: [number, number][] = [
+      [-0.12, 0.02],
+      [-0.08, deep * 0.42],
+      [C * 0.16, deep * 0.82],
+      [C * 0.4, deep],
+      [C * 0.64, deep * 0.9],
+      [C * 0.84, deep * 0.55],
+      [C * 0.93, 0.05],
+    ],
+    inner = line.map(([z, y]) => [z + (z < C * 0.3 ? 0.045 : -0.02), y - 0.045] as [number, number]).reverse();
+  b.s('steel', [...line, ...inner], wide, IRON, 0, 0);
   for (const s of [-1, 1]) {
-    k.box('paint', s * x, 0.032, 0, 0.05, 0.034, TRACK.l * 0.92, SHADE).box(
+    b.s('paint', [...line, [C * 0.55, -0.1], [0.05, -0.12]], 0.035, SHADE, (s * wide) / 2, 0.01);
+    b.s(
       'paint',
-      s * x,
-      0.103,
-      0,
-      TRACK.w * 0.9,
-      0.006,
-      TRACK.l * 0.7,
+      [
+        [-0.16, -0.12],
+        [0.18, -0.12],
+        [0.3, deep * 0.7],
+        [0, deep * 0.6],
+      ],
+      0.04,
+      SHADE,
+      s * 0.17,
+      0.01,
+    );
+  }
+  b.b('steel', [0, 0.0, C * 0.92], [wide + 0.05, 0.05, 0.14], STEEL);
+  b.r('steel', [-0.24, 0, 0], [0.24, 0, 0], 0.055, STEEL).r(
+    'steel',
+    [-0.24, 0.28, -0.02],
+    [0.24, 0.28, -0.02],
+    0.045,
+    STEEL,
+  );
+  for (let i = 0; i < teeth; i++) {
+    const x = ((i + 0.5) / teeth - 0.5) * wide * 0.94;
+    b.b('steel', [x, 0.0, C * 0.95], [0.09, 0.07, 0.16], '#8f9498').b(
+      'steel',
+      [x, 0.018, C * 1.0],
+      [0.06, 0.035, 0.16],
+      '#c9cdd0',
+    );
+  }
+  return b.build();
+};
+/** Steel boom seen from the side: `bow` metres above the straight line, on the way from its foot to its head. */
+const beam = (L: number, w: number, h: number, bow: number, c = YELLOW, tail = 0) => {
+  const up: [number, number][] = [],
+    down: [number, number][] = [];
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8,
+      y = bow * Math.sin(Math.PI * t ** 0.8),
+      e = h * (0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.12))) * 0.5;
+    up.push([-tail + t * (L + tail), y + e]);
+    down.push([-tail + t * (L + tail), y - e]);
+  }
+  const b = new Shop().s('paint', [...up, ...down.reverse()], w, c, 0, 0.025);
+  // Weld plates and pins.
+  for (const z of [0, L]) b.r('steel', [-w * 0.72, 0, z], [w * 0.72, 0, z], h * 0.17, STEEL);
+  // Oil lines run along the top.
+  for (const x of [-0.05, 0.05])
+    for (let i = 1; i < 8; i++)
+      b.r(
+        'matte',
+        [x, up[i][1] + 0.03, up[i][0]],
+        [x, up[i + 1]?.[1] + 0.03 || up[i][1], up[i + 1]?.[0] ?? up[i][0]],
+        0.016,
+        '#1c1e20',
+        0.016,
+        6,
+      );
+  return high(b.build(), 0.13);
+};
+/** Frame of a track: sprocket, idler, rollers. The shoes are drawn apart since they run. */
+interface Belted {
+  x: number;
+  l: number;
+  r: number;
+  w: number;
+}
+const crawler = (k: Shop, t: Belted) => {
+  const h = t.l / 2;
+  for (const s of [-1, 1]) {
+    k.b('paint', [s * t.x, t.r * 0.62, 0], [t.w * 0.55, t.r * 0.75, t.l * 0.92], SHADE).b(
+      'paint',
+      [s * t.x, t.r * 1.5, 0],
+      [t.w * 0.5, 0.06, t.l * 0.5],
       DARK,
     );
-    for (const [z, r] of [
-      [-0.2, 0.042],
-      [0.2, 0.042],
-      [-0.12, 0.018],
-      [-0.06, 0.018],
-      [0, 0.018],
-      [0.06, 0.018],
-      [0.12, 0.018],
-    ])
-      k.rod(
-        'steel',
-        [s * (x - 0.034), r > 0.03 ? TRACK.r : 0.026, z],
-        [s * (x + 0.034), r > 0.03 ? TRACK.r : 0.026, z],
-        r,
-        IRON,
-        r,
-        16,
-      );
-    for (const z of [-0.2, 0.2])
-      k.rod('paint', [s * (x + 0.034), TRACK.r, z], [s * (x + 0.041), TRACK.r, z], 0.022, SHADE);
+    const wheel = (z: number, y: number, r: number) =>
+      k.r('steel', [s * (t.x - t.w * 0.34), y, z], [s * (t.x + t.w * 0.34), y, z], r, IRON, r, 20);
+    wheel(-h, t.r, t.r * 0.82);
+    wheel(h, t.r, t.r * 0.82);
+    for (let i = 0; i < 7; i++) wheel(((i + 0.5) / 7 - 0.5) * t.l * 0.86, 0.15, 0.12);
+    for (const z of [-0.2, 0.2]) wheel(z * t.l, t.r * 1.78, 0.08);
+    for (const z of [-h, h])
+      k.r('paint', [s * (t.x + t.w * 0.33), t.r, z], [s * (t.x + t.w * 0.4), t.r, z], t.r * 0.45, SHADE);
   }
 };
+const TRACKS = { shovel: { x: 1.2, l: 3.7, r: 0.45, w: 0.6 }, dozer: { x: 1.0, l: 2.95, r: 0.46, w: 0.61 } };
+const c10 = (v: number) => v / METRES;
 
 export class Rig {
   readonly group = new T.Group();
   /** What would stand in the way of the driver's eyes. */
   private seat: T.Object3D[] = [];
-  private wheels: { m: T.Object3D; r: number; front: boolean }[] = [];
+  /** The front half of a machine that bends in the middle. */
+  private nose = new T.Group();
+  private wheels: { m: T.Object3D; n: number }[] = [];
   private lifts = new T.Group();
   private scoop = new T.Group();
   private pile: T.Object3D | null = null;
   /** Everything that turns with the arm. */
   private post = new T.Group();
   private boom: T.Object3D | null = null;
-  private stick!: T.Object3D;
+  private stick: T.Object3D | null = null;
   private claw = new T.Group();
-  private armPile!: T.Object3D;
+  private armPile: T.Object3D | null = null;
+  private jaws: T.Object3D[] = [];
+  private hung = '';
   private bed: T.Group | null = null;
+  private bedPile: T.Object3D | null = null;
   private pads: T.InstancedMesh | null = null;
-  private rams: Ram[] = [];
-  constructor(private d: Digger) {
-    this.group.add(this.lifts, this.scoop, this.post);
+  private rams: Record<string, Ram[]> = {};
+  private legs: T.Object3D[] = [];
+  private tail = new T.Group();
+  private tele: T.Object3D[] = [];
+  private cable: T.Mesh | null = null;
+  private hook: T.Object3D | null = null;
+  private rip: T.Object3D | null = null;
+  private wagon: { g: T.Group; bed: T.Group; pile: T.Object3D; wheels: T.Object3D[] } | null = null;
+  private flash: T.Mesh | null = null;
+  private wiper: T.Object3D | null = null;
+  constructor(private d: Vehicle) {
+    this.nose.add(this.lifts, this.scoop);
+    this.group.add(this.nose, this.post, this.tail);
     this[d.kind]();
+    const s = d.soles;
+    s.forEach((o, n) => {
+      if (o.kind === 1) return;
+      const m = new T.Group();
+      if (o.kind === 3) {
+        if (o.x < 0) return;
+        m.add(this.drum());
+        m.position.set(0, c10(o.r), c10(o.z));
+      } else {
+        m.add(
+          tyre(
+            c10(o.r),
+            c10(o.w * 2),
+            d.kind === 'truck' ? '#c9ced1' : d.kind === 'tractor' ? '#d9d2bd' : '#e9e4d8',
+            d.kind === 'truck' ? 12 : o.r > 0.6 ? 18 : 14,
+          ),
+        );
+        m.position.set(c10(o.x), c10(o.r), c10(o.z));
+      }
+      m.rotation.order = 'YXZ';
+      (d.spec.bend !== undefined && o.z > 0 ? this.nose : this.group).add(m);
+      this.wheels.push({ m, n });
+    });
   }
   private put(o: T.Object3D | Body, to: T.Object3D = this.group) {
     const m = o instanceof Body ? o.build() : o;
@@ -249,26 +379,57 @@ export class Rig {
   private sticks: T.Object3D[] = [];
   private helm: T.Object3D | null = null;
   private chair: T.Object3D | null = null;
+  private dial: { g: CanvasRenderingContext2D; t: T.CanvasTexture } | null = null;
+  private told = 0;
   private room = 0.2;
-  private cabin(
-    [x, y, z]: [number, number, number],
-    [w, h, l]: [number, number, number],
-    gear: Gear,
-    to: T.Object3D = this.group,
-    shell = true,
-  ) {
+  private cabin(at: P3, [w, h, l]: P3, gear: Gear, to: T.Object3D = this.group, shell = true) {
     const [inside, man, chair] = fittings(l, gear);
     chair.position.z = -l * 0.14;
     this.chair = chair;
     this.room = l;
-    this.booth.position.set(x, y, z);
+    this.booth.position.set(c10(at[0]), c10(at[1]), c10(at[2]));
     this.booth.add(inside, man, chair);
     this.seat.push(man);
     if (shell) {
-      const [box, panes] = cab(w, h, l, YELLOW, this.d.kind === 'shovel');
+      const [box, panes] = cab(w, h, l, YELLOW, this.d.kind === 'shovel' || this.d.kind === 'crane');
       this.booth.add(box, panes);
       this.panes = panes;
     }
+    // The screen every driver looks at: engine speed, water, fuel.
+    if (typeof document !== 'undefined') {
+      const c = document.createElement('canvas');
+      c.width = 160;
+      c.height = 112;
+      const g = c.getContext('2d');
+      if (g) {
+        const t = new T.CanvasTexture(c),
+          m = new T.Mesh(new T.PlaneGeometry(0.03, 0.021), new T.MeshBasicMaterial({ map: t, toneMapped: false }));
+        t.colorSpace = T.SRGBColorSpace;
+        const right = -w * 0.36;
+        m.position.set(
+          gear === 'sticks' ? right : -0.034,
+          gear === 'sticks' ? 0.078 : 0.098,
+          l * (gear === 'sticks' ? 0.34 : 0.4),
+        );
+        m.rotation.set(-0.35, Math.PI + (gear === 'sticks' ? -0.5 : -0.2), 0, 'YXZ');
+        // Its box turns with it.
+        m.add(new Body().box('matte', 0, -0.0125, -0.0032, 0.034, 0.025, 0.005, '#202326').build());
+        this.booth.add(m);
+        this.dial = { g, t };
+      }
+    }
+    // Two lights: the ceiling lamp of the cab, always on while the engine runs, softens the shade of the roof.
+    const amber = new T.Mesh(
+      new T.CylinderGeometry(0.0075, 0.009, 0.014, 14),
+      new T.MeshStandardMaterial({ color: '#ff8a1c', emissive: '#ff7a10', emissiveIntensity: 0, roughness: 0.3 }),
+    );
+    amber.position.set(shell ? w * 0.3 : 0, h + 0.03, shell ? -l * 0.25 : 0);
+    this.flash = amber;
+    this.booth.add(amber);
+    const wipe = new Body().rod('matte', [0, 0, 0], [0, h * 0.5, -l * 0.02], 0.0018, '#111').build();
+    wipe.position.set(-w * 0.1, h * 0.2, l * 0.5 + 0.001);
+    this.wiper = wipe;
+    if (shell) this.booth.add(wipe);
     const s = -l * 0.14,
       // The sticks of a backhoe stand behind the seat, which turns round.
       turned = gear === 'both' ? -1 : 1;
@@ -307,7 +468,7 @@ export class Rig {
   /** Where the driver sits, looks from, and what their hands hold, in the world. `eye`: where the head really is. */
   driver() {
     this.group.updateMatrixWorld(true);
-    const back = this.d.tool === 'arm' && this.d.kind === 'loader',
+    const back = this.d.arming && this.d.kind === 'loader',
       s = -this.room * 0.14,
       base = new T.Matrix4()
         .makeRotationY(back ? Math.PI : 0)
@@ -343,470 +504,1191 @@ export class Rig {
       hands: hold ? { right: over(0, -1), left: over(1, 1) } : { right: round(-1), left: round(1) },
     };
   }
-  private wheel(x: number, z: number, r: number, w: number, rim = '#e9e4d8', lugs = 14, front = z > 0) {
-    const m = new T.Group();
-    m.add(tyre(r, w, rim, lugs));
-    m.position.set(x, r, z);
-    m.rotation.order = 'YXZ';
-    this.group.add(m);
-    this.wheels.push({ m, r, front });
+  private ram(k: string, r: number, n = 1, to: T.Object3D = this.group) {
+    this.rams[k] = Array.from({ length: n }, () => {
+      const q = new Ram(c10(r));
+      to.add(q.group);
+      return q;
+    });
   }
-  private ram(r: number, to: T.Object3D = this.group) {
-    const q = new Ram(r);
-    to.add(q.group);
-    this.rams.push(q);
+  private set(k: string, i: number, a: P3, b: P3) {
+    this.rams[k][i].set(c10(a[0]), c10(a[1]), c10(a[2]), c10(b[0]), c10(b[1]), c10(b[2]));
   }
+
+  // --- One model each. Metres; the left of the machine is +x ---
   private loader() {
-    const k = new Body(true)
-      .box('matte', 0, 0.09, 0, 0.17, 0.07, 0.62, DARK)
-      .slab(
+    const k = new Shop()
+      .b('matte', [0, 0.62, 0.1], [0.75, 0.42, 4.1], DARK)
+      .s(
         'paint',
         [
-          [0.06, 0.15],
-          [0.33, 0.15],
-          [0.335, 0.23],
-          [0.3, 0.262],
-          [0.06, 0.285],
+          [0.15, 1.0],
+          [2.05, 0.95],
+          [2.12, 1.3],
+          [1.95, 1.52],
+          [0.15, 1.75],
         ],
-        0.165,
+        0.95,
         YELLOW,
       )
-      .box('matte', 0, 0.165, 0.333, 0.12, 0.062, 0.006, '#15171a')
-      .rod('steel', [0.052, 0.26, 0.24], [0.052, 0.36, 0.235], 0.0075, IRON)
-      .rod('matte', [0, 0.28, 0.16], [0, 0.31, 0.16], 0.016, DARK)
-      .box('paint', 0, 0.15, -0.1, 0.23, 0.032, 0.27, SHADE)
-      .box('paint', 0, 0.07, -0.33, 0.27, 0.14, 0.045, YELLOW)
-      .box('steel', 0, 0.12, -0.36, 0.25, 0.018, 0.02, STEEL);
-    for (let i = 0; i < 5; i++) k.box('steel', 0, 0.172 + i * 0.011, 0.337, 0.11, 0.003, 0.003, IRON);
+      .r('steel', [0.3, 1.5, 1.2], [0.3, 2.35, 1.16], 0.045, IRON)
+      .r('matte', [-0.05, 1.6, 0.85], [-0.05, 1.82, 0.85], 0.1, DARK)
+      .b('paint', [0, 0.98, -0.55], [1.35, 0.14, 1.35], SHADE)
+      .b('paint', [0, 0.42, -1.6], [2.1, 0.75, 0.2], YELLOW)
+      .b('steel', [0, 0.75, -1.72], [1.9, 0.12, 0.12], STEEL);
+    grille(k, 0, 1.0, 2.13, 0.7, 0.36);
+    lamps(
+      k,
+      [
+        [0.36, 1.36, 2.02],
+        [-0.36, 1.36, 2.02],
+      ],
+      0.18,
+    );
     for (const s of [-1, 1]) {
-      k.box('lamp', s * 0.06, 0.228, 0.325, 0.026, 0.018, 0.01, '#fff4d8').box(
+      k.b('paint', [s * 0.86, 1.5, -0.82], [0.56, 0.06, 1.35], YELLOW).b(
         'paint',
-        s * 0.17,
-        0.262,
-        -0.17,
-        0.1,
-        0.014,
-        0.2,
-        YELLOW,
+        [s * 0.62, 0.55, 0.15],
+        [0.3, 0.4, 0.75],
+        DARK,
       );
-      // Stabilisers folded on both sides of the arm.
-      k.rod('paint', [s * 0.15, 0.24, -0.35], [s * 0.17, 0.07, -0.35], 0.013, YELLOW).box(
-        'steel',
-        s * 0.17,
-        0.052,
-        -0.35,
-        0.075,
-        0.012,
-        0.075,
-        IRON,
-      );
-      this.wheel(s * 0.165, 0.21, 0.078, 0.062);
-      this.wheel(s * 0.178, -0.17, 0.128, 0.092);
-      const a = this.put(boom(0.02, 0.034, 0.05), this.lifts);
-      a.position.x = s * 0.118;
-      this.ram(0.011);
+      for (const y of [0.42, 0.75]) k.b('steel', [s * 0.78, y, 0.02], [0.28, 0.03, 0.3], IRON);
+      const a = this.put(beam(2.1, 0.13, 0.26, 0.12), this.lifts);
+      a.position.x = s * c10(0.56);
+      a.userData.arm = true;
     }
     this.put(k);
-    this.cabin([0, 0.182, -0.09], [0.205, 0.2, 0.22], 'both');
-    this.put(bucket(SPECS.loader.wide * 2, 0.13, 0.14, 8), this.scoop);
-    this.pile = this.put(heap(SPECS.loader.wide * 1.8, 0.16), this.scoop);
-    this.limb(0.034, 0.24, 4);
+    this.cabin([0, 1.12, -0.55], [0.142, 0.182, 0.17], 'both');
+    this.ram('lift', 0.055, 2);
+    this.ram('curl', 0.045, 2);
+    this.shovelHead(9);
+    this.limb();
+    for (const s of [-1, 1]) {
+      const g = this.put(
+        new Shop()
+          .r('paint', [0, 0, 0], [0, -0.75, 0], 0.09, YELLOW)
+          .r('steel', [0, -0.7, 0], [0, -0.95, 0], 0.055, STEEL)
+          .b('steel', [0, -1.0, 0], [0.42, 0.06, 0.42], IRON),
+      );
+      g.userData.x = s;
+      this.legs.push(g);
+    }
   }
-  /** The digging arm: boom, stick, bucket and their rams. */
-  private limb(w: number, wide: number, teeth: number) {
-    const A = this.d.arm!;
-    this.post.position.set(0, 0.16, -A.pivot);
-    if (A.back) this.put(new Body(true).rod('paint', [0, -0.08, 0], [0, 0.09, 0], 0.03, SHADE), this.post);
-    this.boom = this.put(boom(w, 0.045, 0.062), this.post);
-    this.stick = this.put(boom(w * 0.8, 0.036, 0.044), this.post);
-    this.put(bucket(wide, A.back ? 0.12 : 0.15, A.back ? 0.11 : 0.14, teeth), this.claw);
-    this.armPile = this.put(heap(wide * 0.95, A.back ? 0.12 : 0.15), this.claw);
+  /** Bucket in front of a loader: hung at its pin, lip at `C` ahead and `up` below. */
+  private shovelHead(teeth: number) {
+    const s = this.d.spec.front!,
+      b = bucket(c10(s.wide), c10(s.tall), c10(s.C + 0.12), teeth);
+    b.position.set(0, -c10(s.up), c10(s.C));
+    this.scoop.add(b);
+    this.pile = this.put(heap(c10(s.wide * 0.94), c10(s.C)), this.scoop);
+  }
+  /** The digging arm: boom, stick, tool and their rams. */
+  private limb() {
+    const a = this.d.arm!,
+      s = a.s,
+      small = s.back;
+    this.post.position.z = c10(s.ring);
+    if (small)
+      this.put(
+        new Shop()
+          .r('paint', [0, 0.4, 0.05], [0, 1.15, 0.05], 0.16, SHADE)
+          .b('paint', [0, 0.5, 0.2], [0.5, 0.5, 0.25], SHADE),
+        this.post,
+      );
+    this.boom = this.put(beam(s.A, small ? 0.2 : 0.46, small ? 0.36 : 0.72, small ? 0.34 : 0.62), this.post);
+    this.stick = this.put(
+      beam(s.B, small ? 0.17 : 0.36, small ? 0.26 : 0.5, 0.0, YELLOW, small ? 0.35 : 0.75),
+      this.post,
+    );
     this.post.add(this.claw);
-    this.ram(w * 0.4, this.post);
-    this.ram(w * 0.36, this.post);
+    this.ram('boom', small ? 0.06 : 0.085, small ? 1 : 2, this.post);
+    this.ram('stick', small ? 0.05 : 0.085, 1, this.post);
+    this.ram('bucket', small ? 0.042 : 0.07, 1, this.post);
   }
-  private shoes(x: number = TRACK.x) {
-    const g = new Body(true)
-      .box('steel', 0, 0, 0, TRACK.w, 0.01, 0.026, '#43484d')
-      .box('steel', 0, -0.007, 0, TRACK.w, 0.009, 0.006, '#565b60')
+  /** Changes the tool at the end of the arm. */
+  private hang() {
+    const a = this.d.arm!;
+    if (this.hung === a.gear) return;
+    this.hung = a.gear;
+    for (const o of [...this.claw.children]) {
+      o.removeFromParent();
+      o.traverse((m) => m instanceof T.Mesh && m.geometry.dispose());
+    }
+    this.jaws = [];
+    this.armPile = null;
+    const C = a.g.C * a.k,
+      w = a.wide;
+    if (a.g.cap) {
+      this.put(
+        scoop(
+          w,
+          C,
+          C * (a.gear === 'ditch' ? 0.48 : 0.58),
+          a.gear === 'ditch' ? 0 : a.gear === 'trench' ? 3 : a.s.back ? 4 : 5,
+        ),
+        this.claw,
+      );
+      this.armPile = this.put(heap(c10(w * 0.94), c10(C * 0.86)), this.claw);
+    } else if (a.gear === 'hammer')
+      this.put(
+        new Shop()
+          .b('paint', [0, -0.24, 0.55], [0.42, 0.48, 1.15], SHADE)
+          .b('steel', [0, -0.27, -0.02], [0.5, 0.54, 0.16], IRON)
+          .r('steel', [0, 0, 1.1], [0, 0, 1.82], 0.075, STEEL)
+          .r('steel', [0, 0, 1.8], [0, 0, 2.0], 0.075, '#c9cdd0', 0.012)
+          .r('matte', [0.12, 0.25, 0.1], [0.1, 0.3, -0.5], 0.03, '#1c1e20'),
+        this.claw,
+      );
+    else {
+      const saw = a.gear === 'saw';
+      this.put(
+        new Shop()
+          .r('steel', [0, 0, 0], [0, 0, 0.32], 0.2, IRON)
+          .b('paint', [0, -0.28, 0.3], [0.6, 0.56, 0.24], saw ? '#c23b22' : SHADE)
+          .r('matte', [0.16, 0.2, 0.3], [0.1, 0.3, -0.4], 0.03, '#1c1e20'),
+        this.claw,
+      );
+      for (const s of [-1, 1]) {
+        const j = this.put(
+          new Shop()
+            .s(
+              'steel',
+              [
+                [0, -0.1],
+                [0.45, -0.32],
+                [0.95, -0.16],
+                [0.98, 0.02],
+                [0.7, -0.02],
+                [0.4, -0.08],
+                [0.02, 0.12],
+              ],
+              saw ? 0.12 : 0.5,
+              IRON,
+              0,
+              0.01,
+            )
+            .b('steel', [0, 0, 0.95], [saw ? 0.14 : 0.56, 0.03, 0.12], STEEL),
+          this.claw,
+        );
+        j.position.set(saw ? c10(s * 0.12) : 0, c10(s * -0.2), c10(0.42));
+        j.userData.s = s;
+        this.jaws.push(j);
+      }
+    }
+  }
+  private shoes(t: Belted) {
+    const g = new Shop()
+      .b('steel', [0, -0.02, 0], [t.w, 0.045, 0.19], '#43484d')
+      .b('steel', [0, -0.055, 0.02], [t.w, 0.045, 0.035], '#5b6065')
       .build();
-    const m = g.children[0] as T.Mesh;
-    this.pads = new T.InstancedMesh(m.geometry, m.material, 72);
+    const m = g.children[0] as T.Mesh,
+      n = Math.round((2 * t.l + 2 * Math.PI * t.r) / 0.2);
+    this.pads = new T.InstancedMesh(m.geometry, m.material, n * 2);
     this.pads.castShadow = this.pads.receiveShadow = true;
     this.pads.frustumCulled = false;
-    this.pads.userData.x = x;
+    this.pads.userData.t = t;
     this.group.add(this.pads);
   }
   private dozer() {
-    const k = new Body(true)
-      .box('matte', 0, 0.075, 0, 0.26, 0.08, 0.46, DARK)
-      .slab(
+    const k = new Shop()
+      .b('matte', [0, 0.55, -0.1], [1.3, 0.55, 3.2], DARK)
+      .s(
         'paint',
         [
-          [-0.03, 0.14],
-          [0.27, 0.14],
-          [0.275, 0.215],
-          [0.25, 0.23],
-          [-0.03, 0.262],
+          [-0.05, 1.05],
+          [1.72, 1.02],
+          [1.76, 1.62],
+          [1.6, 1.75],
+          [-0.05, 1.98],
         ],
-        0.17,
+        1.1,
         YELLOW,
       )
-      .box('matte', 0, 0.148, 0.274, 0.14, 0.062, 0.006, '#15171a')
-      .box('paint', 0, 0.15, -0.2, 0.25, 0.05, 0.12, YELLOW)
-      .rod('steel', [0.062, 0.24, 0.15], [0.062, 0.36, 0.147], 0.008, IRON)
-      .rod('matte', [-0.055, 0.235, 0.16], [-0.055, 0.268, 0.16], 0.014, DARK);
-    for (let i = 0; i < 5; i++) k.box('steel', 0, 0.154 + i * 0.011, 0.279, 0.13, 0.003, 0.003, IRON);
-    crawler(k);
-    // Ripper at the back.
-    for (const s of [-1, 0, 1]) k.box('steel', s * 0.08, 0.05, -0.31, 0.014, 0.12, 0.022, IRON, 0.2);
-    k.box('paint', 0, 0.13, -0.29, 0.22, 0.03, 0.03, SHADE);
+      .b('paint', [0, 1.05, -1.25], [1.7, 0.42, 0.9], YELLOW)
+      .r('steel', [0.4, 1.7, 0.9], [0.4, 2.55, 0.86], 0.055, IRON)
+      .r('matte', [-0.36, 1.68, 0.95], [-0.36, 1.95, 0.95], 0.1, DARK);
+    grille(k, 0, 1.08, 1.77, 0.86, 0.5);
+    crawler(k, TRACKS.dozer);
+    lamps(
+      k,
+      [
+        [0.36, 1.64, 1.66],
+        [-0.36, 1.64, 1.66],
+      ],
+      0.18,
+    );
     for (const s of [-1, 1]) {
-      k.box('lamp', s * 0.055, 0.226, 0.258, 0.026, 0.018, 0.012, '#fff4d8').box(
-        'paint',
-        s * TRACK.x,
-        0.115,
-        -0.06,
-        0.1,
-        0.012,
-        0.3,
-        YELLOW,
+      k.b('paint', [s * 1.0, 1.0, -0.5], [0.66, 0.06, 2.0], YELLOW).b(
+        'steel',
+        [s * 1.18, 0.72, 0.4],
+        [0.3, 0.04, 0.4],
+        IRON,
       );
-      const a = this.put(boom(0.024, 0.036, 0.04, SHADE), this.lifts);
-      a.position.x = s * 0.25;
-      this.ram(0.01);
+      rail(k, [
+        [s * 0.8, 1.06, 0.1],
+        [s * 0.8, 1.95, 0.06],
+        [s * 0.72, 1.95, -0.05],
+      ]);
+      const a = this.put(new Shop().b('paint', [0, -0.12, 1.2], [0.16, 0.24, 2.45], SHADE).build(), this.lifts);
+      a.position.x = c10(s * 1.42);
     }
     this.put(k);
-    this.cabin([0, 0.205, -0.13], [0.2, 0.2, 0.2], 'sticks');
-    this.shoes();
-    const w = SPECS.dozer.wide * 2,
-      b = new Body(true),
-      face: [number, number][] = [];
-    for (let i = 0; i <= 8; i++)
-      face.push([-Math.sin((i / 8) * Math.PI) * 0.032 + (i / 8) * 0.012, 0.012 + (i / 8) * 0.2]);
-    b.slab(
-      'paint',
-      [...face, ...face.map(([z, y]) => [z - 0.014, y] as [number, number]).reverse()],
-      w,
-      YELLOW,
-      0,
-      0.002,
-    ).box('steel', 0, -0.004, 0.002, w + 0.004, 0.026, 0.01, STEEL, -0.15);
-    for (const s of [-1, 1])
-      b.slab(
-        'paint',
-        [
-          [0.012, 0],
-          [0.03, 0.09],
-          [0.012, 0.215],
-          [-0.05, 0.19],
-          [-0.05, 0.02],
-        ],
-        0.012,
-        SHADE,
-        (s * w) / 2,
+    this.rip = this.put(
+      new Shop()
+        .b('paint', [0, 0.55, -0.35], [1.9, 0.22, 0.22], SHADE)
+        .b('paint', [0.45, 0.4, 0.0], [0.12, 0.2, 0.8], SHADE)
+        .b('paint', [-0.45, 0.4, 0.0], [0.12, 0.2, 0.8], SHADE)
+        .b('steel', [0, -0.3, -0.42], [0.08, 0.95, 0.16], IRON, 0.12)
+        .b('steel', [0.8, -0.3, -0.42], [0.08, 0.95, 0.16], IRON, 0.12)
+        .b('steel', [-0.8, -0.3, -0.42], [0.08, 0.95, 0.16], IRON, 0.12),
+    );
+    this.cabin([0, 1.42, -0.7], [0.15, 0.17, 0.16], 'sticks');
+    this.shoes(TRACKS.dozer);
+    this.ram('lift', 0.055, 2);
+    this.blade();
+  }
+  /** Blade: lip at the origin of its group. */
+  private blade() {
+    const f = this.d.spec.front!,
+      b = new Shop(),
+      face: [number, number][] = [],
+      H = f.tall,
+      w = f.wide;
+    for (let i = 0; i <= 10; i++)
+      face.push([-Math.sin((i / 10) * Math.PI) * H * 0.17 + (i / 10) * 0.08, 0.06 + (i / 10) * (H - 0.06)]);
+    b.s('paint', [...face, ...face.map(([z, y]) => [z - 0.07, y] as [number, number]).reverse()], w, YELLOW, 0, 0.01).b(
+      'steel',
+      [0, -0.02, 0.0],
+      [w + 0.03, 0.16, 0.05],
+      STEEL,
+      -0.2,
+    );
+    for (let i = 0; i < 9; i++)
+      b.r(
+        'steel',
+        [(i / 8 - 0.5) * w * 0.94, 0.09, 0.02],
+        [(i / 8 - 0.5) * w * 0.94, 0.09, 0.05],
+        0.022,
+        '#dfe2e4',
+        0.022,
+        8,
       );
-    for (const s of [-0.6, -0.2, 0.2, 0.6]) b.box('paint', (s * w) / 2, 0.03, -0.05, 0.014, 0.15, 0.03, SHADE);
+    if (f.kind === 'blade') {
+      for (const s of [-1, 1])
+        b.s(
+          'paint',
+          [
+            [0.06, 0],
+            [0.16, H * 0.5],
+            [0.08, H],
+            [-0.28, H * 0.86],
+            [-0.28, 0.1],
+          ],
+          0.05,
+          SHADE,
+          (s * w) / 2,
+          0.01,
+        );
+      for (const x of [-0.3, -0.1, 0.1, 0.3]) b.b('paint', [x * w, 0.15, -0.32], [0.1, H * 0.72, 0.16], SHADE);
+    } else b.b('steel', [0, H * 0.45, -0.22], [w * 0.7, 0.12, 0.16], IRON);
     this.put(b, this.scoop);
-    this.pile = this.put(heap(w * 0.92, 0.22), this.scoop);
   }
   private shovel() {
-    const k = new Body(true)
-      .box('matte', 0, 0.06, 0, 0.27, 0.05, 0.2, DARK)
-      .rod('steel', [0, 0.1, 0], [0, 0.135, 0], 0.1, IRON, 0.1, 24);
-    crawler(k);
+    const t = TRACKS.shovel,
+      k = new Shop()
+        .b('matte', [0, 0.52, 0], [1.9, 0.42, 1.5], DARK)
+        .b('matte', [0, 0.5, 0.85], [1.75, 0.3, 0.35], DARK, 0, 0.2)
+        .b('matte', [0, 0.5, -0.85], [1.75, 0.3, 0.35], DARK, 0, -0.2)
+        .r('steel', [0, 0.9, 0], [0, 1.08, 0], 0.62, IRON, 0.62, 30);
+    crawler(k, t);
     this.put(k);
-    this.shoes();
-    this.limb(0.044, 0.3, 5);
-    const h = new Body(true)
-      .box('paint', 0, -0.025, -0.07, 0.3, 0.03, 0.42, SHADE)
-      .slab(
+    this.shoes(t);
+    this.limb();
+    const h = new Shop()
+      .b('paint', [0, 1.05, -0.65], [2.65, 0.16, 3.5], SHADE)
+      // Engine bay and counterweight.
+      .s(
         'paint',
         [
-          [-0.29, 0.0],
-          [-0.02, 0.0],
-          [-0.02, 0.105],
-          [-0.24, 0.12],
-          [-0.29, 0.09],
+          [-2.45, 1.15],
+          [-0.62, 1.15],
+          [-0.62, 2.12],
+          [-1.9, 2.16],
+          [-2.45, 1.95],
         ],
-        0.3,
+        2.7,
         YELLOW,
+        0,
+        0.05,
       )
-      .box('matte', 0, 0.02, -0.293, 0.2, 0.06, 0.006, '#15171a')
-      .rod('steel', [-0.1, 0.11, -0.18], [-0.1, 0.18, -0.183], 0.009, IRON)
-      .box('paint', -0.11, 0.0, 0.08, 0.075, 0.075, 0.13, YELLOW)
-      .box('steel', 0, 0.0, 0.1, 0.066, 0.05, 0.05, IRON);
-    for (let i = 0; i < 6; i++) h.box('steel', 0.151, 0.03 + i * 0.011, -0.16, 0.003, 0.003, 0.14, IRON);
-    const house = this.put(h, this.post);
-    house.userData.house = true;
+      .s(
+        'matte',
+        [
+          [-2.72, 1.12],
+          [-2.3, 1.12],
+          [-2.3, 1.95],
+          [-2.6, 1.86],
+          [-2.76, 1.5],
+        ],
+        2.6,
+        '#3a3f44',
+        0,
+        0.06,
+      )
+      .b('paint', [-0.98, 1.16, 0.12], [0.7, 0.78, 1.35], YELLOW)
+      .b('steel', [0, 1.2, 0.28], [0.62, 0.42, 0.55], IRON)
+      .r('steel', [-0.9, 2.1, -1.5], [-0.9, 2.62, -1.53], 0.06, IRON)
+      .b('matte', [0.2, 2.13, -1.3], [1.1, 0.05, 0.8], '#26292c');
+    for (let i = 0; i < 7; i++) h.b('steel', [1.36, 1.3 + i * 0.09, -1.5], [0.03, 0.025, 1.1], IRON);
+    rail(h, [
+      [-1.28, 1.95, 0.7],
+      [-1.28, 2.35, 0.7],
+      [-1.28, 2.35, -0.6],
+      [-1.28, 2.1, -0.6],
+    ]);
+    rail(h, [
+      [-1.2, 2.15, -0.7],
+      [-1.2, 2.55, -0.7],
+      [-1.2, 2.55, -2.1],
+      [1.2, 2.55, -2.1],
+      [1.2, 2.1, -2.1],
+    ]);
+    lamps(h, [[-0.98, 1.95, 0.74]], 0.2);
+    this.put(h, this.post);
     // The cab sits on the left of the boom, as on real ones.
-    this.cabin([0.1, 0.0, 0.055], [0.13, 0.2, 0.19], 'sticks', this.post);
+    this.cabin([0.93, 1.16, 0.22], [0.1, 0.178, 0.175], 'sticks', this.post);
+  }
+  private wheeler() {
+    const k = new Shop()
+      .b('matte', [0, 0.65, -1.4], [0.95, 0.5, 2.7], DARK)
+      .s(
+        'paint',
+        [
+          [-2.75, 1.0],
+          [-0.95, 1.1],
+          [-0.95, 2.05],
+          [-2.3, 1.98],
+          [-2.75, 1.7],
+        ],
+        1.45,
+        YELLOW,
+        0,
+        0.05,
+      )
+      .s(
+        'matte',
+        [
+          [-2.95, 0.62],
+          [-2.5, 0.62],
+          [-2.5, 1.25],
+          [-2.9, 1.2],
+        ],
+        2.3,
+        '#3a3f44',
+        0,
+        0.05,
+      )
+      .r('steel', [0.45, 2.0, -1.7], [0.45, 2.65, -1.74], 0.06, IRON)
+      .b('paint', [0, 1.32, -0.3], [1.7, 0.16, 1.5], SHADE);
+    grille(k, 0, 1.3, -2.77, 0.95, 0.45);
+    for (const s of [-1, 1]) {
+      k.b('paint', [s * 1.02, 1.5, -1.55], [0.64, 0.06, 1.5], YELLOW);
+      for (const y of [0.55, 0.9, 1.22]) k.b('steel', [s * 1.0, y, -0.28], [0.35, 0.035, 0.42], IRON);
+      rail(k, [
+        [s * 1.18, 1.1, -0.05],
+        [s * 1.18, 2.3, -0.05],
+        [s * 1.0, 2.3, -0.05],
+      ]);
+    }
+    this.put(k);
+    const n = new Shop().b('matte', [0, 0.65, 0.9], [0.85, 0.55, 1.9], DARK).s(
+      'paint',
+      [
+        [0.25, 1.1],
+        [1.05, 1.1],
+        [1.0, 2.1],
+        [0.6, 2.12],
+      ],
+      0.9,
+      YELLOW,
+      0,
+      0.04,
+    );
+    for (const s of [-1, 1]) {
+      n.b('paint', [s * 1.02, 1.5, 1.55], [0.64, 0.06, 1.35], YELLOW).b(
+        'paint',
+        [s * 0.95, 1.55, 0.95],
+        [0.1, 0.5, 0.1],
+        DARK,
+      );
+      lamps(n, [[s * 0.98, 2.0, 1.0]], 0.2);
+      const a = this.put(beam(2.45, 0.16, 0.42, 0.2), this.lifts);
+      a.position.x = c10(s * 0.5);
+    }
+    this.put(n, this.nose);
+    this.cabin([0, 1.48, -0.42], [0.148, 0.178, 0.165], 'wheel');
+    this.ram('lift', 0.075, 2, this.nose);
+    this.ram('curl', 0.085, 1, this.nose);
+    this.shovelHead(9);
   }
   private truck() {
-    const k = new Body(true)
-      .box('matte', 0, 0.105, -0.04, 0.12, 0.04, 0.78, DARK)
+    const k = new Shop()
+      .b('matte', [0, 0.72, -0.4], [0.85, 0.32, 7.0], DARK)
       // A hollow cab: lower half, pillars, roof.
-      .slab(
+      .s(
         'paint',
         [
-          [0.385, 0.12],
-          [0.402, 0.12],
-          [0.409, 0.236],
-          [0.396, 0.24],
+          [3.55, 1.0],
+          [3.72, 1.0],
+          [3.78, 2.02],
+          [3.68, 2.06],
         ],
-        0.28,
+        2.45,
         WHITE,
         0,
-        0.003,
+        0.03,
       )
-      .box('paint', 0, 0.12, 0.177, 0.28, 0.13, 0.012, WHITE)
-      .box('paint', 0, 0.368, 0.272, 0.284, 0.018, 0.2, WHITE)
-      .box('matte', 0, 0.12, 0.29, 0.27, 0.008, 0.21, DARK)
-      .rod('paint', [0.132, 0.25, 0.18], [0.132, 0.37, 0.18], 0.007, WHITE)
-      .rod('paint', [-0.132, 0.25, 0.18], [-0.132, 0.37, 0.18], 0.007, WHITE)
-      .rod('paint', [0.134, 0.236, 0.4], [0.13, 0.372, 0.365], 0.0055, WHITE)
-      .rod('paint', [-0.134, 0.236, 0.4], [-0.13, 0.372, 0.365], 0.0055, WHITE)
-      .box('matte', 0, 0.19, 0.372, 0.266, 0.045, 0.045, '#1d2024')
-      .rod('matte', [-0.1, 0.245, 0.408], [-0.01, 0.25, 0.408], 0.0022, '#111')
-      .rod('matte', [0.02, 0.245, 0.408], [0.11, 0.25, 0.408], 0.0022, '#111')
-      .box('matte', 0, 0.13, 0.405, 0.2, 0.065, 0.008, '#15171a')
-      .box('paint', 0, 0.075, 0.395, 0.29, 0.05, 0.04, DARK)
-      .rod('steel', [0.12, 0.12, 0.145], [0.12, 0.42, 0.145], 0.009, STEEL)
-      .rod('lamp', [0, 0.388, 0.27], [0, 0.405, 0.27], 0.011, '#ff8a1c')
-      .box('matte', 0.11, 0.075, 0.03, 0.06, 0.06, 0.12, '#3c4248');
+      .b('paint', [0, 1.0, 1.95], [2.45, 1.15, 0.1], WHITE)
+      .b('paint', [0, 3.0, 2.8], [2.48, 0.14, 1.75], WHITE)
+      .b('matte', [0, 1.05, 2.85], [2.35, 0.07, 1.7], '#5c6268')
+      .b('matte', [0, 1.72, 3.46], [2.32, 0.34, 0.36], '#4c5258')
+      .b('paint', [0, 0.55, 3.66], [2.5, 0.42, 0.3], DARK)
+      .b('steel', [0.95, 0.65, 0.9], [0.5, 0.5, 1.0], '#9aa0a5')
+      .r('steel', [-0.95, 1.0, 1.72], [-0.95, 3.2, 1.72], 0.075, STEEL);
+    grille(k, 0, 1.08, 3.76, 1.7, 0.55);
+    lamps(
+      k,
+      [
+        [0.95, 0.72, 3.8],
+        [-0.95, 0.72, 3.8],
+      ],
+      0.32,
+    );
     for (const s of [-1, 1]) {
-      k.box('lamp', s * 0.11, 0.14, 0.407, 0.036, 0.024, 0.008, '#fff4d8')
-        .box('paint', s * 0.137, 0.12, 0.29, 0.007, 0.115, 0.21, WHITE)
-        .box('matte', s * 0.165, 0.25, 0.365, 0.014, 0.06, 0.024, DARK)
-        .box('paint', s * 0.142, 0.21, 0.23, 0.004, 0.006, 0.026, DARK);
-      this.wheel(s * 0.145, 0.27, 0.078, 0.052, '#c9ced1', 12, true);
-      for (const z of [-0.17, -0.34]) this.wheel(s * 0.135, z, 0.078, 0.086, '#c9ced1', 12, false);
+      k.r('paint', [s * 1.17, 2.05, 3.7], [s * 1.13, 3.02, 3.42], 0.045, WHITE)
+        .r('paint', [s * 1.16, 2.1, 2.0], [s * 1.16, 3.02, 2.0], 0.055, WHITE)
+        .b('paint', [s * 1.2, 1.0, 2.85], [0.06, 1.02, 1.8], WHITE)
+        .b('matte', [s * 1.42, 2.1, 3.55], [0.12, 0.55, 0.22], DARK)
+        .b('mirror', [s * 1.42, 2.13, 3.435], [0.1, 0.48, 0.01], '#ffffff')
+        .b('steel', [s * 1.15, 0.62, 2.0], [0.3, 0.04, 0.4], IRON);
+      k.b('matte', [s * 0.98, 1.1, -1.88], [0.64, 0.04, 2.5], '#26292c');
     }
     this.put(k);
-    this.cabin([0.062, 0.13, 0.272], [0.28, 0.24, 0.2], 'wheel', this.group, false);
-    const g = new Body()
-      .box('glass', 0, 0.236, 0.384, 0.258, 0.138, 0.002, '#9fb9c4', -0.25)
-      .box('glass', 0.138, 0.24, 0.275, 0.002, 0.126, 0.18, '#9fb9c4')
-      .box('glass', -0.138, 0.24, 0.275, 0.002, 0.126, 0.18, '#9fb9c4');
+    this.cabin([0.55, 1.1, 2.72], [0.24, 0.19, 0.165], 'wheel', this.group, false);
+    const g = new Shop()
+      .b('glass', [0, 2.05, 3.58], [2.28, 0.98, 0.02], '#9fb9c4', -0.28)
+      .b('glass', [1.19, 2.08, 2.85], [0.02, 0.92, 1.55], '#9fb9c4')
+      .b('glass', [-1.19, 2.08, 2.85], [0.02, 0.92, 1.55], '#9fb9c4');
     this.panes = this.put(g);
-    // Tipping bed, hinged at the back.
-    this.bed = new T.Group();
-    this.bed.position.set(0, 0.155, -0.41);
-    const b = new Body(true)
-      .box('steel', 0, 0, 0.28, 0.32, 0.014, 0.56, IRON)
-      .box('paint', 0, 0, 0.555, 0.32, 0.22, 0.014, YELLOW)
-      .box('paint', 0, 0.215, 0.6, 0.3, 0.012, 0.1, YELLOW)
-      .box('paint', 0, 0.01, 0.0, 0.31, 0.15, 0.012, SHADE);
-    for (const s of [-1, 1]) {
-      b.box('paint', s * 0.16, 0, 0.28, 0.012, 0.19, 0.56, YELLOW).box(
+    this.hopper(this.d.spec.bed!, this.group, true);
+    this.ram('tip', 0.1);
+  }
+  /** Tipping bed, hinged at the back. */
+  private hopper(s: { z: number; w: number; l: number; y: number }, to: T.Object3D, roof: boolean) {
+    const g = new T.Group(),
+      L = s.l * 2,
+      W = s.w * 2,
+      b = new Shop()
+        .b('steel', [0, 0, L / 2], [W, 0.1, L], IRON)
+        .b('paint', [0, 0, L], [W, 1.3, 0.09], YELLOW)
+        .b('paint', [0, 0.05, 0], [W - 0.05, 0.95, 0.08], SHADE);
+    if (roof) b.b('paint', [0, 1.28, L + 0.38], [W, 0.08, 0.85], YELLOW);
+    for (const x of [-1, 1]) {
+      b.b('paint', [x * s.w, 0, L / 2], [0.08, 1.15, L], YELLOW).b(
         'paint',
-        s * 0.163,
-        0.18,
-        0.28,
-        0.024,
-        0.018,
-        0.56,
+        [x * (s.w + 0.02), 1.1, L / 2],
+        [0.14, 0.1, L],
         SHADE,
       );
-      for (let i = 0; i < 6; i++) b.box('paint', s * 0.168, 0.01, 0.04 + i * 0.095, 0.012, 0.17, 0.014, SHADE);
+      for (let i = 0; i < 7; i++)
+        b.b('paint', [x * (s.w + 0.05), 0.05, 0.25 + (i / 6) * (L - 0.5)], [0.07, 1.05, 0.1], SHADE);
     }
-    this.put(b, this.bed);
-    this.pile = this.put(heap(0.3, 0.52), this.bed);
-    this.group.add(this.bed);
-    this.ram(0.016);
+    this.put(b, g);
+    g.position.set(0, c10(s.y - 0.1), c10(s.z - s.l));
+    const pile = this.put(heap(c10(W * 0.94), c10(L * 0.93)), g);
+    to.add(g);
+    if (roof) {
+      this.bed = g;
+      this.bedPile = pile;
+    }
+    return { g, pile };
   }
-  private roller() {
-    const k = new Body(true)
-      .box('matte', 0, 0.12, -0.02, 0.15, 0.05, 0.3, DARK)
-      .slab(
+  private tractor() {
+    const GREEN = '#2f7d3a',
+      k = new Shop()
+        .b('matte', [0, 0.62, 0.3], [0.6, 0.55, 3.2], DARK)
+        .s(
+          'paint',
+          [
+            [0.05, 1.05],
+            [2.02, 1.0],
+            [2.1, 1.35],
+            [1.95, 1.62],
+            [0.05, 1.86],
+          ],
+          0.85,
+          GREEN,
+          0,
+          0.05,
+        )
+        .b('matte', [0, 0.72, 2.22], [0.8, 0.5, 0.35], '#3a3f44')
+        .r('steel', [-0.52, 1.5, 0.3], [-0.52, 2.75, 0.28], 0.05, IRON)
+        .b('matte', [0, 0.6, -1.5], [0.7, 0.6, 0.6], DARK)
+        .r('steel', [0, 0.68, -1.75], [0, 0.68, -2.05], 0.035, STEEL);
+    grille(k, 0, 1.05, 2.11, 0.62, 0.42);
+    lamps(
+      k,
+      [
+        [0.28, 1.45, 2.03],
+        [-0.28, 1.45, 2.03],
+      ],
+      0.17,
+    );
+    for (const s of [-1, 1]) {
+      k.s(
         'paint',
         [
-          [-0.33, 0.13],
-          [-0.1, 0.13],
-          [-0.1, 0.27],
-          [-0.28, 0.25],
-          [-0.33, 0.21],
+          [-2.05, 1.5],
+          [-1.75, 1.95],
+          [-1.0, 2.02],
+          [-0.4, 1.75],
+          [-0.42, 1.68],
+          [-1.02, 1.94],
+          [-1.72, 1.87],
+          [-1.98, 1.46],
         ],
-        0.24,
-        YELLOW,
-      )
-      .box('matte', 0, 0.15, -0.332, 0.15, 0.06, 0.005, '#15171a')
-      .rod('steel', [0.07, 0.25, -0.24], [0.07, 0.33, -0.243], 0.008, IRON)
-      .box('paint', 0, 0.105, 0.05, 0.38, 0.04, 0.03, YELLOW)
-      .box('paint', 0, 0.105, 0.36, 0.38, 0.04, 0.03, YELLOW)
-      .box('steel', 0, 0.165, 0.345, 0.32, 0.008, 0.02, IRON);
-    for (const s of [-1, 1]) {
-      k.box('paint', s * 0.185, 0.085, 0.205, 0.016, 0.055, 0.34, YELLOW).box(
-        'lamp',
-        s * 0.13,
-        0.15,
-        0.37,
-        0.028,
-        0.02,
+        0.62,
+        GREEN,
+        s * 0.92,
         0.01,
-        '#fff4d8',
-      );
-      this.wheel(s * 0.145, -0.2, 0.115, 0.085, '#e9e4d8', 14, false);
+      )
+        .b('paint', [s * 0.92, 1.4, 1.45], [0.48, 0.05, 1.0], GREEN)
+        .b('steel', [s * 0.62, 0.55, 0.0], [0.32, 0.03, 0.3], IRON)
+        .b('steel', [s * 0.62, 0.88, -0.05], [0.32, 0.03, 0.3], IRON);
+      for (const z of [0, 1])
+        k.r('steel', [s * 0.42, 0.55 + z * 0.4, -1.6], [s * 0.42, 0.55 + z * 0.15, -2.15], 0.035, IRON);
     }
     this.put(k);
-    const m = new T.Group(),
-      drum = new Body(true).rod('steel', [-0.17, 0, 0], [0.17, 0, 0], 0.115, STEEL, 0.115, 36);
-    for (const s of [-1, 1])
-      drum
-        .rod('paint', [s * 0.171, 0, 0], [s * 0.175, 0, 0], 0.05, SHADE)
-        .box('steel', s * 0.172, 0.05, 0.05, 0.006, 0.02, 0.02, IRON);
-    m.add(drum.build());
-    m.position.set(0, 0.115, 0.205);
-    this.group.add(m);
-    this.wheels.push({ m, r: 0.115, front: false });
-    this.cabin([0, 0.17, -0.02], [0.2, 0.21, 0.19], 'wheel');
+    this.cabin([0, 1.2, -0.72], [0.148, 0.172, 0.155], 'wheel');
   }
+  /** What hangs behind the tractor. */
+  private towed() {
+    const h = this.d.hitch;
+    if (this.hung === h) return;
+    this.hung = h;
+    for (const o of [...this.tail.children]) o.removeFromParent();
+    this.wagon?.g.removeFromParent();
+    this.wagon = null;
+    const z = HITCHES[h].z,
+      b = new Shop();
+    if (h === 'trailer') {
+      const g = new T.Group(),
+        f = new Shop()
+          .b('matte', [0, 0.72, 0.5], [0.7, 0.25, 5.2], DARK)
+          .s(
+            'paint',
+            [
+              [2.6, 0.72],
+              [3.75, 0.5],
+              [3.75, 0.6],
+              [2.6, 0.95],
+            ],
+            0.3,
+            '#2f7d3a',
+          )
+          .r('steel', [0, 0.45, 3.75], [0, 0.65, 3.75], 0.09, STEEL);
+      this.put(f, g);
+      const t = this.d.trailer!,
+        { g: bed, pile } = this.hopper(t.bed.s, g, false),
+        wheels = t.soles.map((o) => {
+          const m = new T.Group();
+          m.add(tyre(c10(o.r), c10(o.w * 2), '#c9ced1', 12));
+          m.position.set(c10(o.x), c10(o.r), c10(o.z));
+          g.add(m);
+          return m;
+        });
+      this.group.parent?.add(g);
+      this.wagon = { g, bed, pile, wheels };
+      return;
+    }
+    if (h === 'none') return;
+    b.b('paint', [0, 0.55, -2.2], [1.1, 0.14, 0.14], '#b5392b').r('steel', [0, 0.6, -2.2], [0, 1.15, -2.3], 0.04, IRON);
+    if (h === 'plough') {
+      b.b('paint', [0, 0.62, -3.1], [0.16, 0.16, 2.6], '#b5392b', 0, -0.62);
+      for (let i = 0; i < 4; i++) {
+        const [x, zz] = [0.66 - i * 0.44, z + 0.8 - i * 0.5];
+        b.b('steel', [x, 0.1, zz], [0.06, 0.6, 0.12], IRON).s(
+          'steel',
+          [
+            [zz - 0.42, 0.04],
+            [zz + 0.25, -0.02],
+            [zz + 0.3, 0.08],
+            [zz + 0.05, 0.42],
+            [zz - 0.42, 0.5],
+          ],
+          0.05,
+          '#a9adb0',
+          x - 0.06,
+          0.01,
+        );
+      }
+    } else if (h === 'harrow') {
+      b.b('paint', [0, 0.32, z], [3.0, 0.22, 0.45], '#b5392b').r(
+        'steel',
+        [-1.5, 0.2, z - 0.6],
+        [1.5, 0.2, z - 0.6],
+        0.2,
+        IRON,
+      );
+      for (let i = 0; i < 24; i++)
+        b.r(
+          'steel',
+          [(i / 23 - 0.5) * 2.9, 0.32, z + (i % 2 ? 0.12 : -0.12)],
+          [(i / 23 - 0.5) * 2.9, 0.02, z + (i % 2 ? 0.12 : -0.12)],
+          0.02,
+          STEEL,
+          0.014,
+          6,
+        );
+      for (const s of [-1, 1]) b.b('paint', [s * 1.4, 0.2, z - 0.3], [0.05, 0.3, 0.7], '#b5392b');
+    } else {
+      b.b('paint', [0, 0.22, z], [2.8, 0.12, 0.8], '#b5392b')
+        .b('matte', [0, 0.02, z - 0.42], [2.8, 0.26, 0.02], '#1c1e20')
+        .b('matte', [0, 0.02, z + 0.42], [2.8, 0.26, 0.02], '#1c1e20');
+      for (let i = 0; i < 5; i++)
+        b.r('steel', [(i - 2) * 0.55, 0.08, z], [(i - 2) * 0.55, 0.1, z], 0.26, STEEL, 0.26, 18);
+    }
+    if (h !== 'plough') b.r('matte', [0, 0.65, -1.9], [0, 0.45, z], 0.05, '#e0b020');
+    this.put(b, this.tail);
+  }
+  private drum() {
+    const k = new Shop().r('steel', [-1.07, 0, 0], [1.07, 0, 0], 0.75, STEEL, 0.75, 48);
+    for (const s of [-1, 1]) {
+      k.r('paint', [s * 1.075, 0, 0], [s * 1.1, 0, 0], 0.32, SHADE);
+      for (let i = 0; i < 6; i++)
+        k.r(
+          'steel',
+          [s * 1.08, Math.sin(i * 1.047) * 0.5, Math.cos(i * 1.047) * 0.5],
+          [s * 1.1, Math.sin(i * 1.047) * 0.5, Math.cos(i * 1.047) * 0.5],
+          0.05,
+          IRON,
+          0.05,
+          8,
+        );
+    }
+    return k.build();
+  }
+  private roller() {
+    const k = new Shop()
+      .b('matte', [0, 0.72, -1.1], [0.9, 0.4, 2.2], DARK)
+      .s(
+        'paint',
+        [
+          [-2.6, 0.95],
+          [-0.95, 0.95],
+          [-0.95, 1.95],
+          [-2.2, 1.82],
+          [-2.6, 1.55],
+        ],
+        1.35,
+        YELLOW,
+        0,
+        0.05,
+      )
+      .r('steel', [0.4, 1.8, -1.8], [0.4, 2.45, -1.83], 0.055, IRON)
+      .b('paint', [0, 1.28, -0.5], [1.7, 0.14, 1.2], SHADE);
+    grille(k, 0, 1.05, -2.62, 0.95, 0.45);
+    for (const s of [-1, 1]) for (const y of [0.55, 0.92]) k.b('steel', [s * 0.8, y, -0.35], [0.3, 0.03, 0.35], IRON);
+    this.put(k);
+    const n = new Shop()
+      .b('paint', [0, 0.68, 0.45], [2.25, 0.4, 0.22], YELLOW)
+      .b('paint', [0, 0.68, 2.42], [2.25, 0.4, 0.2], YELLOW)
+      .b('steel', [0, 1.1, 2.3], [2.05, 0.05, 0.14], IRON)
+      .b('matte', [0, 0.72, 0.1], [0.5, 0.35, 0.7], DARK);
+    for (const s of [-1, 1]) n.b('paint', [s * 1.16, 0.62, 1.45], [0.11, 0.46, 2.0], YELLOW);
+    lamps(
+      n,
+      [
+        [0.8, 0.98, 2.52],
+        [-0.8, 0.98, 2.52],
+      ],
+      0.2,
+    );
+    this.put(n, this.nose);
+    this.cabin([0, 1.42, -0.55], [0.148, 0.17, 0.155], 'wheel');
+  }
+  private grader() {
+    const k = new Shop()
+      .b('matte', [0, 0.75, -2.6], [0.9, 0.45, 3.2], DARK)
+      .s(
+        'paint',
+        [
+          [-4.2, 1.1],
+          [-1.6, 1.1],
+          [-1.6, 2.05],
+          [-3.7, 2.0],
+          [-4.2, 1.7],
+        ],
+        1.35,
+        YELLOW,
+        0,
+        0.05,
+      )
+      // The long neck, from the cab to the front axle.
+      .s(
+        'paint',
+        [
+          [-1.7, 1.15],
+          [0.6, 1.85],
+          [3.3, 1.35],
+          [3.95, 0.95],
+          [3.95, 1.3],
+          [3.4, 1.75],
+          [0.7, 2.25],
+          [-1.7, 1.75],
+        ],
+        0.36,
+        YELLOW,
+        0,
+        0.03,
+      )
+      .b('matte', [0, 0.55, 3.55], [1.7, 0.18, 0.2], DARK)
+      .r('steel', [0.42, 2.0, -3.0], [0.42, 2.65, -3.04], 0.06, IRON)
+      .b('paint', [0, 1.42, -0.95], [1.6, 0.12, 1.4], SHADE);
+    grille(k, 0, 1.25, -4.22, 0.95, 0.45);
+    lamps(
+      k,
+      [
+        [0.32, 1.35, 4.0],
+        [-0.32, 1.35, 4.0],
+      ],
+      0.2,
+    );
+    for (const s of [-1, 1]) {
+      k.b('paint', [s * 1.05, 0.62, -2.55], [0.24, 0.3, 2.1], SHADE);
+      for (const y of [0.6, 1.0]) k.b('steel', [s * 0.85, y, -1.05], [0.35, 0.03, 0.4], IRON);
+      k.b('paint', [s * 0.75, 1.75, 0.35], [0.5, 0.12, 0.14], SHADE);
+    }
+    this.put(k);
+    this.cabin([0, 1.5, -0.95], [0.145, 0.175, 0.15], 'both');
+    // The circle that carries the blade.
+    const ring = new T.TorusGeometry(0.062, 0.0065, 8, 36);
+    ring.rotateX(Math.PI / 2);
+    this.put(new Shop().add('steel', ring, IRON), this.lifts);
+    this.ram('lift', 0.055, 2);
+    this.blade();
+  }
+  private crane() {
+    const k = new Shop()
+      .b('matte', [0, 0.95, 0], [1.05, 0.5, 5.9], DARK)
+      .b('paint', [0, 1.35, 0], [2.3, 0.12, 5.4], YELLOW)
+      .r('steel', [0, 1.45, 0], [0, 1.7, 0], 0.72, IRON, 0.72, 30);
+    for (const s of [-1, 1]) {
+      lamps(k, [[s * 0.95, 1.1, 2.98]], 0.24);
+      k.b('paint', [0, 0.85, s * 2.85], [2.5, 0.34, 0.34], SHADE)
+        .b('paint', [s * 1.05, 1.5, 1.9], [0.62, 0.05, 1.6], YELLOW)
+        .b('paint', [s * 1.05, 1.5, -1.9], [0.62, 0.05, 1.6], YELLOW);
+      for (const z of [-1, 1]) {
+        const g = this.put(
+          new Shop()
+            .b('paint', [0, 0.02, 0], [1.4, 0.22, 0.24], YELLOW)
+            .r('steel', [s * 0.62, 0.2, 0], [s * 0.62, -0.75, 0], 0.08, STEEL)
+            .b('steel', [s * 0.62, -0.82, 0], [0.6, 0.08, 0.6], IRON),
+        );
+        g.userData.x = s;
+        g.userData.z = z;
+        this.legs.push(g);
+      }
+    }
+    this.put(k);
+    const s = this.d.spec.crane!,
+      h = new Shop()
+        .b('paint', [0, 1.7, -0.7], [2.1, 0.2, 3.4], SHADE)
+        .s(
+          'matte',
+          [
+            [-2.75, 1.75],
+            [-2.0, 1.75],
+            [-2.0, 2.85],
+            [-2.6, 2.75],
+          ],
+          2.2,
+          '#3a3f44',
+          0,
+          0.05,
+        )
+        .b('paint', [0, 1.85, -1.4], [1.0, 0.95, 1.1], YELLOW)
+        .r('steel', [-0.35, 2.55, -1.7], [0.35, 2.55, -1.7], 0.26, IRON);
+    this.put(h, this.post);
+    // Sections of the boom, one inside the other.
+    for (let i = 0; i < 4; i++) {
+      const w = 0.62 - i * 0.1,
+        L = s.long[0] * 0.98,
+        b = new Shop().b('paint', [0, -w * 0.62, L / 2], [w, w * 1.24, L], i ? '#e8e4da' : YELLOW);
+      if (i === 3)
+        b.b('steel', [0, -0.42, L], [0.34, 0.7, 0.5], IRON).r(
+          'steel',
+          [-0.2, -0.3, L + 0.12],
+          [0.2, -0.3, L + 0.12],
+          0.2,
+          STEEL,
+        );
+      const g = high(b.build(), 0.2);
+      this.tele.push(g);
+      this.post.add(g);
+    }
+    this.ram('luff', 0.14, 1, this.post);
+    this.cabin([0.82, 1.62, 0.1], [0.095, 0.17, 0.165], 'sticks', this.post);
+    this.hook = this.put(
+      new Shop()
+        .b('paint', [0, -0.05, 0], [0.32, 0.5, 0.22], '#d8332a')
+        .r('steel', [-0.13, 0.3, 0], [0.13, 0.3, 0], 0.17, STEEL)
+        .r('steel', [0, -0.05, 0], [0, -0.22, 0], 0.045, IRON)
+        .add('steel', new T.TorusGeometry(0.011, 0.0032, 8, 18, 4.6).translate(0, -0.032, 0), IRON),
+      new T.Group(),
+    );
+    this.cable = new T.Mesh(
+      new T.CylinderGeometry(0.0016, 0.0016, 1, 6),
+      new T.MeshStandardMaterial({ color: '#2b2d2f', roughness: 0.6, metalness: 0.6 }),
+    );
+    this.cable.castShadow = true;
+    this.cable.frustumCulled = false;
+  }
+
   private m4 = new T.Matrix4();
   private q = new T.Quaternion();
   private ex = new T.Vector3(1, 0, 0);
-  private feel = { go: 0, turn: 0, lift: 0 };
+  private feel: Record<string, number> = {};
   /** `x0, z0`: corner of the site on the map. `alone`: nobody on board. `real`: a scanned driver sits there already. */
   update(x0: number, z0: number, seat: boolean, alone = false, real = false) {
     const d = this.d,
       g = this.group,
-      s = d.spec,
-      f = s.cap ? d.load / s.cap : 0;
-    g.position.set(x0 + d.x, d.y, z0 + d.z);
-    g.rotation.set(d.pitch, d.a, d.roll, 'YXZ');
+      b = d.body,
+      o = b.origin,
+      t = performance.now() / 1000,
+      up = this.v3;
+    g.position.set(x0 + c10(o[0]), c10(o[1]), z0 + c10(o[2]));
+    this.m4.makeBasis(new T.Vector3(...b.x), new T.Vector3(...b.y), new T.Vector3(...b.z));
+    g.quaternion.setFromRotationMatrix(this.m4);
     for (const m of this.seat) m.visible = !seat && !alone && !real;
     if (this.panes) this.panes.visible = !seat;
-    if (this.chair) this.chair.rotation.y = d.kind === 'loader' && d.tool === 'arm' ? Math.PI : 0;
+    const turned = d.kind === 'loader' && d.arming;
+    if (this.chair) this.chair.rotation.y = turned ? Math.PI : 0;
+    // A running engine shakes the whole machine, a little more when it strains and near idle.
+    if (d.engine.on) {
+      g.position.y += Math.sin(t * d.engine.rpm * 0.052) * 0.00022 * (1 + d.effort * 1.4);
+      g.position.x += Math.sin(t * 71) * 0.00012 * (1 + d.effort);
+    }
     // Levers follow the hand, not the order.
-    const f1 = this.feel,
-      q = d.ask;
-    for (const k of ['go', 'turn', 'lift'] as const) f1[k] += ((alone ? 0 : q[k]) - f1[k]) * 0.18;
-    this.sticks[0]?.rotation.set(-f1.lift * 0.32, 0, 0);
-    this.sticks[1]?.rotation.set(f1.go * 0.32, 0, -f1.turn * 0.32);
-    if (this.helm) this.helm.rotation.z = d.steer * 3.4;
-    // A running engine shakes the whole machine, a little more when it strains.
-    if (!alone) {
-      const t = performance.now() / 1000;
-      g.position.y += Math.sin(t * 83) * 0.0003 * (1 + d.effort * 1.6);
-      g.rotation.z += Math.sin(t * 71) * 0.0006 * (1 + d.effort * 1.4);
-    }
-    for (const w of this.wheels)
-      w.m.rotation.set(d.roller / w.r, w.front && d.kind !== 'loader' ? -d.steer : w.front ? -d.steer * 0.7 : 0, 0);
-    if (this.pads) this.tracks(d);
-    if (this.pile) {
-      this.pile.visible = f > 0.03;
-      stain(this.pile, d.tone);
-    }
-    if (d.kind === 'loader' || d.kind === 'dozer') this.front(d, f);
-    if (this.bed) {
-      this.bed.rotation.x = -d.tilt * 0.95;
-      this.pile!.position.set(0, 0.012, 0.28 - d.tilt * 0.1);
-      this.pile!.scale.set(0.8 + 0.2 * f, 0.02 + 0.42 * f, 0.6 + 0.4 * f);
-      const c = Math.cos(d.tilt * 0.95),
-        n = Math.sin(d.tilt * 0.95);
-      this.rams[0].set(0, 0.12, -0.02, 0, 0.155 + 0.36 * n, -0.41 + 0.36 * c);
-    }
-    if (this.boom) this.reach(d, d.kind === 'loader' ? 2 : 0);
-  }
-  /** Lift arms run from the chassis to the back of the bucket. */
-  private front(d: Digger, f: number) {
-    const dozer = d.kind === 'dozer',
-      hy = dozer ? 0.09 : 0.24,
-      hz = dozer ? 0 : 0.0,
-      ty = d.lift + 0.06,
-      tz = d.spec.nose - (dozer ? 0.05 : 0.14);
-    this.lifts.position.set(0, hy, hz);
-    this.lifts.rotation.x = -Math.atan2(ty - hy, tz - hz);
-    this.lifts.scale.z = Math.hypot(ty - hy, tz - hz);
-    this.scoop.position.set(0, d.lift, d.spec.nose);
-    this.scoop.rotation.x = dozer ? d.tilt * 0.35 : -0.12 - Math.min(1, f) * 0.22 + d.tilt * 1.35;
-    this.pile!.position.set(0, 0.012, dozer ? 0.07 : -0.075);
-    this.pile!.scale.set(0.5 + 0.5 * f, 0.03 + 0.24 * f, 0.55 + 0.45 * f);
-    for (const k of [0, 1]) {
-      const x = (k ? 1 : -1) * (dozer ? 0.1 : 0.118);
-      if (dozer) this.rams[k].set(x, 0.24, 0.2, x, d.lift + 0.15, d.spec.nose - 0.05);
-      else this.rams[k].set(x, 0.13, 0.03, x, hy + (ty - hy) * 0.55 - 0.015, hz + (tz - hz) * 0.55);
-    }
-  }
-  /** Two-bone arm: shoulder at the pivot, elbow found by the law of cosines. */
-  private reach(d: Digger, r: number) {
-    const big = d.kind === 'shovel',
-      H = this.d.arm!;
-    this.post.rotation.y = H.back + d.swing;
-    const A = big ? 0.82 : 0.5,
-      // The stick is telescopic: folded, the arm stays below the roof light.
-      B = big ? 0.72 : Math.min(0.75, Math.max(0.42, d.reach * 0.72)),
-      x0 = big ? 0.1 : 0,
-      wx = d.reach - 0.02 - x0,
-      wy = d.drop - 0.16 + 0.12,
-      L = Math.min(A + B - 0.01, Math.max(0.12, Math.hypot(wx, wy))),
-      up = Math.atan2(wy, wx) + Math.acos(Math.min(1, Math.max(-1, (A * A + L * L - B * B) / (2 * A * L)))),
-      ez = x0 + Math.cos(up) * A,
-      ey = Math.sin(up) * A,
-      dx = 0;
-    this.boom!.position.set(dx, 0, x0);
-    this.boom!.scale.z = A;
-    this.boom!.rotation.x = -up;
-    this.stick.position.set(dx, ey, ez);
-    this.stick.scale.z = Math.hypot(wx + x0 - ez, wy - ey);
-    this.stick.rotation.x = -Math.atan2(wy - ey, wx + x0 - ez);
-    this.claw.position.set(dx, d.drop - 0.16, d.reach);
-    const h = d.armLoad / H.cap;
-    // The bucket looks back towards the machine: it digs by pulling.
-    // Open far out, curled in as it comes back full.
-    const near = 1 - (d.reach - H.min) / (H.max - H.min);
-    this.claw.rotation.set(0.12 - near * 0.55 - h * 0.45 + d.armTilt * 1.7, Math.PI, 0, 'YXZ');
-    this.armPile.visible = h > 0.03;
-    stain(this.armPile, d.armTone);
-    this.armPile.position.set(0, 0.012, -0.06);
-    this.armPile.scale.set(0.5 + 0.5 * h, 0.02 + 0.19 * h, 0.5 + 0.5 * h);
-    const nx = -Math.sin(up),
-      ny = Math.cos(up);
-    this.rams[r].set(
-      dx,
-      big ? -0.02 : -0.05,
-      x0 + 0.05,
-      dx,
-      Math.sin(up) * A * 0.5 - ny * 0.03,
-      x0 + Math.cos(up) * A * 0.5 - nx * 0.03,
+    const f = this.feel,
+      ask = d.orders;
+    for (const k of [
+      'swing',
+      'stick',
+      'boom',
+      'bucket',
+      'lift',
+      'curl',
+      'tilt',
+      'go',
+      'turn',
+      'luff',
+      'hoist',
+      'left',
+      'right',
+    ])
+      f[k] = (f[k] ?? 0) + ((alone ? 0 : (ask[k] ?? 0)) - (f[k] ?? 0)) * 0.2;
+    // sticks[0] stands under the right hand.
+    this.sticks[0]?.rotation.set(-(f.boom + f.lift + f.hoist) * 0.3, 0, -(f.bucket + f.curl + f.tilt) * 0.3);
+    this.sticks[1]?.rotation.set(
+      (f.stick + f.luff + (d.kind === 'dozer' ? f.go : 0)) * 0.3,
+      0,
+      -(f.swing + (d.kind === 'dozer' ? f.turn : 0)) * 0.3,
     );
-    this.rams[r + 1].set(
-      dx,
-      Math.sin(up) * A * 0.5 + ny * 0.05,
-      x0 + Math.cos(up) * A * 0.5 + nx * 0.05,
-      dx,
-      ey + ny * 0.055,
-      ez + nx * 0.055,
+    if (this.helm) this.helm.rotation.z = d.steer * 4.2;
+    if (this.flash)
+      (this.flash.material as T.MeshStandardMaterial).emissiveIntensity =
+        d.beacon && d.lights ? Math.max(0, Math.sin(t * 9)) ** 6 * 7 : 0;
+    if (this.wiper) this.wiper.rotation.z = this.rain ? Math.sin(t * 2.6) * 0.75 + 0.2 : 1.3;
+    if (seat && t - this.told > 0.2) this.gauges(t);
+    this.nose.rotation.y = d.bow;
+    for (const w of this.wheels) {
+      const s = d.soles[w.n];
+      w.m.rotation.set((s.o.belt?.run ?? 0) / s.r, d.spec.bend !== undefined ? 0 : s.o.a, 0);
+    }
+    if (this.pads) this.tracks();
+    if (d.front) d.front.s.kind === 'bucket' ? this.lifter() : this.graded();
+    if (d.arm) this.reach();
+    if (d.kind === 'tractor') this.towed();
+    this.tail.position.y = c10(d.raised * 0.6 - 0.12);
+    if (this.rip) {
+      this.rip.position.set(0, c10(0.12 + d.ripper * 0.62), c10(-2.05));
+      this.rip.rotation.x = d.ripper * -0.3;
+    }
+    if (this.bed && d.bed)
+      this.tipping(this.bed, this.bedPile!, d.bed.tip, (d.bed.load * 1.2) / d.bed.s.cap, d.bed.tone);
+    if (this.bed && this.rams.tip) {
+      const s = d.spec.bed!,
+        tip = d.bed!.tip,
+        L = s.l * 2 - 0.3;
+      this.set('tip', 0, [0, 0.95, s.z + s.l - 0.9], [0, s.y + Math.sin(tip) * L, s.z - s.l + Math.cos(tip) * L]);
+    }
+    if (d.trailer && this.wagon) {
+      const w = this.wagon,
+        q = d.trailer.body,
+        p = q.origin;
+      if (!w.g.parent) g.parent?.add(w.g);
+      w.g.position.set(x0 + c10(p[0]), c10(p[1]), z0 + c10(p[2]));
+      this.m4.makeBasis(new T.Vector3(...q.x), new T.Vector3(...q.y), new T.Vector3(...q.z));
+      w.g.quaternion.setFromRotationMatrix(this.m4);
+      this.tipping(
+        w.bed,
+        w.pile,
+        d.trailer.bed.tip,
+        (d.trailer.bed.load * 1.2) / d.trailer.bed.s.cap,
+        d.trailer.bed.tone,
+      );
+      w.wheels.forEach((m, i) => {
+        m.rotation.x = (d.trailer!.soles[i].o.belt?.run ?? 0) / d.trailer!.soles[i].r;
+      });
+    }
+    for (const l of this.legs) {
+      const s = l.userData.x as number;
+      if (d.kind === 'loader') {
+        // They swing out and down, one on each side.
+        l.position.set(c10(s * 0.95), c10(1.0), c10(-1.85));
+        l.rotation.z = s * (0.05 + d.legs * 0.62);
+        l.scale.y = 0.72 + d.legs * 0.6;
+      } else
+        l.position.set(
+          c10(s * (0.75 + d.legs * 1.6)),
+          c10(0.82 - d.legs * 0.16),
+          c10((l.userData.z as number) * d.spec.crane!.legs[1]),
+        );
+    }
+    if (d.boom) this.lifting(x0, z0, up);
+  }
+  /** Set by the weather: the wiper runs. */
+  rain = false;
+  private v3 = new T.Vector3();
+  private tipping(bed: T.Object3D, pile: T.Object3D, tip: number, f: number, tone: number) {
+    bed.rotation.x = -tip;
+    pile.visible = f > 0.02;
+    stain(pile, tone);
+    pile.position.set(0, 0.008, c10(2.55) - tip * 0.1);
+    pile.scale.set(0.8 + 0.2 * f, 0.02 + 0.26 * f, 0.6 + 0.4 * f);
+  }
+  /** Lift arms and bucket of a loader. */
+  private lifter() {
+    const d = this.d,
+      f = d.front!,
+      s = f.s,
+      [z, y] = f.pin();
+    this.lifts.position.set(0, c10(s.py), c10(s.pz));
+    this.lifts.rotation.x = -f.lift;
+    this.scoop.position.set(0, c10(y), c10(z));
+    this.scoop.rotation.x = -f.curl;
+    const fill = (f.load * 1.2) / s.cap;
+    this.pile!.visible = fill > 0.02;
+    stain(this.pile!, f.tone);
+    this.pile!.position.set(0, c10(-s.up + 0.06), c10(s.C * 0.42));
+    this.pile!.scale.set(0.7 + 0.3 * fill, 0.02 + c10(s.tall) * 1.5 * fill, 0.62 + 0.38 * fill);
+    const c = Math.cos(f.lift),
+      n = Math.sin(f.lift),
+      small = d.kind === 'loader',
+      x = small ? 0.56 : 0.5,
+      base = small ? 0.8 : 1.0;
+    for (const i of [0, 1])
+      this.set(
+        'lift',
+        i,
+        [(i ? 1 : -1) * x, base, s.pz + 0.35],
+        [(i ? 1 : -1) * x, s.py + n * s.A * 0.5 - 0.08, s.pz + c * s.A * 0.5],
+      );
+    // Tilt rams work above the arms, on the back of the bucket.
+    const bz = z + Math.sin(-f.curl) * 0.42 * -1 - 0.08,
+      by = y + Math.cos(f.curl) * 0.46;
+    this.rams.curl.forEach((_, i) => {
+      const X = this.rams.curl.length > 1 ? (i ? 1 : -1) * 0.38 : 0;
+      this.set('curl', i, [X, s.py + 0.28, s.pz + 0.15], [X, by, bz]);
+    });
+  }
+  /** A blade, in front or under the belly. */
+  private graded() {
+    const d = this.d,
+      f = d.front!,
+      s = f.s,
+      z = s.pz + s.A + s.C;
+    this.scoop.position.set(c10(f.shift), c10(f.lift), c10(z));
+    this.scoop.rotation.set(0, f.yaw, f.cant, 'YXZ');
+    if (s.kind === 'blade') {
+      this.lifts.position.set(0, c10(s.py - 0.1), 0);
+      this.lifts.rotation.x = -Math.atan2(f.lift + 0.32 - s.py, z - 0.35);
+      for (const i of [0, 1])
+        this.set('lift', i, [(i ? 1 : -1) * 0.62, 1.7, 1.45], [(i ? 1 : -1) * 0.62, f.lift + 0.85, z - 0.32]);
+    } else {
+      this.lifts.position.set(c10(f.shift * 0.5), c10(f.lift + s.tall + 0.12), c10(z - 0.15));
+      for (const i of [0, 1])
+        this.set(
+          'lift',
+          i,
+          [(i ? 1 : -1) * 0.75, 1.85, 0.35],
+          [(i ? 1 : -1) * 0.75 + f.shift * 0.5, f.lift + s.tall + 0.1, z - 0.3],
+        );
+    }
+  }
+  /** Boom, stick, tool: angles straight from the physics. */
+  private reach() {
+    this.hang();
+    const a = this.d.arm!,
+      s = a.s,
+      j = a.joints(),
+      A = this.boom!,
+      B = this.stick!,
+      st = a.boom + a.stick,
+      k = st + a.bucket,
+      big = !s.back;
+    this.post.rotation.y = a.yaw;
+    A.position.set(0, c10(s.py), c10(s.pz));
+    A.rotation.x = -a.boom;
+    B.position.set(0, c10(j.elbow[1]), c10(j.elbow[0]));
+    B.rotation.x = -st;
+    this.claw.position.set(0, c10(j.wrist[1]), c10(j.wrist[0]));
+    this.claw.rotation.set(-k, 0, 0);
+    if (a.lean) this.claw.rotateZ(a.gear === 'ditch' ? a.lean : a.lean);
+    if (this.armPile) {
+      const f = (a.load * 1.2) / a.cap,
+        C = a.g.C * a.k;
+      this.armPile.visible = f > 0.03;
+      stain(this.armPile, a.tone);
+      this.armPile.rotation.x = Math.PI;
+      this.armPile.position.set(0, c10(C * 0.3 * (1 - f * 0.7)), c10(C * 0.44));
+      this.armPile.scale.set(0.75 + 0.25 * f, 0.02 + c10(C) * 0.72 * f, 0.6 + 0.4 * f);
+    }
+    for (const w of this.jaws) w.rotation.x = -(w.userData.s as number) * (a.claw * 0.95 - 0.12);
+    if (a.gear === 'hammer' && a.beat) this.claw.position.y += Math.sin(a.beat * 6.283) * 0.0022;
+    // Rams: from the house to the back of the boom, along the boom, along the stick.
+    const at = (o: [number, number], g: number, u: number, v: number): [number, number] => [
+        o[0] + Math.cos(g) * u - Math.sin(g) * v,
+        o[1] + Math.sin(g) * u + Math.cos(g) * v,
+      ],
+      P: [number, number] = [s.pz, s.py],
+      m = at(P, a.boom, s.A * 0.42, big ? 0.5 : 0.18),
+      e = at(j.elbow, st, big ? -0.62 : -0.3, big ? 0.06 : 0.02),
+      c = at(j.elbow, st, s.B * 0.16, big ? 0.4 : 0.24),
+      w = at(j.wrist, k, 0.0, big ? 0.28 : 0.17),
+      put = (n: string, i: number, x: number, p: [number, number], q: [number, number]) =>
+        this.set(n, i, [x, p[1], p[0]], [x, q[1], q[0]]);
+    if (big) for (const i of [0, 1]) put('boom', i, i ? 0.33 : -0.33, [s.pz + 0.75, 1.32], m);
+    else put('boom', 0, 0, [s.pz - 0.1, 0.62], at(P, a.boom, s.A * 0.42, 0.42));
+    put('stick', 0, 0, at(P, a.boom, s.A * 0.46, big ? 1.05 : 0.62), e);
+    put('bucket', 0, 0, c, w);
+  }
+  /** Boom of a crane, its cable and its hook, which hang in the world and not on the machine. */
+  private lifting(x0: number, z0: number, v: T.Vector3) {
+    const d = this.d,
+      b = d.boom!,
+      s = b.s;
+    this.post.rotation.y = b.swing;
+    const out = b.long - s.long[0];
+    this.tele.forEach((g, i) => {
+      const u = (out * i) / 3;
+      g.position.set(0, c10(s.py + Math.sin(b.luff) * u), c10(s.pz + Math.cos(b.luff) * u));
+      g.rotation.x = -b.luff;
+      // The dirt of the lower parts is measured from the ground: `high` has moved them.
+    });
+    this.set('luff', 0, [0, 1.95, 0.9], [0, s.py + Math.sin(b.luff) * 4.2 - 0.35, s.pz + Math.cos(b.luff) * 4.2]);
+    const to = this.group.parent;
+    if (!to || !this.hook || !this.cable) return;
+    if (this.hook.parent !== to) to.add(this.hook, this.cable);
+    const p = d.hook.p,
+      h = d.body.at(b.head());
+    this.hook.position.set(x0 + c10(p[0]), c10(p[1]), z0 + c10(p[2]));
+    this.hook.rotation.y = b.swing + d.a;
+    const e = v.set(x0 + c10(h[0]), c10(h[1]) - 0.03, z0 + c10(h[2])),
+      w = this.w3.copy(this.hook.position);
+    w.y += 0.04;
+    this.cable.position.copy(e).add(w).multiplyScalar(0.5);
+    const L = e.distanceTo(w);
+    this.cable.scale.y = L;
+    this.cable.quaternion.setFromUnitVectors(this.ey, e.sub(w).normalize());
+  }
+  private w3 = new T.Vector3();
+  private ey = new T.Vector3(0, 1, 0);
+  /** Redraws the screen of the cab. */
+  private gauges(t: number) {
+    this.told = t;
+    const q = this.dial;
+    if (!q) return;
+    const { g } = q,
+      e = this.d.engine,
+      bar = (y: number, k: number, name: string, c: string) => {
+        g.fillStyle = '#9fb4bd';
+        g.fillText(name, 10, y);
+        g.fillStyle = '#26343b';
+        g.fillRect(62, y - 9, 88, 9);
+        g.fillStyle = c;
+        g.fillRect(62, y - 9, 88 * clamp(k, 0, 1), 9);
+      };
+    g.fillStyle = '#0d1519';
+    g.fillRect(0, 0, 160, 112);
+    g.font = '700 26px system-ui';
+    g.fillStyle = '#e9f4f7';
+    g.fillText(`${Math.round(e.rpm / 10) * 10}`, 10, 32);
+    g.font = '11px system-ui';
+    g.fillStyle = '#9fb4bd';
+    g.fillText('tr/min', 78, 32);
+    const x = this.d.box;
+    g.fillStyle = '#ffd45c';
+    g.fillText(
+      x ? (x.way ? `${x.way > 0 ? 'AV' : 'AR'} ${x.gear + 1}` : 'N') : `${(Math.abs(this.d.v) * 36).toFixed(0)} km/h`,
+      122,
+      32,
     );
+    bar(54, (e.heat - 40) / 80, 'EAU', e.heat > 103 ? '#ff5a3c' : '#58c48a');
+    bar(72, e.fuel / e.spec.tank, 'GAZOLE', '#58c48a');
+    bar(90, this.d.pump.bar / this.d.pump.relief, 'HUILE', this.d.pump.squeal ? '#ff5a3c' : '#5aa9e0');
+    g.fillStyle = this.d.park ? '#ff5a3c' : '#2f4149';
+    g.fillText('FREIN', 10, 106);
+    q.t.needsUpdate = true;
   }
   /** Shoes of the tracks run around their two wheels. */
-  private tracks(d: Digger) {
-    const n = 36,
-      { l: L, r: R } = TRACK,
+  private tracks() {
+    const t = this.pads!.userData.t as Belted,
+      n = this.pads!.count / 2,
+      L = c10(t.l),
+      R = c10(t.r) - 0.002,
       P = 2 * L + 2 * Math.PI * R;
     for (let k = 0; k < 2; k++)
       for (let i = 0; i < n; i++) {
-        let u = ((i / n) * P - d.roller) % P;
+        let u = ((i / n) * P - c10(this.d.belts[k].run)) % P;
         if (u < 0) u += P;
         let y: number, z: number, a: number;
         if (u < L) [y, z, a] = [0, L / 2 - u, 0];
         else if (u < L + Math.PI * R) {
           a = (u - L) / R;
           [y, z] = [R - Math.cos(a) * R, -L / 2 - Math.sin(a) * R];
-        } else if (u < 2 * L + Math.PI * R) [y, z, a] = [2 * R, -L / 2 + u - L - Math.PI * R, Math.PI];
-        else {
+        } else if (u < 2 * L + Math.PI * R) {
+          // The upper run sags a little between its rollers.
+          const w = (u - L - Math.PI * R) / L;
+          [y, z, a] = [2 * R - Math.abs(Math.sin(w * Math.PI * 3)) * 0.0022, -L / 2 + w * L, Math.PI];
+        } else {
           a = Math.PI + (u - 2 * L - Math.PI * R) / R;
           [y, z] = [R - Math.cos(a) * R, L / 2 - Math.sin(a) * R];
         }
         this.q.setFromAxisAngle(this.ex, a);
-        this.m4.makeRotationFromQuaternion(this.q).setPosition((k ? 1 : -1) * TRACK.x, y, z);
+        this.m4.makeRotationFromQuaternion(this.q).setPosition((k ? -1 : 1) * c10(t.x), y + 0.004, z);
         this.pads!.setMatrixAt(k * n + i, this.m4);
       }
     this.pads!.instanceMatrix.needsUpdate = true;
   }
   dispose() {
-    this.group.removeFromParent();
-    this.group.traverse((o) => {
-      if (o instanceof T.Mesh) o.geometry.dispose();
-    });
+    for (const g of [this.group, this.hook, this.cable, this.wagon?.g]) {
+      g?.removeFromParent();
+      g?.traverse((o) => {
+        if (o instanceof T.Mesh) o.geometry.dispose();
+      });
+    }
+    this.dial?.t.dispose();
   }
 }

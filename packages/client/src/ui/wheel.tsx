@@ -1,7 +1,7 @@
 /** Everything one can drive, walk or lead in person, in one place: machines, a resident and their car, soldiers and tanks. */
 import { LEAD, UNITS, type UnitKind } from '@mandat/shared';
 import * as I from 'lucide-preact';
-import { MACHINES, type Machine } from '../drive/digger.ts';
+import { MACHINES, type Machine } from '../drive/specs.ts';
 import { isGod, myCity, openAgent, S, setPanel, toast } from '../state.ts';
 import { NAMES } from '../view/pilot.ts';
 import type { View } from '../view/view.ts';
@@ -12,11 +12,15 @@ const say = (e: string) => {
   if (e) toast(e, true);
 };
 const ICONS: Record<Machine, typeof I.Truck> = {
-  loader: I.Tractor,
-  dozer: I.Mountain,
   shovel: I.Shovel,
+  dozer: I.Mountain,
+  wheeler: I.PackagePlus,
+  loader: I.Forklift,
   truck: I.Truck,
+  tractor: I.Tractor,
   roller: I.Cylinder,
+  grader: I.Ruler,
+  crane: I.Construction,
 };
 /** Asks who this resident is, and takes their place once the answer is there. */
 function live(view: View, id: number) {

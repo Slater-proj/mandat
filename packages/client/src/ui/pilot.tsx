@@ -1,22 +1,29 @@
 /** What the player sees at the controls: gauges, the keys that matter, and buttons for thumbs on a phone. */
 import * as I from 'lucide-preact';
 import type { JSX } from 'preact';
-import { MACHINES, type Machine } from '../drive/digger.ts';
-import { toast, useS } from '../state.ts';
+import { useState } from 'preact/hooks';
+import { layout, type Seat, type Tap } from '../drive/controls.ts';
+import { MACHINES, type Machine } from '../drive/specs.ts';
+import { S, saveOpts, toast, useS } from '../state.ts';
 import type { Scope } from '../view/fighter.ts';
 import { NAMES } from '../view/pilot.ts';
 import type { View } from '../view/view.ts';
+import type { Cab, Thumb } from '../view/yard.ts';
 import { eur } from './bits.tsx';
 
 type Pad = Parameters<View['pilot']['press']>[0];
 const touch = matchMedia('(pointer: coarse)').matches;
 
 export const USES: Record<Machine, string> = {
-  loader: 'Charger, creuser une tranchée',
-  dozer: 'Pousser, niveler, abattre les arbres',
-  shovel: 'Creuser profond, charger le camion',
+  shovel: 'Creuser profond, casser le rocher, abattre les arbres',
+  dozer: 'Pousser, niveler, défoncer le sol dur',
+  wheeler: 'Charger vite de gros volumes',
+  loader: 'Charger devant, creuser une tranchée derrière',
   truck: 'Transporter et déverser la terre',
+  tractor: 'Labourer, herser, faucher, tirer une remorque',
   roller: 'Tasser et lisser',
+  grader: 'Raboter une plateforme au centimètre',
+  crane: 'Lever rochers et troncs',
 };
 type Keys = [string, string][];
 /** What each key does, for the seat the player is in. */
@@ -42,28 +49,6 @@ function guide(d: NonNullable<View['pilot']['dash']>): Keys {
     if (d.seat === 'hull')
       return [['Z S', 'avancer, reculer'], ['Q D', 'tourner'], ['Souris', 'tourelle'], ...shoot, ...eye];
     return [['ZQSD', 'incliner'], ['E A', 'monter, descendre'], ...shoot, ...eye];
-  }
-  if (d.kind === 'digger') {
-    if (d.tool === 'arm')
-      return [
-        ['Z S', 'tendre, ramener le bras'],
-        ['Q D', 'pivoter'],
-        ['E A', 'lever, enfoncer'],
-        ['Espace', 'vider'],
-        ['X', d.machine === 'loader' ? 'godet avant' : 'rouler'],
-        ...eye,
-      ];
-    const l: Keys = [
-      ['Z S', 'avancer, reculer'],
-      ['Q D', 'tourner'],
-    ];
-    if (d.machine === 'loader' || d.machine === 'dozer')
-      l.push(['E A', d.machine === 'dozer' ? 'lever, baisser la lame' : 'lever, baisser le godet']);
-    if (d.machine === 'loader') l.push(['Espace', 'vider']);
-    if (d.machine === 'truck') l.push(['Espace', 'lever la benne']);
-    if (d.machine === 'loader' || d.machine === 'shovel')
-      l.push(['X', d.machine === 'loader' ? 'bras arrière' : 'travailler avec le bras']);
-    return [...l, ...eye];
   }
   const car = d.kind === 'car';
   if (!car && d.eye === 'seat')
@@ -125,17 +110,141 @@ function Sight({ w }: { w: Scope }) {
     </>
   );
 }
+/** Short names of the orders that have no stick on a phone: first way, second way. */
+const WAYS: Record<string, [string, string]> = {
+  angle: ['Lame ↷', 'Lame ↶'],
+  rip: ['Ripper ↑', 'Ripper ↓'],
+  shift: ['Lame →', 'Lame ←'],
+  legs: ['Pieds ↓', 'Pieds ↑'],
+  lean: ['Outil ↷', 'Outil ↶'],
+};
+const TAPS: Partial<Record<Tap['id'], JSX.Element>> = {
+  act: <I.Grab />,
+  arm: <I.Repeat />,
+  spin: <I.Vibrate />,
+  tool: <I.Wrench />,
+  right: <I.RotateCcw />,
+};
+/** Words around a stick: what each way does, for this seat. */
+function words(seat: Seat, x: Thumb, y: Thumb): [string, string, string, string] {
+  const l = layout(seat).levers,
+    a = l.find((v) => v.touch === x),
+    b = l.find((v) => v.touch === y);
+  return [b?.plus ?? '', a?.plus ?? '', b?.minus ?? '', a?.minus ?? ''];
+}
+/** A stick under a thumb: it goes back to the middle when the thumb leaves. */
+function Stick({ view, x, y, seat }: { view: View; x: Thumb; y: Thumb; seat: Seat }) {
+  const [at, set] = useState<[number, number]>([0, 0]),
+    w = words(seat, x, y),
+    move = (e: PointerEvent & { currentTarget: HTMLDivElement }) => {
+      const r = e.currentTarget.getBoundingClientRect(),
+        k = r.width / 2 - 22,
+        a = (e.clientX - r.left - r.width / 2) / k,
+        b = (r.top + r.height / 2 - e.clientY) / k,
+        n = Math.max(1, Math.hypot(a, b)),
+        // A dead middle, then slow at first: an excavator is a matter of centimetres.
+        ease = (v: number) => (Math.abs(v) < 0.14 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.14) / 0.86) ** 1.5);
+      set([a / n, b / n]);
+      view.pilot.thumb(x, ease(a / n));
+      view.pilot.thumb(y, ease(b / n));
+    },
+    free = () => {
+      set([0, 0]);
+      view.pilot.thumb(x, 0);
+      view.pilot.thumb(y, 0);
+    };
+  if (!w.some(Boolean)) return null;
+  return (
+    <div
+      class="stick"
+      role="application"
+      aria-label={w.filter(Boolean).join(', ')}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        move(e);
+      }}
+      onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && move(e)}
+      onPointerUp={free}
+      onPointerCancel={free}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {(['u', 'r', 'd', 'l'] as const).map((k, i) => (
+        // The verb is enough: the whole order is read aloud.
+        <small class={k} key={k}>
+          {w[i].split(/[ ,]/)[0]}
+        </small>
+      ))}
+      <i style={{ transform: `translate(${at[0] * 38}px, ${-at[1] * 38}px)` }} />
+    </div>
+  );
+}
+const Dial = ({ name, k, text, bad }: { name: string; k: number; text: string; bad?: boolean }) => (
+  <li>
+    <span>{name}</span>
+    <span class="meter" role="img" aria-label={`${name} : ${text}`}>
+      <i class={bad ? 'low' : ''} style={{ width: `${Math.max(0, Math.min(100, k * 100))}%` }} />
+    </span>
+    <b>{text}</b>
+  </li>
+);
+/** Gauges of a machine, and what to do now. */
+function Board({ view, c, load, speed }: { view: View; c: Cab; load: number; speed: number }) {
+  const k = c.seat.kind;
+  return (
+    <>
+      <ul class="dials">
+        <Dial name="Moteur" k={c.rpm / (c.rated * 1.12)} text={`${Math.round(c.rpm / 50) * 50} tr/min`} />
+        {k !== 'roller' && k !== 'crane' && (
+          <Dial name="Charge" k={load} text={`${Math.round(load * 100)} %`} bad={load > 1.02} />
+        )}
+        <Dial name="Gazole" k={c.fuel} text={`${Math.round(c.fuel * 100)} %`} bad={c.fuel < 0.12} />
+        <Dial name="Eau" k={(c.heat - 20) / 100} text={`${Math.round(c.heat)} °C`} bad={c.heat > 103} />
+      </ul>
+      <small>
+        {Math.round(speed)} km/h, {c.gear}
+        {c.tool && `, ${c.tool.toLowerCase()}`}
+        {c.spin && (k === 'roller' ? ', vibration' : ', prise de force')}
+        {c.park && ', frein serré'}
+      </small>
+      {c.warn ? (
+        <p class="warn" role="alert">
+          {c.warn}
+        </p>
+      ) : (
+        c.hint && (
+          <p class="hint">
+            {c.hint}
+            <button
+              type="button"
+              class="link"
+              onClick={() => {
+                S.opts.lesson = false;
+                saveOpts();
+                view.pilot.yard?.learnt();
+              }}
+            >
+              Je sais faire
+            </button>
+          </p>
+        )
+      )}
+    </>
+  );
+}
 /** Thumb on the right half of a phone turns the head; these are the buttons around it. */
 export function Controls({ view }: { view: View }) {
   useS();
   const p = view.pilot,
-    d = p.dash;
+    d = p.dash,
+    [more, setMore] = useState(!touch && innerWidth > 760);
   if (!d) return null;
   const dig = d.kind === 'digger',
     war = d.kind === 'war',
-    arm = dig && d.tool === 'arm',
-    armed = dig && (d.machine === 'loader' || d.machine === 'shovel'),
-    lifts = (dig && (arm || d.machine === 'loader' || d.machine === 'dozer')) || (war && d.seat === 'air'),
+    lifts = war && d.seat === 'air',
+    yard = p.yard,
+    cab = dig ? d.cab : null,
+    seat = cab?.seat,
+    plan = seat ? layout(seat) : null,
     hold = (k: Pad, label: string, icon: JSX.Element, cls = '') => (
       <button
         type="button"
@@ -176,15 +285,11 @@ export function Controls({ view }: { view: View }) {
           )}
           {dig && (
             <>
-              {d.machine !== 'roller' && (
-                <span class="meter" role="img" aria-label={`Chargé à ${Math.round(d.load * 100)} %`}>
-                  <i style={{ width: `${Math.min(100, d.load * 100)}%` }} />
-                </span>
-              )}
-              <small>
+              {cab && <Board view={view} c={cab} load={d.load} speed={d.speed} />}
+              <small class="crew">
                 {d.up || d.down
                   ? `Sur la carte : ${d.down} m³ creusés, ${d.up} m³ remblayés, ${eur(d.cost)}`
-                  : 'Creusez ou poussez la terre : le relief ira sur la carte.'}
+                  : 'La terre remuée ira sur la carte : votre équipe prolonge chacun de vos gestes, huit fois plus gros.'}
               </small>
             </>
           )}
@@ -223,13 +328,98 @@ export function Controls({ view }: { view: View }) {
           ))}
         </nav>
       )}
-      {touch ? (
+      {yard && plan && seat ? (
+        <>
+          {touch && (
+            <>
+              <div class="pads l">
+                <Stick view={view} x="lx" y="ly" seat={seat} />
+              </div>
+              <div class="pads r">
+                <Stick view={view} x="rx" y="ry" seat={seat} />
+              </div>
+              <div class="knobs">
+                {plan.levers
+                  .filter((v) => WAYS[v.q])
+                  .flatMap((v) =>
+                    [1, -1].map((w) => (
+                      <button
+                        type="button"
+                        class="pad"
+                        key={v.q + w}
+                        aria-label={w > 0 ? v.plus : v.minus}
+                        onPointerDown={(e) => {
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                          yard.held.set(v.q, w);
+                        }}
+                        onPointerUp={() => yard.held.delete(v.q)}
+                        onPointerCancel={() => yard.held.delete(v.q)}
+                        onContextMenu={(e) => e.preventDefault()}
+                      >
+                        {WAYS[v.q][w > 0 ? 0 : 1]}
+                      </button>
+                    )),
+                  )}
+                {plan.taps
+                  .filter((t) => TAPS[t.id])
+                  .map((t) => (
+                    <button
+                      type="button"
+                      class={`pad ${t.id === 'right' || (t.id === 'spin' && cab?.spin) ? 'hot' : ''}`}
+                      key={t.id}
+                      aria-label={t.label}
+                      onPointerDown={() => t.id === 'act' && yard.held.set('act', 1)}
+                      onPointerUp={() => t.id === 'act' && yard.held.delete('act')}
+                      onPointerCancel={() => yard.held.delete('act')}
+                      onContextMenu={(e) => e.preventDefault()}
+                      onClick={() => yard.tap(t.id)}
+                    >
+                      {TAPS[t.id]}
+                    </button>
+                  ))}
+                {tap('Changer de vue', <I.Eye />, () => p.swap())}
+                {tap('Toutes les commandes', <I.CircleHelp />, () => setMore(!more))}
+              </div>
+            </>
+          )}
+          {(more || !touch) && (
+            <div class={`keys ${touch ? 'over' : ''}`}>
+              {!touch && (
+                <button type="button" class="link" aria-expanded={more} onClick={() => setMore(!more)}>
+                  {more ? 'Masquer les commandes' : 'Commandes'}
+                </button>
+              )}
+              {more && !touch && (
+                <ul>
+                  {yard.help().map(([k, t]) => (
+                    <li key={k + t}>
+                      <kbd>{k}</kbd> {t}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {more && touch && (
+                <div class="chips">
+                  {plan.taps.map((t) => (
+                    <button type="button" key={t.id} onClick={() => yard.tap(t.id)}>
+                      {t.label}
+                    </button>
+                  ))}
+                  <button type="button" onClick={() => setMore(false)}>
+                    Fermer
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      ) : touch ? (
         <>
           <div class="pads l">
-            {hold('go', arm ? 'Tendre' : 'Avancer', <I.ChevronUp />, 'n')}
+            {hold('go', 'Avancer', <I.ChevronUp />, 'n')}
             {hold('left', 'Gauche', <I.ChevronLeft />, 'w')}
             {hold('right', 'Droite', <I.ChevronRight />, 'e')}
-            {hold('back', arm ? 'Ramener' : 'Reculer', <I.ChevronDown />, 's')}
+            {hold('back', 'Reculer', <I.ChevronDown />, 's')}
           </div>
           <div class="pads r">
             {lifts && hold('up', 'Lever', <I.ArrowUpFromLine />)}
@@ -240,10 +430,8 @@ export function Controls({ view }: { view: View }) {
             {war && d.seat === 'foot' && hold('run', 'Courir', <I.ChevronsUp />)}
             {war && d.seat === 'foot' && tap('Se baisser', <I.ArrowDownNarrowWide />, () => p.crouch())}
             {d.war && d.war.nade > 0 && tap('Grenade', <I.Bomb />, () => p.grenade())}
-            {dig && (arm || d.machine === 'loader' || d.machine === 'truck') && hold('tip', 'Vider', <I.PackageOpen />)}
-            {armed && tap(arm ? 'Quitter le bras' : 'Prendre le bras', <I.Repeat />, () => p.arm())}
-            {!dig && !war && hold('tip', 'Freiner ou courir', <I.OctagonMinus />)}
-            {!dig && !war && tap('Descendre ou remonter', <I.DoorOpen />, () => p.step())}
+            {!war && hold('tip', 'Freiner ou courir', <I.OctagonMinus />)}
+            {!war && tap('Descendre ou remonter', <I.DoorOpen />, () => p.step())}
             {tap('Changer de vue', <I.Eye />, () => p.swap())}
           </div>
         </>

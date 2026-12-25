@@ -105,7 +105,7 @@ export const SECTIONS: Section[] = [
         'Aux commandes',
         I.Gamepad2,
         LIFE,
-        'première personne fps conduire piloter pelleteuse tractopelle bulldozer chantier voiture marcher soldat char avion',
+        'première personne fps conduire piloter pelleteuse tractopelle bulldozer chargeuse camion tracteur charrue compacteur niveleuse grue marteau grappin chantier voiture marcher soldat char avion',
       ),
     ],
   },
