@@ -278,6 +278,11 @@ try {
     });
     await back.waitForTimeout(1500);
     await shot(back, '09-region');
+    // Everything from here on happens in the panels. Without a graphics card, drawing a large town behind them again and
+    // again made this journey last from eight to twenty minutes: the last picture of the map stays there.
+    await back.evaluate(() => {
+      window.mandat.view.r.render = () => {};
+    });
     for (const [n, f] of [
       ['Politique', '10-politique'],
       ['Région', '11-region'],
