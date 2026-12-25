@@ -4,7 +4,7 @@
  * it belongs to the ground: moving the camera moves nobody.
  */
 
-import { ANIMALS, type Animal, idx, inMap, MAP, WATER, type WildDTO } from '@mandat/shared';
+import { ANIMALS, type Animal, idx, inMap, MAP, WATER, type WildDTO, wariness } from '@mandat/shared';
 import { S } from '../state.ts';
 import { LENGTHS, lifelike } from './beasts.ts';
 import { paddocks } from './estates.ts';
@@ -211,7 +211,9 @@ export class Menagerie {
     const Z = this.v.zoom,
       T = this.v.target;
     if (Math.abs(h.x - T.x) + Math.abs(h.y - T.z) > Z * 1.9 + 8) return;
-    const [walk, run, shy] = PACES[h.k],
+    const [walk, run, calm] = PACES[h.k],
+      // Learned from guns, forgotten with quiet years.
+      shy = calm * wariness(h.f),
       room = 0.7 + Math.sqrt(h.n) * 0.42,
       // Their real size up close; from afar they grow, or nobody would ever see a deer.
       big = lifelike(h.k) * Math.max(1, Math.min(2.4, Z / 9)),
@@ -451,6 +453,25 @@ export class Menagerie {
       }
     }
   }
+  /** Flocks watched over this picture: number of the dog, x, z. Filled by outdoors.ts. */
+  readonly flocks: number[] = [];
+  /** A large white dog that never goes far from its sheep. */
+  private guard(id: number, x: number, z: number, t: number) {
+    const p = stroll(id * 3 + 1, t, 9, 0.9, 0.6, 0.16),
+      X = x + p.x,
+      Z = z + p.z;
+    if (!this.free(X, Z, true)) return;
+    this.draw(
+      'dog',
+      X,
+      this.v.yAt(X, Z),
+      Z,
+      p.a,
+      lifelike('dog') * 1.35 * this.v.larger,
+      p.on && this.v.beat ? GAIT.walk : GAIT.stand,
+      0xf4efe4 - (id % 3),
+    );
+  }
   /** Dogs, pigeons of the squares, cattle in their paddock, and the farmer at work. */
   private town(t: number, night: number) {
     const Z = this.v.zoom,
@@ -472,6 +493,9 @@ export class Menagerie {
         coat,
       );
     }
+    for (let i = 0; i < this.flocks.length; i += 3)
+      this.guard(this.flocks[i], this.flocks[i + 1], this.flocks[i + 2], t);
+    this.flocks.length = 0;
     for (const b of S.buildings.values()) {
       if (b.st || Math.abs(b.x - T.x) + Math.abs(b.y - T.z) > Z * 1.7 + 5) continue;
       if (b.type === 'park' || b.type === 'hall' || b.type === 'market') this.square(b, t, big, night, live);

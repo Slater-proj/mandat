@@ -12,7 +12,6 @@ import {
   CHILD,
   cx,
   cy,
-  HOBBIES,
   HOBBY_BEST,
   HOBBY_PLACE,
   type Load,
@@ -27,14 +26,17 @@ import {
   TICKS_PER_HOUR,
   type TripDTO,
   type TripMode,
+  YARD,
 } from '@mandat/shared';
 import { beachOf, swimWeather } from './beach.ts';
 import { actIndex, advice, OUT, perceive, reflect } from './brain.ts';
+import { dayWork, workplace } from './builders.ts';
 import { call } from './calls.ts';
-import { shoot } from './fauna.ts';
 import { cycles, rackNear, rides } from './garage.ts';
+import { haven, heldBy } from './garrison.ts';
 import { crash, crashRisk, streets } from './hazards.ts';
 import { bent, gaitOf, reckless, warmth, zeal } from './humours.ts';
+import { ANGLERS, angling, goesHunting, HUNTERS, outing, WATCHERS, watching } from './hunting.ts';
 import { climb, DRIVE, sell } from './lives.ts';
 import { marvelsOf } from './marvels.ts';
 import { circled, park, unpark } from './parking.ts';
@@ -91,7 +93,6 @@ const WORST = 10;
 const HEALTHY = new Set<BType>(['park', 'stadium', 'sports', 'pool', 'ski']);
 /** Index of the hikers in HOBBIES. */
 const HIKING = 5;
-const HUNTING = HOBBIES.indexOf('chasse');
 /** Younger than this, nobody goes out alone except to school. */
 const LITTLE = 6;
 /** Hour at which children are expected in bed. */
@@ -176,7 +177,7 @@ export function decide(w: World, a: Agent) {
         offer(
           'work',
           72 + a.tr.con * 0.35 - (n.health < 30 ? 60 : 0) - (c.boost < -20 ? 10 : 0),
-          b,
+          workplace(w, a, b),
           clamp(start + 8.5 - h, 4, 9),
         );
     }
@@ -294,8 +295,10 @@ export function decide(w: World, a: Agent) {
       );
   }
   if (a.way) outdoors(w, a, h, home);
-  else if (a.hobby === HUNTING && c.policies.includes('hunting') && h > 6 && h < 19)
+  else if (a.hobby === HUNTERS && h > 6 && h < 19 && age >= ADULT && goesHunting(w, c, a))
     offer('hunt', gap(n.fun) * 0.8 + 14, home, 3);
+  else if (a.hobby === ANGLERS && h > 5 && h < 20 && cal.season) offer('fish', gap(n.fun) * 0.8 + 12, home, 3);
+  else if (a.hobby === WATCHERS && h > 5 && h < 20) offer('watch', gap(n.fun) * 0.8 + 12, home, 2.5);
   if (a.addict > 25 && h > 8 && h < 19) {
     const k = w.of(a.city, 'clinic').find((b) => b.on && b.mode === 2);
     if (k || c.policies.includes('injection'))
@@ -332,9 +335,14 @@ export function decide(w: World, a: Agent) {
   why(a, 0, one);
   why(a, 1, two);
   why(a, 2, three);
-  const act = what[one],
-    place = where[one],
-    hours = long[one];
+  let act = what[one],
+    place = where[one];
+  const hours = long[one];
+  // Soldiers hold the place: people go where there are none.
+  if (place && w.wars.length && heldBy(w, place.id) >= 0) {
+    place = haven(w, a);
+    if (act === 'work' || act === 'study') act = 'shelter';
+  }
   reflect(w, a, c, f, actIndex(act));
   // Children are home before bedtime.
   const early = age < CHILD && h < BEDTIME && place !== home;
@@ -613,7 +621,12 @@ export function complete(w: World, a: Agent) {
       a.lr += Math.min(0.4, a.wage / 420);
       meet(w, a, 0.4);
       n.social = clamp(n.social + 14);
-      if (b && (b.type === 'ind' || b.type === 'com')) b.cash += (26 + a.edu * 9 + a.tr.con * 0.12) * zeal(a);
+      {
+        const till = w.buildings.get(a.job);
+        if (till && till.look === YARD && till.type === 'ind')
+          till.cash += (26 + a.edu * 9 + a.tr.con * 0.12) * zeal(a) * dayWork(a, till);
+        else if (b && (b.type === 'ind' || b.type === 'com')) b.cash += (26 + a.edu * 9 + a.tr.con * 0.12) * zeal(a);
+      }
       break;
     case 'study':
       a.workDay = w.cal.day;
@@ -706,7 +719,7 @@ export function complete(w: World, a: Agent) {
     case 'hunt': {
       n.fun = clamp(n.fun + 34);
       const home = w.buildings.get(a.home),
-        game = home ? shoot(w, home.x, home.y, a.way ? 24 : 40) : null;
+        game = home ? outing(w, c, a) : null;
       if (game) {
         n.food = clamp(n.food + 70);
         a.money += game === 'rabbit' ? 12 : 45;
@@ -714,6 +727,12 @@ export function complete(w: World, a: Agent) {
       } else n.food = clamp(n.food + 18);
       break;
     }
+    case 'fish':
+      angling(w, c, a);
+      break;
+    case 'watch':
+      watching(w, c, a);
+      break;
     case 'deal':
       sell(w, c, a);
       climb(w, a);

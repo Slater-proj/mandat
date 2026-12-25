@@ -125,7 +125,7 @@ export const lorryOf = (hauler: number, n: number) => LORRY + hauler * 16 + n;
 export const isLorry = (i: number) => i >= LORRY && i < LORRY * 1.3;
 export const haulerOf = (i: number) => Math.floor((i - LORRY) / 16);
 /** What a lorry is built for. Its body never changes with the load of the day: the load is chosen to suit it. */
-export type LorryBody = 'lorry' | 'tipper' | 'tanker' | 'logger' | 'carrier';
+export type LorryBody = 'lorry' | 'tipper' | 'tanker' | 'logger' | 'carrier' | 'mixer' | 'flatbed' | 'van';
 const BODY: Partial<Record<Resource, LorryBody>> = {
   wood: 'logger',
   stone: 'tipper',

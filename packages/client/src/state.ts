@@ -5,6 +5,7 @@ import {
   type AgentDTO,
   type Brush,
   BUILDINGS,
+  type BuilderDTO,
   type BuildingDTO,
   type BuildingInfoDTO,
   CELL,
@@ -19,12 +20,17 @@ import {
   type DemoDTO,
   type EcoDTO,
   type FeatId,
+  type ForestPlan,
   type FurnitureKey,
   type FxDTO,
   featOf,
+  firmOfTruck,
+  GUEST,
+  HAUL_HUES,
   type HaulerDTO,
   type HouseCmd,
   isLorry,
+  isTruck,
   type LineDTO,
   lorryOf,
   MAP,
@@ -38,6 +44,7 @@ import {
   type PersonLine,
   type PlaceDTO,
   type PlayMode,
+  type PlunderDTO,
   type Raze,
   type ReportDTO,
   type ScenarioId,
@@ -46,6 +53,8 @@ import {
   TICKS_PER_DAY,
   type TreatyDTO,
   type TripDTO,
+  truckOf,
+  UNMOWN,
   type UnitDTO,
   type WarDTO,
   type WeatherDTO,
@@ -54,6 +63,7 @@ import {
 } from '@mandat/shared';
 import { useEffect, useState } from 'preact/hooks';
 import type { Verdict } from './view/bench.ts';
+import { PAINTS } from './view/depot.ts';
 import { depart, type Journey, journey, keyOf, ownerOf } from './view/journeys.ts';
 import { heed, type Run } from './view/sirens.ts';
 
@@ -81,6 +91,7 @@ export type PanelId =
   | 'rescue'
   | 'quests'
   | 'crafts'
+  | 'needs'
   | 'world';
 export type Tool =
   | { k: 'road'; level: 1 | 2 | 3 }
@@ -92,6 +103,8 @@ export type Tool =
   | { k: 'tree' }
   | { k: 'annex' }
   | { k: 'mend' }
+  /** Rectangle: what may be felled there. */
+  | { k: 'forest'; v: ForestPlan }
   | { k: 'wall' }
   | { k: 'rail'; two: boolean }
   | { k: 'exit' }
@@ -147,6 +160,8 @@ export const S = {
   /** District of each cell, 0 for none. */
   quarter: u8(),
   /** State of the streets: see `TRACK`. */ surf: u8(),
+  /** Choices for the forests and stumps, height of the lawns: see nature.ts. */ wood: u8(),
+  lawn: u8(),
   market: null as MarketDTO | null,
   /** Disaster under way or on its way, and the tick its position was given for. */
   wrath: null as WrathDTO | null,
@@ -171,6 +186,7 @@ export const S = {
   counsel: null as CounselDTO | 'wait' | null,
   lines: [] as LineDTO[],
   haulers: [] as HaulerDTO[],
+  builders: [] as BuilderDTO[],
   /** Lorry whose sheet is open, or 0. */
   lorry: 0,
   wild: {
@@ -187,6 +203,7 @@ export const S = {
   } as WildDTO,
   options: {} as Options,
   treaties: [] as TreatyDTO[],
+  plunder: { loot: [], spoils: [] } as PlunderDTO,
   online: [] as { name: string; mode: PlayMode; city: number; admin: boolean }[],
   motd: '',
   /** Messages between players, and answers of the administration console. */
@@ -213,7 +230,7 @@ export const S = {
   /** Commanding the army on the map: chosen units, order waiting for a place, box drawn with a finger. */
   command: false,
   sel: new Set<number>(),
-  verb: '' as '' | 'move' | 'attack' | 'patrol',
+  verb: '' as '' | 'move' | 'attack' | 'patrol' | 'enter',
   lasso: false,
   /** Buildings removed lately, so that their fall can be drawn. */
   fallen: new Map<number, BuildingDTO>(),
@@ -281,7 +298,7 @@ export const S = {
 let alarmed = '';
 const urgent = (w: WildDTO) =>
   `${w.calls.map((q) => `${q.i}${q.d.length}`)}/${w.crews.map((k) => `${k.i}${k.b}${k.r ?? 0}`)}`;
-type Hook = 'wild' | 'rest' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
+type Hook = 'wild' | 'green' | 'rest' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
 const hooks = new Map<Hook, ((x?: unknown) => void)[]>(),
   subs = new Set<() => void>();
 export const on = (h: Hook, f: (x?: never) => void) => {
@@ -408,6 +425,12 @@ export function comeBack() {
   S.status = 'login';
   open();
 }
+/** Back to the front door, with the reason. Nothing will try again by itself. */
+function leave(why: string) {
+  cred = null;
+  S.me = null;
+  S.error = why;
+}
 function open() {
   if (ws && ws.readyState <= 1) {
     if (ws.readyState === 1 && cred) send({ t: 'hello', ...cred });
@@ -428,17 +451,21 @@ function open() {
     if (e.code >= 4000) {
       // The next world may not have the size this page was built for.
       if (e.code === 4001 && was === 'live') return location.reload();
-      cred = null;
-      S.error = e.reason;
+      leave(e.reason);
     }
     S.status = 'offline';
-    // The answer will never come through a new connection.
+    // The answers will never come through a new connection.
     if (S.counsel === 'wait' || S.counsel?.wait) S.counsel = null;
+    if (S.twin && !S.twin.r) S.twin = null;
+    S.chat.wait = false;
+    for (const f of [...asked.values()]) f(false);
+    asked.clear();
+    // Signed in with a pass: only the player knows the password.
+    if (S.me && !cred) leave('Connexion perdue : entrez votre mot de passe pour revenir');
     if (cred && was !== 'offline') {
-      if (was === 'login' && retry > 2) {
-        S.error = 'Serveur injoignable';
-        cred = null;
-      } else
+      // Someone in the middle of a game waits for the server for as long as it takes to start again.
+      if (was === 'login' && retry > 2 && !S.me) leave('Serveur injoignable');
+      else
         setTimeout(
           () => {
             S.status = 'login';
@@ -506,7 +533,20 @@ function garage() {
         all.add(key);
         if (!S.rest.has(key) && !S.trips.has(i) && h.at[n]) S.rest.set(key, h.at[n]);
       }
-  for (const key of S.rest.keys()) if (isLorry(ownerOf(key)) && !all.has(key)) S.rest.delete(key);
+  PAINTS.clear();
+  for (const f of S.builders) PAINTS.set(f.base, HAUL_HUES[f.hue]);
+  for (const f of S.builders)
+    f.at.forEach((b, n) => {
+      const i = truckOf(f.id, n),
+        key = keyOf(i, 5);
+      all.add(key);
+      if (!S.rest.has(key) && !S.trips.has(i) && b) S.rest.set(key, b);
+    });
+  for (const key of S.rest.keys()) {
+    const i = ownerOf(key);
+    // Lorries of the region come and go: only those of a company have a garage to be missing from.
+    if (isLorry(i) && !all.has(key) && !(isTruck(i) && firmOfTruck(i) >= GUEST)) S.rest.delete(key);
+  }
 }
 /** Where no line runs yet, whoever would take the bus walks. */
 const ridden = (t: TripDTO): TripDTO => (t.m === 2 && !S.cities[t.c]?.routes.length ? { ...t, m: 0 } : t);
@@ -539,6 +579,7 @@ function receive(m: ServerMsg) {
       }
       S.game = m.game;
       S.status = 'live';
+      S.error = '';
       S.me = m.me;
       S.tick = clock = m.tick;
       clockAt = performance.now();
@@ -557,6 +598,8 @@ function receive(m: ServerMsg) {
       S.fallout = bin(m.map.fallout);
       S.quarter = bin(m.map.quarter);
       S.surf = bin(m.map.surf);
+      S.wood = bin(m.map.wood);
+      S.lawn = bin(m.map.lawn);
       S.saga = m.saga;
       S.rail = bin(m.map.rail);
       S.span = bin(m.map.span);
@@ -565,12 +608,14 @@ function receive(m: ServerMsg) {
       S.net = bin(m.map.net);
       S.lines = m.lines;
       S.haulers = m.haulers;
+      S.builders = m.builders;
       S.places = m.places;
       S.wild = m.wild;
       S.runs.clear();
       heed(S.runs, m.wild.crews, true);
       S.options = m.options;
       S.treaties = m.treaties;
+      S.plunder = m.plunder;
       S.wars = m.wars;
       setUnits(m.units);
       S.lapse = false;
@@ -616,8 +661,21 @@ function receive(m: ServerMsg) {
     case 'lines':
       S.lines = m.lines;
       S.haulers = m.haulers;
+      S.builders = m.builders;
       garage();
       break;
+    case 'green': {
+      // Most of the time only the length of the grass: nothing to plant again.
+      let grown = false;
+      for (let i = 0; i < m.l.length; i += 3) {
+        const [k, wood, lawn] = [m.l[i], m.l[i + 1], m.l[i + 2]];
+        if (S.wood[k] >> 6 !== wood >> 6 || S.lawn[k] >= UNMOWN !== lawn >= UNMOWN) grown = true;
+        S.wood[k] = wood;
+        S.lawn[k] = lawn;
+      }
+      fire('green', grown);
+      return;
+    }
     case 'map': {
       for (let i = 0; i < m.cells.length; i += CELL) {
         const c = m.cells[i];
@@ -666,6 +724,7 @@ function receive(m: ServerMsg) {
       S.wars = m.wars;
       S.contracts = m.contracts;
       S.treaties = m.treaties;
+      S.plunder = m.plunder;
       if (S.me) for (const k of m.me.feats) if (!S.me.feats.includes(k)) cheer(k);
       S.me = m.me;
       S.weather = m.weather;
@@ -781,9 +840,8 @@ function receive(m: ServerMsg) {
       return;
     case 'error':
       if (S.status === 'login') {
-        S.error = m.msg;
+        leave(m.msg);
         S.status = 'offline';
-        cred = null;
         ws?.close();
       } else toast(m.msg, true);
       break;

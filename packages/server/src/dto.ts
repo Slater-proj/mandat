@@ -20,6 +20,7 @@ import {
   isTunable,
   LEASABLE,
   ledger,
+  listRoom,
   type MeDTO,
   NATIVE,
   ORIGINS,
@@ -56,17 +57,22 @@ import { feeling } from './sim/feelings.ts';
 import { fileDTO, projectDTO } from './sim/files.ts';
 import { creditOf, financeOf, revenue } from './sim/finance.ts';
 import { extensionPrice, homePrice, mayorPay, resale } from './sim/house.ts';
+import { gameDTO } from './sim/hunting.ts';
 import { loreDTO } from './sim/legends.ts';
+import { listingDTO, patrimony } from './sim/listing.ts';
 import { goalProgress } from './sim/lives.ts';
 import { helpFor } from './sim/meet.ts';
+import { homeNeeds, needsDTO, needsLayer } from './sim/needs.ts';
 import { badNeighbour } from './sim/nuisance.ts';
 import { parkingOf } from './sim/parking.ts';
 import { purseOf, purseOfAgent } from './sim/purse.ts';
 import { questDTO } from './sim/quest.ts';
+import { marked } from './sim/ranger.ts';
 import { heading } from './sim/regime.ts';
 import { RoadNet } from './sim/roads.ts';
 import { rank, salary } from './sim/roles.ts';
 import { rumourLayer, told } from './sim/rumours.ts';
+import { siteDTO, worksiteDTO } from './sim/sites.ts';
 import { slopesOf } from './sim/ski.ts';
 import { thought } from './sim/thoughts.ts';
 import { asks } from './sim/voice.ts';
@@ -112,11 +118,23 @@ export const buildingDTO = (b: Building): BuildingDTO => ({
   look: b.look,
   till: b.why === 'En chantier' && !b.dead ? b.ready : 0,
   long: b.why === 'En chantier' && !b.dead ? siteTicks(b) : 0,
+  ...(b.site && { site: siteDTO(b.site) }),
+  ...(b.away === 1 && { down: 1 as const }),
+  ...(b.listed && { l: 1 as const }),
 });
 /** Young of the year, drawn smaller than their parents. */
 const cubs = (w: World, h: Herd) => h.m.reduce((n, m) => n + (isAdult(w, h.k, m) ? 0 : 1), 0);
 export const wildDTO = (w: World): WildDTO => ({
-  herds: w.herds.map((h) => ({ i: h.id, k: h.k, x: r1(h.x), y: r1(h.y), n: h.m.length, c: cubs(w, h), s: h.s })),
+  herds: w.herds.map((h) => ({
+    i: h.id,
+    k: h.k,
+    x: r1(h.x),
+    y: r1(h.y),
+    n: h.m.length,
+    c: cubs(w, h),
+    s: h.s,
+    f: h.f,
+  })),
   crews: w.crews.map((k) => ({
     i: k.id,
     k: k.k,
@@ -327,6 +345,10 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     sos: { ...c.sos, wait: r1(c.sos.wait) },
     streets: c.streets,
     mended: c.mended,
+    woods: { plant: c.woods.plant, bare: c.woods.bare, kept: c.woods.kept, grown: c.woods.grown, marked: marked(c) },
+    greens: { ...c.greens, pruned: r(c.greens.pruned), leaves: r(c.greens.leaves) },
+    game: gameDTO(w, c),
+    nature: c.nature,
     tech: { ...c.tech, pts: r(c.tech.pts) },
     crafts: craftsDTO(w, c),
     army: Object.fromEntries((Object.keys(UNITS) as UnitKind[]).map((k) => [k, 0])) as Record<UnitKind, number>,
@@ -373,6 +395,9 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     vision: c.vision,
     gini: c.gini,
     classes: c.classes,
+    needs: needsDTO(c),
+    heirlooms: c.heirlooms,
+    heritage: { room: listRoom(c.pop), ...patrimony(w, c) },
     waste: r(c.waste),
     handled: c.handled,
     drugs: r(c.drugs),
@@ -426,6 +451,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
       dirt: r(c.dirt),
       pact: c.mafia.pact,
       permits: c.permits,
+      tender: c.tender,
       files: c.files.map((f) => fileDTO(w, c, f)),
       projects: c.projects.map(projectDTO),
       crises: c.crises.map((k) => crisisDTO(c, k)),
@@ -593,7 +619,9 @@ export function agentDTO(w: World, a: Agent | undefined): AgentDTO | null {
   };
 }
 export const name = (b: Building) =>
-  tradeOf(b.type, b.lv, b.g)?.name ?? (b.type === 'res' ? RES_NAMES : null)?.[b.lv - 1] ?? BUILDINGS[b.type].name;
+  tradeOf(b.type, b.lv, b.g, b.look)?.name ??
+  (b.type === 'res' ? RES_NAMES : null)?.[b.lv - 1] ??
+  BUILDINGS[b.type].name;
 export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO | null {
   if (!b) return null;
   const L = (ids: number[]) =>
@@ -632,6 +660,9 @@ export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO
       renew: workPrice(w.cities[b.city], b, 'renew'),
       repair: b.dead && b.type !== 'cabin' ? rescuePrice(b) : workPrice(w.cities[b.city], b, 'repair'),
     },
+    site: worksiteDTO(w, b),
+    listing: listingDTO(w, b),
+    home: b.type === 'res' && b.res.length && !b.dead ? homeNeeds(w, b) : null,
     residents: L(b.res),
     workers: L(b.work),
     cap: w.cap(b),
@@ -659,6 +690,7 @@ export function layer(w: World, id: string): Uint8Array | null {
   // Land prices have no table of their own: they follow attractiveness and the local market.
   if (id === 'price') return Uint8Array.from(w.value, (_, i) => (w.owner[i] ? Math.min(160, landPrice(w, i) / 14) : 0));
   if (id === 'rumour') return rumourLayer(w);
+  if (id === 'needs') return needsLayer(w);
   if (id === 'standing') return Uint8Array.from(w.standing, (v) => (v ? 20 + v * 35 : 0));
   const src =
     id === 'noise'

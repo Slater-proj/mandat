@@ -15,6 +15,7 @@ import { useState } from 'preact/hooks';
 import { cmd, myCity, notify, S, setPanel } from '../state.ts';
 import type { View } from '../view/view.ts';
 import { Bar, days, eur, nf, plural, Sec, Sheet } from './bits.tsx';
+import { Builders } from './site.tsx';
 import { Deals, Ground, Market } from './trade.tsx';
 
 const today = () => Math.floor(S.tick / TICKS_PER_DAY),
@@ -95,6 +96,7 @@ export function Desk({ c, view }: { c: CityDTO; view: View }) {
           </div>
         ))}
       </Sec>
+      <Builders c={c} view={view} />
       <Sec t="Permis de construire">
         <div class="cards one">
           {PERMITS.map(([t, d], i) => (

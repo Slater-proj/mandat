@@ -37,6 +37,7 @@ import {
 import { Registry } from './registry.ts';
 import { petition } from './sim/actions.ts';
 import { resettle, vacant } from './sim/ages.ts';
+import { buildersDTO } from './sim/builders.ts';
 import { apply, type Result, runCandidate, speak } from './sim/commands.ts';
 import { chatReader, speechReader, understand } from './sim/corpus.ts';
 import { marketDTO } from './sim/economy.ts';
@@ -50,6 +51,7 @@ import { houseCmd, newHouse } from './sim/house.ts';
 import { leadOf } from './sim/lead.ts';
 import { sighted } from './sim/legends.ts';
 import { runSky } from './sim/nature.ts';
+import { plunderDTO } from './sim/plunder.ts';
 import { begin, questAct } from './sim/quest.ts';
 import { roleAct } from './sim/roles.ts';
 import { refreshLines } from './sim/transport.ts';
@@ -60,6 +62,8 @@ import { talk } from './talk.ts';
 import { twin } from './twin.ts';
 import { Tickets } from './web.ts';
 
+/** What people do away from every building: shown although the server keeps them at home. */
+const OUTDOORS = new Set<string>(['hunt', 'fish', 'watch']);
 const scrypt = promisify(_s) as (p: string, s: string, n: number) => Promise<Buffer>;
 const newKey = () => randomBytes(6).toString('hex');
 /** Time on the wall of the host, in hours. */
@@ -202,6 +206,7 @@ export class Game {
     const w = this.world;
     w.newTrips = [];
     w.dirtyCells.clear();
+    w.greened.clear();
     w.dirtyBuildings.clear();
     w.removed = [];
     w.freshNews = [];
@@ -299,10 +304,11 @@ export class Game {
     }
     // Timetables change with the weather and the works: sent only then, vehicles need nothing more.
     const haulers = haulersDTO(w),
-      key = JSON.stringify([w.lines, haulers]);
+      builders = buildersDTO(w),
+      key = JSON.stringify([w.lines, haulers, builders]);
     if (key !== this.linesSent) {
       this.linesSent = key;
-      this.all({ t: 'lines', lines: w.lines, haulers });
+      this.all({ t: 'lines', lines: w.lines, haulers, builders });
     }
   }
   /** Who is connected: sent whenever it changes. */
@@ -356,6 +362,8 @@ export class Game {
         'wander',
         'beach',
         'clinic',
+        'fish',
+        'watch',
       ];
     // Large worlds are thinned out evenly: every city keeps its crowd, not only the first ones.
     const thin = Math.ceil(w.agents.size / 1800);
@@ -364,7 +372,7 @@ export class Game {
       if (k < 0 || (!a.at && a.act !== 'beach') || (k === 10 ? a.id % 5 : a.id % thin)) continue;
       const t = w.trips.get(a.id);
       if (t && t.s + t.d > w.tick) continue;
-      if (a.act !== 'hunt' && w.buildings.get(a.at)?.type === 'res') continue;
+      if (!OUTDOORS.has(a.act) && w.buildings.get(a.at)?.type === 'res') continue;
       // Children are drawn smaller, and play.
       // On the sand there is no building: the town takes its place, below zero.
       l.push(a.id, a.at || -1 - a.city, w.age(a) < CHILD ? k + YOUNG : k);
@@ -477,6 +485,10 @@ export class Game {
       w.dirtyBuildings.clear();
       w.removed = [];
     }
+    if (w.greened.size) {
+      this.all({ t: 'green', l: [...w.greened].flatMap((i) => [i, w.wood[i], w.lawn[i]]) });
+      w.greened.clear();
+    }
     if (w.freshNews.length) {
       this.all({ t: 'news', items: w.freshNews });
       w.freshNews = [];
@@ -503,6 +515,7 @@ export class Game {
       contracts: w.contracts,
       me: meDTO(w, p, this.canLapse(p)),
       treaties: w.treaties.filter((t) => t.wait < 0 || t.a === p.city || t.b === p.city),
+      plunder: plunderDTO(w, p.city),
       weather: weatherDTO(w),
       market: marketDTO(w),
       wrath: w.wrath,
@@ -522,26 +535,47 @@ export class Game {
   /** An administrator brings another world: the present one is backed up first. */
   async replace(buf: Buffer): Promise<string> {
     if (this.busy) throw new Error('le monde avance, réessayez dans un instant');
-    const before = this.world,
-      { world, name, file } = await store.accept(buf);
-    if (!world.players.some((p) => p.admin)) {
+    this.busy = true;
+    const before = this.world;
+    let world: World;
+    try {
+      if (this.lapse) this.endLapse();
+      await store.shelve(before);
+      const { world: next, name, file } = await store.accept(buf);
+      world = next;
+      this.world = world;
+      if (!world.players.some((p) => p.admin)) throw new Error('aucun administrateur dans ce monde');
+      world.key = newKey();
+      world.title ||= 'Monde importé';
+      this.forget();
+      await file();
+      await store.save(world);
+      log(`Monde remplacé par ${name}`);
+    } catch (e) {
+      this.world = before;
       resize(before.side);
-      throw new Error('aucun administrateur dans ce monde');
+      throw e;
+    } finally {
+      this.busy = false;
+      this.due = performance.now();
     }
-    world.key = newKey();
-    world.title ||= 'Monde importé';
-    this.world = world;
-    await file();
-    await store.shelve(before);
-    await store.save(world);
-    log(`Monde remplacé par ${name}`);
-    // Accounts live in the world: everybody signs in again.
-    for (const c of [...this.clients]) c.ws.close(4001, 'Nouveau monde');
+    // Accounts live in the world: everybody signs in again, and nobody from the old one leaves its mark on the new one.
+    for (const c of [...this.clients]) {
+      c.player = null;
+      c.ws.close(4001, 'Nouveau monde');
+    }
     return `Monde du jour ${world.day} en place. L’ancien est rangé dans les parties.`;
   }
 
   // --- Several games: one runs, the others sleep on the disk ---
   private passes = new Map<string, { name: string; until: number }>();
+  /** Another world: what was sent or done for the last one says nothing about it. */
+  private forget() {
+    this.speed = 1;
+    this.lastDay = this.reviewed = -1;
+    this.linesSent = '';
+    this.placesSent = -1;
+  }
   /** Changes the world under everybody's feet. Each page loads again and comes back with a pass of its own. */
   async swap(make: () => World | Promise<World>) {
     if (this.busy) throw new Error('Le monde avance, réessayez dans un instant');
@@ -556,10 +590,7 @@ export class Game {
         if (!w.players.some((q) => q.name.toLowerCase() === p.name.toLowerCase())) w.players.push(this.account(w, p));
       for (const p of w.players) p.admin ||= !!old.players.find((q) => q.admin && q.name === p.name);
       this.world = w;
-      this.speed = 1;
-      this.lastDay = this.reviewed = -1;
-      this.linesSent = '';
-      this.placesSent = -1;
+      this.forget();
       await store.save(w);
     } catch (e) {
       this.world = old;
@@ -637,7 +668,9 @@ export class Game {
     if (this.twinOf) return answer('Une autre simulation est en cours, réessayez dans un instant');
     this.twinOf = c;
     try {
-      this.send(c, { t: 'twin', r: await twin(this.world, city.id, cmd, () => this.clients.has(c) && !this.stopping) });
+      const w = this.world,
+        alive = () => this.clients.has(c) && !this.stopping && this.world === w;
+      this.send(c, { t: 'twin', r: await twin(w, city.id, cmd, alive) });
     } finally {
       this.twinOf = null;
     }
@@ -963,7 +996,13 @@ export class Game {
       return;
     }
     const w = this.world,
-      closed = this.house.refuse(m.name, c.ip);
+      closed = this.house.refuse(m.name, c.ip),
+      /** Checking a password takes time: another game may have begun meanwhile, where this account means nothing. */
+      moved = () => {
+        if (this.world === w) return false;
+        c.ws.close(4001, 'Une autre partie vient de commencer');
+        return true;
+      };
     if (closed) {
       this.send(c, { t: 'error', msg: closed });
       return;
@@ -972,9 +1011,12 @@ export class Game {
       notice = '';
     if (p) {
       const h = await scrypt(m.pass, p.salt, 32);
+      if (moved()) return;
       if (!timingSafeEqual(h, Buffer.from(p.hash, 'hex'))) {
         if (this.fails.size > 5000) this.fails.clear();
-        this.fails.set(c.ip, { n: (f?.n ?? 0) + 1, t: Date.now() });
+        // Read again: many attempts may have been under way at once. An old failure does not count for ever.
+        const last = this.fails.get(c.ip);
+        this.fails.set(c.ip, { n: last && Date.now() - last.t < 300000 ? last.n + 1 : 1, t: Date.now() });
         this.send(c, { t: 'error', msg: 'Mot de passe incorrect pour ce nom' });
         return;
       }
@@ -988,6 +1030,7 @@ export class Game {
         return;
       }
       const h = await this.hash(m.pass);
+      if (moved()) return;
       if (w.players.some((q) => q.name.toLowerCase() === m.name.toLowerCase())) {
         this.send(c, { t: 'error', msg: 'Ce nom vient d’être pris' });
         return;
@@ -1107,6 +1150,8 @@ export class Game {
         fallout: encodeLayer(w.fallout),
         quarter: encodeLayer(w.quarter),
         surf: encodeLayer(w.surf),
+        wood: encodeLayer(w.wood),
+        lawn: encodeLayer(w.lawn),
         rail: encodeLayer(w.rail),
         span: encodeLayer(w.span),
         over: encodeLayer(w.over),
@@ -1123,8 +1168,10 @@ export class Game {
       news: w.news.slice(-80),
       contracts: w.contracts,
       treaties: w.treaties.filter((t) => t.wait < 0 || t.a === p.city || t.b === p.city),
+      plunder: plunderDTO(w, p.city),
       lines: w.lines,
       haulers: haulersDTO(w),
+      builders: buildersDTO(w),
       weather: weatherDTO(w),
       market: marketDTO(w),
       wrath: w.wrath,

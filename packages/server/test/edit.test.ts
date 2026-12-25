@@ -216,6 +216,38 @@ describe('annuler et rétablir', () => {
     expect(apply(w, c, { k: 'undo' }, p).msg).toMatch(/Trop tard/);
     expect(w.road[idx(f.x, f.y)]).toBe(1);
   });
+  it('ne rembourse que ce qui est vraiment défait', () => {
+    const { w, c, p } = rich(),
+      f = field(w, 7),
+      { money } = c;
+    apply(w, c, { k: 'road', level: 1, x0: f.x - 2, y0: f.y, x1: f.x + 2, y1: f.y }, p);
+    const paid = money - c.money;
+    // Someone widens all of the street but its last cell.
+    for (let x = f.x - 2; x < f.x + 2; x++) w.setRoad(idx(x, f.y), 2);
+    expect(apply(w, c, { k: 'undo' }, p).ok).toBe(true);
+    expect(w.road[idx(f.x + 2, f.y)]).toBe(0);
+    expect(c.money).toBeLessThan(money - paid / 3);
+    apply(w, c, { k: 'redo' }, p);
+    expect(c.money).toBe(money - paid);
+  });
+  it('un miracle ne se fait pas rembourser à la mairie', () => {
+    const { w, c, p } = rich(),
+      f = field(w, 7),
+      { money, soil } = c;
+    godApply(w, c, { k: 'brush', mode: 'lower', x: f.x, y: f.y, size: 3, force: 3 }, p);
+    expect(c.soil).toBe(soil);
+    expect(apply(w, c, { k: 'undo' }, p).ok).toBe(true);
+    expect(c.money).toBe(money);
+  });
+  it('un ancien maire ne défait plus rien dans la ville qu’il a quittée', () => {
+    const { w, c, p } = rich(),
+      f = field(w, 7);
+    apply(w, c, { k: 'road', level: 1, x0: f.x - 2, y0: f.y, x1: f.x + 2, y1: f.y }, p);
+    const left = c.money;
+    expect(apply(w, w.cities[1], { k: 'undo' }, p).ok).toBe(false);
+    expect(w.road[idx(f.x, f.y)]).toBe(1);
+    expect(c.money).toBe(left);
+  });
   it('les mairies voisines réparent leurs câbles', () => {
     const { w } = rich();
     for (let i = 0; i < w.net.length; i++) if (w.owner[i] === 2 && w.road[i]) w.setNet(i, 6);

@@ -7,9 +7,11 @@ import { arrest } from './mind.ts';
 import { befriend, mark, remember, setJob } from './people.ts';
 import { clamp } from './rng.ts';
 import { isWildGround } from './works.ts';
-import type { Agent, City, Player, World } from './world.ts';
+import type { Agent, Building, City, Player, World } from './world.ts';
 
 const PRICE = 2500;
+/** Price of a business, the same for whoever buys and whoever sells. */
+const worth = (b: Building) => Math.round(PRICE * (0.6 + b.lv * 0.3 + clamp(b.cash / 3000, -0.3, 0.5)));
 export const rank = (p: Player) => rankOf(p.xp[p.job] ?? 0);
 const adults = (w: World, c: City) => [...w.people(c.id)].filter((a) => w.age(a) >= ADULT);
 const worst = (l: Agent[], score: (a: Agent) => number, n: number) => l.sort((a, b) => score(a) - score(b)).slice(0, n);
@@ -58,11 +60,12 @@ const ACTS: Record<string, Act> = {
     return ok('Démasqué. Votre voiture a brûlé cette nuit.');
   },
   buyshop(w, c, p) {
-    if (p.fund < PRICE) return no(`Il faut ${PRICE.toLocaleString('fr-FR')} €`);
-    const l = w.of(c.id, 'com').filter((b) => !b.owner && !p.shops.includes(b.id));
+    const l = w.of(c.id, 'com').filter((b) => !b.owner && !b.dead && !p.shops.includes(b.id));
     if (!l.length) return no('Aucun commerce à vendre');
-    const b = l.sort((x, y) => y.work.length - x.work.length)[0];
-    p.fund -= PRICE;
+    const b = l.sort((x, y) => y.work.length - x.work.length)[0],
+      price = worth(b);
+    if (p.fund < price) return no(`Il faut ${price.toLocaleString('fr-FR')} €`);
+    p.fund -= price;
     p.shops.push(b.id);
     w.say(c.id, 'economy', `${p.name} rachète un commerce`, { x: b.x, y: b.y });
     return ok('Les clés sont à vous. Bénéfices versés chaque soir.');
@@ -71,7 +74,7 @@ const ACTS: Record<string, Act> = {
     const b = w.buildings.get(p.shops[p.shops.length - 1]);
     if (!b) return no('Vous ne possédez aucun commerce');
     p.shops.pop();
-    const v = Math.round(PRICE * (0.6 + b.lv * 0.3 + clamp(b.cash / 3000, -0.3, 0.5)));
+    const v = worth(b);
     p.fund += v;
     return ok(`Vendu ${v.toLocaleString('fr-FR')} €`);
   },

@@ -11,6 +11,7 @@ import {
   UNIT_KINDS,
   type UnitKind,
 } from './army.ts';
+import { type BuilderDTO, type SiteDTO, TENDER_KEYS, type Tender, type WorksiteDTO } from './building.ts';
 import { type CallKind, type Duty, SERVICES, type Service } from './calls.ts';
 import type { BType, Plu, Roadworks, ServiceKey, Weather } from './catalog.ts';
 import { type CouncilDTO, type DebateDTO, type PaperDTO, REPLIES, type RumourDTO, type RumourReply } from './civic.ts';
@@ -34,7 +35,19 @@ import {
 import type { PlaceDTO } from './land.ts';
 import { LANDSCAPES } from './land.ts';
 import type { Album, LoreDTO } from './legends.ts';
+import type { HeirloomDTO, ListingDTO } from './listing.ts';
 import { type Feeling, GESTURES, type Gesture, type MoveReason } from './lives.ts';
+import {
+  GAME_SWITCH_KEYS,
+  type GameSwitch,
+  type GreenLevel,
+  type NatureYear,
+  type Replant,
+  type Three,
+  type Toil,
+} from './nature.ts';
+import type { NeedId, NeedsDTO } from './needs.ts';
+import type { PlunderDTO } from './plunder.ts';
 import type { PurseId } from './purse.ts';
 import { LOCAL_KEYS, type QuarterDTO } from './quarter.ts';
 import { RESOURCE_KEYS, type Resource, type Stock } from './resources.ts';
@@ -52,6 +65,8 @@ const c = z
   // Read at the time of the message: the next world may have another size.
   .refine((v) => v < MAP);
 const rect = { x0: c, y0: c, x1: c, y1: c };
+const three = z.union([z.literal(0), z.literal(1), z.literal(2)]),
+  four = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
 /** A line drawn from one point to another, in one of the shapes of `course`. */
 const drawn = {
   ...rect,
@@ -229,6 +244,7 @@ export const Command = z.discriminatedUnion('k', [
   z.object({ k: z.literal('tariff'), v: z.number().int().min(0).max(MAX_TARIFF) }),
   /** Hands a plant to a private company, or buys it back. */
   z.object({ k: z.literal('lease'), id: z.number().int(), on: z.boolean() }),
+  z.object({ k: z.literal('list'), id: z.number().int(), on: z.boolean() }),
   /** Answer to a power beyond the map, and orders before or during a disaster. */
   z.object({ k: z.literal('threat'), do: z.enum(['pay', 'talk', 'refuse']) }),
   z.object({ k: z.literal('measure'), id: z.enum(MEASURE_KEYS as [MeasureId, ...MeasureId[]]) }),
@@ -241,6 +257,17 @@ export const Command = z.discriminatedUnion('k', [
   z.object({ k: z.literal('undo') }),
   z.object({ k: z.literal('redo') }),
   z.object({ k: z.literal('tree'), ...rect }),
+  /** What may be done to the trees of a rectangle (FOREST_PLANS), then the other choices about nature: one at a time. */
+  z.object({ k: z.literal('forest'), ...rect, v: four }),
+  z.object({
+    k: z.literal('wild'),
+    plant: three.optional(),
+    green: four.optional(),
+    quota: three.optional(),
+    wardens: three.optional(),
+    sw: z.enum(GAME_SWITCH_KEYS as [GameSwitch, ...GameSwitch[]]).optional(),
+    on: z.boolean().optional(),
+  }),
   z.object({ k: z.literal('annex'), ...rect }),
   z.object({ k: z.literal('wall'), ...rect }),
   z.object({ k: z.literal('minefield'), ...rect }),
@@ -298,6 +325,7 @@ export const Command = z.discriminatedUnion('k', [
     goal: z.enum(Object.keys(GOALS) as [Goal, ...Goal[]]),
   }),
   z.object({ k: z.literal('peace'), city: z.number().int().min(0).max(15) }),
+  z.object({ k: z.literal('loot'), do: z.enum(['take', 'back', 'plea']), id: z.number().int().positive() }),
   z.object({ k: z.literal('pact'), city: z.number().int().min(0).max(15), on: z.boolean() }),
   /** Between a lord and its subjects: `city` is the subject, or anything when it speaks for itself. */
   z.object({
@@ -324,6 +352,13 @@ export const Command = z.discriminatedUnion('k', [
     k: z.literal('meet'),
     id: z.number().int(),
     do: z.enum(Object.keys(GESTURES) as [Gesture, ...Gesture[]]),
+  }),
+  z.object({ k: z.literal('tender'), rule: z.enum(TENDER_KEYS) }),
+  z.object({
+    k: z.literal('site'),
+    id: z.number().int(),
+    do: z.enum(['rush', 'night', 'firm']),
+    firm: z.number().int().min(0).optional(),
   }),
   z.object({ k: z.literal('improve'), id: z.number().int(), do: z.enum(['extend', 'renew', 'repair']) }),
   z.object({
@@ -482,6 +517,8 @@ export interface BuildingDTO {
   q: number;
   /** 0 normal, 1 under construction, 2 derelict. */
   st: 0 | 1 | 2;
+  /** The works take it down. */
+  down?: 1;
   /** How far nature has taken it back, 0 to 100. */
   w: number;
   /** Wear that shows on its walls: 0 like new, 4 falling to pieces. */
@@ -493,6 +530,10 @@ export interface BuildingDTO {
   /** Works under way: tick at which they end, and how many ticks such works take from nothing. 0 otherwise. */
   till: number;
   long: number;
+  /** The site itself: phase, pace, what it waits for. */
+  site?: SiteDTO;
+  /** Listed as part of the heritage: a plaque by the door. */
+  l?: 1;
 }
 /** Military unit: position in cells. */
 export interface UnitDTO {
@@ -506,6 +547,10 @@ export interface UnitDTO {
   r: number;
   /** Under fire: 0 standing, 1 crouching, 2 flat on the ground. Only for troops on foot. */
   s: number;
+  /** Building it holds, sandbags in place (0 to 9), and whether it is surrounded and short of everything. */
+  b?: number;
+  w?: number;
+  d?: 1;
 }
 /** What is left of a building: rubble on its whole plot, until somebody clears it. */
 export interface RuinDTO {
@@ -518,6 +563,9 @@ export interface RuinDTO {
   g: number;
   /** How far plants have covered it, 0 to 100. */
   w: number;
+  /** Lorries still to fill, and how many there were, once somebody clears it. */
+  cart?: number;
+  loads?: number;
 }
 export type FxDTO =
   | {
@@ -534,13 +582,16 @@ export type FxDTO =
         | 'crash'
         | 'firework'
         | 'launch'
-        | 'nuke';
+        | 'nuke'
+        | 'smoke';
       x: number;
       y: number;
       r: number;
       /** The building that falls, so that it can be seen falling. */
       id?: number;
     }
+  /** People at work with plants. `d`: the way a tree falls or a slope slides, in radians. */
+  | { k: 'toil'; t: Toil; x: number; y: number; d: number }
   | { k: 'shot'; x: number; y: number; X: number; Y: number; u: UnitKind | 'sam' | 'nest' | 'turret' | 'pulse' };
 /** Emergency vehicles on the move. */
 export type CrewKind = 'truck' | 'plane' | 'ambulance' | 'plow' | 'patrol';
@@ -612,9 +663,9 @@ export interface CallDTO {
   u: number;
   d: Service[];
 }
-/** Everything alive or urgent outside buildings. Herds: id, species, x, y, size, young, state (1 asleep, 2 flying). Crews: id, kind, x, y, busy. */
+/** Everything alive or urgent outside buildings. Herds: id, species, x, y, size, young, state (1 asleep, 2 flying), fear of people. Crews: id, kind, x, y, busy. */
 export interface WildDTO {
-  herds: { i: number; k: Animal; x: number; y: number; n: number; c: number; s: 0 | 1 | 2 }[];
+  herds: { i: number; k: Animal; x: number; y: number; n: number; c: number; s: 0 | 1 | 2; f: number }[];
   crews: CrewDTO[];
   calls: CallDTO[];
   /** Cells blocked by a crashed car. */
@@ -846,6 +897,27 @@ export interface CityDTO {
   sos: { done: number; lost: number; wait: number };
   streets: number;
   mended: number;
+  /** Forests, gardens and hunting: choices, state (see nature.ts), and the year so far then the last one. */
+  woods: { plant: Replant; bare: number; kept: number; grown: number; marked: number[] };
+  greens: {
+    level: GreenLevel;
+    trim: number;
+    pruned: number;
+    leaves: number;
+    wild: number;
+    lawns: number;
+    cost: number;
+  };
+  game: {
+    quota: Three;
+    wardens: Three;
+    left: number;
+    open: boolean;
+    raids: number;
+    ward: number;
+    clinic: boolean;
+  } & Record<GameSwitch, boolean>;
+  nature: { now: NatureYear; last: NatureYear };
   tech: { done: string[]; cur: string; pts: number; rate: number };
   crafts: Record<CraftId, CraftDTO>;
   army: Record<UnitKind, number>;
@@ -897,6 +969,11 @@ export interface CityDTO {
   vision: VisionDTO;
   gini: number;
   classes: number[];
+  /** What each class expects, and how far it has it. */
+  needs: NeedsDTO;
+  /** Listed buildings, and those it lost; how many it may list; visitors and daily cost. */
+  heirlooms: HeirloomDTO[];
+  heritage: { room: number; seen: number; income: number; cost: number };
   /** Tons waiting in the streets, and tons handled per day. */
   waste: number;
   handled: number;
@@ -943,6 +1020,8 @@ export interface CityDTO {
     finance: FinanceDTO;
     industry: IndustryDTO;
     permits: 0 | 1 | 2;
+    /** How the builders of the town hall are chosen (see building.ts). */
+    tender: Tender;
     files: FileDTO[];
     projects: ProjectDTO[];
   };
@@ -1053,6 +1132,8 @@ export interface BuildingInfoDTO {
   why: string;
   residents: PersonLine[];
   workers: PersonLine[];
+  /** Its building site, when there is one. */
+  site: WorksiteDTO | null;
   cap: number;
   jobs: number;
   owner: string;
@@ -1080,6 +1161,9 @@ export interface BuildingInfoDTO {
   ruined: boolean;
   look: number;
   works: Record<Work, number>;
+  /** Homes: patience of its people (0 to 100), highest class living there, and each need they voice (0 to 100). */
+  listing: ListingDTO | null;
+  home: { ease: number; klass: string; list: [NeedId, number][] } | null;
   /** Plants that a company may run: is one doing so, its treasury, what it owes the city each day, and the price asked. */
   firm: { on: boolean; cash: number; due: number; price: number } | null;
 }
@@ -1176,6 +1260,8 @@ export type ServerMsg =
         net: string;
         quarter: string;
         surf: string;
+        wood: string;
+        lawn: string;
       };
       /** Names of the region, and the course of its mountain streams. */
       places: PlaceDTO[];
@@ -1194,8 +1280,10 @@ export type ServerMsg =
       news: NewsDTO[];
       contracts: ContractDTO[];
       treaties: TreatyDTO[];
+      plunder: PlunderDTO;
       lines: LineDTO[];
       haulers: HaulerDTO[];
+      builders: BuilderDTO[];
       weather: WeatherDTO;
       market: MarketDTO;
       wrath: WrathDTO | null;
@@ -1210,6 +1298,7 @@ export type ServerMsg =
       t: 'cities';
       cities: CityDTO[];
       treaties: TreatyDTO[];
+      plunder: PlunderDTO;
       contracts: ContractDTO[];
       me: MeDTO;
       weather: WeatherDTO;
@@ -1220,12 +1309,14 @@ export type ServerMsg =
     }
   | { t: 'wild'; wild: WildDTO }
   | { t: 'places'; places: PlaceDTO[] }
-  | { t: 'lines'; lines: LineDTO[]; haulers: HaulerDTO[] }
+  | { t: 'lines'; lines: LineDTO[]; haulers: HaulerDTO[]; builders: BuilderDTO[] }
   | { t: 'admin'; text: string; ok: boolean }
   | { t: 'shout'; who: string; text: string; id: number }
   | { t: 'online'; players: { name: string; mode: PlayMode; city: number; admin: boolean }[]; motd: string }
   | { t: 'options'; options: Options }
   | { t: 'units'; u: UnitDTO[]; fx: FxDTO[] }
+  /** Lawns and stumps that changed: cell, `wood`, `lawn` (see nature.ts), and so on. */
+  | { t: 'green'; l: number[] }
   | { t: 'crowd'; l: number[] }
   /** What stands where: vehicle (owner * 8 + kind, below zero for the town's bicycles), building, vehicle, building... */
   | { t: 'rest'; l: number[] }
