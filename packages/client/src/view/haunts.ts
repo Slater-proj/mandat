@@ -1063,7 +1063,7 @@ class Saucer implements Haunt {
     this.lamps.instanceColor!.needsUpdate = true;
     this.beam.position.set(this.at.x, this.at.y - 1.2 * s, this.at.z);
     this.beam.scale.set(s, Math.max(0.01, this.at.y - 1.2 * s - g), s);
-    this.beam.material.uniforms.uK.value = on * (0.35 + 0.65 * a.night) * (0.92 + Math.sin(a.t * 11) * 0.04);
+    this.beam.material.uniforms.uK.value = on * (0.35 + 0.25 * a.night) * (0.92 + Math.sin(a.t * 11) * 0.04);
     this.beam.visible = on > 0.01;
     (this.light.material as T.ShaderMaterial).uniforms.uK.value = 0.12 * down * (1 - go) + on * 1.1;
     drape(this.light, this.x, this.z, 9.5 * s, a.ground);
