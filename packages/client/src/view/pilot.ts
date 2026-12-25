@@ -17,7 +17,7 @@ import { Dust } from './dust.ts';
 import { Fighter, type Scope } from './fighter.ts';
 import { TEAM } from './life.ts';
 import { uni } from './look.ts';
-import { gait, type Pose, pose, SEATED } from './poses.ts';
+import { type Pose, pose, SEATED } from './poses.ts';
 import type { Puppets } from './puppets.ts';
 import { Saloon } from './saloon.ts';
 import type { Site } from './site.ts';
@@ -63,8 +63,7 @@ export const NAMES: Record<Machine, string> = {
   grader: 'Niveleuse',
   crane: 'Grue mobile',
 };
-const CLOTHES = ['#4f7cac', '#b5523b', '#5f8d5a', '#d8b04a', '#8a5a83', '#e8e4da'],
-  mobile = matchMedia('(pointer: coarse)').matches;
+const mobile = matchMedia('(pointer: coarse)').matches;
 type Pad = 'go' | 'back' | 'left' | 'right' | 'up' | 'down' | 'tip' | 'run';
 /** Physical keys, so that WASD and ZQSD are the same place on the keyboard. */
 const KEYS: Record<string, Pad> = {
@@ -322,33 +321,14 @@ export class Pilot {
   pose(people: Puppets) {
     // A real body is drawn after the camera has moved, see `body`.
     if (this.dressed) return;
-    const w = this.walker;
-    if (w && this.eye === 'chase' && this.level) {
-      const top = Math.min(1.8, w.v / 0.22);
-      people.put(
-        this.adult ? 'adult' : 'child',
-        w.x,
-        w.y,
-        w.z,
-        w.a,
-        1,
-        gait(w.p, top),
-        CLOTHES[this.who % CLOTHES.length],
-      );
-    }
     const p = this.war?.pose();
     if (!p || this.eye === 'seat') return;
     const b = this.war!.body;
-    people.put(
-      this.war!.gun.spec.model === 'tube' ? 'gunner' : 'soldier',
-      b.x,
-      b.y,
-      b.z,
-      b.a,
-      1,
-      p,
-      TEAM[(S.me?.city ?? 0) % 4],
-    );
+    const team = TEAM[(S.me?.city ?? 0) % 4],
+      tube = this.war!.gun.spec.model === 'tube';
+    people.put(tube ? 'gunner' : 'soldier', b.x, b.y, b.z, b.a, 1, p, {
+      ...{ key: 'me', kind: 'soldier' as const, gun: tube ? ('tube' as const) : ('rifle' as const), blood: 0, team },
+    });
   }
   /** Where the headlights of the player shine from, and which way. */
   beam(): { x: number; y: number; z: number; a: number } | null {
@@ -854,7 +834,7 @@ export class Pilot {
         m = y.me.d,
         e = m.engine;
       this.site.update(dt, this.cam.position, m.working(), this.eye === 'seat');
-      y.draw(this.eye === 'seat', this.dressed);
+      y.draw(this.eye === 'seat');
       d.speed = Math.abs(m.v) * KMH;
       d.load = m.load;
       [rev, work, rub] = [e.rpm / e.spec.rated, m.effort, Math.min(1, m.slip * 0.35 + Math.abs(m.v) * 0.25)];

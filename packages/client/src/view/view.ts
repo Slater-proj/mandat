@@ -76,7 +76,6 @@ import {
   YOUNG,
 } from '@mandat/shared';
 import * as T from 'three';
-import { clear } from '../drive/bulk.ts';
 import { type Level, measure } from '../drive/power.ts';
 import type { Soil } from '../drive/soil.ts';
 import {
@@ -105,13 +104,15 @@ import {
 import { Access, GATES } from './access.ts';
 import { along, awake, lean, mostly, phase, sunHeight, turning } from './almanac.ts';
 import { Alps } from './alps.ts';
+import { audit } from './audit.ts';
 import { Bench, LOOKS } from './bench.ts';
 import { bend, covered, length, paved } from './bends.ts';
 import { construct, dress, Raw, scaffold } from './build.ts';
 import { livery, white } from './camo.ts';
 import { CM, type Kind } from './cast.ts';
 import { chase, HUNTING } from './chase.ts';
-import { Crowd, type Deed, TALL } from './crowd.ts';
+import { Contact, type Hull } from './contact.ts';
+import { Crowd, type Deed, SADDLE, TALL } from './crowd.ts';
 import { Coach, Cycle, type Hold } from './cycle.ts';
 import { against, type Dress, dressOf } from './dress.ts';
 import { soft } from './dust.ts';
@@ -121,7 +122,6 @@ import { Errands, finish, type Job } from './errands.ts';
 import { FLUES } from './estates.ts';
 import { FACADE, POOL, pools } from './facade.ts';
 import { Fair } from './fair.ts';
-import { Closet, clad, folkMaterial, hand, wear } from './figures.ts';
 import { FLEET, headlight, headlightMat, isCar, LIVERY, PAINT, vehicle, vehicleOf } from './fleet.ts';
 import {
   BED,
@@ -138,11 +138,11 @@ import {
   undergrowth,
 } from './flora.ts';
 import { LEAVES, leaves } from './foliage.ts';
-import { CARS, FOLK, GAIT, stroll } from './gaits.ts';
+import { CARS, FOLK, GAIT, GUEST, stroll } from './gaits.ts';
 import { garrisonOf, onFoot } from './garrison.ts';
 import { grading } from './grade.ts';
 import { cull, grove, type Planted, Sight } from './grove.ts';
-import { GUEST } from './hauling.ts';
+import { placed } from './hulls.ts';
 import { advance, boarding, guide, inside, type Journey } from './journeys.ts';
 import { doorOf, keyOf, kindOf, ownerOf, stands, yards } from './kerb.ts';
 import { Legends } from './legends.ts';
@@ -173,7 +173,7 @@ import {
 } from './look.ts';
 import { inLine, jostle, rank, type Walker } from './manners.ts';
 import { Mist } from './mist.ts';
-import { blades, bus, capsule, model, variants, walker } from './models.ts';
+import { blades, bus, model, variants } from './models.ts';
 import type { Shape } from './openings.ts';
 import { FISHING, Outdoors, WATCHING } from './outdoors.ts';
 import { type Sign, Streets } from './parade.ts';
@@ -181,11 +181,12 @@ import { LINE, whereabouts } from './pavement.ts';
 import { Pilot } from './pilot.ts';
 import { anchor, bother, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
 import { Plaques } from './plaques.ts';
-import { IN_LINE, Play } from './play.ts';
+import { IN_LINE, Play, type Spot } from './play.ts';
 import { ASTRIDE, pose, SEATED } from './poses.ts';
 import { land, open, sky, street, swap, twin, walls, weather } from './real.ts';
 import { Relief } from './relief.ts';
 import { blocks, kept } from './repairs.ts';
+import { Riders } from './riders.ts';
 import { busy, type Floor, gang, inWorks, props, step, steps, top, turned, works } from './rise.ts';
 import { between, block, rounding, STEPS } from './round.ts';
 import { cellsOf, insert, kerb, type Sketch, sketch, smooth, snap } from './routing.ts';
@@ -200,7 +201,7 @@ import { Steps } from './steps.ts';
 import { Streams } from './streams.ts';
 import { facing, HGV, onAvenue, planOf, Traffic } from './traffic.ts';
 import { HOLDS, LISTENING, type Moment, moment, place, platform, reply, Seats, shut } from './tribune.ts';
-import { bike, moto } from './twowheels.ts';
+import { bike, helmet, moto } from './twowheels.ts';
 import { vacant } from './vacant.ts';
 import { Walls } from './walls.ts';
 import { Ways } from './ways.ts';
@@ -470,7 +471,7 @@ const BEAST = `
       float feed = still * smoothstep(0.05, 0.45, sin(uTime * 0.33 + hc * 80.0)), a = feed * 1.15 + sin(ph * 2.0) * 0.05 * walk, c = cos(a), s = sin(a); vec2 d = vec2(position.z - win.x, position.y - win.y);
       transformed.z = win.x + d.x * c + d.y * s; transformed.y = win.y + d.y * c - d.x * s; }
     else transformed.y += abs(cos(quick)) * 0.003 * amp;`;
-/** The role of each part is in win.z. People and riders have their own material, see figures.ts. */
+/** The role of each part is in win.z. People have their own material, see crowd.ts. */
 const ROLES = `
 #ifdef USE_INSTANCING_COLOR
 if (win.z < -0.5) {
@@ -899,9 +900,9 @@ function overlay(map: T.Texture, u: { uPen: { value: T.Vector4 } }) {
   return m;
 }
 /** The same activities for the people of the map. */
-const pastime = (act: number, id: number, young: boolean, at: string, look: number): Deed => {
+const pastime = (act: number, id: number, young: boolean, at: string): Deed => {
   const d = doing(act, id, young, at);
-  return d === 'shout' ? 'cheer' : d === 'talk' && look > 1 && id % 5 === 0 ? 'phone' : d;
+  return d === 'shout' ? 'cheer' : d === 'talk' && id % 5 === 0 ? 'phone' : d;
 };
 /** On the way to their job or back: that is when people wear its clothes in the street. */
 const commutes = (id: number, t?: TripDTO): boolean => {
@@ -949,6 +950,8 @@ const CHILDHOOD = 0.74,
 
 /** Vehicles of the region that come for a site: site yellow, like machines on hire everywhere. */
 const GUESTS = { hue: -1 };
+/** Attitudes of somebody who has a seat, a saddle or a rope: they stay where the game puts them. */
+const SEATED_ACTS = new Set(['sit', 'ride', 'moto', 'ski', 'board', 'climb']);
 export class View {
   r: T.WebGLRenderer;
   scene = new T.Scene();
@@ -976,8 +979,6 @@ export class View {
   private lod = 0;
   /** Undergrowth, rocks and reeds, hidden from afar. */
   private herbs: T.InstancedMesh[] = [];
-  /** Passers-by from afar, then with a face when the camera comes close. */
-  private folk = [walker(), walker(true)];
   private sprigs = new Map<number, T.BufferGeometry>();
   /** Fires: x, y, z, size. Matrices are rebuilt every frame so that each one flickers. */
   private hearths: [number, number, number, number][] = [];
@@ -1001,7 +1002,7 @@ export class View {
     // One new model per picture at most: nobody feels it.
     for (let i = 1; i < 5 + FLEET.length; i++) {
       if (!n[i]) continue;
-      const kind = i === 1 ? 'sedan' : i > 5 ? FLEET[i - 5] : null;
+      const kind = i === 1 ? 'sedan' : i === 5 ? 'volt' : i > 5 ? FLEET[i - 5] : null;
       if (!kind) continue;
       if (this.dressed[i]) this.actors[i].geometry = this.dressed[i]!;
       else {
@@ -1082,6 +1083,7 @@ export class View {
   private q = new T.Quaternion();
   private v = new T.Vector3();
   private s3 = new T.Vector3();
+  private v2 = new T.Vector3();
   private c = new T.Color();
   private up = new T.Vector3(0, 1, 0);
   private eu = new T.Euler();
@@ -1182,22 +1184,28 @@ export class View {
     this.wood.push(specks());
     this.posts = this.inst(post(), L, 9000);
     this.posts.castShadow = true;
+    this.posts.userData.hard = true;
+    this.posts.name = 'lamp post';
     this.blade = this.inst(blades(), L, 400);
     const A = lit({}, true),
-      V = lit({}, false, false, true),
-      P = folkMaterial(uni);
+      V = lit({}, false, false, true);
     this.actors = [
-      this.inst(this.folk[0], P, 6000),
+      // People have a drawing of their own, see crowd.ts: this place only keeps the ranks of the others.
+      this.inst(new T.BufferGeometry(), A, 1),
       this.inst(vehicle('sedan'), A, 2500),
       this.inst(bus(), V, 1200),
-      this.inst(bike(), P, 500),
-      this.inst(moto(), P, 400),
-      this.inst(capsule(), A, 2500),
+      this.inst(bike(), A, 500),
+      this.inst(moto(), A, 400),
+      this.inst(vehicle('volt'), A, 2500),
       // One more kind of actor per model of the fleet, in the order of FLEET.
       ...FLEET.slice(1).map((k) => this.inst(vehicle(k), A, 1200)),
       this.inst(bike(true), A, 1500),
       this.inst(moto(true), A, 600),
     ];
+    this.actors.forEach((m, k) => {
+      m.name = `${k === 3 || k === 4 || k >= this.idle ? 'two' : 'car'}:${k}`;
+      m.userData.hard = k > 0;
+    });
     for (let i = 0; i < NC * NC; i++) {
       const mesh = new T.Mesh(new T.BufferGeometry(), this.bMat);
       mesh.castShadow = mesh.receiveShadow = true;
@@ -1208,7 +1216,10 @@ export class View {
     this.streams = new Streams(this.scene);
     this.mist = new Mist(this.scene, this.bed, HS);
     this.relief = new Relief(this.scene, this);
-    stands.clear = (x, z) => !this.walls.solid(x, z);
+    stands.clear = (x, z) => {
+      const built = this.walls.sure(x, z);
+      return built === null ? null : !built;
+    };
     this.life = new Life(this, this.bMat, A, livery(lit({}, true)));
     this.outdoors = new Outdoors(this, this.bMat);
     this.streets = new Streets(this, this.bMat);
@@ -1220,12 +1231,10 @@ export class View {
     this.plaques = new Plaques(this.scene, this.bMat);
     this.pilot = new Pilot(this);
     this.people = new Crowd(this.scene);
+    this.helmets = [this.inst(helmet(false), A, 500), this.inst(helmet(true), A, 400)];
     this.traffic = new Traffic(this.scene, V, (x, z) => this.yRoad(x, z));
     this.bare = this.actors.map((a) => a.geometry);
     for (const a of this.actors) a.castShadow = true;
-    clad(this.actors[0], ...this.folk);
-    clad(this.actors[3]);
-    clad(this.actors[4]);
     this.beams = this.inst(headlight(), headlightMat(), 900);
     this.beams.receiveShadow = false;
     this.beams.renderOrder = 3;
@@ -2238,8 +2247,8 @@ export class View {
     }
     if (n === this.look3) return;
     this.look3 = n;
-    this.people.open([0, mobile ? 140 : 420, mobile ? 260 : 1100][n], n > 1);
-    this.life.field.people.ranks.open([0, mobile ? 40 : 120, mobile ? 80 : 220][n], n > 1);
+    this.people.open(mobile ? Math.min(1, n) : n, n > 1);
+    this.life.field.people.ranks.open(mobile ? Math.min(1, n) : n, n > 1);
     this.relief.level = n;
     if (!this.pilot.on) this.plain();
     this.clothe();
@@ -3833,10 +3842,15 @@ export class View {
       wide = this.zoom > 75;
     this.mark.visible = false;
     this.wet = [];
-    this.people.begin(sec);
+    this.people.begin(
+      sec,
+      this.cell,
+      this.pilot.on ? { x: this.pilot.cam.position.x, z: this.pilot.cam.position.z } : null,
+    );
     this.walls.begin();
+    this.contact.begin(Math.min(0.1, Math.max(0, sec - this.jostled)) * Math.max(1, Math.min(3, this.beat)));
     this.access.begin();
-    this.closet.cold = this.people.cold = Math.min(1, Math.max(0, (13 - S.weather.temp) / 14));
+    this.people.cold = Math.min(1, Math.max(0, (13 - S.weather.temp) / 14));
     this.held = [];
     // People step aside for each other before anybody is drawn.
     const walkers: (Walker & { tr: Journey })[] = [],
@@ -3864,7 +3878,7 @@ export class View {
           street = p.off < 0.27;
         this.tread.mark(tr.i, p.x, p.z, p.a, tr.t);
         if (street) this.traffic.meet(p.x, p.z);
-        this.actor(n, 0, tr.i, p.x, p.z, p.a, 0, 0, this.beat > 0 && !tr.held, 0, tr.y ? CHILDHOOD : 1, tr.g);
+        this.actor(n, 0, tr.i, p.x, p.z, p.a, 0, 0, 0, tr.y ? CHILDHOOD : 1);
         const [sin, cos] = [Math.sin(p.a), Math.cos(p.a)];
         if (tr.h && this.zoom < 45 && !this.pilot.on)
           this.held.push(p.x, this.yRoad(p.x, p.z), p.z, p.a, tr.i, tr.h, tr.y ? CHILDHOOD : 1);
@@ -3884,20 +3898,18 @@ export class View {
         z = p.z + Math.sin(p.a) * off - Math.cos(p.a) * late;
       hands.set(by.i, k + 1);
       this.tread.mark(tr.i, x, z, p.a, tr.t);
-      this.actor(n, 0, tr.i, x, z, p.a, 0, 0, this.beat > 0 && !by.held, 0, TODDLER);
+      this.actor(n, 0, tr.i, x, z, p.a, 0, 0, 0, TODDLER);
     }
     if (!wide) this.board(n);
     this.traffic.hurdle = this.pilot.hurdle;
     this.traffic.blocks = blocks(this.paving);
     stands.close(kept(this.traffic.blocks));
-    for (const [k, id, x, z, a, pitch, lean, walks] of this.pilot.actors())
-      this.actor(n, k, id, x, z, a, pitch, lean, walks);
+    for (const [k, id, x, z, a, pitch, lean] of this.pilot.actors()) this.actor(n, k, id, x, z, a, pitch, lean);
     this.traffic.update(
       t,
       sec,
       this.zoom,
-      (k, id, x, z, a, pitch, lean, up, goes) =>
-        this.actor(n, k === HGV ? 1 : k, id, x, z, a, pitch, lean, goes ?? true, up),
+      (k, id, x, z, a, pitch, lean, up) => this.actor(n, k === HGV ? 1 : k, id, x, z, a, pitch, lean, up),
       this.beat,
       (x, z) => this.sight.has(x, this.lift, z),
     );
@@ -3908,6 +3920,9 @@ export class View {
     if (!wide && !this.wasUnder) this.legends.people(this.bather, this.larger * FOLK);
     if (this.rides.size) this.park();
     this.people.end();
+    this.protect();
+    this.contact.end();
+    this.survey();
     this.life.umbrellas(this.wet);
     this.life.loads(this.held);
     this.beams.count = this.shine;
@@ -3917,7 +3932,6 @@ export class View {
     this.tune(n);
     this.actors.forEach((a, k) => {
       a.count = n[k];
-      if (a.userData.clad) hand(a, n[k]);
       a.instanceMatrix.needsUpdate = true;
       if (a.instanceColor) a.instanceColor.needsUpdate = true;
     });
@@ -3932,42 +3946,24 @@ export class View {
     a: number,
     pitch: number,
     lean: number,
-    walks = true,
     up = 0,
     size = 1,
-    manner = 0,
   ) {
     if (n[k] >= this.actors[k].instanceMatrix.count || size <= 0) return;
     if (k && (this.seats.size || S.wild.gatherings.length) && this.closed(x, z)) return;
     // Out of the picture: nothing to draw, unless it is being followed.
     if (!(this.sight.has(x, this.lift, z, 0.15) && this.sight.ahead(x, z)) && S.follow !== id && S.agent?.id !== id)
       return;
-    // Nobody lets a car or a machine run them over: they step out by the nearest side.
-    if (!k && id !== this.pilot.who) for (const o of this.traffic.hurdle) [x, z] = clear(o, x, z);
-    if (!k && id !== this.pilot.who && this.zoom < 40) {
-      const p = this.walls.aside(x, z);
-      if (p) [x, z] = p;
-    }
+    if (!k) ({ x, z, a } = this.feet(id, x, this.yRoad(x, z) + up, z, a));
     const big = Math.max(0.01, size) * this.larger * (k === 3 || k === 4 || k >= this.idle ? 1 : CARS),
       y = this.yRoad(x, z) + up;
     if (!k) {
       const t = S.trips.get(id),
         look = this.clothes(id, !!(t?.w || t?.y), commutes(id, t));
       if (/rain|drizzle|hail/.test(S.weather.kind) && id % 4 && this.zoom < 40) this.wet.push(x, y, z, a, id);
-      if (
-        this.folks(id, look, x, y - 0.02, z, a, undefined, STAND, t?.w ? TODDLER : t?.y ? CHILDHOOD : 1) ||
-        this.body(id, look, x, y - 0.012, z, a, t?.w ? SMALL : 1)
-      ) {
-        if (id && !this.pilot.on && (S.follow === id || S.agent?.id === id)) this.circle(id, x, y, z);
-        return;
-      }
-      this.figure(n, id, look, x, y, z, a, {
-        gait: walks ? GAIT.walk : GAIT.stand,
-        size: t?.w ? SMALL : 1,
-        tilt: pitch,
-        roll: lean,
-        manner,
-      });
+      const child = t?.w ? TODDLER : t?.y ? CHILDHOOD : 1;
+      if (!this.folks(id, look, x, y - 0.02, z, a, undefined, STAND, child))
+        this.body(id, look, x, y - 0.012, z, a, t?.w ? SMALL : 1);
       if (id && !this.pilot.on && (S.follow === id || S.agent?.id === id)) this.circle(id, x, y, z);
       return;
     }
@@ -3982,7 +3978,9 @@ export class View {
           : k === 1
             ? vehicleOf(hash(who * 1.7 + 2))
             : 'sedan',
-      still = k >= this.idle ? k - this.idle + 3 : 0;
+      still = k >= this.idle ? k - this.idle + 3 : 0,
+      // Somebody in the saddle, or a machine that waits.
+      ridden = !still && (k === 3 || k === 4);
     if (k && this.pilot.on && isCar(model) && this.ride(still || k, id, x, y, z, a, pitch, lean)) return;
     if (k && k !== 3 && id >= 0 && !still) this.beam(x, y, z, a, big);
     // Cars follow the technology of the town they drive in, a few more with each generation.
@@ -4010,14 +4008,7 @@ export class View {
             : (k > 5 && LIVERY[model]) || PAINT[Math.floor(hash(who + 5) * PAINT.length)],
       );
     if (k === 2) this.c.set('#fff');
-    // Whoever rides keeps their clothes on.
-    if (k === 3 || k === 4)
-      wear(
-        this.actors[k],
-        n[k],
-        this.closet.get(id, this.clothes(id, false, commutes(id, S.trips.get(id)))),
-        walks ? GAIT.walk : GAIT.stand,
-      );
+    if (ridden) this.rider(id, k === 3 ? 'ride' : 'moto', x, y, z, a, pitch, lean);
     this.actors[k].setColorAt(n[k], this.c);
     this.actorIds[k][n[k]++] = id;
     if (id && !this.pilot.on && (S.follow === id || S.agent?.id === id)) this.circle(id, x, y, z);
@@ -4030,36 +4021,59 @@ export class View {
   private people!: Crowd;
   /** What somebody wears right now. */
   private worn = new Map<number, { n: number; d: Dress }>();
-  private closet = new Closet();
-  /** Draws somebody the simple way, in the same clothes and at the same size as their scanned body. */
-  private figure(
-    n: number[],
+  /** Whoever rides leans with the machine, feet on the pedals and hands on the bar. */
+  private rider(
     id: number,
-    look: Dress | Kind,
+    act: 'ride' | 'moto',
     x: number,
     y: number,
     z: number,
     a: number,
-    { gait = GAIT.stand, size = 1, tilt = 0, roll = 0, manner = 0, deed = '', who = id } = {},
+    pitch: number,
+    lean: number,
   ) {
-    const i = n[0];
-    if (i >= this.actors[0].instanceMatrix.count) return;
-    const w = this.closet.get(id, typeof look === 'string' ? this.trade(id, look) : look, deed),
-      // On the ground, true to life like the scanned bodies.
-      big = size * (this.pilot.on ? FOLK * (CM / TALL) : this.larger * FOLK);
-    this.m4.compose(
-      this.v.set(x, y, z),
-      this.q.setFromEuler(this.eu.set(tilt, a, roll, 'YXZ')),
-      this.s3.set(big * w.t.wide, big * w.t.tall, big * w.t.wide),
+    const [ahead, up] = SADDLE[act],
+      p = this.v2
+        .set(0, up, ahead)
+        .multiplyScalar(this.larger)
+        .applyEuler(this.eu.set(pitch, a, lean, 'YXZ'));
+    this.body(
+      id,
+      this.clothes(id, false, commutes(id, S.trips.get(id))),
+      x + p.x,
+      y + p.y,
+      z + p.z,
+      a,
+      1,
+      act,
+      pitch,
+      lean,
     );
-    this.actors[0].setMatrixAt(i, this.m4);
-    wear(this.actors[0], i, w, gait, manner);
-    this.actorIds[0][i] = who;
-    n[0]++;
+    const o = this.people.crown(id);
+    if (o) this.casks.push([o.x, o.y, o.z, a, o.size, act === 'moto' ? 1 : 0, id]);
+  }
+  /** Helmets of this picture: place, heading, size of the head, model, owner. */
+  private casks: [number, number, number, number, number, number, number][] = [];
+  private helmets!: T.InstancedMesh[];
+  private protect() {
+    const n = [0, 0];
+    for (const [x, y, z, a, size, k, id] of this.casks) {
+      const m = this.helmets[k];
+      if (n[k] >= m.instanceMatrix.count) continue;
+      this.m4.compose(this.v.set(x, y, z), this.q.setFromEuler(this.eu.set(0, a, 0, 'YXZ')), this.s3.setScalar(size));
+      m.setMatrixAt(n[k], this.m4);
+      m.setColorAt(n[k]++, this.c.set(PAINT[Math.floor(hash(Math.abs(id) + 31) * PAINT.length)]));
+    }
+    this.casks.length = 0;
+    this.helmets.forEach((m, k) => {
+      m.count = n[k];
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    });
   }
   /** The same person for the bodies around the player. */
   private garb(id: number, dress: Dress) {
-    return { kind: dress.kind, woman: dress.woman, dress, worn: against(id, dress.kind, '', this.closet.cold) };
+    return { kind: dress.kind, woman: dress.woman, dress, worn: against(id, dress.kind, '', this.people.cold) };
   }
   /** Somebody known only by their trade: a builder, a fireman. */
   private trades = new Map<string, Dress>();
@@ -4087,6 +4101,79 @@ export class View {
     this.worn.set(id, { n, d });
     return d;
   }
+  // --- What is solid ------------------------------------------------------------------------------
+  /** Everything that stands in the street and everybody in it: see contact.ts. */
+  readonly contact = new Contact(
+    (x, z) => this.walls.solid(x, z),
+    (x, z) => this.walls.aside(x, z),
+    (x, z) => this.rooted(x, z),
+  );
+  private roots = new Map<number, Hull[]>();
+  /** Trunks of a cell, measured once until the ground changes. */
+  private rooted(x: number, z: number): readonly Hull[] {
+    if (!inMap(x, z)) return [];
+    const i = idx(x, z);
+    let l = this.roots.get(i);
+    if (!l) {
+      l = [];
+      if (S.tree[i] && !S.road[i] && !S.at[i])
+        for (let k = 0, n = this.stems(i); k < n; k++) {
+          const [tx, tz] = this.trunk(i, k);
+          l.push({ x: tx, z: tz, a: 0, long: 0.014, wide: 0.014, y: this.yAt(tx, tz) - 0.1, tall: 0.5 });
+        }
+      this.roots.set(i, l);
+    }
+    return l;
+  }
+  private hard: T.InstancedMesh[] = [];
+  /** Writes down what has just been drawn: the next picture keeps everybody out of it. */
+  private survey() {
+    if (this.frames % 90 === 0 || !this.hard.length) {
+      this.roots.clear();
+      this.hard = this.scene.children.filter((o) => o.userData.hard) as T.InstancedMesh[];
+    }
+    this.contact.clear();
+    if (!this.solid) return;
+    const R = this.pilot.on ? 12 : this.zoom * 1.8 + 3,
+      { x, z } = this.pilot.on ? this.pilot.cam.position : this.target;
+    for (const m of this.hard) for (const h of placed(m, x, z, R)) this.contact.add(h);
+    for (const [, r] of this.rides) this.contact.add({ ...bulkOf(r.s, r.x, r.z), y: r.s.group.position.y });
+    for (const o of this.pilot.hurdle)
+      this.contact.add({ x: o.x, z: o.z, a: o.a, long: o.l, wide: o.w, y: this.yRoad(o.x, o.z), tall: 0.2 });
+  }
+  /** What goes through what on this picture: see audit.ts. */
+  audit(R = 12) {
+    const { x, z } = this.target;
+    return audit(
+      this.hard,
+      this.contact,
+      // A garage door is a hole in the wall for as long as somebody drives through it.
+      (X, Z) =>
+        this.walls.solid(X, Z) && !this.traffic.doors.some(([u, w]) => Math.abs(u - X) + Math.abs(w - Z) < 0.35),
+      (X, Z) => this.yRoad(X, Z),
+      ...([x, z, R] as const),
+    );
+  }
+  /** Points of the screen one cell takes. */
+  get cell() {
+    return this.pilot.on ? 400 : (innerHeight * this.r.getPixelRatio()) / this.zoom;
+  }
+  /** Seen from high above a body is a dot: nobody could tell. */
+  private get solid() {
+    return !this.wasUnder && (this.pilot.on || this.zoom < 45);
+  }
+  /** Where the feet of somebody really are, when the game wants them there. */
+  private feet(id: number, x: number, y: number, z: number, a: number, act?: string, lying = 0) {
+    if (!this.solid) return { x, y, z, a };
+    if (lying || id === this.pilot.who || (act && SEATED_ACTS.has(act))) {
+      this.contact.sit(id, x, y, z, a);
+      return { x, y, z, a };
+    }
+    const s = this.contact.step(id, x, y, z, a),
+      from = this.yRoad(x, z);
+    // On a plot the ground is flat; in the street it goes with the slope and the kerb.
+    return { x: s.x, y: Math.abs(y - from) < 0.08 ? y + this.yRoad(s.x, s.z) - from : y, z: s.z, a: s.a };
+  }
   private body(
     id: number,
     look: Dress | Kind,
@@ -4097,11 +4184,11 @@ export class View {
     size = 1,
     act?: Deed,
     lying = 0,
+    roll = 0,
   ) {
-    if (this.look3 < 1 || this.lean || this.zoom > 30) return false;
     const big = this.pilot.on ? CM / TALL : this.larger;
     const d = typeof look === 'string' ? this.trade(id, look) : look;
-    return this.people.put(id, d, x, y, z, a, size * big, act, lying, this.beat);
+    return this.people.put(id, d, x, y, z, a, size * big, act, lying, this.beat, roll);
   }
   /** The ring on the ground around whoever is followed. */
   private circle(id: number, x: number, y: number, z: number) {
@@ -4180,7 +4267,7 @@ export class View {
         this.rides.delete(id);
       }
   }
-  /** Draws somebody near the player with a real body. False: the simple figure of the map will do. */
+  /** Draws somebody near the player with a real body. False: the crowd will do. */
   private folks(
     id: number,
     look: Dress | Kind,
@@ -4283,7 +4370,7 @@ export class View {
         x = d.x + (X - d.x) * u,
         z = d.z + (Z - d.z) * u;
       this.tread.mark(j.i, x, z, 0, j.t);
-      this.actor(n, 0, j.i, x, z, Math.atan2(s.x - d.x, s.z - d.z) + out, 0, 0, this.beat > 0);
+      this.actor(n, 0, j.i, x, z, Math.atan2(s.x - d.x, s.z - d.z) + out, 0, 0);
     }
   }
   /** Everything on wheels that waits for its owner. */
@@ -4308,24 +4395,20 @@ export class View {
         s.a,
         0,
         0,
-        false,
         up,
       );
     }
   }
   /** Models without a rider: bicycle, then motorbike. */
   private readonly idle = 5 + FLEET.length;
-  private drawn: number[] = [];
   /** One more figure, drawn in its own colours: on the sand, in the water, after game. */
   private bather: Figure = (id, x, y, z, a, gait, size, rx, deed) => {
-    const n = this.drawn;
-    if (n[0] >= 5900) return;
     const tall = size / (this.larger * FOLK),
       act = deed ?? (gait === GAIT.stand ? 'idle' : undefined),
       // Nobody skis in uniform, nor in a suit.
       look = this.clothes(id, tall < 0.9, false, !!deed);
-    if (this.body(id, look, x, y, z, a, tall < 0.9 ? 1 : tall, act, -rx)) return;
-    this.figure(n, id, look, x, y, z, a, { gait, size: tall < 0.9 ? 1 : tall, tilt: -rx, deed });
+    ({ x, y, z, a } = this.feet(id, x, y, z, a, act, rx));
+    this.body(id, look, x, y, z, a, tall < 0.9 ? 1 : tall, act, -rx);
   };
   /** What walkers carry, see `Life.loads`. */
   private held: number[] = [];
@@ -4346,7 +4429,7 @@ export class View {
     return false;
   }
   /** Platforms in the picture tonight, with the mayor on them. Who is up there, and what each square is doing. */
-  private speakers(n: number[], near: Set<number>) {
+  private speakers(near: Set<number>) {
     const who = new Set<number>(),
       at = new Map<number, Moment>(),
       l: [number, number, number, number][] = [];
@@ -4376,9 +4459,7 @@ export class View {
         look = this.clothes(id),
         act = m.talks ? 'speak' : 'idle';
       who.add(id);
-      if (this.folks(id, look, X, y + 0.042, Z, rot, act) || this.body(id, look, X, y + 0.042, Z, rot, 1, act))
-        continue;
-      this.figure(n, id, look, X, y + 0.042, Z, rot, { who: Math.max(0, id) });
+      if (!this.folks(id, look, X, y + 0.042, Z, rot, act)) this.body(id, look, X, y + 0.042, Z, rot, 1, act);
     }
     this.life.podiums(l);
     return { who, at };
@@ -4387,7 +4468,6 @@ export class View {
   private queued = new Map<number, number>();
   /** Those who have arrived: in the park, on a terrace, at the protest, in the school yard. */
   private crowd(n: number[], wide: boolean) {
-    this.drawn = n;
     const out = wide || this.wasUnder ? null : chase(this, this.life, this.bather, this.life.zoo.startle);
     const signs: Sign[] = [],
       l = S.crowd,
@@ -4412,7 +4492,7 @@ export class View {
       pace = this.lapse * 2;
     for (const b of S.buildings.values())
       if (Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) <= R) near.add(b.id);
-    const rally = this.speakers(n, near);
+    const rally = this.speakers(near);
     this.streets.gather();
     this.fair.gather();
     this.play.gather(near);
@@ -4429,7 +4509,7 @@ export class View {
     for (let i = 0; i < l.length; i += 3)
       if ((l[i + 2] & (YOUNG - 1)) === 1 && !this.streets.out.has(l[i]))
         all.set(l[i + 1], (all.get(l[i + 1]) ?? 0) + 1);
-    for (let i = 0; i < l.length && n[0] < 5900; i += 3) {
+    for (let i = 0; i < l.length; i += 3) {
       const id = l[i],
         b = S.buildings.get(l[i + 1]),
         young = l[i + 2] >= YOUNG,
@@ -4454,8 +4534,11 @@ export class View {
       )
         continue;
       if (seats && seats.at(id) < 0) continue;
+      // On the rides of the fair: walking to a seat, or carried by it.
+      const aboard = b.type === 'fair' && act !== 1 ? this.onRide(b, id, young) : null;
+      if (aboard === 'seated') continue;
       // In a game, at a counter, in the line of the cinema: that place is known.
-      const game = act < 11 || act === IN_LINE ? this.play.spot(b, id, act) : undefined;
+      const game = aboard ?? (act < 11 || act === IN_LINE ? this.play.spot(b, id, act) : undefined);
       if (game === null) continue;
       const k = b.n,
         rot = this.facing(b),
@@ -4546,9 +4629,19 @@ export class View {
           this.watched.has(b.id) && !hears ? door : null,
           young ? 1 : 0,
         ),
-        // Benches, kiosks, flower tubs: one walks around them.
-        [X, Z] = (this.zoom < 40 && !hears && !game && this.walls.aside(at.x, at.z)) || [at.x, at.z],
-        dir = at.a,
+        // Benches, kiosks, flower tubs, bicycles: one walks around them. Those who play have their own place.
+        real =
+          game || bend
+            ? at
+            : this.feet(
+                id,
+                at.x,
+                this.yRoad(at.x, at.z),
+                at.z,
+                at.a,
+                still ? pastime(act, id, young, b.type) : undefined,
+              ),
+        { x: X, z: Z, a: dir } = real,
         steps = game || bend ? this.play.footing(b, X, Z) : null,
         y =
           steps !== null
@@ -4558,16 +4651,7 @@ export class View {
               : open && act !== 1 && !hears
                 ? this.yBase(b.x, b.y, k) + 0.03
                 : Math.max(this.yBase(b.x, b.y, k) + 0.01, this.yRoad(X, Z) - 0.02),
-        said = hears && !at.go ? reply(id, rally.at.get(b.id) ?? HUSH) : undefined,
-        gait = at.go
-          ? GAIT.walk
-          : act === 1 || said === 'cheer'
-            ? GAIT.cheer
-            : still || hears || !this.beat
-              ? GAIT.stand
-              : play
-                ? GAIT.run
-                : GAIT.walk;
+        said = hears && !at.go ? reply(id, rally.at.get(b.id) ?? HUSH) : undefined;
       if (game && !at.go && !bend) this.play.there(b.id, id);
       const look = this.clothes(id, young, act === 10);
       if (this.pilot.on) {
@@ -4598,15 +4682,15 @@ export class View {
             ? undefined
             : game.act
           : !at.go && (still || act === 1)
-            ? pastime(act, id, young, b.type, this.look3)
+            ? pastime(act, id, young, b.type)
             : undefined;
       if (act === 1 && !hears && id % 2 && signs.length < 300) signs.push([X, y, Z, rot]);
       if (S.follow === id || S.agent?.id === id) this.circle(id, X, y, Z);
-      if (this.body(id, look, X, y, Z, dir, 1, deed)) continue;
-      this.figure(n, id, look, X, y, Z, dir, { gait });
+      this.body(id, look, X, y, Z, dir, 1, deed);
     }
     this.queued = queued;
     this.watched = near;
+    this.riders.sweep((id) => !!this.tread.last(id));
     this.tread.end(
       (at, id, q) => {
         const b = S.buildings.get(at);
@@ -4619,19 +4703,7 @@ export class View {
         if (id === this.pilot.who || S.trips.has(id)) return;
         const b = S.buildings.get(q.b),
           y = b ? this.play.footing(b, q.x, q.z) : null;
-        this.actor(
-          n,
-          0,
-          id,
-          q.x,
-          q.z,
-          q.a,
-          0,
-          0,
-          this.beat > 0,
-          y === null ? 0 : y - this.yRoad(q.x, q.z),
-          q.data ? CHILDHOOD : 1,
-        );
+        this.actor(n, 0, id, q.x, q.z, q.a, 0, 0, y === null ? 0 : y - this.yRoad(q.x, q.z), q.data ? CHILDHOOD : 1);
       },
     );
     // Builders, in their yellow jackets, on every site one can see.
@@ -4646,7 +4718,7 @@ export class View {
         // Nobody walks on a finished roof: at the last step they work around the building.
         open = step(b, now()) < steps(b) - 1;
       if (!floor) continue;
-      for (let i = 0; i < (b.site ? Math.min(b.site.crew, 3 + k * 2) : 2 + k) && n[0] < 5900; i++) {
+      for (let i = 0; i < (b.site ? Math.min(b.site.crew, 3 + k * 2) : 2 + k); i++) {
         const spots = gang(floor, i, open && i % 3 !== 2, hash(id * 3 + i * 11));
         if (!spots.length) continue;
         const w = this.lived * 0.09 + i * 2.1 + id,
@@ -4659,21 +4731,14 @@ export class View {
           Z = b.y + k / 2 + from.z + (to.z - from.z) * f,
           y = ground + from.y + (to.y - from.y) * f,
           way = f < 1 && from !== to ? Math.atan2(to.x - from.x, to.z - from.z) : hash(q + i) * 6;
-        if (
-          this.folks(-(id * 16 + i), 'builder', X, y, Z, way, i % 3 ? 'work' : 'note') ||
-          this.body(-(id * 16 + i), 'builder', X, y, Z, way, 1, i % 3 ? 'work' : 'note')
-        )
-          continue;
-        this.figure(n, -(id * 16 + i), 'builder', X, y, Z, way, {
-          gait: f < 1 && this.beat ? GAIT.walk : GAIT.stand,
-          tilt: f < 1 ? 0 : Math.abs(Math.sin(this.lived * 5 + i)) * 0.35,
-          who: 0,
-        });
+        const who = -(id * 16 + i),
+          act = i % 3 ? 'work' : 'note';
+        if (!this.folks(who, 'builder', X, y, Z, way, act)) this.body(who, 'builder', X, y, Z, way, 1, act);
       }
     }
-    this.gangs(n, R);
+    this.gangs(R);
     this.outdoors.draw(false, this.lapse);
-    this.rescuers(n, R);
+    this.rescuers(R);
     this.streets.draw(false, this.lapse, signs);
     this.fair.draw(false, this.lapse);
     this.play.draw(false);
@@ -4684,30 +4749,24 @@ export class View {
   fair!: Fair;
   play!: Play;
   /** Somebody of this town in the street, in their own clothes, walking or not. */
-  walker(id: number, x: number, y: number, z: number, a: number, act?: Deed, walks = false) {
+  walker(id: number, x: number, y: number, z: number, a: number, act?: Deed) {
+    ({ x, y, z, a } = this.feet(id, x, y, z, a, act));
     if (S.follow === id || S.agent?.id === id) this.circle(id, x, y, z);
     const look = this.clothes(id);
-    if (this.folks(id, look, x, y, z, a, act) || this.body(id, look, x, y, z, a, 1, act)) return;
-    this.figure(this.drawn, id, look, x, y, z, a, {
-      gait: act === 'run' ? GAIT.run : walks && this.beat ? GAIT.walk : act === 'cheer' ? GAIT.cheer : GAIT.stand,
-    });
+    if (!this.folks(id, look, x, y, z, a, act)) this.body(id, look, x, y, z, a, 1, act);
   }
   /** Somebody of this moment, in the clothes of this moment: a musician, a bride. */
   guest(id: number, look: Dress, x: number, y: number, z: number, a: number, act?: Deed) {
-    if (this.folks(id, look, x, y, z, a, act) || this.body(id, look, x, y, z, a, 1, act)) return;
-    this.figure(this.drawn, id, look, x, y, z, a, { gait: act === 'stroll' ? GAIT.walk : GAIT.stand, who: 0 });
+    ({ x, y, z, a } = this.feet(id, x, y, z, a, act));
+    if (!this.folks(id, look, x, y, z, a, act)) this.body(id, look, x, y, z, a, 1, act);
   }
-  /** Top of the head of somebody drawn on this picture, for a hat. Null for the simple figures of far away. */
+  /** Top of the head of somebody drawn on this picture, for a hat. */
   crown = (id: number) => this.people.crown(id);
   /** A child of this town at play. */
   kid(id: number, x: number, y: number, z: number, a: number, act?: Deed) {
     const look = this.clothes(id, true);
-    if (this.folks(id, look, x, y, z, a, act, STAND, CHILDHOOD) || this.body(id, look, x, y, z, a, CHILDHOOD, act))
-      return;
-    this.figure(this.drawn, id, look, x, y, z, a, {
-      gait: act === 'run' && this.beat ? GAIT.run : GAIT.stand,
-      size: SMALL,
-    });
+    ({ x, y, z, a } = this.feet(id, x, y, z, a, act));
+    if (!this.folks(id, look, x, y, z, a, act, STAND, CHILDHOOD)) this.body(id, look, x, y, z, a, CHILDHOOD, act);
   }
   get zoo() {
     return this.life.zoo;
@@ -4716,20 +4775,16 @@ export class View {
   idler(id: number, x: number, y: number, z: number, a: number) {
     this.bather(id, x, y - 0.012, z, a, GAIT.stand, this.larger * FOLK, 0);
   }
-  /** Somebody of the trades at work: a scanned body from close by, the simple figure in the same clothes otherwise. */
-  hand(id: number, kind: Kind, x: number, y: number, z: number, a: number, act?: Deed, walks = false) {
-    if (this.body(id, kind, x, y - 0.012, z, a, 1, act)) return;
-    this.figure(this.drawn, id, kind, x, y, z, a, {
-      gait: walks && this.beat ? GAIT.walk : GAIT.stand,
-      tilt: act === 'work' ? 0.25 + Math.sin(this.lived * 4 + id) * 0.18 : 0,
-      who: 0,
-    });
+  /** Somebody of the trades at work. */
+  hand(id: number, kind: Kind, x: number, y: number, z: number, a: number, act?: Deed) {
+    ({ x, y, z, a } = this.feet(id, x, y - 0.012, z, a, act));
+    this.body(id, kind, x, y, z, a, 1, act);
   }
   /** Road crews at work: where, and until when. */
   readonly paving: { x: number; z: number; till: number }[] = [];
   /** Two workers of the road crew with their cones, for as long as the tarmac cools. */
   /** Those who got out of the vehicle, at work beside it, and the one they came for. */
-  private rescuers(n: number[], R: number) {
+  private rescuers(R: number) {
     for (const r of S.runs.values()) {
       if (!atWork(r) || r.kind === 'van') continue;
       const p = pointAt(r.p, r.L),
@@ -4742,9 +4797,8 @@ export class View {
       const put = (f: number, s: number, id: number, k: Dress | Kind, turn: number, act?: Deed, lying = 0, up = 0) => {
         const x = X + Math.sin(a) * f - Math.cos(a) * s,
           z = Z + Math.cos(a) * f + Math.sin(a) * s;
-        const y = this.yRoad(x, z) - 0.012 + up;
-        if (!this.body(id, k, x, y, z, a + turn, 1, act, lying))
-          this.figure(n, id, k, x, y, z, a + turn, { tilt: lying, who: Math.max(0, id) });
+        const q = this.feet(id, x, this.yRoad(x, z) - 0.012 + up, z, a + turn, act, lying);
+        this.body(id, k, q.x, q.y, q.z, q.a, 1, act, lying);
       };
       if (r.rider && r.lift) {
         // Along the pavement side to the back doors, one at each end of the stretcher, then in.
@@ -4773,16 +4827,33 @@ export class View {
       if (kind === 'medic' && who) put(0.42, 0.22, -who, this.clothes(who), 1.6, undefined, 1);
     }
   }
+  /** Visitors on the rides of a funfair, see riders.ts. */
+  private riders = new Riders();
+  private onRide(b: BuildingDTO, id: number, young: boolean): 'seated' | Spot | null {
+    const t = this.life.fairs.get(b.id);
+    if (!t) return null;
+    const rot = this.facing(b),
+      [c, s] = [Math.cos(rot), Math.sin(rot)],
+      [X, Z] = [b.x + b.n / 2, b.y + b.n / 2],
+      was = this.tread.last(id),
+      [dx, dz] = was ? [was.x - X, was.z - Z] : [0, 0],
+      r = this.riders.turn(b.id, id, t, was && { x: dx * c - dz * s, z: dx * s + dz * c });
+    if (!r) return null;
+    if (!r.on) return { ...r, act: 'idle' as Deed };
+    const [x, z] = [X + r.x * c + r.z * s, Z - r.x * s + r.z * c],
+      y = this.yBase(b.x, b.y, b.n) + r.y;
+    // Once off, they walk from where the ride left them.
+    this.tread.mark(id, x, z, r.a + rot, b.id);
+    if (S.follow === id || S.agent?.id === id) this.circle(id, x, y, z);
+    this.body(id, this.clothes(id, young), x, y, z, r.a + rot, 1, r.astride ? 'moto' : 'sit', r.pitch);
+    return 'seated';
+  }
   /** Those who repair the street: diggers in their trench, electricians at their cabinet, road menders on the new tarmac. */
-  private gangs(n: number[], R: number) {
+  private gangs(R: number) {
     for (const o of this.life.repairs.hands) {
-      if (Math.abs(o.x - this.target.x) + Math.abs(o.z - this.target.z) > R || n[0] > 5900) continue;
-      const y = this.yRoad(o.x, o.z) - 0.012;
-      if (this.body(o.id, 'builder', o.x, y, o.z, o.a, 1, o.act)) continue;
-      this.figure(n, o.id, 'builder', o.x, y, o.z, o.a, {
-        tilt: o.act === 'work' ? Math.abs(Math.sin(this.lived * 5 + o.id)) * 0.35 : 0,
-        who: Math.max(0, o.id),
-      });
+      if (Math.abs(o.x - this.target.x) + Math.abs(o.z - this.target.z) > R) continue;
+      const q = this.feet(o.id, o.x, this.yRoad(o.x, o.z) - 0.012, o.z, o.a, o.act);
+      this.body(o.id, 'builder', q.x, q.y, q.z, q.a, 1, o.act);
     }
   }
   /** The ground turns transparent: networks, cellars, shelters and galleries show. */
@@ -5119,8 +5190,6 @@ export class View {
     if (this.frames % 3 === 0 || Math.abs(cam - this.seen) > 1e-3) this.r.shadowMap.needsUpdate = true;
     this.seen = cam;
     const lod = hand ? (this.lean ? 1 : 0) : this.lean || this.zoom > 34 ? 2 : this.zoom > 12 ? 1 : 0;
-    const near = this.folk[this.zoom < 7 || hand ? 1 : 0];
-    if (this.actors[0].geometry !== near) this.actors[0].geometry = near;
     for (const h of this.herbs)
       h.visible = !this.lean && this.zoom < h.userData.far && !this.wasUnder && !(hand && h.userData.lost);
     if (lod !== this.lod) {

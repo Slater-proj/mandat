@@ -33,7 +33,7 @@ describe('places de stationnement', () => {
     const l = K.carPlaces(house(1, 30));
     expect(l).toHaveLength(2);
     for (const p of l) {
-      expect(p.z).toBeCloseTo(41.238);
+      expect(p.z).toBeCloseTo(41.5 - K.ACROSS.parked);
       // House to the north: the car looks west, and has the kerb on its right.
       expect(Math.sin(p.a)).toBeCloseTo(-1);
     }
@@ -64,6 +64,37 @@ describe('places de stationnement', () => {
     expect(at[2]).toBeNull();
     K.stands.free(K.keyOf(1, 1));
     expect(K.stands.seat(K.keyOf(3, 1), 1)).toEqual(at[0]);
+  });
+  it('chacun a sa bande dans la rue : garées, en marche, à vélo, à pied, les largeurs ne se recouvrent pas', () => {
+    const { car, parked, walk } = K.ACROSS;
+    // Half a saloon as it is drawn, in cells.
+    const half = 0.077;
+    expect(car - half).toBeGreaterThan(0.03);
+    expect(parked - half).toBeGreaterThan(car + half);
+    expect(walk).toBeGreaterThan(parked + half);
+  });
+  it('la place d’une voiture qui sort n’est à personne tant qu’elle n’est pas dehors', () => {
+    house(1, 30);
+    house(2, 50);
+    const [a, b, c] = [1, 2, 3].map((i) => K.keyOf(i, 1));
+    S.rest.set(a, 2);
+    const p = K.stands.seat(a, 1)!;
+    K.stands.seat(b, 1);
+    const j = J.journey(trip(1, 1, 1, 2));
+    expect(K.stands.ends(j).from).toEqual(p);
+    expect(K.stands.seat(c, 1)).toBeNull();
+    K.stands.gone(a);
+    expect(K.stands.seat(c, 1)).toEqual(p);
+  });
+  it('on monte un vélo sur le trottoir avant de l’appuyer au mur, sans traverser celui des autres', () => {
+    for (const p of K.rackPlaces(house(1, 30, 3))) {
+      const way = p.via!;
+      expect(way.length).toBeGreaterThan(1);
+      // From the strip of the bicycles, over the kerb, and along the pavement.
+      expect(way[0][1]).toBeCloseTo(41.5 - K.ACROSS.bike);
+      expect(way.at(-1)![1]).toBeCloseTo(41.5 - K.ACROSS.walk);
+      expect(p.z).toBeLessThan(way.at(-1)![1]);
+    }
   });
   it('un trajet part de la place où la voiture attendait, et finit à celle où elle restera', () => {
     house(1, 30);

@@ -6,7 +6,7 @@
 
 import { type BuildingDTO, cx, cy, idx, inMap } from '@mandat/shared';
 import { S } from '../state.ts';
-import { GATES } from './access.ts';
+import { flight, GATES } from './access.ts';
 import { inside, type Journey, keyOf, kindOf } from './journeys.ts';
 
 export { keyOf, kindOf, ownerOf } from './journeys.ts';
@@ -25,8 +25,13 @@ export interface Stand {
   /** Corners of the way from the street to this place, when one does not simply pull up along the kerb. */
   via?: [number, number][];
 }
-/** From the middle of the street to a car along the kerb, and room it takes along it. */
-const SIDE = 0.262,
+/**
+ * Across half a street, from its middle, in cells: the lane of the cars, that of the bicycles, the cars parked with two
+ * wheels on the pavement, those who walk, and the bicycles against the wall. The widths of the models add up: whoever
+ * changes one of them checks that nobody drives through a wing any more (kerb.test.ts).
+ */
+export const ACROSS = { car: 0.115, bike: 0.19, parked: 0.286, walk: 0.402 };
+const SIDE = ACROSS.parked,
   LONG = 0.5,
   /** Two wheels lean against the wall, one behind the other, and leave the door free. */
   RACK = 0.16,
@@ -57,6 +62,21 @@ function onStairs(b: BuildingDTO, x: number, z: number, near: number) {
       for (const i of r.stops) if (Math.abs(cx(i) + 0.5 - x) + Math.abs(cy(i) + 0.5 - z) < near) return true;
   return false;
 }
+/** Height of a plot above the street, at a place of the plot. Set by whoever knows the ground. */
+export const relief = { drop: (_b: BuildingDTO, _x: number, _z: number): number => 0 };
+/** Do the steps up to the door run along the wall here? See access.ts. */
+function onSteps(b: BuildingDTO, along: number) {
+  const f = flight(b.type, b.n, (x, z) => relief.drop(b, x, z));
+  if (!f) return false;
+  const [from, to] = f.along ? [f.gate - 0.09, f.gate + 0.09 + f.n * 0.02] : [f.gate - 0.16, f.gate + 0.16];
+  return along > from - 0.1 && along < to + 0.1;
+}
+/** Streets with tram rails: they run along the kerb, so nobody parks there. */
+let laid: { of: unknown; cells: Set<number> } = { of: null, cells: new Set() };
+function tramway(): Set<number> {
+  if (laid.of !== S.lines) laid = { of: S.lines, cells: new Set(S.lines.flatMap((l) => (l.k === 'tram' ? l.p : []))) };
+  return laid.cells;
+}
 /** Places along the kerbs of a building: only where the street runs straight past it, never on a crossing. */
 export function carPlaces(b: BuildingDTO): Stand[] {
   const out: Stand[] = [];
@@ -72,7 +92,7 @@ export function carPlaces(b: BuildingDTO): Stand[] {
       if (!inMap(X, Z) || S.road[idx(X, Z)] !== 1 || S.rail[idx(X, Z)]) continue;
       const [u, v] = [Math.abs(c), Math.abs(s)];
       if (!flat(X + u, Z + v) || !flat(X - u, Z - v) || flat(X + v, Z + u) || flat(X - v, Z - u)) continue;
-      if (onStairs(b, x, z, 0.8)) continue;
+      if (onStairs(b, x, z, 0.8) || tramway().has(idx(X, Z))) continue;
       // Nobody parks across a gate.
       if (gate && f === facing(b, b.n) && Math.abs(along - gate[0]) < gate[1] / 2 + 0.2) continue;
       // One drives on the right: the kerb is on the right hand too.
@@ -151,8 +171,23 @@ export function rackPlaces(b: BuildingDTO): Stand[] {
     if (Math.abs(along) < 0.13 || (gate && Math.abs(along - gate[0]) < gate[1] / 2 + 0.1)) continue;
     const x = b.x + b.n / 2 + c * along + s * off,
       z = b.y + b.n / 2 - s * along + c * off;
-    if (onStairs(b, x, z, 0.95)) continue;
-    out.push({ x, z, a: f - Math.PI / 2 });
+    if (onStairs(b, x, z, 0.95) || onSteps(b, along)) continue;
+    // Over the kerb where no car can be parked, then along the pavement, past those who already lean there.
+    const gap = Math.round(along / LONG) * LONG,
+      way = along < gap ? -1 : 1,
+      at = (u: number, v: number): [number, number] => [
+        b.x + b.n / 2 + c * u + s * (b.n / 2 + 0.5 - v),
+        b.y + b.n / 2 - s * u + c * (b.n / 2 + 0.5 - v),
+      ],
+      up = gap + way * Math.min(0.06, Math.abs(along - gap));
+    out.push({
+      ...{ x, z, a: f - Math.PI / 2 },
+      via: [
+        at(up, ACROSS.bike),
+        at(up, ACROSS.walk),
+        at(along - way * Math.min(0.07, Math.abs(along - up)), ACROSS.walk),
+      ],
+    });
   }
   return out;
 }
@@ -168,8 +203,8 @@ interface Berth {
   back: boolean;
 }
 export class Kerb {
-  /** Nothing built at this place? Set by the view, which knows the models. */
-  clear: (x: number, z: number) => boolean = () => true;
+  /** Nothing built at this place? Set by the view, which knows the models. Null: they are not on the picture yet. */
+  clear: (x: number, z: number) => boolean | null = () => true;
   private shut: { x: number; z: number; a: number; half: number }[] = [];
   /** Stretches of kerb where nobody may stay for now: a trench, a crash, the place of a fire engine. */
   close(l: { x: number; z: number; a: number; half: number }[]) {
@@ -177,7 +212,7 @@ export class Kerb {
   }
   /** Is this place along such a stretch? Car parks and yards are never concerned. */
   private barred(p: Stand): boolean {
-    if (p.y !== undefined || p.via) return false;
+    if (p.y !== undefined) return false;
     for (const o of this.shut) {
       const [x, z] = [p.x - o.x, p.z - o.z];
       if (Math.abs(x) > 1 || Math.abs(z) > 1) continue;
@@ -189,13 +224,16 @@ export class Kerb {
   private berths = new Map<number, Berth>();
   private taken = new Map<number, (number | undefined)[]>();
   private places = new Map<number, Stand[]>();
+  /** Places whose car is pulling out. */
+  private leaving = new Map<number, { r: number; k: number }>();
   /** Streets or buildings changed, or a new list came: places are measured again, and those of the vanished are free. */
   survey() {
     this.places.clear();
     for (const key of [...this.berths.keys()]) if (!S.rest.has(key)) this.free(key);
+    for (const key of [...this.leaving.keys()]) if (!S.trips.has(key >> 3)) this.gone(key);
   }
   reset() {
-    for (const m of [this.berths, this.taken, this.places]) m.clear();
+    for (const m of [this.berths, this.taken, this.places, this.leaving]) m.clear();
   }
   /** Lorries (5) share the bays of cars. */
   private row = (b: number, kind: number) => b * 2 + (kind === 1 || kind === 5 ? 0 : 1);
@@ -204,6 +242,7 @@ export class Kerb {
     let l = this.places.get(r);
     if (!l) {
       const q = S.buildings.get(b);
+      this.vague = false;
       l = q
         ? kind !== 1 && kind !== 5
           ? this.open(rackPlaces(q))
@@ -211,19 +250,38 @@ export class Kerb {
             ? bayPlaces(q)
             : [...yardPlaces(q), ...carPlaces(q)]
         : [];
-      this.places.set(r, l);
+      // Whoever cannot see the wall yet does not lean a bicycle against it for good.
+      if (!this.vague) this.places.set(r, l);
     }
     return l;
   }
-  /** Without the places where a parapet or a sign stands in the way, end to end. */
+  private vague = false;
+  /** Without the places where a wall, a parapet or a sign stands in the way: from wheel to wheel, handlebar included. */
   private open(l: Stand[]) {
-    return l.filter((p) => [-0.06, 0, 0.06].every((d) => this.clear(p.x + Math.sin(p.a) * d, p.z + Math.cos(p.a) * d)));
+    return l.filter((p) => {
+      const [s, c] = [Math.sin(p.a), Math.cos(p.a)];
+      for (const d of [-0.078, -0.04, 0, 0.04, 0.078])
+        for (const w of [-0.03, 0, 0.03]) {
+          const free = this.clear(p.x + s * d + c * w, p.z + c * d - s * w);
+          if (free === null) this.vague = true;
+          else if (!free) return false;
+        }
+      return true;
+    });
   }
   free(key: number) {
     const o = this.berths.get(key);
     if (!o) return;
     this.berths.delete(key);
     const l = this.taken.get(this.row(o.b, kindOf(key)));
+    if (l?.[o.k] === key) l[o.k] = undefined;
+  }
+  /** This vehicle has pulled out: its place is for the next one. */
+  gone(key: number) {
+    const o = this.leaving.get(key);
+    if (!o) return;
+    this.leaving.delete(key);
+    const l = this.taken.get(o.r);
     if (l?.[o.k] === key) l[o.k] = undefined;
   }
   /** Finds this vehicle a place at a building, and keeps it. Null: no room outside, it is in the garage. */
@@ -305,13 +363,24 @@ export class Kerb {
   }
   /** The two ends of a trip on wheels, chosen when it starts and kept until it is over. */
   ends(j: Journey): { from: Stand | null; to: Stand | null } {
-    if (!j.ends && j.r) {
-      const spot = (b?: number) => (b ? (this.at(b, 3)[j.i % Math.max(1, this.at(b, 3).length)] ?? null) : null);
+    // Fire engines, ambulances and patrols have their garage, not a place in the street.
+    if (!j.ends && j.i < 0) j.ends = { from: null, to: null };
+    else if (!j.ends && j.r) {
+      // A hired bicycle too stops where nobody else's leans.
+      const spot = (b?: number) => (b ? (this.at(b, 3)[this.vacant(b, 3, j.i)] ?? null) : null);
       j.ends = { from: spot(j.f), to: spot(j.t) };
     } else if (!j.ends) {
       const key = keyOf(j.i, j.m),
-        from = j.f ? this.seat(key, j.f) : null;
+        from = j.f ? this.seat(key, j.f) : null,
+        o = this.berths.get(key);
       this.free(key);
+      // Nobody else has the place before the car is really out of it.
+      if (o && from) {
+        const r = this.row(o.b, kindOf(key));
+        this.gone(key);
+        this.taken.get(r)![o.k] = key;
+        this.leaving.set(key, { r, k: o.k });
+      }
       // Whoever drives a car that is not theirs, a taxi, goes into the garage.
       j.ends = { from, to: j.t && S.rest.has(key) ? this.seat(key, j.t) : null };
     }

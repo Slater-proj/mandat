@@ -201,19 +201,19 @@ export class Walls {
     this.spent = 0;
     this.frame++;
   }
-  private cut(id: number): Cut | null {
+  private cut(id: number, sure = false): Cut | null {
     const b = S.buildings.get(id);
     if (!b) return null;
     const had = this.cuts.get(id);
     // Finding the model again costs something: once a second is enough to notice works or a new floor.
-    if (had && (this.spent > 3 || this.frame - had.at < 40 + (id % 20))) return had.cut;
+    if (had && !sure && (this.spent > 3 || this.frame - had.at < 40 + (id % 20))) return had.cut;
     const q = this.shape(id);
     if (!q) return null;
     if (had && had.geo === q.geo && had.from === q.from) {
       had.at = this.frame;
       return had.cut;
     }
-    if (this.spent > 3) return null;
+    if (this.spent > 3 && !sure) return null;
     this.spent++;
     if (this.cuts.size > 900) this.cuts.clear();
     const y = this.base(b),
@@ -233,6 +233,28 @@ export class Walls {
   sees(id: number, a: P, b: P): boolean {
     const q = this.cut(id);
     return !q || clear(q, a, b, 0.06);
+  }
+  /**
+   * Is there something built here? For what will stay for hours, a bicycle against a wall: the answer never comes from a
+   * plan that is still to be drawn. Null: the building itself is not on the picture yet.
+   */
+  sure(x: number, z: number): boolean | null {
+    let known = true;
+    for (const id of this.around(x, z)) {
+      const q = this.cut(id, true);
+      if (q && within(q, x, z)) return true;
+      if (!q && !this.cuts.has(id)) known = false;
+    }
+    return known ? false : null;
+  }
+  private around(x: number, z: number): Set<number> {
+    const l = new Set<number>();
+    for (const [a, b] of AROUND) {
+      const [X, Z] = [Math.floor(x + a), Math.floor(z + b)],
+        id = inMap(X, Z) ? S.at[idx(X, Z)] : 0;
+      if (id) l.add(id);
+    }
+    return l;
   }
   /** Is there something built here? Awnings and signs reach over the pavement: the neighbours are asked too. */
   solid(x: number, z: number): boolean {

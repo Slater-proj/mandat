@@ -18,6 +18,7 @@ import { now, S } from '../state.ts';
 import { depthOn, type Flight, flight, GATES, stones } from './access.ts';
 import type { Deed } from './crowd.ts';
 import { hash, stroll } from './gaits.ts';
+import { relief } from './kerb.ts';
 import { Kit } from './models.ts';
 import { Seats } from './tribune.ts';
 import {
@@ -307,6 +308,10 @@ export class Play {
     private v: View,
     mat: T.Material,
   ) {
+    relief.drop = (b, x, z) => {
+      const p = outOf(b, v.facing(b), x, z);
+      return v.yBase(b.x, b.y, b.n) + 0.02 - v.yRoad(p.x, p.z);
+    };
     for (const k of NAMES) {
       const kit = new Kit(),
         t: Thing = THINGS[k];
@@ -545,13 +550,7 @@ export class Play {
   private flight(b: BuildingDTO): Flight | null {
     let f = this.flights.get(b.id);
     if (f !== undefined) return f;
-    const v = this.v,
-      rot = v.facing(b),
-      base = v.yBase(b.x, b.y, b.n) + 0.02;
-    f = flight(b.type, b.n, (x, z) => {
-      const p = outOf(b, rot, x, z);
-      return base - v.yRoad(p.x, p.z);
-    });
+    f = flight(b.type, b.n, (x, z) => relief.drop(b, x, z));
     this.flights.set(b.id, f);
     return f;
   }

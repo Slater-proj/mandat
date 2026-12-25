@@ -1,4 +1,4 @@
-/** Full journey in a real browser. Usage: npm run build, then npm run e2e -- [bureau|mobile|dieu|civique|histoire|economie|mains] [--beau] (--beau: shadows on, slower, for screenshots). */
+/** Full journey in a real browser. Usage: npm run build, then npm run e2e -- [bureau|mobile|dieu|civique|histoire|economie|mains|solide] [--beau] (--beau: shadows on, slower, for screenshots). */
 import { execFileSync, execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -38,8 +38,9 @@ try {
 const { chromium, devices } = pw;
 
 const what =
-  ['bureau', 'mobile', 'dieu', 'civique', 'histoire', 'economie', 'mains'].find((x) => process.argv.includes(x)) ??
-  'tout';
+  ['bureau', 'mobile', 'dieu', 'civique', 'histoire', 'economie', 'mains', 'solide'].find((x) =>
+    process.argv.includes(x),
+  ) ?? 'tout';
 const port = 18080 + Math.floor(Math.random() * 900),
   data = fs.mkdtempSync(path.join(os.tmpdir(), 'mandat-')),
   out = 'screenshots';
@@ -53,7 +54,7 @@ const env = {
   IDLE_DAY_SECONDS: '7200',
 };
 // Public life needs a grown city in the middle of a campaign: it is prepared beforehand.
-if (['civique', 'histoire', 'economie', 'mains'].includes(what))
+if (['civique', 'histoire', 'economie', 'mains', 'solide'].includes(what))
   console.log(
     execFileSync(
       'npx',
@@ -641,7 +642,15 @@ try {
     });
     const later = p.locator('.modal:not(.scene) footer .link', { hasText: 'Plus tard' });
     await p.addLocatorHandler(later, () => postpone(p), { noWaitAfter: true });
-    const quest = () => p.evaluate(() => window.mandat.S.me.quest);
+    const quest = () => p.evaluate(() => window.mandat.S.me.quest),
+      // Without a graphics card, drawing a large town behind a panel leaves no time for the panel itself.
+      draw = (on) =>
+        p.evaluate((on) => {
+          const r = window.mandat.view.r;
+          r.real ??= r.render;
+          r.render = on ? r.real : () => {};
+        }, on || process.argv.includes('--beau'));
+    await draw(false);
     await screen(p, 'Objectifs');
     await p.waitForSelector('.feats .done');
     await shot(p, '37-objectifs');
@@ -657,6 +666,7 @@ try {
     await until(async () => (await quest()).marks.length === 1, 'réponse enregistrée');
     cli('skip', '4');
     await until(async () => (await quest()).step === 1, 'chapitre suivant');
+    await draw(true);
     await p.evaluate(() => {
       window.mandat.S.report = null;
       window.mandat.view.look(136, 110, 13);
@@ -724,6 +734,83 @@ try {
     await until(() => god.evaluate(() => window.mandat.S.wild.heat.length > 0), 'feu de forêt');
     ok(true, 'le feu prend et la météo change sur commande');
     await god.context().close();
+  }
+  if (what === 'solide') {
+    // The laws of physics: over the busiest places of a grown town, nobody stands in a wall, a car or a bicycle.
+    const p = await visit({ viewport: { width: 960, height: 600 } });
+    await enter(p);
+    await postpone(p);
+    const places = await p.evaluate(() => {
+      const { S } = window.mandat,
+        full = new Map(),
+        add = (id) => {
+          const b = S.buildings.get(id);
+          if (!b) return;
+          const k = `${b.x >> 3},${b.y >> 3}`;
+          full.set(k, (full.get(k) ?? 0) + 1);
+        };
+      for (const [, at] of S.rest) add(at);
+      for (let i = 0; i < S.crowd.length; i += 3) add(S.crowd[i + 1]);
+      return [...full]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 6)
+        .map(([k]) => k.split(',').map((v) => v * 8 + 4));
+    });
+    ok(places.length > 2, `${places.length} endroits animés à contrôler`);
+    let bodies = 0,
+      hulls = 0;
+    const lasting = [];
+    for (const [i, at] of places.entries()) {
+      await p.evaluate(([x, z]) => window.mandat.view.look(x, z, 7), at);
+      await p.waitForTimeout(5000);
+      const seen = new Map();
+      for (let n = 0; n < 5; n++) {
+        const q = await p.evaluate(() => {
+          const { view } = window.mandat;
+          return {
+            clashes: view.audit(9),
+            bodies: [...view.contact.here()].length,
+            hulls: view.hard.reduce((s, m) => s + m.count, 0),
+            // Who drives there, and what they wait for.
+            cars: [...view.traffic.drives].flatMap(([k, s]) =>
+              s.hull
+                ? [
+                    [
+                      k,
+                      ...[s.hull.x, s.hull.z, s.hull.a, s.e, s.v, s.wait, s.kerb, s.pull, s.over].map(
+                        (v) => +v.toFixed(2),
+                      ),
+                    ],
+                  ]
+                : [],
+            ),
+          };
+        });
+        bodies += q.bodies;
+        hulls += q.hulls;
+        for (const c of q.clashes) {
+          const k = `${c.a.replace(/ \d+$/, '')} dans ${c.b} vers ${c.x.toFixed(1)},${c.z.toFixed(1)}`;
+          seen.set(k, (seen.get(k) ?? 0) + 1);
+          if (seen.get(k) === 2)
+            console.log(
+              `     ${JSON.stringify(c)}`,
+              JSON.stringify(q.cars.filter((o) => Math.hypot(o[1] - c.x, o[2] - c.z) < 0.6)),
+            );
+        }
+        await p.waitForTimeout(900);
+      }
+      // One picture is somebody stepping aside for a car that parks; two in the same spot is a body in the wrong place.
+      for (const [k, n] of seen) if (n > 1) lasting.push(k);
+      if (i < 2) await shot(p, `40-solide-${i + 1}`);
+    }
+    ok(bodies > 100 && hulls > 200, `${bodies} corps et ${hulls} obstacles observés`);
+    // Two cars that manoeuvre nose to nose may brush for a moment on a machine that draws two pictures a second. Nothing
+    // else may: neither somebody on foot, nor a wall, nor whatever is parked.
+    const cars = lasting.filter((k) => /^(car|town):\S+ dans (car|town):/.test(k)),
+      rest = lasting.filter((k) => !cars.includes(k));
+    ok(!rest.length, `personne ne traverse ni mur, ni véhicule, ni objet ${rest.slice(0, 6).join(' | ')}`);
+    ok(cars.length < 4, `${cars.length} voiture(s) qui se frôlent ${cars.join(' | ')}`);
+    await p.context().close();
   }
   if (runs('mobile')) {
     const ph = await visit({ ...devices['iPhone 14'] });

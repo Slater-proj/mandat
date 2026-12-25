@@ -31,10 +31,14 @@ export interface Run extends Journey {
   /** How far from the end of their way they stop. */
   short: number;
 }
-function run(c: CrewDTO, p: number[], done: number, k?: CallDTO['k']): Run {
+/** Room one of them takes along the kerb, behind the first. */
+const ROW = 0.46;
+/** `behind`: how many already stand, or are on their way, at the same end of the street. */
+function run(c: CrewDTO, p: number[], done: number, k?: CallDTO['k'], behind = 0): Run {
   // Below zero: never mistaken for somebody's trip.
   const j = journey({ i: -c.i, m: 1, p, s: 0, d: 0, c: 0, f: c.h }, done),
-    short = blocked(k) && j.L > SHORT * 1.6 ? SHORT : 0;
+    closed = blocked(k) && j.L > SHORT * 1.6 ? SHORT : 0,
+    short = Math.min(closed + behind * ROW, Math.max(closed, j.L * 0.6));
   j.L -= short;
   j.e = Math.min(j.e, j.L);
   return {
@@ -59,7 +63,10 @@ export function heed(all: Map<number, Run>, crews: CrewDTO[], late = false, call
     seen.add(c.i);
     const r = all.get(c.i);
     if (!r) {
-      if (!c.r) all.set(c.i, run(c, c.p, late && c.b ? 1 : 0, calls.find((q) => q.i === c.o)?.k));
+      if (c.r) continue;
+      const end = c.p[c.p.length - 1],
+        behind = c.k === 'plow' ? 0 : [...all.values()].filter((o) => !o.home && o.p[o.p.length - 1] === end).length;
+      all.set(c.i, run(c, c.p, late && c.b ? 1 : 0, calls.find((q) => q.i === c.o)?.k, behind));
     } else if (c.r && !r.home) {
       r.back = c.p;
       r.rider = c.a ?? 0;
