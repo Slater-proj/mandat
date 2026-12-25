@@ -145,6 +145,8 @@ interface Berth {
   back: boolean;
 }
 export class Kerb {
+  /** Nothing built at this place? Set by the view, which knows the models. */
+  clear: (x: number, z: number) => boolean = () => true;
   private berths = new Map<number, Berth>();
   private taken = new Map<number, (number | undefined)[]>();
   private places = new Map<number, Stand[]>();
@@ -165,7 +167,7 @@ export class Kerb {
       const q = S.buildings.get(b);
       l = q
         ? kind !== 1 && kind !== 5
-          ? rackPlaces(q)
+          ? this.open(rackPlaces(q))
           : BAYS[q.type]
             ? bayPlaces(q)
             : [...yardPlaces(q), ...carPlaces(q)]
@@ -173,6 +175,10 @@ export class Kerb {
       this.places.set(r, l);
     }
     return l;
+  }
+  /** Without the places where a parapet or a sign stands in the way, end to end. */
+  private open(l: Stand[]) {
+    return l.filter((p) => [-0.06, 0, 0.06].every((d) => this.clear(p.x + Math.sin(p.a) * d, p.z + Math.cos(p.a) * d)));
   }
   free(key: number) {
     const o = this.berths.get(key);

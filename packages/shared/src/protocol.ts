@@ -38,6 +38,7 @@ import { LANDSCAPES } from './land.ts';
 import type { Album, LoreDTO } from './legends.ts';
 import type { HeirloomDTO, ListingDTO } from './listing.ts';
 import { type Feeling, GESTURES, type Gesture, type MoveReason } from './lives.ts';
+import { MEDIA_ACTS, type PressDTO } from './media.ts';
 import {
   GAME_SWITCH_KEYS,
   type GameSwitch,
@@ -56,6 +57,7 @@ import { MISSIONS, type MissionId, type OrbitDTO, type SagaDTO } from './saga.ts
 import { DEAL_KINDS, FURNITURE, type HouseDTO, type PlayMode, POWERS, type TreatyDTO } from './society.ts';
 import { type FeatId, type QuestDTO, SCENARIO_KEYS, type ScenarioId } from './story.ts';
 import { type Air, type LineDTO, MAX_STOPS, MAX_VEHICLES, type RouteDTO } from './transport.ts';
+import type { StrikeDTO, UnionDTO } from './unions.ts';
 import { MARCH_ANSWERS, type MarchDTO, SQUAT_ANSWERS, type SquatDTO } from './unrest.ts';
 import type { CounselDTO, VisionDTO } from './vision.ts';
 import type { Animal, Death, Options } from './wild.ts';
@@ -290,6 +292,18 @@ export const Command = z.discriminatedUnion('k', [
   z.object({ k: z.literal('dispatch'), call: z.number().int(), s: z.enum(SERVICES), from: z.number().int().min(0) }),
   /** What the town hall answers to a march, or to the people living in an empty building. */
   z.object({ k: z.literal('march'), id: z.number().int(), v: z.enum(MARCH_ANSWERS) }),
+  /** A yes to what a union asks for: a real change, or a word to keep. */
+  z.object({
+    k: z.literal('union'),
+    u: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+    v: z.enum(['grant', 'word']),
+  }),
+  /** Something the mayor asks of a newsroom: 0 the newspaper, 1 the radio, 2 the television. */
+  z.object({
+    k: z.literal('media'),
+    m: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+    v: z.enum(MEDIA_ACTS),
+  }),
   z.object({ k: z.literal('squat'), b: z.number().int(), v: z.enum(SQUAT_ANSWERS) }),
   z.object({ k: z.literal('roadworks'), v: z.union([z.literal(0), z.literal(1), z.literal(2)]) }),
   z.object({
@@ -622,7 +636,7 @@ export type FxDTO =
   /** People at work with plants. `d`: the way a tree falls or a slope slides, in radians. */
   | { k: 'toil'; t: Toil; x: number; y: number; d: number }
   /** A march that turns bad: a charge, a shop window (`d`: the shop), a burning bin. Otherwise `d` is a direction. */
-  | { k: 'street'; t: 'charge' | 'smash' | 'bin'; x: number; y: number; d: number }
+  | { k: 'street'; t: 'charge' | 'smash' | 'bin' | 'throw' | 'gas' | 'water' | 'car'; x: number; y: number; d: number }
   | { k: 'shot'; x: number; y: number; X: number; Y: number; u: UnitKind | 'sam' | 'nest' | 'turret' | 'pulse' };
 /** Emergency vehicles on the move. */
 export type CrewKind = 'truck' | 'plane' | 'ambulance' | 'plow' | 'patrol';
@@ -952,6 +966,10 @@ export interface CityDTO {
     ward: number;
     clinic: boolean;
   } & Record<GameSwitch, boolean>;
+  /** The three unions, in the order of UNIONS, and the strike announced or under way. */
+  unions: UnionDTO[];
+  press: PressDTO;
+  stoppage: StrikeDTO | null;
   nature: { now: NatureYear; last: NatureYear };
   tech: { done: string[]; cur: string; pts: number; rate: number };
   crafts: Record<CraftId, CraftDTO>;

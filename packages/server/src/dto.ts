@@ -64,6 +64,7 @@ import { loreDTO } from './sim/legends.ts';
 import { listingDTO, patrimony } from './sim/listing.ts';
 import { goalProgress } from './sim/lives.ts';
 import { levelOf, officers, present } from './sim/marches.ts';
+import { pressDTO } from './sim/media.ts';
 import { helpFor } from './sim/meet.ts';
 import { homeNeeds, needsDTO, needsLayer } from './sim/needs.ts';
 import { badNeighbour } from './sim/nuisance.ts';
@@ -79,6 +80,7 @@ import { siteDTO, worksiteDTO } from './sim/sites.ts';
 import { slopesOf } from './sim/ski.ts';
 import { ear } from './sim/speech.ts';
 import { thought } from './sim/thoughts.ts';
+import { toll, unionsDTO } from './sim/unions.ts';
 import { asks } from './sim/voice.ts';
 import { might, slots, unitsOf } from './sim/war.ts';
 import { runningCost, storage } from './sim/works.ts';
@@ -176,6 +178,10 @@ export const wildDTO = (w: World): WildDTO => ({
     p: officers(w, m),
     b: m.broken,
     j: m.jailed,
+    s: m.union,
+    ...(m.war ? { f: Math.round(m.front * 100) / 100 } : {}),
+    bars: m.bars.map((b): [number, number, boolean] => [Math.round(b.s * 100) / 100, Math.round(b.hp), b.fire]),
+    h: [m.hurt, m.fallen, m.cars] as [number, number, number],
   })),
   squats: w.squats.map((s) => ({
     b: s.b,
@@ -375,6 +381,9 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     woods: { plant: c.woods.plant, bare: c.woods.bare, kept: c.woods.kept, grown: c.woods.grown, marked: marked(c) },
     greens: { ...c.greens, pruned: r(c.greens.pruned), leaves: r(c.greens.leaves) },
     game: gameDTO(w, c),
+    unions: unionsDTO(w, c),
+    press: pressDTO(w, c, !!p && (c.player === p.id || p.admin)),
+    stoppage: c.stoppage ? { u: c.stoppage.u, day: c.stoppage.day, ...toll(w, c) } : null,
     nature: c.nature,
     tech: { ...c.tech, pts: r(c.tech.pts) },
     crafts: craftsDTO(w, c),

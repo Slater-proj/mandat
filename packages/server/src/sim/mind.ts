@@ -39,7 +39,7 @@ import { bent, gaitOf, reckless, warmth, zeal } from './humours.ts';
 import { ANGLERS, angling, goesHunting, HUNTERS, outing, WATCHERS, watching } from './hunting.ts';
 import { lever } from './levers.ts';
 import { climb, DRIVE, sell } from './lives.ts';
-import { marching } from './marches.ts';
+import { marching, of } from './marches.ts';
 import { marvelsOf } from './marvels.ts';
 import { circled, park, unpark } from './parking.ts';
 import { befriend, mark, remember } from './people.ts';
@@ -52,6 +52,7 @@ import { onSlopes, slopesCall } from './ski.ts';
 import { fairWeather, outside, roadPace, skyMoment, snowDay } from './sky.ts';
 import { calling, invited } from './speech.ts';
 import { refuge } from './squats.ts';
+import { away } from './strikes.ts';
 import { harden, shift } from './views.ts';
 import type { Act, Agent, Building, City, World } from './world.ts';
 
@@ -168,7 +169,7 @@ export function decide(w: World, a: Agent) {
       offer('shop', (gap(n.food) * 0.75 + gap(n.fun) * 0.3 + 10) * bad * curfew, shop, r.range(0.6, 1.6));
   }
   // Work: conscientious people never miss a day.
-  if (a.job && a.workDay !== cal.day) {
+  if (a.job && a.workDay !== cal.day && !away(w, c, a.id)) {
     const b = w.buildings.get(a.job);
     if (b) {
       // Everyone keeps the hours of their trade, give or take an hour.
@@ -274,6 +275,8 @@ export function decide(w: World, a: Agent) {
       h < 20 &&
       a.trust < 28 &&
       !c.policies.includes('martial') &&
+      // Those who march have their own hours, and nobody stands calmly beside a riot.
+      !(w.marches.length && of(w, c)) &&
       (c.boost < 0 || c.trust < 34)
     ) {
       const hall = w.of(a.city, 'hall')[0];

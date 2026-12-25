@@ -128,6 +128,7 @@ import type { Hauler } from './haulers.ts';
 import { newHouse } from './house.ts';
 import { seedAway } from './journeys.ts';
 import type { March } from './marches.ts';
+import { newPress } from './media.ts';
 import { migrate2, type Save } from './migrate.ts';
 import { type Deposit, seedVeins } from './minerals.ts';
 import { blankFlows, type Wave } from './moves.ts';
@@ -149,7 +150,7 @@ import {
   needsV21,
   newLore,
 } from './upgrade21.ts';
-import { migrate21 } from './upgrade22.ts';
+import { type CityV22, migrate21, strikesV22 } from './upgrade22.ts';
 import { CONVICTION } from './views.ts';
 
 export type Act =
@@ -562,7 +563,7 @@ export interface Flows {
   died: number;
   years: number;
 }
-export interface City extends CityV21 {
+export interface City extends CityV21, CityV22 {
   id: number;
   name: string;
   x: number;
@@ -1594,8 +1595,11 @@ export function deserialize(json: string): World {
   if (d.v === 20) migrate20(d);
   // Worlds saved while 1.8 was being written lack what came last.
   if (d.v === 21 && d.cities.some((c: City) => !c.heirlooms)) needsV21(d);
-  if (d.v === 21 && !d.lore) legendsV21(d);
+  if (d.v >= 21 && !d.lore) legendsV21(d);
   if (d.v === 21) migrate21(d);
+  if (d.v === 22 && d.cities.some((c: City) => !c.unions)) strikesV22(d);
+  // Newsrooms came a little later still.
+  for (const c of d.cities) c.press ??= newPress();
   if (d.v !== 22) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),

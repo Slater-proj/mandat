@@ -14,6 +14,7 @@ import {
   TICKS_PER_DAY,
 } from '@mandat/shared';
 import { photo } from './legends.ts';
+import { titleOf } from './media.ts';
 import { that, told } from './rumours.ts';
 import { thought } from './thoughts.ts';
 import type { Agent, City, World } from './world.ts';
@@ -21,7 +22,6 @@ import type { Agent, City, World } from './world.ts';
 /** Days between two issues, and issues kept. */
 export const ISSUE = 6;
 const KEEP = 8;
-const TITLES = ['La Gazette de', 'L’Écho de', 'Le Matin de', 'Les Nouvelles de'];
 const WEIGHT: Record<NewsKind, number> = {
   war: 9,
   politics: 6,
@@ -189,7 +189,7 @@ export function writePaper(w: World, c: City): PaperDTO {
   return {
     n: (c.papers[0]?.n ?? 0) + 1,
     day: w.day,
-    name: `${TITLES[c.id % TITLES.length]} ${c.name}`,
+    name: titleOf(c, 0),
     title: top?.text ?? `Une saison tranquille à ${c.name}`,
     lead: lead(w, c, top, was),
     x: top?.x,

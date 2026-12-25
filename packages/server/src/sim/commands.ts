@@ -90,6 +90,7 @@ import { has, lever, nestEgg, sealed } from './levers.ts';
 import { list } from './listing.ts';
 import { respond } from './marches.ts';
 import { herald, marvelIssue } from './marvels.ts';
+import { influence } from './media.ts';
 import { gesture } from './meet.ts';
 import { knowsVein, survey, veinAt } from './minerals.ts';
 import { displease } from './nuisance.ts';
@@ -111,6 +112,7 @@ import { announce } from './speech.ts';
 import { settle } from './squats.ts';
 import { served } from './transport.ts';
 import { answer, propose } from './treaties.ts';
+import { treat } from './unions.ts';
 import { askPeace, atWar, breakPact, canDeclare, declareWar, order, recruit, unitsOf, unqueue } from './war.ts';
 import { grownTrees } from './works.ts';
 import { type Building, type City, type Player, type Project, staked, type World } from './world.ts';
@@ -588,6 +590,10 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     }
     case 'march':
       return respond(w, c, cmd.id, cmd.v);
+    case 'union':
+      return treat(w, c, cmd.u, cmd.v);
+    case 'media':
+      return influence(w, c, cmd.m, cmd.v);
     case 'squat':
       return settle(w, c, cmd.b, cmd.v);
     case 'roadworks':

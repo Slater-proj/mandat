@@ -3,11 +3,13 @@
  * broken shop windows, bins on fire, and the empty buildings where people have moved in. The server says who walks, how
  * angry they are and what is broken; see marches.ts and squats.ts there.
  */
-import { alongWay, GATHER, headOf, type MarchDTO, SLOGANS, TICKS_PER_HOUR, WALK } from '@mandat/shared';
+import { alongWay, GATHER, headOf, type MarchDTO, SLOGANS, TICKS_PER_HOUR, UNIONS, WALK } from '@mandat/shared';
 import * as T from 'three';
 import { fire, now, S } from '../state.ts';
 import type { Deed } from './crowd.ts';
+import { fray, gassed, torched } from './fray.ts';
 import { hash } from './gaits.ts';
+import { FRAY, wreck } from './heap.ts';
 import { uni } from './look.ts';
 import { Kit } from './models.ts';
 import { type Slot, windowsOf } from './openings.ts';
@@ -20,7 +22,18 @@ const SIDE = 0.086,
 const CHARGE = 8,
   BURNS = 45,
   BOARDED = 260;
+/** Seconds each thing that happens stays in the street. */
+const LASTS: Record<Happening['t'], number> = {
+  charge: CHARGE,
+  bin: BURNS * 2,
+  smash: BOARDED,
+  car: BOARDED,
+  gas: 16,
+  water: 8,
+  throw: 0,
+};
 const PROPS = {
+  ...FRAY,
   /** Clear shield of the police, held in front of the body. */
   shield(k: Kit) {
     k.box(0, 0, 0, 0.042, 0.075, 0.003, '#a9c0cb').box(0, 0.047, 0.0022, 0.034, 0.011, 0.001, '#1d2b3a');
@@ -73,8 +86,8 @@ const PROPS = {
     k.box(0, 0, 0, 1, 1, 0.1, '#ffb45a', 1);
   },
 };
-type Prop = keyof typeof PROPS;
-const NAMES = Object.keys(PROPS) as Prop[],
+export type Prop = keyof typeof PROPS | 'wreck';
+const NAMES = [...Object.keys(PROPS), 'wreck'] as Prop[],
   CAPS: Record<Prop, number> = {
     shield: 60,
     bin: 30,
@@ -84,21 +97,29 @@ const NAMES = Object.keys(PROPS) as Prop[],
     shard: 400,
     cloth: 40,
     glow: 40,
+    pile: 16,
+    cannon: 6,
+    stone: 90,
+    bottle: 30,
+    can: 60,
+    wreck: 24,
   },
   CLOTHS = ['#c94f3d', '#e6e0d2', '#4d7fa8', '#e2b13c', '#7a9a55', '#efe9df'];
 interface Happening {
-  t: 'charge' | 'smash' | 'bin';
+  t: 'charge' | 'smash' | 'bin' | 'throw' | 'gas' | 'water' | 'car';
   x: number;
   z: number;
   d: number;
   at: number;
 }
 
+/** A sign held up in a crowd: where, which way, and the union it belongs to if any. */
+export type Sign = [x: number, y: number, z: number, a: number, union?: number];
 export class Streets {
   private m = {} as Record<Prop, T.InstancedMesh>;
   private n = {} as Record<Prop, number>;
   private l: Happening[] = [];
-  private t = 0;
+  t = 0;
   private m4 = new T.Matrix4();
   private q = new T.Quaternion();
   private e = new T.Euler();
@@ -118,13 +139,13 @@ export class Streets {
   puffs: [number, number, number, number, number][] = [];
 
   constructor(
-    private v: View,
+    readonly v: View,
     mat: T.Material,
   ) {
     for (const k of NAMES) {
       const kit = new Kit();
-      PROPS[k](kit);
-      const i = new T.InstancedMesh(kit.build(), mat, CAPS[k]);
+      if (k !== 'wreck') PROPS[k](kit);
+      const i = new T.InstancedMesh(k === 'wreck' ? wreck() : kit.build(), mat, CAPS[k]);
       i.count = 0;
       i.frustumCulled = false;
       i.castShadow = i.receiveShadow = k !== 'glow';
@@ -134,11 +155,14 @@ export class Streets {
     }
   }
   begin(f: { t: Happening['t']; x: number; y: number; d: number }) {
+    // Those who throw are seen throwing: see fray.ts.
+    if (f.t === 'throw') return;
     this.l.push({ t: f.t, x: f.x, z: f.y, d: f.d, at: this.t });
-    if (this.l.length > 60) this.l.shift();
-    if (f.t !== 'bin') fire('noise', [{ k: f.t === 'smash' ? 'glass' : 'crash', x: f.x, y: f.y, r: 1 }]);
+    if (this.l.length > 90) this.l.shift();
+    if (f.t !== 'bin' && f.t !== 'water')
+      fire('noise', [{ k: f.t === 'smash' || f.t === 'car' ? 'glass' : 'crash', x: f.x, y: f.y, r: 1 }]);
   }
-  private put(k: Prop, x: number, y: number, z: number, a: number, w = 1, h = w, d = w, tilt = 0, col?: string) {
+  put(k: Prop, x: number, y: number, z: number, a: number, w = 1, h = w, d = w, tilt = 0, col?: string) {
     const m = this.m[k],
       i = this.n[k];
     if (i >= CAPS[k]) return;
@@ -155,14 +179,14 @@ export class Streets {
   }
   /** Stretchers of this image, set down by those who look after the rescue teams. */
   readonly beds: { x: number; y: number; z: number; a: number }[] = [];
-  draw(wide: boolean, dt: number, signs: [number, number, number, number][]) {
+  draw(wide: boolean, dt: number, signs: Sign[]) {
     const v = this.v,
       used = new Set<string>();
     for (const k of NAMES) this.n[k] = 0;
     this.fires = [];
     this.puffs = [];
     if (v.beat) this.t += dt * Math.min(2, v.beat);
-    this.l = this.l.filter((o) => this.t < o.at + (o.t === 'charge' ? CHARGE : o.t === 'bin' ? BURNS * 2 : BOARDED));
+    this.l = this.l.filter((o) => this.t < o.at + LASTS[o.t]);
     for (const b of this.beds.splice(0)) this.put('stretcher', b.x, b.y, b.z, b.a);
     if (!wide) {
       const R = v.zoom * 1.6 + 4,
@@ -181,18 +205,13 @@ export class Streets {
     for (const [k, m] of this.cloths) m.visible = used.has(k);
   }
   /** A point of the street and its direction, with corners rounded the way people take them. */
-  private on(way: number[], s: number, side: number) {
+  on(way: number[], s: number, side: number) {
     const p = alongWay(way, s - 0.22),
       q = alongWay(way, s + 0.22),
       a = Math.hypot(q.x - p.x, q.y - p.y) > 0.01 ? Math.atan2(q.x - p.x, q.y - p.y) : p.a;
     return { x: (p.x + q.x) / 2 + Math.cos(a) * side, z: (p.y + q.y) / 2 - Math.sin(a) * side, a };
   }
-  private march(
-    m: MarchDTO,
-    near: (x: number, z: number) => boolean,
-    signs: [number, number, number, number][],
-    used: Set<string>,
-  ) {
+  private march(m: MarchDTO, near: (x: number, z: number) => boolean, signs: Sign[], used: Set<string>) {
     const v = this.v,
       t = now(),
       l = m.w.filter((id) => !S.trips.has(id)),
@@ -209,6 +228,7 @@ export class Streets {
       ),
       rush = run ? Math.sin(Math.PI * Math.min(1, (this.t - run.at) / CHARGE)) : 0,
       tip = this.on(m.way, head, 0);
+    if (m.f !== undefined) return fray(this, m, near, rush);
     this.heads.set(m.i, tip);
     if (!near(tip.x, tip.z) && !near(this.on(m.way, head - long, 0).x, this.on(m.way, head - long, 0).z)) return;
     l.forEach((id, i) => {
@@ -239,9 +259,9 @@ export class Streets {
                   ? 'talk'
                   : 'idle';
       v.walker(id, p.x, y, p.z, p.a + (flees ? Math.PI : moves ? 0 : (r - 0.5) * 0.7), act, moves || flees);
-      if (row && id % 4 === 0 && signs.length < 300) signs.push([p.x, y, p.z, p.a]);
+      if (row && id % 4 === 0 && signs.length < 300) signs.push([p.x, y, p.z, p.a, m.s]);
     });
-    this.banner(`m${m.i}`, SLOGANS[m.k] ?? '', m.i, 0.44, 0.066, used, (o) => {
+    this.banner(`m${m.i}`, SLOGANS[m.k] ?? '', m.s >= 0 ? -1 - m.s : m.i, 0.44, 0.066, used, (o) => {
       const p = this.on(m.way, head - 0.02 - rush * 0.8, 0);
       o.position.set(p.x, v.yRoad(p.x, p.z) + 0.068 + (moves ? Math.sin(this.t * 7) * 0.002 : 0), p.z);
       o.rotation.set(0, p.a, 0);
@@ -284,7 +304,8 @@ export class Streets {
         a = p.a + turn;
       v.hand(
         id,
-        'police',
+        // Escorting is done in uniform; clearing a street is done behind a helmet.
+        m.v === 'disperse' ? 'swat' : 'police',
         p.x,
         y,
         p.z,
@@ -295,10 +316,17 @@ export class Streets {
       if (wall) this.put('shield', p.x + Math.sin(a) * 0.026, y + 0.028, p.z + Math.cos(a) * 0.026, a);
     }
   }
+  /** Seconds since something last happened, if it still shows. */
+  last(t: Happening['t']): number | undefined {
+    for (let i = this.l.length - 1; i >= 0; i--) if (this.l[i].t === t) return this.t - this.l[i].at;
+    return undefined;
+  }
   /** What a riot leaves behind it. */
   private mark(o: Happening) {
     const v = this.v,
       age = this.t - o.at;
+    if (o.t === 'gas') return gassed(this, o, age);
+    if (o.t === 'car') return torched(this, o, age, BOARDED);
     if (o.t === 'bin') {
       const y = v.yRoad(o.x, o.z),
         side = hash(o.at + o.x) < 0.5 ? 1 : -1,
@@ -466,14 +494,19 @@ function painted(text: string, seed: number, ratio: number): T.Texture {
   c.height = 128;
   c.width = Math.round(128 * ratio);
   const g = c.getContext('2d')!,
-    ink = ['#b3261e', '#1f2937', '#1d4ed8', '#166534'][seed % 4];
-  g.fillStyle = ['#f4efe4', '#efe6d0', '#f7f5ef'][seed % 3];
+    // A union has its colours and its printer; the others paint on a bed sheet.
+    union = seed < 0 ? UNIONS[-1 - seed] : undefined,
+    ink = union?.ink ?? ['#b3261e', '#1f2937', '#1d4ed8', '#166534'][seed % 4];
+  g.fillStyle = union?.color ?? ['#f4efe4', '#efe6d0', '#f7f5ef'][seed % 3];
   g.fillRect(0, 0, c.width, c.height);
   g.fillStyle = ink;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   let size = 86;
-  const said = text.toUpperCase();
+  const said = text.toUpperCase(),
+    y0 = union ? 50 : c.height / 2,
+    wild = union ? 0 : 1;
+  if (union) size = 62;
   do g.font = `900 ${size}px "Arial Narrow", Impact, sans-serif`;
   while (g.measureText(said).width > c.width * 0.92 && --size > 20);
   // Letter by letter, each with its own mind.
@@ -481,13 +514,18 @@ function painted(text: string, seed: number, ratio: number): T.Texture {
   g.textAlign = 'left';
   for (const [i, l] of [...said].entries()) {
     g.save();
-    g.translate(x, c.height / 2 + (hash(i * 3 + seed) - 0.5) * 7);
-    g.rotate((hash(i * 7 + seed) - 0.5) * 0.06);
+    g.translate(x, y0 + (hash(i * 3 + seed) - 0.5) * 7 * wild);
+    g.rotate((hash(i * 7 + seed) - 0.5) * 0.06 * wild);
     g.fillText(l, 0, 0);
     g.restore();
     x += g.measureText(l).width;
   }
-  g.fillRect(c.width * 0.05, c.height * 0.93, c.width * 0.9 * (0.6 + hash(seed) * 0.4), 4);
+  if (union) {
+    g.font = '700 27px "Arial Narrow", Arial, sans-serif';
+    g.textAlign = 'center';
+    g.fillText(union.name.toUpperCase(), c.width / 2, 105);
+    g.fillRect(c.width * 0.04, 84, c.width * 0.92, 3);
+  } else g.fillRect(c.width * 0.05, c.height * 0.93, c.width * 0.9 * (0.6 + hash(seed) * 0.4), 4);
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
   t.anisotropy = 4;

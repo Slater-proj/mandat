@@ -36,6 +36,7 @@ import { remember, setJob } from './people.ts';
 import { knows } from './progress.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
+import { hands } from './strikes.ts';
 import { modeOf, produce, runningCost, storage } from './works.ts';
 import type { Building, City, World } from './world.ts';
 
@@ -262,7 +263,7 @@ function settle(w: World, c: City, b: Building, value: number, royalty: number) 
 export function industryDaily(w: World, c: City) {
   for (const t of CHAIN)
     for (const b of w.of(c.id, t))
-      if (b.on) transform(w, c, b, b.work.length * (modeOf(b).effect ?? 1) * FUNDS[b.fund].effect);
+      if (b.on) transform(w, c, b, hands(w, b) * (modeOf(b).effect ?? 1) * FUNDS[b.fund].effect);
   localSales(w, c);
 }
 /** What inhabitants buy at home, at full price: petrol for their cars, gas for the stove, a new car now and then. */

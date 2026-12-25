@@ -5181,3 +5181,71 @@ details summary {
   align-items: center;
   justify-content: center;
 }
+/* One card per union, under its own colour. */
+.union {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  margin-top: 8px;
+  background: var(--wash);
+  border-radius: var(--r);
+  border-left: 5px solid var(--camp);
+}
+.union header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: baseline;
+}
+.union header small {
+  color: var(--soft);
+}
+.union p {
+  margin: 0;
+}
+.union footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Newsrooms: today's headline first, then who speaks and to whom. */
+.outlet {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  margin-top: 10px;
+  background: var(--wash);
+  border-radius: var(--r);
+}
+.outlet header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  align-items: baseline;
+}
+.outlet header small {
+  color: var(--soft);
+}
+.outlet h4 {
+  font:
+    700 1.12rem / 1.25 Georgia,
+    "Times New Roman",
+    serif;
+  text-wrap: balance;
+}
+.outlet h4 .link {
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+}
+.outlet p {
+  margin: 0;
+}
+.dig {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  margin-top: 10px;
+  border: 2px solid var(--bad);
+  border-radius: var(--r);
+}

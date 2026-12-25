@@ -50,6 +50,7 @@ import { alms } from './legends.ts';
 import { has, holding, lever } from './levers.ts';
 import { ceiling, charm, listingDaily, patrimony } from './listing.ts';
 import { openTrack, plotAt, vacant, wanted } from './lots.ts';
+import { swayed } from './media.ts';
 import { go } from './mind.ts';
 import { departures, note, surge, turnYear, waveMark } from './moves.ts';
 import { harsh } from './nature.ts';
@@ -64,6 +65,7 @@ import { local, localCost, localFeel } from './quarters.ts';
 import { clamp } from './rng.ts';
 import { routesCost, stopsCover } from './routes.ts';
 import { doubt, worry } from './rumours.ts';
+import { hands } from './strikes.ts';
 import { fares } from './transport.ts';
 import { flow, partners } from './treaties.ts';
 import { reflect } from './views.ts';
@@ -612,7 +614,8 @@ function trust(w: World, c: City, a: Agent, i: number, tax: number) {
       (c.policies.includes('cult') ? 6 - a.edu * 2.5 : 0) +
       (c.policies.includes('freePress') ? 2 : 0) +
       lever(c, 'trust') -
-      (a.rum.length ? doubt(w, a) : 0),
+      (a.rum.length ? doubt(w, a) : 0) +
+      swayed(w, c, a),
   );
   a.trust += (target - a.trust) * 0.1;
 }
@@ -753,7 +756,7 @@ function business(w: World, c: City): number {
   for (const t of ['com', 'ind'] as const)
     for (const b of w.of(c.id, t)) {
       const turn =
-        b.work.length *
+        hands(w, b) *
         64 *
         CYCLES[w.market.cycle].sales *
         (1 + (c.tariff * 0.002 - (c.tariff > 15 ? (c.tariff - 15) * 0.006 : 0))) *
@@ -1223,7 +1226,7 @@ function budget(w: World, c: City, sales: number, special: number) {
   if (con.length) inc['Marchés remportés'] = con.reduce((s, k) => s + k.reward, 0);
   const lines = fares(w, c);
   let harbour = 0;
-  for (const b of w.of(c.id, 'port')) if (b.on) harbour += b.work.length * 15;
+  for (const b of w.of(c.id, 'port')) if (b.on) harbour += hands(w, b) * 15;
   if (c.deals.in) inc['Accords entre villes'] = c.deals.in;
   if (c.deals.out) exp['Accords entre villes'] = c.deals.out;
   // Already paid when the treaties were settled: shown, not counted twice.

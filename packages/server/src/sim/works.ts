@@ -38,6 +38,7 @@ import { clamp } from './rng.ts';
 import { begin } from './sites.ts';
 import { resortDay } from './ski.ts';
 import { outside } from './sky.ts';
+import { hands } from './strikes.ts';
 import { speciesAt } from './terrain.ts';
 import { stops } from './transport.ts';
 import { loadsOf } from './trucks.ts';
@@ -48,7 +49,9 @@ export const modeOf = (b: Building): Mode => MODES[b.type]?.[b.mode] ?? PLAIN;
 /** Overall efficiency of a building: its mode, its funding and its staff. */
 export function efficiency(w: World, b: Building): number {
   const seats = w.jobsOf(b),
-    staff = seats ? 0.45 + 0.55 * Math.min(1, b.work.length / seats) : 1;
+    n = hands(w, b),
+    // With nobody at the counter there is no service at all, however well it is funded.
+    staff = seats ? (0.45 + 0.55 * Math.min(1, n / seats)) * (b.work.length ? 0.3 + (0.7 * n) / b.work.length : 1) : 1;
   return staff * (modeOf(b).effect ?? 1) * FUNDS[b.fund].effect * vigour(b);
 }
 export const runningCost = (b: Building, c?: City) =>
@@ -121,7 +124,7 @@ export function productionDaily(w: World, c: City): number {
     b.out = '';
     if (!b.on) continue;
     const m = modeOf(b),
-      n = b.work.length,
+      n = hands(w, b),
       k = (m.effect ?? 1) * FUNDS[b.fund].effect;
     if (m.income) income += m.income * n;
     const sight = marvelOf(b.type);
