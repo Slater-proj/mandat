@@ -36,7 +36,8 @@ const SILENT = 4,
 export const leadOf = (w: World, u: Unit): Lead | undefined => {
   const l = all(w).get(u.id);
   if (l && w.tick - l.at <= SILENT) return l;
-  if (l) all(w).delete(u.id);
+  // Kept until the barrel has cooled down: letting go and taking over again does not reload anything.
+  if (l && w.tick >= Math.max(l.until, l.nade)) all(w).delete(u.id);
   return undefined;
 };
 /** Nothing solid between two points, except where the shot comes from and what it aims at. */
@@ -56,7 +57,8 @@ export function lead(w: World, c: City, q: Extract<Command, { k: 'lead' }>): Res
   if (!u || u.city !== c.id) return no('Cette unité n’est plus sous vos ordres');
   if (!r) return no('Cette unité ne se dirige pas à la main');
   if (q.off) {
-    all(w).delete(u.id);
+    const l = all(w).get(u.id);
+    if (l) l.at = w.tick - SILENT - 1;
     return ok('');
   }
   if (!inMap(Math.floor(q.x), Math.floor(q.y))) return no('');
@@ -68,6 +70,7 @@ export function lead(w: World, c: City, q: Extract<Command, { k: 'lead' }>): Res
     return no(`Demi-tour : ce territoire appartient à ${w.cities[land].name}`);
   let l = all(w).get(u.id);
   if (!l) all(w).set(u.id, (l = { x: u.x, y: u.y, s: 0, at: w.tick, until: 0, left: 0, nade: 0 }));
+  else if (w.tick - l.at > SILENT) [l.x, l.y] = [u.x, u.y];
   l.at = w.tick;
   l.s = q.s;
   // Neither through walls nor on water: the unit then waits at the last honest place.
