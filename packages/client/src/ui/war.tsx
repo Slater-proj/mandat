@@ -347,7 +347,7 @@ function Thumbs({ war, seat, w }: { war: Fighter; seat: Seat; w: Scope }) {
       <Stick war={war} />
       <div class="thumbs">
         {hold('fire', 'Feu', <I.Flame />, 'hot fire')}
-        {flip('aim', 'Viser', <I.Crosshair />, h.held('aim'), 'aim')}
+        {flip('aim', 'Viser', <I.Crosshair />, h.held('aim'), 'eye')}
         {foot && tap('jump', 'Sauter', <I.ArrowUp />, 'jump')}
         {seat === 'hull' && hold('brake', 'Frein', <I.OctagonMinus />, 'jump')}
         {tap('reload', 'Recharger', <I.RotateCw />, 'reload')}
