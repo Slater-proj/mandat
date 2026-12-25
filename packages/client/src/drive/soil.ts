@@ -533,8 +533,9 @@ export class Soil {
           ex = a * D - x,
           ez = b * D - z,
           along = ex * dx + ez * dz,
-          side = Math.abs(ex * dz - ez * dx),
-          edge = lip - Math.min(0, along) * rise + (teeth ? teeth * Math.abs(((side / 0.05 + 0.5) % 1) - 0.5) * 2 : 0);
+          left = ex * dz - ez * dx,
+          side = Math.abs(left),
+          edge = lip + left * cant - Math.min(0, along) * rise + (teeth ? teeth * Math.abs(((side / 0.05 + 0.5) % 1) - 0.5) * 2 : 0);
         if (this.fixed[i] || along > D || along < -long || side > wide || this.h[i] <= edge) continue;
         hit.push(i);
         deep.push(this.h[i] - edge);
@@ -576,9 +577,20 @@ export class Soil {
   }
   /**
    * A blade, or a full bucket, moves along `dx, dz`: what stands above its lip is not carried, it rolls ahead. The heap
-   * that builds up is real earth: it slides aside, fills hollows and weighs on the machine.
+   * that builds up is real earth: it slides aside, fills hollows and weighs on the machine. `tall`: height of the blade,
+   * what stands higher passes over it.
    */
-  shove(x: number, z: number, dx: number, dz: number, wide: number, long: number, lip: number): number {
+  shove(
+    x: number,
+    z: number,
+    dx: number,
+    dz: number,
+    wide: number,
+    long: number,
+    lip: number,
+    cant = 0,
+    tall = 1,
+  ): number {
     const R = Math.ceil(Math.hypot(wide, long + 0.12) * FINE) + 1,
       X = Math.round(x * FINE),
       Z = Math.round(z * FINE),
@@ -592,10 +604,11 @@ export class Soil {
           ex = a * D - x,
           ez = b * D - z,
           along = ex * dx + ez * dz,
-          side = Math.abs(ex * dz - ez * dx);
+          left = ex * dz - ez * dx,
+          side = Math.abs(left);
         if (this.fixed[i] || side > wide || along < -long || along > 0.11) continue;
         if (along <= D * 0.75) {
-          const take = this.h[i] - lip;
+          const take = Math.min(tall, this.h[i] - lip - left * cant);
           if (take <= 0) continue;
           const bank = this.take(i, take);
           vol += bank;
@@ -624,7 +637,7 @@ export class Soil {
     return vol * AREA;
   }
   /** Earth standing in front of a blade, above its lip. */
-  ahead(x: number, z: number, dx: number, dz: number, wide: number, lip: number) {
+  ahead(x: number, z: number, dx: number, dz: number, wide: number, lip: number, cant = 0) {
     let s = 0;
     const n = 9,
       far = 0.32;
@@ -632,9 +645,44 @@ export class Soil {
       for (let r = -n; r <= n; r++) {
         const f = ((k + 0.5) / n) * far,
           q = (r / n) * wide;
-        s += Math.max(0, this.y(x + dx * f + dz * q, z + dz * f - dx * q) - lip);
+        s += Math.max(0, this.y(x + dx * f + dz * q, z + dz * f - dx * q) - lip - q * cant);
       }
     return (s / (n * (2 * n + 1))) * far * wide * 2;
+  }
+  /** Free stone whose surface is within `r` of a point. */
+  near3(x: number, y: number, z: number, r: number): Stone | null {
+    let best: Stone | null = null,
+      d = r;
+    for (const s of this.stones) {
+      if (s.held) continue;
+      const q = Math.hypot(s.x - x, s.y - y, s.z - z) - s.r;
+      if (q < d) [best, d] = [s, q];
+    }
+    return best;
+  }
+  /** A block breaks in three: as much stone as before, in smaller pieces. */
+  split(s: Stone) {
+    if (s.r < 0.012) return;
+    const r = s.r * 0.693,
+      from = this.stones.length;
+    s.r = r;
+    for (const k of [1, 2]) this.stone(s.x + Math.sin(k * 2.1 + s.x * 9) * r, s.z + Math.cos(k * 2.1 + s.x * 9) * r, r);
+    for (const o of [s, ...this.stones.slice(from)]) o.y = Math.max(o.y, s.y);
+    this.knocks.push({ k: 'stone', x: s.x, z: s.z, size: s.r * 16 });
+  }
+  /** Cuts the grass, `wide` on each side: a quarter of its height is left. */
+  mow(x: number, z: number, dx: number, dz: number, wide: number) {
+    const n = Math.round(wide * FINE);
+    let some = 0;
+    for (let q = -n; q <= n; q++)
+      for (const b of [0, 0.5]) {
+        const i = this.near(clamp(x + (dz * q + dx * b) * D, 0, SITE), clamp(z + (dz * b - dx * q) * D, 0, SITE));
+        if (this.grass[i] <= 64) continue;
+        this.grass[i] = 64;
+        some++;
+      }
+    if (some) this.wake(Math.round(x * FINE), Math.round(z * FINE), n + 2);
+    return some;
   }
   /** Puts loose earth down in a small mound. Refused by locked ground: it then slides to the nearest free sample. */
   pour(x: number, z: number, vol: number, r = 0.1, tone = 0.15, air = trait('swell', tone)) {
@@ -795,7 +843,11 @@ export class Soil {
       return Math.abs(x * k - z * s) < b.w && Math.abs(x * s + z * k) < b.l;
     });
   }
-  pack(x: number, z: number, dx: number, dz: number, wide: number, kPa = 200) {
+  /**
+   * A drum passes: it planes what is loose and drives the air out. `mark`: 3 for a drum, 0 for the teeth of a harrow.
+   * Returns how far the ground settled, summed over the samples.
+   */
+  pack(x: number, z: number, dx: number, dz: number, wide: number, kPa = 200, mark = 3) {
     const R = Math.ceil(wide * FINE) + 1,
       X = Math.round(x * FINE),
       Z = Math.round(z * FINE),
@@ -825,7 +877,7 @@ export class Soil {
         rough += bank;
       }
       down += this.squeeze(i, kPa);
-      this.print[i] = 3;
+      this.print[i] = mark;
       this.grass[i] = Math.min(this.grass[i], 60);
     }
     if (rough + down > 1e-4) this.wake(X, Z, R + 2);

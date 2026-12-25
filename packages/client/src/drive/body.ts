@@ -137,8 +137,9 @@ export interface Belt {
 export const belt = (m: number): Belt => ({ u: 0, m, force: 0, hold: 0, run: 0, j: 0 });
 /** Where a machine touches the ground. */
 export interface Foot {
-  /** Bottom of the wheel, spring at rest, in the frame of the machine. */
+  /** Bottom of the wheel, spring at rest, in the frame of the machine, and how fast it moves there. */
   l: V3;
+  u: V3;
   /** Stiffness and damping. */
   k: number;
   c: number;
@@ -159,6 +160,7 @@ export interface Foot {
 }
 export const foot = (l: V3, k: number, c: number, b: Belt | null): Foot => ({
   l,
+  u: [0, 0, 0],
   k,
   c,
   a: 0,
@@ -199,6 +201,8 @@ interface Row {
   n: V3;
   t: V3;
   s: V3;
+  /** Speed of the foot on its machine, in the world. */
+  u: V3;
   en: number;
   et: number;
   es: number;
@@ -248,6 +252,7 @@ export function settle(
         n,
         t,
         s,
+        u: b.out(o.u),
         en: b.ease(p, n) + k,
         et: b.ease(p, t) + (o.belt ? 1 / o.belt.m : 0),
         es: b.ease(p, s),
@@ -308,10 +313,10 @@ export function settle(
       b.push([w.n[0] * jn, w.n[1] * jn, w.n[2] * jn], w.p);
       const v = b.speed(w.p),
         // The surface of the wheel must follow the ground, unless it slips.
-        slip = dot(v, w.t) - (o.belt?.u ?? 0),
-        free = o.belt ? -slip / w.et : -slip / w.et,
+        slip = dot(v, w.t) + dot(w.u, w.t) - (o.belt?.u ?? 0),
+        free = -slip / w.et,
         T = w.jt + free,
-        S = w.js - dot(v, w.s) / w.es,
+        S = w.js - (dot(v, w.s) + dot(w.u, w.s)) / w.es,
         // The grip is shared between pulling and holding sideways.
         k = Math.hypot(T / (o.grip || 1e-6), S / (o.side || 1e-6)),
         cut = k > w.jn ? w.jn / (k || 1) : 1,

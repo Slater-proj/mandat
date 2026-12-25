@@ -471,7 +471,11 @@ export class Front {
       if (this.lift !== to) m.lift.rate = 0;
       vy = m.lift.rate;
       this.cant = clamp(this.cant + (this.q.tilt ?? 0) * dt * 0.12, -0.2, 0.2);
-      this.yaw = clamp(this.yaw - (this.q.angle ?? 0) * dt * (s.kind === 'mid' ? 0.45 : 0.3), ...(s.kind === 'mid' ? ([-1.1, 1.1] as const) : ([-0.44, 0.44] as const)));
+      this.yaw = clamp(
+        this.yaw - (this.q.angle ?? 0) * dt * (s.kind === 'mid' ? 0.45 : 0.3),
+        s.kind === 'mid' ? -1.1 : -0.44,
+        s.kind === 'mid' ? 1.1 : 0.44,
+      );
       if (s.kind === 'mid') this.shift = clamp(this.shift - (this.q.shift ?? 0) * dt * 0.35, -0.9, 0.9);
       // Slope assist: a grade is held although the tracks pitch over the bumps.
       if (this.level && !m.lift.want && this.under > -0.4) {
