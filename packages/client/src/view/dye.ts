@@ -1,6 +1,6 @@
 /**
  * How the clothes of the scanned people are dyed. The same few lines paint the crowd of the map (crowd.ts) and whoever
- * stands next to the player (cast.ts); tint.ts works out the average of each part for the simple figures (figures.ts).
+ * stands next to the player (cast.ts); tint.ts works out the average of each part for the portraits (ui/portrait.ts).
  * Change one, change the other.
  */
 

@@ -214,8 +214,9 @@ let moves: Moves | null = null,
 let asked: Promise<void> | null = null;
 /** Fetches the movements, once for everybody. */
 export function library(): Promise<void> {
-  asked ??= unpack('moves.bin')
-    .then((m) => {
+  asked ??= Promise.all([unpack('moves.bin'), unpack('lods.bin')])
+    .then(([m, l]) => {
+      lighter = l as unknown as typeof lighter;
       moves = m as unknown as Moves;
       moves.bones.forEach((b, i) => {
         B[b.replace('Bip01_', '')] = i;
@@ -231,6 +232,10 @@ export function library(): Promise<void> {
     });
   return asked;
 }
+let lighter: { lods: Record<string, [number, number][]>; all: Uint16Array } | null = null;
+/** Lists of triangles of a body seen from further and further away: see tools/pack/lods.mjs. */
+export const LODS = (id: string): T.BufferAttribute[] =>
+  lighter!.lods[id].map(([at, n]) => new T.BufferAttribute(lighter!.all.subarray(at / 2, at / 2 + n), 1));
 export const ready = () => !!moves;
 export const clips = () => moves!.clips;
 export const BONES = () => moves!.bones.length;
@@ -896,7 +901,7 @@ export class Cast {
         .then((v) => this.looks.set(id, v))
         .catch(() => this.looks.set(id, 'none'));
     }
-    // Residents keep the simple figure in their own clothes meanwhile; the others borrow a body of the same trade.
+    // Residents are drawn with the crowd in their own clothes meanwhile; the others borrow a body of the same trade.
     if (w.dress) return null;
     for (const o of l) {
       const q = this.looks.get(o);

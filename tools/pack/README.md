@@ -9,6 +9,8 @@ git clone https://github.com/microsoft/Microsoft-Rocketbox   # 2.5 GB
 cd tools/pack && npm install
 node people.mjs <Rocketbox> <out>/people                      # bodies, skeletons, clips
 python3 -I skins.py <Rocketbox> <out>/people people.txt       # atlases of colour and relief
+node lods.mjs <out>/people                                    # lighter lists of triangles, for the street and the roofs
+python3 -I tones.py <out>/people/ ../../packages/client/src/view/tones.ts   # average colours, for the portraits
 python3 -I surfaces.py <materials> <out>/mat                  # 16 surfaces, order shared with view/real.ts
 python3 -I skies.py <skies> <out>/sky                         # 4 skies, sun turned to the middle
 ```

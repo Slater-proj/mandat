@@ -3,13 +3,13 @@
  * crowd.ts), in the uniform of their army and with both hands on their weapon. Their attitudes are struck once by an actor
  * of cast.ts and kept in a texture, weapon included; the graphics card does the rest.
  *
- * Whoever cannot be drawn this way (lowest quality, file not there yet) keeps the simple figure of puppets.ts.
+ * From far away and on a modest machine the same body is drawn with fewer triangles, see tools/pack/lods.mjs.
  */
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CLOTH, FATIGUES, white } from './camo.ts';
-import { BONES, body, CM, clips, type Look, library, model, ready, roster, type Who } from './cast.ts';
-import { bending, SKIN } from './crowd.ts';
+import { BONES, body, CM, clips, LODS, type Look, library, model, ready, roster, type Who } from './cast.ts';
+import { bending, gradeOf, roomier, SKIN } from './crowd.ts';
 import { mix } from './dress.ts';
 import { fall, kneel, type Pose, pose, prone } from './poses.ts';
 import { TEAMS } from './teams.ts';
@@ -63,14 +63,18 @@ interface Reel {
   s: number;
   v: number;
 }
-interface Rank {
+/** One level of detail of a body, and the weapon in its hands. */
+interface Part {
   man: T.InstancedMesh;
   gun: T.InstancedMesh;
   frames: T.InstancedBufferAttribute;
   coat: T.InstancedBufferAttribute;
+  n: number;
+}
+interface Rank {
+  parts: Part[];
   reels: Record<Order, Reel>;
   size: number;
-  n: number;
 }
 interface Soldier {
   order: Order | '';
@@ -82,7 +86,7 @@ interface Soldier {
   v: number;
   seen: number;
 }
-const MOST = 220,
+const FIRST = 32,
   FADE = 0.2;
 /** Weapons lie on the bone that follows the last one, already at their size. */
 const WEAPON = SKIN.replace(
@@ -169,10 +173,17 @@ function weaponry(reel: T.Texture, lit: boolean): T.Material {
   return m;
 }
 
+/** The weapon stands wherever its owner does: both meshes read the same tables. */
+function link(p: Part) {
+  p.gun.instanceMatrix = p.man.instanceMatrix;
+  for (const k of ['aFrame', 'aDress']) p.gun.geometry.setAttribute(k, p.man.geometry.attributes[k]);
+  p.frames = p.man.geometry.attributes.aFrame as T.InstancedBufferAttribute;
+  p.coat = p.man.geometry.attributes.aDress as T.InstancedBufferAttribute;
+}
+
 export class Ranks {
   private ranks = new Map<string, Rank | 'wait' | 'none'>();
   private known = new Map<string, Soldier>();
-  private most = 0;
   private shadows = true;
   private busy = false;
   private tick = 0;
@@ -187,18 +198,23 @@ export class Ranks {
     private scene: T.Scene,
     private arms: (k: Gun) => T.Object3D,
   ) {}
-  /** `most`: soldiers of one body and one weapon drawn this way at the same time. */
-  open(most: number, shadows: boolean) {
-    this.most = Math.min(MOST, most);
+  /** `least`: lightest level of detail this machine draws from close by. */
+  private least = 0;
+  open(rank: number, shadows: boolean) {
+    this.least = rank > 1 ? 0 : 1;
     this.shadows = shadows;
-    if (most) void library();
-    for (const r of this.ranks.values()) if (typeof r !== 'string') r.man.castShadow = r.gun.castShadow = shadows;
+    void library();
+    for (const r of this.ranks.values())
+      if (typeof r !== 'string') for (const p of r.parts) p.man.castShadow = p.gun.castShadow = shadows;
   }
-  begin(sec: number) {
+  private grade = 2;
+  /** `cell`: points of the screen one cell takes. */
+  begin(sec: number, cell: number) {
+    this.grade = Math.max(this.least, gradeOf(cell));
     this.dt = Math.min(0.1, Math.max(0.001, sec - this.last));
     this.last = sec;
     this.tick++;
-    for (const r of this.ranks.values()) if (typeof r !== 'string') r.n = 0;
+    for (const r of this.ranks.values()) if (typeof r !== 'string') for (const p of r.parts) p.n = 0;
   }
   /** Strikes every attitude of a body, a few milliseconds at a time: the game goes on meanwhile. */
   private async drill(l: Look, gun: Gun) {
@@ -236,40 +252,48 @@ export class Ranks {
     body(id)
       .then(async (l) => {
         const { map, reels } = await this.drill(l, gun),
-          g = l.far.clone(),
           arm = weapon(this.arms(gun)),
-          four = () => {
-            const a = new T.InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
-            a.setUsage(T.DynamicDrawUsage);
-            return a;
+          deep = bending(new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }), map, false),
+          [cloth, steel, dark] = [uniformed(l, map), weaponry(map, true), weaponry(map, false)],
+          copies = (g: T.BufferGeometry, m: T.Material, shade: T.Material) => {
+            for (const k of ['aFrame', 'aDress'])
+              g.setAttribute(
+                k,
+                new T.InstancedBufferAttribute(new Float32Array(FIRST * 4), 4).setUsage(T.DynamicDrawUsage),
+              );
+            const q = new T.InstancedMesh(g, m, FIRST);
+            q.customDepthMaterial = shade;
+            q.count = 0;
+            q.frustumCulled = false;
+            q.castShadow = this.shadows;
+            q.receiveShadow = true;
+            this.scene.add(q);
+            return q;
           },
-          frames = four(),
-          coat = four(),
-          man = new T.InstancedMesh(g, uniformed(l, map), MOST),
-          held = new T.InstancedMesh(arm, weaponry(map, true), MOST);
-        man.customDepthMaterial = bending(new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }), map, false);
-        held.customDepthMaterial = weaponry(map, false);
-        // The weapon stands wherever its owner does.
-        held.instanceMatrix = man.instanceMatrix;
-        for (const m of [man, held]) {
-          m.geometry.setAttribute('aFrame', frames);
-          m.geometry.setAttribute('aDress', coat);
-          m.count = 0;
-          m.frustumCulled = false;
-          m.castShadow = this.shadows;
-          m.receiveShadow = true;
-          this.scene.add(m);
-        }
-        this.ranks.set(key, { man, gun: held, frames, coat, reels, size: l.rest[1] / 89.5, n: 0 });
+          same = (g: T.BufferGeometry, index: T.BufferAttribute | null) => {
+            const q = new T.BufferGeometry();
+            for (const [k, a] of Object.entries(g.attributes)) q.setAttribute(k, a);
+            return q.setIndex(index);
+          };
+        this.ranks.set(key, {
+          parts: [l.far.index!, ...LODS(id)].map((index) => {
+            const man = copies(same(l.far, index), cloth, deep),
+              held = copies(same(arm, arm.index), steel, dark),
+              part = { man, gun: held, n: 0 } as Part;
+            link(part);
+            return part;
+          }),
+          ...{ reels, size: l.rest[1] / 89.5 },
+        });
       })
       .catch(() => this.ranks.set(key, 'none'))
       .finally(() => {
         this.busy = false;
       });
   }
-  /** One soldier. False: use the simple figure. */
+  /** One soldier. False: the first files are still on their way. */
   put(w: Who, x: number, y: number, z: number, a: number, sc: number, o: Pose, tube: boolean): boolean {
-    if (!this.most || !ready() || !w.team) return false;
+    if (!ready() || !w.team) return false;
     let h = 5;
     for (let i = 0; i < w.key.length; i++) h = (h * 33 + w.key.charCodeAt(i)) >>> 0;
     const l = roster(w.kind),
@@ -278,8 +302,13 @@ export class Ranks {
     this.hire(own, gun);
     let r = this.ranks.get(own + gun);
     // Same uniform on another face, until theirs is there.
-    if (!r || typeof r === 'string') r = l.map((i) => this.ranks.get(i + gun)).find((k) => k && typeof k !== 'string');
-    if (!r || typeof r === 'string' || r.n >= this.most) return false;
+    if (!r || typeof r === 'string') r = [...this.ranks.values()].find((k) => typeof k !== 'string');
+    if (!r || typeof r === 'string') return false;
+    const p = r.parts[this.grade];
+    if (p.n >= p.frames.count) {
+      for (const m of [p.man, p.gun]) roomier(m, ['aFrame', 'aDress'], p.n * 2);
+      link(p);
+    }
     let s = this.known.get(w.key);
     if (!s) {
       s = { order: '', t: (h % 1000) / 90, from: 0, fade: 0, x: Number.NaN, z: 0, v: 0, seen: 0 };
@@ -311,20 +340,21 @@ export class Ranks {
     const f = once ? Math.min(1, Math.abs(o.lay) / 1.5) * (q.n - 1) : ((s.t / q.s) * q.n) % q.n,
       k = Math.floor(f),
       next = once ? Math.min(q.n - 1, k + 1) : (k + 1) % q.n,
-      i = r.n++;
-    if (s.fade > 0 && !once) r.frames.setXYZW(i, q.at + k, s.from, s.fade, 0);
-    else r.frames.setXYZW(i, q.at + k, q.at + next, f - k, 0);
-    r.coat.setXYZW(i, Math.max(0, TEAMS.indexOf(w.team)), w.blood ?? 0, 0, 0);
+      i = p.n++;
+    if (s.fade > 0 && !once) p.frames.setXYZW(i, q.at + k, s.from, s.fade, 0);
+    else p.frames.setXYZW(i, q.at + k, q.at + next, f - k, 0);
+    p.coat.setXYZW(i, Math.max(0, TEAMS.indexOf(w.team)), w.blood ?? 0, 0, 0);
     this.m4.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(0, a, 0)), this.s.setScalar(CM * sc));
-    r.man.setMatrixAt(i, this.m4);
+    p.man.setMatrixAt(i, this.m4);
     return true;
   }
   end(hidden: boolean) {
-    for (const r of this.ranks.values()) {
-      if (typeof r === 'string') continue;
-      r.man.count = r.gun.count = hidden ? 0 : r.n;
-      if (r.n) r.man.instanceMatrix.needsUpdate = r.frames.needsUpdate = r.coat.needsUpdate = true;
-    }
+    for (const r of this.ranks.values())
+      if (typeof r !== 'string')
+        for (const p of r.parts) {
+          p.man.count = p.gun.count = hidden ? 0 : p.n;
+          if (p.n) p.man.instanceMatrix.needsUpdate = p.frames.needsUpdate = p.coat.needsUpdate = true;
+        }
     if (this.tick % 600 === 0) for (const [k, s] of this.known) if (s.seen < this.tick - 900) this.known.delete(k);
   }
 }

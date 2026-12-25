@@ -80,3 +80,5 @@ export function furrow(w: number, h: number, d: number): [number, number, number
   // Furrows follow the long side.
   return turn ? [z, x, Math.PI / 2 - a] : [x, z, a];
 }
+/** First number of the visitors from other towns: they have no file here. */
+export const GUEST = 1e9;

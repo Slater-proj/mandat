@@ -1,5 +1,5 @@
-"""Average colours of every scanned person, part by part, for the simple figures of the map: whoever is drawn with a few
-boxes wears what the scan wears, whatever the quality of the picture. Writes packages/client/src/view/tones.ts.
+"""Average colours of every scanned person, part by part, for the portraits of the panels: they wear what the scan wears.
+Writes packages/client/src/view/tones.ts.
 
 Usage: python3 -I tones.py <packages/client/public/real/people/> <tones.ts>
 The rules that tell skin from cloth are those of the shader, see DYE in packages/client/src/view/dye.ts.

@@ -1,10 +1,9 @@
 import { readFileSync } from 'node:fs';
 import type { Wear } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
+import { reach, saddled } from '../src/view/crowd.ts';
 import { against, dressOf, mix } from '../src/view/dress.ts';
-import { Closet } from '../src/view/figures.ts';
-import { walker } from '../src/view/models.ts';
-import { BODIES, bodyFor, PARTS, packShape, packTone, type Tint, tintOf } from '../src/view/tint.ts';
+import { BODIES, bodyFor, PARTS, type Tint, tintOf } from '../src/view/tint.ts';
 
 const q = (o: Partial<Wear> = {}): Wear => ({ woman: false, age: 2, garb: 'plain', means: 1, ...o });
 const part = (t: Tint, p: (typeof PARTS)[number]) => t.parts[PARTS.indexOf(p)];
@@ -14,7 +13,7 @@ const find = (woman: boolean, test: (id: number) => boolean) => {
   for (let i = 1; i < 4000; i++) if (test(i)) return i;
   throw new Error(`personne ${woman}`);
 };
-describe('silhouettes simples', () => {
+describe('habitants', () => {
   it('le tableau des couleurs suit la liste des corps scannés', () => {
     const b = readFileSync(new URL('../public/real/people/moves.bin', import.meta.url)),
       n = b.readUInt32LE(0),
@@ -35,9 +34,9 @@ describe('silhouettes simples', () => {
     const all = Array.from({ length: 400 }, (_, i) =>
       tintOf(i + 1, dressOf(i + 1, q({ woman: i % 2 > 0, means: 2 }), false), 0),
     );
-    expect(new Set(all.map((t) => packTone(part(t, 'chest')))).size).toBeGreaterThan(330);
-    expect(new Set(all.map((t) => packTone(part(t, 'hair')))).size).toBeGreaterThan(16);
-    expect(new Set(all.map((t) => packTone(part(t, 'face')))).size).toBeGreaterThan(100);
+    expect(new Set(all.map((t) => String(part(t, 'chest')))).size).toBeGreaterThan(330);
+    expect(new Set(all.map((t) => String(part(t, 'hair')))).size).toBeGreaterThan(16);
+    expect(new Set(all.map((t) => String(part(t, 'face')))).size).toBeGreaterThan(100);
     expect(tintOf(9, dressOf(9, q(), false), 0)).toEqual(tintOf(9, dressOf(9, q(), false), 0));
   });
   it('la jupe laisse voir les jambes, le pantalon non', () => {
@@ -94,31 +93,63 @@ describe('silhouettes simples', () => {
     expect(child.tall / adult.tall).toBeGreaterThan(0.7);
     expect(child.tall / adult.tall).toBeLessThan(0.88);
   });
-  it('ce qui part vers la carte graphique tient dans un nombre à virgule, et ne se recalcule pas à chaque image', () => {
-    for (const c of [
-      [0, 0, 0],
-      [1.5, 1.5, 1.5],
-      [0.02, 0.31, 0.9],
-    ] as [number, number, number][]) {
-      const n = packTone(c);
-      expect(Math.fround(n)).toBe(n);
-      [n >> 16, (n >> 8) & 255, n & 255].forEach((v, i) => {
-        expect(Math.abs((v / 255) ** 2 * 1.5 - c[i])).toBeLessThan(0.012);
-      });
+  it('chaque corps a ses deux versions allégées, sans trou ni sommet inconnu', () => {
+    const b = readFileSync(new URL('../public/real/people/lods.bin', import.meta.url)),
+      n = b.readUInt32LE(0),
+      { lods, arrays } = JSON.parse(b.subarray(4, 4 + n).toString()) as {
+        lods: Record<string, [number, number][]>;
+        arrays: Record<string, [string, number, number]>;
+      };
+    expect(Object.keys(lods).sort()).toEqual(BODIES.map((c) => c.id).sort());
+    for (const [id, l] of Object.entries(lods)) {
+      expect(l, id).toHaveLength(2);
+      const [mid, far] = l.map(([, m]) => m / 3);
+      expect(mid, id).toBeGreaterThan(500);
+      expect(mid, id).toBeLessThan(1000);
+      expect(far, id).toBeGreaterThan(180);
+      expect(far, id).toBeLessThan(400);
+      // The two lists follow each other inside the table.
+      for (const [at, m] of l) expect(at / 2 + m, id).toBeLessThanOrEqual(arrays.all[2]);
     }
-    const t = tintOf(3, dressOf(3, q(), false), 0);
-    expect(
-      packShape({ ...t, motif: 4, skirt: 2, hair: 2, crown: 2, brim: true, beard: true, glasses: true, child: true }),
-    ).toBe(2159);
-    const l = new Closet(),
-      d = dressOf(3, q(), false);
-    expect(l.get(3, d)).toBe(l.get(3, d));
-    l.cold = 1;
-    expect(l.get(3, d).worn).toBeGreaterThan(1);
   });
-  it('reste légère : quelques centaines de triangles, moitié moins loin que près', () => {
-    const [far, near] = [walker(), walker(true)].map((g) => g.attributes.position.count / 3);
-    expect(far).toBeLessThan(760);
-    expect(near).toBeLessThan(1700);
+});
+describe('à deux roues', () => {
+  /** Where the end of two bars is: along the machine, then down. */
+  const tip = (a: number, b: number, [p, q]: [number, number]) => [
+    Math.sin(p) * a + Math.sin(q) * b,
+    Math.cos(p) * a + Math.cos(q) * b,
+  ];
+  it('la jambe et le bras atteignent leur but, genou vers l’avant et coude vers l’arrière', () => {
+    for (const out of [1, -1] as const)
+      for (const [x, y] of [
+        [0.07, 0.61],
+        [0.16, 0.7],
+        [-0.02, 0.55],
+      ]) {
+        const l = reach(x, y, 0.43, 0.43, out),
+          [ex, ey] = tip(0.43, 0.43, l);
+        expect(ex).toBeCloseTo(x, 3);
+        expect(ey).toBeCloseTo(y, 3);
+        expect(Math.sign(l[0] - Math.atan2(x, y))).toBe(out);
+      }
+  });
+  it('un pied descend quand l’autre monte, et le tour se referme', () => {
+    const q = {
+        hips: [-0.23, 0.99],
+        feet: [-0.16, 0.38, 0.09],
+        hands: [0.27, 1.06],
+        lean: 0.44,
+        open: [0.06, 0.1],
+      } as {
+        hips: [number, number];
+        feet: [number, number, number];
+        hands: [number, number];
+        lean: number;
+        open: [number, number];
+      },
+      at = (u: number, k: string) => saddled(q, u)[`${k}_Thigh`][0];
+    for (let u = 0; u < 1; u += 0.1) expect(at(u, 'L')).toBeCloseTo(at(u + 0.5, 'R'), 6);
+    expect(at(0, 'L')).toBeLessThan(at(0.5, 'L'));
+    expect(at(1, 'L')).toBeCloseTo(at(0, 'L'), 6);
   });
 });

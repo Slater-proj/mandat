@@ -1,7 +1,6 @@
 /**
- * The colours of somebody part by part, for the simple figures of the map: exactly what the scanned body in the same
- * clothes looks like from afar. Whoever loses or gains their real body, because the camera moves away or because the
- * machine cannot do more, keeps their coat, their skin, their hair and their size.
+ * The colours of somebody part by part, on averages: what the portraits of the panels are painted with, so that they wear
+ * what the scanned body wears in the street. The list of bodies and who wears which one is here too.
  */
 import * as T from 'three';
 import type { Kind } from './cast.ts';
@@ -166,12 +165,3 @@ export function tintOf(key: number, d: Dress, worn: number): Tint {
     tall: size * d.tall,
   };
 }
-/** Colours go to the graphics card by three in one number: the square root keeps the dark ones apart. */
-export const packTone = (c: Rgb) => {
-  const [r, g, b] = c.map((v) => Math.round(Math.sqrt(Math.min(1, Math.max(0, v) / 1.5)) * 255));
-  return r * 65536 + g * 256 + b;
-};
-/** Everything that is not a colour, in one number read by figures.ts. */
-export const packShape = (t: Tint) =>
-  t.motif +
-  5 * (t.skirt + 3 * (t.hair + 3 * (t.crown + 3 * (+t.brim + 2 * (+t.beard + 2 * (+t.glasses + 2 * +t.child))))));

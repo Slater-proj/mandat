@@ -1,10 +1,8 @@
-/** Bicycles and motorbikes, with or without somebody on them, at their true size: a cell is fourteen metres. */
+/** Bicycles and motorbikes at their true size: a cell is fourteen metres. Whoever rides them is drawn by crowd.ts. */
 import * as T from 'three';
 import { Kit } from './models.ts';
 
 type P = readonly [number, number, number];
-/** Roles of a rider's parts, read by RIDER in view.ts. 33 and 34 follow the pedals: `win` holds the side and how much. */
-const [JERSEY, SKIN, TROUSERS, LEG, PEDAL, HELMET] = [30, 31, 32, 33, 34, 35];
 const PAINTED = '#ffffff',
   BLACK = '#1b1e22',
   STEEL = '#a9afb5';
@@ -36,58 +34,30 @@ function wheel(k: Kit, z: number, r: number, thick: number, spokes: number) {
     bar(k, [0, r - y, z - d], [0, r + y, z + d], thick * 0.28, thick * 0.28, STEEL, 3);
   }
 }
-/** Half of a leg that pedals: each end follows the foot more or less. */
-function pedalling(
-  k: Kit,
-  side: number,
-  a: P,
-  b: P,
-  r0: number,
-  r1: number,
-  u: number,
-  v: number,
-  role: number,
-  c: string,
-) {
-  k.tag(role, side, 0);
-  const from = k.p.length / 3;
-  bar(k, a, b, r0, r1, c, 6);
-  const [dx, dy, dz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
-    l = dx * dx + dy * dy + dz * dz;
-  for (let i = from; i < k.p.length / 3; i++) {
-    const [x, y, z] = [k.p[i * 3] - a[0], k.p[i * 3 + 1] - a[1], k.p[i * 3 + 2] - a[2]];
-    k.w[i * 3 + 1] = u + (v - u) * Math.min(1, Math.max(0, (x * dx + y * dy + z * dz) / l));
+/** What goes on the head of whoever rides, from the top of the skull down. `full`: the one of a motorbike. */
+export function helmet(full: boolean) {
+  const k = new Kit(),
+    ovoid = (r: number, y: number, z: number, sx: number, sy: number, sz: number, c: string, half = Math.PI) => {
+      const g = new T.SphereGeometry(r, 18, 12, 0, Math.PI * 2, 0, half);
+      g.scale(sx, sy, sz);
+      g.translate(0, y, z);
+      k.add(g, c);
+    };
+  if (full) {
+    ovoid(0.0112, -0.0078, 0.0012, 0.94, 1.06, 1.14, PAINTED);
+    // The visor wraps the face, the vent sits on the brow.
+    ovoid(0.0104, -0.0084, 0.0036, 0.92, 0.5, 1.02, '#14181d');
+    k.box(0, 0.0012, 0.0075, 0.006, 0.0014, 0.004, BLACK);
+  } else {
+    ovoid(0.0098, -0.0052, 0.0004, 0.92, 0.86, 1.2, PAINTED, Math.PI * 0.55);
+    for (const s of [-1, 0, 1]) k.box(s * 0.004, 0.0026 - Math.abs(s) * 0.0007, 0.0004, 0.0013, 0.001, 0.0135, BLACK);
   }
-}
-/** From the hips up. `hands`: where one of them holds the bar. */
-function trunk(k: Kit, hips: P, neck: P, hands: P, full: boolean) {
-  k.tag(JERSEY);
-  bar(k, hips, neck, 0.0095, 0.0125, PAINTED, 9);
-  ball(k, [0, neck[1] - 0.001, neck[2]], 0.0125, PAINTED, 0.45);
-  for (const s of [-1, 1]) {
-    const shoulder: P = [s * 0.0125, neck[1] - 0.003, neck[2]],
-      hand: P = [s * hands[0], hands[1], hands[2]],
-      elbow: P = [s * 0.0195, (shoulder[1] + hand[1]) / 2 - 0.004, (shoulder[2] + hand[2]) / 2 - 0.003];
-    k.tag(JERSEY);
-    ball(k, shoulder, 0.0045, PAINTED);
-    bar(k, shoulder, elbow, 0.0043, 0.0034, PAINTED);
-    k.tag(full ? JERSEY : SKIN);
-    bar(k, elbow, hand, 0.0033, 0.0026, PAINTED);
-    k.tag(full ? TROUSERS : SKIN);
-    ball(k, hand, 0.0036, PAINTED);
-  }
-  const head: P = [0, neck[1] + 0.0145, neck[2] + 0.004];
-  k.tag(SKIN);
-  bar(k, neck, head, 0.0042, 0.0042, PAINTED);
-  if (!full) ball(k, head, 0.0082, PAINTED, 1.15, 1.08);
-  k.tag(HELMET);
-  if (full) ball(k, head, 0.0112, PAINTED, 1.08, 1.1);
-  else ball(k, [0, head[1] + 0.002, head[2] - 0.001], 0.0097, PAINTED, 1, 1.25, Math.PI / 2);
-  k.tag(0);
-  if (full) k.box(0, head[1] - 0.003, head[2] + 0.0105, 0.015, 0.006, 0.003, '#20262d');
+  return k.build();
 }
 
-/** `rest`: leaning against a wall, nobody on it. The frame takes the colour of its owner. */
+/** Leaning on its stand, the wheels on the ground. */
+const leaning = (g: T.BufferGeometry, a: number) => g.rotateZ(a);
+/** The frame takes the colour of its owner. `rest`: on its stand. */
 export function bike(rest = false) {
   const k = new Kit(),
     R = 0.0243,
@@ -111,41 +81,17 @@ export function bike(rest = false) {
   chain.rotateZ(Math.PI / 2);
   chain.translate(0.0025, crank[1], crank[2]);
   k.add(chain, STEEL);
+  // Cranks and pedals, one down and one up.
   for (const s of [-1, 1]) {
-    const foot: P = [s * 0.0085, crank[1] + 0.001, crank[2] + 0.002];
-    pedalling(
-      k,
-      s,
-      [s * 0.003, crank[1], crank[2]],
-      [s * 0.012, crank[1], crank[2]],
-      0.0016,
-      0.0024,
-      1,
-      1,
-      PEDAL,
-      BLACK,
-    );
-    if (rest) continue;
-    const knee: P = [s * 0.0095, 0.058, 0.0125];
-    pedalling(k, s, [s * 0.0065, 0.0725, -0.0165], knee, 0.0066, 0.0048, 0, 0.6, LEG, PAINTED);
-    pedalling(k, s, knee, [foot[0], foot[1] + 0.004, foot[2] - 0.003], 0.0046, 0.003, 0.6, 1, LEG, PAINTED);
-    pedalling(
-      k,
-      s,
-      [foot[0], foot[1] + 0.002, foot[2] - 0.005],
-      [foot[0], foot[1] + 0.001, foot[2] + 0.009],
-      0.0032,
-      0.0026,
-      1,
-      1,
-      PEDAL,
-      BLACK,
-    );
+    const foot: P = [s * 0.0055, crank[1] - s * 0.006, crank[2] + 0.001];
+    bar(k, [s * 0.003, crank[1], crank[2]], foot, 0.0009, 0.0009, STEEL);
+    k.box(s * 0.0085, foot[1] - 0.0008, foot[2], 0.0062, 0.0016, 0.0052, BLACK);
   }
-  k.tag(0);
-  if (!rest) trunk(k, [0, 0.0715, -0.0175], [0, 0.109, 0.0005], [0.0185, 0.076, 0.0195], false);
-  return k.build();
+  // The stand reaches the ground once the bicycle leans on it.
+  if (rest) bar(k, [-0.003, 0.02, -0.012], [-0.0165, 0.0021, -0.017], 0.0009, 0.0009, STEEL);
+  return rest ? leaning(k.build(), 0.13) : k.build();
 }
+/** `rest`: on its side stand. */
 export function moto(rest = false) {
   const k = new Kit(),
     R = 0.0225,
@@ -169,16 +115,9 @@ export function moto(rest = false) {
   for (const s of [-1, 1]) {
     bar(k, [s * 0.02, 0.078, 0.025], [s * 0.023, 0.088, 0.027], 0.0008, 0.0008, BLACK, 3);
     k.box(s * 0.024, 0.087, 0.027, 0.008, 0.005, 0.0015, STEEL);
-    if (rest) continue;
-    const knee: P = [s * 0.0155, 0.056, 0.013],
-      foot: P = [s * 0.0145, 0.022, -0.004];
-    k.tag(TROUSERS);
-    bar(k, [s * 0.0075, 0.066, -0.0175], knee, 0.0072, 0.0052, PAINTED, 6);
-    bar(k, knee, foot, 0.005, 0.0034, PAINTED, 6);
-    k.tag(0);
-    bar(k, [foot[0], foot[1], foot[2] - 0.004], [foot[0], foot[1], foot[2] + 0.012], 0.0038, 0.003, BLACK);
+    // Footrests.
+    bar(k, [s * 0.008, 0.021, -0.004], [s * 0.017, 0.021, -0.004], 0.0011, 0.0011, BLACK);
   }
-  if (rest) bar(k, [-0.006, 0.02, -0.004], [-0.017, 0, -0.008], 0.0012, 0.0012, STEEL, 3);
-  else trunk(k, [0, 0.066, -0.0185], [0, 0.106, -0.0065], [0.0225, 0.08, 0.0235], true);
-  return k.build();
+  if (rest) bar(k, [-0.006, 0.02, -0.004], [-0.019, 0.0031, -0.008], 0.0013, 0.0013, STEEL);
+  return rest ? leaning(k.build(), 0.16) : k.build();
 }

@@ -353,7 +353,6 @@ export class Garrisons {
           a,
           size,
           p,
-          colour,
           {
             key: `g${u.i}:${i}`,
             kind: 'soldier',

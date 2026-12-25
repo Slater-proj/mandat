@@ -34,8 +34,8 @@ const TOPS = new Set<UnitKind>(['tank', 'heavy']),
   /** Seconds a wreck burns, then stays. */
   BURN = 22,
   STAY = 70;
-/** Beyond this zoom, a squad is a handful of pixels: the simple model does. */
-export const CLOSE_UP = 34;
+/** Beyond this zoom a whole squad is smaller than a letter: a sign stands for it. */
+export const CLOSE_UP = 75;
 export type PutVehicle = (
   k: string,
   x: number,
@@ -342,7 +342,7 @@ export class Field {
       if (led && eye && (k.x - eye.x) ** 2 + (k.z - eye.z) ** 2 < 0.05) continue;
       const weak = !!u && part > 0.02 && part < 0.6 && k === up[up.length - 1],
         gone = k.state === 'up' ? 0 : Math.max(0, k.t - 22) * 0.02;
-      this.people.put(role, k.x, this.ground(k.x, k.z) - gone, k.z, k.a, sc, stance(k, u, q, sec, sc, weak), team, {
+      this.people.put(role, k.x, this.ground(k.x, k.z) - gone, k.z, k.a, sc, stance(k, u, q, sec, sc, weak), {
         key: this.named(k),
         kind: 'soldier',
         gun: k.state === 'up' ? (role === 'gunner' ? 'tube' : 'rifle') : undefined,

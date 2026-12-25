@@ -3,7 +3,8 @@
  * laid out once in a texture per body, one line per picture; the graphics card bends everybody from there, so that a full
  * street costs one draw call per body and next to nothing to the processor.
  *
- * Whoever cannot be drawn this way (too far, too many, file not there yet) keeps the simple figure of the map.
+ * There is no other kind of person: across the street, from the roofs or on a modest machine, the same body is drawn with
+ * fewer triangles (see tools/pack/lods.mjs), in the same clothes and the same movement.
  */
 
 import * as T from 'three';
@@ -16,13 +17,14 @@ import {
   freeze,
   HEAD,
   type Kind,
+  LODS,
   type Look,
   library,
   ready,
 } from './cast.ts';
 import { against, CUTS, type Dress, HATS, mix, packRgb } from './dress.ts';
 import { DYE } from './dye.ts';
-import { bodyFor, UNIFORM } from './tint.ts';
+import { BODIES, bodyFor, UNIFORM } from './tint.ts';
 
 /** Cells per centimetre of person: 175 cm next to a car of 4.4 m, see FOLK. */
 export const TALL = 0.126 / 175;
@@ -55,9 +57,74 @@ const DO = {
   shoot: [['idle+shoot'], ['idleF+shoot'], 4],
   bowl: [['idle+bowl'], ['idleF+bowl'], 4],
   climb: [['walk+climb'], ['walkF+climb'], 3],
+  ride: [['idle+ride'], ['idleF+ride'], 1],
+  moto: [['idle+moto'], ['idleF+moto'], 9],
 } as const;
+/** Those who do not walk, however fast they go. */
+const CARRIED = new Set<Deed>(['ski', 'board', 'ride', 'moto']);
+// --- On two wheels ----------------------------------------------------------------------------------
+/** Thigh, shank, upper arm, forearm down to the grip, back from the hips to the shoulders, in metres, for 1.75 m. */
+const [THIGH, SHANK, UPPER, FORE, BACK] = [0.43, 0.43, 0.28, 0.27, 0.48];
+/** Angles forward of two bars joined end to end that hang from a joint and reach (`ahead`, `below`). `out`: 1, a knee. */
+export function reach(ahead: number, below: number, a: number, b: number, out: 1 | -1): [number, number] {
+  const d = Math.min(a + b - 1e-3, Math.max(Math.abs(a - b) + 1e-3, Math.hypot(ahead, below))),
+    at = Math.atan2(ahead, below),
+    k = Math.acos((a * a + d * d - b * b) / (2 * a * d)),
+    up = at + out * k;
+  return [up, Math.atan2(Math.sin(at) * d - Math.sin(up) * a, Math.cos(at) * d - Math.cos(up) * a)];
+}
+interface Mount {
+  /** Metres: hips, middle of the pedals and their reach, hands. Along the machine, then up. */
+  hips: [number, number];
+  feet: [number, number, number];
+  hands: [number, number];
+  /** Lean of the back, and how far knees and arms open. */
+  lean: number;
+  open: [number, number];
+}
+/** Taken from the models of twowheels.ts, a cell being fourteen metres. The ankle stands above and behind the pedal. */
+const MOUNTS = {
+  ride: { hips: [-0.23, 0.99], feet: [-0.16, 0.38, 0.09], hands: [0.27, 1.06], lean: 0.44, open: [0.06, 0.1] },
+  moto: { hips: [-0.26, 0.98], feet: [-0.13, 0.4, 0], hands: [0.33, 1.12], lean: 0.36, open: [0.3, 0.22] },
+} satisfies Record<string, Mount>;
+/** Somebody in the saddle; `u`: share of a turn of the pedals. */
+export function saddled(q: Mount, u: number): Bend {
+  const out: Bend = { Spine: [q.lean], Neck: [-q.lean * 0.7] },
+    shoulder = [q.hips[0] + Math.sin(q.lean) * BACK, q.hips[1] + Math.cos(q.lean) * BACK],
+    [arm, fore] = reach(q.hands[0] - shoulder[0], shoulder[1] - q.hands[1], UPPER, FORE, -1);
+  for (const [s, k] of [
+    [1, 'L'],
+    [-1, 'R'],
+  ] as const) {
+    // One foot is up when the other is down, and the wheel turns forward.
+    const w = u * Math.PI * 2 + (s > 0 ? 0 : Math.PI),
+      [thigh, shank] = reach(
+        q.feet[0] + Math.sin(w) * q.feet[2] - q.hips[0],
+        q.hips[1] - q.feet[1] - Math.cos(w) * q.feet[2],
+        THIGH,
+        SHANK,
+        1,
+      );
+    out[`${k}_Thigh`] = [-thigh, s * q.open[0]];
+    out[`${k}_Calf`] = [thigh - shank];
+    out[`${k}_Foot`] = [shank * 0.8];
+    // Arms hang from the back, which leans already.
+    out[`${k}_UpperArm`] = [-arm - q.lean, s * q.open[1]];
+    out[`${k}_Forearm`] = [arm - fore];
+  }
+  return out;
+}
+/** Where the ground under the feet of the body goes, seen from the ground under the machine, in cells. */
+export const SADDLE = {
+  ride: [(MOUNTS.ride.feet[0] + 0.02) / 14, (MOUNTS.ride.feet[1] - 0.09) / 14],
+  moto: [(MOUNTS.moto.feet[0] + 0.02) / 14, (MOUNTS.moto.feet[1] - 0.09) / 14],
+} as const;
+/** One turn of the pedals: pictures, seconds, centimetres per second. */
+const TURN = { n: 20, s: 0.9, v: 430 };
 /** Attitudes nobody captured: made from a movement by bending joints. Negative swings a limb forward. */
-const BENDS: Record<string, Bend> = {
+const BENDS: Record<string, Bend | ((u: number) => Bend)> = {
+  ride: (u) => saddled(MOUNTS.ride, u),
+  moto: () => saddled(MOUNTS.moto, 0),
   ski: {
     Spine: [0.42],
     Neck: [-0.3],
@@ -209,6 +276,7 @@ export type Deed = keyof typeof DO;
 export const going = (v: number): Deed | null =>
   v < 14 ? null : v < 80 ? 'stroll' : v < 190 ? 'walk' : v < 330 ? 'brisk' : 'run';
 
+const BODY = new Map(BODIES.map((b) => [b.id, b]));
 interface Reel {
   /** First line in the texture, number of lines, seconds, centimetres per second. */
   at: number;
@@ -216,14 +284,19 @@ interface Reel {
   s: number;
   v: number;
 }
-interface Troupe {
-  look: Look;
+/** One body at one level of detail. */
+interface Part {
   mesh: T.InstancedMesh;
   frames: T.InstancedBufferAttribute;
   dress: T.InstancedBufferAttribute;
+  n: number;
+}
+interface Troupe {
+  look: Look;
+  /** Whole, across the street, from the roofs. */
+  parts: Part[];
   reels: Map<string, Reel>;
   map: T.DataTexture;
-  n: number;
   size: number;
 }
 interface Someone {
@@ -244,8 +317,16 @@ interface Someone {
   y: number;
   big: [number, number];
 }
-const MOST = 180,
-  FADE = 0.22;
+const FIRST = 24,
+  FADE = 0.22,
+  /** Height on the screen, in points, from which a body deserves its first and second level of detail. */
+  TALLEST = [34, 13],
+  /** How many of them at the same time, on a modest, a good and a strong machine. The others are drawn lighter. */
+  SHARES = [
+    [24, 140],
+    [140, 700],
+    [500, 1600],
+  ];
 /** Bends a body by its line of the texture of movements. */
 export const SKIN = `
 attribute vec4 skinIndex, skinWeight, aFrame, aDress; uniform highp sampler2D uReel;
@@ -289,7 +370,7 @@ ${DYE}`,
 /** The movements of one body, bone by bone, one line per picture. */
 async function reel(l: Look): Promise<{ map: T.DataTexture; reels: Map<string, Reel> }> {
   const reels = new Map<string, Reel>(),
-    todo: [Clip, number, number, Bend | undefined][] = [];
+    todo: [Clip, number, number, (typeof BENDS)[string] | undefined][] = [];
   let lines = 0,
     slice = 7,
     from = performance.now();
@@ -298,8 +379,9 @@ async function reel(l: Look): Promise<{ map: T.DataTexture; reels: Map<string, R
       if (reels.has(name)) continue;
       const [clip, bend] = name.split('+'),
         c = clips()[clip],
-        n = Math.max(2, Math.round(c.n / thin));
-      reels.set(name, { at: lines, n, s: c.s, v: c.v });
+        turn = bend === 'ride',
+        n = turn ? TURN.n : Math.max(2, Math.round(c.n / thin));
+      reels.set(name, { at: lines, n, s: turn ? TURN.s : c.s, v: turn ? TURN.v : c.v });
       todo.push([c, n, lines, BENDS[bend]]);
       lines += n;
     }
@@ -316,7 +398,7 @@ async function reel(l: Look): Promise<{ map: T.DataTexture; reels: Map<string, R
         from = performance.now();
         slice = Math.min(400, Math.max(7, (from - t) * 0.2));
       }
-      freeze(l, c, (i / n) * c.s, row, bend);
+      freeze(l, c, (i / n) * c.s, row, typeof bend === 'function' ? bend(i / n) : bend);
       for (let k = 0; k < row.length; k++) d[(at + i) * W * 4 + k] = T.DataUtils.toHalfFloat(row[k]);
     }
   const map = new T.DataTexture(d, W, lines, T.RGBAFormat, T.HalfFloatType);
@@ -324,13 +406,51 @@ async function reel(l: Look): Promise<{ map: T.DataTexture; reels: Map<string, R
   return { map, reels };
 }
 
+/**
+ * Larger tables for one mesh and its attributes of four numbers per copy, with what they hold already. The vertices are
+ * shared with the other levels of detail and stay where they are.
+ */
+export function roomier(m: T.InstancedMesh, names: readonly string[], n: number): T.InstancedBufferAttribute[] {
+  const old = m.geometry,
+    g = new T.BufferGeometry(),
+    more = (a: T.BufferAttribute | T.InterleavedBufferAttribute, k: number) => {
+      const b = new T.InstancedBufferAttribute(new Float32Array(n * k), k);
+      b.array.set(a.array);
+      b.setUsage(T.DynamicDrawUsage);
+      return b;
+    },
+    out: T.InstancedBufferAttribute[] = [];
+  for (const [k, a] of Object.entries(old.attributes)) if (!names.includes(k)) g.setAttribute(k, a);
+  g.setIndex(old.index);
+  for (const k of names) {
+    const a = more(old.attributes[k], 4);
+    g.setAttribute(k, a);
+    out.push(a);
+  }
+  // Tells the renderer to forget the tables of the mesh, not the vertices.
+  m.dispose();
+  m.geometry = g;
+  m.instanceMatrix = more(m.instanceMatrix, 16);
+  if (m.instanceColor) m.instanceColor = more(m.instanceColor, 3);
+  return out;
+}
+/** Level of detail for a body this many points high on the screen. */
+export const gradeOf = (cell: number) => {
+  const h = cell * TALL * 175;
+  return h > TALLEST[0] ? 0 : h > TALLEST[1] ? 1 : 2;
+};
+
 export class Crowd {
   private troupes = new Map<string, Troupe | 'wait' | 'none'>();
   private known = new Map<number, { body: string; kind: Kind; woman: boolean; s: Someone }>();
   /** People drawn on this picture and where, for whoever clicks on them: id, x, y, z. */
   private spots: number[] = [];
-  private most = 0;
-  private count = 0;
+  /** Rank of the machine, and how many whole and half bodies were drawn on this picture. */
+  private rank = 0;
+  private count = [0, 0];
+  /** Level of detail this height on the screen asks for. */
+  private grade = 2;
+  private lit = false;
   private tick = 0;
   private dt = 0;
   private last = 0;
@@ -346,12 +466,32 @@ export class Crowd {
   get ready() {
     return ready();
   }
-  /** `most`: people drawn this way at the same time. */
-  open(most: number, shadows: boolean) {
-    this.most = most;
-    if (most) void library();
-    for (const t of this.troupes.values()) if (typeof t !== 'string') t.mesh.castShadow = shadows;
+  /** `rank`: 0 for a modest machine, 1 for a good one, 2 for a strong one. */
+  open(rank: number, shadows: boolean) {
+    this.rank = rank;
     this.shadows = shadows;
+    void library();
+    const lit = rank > 0;
+    for (const t of this.troupes.values())
+      if (typeof t !== 'string')
+        for (const p of t.parts) {
+          p.mesh.castShadow = shadows;
+          if (lit !== this.lit) {
+            (p.mesh.material as T.Material).dispose();
+            p.mesh.material = this.cloth(t.look, t.map, lit);
+          }
+        }
+    this.lit = lit;
+  }
+  /** Modest machines are spared the reflections, not the clothes. */
+  private cloth(l: Look, map: T.DataTexture, lit: boolean): T.Material {
+    const o = { map: l.small, side: T.DoubleSide, alphaTest: 0.4 };
+    return bending(
+      lit ? new T.MeshStandardMaterial({ ...o, roughness: 0.9 }) : new T.MeshLambertMaterial(o),
+      map,
+      true,
+      l.tall,
+    );
   }
   private shadows = true;
   /** How cold it is, from 0 to 1: people dress for it. */
@@ -360,12 +500,31 @@ export class Crowd {
     for (let i = 0; i < this.spots.length; i += 4)
       f(this.spots[i], this.spots[i + 1], this.spots[i + 2], this.spots[i + 3]);
   }
-  begin(sec: number) {
-    this.spots.length = this.count = 0;
+  /** `cell`: points of the screen one cell takes. `eye`: a player on the ground, who sees each one at their distance. */
+  begin(sec: number, cell: number, eye: { x: number; z: number } | null = null) {
+    this.grade = gradeOf(cell);
+    this.eye = eye;
+    this.spots.length = this.count[0] = this.count[1] = 0;
     this.dt = Math.min(0.1, Math.max(0.001, sec - this.last));
     this.last = sec;
     this.tick++;
-    for (const t of this.troupes.values()) if (typeof t !== 'string') t.n = 0;
+    for (const t of this.troupes.values()) if (typeof t !== 'string') for (const p of t.parts) p.n = 0;
+  }
+  private eye: { x: number; z: number } | null = null;
+  /** Level of detail of somebody standing there, within what the machine can do. */
+  private level(x: number, z: number): number {
+    let g = this.grade;
+    if (this.eye) {
+      const d = Math.hypot(x - this.eye.x, z - this.eye.z);
+      g = d < 3 ? 0 : d < 9 ? 1 : 2;
+    }
+    while (g < 2 && this.count[g] >= SHARES[this.rank][g]) g++;
+    if (g < 2) this.count[g]++;
+    return g;
+  }
+  /** Room for `n` people of this body: streets fill up, and nobody is left out. */
+  private room(p: Part, n: number) {
+    [p.frames, p.dress] = roomier(p.mesh, ['aFrame', 'aDress'], n);
   }
   /** Fetches a body, three at a time: nobody waits for it. */
   private hire(id: string) {
@@ -375,31 +534,28 @@ export class Crowd {
     body(id)
       .then(async (l) => {
         const { map, reels } = await reel(l),
-          g = l.far.clone(),
-          frames = new T.InstancedBufferAttribute(new Float32Array(MOST * 4), 4),
-          dress = new T.InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
-        frames.setUsage(T.DynamicDrawUsage);
-        dress.setUsage(T.DynamicDrawUsage);
-        g.setAttribute('aFrame', frames);
-        g.setAttribute('aDress', dress);
-        const mesh = new T.InstancedMesh(
-          g,
-          bending(
-            new T.MeshStandardMaterial({ map: l.small, roughness: 0.9, side: T.DoubleSide, alphaTest: 0.4 }),
-            map,
-            true,
-            l.tall,
-          ),
-          MOST,
-        );
-        mesh.customDepthMaterial = bending(new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }), map, false);
-        mesh.count = 0;
-        mesh.frustumCulled = false;
-        mesh.castShadow = this.shadows;
-        mesh.receiveShadow = true;
-        mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(MOST * 3), 3);
-        this.scene.add(mesh);
-        this.troupes.set(id, { look: l, mesh, frames, dress, reels, map, n: 0, size: l.rest[1] / 89.5 });
+          shade = bending(new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }), map, false),
+          parts = [l.far.index!, ...LODS(id)].map((index): Part => {
+            const g = new T.BufferGeometry(),
+              four = () => new T.InstancedBufferAttribute(new Float32Array(FIRST * 4), 4).setUsage(T.DynamicDrawUsage),
+              [frames, dress] = [four(), four()] as T.InstancedBufferAttribute[];
+            // The vertices are shared by the three: only the list of triangles differs.
+            for (const [k, a] of Object.entries(l.far.attributes)) g.setAttribute(k, a);
+            g.setIndex(index);
+            g.setAttribute('aFrame', frames);
+            g.setAttribute('aDress', dress);
+            const mesh = new T.InstancedMesh(g, this.cloth(l, map, this.lit), FIRST);
+            mesh.customDepthMaterial = shade;
+            mesh.count = 0;
+            mesh.visible = !this.hidden;
+            mesh.frustumCulled = false;
+            mesh.castShadow = this.shadows;
+            mesh.receiveShadow = true;
+            mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(FIRST * 3), 3);
+            this.scene.add(mesh);
+            return { mesh, frames, dress, n: 0 };
+          });
+        this.troupes.set(id, { look: l, parts, reels, map, size: l.rest[1] / 89.5 });
       })
       .catch(() => this.troupes.set(id, 'none'))
       .finally(() => {
@@ -407,40 +563,59 @@ export class Crowd {
       });
   }
   /**
-   * The body of somebody: the same one for life. Until its file is there they keep the simple figure, which wears the same
-   * clothes: a body lent by somebody else would change them twice.
+   * The body of somebody: the same one for life. During the first seconds, while files arrive, they borrow one of the same
+   * trade and wear their own clothes over it.
    */
   private cast(key: number, { kind, woman, body }: Dress): { t: Troupe; s: Someone } | null {
     const k = this.known.get(key),
-      had = body ?? (k?.kind === kind && k.woman === woman ? k.body : bodyFor(key, kind, woman).id),
+      had = body ?? (k?.body && k.kind === kind && k.woman === woman ? k.body : bodyFor(key, kind, woman).id),
       t = this.troupes.get(had);
     if (!t) this.hire(had);
-    if (!t || typeof t === 'string') return null;
+    if (!t || typeof t === 'string') {
+      const lent = this.stand(kind, woman);
+      return lent && { t: lent, s: (k ?? this.know(key, '', kind, woman)).s };
+    }
     if (k?.body === had) return { t, s: k.s };
-    // The movement goes on when they change clothes.
-    const s: Someone = k?.s ?? {
-      id: key,
-      deed: '',
-      t: (mix(key) % 1000) / 90,
-      from: 0,
-      fade: 0,
-      x: Number.NaN,
-      z: 0,
-      v: 0,
-      seen: 0,
-      t0: null,
-      line: 0,
-      a: 0,
-      y: 0,
-      big: [1, 1],
-    };
     // Lent for the day: tomorrow they are themselves again.
-    if (!body || !k) this.known.set(key, { body: had, kind, woman, s });
-    return { t, s };
+    return { t, s: body && k ? k.s : this.know(key, had, kind, woman).s };
+  }
+  /** Notes who wears which body. The movement goes on when they change clothes. */
+  private know(key: number, body: string, kind: Kind, woman: boolean) {
+    const s: Someone = this.known.get(key)?.s ?? {
+        id: key,
+        deed: '',
+        t: (mix(key) % 1000) / 90,
+        from: 0,
+        fade: 0,
+        x: Number.NaN,
+        z: 0,
+        v: 0,
+        seen: 0,
+        t0: null,
+        line: 0,
+        a: 0,
+        y: 0,
+        big: [1, 1],
+      },
+      q = { body, kind, woman, s };
+    this.known.set(key, q);
+    return q;
+  }
+  /** A body of the same trade that is already there, or failing that of the same sex. */
+  private stand(kind: Kind, woman: boolean): Troupe | null {
+    let near: Troupe | null = null;
+    for (const [id, t] of this.troupes) {
+      if (typeof t === 'string') continue;
+      const b = BODY.get(id)!;
+      if (b.kind === kind) return t;
+      if (b.woman === woman && /man/.test(b.kind)) near = t;
+    }
+    return near;
   }
   /**
    * One person. `act`: what they do when they stand still. `size`: 1 for a grown-up at the scale of the map. `lying`:
-   * angle of the body, on a towel. `beat`: speed of the lives on show, 0 on pause. False: use the simple figure.
+   * angle of the body, on a towel. `beat`: speed of the lives on show, 0 on pause. `roll`: leaning into a bend. False:
+   * the first files are still on their way, nobody can be drawn.
    */
   put(
     key: number,
@@ -453,12 +628,14 @@ export class Crowd {
     act: Deed = 'idle',
     lying = 0,
     beat = 1,
+    roll = 0,
   ): boolean {
-    if (!this.ready || this.count >= this.most) return false;
+    if (!this.ready) return false;
     const c = this.cast(key, dress),
       kind = dress.kind;
-    if (!c || c.t.n >= MOST) return false;
+    if (!c) return false;
     const { t, s } = c,
+      part = t.parts[this.level(x, z)],
       jump = Number.isNaN(s.x) || Math.hypot(x - s.x, z - s.z) > 0.5,
       d = jump ? 0 : Math.hypot(x - s.x, z - s.z);
     s.v += (d / this.dt - s.v) * Math.min(1, this.dt * 8);
@@ -468,7 +645,7 @@ export class Crowd {
     s.seen = this.tick;
     // People of the map may be drawn larger than life: their legs are longer too.
     const v = s.v / (TALL * size * t.size),
-      want = (lying || act === 'ski' || act === 'board' ? null : going(v)) ?? act,
+      want = (lying || CARRIED.has(act) ? null : going(v)) ?? act,
       list = DO[want][t.look.woman ? 1 : 0],
       name = list[Math.abs(key) % list.length];
     let r = t.reels.get(name)!;
@@ -484,17 +661,20 @@ export class Crowd {
       s.deed = name;
       r = t.reels.get(name)!;
     }
-    s.t += this.dt * (r.v ? Math.min(2.2, Math.max(0.5, v / r.v)) : Math.min(1.4, beat));
+    // Pedals stop with the wheels.
+    const least = act === 'ride' ? 0 : 0.5;
+    s.t += this.dt * (r.v ? Math.min(2.2, Math.max(least, v / r.v)) : Math.min(1.4, beat));
     s.fade = Math.max(0, s.fade - this.dt / FADE);
-    const i = t.n++,
+    if (part.n >= part.frames.count) this.room(part, part.n * 2);
+    const i = part.n++,
       f = (s.t / r.s) * r.n,
       k = Math.floor(f);
     this.m4.compose(
       this.p.set(x, y, z),
-      this.q.setFromEuler(this.e.set(lying, a, 0, 'YXZ')),
+      this.q.setFromEuler(this.e.set(lying, a, roll, 'YXZ')),
       this.s.set(TALL * size * dress.wide, TALL * size * dress.tall, TALL * size * dress.wide),
     );
-    t.mesh.setMatrixAt(i, this.m4);
+    part.mesh.setMatrixAt(i, this.m4);
     s.t0 = t;
     s.line = r.at + (k % r.n);
     s.a = a;
@@ -502,19 +682,18 @@ export class Crowd {
     s.big = [TALL * size * dress.wide, TALL * size * dress.tall];
     // Two people with the same coat never have quite the same one: the shader keeps skin and hair out of it.
     const warm = against(key, kind, act, this.cold);
-    if (s.fade > 0) t.frames.setXYZW(i, r.at + (k % r.n), s.from, s.fade, warm);
-    else t.frames.setXYZW(i, r.at + (k % r.n), r.at + ((k + 1) % r.n), f - k, warm);
+    if (s.fade > 0) part.frames.setXYZW(i, r.at + (k % r.n), s.from, s.fade, warm);
+    else part.frames.setXYZW(i, r.at + (k % r.n), r.at + ((k + 1) % r.n), f - k, warm);
     // A uniform keeps the colours it was photographed in; everything else is dyed.
-    if (UNIFORM.test(kind)) t.dress.setXYZW(i, 0x575757, dress.grey, 7, dress.skin);
+    if (UNIFORM.test(kind)) part.dress.setXYZW(i, 0x575757, dress.grey, 7, dress.skin);
     else {
       this.c.setHSL(...dress.low);
       const low = packRgb(this.c.r, this.c.g, this.c.b);
-      t.dress.setXYZW(i, low, dress.grey, CUTS.indexOf(dress.cut) + 8 * HATS.indexOf(dress.hat), dress.skin);
+      part.dress.setXYZW(i, low, dress.grey, CUTS.indexOf(dress.cut) + 8 * HATS.indexOf(dress.hat), dress.skin);
     }
     if (UNIFORM.test(kind)) this.c.setScalar(0.34);
     else this.c.setHSL(...dress.top);
-    t.mesh.setColorAt(i, this.c);
-    this.count++;
+    part.mesh.setColorAt(i, this.c);
     if (key > 0) this.spots.push(key, x, y, z);
     return true;
   }
@@ -539,19 +718,22 @@ export class Crowd {
     };
   }
   end() {
-    for (const t of this.troupes.values()) {
-      if (typeof t === 'string') continue;
-      t.mesh.count = t.n;
-      if (!t.n) continue;
-      t.mesh.instanceMatrix.needsUpdate =
-        t.frames.needsUpdate =
-        t.dress.needsUpdate =
-        t.mesh.instanceColor!.needsUpdate =
-          true;
-    }
+    for (const t of this.troupes.values())
+      if (typeof t !== 'string')
+        for (const p of t.parts) {
+          p.mesh.count = p.n;
+          if (!p.n) continue;
+          for (const a of [p.mesh.instanceMatrix, p.frames, p.dress, p.mesh.instanceColor!]) {
+            a.clearUpdateRanges();
+            a.addUpdateRange(0, p.n * a.itemSize);
+            a.needsUpdate = true;
+          }
+        }
     if (this.tick % 600 === 0) for (const [k, { s }] of this.known) if (s.seen < this.tick - 900) this.known.delete(k);
   }
+  private hidden = false;
   hide(on: boolean) {
-    for (const t of this.troupes.values()) if (typeof t !== 'string') t.mesh.visible = !on;
+    this.hidden = on;
+    for (const t of this.troupes.values()) if (typeof t !== 'string') for (const p of t.parts) p.mesh.visible = !on;
   }
 }

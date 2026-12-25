@@ -27,11 +27,12 @@ import { wake } from './boats.ts';
 import { Raw } from './build.ts';
 import { Convoys } from './convoy.ts';
 import { Dust, disc, fireball, soft } from './dust.ts';
+import { FOOT, stroke } from './excavator.ts';
 import { CLOSE_UP, Field, type PutVehicle } from './field.ts';
 import { FOLK, GAIT, stroll } from './gaits.ts';
 import { Gale } from './gale.ts';
 import { Garrisons } from './garrison.ts';
-import { PENS, rides } from './leisure.ts';
+import { type Clocks, PENS, phase, rides } from './leisure.ts';
 import { Menagerie } from './menagerie.ts';
 import { gear, MAST } from './models.ts';
 import type { Sign } from './parade.ts';
@@ -196,6 +197,17 @@ export class Life {
   private boats: Boat[] = [];
   private foam!: T.InstancedMesh;
   readonly zoo: Menagerie;
+  /** Clocks of the rides of each funfair in sight: train, carousel, tower. */
+  readonly fairs = new Map<number, Clocks>();
+  /** Seconds since the last picture, on the clock of the town. */
+  private step = 0;
+  /** A ride that is running ends its run, even when it rains or when the park closes: then it stays at its platform. */
+  private fairClock(id: number, open: boolean): Clocks {
+    let t = this.fairs.get(id);
+    if (!t) this.fairs.set(id, (t = [id * 7, id * 11, id * 5]));
+    for (const i of [0, 1, 2]) if (open || !phase(t[i], i)[1]) t[i] += this.step;
+    return t;
+  }
   private was = 0;
   private aloft = 0;
   private fly = 5;
@@ -244,7 +256,9 @@ export class Life {
       ['heli', 80],
       ['rotor', 80],
       ['digger', 60],
-      ['arm', 60],
+      ['house', 60],
+      ['boom', 60],
+      ['stick', 60],
       ['art', 120],
       ['air', 80],
       ['ship', 80],
@@ -714,22 +728,19 @@ export class Life {
       this.v.below,
     );
     this.yards.update(sec, Math.min(0.1, sec - this.last), tx, tz, this.v.zoom, this.v.yaw, night, this.v.below);
-    for (const [x, y, z, a, reach] of [...this.ruins.diggers(sec), ...this.yards.digging]) {
-      this.put('digger', dig, x, y, z, a);
-      this.put(
-        'arm',
-        dig++,
-        x + Math.sin(a) * 0.07,
-        y + 0.12,
-        z + Math.cos(a) * 0.07,
-        a,
-        1,
-        undefined,
-        0.35 - reach * 0.75,
-      );
+    // `way`: where the tracks point, when the house has turned on them.
+    for (const [x, y, z, a, reach, way = a] of [...this.ruins.diggers(sec), ...this.yards.digging]) {
+      const arm = stroke(reach),
+        at = (side: number, on: number) =>
+          [x + Math.cos(a) * side + Math.sin(a) * on, z - Math.sin(a) * side + Math.cos(a) * on] as const,
+        [bx, bz] = at(FOOT.x, FOOT.z),
+        [sx, sz] = at(FOOT.x, arm.pin[0]);
+      this.put('digger', dig, x, y, z, way);
+      this.put('house', dig, x, y, z, a);
+      this.put('boom', dig, bx, y + FOOT.y, bz, a, 1, undefined, arm.boom);
+      this.put('stick', dig++, sx, y + arm.pin[1], sz, a, 1, undefined, arm.stick);
     }
-    this.done('digger', dig);
-    this.done('arm', dig);
+    for (const k of ['digger', 'house', 'boom', 'stick']) this.done(k, dig);
     if (this.v.below) {
       for (const k in this.m) this.m[k].count = 0;
       this.jets.count = this.beams.count = this.foam.count = 0;
@@ -747,6 +758,7 @@ export class Life {
     const lived = this.v.lived,
       step = Math.min(0.2, Math.max(0, lived - this.was));
     this.was = lived;
+    this.step = step;
     this.wildlife(sec, dt, near);
     this.zoo.update(lived, step, sec, night);
     this.harbour(lived, step, sec);
@@ -884,7 +896,7 @@ export class Life {
         }
       } else if (b.type === 'fair') {
         // Closed for the night, in the rain, or without staff: everything waits at the station.
-        rides(b.on && calm ? this.v.lived + b.id * 7 : b.id * 7, (m, u, up, w, ry, rx, col) =>
+        rides(this.fairClock(b.id, !!b.on && calm), (m, u, up, w, ry, rx, col) =>
           this.put(m, n[m]++, X + u * c + w * s, y + up, Z - u * s + w * c, rot + ry, 1, col, rx),
         );
       } else if (b.type === 'zoo') {
@@ -1271,7 +1283,7 @@ export class Life {
     this.field.people.eye = on && this.v.pilot.level ? this.v.pilot.cam.position : close ? this.v.target : null;
     this.v.cast.reach = close ? 12 : 5;
     this.field.foot = on ? 1 : Math.min(1, Math.max(0.68, 0.68 + (this.v.zoom - 11) * 0.03));
-    this.field.people.begin(sec);
+    this.field.people.begin(sec, this.v.cell);
     this.garrisons.begin();
     for (const u of S.units.values()) {
       if (u.b) {

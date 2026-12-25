@@ -1,5 +1,6 @@
 /** Army on the move: vehicles and squads added in 0.8, facing +z. White parts take the colour of the city. */
 import * as T from 'three';
+import * as digger from './excavator.ts';
 import { sapper } from './fleet.ts';
 import type { Kit } from './models.ts';
 
@@ -103,45 +104,18 @@ export function troop(q: Kit, k: string): boolean {
         .box(0, 0.156, 0.02, 0.06, 0.006, 0.05, '#ffffff');
       return true;
     }
-    case 'heli': {
-      const g = new T.SphereGeometry(0.075, 10, 7);
-      g.scale(0.85, 0.95, 1.75);
-      g.translate(0, 0.075, 0.03);
-      q.add(g, GREEN)
-        .box(0, 0.085, 0.125, 0.07, 0.05, 0.05, '#26445a')
-        .box(0, 0.085, -0.2, 0.028, 0.03, 0.26, GREEN)
-        .box(0, 0.09, -0.31, 0.012, 0.11, 0.05, '#ffffff')
-        .box(0.012, 0.14, -0.31, 0.004, 0.012, 0.1, GUN)
-        .box(0, 0.06, 0.01, 0.3, 0.012, 0.05, DARK)
-        .cyl(0, 0.14, 0.02, 0.012, 0.01, 0.045, GUN, 6);
-      for (const s of [-1, 1])
-        q.box(s * 0.12, 0.03, 0.02, 0.034, 0.034, 0.11, '#3f4538')
-          .box(s * 0.055, 0, 0.02, 0.01, 0.01, 0.2, GUN)
-          .box(s * 0.05, 0, 0.06, 0.008, 0.03, 0.008, GUN)
-          .box(s * 0.05, 0, -0.03, 0.008, 0.03, 0.008, GUN);
-      q.box(0, 0.012, 0.13, 0.02, 0.02, 0.07, GUN);
-      return true;
-    }
-    // Works: a demolition digger, whose arm is a model of its own.
+    // Works: an excavator in four parts, see excavator.ts.
     case 'digger':
-      tracks(q, 0.075, 0.045, 0.25);
-      q.box(0, 0.09, -0.02, 0.15, 0.06, 0.19, '#e8a321')
-        .box(-0.035, 0.15, 0.03, 0.07, 0.075, 0.08, '#e8a321')
-        .box(-0.035, 0.165, 0.072, 0.056, 0.045, 0.004, '#26323d')
-        .box(0, 0.1, -0.13, 0.14, 0.07, 0.05, '#3a3f45');
+      digger.tracks(q);
       return true;
-    case 'arm': {
-      const boom = new T.BoxGeometry(0.026, 0.034, 0.27),
-        fore = new T.BoxGeometry(0.022, 0.026, 0.19);
-      boom.rotateX(-0.75);
-      boom.translate(0.03, 0.09, 0.1);
-      fore.rotateX(0.85);
-      fore.translate(0.03, 0.12, 0.27);
-      q.add(boom, '#e8a321').add(fore, '#e8a321').box(0.03, 0.015, 0.31, 0.07, 0.05, 0.05, '#3a3f45');
+    case 'house':
+      digger.house(q);
       return true;
-    }
-    case 'rotor':
-      for (let i = 0; i < 4; i++) q.box(0, 0, 0, 0.022, 0.006, 0.62, '#3a3f45', 0, (i * Math.PI) / 4);
+    case 'boom':
+      digger.boom(q);
+      return true;
+    case 'stick':
+      digger.stick(q);
       return true;
   }
   return false;
