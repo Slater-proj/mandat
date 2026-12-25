@@ -603,13 +603,7 @@ class Actor {
     for (const p of this.p) p.y -= low;
   }
   /** Rifle: at the shoulder when `aim` is 1, across the chest when 0. */
-  private carry(
-    kind: Model,
-    aim: number,
-    pitch: number,
-    lay: number,
-    arms: (k: Model) => T.Object3D,
-  ) {
+  private carry(kind: Model, aim: number, pitch: number, lay: number, arms: (k: Model) => T.Object3D) {
     if (!this.gun || this.model !== kind) {
       if (this.gun) this.scene.remove(this.gun);
       this.model = kind;

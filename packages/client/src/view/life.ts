@@ -417,6 +417,7 @@ export class Life {
   private convoys: Convoys;
   private rockets: Rockets;
   private boom(f: FxDTO) {
+    this.v.pilot?.war?.hear(f);
     const window = this.garrisons.hear(f, performance.now() / 1000);
     if (!window) this.field.hear(f, performance.now() / 1000);
     const t = performance.now() / 1000 + Math.random() * 0.5;

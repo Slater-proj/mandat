@@ -56,7 +56,7 @@ export const NAMES: Record<Machine, string> = {
 };
 const CLOTHES = ['#4f7cac', '#b5523b', '#5f8d5a', '#d8b04a', '#8a5a83', '#e8e4da'],
   mobile = matchMedia('(pointer: coarse)').matches;
-type Pad = 'go' | 'back' | 'left' | 'right' | 'up' | 'down' | 'tip' | 'run' | 'fire' | 'aim';
+type Pad = 'go' | 'back' | 'left' | 'right' | 'up' | 'down' | 'tip' | 'run';
 /** Physical keys, so that WASD and ZQSD are the same place on the keyboard. */
 const KEYS: Record<string, Pad> = {
   KeyW: 'go',
@@ -113,7 +113,7 @@ export class Pilot {
   private saloon: Saloon | null = null;
   private fleet: { d: Digger; rig: Rig }[] = [];
   /** At war: a unit led in person. */
-  private war: Fighter | null = null;
+  war: Fighter | null = null;
   /** The computer is too weak: the player decides, knowing it. */
   gate: { power: Power; go: () => void } | null = null;
   private warned = false;
@@ -133,12 +133,14 @@ export class Pilot {
     this.dust = new Dust(v.scene);
     addEventListener('keydown', (e) => {
       if (!this.dash || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? '')) return;
+      if (this.war) {
+        // Escape leaves the mouse, and the page keeps its own shortcuts.
+        if (!e.metaKey && !e.altKey && this.war.hands.key(e.code, true)) e.preventDefault();
+        return;
+      }
       const k = KEYS[e.code];
       if (k) this.held.set(k, 1);
-      else if (e.code === 'KeyV' || (e.code === 'KeyC' && !this.war?.foot)) this.swap();
-      else if (e.code === 'KeyC' || e.code === 'ControlLeft') this.crouch();
-      else if (e.code === 'KeyR') this.war?.reload();
-      else if (e.code === 'KeyG') this.grenade();
+      else if (e.code === 'KeyV' || e.code === 'KeyC') this.swap();
       else if (/^Digit[1-5]$/.test(e.code)) this.ride(MACHINES[+e.code[5] - 1]);
       else if (e.code === 'KeyX') this.arm();
       else if (e.code === 'KeyF') this.step();
@@ -147,13 +149,17 @@ export class Pilot {
       e.preventDefault();
     });
     addEventListener('keyup', (e) => {
+      this.war?.hands.key(e.code, false);
       const k = KEYS[e.code];
       if (k) this.held.delete(k);
     });
-    addEventListener('blur', () => this.held.clear());
+    addEventListener('blur', () => {
+      this.held.clear();
+      this.war?.hands.free();
+    });
     // At war and on foot, the mouse is the head; at war, it is the trigger too.
     const el = v.canvas,
-      button = (n: number): Pad | null => (n === 0 ? 'fire' : n === 2 ? 'aim' : null);
+      button = (n: number) => (n === 0 ? 'fire' : n === 2 ? 'aim' : null);
     el.addEventListener('pointerdown', (e) => {
       if (!this.grabs || e.pointerType !== 'mouse') return;
       if (document.pointerLockElement !== el) {
@@ -164,11 +170,18 @@ export class Pilot {
     });
     el.addEventListener('mousedown', (e) => {
       const k = button(e.button);
-      if (this.war && k && document.pointerLockElement === el) this.held.set(k, 1);
+      if (k && document.pointerLockElement === el) this.war?.hands.press(k, true);
     });
     addEventListener('mouseup', (e) => {
       const k = button(e.button);
-      if (k) this.held.delete(k);
+      if (k) this.war?.hands.press(k, false);
+    });
+    let notch = 0;
+    el.addEventListener('wheel', (e) => {
+      // One weapon for one turn of the finger, however many events it makes.
+      if (!this.war || e.timeStamp - notch < 220) return;
+      notch = e.timeStamp;
+      this.war.hands.tap('swap');
     });
     addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== el) return;
@@ -231,15 +244,6 @@ export class Pilot {
     this.orbit.h = Math.max(-0.35, Math.min(1.1, this.orbit.h + dy * 0.004));
   }
 
-  crouch() {
-    this.war?.foot?.duck();
-  }
-  grenade() {
-    this.war?.grenade(performance.now() / 1000);
-  }
-  reload() {
-    this.war?.reload();
-  }
   /** The picture is too slow: a lighter scenery first. False when nothing is left to give up here. */
   slower(fps: number): boolean {
     if (performance.now() - this.since < 6000) return true;
@@ -318,7 +322,16 @@ export class Pilot {
     const p = this.war?.pose();
     if (!p || this.eye === 'seat') return;
     const b = this.war!.body;
-    people.put(this.war!.k === 'rocket' ? 'gunner' : 'soldier', b.x, b.y, b.z, b.a, 1, p, TEAM[(S.me?.city ?? 0) % 4]);
+    people.put(
+      this.war!.gun.spec.model === 'tube' ? 'gunner' : 'soldier',
+      b.x,
+      b.y,
+      b.z,
+      b.a,
+      1,
+      p,
+      TEAM[(S.me?.city ?? 0) % 4],
+    );
   }
   /** Where the headlights of the player shine from, and which way. */
   beam(): { x: number; y: number; z: number; a: number } | null {
@@ -340,9 +353,14 @@ export class Pilot {
     if (!this.level) return;
     const f = this.war?.foot,
       o = this.war?.pose();
+    if (seat && this.war?.blind) {
+      // An eye against a lens sees neither hands nor boots.
+      this.dressed = true;
+      return;
+    }
     if (f && o) {
       const b = this.war!.body,
-        gun = this.war!.k === 'rocket' ? 'tube' : 'rifle';
+        gun = this.war!.gun.spec.model ?? 'rifle';
       this.dressed = put(
         {
           key: 'me',
@@ -684,23 +702,12 @@ export class Pilot {
         0.28,
         1 - uni.snow.value * 0.6 - uni.ice.value * 0.3 - (/rain|storm|hail/.test(W.kind) ? 0.22 : 0),
       ),
-      solid: (x, z) => {
-        const X = Math.floor(x),
-          Z = Math.floor(z);
-        if (!inMap(X, Z) || x < 0.4 || z < 0.4 || x > MAP - 0.4 || z > MAP - 0.4) return true;
-        const i = idx(X, Z),
-          b = S.at[i] ? S.buildings.get(S.at[i]) : undefined,
-          e = 0.09;
-        if (b && b.type !== 'park') return x > b.x + e && x < b.x + b.n - e && z > b.y + e && z < b.y + b.n - e;
-        if (S.road[i]) return false;
-        if (S.wall[i]) return true;
-        if (v.yAt(x, z) < SEA - 0.08) return true;
-        for (let k = 0, n = v.stems(i); k < n; k++) {
-          const [a, c] = v.trunk(i, k);
-          if ((a - x) ** 2 + (c - z) ** 2 < 0.0025) return true;
-        }
-        return false;
-      },
+      // Walls, hedges and trunks as they are drawn; water up to the knees at most.
+      solid: (x, z) =>
+        v.solids.solid(x, z) ||
+        (!S.road[idx(Math.floor(x), Math.floor(z))] &&
+          !S.at[idx(Math.floor(x), Math.floor(z))] &&
+          v.yAt(x, z) < SEA - 0.08),
     };
   }
   /** One step of the ride, by slices of a sixtieth of a second whatever the pace of the picture. */
@@ -733,7 +740,7 @@ export class Pilot {
     while (this.left >= 1 / 60) {
       this.left -= 1 / 60;
       if (this.war) {
-        if (this.fight(sec)) continue;
+        if (this.war.step(this.streets(), 1 / 60, sec)) continue;
         toast('Votre unité est tombée au combat', true);
         return this.close();
       }
@@ -826,23 +833,6 @@ export class Pilot {
     this.motor?.set(rev, work, rub, S.opts.sound && d.kind !== 'foot' ? S.opts.volume : 0);
     this.dust.update(sec);
     this.film(dt);
-  }
-  private fight(sec: number) {
-    const h = this.held;
-    return this.war!.step(
-      {
-        go: this.axis('go', 'back'),
-        turn: this.axis('right', 'left'),
-        up: this.axis('up', 'down'),
-        run: h.has('run'),
-        jump: h.has('tip'),
-        fire: h.has('fire'),
-        aim: h.has('aim'),
-      },
-      this.streets(),
-      1 / 60,
-      sec,
-    );
   }
   private build(go: number, turn: number, tip: boolean) {
     const m = this.digger!,
@@ -1102,54 +1092,14 @@ export class Pilot {
     const w = this.war!,
       cam = this.cam,
       b = w.body,
-      d = w.ray(),
-      seat = this.eye === 'seat',
-      k = w.aiming,
-      sx = -Math.cos(w.a),
-      sz = Math.sin(w.a);
-    let wide = 68;
-    if (w.foot && seat) {
-      const f = w.foot,
-        bob = f.aloft || f.low === 2 ? 0 : Math.abs(Math.cos(f.p)) * Math.min(1, f.v * 2.4) * 0.0035 * (1 - k * 0.7);
-      this.seat.set(b.x + sx * Math.sin(f.p) * 0.0012, b.y + f.eye - bob, b.z + sz * Math.sin(f.p) * 0.0012);
-      wide = 72 - k * 34 + (f.v > 0.45 ? 5 : 0);
-    } else if (w.foot) {
-      const far = this.free(b, w.foot.eye + 0.06, d, 0.52 - k * 0.24);
-      this.seat.set(b.x - d[0] * far + sx * 0.07, b.y + w.foot.eye + 0.055 - d[1] * far, b.z - d[2] * far + sz * 0.07);
-      wide = 62 - k * 18;
-    } else if (w.hull) {
-      const far = this.free(b, 0.42, d, seat ? 0 : 1.15 - k * 0.3);
-      if (seat) this.seat.set(b.x + d[0] * 0.12 + sx * 0.05, b.y + 0.27, b.z + d[2] * 0.12 + sz * 0.05);
-      else this.seat.set(b.x - d[0] * far, b.y + 0.44 - d[1] * far, b.z - d[2] * far);
-      wide = seat ? 46 - k * 30 : 58 - k * 28;
-    } else {
-      const c = w.copter!;
-      if (seat) this.seat.set(b.x + Math.sin(c.a) * 0.21, b.y + 0.075, b.z + Math.cos(c.a) * 0.21);
-      else this.seat.set(b.x - d[0] * 1.5, b.y + 0.42 - d[1] * 1.5, b.z - d[2] * 1.5);
-      wide = 64 - k * 30;
-    }
-    const g = this.v.yAt(this.seat.x, this.seat.z) + 0.03;
-    if (this.seat.y < g) this.seat.y = g;
-    cam.aspect = innerWidth / innerHeight;
-    const want = wide * (cam.aspect < 1 ? 1.2 : 1);
-    cam.fov += (want - cam.fov) * (this.fresh ? 1 : 1 - Math.exp(-dt * 14));
+      d = w.ray();
+    w.sight(cam, this.eye === 'seat', dt, Math.min(1, this.left * 60));
     this.fresh = false;
-    cam.near = w.foot && seat ? 0.006 : 0.02;
-    cam.position.copy(this.seat);
-    cam.up.set(0, 1, 0);
-    cam.lookAt(this.seat.x + d[0], this.seat.y + d[1], this.seat.z + d[2]);
-    if (w.copter && seat) cam.rotateZ(-w.copter.roll);
     this.tremble();
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     this.v.target.set(b.x, 1, b.z);
     this.v.yaw = this.v.yawTo = Math.atan2(-d[0], -d[2]);
-  }
-  /** How far back the camera can go without entering a house. */
-  private free(b: { x: number; z: number }, up: number, d: [number, number, number], far: number) {
-    const t = this.streets();
-    for (let k = far; k > 0.12; k *= 0.82) if (up < 0 || !t.solid(b.x - d[0] * k, b.z - d[2] * k)) return k;
-    return Math.min(far, 0.12);
   }
   private v3 = new T.Vector3();
   /** The player among the actors of the street: kind, id, place, heading, pitch, lean, walking or not. */

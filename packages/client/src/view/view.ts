@@ -60,13 +60,13 @@ import {
   type TripDTO,
   taken,
   trace,
+  UNITS,
   UNMOWN,
   VEINS,
   WATER,
   wearOf,
   whiteAt,
   YOUNG,
-  UNITS,
 } from '@mandat/shared';
 import * as T from 'three';
 import { type Level, measure } from '../drive/power.ts';
@@ -170,8 +170,8 @@ import { Scenery } from './scenery.ts';
 import { type Figure, seaside } from './seaside.ts';
 import { atWork, LIFT, roll } from './sirens.ts';
 import { type Felled, Site } from './site.ts';
-import { Steps } from './steps.ts';
 import { type Bulk, bulkOf, MAN, Solids, TRACKED } from './solids.ts';
+import { Steps } from './steps.ts';
 import { Streams } from './streams.ts';
 import { facing, HGV, onAvenue, planOf, Traffic } from './traffic.ts';
 import { HOLDS, LISTENING, type Moment, moment, place, platform, reply, Seats, shut } from './tribune.ts';
@@ -2278,6 +2278,12 @@ export class View {
     this.life.shake = Math.max(this.life.shake, k);
   }
   readonly solids = new Solids(this);
+  /** Soldiers on their feet around a point, one by one. */
+  men(x: number, z: number): Bulk[] {
+    return this.life.field
+      .standing(x, z)
+      .map((m) => ({ x: m.x, z: m.z, a: m.a, y: this.yRoad(m.x, m.z) - 0.02, ...MAN, unit: -1 }));
+  }
   /** Vehicles around the player, as drawn on the last frame. */
   near(p: { x: number; z: number }, me: number): Bulk[] {
     const l: Bulk[] = [];
@@ -2288,8 +2294,9 @@ export class View {
           x = e[i * 16 + 12],
           z = e[i * 16 + 14];
         if (Math.abs(x - p.x) + Math.abs(z - p.z) > 0.8) continue;
-        const g = this.actors[k].geometry,
-          b = g.boundingBox ?? (g.computeBoundingBox(), g.boundingBox!),
+        const g = this.actors[k].geometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        const b = g.boundingBox!,
           big = Math.hypot(e[i * 16 + 4], e[i * 16 + 5], e[i * 16 + 6]);
         l.push({
           x,

@@ -3,10 +3,10 @@ import * as I from 'lucide-preact';
 import type { JSX } from 'preact';
 import { MACHINES, type Machine } from '../drive/digger.ts';
 import { toast, useS } from '../state.ts';
-import type { Scope } from '../view/fighter.ts';
 import { NAMES } from '../view/pilot.ts';
 import type { View } from '../view/view.ts';
 import { eur } from './bits.tsx';
+import { War } from './war.tsx';
 
 type Pad = Parameters<View['pilot']['press']>[0];
 const touch = matchMedia('(pointer: coarse)').matches;
@@ -22,27 +22,6 @@ type Keys = [string, string][];
 /** What each key does, for the seat the player is in. */
 function guide(d: NonNullable<View['pilot']['dash']>): Keys {
   const eye: Keys = [['V', 'changer de vue']];
-  if (d.kind === 'war') {
-    const w = d.war,
-      shoot: Keys = [
-        ['Clic', 'tirer'],
-        ['Clic droit', 'viser'],
-        ['R', 'recharger'],
-      ];
-    if (d.seat === 'foot')
-      return [
-        ['ZQSD', 'marcher'],
-        ['Maj', 'courir'],
-        ['Espace', 'sauter'],
-        ['C', 'accroupi, couché, debout'],
-        ...shoot,
-        ...(w && w.nade > 0 ? ([['G', 'grenade']] as Keys) : []),
-        ...eye,
-      ];
-    if (d.seat === 'hull')
-      return [['Z S', 'avancer, reculer'], ['Q D', 'tourner'], ['Souris', 'tourelle'], ...shoot, ...eye];
-    return [['ZQSD', 'incliner'], ['E A', 'monter, descendre'], ...shoot, ...eye];
-  }
   if (d.kind === 'digger') {
     if (d.tool === 'arm')
       return [
@@ -83,48 +62,6 @@ function guide(d: NonNullable<View['pilot']['dash']>): Keys {
     ...eye,
   ];
 }
-/** Crosshair, hit marker, radar and the red edge of a wound. */
-function Sight({ w }: { w: Scope }) {
-  const t = performance.now(),
-    hurt = Math.max(0, 1 - (t - w.hurt) / 900),
-    ring = 38;
-  return (
-    <>
-      <div class="wound" style={{ opacity: w.hurt ? hurt * 0.8 + (w.hp < 30 ? 0.25 : 0) : 0 }} />
-      <svg class="sight" viewBox="-100 -100 200 200" aria-hidden="true">
-        {!w.aim &&
-          [0, 90, 180, 270].map((a) => (
-            <line key={a} x1={0} x2={0} y1={-w.open - 9} y2={-w.open - 1} transform={`rotate(${a})`} />
-          ))}
-        {w.hit > 0 &&
-          t - w.hit < 180 &&
-          [45, 135, 225, 315].map((a) => (
-            <line key={a} class="hit" x1={0} x2={0} y1={-15} y2={-7} transform={`rotate(${a})`} />
-          ))}
-      </svg>
-      {w.mark && <i class="mark" style={{ left: `${w.mark[0]}px`, top: `${w.mark[1]}px` }} />}
-      <svg class="radar" viewBox="-42 -42 84 84" role="img" aria-label="Radar">
-        <circle r={ring} />
-        <path d="M0-5 4 4 0 2-4 4Z" class="me" />
-        {w.dots.map((o, i) => (
-          <circle key={i} class={o.f ? 'foe' : 'pal'} cx={(o.x / 14) * ring} cy={(-o.y / 14) * ring} r={2.6} />
-        ))}
-      </svg>
-      <div class="card ammo">
-        <b>
-          {w.loading ? 'Recharge' : w.left} <small>/ {w.clip}</small>
-        </b>
-        <small>{w.gun}</small>
-        {w.loading > 0 && (
-          <span class="meter">
-            <i style={{ width: `${w.loading * 100}%` }} />
-          </span>
-        )}
-        {w.nade > 0 && <small>{w.nade >= 1 ? 'Grenade prête' : 'Grenade : patientez'}</small>}
-      </div>
-    </>
-  );
-}
 /** Thumb on the right half of a phone turns the head; these are the buttons around it. */
 export function Controls({ view }: { view: View }) {
   useS();
@@ -135,7 +72,7 @@ export function Controls({ view }: { view: View }) {
     war = d.kind === 'war',
     arm = dig && d.tool === 'arm',
     armed = dig && (d.machine === 'loader' || d.machine === 'shovel'),
-    lifts = (dig && (arm || d.machine === 'loader' || d.machine === 'dozer')) || (war && d.seat === 'air'),
+    lifts = dig && (arm || d.machine === 'loader' || d.machine === 'dozer'),
     hold = (k: Pad, label: string, icon: JSX.Element, cls = '') => (
       <button
         type="button"
@@ -159,20 +96,15 @@ export function Controls({ view }: { view: View }) {
     );
   return (
     <section class="pilot" aria-label="Commandes">
-      {d.war && <Sight w={d.war} />}
+      {p.war && <War war={p.war} seat={d.seat} />}
       <header>
         <div class="card">
           <b>{d.name}</b>
           {d.war && (
-            <>
-              <span class="meter life" role="img" aria-label={`État : ${Math.round(d.war.hp)} %`}>
-                <i style={{ width: `${d.war.hp}%` }} class={d.war.hp < 35 ? 'low' : ''} />
-              </span>
-              <small>
-                {d.war.men ? `${d.war.men} ${d.war.men > 1 ? 'soldats' : 'soldat'}` : `${Math.round(d.speed)} km/h`}
-                {d.war.war ? '' : ', en patrouille : la ville est en paix'}
-              </small>
-            </>
+            <small>
+              {d.seat === 'foot' ? '' : `${Math.round(d.speed)} km/h, `}
+              {d.war.war ? 'en guerre' : 'en patrouille : la ville est en paix'}
+            </small>
           )}
           {dig && (
             <>
@@ -223,7 +155,7 @@ export function Controls({ view }: { view: View }) {
           ))}
         </nav>
       )}
-      {touch ? (
+      {war ? null : touch ? (
         <>
           <div class="pads l">
             {hold('go', arm ? 'Tendre' : 'Avancer', <I.ChevronUp />, 'n')}
@@ -234,12 +166,6 @@ export function Controls({ view }: { view: View }) {
           <div class="pads r">
             {lifts && hold('up', 'Lever', <I.ArrowUpFromLine />)}
             {lifts && hold('down', 'Baisser', <I.ArrowDownToLine />)}
-            {war && hold('fire', 'Tirer', <I.Flame />, 'hot')}
-            {war && hold('aim', 'Viser', <I.Crosshair />)}
-            {war && tap('Recharger', <I.RotateCw />, () => p.reload())}
-            {war && d.seat === 'foot' && hold('run', 'Courir', <I.ChevronsUp />)}
-            {war && d.seat === 'foot' && tap('Se baisser', <I.ArrowDownNarrowWide />, () => p.crouch())}
-            {d.war && d.war.nade > 0 && tap('Grenade', <I.Bomb />, () => p.grenade())}
             {dig && (arm || d.machine === 'loader' || d.machine === 'truck') && hold('tip', 'Vider', <I.PackageOpen />)}
             {armed && tap(arm ? 'Quitter le bras' : 'Prendre le bras', <I.Repeat />, () => p.arm())}
             {!dig && !war && hold('tip', 'Freiner ou courir', <I.OctagonMinus />)}
