@@ -166,6 +166,8 @@ export const Command = z.discriminatedUnion('k', [
     /** Dresses the wounds of the squad; throws smoke at X, Y. */
     aid: z.boolean().optional(),
     smoke: z.boolean().optional(),
+    /** Engineers pile sandbags in front of them, in this direction. */
+    build: z.number().min(-10).max(10).optional(),
     /** Hits on a unit or on a building. */
     n: z.number().int().min(0).max(12).optional(),
     foe: z.number().int().optional(),

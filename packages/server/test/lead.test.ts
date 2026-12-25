@@ -138,4 +138,24 @@ describe('une unité menée par le joueur', () => {
     expect(hp()).toBeLessThan(left);
     expect(u.cd).toBeGreaterThan(6);
   });
+  it('les sapeurs dressent un muret qui protège vraiment ; les autres non', () => {
+    expect(news({ build: 0 }).ok).toBe(false);
+    u.k = 'eng';
+    u.hp = 35;
+    const g = { at: w.at, road: w.road, rail: w.rail, wall: w.wall, tree: w.tree, owner: w.owner, wet: () => false };
+    for (let k = 0; hidden(g, u.x, u.y) && k < 40; k++) u.x += 0.1;
+    const loss = () => {
+      u.hp = 35;
+      u.sup = 0;
+      news({ s: 1, cover: true });
+      wound(w, u, 10);
+      return 35 - u.hp;
+    };
+    const open = loss();
+    u.sup = 0;
+    expect(news({ build: 0 }).ok).toBe(true);
+    expect(loss()).toBeLessThan(open * 0.7);
+    u.sup = 0;
+    expect(news({ build: 1 }).ok).toBe(false);
+  });
 });

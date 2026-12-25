@@ -8,12 +8,16 @@ import {
   cx,
   cy,
   type Ground,
+  gapTo,
+  HUG,
   hidden,
   idx,
   inMap,
   LEAD,
   type LeadRule,
   MEN,
+  PARAPETS,
+  type Parapet,
   UNITS,
   VETERANCY,
   vetOf,
@@ -57,6 +61,7 @@ interface Lead {
   /** Ticks from which wounds can be dressed again, and smoke thrown. */
   aid: number;
   fog: number;
+  build: number;
 }
 /** Not saved: after a restart, units go back to their orders. */
 const leads = new WeakMap<World, Map<number, Lead>>();
@@ -84,6 +89,15 @@ export function veiled(w: World, u: { x: number; y: number }): boolean {
   if (l[0].until <= w.tick) l.shift();
   return l.some((q) => q.until > w.tick && Math.hypot(q.x - u.x, q.y - u.y) < WIDE);
 }
+/** Sandbags piled up by led engineers, one heap in a cell. They last as long as the server runs. */
+const heaps = new WeakMap<World, Map<number, Heap>>();
+type Heap = Pick<Parapet, 'x' | 'y' | 'a' | 'long' | 'wide'>;
+const BUILD = 40,
+  HEAPS = 24;
+const heaped = (w: World, x: number, y: number) => {
+  for (const h of heaps.get(w)?.values() ?? []) if (gapTo(h, x, y) < HUG) return true;
+  return false;
+};
 const ground = (w: World): Ground => ({
   at: w.at,
   road: w.road,
@@ -130,7 +144,20 @@ export function lead(w: World, c: City, q: Extract<Command, { k: 'lead' }>): Res
   if (!l)
     all(w).set(
       u.id,
-      (l = { x: u.x, y: u.y, s: 0, at: w.tick, until: 0, left: 0, nade: 0, hid: false, squad: 0, aid: 0, fog: 0 }),
+      (l = {
+        x: u.x,
+        y: u.y,
+        s: 0,
+        at: w.tick,
+        until: 0,
+        left: 0,
+        nade: 0,
+        hid: false,
+        squad: 0,
+        aid: 0,
+        fog: 0,
+        build: 0,
+      }),
     );
   l.at = w.tick;
   l.s = q.s;
@@ -139,7 +166,8 @@ export function lead(w: World, c: City, q: Extract<Command, { k: 'lead' }>): Res
   if (flies(u) || (!w.wall[i] && !w.isWater(i) && (!w.at[i] || w.buildings.get(w.at[i])?.type === 'park')))
     [l.x, l.y] = [q.x, q.y];
   // Taken at their word about nothing: the wall is on the map, or it is not.
-  l.hid = !!q.cover && hidden(ground(w), l.x, l.y);
+  l.hid = !!q.cover && (hidden(ground(w), l.x, l.y) || heaped(w, l.x, l.y));
+  if (q.build !== undefined) return pile(w, u, l, q.build);
   if (q.aid) return bandage(w, u, l);
   if (q.smoke) return smoke(w, u, l, q);
   return q.n ? fire(w, u, l, r, foe, q) : ok('');
@@ -161,6 +189,23 @@ function smoke(w: World, u: Unit, l: Lead, q: Extract<Command, { k: 'lead' }>): 
   const v = veils.get(w) ?? [];
   v.push({ x: q.X, y: q.Y, until: w.tick + THICK });
   veils.set(w, v);
+  return ok('');
+}
+/** Engineers fill sandbags in front of them: a wall of their own, on open ground. */
+function pile(w: World, u: Unit, l: Lead, a: number): Result {
+  const x = l.x + Math.sin(a) * 0.09,
+    y = l.y + Math.cos(a) * 0.09,
+    X = Math.floor(x),
+    Y = Math.floor(y),
+    i = inMap(X, Y) ? idx(X, Y) : -1;
+  if (u.k !== 'eng' || w.tick < l.build || u.sup > 0.6) return no('');
+  if (i < 0 || w.at[i] || w.road[i] || w.rail[i] || w.wall[i] || w.isWater(i))
+    return no('Pas de place pour un muret ici');
+  const h = heaps.get(w) ?? new Map<number, Heap>();
+  heaps.set(w, h);
+  if (h.size >= HEAPS) h.delete(h.keys().next().value!);
+  h.set(i, { x, y, a, long: PARAPETS.bags.long, wide: PARAPETS.bags.wide });
+  l.build = w.tick + BUILD;
   return ok('');
 }
 /** The other soldiers of the squad fire on their own, or pour bullets on the enemy to keep them down. */

@@ -2,7 +2,6 @@
 
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { carried } from './arms.ts';
 import { ARMY, CAMO, white } from './camo.ts';
 import { Cast, type Who } from './cast.ts';
 import { BODY, type Pose } from './poses.ts';

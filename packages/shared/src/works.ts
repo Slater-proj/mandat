@@ -5,14 +5,14 @@
  */
 import { cx, cy, idx, inMap } from './constants.ts';
 
-export type WorkKind = 'bags' | 'stone' | 'jersey' | 'logs' | 'rock' | 'crates' | 'bales';
-export interface WorkShape {
+export type ParapetKind = 'bags' | 'stone' | 'jersey' | 'logs' | 'rock' | 'crates' | 'bales';
+export interface ParapetShape {
   /** Half length, half thickness, height. */
   long: number;
   wide: number;
   tall: number;
 }
-export const WORKS: Record<WorkKind, WorkShape> = {
+export const PARAPETS: Record<ParapetKind, ParapetShape> = {
   bags: { long: 0.14, wide: 0.032, tall: 0.108 },
   stone: { long: 0.26, wide: 0.024, tall: 0.094 },
   jersey: { long: 0.155, wide: 0.03, tall: 0.092 },
@@ -21,8 +21,8 @@ export const WORKS: Record<WorkKind, WorkShape> = {
   crates: { long: 0.085, wide: 0.045, tall: 0.1 },
   bales: { long: 0.13, wide: 0.062, tall: 0.12 },
 };
-export interface Work extends WorkShape {
-  kind: WorkKind;
+export interface Parapet extends ParapetShape {
+  kind: ParapetKind;
   /** Cell it belongs to: one at most in each. */
   i: number;
   x: number;
@@ -53,10 +53,10 @@ const NEXT = [
     [0, 1],
     [0, -1],
   ] as const,
-  TOWN: WorkKind[] = ['jersey', 'bags', 'crates', 'jersey', 'bags'],
-  FIELDS: WorkKind[] = ['stone', 'stone', 'bales', 'logs', 'bags'],
-  WILD: WorkKind[] = ['rock', 'rock', 'logs', 'stone'];
-export function workAt(g: Ground, i: number): Work | null {
+  TOWN: ParapetKind[] = ['jersey', 'bags', 'crates', 'jersey', 'bags'],
+  FIELDS: ParapetKind[] = ['stone', 'stone', 'bales', 'logs', 'bags'],
+  WILD: ParapetKind[] = ['rock', 'rock', 'logs', 'stone'];
+export function workAt(g: Ground, i: number): Parapet | null {
   if (g.at[i] || g.road[i] || g.rail[i] || g.wall[i] || g.tree[i] > 2 || g.wet(i)) return null;
   const x = cx(i),
     y = cy(i);
@@ -71,7 +71,7 @@ export function workAt(g: Ground, i: number): Work | null {
   if (lot(i, 0) > (built ? 0.3 : owned ? 0.2 : 0.13)) return null;
   const kind = l[Math.floor(lot(i, 1) * l.length)],
     quarter = Math.floor(lot(i, 2) * 4) * (Math.PI / 4),
-    s = WORKS[kind];
+    s = PARAPETS[kind];
   return {
     kind,
     i,
@@ -85,8 +85,8 @@ export function workAt(g: Ground, i: number): Work | null {
   };
 }
 /** The works around a point, nearest cells only. */
-export function worksNear(g: Ground, x: number, y: number, r = 1): Work[] {
-  const l: Work[] = [],
+export function worksNear(g: Ground, x: number, y: number, r = 1): Parapet[] {
+  const l: Parapet[] = [],
     X = Math.floor(x),
     Y = Math.floor(y);
   for (let b = -r; b <= r; b++)
@@ -97,7 +97,7 @@ export function worksNear(g: Ground, x: number, y: number, r = 1): Work[] {
   return l;
 }
 /** Distance from a point to the outline of a work, 0 inside. */
-export function gapTo(w: Pick<Work, 'x' | 'y' | 'a' | 'long' | 'wide'>, x: number, y: number) {
+export function gapTo(w: Pick<Parapet, 'x' | 'y' | 'a' | 'long' | 'wide'>, x: number, y: number) {
   const s = Math.sin(w.a),
     c = Math.cos(w.a),
     dx = x - w.x,

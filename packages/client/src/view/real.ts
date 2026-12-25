@@ -242,10 +242,14 @@ if (pane > 0.001) {
   diffuseColor.rgb = mix(diffuseColor.rgb, inside * mix(0.16, 0.34 + 0.2 * uVivid, day) * (shop ? 1.5 : 1.0), pane); vec2 warp = (vec2(rn, fract(rn * 11.0)) - 0.5) * 0.05 + (texture2D(uNoise, gUv * 0.9).rg - 0.5) * 0.02; gRel = mix(gRel, vec3(warp, 0.04), pane);
   lamp = pane * open1 * (0.45 + rn * 0.6);
 }`;
-/** Boulders and pebbles: photographed rock on every side, moss or snow on top. */
-export function boulder(color?: string) {
-  const m = new T.MeshStandardMaterial({ roughness: 0.95, color: color ?? '#ffffff' });
-  m.customProgramCacheKey = () => 'boulder';
+/**
+ * Boulders and pebbles: photographed rock on every side, moss or snow on top. `o`: another picture (its number, times it
+ * repeats), with the colours of the vertices and more or less moss, for walls, sandbags and barriers.
+ */
+export function boulder(color?: string, o?: { layer: number; scale: number; moss: number }) {
+  const m = new T.MeshStandardMaterial({ roughness: 0.95, color: color ?? '#ffffff', vertexColors: !!o }),
+    { layer, scale, moss } = o ?? { layer: 12, scale: 3, moss: 1 };
+  m.customProgramCacheKey = () => `boulder${o ? `${layer}-${scale}-${moss}` : ''}`;
   m.onBeforeCompile = (s) => {
     bind(s);
     Object.assign(s.uniforms, { uSnow: uni.snow, uWet: uni.wet });
@@ -268,9 +272,9 @@ export function boulder(color?: string) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        { vec3 n = abs(normalize(vTurn)), r1; gUv = (n.y > 0.6 ? vRock.xz : n.x > n.z ? vRock.zy : vRock.xy) * 3.0; vec3 c = shot(12, gUv, r1); float up = normalize(vWay).y, k = texture2D(uNoise, gUv * 0.4).r;
-          diffuseColor.rgb = c * MEAN[12] * (0.75 + 0.5 * k) * (0.72 + 0.4 * smoothstep(-0.2, 0.8, up)); gRel = r1 * vec3(1.8, 1.8, 1.0);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.095, 0.115, 0.035), smoothstep(0.55, 0.9, up) * smoothstep(0.5, 0.62, k) * 0.7);
+        { vec3 n = abs(normalize(vTurn)), r1; gUv = (n.y > 0.6 ? vRock.xz : n.x > n.z ? vRock.zy : vRock.xy) * ${scale.toFixed(2)}; vec3 c = shot(${layer}, gUv, r1); float up = normalize(vWay).y, k = texture2D(uNoise, gUv * 0.4).r;
+          diffuseColor.rgb = c * ${o ? 'diffuseColor.rgb' : 'MEAN[12]'} * (0.75 + 0.5 * k) * (0.72 + 0.4 * smoothstep(-0.2, 0.8, up)); gRel = r1 * vec3(1.8, 1.8, 1.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.095, 0.115, 0.035), smoothstep(0.55, 0.9, up) * smoothstep(0.5, 0.62, k) * ${(0.7 * moss).toFixed(2)});
           diffuseColor.rgb *= 1.0 - uWet * 0.35; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.86, 0.92), uSnow * smoothstep(0.35, 0.75, up)); }`,
       )
       .replace('#include <roughnessmap_fragment>', FEEL.rough)
