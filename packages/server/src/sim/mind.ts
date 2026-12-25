@@ -12,7 +12,6 @@ import {
   CHILD,
   cx,
   cy,
-  HOBBIES,
   HOBBY_BEST,
   HOBBY_PLACE,
   type Load,

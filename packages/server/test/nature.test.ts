@@ -8,7 +8,7 @@ import {
   HOBBIES,
   idx,
   KEPT,
-  MEADOW,
+  UNMOWN,
   planOf,
   stumpOf,
   TALL,
@@ -248,7 +248,7 @@ describe('jardins', () => {
       }
     }
     let low = 0;
-    for (let i = 0; i < CELLS; i++) if (w.lawn[i] && w.lawn[i] < MEADOW) low++;
+    for (let i = 0; i < CELLS; i++) if (w.lawn[i] && w.lawn[i] < UNMOWN) low++;
     expect(low / c.greens.lawns).toBeGreaterThan(0.35);
   });
   it('les coffres vides renvoient les jardiniers chez eux', () => {

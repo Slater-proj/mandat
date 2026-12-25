@@ -1172,7 +1172,7 @@ export interface MeDTO {
   talents: TalentId[];
 }
 /** Numbers sent per changed cell in a `map` message. Written and read with this constant, never by hand. */
-export const CELL = 19;
+export const CELL = 17;
 
 /** Days lived by the copies of the world, and what is compared at the end. */
 export const TWIN_DAYS = 12;
@@ -1266,6 +1266,8 @@ export type ServerMsg =
   | { t: 'online'; players: { name: string; mode: PlayMode; city: number; admin: boolean }[]; motd: string }
   | { t: 'options'; options: Options }
   | { t: 'units'; u: UnitDTO[]; fx: FxDTO[] }
+  /** Lawns and stumps that changed: cell, `wood`, `lawn` (see nature.ts), and so on. */
+  | { t: 'green'; l: number[] }
   | { t: 'crowd'; l: number[] }
   /** What stands where: vehicle (owner * 8 + kind, below zero for the town's bicycles), building, vehicle, building... */
   | { t: 'rest'; l: number[] }

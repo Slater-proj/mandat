@@ -14,10 +14,10 @@ import {
   inMap,
   isTrack,
   MAP,
-  MEADOW,
   STRIPES,
   TALL,
   type Toil,
+  UNMOWN,
 } from '@mandat/shared';
 import { harm } from './hazards.ts';
 import { ok, type Result } from './result.ts';
@@ -44,12 +44,12 @@ export function isLawn(w: World, i: number): boolean {
   );
 }
 /** What the client needs to tell apart: stripes, grass, high grass, meadow. */
-const look = (v: number) => (!v ? 0 : v < STRIPES ? 1 : v < 20 ? 2 : v < MEADOW ? 3 : v < 80 ? 4 : 5);
+const look = (v: number) => (!v ? 0 : v < STRIPES ? 1 : v < 20 ? 2 : v < UNMOWN ? 3 : v < 80 ? 4 : 5);
 const set = (w: World, i: number, v: number) => {
   const was = w.lawn[i];
   if (was === v) return;
   w.lawn[i] = v;
-  if (look(was) !== look(v)) w.touch(i);
+  if (look(was) !== look(v)) w.greened.add(i);
 };
 
 export function gardensDaily(w: World) {
@@ -72,7 +72,7 @@ export function gardensDaily(w: World) {
     const q = n[w.owner[i] - 1];
     q.all++;
     q.neat += clamp(108 - w.lawn[i] * 1.7, 0, 100);
-    if (w.lawn[i] >= MEADOW) q.wild++;
+    if (w.lawn[i] >= UNMOWN) q.wild++;
   }
   for (const c of w.cities) if (c.founded) keep(w, c, n[c.id]);
 }

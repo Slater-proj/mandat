@@ -113,6 +113,7 @@ export function felled(w: World, i: number, how: number, kind: 'fell' | 'theft' 
   w.fx.push({ k: 'toil', t: kind, x: cx(i) + 0.5, y: cy(i) + 0.5, d: fallOf(w, i) });
   w.tree[i] = how === CLEAR || kind === 'theft' ? 0 : 1;
   w.wood[i] = woodOf(planOf(w.wood[i]), FRESH_STUMP);
+  w.greened.add(i);
   w.touch(i);
 }
 /** Fells the marked trees of a town, `share` of what is left. */
@@ -164,11 +165,12 @@ export function forestryDaily(w: World) {
     if (!s) continue;
     if (w.road[i] || w.at[i]) {
       w.wood[i] = plan;
+      w.greened.add(i);
       continue;
     }
     // Rot does the rest; the eye only needs to know now and then.
     w.wood[i] = woodOf(plan, s - 1);
-    if (s % 16 === 1) w.touch(i);
+    if (s % 16 === 0) w.greened.add(i);
     if (w.tree[i]) continue;
     w.bared++;
     if (o) o.bare++;
@@ -306,6 +308,7 @@ export function slides(w: World, steep: number[], force = false) {
     } else {
       w.tree[i] = 0;
       w.wood[i] = woodOf(planOf(w.wood[i]), FRESH_STUMP);
+      w.greened.add(i);
     }
     w.touch(i);
   }
@@ -345,7 +348,7 @@ export function planForest(w: World, c: City, r: Rect & { v: ForestPlan }): Resu
   const all = mine.filter((i) => planOf(w.wood[i]) !== r.v);
   for (const i of all) {
     w.wood[i] = woodOf(r.v, stumpOf(w.wood[i]));
-    w.touch(i);
+    w.greened.add(i);
   }
   return ok(`${FOREST_PLANS[r.v].name} : ${mine.length} parcelle${mine.length > 1 ? 's' : ''} de forêt`);
 }

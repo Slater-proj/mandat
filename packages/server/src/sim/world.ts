@@ -1118,6 +1118,8 @@ export class World {
       if (this.news.length > 800) this.news.splice(0, 200);
     }
   }
+  /** Lawns and stumps to tell the players about: far lighter than `touch`, nothing is rebuilt for them. */
+  readonly greened = new Set<number>();
   touch(i: number) {
     this.dirtyCells.add(i);
   }

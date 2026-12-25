@@ -13,10 +13,10 @@ import {
   inMap,
   KEPT,
   MAP,
-  MEADOW,
   onResize,
   planOf,
   TREELINE,
+  UNMOWN,
   WATER,
 } from '@mandat/shared';
 import { clamp } from './rng.ts';
@@ -60,7 +60,7 @@ function yieldOf(w: World, i: number) {
   return (
     (w.zone[i] ? 0.5 : 1) *
     // A lawn mown short feeds nobody.
-    (w.lawn[i] && w.lawn[i] < MEADOW ? 0.6 : 1) *
+    (w.lawn[i] && w.lawn[i] < UNMOWN ? 0.6 : 1) *
     (w.burn[i] >= ASH ? 1.2 : w.burn[i] ? 0 : 1) *
     base *
     (w.height[i] > TREELINE + 4 ? 0.08 : w.height[i] > 14 ? 0.4 : 1)

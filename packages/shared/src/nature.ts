@@ -49,7 +49,7 @@ export const REPLANT: { name: string; desc: string; price: number }[] = [
 /** `lawn` layer: 0 where nobody mows, else the height of the grass, from 1 (just mown) to TALL. */
 export const TALL = 120;
 /** From here on it is a meadow: flowers, insects, and complaints. */
-export const MEADOW = 45;
+export const UNMOWN = 45;
 /** Freshly mown grass keeps its stripes below this. */
 export const STRIPES = 8;
 export type GreenLevel = 0 | 1 | 2 | 3;
@@ -81,7 +81,7 @@ export const GARDENS: GreenPlan[] = [
   {
     name: 'Gestion douce',
     desc: 'On fauche tard et peu, on élague ce qui menace. Papillons et oiseaux reviennent, certains parlent de laisser-aller.',
-    from: MEADOW,
+    from: UNMOWN,
     share: 0.15,
     late: true,
     price: 0.25,

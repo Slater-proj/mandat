@@ -46,6 +46,7 @@ import {
   TICKS_PER_DAY,
   type TreatyDTO,
   type TripDTO,
+  UNMOWN,
   type UnitDTO,
   type WarDTO,
   type WeatherDTO,
@@ -272,7 +273,7 @@ export const S = {
 let alarmed = '';
 const urgent = (w: WildDTO) =>
   `${w.calls.map((q) => `${q.i}${q.d.length}`)}/${w.crews.map((k) => `${k.i}${k.b}${k.r ?? 0}`)}`;
-type Hook = 'wild' | 'rest' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
+type Hook = 'wild' | 'green' | 'rest' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
 const hooks = new Map<Hook, ((x?: unknown) => void)[]>(),
   subs = new Set<() => void>();
 export const on = (h: Hook, f: (x?: never) => void) => {
@@ -611,6 +612,18 @@ function receive(m: ServerMsg) {
       S.haulers = m.haulers;
       garage();
       break;
+    case 'green': {
+      // Most of the time only the length of the grass: nothing to plant again.
+      let grown = false;
+      for (let i = 0; i < m.l.length; i += 3) {
+        const [k, wood, lawn] = [m.l[i], m.l[i + 1], m.l[i + 2]];
+        if (S.wood[k] >> 6 !== wood >> 6 || S.lawn[k] >= UNMOWN !== lawn >= UNMOWN) grown = true;
+        S.wood[k] = wood;
+        S.lawn[k] = lawn;
+      }
+      fire('green', grown);
+      return;
+    }
     case 'map': {
       for (let i = 0; i < m.cells.length; i += CELL) {
         const c = m.cells[i];
@@ -630,8 +643,6 @@ function receive(m: ServerMsg) {
         S.surf[c] = m.cells[i + 14];
         S.over[c] = m.cells[i + 15];
         S.flow[c] = m.cells[i + 16];
-        S.wood[c] = m.cells[i + 17];
-        S.lawn[c] = m.cells[i + 18];
       }
       for (const id of m.rm) {
         const b = S.buildings.get(id);

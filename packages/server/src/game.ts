@@ -203,6 +203,7 @@ export class Game {
     const w = this.world;
     w.newTrips = [];
     w.dirtyCells.clear();
+    w.greened.clear();
     w.dirtyBuildings.clear();
     w.removed = [];
     w.freshNews = [];
@@ -466,8 +467,6 @@ export class Game {
           w.surf[i],
           w.over[i],
           w.flow[i],
-          w.wood[i],
-          w.lawn[i],
         );
       this.all({
         t: 'map',
@@ -481,6 +480,10 @@ export class Game {
       w.dirtyCells.clear();
       w.dirtyBuildings.clear();
       w.removed = [];
+    }
+    if (w.greened.size) {
+      this.all({ t: 'green', l: [...w.greened].flatMap((i) => [i, w.wood[i], w.lawn[i]]) });
+      w.greened.clear();
     }
     if (w.freshNews.length) {
       this.all({ t: 'news', items: w.freshNews });

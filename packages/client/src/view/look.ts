@@ -1,6 +1,6 @@
 /** Image: ground and water materials, foliage, then finishing (ambient occlusion, clouds, bloom, grading). */
 
-import { isTrack, MAP, WATER } from '@mandat/shared';
+import { isTrack, MAP, STRIPES, stumpOf, WATER } from '@mandat/shared';
 import * as T from 'three';
 import { clump, crown, fringe } from './foliage.ts';
 import { Kit } from './models.ts';
@@ -69,6 +69,30 @@ export function setWear(surf: Uint8Array, white: (i: number) => boolean) {
   }
   if (!same) uni.wear.value.needsUpdate = true;
 }
+/** Red: grass mown today, green: grass left to grow, blue: earth laid bare by the axe. One point a cell. */
+function groomTex() {
+  const t = new T.DataTexture(new Uint8Array(MAP * MAP * 4), MAP, MAP, T.RGBAFormat);
+  t.magFilter = t.minFilter = T.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+/** Tells the ground how each lawn is kept, and where trees were felled. */
+export function setGroom(lawn: Uint8Array, wood: Uint8Array, tree: Uint8Array) {
+  const d = uni.groom.value.image.data as Uint8Array;
+  let same = true;
+  for (let i = 0; i < lawn.length; i++) {
+    const v = lawn[i],
+      r = v && v < STRIPES ? 255 : v && v < 20 ? 90 : 0,
+      g = v ? Math.min(255, Math.max(0, v - 14) * 4) : 0,
+      b = tree[i] > 1 ? 0 : Math.min(255, stumpOf(wood[i]) * 5);
+    if (d[i * 4] === r && d[i * 4 + 1] === g && d[i * 4 + 2] === b) continue;
+    d[i * 4] = r;
+    d[i * 4 + 1] = g;
+    d[i * 4 + 2] = b;
+    same = false;
+  }
+  if (!same) uni.groom.value.needsUpdate = true;
+}
 export const uni = {
   /** Colour of the distance: the sky, as the horizon sees it. */
   air: { value: new T.Color('#a9cbe0') },
@@ -97,6 +121,8 @@ export const uni = {
   wet: { value: 0 },
   /** Wear of the streets, one point a cell: 0 new, 1 ruined. */
   wear: { value: wearTex() },
+  /** Lawns and clearings, see setGroom. */
+  groom: { value: groomTex() },
   /** Rise of the water during a flood, in height steps. */
   flood: { value: 0 },
   /** Part of the map replaced by a building site: x, z, x, z. */
@@ -219,6 +245,7 @@ export function groundMat(map: T.Texture) {
     s.uniforms.uWet = uni.wet;
     s.uniforms.uHole = uni.hole;
     s.uniforms.uPit = uni.pit;
+    s.uniforms.uGroom = uni.groom;
     s.uniforms.uAir = uni.air;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vW; varying float vUp, vH;')
@@ -229,7 +256,7 @@ export function groundMat(map: T.Texture) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec2 vW; varying float vUp, vH; uniform float uTurfK, uSnow, uWet; uniform vec4 uHole; uniform vec3 uAir; uniform sampler2D uPit;${NOISE}${MEADOW}`,
+        `#include <common>\nvarying vec2 vW; varying float vUp, vH; uniform float uTurfK, uSnow, uWet; uniform vec4 uHole; uniform vec3 uAir; uniform sampler2D uPit, uGroom;${NOISE}${MEADOW}`,
       )
       .replace('#include <colorspace_fragment>', HAZE)
       .replace(
@@ -238,7 +265,14 @@ export function groundMat(map: T.Texture) {
         ${HOLE}
         { vec2 q = vW * ${PIT}.0 / vec2(textureSize(uPit, 0)); if (q.x > 0.0 && q.y > 0.0 && q.x < 1.0 && q.y < 1.0 && texture2D(uPit, q).r > 0.5) discard; }
         float px = fwidth(vW.x) + fwidth(vW.y), near1 = 1.0 - smoothstep(0.02, 0.16, px), near2 = 1.0 - smoothstep(0.006, 0.05, px);
-        float blade = vn(vec2(vW.x * 46.0 + vW.y * 9.0, vW.y * 21.0)); diffuseColor.rgb = meadow(diffuseColor.rgb, vW, near1, near2, uSnow);
+        float blade = vn(vec2(vW.x * 46.0 + vW.y * 9.0, vW.y * 21.0)); vec4 groom = texture2D(uGroom, vW / ${MAP.toFixed(1)});
+        diffuseColor.rgb = meadow(diffuseColor.rgb, vW, near1, near2, uSnow);
+        // Lawns: bands where the mower went up and down, straw and flowers where it never goes. Clearings: litter and torn earth.
+        { float turf = smoothstep(0.0, 0.05, diffuseColor.g - diffuseColor.b), up = smoothstep(0.012, 0.045, abs(fract(vW.x * 2.5 + (fbm(vW * 0.5) - 0.5) * 0.05) - 0.5)) * sign(fract(vW.x * 2.5) - 0.5);
+        diffuseColor.rgb *= 1.0 + groom.r * turf * (0.04 + up * 0.13 * (1.0 - smoothstep(0.08, 0.3, px)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.18, 1.06, 0.80) * (0.82 + 0.4 * vn(vW * 5.0)), groom.g * turf * 0.8);
+        float torn = clamp(groom.b * 1.25 - 0.25 + (fbm(vW * 1.6 + 7.0) - 0.5) * 0.9, 0.0, 1.0) * step(0.02, groom.b);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.155, 0.095, 0.05), vec3(0.30, 0.21, 0.115), vn(vW * 9.0)) * (0.7 + 0.6 * fbm(vW * 3.1)), torn * 0.82); }
         // Bare rock: broken faces and cracks on whatever is both steep and without grass.
         float up = vUp, warm = diffuseColor.g - diffuseColor.b;
         float rock = (1.0 - smoothstep(0.05, 0.13, warm)) * smoothstep(0.995, 0.93, up) * (1.0 - uSnow * 0.7);
