@@ -512,9 +512,10 @@ export class Yard {
         (d.trailer ? 0.6 : 0) +
         Math.min(0.4, Math.abs(d.v) * 0.16),
       high = (B && work ? 0.95 : 0.42 + l * 0.32) + orbit.h * 1.1,
-      side = a && work && !a.s.back ? 0.32 : 0,
+      // From the side of the cab, so that the machine does not hide its own bucket.
+      round = a && work && !a.s.back ? yaw - 0.75 : yaw,
       ahead = B && work ? 0.6 : a && work ? 0.42 : 0.3;
-    seat.set(x - s * far + c * side, d.y + high, z - c * far - s * side);
+    seat.set(x - Math.sin(round) * far, d.y + high, z - Math.cos(round) * far);
     look.set(x + s * ahead, d.y + (B && work ? 0.5 : 0.13), z + c * ahead);
     return { near: 0.03, fov: 54, up: new T.Vector3(0, 1, 0) };
   }

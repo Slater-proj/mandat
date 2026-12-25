@@ -412,12 +412,9 @@ export class Rig {
           l * (gear === 'sticks' ? 0.34 : 0.4),
         );
         m.rotation.set(-0.35, Math.PI + (gear === 'sticks' ? -0.5 : -0.2), 0, 'YXZ');
+        // Its box turns with it.
+        m.add(new Body().box('matte', 0, -0.0125, -0.0032, 0.034, 0.025, 0.005, '#202326').build());
         this.booth.add(m);
-        this.booth.add(
-          new Body()
-            .box('matte', m.position.x, m.position.y - 0.0125, m.position.z + 0.0035, 0.034, 0.025, 0.004, '#202326')
-            .build(),
-        );
         this.dial = { g, t };
       }
     }

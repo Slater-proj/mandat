@@ -674,6 +674,7 @@ export class Pilot {
   close() {
     const p = this.place();
     this.site?.dispose();
+    if (this.yard) this.v.scenery?.site(null);
     this.yard?.dispose();
     this.war?.dispose();
     this.saloon?.dispose();
@@ -788,7 +789,7 @@ export class Pilot {
       c.z + f.z * r,
       p,
       // The grass of the site keeps its own marks.
-      this.yard ? 0 : this.war?.hull ? 0.26 : this.dash?.kind === 'car' ? 0.13 : this.war?.copter ? 0 : 0.045,
+      this.yard ? 0.001 : this.war?.hull ? 0.26 : this.dash?.kind === 'car' ? 0.13 : this.war?.copter ? 0 : 0.045,
     );
   }
   private drive(dt: number, sec: number) {
