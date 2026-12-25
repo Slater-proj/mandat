@@ -92,6 +92,8 @@ function wreck(w: World, c: City, b: Building): number {
   if (isPrivate(w, b)) c.boost -= 0.6;
   w.fx.push({ k: 'raze', x: b.x + b.n / 2, y: b.y + b.n / 2, r: b.n + b.lv * 0.4, id: b.id });
   w.removeBuilding(b);
+  // What is left goes to the tip lorry by lorry; whoever builds here at once takes it away first.
+  if (!w.divine) w.heap(b, true);
   return n;
 }
 /** Ground works on a cell. `all` leaves bare ground, whatever was there. Returns true if something was removed. */
@@ -151,13 +153,14 @@ export function bulldoze(w: World, c: City, r: Rect, only: Raze): Result {
   if (due > Math.max(0, c.money)) return no(`Expropriation : ${due.toLocaleString('fr-FR')} € d’indemnités à verser`);
   let n = targets.length * 4,
     out = 0;
-  const built = new Set(l.filter((i) => w.at[i]));
+  const built = new Set(l.filter((i) => w.at[i])),
+    heaps = new Set(homes ? l.map((i) => w.rubble[i]).filter(Boolean) : []);
   c.money -= due;
   for (const b of targets) out += wreck(w, c, b);
   if (only !== 'building')
     for (const i of l) if ((mine(w, c, i) || !w.owner[i]) && !(homes && built.has(i)) && clear(w, i, only)) n++;
   if (homes)
-    for (const id of new Set(l.map((i) => w.rubble[i]).filter(Boolean)))
+    for (const id of heaps)
       if (l.some((i) => w.rubble[i] === id && (mine(w, c, i) || !w.owner[i]))) {
         w.clearRuin(id);
         n += 6;

@@ -19,6 +19,7 @@ import { classOf } from './estate.ts';
 import { remember } from './people.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
+import { begin, settle } from './sites.ts';
 import type { Building, City, World } from './world.ts';
 import { manor, spread } from './world.ts';
 
@@ -69,7 +70,8 @@ export function improve(w: World, c: City, b: Building | undefined, k: Work): Re
   if (b.listed && k !== 'repair') return no('Bâtiment classé : on le restaure, on ne le change pas');
   if (!isPublic(b) && !b.listed) return no('Ses propriétaires s’en chargent eux-mêmes');
   if (b.firm) return no('Une société dirige ce site : rachetez-le d’abord');
-  if (b.ready > w.tick) return no('Un chantier est déjà en cours');
+  settle(w, b);
+  if (b.ready > w.tick || b.site) return no('Un chantier est déjà en cours');
   if (b.fire) return no('Éteignez d’abord l’incendie');
   const cost = workPrice(c, b, k);
   if (!cost)
@@ -84,15 +86,18 @@ export function improve(w: World, c: City, b: Building | undefined, k: Work): Re
   c.money -= cost;
   if (k === 'extend') b.ext++;
   if (k === 'renew') b.gen = genOf(c.tech.done);
-  if (k !== 'extend') {
+  // Repairs last as long as the scaffolding: the wear goes with it.
+  const shut = k !== 'repair' && b.type !== 'hall' && !w.divine;
+  if (k !== 'extend' && (k === 'renew' || !begin(w, b, 'mend'))) {
     b.wear = 0;
     b.hp = 100;
   }
   // Repairs are done around the staff; a new wing closes the place for a day or so.
-  if (k !== 'repair' && b.type !== 'hall' && !w.divine) {
+  if (shut) {
     b.ready = w.tick + TICKS_PER_HOUR * (k === 'extend' ? 12 : 6) * Math.max(1, Math.round(b.n / 2));
     b.on = false;
     b.why = 'En chantier';
+    begin(w, b, k === 'extend' ? 'wing' : 'gear');
   }
   w.dirtyBuildings.add(b.id);
   const what = BUILDINGS[b.type].name;
@@ -101,7 +106,7 @@ export function improve(w: World, c: City, b: Building | undefined, k: Work): Re
       ? `${what} : une aile en plus`
       : k === 'renew'
         ? `${what} : ${eraName(b.gen)}`
-        : `${what} : remis à neuf`,
+        : `${what} : les travaux commencent`,
     cost,
   );
 }
@@ -140,10 +145,12 @@ function age(w: World, b: Building) {
   // Homes and shops: whoever has means repairs, then modernises, then adds a room.
   const lord = w.agents.get(b.owner) ?? w.agents.get(b.res[0]),
     rich = b.type === 'res' ? (lord ? classOf(w, lord) : 0) : b.cash > 300 ? 3 : b.cash > 0 ? 1 : 0;
-  if (b.wear < 30 || !r.chance(0.006 + rich * 0.012)) return;
+  if (b.wear < 30 || b.site || !r.chance(0.006 + rich * 0.012)) return;
   const gen = genOf(c.tech.done);
-  b.wear = 0;
-  b.hp = Math.max(b.hp, 100);
+  if (!begin(w, b, 'mend')) {
+    b.wear = 0;
+    b.hp = Math.max(b.hp, 100);
+  }
   const newer = !b.listed && gen > b.gen && (rich > 1 || r.chance(0.4));
   if (newer) b.gen = Math.min(gen, b.gen + 2);
   if (rich > 1 && !b.listed && b.ext < 2 && !CAR_PARKS[b.type] && r.chance(0.35)) b.ext++;
@@ -166,7 +173,7 @@ export function maintain(w: World, c: City, reserve: number) {
     }
   };
   for (const b of w.buildings.values()) {
-    if (b.city !== c.id || !isPublic(b) || b.ready > w.tick || b.firm || b.shut) continue;
+    if (b.city !== c.id || !isPublic(b) || b.ready > w.tick || b.site || b.firm || b.shut) continue;
     if (b.wear > 45 || b.hp < 70) try1(b, 'repair', b.wear + (100 - b.hp));
     const cat = BUILDINGS[b.type].cat;
     if ((cat === 'services' || cat === 'order') && c.pop > 300 && b.ext < 2)

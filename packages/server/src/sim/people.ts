@@ -199,7 +199,7 @@ export function setJob(w: World, a: Agent, b: Building | null) {
 }
 /** The post that suits both the building and the person: missing posts first, then affinity of character. */
 function pickPost(w: World, a: Agent, b: Building): Post {
-  const roster = rosterOf(b.type, b.lv, b.g),
+  const roster = rosterOf(b.type, b.lv, b.g, b.look),
     total = roster.reduce((s, p) => s + p.weight, 0),
     seats = w.jobsOf(b),
     taken = new Map<string, number>();

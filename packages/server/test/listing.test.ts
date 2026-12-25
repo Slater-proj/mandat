@@ -114,7 +114,10 @@ describe('bâtiments classés', () => {
     old.wear = 80;
     expect(workPrice(c, old, 'repair')).toBeGreaterThan(0);
     expect(apply(w, c, { k: 'improve', id: old.id, do: 'repair' }).ok).toBe(true);
-    expect(old.wear).toBe(0);
+    expect(old.site?.k).toBe('mend');
+    run(w, 4);
+    expect(old.site).toBeUndefined();
+    expect(old.wear).toBeLessThan(25);
   });
   it('déclasser fâche les amoureux des vieilles pierres et ferme la porte pour un an', () => {
     const { w, c, old } = town();
@@ -167,7 +170,7 @@ describe('bâtiments classés', () => {
     const b = w.buildings.get(c.heirlooms[0].id)!;
     b.wear = 90;
     for (let k = 0; k < 40; k++) conserve(w, c, 0);
-    expect(b.wear).toBeLessThan(10);
+    expect(b.site?.k).toBe('mend');
     // In the red and in love with concrete, somebody may sell the family silver.
     expect(old).toBeDefined();
   });

@@ -110,6 +110,7 @@ import {
 } from '@mandat/shared';
 import { type Beast, blankEco, blankTally, type Eco, stranger } from './beasts.ts';
 import { type Brain, newBrain } from './brain.ts';
+import type { Firm } from './builders.ts';
 import { crafted, FAME_START, talent } from './crafts.ts';
 import { type Market, newMarket } from './economy.ts';
 import type { Journal } from './edit.ts';
@@ -126,8 +127,10 @@ import { blankFlows, type Wave } from './moves.ts';
 import { clamp, Rng } from './rng.ts';
 import { RoadNet } from './roads.ts';
 import { reachable } from './routes.ts';
+import type { Site } from './sites.ts';
 import { type General, newGeneral } from './tactics.ts';
 import { reached, seedFlora } from './terrain.ts';
+import { loadsOf, type Run } from './trucks.ts';
 import { type CityV21, migrate20, needsBuilding, needsV21 } from './upgrade21.ts';
 import { CONVICTION } from './views.ts';
 
@@ -282,7 +285,11 @@ export interface Building {
   listed: number;
   /** Private company running the plant: its treasury, and what it owes the city each day. */
   firm: { cash: number; due: number } | null;
+  /** Works under way: phase, crew, materials (see sites.ts). */
+  site?: Site;
 }
+/** Level people can use: the new floors only count once they are finished. */
+export const levelOf = (b: Building) => (b.site?.k === 'raise' ? Math.max(1, b.lv - 1) : b.lv);
 /**
  * How many ordinary plots a large one is worth, in people and in work. A villa in its grounds is one home however wide
  * the lawn; elsewhere car parks and courtyards take their share. Public buildings already count their size.
@@ -917,6 +924,9 @@ export class World {
   calls: Call[] = [];
   /** Transport companies, and a number that moves with their fleets (see haulers.ts). */
   haulers: Hauler[] = [];
+  /** Construction firms, and their vehicles on the road (see builders.ts, trucks.ts). */
+  builders: Firm[] = [];
+  runs: Run[] = [];
   hauls = 0;
   /** Crashed cars: cell and tick of removal. */
   wrecks: { i: number; until: number }[] = [];
@@ -1312,9 +1322,14 @@ export class World {
   wreck(b: Building) {
     this.fx.push({ k: 'collapse', x: b.x + b.n / 2, y: b.y + b.n / 2, r: b.n + b.lv * 0.4, id: b.id });
     this.removeBuilding(b);
+    this.heap(b);
+  }
+  /** Leaves the rubble of a building on its plot. `cart`: lorries are already on their way for it. */
+  heap(b: Building, cart = false) {
     // A lawn or a cabin leaves nothing worth clearing.
     if (b.type === 'park' || b.type === 'cabin') return;
     const q: Ruin = { i: b.id, x: b.x, y: b.y, n: b.n, t: b.type, lv: b.lv, g: b.g, w: b.dead ? 25 : 0, day: this.day };
+    if (cart) q.cart = q.loads = loadsOf(q);
     this.ruins.push(q);
     for (const i of this.footprint(q.x, q.y, q.n)) this.rubble[i] = q.i;
   }
@@ -1340,7 +1355,7 @@ export class World {
     if (b.dead || b.keep) return 0;
     // A room more under the roof, a floor more on a tower.
     return b.type === 'res'
-      ? Math.round(BUILDINGS.res.cap[b.lv - 1] * (1 + 0.2 * b.ext) * spread(b))
+      ? Math.round(BUILDINGS.res.cap[levelOf(b) - 1] * (1 + 0.2 * b.ext) * spread(b))
       : b.type === 'cabin'
         ? BUILDINGS.cabin.cap[0]
         : 0;
@@ -1349,7 +1364,7 @@ export class World {
     // A plant out on its own is watched from town: nobody can walk there.
     if (b.dead || b.road < 0) return 0;
     const j = BUILDINGS[b.type].jobs;
-    return Math.round(j[Math.min(b.lv, j.length) - 1] * (1 + EXT.jobs * b.ext) * spread(b));
+    return Math.round(j[Math.min(levelOf(b), j.length) - 1] * (1 + EXT.jobs * b.ext) * spread(b));
   }
   cellOf(b: Building) {
     return idx(b.x, b.y);
@@ -1442,6 +1457,8 @@ const FIELDS = [
   'crews',
   'calls',
   'haulers',
+  'builders',
+  'runs',
   'wrecks',
   'prices',
   'treaties',

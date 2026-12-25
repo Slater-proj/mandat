@@ -11,6 +11,7 @@ import {
   UNIT_KINDS,
   type UnitKind,
 } from './army.ts';
+import { type BuilderDTO, type SiteDTO, TENDER_KEYS, type Tender, type WorksiteDTO } from './building.ts';
 import { type CallKind, type Duty, SERVICES, type Service } from './calls.ts';
 import type { BType, Plu, Roadworks, ServiceKey, Weather } from './catalog.ts';
 import { type CouncilDTO, type DebateDTO, type PaperDTO, REPLIES, type RumourDTO, type RumourReply } from './civic.ts';
@@ -327,6 +328,13 @@ export const Command = z.discriminatedUnion('k', [
     id: z.number().int(),
     do: z.enum(Object.keys(GESTURES) as [Gesture, ...Gesture[]]),
   }),
+  z.object({ k: z.literal('tender'), rule: z.enum(TENDER_KEYS) }),
+  z.object({
+    k: z.literal('site'),
+    id: z.number().int(),
+    do: z.enum(['rush', 'night', 'firm']),
+    firm: z.number().int().min(0).optional(),
+  }),
   z.object({ k: z.literal('improve'), id: z.number().int(), do: z.enum(['extend', 'renew', 'repair']) }),
   z.object({
     k: z.literal('hall'),
@@ -493,6 +501,8 @@ export interface BuildingDTO {
   /** Works under way: tick at which they end, and how many ticks such works take from nothing. 0 otherwise. */
   till: number;
   long: number;
+  /** The site itself: phase, pace, what it waits for. */
+  site?: SiteDTO;
   /** Listed as part of the heritage: a plaque by the door. */
   l?: 1;
 }
@@ -520,6 +530,9 @@ export interface RuinDTO {
   g: number;
   /** How far plants have covered it, 0 to 100. */
   w: number;
+  /** Lorries still to fill, and how many there were, once somebody clears it. */
+  cart?: number;
+  loads?: number;
 }
 export type FxDTO =
   | {
@@ -948,6 +961,8 @@ export interface CityDTO {
     finance: FinanceDTO;
     industry: IndustryDTO;
     permits: 0 | 1 | 2;
+    /** How the builders of the town hall are chosen (see building.ts). */
+    tender: Tender;
     files: FileDTO[];
     projects: ProjectDTO[];
   };
@@ -1058,6 +1073,8 @@ export interface BuildingInfoDTO {
   why: string;
   residents: PersonLine[];
   workers: PersonLine[];
+  /** Its building site, when there is one. */
+  site: WorksiteDTO | null;
   cap: number;
   jobs: number;
   owner: string;
@@ -1202,6 +1219,7 @@ export type ServerMsg =
       treaties: TreatyDTO[];
       lines: LineDTO[];
       haulers: HaulerDTO[];
+      builders: BuilderDTO[];
       weather: WeatherDTO;
       market: MarketDTO;
       wrath: WrathDTO | null;
@@ -1226,7 +1244,7 @@ export type ServerMsg =
     }
   | { t: 'wild'; wild: WildDTO }
   | { t: 'places'; places: PlaceDTO[] }
-  | { t: 'lines'; lines: LineDTO[]; haulers: HaulerDTO[] }
+  | { t: 'lines'; lines: LineDTO[]; haulers: HaulerDTO[]; builders: BuilderDTO[] }
   | { t: 'admin'; text: string; ok: boolean }
   | { t: 'shout'; who: string; text: string; id: number }
   | { t: 'online'; players: { name: string; mode: PlayMode; city: number; admin: boolean }[]; motd: string }

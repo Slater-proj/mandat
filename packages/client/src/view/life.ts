@@ -27,13 +27,14 @@ import { Gale } from './gale.ts';
 import { PENS, rides } from './leisure.ts';
 import { Menagerie } from './menagerie.ts';
 import { gear, MAST } from './models.ts';
-import { hoist, mast } from './rise.ts';
+import { busy, hoist, inWorks, mast } from './rise.ts';
 import { Rockets } from './rockets.ts';
 import { Ruins } from './ruins.ts';
 import { TEAMS } from './teams.ts';
 import { bore, depthOf } from './tunnel.ts';
 import type { View } from './view.ts';
 import { beam, POLES, WHEEL } from './wonders.ts';
+import { Yards } from './yards.ts';
 
 const h1 = (n: number) => {
   const x = Math.sin(n * 127.1) * 43758.5453;
@@ -212,6 +213,7 @@ export class Life {
   private last = 0;
   private popAt = 0;
   shake = 0;
+  private yards: Yards;
   constructor(
     private v: View,
     private mat: T.Material,
@@ -229,8 +231,8 @@ export class Life {
       ['aa', 120],
       ['heli', 80],
       ['rotor', 80],
-      ['digger', 12],
-      ['arm', 12],
+      ['digger', 60],
+      ['arm', 60],
       ['art', 120],
       ['air', 80],
       ['ship', 80],
@@ -352,6 +354,7 @@ export class Life {
     this.rings.renderOrder = 7;
     const dust = new Dust(v.scene);
     this.field = new Field(v.scene, dust, (x, z) => Math.max(SEA, v.yRoad(x, z)) - 0.02);
+    this.yards = new Yards(v.scene, mat, v);
     this.ruins = new Ruins(v.scene, mat, () => v.shell(), v, dust);
     this.rockets = new Rockets(v.scene, dust, (x, z) => Math.max(SEA, v.yAt(x, z)));
     this.gale = new Gale(v.scene, dust, (x, z) => Math.max(SEA, v.yAt(x, z)));
@@ -445,6 +448,14 @@ export class Life {
       Z: 0,
       arc: 0,
     });
+  }
+  /** Time of each crane, in seconds of work. It finishes what it holds, then stands still until somebody is back. */
+  private cranes = new Map<number, number>();
+  private swing(b: BuildingDTO, dt: number): number {
+    const t = this.cranes.get(b.id) ?? (b.id * 7.3) % 24,
+      next = busy(b) || t % 24 > 0.5 ? t + dt : t;
+    this.cranes.set(b.id, next);
+    return next;
   }
   put(
     k: string,
@@ -639,7 +650,9 @@ export class Life {
       this.shake = Math.max(this.shake, Math.max(0, 1 - d / (this.v.zoom * 1.6)) * k * 0.4);
     }
     let dig = 0;
-    for (const [x, y, z, a, reach] of this.ruins.diggers(sec)) {
+    const { x: tx, z: tz } = this.v.target;
+    this.yards.update(sec, Math.min(0.1, sec - this.last), tx, tz, this.v.zoom, this.v.yaw, night, this.v.below);
+    for (const [x, y, z, a, reach] of [...this.ruins.diggers(sec), ...this.yards.digging]) {
       this.put('digger', dig, x, y, z, a);
       this.put(
         'arm',
@@ -681,9 +694,11 @@ export class Life {
     let n = 0,
       lengths = 0;
     for (const b of S.buildings.values()) {
-      if (b.st !== 1 || n >= 60) continue;
-      const k = b.n;
-      if (k === 1 && b.lv < 2) continue; // houses are built by hand
+      if (!inWorks(b) || n >= 60) continue;
+      const k = b.n,
+        job = b.site?.k;
+      // Houses are built by hand, and a front is painted from its scaffolding.
+      if ((k === 1 && b.lv < 2) || job === 'mend' || job === 'gear' || b.type === 'park') continue;
       const size = 0.55 + b.f * 0.11 + k * 0.2 + (isMarvel(b.type) ? 0.6 : 0),
         y = this.v.yBase(b.x, b.y, k),
         slab = this.v.decks.get(b.id)?.h ?? 0.1,
@@ -691,7 +706,7 @@ export class Life {
         up = Math.min(400 - lengths, mast(slab, 1.45 * size, MAST * size)),
         lift = up * MAST * size,
         jib = lift + 1.45 * size,
-        c = hoist(sec + b.id * 7.3, slab, jib),
+        c = hoist(this.swing(b, dt), slab, jib),
         // It swings from the pile in the corner to the middle of the works.
         a = b.id % 4 > 1 ? 2.4 + c.turn : 2.4 - c.turn,
         [X, Z] = [b.x + k - 0.08, b.y + 0.08],

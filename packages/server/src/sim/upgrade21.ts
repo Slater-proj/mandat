@@ -2,8 +2,7 @@
  * What version 1.8 adds to a town, a building or a citizen, by theme: the fields, their first value in a new game, and
  * what an older save gets instead. Everything here belongs to save version 21.
  */
-
-import type { HeirloomDTO, NeedsDTO } from '@mandat/shared';
+import type { HeirloomDTO, NeedsDTO, Tender } from '@mandat/shared';
 
 /** A save read from the disk, before it becomes a world. */
 // biome-ignore lint/suspicious/noExplicitAny: older shapes have no type any more
@@ -15,9 +14,16 @@ export const civicCity = (): CivicCity => ({});
 export function civicV21(_d: Save) {}
 
 // --- Works, materials, needs ---------------------------------------------------------------------------------------
-export type EconomyCity = Record<never, never>;
-export const economyCity = (): EconomyCity => ({});
-export function economyV21(_d: Save) {}
+export interface EconomyCity {
+  /** How the town hall chooses the builders of its own works (see builders.ts). */
+  tender: Tender;
+}
+export const economyCity = (): EconomyCity => ({ tender: 'sure' });
+export function economyV21(d: Save) {
+  // Works under way find a crew and their lorries at the first hour.
+  d.builders = [];
+  d.runs = [];
+}
 
 // --- Forests, animals, legends -------------------------------------------------------------------------------------
 export type NatureCity = Record<never, never>;

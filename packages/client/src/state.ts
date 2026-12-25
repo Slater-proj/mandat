@@ -5,6 +5,7 @@ import {
   type AgentDTO,
   type Brush,
   BUILDINGS,
+  type BuilderDTO,
   type BuildingDTO,
   type BuildingInfoDTO,
   CELL,
@@ -22,9 +23,13 @@ import {
   type FurnitureKey,
   type FxDTO,
   featOf,
+  firmOfTruck,
+  GUEST,
+  HAUL_HUES,
   type HaulerDTO,
   type HouseCmd,
   isLorry,
+  isTruck,
   type LineDTO,
   lorryOf,
   MAP,
@@ -46,6 +51,7 @@ import {
   TICKS_PER_DAY,
   type TreatyDTO,
   type TripDTO,
+  truckOf,
   type UnitDTO,
   type WarDTO,
   type WeatherDTO,
@@ -54,6 +60,7 @@ import {
 } from '@mandat/shared';
 import { useEffect, useState } from 'preact/hooks';
 import type { Verdict } from './view/bench.ts';
+import { PAINTS } from './view/depot.ts';
 import { depart, type Journey, journey, keyOf, ownerOf } from './view/journeys.ts';
 import { heed, type Run } from './view/sirens.ts';
 
@@ -172,6 +179,7 @@ export const S = {
   counsel: null as CounselDTO | 'wait' | null,
   lines: [] as LineDTO[],
   haulers: [] as HaulerDTO[],
+  builders: [] as BuilderDTO[],
   /** Lorry whose sheet is open, or 0. */
   lorry: 0,
   wild: { heat: [], herds: [], crews: [], calls: [], wrecks: [], ruins: [], flood: 0, dry: 0, snow: 0 } as WildDTO,
@@ -506,7 +514,20 @@ function garage() {
         all.add(key);
         if (!S.rest.has(key) && !S.trips.has(i) && h.at[n]) S.rest.set(key, h.at[n]);
       }
-  for (const key of S.rest.keys()) if (isLorry(ownerOf(key)) && !all.has(key)) S.rest.delete(key);
+  PAINTS.clear();
+  for (const f of S.builders) PAINTS.set(f.base, HAUL_HUES[f.hue]);
+  for (const f of S.builders)
+    f.at.forEach((b, n) => {
+      const i = truckOf(f.id, n),
+        key = keyOf(i, 5);
+      all.add(key);
+      if (!S.rest.has(key) && !S.trips.has(i) && b) S.rest.set(key, b);
+    });
+  for (const key of S.rest.keys()) {
+    const i = ownerOf(key);
+    // Lorries of the region come and go: only those of a company have a garage to be missing from.
+    if (isLorry(i) && !all.has(key) && !(isTruck(i) && firmOfTruck(i) >= GUEST)) S.rest.delete(key);
+  }
 }
 /** Where no line runs yet, whoever would take the bus walks. */
 const ridden = (t: TripDTO): TripDTO => (t.m === 2 && !S.cities[t.c]?.routes.length ? { ...t, m: 0 } : t);
@@ -566,6 +587,7 @@ function receive(m: ServerMsg) {
       S.net = bin(m.map.net);
       S.lines = m.lines;
       S.haulers = m.haulers;
+      S.builders = m.builders;
       S.places = m.places;
       S.wild = m.wild;
       S.runs.clear();
@@ -617,6 +639,7 @@ function receive(m: ServerMsg) {
     case 'lines':
       S.lines = m.lines;
       S.haulers = m.haulers;
+      S.builders = m.builders;
       garage();
       break;
     case 'map': {

@@ -21,6 +21,7 @@ import {
   STORAGE_DEPOT,
   taken,
   thrift,
+  YARD,
 } from '@mandat/shared';
 import { light } from './atom.ts';
 import { shoreDay } from './beach.ts';
@@ -32,10 +33,12 @@ import { market, sale } from './needs.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
+import { begin } from './sites.ts';
 import { resortDay } from './ski.ts';
 import { outside } from './sky.ts';
 import { speciesAt } from './terrain.ts';
 import { stops } from './transport.ts';
+import { loadsOf } from './trucks.ts';
 import { type Building, type City, siteTicks, type World } from './world.ts';
 
 const PLAIN: Mode = { name: '', desc: '' };
@@ -175,6 +178,8 @@ export function productionDaily(w: World, c: City): number {
         break;
       }
       case 'ind': {
+        // A builders' yard makes nothing: its people are out on the sites.
+        if (b.look === YARD) break;
         const q = n * 2 * (knows(c, 'robotics') ? 1.5 : 1) * (1 + 0.08 * depth(c.tech.done, 'work')),
           local = Math.min(q / 2, c.stock.ore);
         // Workshops pay for the iron they take from the town's yard, and find the rest themselves.
@@ -288,12 +293,14 @@ export function abandon(w: World, b: Building) {
   w.evict(b);
   b.dead = Math.max(1, w.day);
   b.on = false;
+  b.site = undefined;
   b.why = 'Abandonné';
   w.bVersion++;
   w.dirtyBuildings.add(b.id);
 }
 /** Someone moves back in. The works take up what is left of the walls: the worse their state, the longer they last. */
 export function restore(w: World, b: Building) {
+  b.site = undefined;
   b.ready = w.tick + Math.round(siteTicks(b) * (0.35 + decay(b) * 0.6));
   b.dead = 0;
   b.wild = 0;
@@ -305,6 +312,7 @@ export function restore(w: World, b: Building) {
   if (!b.listed) b.born = w.day;
   w.bVersion++;
   w.dirtyBuildings.add(b.id);
+  begin(w, b, 'fix');
 }
 /** Empty homes are abandoned, derelict buildings are overgrown and finally fall down. */
 /**
@@ -323,13 +331,14 @@ function clearRubble(w: World, lush: number) {
       continue;
     }
     // A house that nature brought down belongs to nature; far from towns, everything does.
-    if (!c || q.w - (w.day - q.day) * 2.2 > 20) continue;
+    if (!c || q.cart || q.w - (w.day - q.day) * 2.2 > 20) continue;
     if (w.wars.some((k) => k.a === c.id || k.b === c.id)) continue;
     const cost = 90 * q.n * q.n,
       days = (4 + q.n * 2) * (w.of(c.id, 'rescue').some((b) => b.on) ? 0.5 : 1);
     if (w.day - q.day < days || (c.money < cost && !w.rng.chance(0.03))) continue;
     c.money -= Math.min(cost, Math.max(0, c.money));
-    w.clearRuin(q.i);
+    // Lorries take it away, a load at a time (see trucks.ts).
+    q.cart = q.loads = loadsOf(q);
   }
 }
 /** Young trees of the species that belong there. */

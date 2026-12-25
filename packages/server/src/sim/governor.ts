@@ -33,6 +33,7 @@ import {
 } from '@mandat/shared';
 import { forge } from './atom.ts';
 import { beachOf } from './beach.ts';
+import { foreman } from './builders.ts';
 import { gust } from './city.ts';
 import { annex, apply, siteIssue } from './commands.ts';
 import { lockOf, priceHere, study } from './crafts.ts';
@@ -332,6 +333,7 @@ export function govern(w: World, c: City, plan: Plan) {
   if ((c.cool.comfort ?? 0) <= w.day) comforts(w, c, plan);
   if (r.chance(0.08)) tuneBuildings(w, c, p);
   if (Math.max(c.crime, c.mafia.power) > ALARM) cleanup(w, c, p);
+  foreman(w, c, p, plan.reserve);
   if (!c.player && r.chance(0.35)) maintain(w, c, saving || plan.reserve);
   conserve(w, c, plan.reserve);
   // Once a week the road menders take up what leads nowhere.

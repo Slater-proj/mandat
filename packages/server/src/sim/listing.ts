@@ -255,7 +255,7 @@ export function conserve(w: World, c: City, reserve: number) {
   const r = w.rng;
   for (const h of standing(c)) {
     const b = w.buildings.get(h.id);
-    if (!b || b.ready > w.tick || (b.wear < SHABBY + 5 && !b.dead && b.hp > 60)) continue;
+    if (!b || b.site || b.ready > w.tick || (b.wear < SHABBY + 5 && !b.dead && b.hp > 60)) continue;
     if (c.money > 1500 && r.chance(0.3) && apply(w, c, { k: 'improve', id: b.id, do: 'repair' }).ok) return;
   }
   const love = c.persona.tradition / 140 + (cultureOf(c.folk).lean.tradition ?? 0) / 90;
