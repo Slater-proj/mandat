@@ -14,7 +14,7 @@ import {
   TICKS_PER_HOUR,
   WATER,
 } from '@mandat/shared';
-import { call, callsHourly, callsTick, ready, serve } from './calls.ts';
+import { admit, call, callsHourly, callsTick, ready, serve } from './calls.ts';
 import { die } from './city.ts';
 import { pace } from './director.ts';
 import { alarm, douse, fight, firesHourly, ignite, igniteTree, putOut, wetSky } from './fire.ts';
@@ -166,6 +166,7 @@ export function crewsTick(w: World) {
   }
 }
 const retire = (w: World, k: Crew) => {
+  if (k.rider) admit(w, k);
   w.crews = w.crews.filter((q) => q !== k);
 };
 function groundTick(w: World, k: Crew) {

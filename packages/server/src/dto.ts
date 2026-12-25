@@ -149,6 +149,7 @@ export const wildDTO = (w: World): WildDTO => ({
     h: k.base,
     o: k.call,
     w: k.staff,
+    ...(k.rider && { a: k.rider }),
   })),
   calls: w.calls.map((q) => ({
     i: q.id,

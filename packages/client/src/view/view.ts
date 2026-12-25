@@ -166,7 +166,7 @@ import { readRules } from './rules.ts';
 import { Saloon } from './saloon.ts';
 import { Scenery } from './scenery.ts';
 import { type Figure, seaside } from './seaside.ts';
-import { atWork, roll } from './sirens.ts';
+import { atWork, LIFT, roll } from './sirens.ts';
 import { type Felled, Site } from './site.ts';
 import { Steps } from './steps.ts';
 import { Streams } from './streams.ts';
@@ -4452,8 +4452,8 @@ export class View {
     }
     this.gangs(n, R);
     this.outdoors.draw(false, this.lapse);
-    this.streets.draw(false, this.lapse, signs);
     this.rescuers(n, R);
+    this.streets.draw(false, this.lapse, signs);
     this.life.signs(signs);
   }
   outdoors!: Outdoors;
@@ -4497,13 +4497,26 @@ export class View {
         q = S.wild.calls.find((o) => o.i === r.call);
       if (Math.abs(X - this.target.x) + Math.abs(Z - this.target.z) > R) continue;
       // They step out one after the other, on the pavement side, and stand in front of the bonnet.
-      const put = (f: number, s: number, id: number, k: Dress | Kind, turn: number, act?: Deed, lying = 0) => {
+      const put = (f: number, s: number, id: number, k: Dress | Kind, turn: number, act?: Deed, lying = 0, up = 0) => {
         const x = X + Math.sin(a) * f - Math.cos(a) * s,
           z = Z + Math.cos(a) * f + Math.sin(a) * s;
-        const y = this.yRoad(x, z) - 0.012;
+        const y = this.yRoad(x, z) - 0.012 + up;
         if (!this.body(id, k, x, y, z, a + turn, 1, act, lying))
           this.figure(n, id, k, x, y, z, a + turn, { tilt: lying, who: Math.max(0, id) });
       };
+      if (r.rider && r.lift) {
+        // Along the pavement side to the back doors, one at each end of the stretcher, then in.
+        const t = Math.min(1, r.lift / (LIFT - 0.6)),
+          f = 0.42 - Math.min(1, t / 0.75) * 0.82,
+          s = t < 0.75 ? 0.24 : 0.24 * (1 - (t - 0.75) / 0.25);
+        if (r.lift > LIFT - 0.5) continue;
+        put(f, s, -r.rider, this.clothes(r.rider), 0, undefined, 1, 0.04);
+        const x = X + Math.sin(a) * f - Math.cos(a) * s,
+          z = Z + Math.cos(a) * f + Math.sin(a) * s;
+        this.streets.beds.push({ x, y: this.yRoad(x, z), z, a });
+        for (const i of [0, 1]) put(f + (i ? 0.11 : -0.11), s, r.staff[i] ?? 9e6 + r.crew * 2 + i, kind, Math.PI);
+        continue;
+      }
       for (let i = 0; i < 2; i++)
         if (r.rest > 1 + i * 0.8)
           put(
@@ -4514,7 +4527,8 @@ export class View {
             [-1.2, 2.2][i],
             i === 0 && kind !== 'police' ? 'work' : 'note',
           );
-      if (kind === 'medic' && q?.who) put(0.42, 0.22, -q.who, this.clothes(q.who), 1.6, undefined, 1);
+      const who = q?.who || r.rider;
+      if (kind === 'medic' && who) put(0.42, 0.22, -who, this.clothes(who), 1.6, undefined, 1);
     }
   }
   private gangs(n: number[], R: number) {

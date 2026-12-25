@@ -668,6 +668,8 @@ export interface CrewDTO {
   h: number;
   o: number;
   w: number[];
+  /** Patient taken to hospital. */
+  a?: number;
 }
 export interface CallDTO {
   i: number;

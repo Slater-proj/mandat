@@ -38,6 +38,16 @@ const PROPS = {
     for (let i = 0; i < 3; i++) k.box(0, i / 3 + 0.01, 0, 1.04, 0.315, 0.3, ['#c49a63', '#b98f58', '#cba370'][i]);
     for (const s of [-1, 1]) k.box(s * 0.34, 0, 0.2, 0.07, 1, 0.24, '#a57d4a');
   },
+  /** Folding stretcher on wheels: rails, mattress, red blanket roll at the feet. */
+  stretcher(k: Kit) {
+    k.box(0, 0.03, 0, 0.038, 0.004, 0.145, '#b9c2c7').box(0, 0.034, 0, 0.034, 0.006, 0.138, '#f1f3f2');
+    k.box(0, 0.04, -0.056, 0.026, 0.006, 0.02, '#ffffff').box(0, 0.04, 0.054, 0.034, 0.005, 0.03, '#c9402f');
+    for (const x of [-1, 1])
+      for (const z of [-1, 1]) {
+        k.box(x * 0.015, 0.006, z * 0.05, 0.003, 0.026, 0.003, '#8d979d');
+        k.box(x * 0.015, 0, z * 0.05, 0.005, 0.009, 0.01, '#23272b');
+      }
+  },
   shard(k: Kit) {
     k.box(0, 0, 0, 0.011, 0.0015, 0.007, '#dff0f2', 0.15);
   },
@@ -52,7 +62,7 @@ const PROPS = {
 };
 type Prop = keyof typeof PROPS;
 const NAMES = Object.keys(PROPS) as Prop[],
-  CAPS: Record<Prop, number> = { shield: 60, bin: 30, board: 60, shard: 400, cloth: 40, glow: 40 },
+  CAPS: Record<Prop, number> = { shield: 60, bin: 30, stretcher: 12, board: 60, shard: 400, cloth: 40, glow: 40 },
   CLOTHS = ['#c94f3d', '#e6e0d2', '#4d7fa8', '#e2b13c', '#7a9a55', '#efe9df'];
 interface Happening {
   t: 'charge' | 'smash' | 'bin';
@@ -121,6 +131,8 @@ export class Streets {
     if (!S.wild.marches.length) this.heads.clear();
     for (const m of S.wild.marches) if (now() >= m.at) for (const id of m.w) this.out.add(id);
   }
+  /** Stretchers of this image, set down by those who look after the rescue teams. */
+  readonly beds: { x: number; y: number; z: number; a: number }[] = [];
   draw(wide: boolean, dt: number, signs: [number, number, number, number][]) {
     const v = this.v,
       used = new Set<string>();
@@ -129,6 +141,7 @@ export class Streets {
     this.puffs = [];
     if (v.beat) this.t += dt * Math.min(2, v.beat);
     this.l = this.l.filter((o) => this.t < o.at + (o.t === 'charge' ? CHARGE : o.t === 'bin' ? BURNS * 2 : BOARDED));
+    for (const b of this.beds.splice(0)) this.put('stretcher', b.x, b.y, b.z, b.a);
     if (!wide) {
       const R = v.zoom * 1.6 + 4,
         near = (x: number, z: number) => Math.abs(x - v.target.x) + Math.abs(z - v.target.z) < R;

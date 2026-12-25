@@ -71,6 +71,24 @@ describe('appels et secours', () => {
     pass(w, 1);
     expect(w.crews).toHaveLength(1);
   });
+  it('un malade affaibli part à l’hôpital, y reste, puis rentre', () => {
+    const { w, c, home, who, houses } = town();
+    who.need.health = 20;
+    call(w, c, 'malaise', { b: home, who });
+    let rode = false;
+    for (let n = 0; n < 80 && who.at !== houses[2].id; n++) {
+      pass(w, 0.2);
+      rode ||= w.crews.some((k) => k.rider === who.id);
+    }
+    expect(rode).toBe(true);
+    expect(who.at).toBe(houses[2].id);
+    expect(who.act).toBe('clinic');
+    expect(who.next).toBeGreaterThan(w.tick + 2 * TICKS_PER_HOUR);
+    const was = who.need.health;
+    run(w, 1);
+    expect(who.need.health).toBeGreaterThan(was);
+    expect(who.at).not.toBe(0);
+  });
   it('un appel oublié se paie', () => {
     const { w, c, home, who, houses } = town();
     for (const b of houses) b.work = [];

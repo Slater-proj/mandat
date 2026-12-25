@@ -364,6 +364,8 @@ export interface Crew {
   call: number;
   left: number;
   staff: number[];
+  /** Patient on the stretcher, on the way to hospital. */
+  rider?: number;
 }
 /** Somebody needs help: see calls.ts. */
 export interface Call {
