@@ -49,7 +49,41 @@ import { fairWeather, outside, roadPace, skyMoment, snowDay } from './sky.ts';
 import { harden, shift } from './views.ts';
 import type { Act, Agent, Building, City, World } from './world.ts';
 
-type Opt = [Act, number, Building | null, number]; // activity, score, place, duration in hours
+/**
+ * What somebody could do now: activity, score, place, duration in hours. One table for everybody, filled again at every
+ * decision: a town takes tens of thousands of them a day.
+ */
+const what: Act[] = [],
+  score: number[] = [],
+  where: (Building | null)[] = [],
+  long: number[] = [];
+let offers = 0;
+function offer(act: Act, value: number, place: Building | null, hours: number) {
+  what[offers] = act;
+  score[offers] = value;
+  where[offers] = place;
+  long[offers++] = hours;
+}
+/** The best offer, these two apart. The first one wins a tie. -1 when nothing is left. */
+function best(but: number, nor: number) {
+  let b = -1;
+  for (let i = 0; i < offers; i++) if (i !== but && i !== nor && (b < 0 || score[i] > score[b])) b = i;
+  return b;
+}
+/** Notes the reason number `k` of a decision, for whoever asks. */
+function why(a: Agent, k: number, i: number) {
+  if (i < 0) {
+    a.why.length = Math.min(a.why.length, k);
+    return;
+  }
+  const v = Math.round(score[i]),
+    q = a.why[k];
+  if (!q) a.why[k] = [what[i], v];
+  else {
+    q[0] = what[i];
+    q[1] = v;
+  }
+}
 const H = TICKS_PER_HOUR;
 /** Most dangerous cell there can be (see `peril`). */
 const WORST = 10;
@@ -108,25 +142,25 @@ export function decide(w: World, a: Agent) {
     return;
   }
   const bad = outside(w, c, age);
-  const o: Opt[] = [];
+  offers = 0;
   const gap = (v: number) => {
     const g = 100 - v;
     return (g * g) / 100;
   };
   // Sleep: tiredness counts, night even more.
-  o.push([
+  offer(
     'sleep',
     gap(n.energy) * 0.9 + (isNight(h) ? 55 : -25),
     home,
     isNight(h) ? clamp((h >= 22 ? 30.5 - h : 6.5 - h) + r.range(0, 1), 1.5, 9) : 2,
-  ]);
-  o.push(['home', 12 + (home ? 6 : 0) + (100 - a.tr.soc) * 0.08, home, r.range(1, 2.5)]);
-  o.push(['eat', gap(n.food) * 0.95 + 4, home, 0.7]);
+  );
+  offer('home', 12 + (home ? 6 : 0) + (100 - a.tr.soc) * 0.08, home, r.range(1, 2.5));
+  offer('eat', gap(n.food) * 0.95 + 4, home, 0.7);
   const curfew = c.policies.includes('curfew') && isNight(h) ? 0.3 : 1;
   if (age >= 14 && h > 8 && h < 23) {
     const shop = nearest(w, a, w.of(a.city, 'com'));
     if (shop && a.money + (age < ADULT ? 60 : 0) > 20)
-      o.push(['shop', (gap(n.food) * 0.75 + gap(n.fun) * 0.3 + 10) * bad * curfew, shop, r.range(0.6, 1.6)]);
+      offer('shop', (gap(n.food) * 0.75 + gap(n.fun) * 0.3 + 10) * bad * curfew, shop, r.range(0.6, 1.6));
   }
   // Work: conscientious people never miss a day.
   if (a.job && a.workDay !== cal.day) {
@@ -139,18 +173,18 @@ export function decide(w: World, a: Agent) {
           a.shift !== 'night' &&
           (b.type === 'ind' || b.type === 'hall' || b.type === 'school' || b.type === 'univ');
       if (!off && h >= start - 1 && h <= start + 3)
-        o.push([
+        offer(
           'work',
           72 + a.tr.con * 0.35 - (n.health < 30 ? 60 : 0) - (c.boost < -20 ? 10 : 0),
           b,
           clamp(start + 8.5 - h, 4, 9),
-        ]);
+        );
     }
   }
   if (age >= 4 && age < 23 && a.workDay !== cal.day && !cal.weekend && h >= 7 && h <= 11 && !a.job) {
     const s =
       age < 18 ? nearest(w, a, w.of(a.city, 'school')) : a.edu === 3 ? null : nearest(w, a, w.of(a.city, 'univ'));
-    if (s && !snowDay(w, c)) o.push(['study', 82 + a.tr.con * 0.2, s, clamp(16 - h, 3, 8)]);
+    if (s && !snowDay(w, c)) offer('study', 82 + a.tr.con * 0.2, s, clamp(16 - h, 3, 8));
   }
   if (h >= 8 && h < (age < CHILD ? BEDTIME - 0.5 : 23.5) && !little) {
     const pl = HOBBY_PLACE[a.hobby];
@@ -174,37 +208,37 @@ export function decide(w: World, a: Agent) {
     if (bad < 0.7 && (pl === 'park' || pl === 'stadium'))
       p = nearest(w, a, w.of(a.city, 'culture')) ?? nearest(w, a, w.of(a.city, 'market')) ?? home;
     if (!p) p = nearest(w, a, w.of(a.city, 'park')) ?? nearest(w, a, w.of(a.city, 'com'));
-    o.push(['leisure', (gap(n.fun) * 0.9 + 8) * (pl === 'home' ? 1 : bad) * curfew, p, r.range(1.2, 3)]);
+    offer('leisure', (gap(n.fun) * 0.9 + 8) * (pl === 'home' ? 1 : bad) * curfew, p, r.range(1.2, 3));
     // A swim, when the sun is out and the water clean.
     if (h >= 10 && h < 19.5) {
       const swim = swimWeather(w, c);
       if (swim)
-        o.push(['beach', gap(n.fun) * 0.95 + swim + (small ? 12 : 0) + (cal.weekend ? 6 : 0), null, r.range(2, 4)]);
+        offer('beach', gap(n.fun) * 0.95 + swim + (small ? 12 : 0) + (cal.weekend ? 6 : 0), null, r.range(2, 4));
     }
     // Up the mountain: on skis while the snow lasts, on foot in summer.
     if (h >= 8.5 && h < 18) {
       const lift = nearest(w, a, w.of(a.city, 'ski')),
         pull = lift && age < 72 ? slopesCall(w, c, lift) : 0;
       if (pull)
-        o.push([
+        offer(
           'leisure',
           gap(n.fun) * 0.95 + pull + (a.hobby === HIKING ? 9 : 0) + (cal.weekend ? 7 : -4),
           lift,
           r.range(2, 4.5),
-        ]);
+        );
     }
     // Too hot to think: the pools fill up.
     if (w.weather.temp > 26 && h >= 9.5 && h < 21) {
       const pool = nearest(w, a, w.of(a.city, 'pool'));
-      if (pool) o.push(['leisure', gap(n.fun) * 0.9 + (w.weather.temp - 18) * 1.3, pool, r.range(1.5, 3.5)]);
+      if (pool) offer('leisure', gap(n.fun) * 0.9 + (w.weather.temp - 18) * 1.3, pool, r.range(1.5, 3.5));
     }
     if (c.fete && h >= 14) {
       const hall = w.of(a.city, 'hall')[0];
-      if (hall) o.push(['leisure', (34 + gap(n.fun) * 0.5 + a.tr.soc * 0.2) * bad, hall, r.range(1.5, 4)]);
+      if (hall) offer('leisure', (34 + gap(n.fun) * 0.5 + a.tr.soc * 0.2) * bad, hall, r.range(1.5, 4));
     }
     if (a.faith && a.devotion > 30) {
       const t = nearest(w, a, w.of(a.city, 'temple'));
-      if (t) o.push(['worship', gap(n.faith) * a.devotion * 0.009 + (cal.weekend ? 12 : 0), t, 1.2]);
+      if (t) offer('worship', gap(n.faith) * a.devotion * 0.009 + (cal.weekend ? 12 : 0), t, 1.2);
     }
     if (a.friends.length || a.partner) {
       // Nobody rings at the door of someone who is out, or about to leave: people call first.
@@ -217,11 +251,11 @@ export function decide(w: World, a: Agent) {
         r.chance(0.5) && fb
           ? fb
           : (nearest(w, a, w.of(a.city, 'com')) ?? nearest(w, a, w.of(a.city, 'park')) ?? fb ?? null);
-      if (place) o.push(['social', (gap(n.social) * (0.5 + a.tr.soc * 0.008) + 6) * curfew, place, r.range(1, 3)]);
+      if (place) offer('social', (gap(n.social) * (0.5 + a.tr.soc * 0.008) + 6) * curfew, place, r.range(1, 3));
     }
     if (n.health < 60) {
       const k = nearest(w, a, w.of(a.city, 'clinic'));
-      if (k) o.push(['clinic', gap(n.health) * 1.5 + 20, k, 1.5]);
+      if (k) offer('clinic', gap(n.health) * 1.5 + 20, k, 1.5);
     }
     if (
       age >= 16 &&
@@ -232,21 +266,21 @@ export function decide(w: World, a: Agent) {
       (c.boost < 0 || c.trust < 34)
     ) {
       const hall = w.of(a.city, 'hall')[0];
-      if (hall) o.push(['protest', (45 - a.trust) * 1.3 + a.tr.agr * 0.35 - 12, hall, 2]);
+      if (hall) offer('protest', (45 - a.trust) * 1.3 + a.tr.agr * 0.35 - 12, hall, 2);
     }
     if (age >= ADULT && c.candidates.length && h > 16) {
       const mine = c.candidates.some((k) => k.id === a.id),
         fan = a.vote && a.tr.soc > 62;
       if (mine || fan) {
         const p2 = nearest(w, a, w.of(a.city, 'com')) ?? w.of(a.city, 'hall')[0] ?? null;
-        o.push(['campaign', mine ? 85 : 34, p2, 2]);
+        offer('campaign', mine ? 85 : 34, p2, 2);
       }
     }
   }
   if (age >= 15 && isNight(h) && (a.gang || a.tr.hon < (a.job ? 22 : 38))) {
     const target = nearest(w, a, w.of(a.city, r.chance(0.6) ? 'com' : 'res'));
     if (target)
-      o.push([
+      offer(
         'crime',
         (30 - a.tr.hon) * 0.8 +
           a.tr.agr * 0.3 +
@@ -257,50 +291,55 @@ export function decide(w: World, a: Agent) {
           w.cover.police[w.cellOf(target)] * 0.25,
         target,
         1.5,
-      ]);
+      );
   }
-  if (a.way) outdoors(w, a, o, h, home);
+  if (a.way) outdoors(w, a, h, home);
   else if (a.hobby === HUNTING && c.policies.includes('hunting') && h > 6 && h < 19)
-    o.push(['hunt', gap(n.fun) * 0.8 + 14, home, 3]);
+    offer('hunt', gap(n.fun) * 0.8 + 14, home, 3);
   if (a.addict > 25 && h > 8 && h < 19) {
     const k = w.of(a.city, 'clinic').find((b) => b.on && b.mode === 2);
     if (k || c.policies.includes('injection'))
-      o.push(['rehab', a.addict * 0.55, k ?? nearest(w, a, w.of(a.city, 'clinic')) ?? home, 2]);
+      offer('rehab', a.addict * 0.55, k ?? nearest(w, a, w.of(a.city, 'clinic')) ?? home, 2);
   }
   if (a.crook === 2 || a.crook === 4)
     if (h >= 17 || h < 3)
-      o.push(['deal', 46 + a.tr.amb * 0.3, nearest(w, a, w.of(a.city, r.chance(0.5) ? 'park' : 'com')), 2.5]);
+      offer('deal', 46 + a.tr.amb * 0.3, nearest(w, a, w.of(a.city, r.chance(0.5) ? 'park' : 'com')), 2.5);
   if (a.crook === 3 && isNight(h) && (c.cool.heist ?? 0) <= w.day) {
     const bank = w.of(a.city, 'com').find((b) => b.lv === 3 && b.on);
-    if (bank && r.chance(0.04 * w.opts.crime)) o.push(['heist', 110, bank, 2]);
+    if (bank && r.chance(0.04 * w.opts.crime)) offer('heist', 110, bank, 2);
   }
   if (c.alert > w.tick) {
     // Sirens: everyone runs for shelter, except hotheads.
     const b = nearest(w, a, w.of(a.city, 'bunker'));
-    o.push(['shelter', 95 + (b ? 20 : 0) - a.tr.agr * 0.35, b ?? home, 1.5]);
+    offer('shelter', 95 + (b ? 20 : 0) - a.tr.agr * 0.35, b ?? home, 1.5);
   }
   // The city's network and personal habits nuance raw needs.
   const f = perceive(w, a, c, h, cal.weekend);
   advice(c.brain, f, a, tip);
   const drive = a.goal ? DRIVE[a.goal] : undefined,
     own = bent(a);
-  for (const q of o) {
-    const k = actIndex(q[0]);
-    q[1] += r.range(0, 9) + (k >= 0 ? tip[k] : 0) + (drive?.[q[0]] ?? 0) + (own[q[0]] ?? 0);
-  } // and a touch of the unexpected
-  // Only the podium matters: no need to sort the rest.
-  const top = Math.min(3, o.length);
-  for (let i = 0; i < top; i++) {
-    let b = i;
-    for (let j = i + 1; j < o.length; j++) if (o[j][1] > o[b][1]) b = j;
-    if (b !== i) o.splice(i, 0, o.splice(b, 1)[0]);
+  // and a touch of the unexpected
+  for (let i = 0; i < offers; i++) {
+    const q = what[i],
+      k = actIndex(q);
+    score[i] += r.range(0, 9) + (k >= 0 ? tip[k] : 0) + (drive?.[q] ?? 0) + (own[q] ?? 0);
   }
-  a.why = o.slice(0, 3).map((q) => [q[0], Math.round(q[1])]);
-  reflect(w, a, c, f, actIndex(o[0][0]));
+  // Only the podium matters: no need to sort the rest.
+  const one = best(-1, -1),
+    two = best(one, -1),
+    three = best(one, two);
+  // Written over rather than replaced, like the memory of the network.
+  why(a, 0, one);
+  why(a, 1, two);
+  why(a, 2, three);
+  const act = what[one],
+    place = where[one],
+    hours = long[one];
+  reflect(w, a, c, f, actIndex(act));
   // Children are home before bedtime.
-  const early = age < CHILD && h < BEDTIME && o[0][2] !== home;
-  go(w, a, o[0][0], o[0][2], early ? Math.max(0.4, Math.min(o[0][3], BEDTIME - 0.5 - h)) : o[0][3]);
-  if (o[0][0] === 'social' && o[0][2] && o[0][2] !== home && o[0][2].type === 'res') expected(w, a, o[0][2], h);
+  const early = age < CHILD && h < BEDTIME && place !== home;
+  go(w, a, act, place, early ? Math.max(0.4, Math.min(hours, BEDTIME - 0.5 - h)) : hours);
+  if (act === 'social' && place && place !== home && place.type === 'res') expected(w, a, place, h);
 }
 /** At home, awake, and free for the next two hours. */
 function receives(w: World, f: Agent, h: number) {
@@ -321,12 +360,12 @@ function expected(w: World, a: Agent, b: Building, h: number) {
 }
 
 /** Days of those who live in the woods: no office hours, but game, berries and long walks. */
-function outdoors(w: World, a: Agent, o: Opt[], h: number, home: Building | null) {
+function outdoors(w: World, a: Agent, h: number, home: Building | null) {
   if (h < 5 || h > 21) return;
   const n = a.need;
-  o.push(['wander', (100 - n.fun) * 0.6 + 26, home, w.rng.range(1.5, 4)]);
-  o.push(['forage', (100 - n.food) * 0.7 + (a.way === 'forager' ? 26 : 10) - (w.cal.season === 0 ? 14 : 0), home, 2.5]);
-  if (a.way === 'hunter') o.push(['hunt', (100 - n.food) * 0.6 + 30, home, 3.5]);
+  offer('wander', (100 - n.fun) * 0.6 + 26, home, w.rng.range(1.5, 4));
+  offer('forage', (100 - n.food) * 0.7 + (a.way === 'forager' ? 26 : 10) - (w.cal.season === 0 ? 14 : 0), home, 2.5);
+  if (a.way === 'hunter') offer('hunt', (100 - n.food) * 0.6 + 30, home, 3.5);
 }
 /** What somebody has in hand on the way from `was` to `act`. Nothing most of the time. */
 export function load(id: number, was: Act, act: Act, to: Building | null): Load | undefined {
