@@ -3,6 +3,7 @@ import { ADULT, ANCHOR_PETITION, CAMPAIGN_DAYS, type Command } from '@mandat/sha
 import { no, ok, type Result } from './commands.ts';
 import { RAID, raid, scandal } from './crime.ts';
 import { openDebate } from './debate.ts';
+import { invite } from './gatherings.ts';
 import { impeach, newDeputy, pushOf } from './politics.ts';
 import { clamp } from './rng.ts';
 import { smear } from './rumours.ts';
@@ -15,6 +16,7 @@ export const COOLDOWN: Record<string, number> = {
   buyvotes: 3,
   visit: 1,
   party: 6,
+  concert: 14,
   raid: 8,
   embezzle: 4,
   launder: 4,
@@ -123,6 +125,11 @@ export function crisisActions(
       }
       w.say(c.id, 'city', `Grande fête à ${c.name}`);
       return ok('La ville danse', cost);
+    }
+    case 'concert': {
+      const q = invite(w, c);
+      if (q.ok) dn();
+      return q;
     }
     case 'raid': {
       if (c.money < RAID) return no('Il faut 4 000 €');

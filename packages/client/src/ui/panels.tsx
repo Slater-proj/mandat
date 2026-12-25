@@ -28,6 +28,7 @@ import {
   SCHOOLS,
   START_YEAR,
   siblings,
+  starCost,
   TICKS_PER_DAY,
   VEIN_KEYS,
   VEINS,
@@ -618,6 +619,12 @@ function Politique({ c }: { c: CityDTO }) {
           <div class="cards">
             <Act id="visit" t="Visiter un quartier" d="Regagne la confiance des riverains" cd={cd.visit} />
             <Act id="party" t="Offrir une fête" d={`Tout le monde s’amuse (${eur(1200 + c.pop * 9)})`} cd={cd.party} />
+            <Act
+              id="concert"
+              t="Inviter une vedette"
+              d={`Demain soir au stade, devant toute la ville (${eur(starCost(c.pop))})`}
+              cd={cd.concert}
+            />
           </div>
         </Sec>
       )}

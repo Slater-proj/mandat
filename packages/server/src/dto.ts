@@ -7,6 +7,7 @@ import {
   BUILDINGS,
   type BuildingDTO,
   type BuildingInfoDTO,
+  CHILD,
   type CityDTO,
   CLASSES,
   CRAFT_IDS,
@@ -32,6 +33,7 @@ import {
   type RumourDTO,
   SHIFTS,
   type Stock,
+  TICKS_PER_DAY,
   TICKS_PER_HOUR,
   temper,
   tradeOf,
@@ -58,6 +60,7 @@ import { patina, rescuePrice, workPrice } from './sim/evolve.ts';
 import { feeling } from './sim/feelings.ts';
 import { fileDTO, projectDTO } from './sim/files.ts';
 import { creditOf, financeOf, revenue } from './sim/finance.ts';
+import { attending } from './sim/gatherings.ts';
 import { extensionPrice, homePrice, mayorPay, resale } from './sim/house.ts';
 import { gameDTO } from './sim/hunting.ts';
 import { loreDTO } from './sim/legends.ts';
@@ -183,6 +186,20 @@ export const wildDTO = (w: World): WildDTO => ({
     bars: m.bars.map((b): [number, number, boolean] => [Math.round(b.s * 100) / 100, Math.round(b.hp), b.fire]),
     h: [m.hurt, m.fallen, m.cars] as [number, number, number],
   })),
+  gatherings: w.gatherings
+    .filter((g) => w.tick >= g.at - TICKS_PER_DAY)
+    .map((g) => ({
+      i: g.id,
+      c: g.city,
+      k: g.kind,
+      b: g.b,
+      at: g.at,
+      u: g.until,
+      s: g.name,
+      w: w.tick < g.at - TICKS_PER_HOUR ? [] : attending(w, g).map((a) => (w.age(a) < CHILD ? -a.id : a.id)),
+      ...(g.pair.length ? { pair: [g.pair[0], g.pair[1]] as [number, number] } : {}),
+      ...(g.way.length ? { way: g.way } : {}),
+    })),
   squats: w.squats.map((s) => ({
     b: s.b,
     c: s.city,

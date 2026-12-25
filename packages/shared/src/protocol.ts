@@ -22,6 +22,7 @@ import type { CraftDTO, CraftId, TalentId } from './crafts.ts';
 import { BRUSH_KEYS, HAND_SITE, MAX_BRUSH, NET_KEYS, RAZE_KEYS } from './edit.ts';
 import { HALL_YARDS, HALLS, type Work } from './evolve.ts';
 import { type FinanceDTO, LENDER_KEYS } from './finance.ts';
+import type { GatheringDTO } from './gatherings.ts';
 import { HAUL_KINDS, type HaulerDTO, type HaulKind } from './haulers.ts';
 import { type Bond, CULTURE_IDS, type CultureId, type Feud, type MindId } from './heritage.ts';
 import type { HumourId } from './humours.ts';
@@ -440,6 +441,7 @@ export const Command = z.discriminatedUnion('k', [
       'buyvotes',
       'visit',
       'party',
+      'concert',
       'raid',
       'pact',
       'breakpact',
@@ -717,6 +719,7 @@ export interface WildDTO {
   calls: CallDTO[];
   marches: MarchDTO[];
   squats: SquatDTO[];
+  gatherings: GatheringDTO[];
   /** Cells blocked by a crashed car. */
   wrecks: number[];
   /** Rise of the water, in height steps. */

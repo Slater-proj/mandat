@@ -197,6 +197,7 @@ export const S = {
     calls: [],
     marches: [],
     squats: [],
+    gatherings: [],
     wrecks: [],
     ruins: [],
     flood: 0,
@@ -309,7 +310,7 @@ export const S = {
 };
 let alarmed = '';
 const urgent = (w: WildDTO) =>
-  `${w.calls.map((q) => `${q.i}${q.d.length}`)}/${w.crews.map((k) => `${k.i}${k.b}${k.r ?? 0}`)}/${w.marches.map((m) => `${m.i}${m.v}${m.l}${m.b}${m.w.length > 0}`)}/${w.squats.map((s) => `${s.b}${s.n}${s.v}`)}`;
+  `${w.calls.map((q) => `${q.i}${q.d.length}`)}/${w.crews.map((k) => `${k.i}${k.b}${k.r ?? 0}`)}/${w.marches.map((m) => `${m.i}${m.v}${m.l}${m.b}${m.w.length > 0}`)}/${w.squats.map((s) => `${s.b}${s.n}${s.v}`)}/${w.gatherings.map((g) => `${g.i}${g.w.length > 0}`)}`;
 type Hook = 'wild' | 'green' | 'rest' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
 const hooks = new Map<Hook, ((x?: unknown) => void)[]>(),
   subs = new Set<() => void>();

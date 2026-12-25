@@ -58,16 +58,16 @@ export class RoadNet {
   comp = new Int32Array(CELLS);
   edgeCells: number[] = [];
   private q = new Int32Array(CELLS * 2);
-  /** Streets a march has taken, and which marches those were. */
+  /** Streets taken by a march or by a street party, and which ones those were. */
   private taken = new Set<number>();
   private crowds = 0;
   constructor(private w: World) {}
   /**
-   * Nobody drives through a march: its streets are closed an hour before it gathers. Worked out from the marches alone,
+   * Nobody drives through a march or a street party: these streets are closed an hour before. Worked out from the marches alone,
    * so that a world reloaded in the middle of one sends its drivers the same way.
    */
   private closures() {
-    const l = this.w.marches;
+    const l = [...this.w.marches, ...this.w.gatherings.filter((g) => g.way.length)];
     let s = 0;
     for (const m of l) if (this.w.tick >= m.at - TICKS_PER_HOUR) s += m.id;
     if (s === this.crowds) return;
@@ -141,7 +141,7 @@ export class RoadNet {
   }
   /** Numbers the streets again after a change, and forgets every field. */
   private graph() {
-    if (this.w.marches.length || this.crowds) this.closures();
+    if (this.w.marches.length || this.w.gatherings.length || this.crowds) this.closures();
     if (this.gv === this.version) return;
     this.gv = this.version;
     this.fields.clear();

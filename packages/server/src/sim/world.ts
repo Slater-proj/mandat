@@ -120,6 +120,7 @@ import { crafted, FAME_START, talent } from './crafts.ts';
 import { type Market, newMarket } from './economy.ts';
 import type { Journal } from './edit.ts';
 import { buried } from './garrison.ts';
+import type { Gathering } from './gatherings.ts';
 import type { Facts } from './gazette.ts';
 import { generateTerrain } from './geography.ts';
 import { Grid } from './grid.ts';
@@ -180,7 +181,8 @@ export type Act =
   | 'heist'
   | 'rehab'
   | 'beach'
-  | 'listen';
+  | 'listen'
+  | 'gather';
 export interface Memory {
   d: number;
   t: string;
@@ -978,6 +980,8 @@ export class World {
   /** Crowds in the street, and people living in empty buildings. */
   marches: March[] = [];
   squats: Squat[] = [];
+  /** Concerts, street parties and weddings to come or under way. */
+  gatherings: Gathering[] = [];
   /** Transport companies, and a number that moves with their fleets (see haulers.ts). */
   haulers: Hauler[] = [];
   /** Construction firms, and their vehicles on the road (see builders.ts, trucks.ts). */
@@ -1523,6 +1527,7 @@ const FIELDS = [
   'calls',
   'marches',
   'squats',
+  'gatherings',
   'haulers',
   'builders',
   'runs',
@@ -1598,6 +1603,7 @@ export function deserialize(json: string): World {
   if (d.v >= 21 && !d.lore) legendsV21(d);
   if (d.v === 21) migrate21(d);
   if (d.v === 22 && d.cities.some((c: City) => !c.unions)) strikesV22(d);
+  d.gatherings ??= [];
   // Newsrooms came a little later still.
   for (const c of d.cities) c.press ??= newPress();
   if (d.v !== 22) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);

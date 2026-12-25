@@ -39,6 +39,7 @@ import { forestryDaily, forestryHourly } from './forestry.ts';
 import { foundersDaily } from './founders.ts';
 import { frontierDaily } from './frontier.ts';
 import { gardensDaily, gardensHourly } from './gardens.ts';
+import { gatheringsDaily, gatheringsHourly } from './gatherings.ts';
 import { gazetteDaily } from './gazette.ts';
 import { connect, deputyPlan, expand, govern, place } from './governor.ts';
 import { haulersDaily, lorriesHourly } from './haulers.ts';
@@ -308,6 +309,7 @@ export function step(w: World, o: EngineOpts) {
     gardensHourly(w);
     produce(w);
     marchesHourly(w);
+    gatheringsHourly(w);
   }
   for (const id of w.due()) {
     // Someone earlier in the list may have ended their days.
@@ -391,6 +393,7 @@ const TOWN: CityJob[] = [
   (w, c) => {
     reliefDaily(w, c);
     feteDaily(w, c);
+    gatheringsDaily(w, c);
     marvelsDaily(w, c);
     livesDaily(w, c);
     humoursDaily(w, c);

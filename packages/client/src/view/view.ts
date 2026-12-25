@@ -58,6 +58,7 @@ import {
   SUBMARINE,
   SURVEY,
   snowline,
+  TICKS_PER_HOUR,
   TRADE,
   type TripDTO,
   taken,
@@ -115,6 +116,7 @@ import { Fall, type FallKind, flames } from './elements.ts';
 import { Errands, finish, type Job } from './errands.ts';
 import { FLUES } from './estates.ts';
 import { FACADE, POOL, pools } from './facade.ts';
+import { Fair } from './fair.ts';
 import { Closet, clad, folkMaterial, hand, wear } from './figures.ts';
 import { FLEET, headlight, headlightMat, isCar, LIVERY, PAINT, vehicle, vehicleOf } from './fleet.ts';
 import {
@@ -1179,6 +1181,7 @@ export class View {
     this.life = new Life(this, this.bMat, A, livery(lit({}, true)));
     this.outdoors = new Outdoors(this, this.bMat);
     this.streets = new Streets(this, this.bMat);
+    this.fair = new Fair(this, this.bMat);
     this.alps = new Alps(this, this.life, this.bMat);
     this.legends = new Legends(this);
     this.scene.add(this.legends.group);
@@ -4033,7 +4036,7 @@ export class View {
     }
     return d;
   }
-  private clothes(id: number, young = false, atWork = false, off = false): Dress {
+  clothes(id: number, young = false, atWork = false, off = false): Dress {
     const l = S.looks.get(id) ?? 0,
       n = l * 8 + +young + +atWork * 2 + +off * 4,
       had = this.worn.get(id);
@@ -4290,6 +4293,8 @@ export class View {
   private seats = new Map<number, Seats>();
   /** The street is closed where people listen to the mayor: nothing drives through them. */
   private closed(x: number, z: number) {
+    for (const g of S.wild.gatherings)
+      if (g.way && now() > g.at - TICKS_PER_HOUR && g.way.includes(idx(Math.floor(x), Math.floor(z)))) return true;
     for (const [id, s] of this.seats) {
       const b = S.buildings.get(id);
       if (!b) continue;
@@ -4350,6 +4355,7 @@ export class View {
     if (wide || this.wasUnder) {
       this.outdoors.draw(true, 0);
       this.streets.draw(true, 0, signs);
+      this.fair.draw(true, 0);
       this.life.signs(signs);
       this.life.podiums([]);
       return;
@@ -4366,6 +4372,7 @@ export class View {
       if (Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) <= R) near.add(b.id);
     const rally = this.speakers(n, near);
     this.streets.gather();
+    this.fair.gather();
     for (const id of [...this.seats.keys()]) if (!rally.at.has(id)) this.seats.delete(id);
     for (const id of rally.at.keys()) {
       const came: number[] = [],
@@ -4394,6 +4401,7 @@ export class View {
         rally.who.has(id) ||
         out?.has(id) ||
         this.streets.out.has(id) ||
+        this.fair.out.has(id) ||
         act === FISHING ||
         act === WATCHING ||
         (b.type === 'ski' && this.alps.away(id, b)) ||
@@ -4557,10 +4565,12 @@ export class View {
     this.outdoors.draw(false, this.lapse);
     this.rescuers(n, R);
     this.streets.draw(false, this.lapse, signs);
+    this.fair.draw(false, this.lapse);
     this.life.signs(signs);
   }
   outdoors!: Outdoors;
   streets!: Streets;
+  fair!: Fair;
   /** Somebody of this town in the street, in their own clothes, walking or not. */
   walker(id: number, x: number, y: number, z: number, a: number, act?: Deed, walks = false) {
     if (S.follow === id || S.agent?.id === id) this.circle(id, x, y, z);
@@ -4568,6 +4578,21 @@ export class View {
     if (this.folks(id, look, x, y, z, a, act) || this.body(id, look, x, y, z, a, 1, act)) return;
     this.figure(this.drawn, id, look, x, y, z, a, {
       gait: act === 'run' ? GAIT.run : walks && this.beat ? GAIT.walk : act === 'cheer' ? GAIT.cheer : GAIT.stand,
+    });
+  }
+  /** Somebody of this moment, in the clothes of this moment: a musician, a bride. */
+  guest(id: number, look: Dress, x: number, y: number, z: number, a: number, act?: Deed) {
+    if (this.folks(id, look, x, y, z, a, act) || this.body(id, look, x, y, z, a, 1, act)) return;
+    this.figure(this.drawn, id, look, x, y, z, a, { gait: act === 'stroll' ? GAIT.walk : GAIT.stand, who: 0 });
+  }
+  /** A child of this town at play. */
+  kid(id: number, x: number, y: number, z: number, a: number, act?: Deed) {
+    const look = this.clothes(id, true);
+    if (this.folks(id, look, x, y, z, a, act, STAND, CHILDHOOD) || this.body(id, look, x, y, z, a, CHILDHOOD, act))
+      return;
+    this.figure(this.drawn, id, look, x, y, z, a, {
+      gait: act === 'run' && this.beat ? GAIT.run : GAIT.stand,
+      size: SMALL,
     });
   }
   get zoo() {
@@ -4964,7 +4989,7 @@ export class View {
           this.smoke.setMatrixAt(ns++, this.m4);
         }
     // Gas and smoke in the street, close to the ground.
-    for (const [x, y, z, size, f] of this.streets.puffs) {
+    for (const [x, y, z, size, f] of [...this.streets.puffs, ...this.fair.puffs]) {
       if (ns >= this.smoke.instanceMatrix.count) break;
       this.m4.compose(this.v.set(x, y, z), this.q.identity(), this.s3.setScalar(size * 2));
       this.fume.setXYZW(ns, 0.93, 0.94, 0.92, 0.55 * Math.min(1, f * 6) * (1 - f));

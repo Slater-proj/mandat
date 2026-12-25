@@ -21,6 +21,7 @@ export function migrate21(d: Save) {
   // Nobody was marching, and nobody had forced a door yet.
   d.marches = [];
   d.squats = [];
+  d.gatherings = [];
   strikesV22(d);
 }
 /** Unions are born with 1.9. Worlds saved while it was being written lack them, and their marches know no riot. */

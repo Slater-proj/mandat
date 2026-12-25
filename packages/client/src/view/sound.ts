@@ -148,6 +148,51 @@ export class Ambience {
       o.stop(t + d);
     }
   }
+  /** Four seconds of a band, two bars at a time: drums, bass and three chords. Each song has its own key and its own turn. */
+  band(song: number, loud: number) {
+    const { ctx } = this,
+      t0 = ctx.currentTime + 0.05,
+      beat = 0.5,
+      key = 82.4 * 2 ** (((song * 5) % 7) / 12),
+      turn = [
+        [0, 7, 9, 5],
+        [0, 5, 7, 5],
+        [0, 3, 10, 5],
+        [0, 9, 5, 7],
+      ][song % 4],
+      note = (type: OscillatorType, f: number, t: number, long: number, gain: number, cut: number, to = f) => {
+        const o = new OscillatorNode(ctx, { type, frequency: f }),
+          k = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: cut }),
+          g = new GainNode(ctx, { gain: 0 });
+        o.frequency.exponentialRampToValueAtTime(to, t + long * 0.4);
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(gain * loud, t + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + long);
+        o.connect(k).connect(g).connect(this.out);
+        o.start(t);
+        o.stop(t + long + 0.02);
+      },
+      hiss = (t: number, long: number, gain: number, from: number) => {
+        const s = new AudioBufferSourceNode(ctx, { buffer: this.noise }),
+          k = new BiquadFilterNode(ctx, { type: 'highpass', frequency: from }),
+          g = new GainNode(ctx, { gain: gain * loud });
+        g.gain.setValueAtTime(gain * loud, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + long);
+        s.connect(k).connect(g).connect(this.out);
+        s.start(t, Math.random() * 3);
+        s.stop(t + long + 0.02);
+      };
+    for (let i = 0; i < 8; i++) {
+      const t = t0 + i * beat,
+        root = key * 2 ** (turn[i >> 1] / 12);
+      if (i % 2 === 0) note('sine', 130, t, 0.22, 0.5, 400, 44);
+      else hiss(t, 0.14, 0.16, 1400);
+      hiss(t, 0.04, 0.05, 6500);
+      hiss(t + beat / 2, 0.04, 0.035, 6500);
+      for (const h of [0, beat / 2]) note('triangle', root, t + h, 0.24, 0.24, 700);
+      if (i % 2 === 0) for (const k of [2, 2.52, 3]) note('sawtooth', root * k, t, 0.85, 0.045, 1500);
+    }
+  }
   /** A square answers: dry claps by the dozen, a low groan, or both, by the share of people pleased (0 to 1). */
   answer(share: number, loud: number) {
     const t0 = this.ctx.currentTime + 0.05,
@@ -239,6 +284,11 @@ export class Sound {
         let n = 0;
         for (const f of l as unknown as FxDTO[]) {
           const q = f as unknown as { k: string; r: number };
+          if (q.k === 'band') {
+            const d = Math.hypot(f.x - c.x, f.y - c.y) + c.zoom * 0.5;
+            if (d < 40) this.a.band(q.r, 1 / (1 + (d / 9) ** 2));
+            continue;
+          }
           if (q.k === 'answer') {
             const d = Math.hypot(f.x - c.x, f.y - c.y) + c.zoom * 0.4;
             if (d < 30) this.a.answer(q.r, 1 / (1 + (d / 9) ** 2));

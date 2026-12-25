@@ -34,6 +34,7 @@ import { dayWork, workplace } from './builders.ts';
 import { call } from './calls.ts';
 import { cycles, rackNear, rides } from './garage.ts';
 import { haven, heldBy } from './garrison.ts';
+import { awaited, betroth, eager, enjoyed } from './gatherings.ts';
 import { crash, crashRisk, streets } from './hazards.ts';
 import { bent, gaitOf, reckless, warmth, zeal } from './humours.ts';
 import { ANGLERS, angling, goesHunting, HUNTERS, outing, WATCHERS, watching } from './hunting.ts';
@@ -282,6 +283,8 @@ export function decide(w: World, a: Agent) {
       const hall = w.of(a.city, 'hall')[0];
       if (hall) offer('protest', (45 - a.trust) * 1.3 + a.tr.agr * 0.35 - 12, hall, 2);
     }
+    const day = w.gatherings.length ? awaited(w, a) : null;
+    if (day) offer('gather', eager(day.g, a), w.buildings.get(day.g.b) ?? null, day.h);
     const walk = w.marches.length ? marching(w, c, a) : 0;
     if (walk) {
       const hall = w.of(a.city, 'hall')[0];
@@ -715,6 +718,10 @@ export function complete(w: World, a: Agent) {
         a.record++;
       }
       break;
+    case 'gather':
+      enjoyed(w, a);
+      meet(w, a, 0.9);
+      break;
     case 'listen':
       n.social = clamp(n.social + 16);
       n.fun = clamp(n.fun + 10);
@@ -826,7 +833,7 @@ function meet(w: World, a: Agent, p: number) {
     mark(w, o, `En couple avec ${w.name(a)}`);
     remember(w, a, `S’est mis·e en couple avec ${w.name(o)}`, 28);
     remember(w, o, `S’est mis·e en couple avec ${w.name(a)}`, 28);
-    if (w.rng.chance(0.15)) w.say(a.city, 'life', `${w.name(a)} et ${w.name(o)} se marient`, { who: a.id });
+    if (w.opts.festivals && w.rng.chance(0.4)) betroth(w, a, o);
   }
 }
 /** Once or twice a year in the whole region, someone tries the coup of a lifetime. */
