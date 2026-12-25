@@ -18,6 +18,7 @@ import {
   isCarPark,
   isTunable,
   LEAN,
+  LEASABLE,
   MAP,
   MAX_COURSE,
   MISSION_IDS,
@@ -317,7 +318,8 @@ export function govern(w: World, c: City, plan: Plan) {
       const now = urgent && c.money > price * 1.4 + kept;
       if ((P > 200 || basic(t)) && !now && (price > LARGE || (price > 2500 && c.money < price + kept))) {
         // What cannot wait is paid for alongside whatever is already under way: factories always find a reason to come first.
-        const under = c.projects.length;
+        // A mine has its own budget (see steward.ts) and does not make a school wait.
+        const under = c.projects.filter((q) => !LEASABLE.includes(q.type)).length;
         if (under > (basic(t) ? 2 : urgent ? 1 : 0) || c.projects.some((q) => q.type === t) || net(c) < price / 130)
           continue;
         if (place(w, c, t, { ...plan, later: true })) break;

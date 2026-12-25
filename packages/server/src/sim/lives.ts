@@ -248,7 +248,7 @@ function underworld(w: World, c: City) {
 // --- Life in the wild -----------------------------------------------------------------------
 /** A quiet place in the woods, far from roads but not from the world. */
 function clearing(w: World, c: City): [number, number] | null {
-  for (let k = 0; k < 60; k++) {
+  for (let k = 0; k < 240; k++) {
     const a = w.rng.range(0, 6.28),
       d = w.rng.range(18, 44),
       x = Math.round(c.x + Math.cos(a) * d),

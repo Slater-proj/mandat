@@ -226,8 +226,8 @@ export function industrialist(w: World, c: City, p: Persona, reserve: number, bu
     free = veins.filter((v) => !dug.has(v.id) && v.left > v.size * 0.08),
     // Plants need people who have nothing to do yet.
     idle = c.adults - c.seniors - c.employed,
-    // One industrial site at a time, next to whatever the town is paying for already.
-    roomy = c.projects.length < 2 && !c.projects.some((q) => LEASABLE.includes(q.type)),
+    // One industrial site at a time, next to whatever the town is paying for already: the larger it is, the more it carries.
+    roomy = c.projects.length < 3 + Math.floor(c.pop / 500) && !c.projects.some((q) => LEASABLE.includes(q.type)),
     sites = n('mine') + n('well') + n('rig');
   if (!free.length && c.surveys < 14 && spare > 2600 && r.chance(0.3)) {
     const [x, y] = whereToLook(w, c);
@@ -240,9 +240,12 @@ export function industrialist(w: World, c: City, p: Persona, reserve: number, bu
     // A site for every hundred and fifty people; ecologists look at the hill and hesitate.
     const worth = (v: Deposit) =>
         VEINS[v.k].yield * priceNow(w, v.k) * Math.min(1, v.left / 9000) - Math.hypot(v.x - c.x, v.y - c.y) * 0.25,
-      v = free.filter((q) => !q.sea || w.of(c.id, 'port').length).sort((a, b) => worth(b) - worth(a))[0],
+      // Where no road can go, the next best one will do.
+      v = free
+        .filter((q) => (!q.sea || w.of(c.id, 'port').length) && (c.cool[`vein-${q.id}`] ?? 0) <= w.day)
+        .sort((a, b) => worth(b) - worth(a))[0],
       t: BType = v?.sea ? 'rig' : v && isFluid(v.k) ? 'well' : 'mine';
-    if (v && (c.cool[`vein-${v.id}`] ?? 0) <= w.day && !lockOf(w, c, t)) {
+    if (v && !lockOf(w, c, t)) {
       // Paid day after day, out of what the city earns.
       if (total(c.income) - total(c.expense) < priceHere(w, c, t) / 40) return;
       if (!build(t, v)) c.cool[`vein-${v.id}`] = w.day + 24;
