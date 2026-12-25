@@ -746,7 +746,10 @@ export class Pilot {
       }
       if (this.digger && this.soil) this.build(go, turn, tip);
       else if (d.kind === 'car' && this.car)
-        this.car.step({ go, turn, brake: tip }, this.streets(), 1 / 60, this.v.near(this.car, this.who));
+        this.car.step({ go, turn, brake: tip }, this.streets(), 1 / 60, [
+          ...this.v.near(this.car, this.who),
+          ...this.v.men(this.car.x, this.car.z),
+        ]);
       else if (this.walker) {
         const inside = this.strolls;
         this.walker.step({ go, turn, brake: tip }, this.streets(), 1 / 60, inside ? this.gaze.a : this.head(), inside);
