@@ -301,7 +301,8 @@ export function restore(w: World, b: Building) {
   b.hp = 100;
   b.cash = 0;
   b.why = 'En chantier';
-  b.born = w.day;
+  // A listed building is saved as it was, age included.
+  if (!b.listed) b.born = w.day;
   w.bVersion++;
   w.dirtyBuildings.add(b.id);
 }

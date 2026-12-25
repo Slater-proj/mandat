@@ -26,6 +26,7 @@ import {
 } from '@mandat/shared';
 import { cutOff } from './economy.ts';
 import { classOf } from './estate.ts';
+import { lively } from './listing.ts';
 import { mark, remember } from './people.ts';
 import { clamp } from './rng.ts';
 import { efficiency } from './works.ts';
@@ -51,7 +52,7 @@ function offer(w: World, c: City): Partial<Record<NeedId, number>> {
       w.of(c.id, 'clinic').reduce((s, b) => s + (b.on ? 380 * efficiency(w, b) : 0), 0) +
       w.of(c.id, 'hospital').reduce((s, b) => s + (b.on ? 1300 * efficiency(w, b) : 0), 0),
     food = kinds(w, c, TABLE),
-    art = kinds(w, c, ART) + (w.of(c.id, 'hall').length && marvel(w, c) ? 1 : 0),
+    art = kinds(w, c, ART) + (marvel(w, c) ? 1 : 0) + (lively(w, c) ? 1 : 0),
     s = c.needs.shop,
     rich = (c.classes[3] ?? 0) + (c.classes[4] ?? 0),
     made = rich ? (c.used.chips * RESOURCES.chips.price + c.used.cars * RESOURCES.cars.price) / (rich * TASTE) : 0;

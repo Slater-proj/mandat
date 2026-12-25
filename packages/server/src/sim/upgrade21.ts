@@ -3,7 +3,7 @@
  * what an older save gets instead. Everything here belongs to save version 21.
  */
 
-import type { NeedsDTO } from '@mandat/shared';
+import type { HeirloomDTO, NeedsDTO } from '@mandat/shared';
 
 /** A save read from the disk, before it becomes a world. */
 // biome-ignore lint/suspicious/noExplicitAny: older shapes have no type any more
@@ -33,6 +33,8 @@ export function armyV21(_d: Save) {}
 export interface NeedsCity {
   /** What each class expects, and how far it has it (see needs.ts). `best`: highest class ever won over. */
   needs: NeedsDTO & { best: number };
+  /** Listed buildings, and the last ones it lost (see listing.ts). */
+  heirlooms: HeirloomDTO[];
 }
 export const needsCity = (): NeedsCity => ({
   needs: {
@@ -44,6 +46,7 @@ export const needsCity = (): NeedsCity => ({
     best: 1,
     shop: { want: 0, sold: 0, room: 0, local: 0 },
   },
+  heirlooms: [],
 });
 /** What a home knows of its people's patience, and the day a building was listed (0: never). */
 export const needsBuilding = () => ({ ease: 75, listed: 0 });
@@ -52,6 +55,7 @@ export function needsV21(d: Save) {
   // A town that stood before keeps the classes it had already won: new needs are voiced one at a time from there.
   for (const c of d.cities) {
     c.needs ??= needsCity().needs;
+    c.heirlooms ??= [];
     c.needs.open = c.needs.best = c.pop >= 520 ? 4 : c.pop >= 240 ? 3 : c.pop >= 80 ? 2 : 1;
   }
 }

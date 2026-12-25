@@ -41,6 +41,7 @@ import { rel } from './crises.ts';
 import { maintain } from './evolve.ts';
 import { revenue } from './finance.ts';
 import { taste } from './heritage.ts';
+import { conserve } from './listing.ts';
 import { largest, plotsFor } from './lots.ts';
 import { legacy } from './marvels.ts';
 import { cellsOf, type Deposit } from './minerals.ts';
@@ -331,6 +332,7 @@ export function govern(w: World, c: City, plan: Plan) {
   if (r.chance(0.08)) tuneBuildings(w, c, p);
   if (Math.max(c.crime, c.mafia.power) > ALARM) cleanup(w, c, p);
   if (!c.player && r.chance(0.35)) maintain(w, c, saving || plan.reserve);
+  conserve(w, c, plan.reserve);
   if (r.chance(0.2)) railway(w, c, plan.reserve);
   if (r.chance(0.2)) platforms(w, c);
   if (P > 520 && c.money > 9000 + plan.reserve && r.chance(0.06)) motorway(w, c);
