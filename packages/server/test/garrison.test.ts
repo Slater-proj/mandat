@@ -122,9 +122,10 @@ describe('tenir un bâtiment', () => {
       expect(l.filter((u) => u.fort).length).toBeGreaterThan(1);
   });
   it('les murs protègent, et prennent les coups à la place', () => {
-    const loss = (inside: boolean) => {
-      const { w } = scene(),
-        b = home(w, 0),
+    const loss = (inside: boolean, luck: number) => {
+      const { w } = scene();
+      for (let i = 0; i < luck; i++) w.rng.next();
+      const b = home(w, 0),
         u = inside ? dug(w, 0, b) : post(w, 0, 'inf', ...door(b)),
         hp = b.hp,
         was = u.hp,
@@ -138,7 +139,12 @@ describe('tenir un bâtiment', () => {
       }
       return { u: was - Math.max(0, u.hp), b: hp - b.hp };
     };
-    const [out, into] = [loss(false), loss(true)];
+    // Shots hit or miss: one duel proves nothing, twelve do.
+    const sum = (inside: boolean) => {
+        const l = Array.from({ length: 12 }, (_, k) => loss(inside, k * 7));
+        return { u: l.reduce((s, q) => s + q.u, 0) / 12, b: l.reduce((s, q) => s + q.b, 0) / 12 };
+      },
+      [out, into] = [sum(false), sum(true)];
     expect(into.u).toBeLessThan(out.u * 0.75);
     expect(into.b).toBeGreaterThan(15);
   });
