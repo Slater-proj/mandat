@@ -106,6 +106,8 @@ export const uni = {
   /** Share of the windows lit on average, and the hour, from which each window draws its own habits. */
   awake: { value: 0.6 },
   hour: { value: 20 },
+  /** 1 at the weekend: nobody at the office, or nearly. */
+  rest: { value: 0 },
   /** Leaves of the gardens: how golden, and how bare, 0 to 1. */
   gold: { value: 0 },
   /** Real balconies and frames stand on the walls in view (see relief.ts): the painted ones step back. */

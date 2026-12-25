@@ -55,10 +55,12 @@ import {
   QUARTER_HUES,
   ROUTE_HUES,
   RULE_REST,
+  restOf,
   SUBMARINE,
   SURVEY,
   sight,
   snowline,
+  TICKS_PER_DAY,
   TICKS_PER_HOUR,
   TRADE,
   type TripDTO,
@@ -183,6 +185,7 @@ import { IN_LINE, Play } from './play.ts';
 import { ASTRIDE, pose, SEATED } from './poses.ts';
 import { land, open, sky, street, swap, twin, walls, weather } from './real.ts';
 import { Relief } from './relief.ts';
+import { blocks, kept } from './repairs.ts';
 import { busy, type Floor, gang, inWorks, props, step, steps, top, turned, works } from './rise.ts';
 import { between, block, rounding, STEPS } from './round.ts';
 import { cellsOf, insert, kerb, type Sketch, sketch, smooth, snap } from './routing.ts';
@@ -423,6 +426,7 @@ vG = (modelMatrix * vec4(position, 1.0)).xz;
         .replace('vL = position;', `vL = position;\n${ROLES}`);
     s.uniforms.uAwake = uni.awake;
     s.uniforms.uHour = uni.hour;
+    s.uniforms.uRest = uni.rest;
     s.uniforms.uRelief = uni.relief;
     s.uniforms.uGold = uni.gold;
     s.uniforms.uBare = uni.bare;
@@ -3884,6 +3888,8 @@ export class View {
     }
     if (!wide) this.board(n);
     this.traffic.hurdle = this.pilot.hurdle;
+    this.traffic.blocks = blocks(this.paving);
+    stands.close(kept(this.traffic.blocks));
     for (const [k, id, x, z, a, pitch, lean, walks] of this.pilot.actors())
       this.actor(n, k, id, x, z, a, pitch, lean, walks);
     this.traffic.update(
@@ -4725,7 +4731,7 @@ export class View {
   /** Those who got out of the vehicle, at work beside it, and the one they came for. */
   private rescuers(n: number[], R: number) {
     for (const r of S.runs.values()) {
-      if (!atWork(r)) continue;
+      if (!atWork(r) || r.kind === 'van') continue;
       const p = pointAt(r.p, r.L),
         a = Math.atan2(p.dx, p.dy),
         [X, Z] = [p.x + 0.5, p.y + 0.5],
@@ -4767,26 +4773,16 @@ export class View {
       if (kind === 'medic' && who) put(0.42, 0.22, -who, this.clothes(who), 1.6, undefined, 1);
     }
   }
+  /** Those who repair the street: diggers in their trench, electricians at their cabinet, road menders on the new tarmac. */
   private gangs(n: number[], R: number) {
-    const t = performance.now() / 1000;
-    for (let g = this.paving.length - 1; g >= 0; g--) {
-      const m = this.paving[g];
-      if (m.till < t) {
-        this.paving.splice(g, 1);
-        continue;
-      }
-      if (Math.abs(m.x - this.target.x) + Math.abs(m.z - this.target.z) > R) continue;
-      for (let i = 0; i < 3 && n[0] < 5900; i++) {
-        const X = m.x + [-0.16, 0.12, 0.42][i],
-          Z = m.z + [0.05, -0.14, 0.36][i],
-          a = [1.9, -1.2, -2.3][i],
-          y = this.yRoad(X, Z) - 0.012;
-        if (this.body(-(g * 8 + i + 9e6), 'builder', X, y, Z, a, 1, i < 2 ? 'work' : 'note')) continue;
-        this.figure(n, -(g * 8 + i + 9e6), 'builder', X, y, Z, a, {
-          tilt: i < 2 ? Math.abs(Math.sin(this.lived * 5 + i)) * 0.35 : 0,
-          who: 0,
-        });
-      }
+    for (const o of this.life.repairs.hands) {
+      if (Math.abs(o.x - this.target.x) + Math.abs(o.z - this.target.z) > R || n[0] > 5900) continue;
+      const y = this.yRoad(o.x, o.z) - 0.012;
+      if (this.body(o.id, 'builder', o.x, y, o.z, o.a, 1, o.act)) continue;
+      this.figure(n, o.id, 'builder', o.x, y, o.z, o.a, {
+        tilt: o.act === 'work' ? Math.abs(Math.sin(this.lived * 5 + o.id)) * 0.35 : 0,
+        who: Math.max(0, o.id),
+      });
     }
   }
   /** The ground turns transparent: networks, cellars, shelters and galleries show. */
@@ -5002,6 +4998,7 @@ export class View {
     this.lit = sec;
     uni.awake.value = awake(h);
     uni.hour.value = h;
+    uni.rest.value = restOf(Math.floor(now() / TICKS_PER_DAY)) ? 1 : 0;
     uni.night.value += (1 - day - uni.night.value) * ease(2.4);
     const nt = uni.night.value,
       az = (hand ? this.noon : this.yaw) - 1.12 + ((Math.min(20, Math.max(6, h)) - 13) / 8) * 0.5,

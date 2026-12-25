@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   around,
+  dodge,
   heading,
   inLine,
   jostle,
@@ -120,5 +121,55 @@ describe('foules', () => {
         for (let j = 0; j < i; j++) expect(Math.hypot(p[i].x - p[j].x, p[i].z - p[j].z)).toBeGreaterThan(0.09);
       }
     }
+  });
+});
+describe('voies fermées', () => {
+  // The street runs along x; a trench closes the lane of those who drive east (their right is +z).
+  const trench = { x: 5, z: 0.165, half: 0.42 },
+    car = (x: number, dir: 1 | -1) => ({ x, z: 0, dx: dir, dz: 0, len: 0.3, over: 0, wait: 0, slim: false });
+  /** Drives everybody for a while, the way the streets do. Returns the smallest gap ever seen between two cars side by side. */
+  function drive(all: ReturnType<typeof car>[], s: number) {
+    let clash = false,
+      hit = false;
+    for (let t = 0; t < s; t += 0.05) {
+      const plan = all.map((v) =>
+        dodge(
+          v,
+          [trench],
+          all.filter((u) => u.dx !== v.dx),
+        ),
+      );
+      all.forEach((v, i) => {
+        const speed = Math.min(1, plan[i].go);
+        v.x += v.dx * speed * 0.05;
+        v.wait = speed < 0.05 ? v.wait + 0.05 : speed > 0.3 ? 0 : v.wait;
+        v.over += (plan[i].to - v.over) * Math.min(1, 0.05 * (plan[i].to > v.over ? 5 : 3.4));
+      });
+      const side = (v: (typeof all)[0]) => (0.14 - 0.275 * v.over) * v.dx;
+      for (const v of all) {
+        if (Math.abs(v.x - trench.x) < trench.half + 0.1 && side(v) > 0.03) hit = true;
+        for (const u of all)
+          if (u !== v && Math.abs(u.x - v.x) < 0.3 && Math.abs(side(u) - side(v)) < 0.12) clash = true;
+      }
+    }
+    return { clash, hit };
+  }
+  it('une voiture seule contourne la tranchée puis reprend sa voie', () => {
+    const v = car(1, 1);
+    expect(drive([v], 14)).toEqual({ clash: false, hit: false });
+    expect(v.x).toBeGreaterThan(7);
+    expect(v.over).toBeLessThan(0.05);
+  });
+  it('deux voitures face à face passent l’une après l’autre, sans se toucher ni se bloquer', () => {
+    for (let gap = 5.5; gap < 9.5; gap += 0.25) {
+      const l = [car(2, 1), car(gap, -1)],
+        r = drive(l, 40);
+      expect(r, `départ à ${gap}`).toEqual({ clash: false, hit: false });
+      expect(l[0].x, `départ à ${gap}`).toBeGreaterThan(7);
+      expect(l[1].x).toBeLessThan(3);
+    }
+  });
+  it('dans l’autre sens la voie est libre : personne ne ralentit', () => {
+    expect(dodge(car(7, -1), [trench], [])).toEqual({ go: 9, to: 0 });
   });
 });

@@ -353,6 +353,14 @@ export function moving(q: Kit, k: string): boolean {
     case 'ambulance':
       utility(q, 0, 0, 0, 0.27, '#ffffff', '#d6453a', true);
       break;
+    case 'van':
+      // White with an orange band, a ladder on the roof and an amber lamp.
+      utility(q, 0, 0, 0, 0.29, '#ffffff', '#ee8b22', false);
+      for (const s of [-1, 1]) q.box(s * 0.022, 0.153, -0.035, 0.005, 0.005, 0.2, '#c9cfd3');
+      for (let i = 0; i < 9; i++) q.box(0, 0.154, -0.128 + i * 0.0232, 0.044, 0.003, 0.004, '#c9cfd3');
+      for (const z of [-0.1, 0.03]) q.box(0, 0.147, z, 0.1, 0.006, 0.006, '#3a3f45');
+      q.cyl(0.036, 0.147, 0.062, 0.009, 0.008, 0.013, '#ff9a2e', 16, 0.8);
+      break;
     case 'patrol':
       cop(q);
       break;
@@ -377,21 +385,6 @@ export function moving(q: Kit, k: string): boolean {
         q.box(s * 0.24, 0.1, 0.16, 0.07, 0.07, 0.17, '#e4ddcc')
           .box(s * 0.24, 0.13, 0.25, 0.2, 0.012, 0.008, '#59636a')
           .box(s * 0.46, 0.0, 0.05, 0.03, 0.09, 0.09, '#f2c12e');
-      break;
-    case 'wreck':
-      q.box(0, 0.02, 0, 0.128, 0.045, 0.25, '#ffffff', 0, 0.5)
-        .box(0.01, 0.065, -0.01, 0.1, 0.035, 0.12, '#26323d', 0, 0.62)
-        .box(0.16, 0.02, 0.07, 0.125, 0.05, 0.25, '#8b979d', 0, -0.9)
-        .box(0.16, 0.07, 0.07, 0.1, 0.03, 0.12, '#26323d', 0, -0.9);
-      for (const [x, z] of [
-        [0.08, 0.16],
-        [-0.1, 0.12],
-        [0.02, -0.18],
-      ])
-        q.box(x, 0.012, z, 0.03, 0.008, 0.02, '#c9d6dc');
-      break;
-    case 'cone':
-      q.cyl(0, 0, 0, 0.03, 0.006, 0.075, '#ff6a2a', 7).cyl(0, 0.03, 0, 0.0215, 0.015, 0.018, '#ffffff', 7);
       break;
     default:
       return false;

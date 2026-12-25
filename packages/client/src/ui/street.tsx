@@ -1,5 +1,5 @@
 /** Sheet of a street: its state, what a repair costs, and the upkeep plan of the town. */
-import { CELL_M, cx, cy, isTrack, jobCost, ROADWORKS, STAGES, stageOf, stretchOf } from '@mandat/shared';
+import { CELL_M, cx, cy, isTrack, jobCost, MAINS_CARE, ROADWORKS, STAGES, stageOf, stretchOf } from '@mandat/shared';
 import * as I from 'lucide-preact';
 import { closeInfo, cmd, isGod, myCity, S, setLayer, setTool } from '../state.ts';
 import { Bar, eur, Sec, Sheet } from './bits.tsx';
@@ -28,6 +28,31 @@ export function Upkeep() {
         ))}
       </div>
       <p class="muted">{plan.desc}</p>
+    </Sec>
+  );
+}
+/** Pipes and cables under the streets: their age, and what the town replaces before it breaks. */
+export function Networks() {
+  const c = myCity();
+  if (!c) return null;
+  const m = c.mains;
+  return (
+    <Sec t="Canalisations et câbles" right={m.cost > 0 ? <b>{eur(m.cost)} hier</b> : undefined}>
+      <Bar label="État des réseaux de la ville" v={m.state} bad={m.state < 45} note={`${m.state} %`} />
+      <div class="chips">
+        {MAINS_CARE.map((r, v) => (
+          <button
+            type="button"
+            key={r.name}
+            class={m.care === v ? 'on' : ''}
+            aria-pressed={m.care === v}
+            onClick={() => cmd({ k: 'mains', v: v as 0 | 1 | 2 })}
+          >
+            {r.name}
+          </button>
+        ))}
+      </div>
+      <p class="muted">{MAINS_CARE[m.care].desc}</p>
     </Sec>
   );
 }
@@ -82,6 +107,14 @@ export function StreetSheet() {
           </button>
         </div>
       )}
+      {ours && !dirt && (
+        <div class="row">
+          <button type="button" class="btn ghost" onClick={() => cmd({ k: 'remain', ...at, all: true })}>
+            <I.Wrench size={17} aria-hidden="true" />
+            Changer les canalisations
+          </button>
+        </div>
+      )}
       <div class="row">
         <button
           type="button"
@@ -105,6 +138,7 @@ export function StreetSheet() {
         )}
       </div>
       {owner === me && <Upkeep />}
+      {owner === me && <Networks />}
     </Sheet>
   );
 }

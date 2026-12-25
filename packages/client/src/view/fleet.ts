@@ -745,6 +745,8 @@ export const LIVERY: Partial<Record<VehicleKind, string>> = { taxi: '#f2b92e', p
 /** Those a driver can be drawn in, seen from the pavement (see saloon.ts). */
 export const isCar = (k: VehicleKind) =>
   k === 'sedan' || k === 'hatch' || k === 'taxi' || k === 'police' || k === 'sport';
+/** The same car inside a bigger model. */
+export const sketch = (k: Kit, kind: VehicleKind) => MODELS[kind](k);
 export function vehicle(kind: VehicleKind, close = false) {
   const k = new Kit();
   fine = close;

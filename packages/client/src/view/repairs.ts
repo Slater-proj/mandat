@@ -3,14 +3,13 @@
  * barriers, a cabinet hangs open and sparks. Also says which lane is closed, so that nobody drives through all that
  * (see `Traffic.road`).
  */
-import { type CallDTO, cx, cy, type FaultKind, faultOf, inMap, MAP } from '@mandat/shared';
+import { type CallDTO, cx, cy, faultOf, idx, inMap, MAP, pointAt } from '@mandat/shared';
 import * as T from 'three';
 import { S } from '../state.ts';
-import { vehicle } from './fleet.ts';
+import { sketch } from './fleet.ts';
 import { hash } from './gaits.ts';
-import { pointAt } from './geom.ts';
 import { Kit } from './models.ts';
-import { atWork, SHORT } from './sirens.ts';
+import { atWork } from './sirens.ts';
 
 /** Something that closes one lane: its middle, the direction of the street, half its length. */
 export interface Block {
@@ -22,6 +21,7 @@ export interface Block {
 /** From the middle of the street to the middle of a lane, and to a cabinet at the back of the pavement. */
 const LANE = 0.165,
   PAVEMENT = 0.4;
+const cellOf = (m: { x: number; z: number }) => idx(Math.floor(m.x), Math.floor(m.z));
 /** Direction of the street in a cell, one way or the other but always the same for the same cell. */
 export function axis(i: number): number {
   const x = cx(i),
@@ -35,8 +35,14 @@ const beside = (i: number, a: number, f: number, s: number): [number, number] =>
   cy(i) + 0.5 + Math.cos(a) * f + Math.sin(a) * s,
 ];
 /** Lanes closed at the moment, by trenches and by crashed cars. */
-export function blocks(): Block[] {
+export function blocks(paving: { x: number; z: number }[]): Block[] {
   const l: Block[] = [];
+  for (const m of paving) {
+    const i = cellOf(m),
+      a = axis(i),
+      [x, z] = beside(i, a, 0, LANE);
+    l.push({ x, z, a, half: 0.42 });
+  }
   for (const q of S.wild.calls) {
     if (q.k !== 'burst' && q.k !== 'gasleak') continue;
     const a = axis(q.at),
@@ -50,11 +56,21 @@ export function blocks(): Block[] {
   }
   return l;
 }
+/** The same, with the signs further up, and where those who come to help will leave their vehicle: no parking there. */
+export function kept(lanes: Block[]): Block[] {
+  const l = lanes.map((o) => ({ ...o, half: o.half + 0.2 }));
+  for (const r of S.runs.values()) {
+    if (r.home || r.kind === 'plow' || r.L <= 0) continue;
+    const p = pointAt(r.p, r.L);
+    l.push({ x: p.x + 0.5 - p.dy * 0.26, z: p.y + 0.5 + p.dx * 0.26, a: Math.atan2(p.dx, p.dy), half: 0.24 });
+  }
+  return l;
+}
 
 const EARTH = '#6f5640',
   TAR = '#46484b';
 const SHAPES = {
-  /** The hole: broken edges of tarmac, dark at the bottom, with the pipe across it. */
+  /** The hole: broken edges of tarmac, dark at the bottom. */
   trench(k: Kit) {
     k.box(0, 0, 0, 0.13, 0.0035, 0.3, '#2a2019');
     for (let i = 0; i < 26; i++) {
@@ -69,16 +85,23 @@ const SHAPES = {
       g.translate(x, 0.004, z);
       k.add(g, i % 3 ? TAR : '#5d5f61');
     }
+  },
+  /** What it was dug for: white, and tinted blue for water or yellow for gas, as every digger knows. */
+  pipe(k: Kit) {
     const p = new T.CylinderGeometry(0.014, 0.014, 0.29, 18);
     p.rotateX(Math.PI / 2);
     p.translate(0.012, 0.004, 0);
-    k.add(p, '#4d86a8');
+    k.add(p, '#ffffff');
     for (const z of [-0.04, 0.05]) {
       const c = new T.CylinderGeometry(0.0175, 0.0175, 0.014, 18);
       c.rotateX(Math.PI / 2);
       c.translate(0.012, 0.004, z);
       k.add(c, '#a9b2b8');
     }
+  },
+  /** Fresh tarmac, blacker than the rest and still smoking a little. */
+  tar(k: Kit) {
+    k.box(0, 0, 0, 0.21, 0.0032, 0.74, '#26282a').box(0, 0.0032, 0.05, 0.2, 0.0004, 0.5, '#1d1f21');
   },
   /** What came out of it, thrown on one side. */
   spoil(k: Kit) {
@@ -101,8 +124,10 @@ const SHAPES = {
   },
   /** Red and white, on two rubber feet, with its lamp. */
   barrier(k: Kit) {
-    for (const s of [-1, 1]) k.box(s * 0.062, 0, 0, 0.018, 0.009, 0.05, '#23262a').box(s * 0.062, 0.009, 0, 0.006, 0.075, 0.006, '#c9cfd3');
-    for (let i = 0; i < 8; i++) k.box(-0.0655 + i * 0.01871, 0.052, 0, 0.01872, 0.026, 0.0045, i % 2 ? '#f4f4f1' : '#d5342a');
+    for (const s of [-1, 1])
+      k.box(s * 0.062, 0, 0, 0.018, 0.009, 0.05, '#23262a').box(s * 0.062, 0.009, 0, 0.006, 0.075, 0.006, '#c9cfd3');
+    for (let i = 0; i < 8; i++)
+      k.box(-0.0655 + i * 0.01871, 0.052, 0, 0.01872, 0.026, 0.0045, i % 2 ? '#f4f4f1' : '#d5342a');
     k.box(0, 0.026, 0, 0.13, 0.006, 0.004, '#f4f4f1');
     k.cyl(0.062, 0.084, 0, 0.004, 0.004, 0.004, '#23262a', 16);
   },
@@ -137,7 +162,15 @@ const SHAPES = {
     k.box(0, 0.096, -0.004, 0.086, 0.005, 0.042, '#aeb5b1').box(0, 0.014, 0.0136, 0.07, 0.076, 0.002, '#24282c');
     for (let y = 0; y < 3; y++)
       for (let i = 0; i < 6; i++)
-        k.box(-0.026 + i * 0.0104, 0.022 + y * 0.024, 0.0152, 0.0072, 0.015, 0.003, (i + y) % 4 ? '#e9e7dd' : '#c4302b');
+        k.box(
+          -0.026 + i * 0.0104,
+          0.022 + y * 0.024,
+          0.0152,
+          0.0072,
+          0.015,
+          0.003,
+          (i + y) % 4 ? '#e9e7dd' : '#c4302b',
+        );
     for (const s of [-1, 1]) {
       const g = new T.BoxGeometry(0.038, 0.08, 0.002);
       g.translate(s * 0.019, 0, 0);
@@ -157,10 +190,7 @@ const SHAPES = {
       [0.012, -0.17, 0.12, 1],
       [0.05, 0.135, 0.62, -1],
     ] as const) {
-      const g = crumpled(bang);
-      g.rotateY(turn);
-      g.translate(x, 0, z);
-      k.raw(g);
+      crumpled(k, x, z, turn, bang);
     }
     for (let i = 0; i < 22; i++) {
       const s = new T.TetrahedronGeometry(0.003 + hash(i * 3) * 0.004, 0);
@@ -172,23 +202,42 @@ const SHAPES = {
   },
 } satisfies Record<string, (k: Kit) => void>;
 /** A car of the town whose front (1) or back (-1) has met something harder than itself. */
-function crumpled(end: 1 | -1): T.BufferGeometry {
-  const g = vehicle(end > 0 ? 'hatch' : 'sedan'),
-    p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const z = p.getZ(i) * end,
-      d = Math.max(0, z - 0.055);
-    if (!d) continue;
-    const x = p.getX(i),
-      y = p.getY(i),
-      n = Math.sin(x * 130) * Math.cos(y * 170 + z * 60);
-    // The metal folds: shorter, and up in the middle.
-    p.setXYZ(i, x * (1 + d * 1.1) + n * 0.003, y > 0.03 ? y + d * 0.24 + n * 0.003 : y, (z - d * 0.52) * end);
+function crumpled(k: Kit, x: number, z: number, turn: number, end: 1 | -1) {
+  const { p, n } = k,
+    from = p.length,
+    [c, s] = [Math.cos(turn), Math.sin(turn)];
+  sketch(k, end > 0 ? 'hatch' : 'sedan');
+  for (let i = from; i < p.length; i += 3) {
+    let [a, b, d] = [p[i], p[i + 1], p[i + 2] * end];
+    const in_ = Math.max(0, d - 0.055),
+      crease = Math.sin(a * 130) * Math.cos(b * 170 + d * 60) * 0.003;
+    if (in_) {
+      // The metal folds: shorter, wider, and up in the middle.
+      a = a * (1 + in_ * 1.1) + crease;
+      if (b > 0.03) b += in_ * 0.24 + crease;
+      d -= in_ * 0.52;
+    }
+    d *= end;
+    p[i] = x + a * c + d * s;
+    p[i + 1] = b;
+    p[i + 2] = z - a * s + d * c;
+    const [u, w] = [n[i], n[i + 2]];
+    n[i] = u * c + w * s;
+    n[i + 2] = -u * s + w * c;
   }
-  g.computeVertexNormals();
-  return g;
 }
-const MAX = { trench: 24, spoil: 24, barrier: 90, blink: 90, cone: 160, sign: 60, cabinet: 24, wreck: 40 } as const;
+const MAX = {
+  trench: 24,
+  pipe: 24,
+  tar: 40,
+  spoil: 24,
+  barrier: 90,
+  blink: 90,
+  cone: 160,
+  sign: 60,
+  cabinet: 24,
+  wreck: 40,
+} as const;
 const DROPS = 170;
 export class Repairs {
   private m = {} as Record<keyof typeof SHAPES, T.InstancedMesh>;
@@ -210,12 +259,14 @@ export class Repairs {
     scene: T.Scene,
     mat: T.Material,
     private y: (x: number, z: number) => number,
+    /** Tarmac laid at the moment: where, and until when in seconds. */
+    private paving: { x: number; z: number; till: number }[],
   ) {
     for (const k of Object.keys(SHAPES) as (keyof typeof SHAPES)[]) {
       const kit = new Kit(3);
       SHAPES[k](kit);
       const i = new T.InstancedMesh(kit.build(), mat, MAX[k]);
-      i.castShadow = k !== 'blink' && k !== 'trench';
+      i.castShadow = k !== 'blink' && k !== 'trench' && k !== 'tar';
       i.receiveShadow = true;
       this.m[k] = i;
     }
@@ -296,18 +347,49 @@ export class Repairs {
       this.push.set(q.i, now);
       if (busy || (q.k === 'burst' && now < 1)) {
         this.put('trench', X, Z, a);
+        this.put('pipe', X, Z, a, q.k === 'burst' ? '#4d86a8' : '#e3b52c');
         this.put('spoil', ...beside(q.at, a, 0.02, LANE + 0.13), a);
       }
       if (q.k === 'burst' && pools < 24) {
         // It spreads as long as it runs, along the gutter.
         const wide = Math.min(1, 0.35 + (S.tick - q.s) / 60);
-        this.at.compose(this.p.set(X, this.y(X, Z) + 0.004, Z), this.turn(a), this.s.set(0.2 * wide + 0.05, 1, 0.52 * wide));
+        this.at.compose(
+          this.p.set(X, this.y(X, Z) + 0.004, Z),
+          this.turn(a),
+          this.s.set(0.2 * wide + 0.05, 1, 0.52 * wide),
+        );
         this.pool.setMatrixAt(pools++, this.at);
         if (now > 0.02 && w < DROPS * 6 - DROPS) w = this.jet(w, X, Z, now, sec);
       }
-      if (busy) this.team(q, team.staff, [beside(q.at, a, 0.06, LANE - 0.045), beside(q.at, a, -0.14, LANE + 0.2)], [X, Z]);
+      if (busy)
+        this.team(q, team.staff, [beside(q.at, a, 0.06, LANE - 0.045), beside(q.at, a, -0.14, LANE + 0.2)], [X, Z]);
     }
     for (const id of this.push.keys()) if (!calls.some((q) => q.i === id)) this.push.delete(id);
+    for (let j = this.paving.length - 1; j >= 0; j--) if (this.paving[j].till < sec) this.paving.splice(j, 1);
+    if (!under)
+      for (const m of this.paving) {
+        const i = cellOf(m),
+          a = axis(i);
+        if (!close(i)) continue;
+        this.fence(i, a, 0.42, sec);
+        this.put('tar', ...beside(i, a, 0, LANE), a);
+        // One rakes, one tamps, the third looks at the watch.
+        for (const [f, s, act] of [
+          [-0.17, LANE + 0.02, 'work'],
+          [0.16, LANE - 0.03, 'work'],
+          [0.3, LANE + 0.17, 'note'],
+        ] as const) {
+          const [X, Z] = beside(i, a, f, s),
+            [u, w] = beside(i, a, 0, LANE);
+          this.hands.push({
+            id: -(9e6 + i * 4 + (f > 0 ? (act === 'note' ? 2 : 1) : 0)),
+            x: X,
+            z: Z,
+            a: Math.atan2(u - X, w - Z),
+            act,
+          });
+        }
+      }
     if (!under)
       for (const i of S.wild.wrecks) {
         if (!close(i)) continue;
@@ -384,7 +466,11 @@ export class Repairs {
         h = 0.055 + (0.25 + hash(i * 5 + wave) * 0.35) * t - 1.7 * t * t;
       if (h < 0) continue;
       const d = 0.0032 * (1 - t);
-      this.at.compose(this.p.set(x + Math.sin(dir) * (0.02 + out), y + h, z + Math.cos(dir) * (0.02 + out)), this.q.identity(), this.s.set(d, d * 2, d));
+      this.at.compose(
+        this.p.set(x + Math.sin(dir) * (0.02 + out), y + h, z + Math.cos(dir) * (0.02 + out)),
+        this.q.identity(),
+        this.s.set(d, d * 2, d),
+      );
       this.spark.setMatrixAt(n++, this.at);
     }
     return n;
@@ -403,6 +489,3 @@ function puddle() {
   g.rotateX(-Math.PI / 2);
   return g;
 }
-/** Kinds of calls whose vehicles stop short of the spot, because something lies in the lane. */
-export const inTheWay = (k: string): k is FaultKind | 'crash' => k === 'crash' || !!faultOf(k as FaultKind);
-export { pointAt, SHORT };

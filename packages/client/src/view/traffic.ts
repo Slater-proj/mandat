@@ -43,6 +43,7 @@ import { uni } from './look.ts';
 import { BUS_BAYS } from './lots.ts';
 import {
   type Comer,
+  dodge,
   FROM_RIGHT,
   heading,
   justRed,
@@ -55,6 +56,7 @@ import {
 } from './manners.ts';
 import { gear } from './models.ts';
 import { kerbside, type Plan, plan, sideOf, whereabouts } from './pavement.ts';
+import type { Block } from './repairs.ts';
 import { bumpy, lights, ruleOf } from './rules.ts';
 import { type Run, rushing } from './sirens.ts';
 import type { Pole } from './solids.ts';
@@ -67,9 +69,9 @@ const h1 = (n: number) => {
 };
 const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** Actor models on the road: 1 car, 2 bus, 3 cycle, 4 motorbike. Same numbers as the trip modes. */
-const LONG = [0, 0.28, 0.5, 0.12, 0.16, 1.3, 0.42, 0.3, 0.29, 0.36, 0.44];
+const LONG = [0, 0.28, 0.5, 0.12, 0.16, 1.3, 0.42, 0.3, 0.29, 0.36, 0.44, 0.29];
 /** Emergency vehicles, drawn here with their lamps. */
-const HELP: Partial<Record<CrewKind, number>> = { truck: 6, ambulance: 7, patrol: 8, plow: 9 };
+const HELP: Partial<Record<CrewKind, number>> = { truck: 6, ambulance: 7, patrol: 8, plow: 9, van: 11 };
 /** A bus or a tram of a line. `yard`: still between its depot and the line. */
 interface Coach {
   l: LineDTO;
@@ -104,6 +106,8 @@ interface Drive {
   /** Has it come to a halt at the line of this junction? */
   stood: boolean;
   /** Pulled over to the right to let a siren through: 0 to 1. Below zero: overtaking those who did. */
+  /** 1 on the other side of the street, round something that closes the lane. */
+  over: number;
   pull: number;
 }
 interface Vehicle {
@@ -212,6 +216,7 @@ export class Traffic {
       ['ambulance', 40],
       ['patrol', 40],
       ['plow', 24],
+      ['van', 24],
       ['signStop', 400],
       ['signYield', 400],
     ] as const) {
@@ -753,6 +758,27 @@ export class Traffic {
   }
   /** What the player drives, and the machines of their site. `l`: half its length. */
   hurdle: Bulk[] = [];
+  /** Lanes closed by a trench or a crash (see repairs.ts). */
+  blocks: Block[] = [];
+  /** Moves the vehicle round what closes its lane. Returns the speed that allows. */
+  private detour(v: Vehicle, against: Vehicle[], dt: number): number {
+    const s = v.s;
+    let d = { go: 9, to: 0 };
+    if (this.blocks.length && !v.high && v.k !== TRAM && !v.j?.rest) {
+      const near = this.blocks.filter((o) => Math.abs(o.x - v.x) < 2.5 && Math.abs(o.z - v.z) < 2.5);
+      if (near.length)
+        d = dodge(
+          { ...v, slim: v.k === 3 || v.k === 4, over: s.over, wait: s.wait },
+          near,
+          against
+            .filter((u) => u !== v && !u.high && !u.j?.rest)
+            .map((u) => ({ ...u, over: u.s.over, wait: u.s.wait })),
+        );
+    }
+    s.over += (d.to - s.over) * Math.min(1, dt * (d.to > s.over ? 5 : 3.4));
+    if (s.over < 0.004) s.over = 0;
+    return d.go;
+  }
   // --- Roads ----------------------------------------------------------------------------------------
   private road(
     sec: number,
@@ -780,7 +806,7 @@ export class Traffic {
         let s = this.drives.get(key);
         // New here, or too far from the timetable (pause, fast forward): straight to the right place.
         if (!s || Math.abs(d - s.e) > 3.5) {
-          s = { e: d, want: d, v: 0, a: Number.NaN, seen: sec, wait: 0, brake: 0, stood: false, pull: 0 };
+          s = { e: d, want: d, v: 0, a: Number.NaN, seen: sec, wait: 0, brake: 0, stood: false, pull: 0, over: 0 };
           this.drives.set(key, s);
         }
         all.push({
@@ -887,6 +913,7 @@ export class Traffic {
               go = Math.min(go, Math.max(0, gap * 3 + lead.s.v * 0.6));
           }
         }
+        go = Math.min(go, this.detour(v, lanes.get((way ^ 1) * MAP + (key % MAP)) ?? [], dt));
         // Somebody drives by hand: no timetable is worth a crash.
         for (const o of this.hurdle) {
           const f = (o.x - v.x) * v.dx + (o.z - v.z) * v.dz,
@@ -954,7 +981,7 @@ export class Traffic {
       const cell = idx(Math.floor(v.x), Math.floor(v.z)),
         wide = levelAt(S, v.high ? CELLS + cell : cell),
         // Lanes: cycles hug the kerb, a motorway has two lanes each way.
-        lane =
+        usual =
           v.k === 3
             ? 0.225
             : (motor(v.high ? CELLS + cell : cell)
@@ -969,9 +996,13 @@ export class Traffic {
                   : wide === 2
                     ? 0.17
                     : 0.14) +
-              // Stopped where they are needed, along the kerb.
-              (v.run && !v.run.home ? Math.max(0, 1 - (v.j!.L - s.e) * 1.4) * 0.05 : 0) +
+              // Stopped where they are needed, two wheels on the pavement: the others can pass.
+              (v.run && v.run.kind !== 'plow'
+                ? Math.max(0, 1 - (v.run.home ? s.e : v.j!.L - s.e) * 1.8) * (v.k === 6 ? 0.15 : 0.14)
+                : 0) +
               s.pull * (s.pull > 0 ? 0.06 : 0.09),
+        // Round a trench, on the other side of the street.
+        lane = usual + (-0.135 - usual) * s.over,
         // Cars leave the very place where they stood, and drive to the one that waits for them.
         lx = turning ? turning.x : at.x - Math.cos(s.a) * lane,
         lz = turning ? turning.z : at.z + Math.sin(s.a) * lane,
@@ -1033,7 +1064,7 @@ export class Traffic {
         y,
         z + Math.cos(a) * f + Math.sin(a) * w * s,
         a,
-        v.k === 9 ? (on ? '#ffb020' : '#5a3a08') : on === (s > 0 ? 1 : 0) ? '#5ab4ff' : '#12305a',
+        v.k === 9 || v.k === 11 ? (on ? '#ffb020' : '#5a3a08') : on === (s > 0 ? 1 : 0) ? '#5ab4ff' : '#12305a',
         on === (s > 0 ? 1 : 0) ? 2.1 : 1.3,
       );
   }

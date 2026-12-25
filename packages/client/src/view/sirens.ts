@@ -2,7 +2,7 @@
  * Emergency vehicles as the eye follows them: out of the station, through the traffic with the siren on, a stay on the
  * spot, and all the way back. The simulation may already be done with them: nobody vanishes in the middle of a street.
  */
-import type { CrewDTO, CrewKind } from '@mandat/shared';
+import { type CallDTO, type CrewDTO, type CrewKind, faultOf } from '@mandat/shared';
 import { type Journey, journey } from './journeys.ts';
 
 /** Cells per second with the siren on. A snow plough takes its time. */
@@ -12,6 +12,9 @@ const CALM = 1.1;
 export const STAY = 9;
 /** Seconds to roll the stretcher to the back of the ambulance and close the doors. */
 export const LIFT = 5;
+/** Something lies in the lane where they are waited for: they stop before it, this far in cells. */
+export const SHORT = 0.62;
+const blocked = (k?: CallDTO['k']) => k === 'crash' || (!!k && !!faultOf(k));
 export interface Run extends Journey {
   crew: number;
   kind: CrewKind;
@@ -25,11 +28,18 @@ export interface Run extends Journey {
   /** Patient who leaves with them, and seconds since the stretcher started to roll. */
   rider: number;
   lift: number;
+  /** How far from the end of their way they stop. */
+  short: number;
 }
-function run(c: CrewDTO, p: number[], done = 0): Run {
+function run(c: CrewDTO, p: number[], done: number, k?: CallDTO['k']): Run {
+  // Below zero: never mistaken for somebody's trip.
+  const j = journey({ i: -c.i, m: 1, p, s: 0, d: 0, c: 0, f: c.h }, done),
+    short = blocked(k) && j.L > SHORT * 1.6 ? SHORT : 0;
+  j.L -= short;
+  j.e = Math.min(j.e, j.L);
   return {
-    // Below zero: never mistaken for somebody's trip.
-    ...journey({ i: -c.i, m: 1, p, s: 0, d: 0, c: 0, f: c.h }, done),
+    ...j,
+    short,
     v: RUSH[c.k] ?? CALM,
     crew: c.i,
     kind: c.k,
@@ -42,14 +52,14 @@ function run(c: CrewDTO, p: number[], done = 0): Run {
   };
 }
 /** What the server says of its crews. `late`: we have just arrived, those on the spot are there already. */
-export function heed(all: Map<number, Run>, crews: CrewDTO[], late = false) {
+export function heed(all: Map<number, Run>, crews: CrewDTO[], late = false, calls: CallDTO[] = []) {
   const seen = new Set<number>();
   for (const c of crews) {
     if (!c.p || c.k === 'plane') continue;
     seen.add(c.i);
     const r = all.get(c.i);
     if (!r) {
-      if (!c.r) all.set(c.i, run(c, c.p, late && c.b ? 1 : 0));
+      if (!c.r) all.set(c.i, run(c, c.p, late && c.b ? 1 : 0, calls.find((q) => q.i === c.o)?.k));
     } else if (c.r && !r.home) {
       r.back = c.p;
       r.rider = c.a ?? 0;
@@ -76,11 +86,13 @@ export function roll(all: Map<number, Run>, dt: number) {
       }
       const p = r.back ?? turned(r.p),
         j = journey({ i: r.i, m: 1, p, s: 0, d: 0, c: 0, t: r.f });
-      all.set(id, { ...r, ...j, f: undefined, v: r.kind === 'plow' ? 0.55 : CALM, home: true });
+      // Back from where they stood, not from where the lane was closed.
+      j.e = Math.min(j.L, r.short);
+      all.set(id, { ...r, ...j, short: 0, f: undefined, v: r.kind === 'plow' ? 0.55 : CALM, home: true });
     }
   }
 }
 /** Siren on? */
-export const rushing = (r: Run) => !r.home && !r.rest && r.kind !== 'plow';
+export const rushing = (r: Run) => !r.home && !r.rest && r.kind !== 'plow' && r.kind !== 'van';
 /** Stopped where they are needed. */
 export const atWork = (r: Run) => !r.home && r.rest > 0 && r.kind !== 'plow';

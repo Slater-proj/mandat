@@ -146,3 +146,60 @@ export function rank(n: number, all: number, k: number) {
     inRow = Math.min(cols, all - row * cols);
   return { x: ((n % cols) - (inRow - 1) / 2) * step + (row % 2) * step * 0.4, z: k / 2 + 0.07 + row * step };
 }
+
+// --- Closed lanes -----------------------------------------------------------------------------------
+/** A vehicle on the centre line of its street. `over`: 1 on the other side of it. `wait`: seconds spent stopped. */
+export interface Rolling {
+  x: number;
+  z: number;
+  dx: number;
+  dz: number;
+  len: number;
+  over: number;
+  wait: number;
+}
+/** Room left before a narrow passage, for those who come out of it to get back in their lane. */
+const GIVE = 0.62;
+/**
+ * Something closes the lane ahead: round it if nobody comes, behind it otherwise. `against`: those who drive the other
+ * way in this street. Returns the speed allowed, and where to steer: 0 in one's lane, 1 on the other side.
+ */
+export function dodge(
+  v: Rolling & { slim: boolean },
+  blocks: { x: number; z: number; half: number }[],
+  against: Rolling[],
+): { go: number; to: number } {
+  let go = 9,
+    to = 0;
+  for (const o of blocks) {
+    const f = (o.x - v.x) * v.dx + (o.z - v.z) * v.dz,
+      right = (o.z - v.z) * v.dx - (o.x - v.x) * v.dz,
+      near = o.half + v.len / 2;
+    if (Math.abs(right) > 0.4 || f > near + 1.1 || f < -near - 0.02) continue;
+    if (right > 0) {
+      // Our own lane. Two wheels squeeze past along the centre line.
+      if (v.slim) {
+        to = Math.max(to, 0.55);
+        continue;
+      }
+      // Anybody between the far end of the obstacle and our own tail.
+      const met = against.some((u) => {
+        const g = (u.x - o.x) * v.dx + (u.z - o.z) * v.dz;
+        return g > -Math.max(near, f) - (v.len + u.len) / 2 && g < near + 1.1 && !(v.wait > 5 && g > near + GIVE - 0.1);
+      });
+      if (met && v.over < 0.35 && f > near - 0.1) go = Math.min(go, Math.max(0, f - near - 0.16) * 3);
+      else {
+        to = 1;
+        go = Math.min(go, 0.75);
+      }
+    } else if (f > near + GIVE - 0.12) {
+      // Theirs: whoever is already round it, or has waited long enough, comes first.
+      const taken = against.some((u) => {
+        const g = (u.x - o.x) * v.dx + (u.z - o.z) * v.dz;
+        return g > -near - 0.9 && g < near + GIVE && (u.over > 0.3 || u.wait > 5);
+      });
+      if (taken) go = Math.min(go, Math.max(0, f - near - GIVE) * 3);
+    }
+  }
+  return { go, to };
+}

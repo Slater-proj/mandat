@@ -17,19 +17,24 @@ import {
   FUNDS,
   HELD_COST,
   HOBBIES,
+  hoursOf,
   humourDef,
+  isOpen,
   LEAN,
   MAX_PROMISES,
   MODES,
+  opensIn,
   type PersonLine,
   POLICIES,
   PROMISES,
   purseDef,
+  restOf,
   SCHOOLS,
   START_YEAR,
   siblings,
   starCost,
   TICKS_PER_DAY,
+  TICKS_PER_HOUR,
   VEIN_KEYS,
   VEINS,
 } from '@mandat/shared';
@@ -43,6 +48,7 @@ import {
   logout,
   myCity,
   notify,
+  now,
   openAgent,
   openBuilding,
   S,
@@ -79,7 +85,7 @@ import { Regime } from './regime.tsx';
 import { Rescue, Squad } from './rescue.tsx';
 import { Worksite } from './site.tsx';
 import { Transport } from './sky.tsx';
-import { Upkeep } from './street.tsx';
+import { Networks, Upkeep } from './street.tsx';
 import { Twin } from './twin.tsx';
 import { Squat, Unions } from './unrest.tsx';
 import { Wheel } from './wheel.tsx';
@@ -330,6 +336,8 @@ function Budget({ c }: { c: CityDTO }) {
         </table>
       </Sec>
       <Upkeep />
+      <Networks />
+      <Networks />
     </Sheet>
   );
 }
@@ -1291,7 +1299,6 @@ function Tune({ b }: { b: NonNullable<typeof S.building> }) {
     </>
   );
 }
-/** Who runs the plant: the town hall, or a company that pays for the right. */
 /** The housing estate a home belongs to. */
 function Estate({ id }: { id: number }) {
   const b = S.buildings.get(id),
@@ -1303,6 +1310,31 @@ function Estate({ id }: { id: number }) {
     </p>
   );
 }
+/** « 8 h 30 » */
+const at = (h: number) => `${Math.floor(h) % 24} h${h % 1 ? ` ${Math.round((h % 1) * 60)}` : ''}`;
+/** Are the doors open, until when, and otherwise when to come back. */
+function Doors({ id }: { id: number }) {
+  const b = S.buildings.get(id);
+  if (!b?.on || b.st) return null;
+  const tick = now(),
+    day = Math.floor(tick / TICKS_PER_DAY),
+    hour = (tick % TICKS_PER_DAY) / TICKS_PER_HOUR,
+    h = hoursOf(b, restOf(day));
+  if (h === undefined) return null;
+  const wait = opensIn(b, hour, day),
+    open = isOpen(b, hour, restOf(day)),
+    then = Math.floor((hour + wait) / 24);
+  return (
+    <p class="tags">
+      <span>
+        {open
+          ? `Ouvert jusqu’à ${at(h![1])}`
+          : `Fermé, ouvre ${then > 1 ? `dans ${then} jours ` : then ? 'demain ' : ''}à ${at((hour + wait + 0.001) % 24)}`}
+      </span>
+    </p>
+  );
+}
+/** Who runs the plant: the town hall, or a company that pays for the right. */
 function Firm({ b }: { b: NonNullable<typeof S.building> }) {
   const f = b.firm;
   if (!f) return null;
@@ -1557,6 +1589,7 @@ export function Info({ view }: { view: View }) {
         <Garrison id={b.id} />
         <Hangar id={b.id} />
         <Spoils b={b} />
+        <Doors id={b.id} />
         <Estate id={b.id} />
         {b.beside && (
           <p class="state off">

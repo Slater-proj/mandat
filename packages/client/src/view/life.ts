@@ -35,6 +35,7 @@ import { PENS, rides } from './leisure.ts';
 import { Menagerie } from './menagerie.ts';
 import { gear, MAST } from './models.ts';
 import type { Sign } from './parade.ts';
+import { Repairs } from './repairs.ts';
 import { busy, hoist, inWorks, mast } from './rise.ts';
 import { Rockets } from './rockets.ts';
 import { Ruins } from './ruins.ts';
@@ -160,7 +161,6 @@ const TINTED = new Set([
   'muzzle',
   'towel',
   'spark',
-  'wreck',
 ]);
 
 interface Track {
@@ -224,6 +224,7 @@ export class Life {
   private last = 0;
   private popAt = 0;
   shake = 0;
+  readonly repairs: Repairs;
   private yards: Yards;
   constructor(
     private v: View,
@@ -275,8 +276,6 @@ export class Life {
       ['plane', 60],
       ['planeDown', 44],
       ['spray', 160],
-      ['wreck', 40],
-      ['cone', 160],
       ['dog', 90],
       ['basset', 60],
       ['cat', 60],
@@ -384,6 +383,7 @@ export class Life {
       (x, z, id) => v.around(x, z, id),
     );
     this.yards = new Yards(v.scene, mat, v);
+    this.repairs = new Repairs(v.scene, mat, (x, z) => v.yRoad(x, z), v.paving);
     this.garrisons = new Garrisons(
       v.scene,
       dust,
@@ -705,6 +705,14 @@ export class Life {
     }
     let dig = 0;
     const { x: tx, z: tz } = this.v.target;
+    this.repairs.update(
+      sec,
+      Math.min(0.1, sec - this.last),
+      tx,
+      tz,
+      this.v.zoom < 45 ? this.v.zoom * 1.7 + 8 : 0,
+      this.v.below,
+    );
     this.yards.update(sec, Math.min(0.1, sec - this.last), tx, tz, this.v.zoom, this.v.yaw, night, this.v.below);
     for (const [x, y, z, a, reach] of [...this.ruins.diggers(sec), ...this.yards.digging]) {
       this.put('digger', dig, x, y, z, a);
@@ -1134,8 +1142,6 @@ export class Life {
         plane: 0,
         planeDown: 0,
         spray: 0,
-        wreck: 0,
-        cone: 0,
       },
       Z = this.v.zoom,
       big = Math.max(1, Math.min(1.8, Z / 16));
@@ -1193,31 +1199,6 @@ export class Life {
         }
     }
     this.hangars(n);
-    for (const i of S.wild.wrecks) {
-      const x = cx(i) + 0.4,
-        z = cy(i) + 0.45,
-        y = this.v.yAt(x, z) + 0.03;
-      this.put('wreck', n.wreck++, x, y, z, h1(i) * 6, big, `hsl(${(h1(i + 1) * 360) | 0} 45% 45%)`);
-      for (const [a, b] of [
-        [-0.3, -0.32],
-        [0.42, -0.3],
-        [-0.3, 0.4],
-        [0.42, 0.4],
-      ])
-        this.put('cone', n.cone++, x + a, y, z + b, 0, big);
-    }
-    // Road crews close the lane while they lay the new surface.
-    for (const m of this.v.paving) {
-      if (!near || Math.abs(m.x - this.v.target.x) + Math.abs(m.z - this.v.target.z) > Z * 1.8) continue;
-      for (const [a, b] of [
-        [-0.42, -0.24],
-        [0, -0.26],
-        [0.42, -0.24],
-        [-0.42, 0.1],
-        [0.42, 0.1],
-      ])
-        this.put('cone', n.cone++, m.x + a, this.v.yAt(m.x + a, m.z + b) + 0.03, m.z + b, 0, big);
-    }
     for (const k in n) this.done(k, n[k]);
     if (this.tracks.size > 400) for (const [k, t] of this.tracks) if (sec - t.seen > 5) this.tracks.delete(k);
   }

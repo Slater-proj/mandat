@@ -300,6 +300,7 @@ export function walls(o: T.MeshStandardMaterialParameters = {}, sleek = false) {
       uTime: uni.time,
       uAwake: uni.awake,
       uHour: uni.hour,
+      uRest: uni.rest,
       uRelief: uni.relief,
       uVivid: uni.vivid,
       uGrove: uni.grove,

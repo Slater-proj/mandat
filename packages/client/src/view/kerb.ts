@@ -170,6 +170,22 @@ interface Berth {
 export class Kerb {
   /** Nothing built at this place? Set by the view, which knows the models. */
   clear: (x: number, z: number) => boolean = () => true;
+  private shut: { x: number; z: number; a: number; half: number }[] = [];
+  /** Stretches of kerb where nobody may stay for now: a trench, a crash, the place of a fire engine. */
+  close(l: { x: number; z: number; a: number; half: number }[]) {
+    this.shut = l;
+  }
+  /** Is this place along such a stretch? Car parks and yards are never concerned. */
+  private barred(p: Stand): boolean {
+    if (p.y !== undefined || p.via) return false;
+    for (const o of this.shut) {
+      const [x, z] = [p.x - o.x, p.z - o.z];
+      if (Math.abs(x) > 1 || Math.abs(z) > 1) continue;
+      const [s, c] = [Math.sin(o.a), Math.cos(o.a)];
+      if (Math.abs(x * s + z * c) < o.half + 0.18 && Math.abs(x * c - z * s) < 0.19) return true;
+    }
+    return false;
+  }
   private berths = new Map<number, Berth>();
   private taken = new Map<number, (number | undefined)[]>();
   private places = new Map<number, Stand[]>();
@@ -215,7 +231,7 @@ export class Kerb {
     const kind = kindOf(key),
       l = this.at(b, kind);
     let o = this.berths.get(key);
-    if (o && (o.to !== b || o.k >= this.at(o.b, kind).length)) {
+    if (o && (o.to !== b || o.k >= this.at(o.b, kind).length || this.barred(this.at(o.b, kind)[o.k]))) {
       this.free(key);
       o = undefined;
     }
@@ -241,7 +257,7 @@ export class Kerb {
       t = this.taken.get(this.row(b, kind));
     for (let q = 0; q < l.length; q++) {
       const k = (h + q) % l.length;
-      if (t?.[k] === undefined && ok(l[k])) return k;
+      if (t?.[k] === undefined && ok(l[k]) && !this.barred(l[k])) return k;
     }
     return -1;
   }

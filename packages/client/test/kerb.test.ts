@@ -45,6 +45,18 @@ describe('places de stationnement', () => {
       door = K.doorOf(b);
     for (const p of K.rackPlaces(b)) expect(Math.hypot(p.x - door.x, p.z - door.z)).toBeGreaterThan(0.13);
   });
+  it('personne ne reste garé le long d’une tranchée, ni ne revient sans raison', () => {
+    house(1, 30, 3);
+    const key = K.keyOf(1, 1),
+      p = K.stands.seat(key, 1)!;
+    K.stands.close([{ x: p.x, z: 41.665, a: p.a, half: 0.5 }]);
+    expect(K.stands.seat(key, 1)).toEqual(p);
+    K.stands.close([{ x: p.x, z: 41.335, a: p.a, half: 0.5 }]);
+    const q = K.stands.seat(key, 1)!;
+    expect(Math.abs(q.x - p.x)).toBeGreaterThan(0.6);
+    K.stands.close([]);
+    expect(K.stands.seat(key, 1)).toEqual(q);
+  });
   it('deux voitures n’ont jamais la même place, et la troisième va au garage', () => {
     house(1, 30);
     const at = [1, 2, 3].map((i) => K.stands.seat(K.keyOf(i, 1), 1));

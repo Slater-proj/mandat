@@ -15,14 +15,17 @@ import {
   cy,
   HOBBY_BEST,
   HOBBY_PLACE,
+  hoursOf,
+  isOpen,
   type Load,
   levelOver,
   OUTINGS,
-  opened,
   peril,
+  type Rest,
   ROAD_CAPACITY,
   ROAD_TIME,
   regimeAt,
+  restOf,
   SHIFTS,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
@@ -111,6 +114,12 @@ const BEDTIME = 20.5;
 /** What parents do with the little ones at their side. */
 const TOGETHER = new Set<Act>(['leisure', 'social', 'shop', 'beach', 'worship', 'clinic']);
 
+/** Days when a team stays at home: the place is shut, or it is the turn of this one to rest while others keep it open. */
+function resting(a: Agent, b: Building, day: number, rest: Rest): boolean {
+  if (b.type === 'ind' || b.type === 'hall' || b.type === 'school' || b.type === 'univ') return rest > 0;
+  if (b.type !== 'com' && b.type !== 'mall' && !venueOf(b.type)) return false;
+  return hoursOf(b, rest) === null || (!rest && a.id % 5 === day % 7);
+}
 function nearest(w: World, a: Agent, list: Building[], ok?: (b: Building) => boolean): Building | null {
   const from = w.buildings.get(a.at) ?? w.buildings.get(a.home);
   let best: Building | null = null,
@@ -156,7 +165,8 @@ export function decide(w: World, a: Agent) {
   const bad = outside(w, c, age),
     holiday = dayOff(c),
     free = cal.weekend || holiday,
-    up = (b: Building) => opened(b.type, h + 0.5, free);
+    rest = restOf(cal.day, holiday),
+    up = (b: Building) => isOpen(b, h + 0.5, rest);
   offers = 0;
   const gap = (v: number) => {
     const g = 100 - v;
@@ -176,13 +186,14 @@ export function decide(w: World, a: Agent) {
     // The large shopping centre is for days off, the corner shop for the rest.
     const mall =
         w.of(a.city, 'mall').length && r.chance(free ? 0.5 : 0.15) ? nearest(w, a, w.of(a.city, 'mall'), up) : null,
-      shop = mall ?? nearest(w, a, w.of(a.city, 'com'));
+      shop = mall ?? nearest(w, a, w.of(a.city, 'com'), up);
     if (shop && a.money + (age < ADULT ? 60 : 0) > 20)
       offer(
         'shop',
         (gap(n.food) * 0.75 + gap(n.fun) * 0.3 + 10 + (free && h > 9.5 && h < 19 ? 9 : 0)) * (mall ? 1 : bad) * curfew,
         shop,
-        mall ? r.range(1, 2.2) : r.range(0.6, 1.6),
+        // The shutter comes down on nobody.
+        Math.min(mall ? r.range(1, 2.2) : r.range(0.6, 1.6), (hoursOf(shop, rest)?.[1] ?? 24) - h),
       );
   }
   // Work: conscientious people never miss a day.
@@ -191,10 +202,7 @@ export function decide(w: World, a: Agent) {
     if (b) {
       // Everyone keeps the hours of their trade, give or take an hour.
       const start = SHIFTS[a.shift] + (a.id % 3) * 0.5 - 0.5,
-        off =
-          (cal.weekend || holiday) &&
-          a.shift !== 'night' &&
-          (b.type === 'ind' || b.type === 'hall' || b.type === 'school' || b.type === 'univ');
+        off = a.shift !== 'night' && resting(a, b, cal.day, rest);
       if (!off && h >= start - 1 && h <= start + 3)
         offer(
           'work',
@@ -229,8 +237,9 @@ export function decide(w: World, a: Agent) {
     }
     // Rain on the picnic: a museum or a covered market will do.
     if (bad < 0.7 && (pl === 'park' || pl === 'stadium'))
-      p = nearest(w, a, w.of(a.city, 'culture')) ?? nearest(w, a, w.of(a.city, 'market')) ?? home;
-    if (!p) p = nearest(w, a, w.of(a.city, 'park')) ?? nearest(w, a, w.of(a.city, 'com'));
+      p = nearest(w, a, w.of(a.city, 'culture'), up) ?? nearest(w, a, w.of(a.city, 'market'), up) ?? home;
+    if (p && !up(p)) p = null;
+    if (!p) p = nearest(w, a, w.of(a.city, 'park')) ?? nearest(w, a, w.of(a.city, 'com'), up);
     offer('leisure', (gap(n.fun) * 0.9 + 8) * (pl === 'home' ? 1 : bad) * curfew, p, r.range(1.2, 3));
     // Out for the evening, or for the day: a film, a game, a stroll among the shops.
     if (outingHour(h, free) && (age >= CHILD || (free && h < 18))) {
@@ -285,7 +294,7 @@ export function decide(w: World, a: Agent) {
       const place =
         r.chance(0.5) && fb
           ? fb
-          : (nearest(w, a, w.of(a.city, 'com')) ?? nearest(w, a, w.of(a.city, 'park')) ?? fb ?? null);
+          : (nearest(w, a, w.of(a.city, 'com'), up) ?? nearest(w, a, w.of(a.city, 'park')) ?? fb ?? null);
       if (place) offer('social', (gap(n.social) * (0.5 + a.tr.soc * 0.008) + 6) * curfew, place, r.range(1, 3));
     }
     if (n.health < 60) {
@@ -316,7 +325,7 @@ export function decide(w: World, a: Agent) {
       const mine = c.candidates.some((k) => k.id === a.id),
         fan = a.vote && a.tr.soc > 62;
       if (mine || fan) {
-        const p2 = nearest(w, a, w.of(a.city, 'com')) ?? w.of(a.city, 'hall')[0] ?? null;
+        const p2 = nearest(w, a, w.of(a.city, 'com'), up) ?? w.of(a.city, 'hall')[0] ?? null;
         offer('campaign', mine ? 85 : 34, p2, 2);
       }
     }

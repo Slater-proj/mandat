@@ -51,9 +51,10 @@ vec3 board(vec3 wall, vec2 c, vec2 f, float far, float house) {
   return mix(back, ink, letter);
 }
 // Who is at home and up at this hour. Each window has its own: one gets up at six, another reads until two, some are away.
+uniform float uRest;
 float litAt(float rn, float kd, float h) {
   float t = h < 4.5 ? h + 24.0 : h, e = 0.012, a = fh(rn * 13.0), b = fh(rn * 29.0), c = fh(rn * 37.0), on;
-  if (kd > 1.5 && kd < 2.5) on = smoothstep(0.0, e, t - 6.8 - 1.9 * a) * (1.0 - smoothstep(0.0, e, t - 17.4 - 4.2 * b * b)) + step(0.965, c) * step(22.0, t);
+  if (kd > 1.5 && kd < 2.5) on = smoothstep(0.0, e, t - 6.8 - 1.9 * a) * (1.0 - smoothstep(0.0, e, t - 17.4 - 4.2 * b * b)) * (1.0 - uRest * step(0.05, c)) + step(0.965, c) * step(22.0, t);
   else if (kd > 2.5 && kd < 3.5) on = smoothstep(0.0, e, t - 7.0 - 2.0 * a) * (1.0 - smoothstep(0.0, e, t - 19.0 - 2.5 * b)) + step(0.55, c) * 0.35;
   else {
     float home = 16.8 + 3.6 * a, bed = 21.3 + 4.2 * b, wake = 5.3 + 2.0 * c;

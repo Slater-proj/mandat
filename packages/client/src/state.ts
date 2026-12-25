@@ -626,7 +626,7 @@ function receive(m: ServerMsg) {
       S.places = m.places;
       S.wild = m.wild;
       S.runs.clear();
-      heed(S.runs, m.wild.crews, true);
+      heed(S.runs, m.wild.crews, true, m.wild.calls);
       S.options = m.options;
       S.treaties = m.treaties;
       S.plunder = m.plunder;
@@ -827,7 +827,7 @@ function receive(m: ServerMsg) {
       break;
     case 'wild':
       S.wild = m.wild;
-      heed(S.runs, m.wild.crews);
+      heed(S.runs, m.wild.crews, false, m.wild.calls);
       fire('wild');
       // Herds move all the time and no panel cares; a call for help changes what is on the screen.
       if (urgent(m.wild) !== alarmed) {

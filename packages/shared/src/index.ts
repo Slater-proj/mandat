@@ -20,6 +20,7 @@ export * from './garrison.ts';
 export * from './gatherings.ts';
 export * from './haulers.ts';
 export * from './heritage.ts';
+export * from './hours.ts';
 export * from './humours.ts';
 export * from './industry.ts';
 export * from './land.ts';
