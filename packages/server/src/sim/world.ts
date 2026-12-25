@@ -790,6 +790,30 @@ const LAYERS = [
   'surf',
 ] as const;
 
+/** Everyone alive, and who lives in which town without asking all the others. */
+class Register extends Map<number, Agent> {
+  /** Goes up with every birth, death or move between towns. */
+  moves = 0;
+  private lists: Agent[][] = [];
+  private drawn = -1;
+  override set(id: number, a: Agent) {
+    this.moves = (this.moves ?? 0) + 1;
+    return super.set(id, a);
+  }
+  override delete(id: number) {
+    this.moves++;
+    return super.delete(id);
+  }
+  of(city: number): Agent[] {
+    if (this.drawn !== this.moves) {
+      this.drawn = this.moves;
+      this.lists = [];
+      for (const a of this.values()) (this.lists[a.city] ??= []).push(a);
+    }
+    return this.lists[city] ?? [];
+  }
+}
+
 export class World {
   tick = 0;
   seed: number;
@@ -835,7 +859,7 @@ export class World {
   /** Bad neighbours felt in each cell (see nuisance.ts). */
   nuisance = new Float32Array(CELLS);
   cover: Record<ServiceKey, Uint8Array>;
-  agents = new Map<number, Agent>();
+  agents = new Register();
   buildings = new Map<number, Building>();
   cities: City[] = [];
   players: Player[] = [];
@@ -1321,7 +1345,13 @@ export class World {
   }
   /** Citizens of a city. */
   *people(city: number) {
-    for (const a of this.agents.values()) if (a.city === city) yield a;
+    const all = this.agents,
+      v = all.moves;
+    for (const a of all.of(city)) {
+      // Somebody died or left since the list was drawn up?
+      if (all.moves !== v && (a.city !== city || all.get(a.id) !== a)) continue;
+      yield a;
+    }
   }
 }
 

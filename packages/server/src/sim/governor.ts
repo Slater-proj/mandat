@@ -95,12 +95,17 @@ function dream(w: World, c: City): { build: BType; save: number } | null {
   if (own('spaceport')) return m ? { build: 'spaceport', save: MISSIONS[m].cost } : null;
   return { build: 'spaceport', save: priceHere(w, c, 'spaceport') };
 }
+/** Works done for pleasure: never two at once. */
+const TREATS = new Set<BType>(
+  'stadium sports nursery library cemetery pool museum zoo fair riviera ski'.split(' ') as BType[],
+);
 /**
  * What makes a town pleasant once it works: paid out of a comfortable surplus, and only if the town can also run it. Never
  * instead of a school or a station, which `govern` has already looked at.
  */
 function comforts(w: World, c: City, plan: Plan) {
-  if (c.projects.length || w.threat?.city === c.id) return;
+  // One treat at a time, next to the works that keep the town going.
+  if (c.projects.length > 2 || c.projects.some((q) => TREATS.has(q.type)) || w.threat?.city === c.id) return;
   const P = c.pop,
     p = plan.persona,
     want: [BType, number][] = [
@@ -108,6 +113,7 @@ function comforts(w: World, c: City, plan: Plan) {
       ['nursery', P > 130 ? 0.8 + P / 900 : 0],
       ['library', P > 150 ? 0.8 + P / 900 : 0],
       ['cemetery', P > 180 ? 0.9 + p.tradition / 300 : 0],
+      ['stadium', P > 240 ? 0.6 + P / 1400 : 0],
       ['pool', P > 280 ? 0.8 + P / 1600 : 0],
       ['museum', P > 380 ? 1 : 0],
       ['zoo', P > 520 ? 1 + p.eco / 400 : 0],
@@ -119,15 +125,21 @@ function comforts(w: World, c: City, plan: Plan) {
     ],
     spare = net(c),
     heed = purseDef(purseOf(w, c)).heed;
-  for (const [t, q] of want) {
-    const own = w.of(c.id, t).length;
-    if (q * (c.lessons[t] ?? 1) * taste(c, t) - own < 0.5 || lockOf(w, c, t) || (c.cool[`site-${t}`] ?? 0) > w.day)
-      continue;
-    const price = priceHere(w, c, t, own);
+  // What is missed most comes first, whatever the list says: a town with everything but a pool builds a pool.
+  const lack = want
+    .map(([t, q]) => [t, q * (c.lessons[t] ?? 1) * taste(c, t) - w.of(c.id, t).length] as const)
+    .filter(([t, q]) => q >= 0.5 && !lockOf(w, c, t) && (c.cool[`site-${t}`] ?? 0) <= w.day)
+    .sort((a, b) => b[1] - a[1]);
+  for (const [t] of lack) {
+    const price = priceHere(w, c, t, w.of(c.id, t).length);
     // Paid day after day, like all large works.
     if (c.money < 300 || spare < BUILDINGS[t].upkeep * 1.5 * heed + price / 60) continue;
-    if (!place(w, c, t, { ...plan, later: true })) c.cool[`site-${t}`] = w.day + 12;
-    c.cool.comfort = w.day + DAYS_PER_YEAR / 2;
+    if (!place(w, c, t, { ...plan, later: true })) {
+      // No room for this one: the next on the list may be smaller.
+      c.cool[`site-${t}`] = w.day + 12;
+      continue;
+    }
+    c.cool.comfort = w.day + DAYS_PER_YEAR / 4;
     return;
   }
 }
