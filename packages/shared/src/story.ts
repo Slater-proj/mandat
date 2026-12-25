@@ -560,6 +560,8 @@ export interface QuestDTO {
   /** Verdict waiting to be read: an ending of the campaign, or the result of a challenge. */
   ending: EndingId | 'won' | 'lost' | '';
   medal: number;
+  /** Has this town already received what the act in progress pays? */
+  paid: boolean;
   /** The clock of a challenge starts once the town is alive. */
   wait: boolean;
 }

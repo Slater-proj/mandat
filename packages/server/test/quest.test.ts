@@ -85,6 +85,83 @@ describe('contenu des objectifs', () => {
   });
 });
 
+describe('ce qui est payé une fois ne l’est pas deux', () => {
+  it('abandonner la course à la métropole rend l’avance de la région', () => {
+    const { w, p, c } = withPlayer();
+    c.pop = 70;
+    c.money = 30000;
+    for (let i = 0; i < 4; i++) {
+      questAct(w, p, { k: 'quest', id: 'rush' });
+      day(w);
+      questAct(w, p, { k: 'quest', id: '' });
+    }
+    expect(c.money).toBe(30000);
+  });
+  it('recommencer une campagne ne reverse ni prime, ni pot-de-vin, ni renommée', () => {
+    const x = grown(),
+      { w, p, c } = x;
+    satisfy(x);
+    c.pop = 999;
+    const act = () => {
+      questAct(w, p, { k: 'quest', id: 'empire' });
+      questAct(w, p, { k: 'scene', choice: 0 });
+      for (let i = 0; i < 3; i++) day(w);
+      const step = p.quest!.step;
+      questAct(w, p, { k: 'quest', id: '' });
+      return step;
+    };
+    expect(act()).toBe(1);
+    const { money } = c,
+      { fame } = p;
+    expect(act()).toBe(1);
+    expect(c.money).toBe(money);
+    expect(p.fame).toBe(fame);
+    // The first scene of the story is answered at once: it would be a mine of talents.
+    for (let i = 0; i < 6; i++) {
+      questAct(w, p, { k: 'quest', id: 'story' });
+      questAct(w, p, { k: 'scene', choice: 0 });
+      questAct(w, p, { k: 'quest', id: '' });
+    }
+    expect(p.fame).toBe(fame + 40);
+  });
+  it('une médaille déjà gagnée ne rapporte plus rien', () => {
+    const { w, p, c } = withPlayer();
+    const win = () => {
+      questAct(w, p, { k: 'quest', id: 'debt' });
+      c.pop = 70;
+      day(w);
+      c.trust = 80;
+      c.money = 30000;
+      for (let i = 0; i < 4; i++) day(w);
+      expect(p.quest).toMatchObject({ ending: 'won', medal: 1 });
+      questAct(w, p, { k: 'scene', choice: 0 });
+    };
+    win();
+    const { fame, reputation } = p;
+    win();
+    expect(p.fame).toBe(fame);
+    expect(p.reputation).toBe(reputation);
+  });
+  it('« La caisse est vide » n’efface pas une dette plus lourde', () => {
+    const { w, p, c } = withPlayer();
+    questAct(w, p, { k: 'quest', id: 'debt' });
+    c.pop = 70;
+    c.money = -40000;
+    day(w);
+    expect(c.money).toBe(-40000);
+  });
+  it('le quatrième chapitre s’ouvre même sans mairie debout', () => {
+    const x = grown(),
+      { w, p, c } = x;
+    questAct(w, p, { k: 'quest', id: 'story' });
+    satisfy(x);
+    Object.assign(p.quest!, { step: 3, scene: false, since: 0 });
+    w.removeBuilding(w.of(c.id, 'hall')[0]);
+    expect(() => day(w)).not.toThrow();
+    expect(p.quest!.step).toBe(4);
+  });
+});
+
 describe('campagne', () => {
   it('avance avec la ville, engage de vrais habitants et attend une réponse', () => {
     const x = grown(),
