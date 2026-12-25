@@ -48,6 +48,19 @@ const PROPS = {
         k.box(x * 0.015, 0, z * 0.05, 0.005, 0.009, 0.01, '#23272b');
       }
   },
+  /** The window as it is left: the dark of the room, and what still holds in the frame. */
+  hole(k: Kit) {
+    k.box(0, 0, 0, 1, 1, 0.3, '#12161a');
+    for (const [x, y, w, h] of [
+      [-0.42, 0, 0.16, 0.34],
+      [-0.27, 0, 0.14, 0.16],
+      [0.05, 0, 0.18, 0.1],
+      [0.4, 0, 0.2, 0.26],
+      [0.43, 0.62, 0.14, 0.38],
+      [-0.4, 0.8, 0.2, 0.2],
+    ])
+      k.box(x, y, 0.2, w, h, 0.1, '#a8c4cc');
+  },
   shard(k: Kit) {
     k.box(0, 0, 0, 0.011, 0.0015, 0.007, '#dff0f2', 0.15);
   },
@@ -62,7 +75,16 @@ const PROPS = {
 };
 type Prop = keyof typeof PROPS;
 const NAMES = Object.keys(PROPS) as Prop[],
-  CAPS: Record<Prop, number> = { shield: 60, bin: 30, stretcher: 12, board: 60, shard: 400, cloth: 40, glow: 40 },
+  CAPS: Record<Prop, number> = {
+    shield: 60,
+    bin: 30,
+    stretcher: 12,
+    board: 60,
+    hole: 20,
+    shard: 400,
+    cloth: 40,
+    glow: 40,
+  },
   CLOTHS = ['#c94f3d', '#e6e0d2', '#4d7fa8', '#e2b13c', '#7a9a55', '#efe9df'];
 interface Happening {
   t: 'charge' | 'smash' | 'bin';
@@ -310,6 +332,7 @@ export class Streets {
     // First the glass on the pavement, then somebody comes with boards.
     if (age > 26)
       this.put('board', q.x + sin * 0.008, q.y - 0.01, q.z + cos * 0.008, q.a, q.w * 0.82, q.h * 0.62, 0.02);
+    else this.put('hole', q.x + sin * 0.004, q.y, q.z + cos * 0.004, q.a, q.w * 0.66, q.h * 0.56, 0.02);
     for (let i = 0; i < 22 && age < 60; i++) {
       const f = Math.min(1, age * (1.4 + hash(i) * 0.8)),
         far = 0.03 + hash(i * 3.7) * 0.14,
