@@ -3,12 +3,15 @@
  * a few dozen triangles are enough to tell a van from a sports car. White takes the colour of the instance.
  */
 import * as T from 'three';
+import { arch, bend, plate, type Shape, type Side, wheel } from './bodywork.ts';
 import { Kit } from './models.ts';
 
 const GLASS = '#22303c',
   TYRE = '#1b1d21',
-  DARK = '#2b2f35';
-type Side = [z: number, y: number][];
+  DARK = '#2b2f35',
+  RIM = '#b4bbc0';
+/** Set while a model is made for close views: same car, finer hands (see bodywork.ts). */
+let fine = false;
 /** A side view given some width: `low` and `top` are the half widths at the sills and at the roof. */
 function hull(k: Kit, side: Side, low: number, top: number, c: string, y0: number, y1: number, x = 0) {
   const w = (y: number) => low + ((top - low) * Math.min(1, Math.max(0, y - y0))) / (y1 - y0 || 1),
@@ -35,13 +38,21 @@ function hull(k: Kit, side: Side, low: number, top: number, c: string, y0: numbe
   k.add(g, c);
 }
 function wheels(k: Kit, w: number, z: number[], r: number) {
+  if (fine) {
+    for (const Z of z)
+      for (const s of [-1, 1]) {
+        wheel(k, s * (w - 0.001), Z, r);
+        arch(k, s * (w + 0.0065), Z, r, '#3a3f45');
+      }
+    return;
+  }
   for (const Z of z)
     for (const s of [-1, 1])
       for (const [R, d, c] of [
         [r, 0.022, TYRE],
         [r * 0.55, 0.026, '#a9b0b5'],
       ] as const) {
-        const g = new T.CylinderGeometry(R, R, d, R === r ? 10 : 6);
+        const g = new T.CylinderGeometry(R, R, d, 12);
         g.rotateZ(Math.PI / 2);
         g.translate(s * w, r, Z);
         k.add(g, c);
@@ -54,16 +65,9 @@ function lamps(k: Kit, x: number, y: number, front: number, back: number, w = 0.
       .box(s * x, y + 0.002, -back, w * 0.8, 0.013, 0.007, '#e0352b', 0.8)
       .box(s * (x + 0.024), y + 0.028, front - 0.088, 0.011, 0.01, 0.012, '#ffffff');
 }
-interface Shape {
-  body: Side;
-  glass: Side;
-  roof: [from: number, to: number, y: number];
-  wheels: number[];
-  r?: number;
-  half?: number;
-}
 /** Body, windows all around, roof: any private car. */
 function motor(k: Kit, s: Shape, rest = false) {
+  if (fine && !rest) return bend(k, s);
   const h = s.half ?? 0.063,
     ys = s.body.map((q) => q[1]),
     belt = Math.max(...ys),
@@ -101,9 +105,9 @@ function motor(k: Kit, s: Shape, rest = false) {
     const r = s.r ?? 0.024;
     for (const Z of s.wheels)
       for (const q of [-1, 1]) {
-        const tyre = new T.CylinderGeometry(r, r, 0.022, 9, 1, true),
-          side = new T.CircleGeometry(r, 9),
-          rim = new T.CircleGeometry(r * 0.56, 6);
+        const tyre = new T.CylinderGeometry(r, r, 0.022, 12, 1, true),
+          side = new T.CircleGeometry(r, 12),
+          rim = new T.CircleGeometry(r * 0.58, 10);
         tyre.rotateZ(Math.PI / 2);
         for (const g of [side, rim]) g.rotateY((q * Math.PI) / 2);
         tyre.translate(q * h * 0.93, r, Z);
@@ -245,6 +249,29 @@ function box(k: Kit, long: number, tall: number, c: string, cab = 0.05) {
     k.box(s * h * 0.965, 0.074, f - cab - 0.034, 0.005, Math.min(0.036, tall - 0.086), 0.042, GLASS);
   wheels(k, h * 0.93, [-f * 0.6, f * 0.62], 0.026);
   lamps(k, h * 0.72, 0.038, f, f);
+  if (!fine) return;
+  // Doors, handles, bumpers, mirrors, wipers and plates.
+  for (const s of [-1, 1]) {
+    for (const z of [f - cab - 0.06, f - cab * 0.55 - 0.004])
+      k.box(s * h * 1.002, 0.03, z, 0.0022, Math.min(0.08, tall - 0.05), 0.0012, DARK);
+    k.box(s * h * 1.006, 0.064, f - cab - 0.05, 0.003, 0.003, 0.012, RIM);
+    k.box(s * h, 0.026, -0.01, 0.003, 0.006, long * 0.4, DARK);
+    k.box(s * (h + 0.007), 0.078, f - cab * 0.6 - 0.004, 0.014, 0.016, 0.007, DARK);
+    k.box(s * h * 0.3, 0.0795, f - cab * 0.55 + 0.006, 0.03, 0.0012, 0.0016, DARK);
+    for (const y of [0.05, tall - 0.02]) k.box(s * (h - 0.004), y, -f - 0.001, 0.008, 0.007, 0.004, RIM);
+  }
+  k.box(0, 0.024, f, h * 1.9, 0.011, 0.012, DARK).box(0, 0.024, -f, h * 1.9, 0.01, 0.012, DARK);
+  k.box(0, 0.046, f - 0.0005, h * 0.8, 0.007, 0.006, '#17191d').box(
+    0,
+    0.0495,
+    f + 0.0028,
+    h * 0.78,
+    0.0009,
+    0.001,
+    RIM,
+  );
+  plate(k, 0.0355, f + 0.003, 1);
+  plate(k, 0.04, -f - 0.002, -1);
 }
 /** Draws at the origin, facing +z, then sets the result down somewhere else. */
 function set(k: Kit, x: number, y: number, z: number, ry: number, s: number, draw: (k: Kit) => void) {
@@ -718,9 +745,11 @@ export const LIVERY: Partial<Record<VehicleKind, string>> = { taxi: '#f2b92e', p
 /** Those a driver can be drawn in, seen from the pavement (see saloon.ts). */
 export const isCar = (k: VehicleKind) =>
   k === 'sedan' || k === 'hatch' || k === 'taxi' || k === 'police' || k === 'sport';
-export function vehicle(kind: VehicleKind) {
+export function vehicle(kind: VehicleKind, close = false) {
   const k = new Kit();
+  fine = close;
   MODELS[kind](k);
+  fine = false;
   return k.build();
 }
 

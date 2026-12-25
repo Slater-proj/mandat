@@ -162,7 +162,9 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   diffuseColor.rgb = paint * mix(vec3(1.0), tone, amp); gRel = vec3(rel.xy * amp, mix(0.62, rel.z, amp));
   if (sleek) { diffuseColor.rgb *= 1.12; gRel.z = 0.34; }
   // Years of rain: streaks under the edges, grime in the hollows, moss where it never dries.
-  float age = texture2D(uNoise, vL.xz * 0.05 + vL.y * 0.021).r, run = texture2D(uNoise, vec2(tx * 0.75, vL.y * 0.045 + 0.3)).r;
+  float age = texture2D(uNoise, vL.xz * 0.05 + vL.y * 0.021).r, round2 = smoothstep(0.38, 0.62, abs(vN0.x) / max(0.001, abs(vN0.x) + abs(vN0.z))),
+    // Domes and drums turn from one side to the other: no seam where they do.
+    run = mix(texture2D(uNoise, vec2(vL.x * 0.75, vL.y * 0.045 + 0.3)).r, texture2D(uNoise, vec2(vL.z * 0.75, vL.y * 0.045 + 0.3)).r, round2);
   #ifdef SLEEK
   gRel.z = 0.3 + age * 0.25; diffuseColor.rgb *= 0.86 + age * 0.25;
   if (false) {

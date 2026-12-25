@@ -10,7 +10,7 @@ const TRIM = '#fbf5e6',
   GLASS = '#48607a',
   STEP = '#e4ddcc';
 const dome = (k: Kit, x: number, y: number, z: number, r: number, c: string, tall = 1) => {
-  const g = new T.SphereGeometry(r, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2);
+  const g = new T.SphereGeometry(r, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2);
   g.scale(1, tall, 1);
   g.translate(x, y, z);
   k.add(g, c);
@@ -20,11 +20,78 @@ const clock = (k: Kit, x: number, y: number, z: number, s: number) => {
     .box(x, y + s * 0.5, z + 0.008, s * 0.09, s * 0.36, 0.006, '#2b2f35')
     .box(x + s * 0.13, y + s * 0.46, z + 0.008, s * 0.26, s * 0.08, 0.006, '#2b2f35');
 };
+/** A mast with its ball, and a cloth caught in the wind: waves that grow away from the mast, the same on both faces. */
 const flag = (k: Kit, x: number, y: number, z: number) => {
-  k.cyl(x, y, z, 0.01, 0.008, 0.36, '#eeeeee', 5);
+  k.cyl(x, y, z, 0.008, 0.005, 0.37, '#e4e6e6', 12).add(
+    new T.SphereGeometry(0.011, 12, 8).translate(x, y + 0.375, z),
+    '#d9a53a',
+  );
+  const N = 5,
+    wide = 0.06,
+    at = (u: number) => {
+      const s = u / 0.18;
+      return [x + 0.006 + u * 0.97, y + 0.345 - s * s * 0.012, z + Math.sin(u * 46) * 0.017 * Math.min(1, s * 1.6)];
+    };
   ['#2747a0', '#ffffff', '#d8362f'].forEach((c, i) => {
-    k.box(x + 0.05 + i * 0.06, y + 0.22, z, 0.06, 0.12, 0.01, c);
+    const p: number[] = [],
+      n: number[] = [];
+    for (let j = 0; j < N; j++) {
+      const [a, b] = [at((i + j / N) * wide), at((i + (j + 1) / N) * wide)],
+        l = Math.hypot(b[0] - a[0], b[2] - a[2]),
+        side = [-(b[2] - a[2]) / l, 0, (b[0] - a[0]) / l],
+        [A, B, C, D] = [a, b, [b[0], b[1] - 0.12, b[2]], [a[0], a[1] - 0.12, a[2]]];
+      for (const s of [1, -1])
+        for (const q of s > 0 ? [A, D, C, A, C, B] : [A, C, D, A, B, C]) {
+          p.push(q[0] + side[0] * s * 0.0008, q[1], q[2] + side[2] * s * 0.0008);
+          n.push(side[0] * s, 0, side[2] * s);
+        }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+    g.setAttribute('normal', new T.Float32BufferAttribute(n, 3));
+    g.userData.round = true;
+    k.add(g, c);
   });
+};
+/** The founder of the town in bronze, coat to the knees, a plan rolled in one hand, the other showing where it all goes. */
+const founder = (k: Kit, x: number, y: number, z: number, c: string) => {
+  const limb = (a: [number, number, number], b: [number, number, number], r0: number, r1: number) => {
+      const A = new T.Vector3(...a),
+        d = new T.Vector3(...b).sub(A),
+        g = new T.CylinderGeometry(r1, r0, d.length(), 12);
+      g.translate(0, d.length() / 2, 0);
+      g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.clone().normalize()));
+      k.add(g.translate(x + a[0], y + a[1], z + a[2]), c);
+    },
+    ball = (u: number, v: number, w: number, r: number, sy = 1) =>
+      k.add(new T.SphereGeometry(r, 14, 10).scale(1, sy, 1).translate(x + u, y + v, z + w), c);
+  for (const s of [-1, 1]) {
+    limb([s * 0.014, 0.004, s * 0.006], [s * 0.012, 0.09, 0], 0.0085, 0.012);
+    k.box(x + s * 0.014, y, z + s * 0.006 + 0.006, 0.013, 0.008, 0.03, c);
+  }
+  // Coat, chest, shoulders, collar, head and hat.
+  limb([0, 0.062, 0], [0, 0.128, 0], 0.031, 0.0215);
+  limb([0, 0.124, 0], [0, 0.182, 0], 0.0215, 0.0285);
+  for (const s of [-1, 1]) ball(s * 0.0245, 0.18, 0, 0.0115);
+  ball(0, 0.183, 0, 0.026, 0.42);
+  limb([0, 0.186, 0], [0, 0.203, 0.001], 0.0105, 0.009);
+  ball(0, 0.216, 0.002, 0.0145, 1.2);
+  k.cyl(x, y + 0.224, z + 0.001, 0.022, 0.0215, 0.003, c, 16).cyl(
+    x,
+    y + 0.226,
+    z + 0.001,
+    0.0145,
+    0.0125,
+    0.016,
+    c,
+    14,
+  );
+  limb([0.029, 0.178, 0], [0.056, 0.168, 0.026], 0.0092, 0.0078);
+  limb([0.056, 0.168, 0.026], [0.074, 0.182, 0.062], 0.0076, 0.0056);
+  ball(0.0755, 0.183, 0.065, 0.0068);
+  limb([-0.03, 0.178, 0], [-0.038, 0.132, 0.004], 0.0092, 0.0078);
+  limb([-0.038, 0.132, 0.004], [-0.026, 0.112, 0.034], 0.0076, 0.006);
+  limb([-0.044, 0.108, 0.036], [-0.006, 0.116, 0.036], 0.0052, 0.0052);
 };
 const stairs = (k: Kit, z: number, w: number) => {
   for (let i = 0; i < 3; i++) k.box(0, 0.02 + i * 0.04, z - i * 0.05, w, 0.04, 0.1, STEP);
@@ -260,9 +327,8 @@ function square(k: Kit, yard: number) {
     case 2:
       trees();
       k.box(0, 0.02, 0.74, 0.26, 0.05, 0.26, '#cfc7b4').box(0, 0.07, 0.74, 0.15, 0.17, 0.15, '#bdb4a0');
-      k.cyl(0, 0.24, 0.74, 0.045, 0.034, 0.13, '#4f8a78', 8).cyl(0, 0.37, 0.74, 0.03, 0.036, 0.09, '#4f8a78', 8);
-      dome(k, 0, 0.475, 0.74, 0.026, '#4f8a78');
-      k.box(0.05, 0.42, 0.75, 0.09, 0.016, 0.016, '#4f8a78');
+      k.box(0, 0.24, 0.74, 0.19, 0.016, 0.19, '#cfc7b4').box(0, 0.12, 0.8155, 0.09, 0.05, 0.004, '#4f8a78');
+      founder(k, 0, 0.256, 0.74, '#4f8a78');
       break;
     case 3:
       for (let i = 0; i < 6; i++)

@@ -306,7 +306,7 @@ export class Life {
       ['gondola', 96],
       ['dome', 8],
       ['pole', 160],
-      ['cloth', 640],
+      ['cloth', 1280],
       ['kite', 40],
       ['tractor', 40],
       ['telecab', 160],
@@ -935,18 +935,18 @@ export class Life {
         const px = X + u * c + w * s,
           pz = Z - u * s + w * c;
         this.put('pole', n.pole++, px, y, pz, 0, 1);
-        // Four strips, each hinged on the one before: the wave travels along the cloth, and droops without wind.
+        // Eight strips, each hinged on the one before: the wave travels along the cloth, and droops without wind.
         const pull = Math.min(1, 0.35 + W.wind);
         let fx = px,
           fz = pz,
           fy = y + 0.475;
-        for (let i = 0; i < 4; i++) {
-          const a = blow + Math.sin(sec * (2 + W.wind * 5) - i * 1.1 + b.id) * (0.14 + i * 0.1),
-            d = 0.066 * (0.55 + pull * 0.45);
-          this.put('cloth', n.cloth++, fx, fy, fz, a, 1, i === 1 || i === 2 ? '#ffffff' : col, (1 - pull) * 0.9);
+        for (let i = 0; i < 8; i++) {
+          const a = blow + Math.sin(sec * (2 + W.wind * 5) - i * 0.55 + b.id) * (0.14 + i * 0.05),
+            d = 0.033 * (0.55 + pull * 0.45);
+          this.put('cloth', n.cloth++, fx, fy, fz, a, 1, i > 2 && i < 5 ? '#ffffff' : col, (1 - pull) * 0.9);
           fx += Math.sin(a) * d;
           fz += Math.cos(a) * d;
-          fy -= (1 - pull) * 0.05;
+          fy -= (1 - pull) * 0.025;
         }
       }
     }

@@ -86,7 +86,7 @@ export const MATS: Record<C, number> = {
 function round(g: T.BufferGeometry) {
   const { widthSegments: a = 0, radialSegments: b = 0 } =
     (g as { parameters?: { widthSegments?: number; radialSegments?: number } }).parameters ?? {};
-  return (/Sphere/.test(g.type) && a >= 7) || (/Cylinder|Cone|Torus/.test(g.type) && b >= 12);
+  return g.userData.round || (/Sphere/.test(g.type) && a >= 7) || (/Cylinder|Cone|Torus/.test(g.type) && b >= 12);
 }
 /** Ground of a building open to vehicles: `mouth` is the lane from the street (x, width, how far in), bays are x, z, heading. */
 export interface Yard {

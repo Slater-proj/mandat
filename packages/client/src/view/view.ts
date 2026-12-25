@@ -979,6 +979,30 @@ export class View {
   private eased = 0;
   private blade: T.InstancedMesh;
   private actors: T.InstancedMesh[] = [];
+  /** Vehicles from far away, and the same ones made for close views, one per kind of actor, built when first needed. */
+  private bare: T.BufferGeometry[] = [];
+  private dressed: (T.BufferGeometry | null)[] = [];
+  private close = false;
+  /** Closer than this, one can tell a rim from a disc. */
+  private tune(n: number[]) {
+    const close = this.zoom < (S.opts.look ? 13 : 8) || this.pilot.on;
+    if (close !== this.close) {
+      this.close = close;
+      if (!close) for (let i = 1; i < this.actors.length; i++) this.actors[i].geometry = this.bare[i];
+    }
+    if (!close) return;
+    // One new model per picture at most: nobody feels it.
+    for (let i = 1; i < 5 + FLEET.length; i++) {
+      if (!n[i]) continue;
+      const kind = i === 1 ? 'sedan' : i > 5 ? FLEET[i - 5] : null;
+      if (!kind) continue;
+      if (this.dressed[i]) this.actors[i].geometry = this.dressed[i]!;
+      else {
+        this.actors[i].geometry = this.dressed[i] = vehicle(kind, true);
+        return;
+      }
+    }
+  }
   private actorIds: number[][] = [[], [], [], [], [], [], [], [], ...FLEET.slice(1).map(() => [])];
   private traffic!: Traffic;
   /** Fire report of the server already drawn. */
@@ -1189,6 +1213,7 @@ export class View {
     this.pilot = new Pilot(this);
     this.people = new Crowd(this.scene);
     this.traffic = new Traffic(this.scene, V, (x, z) => this.yRoad(x, z));
+    this.bare = this.actors.map((a) => a.geometry);
     for (const a of this.actors) a.castShadow = true;
     clad(this.actors[0], ...this.folk);
     clad(this.actors[3]);
@@ -3878,6 +3903,7 @@ export class View {
     this.beams.instanceMatrix.needsUpdate = true;
     (this.beams.material as T.MeshBasicMaterial).opacity = Math.max(0, uni.night.value - 0.25) * 0.75;
     this.shine = 0;
+    this.tune(n);
     this.actors.forEach((a, k) => {
       a.count = n[k];
       if (a.userData.clad) hand(a, n[k]);
@@ -3901,7 +3927,7 @@ export class View {
     manner = 0,
   ) {
     if (n[k] >= this.actors[k].instanceMatrix.count || size <= 0) return;
-    if (k && this.seats.size && this.closed(x, z)) return;
+    if (k && (this.seats.size || S.wild.gatherings.length) && this.closed(x, z)) return;
     // Out of the picture: nothing to draw, unless it is being followed.
     if (!(this.sight.has(x, this.lift, z, 0.15) && this.sight.ahead(x, z)) && S.follow !== id && S.agent?.id !== id)
       return;

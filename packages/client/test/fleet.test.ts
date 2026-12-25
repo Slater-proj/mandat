@@ -3,8 +3,8 @@ import { FLEET, vehicle, vehicleOf } from '../src/view/fleet.ts';
 
 describe('véhicules', () => {
   it('chaque modèle tient dans sa voie, roues au sol, et reste léger', () => {
-    for (const k of FLEET) {
-      const g = vehicle(k),
+    for (const [k, close] of FLEET.flatMap((k) => [[k, false] as const, [k, true] as const])) {
+      const g = vehicle(k, close),
         p = g.attributes.position;
       g.computeBoundingBox();
       const { min, max } = g.boundingBox!;
@@ -12,7 +12,7 @@ describe('véhicules', () => {
       expect(min.y, k).toBeLessThan(0.004);
       expect(max.x - min.x, k).toBeLessThan(0.19);
       expect(max.z - min.z, k).toBeLessThan(0.46);
-      expect(p.count / 3, k).toBeLessThan(900);
+      expect(p.count / 3, k).toBeLessThan(close ? 3700 : 1100);
       // Every face looks outwards: together they enclose a positive volume.
       let inside = 0;
       const a = p.array;

@@ -16,7 +16,8 @@ const ASPH = '#5c6268',
   PAVE = '#cfcdc4',
   DIRT = '#b59a78',
   GLASS = '#6fa7bd',
-  STEEL = '#8b98a0',
+  // One shade away from the zinc of the roofs, which comes with its seams: posts are plain.
+  STEEL = '#8b989f',
   WHITE = '#eef1f2',
   RED = '#d6433a',
   CARS = ['#c8543f', '#f2f4f5', '#3b7a9e', '#39424a', '#d9a53a', '#7d8a92', '#2f7d57'];
@@ -1170,7 +1171,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
       0.05,
       '#c9d0d2',
     );
-    k.cyl(1.65, 0.02, -1.6, 0.045, 0.03, 2.3, '#8b98a0', 8).cyl(1.65, 2.32, -1.6, 0.06, 0, 0.28, '#ffa53a', 8, 1);
+    k.cyl(1.65, 0.02, -1.6, 0.045, 0.03, 2.3, '#8d979d', 8).cyl(1.65, 2.32, -1.6, 0.06, 0, 0.28, '#ffa53a', 8, 1);
     p.block(-0.95, 1.05, 1.1, 0.55, 2, '#e4ddcc').park(-0.95, 1.6, 1.1, 0.34, 0.6);
     for (let i = 0; i < 3; i++) p.truck(0.35 + i * 0.4, 1.2, 0, '#c8543f');
     k.box(0.75, 0.5, 1.2, 1.35, 0.04, 0.5, '#d6433a')

@@ -299,7 +299,7 @@ export function motion(q: Kit, k: string): boolean {
       return true;
     case 'cloth':
       // One strip of a flag, hinged on its left edge, drawn on both sides.
-      q.box(0, 0, 0.0325, 0.004, 0.13, 0.066, '#ffffff');
+      q.box(0, 0, 0.0165, 0.0016, 0.13, 0.034, '#ffffff');
       return true;
     case 'kite': {
       const g = new T.CylinderGeometry(0.1, 0.1, 0.008, 4);

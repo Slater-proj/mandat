@@ -95,6 +95,14 @@ const PROPS = {
   screen(k: Kit) {
     k.box(0, 0, 0, 0.62, 0.26, 0.004, '#ffffff', 1);
   },
+  /** One bar of the picture on the screen: they dance with the band. Its foot is at the origin. */
+  bar(k: Kit) {
+    k.box(0, 0, 0, 0.03, 1, 0.002, '#ffffff', 1);
+  },
+  /** Light the lamps leave on the deck. */
+  glow(k: Kit) {
+    k.box(0, 0, 0, STAGE.wide * 0.97, 0.0012, STAGE.deep * 0.95, '#ffffff', 0.09);
+  },
   lamp(k: Kit) {
     const g = new T.SphereGeometry(0.0085, 10, 6);
     k.add(g, '#ffffff', 1);
@@ -310,6 +318,8 @@ const NAMES = Object.keys(PROPS) as Prop[],
   CAPS: Record<Prop, number> = {
     stage: 2,
     screen: 2,
+    bar: 32,
+    glow: 2,
     lamp: 16,
     drums: 2,
     guitar: 4,
@@ -388,19 +398,25 @@ export class Fair {
       const i = new T.InstancedMesh(kit.build(), mat, CAPS[k]);
       i.count = 0;
       i.frustumCulled = false;
-      i.castShadow = i.receiveShadow = !['screen', 'lamp', 'petal', 'carpet'].includes(k);
+      i.castShadow = i.receiveShadow = !['screen', 'bar', 'glow', 'lamp', 'petal', 'carpet'].includes(k);
       this.m[k] = i;
       this.n[k] = 0;
       v.scene.add(i);
     }
     // Beams of the stage: open cones that only add light.
-    const cone = new T.CylinderGeometry(0.008, 0.13, 1, 18, 1, true);
+    const cone = new T.CylinderGeometry(0.008, 0.13, 1, 28, 8, true);
     cone.translate(0, -0.5, 0);
+    // They fade on their way: light has no edge.
+    const P = cone.attributes.position,
+      fade = new Float32Array(P.count * 3);
+    for (let i = 0; i < P.count; i++) fade.fill((1 + P.getY(i)) ** 1.4, i * 3, i * 3 + 3);
+    cone.setAttribute('color', new T.BufferAttribute(fade, 3));
     this.rays = new T.InstancedMesh(
       cone,
       new T.MeshBasicMaterial({
+        vertexColors: true,
         transparent: true,
-        opacity: 0.11,
+        opacity: 0.17,
         blending: T.AdditiveBlending,
         depthWrite: false,
         side: T.DoubleSide,
@@ -412,14 +428,25 @@ export class Fair {
     this.rays.frustumCulled = false;
     v.scene.add(this.rays);
   }
-  private put(k: Prop, x: number, y: number, z: number, a: number, size = 1, col?: string, tilt = 0, long = size) {
+  private put(
+    k: Prop,
+    x: number,
+    y: number,
+    z: number,
+    a: number,
+    size = 1,
+    col?: string,
+    tilt = 0,
+    long = size,
+    tall = size,
+  ) {
     const m = this.m[k],
       i = this.n[k];
     if (i >= CAPS[k]) return;
     this.m4.compose(
       this.p.set(x, y, z),
       this.q.setFromEuler(this.e.set(tilt, a, 0, 'YXZ')),
-      this.s.set(size, size, long),
+      this.s.set(size, tall, long),
     );
     m.setMatrixAt(i, this.m4);
     if (col) m.setColorAt(i, this.c.set(col));
@@ -486,7 +513,7 @@ export class Fair {
       song = Math.floor(this.t / 9);
     this.put('stage', o.x, y, o.z, face);
     const back = on(0, -STAGE.deep / 2 + 0.014);
-    this.put('screen', back.x, y + 0.09, back.z, face, 1, plays ? LAMPS[song % LAMPS.length] : '#2a3440');
+    this.put('screen', back.x, y + 0.09, back.z, face, 1, plays ? '#1a1030' : '#2a3440');
     const kit = on(0.02, -0.06);
     this.put('drums', kit.x, y + STAGE.high, kit.z, face);
     for (const [i, side] of [0, -0.2, 0.2].entries()) {
@@ -494,6 +521,15 @@ export class Fair {
       this.put('mast', p.x, y + STAGE.high, p.z, face);
     }
     if (plays) {
+      const tint = LAMPS[song % LAMPS.length],
+        next = LAMPS[(song + 2) % LAMPS.length];
+      this.put('glow', o.x, y + STAGE.high, o.z, face, 1, tint);
+      for (let i = 0; i < 16; i++) {
+        const p = on((i / 15 - 0.5) * 0.57, -STAGE.deep / 2 + 0.018),
+          // A wave under a pulse: loud in the middle, quiet at both ends.
+          h = 0.03 + 0.2 * Math.abs(Math.sin(this.t * 5 + i * 1.7) * Math.sin(this.t * 1.3 + i * 0.4));
+        this.put('bar', p.x, y + 0.1, p.z, face, 1, i % 3 ? tint : next, 0, 1, h);
+      }
       for (let i = 0; i < 8; i++) {
         const side = (i / 7 - 0.5) * STAGE.wide * 0.86,
           p = on(side, STAGE.deep / 2 - 0.006),

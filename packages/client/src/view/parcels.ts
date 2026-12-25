@@ -10,7 +10,8 @@ const LAWN = '#8dbb62',
   ASPH = '#5c6268',
   PAVE = '#cfcdc4',
   GRAVEL = '#e4ddcc',
-  STEEL = '#8b98a0',
+  // One shade away from the zinc of the roofs, which comes with its seams: posts are plain.
+  STEEL = '#8b989f',
   SIGNS = ['#d6433a', '#2f7fb5', '#e0a02c', '#2f8a57', '#7a4fa0', '#e2683c'];
 
 // --- Houses in their grounds ------------------------------------------------------------------

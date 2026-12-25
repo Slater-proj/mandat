@@ -14,7 +14,8 @@ const WHITE = '#eef1f2',
   WOOD = '#a9825a',
   SAND = '#e2cf9f',
   GLASS = '#6fa7bd',
-  STEEL = '#8b98a0',
+  // One shade away from the zinc of the roofs, which comes with its seams: posts are plain.
+  STEEL = '#8b989f',
   BRIGHT = ['#d8433b', '#3b7a9e', '#e8a321', '#2f7d57', '#7a4a9c', '#e2683c'];
 const water = (k: Kit, x: number, z: number, w: number, d: number, y = 0.03) =>
   k.box(x, y, z, w, 0.004, d, '#4fb3d0', WATER);
