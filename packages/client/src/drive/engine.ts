@@ -25,6 +25,8 @@ export class Engine {
   boost = 0;
   /** 0 to 1: work asked from the engine, for the sound, the smoke and the gauges. */
   work = 0;
+  /** Speed asked from the governor. */
+  aim = 0;
   /** Seconds since it stalled, for the message. */
   stalled = 0;
   readonly inertia: number;
@@ -68,7 +70,8 @@ export class Engine {
         this.stalled = 0;
       }
     }
-    const aim = idle + (rated - idle) * clamp(hand, 0, 1),
+    this.aim = idle + (rated - idle) * clamp(hand, 0, 1);
+    const aim = this.aim,
       // The governor opens the pump wider the further the engine falls behind.
       rack = this.on ? clamp((aim * 1.03 - this.rpm) / (rated * 0.05), 0, 1) : 0,
       make = rack * this.torque(),
@@ -90,6 +93,10 @@ export class Engine {
     this.heat += (to - this.heat) * dt * (this.on ? 0.02 : 0.004);
     return net;
   }
+  /** 1 while it keeps up, 0 once it falls a quarter below what is asked: pumps and oil motors give way before it stalls. */
+  get ease() {
+    return clamp((this.rpm / (this.aim || 1) - 0.76) / 0.16, 0, 1);
+  }
   get turn() {
     return this.rpm * RAD;
   }
@@ -108,6 +115,8 @@ export class Gearbox {
   way: -1 | 0 | 1 = 0;
   auto = true;
   private hold = 0;
+  /** Seconds since the last change of gear. */
+  private since = 0;
   constructor(
     readonly spec: BoxSpec,
     private e: Engine,
@@ -142,25 +151,29 @@ export class Gearbox {
     this.hold = Math.max(0, this.hold - dt);
     if (!this.way || this.hold > 0.12) {
       this.tied = false;
-      this.soft = 0;
+      // Between two gears, a trained foot hardly lets go.
+      this.soft = this.way ? 0.6 : 0;
       return 0;
     }
     const e = this.e,
       v = u * this.way,
       last = this.gears.length - 1;
     this.gear = Math.min(this.gear, last);
-    if (this.auto && !this.hold) {
+    this.since += dt;
+    if (this.auto && !this.hold && this.since > 1.1) {
       const at = (v * this.ratio) / (e.spec.rated * RAD),
         climb = throttle > 0.2 && e.work > 0.9;
       if (at > (climb ? 0.92 : 0.8) && this.gear < last) {
         this.gear++;
-        this.hold = 0.5;
+        this.hold = 0.3;
+        this.since = 0;
       } else if (this.gear > 0) {
         // Down when the engine would still turn below three quarters in the lower gear.
         const lower = (v * e.spec.rated * RAD) / this.gears[this.gear - 1] / (e.spec.rated * RAD);
         if (lower < (climb ? 0.82 : 0.62)) {
           this.gear--;
-          this.hold = 0.5;
+          this.hold = 0.3;
+          this.since = 0;
         }
       }
     }
@@ -239,9 +252,7 @@ export class Pump {
   step(l: Move[], dt: number) {
     const e = this.e,
       live = clamp(e.rpm / e.spec.rated, 0, 1.05),
-      // The pump cuts its flow when the engine falls too far.
-      spare = clamp((e.rpm - e.spec.idle * 0.6) / (e.spec.idle * 0.5), 0, 1),
-      can = this.most * live * spare;
+      can = this.most * live;
     let ask = 0;
     for (const m of l) ask += Math.abs(m.want) * m.fast * m.oil;
     let share = ask > can ? can / (ask || 1) : 1,
@@ -252,7 +263,8 @@ export class Pump {
       m.bar = Math.max(0, against / m.oil / 100);
       kW += Math.min(m.bar, this.relief) * 0.1 * Math.abs(m.want) * m.fast * m.oil * share;
     }
-    const top = e.spec.power * 0.86 * live;
+    // Hydraulics take what the engine can give, not more: it lugs, it does not stall.
+    const top = e.spec.power * 0.9 * live * e.ease;
     if (kW > top) share *= top / kW;
     this.flow = 0;
     this.squeal = 0;

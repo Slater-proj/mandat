@@ -535,7 +535,11 @@ export class Soil {
           along = ex * dx + ez * dz,
           left = ex * dz - ez * dx,
           side = Math.abs(left),
-          edge = lip + left * cant - Math.min(0, along) * rise + (teeth ? teeth * Math.abs(((side / 0.05 + 0.5) % 1) - 0.5) * 2 : 0);
+          edge =
+            lip +
+            left * cant -
+            Math.min(0, along) * rise +
+            (teeth ? teeth * Math.abs(((side / 0.05 + 0.5) % 1) - 0.5) * 2 : 0);
         if (this.fixed[i] || along > D || along < -long || side > wide || this.h[i] <= edge) continue;
         hit.push(i);
         deep.push(this.h[i] - edge);
@@ -663,7 +667,7 @@ export class Soil {
   /** A block breaks in three: as much stone as before, in smaller pieces. */
   split(s: Stone) {
     if (s.r < 0.012) return;
-    const r = s.r * 0.693,
+    const r = s.r * Math.cbrt(1 / 3),
       from = this.stones.length;
     s.r = r;
     for (const k of [1, 2]) this.stone(s.x + Math.sin(k * 2.1 + s.x * 9) * r, s.z + Math.cos(k * 2.1 + s.x * 9) * r, r);

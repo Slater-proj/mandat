@@ -191,7 +191,7 @@ export const SPECS: Record<Machine, Spec> = {
       tall: 1.15,
       cap: 3,
       mass: 2300,
-      lift: [-0.76, 0.78],
+      lift: [-0.83, 0.78],
       rams: { lift: { oil: 13, fast: 0.32 }, curl: { oil: 7.5, fast: 0.75 } },
     },
     cab: [0, 1.5, -0.35],
@@ -220,7 +220,7 @@ export const SPECS: Record<Machine, Spec> = {
       tall: 0.9,
       cap: 1.1,
       mass: 780,
-      lift: [-0.61, 0.88],
+      lift: [-0.67, 0.88],
       rams: { lift: { oil: 4.6, fast: 0.42 }, curl: { oil: 2.6, fast: 0.95 } },
     },
     arm: {
@@ -283,7 +283,7 @@ export const SPECS: Record<Machine, Spec> = {
     engine: { power: 84, idle: 850, rated: 2200, tank: 220 },
     pump: [1.6, 200],
     wheels: wheels([
-      [0.62, 1.5, 0.75, 1.05, true, 0],
+      [0.54, 1.5, 0.75, 1.1, true, 0],
       [0.78, -1.45, 0.74, 0.58, true, 0],
     ]),
     hydro: { force: 92000, top: 12 / 3.6 },

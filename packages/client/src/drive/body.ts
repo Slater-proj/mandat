@@ -307,7 +307,7 @@ export function settle(
     }
     for (const w of rows) {
       const { b, o } = w,
-        vn = dot(b.speed(w.p), w.n),
+        vn = dot(b.speed(w.p), w.n) + dot(w.u, w.n),
         jn = Math.min(o.most * dt, Math.max(0, w.jn - (vn - w.bias + w.jn * w.soft) / w.en)) - w.jn;
       w.jn += jn;
       b.push([w.n[0] * jn, w.n[1] * jn, w.n[2] * jn], w.p);
@@ -315,13 +315,14 @@ export function settle(
         // The surface of the wheel must follow the ground, unless it slips.
         slip = dot(v, w.t) + dot(w.u, w.t) - (o.belt?.u ?? 0),
         free = -slip / w.et,
+        aside = dot(v, w.s) + dot(w.u, w.s),
         T = w.jt + free,
-        S = w.js - (dot(v, w.s) + dot(w.u, w.s)) / w.es,
-        // The grip is shared between pulling and holding sideways.
-        k = Math.hypot(T / (o.grip || 1e-6), S / (o.side || 1e-6)),
-        cut = k > w.jn ? w.jn / (k || 1) : 1,
-        dt1 = T * cut - w.jt,
-        ds = S * cut - w.js;
+        S = w.js - aside / w.es,
+        // The grip is shared between pulling and holding sideways. Beyond it the foot slides, and rubs against the way it goes.
+        slides = Math.hypot(T / (o.grip || 1e-6), S / (o.side || 1e-6)) > w.jn,
+        fast = Math.hypot(slip, aside) || 1,
+        dt1 = slides ? ((-slip / fast) * o.grip * w.jn - w.jt) * 0.6 : free,
+        ds = slides ? ((-aside / fast) * o.side * w.jn - w.js) * 0.6 : S - w.js;
       w.jt += dt1;
       w.js += ds;
       b.push([w.t[0] * dt1 + w.s[0] * ds, w.t[1] * dt1 + w.s[1] * ds, w.t[2] * dt1 + w.s[2] * ds], w.p);

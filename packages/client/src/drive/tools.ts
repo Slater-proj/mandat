@@ -64,6 +64,8 @@ export class Arm {
   /** Seconds since the saw started. */
   sawing = 0;
   grab: Grab | null = null;
+  /** The boom gives a little by itself while the stick pulls: the teeth keep a bite the machine can take. */
+  assist = true;
   private f: V3 = [0, 0, 0];
   private inertia = 60000;
   private q: Orders = {};
@@ -162,6 +164,10 @@ export class Arm {
     const y = h.body.y,
       back = -this.inertia * acc * dt;
     h.body.twist([y[0] * back, y[1] * back, y[2] * back]);
+    if (this.assist && m.stick.want < 0 && m.boom.want >= 0 && this.g.cap) {
+      const deep = this.under - (this.cap - this.load < this.cap * 0.3 ? 0.1 : 0.42) * (this.k + 0.1);
+      this.boom = clamp(this.boom + clamp(deep * 0.6, 0, 0.3) * live * dt, ...s.boom);
+    }
     go('boom', s.boom);
     go('stick', s.stick);
     go('bucket', [-2.75, 0.55]);
@@ -199,18 +205,21 @@ export class Arm {
       all = h.body.speed(p),
       d = this.drag;
     this.bear.l = l;
+    this.bear.u = [sy * vr + cy * vs, vy, cy * vr - sy * vs];
     d.p = p;
     const w: V3 = [all[0] + on[0], all[1] + on[1], all[2] + on[2]],
       n = Math.hypot(...w);
     if (n > 0.004) d.d = [w[0] / n, w[1] / n, w[2] / n];
     d.v = on[0] * d.d[0] + on[1] * d.d[1] + on[2] * d.d[2];
     this.along = vr + h.body.in(all)[0] * sy + h.body.in(all)[2] * cy;
+    this.sinks = -w[1];
   }
   private torqueOf() {
     return this.s.torque;
   }
-  /** Speed of the teeth away from the machine. */
+  /** Speed of the teeth away from the machine, and downwards. */
   private along = 0;
+  private sinks = 0;
   /** After the forces are known. */
   felt(b: Rigid) {
     const d = this.drag,
@@ -241,13 +250,16 @@ export class Arm {
       dig = this.g.cap > 0;
     this.under = ground - tip[1];
     const under = Math.max(0, this.under);
-    plane(this.bear, soil, tip);
-    this.bear.most = under > 0 ? (flat && dig ? 210000 * wide : tough * wide * (0.35 + under * 0.8)) * (this.k + 0.2) : 0;
+    this.bear.most =
+      under > 0 ? (flat && dig ? 210000 * wide : tough * wide * (0.4 + under * 0.8)) * (this.k + 0.2) : 0;
+    dent(this.bear, soil, tip);
     this.drag.most = under > 0.005 ? tough * wide * Math.min(1.1, under) * 0.85 + this.load * WEIGHT * 0.4 : 0;
     if (dig) {
       const bulk = Soil.bulk(this.tone),
-        room = Math.max(0, this.cap / bulk - this.load);
-      if (under > 0.01 && (this.along < 0.02 || this.m.bucket.rate < -0.05)) {
+        // Pulled through the earth, the bucket holds what it scoops; driven straight down, it only pushes its teeth in.
+        scoops = this.along < -0.04 && this.sinks < -this.along * 0.6,
+        room = Math.max(0, (this.cap / bulk) * (scoops ? 1 : this.keeps) - this.load);
+      if (under > 0.01 && (this.along < -0.04 || this.m.bucket.rate < -0.05)) {
         const got =
           soil.cut(
             x,
@@ -257,7 +269,8 @@ export class Arm {
             cells(wide / 2),
             cells(this.g.C * this.k * 0.5),
             cells(tip[1]),
-            room / CUBE,
+            // No more than what the edge has swept through.
+            Math.min(room, wide * (under + 0.03) * Math.hypot(this.along, this.sinks) * dt * 1.35) / CUBE,
             this.gear === 'ditch' ? 0 : 0.003,
             0.35,
             Math.tan(this.lean),
@@ -266,12 +279,13 @@ export class Arm {
           this.load += got;
           this.tone += ((soil.taken - this.tone) * got) / this.load;
         }
-        if (room < 0.02 * this.cap && this.along < -0.05)
+        if (scoops && room < 0.02 * this.cap)
           soil.shove(x, z, dx, dz, cells(wide / 2), cells(0.3), cells(tip[1]), Math.tan(this.lean));
-      } else if (under > 0.01 && this.along > 0.05)
+      } else if (under > 0.01 && this.along > 0.05 && this.sinks < this.along * 0.5)
         // Pushed away, the back of the bucket levels.
         soil.shove(x, z, -dx, -dz, cells(wide / 2), cells(0.25), cells(tip[1]), Math.tan(this.lean));
-      const keep = (this.cap * Math.max(0, this.keeps * 1.05 - Math.abs(this.lean) * 0.35)) / bulk;
+      const keep =
+        scoops && under > 0.05 ? 9 : (this.cap * Math.max(0, this.keeps * 1.05 - Math.abs(this.lean) * 0.35)) / bulk;
       if (this.load > keep) {
         // Wet clay sticks to the steel.
         const glue = 1 - 0.6 * soil.damp(x, z) * (Math.abs(this.tone - 0.4) < 0.2 ? 1 : 0),
@@ -284,7 +298,8 @@ export class Arm {
   }
   /** The breaker: ten blows a second once it is pressed on something. */
   private strike(soil: Soil, dt: number, h: Host, tip: V3, under: number) {
-    const on = (this.q.act ?? 0) > 0.5 && (under > 0.01 || soil.near3(cells(tip[0]), cells(tip[1]), cells(tip[2]), 0.012));
+    const on =
+      (this.q.act ?? 0) > 0.5 && (under > 0.01 || soil.near3(cells(tip[0]), cells(tip[1]), cells(tip[2]), 0.012));
     this.beat = on ? this.beat + dt * 9 : 0;
     if (!on || Math.floor(this.beat) === Math.floor(this.beat - dt * 9)) return;
     h.knock('steel', tip, 0.5);
@@ -319,6 +334,11 @@ export function plane(o: Foot, soil: Soil, p: V3, wide = 0.03) {
     z = cells(p[2]),
     [a, b] = soil.slope(x, z, wide);
   o.g = [soil.y(x, z) * METRES, clamp(a, -2, 2), clamp(b, -2, 2), p[0], p[2]];
+}
+/** The same under a tool: earth gives way for good, it never springs back like a tyre. */
+function dent(o: Foot, soil: Soil, p: V3) {
+  plane(o, soil, p);
+  o.g[0] = Math.min(o.g[0], p[1] + 0.02 + o.most / o.k);
 }
 /** A block picked up by a claw. */
 export function grip(soil: Soil, p: V3, r: number): Held | null {
@@ -456,6 +476,9 @@ export class Front {
       const to = this.lift + m.lift.rate * dt;
       this.lift = clamp(to, ...s.lift);
       if (this.lift !== to) m.lift.rate = 0;
+      // Brought down, the bucket lies flat by itself, as on real loaders: ready to go in.
+      if (this.level && m.lift.want < 0 && !m.curl.want && this.lift < s.lift[0] + 0.3)
+        this.curl += clamp(-this.curl, -0.5 * dt, 0.5 * dt);
       const c = this.curl + m.curl.rate * dt;
       this.curl = clamp(c, -0.85, 0.8);
       if (this.curl !== c) m.curl.rate = 0;
@@ -483,6 +506,8 @@ export class Front {
           grade = Math.asin(clamp(h.body.z[1], -1, 1));
         this.keep ??= now;
         this.lift = clamp(this.lift + clamp(this.keep - now, -0.3 * dt, 0.3 * dt), ...s.lift);
+        // Before the tracks spin, the blade lets go of a little earth.
+        if (this.drag.f > this.drag.b.m * 9.81 * 0.44) this.keep += 0.12 * dt;
         this.keep += Math.sin(grade) * h.body.in(h.body.speed(h.body.p))[2] * dt * 0.25;
       } else this.keep = null;
     }
@@ -493,12 +518,15 @@ export class Front {
       v: V3 = [all[0] + on[0], all[1] + on[1], all[2] + on[2]],
       n = Math.hypot(...v);
     this.bear.l = lip;
+    this.bear.u = [0, vy, vz];
     d.p = p;
     if (n > 0.004) d.d = [v[0] / n, v[1] / n, v[2] / n];
     d.v = on[0] * d.d[0] + on[1] * d.d[1] + on[2] * d.d[2];
     this.along = h.body.in(all)[2] + vz;
+    this.rises = vy;
   }
   private along = 0;
+  private rises = 0;
   felt() {
     const d = this.drag,
       to: V3 = [-d.d[0] * d.f, -d.d[1] * d.f + this.bear.load, -d.d[2] * d.f];
@@ -524,21 +552,28 @@ export class Front {
     for (const r of [-0.8, 0, 0.8]) {
       const X = x + dx * 0.012 + dz * r * cells(half),
         Z = z + dz * 0.012 - dx * r * cells(half),
-        u = Math.max(0, soil.y(X, Z) - y - cant * r * cells(half)) * METRES;
+        // A blade cuts what is in place, the heap before it only weighs.
+        u = Math.max(0, (blade ? soil.firm(X, Z) : soil.y(X, Z)) - y - cant * r * cells(half)) * METRES;
       under += u / 3;
       if (u) tough += (soil.tough(X, Z, cells(u)) * u) / 3;
     }
-    this.under = under || lip[1] < soil.y(x, z) * METRES ? under : lip[1] - soil.y(x, z) * METRES > 0 ? -(lip[1] - soil.y(x, z) * METRES) : 0;
+    this.under =
+      under || lip[1] < soil.y(x, z) * METRES
+        ? under
+        : lip[1] - soil.y(x, z) * METRES > 0
+          ? -(lip[1] - soil.y(x, z) * METRES)
+          : 0;
     const face = under ? tough / under : 0;
-    plane(this.bear, soil, lip);
     // The edge sinks in while the machine moves; standing still, it only lifts the nose of the machine.
     const moving = clamp(Math.abs(this.along) * 4, 0, 1);
     this.bear.most =
       under > 0.004
         ? (blade || Math.abs(this.curl) > 0.12
             ? (face * 1000 * s.wide * 0.3 + 9000) * (1 - moving * 0.72)
-            : 190000 * s.wide * (1 - moving * 0.8)) * (1 + under)
+            : 190000 * s.wide * (1 - moving * 0.8)) *
+          (1 + under)
         : 0;
+    dent(this.bear, soil, lip);
     // Earth above the lip has to be torn off, then lifted or rolled ahead.
     this.drag.most =
       under > 0.004
@@ -558,17 +593,33 @@ export class Front {
     }
     const bulk = Soil.bulk(this.tone),
       room = Math.max(0, this.cap / bulk - this.load);
-    if (under > 0.004 && this.curl > -0.6 && (this.along > 0.01 || this.m.curl.rate > 0.02 || this.m.lift.rate > 0.02)) {
+    if (
+      under > 0.004 &&
+      this.curl > -0.6 &&
+      (this.along > 0.01 || this.m.curl.rate > 0.02 || this.m.lift.rate > 0.02)
+    ) {
       const got =
-        soil.cut(x, z, dx, dz, cells(half), cells(s.C * 0.85), y, room / CUBE, 0.002, Math.max(-0.05, Math.tan(this.curl)), cant) *
-        CUBE;
+        soil.cut(
+          x,
+          z,
+          dx,
+          dz,
+          cells(half),
+          cells(s.C * 0.85),
+          y,
+          Math.min(room, s.wide * (under + 0.04) * (Math.abs(this.along) + Math.abs(this.rises)) * dt * 1.5) / CUBE,
+          0.002,
+          Math.max(-0.05, Math.tan(this.curl)),
+          cant,
+        ) * CUBE;
       if (got > 0) {
         this.load += got;
         this.tone += ((soil.taken - this.tone) * got) / this.load;
       }
       if (room < 0.03 * this.cap && this.along > 0.02)
         soil.shove(x, z, dx, dz, cells(half), cells(0.3), y, cant, cells(s.tall));
-      this.push = room < 0.03 * this.cap && this.along > 0.02 ? soil.ahead(x, z, dx, dz, cells(half), y, cant) * CUBE * 0.6 : 0;
+      this.push =
+        room < 0.03 * this.cap && this.along > 0.02 ? soil.ahead(x, z, dx, dz, cells(half), y, cant) * CUBE * 0.6 : 0;
     } else {
       this.push = 0;
       if (under > 0.004 && this.along < -0.05) soil.shove(x, z, -dx, -dz, cells(half), cells(0.3), y, -cant);
@@ -694,7 +745,9 @@ export class Boom {
   /** What the table of the maker allows here, in kilos: strength of the boom far in, balance of the machine far out. */
   get allows() {
     const r = Math.max(2.5, this.reach);
-    return clamp((this.legs > 0.95 ? 62000 : 21000) / Math.max(0.6, r - (this.legs > 0.95 ? 2.6 : 1.1)), 200, 30000) * 0.95;
+    return (
+      clamp((this.legs > 0.95 ? 62000 : 21000) / Math.max(0.6, r - (this.legs > 0.95 ? 2.6 : 1.1)), 200, 30000) * 0.95
+    );
   }
   parts(): Part[] {
     const s = this.s,
