@@ -126,6 +126,8 @@ const OPEN = new Set<BType>([
   'park',
   'farm',
   'sports',
+  'pitch',
+  'range',
   'cemetery',
   'solar',
   'carpark',

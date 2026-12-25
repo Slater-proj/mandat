@@ -32,6 +32,7 @@ import { collapse } from './hazards.ts';
 import { raid } from './hunting.ts';
 import { visits } from './marvels.ts';
 import { market, sale } from './needs.ts';
+import { takings } from './outings.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
@@ -249,6 +250,17 @@ export function productionDaily(w: World, c: City): number {
         b.out = `${seen} visiteurs${sky < 0.5 ? ', le temps n’aide pas' : ''}`;
         break;
       }
+      // Where people really came and paid, one by one.
+      case 'cinema':
+      case 'bowling':
+      case 'arcade':
+      case 'gym':
+      case 'range':
+      case 'pitch':
+      case 'mall':
+      case 'pool':
+        income += takings(b);
+        break;
       case 'univ':
         b.out = `${Math.round(n * 1.4 * k)} points de recherche`;
         break;

@@ -1272,10 +1272,7 @@ function through(l: P2[], w: number, leaving: boolean, a: number, rest: number) 
 const gate = (id?: number): Stand | null => {
   const b = id ? S.buildings.get(id) : undefined;
   if (!b) return null;
-  const yard = gateOf(b);
-  if (yard) return yard;
-  const d = doorOf(b);
-  return { x: d.x - Math.sin(d.a) * 0.2, z: d.z - Math.cos(d.a) * 0.2, a: d.a + Math.PI };
+  return gateOf(b);
 };
 const wayOf = (v: { dx: number; dz: number }) => (v.dx > 0.5 ? 0 : v.dx < -0.5 ? 1 : v.dz > 0.5 ? 2 : 3);
 /** The next cell on the way and the distance to its edge, once the edge is near. */

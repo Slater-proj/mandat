@@ -1,5 +1,5 @@
 /** Hunters at work: they walk up to a real herd against its flight, wait, aim, fire once in a while, their dog beside them. */
-import { type Animal, idx, inMap, WATER } from '@mandat/shared';
+import { type Animal, idx, inMap, sight, WATER } from '@mandat/shared';
 import { S } from '../state.ts';
 import { FOLK, GAIT, stroll } from './gaits.ts';
 import type { Life } from './life.ts';
@@ -7,7 +7,7 @@ import type { Figure } from './seaside.ts';
 import type { View } from './view.ts';
 
 /** Rank of hunting among the activities sent with the crowd (see sendCrowd in game.ts). */
-export const HUNTING = 12;
+export const HUNTING = sight('hunt');
 const GAME: Animal[] = ['deer', 'boar', 'rabbit', 'goose'],
   /** How far from home a hunter walks. */
   RANGE = 40;

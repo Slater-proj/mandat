@@ -1,5 +1,5 @@
 /** The square on the evening of a speech: where the mayor stands, and how each one answers. Pure, from the clock alone. */
-import { GATHER_AT, PART, PARTS, SPEAK_AT, type SpeechDTO, TICKS_PER_HOUR } from '@mandat/shared';
+import { GATHER_AT, PART, PARTS, SPEAK_AT, type SpeechDTO, sight, TICKS_PER_HOUR } from '@mandat/shared';
 import { hash } from './gaits.ts';
 
 /** From the middle of the hall to the platform, for a building of `k` cells. */
@@ -25,7 +25,7 @@ const ANSWER = 2.6,
   AFTER = 6;
 
 /** Rank of 'listen' in the list of `sendCrowd`. */
-export const LISTENING = 17;
+export const LISTENING = sight('listen');
 /** Most people a square holds: the others are inside, at the windows. */
 export const HOLDS = 160;
 /** Places on a square. Whoever has one keeps it: when others come or go, a crowd does not reshuffle. */

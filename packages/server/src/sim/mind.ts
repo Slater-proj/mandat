@@ -10,6 +10,7 @@ import {
   BUILDINGS,
   CELLS,
   CHILD,
+  closing,
   cx,
   cy,
   HOBBY_BEST,
@@ -17,6 +18,7 @@ import {
   type Load,
   levelOver,
   OUTINGS,
+  opened,
   peril,
   ROAD_CAPACITY,
   ROAD_TIME,
@@ -26,6 +28,7 @@ import {
   TICKS_PER_HOUR,
   type TripDTO,
   type TripMode,
+  venueOf,
   YARD,
 } from '@mandat/shared';
 import { beachOf, swimWeather } from './beach.ts';
@@ -43,6 +46,7 @@ import { lever } from './levers.ts';
 import { climb, DRIVE, sell } from './lives.ts';
 import { marching, of } from './marches.ts';
 import { marvelsOf } from './marvels.ts';
+import { goingOut, outingHour, party, pay, stay } from './outings.ts';
 import { circled, park, unpark } from './parking.ts';
 import { befriend, mark, remember } from './people.ts';
 import { local } from './quarters.ts';
@@ -97,7 +101,7 @@ const H = TICKS_PER_HOUR;
 /** Most dangerous cell there can be (see `peril`). */
 const WORST = 10;
 /** Free time that does the body good. */
-const HEALTHY = new Set<BType>(['park', 'stadium', 'sports', 'pool', 'ski']);
+const HEALTHY = new Set<BType>(['park', 'stadium', 'sports', 'pool', 'ski', 'gym', 'pitch']);
 /** Index of the hikers in HOBBIES. */
 const HIKING = 5;
 /** Younger than this, nobody goes out alone except to school. */
@@ -150,7 +154,9 @@ export function decide(w: World, a: Agent) {
     return;
   }
   const bad = outside(w, c, age),
-    holiday = dayOff(c);
+    holiday = dayOff(c),
+    free = cal.weekend || holiday,
+    up = (b: Building) => opened(b.type, h + 0.5, free);
   offers = 0;
   const gap = (v: number) => {
     const g = 100 - v;
@@ -167,9 +173,17 @@ export function decide(w: World, a: Agent) {
   offer('eat', gap(n.food) * 0.95 + 4, home, 0.7);
   const curfew = c.policies.includes('curfew') && isNight(h) ? 0.3 : 1;
   if (age >= 14 && h > 8 && h < 23) {
-    const shop = nearest(w, a, w.of(a.city, 'com'));
+    // The large shopping centre is for days off, the corner shop for the rest.
+    const mall =
+        w.of(a.city, 'mall').length && r.chance(free ? 0.5 : 0.15) ? nearest(w, a, w.of(a.city, 'mall'), up) : null,
+      shop = mall ?? nearest(w, a, w.of(a.city, 'com'));
     if (shop && a.money + (age < ADULT ? 60 : 0) > 20)
-      offer('shop', (gap(n.food) * 0.75 + gap(n.fun) * 0.3 + 10) * bad * curfew, shop, r.range(0.6, 1.6));
+      offer(
+        'shop',
+        (gap(n.food) * 0.75 + gap(n.fun) * 0.3 + 10 + (free && h > 9.5 && h < 19 ? 9 : 0)) * (mall ? 1 : bad) * curfew,
+        shop,
+        mall ? r.range(1, 2.2) : r.range(0.6, 1.6),
+      );
   }
   // Work: conscientious people never miss a day.
   if (a.job && a.workDay !== cal.day && !away(w, c, a.id)) {
@@ -199,14 +213,14 @@ export function decide(w: World, a: Agent) {
     const pl = HOBBY_PLACE[a.hobby];
     let p = pl === 'home' ? home : nearest(w, a, w.of(a.city, pl as BType));
     // A place made for it is better, when the town has one within reach.
-    for (const t of HOBBY_BEST[a.hobby] ?? []) p = nearest(w, a, w.of(a.city, t)) ?? p;
+    for (const t of HOBBY_BEST[a.hobby] ?? []) p = nearest(w, a, w.of(a.city, t), up) ?? p;
     // Children play outside whenever they can, and one parent in the family often watches over them.
     const small = age < CHILD,
       watch = !small && a.kids.length > 0 && a.kids.some((k) => young(w, k)) && r.chance(0.45);
     if ((small || watch) && h < 20) {
       p = nearest(w, a, w.of(a.city, 'park')) ?? p;
       // On a day off, something better than the sandbox.
-      if (cal.weekend && r.chance(0.4)) p = nearest(w, a, w.of(a.city, r.pick(OUTINGS))) ?? p;
+      if (cal.weekend && r.chance(0.4)) p = nearest(w, a, w.of(a.city, r.pick(OUTINGS)), up) ?? p;
     }
     // People show their marvels to their children, and to themselves.
     if (cal.weekend && bad > 0.5) {
@@ -218,6 +232,12 @@ export function decide(w: World, a: Agent) {
       p = nearest(w, a, w.of(a.city, 'culture')) ?? nearest(w, a, w.of(a.city, 'market')) ?? home;
     if (!p) p = nearest(w, a, w.of(a.city, 'park')) ?? nearest(w, a, w.of(a.city, 'com'));
     offer('leisure', (gap(n.fun) * 0.9 + 8) * (pl === 'home' ? 1 : bad) * curfew, p, r.range(1.2, 3));
+    // Out for the evening, or for the day: a film, a game, a stroll among the shops.
+    if (outingHour(h, free) && (age >= CHILD || (free && h < 18))) {
+      const v = goingOut(w, a, age, h, free, bad);
+      if (v)
+        offer('leisure', (gap(n.fun) * 0.9 + 15 + a.tr.soc * 0.08 + (free ? 9 : 0)) * curfew, v, stay(w, v, h, free));
+    }
     // A swim, when the sun is out and the water clean.
     if (h >= 10 && h < 19.5) {
       const swim = swimWeather(w, c);
@@ -238,7 +258,7 @@ export function decide(w: World, a: Agent) {
     }
     // Too hot to think: the pools fill up.
     if (w.weather.temp > 26 && h >= 9.5 && h < 21) {
-      const pool = nearest(w, a, w.of(a.city, 'pool'));
+      const pool = nearest(w, a, w.of(a.city, 'pool'), up);
       if (pool) offer('leisure', gap(n.fun) * 0.9 + (w.weather.temp - 18) * 1.3, pool, r.range(1.5, 3.5));
     }
     if (c.fete && h >= 14) {
@@ -371,6 +391,25 @@ export function decide(w: World, a: Agent) {
   const early = age < CHILD && h < BEDTIME && place !== home;
   go(w, a, act, place, early ? Math.max(0.4, Math.min(hours, BEDTIME - 0.5 - h)) : hours);
   if (act === 'social' && place && place !== home && place.type === 'res') expected(w, a, place, h);
+  if (act === 'leisure' && place && place !== home && venueOf(place.type)) bring(w, a, place, h, hours);
+}
+/** Nobody goes bowling alone: those who are free come along, and leave together. */
+function bring(w: World, a: Agent, b: Building, h: number, hours: number) {
+  const l = party(
+    w,
+    a,
+    b,
+    (f) => !w.trips.has(f.id) && receives(w, f, h) && (w.age(f) >= CHILD || h + hours < BEDTIME),
+  );
+  for (const f of l) {
+    complete(w, f);
+    // Whoever has just died, moved out or been arrested stays behind.
+    if (!w.agents.has(f.id) || f.city !== a.city || f.jail) continue;
+    go(w, f, 'leisure', b, hours);
+    befriend(w, a, f, 2);
+  }
+  const friend = l.find((f) => w.agents.has(f.id) && w.age(f) >= CHILD);
+  if (friend && w.rng.chance(0.08)) remember(w, a, `Une sortie ${venueOf(b.type)!.to} avec ${w.name(friend)}`, 9);
 }
 /** At home, awake, and free for the next two hours. */
 function receives(w: World, f: Agent, h: number) {
@@ -587,6 +626,11 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
   a.lr -= Math.min(0.12, travel * 0.004); // time lost on the road counts
   if (place) a.at = place.id;
   else if (sand >= 0) a.at = 0;
+  // The doors close at the same time for everybody, those who arrive late included.
+  if (place && act !== 'work' && venueOf(place.type)) {
+    const off = w.cal.weekend || dayOff(w.cities[a.city]);
+    hours = Math.min(hours, closing(place.type, off) - w.cal.hour - travel / H);
+  }
   w.wake(a, w.tick + travel + Math.max(3, Math.round(hours * H)));
   if (place || sand >= 0)
     for (const k of kids) {
@@ -633,6 +677,7 @@ export function complete(w: World, a: Agent) {
       const spend = Math.min(Math.max(8, a.money * 0.06), 90);
       if (w.age(a) >= ADULT) a.money -= spend;
       if (b?.type === 'com') b.cash += spend;
+      else if (b?.type === 'mall') pay(w, a, b, spend);
       n.food = clamp(n.food + 50);
       n.fun = clamp(n.fun + 14);
       meet(w, a, 0.25);
@@ -665,6 +710,11 @@ export function complete(w: World, a: Agent) {
       if (b && b.type !== 'res') {
         meet(w, a, 0.45);
         n.health = clamp(n.health + (HEALTHY.has(b.type) ? 3 : 0));
+        if (venueOf(b.type)) {
+          pay(w, a, b);
+          n.fun = clamp(n.fun + 14);
+          n.social = clamp(n.social + 12);
+        }
         // Reading for pleasure still teaches something.
         if (b.type === 'library') a.tr.con = clamp(a.tr.con + 0.15);
         else if (b.type === 'ski') onSlopes(w, a, c, b);

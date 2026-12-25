@@ -110,4 +110,21 @@ describe('à pied', () => {
     expect(seen).toBeGreaterThan(50);
     expect(last).toBeLessThan(0.05);
   });
+  it('devant un parc plein, on se gare plus loin dans la rue, jamais sur la pelouse', () => {
+    house(1, 30, 1, 'park');
+    house(2, 31);
+    house(3, 32);
+    for (let x = 0; x < 160; x++) for (let y = 30; y < 50; y++) S.at[idx(x, y)] = 0;
+    for (const b of S.buildings.values()) S.at[idx(b.x, b.y)] = b.id;
+    const spots = Array.from({ length: 9 }, (_, i) => K.stands.seat(J.keyOf(100 + i, 1), 1));
+    const got = spots.filter((s) => s !== null);
+    // More than the kerb of the park alone, each with a place of its own.
+    expect(got.length).toBeGreaterThan(K.carPlaces(S.buildings.get(1)!).length);
+    expect(new Set(got.map((s) => `${s.x},${s.z}`)).size).toBe(got.length);
+    for (const s of got) expect(s.z).toBeGreaterThan(41);
+    // Asked again, everybody is still where they were.
+    expect(Array.from({ length: 9 }, (_, i) => K.stands.seat(J.keyOf(100 + i, 1), 1))).toEqual(spots);
+    // The last ones wait at the kerb as well.
+    expect(K.gateOf(S.buildings.get(1)!).z).toBeGreaterThan(41);
+  });
 });

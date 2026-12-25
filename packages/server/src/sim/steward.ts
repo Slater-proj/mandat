@@ -82,6 +82,11 @@ export function treasurer(w: World, c: City, need: number) {
 /** Sites a town in the red can live without for a while, when it has too many or too few people for them. */
 const SPARE: BType[] = [
   'fair',
+  'mall',
+  'arcade',
+  'bowling',
+  'range',
+  'cinema',
   'ski',
   'riviera',
   'zoo',

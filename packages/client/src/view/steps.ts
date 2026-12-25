@@ -60,11 +60,14 @@ export class Steps {
     return s && this.n - s.seen < 3 ? s : undefined;
   }
   /** Those who were outside a moment ago and are not any more: they go in, step by step. */
-  end(door: (b: number) => { x: number; z: number } | null, draw: (id: number, s: Step) => void) {
+  end(
+    door: (b: number, id: number, s: Step) => { x: number; z: number; via?: boolean } | null,
+    draw: (id: number, s: Step) => void,
+  ) {
     for (const [id, s] of this.all) {
       if (s.seen === this.n) continue;
-      const to = s.b ? door(s.b) : null;
-      if (!to || !this.walk(s, to.x, to.z)) this.all.delete(id);
+      const to = s.b ? door(s.b, id, s) : null;
+      if (!to || (!this.walk(s, to.x, to.z) && !to.via)) this.all.delete(id);
       else draw(id, s);
     }
   }

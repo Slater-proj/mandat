@@ -84,6 +84,8 @@ describe('médias', () => {
     c.trust = 30;
     c.crime = 50;
     c.press.l[1].own = 'town';
+    // Newsrooms alone are compared here, not the opinions of whoever happens to run this one.
+    w.agents.get(c.press.l[0].chief)!.trust = 50;
     nights(w, c, 40);
     const [free, town] = c.press.l;
     expect(truth(c)).toBeLessThan(-40);

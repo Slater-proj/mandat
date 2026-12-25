@@ -6,6 +6,7 @@
 
 import { type BuildingDTO, cx, cy, idx, inMap } from '@mandat/shared';
 import { S } from '../state.ts';
+import { GATES } from './access.ts';
 import { inside, type Journey, keyOf, kindOf } from './journeys.ts';
 
 export { keyOf, kindOf, ownerOf } from './journeys.ts';
@@ -40,8 +41,14 @@ const sides = (b: BuildingDTO) => {
 /** Middle of the front, just behind the door. */
 export function doorOf(b: BuildingDTO) {
   const f = facing(b, b.n),
-    d = b.n / 2 - 0.05;
-  return { x: b.x + b.n / 2 + Math.sin(f) * d, z: b.y + b.n / 2 + Math.cos(f) * d, a: f };
+    d = b.n / 2 - 0.05,
+    // Some have their gate at a corner.
+    g = GATES[b.type]?.gate ?? 0;
+  return {
+    x: b.x + b.n / 2 + Math.sin(f) * d + Math.cos(f) * g,
+    z: b.y + b.n / 2 + Math.cos(f) * d - Math.sin(f) * g,
+    a: f,
+  };
 }
 /** Is this spot on the stairs of the metro? `near`: room to leave around them. */
 function onStairs(b: BuildingDTO, x: number, z: number, near: number) {
@@ -117,10 +124,17 @@ export function yardPlaces(b: BuildingDTO): Stand[] {
     };
   });
 }
-/** The way to a garage or a yard without a marked bay left: in through the gate, and out of sight. */
-export function gateOf(b: BuildingDTO): Stand | null {
+/**
+ * Where a car goes when every place is taken: in through the gate of the yard and out of sight. Without a gate it stays
+ * at the kerb: nobody drives across a park or through the doors of a cinema.
+ */
+export function gateOf(b: BuildingDTO): Stand {
   const m = yards.get(b.id)?.mouth;
-  if (!m) return null;
+  if (!m) {
+    const d = doorOf(b),
+      out = 0.55 - SIDE;
+    return { x: d.x + Math.sin(d.a) * out, z: d.z + Math.cos(d.a) * out, a: d.a - Math.PI / 2 };
+  }
   const [x, z] = placed(b, m[0], m[2] - 0.15);
   return { x, z, a: facing(b, b.n), via: [placed(b, m[0], b.n / 2 + 0.24)] };
 }
@@ -143,7 +157,11 @@ export function rackPlaces(b: BuildingDTO): Stand[] {
   return out;
 }
 
+/** How far one parks from where one goes, in cells along the street. */
+const WALK = 3;
 interface Berth {
+  /** Where they go, and the building whose kerb they found: often the same. */
+  to: number;
   b: number;
   k: number;
   /** Parked the other way round, as whoever comes from the other side does. */
@@ -197,26 +215,71 @@ export class Kerb {
     const kind = kindOf(key),
       l = this.at(b, kind);
     let o = this.berths.get(key);
-    if (o && (o.b !== b || o.k >= l.length)) {
+    if (o && (o.to !== b || o.k >= this.at(o.b, kind).length)) {
       this.free(key);
       o = undefined;
     }
     if (!o) {
-      if (!l.length) return null;
-      const r = this.row(b, kind);
-      let t = this.taken.get(r);
-      if (!t) this.taken.set(r, (t = []));
       // Not all from the same end: the first free place after one's own habit.
-      const h = Math.abs(key * 7919) % l.length;
-      let k = -1;
-      for (let q = 0; q < l.length && k < 0; q++) if (t[(h + q) % l.length] === undefined) k = (h + q) % l.length;
-      if (k < 0) return null;
-      t[k] = key;
-      o = { b, k, back: false };
+      const h = Math.abs(key * 7919),
+        k = l.length ? this.vacant(b, kind, h) : -1,
+        at = k >= 0 ? { b, k } : kind === 1 || kind === 5 ? this.further(b, kind) : null;
+      if (!at) return null;
+      const r = this.row(at.b, kind),
+        t = this.taken.get(r) ?? [];
+      this.taken.set(r, t);
+      t[at.k] = key;
+      o = { to: b, ...at, back: false };
       this.berths.set(key, o);
     }
-    const p = l[o.k];
+    const p = this.at(o.b, kind)[o.k];
     return o.back ? { ...p, a: p.a + Math.PI } : p;
+  }
+  /** First free place of a building from number `h` on, or -1. */
+  private vacant(b: number, kind: number, h: number, ok: (p: Stand) => boolean = () => true): number {
+    const l = this.at(b, kind),
+      t = this.taken.get(this.row(b, kind));
+    for (let q = 0; q < l.length; q++) {
+      const k = (h + q) % l.length;
+      if (t?.[k] === undefined && ok(l[k])) return k;
+    }
+    return -1;
+  }
+  /** Everything is taken in front: a place a little further along the same kerb. The rest is done on foot. */
+  private further(id: number, kind: number): { b: number; k: number } | null {
+    const b = S.buildings.get(id);
+    // Whoever has a yard drives in there.
+    if (!b || yards.get(id)?.mouth) return null;
+    const f = facing(b, b.n),
+      [s, c] = [Math.round(Math.sin(f)), Math.round(Math.cos(f))],
+      // The kerb runs along (c, -s); `line` is what all its places share.
+      mid = [b.x + b.n / 2, b.y + b.n / 2],
+      line = (x: number, z: number) => x * s + z * c,
+      kerb = line(mid[0], mid[1]) + b.n / 2 + 0.5 - SIDE;
+    for (let d = 1; d <= WALK; d++)
+      for (const way of [1, -1]) {
+        const along = way * (b.n / 2 + d - 0.5),
+          at = (off: number) => [
+            Math.floor(mid[0] + c * along + s * (b.n / 2 + off)),
+            Math.floor(mid[1] - s * along + c * (b.n / 2 + off)),
+          ],
+          [X, Z] = at(0.5),
+          [U, V] = at(-0.5);
+        if (!inMap(X, Z) || !inMap(U, V) || S.road[idx(X, Z)] !== 1) continue;
+        const near = S.at[idx(U, V)];
+        if (!near || near === id) continue;
+        const k = this.vacant(
+          near,
+          kind,
+          0,
+          (p) =>
+            p.y === undefined &&
+            Math.abs(line(p.x, p.z) - kerb) < 0.02 &&
+            Math.abs((p.x - mid[0]) * c - (p.z - mid[1]) * s) < b.n / 2 + WALK,
+        );
+        if (k >= 0) return { b: near, k };
+      }
+    return null;
   }
   /** Turns the vehicle the way it came. */
   turn(key: number, a: number) {

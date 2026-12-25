@@ -103,7 +103,9 @@ function dream(w: World, c: City): { build: BType; save: number } | null {
 }
 /** Works done for pleasure: never two at once. */
 const TREATS = new Set<BType>(
-  'stadium sports nursery library cemetery pool museum zoo fair riviera ski'.split(' ') as BType[],
+  'stadium sports nursery library cemetery pool museum zoo fair riviera ski cinema bowling arcade gym range pitch mall'.split(
+    ' ',
+  ) as BType[],
 );
 /**
  * What makes a town pleasant once it works: paid out of a comfortable surplus, and only if the town can also run it. Never
@@ -121,6 +123,13 @@ function comforts(w: World, c: City, plan: Plan) {
       ['cemetery', P > 180 ? 0.9 + p.tradition / 300 : 0],
       ['stadium', P > 240 ? 0.6 + P / 1400 : 0],
       ['pool', P > 280 ? 0.8 + P / 1600 : 0],
+      ['pitch', P > 170 ? 0.7 + P / 900 : 0],
+      ['gym', P > 230 ? 0.7 + P / 1300 : 0],
+      ['cinema', P > 260 ? 0.8 + P / 1500 : 0],
+      ['bowling', P > 340 ? 0.7 + P / 1800 : 0],
+      ['arcade', P > 400 ? 0.7 + P / 1900 : 0],
+      ['range', P > 460 ? 0.6 + p.security / 220 : 0],
+      ['mall', P > 560 ? 0.7 + P / 2400 - p.eco / 300 : 0],
       ['museum', P > 380 ? 1 : 0],
       ['zoo', P > 520 ? 1 + p.eco / 400 : 0],
       ['fair', P > 620 ? 1 : 0],

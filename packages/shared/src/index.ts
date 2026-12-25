@@ -49,6 +49,7 @@ export * from './trades.ts';
 export * from './transport.ts';
 export * from './unions.ts';
 export * from './unrest.ts';
+export * from './venues.ts';
 export * from './vision.ts';
 export * from './wardrobe.ts';
 export * from './wild.ts';

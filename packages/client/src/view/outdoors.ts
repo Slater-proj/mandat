@@ -3,7 +3,7 @@
  * prune, rake and plant; anglers, watchers, shepherds and wardens. The server says what happens where (`toil`), this
  * file gives it hands and machines.
  */
-import { cx, cy, idx, inMap, KEPT, MAP, planOf, WATER } from '@mandat/shared';
+import { cx, cy, idx, inMap, KEPT, MAP, planOf, sight, WATER } from '@mandat/shared';
 import * as T from 'three';
 import { S } from '../state.ts';
 import { FOLK, furrow, stroll } from './gaits.ts';
@@ -13,8 +13,8 @@ import { TOOLS, type Tool, tool } from './tools.ts';
 import type { View } from './view.ts';
 
 /** Ranks of fishing and of watching animals among the activities sent with the crowd (see sendCrowd in game.ts). */
-export const FISHING = 17,
-  WATCHING = 18;
+export const FISHING = sight('fish'),
+  WATCHING = sight('watch');
 /** Seconds: one trunk from the first cut to the ground, its branches, then the machine that takes it away. */
 const SAW = 5,
   FALL = 1.9,

@@ -88,3 +88,33 @@ export const cy = (i: number) => (i / MAP) | 0;
 export const idx = (x: number, y: number) => y * MAP + x;
 export const inMap = (x: number, y: number) => x >= 0 && y >= 0 && x < MAP && y < MAP;
 export const clampTo = (v: number, lo: number, hi: number) => (v < lo ? lo : Math.min(v, hi));
+
+/**
+ * What people can be seen doing, by rank: the crowd travels as numbers. One list for both sides, so that they never drift
+ * apart. 'queue' is no activity of its own: somebody at leisure who still waits outside for the film.
+ */
+export const SIGHTS = [
+  'leisure',
+  'protest',
+  'social',
+  'shop',
+  'worship',
+  'campaign',
+  'crime',
+  'brawl',
+  'study',
+  'shelter',
+  'work',
+  'deal',
+  'hunt',
+  'forage',
+  'wander',
+  'beach',
+  'clinic',
+  'fish',
+  'watch',
+  'listen',
+  'queue',
+] as const;
+export type Sight = (typeof SIGHTS)[number];
+export const sight = (k: Sight) => SIGHTS.indexOf(k);

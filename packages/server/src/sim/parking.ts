@@ -18,6 +18,7 @@ const OWN = new Set<BType>([
   'intl',
   'hospital',
   'fair',
+  'mall',
   'ski',
   'riviera',
   'zoo',

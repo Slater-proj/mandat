@@ -373,6 +373,33 @@ export const ROSTERS: Partial<Record<BType, Post[]>> = {
     'cuisinier·ère de crèche|1|0|day|2',
   ),
   pool: roster('maître·sse-nageur·se|3|1|day|8|con', 'technicien·ne des bassins|1|1|dawn|8', 'caissier·ère|2|0|day|0'),
+  cinema: roster(
+    'projectionniste|1|1|late|6|con',
+    'hôte·sse de caisse|2|0|late|0|soc',
+    'ouvreur·se|2|0|evening|0|soc',
+    'directeur·rice de salle|1|2|late|16|cha',
+  ),
+  bowling: roster(
+    'mécanicien·ne de pistes|1|1|late|8|con',
+    'barman·maid|2|0|evening|2|soc',
+    'hôte·sse d’accueil|2|0|late|0|soc',
+  ),
+  arcade: roster(
+    'animateur·rice de laser game|2|0|late|2|cha',
+    'technicien·ne de bornes|1|1|day|8',
+    'caissier·ère|2|0|evening|0',
+  ),
+  gym: roster('professeur·e de sport|2|1|day|8|soc', 'gardien·ne de gymnase|1|0|evening|1'),
+  range: roster('moniteur·rice de tir|2|1|day|10|con', 'armurier·ère|1|1|day|9|hon'),
+  pitch: roster('entraîneur·se|1|1|evening|6|cha', 'gardien·ne de stade|1|0|day|1'),
+  mall: roster(
+    'vendeur·se|6|0|day|0|soc',
+    'vendeur·se du soir|4|0|late|1|soc',
+    'agent de sécurité|2|0|late|3|agr',
+    'agent d’entretien|2|0|dawn|0',
+    'responsable de boutique|3|1|day|12|amb',
+    'directeur·rice de centre|1|3|day|34|amb',
+  ),
   museum: roster(
     'conservateur·rice|1|3|day|30|con',
     'restaurateur·rice d’art|1|2|day|18',

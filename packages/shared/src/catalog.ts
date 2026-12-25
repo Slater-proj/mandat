@@ -76,6 +76,13 @@ export type BType =
   | 'library'
   | 'nursery'
   | 'pool'
+  | 'cinema'
+  | 'bowling'
+  | 'arcade'
+  | 'gym'
+  | 'range'
+  | 'pitch'
+  | 'mall'
   | 'museum'
   | 'sports'
   | 'zoo'
@@ -563,6 +570,49 @@ export const BUILDINGS: Record<BType, BDef> = {
     water: -9,
     desc: 'Bassin couvert et bassin de plein air. On en sort en meilleure santé, et rafraîchi l’été.',
   }),
+  cinema: b('Cinéma', 'leisure', 2, 7800, 110, [6], {
+    service: 'leisure',
+    radius: 22,
+    power: -8,
+    desc: 'Quatre séances par jour, une file sous les néons et un film nouveau chaque semaine. Plein les soirs de pluie.',
+  }),
+  bowling: b('Bowling', 'leisure', 2, 6900, 95, [5], {
+    service: 'leisure',
+    radius: 18,
+    power: -6,
+    desc: 'Six pistes sous une verrière. On y vient en bande, le soir et le week-end.',
+  }),
+  arcade: b('Laser et salle de jeux', 'leisure', 2, 6200, 95, [5], {
+    service: 'leisure',
+    radius: 18,
+    power: -9,
+    desc: 'Bornes d’arcade d’un côté, labyrinthe de laser game de l’autre. Les adolescents y vivraient.',
+  }),
+  gym: b('Gymnase', 'leisure', 2, 4800, 65, [3], {
+    service: 'leisure',
+    radius: 17,
+    power: -4,
+    desc: 'Terrain couvert, tapis de course et mur d’escalade. Ouvert tôt : on y passe avant le travail.',
+  }),
+  range: b('Stand de tir', 'leisure', 2, 4200, 60, [3], {
+    service: 'leisure',
+    radius: 14,
+    power: -2,
+    desc: 'Six postes, une butte de terre et des règles strictes. Bruyant : loin des chambres.',
+  }),
+  pitch: b('Terrain de football', 'leisure', 3, 3400, 40, [2], {
+    service: 'leisure',
+    radius: 16,
+    power: -2,
+    desc: 'Le club du quartier : on y joue le soir sous les projecteurs, on y crie le dimanche.',
+  }),
+  mall: b('Centre commercial', 'leisure', 4, 24000, 290, [20], {
+    service: 'leisure',
+    radius: 30,
+    power: -16,
+    water: -6,
+    desc: 'Deux allées de boutiques sous une verrière, une fontaine et un grand parking. Noir de monde le samedi.',
+  }),
   museum: b('Musée', 'leisure', 2, 9500, 140, [8], {
     service: 'leisure',
     radius: 24,
@@ -1022,15 +1072,15 @@ export const HOBBY_PLACE: (BType | 'home')[] = [
 ];
 /** Places made for a hobby (same order as HOBBIES): whoever has one nearby goes there first. */
 export const HOBBY_BEST: Partial<Record<number, BType[]>> = {
-  0: ['sports'],
+  0: ['sports', 'pitch'],
   2: ['library'],
-  6: ['library'],
+  6: ['library', 'arcade'],
   9: ['museum'],
-  10: ['pool', 'sports'],
+  10: ['pool', 'sports', 'gym'],
   13: ['zoo'],
 };
 /** Where children drag their parents on a free day. */
-export const OUTINGS: BType[] = ['fair', 'zoo', 'pool', 'museum'];
+export const OUTINGS: BType[] = ['fair', 'zoo', 'pool', 'museum', 'cinema', 'bowling', 'arcade'];
 
 export const EDU = ['Sans diplôme', 'Formation de base', 'Bac', 'Université'];
 export const ACTS: Record<string, string> = {

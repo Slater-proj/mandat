@@ -116,8 +116,8 @@ export const NEEDS_OF_LIFE: Record<NeedId, NeedDef> = {
     rung: 2,
     from: 230,
     ask: 'du sport et des sorties',
-    act: 'Un terrain de sport, une piscine ou un stade à portée. Une grande ville en veut deux différents.',
-    build: ['sports', 'pool', 'stadium'],
+    act: 'Un terrain de sport, une piscine, un cinéma ou un bowling à portée. Une grande ville en veut deux différents.',
+    build: ['sports', 'pool', 'gym', 'cinema'],
     layer: 'leisure',
   },
   air: {

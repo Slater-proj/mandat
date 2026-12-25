@@ -43,7 +43,22 @@ const TOP = RUNGS.length - 1;
 // --- What the town offers --------------------------------------------------------------------------
 const open = (w: World, c: City, t: BType) => w.of(c.id, t).some((b) => b.on);
 const kinds = (w: World, c: City, l: BType[]) => l.reduce((n, t) => n + (open(w, c, t) ? 1 : 0), 0);
-const PLAY: BType[] = ['sports', 'pool', 'stadium', 'zoo', 'fair', 'riviera', 'ski'],
+const PLAY: BType[] = [
+    'sports',
+    'pool',
+    'stadium',
+    'zoo',
+    'fair',
+    'riviera',
+    'ski',
+    'cinema',
+    'bowling',
+    'arcade',
+    'gym',
+    'range',
+    'pitch',
+    'mall',
+  ],
   ART: BType[] = ['culture', 'library', 'museum', 'temple'],
   TABLE: BType[] = ['farm', 'vfarm', 'port', 'market'];
 /** What does not depend on the address: opened once a day, then read for every home. */

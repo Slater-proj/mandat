@@ -445,13 +445,23 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
       k.cyl(0.5, 0.02, 0.5, 0.36, 0.05, 0.26, '#35383b', 9);
       break;
     }
-    case 'wind':
+    case 'wind': {
       base(k, 0.96, LAWN);
-      k.cyl(0, 0, 0, 0.05, 0.025, 2.0, '#f7f9fa', 10)
-        .box(0, 1.96, 0.02, 0.07, 0.07, 0.2, '#eef1f3')
-        .cyl(0, 0.0, 0, 0.13, 0.13, 0.05, '#c9ccc9', 10)
-        .box(0.3, 0.02, 0.3, 0.14, 0.1, 0.12, '#dfe3e2');
+      k.cyl(0, 0.02, 0, 0.046, 0.024, 1.95, '#f1f3f4', 24).cyl(0, 0, 0, 0.15, 0.14, 0.04, '#b9b8b2', 28);
+      // Joints of the three lengths of the mast, the door and its two steps.
+      for (const y of [0.62, 1.3]) k.cyl(0, y, 0, 0.0475 - y * 0.0113, 0.0475 - y * 0.0113, 0.008, '#d5dadd', 24);
+      k.box(0, 0.05, 0.046, 0.034, 0.09, 0.006, '#7d878d').box(0, 0.02, 0.07, 0.05, 0.02, 0.05, '#8d979d');
+      // Nacelle: a long rounded hood, its vane, its red lamp.
+      const hood = new T.CapsuleGeometry(0.036, 0.13, 8, 22).rotateX(Math.PI / 2).translate(0, 1.99, 0.015);
+      hood.userData.round = true;
+      k.add(hood, '#eef1f3');
+      k.cyl(0, 2.02, -0.05, 0.002, 0.002, 0.05, '#6b747a', 8).box(0, 2.06, -0.06, 0.002, 0.012, 0.03, '#6b747a');
+      k.add(new T.SphereGeometry(0.006, 10, 8).translate(0, 2.035, -0.015), '#d8433b', 1);
+      // Transformer behind its fence.
+      k.box(0.3, 0.02, 0.3, 0.14, 0.1, 0.12, '#dfe3e2').box(0.3, 0.12, 0.3, 0.155, 0.01, 0.135, '#8d979d');
+      for (let i = 0; i < 4; i++) k.box(0.3, 0.045 + i * 0.016, 0.361, 0.08, 0.006, 0.003, '#8d979d');
       break;
+    }
     case 'solar':
       base(k, 1.96, '#8dbb62');
       for (let j = 0; j < 4; j++)
@@ -1001,13 +1011,46 @@ export const variants = (t: string) =>
   t === 'farm' ? 12 : hasPlan(t) ? 6 : t === 'park' ? 2 : LARGE.has(t) ? 6 : faces(t);
 /** Zoned kinds: on more than one cell they have a plan each, see parcels.ts. */
 const LARGE = new Set(['res', 'com', 'ind']);
+/** One blade of a wind turbine: round at the hub, widest at a fifth of its length, thin and twisted at the tip. */
+function blade(): T.BufferGeometry {
+  const RINGS = 14,
+    AROUND = 10,
+    p: number[] = [],
+    id: number[] = [];
+  for (let i = 0; i <= RINGS; i++) {
+    const u = i / RINGS,
+      // Chord, thickness, twist, and how round the section still is.
+      swell = Math.min(1, u / 0.2),
+      root = 1 - swell,
+      chord = 0.018 * root + swell * (0.052 * (1 - u) ** 0.8 + 0.006),
+      thick = 0.018 * root + swell * (0.011 * (1 - u) + 0.0022),
+      twist = 0.32 * (1 - u) ** 2 - 0.05;
+    for (let j = 0; j < AROUND; j++) {
+      const a = (j / AROUND) * Math.PI * 2,
+        // The leading edge is blunt, the trailing one sharp.
+        x = Math.cos(a) * chord * 0.5 + chord * 0.22 * swell,
+        z = Math.sin(a) * thick * 0.5 * (1 - 0.55 * swell * Math.max(0, Math.cos(a)));
+      p.push(x * Math.cos(twist) - z * Math.sin(twist), 0.03 + u * 0.85, x * Math.sin(twist) + z * Math.cos(twist));
+      if (!i) continue;
+      const [q, r] = [i * AROUND + j, i * AROUND + ((j + 1) % AROUND)];
+      id.push(q, q - AROUND, r, r, q - AROUND, r - AROUND);
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+  g.setIndex(id);
+  g.computeVertexNormals();
+  g.userData.round = true;
+  return g;
+}
 export function blades() {
   const k = new Kit();
+  // The nose they are bolted to.
+  k.add(new T.SphereGeometry(0.036, 18, 12).scale(1, 1, 1.25), '#eef1f3');
   for (let i = 0; i < 3; i++) {
-    const g = new T.BoxGeometry(0.05, 0.85, 0.012);
-    g.translate(0, 0.44, 0);
+    const g = blade();
     g.rotateZ((i * Math.PI * 2) / 3);
-    k.add(g, '#ffffff');
+    k.add(g, '#f4f6f7');
   }
   return k.build();
 }

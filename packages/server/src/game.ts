@@ -14,6 +14,9 @@ import {
   type ReportDTO,
   resize,
   type ServerMsg,
+  SIGHTS,
+  seated,
+  sight,
   TICKS_PER_DAY,
   YOUNG,
 } from '@mandat/shared';
@@ -344,36 +347,18 @@ export class Game {
   private sendCrowd() {
     const w = this.world,
       l: number[] = [],
-      show = [
-        'leisure',
-        'protest',
-        'social',
-        'shop',
-        'worship',
-        'campaign',
-        'crime',
-        'brawl',
-        'study',
-        'shelter',
-        'work',
-        'deal',
-        'hunt',
-        'forage',
-        'wander',
-        'beach',
-        'clinic',
-        'fish',
-        'watch',
-        'listen',
-      ];
+      // Whoever waits for the next film stands outside; the others are in the dark.
+      show = new Map<string, number>(SIGHTS.map((k, i) => [k, i]));
     // Large worlds are thinned out evenly: every city keeps its crowd, not only the first ones.
     const thin = Math.ceil(w.agents.size / 1800);
     for (const a of w.agents.values()) {
-      const k = show.indexOf(a.act);
-      if (k < 0 || (!a.at && a.act !== 'beach') || (k === 10 ? a.id % 5 : a.id % thin)) continue;
+      let k = show.get(a.act) ?? -1;
+      if (k < 0 || (!a.at && a.act !== 'beach') || (a.act === 'work' ? a.id % 5 : a.id % thin)) continue;
       const t = w.trips.get(a.id);
       if (t && t.s + t.d > w.tick) continue;
-      if (!OUTDOORS.has(a.act) && w.buildings.get(a.at)?.type === 'res') continue;
+      const at = w.buildings.get(a.at)?.type;
+      if (!OUTDOORS.has(a.act) && at === 'res') continue;
+      if (at === 'cinema' && a.act === 'leisure' && !seated(a.since, w.tick)) k = sight('queue');
       // Children are drawn smaller, and play.
       // On the sand there is no building: the town takes its place, below zero.
       l.push(a.id, a.at || -1 - a.city, w.age(a) < CHILD ? k + YOUNG : k);

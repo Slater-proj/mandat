@@ -52,6 +52,9 @@ const DO = {
   nurse: [['idle+nurse'], ['idleF+nurse'], 4],
   film: [['idle+film'], ['idleF+film'], 4],
   strum: [['idle+strum'], ['idleF+strum'], 2],
+  shoot: [['idle+shoot'], ['idleF+shoot'], 4],
+  bowl: [['idle+bowl'], ['idleF+bowl'], 4],
+  climb: [['walk+climb'], ['walkF+climb'], 3],
 } as const;
 /** Attitudes nobody captured: made from a movement by bending joints. Negative swings a limb forward. */
 const BENDS: Record<string, Bend> = {
@@ -134,6 +137,44 @@ const BENDS: Record<string, Bend> = {
     R_Forearm: [-1.45, 0.45],
     L_Thigh: [-0.12, 0.1],
     R_Thigh: [0.08, -0.1],
+  },
+  // Both hands on the grip, arms straight, one foot forward.
+  shoot: {
+    Spine: [0.05],
+    Neck: [0.06],
+    L_UpperArm: [-1.42, -0.32],
+    R_UpperArm: [-1.42, 0.32],
+    L_Forearm: [-0.16, 0],
+    R_Forearm: [-0.16, 0],
+    L_Thigh: [-0.22, 0.08],
+    R_Thigh: [0.16, -0.08],
+    R_Calf: [0.12],
+  },
+  // The ball has just gone: low on the front knee, the back leg crossed behind, the arm still pointing down the lane.
+  bowl: {
+    Spine: [0.62],
+    Neck: [-0.5],
+    L_Thigh: [-1.05],
+    L_Calf: [1.2],
+    R_Thigh: [0.55, 0.25],
+    R_Calf: [0.4],
+    R_UpperArm: [-1.75, 0],
+    R_Forearm: [-0.1, 0],
+    L_UpperArm: [0.3, 0.8],
+    L_Forearm: [-0.2, 0],
+  },
+  // Both hands above, the feet looking for the next hold.
+  climb: {
+    Spine: [-0.05],
+    Neck: [-0.35],
+    L_UpperArm: [-2.6, 0.25],
+    R_UpperArm: [-2.3, -0.25],
+    L_Forearm: [-0.35, 0],
+    R_Forearm: [-0.8, 0],
+    L_Thigh: [-0.75, 0.35],
+    R_Thigh: [-0.25, -0.3],
+    L_Calf: [0.9],
+    R_Calf: [0.5],
   },
   // On one knee beside somebody on the ground.
   nurse: {

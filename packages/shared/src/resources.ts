@@ -173,6 +173,16 @@ export const MODES: Partial<Record<BType, Mode[]>> = {
     { name: 'Club nautique', desc: 'Les lignes d’eau se paient.', income: 14, effect: 0.85 },
     { name: 'Entrée libre', desc: 'Tout le quartier se baigne.', cost: 1.5, effect: 1.2, mood: 0.08 },
   ],
+  cinema: [
+    { name: 'Grand public', desc: 'Des explosions, des rires, du maïs soufflé.' },
+    { name: 'Art et essai', desc: 'Trois spectateurs en ressortent changés.', income: -4, effect: 1.1, mood: 0.05 },
+    { name: 'Avant-premières', desc: 'Tapis rouge et billets plus chers.', cost: 1.4, income: 16 },
+  ],
+  mall: [
+    { name: 'Boutiques variées', desc: 'Des chaussures, des téléphones, encore des chaussures.' },
+    { name: 'Grandes marques', desc: 'Vitrines sublimes, loyers aussi.', cost: 1.3, income: 9 },
+    { name: 'Boutiques d’ici', desc: 'Les artisans de la ville ont leur allée.', income: -3, effect: 1.15, mood: 0.08 },
+  ],
   museum: [
     { name: 'Collection permanente', desc: 'La ville, de sa fondation à hier.' },
     { name: 'Grandes expositions', desc: 'On vient de loin, et on paie.', cost: 1.5, income: 34 },

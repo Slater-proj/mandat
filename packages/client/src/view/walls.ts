@@ -83,6 +83,111 @@ export const within = (q: Cut, x: number, z: number) => {
   return i >= 0 && j >= 0 && i < q.w && j < q.d && q.full[j * q.w + i] === 1;
 };
 
+// --- Ways between the walls ---------------------------------------------------------------------
+type P = [number, number];
+/** Free samples kept around the plan, so that one can also walk around the building. */
+const EDGE = 5;
+/** What a step costs: straight, slanted, more when it brushes a wall, and a great deal through one. */
+const [STRAIGHT, SLANT, BRUSH, THROUGH] = [5, 7, 9, 900];
+/** Can one walk straight from `a` to `b`? Shoulders count, except `ease` cells from the end: one sits against a table. */
+export function clear(q: Cut, a: P, b: P, ease = 0): boolean {
+  const [dx, dz] = [b[0] - a[0], b[1] - a[1]],
+    L = Math.hypot(dx, dz),
+    m = Math.ceil((L * FINE) / 0.4);
+  if (!m) return true;
+  const [ux, uz] = [(dz / L) * 0.022, (-dx / L) * 0.022];
+  for (let i = 0; i <= m; i++) {
+    if (L * (1 - i / m) < ease) break;
+    const [x, z] = [a[0] + (dx * i) / m, a[1] + (dz * i) / m];
+    if (within(q, x + ux, z + uz) || within(q, x - ux, z - uz)) return false;
+  }
+  return true;
+}
+/**
+ * Shortest way on foot from `a` to `b` around whatever stands on this plan: doors, gaps between two benches, corridors.
+ * Corners only, without the starting point. Whoever starts or ends inside something, on a seat, leaves it the short way.
+ */
+export function route(q: Cut, a: P, b: P): P[] {
+  if (clear(q, a, b, 0.06)) return [b];
+  const w = q.w + EDGE * 2,
+    d = q.d + EDGE * 2,
+    cell = (p: P) =>
+      Math.min(d - 1, Math.max(0, Math.floor((p[1] - q.z) * FINE) + EDGE)) * w +
+      Math.min(w - 1, Math.max(0, Math.floor((p[0] - q.x) * FINE) + EDGE)),
+    spot = (i: number): P => [q.x + ((i % w) - EDGE + 0.5) / FINE, q.z + (Math.floor(i / w) - EDGE + 0.5) / FINE],
+    full = (x: number, z: number) => x >= 0 && z >= 0 && x < q.w && z < q.d && q.full[z * q.w + x] === 1,
+    toll = (i: number) => {
+      const [x, z] = [(i % w) - EDGE, Math.floor(i / w) - EDGE];
+      if (full(x, z)) return THROUGH;
+      return full(x + 1, z) || full(x - 1, z) || full(x, z + 1) || full(x, z - 1) ? BRUSH : 0;
+    },
+    [from, to] = [cell(a), cell(b)],
+    cost = new Int32Array(w * d).fill(1e9),
+    back = new Int32Array(w * d).fill(-1),
+    done = new Uint8Array(w * d),
+    // What is left at best: the search leans towards the goal.
+    left = (i: number) => {
+      const [x, z] = [Math.abs((i % w) - (to % w)), Math.abs(Math.floor(i / w) - Math.floor(to / w))];
+      return STRAIGHT * Math.max(x, z) + (SLANT - STRAIGHT) * Math.min(x, z);
+    },
+    // A heap of cells, cheapest on top.
+    heap: number[] = [from],
+    rank: number[] = [0];
+  cost[from] = 0;
+  while (heap.length) {
+    const i = heap[0],
+      c = cost[i],
+      [li, lc] = [heap.pop()!, rank.pop()!];
+    if (heap.length) {
+      let k = 0;
+      for (;;) {
+        let s = k * 2 + 1;
+        if (s >= heap.length) break;
+        if (s + 1 < heap.length && rank[s + 1] < rank[s]) s++;
+        if (rank[s] >= lc) break;
+        [heap[k], rank[k]] = [heap[s], rank[s]];
+        k = s;
+      }
+      [heap[k], rank[k]] = [li, lc];
+    }
+    if (i === to) break;
+    if (done[i]) continue;
+    done[i] = 1;
+    const x = i % w,
+      z = Math.floor(i / w);
+    for (let v = -1; v <= 1; v++)
+      for (let u = -1; u <= 1; u++) {
+        if ((!u && !v) || x + u < 0 || z + v < 0 || x + u >= w || z + v >= d) continue;
+        const j = i + v * w + u;
+        // No slipping between two corners that touch.
+        const n = c + (u && v ? SLANT + Math.max(toll(i + u), toll(i + v * w)) : STRAIGHT) + toll(j);
+        if (n >= cost[j]) continue;
+        cost[j] = n;
+        back[j] = i;
+        const f = n + left(j);
+        let k = heap.length;
+        while (k > 0 && rank[(k - 1) >> 1] > f) {
+          [heap[k], rank[k]] = [heap[(k - 1) >> 1], rank[(k - 1) >> 1]];
+          k = (k - 1) >> 1;
+        }
+        [heap[k], rank[k]] = [j, f];
+      }
+  }
+  const all: P[] = [b];
+  for (let i = back[to]; i >= 0 && i !== from; i = back[i]) all.push(spot(i));
+  all.push(a);
+  all.reverse();
+  // Only the turns that matter: as far as one sees, one walks straight.
+  const out: P[] = [];
+  for (let i = 0; i < all.length - 1; ) {
+    let k = all.length - 1;
+    while (k > i + 1 && !clear(q, all[i], all[k], k === all.length - 1 ? 0.06 : 0)) k--;
+    out.push(all[k]);
+    i = k;
+  }
+  return out;
+}
+
 export class Walls {
   private cuts = new Map<number, { geo: T.BufferGeometry; from: number; cut: Cut | null; at: number }>();
   /** Plans drawn since the last picture: a new district is measured over several of them. */
@@ -118,6 +223,16 @@ export class Walls {
       );
     this.cuts.set(id, { geo: q.geo, from: q.from, cut, at: this.frame });
     return cut;
+  }
+  /** The way between two places of a plot, or null while its plan is not drawn yet. Costly: once per walk. */
+  way(id: number, a: P, b: P): P[] | null {
+    const q = this.cut(id);
+    return q ? route(q, a, b) : null;
+  }
+  /** Nothing between two people of the same plot? */
+  sees(id: number, a: P, b: P): boolean {
+    const q = this.cut(id);
+    return !q || clear(q, a, b, 0.06);
   }
   /** Is there something built here? Awnings and signs reach over the pavement: the neighbours are asked too. */
   solid(x: number, z: number): boolean {

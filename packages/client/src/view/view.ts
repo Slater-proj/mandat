@@ -57,6 +57,7 @@ import {
   RULE_REST,
   SUBMARINE,
   SURVEY,
+  sight,
   snowline,
   TICKS_PER_HOUR,
   TRADE,
@@ -99,6 +100,7 @@ import {
   type Tool,
   toast,
 } from '../state.ts';
+import { Access, GATES } from './access.ts';
 import { along, awake, lean, mostly, phase, sunHeight, turning } from './almanac.ts';
 import { Alps } from './alps.ts';
 import { Bench, LOOKS } from './bench.ts';
@@ -177,6 +179,7 @@ import { LINE, whereabouts } from './pavement.ts';
 import { Pilot } from './pilot.ts';
 import { anchor, bother, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
 import { Plaques } from './plaques.ts';
+import { IN_LINE, Play } from './play.ts';
 import { ASTRIDE, pose, SEATED } from './poses.ts';
 import { land, open, sky, street, swap, twin, walls, weather } from './real.ts';
 import { Relief } from './relief.ts';
@@ -907,7 +910,7 @@ const CALM = matchMedia('(prefers-reduced-motion: reduce)');
 const STAND = pose();
 /** What an activity of the simulation looks like: same order as `sendCrowd` on the server. */
 /** Rank of 'clinic' in that list. */
-const WAITING = 15;
+const WAITING = sight('clinic');
 /** A square where nothing is said yet. */
 const HUSH: Moment = { up: true, on: false, talks: false, part: -1, share: 50 };
 const doing = (act: number, id: number, young: boolean, at: string) =>
@@ -1206,6 +1209,7 @@ export class View {
     this.outdoors = new Outdoors(this, this.bMat);
     this.streets = new Streets(this, this.bMat);
     this.fair = new Fair(this, this.bMat);
+    this.play = new Play(this, this.bMat);
     this.alps = new Alps(this, this.life, this.bMat);
     this.legends = new Legends(this);
     this.scene.add(this.legends.group);
@@ -3827,6 +3831,7 @@ export class View {
     this.wet = [];
     this.people.begin(sec);
     this.walls.begin();
+    this.access.begin();
     this.closet.cold = this.people.cold = Math.min(1, Math.max(0, (13 - S.weather.temp) / 14));
     this.held = [];
     // People step aside for each other before anybody is drawn.
@@ -4198,6 +4203,10 @@ export class View {
     );
   }
   private tread = new Steps();
+  private access = new Access(
+    (b, from, to) => this.walls.way(b, from, to),
+    (b, from, to) => this.walls.sees(b, from, to),
+  );
   /** Buildings in the picture a moment ago: only there can people be seen coming out. */
   private watched = new Set<number>();
   /** Place and heading of somebody on foot after `e` cells, along the pavement, from one door to the other. */
@@ -4382,6 +4391,7 @@ export class View {
       this.outdoors.draw(true, 0);
       this.streets.draw(true, 0, signs);
       this.fair.draw(true, 0);
+      this.play.draw(true);
       this.life.signs(signs);
       this.life.podiums([]);
       return;
@@ -4399,6 +4409,7 @@ export class View {
     const rally = this.speakers(n, near);
     this.streets.gather();
     this.fair.gather();
+    this.play.gather(near);
     for (const id of [...this.seats.keys()]) if (!rally.at.has(id)) this.seats.delete(id);
     for (const id of rally.at.keys()) {
       const came: number[] = [],
@@ -4437,6 +4448,9 @@ export class View {
       )
         continue;
       if (seats && seats.at(id) < 0) continue;
+      // In a game, at a counter, in the line of the cinema: that place is known.
+      const game = act < 11 || act === IN_LINE ? this.play.spot(b, id, act) : undefined;
+      if (game === null) continue;
       const k = b.n,
         rot = this.facing(b),
         c = Math.cos(rot),
@@ -4459,7 +4473,7 @@ export class View {
         wz: number,
         v = 0.17,
         every = 11 + r2 * 9;
-      if ((act > 11 && !hears) || b.type === 'cabin') {
+      if ((act > 11 && act !== WAITING && !hears) || b.type === 'cabin') {
         // Hunters and hermits roam the woods around their cabin.
         [mx, mz, wx, wz, v, every] = [0, 0, 3.2, 3.2, 0.2, 26 + r2 * 20];
       } else if (b.type === 'park') [wx, wz] = [0.36 * k, 0.36 * k];
@@ -4488,6 +4502,10 @@ export class View {
       }
       let face = go.a,
         still = !go.on;
+      if (game) {
+        ({ x, z, a: face } = game);
+        still = true;
+      }
       if (line) {
         const was = this.queued.get(id) ?? turn,
           at = was + Math.sign(turn - was) * Math.min(pace, Math.abs(turn - was)),
@@ -4501,24 +4519,39 @@ export class View {
       }
       // Listeners turn towards whoever speaks.
       if (hears) face = Math.atan2(-x, platform(k) - z);
+      const seen = this.tread.last(id),
+        fresh = !seen && !this.watched.has(b.id),
+        door = doorOf(b),
+        X0 = b.x + k / 2 + x * c + z * s,
+        Z0 = b.y + k / 2 - x * s + z * c,
+        // Through the door and around the furniture, never through the glass.
+        bend =
+          GATES[b.type] && this.zoom < 45
+            ? this.access.into(b.id, id, [X0, Z0], fresh ? null : [seen?.x ?? door.x, seen?.z ?? door.z])
+            : null;
       const goal = act === 1 && !hears ? rot + Math.PI : face + rot,
         at = this.tread.put(
           id,
-          b.x + k / 2 + x * c + z * s,
-          b.y + k / 2 - x * s + z * c,
+          bend?.[0] ?? X0,
+          bend?.[1] ?? Z0,
           goal,
           b.id,
           // Listeners come from the street, never through the platform.
-          this.watched.has(b.id) && !hears ? doorOf(b) : null,
+          this.watched.has(b.id) && !hears ? door : null,
           young ? 1 : 0,
         ),
         // Benches, kiosks, flower tubs: one walks around them.
-        [X, Z] = (this.zoom < 40 && !hears && this.walls.aside(at.x, at.z)) || [at.x, at.z],
+        [X, Z] = (this.zoom < 40 && !hears && !game && this.walls.aside(at.x, at.z)) || [at.x, at.z],
         dir = at.a,
+        steps = game || bend ? this.play.footing(b, X, Z) : null,
         y =
-          open && act !== 1 && !hears
-            ? this.yBase(b.x, b.y, k) + 0.03
-            : Math.max(this.yBase(b.x, b.y, k) + 0.01, this.yRoad(X, Z) - 0.02),
+          steps !== null
+            ? steps
+            : game
+              ? this.yBase(b.x, b.y, k) + (game.y ?? 0.03)
+              : open && act !== 1 && !hears
+                ? this.yBase(b.x, b.y, k) + 0.03
+                : Math.max(this.yBase(b.x, b.y, k) + 0.01, this.yRoad(X, Z) - 0.02),
         said = hears && !at.go ? reply(id, rally.at.get(b.id) ?? HUSH) : undefined,
         gait = at.go
           ? GAIT.walk
@@ -4529,16 +4562,38 @@ export class View {
               : play
                 ? GAIT.run
                 : GAIT.walk;
+      if (game && !at.go && !bend) this.play.there(b.id, id);
       const look = this.clothes(id, young, act === 10);
       if (this.pilot.on) {
-        if (this.folks(id, look, X, y, Z, dir, said ?? (still && !at.go ? doing(act, id, young, b.type) : undefined)))
+        if (
+          this.folks(
+            id,
+            look,
+            X,
+            y,
+            Z,
+            dir,
+            said ??
+              (game
+                ? at.go || bend
+                  ? undefined
+                  : game.act
+                : still && !at.go
+                  ? doing(act, id, young, b.type)
+                  : undefined),
+          )
+        )
           continue;
       }
       const deed = said
         ? said
-        : !at.go && (still || act === 1)
-          ? pastime(act, id, young, b.type, this.look3)
-          : undefined;
+        : game
+          ? at.go || bend
+            ? undefined
+            : game.act
+          : !at.go && (still || act === 1)
+            ? pastime(act, id, young, b.type, this.look3)
+            : undefined;
       if (act === 1 && !hears && id % 2 && signs.length < 300) signs.push([X, y, Z, rot]);
       if (S.follow === id || S.agent?.id === id) this.circle(id, X, y, Z);
       if (this.body(id, look, X, y, Z, dir, 1, deed)) continue;
@@ -4547,13 +4602,30 @@ export class View {
     this.queued = queued;
     this.watched = near;
     this.tread.end(
-      (id) => {
-        const b = S.buildings.get(id);
-        return b ? doorOf(b) : null;
+      (at, id, q) => {
+        const b = S.buildings.get(at);
+        if (!b) return null;
+        const door = doorOf(b),
+          p = GATES[b.type] ? this.access.out(at, id, [q.x, q.z], [door.x, door.z]) : null;
+        return p ? { x: p[0], z: p[1], via: true } : door;
       },
       (id, q) => {
-        if (id !== this.pilot.who && !S.trips.has(id))
-          this.actor(n, 0, id, q.x, q.z, q.a, 0, 0, this.beat > 0, 0, q.data ? CHILDHOOD : 1);
+        if (id === this.pilot.who || S.trips.has(id)) return;
+        const b = S.buildings.get(q.b),
+          y = b ? this.play.footing(b, q.x, q.z) : null;
+        this.actor(
+          n,
+          0,
+          id,
+          q.x,
+          q.z,
+          q.a,
+          0,
+          0,
+          this.beat > 0,
+          y === null ? 0 : y - this.yRoad(q.x, q.z),
+          q.data ? CHILDHOOD : 1,
+        );
       },
     );
     // Builders, in their yellow jackets, on every site one can see.
@@ -4598,11 +4670,13 @@ export class View {
     this.rescuers(n, R);
     this.streets.draw(false, this.lapse, signs);
     this.fair.draw(false, this.lapse);
+    this.play.draw(false);
     this.life.signs(signs);
   }
   outdoors!: Outdoors;
   streets!: Streets;
   fair!: Fair;
+  play!: Play;
   /** Somebody of this town in the street, in their own clothes, walking or not. */
   walker(id: number, x: number, y: number, z: number, a: number, act?: Deed, walks = false) {
     if (S.follow === id || S.agent?.id === id) this.circle(id, x, y, z);
