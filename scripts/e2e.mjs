@@ -354,17 +354,27 @@ try {
         view.look(c.x, c.y, 30);
         return c.name;
       });
-    let town = await calm();
-    for (let i = 0; !town && i < 15; i++) {
+    const jump = back.locator('.sheet button:has-text("Avancer jusqu’à la campagne")');
+    let town = await calm(),
+      d0 = 0,
+      gone = false;
+    for (let i = 0; !gone && i < 15; i++) {
+      if (town) {
+        d0 = await back.evaluate(() => window.mandat.S.tick);
+        // The campaign of this town may open by itself before the click lands: the button is then gone, try another town.
+        gone = await jump.click({ timeout: 20000 }).then(
+          () => true,
+          () => false,
+        );
+        if (gone) break;
+      }
       const t = await back.evaluate(() => window.mandat.S.tick);
       cli('skip', '1');
       // The whole map is sent again, and goes back to the player's own town: choose only once it is there.
       await back.waitForFunction((t) => window.mandat.S.tick > t + 100, t);
       town = await calm();
     }
-    ok(town, 'une ville voisine n’est pas en campagne');
-    const d0 = await back.evaluate(() => window.mandat.S.tick);
-    await back.click('.sheet button:has-text("Avancer jusqu’à la campagne")');
+    ok(gone, 'une ville voisine n’est pas en campagne');
     // A campaign about to open leaves no time to see the clock run: its result is then on the screen at once.
     await back.waitForSelector('.lapse, .modal.wide');
     await back.waitForTimeout(2500);
