@@ -9,6 +9,7 @@ import {
   cx,
   cy,
   ENOUGH,
+  HALO,
   NEED_IDS,
   NEEDS,
   NEEDS_OF_LIFE,
@@ -16,13 +17,14 @@ import {
   nextStep,
   OPENS,
   RUNGS,
+  SHABBY,
   upcoming,
 } from '@mandat/shared';
 import * as I from 'lucide-preact';
 import { useState } from 'preact/hooks';
-import { isGod, myCity, S, setLayer, setPanel, setTool } from '../state.ts';
+import { cmd, isGod, myCity, openBuilding, S, setLayer, setPanel, setTool } from '../state.ts';
 import type { View } from '../view/view.ts';
-import { nf, Sec, Sheet } from './bits.tsx';
+import { Bar, dateOf, eur, nf, Sec, Sheet } from './bits.tsx';
 import { BICO } from './icons.ts';
 
 export const NEED_ICON: Record<NeedId, typeof I.X> = {
@@ -247,6 +249,122 @@ export function Needs({ c, view }: { c: CityDTO; view: View }) {
         paie plus d’impôts. Un foyer oublié dépense ailleurs, puis s’en va.
       </p>
     </Sheet>
+  );
+}
+/** Listed buildings of a town, and those it lost. */
+export function Heirlooms({ c, view }: { c: CityDTO; view: View }) {
+  const own = myCity()?.id === c.id || isGod(),
+    l = c.heirlooms.filter((h) => !h.lost),
+    gone = c.heirlooms.filter((h) => h.lost),
+    { room, seen, income, cost } = c.heritage;
+  if (!room && !c.heirlooms.length) return null;
+  return (
+    <Sec t={`Bâtiments classés (${l.length} sur ${room})`}>
+      {l.length > 0 && (
+        <ul class="list heirlooms">
+          {l.map((h) => {
+            const b = S.buildings.get(h.id),
+              Icon = BICO[h.t] ?? (h.t === 'com' ? I.Store : h.t === 'ind' ? I.Factory : I.House);
+            return (
+              <li key={h.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    view.look(h.x, h.y, 9);
+                    openBuilding(h.id);
+                  }}
+                >
+                  <Icon size={18} />
+                  <b>{h.name}</b>
+                  <small>
+                    {b?.st === 2 ? 'En ruine' : (WORN[b?.age ?? 0] ?? WORN[4])}, classé en {dateOf(h.day)}
+                    {h.by === 'people' ? ' après une pétition' : ''}
+                  </small>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {l.length > 0 && (
+        <p>
+          {nf(seen)} visiteurs par jour : {eur(income)} de recettes, {eur(cost)} d’entretien.
+        </p>
+      )}
+      {gone.length > 0 && (
+        <p class="muted">Disparus : {gone.map((h) => `${h.name} (${dateOf(h.lost)})`).join(', ')}.</p>
+      )}
+      <p class="muted">
+        {own
+          ? 'Touchez un bâtiment ancien, puis « Classer ». Il ne changera plus, attirera des visiteurs et embellira sa rue, mais il faudra l’entretenir.'
+          : 'Rien ne peut agrandir ni remplacer ces bâtiments. Seuls le temps, le feu ou la guerre les menacent.'}
+      </p>
+    </Sec>
+  );
+}
+const WORN = ['En bon état', 'Un peu usé', 'Usé', 'À restaurer', 'Tombe en morceaux'];
+/** In the sheet of a building: list it, or take the plaque down. */
+export function Listing({ b }: { b: BuildingInfoDTO }) {
+  const [sure, setSure] = useState(false),
+    q = b.listing,
+    c = S.cities[b.city],
+    own = myCity()?.id === b.city || isGod();
+  if (!q || !c || (!q.since && (!own || !c.heritage.room))) return null;
+  const go = (on: boolean) => {
+    cmd({ k: 'list', id: b.id, on });
+    setSure(false);
+    openBuilding(b.id);
+  };
+  if (q.since)
+    return (
+      <Sec t="Bâtiment classé">
+        <p class="plate">
+          <I.Landmark size={20} />
+          <span>
+            <b>{q.name}</b> Classé en {dateOf(q.since)}. Intérêt : {q.merit} sur 100.
+          </span>
+        </p>
+        <p class="muted">
+          Ni agrandi, ni remplacé, ni démoli. À moins de {HALO} cases, rien ne monte plus haut que lui. Entretien :{' '}
+          {eur(q.grant)} par jour.
+        </p>
+        {b.wear >= SHABBY && !b.ruined && <p class="warn">Il s’abîme : les visiteurs se détournent. Restaurez-le.</p>}
+        {own && !b.ruined && b.works.repair > 0 && (
+          <button
+            type="button"
+            class="btn"
+            disabled={c.money < b.works.repair}
+            onClick={() => {
+              cmd({ k: 'improve', id: b.id, do: 'repair' });
+              openBuilding(b.id);
+            }}
+          >
+            Restaurer pour {eur(b.works.repair)}
+          </button>
+        )}
+        {own && (
+          <button
+            type="button"
+            class={`btn ${sure ? 'danger' : 'ghost'}`}
+            onClick={() => (sure ? go(false) : setSure(true))}
+          >
+            {sure ? 'Confirmer : la ville vous en voudra' : 'Déclasser'}
+          </button>
+        )}
+      </Sec>
+    );
+  return (
+    <Sec t="Patrimoine">
+      <Bar label="Intérêt historique" v={q.merit} note={`${q.merit} sur 100`} />
+      <button type="button" class="btn ghost" disabled={!!q.issue || c.money < q.cost} onClick={() => go(true)}>
+        <I.Landmark size={16} /> Classer pour {eur(q.cost)}
+      </button>
+      <p class="muted">
+        {q.issue
+          ? `${q.issue}.`.replace('..', '.')
+          : `Il ne changera plus jamais, et rien ne montera plus haut à moins de ${HALO} cases. ${eur(q.grant)} d’entretien par jour, des visiteurs et une rue plus belle en échange.`}
+      </p>
+    </Sec>
   );
 }
 /** The same, seen from one home. */

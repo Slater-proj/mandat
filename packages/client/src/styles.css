@@ -4473,3 +4473,192 @@ details summary {
     animation: none;
   }
 }
+
+/* Needs of each class: the next step first, then the ladder. */
+.need-next {
+  background: var(--wash);
+  border-left: 4px solid var(--sun);
+  border-radius: var(--r);
+  padding: 12px 14px;
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.need-next h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.05rem;
+  line-height: 1.25;
+}
+.need-next h3 svg {
+  flex: none;
+}
+.need-next .chips button {
+  background: var(--paper);
+}
+.need-next .chips .on {
+  background: var(--email);
+}
+.need-do {
+  display: grid;
+  gap: 8px;
+}
+.need-do .chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+}
+.rungs {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+.rungs li {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--line);
+}
+.rungs li:first-child {
+  border-top: 0;
+}
+.rungs header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rungs header i {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  flex: none;
+}
+.rungs header span {
+  color: var(--soft);
+  font-size: 0.85rem;
+}
+.rungs header em,
+.ease {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+.rungs em.ok,
+.ease.ok {
+  color: var(--ok);
+}
+.rungs em.mid,
+.ease.mid {
+  color: #8a5d05;
+}
+.rungs em.low,
+.ease.low {
+  color: var(--low);
+}
+.rungs .shut header b {
+  color: var(--soft);
+}
+.rungs p {
+  font-size: 0.9rem;
+}
+.rungs p svg {
+  vertical-align: -2px;
+}
+.need-l {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.need {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--wash);
+  font-size: 0.86rem;
+  line-height: 1.15;
+}
+.need svg {
+  flex: none;
+}
+.need span {
+  flex: 1;
+}
+.need b {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  display: flex;
+}
+.need.ok svg {
+  color: var(--ok);
+}
+.need.mid {
+  background: rgb(217 154 28 / 16%);
+}
+.need.low {
+  background: rgb(187 52 44 / 13%);
+}
+.need.low svg,
+.need.low b {
+  color: var(--low);
+}
+.need.on {
+  box-shadow: inset 0 0 0 2px var(--email);
+}
+.kpis.three {
+  grid-template-columns: repeat(3, 1fr);
+}
+.need-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.need-row span {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: rgb(29 128 80 / 12%);
+  color: var(--ok);
+}
+.need-row .mid {
+  background: rgb(217 154 28 / 18%);
+  color: #8a5d05;
+}
+.need-row .low {
+  background: rgb(187 52 44 / 13%);
+  color: var(--low);
+}
+.heirlooms button {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+}
+.heirlooms small {
+  grid-column: 2;
+}
+.plate {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #7d2f28;
+  color: #f4ead2;
+}
+.plate svg {
+  flex: none;
+}
+.plate b {
+  display: block;
+}

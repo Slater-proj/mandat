@@ -325,10 +325,10 @@ export function settle(w: World, c: City, fam: Agent[]) {
 export const call = (c: City) => {
   const n = c.classes.reduce((a, b) => a + b, 0);
   if (c.pop < 60 || !n) return 0;
-  return clamp((c.classes.reduce((s, q, k) => s + q * c.needs.ease[k], 0) / n - 74) * 0.2, -7, 3);
+  return clamp((c.classes.reduce((s, q, k) => s + q * c.needs.ease[k], 0) / n - 79) * 0.2, -7, 2);
 };
 /** What living among met or unmet needs does to somebody's mood. */
-export const comfort = (b: Building) => clamp((b.ease - 72) * 0.07, -4, 2);
+export const comfort = (b: Building) => clamp((b.ease - 78) * 0.07, -4, 1.5);
 /** Someone who has waited long enough for what never came. The well-off have somewhere else to go. */
 export const fedUp = (w: World, a: Agent, b: Building) => b.ease < 26 + classOf(w, a) * 7;
 /** Missing goods call for shops, and shops that import everything call for workshops. */
