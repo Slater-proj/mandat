@@ -198,7 +198,12 @@ export class Garrisons {
         return !id || id === b.id;
       },
       slots = shape ? [...windowsOf(shape).filter(open), ...roofOf(shape)] : [],
-      worth = (s: Slot, i: number) => (s.floor === 99 ? 1.1 : s.floor ? 1.6 : 0.2) + h1(i * 7.3 + b.id) * 1.4,
+      front = this.walls.facing(b),
+      // Low floors on the street first: they see well, and are seen.
+      worth = (s: Slot, i: number) =>
+        (s.floor === 99 ? 1.5 : s.floor ? 2.1 - s.floor * 0.12 : 0.2) +
+        Math.cos(s.a - front) * 0.8 +
+        h1(i * 7.3 + b.id) * 0.9,
       o: Post = {
         geo,
         hp: b.hp,
@@ -367,6 +372,13 @@ export class Garrisons {
           sec,
         );
       this.sill(s, k, dug);
+    }
+    // They open more windows than they are, and go from one to the other.
+    for (let n = men.length; n < Math.min(line.length, men.length * 3); n++) {
+      const k = line[n];
+      if (o.slots[k].floor === 99) continue;
+      used.add(k);
+      this.sill(o.slots[k], k, dug);
     }
     // The other windows of the street level are boarded up, and the door is behind a wall of bags.
     for (const [k, s] of o.slots.entries()) {

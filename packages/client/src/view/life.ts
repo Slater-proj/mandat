@@ -1241,12 +1241,18 @@ export class Life {
     for (const u of S.units.values()) {
       const on = S.sel.has(u.i);
       if (on && u.b && nr < 200) {
-        // Around the whole house.
+        // On the ground in front of its door.
         const b = S.buildings.get(u.b);
         if (b) {
-          const r = b.n * 0.72;
+          const r = 0.3,
+            a = this.v.facing(b),
+            d = b.n / 2 + 0.1;
           this.m4.compose(
-            this.p.set(b.x + b.n / 2, this.v.yBase(b.x, b.y, b.n) + 0.05, b.y + b.n / 2),
+            this.p.set(
+              b.x + b.n / 2 + Math.sin(a) * d,
+              this.v.yBase(b.x, b.y, b.n) + 0.05,
+              b.y + b.n / 2 + Math.cos(a) * d,
+            ),
             this.q.identity(),
             this.s.set(r, 1, r),
           );

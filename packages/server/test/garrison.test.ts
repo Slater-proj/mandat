@@ -271,14 +271,21 @@ describe('le général et les maisons', () => {
       const q = spots[i % spots.length];
       Object.assign(post(w, 1, 'inf', q.x + q.n / 2, q.y + q.n / 2), { fort: q.id, dug: 1 });
     }
-    for (let i = 0; i < 16; i++) post(w, 0, 'inf', b.x + 5, b.y + 0.5);
-    const T = layOut(w, k, [w.cities[0], b].map((c) => ({ x: c.x, y: c.y })) as Parameters<typeof layOut>[2])!,
-      play = (t: typeof T) => playOut(t, [{ now: 'rush' }, { now: 'home' }]),
-      safe = play(T);
-    expect(T.roofs.length).toBeGreaterThan(0);
-    expect(play({ ...T, pawns: T.pawns.map((p) => ({ ...p, cover: 1 })) })).toBeGreaterThan(safe);
-    // The table is set once and played many times.
-    expect(play(T)).toBe(safe);
+    let safe = 0,
+      bare = 0;
+    // From too few attackers to more than enough.
+    for (let n = 0; n < 9; n++) {
+      post(w, 0, 'inf', b.x + 5, b.y + 0.5);
+      const T = layOut(w, k, [w.cities[0], b].map((c) => ({ x: c.x, y: c.y })) as Parameters<typeof layOut>[2])!,
+        play = (t: typeof T) => playOut(t, [{ now: 'rush' }, { now: 'home' }]);
+      expect(T.roofs.length).toBeGreaterThan(0);
+      const r = play(T);
+      safe += r;
+      bare += play({ ...T, pawns: T.pawns.map((p) => ({ ...p, cover: 1 })) });
+      // The table is set once and played many times.
+      expect(play(T)).toBe(r);
+    }
+    expect(bare).toBeGreaterThan(safe + 0.2);
   });
   it('un mur percé protège moins', () => {
     const { w } = scene(),

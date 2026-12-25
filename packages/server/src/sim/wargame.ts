@@ -300,9 +300,10 @@ export function playOut(T: Table, plans: [Plan, Plan]): number {
         let e: Pawn | null = null,
           ed = plan === 'hunt' ? 40 : 10;
         for (const x of live)
-          if (x.s === o && x.land && (plan === 'hunt' || x.range > 3)) {
+          if (x.s === o && x.land && (plan === 'hunt' || x.range > 3 || x.roof >= 0)) {
             const d = gapTo(x, p);
-            if (d < ed) {
+            // Windows fire further than the street: nobody stands under them without firing back.
+            if (d < (plan === 'hunt' || x.range > 3 ? ed : Math.min(ed, 4))) {
               ed = d;
               e = x;
             }
