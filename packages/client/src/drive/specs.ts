@@ -50,7 +50,7 @@ export interface ArmSpec {
 /** A lift arm with a bucket, or a blade pushed ahead. */
 export interface FrontSpec {
   kind: 'bucket' | 'blade' | 'mid';
-  /** Foot of the arm, length to the pin, and from the pin to the lip. */
+  /** Foot of the arm, length to the pin, and from the pin to the lip. A blade is only given by where it stands. */
   py: number;
   pz: number;
   A: number;
@@ -62,6 +62,7 @@ export interface FrontSpec {
   /** Cubic metres of loose earth, heaped. */
   cap: number;
   mass: number;
+  /** Angle of the arm, or height of the lip of a blade in metres. */
   lift: [number, number];
   rams: { lift: Ram; curl: Ram };
 }
@@ -159,8 +160,8 @@ export const SPECS: Record<Machine, Spec> = {
       tall: 1.25,
       cap: 5.6,
       mass: 2600,
-      lift: [-0.45, 0.5],
-      rams: { lift: { oil: 9, fast: 0.22 }, curl: { oil: 3, fast: 0.12 } },
+      lift: [-0.5, 1.05],
+      rams: { lift: { oil: 9, fast: 0.36 }, curl: { oil: 3, fast: 0.12 } },
     },
     cab: [0, 1.42, -0.62],
   },
@@ -219,7 +220,7 @@ export const SPECS: Record<Machine, Spec> = {
       tall: 0.9,
       cap: 1.1,
       mass: 780,
-      lift: [-0.7, 0.88],
+      lift: [-0.61, 0.88],
       rams: { lift: { oil: 4.6, fast: 0.42 }, curl: { oil: 2.6, fast: 0.95 } },
     },
     arm: {
@@ -316,8 +317,8 @@ export const SPECS: Record<Machine, Spec> = {
       tall: 0.62,
       cap: 2,
       mass: 1500,
-      lift: [-0.4, 0.42],
-      rams: { lift: { oil: 6, fast: 0.2 }, curl: { oil: 3, fast: 0.25 } },
+      lift: [-0.3, 0.45],
+      rams: { lift: { oil: 6, fast: 0.26 }, curl: { oil: 3, fast: 0.25 } },
     },
     cab: [0, 1.5, -0.75],
   },

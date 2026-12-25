@@ -504,6 +504,7 @@ export class Soil {
    * An edge passes under the ground: takes what stands above it, over `wide` on each side of the direction `dx, dz` and
    * `long` behind the lip. Returns the volume taken, as it measured in the ground, at most `room`. `teeth`: how deep they
    * score the bottom. `rise`: slope of the floor of the bucket behind the lip.
+   * `cant`: slope of the lip itself towards the left.
    */
   cut(
     x: number,
@@ -516,6 +517,7 @@ export class Soil {
     room: number,
     teeth = 0,
     rise = 0,
+    cant = 0,
   ): number {
     if (room <= 0) return 0;
     const R = Math.ceil(Math.hypot(wide, long) * FINE) + 1,
