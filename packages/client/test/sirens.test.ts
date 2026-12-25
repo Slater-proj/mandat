@@ -4,7 +4,7 @@ import type { Run } from '../src/view/sirens.ts';
 
 vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {} }));
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
-const { atWork, heed, roll, rushing, STAY } = await import('../src/view/sirens.ts');
+const { atWork, heed, LIFT, roll, rushing, STAY } = await import('../src/view/sirens.ts');
 
 const crew = (o: Partial<CrewDTO> = {}): CrewDTO => ({
   i: 7,
@@ -39,6 +39,18 @@ describe('véhicules de secours', () => {
     expect(back.t).toBe(3);
     go(all, 12);
     expect(all.size).toBe(0);
+  });
+  it('l’ambulance ne repart qu’une fois le malade à bord', () => {
+    const all = new Map<number, Run>();
+    heed(all, [crew({ k: 'ambulance' })]);
+    go(all, 8);
+    heed(all, [crew({ k: 'ambulance', r: 1, a: 42, p: [idx(20, 10), idx(10, 10)] })]);
+    go(all, STAY - 1);
+    expect(all.get(7)!.rider).toBe(42);
+    expect(all.get(7)!.home).toBe(false);
+    expect(all.get(7)!.lift).toBeGreaterThan(0);
+    go(all, LIFT + 0.5);
+    expect(all.get(7)!.home).toBe(true);
   });
   it('attendent sur place tant que le travail n’est pas fini', () => {
     const all = new Map<number, Run>();

@@ -199,7 +199,7 @@ export function setJob(w: World, a: Agent, b: Building | null) {
 }
 /** The post that suits both the building and the person: missing posts first, then affinity of character. */
 function pickPost(w: World, a: Agent, b: Building): Post {
-  const roster = rosterOf(b.type, b.lv, b.g),
+  const roster = rosterOf(b.type, b.lv, b.g, b.look),
     total = roster.reduce((s, p) => s + p.weight, 0),
     seats = w.jobsOf(b),
     taken = new Map<string, number>();
@@ -227,7 +227,22 @@ function pickPost(w: World, a: Agent, b: Building): Post {
   return best;
 }
 
+/**
+ * Whoever leaves town, for good or for the next one, leaves their office behind. Without a mayor, people vote early.
+ */
+export function vacate(w: World, a: Agent) {
+  const c = w.cities[a.city];
+  if (!c) return;
+  if (a.id === c.boss) c.boss = 0;
+  if (a.id === c.mayorAgent) {
+    c.mayorAgent = 0;
+    c.electionDay = Math.min(c.electionDay, w.day + 11);
+  }
+  if (c.deputy && a.id === c.deputy.agent) c.deputy.agent = 0;
+  if (c.candidates.some((k) => k.id === a.id)) c.candidates = c.candidates.filter((k) => k.id !== a.id);
+}
 export function removeAgent(w: World, a: Agent) {
+  vacate(w, a);
   setHome(w, a, null);
   setJob(w, a, null);
   // Property goes to the partner, or to the first child.
@@ -248,6 +263,7 @@ export function removeAgent(w: World, a: Agent) {
 /** Leaves their city for another one. */
 export function moveCity(w: World, fam: Agent[], to: City) {
   for (const a of fam) {
+    vacate(w, a);
     setHome(w, a, null);
     setJob(w, a, null);
     if (a.gang) {

@@ -19,6 +19,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { S, send, setPanel } from '../state.ts';
 import type { View } from '../view/view.ts';
 import { Chart, nf, plural, Sec, Sheet, since } from './bits.tsx';
+import { Outdoor } from './nature.tsx';
 import { Environment } from './sky.tsx';
 
 /** Two faces of the same panel. */
@@ -70,8 +71,9 @@ function Causes<K extends string>({
 // --- Nature -------------------------------------------------------------------------------------
 export function Nature({ c, view }: { c: CityDTO; view: View }) {
   const [tab, setTab] = useState(0),
-    tabs = <Tabs l={['Ciel, air et eau', 'Vie sauvage']} at={tab} set={setTab} />;
+    tabs = <Tabs l={['Ciel, air et eau', 'Vie sauvage', 'Forêts, jardins, chasse']} at={tab} set={setTab} />;
   useEffect(() => send({ t: 'eco' }), []);
+  if (tab === 2) return <Outdoor c={c} tabs={tabs} />;
   return tab ? <Wildlife tabs={tabs} view={view} /> : <Environment c={c} tabs={tabs} />;
 }
 const HABITS: Record<Animal, string> = {

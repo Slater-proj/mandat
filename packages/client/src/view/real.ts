@@ -199,7 +199,7 @@ if (vWin.z > 0.5) {
   bool dwelling = kd < 1.5 || (kd > 3.5 && kd < 4.5);
   float hole = SPAN(dx, -1.0, r.x, fw.x) * SPAN(f.y, r.y, r.z, fw.y);
   // Shutters: slats, one leaf ajar now and then.
-  if (kd > 3.5 && kd < 4.5) { float s = step(r.x + 0.02, dx) * step(dx, 0.34) * SPAN(f.y, r.y, r.z, fw.y) * (1.0 - far); vec3 sc = rn < 0.5 ? vec3(0.09, 0.17, 0.19) : vec3(0.30, 0.29, 0.26);
+  if (kd > 3.5 && kd < 4.5) { float s = step(r.x + 0.02, dx) * step(dx, 0.34) * SPAN(f.y, r.y, r.z, fw.y) * (1.0 - far); vec3 sc = shutterOf(vColor.rgb);
     float slat = 0.72 + 0.4 * smoothstep(0.2, 0.7, fract(f.y * 26.0)) * (1.0 - smoothstep(0.012, 0.05, fw.y)); diffuseColor.rgb = mix(diffuseColor.rgb, sc * slat, s); gRel.z = mix(gRel.z, 0.6, s); }
   // Stone surround, sill, and the dirt that runs from it.
   float ring = SPAN(dx, -1.0, r.x + 0.055, fw.x) * SPAN(f.y, r.y - 0.075, r.z + 0.05, fw.y) * (1.0 - far);
@@ -298,6 +298,7 @@ export function walls(o: T.MeshStandardMaterialParameters = {}, sleek = false) {
       uTime: uni.time,
       uAwake: uni.awake,
       uHour: uni.hour,
+      uRelief: uni.relief,
       uVivid: uni.vivid,
       uGrove: uni.grove,
       uSoil: uni.soil,

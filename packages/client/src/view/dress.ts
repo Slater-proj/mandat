@@ -85,3 +85,14 @@ export function dressOf(id: number, q: Wear | undefined, atWork: boolean): Dress
 /** Colours in 0 to 1 packed in one number that a 32-bit float holds exactly. */
 export const packRgb = (r: number, g: number, b: number) =>
   Math.round(Math.min(1, r) * 255) * 65536 + Math.round(Math.min(1, g) * 255) * 256 + Math.round(Math.min(1, b) * 255);
+/** Winter clothes over the summer ones of the scans: 1 long sleeves and trousers, 2 a hat as well, 3 dressed to ski. */
+const layers = (deed: string, cold: number, h: number) =>
+  deed === 'ski' || deed === 'board' ? 3 : cold > 0.35 + ((h >>> 5) % 10) / 40 ? (cold > 0.7 && h % 3 ? 2 : 1) : 0;
+/**
+ * What somebody puts on when it is `cold` (0 to 1), as one number: the whole part says how much, the rest its colour.
+ * Uniforms are the same all year round.
+ */
+export function against(key: number, kind: Kind, deed: string, cold: number): number {
+  const h = mix(key ^ 0x5bd1e995);
+  return layers(deed, /police|fire|medic|builder|swat|soldier/.test(kind) ? 0 : cold, h) + ((h >>> 14) % 97) / 100;
+}

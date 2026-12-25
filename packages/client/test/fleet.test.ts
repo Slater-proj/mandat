@@ -30,7 +30,9 @@ describe('véhicules', () => {
     for (let i = 0; i < 1000; i++) n.set(vehicleOf(i / 1000), (n.get(vehicleOf(i / 1000)) ?? 0) + 1);
     // Lorries belong to companies and patrol cars to the town: no citizen owns one.
     expect([...n.keys()].sort()).toEqual(
-      FLEET.filter((k) => !['lorry', 'tipper', 'tanker', 'logger', 'carrier', 'police'].includes(k)).sort(),
+      FLEET.filter(
+        (k) => !['lorry', 'tipper', 'tanker', 'logger', 'carrier', 'mixer', 'flatbed', 'police'].includes(k),
+      ).sort(),
     );
     for (const [k, v] of n) expect(v, k).toBeLessThan(300);
   });

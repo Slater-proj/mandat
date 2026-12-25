@@ -247,11 +247,11 @@ const OPENING: Record<number, (w: World, c: City, q: Quest) => void> = {
   },
   4: (w, c, q) => {
     if (q.marks.includes('closed')) q.proof -= 2;
-    const hall = w.of(c.id, 'hall')[0],
+    const hall = w.of(c.id, 'hall')[0] ?? c,
       near = [...w.of(c.id, 'com'), ...w.of(c.id, 'res')]
         .filter((b) => !b.dead)
         .sort((a, b) => Math.hypot(a.x - hall.x, a.y - hall.y) - Math.hypot(b.x - hall.x, b.y - hall.y))[0];
-    if (hall && near) ignite(w, near);
+    if (near) ignite(w, near);
   },
 };
 const ENDS: Record<EndingId, Omit<Choice, 'cost' | 'proof'> & { news: string }> = {
@@ -280,12 +280,28 @@ function effect(w: World, c: City, p: Player, q: Quest, x: Choice) {
 const verdict = (q: Quest): EndingId =>
   q.marks.includes('deal') ? 'silence' : q.proof >= PROOF.won ? 'justice' : q.proof >= PROOF.known ? 'doubt' : 'ashes';
 
+/**
+ * What a campaign pays (money, fame) is due once per town and per chapter: dropping it to start over must not pay twice.
+ * Returns true the first time only.
+ */
+const giftKey = (p: Player, q: Quest) => `gift:${p.id}:${q.id}`;
+const paidSteps = (c: City, p: Player, q: Quest) => c.cool[giftKey(p, q)] ?? 0;
+function firstTime(c: City, p: Player, q: Quest): boolean {
+  if (paidSteps(c, p, q) > q.step) return false;
+  c.cool[giftKey(p, q)] = q.step + 1;
+  return true;
+}
+
 // --- Commands of the player -------------------------------------------------------------------------
 export function questAct(w: World, p: Player, m: Extract<Command, { k: 'quest' | 'scene' }>): Result {
   if (p.mode === 'watch' || p.mode === 'god') return no('Il faut une vie en ville pour cela');
   if (m.k === 'scene') return answer(w, p, m.choice);
   if (!m.id) {
-    if (!p.quest) return no('Aucune partie en cours');
+    const q = p.quest;
+    if (!q) return no('Aucune partie en cours');
+    // The region paid for a town that grows: who gives up hands the advance back.
+    const c = w.cities[p.city];
+    if (q.id === 'rush' && q.start >= 0 && !q.ending && c?.id === q.city) c.money -= ADVANCE;
     p.quest = null;
     return ok('Vous refermez le dossier. Il restera dans le tiroir.');
   }
@@ -358,15 +374,23 @@ function answer(w: World, p: Player, choice: number): Result {
   q.marks.push(s.mark);
   q.scene = false;
   q.since = w.day;
+  const cash = c.money,
+    fresh = firstTime(c, p, q);
   effect(w, c, p, q, x);
-  fame(w, p, 40);
+  if (fresh) fame(w, p, 40);
+  else if (c.money > cash) {
+    c.money = cash;
+    return ok('Cette somme, la ville l’a déjà touchée la première fois');
+  }
   return ok('Votre choix restera dans les mémoires');
 }
 
 // --- Day after day ----------------------------------------------------------------------------------
+/** What the region pays up front to the town that grows fastest. */
+const ADVANCE = 15000;
 const SETUP: Partial<Record<ScenarioId, (w: World, c: City) => void>> = {
   debt: (_w, c) => {
-    c.money = -14000;
+    c.money = Math.min(c.money, -14000);
   },
   godfather: (w, c) => {
     c.mafia.power = 65;
@@ -395,7 +419,7 @@ const SETUP: Partial<Record<ScenarioId, (w: World, c: City) => void>> = {
     if (n) for (const b of [...w.of(c.id, 'wind')]) w.removeBuilding(b);
   },
   rush: (_w, c) => {
-    c.money += 15000;
+    c.money += ADVANCE;
   },
 };
 /** Nature strikes the city of the endurance challenge, a little harder each time. */
@@ -421,9 +445,14 @@ function finish(w: World, p: Player, q: Quest, won: boolean) {
   q.scene = true;
   if (!won) return;
   q.medal = s.days ? 1 + s.days.findIndex((d) => t <= d) : 1 + [70, 58, 0].findIndex((v) => (c?.trust ?? 0) >= v);
-  fame(w, p, [0, 150, 100, 60][q.medal] ?? 0);
-  p.medals[q.id] = Math.min(p.medals[q.id] ?? 9, q.medal);
-  p.reputation = clamp(p.reputation + 10 - q.medal * 2);
+  // A medal counts once, and a better one for the difference: a town that has everything must not win it every week.
+  const old = p.medals[q.id],
+    worth = [0, 150, 100, 60];
+  if (!old || q.medal < old) {
+    fame(w, p, (worth[q.medal] ?? 0) - (worth[old ?? 0] ?? 0));
+    p.medals[q.id] = q.medal;
+    p.reputation = clamp(p.reputation + (old ? 2 * (old - q.medal) : 10 - q.medal * 2));
+  }
   if (c?.founded) w.say(c.id, 'politics', `${p.name} relève le défi « ${s.name} »`, { big: true });
 }
 function challengeDaily(w: World, p: Player, q: Quest) {
@@ -513,8 +542,10 @@ function actsDaily(w: World, p: Player, q: Quest) {
   q.held = 0;
   q.since = w.day;
   const l = isCampaign(q.id) ? CAMPAIGNS[q.id] : null;
-  c.money += l ? l[q.step].gift : Math.round(revenue(c) * 1.2);
-  fame(w, p, 40);
+  if (!l || firstTime(c, p, q)) {
+    c.money += l ? l[q.step].gift : Math.round(revenue(c) * 1.2);
+    fame(w, p, 40);
+  }
   if (l && q.step + 1 >= l.length) return finish(w, p, q, true);
   q.step++;
   q.scene = true;
@@ -549,8 +580,12 @@ function storyDaily(w: World, p: Player, q: Quest) {
     { news, ...x } = ENDS[e];
   q.ending = e;
   q.medal = 1 + (['justice', 'doubt', 'ashes', 'silence'] as const).indexOf(e);
+  const cash = c.money,
+    again = p.medals.story === 1;
   p.medals.story = Math.min(p.medals.story ?? 9, q.medal);
   effect(w, c, p, q, x);
+  // The reward of the state is paid once.
+  if (again) c.money = Math.min(c.money, cash);
   if (e === 'justice' || e === 'doubt') earn(w, p, 'truth');
   w.say(c.id, 'politics', news, { big: true });
 }
@@ -622,6 +657,7 @@ export function questDTO(w: World, p: Player): QuestDTO | null {
     held: q.held,
     ending: q.ending,
     medal: q.medal,
+    paid: !!c && isCampaign(q.id) && paidSteps(c, p, q) > q.step,
     wait: q.start < 0,
   };
 }

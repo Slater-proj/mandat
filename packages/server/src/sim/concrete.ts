@@ -47,6 +47,8 @@ const target = (w: World, c: City, wood: number, open: number) =>
       (c.river - 50) * 0.16 -
       c.sealed * 0.3 -
       Math.max(0, c.pollution - 10) * 0.7 +
+      c.greens.wild * 0.06 -
+      (c.greens.level === 3 ? 1.5 : 0) +
       Math.min(12, w.of(c.id, 'reserve').length * 6) +
       Math.min(9, w.of(c.id, 'park').length * 0.7),
   );

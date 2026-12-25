@@ -115,7 +115,7 @@ function takeOver(w: World, p: Player, c: City): Result {
   p.ban = 0;
   p.anchor[c.id] = Math.max(p.anchor[c.id] ?? 0, 40);
   const old = c.mayorName;
-  install(w, c, p.id, 0, c.promises);
+  install(w, c, p.id, 0, c.promises, false, false);
   c.candidates = [];
   c.electionDay = Math.max(c.electionDay, w.day + 40);
   c.boost -= 5;

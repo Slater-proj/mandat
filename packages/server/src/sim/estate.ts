@@ -5,6 +5,7 @@
  */
 
 import { ADULT, idx, RETIRE } from '@mandat/shared';
+import { grade } from './needs.ts';
 import { mark, remember, setHome } from './people.ts';
 import { local } from './quarters.ts';
 import { clamp } from './rng.ts';
@@ -183,7 +184,7 @@ export function gradeFor(w: World, c: City, i: number, owner?: Agent): number {
   if (c.policies.includes('socialHousing') && w.rng.chance(0.4)) return 0;
   const v = w.value[i] * (0.8 + c.realty.index * 0.2);
   if (v < 34 && w.standing[i] < 1.2 && w.rng.chance(0.4)) return 0;
-  return v > 68 ? 3 : v > 50 ? 2 : 1;
+  return Math.min(grade(c), v > 68 ? 3 : v > 50 ? 2 : 1);
 }
 /** Someone well-off enough to have their own house built, if any. */
 export function selfBuilder(w: World, c: City, i: number): Agent | null {

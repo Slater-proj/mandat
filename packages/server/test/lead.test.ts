@@ -55,6 +55,13 @@ describe('une unité menée par le joueur', () => {
     expect(news({ n: 12, foe: e.id }).ok).toBe(false);
     expect(e.hp).toBe(after);
   });
+  it('lâcher les commandes et les reprendre ne recharge pas l’arme', () => {
+    news({ n: 99, foe: e.id });
+    const hp = e.hp;
+    news({ off: true });
+    expect(news({ n: 99, foe: e.id }).ok).toBe(false);
+    expect(e.hp).toBe(hp);
+  });
   it('ni à travers un mur, ni hors de portée, ni sur un ami', () => {
     const i = idx(X + 1, Y);
     w.wall[i] = 80;

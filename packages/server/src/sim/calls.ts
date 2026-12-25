@@ -16,6 +16,7 @@ import {
 import { arrest } from './mind.ts';
 import { remember } from './people.ts';
 import { clamp } from './rng.ts';
+import { emptied } from './squats.ts';
 import type { Agent, Building, Call, City, Crew, World } from './world.ts';
 
 const VEHICLE = { fire: 'truck', police: 'patrol', health: 'ambulance' } as const;
@@ -96,6 +97,26 @@ export function sendTo(w: World, q: Call, s: Service, from?: Building): 'ok' | '
   }
   return 'far';
 }
+/** Whoever is still weak after first aid leaves on the stretcher. */
+function board(w: World, k: Crew, a: Agent) {
+  if (a.need.health > 80 || a.jail || !w.buildings.get(k.base)?.on) return;
+  k.rider = a.id;
+  a.act = 'clinic';
+  a.at = 0;
+  a.since = w.tick;
+  w.trips.delete(a.id);
+  // The hospital books the real time on arrival; this one only stands if the ambulance is lost on the way.
+  w.wake(a, w.tick + 6 * TICKS_PER_HOUR);
+}
+/** The ambulance is back: a bed for some hours, longer for those in a bad way. */
+export function admit(w: World, k: Crew) {
+  const a = w.agents.get(k.rider ?? 0),
+    b = w.buildings.get(k.base);
+  if (!a || !b || a.act !== 'clinic' || a.at) return;
+  a.at = b.id;
+  a.since = w.tick;
+  w.wake(a, w.tick + Math.round((2 + (100 - a.need.health) * 0.06) * TICKS_PER_HOUR));
+}
 /** The crew has finished on the spot. */
 export function serve(w: World, k: Crew) {
   const q = w.calls.find((o) => o.id === k.call),
@@ -109,8 +130,10 @@ export function serve(w: World, k: Crew) {
     if (a) {
       a.need.health = clamp(a.need.health + 30 * (1 - late * 0.6), 8);
       remember(w, a, 'Secouru·e à temps par une ambulance', 8);
+      board(w, k, a);
     }
   }
+  if (q.k === 'squat') emptied(w, q.b);
   if (s === 'police') {
     const a = w.agents.get(q.by);
     // The sooner they come, the less far the culprit has gone.

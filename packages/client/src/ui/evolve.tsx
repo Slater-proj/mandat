@@ -47,7 +47,7 @@ export function Evolve({ b }: { b: BuildingInfoDTO }) {
       repair: 'En parfait état.',
     };
   if (b.type === 'cabin' || !c) return null;
-  const house = b.type === 'res' || b.type === 'com' || b.type === 'ind';
+  const house = b.type === 'res' || b.type === 'com' || b.type === 'ind' || !!b.listing?.since;
   return (
     <>
       <Sec t="Évolution">
@@ -56,7 +56,7 @@ export function Evolve({ b }: { b: BuildingInfoDTO }) {
           <span>{b.ext ? `${b.ext} extension${b.ext > 1 ? 's' : ''}` : 'Taille d’origine'}</span>
         </p>
         <Bar label="Usure" v={b.wear} bad />
-        {house && !b.ruined && (
+        {house && !b.ruined && !b.listing?.since && (
           <p class="muted">
             Ses propriétaires le rénovent, le modernisent et l’agrandissent quand ils en ont les moyens.
           </p>
@@ -100,7 +100,7 @@ export function Evolve({ b }: { b: BuildingInfoDTO }) {
           </div>
         )}
       </Sec>
-      {b.type === 'hall' && own && <HallStyle key={b.look} look={b.look} />}
+      {b.type === 'hall' && own && !b.listing?.since && <HallStyle key={b.look} look={b.look} />}
     </>
   );
 }

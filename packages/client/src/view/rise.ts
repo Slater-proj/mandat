@@ -2,7 +2,7 @@
  * Building sites that go up. What stands on a site is the very building that will open there, cut at the height the works
  * have reached: its walls rise floor by floor under a bare slab, and its roof comes last.
  */
-import { type BuildingDTO, isMarvel } from '@mandat/shared';
+import { type BuildingDTO, isMarvel, sharesOf } from '@mandat/shared';
 import type * as T from 'three';
 import { Raw } from './build.ts';
 import { model } from './models.ts';
@@ -21,10 +21,38 @@ export const steps = (b: { f: number; lv: number; type?: string }) =>
   b.type && isMarvel(b.type) ? 16 : 2 + Math.max(2, Math.min(9, b.f || b.lv + 1));
 /** Step reached at a tick, from 0. Renovations are short works: they start on a building that already stands. */
 export function step(b: BuildingDTO, tick: number) {
+  const all = steps(b);
+  if (b.site) {
+    const { k, phase } = b.site,
+      u = progress(b, tick);
+    // Works on a building that stands: it is only wrapped in scaffolding.
+    if (k !== 'new' && k !== 'raise') return all - 1;
+    const walls = sharesOf(k),
+      // Digging and foundations first, then the floors as the frame goes up, the finishing once the roof is on.
+      from = walls[0] + walls[1],
+      up = walls[2] + walls[3],
+      // The new storeys start on top of the old ones.
+      low = k === 'raise' ? Math.min(all - 3, b.lv > 2 ? 4 : 2) : 0;
+    if (phase > 3 || u >= from + up) return all - 1;
+    return Math.min(all - 2, low + Math.floor((Math.max(0, u - from) / up) * (all - 1 - low)));
+  }
   if (!b.till) return 0;
-  const done = 1 - (b.till - tick) / Math.max(1, b.long);
+  const left = (b.till - tick) / Math.max(1, b.long),
+    // A marvel carried off comes down the same way it went up.
+    done = b.down ? left : 1 - left;
   return Math.max(0, Math.min(steps(b) - 1, Math.floor(done * steps(b))));
 }
+/** Anything with a site around it, open or closed. */
+export const inWorks = (b: BuildingDTO) => b.st === 1 || !!b.site;
+/** Share of the works done at a tick: the server gives the pace, and tells when it changes. */
+export function progress(b: BuildingDTO, tick: number): number {
+  const s = b.site;
+  if (!s) return b.till ? Math.max(0, Math.min(1, 1 - (b.till - tick) / Math.max(1, b.long))) : 1;
+  // Never further than one hour ahead of what is known.
+  return Math.max(0, Math.min(1, s.p + s.rate * Math.max(0, Math.min(30, tick - s.at))));
+}
+/** Somebody is at work there right now. */
+export const busy = (b: BuildingDTO) => (b.site ? b.site.rate > 0 : b.st === 1);
 const SLAB = [0.44, 0.42, 0.38];
 /**
  * Cuts what was drawn from corner `from` on at height `H`. Whatever was above and faced the sky comes down as the slab of

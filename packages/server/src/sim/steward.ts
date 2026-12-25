@@ -30,6 +30,7 @@ import { lockOf, priceHere } from './crafts.ts';
 import { priceNow } from './economy.ts';
 import type { Rect } from './edit.ts';
 import { offer, owed, revenue, scoreOf } from './finance.ts';
+import { holding } from './levers.ts';
 import { type Deposit, veinsOf, veinUnder, whereToLook } from './minerals.ts';
 import { bottleneck } from './parking.ts';
 import { purseOf } from './purse.ts';
@@ -110,7 +111,7 @@ const priorities = (p: Persona): Cut[] =>
 const CUTS: Record<Cut, (w: World, c: City) => boolean> = {
   laws(w, c) {
     const law = c.policies
-      .filter((p) => POLICIES[p].perCap > 0.15 && (c.cool[`thrift-${p}`] ?? 0) <= w.day)
+      .filter((p) => !holding(c, p) && POLICIES[p].perCap > 0.15 && (c.cool[`thrift-${p}`] ?? 0) <= w.day)
       .sort((a, b) => POLICIES[b].perCap - POLICIES[a].perCap)[0];
     if (!law) return false;
     // The council may refuse: no point in asking again every morning.
@@ -171,7 +172,9 @@ export function austerity(w: World, c: City): void {
   const war = atWar(w, c.id),
     coming = !war && k.foresight > 0 && flow < 0 && c.money + flow * k.foresight < 0;
   if (!coming && c.money > (war ? -5000 : -500 - day * k.denial)) return;
-  const site = c.projects.filter((q) => q.paid > 0).sort((a, b) => b.paid - a.paid)[0] ?? c.projects[0];
+  // The smallest one that fills the hole, or else the one that fills most of it.
+  const paid = c.projects.filter((q) => q.paid > 0).sort((a, b) => a.paid - b.paid),
+    site = paid.find((q) => q.paid >= -c.money) ?? paid[paid.length - 1] ?? c.projects[0];
   // Seen early enough, a hole is filled without giving up what is already half built.
   if (site && c.money < 0) {
     apply(w, c, { k: 'dropProject', id: site.id });

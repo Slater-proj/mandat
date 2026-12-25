@@ -148,6 +148,37 @@ export class Ambience {
       o.stop(t + d);
     }
   }
+  /** A square answers: dry claps by the dozen, a low groan, or both, by the share of people pleased (0 to 1). */
+  answer(share: number, loud: number) {
+    const t0 = this.ctx.currentTime + 0.05,
+      claps = Math.round(share * 70);
+    for (let i = 0; i < claps; i++) {
+      const t = t0 + Math.random() * 2.6 * (0.4 + share * 0.6),
+        s = new AudioBufferSourceNode(this.ctx, { buffer: this.noise }),
+        k = new BiquadFilterNode(this.ctx, { type: 'bandpass', frequency: 1100 + Math.random() * 1300, Q: 1.4 }),
+        g = new GainNode(this.ctx, { gain: 0 });
+      g.gain.setValueAtTime(loud * (0.12 + Math.random() * 0.14), t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+      s.connect(k).connect(g).connect(this.out);
+      s.start(t, Math.random() * 3);
+      s.stop(t + 0.06);
+    }
+    const angry = share < 0.58 ? Math.round((1 - share) * 9) : 0;
+    for (let i = 0; i < angry; i++) {
+      const t = t0 + 0.2 + Math.random() * 0.8,
+        f = 105 + Math.random() * 110,
+        o = new OscillatorNode(this.ctx, { type: 'sawtooth', frequency: f }),
+        k = new BiquadFilterNode(this.ctx, { type: 'lowpass', frequency: 420 }),
+        g = new GainNode(this.ctx, { gain: 0 });
+      o.frequency.linearRampToValueAtTime(f * 0.82, t + 1.6);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(loud * 0.05, t + 0.25);
+      g.gain.linearRampToValueAtTime(0, t + 1.6);
+      o.connect(k).connect(g).connect(this.out);
+      o.start(t);
+      o.stop(t + 1.7);
+    }
+  }
   /** A burst of filtered noise: thunder, explosion, collapse, firework. */
   burst(f: number, loud: number, length: number, delay = 0) {
     const t = this.ctx.currentTime + 0.02 + delay,
@@ -174,6 +205,7 @@ const BURST: Record<string, [number, number, number]> = {
   raze: [520, 1, 3],
   quake: [130, 2.4, 4],
   crash: [1800, 0.7, 0.5],
+  glass: [6500, 0.55, 0.4],
   firework: [2400, 0.6, 0.8],
 };
 /** Follows the camera. */
@@ -206,6 +238,12 @@ export class Sound {
         const c = this.eye();
         let n = 0;
         for (const f of l as unknown as FxDTO[]) {
+          const q = f as unknown as { k: string; r: number };
+          if (q.k === 'answer') {
+            const d = Math.hypot(f.x - c.x, f.y - c.y) + c.zoom * 0.4;
+            if (d < 30) this.a.answer(q.r, 1 / (1 + (d / 9) ** 2));
+            continue;
+          }
           const b = BURST[f.k];
           if (!b || n++ > 5) continue;
           const d = Math.hypot(f.x - c.x, f.y - c.y),

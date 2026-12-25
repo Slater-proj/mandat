@@ -3,15 +3,16 @@
  * heavy taxes. Each seat votes with its own convictions, its opinion of the mayor and the favours it received.
  */
 
-import { ADULT, AXES, GROUPS, type Lobby, POLICIES, TAX_FREE, type Vec } from '@mandat/shared';
+import { ADULT, AXES, CLASH, GROUPS, type Lobby, POLICIES, TAX_FREE, type Vec } from '@mandat/shared';
 import { talent } from './crafts.ts';
+import { has, lever, sealed } from './levers.ts';
 import { align, remember } from './people.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
 import type { Agent, City, Player, Seat, World } from './world.ts';
 
 /** Below this, everyone knows everyone: the mayor simply asks around. */
-const VILLAGE = 90;
+export const VILLAGE = 90;
 const size = (pop: number) => (pop < 250 ? 7 : pop < 700 ? 11 : 15);
 const TALKS = 3;
 /** Strand of opinion a citizen feels closest to. */
@@ -97,10 +98,19 @@ function lean(w: World, s: Seat, vec: Vec, sign: number, extra: number): number 
 }
 function count(w: World, c: City, vec: Vec, sign: number, extra = 0) {
   let n = 0;
+  extra += mandate(c);
   for (const s of c.council) if (lean(w, s, vec, sign, extra) > 0) n++;
   return n;
 }
-const passes = (c: City, n: number) => n * 2 > c.council.length;
+/** Votes needed: more than half of them, or a third when the charter gives the mayor a free hand. */
+export const quorum = (c: City) =>
+  has(c, 'strong') ? Math.ceil(c.council.length / 3) : Math.floor(c.council.length / 2) + 1;
+const passes = (c: City, n: number) => n >= quorum(c);
+/** What the charter adds to the mood of the council: a lame duck convinces less. */
+const mandate = (c: City) => lever(c, 'votes') - (has(c, 'limit') && c.mandate > 1 ? 4 : 0);
+/** Votes in favour of a text that is no ordinance. */
+export const seatsFor = (w: World, c: City, vec: Vec, sign: number, extra = 0) =>
+  Math.min(c.council.length, count(w, c, vec, sign, extra + consulted(c)) + (talent(w, c, 'whip') ? 1 : 0));
 /** Expected votes in favour of changing each ordinance. The council does not bluff. */
 export const forecast = (w: World, c: City): Record<string, number> =>
   Object.fromEntries(
@@ -170,14 +180,22 @@ export function lobby(w: World, c: City, seat: number, how: Lobby, p?: Player): 
   c.dirt = clamp(c.dirt + 1.5);
   return ok(`Le quartier de ${w.name(a)} aura ses travaux : +18`, 700);
 }
+/** Ordinance in force that this one contradicts. */
+export const clashOf = (c: City, id: string) =>
+  CLASH.map(([a, b]) => (a === id ? b : b === id ? a : '')).find((q) => c.policies.includes(q));
 /** Adopts without a vote. Legal, brutal, remembered. */
 export function force(w: World, c: City, id: string): Result {
   if (!POLICIES[id]) return no('Ordonnance inconnue');
   if (!c.council.length) return no('Pas de conseil : décidez seul·e');
+  if (has(c, 'people')) return no('La charte l’interdit : « Initiative citoyenne »');
+  const seal = sealed(c, id, !c.policies.includes(id));
+  if (seal) return no(seal);
   const wait = (c.cool.force ?? 0) - w.day;
   if (wait > 0) return no(`Encore ${wait} jours avant de pouvoir recommencer`);
-  c.cool.force = w.day + 18;
-  const on = !c.policies.includes(id);
+  const on = !c.policies.includes(id),
+    clash = on && clashOf(c, id);
+  if (clash) return no(`Incompatible avec : ${POLICIES[clash].name}`);
+  c.cool.force = w.day + (has(c, 'strong') ? 9 : 18);
   c.policies = on ? [...c.policies, id] : c.policies.filter((q) => q !== id);
   for (const s of c.council) {
     const a = w.agents.get(s.id);

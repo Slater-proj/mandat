@@ -13,6 +13,8 @@ import {
   HOLD,
   HORIZONS,
   isCampaign,
+  LEGEND_IDS,
+  LEGENDS,
   linesFor,
   MEDALS,
   type QuestDTO,
@@ -24,7 +26,8 @@ import {
 import * as I from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import { cmd, myCity, notify, S, setPanel } from '../state.ts';
-import { days, nf, Sec, Sheet, since } from './bits.tsx';
+import type { View } from '../view/view.ts';
+import { dateOf, days, nf, Sec, Sheet, since } from './bits.tsx';
 import { Face } from './face.tsx';
 
 export const QUEST_ICON: Record<ScenarioId, typeof I.X> = {
@@ -189,7 +192,11 @@ export function SceneDialog() {
             <p>{act ? act.text : HORIZONS[q.step % HORIZONS.length]}</p>
           </div>
           <Aims q={q} />
-          {act && <p class="muted">À la clé : {nf(act.gift)} € pour la ville.</p>}
+          {act && (
+            <p class="muted">
+              {q.paid ? 'La ville a déjà touché la prime de cet acte.' : `À la clé : ${nf(act.gift)} € pour la ville.`}
+            </p>
+          )}
           <footer>
             <button type="button" class="btn" onClick={() => cmd({ k: 'scene', choice: 0 })}>
               Au travail
@@ -331,7 +338,37 @@ function Ambition({ f, done }: { f: Feat; done: boolean }) {
     </li>
   );
 }
-export function Quests() {
+/** What passed through the region: silhouettes until somebody tells of it, a portrait once met. */
+function Tales({ view }: { view: View }) {
+  const album = S.me!.album,
+    met = LEGEND_IDS.filter((k) => album[k]).length;
+  return (
+    <Sec t="Légendes">
+      <p class="muted">
+        {met
+          ? `${met} sur ${LEGEND_IDS.length} dans l’album. Elles viennent quand elles veulent, et ne servent à rien.`
+          : 'On raconte des choses, dans la région. Rien de vérifié. Aucune n’est utile, toutes sont rares.'}
+      </p>
+      <ul class="tales">
+        {LEGEND_IDS.map((k) => {
+          const [lv, day] = album[k] ?? [0, 0],
+            d = LEGENDS[k];
+          return (
+            <li key={k} class={`l${lv}`}>
+              <span>
+                <img src={view.legends.portrait(k)} alt="" />
+              </span>
+              <strong>{lv ? d.name : 'Inconnu'}</strong>
+              {lv > 0 && <small>{`${lv === 2 ? 'Vu de vos yeux' : 'Raconté'} en ${dateOf(day)}`}</small>}
+              <p>{lv === 2 ? d.tale : d.hint}</p>
+            </li>
+          );
+        })}
+      </ul>
+    </Sec>
+  );
+}
+export function Quests({ view }: { view: View }) {
   const me = S.me!,
     q = me.quest,
     [sure, setSure] = useState(false),
@@ -401,6 +438,7 @@ export function Quests() {
           ))}
         </ul>
       </Sec>
+      <Tales view={view} />
     </Sheet>
   );
 }

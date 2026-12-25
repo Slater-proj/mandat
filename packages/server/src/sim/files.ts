@@ -1,13 +1,26 @@
 /** The mayor's desk: permits, requests from citizens and companies, brown envelopes, and projects paid over time. */
 
-import { type BType, BUILDINGS, type FileDTO, isMarvel, joinEstate, POLICIES, type ProjectDTO } from '@mandat/shared';
+import {
+  type BType,
+  BUILDINGS,
+  DAYS_PER_YEAR,
+  type FileDTO,
+  isMarvel,
+  joinEstate,
+  POLICIES,
+  type ProjectDTO,
+} from '@mandat/shared';
 import { apply, breakGround } from './commands.ts';
 import { revenue } from './finance.ts';
 import { place } from './governor.ts';
+import { debunk, fileText, honour } from './legends.ts';
+import { nestEgg } from './levers.ts';
+import { candidate, grantOf, list, plaque } from './listing.ts';
 import { note } from './moves.ts';
 import { makeAgent, mark, remember, setHome } from './people.ts';
 import { purseOf } from './purse.ts';
 import { clamp } from './rng.ts';
+import { begin } from './sites.ts';
 import { restore } from './works.ts';
 import type { Agent, Building, City, Dossier, World } from './world.ts';
 
@@ -74,7 +87,7 @@ export const FILES: Record<string, Template> = {
     bribe: (c) => 600 + c.pop * 2,
     accept: (w, c, f) => {
       const b = w.buildings.get(f.at);
-      if (!b || b.dead || b.lv >= 3) return;
+      if (!b || b.dead || b.lv >= 3 || b.listed) return;
       upgrade(w, b);
       sway(neighbours(w, b, 4), -4);
       c.boost += 0.5;
@@ -126,6 +139,26 @@ export const FILES: Record<string, Template> = {
     'Les gardes forestiers demandent une base de bombardiers d’eau avant l’été.',
     (c) => c.pop > 220,
   ),
+  listing: {
+    title: 'Une pétition pour de vieilles pierres',
+    text: (w, _c, f) => {
+      const b = w.buildings.get(f.at);
+      return `L’association du patrimoine demande le classement de « ${b ? plaque(w, b) : 'ce bâtiment'} ». Elle a payé l’étude. Il ne pourra plus être agrandi, remplacé ni démoli, rien ne montera plus haut à côté, et la ville versera ${b ? grantOf(b) : 0} € par jour pour son entretien.`;
+    },
+    yes: 'Le classer',
+    no: 'Refuser',
+    p: 0.025,
+    when: (w, c) => candidate(w, c, 40)?.id ?? null,
+    accept: (w, c, f) => {
+      list(w, c, f.at, true, true);
+    },
+    refuse: (w, c, f) => {
+      // They will not come back for the same walls this year.
+      c.cool[`list-${f.at}`] = w.day + DAYS_PER_YEAR;
+      c.boost -= 0.8;
+      sway(neighbours(w, w.buildings.get(f.at), 5), -4);
+    },
+  },
   hunt: {
     title: 'Trop de sangliers',
     text: () =>
@@ -244,6 +277,17 @@ export const FILES: Record<string, Template> = {
       apply(w, c, { k: 'policy', id: 'snowplows', on: true });
     },
   },
+  legend: {
+    title: 'On a vu quelque chose',
+    text: (w, c) => fileText(w, c),
+    yes: 'Commander une statue',
+    no: 'Publier l’avis de la scientifique',
+    p: 0,
+    when: () => null,
+    cost: () => 900,
+    accept: (w, c) => honour(w, c),
+    refuse: (w, c) => debunk(w, c),
+  },
 };
 const COMPANIES = [
   'Verane Immobilier',
@@ -257,6 +301,7 @@ const COMPANIES = [
 
 /** Raises a building by one level, with a construction site. */
 export function upgrade(w: World, b: Building) {
+  if (b.listed || b.site) return;
   b.lv++;
   b.born = w.day;
   b.v = w.rng.int(0, 5);
@@ -264,6 +309,7 @@ export function upgrade(w: World, b: Building) {
   // Whoever rebuilds a street does it with one plan.
   joinEstate(b, w.buildings.values());
   w.dirtyBuildings.add(b.id);
+  begin(w, b, 'raise');
 }
 export function openFile(w: World, c: City, key: string, at: number) {
   if (c.files.length >= MAX_FILES || c.files.some((f) => f.key === key && (key !== 'tower' || f.at === at))) return;
@@ -350,7 +396,8 @@ export function projectsDaily(w: World, c: City) {
     share = hot.length ? 0.45 : 0.25;
   for (const p of hot.length ? hot : [...c.projects]) {
     // A marvel is paid out of what is really to spare: two days of revenue always stay in the till.
-    const free = c.money - (isMarvel(p.type) ? revenue(c) * 2 : 0),
+    const free =
+        c.money - (isMarvel(p.type) ? revenue(c) * 2 : 0) - (BUILDINGS[p.type].cat === 'energy' ? 0 : nestEgg(c)),
       pay = Math.min(p.cost - p.paid, p.cost / 8, Math.max(0, free) * share);
     p.paid += pay;
     c.money -= pay;

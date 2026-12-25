@@ -1,10 +1,22 @@
 /** Elections, polls, promises, handover of power. */
 
-import { ADULT, AXES, CAMPAIGN_DAYS, DAYS_PER_YEAR, MAX_PROMISES, mindOf, PROMISES } from '@mandat/shared';
+import {
+  ADULT,
+  ANCHOR_RUN,
+  AXES,
+  CAMPAIGN_DAYS,
+  DAYS_PER_YEAR,
+  MAX_PROMISES,
+  mindOf,
+  PROMISES,
+  RERUN,
+} from '@mandat/shared';
+import { mandateBegins } from './charter.ts';
 import { elect } from './council.ts';
 import { fame } from './crafts.ts';
 import { lose } from './exile.ts';
 import { mindOfAgent, tale } from './heritage.ts';
+import { has, lever } from './levers.ts';
 import { align, remember } from './people.ts';
 import { credible, handover } from './purse.ts';
 import { rigged } from './regime.ts';
@@ -22,6 +34,8 @@ export const personaOf = (a: Agent): Persona => ({
   skill: clamp(30 + a.edu * 14 + a.tr.con * 0.25),
 });
 const un = (c: City) => (c.adults ? 100 * (1 - c.employed / Math.max(1, c.adults - c.seniors)) : 0);
+/** Has this mayor used up their terms? After two in a row, the charter asks for the trust of most people. */
+export const spent = (c: City) => has(c, 'limit') && c.mandate >= 2 && c.trust < RERUN;
 /** Every promise is verifiable: it is what voters judge at the end of the term. */
 export const KEPT: Record<string, (c: City) => boolean> = {
   lowTaxes: (c) => c.taxes.income <= 8,
@@ -131,7 +145,13 @@ export function politicsDaily(w: World, c: City) {
 function openCampaign(w: World, c: City) {
   const add = (id: number, player: number, name: string, promises: string[]) =>
     c.candidates.push({ id, player, name, promises, push: 0, poll: 0, stand: {} });
-  if (c.player) {
+  // Two terms, unless the town insists.
+  c.charter.out = spent(c);
+  if (c.charter.out)
+    w.say(c.id, 'politics', `${c.mayorName} ne peut pas se représenter à ${c.name} : la charte limite les mandats`, {
+      big: true,
+    });
+  else if (c.player) {
     const p = w.players.find((q) => q.id === c.player)!;
     add(-p.id, p.id, p.name, c.promises.length ? [...c.promises] : autoProgram(w, c, null));
   } else if (c.mayorAgent) {
@@ -155,7 +175,13 @@ function openCampaign(w: World, c: City) {
     });
   }
   const pool = [...w.people(c.id)]
-    .filter((a) => w.age(a) >= 26 && !a.jail && !c.candidates.some((k) => k.id === a.id))
+    .filter(
+      (a) =>
+        w.age(a) >= 26 &&
+        !a.jail &&
+        !c.candidates.some((k) => k.id === a.id) &&
+        !(c.charter.out && a.id === c.mayorAgent),
+    )
     .map((a) => [a, a.tr.amb + a.tr.cha * 0.8 + (50 - a.trust) * 0.5 + w.rng.range(0, 40)] as [Agent, number])
     .sort((x, y) => y[1] - x[1]);
   for (const [a] of pool.slice(0, c.pop > 150 ? 3 : 2)) {
@@ -237,10 +263,23 @@ function judge(w: World, c: City) {
     a.trust = clamp(a.trust + (share - 0.5) * 14);
   }
 }
-export function install(w: World, c: City, player: number, agent: number, promises: string[], same = false) {
+/** `voted`: a seat taken without a ballot is neither a term won nor a deed to be proud of. */
+export function install(
+  w: World,
+  c: City,
+  player: number,
+  agent: number,
+  promises: string[],
+  same = false,
+  voted = true,
+) {
   const old = w.players.find((q) => q.id === c.player),
     before = c.mayorName;
-  if (old && old.id !== player) lose(w, old, c);
+  if (old && old.id !== player) {
+    lose(w, old, c);
+    // Leaving because the rule says so is no defeat: the town remembers them, and they may run next time.
+    if (c.charter.out) old.anchor[c.id] = Math.max(old.anchor[c.id], ANCHOR_RUN + 20);
+  }
   if (player) {
     const p = w.players.find((q) => q.id === player)!;
     if (p.city >= 0 && p.city !== c.id) {
@@ -249,15 +288,24 @@ export function install(w: World, c: City, player: number, agent: number, promis
       const d = w.agents.get(o.deputy.agent);
       o.mayorAgent = d?.id ?? 0;
       o.mayorName = d ? w.name(d) : 'Intérim';
-      if (d) o.persona = personaOf(d);
+      if (d) {
+        o.persona = personaOf(d);
+        o.mind = mindOfAgent(d);
+        newDeputy(w, o);
+      }
+      // What the player promised there, and their name on the ballot, leave with them.
+      o.promises = [];
+      o.candidates = o.candidates.filter((k) => k.player !== player);
       w.say(o.id, 'politics', `${p.name} quitte ${o.name} : ${o.mayorName} assure la suite`, { big: true });
     }
     p.city = c.id;
     p.mode = 'mayor';
     p.home = c.id;
     p.anchor[c.id] = 100;
-    p.terms++;
-    fame(w, p, 120);
+    if (voted) {
+      p.terms++;
+      fame(w, p, 120);
+    } else p.terms = Math.max(1, p.terms);
     c.player = player;
     c.mayorAgent = 0;
     c.mayorName = p.name;
@@ -296,7 +344,8 @@ export function install(w: World, c: City, player: number, agent: number, promis
   elect(w, c);
   c.mandate = same ? c.mandate + 1 : 1;
   c.mandateStart = w.day;
-  c.electionDay = w.day + w.opts.term * DAYS_PER_YEAR;
+  mandateBegins(w, c, same);
+  c.electionDay = w.day + Math.round(w.opts.term * DAYS_PER_YEAR * lever(c, 'term'));
   c.bankruptDays = 0;
   c.crises = [];
 }
@@ -349,6 +398,7 @@ export function impeach(w: World, c: City, why: string) {
   c.promises = [];
   c.mandate = 1;
   c.mandateStart = w.day;
+  mandateBegins(w, c, false);
   c.electionDay = w.day + CAMPAIGN_DAYS + 1;
 }
 export function pushOf(p: Player, base: number) {

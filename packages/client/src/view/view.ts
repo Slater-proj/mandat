@@ -6,7 +6,9 @@ import {
   type BType,
   BUILDINGS,
   type BuildingDTO,
+  bastionOf,
   bodyOf,
+  bodyOfTruck,
   CELL,
   CELL_M,
   CELLS,
@@ -17,6 +19,8 @@ import {
   cy,
   DECK,
   extend,
+  firmOfTruck,
+  GARDENS,
   genOf,
   HAUL_HUES,
   HIGHLAND,
@@ -27,6 +31,7 @@ import {
   inMap,
   isLorry,
   isTrack,
+  isTruck,
   legs,
   MAP,
   MAX_BEND,
@@ -55,6 +60,7 @@ import {
   type TripDTO,
   taken,
   trace,
+  UNMOWN,
   VEINS,
   WATER,
   wearOf,
@@ -67,6 +73,7 @@ import type { Soil } from '../drive/soil.ts';
 import {
   closeInfo,
   cmd,
+  fire,
   isGod,
   myCity,
   notify,
@@ -96,22 +103,25 @@ import { CM, type Kind } from './cast.ts';
 import { chase, HUNTING } from './chase.ts';
 import { Crowd, type Deed, TALL } from './crowd.ts';
 import { Coach, Cycle, type Hold } from './cycle.ts';
-import { type Dress, dressOf } from './dress.ts';
+import { against, type Dress, dressOf } from './dress.ts';
 import { soft } from './dust.ts';
 import { Ease, giveUp, type Step } from './ease.ts';
 import { Fall, type FallKind, flames } from './elements.ts';
 import { Errands, finish, type Job } from './errands.ts';
 import { FLUES } from './estates.ts';
 import { FACADE, POOL, pools } from './facade.ts';
+import { Closet, clad, folkMaterial, hand, wear } from './figures.ts';
 import { FLEET, headlight, headlightMat, isCar, LIVERY, PAINT, vehicle, vehicleOf } from './fleet.ts';
-import { BLOOM, CATTAIL, HAZEL, HERBS, herbTint, patch, undergrowth } from './flora.ts';
+import { BED, BLOOM, CATTAIL, HAY, HAZEL, HERBS, herbTint, patch, STACK, STUMP, undergrowth } from './flora.ts';
 import { LEAVES, leaves } from './foliage.ts';
-import { CARS, FOLK, GAIT, MANNER, stroll } from './gaits.ts';
+import { CARS, FOLK, GAIT, stroll } from './gaits.ts';
+import { garrisonOf, onFoot } from './garrison.ts';
 import { grading } from './grade.ts';
 import { cull, grove, type Planted, Sight } from './grove.ts';
 import { GUEST } from './hauling.ts';
 import { advance, boarding, guide, inside, type Journey } from './journeys.ts';
 import { doorOf, keyOf, kindOf, ownerOf, stands, yards } from './kerb.ts';
+import { Legends } from './legends.ts';
 import { STROLL } from './leisure.ts';
 import { Life } from './life.ts';
 import {
@@ -128,6 +138,7 @@ import {
   oak,
   pine,
   post,
+  setGroom,
   setWear,
   slim,
   specks,
@@ -139,23 +150,29 @@ import {
 import { inLine, jostle, rank, type Walker } from './manners.ts';
 import { Mist } from './mist.ts';
 import { blades, bus, capsule, model, variants, walker } from './models.ts';
+import type { Shape } from './openings.ts';
+import { FISHING, Outdoors, WATCHING } from './outdoors.ts';
+import { Streets } from './parade.ts';
 import { LINE, whereabouts } from './pavement.ts';
 import { Pilot } from './pilot.ts';
 import { anchor, bother, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
+import { Plaques } from './plaques.ts';
 import { ASTRIDE, pose, SEATED } from './poses.ts';
 import { land, open, sky, street, swap, twin, walls, weather } from './real.ts';
-import { type Floor, gang, props, step, steps, top, turned, works } from './rise.ts';
+import { Relief } from './relief.ts';
+import { busy, type Floor, gang, inWorks, props, step, steps, top, turned, works } from './rise.ts';
 import { between, block, rounding, STEPS } from './round.ts';
 import { cellsOf, insert, kerb, type Sketch, sketch, smooth, snap } from './routing.ts';
 import { readRules } from './rules.ts';
 import { Saloon } from './saloon.ts';
 import { Scenery } from './scenery.ts';
 import { type Figure, seaside } from './seaside.ts';
-import { atWork, roll } from './sirens.ts';
+import { atWork, LIFT, roll } from './sirens.ts';
 import { type Felled, Site } from './site.ts';
 import { Steps } from './steps.ts';
 import { Streams } from './streams.ts';
 import { facing, HGV, onAvenue, planOf, Traffic } from './traffic.ts';
+import { HOLDS, LISTENING, type Moment, moment, place, platform, reply, Seats, shut } from './tribune.ts';
 import { bike, moto } from './twowheels.ts';
 import { vacant } from './vacant.ts';
 import { Ways } from './ways.ts';
@@ -165,6 +182,13 @@ const HS = 0.34,
   M1 = MAP + 1,
   N = MAP * MAP;
 /** Colours of the tools on the ground. */
+/** Forest plans on the map: selective, clear-cut, protected. */
+const PLAN_TINT: [number, number, number][] = [
+  [0, 0, 0],
+  [255, 201, 51],
+  [226, 88, 72],
+  [70, 190, 150],
+];
 const ZONE_TINT = [
     [0, 0, 0],
     [70, 190, 95],
@@ -206,6 +230,8 @@ function quote(t: Tool, i: number): number {
       return S.wall[i] || S.road[i] ? 0 : COST.wall;
     case 'annex':
       return S.owner[i] ? 0 : COST.annex;
+    case 'forest':
+      return 0;
     case 'mend':
       return mendCost(S.road[i], S.surf[i]);
     default:
@@ -368,10 +394,11 @@ vG = (modelMatrix * vec4(position, 1.0)).xz;
     }
     if (tint)
       s.vertexShader = s.vertexShader
-        .replace('#include <color_vertex>', `#include <color_vertex>\n${PEOPLE_C}`)
-        .replace('vL = position;', `vL = position;\n${PEOPLE}`);
+        .replace('#include <color_vertex>', `#include <color_vertex>\n${ROLES_C}`)
+        .replace('vL = position;', `vL = position;\n${ROLES}`);
     s.uniforms.uAwake = uni.awake;
     s.uniforms.uHour = uni.hour;
+    s.uniforms.uRelief = uni.relief;
     s.uniforms.uGold = uni.gold;
     s.uniforms.uBare = uni.bare;
     s.uniforms.uCold = uni.cold;
@@ -414,74 +441,21 @@ const BEAST = `
       float feed = still * smoothstep(0.05, 0.45, sin(uTime * 0.33 + hc * 80.0)), a = feed * 1.15 + sin(ph * 2.0) * 0.05 * walk, c = cos(a), s = sin(a); vec2 d = vec2(position.z - win.x, position.y - win.y);
       transformed.z = win.x + d.x * c + d.y * s; transformed.y = win.y + d.y * c - d.x * s; }
     else transformed.y += abs(cos(quick)) * 0.003 * amp;`;
-/** Whoever rides a bicycle (see twowheels.ts): each foot turns with its pedal and takes the knee along, unless it waits. */
-const RIDER = `
-    if (k == 33.0 || k == 34.0) { float a = uStride * 0.55 + hc * 60.0, on = walk; transformed.y += win.x * mix(0.0, cos(a), on) * 0.0118 * win.y; transformed.z += win.x * mix(1.0, sin(a), on) * 0.0118 * win.y * (win.y < 0.99 ? 0.4 : 1.0); }`;
-/** Passers-by: the role of each part is in win.z, the look derives from the clothing colour, unique to each person. */
-const PEOPLE = `
+/** The role of each part is in win.z. People and riders have their own material, see figures.ts. */
+const ROLES = `
 #ifdef USE_INSTANCING_COLOR
 if (win.z < -0.5) {
-  float hc = fract(dot(instanceColor.rgb, vec3(91.7, 47.3, 73.1))), k = floor(0.5 - win.z), gait = length(instanceMatrix[1].xyz) / length(instanceMatrix[0].xyz), he = 1.0 - step(0.5, hc), odd = fract(hc * 53.0);
-  // The height of the figure says what it does (see GAIT): it stands, walks, runs or cheers.
-  float walk = smoothstep(1.004, 1.009, gait) * (1.0 - step(1.025, gait)), run = step(1.015, gait) * walk, cheer = step(1.025, gait), still = 1.0 - max(walk, cheer);
-  // The way of walking says who they are (see MANNER): brisk, dragging, bouncing, erratic, stooped.
-  float mn = floor((length(instanceMatrix[2].xyz) / length(instanceMatrix[0].xyz) - 1.0) * 100.0 + 0.5), brisk = 1.0 - step(0.5, abs(mn - 1.0)), drag = 1.0 - step(0.5, abs(mn - 2.0)), hop = 1.0 - step(0.5, abs(mn - 3.0)), odder = 1.0 - step(0.5, abs(mn - 4.0)), stoop = 1.0 - step(0.5, abs(mn - 5.0));
-  float ph = uStride * (1.0 + run * 0.55 + brisk * 0.25 - drag * 0.25 + hop * 0.1) + hc * 60.0, side = sign(win.x), amp = walk * (1.0 + run * 0.5 + brisk * 0.22 - drag * 0.35 + hop * 0.2 - stoop * 0.25); vWin = vec3(0.0);
-  if (k > 29.5) {${RIDER}
-  } else if (k > 19.5) {
-    ${BEAST}
-  } else {
-    bool leg = win.x != 0.0 && win.y < 0.1, arm = win.x != 0.0 && win.y > 0.1;
-    float down = win.y - position.y;
-    transformed.z += sin(ph) * win.x * down * amp;
-    // Knees fold while the leg comes forward, and the foot leaves the ground; elbows stay bent.
-    if (leg) { float fold = max(0.0, cos(ph) * side) * amp, shin = max(0.0, 0.045 - position.y); transformed.z -= fold * shin * (0.9 + run * 0.6); transformed.y += fold * (0.35 * shin + 0.005); }
-    if (arm) {
-      float fore = max(0.0, 0.106 - position.y); transformed.z += fore * (0.25 + run * 0.9) * walk; transformed.y += fore * run * 0.7;
-      // Some talk with their hands, others hold them up at a match or a march.
-      float talk = still * step(0.55, fract(hc * 11.0)) * smoothstep(0.1, 0.9, sin(uTime * 1.7 + hc * 90.0 + side)) * step(0.0, side); transformed.z += talk * fore * 1.5; transformed.y += talk * fore * 1.1;
-      float up = cheer * (0.75 + 0.25 * sin(uTime * 6.0 + hc * 40.0 + side)); transformed.y += down * 1.75 * up; transformed.x += side * down * 0.35 * up; }
-    // The body rises on each step, leans into it, and shifts its weight when it stands still.
-    transformed.y += abs(cos(ph)) * 0.0035 * amp; transformed.z += position.y * position.y * (0.12 + run * 0.7) * walk;
-    transformed.x += (sin(uTime * 0.6 + hc * 44.0) * 0.022 * still + sin(ph) * 0.012 * walk) * smoothstep(0.02, 0.1, position.y) * position.y;
-    // Shoulders fall forward, steps bounce, and some walk to a music of their own.
-    transformed.z += position.y * position.y * (stoop * 1.1 + drag * 0.5 - hop * 0.25) * max(walk, still);
-    transformed.y += abs(cos(ph)) * 0.008 * hop * walk - stoop * smoothstep(0.1, 0.18, position.y) * 0.007;
-    transformed.x += sin(uTime * 2.3 + hc * 30.0) * 0.5 * position.y * position.y * odder;
-    if (arm) transformed.y += odder * (0.5 + 0.5 * sin(uTime * 3.1 + hc * 50.0 + side * 1.4)) * down * 0.9;
-    // Heads turn towards whoever passes by.
-    if (position.y > 0.15) { float a = sin(uTime * 0.45 + hc * 70.0) * 0.75 * still, c = cos(a), s = sin(a); transformed.xz = vec2(transformed.x * c + transformed.z * s, transformed.z * c - transformed.x * s); }
-  }
-  if (k < 19.5 && position.y > 0.148) { transformed.x *= 0.93 + 0.14 * fract(hc * 17.0); transformed.y = 0.148 + (transformed.y - 0.148) * (0.94 + 0.13 * fract(hc * 23.0)); }
-  bool gone = (k == 5.0 && (hc < 0.62 || uCold > 0.5)) || (k == 7.0 && hc < 0.48) || (k == 15.0 && hc >= 0.62) || (k == 6.0 && fract(hc * 7.0) < 0.72)
-    || (k == 2.0 && he > 0.5 && odd < 0.13) || (k == 10.0 && (he < 0.5 || odd < 0.55)) || (k == 11.0 && fract(hc * 31.0) < 0.72)
-    || (k == 12.0 && fract(hc * 41.0) < (uCold > 0.5 ? 0.45 : 0.86));
-  if (gone) transformed = vec3(0.0, 0.1, 0.0);
+  float hc = fract(dot(instanceColor.rgb, vec3(91.7, 47.3, 73.1))), k = floor(0.5 - win.z), gait = length(instanceMatrix[1].xyz) / length(instanceMatrix[0].xyz);
+  // The height of the animal says what it does (see GAIT): it stands, walks or runs.
+  float walk = smoothstep(1.004, 1.009, gait), run = step(1.015, gait) * walk, still = 1.0 - walk;
+  float ph = uStride * (1.0 + run * 0.55) + hc * 60.0, side = sign(win.x), amp = walk * (1.0 + run * 0.5); vWin = vec3(0.0);
+  ${BEAST}
 }
 #endif`;
-const PEOPLE_C = `
+const ROLES_C = `
 #ifdef USE_INSTANCING_COLOR
-if (win.z < -0.5) {
-  float hc = fract(dot(instanceColor.rgb, vec3(91.7, 47.3, 73.1))), a = fract(hc * 13.0), b = fract(hc * 29.0), k = floor(0.5 - win.z);
-  vec3 skin = a < 0.2 ? vec3(0.87, 0.67, 0.53) : a < 0.42 ? vec3(0.76, 0.50, 0.36) : a < 0.58 ? vec3(0.66, 0.40, 0.26) : a < 0.72 ? vec3(0.45, 0.24, 0.14) : a < 0.86 ? vec3(0.27, 0.13, 0.075) : vec3(0.15, 0.07, 0.045);
-  vec3 hair = a > 0.72 ? vec3(0.02, 0.014, 0.012) : b < 0.3 ? vec3(0.045, 0.028, 0.02) : b < 0.5 ? vec3(0.13, 0.065, 0.03) : b < 0.64 ? vec3(0.42, 0.27, 0.10) : b < 0.72 ? vec3(0.62, 0.45, 0.2) : b < 0.86 ? vec3(0.40, 0.40, 0.40) : vec3(0.28, 0.09, 0.035);
-  if (k == 1.0 && abs(win.x) > 0.0 && uCold > 0.5) vColor.rgb = color.rgb * instanceColor.rgb;
-  else if (k == 1.0) vColor.rgb = skin;
-  else if (k == 9.0) vColor.rgb = skin * 0.74;
-  else if (k == 13.0) vColor.rgb = mix(skin, vec3(0.42, 0.07, 0.06), 0.5);
-  else if (k == 14.0) vColor.rgb = a > 0.72 || b < 0.45 ? vec3(0.055, 0.025, 0.014) : b < 0.7 ? vec3(0.07, 0.17, 0.30) : vec3(0.10, 0.19, 0.07);
-  else if (k == 2.0 || k == 7.0 || k == 10.0) vColor.rgb = hair;
-  else if (k == 12.0) vColor.rgb = instanceColor.brg * 0.8;
-  else if (k == 3.0) vColor.rgb = hc > 0.62 ? skin * 0.85 : a < 0.4 ? vec3(0.045, 0.075, 0.15) : a < 0.7 ? vec3(0.05, 0.05, 0.06) : vec3(0.34, 0.27, 0.18);
-  // On two wheels: jersey, skin, trousers, leg, pedal, helmet.
-  else if (k == 30.0) vColor.rgb = instanceColor.brg * 0.8 + 0.04;
-  else if (k == 31.0) vColor.rgb = skin;
-  else if (k == 32.0 || k == 33.0) vColor.rgb = a < 0.4 ? vec3(0.045, 0.075, 0.15) : a < 0.7 ? vec3(0.05, 0.05, 0.06) : vec3(0.34, 0.27, 0.18);
-  else if (k == 34.0) vColor.rgb = color.rgb;
-  else if (k == 35.0) vColor.rgb = b < 0.4 ? vec3(0.75) : b < 0.6 ? vec3(0.03) : instanceColor.gbr;
-  else if (k > 19.5) vColor.rgb = color.rgb * instanceColor.rgb;
-  else if (k == 6.0 || k == 8.0 || k == 11.0 || k == 15.0) vColor.rgb = color.rgb;
-} else {
+if (win.z < -0.5) vColor.rgb = color.rgb * instanceColor.rgb;
+else {
   if (min(color.r, min(color.g, color.b)) < 0.97) vColor.rgb = color.rgb;
   // Burnt armour: see Life.units.
   float soot = clamp((length(instanceMatrix[0].xyz) / length(instanceMatrix[2].xyz) - 1.0005) * 33.0, 0.0, 0.9); vColor.rgb = mix(vColor.rgb, vec3(0.022, 0.02, 0.018), soot * (0.75 + 0.25 * sin(position.x * 60.0) * sin(position.z * 45.0)));
@@ -540,7 +514,7 @@ if (vWin.z > 0.5) {
   float far = smoothstep(0.45, 1.1, max(fw.x, fw.y)); m = mix(m, 2.0 * r.x * (r.z - r.y), far);
   // Whatever is painted goes with the wall: each building has its own shutters, and smoked, bronze or blue panes.
   vec3 wall = max(vColor.rgb, vec3(0.004)); float wl = dot(wall, vec3(0.3, 0.59, 0.11)), pot = fract(dot(vColor.rgb, vec3(91.7, 47.3, 73.1)));
-  vec3 shutter = pot < 0.24 ? vec3(0.2, 0.42, 0.45) : pot < 0.42 ? vec3(0.13, 0.27, 0.17) : pot < 0.58 ? vec3(0.09, 0.2, 0.38) : pot < 0.72 ? vec3(0.32, 0.08, 0.06) : pot < 0.86 ? vec3(0.3, 0.17, 0.09) : vec3(0.62, 0.6, 0.55);
+  vec3 shutter = shutterOf(vColor.rgb);
   if (kd > 3.5 && kd < 4.5) { float s = step(r.x + 0.02, dx) * step(dx, 0.34) * step(r.y, f.y) * step(f.y, r.z) * (1.0 - far); diffuseColor.rgb = mix(diffuseColor.rgb, shutter, s); }
   if (kd > 2.5 && kd < 3.5) diffuseColor.rgb = board(diffuseColor.rgb, c, f, far, house);
   vec3 glass = kd > 2.5 && kd < 3.5 ? mix(vec3(0.30, 0.34, 0.36), vec3(0.85, 0.74, 0.5), rn * 0.6) : mix(vec3(0.10, 0.17, 0.25), vec3(0.34, 0.50, 0.62), f.y * 0.55 + rn * 0.35);
@@ -595,6 +569,8 @@ const wood = (shape: number, fall: boolean, size: number, wide: number, tall: nu
   leaf,
 });
 /** Look of each species, in the order of SPECIES. */
+const BARE = 5;
+const FROSTED = new T.Color(0.9, 1, 1.12);
 const WOODS: Wood[] = [
   wood(1, true, 1, 1, 1, TRUNK, ['#8cb35a', '#7ba850'], ['#5b8a40', '#6b9a46'], ['#b8762f', '#bd9438']),
   wood(
@@ -905,12 +881,13 @@ const commutes = (id: number, t?: TripDTO): boolean => {
   if (!t || !ON_DUTY.has(garb) || garb === 'apron') return false;
   return [t.f, t.t].some((b) => !!b && TRADE[S.buildings.get(b)?.type ?? 'res'] === garb);
 };
-const bodyOfDress = (d: Dress) => ({ kind: d.kind, woman: d.woman });
 const CALM = matchMedia('(prefers-reduced-motion: reduce)');
 const STAND = pose();
 /** What an activity of the simulation looks like: same order as `sendCrowd` on the server. */
 /** Rank of 'clinic' in that list. */
 const WAITING = 15;
+/** A square where nothing is said yet. */
+const HUSH: Moment = { up: true, on: false, talks: false, part: -1, share: 50 };
 const doing = (act: number, id: number, young: boolean, at: string) =>
   young
     ? 'play'
@@ -937,8 +914,12 @@ const bendName = (r: number, dx: number, dy: number) => {
 const SHARED = '#25b365';
 /** Height of children compared with adults: under thirteen, and those who still hold a hand. */
 const CHILDHOOD = 0.74,
-  TODDLER = 0.56;
+  TODDLER = 0.56,
+  /** Whoever still holds a hand, compared with the scanned children. */
+  SMALL = 0.78;
 
+/** Vehicles of the region that come for a site: site yellow, like machines on hire everywhere. */
+const GUESTS = { hue: -1 };
 export class View {
   r: T.WebGLRenderer;
   scene = new T.Scene();
@@ -1014,7 +995,10 @@ export class View {
   private stale = new Set<number>();
   private home = new Map<number, number>();
   private life!: Life;
+  private relief!: Relief;
+  legends!: Legends;
   private alps!: Alps;
+  private plaques!: Plaques;
   private wasUnder = false;
   /** Pointer of the building grid: x, z, strength, reach. */
   private mesh = { uPen: { value: new T.Vector4(0, 0, 0, 14) } };
@@ -1142,13 +1126,14 @@ export class View {
     this.posts.castShadow = true;
     this.blade = this.inst(blades(), L, 400);
     const A = lit({}, true),
-      V = lit({}, false, false, true);
+      V = lit({}, false, false, true),
+      P = folkMaterial(uni);
     this.actors = [
-      this.inst(this.folk[0], A, 6000),
+      this.inst(this.folk[0], P, 6000),
       this.inst(vehicle('sedan'), A, 2500),
       this.inst(bus(), V, 1200),
-      this.inst(bike(), A, 500),
-      this.inst(moto(), A, 400),
+      this.inst(bike(), P, 500),
+      this.inst(moto(), P, 400),
       this.inst(capsule(), A, 2500),
       // One more kind of actor per model of the fleet, in the order of FLEET.
       ...FLEET.slice(1).map((k) => this.inst(vehicle(k), A, 1200)),
@@ -1164,12 +1149,21 @@ export class View {
     }
     this.streams = new Streams(this.scene);
     this.mist = new Mist(this.scene, this.bed, HS);
+    this.relief = new Relief(this.scene, this);
     this.life = new Life(this, this.bMat, A, livery(lit({}, true)));
+    this.outdoors = new Outdoors(this, this.bMat);
+    this.streets = new Streets(this, this.bMat);
     this.alps = new Alps(this, this.life, this.bMat);
+    this.legends = new Legends(this);
+    this.scene.add(this.legends.group);
+    this.plaques = new Plaques(this.scene, this.bMat);
     this.pilot = new Pilot(this);
     this.people = new Crowd(this.scene);
     this.traffic = new Traffic(this.scene, V, (x, z) => this.yRoad(x, z));
     for (const a of this.actors) a.castShadow = true;
+    clad(this.actors[0], ...this.folk);
+    clad(this.actors[3]);
+    clad(this.actors[4]);
     this.beams = this.inst(headlight(), headlightMat(), 900);
     this.beams.receiveShadow = false;
     this.beams.renderOrder = 3;
@@ -1219,7 +1213,7 @@ export class View {
       stands.reset();
       this.tread.clear();
       this.all();
-      this.sites = new Set([...S.buildings.values()].filter((b) => b.st === 1).map((b) => b.id));
+      this.sites = new Set([...S.buildings.values()].filter(inWorks).map((b) => b.id));
       for (let i = 0; i < NC * NC; i++) this.stale.add(i);
       const c = S.cities[S.viewCity];
       if (c && !S.follow) this.look(c.x + 2, c.y + 2, S.me?.city === S.viewCity ? 17 : 24);
@@ -1227,8 +1221,13 @@ export class View {
     on('map', (m?: never) => {
       this.touch(m as unknown as { cells: number[]; rm: number[]; up: BuildingDTO[] });
       // Grass changes with nature only: no need to repaint everything when a shop opens.
+      this.outdoors.forget();
       this.dirty.h = this.dirty.road = this.dirty.b = this.dirty.tree = this.dirty.ground = this.dirty.over = true;
       this.stamp++;
+    });
+    on('green', (grown?: never) => {
+      setGroom(S.lawn, S.wood, S.tree);
+      if (grown) this.dirty.tree = true;
     });
     on('layer', () => {
       this.dirty.over = true;
@@ -1662,6 +1661,7 @@ export class View {
   }
   private *buildRoads(): Job {
     this.sweep();
+    setGroom(S.lawn, S.wood, S.tree);
     readRules();
     yield* this.ways.build(S.lines);
     this.traffic.gate();
@@ -1699,6 +1699,7 @@ export class View {
     this.lamps.instanceMatrix.needsUpdate = true;
   }
   private buildBuildings() {
+    this.plaques.update((b) => this.yBase(b.x, b.y, b.n), facing);
     const by = new Map<string, number[]>();
     let nb = 0;
     this.smokers = [];
@@ -1710,7 +1711,7 @@ export class View {
       const n0 = b.n,
         // The town hall looks as its mayor likes, and dresses according to the regime.
         v0 = b.type === 'hall' ? b.look + this.mood(b.city) * 4096 : b.v % variants(b.type),
-        k = `${b.type}:${b.lv}:${v0}:${n0}:${b.ext}:${b.gen < 2 || b.st === 2 ? 0 : b.gen}:${+onAvenue(b, n0)}${b.st === 1 ? `:${step(b, now())}:${steps(b)}` : ''}`;
+        k = `${b.type}:${b.lv}:${v0}:${n0}:${b.ext}:${b.gen < 2 || b.st === 2 ? 0 : b.gen}:${+onAvenue(b, n0)}${inWorks(b) ? `:${step(b, now())}:${steps(b)}` : ''}`;
       let l = by.get(k);
       if (!l) by.set(k, (l = []));
       l.push(b.id);
@@ -1893,7 +1894,7 @@ export class View {
     for (let i = 0; i < m.cells.length; i += CELL) mark(cx(m.cells[i]), cy(m.cells[i]));
     for (const b of m.up) if (zoned(b)) mark(b.x, b.y);
     for (const b of m.up) {
-      if (b.st === 1) this.sites.add(b.id);
+      if (inWorks(b)) this.sites.add(b.id);
       else if (this.sites.delete(b.id) && !b.st) this.life.built(b);
     }
     for (const b of m.up)
@@ -1962,7 +1963,7 @@ export class View {
           green: S.cities[b.city]?.plu.green ?? 1,
           high: S.h[idx(b.x, b.y)] >= HIGHLAND,
         };
-        if (b.st === 1) {
+        if (inWorks(b)) {
           this.decks.set(b.id, scaffold(k, b, near, step(b, now())));
           ids.push(b.id);
           from.push(k.p.length / 9);
@@ -2094,11 +2095,31 @@ export class View {
   }
   /** Height of a building above its base, as it was drawn. */
   private roofs = new Map<number, number>();
+  /** Triangles of a building, as drawn at this moment. */
+  shape(id: number): Shape | null {
+    const k = this.home.get(id);
+    if (k !== undefined) {
+      const K = this.chunks[k],
+        i = K.ids.indexOf(id);
+      return i < 0 ? null : { geo: K.mesh.geometry, from: i ? K.from[i - 1] : 0, to: K.from[i], at: null };
+    }
+    for (const g of this.groups.values()) {
+      const i = g.ids.indexOf(id);
+      if (i < 0 || i >= g.mesh.count) continue;
+      const geo = g.mesh.geometry,
+        at = new T.Matrix4();
+      g.mesh.getMatrixAt(i, at);
+      return { geo, from: 0, to: (geo.index ?? geo.getAttribute('position')).count / 3, at };
+    }
+    return null;
+  }
   tall(b: BuildingDTO) {
     return this.roofs.get(b.id) ?? 0.3 + b.lv * 0.15;
   }
-  targets(me: number) {
-    return this.life.field.marks(me);
+  *targets(me: number) {
+    yield* this.life.field.marks(me);
+    const war = S.wars.find((w) => w.a === me || w.b === me);
+    if (war) yield* this.life.garrisons.marks(war.a === me ? war.b : war.a);
   }
   /** Direction of the sun while the player is on the ground: a real sky does not turn with the head. */
   private noon = 0;
@@ -2156,6 +2177,8 @@ export class View {
     if (n === this.look3) return;
     this.look3 = n;
     this.people.open([0, mobile ? 140 : 420, mobile ? 260 : 1100][n], n > 1);
+    this.life.field.people.ranks.open([0, mobile ? 40 : 120, mobile ? 80 : 220][n], n > 1);
+    this.relief.level = n;
     if (!this.pilot.on) this.plain();
     this.clothe();
   }
@@ -2334,7 +2357,12 @@ export class View {
   }
   /** Everything the plants of a sector depend on. The cells around it count: they make its shores and edges. */
   private sectorPrint(X: number, Y: number) {
-    let s = phase(this.turn) * 7 + this.wasSnow * 3 + this.clearings * 1009 + (this.fine ? 499 : 0);
+    let s =
+      phase(this.turn) * 7 +
+      this.wasSnow * 3 +
+      this.clearings * 1009 +
+      (this.fine ? 499 : 0) +
+      S.cities.reduce((n, c) => n * 2 + +GARDENS[c.greens.level].beds, 0) * 7919;
     const add = (v: number) => {
       s = (Math.imul(s, 31) + v) | 0;
     };
@@ -2348,6 +2376,7 @@ export class View {
             (S.owner[i] ? 4 : 0) +
             S.h[i] * 8,
         );
+        add((S.wood[i] >> 6) + (S.lawn[i] >= UNMOWN ? 4 : S.lawn[i] ? 8 : 0));
         add(Math.round(this.corner[y * M1 + x] * 200));
       }
     return s;
@@ -2370,13 +2399,58 @@ export class View {
       yield;
     }
   }
+  /**
+   * One tree of a cell, of age `t` (1 to 3): leaves its place in `m4` and its colour in `c`, returns the shape of its
+   * crown.
+   */
+  oneTree(i: number, k: number, t: number, burnt = false, snow = this.wasSnow / 9, frost = 0): number {
+    const look = WOODS[S.flora[i]] ?? WOODS[0];
+    const h = hash(i * 7 + k * 31),
+      [a, b] = this.trunk(i, k),
+      // A few neighbours of another species: no wood is ever pure.
+      w = hash(i * 17 + k * 5) < 0.12 ? WOODS[STRAYS[(h * STRAYS.length) | 0]] : look,
+      // Each tree has its own calendar: a wood never turns in one night.
+      own = turning(this.turn, hash(i * 23 + k * 11)),
+      sees = own.k > 0.5 ? own.next : own.season,
+      kind = burnt || (w.fall && sees === 0) ? (w.shape === 4 ? 4 : BARE) : w.shape,
+      sc = (0.6 + hash(i * 13 + k) * 0.55) * (0.62 + t * 0.2) * w.size;
+    this.m4.compose(
+      this.v.set(a, this.yAt(a, b) - 0.02, b),
+      this.q.setFromAxisAngle(this.up, h * 6),
+      this.s3.set(sc * w.wide, sc * w.tall, sc * w.wide),
+    );
+    if (burnt) this.c.set('#2b2623');
+    else {
+      const pick = hash(i + k * 3),
+        of = (q: number) => {
+          const l = w.leaf[q] ?? w.leaf[2];
+          return l[(pick * l.length) | 0];
+        };
+      // Bare wood has the colour of bark: leaves never fade into it, they fall.
+      if (w.fall && (own.season === 0 || own.next === 0)) this.c.set(of(sees));
+      else this.c.set(of(own.season)).lerp(this.hue.set(of(own.next)), own.k);
+      this.c.multiplyScalar(0.92 + hash(i * 2 + k) * 0.18);
+    }
+    if (kind !== BARE && (snow > 0.3 || frost > 0.2))
+      this.c.lerp(FROSTED, Math.max(snow * 0.4, frost * (w.shape === 3 ? 0.52 : 0.2)));
+    return kind;
+  }
+  /** What `oneTree` just worked out. */
+  get lastTree() {
+    return this.m4;
+  }
+  get lastTint() {
+    return this.c;
+  }
+  /** Geometry of such a tree and the matter of its leaves, for one that is about to fall. */
+  timber(kind: number): [T.BufferGeometry, T.Material] {
+    return [this.wood[this.lod][kind], this.leaf];
+  }
   private sow(q: { trees: T.InstancedMesh[]; herbs: T.InstancedMesh[] }, X: number, Y: number) {
     const put: Planted[][] = Array.from({ length: SHAPES }, () => []),
       herb: Planted[][] = HERBS.map(() => []),
-      white = new T.Color(0.9, 1, 1.12),
       snow = this.wasSnow / 9,
-      line = snowline(this.turn),
-      BARE = 5;
+      line = snowline(this.turn);
     for (let y = Y; y < Math.min(MAP, Y + SECTOR); y++)
       for (let x = X; x < Math.min(MAP, X + SECTOR); x++) {
         const i = idx(x, y),
@@ -2388,36 +2462,9 @@ export class View {
           frost = whiteAt(S.h[i], line);
         this.plant(i, hidden ? this.weeds : herb, 0, Math.max(snow, frost), burnt);
         if (!t) continue;
-        const look = WOODS[S.flora[i]] ?? WOODS[0];
         for (let k = 0, all = this.stems(i); k < all; k++) {
-          const h = hash(i * 7 + k * 31),
-            [a, b] = this.trunk(i, k),
-            // A few neighbours of another species: no wood is ever pure.
-            w = hash(i * 17 + k * 5) < 0.12 ? WOODS[STRAYS[(h * STRAYS.length) | 0]] : look,
-            // Each tree has its own calendar: a wood never turns in one night.
-            own = turning(this.turn, hash(i * 23 + k * 11)),
-            sees = own.k > 0.5 ? own.next : own.season,
-            kind = burnt || (w.fall && sees === 0) ? (w.shape === 4 ? 4 : BARE) : w.shape,
-            sc = (0.6 + hash(i * 13 + k) * 0.55) * (0.62 + t * 0.2) * w.size;
-          this.m4.compose(
-            this.v.set(a, this.yAt(a, b) - 0.02, b),
-            this.q.setFromAxisAngle(this.up, h * 6),
-            this.s3.set(sc * w.wide, sc * w.tall, sc * w.wide),
-          );
-          if (burnt) this.c.set('#2b2623');
-          else {
-            const pick = hash(i + k * 3),
-              of = (q: number) => {
-                const l = w.leaf[q] ?? w.leaf[2];
-                return l[(pick * l.length) | 0];
-              };
-            // Bare wood has the colour of bark: leaves never fade into it, they fall.
-            if (w.fall && (own.season === 0 || own.next === 0)) this.c.set(of(sees));
-            else this.c.set(of(own.season)).lerp(this.hue.set(of(own.next)), own.k);
-            this.c.multiplyScalar(0.92 + hash(i * 2 + k) * 0.18);
-          }
-          if (kind !== BARE && (snow > 0.3 || frost > 0.2))
-            this.c.lerp(white, Math.max(snow * 0.4, frost * (w.shape === 3 ? 0.52 : 0.2)));
+          if (this.streams.wet(...this.trunk(i, k))) continue;
+          const kind = this.oneTree(i, k, t, burnt, snow, frost);
           const o = { m: this.m4.clone(), c: this.c.clone() };
           if (hidden) this.felled.push({ kind, ...o, cell: i });
           else put[kind].push(o);
@@ -2486,11 +2533,55 @@ export class View {
     const d = Math.hypot(x - X * 11 - 3 - hash(s * 91) * 5, (y - Y * 11 - 3 - hash(s * 57) * 5) * 1.3);
     return d < 2.2 + hash(s * 33) * 2.4 + hash(i) * 0.9 ? MEADOW[(hash(s * 71) * MEADOW.length) | 0] : null;
   }
+  /** What foresters and gardeners leave on a cell: stumps and piles of logs, grass gone wild, flower beds. */
+  private tended(i: number, x: number, y: number, to: { m: T.Matrix4; c: T.Color }[][], sector: number, snow: number) {
+    const put = (k: number, a: number, b: number, turn: number, size: number, tint: string[] | null) => {
+      if (!tint) return;
+      this.m4.compose(
+        this.v.set(a, this.yAt(a, b), b),
+        this.q.setFromAxisAngle(this.up, turn),
+        this.s3.setScalar(HERBS[k].size * size),
+      );
+      this.c.set(tint[(hash(i * 3 + a * 91) * tint.length) | 0]);
+      if (snow > 0.3) this.c.lerp(WHITE, snow * 0.6);
+      to[sector + k].push({ m: this.m4.clone(), c: this.c.clone() });
+    };
+    const age = S.wood[i] >> 6;
+    if (age && S.tree[i] < 3)
+      for (let k = S.tree[i]; k < 4; k++) {
+        const [a, b] = this.trunk(i, k),
+          // A cut greys within two seasons.
+          pale = herbTint(STUMP, 0);
+        put(
+          STUMP,
+          a,
+          b,
+          hash(i + k) * 6,
+          0.8 + hash(i * 3 + k) * 0.5,
+          age > 2 ? pale : ['#b29d7c', '#a08c6e', '#94836a'],
+        );
+      }
+    if (age === 3 && hash(i * 11 + 5) < 0.3) put(STACK, x + 0.5, y + 0.5, hash(i * 7) * 6, 1, herbTint(STACK, 0));
+    if (!S.lawn[i]) return;
+    const own = turning(this.turn, hash(i * 41)),
+      season = own.k > 0.5 ? own.next : own.season;
+    if (S.lawn[i] >= UNMOWN)
+      for (let k = 0; k < 7; k++) {
+        const a = x + 0.06 + hash(i * 5 + k * 13) * 0.88,
+          b = y + 0.06 + hash(i * 9 + k * 17) * 0.88;
+        put(HAY, a, b, hash(i + k * 3) * 6, 0.8 + hash(i * 2 + k) * 0.6, herbTint(HAY, season));
+        if (k < 3 && hash(i * 7 + k) < 0.6)
+          put(BLOOM, b - y + x, a - x + y, hash(i + k) * 6, 0.9, herbTint(BLOOM, season));
+      }
+    else if (GARDENS[S.cities[S.owner[i] - 1]?.greens.level ?? 0].beds && hash(i * 19 + 3) < 0.22)
+      put(BED, x + 0.5, y + 0.5, ((hash(i) * 4) | 0) * 1.57, 1, herbTint(BED, season));
+  }
   /** Undergrowth of one cell nobody has built on. */
   private plant(i: number, to: { m: T.Matrix4; c: T.Color }[][], sector: number, snow: number, burnt: boolean) {
     if (S.h[i] < WATER || S.zone[i] || S.wall[i]) return;
     const x = cx(i),
       y = cy(i);
+    this.tended(i, x, y, to, sector, snow);
     let shore = false,
       edge = false;
     for (const [a, b] of [
@@ -2600,6 +2691,12 @@ export class View {
       if (terr && S.owner[i]) {
         const c = TC[(S.owner[i] - 1) % 4];
         set(i, c[0], c[1], c[2], 105);
+      }
+      if (t?.k === 'forest' && S.owner[i] === me) {
+        const plan = S.wood[i] & 3,
+          tint = PLAN_TINT[plan];
+        if (plan) set(i, tint[0], tint[1], tint[2], S.tree[i] ? 150 : 90);
+        continue;
       }
       if (towns && S.quarter[i] && S.owner[i]) {
         const c = HUES[(S.quarter[i] - 1) % HUES.length],
@@ -2759,7 +2856,12 @@ export class View {
           const w = Math.abs(cx(at) - cx(from)) + 1,
             h = Math.abs(cy(at) - cy(from)) + 1,
             size =
-              t.k === 'zone' || t.k === 'annex' || t.k === 'quarterPaint' || t.k === 'bulldoze' || t.k === 'mend'
+              t.k === 'zone' ||
+              t.k === 'annex' ||
+              t.k === 'quarterPaint' ||
+              t.k === 'bulldoze' ||
+              t.k === 'mend' ||
+              t.k === 'forest'
                 ? `${w} × ${h}`
                 : `${list.length * CELL_M} m${this.draws(t) && S.edit.shape === 'corner' ? `, virage ${bendName(this.sharp ? 0 : S.edit.bend, cx(at) - cx(from), cy(at) - cy(from))}` : ''}`;
           tip = {
@@ -2933,6 +3035,8 @@ export class View {
         return false;
       case 'mend':
         return S.road[i] > 0 && !own;
+      case 'forest':
+        return !own;
       case 'annex':
         return own && !god;
       case 'quarterPaint':
@@ -3260,7 +3364,28 @@ export class View {
       prey = this.unitAt(x, y, false),
       hit = at >= 0 ? S.buildings.get(S.at[at]) : undefined,
       ids = [...S.sel];
-    if (prey && S.units.get(prey)!.c === foe) cmd({ k: 'order', ids, v: 'attack', foe: prey });
+    const walks = ids.some((i) => S.units.get(i) && onFoot(S.units.get(i)!)),
+      host = hit ? garrisonOf(hit).city : -1;
+    // On a building: troops on foot go and hold it, or storm it; the others only fire at what is not ours.
+    if (
+      hit &&
+      walks &&
+      hit.st !== 1 &&
+      (S.verb === 'enter' ||
+        (!S.verb &&
+          !!bastionOf(hit).rooms &&
+          (hit.city === me || hit.city === foe) &&
+          (foe >= 0 || BUILDINGS[hit.type].cat !== 'zone') &&
+          !(hit.type === 'hall' && hit.city === foe)))
+    ) {
+      cmd({ k: 'order', ids, v: 'enter', target: hit.id });
+      this.life.flag(hit.x + hit.n / 2, hit.y + hit.n / 2, host >= 0 && host !== me);
+      S.verb = '';
+      notify();
+      return;
+    }
+    if (S.verb === 'enter') toast('Désignez un bâtiment où des hommes à pied peuvent entrer', true);
+    else if (prey && S.units.get(prey)!.c === foe) cmd({ k: 'order', ids, v: 'attack', foe: prey });
     else if (hit && hit.city === foe && S.verb !== 'move') cmd({ k: 'order', ids, v: 'attack', target: hit.id });
     else if (at >= 0) cmd({ k: 'order', ids, v: S.verb || 'move', x: cx(at), y: cy(at) });
     if (at >= 0) this.life.flag(cx(at) + 0.5, cy(at) + 0.5, prey || (hit && hit.city === foe) || S.verb === 'attack');
@@ -3286,8 +3411,9 @@ export class View {
     } else if (!ids.length) return false;
     else if (k === 'h') cmd({ k: 'order', ids, v: 'hold' });
     else if (k === 'e') cmd({ k: 'order', ids, v: 'free' });
-    else if (k === 'x' || k === 'p') {
-      S.verb = k === 'x' ? 'attack' : 'patrol';
+    else if (k === 'l') cmd({ k: 'order', ids, v: 'leave' });
+    else if (k === 'x' || k === 'p' || k === 'g') {
+      S.verb = k === 'x' ? 'attack' : k === 'g' ? 'enter' : 'patrol';
       notify();
     } else return false;
     return true;
@@ -3576,7 +3702,7 @@ export class View {
     this.mark.visible = false;
     this.wet = [];
     this.people.begin(sec);
-    this.people.cold = Math.min(1, Math.max(0, (13 - S.weather.temp) / 14));
+    this.closet.cold = this.people.cold = Math.min(1, Math.max(0, (13 - S.weather.temp) / 14));
     this.held = [];
     // People step aside for each other before anybody is drawn.
     const walkers: (Walker & { tr: Journey })[] = [],
@@ -3643,6 +3769,7 @@ export class View {
     this.crowd(n, wide);
     if (!wide && !this.wasUnder) seaside(this, this.life, this.bather);
     if (!this.wasUnder) this.alps.update(this.lap, this.bather);
+    if (!wide && !this.wasUnder) this.legends.people(this.bather, this.larger * FOLK);
     if (this.rides.size) this.park();
     this.people.end();
     this.life.umbrellas(this.wet);
@@ -3653,6 +3780,7 @@ export class View {
     this.shine = 0;
     this.actors.forEach((a, k) => {
       a.count = n[k];
+      if (a.userData.clad) hand(a, n[k]);
       a.instanceMatrix.needsUpdate = true;
       if (a.instanceColor) a.instanceColor.needsUpdate = true;
     });
@@ -3673,6 +3801,7 @@ export class View {
     manner = 0,
   ) {
     if (n[k] >= this.actors[k].instanceMatrix.count || size <= 0) return;
+    if (k && this.seats.size && this.closed(x, z)) return;
     // Out of the picture: nothing to draw, unless it is being followed.
     if (!(this.sight.has(x, this.lift, z, 0.15) && this.sight.ahead(x, z)) && S.follow !== id && S.agent?.id !== id)
       return;
@@ -3687,7 +3816,7 @@ export class View {
         z = o.z + (dz / (d || 1)) * 0.26;
       }
     }
-    const big = Math.max(0.01, size) * this.larger * (k === 0 ? FOLK : k === 3 || k === 4 || k >= this.idle ? 1 : CARS),
+    const big = Math.max(0.01, size) * this.larger * (k === 3 || k === 4 || k >= this.idle ? 1 : CARS),
       y = this.yRoad(x, z) + up;
     if (!k) {
       const t = S.trips.get(id),
@@ -3695,16 +3824,32 @@ export class View {
       if (/rain|drizzle|hail/.test(S.weather.kind) && id % 4 && this.zoom < 40) this.wet.push(x, y, z, a, id);
       if (
         this.folks(id, look, x, y - 0.02, z, a, undefined, STAND, t?.w ? TODDLER : t?.y ? CHILDHOOD : 1) ||
-        this.body(id, look, x, y - 0.012, z, a, t?.w ? 0.78 : 1)
+        this.body(id, look, x, y - 0.012, z, a, t?.w ? SMALL : 1)
       ) {
         if (id && !this.pilot.on && (S.follow === id || S.agent?.id === id)) this.circle(id, x, y, z);
         return;
       }
+      this.figure(n, id, look, x, y, z, a, {
+        gait: walks ? GAIT.walk : GAIT.stand,
+        size: t?.w ? SMALL : 1,
+        tilt: pitch,
+        roll: lean,
+        manner,
+      });
+      if (id && !this.pilot.on && (S.follow === id || S.agent?.id === id)) this.circle(id, x, y, z);
+      return;
     }
     // Below zero: at rest, nobody inside. It looks exactly as it does on the road.
     const who = Math.abs(id),
       firm = k === 1 && isLorry(who) ? S.haulers.find((h) => h.id === haulerOf(who)) : undefined,
-      model = firm ? bodyOf(who, firm.order) : k === 1 ? vehicleOf(hash(who * 1.7 + 2)) : 'sedan',
+      yard = k === 1 && isTruck(who) ? (S.builders.find((f) => f.id === firmOfTruck(who)) ?? GUESTS) : undefined,
+      model = yard
+        ? bodyOfTruck(who)
+        : firm
+          ? bodyOf(who, firm.order)
+          : k === 1
+            ? vehicleOf(hash(who * 1.7 + 2))
+            : 'sedan',
       still = k >= this.idle ? k - this.idle + 3 : 0;
     if (k && this.pilot.on && isCar(model) && this.ride(still || k, id, x, y, z, a, pitch, lean)) return;
     if (k && k !== 3 && id >= 0 && !still) this.beam(x, y, z, a, big);
@@ -3712,27 +3857,35 @@ export class View {
     if (k === 1) {
       const q = S.owner[idx(Math.floor(x), Math.floor(z))],
         gen = q ? genOf(S.cities[q - 1]?.tech.done ?? []) : 0;
-      if (!firm && gen > 1 && hash(who * 3.1) < (gen - 1) * 0.22) k = 5;
+      if (!firm && !yard && gen > 1 && hash(who * 3.1) < (gen - 1) * 0.22) k = 5;
       else if (model !== 'sedan') k = 5 + FLEET.indexOf(model);
     }
     this.m4.compose(
       this.v.set(x, y, z),
       this.q.setFromEuler(this.eu.set(pitch, a, lean, 'YXZ')),
-      this.s3.set(big, (k === 0 || k === 3) && walks ? big * GAIT.walk : big, k ? big : big * (1 + manner * MANNER)),
+      this.s3.setScalar(big),
     );
     this.actors[k].setMatrixAt(n[k], this.m4);
-    this.c.setHSL(
-      hash(who),
-      k === 0 ? 0.25 + hash(id + 9) * 0.4 : 0.12 + hash(who + 9) * 0.55,
-      k === 0 ? 0.3 + hash(id + 4) * 0.35 : 0.16 + hash(who + 4) * 0.45,
-    );
+    this.c.setHSL(hash(who), 0.12 + hash(who + 9) * 0.55, 0.16 + hash(who + 4) * 0.45);
     if (k === 3 || still === 3) {
       if (still ? !who : S.trips.get(id)?.r) this.c.set(SHARED).offsetHSL(0, 0, (hash(who) - 0.5) * 0.05);
     } else if (k === 1 || k > 3)
       this.c.set(
-        firm ? HAUL_HUES[firm.hue] : (k > 5 && LIVERY[model]) || PAINT[Math.floor(hash(who + 5) * PAINT.length)],
+        yard
+          ? (HAUL_HUES[yard.hue] ?? '#e8b23a')
+          : firm
+            ? HAUL_HUES[firm.hue]
+            : (k > 5 && LIVERY[model]) || PAINT[Math.floor(hash(who + 5) * PAINT.length)],
       );
     if (k === 2) this.c.set('#fff');
+    // Whoever rides keeps their clothes on.
+    if (k === 3 || k === 4)
+      wear(
+        this.actors[k],
+        n[k],
+        this.closet.get(id, this.clothes(id, false, commutes(id, S.trips.get(id)))),
+        walks ? GAIT.walk : GAIT.stand,
+      );
     this.actors[k].setColorAt(n[k], this.c);
     this.actorIds[k][n[k]++] = id;
     if (id && !this.pilot.on && (S.follow === id || S.agent?.id === id)) this.circle(id, x, y, z);
@@ -3744,19 +3897,62 @@ export class View {
   /** The people of the map with real bodies: see crowd.ts. */
   private people!: Crowd;
   /** What somebody wears right now. */
-  private closet = new Map<number, { n: number; d: Dress }>();
+  private worn = new Map<number, { n: number; d: Dress }>();
+  private closet = new Closet();
+  /** Draws somebody the simple way, in the same clothes and at the same size as their scanned body. */
+  private figure(
+    n: number[],
+    id: number,
+    look: Dress | Kind,
+    x: number,
+    y: number,
+    z: number,
+    a: number,
+    { gait = GAIT.stand, size = 1, tilt = 0, roll = 0, manner = 0, deed = '', who = id } = {},
+  ) {
+    const i = n[0];
+    if (i >= this.actors[0].instanceMatrix.count) return;
+    const w = this.closet.get(id, typeof look === 'string' ? this.trade(id, look) : look, deed),
+      // On the ground, true to life like the scanned bodies.
+      big = size * (this.pilot.on ? FOLK * (CM / TALL) : this.larger * FOLK);
+    this.m4.compose(
+      this.v.set(x, y, z),
+      this.q.setFromEuler(this.eu.set(tilt, a, roll, 'YXZ')),
+      this.s3.set(big * w.t.wide, big * w.t.tall, big * w.t.wide),
+    );
+    this.actors[0].setMatrixAt(i, this.m4);
+    wear(this.actors[0], i, w, gait, manner);
+    this.actorIds[0][i] = who;
+    n[0]++;
+  }
+  /** The same person for the bodies around the player. */
+  private garb(id: number, dress: Dress) {
+    return { kind: dress.kind, woman: dress.woman, dress, worn: against(id, dress.kind, '', this.closet.cold) };
+  }
+  /** Somebody known only by their trade: a builder, a fireman. */
+  private trades = new Map<string, Dress>();
+  private trade(id: number, kind: Kind): Dress {
+    const key = kind + id;
+    let d = this.trades.get(key);
+    if (!d) {
+      if (this.trades.size > 3000) this.trades.clear();
+      d = { ...dressOf(id, undefined, false), kind };
+      this.trades.set(key, d);
+    }
+    return d;
+  }
   private clothes(id: number, young = false, atWork = false, off = false): Dress {
     const l = S.looks.get(id) ?? 0,
       n = l * 8 + +young + +atWork * 2 + +off * 4,
-      had = this.closet.get(id);
+      had = this.worn.get(id);
     if (had?.n === n) return had.d;
     const w = l ? wearOf(l) : undefined,
       q = young
         ? { woman: w?.woman ?? id % 2 === 0, garb: 'pupil' as const, means: w?.means ?? 1, age: 0 as const }
         : w,
       d = dressOf(id, off && q ? { ...q, garb: 'plain' } : q, atWork);
-    if (this.closet.size > 6000) this.closet.clear();
-    this.closet.set(id, { n, d });
+    if (this.worn.size > 6000) this.worn.clear();
+    this.worn.set(id, { n, d });
     return d;
   }
   private body(
@@ -3772,7 +3968,7 @@ export class View {
   ) {
     if (this.look3 < 1 || this.lean || this.zoom > 30) return false;
     const big = this.pilot.on ? CM / TALL : this.larger;
-    const d = typeof look === 'string' ? { ...dressOf(id, undefined, false), kind: look } : look;
+    const d = typeof look === 'string' ? this.trade(id, look) : look;
     return this.people.put(id, d, x, y, z, a, size * big, act, lying, this.beat);
   }
   /** The ring on the ground around whoever is followed. */
@@ -3825,7 +4021,7 @@ export class View {
       const drawn = this.cast.put(
         {
           key: `d${id}`,
-          ...bodyOfDress(this.clothes(id)),
+          ...this.garb(id, this.clothes(id)),
           self: { ...at.hands, feet: (at as Hold).feet, seen: true },
           eye: at.eye,
         },
@@ -3869,7 +4065,7 @@ export class View {
       this.pilot.bodies &&
       this.pilot.on &&
       this.cast.put(
-        { key: `p${id}`, ...(typeof look === 'string' ? { kind: look } : bodyOfDress(look)), act },
+        { key: `p${id}`, ...this.garb(id, typeof look === 'string' ? this.trade(id, look) : look), act },
         x,
         y,
         z,
@@ -3989,18 +4185,62 @@ export class View {
       // Nobody skis in uniform, nor in a suit.
       look = this.clothes(id, tall < 0.9, false, !!deed);
     if (this.body(id, look, x, y, z, a, tall < 0.9 ? 1 : tall, act, -rx)) return;
-    this.m4.compose(
-      this.v.set(x, y, z),
-      this.q.setFromEuler(this.eu.set(-rx, a, 0, 'YXZ')),
-      this.s3.set(size, size * gait, size),
-    );
-    this.actors[0].setMatrixAt(n[0], this.m4);
-    this.c.setHSL(hash(id), 0.55, 0.5);
-    this.actors[0].setColorAt(n[0], this.c);
-    this.actorIds[0][n[0]++] = id;
+    this.figure(n, id, look, x, y, z, a, { gait, size: tall < 0.9 ? 1 : tall, tilt: -rx, deed });
   };
   /** What walkers carry, see `Life.loads`. */
   private held: number[] = [];
+  /** Answers already heard, so that each is played once. */
+  private answered = new Map<number, string>();
+  private seats = new Map<number, Seats>();
+  /** The street is closed where people listen to the mayor: nothing drives through them. */
+  private closed(x: number, z: number) {
+    for (const [id, s] of this.seats) {
+      const b = S.buildings.get(id);
+      if (!b) continue;
+      const a = this.facing(b),
+        [u, v] = [x - b.x - b.n / 2, z - b.y - b.n / 2];
+      if (shut(u * Math.cos(a) - v * Math.sin(a), u * Math.sin(a) + v * Math.cos(a), s.all, b.n)) return true;
+    }
+    return false;
+  }
+  /** Platforms in the picture tonight, with the mayor on them. Who is up there, and what each square is doing. */
+  private speakers(n: number[], near: Set<number>) {
+    const who = new Set<number>(),
+      at = new Map<number, Moment>(),
+      l: [number, number, number, number][] = [];
+    for (const c of S.cities) {
+      const s = c.charter.speech;
+      if (!s) continue;
+      const m = moment(s, S.tick);
+      if (!m.up) continue;
+      const b = [...S.buildings.values()].find((q) => q.type === 'hall' && q.city === c.id);
+      if (!b || !near.has(b.id)) continue;
+      at.set(b.id, m);
+      const rot = this.facing(b),
+        d = platform(b.n),
+        x = b.x + b.n / 2 + Math.sin(rot) * d,
+        z = b.y + b.n / 2 + Math.cos(rot) * d,
+        y = this.yBase(b.x, b.y, b.n) + 0.03;
+      l.push([x, y, z, rot]);
+      const key = `${s.at}:${m.part}`;
+      if (m.part >= 0 && this.answered.get(c.id) !== key) {
+        this.answered.set(c.id, key);
+        fire('noise', [{ k: 'answer', x, y: z, r: m.share / 100 }]);
+      }
+      if (!m.on) continue;
+      const id = s.who || -(9e6 + c.id),
+        X = x - Math.sin(rot) * 0.015,
+        Z = z - Math.cos(rot) * 0.015,
+        look = this.clothes(id),
+        act = m.talks ? 'speak' : 'idle';
+      who.add(id);
+      if (this.folks(id, look, X, y + 0.042, Z, rot, act) || this.body(id, look, X, y + 0.042, Z, rot, 1, act))
+        continue;
+      this.figure(n, id, look, X, y + 0.042, Z, rot, { who: Math.max(0, id) });
+    }
+    this.life.podiums(l);
+    return { who, at };
+  }
   /** Place of everybody who queues, as drawn: they step forward when the first one goes in. */
   private queued = new Map<number, number>();
   /** Those who have arrived: in the park, on a terrace, at the protest, in the school yard. */
@@ -4009,10 +4249,13 @@ export class View {
     const out = wide || this.wasUnder ? null : chase(this, this.life, this.bather, this.life.zoo.startle);
     const signs: [number, number, number, number][] = [],
       l = S.crowd,
-      big = this.larger * FOLK,
-      R = this.zoom * 1.5;
+      // From very close, a gathering still belongs to a building whose corner is off the picture.
+      R = Math.max(4, this.zoom * 1.5);
     if (wide || this.wasUnder) {
+      this.outdoors.draw(true, 0);
+      this.streets.draw(true, 0, signs);
       this.life.signs(signs);
+      this.life.podiums([]);
       return;
     }
     // Gatherings are counted first, so that everybody has a place in the rows.
@@ -4025,24 +4268,45 @@ export class View {
       pace = this.lapse * 2;
     for (const b of S.buildings.values())
       if (Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) <= R) near.add(b.id);
+    const rally = this.speakers(n, near);
+    this.streets.gather();
+    for (const id of [...this.seats.keys()]) if (!rally.at.has(id)) this.seats.delete(id);
+    for (const id of rally.at.keys()) {
+      const came: number[] = [],
+        passing: number[] = [];
+      for (let i = 0; i < l.length; i += 3)
+        if (l[i + 1] === id && !S.trips.has(l[i])) ((l[i + 2] & (YOUNG - 1)) === LISTENING ? came : passing).push(l[i]);
+      const s = this.seats.get(id) ?? new Seats();
+      s.fill([...came, ...passing].slice(0, HOLDS));
+      this.seats.set(id, s);
+    }
     for (let i = 0; i < l.length; i += 3)
-      if ((l[i + 2] & (YOUNG - 1)) === 1) all.set(l[i + 1], (all.get(l[i + 1]) ?? 0) + 1);
+      if ((l[i + 2] & (YOUNG - 1)) === 1 && !this.streets.out.has(l[i]))
+        all.set(l[i + 1], (all.get(l[i + 1]) ?? 0) + 1);
     for (let i = 0; i < l.length && n[0] < 5900; i += 3) {
       const id = l[i],
         b = S.buildings.get(l[i + 1]),
         young = l[i + 2] >= YOUNG,
-        act = l[i + 2] & (YOUNG - 1);
+        act = l[i + 2] & (YOUNG - 1),
+        // Whatever brought them to the town hall, they listen as well.
+        seats = this.seats.get(b?.id ?? -1),
+        hears = !!seats;
       if (
         !b ||
         S.trips.has(id) ||
         id === this.pilot.who ||
+        rally.who.has(id) ||
         out?.has(id) ||
+        this.streets.out.has(id) ||
+        act === FISHING ||
+        act === WATCHING ||
         (b.type === 'ski' && this.alps.away(id, b)) ||
         // Those who found no game go home the short way.
         (act === HUNTING && b.type === 'res') ||
         Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R
       )
         continue;
+      if (seats && seats.at(id) < 0) continue;
       const k = b.n,
         rot = this.facing(b),
         c = Math.cos(rot),
@@ -4065,7 +4329,7 @@ export class View {
         wz: number,
         v = 0.17,
         every = 11 + r2 * 9;
-      if (act > 11 || b.type === 'cabin') {
+      if ((act > 11 && !hears) || b.type === 'cabin') {
         // Hunters and hermits roam the woods around their cabin.
         [mx, mz, wx, wz, v, every] = [0, 0, 3.2, 3.2, 0.2, 26 + r2 * 20];
       } else if (b.type === 'park') [wx, wz] = [0.36 * k, 0.36 * k];
@@ -4078,9 +4342,9 @@ export class View {
       const go = stroll(id, this.lived, every, wx, wz, v);
       let x = mx + go.x,
         z = mz + go.z;
-      if (act === 1) {
-        const q = stood.get(b.id) ?? 0,
-          at = rank(q, all.get(b.id) ?? 1, k);
+      if (act === 1 || hears) {
+        const q = seats ? seats.at(id) : (stood.get(b.id) ?? 0),
+          at = seats ? place(q, seats.all, k) : rank(q, all.get(b.id) ?? 1, k);
         stood.set(b.id, q + 1);
         // In rows, but not on parade.
         x = at.x + (r2 - 0.5) * 0.03;
@@ -4099,45 +4363,48 @@ export class View {
         face = p.a + (r2 - 0.5) * 0.5;
         still = at === turn;
       }
-      const goal = act === 1 ? rot + Math.PI : face + rot,
+      // Listeners turn towards whoever speaks.
+      if (hears) face = Math.atan2(-x, platform(k) - z);
+      const goal = act === 1 && !hears ? rot + Math.PI : face + rot,
         at = this.tread.put(
           id,
           b.x + k / 2 + x * c + z * s,
           b.y + k / 2 - x * s + z * c,
           goal,
           b.id,
-          this.watched.has(b.id) ? doorOf(b) : null,
+          // Listeners come from the street, never through the platform.
+          this.watched.has(b.id) && !hears ? doorOf(b) : null,
           young ? 1 : 0,
         ),
         { x: X, z: Z, a: dir } = at,
         y =
-          open && act !== 1
+          open && act !== 1 && !hears
             ? this.yBase(b.x, b.y, k) + 0.03
             : Math.max(this.yBase(b.x, b.y, k) + 0.01, this.yRoad(X, Z) - 0.02),
+        said = hears && !at.go ? reply(id, rally.at.get(b.id) ?? HUSH) : undefined,
         gait = at.go
           ? GAIT.walk
-          : act === 1
+          : act === 1 || said === 'cheer'
             ? GAIT.cheer
-            : still || !this.beat
+            : still || hears || !this.beat
               ? GAIT.stand
               : play
                 ? GAIT.run
                 : GAIT.walk;
       const look = this.clothes(id, young, act === 10);
       if (this.pilot.on) {
-        if (this.folks(id, look, X, y, Z, dir, still && !at.go ? doing(act, id, young, b.type) : undefined)) continue;
+        if (this.folks(id, look, X, y, Z, dir, said ?? (still && !at.go ? doing(act, id, young, b.type) : undefined)))
+          continue;
       }
-      const deed = !at.go && (still || act === 1) ? pastime(act, id, young, b.type, this.look3) : undefined;
-      if (act === 1 && id % 2 && signs.length < 300) signs.push([X, y, Z, rot]);
+      const deed = said
+        ? said
+        : !at.go && (still || act === 1)
+          ? pastime(act, id, young, b.type, this.look3)
+          : undefined;
+      if (act === 1 && !hears && id % 2 && signs.length < 300) signs.push([X, y, Z, rot]);
       if (S.follow === id || S.agent?.id === id) this.circle(id, X, y, Z);
       if (this.body(id, look, X, y, Z, dir, 1, deed)) continue;
-      const own = young ? big * CHILDHOOD : big;
-      this.m4.compose(this.v.set(X, y, Z), this.q.setFromAxisAngle(this.up, dir), this.s3.set(own, own * gait, own));
-      this.actors[0].setMatrixAt(n[0], this.m4);
-      this.c.setHSL(hash(id), 0.25 + hash(id + 9) * 0.4, 0.3 + hash(id + 4) * 0.35);
-      if (act === 6) this.c.set('#23252b');
-      this.actors[0].setColorAt(n[0], this.c);
-      this.actorIds[0][n[0]++] = id;
+      this.figure(n, id, look, X, y, Z, dir, { gait });
     }
     this.queued = queued;
     this.watched = near;
@@ -4155,13 +4422,15 @@ export class View {
     for (const id of this.sites) {
       const b = S.buildings.get(id);
       if (!b || Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R) continue;
+      // At night, in a storm or without material, the site is empty.
+      if (!busy(b)) continue;
       const k = b.n,
         ground = this.yBase(b.x, b.y, k),
         floor = this.decks.get(id),
         // Nobody walks on a finished roof: at the last step they work around the building.
         open = step(b, now()) < steps(b) - 1;
       if (!floor) continue;
-      for (let i = 0; i < 2 + k && n[0] < 5900; i++) {
+      for (let i = 0; i < (b.site ? Math.min(b.site.crew, 3 + k * 2) : 2 + k) && n[0] < 5900; i++) {
         const spots = gang(floor, i, open && i % 3 !== 2, hash(id * 3 + i * 11));
         if (!spots.length) continue;
         const w = this.lived * 0.09 + i * 2.1 + id,
@@ -4179,25 +4448,51 @@ export class View {
           this.body(-(id * 16 + i), 'builder', X, y, Z, way, 1, i % 3 ? 'work' : 'note')
         )
           continue;
-        this.m4.compose(
-          this.v.set(X, y, Z),
-          this.q.setFromEuler(this.eu.set(f < 1 ? 0 : Math.abs(Math.sin(this.lived * 5 + i)) * 0.35, way, 0, 'YXZ')),
-          this.s3.set(big, f < 1 && this.beat ? big * GAIT.walk : big, big),
-        );
-        this.actors[0].setMatrixAt(n[0], this.m4);
-        this.actors[0].setColorAt(n[0], this.c.set(i % 3 ? '#e8b021' : '#e2683c'));
-        this.actorIds[0][n[0]++] = 0;
+        this.figure(n, -(id * 16 + i), 'builder', X, y, Z, way, {
+          gait: f < 1 && this.beat ? GAIT.walk : GAIT.stand,
+          tilt: f < 1 ? 0 : Math.abs(Math.sin(this.lived * 5 + i)) * 0.35,
+          who: 0,
+        });
       }
     }
-    this.gangs(n, big, R);
-    this.rescuers(R);
+    this.gangs(n, R);
+    this.outdoors.draw(false, this.lapse);
+    this.rescuers(n, R);
+    this.streets.draw(false, this.lapse, signs);
     this.life.signs(signs);
+  }
+  outdoors!: Outdoors;
+  streets!: Streets;
+  /** Somebody of this town in the street, in their own clothes, walking or not. */
+  walker(id: number, x: number, y: number, z: number, a: number, act?: Deed, walks = false) {
+    if (S.follow === id || S.agent?.id === id) this.circle(id, x, y, z);
+    const look = this.clothes(id);
+    if (this.folks(id, look, x, y, z, a, act) || this.body(id, look, x, y, z, a, 1, act)) return;
+    this.figure(this.drawn, id, look, x, y, z, a, {
+      gait: act === 'run' ? GAIT.run : walks && this.beat ? GAIT.walk : act === 'cheer' ? GAIT.cheer : GAIT.stand,
+    });
+  }
+  get zoo() {
+    return this.life.zoo;
+  }
+  /** Somebody of this town who stands still outdoors, dressed as usual. */
+  idler(id: number, x: number, y: number, z: number, a: number) {
+    this.bather(id, x, y - 0.012, z, a, GAIT.stand, this.larger * FOLK, 0);
+  }
+  /** Somebody of the trades at work: a scanned body from close by, the simple figure in the same clothes otherwise. */
+  hand(id: number, kind: Kind, x: number, y: number, z: number, a: number, act?: Deed, walks = false) {
+    if (this.body(id, kind, x, y - 0.012, z, a, 1, act)) return;
+    this.figure(this.drawn, id, kind, x, y, z, a, {
+      gait: walks && this.beat ? GAIT.walk : GAIT.stand,
+      tilt: act === 'work' ? 0.25 + Math.sin(this.lived * 4 + id) * 0.18 : 0,
+      who: 0,
+    });
   }
   /** Road crews at work: where, and until when. */
   readonly paving: { x: number; z: number; till: number }[] = [];
   /** Two workers of the road crew with their cones, for as long as the tarmac cools. */
   /** Those who got out of the vehicle, at work beside it, and the one they came for. */
-  private rescuers(R: number) {
+  private rescuers(n: number[], R: number) {
     for (const r of S.runs.values()) {
       if (!atWork(r)) continue;
       const p = pointAt(r.p, r.L),
@@ -4207,11 +4502,26 @@ export class View {
         q = S.wild.calls.find((o) => o.i === r.call);
       if (Math.abs(X - this.target.x) + Math.abs(Z - this.target.z) > R) continue;
       // They step out one after the other, on the pavement side, and stand in front of the bonnet.
-      const put = (f: number, s: number, id: number, k: Dress | Kind, turn: number, act?: Deed, lying = 0) => {
+      const put = (f: number, s: number, id: number, k: Dress | Kind, turn: number, act?: Deed, lying = 0, up = 0) => {
         const x = X + Math.sin(a) * f - Math.cos(a) * s,
           z = Z + Math.cos(a) * f + Math.sin(a) * s;
-        this.body(id, k, x, this.yRoad(x, z) - 0.012, z, a + turn, 1, act, lying);
+        const y = this.yRoad(x, z) - 0.012 + up;
+        if (!this.body(id, k, x, y, z, a + turn, 1, act, lying))
+          this.figure(n, id, k, x, y, z, a + turn, { tilt: lying, who: Math.max(0, id) });
       };
+      if (r.rider && r.lift) {
+        // Along the pavement side to the back doors, one at each end of the stretcher, then in.
+        const t = Math.min(1, r.lift / (LIFT - 0.6)),
+          f = 0.42 - Math.min(1, t / 0.75) * 0.82,
+          s = t < 0.75 ? 0.24 : 0.24 * (1 - (t - 0.75) / 0.25);
+        if (r.lift > LIFT - 0.5) continue;
+        put(f, s, -r.rider, this.clothes(r.rider), 0, undefined, 1, 0.04);
+        const x = X + Math.sin(a) * f - Math.cos(a) * s,
+          z = Z + Math.cos(a) * f + Math.sin(a) * s;
+        this.streets.beds.push({ x, y: this.yRoad(x, z), z, a });
+        for (const i of [0, 1]) put(f + (i ? 0.11 : -0.11), s, r.staff[i] ?? 9e6 + r.crew * 2 + i, kind, Math.PI);
+        continue;
+      }
       for (let i = 0; i < 2; i++)
         if (r.rest > 1 + i * 0.8)
           put(
@@ -4222,10 +4532,11 @@ export class View {
             [-1.2, 2.2][i],
             i === 0 && kind !== 'police' ? 'work' : 'note',
           );
-      if (kind === 'medic' && q?.who) put(0.42, 0.22, -q.who, this.clothes(q.who), 1.6, undefined, 1);
+      const who = q?.who || r.rider;
+      if (kind === 'medic' && who) put(0.42, 0.22, -who, this.clothes(who), 1.6, undefined, 1);
     }
   }
-  private gangs(n: number[], big: number, R: number) {
+  private gangs(n: number[], R: number) {
     const t = performance.now() / 1000;
     for (let g = this.paving.length - 1; g >= 0; g--) {
       const m = this.paving[g];
@@ -4240,14 +4551,10 @@ export class View {
           a = [1.9, -1.2, -2.3][i],
           y = this.yRoad(X, Z) - 0.012;
         if (this.body(-(g * 8 + i + 9e6), 'builder', X, y, Z, a, 1, i < 2 ? 'work' : 'note')) continue;
-        this.m4.compose(
-          this.v.set(X, y, Z),
-          this.q.setFromEuler(this.eu.set(i < 2 ? Math.abs(Math.sin(this.lived * 5 + i)) * 0.35 : 0, a, 0, 'YXZ')),
-          this.s3.setScalar(big),
-        );
-        this.actors[0].setMatrixAt(n[0], this.m4);
-        this.actors[0].setColorAt(n[0], this.c.set(i < 2 ? '#e8b021' : '#e2683c'));
-        this.actorIds[0][n[0]++] = 0;
+        this.figure(n, -(g * 8 + i + 9e6), 'builder', X, y, Z, a, {
+          tilt: i < 2 ? Math.abs(Math.sin(this.lived * 5 + i)) * 0.35 : 0,
+          who: 0,
+        });
       }
     }
   }
@@ -4267,6 +4574,7 @@ export class View {
     for (const a of this.actors) a.visible = !on;
     this.beams.visible = !on;
     this.people.hide(on);
+    this.plaques.hide(on);
     this.traffic.hide(on);
     this.life.underground(on);
   }
@@ -4384,6 +4692,8 @@ export class View {
         this.rounds = o;
       }
       this.life.update(sec, uni.night.value);
+      this.relief.frame(S.buildings.values(), this.target.x, this.target.z, this.pilot.on ? 1e9 : this.zoom);
+      this.legends.update(sec, this.look3, this.wasUnder);
       this.life.gale.update(sec, t, this.zoom, this.target);
       this.climate(sec);
       if (this.frames % 900 === 0) {
@@ -4555,17 +4865,25 @@ export class View {
           this.fume.setXYZW(ns, tone, tone, tone * 1.02, 0.5 * Math.min(1, f * 9) * (1 - f) ** 1.4);
           this.smoke.setMatrixAt(ns++, this.m4);
         }
+    // Gas and smoke in the street, close to the ground.
+    for (const [x, y, z, size, f] of this.streets.puffs) {
+      if (ns >= this.smoke.instanceMatrix.count) break;
+      this.m4.compose(this.v.set(x, y, z), this.q.identity(), this.s3.setScalar(size * 2));
+      this.fume.setXYZW(ns, 0.93, 0.94, 0.92, 0.55 * Math.min(1, f * 6) * (1 - f));
+      this.smoke.setMatrixAt(ns++, this.m4);
+    }
     this.fume.needsUpdate = true;
     this.smoke.count = ns;
     this.smoke.instanceMatrix.needsUpdate = true;
     this.blaze.time.value = sec % 1000;
     this.blaze.lean.value = 0.45 * S.weather.wind * Math.cos(S.weather.dir + this.yaw);
-    this.hearths.forEach(([x, y, zz, s], i) => {
+    const lit = this.streets.fires.length ? [...this.hearths, ...this.streets.fires].slice(0, FIRES) : this.hearths;
+    lit.forEach(([x, y, zz, s], i) => {
       this.flames.setMatrixAt(i, this.m4.makeScale(s * 0.36, s * 0.52, s * 0.36).setPosition(x, y, zz));
     });
-    this.flames.count = this.hearths.length;
+    this.flames.count = lit.length;
     this.flames.instanceMatrix.needsUpdate = true;
-    this.life.soot(this.hearths, sec);
+    this.life.soot(lit, sec);
     this.fall(W, live, sec);
     this.splash(W, live, sec);
     // Shadows refresh one frame in three, and on every camera move. Far away, trees are simplified.

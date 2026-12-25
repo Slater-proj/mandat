@@ -40,6 +40,7 @@ import {
   shelter,
 } from './battle.ts';
 import { no, ok, type Result } from './commands.ts';
+import { stepOut } from './garrison.ts';
 import type { City, Unit, World } from './world.ts';
 
 interface Lead {
@@ -110,7 +111,8 @@ const ground = (w: World): Ground => ({
 export const leadOf = (w: World, u: Unit): Lead | undefined => {
   const l = all(w).get(u.id);
   if (l && w.tick - l.at <= SILENT) return l;
-  if (l) all(w).delete(u.id);
+  // Kept until the barrel has cooled down: letting go and taking over again does not reload anything.
+  if (l && w.tick >= Math.max(l.until, l.nade)) all(w).delete(u.id);
   return undefined;
 };
 /** Nothing solid between two points, except where the shot comes from and what it aims at. */
@@ -130,7 +132,8 @@ export function lead(w: World, c: City, q: Extract<Command, { k: 'lead' }>): Res
   if (!u || u.city !== c.id) return no('Cette unité n’est plus sous vos ordres');
   if (!r) return no('Cette unité ne se dirige pas à la main');
   if (q.off) {
-    all(w).delete(u.id);
+    const l = all(w).get(u.id);
+    if (l) l.at = w.tick - SILENT - 1;
     return ok('');
   }
   if (!inMap(Math.floor(q.x), Math.floor(q.y))) return no('');
@@ -141,6 +144,8 @@ export function lead(w: World, c: City, q: Extract<Command, { k: 'lead' }>): Res
   if (land >= 0 && land !== c.id && land !== foe && !c.allies.includes(land))
     return no(`Demi-tour : ce territoire appartient à ${w.cities[land].name}`);
   let l = all(w).get(u.id);
+  // Led in person, a squad comes out first.
+  if (u.fort) stepOut(w, u);
   if (!l)
     all(w).set(
       u.id,
@@ -159,6 +164,7 @@ export function lead(w: World, c: City, q: Extract<Command, { k: 'lead' }>): Res
         build: 0,
       }),
     );
+  else if (w.tick - l.at > SILENT) [l.x, l.y] = [u.x, u.y];
   l.at = w.tick;
   l.s = q.s;
   l.squad = q.squad ?? l.squad;
@@ -247,7 +253,7 @@ function fire(w: World, u: Unit, l: Lead, r: LeadRule, foe: number, q: Extract<C
     skill = VETERANCY[vetOf(u.xp)].dmg;
   if (prey && prey.city === foe) {
     const k = UNITS[u.k].vs[UNITS[prey.k].skin] ?? 1;
-    if (!k || d2(from, prey) > r.range + 1 || (!r.arc && !clear(w, from, prey, 0))) return no('');
+    if (!k || d2(from, prey) > r.range + 1 || (!r.arc && !clear(w, from, prey, prey.fort))) return no('');
     l.left -= n;
     if (r.blast) blast(w, prey.x, prey.y, r.blast, r.dmg * skill, u);
     else inflict(w, u, prey, n * r.dmg * k * skill * shelter(w, prey));

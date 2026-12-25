@@ -8,10 +8,8 @@ export const GAIT = { stand: 1, walk: 1.01, run: 1.02, cheer: 1.03 };
  */
 export const FOLK = 0.64;
 export const CARS = 1.08;
-/** The way of walking (see `gait` in HUMOURS) is told by its depth compared with its width. */
-export const MANNER = 0.01;
 export const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const hash = (n: number) => {
+export const hash = (n: number) => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
 };

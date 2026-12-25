@@ -14,16 +14,18 @@ import {
   TICKS_PER_HOUR,
   WATER,
 } from '@mandat/shared';
-import { call, callsHourly, callsTick, ready, serve } from './calls.ts';
+import { admit, call, callsHourly, callsTick, ready, serve } from './calls.ts';
 import { die } from './city.ts';
 import { pace } from './director.ts';
 import { alarm, douse, fight, firesHourly, ignite, igniteTree, putOut, wetSky } from './fire.ts';
+import { runoff } from './forestry.ts';
 import { fall } from './nature.ts';
 import { served } from './orbit.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { claim } from './purse.ts';
 import { clamp } from './rng.ts';
+import { lookAround, pass, roundsHourly } from './rounds.ts';
 import { reached } from './terrain.ts';
 import type { Agent, Building, City, Crew, World } from './world.ts';
 
@@ -164,6 +166,7 @@ export function crewsTick(w: World) {
   }
 }
 const retire = (w: World, k: Crew) => {
+  if (k.rider) admit(w, k);
   w.crews = w.crews.filter((q) => q !== k);
 };
 function groundTick(w: World, k: Crew) {
@@ -172,9 +175,16 @@ function groundTick(w: World, k: Crew) {
     const i = k.path.shift()!;
     k.x = cx(i);
     k.y = cy(i);
+    if (k.k === 'patrol') pass(w, i);
   }
   if (k.path.length) return;
   if (k.back || k.k === 'plow') return retire(w, k);
+  if (k.k === 'patrol' && !k.call) {
+    k.busy = true;
+    if (--k.left > 0) return;
+    lookAround(w, k);
+    return goHome(w, k);
+  }
   if (k.call && w.calls.find((q) => q.id === k.call)?.k !== 'fire') {
     k.busy = true;
     if (--k.left > 0) return;
@@ -288,7 +298,8 @@ export function floodHourly(w: World) {
               : 0) +
       melt * 1.4,
   );
-  const target = w.opts.floods ? clamp(((w.wet - 80) / 13) * Math.min(1.4, w.opts.floods), 0, 2) : 0,
+  // Hills laid bare send the rain down at once.
+  const target = w.opts.floods ? clamp(((w.wet * runoff(w) - 80) / 13) * Math.min(1.4, w.opts.floods), 0, 2) : 0,
     before = Math.floor(w.flood + 0.25);
   w.flood = Math.round(clamp(w.flood + clamp(target - w.flood, -0.05, 0.09), 0, 2) * 1000) / 1000;
   const level = Math.floor(w.flood + 0.25);
@@ -498,6 +509,7 @@ export { alarm, douse, firesHourly, ignite, igniteTree };
 export function hazardsHourly(w: World) {
   firesHourly(w);
   callsHourly(w);
+  roundsHourly(w);
   floodHourly(w);
   plows(w);
 }

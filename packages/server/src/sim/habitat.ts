@@ -2,7 +2,23 @@
  * What the land offers to wild animals: fodder that grows with the seasons and runs out when too many graze,
  * shelter, water, and everything people do to it. Sensed on blocks of 4 by 4 cells, once a day.
  */
-import { ANIMALS, type Animal, ASH, CELLS, cx, cy, idx, inMap, MAP, onResize, TREELINE, WATER } from '@mandat/shared';
+import {
+  ANIMALS,
+  type Animal,
+  ASH,
+  CELLS,
+  cx,
+  cy,
+  idx,
+  inMap,
+  KEPT,
+  MAP,
+  onResize,
+  planOf,
+  TREELINE,
+  UNMOWN,
+  WATER,
+} from '@mandat/shared';
 import { clamp } from './rng.ts';
 import type { World } from './world.ts';
 
@@ -43,6 +59,8 @@ function yieldOf(w: World, i: number) {
     base = t === 0 ? 105 : t === 3 ? 90 : 130;
   return (
     (w.zone[i] ? 0.5 : 1) *
+    // A lawn mown short feeds nobody.
+    (w.lawn[i] && w.lawn[i] < UNMOWN ? 0.6 : 1) *
     (w.burn[i] >= ASH ? 1.2 : w.burn[i] ? 0 : 1) *
     base *
     (w.height[i] > TREELINE + 4 ? 0.08 : w.height[i] > 14 ? 0.4 : 1)
@@ -102,6 +120,8 @@ export function sense(w: World) {
     if (w.tree[i]) H.tree[b] += 1 / n;
     H.human[b] += ((road ? (road === 3 ? 3 : 1.3) : 0) + w.noise[i] / 90) / n;
     H.foul[b] += w.pollution[i] / 70 / n;
+    // Nobody works in a protected forest, and walkers keep to the paths.
+    if (planOf(w.wood[i]) === KEPT) H.human[b] -= 0.4 / n;
     if (w.height[i] < WATER) H.water[b] += 1 / n;
     H.high[b] += w.height[i] / n;
   }
@@ -125,7 +145,7 @@ export function sense(w: World) {
             H.food[b] *= 1.15;
           }
   for (const k of ['food', 'tree', 'human', 'trash', 'foul', 'water'] as const)
-    for (let b = 0; b < BLOCKS; b++) H[k][b] = Math.min(1, H[k][b]);
+    for (let b = 0; b < BLOCKS; b++) H[k][b] = clamp(H[k][b], 0, 1);
 }
 /** Is there water next to this block? */
 function shore(w: World, b: number) {

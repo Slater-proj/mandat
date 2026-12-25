@@ -3,6 +3,7 @@ import { type BType, BUILDINGS, type Command, cx, cy, idx, inMap, MAP, type Powe
 import { apply, no, ok, type Result } from './commands.ts';
 import { addHerd } from './fauna.ts';
 import { cityNear, douse, ignite, igniteTree, quake } from './hazards.ts';
+import { conjure } from './legends.ts';
 import { impose } from './nature.ts';
 import { clamp } from './rng.ts';
 import { speciesAt } from './terrain.ts';
@@ -25,6 +26,8 @@ const ALLOWED = new Set<Command['k']>([
   'wall',
   'mend',
   'roadworks',
+  'forest',
+  'wild',
   'duty',
   'dispatch',
   'plu',
@@ -70,12 +73,13 @@ export function godApply(w: World, home: City, cmd: Command, p?: Player): Result
       }
   const money = c.money,
     secret = c.secret,
-    dirt = c.dirt;
+    dirt = c.dirt,
+    soil = c.soil;
   c.money = 1e9;
   w.divine = true;
   const res = cmd.k === 'annex' ? ok('Terres rattachées') : apply(w, c, cmd, p);
   w.divine = false;
-  Object.assign(c, { money, secret, dirt });
+  Object.assign(c, { money, secret, dirt, soil });
   return { ...res, cost: 0 };
 }
 const SKIES: Partial<Record<Power, Weather>> = { sun: 'clear', rain: 'rain', snow: 'snow', storm: 'storm' };
@@ -135,6 +139,8 @@ export function miracle(w: World, power: Power, x: number, y: number): Result {
       w.flood = 0;
       w.flooded.clear();
       return ok('Tout s’apaise');
+    case 'legend':
+      return conjure(w, '', x, y);
     case 'gold':
       c.money += 50000;
       return ok(`${c.name} n’en revient pas`);

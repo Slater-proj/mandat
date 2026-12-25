@@ -62,6 +62,7 @@ import type { View } from '../view/view.ts';
 import { Sky, Ultimatum } from './alert.tsx';
 import { BenchCard } from './bench.tsx';
 import { dayNow, days, eur, nf, plural, SEASONS, short, since } from './bits.tsx';
+import { Tribune } from './charter.tsx';
 import { DebateStage } from './civic.tsx';
 import { Command } from './command.tsx';
 import { Glory } from './crafts.tsx';
@@ -73,11 +74,13 @@ import { type Find, Finder, Nav } from './nav.tsx';
 import { Info, LAYERS, Layers, NewsList, net, Panels } from './panels.tsx';
 import { Climb, Controls, Gate } from './pilot.tsx';
 import { Drawing } from './plan.tsx';
+import { crated } from './plunder.tsx';
 import { LapseBar } from './power.tsx';
 import { SceneDialog, sceneOpen, Tracker } from './quest.tsx';
 import { Pins } from './rescue.tsx';
 import { SKY } from './sky.tsx';
 import { StreetSheet } from './street.tsx';
+import { March } from './unrest.tsx';
 
 type Ico = typeof I.X;
 const PICO: Record<Power, Ico> = {
@@ -87,6 +90,7 @@ const PICO: Record<Power, Ico> = {
   quake: I.Activity,
   bolt: I.Zap,
   flood: I.Waves,
+  legend: I.Ghost,
   calm: I.Heart,
   gold: I.Coins,
   joy: I.PartyPopper,
@@ -360,6 +364,13 @@ const CATS: Cat[] = [
         desc: 'Les arbres filtrent l’air.',
       },
       {
+        t: { k: 'forest', v: 3 },
+        name: 'Coupes et réserves',
+        icon: I.Axe,
+        cost: 'gratuit',
+        desc: 'Encadrez une forêt et dites ce qu’on y coupe : un arbre par-ci par-là, tout, ou rien.',
+      },
+      {
         t: { k: 'annex' },
         name: 'Acheter',
         icon: I.Flag,
@@ -513,12 +524,12 @@ function LayerButton() {
 }
 /** The marvel that already stands, or is being built, somewhere on the map: there is one of each. */
 const standing = (t: Tool): BuildingDTO | undefined =>
-  t.k === 'build' && isMarvel(t.type)
+  t.k === 'build' && isMarvel(t.type) && !crated(t.type)
     ? [...S.buildings.values()].find((b) => b.type === t.type && b.st !== 2)
     : undefined;
 /** The ambition still missing for a monument, or ''. */
 function locked(t: Tool): string {
-  if (t.k !== 'build' || isGod()) return '';
+  if (t.k !== 'build' || isGod() || crated(t.type)) return '';
   const k = GIFTS[t.type as BType],
     n = NEEDS[t.type as BType],
     c = myCity();
@@ -528,7 +539,9 @@ function locked(t: Tool): string {
 /** Where the marvel already is, for its button. */
 const whose = (t: Tool) => {
   const b = standing(t);
-  return b ? (S.cities[b.city]?.name ?? 'Déjà bâtie') : '';
+  if (t.k === 'build' && crated(t.type)) return 'En caisses : gratuit';
+  const l = t.k === 'build' && S.plunder.loot.find((q) => q.t === t.type && !q.b);
+  return b ? (S.cities[b.city]?.name ?? 'Déjà bâtie') : l ? (S.cities[l.to]?.name ?? '') : '';
 };
 /** Takes a tool, or puts it back. A locked building leads to the craft that opens it. */
 function take(t: Cat['tools'][number], held = false, view?: View) {
@@ -1061,10 +1074,12 @@ export function App({ view }: { view: View }) {
       <StreetSheet />
       <LorrySheet />
       <Sky />
+      <March view={view} />
       <Ultimatum />
       <Crisis />
       <SceneDialog />
       <DebateStage />
+      <Tribune view={view} />
       <LapseBar />
       <Gate view={view} />
       <Report view={view} />

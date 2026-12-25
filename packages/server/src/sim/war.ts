@@ -19,12 +19,15 @@ import {
 } from '@mandat/shared';
 import { absorb, fall, scarred, tide } from './ages.ts';
 import { despair } from './atom.ts';
-import { atWar, cell, d2, enemyOf, flies, hall, isLand, isSea, mid, post, side, unitsOf } from './battle.ts';
+import { atWar, cell, d2, enemyOf, flies, hall, hostile, isLand, isSea, mid, post, side, unitsOf } from './battle.ts';
 import { release, ruleOver, subdue } from './bonds.ts';
 import { fame, learn, lockOf, mayorOf, talent, unitLock } from './crafts.ts';
 import { openCrisis, rel } from './crises.ts';
+import { closed, heldBy, isFoot, nooks, roomLeft, stepOut, vacate } from './garrison.ts';
 import { belligerence, feudOf, grudge, tale } from './heritage.ts';
+import { has, lever } from './levers.ts';
 import { remember } from './people.ts';
+import { victory } from './plunder.ts';
 import { impeach } from './politics.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
@@ -40,7 +43,7 @@ export const might = (w: World, c: number) =>
 /** Units housed or under construction, and room for them, per kind of base. */
 export function slots(w: World, c: City): Record<Base, [number, number]> {
   const n = Object.fromEntries(BASES.map((b) => [b, 0])) as Record<Base, number>,
-    more = regimeAt(c.rule).slots;
+    more = regimeAt(c.rule).slots * lever(c, 'slots');
   for (const u of unitsOf(w, c.id)) if (w.buildings.get(u.base)?.type !== 'hall') n[UNITS[u.k].base]++;
   for (const q of c.queue) n[UNITS[q.k].base]++;
   return Object.fromEntries(
@@ -55,6 +58,7 @@ export const unitCost = (w: World, c: City, k: UnitKind) =>
       (c.stock.weapons >= armsFor(k) ? 0.68 : 1) *
       (talent(w, c, 'quarter') ? 0.88 : 1) *
       regimeAt(c.rule).army *
+      lever(c, 'units') *
       (c.policies.includes('conscription') && UNITS[k].skin === 'foot' ? 0.67 : 1) *
       (flies({ k } as Unit) && knows(c, 'drones') ? 0.7 : 1),
   );
@@ -93,7 +97,8 @@ export function unqueue(c: City, id: number): boolean {
 export function produce(w: World) {
   for (const c of w.cities) {
     if (!c.queue.length) continue;
-    const speed = regimeAt(c.rule).drill * (atWar(w, c.id) ? 1.6 : 1) * (talent(w, c, 'drill') ? 1.25 : 1),
+    const speed =
+        regimeAt(c.rule).drill * lever(c, 'drill') * (atWar(w, c.id) ? 1.6 : 1) * (talent(w, c, 'drill') ? 1.25 : 1),
       busy = new Set<number>();
     for (const q of [...c.queue]) {
       const b = w.buildings.get(q.base);
@@ -134,6 +139,9 @@ export function enlist(w: World, c: City, k: UnitKind, b: Building, share = 1): 
     mode: 'base',
     xp: talent(w, c, 'elite') ? 30 : 0,
     sup: 0,
+    fort: 0,
+    dug: 0,
+    cut: 0,
     ord: null,
   };
   w.units.set(u.id, u);
@@ -167,16 +175,33 @@ export function order(
     l = [...new Set(o.ids)].map((i) => w.units.get(i)).filter((u): u is Unit => !!u && u.city === c.id);
   if (!l.length) return 'Aucune unité à vous dans ce groupe';
   if (o.v === 'free') {
-    for (const u of l) u.ord = null;
+    for (const u of l) {
+      // Headquarters inherits the houses they hold; in peace, everybody goes home.
+      if (u.fort && war && u.ord) u.ord.hq = true;
+      else {
+        if (u.fort) stepOut(w, u);
+        u.ord = null;
+      }
+    }
     return '';
   }
+  if (o.v === 'leave') {
+    if (!l.some((u) => u.fort)) return 'Ces unités ne tiennent aucun bâtiment';
+    for (const u of l)
+      if (u.fort) {
+        stepOut(w, u);
+        u.ord = { ...stay(u), k: 'hold', dx: 0, dy: 0, foe: 0, target: 0 };
+      }
+    return '';
+  }
+  if (o.v === 'enter') return shelterIn(w, c, l, o.target ?? 0);
   if (o.v === 'hold') {
-    for (const u of l) if (u.k !== 'air') u.ord = { ...stay(u), k: 'hold', dx: 0, dy: 0, foe: 0, target: 0 };
+    for (const u of l) if (u.k !== 'air' && !u.fort) u.ord = { ...stay(u), k: 'hold', dx: 0, dy: 0, foe: 0, target: 0 };
     return '';
   }
   const prey = o.foe ? w.units.get(o.foe) : undefined,
     b = o.target ? w.buildings.get(o.target) : undefined;
-  if ((prey && prey.city !== foe) || (b && b.city !== foe)) return 'Cette cible n’est pas ennemie';
+  if ((prey && prey.city !== foe) || (b && !hostile(w, b, c.id, foe))) return 'Cette cible n’est pas ennemie';
   if ((o.foe && !prey) || (o.target && !b)) return 'La cible n’existe plus';
   const at = prey ?? (b ? mid(b) : o.x !== undefined && o.y !== undefined ? { x: o.x, y: o.y } : null);
   if (!at) return 'Désignez un endroit';
@@ -189,6 +214,7 @@ export function order(
     if (isSea(u) !== w.isWater(i) && !flies(u) && !prey && !b) continue;
     if (u.k === 'air' && o.v !== 'attack') continue;
     if (prey && UNITS[u.k].vs[UNITS[prey.k].skin] === 0) continue;
+    if (u.fort) stepOut(w, u);
     const s = stay(u);
     u.ord = {
       k: o.v,
@@ -203,6 +229,65 @@ export function order(
   }
   return n ? '' : 'Ces unités ne peuvent pas aller là';
 }
+/** Somebody else's soldiers are in there. */
+const lost = (w: World, b: Building, me: number) => {
+  const h = heldBy(w, b.id);
+  return h >= 0 && h !== me;
+};
+/** Sends troops on foot into a building, and those it cannot take into the ones around it. */
+function shelterIn(w: World, c: City, l: Unit[], id: number): string {
+  const b = w.buildings.get(id);
+  if (!b) return 'Désignez un bâtiment';
+  const why = closed(w, c, b);
+  if (why) return why;
+  const foot = l.filter((u) => isFoot(u) && u.fort !== b.id);
+  if (!foot.length)
+    return l.some((u) => u.fort) ? 'Ils y sont déjà' : 'Seules les troupes à pied entrent dans un bâtiment';
+  // An assault takes everybody it can get; a house to hold only takes as many as it has room for.
+  const taken = lost(w, b, c.id),
+    due = new Map<number, number>();
+  for (const u of w.units.values())
+    if (u.city === c.id && !u.fort && u.ord?.k === 'enter' && !l.includes(u))
+      due.set(u.ord.target, (due.get(u.ord.target) ?? 0) + 1);
+  const spots = taken
+    ? [b]
+    : [
+        b,
+        ...nooks(
+          w,
+          mid(b).x,
+          mid(b).y,
+          5,
+          (q) =>
+            q !== b &&
+            !closed(w, c, q) &&
+            !lost(w, q, c.id) &&
+            (q.city !== c.id || BUILDINGS[q.type].cat !== 'zone' || b.type === q.type),
+        ),
+      ];
+  let n = 0,
+    at = 0,
+    room = taken ? foot.length : Math.max(0, roomLeft(w, b) - (due.get(b.id) ?? 0));
+  for (const u of foot) {
+    while (room <= 0 && ++at < spots.length) room = roomLeft(w, spots[at]) - (due.get(spots[at].id) ?? 0);
+    if (room <= 0) break;
+    room--;
+    n++;
+    if (u.fort) stepOut(w, u);
+    const m = mid(spots[at]);
+    u.ord = {
+      ...stay(u),
+      k: 'enter',
+      x: Math.floor(m.x),
+      y: Math.floor(m.y),
+      dx: 0,
+      dy: 0,
+      foe: 0,
+      target: spots[at].id,
+    };
+  }
+  return n ? '' : 'Plus de place dans ce bâtiment ni autour';
+}
 const stay = (u: Unit) => {
   const i = cell(u);
   return { x: cx(i), y: cy(i), fx: cx(i), fy: cy(i) };
@@ -210,7 +295,10 @@ const stay = (u: Unit) => {
 
 /** Militia: volunteer citizens, raised for the length of a war and then returned to civilian life. Defending is easier than attacking. */
 export const militia = (c: City, defends: boolean) =>
-  Math.min(24, Math.floor((c.pop / (defends ? 80 : 170)) * (c.policies.includes('conscription') ? 2 : 1)));
+  Math.min(
+    24,
+    Math.floor((c.pop / (defends ? 80 : 170)) * (c.policies.includes('conscription') ? 2 : 1) * lever(c, 'militia')),
+  );
 function levy(w: World, c: City, defends: boolean) {
   const H = hall(w, c.id);
   if (!H) return;
@@ -237,6 +325,7 @@ export function canDeclare(w: World, c: City, o: City): string {
   if (Math.max(c.truce, o.truce) > w.day) return `Trêve encore ${Math.max(c.truce, o.truce) - w.day} jours`;
   if (o.pop < 60) return 'Cette ville est trop petite pour être une menace';
   if (!unitsOf(w, c.id).length) return 'Vous n’avez pas d’armée';
+  if (has(c, 'peace') && !w.divine) return 'Votre charte l’interdit : « Ville de paix »';
   return '';
 }
 export function declareWar(w: World, a: City, b: City, goal: Goal) {
@@ -306,6 +395,7 @@ export function endWar(w: World, k: War, winner: number, why: string) {
     c.strikes = [];
     c.stance = 'guard';
     c.crises = c.crises.filter((q) => q.key !== 'peace');
+    vacate(w, c.id);
     for (const u of unitsOf(w, c.id)) {
       u.ord = null;
       if (w.buildings.get(u.base)?.type === 'hall') w.units.delete(u.id);
@@ -323,6 +413,7 @@ export function endWar(w: World, k: War, winner: number, why: string) {
     for (const c of [A, B]) w.say(c.id, 'war', `Cessez-le-feu entre ${A.name} et ${B.name} : ${why}`, { big: true });
     return;
   }
+  victory(w, w.cities[winner], w.cities[enemyOf(k, winner)], winner !== k.a);
   fame(w, mayorOf(w, w.cities[winner]), 150);
   learn(w, w.cities[winner], 'arms', 60);
   const W = w.cities[winner],

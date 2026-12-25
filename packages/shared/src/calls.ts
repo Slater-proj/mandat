@@ -101,6 +101,20 @@ export const CALLS = {
     work: 0.7,
     late: 'Un baigneur a failli se noyer, faute de secours',
   },
+  march: {
+    name: 'Manifestation',
+    need: ['police'],
+    hours: 7,
+    work: 3,
+    late: 'Le cortège a défilé sans voir un seul uniforme',
+  },
+  squat: {
+    name: 'Évacuation d’un squat',
+    need: ['police'],
+    hours: 20,
+    work: 2,
+    late: 'L’évacuation du squat n’a pas eu lieu, faute de patrouille',
+  },
 } satisfies Record<string, CallDef>;
 export type CallKind = keyof typeof CALLS;
 export const callDef = (k: CallKind): CallDef => CALLS[k];

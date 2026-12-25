@@ -12,13 +12,16 @@ import { lockOf, priceHere } from './crafts.ts';
 import { revenue } from './finance.ts';
 import { tale } from './heritage.ts';
 import { remember } from './people.ts';
+import { cratesOf, packedBy } from './plunder.ts';
 import { clamp } from './rng.ts';
 import { outside } from './sky.ts';
 import type { Building, City, World } from './world.ts';
 
 /** The town that has it, builds it, or is putting money aside for it. A ruin gives the right back to everybody. */
 export function holderOf(w: World, t: MarvelId): City | undefined {
-  return w.cities.find((c) => w.of(c.id, t).some((b) => !b.dead) || c.projects.some((q) => q.type === t));
+  return (
+    w.cities.find((c) => w.of(c.id, t).some((b) => !b.dead) || c.projects.some((q) => q.type === t)) ?? packedBy(w, t)
+  );
 }
 /** Marvels of each town, kept as long as no building changes: every stroller asks at the weekend. */
 const known = new WeakMap<World, { v: number; by: Building[][] }>();
@@ -34,6 +37,8 @@ export function marvelsOf(w: World, city: number): Building[] {
 }
 /** Why this town may not start it, or ''. */
 export function marvelIssue(w: World, c: City, t: MarvelId): string {
+  // What came in crates may be put up again at any time.
+  if (cratesOf(w, c, t)) return '';
   const o = holderOf(w, t);
   if (o)
     return o.id === c.id

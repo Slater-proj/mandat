@@ -17,6 +17,7 @@ import {
   mindFrom,
   mindOf,
 } from '@mandat/shared';
+import { has } from './levers.ts';
 import { clamp } from './rng.ts';
 import type { Agent, City, World } from './world.ts';
 
@@ -45,9 +46,22 @@ export function mindOfAgent(a: Agent): MindId {
   for (const k of Object.keys(USUAL) as (keyof typeof USUAL)[]) t[k] += 50 - USUAL[k];
   return mindFrom(t);
 }
+/** What helps to keep each promise. */
+const BUILT_FOR: Record<string, readonly BType[]> = {
+  healthcare: ['clinic', 'hospital'],
+  schooling: ['school'],
+  safety: ['police'],
+  transport: ['bus'],
+  greenCity: ['park'],
+  culture: ['culture', 'stadium', 'park'],
+  roots: ['temple'],
+};
 /** How much sooner than others this town wants a building: its culture, then whoever runs it. */
 export const taste = (c: City, t: BType) =>
-  (cultureOf(c.folk).wants[t] ?? 1) * (c.player ? 1 : (mindOf(c.mind).wants[t] ?? 1));
+  (cultureOf(c.folk).wants[t] ?? 1) *
+  (c.player ? 1 : (mindOf(c.mind).wants[t] ?? 1)) *
+  // A mayor who gave their word in public builds what keeps it.
+  (c.charter.vow && BUILT_FOR[c.charter.vow.p]?.includes(t) ? 1.35 : 1);
 /** Appetite for war and trade, 1 being ordinary. */
 export const belligerence = (c: City) => Math.min(2.6, cultureOf(c.folk).war * mindOf(c.mind).war);
 export const commerce = (c: City) => cultureOf(c.folk).trade * (c.player ? 1 : mindOf(c.mind).trade);
@@ -72,7 +86,7 @@ export function grudge(w: World, c: City, o: number, v: number, cause: CauseId) 
   const f = feudOf(c, o);
   if (f) {
     // A war or a yoke overshadows an old story of hedges.
-    if (cause !== f.cause && (cause === 'yoke' || cause === 'defeat')) f.cause = cause;
+    if (cause !== f.cause && (cause === 'yoke' || cause === 'defeat' || cause === 'loot')) f.cause = cause;
     if (cause === 'war') f.wars++;
     return;
   }
@@ -167,6 +181,8 @@ export function mainFaith(w: World, c: City): number {
   const top = n.indexOf(Math.max(...n.slice(1)), 1);
   return n[top] > 0 ? top : 0;
 }
+/** How a charter sounds next door. */
+const welcome = (c: City) => (has(c, 'peace') ? 6 : 0) + (has(c, 'asylum') ? 3 : 0) - (has(c, 'levy') ? 4 : 0);
 export function heritageDaily(w: World) {
   for (const c of w.cities) {
     if (!c.founded) continue;
@@ -176,7 +192,7 @@ export function heritageDaily(w: World) {
     // Neighbours drift towards what they have in common, or not, minus what they hold against each other.
     for (const o of w.cities) {
       if (o === c || !o.founded || w.wars.some((k) => [k.a, k.b].includes(c.id) && [k.a, k.b].includes(o.id))) continue;
-      const rest = 60 - gulf(c.folk, o.folk) * 26 - (c.rancor[o.id] ?? 0) * 0.35,
+      const rest = 60 - gulf(c.folk, o.folk) * 26 - (c.rancor[o.id] ?? 0) * 0.35 + welcome(c) + welcome(o),
         d = rest - c.relations[o.id];
       if (Math.abs(d) > 4) c.relations[o.id] = clamp(c.relations[o.id] + Math.sign(d) * 0.4);
     }

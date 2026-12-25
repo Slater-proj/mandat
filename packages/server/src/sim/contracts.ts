@@ -88,7 +88,7 @@ export function contractsDaily(w: World) {
     if (k.until > w.day) continue;
     const l = Object.keys(k.bids)
       .map(Number)
-      .filter((i) => w.cities[i].money >= k.bids[i])
+      .filter((i) => w.cities[i].founded && w.cities[i].money >= k.bids[i])
       .sort((a, b) => k.scores[b] - k.scores[a]);
     if (!l.length) {
       k.winner = 99;

@@ -973,7 +973,7 @@ export function bus() {
   coach(k);
   return k.build();
 }
-/** Passer-by: 1 skin, 2 hair, 3 trousers, 4 clothes, 5 dress, 6 backpack, 7 long hair. The shader picks each look and animates walking. */
+/** Passer-by, in parts: see COLOURS in figures.ts, whose shader dresses each of them and makes them walk. */
 export function walker(face = false) {
   const k = new Kit(),
     // Lit as something round: a thigh with five flat sides would look like a crate.
@@ -1010,14 +1010,18 @@ export function walker(face = false) {
     };
   for (const s of [-1, 1]) {
     k.tag(3, s * 0.55, 0.082);
-    limb(s * 0.0135, 0.008, 0, 0.0085, 0.0125, 0.078);
-    k.tag(8, s * 0.55, 0.082).box(s * 0.0135, 0, 0.005, 0.016, 0.011, 0.031, '#2a2624');
-    k.tag(4, s * -0.5, 0.135);
+    limb(s * 0.0135, 0.045, 0, 0.0104, 0.0125, 0.041);
+    k.tag(16, s * 0.55, 0.082);
+    limb(s * 0.0135, 0.008, 0, 0.0085, 0.0104, 0.037);
+    k.tag(17, s * 0.55, 0.082).box(s * 0.0135, 0, 0.005, 0.016, 0.011, 0.031, '#2a2624');
+    k.tag(18, s * -0.5, 0.135);
     limb(s * 0.0325, 0.092, 0, 0.0075, 0.0095, 0.042);
     // The round of the shoulder, joined to the body whatever the swing of the arm.
     ball(0.0112, s * 0.0305, 0.134, 0, 1, 0.92, 1);
+    k.tag(19, s * -0.5, 0.135);
+    limb(s * 0.0325, 0.0765, 0, 0.0061, 0.0068, 0.0165);
     k.tag(1, s * -0.5, 0.135);
-    limb(s * 0.0325, 0.07, 0, 0.006, 0.0068, 0.023);
+    limb(s * 0.0325, 0.066, 0, 0.0048, 0.0061, 0.011);
   }
   k.tag(4);
   const t = new T.CylinderGeometry(0.0285, 0.0215, 0.062, face ? 14 : 8);
@@ -1046,7 +1050,6 @@ export function walker(face = false) {
   from = k.n.length;
   k.add(d, '#ffffff');
   round(from, 0, 0, 0.8);
-  k.tag(6).box(0, 0.095, -0.026, 0.034, 0.043, 0.02, '#a24b3a');
   if (face) {
     // Seen from close: eyes, brows, nose, mouth, ears, and for some a beard, glasses or a cap.
     const y = 0.172,
@@ -1072,8 +1075,7 @@ export function walker(face = false) {
     k.tag(12);
     ball(0.0222, 0, 0.1765, -0.001, 1, 0.92, 1.04, Math.PI / 2);
     k.box(0, 0.1762, 0.0215, 0.03, 0.0022, 0.02, '#ffffff');
-    // Hands, and a belt.
-    for (const s of [-1, 1]) k.tag(1, s * -0.5, 0.135).box(s * 0.0325, 0.062, 0.001, 0.009, 0.012, 0.011, '#ffffff');
+    // A belt.
     k.tag(15).box(0, 0.0785, 0, 0.0445, 0.0055, 0.0305, '#33261d');
   }
   return k.build();
@@ -1245,6 +1247,23 @@ export function gear(k: string) {
       break;
     case 'sign':
       q.box(0, 0.1, 0, 0.008, 0.16, 0.008, '#a87f52').box(0, 0.22, 0.004, 0.12, 0.07, 0.008, '#ffffff');
+      break;
+    case 'podium':
+      // A boarded platform with its skirt, a lectern with two microphones, a loudspeaker on each side.
+      q.box(0, -0.12, 0, 0.42, 0.15, 0.18, '#26407c')
+        .box(0, 0.03, 0, 0.44, 0.012, 0.2, '#b98a5a')
+        .box(0, -0.02, 0.092, 0.42, 0.012, 0.004, '#f2c84b')
+        .box(-0.25, -0.12, -0.02, 0.07, 0.134, 0.09, '#8f8a80');
+      q.box(0, 0.042, 0.055, 0.052, 0.074, 0.03, '#7a4f30')
+        .box(0, 0.116, 0.05, 0.068, 0.006, 0.044, '#96683f')
+        .box(0, 0.07, 0.0715, 0.026, 0.026, 0.003, '#f2c84b');
+      for (const x of [-0.013, 0.013])
+        q.box(x, 0.122, 0.06, 0.002, 0.022, 0.002, '#2b2f35').box(x, 0.142, 0.057, 0.005, 0.006, 0.008, '#2b2f35');
+      for (const x of [-0.185, 0.185])
+        q.box(x, 0.042, -0.03, 0.005, 0.13, 0.005, '#2b2f35')
+          .box(x, 0.15, -0.03, 0.04, 0.066, 0.034, '#2b2f35')
+          .disc(x, 0.17, -0.012, 0.013, '#59636a')
+          .disc(x, 0.199, -0.012, 0.008, '#59636a');
       break;
     case 'load':
       // Hangs from its cable: the origin is the hook.

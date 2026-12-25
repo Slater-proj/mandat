@@ -35,6 +35,7 @@ import {
 import { airDaily, chill, paint, smogDaily } from './air.ts';
 import { light } from './atom.ts';
 import { fits, suits } from './careers.ts';
+import { affinity, lawCost, solace } from './charter.ts';
 import { canRise, talent } from './crafts.ts';
 import { districtsDaily } from './districts.ts';
 import { customs } from './economy.ts';
@@ -45,10 +46,14 @@ import { owed, serviceDebt } from './finance.ts';
 import { docksDaily } from './garage.ts';
 import { remote } from './grid.ts';
 import { ownResult } from './haulers.ts';
+import { alms } from './legends.ts';
+import { has, holding, lever } from './levers.ts';
+import { ceiling, charm, listingDaily, patrimony } from './listing.ts';
 import { openTrack, plotAt, vacant, wanted } from './lots.ts';
 import { go } from './mind.ts';
 import { departures, note, surge, turnYear, waveMark } from './moves.ts';
 import { harsh } from './nature.ts';
+import { call, comfort, needsDaily, settle, storeys, thirst } from './needs.ts';
 import { nuisanceDaily } from './nuisance.ts';
 import { served } from './orbit.ts';
 import { parkingDaily } from './parking.ts';
@@ -305,6 +310,7 @@ export function maps(w: World) {
         (local(w, i, 'heritage') ? 6 : local(w, i, 'towers') ? -3 : 0),
     );
   }
+  charm(w);
   districtsDaily(w);
 }
 
@@ -377,7 +383,9 @@ export function population(w: World, c: City) {
         (a.rum.length ? worry(w, a) : 0) +
         (c.policies.includes('traditions') ? 2.5 : 0) +
         (c.policies.includes('curfew') ? -3 : 0) +
-        reign.mood -
+        reign.mood +
+        solace(c, a) +
+        (h?.type === 'res' ? comfort(h) : 0) -
         // A bill nobody can forget, every single day.
         Math.max(0, taxAvg - 11) * 0.7,
     );
@@ -567,6 +575,8 @@ function trust(w: World, c: City, a: Agent, i: number, tax: number) {
         (a.op[['eco', 'security', 'social', 'tradition', 'liberty'].indexOf(k)] * (v as Record<string, number>)[k]) /
         100;
   }
+  // The rules above the laws: everybody has an opinion on them too.
+  pol += affinity(c, a);
   const sv = SCHOOLS[c.school].vec;
   for (const k in sv)
     pol +=
@@ -585,7 +595,7 @@ function trust(w: World, c: City, a: Agent, i: number, tax: number) {
       m = [p.eco, p.security, p.social, p.tradition, p.liberty];
     for (let k = 0; k < 5; k++) pol += (a.op[k] * m[k]) / 130;
   }
-  const wear = Math.min(16, (w.day - c.mandateStart + (c.mandate - 1) * 96) * 0.045);
+  const wear = Math.min(16, (w.day - c.mandateStart + (c.mandate - 1) * 96) * 0.045) * lever(c, 'wear');
   const target = clamp(
     49 -
       wear +
@@ -600,7 +610,8 @@ function trust(w: World, c: City, a: Agent, i: number, tax: number) {
       c.scandals * 3 +
       // Portraits on every wall convince those who read little.
       (c.policies.includes('cult') ? 6 - a.edu * 2.5 : 0) +
-      (c.policies.includes('freePress') ? 2 : 0) -
+      (c.policies.includes('freePress') ? 2 : 0) +
+      lever(c, 'trust') -
       (a.rum.length ? doubt(w, a) : 0),
   );
   a.trust += (target - a.trust) * 0.1;
@@ -648,7 +659,8 @@ function housing(w: World, c: City) {
     const tight = h && h.ask > budgetOf(w, a) * 1.15 && !a.owns.includes(h.id) && w.rng.chance(0.06);
     if (h && !apart && !crowded && !tight && !w.rng.chance(a.mood < 34 ? 0.02 : 0.004)) continue;
     const fam = household(w, a),
-      v = freeHome(w, c, fam.length, a);
+      // Requisitioned homes go to whoever sleeps outside, whatever the rent.
+      v = freeHome(w, c, fam.length, !h && has(c, 'requisition') ? undefined : a);
     if (v) {
       for (const f of fam) if (f.home !== v.id) setHome(w, f, v);
       if (h || w.rng.chance(0.3)) remember(w, a, tight ? 'Un loyer enfin raisonnable' : 'Nouveau logement', 9);
@@ -680,7 +692,7 @@ function jobs(w: World, c: City) {
         w,
         a,
         b.type,
-        rosterOf(b.type, b.lv, b.g).find((p) => p.name === a.title),
+        rosterOf(b.type, b.lv, b.g, b.look).find((p) => p.name === a.title),
       )
     )
       continue;
@@ -727,7 +739,7 @@ function jobs(w: World, c: City) {
       if (a && a.tr.amb > 55 && a.money > 1500) {
         b.owner = a.id;
         a.money -= 1200;
-        a.title = `à la tête de : ${tradeOf(b.type, b.lv, b.g)!.name.toLowerCase()}`;
+        a.title = `à la tête de : ${tradeOf(b.type, b.lv, b.g, b.look)!.name.toLowerCase()}`;
         mark(w, a, 'A ouvert son propre commerce');
         a.wage += 20;
         remember(w, a, 'A ouvert son propre commerce', 24);
@@ -747,6 +759,7 @@ function business(w: World, c: City): number {
         (1 + (c.tariff * 0.002 - (c.tariff > 15 ? (c.tariff - 15) * 0.006 : 0))) *
         (1 + partners(w, c.id, 'trade') * 0.04) *
         regimeAt(c.rule).trade *
+        lever(c, 'trade') *
         (c.policies.includes('curfew') && t === 'com' ? 0.85 : 1) *
         (net && t === 'com' ? 1.12 : 1) *
         (t !== 'com' ? 1 : local(w, w.cellOf(b), 'nightlife') ? 1.2 : local(w, w.cellOf(b), 'calm') ? 0.94 : 1);
@@ -769,9 +782,12 @@ function business(w: World, c: City): number {
           remember(w, o, 'Son commerce a fait faillite', -32);
           w.say(c.id, 'economy', `Faillite : le commerce de ${w.name(o)} ferme`, { who: o.id, x: b.x, y: b.y });
         }
-        if (b.lv > 1) {
+        // A listed shop is kept open by its grant: it neither shrinks nor closes.
+        if (b.listed) b.cash = 0;
+        else if (b.lv > 1) {
           b.lv--;
           b.cash = 0;
+          if (b.site?.k === 'raise') b.site = undefined;
           while (b.work.length > w.jobsOf(b)) {
             const a = w.agents.get(b.work[b.work.length - 1])!;
             setJob(w, a, null);
@@ -923,10 +939,17 @@ export function stats(w: World, c: City) {
   const ind = w.of(c.id, 'ind').length,
     com = w.of(c.id, 'com').length,
     res = w.of(c.id, 'res').length;
+  const [shops, plants] = thirst(c);
   c.demand = [
     clamp((attract - 34) * 2 * room(w) + empty * 60 - (free / (cap + 12)) * 260 + (pop < 40 ? 45 : 0), -100, 100),
     clamp(
-      18 + (res * 0.42 - com) * scale + (idle * 130) / (act + 20) - empty * 260 - (c.taxes.business - 9) * 4,
+      18 +
+        (res * 0.42 - com) * scale +
+        (idle * 130) / (act + 20) -
+        empty * 260 -
+        (c.taxes.business - 9) * 4 +
+        shops +
+        lever(c, 'shops'),
       -100,
       100,
     ),
@@ -936,7 +959,9 @@ export function stats(w: World, c: City) {
         (idle * 150) / (act + 20) -
         empty * 260 -
         (c.taxes.business - 9) * 5 +
-        (c.policies.includes('freeZone') ? 22 : 0),
+        plants +
+        (c.policies.includes('freeZone') ? 22 : 0) +
+        lever(c, 'plants'),
       -100,
       100,
     ),
@@ -954,7 +979,9 @@ export function attractiveness(c: City) {
       c.crime * 0.22 -
       (c.taxes.income - 9) * 1.6 +
       (c.policies.includes('housingAid') ? 7 : 0) +
+      lever(c, 'attract') +
       (c.pop < 60 ? 14 : 0) +
+      call(c) +
       c.boost * 0.2,
   );
 }
@@ -982,8 +1009,16 @@ function growth(w: World, c: City) {
     if (c.demand[z] <= 0 || !okPower) continue;
     let n = 1 + Math.floor((c.demand[z] / 100) * (3 + c.pop / 70)) + (c.pop < 40 && z === 0 ? 2 : 0);
     if (z === 2 && c.policies.includes('freeZone')) n++;
+    // Builders go where their property is safe.
+    const safe = lever(c, 'lots');
+    if (safe && w.rng.chance(Math.abs(safe))) n += Math.sign(safe);
     const l = lots[z]
-      .filter((i) => !kept.has(i) && w.roadBeside(cx(i), cy(i), 1) >= 0 && !(z === 2 && local(w, i, 'noFactory')))
+      .filter(
+        (i) =>
+          !kept.has(i) &&
+          w.roadBeside(cx(i), cy(i), 1) >= 0 &&
+          !(z === 2 && (local(w, i, 'noFactory') || ceiling(w, c, cx(i), cy(i), 1) < 9)),
+      )
       .map((i) => [
         i,
         (z === 2 ? -w.value[i] * 0.2 : w.value[i] * 0.5) +
@@ -1028,7 +1063,11 @@ function growth(w: World, c: City) {
         // One large plot answers the demand of several.
         n -= size - 1;
         if (!owner) {
-          if (!z) b.lv = c.plu.height > 2 && canRise(w, c) && c.pop > 380 ? 3 : 2;
+          if (!z)
+            b.lv =
+              Math.min(c.plu.height, storeys(c), ceiling(w, c, b.x, b.y, b.n)) > 2 && canRise(w, c) && c.pop > 380
+                ? 3
+                : 2;
           Object.assign(b, w.design(c.id, T[z], b.lv, size));
         }
         b.ready = w.divine ? 0 : w.tick + siteTicks(b);
@@ -1052,10 +1091,13 @@ function growth(w: World, c: City) {
       const up = w.of(c.id, T[z]).filter(
         (b) =>
           b.on &&
-          b.lv < c.plu.height &&
+          !b.site &&
+          b.lv < Math.min(c.plu.height, storeys(c)) &&
           // Grounds stay grounds, and a shopping centre spreads rather than climbs.
           (b.n < 2 || (b.type === 'res' && !manor(b))) &&
           !(b.lv > 1 && local(w, w.cellOf(b), 'heritage')) &&
+          !b.listed &&
+          b.lv < ceiling(w, c, b.x, b.y, b.n, b.id) &&
           // Nobody raises a tower before the town has seasoned builders.
           (b.lv === 1 || towers) &&
           w.day - b.born > 8 &&
@@ -1117,6 +1159,7 @@ export function family(w: World, c: City): Agent[] {
     for (let q = 2; q < size; q++)
       fam.push(makeAgent(w, c.id, r.int(0, Math.min(16, Math.max(0, age - 20))), { last: a.last, parents: [a, b] }));
   }
+  settle(w, c, fam);
   const exit = w.roads.exitFor(home.road),
     from = waveMark(w);
   note(c, 'in', from ? 'far' : 'region', fam.length);
@@ -1142,7 +1185,14 @@ function budget(w: World, c: City, sales: number, special: number) {
     if (b.city === c.id) {
       const d = BUILDINGS[b.type];
       if (b.dead) continue;
-      if (d.cat === 'zone') val += (manor(b) ? b.n * 1.6 : spread(b)) * b.lv * 95 * (0.6 + w.value[w.cellOf(b)] / 90);
+      if (d.cat === 'zone')
+        val +=
+          (manor(b) ? b.n * 1.6 : spread(b)) *
+          b.lv *
+          95 *
+          (0.6 + w.value[w.cellOf(b)] / 90) *
+          // A villa pays more than a council flat of the same size.
+          (b.type === 'res' ? 0.88 + b.q * 0.07 : 1);
       else {
         const k = {
           energy: 'Réseaux',
@@ -1155,11 +1205,15 @@ function budget(w: World, c: City, sales: number, special: number) {
           marvel: 'Merveilles',
         }[d.cat as string]!;
         if (b.dead || b.firm || underConstruction(w, b)) continue;
-        exp[k] = (exp[k] ?? 0) + runningCost(b, c) * (b.type === 'school' ? SCHOOLS[c.school].cost : 1);
+        exp[k] =
+          (exp[k] ?? 0) +
+          runningCost(b, c) *
+            (b.type === 'school' ? SCHOOLS[c.school].cost : b.type === 'temple' ? lever(c, 'altar') : 1);
       }
     }
   inc['Impôt sur le revenu'] = due(wages, c.taxes.income);
-  inc['Taxe foncière'] = due(val, c.taxes.property);
+  inc['Taxe foncière'] = due(val, c.taxes.property) * lever(c, 'value');
+  if (has(c, 'hunt')) inc['Permis de chasse'] = c.pop * 0.15;
   inc['Taxe sur les entreprises'] = due(sales, c.taxes.business);
   // The State helps young towns onto their feet, then lets go of their hand.
   inc['Dotation de l’État'] = 180 + c.pop * 1.7 + 420 * clamp(1 - c.pop / 700, 0, 1) * clamp(c.pop / 60, 0, 1);
@@ -1175,6 +1229,9 @@ function budget(w: World, c: City, sales: number, special: number) {
   // Already paid when the treaties were settled: shown, not counted twice.
   c.money += c.deals.out - c.deals.in;
   c.deals = { in: 0, out: 0 };
+  const old = patrimony(w, c);
+  if (old.income) inc['Visites du patrimoine'] = old.income;
+  if (old.cost) exp['Bâtiments classés'] = old.cost;
   if (c.realty.sales > 0.5) inc['Droits de mutation'] = c.realty.sales * 45 * c.realty.index;
   if (c.trade.exports) inc['Ventes de ressources'] = c.trade.exports;
   if (c.trade.imports) exp['Achats de ressources'] = c.trade.imports;
@@ -1182,6 +1239,8 @@ function budget(w: World, c: City, sales: number, special: number) {
   if (c.leases) inc.Concessions = c.leases;
   const gate = customs(w, c);
   if (gate) inc['Droits de douane'] = gate;
+  const gawkers = alms(w, c);
+  if (gawkers) inc['Curieux de passage'] = gawkers;
   c.leases = 0;
   c.trade = { imports: 0, exports: 0, local: 0 };
   if (special > 0) inc['Recettes des établissements'] = special;
@@ -1213,9 +1272,11 @@ function budget(w: World, c: City, sales: number, special: number) {
       for (const k of NET_KEYS) if (w.net[i] & NETS[k].bit) road += NETS[k].upkeep;
   exp['Voirie et rails'] = road;
   if (c.mended) exp['Réfection des rues'] = c.mended;
+  if (c.greens.cost) exp['Parcs et jardins'] = c.greens.cost;
+  if (c.game.cost) (c.game.cost > 0 ? exp : inc)['Gardes, chasse et troupeaux'] = Math.abs(c.game.cost);
   exp['Administration et aides'] = (c.pop * 3.5 + c.pop * c.pop * 0.0045) * (talent(w, c, 'ledger') ? 0.9 : 1);
   if (c.money > 0 && talent(w, c, 'yield')) inc.Placements = Math.min(600, Math.max(0, c.money - owed(c)) * 0.004);
-  const pol = c.policies.reduce((s, p) => s + POLICIES[p].perCap * c.pop, 0);
+  const pol = c.policies.reduce((s, p) => s + lawCost(p, !!holding(c, p)) * c.pop, 0);
   if (pol) exp.Ordonnances = pol;
   if (c.money < 0) exp['Intérêts de la dette'] = -c.money * 0.004;
   if (c.loans.length) exp['Remboursement des emprunts'] = serviceDebt(w, c);
@@ -1248,7 +1309,9 @@ export function dailyCity(w: World, c: City) {
   population(w, c);
   migration(w, c);
   stats(w, c);
+  needsDaily(w, c);
   growth(w, c);
+  listingDaily(w, c);
   budget(w, c, sales, special);
   // The way public buildings are run is felt in the streets.
   let feel = 0;

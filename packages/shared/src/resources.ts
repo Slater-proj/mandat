@@ -239,9 +239,18 @@ export const MODES: Partial<Record<BType, Mode[]>> = {
     { name: 'Biologique', desc: 'Moins de volume, produits vendus plus cher.', effect: 0.75, income: 14, mood: 0.05 },
   ],
   lumber: [
-    { name: 'Coupe et replantation', desc: 'La forêt se renouvelle.' },
-    { name: 'Coupe rase', desc: '60 % de bois en plus, plus d’arbre derrière.', effect: 1.6 },
-    { name: 'Coupe douce', desc: 'Seulement les vieux arbres. La faune reste.', effect: 0.6, mood: 0.03 },
+    { name: 'Coupe et replantation', desc: 'Un jeune arbre remplace chaque arbre abattu.' },
+    {
+      name: 'Coupe rase',
+      desc: '60 % de bois en plus. Derrière, le sol est nu : pentes instables, animaux partis, sauf si vous replantez.',
+      effect: 1.6,
+    },
+    {
+      name: 'Coupe douce',
+      desc: 'Un arbre çà et là, 40 % de bois en moins. La forêt et la faune restent.',
+      effect: 0.6,
+      mood: 0.03,
+    },
   ],
   quarry: [
     { name: 'Extraction normale', desc: 'Rythme régulier.' },

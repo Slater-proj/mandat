@@ -22,6 +22,7 @@ function town() {
   w.bVersion++;
   w.calls = [];
   w.crews = [];
+  c.sos = { done: 0, lost: 0, wait: 0 };
   return { ...x, houses, home: homes.at(-1)!, who: staff.at(-1)! };
 }
 /** Lets the emergency services work, and nothing else. */
@@ -69,6 +70,24 @@ describe('appels et secours', () => {
     expect(w.crews).toHaveLength(0);
     pass(w, 1);
     expect(w.crews).toHaveLength(1);
+  });
+  it('un malade affaibli part à l’hôpital, y reste, puis rentre', () => {
+    const { w, c, home, who, houses } = town();
+    who.need.health = 20;
+    call(w, c, 'malaise', { b: home, who });
+    let rode = false;
+    for (let n = 0; n < 80 && who.at !== houses[2].id; n++) {
+      pass(w, 0.2);
+      rode ||= w.crews.some((k) => k.rider === who.id);
+    }
+    expect(rode).toBe(true);
+    expect(who.at).toBe(houses[2].id);
+    expect(who.act).toBe('clinic');
+    expect(who.next).toBeGreaterThan(w.tick + 2 * TICKS_PER_HOUR);
+    const was = who.need.health;
+    run(w, 1);
+    expect(who.need.health).toBeGreaterThan(was);
+    expect(who.at).not.toBe(0);
   });
   it('un appel oublié se paie', () => {
     const { w, c, home, who, houses } = town();
