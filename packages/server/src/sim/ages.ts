@@ -24,7 +24,7 @@ import { fame, mayorOf } from './crafts.ts';
 import { rel } from './crises.ts';
 import { blankCity, found } from './engine.ts';
 import { lose } from './exile.ts';
-import { connect } from './governor.ts';
+import { connect, rejoin } from './governor.ts';
 import { belligerence, grudge, tale } from './heritage.ts';
 import { household, mark, moveCity, remember, removeAgent, setJob, vacate } from './people.ts';
 import { install, newDeputy } from './politics.ts';
@@ -361,6 +361,7 @@ export function resettle(w: World, c: City, name: string, player = 0) {
   );
   for (const b of l.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y)).slice(0, 8))
     restore(w, b);
+  rejoin(w, c);
   connect(w, c);
   w.say(c.id, 'region', `Des familles s’installent dans les ruines de ${old.name} et fondent ${name}`, {
     big: true,

@@ -585,6 +585,39 @@ export function connect(w: World, c: City): boolean {
 }
 
 /**
+ * Streets of a town founded again on its ruins: those of old rarely touch the new ones. Joins each street that serves a
+ * home to the hall, since power and water follow the asphalt. The settlers pave it themselves, at no cost.
+ */
+export function rejoin(w: World, c: City) {
+  const hall = [...w.buildings.values()].find((b) => b.city === c.id && b.type === 'hall' && !b.dead);
+  if (!hall || hall.road < 0) return;
+  const flood = () => {
+    const seen = new Set([hall.road]);
+    for (const i of seen)
+      for (const j of [i + 1, i - 1, i + MAP, i - MAP])
+        if (j >= 0 && j < CELLS && w.road[j] && Math.abs(cx(j) - cx(i)) < 2) seen.add(j);
+    return seen;
+  };
+  let town = flood();
+  for (const b of w.buildings.values()) {
+    if (b.city !== c.id || b.type !== 'res' || b.dead || b.road < 0 || town.has(b.road)) continue;
+    const way = route(
+      [...town],
+      (i) => i === b.road,
+      (j, i) =>
+        w.at[j] || w.isWater(j) || (w.owner[j] && w.owner[j] !== c.id + 1)
+          ? -1
+          : w.road[j]
+            ? 1
+            : 3 + Math.abs(w.height[j] - w.height[i]) * 4,
+      160,
+    );
+    for (const i of way) if (!w.road[i]) w.setRoad(i, 1);
+    if (way.length) town = flood();
+  }
+}
+
+/**
  * Cheapest way to lay something linear between two sets of cells (bucketed Dijkstra), as straight as reasonable.
  * `step` returns the cost of a cell, or a negative number where nothing can pass.
  */
