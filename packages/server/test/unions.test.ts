@@ -203,7 +203,8 @@ describe('guérilla urbaine', () => {
     let hurt = 0,
       fallen = 0,
       moved = false;
-    for (let k = 0; k < 2; k++) {
+    // Six officers sometimes clear a small street within the hour, unharmed: several evenings, not one.
+    for (let k = 0; k < 6 && !(hurt > 3 && fallen && moved); k++) {
       const { w, m, c } = riot('disperse'),
         front = m.front;
       for (let i = 0; i < k * 3; i++) w.rng.next();

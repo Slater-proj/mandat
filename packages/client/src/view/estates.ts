@@ -324,7 +324,20 @@ export class Plot {
     return this;
   }
   lamp(x: number, z: number, h = 0.36) {
-    this.k.box(x, 0.02, z, 0.014, h, 0.014, '#59636a').box(x, h + 0.01, z, 0.07, 0.014, 0.03, '#fff0c0', 1);
+    // Two flat heads back to back on a tapered post, as on any car park.
+    this.k.cyl(x, 0.02, z, 0.011, 0.009, 0.04, '#4d565c', 10).cyl(x, 0.06, z, 0.0075, 0.005, h - 0.05, '#59636a', 8);
+    this.k.box(x, h + 0.006, z, 0.05, 0.004, 0.006, '#59636a');
+    for (const s of [-1, 1])
+      this.k
+        .add(
+          new T.CylinderGeometry(0.8, 1, 1, 14).scale(0.024, 0.007, 0.0135).translate(x + s * 0.036, h + 0.011, z),
+          '#59636a',
+        )
+        .add(
+          new T.CylinderGeometry(1, 1, 1, 14).scale(0.0205, 0.002, 0.0105).translate(x + s * 0.036, h + 0.0066, z),
+          '#fff0c0',
+          1,
+        );
     return this;
   }
   /** Rows of a crop on a rectangle. */
@@ -1372,7 +1385,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
     p.block(0.55, 1.5, 0.7, 0.42, 3, WHITE, '#3f7fa8');
     k.cyl(1.7, 0.02, 1.7, 0.09, 0.055, 0.85, '#ffffff', 12)
       .cyl(1.7, 0.5, 1.7, 0.072, 0.068, 0.13, RED, 12)
-      .cyl(1.7, 0.87, 1.7, 0.055, 0.055, 0.09, '#fff0b0', 8, 1);
+      .add(new T.SphereGeometry(0.055, 14, 10).translate(1.7, 0.92, 1.7), '#fff0b0', 1);
     for (let i = 0; i < 8; i++) k.cyl(L - 0.1, 0.02, -1.8 + i * 0.48, 0.03, 0.035, 0.06, '#33373b', 8);
     p.truck(0.25, -0.8, 0.1, '#3b7a9e').truck(0.25, 0.2, 3.1, '#c8543f').truck(-0.1, 1.2, 1.4, '#d9a53a');
     for (let i = 0; i < 5; i++) k.box(1.0 + (i % 3) * 0.17, 0.02, 0.8 + (i % 2) * 0.17, 0.14, 0.11, 0.14, '#a9835a');

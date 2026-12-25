@@ -216,7 +216,7 @@ export class Traffic {
       scene.add(i);
     }
     this.glow = new T.InstancedMesh(
-      new T.BoxGeometry(0.02, 0.013, 0.01),
+      new T.CylinderGeometry(0.01, 0.01, 0.01, 12).rotateX(Math.PI / 2).scale(1, 0.65, 1),
       new T.MeshBasicMaterial({ toneMapped: false }),
       1600,
     );
@@ -277,9 +277,9 @@ export class Traffic {
       }
     }
   }
-  private bulb(x: number, y: number, z: number, a: number, color: string, k = 1) {
+  private bulb(x: number, y: number, z: number, a: number, color: string, k = 1, tall = k) {
     if (this.lit >= this.glow.instanceMatrix.count) return;
-    this.m4.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(0, a, 0, 'YXZ')), this.s.setScalar(k));
+    this.m4.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(0, a, 0, 'YXZ')), this.s.set(k, tall, k));
     this.glow.setMatrixAt(this.lit, this.m4);
     this.glow.setColorAt(this.lit++, this.c.set(color));
   }
@@ -292,15 +292,15 @@ export class Traffic {
         continue;
       }
       const on = light(s.i, s.axis, sec),
-        fx = Math.sin(s.a) * 0.016,
-        fz = Math.cos(s.a) * 0.016;
+        fx = Math.sin(s.a) * 0.0085,
+        fz = Math.cos(s.a) * 0.0085;
       this.put('light', n, s.x, y, s.z, s.a);
       for (const [k, h, c, off] of [
         ['red', 0.33, '#ff3b2e', '#451512'],
         ['amber', 0.3, '#ffb020', '#43300c'],
         ['green', 0.27, '#35e07a', '#0e3a20'],
       ] as const)
-        this.bulb(s.x + fx, y + h, s.z + fz, s.a, on === k ? c : off, 1.15);
+        this.bulb(s.x + fx, y + h, s.z + fz, s.a, on === k ? c : off, 0.92, 1.42);
     }
   }
 

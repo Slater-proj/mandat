@@ -502,12 +502,32 @@ export function conifer(light: boolean) {
   return k.build();
 }
 /** Street lamp: the off-white part glows at night. */
-export const post = () =>
-  new Kit()
-    .box(0, 0, 0, 0.014, 0.3, 0.014, '#4a525a')
-    .box(0.035, 0.292, 0, 0.08, 0.01, 0.014, '#4a525a')
-    .box(0.066, 0.28, 0, 0.034, 0.012, 0.02, '#fff0cc', 1)
+export const post = () => {
+  const k = new Kit()
+    .cyl(0, 0, 0, 0.0095, 0.0085, 0.032, '#3f474e', 10)
+    .cyl(0, 0.032, 0, 0.0062, 0.0042, 0.236, '#4a525a', 8);
+  // The arm rises in a curve, then carries a flat head with rounded ends.
+  let [x, y] = [0, 0.266];
+  for (let i = 1; i < 7; i++) {
+    const a = (i / 6) * 1.45,
+      X = 0.052 * (1 - Math.cos(a)),
+      Y = 0.266 + 0.034 * Math.sin(a),
+      long = Math.hypot(X - x, Y - y) + 0.002,
+      g = new T.CylinderGeometry(0.0034, 0.0038, long, 7);
+    g.rotateZ(-Math.atan2(X - x, Y - y));
+    k.add(g.translate((X + x) / 2, (Y + y) / 2, 0), '#4a525a');
+    [x, y] = [X, Y];
+  }
+  const shell = new T.SphereGeometry(1, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2);
+  return k
+    .add(shell.scale(0.026, 0.0075, 0.0105).translate(x + 0.018, y - 0.004, 0), '#59626a')
+    .add(
+      new T.CylinderGeometry(1, 0.86, 1, 14).scale(0.0215, 0.003, 0.0082).translate(x + 0.019, y - 0.0055, 0),
+      '#fff0cc',
+      1,
+    )
     .build();
+};
 
 /** Distance in front of the eye, for both kinds of camera. `uNear` is 0 for the map. */
 const DEPTH =

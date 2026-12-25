@@ -62,6 +62,13 @@ export const UNIFORM = /police|fire|medic|builder|swat|soldier/;
 const dyeing = (h: number): Rgb =>
   [0, 4, 2].map((o) => Math.min(1, Math.max(0, Math.abs(((((h * 6 + o) % 6) + 6) % 6) - 3) - 1))) as Rgb;
 const fract = (n: number) => n - Math.floor(n);
+/** Same as `wool` in dye.ts: colours caps are sold in. */
+const wool = (h: number): Rgb => {
+  const c = dyeing(h),
+    g = c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15,
+    k = 0.16 + 0.44 * fract(h * 7.3) ** 2;
+  return c.map((v) => (g + (v - g) * 0.42) * k) as Rgb;
+};
 const blend = (a: Rgb, b: Rgb, t: number) => a.map((v, i) => v + (b[i] - v) * t) as Rgb;
 const tone = (a: Rgb, k: number) => a.map((v) => v * k) as Rgb;
 
@@ -103,10 +110,10 @@ export function tintOf(key: number, d: Dress, worn: number): Tint {
       // Beards, eyes and scarves are left to the shapes: a face is skin.
       if (name === 'face') return tone(p.bare, d.skin);
       if (name === 'hair') {
-        if (gear > 1) return tone(blend([0.8, 0.8, 0.8], dyeing(fract(hue * 3.7)), 0.8), 0.7);
+        if (gear > 1) return tone(wool(fract(hue * 3.7)), 1.2);
         if (hat !== 'none')
           return tone(
-            hat === 'straw' ? [0.68, 0.52, 0.27] : cut === 'overalls' ? tone(low, 1.2) : tone(dyeing(d.skin * 53), 0.5),
+            hat === 'straw' ? [0.68, 0.52, 0.27] : cut === 'overalls' ? tone(low, 1.2) : wool(fract(d.skin * 53)),
             p.fold,
           );
         if (cut === 'hood') return tone(top, p.fold);

@@ -268,8 +268,7 @@ function square(k: Kit, yard: number) {
       for (let i = 0; i < 6; i++)
         for (let j = 0; j < 2; j++)
           k.box(-0.75 + i * 0.3, 0.02, 0.58 + j * 0.26, 0.27, 0.006, 0.23, (i + j) % 2 ? '#c6bca6' : '#e2dac8');
-      for (const x of [-0.86, -0.5, 0.5, 0.86])
-        k.cyl(x, 0.02, 0.9, 0.01, 0.008, 0.32, '#39424a', 5).cyl(x, 0.33, 0.9, 0.03, 0.03, 0.04, '#fff1c4', 8, 0.9);
+      for (const x of [-0.86, -0.5, 0.5, 0.86]) k.lantern(x, 0.9, 0.3, 0.028, 0.02, '#39424a', 0.9);
       break;
     case 4: {
       // One old tree the town was built around.

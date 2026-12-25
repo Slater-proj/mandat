@@ -399,22 +399,32 @@ const HEAVY: Record<NewsKind, number> = {
   life: 1,
 };
 /** News of the last days, the most striking first. A critical newsroom looks at crime first, a devoted one at works. */
-function front(l: NewsDTO[], q: Outlet): NewsDTO | undefined {
+function front(l: NewsDTO[], q: Outlet, told: Set<NewsDTO>): NewsDTO | undefined {
   const taste = (n: NewsDTO) =>
     HEAVY[n.kind] +
     (n.big ? 5 : 0) +
     (q.tone < -18 && (n.kind === 'crime' || n.kind === 'politics') ? 4 : 0) +
     (q.tone > 40 && (n.kind === 'city' || n.kind === 'science' || n.kind === 'life') ? 7 : 0);
   let best: NewsDTO | undefined,
-    s = -1;
+    s = -99;
   for (const n of l) {
-    const v = taste(n);
+    // Newsrooms read each other: the second one looks for something else, unless it is big.
+    const v = taste(n) - (told.has(n) ? (n.big ? 3 : 20) : 0);
     if (v >= s) {
       s = v;
       best = n;
     }
   }
   return best;
+}
+/** Without an opinion to push, each trade tells it its own way. */
+const NEUTRAL = ['', 'les témoins racontent', 'les images'];
+function headline(n: NewsDTO, q: Outlet, m: number): string {
+  const s = q.tone > 25 ? SPIN[n.kind][0] : q.tone < -18 ? SPIN[n.kind][2] : NEUTRAL[m] || SPIN[n.kind][1];
+  // One colon in a title is enough.
+  return / : |[.?!…]$/.test(n.text)
+    ? `${n.text}${/[.?!…]$/.test(n.text) ? '' : '.'} ${s[0].toUpperCase()}${s.slice(1)}`
+    : `${n.text} : ${s}`;
 }
 export function pressDTO(w: World, c: City, mine: boolean): PressDTO {
   const p = c.press,
@@ -424,10 +434,12 @@ export function pressDTO(w: World, c: City, mine: boolean): PressDTO {
       const a = w.agents.get(id);
       return a && { id, name: w.name(a) };
     },
-    d = mine ? p.dig : null;
+    d = mine ? p.dig : null,
+    told = new Set<NewsDTO>();
   return {
     l: p.l.map((q, m) => {
-      const n = front(news, q);
+      const n = front(news, q, told);
+      if (n) told.add(n);
       return {
         name: titleOf(c, m),
         own: q.own,
@@ -436,9 +448,7 @@ export function pressDTO(w: World, c: City, mine: boolean): PressDTO {
         tone: Math.round(q.tone),
         cred: Math.round(q.cred),
         reach: q.reach,
-        title: n
-          ? `${n.text} : ${SPIN[n.kind][q.tone > 25 ? 0 : q.tone < -18 ? 2 : 1]}`
-          : 'Rien à signaler, et c’est une nouvelle',
+        title: n ? headline(n, q, m) : 'Rien à signaler, et c’est une nouvelle',
         x: n?.x,
         y: n?.y,
         who: n?.who,

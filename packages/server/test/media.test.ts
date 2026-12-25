@@ -37,6 +37,20 @@ const nights = (w: World, c: City, n: number) => {
 const adults = (w: World, c: City) => [...w.people(c.id)].filter((a) => w.age(a) >= 18);
 
 describe('médias', () => {
+  it('chacun choisit sa une, et la raconte à sa manière', () => {
+    const { w, c } = grown();
+    nights(w, c, 3);
+    w.news = [];
+    w.say(c.id, 'city', 'Le chantier commence : Ferme');
+    w.say(c.id, 'crime', 'Un cambriolage rue des Lilas');
+    w.say(c.id, 'science', 'La ville découvre la fibre');
+    c.press.l[0].tone = 0;
+    c.press.l[1].tone = 60;
+    c.press.l[2].tone = -60;
+    const l = pressDTO(w, c, true).l.map((q) => q.title);
+    expect(new Set(l.map((t) => t.slice(0, 12))).size).toBe(3);
+    for (const t of l) expect(t.split(' : ').length).toBeLessThan(3);
+  });
   it('naissent avec la ville : un journal, une radio, puis une télévision', () => {
     const { w, c } = grown();
     c.pop = 100;

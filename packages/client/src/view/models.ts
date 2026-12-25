@@ -287,7 +287,25 @@ export class Kit {
       .box(x - w / 2 + t / 2, y, z, t, h, d - t * 2, c);
   }
   vent(x: number, y: number, z: number) {
-    return this.box(x, y, z, 0.1, 0.05, 0.075, '#c3cace').cyl(x, y + 0.05, z, 0.027, 0.027, 0.008, '#565f66', 8);
+    // On two rails, with louvres on its long sides and a fan under its guard.
+    for (const s of [-1, 1]) {
+      this.box(x + s * 0.034, y, z, 0.008, 0.007, 0.084, '#6b757c');
+      for (let i = 0; i < 4; i++) this.box(x, y + 0.015 + i * 0.009, z + s * 0.0372, 0.082, 0.0035, 0.002, '#8d979d');
+    }
+    return this.box(x, y + 0.007, z, 0.1, 0.043, 0.073, '#c3cace')
+      .cyl(x, y + 0.05, z, 0.031, 0.029, 0.005, '#aab2b6', 14)
+      .cyl(x, y + 0.055, z, 0.025, 0.025, 0.0012, '#3a4147', 14)
+      .box(x, y + 0.0562, z, 0.05, 0.0012, 0.005, '#8d979d')
+      .box(x, y + 0.0562, z, 0.005, 0.0012, 0.05, '#8d979d');
+  }
+  /** Lamp of a square or a porch: a post on its foot, a glass globe on its collar, a small cap. `h`: where the globe starts. */
+  lantern(x: number, z: number, h: number, r = 0.024, y = 0.02, post: C = '#39424a', glow = 1) {
+    const ball = new T.SphereGeometry(r, 14, 10);
+    return this.cyl(x, y, z, r * 0.62, r * 0.42, h * 0.12, post, 10)
+      .cyl(x, y + h * 0.12, z, r * 0.3, r * 0.22, h * 0.84, post, 8)
+      .cyl(x, y + h * 0.95, z, r * 0.34, r * 0.6, h * 0.05, post, 12)
+      .add(ball.translate(x, y + h + r * 0.86, z), '#fff1c4', glow)
+      .cyl(x, y + h + r * 1.68, z, r * 0.5, r * 0.12, r * 0.3, post, 12);
   }
   bench(x: number, z: number, ry = 0) {
     return this.box(x, 0.045, z, 0.12, 0.01, 0.036, '#9b6b42', 0, ry).box(
@@ -815,7 +833,7 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
         .windows(-0.35, 0.04, 0.55, 0.95, 0.5, 1, 0.28, 6, 3)
         .cyl(0.7, 0.02, 0.7, 0.08, 0.05, 0.75, '#ffffff', 10)
         .cyl(0.7, 0.5, 0.7, 0.062, 0.058, 0.12, '#d6433a', 10)
-        .cyl(0.7, 0.77, 0.7, 0.05, 0.05, 0.08, '#fff0b0', 8, 1);
+        .add(new T.SphereGeometry(0.05, 14, 10).translate(0.7, 0.81, 0.7), '#fff0b0', 1);
       break;
     case 'airport':
       base(k, 1.96, '#8dbb62');
@@ -1164,9 +1182,31 @@ export function gear(k: string) {
       break;
     }
     case 'light':
-      q.box(0, 0, 0, 0.014, 0.26, 0.014, '#4b5157')
-        .box(0, 0.25, 0, 0.04, 0.1, 0.026, '#23282c')
-        .box(0, 0.35, 0.006, 0.046, 0.005, 0.034, '#23282c');
+      // Post on its foot, a housing with rounded ends on a dark plate, and a visor over each lamp.
+      q.cyl(0, 0, 0, 0.0095, 0.0085, 0.03, '#3f474e', 10).cyl(0, 0.03, 0, 0.0062, 0.0055, 0.226, '#4b5157', 8);
+      q.box(0, 0.262, 0, 0.026, 0.076, 0.022, '#23282c');
+      for (const [y, up] of [
+        [0.262, 0],
+        [0.338, Math.PI],
+      ]) {
+        const cap = new T.CylinderGeometry(0.013, 0.013, 0.022, 12, 1, false, up - Math.PI / 2, Math.PI);
+        q.add(cap.rotateX(Math.PI / 2).translate(0, y, 0), '#23282c');
+      }
+      q.add(
+        new T.CylinderGeometry(0.0195, 0.0195, 0.002, 20).rotateX(Math.PI / 2).translate(0, 0.338, -0.0115),
+        '#1a1e21',
+      )
+        .add(
+          new T.CylinderGeometry(0.0195, 0.0195, 0.002, 20).rotateX(Math.PI / 2).translate(0, 0.262, -0.0115),
+          '#1a1e21',
+        )
+        .box(0, 0.262, -0.0115, 0.039, 0.076, 0.002, '#1a1e21');
+      for (const y of [0.27, 0.3, 0.33])
+        for (let i = 0; i < 5; i++) {
+          const a = -1.2 + i * 0.6,
+            g = new T.BoxGeometry(0.0072, 0.0012, 0.013);
+          q.add(g.rotateZ(-a).translate(Math.sin(a) * 0.0112, y + Math.cos(a) * 0.0112, 0.0165), '#1a1e21');
+        }
       break;
     // Way down to the metro: a stair between two railings, and the sign that shows from afar.
     case 'mouth':

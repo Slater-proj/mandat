@@ -121,7 +121,7 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 ## Prendre les commandes (1.1)
 Tout se passe chez le joueur ; le serveur ne reçoit qu'un résultat (`earth`, `leave`), qu'il vérifie et applique comme n'importe quelle commande.
 - `client/src/drive/` : la physique, sans dessin et donc testable. `body.ts`, `vehicle.ts`, `engine.ts` : corps, roues ou chenilles, moteur ; `specs.ts` : masses et forces de chaque engin ; `tools.ts` : godets, lame, fourche ; `soil.ts` et `bulk.ts` : terre en cinq couches, qui tient dans l'argile et s'éboule dans le sable ou sous la pluie ; `plants.ts` : tiges qui plient, cassent ou s'arrachent selon la force reçue. `controls.ts` est la seule table des commandes : clavier, manette et manches tactiles la lisent, l'aide à l'écran aussi.
-- `view/yard.ts` : le chantier dessiné. `view/rigs.ts` : les neuf engins.
+- `view/yard.ts` : les engins au travail. `view/site.ts` : le terrain fin autour d'eux, eau, pierres et arbres qui tombent. `view/rigs.ts` : les neuf modèles.
 - `view/pilot.ts` : le chef d'orchestre du mode (entrées, caméra, tableau de bord). `view/fighter.ts` et `squad.ts` : combat.
 - `view/round.ts` : le relief de la carte n'a qu'une hauteur tous les 12 m. Au sol, chaque case courbe est redécoupée et arrondie, en passant par toutes les hauteurs d'origine ; rues et bâtiments gardent leurs arêtes. `yAt()` lit cette même surface : l'herbe, les pieds et les engins la touchent vraiment.
 - `view/real.ts` : chaque matière de la carte a un double photographié, échangé à l'entrée et rendu à la sortie. `view/scenery.ts` : herbe, feuilles et rochers autour de l'œil seulement. `view/cast.ts` : corps scannés, mouvements mélangés, mains et pieds placés par cinématique inverse.

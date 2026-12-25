@@ -258,7 +258,7 @@ export class Crowd {
   private tick = 0;
   private dt = 0;
   private last = 0;
-  private busy = false;
+  private busy = 0;
   private m4 = new T.Matrix4();
   private q = new T.Quaternion();
   private p = new T.Vector3();
@@ -291,10 +291,10 @@ export class Crowd {
     this.tick++;
     for (const t of this.troupes.values()) if (typeof t !== 'string') t.n = 0;
   }
-  /** Fetches a body, one at a time: nobody waits for it. */
+  /** Fetches a body, three at a time: nobody waits for it. */
   private hire(id: string) {
-    if (this.busy) return;
-    this.busy = true;
+    if (this.busy > 2) return;
+    this.busy++;
     this.troupes.set(id, 'wait');
     body(id)
       .then(async (l) => {
@@ -327,7 +327,7 @@ export class Crowd {
       })
       .catch(() => this.troupes.set(id, 'none'))
       .finally(() => {
-        this.busy = false;
+        this.busy--;
       });
   }
   /**

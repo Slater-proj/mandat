@@ -7,6 +7,62 @@
 import * as T from 'three';
 import { type Kit, plot } from './models.ts';
 
+/** Tower where firefighters train: a stair in a steel frame, a wall with openings to climb in, a hose drying from the top. */
+function drillTower(k: Kit, x: number, z: number) {
+  const W = 0.085,
+    D = 0.09,
+    H = 0.235,
+    steel = '#8b979d';
+  k.box(x, 0.02, z, 0.21, 0.014, 0.22, '#b9bdb8');
+  for (const [a, b] of [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ])
+    k.box(x + a * W, 0.034, z + b * D, 0.011, 0.98, 0.011, steel);
+  for (let f = 0; f < 4; f++) {
+    const y = 0.034 + f * H;
+    // Floor with its opening for the stair, beams under it, rail around it.
+    if (f) {
+      for (const s of [-1, 1]) k.box(x, y - 0.012, z + s * D, W * 2, 0.012, 0.008, steel);
+      k.box(x + 0.042, y, z, 0.086, 0.006, D * 2, '#aab2b6').box(x - 0.045, y, z - 0.07, 0.086, 0.006, 0.04, '#aab2b6');
+      k.box(x - 0.045, y, z + 0.07, 0.086, 0.006, 0.04, '#aab2b6');
+      for (const h of [0.034, 0.066]) {
+        k.box(x, y + h, z + D, W * 2, 0.004, 0.004, SCARLET);
+        for (const s of [-1, 1]) k.box(x + s * W, y + h, z, 0.004, 0.004, D * 2, SCARLET);
+      }
+    }
+    // Eight steps from one floor to the next, each flight the other way.
+    for (let i = 0; i < 8; i++)
+      k.box(
+        x - 0.045,
+        y + ((i + 1) / 8) * H - 0.01,
+        z + (f % 2 ? -1 : 1) * (0.044 - i * 0.0125),
+        0.05,
+        0.004,
+        0.015,
+        '#8d979d',
+      );
+    // Rear wall: painted panels around a real opening on each floor.
+    const back = z - D - 0.004;
+    for (const s of [-1, 1]) k.box(x + s * 0.062, y + 0.002, back, 0.052, H - 0.004, 0.006, '#e6eaeb');
+    k.box(x, y + 0.002, back, 0.072, 0.07, 0.006, '#e6eaeb').box(
+      x,
+      y + 0.165,
+      back,
+      0.072,
+      H - 0.167,
+      0.006,
+      '#e6eaeb',
+    );
+    k.box(x, y + 0.069, back - 0.003, 0.084, 0.006, 0.012, SCARLET);
+  }
+  const top = 0.034 + 4 * H;
+  k.gable(x, top + 0.04, z, W * 2 + 0.05, 0.05, D * 2 + 0.05, SCARLET);
+  k.box(x + W + 0.024, top + 0.02, z + 0.03, 0.05, 0.006, 0.006, steel);
+  k.cyl(x + W + 0.042, 0.12, z + 0.03, 0.0045, 0.0045, top - 0.1, '#d9c9a0', 7);
+}
 const BRICK = '#a5573f',
   /** Painted red: doors, canopies, fins. Never the red of bricks, which the shader lays in courses. */
   SCARLET = '#c43a2e',
@@ -246,20 +302,7 @@ const LOOKS: Record<string, Look[]> = {
         .rim(-0.2, 0.57, -0.2, 0.54, 0.42, SCARLET, 0.026)
         .vent(-0.25, 0.57, -0.25);
       for (let i = 0; i < 7; i++) k.box(0.1 + i * 0.022, 0.35, -0.02 - i * 0.02, 0.008, 0.16, 0.05, SCARLET);
-      for (const [x, z] of [
-        [0.3, -0.34],
-        [0.45, -0.34],
-        [0.3, -0.18],
-        [0.45, -0.18],
-      ])
-        k.box(x, 0.02, z, 0.014, 0.98, 0.014, '#8b979d');
-      for (let f = 1; f < 5; f++) {
-        k.box(0.375, f * 0.24, -0.26, 0.18, 0.014, 0.19, '#aab2b6');
-        const g = new T.BoxGeometry(0.02, 0.27, 0.02);
-        g.rotateZ(f % 2 ? 0.55 : -0.55);
-        g.translate(0.375, f * 0.24 - 0.12, -0.17);
-        k.add(g, SCARLET);
-      }
+      drillTower(k, 0.375, -0.26);
       engines(k);
     },
   ],
@@ -361,8 +404,7 @@ const LOOKS: Record<string, Look[]> = {
       for (let i = 0; i < 6; i++) k.cyl(-0.25 + i * 0.1, 0.08, 0.24, 0.022, 0.018, 0.34, TRIM, 10);
       k.box(0, 0.42, 0.2, 0.62, 0.05, 0.14, TRIM).gable(0, 0.47, 0.2, 0.64, 0.12, 0.14, TRIM);
       for (const x of [-0.15, 0.05, 0.15]) k.box(x, 0.08, 0.146, 0.06, 0.19, 0.01, '#ffcf80', 0.8);
-      for (const x of [-0.38, 0.38])
-        k.cyl(x, 0.02, 0.36, 0.008, 0.008, 0.2, DARK, 6).cyl(x, 0.22, 0.36, 0.022, 0.022, 0.04, '#ffe9a8', 8, 1);
+      for (const x of [-0.38, 0.38]) k.lantern(x, 0.36, 0.2, 0.022, 0.02, DARK);
     },
   ],
   temple: [

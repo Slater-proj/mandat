@@ -1699,7 +1699,7 @@ export class View {
       // The head of the lamp leans over the road: its pool is there, not in the middle of the cell.
       this.m4.makeTranslation(x + a + (0.5 - a) * 0.4, this.yRoad(x + 0.5, y + 0.5) + 0.035, y + b + (0.5 - b) * 0.4);
       this.lamps.setMatrixAt(lp, this.m4);
-      this.m4.makeTranslation(x + a, h, y + b);
+      this.m4.makeRotationY(Math.atan2(b - 0.5, 0.5 - a)).setPosition(x + a, h, y + b);
       this.posts.setMatrixAt(lp++, this.m4);
     }
     this.lamps.count = this.posts.count = lp;

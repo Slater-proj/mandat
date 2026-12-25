@@ -41,27 +41,7 @@ export const CREW = {
   },
   /** On the roof of the van: a folded mast and a dish that looks at the sky. */
   dish(k: Kit) {
-    const bowl = new T.SphereGeometry(0.036, 20, 8, 0, Math.PI * 2, 0, 0.95),
-      back = bowl.clone();
-    // Two shells: one sees the hollow, the other the back.
-    const i = back.index!;
-    for (let j = 0; j < i.count; j += 3) {
-      const a = i.getX(j);
-      i.setX(j, i.getX(j + 1));
-      i.setX(j + 1, a);
-    }
-    const arm = new T.CylinderGeometry(0.0012, 0.0012, 0.034, 6);
-    for (const g of [bowl, back]) {
-      g.rotateX(Math.PI);
-      g.translate(0, 0.036, 0);
-    }
-    arm.translate(0, 0.02, 0);
-    for (const g of [bowl, back, arm]) {
-      g.rotateX(0.85);
-      g.translate(0, 0.022, -0.02);
-      g.computeVertexNormals();
-    }
-    k.add(bowl, '#e9edee').add(back, '#c9d0d3').add(arm, '#59636a');
+    k.dish(0, 0.052, -0.02, 0.036, 0.95, 2.3, '#e9edee');
     k.box(0, 0, -0.02, 0.034, 0.006, 0.034, '#59636a').box(0, 0.006, -0.02, 0.009, 0.02, 0.009, '#8d979d');
     // A band along both sides, and waves drawn on it: seen from the street, nobody takes it for a delivery.
     for (const q of [-1, 1]) {

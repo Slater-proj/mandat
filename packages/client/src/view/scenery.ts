@@ -178,7 +178,26 @@ class Crown {
     }
     // The dark heart of the crown: no daylight goes straight through.
     // A bush is thin: its heart is mostly twigs.
-    const g = new T.IcosahedronGeometry(r * (heart < 0.1 ? 0.36 : 0.56), size > 1 ? 0 : 1),
+    // Leaves in its shade, all around it.
+    const inner = size === 1 && heart >= 0.1 ? Math.round(count * 0.7) : 0;
+    for (let i = 0; i < inner; i++) {
+      const a = i * 2.39996 + 1,
+        h = 1 - ((i + 0.5) / inner) * 2,
+        k = Math.sqrt(1 - h * h);
+      o.set(Math.cos(a) * k, h, Math.sin(a) * k);
+      q.setFromEuler(e.set(rnd() * 6.28, rnd() * 6.28, rnd() * 6.28));
+      this.sheet(
+        x + o.x * r * 0.5,
+        y + o.y * r * 0.46,
+        z + o.z * r * 0.5,
+        r * 0.46,
+        q,
+        o.clone(),
+        0.2 + rnd() * 0.2,
+        needle,
+      );
+    }
+    const g = new T.IcosahedronGeometry(r * (heart < 0.1 ? 0.36 : 0.46), size > 1 ? 0 : 1),
       p = g.attributes.position;
     // Hollows and lumps, and no two facets of the same shade: between the leaves one sees more leaves, never a ball.
     for (let i = 0; i < p.count; i++) {
@@ -187,7 +206,7 @@ class Crown {
     }
     g.translate(x, y, z);
     const from = this.c.length;
-    this.solid(g, 0.14, 0.14, 0.14, 2);
+    this.solid(g, 0.06, 0.06, 0.06, 2);
     for (let i = from; i < this.c.length; i++) {
       const v = Math.floor((i - from) / 3);
       this.c[i] *= 0.55 + (Math.sin(Math.floor(v / 3) * 12.9 + x * 70) * 0.5 + 0.5) * 0.5 + (v % 3) * 0.16;
@@ -219,7 +238,7 @@ function solid(g: T.BufferGeometry) {
   return g;
 }
 /** Same order and size as the simple shapes of the map. `far`: a third of the leaves, three times as large. */
-function woods(far = false) {
+export function woods(far = false) {
   const spruce = new Crown();
   // The leader of the tree is green: the trunk stops under it.
   spruce.trunk(0.52, 0.028, BARK);
@@ -391,7 +410,7 @@ function woods(far = false) {
 /** Garden trees: mostly round ones, a birch, a spreading one, a poplar. */
 const GARDEN = [1, 1, 1, 2, 6, 8];
 /** Bushes, brambles and heather with real leaves, in place of the simple ones of the map. */
-function thickets() {
+export function thickets() {
   const grow = (B: number[][], each: number, stems: [number, number, number][] = []) => {
     const k = new Crown();
     for (const [x, y, z] of stems) k.trunk(0.03, 0.006, BARK, [[x, y, z, 0.2]]);
