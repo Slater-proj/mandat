@@ -321,8 +321,14 @@ export function refreshLines(w: World) {
     next.push(...drawnLines(w));
     for (const c of w.cities)
       if (!w.routes.some((r) => r.city === c.id)) for (const d of w.of(c.id, 'bus').slice(0, 5)) busLoop(w, c, d, next);
-    timetable(next.filter((l) => l.k === 'train' || l.k === 'freight'));
-    timetable(next.filter((l) => l.k === 'flight'));
+    timetable(
+      w,
+      next.filter((l) => l.k === 'train' || l.k === 'freight'),
+    );
+    timetable(
+      w,
+      next.filter((l) => l.k === 'flight'),
+    );
     w.lines = next.map((l) => ({ ...l, load: old.get(l.id)?.load ?? 0, cash: old.get(l.id)?.cash ?? 0 }));
   }
   for (const l of w.lines) {
@@ -359,11 +365,79 @@ export function clash(a: LineDTO, b: LineDTO): number {
   }
   return n;
 }
+/** Where the vehicle of a line is at each tick of two periods, worked out once: every departure reads from there. */
+interface Run {
+  x: Float64Array;
+  y: Float64Array;
+  dx: Float64Array;
+  dy: Float64Array;
+  alt: Float64Array;
+  /** 0: out of sight, 1 on the way out, -1 on the way back. */
+  way: Int8Array;
+}
+function runOf(l: LineDTO): Run {
+  const n = l.per! * 2,
+    out: Run = {
+      x: new Float64Array(n),
+      y: new Float64Array(n),
+      dx: new Float64Array(n),
+      dy: new Float64Array(n),
+      alt: new Float64Array(n),
+      way: new Int8Array(n),
+    },
+    q = { ...l, ph: 0 };
+  for (let t = 0; t < n; t++) {
+    const u = vehicleAt(q, 0, t);
+    if (u.gone) continue;
+    const p = pointAt(l.p, u.d);
+    out.way[t] = u.back ? -1 : 1;
+    out.x[t] = p.x;
+    out.y[t] = p.y;
+    out.dx[t] = p.dx;
+    out.dy[t] = p.dy;
+    if (l.k === 'flight') out.alt[t] = altitude(l, u.d, u.back);
+  }
+  return out;
+}
+/** The same count as `clash`, read from the tables. Stops at `most`: a departure as bad as that is of no use. */
+function meet(a: LineDTO, ra: Run, b: LineDTO, rb: Run, most: number): number {
+  const flies = a.k === 'flight',
+    i0 = a.ph ?? 0,
+    j0 = b.ph ?? 0;
+  let n = 0;
+  for (let t = 0; t < a.per! && n < most; t++) {
+    const i = t + i0,
+      j = t + j0;
+    if (!ra.way[i] || !rb.way[j]) continue;
+    const x = ra.x[i] - rb.x[j],
+      y = ra.y[i] - rb.y[j];
+    if (x * x + y * y > HEADWAY * HEADWAY) continue;
+    if (flies) {
+      if (Math.abs(ra.alt[i] - rb.alt[j]) < SEPARATION) n++;
+    } else if (a.one || b.one || ra.way[i] * rb.way[j] * (ra.dx[i] * rb.dx[j] + ra.dy[i] * rb.dy[j]) > -0.5) n++;
+  }
+  return n;
+}
+/** Timetables already worked out in this world. They only depend on the lines: a new house changes nothing to them. */
+const drawnUp = new WeakMap<World, Map<string, Pick<LineDTO, 'per' | 'ph' | 'fl' | 'rest' | 'hide' | 'full'>[]>>();
 /** One period for a whole network, and for each line the departure that keeps it clear of the others. */
-function timetable(l: LineDTO[]) {
+function timetable(w: World, l: LineDTO[]) {
   if (!l.length) return;
+  const kept = drawnUp.get(w) ?? new Map(),
+    key = JSON.stringify(l.map((q) => [q.k, q.a, q.b, q.p, q.len, q.one, q.ring, q.veh, q.firm]));
+  drawnUp.set(w, kept);
+  const ready = kept.get(key);
+  if (ready) {
+    for (const [i, q] of l.entries()) Object.assign(q, ready[i]);
+    return;
+  }
   // Trains waiting in the stations take room: where that leaves a line without a slot, they all wait out of sight.
   if (depart(l, false) && l[0].k !== 'flight') depart(l, true);
+  if (kept.size > 5) kept.clear();
+  kept.set(
+    key,
+    l.map(({ per, ph, fl, rest, hide, full }) => ({ per, ph, fl, rest, hide, full })),
+  );
 }
 /** How many of these lines run past one end of a line: the busier it is, the worse a place to wait. */
 function crowd(l: LineDTO[], a: LineDTO, end: 0 | 1): number {
@@ -386,7 +460,7 @@ function crowd(l: LineDTO[], a: LineDTO, end: 0 | 1): number {
 /** `hide`: idle trains leave the platforms. Returns how many lines found no departure. */
 function depart(l: LineDTO[], hide: boolean): number {
   const per = Math.ceil(Math.max(...l.map(roundTrip), 72) + l.length * 24),
-    done: LineDTO[] = [],
+    done: [LineDTO, Run][] = [],
     quiet = (a: LineDTO): (0 | 1)[] => (crowd(l, a, 0) < crowd(l, a, 1) ? [0, 1] : [1, 0]);
   for (const a of l) {
     a.per = per;
@@ -401,22 +475,29 @@ function depart(l: LineDTO[], hide: boolean): number {
       if (hide) ways.splice(0, ways.length - 1);
     }
     let best = 1e9,
-      pick: Partial<LineDTO> = {};
-    for (const way of ways)
+      pick: Partial<LineDTO> = {},
+      kept: Run | null = null;
+    for (const way of ways) {
+      if (!best) break;
+      delete a.hide;
+      Object.assign(a, way);
+      const run = runOf(a);
       for (let ph = 0; ph < per && best; ph += 6) {
-        Object.assign(a, way, { ph });
+        a.ph = ph;
         let n = 0;
-        for (const b of done) if ((n += clash(a, b)) >= best) break;
+        for (const [b, r] of done) if ((n += meet(a, run, b, r, best - n)) >= best) break;
         if (n < best) {
           best = n;
           pick = { ...way, ph };
+          kept = run;
         }
       }
+    }
     delete a.hide;
     Object.assign(a, pick);
     // No room left at all: this line waits for a better network rather than causing a collision.
     a.full = best ? true : undefined;
-    if (!best) done.push(a);
+    if (!best && kept) done.push([a, kept]);
   }
   return l.length - done.length;
 }

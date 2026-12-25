@@ -34,6 +34,7 @@ import type { Sign } from './parade.ts';
 import { busy, hoist, inWorks, mast } from './rise.ts';
 import { Rockets } from './rockets.ts';
 import { Ruins } from './ruins.ts';
+import { inkFor, Slogans, wordsFor } from './slogans.ts';
 import { TEAMS } from './teams.ts';
 import { bore, depthOf } from './tunnel.ts';
 import type { View } from './view.ts';
@@ -1554,11 +1555,18 @@ export class Life {
     });
     this.done('podium', l.length);
   }
+  private slogans?: Slogans;
   signs(l: Sign[]) {
-    l.forEach(([x, y, z, a, u], i) => {
-      this.put('sign', i, x, y, z, a, 1.3 * FOLK, UNIONS[u ?? -1]?.color ?? ['#ffffff', '#ffd84a', '#ff8f7a'][i % 3]);
+    if (l.length) this.slogans ??= new Slogans(this.v.scene);
+    l.forEach(([x, y, z, a, u = -1], i) => {
+      // Nobody holds a board quite straight.
+      const turn = a + (((i * 37) % 11) - 5) * 0.05,
+        size = 1.3 * FOLK;
+      this.put('sign', i, x, y, z, turn, size, UNIONS[u]?.color ?? ['#f4f1e8', '#f0cf5a', '#e9a08e'][i % 3]);
+      this.slogans!.put(wordsFor(u, i), x, y, z, turn, size, inkFor(u));
     });
     this.done('sign', l.length);
+    this.slogans?.done();
   }
 
   /** Ramparts: taller and crenellated near roads, which remain gates. */

@@ -521,7 +521,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
   mine(p) {
     const { k, L, v } = p,
       m = v % 2 ? 1 : -1,
-      brick = p.pick(['#b5382d', '#a8664a', '#8d99a0']);
+      brick = p.pick(['#9c4534', '#a8664a', '#8d99a0']);
     p.ground(DIRT);
     // Headframe: legs, winding wheels, back stays.
     const X = m * 0.3,
@@ -770,7 +770,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
   univ(p) {
     const { k, v } = p,
       old = v % 3 !== 1,
-      wall = old ? p.pick(['#f4ecd8', '#c93f33', '#e9dcc3']) : '#dfe9ea',
+      wall = old ? p.pick(['#f4ecd8', '#a84c3c', '#e9dcc3']) : '#dfe9ea',
       roof = old ? p.pick(['#5d7180', '#c25b40']) : '#3f7fa8';
     p.ground(LAWN);
     p.flat(0, 0.3, 0.22, 2.3, PAVE, 1).flat(0, 0.35, 2.2, 0.18, PAVE, 1);
@@ -1365,7 +1365,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
       1.5,
       0.36,
       0.6,
-      '#c93f33',
+      '#a84c3c',
       '#5d7180',
       true,
     );
@@ -1611,7 +1611,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
       c = p.pick(['#4a7f9c', '#5f8f7e', '#a8432f']);
     p.ground('#d9d4c6');
     // Iron and glass hall.
-    k.box(0, 0.02, -0.4, 1.7, 0.12, 0.9, '#c93f33');
+    k.box(0, 0.02, -0.4, 1.7, 0.12, 0.9, '#a5573f');
     for (let i = 0; i < 9; i++)
       for (const z of [-0.84, 0.04]) k.box(-0.84 + i * 0.21, 0.14, z, 0.03, 0.36, 0.03, '#33473a');
     k.box(0, 0.14, -0.4, 1.62, 0.36, 0.82, GLASS, 0.3);
@@ -1638,7 +1638,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
   rescue(p) {
     const { k } = p;
     p.ground('#c3bfb2').flat(0.65, 0.55, 1.4, 1.5, '#8d9296', 1);
-    p.shed(-0.75, -0.75, 1.2, 0.5, 1.0, '#c93f33', '#56636d', false, '#f3efe6').block(
+    p.shed(-0.75, -0.75, 1.2, 0.5, 1.0, '#a84c3c', '#56636d', false, '#f3efe6').block(
       0.75,
       -0.95,
       1.1,
@@ -1662,7 +1662,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
       .box(-0.92, 0.03, 0.75, 0.03, 0.002, 0.24, '#ffffff', 0.5)
       .box(-0.78, 0.03, 0.75, 0.03, 0.002, 0.24, '#ffffff', 0.5)
       .box(-0.85, 0.03, 0.75, 0.12, 0.002, 0.03, '#ffffff', 0.5);
-    k.box(1.2, 0.02, -0.35, 0.24, 1.0, 0.24, '#c93f33').windows(1.2, 0.05, -0.35, 0.24, 0.24, 4, 0.24, 1, 1);
+    k.box(1.2, 0.02, -0.35, 0.24, 1.0, 0.24, '#a84c3c').windows(1.2, 0.05, -0.35, 0.24, 0.24, 4, 0.24, 1, 1);
     k.van(-0.6, -0.05, RED, '#ffffff').van(-0.95, -0.05, RED, '#ffffff');
     p.fence(0.1, '#8b979d', [0, 0.8]).lamp(0, 1.2);
   },

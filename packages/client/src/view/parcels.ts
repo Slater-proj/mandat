@@ -363,7 +363,7 @@ function factory(p: Plot) {
   const { L, n, v, k } = p,
     m = v % 2 ? 1 : -1,
     kind = Math.floor(v / 2) % 3,
-    wall = p.pick(['#8d99a0', '#c93f33', '#eef1f4', '#cfcdc4']),
+    wall = p.pick(['#8d99a0', '#a84c3c', '#eef1f4', '#cfcdc4']),
     band = SIGNS[v % 6];
   p.ground('#c3bfb2')
     .flat(0, L * 0.62, n - 0.2, L * 0.55, ASPH)

@@ -8,6 +8,8 @@ import * as T from 'three';
 import { type Kit, plot } from './models.ts';
 
 const BRICK = '#a5573f',
+  /** Painted red: doors, canopies, fins. Never the red of bricks, which the shader lays in courses. */
+  SCARLET = '#c43a2e',
   STONE = '#f3ead6',
   TRIM = '#fbf5e6',
   PLASTER = '#eef1f4',
@@ -213,7 +215,7 @@ const LOOKS: Record<string, Look[]> = {
     (k) => {
       plot(k, 0.98, PAVE);
       k.box(-0.1, 0.02, -0.12, 0.76, 0.34, 0.58, '#f0d7a4').gable(-0.1, 0.36, -0.12, 0.66, 0.2, 0.84, TILE, true);
-      bays(k, 0.176, '#c93f33', true);
+      bays(k, 0.176, SCARLET, true);
       k.box(-0.1, 0.345, 0.18, 0.77, 0.02, 0.02, TRIM);
       k.box(0.37, 0.02, -0.26, 0.18, 0.78, 0.2, '#f0d7a4')
         .windows(0.37, 0.1, -0.26, 0.18, 0.2, 2, 0.3, 1, 1, '#3d5166', 0.36)
@@ -238,12 +240,12 @@ const LOOKS: Record<string, Look[]> = {
       plot(k, 0.98, PAVE);
       k.box(-0.1, 0.02, -0.13, 0.74, 0.3, 0.58, DARK);
       bays(k, 0.176, GLASS, false);
-      k.box(-0.1, 0.32, -0.08, 0.84, 0.03, 0.72, '#c93f33')
+      k.box(-0.1, 0.32, -0.08, 0.84, 0.03, 0.72, SCARLET)
         .box(-0.2, 0.35, -0.2, 0.52, 0.22, 0.4, '#e6eaeb')
         .windows(-0.2, 0.36, -0.2, 0.52, 0.4, 1, 0.2, 8, 5, '#5e97ac', 0.8)
-        .rim(-0.2, 0.57, -0.2, 0.54, 0.42, '#c93f33', 0.026)
+        .rim(-0.2, 0.57, -0.2, 0.54, 0.42, SCARLET, 0.026)
         .vent(-0.25, 0.57, -0.25);
-      for (let i = 0; i < 7; i++) k.box(0.1 + i * 0.022, 0.35, -0.02 - i * 0.02, 0.008, 0.16, 0.05, '#c93f33');
+      for (let i = 0; i < 7; i++) k.box(0.1 + i * 0.022, 0.35, -0.02 - i * 0.02, 0.008, 0.16, 0.05, SCARLET);
       for (const [x, z] of [
         [0.3, -0.34],
         [0.45, -0.34],
@@ -256,7 +258,7 @@ const LOOKS: Record<string, Look[]> = {
         const g = new T.BoxGeometry(0.02, 0.27, 0.02);
         g.rotateZ(f % 2 ? 0.55 : -0.55);
         g.translate(0.375, f * 0.24 - 0.12, -0.17);
-        k.add(g, '#c93f33');
+        k.add(g, SCARLET);
       }
       engines(k);
     },
@@ -300,7 +302,7 @@ const LOOKS: Record<string, Look[]> = {
       plot(k, 0.96, PAVE);
       k.box(0, 0.02, -0.14, 0.82, 0.42, 0.6, '#f0d7a4').rim(0, 0.44, -0.14, 0.84, 0.62, '#c9a24c', 0.03);
       for (let i = 0; i < 4; i++)
-        k.box(0, 0.02, 0.17 + i * 0.012, 0.6 - i * 0.13, 0.5 + i * 0.09, 0.03, i % 2 ? '#c93f33' : TRIM);
+        k.box(0, 0.02, 0.17 + i * 0.012, 0.6 - i * 0.13, 0.5 + i * 0.09, 0.03, i % 2 ? SCARLET : TRIM);
       for (let i = -3; i <= 3; i++) k.box(i * 0.026, 0.3, 0.226, 0.007, 0.46 - Math.abs(i) * 0.05, 0.01, '#ffdf8a', 1);
       k.box(0, 0.22, 0.29, 0.56, 0.07, 0.18, '#7d2219').box(0, 0.23, 0.382, 0.52, 0.05, 0.006, '#fff1c4', 1);
       for (let i = 0; i < 9; i++) k.box(-0.24 + i * 0.06, 0.212, 0.34, 0.02, 0.008, 0.02, '#ffdf8a', 1);

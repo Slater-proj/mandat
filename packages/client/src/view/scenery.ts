@@ -178,9 +178,20 @@ class Crown {
     }
     // The dark heart of the crown: no daylight goes straight through.
     // A bush is thin: its heart is mostly twigs.
-    const g = new T.IcosahedronGeometry(r * (heart < 0.1 ? 0.38 : 0.62), size > 1 ? 0 : 1);
+    const g = new T.IcosahedronGeometry(r * (heart < 0.1 ? 0.36 : 0.56), size > 1 ? 0 : 1),
+      p = g.attributes.position;
+    // Hollows and lumps, and no two facets of the same shade: between the leaves one sees more leaves, never a ball.
+    for (let i = 0; i < p.count; i++) {
+      const k = 1 + 0.2 * Math.sin(p.getX(i) * 91 + p.getY(i) * 57 + x * 40) * Math.cos(p.getZ(i) * 83 + y * 30);
+      p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.9, p.getZ(i) * k);
+    }
     g.translate(x, y, z);
-    this.solid(g, 0.2, 0.2, 0.2, 2);
+    const from = this.c.length;
+    this.solid(g, 0.14, 0.14, 0.14, 2);
+    for (let i = from; i < this.c.length; i++) {
+      const v = Math.floor((i - from) / 3);
+      this.c[i] *= 0.55 + (Math.sin(Math.floor(v / 3) * 12.9 + x * 70) * 0.5 + 0.5) * 0.5 + (v % 3) * 0.16;
+    }
   }
   build() {
     const g = new T.BufferGeometry();

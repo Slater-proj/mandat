@@ -157,7 +157,10 @@ export function mediaDaily(w: World, c: City) {
           ? Math.max(62, real)
           : q.own === 'boss'
             ? real * 0.4 + (9 - c.taxes.business) * 8 - (c.policies.includes('minWage') ? 14 : 0)
-            : real * 0.9 - Math.min(26, c.dirt * 0.3),
+            : // The person at the head of the newsroom has opinions too, and they are not those of the newsroom next door.
+              real * 0.8 -
+              Math.min(26, c.dirt * 0.3) +
+              clamp(((w.agents.get(q.chief)?.trust ?? 50) - 50) * 0.7, -30, 30),
       aim = clamp(Math.max(line, muzzle ? 48 : -100) + q.sweet, -100, 100);
     q.tone += (aim - q.tone) * 0.16;
     // Credit is what is left between the story told and the life lived.
@@ -234,7 +237,7 @@ function investigate(w: World, c: City) {
       (c.policies.includes('transparency') ? 2.4 : 1) *
       (c.policies.includes('freePress') ? 1.5 : gagged(c) ? 0.3 : 1) *
       lever(c, 'graft');
-  if (!free.length || !w.rng.chance(((c.dirt - 8) / 100) ** 2 * 0.09 * law * (0.55 + free.length * 0.3))) return;
+  if (!free.length || !w.rng.chance(((c.dirt - 8) / 100) ** 2 * 0.22 * law * (0.55 + free.length * 0.3))) return;
   const [q, m] = w.rng.pick(free);
   if (alive(w, c, q.chief)) p.dig = { m, who: q.chief, p: 0, dirt: c.dirt };
 }
