@@ -1,7 +1,7 @@
 import { HAUL_KINDS, HAULERS, isLorry, lorryOf, runCost } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { freight } from '../src/sim/economy.ts';
-import { haul, haulersDaily, haulersOf } from '../src/sim/haulers.ts';
+import { bases, haul, haulersDaily, haulersOf } from '../src/sim/haulers.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
 import { run, withPlayer, YEAR } from './helpers.ts';
 
@@ -9,6 +9,8 @@ import { run, withPlayer, YEAR } from './helpers.ts';
 const grown = (seed: number) => {
   const { w } = withPlayer(seed);
   run(w, 12);
+  // The yard of a company stands beside a warehouse or a factory: wait for the first one.
+  for (let i = 0; i < 30 && !bases(w, w.cities[0], 'road').length; i++) run(w, 1);
   return w;
 };
 

@@ -128,6 +128,7 @@ import { RoadNet } from './roads.ts';
 import { reachable } from './routes.ts';
 import { type General, newGeneral } from './tactics.ts';
 import { reached, seedFlora } from './terrain.ts';
+import { type CityV21, migrate20 } from './upgrade21.ts';
 import { CONVICTION } from './views.ts';
 
 export type Act =
@@ -510,7 +511,7 @@ export interface Flows {
   died: number;
   years: number;
 }
-export interface City {
+export interface City extends CityV21 {
   id: number;
   name: string;
   x: number;
@@ -1349,7 +1350,7 @@ export const encodeLayer = b64;
 
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 20,
+    v: 21,
     side: w.side,
     tick: w.tick,
     seed: w.seed,
@@ -1459,7 +1460,8 @@ export function deserialize(json: string): World {
   if (d.v === 17) migrate17(d);
   if (d.v === 18) migrate18(d);
   if (d.v === 19) migrate19(d);
-  if (d.v !== 20) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 20) migrate20(d);
+  if (d.v !== 21) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);

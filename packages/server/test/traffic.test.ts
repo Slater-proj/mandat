@@ -23,7 +23,8 @@ const town = () => {
 
 describe('circulation', () => {
   it('les conducteurs contournent une rue bloquée, sans jamais se perdre', () => {
-    const { w, c } = town(),
+    const w = grown(),
+      c = w.cities[0],
       H = w.of(c.id, 'hall')[0];
     let turned = 0;
     for (const b of w.of(c.id, 'res')) {
@@ -78,8 +79,7 @@ describe('ce que l’on porte', () => {
     expect(load(1, 'home', 'study', null)).toBe(2);
     expect(load(3, 'home', 'work', null)).toBe(3);
     expect(load(1, 'home', 'leisure', null)).toBeUndefined();
-    const w = createWorld(7);
-    run(w, 3);
+    const w = grown();
     // A whole day, half an hour at a time: hands are not full at every moment.
     const seen = [];
     for (let i = 0; i < 48; i++) {

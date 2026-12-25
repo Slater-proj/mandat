@@ -62,6 +62,7 @@ import { feteDaily, feteHourly } from './sky.ts';
 import { austerity } from './steward.ts';
 import { refreshLines, transportDaily } from './transport.ts';
 import { treatiesDaily } from './treaties.ts';
+import { cityV21 } from './upgrade21.ts';
 import { caution, steered, visionDaily } from './vision.ts';
 import { produce, warDaily, warTick } from './war.ts';
 import { derelictDaily } from './works.ts';
@@ -215,6 +216,7 @@ export function blankCity(w: World, i: number, name: string): City {
     ...cityV9(),
     ...cityV10(),
     ...cityV16(newFolk(w), r.pick(MIND_IDS)),
+    ...cityV21(),
   };
   {
     const q = c.persona;
@@ -296,42 +298,60 @@ export function step(w: World, o: EngineOpts) {
     utilities(w);
     refreshLines(w);
   }
-  if (w.tick % TICKS_PER_DAY === 0) daily(w, o);
+  daily(w, o);
 }
-function daily(w: World, o: EngineOpts) {
-  maps(w);
-  floraDaily(w);
-  faunaDaily(w);
-  hazardsDaily(w);
-  wrathDaily(w);
-  marketDaily(w);
-  landDaily(w);
-  streetsDaily(w);
-  for (const c of w.cities) if (c.founded) stranded(w, c);
-  derelictDaily(w);
-  wearDaily(w);
-  renewalDaily(w);
-  treatiesDaily(w);
-  transportDaily(w);
-  for (const c of w.cities) if (c.founded) quartersDaily(w, c);
-  directorDaily(w);
-  contractsDaily(w);
-  wavesDaily(w);
-  warDaily(w);
-  exileDaily(w);
-  atomDaily(w);
-  powersDaily(w, o.present);
-  agesDaily(w);
-  pioneersDaily(w);
-  heritageDaily(w);
-  bondsDaily(w);
-  frontierDaily(w);
-  for (const c of w.cities) {
-    if (!c.founded) continue;
+type Job = (w: World, o: EngineOpts) => void;
+/**
+ * The daily reckoning, spread over the small hours: one of these jobs per tick from midnight on, so that nobody ever feels
+ * it. The tick alone says which job is next, hence nothing to save, and a world reloaded at any moment resumes exactly.
+ */
+const REGION: Job[] = [
+  maps,
+  (w) => {
+    floraDaily(w);
+    faunaDaily(w);
+    hazardsDaily(w);
+  },
+  (w) => {
+    wrathDaily(w);
+    marketDaily(w);
+    landDaily(w);
+    streetsDaily(w);
+    for (const c of w.cities) if (c.founded) stranded(w, c);
+    derelictDaily(w);
+    wearDaily(w);
+    renewalDaily(w);
+    treatiesDaily(w);
+  },
+  transportDaily,
+  (w, o) => {
+    for (const c of w.cities) if (c.founded) quartersDaily(w, c);
+    directorDaily(w);
+    contractsDaily(w);
+    wavesDaily(w);
+    warDaily(w);
+    exileDaily(w);
+    atomDaily(w);
+    powersDaily(w, o.present);
+    agesDaily(w);
+    pioneersDaily(w);
+  },
+  (w) => {
+    heritageDaily(w);
+    bondsDaily(w);
+    frontierDaily(w);
+  },
+];
+type CityJob = (w: World, c: City, o: EngineOpts) => void;
+/** Then every town in turn: its people, its public life, its mayor. */
+const TOWN: CityJob[] = [
+  (w, c) => {
     const m = w.agents.get(c.mayorAgent);
     if (m && !c.player) c.persona = personaOf(m);
     if (c.player && !w.agents.has(c.deputy.agent) && c.pop > 20) newDeputy(w, c);
     dailyCity(w, c);
+  },
+  (w, c) => {
     reliefDaily(w, c);
     feteDaily(w, c);
     marvelsDaily(w, c);
@@ -343,6 +363,8 @@ function daily(w: World, o: EngineOpts) {
     councilDaily(w, c);
     debateDaily(w, c);
     politicsDaily(w, c);
+  },
+  (w, c, o) => {
     gazetteDaily(w, c);
     regimeDaily(w, c);
     progressDaily(w, c);
@@ -350,30 +372,51 @@ function daily(w: World, o: EngineOpts) {
     orbitDaily(w, c);
     filesDaily(w, c);
     visionDaily(w, c);
-    // A god living here builds by hand: the NPC mayor only steps in when they are away.
-    if (!c.player && o.present(c)) continue;
-    if (!c.player) {
-      purseDaily(w, c);
-      austerity(w, c);
-      govern(w, c, { persona: steered(c), reserve: caution(c), taxes: true, policies: true, military: true });
-    } else {
-      const here = o.present(c),
-        d = c.deputy;
-      // The deputy takes over as soon as the mayor disconnects.
-      if (!here && d.active) {
-        govern(w, c, deputyPlan(c));
-        prepare(w, c);
-        if (d.honesty < 40 && c.money > 4000 && w.rng.chance(0.04)) {
-          c.money -= 600;
-          c.dirt = Math.min(100, c.dirt + 1.5);
-        }
-      }
-      d.loyalty = Math.max(0, Math.min(100, d.loyalty + (here ? 0.25 : -0.06 * (d.ambition / 50))));
+    rule(w, c, o);
+  },
+];
+const LAST: Job[] = [
+  (w, o) => {
+    haulersDaily(w);
+    questsDaily(w, o.online ?? (() => true));
+    careerDaily(w);
+  },
+];
+/** Who decides in this town today: its NPC mayor, its deputy, or nobody when the player is there. */
+function rule(w: World, c: City, o: EngineOpts) {
+  // A god living here builds by hand: the NPC mayor only steps in when they are away.
+  if (!c.player && o.present(c)) return;
+  if (!c.player) {
+    purseDaily(w, c);
+    austerity(w, c);
+    govern(w, c, { persona: steered(c), reserve: caution(c), taxes: true, policies: true, military: true });
+    return;
+  }
+  const here = o.present(c),
+    d = c.deputy;
+  // The deputy takes over as soon as the mayor disconnects.
+  if (!here && d.active) {
+    govern(w, c, deputyPlan(c));
+    prepare(w, c);
+    if (d.honesty < 40 && c.money > 4000 && w.rng.chance(0.04)) {
+      c.money -= 600;
+      c.dirt = Math.min(100, c.dirt + 1.5);
     }
   }
-  haulersDaily(w);
-  questsDaily(w, o.online ?? (() => true));
-  careerDaily(w);
+  d.loyalty = Math.max(0, Math.min(100, d.loyalty + (here ? 0.25 : -0.06 * (d.ambition / 50))));
+}
+/** Ticks the reckoning takes in this world. */
+export const reckoning = (w: World) => REGION.length + w.cities.length * TOWN.length + LAST.length;
+function daily(w: World, o: EngineOpts) {
+  let k = w.tick % TICKS_PER_DAY;
+  if (k < REGION.length) return REGION[k](w, o);
+  k -= REGION.length;
+  if (k < w.cities.length * TOWN.length) {
+    const c = w.cities[Math.floor(k / TOWN.length)];
+    if (c.founded) TOWN[k % TOWN.length](w, c, o);
+    return;
+  }
+  LAST[k - w.cities.length * TOWN.length]?.(w, o);
 }
 
 export { family, stats };

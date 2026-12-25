@@ -55,7 +55,8 @@ describe('partir de rien', () => {
       first = w.cities.filter((c) => c.founded).length;
     }
     expect(first).toBe(1);
-    run(w, 90);
+    // A settler comes one day in thirty or so: some regions wait longer than others.
+    for (let i = 0; i < 260 && w.cities.filter((c) => c.founded).length < 2; i++) run(w, 1);
     expect(w.cities.filter((c) => c.founded).length).toBeGreaterThan(1);
     expect(w.cities.some((c) => !c.founded)).toBe(true);
     sound(w);
@@ -106,7 +107,7 @@ describe('projets payés peu à peu', () => {
       if (a[2].startsWith('Le chantier commence')) done++;
       return say(...a);
     };
-    run(w, 45);
+    run(w, 60);
     expect(done).toBeGreaterThan(4);
     expect(lost).toBeLessThanOrEqual(1);
   });

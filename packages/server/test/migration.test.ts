@@ -215,4 +215,16 @@ describe('migration des sauvegardes', () => {
     run(again, 1);
     expect(serialize(again)).toBe(serialize(w));
   });
+  it('une partie 1.7 continue sans rien perdre', () => {
+    const w = load(20);
+    const [people, homes] = [w.agents.size, w.buildings.size];
+    expect(people).toBeGreaterThan(400);
+    run(w, 2);
+    expect(w.agents.size).toBeGreaterThan(people * 0.9);
+    expect(w.buildings.size).toBeGreaterThan(homes * 0.9);
+    const again = deserialize(serialize(w));
+    run(w, 1);
+    run(again, 1);
+    expect(serialize(again)).toBe(serialize(w));
+  });
 });

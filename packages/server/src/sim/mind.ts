@@ -207,12 +207,11 @@ export function decide(w: World, a: Agent) {
       if (t) o.push(['worship', gap(n.faith) * a.devotion * 0.009 + (cal.weekend ? 12 : 0), t, 1.2]);
     }
     if (a.friends.length || a.partner) {
-      // Nobody rings at the door of someone who is out.
+      // Nobody rings at the door of someone who is out, or about to leave: people call first.
       let fb: Building | undefined;
       for (let k = 0; k < 4 && !fb && a.friends.length; k++) {
         const f = w.agents.get(r.pick(a.friends)[0]);
-        if (f?.home && f.at === f.home && f.city === a.city && !f.jail && f.act !== 'sleep')
-          fb = w.buildings.get(f.home);
+        if (f?.home && f.city === a.city && receives(w, f, h)) fb = w.buildings.get(f.home);
       }
       const place =
         r.chance(0.5) && fb
@@ -301,6 +300,24 @@ export function decide(w: World, a: Agent) {
   // Children are home before bedtime.
   const early = age < CHILD && h < BEDTIME && o[0][2] !== home;
   go(w, a, o[0][0], o[0][2], early ? Math.max(0.4, Math.min(o[0][3], BEDTIME - 0.5 - h)) : o[0][3]);
+  if (o[0][0] === 'social' && o[0][2] && o[0][2] !== home && o[0][2].type === 'res') expected(w, a, o[0][2], h);
+}
+/** At home, awake, and free for the next two hours. */
+function receives(w: World, f: Agent, h: number) {
+  if (f.at !== f.home || f.jail || f.act === 'sleep' || f.act === 'work') return false;
+  if (!f.job || f.workDay === w.cal.day) return true;
+  const start = SHIFTS[f.shift] - 1.5;
+  return h + 2 < start || h > start + 5;
+}
+/** The friend one is on the way to see stays in: at least until the guest has sat down for a while. */
+function expected(w: World, a: Agent, b: Building, h: number) {
+  const until = w.tick + (w.trips.get(a.id)?.d ?? 0) + H;
+  for (const [id] of a.friends) {
+    const f = w.agents.get(id);
+    if (f?.home !== b.id || !receives(w, f, h)) continue;
+    if (f.next < until) w.wake(f, until);
+    return;
+  }
 }
 
 /** Days of those who live in the woods: no office hours, but game, berries and long walks. */
