@@ -41,6 +41,7 @@ import { LANDSCAPES } from './land.ts';
 import type { Album, LoreDTO } from './legends.ts';
 import type { HeirloomDTO, ListingDTO } from './listing.ts';
 import { type Feeling, GESTURES, type Gesture, type MoveReason } from './lives.ts';
+import type { MainsCare } from './mains.ts';
 import { MEDIA_ACTS, type PressDTO } from './media.ts';
 import {
   GAME_SWITCH_KEYS,
@@ -291,6 +292,9 @@ export const Command = z.discriminatedUnion('k', [
   z.object({ k: z.literal('minefield'), ...rect }),
   /** Lays the surface of the streets of a rectangle again. `all`: of the street under its first corner, whole. */
   z.object({ k: z.literal('mend'), ...rect, all: z.boolean().optional() }),
+  /** Replaces the cables and pipes under those same streets, and how the town looks after them from day to day. */
+  z.object({ k: z.literal('remain'), ...rect, all: z.boolean().optional() }),
+  z.object({ k: z.literal('mains'), v: z.union([z.literal(0), z.literal(1), z.literal(2)]) }),
   /** Who sends help out, and one vehicle sent to a call by the mayor (`from`: a house, 0 for the closest). */
   z.object({ k: z.literal('duty'), s: z.enum(SERVICES), v: z.union([z.literal(0), z.literal(1), z.literal(2)]) }),
   z.object({ k: z.literal('dispatch'), call: z.number().int(), s: z.enum(SERVICES), from: z.number().int().min(0) }),
@@ -647,7 +651,7 @@ export type FxDTO =
   | { k: 'street'; t: 'charge' | 'smash' | 'bin' | 'throw' | 'gas' | 'water' | 'car'; x: number; y: number; d: number }
   | { k: 'shot'; x: number; y: number; X: number; Y: number; u: UnitKind | 'sam' | 'nest' | 'turret' | 'pulse' };
 /** Emergency vehicles on the move. */
-export type CrewKind = 'truck' | 'plane' | 'ambulance' | 'plow' | 'patrol';
+export type CrewKind = 'truck' | 'plane' | 'ambulance' | 'plow' | 'patrol' | 'van';
 /** A wild species as naturalists count it. */
 export interface SpeciesDTO {
   k: Animal;
@@ -952,6 +956,8 @@ export interface CityDTO {
   plu: Plu;
   /** Upkeep plan (index in ROADWORKS), state of the streets from 0 to 100, and what the crew spent today. */
   roadworks: Roadworks;
+  /** Same for what runs under the streets: plan, state from 0 to 100, spent yesterday. */
+  mains: { care: MainsCare; state: number; cost: number };
   duty: Record<Service, Duty>;
   sos: { done: number; lost: number; wait: number };
   streets: number;

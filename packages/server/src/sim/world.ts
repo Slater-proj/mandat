@@ -130,6 +130,7 @@ import { emptyHabitat, type Habitat, sense } from './habitat.ts';
 import type { Hauler } from './haulers.ts';
 import { newHouse } from './house.ts';
 import { seedAway } from './journeys.ts';
+import { type Mains, newMains, oldPipes } from './mains.ts';
 import type { March } from './marches.ts';
 import { newPress } from './media.ts';
 import { migrate2, type Save } from './migrate.ts';
@@ -653,6 +654,8 @@ export interface City extends CityV21, CityV22 {
   /** State of the streets, 0 to 100, and what the road crew spent today. */
   streets: number;
   mended: number;
+  /** Upkeep of the networks (see faults.ts). */
+  mains: Mains;
   tech: { done: string[]; cur: string; pts: number; rate: number };
   stance: Stance;
   /** Units being built: hours left, and price paid. */
@@ -857,6 +860,7 @@ const LAYERS = [
   'fallout',
   'quarter',
   'surf',
+  'pipes',
   'wood',
   'lawn',
 ] as const;
@@ -918,6 +922,8 @@ export class World {
   quarter = new Uint8Array(CELLS);
   /** State of the streets: see `TRACK` in shared/constants.ts. */
   surf = new Uint8Array(CELLS);
+  /** Age of what runs under or over each cell: 0 new, 100 at the end of its life (see faults.ts). */
+  pipes = new Uint8Array(CELLS);
   /** Choices of the towns for their forests and how fresh the stumps are, then the height of mown grass (nature.ts). */
   wood = new Uint8Array(CELLS);
   lawn = new Uint8Array(CELLS);
@@ -1208,8 +1214,10 @@ export class World {
   }
   /** Lays, changes or (level 0) removes a road. A new road brings every utility with it, and takes them away. */
   setRoad(i: number, lv: number, flow = 0) {
-    if (!lv) this.net[i] = 0;
-    else if (!this.road[i]) this.net[i] = ALL_NETS;
+    if (!lv || !this.road[i]) {
+      this.net[i] = lv ? ALL_NETS : 0;
+      this.pipes[i] = 0;
+    }
     this.road[i] = lv;
     this.flow[i] = flow;
     // Freshly laid, or gone.
@@ -1627,7 +1635,10 @@ export function deserialize(json: string): World {
   for (const c of d.cities) {
     c.creeds ??= newCreeds();
     c.feasts ??= { style: 'plain', guard: false };
+    c.mains ??= newMains();
+    c.duty.works ??= 0;
   }
+  d.layers.pipes ??= oldPipes(d.layers.surf);
   d.pilots ??= {};
   // Newsrooms came a little later still.
   for (const c of d.cities) c.press ??= newPress();
@@ -1700,7 +1711,7 @@ const PLOTS_V7: Partial<Record<BType, number>> = Object.fromEntries([
   ['intl', 4],
 ]);
 const rescueV20 = () => ({
-  duty: { fire: 0, police: 0, health: 0 } as Record<Service, Duty>,
+  duty: { fire: 0, police: 0, health: 0, works: 0 } as Record<Service, Duty>,
   sos: { done: 0, lost: 0, wait: 0 },
 });
 /** v19 to v20 (both 1.6): streets wear out, plots have a size of their own, and help answers calls. */
@@ -1944,6 +1955,7 @@ export const cityV2 = (n: number, id: number) => ({
   ...rescueV20(),
   streets: 100,
   mended: 0,
+  mains: newMains(),
   tech: { done: [], cur: 'grid', pts: 0, rate: 0 },
   stance: 'guard' as Stance,
   rally: null,

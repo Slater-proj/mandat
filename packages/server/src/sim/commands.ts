@@ -29,6 +29,7 @@ import {
   isTrack,
   isTunable,
   levelOver,
+  MAINS_CARE,
   MAX_PROMISES,
   MODES,
   type Net,
@@ -77,6 +78,7 @@ import { broke, brush, bulldoze, cells, EDITS, layNet, mine, recorded, redo, roa
 import { landPrice } from './estate.ts';
 import { improve } from './evolve.ts';
 import { mayRun } from './exile.ts';
+import { renewArea } from './faults.ts';
 import { decideFile } from './files.ts';
 import { borrow, repay } from './finance.ts';
 import { planForest } from './forestry.ts';
@@ -577,6 +579,11 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     }
     case 'mend':
       return mendArea(w, c, cmd);
+    case 'remain':
+      return renewArea(w, c, cmd);
+    case 'mains':
+      c.mains.care = cmd.v;
+      return ok(`Réseaux : ${MAINS_CARE[cmd.v].name.toLowerCase()}`);
     case 'duty':
       c.duty[cmd.s] = cmd.v;
       return ok(`${SERVICE_NAMES[cmd.s].name} : ${DUTIES[cmd.v].name.toLowerCase()}`);

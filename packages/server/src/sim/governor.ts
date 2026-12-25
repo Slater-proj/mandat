@@ -372,7 +372,7 @@ export function govern(w: World, c: City, plan: Plan) {
     treasurer(w, c, saving);
     townPlanner(w, c, p);
     if (r.chance(0.1)) {
-      c.roadworks = planFor(c);
+      c.roadworks = c.mains.care = planFor(c);
       c.plu.lots = plotsFor(c);
     }
     lineBuilder(w, c, p, plan.reserve);

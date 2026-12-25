@@ -228,14 +228,14 @@ function pressure(w: World, b: Building) {
   return h;
 }
 /** Everybody out: residents gather at the town hall, or wherever they can. */
-function evacuate(w: World, b: Building) {
+export function evacuate(w: World, b: Building, why = 'Évacué·e devant les flammes', scare = -14) {
   const hall = w.of(b.city, 'hall')[0] ?? null;
   for (const id of [...b.res, ...b.work]) {
     const a = w.agents.get(id) as Agent | undefined;
     if (!a || a.at !== b.id || a.jail || a.act === 'shelter' || !w.rng.chance(0.85)) continue;
     w.trips.delete(a.id);
     go(w, a, 'shelter', hall, w.rng.range(2, 5));
-    remember(w, a, 'Évacué·e devant les flammes', -14);
+    remember(w, a, why, scare);
   }
 }
 export function firesHourly(w: World) {

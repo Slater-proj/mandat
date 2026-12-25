@@ -7,12 +7,14 @@ import {
   callDef,
   cx,
   cy,
+  faultOf,
   HOUSES,
   type Service,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
   UNITS_OF,
 } from '@mandat/shared';
+import { repaired } from './faults.ts';
 import { arrest } from './mind.ts';
 import { remember } from './people.ts';
 import { clamp } from './rng.ts';
@@ -20,8 +22,13 @@ import { emptied } from './squats.ts';
 import { hands } from './strikes.ts';
 import type { Agent, Building, Call, City, Crew, World } from './world.ts';
 
-const VEHICLE = { fire: 'truck', police: 'patrol', health: 'ambulance' } as const;
-const SERVICE_OF: Partial<Record<Crew['k'], Service>> = { truck: 'fire', patrol: 'police', ambulance: 'health' };
+const VEHICLE = { fire: 'truck', police: 'patrol', health: 'ambulance', works: 'van' } as const;
+const SERVICE_OF: Partial<Record<Crew['k'], Service>> = {
+  truck: 'fire',
+  patrol: 'police',
+  ambulance: 'health',
+  van: 'works',
+};
 /** The houses decide alone after this delay when the mayor asked to go first. */
 const PATIENCE = 2 * TICKS_PER_HOUR;
 /** Neighbouring towns help with fires up to this far. */
@@ -65,7 +72,10 @@ export function sendTo(w: World, q: Call, s: Service, from?: Building): 'ok' | '
   const X = cx(q.i),
     Y = cy(q.i),
     far = (b: Building) => Math.hypot(b.x - X, b.y - Y),
-    own = HOUSES[s].flatMap((t) => w.of(q.city, t)),
+    homes = s === 'works' ? (faultOf(q.k)?.houses ?? []) : HOUSES[s],
+    plants = homes.flatMap((t) => w.of(q.city, t)),
+    // A town that buys its water has nobody at the pump: the handymen of the town hall go.
+    own = s === 'works' && !plants.some((b) => ready(w, b)) ? w.of(q.city, 'hall') : plants,
     // A fire knows no border: the closest engine comes, whoever pays for it.
     all = from
       ? [from]
@@ -149,6 +159,8 @@ export function serve(w: World, k: Crew) {
 /** Follows every call of the region: who goes, what is over, what comes too late. */
 export function callsTick(w: World) {
   if (!w.calls.length) return;
+  // Settled once the list is up to date: an explosion opens calls of its own.
+  const over: [Call, boolean][] = [];
   w.calls = w.calls.filter((q) => {
     const c = w.cities[q.city],
       d = callDef(q.k),
@@ -156,14 +168,14 @@ export function callsTick(w: World) {
     if (!w.road[q.i] || (q.b && !b)) return false;
     if (q.k === 'fire') {
       if (!b?.fire) {
-        if (w.crews.some((k) => k.call === q.id)) closed(w, c, q, true);
+        if (w.crews.some((k) => k.call === q.id)) over.push([q, true]);
         return false;
       }
     } else if (d.need.every((s) => q.done.includes(s))) {
-      closed(w, c, q, true);
+      over.push([q, true]);
       return false;
     } else if (w.tick > q.until && !d.need.some((s) => crewOf(w, q, s)?.busy)) {
-      closed(w, c, q, false);
+      over.push([q, false]);
       return false;
     }
     // Finding the way costs something: a call that nobody can answer is only looked at again from time to time.
@@ -174,10 +186,12 @@ export function callsTick(w: World) {
     }
     return true;
   });
+  for (const [q, well] of over) closed(w, w.cities[q.city], q, well);
 }
 function closed(w: World, c: City, q: Call, well: boolean) {
   const d = callDef(q.k),
     n = c.sos;
+  if (faultOf(q.k)) repaired(w, c, q, well);
   if (well) {
     n.done++;
     n.wait += ((w.tick - q.at) / TICKS_PER_HOUR - n.wait) * (n.done < 5 ? 0.5 : 0.12);

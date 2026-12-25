@@ -11,6 +11,7 @@ import {
   depth,
   evaded,
   FUNDS,
+  faultOf,
   idx,
   joinEstate,
   levelOver,
@@ -80,7 +81,18 @@ import {
   runningCost,
   underConstruction,
 } from './works.ts';
-import { type Agent, type Building, type City, cityV3, manor, siteTicks, spread, staked, type World } from './world.ts';
+import {
+  type Agent,
+  type Building,
+  type Call,
+  type City,
+  cityV3,
+  manor,
+  siteTicks,
+  spread,
+  staked,
+  type World,
+} from './world.ts';
 import { strain } from './wrath.ts';
 
 /** Production and use of one connected network. */
@@ -90,6 +102,17 @@ interface Flow {
 }
 /** What a windmill yields right now, as a share of its rated power. */
 export const gust = (w: World) => 0.55 + w.weather.wind * 0.8;
+/** What a broken pipe or cable nearby deprives a building of. Hospitals, fire stations and barracks have their own generator. */
+function cutOff(b: Building, l: Call[]): string {
+  const d = BUILDINGS[b.type];
+  if (b.road < 0 || (d.power >= 0 && d.water >= 0)) return '';
+  for (const q of l) {
+    const f = faultOf(q.k)!;
+    if (Math.max(Math.abs(cx(b.road) - cx(q.i)), Math.abs(cy(b.road) - cy(q.i))) > f.reach) continue;
+    if (f.net === 'water' ? d.water < 0 && d.power <= 0 : d.power < 0 && !VITAL.has(d.cat)) return f.why;
+  }
+  return '';
+}
 /** Categories that keep their lights on when there is not enough for all. */
 const VITAL = new Set<string>(['services', 'order', 'defense']);
 /**
@@ -195,6 +218,7 @@ export function utilities(w: World) {
     add(b, 'water', q);
     w.cities[b.city].water[0] += q;
   }
+  const cuts = w.calls.filter((q) => faultOf(q.k)?.why);
   // Load shedding: hospitals, fire stations and barracks are served first, then everybody else by seniority.
   const first: Building[] = [],
     then: Building[] = [];
@@ -247,6 +271,7 @@ export function utilities(w: World) {
         else water.used += q;
       }
     }
+    if (!why && cuts.length) why = cutOff(b, cuts);
     if (b.type === 'hall') why = why === 'Aucune route' ? why : '';
     const on = !why && !b.fire;
     if (on !== b.on || why !== b.why) {
@@ -1275,6 +1300,7 @@ function budget(w: World, c: City, sales: number, special: number) {
       for (const k of NET_KEYS) if (w.net[i] & NETS[k].bit) road += NETS[k].upkeep;
   exp['Voirie et rails'] = road;
   if (c.mended) exp['Réfection des rues'] = c.mended;
+  if (c.mains.cost) exp['Entretien des réseaux'] = c.mains.cost;
   if (c.greens.cost) exp['Parcs et jardins'] = c.greens.cost;
   if (c.game.cost) (c.game.cost > 0 ? exp : inc)['Gardes, chasse et troupeaux'] = Math.abs(c.game.cost);
   exp['Administration et aides'] = (c.pop * 3.5 + c.pop * c.pop * 0.0045) * (talent(w, c, 'ledger') ? 0.9 : 1);

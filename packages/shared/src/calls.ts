@@ -1,16 +1,38 @@
 /** What happens in the streets of any town, and who has to come: the same list for the simulation and for the map. */
 import type { BType } from './catalog.ts';
 
-export const SERVICES = ['fire', 'police', 'health'] as const;
+export const SERVICES = ['fire', 'police', 'health', 'works'] as const;
 export type Service = (typeof SERVICES)[number];
 /** Houses that send each service out, the best equipped first. */
-export const HOUSES: Record<Service, BType[]> = { fire: ['fire'], police: ['police'], health: ['hospital', 'clinic'] };
+export const HOUSES: Record<Service, BType[]> = {
+  fire: ['fire'],
+  police: ['police'],
+  health: ['hospital', 'clinic'],
+  // Whoever feeds a network repairs it (see mains.ts); the town hall lends two hands to those who have no plant.
+  works: ['water', 'gasworks', 'biogas', 'gasplant', 'coal', 'hydro', 'solar', 'wind', 'fusion', 'hall'],
+};
 /** Vehicles a house can have out at the same time. */
-export const UNITS_OF: Partial<Record<BType, number>> = { fire: 2, police: 2, clinic: 1, hospital: 3 };
+export const UNITS_OF: Partial<Record<BType, number>> = {
+  fire: 2,
+  police: 2,
+  clinic: 1,
+  hospital: 3,
+  water: 1,
+  gasworks: 2,
+  biogas: 1,
+  gasplant: 2,
+  coal: 2,
+  hydro: 1,
+  solar: 1,
+  wind: 1,
+  fusion: 2,
+  hall: 1,
+};
 export const SERVICE_NAMES: Record<Service, { name: string; unit: string }> = {
   fire: { name: 'Pompiers', unit: 'Fourgon' },
   police: { name: 'Police', unit: 'Patrouille' },
   health: { name: 'Secours médicaux', unit: 'Ambulance' },
+  works: { name: 'Réseaux', unit: 'Équipe technique' },
 };
 export interface CallDef {
   name: string;
@@ -114,6 +136,27 @@ export const CALLS = {
     hours: 20,
     work: 2,
     late: 'L’évacuation du squat n’a pas eu lieu, faute de patrouille',
+  },
+  burst: {
+    name: 'Fuite d’eau',
+    need: ['works'],
+    hours: 48,
+    work: 5,
+    late: 'La conduite a fui deux jours durant : la chaussée s’est effondrée',
+  },
+  gasleak: {
+    name: 'Fuite de gaz',
+    need: ['works', 'fire'],
+    hours: 30,
+    work: 4,
+    late: 'La fuite de gaz n’a jamais été réparée',
+  },
+  outage: {
+    name: 'Panne électrique',
+    need: ['works'],
+    hours: 48,
+    work: 3,
+    late: 'Le quartier est resté deux jours sans courant',
   },
 } satisfies Record<string, CallDef>;
 export type CallKind = keyof typeof CALLS;

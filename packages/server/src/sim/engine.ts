@@ -33,6 +33,7 @@ import { directorDaily } from './director.ts';
 import { marketDaily } from './economy.ts';
 import { wearDaily } from './evolve.ts';
 import { exileDaily } from './exile.ts';
+import { mainsDaily } from './faults.ts';
 import { faunaDaily, faunaTick, seedFauna } from './fauna.ts';
 import { filesDaily } from './files.ts';
 import { floraDaily } from './flora.ts';
@@ -357,6 +358,7 @@ const REGION: Job[] = [
     marketDaily(w);
     landDaily(w);
     streetsDaily(w);
+    mainsDaily(w);
     for (const c of w.cities) if (c.founded) stranded(w, c);
     derelictDaily(w);
     wearDaily(w);

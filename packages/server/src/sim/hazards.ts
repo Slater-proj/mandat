@@ -17,6 +17,7 @@ import {
 import { admit, call, callsHourly, callsTick, ready, serve } from './calls.ts';
 import { die } from './city.ts';
 import { pace } from './director.ts';
+import { faultsHourly } from './faults.ts';
 import { alarm, douse, fight, firesHourly, ignite, igniteTree, putOut, wetSky } from './fire.ts';
 import { runoff } from './forestry.ts';
 import { fall } from './nature.ts';
@@ -490,27 +491,6 @@ function plows(w: World) {
   }
 }
 
-/** Old pipes give way now and then. A well-kept network almost never does. */
-function gasLeaks(w: World) {
-  for (const c of w.cities) {
-    if (!c.gas[0] || c.gas[1] < 10) continue;
-    const kept = [...w.of(c.id, 'gasworks'), ...w.of(c.id, 'biogas')].some((b) => b.mode === 1 || b.fund === 2),
-      p = 0.0016 * Math.min(2, c.gas[1] / 150) * (kept ? 0.25 : 1) * w.opts.fires * trouble(w);
-    if (!w.rng.chance(p)) continue;
-    const l = w.of(c.id, 'res').filter((b) => b.on);
-    if (!l.length) continue;
-    const b = w.rng.pick(l);
-    w.fx.push({ k: 'boom', x: b.x + 0.5, y: b.y + 0.5, r: 1.6 });
-    w.say(c.id, 'city', `Explosion de gaz à ${c.name} : les pompiers sont en route`, { x: b.x, y: b.y, big: true });
-    b.hp = Math.max(8, b.hp - 45);
-    ignite(w, b);
-    for (const id of b.res) {
-      const a = w.agents.get(id);
-      if (a && a.at === b.id) harm(w, a, w.rng.range(10, 45), 'Une explosion de gaz a soufflé l’immeuble', 'explosion');
-    }
-  }
-}
-
 export function hazardsTick(w: World) {
   callsTick(w);
   crewsTick(w);
@@ -523,11 +503,11 @@ export { alarm, douse, firesHourly, ignite, igniteTree };
 export function hazardsHourly(w: World) {
   firesHourly(w);
   callsHourly(w);
+  faultsHourly(w);
   roundsHourly(w);
   floodHourly(w);
   plows(w);
 }
 export function hazardsDaily(w: World) {
-  gasLeaks(w);
   if (w.day > 30 && w.rng.chance(0.0017 * w.opts.quakes * trouble(w))) quake(w);
 }

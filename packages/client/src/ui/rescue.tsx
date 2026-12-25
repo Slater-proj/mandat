@@ -19,7 +19,7 @@ import { cmd, isGod, myCity, openAgent, S, setPanel } from '../state.ts';
 import type { View } from '../view/view.ts';
 import { plural, Sec, Sheet } from './bits.tsx';
 
-const VEHICLE: Record<Service, string> = { fire: 'truck', police: 'patrol', health: 'ambulance' };
+const VEHICLE: Record<Service, string> = { fire: 'truck', police: 'patrol', health: 'ambulance', works: 'van' };
 const ICON = {
   fire: I.Flame,
   crash: I.CarFront,
@@ -36,8 +36,11 @@ const ICON = {
   drown: I.Waves,
   march: I.Megaphone,
   squat: I.DoorClosed,
+  burst: I.Droplet,
+  gasleak: I.Wind,
+  outage: I.ZapOff,
 } as const;
-const BADGE: Record<Service, typeof I.Flame> = { fire: I.Flame, police: I.Shield, health: I.Cross };
+const BADGE: Record<Service, typeof I.Flame> = { fire: I.Flame, police: I.Shield, health: I.Cross, works: I.Wrench };
 
 const crewOn = (q: CallDTO, s: Service) => S.wild.crews.find((k) => k.o === q.i && k.k === VEHICLE[s] && !k.r);
 const outOf = (b: { id: number }) => S.wild.crews.filter((k) => k.h === b.id);

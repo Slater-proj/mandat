@@ -25,6 +25,8 @@ const ALLOWED = new Set<Command['k']>([
   'tree',
   'wall',
   'mend',
+  'remain',
+  'mains',
   'roadworks',
   'forest',
   'wild',

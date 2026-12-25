@@ -400,6 +400,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     sos: { ...c.sos, wait: r1(c.sos.wait) },
     streets: c.streets,
     mended: c.mended,
+    mains: { care: c.mains.care, state: c.mains.state, cost: c.mains.cost },
     woods: { plant: c.woods.plant, bare: c.woods.bare, kept: c.woods.kept, grown: c.woods.grown, marked: marked(c) },
     greens: { ...c.greens, pruned: r(c.greens.pruned), leaves: r(c.greens.leaves) },
     game: gameDTO(w, c),

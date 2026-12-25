@@ -7,6 +7,8 @@ export const TRACK = 128;
 /** Farthest a track goes into a zone, in cells. */
 export const TRACK_REACH = 9;
 export const isTrack = (v: number) => v >= TRACK;
+/** From here on a street is broken up: see the last stage. */
+export const STREET_BROKEN = 80;
 export const wornOf = (v: number) => v % TRACK;
 /** What the eye sees of the wear: 0 sound, 1 dull, 2 cracked, 3 potholes. */
 export const stageOf = (v: number) => (isTrack(v) ? 0 : v < 30 ? 0 : v < 55 ? 1 : v < 80 ? 2 : 3);
