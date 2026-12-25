@@ -22,6 +22,8 @@ export interface Joint {
   at: V3;
   up?: string;
 }
+/** Length of the hair there, 0 to 1. Kept in `glow`, below zero. */
+export type Fur = (x: number, y: number, z: number, nx: number, ny: number, nz: number, bone: string) => number;
 /** Colour of a point of the skin, from its place, its normal and the joint it follows most. */
 export type Hide = (x: number, y: number, z: number, nx: number, ny: number, nz: number, bone: string) => T.Color;
 
@@ -72,7 +74,7 @@ export class Skin {
    * Wraps the volumes in one closed mesh (surface nets). `cell`: size of a facet, in metres. `melt`: how far two volumes
    * flow into each other. `grip`: how far around a joint the skin stretches.
    */
-  wrap(lumps: Lump[], cell: number, melt: number, hide: Hide, grip = melt) {
+  wrap(lumps: Lump[], cell: number, melt: number, hide: Hide, grip = melt, fur?: Fur) {
     const lo = [1e9, 1e9, 1e9],
       hi = [-1e9, -1e9, -1e9];
     for (const q of lumps)
@@ -159,7 +161,7 @@ export class Skin {
             w,
             [nx / l, ny / l, nz / l],
             hide(w[0], w[1], w[2], nx / l, ny / l, nz / l, this.joints[on[0][0]].name),
-            0,
+            fur ? -fur(w[0], w[1], w[2], nx / l, ny / l, nz / l, this.joints[on[0][0]].name) : 0,
             on,
           );
         }
@@ -277,12 +279,13 @@ export class Skin {
       base[side] = this.p.length / 3;
       for (let r = 0; r < n; r++)
         for (let k = 0; k < m; k++) {
-          const a = V(Math.min(n - 1, r + 1), k).sub(V(Math.max(0, r - 1), k)),
-            b = V(r, Math.min(m - 1, k + 1)).sub(V(r, Math.max(0, k - 1))),
-            w = a
-              .cross(b)
-              .normalize()
-              .multiplyScalar(side ? -1 : 1),
+          const face = (q: number) =>
+              V(Math.min(n - 1, r + 1), q)
+                .sub(V(Math.max(0, r - 1), q))
+                .cross(V(r, Math.min(m - 1, q + 1)).sub(V(r, Math.max(0, q - 1)))),
+            a = face(k),
+            // Where the whole sheet gathers in one point, its neighbour says which way it faces.
+            w = (a.lengthSq() > 1e-12 ? a : face(k ? k - 1 : 1)).normalize().multiplyScalar(side ? -1 : 1),
             [x, y, z, j, o, t = 0] = rows[r][k],
             on: [number, number][] =
               o && t
@@ -434,8 +437,8 @@ export class Puppet {
     this.solve(i + 1);
     return this;
   }
-  /** Bends the two joints `a` and `b` so that `c` comes to `goal`. The middle one points towards `pole`. */
-  reach(a: string, b: string, c: string, goal: T.Vector3, pole: T.Vector3) {
+  /** Bends the two joints `a` and `b` so that `c` comes to `goal`. The middle one points towards `pole`; `face`: front of both. */
+  reach(a: string, b: string, c: string, goal: T.Vector3, pole: T.Vector3, face = pole) {
     const [i, j, k] = [this.id(a), this.id(b), this.id(c)],
       p = this.pos[i],
       l1 = this.rest[i].distanceTo(this.rest[j]),
@@ -448,8 +451,8 @@ export class Puppet {
       h = Math.sqrt(Math.max(0, l1 * l1 - x * x)),
       knee = p.clone().addScaledVector(way, x).addScaledVector(side, h),
       end = p.clone().addScaledVector(way, d);
-    this.aim(a, b, knee.clone().sub(p), pole);
-    this.aim(b, c, end.sub(knee), pole);
+    this.aim(a, b, knee.clone().sub(p), face);
+    this.aim(b, c, end.sub(knee), face);
     return this;
   }
   /** Sets a joint free of its parent, at a place and along a direction of the body space. For snakes and arms of squid. */
@@ -483,6 +486,8 @@ interface Foot {
   /** Through its swing, 0 to 1; 0 while it stands. */
   swing: number;
   down: boolean;
+  /** Set down before its time, because the body stopped: the rest of its swing is skipped. */
+  early: boolean;
 }
 /** Sets feet down along a way, whatever the pace, the size or the stops. */
 export class Gait {
@@ -494,7 +499,7 @@ export class Gait {
     offs: number[],
     readonly duty: number,
   ) {
-    this.feet = offs.map((off) => ({ off, from: 0, to: 0, lift: 0, swing: 0, down: true }));
+    this.feet = offs.map((off) => ({ off, from: 0, to: 0, lift: 0, swing: 0, down: true, early: false }));
   }
   private cycle = (off: number) => (((this.phase - off) % 1) + 1) % 1;
   /** Everybody's feet under the body, ready to go. */
@@ -506,6 +511,7 @@ export class Gait {
       f.from = f.to = s + (u < this.duty ? this.duty / 2 - u : 0) * stride;
       f.lift = f.swing = 0;
       f.down = true;
+      f.early = false;
     }
   }
   /** The body is now at distance `s`. `stride`: distance covered in a whole cycle. */
@@ -516,6 +522,8 @@ export class Gait {
     this.phase += d / stride;
     for (const f of this.feet) {
       const u = this.cycle(f.off);
+      if (u < this.duty) f.early = false;
+      else if (f.early) continue;
       if (u < this.duty) {
         if (!f.down) {
           f.from = f.to;
@@ -531,27 +539,25 @@ export class Gait {
       f.lift = Math.sin(Math.PI * g);
     }
   }
+  /** The body stands still: whatever is in the air comes down. */
+  settle(dt: number) {
+    for (const f of this.feet) {
+      if (f.down) continue;
+      f.swing = Math.min(1, f.swing + dt * 1.8);
+      f.lift = Math.sin(Math.PI * f.swing);
+      if (f.swing < 1) continue;
+      f.from = f.to;
+      f.swing = f.lift = 0;
+      f.down = f.early = true;
+    }
+  }
   /** Where foot `k` is along the way. */
   where(k: number) {
     const f = this.feet[k],
       g = f.swing;
     return f.from + (f.to - f.from) * g * g * (3 - 2 * g);
   }
-  /** Is every foot on the ground? Only then does an animal stop. */
-  get planted() {
-    return this.feet.every((f) => f.down);
-  }
 }
-/** Distance from `s` to go before every foot of such a gait stands on the ground. */
-export function toStand(offs: number[], duty: number, phase: number, stride: number) {
-  for (let k = 0; k <= 200; k++) {
-    const p = phase + k / 200;
-    if (offs.every((o) => (((p - o) % 1) + 1) % 1 < duty - 0.004 && (((p - o) % 1) + 1) % 1 > 0.004))
-      return (k / 200) * stride;
-  }
-  return 0;
-}
-
 /** A way through the map, smooth from one point to the next. */
 export class Way {
   readonly length: number;

@@ -121,7 +121,7 @@ describe('légendes : lieux', () => {
             h = w.height[i];
           expect(w.at[i], k).toBe(0);
           expect(w.road[i], k).toBe(0);
-          if (k === 'lake' || k === 'ship' || k === 'kraken') expect(h, k).toBeLessThan(WATER);
+          if (k === 'lake' || k === 'kraken') expect(h, k).toBeLessThan(WATER);
           else if (k !== 'saucer' || (x === cells(way)[0][0] && y === cells(way)[0][1]))
             expect(h, k).toBeGreaterThanOrEqual(WATER);
           if (k === 'yeti') expect(whiteAt(h, snowline(w.sky.turn), w.snowpack)).toBeGreaterThan(0.6);
@@ -149,12 +149,12 @@ describe('légendes : lieux', () => {
     }
   });
 
-  it('ni soucoupe le jour, ni yéti sans neige, ni vaisseau dans une région sans mer', () => {
+  it('ni soucoupe le jour, ni yéti sans neige, ni kraken dans une région sans mer', () => {
     const w = peopled(7, 'alps');
     w.snowpack = 0;
     w.height.fill(5);
     expect(place(w, 'yeti', 800)).toBeNull();
-    expect(place(w, 'ship', 800)).toBeNull();
+    expect(place(w, 'kraken', 800)).toBeNull();
     expect(place(w, 'lake', 800)).toBeNull();
     expect(place(w, 'dragon', 800)).toBeNull();
     for (const seed of [3, 28]) {
@@ -168,7 +168,7 @@ describe('légendes : lieux', () => {
         if (v.lore.n === was) continue;
         was = v.lore.n;
         const h = v.sky.hour;
-        if (['saucer', 'rider', 'wisps', 'ship'].includes(v.lore.now!.k)) expect(h > 20 || h < 5.5).toBe(true);
+        if (['saucer', 'rider', 'wisps'].includes(v.lore.now!.k)) expect(h > 20 || h < 5.5).toBe(true);
         if (v.lore.now!.k === 'beast') expect(h).toBeGreaterThan(18);
       }
     }

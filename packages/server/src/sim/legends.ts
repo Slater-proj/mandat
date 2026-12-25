@@ -69,7 +69,6 @@ const SKY: Record<LegendId, (w: World, h: number) => boolean> = {
   lake: (w, h) => between(h, 5, 22) && w.weather.wind < 0.6 && w.weather.temp > 0,
   saucer: (w, h) => between(h, 21, 5) && ['clear', 'heatwave', 'coldsnap'].includes(w.weather.kind),
   stag: (w, h) => between(h, 4.5, 9) || (w.weather.kind === 'fog' && between(h, 4, 22)),
-  ship: (w, h) => between(h, 21, 5.5) && (w.weather.kind === 'fog' || w.weather.wind < 0.45),
   wisps: (w, h) =>
     between(h, 21, 5) && w.weather.temp > 5 && w.weather.wind < 0.5 && !/rain|storm|hail/.test(w.weather.kind),
   beast: (w, h) => between(h, 18.5, 23) && w.weather.kind !== 'storm',
@@ -229,10 +228,6 @@ const SPOT: Record<LegendId, (w: World, r: Rng, i: number, sea: () => Water) => 
     if (!fits(i) || wood < 0.25 || wood > 0.8 || !lonely(w, cx(i), cy(i), 5)) return null;
     return wander(w, r, i, LEGENDS.stag.way, fits, 1);
   },
-  ship: (w, r, i, sea) => {
-    const { of } = sea();
-    return of[i] ? wander(w, r, i, LEGENDS.ship.way, (j) => of[j] === of[i], 9) : null;
-  },
   wisps: (w, r, i) => {
     const fits = (j: number) =>
       wild(w, j) && w.height[j] <= 5 && share(cx(j), cy(j), 2, (q) => w.height[q] < WATER) > 0.08;
@@ -269,12 +264,12 @@ const SPOT: Record<LegendId, (w: World, r: Rng, i: number, sea: () => Water) => 
 export function findSpot(w: World, r: Rng, k: LegendId, n: number, pick?: Pick): number[] | null {
   let kept: Water | null = null;
   const sea = () => (kept ??= waters(w));
-  const wet = k === 'lake' || k === 'ship' || k === 'kraken' ? (k === 'lake' ? sea().lakes : sea().sea) : null;
+  const wet = k === 'lake' || k === 'kraken' ? (k === 'lake' ? sea().lakes : sea().sea) : null;
   if (wet && !wet.length) return null;
   const fits = wet && new Set(wet);
   for (let t = 0; t < n; t++) {
     const i = pick ? pick(r) : wet ? r.pick(wet) : r.int(0, CELLS - 1);
-    // No ship on a lake, no lake monster at sea.
+    // No kraken in a lake, no lake monster at sea.
     if (fits && !fits.has(i)) continue;
     const way = SPOT[k](w, r, i, sea);
     if (way) return way;

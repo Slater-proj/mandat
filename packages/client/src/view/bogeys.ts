@@ -3,7 +3,7 @@
  * apart so that the clay does not stick them together; the poses belong to haunts.ts.
  */
 import * as T from 'three';
-import { type Joint, type Lump, Skin, type V3 } from './flesh.ts';
+import { type Fur, type Hide, type Joint, type Lump, Skin, type V3 } from './flesh.ts';
 
 export interface Body {
   joints: Joint[];
@@ -139,22 +139,6 @@ export function biped(o: Biped, cell: number, fine: boolean): Body {
         rb: ga * 1.3,
       },
       { bone: 'neck', a: [0, y - 0.02, -0.02], b: [H[0], H[1] + 0.02, H[2]], ra: g * 0.62, rb: r * 0.85 },
-      { bone: 'head', a: [0, H[1] + r * 0.5, H[2]], b: [0, H[1] + r * 1.15, H[2] - 0.02], ra: r, rb: r * 0.72 },
-      {
-        bone: 'head',
-        a: [0, H[1] + r * 0.12, H[2] + r * 0.55],
-        b: [0, H[1] + r * 0.3, H[2] + r * 0.75],
-        ra: r * 0.56,
-        rb: r * 0.42,
-        flat: 1.15,
-      },
-      {
-        bone: 'head',
-        a: [-r * 0.42, H[1] + r * 0.92, H[2] + r * 0.72],
-        b: [r * 0.42, H[1] + r * 0.92, H[2] + r * 0.72],
-        ra: r * 0.24,
-        rb: r * 0.24,
-      },
     ];
   for (const n of ['L', 'R']) {
     const [a, b, c] = [at(`arm${n}`), at(`fore${n}`), at(`hand${n}`)],
@@ -173,36 +157,74 @@ export function biped(o: Biped, cell: number, fine: boolean): Body {
   const fur = o.fur.map(C),
     skin = C(o.skin),
     out = new T.Color(),
-    s = new Skin(joints).wrap(
-      lumps,
-      cell,
-      0.09,
-      (x, Y, z, _nx, ny, nz, bone) => {
-        const face =
-          bone === 'head' || bone === 'neck'
-            ? soft(0.15, 0.5, nz) *
-              (1 - soft(r * 0.62, r * 0.92, Math.hypot(x * 0.95, (Y - H[1] - r * 0.52) * 0.82))) *
-              soft(H[2] + r * 0.2, H[2] + r * 0.5, z)
-            : 0;
-        out
-          .copy(fur[1])
-          .lerp(fur[0], soft(-0.3, 0.9, ny) * 0.6 + patch(x, Y, z) * 0.4)
-          .lerp(fur[2], soft(0.5, -0.9, ny) * 0.45 + (1 - soft(0.1, 0.9, Y)) * 0.3);
-        // Palms, soles and face are bare.
-        if (bone.startsWith('hand')) out.lerp(skin, 0.75);
-        if (bone.startsWith('foot') && Y < 0.05) out.lerp(skin, 0.8);
-        return out.lerp(skin, face);
-      },
-      0.12,
-    );
-  const e = H[1] + r * 0.66;
+    hide: Hide = (x, Y, z, _nx, ny, nz, bone) => {
+      const face =
+        bone === 'head' || bone === 'neck'
+          ? soft(0.15, 0.5, nz) *
+            (1 - soft(r * 0.62, r * 0.92, Math.hypot(x * 0.95, (Y - H[1] - r * 0.52) * 0.82))) *
+            soft(H[2] + r * 0.2, H[2] + r * 0.5, z)
+          : 0;
+      out
+        .copy(fur[1])
+        .lerp(fur[0], soft(-0.3, 0.9, ny) * 0.6 + patch(x, Y, z) * 0.4)
+        .lerp(fur[2], soft(0.5, -0.9, ny) * 0.45 + (1 - soft(0.1, 0.9, Y)) * 0.3);
+      // Palms, soles and face are bare.
+      if (bone.startsWith('hand')) out.lerp(skin, 0.75);
+      if (bone.startsWith('foot') && Y < 0.05) out.lerp(skin, 0.8);
+      // Hollows under the brow, around the mouth.
+      const deep =
+        face *
+        Math.max(
+          soft(0.3, 0.12, Math.hypot(Math.abs(x) / r - 0.31, (Y - H[1]) / r - 0.68)),
+          soft(0.07, 0.02, Math.abs((Y - H[1]) / r - 0.1)),
+        );
+      return out.lerp(skin, face).multiplyScalar(1 - deep * 0.5);
+    },
+    hair: Fur = (x, Y, z, _nx, _ny, nz, bone) => {
+      if (bone.startsWith('hand')) return 0;
+      if (bone.startsWith('foot')) return Y < 0.09 ? 0 : 0.5;
+      if (bone !== 'head') return bone === 'chest' || bone === 'waist' ? 0.85 : 1;
+      const bald =
+        soft(0.1, 0.4, nz) * (1 - soft(r * 0.62, r * 0.95, Math.hypot(x * 0.95, (Y - H[1] - r * 0.52) * 0.82)));
+      return 0.6 * (1 - bald * soft(H[2] + r * 0.1, H[2] + r * 0.4, z));
+    },
+    s = new Skin(joints).wrap(lumps, cell, 0.09, hide, 0.12, hair),
+    // The face has a skin of its own, finer: a brow, sunken eyes, a flat nose, a heavy muzzle.
+    on = (x: number, y: number, z: number): V3 => [x * r, H[1] + y * r, H[2] + z * r],
+    head = (a: V3, b: V3, ra: number, rb: number, flat = 1): Lump => ({
+      bone: 'head',
+      a: on(...a),
+      b: on(...b),
+      ra: ra * r,
+      rb: rb * r,
+      flat,
+    });
+  s.wrap(
+    [
+      head([0, 0.45, -0.05], [0, 1.12, -0.12], 0.98, 0.72),
+      head([0, 0.17, 0.62], [0, 0.17, 0.74], 0.44, 0.43, 1.2),
+      head([0, -0.12, 0.5], [0, -0.1, 0.64], 0.38, 0.33, 1.15),
+      head([0, 0.8, 0.84], [0, 0.46, 1.02], 0.09, 0.13),
+      ...[1, -1].flatMap((k) => [
+        head([k * 0.06, 0.93, 0.84], [k * 0.5, 0.84, 0.64], 0.17, 0.14),
+        head([k * 0.4, 0.4, 0.64], [k * 0.52, 0.5, 0.5], 0.22, 0.2),
+        head([k * 0.1, 0.4, 1.05], [k * 0.13, 0.38, 1.04], 0.1, 0.09),
+      ]),
+    ],
+    cell * 0.5,
+    0.16 * r,
+    hide,
+    0.05,
+    hair,
+  );
   for (const k of [1, -1]) {
     const n = k > 0 ? 'L' : 'R',
       f = at(`foot${n}`),
       c = at(`hand${n}`);
-    s.ball('head', [k * r * 0.36, e, H[2] + r * 0.88], r * 0.115, o.eye, o.glow);
+    s.ball('head', on(k * 0.31, 0.68, 0.84), r * 0.12, o.eye, o.glow);
     if (!fine) continue;
-    s.ball('head', [k * r * 0.13, H[1] + r * 0.34, H[2] + r * 1.13], r * 0.07, '#22252b');
+    s.ball('head', on(k * 0.31 + 0.03, 0.72, 0.945), r * 0.028, '#ffffff', 0.8);
+    s.ball('head', on(k * 0.1, 0.37, 1.12), r * 0.055, '#16171b');
     // Five toes, four fingers and a thumb.
     for (let t = 0; t < 5; t++)
       s.ball(
@@ -237,12 +259,7 @@ export function biped(o: Biped, cell: number, fine: boolean): Body {
   if (fine)
     s.horn(
       'head',
-      [-1, -0.5, 0, 0.5, 1].map((t) => [
-        t * r * 0.33,
-        H[1] + r * (0.06 - 0.03 * t * t),
-        H[2] + r * (1.1 - 0.12 * t * t),
-        r * 0.028,
-      ]),
+      [-1, -0.5, 0, 0.5, 1].map((t) => [...on(t * 0.36, 0.1 - 0.05 * t * t, 1.165 - 0.14 * t * t), r * 0.028]),
       '#2b2226',
       5,
     );
@@ -352,6 +369,18 @@ export function stag(cell: number, fine: boolean): Body {
         return out;
       },
       0.05,
+      (_x, y, z, _nx, _ny, _nz, b) =>
+        /^neck|chest/.test(b)
+          ? 0.75
+          : /^[fh]..?$/.test(b)
+            ? 0.12
+            : b === 'head'
+              ? z > 1.1
+                ? 0
+                : 0.15
+              : b === 'tail0'
+                ? 0.8
+                : 0.3 * soft(0.2, 0.8, y),
     );
   for (const k of [1, -1]) {
     s.ball('head', [k * 0.078, 1.845, 1.01], 0.021, '#e8b84a', 0.9);
@@ -485,6 +514,16 @@ export function brute(cell: number, fine: boolean): Body {
         return out;
       },
       0.05,
+      (_x, _y, z, _nx, ny, _nz, b) =>
+        /^tail/.test(b)
+          ? 1
+          : /^[fh]/.test(b)
+            ? 0.25
+            : b === 'head'
+              ? z > 1.12
+                ? 0
+                : 0.4
+              : 0.45 + 0.55 * soft(0.2, 0.9, ny),
     );
   s.ball('head', [0, 1.262, 1.41], 0.028, '#0d0b0b', 0, [1.3, 0.9, 0.9]);
   for (const k of [1, -1]) {

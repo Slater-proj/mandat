@@ -1118,7 +1118,7 @@ export function Panels({ view }: { view: View }) {
     case 'crafts':
       return <Crafts view={view} />;
     case 'quests':
-      return <Quests />;
+      return <Quests view={view} />;
   }
   return null;
 }
