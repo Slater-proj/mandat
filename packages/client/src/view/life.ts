@@ -428,6 +428,7 @@ export class Life {
     }
     const sec = performance.now() / 1000;
     if (f.k === 'toil') return this.v.outdoors.begin(f);
+    if (f.k === 'street') return this.v.streets.begin(f);
     if (f.k === 'mend') {
       if (this.v.paving.length < 40) this.v.paving.push({ x: f.x, z: f.y, till: sec + 45 });
       return;

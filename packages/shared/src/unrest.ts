@@ -1,24 +1,38 @@
 /** The street against the mayor: marches, and people who move into empty buildings. Same words for the server and the map. */
 import { cx, cy, TICKS_PER_HOUR } from './constants.ts';
 
-
 /** What a mayor can answer to a march. */
 export const MARCH_ANSWERS = ['none', 'hear', 'escort', 'disperse'] as const;
 export type MarchAnswer = (typeof MARCH_ANSWERS)[number];
 export const MARCH_CHOICES: Record<MarchAnswer, { name: string; desc: string }> = {
-  none: { name: 'Laisser défiler', desc: 'Aucun uniforme. Une foule calme le reste ; une foule en colère casse sans être gênée.' },
-  hear: { name: 'Recevoir une délégation', desc: 'La colère retombe. Mais ceux que vous avez déjà reçus pour rien ne vous croient plus.' },
+  none: {
+    name: 'Laisser défiler',
+    desc: 'Aucun uniforme. Une foule calme le reste ; une foule en colère casse sans être gênée.',
+  },
+  hear: {
+    name: 'Recevoir une délégation',
+    desc: 'La colère retombe. Mais ceux que vous avez déjà reçus pour rien ne vous croient plus.',
+  },
   escort: { name: 'Encadrer', desc: 'La police suit le cortège et protège les vitrines, sans charger.' },
-  disperse: { name: 'Disperser', desc: 'La police charge. Des blessés, des arrestations, et une rancune qui dure si la foule était calme.' },
+  disperse: {
+    name: 'Disperser',
+    desc: 'La police charge. Des blessés, des arrestations, et une rancune qui dure si la foule était calme.',
+  },
 };
 /** What it can do about squatters. */
 export const SQUAT_ANSWERS = ['leave', 'sign', 'house', 'evict'] as const;
 export type SquatAnswer = (typeof SQUAT_ANSWERS)[number];
 export const SQUAT_CHOICES: Record<SquatAnswer, { name: string; desc: string }> = {
   leave: { name: 'Fermer les yeux', desc: 'Gratuit. Les voisins se plaignent, et un feu de fortune peut mal tourner.' },
-  sign: { name: 'Signer une convention', desc: 'La ville paie l’eau et la sécurité : l’immeuble ne tombe plus en ruine, le voisinage souffle.' },
+  sign: {
+    name: 'Signer une convention',
+    desc: 'La ville paie l’eau et la sécurité : l’immeuble ne tombe plus en ruine, le voisinage souffle.',
+  },
   house: { name: 'Reloger', desc: 'Un vrai logement pour chacun, si la ville en a de libres.' },
-  evict: { name: 'Faire évacuer', desc: 'La police vide l’immeuble et mure la porte. Ils dormiront ailleurs, ou dehors.' },
+  evict: {
+    name: 'Faire évacuer',
+    desc: 'La police vide l’immeuble et mure la porte. Ils dormiront ailleurs, ou dehors.',
+  },
 };
 /** Daily cost of an agreement and price of a new start, per person. */
 export const SIGNED = 7,

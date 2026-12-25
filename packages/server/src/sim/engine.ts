@@ -20,6 +20,7 @@ import { bondsDaily } from './bonds.ts';
 import { buildersDaily } from './builders.ts';
 import { charterDaily } from './charter.ts';
 import { dailyCity, family, maps, stats, utilities } from './city.ts';
+import { apply } from './commands.ts';
 import { landDaily } from './concrete.ts';
 import { contractsDaily } from './contracts.ts';
 import { councilDaily } from './council.ts';
@@ -48,6 +49,7 @@ import { wildDaily } from './hunting.ts';
 import { nestEgg } from './levers.ts';
 import { livesDaily, seedHermits } from './lives.ts';
 import { stranded } from './lots.ts';
+import { marchesDaily, marchesHourly, of as marchOf, temper } from './marches.ts';
 import { marvelsDaily } from './marvels.ts';
 import { complete, decide } from './mind.ts';
 import { hearsay } from './minerals.ts';
@@ -70,6 +72,7 @@ import { rumoursDaily } from './rumours.ts';
 import { sitesHourly } from './sites.ts';
 import { feteDaily, feteHourly } from './sky.ts';
 import { speechTick, vowDaily } from './speech.ts';
+import { deal, squatsDaily } from './squats.ts';
 import { austerity } from './steward.ts';
 import { refreshLines, transportDaily } from './transport.ts';
 import { treatiesDaily } from './treaties.ts';
@@ -298,6 +301,7 @@ export function step(w: World, o: EngineOpts) {
     forestryHourly(w);
     gardensHourly(w);
     produce(w);
+    marchesHourly(w);
   }
   for (const id of w.due()) {
     // Someone earlier in the list may have ended their days.
@@ -387,6 +391,8 @@ const TOWN: CityJob[] = [
     councilDaily(w, c);
     debateDaily(w, c);
     politicsDaily(w, c);
+    marchesDaily(w, c);
+    squatsDaily(w, c);
   },
   (w, c, o) => {
     gazetteDaily(w, c);
@@ -409,6 +415,12 @@ const LAST: Job[] = [
     careerDaily(w);
   },
 ];
+/** Marches of the day and occupied buildings, answered by whoever governs in the absence of a player. */
+function street(w: World, c: City) {
+  const m = marchOf(w, c);
+  if (m) apply(w, c, { k: 'march', id: m.id, v: temper(w, c, m) });
+  deal(w, c);
+}
 /** Who decides in this town today: its NPC mayor, its deputy, or nobody when the player is there. */
 function rule(w: World, c: City, o: EngineOpts) {
   // A god living here builds by hand: the NPC mayor only steps in when they are away.
@@ -417,6 +429,7 @@ function rule(w: World, c: City, o: EngineOpts) {
     purseDaily(w, c);
     austerity(w, c);
     foundersDaily(w, c);
+    street(w, c);
     govern(w, c, {
       persona: steered(c),
       reserve: caution(c) + nestEgg(c),
@@ -432,6 +445,7 @@ function rule(w: World, c: City, o: EngineOpts) {
   if (!here && d.active) {
     govern(w, c, deputyPlan(c));
     prepare(w, c);
+    street(w, c);
     if (d.honesty < 40 && c.money > 4000 && w.rng.chance(0.04)) {
       c.money -= 600;
       c.dirt = Math.min(100, c.dirt + 1.5);

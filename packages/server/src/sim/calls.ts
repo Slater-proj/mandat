@@ -16,6 +16,7 @@ import {
 import { arrest } from './mind.ts';
 import { remember } from './people.ts';
 import { clamp } from './rng.ts';
+import { emptied } from './squats.ts';
 import type { Agent, Building, Call, City, Crew, World } from './world.ts';
 
 const VEHICLE = { fire: 'truck', police: 'patrol', health: 'ambulance' } as const;
@@ -111,6 +112,7 @@ export function serve(w: World, k: Crew) {
       remember(w, a, 'Secouru·e à temps par une ambulance', 8);
     }
   }
+  if (q.k === 'squat') emptied(w, q.b);
   if (s === 'police') {
     const a = w.agents.get(q.by);
     // The sooner they come, the less far the culprit has gone.

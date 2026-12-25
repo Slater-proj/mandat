@@ -190,7 +190,19 @@ export const S = {
   builders: [] as BuilderDTO[],
   /** Lorry whose sheet is open, or 0. */
   lorry: 0,
-  wild: { heat: [], herds: [], crews: [], calls: [], wrecks: [], ruins: [], flood: 0, dry: 0, snow: 0 } as WildDTO,
+  wild: {
+    heat: [],
+    herds: [],
+    crews: [],
+    calls: [],
+    marches: [],
+    squats: [],
+    wrecks: [],
+    ruins: [],
+    flood: 0,
+    dry: 0,
+    snow: 0,
+  } as WildDTO,
   options: {} as Options,
   treaties: [] as TreatyDTO[],
   plunder: { loot: [], spoils: [] } as PlunderDTO,
@@ -287,7 +299,7 @@ export const S = {
 };
 let alarmed = '';
 const urgent = (w: WildDTO) =>
-  `${w.calls.map((q) => `${q.i}${q.d.length}`)}/${w.crews.map((k) => `${k.i}${k.b}${k.r ?? 0}`)}`;
+  `${w.calls.map((q) => `${q.i}${q.d.length}`)}/${w.crews.map((k) => `${k.i}${k.b}${k.r ?? 0}`)}/${w.marches.map((m) => `${m.i}${m.v}${m.l}${m.b}${m.w.length > 0}`)}/${w.squats.map((s) => `${s.b}${s.n}${s.v}`)}`;
 type Hook = 'wild' | 'green' | 'rest' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
 const hooks = new Map<Hook, ((x?: unknown) => void)[]>(),
   subs = new Set<() => void>();

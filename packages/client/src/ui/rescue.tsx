@@ -34,6 +34,8 @@ const ICON = {
   cellar: I.Droplets,
   slope: I.MountainSnow,
   drown: I.Waves,
+  march: I.Megaphone,
+  squat: I.DoorClosed,
 } as const;
 const BADGE: Record<Service, typeof I.Flame> = { fire: I.Flame, police: I.Shield, health: I.Cross };
 

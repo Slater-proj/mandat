@@ -4,9 +4,9 @@
  * have been ignored, and what the mayor answers: nobody, a delegation, a police escort, or a charge.
  */
 import {
-  ADULT,
   AXES,
   alongWay,
+  CELLS,
   cx,
   cy,
   GATHER,
@@ -109,7 +109,11 @@ export function notice(w: World, c: City, cause: string, from?: Agent[]): March 
       way,
       who: who.map((a) => a.id),
       heat: clamp(
-        mean((a) => a.tr.agr) * 0.55 + (48 - mean((a) => a.trust)) * 0.8 + (snubbed ? 16 : 0) + w.rng.range(-12, 14) - 6,
+        mean((a) => a.tr.agr) * 0.55 +
+          (48 - mean((a) => a.trust)) * 0.8 +
+          (snubbed ? 16 : 0) +
+          w.rng.range(-12, 14) -
+          6,
         5,
         80,
       ),
@@ -134,14 +138,12 @@ export const of = (w: World, c: City) => w.marches.find((m) => m.city === c.id);
 function wayTo(w: World, c: City, hall: number): number[] | null {
   if (hall < 0) return null;
   let best: number[] | null = null;
-  for (let t = 0; t < 12; t++) {
-    const x = c.x + w.rng.int(-13, 13),
-      y = c.y + w.rng.int(-13, 13);
-    if (!inMap(x, y)) continue;
-    const i = idx(x, y);
-    if (!w.road[i] || w.road[i] > 2 || w.owner[i] !== c.id + 1 || w.span[i]) continue;
-    const p = w.roads.path(i, hall);
-    if (p && p.length > 5 && p.length < 27 && (!best || p.length > best.length)) best = [...p];
+  const doors = [...w.of(c.id, 'com'), ...w.of(c.id, 'res')].filter((b) => b.road >= 0 && !b.dead);
+  for (let t = 0; t < 10 && doors.length; t++) {
+    const p = w.roads.path(w.rng.pick(doors).road, hall);
+    // On foot, in the street: no bridge ramp, no motorway, and nobody walks to the next town.
+    if (!p || p.length < 6 || p.length > 27 || p.some((i) => i >= CELLS || w.road[i] > 2)) continue;
+    if (!best || p.length > best.length) best = [...p];
   }
   return best;
 }
@@ -156,7 +158,9 @@ export const present = (w: World, m: March) =>
   m.who.map((id) => w.agents.get(id)).filter((a): a is Agent => a?.act === 'protest' && !a.jail);
 /** Share of the crowd the police can watch, 0 to 1. */
 function force(w: World, c: City, n: number) {
-  const cars = w.of(c.id, 'police').reduce((s, b) => s + ready(w, b), 0) + w.crews.filter((k) => k.city === c.id && k.k === 'patrol').length;
+  const cars =
+    w.of(c.id, 'police').reduce((s, b) => s + ready(w, b), 0) +
+    w.crews.filter((k) => k.city === c.id && k.k === 'patrol').length;
   return clamp((cars * 26) / Math.max(20, n), 0, 1);
 }
 
@@ -204,7 +208,7 @@ function charge(w: World, c: City, m: March, l: Agent[], police: number) {
     return;
   }
   m.heat += m.heat < TENSE ? 16 : m.heat < RIOT ? 6 : -26 * police;
-  w.fx.push({ k: 'toil', t: 'charge', x: p.x, y: p.y, d: Math.round(p.a * 100) / 100 });
+  w.fx.push({ k: 'street', t: 'charge', x: p.x, y: p.y, d: Math.round(p.a * 100) / 100 });
   for (const a of l) {
     if (r.chance(0.05 * police)) {
       m.hurt++;
@@ -235,7 +239,7 @@ function smash(w: World, c: City, m: March, l: Agent[], police: number) {
     b.cash -= r.int(120, 420);
     b.wear = clamp(b.wear + r.range(5, 13));
     w.dirtyBuildings.add(b.id);
-    w.fx.push({ k: 'toil', t: 'smash', x: b.x + b.n / 2, y: b.y + b.n / 2, d: b.id });
+    w.fx.push({ k: 'street', t: 'smash', x: b.x + b.n / 2, y: b.y + b.n / 2, d: b.id });
     if (r.chance(0.05 * w.opts.accidents)) ignite(w, b);
   }
   // Bins and shelters belong to everybody: the town pays.
@@ -243,7 +247,7 @@ function smash(w: World, c: City, m: March, l: Agent[], police: number) {
     const p = alongWay(m.way, s - r.range(0, 3));
     c.money -= 90 + l.length;
     c.waste += l.length * 0.2;
-    w.fx.push({ k: 'toil', t: 'bin', x: p.x, y: p.y, d: Math.round(p.a * 100) / 100 });
+    w.fx.push({ k: 'street', t: 'bin', x: p.x, y: p.y, d: Math.round(p.a * 100) / 100 });
     const i = idx(p.x | 0, p.y | 0);
     w.danger[i] = Math.min(100, w.danger[i] + 14);
   }
@@ -274,21 +278,28 @@ function over(w: World, c: City, m: March, l: Agent[]) {
     for (const a of all) a.trust = clamp(a.trust + (a.op[SECURITY] / 100) * (wrong ? 1.5 : 5) - (wrong ? 2.5 : 0));
     end = `${m.hurt} blessé${m.hurt > 1 ? 's' : ''}, ${m.jailed} arrestation${m.jailed > 1 ? 's' : ''}`;
   } else {
-    if (!calm) for (const a of all) a.trust = clamp(a.trust - Math.max(0, a.op[SECURITY]) * 0.05 - (m.answer === 'none' ? 0.6 : 0.2));
+    if (!calm)
+      for (const a of all)
+        a.trust = clamp(a.trust - Math.max(0, a.op[SECURITY]) * 0.05 - (m.answer === 'none' ? 0.6 : 0.2));
     for (const a of l) {
       if (m.answer !== 'hear') a.trust = clamp(a.trust - 1);
-      if (w.rng.chance(0.25)) remember(w, a, calm ? `Nous étions ${m.peak} dans la rue` : 'La rue sentait le brûlé', calm ? 8 : -6);
+      if (w.rng.chance(0.25))
+        remember(w, a, calm ? `Nous étions ${m.peak} dans la rue` : 'La rue sentait le brûlé', calm ? 8 : -6);
     }
     if (calm && m.answer === 'escort') for (const a of l) a.trust = clamp(a.trust + a.op[SOCIAL] * 0.01);
   }
-  w.say(c.id, calm ? 'politics' : 'crime', `${folk} ont défilé à ${c.name} : ${end}`, { ...spot, big: !calm && c.player > 0 });
+  w.say(c.id, calm ? 'politics' : 'crime', `${folk} ont défilé à ${c.name} : ${end}`, {
+    ...spot,
+    big: !calm && c.player > 0,
+  });
 }
 /** The mayor answers. The police come out of their stations with the others: see calls.ts. */
-export function answer(w: World, c: City, id: number, v: MarchAnswer): Result {
+export function respond(w: World, c: City, id: number, v: MarchAnswer): Result {
   const m = w.marches.find((q) => q.id === id && q.city === c.id);
   if (!m) return no('Ce cortège s’est déjà dispersé');
   if (m.answer === v) return ok(MARCH_CHOICES[v].name);
-  if (m.answer === 'disperse' && m.hurt + m.jailed) return no('La police a déjà chargé : on ne reprend pas un ordre pareil');
+  if (m.answer === 'disperse' && m.hurt + m.jailed)
+    return no('La police a déjà chargé : on ne reprend pas un ordre pareil');
   if ((v === 'escort' || v === 'disperse') && !w.of(c.id, 'police').some((b) => b.on && b.work.length))
     return no('Aucun policier à envoyer : il faut un commissariat qui tourne');
   m.answer = v;
