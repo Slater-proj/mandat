@@ -37,6 +37,7 @@ import {
 import { Registry } from './registry.ts';
 import { petition } from './sim/actions.ts';
 import { resettle, vacant } from './sim/ages.ts';
+import { buildersDTO } from './sim/builders.ts';
 import { apply, type Result, runCandidate, speak } from './sim/commands.ts';
 import { chatReader, speechReader, understand } from './sim/corpus.ts';
 import { marketDTO } from './sim/economy.ts';
@@ -298,10 +299,11 @@ export class Game {
     }
     // Timetables change with the weather and the works: sent only then, vehicles need nothing more.
     const haulers = haulersDTO(w),
-      key = JSON.stringify([w.lines, haulers]);
+      builders = buildersDTO(w),
+      key = JSON.stringify([w.lines, haulers, builders]);
     if (key !== this.linesSent) {
       this.linesSent = key;
-      this.all({ t: 'lines', lines: w.lines, haulers });
+      this.all({ t: 'lines', lines: w.lines, haulers, builders });
     }
   }
   /** Who is connected: sent whenever it changes. */
@@ -1116,6 +1118,7 @@ export class Game {
       treaties: w.treaties.filter((t) => t.wait < 0 || t.a === p.city || t.b === p.city),
       lines: w.lines,
       haulers: haulersDTO(w),
+      builders: buildersDTO(w),
       weather: weatherDTO(w),
       market: marketDTO(w),
       wrath: w.wrath,

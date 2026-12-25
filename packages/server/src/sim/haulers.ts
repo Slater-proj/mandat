@@ -15,6 +15,7 @@ import {
   type HaulOrder,
   haulerOf,
   isLorry,
+  isTruck,
   lorryOf,
   MAX_HAULERS,
   RESALE,
@@ -27,6 +28,7 @@ import {
   TICKS_PER_HOUR,
   type TripDTO,
   WEIGHT,
+  YARD,
 } from '@mandat/shared';
 import { cutOff, freight, priceNow, sellAbroad } from './economy.ts';
 import { remember } from './people.ts';
@@ -64,7 +66,7 @@ export function bases(w: World, c: City, k: HaulKind): Building[] {
   const used = new Set(w.haulers.map((h) => h.base));
   return HAULERS[k].base
     .flatMap((t) => w.of(c.id, t))
-    .filter((b) => works(w, b) && b.road >= 0)
+    .filter((b) => works(w, b) && b.road >= 0 && b.look !== YARD)
     .sort((a, b) => +used.has(a.id) - +used.has(b.id));
 }
 const plural = (h: Hauler) => `${h.n} ${h.n > 1 ? HAULERS[h.k].many : HAULERS[h.k].one}`;
@@ -403,7 +405,7 @@ export function lorriesHourly(w: World) {
     }
   }
   for (const i of [...w.trips.keys()])
-    if (isLorry(i)) {
+    if (isLorry(i) && !isTruck(i)) {
       const h = w.haulers.find((q) => q.id === haulerOf(i));
       if (!h || i >= lorryOf(h.id, h.n)) w.trips.delete(i);
     }

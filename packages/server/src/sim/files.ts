@@ -8,6 +8,7 @@ import { note } from './moves.ts';
 import { makeAgent, mark, remember, setHome } from './people.ts';
 import { purseOf } from './purse.ts';
 import { clamp } from './rng.ts';
+import { begin } from './sites.ts';
 import { restore } from './works.ts';
 import type { Agent, Building, City, Dossier, World } from './world.ts';
 
@@ -257,6 +258,7 @@ const COMPANIES = [
 
 /** Raises a building by one level, with a construction site. */
 export function upgrade(w: World, b: Building) {
+  if (b.site) return;
   b.lv++;
   b.born = w.day;
   b.v = w.rng.int(0, 5);
@@ -264,6 +266,7 @@ export function upgrade(w: World, b: Building) {
   // Whoever rebuilds a street does it with one plan.
   joinEstate(b, w.buildings.values());
   w.dirtyBuildings.add(b.id);
+  begin(w, b, 'raise');
 }
 export function openFile(w: World, c: City, key: string, at: number) {
   if (c.files.length >= MAX_FILES || c.files.some((f) => f.key === key && (key !== 'tower' || f.at === at))) return;

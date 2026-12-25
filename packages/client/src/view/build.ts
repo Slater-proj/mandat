@@ -1200,8 +1200,9 @@ export function scaffold(k: Raw, b: BuildingDTO, a: Parameters<typeof construct>
     ground = k.floor,
     all = steps(b);
   construct(k, b, a);
-  // Gardens are planted at the very end.
-  k.trees.length = trees;
+  // Gardens are planted at the very end, unless they were already there.
+  const around = b.site?.k === 'mend' || b.site?.k === 'gear';
+  if (!around) k.trees.length = trees;
   const full = top(k, from) - ground,
     last = at >= all - 1,
     h = last ? full : 0.05 + (full - 0.05) * (at / (all - 1));
@@ -1210,7 +1211,7 @@ export function scaffold(k: Raw, b: BuildingDTO, a: Parameters<typeof construct>
     floor = footing(k.p, from, 1, h, x, z, ground),
     // The drawing is turned towards its street: back to its own axes for what is added to it.
     own = turned(floor, -turn);
-  base(k, '#b3a184');
+  if (!around) base(k, '#b3a184');
   props(k, 1, Math.min(h, full * 0.8), last, own);
   return floor;
 }

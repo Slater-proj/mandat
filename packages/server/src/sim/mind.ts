@@ -27,9 +27,11 @@ import {
   TICKS_PER_HOUR,
   type TripDTO,
   type TripMode,
+  YARD,
 } from '@mandat/shared';
 import { beachOf, swimWeather } from './beach.ts';
 import { actIndex, advice, OUT, perceive, reflect } from './brain.ts';
+import { dayWork, workplace } from './builders.ts';
 import { call } from './calls.ts';
 import { shoot } from './fauna.ts';
 import { cycles, rackNear, rides } from './garage.ts';
@@ -176,7 +178,7 @@ export function decide(w: World, a: Agent) {
         offer(
           'work',
           72 + a.tr.con * 0.35 - (n.health < 30 ? 60 : 0) - (c.boost < -20 ? 10 : 0),
-          b,
+          workplace(w, a, b),
           clamp(start + 8.5 - h, 4, 9),
         );
     }
@@ -613,7 +615,12 @@ export function complete(w: World, a: Agent) {
       a.lr += Math.min(0.4, a.wage / 420);
       meet(w, a, 0.4);
       n.social = clamp(n.social + 14);
-      if (b && (b.type === 'ind' || b.type === 'com')) b.cash += (26 + a.edu * 9 + a.tr.con * 0.12) * zeal(a);
+      {
+        const till = w.buildings.get(a.job);
+        if (till && till.look === YARD && till.type === 'ind')
+          till.cash += (26 + a.edu * 9 + a.tr.con * 0.12) * zeal(a) * dayWork(a, till);
+        else if (b && (b.type === 'ind' || b.type === 'com')) b.cash += (26 + a.edu * 9 + a.tr.con * 0.12) * zeal(a);
+      }
       break;
     case 'study':
       a.workDay = w.cal.day;

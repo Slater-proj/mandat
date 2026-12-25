@@ -680,7 +680,7 @@ function jobs(w: World, c: City) {
         w,
         a,
         b.type,
-        rosterOf(b.type, b.lv, b.g).find((p) => p.name === a.title),
+        rosterOf(b.type, b.lv, b.g, b.look).find((p) => p.name === a.title),
       )
     )
       continue;
@@ -727,7 +727,7 @@ function jobs(w: World, c: City) {
       if (a && a.tr.amb > 55 && a.money > 1500) {
         b.owner = a.id;
         a.money -= 1200;
-        a.title = `à la tête de : ${tradeOf(b.type, b.lv, b.g)!.name.toLowerCase()}`;
+        a.title = `à la tête de : ${tradeOf(b.type, b.lv, b.g, b.look)!.name.toLowerCase()}`;
         mark(w, a, 'A ouvert son propre commerce');
         a.wage += 20;
         remember(w, a, 'A ouvert son propre commerce', 24);
@@ -772,6 +772,7 @@ function business(w: World, c: City): number {
         if (b.lv > 1) {
           b.lv--;
           b.cash = 0;
+          if (b.site?.k === 'raise') b.site = undefined;
           while (b.work.length > w.jobsOf(b)) {
             const a = w.agents.get(b.work[b.work.length - 1])!;
             setJob(w, a, null);
@@ -1052,6 +1053,7 @@ function growth(w: World, c: City) {
       const up = w.of(c.id, T[z]).filter(
         (b) =>
           b.on &&
+          !b.site &&
           b.lv < c.plu.height &&
           // Grounds stay grounds, and a shopping centre spreads rather than climbs.
           (b.n < 2 || (b.type === 'res' && !manor(b))) &&

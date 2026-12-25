@@ -7,6 +7,7 @@ import {
   BUILDINGS,
   type BuildingDTO,
   bodyOf,
+  bodyOfTruck,
   CELL,
   CELL_M,
   CELLS,
@@ -17,6 +18,7 @@ import {
   cy,
   DECK,
   extend,
+  firmOfTruck,
   genOf,
   HAUL_HUES,
   HIGHLAND,
@@ -27,6 +29,7 @@ import {
   inMap,
   isLorry,
   isTrack,
+  isTruck,
   legs,
   MAP,
   MAX_BEND,
@@ -144,7 +147,7 @@ import { Pilot } from './pilot.ts';
 import { anchor, bother, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
 import { ASTRIDE, pose, SEATED } from './poses.ts';
 import { land, open, sky, street, swap, twin, walls, weather } from './real.ts';
-import { type Floor, gang, props, step, steps, top, turned, works } from './rise.ts';
+import { busy, type Floor, gang, inWorks, props, step, steps, top, turned, works } from './rise.ts';
 import { between, block, rounding, STEPS } from './round.ts';
 import { cellsOf, insert, kerb, type Sketch, sketch, smooth, snap } from './routing.ts';
 import { readRules } from './rules.ts';
@@ -939,6 +942,8 @@ const SHARED = '#25b365';
 const CHILDHOOD = 0.74,
   TODDLER = 0.56;
 
+/** Vehicles of the region that come for a site: site yellow, like machines on hire everywhere. */
+const GUESTS = { hue: -1 };
 export class View {
   r: T.WebGLRenderer;
   scene = new T.Scene();
@@ -1219,7 +1224,7 @@ export class View {
       stands.reset();
       this.tread.clear();
       this.all();
-      this.sites = new Set([...S.buildings.values()].filter((b) => b.st === 1).map((b) => b.id));
+      this.sites = new Set([...S.buildings.values()].filter(inWorks).map((b) => b.id));
       for (let i = 0; i < NC * NC; i++) this.stale.add(i);
       const c = S.cities[S.viewCity];
       if (c && !S.follow) this.look(c.x + 2, c.y + 2, S.me?.city === S.viewCity ? 17 : 24);
@@ -1710,7 +1715,7 @@ export class View {
       const n0 = b.n,
         // The town hall looks as its mayor likes, and dresses according to the regime.
         v0 = b.type === 'hall' ? b.look + this.mood(b.city) * 4096 : b.v % variants(b.type),
-        k = `${b.type}:${b.lv}:${v0}:${n0}:${b.ext}:${b.gen < 2 || b.st === 2 ? 0 : b.gen}:${+onAvenue(b, n0)}${b.st === 1 ? `:${step(b, now())}:${steps(b)}` : ''}`;
+        k = `${b.type}:${b.lv}:${v0}:${n0}:${b.ext}:${b.gen < 2 || b.st === 2 ? 0 : b.gen}:${+onAvenue(b, n0)}${inWorks(b) ? `:${step(b, now())}:${steps(b)}` : ''}`;
       let l = by.get(k);
       if (!l) by.set(k, (l = []));
       l.push(b.id);
@@ -1893,7 +1898,7 @@ export class View {
     for (let i = 0; i < m.cells.length; i += CELL) mark(cx(m.cells[i]), cy(m.cells[i]));
     for (const b of m.up) if (zoned(b)) mark(b.x, b.y);
     for (const b of m.up) {
-      if (b.st === 1) this.sites.add(b.id);
+      if (inWorks(b)) this.sites.add(b.id);
       else if (this.sites.delete(b.id) && !b.st) this.life.built(b);
     }
     for (const b of m.up)
@@ -1962,7 +1967,7 @@ export class View {
           green: S.cities[b.city]?.plu.green ?? 1,
           high: S.h[idx(b.x, b.y)] >= HIGHLAND,
         };
-        if (b.st === 1) {
+        if (inWorks(b)) {
           this.decks.set(b.id, scaffold(k, b, near, step(b, now())));
           ids.push(b.id);
           from.push(k.p.length / 9);
@@ -3704,7 +3709,14 @@ export class View {
     // Below zero: at rest, nobody inside. It looks exactly as it does on the road.
     const who = Math.abs(id),
       firm = k === 1 && isLorry(who) ? S.haulers.find((h) => h.id === haulerOf(who)) : undefined,
-      model = firm ? bodyOf(who, firm.order) : k === 1 ? vehicleOf(hash(who * 1.7 + 2)) : 'sedan',
+      yard = k === 1 && isTruck(who) ? (S.builders.find((f) => f.id === firmOfTruck(who)) ?? GUESTS) : undefined,
+      model = yard
+        ? bodyOfTruck(who)
+        : firm
+          ? bodyOf(who, firm.order)
+          : k === 1
+            ? vehicleOf(hash(who * 1.7 + 2))
+            : 'sedan',
       still = k >= this.idle ? k - this.idle + 3 : 0;
     if (k && this.pilot.on && isCar(model) && this.ride(still || k, id, x, y, z, a, pitch, lean)) return;
     if (k && k !== 3 && id >= 0 && !still) this.beam(x, y, z, a, big);
@@ -3712,7 +3724,7 @@ export class View {
     if (k === 1) {
       const q = S.owner[idx(Math.floor(x), Math.floor(z))],
         gen = q ? genOf(S.cities[q - 1]?.tech.done ?? []) : 0;
-      if (!firm && gen > 1 && hash(who * 3.1) < (gen - 1) * 0.22) k = 5;
+      if (!firm && !yard && gen > 1 && hash(who * 3.1) < (gen - 1) * 0.22) k = 5;
       else if (model !== 'sedan') k = 5 + FLEET.indexOf(model);
     }
     this.m4.compose(
@@ -3730,7 +3742,11 @@ export class View {
       if (still ? !who : S.trips.get(id)?.r) this.c.set(SHARED).offsetHSL(0, 0, (hash(who) - 0.5) * 0.05);
     } else if (k === 1 || k > 3)
       this.c.set(
-        firm ? HAUL_HUES[firm.hue] : (k > 5 && LIVERY[model]) || PAINT[Math.floor(hash(who + 5) * PAINT.length)],
+        yard
+          ? (HAUL_HUES[yard.hue] ?? '#e8b23a')
+          : firm
+            ? HAUL_HUES[firm.hue]
+            : (k > 5 && LIVERY[model]) || PAINT[Math.floor(hash(who + 5) * PAINT.length)],
       );
     if (k === 2) this.c.set('#fff');
     this.actors[k].setColorAt(n[k], this.c);
@@ -4155,13 +4171,15 @@ export class View {
     for (const id of this.sites) {
       const b = S.buildings.get(id);
       if (!b || Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R) continue;
+      // At night, in a storm or without material, the site is empty.
+      if (!busy(b)) continue;
       const k = b.n,
         ground = this.yBase(b.x, b.y, k),
         floor = this.decks.get(id),
         // Nobody walks on a finished roof: at the last step they work around the building.
         open = step(b, now()) < steps(b) - 1;
       if (!floor) continue;
-      for (let i = 0; i < 2 + k && n[0] < 5900; i++) {
+      for (let i = 0; i < (b.site ? Math.min(b.site.crew, 3 + k * 2) : 2 + k) && n[0] < 5900; i++) {
         const spots = gang(floor, i, open && i % 3 !== 2, hash(id * 3 + i * 11));
         if (!spots.length) continue;
         const w = this.lived * 0.09 + i * 2.1 + id,

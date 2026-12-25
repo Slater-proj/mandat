@@ -24,12 +24,15 @@ import type { View } from '../view/view.ts';
 import { eur, nf, plural, Sec, Sheet } from './bits.tsx';
 
 const ICON = { road: I.Truck, rail: I.Container, sea: I.Ship, air: I.Plane } satisfies Record<HaulKind, unknown>;
-const BODIES: Record<LorryBody, string> = {
+export const BODIES: Record<LorryBody, string> = {
   lorry: 'Camion bâché',
   tipper: 'Camion-benne',
   tanker: 'Camion-citerne',
   logger: 'Grumier',
   carrier: 'Porte-voitures',
+  mixer: 'Toupie à béton',
+  flatbed: 'Plateau-grue',
+  van: 'Fourgon d’équipe',
 };
 const fleet = (h: HaulerDTO) => plural(h.n, HAULERS[h.k].one, HAULERS[h.k].many);
 
