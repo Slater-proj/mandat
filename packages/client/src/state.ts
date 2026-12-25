@@ -202,6 +202,7 @@ export const S = {
     flood: 0,
     dry: 0,
     snow: 0,
+    lore: { now: null, marks: [] },
   } as WildDTO,
   options: {} as Options,
   treaties: [] as TreatyDTO[],

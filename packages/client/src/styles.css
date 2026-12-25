@@ -2260,6 +2260,28 @@ label.row {
 .paper h4 .link {
   color: var(--ink);
 }
+.paper .blur {
+  margin: 0 0 12px;
+}
+.paper .blur div {
+  overflow: hidden;
+  height: 190px;
+  background:
+    radial-gradient(circle at 70% 20%, #8d8a7c 0, transparent 45%), linear-gradient(#6d7270 0 52%, #3a3d36 60% 100%);
+}
+.paper .blur img {
+  display: block;
+  height: 100%;
+  margin: auto;
+  filter: blur(4.5px) sepia(0.7) contrast(0.8);
+  transform: rotate(-5deg) scale(0.86);
+}
+.paper .blur figcaption {
+  font-size: 0.87rem;
+  font-style: italic;
+  color: var(--soft);
+  margin-top: 5px;
+}
 .paper .lead::first-letter {
   font-size: 2.9em;
   float: left;
@@ -2451,6 +2473,51 @@ label.row {
   margin: 0;
   display: grid;
   gap: 8px;
+}
+.tales {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+  gap: 8px;
+}
+.tales li {
+  background: var(--wash);
+  border-radius: 9px;
+  padding: 9px 10px;
+}
+.tales img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+}
+.tales span {
+  display: block;
+  overflow: hidden;
+  border-radius: 6px;
+  background: linear-gradient(#25364a, #5d7484 70%, #3c4a41);
+}
+.tales .l0 span {
+  background: linear-gradient(#c9d3da, #e6ebee);
+}
+.tales .l0 img {
+  filter: brightness(0) opacity(0.45);
+}
+.tales .l1 img {
+  filter: blur(3px) grayscale(0.7);
+}
+.tales strong {
+  display: block;
+  margin-top: 7px;
+}
+.tales small {
+  color: var(--email2);
+}
+.tales p {
+  font-size: 0.87rem;
+  color: var(--soft);
+  margin-top: 3px;
 }
 .quests li {
   display: grid;

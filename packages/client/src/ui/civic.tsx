@@ -394,6 +394,16 @@ export function Gazette({ c, view }: { c: CityDTO; view: View }) {
         </p>
       </header>
       <h4>{(p.x !== undefined && p.y !== undefined) || p.who ? <Go q={p} t={p.title} go={go} /> : p.title}</h4>
+      {p.photo && (
+        <figure class="blur">
+          <div>
+            <img src={view.legends.portrait(p.photo.k, 256, p.photo.n)} alt="Une silhouette, très floue" />
+          </div>
+          <figcaption>
+            {p.photo.text} {p.photo.note}
+          </figcaption>
+        </figure>
+      )}
       <p class="lead">{p.lead}</p>
       <dl>
         {p.figures.map((f) => (

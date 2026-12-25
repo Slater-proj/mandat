@@ -35,6 +35,7 @@ import {
 } from './industry.ts';
 import type { PlaceDTO } from './land.ts';
 import { LANDSCAPES } from './land.ts';
+import type { Album, LoreDTO } from './legends.ts';
 import type { HeirloomDTO, ListingDTO } from './listing.ts';
 import { type Feeling, GESTURES, type Gesture, type MoveReason } from './lives.ts';
 import {
@@ -476,6 +477,8 @@ export const ClientMsg = z.discriminatedUnion('t', [
     x: c,
     y: c,
   }),
+  /** A legend was on the screen of the player: its number. */
+  z.object({ t: z.literal('sight'), i: z.number().int() }),
   z.object({ t: z.literal('admin'), line: z.string().trim().min(1).max(300) }),
   z.object({ t: z.literal('shout'), text: z.string().trim().min(1).max(200) }),
   z.object({ t: z.literal('option'), key: z.string().max(14), v: z.number().min(0).max(5000) }),
@@ -701,6 +704,8 @@ export interface WildDTO {
   /** Intensity of each burning cell, from 1 (smouldering) to 4 (inferno): [cell, intensity, cell, intensity...]. */
   heat: number[];
   ruins: RuinDTO[];
+  /** What nobody believes, and what it left behind (see legends.ts). */
+  lore: LoreDTO;
 }
 /** A decision waiting on the mayor's desk. */
 export interface FileDTO {
@@ -1229,6 +1234,8 @@ export interface MeDTO {
   /** Best medal of each challenge (1 gold to 3 bronze), best ending of the campaign, ambitions fulfilled. */
   medals: Partial<Record<ScenarioId, number>>;
   feats: FeatId[];
+  /** Legends heard of (1) or seen (2), and the day. */
+  album: Album;
   /** Town kept warm by the deputy while its mayor watches, or -1. */
   seat: number;
   /** Has not chosen yet how to take part in this game. */

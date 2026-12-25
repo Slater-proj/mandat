@@ -7,6 +7,9 @@ import {
   calendar,
   cx,
   cy,
+  LEGEND_IDS,
+  type LegendId,
+  MAP,
   MODES_OF_PLAY,
   OPTION_KEYS,
   OPTIONS,
@@ -22,6 +25,7 @@ import { brawl } from './sim/crime.ts';
 import { CRISES, openCrisis } from './sim/crises.ts';
 import { exile } from './sim/exile.ts';
 import { ignite, igniteTree, quake, storm } from './sim/hazards.ts';
+import { conjure } from './sim/legends.ts';
 import { impose } from './sim/nature.ts';
 import { impeach, install } from './sim/politics.ts';
 import { atWar, boom, declareWar, endWar } from './sim/war.ts';
@@ -48,6 +52,7 @@ export const HELP = `Commandes :
   motd <message>             message d'accueil (vide : aucun)
   options | option <clé> <valeur>  réglages du monde (villes, habitants, nature, événements)
   weather <type> [heures]    impose le temps (${Object.keys(WEATHERS).join(', ')})
+  legend <nom> [x y]         fait paraître une légende (${LEGEND_IDS.join(', ')})
   log [n]                    dernières actions d'administration
   passwd <joueur> <mdp>      change un mot de passe
   money <n°ville> <montant>  crédite une ville
@@ -319,6 +324,14 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
       if (!Object.hasOwn(WEATHERS, k)) throw new Error('Temps inconnu');
       impose(w, k, 6 * Math.min(240, Number(a[1]) || 12));
       return 'Le ciel change';
+    }
+    case 'legend': {
+      const k = a[0] as LegendId,
+        at = a.length > 2;
+      if (!LEGEND_IDS.includes(k)) throw new Error(`Légende attendue : ${LEGEND_IDS.join(', ')}`);
+      const res = conjure(w, k, at ? Number(a[1]) || 0 : MAP / 2, at ? Number(a[2]) || 0 : MAP / 2, at ? 9 : MAP / 2);
+      if (!res.ok) throw new Error(res.msg);
+      return res.msg;
     }
     case 'log':
       return g.house.journal(Number(a[0]) || 20);

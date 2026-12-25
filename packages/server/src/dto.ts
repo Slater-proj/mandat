@@ -60,6 +60,7 @@ import { fileDTO, projectDTO } from './sim/files.ts';
 import { creditOf, financeOf, revenue } from './sim/finance.ts';
 import { extensionPrice, homePrice, mayorPay, resale } from './sim/house.ts';
 import { gameDTO } from './sim/hunting.ts';
+import { loreDTO } from './sim/legends.ts';
 import { listingDTO, patrimony } from './sim/listing.ts';
 import { goalProgress } from './sim/lives.ts';
 import { levelOf, officers, present } from './sim/marches.ts';
@@ -189,6 +190,7 @@ export const wildDTO = (w: World): WildDTO => ({
   dry: r(w.dry),
   snow: r(w.snowpack),
   ruins: w.ruins.map(({ day: _, ...q }) => ({ ...q, w: r(q.w) })),
+  lore: loreDTO(w),
   heat: [...w.heat].flatMap(([i, h]) => [i, Math.max(1, Math.ceil(h))]),
 });
 /** The forecast travels as hours from now: only the server knows what time it is in the sky. */
@@ -518,6 +520,7 @@ export const meDTO = (w: World, p: Player, canLapse = false): MeDTO => ({
   quest: p.mode === 'watch' || p.mode === 'god' ? null : questDTO(w, p),
   medals: p.medals,
   feats: p.feats,
+  album: p.album,
   fame: p.fame,
   talents: p.talents,
 });

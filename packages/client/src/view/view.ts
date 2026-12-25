@@ -121,6 +121,7 @@ import { cull, grove, type Planted, Sight } from './grove.ts';
 import { GUEST } from './hauling.ts';
 import { advance, boarding, guide, inside, type Journey } from './journeys.ts';
 import { doorOf, keyOf, kindOf, ownerOf, stands, yards } from './kerb.ts';
+import { Legends } from './legends.ts';
 import { STROLL } from './leisure.ts';
 import { Life } from './life.ts';
 import {
@@ -995,6 +996,7 @@ export class View {
   private home = new Map<number, number>();
   private life!: Life;
   private relief!: Relief;
+  legends!: Legends;
   private alps!: Alps;
   private plaques!: Plaques;
   private wasUnder = false;
@@ -1152,6 +1154,8 @@ export class View {
     this.outdoors = new Outdoors(this, this.bMat);
     this.streets = new Streets(this, this.bMat);
     this.alps = new Alps(this, this.life, this.bMat);
+    this.legends = new Legends(this);
+    this.scene.add(this.legends.group);
     this.plaques = new Plaques(this.scene, this.bMat);
     this.pilot = new Pilot(this);
     this.people = new Crowd(this.scene);
@@ -3765,6 +3769,7 @@ export class View {
     this.crowd(n, wide);
     if (!wide && !this.wasUnder) seaside(this, this.life, this.bather);
     if (!this.wasUnder) this.alps.update(this.lap, this.bather);
+    if (!wide && !this.wasUnder) this.legends.people(this.bather, this.larger * FOLK);
     if (this.rides.size) this.park();
     this.people.end();
     this.life.umbrellas(this.wet);
@@ -4688,6 +4693,7 @@ export class View {
       }
       this.life.update(sec, uni.night.value);
       this.relief.frame(S.buildings.values(), this.target.x, this.target.z, this.pilot.on ? 1e9 : this.zoom);
+      this.legends.update(sec, this.look3, this.wasUnder);
       this.life.gale.update(sec, t, this.zoom, this.target);
       this.climate(sec);
       if (this.frames % 900 === 0) {

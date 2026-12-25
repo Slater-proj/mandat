@@ -13,6 +13,7 @@ import {
   PROMISES,
   TICKS_PER_DAY,
 } from '@mandat/shared';
+import { photo } from './legends.ts';
 import { that, told } from './rumours.ts';
 import { thought } from './thoughts.ts';
 import type { Agent, City, World } from './world.ts';
@@ -184,6 +185,7 @@ export function writePaper(w: World, c: City): PaperDTO {
     d = (k: keyof Facts) => (was ? f[k] - was[k] : 0),
     kept = c.promises.length ? PROMISES[c.promises[w.day % c.promises.length]].name : '';
   c.facts = f;
+  const picture = photo(w, c, ISSUE + 1);
   return {
     n: (c.papers[0]?.n ?? 0) + 1,
     day: w.day,
@@ -205,6 +207,7 @@ export function writePaper(w: World, c: City): PaperDTO {
     portrait: portrait(w, c),
     letter: letter(w, c),
     corner: corner(w, c),
+    ...(picture && { photo: picture }),
     whisper:
       hot && hot.bel >= 4
         ? `On murmure ${that(told(hot, hot.ver))}. La rédaction n’a pas pu le vérifier.`

@@ -90,6 +90,7 @@ const PICO: Record<Power, Ico> = {
   quake: I.Activity,
   bolt: I.Zap,
   flood: I.Waves,
+  legend: I.Ghost,
   calm: I.Heart,
   gold: I.Coins,
   joy: I.PartyPopper,

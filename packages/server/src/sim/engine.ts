@@ -46,6 +46,7 @@ import { hazardsDaily, hazardsHourly, hazardsTick } from './hazards.ts';
 import { heritageDaily, legend, newFolk, tale } from './heritage.ts';
 import { humoursDaily } from './humours.ts';
 import { wildDaily } from './hunting.ts';
+import { legendsDaily, legendsTick } from './legends.ts';
 import { nestEgg } from './levers.ts';
 import { livesDaily, seedHermits } from './lives.ts';
 import { stranded } from './lots.ts';
@@ -318,6 +319,7 @@ export function step(w: World, o: EngineOpts) {
   faunaTick(w);
   hazardsTick(w);
   speechTick(w);
+  legendsTick(w, () => w.players.some(o.online ?? (() => true)));
   if (w.tick % (TICKS_PER_HOUR * 3) === 0) {
     utilities(w);
     refreshLines(w);
@@ -336,6 +338,7 @@ const REGION: Job[] = [
     forestryDaily(w);
     gardensDaily(w);
     faunaDaily(w);
+    legendsDaily(w);
     wildDaily(w);
     hazardsDaily(w);
   },

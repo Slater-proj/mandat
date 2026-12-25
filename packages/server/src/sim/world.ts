@@ -34,6 +34,7 @@ import type {
 import {
   type Air,
   ALL_NETS,
+  type Album,
   ASH,
   ageOf,
   type Bond,
@@ -138,7 +139,16 @@ import type { Squat } from './squats.ts';
 import { type General, newGeneral } from './tactics.ts';
 import { reached, seedFlora } from './terrain.ts';
 import { loadsOf, type Run } from './trucks.ts';
-import { type CityV21, migrate20, needsBuilding, needsV21 } from './upgrade21.ts';
+import {
+  type CityV21,
+  type Lore,
+  legendsPlayer,
+  legendsV21,
+  migrate20,
+  needsBuilding,
+  needsV21,
+  newLore,
+} from './upgrade21.ts';
 import { migrate21 } from './upgrade22.ts';
 import { CONVICTION } from './views.ts';
 
@@ -759,6 +769,8 @@ export interface Player {
   quest: Quest | null;
   medals: Partial<Record<ScenarioId, number>>;
   feats: FeatId[];
+  /** Legends heard of, or met (see legends.ts). */
+  album: Album;
   /** Fame earned in office, talents chosen with it, and hundreds of inhabitants already celebrated. */
   fame: number;
   talents: TalentId[];
@@ -955,6 +967,8 @@ export class World {
   away: Partial<Record<Animal, Beast[]>> = {};
   /** Census of the wild: births, deaths and their causes, curves. */
   eco: Eco = blankEco();
+  /** Legends of the region (see legends.ts). */
+  lore: Lore;
   /** What animals sense, refreshed every day. */
   habitat: Habitat = emptyHabitat();
   crews: Crew[] = [];
@@ -1088,6 +1102,7 @@ export class World {
   constructor(seed: number, blank = false, kind?: Landscape) {
     this.seed = seed;
     this.rng = new Rng(seed);
+    this.lore = newLore(seed);
     const mk = () => new Uint8Array(CELLS);
     this.cover = {
       police: mk(),
@@ -1536,6 +1551,7 @@ const FIELDS = [
   'free',
   'turn',
   'fees',
+  'lore',
   'bared',
   'ward',
 ] as const;
@@ -1578,6 +1594,7 @@ export function deserialize(json: string): World {
   if (d.v === 20) migrate20(d);
   // Worlds saved while 1.8 was being written lack what came last.
   if (d.v === 21 && d.cities.some((c: City) => !c.heirlooms)) needsV21(d);
+  if (d.v === 21 && !d.lore) legendsV21(d);
   if (d.v === 21) migrate21(d);
   if (d.v !== 22) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
@@ -2078,6 +2095,7 @@ export const playerV3 = () => ({
   house: newHouse(-1),
   ...playerV7(),
   ...playerV8(),
+  ...legendsPlayer(),
 });
 export type { Resource };
 /** `low`: posture chosen by a player who leads the unit in person. */

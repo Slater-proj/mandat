@@ -3,6 +3,7 @@ import { type BType, BUILDINGS, type Command, cx, cy, idx, inMap, MAP, type Powe
 import { apply, no, ok, type Result } from './commands.ts';
 import { addHerd } from './fauna.ts';
 import { cityNear, douse, ignite, igniteTree, quake } from './hazards.ts';
+import { conjure } from './legends.ts';
 import { impose } from './nature.ts';
 import { clamp } from './rng.ts';
 import { speciesAt } from './terrain.ts';
@@ -138,6 +139,8 @@ export function miracle(w: World, power: Power, x: number, y: number): Result {
       w.flood = 0;
       w.flooded.clear();
       return ok('Tout s’apaise');
+    case 'legend':
+      return conjure(w, '', x, y);
     case 'gold':
       c.money += 50000;
       return ok(`${c.name} n’en revient pas`);

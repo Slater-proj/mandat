@@ -19,6 +19,7 @@ export * from './heritage.ts';
 export * from './humours.ts';
 export * from './industry.ts';
 export * from './land.ts';
+export * from './legends.ts';
 export * from './listing.ts';
 export * from './lives.ts';
 export * from './marvels.ts';
