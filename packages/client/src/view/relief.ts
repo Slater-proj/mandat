@@ -6,7 +6,7 @@
 import type { BuildingDTO } from '@mandat/shared';
 import * as T from 'three';
 import { uni } from './look.ts';
-import { type Face, facesOf, type Shape } from './openings.ts';
+import { clutter, type Face, facesOf, type Shape, spotOf } from './openings.ts';
 
 type Rgb = [number, number, number];
 const frac = (x: number) => x - Math.floor(x),
@@ -25,6 +25,8 @@ const frac = (x: number) => x - Math.floor(x),
     [0.86, [0.3, 0.17, 0.09]],
     [1, [0.62, 0.6, 0.55]],
   ];
+/** The draw of `lot` in facade.ts: painted balconies and real ones hang from the same windows. */
+export const lot = (a: number, b: number) => ((a * 37 + b * 17 + 11) % 101) / 101;
 /** Half width, foot and head of the painted opening, as shares of the bay and of the floor: see WINDOWS in view.ts. */
 export const OPENING: Record<number, [number, number, number]> = {
   1: [0.23, 0.24, 0.8],
@@ -61,21 +63,25 @@ export class Joinery {
   }
 }
 /** Everything that stands out from the walls of a building. `id` decides what the shader does not. */
-export function carve(faces: Face[], id: number): Joinery {
+export function carve(faces: Face[], id: number, taken: Set<string> = new Set()): Joinery {
   const j = new Joinery(),
     foot = Math.min(...faces.map((f) => f.y0)),
     count = faces.reduce((n, f) => n + ((f.s1 - f.s0) / f.w) * ((f.y1 - f.y0) / f.h), 0),
     // A tower has hundreds of windows: only what is seen from the street up.
     light = count > 260;
-  for (const f of faces) {
+  for (const [n, f] of faces.entries()) {
     const L = f.s1 - f.s0,
       mid = (f.s0 + f.s1) / 2,
-      trim = blend(f.tint, hash(id * 1.31) < 0.5 ? STONE : WHITE, 0.72),
+      // Stone on a dark wall is dark as well: white frames there would jump at the eye.
+      lum = f.tint[0] * 0.3 + f.tint[1] * 0.59 + f.tint[2] * 0.11,
+      trim = blend(f.tint, hash(id * 1.31) < 0.5 ? STONE : WHITE, 0.26 + 0.44 * Math.min(1, lum * 1.7)),
       above = faces.some(
         (o) => Math.abs(o.a - f.a) < 0.01 && Math.abs(o.off - f.off) < 0.02 && Math.abs(o.y0 - f.y1) < 0.03,
       );
     // A cornice under the roof, thinner where the wall goes on above it.
-    if (above) j.box(f, mid, f.y1, L + 0.012, 0.012, 0, 0.01, trim);
+    if (f.kind === 3) {
+      // The sign is there: see the ledge of the shop fronts below.
+    } else if (above) j.box(f, mid, f.y1, L + 0.012, 0.012, 0, 0.01, trim);
     else {
       j.box(f, mid, f.y1 - 0.009, L + 0.044, 0.018, 0, 0.024, trim);
       j.box(f, mid, f.y1 - 0.026, L + 0.022, 0.016, 0, 0.012, trim);
@@ -94,7 +100,7 @@ export function carve(faces: Face[], id: number): Joinery {
     }
     if (f.kind === 3) {
       // Shop fronts: a ledge over the sign, pilasters between two shops.
-      for (let k = 0; k < floors; k++) j.box(f, mid, f.v0 + (k + 0.975) * f.h, L + 0.01, 0.012, 0, 0.026, trim);
+      for (let k = 0; k < floors; k++) j.box(f, mid, f.v0 + (k + 0.985) * f.h, L + 0.01, 0.009, 0, 0.022, trim);
       for (let b = 0; b <= bays; b += 2)
         j.box(f, f.u0 + b * f.w, (f.y0 + f.y1) / 2, 0.022, f.y1 - f.y0, 0, 0.013, trim);
       continue;
@@ -109,16 +115,18 @@ export function carve(faces: Face[], id: number): Joinery {
       leaf = SHUTTERS.find(([k]) => pot < k)?.[1] ?? STONE,
       hw = o[0] * f.w,
       wh = (o[2] - o[1]) * f.h,
-      iron = hash(id * 2.3) < 0.6 ? IRON : ([0.55, 0.54, 0.51] as Rgb);
+      iron = hash(f.house * 2.3) < 0.6 ? IRON : ([0.55, 0.54, 0.51] as Rgb);
     for (let k = 0; k < floors; k++)
       for (let b = 0; b < bays; b++) {
         const s = f.u0 + (b + 0.5) * f.w,
           y = f.v0 + (k + o[1]) * f.h,
-          rn = hash(b * 7.13 + k * 3.7 + id * 0.37 + f.a);
-        j.box(f, s, y - 0.007, hw * 2 + 0.05, 0.013, 0, 0.021, trim);
-        j.box(f, s, y + wh + 0.008, hw * 2 + 0.036, 0.017, 0, 0.013, trim);
+          c = f.bay + b * f.way,
+          e = f.floor + k,
+          hung = (lot(c, f.house) >= 0.62 && lot(f.house, 3) >= 0.42) || lot(c + e * 13, f.house) >= 0.94;
+        j.box(f, s, y - 0.005, hw * 2 + 0.034, 0.009, 0, 0.014, trim);
+        j.box(f, s, y + wh + 0.006, hw * 2 + 0.026, 0.011, 0, 0.007, trim);
         if (!light) {
-          for (const e of [-1, 1]) j.box(f, s + e * (hw + 0.007), y + wh / 2, 0.014, wh, 0, 0.009, trim);
+          for (const e of [-1, 1]) j.box(f, s + e * (hw + 0.005), y + wh / 2, 0.01, wh, 0, 0.005, trim);
           j.box(f, s, y + wh / 2, 0.006, wh, 0, 0.004, WHITE);
           j.box(f, s, y + wh * 0.68, hw * 2, 0.006, 0, 0.004, WHITE);
         }
@@ -132,18 +140,20 @@ export function carve(faces: Face[], id: number): Joinery {
               j.box(f, x, y + (wh * q) / 6, wide * 0.8, 0.006, 0, 0.0095, blend(leaf, [1, 1, 1], 0.12));
           }
         // Whole columns of balconies on some houses, a few alone on others.
-        if (
-          f.kind === 1 &&
-          k > 0 &&
-          f.w > 0.13 &&
-          (hash(b * 3.1 + id) > 0.6 && hash(id * 1.9) > 0.42 ? true : rn > 0.94)
-        ) {
+        if (f.kind === 1 && e > 0 && f.w > 0.13 && hung && !taken.has(spotOf(n, b, k))) {
           const wide = f.w * 0.76,
             low = f.v0 + (k + 0.1) * f.h,
             tall = 0.072,
             out = 0.062,
-            bars = light ? 5 : 9;
+            bars = 9;
           j.box(f, s, low, wide + 0.012, 0.012, 0, out + 0.006, STONE);
+          if (light) {
+            // Towers have plain panels, and so many of them that bars would cost more than the whole street.
+            j.box(f, s, low + tall * 0.55, wide, tall * 0.8, out - 0.003, out, blend(iron, f.tint, 0.35));
+            for (const e of [-1, 1])
+              j.box(f, s + (e * wide) / 2, low + tall * 0.55, 0.004, tall * 0.8, 0, out, blend(iron, f.tint, 0.35));
+            continue;
+          }
           j.box(f, s, low + tall, wide, 0.006, out - 0.004, out + 0.002, iron);
           for (let q = 0; q <= bars; q++)
             j.box(f, s + (q / bars - 0.5) * wide, low + tall / 2, 0.0036, tall, out - 0.003, out + 0.0006, iron);
@@ -187,7 +197,7 @@ export class Relief {
     const shape = this.q.shape(b.id),
       faces = shape ? facesOf(shape) : [];
     if (!faces.length) return null;
-    const j = carve(faces, b.id),
+    const j = carve(faces, b.id, clutter(shape!, faces)),
       g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(j.pos, 3));
     g.setAttribute('normal', new T.Float32BufferAttribute(j.nor, 3));
@@ -222,7 +232,6 @@ export class Relief {
       if (d < reach + b.n) near.push([d, b]);
     }
     near.sort((a, b) => a[0] - b[0]);
-    let all = true;
     for (const [, b] of near) {
       const sign = [
           b.type,
@@ -247,10 +256,7 @@ export class Relief {
         continue;
       }
       // Three milliseconds a picture: the street gets its relief in a second or so.
-      if (performance.now() - from > 3) {
-        all = false;
-        break;
-      }
+      if (performance.now() - from > 3) break;
       if (k) this.drop(b.id, k);
       const mesh = b.till || b.st ? null : this.make(b);
       if (mesh) this.group.add(mesh);
@@ -262,6 +268,6 @@ export class Relief {
         if (this.kept.size > KEEP || this.tick - k.used > 900) this.drop(id, k);
       }
     // The painted balconies and shutters step back once the real ones are there.
-    uni.relief.value += ((all ? 1 : 0) - uni.relief.value) * 0.12;
+    uni.relief.value += (1 - uni.relief.value) * 0.12;
   }
 }

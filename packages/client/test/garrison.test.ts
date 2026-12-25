@@ -66,6 +66,24 @@ describe('fenêtres d’un bâtiment tenu', () => {
     // The sill is a quarter of the way up the floor.
     expect(Math.min(...south.map((s) => s.y))).toBeCloseTo(0.3 * 0.24);
   });
+  it('pas de fenêtre là où le toit passe devant le mur', () => {
+    const { geo: g } = block(),
+      add = (name: string, v: number[]) => {
+        const a = g.getAttribute(name);
+        g.setAttribute(name, new T.Float32BufferAttribute([...a.array, ...v], 3));
+      },
+      was = windowsOf({ geo: g, from: 0, to: g.getAttribute('position').count / 3, at: null });
+    // A slope that comes down in front of the south wall, from its top to the middle of the upper floor.
+    add(
+      'position',
+      [-0.2, 0.36, 1.15, 1.2, 0.36, 1.15, 1.2, 0.8, 0.9, -0.2, 0.36, 1.15, 1.2, 0.8, 0.9, -0.2, 0.8, 0.9],
+    );
+    add('win', Array(18).fill(0));
+    const l = windowsOf({ geo: g, from: 0, to: g.getAttribute('position').count / 3, at: null }),
+      south = (o: { a: number }) => Math.abs(o.a) < 0.1;
+    expect(l.filter(south).length).toBe(was.filter(south).length / 2);
+    expect(l.filter((o) => !south(o)).length).toBe(was.filter((o) => !south(o)).length);
+  });
   it('des places au bord du toit plat, qui regardent dehors', () => {
     const l = roofOf(block());
     expect(l.length).toBeGreaterThan(3);
