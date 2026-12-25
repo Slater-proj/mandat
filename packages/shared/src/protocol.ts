@@ -37,6 +37,7 @@ import { LANDSCAPES } from './land.ts';
 import type { HeirloomDTO, ListingDTO } from './listing.ts';
 import { type Feeling, GESTURES, type Gesture, type MoveReason } from './lives.ts';
 import type { NeedId, NeedsDTO } from './needs.ts';
+import type { PlunderDTO } from './plunder.ts';
 import type { PurseId } from './purse.ts';
 import { LOCAL_KEYS, type QuarterDTO } from './quarter.ts';
 import { RESOURCE_KEYS, type Resource, type Stock } from './resources.ts';
@@ -301,6 +302,7 @@ export const Command = z.discriminatedUnion('k', [
     goal: z.enum(Object.keys(GOALS) as [Goal, ...Goal[]]),
   }),
   z.object({ k: z.literal('peace'), city: z.number().int().min(0).max(15) }),
+  z.object({ k: z.literal('loot'), do: z.enum(['take', 'back', 'plea']), id: z.number().int().positive() }),
   z.object({ k: z.literal('pact'), city: z.number().int().min(0).max(15), on: z.boolean() }),
   /** Between a lord and its subjects: `city` is the subject, or anything when it speaks for itself. */
   z.object({
@@ -490,6 +492,8 @@ export interface BuildingDTO {
   q: number;
   /** 0 normal, 1 under construction, 2 derelict. */
   st: 0 | 1 | 2;
+  /** The works take it down. */
+  down?: 1;
   /** How far nature has taken it back, 0 to 100. */
   w: number;
   /** Wear that shows on its walls: 0 like new, 4 falling to pieces. */
@@ -518,6 +522,10 @@ export interface UnitDTO {
   r: number;
   /** Under fire: 0 standing, 1 crouching, 2 flat on the ground. Only for troops on foot. */
   s: number;
+  /** Building it holds, sandbags in place (0 to 9), and whether it is surrounded and short of everything. */
+  b?: number;
+  w?: number;
+  d?: 1;
 }
 /** What is left of a building: rubble on its whole plot, until somebody clears it. */
 export interface RuinDTO {
@@ -549,7 +557,8 @@ export type FxDTO =
         | 'crash'
         | 'firework'
         | 'launch'
-        | 'nuke';
+        | 'nuke'
+        | 'smoke';
       x: number;
       y: number;
       r: number;
@@ -1217,6 +1226,7 @@ export type ServerMsg =
       news: NewsDTO[];
       contracts: ContractDTO[];
       treaties: TreatyDTO[];
+      plunder: PlunderDTO;
       lines: LineDTO[];
       haulers: HaulerDTO[];
       builders: BuilderDTO[];
@@ -1234,6 +1244,7 @@ export type ServerMsg =
       t: 'cities';
       cities: CityDTO[];
       treaties: TreatyDTO[];
+      plunder: PlunderDTO;
       contracts: ContractDTO[];
       me: MeDTO;
       weather: WeatherDTO;

@@ -37,7 +37,9 @@ export function step(b: BuildingDTO, tick: number) {
     return Math.min(all - 2, low + Math.floor((Math.max(0, u - from) / up) * (all - 1 - low)));
   }
   if (!b.till) return 0;
-  const done = 1 - (b.till - tick) / Math.max(1, b.long);
+  const left = (b.till - tick) / Math.max(1, b.long),
+    // A marvel carried off comes down the same way it went up.
+    done = b.down ? left : 1 - left;
   return Math.max(0, Math.min(steps(b) - 1, Math.floor(done * steps(b))));
 }
 /** Anything with a site around it, open or closed. */

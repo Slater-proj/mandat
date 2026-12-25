@@ -72,7 +72,7 @@ export function grudge(w: World, c: City, o: number, v: number, cause: CauseId) 
   const f = feudOf(c, o);
   if (f) {
     // A war or a yoke overshadows an old story of hedges.
-    if (cause !== f.cause && (cause === 'yoke' || cause === 'defeat')) f.cause = cause;
+    if (cause !== f.cause && (cause === 'yoke' || cause === 'defeat' || cause === 'loot')) f.cause = cause;
     if (cause === 'war') f.wars++;
     return;
   }

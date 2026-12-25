@@ -320,6 +320,7 @@ export const CAUSES = {
   yoke: 'Les années passées sous @',
   revolt: 'La révolte de @',
   insult: 'L’affront de @',
+  loot: 'La merveille emportée par @',
 } as const;
 export type CauseId = keyof typeof CAUSES;
 /** A grudge with a name and a date. How strong it is lives in `rancor`, 0 to 100. */

@@ -16,6 +16,7 @@ import * as I from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import { cmd, myCity, S } from '../state.ts';
 import { Bar, dateOf, dayNow, days, eur, plural, Sec } from './bits.tsx';
+import { Displacements } from './plunder.tsx';
 
 const ICON: Record<CultureId, typeof I.X> = {
   mason: I.Pyramid,
@@ -226,6 +227,7 @@ export function Folk({ c }: { c: CityDTO }) {
       </p>
       <Yoke c={c} />
       <Feuds c={c} />
+      <Displacements c={c} />
       {c.tales.length > 0 && (
         <details>
           <summary>Son histoire, en {plural(c.tales.length, 'date')}</summary>

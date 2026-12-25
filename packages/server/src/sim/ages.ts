@@ -27,6 +27,7 @@ import { lose } from './exile.ts';
 import { connect, rejoin } from './governor.ts';
 import { belligerence, grudge, tale } from './heritage.ts';
 import { household, mark, moveCity, remember, removeAgent, setJob, vacate } from './people.ts';
+import { lootClosed } from './plunder.ts';
 import { install, newDeputy } from './politics.ts';
 import { dropQuarter } from './quarters.ts';
 import { clamp } from './rng.ts';
@@ -133,6 +134,7 @@ function close(w: World, c: City, why: FallWhy, by?: City) {
   if (w.lost.length > 30) w.lost.shift();
   w.wars = w.wars.filter((k) => k.a !== c.id && k.b !== c.id);
   w.treaties = w.treaties.filter((t) => t.a !== c.id && t.b !== c.id);
+  lootClosed(w, c, by && why !== 'razed' ? by : undefined);
   w.contracts = w.contracts.filter((k) => k.winner !== c.id);
   for (const u of unitsOf(w, c.id)) w.units.delete(u.id);
   for (const p of w.players) {

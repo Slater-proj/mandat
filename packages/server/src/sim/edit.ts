@@ -25,6 +25,7 @@ import {
 } from '@mandat/shared';
 import { buildingPrice, expropriation } from './estate.ts';
 import { remember } from './people.ts';
+import { leaving } from './plunder.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
 import { reached, speciesAt } from './terrain.ts';
@@ -148,6 +149,8 @@ export function bulldoze(w: World, c: City, r: Rect, only: Raze): Result {
     if (saved.length === targets.length) return no('Bâtiment classé : il faut d’abord le déclasser');
     targets = targets.filter((b) => !b.listed);
   }
+  if (targets.some((b) => leaving(w, b)))
+    return no('Cette merveille est prise de guerre : les vainqueurs la démontent, et la gardent');
   // Private property is not the mayor's to take: owners must be compensated first.
   const due = targets.reduce((s, b) => s + (isPrivate(w, b) ? expropriation(w, b) : 0), 0);
   if (due > Math.max(0, c.money)) return no(`Expropriation : ${due.toLocaleString('fr-FR')} € d’indemnités à verser`);

@@ -69,6 +69,7 @@ import {
   LEAN,
   type LineDTO,
   type LoanDTO,
+  type Loot,
   MAP,
   type Mark,
   MIND_IDS,
@@ -91,15 +92,18 @@ import {
   type RouteDTO,
   RULE_REST,
   type RuinDTO,
+  raiseHours,
   resize,
   type SalvoDTO,
   type ScenarioId,
   type Service,
   type ServiceKey,
+  type Spoil,
   type TalentId,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
   type TripDTO,
+  takeHours,
   taken,
   UNITS,
   VETERANCY,
@@ -114,6 +118,7 @@ import type { Firm } from './builders.ts';
 import { crafted, FAME_START, talent } from './crafts.ts';
 import { type Market, newMarket } from './economy.ts';
 import type { Journal } from './edit.ts';
+import { buried } from './garrison.ts';
 import type { Facts } from './gazette.ts';
 import { generateTerrain } from './geography.ts';
 import { Grid } from './grid.ts';
@@ -234,6 +239,8 @@ export interface Agent {
   rum: [number, number, number, number][];
 }
 export interface Building {
+  /** A marvel on the move: 1 being taken down, 2 being put up again from its crates. */
+  away?: 0 | 1 | 2;
   id: number;
   type: BType;
   x: number;
@@ -400,21 +407,27 @@ export interface Unit {
   xp: number;
   /** Fear of bullets, 0 to 1: troops on foot crouch, then lie flat. */
   sup: number;
+  /** Building it holds (0: none), sandbags in place from 0 to 1, hours spent surrounded in it (see garrison.ts). */
+  fort: number;
+  dug: number;
+  cut: number;
   /** Personal orders, null when headquarters decides. */
   ord: UnitOrder | null;
 }
 /** Destination, where it started from, place in the formation, and prey if any. */
 export interface UnitOrder {
-  k: Exclude<Order, 'free'>;
+  k: Exclude<Order, 'free' | 'leave'>;
   x: number;
   y: number;
   fx: number;
   fy: number;
   dx: number;
   dy: number;
-  /** Unit or building to destroy, 0 for none. */
+  /** Unit or building to destroy, or building to hold, 0 for none. */
   foe: number;
   target: number;
+  /** Given by headquarters, which takes it back when it likes. */
+  hq?: boolean;
 }
 /** What a fallen building leaves behind, until somebody clears it. */
 export interface Ruin extends RuinDTO {
@@ -951,6 +964,9 @@ export class World {
   rumours: Rumour[] = [];
   /** Rubble on the map, and the ruin lying on each cell (its number, 0 for none). */
   ruins: Ruin[] = [];
+  /** Marvels carried off after a war, and rights of the last winners. See plunder.ts. */
+  loot: Loot[] = [];
+  spoils: Spoil[] = [];
   rubble = new Int32Array(CELLS);
   /** Scheduled transport, derived from stations, tracks, ports and airports (see transport.ts). */
   lines: LineDTO[] = [];
@@ -1321,6 +1337,7 @@ export class World {
   /** The building falls: everyone sees it go down, and its rubble stays. */
   wreck(b: Building) {
     this.fx.push({ k: 'collapse', x: b.x + b.n / 2, y: b.y + b.n / 2, r: b.n + b.lv * 0.4, id: b.id });
+    if (this.units.size) buried(this, b);
     this.removeBuilding(b);
     this.heap(b);
   }
@@ -1387,17 +1404,19 @@ export function siteTicks(b: Building) {
     hours =
       b.type === 'cabin'
         ? 0
-        : marvelOf(b.type)
-          ? marvelHours(marvelOf(b.type)!)
-          : d.cat === 'zone'
-            ? (5 + b.lv * 4) * (1 + (b.n - 1) * 0.35)
-            : b.type === 'park'
-              ? 4
-              : b.n === 1
-                ? 12
-                : d.cost > 15000
-                  ? 36
-                  : 22;
+        : b.away
+          ? (b.away === 1 ? takeHours : raiseHours)(marvelOf(b.type)!)
+          : marvelOf(b.type)
+            ? marvelHours(marvelOf(b.type)!)
+            : d.cat === 'zone'
+              ? (5 + b.lv * 4) * (1 + (b.n - 1) * 0.35)
+              : b.type === 'park'
+                ? 4
+                : b.n === 1
+                  ? 12
+                  : d.cost > 15000
+                    ? 36
+                    : 22;
   return hours * TICKS_PER_HOUR;
 }
 const b64 = (a: Uint8Array | Float32Array | Int32Array) =>
@@ -1466,6 +1485,8 @@ const FIELDS = [
   'rumours',
   'opened',
   'ruins',
+  'loot',
+  'spoils',
   'era',
   'salvos',
   'dim',
@@ -2034,5 +2055,6 @@ export const unitDTO = (u: Unit, low = 0): UnitDTO => ({
   h: Math.round((100 * u.hp) / (UNITS[u.k].hp * VETERANCY[vetOf(u.xp)].hp)),
   r: vetOf(u.xp),
   s: UNITS[u.k].skin !== 'foot' || u.sup < 0.25 ? low : u.sup < 0.6 ? Math.max(1, low) : 2,
+  ...(u.fort && { b: u.fort, w: Math.round(u.dug * 9), ...(u.cut > 12 && { d: 1 as const }) }),
 });
 export { cx, cy, idx, inMap, MAP };

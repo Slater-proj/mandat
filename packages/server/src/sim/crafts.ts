@@ -37,6 +37,7 @@ import {
 } from '@mandat/shared';
 import { grudge } from './heritage.ts';
 import { household, mark, moveCity } from './people.ts';
+import { cratesOf } from './plunder.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
 import type { Agent, City, Player, World } from './world.ts';
@@ -51,7 +52,7 @@ const need = (k: CraftId, level: number) =>
 /** What the city must learn before this building, or ''. */
 export function lockOf(w: World, c: City, t: BType): string {
   const q = NEEDS[t];
-  return !q || open(w) || levelOf(c, q[0]) >= q[1] ? '' : need(...q);
+  return !q || open(w) || levelOf(c, q[0]) >= q[1] || cratesOf(w, c, t) ? '' : need(...q);
 }
 export function unitLock(w: World, c: City, k: UnitKind): string {
   const l = UNIT_NEEDS[k];
@@ -62,6 +63,8 @@ export const canRise = (w: World, c: City) => open(w) || levelOf(c, 'build') >= 
 export const canSpeed = (w: World, c: City) => open(w) || levelOf(c, 'build') >= FAST;
 /** Price of a building here: practice and address books make it cheaper. */
 export function priceHere(w: World, c: City, t: BType, owned = w.of(c.id, t).length): number {
+  // Paid for by the operation that brought it.
+  if (cratesOf(w, c, t)) return 0;
   const k = PRACTICE[t],
     cut = (k && w.opts.progress ? 1 - CRAFT_CUT * levelOf(c, k) : 1) * (talent(w, c, 'frugal') ? 0.92 : 1);
   return Math.round(priceOf(t, owned) * cut);

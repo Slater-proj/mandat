@@ -116,6 +116,7 @@ export const buildingDTO = (b: Building): BuildingDTO => ({
   till: b.why === 'En chantier' && !b.dead ? b.ready : 0,
   long: b.why === 'En chantier' && !b.dead ? siteTicks(b) : 0,
   ...(b.site && { site: siteDTO(b.site) }),
+  ...(b.away === 1 && { down: 1 as const }),
   ...(b.listed && { l: 1 as const }),
 });
 /** Young of the year, drawn smaller than their parents. */

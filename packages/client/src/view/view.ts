@@ -6,6 +6,7 @@ import {
   type BType,
   BUILDINGS,
   type BuildingDTO,
+  bastionOf,
   bodyOf,
   bodyOfTruck,
   CELL,
@@ -110,6 +111,7 @@ import { FLEET, headlight, headlightMat, isCar, LIVERY, PAINT, vehicle, vehicleO
 import { BLOOM, CATTAIL, HAZEL, HERBS, herbTint, patch, undergrowth } from './flora.ts';
 import { LEAVES, leaves } from './foliage.ts';
 import { CARS, FOLK, GAIT, MANNER, stroll } from './gaits.ts';
+import { garrisonOf, onFoot } from './garrison.ts';
 import { grading } from './grade.ts';
 import { cull, grove, type Planted, Sight } from './grove.ts';
 import { GUEST } from './hauling.ts';
@@ -142,6 +144,7 @@ import {
 import { inLine, jostle, rank, type Walker } from './manners.ts';
 import { Mist } from './mist.ts';
 import { blades, bus, capsule, model, variants, walker } from './models.ts';
+import type { Shape } from './openings.ts';
 import { LINE, whereabouts } from './pavement.ts';
 import { Pilot } from './pilot.ts';
 import { anchor, bother, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
@@ -2103,11 +2106,31 @@ export class View {
   }
   /** Height of a building above its base, as it was drawn. */
   private roofs = new Map<number, number>();
+  /** Triangles of a building, as drawn at this moment. */
+  shape(id: number): Shape | null {
+    const k = this.home.get(id);
+    if (k !== undefined) {
+      const K = this.chunks[k],
+        i = K.ids.indexOf(id);
+      return i < 0 ? null : { geo: K.mesh.geometry, from: i ? K.from[i - 1] : 0, to: K.from[i], at: null };
+    }
+    for (const g of this.groups.values()) {
+      const i = g.ids.indexOf(id);
+      if (i < 0 || i >= g.mesh.count) continue;
+      const geo = g.mesh.geometry,
+        at = new T.Matrix4();
+      g.mesh.getMatrixAt(i, at);
+      return { geo, from: 0, to: (geo.index ?? geo.getAttribute('position')).count / 3, at };
+    }
+    return null;
+  }
   tall(b: BuildingDTO) {
     return this.roofs.get(b.id) ?? 0.3 + b.lv * 0.15;
   }
-  targets(me: number) {
-    return this.life.field.marks(me);
+  *targets(me: number) {
+    yield* this.life.field.marks(me);
+    const war = S.wars.find((w) => w.a === me || w.b === me);
+    if (war) yield* this.life.garrisons.marks(war.a === me ? war.b : war.a);
   }
   /** Direction of the sun while the player is on the ground: a real sky does not turn with the head. */
   private noon = 0;
@@ -3269,7 +3292,28 @@ export class View {
       prey = this.unitAt(x, y, false),
       hit = at >= 0 ? S.buildings.get(S.at[at]) : undefined,
       ids = [...S.sel];
-    if (prey && S.units.get(prey)!.c === foe) cmd({ k: 'order', ids, v: 'attack', foe: prey });
+    const walks = ids.some((i) => S.units.get(i) && onFoot(S.units.get(i)!)),
+      host = hit ? garrisonOf(hit).city : -1;
+    // On a building: troops on foot go and hold it, or storm it; the others only fire at what is not ours.
+    if (
+      hit &&
+      walks &&
+      hit.st !== 1 &&
+      (S.verb === 'enter' ||
+        (!S.verb &&
+          !!bastionOf(hit).rooms &&
+          (hit.city === me || hit.city === foe) &&
+          (foe >= 0 || BUILDINGS[hit.type].cat !== 'zone') &&
+          !(hit.type === 'hall' && hit.city === foe)))
+    ) {
+      cmd({ k: 'order', ids, v: 'enter', target: hit.id });
+      this.life.flag(hit.x + hit.n / 2, hit.y + hit.n / 2, host >= 0 && host !== me);
+      S.verb = '';
+      notify();
+      return;
+    }
+    if (S.verb === 'enter') toast('Désignez un bâtiment où des hommes à pied peuvent entrer', true);
+    else if (prey && S.units.get(prey)!.c === foe) cmd({ k: 'order', ids, v: 'attack', foe: prey });
     else if (hit && hit.city === foe && S.verb !== 'move') cmd({ k: 'order', ids, v: 'attack', target: hit.id });
     else if (at >= 0) cmd({ k: 'order', ids, v: S.verb || 'move', x: cx(at), y: cy(at) });
     if (at >= 0) this.life.flag(cx(at) + 0.5, cy(at) + 0.5, prey || (hit && hit.city === foe) || S.verb === 'attack');
@@ -3295,8 +3339,9 @@ export class View {
     } else if (!ids.length) return false;
     else if (k === 'h') cmd({ k: 'order', ids, v: 'hold' });
     else if (k === 'e') cmd({ k: 'order', ids, v: 'free' });
-    else if (k === 'x' || k === 'p') {
-      S.verb = k === 'x' ? 'attack' : 'patrol';
+    else if (k === 'l') cmd({ k: 'order', ids, v: 'leave' });
+    else if (k === 'x' || k === 'p' || k === 'g') {
+      S.verb = k === 'x' ? 'attack' : k === 'g' ? 'enter' : 'patrol';
       notify();
     } else return false;
     return true;
