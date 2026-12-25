@@ -79,6 +79,8 @@ export class Streets {
   private shouted = 0;
   /** Everybody who walks in a march now: nobody else draws them. */
   readonly out = new Set<number>();
+  /** Where the banner of each march is, as drawn. */
+  readonly heads = new Map<number, { x: number; z: number; a: number }>();
   /** Fires and smoke of this moment, drawn by the view with its own: x, y, z, size, and how old the puff is. */
   fires: [number, number, number, number][] = [];
   puffs: [number, number, number, number, number][] = [];
@@ -116,6 +118,7 @@ export class Streets {
   /** Before the crowds are drawn: who is in a march, and not in front of the town hall. */
   gather() {
     this.out.clear();
+    if (!S.wild.marches.length) this.heads.clear();
     for (const m of S.wild.marches) if (now() >= m.at) for (const id of m.w) this.out.add(id);
   }
   draw(wide: boolean, dt: number, signs: [number, number, number, number][]) {
@@ -171,6 +174,7 @@ export class Streets {
       ),
       rush = run ? Math.sin(Math.PI * Math.min(1, (this.t - run.at) / CHARGE)) : 0,
       tip = this.on(m.way, head, 0);
+    this.heads.set(m.i, tip);
     if (!near(tip.x, tip.z) && !near(this.on(m.way, head - long, 0).x, this.on(m.way, head - long, 0).z)) return;
     l.forEach((id, i) => {
       const row = Math.floor(i / wide),

@@ -4,6 +4,7 @@ import { apply } from '../src/sim/commands.ts';
 import { step } from '../src/sim/engine.ts';
 import { levelOf, marchesDaily, marchesHourly, notice, present, temper } from '../src/sim/marches.ts';
 import { setHome, setJob } from '../src/sim/people.ts';
+import { lookAround, patrol, suspect } from '../src/sim/rounds.ts';
 import { deal, refuge, squatsDaily } from '../src/sim/squats.ts';
 import { abandon } from '../src/sim/works.ts';
 import { type City, deserialize, serialize, type World } from '../src/sim/world.ts';
@@ -82,7 +83,7 @@ describe('manifestations', () => {
     m.heat = 20;
     noon(w, m.at);
     expect(apply(w, c, { k: 'march', id: m.id, v: 'disperse' }).ok).toBe(true);
-    const l = m.who.map((id) => w.agents.get(id)!);
+    const l = m.who.map((id) => w.agents.get(id)).filter((a) => !!a);
     for (const a of l) a.trust = 40;
     noon(w, m.at + 5 * TICKS_PER_HOUR);
     expect(m.hurt + m.jailed).toBeGreaterThan(0);
@@ -132,6 +133,48 @@ describe('manifestations', () => {
     expect(v.marches).toEqual(w.marches);
     marchesHourly(v);
     expect(PROMISES[v.marches[0].cause]).toBeDefined();
+  });
+});
+
+describe('rondes de police', () => {
+  /** A car at the end of its round, and somebody dealing next door. */
+  function round() {
+    const { w, c } = grown(),
+      b = staff(w, c),
+      k = patrol(w, c, b);
+    expect(k).not.toBeNull();
+    const shop = [...w.of(c.id, 'res')].find((q) => q.road >= 0 && q.res.length)!,
+      a = w.agents.get(shop.res[0])!;
+    Object.assign(k!, { x: shop.x, y: shop.y, target: shop.road });
+    for (const q of w.people(c.id)) Object.assign(q, { deeds: 0, act: 'home' });
+    return { w, c, k: k!, a, shop };
+  }
+  it('sortent, rassurent les rues traversées, et rentrent', () => {
+    const { w, c } = grown(),
+      b = staff(w, c),
+      k = patrol(w, c, b)!;
+    for (const i of k.way) w.danger[i] = 50;
+    const way = [...k.way];
+    go(w, 60);
+    expect(way.reduce((s, i) => s + w.danger[i], 0) / way.length).toBeLessThan(48);
+    expect(w.crews.some((q) => q.id === k.id)).toBe(false);
+  });
+  it('arrêtent qui est pris sur le fait, jamais un passant honnête', () => {
+    const { w, k, a, shop } = round();
+    a.at = shop.id;
+    expect(suspect(w, k)).toBeUndefined();
+    a.act = 'deal';
+    a.at = shop.id;
+    if (w.age(a) >= 14) expect(suspect(w, k)).toBe(a);
+    const was = a.record;
+    for (let i = 0; i < 40 && a.record === was; i++) lookAround(w, k);
+    expect(a.record).toBe(was + 1);
+  });
+  it('un voisin connu de la police n’est pas arrêté chez lui', () => {
+    const { w, k, a, shop } = round();
+    a.at = a.home = shop.id;
+    a.deeds = 30;
+    expect(suspect(w, k)).toBeUndefined();
   });
 });
 

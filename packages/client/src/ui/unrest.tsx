@@ -63,7 +63,14 @@ export function March({ view }: { view: View }) {
               </li>
             ))}
           </ul>
-          <button type="button" class="link" onClick={() => view.look(p.x, p.y, 7)}>
+          <button
+            type="button"
+            class="link"
+            onClick={() => {
+              const at = view.streets.heads.get(m.i);
+              view.look(at?.x ?? p.x, at?.z ?? p.y, 5);
+            }}
+          >
             {before ? 'Voir le point de rendez-vous' : 'Voir le cortège'}
           </button>
         </div>

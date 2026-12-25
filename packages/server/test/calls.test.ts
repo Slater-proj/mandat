@@ -22,6 +22,7 @@ function town() {
   w.bVersion++;
   w.calls = [];
   w.crews = [];
+  c.sos = { done: 0, lost: 0, wait: 0 };
   return { ...x, houses, home: homes.at(-1)!, who: staff.at(-1)! };
 }
 /** Lets the emergency services work, and nothing else. */
