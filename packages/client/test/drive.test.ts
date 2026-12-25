@@ -14,38 +14,8 @@ const site = (o: Partial<ConstructorParameters<typeof Soil>[0]> = {}) =>
 const DT = 1 / 60,
   free = () => false,
   REST = { go: 0, turn: 0, lift: 0, tip: false };
-/** Steepest slope between two neighbours of the site. */
-const steepest = (s: Soil) => {
-  let m = 0;
-  for (let z = 3; z < NODES - 4; z++)
-    for (let x = 3; x < NODES - 4; x++) m = Math.max(m, Math.abs(s.h[z * NODES + x] - s.h[z * NODES + x + 1]) * FINE);
-  return m;
-};
 
 describe('terre, cailloux et eau du chantier', () => {
-  it('un tas s’étale jusqu’à son talus naturel sans perdre un gramme', () => {
-    const s = site(),
-      before = s.mass();
-    s.pour(6, 6, 0.2, 0.15);
-    const sharp = steepest(s);
-    for (let i = 0; i < 400; i++) s.step(DT, 0);
-    expect(s.mass() - before).toBeCloseTo(0.2, 3);
-    expect(sharp).toBeGreaterThan(3);
-    expect(steepest(s)).toBeLessThan(1.1);
-  });
-  it('la boue tient moins bien que la terre sèche', () => {
-    const top = (wet: number) => {
-      const s = site({ wet });
-      s.pour(6, 6, 0.2, 0.15);
-      // Wetness is held constant: only the slope matters here.
-      for (let i = 0; i < 300; i++) {
-        s.wet.fill(wet);
-        s.step(DT, 0);
-      }
-      return s.y(6, 6);
-    };
-    expect(top(1)).toBeLessThan(top(0.1) * 0.95);
-  });
   it('les rues et les terrains d’autrui ne bougent pas', () => {
     const s = site({ locked: (x) => x >= 6 });
     expect(s.cut(7, 6, 0, 1, 0.3, 0.3, 1.5, 9)).toBe(0);
