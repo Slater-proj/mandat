@@ -20,6 +20,7 @@ import * as T from 'three';
 import { on, S } from '../state.ts';
 import { wake } from './boats.ts';
 import { Raw } from './build.ts';
+import { Convoys } from './convoy.ts';
 import { Dust, disc, fireball, soft } from './dust.ts';
 import { CLOSE_UP, Field, type PutVehicle } from './field.ts';
 import { FOLK, GAIT, stroll } from './gaits.ts';
@@ -364,6 +365,12 @@ export class Life {
       },
       (x, y, z, r, sec) => this.field.muzzle(x, y, z, r, sec),
     );
+    this.convoys = new Convoys(
+      v.scene,
+      mat,
+      (x, z) => v.yRoad(x, z),
+      (x, z) => v.yAt(x, z),
+    );
     this.ruins = new Ruins(v.scene, mat, () => v.shell(), v, dust);
     this.rockets = new Rockets(v.scene, dust, (x, z) => Math.max(SEA, v.yAt(x, z)));
     this.gale = new Gale(v.scene, dust, (x, z) => Math.max(SEA, v.yAt(x, z)));
@@ -391,6 +398,7 @@ export class Life {
     });
   }
   readonly garrisons: Garrisons;
+  private convoys: Convoys;
   private rockets: Rockets;
   private boom(f: FxDTO) {
     const window = this.garrisons.hear(f, performance.now() / 1000);
@@ -647,6 +655,7 @@ export class Life {
   }
   update(sec: number, night: number) {
     this.rockets.update(sec);
+    this.convoys.update(this.v.below);
     this.shake = Math.max(this.shake, this.rockets.shake * 0.9);
     this.ruins.update(sec);
     for (const [x, z, k] of this.ruins.shocks) {

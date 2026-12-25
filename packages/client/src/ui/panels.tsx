@@ -63,6 +63,7 @@ import { Folk, Roots } from './heritage.tsx';
 import { Me } from './home.tsx';
 import { Nature, Population } from './life.tsx';
 import { Counsel, Loans, Quarters, Vision } from './plan.tsx';
+import { Spoils } from './plunder.tsx';
 import { Chroniques, Defense, Exil, Gestures, Habits, Recherche, Talk, Urbanisme } from './power.tsx';
 import { Quests } from './quest.tsx';
 import { Regime } from './regime.tsx';
@@ -1446,6 +1447,7 @@ export function Info({ view }: { view: View }) {
         <p class={`state ${b.on ? '' : 'off'}`}>{b.on ? 'En service' : b.why || 'Hors service'}</p>
         {b.output && <p>{b.output}</p>}
         <Garrison id={b.id} />
+        <Spoils b={b} />
         <Estate id={b.id} />
         {b.beside && (
           <p class="state off">
