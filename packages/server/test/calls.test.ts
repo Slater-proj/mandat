@@ -23,7 +23,9 @@ function town() {
   w.calls = [];
   w.crews = [];
   c.sos = { done: 0, lost: 0, wait: 0 };
-  return { ...x, houses, home: homes.at(-1)!, who: staff.at(-1)! };
+  // Somebody who does not live in one of the houses that have just changed trade.
+  const who = staff.filter((a) => !houses.some((b) => b.id === a.home || b.id === a.at)).at(-1)!;
+  return { ...x, houses, home: homes.at(-1)!, who };
 }
 /** Lets the emergency services work, and nothing else. */
 function pass(w: World, hours: number) {

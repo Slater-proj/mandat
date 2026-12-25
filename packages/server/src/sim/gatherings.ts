@@ -347,22 +347,23 @@ export const eager = (g: Gathering, a: Agent) =>
     : g.kind === 'wedding'
       ? 120
       : (g.kind === 'concert' ? 78 : g.kind === 'feast' ? (g.sour ? 62 : 80) : 82) + a.tr.soc * 0.3;
+/** Everybody who chose to be there, those still on their way included. Trips are not saved: rules read this list. */
+const guests = (w: World, g: Gathering): Agent[] =>
+  g.who.map((id) => w.agents.get(id)).filter((a): a is Agent => a?.act === 'gather' && a.at === g.b);
+/** Those one can see there now. */
 export const attending = (w: World, g: Gathering): Agent[] =>
-  g.who
-    .map((id) => w.agents.get(id))
-    .filter((a): a is Agent => {
-      if (a?.act !== 'gather' || a.at !== g.b) return false;
-      const t = w.trips.get(a.id);
-      return !t || t.s + t.d <= w.tick;
-    });
+  guests(w, g).filter((a) => {
+    const t = w.trips.get(a.id);
+    return !t || t.s + t.d <= w.tick;
+  });
 const IDLE = new Set<Agent['act']>(['home', 'leisure', 'social', 'eat', 'shop', 'wander']);
 /** An hour before, the guests look at the clock: nobody is late because of a cup of coffee. */
 function ring(w: World, g: Gathering) {
   for (const id of g.who) {
     const a = w.agents.get(id);
     if (!a || a.jail || a.next <= w.tick + 1) continue;
-    const t = w.trips.get(id);
-    if (t && t.s + t.d > w.tick) continue;
+    // Whoever just left for somewhere gets there first.
+    if (w.tick - a.since < 8) continue;
     if (g.pair.includes(id) || (IDLE.has(a.act) && a.next > g.at)) w.wake(a, w.tick + 1 + (id % 4));
   }
 }
@@ -374,7 +375,7 @@ export function gatheringsHourly(w: World) {
     if (!c.founded || !b || b.dead || g.pair.some((id) => !w.agents.has(id))) return false;
     if (w.tick === g.at - TICKS_PER_HOUR) ring(w, g);
     if (w.tick < g.at) return true;
-    const l = attending(w, g);
+    const l = guests(w, g);
     g.peak = Math.max(g.peak, l.length);
     if (w.tick === g.at && (grim(w, c) || (g.kind !== 'wedding' && stormy(w)))) {
       w.say(

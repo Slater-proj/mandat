@@ -289,15 +289,19 @@ function fleets(w: World, all: LineDTO[]): LineDTO[] {
   }
   return out;
 }
+/** Where lines start, once the works are over. */
+const TERMINALS = ['station', 'port', 'airport', 'intl'] as const;
 /** Rebuilds every line when something was built, closed or demolished. */
 export function refreshLines(w: World) {
-  const key = `${w.roads.version}/${w.railVersion}/${w.landVersion}/${w.bVersion}/${w.hauls}`;
+  // A terminal gets its lines the day it opens: nothing else changes in the town at that moment.
+  let opened = 0;
+  for (const c of w.cities) for (const t of TERMINALS) for (const b of w.of(c.id, t)) if (b.ready <= w.tick) opened++;
+  const key = `${w.roads.version}/${w.railVersion}/${w.landVersion}/${w.bVersion}/${w.hauls}/${opened}`;
   const fresh = key !== w.linesKey;
   if (fresh) {
     w.linesKey = key;
     const old = new Map(w.lines.map((l) => [l.id, l])),
-      all = (t: 'station' | 'port' | 'airport' | 'intl') =>
-        w.cities.flatMap((c) => w.of(c.id, t)).filter((b) => b.ready <= w.tick);
+      all = (t: (typeof TERMINALS)[number]) => w.cities.flatMap((c) => w.of(c.id, t)).filter((b) => b.ready <= w.tick);
     const next: LineDTO[] = [];
     next.push(...railways(w, all('station')));
     const ports = connectAll(all('port'), EIGHT, (i) => w.isWater(i));

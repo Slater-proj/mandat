@@ -91,4 +91,16 @@ describe('aéroports', () => {
     expect(l.on).toBe(false);
     expect(l.why).toMatch(/avion/);
   });
+  it('un aéroport encore en travaux a ses lignes dès son ouverture, sans attendre un autre chantier', () => {
+    const { w, c } = withPlayer(42),
+      b = place(w, c.id, 'airport', 10, 10),
+      mine = () => w.lines.filter((l) => l.k === 'flight' && l.a === c.id).length;
+    b.ready = w.tick + 20;
+    w.bVersion++;
+    refreshLines(w);
+    expect(mine()).toBe(0);
+    w.tick += 21;
+    refreshLines(w);
+    expect(mine()).toBeGreaterThan(0);
+  });
 });
