@@ -399,7 +399,7 @@ function bring(w: World, a: Agent, b: Building, h: number, hours: number) {
     w,
     a,
     b,
-    (f) => !w.trips.has(f.id) && receives(w, f, h) && (w.age(f) >= CHILD || h + hours < BEDTIME),
+    (f) => w.tick - f.since >= H && receives(w, f, h) && (w.age(f) >= CHILD || h + hours < BEDTIME),
   );
   for (const f of l) {
     complete(w, f);
