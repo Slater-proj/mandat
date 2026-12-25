@@ -128,7 +128,7 @@ import { RoadNet } from './roads.ts';
 import { reachable } from './routes.ts';
 import { type General, newGeneral } from './tactics.ts';
 import { reached, seedFlora } from './terrain.ts';
-import { type CityV21, migrate20 } from './upgrade21.ts';
+import { type CityV21, migrate20, needsBuilding, needsV21 } from './upgrade21.ts';
 import { CONVICTION } from './views.ts';
 
 export type Act =
@@ -276,6 +276,10 @@ export interface Building {
   look: number;
   /** Days without a street or a track to its door. */
   cut?: number;
+  /** Homes: how well the needs of its people are met, 0 to 100, slowly (see needs.ts). */
+  ease: number;
+  /** Day it was listed as part of the heritage, 0 when it is not (see listing.ts). */
+  listed: number;
   /** Private company running the plant: its treasury, and what it owes the city each day. */
   firm: { cash: number; due: number } | null;
 }
@@ -1500,6 +1504,8 @@ export function deserialize(json: string): World {
   if (d.v === 18) migrate18(d);
   if (d.v === 19) migrate19(d);
   if (d.v === 20) migrate20(d);
+  // Worlds saved while 1.8 was being written lack what came last.
+  if (d.v === 21 && d.cities.some((c: City) => !c.heirlooms)) needsV21(d);
   if (d.v !== 21) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
@@ -1892,6 +1898,7 @@ export const buildingV3 = () => ({
   ask: 0,
   keep: 0,
   firm: null as { cash: number; due: number } | null,
+  ...needsBuilding(),
   ...buildingV15(),
 });
 export const cityV3 = () => ({

@@ -78,6 +78,7 @@ import { earth } from './hands.ts';
 import { haul } from './haulers.ts';
 import { legend, tale } from './heritage.ts';
 import { lead } from './lead.ts';
+import { list } from './listing.ts';
 import { herald, marvelIssue } from './marvels.ts';
 import { gesture } from './meet.ts';
 import { knowsVein, survey, veinAt } from './minerals.ts';
@@ -400,6 +401,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     case 'hall': {
       const b = w.of(c.id, 'hall')[0];
       if (!b) return no('La ville n’a plus de mairie');
+      if (b.listed) return no('Votre mairie est classée : elle reste comme elle est');
       const cost = packHall(cmd) === b.look ? 0 : HALL_COST;
       if (poor(cost)) return no(`Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`);
       pay(cost);
@@ -459,6 +461,8 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       return setTariff(w, c, cmd.v);
     case 'lease':
       return lease(w, c, cmd.id, cmd.on);
+    case 'list':
+      return list(w, c, cmd.id, cmd.on);
     case 'threat':
       return answerThreat(w, c, cmd.do);
     case 'measure':

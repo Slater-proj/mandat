@@ -33,7 +33,9 @@ import {
 } from './industry.ts';
 import type { PlaceDTO } from './land.ts';
 import { LANDSCAPES } from './land.ts';
+import type { HeirloomDTO, ListingDTO } from './listing.ts';
 import { type Feeling, GESTURES, type Gesture, type MoveReason } from './lives.ts';
+import type { NeedId, NeedsDTO } from './needs.ts';
 import type { PurseId } from './purse.ts';
 import { LOCAL_KEYS, type QuarterDTO } from './quarter.ts';
 import { RESOURCE_KEYS, type Resource, type Stock } from './resources.ts';
@@ -228,6 +230,7 @@ export const Command = z.discriminatedUnion('k', [
   z.object({ k: z.literal('tariff'), v: z.number().int().min(0).max(MAX_TARIFF) }),
   /** Hands a plant to a private company, or buys it back. */
   z.object({ k: z.literal('lease'), id: z.number().int(), on: z.boolean() }),
+  z.object({ k: z.literal('list'), id: z.number().int(), on: z.boolean() }),
   /** Answer to a power beyond the map, and orders before or during a disaster. */
   z.object({ k: z.literal('threat'), do: z.enum(['pay', 'talk', 'refuse']) }),
   z.object({ k: z.literal('measure'), id: z.enum(MEASURE_KEYS as [MeasureId, ...MeasureId[]]) }),
@@ -490,6 +493,8 @@ export interface BuildingDTO {
   /** Works under way: tick at which they end, and how many ticks such works take from nothing. 0 otherwise. */
   till: number;
   long: number;
+  /** Listed as part of the heritage: a plaque by the door. */
+  l?: 1;
 }
 /** Military unit: position in cells. */
 export interface UnitDTO {
@@ -892,6 +897,11 @@ export interface CityDTO {
   vision: VisionDTO;
   gini: number;
   classes: number[];
+  /** What each class expects, and how far it has it. */
+  needs: NeedsDTO;
+  /** Listed buildings, and those it lost; how many it may list; visitors and daily cost. */
+  heirlooms: HeirloomDTO[];
+  heritage: { room: number; seen: number; income: number; cost: number };
   /** Tons waiting in the streets, and tons handled per day. */
   waste: number;
   handled: number;
@@ -1075,6 +1085,9 @@ export interface BuildingInfoDTO {
   ruined: boolean;
   look: number;
   works: Record<Work, number>;
+  /** Homes: patience of its people (0 to 100), highest class living there, and each need they voice (0 to 100). */
+  listing: ListingDTO | null;
+  home: { ease: number; klass: string; list: [NeedId, number][] } | null;
   /** Plants that a company may run: is one doing so, its treasury, what it owes the city each day, and the price asked. */
   firm: { on: boolean; cash: number; due: number; price: number } | null;
 }
