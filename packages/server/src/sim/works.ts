@@ -90,7 +90,7 @@ export function consume(w: World, c: City, k: Resource, n: number, billed = true
 /** Season and weather decide how much an open field gives. */
 const HARVEST = [0.45, 1, 1.25, 1.3],
   /** A winter of the sky may last years for the town: barns and greenhouses even it out. */
-  harvest = (w: World) => (w.free ? 0.7 + HARVEST[w.sky.season] * 0.3 : HARVEST[w.cal.season]);
+  harvest = (w: World) => HARVEST[w.cal.season];
 /** Number of grown trees around a sawmill. */
 export function grownTrees(w: World, x: number, y: number, r: number) {
   const l: number[] = [];

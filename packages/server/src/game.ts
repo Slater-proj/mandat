@@ -18,6 +18,7 @@ import {
   seated,
   sight,
   TICKS_PER_DAY,
+  TICKS_PER_HOUR,
   YOUNG,
 } from '@mandat/shared';
 import type { WebSocket } from 'ws';
@@ -40,6 +41,7 @@ import {
 import { Registry } from './registry.ts';
 import { petition } from './sim/actions.ts';
 import { resettle, vacant } from './sim/ages.ts';
+import { warTick } from './sim/battle.ts';
 import { buildersDTO } from './sim/builders.ts';
 import { apply, type Result, runCandidate, speak } from './sim/commands.ts';
 import { chatReader, speechReader, understand } from './sim/corpus.ts';
@@ -53,9 +55,9 @@ import { haulersDTO } from './sim/haulers.ts';
 import { houseCmd, newHouse } from './sim/house.ts';
 import { leadOf } from './sim/lead.ts';
 import { sighted } from './sim/legends.ts';
-import { runSky } from './sim/nature.ts';
 import { plunderDTO } from './sim/plunder.ts';
 import { begin, questAct } from './sim/quest.ts';
+import { clamour } from './sim/riot.ts';
 import { roleAct } from './sim/roles.ts';
 import { refreshLines } from './sim/transport.ts';
 import { looks } from './sim/wardrobe.ts';
@@ -69,6 +71,8 @@ import { Tickets } from './web.ts';
 const OUTDOORS = new Set<string>(['hunt', 'fish', 'watch']);
 const scrypt = promisify(_s) as (p: string, s: string, n: number) => Promise<Buffer>;
 const newKey = () => randomBytes(6).toString('hex');
+/** Time between two rounds of a battle, in ms: see `skirmish`. */
+const ROUND_MS = 1000;
 /** Time on the wall of the host, in hours. */
 const hourNow = () => {
   const d = new Date();
@@ -131,7 +135,7 @@ export class Game {
       this.world.key ||= newKey();
       this.world.title ||= 'Première partie';
       log(`Monde chargé : jour ${this.world.day}, ${this.world.agents.size} habitants`);
-      const missed = Math.min(CONFIG.catchupDays, (Date.now() - s.savedAt) / 1000 / CONFIG.idleDaySeconds);
+      const missed = Math.min(CONFIG.catchupDays, ((Date.now() - s.savedAt) / 86400_000) * this.pace);
       if (missed > 0.01) await this.skip(missed, 'Rattrapage du temps d’arrêt');
     } else await this.fresh(CONFIG.seed || randomBytes(4).readUInt32LE());
     this.lastSave = Date.now();
@@ -152,26 +156,54 @@ export class Game {
   get active() {
     return [...this.clients].some((c) => c.player);
   }
+  /** Seconds of the town in one second of the players', at ×1, then when nobody is there. */
+  private get pace() {
+    const o = this.world.opts;
+    return this.active
+      ? CONFIG.daySeconds
+        ? 86400 / CONFIG.daySeconds
+        : o.pace
+      : CONFIG.idleDaySeconds
+        ? 86400 / CONFIG.idleDaySeconds
+        : o.alone || o.pace;
+  }
   get msPerTick() {
-    return (
-      (this.active
-        ? (CONFIG.daySeconds * 1000) / (this.speed || 1) / this.world.opts.tempo
-        : CONFIG.idleDaySeconds * 1000) / TICKS_PER_DAY
-    );
+    return 86400_000 / TICKS_PER_DAY / this.pace / (this.active ? this.speed || 1 : 1);
   }
-  /** Minutes between two sunrises. */
-  private get skyDay() {
-    return this.world.opts.skyDay;
-  }
-  /**
-   * One tick of the town, and what it is worth for the sky. The sun keeps its own pace whatever the speed of the game:
-   * only the town goes faster.
-   */
+  /** One tick: the town, its sky, and everything that lives under it. There is only one clock. */
   private advance() {
+    step(this.world, { present: this.present, online: this.online });
+    this.rounds = 0;
+  }
+  /** Rounds of battle fought since the last tick. */
+  private rounds = 0;
+  /**
+   * Ten minutes of the town are a tick, but soldiers do not wait for it: as long as some of them are out, they move and
+   * fire about once a second.
+   */
+  private skirmish(now: number) {
     const w = this.world,
-      pace = ((this.msPerTick / 60000) * TICKS_PER_DAY) / this.skyDay;
-    runSky(w, pace, this.skyDay >= 1440 && !this.busy ? hourNow() : -1);
-    step(w, { present: this.present, online: this.online });
+      gap = this.msPerTick / ROUND_MS,
+      riot = w.marches.some((m) => m.war),
+      war = w.units.size > 0 && (w.wars.length > 0 || [...w.units.values()].some((u) => u.mode !== 'base'));
+    if (gap < 1.5 || !(war || riot)) return;
+    // The tick itself is one of the rounds.
+    const due = Math.min(Math.ceil(gap) - 1, Math.floor((1 - (this.due - now) / this.msPerTick) * gap));
+    if (this.rounds >= due) return;
+    this.rounds++;
+    if (war) warTick(w);
+    if (riot) clamour(w, this.rounds);
+    if (this.active) {
+      this.sendUnits();
+      this.flushMap();
+    }
+  }
+  /** Real time: ticks the town is behind the clock on the wall of the host. It walks towards it, never back. */
+  private get late() {
+    if (this.pace !== 1 || (this.active && this.speed !== 1)) return 0;
+    const d =
+      (Math.floor(hourNow() * TICKS_PER_HOUR) - (this.world.tick % TICKS_PER_DAY) + TICKS_PER_DAY) % TICKS_PER_DAY;
+    return d < TICKS_PER_DAY - 6 ? d : 0;
   }
   private present = (c: City) =>
     [...this.clients].some(
@@ -227,6 +259,8 @@ export class Game {
       ms = this.msPerTick;
     let k = 0;
     if (this.busy || this.paused || (this.active && this.speed === 0)) this.due = now + ms;
+    else if (this.late > 1) this.due = Math.min(this.due, now);
+    else if (now < this.due) this.skirmish(now);
     while (now >= this.due && k < 6) {
       const t = performance.now();
       this.advance();
@@ -281,7 +315,7 @@ export class Game {
     return [
       Math.round(hour * 1000) / 1000,
       Math.min(3.999, Math.round(turn * 1000) / 1000),
-      still ? 0 : 24 / (this.skyDay * 60),
+      still ? 0 : 24000 / (this.msPerTick * TICKS_PER_DAY),
     ];
   }
   private sendUnits(force = false) {

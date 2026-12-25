@@ -1,51 +1,51 @@
-import { TICKS_PER_DAY } from '@mandat/shared';
+import { DAYS_PER_YEAR, defaultOptions, OPTION_KEYS, TICKS_PER_DAY } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { createWorld, step } from '../src/sim/engine.ts';
-import { runSky } from '../src/sim/nature.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
 
 const quiet = { present: () => false };
-/** Ticks of the sky for one tick of the town, when a day of the town lasts 90 seconds and a day of the sky 24 hours. */
-const REAL = 90 / 86400;
-describe('ciel en temps réel', () => {
-  it('ne change pas de temps toutes les minutes, pendant que la ville vit ses jours', () => {
+describe('une seule horloge', () => {
+  it('donne au ciel l’heure et la saison de la ville', () => {
+    const w = createWorld(42);
+    let last = w.sky.turn;
+    for (let d = 0; d < DAYS_PER_YEAR; d++) {
+      w.tick += TICKS_PER_DAY;
+      const { hour, season, turn } = w.sky;
+      expect([hour, season]).toEqual([w.cal.hour, w.cal.season]);
+      // A little every day: no season falls from the sky overnight.
+      expect((turn - last + 4) % 4).toBeCloseTo(4 / DAYS_PER_YEAR, 5);
+      last = turn;
+    }
+  });
+  it('fait durer chaque temps plusieurs heures, et en change au fil des jours', () => {
     const w = createWorld(42);
     let spells = 0,
       kind = w.weather.kind;
-    // Forty days of town life: one hour in front of the screen.
-    for (let i = 0; i < 40 * TICKS_PER_DAY; i++) {
-      runSky(w, REAL);
+    for (let i = 0; i < 10 * TICKS_PER_DAY; i++) {
       step(w, quiet);
       if (w.weather.kind !== kind) spells++;
       kind = w.weather.kind;
     }
-    expect(w.day).toBe(40);
-    expect(spells).toBeLessThanOrEqual(2);
+    expect(spells).toBeGreaterThan(3);
+    expect(spells).toBeLessThan(60);
   }, 60000);
-  it('garde l’heure de l’horloge, et ne revient jamais en arrière', () => {
-    const w = createWorld(7);
-    for (const hour of [9, 9.5, 14, 23, 2]) {
-      const before = w.sun;
-      runSky(w, REAL, hour);
-      expect(w.sun).toBeGreaterThanOrEqual(before);
-      expect(Math.abs(w.sky.hour - hour)).toBeLessThan(0.5);
-    }
-  });
-  it('la saison suit le ciel, pas le calendrier municipal', () => {
+  it('ramène à l’heure de la ville les parties d’avant 1.9, dont le ciel avait la sienne', () => {
     const w = createWorld(3);
-    runSky(w, REAL);
-    const season = w.sky.season;
-    w.tick += TICKS_PER_DAY * 12;
-    runSky(w, REAL);
-    expect(w.sky.season).toBe(season);
-  });
-  it('reprend au même endroit après une sauvegarde', () => {
-    const w = createWorld(3);
-    for (let i = 0; i < 300; i++) {
-      runSky(w, REAL);
-      step(w, quiet);
+    for (let i = 0; i < 300; i++) step(w, quiet);
+    const old = JSON.parse(serialize(w));
+    Object.assign(old, { free: true, sun: 9_000, turn: 2.4 });
+    old.opts = { ...old.opts, skyDay: 1440, season: 3, tempo: 2 };
+    for (const k of ['pace', 'alone', 'beat']) {
+      delete old.opts[k];
+      delete old[k];
     }
-    const v = deserialize(serialize(w));
-    expect([v.sun, v.turn, v.free, v.sky.hour]).toEqual([w.sun, w.turn, w.free, w.sky.hour]);
+    old.weather.until = 90_000;
+    const v = deserialize(JSON.stringify(old));
+    expect(v.sky.hour).toBe(v.cal.hour);
+    expect(v.weather.until).toBeLessThan(v.tick + TICKS_PER_DAY);
+    expect(Object.keys(v.opts).sort()).toEqual([...OPTION_KEYS].sort());
+    expect(v.opts.pace).toBe(defaultOptions().pace);
+    expect(v.beat).toBe(v.tick);
+    for (let i = 0; i < 50; i++) step(v, quiet);
   });
 });

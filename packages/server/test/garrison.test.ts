@@ -44,7 +44,7 @@ const turn = (w: World, n: number, still = true) => {
     w.tick++;
     w.fx = [];
     // Headquarters stay out of the tests that are not about them.
-    if (still) for (const k of w.wars) while ((w.tick + k.id) % 18 === 0) w.tick++;
+    if (still) for (const k of w.wars) while ((w.beat + k.id) % 18 === 0) w.beat++;
     warTick(w);
   }
 };
@@ -234,7 +234,7 @@ describe('le général et les maisons', () => {
     for (let i = 0; i < 10; i++) post(w, 1, 'inf', b.x + 1.5, b.y + 0.5);
     for (let i = 0; i < 6; i++) post(w, 0, 'tank', b.x + 10, b.y + 0.5);
     const look = () => {
-      while ((w.tick + k.id) % 18) w.tick++;
+      while ((w.beat + k.id) % 18) w.beat++;
       command(w, k);
     };
     look();
@@ -244,7 +244,7 @@ describe('le général et les maisons', () => {
     expect(sent.length).toBeLessThan(9);
     for (const u of sent) expect(u.ord!.hq).toBe(true);
     for (const u of [...w.units.values()]) if (u.city === 0) w.units.delete(u.id);
-    w.tick++;
+    w.beat++;
     look();
     expect([...w.units.values()].filter((u) => u.city === 1 && u.ord?.k === 'enter')).toHaveLength(0);
   });
@@ -253,7 +253,7 @@ describe('le général et les maisons', () => {
       const { w, b, k } = scene();
       for (let i = 0; i < 12; i++) post(w, 1, 'inf', b.x + 1.5, b.y + 0.5);
       for (let i = 0; i < 6; i++) post(w, 0, kind, b.x + 10, b.y + 0.5);
-      while ((w.tick + k.id) % 18) w.tick++;
+      while ((w.beat + k.id) % 18) w.beat++;
       command(w, k);
       return [...w.units.values()].filter((u) => u.city === 1 && u.ord?.k === 'enter').length;
     };
@@ -264,7 +264,7 @@ describe('le général et les maisons', () => {
     a.player = w.players[0].id;
     for (let i = 0; i < 10; i++) post(w, 0, 'inf', a.x + 1.5, a.y + 0.5);
     for (let i = 0; i < 6; i++) post(w, 1, 'tank', a.x + 9, a.y + 0.5);
-    while ((w.tick + k.id) % 18) w.tick++;
+    while ((w.beat + k.id) % 18) w.beat++;
     command(w, k);
     for (const u of w.units.values())
       if (u.city === 0 && u.ord?.k === 'enter')

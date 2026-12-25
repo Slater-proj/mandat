@@ -165,7 +165,7 @@ function assembly(w: World, c: City, F: City): number {
 const GUT = 0.25;
 /** Headquarters at work: a new posture for each side when it is time. */
 export function command(w: World, k: War) {
-  if ((w.tick + k.id) % LOOK) return;
+  if ((w.beat + k.id) % LOOK) return;
   const meet = [k.a, k.b].map((id) => assembly(w, w.cities[id], w.cities[enemyOf(k, id)])) as [number, number],
     spots = meet.map((i) => ({ x: cx(i), y: cy(i) })) as Table['meet'];
   for (const id of [k.a, k.b]) {

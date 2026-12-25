@@ -22,7 +22,9 @@ const CODED = new Set(
 );
 /** Fields whose value is always shown, even a single small word. */
 const SHOWN = new Set(
-  'name names desc label title text how gone note say hint sub effect does verb noun one many plural singular word words short long placeholder alt'.split(' '),
+  'name names desc label title text how gone note say hint sub effect does verb noun one many plural singular word words short long placeholder alt'.split(
+    ' ',
+  ),
 );
 const files = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
@@ -43,7 +45,10 @@ const french = (s, shown) => {
   const t = s.replace(/\{\d+\}/g, ' ').trim();
   if (!WORD.test(t)) return false;
   if (/^(url|hsl|rgba?|linear-gradient|radial-gradient|translate|scale|rotate|M|L)\(/.test(t)) return false;
-  if (/[{};=]|gl_|vec[234]|\bfloat\b|https?:|^\.|^#|^\/|\/\/|=>|^data:|\.(png|glb|bin|jpg|webp|ts|js|json|css)\b/.test(t)) return false;
+  if (
+    /[{};=]|gl_|vec[234]|\bfloat\b|https?:|^\.|^#|^\/|\/\/|=>|^data:|\.(png|glb|bin|jpg|webp|ts|js|json|css)\b/.test(t)
+  )
+    return false;
   if (/[À-ÿœŒ’«»…]/.test(t)) return true;
   // Keys of the keyboard, fonts, bones.
   if (/^(Key[A-Z]|Digit\d|Numpad\w*|Arrow\w+|\d+ [\d.]+px .*|wss?|\w+-\w+-\w+)$/.test(t)) return false;
@@ -52,7 +57,8 @@ const french = (s, shown) => {
   return shown || / /.test(t) || /^[A-Z][a-z]+/.test(t);
 };
 const strip = (n) => {
-  while (n && /^(TSAsExpression|TSSatisfiesExpression|TSNonNullExpression|ParenthesizedExpression)$/.test(n.type)) n = n.expression;
+  while (n && /^(TSAsExpression|TSSatisfiesExpression|TSNonNullExpression|ParenthesizedExpression)$/.test(n.type))
+    n = n.expression;
   return n;
 };
 const hasJsx = (n) => {
@@ -88,7 +94,9 @@ export function scan(code, name) {
     n = strip(n);
     if (n?.type === 'Literal' && typeof n.value === 'string') return [n.value];
     if (n?.type === 'TemplateLiteral')
-      return n.quasis.flatMap((q, i) => (i < n.expressions.length ? [q.value.cooked, n.expressions[i]] : [q.value.cooked]));
+      return n.quasis.flatMap((q, i) =>
+        i < n.expressions.length ? [q.value.cooked, n.expressions[i]] : [q.value.cooked],
+      );
     if (n?.type === 'BinaryExpression' && n.operator === '+') {
       const [a, b] = [flat(n.left), flat(n.right)];
       if (a || b) return [...(a ?? [n.left]), ...(b ?? [n.right])];
@@ -140,7 +148,10 @@ export function scan(code, name) {
           m = f.type === 'MemberExpression' ? (f.property.name ?? '') : (f.name ?? '');
         walk(f, false);
         // Names given to the machine: events, elements, storage, keys.
-        const coded = /^(on|off|fire|querySelector\w*|getElementById|addEventListener|getItem|setItem|createElement|includes|startsWith|endsWith|indexOf|split|closest|getAttribute|setAttribute|literal|enum|RegExp|log|warn|error|test|get|has|matchMedia|getContext|replace|replaceAll)$/.test(m);
+        const coded =
+          /^(on|off|fire|querySelector\w*|getElementById|addEventListener|getItem|setItem|createElement|includes|startsWith|endsWith|indexOf|split|closest|getAttribute|setAttribute|literal|enum|RegExp|log|warn|error|test|get|has|matchMedia|getContext|replace|replaceAll)$/.test(
+            m,
+          );
         for (const a of n.arguments) if (!coded || !flat(a) || /[À-ÿ]/.test(text(flat(a)))) walk(a, false);
         return;
       }
@@ -235,7 +246,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const all = every();
   if (process.argv.includes('--all')) console.log(JSON.stringify(Object.fromEntries(all), null, 1));
   else {
-    const { default: en } = await import('../../packages/client/src/lang/en.json', { with: { type: 'json' } }).catch(() => ({ default: {} })),
+    const { default: en } = await import('../../packages/client/src/lang/en.json', { with: { type: 'json' } }).catch(
+        () => ({ default: {} }),
+      ),
       lost = [...all].filter(([t]) => !(t in en));
     for (const [t, at] of lost) console.log(`${at}  ${t}`);
     console.log(`${all.size} textes, ${lost.length} sans anglais`);

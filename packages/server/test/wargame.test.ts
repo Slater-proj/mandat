@@ -89,7 +89,7 @@ describe('la table du général', () => {
   });
   it('donne au maire une note pour chaque posture', () => {
     const { w, k, a } = front(6, 5);
-    while ((w.tick + k.id) % 36) w.tick++;
+    while ((w.beat + k.id) % 36) w.beat++;
     command(w, k);
     expect(a.general.plan.odds).toHaveLength(POSTURE_KEYS.length);
     for (const v of a.general.plan.odds) expect(v >= 0 && v <= 100).toBe(true);

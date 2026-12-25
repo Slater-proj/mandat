@@ -511,7 +511,7 @@ export const now = () => {
 };
 /** What the sky shows: hour of the sun, and season. */
 export const sky = () => ({
-  hour: (S.sky[0] + (S.sky[2] * Math.min(120_000, performance.now() - S.skyAt)) / 1000) % 24,
+  hour: (S.sky[0] + (S.sky[2] * Math.min(700_000, performance.now() - S.skyAt)) / 1000) % 24,
   season: Math.floor(S.sky[1]) % 4,
   /** The same, with how much of it has gone. */
   turn: S.sky[1],
@@ -677,7 +677,7 @@ function receive(m: ServerMsg) {
       S.skyAt = performance.now();
       S.speed = m.speed;
       for (const t of m.trips) {
-        depart(S.trips, ridden(t));
+        depart(S.trips, ridden(t), S.ms / 1000);
         // A lorry waits where its trip ends, or out of the map.
         if (t.m === 5) stand([keyOf(t.i, 5), t.t ?? 0]);
       }

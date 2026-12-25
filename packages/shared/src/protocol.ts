@@ -848,6 +848,8 @@ export interface TripDTO {
   /** Buildings at both ends, when there are any. */
   f?: number;
   t?: number;
+  /** Out with the dog. */
+  o?: 1;
   /** Drives badly: too fast, no signals, late through the lights. */
   b?: 1;
   /** Load of a lorry; without it, it runs empty. */

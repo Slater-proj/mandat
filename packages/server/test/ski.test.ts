@@ -1,4 +1,4 @@
-import { cx, cy, idx, MAP, SKI, SKIABLE, snowline, swath } from '@mandat/shared';
+import { cx, cy, DAYS_PER_YEAR, idx, MAP, SKI, SKIABLE, snowline, swath, TICKS_PER_DAY } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { apply, siteIssue } from '../src/sim/commands.ts';
 import { complete, decide } from '../src/sim/mind.ts';
@@ -82,8 +82,7 @@ describe('station de ski', () => {
   it('vit de la neige : skieurs l’hiver, marcheurs l’été, plus longtemps avec des canons', () => {
     const at = (turn: number, pack: number, mode = 0) => {
       const { w, c, b } = resort(mode);
-      w.free = true;
-      w.turn = turn;
+      w.tick = Math.round((((turn - 1 / 3 + 4) % 4) / 4) * DAYS_PER_YEAR * TICKS_PER_DAY);
       w.snowpack = pack;
       w.weather.temp = turn > 1.5 && turn < 3 ? 20 : 0;
       const s = slopeOf(w, b)!,

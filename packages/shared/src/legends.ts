@@ -181,8 +181,8 @@ export const LEGENDS: Record<LegendId, Legend> = {
     way: 1,
   },
 };
-/** Real seconds in a tick of the town at its usual speed: what turns metres per second into a way through the map. */
-export const TICK_S = 90 / 144;
+/** Real seconds in a tick of the town when a second is worth a minute: what turns metres per second into a way on the map. */
+export const TICK_S = 10;
 /** Where a legend is along its way, in cells, `t` ticks after it appeared, if it never stopped. */
 export const stride = (k: LegendId, t: number, cell: number) => (LEGENDS[k].pace * t * TICK_S) / cell;
 

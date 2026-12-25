@@ -82,6 +82,7 @@ import {
   mindFrom,
   type NewsDTO,
   type NewsKind,
+  OPTION_KEYS,
   type OrbitDTO,
   type Order,
   type Part,
@@ -186,6 +187,7 @@ export type Act =
   | 'heist'
   | 'rehab'
   | 'beach'
+  | 'dog'
   | 'listen'
   | 'gather'
   | 'guard';
@@ -234,6 +236,8 @@ export interface Agent {
   since: number;
   why: [string, number][];
   workDay: number;
+  /** When the dog last went out, for those who have one. */
+  walk?: number;
   vote: string;
   /** Learning: habits, last perceived situation, well-being and gain at the time of the last choice. */
   hab: number[];
@@ -993,16 +997,8 @@ export class World {
     next: [],
   };
   opts: Options = defaultOptions();
-  /**
-   * Clock of the sky, in ticks as well: 144 of them from one midnight to the next. A town lives a day in a minute and a
-   * half, the sun does not. `free`: the sky runs on its own; otherwise (tests, training) both clocks are one.
-   */
-  sun = 0;
-  free = false;
-  /** Ticks of the sky for each tick of the town. */
-  pace = 1;
-  /** Season of the sky, 0 to 4, with its fraction. */
-  turn = 0;
+  /** Rounds of battle fought so far: about one a second for whoever watches, several within ten minutes of the town. */
+  beat = 0;
   /** Rise of the water in height steps, soaked ground, snow on the hills, dryness of the forest. */
   flood = 0;
   wet = 20;
@@ -1206,17 +1202,10 @@ export class World {
   }
   /** What one sees by the window: hour of the sun, season of the sky, and the same with how much of it has gone. */
   get sky() {
-    if (!this.free) {
-      const { hour, season } = this.cal,
-        // Winter is made of the last month and the first two.
-        year = ((this.tick / TICKS_PER_DAY) % DAYS_PER_YEAR) / DAYS_PER_YEAR;
-      return { hour, season, turn: (year * 4 + 1 / 3) % 4 };
-    }
-    return {
-      hour: (this.sun % TICKS_PER_DAY) / TICKS_PER_HOUR,
-      season: Math.floor(this.turn) % 4,
-      turn: this.turn % 4,
-    };
+    const { hour, season } = this.cal,
+      // Winter is made of the last month and the first two.
+      year = ((this.tick / TICKS_PER_DAY) % DAYS_PER_YEAR) / DAYS_PER_YEAR;
+    return { hour, season, turn: (year * 4 + 1 / 3) % 4 };
   }
   id() {
     return this.nextId++;
@@ -1618,11 +1607,9 @@ const FIELDS = [
   'places',
   'threat',
   'wrath',
-  'sun',
   'title',
   'key',
-  'free',
-  'turn',
+  'beat',
   'fees',
   'lore',
   'bared',
@@ -1700,7 +1687,13 @@ export function deserialize(json: string): World {
     ...Object.fromEntries(FIELDS.map((k) => [k, d[k]])),
   });
   // Options added by later versions get their default value.
-  w.opts = { ...defaultOptions(), ...w.opts };
+  const opts = defaultOptions();
+  const kept = w.opts as Partial<Options>;
+  for (const k of OPTION_KEYS) if (Number.isFinite(kept[k])) opts[k] = kept[k]!;
+  w.opts = opts;
+  w.beat ??= w.tick;
+  // Until 1.9 the sky could run on a clock of its own: its forecast means nothing on the one everybody shares now.
+  if (d.free) Object.assign(w.weather, { until: w.tick + 6 * TICKS_PER_HOUR, next: [], began: w.tick });
   w.rng.state = d.rng;
   for (const q of w.ruins) for (const i of w.footprint(q.x, q.y, q.n)) w.rubble[i] = q.i;
   for (const l of LAYERS) w[l] = u8(d.layers[l]);
@@ -1842,11 +1835,8 @@ function migrate12(d: Save) {
   d.side = 160;
   d.title = '';
   d.key = '';
-  d.sun = d.tick;
   // Their towns were theirs before anybody kept count.
   for (const p of d.players) Object.assign(p, { took: p.city, bequest: [], fresh: false });
-  d.free = false;
-  d.turn = calendar(d.tick).season;
 }
 /** v11 (1.0) to v12 (1.1): soldiers know fear. */
 function migrate11(d: Save) {

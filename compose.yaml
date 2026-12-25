@@ -17,8 +17,8 @@ services:
     environment:
       TZ: ${TZ:-Europe/Paris}
       SEED: ${SEED:-}
-      DAY_SECONDS: ${DAY_SECONDS:-90}
-      IDLE_DAY_SECONDS: ${IDLE_DAY_SECONDS:-7200}
+      FIXED_DAY: ${FIXED_DAY:-}
+      FIXED_IDLE_DAY: ${FIXED_IDLE_DAY:-}
       MAP_SIZE: ${MAP_SIZE:-160}
       MAX_PLAYERS: ${MAX_PLAYERS:-40}
       MAX_AGENTS: ${MAX_AGENTS:-3000}

@@ -59,10 +59,8 @@ export function skyMoment(w: World, a: Agent, c: City, b: Building | undefined) 
 }
 
 // --- Festivals -----------------------------------------------------------------------------------
-/** Season of the sky when it follows a clock of its own, -1 when it goes with the calendar. */
-export const skySeason = (w: World) => (w.free ? w.sky.season : -1);
 export const feastToday = (w: World, c: City, day = w.day): FeastKey | null =>
-  w.opts.festivals ? feastOn(day, townDay(c.id, w.seed), skySeason(w)) : null;
+  w.opts.festivals ? feastOn(day, townDay(c.id, w.seed)) : null;
 /** Nobody works today, except those a town cannot do without. */
 export const dayOff = (c: City) => c.fete === FEASTS.noel.name || c.fete === FEASTS.town.name;
 export function feteDaily(w: World, c: City) {
@@ -88,8 +86,6 @@ export function feteDaily(w: World, c: City) {
 /** Fireworks over the town hall, on the nights that deserve them: at midnight for the new year, after dark otherwise. */
 export function feteHourly(w: World) {
   const h = Math.floor(w.cal.hour);
-  // The rockets wait for a real night when the sky has one.
-  if (w.free && w.sky.hour > 7 && w.sky.hour < 20) return;
   for (const g of w.gatherings) {
     if (g.kind !== 'feast' || !g.feast || !feastOf(g.feast).sky || g.sour === 2 || w.tick < g.at || w.tick > g.until)
       continue;

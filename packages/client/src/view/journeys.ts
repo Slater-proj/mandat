@@ -1,7 +1,7 @@
 /**
- * Trips as the eye follows them. In the simulation a day lasts a minute and a half, so that an errand takes a second;
- * nobody could walk that fast. The map plays each trip at a natural pace instead, and lets it finish: people are seen
- * leaving a door, walking all the way, and going in. A new trip waits for the end of the one on show.
+ * Trips as the eye follows them. Hours of the town are minutes for the player: at that rate a walk would be a sprint. The
+ * map plays each trip at a natural pace instead, and lets it finish: people are seen leaving a door, walking all the way,
+ * and going in. A new trip waits for the end of the one on show.
  */
 
 import { cx, cy, MAP, type TripDTO } from '@mandat/shared';
@@ -13,7 +13,7 @@ export const PACE = [0.2, 1.1, 0.95, 0.55, 1.25, 0.9];
 /** How fast each way of walking goes, see `gait` in HUMOURS: ordinary, brisk, dragging, bouncing, erratic, stooped. */
 export const STEP = [1, 1.28, 0.76, 1.08, 0.95, 0.86];
 /** Nobody stays on the road longer than this, in seconds: long errands are run a little faster. */
-const LONGEST = 60;
+const LONGEST = 75;
 /** Seconds to walk from the door to one's car, and from the car to the door. */
 export const BOARD = 2.6;
 
@@ -80,13 +80,20 @@ function queue(j: Journey): Journey {
 }
 /** Not out of the door yet. */
 export const inside = (j: Journey) => j.age < 0;
-/** A trip starts now, or after the one still on show. */
-export function depart(all: Map<number, Journey>, t: TripDTO) {
+/**
+ * A trip starts now, or after the one still on show. `over`: seconds until the next news of the town. Those who leave
+ * within the same ten minutes do not all leave at the first second of them.
+ */
+export function depart(all: Map<number, Journey>, t: TripDTO, over = 0) {
   const j = all.get(t.i);
   // The little ones follow whoever holds their hand, whatever they were doing.
   if (t.w) all.set(t.i, journey(t));
   else if (j && !j.rest) j.next = t;
-  else all.set(t.i, queue(journey(t)));
+  else {
+    const q = queue(journey(t));
+    if (!outward({ ...q, p: [q.p[0]] })) q.age -= (((t.i * 7919) % 97) / 97) * Math.min(12, over);
+    all.set(t.i, q);
+  }
 }
 /** `dt`: seconds, already multiplied by the speed of the game. */
 export function advance(all: Map<number, Journey>, dt: number) {

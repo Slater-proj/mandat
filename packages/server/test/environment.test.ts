@@ -108,7 +108,7 @@ describe('le ciel', () => {
     const { w } = withPlayer(42),
       seen = [new Set<string>(), new Set<string>(), new Set<string>(), new Set<string>()];
     for (let h = 0; h < 24 * 24 * 6; h++) {
-      w.sun = w.tick += 6;
+      w.tick += 6;
       weatherHourly(w);
       seen[w.cal.season].add(w.weather.kind);
       expect(WEATHERS).toHaveProperty(w.weather.kind);
@@ -121,11 +121,11 @@ describe('le ciel', () => {
   });
   it('accorde la température au ciel, et la neige fond quand il fait doux', () => {
     const { w } = withPlayer(42);
-    while (w.cal.season !== 2) w.sun = w.tick += 144;
+    while (w.cal.season !== 2) w.tick += 144;
     impose(w, 'snow', 72);
     expect(w.weather.temp).toBeLessThanOrEqual(1);
     for (let h = 0; h < 12; h++) {
-      w.sun = w.tick += 6;
+      w.tick += 6;
       weatherHourly(w);
       floodHourly(w);
     }
@@ -133,7 +133,7 @@ describe('le ciel', () => {
     expect(deep).toBeGreaterThan(5);
     impose(w, 'clear', 6 * 72);
     for (let h = 0; h < 60; h++) {
-      w.sun = w.tick += 6;
+      w.tick += 6;
       weatherHourly(w);
       floodHourly(w);
     }

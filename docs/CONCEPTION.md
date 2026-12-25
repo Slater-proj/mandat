@@ -19,7 +19,8 @@ Trois piliers, à utiliser pour trancher tout débat de conception :
 |---|---|
 | 1 tick | 10 minutes de jeu |
 | 1 année | 24 jours (12 mois de 2 jours) |
-| Joueur présent, ×1 | 1 jour = 90 s, une année = 36 min, un mandat (2 ans) = 1 h 12 |
+| Joueur présent, ×1 | au choix : temps réel, **1 s = 1 min** (un jour en 24 min), 1 s = 5 min, 1 s = 16 min |
+| Vitesses | ×1 à ×16, qui multiplient ce rythme |
 | Serveur seul | 1 jour = 2 h : **un mois réel d'absence = 15 ans, soit 3 à 4 élections** |
 
 Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait passer des siècles.

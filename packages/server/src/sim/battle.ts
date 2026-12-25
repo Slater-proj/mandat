@@ -63,7 +63,7 @@ export function field(w: World, dest: number, sea: boolean): Float32Array {
   if (!m) fields.set(w, (m = new Map()));
   const key = `${dest}${sea ? 's' : 'l'}`,
     e = m.get(key),
-    now = Math.floor(w.tick / 36);
+    now = Math.floor(w.beat / 36);
   if (e && e.t === now) return e.f;
   const f = new Float32Array(CELLS).fill(1e9),
     B: number[][] = [[dest]];
@@ -153,7 +153,7 @@ export function march(w: World, u: Unit, dest: number, speed: number) {
     }
   if (b === i) return false;
   if (!sea && w.wall[b] && w.owner[b] !== u.city + 1) {
-    if (w.tick % 6 === u.id % 6) {
+    if (w.beat % 6 === u.id % 6) {
       hitWall(w, b, UNITS[u.k].dmg * (UNITS[u.k].vs.wall ?? 1));
       shot(w, u, cx(b) + 0.5, cy(b) + 0.5);
     }
@@ -320,6 +320,7 @@ export function wound(w: World, u: Unit, v: number): boolean {
 /** Column speed per city: the army moves at the pace of its slowest unit, to strike together. */
 const pace = [1, 1, 1, 1];
 export function warTick(w: World) {
+  w.beat++;
   if (!w.units.size) return;
   pace.fill(1);
   for (const u of w.units.values())
@@ -358,7 +359,7 @@ function towers(w: World, c: City, foe: number) {
   for (const t of ['nest', 'turret', 'pulse'] as const) {
     const d = TOWERS[t]!;
     for (const b of w.of(c.id, t)) {
-      if (!b.on || (w.tick + b.id) % d.pace) continue;
+      if (!b.on || (w.beat + b.id) % d.pace) continue;
       const at = mid(b),
         e = prey(w, at, foe, d.range * far, d.vs, true);
       if (!e) continue;
@@ -367,7 +368,7 @@ function towers(w: World, c: City, foe: number) {
       if (e.fort) breach(w, e, d.dmg * (d.vs.foot ?? 1) * 0.3, c.id);
     }
   }
-  if (w.tick % 3) return;
+  if (w.beat % 3) return;
   // Air defence fires at everything flying within its radius.
   for (const s of w.of(c.id, 'sam')) {
     if (!s.on) continue;
@@ -641,7 +642,7 @@ function batter(w: World, u: Unit, b: Building) {
 }
 /** Sappers: they patch up what is close, dig mines out, and do not look for a fight. */
 function mend(w: World, u: Unit, F: City) {
-  if (w.tick % 6 !== u.id % 6) return;
+  if (w.beat % 6 !== u.id % 6) return;
   let worst: Unit | null = null,
     need = 0.98;
   for (const o of w.units.values())
@@ -913,7 +914,7 @@ export function mines(w: World, u: Unit, foe: City) {
 }
 /** Ground troops take the empty land around them. */
 export function occupy(w: World, u: Unit, k: War) {
-  if (w.tick % 12 !== u.id % 12 || k.took.length > 1500) return;
+  if (w.beat % 12 !== u.id % 12 || k.took.length > 1500) return;
   const foe = enemyOf(k, u.city) + 1,
     me = u.city + 1,
     X = Math.floor(u.x),

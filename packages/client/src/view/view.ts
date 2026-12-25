@@ -2225,7 +2225,8 @@ export class View {
     const dt = Math.min(0.1, Math.max(0, sec - this.felt));
     this.felt = sec;
     this.lap = dt * this.beat;
-    this.beat = S.ms && S.status === 'live' ? Math.min(4, Math.max(1, S.speed)) : 0;
+    // At a second for a minute people walk as they do in life. When time runs faster they hurry, up to what still looks human.
+    this.beat = S.ms && S.status === 'live' ? Math.min(5, Math.max(1, (10_000 / S.ms) ** 0.6)) : 0;
     this.lived += dt * this.beat;
     uni.stride.value = (uni.stride.value + dt * this.beat * 9.2) % 6283.185;
     advance(S.trips, dt * this.beat);
@@ -4065,9 +4066,8 @@ export class View {
         const [sin, cos] = [Math.sin(p.a), Math.cos(p.a)];
         if (tr.h && this.zoom < 45 && !this.pilot.on)
           this.held.push(p.x, this.yRoad(p.x, p.z), p.z, p.a, tr.i, tr.h, tr.y ? CHILDHOOD : 1);
-        // One in nine is out with the dog, a step ahead on the leash.
-        if (tr.i % 9 === 4)
-          this.life.zoo.leads.push(p.x + cos * 0.08 + sin * 0.13, p.z - sin * 0.08 + cos * 0.13, p.a, tr.i, 1);
+        // Out with the dog, a step ahead on the leash.
+        if (tr.o) this.life.zoo.leads.push(p.x + cos * 0.08 + sin * 0.13, p.z - sin * 0.08 + cos * 0.13, p.a, tr.i, 1);
       }
     const hands = new Map<number, number>();
     for (const tr of led) {
@@ -5242,8 +5242,8 @@ export class View {
       e.position.y += (Math.random() - 0.5) * q;
       e.updateMatrixWorld();
     }
-    // Light: beyond x4 we freeze a late afternoon to avoid strobing.
-    const cyc = S.opts.dayNight && !S.lapse && (S.ms === 0 || S.ms > 140),
+    // The sun follows the clock of the town at every speed; only a leap over whole years stays in one light.
+    const cyc = S.opts.dayNight && !S.lapse,
       h = cyc ? cal.hour : 15.5,
       el = sunHeight(h, cal.turn),
       day = Math.min(1, Math.max(0, el * 2.6 + 0.25)),

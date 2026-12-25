@@ -23,7 +23,6 @@ import {
 import { fell, isBird } from './fauna.ts';
 import { cityNear, collapse, trouble } from './hazards.ts';
 import { go } from './mind.ts';
-import { fall } from './nature.ts';
 import { remember } from './people.ts';
 import { clamp } from './rng.ts';
 import type { Agent, Building, World } from './world.ts';
@@ -110,7 +109,7 @@ function forestFire(w: World, wet: number) {
     w.dry +
       ((W.kind === 'heatwave' ? 1.1 : wet ? -2.6 * wet : [-0.5, 0.05, 0.4, -0.15][season]) +
         (W.kind === 'wind' && season > 0 ? 0.35 : 0)) *
-        fall(w),
+        1,
   );
   const care = w.cities.some((c) => c.policies.includes('firebans')) && season === 2 ? 0.5 : 1;
   if (w.dry > 45 && r.chance(0.011 * trouble(w) * ((w.dry - 40) / 60) * care * w.opts.fires)) {

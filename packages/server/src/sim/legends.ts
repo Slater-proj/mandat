@@ -24,7 +24,6 @@ import {
   type PaperDTO,
   snowline,
   TICK_S,
-  TICKS_PER_DAY,
   TICKS_PER_HOUR,
   WATER,
   whiteAt,
@@ -40,7 +39,7 @@ import type { Lore } from './upgrade21.ts';
 import type { Agent, City, Player, World } from './world.ts';
 
 /** Ticks an apparition lasts: the same few minutes whatever the length of a night. */
-const LASTS = { free: 2 * TICKS_PER_DAY, tied: 6 * TICKS_PER_HOUR };
+const LASTS = 3 * TICKS_PER_HOUR;
 /** Years of quiet between two of them, at the usual setting. */
 const QUIET = [3, 6] as const;
 /** Days from the apparition to the last word about it, and what each of them brings. */
@@ -308,7 +307,7 @@ export function begin(w: World, k: LegendId, way: number[]): boolean {
     i: L.n,
     k,
     from: w.tick,
-    until: w.tick + (w.free ? LASTS.free : LASTS.tied),
+    until: w.tick + LASTS,
     way,
     seed: Math.floor(L.dice * 1e6) % 1e6,
     city: c.id,
@@ -652,4 +651,4 @@ export const loreDTO = (w: World): LoreDTO => {
   return { now, marks: w.lore.marks as MarkDTO[] };
 };
 /** Cells an apparition covers while it stays: its way is always long enough. */
-export const reach = (k: LegendId) => (LEGENDS[k].pace * LASTS.free * TICK_S) / CELL_M;
+export const reach = (k: LegendId) => (LEGENDS[k].pace * LASTS * TICK_S) / CELL_M;

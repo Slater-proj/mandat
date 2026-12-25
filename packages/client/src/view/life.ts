@@ -1292,7 +1292,7 @@ export class Life {
         u.up = 0;
         continue;
       }
-      const f = Math.min(1, (pn - u.at) / Math.max(60, S.ms || 60)),
+      const f = Math.min(1, (pn - u.at) / Math.max(60, Math.min(1000, S.ms || 60))),
         led = this.v.pilot.led(u.i),
         x = led ? led.x : u.px + (u.x - u.px) * f,
         z = led ? led.z : u.py + (u.y - u.py) * f,

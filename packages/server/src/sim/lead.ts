@@ -93,8 +93,8 @@ const veils = new WeakMap<World, { x: number; y: number; until: number }[]>();
 export function veiled(w: World, u: { x: number; y: number }): boolean {
   const l = veils.get(w);
   if (!l?.length) return false;
-  if (l[0].until <= w.tick) l.shift();
-  return l.some((q) => q.until > w.tick && Math.hypot(q.x - u.x, q.y - u.y) < WIDE);
+  if (l[0].until <= w.beat) l.shift();
+  return l.some((q) => q.until > w.beat && Math.hypot(q.x - u.x, q.y - u.y) < WIDE);
 }
 /** Sandbags piled up by led engineers, one heap in a cell. They last as long as the server runs. */
 const heaps = new WeakMap<World, Map<number, Heap>>();
@@ -116,9 +116,9 @@ const ground = (w: World): Ground => ({
 });
 export const leadOf = (w: World, u: Unit): Lead | undefined => {
   const l = all(w).get(u.id);
-  if (l && w.tick - l.at <= SILENT) return l;
+  if (l && w.beat - l.at <= SILENT) return l;
   // Kept until the barrel has cooled down: letting go and taking over again does not reload anything.
-  if (l && w.tick >= Math.max(l.until, l.nade)) all(w).delete(u.id);
+  if (l && w.beat >= Math.max(l.until, l.nade)) all(w).delete(u.id);
   return undefined;
 };
 /** Plots that are mostly fields, courts, tarmac or lawn: one sees across them. */
@@ -172,7 +172,7 @@ export function lead(w: World, c: City, q: Extract<Command, { k: 'lead' }>): Res
   if (!r) return no('Cette unité ne se dirige pas à la main');
   if (q.off) {
     const l = all(w).get(u.id);
-    if (l) l.at = w.tick - SILENT - 1;
+    if (l) l.at = w.beat - SILENT - 1;
     return ok('');
   }
   if (!inMap(Math.floor(q.x), Math.floor(q.y))) return no('');
@@ -192,7 +192,7 @@ export function lead(w: World, c: City, q: Extract<Command, { k: 'lead' }>): Res
         x: u.x,
         y: u.y,
         s: 0,
-        at: w.tick,
+        at: w.beat,
         until: 0,
         left: 0,
         nade: 0,
@@ -204,8 +204,8 @@ export function lead(w: World, c: City, q: Extract<Command, { k: 'lead' }>): Res
         small: { until: 0, left: 0 },
       }),
     );
-  else if (w.tick - l.at > SILENT) [l.x, l.y] = [u.x, u.y];
-  l.at = w.tick;
+  else if (w.beat - l.at > SILENT) [l.x, l.y] = [u.x, u.y];
+  l.at = w.beat;
   l.s = q.s;
   l.squad = q.squad ?? l.squad;
   // Neither through walls nor on water: the unit then waits at the last honest place.
@@ -220,20 +220,20 @@ export function lead(w: World, c: City, q: Extract<Command, { k: 'lead' }>): Res
 }
 /** A dressing closes the wounds of whoever still stands, even under fire; nobody comes back from the dead. */
 function bandage(w: World, u: Unit, l: Lead): Result {
-  if (!(u.k in MEN) || w.tick < l.aid || u.sup > 0.6) return no('');
+  if (!(u.k in MEN) || w.beat < l.aid || u.sup > 0.6) return no('');
   const man = fullHp(u) / MEN[u.k as 'inf'],
     top = Math.ceil(u.hp / man - 1e-6) * man;
   if (top - u.hp < 0.05) return no('');
-  l.aid = w.tick + AID;
+  l.aid = w.beat + AID;
   u.hp = Math.min(top, u.hp + man * 0.7);
   return ok('');
 }
 function smoke(w: World, u: Unit, l: Lead, q: Extract<Command, { k: 'lead' }>): Result {
-  if (w.tick < l.fog || q.X === undefined || q.Y === undefined) return no('');
+  if (w.beat < l.fog || q.X === undefined || q.Y === undefined) return no('');
   if (UNITS[u.k].skin === 'air' || Math.hypot(q.X - l.x, q.Y - l.y) > THROW) return no('');
-  l.fog = w.tick + FOG;
+  l.fog = w.beat + FOG;
   const v = veils.get(w) ?? [];
-  v.push({ x: q.X, y: q.Y, until: w.tick + THICK });
+  v.push({ x: q.X, y: q.Y, until: w.beat + THICK });
   veils.set(w, v);
   return ok('');
 }
@@ -244,14 +244,14 @@ function pile(w: World, u: Unit, l: Lead, a: number): Result {
     X = Math.floor(x),
     Y = Math.floor(y),
     i = inMap(X, Y) ? idx(X, Y) : -1;
-  if (u.k !== 'eng' || w.tick < l.build || u.sup > 0.6) return no('');
+  if (u.k !== 'eng' || w.beat < l.build || u.sup > 0.6) return no('');
   if (i < 0 || w.at[i] || w.road[i] || w.rail[i] || w.wall[i] || w.isWater(i))
     return no('Pas de place pour un muret ici');
   const h = heaps.get(w) ?? new Map<number, Heap>();
   heaps.set(w, h);
   if (h.size >= HEAPS) h.delete(h.keys().next().value!);
   h.set(i, { x, y, a, long: PARAPETS.bags.long, wide: PARAPETS.bags.wide });
-  l.build = w.tick + BUILD;
+  l.build = w.beat + BUILD;
   return ok('');
 }
 /** The other soldiers of the squad fire on their own, or pour bullets on the enemy to keep them down. */
@@ -276,17 +276,17 @@ function fire(w: World, u: Unit, l: Lead, r: LeadRule, foe: number, q: Extract<C
   // The player cannot be far ahead of the unit the others see.
   if (d2(from, u) > r.go * 3 + 1) return no('');
   if (q.nade) {
-    if (!(u.k in MEN) || w.tick < l.nade || q.X === undefined || q.Y === undefined) return no('');
+    if (!(u.k in MEN) || w.beat < l.nade || q.X === undefined || q.Y === undefined) return no('');
     if (Math.hypot(q.X - from.x, q.Y - from.y) > THROW) return no('');
-    l.nade = w.tick + NADE;
+    l.nade = w.beat + NADE;
     blast(w, q.X, q.Y, 0.8, 34, u);
     return ok('');
   }
   const side = !!q.small && SECOND.has(u.k),
     c = side ? l.small : l;
   if (side) r = SMALL;
-  if (w.tick >= c.until) {
-    c.until = w.tick + r.gap;
+  if (w.beat >= c.until) {
+    c.until = w.beat + r.gap;
     c.left = r.hits;
   }
   const n = Math.min(c.left, q.n ?? 0);

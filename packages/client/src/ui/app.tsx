@@ -53,7 +53,7 @@ import {
 import type { View } from '../view/view.ts';
 import { Sky, Ultimatum } from './alert.tsx';
 import { BenchCard } from './bench.tsx';
-import { dayNow, days, eur, nf, plural, SEASONS, short, since } from './bits.tsx';
+import { dayNow, days, eur, nf, paceOf, plural, SEASONS, short, since } from './bits.tsx';
 import { Tribune } from './charter.tsx';
 import { DebateStage } from './civic.tsx';
 import { Command } from './command.tsx';
@@ -402,8 +402,6 @@ function Top({ view }: { view: View }) {
     clock = (h: number) =>
       `${String(Math.floor(h)).padStart(2, '0')} h ${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`,
     town = calendar(S.tick).hour,
-    // Two clocks when the sky keeps real time: the one people live by, and the one of the sun.
-    apart = Math.abs(((cal.hour - town + 36) % 24) - 12) > 1,
     sp = S.ms ? S.speed : 0;
   const speed = (v: number) => {
     S.speed = v;
@@ -463,20 +461,21 @@ function Top({ view }: { view: View }) {
       <div class="time">
         <button type="button" class="sky" title={sky} aria-label={`Météo : ${sky}`} onClick={() => setPanel('nature')}>
           <Sky size={18} />
-          {S.weather.temp}°{apart && <small class="sun">{clock(cal.hour)}</small>}
+          {S.weather.temp}°
         </button>
-        <span class="date" title={apart ? 'Heure de la ville. À gauche, celle du ciel, en temps réel.' : undefined}>
+        <span class="date" title={paceOf()}>
           {clock(town)}
           <small>
             {SEASONS[cal.season]} {calendar(S.tick).year}
           </small>
         </span>
+        <Pace />
         {
           <fieldset class="speed" aria-label="Vitesse">
             <button type="button" aria-label="Pause" class={!S.ms ? 'on' : ''} onClick={() => speed(0)}>
               <I.Pause size={15} />
             </button>
-            {[1, 2, 4, 8].map((v) => (
+            {[1, 2, 4, 8, 16].map((v) => (
               <button type="button" key={v} class={sp === v ? 'on' : ''} onClick={() => speed(v)}>
                 ×{v}
               </button>
@@ -485,6 +484,32 @@ function Top({ view }: { view: View }) {
         }
       </div>
     </header>
+  );
+}
+/** What a second is worth at ×1, on the same bar as the speeds that multiply it. */
+const PACES: [number, string][] = [
+  [1, 'Temps réel'],
+  [60, '1 s = 1 min'],
+  [300, '1 s = 5 min'],
+  [960, '1 s = 16 min'],
+];
+function Pace() {
+  const v = S.options.pace;
+  if (!S.me?.host) return <small class="pace">{PACES.find(([n]) => n === v)?.[1]}</small>;
+  return (
+    <select
+      class="pace"
+      aria-label="Écoulement du temps à la vitesse ×1"
+      title="Écoulement du temps à la vitesse ×1"
+      value={v}
+      onChange={(e) => send({ t: 'option', key: 'pace', v: +e.currentTarget.value })}
+    >
+      {PACES.map(([n, l]) => (
+        <option value={n} key={n}>
+          {l}
+        </option>
+      ))}
+    </select>
   );
 }
 function LayerButton() {

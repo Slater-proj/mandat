@@ -1113,6 +1113,7 @@ export const ACTS: Record<string, string> = {
   heist: 'Prépare un braquage',
   rehab: 'Suit une cure',
   beach: 'À la plage',
+  dog: 'Promène son chien',
 };
 export const WEATHERS = {
   clear: 'Ciel dégagé',

@@ -20,7 +20,6 @@ import { pace } from './director.ts';
 import { faultsHourly } from './faults.ts';
 import { alarm, douse, fight, firesHourly, ignite, igniteTree, putOut, wetSky } from './fire.ts';
 import { runoff } from './forestry.ts';
-import { fall } from './nature.ts';
 import { served } from './orbit.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
@@ -293,24 +292,14 @@ function nextWaypoint(w: World, k: Crew): number {
 // --- Water ----------------------------------------------------------------------------------
 /** Long rains and melting snow raise the rivers; low ground is flooded unless a rampart holds the water back. */
 export function floodHourly(w: World) {
-  const kind = w.weather.kind,
-    k = fall(w);
-  if (kind === 'snow') w.snowpack = Math.min(100, w.snowpack + 0.9 * k);
+  const kind = w.weather.kind;
+  if (kind === 'snow') w.snowpack = Math.min(100, w.snowpack + 0.9);
   // Snow melts with every degree above freezing, faster under the rain.
-  const melt = Math.min(w.snowpack, Math.max(0, w.weather.temp - 2) * 0.06 * (1 + wetSky(w)) * k);
+  const melt = Math.min(w.snowpack, Math.max(0, w.weather.temp - 2) * 0.06 * (1 + wetSky(w)));
   w.snowpack -= melt;
   w.wet = clamp(
     w.wet +
-      // The ground drains at the pace of the town: a flood that lasted true days would be the end of a game.
-      (kind === 'storm'
-        ? 2.6 * k
-        : kind === 'rain'
-          ? 1.35 * k
-          : kind === 'drizzle' || kind === 'hail'
-            ? 0.2 * k
-            : w.wet > 20 || !w.free
-              ? -0.75
-              : 0) +
+      (kind === 'storm' ? 2.6 : kind === 'rain' ? 1.35 : kind === 'drizzle' || kind === 'hail' ? 0.2 : -0.75) +
       melt * 1.4,
   );
   // Hills laid bare send the rain down at once.

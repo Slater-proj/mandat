@@ -157,12 +157,17 @@ export const SEASONS = ['Hiver', 'Printemps', 'Été', 'Automne'];
 export const since = (n: number) => plural(n, 'jour');
 /** How long some days of the town last for the person who plays. */
 export const lasts = (days: number) => {
-  const min = (days * TICKS_PER_DAY * (S.ms || 625)) / 60000;
+  const min = (days * TICKS_PER_DAY * (S.ms || 10_000)) / 60000;
   return min < 1
     ? 'moins d’une min'
     : min < 90
       ? `${Math.round(min)} min`
       : `${(min / 60).toFixed(1).replace('.', ',').replace(',0', '')} h`;
+};
+/** What a second is worth now: '1 s = 4 min'. */
+export const paceOf = () => {
+  const s = 600_000 / (S.ms || 10_000);
+  return s < 1.5 ? 'Temps réel' : `1 s = ${s < 59 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`} en ville`;
 };
 /** A wait: days of the town, and what that means on the clock of the player. */
 export const days = (n: number) => `${plural(n, 'jour')} (${lasts(n)})`;

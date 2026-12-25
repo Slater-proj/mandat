@@ -138,7 +138,7 @@ describe('une unité menée par le joueur', () => {
     expect(news({ smoke: true, X: u.x, Y: u.y }).ok).toBe(true);
     expect(shelter(w, u)).toBeCloseTo(open / 2);
     expect(news({ smoke: true, X: u.x, Y: u.y }).ok).toBe(false);
-    w.tick += 60;
+    w.beat += 60;
     expect(shelter(w, u)).toBeCloseTo(open);
   });
   it('les camarades ne tirent que sur ordre, et leur feu cloue l’ennemi au sol', () => {

@@ -149,9 +149,9 @@ describe('migration des sauvegardes', () => {
     const again = deserialize(serialize(w));
     same(serialize(again), serialize(w));
   });
-  it('une partie 1.1 reçoit son ciel à part, sans changer d’heure ni de saison', () => {
+  it('une partie 1.1 garde son heure et sa saison', () => {
     const w = load(12);
-    expect(w).toMatchObject({ side: 160, sun: w.tick, free: false });
+    expect(w).toMatchObject({ side: 160, beat: w.tick });
     expect(w.sky.hour).toBe(w.cal.hour);
     // Whoever ran a town still does.
     expect([...w.players.values()].some((p) => w.cities[p.city]?.player === p.id)).toBe(true);

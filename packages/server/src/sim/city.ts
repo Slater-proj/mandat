@@ -54,7 +54,6 @@ import { openTrack, plotAt, vacant, wanted } from './lots.ts';
 import { swayed } from './media.ts';
 import { go } from './mind.ts';
 import { departures, note, surge, turnYear, waveMark } from './moves.ts';
-import { harsh } from './nature.ts';
 import { call, comfort, needsDaily, settle, storeys, thirst } from './needs.ts';
 import { nuisanceDaily } from './nuisance.ts';
 import { served } from './orbit.ts';
@@ -373,7 +372,7 @@ export function population(w: World, c: City) {
     )
       n.health = clamp(n.health - r.range(12, 48)); // illness
     // Heatwaves wear out the elderly, unless their home is air-conditioned.
-    if (heat && age > 66) n.health = clamp(n.health - 1.6 * harsh(w) * (1 - c.ac));
+    if (heat && age > 66) n.health = clamp(n.health - 1.6 * (1 - c.ac));
     n.health = clamp(
       n.health +
         0.5 -

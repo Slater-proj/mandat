@@ -5,7 +5,6 @@
 import { AIR_KEYS, type Air, BUILDINGS, CELLS, cx, cy, depth, GEN, HIGHWAY, idx, inMap, MAP } from '@mandat/shared';
 import { wetSky } from './fire.ts';
 import { lever } from './levers.ts';
-import { harsh } from './nature.ts';
 import { knows } from './progress.ts';
 import { local } from './quarters.ts';
 import { clamp } from './rng.ts';
@@ -169,5 +168,5 @@ export function smogDaily(w: World, c: City) {
       { big: true },
     );
   }
-  if (c.smog) c.boost -= 0.4 * harsh(w);
+  if (c.smog) c.boost -= 0.4;
 }

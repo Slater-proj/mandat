@@ -152,9 +152,6 @@ describe('fêtes du calendrier', () => {
       const l = Array.from({ length: 24 }, (_, d) => feastOn(d, o)).filter(Boolean);
       expect(new Set(l).size).toBe(Object.keys(FEASTS).length);
       expect(l.length).toBe(Object.keys(FEASTS).length);
-      // Under a real sky: two for the season, and that of the town.
-      for (const s of [0, 1, 2, 3])
-        expect(Array.from({ length: 24 }, (_, d) => feastOn(d, o, s)).filter(Boolean).length).toBe(3);
     }
   });
   it('annonce la fête la veille et réunit de vrais habitants devant la mairie', () => {

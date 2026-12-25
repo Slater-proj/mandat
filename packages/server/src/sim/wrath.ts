@@ -40,8 +40,6 @@ const LAST: Record<WrathId, [number, number]> = {
   scorch: [5 * TICKS_PER_DAY, 9 * TICKS_PER_DAY],
   deluge: [2 * TICKS_PER_DAY, 4 * TICKS_PER_DAY],
 };
-/** How much longer they last when the sky runs on its own; the harm of each tick shrinks as much. */
-const SLOWER: Record<WrathId, number> = { hurricane: 3, tornado: 5, freeze: 1, scorch: 1, deluge: 1.5 };
 export const raging = (w: World, k?: WrathId) => !!w.wrath && w.tick >= w.wrath.from && (!k || w.wrath.k === k);
 const has = (c: City, m: MeasureId) => c.measures.includes(m);
 /** What is left of a harm once every order that helps has been carried out. */
@@ -59,14 +57,13 @@ export function brew(w: World, k: WrathId, target?: City, soon = WRATHS[k].warn 
       r.pick(w.cities.filter((q) => q.founded && q.pop > 40)) ??
       w.cities.find((q) => q.founded) ??
       r.pick(w.cities),
-    // Real time would hide them: a sky of its own still storms at a pace one can watch, but slower than the town's days.
-    last = Math.round(r.int(...LAST[k]) * (w.free ? SLOWER[k] : 1)),
+    last = r.int(...LAST[k]),
     a = r.range(0, Math.PI * 2),
     // The eye does not aim: it passes somewhere near.
     miss = k === 'hurricane' ? 14 : k === 'tornado' ? 10 : 0,
     X = c.x + r.range(-miss, miss),
     Y = c.y + r.range(-miss, miss),
-    speed = k === 'hurricane' ? 150 / last : k === 'tornado' ? r.range(1.2, 1.9) / (w.free ? SLOWER.tornado : 1) : 0,
+    speed = k === 'hurricane' ? 150 / last : k === 'tornado' ? r.range(1.2, 1.9) : 0,
     half = (last * speed) / 2;
   w.wrath = {
     k,
@@ -124,9 +121,8 @@ export function wrathTick(w: World) {
   if (w.tick >= q.until) return calm(w, q);
   q.x += q.dx;
   q.y += q.dy;
-  if (q.k === 'tornado') blow(w, q, 0.7 / (w.free ? SLOWER.tornado : 1), 55, 130, 'tornado');
-  else if (q.k === 'hurricane' && w.tick % 3 === 0)
-    blow(w, q, 0.055 / (w.free ? SLOWER.hurricane : 1), 14, 60, 'hurricane');
+  if (q.k === 'tornado') blow(w, q, 0.7, 55, 130, 'tornado');
+  else if (q.k === 'hurricane' && w.tick % 3 === 0) blow(w, q, 0.055, 14, 60, 'hurricane');
 }
 /** The sky it needs, for as long as it lasts. */
 function burst(w: World, q: WrathDTO) {
@@ -296,7 +292,7 @@ export function wrathDaily(w: World) {
     return;
   }
   // One every forty to sixty days, half as often when the sky keeps its own time, less right after a drama, never in the first year.
-  if (w.day < 30 || !w.rng.chance((w.free ? 0.011 : 0.021) * w.opts.wrath * trouble(w))) return;
+  if (w.day < 30 || !w.rng.chance(0.021 * w.opts.wrath * trouble(w))) return;
   const l = (Object.keys(SEASONS) as WrathId[]).map((k) => [k, SEASONS[k][w.sky.season]] as const);
   let t = w.rng.next() * l.reduce((n, q) => n + q[1], 0);
   for (const [k, p] of l)

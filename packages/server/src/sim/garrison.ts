@@ -254,7 +254,7 @@ const stormers = (w: World, b: Building, foe: number) => {
 /** Room by room, with grenades. Walls no longer protect anybody. */
 function storm(w: World, u: Unit, b: Building) {
   u.mode = 'combat';
-  if (w.tick % CLOSE.pace !== u.id % CLOSE.pace) return;
+  if (w.beat % CLOSE.pace !== u.id % CLOSE.pace) return;
   const e = pick(w, [...within(w, b.id)]);
   if (!e) return;
   w.fx.push({ k: 'shot', x: u.x, y: u.y, X: e.x, Y: e.y, u: u.k });
@@ -279,7 +279,7 @@ export function garrison(w: World, u: Unit, k: War | undefined) {
   }
   // Smoke first, flames next: nobody holds a burning house for long.
   if (b.fire) {
-    if (w.tick % 6 === u.id % 6 && wound(w, u, fullHp(u) * 0.05 * Math.min(4, b.fire))) return;
+    if (w.beat % 6 === u.id % 6 && wound(w, u, fullHp(u) * 0.05 * Math.min(4, b.fire))) return;
     if (b.fire > 1) {
       flee(w, u);
       return;
@@ -288,9 +288,9 @@ export function garrison(w: World, u: Unit, k: War | undefined) {
   u.mode = k ? 'combat' : 'route';
   if (u.dug < 1) u.dug = Math.min(1, Math.round((u.dug + (u.k === 'eng' ? 2 : 1) / BAGS.ticks) * 1000) / 1000);
   if (!k) return;
-  if (w.tick % 6 === u.id % 6 && besieged(w, u, b, k)) return;
+  if (w.beat % 6 === u.id % 6 && besieged(w, u, b, k)) return;
   const d = UNITS[u.k];
-  if (w.tick % CLOSE.pace === u.id % CLOSE.pace) {
+  if (w.beat % CLOSE.pace === u.id % CLOSE.pace) {
     const s = pick(w, stormers(w, b, foe));
     if (s) {
       w.fx.push({ k: 'shot', x: u.x, y: u.y, X: s.x, Y: s.y, u: u.k });

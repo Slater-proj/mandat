@@ -107,6 +107,13 @@ const aid = (w: World, c: City, m: March, a: Agent) =>
 export function riotTick(w: World) {
   for (const m of w.marches) if (m.war && w.tick % VOLLEY === 0) volley(w, w.cities[m.city], m, present(w, m));
 }
+/** Between two volleys that count, the street does not hold its breath: what flies and hurts nobody, for the eye alone. */
+export function clamour(w: World, round: number) {
+  for (const m of w.marches) {
+    if (!m.war || (round + m.city) % 4 || !officers(w, m)) continue;
+    w.fx.push({ k: 'street', t: round % 12 ? 'throw' : 'gas', ...at(m) });
+  }
+}
 /** One hour of a riot. False once the street is quiet again. */
 export function fight(w: World, c: City, m: March, l: Agent[]): boolean {
   const r = w.rng,

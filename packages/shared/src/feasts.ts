@@ -108,29 +108,20 @@ const DATES: Record<number, FeastKey> = {
   22: 'noel',
   23: 'year',
 };
-/** With the seasons of a real sky, two for each of them: no Christmas market under a summer sun. */
-const SEASONAL: FeastKey[][] = [
-  ['noel', 'year'],
-  ['carnival', 'flowers'],
-  ['music', 'summer'],
-  ['harvest', 'halloween'],
-];
 /** Days nobody else has taken: each town was founded on one of them, never the same as its neighbours. */
 const OWN = [1, 5, 10, 15, 6, 14, 20, 9];
 export const townDay = (city: number, seed: number) => OWN[(city + seed) % OWN.length];
-/** Feast on this day in a town founded on day `own`. `season`: that of the sky, when it follows a clock of its own. */
-export function feastOn(day: number, own: number, season = -1): FeastKey | null {
+/** Feast on this day in a town founded on day `own`. */
+export function feastOn(day: number, own: number): FeastKey | null {
   const d = day % DAYS_PER_YEAR;
-  if (season < 0) return d === own ? 'town' : (DATES[d] ?? null);
-  if (d === (own === 5 ? 6 : own)) return 'town';
-  return d === 5 ? SEASONAL[season][0] : d === 17 ? SEASONAL[season][1] : null;
+  return d === own ? 'town' : (DATES[d] ?? null);
 }
-/** The next feasts, from tomorrow on, as far as the season is known. */
-export function agenda(tick: number, own: number, season: number, n = 3) {
+/** The next feasts. */
+export function agenda(tick: number, own: number, n = 3) {
   const today = Math.floor(tick / TICKS_PER_DAY),
     out: [FeastKey, number][] = [];
   for (let d = today; d < today + DAYS_PER_YEAR && out.length < n; d++) {
-    const k = feastOn(d, own, season);
+    const k = feastOn(d, own);
     if (k) out.push([k, d]);
   }
   return out;

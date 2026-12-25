@@ -12,7 +12,7 @@ import { deserialize, serialize } from '../src/sim/world.ts';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mandat-'));
 process.env.DATA_DIR = dir;
 process.env.SEED = '42';
-process.env.DAY_SECONDS = '3600';
+process.env.FIXED_DAY = '3600';
 class Fake {
   readyState = 1;
   bufferedAmount = 0;

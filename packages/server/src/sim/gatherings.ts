@@ -33,7 +33,7 @@ import { arrest } from './mind.ts';
 import { mark, remember } from './people.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
-import { feastToday, skySeason } from './sky.ts';
+import { feastToday } from './sky.ts';
 import type { Agent, Building, City, World } from './world.ts';
 
 export interface Gathering {
@@ -192,7 +192,7 @@ export function setFeasts(c: City, style: FeastStyle, guard: boolean): Result {
 }
 export const feastsDTO = (w: World, c: City): FeastDTO => ({
   ...c.feasts,
-  next: w.opts.festivals ? agenda(w.tick, townDay(c.id, w.seed), skySeason(w)) : [],
+  next: w.opts.festivals ? agenda(w.tick, townDay(c.id, w.seed)) : [],
   sour: sourness(c),
 });
 

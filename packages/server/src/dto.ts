@@ -230,7 +230,7 @@ export const weatherDTO = (w: World): WeatherDTO => ({
   temp: w.weather.temp,
   wind: Math.round(w.weather.wind * 100) / 100,
   dir: w.weather.dir,
-  next: w.weather.next.map(([k, at]) => [k, Math.max(0, Math.round((at - w.sun) / TICKS_PER_HOUR))]),
+  next: w.weather.next.map(([k, at]) => [k, Math.max(0, Math.round((at - w.tick) / TICKS_PER_HOUR))]),
 });
 export const warsDTO = (w: World): WarDTO[] =>
   w.wars.map((k) => ({

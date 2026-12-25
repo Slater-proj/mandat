@@ -50,8 +50,8 @@ const env = {
   PORT: String(port),
   DATA_DIR: data,
   SEED: '42',
-  DAY_SECONDS: '60',
-  IDLE_DAY_SECONDS: '7200',
+  FIXED_DAY: '60',
+  FIXED_IDLE_DAY: '7200',
 };
 // Public life needs a grown city in the middle of a campaign: it is prepared beforehand.
 if (['civique', 'histoire', 'economie', 'mains', 'solide'].includes(what))

@@ -15,6 +15,8 @@ import {
   HOBBY_BEST,
   HOBBY_PLACE,
   hoursOf,
+  idx,
+  inMap,
   isOpen,
   type Load,
   levelOver,
@@ -111,6 +113,8 @@ const HIKING = 5;
 const LITTLE = 6;
 /** Hour at which children are expected in bed. */
 const BEDTIME = 20.5;
+/** Those who have a dog, for life: about one household in six. */
+export const hasDog = (a: Agent) => a.id % 9 === 4;
 /** What parents do with the little ones at their side. */
 const TOGETHER = new Set<Act>(['leisure', 'social', 'shop', 'beach', 'worship', 'clinic']);
 
@@ -140,6 +144,8 @@ function nearest(w: World, a: Agent, list: Building[], ok?: (b: Building) => boo
 }
 const tip = new Float64Array(OUT);
 const isNight = (h: number) => h >= 22 || h < 6;
+/** Breakfast, lunch, dinner: one is hungry at other hours too, but sits down at these. */
+const mealtime = (h: number) => (h >= 6 && h < 8.5) || (h >= 11.5 && h < 14) || (h >= 18.5 && h < 21);
 
 /** Still at the age of playing. */
 const young = (w: World, id: number) => {
@@ -174,15 +180,22 @@ export function decide(w: World, a: Agent) {
     const g = 100 - v;
     return (g * g) / 100;
   };
+  const tomorrow = restOf(cal.day + 1),
+    // Children go to bed early. So does whoever works in the morning, except for a night out now and then.
+    dark = isNight(h) || (age < CHILD && h >= BEDTIME),
+    late = h >= 21 && !tomorrow && a.shift !== 'evening' ? 0.4 : 1;
   // Sleep: tiredness counts, night even more.
   offer(
     'sleep',
-    gap(n.energy) * 0.9 + (isNight(h) ? 55 : -25),
+    gap(n.energy) * 0.9 + (dark ? (age < CHILD ? 90 : 55) : -25),
     home,
-    isNight(h) ? clamp((h >= 22 ? 30.5 - h : 6.5 - h) + r.range(0, 1), 1.5, 9) : 2,
+    dark ? clamp((h >= BEDTIME ? 30.5 - h : 6.5 - h) + r.range(0, 1), 1.5, 10.5) : 2,
   );
   offer('home', 12 + (home ? 6 : 0) + (100 - a.tr.soc) * 0.08, home, r.range(1, 2.5));
-  offer('eat', gap(n.food) * 0.95 + 4, home, 0.7);
+  offer('eat', gap(n.food) * 0.95 + (mealtime(h) ? 20 : -4), home, 0.7);
+  if (home && age >= 12 && hasDog(a) && bad > 0.5 && h >= 6 && h < 23 && w.tick - (a.walk ?? 0) > 7 * H)
+    // Morning and evening, whatever else there is to do; in between, when there is time.
+    offer('dog', h < 9 || h >= 17 ? 78 : 40, home, 0);
   const curfew = c.policies.includes('curfew') && isNight(h) ? 0.3 : 1;
   if (age >= 14 && h > 8 && h < 23) {
     // The large shopping centre is for days off, the corner shop for the rest.
@@ -242,12 +255,17 @@ export function decide(w: World, a: Agent) {
       p = nearest(w, a, w.of(a.city, 'culture'), up) ?? nearest(w, a, w.of(a.city, 'market'), up) ?? home;
     if (p && !up(p)) p = null;
     if (!p) p = nearest(w, a, w.of(a.city, 'park')) ?? nearest(w, a, w.of(a.city, 'com'), up);
-    offer('leisure', (gap(n.fun) * 0.9 + 8) * (pl === 'home' ? 1 : bad) * curfew, p, r.range(1.2, 3));
+    offer('leisure', (gap(n.fun) * 0.9 + 8) * (pl === 'home' ? 1 : bad * late) * curfew, p, r.range(1.2, 3));
     // Out for the evening, or for the day: a film, a game, a stroll among the shops.
     if (outingHour(h, free) && (age >= CHILD || (free && h < 18))) {
       const v = goingOut(w, a, age, h, free, bad);
       if (v)
-        offer('leisure', (gap(n.fun) * 0.9 + 15 + a.tr.soc * 0.08 + (free ? 9 : 0)) * curfew, v, stay(w, v, h, free));
+        offer(
+          'leisure',
+          (gap(n.fun) * 0.9 + 15 + a.tr.soc * 0.08 + (free ? 9 : 0)) * curfew * late,
+          v,
+          stay(w, v, h, free),
+        );
     }
     // A swim, when the sun is out and the water clean.
     if (h >= 10 && h < 19.5) {
@@ -297,7 +315,7 @@ export function decide(w: World, a: Agent) {
         r.chance(0.5) && fb
           ? fb
           : (nearest(w, a, w.of(a.city, 'com'), up) ?? nearest(w, a, w.of(a.city, 'park')) ?? fb ?? null);
-      if (place) offer('social', (gap(n.social) * (0.5 + a.tr.soc * 0.008) + 6) * curfew, place, r.range(1, 3));
+      if (place) offer('social', (gap(n.social) * (0.5 + a.tr.soc * 0.008) + 6) * curfew * late, place, r.range(1, 3));
     }
     if (n.health < 60) {
       const k = nearest(w, a, w.of(a.city, 'clinic'));
@@ -398,11 +416,55 @@ export function decide(w: World, a: Agent) {
     if (act === 'work' || act === 'study') act = 'shelter';
   }
   reflect(w, a, c, f, actIndex(act));
+  if (act === 'dog' && home) {
+    stroll(w, a, home);
+    return;
+  }
   // Children are home before bedtime.
   const early = age < CHILD && h < BEDTIME && place !== home;
   go(w, a, act, place, early ? Math.max(0.4, Math.min(hours, BEDTIME - 0.5 - h)) : hours);
   if (act === 'social' && place && place !== home && place.type === 'res') expected(w, a, place, h);
   if (act === 'leisure' && place && place !== home && venueOf(place.type)) bring(w, a, place, h, hours);
+}
+/** Around the block with the dog, and back: a real way through the streets, with no other goal. */
+function stroll(w: World, a: Agent, home: Building) {
+  if (a.at !== home.id) {
+    // Straight home first: somebody is waiting behind the door.
+    go(w, a, 'home', home, 0);
+    return;
+  }
+  a.act = 'dog';
+  a.since = a.walk = w.tick;
+  let way: number[] | null = null;
+  for (let k = 0; k < 6 && !way; k++) {
+    const x = cx(home.road) + w.rng.int(-7, 7),
+      y = cy(home.road) + w.rng.int(-7, 7),
+      i = inMap(x, y) ? idx(x, y) : -1;
+    if (i < 0 || !w.road[i] || Math.abs(x - cx(home.road)) + Math.abs(y - cy(home.road)) < 4) continue;
+    const out = w.roads.drive(home.road, i, 0),
+      back = w.roads.drive(i, home.road, 5);
+    if (out && back && out.length < 16 && out.concat(back).every((q) => q < CELLS && w.road[q] < 3))
+      way = out.concat(back.slice(1));
+  }
+  const d = way ? Math.max(2, Math.round(way.length / 3)) : 2;
+  if (way) {
+    const g = gaitOf(a),
+      t: TripDTO = {
+        i: a.id,
+        ...g,
+        o: 1,
+        m: 0,
+        p: RoadNet.corners(way),
+        s: w.tick,
+        d,
+        c: a.city,
+        f: home.id,
+        t: home.id,
+      };
+    w.trips.set(a.id, t);
+    w.newTrips.push(t);
+  }
+  w.wake(a, w.tick + d + 1);
 }
 /** Nobody goes bowling alone: those who are free come along, and leave together. */
 function bring(w: World, a: Agent, b: Building, h: number, hours: number) {
@@ -583,7 +645,7 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
       travel = Math.max(
         2,
         Math.round(
-          ((engine ? time : len) / (deep ? 12 : [4, 9.4, 6.6, 6.5, 10.5][m])) *
+          ((engine ? time : len) / (deep ? 12 : [3, 9.4, 6.6, 6.5, 10.5][m])) *
             (engine ? 1 + jam * (m === 4 ? 0.35 : 1) : 1) *
             slow,
         ),
@@ -613,7 +675,8 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         i: a.id,
         ...(age < CHILD && { y: 1 as const }),
         ...(!m && age >= CHILD && gaitOf(a)),
-        ...(!m && h && { h }),
+        // Shopping goes in the boot, or in the basket of the bicycle.
+        ...(h && (!m || h === 1) && { h }),
         ...(rash && { b: 1 as const }),
         m,
         p: RoadNet.corners(path),
@@ -645,8 +708,8 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
   if (place && act !== 'work' && (act === 'shop' || venueOf(place.type))) {
     const shut = hoursOf(place, restOf(w.day, dayOff(w.cities[a.city])))?.[1] ?? 48;
     hours = Math.min(hours, shut - w.cal.hour - travel / H);
-    // In front of a lowered shutter one turns round.
-    if (hours <= 0) least = 1;
+    // Too late to be worth it: one has a look, and turns round.
+    if (hours * H < least) least = 1;
   }
   w.wake(a, w.tick + travel + Math.max(least, Math.round(hours * H)));
   if (place)
@@ -686,6 +749,11 @@ export function complete(w: World, a: Agent) {
     case 'eat':
       n.food = clamp(n.food + 62);
       a.money -= w.age(a) >= ADULT ? 5 : 0;
+      break;
+    case 'dog':
+      n.fun = clamp(n.fun + 12);
+      n.health = clamp(n.health + 1.5);
+      n.social = clamp(n.social + 5);
       break;
     case 'home':
       n.fun = clamp(n.fun + 8);

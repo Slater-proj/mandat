@@ -12,9 +12,12 @@ export const CONFIG = {
   seed: process.env.SEED ? num('SEED', 1) : 0,
   /** Citizens this machine can carry, whatever the world option says. */
   maxAgents: Math.max(0, num('MAX_AGENTS', 3000)),
-  /** Real duration of a game day when someone is connected (speed x1), then when the server is alone. */
-  daySeconds: Math.max(5, num('DAY_SECONDS', 90)),
-  idleDaySeconds: Math.max(5, num('IDLE_DAY_SECONDS', 7200)),
+  /**
+   * Real seconds in a day of the town when someone is connected (speed ×1), then when the server is alone. 0: as chosen in
+   * the settings of the game.
+   */
+  daySeconds: Math.max(0, num('FIXED_DAY', 0)),
+  idleDaySeconds: Math.max(0, num('FIXED_IDLE_DAY', 0)),
   autosaveMin: Math.max(1, num('AUTOSAVE_MINUTES', 5)),
   backups: Math.max(1, num('BACKUPS', 14)),
   /** Catch-up for time spent offline, in game days at most. */

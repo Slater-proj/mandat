@@ -1,11 +1,12 @@
 import {
   ACTS,
+  type AgentDTO,
   AXES,
   AXIS_LABEL,
   type Axis,
   articleOf,
   BONDS,
-  CHILD,
+  BUILDINGS,
   type CityDTO,
   CLASH,
   DAYS_PER_YEAR,
@@ -40,7 +41,7 @@ import {
 } from '@mandat/shared';
 import { Crosshair, MapPin, Search } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import {
   closeInfo,
   cmd,
@@ -67,6 +68,7 @@ import { Council, Gazette, Rumours, Tally } from './civic.tsx';
 import { Crafts } from './crafts.tsx';
 import { Creeds } from './creeds.tsx';
 import { Desk, Economy, Treaties } from './desk.tsx';
+import { doing } from './doing.tsx';
 import { Evolve, Recruit } from './evolve.tsx';
 import { Face } from './face.tsx';
 import { Feasts } from './feasts.tsx';
@@ -1370,6 +1372,36 @@ const tune = (id: number, o: { mode?: number; fund?: 0 | 1 | 2; shut?: boolean }
   cmd({ k: 'tune', id, ...o });
   openBuilding(id);
 };
+/** The two things one wants to know first: what they do in life, and what they are doing now. */
+function Now({ a }: { a: AgentDTO }) {
+  const [, tick] = useState(0),
+    at = S.buildings.get(a.work),
+    { what, where } = doing(a);
+  // They leave, walk and arrive between two pieces of news from the server.
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 500);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <dl class="doing">
+      <dt>En ce moment</dt>
+      <dd aria-live="polite">
+        <b>{what}</b>
+        {where && <span>{where}</span>}
+      </dd>
+      <dt>Métier</dt>
+      <dd>
+        <b>{a.job[0].toUpperCase() + a.job.slice(1)}</b>
+        {at && (
+          <button type="button" class="link" onClick={() => openBuilding(at.id)}>
+            {BUILDINGS[at.type].name}
+          </button>
+        )}
+        {a.shift && <span>{a.shift}</span>}
+      </dd>
+    </dl>
+  );
+}
 export function Info({ view }: { view: View }) {
   const a = S.agent,
     b = S.building,
@@ -1391,11 +1423,12 @@ export function Info({ view }: { view: View }) {
         notify();
       };
     return (
-      <Sheet key={a.id} title={a.name} sub={`${a.age} ans, ${a.job}, ${S.cities[a.city]?.name}`} onClose={closeInfo}>
+      <Sheet key={a.id} title={a.name} sub={`${a.age} ans, ${S.cities[a.city]?.name}`} onClose={closeInfo}>
         <div class="who">
           <Face id={a.id} sex={a.sex} age={a.age} mood={a.mood} feel={a.feel} name={a.name} size={96} />
           <blockquote>{a.thought}</blockquote>
         </div>
+        <Now a={a} />
         {S.wild.stars
           .filter((s) => s.i === a.id)
           .map((s) => (
@@ -1416,13 +1449,9 @@ export function Info({ view }: { view: View }) {
           {a.temper.map((t) => (
             <span key={t}>{t}</span>
           ))}
-          {a.shift && <span>{a.shift}</span>}
           {a.crook && <span>{a.crook}</span>}
           {a.way && <span>{a.way}</span>}
           {a.addict > 20 && <span>dépendant</span>}
-        </p>
-        <p class="now">
-          <b>{a.age < CHILD && a.act === 'leisure' ? 'Joue' : (ACTS[a.act] ?? a.act)}</b>, {a.place.toLowerCase()}
         </p>
         <div class="row">
           <button type="button" class="btn" aria-pressed={S.follow === a.id} onClick={go}>
