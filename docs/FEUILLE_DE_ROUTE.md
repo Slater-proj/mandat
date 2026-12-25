@@ -177,17 +177,17 @@ Issue de la revue de la 1.5, puis de celle des grands jeux de gestion et de stra
 
 ### Corriger
 - [ ] A1 **Mesurer sur de vraies machines** (1.1a) : carte graphique, téléphone, batterie. Tout a été jugé en rendu logiciel.
-- [ ] A2 **Minuit sans à-coup** : le bilan du jour coûte 130 à 280 ms d'un bloc ; l'étaler sur plusieurs ticks. *Critère : aucun tick au-delà de 40 ms à 4 000 habitants.* Le tick courant est passé de 3,5 à 2 à 2,5 ms en 1.6.
-- [ ] A3 **Prévenir avant de passer** : un tiers des visites trouvent encore porte close, l'ami étant sorti entre-temps.
+- [x] A2 **Minuit sans à-coup** : le bilan du jour coûte 130 à 280 ms d'un bloc ; l'étaler sur plusieurs ticks. *Critère : aucun tick au-delà de 40 ms à 4 000 habitants.* Le tick courant est passé de 3,5 à 2 à 2,5 ms en 1.6. *Fait en 1.8 : dix-neuf petites tâches, une par tick après minuit.*
+- [x] A3 **Prévenir avant de passer** : un tiers des visites trouvent encore porte close, l'ami étant sorti entre-temps. *Fait en 1.8 : on s'assure que l'ami est là, et il attend ; plus de 93 % des visites aboutissent.*
 - [ ] A4 **Garde des tout-petits** : crèche ou voisin quand les parents travaillent ; aujourd'hui ils restent à la maison ou rentrent seuls de l'école.
 - [ ] A5 **Anciennes erreurs d'implantation** : des écoles et cliniques déjà bâties près d'une décharge ; les maires doivent les déménager.
-- [ ] A6 **Voirie des maires PNJ** : quelques impasses et blocs de bitume de deux cases sur deux à nettoyer.
+- [x] A6 **Voirie des maires PNJ** : quelques impasses et blocs de bitume de deux cases sur deux à nettoyer. *Fait en 1.8 : retirés une fois par semaine, sans jamais couper une porte ni une parcelle.*
 - [ ] A7 **Sentiers des terrains vagues** : épouser le relief au lieu d'être posés dessus.
 
 ### Améliorer
 - [ ] B1 **Lisibilité** : expliquer chaque chiffre par ses causes, en un clic, dans tous les panneaux.
 - [ ] B2 **Équilibre de longue durée** : cinquante ans simulés, avec des écarts de richesse et de taille qui restent intéressants.
-- [ ] B3 **Loisirs** : les maires PNJ bâtissent peu de stades, cinémas et parcs d'attractions.
+- [x] B3 **Loisirs** : les maires PNJ bâtissent peu de stades, cinémas et parcs d'attractions. *Fait en 1.8 : un équipement de plaisir à la fois, à côté des autres chantiers, le plus attendu d'abord.*
 - [ ] B4 **Animations de groupe** : marchés, sorties d'école, matchs, cortèges.
 - [ ] B5 **Traces dans la neige**, brouillard dans les vallées, inondation visible rue par rue.
 - [ ] B6 **Sauvegarde sans pause** : 65 à 120 ms aujourd'hui ; l'écrire depuis un autre fil.

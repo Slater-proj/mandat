@@ -53,6 +53,7 @@ import { RoadNet } from './roads.ts';
 import { planFor } from './roadworks.ts';
 import { alpine } from './ski.ts';
 import { industrialist, lineBuilder, townPlanner, treasurer, unclog } from './steward.ts';
+import { tidying } from './tidy.ts';
 import { around, beside, quay, sides, stops } from './transport.ts';
 import { atWar, military } from './war.ts';
 import { type Building, type City, type Persona, staked, type World } from './world.ts';
@@ -329,6 +330,10 @@ export function govern(w: World, c: City, plan: Plan) {
   if (r.chance(0.08)) tuneBuildings(w, c, p);
   if (Math.max(c.crime, c.mafia.power) > ALARM) cleanup(w, c, p);
   if (!c.player && r.chance(0.35)) maintain(w, c, saving || plan.reserve);
+  // Once a week the road menders take up what leads nowhere.
+  if (!c.player && w.day % 7 === c.id % 7)
+    for (const i of tidying(w, c, 3))
+      apply(w, c, { k: 'bulldoze', only: 'road', x0: cx(i), y0: cy(i), x1: cx(i), y1: cy(i) });
   if (r.chance(0.2)) railway(w, c, plan.reserve);
   if (r.chance(0.2)) platforms(w, c);
   if (P > 520 && c.money > 9000 + plan.reserve && r.chance(0.06)) motorway(w, c);

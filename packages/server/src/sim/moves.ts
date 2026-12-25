@@ -113,11 +113,13 @@ export function departures(w: World, c: City) {
     const why = push(w, c, a);
     if (!why || roll > RESOLVE[why] * gate) continue;
     // Students go alone, everyone else takes the household along.
-    const fam = why === 'study' && !a.partner ? [a] : household(w, a),
-      to = w.cities
-        .map((o) => ({ o, v: pull(w, c, o, a, why) }))
-        .filter((q) => q.v > 0)
-        .sort((p, q) => q.v - p.v)[0]?.o;
+    const fam = why === 'study' && !a.partner ? [a] : household(w, a);
+    // An office keeps the whole family in town.
+    if (fam.some((f) => f.id === c.mayorAgent || f.id === c.deputy.agent)) continue;
+    const to = w.cities
+      .map((o) => ({ o, v: pull(w, c, o, a, why) }))
+      .filter((q) => q.v > 0)
+      .sort((p, q) => q.v - p.v)[0]?.o;
     if (to) {
       moveCity(w, fam, to);
       note(c, 'out', why, fam.length);

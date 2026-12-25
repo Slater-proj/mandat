@@ -959,7 +959,7 @@ export class World {
   landVersion = 1;
   /** Undo history of each player, never saved (see edit.ts). */
   journal = new Map<number, Journal>();
-  /** Intensity of burning cells, 0 to 4: follows `flames`, not saved. */
+  /** Intensity of burning cells, 0 to 4: follows `flames`. */
   heat = new Map<number, number>();
   /** True while a god-mode command runs: no compensation, no construction delay. */
   divine = false;
@@ -1065,8 +1065,15 @@ export class World {
   get day() {
     return Math.floor(this.tick / TICKS_PER_DAY);
   }
+  /** Asked several times by every decision: worked out once per tick. */
+  private page = calendar(0);
+  private pageTick = 0;
   get cal() {
-    return calendar(this.tick);
+    if (this.pageTick !== this.tick) {
+      this.pageTick = this.tick;
+      this.page = calendar(this.tick);
+    }
+    return this.page;
   }
   /** What one sees by the window: hour of the sun, season of the sky, and the same with how much of it has gone. */
   get sky() {
@@ -1420,6 +1427,8 @@ export function serialize(w: World): string {
     wars: w.wars,
     news: w.news,
     weather: w.weather,
+    // In the order they were lit: a fire read again must burn as it would have.
+    fires: [...w.flames].map((i) => [i, w.heat.get(i) ?? 1]),
     ...Object.fromEntries(FIELDS.map((k) => [k, w[k]])),
   });
 }
@@ -1539,8 +1548,13 @@ export function deserialize(json: string): World {
     w.buildings.set(b.id, b);
     for (const i of w.footprint(b.x, b.y, b.n)) w.at[i] = b.id;
   }
+  for (const [i, h] of (d.fires ?? []) as [number, number][]) {
+    w.flames.add(i);
+    w.heat.set(i, h);
+  }
+  // Saves older than that list: every fire is an ordinary one.
   for (let i = 0; i < CELLS; i++)
-    if (w.burn[i] && w.burn[i] < ASH) {
+    if (w.burn[i] && w.burn[i] < ASH && !w.flames.has(i)) {
       w.flames.add(i);
       w.heat.set(i, 1);
     }
