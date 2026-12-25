@@ -24,8 +24,10 @@ import {
 } from '@mandat/shared';
 import * as I from 'lucide-preact';
 import { cmd, myCity, notify, S, select, setCommand, setTool, toast } from '../state.ts';
+import { onFoot } from '../view/garrison.ts';
 import type { View } from '../view/view.ts';
 import { eur, plural } from './bits.tsx';
+import { insideNote } from './garrison.tsx';
 
 export const UNIT_ICON: Record<UnitKind, typeof I.Swords> = {
   inf: I.Users,
@@ -43,6 +45,8 @@ export const UNIT_ICON: Record<UnitKind, typeof I.Swords> = {
 const VERBS: [Order, typeof I.Swords, string][] = [
   ['move', I.Move, ''],
   ['attack', I.Swords, 'X'],
+  ['enter', I.DoorOpen, 'G'],
+  ['leave', I.LogOut, 'L'],
   ['hold', I.ShieldCheck, 'H'],
   ['patrol', I.Repeat, 'P'],
   ['free', I.Flag, 'E'],
@@ -131,7 +135,7 @@ export function Command({ view }: { view: View }) {
     vet = sel.filter((u) => u.r > 0).length,
     health = sel.length ? Math.round(sel.reduce((a, u) => a + u.h, 0) / sel.length) : 0,
     say = (v: Order) => {
-      if (v === 'hold' || v === 'free') cmd({ k: 'order', ids, v });
+      if (v === 'hold' || v === 'free' || v === 'leave') cmd({ k: 'order', ids, v });
       else {
         S.verb = S.verb === v ? '' : v;
         notify();
@@ -144,12 +148,18 @@ export function Command({ view }: { view: View }) {
           <p>
             {S.verb ? (
               <>
-                <b>{ORDERS[S.verb][0]} :</b> désignez l’endroit ou la cible sur la carte.
+                <b>{ORDERS[S.verb][0]} :</b>{' '}
+                {S.verb === 'enter'
+                  ? 'désignez une maison ou un bâtiment à tenir.'
+                  : 'désignez l’endroit ou la cible sur la carte.'}
               </>
             ) : sel.length ? (
               <>
                 <b>{plural(sel.length, 'unité')}</b>, en état à {health} %{vet ? `, dont ${vet} d’expérience` : ''}.{' '}
-                {touch ? 'Touchez la carte pour les envoyer.' : 'Clic droit pour les envoyer.'}
+                {insideNote(ids)}
+                {touch
+                  ? 'Touchez la carte pour les envoyer, un bâtiment pour l’occuper.'
+                  : 'Clic droit pour les envoyer, sur un bâtiment pour l’occuper.'}
               </>
             ) : all.length ? (
               touch ? (
@@ -222,7 +232,9 @@ export function Command({ view }: { view: View }) {
               );
             })}
             <span class="gap" />
-            {VERBS.map(([v, Ic, key]) => (
+            {VERBS.filter(([v]) =>
+              v === 'enter' ? sel.some(onFoot) : v === 'leave' ? sel.some((u) => u.b) : true,
+            ).map(([v, Ic, key]) => (
               <button
                 type="button"
                 key={v}

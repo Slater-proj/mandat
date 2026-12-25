@@ -10,6 +10,7 @@
  */
 import { type BType, BUILDINGS, cx, cy, idx, MAP, POSTURE_KEYS, type Posture, TOWERS, UNITS } from '@mandat/shared';
 import { cell, d2, enemyOf, fullHp, hall, isLand, side, unitsOf } from './battle.ts';
+import { quarters } from './garrison.ts';
 import { clamp, Rng } from './rng.ts';
 import { DRILLED } from './tactics-weights.ts';
 import { imagine, PLANS, type Table } from './wargame.ts';
@@ -199,6 +200,7 @@ export function command(w: World, k: War) {
     };
     // A mayor who plays keeps the last word on whether to attack at all.
     if (!c.player) c.stance = p === 'home' ? 'guard' : 'attack';
+    quarters(w, k, c);
   }
 }
 /** Both generals set off with an idea of their own. */

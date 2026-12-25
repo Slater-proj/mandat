@@ -221,6 +221,8 @@ export const RADAR_REACH = 1.25;
 export const ORDERS = {
   move: ['Aller', 'Se rend au point désigné sans poursuivre personne.'],
   attack: ['Attaquer', 'Avance en engageant tout ce qui résiste, ou détruit la cible désignée.'],
+  enter: ['Occuper', 'Entre dans le bâtiment désigné et le tient : sacs de sable, tirs depuis les fenêtres.'],
+  leave: ['Sortir', 'Évacue le bâtiment et tient la rue devant sa porte.'],
   hold: ['Tenir', 'Reste sur place et tire sur ce qui approche.'],
   patrol: ['Patrouiller', 'Va et vient entre ici et le point désigné.'],
   free: ['État-major', 'Rend ces unités au plan général.'],

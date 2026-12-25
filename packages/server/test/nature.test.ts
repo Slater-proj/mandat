@@ -8,13 +8,13 @@ import {
   HOBBIES,
   idx,
   KEPT,
-  UNMOWN,
   planOf,
   stumpOf,
   TALL,
   THIN,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
+  UNMOWN,
   woodOf,
 } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';

@@ -50,6 +50,7 @@ import { haulersDTO } from './sim/haulers.ts';
 import { houseCmd, newHouse } from './sim/house.ts';
 import { leadOf } from './sim/lead.ts';
 import { runSky } from './sim/nature.ts';
+import { plunderDTO } from './sim/plunder.ts';
 import { begin, questAct } from './sim/quest.ts';
 import { roleAct } from './sim/roles.ts';
 import { refreshLines } from './sim/transport.ts';
@@ -513,6 +514,7 @@ export class Game {
       contracts: w.contracts,
       me: meDTO(w, p, this.canLapse(p)),
       treaties: w.treaties.filter((t) => t.wait < 0 || t.a === p.city || t.b === p.city),
+      plunder: plunderDTO(w, p.city),
       weather: weatherDTO(w),
       market: marketDTO(w),
       wrath: w.wrath,
@@ -1157,6 +1159,7 @@ export class Game {
       news: w.news.slice(-80),
       contracts: w.contracts,
       treaties: w.treaties.filter((t) => t.wait < 0 || t.a === p.city || t.b === p.city),
+      plunder: plunderDTO(w, p.city),
       lines: w.lines,
       haulers: haulersDTO(w),
       builders: buildersDTO(w),

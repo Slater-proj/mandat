@@ -44,6 +44,7 @@ import {
   type PersonLine,
   type PlaceDTO,
   type PlayMode,
+  type PlunderDTO,
   type Raze,
   type ReportDTO,
   type ScenarioId,
@@ -191,6 +192,7 @@ export const S = {
   wild: { heat: [], herds: [], crews: [], calls: [], wrecks: [], ruins: [], flood: 0, dry: 0, snow: 0 } as WildDTO,
   options: {} as Options,
   treaties: [] as TreatyDTO[],
+  plunder: { loot: [], spoils: [] } as PlunderDTO,
   online: [] as { name: string; mode: PlayMode; city: number; admin: boolean }[],
   motd: '',
   /** Messages between players, and answers of the administration console. */
@@ -217,7 +219,7 @@ export const S = {
   /** Commanding the army on the map: chosen units, order waiting for a place, box drawn with a finger. */
   command: false,
   sel: new Set<number>(),
-  verb: '' as '' | 'move' | 'attack' | 'patrol',
+  verb: '' as '' | 'move' | 'attack' | 'patrol' | 'enter',
   lasso: false,
   /** Buildings removed lately, so that their fall can be drawn. */
   fallen: new Map<number, BuildingDTO>(),
@@ -602,6 +604,7 @@ function receive(m: ServerMsg) {
       heed(S.runs, m.wild.crews, true);
       S.options = m.options;
       S.treaties = m.treaties;
+      S.plunder = m.plunder;
       S.wars = m.wars;
       setUnits(m.units);
       S.lapse = false;
@@ -710,6 +713,7 @@ function receive(m: ServerMsg) {
       S.wars = m.wars;
       S.contracts = m.contracts;
       S.treaties = m.treaties;
+      S.plunder = m.plunder;
       if (S.me) for (const k of m.me.feats) if (!S.me.feats.includes(k)) cheer(k);
       S.me = m.me;
       S.weather = m.weather;

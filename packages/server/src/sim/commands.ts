@@ -91,6 +91,7 @@ import { knowsVein, survey, veinAt } from './minerals.ts';
 import { displease } from './nuisance.ts';
 import { startMission } from './orbit.ts';
 import { remember, setJob } from './people.ts';
+import { cratesOf, giveBack, reclaim, remount, take } from './plunder.ts';
 import { answerThreat } from './powers.ts';
 import { knows, watch, watchLaw } from './progress.ts';
 import { dropQuarter, localLaw, nameQuarter, newQuarter, paintQuarter } from './quarters.ts';
@@ -333,7 +334,8 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       const land = f.reduce((s, i) => s + (w.zone[i] ? landPrice(w, i, c.realty.index) : 0), 0),
         fair = priceHere(w, c, t) + (afloat ? 0 : earth * COST.terra) + (w.divine ? 0 : land),
         cost = Math.round(cmd.rig ? fair * RIG : fair);
-      if (cmd.plan) {
+      const crates = cratesOf(w, c, t);
+      if (cmd.plan && !crates) {
         const most = talent(w, c, 'works') ? 6 : 4;
         if (c.projects.length >= most) return no(`${most === 6 ? 'Six' : 'Quatre'} projets au maximum`);
         if (c.projects.some((q) => q.x < cmd.x + n && cmd.x < q.x + q.n && q.y < cmd.y + n && cmd.y < q.y + q.n))
@@ -358,6 +360,13 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
         c.dirt = clamp(c.dirt + 4 + fair / 4000);
       }
       const b = w.addBuilding(c.id, t, cmd.x, cmd.y, n);
+      if (crates) {
+        remount(w, crates, b);
+        return ok(
+          `${d.name} se remonte, pierre par pierre : ${Math.ceil((b.ready - w.tick) / TICKS_PER_HOUR)} heures`,
+          cost,
+        );
+      }
       // The crew, its price and its first orders. A friend takes his time, and cuts corners.
       const site = begin(w, b, 'new'),
         extra = site ? tenderPrice(c, cost) : 0;
@@ -653,6 +662,12 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       const k = atWar(w, c.id, cmd.city);
       return k ? ok(askPeace(w, k, c)) : no('Vous n’êtes pas en guerre avec cette ville');
     }
+    case 'loot':
+      return cmd.do === 'take'
+        ? take(w, c, w.buildings.get(cmd.id))
+        : cmd.do === 'back'
+          ? giveBack(w, c, cmd.id)
+          : reclaim(w, c, cmd.id);
     case 'pact': {
       const o = w.cities[cmd.city];
       if (!o?.founded || o === c) return no('Ville inconnue');

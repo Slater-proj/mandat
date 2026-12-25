@@ -265,7 +265,8 @@ export function sitesHourly(w: World) {
     let s = b.site;
     if (!s) {
       // Every way of building something ends here: the first hour of its works, somebody opens the site.
-      if (b.ready <= w.tick || b.dead || w.divine || b.type === 'cabin') continue;
+      // A marvel taken down or put up again after a war has its own crew and brings its own stones (see plunder.ts).
+      if (b.ready <= w.tick || b.dead || w.divine || b.type === 'cabin' || b.away) continue;
       s = begin(w, b, 'new') ?? undefined;
       if (!s) continue;
     }

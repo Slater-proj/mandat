@@ -92,5 +92,5 @@ describe('parcelles', () => {
       for (const i of w.footprint(b.x, b.y, b.n)) expect(w.at[i]).toBe(b.id);
       if (!b.cut) expect(b.road, `${b.type} ${b.x},${b.y}`).toBeGreaterThanOrEqual(0);
     }
-  }, 60000);
+  });
 });
