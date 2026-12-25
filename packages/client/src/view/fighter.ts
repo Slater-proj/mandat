@@ -203,19 +203,7 @@ export class Fighter {
     this.a = u.a;
     this.hp = u.h;
     this.shots = new Shots(v.scene, dust);
-    this.works = new Works(
-      v.scene,
-      {
-        at: S.at,
-        road: S.road,
-        rail: S.rail,
-        wall: S.wall,
-        tree: S.tree,
-        owner: S.owner,
-        wet: (i) => v.yAt((i % MAP) + 0.5, Math.floor(i / MAP) + 0.5) < SEA,
-      },
-      (x, z) => v.yAt(x, z) + 0.01,
-    );
+    this.works = new Works(v.scene, v.land, (x, z) => v.yAt(x, z) + 0.01);
     const skin = UNITS[k].skin;
     this.hands = new Hands(skin === 'foot' ? 'foot' : k === 'heli' ? 'air' : 'hull');
     if (skin === 'foot') {

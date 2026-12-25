@@ -21,6 +21,8 @@ import {
   extend,
   firmOfTruck,
   GARDENS,
+  type Ground,
+  gapTo,
   genOf,
   HAUL_HUES,
   HIGHLAND,
@@ -66,6 +68,7 @@ import {
   WATER,
   wearOf,
   whiteAt,
+  workAt,
   YOUNG,
 } from '@mandat/shared';
 import * as T from 'three';
@@ -113,7 +116,20 @@ import { FLUES } from './estates.ts';
 import { FACADE, POOL, pools } from './facade.ts';
 import { Closet, clad, folkMaterial, hand, wear } from './figures.ts';
 import { FLEET, headlight, headlightMat, isCar, LIVERY, PAINT, vehicle, vehicleOf } from './fleet.ts';
-import { BED, BLOOM, CATTAIL, HAY, HAZEL, HERBS, herbTint, patch, STACK, STUMP, undergrowth } from './flora.ts';
+import {
+  BED,
+  BLOOM,
+  CATTAIL,
+  HAY,
+  HAZEL,
+  HERBS,
+  herbTint,
+  patch,
+  STACK,
+  STUMP,
+  GRASS as TUFT,
+  undergrowth,
+} from './flora.ts';
 import { LEAVES, leaves } from './foliage.ts';
 import { CARS, FOLK, GAIT, stroll } from './gaits.ts';
 import { garrisonOf, onFoot } from './garrison.ts';
@@ -2617,6 +2633,11 @@ export class View {
       put(BED, x + 0.5, y + 0.5, ((hash(i) * 4) | 0) * 1.57, 1, herbTint(BED, season));
   }
   /** Undergrowth of one cell nobody has built on. */
+  /** The ground as `workAt` reads it: where low walls and sandbags stand. */
+  get land(): Ground {
+    const { at, road, rail, wall, tree, owner } = S;
+    return { at, road, rail, wall, tree, owner, wet: (i) => this.yAt(cx(i) + 0.5, cy(i) + 0.5) < SEA };
+  }
   private plant(i: number, to: { m: T.Matrix4; c: T.Color }[][], sector: number, snow: number, burnt: boolean) {
     if (S.h[i] < WATER || S.zone[i] || S.wall[i]) return;
     const x = cx(i),
@@ -2636,7 +2657,8 @@ export class View {
       if (S.tree[q]) edge = true;
     }
     let n = i * 23 + 7;
-    const draw = () => hash((n += 17)),
+    const low = workAt(this.land, i),
+      draw = () => hash((n += 17)),
       // Poppies, lavender, rape: whole meadows bloom in spring and summer.
       bloom = !S.tree[i] && !shore && !burnt && !snow ? this.meadow(i, x, y) : null,
       l = undergrowth(
@@ -2669,6 +2691,8 @@ export class View {
         }
         if (off(a, b) > 0.1) continue;
       }
+      // No hazel grows through a wall of stones or a heap of sandbags.
+      if (k !== TUFT && k !== BLOOM && low && gapTo(low, a, b) < 0.13) continue;
       this.m4.compose(
         this.v.set(a, this.yAt(a, b) - 0.01, b),
         this.q.setFromAxisAngle(this.up, draw() * 6.3),
