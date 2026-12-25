@@ -442,7 +442,7 @@ export const VOWS: Record<string, string> = {
   budget: 'Dans $ jours, les comptes seront dans le vert. Je les afficherai à la porte.',
 };
 /** Ticks each part of the speech lasts, and hours: people gather, then the mayor speaks. */
-export const PART = 4;
+export const PART = 6;
 export const GATHER_AT = 16;
 export const SPEAK_AT = 18;
 /** Parts of a speech, in order. */

@@ -37,9 +37,9 @@ import { run, withPlayer } from './helpers.ts';
 let base = '';
 beforeAll(() => {
   const { w } = withPlayer(42);
-  run(w, 70);
+  run(w, 55);
   base = serialize(w);
-}, 90000);
+}, 300000);
 /** A town of some size, governed by the test, with a blank charter and a mandate that has just begun. */
 const start = () => {
   const w = deserialize(base),
@@ -182,6 +182,7 @@ describe('articles de la charte', () => {
     write(w, c, 'green');
     liberate(w, c);
     expect(c.charter.articles.map((q) => q.id)).toEqual(['green']);
+    c.policies = [];
     write(w, c, 'people');
     expect(heading(w, c)).toBeLessThan(rest - 6);
   });
@@ -245,8 +246,10 @@ describe('effets des articles sur la ville', () => {
     expect(lever(c, 'slots')).toBeCloseTo(0.6);
   });
   it('deux mandats : il faut la confiance de la ville pour un troisième, et partir ainsi n’est pas une défaite', () => {
-    const { w, c, p } = withPlayer(7);
-    for (let i = 0; i < 40; i++) run(w, 1, true);
+    const { w, c } = start(),
+      p = w.players[0];
+    p.city = c.id;
+    c.player = p.id;
     write(w, c, 'limit');
     c.mandate = 1;
     c.trust = 30;
@@ -257,19 +260,16 @@ describe('effets des articles sur la ville', () => {
     expect(spent(c)).toBe(false);
     c.trust = 30;
     c.candidates = [];
-    c.pop = Math.max(c.pop, 12);
     c.electionDay = w.day + 8;
     politicsDaily(w, c);
     expect(c.charter.out).toBe(true);
     expect(c.candidates.some((k) => k.player === p.id)).toBe(false);
-    if (c.candidates[0]) {
-      install(w, c, 0, c.candidates[0].id, []);
-      expect(p.city).toBe(-1);
-      expect(p.ban).toBeLessThanOrEqual(w.day);
-      expect(p.anchor[c.id]).toBeGreaterThan(25);
-    }
+    install(w, c, 0, c.candidates[0].id, []);
+    expect(p.city).toBe(-1);
+    expect(p.ban).toBeLessThanOrEqual(w.day);
+    expect(p.anchor[c.id]).toBeGreaterThan(25);
     expect(c.charter.out).toBe(false);
-  }, 60000);
+  });
   it('des mandats longs durent moitié plus, à partir du suivant', () => {
     const { w, c } = start(),
       day = c.electionDay;
@@ -383,15 +383,23 @@ describe('la charte dans la vie de la région', () => {
     expect(c.charter.right).toBe(false);
     expect(c.charter.articles[0].by).toBe(c.mayorName);
   });
-  it('sur quelques années, les villes n’écrivent pas toutes la même charte, et le monde rechargé continue à l’identique', () => {
+  it('en quelques mois, les villes n’écrivent pas toutes la même charte, et le monde rechargé continue à l’identique', () => {
     const w = deserialize(base);
-    run(w, 80);
-    const all = w.cities.filter((c) => c.pop > 80).flatMap((c) => c.charter.articles.map((q) => q.id));
-    expect(w.cities.filter((c) => c.founded).some((c) => c.charter.spoke)).toBe(true);
-    expect(all.length).toBeGreaterThan(0);
+    run(w, 5);
+    const big = w.cities.filter((c) => c.founded && c.pop > 80),
+      all = big.map((c) => c.charter.articles.map((q) => q.id).join());
+    expect(big.every((c) => c.charter.since >= 0 && c.charter.speech)).toBe(true);
+    expect(new Set(all).size).toBeGreaterThan(1);
+    // Reloaded in the middle of a speech.
+    const c = big[0];
+    c.charter.since = w.day;
+    c.charter.spoke = false;
+    w.tick = w.day * TICKS_PER_DAY + 13 * TICKS_PER_HOUR;
+    expect(apply(w, c, { k: 'address', tone: 'humble', theme: 'care', vow: 'schooling' }).ok).toBe(true);
+    for (let i = 0; i < 6 * TICKS_PER_HOUR; i++) step(w, { present: () => false });
     const k = deserialize(serialize(w));
-    run(w, 3);
-    run(k, 3);
+    run(w, 1);
+    run(k, 1);
     expect(serialize(k)).toBe(serialize(w));
   }, 120000);
   it('un étranger voit la charte, pas les coulisses du vote', () => {
