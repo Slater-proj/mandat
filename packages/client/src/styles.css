@@ -4779,3 +4779,8 @@ details summary {
   gap: 8px;
   align-items: center;
 }
+.orders .btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

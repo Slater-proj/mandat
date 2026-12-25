@@ -75,6 +75,17 @@ describe('entreprises de construction', () => {
     expect(apply(w, c, { k: 'tender', rule: 'cheap' }).ok).toBe(true);
     expect(c.tender).toBe('cheap');
   });
+  it('un bâtiment classé est confié à une entreprise du patrimoine, même sous la règle du moins cher', () => {
+    const { w, c, f } = setup();
+    f.skill = 'old';
+    f.rep = 90;
+    c.tender = 'cheap';
+    const b = site(w, c.id);
+    b.listed = 1;
+    b.site!.firm = 0;
+    award(w, c, b, b.site!);
+    expect(b.site!.firm).toBe(f.id);
+  });
   it('un chantier livré paie l’entreprise, la ville et la réputation', () => {
     const { w, c, f } = setup(),
       b = site(w, c.id),
