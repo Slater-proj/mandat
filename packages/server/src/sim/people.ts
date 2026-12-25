@@ -255,6 +255,7 @@ export function moveCity(w: World, fam: Agent[], to: City) {
       for (const c of w.cities) for (const g of c.gangs) g.members = g.members.filter((x) => x !== a.id);
     }
     a.city = to.id;
+    w.agents.moves++;
     a.trust = 50;
     a.at = 0;
     // Whoever leaves gives up what the town still owed them.

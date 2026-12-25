@@ -35,7 +35,9 @@ export class RoadNet {
   private link = new Int32Array(0);
   private cost = new Uint8Array(0);
   private gv = 0;
+  /** Streets waiting to be left, by time. Written over from one field to the next: growing twelve lists each time costs more than the search. */
   private ring: number[][] = Array.from({ length: LANES }, () => []);
+  private held = new Int32Array(LANES);
   private compV = 0;
   private upV = 0;
   private upper = false;
@@ -140,15 +142,18 @@ export class RoadNet {
     let f = this.fields.get(dest);
     if (f) return f;
     if (this.fields.size > 1500) this.fields.delete(this.fields.keys().next().value!);
-    const { link, cost, ring } = this;
+    const { link, cost, ring, held } = this;
     f = new Uint16Array(this.node.length).fill(65535);
     f[dest] = 0;
-    ring[0].push(dest);
+    ring[0][0] = dest;
+    held[0] = 1;
     let left = 1;
     // Steps cost at most 11: twelve buckets, used in turn, are enough to keep the queue sorted.
     for (let d = 0; left; d++) {
-      const l = ring[d % LANES];
-      for (const i of l) {
+      const at = d % LANES,
+        l = ring[at];
+      for (let e = 0; e < held[at]; e++) {
+        const i = l[e];
         left--;
         if (f[i] !== d) continue;
         for (let k = 0; k < 4; k++) {
@@ -158,12 +163,13 @@ export class RoadNet {
           const n = d + cost[j * 4 + (k ^ 1)];
           if (f[j] > n) {
             f[j] = n;
-            ring[n % LANES].push(j);
+            const to = n % LANES;
+            ring[to][held[to]++] = j;
             left++;
           }
         }
       }
-      l.length = 0;
+      held[at] = 0;
     }
     this.fields.set(dest, f);
     return f;
