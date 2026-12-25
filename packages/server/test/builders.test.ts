@@ -5,7 +5,7 @@ import { apply } from '../src/sim/commands.ts';
 import { createWorld, step } from '../src/sim/engine.ts';
 import { upgrade } from '../src/sim/files.ts';
 import { deserialize, serialize, type World } from '../src/sim/world.ts';
-import { run, sound } from './helpers.ts';
+import { run, same, sound } from './helpers.ts';
 
 /** A town with a firm in its first workshop. */
 function setup() {
@@ -90,10 +90,17 @@ describe('entreprises de construction', () => {
     const { w, c, f } = setup(),
       b = site(w, c.id),
       [fund, rep] = [f.fund, f.rep];
-    for (let i = 0; i < 6 * TICKS_PER_DAY && b.site; i++) step(w, { present: () => false });
+    // What the firm spends meanwhile, wages or a new lorry, is another matter: here only the bill counts.
+    let bill = 0,
+      had = fund;
+    for (let i = 0; i < 6 * TICKS_PER_DAY && b.site; i++) {
+      step(w, { present: () => false });
+      bill = f.fund - had;
+      had = f.fund;
+    }
     expect(b.site).toBeUndefined();
     expect(f.done).toBeGreaterThan(0);
-    expect(f.fund).toBeGreaterThan(fund - 60);
+    expect(bill).toBeGreaterThan(60);
     expect(f.rep).not.toBe(rep);
     expect(f.sites).not.toContain(b.id);
   });
@@ -119,7 +126,7 @@ describe('entreprises de construction', () => {
     const v = deserialize(serialize(w));
     run(w, 2);
     run(v, 2);
-    expect(serialize(v)).toBe(serialize(w));
+    same(serialize(v), serialize(w));
     sound(w);
   });
 });

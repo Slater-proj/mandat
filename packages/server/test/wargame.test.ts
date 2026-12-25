@@ -4,7 +4,7 @@ import { command } from '../src/sim/tactics.ts';
 import { atWar, declareWar, enlist } from '../src/sim/war.ts';
 import { guess, imagine, PLANS } from '../src/sim/wargame.ts';
 import { deserialize, serialize, type World } from '../src/sim/world.ts';
-import { run, withPlayer } from './helpers.ts';
+import { run, same, withPlayer } from './helpers.ts';
 
 let base = '';
 beforeAll(() => {
@@ -64,7 +64,7 @@ describe('la table du général', () => {
       two = imagine(w, k, 1, meet(w));
     expect(one).toHaveLength(PLANS.length);
     expect(two).toEqual(one);
-    expect(serialize(w)).toBe(was);
+    same(serialize(w), was);
     for (const v of one!) expect(Math.abs(v)).toBeLessThanOrEqual(1);
   });
   it('sait qu’une grande armée gagne et qu’une petite perd', () => {

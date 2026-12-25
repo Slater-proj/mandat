@@ -48,7 +48,8 @@ describe('heures d’ouverture', () => {
       if (w.cities.some((c) => c.fete)) continue;
       for (const a of w.agents.values()) {
         const b = w.buildings.get(a.at);
-        if (b?.type !== 'com') continue;
+        // Whoever is still on the way has not pushed the door yet.
+        if (b?.type !== 'com' || w.onTheWay(a.id)) continue;
         const h = hoursOf(b, rest);
         if (a.act === 'shop') {
           bought++;

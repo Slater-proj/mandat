@@ -167,7 +167,7 @@ describe('enquêtes', () => {
     for (let i = 0; i < 24; i++) {
       const { w, c } = watched(),
         who = w.agents.get(c.press.dig!.who)!;
-      for (let k = 0; k < i; k++) w.rng.next();
+      w.rng.state = Math.imul(i + 1, 0x9e3779b1) >>> 0;
       expect(apply(w, c, { k: 'media', m: 0, v: 'gag' }).ok).toBe(true);
       expect(c.press.dig).toBeNull();
       expect(who.mem.some((e) => /enterrée/.test(e.t))).toBe(true);

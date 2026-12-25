@@ -17,7 +17,7 @@ import {
   studyCost,
 } from '../src/sim/listing.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
-import { run, sound, withPlayer } from './helpers.ts';
+import { run, same, sound, withPlayer } from './helpers.ts';
 
 /** A town of three hundred souls on paper, with one old house and a few others. */
 function town() {
@@ -179,7 +179,7 @@ describe('bâtiments classés', () => {
     apply(w, c, { k: 'list', id: old.id, on: true });
     run(w, 20);
     const v = deserialize(serialize(w));
-    expect(serialize(v) === serialize(w)).toBe(true);
+    same(serialize(v), serialize(w));
     expect(v.cities[0].heirlooms.length).toBeGreaterThan(0);
     sound(w);
   });

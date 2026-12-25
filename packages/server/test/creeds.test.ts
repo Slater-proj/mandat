@@ -66,13 +66,15 @@ describe('croyances', () => {
     expect(c.creeds.heat[f]).toBeLessThan(20);
     expect(d.creeds.heat[f]).toBeGreaterThan(c.creeds.heat[f] + 25);
     // Talking brings it down, for a price.
-    const before = d.creeds.heat[f];
-    d.creeds.line = 'talk';
-    const till = d.money;
     d.creeds.sore.fill(0);
+    const x = deserialize(serialize(v)),
+      e = x.cities[d.id];
+    d.creeds.line = 'talk';
+    e.creeds.line = 'leave';
     days(v, d, 80);
-    expect(d.creeds.heat[f]).toBeLessThan(before);
-    expect(d.money).toBeLessThan(till);
+    days(x, e, 80);
+    expect(d.creeds.heat[f]).toBeLessThan(e.creeds.heat[f] - 4);
+    expect(d.money).toBeLessThan(e.money);
   });
   it('un attentat reste l’exception d’une ville qu’on a laissée pourrir, et la police peut le déjouer', () => {
     const tries = (police: number, line: 'leave' | 'watch') => {
@@ -80,7 +82,8 @@ describe('croyances', () => {
         struck = 0;
       for (let t = 0; t < 14; t++) {
         const { w, c } = grown();
-        for (let i = 0; i < t; i++) w.rng.next();
+        // Skipping a few draws would only shift the same luck: each try gets its own.
+        w.rng.state = Math.imul(t + 1, 0x9e3779b1) >>> 0;
         c.pop = 300;
         c.cover.police = police;
         c.creeds.line = line;

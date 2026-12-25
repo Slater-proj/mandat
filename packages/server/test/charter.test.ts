@@ -32,7 +32,7 @@ import { heading } from '../src/sim/regime.ts';
 import { vowDaily } from '../src/sim/speech.ts';
 import { canDeclare, militia, slots, unitCost } from '../src/sim/war.ts';
 import { type City, deserialize, serialize, type World } from '../src/sim/world.ts';
-import { run, withPlayer } from './helpers.ts';
+import { run, same, withPlayer } from './helpers.ts';
 
 let base = '';
 beforeAll(() => {
@@ -403,7 +403,7 @@ describe('la charte dans la vie de la région', () => {
     run(w, 1);
     run(k, 1);
     // Not `toBe`: a failure would print two whole worlds.
-    expect(serialize(k) === serialize(w)).toBe(true);
+    same(serialize(k), serialize(w));
     expect(c.charter.speech!.heard).toBe(PARTS.length);
   }, 120000);
   it('un étranger voit la charte, pas les coulisses du vote', () => {

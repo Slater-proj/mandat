@@ -2,7 +2,7 @@ import { idx, MAP } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { createWorld } from '../src/sim/engine.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
-import { run, YEAR } from './helpers.ts';
+import { run, same, YEAR } from './helpers.ts';
 
 describe('monde', () => {
   it('est déterministe : même graine, même histoire', () => {
@@ -10,7 +10,7 @@ describe('monde', () => {
       b = createWorld(5);
     run(a, 20);
     run(b, 20);
-    expect(serialize(a)).toBe(serialize(b));
+    same(serialize(a), serialize(b));
   });
   it('ne pose pas deux rues côte à côte en fondant les villes', () => {
     for (const seed of [3, 7, 42, 101]) {
@@ -29,7 +29,7 @@ describe('monde', () => {
     const b = deserialize(serialize(a));
     run(a, 10);
     run(b, 10);
-    expect(serialize(b)).toBe(serialize(a));
+    same(serialize(b), serialize(a));
   });
   it('garde des liens cohérents entre habitants, logements et emplois', () => {
     const w = createWorld(3);

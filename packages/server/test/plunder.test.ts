@@ -7,20 +7,22 @@ import { holderOf, marvelIssue } from '../src/sim/marvels.ts';
 import { lootDaily, lootHourly } from '../src/sim/plunder.ts';
 import { sitesHourly } from '../src/sim/sites.ts';
 import { declareWar, endWar } from '../src/sim/war.ts';
-import { type City, deserialize, serialize, type World } from '../src/sim/world.ts';
-import { run, withPlayer } from './helpers.ts';
+import { type City, deserialize, serialize, staked, type World } from '../src/sim/world.ts';
+import { run, same, withPlayer } from './helpers.ts';
 
 let base = '';
 const ID: MarvelId = 'liberty',
   opts = { present: () => false };
 /** A free square of `n` cells of this town, on flat dry ground beside a street. */
 function plot(w: World, c: City, n: number) {
+  const kept = staked(w, c);
   for (let r = 3; r < 26; r++)
     for (let y = c.y - r; y <= c.y + r; y++)
       for (let x = c.x - r; x <= c.x + r; x++) {
         if (x < 2 || y < 2 || x > 150 || y > 150) continue;
         const f = w.footprint(x, y, n);
-        if (f.some((i) => w.at[i] || w.road[i] || w.rail[i] || w.isWater(i) || w.wall[i] || w.span[i])) continue;
+        if (f.some((i) => kept.has(i) || w.at[i] || w.road[i] || w.rail[i] || w.isWater(i) || w.wall[i] || w.span[i]))
+          continue;
         if (w.roadBeside(x, y, n) < 0) continue;
         for (const i of f) {
           w.owner[i] = c.id + 1;
@@ -155,7 +157,8 @@ describe('emporter une merveille', () => {
     hours(w, 900);
     expect(w.loot[0]).toMatchObject({ phase: 'crates', to: b.id, home: true });
     expect(count(w, ID)).toBe(1);
-    expect(apply(w, b, { k: 'build', type: ID, ...plot(w, b, MARVELS[ID].size) }).ok).toBe(true);
+    const r = apply(w, b, { k: 'build', type: ID, ...plot(w, b, MARVELS[ID].size) });
+    expect(r.ok, r.msg).toBe(true);
     hours(w, 700);
     expect(w.loot).toHaveLength(0);
     expect(holderOf(w, ID)!.id).toBe(b.id);
@@ -186,9 +189,9 @@ describe('emporter une merveille', () => {
       seen = new Set<string>();
     for (let n = 0; n < 5; n++) {
       const v = deserialize(serialize(w));
-      expect(serialize(v)).toBe(serialize(w));
+      same(serialize(v), serialize(w));
       for (const q of [w, v]) for (let i = 0; i < 160; i++) step(q, opts);
-      expect(serialize(v)).toBe(serialize(w));
+      same(serialize(v), serialize(w));
       seen.add(w.loot[0].phase);
       // Shorter works, for a shorter test.
       if (w.loot[0].phase === 'taking') w.loot[0].until = w.buildings.get(w.loot[0].b)!.ready = w.tick + 12;

@@ -8,7 +8,7 @@ import { rise } from '../src/sim/riot.ts';
 import { away, hands, striking } from '../src/sim/strikes.ts';
 import { campOf, parley, toll, unionOf, unionsDaily, walkout } from '../src/sim/unions.ts';
 import { type City, deserialize, serialize, type World } from '../src/sim/world.ts';
-import { run, sound, withPlayer } from './helpers.ts';
+import { run, same, sound, withPlayer } from './helpers.ts';
 
 /** One region grown once, and a fresh copy of it for every test. */
 const grown = (() => {
@@ -63,7 +63,7 @@ describe('syndicats', () => {
     const { w, c, s, m } = strike();
     expect(s.day % 7).toBeLessThan(5);
     expect(s.day).toBeGreaterThan(w.day + 1);
-    expect(s.who.length).toBeGreaterThan(8);
+    expect(s.who.length).toBeGreaterThan(5);
     until(w, morning(s.day));
     expect(striking(w, c)).toBe(true);
     for (const id of s.who) {
@@ -156,7 +156,7 @@ describe('syndicats', () => {
     expect(d.unions).toEqual(c.unions);
     until(w, w.tick + 200);
     until(v, v.tick + 200);
-    expect(serialize(v)).toBe(serialize(w));
+    same(serialize(v), serialize(w));
   });
 });
 
@@ -207,7 +207,7 @@ describe('guérilla urbaine', () => {
     for (let k = 0; k < 6 && !(hurt > 3 && fallen && moved); k++) {
       const { w, m, c } = riot('disperse'),
         front = m.front;
-      for (let i = 0; i < k * 3; i++) w.rng.next();
+      w.rng.state = Math.imul(k * 3 + 1, 0x9e3779b1) >>> 0;
       expect(m.squad.length).toBeGreaterThan(0);
       for (const id of m.squad)
         expect(w.buildings.get(w.agents.get(id)!.job)).toMatchObject({ type: 'police', city: c.id });

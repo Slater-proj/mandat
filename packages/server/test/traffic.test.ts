@@ -153,7 +153,7 @@ describe('stationnement', () => {
     lot.on = true;
     lot.road = b.road;
     expect(park(w, crowd[59], b)).toBe(lot);
-    expect(parkingOf(w, c)).toEqual([0, 1, 32]);
+    expect(parkingOf(w, c)).toEqual([0, 1, CAR_PARKS.carpark]);
     for (const a of crowd) unpark(w, a);
     expect(w.lots.size).toBe(0);
     expect(w.parked.size).toBe(0);

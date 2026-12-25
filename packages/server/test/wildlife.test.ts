@@ -6,7 +6,7 @@ import { addHerd, count, faunaDaily, faunaTick, fell, shoot } from '../src/sim/f
 import { capacity, forageDaily, graze, sense } from '../src/sim/habitat.ts';
 import { upstream } from '../src/sim/journeys.ts';
 import { deserialize, serialize, type World } from '../src/sim/world.ts';
-import { run, withPlayer } from './helpers.ts';
+import { run, same, withPlayer } from './helpers.ts';
 
 /** Nature alone: animals live their days without the cost of running cities. */
 const wild = (w: World, days: number) => {
@@ -232,7 +232,7 @@ describe('équilibre', () => {
     }
     expect(w.eco.t.length).toBeGreaterThan(60);
     const again = deserialize(serialize(w));
-    expect(serialize(again)).toBe(serialize(w));
+    same(serialize(again), serialize(w));
   });
   it('sans animaux dans les options, la région finit par se vider', () => {
     const w = createWorld(7);

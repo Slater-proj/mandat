@@ -21,7 +21,7 @@ import { questAct } from '../src/sim/quest.ts';
 import { Rng } from '../src/sim/rng.ts';
 import { roleAct } from '../src/sim/roles.ts';
 import { type City, deserialize, serialize, type World } from '../src/sim/world.ts';
-import { withPlayer } from './helpers.ts';
+import { same, withPlayer } from './helpers.ts';
 
 /** Plausible names for the free-text fields: pure noise would only ever test the refusals. */
 const WORDS: Record<string, string[]> = {
@@ -162,7 +162,7 @@ describe('robustesse', () => {
       }
       check(w, 'la fin');
       const s = serialize(w);
-      expect(serialize(deserialize(s))).toBe(s);
+      same(serialize(deserialize(s)), s);
     },
     120000,
   );

@@ -5,7 +5,7 @@ import { apply } from '../src/sim/commands.ts';
 import { lineFor, routesDaily } from '../src/sim/routes.ts';
 import { refreshLines, transportDaily } from '../src/sim/transport.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
-import { run, withPlayer } from './helpers.ts';
+import { run, same, withPlayer } from './helpers.ts';
 
 /** A straight street on flat ground, with a depot at one end. */
 function street(seed = 42) {
@@ -101,10 +101,10 @@ describe('les lignes tracées à la main', () => {
     apply(w, c, { k: 'route', type: 'bus', stops });
     run(w, 2);
     const a = deserialize(serialize(w));
-    expect(serialize(a)).toBe(serialize(w));
+    same(serialize(a), serialize(w));
     run(w, 1);
     run(a, 1);
-    expect(serialize(a)).toBe(serialize(w));
+    same(serialize(a), serialize(w));
   });
   it('changer le tracé remet le compteur de chaque arrêt à zéro', () => {
     const { w, c, at, stops } = street();

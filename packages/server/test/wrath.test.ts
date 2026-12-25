@@ -6,7 +6,7 @@ import { answerThreat, powersDaily, powersTick, talkOdds, threaten } from '../sr
 import { questAct } from '../src/sim/quest.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
 import { brew, raging, strain } from '../src/sim/wrath.ts';
-import { run, withPlayer } from './helpers.ts';
+import { run, same, withPlayer } from './helpers.ts';
 
 /** The same grown town for every disaster, so that only the sky differs. */
 const town = (() => {
@@ -102,7 +102,7 @@ describe('grandes catastrophes', () => {
     const again = deserialize(serialize(w));
     run(w, 1);
     run(again, 1);
-    expect(serialize(again)).toBe(serialize(w));
+    same(serialize(again), serialize(w));
   });
 });
 

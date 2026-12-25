@@ -17,7 +17,7 @@ import { upgrade } from '../src/sim/files.ts';
 import { waitText } from '../src/sim/sites.ts';
 import { abandon, restore } from '../src/sim/works.ts';
 import { type Building, type City, deserialize, serialize, type World } from '../src/sim/world.ts';
-import { run, sound, withPlayer } from './helpers.ts';
+import { run, same, sound, withPlayer } from './helpers.ts';
 
 const town = () => {
   const w = createWorld(42),
@@ -226,7 +226,7 @@ describe('chantiers', () => {
     const v = deserialize(serialize(w));
     hours(w, 40);
     hours(v, 40);
-    expect(serialize(v)).toBe(serialize(w));
+    same(serialize(v), serialize(w));
   });
   it('un joueur débutant voit son premier bâtiment ouvrir en deux jours', () => {
     const { w, c } = withPlayer();

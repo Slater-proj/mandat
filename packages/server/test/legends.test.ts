@@ -32,7 +32,7 @@ import { impose } from '../src/sim/nature.ts';
 import { Rng } from '../src/sim/rng.ts';
 import { migrate20, newLore } from '../src/sim/upgrade21.ts';
 import { deserialize, serialize, type World } from '../src/sim/world.ts';
-import { run, withPlayer } from './helpers.ts';
+import { run, same, withPlayer } from './helpers.ts';
 
 /** Lives the legends alone, for years, without the rest of the world: days pass, the sky changes, nobody moves. */
 function years(w: World, n: number, seen = true) {
@@ -295,7 +295,7 @@ describe('légendes : sauvegarde et simulation', () => {
     expect(conjure(a, '', 80, 80, 80).ok).toBe(true);
     const b = deserialize(serialize(a));
     for (const w of [a, b]) run(w, 6);
-    expect(serialize(b)).toBe(serialize(a));
+    same(serialize(b), serialize(a));
     expect(a.lore.n).toBeGreaterThan(0);
   }, 60_000);
 

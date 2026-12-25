@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { serialize } from '../src/sim/world.ts';
 import { twin } from '../src/twin.ts';
 import { Tickets, visitor, webServer } from '../src/web.ts';
-import { run, withPlayer } from './helpers.ts';
+import { run, same, withPlayer } from './helpers.ts';
 
 const web = fs.mkdtempSync(path.join(os.tmpdir(), 'mandat-web-')),
   tickets = new Tickets(),
@@ -91,7 +91,7 @@ describe('jumeau numérique', () => {
     const before = serialize(w);
     const r = await twin(w, c.id, { k: 'tax', income: 25, property: 25, business: 25 });
     expect(r.ok).toBe(true);
-    expect(serialize(w)).toBe(before);
+    same(serialize(w), before);
     const people = r.gaps.find((g) => g.k === 'pop')!,
       trust = r.gaps.find((g) => g.k === 'trust')!;
     // Crushing taxes: everybody can guess, the twin must know. Whether they pay depends on how many people stay.

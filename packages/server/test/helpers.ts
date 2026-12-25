@@ -51,3 +51,21 @@ export function sound(w: World) {
   for (const c of w.cities) if (c.founded) expect(w.of(c.id, 'hall'), c.name).toHaveLength(1);
   for (const u of w.units.values()) expect(w.cities[u.city].founded).toBe(true);
 }
+/** First places where two saved worlds differ, as paths. */
+function gaps(a: unknown, b: unknown, path = '', out: string[] = []): string[] {
+  if (out.length > 5 || Object.is(a, b)) return out;
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const [p, q] = [a as Record<string, unknown>, b as Record<string, unknown>];
+    for (const k of new Set([...Object.keys(p), ...Object.keys(q)])) gaps(p[k], q[k], `${path}.${k}`, out);
+  } else out.push(`${path} : ${String(JSON.stringify(a)).slice(0, 60)} / ${String(JSON.stringify(b)).slice(0, 60)}`);
+  return out;
+}
+/**
+ * Are two saves the same, to the last byte? Handing two strings of several megabytes to `toBe` would keep the runner
+ * busy for minutes on the one day they differ: this names the first differences instead.
+ */
+export function same(a: string, b: string) {
+  if (a === b) return;
+  const l = gaps(JSON.parse(a), JSON.parse(b));
+  expect.fail(`Deux sauvegardes différentes :\n${l.join('\n') || 'même contenu, dans un autre ordre'}`);
+}

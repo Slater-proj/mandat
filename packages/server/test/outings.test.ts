@@ -19,7 +19,7 @@ import { describe, expect, it } from 'vitest';
 import { step } from '../src/sim/engine.ts';
 import { goingOut, party, pay, stay, takings } from '../src/sim/outings.ts';
 import { type Building, deserialize, serialize, type World } from '../src/sim/world.ts';
-import { run, withPlayer } from './helpers.ts';
+import { run, same, withPlayer } from './helpers.ts';
 
 /** A town of a month with every venue open, grown once and copied for each test. */
 const grown = (() => {
@@ -65,7 +65,9 @@ const go = (w: World, ticks: number, each?: () => void) => {
   }
 };
 const visitors = (w: World, city: number) =>
-  [...w.people(city)].filter((a) => a.act === 'leisure' && (w.buildings.get(a.at)?.type ?? '') in VENUES);
+  [...w.people(city)].filter(
+    (a) => a.act === 'leisure' && !w.onTheWay(a.id) && (w.buildings.get(a.at)?.type ?? '') in VENUES,
+  );
 
 describe('sorties', () => {
   it('chaque lieu a son métier, ses heures, son prix et son public', () => {
@@ -152,6 +154,6 @@ describe('sorties', () => {
     const x = deserialize(serialize(w));
     go(w, 60);
     go(x, 60);
-    expect(serialize(x)).toBe(serialize(w));
+    same(serialize(x), serialize(w));
   });
 });

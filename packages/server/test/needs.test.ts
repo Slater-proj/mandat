@@ -4,7 +4,7 @@ import { family, step } from '../src/sim/engine.ts';
 import { classOf, gradeFor } from '../src/sim/estate.ts';
 import { call, crave, fedUp, homeNeeds, market, needsDaily, needsLayer, sale, storeys } from '../src/sim/needs.ts';
 import { deserialize, serialize, type World } from '../src/sim/world.ts';
-import { run, sound, withPlayer } from './helpers.ts';
+import { run, same, sound, withPlayer } from './helpers.ts';
 
 /** A small town with houses, water, light and families, run by its player. */
 function town(homes = 14) {
@@ -184,12 +184,12 @@ describe('besoins par classe', () => {
     run(w, 3);
     const s = serialize(w),
       v = deserialize(s);
-    expect(serialize(v) === s).toBe(true);
+    same(serialize(v), s);
     for (let k = 0; k < 300; k++) {
       step(w, { present: () => false });
       step(v, { present: () => false });
     }
-    expect(serialize(v) === serialize(w)).toBe(true);
+    same(serialize(v), serialize(w));
     sound(w);
     // A save of version 20 knows nothing of needs.
     const old = JSON.parse(s);

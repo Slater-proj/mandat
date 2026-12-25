@@ -4,7 +4,7 @@ import { BUILDINGS, LOTS, POLICIES, PROMISES, SCHOOLS, STANCES, TECHS } from '@m
 import { describe, expect, it } from 'vitest';
 import { questAct } from '../src/sim/quest.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
-import { run } from './helpers.ts';
+import { run, same } from './helpers.ts';
 
 /** Real save written by version 0.2, with French identifiers in every place that used them. */
 const load = (v = 2) =>
@@ -30,7 +30,7 @@ describe('migration des sauvegardes', () => {
     run(w, 5);
     expect(w.agents.size).toBeGreaterThan(200);
     const again = deserialize(serialize(w));
-    expect(serialize(again)).toBe(serialize(w));
+    same(serialize(again), serialize(w));
   });
   it('une partie 0.3 gagne le gaz, les rails et la météo à prévisions', () => {
     const w = load(3);
@@ -42,7 +42,7 @@ describe('migration des sauvegardes', () => {
     run(w, 3);
     expect(w.weather.next.length).toBeGreaterThan(1);
     const again = deserialize(serialize(w));
-    expect(serialize(again)).toBe(serialize(w));
+    same(serialize(again), serialize(w));
   });
   it('une partie 0.4 garde ses animaux, un par un, et retrouve ses réseaux sous les routes', () => {
     const raw = JSON.parse(
@@ -60,7 +60,7 @@ describe('migration des sauvegardes', () => {
       expect(w.of(c.id, 'res').filter((b) => b.on).length).toBeGreaterThanOrEqual(lit[i] * 0.9);
     });
     const again = deserialize(serialize(w));
-    expect(serialize(again)).toBe(serialize(w));
+    same(serialize(again), serialize(w));
   });
   it('une partie 0.5 se dote d’un conseil, d’une gazette et de rumeurs', () => {
     const w = load(5),
@@ -76,7 +76,7 @@ describe('migration des sauvegardes', () => {
       expect(c.papers.length).toBeGreaterThan(0);
     }
     const again = deserialize(serialize(w));
-    expect(serialize(again)).toBe(serialize(w));
+    same(serialize(again), serialize(w));
   });
   it('une partie 0.6 ouvre la campagne, les défis et les ambitions à ses joueurs', () => {
     const w = load(6),
@@ -86,7 +86,7 @@ describe('migration des sauvegardes', () => {
     run(w, 3);
     expect(p.feats).toContain('village');
     const again = deserialize(serialize(w));
-    expect(serialize(again)).toBe(serialize(w));
+    same(serialize(again), serialize(w));
   });
   it('une partie 0.7 garde ses parcelles d’origine et reçoit un régime et un état-major', () => {
     const w = load(7);
@@ -103,7 +103,7 @@ describe('migration des sauvegardes', () => {
     run(w, 4);
     expect(w.agents.size).toBeGreaterThan(n * 0.9);
     const again = deserialize(serialize(w));
-    expect(serialize(again)).toBe(serialize(w));
+    same(serialize(again), serialize(w));
   });
   it('une partie 0.8 commence sans dette, sans quartier et sans ligne tracée', () => {
     const w = load(8);
@@ -118,7 +118,7 @@ describe('migration des sauvegardes', () => {
     expect(w.agents.size).toBeGreaterThan(n * 0.9);
     for (const c of w.cities) if (c.pop > 60 && !c.player) expect(c.vision.speech).not.toBe('');
     const again = deserialize(serialize(w));
-    expect(serialize(again)).toBe(serialize(w));
+    same(serialize(again), serialize(w));
   });
   it('une partie 0.9 découvre son sous-sol, le marché mondial et ses nouveaux entrepôts', () => {
     const w = load(9),
@@ -138,7 +138,7 @@ describe('migration des sauvegardes', () => {
     run(w, 4);
     expect(w.agents.size).toBeGreaterThan(n * 0.9);
     const again = deserialize(serialize(w));
-    expect(serialize(again)).toBe(serialize(w));
+    same(serialize(again), serialize(w));
   });
   it('une partie des débuts de la 1.0 garde son relief et n’a pas de lieux nommés', () => {
     const w = load(10);
@@ -147,7 +147,7 @@ describe('migration des sauvegardes', () => {
     expect(Buffer.from(w.height).toString('base64')).toBe(JSON.parse(raw).layers.height);
     run(w, 2);
     const again = deserialize(serialize(w));
-    expect(serialize(again)).toBe(serialize(w));
+    same(serialize(again), serialize(w));
   });
   it('une partie 1.1 reçoit son ciel à part, sans changer d’heure ni de saison', () => {
     const w = load(12);
@@ -157,7 +157,7 @@ describe('migration des sauvegardes', () => {
     expect([...w.players.values()].some((p) => w.cities[p.city]?.player === p.id)).toBe(true);
     run(w, 2);
     const again = deserialize(serialize(w));
-    expect(serialize(again)).toBe(serialize(w));
+    same(serialize(again), serialize(w));
   });
   it('une partie 1.0 retrouve ses soldats, calmes', () => {
     const w = load(11);
@@ -165,7 +165,7 @@ describe('migration des sauvegardes', () => {
     for (const u of w.units.values()) expect(u.sup).toBe(0);
     run(w, 2);
     const again = deserialize(serialize(w));
-    expect(serialize(again)).toBe(serialize(w));
+    same(serialize(again), serialize(w));
   });
   it('une partie 1.3 découvre le stationnement, rues vides au premier matin', () => {
     const w = load(16);
@@ -177,7 +177,7 @@ describe('migration des sauvegardes', () => {
     // Same traffic jams, same drivers going round in circles: the same future.
     run(w, 1);
     run(again, 1);
-    expect(serialize(again)).toBe(serialize(w));
+    same(serialize(again), serialize(w));
   });
   it('une partie 1.4 garde ses voitures garées, et chacun rentre avec la sienne', () => {
     const w = load(17);
@@ -187,7 +187,7 @@ describe('migration des sauvegardes', () => {
     const again = deserialize(serialize(w));
     run(w, 1);
     run(again, 1);
-    expect(serialize(again)).toBe(serialize(w));
+    same(serialize(again), serialize(w));
   });
   it('une partie 1.5 reçoit des vélos en libre-service si la ville les vote', () => {
     const w = load(18),
@@ -199,7 +199,7 @@ describe('migration des sauvegardes', () => {
     const again = deserialize(serialize(w));
     run(w, 1);
     run(again, 1);
-    expect(serialize(again)).toBe(serialize(w));
+    same(serialize(again), serialize(w));
   });
   it('une partie d’avant la 1.6 a des rues déjà vécues, et garde ses petites parcelles', () => {
     const w = load(19);
@@ -213,7 +213,7 @@ describe('migration des sauvegardes', () => {
     const again = deserialize(serialize(w));
     run(w, 1);
     run(again, 1);
-    expect(serialize(again)).toBe(serialize(w));
+    same(serialize(again), serialize(w));
   });
   it('une partie 1.7 continue sans rien perdre', () => {
     const w = load(20);
@@ -225,6 +225,6 @@ describe('migration des sauvegardes', () => {
     const again = deserialize(serialize(w));
     run(w, 1);
     run(again, 1);
-    expect(serialize(again)).toBe(serialize(w));
+    same(serialize(again), serialize(w));
   });
 });

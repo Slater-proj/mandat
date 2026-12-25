@@ -6,7 +6,7 @@ import { command } from '../src/sim/tactics.ts';
 import { atWar, boom, declareWar, endWar, enlist, hurt, warTick } from '../src/sim/war.ts';
 import { layOut, playOut } from '../src/sim/wargame.ts';
 import { type Building, deserialize, serialize, type Unit, unitDTO, type World } from '../src/sim/world.ts';
-import { run, sound, withPlayer } from './helpers.ts';
+import { run, same, sound, withPlayer } from './helpers.ts';
 
 let base = '';
 beforeAll(() => {
@@ -124,7 +124,7 @@ describe('tenir un bâtiment', () => {
   it('les murs protègent, et prennent les coups à la place', () => {
     const loss = (inside: boolean, luck: number) => {
       const { w } = scene();
-      for (let i = 0; i < luck; i++) w.rng.next();
+      w.rng.state = Math.imul(luck + 1, 0x9e3779b1) >>> 0;
       const b = home(w, 0),
         u = inside ? dug(w, 0, b) : post(w, 0, 'inf', ...door(b)),
         hp = b.hp,
@@ -183,7 +183,7 @@ describe('tenir un bâtiment', () => {
       for (let s = 0; s < 8; s++) {
         const { w, b: them } = scene();
         w.rng.range(0, s + 1);
-        for (let i = 0; i < s; i++) w.rng.next();
+        w.rng.state = Math.imul(s + 1, 0x9e3779b1) >>> 0;
         const b = home(w, 0);
         dug(w, 0, b);
         const l = Array.from({ length: n }, () => post(w, 1, 'inf', ...door(b)));
@@ -224,7 +224,7 @@ describe('tenir un bâtiment', () => {
     const v = deserialize(serialize(w));
     run(w, 1);
     run(v, 1);
-    expect(serialize(v)).toBe(serialize(w));
+    same(serialize(v), serialize(w));
   });
 });
 

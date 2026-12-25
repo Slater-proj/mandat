@@ -27,7 +27,7 @@ import { goesHunting, inSeason, outing, raid, rescued, wildDaily } from '../src/
 import { makeAgent } from '../src/sim/people.ts';
 import { tend } from '../src/sim/ranger.ts';
 import { type City, deserialize, serialize, type World } from '../src/sim/world.ts';
-import { run, sound, withPlayer } from './helpers.ts';
+import { run, same, sound, withPlayer } from './helpers.ts';
 
 const noon = (w: World, day = w.day) => {
   w.tick = day * TICKS_PER_DAY + 12 * TICKS_PER_HOUR;
@@ -427,7 +427,7 @@ describe('maires et sauvegarde', () => {
     for (let i = 0; i < 9 * TICKS_PER_HOUR; i++) step(w, { present: () => false });
     const o = deserialize(serialize(w));
     for (const q of [w, o]) run(q, 2);
-    expect(serialize(o)).toBe(serialize(w));
+    same(serialize(o), serialize(w));
     sound(w);
     faunaTick(w);
   });

@@ -9,7 +9,7 @@ import { grudge, heritageDaily, mainFaith, taste } from '../src/sim/heritage.ts'
 import { makeAgent } from '../src/sim/people.ts';
 import { canDeclare, declareWar, endWar } from '../src/sim/war.ts';
 import { type City, deserialize, serialize, type World } from '../src/sim/world.ts';
-import { run, withPlayer, YEAR } from './helpers.ts';
+import { run, same, withPlayer, YEAR } from './helpers.ts';
 
 const mean = (w: World, c: City, i: number) => {
   let n = 0,
@@ -185,7 +185,7 @@ describe('domination', () => {
   });
   it('se sauvegarde à l’identique', () => {
     const { w } = colony();
-    expect(serialize(deserialize(serialize(w)))).toBe(serialize(w));
+    same(serialize(deserialize(serialize(w))), serialize(w));
   });
 });
 
@@ -201,5 +201,5 @@ it('une partie 1.2 reçoit cultures, mentalités et récits, et garde ses rancun
   }
   run(w, 2);
   expect(w.cities[1].feuds[0].city).toBe(2);
-  expect(serialize(deserialize(serialize(w)))).toBe(serialize(w));
+  same(serialize(deserialize(serialize(w))), serialize(w));
 });

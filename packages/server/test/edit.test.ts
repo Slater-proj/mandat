@@ -5,7 +5,7 @@ import { apply } from '../src/sim/commands.ts';
 import { godApply } from '../src/sim/god.ts';
 import { storm } from '../src/sim/hazards.ts';
 import { serialize, type World } from '../src/sim/world.ts';
-import { run, withPlayer } from './helpers.ts';
+import { run, same, withPlayer } from './helpers.ts';
 
 /** A town with money, and everything it builds ready at once. */
 const rich = () => {
@@ -202,7 +202,7 @@ describe('annuler et rétablir', () => {
       left = c.money;
     expect(left).toBeLessThan(money);
     expect(apply(w, c, { k: 'undo' }, p).ok).toBe(true);
-    expect(serialize(w)).toBe(before);
+    same(serialize(w), before);
     expect(apply(w, c, { k: 'undo' }, p).msg).toBe('Rien à annuler');
     apply(w, c, { k: 'redo' }, p);
     expect([...w.height]).toEqual([...after]);

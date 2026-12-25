@@ -17,7 +17,7 @@ import { apply } from '../src/sim/commands.ts';
 import { family } from '../src/sim/engine.ts';
 import { met, questAct, questDTO, questsDaily } from '../src/sim/quest.ts';
 import { deserialize, type Player, serialize, staked, type World } from '../src/sim/world.ts';
-import { run, withPlayer } from './helpers.ts';
+import { run, same, withPlayer } from './helpers.ts';
 
 const always = () => true;
 /** Lets a day of objectives pass without simulating the city. */
@@ -341,7 +341,7 @@ describe('ambitions et monuments', () => {
     questAct(w, p, { k: 'scene', choice: 1 });
     run(w, 3);
     const s = serialize(w);
-    expect(serialize(deserialize(s))).toBe(s);
+    same(serialize(deserialize(s)), s);
     expect(deserialize(s).players[0].quest).toEqual(p.quest);
   });
 });
