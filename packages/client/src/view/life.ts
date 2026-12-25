@@ -20,10 +20,12 @@ import * as T from 'three';
 import { on, S } from '../state.ts';
 import { wake } from './boats.ts';
 import { Raw } from './build.ts';
+import { Convoys } from './convoy.ts';
 import { Dust, disc, fireball, soft } from './dust.ts';
 import { CLOSE_UP, Field, type PutVehicle } from './field.ts';
 import { FOLK, GAIT, stroll } from './gaits.ts';
 import { Gale } from './gale.ts';
+import { Garrisons } from './garrison.ts';
 import { PENS, rides } from './leisure.ts';
 import { Menagerie } from './menagerie.ts';
 import { gear, MAST } from './models.ts';
@@ -356,6 +358,23 @@ export class Life {
     const dust = new Dust(v.scene);
     this.field = new Field(v.scene, dust, (x, z) => Math.max(SEA, v.yRoad(x, z)) - 0.02);
     this.yards = new Yards(v.scene, mat, v);
+    this.garrisons = new Garrisons(
+      v.scene,
+      dust,
+      {
+        shape: (id) => v.shape(id),
+        base: (b) => v.yBase(b.x, b.y, b.n),
+        tall: (b) => v.tall(b),
+        facing: (b) => v.facing(b),
+      },
+      (x, y, z, r, sec) => this.field.muzzle(x, y, z, r, sec),
+    );
+    this.convoys = new Convoys(
+      v.scene,
+      mat,
+      (x, z) => v.yRoad(x, z),
+      (x, z) => v.yAt(x, z),
+    );
     this.ruins = new Ruins(v.scene, mat, () => v.shell(), v, dust);
     this.rockets = new Rockets(v.scene, dust, (x, z) => Math.max(SEA, v.yAt(x, z)));
     this.gale = new Gale(v.scene, dust, (x, z) => Math.max(SEA, v.yAt(x, z)));
@@ -382,9 +401,12 @@ export class Life {
       for (const f of (l ?? []) as FxDTO[]) this.boom(f);
     });
   }
+  readonly garrisons: Garrisons;
+  private convoys: Convoys;
   private rockets: Rockets;
   private boom(f: FxDTO) {
-    this.field.hear(f, performance.now() / 1000);
+    const window = this.garrisons.hear(f, performance.now() / 1000);
+    if (!window) this.field.hear(f, performance.now() / 1000);
     const t = performance.now() / 1000 + Math.random() * 0.5;
     if (this.fx.length > 160) this.fx.shift();
     const g = (x: number, y: number) => Math.max(SEA, this.v.yAt(x, y)) + 0.12;
@@ -393,11 +415,11 @@ export class Life {
       this.fx.push({
         k: 'shot',
         t,
-        x: f.x,
-        y: g(f.x, f.y),
-        z: f.y,
+        x: window?.x ?? f.x,
+        y: window ? window.y + 0.06 : g(f.x, f.y),
+        z: window?.z ?? f.y,
         X: f.X,
-        Y: f.u === 'sam' ? 6 : g(f.X, f.Y),
+        Y: f.u === 'sam' ? 6 : (this.garrisons.height(f.X, f.Y) ?? g(f.X, f.Y)),
         Z: f.Y,
         r: 0,
         arc: hi,
@@ -409,6 +431,7 @@ export class Life {
       if (this.v.paving.length < 40) this.v.paving.push({ x: f.x, z: f.y, till: sec + 45 });
       return;
     }
+    if (f.k === 'smoke') return this.garrisons.fumes(f.id ?? 0, sec);
     if (f.k === 'nuke') return this.rockets.nuke(f.x, f.y, sec);
     if (f.k === 'launch') return this.rockets.launch(f.x, f.y, sec, f.r);
     if ((f.k === 'collapse' || f.k === 'raze') && f.id) {
@@ -644,6 +667,7 @@ export class Life {
   }
   update(sec: number, night: number) {
     this.rockets.update(sec);
+    this.convoys.update(this.v.below);
     this.shake = Math.max(this.shake, this.rockets.shake * 0.9);
     this.ruins.update(sec);
     for (const [x, z, k] of this.ruins.shocks) {
@@ -1178,7 +1202,14 @@ export class Life {
     this.v.cast.reach = close ? 12 : 5;
     this.field.foot = on ? 1 : Math.min(1, Math.max(0.68, 0.68 + (this.v.zoom - 11) * 0.03));
     this.field.people.begin();
+    this.garrisons.begin();
     for (const u of S.units.values()) {
+      if (u.b) {
+        // Drawn at the windows of its building; its badge floats over the roof, next to those of its comrades.
+        [u.X, u.Y, u.Z] = this.garrisons.badge(u, sc);
+        u.up = 0;
+        continue;
+      }
       const f = Math.min(1, (pn - u.at) / Math.max(60, S.ms || 60)),
         led = this.v.pilot.led(u.i),
         x = led ? led.x : u.px + (u.x - u.px) * f,
@@ -1215,6 +1246,7 @@ export class Life {
       u.Y = y;
       u.Z = z;
     }
+    this.garrisons.draw(this.field.people, sec, dt, near, sc * this.field.foot, this.v.zoom, (c) => TEAM[c % 4]);
     this.v.pilot.pose(this.field.people);
     this.field.finish(sec, sc, near, put, (c) => TEAM[c % 4]);
     this.field.people.end(this.v.below);
@@ -1233,12 +1265,30 @@ export class Life {
       ns = 0;
     for (const u of S.units.values()) {
       const on = S.sel.has(u.i);
-      if (on && nr < 200) {
+      if (on && u.b && nr < 200) {
+        // On the ground in front of its door.
+        const b = S.buildings.get(u.b);
+        if (b) {
+          const r = 0.3,
+            a = this.v.facing(b),
+            d = b.n / 2 + 0.1;
+          this.m4.compose(
+            this.p.set(
+              b.x + b.n / 2 + Math.sin(a) * d,
+              this.v.yBase(b.x, b.y, b.n) + 0.05,
+              b.y + b.n / 2 + Math.cos(a) * d,
+            ),
+            this.q.identity(),
+            this.s.set(r, 1, r),
+          );
+          this.rings.setMatrixAt(nr++, this.m4);
+        }
+      } else if (on && nr < 200) {
         const r = (u.k === 'ship' || u.k === 'heavy' || u.k === 'air' ? 0.42 : 0.3) * sc;
         this.m4.compose(this.p.set(u.X, u.Y - u.up + 0.02, u.Z), this.q.identity(), this.s.set(r, 1, r));
         this.rings.setMatrixAt(nr++, this.m4);
       }
-      if (!near || !(on || (war && u.h < 100)) || nb > 596) continue;
+      if (!near || !(on || u.b || (war && u.h < 100)) || nb > 596) continue;
       const w = 0.42 * z,
         y = u.Y + (UNITS[u.k].skin === 'foot' ? 0.14 * sc + 0.2 * z : 0.34 * sc),
         bar = (len: number, h: number, off: number, c: string, up = 0) => {

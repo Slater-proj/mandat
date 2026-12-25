@@ -53,6 +53,7 @@ import { skyTick } from './nature.ts';
 import { orbitDaily } from './orbit.ts';
 import { makeAgent } from './people.ts';
 import { pioneersDaily } from './pioneers.ts';
+import { lootDaily, lootHourly } from './plunder.ts';
 import { install, newDeputy, personaOf, politicsDaily } from './politics.ts';
 import { powersDaily, powersTick } from './powers.ts';
 import { progressDaily } from './progress.ts';
@@ -288,6 +289,7 @@ export function step(w: World, o: EngineOpts) {
     if ((w.tick / TICKS_PER_HOUR) % 24 === SITE_DAY[0]) crewsOut(w);
     cartHourly(w, (w.tick / TICKS_PER_HOUR) % 24);
     sitesHourly(w);
+    lootHourly(w);
     wrathHourly(w);
     feteHourly(w);
     produce(w);
@@ -335,6 +337,7 @@ const REGION: Job[] = [
     wearDaily(w);
     renewalDaily(w);
     treatiesDaily(w);
+    lootDaily(w);
   },
   transportDaily,
   (w, o) => {

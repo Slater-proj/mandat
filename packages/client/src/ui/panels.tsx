@@ -61,11 +61,13 @@ import { Crafts } from './crafts.tsx';
 import { Desk, Economy, Treaties } from './desk.tsx';
 import { Evolve, Recruit } from './evolve.tsx';
 import { Face } from './face.tsx';
+import { Garrison } from './garrison.tsx';
 import { Folk, Roots } from './heritage.tsx';
 import { Me } from './home.tsx';
 import { Nature, Population } from './life.tsx';
 import { Heirlooms, HomeNeeds, Listing, Needs } from './needs.tsx';
 import { Counsel, Loans, Quarters, Vision } from './plan.tsx';
+import { Spoils } from './plunder.tsx';
 import { Chroniques, Defense, Exil, Gestures, Habits, Recherche, Talk, Urbanisme } from './power.tsx';
 import { Quests } from './quest.tsx';
 import { Regime } from './regime.tsx';
@@ -1464,6 +1466,8 @@ export function Info({ view }: { view: View }) {
         <p class={`state ${b.on ? '' : 'off'}`}>{b.on ? 'En service' : b.why || 'Hors service'}</p>
         {b.output && <p>{b.output}</p>}
         <Worksite key={`w${b.id}`} b={b} />
+        <Garrison id={b.id} />
+        <Spoils b={b} />
         <Estate id={b.id} />
         {b.beside && (
           <p class="state off">

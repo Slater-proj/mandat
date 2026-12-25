@@ -6,6 +6,7 @@
 import { type Command, cx, cy, idx, inMap, LEAD, type LeadRule, UNITS, VETERANCY, vetOf } from '@mandat/shared';
 import { atWar, blast, cell, d2, enemyOf, flies, hurt, inflict, isLand, mines, occupy, shelter } from './battle.ts';
 import { no, ok, type Result } from './commands.ts';
+import { stepOut } from './garrison.ts';
 import type { City, Unit, World } from './world.ts';
 
 interface Lead {
@@ -69,6 +70,8 @@ export function lead(w: World, c: City, q: Extract<Command, { k: 'lead' }>): Res
   if (land >= 0 && land !== c.id && land !== foe && !c.allies.includes(land))
     return no(`Demi-tour : ce territoire appartient à ${w.cities[land].name}`);
   let l = all(w).get(u.id);
+  // Led in person, a squad comes out first.
+  if (u.fort) stepOut(w, u);
   if (!l) all(w).set(u.id, (l = { x: u.x, y: u.y, s: 0, at: w.tick, until: 0, left: 0, nade: 0 }));
   else if (w.tick - l.at > SILENT) [l.x, l.y] = [u.x, u.y];
   l.at = w.tick;
@@ -101,7 +104,7 @@ function fire(w: World, u: Unit, l: Lead, r: LeadRule, foe: number, q: Extract<C
     skill = VETERANCY[vetOf(u.xp)].dmg;
   if (prey && prey.city === foe) {
     const k = UNITS[u.k].vs[UNITS[prey.k].skin] ?? 1;
-    if (!k || d2(from, prey) > r.range + 1 || (!r.arc && !clear(w, from, prey, 0))) return no('');
+    if (!k || d2(from, prey) > r.range + 1 || (!r.arc && !clear(w, from, prey, prey.fort))) return no('');
     l.left -= n;
     if (r.blast) blast(w, prey.x, prey.y, r.blast, r.dmg * skill, u);
     else inflict(w, u, prey, n * r.dmg * k * skill * shelter(w, prey));

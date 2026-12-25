@@ -7,6 +7,7 @@
 import {
   type Armour,
   type BType,
+  bastionOf,
   idx,
   MAP,
   type Posture,
@@ -16,6 +17,7 @@ import {
   UNITS,
 } from '@mandat/shared';
 import { enemyOf, fullHp, hall, isLand, isSea, mid, side } from './battle.ts';
+import { wallsOf } from './garrison.ts';
 import { clamp } from './rng.ts';
 import type { War, World } from './world.ts';
 
@@ -40,6 +42,8 @@ export const PLANS: Plan[] = [
   { now: 'hunt', later: [3, 'rush'] },
   { now: 'home', later: [4, 'rush'] },
 ];
+/** Half of the squads that defend their town hall do it from a window: what still reaches them, on average. */
+const NOOK = 0.7;
 interface Pawn {
   s: 0 | 1;
   x: number;
@@ -56,6 +60,10 @@ interface Pawn {
   gun: boolean;
   worth: number;
   foe: Pawn | null;
+  /** On foot: a house around its own town hall can take it in. Then the house it holds (-1: none) and what walls let through. */
+  foot: boolean;
+  roof: number;
+  cover: number;
 }
 interface Fort {
   s: 0 | 1;
@@ -69,6 +77,8 @@ interface Fort {
 }
 export interface Table {
   pawns: Pawn[];
+  /** Strength of the houses held at the start. */
+  roofs: { hp: number; bulk: number }[];
   forts: Fort[];
   works: [{ x: number; y: number }[], { x: number; y: number }[]];
   halls: [{ x: number; y: number }, { x: number; y: number }];
@@ -86,11 +96,15 @@ export function layOut(w: World, k: War, meet: Table['meet']): Table | null {
   const ids = [k.a, k.b],
     H = ids.map((id) => hall(w, id));
   if (!H[0] || !H[1]) return null;
-  const pawns: Pawn[] = [],
+  const roofs: Table['roofs'] = [],
+    held = new Map<number, number>(),
+    pawns: Pawn[] = [],
     forts: Fort[] = [];
   for (const u of w.units.values()) {
     if (!ids.includes(u.city) || isSea(u) || u.k === 'eng') continue;
-    const d = UNITS[u.k];
+    const d = UNITS[u.k],
+      b = u.fort ? w.buildings.get(u.fort) : undefined;
+    if (b && !held.has(b.id)) held.set(b.id, roofs.push({ hp: b.hp, bulk: 0.7 + b.n * 0.3 }) - 1);
     pawns.push({
       s: side(k, u.city) as 0 | 1,
       x: u.x,
@@ -99,7 +113,7 @@ export function layOut(w: World, k: War, meet: Table['meet']): Table | null {
       full: fullHp(u),
       // A squadron strikes about once a day: its bombs are spread over the hours.
       dmg: u.k === 'air' ? 0.6 : d.dmg,
-      range: d.range,
+      range: d.range + (b ? bastionOf(b).reach : 0),
       speed: d.speed,
       skin: d.skin,
       vs: d.vs,
@@ -107,6 +121,9 @@ export function layOut(w: World, k: War, meet: Table['meet']): Table | null {
       gun: u.k === 'art',
       worth: d.cost / 1000,
       foe: null,
+      foot: d.skin === 'foot',
+      roof: b ? held.get(b.id)! : -1,
+      cover: b ? wallsOf(w, u) : 1,
     });
   }
   for (const s of [0, 1] as const) {
@@ -130,6 +147,7 @@ export function layOut(w: World, k: War, meet: Table['meet']): Table | null {
   for (let i = 0; i < land.length; i++) land[i] = w.owner[i] === k.a + 1 ? 1 : w.owner[i] === k.b + 1 ? 2 : 0;
   return {
     pawns,
+    roofs,
     forts,
     works: ids.map((id) => WORKS.flatMap((t) => w.of(id, t).map(mid))) as Table['works'],
     halls: [mid(H[0]), mid(H[1])],
@@ -165,6 +183,7 @@ function go(p: Pawn, to: { x: number; y: number }, stop: number, pace: number) {
 export function playOut(T: Table, plans: [Plan, Plan]): number {
   const all = T.pawns.map((p) => ({ ...p })),
     forts = T.forts.map((f) => ({ ...f })),
+    roofs = T.roofs.map((f) => ({ ...f })),
     siege = [...T.siege],
     pace = [1, 1],
     start = [0, 0];
@@ -173,6 +192,15 @@ export function playOut(T: Table, plans: [Plan, Plan]): number {
     if (p.land) pace[p.s] = Math.min(pace[p.s], p.speed);
     start[p.s] += (p.worth * p.hp) / p.full;
   }
+  /** What walls let through: the house a squad holds, or one of those around its town hall when it defends it. */
+  const hidden = (e: Pawn, plan: Posture) =>
+    e.roof >= 0
+      ? roofs[e.roof].hp > 0
+        ? e.cover
+        : 1
+      : e.foot && plan === 'home' && gapTo(e, T.halls[e.s]) < 9
+        ? NOOK
+        : 1;
   for (let t = 0; t < AHEAD; t += STEP) {
     const day = t / TICKS_PER_DAY,
       post = plans.map((q) => (q.later && day >= q.later[0] ? q.later[1] : q.now));
@@ -201,8 +229,15 @@ export function playOut(T: Table, plans: [Plan, Plan]): number {
       if (p.foe) {
         const e = p.foe;
         if (p.gun) {
-          for (const o of live) if (o.s !== p.s && o.land && gapTo(o, e) < 1) o.hp -= p.dmg * 0.24 * (STEP / 6);
-        } else e.hp -= p.dmg * 0.43 * (STEP / 6) * (own ? 1.3 : 1) * (p.vs[e.skin] ?? 1);
+          for (const o of live)
+            if (o.s !== p.s && o.land && gapTo(o, e) < 1) o.hp -= p.dmg * 0.24 * (STEP / 6) * hidden(o, post[o.s]);
+        } else e.hp -= p.dmg * 0.43 * (STEP / 6) * (own ? 1.3 : 1) * (p.vs[e.skin] ?? 1) * hidden(e, post[e.s]);
+        // The house takes the rest, and falls on them in the end.
+        const q = e.roof >= 0 ? roofs[e.roof] : null;
+        if (q && q.hp > 0) {
+          q.hp -= (p.dmg * (p.gun ? 1 : 0.42 * (p.vs.wall ?? 1)) * (STEP / 6)) / q.bulk;
+          if (q.hp <= 0) for (const o of live) if (o.roof === e.roof) o.hp -= o.full * 0.85;
+        }
       } else if (post[p.s] !== 'home') {
         const f = forts.find((q) => q.s !== p.s && q.hp > 0 && gapTo(q, p) <= p.range + 0.6);
         if (f) f.hp -= (p.dmg * 0.8 * (p.vs.wall ?? 1) * (STEP / 9)) / f.bulk;
@@ -226,6 +261,8 @@ export function playOut(T: Table, plans: [Plan, Plan]): number {
     }
     live = live.filter((p) => p.hp > 0);
     for (const p of live) {
+      // Whoever holds a house stays in it as long as it stands.
+      if (p.roof >= 0 && roofs[p.roof].hp > 0 && (post[p.s] === 'home' || p.foe)) continue;
       const o = (1 - p.s) as 0 | 1,
         plan = post[p.s];
       if (p.foe && p.foe.hp > 0) {
@@ -263,9 +300,10 @@ export function playOut(T: Table, plans: [Plan, Plan]): number {
         let e: Pawn | null = null,
           ed = plan === 'hunt' ? 40 : 10;
         for (const x of live)
-          if (x.s === o && x.land && (plan === 'hunt' || x.range > 3)) {
+          if (x.s === o && x.land && (plan === 'hunt' || x.range > 3 || x.roof >= 0)) {
             const d = gapTo(x, p);
-            if (d < ed) {
+            // Windows fire further than the street: nobody stands under them without firing back.
+            if (d < (plan === 'hunt' || x.range > 3 ? ed : Math.min(ed, 4))) {
               ed = d;
               e = x;
             }

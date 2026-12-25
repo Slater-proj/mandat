@@ -24,6 +24,7 @@ import {
 import { die } from './city.ts';
 import { talent } from './crafts.ts';
 import { pit } from './crater.ts';
+import { batters, garrison, goIn, heldBy, wallsOf, within } from './garrison.ts';
 import { crouch, follow } from './lead.ts';
 import { lever } from './levers.ts';
 import { remember } from './people.ts';
@@ -106,6 +107,7 @@ const PINNED = 0.22,
 const onFoot = (u: Unit) => UNITS[u.k].skin === 'foot';
 /** How well a unit hides where it stands: 1 in the open, less behind something. Vehicles only trust walls. */
 export function shelter(w: World, t: Unit): number {
+  if (t.fort) return wallsOf(w, t);
   if (flies(t) || isSea(t)) return 1;
   const i = cell(t),
     X = cx(i),
@@ -267,8 +269,9 @@ export function boom(w: World, x: number, y: number, r: number, v: number, by = 
   if (v > 14) pit(w, x, y, Math.min(r * 0.8, 1 + v / 45), v);
   for (const u of w.units.values())
     if (u.k !== 'sub' && !flies(u) && u.city !== by && Math.hypot(u.x - x, u.y - y) < r) {
-      const kill = wound(w, u, v * 0.24);
-      if (from) learn(from, v * 0.24, kill);
+      const hit = v * 0.24 * (u.fort ? wallsOf(w, u) : 1),
+        kill = wound(w, u, hit);
+      if (from) learn(from, hit, kill);
     }
 }
 /** Experience of a unit that fires and survives. */
@@ -282,7 +285,7 @@ export function wound(w: World, u: Unit, v: number): boolean {
   // Flat on the ground, a squad offers less to bullets.
   if (onFoot(u)) {
     v *= u.sup > 0.6 ? 0.7 : crouch(w, u);
-    u.sup = Math.min(1, u.sup + (v / fullHp(u) / PINNED) * (vetOf(u.xp) ? 0.6 : 1));
+    u.sup = Math.min(1, u.sup + (v / fullHp(u) / PINNED) * (vetOf(u.xp) ? 0.6 : 1) * (u.fort ? 0.5 : 1));
   }
   u.hp -= v;
   if (u.hp > 0 || !w.units.has(u.id)) return false;
@@ -318,7 +321,8 @@ const pace = [1, 1, 1, 1];
 export function warTick(w: World) {
   if (!w.units.size) return;
   pace.fill(1);
-  for (const u of w.units.values()) if (isLand(u) && !u.ord) pace[u.city] = Math.min(pace[u.city], UNITS[u.k].speed);
+  for (const u of w.units.values())
+    if (isLand(u) && !u.ord && !u.fort) pace[u.city] = Math.min(pace[u.city], UNITS[u.k].speed);
   for (const k of w.wars) command(w, k);
   for (const u of [...w.units.values()]) {
     if (!w.units.has(u.id)) continue;
@@ -326,7 +330,8 @@ export function warTick(w: World) {
     if (u.sup) recover(u);
     if (follow(w, u)) continue;
     const k = atWar(w, u.city);
-    if (k) fight(w, u, k);
+    if (u.fort) garrison(w, u, k);
+    else if (k) fight(w, u, k);
     else if (u.ord) stroll(w, u);
     else if (u.mode !== 'base') goHome(w, u);
   }
@@ -337,12 +342,13 @@ export function warTick(w: World) {
     ])
       towers(w, w.cities[c], foe);
 }
-/** Nerves settle; comrades then dress the wounds of those still standing. The dead are only replaced at the base. */
+/** Nerves settle; comrades then dress the wounds of those still standing, more slowly in a cellar. The dead are only replaced at the base. */
 function recover(u: Unit) {
   u.sup = Math.max(0, u.sup - CALM);
-  if (u.sup || !onFoot(u)) return;
+  // Nothing left to dress wounds with after a day without supplies.
+  if (u.sup || !onFoot(u) || u.cut > 24) return;
   const man = fullHp(u) / MEN[u.k as 'inf'];
-  u.hp = Math.min(Math.ceil(u.hp / man) * man, u.hp + man * 0.5);
+  u.hp = Math.min(Math.ceil(u.hp / man) * man, u.hp + man * (u.fort ? 0.06 : 0.5));
 }
 const reach = (w: World, c: City) => (w.of(c.id, 'radar').some((b) => b.on) ? RADAR_REACH : 1);
 /** Fixed defences fire at whatever they are good at. No current, no shot. */
@@ -356,7 +362,8 @@ function towers(w: World, c: City, foe: number) {
         e = prey(w, at, foe, d.range * far, d.vs, true);
       if (!e) continue;
       shot(w, { ...at, k: t }, e.x, e.y);
-      wound(w, e, d.dmg * (d.vs[UNITS[e.k].skin] ?? 1) * w.rng.range(0.7, 1.2));
+      wound(w, e, d.dmg * (d.vs[UNITS[e.k].skin] ?? 1) * w.rng.range(0.7, 1.2) * (e.fort ? wallsOf(w, e) : 1));
+      if (e.fort) breach(w, e, d.dmg * (d.vs.foot ?? 1) * 0.3, c.id);
     }
   }
   if (w.tick % 3) return;
@@ -374,8 +381,13 @@ function towers(w: World, c: City, foe: number) {
       }
   }
 }
+/** What a shot meant for a garrison does to its building. */
+function breach(w: World, t: Unit, v: number, by: number) {
+  const b = w.buildings.get(t.fort);
+  if (b) hurt(w, b, v, by);
+}
 /** Best enemy in range: the one this weapon hurts most, weakened ones first. */
-function prey(
+export function prey(
   w: World,
   at: { x: number; y: number },
   foe: number,
@@ -394,7 +406,9 @@ function prey(
     if (!m) continue;
     const d = d2(at, e);
     if (d > range) continue;
-    const s = m * (1.4 - (0.6 * e.hp) / UNITS[e.k].hp) * (1.3 - (0.5 * d) / range);
+    let s = m * (1.4 - (0.6 * e.hp) / UNITS[e.k].hp) * (1.3 - (0.5 * d) / range);
+    // Bullets on a wall are wasted; whoever can break the wall has a reason to fire.
+    if (e.fort) s *= (vs.wall ?? 1) >= 1.1 ? 0.85 : 0.5;
     if (s > bs) {
       bs = s;
       best = e;
@@ -473,7 +487,16 @@ export function goHome(w: World, u: Unit) {
 function stroll(w: World, u: Unit) {
   const o = u.ord!;
   u.mode = 'route';
+  if (o.k === 'enter') {
+    if (!goIn(w, u, (b) => march(w, u, b.road >= 0 ? b.road : cell(mid(b)), UNITS[u.k].speed))) dig(u);
+    return;
+  }
   if (o.k !== 'hold' && arrive(w, u, UNITS[u.k].speed)) turn(u);
+}
+/** The order cannot be carried out any more: headquarters takes its squads back, the others hold the spot. */
+function dig(u: Unit) {
+  if (u.ord!.hq) u.ord = null;
+  else u.ord = { ...u.ord!, k: 'hold', x: Math.floor(u.x), y: Math.floor(u.y), dx: 0, dy: 0, foe: 0, target: 0 };
 }
 /** End of a leg: patrols go back where they came from, the others stay. */
 function turn(u: Unit) {
@@ -557,6 +580,7 @@ function sortie(w: World, u: Unit, foe: number) {
 export function inflict(w: World, u: Unit, t: Unit, v: number) {
   shot(w, u, t.x, t.y);
   learn(u, v, wound(w, t, v));
+  if (t.fort) breach(w, t, v * 0.5 * (UNITS[u.k].vs.wall ?? 1), u.city);
 }
 export function blast(w: World, x: number, y: number, r: number, v: number, u: Unit) {
   shot(w, u, x, y);
@@ -571,7 +595,7 @@ const SIDES = [
 /** What fighting on one's own land is worth. */
 const HOME = 1.3;
 /** Fires at a unit. */
-function engage(w: World, u: Unit, t: Unit) {
+export function engage(w: World, u: Unit, t: Unit) {
   const d = UNITS[u.k];
   u.cd = 6;
   shot(w, u, t.x, t.y);
@@ -593,6 +617,13 @@ function engage(w: World, u: Unit, t: Unit) {
       (d.vs[UNITS[t.k].skin] ?? 1) *
       VETERANCY[vetOf(u.xp)].dmg;
   learn(u, v, wound(w, t, v));
+  if (!t.fort) return;
+  // Smoke through the windows: those inside see nothing and cough.
+  if (u.k === 'eng') {
+    for (const o of within(w, t.fort)) o.sup = Math.max(o.sup, 0.85);
+    if (w.fx.length < 80) w.fx.push({ k: 'smoke', x: t.x, y: t.y, r: 1, id: t.fort });
+  }
+  breach(w, t, batters(u) * w.rng.range(0.7, 1.3), u.city);
 }
 /** Fires at a building. */
 function batter(w: World, u: Unit, b: Building) {
@@ -674,6 +705,10 @@ function obey(w: World, u: Unit, k: War, t: Unit | null, named?: Unit) {
     occupy(w, u, k);
   }
   if (!w.units.has(u.id)) return;
+  if (o.k === 'enter') {
+    if (!goIn(w, u, (b) => march(w, u, b.road >= 0 ? b.road : cell(mid(b)), d.speed))) dig(u);
+    return;
+  }
   if (o.foe) {
     // The prey is dead or gone: hold the ground it stood on.
     if (!named || named.city !== foe) {
@@ -684,7 +719,7 @@ function obey(w: World, u: Unit, k: War, t: Unit | null, named?: Unit) {
   }
   if (o.target) {
     const b = w.buildings.get(o.target);
-    if (!b || b.city !== foe) {
+    if (!b || !hostile(w, b, u.city, foe)) {
       o.target = 0;
       o.k = 'hold';
     } else if (gap(u, b) <= d.range) {
@@ -707,8 +742,11 @@ function obey(w: World, u: Unit, k: War, t: Unit | null, named?: Unit) {
   }
   if (arrive(w, u, d.speed)) turn(u);
 }
+/** Theirs, or ours with their soldiers in it. */
+export const hostile = (w: World, b: Building, me: number, foe: number) =>
+  b.city === foe ? heldBy(w, b.id) !== me : foe >= 0 && heldBy(w, b.id) === foe;
 /** From the unit to the closest wall of the building. */
-const gap = (u: { x: number; y: number }, b: Building) =>
+export const gap = (u: { x: number; y: number }, b: Building) =>
   Math.hypot(Math.max(b.x - u.x, 0, u.x - b.x - b.n), Math.max(b.y - u.y, 0, u.y - b.y - b.n));
 /** March on the enemy, following the posture chosen by the general. */
 function assault(w: World, u: Unit, k: War) {
@@ -818,7 +856,7 @@ function target(w: World, u: Unit, foe: number, r: number, armed: boolean, want 
       const id = w.at[idx(X + x, Y + y)];
       if (!id) continue;
       const b = w.buildings.get(id);
-      if (!b || b.city !== foe || b.type === 'park' || (armed && !TOWERS[b.type])) continue;
+      if (!b || b.city !== foe || b.type === 'park' || (armed && !TOWERS[b.type]) || heldBy(w, id) === u.city) continue;
       const q = Math.hypot(x, y);
       if (q > r) continue;
       const cat = BUILDINGS[b.type].cat,

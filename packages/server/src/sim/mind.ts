@@ -35,6 +35,7 @@ import { dayWork, workplace } from './builders.ts';
 import { call } from './calls.ts';
 import { shoot } from './fauna.ts';
 import { cycles, rackNear, rides } from './garage.ts';
+import { haven, heldBy } from './garrison.ts';
 import { crash, crashRisk, streets } from './hazards.ts';
 import { bent, gaitOf, reckless, warmth, zeal } from './humours.ts';
 import { lever } from './levers.ts';
@@ -342,9 +343,14 @@ export function decide(w: World, a: Agent) {
   why(a, 0, one);
   why(a, 1, two);
   why(a, 2, three);
-  const act = what[one],
-    place = where[one],
-    hours = long[one];
+  let act = what[one],
+    place = where[one];
+  const hours = long[one];
+  // Soldiers hold the place: people go where there are none.
+  if (place && w.wars.length && heldBy(w, place.id) >= 0) {
+    place = haven(w, a);
+    if (act === 'work' || act === 'study') act = 'shelter';
+  }
   reflect(w, a, c, f, actIndex(act));
   // Children are home before bedtime.
   const early = age < CHILD && h < BEDTIME && place !== home;
