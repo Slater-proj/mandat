@@ -20,6 +20,9 @@ const DO = {
   phone: [['phone'], ['phone'], 3],
   talk: [['talk', 'listen'], ['talkF', 'listen'], 3],
   cheer: [['cheer', 'clap'], ['cheer', 'clap'], 3],
+  hear: [['listen', 'idle'], ['listen', 'idleF'], 3],
+  speak: [['talk'], ['talkF'], 3],
+  boo: [['idle+boo'], ['idleF+boo'], 4],
   play: [['play'], ['play'], 3],
   sit: [['sit'], ['sit2'], 4],
   work: [['work', 'bench'], ['work'], 3],
@@ -46,6 +49,15 @@ const BENDS: Record<string, Bend> = {
     R_UpperArm: [-0.95, -0.2],
     L_Forearm: [-0.75, -0.25],
     R_Forearm: [-0.75, 0.25],
+  },
+  // Hands around the mouth, leaning in: whoever wants to be heard from the back row.
+  boo: {
+    Spine: [0.14],
+    Neck: [-0.18],
+    L_UpperArm: [-1.15, 0.12],
+    R_UpperArm: [-1.15, -0.12],
+    L_Forearm: [-1.75, -0.3],
+    R_Forearm: [-1.75, 0.3],
   },
   board: {
     Spine: [0.3],

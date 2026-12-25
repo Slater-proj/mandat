@@ -7,6 +7,7 @@
  */
 import { ADULT, MAP, REPLIES, RUMOURS, type RumourKind, type RumourReply } from '@mandat/shared';
 import { scandal } from './crime.ts';
+import { has } from './levers.ts';
 import { align, remember } from './people.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
@@ -131,14 +132,15 @@ export function rumoursDaily(w: World, c: City) {
   const mine = w.rumours.filter((r) => r.city === c.id),
     r = w.rng;
   // Doubt fades by itself, faster in a head that has seen other stories.
-  const n = new Map<number, [number, number, number[]]>(mine.map((q) => [q.id, [0, 0, [0, 0, 0, 0]]]));
+  const calm = has(c, 'press') ? 0.93 : 0.965,
+    n = new Map<number, [number, number, number[]]>(mine.map((q) => [q.id, [0, 0, [0, 0, 0, 0]]]));
   let pop = 0;
   for (const a of w.people(c.id)) {
     pop++;
     if (!a.rum.length) continue;
     a.rum = a.rum.filter((q) => n.has(q[0]));
     for (const q of a.rum) {
-      q[1] = Math.max(0, Math.round((q[1] * 0.965 - 0.3) * 10) / 10);
+      q[1] = Math.max(0, Math.round((q[1] * calm - 0.3) * 10) / 10);
       const k = n.get(q[0])!;
       k[0]++;
       if (q[1] >= 35) k[1]++;

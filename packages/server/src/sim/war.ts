@@ -25,6 +25,7 @@ import { fame, learn, lockOf, mayorOf, talent, unitLock } from './crafts.ts';
 import { openCrisis, rel } from './crises.ts';
 import { closed, heldBy, isFoot, nooks, roomLeft, stepOut, vacate } from './garrison.ts';
 import { belligerence, feudOf, grudge, tale } from './heritage.ts';
+import { has, lever } from './levers.ts';
 import { remember } from './people.ts';
 import { victory } from './plunder.ts';
 import { impeach } from './politics.ts';
@@ -42,7 +43,7 @@ export const might = (w: World, c: number) =>
 /** Units housed or under construction, and room for them, per kind of base. */
 export function slots(w: World, c: City): Record<Base, [number, number]> {
   const n = Object.fromEntries(BASES.map((b) => [b, 0])) as Record<Base, number>,
-    more = regimeAt(c.rule).slots;
+    more = regimeAt(c.rule).slots * lever(c, 'slots');
   for (const u of unitsOf(w, c.id)) if (w.buildings.get(u.base)?.type !== 'hall') n[UNITS[u.k].base]++;
   for (const q of c.queue) n[UNITS[q.k].base]++;
   return Object.fromEntries(
@@ -57,6 +58,7 @@ export const unitCost = (w: World, c: City, k: UnitKind) =>
       (c.stock.weapons >= armsFor(k) ? 0.68 : 1) *
       (talent(w, c, 'quarter') ? 0.88 : 1) *
       regimeAt(c.rule).army *
+      lever(c, 'units') *
       (c.policies.includes('conscription') && UNITS[k].skin === 'foot' ? 0.67 : 1) *
       (flies({ k } as Unit) && knows(c, 'drones') ? 0.7 : 1),
   );
@@ -95,7 +97,8 @@ export function unqueue(c: City, id: number): boolean {
 export function produce(w: World) {
   for (const c of w.cities) {
     if (!c.queue.length) continue;
-    const speed = regimeAt(c.rule).drill * (atWar(w, c.id) ? 1.6 : 1) * (talent(w, c, 'drill') ? 1.25 : 1),
+    const speed =
+        regimeAt(c.rule).drill * lever(c, 'drill') * (atWar(w, c.id) ? 1.6 : 1) * (talent(w, c, 'drill') ? 1.25 : 1),
       busy = new Set<number>();
     for (const q of [...c.queue]) {
       const b = w.buildings.get(q.base);
@@ -292,7 +295,10 @@ const stay = (u: Unit) => {
 
 /** Militia: volunteer citizens, raised for the length of a war and then returned to civilian life. Defending is easier than attacking. */
 export const militia = (c: City, defends: boolean) =>
-  Math.min(24, Math.floor((c.pop / (defends ? 80 : 170)) * (c.policies.includes('conscription') ? 2 : 1)));
+  Math.min(
+    24,
+    Math.floor((c.pop / (defends ? 80 : 170)) * (c.policies.includes('conscription') ? 2 : 1) * lever(c, 'militia')),
+  );
 function levy(w: World, c: City, defends: boolean) {
   const H = hall(w, c.id);
   if (!H) return;
@@ -319,6 +325,7 @@ export function canDeclare(w: World, c: City, o: City): string {
   if (Math.max(c.truce, o.truce) > w.day) return `Trêve encore ${Math.max(c.truce, o.truce) - w.day} jours`;
   if (o.pop < 60) return 'Cette ville est trop petite pour être une menace';
   if (!unitsOf(w, c.id).length) return 'Vous n’avez pas d’armée';
+  if (has(c, 'peace') && !w.divine) return 'Votre charte l’interdit : « Ville de paix »';
   return '';
 }
 export function declareWar(w: World, a: City, b: City, goal: Goal) {

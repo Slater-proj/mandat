@@ -2,9 +2,11 @@
  * Where power lies. Authority drifts, day after day, towards what ordinances, the police and the army make of the city.
  * Order bought that way has a price: dissent, which grows out of sight and ends in the street, or in a coup.
  */
-import { CAMPAIGN_DAYS, LEAN, RULE_REST, regimeAt, UNREST, UPRISING } from '@mandat/shared';
+import { articleOf, CAMPAIGN_DAYS, LEAN, RULE_REST, regimeAt, UNREST, UPRISING } from '@mandat/shared';
 import { atWar, unitsOf } from './battle.ts';
+import { liberate, suspend } from './charter.ts';
 import { rel } from './crises.ts';
+import { has, lever } from './levers.ts';
 import { remember } from './people.ts';
 import { impeach } from './politics.ts';
 import { clamp } from './rng.ts';
@@ -14,6 +16,7 @@ import type { City, World } from './world.ts';
 export function heading(w: World, c: City): number {
   let v = RULE_REST;
   for (const p of c.policies) v += LEAN[p] ?? 0;
+  for (const q of c.charter.articles) v += articleOf(q.id).lean;
   // Tough police stations, a discipline school, soldiers at every corner: habits matter as much as laws.
   const cops = w.of(c.id, 'police');
   if (cops.length) v += (cops.filter((b) => b.mode === 2).length / cops.length) * 7;
@@ -46,7 +49,7 @@ export function regimeDaily(w: World, c: City) {
     // Order weighs on those who are unhappy, and on those who were taught to think.
     load = Math.max(0, c.rule - 45) * 0.055 + Math.max(0, 48 - c.trust) * 0.05 + Math.max(0, 45 - c.mood) * 0.03,
     grip = c.policies.includes('martial') ? 0.55 : 1,
-    calm = 0.9 + Math.max(0, 40 - c.rule) * 0.03 + (c.policies.includes('cult') ? 0.35 : 0);
+    calm = 0.9 + Math.max(0, 40 - c.rule) * 0.03 + (c.policies.includes('cult') ? 0.35 : 0) - lever(c, 'dissent');
   c.dissent = clamp(c.dissent + load * press * grip * (0.7 + c.edu / 160) - calm);
   if (c.dissent > UPRISING) uprising(w, c);
   else if (c.dissent > UNREST && w.rng.chance(0.12)) unrest(w, c);
@@ -88,6 +91,7 @@ function uprising(w: World, c: City) {
     return;
   }
   // Nobody is left to obey: the regime falls with its laws.
+  liberate(w, c);
   c.policies = c.policies.filter((p) => (LEAN[p] ?? 0) <= 4);
   c.rule = Math.min(c.rule, 34);
   c.dissent = 12;
@@ -104,8 +108,10 @@ function coup(w: World, c: City) {
   const war = atWar(w, c.id),
     lost = war ? war.losses[war.a === c.id ? 0 : 1] : 0,
     p = (c.money < 0 ? 0.012 : 0) + (lost > 8 ? 0.008 : 0) + (c.dissent > 60 ? 0.004 : 0);
-  if (!p || !w.rng.chance(p)) return;
+  // Professionals serve; they do not rule.
+  if (!p || !w.rng.chance(has(c, 'pro') ? p * 0.25 : p)) return;
   c.cool.coup = w.day + 96;
+  suspend(w, c, 'martial');
   if (!c.policies.includes('martial')) c.policies.push('martial');
   c.rule = clamp(c.rule + 8);
   w.say(c.id, 'politics', `Putsch à ${c.name} : les chars devant la mairie, des élections sont promises`, {

@@ -9,7 +9,7 @@ export const GAIT = { stand: 1, walk: 1.01, run: 1.02, cheer: 1.03 };
 export const FOLK = 0.64;
 export const CARS = 1.08;
 export const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const hash = (n: number) => {
+export const hash = (n: number) => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
 };

@@ -75,6 +75,7 @@ export const SECTIONS: Section[] = [
     pages: [
       page('politics', 'Politique', I.Vote, ALL, 'élection campagne sondage conseil débat'),
       page('laws', 'Lois', I.Scale, ALL, 'ordonnance règlement urbanisme école adjoint'),
+      page('charter', 'Constitution', I.ScrollText, ALL, 'charte article discours promesse mandat révision droit'),
       page('shadow', 'Ombre', I.VenetianMask, LIFE, 'mafia gang corruption crime'),
     ],
   },

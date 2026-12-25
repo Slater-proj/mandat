@@ -4,6 +4,7 @@ export * from './calls.ts';
 export * from './campaigns.ts';
 export * from './carriage.ts';
 export * from './catalog.ts';
+export * from './charter.ts';
 export * from './civic.ts';
 export * from './constants.ts';
 export * from './course.ts';

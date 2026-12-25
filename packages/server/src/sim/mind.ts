@@ -37,6 +37,7 @@ import { haven, heldBy } from './garrison.ts';
 import { crash, crashRisk, streets } from './hazards.ts';
 import { bent, gaitOf, reckless, warmth, zeal } from './humours.ts';
 import { ANGLERS, angling, goesHunting, HUNTERS, outing, WATCHERS, watching } from './hunting.ts';
+import { lever } from './levers.ts';
 import { climb, DRIVE, sell } from './lives.ts';
 import { marvelsOf } from './marvels.ts';
 import { circled, park, unpark } from './parking.ts';
@@ -48,6 +49,7 @@ import { lineFor } from './routes.ts';
 import { gossip } from './rumours.ts';
 import { onSlopes, slopesCall } from './ski.ts';
 import { fairWeather, outside, roadPace, skyMoment, snowDay } from './sky.ts';
+import { calling, invited } from './speech.ts';
 import { harden, shift } from './views.ts';
 import type { Act, Agent, Building, City, World } from './world.ts';
 
@@ -237,6 +239,12 @@ export function decide(w: World, a: Agent) {
       const hall = w.of(a.city, 'hall')[0];
       if (hall) offer('leisure', (34 + gap(n.fun) * 0.5 + a.tr.soc * 0.2) * bad, hall, r.range(1.5, 4));
     }
+    // The mayor speaks tonight: most of those who are free want to see that face up close.
+    const talk = age >= 14 ? calling(w, c) : 0;
+    if (talk && invited(c, a)) {
+      const hall = w.of(a.city, 'hall')[0];
+      if (hall) offer('listen', (62 + Math.abs(a.trust - 50) * 0.5 + a.tr.soc * 0.25) * bad, hall, talk);
+    }
     if (a.faith && a.devotion > 30) {
       const t = nearest(w, a, w.of(a.city, 'temple'));
       if (t) offer('worship', gap(n.faith) * a.devotion * 0.009 + (cal.weekend ? 12 : 0), t, 1.2);
@@ -288,7 +296,7 @@ export function decide(w: World, a: Agent) {
           (a.gang ? 38 : 0) +
           (a.money < 100 ? 25 : 0) +
           (a.mood < 45 ? 14 : 0) +
-          r.range(38, 88) * regimeAt(c.rule).crime -
+          r.range(38, 88) * regimeAt(c.rule).crime * lever(c, 'crime') -
           w.cover.police[w.cellOf(target)] * 0.25,
         target,
         1.5,
@@ -696,6 +704,11 @@ export function complete(w: World, a: Agent) {
         });
         a.record++;
       }
+      break;
+    case 'listen':
+      n.social = clamp(n.social + 16);
+      n.fun = clamp(n.fun + 10);
+      meet(w, a, 0.7);
       break;
     case 'campaign': {
       const k = c.candidates.find((q) => q.id === a.id) ?? c.candidates.find((q) => q.name === a.vote);

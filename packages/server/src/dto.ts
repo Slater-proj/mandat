@@ -3,6 +3,7 @@
 import type { SagaDTO, WeatherDTO } from '@mandat/shared';
 import {
   type AgentDTO,
+  ARTICLE_IDS,
   BUILDINGS,
   type BuildingDTO,
   type BuildingInfoDTO,
@@ -46,6 +47,7 @@ import { bathers, beachOf } from './sim/beach.ts';
 import { isAdult } from './sim/beasts.ts';
 import { mercy, resentment } from './sim/bonds.ts';
 import { BRAIN_ACTS } from './sim/brain.ts';
+import { charterDTO } from './sim/charter.ts';
 import { councilState, forecast } from './sim/council.ts';
 import { craftsDTO, lureFor, plansFor, teacher } from './sim/crafts.ts';
 import { crisisDTO } from './sim/crises.ts';
@@ -73,6 +75,7 @@ import { rank, salary } from './sim/roles.ts';
 import { rumourLayer, told } from './sim/rumours.ts';
 import { siteDTO, worksiteDTO } from './sim/sites.ts';
 import { slopesOf } from './sim/ski.ts';
+import { ear } from './sim/speech.ts';
 import { thought } from './sim/thoughts.ts';
 import { asks } from './sim/voice.ts';
 import { might, slots, unitsOf } from './sim/war.ts';
@@ -410,6 +413,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
       }),
       ...(own ? { votes: forecast(w, c), ...councilState(w, c) } : {}),
     },
+    charter: charterDTO(w, c, own, ARTICLE_IDS, () => ear(w, c)),
     culture: { lessons: c.lessons, steps: c.brain.steps, error: r(c.brain.err * 1000) / 1000 },
   };
   // Other cities' submarines stay secret.

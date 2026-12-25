@@ -4,6 +4,7 @@ import { MAP, regimeAt } from '@mandat/shared';
 import { call } from './calls.ts';
 import { die } from './city.ts';
 import { openCrisis } from './crises.ts';
+import { lever } from './levers.ts';
 import { arrest } from './mind.ts';
 import { mark, remember } from './people.ts';
 import { impeach } from './politics.ts';
@@ -209,7 +210,8 @@ function mafia(w: World, c: City) {
   c.dirt = clamp(c.dirt - 0.12);
   const press =
     (c.policies.includes('transparency') ? 2.4 : 1) *
-    (c.policies.includes('freePress') ? 1.5 : c.policies.includes('press') ? 0.3 : 1);
+    (c.policies.includes('freePress') ? 1.5 : c.policies.includes('press') ? 0.3 : 1) *
+    lever(c, 'graft');
   if (c.dirt > 12 && r.chance(((c.dirt - 8) / 100) ** 2 * 0.09 * press)) scandal(w, c);
 }
 export function scandal(w: World, c: City) {

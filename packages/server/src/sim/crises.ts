@@ -1,7 +1,8 @@
 /** The mayor's dilemmas. Adding a card = adding an entry here, nothing else to touch. */
 
-import type { CrisisDTO } from '@mandat/shared';
+import type { ArticleId, CrisisDTO } from '@mandat/shared';
 import { ruleOver } from './bonds.ts';
+import { strike } from './charter.ts';
 import { remember } from './people.ts';
 import { clamp } from './rng.ts';
 import { aim, atWar, declareWar, edge, endWar } from './war.ts';
@@ -32,6 +33,45 @@ const all = (w: World, c: City, t: string, v: number, p = 0.35) => {
 const big = (c: City, b: number) => Math.round((b * (0.5 + c.pop / 220)) / 100) * 100;
 
 export const CRISES: Record<string, Def> = {
+  charter: {
+    title: 'La charte contestée',
+    when: () => 0,
+    text: (_c, k) =>
+      `L’opposition saisit le tribunal : « ${k.data.name} » n’aurait jamais dû entrer dans la charte. Une foule attend sur les marches.`,
+    choices: [
+      {
+        label: 'Défendre l’article',
+        hint: 'Il reste. La colère aussi.',
+        security: 0.7,
+        fx: (w, c) => {
+          c.boost -= 3;
+          c.dissent = clamp(c.dissent + 5);
+          for (const a of w.people(c.id)) a.trust = clamp(a.trust - 1.5);
+        },
+      },
+      {
+        label: 'Retirer l’article',
+        hint: 'Le calme revient. Votre révision est perdue.',
+        social: 0.6,
+        fx: (w, c, k) => {
+          strike(w, c, k.data.id as ArticleId);
+          c.boost += 2;
+          c.dissent = clamp(c.dissent - 5);
+        },
+      },
+      {
+        label: 'Acheter la paix',
+        hint: 'Des compensations pour les plaignants',
+        cost: 2500,
+        social: 0.2,
+        security: 0.2,
+        fx: (_w, c) => {
+          c.money -= big(c, 2500);
+          c.boost -= 0.5;
+        },
+      },
+    ],
+  },
   developer: {
     title: 'L’enveloppe du promoteur',
     when: (_w, c) => (c.pop > 60 ? 1 : 0),
@@ -474,9 +514,9 @@ export function rel(w: World, c: City, id: number, v: number) {
   o.relations[c.id] = clamp((o.relations[c.id] ?? 50) + v);
 }
 
-export function openCrisis(w: World, c: City, key: string) {
+export function openCrisis(w: World, c: City, key: string, data: Crisis['data'] = {}) {
   if (c.crises.some((k) => k.key === key)) return;
-  const k: Crisis = { id: w.id(), key, until: w.day + 3, data: {} };
+  const k: Crisis = { id: w.id(), key, until: w.day + 3, data };
   if (key === 'border') {
     const l = w.cities.filter((q) => q.id !== c.id && q.founded);
     if (!l.length) return;

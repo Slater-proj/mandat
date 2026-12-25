@@ -292,6 +292,7 @@ export class Life {
       ['towel', 320],
       ['spark', 1500],
       ['sign', 300],
+      ['podium', 8],
       ['crane', 60],
       ['mast', 400],
       ['load', 60],
@@ -1521,6 +1522,13 @@ export class Life {
     if (np) this.puff.instanceMatrix.needsUpdate = true;
     this.lines.geometry.setDrawRange(0, nl);
     if (nl) P.needsUpdate = true;
+  }
+  /** Platforms of the mayors who speak tonight. */
+  podiums(l: [number, number, number, number][]) {
+    l.forEach(([x, y, z, a], i) => {
+      this.put('podium', i, x, y, z, a);
+    });
+    this.done('podium', l.length);
   }
   signs(l: [number, number, number, number][]) {
     l.forEach(([x, y, z, a], i) => {

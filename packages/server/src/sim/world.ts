@@ -165,7 +165,8 @@ export type Act =
   | 'deal'
   | 'heist'
   | 'rehab'
-  | 'beach';
+  | 'beach'
+  | 'listen';
 export interface Memory {
   d: number;
   t: string;

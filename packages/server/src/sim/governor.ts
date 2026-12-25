@@ -42,6 +42,7 @@ import { rel } from './crises.ts';
 import { maintain } from './evolve.ts';
 import { revenue } from './finance.ts';
 import { taste } from './heritage.ts';
+import { sealed } from './levers.ts';
 import { conserve } from './listing.ts';
 import { largest, plotsFor } from './lots.ts';
 import { legacy } from './marvels.ts';
@@ -421,6 +422,8 @@ export function govern(w: World, c: City, plan: Plan) {
         if ((LEAN[id] ?? 0) < 0) s += Math.max(0, c.dissent - 40) * (p.social + p.liberty + 40) * 0.006;
         if (CLASH.some(([a, b]) => (a === id && c.policies.includes(b)) || (b === id && c.policies.includes(a))))
           s -= 60;
+        // What the charter settled is no longer the mayor's to decide.
+        if (sealed(c, id, !c.policies.includes(id))) return [id, 0] as [string, number];
         // What earlier attempts taught this town hall.
         s += ((c.lessons[`p:${id}`] ?? 1) - 1) * 40;
         return [id, s] as [string, number];

@@ -24,6 +24,7 @@ import {
   WATER,
 } from '@mandat/shared';
 import { buildingPrice, expropriation } from './estate.ts';
+import { lever } from './levers.ts';
 import { remember } from './people.ts';
 import { leaving } from './plunder.ts';
 import { no, ok, type Result } from './result.ts';
@@ -152,7 +153,10 @@ export function bulldoze(w: World, c: City, r: Rect, only: Raze): Result {
   if (targets.some((b) => leaving(w, b)))
     return no('Cette merveille est prise de guerre : les vainqueurs la démontent, et la gardent');
   // Private property is not the mayor's to take: owners must be compensated first.
-  const due = targets.reduce((s, b) => s + (isPrivate(w, b) ? expropriation(w, b) : 0), 0);
+  const due = targets.reduce(
+    (s, b) => s + (isPrivate(w, b) ? Math.round(expropriation(w, b) * lever(c, 'seize')) : 0),
+    0,
+  );
   if (due > Math.max(0, c.money)) return no(`Expropriation : ${due.toLocaleString('fr-FR')} € d’indemnités à verser`);
   let n = targets.length * 4,
     out = 0;

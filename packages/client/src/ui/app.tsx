@@ -62,6 +62,7 @@ import type { View } from '../view/view.ts';
 import { Sky, Ultimatum } from './alert.tsx';
 import { BenchCard } from './bench.tsx';
 import { dayNow, days, eur, nf, plural, SEASONS, short, since } from './bits.tsx';
+import { Tribune } from './charter.tsx';
 import { DebateStage } from './civic.tsx';
 import { Command } from './command.tsx';
 import { Glory } from './crafts.tsx';
@@ -1075,6 +1076,7 @@ export function App({ view }: { view: View }) {
       <Crisis />
       <SceneDialog />
       <DebateStage />
+      <Tribune view={view} />
       <LapseBar />
       <Gate view={view} />
       <Report view={view} />
