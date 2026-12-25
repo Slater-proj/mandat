@@ -1361,6 +1361,6 @@ export function effigy(k: LegendId): T.Group {
   const c = box.getCenter(V());
   for (const m of out.children) (m as T.Mesh).geometry.translate(-c.x, -box.min.y, -c.z);
   const size = Math.max(box.max.y - box.min.y, (box.max.x - box.min.x) * 0.6, (box.max.z - box.min.z) * 0.6, 0.01);
-  out.scale.setScalar(0.17 / size);
+  out.scale.setScalar(0.25 / size);
   return out;
 }

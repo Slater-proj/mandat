@@ -2491,12 +2491,18 @@ label.row {
   display: block;
   width: 100%;
   aspect-ratio: 1;
+}
+.tales span {
+  display: block;
+  overflow: hidden;
   border-radius: 6px;
   background: linear-gradient(#25364a, #5d7484 70%, #3c4a41);
 }
-.tales .l0 img {
+.tales .l0 span {
   background: linear-gradient(#c9d3da, #e6ebee);
-  filter: brightness(0.45) contrast(0) opacity(0.5);
+}
+.tales .l0 img {
+  filter: brightness(0) opacity(0.45);
 }
 .tales .l1 img {
   filter: blur(3px) grayscale(0.7);

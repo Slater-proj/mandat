@@ -355,7 +355,9 @@ function Tales({ view }: { view: View }) {
             d = LEGENDS[k];
           return (
             <li key={k} class={`l${lv}`}>
-              <img src={view.legends.portrait(k)} alt="" />
+              <span>
+                <img src={view.legends.portrait(k)} alt="" />
+              </span>
               <strong>{lv ? d.name : 'Inconnu'}</strong>
               {lv > 0 && <small>{`${lv === 2 ? 'Vu de vos yeux' : 'Raconté'} en ${dateOf(day)}`}</small>}
               <p>{lv === 2 ? d.tale : d.hint}</p>
