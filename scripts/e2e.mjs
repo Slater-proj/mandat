@@ -611,7 +611,7 @@ try {
       before = await mass();
     await work([], 60);
     await work(['ArrowUp'], 400, 'a.under > 0.25');
-    await work(['KeyS', 'ArrowLeft'], 300, 'a.load > a.cap * 0.4');
+    await work(['KeyS', 'ArrowLeft'], 300, 'a.load > a.cap * 0.3');
     ok((await load()) > 0.05, 'la pelleteuse remplit son godet');
     await shot(p, '48-pelleteuse');
     await work(['ArrowDown', 'ArrowLeft'], 200, 'a.under < -1');

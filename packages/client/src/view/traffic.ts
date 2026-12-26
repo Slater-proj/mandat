@@ -985,7 +985,7 @@ export class Traffic {
   private eyes(v: Vehicle, near: Map<number, Vehicle[]>): number {
     const s = v.s,
       L = length(v.p);
-    if (settled(v) || Number.isNaN(s.a) || rings[idx(Math.floor(v.x), Math.floor(v.z))]) return 9;
+    if (settled(v) || rings[idx(Math.floor(v.x), Math.floor(v.z))]) return 9;
     let me = s.hull;
     if (!me) {
       const q = this.stance(v, s.e);
@@ -1130,7 +1130,7 @@ export class Traffic {
   private seen: (x: number, z: number) => boolean = () => true;
   private step(v: Vehicle, near: Map<number, Vehicle[]>): boolean {
     const s = v.s;
-    if (v.high || v.k === TRAM || settled(v) || Number.isNaN(s.a) || !s.hull || circle(v)) return true;
+    if (v.high || v.k === TRAM || settled(v) || !s.hull || circle(v)) return true;
     const q = this.stance(v, s.e),
       me = s.hull,
       next = body(v, q.x, q.z, q.a);
@@ -1147,8 +1147,9 @@ export class Traffic {
     s.hull = next;
     return true;
   }
-  /** Rooms taken by those who set off in this very picture. */
+  /** Rooms taken by those who set off in this very picture, and the last of them: the first step starts from there. */
   private fresh: Hull[] = [];
+  private room: Hull | null = null;
   /**
    * Would this one appear on top of somebody? Then it waits a little before it sets off. `own`: the same vehicle, known by
    * another name until now, a crew on its way home.
@@ -1170,12 +1171,13 @@ export class Traffic {
     [v.x, v.z] = [at.x, at.z];
     const q = this.stance(v, j.e),
       me = body(v, q.x, q.z, q.a);
+    this.room = null;
     if (q.den && q.kerb > 0.96) return false;
     const meets = (o: Hull | null) => !!o && Math.abs(o.x - me.x) + Math.abs(o.z - me.z) < 1.2 && overlap(me, o, 0.004);
     // Whoever has arrived is parked, see kerb.ts: only those of the last picture still count.
     for (const [key, o] of this.drives) if (key !== own && o.seen >= this.drawn && meets(o.hull)) return true;
     if (this.fresh.some(meets)) return true;
-    this.fresh.push(me);
+    this.fresh.push((this.room = me));
     return false;
   }
   /** When the last picture was drawn. */
@@ -1218,11 +1220,13 @@ export class Traffic {
             stood: false,
             pull: 0,
             over: 0,
-            hull: null,
+            // There from the first instant: the others see it before they move, and it goes nowhere without looking.
+            hull: this.room,
             kerb: 0,
           };
           this.drives.set(key, s);
         }
+        this.room = null;
         all.push({
           key,
           id,

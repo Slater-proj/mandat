@@ -113,6 +113,11 @@ export class Arm {
       c = Math.cos(this.yaw);
     return [s * r + c * side, y, this.s.ring + c * r - s * side];
   }
+  /** Where the teeth point, on the machine. */
+  private edge(): V3 {
+    const k = this.boom + this.stick + this.bucket;
+    return [Math.sin(this.yaw) * Math.cos(k), Math.sin(k), Math.cos(this.yaw) * Math.cos(k)];
+  }
   /** How well the bucket holds its load: 1 with its mouth to the sky, 0 upside down. */
   get keeps() {
     const k = this.boom + this.stick + this.bucket;
@@ -177,8 +182,13 @@ export class Arm {
     h.body.twist([y[0] * back, y[1] * back, y[2] * back]);
     if (this.assist && m.stick.want < 0 && m.boom.want >= 0 && this.g.cap) {
       const deep = this.under - (this.cap - this.load < this.cap * 0.3 ? 0.1 : 0.42) * (this.k + 0.1);
-      this.boom = clamp(this.boom + clamp(deep * 0.6, 0, 0.3) * live * dt, ...s.boom);
+      // The stick draws an arc: the boom follows, down too, so that the teeth keep their depth until the bucket is full.
+      const down = this.under > 0.02 && this.along < -0.04 ? 0.22 : 0;
+      this.boom = clamp(this.boom + clamp(deep * 0.6, -down, 0.3) * live * dt, ...s.boom);
     }
+    // Opened against the ground, a bucket would lift the machine and stay stuck there: the boom gives way instead.
+    if (this.assist && this.bear.load > 4000 && !this.q.boom && ((this.q.stick ?? 0) > 0 || (this.q.bucket ?? 0) > 0))
+      this.boom = clamp(this.boom + 0.3 * live * dt, ...s.boom);
     go('boom', s.boom);
     go('stick', s.stick);
     go('bucket', [-2.75, 0.55]);
@@ -257,12 +267,16 @@ export class Arm {
       dz = -c[2] / n,
       wide = this.wide,
       tough = soil.tough(x, z, cells(Math.max(0.05, this.under))) * 1000,
-      flat = this.keeps > 0.35,
+      // Teeth that point down go in; the more a bucket lies on its floor, the more it rests on the earth like a foot.
+      flat = 1 - clamp((h.body.out(this.edge())[1] * -1 - 0.12) / 0.3, 0, 1),
       dig = this.g.cap > 0;
     this.under = ground - tip[1];
     const under = Math.max(0, this.under);
     this.bear.most =
-      under > 0 ? (flat && dig ? 210000 * wide : tough * wide * (0.4 + under * 0.8)) * (this.k + 0.2) : 0;
+      under > 0
+        ? (tough * wide * (0.4 + under * 0.8) * (dig ? 1 - flat : 1) + (dig ? 210000 * wide * flat : 0)) *
+          (this.k + 0.2)
+        : 0;
     dent(this.bear, soil, tip);
     this.drag.most = under > 0.005 ? tough * wide * Math.min(1.1, under) * 0.85 + this.load * WEIGHT * 0.4 : 0;
     if (dig) {

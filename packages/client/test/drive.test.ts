@@ -87,6 +87,19 @@ describe('engins', () => {
     expect(a.load).toBeLessThan(load * 0.2);
     expect(s.mass() + a.load / 1000).toBeCloseTo(m, 6);
   });
+  it('sans savoir s’y prendre, on plante quand même les dents, on remplit et on vide sans rester coincé', () => {
+    const { v, go } = work('shovel', site()),
+      a = v.arm!;
+    // Only the boom, from the pose it is found in: the teeth go in, the machine does not climb on its bucket.
+    for (let i = 0; i < 120 && a.under < 0.25; i++) go({ boom: -1 }, 1);
+    expect(a.under).toBeGreaterThan(0.2);
+    expect(Math.abs(v.pitch)).toBeLessThan(0.12);
+    go({ stick: -1, bucket: -1 }, 300);
+    expect(a.load).toBeGreaterThan(0.35);
+    // Opened too low, against the ground: the boom gives way and the bucket empties all the same.
+    go({ stick: 1, bucket: 1 }, 300);
+    expect(a.load).toBeLessThan(0.01);
+  });
   it('la chargeuse et le bulldozer déplacent des mètres cubes, au poids qu’ils supportent', () => {
     const s = site(),
       m = s.mass(),
