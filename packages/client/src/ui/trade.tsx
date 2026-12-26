@@ -243,7 +243,8 @@ export function Ground({ c, view, tabs }: { c: CityDTO; view: View; tabs: Compon
                 <span>
                   <b>{VEINS[v.k].name}</b>
                   <small>
-                    {v.sea ? 'En mer' : 'À terre'}, {v.part > 0 ? `${nf(v.left)} restants (${v.part} %)` : 'épuisé'}
+                    {v.k === 'stone' ? 'Affleurement' : v.sea ? 'En mer' : 'À terre'},{' '}
+                    {v.part > 0 ? `${nf(v.left)} restants (${v.part} %)` : 'épuisé'}
                   </small>
                 </span>
                 <I.LocateFixed size={18} aria-label="Montrer" />
@@ -257,7 +258,8 @@ export function Ground({ c, view, tabs }: { c: CityDTO; view: View; tabs: Compon
           </button>
         )}
         <p class="muted">
-          Mines sur le charbon et les métaux, puits sur le pétrole et le gaz, plateformes en mer avec un port à portée.
+          Mines sur le charbon et les métaux, carrières sur la roche, puits sur le pétrole et le gaz, plateformes en mer
+          avec un port à portée.
         </p>
       </Sec>
       <Sec t="Mines, puits et usines">

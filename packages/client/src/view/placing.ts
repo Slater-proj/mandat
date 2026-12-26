@@ -8,10 +8,10 @@ import {
   type BuildingDTO,
   cx,
   cy,
+  digs,
   forecourt,
   idx,
   inMap,
-  isFluid,
   MAP,
   NETS,
   NUISANCE,
@@ -50,13 +50,9 @@ function* rim(x: number, y: number, n: number) {
 const busy = (i: number) => S.at[i] || S.road[i] || S.rail[i] || taken(S.span[i]) || S.wall[i];
 /** The known deposit this building would work on. */
 function vein(t: BType, x: number, y: number) {
-  if (t !== 'mine' && t !== 'well' && t !== 'rig') return undefined;
   const m = (BUILDINGS[t].size - 1) / 2;
   return myCity()?.mine?.industry.veins.find(
-    (v) =>
-      v.part > 0 &&
-      (t === 'mine' ? !v.sea && !isFluid(v.k) : isFluid(v.k) && v.sea === (t === 'rig')) &&
-      Math.hypot(v.x - x - m, v.y - y - m) <= v.r,
+    (v) => v.part > 0 && digs(t, v.k, v.sea) && Math.hypot(v.x - x - m, v.y - y - m) <= v.r,
   );
 }
 /** Can this building stand here, and if not, why? */
@@ -94,7 +90,11 @@ export function verdict(t: BType, x: number, y: number): Verdict {
   }
   if (hi - lo > slopeMax(n)) return say('Terrain trop pentu : aplanissez-le');
   if (d.minH && hi < d.minH && !v)
-    return say(t === 'mine' ? 'Il faut un gisement connu, ou une colline à creuser' : 'Il faut une colline à creuser');
+    return say(
+      t === 'mine'
+        ? 'Il faut un gisement connu, ou une colline à creuser'
+        : 'Il faut un affleurement de roche, ou une montagne',
+    );
   let road = false,
     line = false,
     shore = false;

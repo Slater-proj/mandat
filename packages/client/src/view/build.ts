@@ -496,6 +496,20 @@ export class Raw {
     };
     return this.box(x, 0.02, (z + 0.49) / 2, w, 0.006, 0.49 - z, c);
   }
+  /** Where a fence can stand along the street, middle and length: open for the path at `dx`, and for the car. */
+  stretches(dx: number): [number, number][] {
+    const m = this.yard?.mouth,
+      gaps = [[dx - 0.07, dx + 0.07], ...(m ? [[m[0] - m[1] / 2 - 0.03, m[0] + m[1] / 2 + 0.03]] : [])].sort(
+        (p, q) => p[0] - q[0],
+      ),
+      out: [number, number][] = [];
+    let a = -0.47;
+    for (const [b, c] of [...gaps, [0.47, 0.47]]) {
+      if (b - a > 0.05) out.push([(a + b) / 2, b - a]);
+      a = Math.max(a, c);
+    }
+    return out;
+  }
   /** Turns what was drawn since corner `from` and tree `trees` into its mirror image, left for right. */
   mirror(from: number, trees: number) {
     if (this.yard?.mouth) {
@@ -836,18 +850,16 @@ function house(k: Raw, b: BuildingDTO, L: Look, a: Around) {
   k.plant(1 + a.green + ((k.r() * 2) | 0), 0.7, 1.35);
   const hedge = k.pick(['#4c8248', '#5a9150', '#c9b79a', '#f0ede4']);
   const green = hedge.startsWith('#4') || hedge.startsWith('#5');
-  for (const [q, l] of [
-    [-0.27, 0.4],
-    [0.29, 0.36],
-  ]) {
-    if (green) k.hedge(q, 0.465, l, 0.055, 0.032, hedge);
+  for (const [q, l] of k.stretches(dx)) {
+    if (green) k.hedge(q, 0.452, l, 0.055, 0.032, hedge);
     else {
-      k.box(q, 0.034, 0.465, l, 0.008, 0.008, hedge).box(q, 0.056, 0.465, l, 0.008, 0.008, hedge);
-      for (let i = 0; i <= 6; i++) k.box(q - l / 2 + (l * i) / 6, 0.02, 0.465, 0.012, 0.055, 0.012, hedge);
+      k.box(q, 0.034, 0.452, l, 0.008, 0.008, hedge).box(q, 0.056, 0.452, l, 0.008, 0.008, hedge);
+      const n = Math.max(1, Math.round(l / 0.065));
+      for (let i = 0; i <= n; i++) k.box(q - l / 2 + (l * i) / n, 0.02, 0.452, 0.012, 0.055, 0.012, hedge);
     }
   }
   for (const q of [-1, 1]) k.hedge(q * 0.482, 0, 0.022, green ? 0.055 : 0.036, 0.94, green ? hedge : '#5a9150');
-  k.thing('letterbox', -0.055, 0.47, k.pick(['#c8433a', '#2f5d50', '#30455e', '#e8a321']));
+  k.thing('letterbox', dx + s * 0.08, 0.47, k.pick(['#c8433a', '#2f5d50', '#30455e', '#e8a321']));
   if (b.e >= 2040 && k.has(0.4)) k.box(s * 0.33, 0.02, -0.42, 0.22, 0.05, 0.1, '#e6ebee', { top: '#294a80' });
 }
 /** Apartment block: shares walls with neighbours of the same scale, forming a real street front. */

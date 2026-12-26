@@ -28,14 +28,7 @@ function garden(k: Raw, side: number, green: number) {
 function edge(k: Raw, dx: number) {
   const c = k.pick(['#4c8248', '#5a9150', '#c9b79a', '#f0ede4', '#a9a294']),
     h = c === '#a9a294' ? 0.035 : 0.055;
-  // One gap for the path to the door, another one for the car.
-  const m = k.yard?.mouth,
-    gaps = [[dx - 0.07, dx + 0.07], ...(m ? [[m[0] - m[1] / 2, m[0] + m[1] / 2]] : [])].sort((p, q) => p[0] - q[0]),
-    ends = [-0.47, ...gaps.flat(), 0.47];
-  for (let i = 0; i < ends.length; i += 2) {
-    const [a, b] = [ends[i], ends[i + 1]];
-    if (b - a > 0.05) k.box((a + b) / 2, 0.02, 0.465, b - a, h, 0.028, c);
-  }
+  for (const [x, l] of k.stretches(dx)) k.box(x, 0.02, 0.452, l, h, 0.028, c);
   k.box(dx, 0.02, 0.47, 0.08, 0.004, 0.06, '#d8d2c2');
 }
 
@@ -346,8 +339,10 @@ export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
     dx = -s * 0.12;
   }
   k.box(dx, 0.02, 0.31, 0.075, 0.005, 0.36, '#d8d2c2');
-  const drive = k.has(0.3);
-  if (drive && !k.yard) k.drive(dx > 0 ? -0.36 : 0.36, 0.14);
+  // A veranda and a patio come too close to the street: their cars stay at the kerb.
+  const drive = k.has(0.3) && form !== 'veranda' && form !== 'patio';
+  // Never on the side where a wing comes forward: no car would fit between it and the street.
+  if (drive && !k.yard) k.drive(form === 'ell' ? -s * 0.36 : dx > 0 ? -0.36 : 0.36, 0.14);
   garden(k, dx > 0 ? -1 : 1, a.green);
   if (!drive || k.yard) edge(k, dx);
   return true;

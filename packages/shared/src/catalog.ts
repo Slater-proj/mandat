@@ -359,8 +359,8 @@ export const BUILDINGS: Record<BType, BDef> = {
   quarry: b('Carrière', 'economy', 5, 5200, 40, [12], {
     power: -5,
     pollution: 4,
-    minH: 6,
-    desc: 'Fournit la pierre des chantiers et creuse la colline. Terrain élevé obligatoire.',
+    minH: 12,
+    desc: 'Taille la pierre des chantiers dans un affleurement rocheux, ou au flanc d’une montagne.',
   }),
   well: b('Puits de forage', 'economy', 2, 7500, 70, [6], {
     power: -6,

@@ -21,6 +21,7 @@ import {
   cx,
   cy,
   DECK,
+  EXTRACTS,
   earthBill,
   extend,
   firmOfTruck,
@@ -1682,6 +1683,13 @@ export class View {
           r -= (h - 5) * 3;
           g -= (h - 5) * 3;
         }
+        // Thin dry soil over the stone of the knolls.
+        const stone = h < WATER ? 0 : Math.min(1, this.knollAt((x + 0.5) / 2, (y + 0.5) / 2) * 2.2);
+        if (stone > 0) {
+          r += (186 - r) * stone * 0.8;
+          g += (176 - g) * stone * 0.8;
+          b += (142 - b) * stone * 0.8;
+        }
         const run = this.alps.piste.has(i);
         if (run && h < 24) {
           // Mown under the snow, and a lighter green all summer long.
@@ -2787,6 +2795,14 @@ export class View {
     const { at, road, rail, wall, tree, owner } = S;
     return { at, road, rail, wall, tree, owner, wet: (i) => this.yAt(cx(i) + 0.5, cy(i) + 0.5) < SEA };
   }
+  /** How bare the rock is at a point: 1 in the heart of a knoll, 0 away from any. Its outline is never a circle. */
+  private knollAt(x: number, y: number) {
+    let v = 0;
+    for (const p of S.places)
+      if (p.k === 'rock' && Math.abs(p.x + 0.5 - x) < 6 && Math.abs(p.y + 0.5 - y) < 6)
+        v = Math.max(v, 1 - Math.hypot(p.x + 0.5 - x, p.y + 0.5 - y) / (p.r! * (0.72 + patch(x, y, 1.7, 9) * 0.6)));
+    return v;
+  }
   private plant(i: number, to: { m: T.Matrix4; c: T.Color }[][], sector: number, snow: number, burnt: boolean) {
     if (S.h[i] < WATER || S.zone[i] || S.wall[i]) return;
     const x = cx(i),
@@ -2815,6 +2831,7 @@ export class View {
         y,
         {
           height: S.h[i],
+          knoll: this.knollAt(x + 0.5, y + 0.5),
           trees: S.tree[i],
           edge,
           shore,
@@ -2864,8 +2881,7 @@ export class View {
       towns = t?.k === 'quarterPaint' || S.tint === 'quarters';
     d.fill(0);
     const fit = this.advice(t),
-      mined =
-        S.layerId === 'veins' || t?.k === 'survey' || (t?.k === 'build' && ['mine', 'well', 'rig'].includes(t.type));
+      mined = S.layerId === 'veins' || t?.k === 'survey' || (t?.k === 'build' && EXTRACTS.includes(t.type as BType));
     const set = (i: number, r: number, g: number, b: number, a: number) => {
         d[i * 4] = r;
         d[i * 4 + 1] = g;

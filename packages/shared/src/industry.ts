@@ -6,22 +6,33 @@ import type { BType } from './catalog.ts';
 import type { Resource, Stock } from './resources.ts';
 
 // --- Underground ---
-/** `yield`: units per worker and day. `n`: deposits drawn on a new map. `size`: units in the ground. */
+/** `yield`: units per worker and day. `n`: deposits drawn on a map of 160 cells, fewer on a small one. `size`: units in the ground. */
 export const VEINS = {
-  coal: { name: 'Charbon', yield: 6, n: 6, size: [22000, 60000], hue: '#2b2b30' },
-  ore: { name: 'Fer', yield: 4.6, n: 8, size: [18000, 50000], hue: '#b4532a' },
-  copper: { name: 'Cuivre', yield: 3.5, n: 5, size: [11000, 32000], hue: '#2f9e8f' },
-  gold: { name: 'Or', yield: 0.65, n: 3, size: [1800, 5200], hue: '#f0c02e' },
-  cobalt: { name: 'Cobalt', yield: 1.3, n: 3, size: [4000, 11000], hue: '#2f56d6' },
-  uranium: { name: 'Uranium', yield: 0.85, n: 2, size: [2200, 6000], hue: '#8bd42a' },
-  oil: { name: 'Pétrole', yield: 7, n: 7, size: [14000, 42000], hue: '#6b3fa0' },
-  gas: { name: 'Gaz naturel', yield: 10, n: 6, size: [18000, 56000], hue: '#e2689a' },
+  coal: { name: 'Charbon', yield: 6, n: 10, size: [16000, 52000], hue: '#2b2b30' },
+  ore: { name: 'Fer', yield: 4.6, n: 13, size: [14000, 44000], hue: '#b4532a' },
+  copper: { name: 'Cuivre', yield: 3.5, n: 9, size: [9000, 28000], hue: '#2f9e8f' },
+  gold: { name: 'Or', yield: 0.65, n: 6, size: [1500, 4600], hue: '#f0c02e' },
+  cobalt: { name: 'Cobalt', yield: 1.3, n: 6, size: [3200, 9500], hue: '#2f56d6' },
+  uranium: { name: 'Uranium', yield: 0.85, n: 4, size: [1800, 5200], hue: '#8bd42a' },
+  oil: { name: 'Pétrole', yield: 7, n: 11, size: [11000, 36000], hue: '#6b3fa0' },
+  gas: { name: 'Gaz naturel', yield: 10, n: 10, size: [14000, 48000], hue: '#e2689a' },
+  // Not hidden: a rocky knoll that everybody sees, one in every part of the map.
+  stone: { name: 'Roche à bâtir', yield: 5, n: 16, size: [40000, 100000], hue: '#d8cdb4' },
 } as const satisfies Partial<
   Record<Resource, { name: string; yield: number; n: number; size: readonly [number, number]; hue: string }>
 >;
 export type Vein = keyof typeof VEINS;
 export const VEIN_KEYS = Object.keys(VEINS) as Vein[];
 export const isFluid = (k: Vein) => k === 'oil' || k === 'gas';
+/** What each kind of works can take out of the ground. */
+export const digs = (t: BType, k: Vein, sea: boolean) =>
+  t === 'quarry'
+    ? k === 'stone'
+    : t === 'mine'
+      ? !isFluid(k) && k !== 'stone' && !sea
+      : (t === 'well' || t === 'rig') && isFluid(k) && sea === (t === 'rig');
+/** Share of the usual yield of a quarry cut in the side of a mountain, away from any outcrop. */
+export const FLANK = 0.6;
 /** A hill without any known deposit still gives some iron. */
 export const POOR = 0.4;
 /** Farthest a platform can be from the port that serves it, in cells. */

@@ -265,7 +265,12 @@ export class Plot {
   }
   /** Conveyor on trestles. */
   belt(a: [number, number, number], b: [number, number, number], c = '#e8a321') {
-    this.beam(a, b, 0.09, 0.05, c);
+    // Rubber between two painted girders, then a drum at each end.
+    const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1,
+      [u, w] = [((b[2] - a[2]) / l) * 0.045, (-(b[0] - a[0]) / l) * 0.045];
+    this.beam([a[0], a[1] + 0.012, a[2]], [b[0], b[1] + 0.012, b[2]], 0.075, 0.012, '#2f3234');
+    for (const s of [-1, 1])
+      this.beam([a[0] + u * s, a[1], a[2] + w * s], [b[0] + u * s, b[1], b[2] + w * s], 0.012, 0.045, c);
     for (const t of [0.35, 0.72]) {
       const y = a[1] + (b[1] - a[1]) * t;
       if (y > 0.12)
@@ -756,14 +761,22 @@ const PLANS: Record<string, (p: Plot) => void> = {
   },
   quarry(p) {
     const { k, L, v } = p,
-      stone = p.pick(['#cfc5ae', '#b9b6ad', '#d8c39c']);
+      stone = p.pick(QUARRY);
     p.ground('#c9bda2');
     benches(k, L, p.n, stone, v);
     for (let i = 0; i < 16; i++) boulder(k, p.r(-1.0, L - 0.4), 0.02, p.r(-0.1, 0.4), p.r(0.03, 0.08), i, stone);
-    // Ramp, crusher, belts and sorted heaps.
-    p.beam([L - 0.35, 0.05, 1.3], [L - 0.35, 0.8, -1.2], 0.42, 0.06, '#b8a988');
+    // Crusher and screens under one roof, belts and sorted heaps.
     p.digger(0.5, -0.12, Math.PI + p.r(-0.5, 0.5)).digger(-0.9, 0.2, p.r(1, 2), '#d98a2b');
-    k.box(-0.2, 0.02, 0.95, 0.5, 0.5, 0.42, '#7f8a90').hip(-0.2, 0.52, 0.95, 0.66, 0.16, 0.56, '#e8a321', 1.3);
+    // Concrete base, clad tower, gallery and stairs, and the hopper where trucks tip.
+    k.box(-0.2, 0.02, 0.95, 0.54, 0.16, 0.46, '#a9a69c').box(-0.2, 0.18, 0.95, 0.46, 0.4, 0.38, '#8d99a0');
+    k.gable(-0.2, 0.58, 0.95, 0.52, 0.1, 0.44, '#5d7180');
+    for (const s of [-1, 1])
+      for (const y of [0.26, 0.42]) k.box(-0.2 + s * 0.11, y, 0.95 + 0.192, 0.09, 0.07, 0.006, '#5b7386', 0.3);
+    k.box(0.05, 0.36, 0.95, 0.09, 0.012, 0.46, '#59636a');
+    for (const z of [0.73, 0.95, 1.17]) k.box(0.092, 0.372, z, 0.006, 0.07, 0.006, '#e8a321');
+    k.box(0.092, 0.44, 0.95, 0.006, 0.006, 0.46, '#e8a321').box(0.092, 0.02, 0.73, 0.012, 0.34, 0.012, '#59636a');
+    for (let i = 0; i < 9; i++) k.box(0.092, 0.05 + i * 0.036, 1.4 - i * 0.026, 0.07, 0.006, 0.024, '#59636a');
+    p.beam([-0.2, 0.62, 0.72], [-0.2, 0.36, 0.46], 0.26, 0.012, '#59636a');
     const heaps: P2[] = [
       [-1.75, 1.1],
       [-1.5, 1.95],
@@ -2115,9 +2128,12 @@ const PLANS: Record<string, (p: Plot) => void> = {
     p.fence(0.14, '#8b979d', [-1, 0.6]);
   },
 };
+/** Stones a quarry may be cut in. */
+const QUARRY = ['#cfc5ae', '#b9b6ad', '#d8c39c'];
 /** Working face of a quarry: a horseshoe of four benches cut in the rock, sheer faces, dusty treads, drill marks. */
-function benches(k: Kit, L: number, n: number, stone: string, v: number) {
+function benches(k: Kit, L: number, n: number, stone: string, v: number, open = 1) {
   const STEP = 0.4,
+    edge = L - 0.05,
     // How far a point lies inside the hill, counted from the pit.
     inside = (x: number, z: number) => {
       const rough = Math.sin(x * 4.1 + v) * 0.06 + Math.sin(z * 5.3 + x * 2) * 0.05 + Math.sin(x * 13 + z * 9) * 0.022,
@@ -2128,18 +2144,45 @@ function benches(k: Kit, L: number, n: number, stone: string, v: number) {
     height = (x: number, z: number) => {
       const d = inside(x, z) / STEP;
       if (d <= 0) return 0;
-      const f = Math.floor(d),
+      const f = Math.floor(d);
+      return (f + Math.min(1, (d - f) / 0.16)) * 0.25;
+    },
+    // What the works left of the hill falls back to the fields behind its crest, in broken ledges.
+    slope = (x: number, z: number) => {
+      const off =
+          Math.min(edge + x, edge + z, (edge - x) * 1.6) +
+          Math.sin(x * 3.3 + v) * 0.07 +
+          Math.sin(z * 4.7 + x * 5) * 0.05,
+        t = Math.max(0, Math.min(1, off / 0.75)),
         // The hill dies away towards the street.
         low = Math.max(0, Math.min(1, (L - 0.2 - z) / (n * 0.6)));
-      return (f + Math.min(1, (d - f) / 0.16)) * 0.25 * low + Math.sin(x * 17 + z * 12) * 0.008;
+      return (Math.floor(t * 5) + Math.min(1, ((t * 5) % 1) / 0.45)) * 0.2 * low;
     },
-    N = 72,
-    edge = L - 0.05,
+    // The road of the trucks: earth heaped along one side, up to the second bench.
+    ramp = (x: number, z: number) =>
+      Math.max(0, Math.min(1, (1.35 - z) / 2.3)) * 0.52 -
+      Math.max(0, Math.abs(x - (L - 0.62)) - 0.17) * 2.2 -
+      Math.max(0, -1.25 - z) * 2.2,
+    // Where the machines have not been yet, the knoll is as the rain left it.
+    front = L - 0.5 - open * L * 2,
+    into = (x: number, z: number) => Math.min(1, Math.max(0, front - z + Math.sin(x * 4.3 + v) * 0.16) / 0.22),
+    wild = (x: number, z: number) => {
+      // Tilted banks: a gentle back, a broken face, and no two of them alike.
+      const u = x * 0.8 + z * 0.62 + Math.sin(x * 2.3 + z * 1.4 + v) * 0.28,
+        bank = u * 1.5 - Math.floor(u * 1.5),
+        lump = 0.42 + 0.2 * Math.sin(x * 1.9 + v) * Math.cos(z * 1.6) + (bank < 0.8 ? bank * 0.24 : (1 - bank) * 0.96),
+        rough = Math.sin(x * 7.3 + Math.sin(z * 5.1 + v) * 1.9) * Math.sin(z * 8.9 - Math.sin(x * 3.7) * 1.6) * 0.09;
+      return into(x, z) * slope(x, z) * Math.max(0.12, lump + rough);
+    },
+    full = (x: number, z: number) =>
+      Math.max(wild(x, z), height(x, z) * slope(x, z) * (1 - into(x, z)), ramp(x, z) - into(x, z), 0) +
+      Math.sin(x * 17 + z * 12) * 0.006,
+    N = 88,
     dark = new T.Color(stone).multiplyScalar(0.86).getStyle(),
     seam = new T.Color(stone).multiplyScalar(0.72).getStyle(),
     at = (i: number, j: number): P3 => {
       const [x, z] = [-edge + (i / N) * edge * 2, -edge + (j / N) * edge * 2];
-      return [x, 0.018 + (i === 0 || j === 0 || i === N ? 0 : height(x, z)), z];
+      return [x, 0.018 + (i === 0 || j === 0 || i === N ? 0 : full(x, z)), z];
     },
     by = new Map<string, number[]>();
   for (let i = 0; i < N; i++)
@@ -2159,6 +2202,17 @@ function benches(k: Kit, L: number, n: number, stone: string, v: number) {
     g.computeVertexNormals();
     k.add(g, c);
   }
+}
+/** A quarry being opened: nobody builds a hill, the machines eat into the one that was there. `open`: from 0 to 1. */
+export function opening(k: Kit, n: number, v: number, open: number) {
+  const p = new Plot(k, n, v),
+    stone = p.pick(QUARRY);
+  p.ground('#c9bda2');
+  benches(k, p.L, n, stone, v, open);
+  const z = Math.min(p.L - 0.6, p.L - 0.1 - open * p.L * 1.6);
+  p.digger(0.4, Math.max(-0.1, z), Math.PI + 0.3).digger(-0.7, Math.max(0.15, z + 0.2), Math.PI - 0.4, '#d98a2b');
+  if (open > 0.15) p.truck(1.0, p.L - 0.75, 1.4, '#e8a321', stone).heap(-1.5, p.L - 0.7, 0.36, 0.3, stone);
+  p.open();
 }
 /** Draws the plot when it has a plan of its own. */
 export function estate(k: Kit, type: string, n: number, v: number): boolean {

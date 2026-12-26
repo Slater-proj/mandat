@@ -779,7 +779,8 @@ export class Life {
       const k = b.n,
         job = b.site?.k;
       // Houses are built by hand, and a front is painted from its scaffolding.
-      if ((k === 1 && b.lv < 2) || job === 'mend' || job === 'gear' || b.type === 'park') continue;
+      if ((k === 1 && b.lv < 2) || job === 'mend' || job === 'gear' || b.type === 'park' || b.type === 'quarry')
+        continue;
       const size = 0.55 + b.f * 0.11 + k * 0.2 + (isMarvel(b.type) ? 0.6 : 0),
         y = this.v.yBase(b.x, b.y, k),
         slab = this.v.decks.get(b.id)?.h ?? 0.1,

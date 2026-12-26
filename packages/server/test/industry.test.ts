@@ -5,10 +5,10 @@ import { apply } from '../src/sim/commands.ts';
 import { landDaily, sealedCell, shareOf } from '../src/sim/concrete.ts';
 import { cutOff, dig, freight, marketDaily, sellAbroad, signContract, surplus, transform } from '../src/sim/economy.ts';
 import { createWorld } from '../src/sim/engine.ts';
-import { type Deposit, extract, knowsVein, seedVeins, veinUnder } from '../src/sim/minerals.ts';
+import { type Deposit, extract, knowsVein, seedVeins, veinAt, veinUnder } from '../src/sim/minerals.ts';
 import { makeAgent, setJob } from '../src/sim/people.ts';
 import { recruit, unitCost } from '../src/sim/war.ts';
-import type { City, World } from '../src/sim/world.ts';
+import { type City, deserialize, serialize, type World } from '../src/sim/world.ts';
 import { run, withPlayer } from './helpers.ts';
 
 /** A flat, owned field next to the town hall, with streets around it and a deposit in the middle. */
@@ -56,7 +56,40 @@ describe('sous-sol', () => {
       expect(a.height[idx(v.x, v.y)] < WATER).toBe(v.sea);
     }
     // The dice of the map are not touched: same relief as before.
-    expect(seedVeins(5, b.height)).toEqual(a.veins.map((v) => ({ ...v, known: 0 })));
+    expect(seedVeins(5, b.height)).toEqual(a.veins.map((v) => ({ ...v, known: v.k === 'stone' ? -1 : 0 })));
+  });
+  it('la roche se voit partout, une carrière ne s’ouvre que dessus ou en montagne', () => {
+    for (const seed of [3, 7, 42]) {
+      const w = createWorld(seed),
+        l = w.veins.filter((v) => v.k === 'stone');
+      expect(l.length, `graine ${seed}`).toBeGreaterThan(5);
+      expect(w.veins.length - l.length, `graine ${seed}`).toBeGreaterThan(50);
+      for (const v of l) expect(knowsVein(w.cities[0], v)).toBe(true);
+    }
+    const { w, c } = rich(),
+      { x, y, v } = site(w, c, 'gold', 5),
+      build = () => apply(w, c, { k: 'build', type: 'quarry', x, y });
+    v.known = 1;
+    expect(build().msg).toContain('roche');
+    Object.assign(v, { k: 'stone', known: -1 });
+    // Stone is not iron: no mine there.
+    expect(veinAt(w, 'mine', x, y, 5)).toBe(null);
+    expect(build().ok).toBe(true);
+    const b = plant(w, c, 'quarry', x, y),
+      left = v.left;
+    expect(extract(w, c, b, 10).k).toBe('stone');
+    expect(v.left).toBeLessThan(left);
+  });
+  it('une ancienne partie reçoit ses affleurements, et chaque carrière garde sa pierre', () => {
+    const { w, c } = rich(),
+      { x, y } = site(w, c, 'gold', 5),
+      b = plant(w, c, 'quarry', x, y);
+    const old = deserialize(serialize(w));
+    expect(old.veins.filter((v) => v.k === 'stone').length).toBeGreaterThan(3);
+    expect(veinUnder(old, old.buildings.get(b.id)!)?.k).toBe('stone');
+    expect(new Set(old.veins.map((v) => v.id)).size).toBe(old.veins.length);
+    for (const q of old.veins.filter((o) => o.k === 'stone' && o.id !== veinUnder(old, b)?.id))
+      expect(old.at[idx(q.x, q.y)] && old.at[idx(q.x, q.y)] !== b.id).toBeFalsy();
   });
   it('les prospecteurs coûtent, se reposent, et ne révèlent un gisement qu’à la ville qui les paie', () => {
     const { w, c } = rich(),

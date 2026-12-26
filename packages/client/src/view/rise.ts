@@ -5,7 +5,8 @@
 import { type BuildingDTO, isMarvel, sharesOf } from '@mandat/shared';
 import type * as T from 'three';
 import { Raw } from './build.ts';
-import { model } from './models.ts';
+import { opening } from './estates.ts';
+import { Kit, model } from './models.ts';
 
 /** Arrays of a drawing, one entry per corner. See Raw in build.ts. */
 export interface Mesh {
@@ -319,6 +320,13 @@ export function works(
   at: number,
   all: number,
 ): T.BufferGeometry {
+  if (t === 'quarry') {
+    const pit = new Kit(v + 3);
+    opening(pit, size, v, at / (all - 1));
+    const g = pit.build();
+    g.userData.floor = footing(pit.p, 0, size, 0.06);
+    return g;
+  }
   const whole = model(t, lv, v, size, ext, gen),
     k = new Raw().at(0, 0, 0, 0, 7),
     copy = (to: number[], name: string) => {

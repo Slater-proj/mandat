@@ -55,6 +55,7 @@ import { haulersDTO } from './sim/haulers.ts';
 import { houseCmd, newHouse } from './sim/house.ts';
 import { leadOf } from './sim/lead.ts';
 import { sighted } from './sim/legends.ts';
+import { rocks } from './sim/minerals.ts';
 import { plunderDTO } from './sim/plunder.ts';
 import { begin, questAct } from './sim/quest.ts';
 import { clamour } from './sim/riot.ts';
@@ -336,7 +337,7 @@ export class Game {
     if (!this.active) return;
     if (w.tick % 3 === 0) this.all({ t: 'wild', wild: wildDTO(w) });
     if (w.places.length !== this.placesSent) {
-      if (this.placesSent >= 0) this.all({ t: 'places', places: w.places });
+      if (this.placesSent >= 0) this.all({ t: 'places', places: [...w.places, ...rocks(w)] });
       this.placesSent = w.places.length;
     }
     // Timetables change with the weather and the works: sent only then, vehicles need nothing more.
@@ -1196,7 +1197,7 @@ export class Game {
       weather: weatherDTO(w),
       market: marketDTO(w),
       wrath: w.wrath,
-      places: w.places,
+      places: [...w.places, ...rocks(w)],
       wild: wildDTO(w),
       saga: sagaDTO(w),
       options: w.opts,

@@ -47,7 +47,7 @@ import { sealed } from './levers.ts';
 import { conserve } from './listing.ts';
 import { largest, plotsFor } from './lots.ts';
 import { legacy } from './marvels.ts';
-import { cellsOf, type Deposit } from './minerals.ts';
+import { cellsOf, type Deposit, veinUnder } from './minerals.ts';
 import { crave } from './needs.ts';
 import { missionIssue, orbitPlan } from './orbit.ts';
 import { hunted } from './parking.ts';
@@ -970,6 +970,16 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
   const d = BUILDINGS[t];
   if (lockOf(w, c, t)) return false;
   if (!plan.later && c.money < priceHere(w, c, t) + (d.cat === 'energy' ? 0 : plan.reserve)) return false;
+  // The nearest knoll that nobody digs yet, before the side of a mountain.
+  if (t === 'quarry') {
+    const used = new Set([...w.buildings.values()].filter((b) => b.type === t).map((b) => veinUnder(w, b)?.id)),
+      l = w.veins
+        .filter((v) => v.k === 'stone' && v.left > v.size * 0.1 && !used.has(v.id))
+        .map((v) => [v, Math.hypot(v.x - c.x, v.y - c.y)] as const)
+        .filter(([, far]) => far < 60)
+        .sort((a, b) => a[1] - b[1]);
+    for (const [v] of l.slice(0, 3)) if (outskirts(w, c, t, plan, v)) return true;
+  }
   if (d.size > 2) {
     if (outskirts(w, c, t, plan)) return true;
     if (d.shore || d.minH || t === 'lumber' || t === 'ski') c.lessons[t] = 0.6;

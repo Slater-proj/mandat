@@ -146,9 +146,11 @@ export function siteIssue(w: World, c: City, t: BType, x: number, y: number, n =
   if (t === 'lumber' && grownTrees(w, x, y, d.radius!).length < 12) return 'Il faut une vraie forêt à moins de 9 cases';
   if (t === 'ski') return skiIssue(w.height, (i) => blocked(w, i), x, y, n);
   // On a known deposit, any ground will do.
-  const vein = t === 'mine' ? veinAt(w, t, x, y, n) : null;
+  const vein = t === 'mine' || t === 'quarry' ? veinAt(w, t, x, y, n) : null;
   if (d.minH && !(vein && knowsVein(c, vein)) && !w.footprint(x, y, n).some((i) => w.height[i] >= d.minH!))
-    return t === 'mine' ? 'Il faut un gisement connu, ou une colline à creuser' : 'Il faut une colline à creuser';
+    return t === 'mine'
+      ? 'Il faut un gisement connu, ou une colline à creuser'
+      : 'Il faut un affleurement de roche, ou une montagne';
   if (t === 'well' || t === 'rig') {
     const v = veinAt(w, t, x, y, n);
     if (!v || (!knowsVein(c, v) && !w.divine)) return 'Aucun gisement de pétrole ou de gaz connu ici';

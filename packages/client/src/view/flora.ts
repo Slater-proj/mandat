@@ -20,7 +20,11 @@ export const SHRUB = 0,
   STUMP = 10,
   STACK = 11,
   HAY = 12,
-  BED = 13;
+  BED = 13,
+  /** Bare rock where a quarry can be cut (see `knollAt`). */
+  CRAG = 14,
+  /** What fell from it. */
+  RUBBLE = 15;
 interface Herb {
   make: () => T.BufferGeometry;
   /** What is left of it in winter, when its leaves are gone. */
@@ -132,6 +136,51 @@ function stems(k: Kit) {
     g.translate(Math.sin(a) * l, 0.12, Math.cos(a) * l);
     k.add(g, '#7a6248');
   }
+}
+/** Hard banks laid bare by the rain: slabs one on the other, broken at the edges, each set back from the one below. */
+export function crag() {
+  const k = new Kit(19);
+  for (const [x, z, r, tall, s] of [
+    [0, 0, 0.36, 0.34, 1],
+    [0.3, 0.16, 0.22, 0.16, 2.2],
+    [-0.26, 0.2, 0.2, 0.2, 3.7],
+    [-0.12, -0.28, 0.17, 0.1, 5.1],
+  ]) {
+    const banks = Math.max(2, Math.round(tall / 0.075)),
+      N = 11,
+      // The outline of a bank: a broken ring, the same corners from top to bottom of its face.
+      ring = (b: number) =>
+        Array.from({ length: N }, (_, i) => {
+          const a = (i / N) * Math.PI * 2 + Math.sin(i * 5.3 + s) * 0.16,
+            q =
+              r *
+              (1 - (b / banks) * 0.62) *
+              (0.84 + 0.2 * Math.sin(i * 2.7 + s * 3) + 0.09 * Math.sin(i * 7.1 + b * 2.3));
+          return [x + Math.sin(a) * q + Math.sin(s + b * 1.7) * r * 0.08, z + Math.cos(a) * q * 0.86] as const;
+        }),
+      p: number[] = [];
+    for (let b = 0; b < banks; b++) {
+      const [low, high] = [b ? (b / banks) * tall : -0.12, ((b + 1) / banks) * tall],
+        now = ring(b),
+        // The bank tilts a little: no two ledges are level.
+        dip = (q: readonly [number, number]) => (q[0] - x) * 0.16 + (q[1] - z) * 0.07,
+        mid = [x + Math.sin(s + b * 1.7) * r * 0.08, z] as const;
+      for (let i = 0; i < N; i++) {
+        const [u, v] = [now[i], now[(i + 1) % N]],
+          [lu, lv, hu, hv] = [low + dip(u), low + dip(v), high + dip(u), high + dip(v)],
+          // Faces lean back towards the top.
+          f = (q: readonly [number, number]) => [mid[0] + (q[0] - mid[0]) * 0.93, mid[1] + (q[1] - mid[1]) * 0.93];
+        const [U, W] = [f(u), f(v)];
+        p.push(u[0], lu, u[1], v[0], lv, v[1], W[0], hv, W[1], u[0], lu, u[1], W[0], hv, W[1], U[0], hu, U[1]);
+        p.push(mid[0], high + 0.012, mid[1], U[0], hu, U[1], W[0], hv, W[1]);
+      }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+    g.computeVertexNormals();
+    k.add(g, '#ffffff');
+  }
+  return k.build();
 }
 const make = (bend: number, draw: (k: Kit) => void) => () => {
   const k = new Kit(7);
@@ -461,11 +510,13 @@ export const HERBS: Herb[] = [
     shadow: false,
     far: 34,
   },
+  { make: crag, tint: [['#d9cfb8', '#cbc3b2', '#c2bba9'], [], [], []], size: 1, shadow: true, far: 150 },
+  { make: crag, tint: [['#cfc6b1', '#bfb8a8'], [], [], []], size: 0.3, shadow: true, far: 60 },
 ];
 /** Colours of one plant this season, or null when there is nothing to see. */
 export const herbTint = (k: number, season: number): string[] | null => {
   const t = HERBS[k].tint;
-  if (k === ROCK || k === LOG || k === STUMP || k === STACK) return t[0];
+  if (k === ROCK || k === CRAG || k === RUBBLE || k === LOG || k === STUMP || k === STACK) return t[0];
   return t[season]?.length ? t[season] : null;
 };
 /** Smooth value noise over the map: grass and brambles grow in patches, never one by one. */
@@ -488,6 +539,8 @@ const rise = (v: number, a: number, b: number) => {
 };
 interface Spot {
   height: number;
+  /** Bare knoll: 1 in the middle, 0 outside. */
+  knoll?: number;
   trees: number;
   /** Woods next door: their edge is where bushes thrive. */
   edge: boolean;
@@ -505,6 +558,14 @@ export function undergrowth(x: number, y: number, s: Spot, r: () => number): num
     };
   if (s.burnt) {
     if (r() < 0.12) add(LOG, 1);
+    return out;
+  }
+  if (s.knoll) {
+    // One heart of stacked slabs, blocks fallen around it, broom and tufts in between.
+    if (r() < rise(s.knoll, 0.12, 0.6) * 0.95) add(CRAG, s.knoll > 0.6 ? 2 : 1);
+    if (r() < 0.75) add(RUBBLE, 1 + ((r() * 3) | 0));
+    if (r() < 0.35) add(s.knoll > 0.5 ? HEATHER : SHRUB, 1);
+    if (r() < 0.5) add(GRASS, 1);
     return out;
   }
   if (s.shore) {

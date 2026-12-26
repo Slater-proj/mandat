@@ -137,7 +137,7 @@ import { type Mains, newMains, oldPipes } from './mains.ts';
 import type { March } from './marches.ts';
 import { newPress } from './media.ts';
 import { migrate2, type Save } from './migrate.ts';
-import { type Deposit, seedVeins } from './minerals.ts';
+import { bare, type Deposit, enrich, seedVeins } from './minerals.ts';
 import { blankFlows, type Wave } from './moves.ts';
 import { clamp, Rng } from './rng.ts';
 import { RoadNet } from './roads.ts';
@@ -1187,6 +1187,7 @@ export class World {
       this.sites = t.sites;
       this.places = t.places;
       this.veins = seedVeins(seed, t.height);
+      bare(this.veins, this.tree);
     }
   }
   sites: { x: number; y: number }[] = [];
@@ -1669,6 +1670,7 @@ export function deserialize(json: string): World {
   d.stars ??= [];
   d.dread ??= 0;
   d.ice ??= 0;
+  if (!d.veins.some((v: Deposit) => v.k === 'stone')) knollsV22(d);
   for (const c of d.cities) {
     c.creeds ??= newCreeds();
     c.feasts ??= { style: 'plain', guard: false };
@@ -1856,6 +1858,16 @@ function migrate11(d: Save) {
 function migrate10(d: Save) {
   d.v = 11;
   d.places ??= [];
+}
+/** Early v22: more deposits, and knolls of bare rock, except where something already stands. */
+function knollsV22(d: Save) {
+  const read = (k: string) => new Uint8Array(Buffer.from(d.layers[k], 'base64')),
+    [height, tree, used] = [read('height'), read('tree'), read('road')];
+  for (const b of d.buildings)
+    for (let y = b.y; y < b.y + b.n; y++) for (let x = b.x; x < b.x + b.n; x++) used[idx(x, y)] = 1;
+  enrich(d as unknown as Parameters<typeof enrich>[0], height, (i) => used[i] > 0);
+  bare(d.veins, tree);
+  d.layers.tree = b64(tree);
 }
 /** v9 (0.9) to v10 (1.0): deposits, a world market, powers beyond the map, great disasters. */
 function migrate9(d: Save) {

@@ -169,7 +169,7 @@ const CHAIN: BType[] = ['steelworks', 'refinery', 'chipworks', 'carworks', 'arms
 const label = (n: number, k: Resource) => `${Math.round(n)} ${RESOURCES[k].name.toLowerCase()}`;
 /** Mines, wells and quarries. A company sells what it digs and keeps the money, except the city's share. */
 export function dig(w: World, c: City, b: Building, effort: number) {
-  const { k, n } = b.type === 'quarry' ? { k: 'stone' as const, n: effort * 5 } : extract(w, c, b, effort);
+  const { k, n } = extract(w, c, b, effort);
   if (n <= 0) {
     b.out = 'Gisement épuisé ou absent';
     return;

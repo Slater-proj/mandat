@@ -223,13 +223,13 @@ export function industrialist(w: World, c: City, p: Persona, reserve: number, bu
   if (!r.chance(0.55)) return;
   const veins = veinsOf(w, c),
     dug = new Set([...w.of(c.id, 'mine'), ...w.of(c.id, 'well'), ...w.of(c.id, 'rig')].map((b) => veinUnder(w, b)?.id)),
-    free = veins.filter((v) => !dug.has(v.id) && v.left > v.size * 0.08),
+    free = veins.filter((v) => v.k !== 'stone' && !dug.has(v.id) && v.left > v.size * 0.08),
     // Plants need people who have nothing to do yet.
     idle = c.adults - c.seniors - c.employed,
     // One industrial site at a time, next to whatever the town is paying for already: the larger it is, the more it carries.
     roomy = c.projects.length < 3 + Math.floor(c.pop / 500) && !c.projects.some((q) => LEASABLE.includes(q.type)),
     sites = n('mine') + n('well') + n('rig');
-  if (!free.length && c.surveys < 14 && spare > 2600 && r.chance(0.3)) {
+  if (free.length < 2 && c.surveys < 18 && spare > 2600 && r.chance(0.3)) {
     const [x, y] = whereToLook(w, c);
     apply(w, c, { k: 'survey', x, y });
     return;

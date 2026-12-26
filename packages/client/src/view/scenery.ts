@@ -9,7 +9,7 @@ import type { Level } from '../drive/power.ts';
 import { FINE, NODES } from '../drive/soil.ts';
 import { S } from '../state.ts';
 import { covered } from './bends.ts';
-import { BRAMBLE, CATTAIL, FERN, GRASS, HAZEL, HEATHER, HERBS, ROCK, SHRUB } from './flora.ts';
+import { BRAMBLE, CATTAIL, CRAG, FERN, GRASS, HAZEL, HEATHER, HERBS, ROCK, RUBBLE, SHRUB } from './flora.ts';
 import { type Grove, grove } from './grove.ts';
 import { bare, uni } from './look.ts';
 import { ambience, boulder, sky, vault } from './real.ts';
@@ -671,6 +671,8 @@ export class Scenery {
   private gloom = shade(this.sheet, true);
   private bushes = thickets();
   private stone = boulder();
+  /** Pale banks of building stone, the colour of the quarries cut in them. */
+  private slab = boulder('#ffffff', { layer: 12, scale: 3, moss: 0.25 });
   private cairn = cairn();
   /** Tree of the middle distance. */
   crown(kind: number) {
@@ -703,6 +705,8 @@ export class Scenery {
       m.geometry = g;
       m.material = tree ? this.haze : this.leaf;
       m.customDepthMaterial = tree ? this.gloom : this.shade;
+    } else if (m.userData.herb === CRAG || m.userData.herb === RUBBLE) {
+      m.material = this.slab;
     } else if (m.userData.herb === ROCK) {
       m.geometry = this.cairn;
       m.material = this.stone;
