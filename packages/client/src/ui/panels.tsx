@@ -84,7 +84,7 @@ import { Chroniques, Defense, Exil, Gestures, Habits, Talk, Urbanisme } from './
 import { Quests } from './quest.tsx';
 import { Regime } from './regime.tsx';
 import { Rescue, Squad } from './rescue.tsx';
-import { Worksite } from './site.tsx';
+import { Lend, Worksite } from './site.tsx';
 import { Transport } from './sky.tsx';
 import { Stars, starLine } from './stars.tsx';
 import { Networks, Upkeep } from './street.tsx';
@@ -1619,6 +1619,7 @@ export function Info({ view }: { view: View }) {
         {b.output && <p>{b.output}</p>}
         <Office b={b} />
         <Worksite key={`w${b.id}`} b={b} />
+        <Lend id={b.id} view={view} />
         <Garrison id={b.id} />
         <Hangar id={b.id} />
         <Spoils b={b} />

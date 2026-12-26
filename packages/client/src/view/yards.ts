@@ -140,7 +140,12 @@ export class Yards {
   constructor(
     scene: T.Scene,
     mat: T.Material,
-    private ground: { yBase(x: number, y: number, n: number): number; yAt(x: number, z: number): number },
+    private ground: {
+      yBase(x: number, y: number, n: number): number;
+      yAt(x: number, z: number): number;
+      /** Plots a machine is working on: it draws them. */
+      razed: ReadonlySet<number>;
+    },
   ) {
     const add = (key: string, draw: (k: Kit) => void, n: number) => {
       const k = new Kit(3);
@@ -175,7 +180,8 @@ export class Yards {
     if (!under) {
       const far = zoom * 1.6 + 8;
       for (const b of S.buildings.values())
-        if (inWorks(b) && Math.abs(b.x - x) + Math.abs(b.y - z) < far) this.site(b, sec, dt, zoom, yaw, night);
+        if (inWorks(b) && !this.ground.razed.has(b.id) && Math.abs(b.x - x) + Math.abs(b.y - z) < far)
+          this.site(b, sec, dt, zoom, yaw, night);
       this.heaps(sec, x, z, far);
     }
     for (const k in this.m) {

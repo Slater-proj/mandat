@@ -15,7 +15,6 @@ import {
   idx,
   inMap,
   LEAD,
-  MAP,
   RIPPED,
   taken,
   UNITS,
@@ -30,6 +29,7 @@ import { FINE, NODES, SITE, Soil } from '../drive/soil.ts';
 import { MACHINES, type Machine } from '../drive/specs.ts';
 import { ask, isGod, notify, S, toast } from '../state.ts';
 import type { Kind, Who } from './cast.ts';
+import { CHORES, type Chore, type ChoreKind, cornerOf, Duty } from './chores.ts';
 import { bare, lay } from './decks.ts';
 import { Dust } from './dust.ts';
 import { Fighter, type Scope } from './fighter.ts';
@@ -61,6 +61,8 @@ export interface Dash {
   cost: number;
   ripped: number;
   razed: number;
+  /** The job this site was opened for, and how far it has gone, from 0 to 1. */
+  job: { k: ChoreKind; done: number } | null;
   eye: Eye;
   busy: boolean;
   /** Machines on this site. */
@@ -69,6 +71,8 @@ export interface Dash {
   /** Where the seat is: on foot, in a tank, in the air. */
   seat: 'foot' | 'hull' | 'air';
 }
+/** A lorry to load, and what loads it. */
+const LOADING: Machine[] = ['truck', 'shovel', 'wheeler'];
 export const NAMES: Record<Machine, string> = {
   shovel: 'Pelleteuse',
   dozer: 'Bulldozer',
@@ -311,8 +315,8 @@ export class Pilot {
   }
 
   // --- Taking and giving back the wheel ---
-  dig(kind: Machine): string {
-    return this.enter(() => this.open(kind));
+  dig(kind: Machine, chore: Chore | null = null): string {
+    return this.enter(() => this.open(kind, chore));
   }
   embody(a: Resident): string {
     return this.enter(() => this.live(a));
@@ -455,29 +459,51 @@ export class Pilot {
     return [x, z];
   }
   /** Opens a building site on the free ground nearest to the centre of the picture. */
-  private open(kind: Machine): string {
-    const [mx, mz] = this.ground(),
-      x0 = Math.max(0, Math.min(MAP - SITE, mx - SITE / 2)),
-      z0 = Math.max(0, Math.min(MAP - SITE, mz - SITE / 2)),
+  private open(kind: Machine, chore: Chore | null): string {
+    const [mx, mz] = chore ? [chore.x, chore.z] : this.ground(),
+      [x0, z0] = cornerOf(mx, mz),
+      pit = chore?.k === 'pit' ? chore.id : 0,
       at = (x: number, z: number) => idx(x0 + x, z0 + z),
       locked = (x: number, z: number) => {
         if (x < 0 || z < 0 || x >= SITE || z >= SITE) return true;
         const i = at(x, z);
         return (
-          !!(S.at[i] || S.rail[i] || S.wall[i] || (S.road[i] && taken(S.span[i]))) ||
+          !!((S.at[i] && S.at[i] !== pit) || S.rail[i] || S.wall[i] || (S.road[i] && taken(S.span[i]))) ||
           !(isGod() || S.owner[i] === (S.me?.city ?? -1) + 1)
         );
       },
       fits: [number, number, number][] = [];
+    const heaped = S.wild.ruins.filter((q) => Duty.whole(q, x0, z0)),
+      onStreet = chore?.k === 'street' || chore?.k === 'track',
+      [cX, cZ] = chore ? [chore.x - x0, chore.z - z0] : [SITE / 2, SITE / 2];
     for (let z = 1; z < SITE - 1; z++)
-      for (let x = 1; x < SITE - 1; x++)
-        if (!locked(x, z) && !S.road[at(x, z)] && this.v.yAt(x0 + x + 0.5, z0 + z + 0.5) > SEA)
-          fits.push([x, z, Math.hypot(x + 0.5 - SITE / 2, z + 0.5 - SITE / 2)]);
-    if (fits.length < 6) return 'Pas assez de terrain libre ici : centrez la vue sur un terrain vide de votre ville';
+      for (let x = 1; x < SITE - 1; x++) {
+        const i = at(x, z),
+          [X, Z] = [x0 + x, z0 + z];
+        if (locked(x, z) || this.v.yAt(X + 0.5, Z + 0.5) <= SEA || (S.at[i] && S.at[i] === pit)) continue;
+        if (heaped.some((q) => X >= q.x && Z >= q.y && X < q.x + q.n && Z < q.y + q.n)) continue;
+        // In the middle of houses, machines may have to wait in the street.
+        if (S.road[i] && !chore) continue;
+        fits.push([x, z, Math.hypot(x + 0.5 - cX, z + 0.5 - cZ) + (S.road[i] && !onStreet ? 1.5 : 0)]);
+      }
+    if (fits.length < (chore ? 2 : 6))
+      return 'Pas assez de terrain libre ici : centrez la vue sur un terrain vide de votre ville';
     fits.sort((a, b) => a[2] - b[2]);
     // Start on the edge of the free ground nearest to the middle, facing it.
-    const start = fits[Math.min(fits.length - 1, 14)],
+    const plot = chore ? (S.buildings.get(chore.id)?.n ?? S.wild.ruins.find((q) => q.i === chore.id)?.n ?? 0) : 0,
+      job = chore && !onStreet && chore.k !== 'lawn' ? fits.find((f) => f[2] > plot / 2 + 0.9) : fits[0],
+      start = (chore ? job : null) ?? fits[Math.min(fits.length - 1, 14)],
       [sx, sz] = [start[0] + 0.5, start[1] + 0.5],
+      along = (a: number, b: number) =>
+        inMap(x0 + start[0] + a, z0 + start[1] + b) && S.road[at(start[0] + a, start[1] + b)],
+      // On a street one starts along it; elsewhere, facing the work.
+      heading = !onStreet
+        ? Math.atan2(cX - sx, cZ - sz) || 0
+        : along(1, 0) || along(-1, 0)
+          ? (along(1, 0) ? 1 : -1) * (Math.PI / 2)
+          : along(0, 1)
+            ? 0
+            : Math.PI,
       cells = [...Array(SITE * SITE).keys()]
         .filter((n) => !locked(n % SITE, (n / SITE) | 0))
         .map((n) => at(n % SITE, (n / SITE) | 0)),
@@ -501,21 +527,32 @@ export class Pilot {
     });
     this.fits = fits.map(([x, z]) => [x + 0.5, z + 0.5]);
     this.motor = new Motor(38);
-    this.yard = new Yard(this.v, this.soil, x0, z0, this.dust, this.pads, this.motor, kind, [
-      sx,
-      sz,
-      Math.atan2(SITE / 2 - sx, SITE / 2 - sz) || 0,
-    ]);
+    this.yard = new Yard(this.v, this.soil, x0, z0, this.dust, this.pads, this.motor, kind, [sx, sz, heading]);
+    this.duty = new Duty(this.v, this.soil, x0, z0, chore);
+    this.yard.dug = this.duty.pit;
+    this.duty.stock(
+      this.fits.filter(([x, z]) => {
+        const d = Math.hypot(x - sx, z - sz);
+        return d > 0.9 && d < 2.4 && this.clear(x0 + x, z0 + z);
+      }),
+    );
     // A lorry to load, and an excavator to load it: the others come when they are called.
-    for (const m of ['truck', 'shovel', 'wheeler'] as Machine[])
-      if (this.yard.fleet.length < 3 && m !== kind) this.call(m);
+    const crew: Machine[] = onStreet
+      ? ['roller']
+      : chore && !['pit', 'rubble', 'wreck'].includes(chore.k)
+        ? []
+        : LOADING;
+    for (const m of crew) if (this.yard.fleet.length < 3 && m !== kind) this.call(m);
     this.begin({ kind: 'digger', name: NAMES[kind], machine: kind, fleet: MACHINES, cab: this.yard.cab() });
+    if (chore) this.dash!.job = { k: chore.k, done: 0 };
     if (kind === 'shovel') this.eye = 'chase';
     this.site = this.v.openSite(this.soil, x0, z0, cells);
     this.yard.site = this.site;
     this.v.scenery?.site(this.site.field, this.site.marks);
     return '';
   }
+  /** What this site was opened for. */
+  private duty: Duty | null = null;
   /** Free spots of the site, the best first. */
   private fits: [number, number][] = [];
   /** Brings a machine on the site, next to the player's one. False: no room left. */
@@ -623,6 +660,7 @@ export class Pilot {
       cost: 0,
       ripped: 0,
       razed: 0,
+      job: null,
       eye: 'chase',
       busy: false,
       fleet: [],
@@ -672,7 +710,15 @@ export class Pilot {
       if (share(v)) r.push([n, share(v)]);
     });
     for (const [id, q] of this.yard!.wrecks) if (share(q.down)) b.push([id, share(q.down)]);
-    return { d, r, b };
+    // A heap of rubble and a pit have accounts of their own: the map does not keep them twice.
+    const own = new Set(this.duty?.kept()),
+      pit = this.duty?.pit ?? 0,
+      rest = d.filter(([n]) => !own.has(n) && (!pit || S.at[this.cell(n)] !== pit));
+    return { d: rest, r, b };
+  }
+  /** Cell of the map under a cell of the site. */
+  private cell(n: number) {
+    return idx(this.x0 + (n % HAND_SITE), this.z0 + ((n / HAND_SITE) | 0));
   }
   /** Whatever a machine knocked over stays on the ground, even when the street is drawn again. */
   fell() {
@@ -680,7 +726,7 @@ export class Pilot {
   }
   /** Is this cell of the site open ground? What lies on a street or in a house stays out of the accounts. */
   private unbuilt(n: number) {
-    const i = idx(this.x0 + (n % HAND_SITE), this.z0 + ((n / HAND_SITE) | 0));
+    const i = this.cell(n);
     return !S.road[i] && !S.at[i] && !S.rail[i] && !S.wall[i];
   }
   /** End of the ride. `keep`: the relief goes to the map, or the resident pushes the nearest door. */
@@ -691,12 +737,13 @@ export class Pilot {
     let c: Extract<Command, { k: 'earth' | 'leave' }>;
     if (this.soil) {
       const w = this.works(),
+        o = this.duty?.report() ?? {},
         f = [...this.site!.felled].map((i) => (cy(i) - this.z0) * HAND_SITE + cx(i) - this.x0);
-      if (!w.d.some(([n]) => this.unbuilt(n)) && !w.r.length && !w.b.length && !f.length) {
+      if (!w.d.some(([n]) => this.unbuilt(n)) && !w.r.length && !w.b.length && !f.length && !Object.keys(o).length) {
         toast('Le relief n’a pas assez changé : la carte reste comme elle était');
         return this.close();
       }
-      c = { k: 'earth', x: this.x0, y: this.z0, ...w, f };
+      c = { k: 'earth', x: this.x0, y: this.z0, ...w, f, ...o };
     } else {
       const p = this.walker ?? this.car!;
       c = { k: 'leave', id: this.who, x: Math.floor(p.x), y: Math.floor(p.z) };
@@ -716,6 +763,8 @@ export class Pilot {
     this.site?.dispose();
     if (this.yard) this.v.scenery?.site(null);
     this.yard?.dispose(kept);
+    this.duty?.dispose();
+    this.duty = null;
     this.war?.dispose();
     this.saloon?.dispose();
     this.saloon = null;
@@ -876,6 +925,7 @@ export class Pilot {
       const y = this.yard,
         m = y.me.d,
         e = m.engine;
+      if (this.duty?.step(dt)) toast('Une palette de plus en haut : l’équipe la prend');
       this.site.update(dt, this.cam.position, m.working(), this.eye === 'seat');
       y.draw(this.eye === 'seat');
       d.speed = Math.abs(m.v) * KMH;
@@ -899,6 +949,12 @@ export class Pilot {
         d.cost = isGod() ? 0 : Math.round((d.up + d.down) * DIG_FUEL);
         d.ripped = w.r.filter(([, v]) => v >= RIPPED * 100).length;
         d.razed = Math.max(0, ...w.b.map(([, v]) => v));
+        if (d.job && this.duty) {
+          const was = d.job.done;
+          d.job.done = this.duty.progress((w.b.find(([id]) => id === this.duty!.chore?.id)?.[1] ?? 0) / 100);
+          if (was < 1 && d.job.done >= 1)
+            toast(`${CHORES[d.job.k].done}. Terminez le chantier pour le remettre à la ville`);
+        }
         notify();
       }
     } else {

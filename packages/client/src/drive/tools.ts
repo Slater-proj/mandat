@@ -610,6 +610,8 @@ export class Front {
         : 0;
     this.drag.most += this.push * WEIGHT * 0.62;
     if (blade) {
+      // Level with a track, the edge planes it: nobody has to dig the street to do so.
+      if (this.along > 0.01 && this.under > -0.05) soil.grade(x, z, dx, dz, cells(half));
       if (this.along > 0.01 && under > 0) {
         soil.shove(x, z, dx, dz, cells(half), cells(0.45), y, cant, cells(s.tall));
         this.push = soil.ahead(x, z, dx, dz, cells(half), y, cant) * CUBE * 0.85;

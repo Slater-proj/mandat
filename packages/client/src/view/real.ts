@@ -7,7 +7,7 @@
 import { MAP } from '@mandat/shared';
 import * as T from 'three';
 import { FACADE } from './facade.ts';
-import { DUG, HAZE, HEIGHTS, HOLE, MEADOW, NOISE, TORN, uni, WEAR } from './look.ts';
+import { DUG, HAZE, HEIGHTS, HOLE, LAID, LANE, MEADOW, NOISE, TORN, uni, WEAR } from './look.ts';
 import { WRAP } from './wrap.ts';
 
 /** Average linear colour of each picture, in the order of the files: a wall keeps its own tint around it. */
@@ -444,6 +444,7 @@ export function street(o: T.MeshStandardMaterialParameters) {
         '#include <color_fragment>',
         `${TORN}
         #include <color_fragment>
+        ${LANE}
         gUv = vW; if (diffuseColor.r < 0.0005 && diffuseColor.g > 0.3) { diffuseColor.rgb = ballast(vW, diffuseColor.b, uSnow, uWet); gRel = vec3(0.0, 0.0, 0.95); }
         else if (diffuseColor.b < 0.0005 && diffuseColor.g > 0.3) {
         vec3 rt, d = wild(10, vW * 1.6, rt); float e = diffuseColor.r; diffuseColor.rgb = trail(vW, e, uSnow) * mix(vec3(1.0), d, 0.75) * (1.0 - uWet * 0.42); gRel = vec3(rt.xy * 1.3, mix(0.95, 0.5, uWet * smoothstep(0.2, 0.0, abs(e - 0.5))));
@@ -459,7 +460,8 @@ export function street(o: T.MeshStandardMaterialParameters) {
         float paint = line * smoothstep(0.26, 0.42, wear + (a.g - 1.0) * 0.12 + 0.1 - old.x * 0.34 - old.z); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.60, 0.59, 0.56), vec3(0.56, 0.36, 0.05), gold) * (0.75 + 0.25 * a.g), paint * 0.92);
         float white = clamp(uSnow * (walk * 1.1 + 0.25 + kerb + packed(vW)) * (0.5 + wear), 0.0, 1.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.88, 1.08), white); gRel.z = mix(gRel.z, 0.65, white);
         // Rain: dark, shiny, with puddles that mirror the façades of the sky.
-        float pool = uWet * smoothstep(0.52, 0.62, fbm(vW * 0.75 + 5.0)) * (1.0 - white); diffuseColor.rgb *= 1.0 - uWet * 0.38; gRel = mix(vec3(gRel.xy * (1.0 - uWet * 0.4), mix(gRel.z, 0.28, uWet)), vec3(0.0, 0.0, 0.05), max(pool, uWet * old.z * (1.0 - white))); }`,
+        float pool = uWet * smoothstep(0.52, 0.62, fbm(vW * 0.75 + 5.0)) * (1.0 - white); diffuseColor.rgb *= 1.0 - uWet * 0.38; gRel = mix(vec3(gRel.xy * (1.0 - uWet * 0.4), mix(gRel.z, 0.28, uWet)), vec3(0.0, 0.0, 0.05), max(pool, uWet * old.z * (1.0 - white))); }
+        ${LAID}`,
       )
       .replace('#include <roughnessmap_fragment>', FEEL.rough)
       .replace('#include <normal_fragment_maps>', FEEL.bump);

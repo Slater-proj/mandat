@@ -244,6 +244,13 @@ function carry(w: World, c: City, q: Ruin, sorted: boolean) {
   q.cart = (q.cart ?? 1) - 1;
   if (q.cart <= 0) w.clearRuin(q.i);
 }
+/** The mayor took the whole heap away at the wheel of a machine: what can be used again goes to the recycler. */
+export function salvage(w: World, c: City, q: Ruin) {
+  const left = q.cart ?? loadsOf(q);
+  if (w.of(c.id, 'recycler').some((b) => b.on))
+    c.stock.stone = Math.max(c.stock.stone, Math.min(storage(w, c), c.stock.stone + left * 1.5));
+  w.clearRuin(q.i);
+}
 export function cartHourly(w: World, hour: number) {
   if (hour < 7 || hour > 17) return;
   for (const q of [...w.ruins]) {

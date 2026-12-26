@@ -210,6 +210,12 @@ function mow(w: World, crews: City[], season: number) {
     }
   }
 }
+/** Somebody cut this grass by hand. False when there was nothing to cut. */
+export function mown(w: World, i: number) {
+  if (w.lawn[i] < STRIPES) return false;
+  set(w, i, 1);
+  return true;
+}
 export function setGreen(c: City, v: GreenLevel): Result {
   c.greens.level = v;
   return ok(`Parcs et jardins : ${GARDENS[v].name.toLowerCase()}`);

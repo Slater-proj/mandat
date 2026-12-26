@@ -220,6 +220,7 @@ export function worn(m: T.Material) {
         '#include <color_fragment>',
         `${TORN}
         #include <color_fragment>
+        ${LANE}
         if (diffuseColor.r < 0.0005 && diffuseColor.g > 0.3) diffuseColor.rgb = ballast(vW, diffuseColor.b, uSnow, uWet);
         else if (diffuseColor.b < 0.0005 && diffuseColor.g > 0.3) {
         vec3 q = trail(vW, diffuseColor.r, uSnow); diffuseColor.rgb = q * (1.0 - uWet * 0.4);
@@ -234,7 +235,8 @@ export function worn(m: T.Material) {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16), line * max(smoothstep(0.62, 0.86, wear) * 0.45, smoothstep(0.25, 0.8, old.x + wear * 0.35 - 0.2)));
         float white = clamp(uSnow * (walk * 0.95 + (1.0 - walk) * (smoothstep(0.45, 0.75, vn(vW * 3.0) * 0.6 + wear * 0.4) * 0.22 + packed(vW) * (0.6 + wear * 0.3))), 0.0, 1.0);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.85, 0.92), white);
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.62 + vec3(0.012, 0.018, 0.024) * smoothstep(0.5, 0.64, fbm(vW * 1.3 + 5.0)) * 3.0, uWet * (1.0 - white)); }`,
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.62 + vec3(0.012, 0.018, 0.024) * smoothstep(0.5, 0.64, fbm(vW * 1.3 + 5.0)) * 3.0, uWet * (1.0 - white)); }
+        ${LAID}`,
       );
   };
   return m;
@@ -275,10 +277,23 @@ vec3 trail(vec2 p, float e, float snow) {
 /** Outside the map, land and water dissolve into the air. */
 export const HAZE = `#include <colorspace_fragment>
         { vec2 o = max(abs(vW - ${(MAP / 2).toFixed(1)}) - ${(MAP / 2).toFixed(1)}, 0.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(uAir, 1.0)).rgb, smoothstep(3.0, ${(BEYOND - 6).toFixed(1)}, length(o) + (fbm(vW * 0.07) - 0.5) * 14.0 * step(0.01, length(o)))); }`;
-/** Neither ground nor water inside a building site: it draws its own. */
 /** A street torn open by a machine lets the earth below show. */
 export const TORN =
   'if (vW.x > uHole.x && vW.y > uHole.y && vW.x < uHole.z && vW.y < uHole.w && texture2D(uTorn, (vW - uHole.xy) / (uHole.zw - uHole.xy)).r > 0.5) discard;';
+/** `road`: 1 on what wheels run on, 0 on the pavement and its kerb. Read before anything is painted over the drawing. */
+export const LANE =
+  'float road = diffuseColor.b < 0.0005 && diffuseColor.g > 0.3 ? 1.0 : 1.0 - smoothstep(0.17, 0.22, diffuseColor.g) * (1.0 - smoothstep(0.62, 0.74, diffuseColor.g)) * (1.0 - smoothstep(0.12, 0.35, diffuseColor.r - diffuseColor.b));';
+/**
+ * Tarmac being laid, on the site of a machine: black and grainy while it is hot, smooth and dark once rolled; a track
+ * turned into a bed of gravel. See `LANE`.
+ */
+export const LAID = `if (vW.x > uHole.x && vW.y > uHole.y && vW.x < uHole.z && vW.y < uHole.w) {
+  float coat = floor(texture2D(uTorn, (vW - uHole.xy) / (uHole.zw - uHole.xy)).g * 255.0 / 16.0 + 0.5), grain = vn(vW * 95.0) * 0.6 + vn(vW * 41.0) * 0.4;
+  if (coat > 0.5 && coat < 1.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.017, 0.0155, 0.014) * (0.35 + 1.5 * grain * grain), road);
+  else if (coat > 2.5 && coat < 3.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.225, 0.205, 0.17) * (0.62 + 0.6 * grain), road);
+  else if (coat > 3.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.030, 0.0305, 0.032) * (0.86 + 0.24 * grain), road);
+}`;
+/** Neither ground nor water inside a building site: it draws its own. */
 export const HOLE = 'if (vW.x > uHole.x && vW.y > uHole.y && vW.x < uHole.z && vW.y < uHole.w) discard;';
 /**
  * Grass as it grows, for the open country and for the lawns of the town alike: a garden goes on into the meadow next to

@@ -5,6 +5,7 @@ import { type Plant, Plants } from '../drive/plants.ts';
 import { METRES } from '../drive/scale.ts';
 import { COARSE, FINE, NODES, POOL_NODES, SITE, type Soil } from '../drive/soil.ts';
 import { NOISE, uni } from './look.ts';
+import { Kit } from './models.ts';
 import { boulder, EARTH, land } from './real.ts';
 
 export interface Felled {
@@ -118,6 +119,23 @@ const slab = () => {
   g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
   g.computeVertexNormals();
   return g;
+};
+/** Six rows of concrete blocks strapped on their pallet, of radius one: its middle is where a hook holds it. */
+const pallet = () => {
+  const k = new Kit(5),
+    [wood, block] = ['#b98f5e', ['#a9a59c', '#9d988e', '#b3afa6']];
+  for (const z of [-0.8, 0, 0.8]) k.box(0, -0.55, z, 2, 0.16, 0.2, wood);
+  for (let i = 0; i < 7; i++) k.box(-0.9 + i * 0.3, -0.39, 0, 0.2, 0.05, 1.9, wood);
+  for (let y = 0; y < 5; y++)
+    for (let x = 0; x < 4; x++)
+      for (let z = 0; z < 2; z++)
+        k.box(-0.69 + x * 0.46, -0.34 + y * 0.29, (z - 0.5) * 0.92, 0.445, 0.275, 0.89, block[(x + y * 2 + z) % 3]);
+  // Two straps, and the sling the hook takes.
+  for (const x of [-0.46, 0.46])
+    k.box(x, 1.105, 0, 0.05, 0.012, 1.86, '#2c5a8c')
+      .box(x, -0.34, 0.932, 0.05, 1.45, 0.012, '#2c5a8c')
+      .box(x, -0.34, -0.932, 0.05, 1.45, 0.012, '#2c5a8c');
+  return k.build();
 };
 /** Shared normals: neither facets nor seams. */
 const smooth = (g: T.BufferGeometry) => {
@@ -308,9 +326,10 @@ export class Site {
   get field(): T.Texture {
     return this.f;
   }
-  /** Where whatever was laid on the ground is gone: tarmac, paving of a yard. */
-  readonly torn = new T.DataTexture(new Uint8Array(NODES * NODES), NODES, NODES, T.RedFormat);
+  /** Where whatever was laid on the ground is gone (tarmac, paving of a yard), then where new tarmac lies: see `COAT`. */
+  readonly torn = new T.DataTexture(new Uint8Array(NODES * NODES * 2), NODES, NODES, T.RGFormat);
   private slabs: T.InstancedMesh;
+  private pallets: T.InstancedMesh;
   private w = field(POOL_NODES);
   /** Marks on the ground, two small numbers per sample. */
   readonly marks: T.DataTexture;
@@ -364,12 +383,17 @@ export class Site {
     const mat = boulder();
     this.stones = new T.InstancedMesh(crag(level > 1 ? 4 : 2), mat, 220);
     this.slabs = new T.InstancedMesh(slab(), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 220);
+    this.pallets = new T.InstancedMesh(
+      pallet(),
+      new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
+      12,
+    );
     const dirt = new T.MeshLambertMaterial({ flatShading: true });
     this.bits = new T.InstancedMesh(lump(3), dirt, CLODS);
     this.lumps = new T.InstancedMesh(lump(8), dirt, LUMPS + ROLLS);
     this.lumps.count = 0;
     for (const m of [this.ground, this.stones, this.slabs, this.bits, this.lumps]) m.receiveShadow = true;
-    this.stones.castShadow = this.slabs.castShadow = this.bits.castShadow = true;
+    this.stones.castShadow = this.slabs.castShadow = this.pallets.castShadow = this.bits.castShadow = true;
     const by = new Map<number, Felled[]>();
     for (const t of trees) by.set(t.kind, [...(by.get(t.kind) ?? []), t]);
     for (const [k, l] of by) {
@@ -448,6 +472,7 @@ export class Site {
       this.pool,
       this.stones,
       this.slabs,
+      this.pallets,
       this.bits,
       this.lumps,
       this.stumps,
@@ -488,8 +513,9 @@ export class Site {
             const whole = o.paved[i] === 1 || o.fixed[i] > 0;
             d[k + 3] = whole ? Math.max(0, 1 - o.loose[i] * 400) : Math.min(0, o.h[i] - o.was[i]);
             const gone = o.paved[i] === 2 || (!whole && o.was[i] - o.h[i] > 0.008) ? 255 : 0;
-            if (gone !== hole[i]) {
-              hole[i] = gone;
+            if (gone !== hole[i * 2] || o.coat[i] * 16 !== hole[i * 2 + 1]) {
+              hole[i * 2] = gone;
+              hole[i * 2 + 1] = o.coat[i] * 16;
               rip = true;
             }
             k4[k] = o.print[i] | ((o.grass[i] >> 3) << 3);
@@ -614,15 +640,15 @@ export class Site {
         w[i * 4 + 3] = b;
       }
     this.w.needsUpdate = true;
-    const rows = [0, 0];
+    const rows = [0, 0, 0];
     o.stones.forEach((s) => {
-      const k = s.slab ? 1 : 0;
-      if (rows[k] >= 220) return;
+      const k = s.load ? 2 : s.slab ? 1 : 0;
+      if (rows[k] >= [220, 220, 12][k]) return;
       this.q.set(...s.q);
       this.m4.compose(this.p.set(this.x0 + s.x, s.y, this.z0 + s.z), this.q, this.s.setScalar(s.r));
-      [this.stones, this.slabs][k].setMatrixAt(rows[k]++, this.m4);
+      [this.stones, this.slabs, this.pallets][k].setMatrixAt(rows[k]++, this.m4);
     });
-    [this.stones, this.slabs].forEach((m, k) => {
+    [this.stones, this.slabs, this.pallets].forEach((m, k) => {
       m.count = rows[k];
       m.instanceMatrix.needsUpdate = true;
     });
@@ -702,6 +728,7 @@ export class Site {
       this.pool,
       this.stones,
       this.slabs,
+      this.pallets,
       this.bits,
       this.lumps,
       this.stumps,

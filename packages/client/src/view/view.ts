@@ -1090,7 +1090,7 @@ export class View {
   private chunks: { mesh: T.Mesh; ids: number[]; from: number[]; smoke: T.Vector3[] }[] = [];
   private stale = new Set<number>();
   private home = new Map<number, number>();
-  private life!: Life;
+  life!: Life;
   private relief!: Relief;
   /** Where nobody can stand: see walls.ts. */
   readonly walls = new Walls(
@@ -5090,7 +5090,7 @@ export class View {
     // Builders, in their yellow jackets, on every site one can see.
     for (const id of this.sites) {
       const b = S.buildings.get(id);
-      if (!b || Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R) continue;
+      if (!b || this.razed.has(id) || Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R) continue;
       // At night, in a storm or without material, the site is empty.
       if (!busy(b)) continue;
       const floor = this.decks.get(id);

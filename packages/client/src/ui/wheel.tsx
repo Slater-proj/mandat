@@ -1,8 +1,10 @@
 /** Everything one can drive, walk or lead in person, in one place: machines, a resident and their car, soldiers and tanks. */
-import { LEAD, UNITS, type UnitKind } from '@mandat/shared';
+import { CELL_M, LEAD, UNITS, type UnitKind } from '@mandat/shared';
 import * as I from 'lucide-preact';
+import { useState } from 'preact/hooks';
 import { MACHINES, type Machine } from '../drive/specs.ts';
 import { isGod, myCity, openAgent, S, setPanel, toast } from '../state.ts';
+import { CHORES, waiting } from '../view/chores.ts';
 import { NAMES } from '../view/pilot.ts';
 import type { View } from '../view/view.ts';
 import { plural, Sec, Sheet } from './bits.tsx';
@@ -52,6 +54,41 @@ function somebody(view: View, town: number, mode: number): number {
   }
   return best;
 }
+/** Work that waits in the town, each with the machine made for it. */
+function Waiting({ view, town }: { view: View; town: number }) {
+  // Read once, when the sheet opens: the list does not jump under the finger.
+  const [l] = useState(() => waiting(town, view.target.x, view.target.z));
+  if (!l.length) return null;
+  return (
+    <Sec t="Travaux qui attendent">
+      <p class="muted">
+        De vrais travaux de votre ville : ce que vous faites ici, l’équipe municipale n’a plus à le faire.
+      </p>
+      <ul class="lines">
+        {l.map((c) => {
+          const q = CHORES[c.k],
+            Ic = ICONS[q.machine];
+          return (
+            <li key={`${c.k}${c.id}`}>
+              <Ic size={20} />
+              <span>
+                <b>{q.name}</b>
+                <small>
+                  {NAMES[q.machine]}
+                  {c.what && `, ${c.what}`}, à{' '}
+                  {Math.max(10, Math.round(Math.hypot(c.x - view.target.x, c.z - view.target.z) * CELL_M))} m
+                </small>
+              </span>
+              <button type="button" class="link" onClick={() => say(view.pilot.dig(q.machine, c))}>
+                Y aller
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </Sec>
+  );
+}
 export function Wheel({ view }: { view: View }) {
   const town = isGod() ? S.viewCity : (S.me?.city ?? -1) >= 0 ? S.me!.city : (S.me?.home ?? 0),
     driver = somebody(view, town, 1),
@@ -60,6 +97,7 @@ export function Wheel({ view }: { view: View }) {
   for (const u of S.units.values()) if (u.c === S.me?.city && LEAD[u.k]) army.set(u.k, [...(army.get(u.k) ?? []), u.i]);
   return (
     <Sheet title="Aux commandes" sub="Conduisez, creusez ou marchez vous-même" onClose={() => setPanel('')}>
+      {(isGod() || myCity()) && <Waiting view={view} town={town} />}
       {(isGod() || myCity()) && (
         <Sec t="Au chantier">
           <p class="muted">

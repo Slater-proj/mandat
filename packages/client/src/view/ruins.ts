@@ -139,6 +139,8 @@ export class Ruins {
   private field: T.Mesh;
   private key = '';
   private falls: Fall[] = [];
+  /** Heaps a machine is working on, by number: their rubble is on the site, piece by piece. */
+  readonly gone = new Set<number>();
   /** Ruins born under our eyes, with the second they appear once the dust has settled: they smoke for a while. */
   private young = new Map<number, number>();
   /** Shocks felt by the camera this frame: x, z, strength. */
@@ -160,6 +162,7 @@ export class Ruins {
   sync(sec: number, force = false) {
     const l = S.wild.ruins.filter((q) => {
         const t = this.young.get(q.i);
+        if (this.gone.has(q.i)) return false;
         // While the walls are still coming down, nothing lies on the ground.
         return t === undefined || sec > t;
       }),

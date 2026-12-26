@@ -170,6 +170,8 @@ export interface Stone {
   held: boolean;
   /** A piece of tarmac, flat, rather than a rock. */
   slab?: boolean;
+  /** A pallet of blocks waiting for the crane: it lies flat, and never rolls. */
+  load?: boolean;
 }
 /** Earth in the air. */
 export interface Clod {
@@ -224,11 +226,17 @@ export interface SiteInit {
   /** Sand under the topsoil rather than clay: near the sea and the rivers. */
   sandy?: number;
 }
+/** Grass a mower went over. */
+export const CUT = 64;
 /** No surface laid here. */
 export const BARE = -99;
 /** Thickness of a street, down to its bed of gravel, and force that tears it (kPa): steel teeth do, a tyre does not. */
 const SLAB = 0.02,
   TAR = 420;
+/** What lies on a street under repair: hot tarmac just spread, a track to grade, a bed ready for the roller, a new surface. */
+export const COAT = { none: 0, hot: 1, rough: 2, graded: 3, done: 4 } as const;
+/** Pressure a new surface needs, in kPa: only a drum that vibrates gives it. */
+const FIRM = 240;
 /** What the ground answers to a wheel. */
 export interface Footing {
   /** How far it sank, in cells. */
@@ -272,6 +280,8 @@ export class Soil {
   readonly fixed = new Uint8Array(NODES * NODES);
   /** 1: a street lies here. 2: it did, and was torn open. */
   readonly paved = new Uint8Array(NODES * NODES);
+  /** Works on that street, see `COAT`. */
+  readonly coat = new Uint8Array(NODES * NODES);
   /** Slabs of tarmac torn off since the last step of the picture. */
   torn = 0;
   /** Depth of water on the coarse grid, and its flow towards +x and +z. */
@@ -461,6 +471,66 @@ export class Soil {
       if (this.paved[i] === 2 && x < SITE && z < SITE) out[z * SITE + x] += 1 / FINE ** 2;
     }
     return out;
+  }
+  /** Spreads hot tarmac, or opens a track to the grader, wherever `on` says so. Only what is paved can be resurfaced. */
+  spread(kind: number, on: (x: number, z: number) => boolean) {
+    for (let i = 0; i < this.coat.length; i++)
+      if (this.paved[i] === 1 && !this.fixed[i] && on((i % NODES) * D, ((i / NODES) | 0) * D)) this.coat[i] = kind;
+  }
+  /** For each cell of the site: samples under repair, and share of them that is as good as new. */
+  coated(): { all: Float32Array; done: Float32Array } {
+    const all = new Float32Array(SITE * SITE),
+      done = new Float32Array(SITE * SITE);
+    for (let i = 0; i < this.coat.length; i++) {
+      if (!this.coat[i]) continue;
+      const [x, z] = [Math.floor((i % NODES) * D), Math.floor(((i / NODES) | 0) * D)];
+      if (x >= SITE || z >= SITE) continue;
+      all[z * SITE + x]++;
+      if (this.coat[i] === COAT.done && this.paved[i] === 1) done[z * SITE + x]++;
+    }
+    for (let k = 0; k < all.length; k++) if (all[k]) done[k] /= all[k];
+    return { all, done };
+  }
+  /** Share of each cell of the site where the grass was cut. */
+  shorn(): Float32Array {
+    const out = new Float32Array(SITE * SITE);
+    for (let i = 0; i < this.grass.length; i++) {
+      if (this.grass[i] !== CUT) continue;
+      const [x, z] = [Math.floor((i % NODES) * D), Math.floor(((i / NODES) | 0) * D)];
+      if (x < SITE && z < SITE) out[z * SITE + x] += 1 / FINE ** 2;
+    }
+    return out;
+  }
+  /** Tips `vol` of broken masonry on a square of side `n`, with the blocks that go with it, and lets it settle. */
+  heap(x: number, z: number, n: number, vol: number) {
+    const parts = Math.ceil(16 * n * n),
+      at = (v: number) => v + 0.34 + this.rnd() * (n - 0.68);
+    for (let k = 0; k < parts; k++) this.pour(at(x), at(z), vol / parts, 0.24, 0.84 + this.rnd() * 0.1);
+    for (let k = 0; k < Math.min(34, 9 * n); k++) {
+      const s = this.stone(at(x), at(z), 0.014 + this.rnd() ** 2 * 0.03);
+      if (s) s.slab = this.rnd() < 0.35;
+    }
+  }
+  /** Loose matter lying on a square, in cubed cells, blocks included. */
+  lying(x: number, z: number, n: number) {
+    let v = 0;
+    for (let b = Math.round(z * FINE); b < (z + n) * FINE; b++)
+      for (let a = Math.round(x * FINE); a < (x + n) * FINE; a++) v += this.loose[b * NODES + a] * AREA;
+    return v;
+  }
+  /** Earth taken out of a square since the site was opened, in cubed cells. */
+  dugOut(x: number, z: number, n: number) {
+    let v = 0;
+    for (let b = Math.round(z * FINE); b < (z + n) * FINE; b++)
+      for (let a = Math.round(x * FINE); a < (x + n) * FINE; a++)
+        v += Math.max(0, this.was[b * NODES + a] - this.h[b * NODES + a]) * AREA;
+    return v;
+  }
+  /** A pallet of blocks, a metre and twenty wide. */
+  pallet(x: number, z: number) {
+    const s = this.stone(x, z, 0.06);
+    if (s) Object.assign(s, { load: true, q: [0, 0, 0, 1] });
+    return s;
   }
   /** Height of the ground between samples. */
   y(x: number, z: number) {
@@ -774,9 +844,23 @@ export class Soil {
     for (let q = -n; q <= n; q++)
       for (const b of [0, 0.5]) {
         const i = this.near(clamp(x + (dz * q + dx * b) * D, 0, SITE), clamp(z + (dz * b - dx * q) * D, 0, SITE));
-        if (this.grass[i] <= 64) continue;
-        this.grass[i] = 64;
+        if (this.grass[i] <= CUT) continue;
+        this.grass[i] = CUT;
         some++;
+      }
+    if (some) this.wake(Math.round(x * FINE), Math.round(z * FINE), n + 2);
+    return some;
+  }
+  /** A blade runs level with a dirt track: ruts and bumps are gone, the bed is ready. True when it changed something. */
+  grade(x: number, z: number, dx: number, dz: number, wide: number) {
+    const n = Math.round(wide * FINE);
+    let some = false;
+    for (let q = -n; q <= n; q++)
+      for (const b of [0, 0.5, 1]) {
+        const i = this.near(clamp(x + (dz * q + dx * b) * D, 0, SITE), clamp(z + (dz * b - dx * q) * D, 0, SITE));
+        if (this.coat[i] !== COAT.rough) continue;
+        this.coat[i] = COAT.graded;
+        some = true;
       }
     if (some) this.wake(Math.round(x * FINE), Math.round(z * FINE), n + 2);
     return some;
@@ -963,7 +1047,8 @@ export class Soil {
       }
     if (l.length < 2) return 0;
     const mean = sum / l.length;
-    let down = 0;
+    let down = 0,
+      smooth = false;
     for (const i of l) {
       const d = mean - this.h[i];
       // Bumps go down into hollows: a drum never digs, it only planes what is loose.
@@ -976,9 +1061,14 @@ export class Soil {
       }
       down += this.squeeze(i, kPa);
       this.print[i] = mark;
+      const c = this.coat[i];
+      if (mark === 3 && kPa > FIRM && (c === COAT.hot || c === COAT.graded)) {
+        this.coat[i] = COAT.done;
+        smooth = true;
+      }
       this.grass[i] = Math.min(this.grass[i], 60);
     }
-    if (rough + down > 1e-4) this.wake(X, Z, R + 2);
+    if (rough + down > 1e-4 || smooth) this.wake(X, Z, R + 2);
     return down;
   }
   /** Weight drives the air out of loose earth. Returns how far the surface went down. */
@@ -1234,8 +1324,10 @@ export class Soil {
           n = 1 + a * a + b * b,
           // Soft earth swallows the energy of a rolling stone, hard ground hardly does.
           soft = Math.min(1, this.loose[i] * 16) * 0.3 + this.wet[i] * 0.22 + (wet ? 0.3 : 0);
-        s.vx -= (a / n) * GRAVITY * dt;
-        s.vz -= (b / n) * GRAVITY * dt;
+        // A pallet stays where it was set down.
+        if (s.load) s.vx = s.vz = 0;
+        s.vx -= s.load ? 0 : (a / n) * GRAVITY * dt;
+        s.vz -= s.load ? 0 : (b / n) * GRAVITY * dt;
         const v = Math.hypot(s.vx, s.vz),
           slow = Math.max(0, v - (0.24 + soft) * GRAVITY * dt * Math.min(1.25, 0.01 / s.r + 0.75));
         s.vx = v ? (s.vx / v) * slow : 0;

@@ -3958,6 +3958,28 @@ p.twin {
 .pilot .meter i.low {
   background: #c0392b;
 }
+/* The job a site was opened for: its name, how far it has gone, what to do. */
+.pilot .task {
+  position: relative;
+  margin: 4px 0 8px;
+  padding-bottom: 2px;
+}
+.pilot .task b {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pilot .task i {
+  display: block;
+  height: 4px;
+  margin: 4px 0;
+  border-radius: 2px;
+  background: #d98a1f;
+  transition: width 0.4s;
+}
+.pilot .task.done i {
+  background: #2f8f5b;
+}
 .pilot .hint,
 .pilot .warn {
   margin: 2px 0;

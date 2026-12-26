@@ -6,6 +6,7 @@ import { useState } from 'preact/hooks';
 import { layout, type Seat, type Tap } from '../drive/controls.ts';
 import { MACHINES, type Machine } from '../drive/specs.ts';
 import { S, saveOpts, toast, useS } from '../state.ts';
+import { CHORES } from '../view/chores.ts';
 import { NAMES } from '../view/pilot.ts';
 import type { View } from '../view/view.ts';
 import type { Cab, Thumb } from '../view/yard.ts';
@@ -217,6 +218,16 @@ export function Controls({ view }: { view: View }) {
           )}
           {dig && (
             <>
+              {d.job && (
+                <div class={`task ${d.job.done >= 1 ? 'done' : ''}`}>
+                  <b>
+                    {CHORES[d.job.k].name}
+                    <span>{Math.floor(d.job.done * 100)} %</span>
+                  </b>
+                  <i style={{ width: `${d.job.done * 100}%` }} />
+                  <small>{d.job.done >= 1 ? CHORES[d.job.k].done : CHORES[d.job.k].how}</small>
+                </div>
+              )}
               {cab && <Board view={view} c={cab} load={d.load} speed={d.speed} />}
               <small class="crew">
                 {d.up + d.down >= 1

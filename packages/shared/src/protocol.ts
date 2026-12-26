@@ -20,7 +20,7 @@ import { MAP, MAX_H } from './constants.ts';
 import { MAX_BEND, MAX_COURSE, SHAPE_KEYS, type Shape } from './course.ts';
 import type { CraftDTO, CraftId, TalentId } from './crafts.ts';
 import { CREED_LINES, type CreedDTO } from './creeds.ts';
-import { BRUSH_KEYS, DIG, DIG_MAX, HAND_SITE, MAX_BRUSH, NET_KEYS, RAZE_KEYS } from './edit.ts';
+import { BRUSH_KEYS, DIG, DIG_MAX, HAND_SITE, HANDWORK, MAX_BRUSH, NET_KEYS, RAZE_KEYS } from './edit.ts';
 import { HALL_YARDS, HALLS, type Work } from './evolve.ts';
 import { FEAST_WAYS, type FeastDTO } from './feasts.ts';
 import { type FinanceDTO, LENDER_KEYS } from './finance.ts';
@@ -94,6 +94,16 @@ const pct = z.number().min(0).max(30);
 const res = z.enum(RESOURCE_KEYS as [Resource, ...Resource[]]);
 const Tax = z.object({ k: z.literal('tax'), income: pct, property: pct, business: pct }),
   Policy = z.object({ k: z.literal('policy'), id: z.string().max(24), on: z.boolean() });
+/** Cells of a site worked by hand, counted row by row from its corner. */
+const handCells = z
+  .array(
+    z
+      .number()
+      .int()
+      .min(0)
+      .max(HAND_SITE ** 2 - 1),
+  )
+  .max(HAND_SITE ** 2);
 export const Command = z.discriminatedUnion('k', [
   z.object({
     k: z.literal('road'),
@@ -207,6 +217,16 @@ export const Command = z.discriminatedUnion('k', [
           .max(HAND_SITE * HAND_SITE - 1),
       )
       .max(HAND_SITE * HAND_SITE)
+      .optional(),
+    /** Cells whose street was rolled again, and cells whose grass was cut. */
+    m: handCells.optional(),
+    l: handCells.optional(),
+    /** Heaps of rubble taken away. */
+    c: z.array(z.number().int()).max(40).optional(),
+    /** Building sites that moved on: [building, cubic metres dug from its pit, loads set down by the crane]. */
+    u: z
+      .array(z.tuple([z.number().int(), z.number().min(0).max(5000), z.number().int().min(0).max(HANDWORK.loads)]))
+      .max(8)
       .optional(),
   }),
   /** News from the player who leads a unit in person: place, posture, and hits since the last message. */

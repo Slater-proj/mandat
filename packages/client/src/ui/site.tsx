@@ -22,7 +22,8 @@ import {
 } from '@mandat/shared';
 import * as I from 'lucide-preact';
 import { useState } from 'preact/hooks';
-import { closeInfo, cmd, now, openBuilding, S, setPanel } from '../state.ts';
+import { closeInfo, cmd, isGod, now, openBuilding, S, setPanel, toast } from '../state.ts';
+import { CHORES, choreOf } from '../view/chores.ts';
 import { inWorks, progress } from '../view/rise.ts';
 import type { View } from '../view/view.ts';
 import { eur, nf, plural, Sec, Sheet } from './bits.tsx';
@@ -180,6 +181,26 @@ export function Worksite({ b }: { b: BuildingInfoDTO }) {
         </div>
       )}
     </Sec>
+  );
+}
+/** A machine of the town could move this along: the pit to dig, pallets to lift, or walls nobody wants any more. */
+export function Lend({ id, view }: { id: number; view: View }) {
+  const b = S.buildings.get(id),
+    c = b && (isGod() || mine(b.city)) ? choreOf(b, b.city) : null;
+  if (!c) return null;
+  const q = CHORES[c.k];
+  return (
+    <button
+      type="button"
+      class="btn ghost"
+      onClick={() => {
+        const e = view.pilot.dig(q.machine, c);
+        if (e) toast(e, true);
+      }}
+    >
+      <I.Construction size={18} />
+      {q.name} aux commandes
+    </button>
   );
 }
 function FirmLine({ f, view }: { f: BuilderDTO; view: View }) {

@@ -11,6 +11,7 @@ import {
   bulk,
   clampRate,
   crewFor,
+  HANDWORK,
   isMarvel,
   JOBS,
   type JobKind,
@@ -19,10 +20,12 @@ import {
   type Material,
   type Phase,
   phaseAt,
+  pitOf,
   reachOf,
   SITE_DAY,
   type SiteDTO,
   type SiteWait,
+  sharesOf,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
   TRUCKLOAD,
@@ -74,6 +77,8 @@ export interface Site {
   plan: number;
   /** Tick its progress was last counted. */
   at: number;
+  /** Tick the mayor last lent a hand, at the wheel of a machine. */
+  hand?: number;
 }
 /** Works of the town hall: its own buildings, and those it looks after since they were listed. */
 export const isPublic = (b: Building) => BUILDINGS[b.type].cat !== 'zone' || !!b.listed;
@@ -324,6 +329,31 @@ function toil(w: World, c: City, b: Building, s: Site, hour: number) {
   s.at = w.tick;
   if (closes(s.k)) b.ready = eta(w, b, s);
   if (`${wait}${miss}${phaseAt(s.k, s.u).phase}` !== was || (rate && hour % 4 === 0)) w.dirtyBuildings.add(b.id);
+}
+/**
+ * A machine driven by the mayor lent a hand: `dug` cubic metres out of the pit, `loads` set down by the crane. Neither
+ * goes further than its own phase, nor than what the lorries brought. Returns the hours of work saved.
+ */
+export function helped(w: World, b: Building, dug: number, loads: number): number {
+  const s = b.site;
+  if (!s || b.dead || (s.hand !== undefined && w.tick - s.hand < HANDWORK.rest * TICKS_PER_HOUR)) return 0;
+  const l = sharesOf(s.k),
+    end = (p: Phase) => l.slice(0, p + 1).reduce((t, v) => t + v, 0),
+    { phase } = phaseAt(s.k, s.u);
+  let to = s.u;
+  if (dug > 0 && phase === 0) to = Math.min(end(0), s.u + l[0] * Math.min(1, dug / pitOf(b.n)));
+  if (loads > 0 && (phase === 2 || phase === 3))
+    to = Math.min(end(3), s.u + (Math.min(loads, HANDWORK.loads) * HANDWORK.load) / s.hours);
+  // The last hour belongs to the crew: it is theirs to hand over the keys.
+  to = Math.min(to, reachOf(s.k, s.bill, s.got).u);
+  const hours = (to - s.u) * s.hours;
+  if (hours <= 0.01) return 0;
+  s.u = to;
+  s.at = w.tick;
+  s.hand = w.tick;
+  if (closes(s.k)) b.ready = eta(w, b, s);
+  w.dirtyBuildings.add(b.id);
+  return hours;
 }
 /** Closes a site whose building somebody has already opened, without waiting for the hour. */
 export function settle(w: World, b: Building) {

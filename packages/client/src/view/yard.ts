@@ -12,7 +12,7 @@ import type { Plant } from '../drive/plants.ts';
 import { clamp, METRES } from '../drive/scale.ts';
 import { SITE, type Soil } from '../drive/soil.ts';
 import { GEARS, type Gear, HITCHES, type Hitch, type Machine, SPECS } from '../drive/specs.ts';
-import { type Grab, type Held, holdStone } from '../drive/tools.ts';
+import { CUBE, type Grab, type Held, holdStone } from '../drive/tools.ts';
 import { KILO, Vehicle } from '../drive/vehicle.ts';
 import { isGod, notify, S, toast } from '../state.ts';
 import type { Dust } from './dust.ts';
@@ -253,6 +253,7 @@ export class Yard {
         const [X, Z] = [this.x0 + x, this.z0 + z],
           i = cell(X, Z);
         for (const q of this.wrecks.values()) if (q.stands(X, Z, low, high)) return true;
+        if (this.dug && this.near(X, Z)) return false;
         if (S.wall[i]) return true;
         if (this.wrecks.has(S.at[i])) return false;
         // Awnings and porches reach out of their plot: the plans of the models know.
@@ -292,6 +293,7 @@ export class Yard {
     this.woods(dt, m);
     this.furniture(dt, m);
     this.falling(dt);
+    this.haul(dt);
     this.heard(m);
     this.smoke(m);
     this.teach(m);
@@ -300,6 +302,34 @@ export class Yard {
   readonly wrecks = new Map<number, Wreck>();
   readonly topple: Topple;
   private refused = new Set<number>();
+  /** Building site whose foundations are being dug: its plot is ground, whatever the plan says. */
+  dug = 0;
+  private near(X: number, Z: number) {
+    const b = S.buildings.get(this.dug);
+    return !!b && X > b.x - 0.2 && Z > b.y - 0.2 && X < b.x + b.n + 0.2 && Z < b.y + b.n + 0.2;
+  }
+  /** Loads taken away from the site, and how long a lorry has been waiting at its edge. */
+  hauled = 0;
+  private leaving = 0;
+  /** A loaded lorry that stops at the edge of the site has its load taken to the tip, and comes back empty. */
+  private haul(dt: number) {
+    const f = this.fleet.find((q) => q.d.bed),
+      d = f?.d,
+      bin = d?.bed?.bin,
+      out = !!d && Math.min(d.x, d.z, SITE - d.x, SITE - d.z) < 1.2 && Math.abs(d.v) < 0.06;
+    this.leaving = out && bin && !bin.open && bin.hold.load * CUBE > 0.8 ? this.leaving + dt : 0;
+    if (this.leaving < 1.5 || !bin) return;
+    this.leaving = 0;
+    const m3 = bin.hold.load * CUBE;
+    this.hauled += m3;
+    for (const { s } of bin.rocks) {
+      const i = this.soil.stones.indexOf(s);
+      if (i >= 0) this.soil.stones.splice(i, 1);
+    }
+    bin.rocks.length = 0;
+    bin.hold.load = 0;
+    toast(`${Math.round(m3)} m³ partis à la décharge : la benne est vide`);
+  }
   /** Beside a building that is being torn down, its old plan no longer counts. */
   private beside(X: number, Z: number) {
     for (const q of this.wrecks.values()) if (Math.hypot(X - q.at.x, Z - q.at.z) < q.reach) return true;

@@ -1,4 +1,4 @@
-import { type Command, cx, cy, DIG, HAND_SITE, idx, UNITS } from '@mandat/shared';
+import { type Command, cx, cy, DIG, HAND_SITE, idx, isTrack, sharesOf, TRACK, UNITS, wornOf } from '@mandat/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { shape, shelter, warTick, wound } from '../src/sim/battle.ts';
 import { apply } from '../src/sim/commands.ts';
@@ -56,6 +56,74 @@ describe('chantier modelé aux commandes de l’engin', () => {
     expect(w.digs.size).toBe(0);
     expect(apply(w, c, { k: 'redo' }, p).ok).toBe(true);
     expect(w.digs.size).toBe(s.free.length);
+  });
+  it('une chaussée roulée est refaite, l’enrobé se paie, et une caisse vide ne l’achète pas', () => {
+    const { w, c, p } = load(),
+      s = site(w),
+      roads = [...Array(N).keys()].filter((n) => w.road[s.at(n)] && !w.span[s.at(n)] && w.owner[s.at(n)] === c.id + 1),
+      m = roads.slice(0, 3);
+    expect(m.length).toBe(3);
+    for (const n of m) w.surf[s.at(n)] = 80;
+    w.surf[s.at(m[0])] = TRACK;
+    c.money = 0;
+    const no = apply(w, c, { k: 'earth', x: s.x, y: s.y, d: [], m }, p);
+    expect(no.ok).toBe(false);
+    expect(wornOf(w.surf[s.at(m[1])])).toBe(80);
+    c.money = 5000;
+    const res = apply(w, c, { k: 'earth', x: s.x, y: s.y, d: [], m }, p);
+    expect(res.ok, res.msg).toBe(true);
+    expect(res.cost).toBeGreaterThan(0);
+    expect(c.money).toBe(5000 - res.cost);
+    for (const n of m) {
+      expect(isTrack(w.surf[s.at(n)])).toBe(false);
+      expect(wornOf(w.surf[s.at(n)])).toBeLessThan(4);
+    }
+  });
+  it('on tond chez soi, pas chez le voisin', () => {
+    const { w, c, p } = load(),
+      s = site(w),
+      [a, b] = s.free;
+    w.lawn[s.at(a)] = w.lawn[s.at(b)] = 90;
+    w.owner[s.at(b)] = 2;
+    expect(apply(w, c, { k: 'earth', x: s.x, y: s.y, d: [], l: [a, b] }, p).ok).toBe(true);
+    expect(w.lawn[s.at(a)]).toBeLessThan(10);
+    expect(w.lawn[s.at(b)]).toBe(90);
+  });
+  it('des gravats chargés à la main quittent la parcelle', () => {
+    const { w, c, p } = load(),
+      b = [...w.buildings.values()].find((q) => q.city === c.id && q.type === 'res' && q.n === 1)!,
+      [x, y] = [b.x - 5, b.y - 5],
+      i = w.cellOf(b);
+    w.wreck(b);
+    expect(w.ruins.some((q) => q.i === b.id)).toBe(true);
+    // Out of the site: nothing moves.
+    expect(apply(w, c, { k: 'earth', x: x + 6, y, d: [], c: [b.id] }, p).ok).toBe(false);
+    const res = apply(w, c, { k: 'earth', x, y, d: [], c: [b.id] }, p);
+    expect(res.ok, res.msg).toBe(true);
+    expect(w.ruins.some((q) => q.i === b.id)).toBe(false);
+    expect(w.rubble[i]).toBe(0);
+  });
+  it('creuser et lever font gagner des heures au chantier, sans dépasser sa phase ni ses matériaux', () => {
+    const { w, c, p } = load();
+    c.money = 1e6;
+    let b: ReturnType<World['buildings']['get']>;
+    for (let r = 1; r < 20 && !b; r++)
+      for (let y = c.y - r; y <= c.y + r && !b; y++)
+        for (let x = c.x - r; x <= c.x + r && !b; x++)
+          if (apply(w, c, { k: 'build', type: 'clinic', x, y }, p).ok) b = [...w.buildings.values()].at(-1);
+    const q = b!,
+      lend = (dug: number, loads: number) =>
+        apply(w, c, { k: 'earth', x: q.x - 4, y: q.y - 4, d: [], u: [[q.id, dug, loads]] }, p).ok;
+    expect(q.site!.u).toBe(0);
+    // No crane work in an empty pit.
+    expect(lend(0, 6)).toBe(false);
+    expect(lend(9e2, 0)).toBe(true);
+    const u = q.site!.u;
+    expect(u).toBeGreaterThan(0);
+    expect(u).toBeLessThanOrEqual(sharesOf('new')[0] + 1e-9);
+    // Not twice in the same shift.
+    expect(lend(9e2, 0)).toBe(false);
+    expect(q.site!.u).toBe(u);
   });
   it('ce qui se construit ensuite nivelle le terrain', () => {
     const { w, c } = load(),

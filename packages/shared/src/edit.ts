@@ -105,3 +105,26 @@ export const DIG_FUEL = 1.5;
 /** Share of the street of a cell torn away from which nothing is left of it, and of a building from which it is condemned. */
 export const RIPPED = 0.5,
   CONDEMNED = 0.35;
+/**
+ * Work that waits in a town and that a machine can really do. The driver measures it on their screen, the server checks
+ * it: a street is made good where the roller passed, a lawn is cut where the mower did, rubble is gone once it was taken
+ * away, and a building site moves on by the earth dug out of its pit or by the loads the crane set down on it.
+ */
+export const HANDWORK = {
+  /** Share of a cell from which its street, or its lawn, counts as done. */
+  rolled: 0.6,
+  mown: 0.5,
+  /** Share of a heap of rubble that has to leave its plot. */
+  cleared: 0.6,
+  /** What the town still pays for the tarmac: the driver costs nothing. */
+  tar: 0.6,
+  /** Hours of work a load on its floor saves the crew, and loads a crane sets down in one visit at most. */
+  load: 1.5,
+  loads: 6,
+  /** Hours between two visits to the same building site. */
+  rest: 6,
+} as const;
+/** Cubic metres to dig for the foundations of a plot `n` cells wide: the easy half, the crew does the corners. */
+export const pitOf = (n: number) => Math.round(24 * n ** 1.3);
+/** Cubic metres of rubble lying on a plot. */
+export const heapOf = (n: number, lv: number) => Math.round(26 * n ** 1.5 * (0.8 + Math.min(4, lv) * 0.25));

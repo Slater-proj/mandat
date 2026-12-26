@@ -10,17 +10,23 @@ import {
   DIG_M3,
   DIG_MAX,
   HAND_SITE,
+  HANDWORK,
   idx,
   inMap,
   isGreen,
   isTrack,
+  jobCost,
   RIPPED,
   TICKS_PER_HOUR,
   taken,
 } from '@mandat/shared';
 import { no, ok, type Result } from './commands.ts';
 import { bulldoze, clear } from './edit.ts';
+import { mown } from './gardens.ts';
 import { clamp } from './rng.ts';
+import { mend } from './roadworks.ts';
+import { helped } from './sites.ts';
+import { salvage } from './trucks.ts';
 import type { Act, Building, City, Player, World } from './world.ts';
 
 /**
@@ -40,6 +46,11 @@ export function earth(w: World, c: City, q: Extract<Command, { k: 'earth' }>): R
       const i = own(n);
       return i < 0 || w.at[i] || w.road[i] || w.rail[i] || taken(w.span[i]) || w.wall[i] ? -1 : i;
     };
+  // New tarmac is bought before the first metre is rolled.
+  const rolled = (q.m ?? []).map(own).filter((i) => i >= 0 && w.road[i] && !w.span[i]),
+    tar = w.divine ? 0 : Math.round(jobCost(rolled, w.road, w.surf, true) * HANDWORK.tar);
+  if (tar > Math.max(0, c.money))
+    return no(`L’enrobé coûte ${tar.toLocaleString('fr-FR')} € : la caisse ne suffit pas`);
   let [cost, out, razed, hurt, torn] = [0, 0, 0, 0, 0];
   const near = (b: Building) =>
     b.x + b.n > q.x && b.y + b.n > q.y && b.x < q.x + HAND_SITE && b.y < q.y + HAND_SITE && b.type !== 'hall';
@@ -89,7 +100,14 @@ export function earth(w: World, c: City, q: Extract<Command, { k: 'earth' }>): R
     }
     shaped.push(i);
   }
-  if (!shaped.length && !felled.length && !razed && !hurt && !torn)
+  const done = chores(w, c, q, own);
+  if (rolled.length) {
+    c.money -= tar;
+    cost += tar;
+    for (const i of rolled) mend(w, i);
+    done.unshift(rolled.length > 1 ? `${rolled.length} cases de chaussée refaites` : 'une case de chaussée refaite');
+  }
+  if (!shaped.length && !felled.length && !razed && !hurt && !torn && !done.length)
     return no('Le terrain n’a pas assez bougé pour changer la carte');
   // Machines leave bare earth behind them.
   for (const i of [...shaped, ...felled]) {
@@ -100,6 +118,7 @@ export function earth(w: World, c: City, q: Extract<Command, { k: 'earth' }>): R
   c.money -= fuel;
   const said = [
     up + down >= 1 ? `${Math.round(down)} m³ creusés, ${Math.round(up)} m³ remblayés` : '',
+    ...done,
     razed ? (razed > 1 ? `${razed} bâtiments démolis` : 'un bâtiment démoli') : '',
     hurt ? (hurt > 1 ? `${hurt} bâtiments abîmés` : 'un bâtiment abîmé') : '',
     out ? (out > 1 ? `${out} tronçons de rue arrachés` : 'un tronçon de rue arraché') : '',
@@ -107,6 +126,30 @@ export function earth(w: World, c: City, q: Extract<Command, { k: 'earth' }>): R
     felled.length ? 'terrain déboisé' : '',
   ].filter(Boolean);
   return ok(`Chantier relevé : ${said.join(', ') || 'terrain remanié'}`, cost + fuel);
+}
+/** Work that was waiting for a machine: grass, rubble, building sites. Says what was done. */
+function chores(w: World, c: City, q: Extract<Command, { k: 'earth' }>, own: (n: number) => number): string[] {
+  const said: string[] = [],
+    cut = (q.l ?? []).map(own).filter((i) => i >= 0 && mown(w, i));
+  if (cut.length) said.push(cut.length > 1 ? `${cut.length} pelouses tondues` : 'une pelouse tondue');
+  const within = (o: { x: number; y: number; n: number }) =>
+      o.x >= q.x && o.y >= q.y && o.x + o.n <= q.x + HAND_SITE && o.y + o.n <= q.y + HAND_SITE,
+    mine = (o: { x: number; y: number }) => own((o.y - q.y) * HAND_SITE + o.x - q.x) >= 0;
+  let heaps = 0;
+  for (const id of new Set(q.c ?? [])) {
+    const r = w.ruins.find((k) => k.i === id);
+    if (!r || !within(r) || !mine(r)) continue;
+    salvage(w, c, r);
+    heaps++;
+  }
+  if (heaps) said.push(heaps > 1 ? `${heaps} tas de gravats évacués` : 'gravats évacués');
+  for (const [id, dug, loads] of q.u ?? []) {
+    const b = w.buildings.get(id);
+    if (!b || b.city !== c.id || !within(b)) continue;
+    const hours = helped(w, b, dug, loads);
+    if (hours > 0) said.push(`chantier avancé de ${hours.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} h`);
+  }
+  return said;
 }
 
 /** What one does in a place, when dropped at its door. */
