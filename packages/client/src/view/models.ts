@@ -10,6 +10,7 @@ import { estate, hasPlan } from './estates.ts';
 import { coach, finely, utility } from './fleet.ts';
 import { garden, SMALL } from './foliage.ts';
 import { hall } from './halls.ts';
+import { institution } from './institutions.ts';
 import { ride } from './leisure.ts';
 import { marvel } from './marvels.ts';
 import { outpost } from './outposts.ts';
@@ -20,6 +21,7 @@ import { annex, reskin } from './upgrades.ts';
 import { warbird } from './warbirds.ts';
 import { motion, wonder } from './wonders.ts';
 import { network, rolling } from './works.ts';
+import { around, axisOf } from './wrap.ts';
 
 type C = string | number;
 const col = new T.Color();
@@ -139,6 +141,8 @@ export class Kit {
     this.cur = [swing, pivot, -role];
     return this;
   }
+  /** Round parts tell their axis, for the materials of buildings: see wrap.ts. */
+  wraps = false;
   private seed: number;
   constructor(seed = 1) {
     this.seed = seed * 7919 + 13;
@@ -153,13 +157,14 @@ export class Kit {
     if (!round(geo)) q.computeVertexNormals();
     const P = q.attributes.position,
       N = q.attributes.normal;
+    const at = this.wraps && !this.cur.some(Boolean) && round(geo) ? axisOf(q.type === geo.type ? q : geo) : null;
     col.set(c);
     for (let i = 0; i < P.count; i++) {
       this.p.push(P.getX(i), P.getY(i), P.getZ(i));
       this.n.push(N.getX(i), N.getY(i), N.getZ(i));
       this.c.push(col.r, col.g, col.b);
       this.g.push(glow || -(MATS[c] ?? 0));
-      this.w.push(...this.cur);
+      this.w.push(...(at ? around(P.getX(i) - at[0], P.getZ(i) - at[1], at[2]) : this.cur));
     }
     return this;
   }
@@ -259,6 +264,16 @@ export class Kit {
             this.w[q + 1] = (this.p[q + 1] - wy) / hh;
             this.w[q + 2] = -1 - ww / hh;
           }
+          // A sill that throws the rain off the wall, a lintel, two jambs. Walls of glass have their own frames.
+          if (size > 0.7 || ww < 0.028 || hh < 0.06) continue;
+          const t = Math.min(0.012, ww * 0.16),
+            put = (u: number, y0: number, l: number, tall: number, out: number) =>
+              side % 2
+                ? this.box(x + (side === 1 ? 1 : -1) * (w / 2 + out / 2), y0, z + o + u, out, tall, l, '#dedace')
+                : this.box(x + o + u, y0, z + (side ? -1 : 1) * (d / 2 + out / 2), l, tall, out, '#dedace');
+          put(0, wy - t, ww + t * 3, t, 0.022);
+          put(0, wy + hh, ww + t * 2, t, 0.016);
+          for (const s of [-1, 1]) put(s * (ww / 2 + t / 2), wy, t, hh, 0.014);
         }
       }
     return this;
@@ -387,10 +402,10 @@ const DRIVES: Partial<Record<BType, [number, number, number]>> = {
   police: [0.3, 0.24, 0.2],
   clinic: [0.27, 0.24, 0.3],
   prison: [0.9, 0.36, 0.9],
-  hall: [0.7, 0.26, 0.6],
+  hall: [0.83, 0.24, 0.6],
   bus: [-0.55, 0.7, 0.68],
   depot: [0, 1.5, 0.8],
-  market: [-0.75, 0.3, 0.6],
+  market: [0.8, 0.26, 0.6],
   lumber: [0.5, 0.5, 1.1],
   quarry: [0.6, 0.5, 1.9],
   farm: [0.8, 0.4, 2.2],
@@ -426,9 +441,11 @@ export function model(
 }
 function shape(type: string, lv: number, v: number, n: number): Kit {
   const k = new Kit((type === 'hall' ? 0 : v) + lv * 11 + type.length * 3);
+  k.wraps = true;
   // Plots drawn at full scale since 0.8. Older, smaller ones keep the building they were given.
   // Airfields of older games are smaller, and have a plan of their own.
   if (outpost(k, type)) return k;
+  if (n === 2 && institution(k, type, v)) return k;
   if (n >= (isFleetBase(type as BType) ? 5 : (BUILDINGS[type as BType]?.size ?? 1)) && estate(k, type, n, v)) return k;
   if (n > 1 && parcel(k, type, lv, n, v)) return k;
   if (type !== 'hall' && civic(k, type, v)) return k;

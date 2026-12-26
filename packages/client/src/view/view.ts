@@ -191,7 +191,7 @@ import { FISHING, Outdoors, WATCHING } from './outdoors.ts';
 import { type Sign, Streets } from './parade.ts';
 import { LINE, whereabouts } from './pavement.ts';
 import { Pilot } from './pilot.ts';
-import { anchor, bother, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
+import { anchor, bother, lane, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
 import { Planner } from './planner.ts';
 import { Plans } from './plans.ts';
 import { Plaques } from './plaques.ts';
@@ -219,6 +219,7 @@ import { afar, bike, crankset, helmet, moto } from './twowheels.ts';
 import { vacant } from './vacant.ts';
 import { Walls } from './walls.ts';
 import { Ways } from './ways.ts';
+import { WRAP } from './wrap.ts';
 
 const HS = 0.34,
   SEA = (WATER - 0.45) * HS,
@@ -449,7 +450,7 @@ vG = (modelMatrix * vec4(position, 1.0)).xz;
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uNight, uAwake, uHour, uGold, uBare, uTime; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform sampler2D uSoil; uniform vec3 uTurf, uWhite; uniform float uTurfK, uSnow; float lamp = 0.0, sod = 0.0;${NOISE}${GRASS}${LEAVES}${FACADE}`,
+        `#include <common>\nuniform float uNight, uAwake, uHour, uGold, uBare, uTime; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform sampler2D uSoil; uniform vec3 uTurf, uWhite; uniform float uTurfK, uSnow; float lamp = 0.0, sod = 0.0;${NOISE}${GRASS}${LEAVES}${FACADE}${WRAP}`,
       )
       .replace('#include <color_fragment>', leaf ? LEAF : WINDOWS)
       .replace(
@@ -508,7 +509,7 @@ else {
 /** Facade and roof materials in world coordinates: no extra triangle or texture. They fade with distance. */
 const SURFACE = `
 if (vGlow < -0.5) {
-  float mt = floor(0.5 - vGlow), tx = abs(vN0.x) > abs(vN0.z) ? vL.z : vL.x, ty = vL.y, fw = fwidth(tx) + fwidth(ty), sh = 1.0, flatTop = step(0.97, vN0.y);
+  float mt = floor(0.5 - vGlow), loose; vec2 lay = wrapped(vN0, vL, vWin, 6.6667, loose); float tx = lay.x, ty = -lay.y, fw = fwidth(tx) + fwidth(ty), sh = 1.0, flatTop = step(0.97, vN0.y);
   #define SEEN(p) (1.0 - smoothstep(0.25, 0.7, fw / (p)))
   #define JOINT(x, p, w) (1.0 - smoothstep((w), (w) + fw * 0.7, min(fract((x) / (p)), 1.0 - fract((x) / (p))) * (p)))
   float grain = texture2D(uNoise, vec2(tx + vL.z * 0.31, ty + vL.z * 0.17) * 0.9).r - 0.5, soft = texture2D(uNoise, vec2(tx, ty) * 0.11 + vL.xz * 0.013).r - 0.5; sh += grain * 0.10 + soft * 0.22;
@@ -2946,6 +2947,8 @@ export class View {
         if (v.why && (v.bad.has(i) || !v.bad.size)) set(i, 226, 60, 50, 210);
         else if (v.why) set(i, 240, 170, 60, 190);
         else set(i, 96, 224, 140, 215);
+      const access = v.why ? [] : lane(type, cx(spot), cy(spot));
+      for (const i of access) set(i, 120, 132, 146, 230);
       this.estimate(0);
       this.haunt(type, spot, v);
       const reach = v.why || !R ? 0 : within(type, spot).length;
@@ -2955,6 +2958,7 @@ export class View {
         text:
           v.why ||
           [
+            access.length && `Rue prolongée devant l’entrée, ${access.length * COST.street} €`,
             reach && `${reach} bâtiment${reach > 1 ? 's' : ''} à portée`,
             ill.homes &&
               `${ill.homes} logement${ill.homes > 1 ? 's' : ''} gêné${ill.homes > 1 ? 's' : ''} : ${NUISANCE[type]!.how}`,

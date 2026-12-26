@@ -13,6 +13,7 @@ import {
   type CrewKind,
   cx,
   cy,
+  frontOf,
   HAUL_HUES,
   HIGHWAY,
   idx,
@@ -41,7 +42,7 @@ import { bend, cellAt, length, motor, plaza, rings } from './bends.ts';
 import { type Hull, overlap } from './contact.ts';
 import { CARS } from './gaits.ts';
 import { inside, type Journey, journey, outward } from './journeys.ts';
-import { ACROSS, doorOf, gateOf, keyOf, relief, type Stand, stands, yards } from './kerb.ts';
+import { ACROSS, doorOf, gateOf, gateway, keyOf, relief, type Stand, stands } from './kerb.ts';
 import { uni } from './look.ts';
 import { BUS_BAYS } from './lots.ts';
 import {
@@ -555,7 +556,7 @@ export class Traffic {
       const [bx, bz] = BUS_BAYS[row],
         f = facing(home, home.n),
         road = home.n / 2 + 0.36,
-        out0 = Math.min(-0.66, yards.get(home.id)?.mouth?.[0] ?? -0.8),
+        out0 = Math.min(-0.66, gateway(home)?.mouth?.[0] ?? -0.8),
         // Out of the bay, along the lane, through the gate, into the street.
         way: [number, number][] = [
           [bx, bz],
@@ -1763,20 +1764,7 @@ const WHEELS = (s: number) => 0.026 + 0.045 * s;
 const TAILS = ['#d8433b', '#3f7fa8', '#2f7d57', '#e0a93a'];
 /** Facades face the street. */
 export function facing(b: { x: number; y: number }, n: number) {
-  const rd = (X: number, Y: number) => inMap(X, Y) && S.road[idx(X, Y)] > 0,
-    side = (f: (k: number) => boolean) => {
-      for (let k = 0; k < n; k++) if (f(k)) return true;
-      return false;
-    };
-  return side((k) => rd(b.x + k, b.y + n))
-    ? 0
-    : side((k) => rd(b.x + n, b.y + k))
-      ? Math.PI / 2
-      : side((k) => rd(b.x + k, b.y - 1))
-        ? Math.PI
-        : side((k) => rd(b.x - 1, b.y + k))
-          ? -Math.PI / 2
-          : 0;
+  return [0, Math.PI / 2, Math.PI, -Math.PI / 2][Math.max(0, frontOf(S.road, b.x, b.y, n))];
 }
 /** Is the street in front of this building an avenue, whose pavements are narrower? */
 export function onAvenue(b: { x: number; y: number }, n: number) {

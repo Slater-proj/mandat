@@ -139,25 +139,27 @@ export const HALL_COST = 800;
 export const HALLS = ['Classique', 'Beffroi', 'Château', 'Dôme', 'Moderne', 'Belle Époque', 'Cabane'] as const;
 /** What a settler builds with their own hands, before there is a town to build a hall for. */
 export const CABIN = HALLS.indexOf('Cabane');
+/** Limestone, golden sandstone, brick, granite, then renders (sage, white, ochre), and dark basalt. */
 export const HALL_WALLS = [
   '#f4ecd8',
-  '#e9c9a4',
-  '#c98b6b',
-  '#d9dde0',
-  '#a9b7a0',
-  '#f7f7f4',
-  '#b9a6c9',
-  '#8f9aa5',
+  '#e2c08c',
+  '#a5523c',
+  '#cfd0cc',
+  '#c3cbb4',
+  '#f4f3ec',
+  '#e6c58f',
+  '#99a0a4',
 ] as const;
+/** Blue slate, red tiles, green copper, dark slate, old ochre tiles, brown tiles, stone slabs, zinc. */
 export const HALL_ROOFS = [
   '#5d7180',
-  '#a4523c',
-  '#3f7f6c',
-  '#3a4048',
-  '#c9a13f',
-  '#7a4a6a',
-  '#8a765c',
-  '#dfe6ea',
+  '#b4553b',
+  '#5f9c86',
+  '#434a53',
+  '#b98548',
+  '#7d4a38',
+  '#8a8272',
+  '#b3bdc3',
 ] as const;
 export const HALL_YARDS = ['Fontaine', 'Jardin', 'Statue', 'Parvis', 'Arbre géant', 'Bassin'] as const;
 export interface HallLook {

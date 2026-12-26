@@ -6,6 +6,8 @@
  *  - above water, the bridge deck is separate from the bed.
  * Pure function, in height steps, independent of rendering.
  */
+import { frontOf } from '@mandat/shared';
+
 export interface Graded {
   ground: Float32Array;
   deck: Float32Array;
@@ -79,11 +81,15 @@ export function* grading(
     let s = 0,
       c = 0,
       g = 0;
+    // Level with the street of its front, not with the one that climbs along its side.
+    const wide = Math.round(Math.sqrt(l.length)),
+      side = frontOf(road, l[0] % size, Math.floor(l[0] / size), wide, size),
+      only = side < 0 ? -1 : [3, 1, 2, 0][side];
     for (const i of l) {
       g += h[i];
       for (let k = 0; k < 4; k++) {
         const j = near(i, k);
-        if (j >= 0 && kind[j] === 1) {
+        if (j >= 0 && kind[j] === 1 && (only < 0 || k === only)) {
           s += u[j];
           c++;
         }

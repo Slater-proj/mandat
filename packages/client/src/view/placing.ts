@@ -8,6 +8,7 @@ import {
   type BuildingDTO,
   cx,
   cy,
+  forecourt,
   idx,
   inMap,
   isFluid,
@@ -115,6 +116,17 @@ export function verdict(t: BType, x: number, y: number): Verdict {
     if (trees < 12) return say('Il faut une vraie forêt à moins de 9 cases');
   }
   return say('');
+}
+/** The street laid with the building so that it runs past its gate, without the cells that are one already. */
+export function lane(t: BType, x: number, y: number): number[] {
+  const me = (S.me?.city ?? -1) + 1,
+    free = (i: number) => S.owner[i] === me && !busy(i) && !S.span[i] && S.h[i] >= WATER;
+  return forecourt(t, S.road, x, y, free).flatMap(([from, to]) => {
+    const step = Math.sign(cx(to) - cx(from)) + Math.sign(cy(to) - cy(from)) * MAP,
+      out: number[] = [];
+    for (let i = from; i !== to; ) out.push((i += step));
+    return out;
+  });
 }
 /** Homes that will curse the mayor for this building, and the ground it spoils. */
 export function bother(t: BType, spot: number): { cells: [number, number][]; homes: number } {

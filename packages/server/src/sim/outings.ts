@@ -25,14 +25,14 @@ function liking(a: Agent, v: Venue, age: number): number {
 export const outingHour = (h: number, off: boolean) => (off ? h >= 10 : h >= EVENING) && h < 22;
 /** Closest open place of a kind. */
 function closest(w: World, a: Agent, t: BType, h: number, off: boolean): Building | null {
-  if (!opened(t, h + 0.6, off)) return null;
   const from = w.buildings.get(a.at) ?? w.buildings.get(a.home);
   let best: Building | null = null,
     top = 1e9;
   for (const b of w.of(a.city, t)) {
     if (!b.on || b.road < 0) continue;
     const d = from ? Math.abs(b.x - from.x) + Math.abs(b.y - from.y) : 0;
-    if (d < top) [top, best] = [d, b];
+    // Eighteen cells an hour on foot: nobody sets out for a door that will be shut when they get there.
+    if (d < top && opened(t, h + 0.6 + d / 14, off)) [top, best] = [d, b];
   }
   return best;
 }

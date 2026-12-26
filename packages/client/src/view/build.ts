@@ -17,6 +17,7 @@ import { patina } from './patina.ts';
 import { cut, footing, props, steps, top, turned } from './rise.ts';
 import { plant, storefront } from './shops.ts';
 import { renewed, reskin } from './upgrades.ts';
+import { around } from './wrap.ts';
 
 type C = string;
 /** Greens of the garden trees. */
@@ -256,10 +257,22 @@ export class Raw {
         [win.u, 1],
         [0, 1],
       ];
-    this.face([P(-a, 0, b), P(a, 0, b), P(A, h, B), P(-A, h, B)], c, 0, u, win?.k)
-      .face([P(a, 0, b), P(a, 0, -b), P(A, h, -B), P(A, h, B)], c, 0, u, win?.k)
-      .face([P(a, 0, -b), P(-a, 0, -b), P(-A, h, -B), P(A, h, -B)], c, 0, u, win?.k)
-      .face([P(-a, 0, -b), P(-a, 0, b), P(-A, h, B), P(-A, h, -B)], c, 0, u, win?.k);
+    for (const [e, w, x0, z0] of [
+      [a, A, 0, 1],
+      [b, B, 1, 0],
+      [a, A, 0, -1],
+      [b, B, -1, 0],
+    ]) {
+      // `s` along the eaves from the left, seen from outside; `o`: how far out, below and above.
+      const q = (s: number, y: number, o: number) => P(x0 * o + z0 * s, y, z0 * o - x0 * s),
+        [o0, o1] = x0 ? [a, A] : [b, B];
+      if (u)
+        // Windows stand upright between the slanted corners.
+        this.face([q(-w, 0, o0), q(w, 0, o0), q(w, h, o1), q(-w, h, o1)], c, 0, u, win?.k)
+          .face([q(-e, 0, o0), q(-w, 0, o0), q(-w, h, o1)], c)
+          .face([q(w, 0, o0), q(e, 0, o0), q(w, h, o1)], c);
+      else this.face([q(-e, 0, o0), q(e, 0, o0), q(w, h, o1), q(-w, h, o1)], c);
+    }
     if (B > 0.004 || A > 0.004) this.face([P(-A, h, B), P(A, h, B), P(A, h, -B), P(-A, h, -B)], top ?? c);
     return this;
   }
@@ -293,6 +306,8 @@ export class Raw {
       this.face(r1 > 0.001 ? v : v.slice(0, 3), c, o.glow ?? 0, u, W?.k);
       if (curved)
         for (let q = from, k = 0; q < this.n.length; q += 3, k++) {
+          const p = (r1 > 0.001 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2])[k];
+          [this.w[q], this.w[q + 1], this.w[q + 2]] = around(v[p][0] - x, v[p][2] - z, R);
           const [s, e] = (r1 > 0.001 ? [A, B, B, A, B, A] : [A, B, B])[k];
           this.n[q] = (s * this.cs + e * this.sn) * flat;
           this.n[q + 1] = lean;

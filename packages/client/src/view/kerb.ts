@@ -126,9 +126,17 @@ function placed(b: BuildingDTO, x: number, z: number): [number, number] {
 }
 /** Yard of each building on show, as its model draws it. */
 export const yards = new Map<number, Yard>();
+/** The yard of a building, when a street runs past its gate: nobody drives over the grass to get there. */
+export function gateway(b: BuildingDTO): Yard | undefined {
+  const y = yards.get(b.id);
+  if (!y?.mouth) return y;
+  const [x, z] = placed(b, y.mouth[0], b.n / 2 + 0.5),
+    [X, Z] = [Math.floor(x), Math.floor(z)];
+  return inMap(X, Z) && S.road[idx(X, Z)] ? y : undefined;
+}
 /** Bays marked in the yard of a supermarket, a factory, an estate of flats. */
 export function yardPlaces(b: BuildingDTO): Stand[] {
-  const y = yards.get(b.id);
+  const y = gateway(b);
   if (!y?.mouth) return [];
   const f = facing(b, b.n);
   return y.bays.map(([X, Z, a]) => {
@@ -155,7 +163,7 @@ export function yardPlaces(b: BuildingDTO): Stand[] {
  * at the kerb: nobody drives across a park or through the doors of a cinema.
  */
 export function gateOf(b: BuildingDTO): Stand {
-  const yard = yards.get(b.id),
+  const yard = gateway(b),
     m = yard?.wall ? null : yard?.mouth;
   if (!m) {
     const d = doorOf(b),
@@ -421,7 +429,8 @@ export class Kerb {
     if (!b) return null;
     // Bicycles: the next wall. Cars: the garage of the place, when it has one.
     if (kind === 3 || kind === 4) return this.around(b, kind);
-    if (yards.get(id)?.mouth && !yards.get(id)?.wall) return null;
+    const yard = gateway(b);
+    if (yard?.mouth && !yard.wall) return null;
     const f = facing(b, b.n),
       [s, c] = [Math.round(Math.sin(f)), Math.round(Math.cos(f))],
       // The kerb runs along (c, -s); `line` is what all its places share.

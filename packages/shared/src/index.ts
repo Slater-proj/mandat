@@ -17,6 +17,7 @@ export * from './estates.ts';
 export * from './evolve.ts';
 export * from './feasts.ts';
 export * from './finance.ts';
+export * from './frontage.ts';
 export * from './garrison.ts';
 export * from './gatherings.ts';
 export * from './ground.ts';

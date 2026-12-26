@@ -389,10 +389,15 @@ const IDLE = new Set<Agent['act']>(['home', 'leisure', 'social', 'eat', 'shop', 
 function ring(w: World, g: Gathering) {
   for (const id of g.who) {
     const a = w.agents.get(id);
-    if (!a || a.jail || a.next <= w.tick + 1) continue;
+    if (!a || a.jail || a.next <= w.tick + 1 || a.act === 'gather') continue;
+    // Nobody sleeps through their own wedding.
+    if (g.pair.includes(id) && !w.onTheWay(id)) {
+      w.wake(a, w.tick + 1);
+      continue;
+    }
     // Whoever just left for somewhere gets there first.
     if (w.tick - a.since < 8) continue;
-    if (g.pair.includes(id) || (IDLE.has(a.act) && a.next > g.at)) w.wake(a, w.tick + 1 + (id % 4));
+    if (IDLE.has(a.act) && a.next > g.at) w.wake(a, w.tick + 1 + (id % 4));
   }
 }
 export function gatheringsHourly(w: World) {
@@ -401,7 +406,7 @@ export function gatheringsHourly(w: World) {
     const c = w.cities[g.city],
       b = w.buildings.get(g.b);
     if (!c.founded || !b || b.dead || g.pair.some((id) => !w.agents.has(id))) return false;
-    if (w.tick === g.at - TICKS_PER_HOUR) ring(w, g);
+    if (w.tick === g.at - TICKS_PER_HOUR || (w.tick === g.at && g.pair.length)) ring(w, g);
     if (w.tick < g.at) return true;
     const l = guests(w, g);
     g.peak = Math.max(g.peak, l.length);

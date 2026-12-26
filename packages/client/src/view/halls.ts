@@ -1,6 +1,8 @@
 /** Town halls, as each mayor wants theirs: six shapes, eight stones, eight roofs, and what stands on the square. */
 import { CABIN, HALL_ROOFS, HALL_WALLS, hallLook } from '@mandat/shared';
 import * as T from 'three';
+import { flat, type P2, type P3, type Paint, rect, ring, type Wall } from './carve.ts';
+import { type Head, Mason, sides } from './masonry.ts';
 import type { Kit } from './models.ts';
 
 /** Flower beds, from the heart to the rim. */
@@ -8,18 +10,7 @@ const BLOOMS = ['#f4efe2', '#f2c84b', '#d9566a'];
 
 const TRIM = '#fbf5e6',
   GLASS = '#48607a',
-  STEP = '#e4ddcc';
-const dome = (k: Kit, x: number, y: number, z: number, r: number, c: string, tall = 1) => {
-  const g = new T.SphereGeometry(r, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2);
-  g.scale(1, tall, 1);
-  g.translate(x, y, z);
-  k.add(g, c);
-};
-const clock = (k: Kit, x: number, y: number, z: number, s: number) => {
-  k.box(x, y, z, s, s, 0.012, '#fffbe8', 1)
-    .box(x, y + s * 0.5, z + 0.008, s * 0.09, s * 0.36, 0.006, '#2b2f35')
-    .box(x + s * 0.13, y + s * 0.46, z + 0.008, s * 0.26, s * 0.08, 0.006, '#2b2f35');
-};
+  HEX = (c: Paint) => (typeof c === 'string' ? c : c[0]);
 /** A mast with its ball, and a cloth caught in the wind: waves that grow away from the mast, the same on both faces. */
 const flag = (k: Kit, x: number, y: number, z: number) => {
   k.cyl(x, y, z, 0.008, 0.005, 0.37, '#e4e6e6', 12).add(
@@ -93,134 +84,638 @@ const founder = (k: Kit, x: number, y: number, z: number, c: string) => {
   limb([-0.038, 0.132, 0.004], [-0.026, 0.112, 0.034], 0.0076, 0.006);
   limb([-0.044, 0.108, 0.036], [-0.006, 0.116, 0.036], 0.0052, 0.0052);
 };
-const stairs = (k: Kit, z: number, w: number) => {
-  for (let i = 0; i < 3; i++) k.box(0, 0.02 + i * 0.04, z - i * 0.05, w, 0.04, 0.1, STEP);
-};
-/** Row of columns along the front. */
-const columns = (k: Kit, n: number, w: number, y: number, z: number, h: number, r = 0.024) => {
-  for (let i = 0; i < n; i++) k.cyl(-w / 2 + (i * w) / (n - 1), y, z, r, r * 0.88, h, '#ffffff', 8);
-};
+/** What the stones and the roofs a mayor may choose are made of: the same order as in evolve.ts. */
+const WALL_OF = [5, 5, 3, 5, 8, 8, 8, 5],
+  ROOF_OF = [2, 1, 2, 2, 1, 1, 2, 2];
 export function hall(k: Kit, look: number, regime: number) {
   const { shape, wall, roof, yard } = hallLook(look),
-    W = HALL_WALLS[wall],
-    R = HALL_ROOFS[roof];
+    W: Paint = [HALL_WALLS[wall], WALL_OF[wall]],
+    R: Paint = [HALL_ROOFS[roof], ROOF_OF[roof]],
+    m = new Mason(k, W, [wall === 0 || wall === 5 ? '#d8ccb2' : TRIM, 8], R),
+    // Domes and thin slabs are of sheet metal or concrete, whatever the slopes are covered with.
+    SHEET: Paint = [HALL_ROOFS[roof], 0],
+    BASE: Paint = ['#b0a999', 5];
   k.box(0, -1.2, 0, 1.96, 1.22, 1.96, '#d9d4c6');
+  const block = m.block.bind(m);
   switch (shape) {
     case 1: {
-      // Belfry of the north: brick, stepped gables, one tall tower.
-      k.box(0.12, 0.02, -0.28, 1.3, 0.1, 0.92, STEP).box(0.12, 0.12, -0.3, 1.2, 0.62, 0.72, W);
-      k.windows(0.12, 0.14, -0.3, 1.2, 0.72, 2, 0.3, 8, 4, GLASS, 0.52).hip(
-        0.12,
-        0.74,
-        -0.3,
-        1.26,
-        0.34,
-        0.78,
-        R,
-        0.62,
-      );
-      for (const x of [-0.22, 0.2, 0.6]) {
-        k.box(x, 0.74, 0.05, 0.24, 0.12, 0.06, W)
-          .box(x, 0.86, 0.05, 0.16, 0.09, 0.06, W)
-          .box(x, 0.95, 0.05, 0.08, 0.07, 0.06, W);
-        k.box(x, 0.77, 0.084, 0.07, 0.1, 0.006, GLASS, 0.5);
+      // Belfry of the north: stepped gables, an arcade, and one tall tower with its bells.
+      const [x, z, w, d, h] = [0.16, -0.28, 1.26, 0.72, 0.68];
+      m.rise(rect(w + 0.03, d + 0.03, x, z), 0.01, 0.09, BASE).rise(rect(w, d, x, z), 0.09, h, W);
+      for (const [on, l, s] of sides(x, z, w, d)) {
+        const n = Math.round(l / 0.155);
+        m.row(on, l - 0.06, n, 0.12, 0.084, 0.2, 'arch', (u) => s === 0 && Math.abs(u) < 0.09).row(
+          on,
+          l - 0.06,
+          n,
+          0.42,
+          0.074,
+          0.18,
+          'cap',
+        );
+        m.band(on, -l / 2, l / 2, 0.365, 0.02, 0.014).band(on, -l / 2, l / 2, h - 0.026, 0.026, 0.02);
       }
-      k.box(-0.62, 0.02, -0.06, 0.34, 1.34, 0.34, W);
-      for (const y of [0.45, 0.8]) k.box(-0.62, y, 0.112, 0.07, 0.16, 0.008, GLASS, 0.4);
-      k.box(-0.62, 1.34, -0.06, 0.4, 0.05, 0.4, TRIM).box(-0.62, 1.39, -0.06, 0.28, 0.2, 0.28, W);
-      clock(k, -0.62, 1.12, 0.115, 0.17);
-      k.hip(-0.62, 1.59, -0.06, 0.34, 0.42, 0.34, R, 0.04);
-      flag(k, -0.62, 1.98, -0.06);
+      m.door(flat(x, z + d / 2), 0, 0.09, 0.13, 0.24).steps(x, z + d / 2 + 0.1, 0.22, 0.09, 4);
+      // Steep roof between two gables that climb in steps, each step under its stone.
+      const top = 0.5,
+        [a, b] = [w / 2, d / 2];
+      for (const s of [1, -1])
+        m.face(
+          (
+            [
+              [-a, h, s * (b + 0.035)],
+              [a, h, s * (b + 0.035)],
+              [a, h + top, 0],
+              [-a, h + top, 0],
+            ] as const
+          ).map(([X, Y, Z]): P3 => [x + X * s, Y, z + Z]),
+          R,
+        );
+      m.bar([x - a, h + top, z], [x + a, h + top, z], 0.018, '#6f7a80');
+      const stairs = (on: Wall, l: number, H: number, n: number, t: number, out: number) => {
+        for (let i = 0; i < n; i++) {
+          const e = (l / 2) * (1 - i / n);
+          m.band(on, -e, e, h + (H * i) / n, H / n, t, W, out).band(
+            on,
+            -e - 0.008,
+            e + 0.008,
+            h + (H * (i + 1)) / n,
+            0.014,
+            t + 0.016,
+            m.trim,
+            out - 0.008,
+          );
+        }
+      };
+      for (const s of [1, 3]) {
+        const on = flat(x + (s === 1 ? a : -a), z, (s * Math.PI) / 2);
+        stairs(on, d + 0.05, top + 0.08, 8, 0.05, -0.05);
+        for (const u of [-0.11, 0.11]) m.window(on, u, h + 0.06, 0.07, 0.15, 'arch', 0.001);
+      }
+      for (const u of [-0.36, 0.05, 0.42]) {
+        const on = flat(x + u, z + b);
+        // Dormers with gables of their own, flush with the wall below.
+        m.rise(rect(0.23, 0.4, x + u, z + b - 0.199), h - 0.02, h + 0.17, W);
+        stairs(flat(x + u, z + b, 0), 0.23, 0.26, 5, 0.03, -0.028);
+        m.face(
+          [on(-0.115, h + 0.17, 0), on(0, h + 0.27, 0), on(0, h + 0.27, -0.34), on(-0.115, h + 0.17, -0.34)].reverse(),
+          R,
+        ).face(
+          [on(0.115, h + 0.17, -0.34), on(0, h + 0.27, -0.34), on(0, h + 0.27, 0), on(0.115, h + 0.17, 0)].reverse(),
+          R,
+        );
+        m.window(on, 0, h + 0.02, 0.075, 0.14, 'arch', 0.003);
+      }
+      for (const u of [-0.18, 0.24]) m.chimney(x + u, h + 0.28, z - 0.13, 0.32, 3);
+      // The belfry: buttresses, slits, clock, bells behind louvres, a gallery and its corner turrets, then the spire.
+      const [tx, tz, t, th] = [-0.64, -0.12, 0.36, 1.52];
+      m.rise(rect(t + 0.05, t + 0.05, tx, tz), 0.01, 0.16, BASE).rise(rect(t, t, tx, tz), 0.16, th, W);
+      for (const [on, , s] of sides(tx, tz, t, t)) {
+        for (const e of [-1, 1])
+          m.band(on, e * (t / 2) - (e > 0 ? 0.052 : 0), e * (t / 2) + (e > 0 ? 0 : 0.052), 0.16, th - 0.2, 0.022, W);
+        if (s) m.window(on, 0, 0.24, 0.05, 0.16, 'arch');
+        else m.door(on, 0, 0.09, 0.12, 0.23);
+        m.window(on, 0, 0.56, 0.05, 0.16, 'arch')
+          .band(on, -t / 2, t / 2, 0.46, 0.02, 0.028)
+          .band(on, -t / 2, t / 2, 0.8, 0.02, 0.028);
+        m.clock(on, 0, 0.955, 0.094);
+        for (const u of [-0.062, 0.062]) {
+          m.arch(on, u, 1.12, 0.085, 0.28, '#2c2f33', { out: 0.003 }).hood(on, u, 1.12, 0.085, 0.28, 0.016, m.trim, {
+            out: 0.02,
+          });
+          for (let i = 0; i < 6; i++) m.band(on, u - 0.04, u + 0.04, 1.135 + i * 0.034, 0.009, 0.013, '#7b6a55');
+        }
+      }
+      m.cornice(tx, tz, t, t, th, 0.06, 0.05);
+      for (const [on] of sides(tx, tz, t + 0.06, t + 0.06)) m.balusters(on, t + 0.08, th + 0.06, 0.075, -0.012);
+      for (const s of [-1, 1])
+        for (const e of [-1, 1]) {
+          const [X, Z] = [tx + s * 0.2, tz + e * 0.2];
+          m.spin(
+            X,
+            th - 0.09,
+            Z,
+            [
+              [0.012, 0],
+              [0.036, 0.07],
+              [0.036, 0.23],
+              [0.044, 0.24],
+            ],
+            W,
+            12,
+          );
+          m.cone(X, th + 0.15, Z, 0.042, 0.17);
+        }
+      m.rise(ring(0.145, 8, tx, tz, Math.PI / 8), th + 0.06, th + 0.26, W);
+      for (let i = 0; i < 8; i++) m.window(flat(tx, tz, (i * Math.PI) / 4), 0, th + 0.1, 0.045, 0.12, 'arch', 0.134);
+      m.spire((r) => ring(r, 8, tx, tz, Math.PI / 8), tx, th + 0.26, tz, 0.165, 0.62);
+      flag(k, tx, th + 0.92, tz);
       break;
     }
     case 2: {
-      // Castle: round towers, slate cones, a moat bridge of stone.
-      k.box(0, 0.02, -0.26, 1.2, 0.66, 0.74, W).windows(0, 0.08, -0.26, 1.2, 0.74, 2, 0.3, 7, 4, GLASS, 0.46);
-      k.hip(0, 0.68, -0.26, 1.26, 0.42, 0.8, R, 0.55);
-      for (const [x, z, h] of [
-        [-0.66, 0.12, 0.98],
-        [0.66, 0.12, 0.98],
-        [-0.66, -0.64, 0.86],
-        [0.66, -0.64, 0.86],
-      ]) {
-        k.cyl(x, 0.02, z, 0.17, 0.155, h, W, 14)
-          .cyl(x, h, z, 0.18, 0.18, 0.05, TRIM, 14)
-          .cyl(x, h + 0.05, z, 0.19, 0.005, 0.42, R, 14);
-        for (const y of [0.3, 0.6]) k.box(x, y, z + 0.158, 0.05, 0.11, 0.012, GLASS, 0.5);
+      // Castle: a tall house under a steep roof, round towers at its corners, a gatehouse in the middle.
+      const [z, w, d, h] = [-0.27, 1.18, 0.7, 0.72];
+      const top = block(
+        0,
+        z,
+        w,
+        d,
+        h,
+        [
+          [0.15, 0.07, 0.19, 'cap'],
+          [0.45, 0.07, 0.2, 'gable'],
+        ],
+        0.165,
+        (s, u) => s === 0 && Math.abs(u) < 0.2,
+      );
+      m.hipped(0, top, z, w, d, 0.56, 0.03);
+      for (const [on, l, s] of sides(0, z, w, d)) {
+        if (s % 2) continue;
+        for (const e of [-0.44, -0.29, 0.29, 0.44])
+          if (Math.abs(e) < l / 2) m.dormer(on, e, top - 0.01, 0.105, 0.17, 0.005, 0.22);
       }
-      k.box(0, 0.02, 0.14, 0.34, 0.86, 0.1, W).gable(0, 0.88, 0.14, 0.38, 0.2, 0.12, R);
-      clock(k, 0, 0.64, 0.192, 0.14);
-      k.box(0, 0.02, 0.196, 0.14, 0.24, 0.01, '#5a3d28');
-      flag(k, 0, 1.08, -0.26);
+      for (const u of [-0.3, 0.3]) m.chimney(u, top + 0.24, z - 0.06, 0.48, 4, true, W);
+      // Towers: windows that follow the wall, a gallery on corbels, a pointed roof.
+      for (const [x, tz, th] of [
+        [-0.65, 0.09, 0.98],
+        [0.65, 0.09, 0.98],
+        [-0.65, -0.64, 0.86],
+        [0.65, -0.64, 0.86],
+      ]) {
+        m.spin(
+          x,
+          0.01,
+          tz,
+          [
+            [0.19, 0],
+            [0.165, 0.13],
+            [0.165, th - 0.1],
+          ],
+          W,
+          32,
+        );
+        for (let i = 0; i < 16; i++) {
+          const on = flat(x, tz, (i / 16) * 6.2832);
+          m.band(on, -0.013, 0.013, th - 0.16, 0.07, 0.03, m.trim, 0.16);
+        }
+        m.spin(
+          x,
+          th - 0.1,
+          tz,
+          [
+            [0.165, 0],
+            [0.196, 0.012],
+            [0.196, 0.13],
+            [0.206, 0.135],
+            [0.206, 0.155],
+            [0.15, 0.156],
+          ],
+          W,
+          32,
+        );
+        for (let i = 0; i < 12; i++) {
+          const a = ((i + 0.5) / 12) * 6.2832;
+          m.band(flat(x, tz, a), -0.014, 0.014, th - 0.055, 0.045, 0.004, '#3b4046', 0.193);
+        }
+        const out = Math.atan2(x, tz - z);
+        for (const [i, y] of [
+          [0, 0.24],
+          [0, 0.56],
+          [1, 0.4],
+          [-1, 0.4],
+        ])
+          m.window(flat(x, tz, out + i * 0.95), 0, y, 0.046, 0.13, 'arch', 0.1645);
+        m.cone(x, th + 0.055, tz, 0.185, 0.5);
+      }
+      // Gatehouse.
+      const gz = 0.11;
+      m.rise(rect(0.36, 0.16, 0, gz), 0.01, 0.94, W);
+      const on = flat(0, gz + 0.08);
+      m.door(on, 0, 0.05, 0.16, 0.27)
+        .window(on, -0.075, 0.42, 0.075, 0.2, 'arch')
+        .window(on, 0.075, 0.42, 0.075, 0.2, 'arch')
+        .clock(on, 0, 0.79, 0.08);
+      m.quoins(on, 0.36, 0.05, 0.94)
+        .band(on, -0.18, 0.18, 0.36, 0.022, 0.02)
+        .cornice(0, gz, 0.36, 0.16, 0.94, 0.04, 0.03);
+      m.spire((r) => rect(r * 2.2, r * 1.7, 0, gz - 0.03), 0, 0.98, gz - 0.03, 0.165, 0.44);
+      m.steps(0, gz + 0.16, 0.24, 0.05, 3);
+      flag(k, 0, 1.42, gz - 0.03);
       break;
     }
     case 3: {
-      // Capitol: wide portico under a dome on a drum.
-      k.box(0, 0.02, -0.2, 1.62, 0.12, 1.06, STEP).box(0, 0.14, -0.26, 1.5, 0.56, 0.76, W);
-      k.windows(0, 0.16, -0.26, 1.5, 0.76, 2, 0.27, 10, 5, GLASS, 0.48).box(0, 0.7, -0.26, 1.56, 0.05, 0.82, TRIM);
-      k.box(0, 0.14, 0.2, 0.72, 0.03, 0.2, STEP);
-      columns(k, 6, 0.62, 0.17, 0.25, 0.48);
-      k.box(0, 0.65, 0.2, 0.74, 0.06, 0.22, TRIM).gable(0, 0.71, 0.2, 0.76, 0.17, 0.22, TRIM);
-      k.cyl(0, 0.75, -0.26, 0.33, 0.33, 0.1, TRIM, 20).cyl(0, 0.85, -0.26, 0.28, 0.28, 0.2, W, 20);
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2;
-        k.cyl(Math.sin(a) * 0.3, 0.85, -0.26 + Math.cos(a) * 0.3, 0.014, 0.014, 0.2, '#ffffff', 5);
+      // Capitol: a wide portico, wings behind pilasters, a ribbed dome on its ring of columns.
+      const [z, w, d, h] = [-0.27, 1.52, 0.74, 0.72];
+      m.rise(rect(w + 0.14, d + 0.14, 0, z), 0.01, 0.12, BASE).rise(rect(w, d, 0, z), 0.12, h, W);
+      for (const [on, l, s] of sides(0, z, w, d)) {
+        const n = Math.round(l / 0.15),
+          mid = (u: number) => s === 0 && Math.abs(u) < 0.38;
+        m.row(on, l - 0.05, n, 0.18, 0.066, 0.2, 'gable', mid).row(on, l - 0.05, n, 0.5, 0.066, 0.13, 'cap', mid);
+        for (let i = 0; i <= n; i++) {
+          const u = (i / n - 0.5) * (l - 0.05);
+          if (mid(u)) continue;
+          m.band(on, u - 0.017, u + 0.017, 0.12, h - 0.14, 0.018).band(on, u - 0.025, u + 0.025, h - 0.05, 0.03, 0.026);
+        }
       }
-      k.cyl(0, 1.05, -0.26, 0.33, 0.33, 0.03, TRIM, 20);
-      dome(k, 0, 1.08, -0.26, 0.29, R, 1.12);
-      k.cyl(0, 1.39, -0.26, 0.055, 0.05, 0.1, TRIM, 8);
-      dome(k, 0, 1.49, -0.26, 0.055, R);
-      flag(k, 0, 1.53, -0.26);
-      stairs(k, 0.46, 0.8);
+      m.cornice(0, z, w, d, h, 0.07, 0.05);
+      m.lid(rect(w, d, 0, z), h + 0.071, ['#cfcdc4', 6]);
+      for (const [on, l] of sides(0, z, w, d)) m.balusters(on, l, h + 0.07, 0.075, -0.02);
+      // Portico: six columns, a pediment with its relief, doors behind.
+      const front = z + d / 2;
+      m.rise(rect(0.8, 0.26, 0, front + 0.13), 0.01, 0.12, m.trim);
+      for (let i = 0; i < 6; i++) m.column(-0.34 + i * 0.136, 0.12, front + 0.21, 0.027, h - 0.12, m.trim, 16);
+      m.door(flat(0, front), 0, 0.12, 0.12, 0.28);
+      for (const u of [-0.22, 0.22]) m.window(flat(0, front), u, 0.16, 0.07, 0.24, 'arch');
+      m.row(flat(0, front), 0.6, 4, 0.5, 0.06, 0.13, 'cap');
+      m.cornice(0, front + 0.12, 0.78, 0.26, h, 0.07, 0.035);
+      const ped = flat(0, front + 0.25);
+      m.plate(
+        ped,
+        [
+          [-0.42, h + 0.07],
+          [0.42, h + 0.07],
+          [0, h + 0.27],
+        ],
+        0.02,
+        m.trim,
+      ).plate(
+        ped,
+        [
+          [-0.32, h + 0.09],
+          [0.32, h + 0.09],
+          [0, h + 0.235],
+        ],
+        0.004,
+        W,
+        0,
+        0.02,
+      );
+      m.clock(ped, 0, h + 0.14, 0.04, 0.022);
+      for (const s of [-1, 1]) {
+        const p = (u: number, Y: number, o: number): P3 => [u * s, Y, front + o],
+          q = [p(0.43, h + 0.065, 0.285), p(0.43, h + 0.065, -0.1), p(0, h + 0.285, -0.1), p(0, h + 0.285, 0.285)];
+        m.face(s > 0 ? q : q.reverse(), R);
+      }
+      m.steps(0, front + 0.26, 0.84, 0.12, 5);
+      // Drum, columns, dome, ribs, lantern.
+      const y = h + 0.07;
+      m.spin(
+        0,
+        y,
+        z,
+        [
+          [0.36, 0],
+          [0.36, 0.1],
+          [0.34, 0.11],
+        ],
+        m.trim,
+        36,
+      ).spin(
+        0,
+        y + 0.1,
+        z,
+        [
+          [0.255, 0],
+          [0.255, 0.27],
+        ],
+        W,
+        36,
+      );
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * 6.2832;
+        m.column(Math.sin(a) * 0.305, y + 0.1, z + Math.cos(a) * 0.305, 0.0165, 0.25, m.trim, 10);
+        m.window(flat(0, z, a + Math.PI / 16), 0, y + 0.15, 0.052, 0.15, 'arch', 0.2535);
+      }
+      m.spin(
+        0,
+        y + 0.35,
+        z,
+        [
+          [0.25, 0],
+          [0.34, 0.001],
+          [0.345, 0.03],
+          [0.36, 0.045],
+          [0.29, 0.05],
+          [0.285, 0.12],
+        ],
+        m.trim,
+        36,
+      );
+      const D = 0.28,
+        arc = (r: number): P2[] =>
+          Array.from(
+            { length: 13 },
+            (_, i): P2 => [Math.max(0.05, Math.cos((i / 12) * 1.4) * r), Math.sin((i / 12) * 1.4) * r * 1.16],
+          );
+      m.spin(0, y + 0.46, z, arc(D), SHEET, 40);
+      const rib = arc(D + 0.005);
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * 6.2832;
+        for (let j = 0; j < 12; j++)
+          m.bar(
+            [Math.sin(a) * rib[j][0], y + 0.46 + rib[j][1], z + Math.cos(a) * rib[j][0]],
+            [Math.sin(a) * rib[j + 1][0], y + 0.46 + rib[j + 1][1], z + Math.cos(a) * rib[j + 1][0]],
+            0.012,
+            m.trim,
+          );
+      }
+      const L = y + 0.46 + rib[12][1] - 0.01;
+      m.spin(
+        0,
+        L,
+        z,
+        [
+          [0.07, 0],
+          [0.07, 0.025],
+          [0.036, 0.026],
+          [0.036, 0.13],
+        ],
+        m.trim,
+        20,
+      );
+      for (let i = 0; i < 8; i++)
+        m.column(
+          Math.sin((i / 8) * 6.2832) * 0.054,
+          L + 0.025,
+          z + Math.cos((i / 8) * 6.2832) * 0.054,
+          0.007,
+          0.1,
+          m.trim,
+          8,
+        );
+      m.spin(
+        0,
+        L + 0.125,
+        z,
+        [
+          [0.036, 0],
+          [0.068, 0.001],
+          [0.068, 0.014],
+          [0.055, 0.03],
+          [0.034, 0.056],
+          [0.006, 0.075],
+        ],
+        R,
+        20,
+      );
+      flag(k, 0, L + 0.19, z);
       break;
     }
     case 4: {
-      // Modern: glass between stone blades, a slanted canopy, a tall slim clock.
-      k.box(0, 0.02, -0.24, 1.6, 0.05, 1.1, '#cfd4d6').box(-0.1, 0.07, -0.28, 1.24, 0.86, 0.72, '#7fa6bd');
-      k.windows(-0.1, 0.08, -0.28, 1.25, 0.73, 3, 0.28, 11, 6, '#9cc7de', 0.86);
-      for (let i = 0; i < 7; i++) k.box(-0.7 + i * 0.2, 0.07, 0.1, 0.03, 0.94, 0.12, W);
-      k.box(-0.1, 0.93, -0.26, 1.36, 0.05, 0.92, R).box(-0.1, 0.98, -0.34, 0.8, 0.05, 0.42, '#5f8a4f');
-      k.box(0.12, 0.34, 0.3, 0.7, 0.025, 0.36, R);
-      for (const x of [-0.16, 0.4]) k.cyl(x, 0.02, 0.44, 0.012, 0.012, 0.33, '#e8ebec', 6);
-      k.box(0.74, 0.02, 0.02, 0.17, 1.5, 0.17, W);
-      clock(k, 0.74, 1.26, 0.108, 0.15);
-      flag(k, 0.74, 1.52, 0.02);
+      // Modern: glass behind stone fins, a roof that floats over it, a planted terrace, a slender clock tower.
+      const [x, z, w, d, h] = [-0.12, -0.27, 1.26, 0.72, 0.94],
+        CONC: Paint = ['#d5d6d2', 8],
+        WOOD: Paint = ['#b98a5a', 4],
+        DARK = '#3b444b';
+      m.rise(rect(1.7, 1.04, 0, -0.23), 0.01, 0.05, ['#cfcdc4', 6]);
+      m.rise(rect(w, d, x, z), 0.05, h, '#7f97a6', { win: { k: 5, w: 0.105, h: 0.297 }, top: CONC });
+      for (const [on, l, s] of sides(x, z, w, d)) {
+        const n = Math.round(l / 0.21);
+        for (let i = 0; i <= n; i++) {
+          const u = (i / n - 0.5) * (l + 0.02);
+          if (s === 0 && Math.abs(u - 0.08) < 0.2) m.band(on, u - 0.014, u + 0.014, 0.4, h - 0.4, 0.075, W);
+          else m.band(on, u - 0.014, u + 0.014, 0.05, h - 0.05, 0.075, W);
+        }
+        for (let f = 1; f < 3; f++) m.band(on, -l / 2, l / 2, 0.05 + f * 0.297 - 0.018, 0.036, 0.022, CONC);
+      }
+      // The roof: a thin plate, timber underneath, plants and solar panels on it.
+      const slab = rect(w + 0.36, d + 0.34, x, z + 0.02);
+      m.rise(slab, h + 0.01, h + 0.05, SHEET).lid([...slab].reverse(), h + 0.008, WOOD);
+      m.rise(rect(0.62, 0.5, x - 0.24, z), h + 0.05, h + 0.075, DARK, { top: ['#8dbb62', 7] });
+      for (let i = 0; i < 26; i++) {
+        const [a, b] = [k.rnd(), k.rnd()];
+        m.tuft(x - 0.53 + a * 0.58, h + 0.075, z - 0.23 + b * 0.46, 0.018 + k.rnd() * 0.022);
+      }
+      for (let i = 0; i < 3; i++)
+        for (let j = 0; j < 3; j++) {
+          const [X, Z] = [x + 0.24 + i * 0.155, z - 0.2 + j * 0.17];
+          m.face(
+            [
+              [X - 0.07, h + 0.065, Z + 0.055],
+              [X + 0.07, h + 0.065, Z + 0.055],
+              [X + 0.07, h + 0.125, Z - 0.055],
+              [X - 0.07, h + 0.125, Z - 0.055],
+            ],
+            ['#1d2f4d', 12],
+          )
+            .bar([X - 0.05, h + 0.05, Z - 0.05], [X - 0.05, h + 0.122, Z - 0.05], 0.006, DARK)
+            .bar([X + 0.05, h + 0.05, Z - 0.05], [X + 0.05, h + 0.122, Z - 0.05], 0.006, DARK)
+            .face(
+              [
+                [X + 0.07, h + 0.062, Z + 0.055],
+                [X - 0.07, h + 0.062, Z + 0.055],
+                [X - 0.07, h + 0.122, Z - 0.055],
+                [X + 0.07, h + 0.122, Z - 0.055],
+              ],
+              '#9aa3a8',
+            );
+        }
+      // Entrance: glass doors under a canopy on slender posts.
+      const on = flat(x + 0.08, z + d / 2);
+      for (const u of [-0.075, 0.075])
+        m.pane(on, u, 0.06, 0.13, 0.27, 0.012)
+          .band(on, u - 0.07, u - 0.062, 0.05, 0.3, 0.018, DARK)
+          .band(on, u + 0.062, u + 0.07, 0.05, 0.3, 0.018, DARK);
+      const cover = rect(0.6, 0.34, x + 0.08, z + d / 2 + 0.17);
+      m.rise(cover, 0.37, 0.395, SHEET).lid([...cover].reverse(), 0.369, WOOD);
+      for (const u of [-0.25, 0.25])
+        m.rod([x + 0.08 + u, 0.05, z + d / 2 + 0.3], [x + 0.08 + u, 0.37, z + d / 2 + 0.3], 0.009, DARK, 12);
+      // The tower: two blades of stone, a strip of glass between them, the hour at the top.
+      const [tx, tz] = [0.75, 0.0];
+      for (const s of [-1, 1]) m.rise(rect(0.065, 0.2, tx + s * 0.055, tz), 0.05, s > 0 ? 1.62 : 1.5, W);
+      m.rise(rect(0.05, 0.15, tx, tz), 0.05, 1.44, '#7f97a6', { win: { k: 5, w: 0.05, h: 0.2 } });
+      for (const s of [0, Math.PI]) {
+        const f = flat(tx, tz, s);
+        m.rise(rect(0.19, 0.21, tx, tz), 1.2, 1.4, CONC).clock(f, 0, 1.3, 0.075, 0.105);
+      }
+      flag(k, tx + 0.055, 1.62, tz);
       break;
     }
     case 5: {
-      // Belle Époque: mansard roof, corner pavilions, a lantern over the clock.
-      k.box(0, 0.02, -0.22, 1.66, 0.1, 1.0, STEP).box(0, 0.12, -0.26, 1.3, 0.6, 0.68, W);
-      k.windows(0, 0.14, -0.26, 1.3, 0.68, 2, 0.29, 9, 4, GLASS, 0.52).box(0, 0.72, -0.26, 1.36, 0.035, 0.74, TRIM);
-      k.hip(0, 0.755, -0.26, 1.34, 0.2, 0.72, R, 0.82);
-      for (const x of [-0.45, -0.22, 0.22, 0.45])
-        k.box(x, 0.77, 0.07, 0.09, 0.13, 0.07, TRIM).box(x, 0.79, 0.108, 0.05, 0.08, 0.006, GLASS, 0.5);
-      for (const x of [-0.72, 0.72]) {
-        k.box(x, 0.12, -0.2, 0.34, 0.66, 0.86, W).windows(x, 0.14, -0.2, 0.34, 0.86, 2, 0.3, 2, 5, GLASS, 0.5);
-        k.box(x, 0.78, -0.2, 0.38, 0.035, 0.9, TRIM).hip(x, 0.815, -0.2, 0.37, 0.32, 0.88, R, 0.5);
+      // Belle Époque: corner pavilions under swelling roofs, a crowned centre, a lantern over the clock.
+      const z = -0.27,
+        rows: [number, number, number, Head][] = [
+          [0.14, 0.076, 0.2, 'arch'],
+          [0.44, 0.07, 0.19, 'gable'],
+        ],
+        top = block(0, z, 1.1, 0.62, 0.72, rows, 0.15, (s, u) => s % 2 === 1 || (s === 0 && Math.abs(u) < 0.25));
+      m.mansard(0, top, z, 1.12, 0.66, 0.24, 0.12);
+      for (const [on, l, s] of sides(0, z, 1.12, 0.66))
+        if (s % 2 === 0)
+          for (const u of [-0.36, -0.245, 0.245, 0.36])
+            if (Math.abs(u) < l / 2) m.dormer(on, u, top + 0.005, 0.085, 0.13, 0.002, 0.13, true);
+      for (const x of [-0.71, 0.71]) {
+        const y = block(x, z + 0.02, 0.38, 0.82, 0.8, rows, 0.16);
+        m.mansard(x, y, z + 0.02, 0.4, 0.84, 0.36, 0.1);
+        for (const [on, l, s] of sides(x, z + 0.02, 0.4, 0.84))
+          for (const u of s % 2 ? [-l * 0.24, l * 0.24] : [0]) m.dormer(on, u, y + 0.01, 0.12, 0.16, 0.004, 0.14, true);
+        // Iron crest along the top.
+        for (const [on, l] of sides(x, z + 0.02, 0.2, 0.64))
+          for (let i = 0; i <= 8; i++)
+            m.bar(on((i / 8 - 0.5) * l, y + 0.37, 0), on((i / 8 - 0.5) * l, y + 0.42, 0), 0.005, '#2f353a');
       }
-      k.box(0, 0.12, 0.12, 0.42, 0.76, 0.12, TRIM);
-      columns(k, 4, 0.36, 0.42, 0.19, 0.3, 0.016);
-      clock(k, 0, 0.76, 0.182, 0.15);
-      k.cyl(0, 0.95, -0.2, 0.13, 0.12, 0.2, TRIM, 8);
-      dome(k, 0, 1.15, -0.2, 0.13, R, 1.3);
-      flag(k, 0, 1.3, -0.2);
-      stairs(k, 0.38, 0.56);
+      for (const u of [-0.34, 0.34]) m.chimney(u, top + 0.1, z - 0.18, 0.34, 4);
+      // The centre: three doors, a balcony for speeches, tall windows between columns, the clock in its frame.
+      const cz = 0.06,
+        on = flat(0, cz + 0.07);
+      m.rise(rect(0.52, 0.16, 0, cz), 0.01, 0.98, W);
+      for (const u of [-0.16, 0, 0.16]) {
+        m.door(on, u, 0.09, 0.1, 0.24, 0.01).window(on, u, 0.45, 0.085, 0.25, 'arch', 0.01);
+      }
+      m.rise(rect(0.54, 0.1, 0, cz + 0.12), 0.37, 0.395, m.trim).balusters(
+        flat(0, cz + 0.17),
+        0.52,
+        0.395,
+        0.065,
+        -0.022,
+      );
+      for (const u of [-0.24, -0.08, 0.08, 0.24]) {
+        m.column(u, 0.395, cz + 0.1, 0.014, 0.34, m.trim, 12);
+        k.box(u, 0.29, cz + 0.12, 0.03, 0.08, 0.08, HEX(m.trim));
+      }
+      m.cornice(0, cz + 0.02, 0.52, 0.18, 0.74, 0.05, 0.03);
+      m.clock(on, 0, 0.9, 0.085, 0.01);
+      for (const s of [-1, 1]) m.band(on, s * 0.16 - 0.03, s * 0.16 + 0.03, 0.8, 0.16, 0.03);
+      m.cornice(0, cz, 0.52, 0.16, 0.98, 0.04, 0.025);
+      m.mansard(0, 1.02, cz - 0.06, 0.5, 0.3, 0.24, 0.09);
+      const y = 1.27;
+      m.rise(ring(0.1, 8, 0, cz - 0.06, Math.PI / 8), y, y + 0.05, m.trim);
+      for (let i = 0; i < 8; i++)
+        m.column(
+          Math.sin((i / 8) * 6.2832) * 0.08,
+          y + 0.05,
+          cz - 0.06 + Math.cos((i / 8) * 6.2832) * 0.08,
+          0.009,
+          0.15,
+          m.trim,
+          8,
+        );
+      k.cyl(0, y + 0.1, cz - 0.06, 0.036, 0.022, 0.05, '#b08a3e', 14);
+      m.spin(
+        0,
+        y + 0.2,
+        cz - 0.06,
+        [
+          [0.02, 0],
+          [0.105, 0.001],
+          [0.105, 0.016],
+          [0.098, 0.03],
+          [0.09, 0.07],
+          [0.066, 0.115],
+          [0.03, 0.145],
+          [0.012, 0.2],
+          [0.004, 0.24],
+        ],
+        R,
+        24,
+      );
+      flag(k, 0, y + 0.42, cz - 0.06);
+      m.steps(0, cz + 0.18, 0.56, 0.09, 4);
       break;
     }
     case CABIN: {
-      cabin(k, W, R);
+      cabin(k, HALL_WALLS[wall], HALL_ROOFS[roof]);
       return;
     }
     default: {
-      k.box(0, 0.02, -0.2, 1.5, 0.12, 1.0, STEP).box(0, 0.14, -0.25, 1.36, 0.66, 0.8, W);
-      k.windows(0, 0.16, -0.25, 1.36, 0.8, 2, 0.32, 9, 4, GLASS, 0.5).hip(0, 0.8, -0.25, 1.42, 0.24, 0.86, R, 0.8);
-      k.box(0, 0.78, -0.25, 1.42, 0.035, 0.86, TRIM);
-      k.box(0, 0.14, 0.16, 0.56, 0.7, 0.14, TRIM).gable(0, 0.84, 0.16, 0.62, 0.18, 0.2, TRIM);
-      columns(k, 4, 0.42, 0.14, 0.27, 0.6);
-      k.box(0, 0.8, -0.25, 0.26, 0.55, 0.26, W).hip(0, 1.35, -0.25, 0.32, 0.34, 0.32, R, 0.08);
-      clock(k, 0, 1.1, -0.115, 0.14);
-      flag(k, 0, 1.66, -0.25);
-      stairs(k, 0.42, 0.7);
+      // The town hall of a republic: arcades, tall windows, a balcony under the clock, a bell turret on the ridge.
+      const [z, w, d, h] = [-0.27, 1.4, 0.74, 0.76],
+        top = block(
+          0,
+          z,
+          w,
+          d,
+          h,
+          [
+            [0.15, 0.08, 0.22, 'arch'],
+            [0.47, 0.072, 0.21, 'gable'],
+          ],
+          0.155,
+          (s, u) => s === 0 && Math.abs(u) < 0.26,
+        );
+      m.hipped(0, top, z, w, d, 0.34, 0.045);
+      for (const [on, , s] of sides(0, z, w, d))
+        if (s % 2 === 0) for (const u of [-0.5, -0.34, 0.34, 0.5]) m.dormer(on, u, top + 0.012, 0.1, 0.12, -0.045, 0.2);
+      for (const u of [-0.46, 0.46]) m.chimney(u, top + 0.18, z - 0.1, 0.26, 4);
+      const cz = 0.09,
+        on = flat(0, cz + 0.08);
+      m.rise(rect(0.53, 0.19, 0, cz + 0.005), 0.01, 0.09, BASE).rise(rect(0.5, 0.16, 0, cz), 0.09, h + 0.02, W);
+      for (const u of [-0.155, 0, 0.155]) m.door(on, u, 0.09, 0.1, 0.25).window(on, u, 0.47, 0.08, 0.23, 'cap');
+      m.quoins(on, 0.5, 0.09, h);
+      m.rise(rect(0.5, 0.1, 0, cz + 0.12), 0.385, 0.41, m.trim).balusters(
+        flat(0, cz + 0.17),
+        0.48,
+        0.41,
+        0.066,
+        -0.022,
+      );
+      for (const u of [-0.232, -0.078, 0.078, 0.232]) k.box(u, 0.31, cz + 0.12, 0.028, 0.076, 0.08, HEX(m.trim));
+      m.cornice(0, cz, 0.5, 0.16, h + 0.02, 0.05, 0.035);
+      // Pediment, with the hour in the middle of it.
+      const y = h + 0.07;
+      m.plate(
+        on,
+        [
+          [-0.29, y],
+          [0.29, y],
+          [0, y + 0.23],
+        ],
+        0.03,
+        m.trim,
+      ).plate(
+        on,
+        [
+          [-0.21, y + 0.022],
+          [0.21, y + 0.022],
+          [0, y + 0.19],
+        ],
+        0.003,
+        W,
+        0,
+        0.03,
+      );
+      m.clock(on, 0, y + 0.082, 0.056, 0.033);
+      for (const s of [-1, 1]) {
+        const p = (u: number, Y: number, Z: number): P3 => [u * s, Y, cz + Z],
+          q = [p(0.3, y - 0.004, 0.13), p(0.3, y - 0.004, -0.24), p(0, y + 0.243, -0.36), p(0, y + 0.243, 0.13)];
+        m.face(s > 0 ? q : q.reverse(), R);
+      }
+      // Bell turret: square base, open arches, a small dome.
+      const b = top + 0.24;
+      m.rise(rect(0.25, 0.25, 0, z), b, b + 0.17, W).cornice(0, z, 0.25, 0.25, b + 0.17, 0.03, 0.02);
+      for (const [f, , s] of sides(0, z, 0.25, 0.25)) if (s) m.window(f, 0, b + 0.05, 0.06, 0.1, 'plain');
+      m.rise(ring(0.1, 8, 0, z, Math.PI / 8), b + 0.2, b + 0.24, m.trim);
+      for (let i = 0; i < 8; i++)
+        m.column(
+          Math.sin((i + 0.5) * 0.7854) * 0.088,
+          b + 0.24,
+          z + Math.cos((i + 0.5) * 0.7854) * 0.088,
+          0.012,
+          0.17,
+          m.trim,
+          10,
+        );
+      k.cyl(0, b + 0.3, z, 0.042, 0.024, 0.06, '#b08a3e', 14);
+      m.spin(
+        0,
+        b + 0.41,
+        z,
+        [
+          [0.02, 0],
+          [0.118, 0.001],
+          [0.118, 0.018],
+          [0.106, 0.026],
+          [0.1, 0.06],
+          [0.078, 0.1],
+          [0.04, 0.13],
+          [0.014, 0.17],
+          [0.004, 0.2],
+        ],
+        R,
+        24,
+      );
+      flag(k, 0, b + 0.59, z);
+      m.steps(0, cz + 0.18, 0.54, 0.09, 4);
     }
   }
   square(k, yard);
@@ -301,21 +796,21 @@ function cabin(k: Kit, wall: string, roof: string) {
 }
 function square(k: Kit, yard: number) {
   const trees = () => {
-    for (const x of [-0.8, -0.5, 0.5, 0.8]) k.tree(x, 0.74, 1.5, '#5f9f4f');
+    for (const x of [-0.8, -0.46, 0.46]) k.tree(x, 0.74, 1.35, '#5f9f4f');
   };
   switch (yard) {
     case 1:
       // Formal garden: lawns, box hedges, flower beds.
-      for (const x of [-0.52, 0.52]) {
-        k.box(x, 0.02, 0.7, 0.72, 0.012, 0.44, '#79a85a');
-        for (const z of [0.5, 0.9]) k.box(x, 0.02, z, 0.74, 0.06, 0.03, '#4d7a3c');
+      for (const x of [-0.46, 0.36]) {
+        k.box(x, 0.02, 0.7, 0.62, 0.012, 0.44, '#79a85a');
+        for (const z of [0.5, 0.9]) k.box(x, 0.02, z, 0.64, 0.06, 0.03, '#4d7a3c');
         // Two beds of dark soil: cushions of leaves, and small round blooms on top of them.
         for (const s of [-1, 1]) {
-          k.box(x + s * 0.2, 0.03, 0.7, 0.26, 0.006, 0.16, '#6b4f38');
+          k.box(x + s * 0.16, 0.03, 0.7, 0.24, 0.006, 0.16, '#6b4f38');
           for (let i = 0; i < 22; i++) {
             const a = i * 2.4,
               r = Math.sqrt((i + 0.5) / 22),
-              u = x + s * 0.2 + Math.sin(a) * r * 0.115,
+              u = x + s * 0.16 + Math.sin(a) * r * 0.115,
               v = 0.7 + Math.cos(a) * r * 0.066;
             if (i % 2) k.cyl(u, 0.034, v, 0.02, 0.012, 0.014, '#5d8f45', 6);
             k.cyl(u, 0.045, v, 0.005, 0.0125, 0.009, BLOOMS[Math.floor(r * 2.99)], 6);
@@ -334,32 +829,89 @@ function square(k: Kit, yard: number) {
       for (let i = 0; i < 6; i++)
         for (let j = 0; j < 2; j++)
           k.box(-0.75 + i * 0.3, 0.02, 0.58 + j * 0.26, 0.27, 0.006, 0.23, (i + j) % 2 ? '#c6bca6' : '#e2dac8');
-      for (const x of [-0.86, -0.5, 0.5, 0.86]) k.lantern(x, 0.9, 0.3, 0.028, 0.02, '#39424a', 0.9);
+      for (const x of [-0.86, -0.4, 0.24, 0.64]) k.lantern(x, 0.9, 0.3, 0.028, 0.02, '#39424a', 0.9);
       break;
     case 4: {
       // One old tree the town was built around.
-      k.cyl(0, 0.02, 0.72, 0.2, 0.2, 0.04, '#cfc7b4', 14).cyl(0, 0.06, 0.72, 0.05, 0.035, 0.34, '#6b4f38', 9);
-      for (const [x, y, z, r] of [
-        [0, 0.55, 0.72, 0.21],
-        [-0.15, 0.46, 0.66, 0.15],
-        [0.15, 0.47, 0.78, 0.15],
-        [0.04, 0.45, 0.58, 0.13],
-      ]) {
-        const g = new T.IcosahedronGeometry(r, 1);
-        g.translate(x, y, z);
-        k.add(g, '#5d8f48');
-      }
+      k.cyl(0, 0.02, 0.72, 0.2, 0.2, 0.04, '#cfc7b4', 14);
+      k.tree(0, 0.72, 2.7, '#5d8f48', 0.05);
       break;
     }
     case 5:
       k.box(0, 0.02, 0.72, 1.24, 0.04, 0.4, '#cfc7b4').box(0, 0.045, 0.72, 1.16, 0.02, 0.32, '#5cb7d6');
-      for (const x of [-0.8, 0.8]) k.tree(x, 0.74, 1.5, '#5f9f4f');
+      for (const x of [-0.8]) k.tree(x, 0.74, 1.35, '#5f9f4f');
       break;
-    default:
+    default: {
+      // Two basins, one above the other, and the water that falls from one into the next.
       trees();
-      k.cyl(0, 0.02, 0.76, 0.16, 0.16, 0.05, '#cfc7b4', 14)
-        .cyl(0, 0.05, 0.76, 0.13, 0.13, 0.025, '#5cb7d6', 14)
-        .cyl(0, 0.05, 0.76, 0.03, 0.02, 0.14, '#cfc7b4', 8)
-        .cyl(0, 0.19, 0.76, 0.02, 0.07, 0.025, '#cfc7b4', 10);
+      const m = new Mason(k, '#cfc7b4', '#cfc7b4', '#cfc7b4'),
+        [x, z] = [0, 0.76],
+        STONE: Paint = ['#cfc7b4', 5];
+      m.spin(
+        x,
+        0.02,
+        z,
+        [
+          [0.2, 0],
+          [0.2, 0.015],
+          [0.18, 0.016],
+          [0.17, 0.05],
+          [0.185, 0.062],
+          [0.185, 0.072],
+          [0.152, 0.072],
+          [0.15, 0.03],
+        ],
+        STONE,
+        32,
+      );
+      m.lid(ring(0.152, 32, x, z), 0.078, ['#5cb7d6', 11]);
+      m.spin(
+        x,
+        0.05,
+        z,
+        [
+          [0.045, 0],
+          [0.028, 0.03],
+          [0.02, 0.08],
+          [0.03, 0.12],
+          [0.085, 0.15],
+          [0.092, 0.158],
+          [0.08, 0.158],
+          [0.03, 0.15],
+        ],
+        STONE,
+        24,
+      );
+      m.lid(ring(0.08, 24, x, z), 0.204, ['#5cb7d6', 11]);
+      m.spin(
+        x,
+        0.2,
+        z,
+        [
+          [0.012, 0],
+          [0.01, 0.05],
+          [0.032, 0.066],
+          [0.034, 0.072],
+          [0.006, 0.072],
+          [0.008, 0.1],
+          [0, 0.108],
+        ],
+        STONE,
+        16,
+      );
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * 6.2832,
+          at = (R: number, y: number): P3 => [x + Math.sin(a) * R, y, z + Math.cos(a) * R];
+        m.rod(at(0.09, 0.206), at(0.104, 0.17), 0.0022, '#dff1f7', 5, 0.003, 0.12).rod(
+          at(0.104, 0.17),
+          at(0.11, 0.08),
+          0.003,
+          '#dff1f7',
+          5,
+          0.004,
+          0.12,
+        );
+      }
+    }
   }
 }

@@ -8,6 +8,7 @@ import { MAP } from '@mandat/shared';
 import * as T from 'three';
 import { FACADE } from './facade.ts';
 import { HAZE, HOLE, MEADOW, NOISE, uni, WEAR } from './look.ts';
+import { WRAP } from './wrap.ts';
 
 /** Average linear colour of each picture, in the order of the files: a wall keeps its own tint around it. */
 const MEAN = [
@@ -153,8 +154,14 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   #ifdef SLEEK
   lawn = false; amp = 0.0;
   #endif
-  gUv = flatTop ? vL.xz : vec2(tx, -vL.y / max(0.3, sqrt(max(0.0, 1.0 - vN0.y * vN0.y))));
+  float loose = 0.0; gUv = flatTop ? vL.xz : wrapped(vN0, vL, vWin, REP[l], loose);
   vec3 rel, tone = lawn || crag ? wild(l, gUv, rel) : shot(l, gUv, rel);
+  if (loose > 0.5 && !lawn && !crag) {
+    // Bent around nothing we know: both sides, melted where one turns into the other.
+    vec3 r2; float side = smoothstep(0.35, 0.65, abs(vN0.x) / max(0.001, abs(vN0.x) + abs(vN0.z)));
+    vec3 other = shot(l, vec2(sideX ? vL.x : vL.z, gUv.y), r2); float mine = sideX ? side : 1.0 - side;
+    tone = mix(other, tone, mine); rel = mix(r2, rel, mine);
+  }
   // Colours of the map are those of a toy: real paint is duller, and darker.
   // From above, a town is read by its colours: they come back, and the photograph only gives the grain.
   paint = min(mix(vec3(lm), paint, mix(flatTop ? 0.74 : 0.6, 1.0, uVivid)), vec3(0.62 + uVivid * 0.2)) * mix(flatTop ? 0.86 : 0.74, 0.95, uVivid);
@@ -162,9 +169,10 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   diffuseColor.rgb = paint * mix(vec3(1.0), tone, amp); gRel = vec3(rel.xy * amp, mix(0.62, rel.z, amp));
   if (sleek) { diffuseColor.rgb *= 1.12; gRel.z = 0.34; }
   // Years of rain: streaks under the edges, grime in the hollows, moss where it never dries.
-  float age = texture2D(uNoise, vL.xz * 0.05 + vL.y * 0.021).r, round2 = smoothstep(0.38, 0.62, abs(vN0.x) / max(0.001, abs(vN0.x) + abs(vN0.z))),
-    // Domes and drums turn from one side to the other: no seam where they do.
-    run = mix(texture2D(uNoise, vec2(vL.x * 0.75, vL.y * 0.045 + 0.3)).r, texture2D(uNoise, vec2(vL.z * 0.75, vL.y * 0.045 + 0.3)).r, round2);
+  float age = texture2D(uNoise, vL.xz * 0.05 + vL.y * 0.021).r,
+    // Trails of rain are thin, short and faint: wide ones look like a picture pulled down the wall.
+    fall = texture2D(uNoise, vec2(gUv.x * 1.9, vL.y * 0.42 + 0.3)).r, blot = texture2D(uNoise, vec2(gUv.x, vL.y) * 0.31 + 0.17).r,
+    run = mix(blot, fall, 0.35 * (1.0 - smoothstep(0.1, 0.35, vN0.y)));
   #ifdef SLEEK
   gRel.z = 0.3 + age * 0.25; diffuseColor.rgb *= 0.86 + age * 0.25;
   if (false) {
@@ -172,7 +180,7 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   if (sleek) diffuseColor.rgb *= 0.9 + age * 0.14;
   else if (!lawn && vGlow <= 0.02) {
   #endif
-    diffuseColor.rgb *= flatTop ? 0.72 + age * 0.5 : 0.66 + 0.36 * smoothstep(0.25, 0.6, run) + 0.2 * (age - 0.5);
+    diffuseColor.rgb *= flatTop ? 0.72 + age * 0.5 : 0.84 + 0.17 * smoothstep(0.25, 0.65, run) + 0.16 * (age - 0.5);
     // Splashes and damp climb from the pavement: walls are darker and greener at the foot.
     if (!flatTop) { float foot = 1.0 - smoothstep(0.02, 0.075 + 0.05 * run, vL.y); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.50, 0.50, 0.43), foot * 0.75); } }
   float herbs = lawn ? 1.0 : 0.0; vec3 turf = uTurf * lm / max(0.05, dot(uTurf, vec3(0.2126, 0.7152, 0.0722)));
@@ -326,7 +334,7 @@ export function walls(o: T.MeshStandardMaterialParameters = {}, sleek = false) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uNight, uAwake, uHour, uTurfK, uSnow, uWet, uVivid, uTime; uniform vec3 uTurf; uniform sampler2D uSoil; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; varying vec2 vG; float lamp = 0.0;${NOISE}${MEADOW}${FACADE}`,
+        `#include <common>\nuniform float uNight, uAwake, uHour, uTurfK, uSnow, uWet, uVivid, uTime; uniform vec3 uTurf; uniform sampler2D uSoil; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; varying vec2 vG; float lamp = 0.0;${NOISE}${MEADOW}${FACADE}${WRAP}`,
       )
       .replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SHOT}${SWARD}`)
       .replace('#include <color_fragment>', WALLS)

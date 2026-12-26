@@ -61,6 +61,7 @@ import {
   type FeastStyle,
   type FeatId,
   type Feud,
+  frontOf,
   genOf,
   HIGHWAY,
   type HistoryDTO,
@@ -97,6 +98,7 @@ import {
   type RuinDTO,
   raiseHours,
   resize,
+  rowBeside,
   type SalvoDTO,
   type ScenarioId,
   type Service,
@@ -1294,18 +1296,21 @@ export class World {
     for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) r.push(idx(x + dx, y + dy));
     return r;
   }
-  /** Road cell serving a footprint, or -1. */
+  /** Cell of street in front of a plot, the closest to its middle, or -1. */
   roadBeside(x: number, y: number, size: number): number {
-    for (let k = 0; k < size; k++)
-      // Nobody has a front door on a motorway.
-      for (const [a, b] of [
-        [x + k, y + size],
-        [x + size, y + k],
-        [x + k, y - 1],
-        [x - 1, y + k],
-      ])
-        if (inMap(a, b) && this.road[idx(a, b)] && this.road[idx(a, b)] < HIGHWAY) return idx(a, b);
-    return -1;
+    // Nobody has a front door on a motorway.
+    const side = frontOf(this.road, x, y, size);
+    if (side === -1) return -1;
+    let best = -1,
+      bd = Infinity;
+    rowBeside(x, y, size, side).forEach((i, k) => {
+      const d = Math.abs(k - (size - 1) / 2);
+      if (d < bd && i >= 0 && this.road[i] && this.road[i] < HIGHWAY) {
+        bd = d;
+        best = i;
+      }
+    });
+    return best;
   }
   /** Street a building opens on. Crews of a platform at sea leave from the closest port. */
   access(b: Building): number {

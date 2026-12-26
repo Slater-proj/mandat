@@ -17,6 +17,7 @@ import {
   DECK,
   DUTIES,
   FEATS,
+  forecourt,
   GIFTS,
   gateOf,
   HALL_COST,
@@ -221,6 +222,17 @@ function pave(w: World, c: City, q: Plan, p?: Player, swap = false): Result {
   }
   return ok('', cost);
 }
+/** The street goes on past the gate of a new building: no lorry cuts across the grass. Returns what it cost. */
+function approach(w: World, c: City, b: Building): number {
+  const kept = staked(w, c),
+    free = (i: number) =>
+      mine(w, c, i) && !w.at[i] && !w.rail[i] && !w.span[i] && !w.wall[i] && !w.isWater(i) && !kept.has(i);
+  let cost = 0;
+  for (const [from, to] of forecourt(b.type, w.road, b.x, b.y, free, b.n))
+    cost += run(w, c, { k: 'road', level: 1, x0: cx(from), y0: cy(from), x1: cx(to), y1: cy(to) }).cost ?? 0;
+  if (cost) b.road = w.access(b);
+  return cost;
+}
 /** Runs a command. What a player changes on the map is recorded, so that they can take it back. */
 export function apply(w: World, c: City, cmd: Command, p?: Player): Result {
   return p && EDITS.has(cmd.k) ? recorded(w, c, cmd, p.id, () => run(w, c, cmd, p)) : run(w, c, cmd, p);
@@ -374,7 +386,8 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
         c.secret += Math.round((cost - fair) * 0.8);
         c.dirt = clamp(c.dirt + 4 + fair / 4000);
       }
-      const b = w.addBuilding(c.id, t, cmd.x, cmd.y, n);
+      const b = w.addBuilding(c.id, t, cmd.x, cmd.y, n),
+        lane = afloat ? 0 : approach(w, c, b);
       if (crates) {
         remount(w, crates, b);
         return ok(
@@ -394,7 +407,10 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       watch(w, c, t);
       displease(w, c, t, cmd.x, cmd.y);
       const hours = Math.ceil((b.ready - w.tick) / TICKS_PER_HOUR);
-      return ok(`${d.name} : chantier de ${hours} heures${site ? `, ${firmName(w, site.firm)}` : ''}`, cost + extra);
+      return ok(
+        `${d.name} : chantier de ${hours} heures${site ? `, ${firmName(w, site.firm)}` : ''}`,
+        cost + extra + lane,
+      );
     }
     case 'dropProject': {
       const q = c.projects.find((k) => k.id === cmd.id);
