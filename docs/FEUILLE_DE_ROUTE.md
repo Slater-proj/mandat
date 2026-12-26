@@ -172,18 +172,18 @@ Issue d'un essai de la version en ligne par le commanditaire. Chaque point est r
 - [x] M4 **Course** : un maire voisin riche et sans dettes peut en bâtir une avant vous ; toute la région l'apprend.
 - [x] M5 **Matières** : marbre et acier polis, roche nue, dans les trois niveaux de graphismes.
 
-## Version 1.9 (en cours) : une ville qui vit, à la bonne échelle
+## Version 1.9 (livrée) : une ville qui vit, à la bonne échelle
 
-Demandé après la 1.8. Chaque ligne part de ce que le jeu fait déjà, pour l'améliorer plutôt que le doubler.
+Demandé après la 1.8. Les lignes non cochées sont faites en partie, ou restent à faire dans la version suivante. Chaque ligne part de ce que le jeu fait déjà, pour l'améliorer plutôt que le doubler.
 
 ### D'abord : même niveau partout, rien ne se traverse
-- [ ] Contrôle automatique dans le vrai jeu : habitants, véhicules, arbres et mobilier ne traversent ni murs, ni toits, ni voitures. *Critère : le contrôle passe sur plusieurs villes, à plusieurs heures.*
+- [x] Contrôle automatique dans le vrai jeu : habitants, véhicules, arbres et mobilier ne traversent ni murs, ni toits, ni voitures. *Critère : le contrôle passe sur plusieurs villes, à plusieurs heures.*
 - [ ] Modèles trop pauvres repris un par un : enseignes et panneaux vides, abris de jardin, dalles posées sur les tours, haies, climatiseurs, mobilier
 
 ### Images
 - [ ] Militaires du même dessin que les passants : mêmes corps, mêmes proportions, uniformes et armes soignés, aux fenêtres comme dans la rue
 - [ ] Façades plus détaillées de près : encadrements, corniches, balcons, gouttières, volets, vitrines, toits équipés ; mêmes couleurs dans les trois qualités
-- [ ] Échelle réelle : aéroport, centre spatial et base de lancement agrandis, avions et fusées justes face aux habitants
+- [x] Échelle réelle : aéroport, centre spatial et base de lancement agrandis, avions et fusées justes face aux habitants
 
 ### Ordre public
 - [x] Immeubles vides occupés par des squatteurs : tolérer, reloger ou faire évacuer par la police, avec des suites pour chaque choix
@@ -217,20 +217,28 @@ Demandé après la 1.8. Chaque ligne part de ce que le jeu fait déjà, pour l'a
 ### Grands projets
 - [ ] Merveilles, arme atomique et grande fusée bien plus longues et chères, par étapes : études, essais, construction
 - [x] Espace : essais moteur au sol, petit lanceur, lanceur moyen, puis la grande fusée ; on lance chaque recherche en cliquant sur le site, avec argent et savants engagés
-- [ ] Vol complet : séparation en altitude, retour du premier étage, puis retour du vaisseau une fois sa mission finie
+- [x] Vol complet : séparation en altitude, retour du premier étage, puis retour du vaisseau une fois sa mission finie
 
 ### Fêtes, sorties et célébrités (demandé le 25 décembre)
 - [x] Calendrier de fêtes : Noël, Halloween, nouvel an, et la fête de chaque ville à sa propre date ; annonces, décorations, rassemblements. Dans une ville qui va mal, sifflets, boycott ou débordements
-- [ ] Horaires de travail visibles selon les métiers : matin, bureau, soir, nuit, week-end ; les rues suivent ce rythme
-- [ ] Sorties du soir et du week-end : cinéma, bowling, salle d'arcade, laser game, football, gymnase, piscine, stand de tir, centre commercial. Chaque lieu se construit, s'anime et reçoit de vrais habitants
-- [ ] Pannes nées de l'usure : fuites de gaz et d'eau, coupures de courant, réparées sur place par l'entreprise qui en a la charge, avec des suites si l'on tarde
-- [ ] Célébrités du cinéma et de la musique, connues dans une ou plusieurs villes : gardes du corps, attroupements, tournées ; tentative d'assassinat très rare, suivie d'une enquête et reprise par la presse
+- [x] Horaires de travail visibles selon les métiers : matin, bureau, soir, nuit, week-end ; les rues suivent ce rythme
+- [x] Sorties du soir et du week-end : cinéma, bowling, salle d'arcade, laser game, football, gymnase, piscine, stand de tir, centre commercial. Chaque lieu se construit, s'anime et reçoit de vrais habitants
+- [x] Pannes nées de l'usure : fuites de gaz et d'eau, coupures de courant, réparées sur place par l'entreprise qui en a la charge, avec des suites si l'on tarde
+- [x] Célébrités du cinéma et de la musique, connues dans une ou plusieurs villes : gardes du corps, attroupements, tournées ; tentative d'assassinat très rare, suivie d'une enquête et reprise par la presse
+
+### Montagnes, eau et villages (demandé le 26 décembre)
+- [x] Montagnes hautes face aux habitants, avions et ballons plus haut dans le ciel
+- [x] Villages fondés par le maire, chalets et toits de chaume à la campagne seulement
+- [x] Routes de montagne en lacets, pente limitée comme en vrai ; tunnel au-delà
+- [x] Pont de pierre à chaque ruisseau franchi ; un lit bouché déborde, forme un lac, et l'eau trouve un autre chemin
+- [x] Bruit et onde de choc des fusées : habitants mécontents trop près du pas de tir, explosions rares
+- [ ] Vue chantier : rendu et physique de la terre au niveau des meilleurs jeux du genre (*Groundwork*, *Dirt Town*)
 
 ### Éditeurs et langue (demandé le 25 décembre)
-- [ ] Éditeur de routes : clair, tolérant, aperçu du prix et du tracé avant de valider
+- [x] Éditeur de routes : clair, tolérant, aperçu du prix et du tracé avant de valider
 - [ ] Éditeur de terrain : mêmes gestes, mêmes aperçus, annulation
 - [ ] Recherche et développement : un arbre lisible, ce que chaque étape débloque, ce qu'elle coûte et qui y travaille
-- [ ] Jeu en anglais : tous les textes traduits quand la langue choisie est l'anglais
+- [x] Jeu en anglais : tous les textes traduits quand la langue choisie est l'anglais
 
 ## Après la 1.7 (proposé)
 Issue de la revue de la 1.5, puis de celle des grands jeux de gestion et de stratégie (liste E). Dans chaque liste, le plus utile d'abord.

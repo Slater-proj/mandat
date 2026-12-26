@@ -66,11 +66,13 @@ Le premier compte créé devient administrateur. Le jeu prend la langue de votre
 
 - Charbon, fer, cuivre, or, pétrole ou uranium placés au hasard. Mines, usines, cours mondiaux, contrats avec l'étranger, douanes, emprunts.
 - Les loyers, le prix du terrain et les classes sociales dessinent les quartiers : villas, lotissements, affaires, cités délaissées.
+- Un programme spatial, des essais de moteur au sol jusqu'à une fusée géante dont le premier étage revient à sa tour. Les voisins l'entendront, et elle peut exploser.
 - Essayez une loi ou un impôt sur des copies de votre ville avant de signer.
 
 **Une région vivante**
 
-- Des sources qui se rejoignent en rivières, des montagnes et leur limite des neiges, des forêts qui s'étendent, quatorze espèces animales qui naissent, migrent et meurent.
+- Des sources qui se rejoignent en rivières. Une route les franchit sur un pont de pierre ; comblez leur lit, et l'eau monte, forme un lac et trouve un autre chemin.
+- De hautes montagnes et leur limite des neiges, où l'on monte en lacets, avec leurs propres villages. Des forêts qui s'étendent, quatorze espèces animales qui naissent, migrent et meurent.
 - Des saisons qui glissent de l'une à l'autre, des orages, des crues, des feux qui sautent les rivières et, très rarement, un ouragan.
 - Des voisins qui s'étendent, commercent, gardent rancune pendant des années, et parfois partent en guerre.
 

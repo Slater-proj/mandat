@@ -66,11 +66,13 @@ The first account created becomes the administrator. The game takes the language
 
 - Coal, iron, copper, gold, oil or uranium placed at random. Mines, factories, world prices, foreign contracts, customs, loans.
 - Rents, land prices and social classes shape the districts: villas, housing estates, business centres, neglected blocks.
+- A space programme, from engine tests on the ground to a giant rocket whose booster comes back to its tower. The neighbours will hear it, and it may explode.
 - Try a law or a tax on copies of your town before you sign it.
 
 **A region that is alive**
 
-- Springs that join into rivers, mountains with their snow line, forests that spread, fourteen animal species that are born, migrate and die.
+- Springs that join into rivers. A road crosses them on a stone bridge; fill in their bed, and the water rises, forms a lake and finds another way down.
+- High mountains with their snow line, reached by switchbacks, with villages of their own. Forests that spread, fourteen animal species that are born, migrate and die.
 - Seasons that slide into one another, storms, floods, fires that jump rivers, and, very rarely, a hurricane.
 - Neighbours who expand, trade, bear grudges for years, and sometimes go to war.
 
