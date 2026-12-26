@@ -122,12 +122,16 @@ describe('impôts', () => {
     const base = serialize(w);
     const after = (rate: number) => {
       const o = deserialize(base),
-        q = o.cities[c.id];
+        q = o.cities[c.id],
+        // Over the whole year: a feast or a storm on the last day says nothing about taxes.
+        year = { mood: 0, pop: 0 };
       for (let d = 0; d < 24; d++) {
         q.taxes = { income: rate, property: rate, business: rate };
         run(o, 1);
+        year.mood += q.mood / 24;
+        year.pop += q.pop / 24;
       }
-      return q;
+      return year;
     };
     const fair = after(9),
       harsh = after(28);
