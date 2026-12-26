@@ -786,7 +786,16 @@ try {
       const seen = new Map();
       for (let n = 0; n < 5; n++) {
         const q = await p.evaluate(() => {
-          const { view } = window.mandat;
+          const { view, S } = window.mandat,
+            // Where a trip starts and ends, and the building there: a wrong way out is told by its yard.
+            whither = (k) => {
+              const j = k[0] === 't' && S.trips.get(+k.slice(1)),
+                at = (id) => {
+                  const b = S.buildings.get(id);
+                  return b ? `${b.type}${b.id} n${b.n} st${b.st ?? 0}${b.site ? ' site' : ''} ${b.x},${b.y}` : '-';
+                };
+              return j ? `m${j.m} ${at(j.f)} > ${at(j.t)} L${(j.L ?? 0).toFixed(1)}` : '';
+            };
           return {
             clashes: view.audit(9),
             bodies: [...view.contact.here()].length,
@@ -800,6 +809,7 @@ try {
                       ...[s.hull.x, s.hull.z, s.hull.a, s.e, s.v, s.wait, s.kerb, s.pull, s.over].map(
                         (v) => +v.toFixed(2),
                       ),
+                      whither(k),
                     ],
                   ]
                 : [],

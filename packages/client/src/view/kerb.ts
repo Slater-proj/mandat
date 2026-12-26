@@ -368,7 +368,42 @@ export class Kerb {
     }
     for (const [key, b] of this.indoors) if (b === id) this.indoors.delete(key);
   }
+  /** Buildings drawn anew: a scaffold went up or came down, a floor was added. Their places are measured on the new walls. */
+  private redrawn = new Set<number>();
+  recheck(ids: Iterable<number>) {
+    for (const id of ids)
+      for (const r of [id * 2, id * 2 + 1])
+        if (this.places.has(r)) this.redrawn.add(r);
+        else this.redrawn.delete(r);
+  }
+  /** The new list of places of a building: whoever stands on one that is still there does not move. */
+  private renew(r: number, was: Stand[], l: Stand[]) {
+    const now = new Map(l.map((p, k) => [`${p.x.toFixed(3)} ${p.z.toFixed(3)}`, k])),
+      old = this.taken.get(r) ?? [],
+      row: (number | undefined)[] = [];
+    this.taken.set(r, row);
+    old.forEach((key, k) => {
+      const p = was[k],
+        to = key === undefined || !p ? undefined : now.get(`${p.x.toFixed(3)} ${p.z.toFixed(3)}`);
+      if (key === undefined) return;
+      const o = this.leaving.get(key),
+        q = this.berths.get(key);
+      if (to !== undefined) {
+        row[to] = key;
+        if (o?.r === r) o.k = to;
+        if (q && this.row(q.b, kindOf(key)) === r) q.k = to;
+      } else {
+        if (o?.r === r) this.leaving.delete(key);
+        if (q && this.row(q.b, kindOf(key)) === r) {
+          // Whoever is reading this berth right now sees that it is gone.
+          q.k = -1;
+          this.berths.delete(key);
+        }
+      }
+    });
+  }
   reset() {
+    this.redrawn.clear();
     for (const m of [this.berths, this.taken, this.places, this.leaving, this.indoors]) m.clear();
   }
   /** Lorries (5) share the bays of cars. */
@@ -376,8 +411,9 @@ export class Kerb {
   private at(b: number, kind: number): Stand[] {
     const r = this.row(b, kind);
     let l = this.places.get(r);
-    if (!l) {
-      const q = S.buildings.get(b);
+    if (!l || this.redrawn.has(r)) {
+      const was = l,
+        q = S.buildings.get(b);
       this.vague = false;
       l = q
         ? kind !== 1 && kind !== 5
@@ -387,7 +423,11 @@ export class Kerb {
             : [...yardPlaces(q), ...carPlaces(q)]
         : [];
       // Whoever cannot see the wall yet does not lean a bicycle against it for good.
-      if (!this.vague) this.places.set(r, l);
+      if (!this.vague) {
+        this.places.set(r, l);
+        this.redrawn.delete(r);
+        if (was) this.renew(r, was, l);
+      } else if (was) return was;
     }
     return l;
   }

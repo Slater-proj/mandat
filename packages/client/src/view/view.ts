@@ -198,7 +198,7 @@ import {
 } from './look.ts';
 import { inLine, jostle, rank, type Walker } from './manners.ts';
 import { Mist } from './mist.ts';
-import { blades, bus, model, variants } from './models.ts';
+import { blades, bus, model, variants, type Yard } from './models.ts';
 import { CRANK } from './mount.ts';
 import type { Shape } from './openings.ts';
 import { FISHING, Outdoors, WATCHING } from './outdoors.ts';
@@ -1092,6 +1092,8 @@ export class View {
   private home = new Map<number, number>();
   life!: Life;
   private relief!: Relief;
+  /** The model each building of `groups` was last drawn with. */
+  private kinds = new Map<number, string>();
   /** Where nobody can stand: see walls.ts. */
   readonly walls = new Walls(
     (id) => this.shape(id),
@@ -1934,6 +1936,11 @@ export class View {
       for (const id of ids) {
         this.roofs.set(id, roof);
         if (yard) stands.ground(id, yard);
+        // Another floor, a wing: the walls are not where they were.
+        if (this.kinds.get(id) !== k) {
+          this.kinds.set(id, k);
+          stands.recheck([id]);
+        }
       }
       if (all)
         for (const id of ids)
@@ -2104,6 +2111,7 @@ export class View {
       k = new Raw();
     const ids: number[] = [],
       from: number[] = [],
+      grounds: [number, Yard | null][] = [],
       smoke: T.Vector3[] = [];
     for (let y = Y; y < Math.min(MAP, Y + CH); y++) {
       if (y > Y && y % 2 === 0) yield;
@@ -2156,7 +2164,7 @@ export class View {
         if (inWorks(b)) {
           this.decks.set(b.id, scaffold(k, b, near, step(b, now())));
           // Nobody parks on a building site: the old drive is under the foundations.
-          stands.ground(b.id, null);
+          grounds.push([b.id, null]);
           ids.push(b.id);
           from.push(k.p.length / 9);
           continue;
@@ -2165,7 +2173,7 @@ export class View {
         const drawn = k.p.length;
         for (const [a, u, w] of construct(k, b, near))
           if (b.on && b.st !== 2) smoke.push(new T.Vector3(x + 0.5 + a * c + w * s, h + u, y + 0.5 - a * s + w * c));
-        stands.ground(b.id, k.yard);
+        grounds.push([b.id, k.yard]);
         const roof = top(k, drawn / 3) - h;
         dress(k, b, hash(b.id * 3.3) < (S.cities[b.city]?.ac ?? 0), drawn);
         if (this.mending.has(b.id)) props(k, 1, Math.min(roof * 0.8, 2.6), true);
@@ -2183,6 +2191,9 @@ export class View {
     K.mesh.geometry.dispose();
     K.mesh.visible = K.ids.length > 0 && !this.wasUnder;
     K.mesh.geometry = shape;
+    // Only now do the walls stand where the picture shows them.
+    for (const [id, yard] of grounds) stands.ground(id, yard);
+    stands.recheck(ids);
   }
   /** Dresses an empty, level plot inside a town, close to a street. */
   private fallow(k: Raw, x: number, y: number) {

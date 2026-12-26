@@ -118,6 +118,25 @@ describe('places de stationnement', () => {
     S.trips.clear();
     expect(K.stands.where(key, 2)).toEqual(to);
   });
+  it('un échafaudage monte : le vélo qui gêne change de place, les autres ne bougent pas', () => {
+    house(1, 30, 2);
+    const keys = [3, 5, 7].map((i) => J.keyOf(i, 3)),
+      seats = () => keys.map((k) => K.stands.where(k, 1));
+    for (const k of keys) S.rest.set(k, 1);
+    const was = seats();
+    expect(new Set(was.map((p) => p!.x)).size).toBe(3);
+    const pole = was[1]!;
+    K.stands.clear = (x, z) => Math.hypot(x - pole.x, z - pole.z) > 0.05;
+    // Nothing is measured again until the building is drawn anew.
+    expect(seats()).toEqual(was);
+    K.stands.recheck([1]);
+    const now = seats();
+    K.stands.clear = () => true;
+    expect(now[0]).toEqual(was[0]);
+    expect(now[2]).toEqual(was[2]);
+    expect(now[1]?.x).not.toBe(pole.x);
+    expect(new Set(now.map((p) => p && `${p.x} ${p.z}`)).size).toBe(3);
+  });
   it('un vélo de la ville garde sa station', () => {
     house(3, 40, 2, 'hall');
     expect(K.kindOf(-97)).toBe(3);

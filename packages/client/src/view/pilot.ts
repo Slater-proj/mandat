@@ -528,6 +528,8 @@ export class Pilot {
     this.fits = fits.map(([x, z]) => [x + 0.5, z + 0.5]);
     this.motor = new Motor(38);
     this.yard = new Yard(this.v, this.soil, x0, z0, this.dust, this.pads, this.motor, kind, [sx, sz, heading]);
+    // The right implement already hangs behind the tractor.
+    if (chore?.k === 'lawn') this.yard.me.d.couple('mower', this.soil);
     this.duty = new Duty(this.v, this.soil, x0, z0, chore);
     this.yard.dug = this.duty.pit;
     this.duty.stock(
