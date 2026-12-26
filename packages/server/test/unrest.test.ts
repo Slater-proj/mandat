@@ -31,6 +31,8 @@ const go = (w: World, ticks: number) => {
 function angry(cops = true) {
   const { w, c } = grown();
   for (const a of w.people(c.id)) a.trust = 12;
+  // Streets that frighten, whatever the town grown for this test is like.
+  c.crime = Math.max(c.crime, 60);
   if (cops) staff(w, c);
   const m = notice(w, c, 'safety');
   expect(m).not.toBeNull();

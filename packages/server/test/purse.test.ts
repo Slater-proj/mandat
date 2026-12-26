@@ -120,7 +120,8 @@ describe('gestion des maires', () => {
   });
   it('la solidarité nationale aide à rebâtir après un séisme, pas après un incendie', () => {
     const { w, c } = town('steady'),
-      [a, b] = w.of(c.id, 'park');
+      // Whatever the landscape gave this town, two parks of its own.
+      [a, b] = [-9, 9].map((d) => w.addBuilding(c.id, 'park', c.x + d, c.y + 9));
     collapse(w, a, 'détruit par le feu', false);
     reliefDaily(w, c);
     expect(c.money).toBeCloseTo(0);

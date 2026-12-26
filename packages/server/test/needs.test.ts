@@ -128,7 +128,9 @@ describe('besoins par classe', () => {
   });
   it('un foyer comblé progresse, un foyer oublié s’appauvrit puis pense à partir', () => {
     const { w, c, homes } = town();
-    const l = [...w.people(0)].filter((q) => w.age(q) >= 20 && w.age(q) < 40 && q.home),
+    const l = [...w.people(0)].filter(
+        (q) => w.age(q) >= 20 && w.age(q) < 40 && w.buildings.get(q.home)?.type === 'res',
+      ),
       a = l[0];
     expect(l.length).toBeGreaterThan(8);
     for (const q of l) Object.assign(q, { job: homes[0].id, wage: 80, edu: 1, money: 1000 });

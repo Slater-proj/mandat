@@ -265,7 +265,8 @@ export function warbird(k: Kit, kind: string): boolean {
         g.translate(0, 0, -0.392);
         k.add(g, '#b8903e');
       }
-      k.box(0, 0.094, -0.21, 0.05, 0.004, 0.09, '#ffffff');
+      // The colours of the city, small, on both sides of the sail.
+      for (const s of [-1, 1]) k.box(s * 0.0225, 0.15, 0.03, 0.006, 0.016, 0.026, '#ffffff');
       return true;
     }
   }

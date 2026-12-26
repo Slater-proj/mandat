@@ -92,6 +92,8 @@ describe('bâtiments classés', () => {
   });
   it('rien ne monte plus haut à côté, et la rue y gagne en charme', () => {
     const { w, c, old, near, far } = town();
+    // Twice: the first drawing says who lives where, the second counts it.
+    maps(w);
     maps(w);
     const before = w.value[w.cellOf(near)];
     apply(w, c, { k: 'list', id: old.id, on: true });

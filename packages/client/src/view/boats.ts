@@ -111,6 +111,158 @@ export const rope = (k: Kit, a: number[], b: number[], r = 0.0016, c = '#4a4f52'
     c,
     3,
   );
+/** Block of a warship: sides that lean inwards, corners cut, a roof of its own colour. `l`: how much each end leans. */
+function slope(
+  k: Kit,
+  z0: number,
+  z1: number,
+  w: number,
+  y0: number,
+  y1: number,
+  c: string,
+  roof: string,
+  l = [0.3, 0.16],
+) {
+  const h = y1 - y0,
+    ring = (y: number, up: number): [number, number, number][] => {
+      const [a, b, x] = [z0 + up * h * l[1], z1 - up * h * l[0], w / 2 - up * h * 0.13],
+        q = x * 0.32;
+      return [
+        [-x, y, a + q * 0.4],
+        [-x + q * 0.4, y, a],
+        [x - q * 0.4, y, a],
+        [x, y, a + q * 0.4],
+        [x, y, b - q],
+        [x - q, y, b],
+        [-x + q, y, b],
+        [-x, y, b - q],
+      ];
+    },
+    [low, top] = [ring(y0, 0), ring(y1, 1)];
+  for (let i = 0; i < 8; i++) {
+    const n = (i + 1) % 8;
+    flap(k, [low[i], low[n], top[n], top[i]], c);
+  }
+  flap(k, [...top].reverse(), roof);
+}
+/**
+ * Frigate: a grey hull with a raked bow, slanted blocks that send no echo back, gun and launch cells ahead, a mast full of
+ * radars, two boats under their hatches, a hangar and the deck of its helicopter. The colours of the city are on the band
+ * of the funnel and on the ensign at the stern: a warship is grey, whoever it belongs to.
+ */
+function frigate(k: Kit) {
+  const [SIDE, WALL, PALE, ROOF, DECK, DARK, MARK] = [
+    '#7f8d97',
+    '#93a0a9',
+    '#9ca8b0',
+    '#7a868e',
+    '#626d75',
+    '#4b565e',
+    '#e9ecea',
+  ];
+  hull(k, lines(1.1, 0.1, 0.1, 0.05, 0.42, 0.86), SIDE, '#6d2f2b', DECK);
+  const deck = 0.087;
+  // Water line, anchors, hawse holes.
+  for (const s of [-1, 1]) {
+    k.box(s * 0.058, 0.082, 0.385, 0.006, 0.018, 0.012, DARK).box(s * 0.0375, deck, 0.41, 0.006, 0.008, 0.03, DARK);
+    // Bollards and a thin rail all along the deck.
+    for (const z of [0.3, 0.2, -0.29, -0.47])
+      k.cyl(s * 0.078 * (z > 0.25 ? 0.75 : 1), deck, z, 0.0042, 0.0042, 0.009, DARK, 8);
+    rope(k, [s * 0.09, 0.114, 0.08], [s * 0.078, 0.12, 0.27], 0.0011, '#c3cbcf');
+    rope(k, [s * 0.078, 0.12, 0.27], [s * 0.012, 0.155, 0.545], 0.0011, '#c3cbcf');
+    for (const [x, z, h] of [
+      [0.09, 0.08, 0.114],
+      [0.085, 0.17, 0.117],
+      [0.078, 0.27, 0.12],
+      [0.052, 0.38, 0.134],
+      [0.028, 0.48, 0.146],
+    ])
+      rope(k, [s * x, deck, z], [s * x, h, z], 0.0012, '#c3cbcf');
+  }
+  // Gun house: a faceted shield, a long barrel; behind it the cells of the missiles, sixteen lids in the deck.
+  k.cyl(0, deck, 0.335, 0.036, 0.036, 0.008, DARK, 24);
+  slope(k, 0.292, 0.375, 0.058, 0.095, 0.127, WALL, ROOF, [0.75, 0.1]);
+  rope(k, [0, 0.112, 0.36], [0, 0.126, 0.475], 0.0042, DARK);
+  k.box(0, deck, 0.243, 0.076, 0.009, 0.062, ROOF);
+  for (let i = 0; i < 4; i++)
+    for (let j = 0; j < 4; j++)
+      k.box(-0.0255 + i * 0.017, deck + 0.009, 0.2215 + j * 0.0145, 0.0135, 0.002, 0.0115, PALE);
+  // The long house from side to side, the bridge over it with its band of glass, wipers of light between the panes.
+  slope(k, -0.13, 0.2, 0.166, deck - 0.006, 0.152, WALL, ROOF);
+  slope(k, 0.012, 0.176, 0.136, 0.152, 0.187, PALE, ROOF);
+  slope(k, 0.018, 0.166, 0.13, 0.187, 0.205, '#22384a', ROOF);
+  slope(k, 0.014, 0.17, 0.135, 0.205, 0.213, PALE, ROOF, [0.1, 0.1]);
+  for (let i = 0; i < 6; i++) k.box(-0.036 + i * 0.0144, 0.187, 0.1645, 0.002, 0.018, 0.004, PALE);
+  for (const s of [-1, 1])
+    for (let i = 0; i < 6; i++) k.box(s * 0.0642, 0.187, 0.035 + i * 0.019, 0.003, 0.018, 0.002, PALE);
+  // Mast: four flat radars on its faces, a turning bar, a dome, aerials.
+  slope(k, 0.03, 0.095, 0.062, 0.213, 0.285, WALL, ROOF, [0.22, 0.22]);
+  for (const s of [-1, 1]) {
+    k.box(s * 0.0265, 0.238, 0.062, 0.005, 0.026, 0.026, DARK);
+    rope(k, [s * 0.012, 0.285, 0.055], [s * 0.012, 0.36, 0.05], 0.001, '#c3cbcf');
+    rope(k, [s * 0.05, 0.213, 0.03], [s * 0.056, 0.31, 0.02], 0.0011, '#c3cbcf');
+  }
+  k.cyl(0, 0.285, 0.062, 0.007, 0.006, 0.024, DARK, 12).box(0, 0.309, 0.062, 0.074, 0.012, 0.007, '#c9cfd2');
+  const ball = (x: number, y: number, z: number, r: number, c = MARK) =>
+    smooth(k, new T.SphereGeometry(r, 20, 14).translate(x, y, z), c);
+  ball(0, 0.222, 0.125, 0.0125);
+  // Funnel with the band of the city, its uptakes black with soot.
+  slope(k, -0.115, -0.045, 0.074, 0.152, 0.2, WALL, ROOF, [0.2, 0.2]);
+  slope(k, -0.1055, -0.0545, 0.0615, 0.2, 0.214, '#ffffff', '#ffffff', [0.2, 0.2]);
+  slope(k, -0.102, -0.058, 0.057, 0.214, 0.224, DARK, '#23252b', [0.1, 0.1]);
+  for (const s of [-1, 1]) k.cyl(s * 0.013, 0.22, -0.08, 0.009, 0.008, 0.012, '#23252b', 14);
+  // A boat on each side in its recess, under a little crane.
+  for (const s of [-1, 1]) {
+    k.box(s * 0.077, 0.1, -0.075, 0.008, 0.034, 0.088, DARK);
+    smooth(
+      k,
+      new T.CapsuleGeometry(0.0085, 0.052, 4, 12).rotateX(Math.PI / 2).translate(s * 0.084, 0.113, -0.075),
+      '#d9793a',
+    );
+    k.box(s * 0.084, 0.119, -0.09, 0.008, 0.007, 0.014, '#2c3338');
+    rope(k, [s * 0.066, 0.152, -0.03], [s * 0.084, 0.158, -0.05], 0.0022, PALE);
+  }
+  // Missile tubes across the deck between the funnel and the hangar, then the hangar, its shutter, the close-in gun.
+  k.box(0, 0.09, -0.152, 0.1, 0.012, 0.03, DARK);
+  for (let i = 0; i < 4; i++)
+    rope(
+      k,
+      [i % 2 ? -0.05 : 0.05, 0.108 + (i > 1 ? 0.014 : 0), -0.158 + (i % 2) * 0.014],
+      [i % 2 ? 0.05 : -0.05, 0.12 + (i > 1 ? 0.014 : 0), -0.158 + (i % 2) * 0.014],
+      0.0062,
+      PALE,
+    );
+  slope(k, -0.285, -0.175, 0.15, deck - 0.004, 0.166, WALL, ROOF, [0.16, 0.05]);
+  k.box(0, deck, -0.2845, 0.082, 0.06, 0.006, '#c3cbcf');
+  for (let i = 1; i < 6; i++) k.box(0, deck + i * 0.01, -0.2882, 0.08, 0.001, 0.002, ROOF);
+  k.cyl(0, 0.166, -0.225, 0.015, 0.012, 0.016, PALE, 18);
+  ball(0, 0.191, -0.225, 0.0115);
+  rope(k, [0, 0.186, -0.23], [0, 0.189, -0.258], 0.0026, DARK);
+  // Helicopter deck: its circle, its line, nets folded out on both sides.
+  // The deck climbs a little towards the stern, and the paint with it.
+  const paint = (g: T.BufferGeometry) => {
+    const at = g.attributes.position;
+    for (let i = 0; i < at.count; i++) at.setY(i, 0.0868 + 0.0103 * (0.5 - at.getZ(i) / 1.1) ** 6);
+    k.add(g, MARK);
+  };
+  paint(new T.RingGeometry(0.043, 0.047, 40).rotateX(-Math.PI / 2).translate(0, 0, -0.395));
+  paint(new T.PlaneGeometry(0.003, 0.18, 1, 10).rotateX(-Math.PI / 2).translate(0, 0, -0.395));
+  paint(new T.PlaneGeometry(0.12, 0.003).rotateX(-Math.PI / 2).translate(0, 0, -0.31));
+  for (const s of [-1, 1])
+    for (let i = 0; i < 5; i++) k.box(s * 0.098, 0.096, -0.33 - i * 0.036, 0.016, 0.0015, 0.031, DARK);
+  // The ensign.
+  rope(k, [0, 0.09, -0.535], [0, 0.17, -0.552], 0.0013, MARK);
+  flap(
+    k,
+    [
+      [0, 0.168, -0.5516],
+      [0.004, 0.166, -0.585],
+      [0.004, 0.139, -0.58],
+      [0, 0.141, -0.546],
+    ],
+    '#ffffff',
+  );
+}
 export function boat(k: Kit, kind: string): boolean {
   switch (kind) {
     case 'sail': {
@@ -235,28 +387,7 @@ export function boat(k: Kit, kind: string): boolean {
       return true;
     }
     case 'ship': {
-      // Frigate: slanted grey sides, gun ahead, radar mast, helicopter deck behind.
-      hull(k, lines(1.1, 0.1, 0.1, 0.05, 0.42, 0.86), '#7f8d97', '#6d2f2b', '#69757e');
-      house(k, 0.04, 0.09, 0.15, 0.075, 0.34, '#93a0a9', 0);
-      house(k, 0.12, 0.165, 0.13, 0.05, 0.13, '#a3aeb6', 1.2);
-      house(k, -0.16, 0.09, 0.14, 0.09, 0.14, '#8b98a1', 0);
-      k.cyl(0, 0.21, 0.05, 0.028, 0.012, 0.13, '#8b98a1', 6).box(0, 0.33, 0.05, 0.1, 0.012, 0.012, '#5d6970');
-      k.cyl(0, 0.17, -0.04, 0.03, 0.024, 0.07, '#5d6970', 10);
-      const d = new T.SphereGeometry(0.034, 10, 6, 0, 6.2832, 0, 1.6);
-      d.scale(1, 0.8, 1.2);
-      d.translate(0, 0.1, 0.33);
-      smooth(k, d, '#93a0a9');
-      rope(k, [0, 0.118, 0.35], [0, 0.135, 0.46], 0.006, '#4b565e');
-      flap(
-        k,
-        [
-          [-0.055, 0.0885, -0.26],
-          [0.055, 0.0885, -0.26],
-          [0.055, 0.0885, -0.42],
-          [-0.055, 0.0885, -0.42],
-        ],
-        '#ffffff',
-      );
+      frigate(k);
       return true;
     }
   }
