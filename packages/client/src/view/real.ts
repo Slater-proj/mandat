@@ -8,7 +8,7 @@ import { MAP } from '@mandat/shared';
 import * as T from 'three';
 import { FACADE } from './facade.ts';
 import { DUG, HAZE, HEIGHTS, HOLE, LAID, LANE, MEADOW, NOISE, TORN, uni, WEAR } from './look.ts';
-import { WRAP } from './wrap.ts';
+import { THATCH, WRAP } from './wrap.ts';
 
 /** Average linear colour of each picture, in the order of the files: a wall keeps its own tint around it. */
 const MEAN = [
@@ -135,6 +135,9 @@ const FEEL = {
   bump: '#include <normal_fragment_maps>\nnormal = tilted(normal, gUv, gRel.xy);',
 };
 
+/** three keeps two copies of the mirror colour, for the sky and for the sun: both follow. Nothing here is of bare metal. */
+const SUNLIT = 'material.specularColorBlended = mix(material.specularColor, diffuseColor.rgb, metalnessFactor);';
+
 /** Façades, roofs, furniture of the streets: `lit()` of the map, photographed. */
 const WALLS = `#include <color_fragment>
 bool flatTop = abs(vN0.y) > 0.97, sideX = abs(vN0.x) > abs(vN0.z);
@@ -149,7 +152,7 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   if (!slope && (mt == 1 || mt == 2)) mt = 0;
   if (flatTop && mt == 3) mt = 0;
   // Polished marble and steel, then bare rock.
-  bool sod = mt == 9, sleek = mt == 12, crag = mt == 13; if (mt == 10 || sleek) mt = 0;
+  bool sod = mt == 9, sleek = mt == 12, crag = mt == 13, straw = mt == 14; if (mt == 10 || sleek || straw) mt = 0;
   vec3 paint = diffuseColor.rgb; float lm = dot(paint, vec3(0.2126, 0.7152, 0.0722));
   bool lawn = mt == 7 || sod || paint.g - max(paint.r, paint.b * 1.6) > 0.05 && flatTop;
   int l = crag ? 12 : lawn ? 9 : mt == 1 ? 4 : mt == 2 ? 5 : mt == 3 ? 2 : mt == 4 ? 8 : mt == 5 ? 6 : mt == 6 ? 1 : flatTop ? 7 : 3;
@@ -172,6 +175,7 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   paint = mix(max(paint, 0.0), MEAN[l] * (0.55 + lm * 1.1), pull * (1.0 - uVivid * 0.6));
   diffuseColor.rgb = paint * mix(vec3(1.0), tone, amp); gRel = vec3(rel.xy * amp, mix(0.62, rel.z, amp));
   if (sleek) { diffuseColor.rgb *= 1.12; gRel.z = 0.34; }
+  if (straw) { diffuseColor.rgb = paint * thatched(gUv); gRel = vec3(gRel.xy * 0.4, 0.95); }
   // Years of rain: streaks under the edges, grime in the hollows, moss where it never dries.
   float age = texture2D(uNoise, vL.xz * 0.05 + vL.y * 0.021).r,
     // Trails of rain are thin, short and faint: wide ones look like a picture pulled down the wall.
@@ -341,7 +345,7 @@ export function walls(o: T.MeshStandardMaterialParameters = {}, sleek = false) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uNight, uAwake, uHour, uTurfK, uSnow, uWet, uVivid, uTime; uniform vec3 uTurf; uniform sampler2D uSoil; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; varying vec2 vG; float lamp = 0.0;${NOISE}${MEADOW}${FACADE}${WRAP}`,
+        `#include <common>\nuniform float uNight, uAwake, uHour, uTurfK, uSnow, uWet, uVivid, uTime; uniform vec3 uTurf; uniform sampler2D uSoil; varying float vGlow; varying vec3 vWin, vN0, vL, vRay; varying vec2 vG; float lamp = 0.0;${NOISE}${MEADOW}${FACADE}${WRAP}${THATCH}`,
       )
       .replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SHOT}${SWARD}`)
       .replace('#include <color_fragment>', WALLS)
@@ -350,7 +354,11 @@ export function walls(o: T.MeshStandardMaterialParameters = {}, sleek = false) {
       .replace(
         '#include <lights_physical_fragment>',
         // Two sheets of glass mirror twice as much as a polished stone.
-        '#include <lights_physical_fragment>\nmaterial.specularColor = mix(material.specularColor, vec3(0.13), pane);',
+        `#include <lights_physical_fragment>
+        material.specularColor = mix(material.specularColor, vec3(0.13), pane);
+        // Through a hole one sees no reflection, only the dark.
+        if (vGlow > 0.119 && vGlow < 0.121 && max(vColor.r, vColor.g) < 0.02) { material.specularColor = vec3(0.0); material.specularF90 = 0.0; }
+        ${SUNLIT}`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -418,7 +426,8 @@ export function land(map: T.Texture) {
       .replace(
         '#include <lights_physical_fragment>',
         // Grass and earth drink the light; only standing water mirrors it.
-        '#include <lights_physical_fragment>\nmaterial.specularColor *= mix(0.12, 1.0, smoothstep(0.5, 0.1, gRel.z));',
+        '#include <lights_physical_fragment>\nmaterial.specularColor *= mix(0.12, 1.0, smoothstep(0.5, 0.1, gRel.z));\n' +
+          SUNLIT,
       );
   };
   return m;

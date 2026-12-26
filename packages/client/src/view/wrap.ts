@@ -5,6 +5,17 @@
  */
 import type * as T from 'three';
 
+/**
+ * Reed of a thatched roof, laid along the slope: thin stalks, bundles of uneven tones, a darker line where one course ends
+ * over the next. Read with `wrapped()`.
+ */
+export const THATCH = `
+float thatched(vec2 q) {
+  float fw = fwidth(q.x) + fwidth(q.y), near = 1.0 - smoothstep(0.004, 0.02, fw), mid = 1.0 - smoothstep(0.02, 0.09, fw);
+  float stalk = texture2D(uNoise, vec2(q.x * 7.0, q.y * 0.55)).r - 0.5, fine = texture2D(uNoise, vec2(q.x * 19.0 + 0.3, q.y * 1.3)).g - 0.5;
+  float bundle = texture2D(uNoise, vec2(q.x * 1.1, q.y * 0.3 + 0.4)).r - 0.5;
+  return 0.92 + stalk * 0.75 * mid + fine * 0.6 * near + bundle * 0.5;
+}`;
 /** Largest radius told, in cells, for the 0.5 that `win.z` can hold without being taken for a window. */
 const MOST = 8;
 /** Attribute `win` of a vertex of a round thing: where it stands from the axis, and the radius of its foot. */

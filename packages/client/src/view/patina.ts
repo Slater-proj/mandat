@@ -5,6 +5,7 @@
  */
 import type { BuildingDTO } from '@mandat/shared';
 import type { Raw } from './build.ts';
+import { hidden } from './grown.ts';
 
 type V = [number, number, number];
 const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
@@ -28,6 +29,8 @@ function facet(k: Raw, a: V, b: V, c: V, n: V, col: V | V[], glow = 0) {
     k.w.push(0, 0, 0);
   }
 }
+/** Lawns, leaves, water and rock do not age; reed does. */
+const live = (g: number) => g < -8.5 && g !== -14;
 /** Draws triangles among those that `want` accepts, the larger the more often. Null when there is none. */
 function lottery(k: Raw, from: number, end: number, want: (n: V, low: number, high: number) => boolean) {
   const sum: number[] = [],
@@ -36,7 +39,7 @@ function lottery(k: Raw, from: number, end: number, want: (n: V, low: number, hi
   for (let i = from; i < end; i += 9) {
     const [a, b, c] = [at(k.p, i), at(k.p, i + 3), at(k.p, i + 6)];
     // Leaves and lawns are not walls, and lamps are not either.
-    if (k.g[i / 3] > 0 || k.g[i / 3] < -8.5) continue;
+    if (k.g[i / 3] > 0 || live(k.g[i / 3])) continue;
     if (!want(at(k.n, i), Math.min(a[1], b[1], c[1]) - k.floor, Math.max(a[1], b[1], c[1]) - k.floor)) continue;
     total += Math.hypot(...cross(sub(b, a), sub(c, a))) / 2;
     sum.push(total);
@@ -60,7 +63,17 @@ function glazed(k: Raw, i: number, s: number, t: number, wide: number) {
   return side < 0.3 + wide && up > 0.12 && up < 0.92;
 }
 /** Irregular spot laid on triangle `i`, inside its inscribed circle; its rim melts into the wall. False when nothing fits. */
-function spot(k: Raw, i: number, size: number, col: V, lift = 0.0035, stretch = 1, soft = false, hole = false) {
+function spot(
+  k: Raw,
+  i: number,
+  size: number,
+  col: V,
+  lift = 0.0035,
+  stretch = 1,
+  soft = false,
+  hole = false,
+  from = 0,
+) {
   const [a, b, c] = [at(k.p, i), at(k.p, i + 3), at(k.p, i + 6)],
     n = at(k.n, i),
     [x, y, z] = [Math.hypot(...sub(b, a)), Math.hypot(...sub(c, b)), Math.hypot(...sub(a, c))],
@@ -80,7 +93,7 @@ function spot(k: Raw, i: number, size: number, col: V, lift = 0.0035, stretch = 
     const p = go(mid, u, k.rng(-0.7, 0.7) * (R - r), w, k.rng(-0.7, 0.7) * (R - r), n, 0),
       s = dot(cross(sub(p, a), e2), n) / area,
       t = dot(cross(sub(b, a), sub(p, a)), n) / area;
-    if (!glazed(k, i, s, t, 0.08)) o = go(p, n, lift, u, 0, w, 0);
+    if (!glazed(k, i, s, t, 0.08) && !(hole && hidden(k.p, from, k.p.length, p, n, r))) o = go(p, n, lift, u, 0, w, 0);
   }
   if (!o) return false;
   const N = soft ? 14 : 11,
@@ -204,7 +217,7 @@ export function patina(k: Raw, b: BuildingDTO, from: number) {
     const g = k.g[i / 3],
       y = k.p[i + 1] - k.floor,
       up = k.n[i + 1];
-    if (g > 0 || g < -8.5 || y < 0.03) continue;
+    if (g > 0 || live(g) || y < 0.03) continue;
     const c = at(k.c, i),
       lum = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
     if (up > 0.3) {
@@ -257,7 +270,7 @@ export function patina(k: Raw, b: BuildingDTO, from: number) {
     for (let q = 0; q < Math.round(Math.max(0, b.w - 18) / 9); q++) {
       const i = roof(),
         size = k.rng(0.04, 0.06 + b.w * 0.0007);
-      spot(k, i, size, [0.012, 0.01, 0.009], 0.004, 1, false, true);
+      spot(k, i, size, [0.012, 0.01, 0.009], 0.004, 1, false, true, from);
     }
   const climb = lottery(k, from, end, (n, low, high) => Math.abs(n[1]) < 0.2 && low < 0.4 && high - low > 0.09);
   if (climb) for (let q = 0; q < b.w * (0.6 + b.lv * 0.4); q++) ivy(k, climb(), 0.06 + b.w * 0.007);

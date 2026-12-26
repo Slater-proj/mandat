@@ -88,6 +88,94 @@ function loft(k: Raw, a: Around) {
   garden(k, 1, a.green);
   return true;
 }
+const LIME = '#f1ece0';
+/**
+ * Roof of a thatched cottage, over walls 0.32 deep whose top is at 0.17: eaves as thick as an arm is long, a cap of
+ * sedge cut in points along the ridge, and two windows under the reed, which rises over them like an eyebrow.
+ */
+function thatched(k: Raw, w: number, reed: C) {
+  const [low, high, deep, mid, thick] = [0.13, 0.39, 0.24, -0.12, 0.03],
+    X = w / 2 + 0.05,
+    cap = '#7d6a45',
+    end = '#6f5e3e',
+    steep = (high - low) / deep;
+  k.mat = new Map(k.mat).set(reed, 14).set(cap, 14).set(end, 14);
+  for (const q of [1, -1]) {
+    // `u` goes from the eaves to the ridge; everything is told as seen from its own side.
+    const P = (x: number, u: number, y = 0, z = 0) => [
+      x * q,
+      low + (high - low) * u + y,
+      mid + q * (deep * (1 - u) + z),
+    ];
+    k.face([P(-X, 0), P(X, 0), P(X, 1), P(-X, 1)], reed);
+    k.face([P(-X, 0, -thick, -0.012), P(X, 0, -thick, -0.012), P(X, 0), P(-X, 0)], end);
+    // The cut ends of the reed, above the gables.
+    k.face([P(X, 0, -thick, -0.012), P(X, 1, -thick), P(X, 1), P(X, 0)], end);
+    k.face([P(-X, 1, -thick), P(-X, 0, -thick, -0.012), P(-X, 0), P(-X, 1)], end);
+    const n = 9;
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [-X + (i * 2 * X) / n, -X + ((i + 1) * 2 * X) / n];
+      k.face([P(a, 0.84, 0.009), P(b, 0.84, 0.009), P(b, 1, 0.009), P(a, 1, 0.009)], cap);
+      k.face([P(a, 0.84, 0.009), P((a + b) / 2, 0.74, 0.007), P(b, 0.84, 0.009)], cap);
+    }
+    // The gable, up to the reed, and the window of the attic.
+    const e = (q * w) / 2,
+      G = (z: number, y: number) => [e, y, mid - q * z];
+    k.face([G(-0.16, 0.17), G(0.16, 0.17), G(0.16, 0.187), G(-0.16, 0.187)], LIME);
+    k.face([G(-0.16, 0.187), G(0.16, 0.187), G(0, high - thick)], LIME);
+    k.box(e, 0.2, mid, 0.008, 0.055, 0.06, LIME, { win: { k: 1, u: 1, v: 1, d: 1 } });
+  }
+  const [half, rise, front, n] = [0.085, 0.075, 0.055, 10],
+    foot = low + steep * (mid + deep - front),
+    // Where the slope reaches a height.
+    back = (y: number) => mid + deep - (y - low) / steep;
+  for (const at of [-0.16, 0.16]) {
+    const up = (s: number) => rise * Math.cos((s * Math.PI) / 2) ** 2,
+      lean = (s: number) => {
+        const d = (((-rise * Math.PI) / 2) * Math.sin(s * Math.PI)) / half,
+          l = Math.hypot(d, 1);
+        return [-d / l, 1 / l, 0];
+      };
+    for (let i = 0; i < n; i++) {
+      const [s, t] = [(i / n) * 2 - 1, ((i + 1) / n) * 2 - 1],
+        [a, b] = [at + s * half, at + t * half],
+        [ya, yb] = [foot + up(s), foot + up(t)],
+        z = front + 0.014;
+      k.face(
+        [
+          [a, ya, z],
+          [b, yb, z],
+          [b, yb, back(yb)],
+          [a, ya, back(ya)],
+        ],
+        reed,
+        0,
+        undefined,
+        0,
+        [lean(s), lean(t), lean(t), lean(s)],
+      );
+      k.face(
+        [
+          [a, ya - 0.016, z - 0.004],
+          [b, yb - 0.016, z - 0.004],
+          [b, yb, z],
+          [a, ya, z],
+        ],
+        end,
+      );
+      k.face(
+        [
+          [a, foot - 0.006, front],
+          [b, foot - 0.006, front],
+          [b, yb, front],
+          [a, ya, front],
+        ],
+        LIME,
+      );
+    }
+    k.box(at, foot + 0.001, front, 0.066, 0.046, 0.008, LIME, { win: { k: 1, u: 1, v: 1, d: 1 } });
+  }
+}
 /** Roofs of the mountains: slate, stone slabs, larch shingles gone grey. */
 const SLATES = ['#5d6670', '#6f7274', '#7d7468', '#565d5a'];
 /** Detached homes of another shape. Returns false when the usual house should be drawn. */
@@ -226,23 +314,9 @@ export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
     dx = 0;
   } else if (form === 'thatch') {
     // Thick thatch pulled down over low white walls.
-    const w = k.rng(0.58, 0.7),
-      thatch = k.pick(['#a58d5f', '#94804f', '#b39a6b']);
-    k.box(0, 0.02, -0.12, w, 0.15, 0.32, '#f1ece0', { win: { k: kind, u: 4, v: 1 } });
-    k.gable(0, 0.13, -0.12, w + 0.1, 0.26, 0.48, thatch, '#e6dfd0');
-    k.box(0, 0.375, -0.12, w + 0.1, 0.024, 0.05, '#7d6a42');
-    for (const q of [-0.16, 0.16])
-      k.box(q, 0.2, 0.02, 0.08, 0.07, 0.09, '#f1ece0', { win: { k: 1, u: 1, v: 1, d: 1 } }).gable(
-        q,
-        0.265,
-        0.01,
-        0.13,
-        0.05,
-        0.14,
-        thatch,
-        '#f1ece0',
-        true,
-      );
+    const w = k.rng(0.58, 0.7);
+    k.box(0, 0.02, -0.12, w, 0.15, 0.32, LIME, { win: { k: kind, u: 4, v: 1 } });
+    thatched(k, w, k.pick(['#9a8660', '#897754', '#a68f64']));
     k.stack(s * w * 0.42, 0.2, -0.12, 0.26, 0.07, 0.07);
     door(k, 0, 0.04);
     k.thing('border', -0.21, 0.075).thing('border', 0.21, 0.075);

@@ -234,7 +234,7 @@ import { afar, bike, crankset, helmet, moto } from './twowheels.ts';
 import { vacant } from './vacant.ts';
 import { Walls } from './walls.ts';
 import { Ways } from './ways.ts';
-import { WRAP } from './wrap.ts';
+import { THATCH, WRAP } from './wrap.ts';
 
 const HS = 0.34,
   SEA = (WATER - 0.45) * HS,
@@ -467,7 +467,7 @@ vG = (modelMatrix * vec4(position, 1.0)).xz;
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uNight, uAwake, uHour, uGold, uBare, uTime; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform sampler2D uSoil; uniform vec3 uTurf, uWhite; uniform float uTurfK, uSnow; float lamp = 0.0, sod = 0.0;${NOISE}${GRASS}${LEAVES}${FACADE}${WRAP}`,
+        `#include <common>\nuniform float uNight, uAwake, uHour, uGold, uBare, uTime; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform sampler2D uSoil; uniform vec3 uTurf, uWhite; uniform float uTurfK, uSnow; float lamp = 0.0, sod = 0.0;${NOISE}${GRASS}${LEAVES}${FACADE}${WRAP}${THATCH}`,
       )
       .replace('#include <color_fragment>', leaf ? LEAF : WINDOWS)
       .replace(
@@ -544,6 +544,8 @@ if (vGlow < -0.5) {
     // A lawn is the ground of the map itself, only better kept: it has no edge where the plot ends.
     float px = fwidth(vG.x) + fwidth(vG.y); sod = 1.0; sh = 1.0 + (step(0.5, fract((vG.x + vG.y) * 5.0)) - 0.5) * 0.05 * (1.0 - smoothstep(0.03, 0.12, px)) * flatTop;
     diffuseColor.rgb = patches(meadow(texture2D(uSoil, vG / ${MAP}.0).rgb, vG, 1.0 - smoothstep(0.02, 0.16, px), 1.0 - smoothstep(0.006, 0.05, px), uSnow), vG, uSnow); diffuseColor.rgb = mix(diffuseColor.rgb, uWhite * (0.92 + fbm(vG * 0.6) * 0.14), drift(vG, uSnow));
+  } else if (mt > 13.5) {
+    sh = thatched(vec2(tx, -ty)) + 0.04;
   } else if (mt > 12.5) {
     // Bare rock: broken in blocks, darker in the cracks.
     float crag = texture2D(uNoise, vL.xz * 0.7 + vL.y * vec2(0.23, 0.61)).r, vein = texture2D(uNoise, vec2(tx * 1.9, ty * 3.1)).g;

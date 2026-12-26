@@ -14,7 +14,7 @@ import { BANK, CAP, MANSARD, TREE, type Yard } from './models.ts';
 import { MOODS, moodOf, PLAIN, washOf } from './moods.ts';
 import { type Outdoor, outdoor, ROOM } from './outdoor.ts';
 import { patina } from './patina.ts';
-import { cut, footing, props, steps, top, turned } from './rise.ts';
+import { bare, cut, footing, props, steps, top, turned } from './rise.ts';
 import { plant, storefront } from './shops.ts';
 import { renewed, reskin } from './upgrades.ts';
 import { around } from './wrap.ts';
@@ -715,6 +715,7 @@ function dressed(b: BuildingDTO) {
   }
   return l;
 }
+const BROKEN = ['#8d5340', '#a0634c', '#77675b', '#9a9084'];
 const base = (k: Raw, c: C) => k.plot(c);
 /** Roof matching the style; returns the added height. */
 function roof(
@@ -1317,18 +1318,19 @@ export function construct(k: Raw, b: BuildingDTO, a: Around): number[][] {
     renewed(k, b, from);
   }
   scars(k, from, b.hp);
-  if (b.hp < 70)
-    for (let i = 0; i < 5; i++)
-      k.box(
-        k.rng(-0.45, 0.45),
-        0.02,
-        k.rng(0.3, 0.47),
-        k.rng(0.04, 0.12),
-        k.rng(0.03, 0.08),
-        k.rng(0.04, 0.1),
-        '#8a8379',
-        { ry: k.r() * 3 },
-      );
+  if (b.hp < 70) {
+    // What fell from it lies at its foot: broken bricks, and beams black with fire.
+    const [x, z] = [(k.has(0.5) ? 1 : -1) * k.rng(0.13, 0.17), k.rng(0.28, 0.32)],
+      far = () => (k.r() + k.r() - 1) * 0.1;
+    for (let i = 0; i < 22; i++)
+      k.box(x + far(), 0.018, z + far() * 0.7, k.rng(0.01, 0.022), k.rng(0.006, 0.016), 0.011, k.pick(BROKEN), {
+        ry: k.r() * 3,
+      });
+    for (let i = 0; i < 4; i++)
+      k.box(x + far(), 0.024 + i * 0.006, z + far() * 0.6, k.rng(0.09, 0.16), 0.009, 0.011, '#2c2622', {
+        ry: k.r() * 3,
+      });
+  }
   return out;
 }
 
@@ -1345,7 +1347,10 @@ export function scaffold(k: Raw, b: BuildingDTO, a: Parameters<typeof construct>
   const full = top(k, from) - ground,
     last = at >= all - 1,
     h = last ? full : 0.05 + (full - 0.05) * (at / (all - 1));
-  if (!last) cut(k, from, ground + h);
+  if (!last) {
+    if (!around) bare(k, from, ground);
+    cut(k, from, ground + h);
+  }
   const { x, z, turn } = k.place,
     floor = footing(k.p, from, 1, h, x, z, ground),
     // The drawing is turned towards its street: back to its own axes for what is added to it.

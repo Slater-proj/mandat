@@ -194,6 +194,15 @@ export function grown(k: Raw, b: BuildingDTO, L: Look, a: Around, shop: boolean,
   return true;
 }
 
+/** Does something stand on this face, within `r` of `o`: a dormer, a chimney, a balcony? A hole goes beside it. */
+export function hidden(p: number[], from: number, end: number, o: number[], n: number[], r: number) {
+  for (let i = from; i < end; i += 3) {
+    const [x, y, z] = [p[i] - o[0], p[i + 1] - o[1], p[i + 2] - o[2]],
+      out = x * n[0] + y * n[1] + z * n[2];
+    if (out > 0.008 && out < 0.3 && x * x + y * y + z * z - out * out < (r * 1.15) ** 2) return true;
+  }
+  return false;
+}
 /**
  * Marks of fire and shells on a building still standing. They are cut into its own walls and roofs: a triangle is drawn
  * by lot according to its size, and a hole with burnt edges is laid on it. `from`: where the building starts in `k.p`.
@@ -225,25 +234,27 @@ export function scars(k: Raw, from: number, hp: number) {
       mid = [0, 1, 2].map((c) => (v[0][c] * len[1] + v[1][c] * len[2] + v[2][c] * len[0]) / per),
       half = per / 2,
       R = Math.sqrt(Math.max(0, ((half - len[0]) * (half - len[1]) * (half - len[2])) / half)),
-      r = Math.min(R, k.rng(0.06, 0.15)),
+      r = Math.min(R, k.rng(0.045, 0.1)),
       n = [k.n[i], k.n[i + 1], k.n[i + 2]],
       u = edge[0].map((x) => x / (len[0] || 1)),
       w = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]],
-      slide = R > r ? k.rng(-0.5, 0.5) * (R - r) : 0;
-    if (r < 0.03) continue;
+      // Anywhere it still fits, not always in the middle of the roof.
+      [go, rise] = [k.rng(-0.8, 0.8) * (R - r), k.rng(-0.8, 0.8) * (R - r)],
+      o = [0, 1, 2].map((c) => mid[c] + u[c] * go + w[c] * rise);
+    if (r < 0.03 || hidden(P, from, end, o, n, r)) continue;
     for (const [size, lift, dark] of [
       [1, 0.004, 0.05],
       [0.66, 0.007, 0.008],
     ]) {
-      const N = 8,
+      const N = 17,
         ring = Array.from({ length: N }, (_, q) => {
           const t = (q / N) * Math.PI * 2,
-            e = r * size * (0.72 + 0.28 * Math.abs(Math.sin(q * 2.3 + h * 1.7)));
-          return [0, 1, 2].map((c) => mid[c] + u[c] * (Math.cos(t) * e + slide) + w[c] * Math.sin(t) * e + n[c] * lift);
+            e = r * size * (0.68 + 0.2 * Math.sin(t * 2 + h * 1.7) + 0.12 * Math.sin(q * 2.3 + h));
+          return [0, 1, 2].map((c) => o[c] + u[c] * Math.cos(t) * e + w[c] * Math.sin(t) * e + n[c] * lift);
         }),
-        o = [0, 1, 2].map((c) => mid[c] + u[c] * slide + n[c] * lift);
+        heart = o.map((x, c) => x + n[c] * lift);
       for (let q = 0; q < N; q++)
-        for (const x of [o, ring[q], ring[(q + 1) % N]]) {
+        for (const x of [heart, ring[q], ring[(q + 1) % N]]) {
           k.p.push(...x);
           k.n.push(...n);
           k.c.push(dark, dark * 0.85, dark * 0.75);
@@ -256,18 +267,16 @@ export function scars(k: Raw, from: number, hp: number) {
     if (n[1] < 0.2) continue;
     const L = Math.hypot(n[0], n[2]) || 1,
       up = [(-n[0] * n[1]) / L, L, (-n[2] * n[1]) / L],
-      side = [-n[2] / L, 0, n[0] / L];
+      side = [n[2] / L, 0, -n[0] / L];
     for (const t of [-0.4, 0.05, 0.45]) {
       const high = r * 0.62 * Math.sqrt(1 - t * t),
         c = (s: number, e: number) =>
-          [0, 1, 2].map(
-            (q) => mid[q] + u[q] * slide + side[q] * (t * r * 0.7 + s * 0.006) + up[q] * e * high + n[q] * 0.009,
-          ),
+          [0, 1, 2].map((q) => o[q] + side[q] * (t * r * 0.7 + s * 0.006) + up[q] * e * high + n[q] * 0.009),
         four = [c(-1, -1), c(1, -1), c(1, 1), c(-1, 1)];
       for (const q of [0, 1, 2, 0, 2, 3]) {
         k.p.push(...four[q]);
         k.n.push(...n);
-        k.c.push(0.1, 0.065, 0.035);
+        k.c.push(0.15, 0.095, 0.05);
         k.g.push(0);
         k.w.push(0, 0, 0);
       }

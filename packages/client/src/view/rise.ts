@@ -6,7 +6,7 @@ import { type BuildingDTO, isGreen, isMarvel, sharesOf } from '@mandat/shared';
 import type * as T from 'three';
 import { Raw } from './build.ts';
 import { opening } from './estates.ts';
-import { Kit, model } from './models.ts';
+import { Kit, model, TREE } from './models.ts';
 
 /** Arrays of a drawing, one entry per corner. See Raw in build.ts. */
 export interface Mesh {
@@ -105,6 +105,40 @@ export function cut(k: Mesh, from: number, H: number) {
     }
     for (let e = 2; e < out.length; e++) for (const v of [out[0], out[e - 1], out[e]]) push(v);
   }
+}
+/** Colour of the earth of a site. */
+const EARTH = [0.24, 0.17, 0.11];
+/**
+ * Nothing grows on a site before its last step: lawns and pitches are bare earth, trees and shrubs are not planted yet.
+ * From corner `from` on. `ground`: height of the ground of the plot.
+ */
+export function bare(k: Mesh, from: number, ground = 0) {
+  let to = from;
+  for (let i = from; i < k.g.length; i += 3) {
+    const g = k.g[i];
+    if (Math.abs(k.w[i * 3 + 2] - TREE) < 0.001 || g === -10) continue;
+    const [r, v, u] = k.c.slice(i * 3, i * 3 + 3),
+      flat = k.n[i * 3 + 1] > 0.9,
+      soil =
+        g === -9 ||
+        g === -7 ||
+        // A pitch in its own green, then the lines painted on it.
+        (g <= 0 &&
+          flat &&
+          (v - Math.max(r, u * 1.6) > 0.05 || (Math.min(r, v, u) > 0.9 && k.p[i * 3 + 1] - ground < 0.1)));
+    for (let j = 0; j < 3; j++, to++) {
+      k.g[to] = soil ? 0 : k.g[i + j];
+      for (let q = 0; q < 3; q++) {
+        const [a, b] = [to * 3 + q, (i + j) * 3 + q];
+        k.p[a] = k.p[b];
+        k.n[a] = k.n[b];
+        k.c[a] = soil ? EARTH[q] : k.c[b];
+        k.w[a] = k.w[b];
+      }
+    }
+  }
+  k.g.length = to;
+  for (const l of [k.p, k.n, k.c, k.w]) l.length = to * 3;
 }
 /** Highest point drawn since corner `from`. */
 export function top(k: Mesh, from: number) {
@@ -333,7 +367,10 @@ export function works(
     last = at >= all - 1,
     // Low installations have no floors: they are only fenced.
     h = last ? full : 0.06 + (isMarvel(t) ? full : Math.min(full, 3) - 0.06) * (at / (all - 1));
-  if (!last) cut(k, 0, h);
+  if (!last) {
+    bare(k, 0);
+    cut(k, 0, h);
+  }
   const floor = footing(k.p, 0, size, h);
   props(k, size, Math.min(h, full * 0.8, 2.2), last, floor);
   const g = k.build();
