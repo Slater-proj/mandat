@@ -70,7 +70,7 @@ const ok = async (check, m) => {
   if (!good) process.exitCode = 1;
 };
 const open = async (o) => {
-  const c = await b.newContext(o);
+  const c = await b.newContext({ locale: 'fr-FR', ...o });
   c.setDefaultTimeout(120000);
   await c.addInitScript(() => localStorage.setItem('mandat.opts', '{"shadows":false,"dayNight":false,"look":0}'));
   const p = await c.newPage();

@@ -150,7 +150,7 @@ try {
       return out.join(', ');
     });
   const visit = async (o) => {
-    const c = await browser.newContext(o);
+    const c = await browser.newContext({ locale: 'fr-FR', ...o });
     c.setDefaultTimeout(PATIENCE);
     if (!process.argv.includes('--beau'))
       await c.addInitScript(() => localStorage.setItem('mandat.opts', '{"shadows":false,"look":0}'));
@@ -190,6 +190,13 @@ try {
     const pc = await visit({ viewport: { width: 1180, height: 700 } });
     await pc.waitForTimeout(500);
     await shot(pc, '01-accueil');
+    // The game speaks the language of the browser, from its very first screen.
+    const en = await visit({ viewport: { width: 900, height: 700 }, locale: 'en-GB' });
+    ok(
+      await en.locator('.modes button:has-text("Mayor")').count(),
+      'un navigateur anglais trouve un accueil en anglais',
+    );
+    await en.context().close();
     await enter(pc);
     ok(await pc.locator('.steps').count(), 'les premiers pas sont affichés');
     await pc.waitForTimeout(1500);

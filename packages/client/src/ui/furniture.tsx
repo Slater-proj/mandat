@@ -18,7 +18,7 @@ export const at = (x: number, y: number, z = 0): [number, number] => [(x - y) * 
 export const poly = (...p: [number, number][]) => p.map((q) => q.map((v) => v.toFixed(1)).join(',')).join(' ');
 
 /** A block: where it starts, how big it is, its colour. Back is y = 0, left is x = 0. */
-type Block = [x: number, y: number, z: number, w: number, d: number, h: number, c: string];
+export type Block = [x: number, y: number, z: number, w: number, d: number, h: number, c: string];
 /** A round thing seen from above and from the side: centre, foot, radius, height, colour. */
 type Drum = { at: [number, number]; z: number; r: number; h: number; c: string; top?: string };
 type Part = Block | Drum;

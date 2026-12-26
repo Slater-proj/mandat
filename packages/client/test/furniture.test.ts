@@ -1,6 +1,6 @@
 import { FURNITURE, type FurnitureKey } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
-import { partsOf } from '../src/ui/furniture.tsx';
+import { type Block, partsOf } from '../src/ui/furniture.tsx';
 
 describe('meubles dessinés', () => {
   const keys = Object.keys(FURNITURE) as FurnitureKey[];
@@ -21,7 +21,7 @@ describe('meubles dessinés', () => {
   it('sont peints de l’arrière vers l’avant', () => {
     for (const k of keys)
       for (const r of [0, 1] as const) {
-        const l = partsOf(k, r).filter(Array.isArray);
+        const l = partsOf(k, r).filter((p): p is Block => Array.isArray(p));
         l.forEach((a, i) => {
           for (const b of l.slice(i + 1)) {
             // Nothing painted later stands wholly behind on every axis.
