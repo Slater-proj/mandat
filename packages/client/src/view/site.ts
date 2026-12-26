@@ -83,6 +83,42 @@ export const crag = (detail: number, seed = 1) => {
   }
   return smooth(g);
 };
+/** A piece of street of radius one: tarmac on top, grey gravel at the break, no two corners alike. */
+const slab = () => {
+  const n = 7,
+    pos: number[] = [],
+    col: number[] = [],
+    c = new T.Color(),
+    at = (i: number, y: number) => {
+      const a = (i / n) * 6.2832 + 0.5 * Math.sin(i * 5.3),
+        r = 1.05 + 0.3 * Math.sin(i * 3.7 + 1);
+      return [Math.sin(a) * r, y, Math.cos(a) * r];
+    },
+    tri = (l: number[][], hue: string) => {
+      c.set(hue);
+      for (const p of l) {
+        pos.push(...p);
+        col.push(c.r, c.g, c.b);
+      }
+    };
+  for (let i = 0; i < n; i++) {
+    const [a, b, d, e] = [
+      at(i, 0.22),
+      at(i + 1 === n ? 0 : i + 1, 0.22),
+      at(i, -0.22),
+      at(i + 1 === n ? 0 : i + 1, -0.22),
+    ];
+    tri([[0, 0.24, 0], a, b], '#4a4c50');
+    tri([[0, -0.24, 0], e, d], '#7d776c');
+    tri([a, d, e], '#6b675f');
+    tri([a, e, b], '#6b675f');
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+};
 /** Shared normals: neither facets nor seams. */
 const smooth = (g: T.BufferGeometry) => {
   const p = g.attributes.position,
@@ -174,7 +210,7 @@ function soilMat(map: T.Texture, f: T.Texture, marks: T.Texture, x0: number, z0:
         vec4 here = at(position.xz);
         vec3 objectNormal = normalize(vec3(at(position.xz - vec2(E, 0)).r - at(position.xz + vec2(E, 0)).r, 2.0 * E, at(position.xz - vec2(0, E)).r - at(position.xz + vec2(0, E)).r));`,
       )
-      .replace('vUp = normal.y;', 'vUp = objectNormal.y; transformed.y = here.r - max(0.0, here.a) * 0.05;');
+      .replace('vUp = normal.y;', 'vUp = objectNormal.y; transformed.y = here.r - max(0.0, here.a) * 0.006;');
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
@@ -272,6 +308,9 @@ export class Site {
   get field(): T.Texture {
     return this.f;
   }
+  /** Where whatever was laid on the ground is gone: tarmac, paving of a yard. */
+  readonly torn = new T.DataTexture(new Uint8Array(NODES * NODES), NODES, NODES, T.RedFormat);
+  private slabs: T.InstancedMesh;
   private w = field(POOL_NODES);
   /** Marks on the ground, two small numbers per sample. */
   readonly marks: T.DataTexture;
@@ -324,12 +363,13 @@ export class Site {
     this.pool.renderOrder = 1;
     const mat = boulder();
     this.stones = new T.InstancedMesh(crag(level > 1 ? 4 : 2), mat, 220);
+    this.slabs = new T.InstancedMesh(slab(), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 220);
     const dirt = new T.MeshLambertMaterial({ flatShading: true });
     this.bits = new T.InstancedMesh(lump(3), dirt, CLODS);
     this.lumps = new T.InstancedMesh(lump(8), dirt, LUMPS + ROLLS);
     this.lumps.count = 0;
-    for (const m of [this.ground, this.stones, this.bits, this.lumps]) m.receiveShadow = true;
-    this.stones.castShadow = this.bits.castShadow = true;
+    for (const m of [this.ground, this.stones, this.slabs, this.bits, this.lumps]) m.receiveShadow = true;
+    this.stones.castShadow = this.slabs.castShadow = this.bits.castShadow = true;
     const by = new Map<number, Felled[]>();
     for (const t of trees) by.set(t.kind, [...(by.get(t.kind) ?? []), t]);
     for (const [k, l] of by) {
@@ -407,6 +447,7 @@ export class Site {
       this.ground,
       this.pool,
       this.stones,
+      this.slabs,
       this.bits,
       this.lumps,
       this.stumps,
@@ -416,6 +457,10 @@ export class Site {
       m.frustumCulled = false;
       scene.add(m);
     }
+    this.torn.unpackAlignment = 1;
+    this.torn.needsUpdate = true;
+    this.blank = uni.torn.value;
+    uni.torn.value = this.torn;
     uni.hole.value.set(x0, z0, x0 + SITE, z0 + SITE);
   }
   /** Sends to the graphics card the part of the ground that changed, and nothing else. */
@@ -423,7 +468,9 @@ export class Site {
     const o = this.soil,
       c = o.changed(),
       d = this.f.image.data as Float32Array,
-      k4 = this.marks.image.data as Uint8Array;
+      k4 = this.marks.image.data as Uint8Array,
+      hole = this.torn.image.data as Uint8Array;
+    let rip = false;
     // Earth dries everywhere, slowly: a few rows at each picture keep up with it.
     this.beat = (this.beat + 1) % 48;
     const row = Math.floor((this.beat / 48) * NODES),
@@ -438,7 +485,13 @@ export class Site {
             d[k] = o.h[i];
             d[k + 1] = Math.max(d[k + 1], Math.min(1, Math.max(o.loose[i] * 45, Math.abs(o.h[i] - o.was[i]) * 30)));
             // Depth of the dig, below zero: which layer of the ground shows.
-            d[k + 3] = o.fixed[i] && o.paved[i] ? 1 : Math.min(0, o.h[i] - o.was[i]);
+            const whole = o.paved[i] === 1 || o.fixed[i] > 0;
+            d[k + 3] = whole ? Math.max(0, 1 - o.loose[i] * 400) : Math.min(0, o.h[i] - o.was[i]);
+            const gone = o.paved[i] === 2 || (!whole && o.was[i] - o.h[i] > 0.008) ? 255 : 0;
+            if (gone !== hole[i]) {
+              hole[i] = gone;
+              rip = true;
+            }
             k4[k] = o.print[i] | ((o.grass[i] >> 3) << 3);
             k4[k + 1] = o.way[i];
             // Loose earth keeps the colour of where it came from; under it shows the layer the dig has reached.
@@ -456,6 +509,7 @@ export class Site {
       put(c[0], c[1], c[2], c[3], true);
       this.marks.needsUpdate = true;
     }
+    if (rip) this.torn.needsUpdate = true;
     this.f.needsUpdate = true;
     return !!c;
   }
@@ -560,14 +614,18 @@ export class Site {
         w[i * 4 + 3] = b;
       }
     this.w.needsUpdate = true;
-    o.stones.forEach((s, i) => {
-      if (i >= 220) return;
+    const rows = [0, 0];
+    o.stones.forEach((s) => {
+      const k = s.slab ? 1 : 0;
+      if (rows[k] >= 220) return;
       this.q.set(...s.q);
       this.m4.compose(this.p.set(this.x0 + s.x, s.y, this.z0 + s.z), this.q, this.s.setScalar(s.r));
-      this.stones.setMatrixAt(i, this.m4);
+      [this.stones, this.slabs][k].setMatrixAt(rows[k]++, this.m4);
     });
-    this.stones.count = Math.min(220, o.stones.length);
-    this.stones.instanceMatrix.needsUpdate = true;
+    [this.stones, this.slabs].forEach((m, k) => {
+      m.count = rows[k];
+      m.instanceMatrix.needsUpdate = true;
+    });
     const n = Math.min(CLODS, o.clods.length);
     for (let i = 0; i < n; i++) {
       const c = o.clods[i];
@@ -634,9 +692,21 @@ export class Site {
   private shiver(p: Plant, k: number) {
     return p.shake ? (Math.sin(this.clock * (13 + k * 4) + p.x * 31 + k * 2) * p.shake * 0.028) / (0.5 + p.tall) : 0;
   }
+  private blank: T.Texture;
   dispose() {
+    uni.torn.value = this.blank;
+    this.torn.dispose();
     uni.hole.value.set(-9, -9, -9, -9);
-    for (const m of [this.ground, this.pool, this.stones, this.bits, this.lumps, this.stumps, this.plates]) {
+    for (const m of [
+      this.ground,
+      this.pool,
+      this.stones,
+      this.slabs,
+      this.bits,
+      this.lumps,
+      this.stumps,
+      this.plates,
+    ]) {
       this.scene.remove(m);
       m.geometry.dispose();
       for (const q of [m.material].flat()) q.dispose();

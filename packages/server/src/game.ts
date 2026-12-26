@@ -30,6 +30,7 @@ import {
   buildingDTO,
   buildingInfo,
   cityDTO,
+  digsDTO,
   layer,
   meDTO,
   people,
@@ -242,6 +243,7 @@ export class Game {
     const w = this.world;
     w.newTrips = [];
     w.dirtyCells.clear();
+    w.freshDigs.clear();
     w.greened.clear();
     w.dirtyBuildings.clear();
     w.removed = [];
@@ -471,7 +473,7 @@ export class Game {
   }
   private flushMap() {
     const w = this.world;
-    if (w.dirtyCells.size || w.dirtyBuildings.size || w.removed.length) {
+    if (w.dirtyCells.size || w.dirtyBuildings.size || w.removed.length || w.freshDigs.size) {
       const cells: number[] = [];
       for (const i of w.dirtyCells)
         cells.push(
@@ -501,7 +503,9 @@ export class Game {
           .filter(Boolean)
           .map(buildingDTO),
         rm: w.removed,
+        digs: w.freshDigs.size ? digsDTO(w, w.freshDigs) : undefined,
       });
+      w.freshDigs.clear();
       w.dirtyCells.clear();
       w.dirtyBuildings.clear();
       w.removed = [];
@@ -1174,6 +1178,7 @@ export class Game {
         surf: encodeLayer(w.surf),
         wood: encodeLayer(w.wood),
         lawn: encodeLayer(w.lawn),
+        digs: digsDTO(w, w.digs.keys()),
         rail: encodeLayer(w.rail),
         span: encodeLayer(w.span),
         over: encodeLayer(w.over),

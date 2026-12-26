@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { between, block, rounded, STEPS } from '../src/view/round.ts';
+import { between, block, carve, rounded, STEPS } from '../src/view/round.ts';
 
 const n = 12,
   M = n + 1,
@@ -42,5 +42,19 @@ describe('ground seen from the ground', () => {
         return [...l].sort();
       };
     expect(edge(block(h, k, n, 0, 0, 6))).toEqual(edge(block(h, k, n, 6, 0, 6)).filter((s) => +s.split(' ')[0] <= 6));
+  });
+  it('shows the holes left by the machines, and spares the shoulder of the street', () => {
+    const h = grid(),
+      curved = rounded(new Float32Array(M * M), new Uint8Array(M * M), n, h),
+      hole = new Array<number>(STEPS * STEPS).fill(-10),
+      road = 5 * n + 4;
+    carve(h, curved, n, new Map([[5 * n + 5, hole]]), 0.01, (i) => i === road);
+    expect(between(h, n, 5.5, 5.5)).toBeCloseTo(-0.1, 5);
+    // The edge shared with the street stays level, the one shared with the meadow does not.
+    expect(between(h, n, 5, 5.5)).toBe(0);
+    expect(between(h, n, 5.5, 5)).toBeCloseTo(-0.1, 5);
+    expect(between(h, n, 4.5, 5.5)).toBe(0);
+    // Drawn finely wherever it moved.
+    expect(block(h, curved, n, 5, 5, 1).index!.count).toBe(STEPS * STEPS * 6);
   });
 });

@@ -99,7 +99,7 @@ function wreck(w: World, c: City, b: Building): number {
   return n;
 }
 /** Ground works on a cell. `all` leaves bare ground, whatever was there. Returns true if something was removed. */
-function clear(w: World, i: number, only: Raze): boolean {
+export function clear(w: World, i: number, only: Raze): boolean {
   const any = only === 'all';
   let done = false;
   // Pipes and cables go with the street above them: nobody expects pylons to grow where a road was.
@@ -192,6 +192,8 @@ export function reshape(w: World, c: City, next: Map<number, number>, share = 1)
   for (const [i, h] of next) {
     if (h === w.height[i]) continue;
     w.height[i] = h;
+    // A spirit level over the holes and heaps of the machines.
+    w.dig(i, null);
     if (h < WATER) w.tree[i] = w.zone[i] = w.wall[i] = 0;
     w.touch(i);
   }
@@ -266,7 +268,10 @@ interface Edit {
   soil: number;
   tick: number;
   stroke: number;
+  /** Ground shaped by the machines: cell, before, after. */
+  digs: [number, Dig, Dig][];
 }
+type Dig = [number[], number] | undefined;
 export interface Journal {
   done: Edit[];
   undone: Edit[];
@@ -279,6 +284,7 @@ const REGRET = 2 * TICKS_PER_DAY;
 export function recorded(w: World, c: City, cmd: Command, who: number, run: () => Result): Result {
   const before = UNDOABLE.map((k) => w[k].slice()),
     { money, soil } = c,
+    dug = new Map(w.digs),
     built = w.buildings.size,
     res = run();
   if (!res.ok) return res;
@@ -288,7 +294,10 @@ export function recorded(w: World, c: City, cmd: Command, who: number, run: () =
       old = before[n];
     for (let i = 0; i < CELLS; i++) if (now[i] !== old[i]) diff.push(i, n, old[i], now[i]);
   });
-  if (!diff.length) return res;
+  const digs = [...new Set([...dug.keys(), ...w.digs.keys()])]
+    .filter((i) => dug.get(i) !== w.digs.get(i))
+    .map((i) => [i, dug.get(i), w.digs.get(i)] as [number, Dig, Dig]);
+  if (!diff.length && !digs.length) return res;
   const j = w.journal.get(who) ?? { done: [], undone: [] },
     stroke = cmd.k === 'brush' ? (cmd.stroke ?? 0) : 0,
     last = j.done.at(-1),
@@ -298,10 +307,11 @@ export function recorded(w: World, c: City, cmd: Command, who: number, run: () =
     earth = w.divine ? 0 : c.soil - soil;
   if (last && stroke && last.stroke === stroke && last.city === c.id) {
     last.diff.push(...diff);
+    last.digs.push(...digs);
     last.cost += cost;
     last.soil += earth;
     last.tick = w.tick;
-  } else j.done.push({ city: c.id, diff, cost, soil: earth, tick: w.tick, stroke });
+  } else j.done.push({ city: c.id, diff, cost, soil: earth, tick: w.tick, stroke, digs });
   j.done = j.done.slice(-DEPTH);
   j.undone = [];
   w.journal.set(who, j);
@@ -330,6 +340,16 @@ function replay(w: World, e: Edit, back: boolean): number {
     }
     layer[i] = l[k + (back ? 2 : 3)];
     w.touch(i);
+    n++;
+  }
+  for (const [i, was, is] of back ? [...e.digs].reverse() : e.digs) {
+    const [from, to] = back ? [is, was] : [was, is];
+    all.add(i);
+    if (w.digs.get(i) !== from || w.at[i]) {
+      lost.add(i);
+      continue;
+    }
+    w.redig(i, to);
     n++;
   }
   w.roads.bump();

@@ -1,6 +1,6 @@
 /** Image: ground and water materials, foliage, then finishing (ambient occlusion, clouds, bloom, grading). */
 
-import { isTrack, MAP, STRIPES, stumpOf, WATER } from '@mandat/shared';
+import { DIG, isTrack, MAP, STRIPES, stumpOf, WATER } from '@mandat/shared';
 import * as T from 'three';
 import { clump, crown, fringe } from './foliage.ts';
 import { Kit } from './models.ts';
@@ -45,6 +45,11 @@ function noiseTex() {
 }
 /** How far the land goes on, outside the map, before melting into the haze. */
 export const BEYOND = 56;
+function blankTex() {
+  const t = new T.DataTexture(new Uint8Array(1), 1, 1, T.RedFormat);
+  t.needsUpdate = true;
+  return t;
+}
 function wearTex() {
   const t = new T.DataTexture(new Uint8Array(MAP * MAP * 2), MAP, MAP, T.RGFormat);
   t.magFilter = t.minFilter = T.LinearFilter;
@@ -93,6 +98,34 @@ export function setGroom(lawn: Uint8Array, wood: Uint8Array, tree: Uint8Array) {
   }
   if (!same) uni.groom.value.needsUpdate = true;
 }
+/** Bare earth left by the machines: one byte for each measure they took, see `DIG`. */
+function dugTex() {
+  const n = MAP * DIG,
+    t = new T.DataTexture(new Uint8Array(n * n), n, n, T.RedFormat);
+  t.magFilter = t.minFilter = T.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+/** Days before grass covers the earth again. */
+const REGROWTH = 8;
+/** Shows where the ground was dug or filled, and how much of it is green again on this day. */
+export function setDug(digs: Map<number, number[]>, since: Map<number, number>, today: number) {
+  const d = uni.dug.value.image.data as Uint8Array,
+    n = MAP * DIG;
+  d.fill(0);
+  for (const [i, l] of digs) {
+    const fresh = 1 - (today - (since.get(i) ?? today)) / REGROWTH;
+    if (fresh > 0)
+      l.forEach((v, k) => {
+        // Ten centimetres are enough to bury the grass.
+        d[(Math.floor(i / MAP) * DIG + Math.floor(k / DIG)) * n + (i % MAP) * DIG + (k % DIG)] =
+          255 * fresh ** 0.5 * Math.min(1, Math.abs(v) / 1.5);
+      });
+  }
+  uni.dug.value.needsUpdate = true;
+}
+/** `float dug`: how bare the earth is here, 0 to 1, with a ragged edge. Needs `vW` and `NOISE`. */
+export const DUG = `float dug = texture2D(uDug, (vW * ${DIG}.0 + 0.5) / ${MAP * DIG}.0).r; if (dug > 0.02) dug = smoothstep(0.28, 0.62, dug + (fbm(vW * 5.0) - 0.5) * 0.55);`;
 /** One byte a point, nothing broken. */
 function floesTex() {
   const n = MAP * 6,
@@ -137,12 +170,16 @@ export const uni = {
   wet: { value: 0 },
   /** Wear of the streets, one point a cell: 0 new, 1 ruined. */
   wear: { value: wearTex() },
+  /** Earth moved by the machines, see setDug. */
+  dug: { value: dugTex() },
   /** Lawns and clearings, see setGroom. */
   groom: { value: groomTex() },
   /** Rise of the water during a flood, in height steps. */
   flood: { value: 0 },
   /** Part of the map replaced by a building site: x, z, x, z. */
   hole: { value: new T.Vector4(-9, -9, -9, -9) },
+  /** On that site, where the streets are torn open. */
+  torn: { value: blankTex() as T.Texture },
   /** Ground dug out for the slopes of tunnels, `PIT` points to a cell, above one half where nothing is drawn. */
   pit: { value: null as T.Texture | null },
   /** 1 when photographed materials are seen from the map: paint keeps its colour. */
@@ -168,15 +205,21 @@ float fbm(vec2 p) { return texture2D(uNoise, p / 32.0).r; }`;
 export function worn(m: T.Material) {
   m.customProgramCacheKey = () => 'worn';
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uNoise: uni.noise, uSnow: uni.snow, uWet: uni.wet, uWear: uni.wear });
+    Object.assign(s.uniforms, {
+      ...{ uNoise: uni.noise, uSnow: uni.snow, uWet: uni.wet, uWear: uni.wear, uHole: uni.hole, uTorn: uni.torn },
+    });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vW; uniform float uSnow, uWet;${NOISE}${WEAR}`)
+      .replace(
+        '#include <common>',
+        `#include <common>\nvarying vec2 vW; uniform float uSnow, uWet; uniform vec4 uHole; uniform sampler2D uTorn;${NOISE}${WEAR}`,
+      )
       .replace(
         '#include <color_fragment>',
-        `#include <color_fragment>
+        `${TORN}
+        #include <color_fragment>
         if (diffuseColor.r < 0.0005 && diffuseColor.g > 0.3) diffuseColor.rgb = ballast(vW, diffuseColor.b, uSnow, uWet);
         else if (diffuseColor.b < 0.0005 && diffuseColor.g > 0.3) {
         vec3 q = trail(vW, diffuseColor.r, uSnow); diffuseColor.rgb = q * (1.0 - uWet * 0.4);
@@ -233,6 +276,9 @@ vec3 trail(vec2 p, float e, float snow) {
 export const HAZE = `#include <colorspace_fragment>
         { vec2 o = max(abs(vW - ${(MAP / 2).toFixed(1)}) - ${(MAP / 2).toFixed(1)}, 0.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(uAir, 1.0)).rgb, smoothstep(3.0, ${(BEYOND - 6).toFixed(1)}, length(o) + (fbm(vW * 0.07) - 0.5) * 14.0 * step(0.01, length(o)))); }`;
 /** Neither ground nor water inside a building site: it draws its own. */
+/** A street torn open by a machine lets the earth below show. */
+export const TORN =
+  'if (vW.x > uHole.x && vW.y > uHole.y && vW.x < uHole.z && vW.y < uHole.w && texture2D(uTorn, (vW - uHole.xy) / (uHole.zw - uHole.xy)).r > 0.5) discard;';
 export const HOLE = 'if (vW.x > uHole.x && vW.y > uHole.y && vW.x < uHole.z && vW.y < uHole.w) discard;';
 /**
  * Grass as it grows, for the open country and for the lawns of the town alike: a garden goes on into the meadow next to
@@ -293,6 +339,7 @@ export function groundMat(map: T.Texture) {
     s.uniforms.uHole = uni.hole;
     s.uniforms.uPit = uni.pit;
     s.uniforms.uGroom = uni.groom;
+    s.uniforms.uDug = uni.dug;
     s.uniforms.uAir = uni.air;
     s.uniforms.uLine = uni.line;
     s.vertexShader = s.vertexShader
@@ -304,7 +351,7 @@ export function groundMat(map: T.Texture) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec2 vW; varying float vUp, vH; varying vec3 vN; uniform float uTurfK, uSnow, uWet; uniform vec4 uHole; uniform vec3 uAir; uniform sampler2D uPit, uGroom;${NOISE}${MEADOW}${HEIGHTS}`,
+        `#include <common>\nvarying vec2 vW; varying float vUp, vH; varying vec3 vN; uniform float uTurfK, uSnow, uWet; uniform vec4 uHole; uniform vec3 uAir; uniform sampler2D uPit, uGroom, uDug;${NOISE}${MEADOW}${HEIGHTS}`,
       )
       .replace('#include <colorspace_fragment>', HAZE)
       .replace(
@@ -320,7 +367,9 @@ export function groundMat(map: T.Texture) {
         diffuseColor.rgb *= 1.0 + groom.r * turf * (0.04 + up * 0.13 * (1.0 - smoothstep(0.08, 0.3, px)));
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.18, 1.06, 0.80) * (0.82 + 0.4 * vn(vW * 5.0)), groom.g * turf * 0.8);
         float torn = clamp(groom.b * 1.25 - 0.25 + (fbm(vW * 1.6 + 7.0) - 0.5) * 0.9, 0.0, 1.0) * step(0.02, groom.b);
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.155, 0.095, 0.05), vec3(0.30, 0.21, 0.115), vn(vW * 9.0)) * (0.7 + 0.6 * fbm(vW * 3.1)), torn * 0.82); }
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.155, 0.095, 0.05), vec3(0.30, 0.21, 0.115), vn(vW * 9.0)) * (0.7 + 0.6 * fbm(vW * 3.1)), torn * 0.82);
+        ${DUG}
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.13, 0.078, 0.04), vec3(0.25, 0.165, 0.088), vn(vW * 13.0)) * (0.75 + 0.5 * fbm(vW * 4.0)), dug * 0.95); }
         // Bare rock: broken faces and cracks on whatever is both steep and without grass.
         float up = vUp, warm = diffuseColor.g - diffuseColor.b;
         float rock = (1.0 - smoothstep(0.05, 0.13, warm)) * smoothstep(0.995, 0.93, up) * (1.0 - uSnow * 0.7);

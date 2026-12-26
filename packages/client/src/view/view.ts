@@ -23,6 +23,7 @@ import {
   cx,
   cy,
   DECK,
+  DIG_UNIT,
   EXTRACTS,
   earthBill,
   extend,
@@ -182,6 +183,7 @@ import {
   oak,
   pine,
   post,
+  setDug,
   setGroom,
   setWear,
   slim,
@@ -211,7 +213,7 @@ import { Relief } from './relief.ts';
 import { blocks, kept } from './repairs.ts';
 import { Riders } from './riders.ts';
 import { busy, type Floor, gang, inWorks, props, step, steps, top, turned, works } from './rise.ts';
-import { between, block, rounding, STEPS } from './round.ts';
+import { between, block, carve, rounding, STEPS } from './round.ts';
 import { cellsOf, insert, kerb, type Sketch, sketch, smooth, snap } from './routing.ts';
 import { readRules } from './rules.ts';
 import { Saloon } from './saloon.ts';
@@ -978,6 +980,9 @@ const CHILDHOOD = 0.74,
   /** Whoever still holds a hand, compared with the scanned children. */
   SMALL = 0.78;
 
+/** Something stands or runs on this cell: its ground is not for machines to shape. */
+const built = (i: number) => !!(S.road[i] || S.rail[i] || S.at[i] || S.wall[i] || covered[i]);
+
 /** Vehicles of the region that come for a site: site yellow, like machines on hire everywhere. */
 const GUESTS = { hue: -1 };
 /** Attitudes of somebody who has a seat, a saddle or a rope: they stay where the game puts them. */
@@ -997,7 +1002,7 @@ export class View {
   private over!: T.Mesh;
   private gTex: T.DataTexture;
   private oTex: T.DataTexture;
-  private ways: Ways;
+  readonly ways: Ways;
   private sea: T.Mesh;
   /** Land beyond the map: its own reflection, so that rivers and hills carry on. */
   private beyond!: T.Mesh;
@@ -1427,7 +1432,9 @@ export class View {
     // Tracks need the same earthworks as roads.
     const ways = S.road.map((r, i) => r || S.rail[i] || covered[i]),
       g0 = yield* grading(S.h, ways, S.at, MAP, WATER, this.levels()),
-      c = g0.ground.map((v) => v * HS);
+      c = g0.ground.map((v) => v * HS),
+      plain = !this.fine;
+    if (plain) this.dent(c);
     yield;
     // Each cell is split along its flattest diagonal and lighting follows a softened relief: no shards on slopes.
     const soft = this.softened(c).map((v, i) => v + (c[i] - v) * Math.min(0.85, Math.max(0, (c[i] / HS - 11) / 8))),
@@ -1483,6 +1490,7 @@ export class View {
     // In place, all at once. Only blocks whose ground moved are redrawn.
     const old = this.corner.slice();
     this.corner.set(c);
+    this.dented = plain;
     for (let i = 0; i < c.length; i++) this.deck[i] = Math.max(g0.deck[i] * HS, SEA + 0.12);
     for (let y = 0; y < MAP; y += CH)
       for (let x = 0; x < MAP; x += CH) {
@@ -1534,6 +1542,20 @@ export class View {
     }
     op.needsUpdate = on.needsUpdate = true;
   }
+  /** The corners of the map already carry the works of the machines: the ground is drawn without its finer grid. */
+  private dented = false;
+  /** Works of the machines on the plain ground, one height for each corner: what they did around it, on average. */
+  private dent(c: Float32Array) {
+    for (const [i, l] of S.digs) {
+      if (built(i)) continue;
+      const by = (l.reduce((a, b) => a + b, 0) / l.length) * DIG_UNIT * 0.25;
+      for (const k of [0, 1, M1, M1 + 1]) {
+        const [x, y] = [cx(i) + (k % M1), cy(i) + (k >= M1 ? 1 : 0)];
+        if ([0, 1].some((a) => [0, 1].some((b) => inMap(x - a, y - b) && built(idx(x - a, y - b))))) continue;
+        c[y * M1 + x] += by;
+      }
+    }
+  }
   /** Finer ground while the player stands on it, and its pieces. */
   private fine: Float32Array | null = null;
   private tiles: T.Mesh[] = [];
@@ -1552,12 +1574,13 @@ export class View {
     const fine = new Float32Array((MAP * STEPS + 1) ** 2),
       hard = new Uint8Array(M1 * M1);
     for (let i = 0; i < N; i++)
-      if (S.road[i] || S.rail[i] || S.at[i] || S.wall[i] || covered[i]) {
+      if (built(i)) {
         const a = cy(i) * M1 + cx(i);
         hard[a] = hard[a + 1] = hard[a + M1] = hard[a + M1 + 1] = 1;
       }
-    const curved = yield* rounding(corner, hard, MAP, fine),
-      tiles: T.Mesh[] = [],
+    const curved = yield* rounding(corner, hard, MAP, fine);
+    if (!this.dented) carve(fine, curved, MAP, S.digs, DIG_UNIT, built);
+    const tiles: T.Mesh[] = [],
       size = 20;
     for (let z = 0; z < MAP; z += size)
       for (let x = 0; x < MAP; x += size) {
@@ -1612,6 +1635,7 @@ export class View {
 
   /** Colours of the ground, a few rows at a time. The picture keeps the old ones until all is ready. */
   private *paintGround(): Job {
+    setDug(S.digs, S.dugOn, Math.floor(S.tick / TICKS_PER_DAY));
     const slide = (l: number[][]) =>
         [0, 1, 2].map((c) =>
           along(
@@ -1863,9 +1887,7 @@ export class View {
     this.smokers = [];
     this.embers = null;
     for (const b of S.buildings.values()) {
-      if (zoned(b)) {
-        continue;
-      }
+      if (zoned(b) || this.razed.has(b.id)) continue;
       const n0 = b.n,
         // The town hall looks as its mayor likes, and dresses according to the regime.
         v0 =
@@ -2092,7 +2114,7 @@ export class View {
           }
           continue;
         }
-        if (!zoned(b)) continue;
+        if (!zoned(b) || this.razed.has(b.id)) continue;
         const rot = this.facing(b),
           c = Math.round(Math.cos(rot)),
           s = Math.round(Math.sin(rot)),
@@ -2262,6 +2284,32 @@ export class View {
   }
   /** Height of a building above its base, as it was drawn. */
   private roofs = new Map<number, number>();
+  /** Buildings a machine has started on: the pieces are drawn by the site, no longer by the town. */
+  readonly razed = new Set<number>();
+  /** Takes a building out of the picture of the town, or gives it back. */
+  raze(id: number, on = true) {
+    if (on === this.razed.has(id)) return;
+    const k = this.home.get(id),
+      b = S.buildings.get(id);
+    if (on) {
+      this.razed.add(id);
+      const q = this.shape(id);
+      // The block of houses is drawn again a little later: until then this one shrinks to nothing.
+      if (q && !q.at && !q.geo.index) {
+        const p = q.geo.getAttribute('position') as T.BufferAttribute;
+        (p.array as Float32Array).fill(-90, q.from * 9, q.to * 9);
+        p.needsUpdate = true;
+      }
+    } else this.razed.delete(id);
+    if (k !== undefined) this.stale.add(k);
+    else if (b) this.stale.add(((b.y / CH) | 0) * NC + ((b.x / CH) | 0));
+    this.dirty.b = true;
+  }
+  /** Street furniture that stands on the ground, for whoever may run into it. */
+  get upright(): T.InstancedMesh[] {
+    if (!this.hard.length) this.hard = this.scene.children.filter((o) => o.userData.hard) as T.InstancedMesh[];
+    return this.hard;
+  }
   /** Triangles of a building, as drawn at this moment. */
   shape(id: number): Shape | null {
     const k = this.home.get(id);
@@ -2373,6 +2421,11 @@ export class View {
         while (!r.done) r = g.next();
         r.value();
       } else this.flatten();
+      // Holes and heaps are measured differently on each of the two grounds.
+      if (S.digs.size) {
+        this.sig[0] = Number.NaN;
+        this.dirty.h = true;
+      }
       // Whatever grows follows the ground.
       this.errands.start('woods', this.grow());
       this.streams.build((x, z) => this.yAt(x, z));
@@ -2607,7 +2660,7 @@ export class View {
             S.h[i] * 8,
         );
         add((S.wood[i] >> 6) + (S.lawn[i] >= UNMOWN ? 4 : S.lawn[i] ? 8 : 0));
-        add(Math.round(this.corner[y * M1 + x] * 200));
+        add(Math.round(this.corner[y * M1 + x] * 200) + (S.digs.has(i) ? 4096 : 0));
       }
     return s;
   }
@@ -4430,6 +4483,7 @@ export class View {
       this.roots.clear();
       this.hard = this.scene.children.filter((o) => o.userData.hard) as T.InstancedMesh[];
     }
+    this.pilot.fell();
     this.contact.clear();
     if (!this.solid) return;
     const R = this.pilot.on ? 12 : this.zoom * 1.8 + 3,
@@ -5246,7 +5300,7 @@ export class View {
       const start = (name: string, job: Job) => (this.urgent ? finish(job) : this.errands.start(name, job)),
         moving = () => this.errands.busy('relief');
       if (D.h && !moving()) {
-        const s = this.print(S.h, S.road, S.at, S.rail, S.span, S.over, S.flow);
+        const s = this.print(S.h, S.road, S.at, S.rail, S.span, S.over, S.flow) + S.shapes;
         if (s !== this.sig[0]) {
           this.sig[0] = s;
           start('relief', this.heights());

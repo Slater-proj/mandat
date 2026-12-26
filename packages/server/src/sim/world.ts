@@ -927,6 +927,9 @@ class Register extends Map<number, Agent> {
   }
 }
 
+/** Cells the machines may leave shaped by hand, at most. */
+const MOST_DIGS = 3000;
+
 export class World {
   tick = 0;
   seed: number;
@@ -1069,6 +1072,13 @@ export class World {
   loot: Loot[] = [];
   spoils: Spoil[] = [];
   rubble = new Int32Array(CELLS);
+  /**
+   * Ground shaped by the machines: sixteen measures a cell on top of the relief of the map (see `DIG`), and the day of the
+   * work. The lists are replaced, never written into: undoing keeps the old ones.
+   */
+  digs = new Map<number, [number[], number]>();
+  /** Cells whose measures changed since the last message. */
+  freshDigs = new Set<number>();
   /** Scheduled transport, derived from stations, tracks, ports and airports (see transport.ts). */
   lines: LineDTO[] = [];
   /** Bus and tram lines drawn by mayors, and the cells from which people walk to each of them (one bit per line). */
@@ -1244,6 +1254,17 @@ export class World {
   touch(i: number) {
     this.dirtyCells.add(i);
   }
+  /** Shapes the ground of a cell, or levels it again. The oldest works are the first that nobody can see any more. */
+  dig(i: number, l: number[] | null) {
+    this.redig(i, l?.some(Boolean) ? [l, this.day] : undefined);
+  }
+  /** Puts back exactly what was there: undoing tells works apart by the very list they left. */
+  redig(i: number, d: [number[], number] | undefined) {
+    if (!this.digs.delete(i) && !d) return;
+    if (d) this.digs.set(i, d);
+    if (this.digs.size > MOST_DIGS) this.dig(this.digs.keys().next().value!, null);
+    this.freshDigs.add(i);
+  }
   /** Lays, changes or (level 0) removes a road. A new road brings every utility with it, and takes them away. */
   setRoad(i: number, lv: number, flow = 0) {
     if (!lv || !this.road[i]) {
@@ -1252,6 +1273,7 @@ export class World {
     }
     this.road[i] = lv;
     this.flow[i] = flow;
+    if (lv) this.dig(i, null);
     // Freshly laid, or gone.
     this.surf[i] = 0;
     this.tree[i] = 0;
@@ -1276,6 +1298,7 @@ export class World {
   setRail(i: number, tracks: number) {
     this.rail[i] = tracks;
     if (tracks) {
+      this.dig(i, null);
       this.tree[i] = 0;
       this.zone[i] = 0;
       this.wall[i] = 0;
@@ -1401,6 +1424,7 @@ export class World {
     for (const i of cells) {
       if (this.rubble[i]) this.clearRuin(this.rubble[i]);
       this.at[i] = b.id;
+      this.dig(i, null);
       this.tree[i] = 0;
       this.wall[i] = 0;
       if (def.cat !== 'zone') this.zone[i] = 0;
@@ -1607,6 +1631,7 @@ export function serialize(w: World): string {
     // With what each earned last night: the towns are paid in the morning. Always written in the same order.
     lines: w.lines.map((l) => Object.fromEntries(Object.entries(l).sort(([a], [b]) => (a < b ? -1 : 1)))),
     // In the order they were lit: a fire read again must burn as it would have.
+    digs: [...w.digs],
     fires: [...w.flames].map((i) => [i, w.heat.get(i) ?? 1]),
     ...Object.fromEntries(FIELDS.map((k) => [k, w[k]])),
   });
@@ -1768,6 +1793,7 @@ export function deserialize(json: string): World {
     w.buildings.set(b.id, b);
     for (const i of w.footprint(b.x, b.y, b.n)) w.at[i] = b.id;
   }
+  w.digs = new Map(d.digs ?? []);
   for (const [i, h] of (d.fires ?? []) as [number, number][]) {
     w.flames.add(i);
     w.heat.set(i, h);

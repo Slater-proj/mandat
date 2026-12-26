@@ -1,6 +1,6 @@
 /** State received from the server plus UI state. The client never invents a game rule: it displays and asks. */
 
-import type { CounselDTO, GameDTO, RouteDTO, RouteKind, SagaDTO, SkyDTO, TwinDTO } from '@mandat/shared';
+import type { CounselDTO, GameDTO, RouteDTO, RouteKind, SagaDTO, ShapedDTO, SkyDTO, TwinDTO } from '@mandat/shared';
 import {
   type AgentDTO,
   type Brush,
@@ -162,6 +162,11 @@ export const S = {
   fallout: u8(),
   /** District of each cell, 0 for none. */
   quarter: u8(),
+  /** Ground shaped by the machines, cell by cell (see `DIG`), and how many times it changed. */
+  digs: new Map<number, number[]>(),
+  /** Day of these works: the grass comes back. */
+  dugOn: new Map<number, number>(),
+  shapes: 0,
   /** State of the streets: see `TRACK`. */ surf: u8(),
   /** Choices for the forests and stumps, height of the lawns: see nature.ts. */ wood: u8(),
   lawn: u8(),
@@ -580,6 +585,19 @@ function garage() {
 }
 /** Where no line runs yet, whoever would take the bus walks. */
 const ridden = (t: TripDTO): TripDTO => (t.m === 2 && !S.cities[t.c]?.routes.length ? { ...t, m: 0 } : t);
+/** Ground shaped by the machines: new measures, or none any more. */
+function shaped(l: ShapedDTO[]) {
+  for (const [i, d, day] of l) {
+    if (d.length) {
+      S.digs.set(i, d);
+      S.dugOn.set(i, day);
+    } else {
+      S.digs.delete(i);
+      S.dugOn.delete(i);
+    }
+  }
+  if (l.length) S.shapes++;
+}
 function mark(b: BuildingDTO, v: number) {
   const n = b.n;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) S.at[(b.y + y) * MAP + b.x + x] = v;
@@ -630,6 +648,8 @@ function receive(m: ServerMsg) {
       S.surf = bin(m.map.surf);
       S.wood = bin(m.map.wood);
       S.lawn = bin(m.map.lawn);
+      S.digs.clear();
+      shaped(m.map.digs);
       S.saga = m.saga;
       S.rail = bin(m.map.rail);
       S.span = bin(m.map.span);
@@ -726,6 +746,7 @@ function receive(m: ServerMsg) {
         S.over[c] = m.cells[i + 15];
         S.flow[c] = m.cells[i + 16];
       }
+      if (m.digs) shaped(m.digs);
       for (const id of m.rm) {
         const b = S.buildings.get(id);
         if (b) {

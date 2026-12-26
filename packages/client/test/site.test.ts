@@ -1,5 +1,7 @@
-import { expect, test } from 'vitest';
-import { footing, gang, turned } from '../src/view/rise.ts';
+import { expect, test, vi } from 'vitest';
+
+vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
+const { footing, gang, turned } = await import('../src/view/rise.ts');
 
 /** Two triangles, facing the sky. */
 const slab = (x0: number, z0: number, x1: number, z1: number, y: number) => [

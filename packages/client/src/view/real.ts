@@ -7,7 +7,7 @@
 import { MAP } from '@mandat/shared';
 import * as T from 'three';
 import { FACADE } from './facade.ts';
-import { HAZE, HEIGHTS, HOLE, MEADOW, NOISE, uni, WEAR } from './look.ts';
+import { DUG, HAZE, HEIGHTS, HOLE, MEADOW, NOISE, TORN, uni, WEAR } from './look.ts';
 import { WRAP } from './wrap.ts';
 
 /** Average linear colour of each picture, in the order of the files: a wall keeps its own tint around it. */
@@ -374,6 +374,7 @@ export function land(map: T.Texture) {
       uAir: uni.air,
       uVivid: uni.vivid,
       uLine: uni.line,
+      uDug: uni.dug,
     });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vW; varying float vUp, vH; varying vec3 vN;')
@@ -384,7 +385,7 @@ export function land(map: T.Texture) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec2 vW; varying float vUp, vH; varying vec3 vN; uniform float uSnow, uWet, uVivid; uniform vec4 uHole; uniform vec3 uAir;${NOISE}${MEADOW}${HEIGHTS}`,
+        `#include <common>\nvarying vec2 vW; varying float vUp, vH; varying vec3 vN; uniform float uSnow, uWet, uVivid; uniform vec4 uHole; uniform vec3 uAir; uniform sampler2D uDug;${NOISE}${MEADOW}${HEIGHTS}`,
       )
       .replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SHOT}${SWARD}`)
       .replace('#include <colorspace_fragment>', HAZE)
@@ -392,7 +393,8 @@ export function land(map: T.Texture) {
         '#include <color_fragment>',
         `#include <color_fragment>
         ${HOLE}
-        gUv = vW; vec3 paint = diffuseColor.rgb; float lm = dot(paint, vec3(0.2126, 0.7152, 0.0722)), big = fbm(vW * 0.16), mid = fbm(vW * 1.3 + 11.0);
+        ${DUG}
+        gUv = vW; vec3 paint = mix(diffuseColor.rgb, vec3(0.20, 0.125, 0.065), dug); float lm = dot(paint, vec3(0.2126, 0.7152, 0.0722)), big = fbm(vW * 0.16), mid = fbm(vW * 1.3 + 11.0);
         float herb = smoothstep(0.03, 0.10, paint.g - paint.b) * smoothstep(1.10, 0.98, paint.r / max(0.01, paint.g)), warm = paint.r - paint.b;
         float stone = (1.0 - smoothstep(0.05, 0.13, paint.g - paint.b)) * smoothstep(0.995, 0.93, vUp) * (1.0 - herb), beach = (1.0 - herb) * smoothstep(0.30, 0.42, lm) * smoothstep(0.05, 0.12, warm) * (1.0 - stone);
         diffuseColor.rgb = sward(paint, vW, herb, mid, gRel);
@@ -428,16 +430,20 @@ export function street(o: T.MeshStandardMaterialParameters) {
   m.customProgramCacheKey = () => 'street';
   m.onBeforeCompile = (s) => {
     bind(s);
-    Object.assign(s.uniforms, { uSnow: uni.snow, uWet: uni.wet, uWear: uni.wear });
+    Object.assign(s.uniforms, { uSnow: uni.snow, uWet: uni.wet, uWear: uni.wear, uHole: uni.hole, uTorn: uni.torn });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vW; uniform float uSnow, uWet;${NOISE}${WEAR}`)
+      .replace(
+        '#include <common>',
+        `#include <common>\nvarying vec2 vW; uniform float uSnow, uWet; uniform vec4 uHole; uniform sampler2D uTorn;${NOISE}${WEAR}`,
+      )
       .replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SHOT}`)
       .replace(
         '#include <color_fragment>',
-        `#include <color_fragment>
+        `${TORN}
+        #include <color_fragment>
         gUv = vW; if (diffuseColor.r < 0.0005 && diffuseColor.g > 0.3) { diffuseColor.rgb = ballast(vW, diffuseColor.b, uSnow, uWet); gRel = vec3(0.0, 0.0, 0.95); }
         else if (diffuseColor.b < 0.0005 && diffuseColor.g > 0.3) {
         vec3 rt, d = wild(10, vW * 1.6, rt); float e = diffuseColor.r; diffuseColor.rgb = trail(vW, e, uSnow) * mix(vec3(1.0), d, 0.75) * (1.0 - uWet * 0.42); gRel = vec3(rt.xy * 1.3, mix(0.95, 0.5, uWet * smoothstep(0.2, 0.0, abs(e - 0.5))));

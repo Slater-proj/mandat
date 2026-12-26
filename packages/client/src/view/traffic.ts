@@ -1147,8 +1147,13 @@ export class Traffic {
     s.hull = next;
     return true;
   }
-  /** Would this one appear on top of somebody? Then it waits a little before it sets off. */
-  private filled(j: Journey, k: number): boolean {
+  /** Rooms taken by those who set off in this very picture. */
+  private fresh: Hull[] = [];
+  /**
+   * Would this one appear on top of somebody? Then it waits a little before it sets off. `own`: the same vehicle, known by
+   * another name until now, a crew on its way home.
+   */
+  private filled(j: Journey, k: number, own = ''): boolean {
     const at = bend(j.p, j.e, false, true),
       v = {
         k,
@@ -1166,11 +1171,15 @@ export class Traffic {
     const q = this.stance(v, j.e),
       me = body(v, q.x, q.z, q.a);
     if (q.den && q.kerb > 0.96) return false;
-    for (const o of this.drives.values())
-      if (o.hull && Math.abs(o.hull.x - me.x) + Math.abs(o.hull.z - me.z) < 1.2 && overlap(me, o.hull, 0.004))
-        return true;
+    const meets = (o: Hull | null) => !!o && Math.abs(o.x - me.x) + Math.abs(o.z - me.z) < 1.2 && overlap(me, o, 0.004);
+    // Whoever has arrived is parked, see kerb.ts: only those of the last picture still count.
+    for (const [key, o] of this.drives) if (key !== own && o.seen >= this.drawn && meets(o.hull)) return true;
+    if (this.fresh.some(meets)) return true;
+    this.fresh.push(me);
     return false;
   }
+  /** When the last picture was drawn. */
+  private drawn = 0;
   // --- Roads ----------------------------------------------------------------------------------------
   private road(
     sec: number,
@@ -1234,6 +1243,7 @@ export class Traffic {
         });
       };
     this.opening.clear();
+    this.fresh = [];
     this.doors.length = 0;
     for (const tr of S.trips.values()) {
       // At both ends it stands at the kerb, see `Kerb.where`.
@@ -1258,11 +1268,16 @@ export class Traffic {
       tr.driven = true;
     }
     for (const r of S.runs.values()) {
-      if (!r.e && !this.drives.has(`r${r.crew}`) && this.crowded(r.f)) {
+      const key = `r${r.crew}${r.home ? 'b' : ''}`,
+        kind = HELP[r.kind] ?? 6;
+      if (
+        !this.drives.has(key) &&
+        ((!r.e && !this.drives.has(`r${r.crew}`) && this.crowded(r.f)) || this.filled(r, kind, `r${r.crew}`))
+      ) {
         r.driven = true;
         continue;
       }
-      add(`r${r.crew}${r.home ? 'b' : ''}`, r.i, HELP[r.kind] ?? 6, r.p, r.e, false, r, r);
+      add(key, r.i, kind, r.p, r.e, false, r, r);
       r.driven = true;
     }
     for (const b of buses)
@@ -1497,6 +1512,7 @@ export class Traffic {
       );
       if (zoom < 24 && v.k !== 3 && seen(x, z)) this.lamps(v, x, z, head, up, sec, kerb, L);
     }
+    this.drawn = sec;
     if (this.drives.size > 4000 || Math.random() < 0.01)
       for (const [k, s] of this.drives) if (sec - s.seen > 4) this.drives.delete(k);
   }

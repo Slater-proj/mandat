@@ -1,4 +1,4 @@
-import { cx, cy, HAND_SITE, idx, toSteps, UNITS } from '@mandat/shared';
+import { type Command, cx, cy, DIG, HAND_SITE, idx, UNITS } from '@mandat/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { shape, shelter, warTick, wound } from '../src/sim/battle.ts';
 import { apply } from '../src/sim/commands.ts';
@@ -31,51 +31,95 @@ describe('chantier modelé aux commandes de l’engin', () => {
       });
     return { x, y, free, at: (n: number) => idx(x + (n % HAND_SITE), y + Math.floor(n / HAND_SITE)) };
   };
-  it('le relief revient sur la carte, sans toucher aux rues ni aux bâtiments, et s’annule', () => {
+  const flat = (v: number) => new Array<number>(DIG * DIG).fill(v);
+  it('chaque trou revient sur la carte tel qu’il était, sans toucher aux rues ni aux bâtiments, et s’annule', () => {
     const { w, c, p } = load(),
       s = site(w),
       before = w.height.slice(),
       money = c.money,
-      d = new Array(N).fill(1);
+      hole = flat(0).map((_, k) => (k === 5 ? -12 : k === 6 ? 7 : 0)),
+      d = [...Array(N).keys()].map((n) => [n, hole] as [number, number[]]);
     expect(s.free.length).toBeGreaterThan(4);
     const res = apply(w, c, { k: 'earth', x: s.x, y: s.y, d }, p);
     expect(res.ok, res.msg).toBe(true);
     expect(c.money).toBe(money - res.cost);
-    for (let n = 0; n < N; n++) expect(w.height[s.at(n)] - before[s.at(n)]).toBe(s.free.includes(n) ? 1 : 0);
-    expect(apply(w, c, { k: 'undo' }, p).ok).toBe(true);
+    for (let n = 0; n < N; n++) expect(w.digs.get(s.at(n))?.[0]).toEqual(s.free.includes(n) ? hole : undefined);
     expect(w.height).toEqual(before);
+    // It outlives a restart of the server.
+    expect(deserialize(serialize(w)).digs).toEqual(w.digs);
+    // A second visit adds to the first one.
+    expect(apply(w, c, { k: 'earth', x: s.x, y: s.y, d: [[s.free[0], hole]] }, p).ok).toBe(true);
+    expect(w.digs.get(s.at(s.free[0]))![0][5]).toBe(-24);
+    expect(apply(w, c, { k: 'undo' }, p).ok).toBe(true);
+    expect(w.digs.get(s.at(s.free[0]))![0][5]).toBe(-12);
+    expect(apply(w, c, { k: 'undo' }, p).ok).toBe(true);
+    expect(w.digs.size).toBe(0);
+    expect(apply(w, c, { k: 'redo' }, p).ok).toBe(true);
+    expect(w.digs.size).toBe(s.free.length);
   });
-  it('coûte moins cher qu’au pinceau, et la terre creusée va au dépôt', () => {
+  it('ce qui se construit ensuite nivelle le terrain', () => {
     const { w, c } = load(),
       s = site(w),
-      d = new Array(N).fill(0),
-      soil = c.soil;
-    d[s.free[0]] = -1;
-    const res = apply(w, c, { k: 'earth', x: s.x, y: s.y, d });
-    expect(res.ok, res.msg).toBe(true);
-    expect(c.soil).toBe(soil + 1);
-    const o = load(),
-      i = s.at(s.free[0]),
-      brush = apply(o.w, o.c, {
-        k: 'brush',
-        mode: 'level',
-        x: cx(i),
-        y: cy(i),
-        size: 1,
-        force: 1,
-        to: o.w.height[i] - 1,
+      i = s.at(s.free[0]);
+    apply(w, c, { k: 'earth', x: s.x, y: s.y, d: [[s.free[0], flat(-6)]] });
+    expect(w.digs.has(i)).toBe(true);
+    w.setRoad(i, 1);
+    expect(w.digs.has(i)).toBe(false);
+  });
+  it('une rue arrachée disparaît, une rue écorchée est à refaire', () => {
+    const { w, c } = load(),
+      s = site(w),
+      roads = [...Array(N).keys()].filter((n) => {
+        const i = s.at(n);
+        return w.road[i] && !w.span[i] && w.owner[i] === c.id + 1;
       });
-    expect(res.cost).toBeLessThan(brush.cost);
+    expect(roads.length).toBeGreaterThan(2);
+    const [a, b] = roads,
+      res = apply(w, c, {
+        ...{ k: 'earth', x: s.x, y: s.y, d: [[a, flat(-4)]] },
+        r: [
+          [a, 80],
+          [b, 20],
+        ],
+      } as Command);
+    expect(res.ok, res.msg).toBe(true);
+    expect(w.road[s.at(a)]).toBe(0);
+    // The trench where it ran is there to see.
+    expect(w.digs.get(s.at(a))![0]).toEqual(flat(-4));
+    expect(w.road[s.at(b)]).toBeGreaterThan(0);
+    expect(w.surf[s.at(b)]).toBeGreaterThanOrEqual(60);
+  });
+  it('un bâtiment aux trois quarts à terre est démoli selon la loi, un mur abattu se répare, la mairie tient', () => {
+    const { w, c } = load(),
+      s = site(w),
+      near = [...w.buildings.values()].filter(
+        (b) =>
+          b.city === c.id && b.x >= s.x && b.y >= s.y && b.x < s.x + HAND_SITE && b.y < s.y + HAND_SITE && !b.listed,
+      ),
+      hall = near.find((b) => b.type === 'hall')!,
+      [a, b] = near.filter((q) => q.type !== 'hall' && q.ready <= w.tick),
+      own = near.length;
+    c.money = 1e6;
+    expect(own).toBeGreaterThan(2);
+    const res = apply(w, c, {
+      ...{ k: 'earth', x: s.x, y: s.y, d: [] },
+      b: [
+        [a.id, 75],
+        [b.id, 12],
+        [hall.id, 90],
+      ],
+    } as Command);
+    expect(res.ok, res.msg).toBe(true);
+    expect(w.buildings.has(a.id)).toBe(false);
+    expect(w.buildings.has(b.id)).toBe(true);
+    expect(b.hp).toBeLessThan(100);
+    expect(w.buildings.has(hall.id)).toBe(true);
+    expect(hall.hp).toBe(100);
   });
   it('un chantier hors de la ville est refusé', () => {
     const { w, c } = load(),
       far = w.owner.findIndex((v, i) => v !== 1 && cx(i) < 100 && cy(i) < 100 && w.owner[i + 12 * 160 + 12] !== 1);
-    const d = new Array(N).fill(0);
-    d[0] = 2;
-    expect(apply(w, c, { k: 'earth', x: cx(far), y: cy(far), d }).ok).toBe(false);
-  });
-  it('un petit fossé compte, une ornière non', () => {
-    expect([0.1, -0.1, 0.4, -0.4, 1.4, -2.6].map(toSteps)).toEqual([0, 0, 1, -1, 1, -3]);
+    expect(apply(w, c, { k: 'earth', x: cx(far), y: cy(far), d: [[0, flat(20)]] }).ok).toBe(false);
   });
 });
 describe('rendre un habitant à sa vie', () => {

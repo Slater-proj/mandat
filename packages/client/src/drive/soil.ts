@@ -168,6 +168,8 @@ export interface Stone {
   w: [number, number, number];
   /** In a bucket or on a lorry: whoever carries it says where it is. */
   held: boolean;
+  /** A piece of tarmac, flat, rather than a rock. */
+  slab?: boolean;
 }
 /** Earth in the air. */
 export interface Clod {
@@ -206,10 +208,10 @@ export interface Knock {
 export interface SiteInit {
   /** Height of the ground at a point of the site, in the units of the picture. */
   ground: (x: number, z: number) => number;
-  /** Ground that may not be touched: streets, buildings, land of others. By cell. */
+  /** Ground that may not be dug: under buildings, land of others. By cell. Earth may still fall on it. */
   locked: (cx: number, cz: number) => boolean;
-  /** Streets and tracks: drawn a little lower, their surface lies on top. By cell. */
-  paved?: (cx: number, cz: number) => boolean;
+  /** Height of the tarmac, slabs or gravel laid on the ground at a point, or `BARE`. */
+  deck?: (x: number, z: number) => number;
   /** Level of rivers and sea: also that of the water table. */
   sea: number;
   /** 0 dry, 1 soaked. */
@@ -222,6 +224,11 @@ export interface SiteInit {
   /** Sand under the topsoil rather than clay: near the sea and the rivers. */
   sandy?: number;
 }
+/** No surface laid here. */
+export const BARE = -99;
+/** Thickness of a street, down to its bed of gravel, and force that tears it (kPa): steel teeth do, a tyre does not. */
+const SLAB = 0.02,
+  TAR = 420;
 /** What the ground answers to a wheel. */
 export interface Footing {
   /** How far it sank, in cells. */
@@ -261,8 +268,12 @@ export class Soil {
   private frost: number;
   /** 0 dry, 1 soaked. */
   readonly wet = new Float32Array(NODES * NODES);
+  /** 1: ground nobody digs, earth may lie on it. 2: the rim of the site, where the map goes on. */
   readonly fixed = new Uint8Array(NODES * NODES);
+  /** 1: a street lies here. 2: it did, and was torn open. */
   readonly paved = new Uint8Array(NODES * NODES);
+  /** Slabs of tarmac torn off since the last step of the picture. */
+  torn = 0;
   /** Depth of water on the coarse grid, and its flow towards +x and +z. */
   readonly water = new Float32Array(POOL * POOL);
   private fx = new Float32Array(POOL * POOL);
@@ -299,14 +310,15 @@ export class Soil {
     for (let z = 0; z < NODES; z++)
       for (let x = 0; x < NODES; x++) {
         const i = z * NODES + x;
-        this.h[i] = this.was[i] = q.ground(x * D, z * D);
+        const deck = q.deck?.(x * D, z * D) ?? BARE;
+        this.h[i] = this.was[i] = deck > BARE ? deck : q.ground(x * D, z * D);
         this.wet[i] = q.wet;
         this.grit[i] =
           0.84 + 0.18 * (0.5 + 0.5 * Math.sin(x * 0.9 + Math.sin(z * 0.37) * 3) * Math.cos(z * 0.8)) + q.rnd() * 0.14;
-        this.paved[i] = q.paved?.(Math.floor(x * D), Math.floor(z * D)) ? 1 : 0;
+        this.paved[i] = deck > BARE ? 1 : 0;
         // The rim is held in place: beyond it, the map goes on.
         this.fixed[i] =
-          x < 4 || z < 4 || x > NODES - 5 || z > NODES - 5 || this.guarded(q.locked, x * D, z * D) ? 1 : 0;
+          x < 4 || z < 4 || x > NODES - 5 || z > NODES - 5 ? 2 : this.guarded(q.locked, x * D, z * D) ? 1 : 0;
         this.grass[i] = this.paved[i] ? 0 : 255;
       }
     this.lay(q.rocky ?? 0.25, q.sandy ?? 0.3);
@@ -319,8 +331,12 @@ export class Soil {
         }
       }
     // From a head to a wheelbarrow, then a few real boulders of one to five tons.
-    for (let n = 0; n < 40; n++) this.stone(q.rnd() * SITE, q.rnd() * SITE, 0.009 + q.rnd() ** 3 * 0.022);
-    for (let n = 0; n < 7; n++) this.stone(q.rnd() * SITE, q.rnd() * SITE, 0.045 + q.rnd() * 0.035);
+    const field = (r: number) => {
+      const [x, z] = [q.rnd() * SITE, q.rnd() * SITE];
+      if (!this.hard(this.near(x, z))) this.stone(x, z, r);
+    };
+    for (let n = 0; n < 40; n++) field(0.009 + q.rnd() ** 3 * 0.022);
+    for (let n = 0; n < 7; n++) field(0.045 + q.rnd() * 0.035);
   }
   /** Layers are neither level nor even: each one swells and thins out across the site. */
   private lay(rocky: number, sandy: number) {
@@ -364,8 +380,51 @@ export class Soil {
       locked(Math.floor(x + m), Math.floor(z + m))
     );
   }
+  /** Is this ground kept whole by what stands on it: a street, a house? */
+  hard(i: number) {
+    return this.fixed[i] > 0 || this.paved[i] === 1;
+  }
+  /**
+   * Tears a street open around a sample: it breaks in slabs, along no straight line. Nothing is dug yet: what lay under
+   * it can be from now on.
+   */
+  tear(i: number, r = 5) {
+    const [X, Z] = [i % NODES, (i / NODES) | 0];
+    let n = 0;
+    for (let b = -r; b <= r; b++)
+      for (let a = -r; a <= r; a++) {
+        const j = i + b * NODES + a;
+        if (X + a < 4 || Z + b < 4 || X + a > NODES - 5 || Z + b > NODES - 5) continue;
+        if (this.paved[j] !== 1 || this.fixed[j]) continue;
+        // Cracks run straight between two bends.
+        if (
+          Math.abs(a) + Math.abs(b) * 0.6 >
+          r * (0.6 + 0.5 * this.grit[(((Z + b) >> 2) * NODES + ((X + a) >> 2)) | 0])
+        )
+          continue;
+        this.paved[j] = 2;
+        this.grass[j] = 0;
+        n++;
+      }
+    if (!n) return;
+    this.torn += n;
+    this.knocks.push({ k: 'stone', x: X * D, z: Z * D, size: 0.5 });
+    // A slab for every half square metre.
+    this.chips += n * AREA;
+    while (this.chips > 0.006) {
+      this.chips -= 0.006;
+      const s = this.stone(
+        (X + (this.rnd() - 0.5) * r) * D,
+        (Z + (this.rnd() - 0.5) * r) * D,
+        0.022 + this.rnd() * 0.02,
+      );
+      if (s) s.slab = true;
+    }
+    this.wake(X, Z, r + 3);
+  }
+  private chips = 0;
   private stone(x: number, z: number, r: number) {
-    if (this.stones.length >= 140) return;
+    if (this.stones.length >= 140) return null;
     const a = this.rnd() * 6.28,
       b = this.rnd() * 6.28,
       k = Math.sqrt(this.rnd());
@@ -381,6 +440,27 @@ export class Soil {
       w: [0, 0, 0],
       held: false,
     });
+    return this.stones[this.stones.length - 1];
+  }
+  /** Loose earth or rubble lying here. */
+  crumbs(x: number, z: number) {
+    return this.loose[this.near(clamp(x, 0, SITE), clamp(z, 0, SITE))];
+  }
+  /** Nothing stands on these cells any more: their ground can be dug, once its slab is broken. */
+  free(cell: (x: number, z: number) => boolean) {
+    for (let z = 4; z < NODES - 4; z++)
+      for (let x = 4; x < NODES - 4; x++)
+        if (this.fixed[z * NODES + x] === 1 && cell(Math.floor(x * D), Math.floor(z * D)))
+          this.fixed[z * NODES + x] = 0;
+  }
+  /** Share of each cell of the site where the street was torn open, row by row. */
+  broken(): Float32Array {
+    const out = new Float32Array(SITE * SITE);
+    for (let i = 0; i < this.paved.length; i++) {
+      const [x, z] = [Math.floor((i % NODES) * D), Math.floor(((i / NODES) | 0) * D)];
+      if (this.paved[i] === 2 && x < SITE && z < SITE) out[z * SITE + x] += 1 / FINE ** 2;
+    }
+    return out;
   }
   /** Height of the ground between samples. */
   y(x: number, z: number) {
@@ -398,8 +478,9 @@ export class Soil {
   tough(x: number, z: number, under = 0.02) {
     const i = this.near(clamp(x, 0, SITE), clamp(z, 0, SITE)),
       low = Math.max(0, this.was[i] - this.h[i] + this.loose[i]),
-      w = this.wet[i],
-      // Crumbled earth offers a tenth of its strength; packed down, it gets it back.
+      w = this.wet[i];
+    if (this.paved[i] === 1 && under > this.loose[i]) return TAR;
+    const // Crumbled earth offers a tenth of its strength; packed down, it gets it back.
       free = clamp(this.air[i] * 6, 0, 1) * clamp(this.loose[i] / Math.max(0.004, under), 0, 1),
       tone = free > 0.5 ? this.tone[i] : this.stratum(i, low + under * 0.5),
       ice = this.frost * Math.max(0, 1 - low / CRUST) * (1 - free);
@@ -425,6 +506,8 @@ export class Soil {
   private kind = 0;
   /** Lifts `deep` off a sample, crumbs first. Returns what that earth measured in the ground, its kind in `kind`. */
   private take(i: number, deep: number) {
+    // What is held by a street or a house gives only the earth that lies on it.
+    if (this.hard(i)) deep = Math.min(deep, this.loose[i]);
     const crumbs = Math.min(deep, this.loose[i]),
       rest = deep - crumbs,
       bank = crumbs / (1 + this.air[i]) + rest,
@@ -448,6 +531,10 @@ export class Soil {
         const i = b * NODES + a,
           d = Math.hypot(a - X, b - Z) / (R + 0.5);
         if (d >= 1 || this.fixed[i]) continue;
+        if (this.paved[i] === 1) {
+          if (deep > 0.006 && d < 0.4) this.tear(i, 6);
+          continue;
+        }
         const want = deep * (1 - d * d);
         if (this.loose[i] >= want && this.air[i] > 0.1) continue;
         const bank = this.take(i, want),
@@ -540,7 +627,9 @@ export class Soil {
             left * cant -
             Math.min(0, along) * rise +
             (teeth ? teeth * Math.abs(((side / 0.05 + 0.5) % 1) - 0.5) * 2 : 0);
-        if (this.fixed[i] || along > D || along < -long || side > wide || this.h[i] <= edge) continue;
+        if (this.fixed[i] > 1 || along > D || along < -long || side > wide || this.h[i] <= edge) continue;
+        if (this.paved[i] === 1 && this.h[i] - this.loose[i] - edge > SLAB * 0.2 && along > -0.03) this.tear(i);
+        if (this.hard(i) && !this.loose[i]) continue;
         hit.push(i);
         deep.push(this.h[i] - edge);
         want += this.h[i] - edge;
@@ -563,6 +652,7 @@ export class Soil {
     }
     this.wake(X, Z, R + 3);
     const vol = got * AREA;
+    if (!vol) return 0;
     this.taken = kind / got;
     // Digging brings stones up, more of them in gravel.
     this.dugSince += vol * (0.3 + this.taken);
@@ -574,6 +664,7 @@ export class Soil {
   }
   /** Crumbles the skin of the ground, without moving it. */
   private scuff(i: number, deep: number) {
+    if (this.hard(i)) return;
     const solid = this.loose[i] / (1 + this.air[i]) + deep;
     if (!this.loose[i]) this.tone[i] = this.layer(i);
     this.loose[i] += deep;
@@ -610,10 +701,12 @@ export class Soil {
           along = ex * dx + ez * dz,
           left = ex * dz - ez * dx,
           side = Math.abs(left);
-        if (this.fixed[i] || side > wide || along < -long || along > 0.11) continue;
+        if (this.fixed[i] > 1 || side > wide || along < -long || along > 0.11) continue;
         if (along <= D * 0.75) {
           const take = Math.min(tall, this.h[i] - lip - left * cant);
           if (take <= 0) continue;
+          // Dropped well below the tarmac, the edge peels it off.
+          if (this.paved[i] === 1 && take - this.loose[i] > SLAB) this.tear(i, 7);
           const bank = this.take(i, take);
           vol += bank;
           kind += bank * this.kind;
@@ -688,7 +781,7 @@ export class Soil {
     if (some) this.wake(Math.round(x * FINE), Math.round(z * FINE), n + 2);
     return some;
   }
-  /** Puts loose earth down in a small mound. Refused by locked ground: it then slides to the nearest free sample. */
+  /** Puts loose earth down in a small mound, on whatever is there: a field, a street, a doorstep. */
   pour(x: number, z: number, vol: number, r = 0.1, tone = 0.15, air = trait('swell', tone)) {
     const R = Math.ceil(r * FINE),
       X = Math.round(x * FINE),
@@ -699,7 +792,7 @@ export class Soil {
       for (let b = Math.max(4, Z - q); b <= Math.min(NODES - 5, Z + q); b++)
         for (let a = Math.max(4, X - q); a <= Math.min(NODES - 5, X + q); a++) {
           const d = Math.hypot(a - X, b - Z) / (q + 0.5);
-          if (d >= 1 || this.fixed[b * NODES + a]) continue;
+          if (d >= 1 || this.fixed[b * NODES + a] > 1) continue;
           const w = (1 - d * d) ** 2 * this.grit[b * NODES + a];
           l.push([b * NODES + a, w]);
           sum += w;
@@ -726,14 +819,15 @@ export class Soil {
     if (!this.h[u] || !this.h[v]) return out;
     const way = Math.round((Math.atan2(dx, dz) / (Math.PI * 2) + 1) * 255) & 255,
       brim = Math.min(this.h[u], this.h[v]),
-      a = !this.fixed[u],
-      b = !this.fixed[v];
+      a = !this.hard(u),
+      b = !this.hard(v);
     let moved = false,
       grip = 0;
     for (let q = -n; q <= n; q++) {
       const i = at(q);
-      if (this.fixed[i]) {
-        grip += this.paved[i] ? 0.9 - this.wet[i] * 0.25 : 0.75;
+      if (this.fixed[i] > 1 || (this.hard(i) && this.loose[i] < 0.004)) {
+        // Dirt from the site makes a street slippery.
+        grip += (this.paved[i] === 1 ? 0.9 - this.wet[i] * 0.25 : 0.75) - Math.min(0.3, this.loose[i] * 60);
         continue;
       }
       const w = this.wet[i],
@@ -863,7 +957,7 @@ export class Soil {
         const i = b * NODES + a,
           ex = a * D - x,
           ez = b * D - z;
-        if (this.fixed[i] || Math.abs(ex * dx + ez * dz) > D || Math.abs(ex * dz - ez * dx) > wide) continue;
+        if (this.fixed[i] > 1 || Math.abs(ex * dx + ez * dz) > D || Math.abs(ex * dz - ez * dx) > wide) continue;
         l.push(i);
         sum += this.h[i];
       }
@@ -911,7 +1005,7 @@ export class Soil {
   }
   /** Slides whatever is too steep, on the part of the site that moved. */
   private settle() {
-    const { h, loose, fixed, print, falls, grit, awake, stir, wet } = this;
+    const { h, loose, fixed, paved, print, falls, grit, awake, stir, wet } = this;
     let any = false,
       X0 = NODES,
       Z0 = NODES,
@@ -928,13 +1022,13 @@ export class Soil {
       for (let z = Math.max(1, w); z <= zz; z++)
         for (let x = Math.max(1, u); x <= xx; x++) {
           const i = z * NODES + x;
-          if (fixed[i]) continue;
+          if (fixed[i] > 1) continue;
           for (let n = 0; n < 4; n++) {
             const j = i + NEXT[n],
               d = h[i] - h[j],
               run = RUN[n];
             // Nothing slides on gentle ground: most samples stop here.
-            if ((d < 0 ? -d : d) < MUD * run * 0.8 || fixed[j]) continue;
+            if ((d < 0 ? -d : d) < MUD * run * 0.8 || fixed[j] > 1) continue;
             // Nor does ground in place, unless it is steep or soaked.
             if (loose[d > 0 ? i : j] < 1e-6 && (d < 0 ? -d : d) < run * 0.6 && wet[i] < 0.5) continue;
             const top = d > 0 ? i : j,
@@ -942,7 +1036,11 @@ export class Soil {
               up = d > 0 ? d : -d,
               // Crumbs run down at their own slope; the earth in place underneath stands much steeper.
               over = loose[top] > 1e-6 ? up - this.hold(top, false) * grit[top] * run : 0,
-              hard = up > run * 0.45 ? up - this.hold(top, true, up) * grit[top] * run : 0;
+              steep = up > run * 0.45 && !fixed[top] ? up - this.hold(top, true, up) * grit[top] * run : 0,
+              // Undermined, the edge of a street hangs for a while, then breaks off.
+              hung = steep > 0.02 && paved[top] === 1,
+              hard = paved[top] === 1 ? 0 : steep;
+            if (hung && this.rnd() < 0.02) this.tear(top, 4);
             if (over < 3e-4 && hard < 3e-4) continue;
             // What stands too steep does not melt: lumps of it come away and fall.
             if (hard > 0.012 && loose[top] < 0.02 && this.rnd() < 0.05 && this.clods.length < 700) {
@@ -1073,6 +1171,7 @@ export class Soil {
           side = (a * dz - b * dx) / long,
           j = i + b * NODES + a;
         if (side * side >= 1 || out > 6 || out < -thick * Math.sqrt(1 - side * side) || fixed[j]) continue;
+        if (this.paved[j] === 1) this.tear(j, 4);
         const take = Math.min((h[j] - floor) * (0.7 + 0.3 * this.grit[j]), drop * 0.55) * Math.sqrt(1 - side * side);
         if (take <= 0) continue;
         const bank = this.take(j, take) * AREA;
@@ -1274,7 +1373,7 @@ export class Soil {
           a = z * COARSE * NODES + from * COARSE,
           b = to[1] * COARSE * NODES + to[0] * COARSE;
         // Water never lifts what it would have to push uphill.
-        if (this.h[b] > this.h[a] || this.fixed[a] || this.fixed[b]) continue;
+        if (this.h[b] > this.h[a] || this.hard(a) || this.hard(b)) continue;
         const take = Math.min(0.0015, fast * 0.02 * dt * 4) * (this.loose[a] > 0.012 ? 1 : 0.12);
         this.tent(a, -take);
         this.tent(b, take);
@@ -1288,7 +1387,7 @@ export class Soil {
       for (let p = -R; p <= R; p++) {
         const j = i + q * NODES + p,
           v = by * (1 - Math.abs(p) / COARSE) * (1 - Math.abs(q) / COARSE);
-        if (this.fixed[j]) lost += v;
+        if (this.hard(j)) lost += v;
         else this.shift(j, v);
       }
     this.shift(i, lost);
@@ -1328,20 +1427,26 @@ export class Soil {
       }
   }
   /**
-   * Average rise of each cell of the site since arrival, row by row, once the earth has settled. This is all that goes
-   * back to the map.
+   * What the map keeps of the works: how much the ground rose at `n` measures along each side of a cell, cell after cell.
+   * Each one is the mean of the ground around it, so that no earth is lost on the way. Whatever lies on a street or
+   * against a house will be swept.
    */
-  rise(): Float32Array {
-    const out = new Float32Array(SITE * SITE);
-    for (let z = 0; z < SITE; z++)
-      for (let x = 0; x < SITE; x++) {
-        let s = 0;
-        for (let b = 0; b < FINE; b++)
-          for (let a = 0; a < FINE; a++) {
-            const i = (z * FINE + b) * NODES + x * FINE + a;
+  rise(n: number): Float32Array {
+    const out = new Float32Array(SITE * SITE * n * n),
+      step = FINE / n;
+    for (let z = 0; z < SITE * n; z++)
+      for (let x = 0; x < SITE * n; x++) {
+        let [s, m] = [0, 0];
+        for (let b = -step / 2; b < step / 2; b++)
+          for (let a = -step / 2; a < step / 2; a++) {
+            const [X, Z] = [x * step + a, z * step + b];
+            if (X < 0 || Z < 0) continue;
+            const i = Z * NODES + X;
             s += this.solid(i) - this.was[i];
+            m++;
           }
-        out[z * SITE + x] = s / (FINE * FINE);
+        const cell = Math.floor(z / n) * SITE + Math.floor(x / n);
+        out[cell * n * n + (z % n) * n + (x % n)] = s / m;
       }
     return out;
   }

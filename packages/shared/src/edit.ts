@@ -93,14 +93,15 @@ export function legs(x0: number, y0: number, x1: number, y1: number): [number, n
 // --- Hands on the machines ---
 /** Side, in cells, of the site shaped at the wheel of a digger. */
 export const HAND_SITE = 12;
-/** Average rise of a cell, in steps of height, from which the map takes one step. */
-const TAKES = 0.22;
-/**
- * Turns the fine relief of a site into whole steps of the map. A ditch narrower than a cell still counts, but never
- * twice: from one step on, plain rounding.
- */
-export const toSteps = (rise: number) => {
-  const a = Math.abs(rise),
-    n = a < TAKES ? 0 : Math.max(1, Math.round(a));
-  return rise < 0 ? 0 - n : n;
-};
+/** Measures of the ground along one side of a cell, as fine as the ground drawn on the map (view/round.ts). */
+export const DIG = 4;
+/** One unit of these measures, in cells: ten centimetres. And the deepest pit, or the highest heap. */
+export const DIG_UNIT = 0.01,
+  DIG_MAX = 300;
+/** Cubic metres behind one unit of one measure: a cell is ten metres wide for whoever stands on it. */
+export const DIG_M3 = 0.1 * (10 / DIG) ** 2;
+/** Fuel and lorries for a cubic metre moved by hand. */
+export const DIG_FUEL = 1.5;
+/** Share of the street of a cell torn away from which nothing is left of it, and of a building from which it is condemned. */
+export const RIPPED = 0.5,
+  CONDEMNED = 0.35;

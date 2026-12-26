@@ -151,8 +151,43 @@ describe('la terre se comporte comme de la terre', () => {
     const s = site(),
       vol = s.cut(4.5, 4.5, 0, 1, 0.3, 0.4, 1.85, 9);
     s.pour(8.5, 8.5, vol, 0.3, s.taken);
-    const r = s.rise();
-    expect(r.reduce((a, v) => a + v, 0)).toBeCloseTo(0, 3);
-    expect(r[8 * 12 + 8]).toBeGreaterThan(0.01);
+    const r = s.rise(4),
+      at = (x: number, z: number) => r.subarray((z * 12 + x) * 16, (z * 12 + x) * 16 + 16);
+    expect(r).toHaveLength(12 * 12 * 16);
+    // Each measure stands for a sixteenth of a cell.
+    expect(r.reduce((a, v) => a + v, 0) / 16).toBeCloseTo(0, 3);
+    expect(Math.min(...at(4, 4))).toBeLessThan(-0.02);
+    expect(Math.max(...at(8, 8))).toBeGreaterThan(0.02);
+    expect(Math.max(...at(1, 10).map(Math.abs))).toBeLessThan(0.001);
+  });
+  describe('une rue est une croûte dure', () => {
+    /** Tarmac over the left half of the site, three centimetres above the lawn. */
+    const street = () => site({ deck: (x) => (x < 6 ? 2.003 : -99) }),
+      sum = (l: ArrayLike<number>) => Array.from(l).reduce((a, v) => a + v, 0);
+    it('la terre versée reste dessus, et un pneu ne l’abîme pas', () => {
+      const s = street(),
+        before = s.mass();
+      s.pour(4, 6, 0.004, 0.12, 0.3);
+      run(s, 60);
+      expect(s.y(4, 6)).toBeGreaterThan(2.03);
+      expect(s.mass() - before).toBeCloseTo(0.004, 4);
+      for (let k = 0; k < 60; k++) s.press(2 + k * 0.02, 3, 1, 0, 350, 0.035, 2);
+      expect(sum(s.broken())).toBe(0);
+      expect(s.y(2.6, 3)).toBeCloseTo(2.003, 3);
+    });
+    it('les dents d’un godet l’arrachent là où elles passent, et rien ne se perd', () => {
+      const s = street(),
+        before = s.mass();
+      let load = 0;
+      for (let k = 0; k < 30; k++) load += s.cut(4, 5.6 + k * 0.03, 0, 1, 0.09, 0.1, 1.93, 9, 0.004);
+      run(s, 60);
+      const gone = s.broken();
+      expect(load).toBeGreaterThan(0.002);
+      expect(s.mass() + load).toBeCloseTo(before, 3);
+      expect(sum(gone)).toBeGreaterThan(0.1);
+      // Only there: the rest of the street is whole.
+      expect(gone[6 * 12 + 1]).toBe(0);
+      expect(gone[2 * 12 + 4]).toBe(0);
+    });
   });
 });

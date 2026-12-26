@@ -356,7 +356,7 @@ export class Vehicle implements Host {
     this.balance();
     this.pose(q, dt);
     this.ground(soil);
-    this.walls(blocked);
+    this.walls(blocked, dt);
     this.stones(soil, dt);
     this.arm?.order(this.arming || this.kind === 'shovel' ? q : {}, this.lifted());
     this.front?.order(this.arming ? {} : q);
@@ -661,8 +661,33 @@ export class Vehicle implements Host {
     ];
     for (const [o, b] of low) plane(o, soil, b.at(o.l));
   }
+  /**
+   * Masonry in the way: `work` kilojoules at a place, pushed towards `dx, dz`; all in cells. True when it gave way.
+   * Without it, or when it always says no, a wall is a wall.
+   */
+  batter: ((x: number, z: number, y: number, work: number, dx: number, dz: number) => boolean) | null = null;
+  /** Point of the breaker on a wall: it bites a hand's breadth around, and forward. */
+  chisel(p: V3, work: number): boolean {
+    if (!this.solid || !this.batter || !this.arm) return false;
+    const elbow = this.body.at(this.arm.local(this.arm.joints().elbow)),
+      d = [p[0] - elbow[0], p[2] - elbow[2]],
+      n = Math.hypot(d[0], d[1]) || 1;
+    for (const [out, up] of [
+      [0.12, 0],
+      [0.3, 0],
+      [0.15, -0.2],
+      [0, -0.3],
+      [0.15, 0.2],
+    ]) {
+      const [x, z, y] = [p[0] + (d[0] / n) * out, p[2] + (d[1] / n) * out, p[1] + up].map(cells);
+      if (!this.solid(x, z, y)) continue;
+      if (work) this.batter(x, z, y, work, d[0] / n, d[1] / n);
+      return true;
+    }
+    return false;
+  }
   /** Houses, walls, deep water, other machines. */
-  private walls(blocked: Blocked) {
+  private walls(blocked: Blocked, dt: number) {
     this.hits.length = 0;
     const [w, , l] = this.spec.size,
       half = this.front?.s.kind === 'blade' ? this.front.s.wide / 2 : w / 2,
@@ -701,12 +726,25 @@ export class Vehicle implements Host {
       if (!a && !b) [a, b] = [this.body.p[0] - p[0], this.body.p[2] - p[2]];
       const n = Math.hypot(a, b) || 1,
         w: V3 = [a / n, 0, b / n];
-      if (dot(this.body.speed(p), w) < -0.6) this.knock('wall', p, 0.6);
+      const into = -dot(this.body.speed(p), w);
+      if (into > 0.6) this.knock('wall', p, 0.6);
+      // What it had gathered hits at once; then the engine leans on the wall, a third of a metre a second.
+      const lean = this.orders.go || this.orders.left || this.orders.right ? 0.55 * 9.81 * 0.35 * dt : 0,
+        work = (this.body.m * (0.5 * Math.max(0, into) ** 2 + lean)) / 1000;
+      if (work > 0.02 && this.batter?.(X, Z, cells(p[1]), work, -w[0], -w[2])) {
+        for (const k of [0, 2]) this.body.v[k] *= 0.88;
+        this.knock('wall', p, 0.7);
+        return;
+      }
       this.hits.push({ p, n: w });
     });
   }
   /** Is there a wall, or another machine, at this place and height? All in cells. Set by whoever owns the site. */
   solid: ((x: number, z: number, y: number) => boolean) | null = null;
+  /** Where its tools are, in metres of the site. */
+  reach(): V3[] {
+    return this.tips().map((p) => this.body.at(p));
+  }
   /** What reaches out of the machine, seen from it: joints and lip of its tools. */
   private tips(): V3[] {
     const a = this.arm,
@@ -728,11 +766,27 @@ export class Vehicle implements Host {
   }
   /** A tool that has just met something hard goes back where it was, and its oil stops. */
   private clash(was: number[]) {
-    if (!this.solid || !this.tips().some((p) => this.touches(p))) return;
+    if (!this.solid) return;
+    const tips = this.tips(),
+      met = tips.filter((p) => this.touches(p));
+    if (!met.length) return;
     const now = this.stance();
     this.stance(was);
+    const old = this.tips();
     // It was in there already: let it out.
-    if (this.tips().some((p) => this.touches(p))) return void this.stance(now);
+    if (old.some((p) => this.touches(p))) return void this.stance(now);
+    // The strength of its rams, over the way it would have gone: masonry gives in before steel does.
+    let held = false;
+    for (const p of met) {
+      const [a, b] = [this.body.at(p), this.body.at(old[tips.indexOf(p)])],
+        d = [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+        far = Math.max(0.007, Math.hypot(d[0], d[1], d[2])),
+        n = Math.hypot(d[0], d[2]) || 1;
+      if (this.batter?.(cells(a[0]), cells(a[2]), cells(a[1]), (this.body.m * 6.5 * far) / 1000, d[0] / n, d[2] / n))
+        this.knock('wall', a, 0.6);
+      else held = true;
+    }
+    if (!held) return void this.stance(now);
     for (const m of [this.arm?.m, this.front?.m, this.boom?.m].flatMap((q) =>
       q ? (Object.values(q) as Move[]) : [],
     )) {

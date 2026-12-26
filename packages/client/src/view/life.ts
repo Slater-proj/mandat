@@ -484,6 +484,8 @@ export class Life {
     if (f.k === 'nuke') return this.rockets.nuke(f.x, f.y, sec);
     if (f.k === 'launch') return this.rockets.launch(f.x, f.y, sec, f.r);
     if ((f.k === 'collapse' || f.k === 'raze') && f.id) {
+      // Brought down by the player, blow after blow: it does not fall a second time.
+      if (this.v.razed.delete(f.id)) return void S.fallen.delete(f.id);
       this.ruins.fall(f.id, performance.now() / 1000, f.k === 'raze');
       return;
     }

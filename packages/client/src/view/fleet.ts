@@ -361,8 +361,9 @@ const MODELS = {
       .box(-0.03, 0.079, -0.07, 0.032, 0.018, 0.036, '#6f8c4a');
   },
   van: (k) => {
-    box(k, 0.29, 0.128, '#ffffff');
-    k.box(0, 0.026, -0.1455, 0.004, 0.094, 0.002, DARK);
+    // As long as a car: it parks in the same places.
+    box(k, 0.276, 0.128, '#ffffff');
+    k.box(0, 0.026, -0.1385, 0.004, 0.094, 0.002, DARK);
   },
   camper: (k) => {
     box(k, 0.33, 0.142, '#f1ede2', 0.052);

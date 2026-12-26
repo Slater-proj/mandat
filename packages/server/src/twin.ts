@@ -51,6 +51,7 @@ export async function twin(w: World, city: number, cmd: Command, alive = () => t
         q.freshNews = [];
         q.dirtyCells.clear();
         q.greened.clear();
+        q.freshDigs.clear();
         q.dirtyBuildings.clear();
         q.removed = [];
         if (performance.now() - last > SLICE) {

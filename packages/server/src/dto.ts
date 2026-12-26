@@ -1,6 +1,6 @@
 /** Translates the internal world into what the client sees. Never expose another city's secrets here. */
 
-import type { SagaDTO, WeatherDTO } from '@mandat/shared';
+import type { SagaDTO, ShapedDTO, WeatherDTO } from '@mandat/shared';
 import {
   type AgentDTO,
   ARTICLE_IDS,
@@ -757,6 +757,12 @@ export function people(w: World, city: number, q: string): { list: PersonLine[];
   l.sort((a, b) => (b.tag ? 1 : 0) - (a.tag ? 1 : 0) || a.name.localeCompare(b.name));
   return { list: l.slice(0, 80), total: l.length };
 }
+/** Ground shaped by the machines in these cells: no measure where it was levelled again. */
+export const digsDTO = (w: World, l: Iterable<number>): ShapedDTO[] =>
+  [...l].map((i) => {
+    const d = w.digs.get(i);
+    return [i, d?.[0] ?? [], d?.[1] ?? 0];
+  });
 export function layer(w: World, id: string): Uint8Array | null {
   // Land prices have no table of their own: they follow attractiveness and the local market.
   if (id === 'price') return Uint8Array.from(w.value, (_, i) => (w.owner[i] ? Math.min(160, landPrice(w, i) / 14) : 0));

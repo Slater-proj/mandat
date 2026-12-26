@@ -20,7 +20,7 @@ import { MAP, MAX_H } from './constants.ts';
 import { MAX_BEND, MAX_COURSE, SHAPE_KEYS, type Shape } from './course.ts';
 import type { CraftDTO, CraftId, TalentId } from './crafts.ts';
 import { CREED_LINES, type CreedDTO } from './creeds.ts';
-import { BRUSH_KEYS, HAND_SITE, MAX_BRUSH, NET_KEYS, RAZE_KEYS } from './edit.ts';
+import { BRUSH_KEYS, DIG, DIG_MAX, HAND_SITE, MAX_BRUSH, NET_KEYS, RAZE_KEYS } from './edit.ts';
 import { HALL_YARDS, HALLS, type Work } from './evolve.ts';
 import { FEAST_WAYS, type FeastDTO } from './feasts.ts';
 import { type FinanceDTO, LENDER_KEYS } from './finance.ts';
@@ -160,12 +160,43 @@ export const Command = z.discriminatedUnion('k', [
     /** Same number for a whole stroke: undone in one go. */
     stroke: z.number().int().min(0).max(1e9).optional(),
   }),
-  /** Relief shaped at the wheel of a digger: change of height of each cell of the site, row by row. */
+  /** What a machine did on its site: see `DIG`. Cells are counted row by row from the corner of the site. */
   z.object({
     k: z.literal('earth'),
     x: c,
     y: c,
-    d: z.array(z.number().int().min(-MAX_H).max(MAX_H)).length(HAND_SITE * HAND_SITE),
+    /** Change of height at each measure: all those of a cell, then the next cell. Only cells that moved: [cell, measures]. */
+    d: z
+      .array(
+        z.tuple([
+          z
+            .number()
+            .int()
+            .min(0)
+            .max(HAND_SITE ** 2 - 1),
+          z.array(z.number().int().min(-DIG_MAX).max(DIG_MAX)).length(DIG * DIG),
+        ]),
+      )
+      .max(HAND_SITE ** 2),
+    /** Streets torn open: [cell, percent]. */
+    r: z
+      .array(
+        z.tuple([
+          z
+            .number()
+            .int()
+            .min(0)
+            .max(HAND_SITE ** 2 - 1),
+          z.number().int().min(1).max(100),
+        ]),
+      )
+      .max(HAND_SITE ** 2)
+      .optional(),
+    /** Buildings bitten into: [building, percent on the ground]. */
+    b: z
+      .array(z.tuple([z.number().int(), z.number().int().min(1).max(100)]))
+      .max(40)
+      .optional(),
     /** Cells whose trees were knocked down. */
     f: z
       .array(
@@ -1404,6 +1435,8 @@ export interface TwinDTO {
   /** Average difference made by the decision; `sure` when every pair of futures agrees on its direction. */
   gaps: { k: TwinKey; v: number; sure: boolean }[];
 }
+/** Ground of a cell shaped by the machines: its measures (see `DIG`), and the day. No measure: it is as it was. */
+export type ShapedDTO = [number, number[], number];
 export type ServerMsg =
   | { t: 'twin'; r: TwinDTO }
   | { t: 'counsel'; r: CounselDTO }
@@ -1436,6 +1469,8 @@ export type ServerMsg =
         surf: string;
         wood: string;
         lawn: string;
+        /** Ground shaped by the machines. */
+        digs: ShapedDTO[];
       };
       /** Names of the region, and the course of its mountain streams. */
       places: PlaceDTO[];
@@ -1467,7 +1502,7 @@ export type ServerMsg =
   /** Another game is on: load the page again, and come back with this pass. */
   | { t: 'move'; pass: string }
   | { t: 'tick'; tick: number; ms: number; speed: number; sky: SkyDTO; trips: TripDTO[] }
-  | { t: 'map'; cells: number[]; up: BuildingDTO[]; rm: number[] }
+  | { t: 'map'; cells: number[]; up: BuildingDTO[]; rm: number[]; digs?: ShapedDTO[] }
   | {
       t: 'cities';
       cities: CityDTO[];

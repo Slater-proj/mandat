@@ -203,7 +203,11 @@ export class Ways {
     for (const p of stretches(this.roads, ways)) mark(p, 0.3, false);
     for (const p of stretches(this.tracks, tracksFrom)) mark(p, 0.24, true);
   }
-  /** Rails and roads vanish together when one looks underground. */
+  /** What wheels run on: beds, tarmac, ballast. */
+  get decks(): T.BufferGeometry[] {
+    return [this.base, this.tar, this.stone].map((m) => m.geometry);
+  }
+  /** Sleepers are too thin to be seen from high up. */
   far(zoom: number) {
     this.ties.visible = zoom < 50;
   }

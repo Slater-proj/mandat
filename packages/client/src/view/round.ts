@@ -82,6 +82,40 @@ export function* rounding(
   return curved;
 }
 
+/**
+ * Holes and heaps left by the machines, on top of the relief: one measure for each sample of `out`. Next to a street or a
+ * house (`built`) the ground keeps its level. Cells that moved are drawn finely.
+ */
+export function carve(
+  out: Float32Array,
+  curved: Uint8Array,
+  n: number,
+  digs: Map<number, number[]>,
+  unit: number,
+  built: (i: number) => boolean,
+) {
+  const F = n * STEPS + 1;
+  for (const [i, l] of digs) {
+    const [x, z] = [i % n, Math.floor(i / n)],
+      side = (a: number, b: number) => x + a >= 0 && z + b >= 0 && built(i + a + b * n);
+    if (built(i)) continue;
+    // Samples on the edge belong to both sides: a street never loses its shoulder.
+    const [left, top, corner] = [side(-1, 0), side(0, -1), side(-1, -1)];
+    for (let q = 0; q < STEPS; q++)
+      for (let p = 0; p < STEPS; p++) {
+        if ((!p && left) || (!q && top) || (!p && !q && corner)) continue;
+        out[(z * STEPS + q) * F + x * STEPS + p] += l[q * STEPS + p] * unit;
+      }
+    for (const [a, b] of [
+      [0, 0],
+      [-1, 0],
+      [0, -1],
+      [-1, -1],
+    ])
+      if (x + a >= 0 && z + b >= 0) curved[i + a + b * n] = 1;
+  }
+}
+
 /** Drawing of a block of cells: thirty-two triangles where it curves, two where it does not. */
 export function block(h: Float32Array, curved: Uint8Array, n: number, x0: number, z0: number, size: number) {
   const F = n * STEPS + 1,

@@ -2,17 +2,35 @@
  * Hands on the controls: the town seen from a digger, from a car or on foot. The simulation goes on around; it only
  * hears about the result, once the player gives the wheel back.
  */
-import { type Command, cx, cy, EARTH, HAND_SITE, idx, inMap, LEAD, MAP, toSteps, UNITS } from '@mandat/shared';
+import {
+  type Command,
+  cx,
+  cy,
+  DIG,
+  DIG_FUEL,
+  DIG_M3,
+  DIG_MAX,
+  DIG_UNIT,
+  HAND_SITE,
+  idx,
+  inMap,
+  LEAD,
+  MAP,
+  RIPPED,
+  taken,
+  UNITS,
+} from '@mandat/shared';
 import * as T from 'three';
 import type { Bulk } from '../drive/bulk.ts';
 import { Car, KMH, type Streets, Walker } from '../drive/car.ts';
 import { Pads } from '../drive/input.ts';
 import { Motor } from '../drive/motor.ts';
 import { type Level, measure, type Power } from '../drive/power.ts';
-import { SITE, Soil } from '../drive/soil.ts';
+import { FINE, NODES, SITE, Soil } from '../drive/soil.ts';
 import { MACHINES, type Machine } from '../drive/specs.ts';
 import { ask, isGod, notify, S, toast } from '../state.ts';
 import type { Kind, Who } from './cast.ts';
+import { bare, lay } from './decks.ts';
 import { Dust } from './dust.ts';
 import { Fighter, type Scope } from './fighter.ts';
 import { TEAM } from './life.ts';
@@ -26,11 +44,7 @@ import { type Cab, type Thumb, Yard } from './yard.ts';
 
 /** Height of one step of the map, in the units of the picture. */
 const HS = 0.34,
-  SEA = 2.55 * HS,
-  /** Part of the price a mayor saves by driving: same figure as the server. */
-  BY_HAND = 0.4,
-  /** The player sets the shape, the crew finishes the volume: a real bucket would take a week to move a hill of the map. */
-  CREW = 8;
+  SEA = 2.55 * HS;
 export type Eye = 'chase' | 'seat';
 export interface Dash {
   kind: 'digger' | 'car' | 'foot' | 'war';
@@ -41,9 +55,12 @@ export interface Dash {
   machine: Machine;
   /** Gauges and levers of the machine, null elsewhere. */
   cab: Cab | null;
+  /** Cubic metres raised and dug, fuel, cells of street torn away, and how much of the worst hit house is down (%). */
   up: number;
   down: number;
   cost: number;
+  ripped: number;
+  razed: number;
   eye: Eye;
   busy: boolean;
   /** Machines on this site. */
@@ -447,13 +464,14 @@ export class Pilot {
         if (x < 0 || z < 0 || x >= SITE || z >= SITE) return true;
         const i = at(x, z);
         return (
-          !!(S.at[i] || S.road[i] || S.rail[i] || S.wall[i]) || !(isGod() || S.owner[i] === (S.me?.city ?? -1) + 1)
+          !!(S.at[i] || S.rail[i] || S.wall[i] || (S.road[i] && taken(S.span[i]))) ||
+          !(isGod() || S.owner[i] === (S.me?.city ?? -1) + 1)
         );
       },
       fits: [number, number, number][] = [];
     for (let z = 1; z < SITE - 1; z++)
       for (let x = 1; x < SITE - 1; x++)
-        if (!locked(x, z) && this.v.yAt(x0 + x + 0.5, z0 + z + 0.5) > SEA)
+        if (!locked(x, z) && !S.road[at(x, z)] && this.v.yAt(x0 + x + 0.5, z0 + z + 0.5) > SEA)
           fits.push([x, z, Math.hypot(x + 0.5 - SITE / 2, z + 0.5 - SITE / 2)]);
     if (fits.length < 6) return 'Pas assez de terrain libre ici : centrez la vue sur un terrain vide de votre ville';
     fits.sort((a, b) => a[2] - b[2]);
@@ -466,9 +484,12 @@ export class Pilot {
       rain = /rain|storm|drizzle/.test(S.weather.kind);
     this.x0 = x0;
     this.z0 = z0;
+    // Streets are where their drawing says: a machine rolls on the very tarmac one sees.
+    const laid = bare();
+    for (const g of this.v.ways.decks) lay(laid, g, x0, z0, (x, y, z) => Math.abs(y - this.v.yAt(x, z)) < 0.12);
     this.soil = new Soil({
       ground: (x, z) => this.v.yAt(x0 + x, z0 + z),
-      paved: (x, z) => x >= 0 && z >= 0 && x < SITE && z < SITE && !!(S.road[at(x, z)] || S.rail[at(x, z)]),
+      deck: (x, z) => laid[Math.round(z * FINE) * NODES + Math.round(x * FINE)],
       locked,
       sea: SEA + uni.flood.value * HS,
       wet: rain ? 0.6 : 0.18,
@@ -600,6 +621,8 @@ export class Pilot {
       up: 0,
       down: 0,
       cost: 0,
+      ripped: 0,
+      razed: 0,
       eye: 'chase',
       busy: false,
       fleet: [],
@@ -631,9 +654,34 @@ export class Pilot {
     this.settle();
     notify();
   }
-  /** Change of each cell, in steps of the map, as the server will read it. */
-  private steps() {
-    return Array.from(this.soil!.rise(), (r) => toSteps((r * CREW) / HS));
+  /** What the site has become, as the map will show it: earth moved, streets torn open, houses bitten into. */
+  private works() {
+    const soil = this.soil!,
+      rise = soil.rise(DIG),
+      share = (v: number) => Math.min(100, Math.round(v * 100)),
+      d: [number, number[]][] = [],
+      r: [number, number][] = [],
+      b: [number, number][] = [];
+    for (let n = 0; n < HAND_SITE ** 2; n++) {
+      const l = Array.from(rise.subarray(n * DIG * DIG, (n + 1) * DIG * DIG), (v) =>
+        Math.max(-DIG_MAX, Math.min(DIG_MAX, Math.round(v / DIG_UNIT))),
+      );
+      if (l.some(Boolean)) d.push([n, l]);
+    }
+    soil.broken().forEach((v, n) => {
+      if (share(v)) r.push([n, share(v)]);
+    });
+    for (const [id, q] of this.yard!.wrecks) if (share(q.down)) b.push([id, share(q.down)]);
+    return { d, r, b };
+  }
+  /** Whatever a machine knocked over stays on the ground, even when the street is drawn again. */
+  fell() {
+    this.yard?.topple.hide();
+  }
+  /** Is this cell of the site open ground? What lies on a street or in a house stays out of the accounts. */
+  private unbuilt(n: number) {
+    const i = idx(this.x0 + (n % HAND_SITE), this.z0 + ((n / HAND_SITE) | 0));
+    return !S.road[i] && !S.at[i] && !S.rail[i] && !S.wall[i];
   }
   /** End of the ride. `keep`: the relief goes to the map, or the resident pushes the nearest door. */
   finish(keep: boolean) {
@@ -642,13 +690,13 @@ export class Pilot {
     if (!keep || this.war) return this.close();
     let c: Extract<Command, { k: 'earth' | 'leave' }>;
     if (this.soil) {
-      const steps = this.steps(),
+      const w = this.works(),
         f = [...this.site!.felled].map((i) => (cy(i) - this.z0) * HAND_SITE + cx(i) - this.x0);
-      if (!steps.some(Boolean) && !f.length) {
+      if (!w.d.some(([n]) => this.unbuilt(n)) && !w.r.length && !w.b.length && !f.length) {
         toast('Le relief n’a pas assez changé : la carte reste comme elle était');
         return this.close();
       }
-      c = { k: 'earth', x: this.x0, y: this.z0, d: steps, f };
+      c = { k: 'earth', x: this.x0, y: this.z0, ...w, f };
     } else {
       const p = this.walker ?? this.car!;
       c = { k: 'leave', id: this.who, x: Math.floor(p.x), y: Math.floor(p.z) };
@@ -658,21 +706,16 @@ export class Pilot {
     notify();
     ask(c, (ok) => {
       d.busy = false;
-      // Bare earth stays visible on the map for a while, like any fresh ground.
-      if (ok && c.k === 'earth')
-        c.d.forEach((v, n) => {
-          const i = idx(c.x + (n % HAND_SITE), c.y + ((n / HAND_SITE) | 0));
-          if (v && !S.road[i] && !S.at[i]) S.scar[i] = Math.max(S.scar[i], 150);
-        });
-      if (ok && this.dash === d) this.close();
+      if (ok && this.dash === d) this.close(true);
       notify();
     });
   }
-  close() {
+  /** `kept`: the town hall took note of the works. */
+  close(kept = false) {
     const p = this.place();
     this.site?.dispose();
     if (this.yard) this.v.scenery?.site(null);
-    this.yard?.dispose();
+    this.yard?.dispose(kept);
     this.war?.dispose();
     this.saloon?.dispose();
     this.saloon = null;
@@ -845,13 +888,17 @@ export class Pilot {
       }
       if (sec - this.tally > 0.5) {
         this.tally = sec;
-        const l = this.steps();
-        d.up = l.reduce((s, q) => s + Math.max(0, q), 0);
-        d.down = l.reduce((s, q) => s - Math.min(0, q), 0);
-        d.cost = Math.round(
-          (d.down * EARTH.dig + Math.min(d.up, d.down) * EARTH.reuse + Math.max(0, d.up - d.down) * EARTH.fill) *
-            BY_HAND,
-        );
+        const w = this.works();
+        d.up = d.down = 0;
+        for (const [n, l] of w.d)
+          if (this.unbuilt(n))
+            for (const v of l) {
+              if (v > 0) d.up += v * DIG_M3;
+              else d.down -= v * DIG_M3;
+            }
+        d.cost = isGod() ? 0 : Math.round((d.up + d.down) * DIG_FUEL);
+        d.ripped = w.r.filter(([, v]) => v >= RIPPED * 100).length;
+        d.razed = Math.max(0, ...w.b.map(([, v]) => v));
         notify();
       }
     } else {

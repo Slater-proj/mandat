@@ -18,6 +18,8 @@ export interface Host {
   rnd: () => number;
   /** Something firm was struck, for the ear and the eye. */
   knock(k: 'stone' | 'steel' | 'wall', p: V3, size: number): void;
+  /** A blow of the breaker against masonry, in kilojoules. False: nothing there. */
+  chisel?(p: V3, work: number): boolean;
 }
 /** Something held by a claw or a hook: a block, a trunk. */
 export interface Held {
@@ -307,11 +309,14 @@ export class Arm {
   }
   /** The breaker: ten blows a second once it is pressed on something. */
   private strike(soil: Soil, dt: number, h: Host, tip: V3, under: number) {
-    const on =
-      (this.q.act ?? 0) > 0.5 && (under > 0.01 || soil.near3(cells(tip[0]), cells(tip[1]), cells(tip[2]), 0.012));
+    const wall = !!h.chisel?.(tip, 0),
+      on =
+        (this.q.act ?? 0) > 0.5 &&
+        (wall || under > 0.01 || soil.near3(cells(tip[0]), cells(tip[1]), cells(tip[2]), 0.012));
     this.beat = on ? this.beat + dt * 9 : 0;
     if (!on || Math.floor(this.beat) === Math.floor(this.beat - dt * 9)) return;
     h.knock('steel', tip, 0.5);
+    if (wall) h.chisel?.(tip, 9);
     const s = soil.near3(cells(tip[0]), cells(tip[1]), cells(tip[2]), 0.02);
     if (s && h.rnd() < 0.09) soil.split(s);
     soil.loosen(cells(tip[0]), cells(tip[2]), 0.036, cells(under + 0.12));

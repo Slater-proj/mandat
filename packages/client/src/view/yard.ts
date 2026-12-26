@@ -2,7 +2,7 @@
  * The building site under the hands of the player: who sits in which machine, what each lever does, what is heard and
  * seen when steel meets earth. The physics is in `drive/`, the models in `rigs.ts`; the pilot opens and closes the site.
  */
-import { idx, isGreen, MAP } from '@mandat/shared';
+import { type BuildingDTO, CONDEMNED, idx, isGreen, MAP } from '@mandat/shared';
 import * as T from 'three';
 import type { Bulk } from '../drive/bulk.ts';
 import { cap, help, layout, orders, type Seat, type Tap } from '../drive/controls.ts';
@@ -14,11 +14,13 @@ import { SITE, type Soil } from '../drive/soil.ts';
 import { GEARS, type Gear, HITCHES, type Hitch, type Machine, SPECS } from '../drive/specs.ts';
 import { type Grab, type Held, holdStone } from '../drive/tools.ts';
 import { KILO, Vehicle } from '../drive/vehicle.ts';
-import { notify, S, toast } from '../state.ts';
+import { isGod, notify, S, toast } from '../state.ts';
 import type { Dust } from './dust.ts';
 import { Rig } from './rigs.ts';
 import type { Site } from './site.ts';
+import { Topple } from './topple.ts';
 import type { View } from './view.ts';
+import { Wreck } from './wreck.ts';
 
 export type Thumb = 'lx' | 'ly' | 'rx' | 'ry';
 /** What the screen tells about the machine. */
@@ -72,6 +74,13 @@ const STEPS: Record<string, string[]> = {
   ],
   crane: ['X : passez à la flèche', 'Sortez les stabilisateurs', 'Amenez le crochet sur un rocher et accrochez'],
 };
+const AROUND = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ],
+  cell = (X: number, Z: number) => idx(clamp(Math.floor(X), 0, MAP - 1), clamp(Math.floor(Z), 0, MAP - 1));
 const GEAR_LIST = Object.keys(GEARS) as Gear[],
   HITCH_LIST = Object.keys(HITCHES) as Hitch[];
 
@@ -101,6 +110,7 @@ export class Yard {
     kind: Machine,
     at: [number, number, number],
   ) {
+    this.topple = new Topple(v.scene, () => v.upright);
     this.me = this.bring(kind, at);
   }
   /** Parks a machine on the site. `at`: place and heading. */
@@ -238,15 +248,23 @@ export class Yard {
   run(dt: number) {
     const m = this.me.d,
       s = this.soil,
-      built = (x: number, z: number) => {
+      /** Masonry at a place, between two heights in cells. A building that was hit is what is left of it. */
+      built = (x: number, z: number, low: number, high: number) => {
         const [X, Z] = [this.x0 + x, this.z0 + z],
-          i = idx(clamp(Math.floor(X), 0, MAP - 1), clamp(Math.floor(Z), 0, MAP - 1));
+          i = cell(X, Z);
+        for (const q of this.wrecks.values()) if (q.stands(X, Z, low, high)) return true;
+        if (S.wall[i]) return true;
+        if (this.wrecks.has(S.at[i])) return false;
         // Awnings and porches reach out of their plot: the plans of the models know.
         return (
-          !!(S.at[i] && !isGreen(S.buildings.get(S.at[i])?.type ?? '')) || S.wall[i] > 0 || this.v.walls.solid(X, Z)
+          !!(S.at[i] && !isGreen(S.buildings.get(S.at[i])?.type ?? '')) ||
+          (!this.beside(X, Z) && this.v.walls.solid(X, Z))
         );
       },
-      wall = (x: number, z: number) => built(x, z) || s.depth(x, z) > 0.2,
+      wall = (x: number, z: number) => {
+        const y = s.y(x, z);
+        return built(x, z, y + 0.05, y + 0.26) || s.depth(x, z) > 0.2;
+      },
       /** Another machine stands there: how high it reaches, in cells above its own feet. 0: nobody. */
       other = (x: number, z: number, room: number) => {
         for (const { d } of this.fleet) {
@@ -265,15 +283,137 @@ export class Yard {
       },
       // Machines do not drive through each other.
       busy = (x: number, z: number) => wall(x, z) || other(x, z, 0.15) > -9;
-    m.solid = (x, z, y) => (built(x, z) && y < s.y(x, z) + 1.5) || y < other(x, z, 0);
+    m.solid = (x, z, y) => (y < s.y(x, z) + 6 && built(x, z, y - 0.01, y + 0.01)) || y < other(x, z, 0);
+    m.batter = (x, z, y, work, dx, dz) => this.batter(x, z, y, work, dx, dz);
     m.assist = S.opts.assist !== false;
     m.step(s, this.read(dt), dt, busy);
     for (const f of this.fleet) if (f.d !== m) f.d.step(s, {}, dt, wall);
     s.step(dt, /storm/.test(S.weather.kind) ? 0.006 : /rain/.test(S.weather.kind) ? 0.003 : 0);
     this.woods(dt, m);
+    this.furniture(dt, m);
+    this.falling(dt);
     this.heard(m);
     this.smoke(m);
     this.teach(m);
+  }
+  /** Buildings a machine has bitten into, by id. */
+  readonly wrecks = new Map<number, Wreck>();
+  readonly topple: Topple;
+  private refused = new Set<number>();
+  /** Beside a building that is being torn down, its old plan no longer counts. */
+  private beside(X: number, Z: number) {
+    for (const q of this.wrecks.values()) if (Math.hypot(X - q.at.x, Z - q.at.z) < q.reach) return true;
+    return false;
+  }
+  /** Why this building may not be touched, or nothing. The server has the last word when the work is handed in. */
+  private barred(b: BuildingDTO): string {
+    if (!isGod() && b.city !== S.me?.city) return 'Ce bâtiment n’est pas dans votre ville';
+    if (b.type === 'hall') return 'On ne démolit pas la mairie';
+    if (b.l) return 'Bâtiment classé : il faut d’abord le déclasser';
+    if (b.st === 1) return 'Un chantier est en cours ici : ses ouvriers sont à l’intérieur';
+    return '';
+  }
+  /** Steel against masonry. The first blow turns the house into what it is made of. */
+  private batter(x: number, z: number, y: number, work: number, dx: number, dz: number): boolean {
+    const [X, Z] = [this.x0 + x, this.z0 + z];
+    let id = S.at[cell(X, Z)];
+    // A porch over the pavement belongs to the nearest house.
+    if (!id || isGreen(S.buildings.get(id)?.type ?? ''))
+      for (const [a, b] of AROUND) id ||= S.at[cell(X + a * 0.35, Z + b * 0.35)];
+    const all = [this.wrecks.get(id), ...this.wrecks.values()].filter((q) => !!q);
+    if (id && !this.wrecks.has(id)) {
+      const q = this.break(id);
+      if (q) all.unshift(q);
+    }
+    const from = this.soil.y(x, z) + 0.05;
+    for (const q of all)
+      for (const h of [y, y + 0.05, y - 0.05, from, from + 0.1, from + 0.2])
+        if (q.block(X, h, Z) >= 0) return q.strike(X, h, Z, work, dx, dz, this.soil);
+    return false;
+  }
+  private break(id: number): Wreck | null {
+    const b = S.buildings.get(id);
+    if (!b || this.refused.has(id)) return null;
+    const why = this.barred(b),
+      shape = why ? null : this.v.shape(id);
+    if (!shape || !this.site) {
+      this.refused.add(id);
+      if (why) toast(why, true);
+      return null;
+    }
+    const q = new Wreck(
+      shape,
+      { x: b.x + b.n / 2, y: this.v.yBase(b.x, b.y, b.n), z: b.y + b.n / 2, id },
+      { x: this.x0, z: this.z0 },
+      this.v.shell(),
+      { value: this.site.torn },
+      // A tower of concrete is not a cottage of bricks.
+      1 + Math.min(2, (b.lv - 1) * 0.35 + (b.n - 1) * 0.15),
+    );
+    this.v.raze(id);
+    this.v.scene.add(q.mesh);
+    this.wrecks.set(id, q);
+    toast('Démolition commencée : les occupants sont évacués');
+    return q;
+  }
+  /** What comes down: seen, heard, felt. */
+  private falling(dt: number) {
+    for (const [id, q] of this.wrecks) {
+      const hit = q.update(dt, this.soil);
+      if (hit > 0.02) {
+        this.thump(120 + Math.random() * 90, Math.min(1, 0.25 + hit), 0.35, {
+          x: q.at.x - this.x0,
+          z: q.at.z - this.z0,
+        });
+        this.v.jolt(Math.min(0.06, hit * 0.06));
+      }
+      for (const [x, y, z, k] of q.dust)
+        this.dust.puff({
+          ...{ x, y: y + 0.02, z, vx: Math.random() * 0.24 - 0.12, vy: 0.04 + Math.random() * 0.08 },
+          ...{ vz: Math.random() * 0.24 - 0.12, life: 1.6 + Math.random() * 1.6, from: 0.05, to: 0.3 + k * 0.35 },
+          ...{ alpha: 0.32, c: [0.72, 0.68, 0.62] as [number, number, number] },
+        });
+      q.dust.length = 0;
+      // Nothing left to hold: the plot is ground like any other.
+      if (!q.cleared && q.down > 0.9) {
+        q.cleared = true;
+        const b = S.buildings.get(id);
+        this.soil.free((x, z) => S.at[cell(this.x0 + x + 0.5, this.z0 + z + 0.5)] === id || !b);
+      }
+    }
+  }
+  private looked = 0;
+  /** Lamp posts, signs, barriers: whatever a machine runs into goes down. */
+  private furniture(dt: number, m: Vehicle) {
+    const [X, Z] = [this.x0 + m.x, this.z0 + m.z],
+      t = this.topple;
+    if (this.looked++ % 15 === 0) t.look(X, Z, 1.6);
+    const { half, nose, tail } = m.hullOf(),
+      [s, c] = [Math.sin(m.a), Math.cos(m.a)],
+      tips = m.reach().map((p) => [this.x0 + p[0] / METRES, p[1] / METRES, this.z0 + p[2] / METRES]),
+      h = t.find((o) => {
+        const [u, v] = [o.x - X, o.z - Z],
+          side = (u * c - v * s) * METRES,
+          along = (u * s + v * c) * METRES,
+          room = Math.max(o.wide, o.long) * METRES;
+        if (Math.abs(side) < half + room && along < nose + room && along > -tail - room) return true;
+        return tips.some(
+          ([x, y, z]) => Math.hypot(x - o.x, z - o.z) < room / METRES + 0.02 && y < o.y + o.tall && y > o.y - 0.05,
+        );
+      });
+    if (h) {
+      const [u, v] = [h.x - X, h.z - Z],
+        w = Math.sign(m.v) || 1,
+        under = Math.hypot(u, v) * METRES < nose + 0.6;
+      const tall = under ? t.push(h, s * w, c * w, Math.abs(m.v) + 0.1) : t.push(h, u, v, 0.15);
+      this.thump(900, 0.7, 0.2, m);
+      this.v.jolt(0.01 + Math.min(0.02, tall * 0.02));
+    }
+    if (t.update(dt, (x, z) => this.ground(x, z))) this.thump(1300, 0.5, 0.3, m);
+  }
+  private ground(X: number, Z: number) {
+    const [x, z] = [X - this.x0, Z - this.z0];
+    return x > 0 && z > 0 && x < SITE && z < SITE ? this.soil.y(x, z) : this.v.yRoad(X, Z);
   }
   /** Plants feel the machine, and the machine feels them. */
   private woods(dt: number, m: Vehicle) {
@@ -545,8 +685,15 @@ export class Yard {
         };
     }
   }
-  dispose() {
+  /** `kept`: houses that were brought down are gone for good; any other one comes back to the picture of the town. */
+  dispose(kept: boolean) {
     for (const f of this.fleet) f.rig.dispose();
+    this.topple.dispose();
+    for (const [id, q] of this.wrecks) {
+      if (!kept || q.down < CONDEMNED) this.v.raze(id, false);
+      this.v.scene.remove(q.mesh);
+      q.dispose();
+    }
   }
 }
 /** A trunk held by the middle: its weight is that of the wood. */

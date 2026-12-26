@@ -9,8 +9,8 @@ export type Way = 'blast' | 'digger' | 'struck';
 const WAY = { blast: 0, digger: 1, struck: 2 };
 /** Gravity in cells per second squared: tuned so that a tower takes a little under two seconds, as in reality. */
 export const GRAVITY = 2.4;
-/** Fragments a building is cut into, at most. */
-const MOST = 7000;
+/** Cuts made in the walls of a building, at most: a detailed model comes with many small pieces of its own. */
+const COARSE = 7000;
 
 const MOVE = `
 attribute vec3 aC; attribute vec4 aR;
@@ -50,7 +50,7 @@ transformed = aC + mLean + mShift + mTurn * (position - aC);
 transformed.y = max(transformed.y, 0.012 - uGone * 0.6);`;
 
 /** Cuts triangles until no side is longer than the given length, keeping colours and windows in place. */
-export function shatter(g: T.BufferGeometry, seed: number): T.BufferGeometry {
+export function shatter(g: T.BufferGeometry, seed: number, least = 0.16, MOST = COARSE): T.BufferGeometry {
   const src = g.index ? g.toNonIndexed() : g,
     names = ['position', 'normal', 'color', 'glow', 'win'].filter((n) => src.attributes[n]),
     sizes = names.map((n) => src.attributes[n].itemSize),
@@ -76,8 +76,9 @@ export function shatter(g: T.BufferGeometry, seed: number): T.BufferGeometry {
     area += Math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]) / 2;
     tri.push(v);
   }
-  const most = Math.max(0.16, Math.sqrt((area / (MOST * 0.45)) * 2.4)),
-    out: number[][] = [];
+  const most = Math.max(least, Math.sqrt((area / (MOST * 0.45)) * 2.4)),
+    out: number[][] = [],
+    enough = tri.length + MOST;
   while (tri.length) {
     const v = tri.pop()!;
     let far = 0,
@@ -91,7 +92,7 @@ export function shatter(g: T.BufferGeometry, seed: number): T.BufferGeometry {
         at = k;
       }
     }
-    if (far <= most || out.length + tri.length > MOST) {
+    if (far <= most || out.length / 3 + tri.length > enough) {
       out.push(...v);
       continue;
     }
@@ -119,6 +120,7 @@ export function shatter(g: T.BufferGeometry, seed: number): T.BufferGeometry {
     }
   }
   const o = new T.BufferGeometry();
+  o.userData.cube = cube;
   let off = 0;
   names.forEach((name, k) => {
     const a = new Float32Array(n * sizes[k]);
@@ -158,7 +160,10 @@ export function breaking(base: T.Material, way: Way, h: number, half: number, di
             `${PLACE}\n${normals ? 'vNormal = normalize(normalMatrix * mTurn * objectNormal);' : ''}\n#include <project_vertex>`,
           );
       };
-      m.customProgramCacheKey = () => key;
+      m.customProgramCacheKey = () => `${key}/${m.type}`;
+      // On the high settings the photographed twin takes over: it has to break the same way.
+      const make = m.userData.make as (() => T.Material) | undefined;
+      if (make) m.userData.make = () => teach(make(), key, normals);
       return m;
     };
   return {

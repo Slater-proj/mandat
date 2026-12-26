@@ -768,7 +768,10 @@ export class Scenery {
     const d = this.where.image.data as Uint8Array;
     for (let i = 0; i < d.length; i++) {
       const b = S.at[i] ? S.buildings.get(S.at[i]) : undefined;
-      d[i] = S.road[i] || S.rail[i] || covered[i] || S.wall[i] || b || S.burn[i] || S.scar[i] > 60 ? 0 : 255;
+      d[i] =
+        S.road[i] || S.rail[i] || covered[i] || S.wall[i] || b || S.burn[i] || S.scar[i] > 60 || S.digs.has(i)
+          ? 0
+          : 255;
     }
     this.where.needsUpdate = true;
     this.high.needsUpdate = true;

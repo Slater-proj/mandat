@@ -1,4 +1,5 @@
 /** What the player sees at the controls: gauges, the keys that matter, and buttons for thumbs on a phone. */
+import { CONDEMNED } from '@mandat/shared';
 import * as I from 'lucide-preact';
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
@@ -218,10 +219,18 @@ export function Controls({ view }: { view: View }) {
             <>
               {cab && <Board view={view} c={cab} load={d.load} speed={d.speed} />}
               <small class="crew">
-                {d.up || d.down
-                  ? `Sur la carte : ${d.down} m³ creusés, ${d.up} m³ remblayés, ${eur(d.cost)}`
-                  : 'La terre remuée ira sur la carte : votre équipe prolonge chacun de vos gestes, huit fois plus gros.'}
+                {d.up + d.down >= 1
+                  ? `Sur la carte : ${Math.round(d.down)} m³ creusés, ${Math.round(d.up)} m³ remblayés, ${eur(d.cost)}`
+                  : 'Tout ce que vous creusez, versez ou démolissez ici restera sur la carte.'}
               </small>
+              {d.razed > 0 && (
+                <small class="crew">
+                  {d.razed >= CONDEMNED * 100
+                    ? `Bâtiment à terre à ${d.razed} % : il sera démoli`
+                    : `Bâtiment à terre à ${d.razed} % : en dessous de ${CONDEMNED * 100} %, il sera réparé`}
+                </small>
+              )}
+              {d.ripped > 0 && <small class="crew">Rue arrachée : elle disparaîtra de la carte</small>}
             </>
           )}
           {!dig && !war && (
