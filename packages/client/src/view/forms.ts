@@ -173,7 +173,9 @@ function thatched(k: Raw, w: number, reed: C) {
         LIME,
       );
     }
-    k.box(at, foot + 0.001, front, 0.066, 0.046, 0.008, LIME, { win: { k: 1, u: 1, v: 1, d: 1 } });
+    // Two small panes: a window of the big walls would hide the reed behind its frame.
+    k.box(at, foot + 0.002, front, 0.07, 0.044, 0.006, '#f7f4ec');
+    for (const q of [-0.0165, 0.0165]) k.box(at + q, foot + 0.007, front + 0.0025, 0.028, 0.034, 0.004, '#5d7484');
   }
 }
 /** Roofs of the mountains: slate, stone slabs, larch shingles gone grey. */
