@@ -30,9 +30,10 @@ const hash = (n: number) => {
   const x = Math.sin(n * 91.7 + 13.1) * 43758.5453;
   return x - Math.floor(x);
 };
-/** Height of the hips above the soles, sitting on a chair and in the saddle: what lies between a seat and the feet. */
+/** Height of the hips above the soles on a chair; in the saddle, where they are as mount.ts seats a body. */
 const HIPS = 0.034,
-  SADDLE = 0.0655;
+  SADDLE = 0.0655,
+  BEHIND = 0.0185;
 
 export class Riders {
   private fairs = new Map<number, Fair>();
@@ -109,7 +110,8 @@ export class Riders {
   /** In the seat: the body follows whatever carries it, slopes included. */
   private sit(s: Seat): Ride {
     const [x, y, z, a, pitch] = s.at,
-      [sx, sy, sz, turn] = s.from,
+      [sx, sy, from, turn] = s.from,
+      sz = from + (s.ride === 1 ? BEHIND : 0),
       up = sy - (s.ride === 1 ? SADDLE : HIPS),
       [c, q] = [Math.cos(pitch), Math.sin(pitch)],
       // Pitch first, about the middle of the car, then the heading.

@@ -21,6 +21,7 @@ import {
   type Look,
   library,
   ready,
+  saddle,
 } from './cast.ts';
 import { against, CUTS, type Dress, HATS, mix, packRgb } from './dress.ts';
 import { DYE } from './dye.ts';
@@ -58,73 +59,17 @@ const DO = {
   bowl: [['idle+bowl'], ['idleF+bowl'], 4],
   climb: [['walk+climb'], ['walkF+climb'], 3],
   ride: [['idle+ride'], ['idleF+ride'], 1],
-  moto: [['idle+moto'], ['idleF+moto'], 9],
+  moto: [['idle+moto'], ['idleF+moto'], 60],
 } as const;
+/** On two wheels: see mount.ts. */
+const ASTRIDE = new Set<Deed>(['ride', 'moto']),
+  M4 = new T.Matrix4();
 /** Those who do not walk, however fast they go. */
 const CARRIED = new Set<Deed>(['ski', 'board', 'ride', 'moto']);
-// --- On two wheels ----------------------------------------------------------------------------------
-/** Thigh, shank, upper arm, forearm down to the grip, back from the hips to the shoulders, in metres, for 1.75 m. */
-const [THIGH, SHANK, UPPER, FORE, BACK] = [0.43, 0.43, 0.28, 0.27, 0.48];
-/** Angles forward of two bars joined end to end that hang from a joint and reach (`ahead`, `below`). `out`: 1, a knee. */
-export function reach(ahead: number, below: number, a: number, b: number, out: 1 | -1): [number, number] {
-  const d = Math.min(a + b - 1e-3, Math.max(Math.abs(a - b) + 1e-3, Math.hypot(ahead, below))),
-    at = Math.atan2(ahead, below),
-    k = Math.acos((a * a + d * d - b * b) / (2 * a * d)),
-    up = at + out * k;
-  return [up, Math.atan2(Math.sin(at) * d - Math.sin(up) * a, Math.cos(at) * d - Math.cos(up) * a)];
-}
-interface Mount {
-  /** Metres: hips, middle of the pedals and their reach, hands. Along the machine, then up. */
-  hips: [number, number];
-  feet: [number, number, number];
-  hands: [number, number];
-  /** Lean of the back, and how far knees and arms open. */
-  lean: number;
-  open: [number, number];
-}
-/** Taken from the models of twowheels.ts, a cell being fourteen metres. The ankle stands above and behind the pedal. */
-const MOUNTS = {
-  ride: { hips: [-0.23, 0.99], feet: [-0.16, 0.38, 0.09], hands: [0.27, 1.06], lean: 0.44, open: [0.06, 0.1] },
-  moto: { hips: [-0.26, 0.98], feet: [-0.13, 0.4, 0], hands: [0.33, 1.12], lean: 0.36, open: [0.3, 0.22] },
-} satisfies Record<string, Mount>;
-/** Somebody in the saddle; `u`: share of a turn of the pedals. */
-export function saddled(q: Mount, u: number): Bend {
-  const out: Bend = { Spine: [q.lean], Neck: [-q.lean * 0.7] },
-    shoulder = [q.hips[0] + Math.sin(q.lean) * BACK, q.hips[1] + Math.cos(q.lean) * BACK],
-    [arm, fore] = reach(q.hands[0] - shoulder[0], shoulder[1] - q.hands[1], UPPER, FORE, -1);
-  for (const [s, k] of [
-    [1, 'L'],
-    [-1, 'R'],
-  ] as const) {
-    // One foot is up when the other is down, and the wheel turns forward.
-    const w = u * Math.PI * 2 + (s > 0 ? 0 : Math.PI),
-      [thigh, shank] = reach(
-        q.feet[0] + Math.sin(w) * q.feet[2] - q.hips[0],
-        q.hips[1] - q.feet[1] - Math.cos(w) * q.feet[2],
-        THIGH,
-        SHANK,
-        1,
-      );
-    out[`${k}_Thigh`] = [-thigh, s * q.open[0]];
-    out[`${k}_Calf`] = [thigh - shank];
-    out[`${k}_Foot`] = [shank * 0.8];
-    // Arms hang from the back, which leans already.
-    out[`${k}_UpperArm`] = [-arm - q.lean, s * q.open[1]];
-    out[`${k}_Forearm`] = [arm - fore];
-  }
-  return out;
-}
-/** Where the ground under the feet of the body goes, seen from the ground under the machine, in cells. */
-export const SADDLE = {
-  ride: [(MOUNTS.ride.feet[0] + 0.02) / 14, (MOUNTS.ride.feet[1] - 0.09) / 14],
-  moto: [(MOUNTS.moto.feet[0] + 0.02) / 14, (MOUNTS.moto.feet[1] - 0.09) / 14],
-} as const;
 /** One turn of the pedals: pictures, seconds, centimetres per second. */
 const TURN = { n: 20, s: 0.9, v: 430 };
 /** Attitudes nobody captured: made from a movement by bending joints. Negative swings a limb forward. */
-const BENDS: Record<string, Bend | ((u: number) => Bend)> = {
-  ride: (u) => saddled(MOUNTS.ride, u),
-  moto: () => saddled(MOUNTS.moto, 0),
+const BENDS: Record<string, Bend> = {
   ski: {
     Spine: [0.42],
     Neck: [-0.3],
@@ -313,9 +258,10 @@ interface Someone {
   /** Body, line of the movement and scale of the last picture, to know where the head is. */
   t0: Troupe | null;
   line: number;
-  a: number;
-  y: number;
-  big: [number, number];
+  /** Share of the movement done, place and size of the body, and height of a person of that size. */
+  f: number;
+  m: T.Matrix4;
+  big: number;
 }
 const FIRST = 24,
   FADE = 0.22,
@@ -370,7 +316,7 @@ ${DYE}`,
 /** The movements of one body, bone by bone, one line per picture. */
 async function reel(l: Look): Promise<{ map: T.DataTexture; reels: Map<string, Reel> }> {
   const reels = new Map<string, Reel>(),
-    todo: [Clip, number, number, (typeof BENDS)[string] | undefined][] = [];
+    todo: [Clip, number, number, string][] = [];
   let lines = 0,
     slice = 7,
     from = performance.now();
@@ -382,7 +328,7 @@ async function reel(l: Look): Promise<{ map: T.DataTexture; reels: Map<string, R
         turn = bend === 'ride',
         n = turn ? TURN.n : Math.max(2, Math.round(c.n / thin));
       reels.set(name, { at: lines, n, s: turn ? TURN.s : c.s, v: turn ? TURN.v : c.v });
-      todo.push([c, n, lines, BENDS[bend]]);
+      todo.push([c, n, lines, bend]);
       lines += n;
     }
   const W = BONES() * 3,
@@ -398,7 +344,8 @@ async function reel(l: Look): Promise<{ map: T.DataTexture; reels: Map<string, R
         from = performance.now();
         slice = Math.min(400, Math.max(7, (from - t) * 0.2));
       }
-      freeze(l, c, (i / n) * c.s, row, typeof bend === 'function' ? bend(i / n) : bend);
+      if (bend === 'ride' || bend === 'moto') saddle(l, bend, i / n, row);
+      else freeze(l, c, (i / n) * c.s, row, BENDS[bend]);
       for (let k = 0; k < row.length; k++) d[(at + i) * W * 4 + k] = T.DataUtils.toHalfFloat(row[k]);
     }
   const map = new T.DataTexture(d, W, lines, T.RGBAFormat, T.HalfFloatType);
@@ -459,6 +406,7 @@ export class Crowd {
   private q = new T.Quaternion();
   private p = new T.Vector3();
   private s = new T.Vector3();
+  private w = new T.Vector3();
   private e = new T.Euler();
   private c = new T.Color();
   constructor(private scene: T.Scene) {}
@@ -593,9 +541,9 @@ export class Crowd {
         seen: 0,
         t0: null,
         line: 0,
-        a: 0,
-        y: 0,
-        big: [1, 1],
+        f: 0,
+        m: new T.Matrix4(),
+        big: 1,
       },
       q = { body, kind, woman, s };
     this.known.set(key, q);
@@ -672,14 +620,17 @@ export class Crowd {
     this.m4.compose(
       this.p.set(x, y, z),
       this.q.setFromEuler(this.e.set(lying, a, roll, 'YXZ')),
-      this.s.set(TALL * size * dress.wide, TALL * size * dress.tall, TALL * size * dress.wide),
+      // In the saddle, limbs were measured to reach the bar and the pedals: nobody is stretched.
+      this.s
+        .setScalar(TALL * size)
+        .multiply(ASTRIDE.has(act) ? this.w.setScalar(1) : this.w.set(dress.wide, dress.tall, dress.wide)),
     );
     part.mesh.setMatrixAt(i, this.m4);
     s.t0 = t;
     s.line = r.at + (k % r.n);
-    s.a = a;
-    s.y = y;
-    s.big = [TALL * size * dress.wide, TALL * size * dress.tall];
+    s.f = r.n > 1 ? (f % r.n) / r.n : 0;
+    s.m.copy(this.m4);
+    s.big = this.s.y;
     // Two people with the same coat never have quite the same one: the shader keeps skin and hair out of it.
     const warm = against(key, kind, act, this.cold);
     if (s.fade > 0) part.frames.setXYZW(i, r.at + (k % r.n), s.from, s.fade, warm);
@@ -698,24 +649,25 @@ export class Crowd {
     return true;
   }
   /** Where the hair of somebody drawn on this picture ends, for a hat: place, and size of the body. */
-  crown(key: number): { x: number; y: number; z: number; size: number } | null {
+  crown(key: number): { x: number; y: number; z: number; size: number; q: T.Quaternion } | null {
     const s = this.known.get(key)?.s;
     if (!s?.t0 || s.seen !== this.tick) return null;
     const { look, map } = s.t0,
       d = map.image.data as Uint16Array,
       at = (s.line * map.image.width + HEAD() * 3) * 4,
       n = (i: number) => T.DataUtils.fromHalfFloat(d[at + i]),
-      // The top of the skull at rest, moved by the bone of the head.
-      [, h] = [0, look.tall - 5],
-      p = [n(1) * h + n(3), n(5) * h + n(7), n(9) * h + n(11)],
-      [w, tall] = s.big,
-      [sin, cos] = [Math.sin(s.a), Math.cos(s.a)];
-    return {
-      x: s.x + (p[0] * cos + p[2] * sin) * w,
-      y: s.y + p[1] * tall,
-      z: s.z + (p[2] * cos - p[0] * sin) * w,
-      size: tall / TALL,
-    };
+      // Middle of the head: women and men do not hold it at the same place above their feet.
+      z = M4.fromArray(look.inv, HEAD() * 16).invert().elements[14],
+      // The top of the skull at rest, moved by the bone of the head and then by the whole body.
+      bone = M4.set(n(0), n(1), n(2), n(3), n(4), n(5), n(6), n(7), n(8), n(9), n(10), n(11), 0, 0, 0, 1).premultiply(
+        s.m,
+      ),
+      p = new T.Vector3(0, look.tall - 2, z + 1.5).applyMatrix4(bone);
+    return { x: p.x, y: p.y, z: p.z, size: s.big / TALL, q: new T.Quaternion().setFromRotationMatrix(bone) };
+  }
+  /** Share of a turn of the pedals somebody in the saddle has done: what they push turns with their feet. */
+  stroke(key: number): number {
+    return this.known.get(key)?.s.f ?? 0;
   }
   end() {
     for (const t of this.troupes.values())

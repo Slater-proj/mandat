@@ -8539,5 +8539,8 @@
   "1 s = 1 min (un jour en 24 min)": "1 s = 1 min (a day in 24 min)",
   "1 s = 5 min (un jour en 5 min)": "1 s = 5 min (a day in 5 min)",
   "1 s = 16 min (un jour en 90 s)": "1 s = 16 min (a day in 90 s)",
-  "comme en jeu": "same as in play"
+  "comme en jeu": "same as in play",
+  "Défiler au bord de l’écran": "Scroll at the edge of the screen",
+  "La souris contre un bord déplace la carte, même avec un outil en main": "Pushing the mouse against an edge moves the map, even with a tool in hand",
+  "Clic gauche pour tracer, clic droit pour se déplacer, Échap pour quitter. Maj et molette règlent le virage ou la taille du pinceau.": "Left click to draw, right click to move around, Esc to leave. Shift and the wheel set the bend or the size of the brush."
 }

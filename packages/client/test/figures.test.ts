@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Wear } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
-import { reach, saddled } from '../src/view/crowd.ts';
 import { against, dressOf, mix } from '../src/view/dress.ts';
 import { BODIES, bodyFor, PARTS, type Tint, tintOf } from '../src/view/tint.ts';
 
@@ -111,45 +110,5 @@ describe('habitants', () => {
       // The two lists follow each other inside the table.
       for (const [at, m] of l) expect(at / 2 + m, id).toBeLessThanOrEqual(arrays.all[2]);
     }
-  });
-});
-describe('à deux roues', () => {
-  /** Where the end of two bars is: along the machine, then down. */
-  const tip = (a: number, b: number, [p, q]: [number, number]) => [
-    Math.sin(p) * a + Math.sin(q) * b,
-    Math.cos(p) * a + Math.cos(q) * b,
-  ];
-  it('la jambe et le bras atteignent leur but, genou vers l’avant et coude vers l’arrière', () => {
-    for (const out of [1, -1] as const)
-      for (const [x, y] of [
-        [0.07, 0.61],
-        [0.16, 0.7],
-        [-0.02, 0.55],
-      ]) {
-        const l = reach(x, y, 0.43, 0.43, out),
-          [ex, ey] = tip(0.43, 0.43, l);
-        expect(ex).toBeCloseTo(x, 3);
-        expect(ey).toBeCloseTo(y, 3);
-        expect(Math.sign(l[0] - Math.atan2(x, y))).toBe(out);
-      }
-  });
-  it('un pied descend quand l’autre monte, et le tour se referme', () => {
-    const q = {
-        hips: [-0.23, 0.99],
-        feet: [-0.16, 0.38, 0.09],
-        hands: [0.27, 1.06],
-        lean: 0.44,
-        open: [0.06, 0.1],
-      } as {
-        hips: [number, number];
-        feet: [number, number, number];
-        hands: [number, number];
-        lean: number;
-        open: [number, number];
-      },
-      at = (u: number, k: string) => saddled(q, u)[`${k}_Thigh`][0];
-    for (let u = 0; u < 1; u += 0.1) expect(at(u, 'L')).toBeCloseTo(at(u + 0.5, 'R'), 6);
-    expect(at(0, 'L')).toBeLessThan(at(0.5, 'L'));
-    expect(at(1, 'L')).toBeCloseTo(at(0, 'L'), 6);
   });
 });

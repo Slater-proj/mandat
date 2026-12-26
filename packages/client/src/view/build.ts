@@ -10,7 +10,7 @@ import { PAINT, still, stillOf } from './fleet.ts';
 import { garden, SMALL } from './foliage.ts';
 import { oddHouse, oddRow, oddTower, oddWorks } from './forms.ts';
 import { grown, scars } from './grown.ts';
-import { BANK, TREE } from './models.ts';
+import { BANK, TREE, type Yard } from './models.ts';
 import { MOODS, moodOf, PLAIN, washOf } from './moods.ts';
 import { type Outdoor, outdoor, ROOM } from './outdoor.ts';
 import { patina } from './patina.ts';
@@ -56,6 +56,8 @@ export class Raw {
   w: number[] = [];
   /** Shader material (see SURFACE) for each colour, given the style of the current building. */
   mat = new Map<C, number>();
+  /** Where the car of the house stands, see `drive`. */
+  yard: Yard | null = null;
   /** Where the building being drawn starts among the corners. */
   private first = 0;
   private ox = 0;
@@ -84,6 +86,7 @@ export class Raw {
     this.sn = Math.sin(rot);
     this.s = (seed % 2147483646) + 1;
     this.first = this.p.length;
+    this.yard = null;
     this.f = shade;
     this.dark = dark;
     this.wash = PLAIN;
@@ -466,8 +469,24 @@ export class Raw {
     }
     return this;
   }
+  /**
+   * A drive from the street to `z`, with room for the cars of those who live here: nobody at home, no car. `bays`: middle
+   * of each place across the plot.
+   */
+  drive(x: number, z: number, w = 0.17, c: C = '#b9b4a8', bays = [x], shutter = false) {
+    this.yard = {
+      mouth: [x, w, z],
+      bays: bays.map((q) => [q, z + 0.17, Math.PI]),
+      ...(shutter ? { shutter } : { wall: true }),
+    };
+    return this.box(x, 0.02, (z + 0.49) / 2, w, 0.006, 0.49 - z, c);
+  }
   /** Turns what was drawn since corner `from` and tree `trees` into its mirror image, left for right. */
   mirror(from: number, trees: number) {
+    if (this.yard?.mouth) {
+      this.yard.mouth[0] *= -1;
+      for (const b of this.yard.bays) b[0] *= -1;
+    }
     const flip = (l: number[], i: number, ox: number, oz: number) => {
       const x = (l[i] - ox) * this.cs - (l[i + 2] - oz) * this.sn;
       l[i] -= 2 * x * this.cs;
@@ -790,10 +809,7 @@ function house(k: Raw, b: BuildingDTO, L: Look, a: Around) {
     k.box(gx, 0.02, -0.12, 0.17, 0.16, 0.26, wall);
     k.box(gx, 0.18, -0.12, 0.19, 0.02, 0.28, col);
     k.box(gx, 0.02, 0.012, 0.12, 0.12, 0.01, '#eef0ee');
-    k.box(gx, 0.02, 0.25, 0.13, 0.004, 0.46, '#bdb9ae');
-    if (k.has(0.6)) {
-      k.car(gx, 0.19);
-    }
+    k.drive(gx, 0.02, 0.15, '#b9b4a8', [gx], true);
   } else if (k.has(0.5)) {
     const X = x > 0 ? -0.34 : 0.34;
     k.box(X, 0.02, 0.06, 0.21, 0.01, 0.21, '#b08a5e').thing('table', X, 0.06, k.pick(SHOP), k.rng(0, 1.5), 0.03);

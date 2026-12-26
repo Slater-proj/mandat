@@ -304,6 +304,8 @@ export const S = {
     shadows: boolean;
     dayNight: boolean;
     lang: Lang;
+    /** The edges of the screen push the map. */
+    edge?: boolean;
     /** Seen from the ground: speed of the look, look up by pulling, wider or narrower eye, head that bobs. */
     sense?: number;
     invert?: boolean;

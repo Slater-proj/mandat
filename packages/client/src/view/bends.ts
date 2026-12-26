@@ -218,7 +218,7 @@ export interface Spot {
   up: number;
 }
 /** Cell of a route at a whole distance from its start. */
-function cellAt(p: number[], d: number): number {
+export function cellAt(p: number[], d: number): number {
   let left = Math.max(0, Math.round(d));
   for (let k = 1; k < p.length; k++) {
     const n = Math.round(span(p, k));

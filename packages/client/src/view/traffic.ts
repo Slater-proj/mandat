@@ -37,11 +37,11 @@ import * as T from 'three';
 import type { Bulk } from '../drive/bulk.ts';
 import { S } from '../state.ts';
 import type { Clash } from './audit.ts';
-import { bend, length, motor, plaza, rings } from './bends.ts';
+import { bend, cellAt, length, motor, plaza, rings } from './bends.ts';
 import { type Hull, overlap } from './contact.ts';
 import { CARS } from './gaits.ts';
 import { inside, type Journey, journey, outward } from './journeys.ts';
-import { ACROSS, doorOf, gateOf, keyOf, type Stand, stands, yards } from './kerb.ts';
+import { ACROSS, doorOf, gateOf, keyOf, relief, type Stand, stands, yards } from './kerb.ts';
 import { uni } from './look.ts';
 import { BUS_BAYS } from './lots.ts';
 import {
@@ -57,6 +57,7 @@ import {
   signal,
   yields,
 } from './manners.ts';
+import { follow, into, out, type Pose, turn } from './manoeuvre.ts';
 import { gear } from './models.ts';
 import { kerbside, type Plan, plan, sideOf, whereabouts } from './pavement.ts';
 import type { Block } from './repairs.ts';
@@ -70,7 +71,6 @@ const h1 = (n: number) => {
   const x = Math.sin(n * 127.1) * 43758.5453;
   return x - Math.floor(x);
 };
-const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** Actor models on the road: 1 car, 2 bus, 3 cycle, 4 motorbike. Same numbers as the trip modes. */
 const HALF = [0, 0.077, 0.09, 0.02, 0.028, 0.09, 0.08, 0.082, 0.077, 0.085, 0.08, 0.081];
 const LONG = [0, 0.28, 0.5, 0.12, 0.16, 1.3, 0.42, 0.3, 0.29, 0.36, 0.44, 0.29];
@@ -87,6 +87,8 @@ interface Coach {
 }
 /** Lorries of the companies: mode 5 of a trip, a number of their own here. */
 export const HGV = 10;
+/** Seconds before a jam nobody can undo is let go in front of whoever looks at it. */
+const KNOT = 50;
 /** A tramway is on the road like a bus, but bends in three parts and needs its own drawing. */
 const TRAM = 5,
   PART = 0.44;
@@ -117,6 +119,10 @@ interface Drive {
   hull: Hull | null;
   /** 1 in its place, 0 in the lane. */
   kerb: number;
+  /** Where it points on the picture. */
+  head?: number;
+  /** The garage whose shutter it passes, close to either end of its trip. */
+  shed?: Stand['shed'];
 }
 interface Vehicle {
   key: string;
@@ -223,6 +229,7 @@ export class Traffic {
       ['tramEnd', 120],
       ['stop', 160],
       ['mouth', 160],
+      ['garage', 60],
       ['metro', 80],
       ['light', 400],
       ['truck', 40],
@@ -370,6 +377,7 @@ export class Traffic {
       n: Record<string, number> = {};
     for (const k in this.m) n[k] = 0;
     this.last = sec;
+    this.seen = seen;
     this.closed.clear();
     const buses: Coach[] = [];
     this.berth.clear();
@@ -400,6 +408,7 @@ export class Traffic {
     this.lit = 0;
     this.pedestrians(sec, dt);
     this.road(sec, dt, buses, zoom, draw, n, beat, seen);
+    this.garages(sec, dt, n);
     if (zoom < 30) this.semaphores(sec, n, seen);
     this.glow.count = this.lit;
     if (this.lit) {
@@ -794,53 +803,100 @@ export class Traffic {
     if (s.over < 0.004) s.over = 0;
     return d.go;
   }
-  /** Where a vehicle stands once it has driven `e` cells: in its lane, round a trench, or on the way to its place. */
-  private stance(v: Vehicle, e: number, a: number, turning: ReturnType<typeof circle>) {
-    const s = v.s,
-      L = length(v.p),
-      at = bend(v.p, v.back ? L - e : e, false, true),
-      cell = idx(Math.floor(v.x), Math.floor(v.z)),
-      wide = levelAt(S, v.high ? CELLS + cell : cell),
-      // Lanes: cycles hug the kerb, a motorway has two lanes each way.
+  /** Middle of the lane at one cell of the way: cycles hug the kerb, a motorway has two lanes each way. */
+  private laneAt(v: Vehicle, d: number): number {
+    const cell = cellAt(v.p, d),
+      wide = levelAt(S, cell);
+    if (v.k === 3) return wide === HIGHWAY ? 0.4 : wide === 2 ? 0.3 : ACROSS.bike;
+    // Most keep to the right, a few overtake.
+    if (motor(cell)) return h1(v.id) > 0.35 ? 0.09 : -0.16;
+    return wide === HIGHWAY ? (h1(v.id) > 0.45 ? 0.27 : 0.12) : wide === 2 ? 0.17 : ACROSS.car;
+  }
+  /** A point of the lane, `e` cells after the start. Where the road widens, the lane drifts over a whole cell. */
+  private lane(v: Vehicle, e: number) {
+    const L = length(v.p),
+      s = v.s,
+      d = v.back ? L - e : e,
+      w = v.back ? -1 : 1,
+      at = bend(v.p, d, false, true),
+      a = Math.atan2(at.dx * w, at.dz * w),
+      n = Math.floor(d),
+      t = d - n,
+      from = this.laneAt(v, n),
       usual =
-        v.k === 3
-          ? wide === HIGHWAY
-            ? 0.4
-            : wide === 2
-              ? 0.3
-              : ACROSS.bike
-          : (motor(v.high ? CELLS + cell : cell)
-              ? // Most keep to the right, a few overtake.
-                h1(v.id) > 0.35
-                ? 0.09
-                : -0.16
-              : wide === HIGHWAY
-                ? h1(v.id) > 0.45
-                  ? 0.27
-                  : 0.12
-                : wide === 2
-                  ? 0.17
-                  : ACROSS.car) +
-            // Stopped where they are needed, two wheels on the pavement: the others can pass.
-            (v.run && v.run.kind !== 'plow'
-              ? Math.max(0, 1 - (v.run.home ? e : v.j!.L - e) * 1.8) * (v.k === 6 ? 0.15 : 0.14)
-              : 0) +
-            // No room for more beside parked cars: the siren goes by on the other side of the line.
-            s.pull * (s.pull > 0 ? 0.015 : v.hot ? 0.26 : 0.09),
+        from +
+        (this.laneAt(v, n + 1) - from) * t * t * (3 - 2 * t) +
+        // Stopped where they are needed, two wheels on the pavement: the others can pass.
+        (v.run && v.run.kind !== 'plow'
+          ? Math.max(0, 1 - (v.run.home ? e : v.j!.L - e) * 1.8) * (v.k === 6 ? 0.15 : 0.14)
+          : 0) +
+        // No room for more beside parked cars: the siren goes by on the other side of the line.
+        s.pull * (s.pull > 0 ? 0.015 : v.hot ? 0.26 : 0.09),
       // Round a trench, on the other side of the street.
-      lane = usual + (-0.135 - usual) * s.over,
-      // Cars leave the very place where they stood, and drive to the one that waits for them.
-      lx = turning ? turning.x : at.x - Math.cos(a) * lane,
-      lz = turning ? turning.z : at.z + Math.sin(a) * lane,
-      side = v.j && !v.high ? berth(v.j, e, lx, lz, a) : null,
-      kerb = side ? side.w : 0,
-      x = side ? side.x : lx,
-      z = side ? side.z : lz,
-      head = side ? side.a : a;
-    return { x, z, a: head, kerb, up: at.up, den: !!side?.den };
+      lane = usual + (-0.135 - usual) * s.over;
+    return { x: at.x - Math.cos(a) * lane, z: at.z + Math.sin(a) * lane, a, up: at.up };
+  }
+  /**
+   * Where a vehicle stands once it has driven `e` cells: in its lane, round a trench, or on the way to its place. It is
+   * carried by two axles, both on the lane: in a bend the body follows them, and its tail cuts the corner a little.
+   */
+  private stance(v: Vehicle, e: number, turning: ReturnType<typeof circle> = null) {
+    const at = turning ? { x: turning.x, z: turning.z, a: v.s.a, up: this.lane(v, e).up } : this.axles(v, e),
+      j = v.high ? null : v.j,
+      side = j && berth(j, e, (first, d) => this.axles(v, first ? d : j.L - d));
+    return {
+      ...{ x: at.x, z: at.z, a: at.a, up: at.up, kerb: 0, den: false, longer: 1 },
+      ...side,
+      shed: side?.shed,
+    };
+  }
+  /** On both axles, each of them in the lane. */
+  private axles(v: Vehicle, e: number) {
+    const half = v.len * 0.3,
+      [f, b] = [this.lane(v, e + half), this.lane(v, e - half)];
+    return { x: (f.x + b.x) / 2, z: (f.z + b.z) / 2, a: Math.atan2(f.x - b.x, f.z - b.z), up: (f.up + b.up) / 2 };
+  }
+  /** How sharply the way turns just ahead: 0 straight on, 1 at the corner of a street. Nobody takes one at full speed. */
+  private sharp(v: Vehicle): number {
+    const L = v.j?.L ?? length(v.p);
+    if (L < 1) return 0;
+    let most = 0,
+      was = this.lane(v, v.s.e).a;
+    const first = was;
+    for (const far of [0.35, 0.7]) {
+      const a = this.lane(v, Math.min(L, v.s.e + far)).a;
+      most = Math.max(most, Math.abs(turn(a - was)), Math.abs(turn(a - first)) * 0.8);
+      was = a;
+    }
+    return Math.min(1, most / 1.1);
   }
   /** Where somebody drives through a garage door right now. */
   doors: [number, number][] = [];
+  /** Shutters of garages that are not down: how far up, and until when somebody needs them. */
+  private shutters = new Map<number, { x: number; z: number; a: number; up: number; till: number }>();
+  /** The shutter goes up in front of this one. Says whether it is high enough to pass. */
+  private lifted(d: NonNullable<Stand['shed']>, sec: number): boolean {
+    const o = this.shutters.get(d.id);
+    if (o) o.till = sec + 0.8;
+    else this.shutters.set(d.id, { ...d, up: 0, till: sec + 0.8 });
+    return !!o && o.up > 0.9;
+  }
+  private garages(sec: number, dt: number, n: Record<string, number>) {
+    for (const [id, o] of this.shutters) {
+      o.up = Math.max(0, Math.min(1, o.up + (sec < o.till ? dt : -dt) * 1.1));
+      if (!o.up && sec > o.till) this.shutters.delete(id);
+      const m = this.m.garage,
+        b = S.buildings.get(id);
+      if (!b) this.shutters.delete(id);
+      if (!b || n.garage >= m.instanceMatrix.count) continue;
+      this.m4.compose(
+        this.p.set(o.x, this.yDeck(o.x, o.z) + relief.drop(b, o.x, o.z) + 0.02, o.z),
+        this.q.setFromEuler(this.e.set(0, o.a, 0, 'YXZ')),
+        this.s.set(1, 0.118 * o.up, 1),
+      );
+      m.setMatrixAt(n.garage++, this.m4);
+    }
+  }
   /** Garages that let somebody out in this very picture. */
   private opening = new Set<number>();
   /** Is somebody right in front of the garage door of this building? */
@@ -862,14 +918,11 @@ export class Traffic {
     if (settled(v) || Number.isNaN(s.a) || rings[idx(Math.floor(v.x), Math.floor(v.z))]) return 9;
     let me = s.hull;
     if (!me) {
-      const q = this.stance(v, s.e, s.a, null);
+      const q = this.stance(v, s.e);
       me = body(v, q.x, q.z, q.a);
     }
     const pose = (far: number) => {
-        const e = Math.max(0, Math.min(L, s.e + far)),
-          at = bend(v.p, v.back ? L - e : e, false, true),
-          w = v.back ? -1 : 1;
-        return this.stance(v, e, Math.atan2(at.dx * w, at.dz * w), null);
+        return this.stance(v, Math.max(0, Math.min(L, s.e + far)));
       },
       round = this.around(v, me, near);
     if (!round.length) return 9;
@@ -893,8 +946,6 @@ export class Traffic {
       for (const [o, it] of round) {
         if (!overlap(next, it, 0.004)) continue;
         const same = Math.cos(it.a - me.a);
-        // Bicycles alongside: a matter of strips.
-        if ((v.k === 3 || o.k === 3) && Math.abs(same) > 0.8) continue;
         // Already touching: the one in front pulls away. In front: where one goes, which may be backwards.
         const front = (it.x - me.x) * (q.x - me.x) + (it.z - me.z) * (q.z - me.z);
         if (front < -0.0005 || (front < 0.0005 && v.key < o.key)) continue;
@@ -960,7 +1011,7 @@ export class Traffic {
               for (let e = 0; e <= j.L; e += 0.05) {
                 const at = bend(j.p, e, false, true);
                 [v.x, v.z] = [at.x, at.z];
-                const o = this.stance(v, e, Math.atan2(at.dx, at.dz), null);
+                const o = this.stance(v, e);
                 // The last stretch into a garage is out of sight.
                 if (o.den && o.kerb > 0.1) continue;
                 const h = body(v, o.x, o.z, o.a),
@@ -1006,26 +1057,18 @@ export class Traffic {
    * The law of physics, whatever the driver decided: a step that would end inside another vehicle is not made. Those who
    * move after this one see where it is now, so that two of them never take the same gap. Returns false when it stays.
    */
-  private step(v: Vehicle, near: Map<number, Vehicle[]>, dt: number): boolean {
+  private seen: (x: number, z: number) => boolean = () => true;
+  private step(v: Vehicle, near: Map<number, Vehicle[]>): boolean {
     const s = v.s;
     if (v.high || v.k === TRAM || settled(v) || Number.isNaN(s.a) || !s.hull || circle(v)) return true;
-    const L = length(v.p),
-      at = bend(v.p, v.back ? L - s.e : s.e, false, true),
-      w = v.back ? -1 : 1,
-      q = this.stance(
-        v,
-        s.e,
-        s.a + turn(Math.atan2(at.dx * w, at.dz * w) - s.a) * Math.min(1, dt * (8 + s.v * 9)),
-        null,
-      ),
+    const q = this.stance(v, s.e),
       me = s.hull,
       next = body(v, q.x, q.z, q.a);
-    // Behind its garage door it meets nobody. And no street stays locked for good.
-    if (!(q.den && q.kerb > 0.96) && s.wait < 14)
-      for (const [o, it] of this.around(v, me, near)) {
+    // Behind its garage door it meets nobody. No street stays locked for good either: a knot nobody can undo is let go where
+    // nobody looks, or after a very long time.
+    if (!(q.den && q.kerb > 0.96) && s.wait < (this.seen(me.x, me.z) ? KNOT : 14))
+      for (const [, it] of this.around(v, me, near)) {
         if (!overlap(next, it, 0.004)) continue;
-        // Bicycles alongside: a matter of strips.
-        if ((v.k === 3 || o.k === 3) && Math.abs(Math.cos(it.a - me.a)) > 0.8) continue;
         // Touching already: only what takes them apart.
         if (overlap(me, it, 0.004) && Math.hypot(next.x - it.x, next.z - it.z) > Math.hypot(me.x - it.x, me.z - it.z))
           continue;
@@ -1050,7 +1093,7 @@ export class Traffic {
       } as unknown as Vehicle;
     v.s = { pull: 0, over: 0 } as Drive;
     [v.x, v.z] = [at.x, at.z];
-    const q = this.stance(v, j.e, Math.atan2(at.dx, at.dz), null),
+    const q = this.stance(v, j.e),
       me = body(v, q.x, q.z, q.a);
     if (q.den && q.kerb > 0.96) return false;
     for (const o of this.drives.values())
@@ -1130,14 +1173,17 @@ export class Traffic {
       // Passengers are inside a scheduled bus. Without any line, one bus is drawn for nine of them.
       if (tr.m === 2 && !followed && (real.size || tr.i % 9)) continue;
       if (zoom > 75 && tr.m === 3) continue;
+      // Where it stands decides which way it goes: before anybody reads its route.
+      stands.ends(tr);
       // One car after the other through a garage door: the next one stays inside until the way is free.
       if (
         !this.drives.has(`t${tr.i}`) &&
         ((!tr.e && !stands.ends(tr).from && this.crowded(tr.f)) || this.filled(tr, tr.m === 5 ? HGV : tr.m))
       ) {
-        tr.driven = true;
+        tr.driven = tr.stuck = true;
         continue;
       }
+      tr.stuck = false;
       add(`t${tr.i}`, tr.i, tr.m === 5 ? HGV : tr.m, tr.p, tr.e, false, tr);
       tr.driven = true;
     }
@@ -1212,6 +1258,20 @@ export class Traffic {
               outward(v.j) ? 9 : (v.j.L - s.e) * 2.2 + 0.05,
             )
           : Math.min(top, Math.max(0, pace + (v.d - s.e) * 1.4));
+        // One slows down for a bend, whoever one is.
+        if (v.k !== TRAM && !v.high && go > 0.3) go *= 1 - 0.55 * this.sharp(v);
+        // A garage opens before one drives out of it, or into it.
+        if (
+          v.j &&
+          !v.j.rest &&
+          s.shed &&
+          s.kerb > 0.02 &&
+          !this.lifted(s.shed, sec) &&
+          (s.kerb > 0.9 || s.kerb > 0.3 === s.e > v.j.L / 2)
+        )
+          go = 0;
+        // At a walking pace into a bay, out of it and along the kerb.
+        if (s.kerb > 0.02 && !v.hot) go = Math.min(go, (0.45 + 0.75 * (1 - s.kerb)) * Math.max(1, beat));
         // A siren behind: everybody slows down and pulls over to the right; the siren goes by on the left.
         const chased =
             !v.hot && !v.j?.rest && sirens.some((o) => along(v) - along(o) > -0.1 && along(v) - along(o) < 2.6),
@@ -1230,12 +1290,13 @@ export class Traffic {
           v.k !== 3 &&
           !v.high &&
           !chased &&
-          l.some((o) => o.k === 3 && Math.abs(along(o) - along(v)) < v.len / 2 + 0.22)
+          free &&
+          l.some((o) => o.k === 3 && along(o) - along(v) < v.len / 2 + 0.5 && along(v) - along(o) < v.len / 2 + 0.14)
         )
-          s.pull += (-0.5 - s.pull) * Math.min(1, dt * 5);
+          s.pull += (-0.72 - s.pull) * Math.min(1, dt * 5);
         // Keep a distance that grows with speed. Bicycles have their own strip along the queue, except behind a tram.
         if (i && !(v.hot && l[i - 1].s.pull > 0.5)) {
-          const lead = l.findLast((o, n) => n < i && (v.k === 3 ? o.k === TRAM : o.k !== 3));
+          const lead = l.findLast((o, n) => n < i && (o.k !== 3 || (v.k !== 3 && s.pull > -0.55)));
           if (lead) {
             const gap = along(lead) - along(v) - (lead.len + v.len) / 2 - 0.05;
             if (!settled(lead) && !settled(v) && gap < 2 && gap > -0.6)
@@ -1261,6 +1322,11 @@ export class Traffic {
         // Whoever has waited long enough goes: no junction stays locked for good.
         const stop = v.high || s.wait > 7 ? 9 : this.halt(v, way, sec);
         if (stop < 9) go = Math.min(go, Math.max(0, stop * 4));
+        // Green or not, nobody enters a junction they could not leave: a queue never closes the street that crosses it.
+        else if (!v.high && !v.hot && s.wait < KNOT / 2) {
+          const q = this.boxed(v, way, near);
+          if (q < 9) go = Math.min(go, Math.max(0, q * 4));
+        }
         // Having stopped once at the line is enough, until the junction is behind.
         if (s.wait > 0.6) s.stood = true;
         else if (s.v > 0.5) s.stood = false;
@@ -1275,10 +1341,12 @@ export class Traffic {
         // Foot on the brake: the lights stay on for a moment, and as long as one is stopped.
         s.brake = go < s.v - 0.12 || (s.v < 0.05 && !v.j?.rest) ? 0.3 : s.brake - dt;
         s.v += Math.max(-push * 7 * dt, Math.min(push * 2.6 * dt, go - s.v));
-        s.e = Math.max(0, s.e + s.v * dt);
+        // Near a parking place the way is longer than the street beside it. The wheels turn no faster for that.
+        const longer = v.j && !v.j.rest ? this.stance(v, s.e).longer : 1;
+        s.e = Math.max(0, s.e + (s.v * dt) / Math.max(0.4, longer));
         s.want = v.d;
         if (v.j) s.e = Math.min(v.j.L, s.e);
-        if (!this.step(v, near, dt)) [s.pull, s.over, s.e, s.v] = [pull, over, e, 0];
+        if (!this.step(v, near)) [s.pull, s.over, s.e, s.v] = [pull, over, e, 0];
         if (v.j) v.j.e = s.e;
         s.seen = sec;
         if (ring) {
@@ -1310,12 +1378,18 @@ export class Traffic {
         this.tram(v, n);
         continue;
       }
-      const { x, z, a: head, kerb, up, den } = this.stance(v, s.e, s.a, turning),
+      const { x, z, a: aim, kerb, up, den, shed } = this.stance(v, s.e, turning),
+        // Somebody who turns a bicycle round by hand takes a moment to do it.
+        off = turn(aim - (s.head ?? aim)),
+        most = 6 * dt * Math.max(1, beat),
+        head = aim - Math.sign(off) * Math.max(0, Math.abs(off) - most),
         sx = Math.sin(head) * 0.15,
         sz = Math.cos(head) * 0.15,
         pitch = -Math.atan2(this.yDeck(x + sx, z + sz) - this.yDeck(x - sx, z - sz), 0.3);
       s.hull = body(v, x, z, head);
       s.kerb = kerb;
+      s.head = head;
+      s.shed = shed;
       if (den && kerb > 0.1) this.doors.push([x, z]);
       if (den && kerb > 0.96) {
         s.hull = null;
@@ -1506,6 +1580,24 @@ export class Traffic {
       };
     return signal(at(v.s.e), at(v.s.e + 1.3)) < 0;
   }
+  /** Distance to the line in front of a junction whose far side is taken by a queue, or 9. */
+  private boxed(v: Vehicle, way: number, near: Map<number, Vehicle[]>): number {
+    const q = approach(v, way);
+    if (!q || q.left > 0.6 || q.left < -0.05 || v.k === TRAM || v.k === 3 || links(q.i) < 3 || rings[q.i]) return 9;
+    const L = v.j?.L ?? length(v.p),
+      // Where it will be once its tail has left the junction.
+      e = v.s.e + q.left + v.len + 1.06;
+    if (e > L) return 9;
+    const at = bend(v.p, v.back ? L - e : e, false, true),
+      w = v.back ? -1 : 1,
+      a = Math.atan2(at.dx * w, at.dz * w),
+      to = this.stance(v, e),
+      room = body(v, to.x, to.z, to.a, 0.03);
+    for (const [o, it] of this.around(v, room, near))
+      if (o.k !== 3 && o.s.v < 0.12 && !settled(o) && Math.cos(it.a - a) > 0.5 && overlap(room, it, 0.004))
+        return q.left;
+    return 9;
+  }
   /** Distance to the line where this vehicle has to wait, or 9 when the way is clear. */
   private halt(v: Vehicle, way: number, sec: number): number {
     const q = approach(v, way);
@@ -1546,107 +1638,45 @@ export class Traffic {
       : 9;
   }
 }
+/** Length of street, at both ends of a trip, that stands for the way in or out of a parking place. */
+const REACH = 0.9;
 /**
- * Way in and out of a parking place. Close to either end of a trip the vehicle is somewhere between its lane and the
- * place itself; `w`: 1 in the place, 0 in the lane. Without a place outside, the garage door is the place.
+ * Way in and out of a parking place, see manoeuvre.ts. `kerb`: 1 in the place, 0 in the lane. Without a place outside, the
+ * garage is the place. `lane`: the lane at a distance from the start of the trip, or from its end.
  */
-export function berth(j: Journey, e: number, x: number, z: number, a: number) {
-  const { from, to } = stands.ends(j),
-    left = j.L - e,
+export function berth(j: Journey, e: number, lane: (first: boolean, d: number) => Pose) {
+  const left = j.L - e,
     first = e < left,
-    b = first ? j.f : outward(j) ? 0 : j.t,
-    own = first ? from : outward(j) ? null : to,
-    s = own ?? gate(b);
-  if (!s) return null;
-  // Behind a garage door one is out of sight once the whole length is through.
-  const den = !own && !!s.via;
-  // The further the place is from the lane, the earlier one turns.
-  const far = s.via ? long([[x, z], ...s.via, [s.x, s.z]]) * 0.7 : Math.hypot(s.x - x, s.z - z) * 1.25,
-    reach = Math.min(j.L / 2, Math.max(0.7, far)),
+    reach = Math.min(j.L / 2, REACH),
     gone = first ? e : left;
   if (gone >= reach) return null;
-  const u = 1 - gone / reach,
-    w = u * u * (3 - 2 * u);
-  if (s.via && (j.m === 3 || j.m === 4)) {
-    const q = wheeled([[x, z], ...s.via, [s.x, s.z]], w, first, a, s.a);
-    if (!first) stands.turn(keyOf(j.i, j.m), q.last);
-    return { x: q.x, z: q.z, a: q.a, w, den };
+  j.moves ??= {};
+  const side = first ? 'from' : 'to';
+  let m = j.moves[side];
+  if (m === undefined) {
+    const own = !first && outward(j) ? null : stands.ends(j)[side],
+      s = own ?? gate(first ? j.f : outward(j) ? 0 : j.t);
+    m = null;
+    if (s) {
+      const two = j.m === 3 || j.m === 4,
+        by = (d: number) => lane(first, d),
+        way = first ? out(s, by, reach, two) : into(s, by, reach, two);
+      m = { way, den: !own && !!s.via, shed: own ? undefined : s.shed };
+      // It stays the way it came in.
+      if (!first) stands.turn(keyOf(j.i, j.m), follow(way, way.long).a);
+    }
+    j.moves[side] = m;
   }
-  if (s.via) {
-    if (!first) stands.turn(keyOf(j.i, j.m), a);
-    return { ...through([[x, z], ...s.via, [s.x, s.z]], w, first, a, s.a), w, den };
-  }
-  // Parked the way one comes, not the way the house would like it.
-  const other = Math.cos(s.a - a) < 0 && !first,
-    face = other ? s.a + Math.PI : s.a;
-  if (!first) stands.turn(keyOf(j.i, j.m), a);
-  // Along the kerb first, sideways into the gap at the end: nobody slides through those who are already parked.
-  const [ts, tc] = [Math.sin(s.a), Math.cos(s.a)],
-    along = (s.x - x) * ts + (s.z - z) * tc,
-    [sx, sz] = [s.x - x - along * ts, s.z - z - along * tc],
-    ease = (q: number) => {
-      const k = Math.max(0, Math.min(1, q));
-      return k * k * (3 - 2 * k);
-    },
-    [go, slip] = [ease(w / 0.6), ease((w - 0.5) / 0.5)],
-    // The nose goes in first, and comes out first.
-    lean = Math.sin(slip * Math.PI) * (sx * Math.cos(a) - sz * Math.sin(a) > 0 ? 0.32 : -0.32) * (first ? -1 : 1);
+  if (!m) return null;
+  const k = gone / reach;
   return {
-    x: x + ts * along * go + sx * slip,
-    z: z + tc * along * go + sz * slip,
-    a: a + turn(face - a) * w * w + lean,
-    w,
-    den,
+    ...follow(m.way, (first ? k : 1 - k) * m.way.long),
+    kerb: 1 - k,
+    den: m.den,
+    shed: m.shed,
+    /** Cells really driven for one cell of street. */
+    longer: m.way.long / reach,
   };
-}
-type P2 = [number, number];
-const long = (l: P2[]) => l.reduce((s, p, i) => s + (i ? Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0);
-/**
- * On the way through a yard: `w` 0 in the street, 1 in the bay. One drives in nose first and backs out as far as the
- * aisle. Corners are rounded, so that no car turns on the spot.
- */
-function through(l: P2[], w: number, leaving: boolean, a: number, rest: number) {
-  const L = long(l),
-    at = (d: number): P2 => {
-      let k = Math.max(0, Math.min(L, d));
-      for (let i = 1; i < l.length; i++) {
-        const n = Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]);
-        if (k <= n || i === l.length - 1) {
-          const u = n ? Math.min(1, k / n) : 0;
-          return [l[i - 1][0] + (l[i][0] - l[i - 1][0]) * u, l[i - 1][1] + (l[i][1] - l[i - 1][1]) * u];
-        }
-        k -= n;
-      }
-      return l[0];
-    },
-    d = w * L,
-    R = 0.13,
-    [p, q, m] = [at(d - R), at(d + R), at(d)],
-    x = (p[0] + q[0] + m[0] * 2) / 4,
-    z = (p[1] + q[1] + m[1] * 2) / 4;
-  // Both ends of the way are known: the lane, and the bay as it is painted.
-  if (d < R * 0.6) return { x, z, a };
-  const go = Math.atan2(q[0] - p[0], q[1] - p[1]) + (leaving ? Math.PI : 0),
-    last = Math.max(0, 1 - (L - d) / 0.24),
-    // Backing out of a bay: the bonnet stays where it was until the aisle.
-    face = last > 0 ? go + turn((Math.cos(rest - go) < 0 ? rest + Math.PI : rest) - go) * last : go;
-  return { x, z, a: leaving && last > 0.3 && Math.cos(rest - go) < 0 ? face + Math.PI : face };
-}
-/** The same on two wheels: over the kerb and along the pavement, always forwards. `last`: heading of the last metres. */
-function wheeled(l: P2[], w: number, leaving: boolean, lane: number, rest: number) {
-  const L = long(l),
-    R = 0.05,
-    at = (d: number) => through(l, Math.max(0, Math.min(1, d / L)), false, lane, rest),
-    d = w * L,
-    [p, q] = [at(d - R), at(d + R)],
-    go = Math.atan2(q.x - p.x, q.z - p.z) + (leaving ? Math.PI : 0),
-    final = Math.atan2(l[l.length - 1][0] - l[l.length - 2][0], l[l.length - 1][1] - l[l.length - 2][1]),
-    // Parked parallel to the wall, whichever way it came.
-    still = Math.cos(rest - final) < 0 ? rest + Math.PI : rest,
-    // In the lane, and against the wall, it points where they do.
-    ends = [Math.max(0, 1 - d / 0.08), Math.max(0, 1 - (L - d) / 0.06)],
-    m = at(d);
-  return { x: m.x, z: m.z, a: go + turn(lane - go) * ends[0] + turn(still - go) * ends[1], last: still };
 }
 /** Where a car goes in when there is no room outside. */
 const gate = (id?: number): Stand | null => {

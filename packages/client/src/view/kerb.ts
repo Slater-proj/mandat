@@ -4,9 +4,10 @@
  * street is full. Nothing appears or shrinks: a trip starts from the very place where the last one ended.
  */
 
-import { type BuildingDTO, cx, cy, idx, inMap } from '@mandat/shared';
+import { type BuildingDTO, CELLS, cx, cy, HIGHWAY, idx, inMap, MAP, nextNode } from '@mandat/shared';
 import { S } from '../state.ts';
 import { flight, GATES } from './access.ts';
+import { length } from './bends.ts';
 import { inside, type Journey, keyOf, kindOf } from './journeys.ts';
 
 export { keyOf, kindOf, ownerOf } from './journeys.ts';
@@ -22,6 +23,8 @@ export interface Stand {
   a: number;
   /** Height above the base of the building, in a car park with floors. */
   y?: number;
+  /** The garage it goes into: the building, and where its shutter is. */
+  shed?: { id: number; x: number; z: number; a: number };
   /** Corners of the way from the street to this place, when one does not simply pull up along the kerb. */
   via?: [number, number][];
   /** Round the corner from the front door: for the neighbours who face that street, whose way does not cut the corner. */
@@ -32,7 +35,7 @@ export interface Stand {
  * wheels on the pavement, those who walk, and the bicycles against the wall. The widths of the models add up: whoever
  * changes one of them checks that nobody drives through a wing any more (kerb.test.ts).
  */
-export const ACROSS = { car: 0.115, bike: 0.19, parked: 0.286, walk: 0.402 };
+export const ACROSS = { car: 0.115, bike: 0.168, parked: 0.286, walk: 0.402 };
 const SIDE = ACROSS.parked,
   LONG = 0.5,
   /** Two wheels lean against the wall, one behind the other, and leave the door free. */
@@ -127,11 +130,12 @@ export const yards = new Map<number, Yard>();
 export function yardPlaces(b: BuildingDTO): Stand[] {
   const y = yards.get(b.id);
   if (!y?.mouth) return [];
-  const f = facing(b, b.n),
-    x = y.mouth[0];
+  const f = facing(b, b.n);
   return y.bays.map(([X, Z, a]) => {
     const [px, pz] = placed(b, X, Z),
-      aisle = Z + 0.3;
+      aisle = Z + 0.3,
+      // Some places open on the street itself: one turns straight into them.
+      x = Math.abs(X - y.mouth![0]) < y.mouth![1] / 2 ? X : y.mouth![0];
     return {
       x: px,
       z: pz,
@@ -151,14 +155,23 @@ export function yardPlaces(b: BuildingDTO): Stand[] {
  * at the kerb: nobody drives across a park or through the doors of a cinema.
  */
 export function gateOf(b: BuildingDTO): Stand {
-  const m = yards.get(b.id)?.mouth;
+  const yard = yards.get(b.id),
+    m = yard?.wall ? null : yard?.mouth;
   if (!m) {
     const d = doorOf(b),
       out = 0.55 - SIDE;
     return { x: d.x + Math.sin(d.a) * out, z: d.z + Math.cos(d.a) * out, a: d.a - Math.PI / 2 };
   }
-  const [x, z] = placed(b, m[0], m[2] - 0.15);
-  return { x, z, a: facing(b, b.n), via: [placed(b, m[0], b.n / 2 + 0.24)] };
+  const [x, z] = placed(b, m[0], m[2] - 0.15),
+    a = facing(b, b.n),
+    [X, Z] = placed(b, m[0], m[2]);
+  return {
+    x,
+    z,
+    a,
+    ...(yard?.shutter && { shed: { id: b.id, x: X, z: Z, a } }),
+    via: [placed(b, m[0], b.n / 2 + 0.24)],
+  };
 }
 export function rackPlaces(b: BuildingDTO): Stand[] {
   const out: Stand[] = [],
@@ -194,6 +207,58 @@ export function rackPlaces(b: BuildingDTO): Stand[] {
   return out;
 }
 
+const cellOf = (p: { x: number; z: number }) => idx(Math.floor(p.x), Math.floor(p.z));
+/** The street one comes from to reach this place: in front of the gate, when there is one. */
+const streetOf = (p: Stand) => cellOf(p.via ? { x: p.via[0][0], z: p.via[0][1] } : p);
+/** Cells of street within `n` steps of one of them, closest first, each with the one it is reached from. */
+function reach(start: number, n: number): Map<number, number> {
+  const from = new Map([[start, -1]]);
+  let edge = [start];
+  for (let d = 0; d < n && edge.length; d++) {
+    const next: number[] = [];
+    for (const i of edge)
+      for (let k = 0; k < 4; k++) {
+        const j = nextNode(S, i, k);
+        if (j < 0 || j >= CELLS || from.has(j) || S.road[j] === HIGHWAY) continue;
+        from.set(j, i);
+        next.push(j);
+      }
+    edge = next;
+  }
+  return from;
+}
+/** Every cell of a route given by its corners. Null when it uses a bridge: its ends are left alone. */
+function cells(p: number[]): number[] | null {
+  if (p.some((n) => n >= CELLS)) return null;
+  const l = [p[0]];
+  for (let k = 1; k < p.length; k++) {
+    const [dx, dy] = [cx(p[k]) - cx(p[k - 1]), cy(p[k]) - cy(p[k - 1])],
+      n = Math.max(Math.abs(dx), Math.abs(dy));
+    for (let q = 1; q <= n; q++) l.push(p[k - 1] + (dx / n) * q + (dy / n) * q * MAP);
+  }
+  return l;
+}
+/** The same route, but ending in the street where one has found a place to park. */
+export function rerouted(p: number[], cell: number): number[] {
+  if (p[p.length - 1] === cell || !S.road[cell]) return p;
+  const l = cells(p);
+  if (!l) return p;
+  const at = l.lastIndexOf(cell);
+  if (at >= 1 && l.length - at <= ROAM + 2) return l.slice(0, at + 1);
+  const from = reach(l[l.length - 1], ROAM + 1);
+  if (!from.has(cell)) return p;
+  const more: number[] = [];
+  for (let i = cell; i >= 0; i = from.get(i)!) more.unshift(i);
+  // Nobody drives past the place, turns on the spot and comes back: what would be done twice is left out.
+  let end = l.length;
+  while (more.length > 1 && end > 2 && l[end - 2] === more[1]) {
+    end--;
+    more.shift();
+  }
+  return [...l.slice(0, end), ...more.slice(1)];
+}
+/** How far one looks for a place in other streets, in cells. */
+const ROAM = 7;
 /** How far one parks from where one goes, in cells along the street. */
 const WALK = 3;
 interface Berth {
@@ -226,16 +291,35 @@ export class Kerb {
   private berths = new Map<number, Berth>();
   private taken = new Map<number, (number | undefined)[]>();
   private places = new Map<number, Stand[]>();
+  /**
+   * Those who found no room and went inside: they stay there until somebody takes them out, even when a place is free again.
+   * Otherwise a bicycle would come out by itself.
+   */
+  private indoors = new Map<number, number>();
   /** Places whose car is pulling out. */
   private leaving = new Map<number, { r: number; k: number }>();
   /** Streets or buildings changed, or a new list came: places are measured again, and those of the vanished are free. */
   survey() {
     this.places.clear();
     for (const key of [...this.berths.keys()]) if (!S.rest.has(key)) this.free(key);
+    for (const key of [...this.indoors.keys()]) if (!S.rest.has(key)) this.indoors.delete(key);
     for (const key of [...this.leaving.keys()]) if (!S.trips.has(key >> 3)) this.gone(key);
   }
+  /** The ground of a building was drawn, or changed: its places are measured again. */
+  ground(id: number, y: Yard | null) {
+    const was = yards.get(id);
+    if (!was && !y) return;
+    if (was && y && JSON.stringify(was) === JSON.stringify(y)) return;
+    if (y) yards.set(id, y);
+    else yards.delete(id);
+    for (const r of [id * 2, id * 2 + 1]) {
+      for (const key of this.taken.get(r) ?? []) if (key !== undefined && !this.leaving.has(key)) this.free(key);
+      this.places.delete(r);
+    }
+    for (const [key, b] of this.indoors) if (b === id) this.indoors.delete(key);
+  }
   reset() {
-    for (const m of [this.berths, this.taken, this.places, this.leaving]) m.clear();
+    for (const m of [this.berths, this.taken, this.places, this.leaving, this.indoors]) m.clear();
   }
   /** Lorries (5) share the bays of cars. */
   private row = (b: number, kind: number) => b * 2 + (kind === 1 || kind === 5 ? 0 : 1);
@@ -274,6 +358,7 @@ export class Kerb {
     });
   }
   free(key: number) {
+    this.indoors.delete(key);
     const o = this.berths.get(key);
     if (!o) return;
     this.berths.delete(key);
@@ -298,11 +383,17 @@ export class Kerb {
       o = undefined;
     }
     if (!o) {
+      if (this.indoors.get(key) === b) return null;
       // Not all from the same end: the first free place after one's own habit.
       const h = Math.abs(key * 7919),
         k = l.length ? this.vacant(b, kind, h, (p) => !p.side) : -1,
-        at = k >= 0 ? { b, k } : kind === 1 || kind === 5 ? this.further(b, kind) : null;
-      if (!at) return null;
+        at = k >= 0 ? { b, k } : this.further(b, kind);
+      if (!at) {
+        // Not while the walls are still being drawn: the next picture may find it a place.
+        if (!this.vague) this.indoors.set(key, b);
+        return null;
+      }
+      this.indoors.delete(key);
       const r = this.row(at.b, kind),
         t = this.taken.get(r) ?? [];
       this.taken.set(r, t);
@@ -327,7 +418,10 @@ export class Kerb {
   private further(id: number, kind: number): { b: number; k: number } | null {
     const b = S.buildings.get(id);
     // Whoever has a yard drives in there.
-    if (!b || yards.get(id)?.mouth) return null;
+    if (!b) return null;
+    // Bicycles: the next wall. Cars: the garage of the place, when it has one.
+    if (kind === 3 || kind === 4) return this.around(b, kind);
+    if (yards.get(id)?.mouth && !yards.get(id)?.wall) return null;
     const f = facing(b, b.n),
       [s, c] = [Math.round(Math.sin(f)), Math.round(Math.cos(f))],
       // The kerb runs along (c, -s); `line` is what all its places share.
@@ -357,6 +451,29 @@ export class Kerb {
         );
         if (k >= 0) return { b: near, k };
       }
+    return this.around(b, kind);
+  }
+  /** Not even there: one drives round the block, and takes the first free place in the streets close by. */
+  private around(b: BuildingDTO, kind: number): { b: number; k: number } | null {
+    const f = facing(b, b.n),
+      start = idx(
+        Math.floor(b.x + b.n / 2 + Math.sin(f) * (b.n / 2 + 0.5)),
+        Math.floor(b.y + b.n / 2 + Math.cos(f) * (b.n / 2 + 0.5)),
+      );
+    if (!S.road[start]) return null;
+    for (const [cell] of reach(start, ROAM))
+      for (const [u, v] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        const [X, Z] = [cx(cell) + u, cy(cell) + v],
+          near = inMap(X, Z) ? S.at[idx(X, Z)] : 0;
+        if (!near || near === b.id) continue;
+        const k = this.vacant(near, kind, 0, (p) => p.y === undefined && streetOf(p) === cell);
+        if (k >= 0) return { b: near, k };
+      }
     return null;
   }
   /** Turns the vehicle the way it came. */
@@ -371,7 +488,12 @@ export class Kerb {
     if (!j.ends && j.i < 0) j.ends = { from: null, to: null };
     else if (!j.ends && j.r) {
       // A hired bicycle too stops where nobody else's leans.
-      const spot = (b?: number) => (b ? (this.at(b, 3)[this.vacant(b, 3, j.i)] ?? null) : null);
+      const spot = (b?: number) => {
+        const q = b ? S.buildings.get(b) : undefined,
+          k = b ? this.vacant(b, 3, j.i) : -1,
+          o = k >= 0 ? { b: b!, k } : q && this.around(q, 3);
+        return o ? (this.at(o.b, 3)[o.k] ?? null) : null;
+      };
       j.ends = { from: spot(j.f), to: spot(j.t) };
     } else if (!j.ends) {
       const key = keyOf(j.i, j.m),
@@ -386,7 +508,13 @@ export class Kerb {
         this.leaving.set(key, { r, k: o.k });
       }
       // Whoever drives a car that is not theirs, a taxi, goes into the garage.
-      j.ends = { from, to: j.t && S.rest.has(key) ? this.seat(key, j.t) : null };
+      const to = j.t && S.rest.has(key) ? this.seat(key, j.t) : null;
+      j.ends = { from, to };
+      // The way starts and ends in the very streets where the car stands.
+      const L = j.L;
+      if (to && j.e < L - 2) j.p = rerouted(j.p, streetOf(to));
+      if (from && j.e < 0.02) j.p = rerouted([...j.p].reverse(), streetOf(from)).reverse();
+      j.L = length(j.p);
     }
     return j.ends;
   }
@@ -395,7 +523,7 @@ export class Kerb {
     const kind = kindOf(key),
       j = key < 0 ? undefined : S.trips.get(key >> 3);
     if (j?.m === kind && !j.r) {
-      if (inside(j)) return j.f ? this.seat(key, j.f) : null;
+      if (inside(j) || j.stuck) return j.f ? this.seat(key, j.f) : null;
       return j.rest ? (j.t ? this.seat(key, j.t) : null) : undefined;
     }
     // The next errand is by car: it still waits where that one starts.

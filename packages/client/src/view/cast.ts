@@ -10,6 +10,7 @@ import type { Model } from '../drive/arsenal.ts';
 import { CLOTH, FATIGUES, white } from './camo.ts';
 import { CUTS, type Dress, HATS } from './dress.ts';
 import { DYE } from './dye.ts';
+import { astride, MOUNTS } from './mount.ts';
 import type { Pose } from './poses.ts';
 import { TEAMS } from './teams.ts';
 import { bodyFor, UNIFORM } from './tint.ts';
@@ -304,6 +305,15 @@ export function freeze(look: Look, c: Clip, t: number, out: Float32Array, bend?:
   }
   for (let b = 0; b < N; b++) {
     M.compose(p[b], q[b], C.set(1, 1, 1)).multiply(M2.fromArray(look.inv, b * 16));
+    const e = M.elements;
+    for (let k = 0; k < 3; k++) out.set([e[k], e[k + 4], e[k + 8], e[k + 12]], (b * 3 + k) * 4);
+  }
+}
+/** The same table for somebody in the saddle, `u` being the share of a turn of the pedals. */
+export function saddle(look: Look, on: keyof typeof MOUNTS, u: number, out: Float32Array) {
+  const { p, r } = astride({ parents: moves!.parents, B, rest: look.rest, inv: look.inv }, MOUNTS[on], u);
+  for (let b = 0; b < p.length; b++) {
+    M.compose(p[b], r[b], C.set(1, 1, 1)).multiply(M2.fromArray(look.inv, b * 16));
     const e = M.elements;
     for (let k = 0; k < 3; k++) out.set([e[k], e[k + 4], e[k + 8], e[k + 12]], (b * 3 + k) * 4);
   }

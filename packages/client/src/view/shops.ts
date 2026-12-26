@@ -182,15 +182,14 @@ const CORNER: Record<string, Draw> = {
     k.thing('books', 0.26, 0.36).thing('board', -0.2, 0.38, undefined, -0.3);
   },
   Garage(k, _L, s) {
-    // Two bays, one car on the lift, others waiting outside.
+    // Two bays, one car on the lift. Those that wait outside belong to somebody.
     k.box(-0.08, 0.02, -0.16, 0.72, 0.28, 0.5, '#d9dcd8', { top: '#8d979c' });
     k.box(-0.08, 0.02, 0.095, 0.66, 0.2, 0.012, '#27323c');
     k.box(-0.25, 0.14, 0.105, 0.28, 0.08, 0.01, '#a5afb4').box(-0.08, 0.02, 0.1, 0.03, 0.22, 0.02, '#d9dcd8');
     panel(k, -0.08, 0.245, 0.1, 0.72, s);
     k.box(0.09, 0.02, 0.17, 0.02, 0.1, 0.02, '#e8a321').box(0.09, 0.115, 0.17, 0.1, 0.012, 0.16, '#e8a321');
     k.car(0.09, 0.17, 0, '#c23b34', 0.127);
-    k.car(-0.26, 0.32);
-    k.car(0.39, 0.3);
+    k.drive(-0.26, 0.13);
     k.thing('tyres', 0.38, -0.06);
     drums(k, 0.36, -0.3, '#3b7a9e');
   },
@@ -247,9 +246,8 @@ const STREET: Record<string, Draw> = {
     });
     k.box(0.14, 0.22, z + 0.05, 0.56, 0.012, 0.1, s);
     for (const x of [-0.22, 0.12, 0.3]) k.vent(x, 0.29, -0.16);
-    ['#e9ecee', '#2f4f7d', '#c23b34', '#3a3f45'].forEach((c, i) => {
-      if (i !== 1 || k.has(0.6)) k.car(-0.1 + i * 0.15, 0.37, 0, c);
-    });
+    k.drive(0.14, 0.17, 0.62, '#8b9094', [-0.09, 0.063, 0.216, 0.37]);
+    for (let i = 0; i < 5; i++) k.box(-0.166 + i * 0.153, 0.026, 0.33, 0.006, 0.001, 0.28, '#f3f4f2');
     // Trolleys in their shelter.
     k.thing('trolleys', -0.42, 0.33);
   },
@@ -487,7 +485,7 @@ const PLANT: Record<string, Plant> = {
       { glow: 0.8 },
     );
     k.box(0.26, 0.021, 0.3, 0.3, 0.004, 0.26, '#8dbb62').tree(0.2, 0.34, 0.8).tree(0.38, 0.24, 0.7);
-    k.car(-0.28, 0.36, 0, '#e9ecee');
+    k.drive(-0.28, 0.16);
     return [];
   },
   'Usine robotique'(k, lv) {

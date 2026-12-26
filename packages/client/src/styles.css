@@ -870,7 +870,7 @@ input[type="range"] {
   border-radius: 4px;
   background: var(--email);
 }
-.doing {
+.life-now {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 8px 14px;
@@ -881,18 +881,18 @@ input[type="range"] {
   background: #e6efe6;
   color: #26332b;
 }
-.doing dt {
+.life-now dt {
   font-size: 0.84rem;
   color: #56665b;
 }
-.doing dd {
+.life-now dd {
   margin: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 2px 8px;
   align-items: baseline;
 }
-.doing dd span {
+.life-now dd span {
   font-size: 0.92rem;
 }
 .feel {

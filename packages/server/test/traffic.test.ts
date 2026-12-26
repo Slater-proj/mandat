@@ -87,8 +87,8 @@ describe('ce que l’on porte', () => {
       seen.push(...w.trips.values());
     }
     expect(seen.some((t) => t.h)).toBe(true);
-    // Only walkers have something in hand: the others put it in the boot.
-    expect(seen.every((t) => !t.h || t.m === 0)).toBe(true);
+    // Only walkers have something in hand. On wheels, shopping alone is worth a word: it is in the boot.
+    expect(seen.every((t) => !t.h || t.m === 0 || t.h === 1)).toBe(true);
   });
 });
 /** A town that has already grown: a new one has too few drivers and children. */

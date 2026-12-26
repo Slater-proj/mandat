@@ -6,6 +6,7 @@
 
 import { cx, cy, MAP, type TripDTO } from '@mandat/shared';
 import { length } from './bends.ts';
+import type { Manoeuvre } from './manoeuvre.ts';
 import type { Plan } from './pavement.ts';
 
 /** Cells per second on foot, by car, by bus, by bicycle, by motorbike, by lorry. A cell is about fourteen metres. */
@@ -29,6 +30,8 @@ export interface Journey extends TripDTO {
   age: number;
   /** Moved by the traffic, which knows about junctions and queues. */
   driven: boolean;
+  /** Ready to go, but the way out is not free yet: it is still where it was parked. */
+  stuck?: boolean;
   next: TripDTO | null;
   /** On foot: waiting at the kerb, for how long, and sidestep to let others by. */
   held: boolean;
@@ -36,10 +39,17 @@ export interface Journey extends TripDTO {
   side: number;
   /** Places where the vehicle stands before and after, once known: see kerb.ts. */
   ends?: { from: Place | null; to: Place | null };
+  /** How it drives out of the first one and into the second one, once drawn: see `berth` in traffic.ts. */
+  moves?: { from?: Move | null; to?: Move | null };
   /** On foot: where they were already standing when the trip began, if somebody saw them. */
   from?: Place;
   /** On foot: which pavement, and where they cross. */
   plan?: Plan;
+}
+export interface Move {
+  way: Manoeuvre;
+  den: boolean;
+  shed?: { id: number; x: number; z: number; a: number };
 }
 interface Place {
   x: number;

@@ -347,9 +347,10 @@ function shops(p: Plot) {
       for (const s of [-1, 1]) k.box(x + (s * w) / 2, 0.05 + f * 0.2, L - 1.15, 0.012, 0.06, 1.6, STEEL);
       for (const a of [-1, 1])
         for (const b of [-1, 0, 1]) k.box(x + a * 0.6, 0.02, L - 1.15 + b * 0.7, 0.05, 0.42, 0.05, '#b0a999');
-      for (let i = 0; i < 6; i++)
-        if (p.r() < 0.7)
-          p.put(0, 0, 0, () => p.car(x - 0.5 + i * 0.2, L - 1.15 + (i % 2 ? 0.4 : -0.4), 0), 1, f * 0.2 + 0.03);
+      // Marked places: a deck fills up with those who come, not with cars that nobody ever drives.
+      for (let i = 0; i < 7; i++)
+        for (const a of [-0.42, 0.42])
+          k.box(x - 0.6 + i * 0.2, 0.051 + f * 0.2, L - 1.15 + a, 0.01, 0.002, 0.34, '#f3f4f2');
     }
   }
   totem(p, m * (L - 0.2), L - 0.18, 1.1, hue);

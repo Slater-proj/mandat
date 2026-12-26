@@ -6,9 +6,12 @@ import { type BType, HOBBIES } from '@mandat/shared';
 import type { Agent, Building, City, World } from './world.ts';
 
 const CYCLING = HOBBIES.indexOf('vélo');
-/** Cyclists are green, sporty, or simply young. */
+/**
+ * Cyclists are green, sporty, or simply young. What they believe deep down counts, not the mood of the day: nobody buys
+ * and sells a bicycle every week.
+ */
 export const cycles = (a: Agent, age: number) =>
-  age > 10 && age < 68 && (a.op[0] > 25 || a.hobby === CYCLING || a.id % 6 === 0);
+  age > 10 && age < 68 && (a.core[0] > 25 || a.hobby === CYCLING || a.id % 6 === 0);
 /** One driver in nine prefers two wheels. */
 export const rides = (a: Agent, age: number) => a.id % 9 === 0 && age < 58;
 

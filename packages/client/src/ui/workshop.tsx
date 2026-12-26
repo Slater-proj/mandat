@@ -283,7 +283,7 @@ function RoadDesk({ view, t }: { view: View; t: Extract<Tool, { k: 'road' | 'rai
           </>
         ) : (
           <>
-            <kbd>Molette</kbd> virage <kbd>F</kbd> autre côté <kbd>Maj</kbd> angle droit
+            <kbd>Maj</kbd> <kbd>Molette</kbd> virage <kbd>F</kbd> autre côté
           </>
         )}
       </p>

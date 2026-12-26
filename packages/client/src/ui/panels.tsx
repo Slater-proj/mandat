@@ -1124,6 +1124,15 @@ const Reglages = ({ view }: { view: View }) => (
       }}
     />
     <Switch
+      label="Défiler au bord de l’écran"
+      desc="La souris contre un bord déplace la carte, même avec un outil en main"
+      on={S.opts.edge !== false}
+      set={(v) => {
+        S.opts.edge = v;
+        saveOpts();
+      }}
+    />
+    <Switch
       label="Cycle jour et nuit"
       on={S.opts.dayNight}
       set={(v) => {
@@ -1166,7 +1175,10 @@ const Reglages = ({ view }: { view: View }) => (
         </li>
         <li>
           <b>Outil actif</b>
-          <small>Clic gauche pour tracer, clic droit pour se déplacer, Échap pour quitter.</small>
+          <small>
+            Clic gauche pour tracer, clic droit pour se déplacer, Échap pour quitter. Maj et molette règlent le virage
+            ou la taille du pinceau.
+          </small>
         </li>
         <li>
           <b>Tactile</b>
@@ -1383,7 +1395,7 @@ function Now({ a }: { a: AgentDTO }) {
     return () => clearInterval(t);
   }, []);
   return (
-    <dl class="doing">
+    <dl class="life-now">
       <dt>En ce moment</dt>
       <dd aria-live="polite">
         <b>{what}</b>

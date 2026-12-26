@@ -123,7 +123,7 @@ import { livery, white } from './camo.ts';
 import { CM, type Kind } from './cast.ts';
 import { chase, HUNTING } from './chase.ts';
 import { Contact, type Hull } from './contact.ts';
-import { Crowd, type Deed, SADDLE, TALL } from './crowd.ts';
+import { Crowd, type Deed, TALL } from './crowd.ts';
 import { Coach, Cycle, type Hold } from './cycle.ts';
 import { against, type Dress, dressOf } from './dress.ts';
 import { soft } from './dust.ts';
@@ -155,7 +155,7 @@ import { grading } from './grade.ts';
 import { cull, grove, type Planted, Sight } from './grove.ts';
 import { placed } from './hulls.ts';
 import { advance, boarding, guide, inside, type Journey } from './journeys.ts';
-import { doorOf, keyOf, kindOf, ownerOf, stands, yards } from './kerb.ts';
+import { doorOf, keyOf, kindOf, ownerOf, stands } from './kerb.ts';
 import { Legends } from './legends.ts';
 import { STROLL } from './leisure.ts';
 import { Life } from './life.ts';
@@ -185,6 +185,7 @@ import {
 import { inLine, jostle, rank, type Walker } from './manners.ts';
 import { Mist } from './mist.ts';
 import { blades, bus, model, variants } from './models.ts';
+import { CRANK } from './mount.ts';
 import type { Shape } from './openings.ts';
 import { FISHING, Outdoors, WATCHING } from './outdoors.ts';
 import { type Sign, Streets } from './parade.ts';
@@ -214,7 +215,7 @@ import { Steps } from './steps.ts';
 import { Streams } from './streams.ts';
 import { facing, HGV, onAvenue, planOf, Traffic } from './traffic.ts';
 import { HOLDS, LISTENING, type Moment, moment, place, platform, reply, Seats, shut } from './tribune.ts';
-import { bike, helmet, moto } from './twowheels.ts';
+import { afar, bike, crankset, helmet, moto } from './twowheels.ts';
 import { vacant } from './vacant.ts';
 import { Walls } from './walls.ts';
 import { Ways } from './ways.ts';
@@ -947,6 +948,8 @@ const doing = (act: number, id: number, young: boolean, at: string) =>
               : id % 4 === 0
                 ? 'phone'
                 : 'idle';
+/** Width of the edge of the screen that pushes the map, in pixels. */
+const RIM = 16;
 /** What the bend of a line looks like, in words: its radius in metres, once it fits between both ends. */
 const bendName = (r: number, dx: number, dy: number) => {
   const m = Math.min(Math.abs(dx), Math.abs(dy)),
@@ -1013,13 +1016,14 @@ export class View {
     }
     if (!close) return;
     // One new model per picture at most: nobody feels it.
-    for (let i = 1; i < 5 + FLEET.length; i++) {
-      if (!n[i]) continue;
-      const kind = i === 1 ? 'sedan' : i === 5 ? 'volt' : i > 5 ? FLEET[i - 5] : null;
-      if (!kind) continue;
+    for (let i = 1; i < this.actors.length; i++) {
+      if (!n[i] || i === 2) continue;
+      const kind = i === 1 ? 'sedan' : i === 5 ? 'volt' : FLEET[i - 5],
+        rest = i >= this.idle,
+        two = i === 3 || i === this.idle ? bike : i === 4 || i === this.idle + 1 ? moto : null;
       if (this.dressed[i]) this.actors[i].geometry = this.dressed[i]!;
       else {
-        this.actors[i].geometry = this.dressed[i] = vehicle(kind, true);
+        this.actors[i].geometry = this.dressed[i] = two ? two(rest) : vehicle(kind, true);
         return;
       }
     }
@@ -1096,7 +1100,6 @@ export class View {
   private q = new T.Quaternion();
   private v = new T.Vector3();
   private s3 = new T.Vector3();
-  private v2 = new T.Vector3();
   private c = new T.Color();
   private up = new T.Vector3(0, 1, 0);
   private eu = new T.Euler();
@@ -1207,13 +1210,21 @@ export class View {
       this.inst(new T.BufferGeometry(), A, 1),
       this.inst(vehicle('sedan'), A, 2500),
       this.inst(bus(), V, 1200),
-      this.inst(bike(), A, 500),
-      this.inst(moto(), A, 400),
+      this.inst(afar(bike), A, 500),
+      this.inst(afar(moto), A, 400),
       this.inst(vehicle('volt'), A, 2500),
       // One more kind of actor per model of the fleet, in the order of FLEET.
       ...FLEET.slice(1).map((k) => this.inst(vehicle(k), A, 1200)),
-      this.inst(bike(true), A, 1500),
-      this.inst(moto(true), A, 600),
+      this.inst(
+        afar(() => bike(true)),
+        A,
+        1500,
+      ),
+      this.inst(
+        afar(() => moto(true)),
+        A,
+        600,
+      ),
     ];
     this.actors.forEach((m, k) => {
       m.name = `${k === 3 || k === 4 || k >= this.idle ? 'two' : 'car'}:${k}`;
@@ -1245,6 +1256,7 @@ export class View {
     this.pilot = new Pilot(this);
     this.people = new Crowd(this.scene);
     this.helmets = [this.inst(helmet(false), A, 500), this.inst(helmet(true), A, 400)];
+    this.cranks = this.inst(crankset(), A, 500);
     this.traffic = new Traffic(this.scene, V, (x, z) => this.yRoad(x, z));
     this.bare = this.actors.map((a) => a.geometry);
     for (const a of this.actors) a.castShadow = true;
@@ -1830,7 +1842,7 @@ export class View {
       const yard = g.mesh.geometry.userData.yard;
       for (const id of ids) {
         this.roofs.set(id, roof);
-        if (yard) yards.set(id, yard);
+        if (yard) stands.ground(id, yard);
       }
       if (all)
         for (const id of ids)
@@ -2059,6 +2071,7 @@ export class View {
         const drawn = k.p.length;
         for (const [a, u, w] of construct(k, b, near))
           if (b.on && b.st !== 2) smoke.push(new T.Vector3(x + 0.5 + a * c + w * s, h + u, y + 0.5 - a * s + w * c));
+        stands.ground(b.id, k.yard);
         const roof = top(k, drawn / 3) - h;
         dress(k, b, hash(b.id * 3.3) < (S.cities[b.city]?.ac ?? 0), drawn);
         if (this.mending.has(b.id)) props(k, 1, Math.min(roof * 0.8, 2.6), true);
@@ -3059,7 +3072,7 @@ export class View {
               t.k === 'mend' ||
               t.k === 'forest'
                 ? `${w} × ${h}`
-                : `${list.length * CELL_M} m${this.draws(t) && !draft && S.edit.shape === 'corner' ? `, virage ${bendName(this.sharp ? 0 : S.edit.bend, cx(at) - cx(from), cy(at) - cy(from))}` : ''}`;
+                : `${list.length * CELL_M} m${this.draws(t) && !draft && S.edit.shape === 'corner' ? `, virage ${bendName(S.edit.bend, cx(at) - cx(from), cy(at) - cy(from))}` : ''}`;
           tip = {
             at: at >= 0 ? at : list[list.length - 1],
             n: 1,
@@ -3278,8 +3291,6 @@ export class View {
         }),
       );
   }
-  /** Shift held down: a square angle, whatever the chosen radius. */
-  private sharp = false;
   /** Lays the line from `a` to `b`, and holds its end for the next one. */
   private lineTo(a: number, b: number) {
     const l = this.cells(S.tool!, a, b);
@@ -3430,7 +3441,7 @@ export class View {
         ? this.trail
         : S.edit.shape === 'climb'
           ? this.lace(a, b)
-          : trace(S.edit.shape, x0, y0, x1, y1, this.sharp ? 0 : S.edit.bend, this.side(a, b));
+          : trace(S.edit.shape, x0, y0, x1, y1, S.edit.bend, this.side(a, b));
     if (t.k === 'wall' || (t.k === 'net' && !S.edit.remove)) return legs(x0, y0, x1, y1).map(([x, y]) => idx(x, y));
     for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++)
       for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) r.push(idx(x, y));
@@ -3477,7 +3488,7 @@ export class View {
         : t.k === 'road' || t.k === 'rail'
           ? this.course(t, a, b, {
               shape: S.edit.shape,
-              ...(S.edit.shape === 'corner' && { bend: this.sharp ? 0 : S.edit.bend, turn: this.side(a, b) }),
+              ...(S.edit.shape === 'corner' && { bend: S.edit.bend, turn: this.side(a, b) }),
               ...(S.edit.shape === 'free' && this.trail.length > 1 && { pts: this.trail.slice(0, MAX_COURSE) }),
               ...(S.edit.shape === 'climb' && { pts: this.lace(a, b).slice(0, MAX_COURSE) }),
             })
@@ -3837,7 +3848,6 @@ export class View {
       }
       const p = pts.get(v.pointerId);
       if (!p) {
-        this.sharp = v.shiftKey;
         if (S.tool) this.setHover(this.hook(S.tool, this.pick(v.clientX, v.clientY)));
         return;
       }
@@ -3858,8 +3868,6 @@ export class View {
         this.drawBox();
       } else if (panning) this.pan(dx, dy);
       else {
-        if (this.sharp !== v.shiftKey) this.dirty.over = true;
-        this.sharp = v.shiftKey;
         const i = this.hook(S.tool, this.pick(v.clientX, v.clientY));
         if (this.drafting && this.planner.move(i)) notify();
         this.setHover(i);
@@ -3923,21 +3931,16 @@ export class View {
       (v) => {
         v.preventDefault();
         if (this.pilot.on) return;
-        if (v.shiftKey && S.tool?.k === 'brush') {
+        // The wheel always zooms. With Shift held down it shapes what the tool in hand is about to do.
+        if (v.shiftKey && S.tool) {
           // Browsers turn a shifted wheel sideways.
-          this.resizeBrush((v.deltaY || v.deltaX) < 0 ? 1 : -1);
-          return;
-        }
-        // While a line is being drawn the wheel shapes its bend; Ctrl gives the zoom back.
-        const { draft } = S.edit;
-        if (this.drafting && draft.weave === 'square' && draft.nodes.length && !v.ctrlKey) {
-          S.edit.bend = Math.max(0, Math.min(MAX_BEND, S.edit.bend + ((v.deltaY || v.deltaX) < 0 ? 1 : -1)));
-          this.dirty.over = true;
-          notify();
-          return;
-        }
-        if (this.root >= 0 && this.draws(S.tool) && S.edit.shape !== 'free' && !v.ctrlKey) {
-          this.bend((v.deltaY || v.deltaX) < 0 ? 1 : -1);
+          const by = (v.deltaY || v.deltaX) < 0 ? 1 : -1;
+          if (S.tool.k === 'brush') this.resizeBrush(by);
+          else if (this.drafting && S.edit.draft.weave === 'square') {
+            S.edit.bend = Math.max(0, Math.min(MAX_BEND, S.edit.bend + by));
+            this.dirty.over = true;
+            notify();
+          } else if (!this.drafting && this.draws(S.tool) && S.edit.shape !== 'free') this.bend(by);
           return;
         }
         this.zoom = Math.min(REACH, Math.max(CLOSE, this.zoom * Math.exp(v.deltaY * 0.0011)));
@@ -3997,6 +4000,43 @@ export class View {
     });
     addEventListener('keyup', (v) => this.keys.delete(v.key.toLowerCase()));
     addEventListener('blur', () => this.keys.clear());
+    // The edges of the screen push the map, whatever the tool in hand and even in the middle of a line.
+    addEventListener('pointermove', (v) => {
+      this.rim = v.pointerType === 'mouse' ? { x: v.clientX, y: v.clientY, map: v.target === e } : null;
+    });
+    document.documentElement.addEventListener('mouseleave', () => {
+      this.rim = null;
+    });
+  }
+  /** Where the mouse is, and whether nothing but the map lies under it. */
+  private rim: { x: number; y: number; map: boolean } | null = null;
+  /** Seconds the mouse has spent on an edge: crossing it on the way to a menu moves nothing. */
+  private leant = 0;
+  private leantAt = 0;
+  private brink(ms: number) {
+    const q = this.rim,
+      dt = Math.min(0.1, (ms - this.leantAt) / 1000);
+    this.leantAt = ms;
+    if (!q || S.opts.edge === false || this.pilot.on || this.box !== null) return;
+    // Over a menu only the very last pixels count.
+    const w = q.map ? RIM : 2,
+      push = (v: number, size: number) => (v < w ? 1 : v >= size - w ? -1 : 0),
+      x = push(q.x, innerWidth),
+      y = push(q.y, innerHeight);
+    if (!x && !y) {
+      this.leant = 0;
+      return;
+    }
+    this.leant += dt;
+    if (this.leant < 0.18) return;
+    const v = 760 * dt * Math.min(1, (this.leant - 0.18) * 2.5) * (x && y ? 0.75 : 1);
+    this.pan(x * v, y * v);
+    // The ground slides under a mouse that does not move: what the tool shows has to follow.
+    if (S.tool) {
+      const i = this.hook(S.tool, this.pick(q.x, q.y));
+      if (this.drafting && this.planner.move(i)) notify();
+      this.setHover(i);
+    }
   }
   resizeBrush(d: number) {
     S.edit.size = Math.min(MAX_BRUSH, Math.max(1, S.edit.size + d));
@@ -4215,39 +4255,35 @@ export class View {
     pitch: number,
     lean: number,
   ) {
-    const [ahead, up] = SADDLE[act],
-      p = this.v2
-        .set(0, up, ahead)
-        .multiplyScalar(this.larger)
-        .applyEuler(this.eu.set(pitch, a, lean, 'YXZ'));
-    this.body(
-      id,
-      this.clothes(id, false, commutes(id, S.trips.get(id))),
-      x + p.x,
-      y + p.y,
-      z + p.z,
-      a,
-      1,
-      act,
-      pitch,
-      lean,
-    );
+    if (!this.body(id, this.clothes(id, false, commutes(id, S.trips.get(id))), x, y, z, a, 1, act, pitch, lean)) return;
+    if (act === 'ride' && this.pushed < this.cranks.instanceMatrix.count) {
+      // The machine is where `m4` left it; its pedals follow the feet.
+      this.push.makeRotationX(this.people.stroke(id) * Math.PI * 2).setPosition(0, CRANK.y, CRANK.z);
+      this.cranks.setMatrixAt(this.pushed, this.push.premultiply(this.m4));
+      this.cranks.setColorAt(this.pushed++, WHITE);
+    }
     const o = this.people.crown(id);
-    if (o) this.casks.push([o.x, o.y, o.z, a, o.size, act === 'moto' ? 1 : 0, id]);
+    if (o) this.casks.push([o.x, o.y, o.z, o.q, o.size, act === 'moto' ? 1 : 0, id]);
   }
+  private push = new T.Matrix4();
   /** Helmets of this picture: place, heading, size of the head, model, owner. */
-  private casks: [number, number, number, number, number, number, number][] = [];
+  private casks: [number, number, number, T.Quaternion, number, number, number][] = [];
   private helmets!: T.InstancedMesh[];
+  private cranks!: T.InstancedMesh;
+  private pushed = 0;
   private protect() {
     const n = [0, 0];
-    for (const [x, y, z, a, size, k, id] of this.casks) {
+    for (const [x, y, z, q, size, k, id] of this.casks) {
       const m = this.helmets[k];
       if (n[k] >= m.instanceMatrix.count) continue;
-      this.m4.compose(this.v.set(x, y, z), this.q.setFromEuler(this.eu.set(0, a, 0, 'YXZ')), this.s3.setScalar(size));
+      this.m4.compose(this.v.set(x, y, z), q, this.s3.setScalar(size));
       m.setMatrixAt(n[k], this.m4);
       m.setColorAt(n[k]++, this.c.set(PAINT[Math.floor(hash(Math.abs(id) + 31) * PAINT.length)]));
     }
     this.casks.length = 0;
+    this.cranks.count = this.pushed;
+    this.cranks.instanceMatrix.needsUpdate = true;
+    this.pushed = 0;
     this.helmets.forEach((m, k) => {
       m.count = n[k];
       m.instanceMatrix.needsUpdate = true;
@@ -4549,8 +4585,10 @@ export class View {
         s = b && (j.age < 0 ? stands.where(keyOf(j.i, j.m), b.id) : j.ends?.to);
       if (!b || !s) continue;
       const d = doorOf(b),
-        out = j.age < 0 ? 0 : Math.PI,
-        // To the door of the car, on the side one comes from; right up to a bicycle.
+        out = j.age < 0 ? 0 : Math.PI;
+      // Parked in another street: nobody cuts through the houses to get there.
+      if (Math.hypot(s.x - d.x, s.z - d.z) > b.n / 2 + 1.4) continue;
+      const // To the door of the car, on the side one comes from; right up to a bicycle.
         side =
           j.m === 1 || j.m === 5 ? (Math.cos(s.a) * (d.x - s.x) - Math.sin(s.a) * (d.z - s.z) < 0 ? -0.115 : 0.115) : 0,
         [X, Z] = [s.x + Math.cos(s.a) * side, s.z - Math.sin(s.a) * side],
@@ -4563,8 +4601,16 @@ export class View {
   /** Everything on wheels that waits for its owner. */
   private standing(n: number[]) {
     if (this.wasUnder) return;
-    const R = this.zoom * 1.8 + 4;
+    const R = this.zoom * 1.8 + 4,
+      // Bicycles of the town: the server counts them where they are going. Here each one waits for its rider.
+      coming = new Map<number, number>();
+    for (const j of S.trips.values())
+      for (const q of [j, j.next]) if (q?.r && q.t && !(q === j && j.rest)) coming.set(q.t, (coming.get(q.t) ?? 0) + 1);
     for (const [key, at] of S.rest) {
+      if (key < 0 && coming.get(at)) {
+        coming.set(at, coming.get(at)! - 1);
+        continue;
+      }
       const j = key > 0 ? S.trips.get(key >> 3) : undefined,
         b = S.buildings.get(j ? ((j.rest ? j.t : j.f) ?? at) : at);
       if (!b || Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R) continue;
@@ -5203,6 +5249,7 @@ export class View {
       k.clear();
       this.zoom = 12;
     }
+    this.brink(ms);
     if (k.has('arrowleft')) this.pan(sp, 0);
     if (k.has('arrowright')) this.pan(-sp, 0);
     if (k.has('arrowup')) this.pan(0, sp);

@@ -63,7 +63,9 @@ describe('places de stationnement', () => {
     expect(at[0]).not.toEqual(at[1]);
     expect(at[2]).toBeNull();
     K.stands.free(K.keyOf(1, 1));
-    expect(K.stands.seat(K.keyOf(3, 1), 1)).toEqual(at[0]);
+    // Nothing comes out by itself: the place is for the next one who drives up.
+    expect(K.stands.seat(K.keyOf(3, 1), 1)).toBeNull();
+    expect(K.stands.seat(K.keyOf(4, 1), 1)).toEqual(at[0]);
   });
   it('chacun a sa bande dans la rue : garées, en marche, à vélo, à pied, les largeurs ne se recouvrent pas', () => {
     const { car, parked, walk } = K.ACROSS;
@@ -76,7 +78,7 @@ describe('places de stationnement', () => {
   it('la place d’une voiture qui sort n’est à personne tant qu’elle n’est pas dehors', () => {
     house(1, 30);
     house(2, 50);
-    const [a, b, c] = [1, 2, 3].map((i) => K.keyOf(i, 1));
+    const [a, b, c, d] = [1, 2, 3, 4].map((i) => K.keyOf(i, 1));
     S.rest.set(a, 2);
     const p = K.stands.seat(a, 1)!;
     K.stands.seat(b, 1);
@@ -84,7 +86,7 @@ describe('places de stationnement', () => {
     expect(K.stands.ends(j).from).toEqual(p);
     expect(K.stands.seat(c, 1)).toBeNull();
     K.stands.gone(a);
-    expect(K.stands.seat(c, 1)).toEqual(p);
+    expect(K.stands.seat(d, 1)).toEqual(p);
   });
   it('on monte un vélo sur le trottoir avant de l’appuyer au mur, sans traverser celui des autres', () => {
     for (const p of K.rackPlaces(house(1, 30, 3))) {
@@ -169,5 +171,14 @@ describe('à pied', () => {
     expect(Array.from({ length: 9 }, (_, i) => K.stands.seat(J.keyOf(100 + i, 1), 1))).toEqual(spots);
     // The last ones wait at the kerb as well.
     expect(K.gateOf(S.buildings.get(1)!).z).toBeGreaterThan(41);
+  });
+  it('rue pleine : on se gare dans la rue d’à côté, et la route y mène', () => {
+    // A street that turns: every place is on the other side of the corner.
+    S.road[idx(46, 42)] = S.road[idx(46, 43)] = S.road[idx(46, 44)] = S.road[idx(46, 45)] = 1;
+    const p = [idx(40, 41), idx(44, 41)];
+    expect(K.rerouted(p, idx(46, 43)).at(-1)).toBe(idx(46, 43));
+    expect(K.rerouted(p, idx(46, 43)).slice(0, 5)).toEqual([40, 41, 42, 43, 44].map((x) => idx(x, 41)));
+    // The place is on the way: one stops there.
+    expect(K.rerouted(p, idx(42, 41))).toEqual([40, 41, 42].map((x) => idx(x, 41)));
   });
 });

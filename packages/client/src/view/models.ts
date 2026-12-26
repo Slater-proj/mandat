@@ -93,6 +93,10 @@ function round(g: T.BufferGeometry) {
 export interface Yard {
   mouth: [number, number, number] | null;
   bays: [number, number, number][];
+  /** What stands at the end of the lane is only a wall: whoever finds no bay looks for a place in the street. */
+  wall?: true;
+  /** What stands there is the shutter of a garage, which goes up for whoever comes in or out. */
+  shutter?: true;
 }
 /** Any green ground is the grass of the map: it grows, yellows and whitens with it. */
 const grassy = (c: C) => {
@@ -1168,6 +1172,10 @@ export function gear(k: string) {
             g = new T.BoxGeometry(0.0072, 0.0012, 0.013);
           q.add(g.rotateZ(-a).translate(Math.sin(a) * 0.0112, y + Math.cos(a) * 0.0112, 0.0165), '#1a1e21');
         }
+      break;
+    // The dark inside of a garage, seen under a shutter that is going up. One unit tall.
+    case 'garage':
+      q.box(0, 0, 0, 0.116, 1, 0.003, '#15181b');
       break;
     // Way down to the metro: a stair between two railings, and the sign that shows from afar.
     case 'mouth':

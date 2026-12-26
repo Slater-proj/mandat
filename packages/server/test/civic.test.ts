@@ -32,6 +32,8 @@ function structuredCloneTown({ w, c, p }: { w: World; c: City; p: Player }) {
   c.debate = null;
   c.cool = {};
   c.policies = [];
+  // What this town once wrote in its charter would refuse some of the texts put to the vote.
+  c.charter.articles = [];
   c.money = 50000;
   c.taxes = { income: 9, property: 9, business: 9 };
   for (const s of c.council) s.fav = 0;
