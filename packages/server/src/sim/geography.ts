@@ -382,7 +382,7 @@ const AROUND = [
   [-1, -1],
 ] as const;
 /** Way of the water from a spring to the first cell that is already `wet`, down the easiest slopes. */
-function course(
+export function course(
   bumps: Float32Array,
   f: Float32Array,
   from: number,

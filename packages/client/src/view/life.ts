@@ -1075,7 +1075,7 @@ export class Life {
       f.t += dt;
       // Fire on for the climb, then a long drift; bad weather or the evening brings everybody down.
       const down = f.t > 150 || !fine;
-      if (f.t > 6) f.up += Math.max(-0.16, Math.min(0.2, ((down ? -1 : 4.6 + h1(f.id) * 1.6) - f.up) * 0.12)) * dt;
+      if (f.t > 6) f.up += Math.max(-0.22, Math.min(0.26, ((down ? -1 : 8 + h1(f.id) * 4) - f.up) * 0.12)) * dt;
       const v = 0.3 * Math.min(1, Math.max(0, f.up) / 1.5) * (0.4 + W.wind);
       f.x += Math.cos(W.dir) * v * dt;
       f.z += Math.sin(W.dir) * v * dt;

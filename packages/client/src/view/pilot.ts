@@ -2,6 +2,7 @@
  * Hands on the controls: the town seen from a digger, from a car or on foot. The simulation goes on around; it only
  * hears about the result, once the player gives the wheel back.
  */
+
 import {
   type Command,
   cx,
@@ -34,6 +35,7 @@ import { bare, lay } from './decks.ts';
 import { Dust } from './dust.ts';
 import { Fighter, type Scope } from './fighter.ts';
 import { TEAM } from './life.ts';
+import { HS } from './lift.ts';
 import { uni } from './look.ts';
 import { type Pose, pose, SEATED } from './poses.ts';
 import type { Puppets } from './puppets.ts';
@@ -43,8 +45,7 @@ import type { View } from './view.ts';
 import { type Cab, type Thumb, Yard } from './yard.ts';
 
 /** Height of one step of the map, in the units of the picture. */
-const HS = 0.34,
-  SEA = 2.55 * HS;
+const SEA = 2.55 * HS;
 export type Eye = 'chase' | 'seat';
 export interface Dash {
   kind: 'digger' | 'car' | 'foot' | 'war';

@@ -150,6 +150,7 @@ import { newPress } from './media.ts';
 import { migrate2, type Save } from './migrate.ts';
 import { bare, type Deposit, enrich, seedVeins } from './minerals.ts';
 import { blankFlows, type Wave } from './moves.ts';
+import { beds, type Rill } from './rills.ts';
 import { clamp, Rng } from './rng.ts';
 import { RoadNet } from './roads.ts';
 import { reachable } from './routes.ts';
@@ -1062,6 +1063,10 @@ export class World {
   veins: Deposit[] = [];
   /** What the map maker wrote: ranges, lakes, rivers. */
   places: PlaceDTO[] = [];
+  /** First beds of the streams, see rills.ts. */
+  rills: Rill[] = [];
+  /** Goes up when a stream changes its course. */
+  placesVersion = 0;
   threat: ThreatDTO | null = null;
   wrath: WrathDTO | null = null;
   treaties: TreatyDTO[] = [];
@@ -1209,6 +1214,7 @@ export class World {
       this.flora = t.flora;
       this.sites = t.sites;
       this.places = t.places;
+      this.rills = beds(t.places, t.height);
       this.veins = seedVeins(seed, t.height);
       bare(this.veins, this.tree);
     }
@@ -1710,6 +1716,7 @@ const FIELDS = [
   'market',
   'veins',
   'places',
+  'rills',
   'threat',
   'wrath',
   'title',
@@ -1818,6 +1825,8 @@ export function deserialize(json: string): World {
   w.rng.state = d.rng;
   for (const q of w.ruins) for (const i of w.footprint(q.x, q.y, q.n)) w.rubble[i] = q.i;
   for (const l of LAYERS) w[l] = u8(d.layers[l]);
+  // Before 1.9 streams never moved: their first bed is the one they have.
+  w.rills ??= beds(w.places, w.height);
   w.traffic = f32(d.traffic);
   w.crowd = u8(d.crowd);
   w.trips = new Map((d.trips ?? []).map((t: TripDTO) => [t.i, t]));

@@ -74,6 +74,7 @@ import { quartersDaily } from './quarters.ts';
 import { questsDaily } from './quest.ts';
 import { regimeDaily } from './regime.ts';
 import { renewalDaily } from './renewal.ts';
+import { rills } from './rills.ts';
 import { riotTick } from './riot.ts';
 import { streetsDaily } from './roadworks.ts';
 import { rumoursDaily } from './rumours.ts';
@@ -149,6 +150,7 @@ export function createWorld(seed: number, side = 160, kind?: Landscape, virgin =
   seedFauna(w);
   utilities(w);
   maps(w);
+  rills(w);
   return w;
 }
 /** A site with nothing on it yet, and the character of whoever will run it. */
@@ -342,6 +344,7 @@ export function step(w: World, o: EngineOpts) {
     refreshLines(w);
   }
   daily(w, o);
+  rills(w);
 }
 type Job = (w: World, o: EngineOpts) => void;
 /**

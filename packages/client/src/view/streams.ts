@@ -1,17 +1,21 @@
 /**
  * Mountain streams: a thread of white water draped over the slopes, from the spring down to the river. Display only.
  * The course comes from the server with the names of the region; roads and roofs built since then hide it. Brooks run
- * into one another: the bed widens after every confluence.
+ * into one another: the bed widens after every confluence. Each bed is cut into the ground, so that the water passes
+ * under the streets through a small stone bridge. What blocks a stream makes a lake, see `rills.ts` on the server.
  */
 import { idx, inMap, MAP, WATER } from '@mandat/shared';
 import * as T from 'three';
 import { S } from '../state.ts';
-import { covered } from './bends.ts';
-import { uni } from './look.ts';
+import { lift } from './lift.ts';
+import { PIT, uni } from './look.ts';
+import type { Lane } from './ways.ts';
 
 const STEP = 0.12,
-  /** Points across the bed, from one bank to the other. */
-  ACROSS = [-1, -0.6, -0.2, 0.2, 0.6, 1],
+  /** Points across the bed. Up to 1 the water, 2 the top of the bank, 3 the grass around. */
+  ACROSS = [-3, -2, -1, -0.6, -0.2, 0.2, 0.6, 1, 2, 3],
+  /** How far the grass hides the edge of the cut. */
+  LAP = 0.1,
   SEA = (WATER - 0.45) * 0.34;
 const swing = (n: number) => {
   const x = Math.sin(n * 127.1) * 43758.5453;
@@ -42,8 +46,102 @@ export const total = (c: Pick<Course, 'pts' | 'fed'>) =>
   seep(c.pts.length - 1) + [...c.fed.values()].reduce((s, v) => s + v, 0);
 /** Half the width of a bed that carries so much water. */
 export const breadth = (flow: number) => Math.min(0.5, 0.055 + 0.105 * Math.sqrt(Math.max(0, flow - 0.95)));
+/** How deep a bed is cut, and how wide its banks are, for half a width of water. */
+const depth = (w: number) => 0.075 + w * 0.12,
+  bank = (w: number) => 0.075 + w * 0.42;
+/** What a stream asks of the streets, see `Ways`. */
+export interface Streets {
+  over(x: number, z: number): { lane: Lane; out: number; side: number } | null;
+  gape(beds: Uint8Array): void;
+}
+/** Stones of a bridge: a mould of plain triangles. */
+class Stones {
+  p: number[] = [];
+  c: number[] = [];
+  constructor(
+    private x: number,
+    private y: number,
+    private z: number,
+    /** Along the street, and away from it. */
+    private a: [number, number],
+    private o: [number, number],
+    into?: Stones,
+  ) {
+    if (into) [this.p, this.c] = [into.p, into.c];
+  }
+  /** A point: along the wall, up, out of it. */
+  private at(u: number, v: number, q: number) {
+    return [this.x + this.a[0] * u + this.o[0] * q, this.y + v, this.z + this.a[1] * u + this.o[1] * q];
+  }
+  face(l: [number, number, number][], k: T.Color) {
+    for (let i = 2; i < l.length; i++)
+      for (const [u, v, q] of [l[0], l[i - 1], l[i]]) {
+        this.p.push(...this.at(u, v, q));
+        this.c.push(k.r, k.g, k.b);
+      }
+  }
+  /** A block between two heights: front, top, back and both ends. */
+  block(u0: number, u1: number, v0: number, v1: number, q0: number, q1: number, k: T.Color) {
+    this.face(
+      [
+        [u0, v0, q1],
+        [u1, v0, q1],
+        [u1, v1, q1],
+        [u0, v1, q1],
+      ],
+      k,
+    );
+    this.face(
+      [
+        [u0, v1, q1],
+        [u1, v1, q1],
+        [u1, v1, q0],
+        [u0, v1, q0],
+      ],
+      k,
+    );
+    this.face(
+      [
+        [u1, v0, q0],
+        [u0, v0, q0],
+        [u0, v1, q0],
+        [u1, v1, q0],
+      ],
+      k,
+    );
+    this.face(
+      [
+        [u1, v0, q1],
+        [u1, v0, q0],
+        [u1, v1, q0],
+        [u1, v1, q1],
+      ],
+      k,
+    );
+    this.face(
+      [
+        [u0, v0, q0],
+        [u0, v0, q1],
+        [u0, v1, q1],
+        [u0, v1, q0],
+      ],
+      k,
+    );
+  }
+}
+const ROCK = ['#9c9384', '#a89f8f', '#8f8778'].map((c) => new T.Color(c)),
+  COPING = new T.Color('#c4bcab'),
+  DARK = new T.Color('#0d0f0e');
 export class Streams {
   private mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial>;
+  /** Small bridges, one face on each side of a street. */
+  private stone = new T.Mesh(
+    new T.BufferGeometry(),
+    new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
+  );
+  private beds = new Uint8Array((MAP * PIT) ** 2);
+  /** Bridges drawn, for the tests and the curious. */
+  bridges = 0;
   /** Quarters of a cell with water in them. */
   private water = new Set<number>();
   /** Does water run here? Nothing takes root in it. */
@@ -55,27 +153,48 @@ export class Streams {
       new T.BufferGeometry(),
       new T.ShaderMaterial({
         uniforms: { uNoise: uni.noise, uTime: uni.time, uNight: uni.night, uSnow: uni.snow },
-        vertexShader: `attribute vec4 run; varying vec4 vR;
-void main() { vR = run; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        vertexShader: `attribute vec4 run; varying vec4 vR; varying vec2 vW;
+void main() { vR = run; vW = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         // x: across, -1 to 1. y: distance run. z: steepness. w: what is left of it, once in the sea.
-        fragmentShader: `uniform sampler2D uNoise; uniform float uTime, uNight, uSnow; varying vec4 vR;
+        fragmentShader: `uniform sampler2D uNoise; uniform float uTime, uNight, uSnow; varying vec4 vR; varying vec2 vW;
 void main() {
+  float dim = mix(1.0, 0.35, uNight);
+  // Still water of a lake.
+  if (vR.w > 1.5) {
+    float s = texture2D(uNoise, vW * 0.09 + uTime * 0.006).r * 0.6 + texture2D(uNoise, vW * 0.27 - uTime * 0.011).r * 0.4;
+    vec3 k = mix(vec3(0.028, 0.125, 0.125), vec3(0.07, 0.19, 0.165), smoothstep(0.35, 0.7, s)) * dim;
+    k = mix(k, vec3(0.8, 0.9, 0.96) * dim, uSnow * 0.7);
+    gl_FragColor = vec4(k, 0.95);
+    #include <colorspace_fragment>
+    return;
+  }
+  float side = abs(vR.x);
+  if (side > 1.0) {
+    // The bank: wet stones at the foot, earth, then the grass that hangs over the edge.
+    float g = texture2D(uNoise, vW * 0.9).r, h = texture2D(uNoise, vW * 0.23 + 0.3).r, t = side - 1.0 + (g - 0.5) * 0.5 + (h - 0.5) * 1.1;
+    vec3 k = mix(vec3(0.13, 0.105, 0.075), vec3(0.20, 0.155, 0.10), g); k = mix(k * 0.75, k, smoothstep(0.0, 0.5, t));
+    k = mix(k, vec3(0.165, 0.198, 0.042) * (0.72 + g * 0.5), smoothstep(0.22, 0.6, t));
+    k = mix(k, vec3(0.8, 0.85, 0.9), uSnow * smoothstep(0.3, 0.8, t));
+    gl_FragColor = vec4(k * dim, vR.w * (1.0 - smoothstep(1.0, 1.95, side - 1.0 + (g - 0.5) * 0.5 * step(2.0, side))));
+    #include <colorspace_fragment>
+    return;
+  }
   float n = texture2D(uNoise, vec2(vR.x * 0.03, vR.y * 0.045 - uTime * (0.05 + vR.z * 0.05))).r;
   float m = texture2D(uNoise, vec2(vR.x * 0.07 + 0.4, vR.y * 0.13 - uTime * 0.13)).r;
   // Falling water comes apart in threads, some of them faster than others.
   float threads = smoothstep(0.3, 0.7, texture2D(uNoise, vec2(vR.x * 0.34, vR.y * 0.02 - uTime * 0.11)).g * 0.6 + texture2D(uNoise, vec2(vR.x * 0.15 + 0.3, vR.y * 0.035 - uTime * 0.07)).r * 0.4);
   float foam = smoothstep(0.62 - vR.z * 0.35, 0.8 - vR.z * 0.3, n * 0.6 + m * 0.4 + 0.12) * smoothstep(0.35, 1.0, vR.w) * (0.14 + 0.86 * smoothstep(0.05, 0.6, vR.z));
+  // Stones of a stream are dark while they are wet.
   // Water in the middle, then wet pebbles, then nothing: the bank is never a straight line.
-  float e = abs(vR.x) + (texture2D(uNoise, vec2(vR.x * 0.05 + 0.7, vR.y * 0.09)).r - 0.5) * 0.7, wet = smoothstep(0.72, 0.6, e), a = smoothstep(1.02, 0.78, e) * vR.w * vR.w;
+  float e = abs(vR.x) + (texture2D(uNoise, vec2(vR.x * 0.05 + 0.7, vR.y * 0.09)).r - 0.5) * 0.7, wet = smoothstep(0.96, 0.8, e), a = vR.w * vR.w;
   vec3 c = mix(mix(vec3(0.028, 0.12, 0.115), vec3(0.075, 0.17, 0.13), smoothstep(0.1, 0.75, e)) * (0.8 + n * 0.5), vec3(0.72, 0.82, 0.83), foam * mix(1.0, 0.42 + threads * 0.75, vR.z)) * mix(1.0, 0.35, uNight);
-  c = mix(mix(vec3(0.36, 0.32, 0.25), vec3(0.62, 0.58, 0.49), m) * mix(1.0, 0.35, uNight), c, max(wet, 1.0 - vR.w));
+  float peb = texture2D(uNoise, vW * 2.3).r; c = mix(mix(vec3(0.10, 0.088, 0.066), vec3(0.27, 0.245, 0.20), smoothstep(0.35, 0.72, peb)) * mix(1.0, 0.35, uNight), c, max(wet, 1.0 - vR.w));
   // In deep winter, half of it is ice.
   c = mix(c, vec3(0.8, 0.9, 0.96) * mix(1.0, 0.4, uNight), uSnow * 0.55);
   gl_FragColor = vec4(c, a * mix(0.75, 0.94, wet));
   #include <colorspace_fragment>
 }`,
         transparent: true,
-        depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -2,
         polygonOffsetUnits: -2,
@@ -83,14 +202,19 @@ void main() {
     );
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
-    scene.add(this.mesh);
+    this.stone.castShadow = this.stone.receiveShadow = true;
+    this.stone.frustumCulled = false;
+    scene.add(this.mesh, this.stone);
   }
   /** Rebuilt when the ground or the streets change. */
-  build(ground: (x: number, z: number) => number) {
+  build(ground: (x: number, z: number) => number, ways?: Streets) {
     const pos: number[] = [],
       run: number[] = [],
       ix: number[] = [];
     this.water.clear();
+    this.beds.fill(0);
+    const stones = new Stones(0, 0, 0, [1, 0], [0, 1]);
+    this.bridges = 0;
     const all: Course[] = [],
       raw: number[][] = [];
     for (const place of S.places) {
@@ -156,14 +280,26 @@ void main() {
       const c = all[i];
       c.into?.fed.set(c.meet, (c.into.fed.get(c.meet) ?? 0) + total(c));
     }
-    for (const { pts, seed, into, meet, fed } of all) {
-      const n = pts.length - 1;
+    // Water as it is drawn, for those that end in it.
+    const drawn = new Map<Course, { y: number[]; w: number[] }>();
+    for (const course of all) {
+      const { pts, seed, into, meet, fed } = course,
+        n = pts.length - 1,
+        ys: number[] = [],
+        ws: number[] = [];
+      drawn.set(course, { y: ys, w: ws });
+      // Where others come in, the bank is open.
+      const mouths = all
+        .filter((c) => c.into === course)
+        .map((c) => ({ at: c.meet, tail: c.pts.slice(-12), w: breadth(total(c)) }));
       let was = -1,
         out = 0,
         flow = 0,
-        got = 0;
+        got = 0,
+        before: { out: number; lane: Lane; side: number } | null = null;
       // Where it ends in another stream, it dies away over half the width of that one.
-      const lap = into ? breadth(seep(meet)) : 0;
+      const host = into && drawn.get(into),
+        lap = host ? (host.w[meet] ?? 0.06) : 0;
       pts.forEach((p, i) => {
         const a = pts[Math.max(0, i - 1)],
           b = pts[Math.min(n, i + 1)],
@@ -175,37 +311,77 @@ void main() {
         // Distance run since it met the sea or the river. Out of a pond, it is a stream again.
         if (y < SEA + 0.03) out += STEP;
         else out = Math.max(0, out - STEP * 3);
-        const left = Math.min(1 - out / 1.9, into ? ((n - i) * STEP) / lap + 0.02 : 1);
+        const toEnd = (n - i) * STEP,
+          left = Math.min(1 - out / 1.9, into ? toEnd / lap + 0.02 : 1);
         got += fed.get(i) ?? 0;
         // The bed opens little by little after a confluence.
         flow += (got - flow) * 0.06;
-        if (!inMap(X, Y) || S.road[c] || S.at[c] || S.rail[c] || covered[c] || left <= 0) {
-          was = -1;
-          return;
-        }
         const fall = Math.min(1, Math.max(0, ground(a.x, a.z) - ground(b.x, b.z)) / l / 0.7),
           // The first steps are a trickle; it swells with every brook it meets, and opens at its mouth.
           mouth = into ? 0 : Math.max(0, 1 - (Math.max(0, n - i - 1.6 / STEP) * STEP) / 2.5),
           w =
             breadth(seep(i) + flow) * (0.85 + Math.sin(i * STEP * 1.72 + seed) * 0.16) * (1 + mouth * 0.75 + out * 0.5),
-          k = pos.length / 3;
-        // Over a steep bank the ground bulges between two samples: the water rides on the highest one around.
-        const e = 0.09 * fall,
+          // A spring starts level with the grass, and so does a mouth with the sea.
+          deep = depth(w) * Math.min(1, (i * STEP) / 0.7) * Math.min(1, Math.max(0, (y - SEA - 0.05) / 0.22)),
+          e = 0.09 * fall,
+          // Over a steep bank the ground bulges between two samples: whatever lies on it rides on the highest one around.
           top = (x: number, z: number) =>
             fall < 0.15
               ? ground(x, z)
-              : Math.max(ground(x, z), ground(x - e, z), ground(x + e, z), ground(x, z - e), ground(x, z + e));
+              : Math.max(ground(x, z), ground(x - e, z), ground(x + e, z), ground(x, z - e), ground(x, z + e)),
+          sunk = deep > 0.045;
+        let level = sunk ? y - deep : Math.max(SEA + 0.008, top(p.x, p.z) + 0.03 + fall * 0.05);
+        if (host && toEnd < lap + 0.3) {
+          const t = Math.min(1, (lap + 0.3 - toEnd) / 0.3),
+            to = host.y[meet] ?? level;
+          level = level * (1 - t) + (to + 0.004) * t;
+        }
+        ys.push(level);
+        ws.push(w);
+        const on = inMap(X, Y) && !S.at[c] ? (ways?.over(p.x, p.z) ?? null) : null;
+        if (on && before && i > 1 && on.out < 0 !== before.out < 0 && sunk) {
+          const lies = on.out < 0 ? before : on,
+            t = before.out / (before.out - on.out || 1),
+            at = new T.Vector3().lerpVectors(pts[i - 1], p, t);
+          if (Math.abs(before.out - on.out) < 0.3)
+            this.arch(stones, at, lies.lane, lies.side, [(b.x - a.x) / l, (b.z - a.z) / l], w, level, ground);
+        }
+        before = on;
+        if (!inMap(X, Y) || S.at[c] || left <= 0) {
+          was = -1;
+          return;
+        }
+        const k = pos.length / 3,
+          rim = w + bank(w);
+        if (sunk && left > 0.5 && i) this.open(pts[i - 1], p, w + bank(w) * 0.9);
         for (const side of ACROSS) {
-          const x = p.x - ((b.z - a.z) / l) * w * side,
-            z = p.z + ((b.x - a.x) / l) * w * side;
-          for (const q of [0.5, 1]) {
-            const [a, b] = [p.x + (x - p.x) * q, p.z + (z - p.z) * q];
-            this.water.add(Math.floor(b * 4) * MAP * 4 + Math.floor(a * 4));
+          const s = Math.abs(side),
+            far = s <= 1 ? w * s : s === 2 ? rim : rim + LAP,
+            x = p.x - ((b.z - a.z) / l) * far * Math.sign(side),
+            z = p.z + ((b.x - a.x) / l) * far * Math.sign(side);
+          this.water.add(Math.floor(z * 4) * MAP * 4 + Math.floor(x * 4));
+          let v = s <= 1 ? (sunk ? level : Math.max(SEA + 0.008, top(x, z) + 0.03 + fall * 0.05)) : 0,
+            u = side,
+            shown = Math.min(1, left * 1.3);
+          if (s > 1) {
+            // Not over the sea, nor over the water of a stream that comes in here.
+            v = Math.max(SEA + 0.006, top(x, z) + 0.012 + fall * 0.03);
+            // Nor over the street above.
+            if (on && on.out < 0.06) v -= 0.04;
+            if (!sunk || (s === 3 && on && on.out < 0.06)) shown = 0;
+            const open = mouths.find(
+              (m) =>
+                Math.abs(m.at - i) * STEP < m.w + 0.35 && m.tail.some((q) => Math.hypot(q.x - x, q.z - z) < m.w + 0.03),
+            );
+            if (open) {
+              v = level;
+              u = Math.sign(side) * 1.2;
+              if (s === 3) shown = 0;
+            } else if (into && toEnd < lap) shown = 0;
           }
-          pos.push(x, Math.max(SEA + 0.008, top(x, z) + 0.03 + fall * 0.05), z);
-          // It dies away before a plot or a street next to its bed.
+          pos.push(x, v, z);
           const o = inMap(Math.floor(x), Math.floor(z)) ? idx(Math.floor(x), Math.floor(z)) : c;
-          run.push(side, i * STEP, fall, S.at[o] || S.road[o] || S.rail[o] ? 0 : Math.min(1, left * 1.3));
+          run.push(u, i * STEP, fall, S.at[o] ? 0 : shown);
         }
         if (was >= 0)
           for (let o = 0; o < ACROSS.length - 1; o++)
@@ -213,6 +389,14 @@ void main() {
         was = k;
       });
     }
+    this.lakes(pos, run, ix);
+    ways?.gape(this.beds);
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(stones.p, 3));
+    g.setAttribute('color', new T.Float32BufferAttribute(stones.c, 3));
+    g.computeVertexNormals();
+    this.stone.geometry.dispose();
+    this.stone.geometry = g;
     const q = new T.BufferGeometry();
     q.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     q.setAttribute('run', new T.Float32BufferAttribute(run, 4));
@@ -220,5 +404,131 @@ void main() {
     this.mesh.material.side = T.DoubleSide;
     this.mesh.geometry.dispose();
     this.mesh.geometry = q;
+  }
+  /** Cuts the ground between two points of a bed, as `uni.pit` wants it. */
+  private open(a: T.Vector3, b: T.Vector3, half: number) {
+    const n = MAP * PIT,
+      cell = (v: number) => Math.max(0, Math.min(n - 1, Math.floor(v * PIT))),
+      [ux, uz] = [b.x - a.x, b.z - a.z],
+      l = ux * ux + uz * uz || 1,
+      far = half + 0.2;
+    for (let j = cell(Math.min(a.z, b.z) - far); j <= cell(Math.max(a.z, b.z) + far); j++)
+      for (let i = cell(Math.min(a.x, b.x) - far); i <= cell(Math.max(a.x, b.x) + far); i++) {
+        const [x, z] = [(i + 0.5) / PIT - a.x, (j + 0.5) / PIT - a.z],
+          t = Math.min(1, Math.max(0, (x * ux + z * uz) / l)),
+          v = 128 + (half - Math.hypot(x - ux * t, z - uz * t)) * PIT * 64;
+        if (v > this.beds[j * n + i]) this.beds[j * n + i] = Math.min(255, v);
+      }
+  }
+  /** One face of a bridge: a wall of stone along the edge of the street, its arches over the water, and a parapet. */
+  private arch(
+    into: Stones,
+    at: T.Vector3,
+    lane: Lane,
+    side: number,
+    way: [number, number],
+    w: number,
+    level: number,
+    ground: (x: number, z: number) => number,
+  ) {
+    const along: [number, number] = [lane.dx, lane.dz],
+      out: [number, number] = [-lane.dz * side, lane.dx * side],
+      [bx, bz] = [Math.floor(at.x + out[0] * 0.2), Math.floor(at.z + out[1] * 0.2)];
+    // No bridge in the wall of a house, nor in the middle of a crossroads.
+    if (!inMap(bx, bz) || S.at[idx(bx, bz)]) return;
+    // The more it crosses askew, the longer it is.
+    const half = Math.min(w * 2.2, w / Math.max(0.3, Math.abs(way[0] * out[0] + way[1] * out[1]))) + 0.012,
+      road = ground(at.x, at.z),
+      k = new Stones(at.x, road, at.z, along, out, into),
+      foot = level - road - 0.05,
+      roof = -0.012,
+      water = level - road,
+      end = half + 0.1,
+      deep = 0.045,
+      many = Math.max(1, Math.round((half * 2) / 0.24)),
+      each = (half * 2) / many,
+      high = lane.rough ? 0.02 : 0.05;
+    this.bridges++;
+    for (const [u0, u1] of [
+      [-end, -half],
+      [half, end],
+    ])
+      k.block(u0, u1, foot, roof, 0, deep, ROCK[0]);
+    for (let q = 0; q < many; q++) {
+      const mid = -half + each * (q + 0.5),
+        r = each / 2,
+        rise = Math.max(0.02, roof - 0.014 - water),
+        N = 8,
+        curve = (t: number): [number, number] => [
+          mid - Math.cos(t * Math.PI) * r,
+          water + Math.sin(t * Math.PI) ** 0.7 * rise,
+        ];
+      k.face(
+        [
+          [mid - each / 2, foot, 0.006],
+          [mid + each / 2, foot, 0.006],
+          [mid + each / 2, roof, 0.006],
+          [mid - each / 2, roof, 0.006],
+        ],
+        DARK,
+      );
+      for (let s = 0; s < N; s++) {
+        const [a, b] = [curve(s / N), curve((s + 1) / N)];
+        // Stones above the arch, then the underside of the vault.
+        k.face(
+          [
+            [a[0], a[1], deep],
+            [b[0], b[1], deep],
+            [b[0], roof, deep],
+            [a[0], roof, deep],
+          ],
+          ROCK[s % 3],
+        );
+        k.face(
+          [
+            [a[0], a[1], 0],
+            [b[0], b[1], 0],
+            [b[0], b[1], deep],
+            [a[0], a[1], deep],
+          ],
+          ROCK[2],
+        );
+      }
+      if (q) k.block(mid - each / 2 - 0.016, mid - each / 2 + 0.016, foot, roof, 0, deep + 0.012, ROCK[1]);
+    }
+    k.block(-end, end, roof, high, 0, deep, ROCK[1]);
+    k.block(-end - 0.01, end + 0.01, high, high + 0.014, -0.008, deep + 0.008, COPING);
+    if (!lane.rough)
+      for (const u of [-end, end]) k.block(u - 0.022, u + 0.022, foot, high + 0.03, -0.01, deep + 0.01, COPING);
+  }
+  /** Still water behind what blocks a stream. The ground itself cuts its shore. */
+  private lakes(pos: number[], run: number[], ix: number[]) {
+    for (const place of S.places)
+      for (const [step, ...cells] of place.pools ?? []) {
+        const y = lift(step - 0.35),
+          low = new Set(cells),
+          all = new Set(cells);
+        // One more cell all around, where the ground rises above it.
+        for (const i of cells)
+          for (const d of [1, -1, MAP, -MAP, MAP + 1, MAP - 1, 1 - MAP, -1 - MAP])
+            if (S.h[i + d] >= step) all.add(i + d);
+        for (const i of all) {
+          const [X, Z] = [i % MAP, Math.floor(i / MAP)];
+          if (S.at[i]) continue;
+          const k = pos.length / 3;
+          for (const [a, b] of [
+            [0, 0],
+            [0, 1],
+            [1, 0],
+            [1, 1],
+          ]) {
+            pos.push(X + a, y, Z + b);
+            run.push(0, 0, 0, 2);
+          }
+          ix.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
+          if (low.has(i))
+            for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) this.water.add((Z * 4 + b) * MAP * 4 + X * 4 + a);
+        }
+      }
   }
 }

@@ -784,13 +784,13 @@ export class Scenery {
   private blades() {
     const m = new T.MeshLambertMaterial({ side: T.DoubleSide });
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.u);
+      Object.assign(s.uniforms, this.u, { uPit: uni.pit });
       s.vertexShader = s.vertexShader
         .replace(
           '#include <common>',
           `#include <common>
           attribute vec4 seat; attribute float tip; varying float vTip; varying vec3 vTint; varying vec3 vAt;
-          uniform sampler2D uHigh, uWhere, uPaint, uField, uMarks; uniform vec3 uMe, uGust; uniform float uTall; uniform vec4 uSite, uFoot; uniform float uTime, uSnow;
+          uniform sampler2D uHigh, uWhere, uPaint, uField, uMarks, uPit; uniform vec3 uMe, uGust; uniform float uTall; uniform vec4 uSite, uFoot; uniform float uTime, uSnow;
           float high(vec2 q) { vec2 p = q * ${STEPS}.0; ivec2 c = ivec2(floor(p)); vec2 f = fract(p);
             float a = texelFetch(uHigh, c, 0).r, b = texelFetch(uHigh, c + ivec2(1, 0), 0).r, d = texelFetch(uHigh, c + ivec2(0, 1), 0).r, e = texelFetch(uHigh, c + ivec2(1, 1), 0).r;
             return mix(mix(a, b, f.x), mix(d, e, f.x), f.y); }`,
@@ -804,7 +804,7 @@ export class Scenery {
               // Mown, or laid down under a track along the way it went.
               vec4 g = texture2D(uMarks, ((w - uSite.xy) * ${FINE}.0 + 0.5) / ${NODES}.0); float n = floor(g.r * 255.0 + 0.5); tuft = floor(n / 8.0) / 31.0; k *= step(0.05, tuft); laid = mod(n, 8.0) > 0.5 ? vec2(sin(g.g * 6.2831853), cos(g.g * 6.2831853)) * (1.0 - tuft) : vec2(0.0); }
             else y = high(clamp(w, vec2(0.0), vec2(${MAP}.0 - 0.01)));
-            k *= step(0.5, texelFetch(uWhere, ivec2(clamp(w, vec2(0.0), vec2(${MAP - 1}.0))), 0).r) * smoothstep(0.02, 0.07, paint.g - paint.b) * step(paint.r, paint.g * 1.12) * (1.0 - uSnow * 0.95);
+            k *= step(texture2D(uPit, w / ${MAP}.0).r, 0.2) * step(0.5, texelFetch(uWhere, ivec2(clamp(w, vec2(0.0), vec2(${MAP - 1}.0))), 0).r) * smoothstep(0.02, 0.07, paint.g - paint.b) * step(paint.r, paint.g * 1.12) * (1.0 - uSnow * 0.95);
             float a = seat.w * 6.2832, c = cos(a), s = sin(a); vec3 p = position * k; p.y *= (0.7 + seat.z * 0.8) * tuft; p.xz = vec2(p.x * c - p.z * s, p.x * s + p.z * c) + laid * tip * k * 0.04;
             // Wind runs over the meadow in waves, and feet or wheels lay it down.
             float wave = 0.5 + 0.5 * sin(dot(w, uGust.xy) * 1.4 - uTime * (1.4 + uGust.z * 2.0) + sin(w.x * 0.7) * 2.0), b = tip * tip * (0.006 + uGust.z * 0.03) * (wave + 0.35 * sin(uTime * 5.0 + seat.w * 40.0));

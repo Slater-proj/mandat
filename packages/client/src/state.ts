@@ -177,6 +177,8 @@ export const S = {
   wrath: null as WrathDTO | null,
   /** Named places of the region: ranges, lakes, rivers. */
   places: [] as PlaceDTO[],
+  /** Goes up when a stream has moved. */
+  courses: 0,
   wrathAt: 0,
   /** Tab of the economy panel. */
   ecoTab: 'life' as 'life' | 'market' | 'ground' | 'deals',
@@ -865,6 +867,7 @@ function receive(m: ServerMsg) {
       break;
     case 'places':
       S.places = m.places;
+      S.courses++;
       fire('map');
       break;
     case 'wild':

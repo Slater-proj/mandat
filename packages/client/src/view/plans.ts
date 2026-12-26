@@ -1,8 +1,9 @@
 /** What the drafting table shows on the map before anything is dug: ground as it will be, and points to take hold of. */
+
 import { cx, cy, MAP } from '@mandat/shared';
 import * as T from 'three';
+import { lift } from './lift.ts';
 
-const HS = 0.34;
 /** Earth brought, earth taken away. */
 const FILL = [0.98, 0.72, 0.24],
   DIG = [0.36, 0.62, 0.95];
@@ -53,7 +54,7 @@ export class Plans {
         return next.get(i) ?? now[i];
       },
       // Each corner lies between four cells, as on the real ground.
-      corner = (x: number, y: number) => ((H(x - 1, y - 1) + H(x, y - 1) + H(x - 1, y) + H(x, y)) / 4) * HS;
+      corner = (x: number, y: number) => lift((H(x - 1, y - 1) + H(x, y - 1) + H(x - 1, y) + H(x, y)) / 4);
     for (const [i, h] of next) {
       const [x, z] = [cx(i), cy(i)],
         at = pos.length / 3,

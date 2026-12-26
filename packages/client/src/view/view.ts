@@ -180,6 +180,7 @@ import { Legends } from './legends.ts';
 import { STROLL } from './leisure.ts';
 import { sheet as shopNames } from './lettering.ts';
 import { Life } from './life.ts';
+import { crags, HS, lift, ROUGH } from './lift.ts';
 import {
   BEYOND,
   bare,
@@ -244,8 +245,7 @@ import { Walls } from './walls.ts';
 import { Ways } from './ways.ts';
 import { THATCH, WRAP } from './wrap.ts';
 
-const HS = 0.34,
-  SEA = (WATER - 0.45) * HS,
+const SEA = (WATER - 0.45) * HS,
   M1 = MAP + 1,
   N = MAP * MAP;
 /** Colours of the tools on the ground. */
@@ -1455,8 +1455,15 @@ export class View {
     // Tracks need the same earthworks as roads.
     const ways = S.road.map((r, i) => r || S.rail[i] || covered[i]),
       g0 = yield* grading(S.h, ways, S.at, MAP, WATER, this.levels(), quays()),
-      c = g0.ground.map((v) => v * HS),
+      c = g0.ground.map(lift),
       plain = !this.fine;
+    // Not where somebody has levelled the ground, a street, a village, a resort, nor in the bed of a torrent.
+    const calm = this.gentle(ways);
+    for (let y = 0; y < M1; y++)
+      for (let x = 0; x < M1; x++) {
+        const i = y * M1 + x;
+        if (g0.ground[i] > ROUGH && calm[i]) c[i] += crags(x, y, g0.ground[i]) * calm[i];
+      }
     if (plain) this.dent(c);
     yield;
     // Each cell is split along its flattest diagonal and lighting follows a softened relief: no shards on slopes.
@@ -1469,7 +1476,7 @@ export class View {
         ) / HS || 0,
       // High up, and along a cliff, the edges stay sharp.
       soft = this.softened(c).map(
-        (v, i) => v + (c[i] - v) * Math.min(0.85, Math.max(0, (c[i] / HS - 11) / 8, (drop(i) - 1.8) / 1.6)),
+        (v, i) => v + (c[i] - v) * Math.min(0.85, Math.max(0, (g0.ground[i] - 11) / 8, (drop(i) - 1.8) / 1.6)),
       ),
       split = new Uint32Array(N * 6),
       slope = new Float32Array(M1 * M1 * 3),
@@ -1527,8 +1534,8 @@ export class View {
     this.dented = plain;
     const moved = (x: number, y: number) =>
         inMap(x, y) && Math.abs((pads[idx(x, y)] || 0) - (this.pads[idx(x, y)] || 0)) > 0.004,
-      pads = g0.pads.map((v) => v * HS);
-    for (let i = 0; i < c.length; i++) this.deck[i] = Math.max(g0.deck[i] * HS, SEA + 0.12);
+      pads = g0.pads.map(lift);
+    for (let i = 0; i < c.length; i++) this.deck[i] = Math.max(lift(g0.deck[i]), SEA + 0.12);
     for (let y = 0; y < MAP; y += CH)
       for (let x = 0; x < MAP; x += CH) {
         let ch = false;
@@ -1546,7 +1553,7 @@ export class View {
       bd = this.bed.image.data as Uint8Array;
     for (let i = 0; i < c.length; i++) {
       p.array[i * 3 + 1] = c[i];
-      bd[i] = Math.min(255, (c[i] / HS) * 20);
+      bd[i] = Math.min(255, g0.ground[i] * 20);
     }
     p.needsUpdate = true;
     (ix.array as Uint32Array).set(split);
@@ -1561,7 +1568,7 @@ export class View {
       lay();
       this.scenery?.relief();
     }
-    this.streams.build((x, z) => this.yAt(x, z));
+    this.streams.build((x, z) => this.yAt(x, z), this.ways);
     this.dirty.tree = this.dirty.b = true;
     yield;
     // The land beyond the edge mirrors the region.
@@ -1581,6 +1588,27 @@ export class View {
   }
   /** The corners of the map already carry the works of the machines: the ground is drawn without its finer grid. */
   private dented = false;
+  /** How far the rock may break at each corner of the map: 0 by a way, a building or a torrent, 1 a few steps away. */
+  private gentle(ways: ArrayLike<unknown>) {
+    const k = new Float32Array(M1 * M1).fill(1),
+      near = 4,
+      calm = (x: number, y: number) => {
+        for (let b = Math.max(0, y - near); b <= Math.min(MAP, y + 1 + near); b++)
+          for (let a = Math.max(0, x - near); a <= Math.min(MAP, x + 1 + near); a++) {
+            const d = Math.max(x - a, a - x - 1, y - b, b - y - 1, 0),
+              i = b * M1 + a;
+            k[i] = Math.min(k[i], Math.max(0, d - 1) / (near - 1));
+          }
+      };
+    for (let i = 0; i < N; i++) if (S.h[i] > ROUGH - 2 && (ways[i] || S.at[i])) calm(cx(i), cy(i));
+    for (const p of S.places)
+      if (p.line)
+        for (let q = 0; q < p.line.length; q += 2) {
+          const [x, y] = [Math.floor(p.line[q] + 0.5), Math.floor(p.line[q + 1] + 0.5)];
+          if (inMap(x, y) && S.h[idx(x, y)] > ROUGH - 2) calm(x, y);
+        }
+    return k;
+  }
   /** Works of the machines on the plain ground, one height for each corner: what they did around it, on average. */
   private dent(c: Float32Array) {
     for (const [i, l] of S.digs) {
@@ -1866,7 +1894,7 @@ export class View {
     this.life.buildWalls();
     this.life.buildLines();
     this.alps.dirty = true;
-    this.streams.build((x, z) => this.yAt(x, z));
+    this.streams.build((x, z) => this.yAt(x, z), this.ways);
     if (this.wasUnder) this.life.underground(true);
     yield;
     let lp = 0;
@@ -2500,7 +2528,7 @@ export class View {
       }
       // Whatever grows follows the ground.
       this.errands.start('woods', this.grow());
-      this.streams.build((x, z) => this.yAt(x, z));
+      this.streams.build((x, z) => this.yAt(x, z), this.ways);
     }
     this.scenery?.dispose();
     this.scenery = level
@@ -3063,7 +3091,7 @@ export class View {
           if (p > 0 && q > 0 && p < MAP && q < MAP && off(p, q) < off(a, b)) [a, b] = [p, q];
         }
         if (off(a, b) > 0.1) continue;
-      }
+      } else if (this.streams.wet(a, b)) continue;
       // No hazel grows through a wall of stones or a heap of sandbags.
       if (k !== TUFT && k !== BLOOM && low && gapTo(low, a, b) < 0.13) continue;
       this.m4.compose(
@@ -5511,7 +5539,7 @@ export class View {
       this.eased = sec;
       if (this.swept !== S.cities.map((c) => +c.swept).join('')) this.sweep();
       const lying = Math.min(1, S.wild.snow / 22);
-      uni.line.value.set(snowline(this.turn) * HS, (TREELINE + 5) * HS);
+      uni.line.value.set(lift(snowline(this.turn)), lift(TREELINE + 5));
       uni.snow.value += (lying * 0.88 - uni.snow.value) * ease;
       white.value = Math.min(1, uni.snow.value * 1.6);
       const step = Math.round(uni.snow.value * 9);
@@ -5535,7 +5563,7 @@ export class View {
       const start = (name: string, job: Job) => (this.urgent ? finish(job) : this.errands.start(name, job)),
         moving = () => this.errands.busy('relief');
       if (D.h && !moving()) {
-        const s = this.print(S.h, S.road, S.at, S.rail, S.span, S.over, S.flow) + S.shapes;
+        const s = this.print(S.h, S.road, S.at, S.rail, S.span, S.over, S.flow) + S.shapes + S.courses * 0.37;
         if (s !== this.sig[0]) {
           this.sig[0] = s;
           start('relief', this.heights());

@@ -83,6 +83,15 @@ const h1 = (n: number) => {
 };
 /** Actor models on the road: 1 car, 2 bus, 3 cycle, 4 motorbike. Same numbers as the trip modes. */
 const HALF = [0, 0.077, 0.09, 0.02, 0.028, 0.09, 0.08, 0.082, 0.077, 0.085, 0.08, 0.081];
+/** Airliners fly this many times higher than the levels the server keeps apart. */
+const HIGHER = 1.4;
+/** Either end of a flight, and the way its runway points. */
+interface Fix {
+  x: number;
+  z: number;
+  dx: number;
+  dz: number;
+}
 const LONG = [0, 0.28, 0.5, 0.12, 0.16, 1.3, 0.42, 0.3, 0.29, 0.46, 0.44, 0.29];
 /** Emergency vehicles, drawn here with their lamps. */
 /** Room kept before the barriers of a closed street: they stand half a cell outside it, see `Fair`. */
@@ -739,6 +748,26 @@ export class Traffic {
       );
     }
   }
+  /** What the height of each line is multiplied by, so that it passes well above whatever mountain lies under it. */
+  private over = new Map<string, { k: number; till: number }>();
+  private clears(l: LineDTO, from: Fix, to: Fix, reach: number) {
+    const key = `${l.p[0]} ${l.p[1]}`,
+      had = this.over.get(key);
+    if (had && S.tick < had.till) return had.k;
+    let k = HIGHER;
+    for (let i = 1; i < 40; i++) {
+      const w = i / 40,
+        y = altitude(l, w * l.len, false);
+      if (y < 6) continue;
+      const b = [(1 - w) ** 3, 3 * w * (1 - w) ** 2, 3 * w * w * (1 - w), w ** 3],
+        x = from.x * b[0] + (from.x + from.dx * reach) * b[1] + (to.x + to.dx * reach) * b[2] + to.x * b[3],
+        z = from.z * b[0] + (from.z + from.dz * reach) * b[1] + (to.z + to.dz * reach) * b[2] + to.z * b[3];
+      k = Math.max(k, (this.yDeck(x, z) + 3 - this.yDeck(from.x, from.z)) / y);
+    }
+    k = Math.min(k, 4);
+    this.over.set(key, { k, till: S.tick + TICKS_PER_DAY });
+    return k;
+  }
   /** Airliners take off along their runway, climb, turn, and line up again before landing. */
   private plane(l: LineDTO, v: { d: number; back: boolean }, n: Record<string, number>) {
     const A = S.buildings.get(S.at[l.p[0]]),
@@ -748,13 +777,14 @@ export class Traffic {
       to = B ? field(B, cx(l.p[0]), cy(l.p[0])) : { x: cx(l.p[1]) + 0.5, z: cy(l.p[1]) + 0.5, dx: 0, dz: 0 },
       reach = Math.min(20, l.len * 0.35),
       f = v.d / l.len,
+      high = this.clears(l, from, to, reach),
       at = (u: number) => {
         const w = Math.min(1, Math.max(0, u)),
           b = [(1 - w) ** 3, 3 * w * (1 - w) ** 2, 3 * w * w * (1 - w), w ** 3];
         return {
           x: from.x * b[0] + (from.x + from.dx * reach) * b[1] + (to.x + to.dx * reach) * b[2] + to.x * b[3],
           z: from.z * b[0] + (from.z + from.dz * reach) * b[1] + (to.z + to.dz * reach) * b[2] + to.z * b[3],
-          y: altitude(l, w * l.len, v.back),
+          y: altitude(l, w * l.len, v.back) * high,
         };
       },
       way = v.back ? -1 : 1,

@@ -332,15 +332,16 @@ export class Game {
     w.fx = [];
   }
   private linesSent = '';
-  /** How many named places the players already know: the list only ever grows. */
-  private placesSent = -1;
+  /** Named places the players already know: how many, and which course the streams had. */
+  private placesSent = '';
   private sendWild() {
     const w = this.world;
     if (!this.active) return;
     if (w.tick % 3 === 0) this.all({ t: 'wild', wild: wildDTO(w) });
-    if (w.places.length !== this.placesSent) {
-      if (this.placesSent >= 0) this.all({ t: 'places', places: [...w.places, ...rocks(w)] });
-      this.placesSent = w.places.length;
+    const places = `${w.places.length}/${w.placesVersion}`;
+    if (places !== this.placesSent) {
+      if (this.placesSent) this.all({ t: 'places', places: [...w.places, ...rocks(w)] });
+      this.placesSent = places;
     }
     // Timetables change with the weather and the works: sent only then, vehicles need nothing more.
     const haulers = haulersDTO(w),
@@ -601,7 +602,7 @@ export class Game {
     this.speed = 1;
     this.lastDay = this.reviewed = -1;
     this.linesSent = '';
-    this.placesSent = -1;
+    this.placesSent = '';
   }
   /** Changes the world under everybody's feet. Each page loads again and comes back with a pass of its own. */
   async swap(make: () => World | Promise<World>) {

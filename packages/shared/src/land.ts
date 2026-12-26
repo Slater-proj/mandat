@@ -25,6 +25,8 @@ export interface PlaceDTO {
   r?: number;
   /** Course of a mountain stream from its spring down to where the river begins: x, y, x, y... */
   line?: number[];
+  /** Still water behind what blocks the stream: for each lake, the step it rises to, then its cells. */
+  pools?: number[][];
 }
 /** Above this height, no tree grows. */
 export const TREELINE = 18;

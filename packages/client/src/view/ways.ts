@@ -133,6 +133,15 @@ interface Cut extends Spot {
   d: number;
   half: number;
 }
+/** A point in the middle of a street, the way it goes, and how far its edge is. */
+export interface Lane {
+  x: number;
+  z: number;
+  dx: number;
+  dz: number;
+  half: number;
+  rough: boolean;
+}
 type Height = (x: number, z: number) => number;
 
 export class Ways {
@@ -148,6 +157,8 @@ export class Ways {
   private tracks: number[] = [];
   /** Where the ground is open above the slopes of tunnels, as `uni.pit` wants it. */
   private pit = new Uint8Array((MAP * PIT) ** 2);
+  /** Streets and tracks on the ground, cell by cell: who crosses them needs to know where they are. */
+  private lanes = new Map<number, Lane[]>();
   private open = new T.DataTexture(new Uint8Array((MAP * PIT) ** 2), MAP * PIT, MAP * PIT, T.RedFormat);
   constructor(
     /** Height of roads and tracks. */
@@ -192,10 +203,24 @@ export class Ways {
     const s = survey();
     this.roads = s.roads;
     this.tracks = s.tracks;
+    this.lanes.clear();
     const mark = (p: number[], half: number, rail: boolean) => {
       for (let d = 0; d <= p.length - 1; d += 0.34) {
         const q = bend(p, d, rail);
         if (q.up > 0.3 || q.up < -0.6) continue;
+        if (Math.abs(q.up) < 0.05 && inMap(Math.floor(q.x), Math.floor(q.z))) {
+          const i = idx(Math.floor(q.x), Math.floor(q.z)),
+            lv = S.road[i],
+            track = !rail && rough(i),
+            l = this.lanes.get(i),
+            lane: Lane = {
+              ...q,
+              half: rail ? half : track ? DIRT + 0.03 : paved[i] && lv < 3 ? WALK : HALF[lv || 1] + 0.06,
+              rough: track,
+            };
+          if (l) l.push(lane);
+          else this.lanes.set(i, [lane]);
+        }
         for (const o of [-half, 0, half]) {
           const x = Math.floor(q.x - q.dz * o),
             z = Math.floor(q.z + q.dx * o);
@@ -207,6 +232,26 @@ export class Ways {
     };
     for (const p of stretches(this.roads, ways)) mark(p, 0.3, false);
     for (const p of stretches(this.tracks, tracksFrom)) mark(p, 0.24, true);
+  }
+  /** The street that covers a point, or the nearest one within a cell: how far its edge is, negative on the street. */
+  over(x: number, z: number): { lane: Lane; out: number; side: number } | null {
+    let best: { lane: Lane; out: number; side: number } | null = null;
+    for (let b = -1; b <= 1; b++)
+      for (let a = -1; a <= 1; a++)
+        for (const lane of this.lanes.get(idx(clampCell(x + a), clampCell(z + b))) ?? []) {
+          const [u, v] = [x - lane.x, z - lane.z];
+          if (Math.abs(u * lane.dx + v * lane.dz) > 0.2) continue;
+          const off = v * lane.dx - u * lane.dz,
+            out = Math.abs(off) - lane.half;
+          if (!best || out < best.out) best = { lane, out, side: Math.sign(off) || 1 };
+        }
+    return best;
+  }
+  /** Opens the ground over the beds of the streams as well. */
+  gape(beds: Uint8Array) {
+    const d = this.open.image.data as Uint8Array;
+    for (let i = 0; i < d.length; i++) d[i] = Math.max(this.pit[i], beds[i]);
+    this.open.needsUpdate = true;
   }
   /** What wheels run on: beds, tarmac, ballast. */
   get decks(): T.BufferGeometry[] {

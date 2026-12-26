@@ -8,7 +8,7 @@ import { MAP } from '@mandat/shared';
 import * as T from 'three';
 import { FACADE } from './facade.ts';
 import { sheet as shopNames } from './lettering.ts';
-import { DUG, HAZE, HEIGHTS, HOLE, LAID, LANE, MEADOW, NOISE, TORN, uni, WEAR } from './look.ts';
+import { DUG, HAZE, HEIGHTS, HOLE, LAID, LANE, MEADOW, NOISE, OPEN, TORN, uni, WEAR } from './look.ts';
 import { THATCH, WRAP } from './wrap.ts';
 
 /** Average linear colour of each picture, in the order of the files: a wall keeps its own tint around it. */
@@ -385,6 +385,7 @@ export function land(map: T.Texture) {
       uVivid: uni.vivid,
       uLine: uni.line,
       uDug: uni.dug,
+      uPit: uni.pit,
     });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vW; varying float vUp, vH; varying vec3 vN;')
@@ -395,7 +396,7 @@ export function land(map: T.Texture) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec2 vW; varying float vUp, vH; varying vec3 vN; uniform float uSnow, uWet, uVivid; uniform vec4 uHole; uniform vec3 uAir; uniform sampler2D uDug;${NOISE}${MEADOW}${HEIGHTS}`,
+        `#include <common>\nvarying vec2 vW; varying float vUp, vH; varying vec3 vN; uniform float uSnow, uWet, uVivid; uniform vec4 uHole; uniform vec3 uAir; uniform sampler2D uDug, uPit;${NOISE}${MEADOW}${HEIGHTS}`,
       )
       .replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SHOT}${SWARD}`)
       .replace('#include <colorspace_fragment>', HAZE)
@@ -403,6 +404,7 @@ export function land(map: T.Texture) {
         '#include <color_fragment>',
         `#include <color_fragment>
         ${HOLE}
+        ${OPEN}
         ${DUG}
         gUv = vW; vec3 paint = mix(diffuseColor.rgb, vec3(0.20, 0.125, 0.065), dug); float lm = dot(paint, vec3(0.2126, 0.7152, 0.0722)), big = fbm(vW * 0.16), mid = fbm(vW * 1.3 + 11.0);
         float herb = smoothstep(0.03, 0.10, paint.g - paint.b) * smoothstep(1.10, 0.98, paint.r / max(0.01, paint.g)), warm = paint.r - paint.b;

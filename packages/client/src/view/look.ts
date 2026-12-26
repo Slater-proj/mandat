@@ -333,16 +333,18 @@ vec3 heights(vec2 w, float h, vec3 n) {
   // Low down, only a sheer face is bare: a cliff over the sea, a cutting. Grass holds on any other slope.
   float sheer = smoothstep(0.76, 0.64, n.y + mid * 0.10 + fine * 0.10 + (crack - 0.6) * 0.10);
   float rock = max(max(wall * smoothstep(3.0, 4.6, alt), sheer), smoothstep(uLine.y - 0.5, uLine.y + 1.3, alt + (crack - 0.6) * 1.4));
-  float lie = smoothstep(uLine.x, uLine.x + 1.25, alt - n.z * 0.9 - (crack - 0.6) * 1.1), hold = smoothstep(0.70, 0.86, n.y + wide * 0.12 + mid * 0.16 + fine * 0.10 - (crack - 0.6) * 0.26 + clamp((h - uLine.x - 2.5) * 0.035, 0.0, 0.16));
+  float lie = smoothstep(uLine.x, uLine.x + 1.25, alt - n.z * 0.9 - (crack - 0.6) * 1.1), high = clamp((h - uLine.x - 2.0) * 0.06, 0.0, 0.34), hold = smoothstep(0.70 - high, 0.86 - high, n.y + wide * 0.12 + mid * 0.16 + fine * 0.10 - (crack - 0.6) * 0.26);
   return vec3(rock, lie * hold, smoothstep(0.15, 0.75, crack));
 }
 // Beds of stone, tilted by the folding: pale and dark in turn.
 vec3 strata(vec2 w, float h, float shade) {
-  float bed = fbm(vec2(h * 1.5 + w.x * 0.16 + w.y * 0.09, fbm(w * 0.3) * 1.6)); vec3 c = mix(vec3(0.160, 0.158, 0.160), vec3(0.290, 0.282, 0.272), smoothstep(0.32, 0.68, bed));
+  float bed = fbm(vec2(h * 0.8 + w.x * 0.16 + w.y * 0.09 + fbm(w * 0.21 + 13.0) * 2.2, fbm(w * 0.3) * 1.6)); vec3 c = mix(vec3(0.160, 0.158, 0.160), vec3(0.290, 0.282, 0.272), smoothstep(0.32, 0.68, bed));
   return mix(c, vec3(0.255, 0.225, 0.190), smoothstep(0.55, 0.72, fbm(w * 0.35 + 60.0)) * 0.4) * (0.52 + shade * 0.62);
 }`;
 /** Points of `uni.pit` along the side of a cell. */
 export const PIT = 8;
+/** No ground above the slopes of tunnels and the beds of streams. Both grounds, plain and photographed, need it. */
+export const OPEN = `{ vec2 q = vW * ${PIT}.0 / vec2(textureSize(uPit, 0)); if (q.x > 0.0 && q.y > 0.0 && q.x < 1.0 && q.y < 1.0 && texture2D(uPit, q).r > 0.5) discard; }`;
 /** Height of still water, see SEA in life.ts. */
 const SHORE = (WATER - 0.45) * 0.34;
 /** Grass, soil and sand: the texture gives the tint, the noise gives the substance. */
@@ -375,7 +377,7 @@ export function groundMat(map: T.Texture) {
         '#include <color_fragment>',
         `#include <color_fragment>
         ${HOLE}
-        { vec2 q = vW * ${PIT}.0 / vec2(textureSize(uPit, 0)); if (q.x > 0.0 && q.y > 0.0 && q.x < 1.0 && q.y < 1.0 && texture2D(uPit, q).r > 0.5) discard; }
+        ${OPEN}
         float px = fwidth(vW.x) + fwidth(vW.y), near1 = 1.0 - smoothstep(0.02, 0.16, px), near2 = 1.0 - smoothstep(0.006, 0.05, px);
         float blade = vn(vec2(vW.x * 46.0 + vW.y * 9.0, vW.y * 21.0)); vec4 groom = texture2D(uGroom, (vW + (vec2(fbm(vW * 1.1), fbm(vW * 1.1 + 13.0)) - 0.5) * 0.9) / ${MAP.toFixed(1)});
         diffuseColor.rgb = meadow(diffuseColor.rgb, vW, near1, near2, uSnow);
