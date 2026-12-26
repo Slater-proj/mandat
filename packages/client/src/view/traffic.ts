@@ -94,6 +94,9 @@ interface Coach {
 export const HGV = 10;
 /** Seconds before a jam nobody can undo is let go in front of whoever looks at it. */
 const KNOT = 50;
+/** Below this zoom every vehicle in the picture is driven at every picture. The longest a driver may close the eyes, in seconds. */
+const CLOSE = 40,
+  LAG = 0.25;
 /** A tramway is on the road like a bus, but bends in three parts and needs its own drawing. */
 const TRAM = 5,
   PART = 0.44;
@@ -122,6 +125,10 @@ interface Drive {
   pull: number;
   /** Where it was drawn last, for the others to see. */
   hull: Hull | null;
+  /** Seconds since it last looked around, its turn among those nobody watches, and its height above the street. */
+  lag: number;
+  turn: number;
+  up: number;
   /** Inside a street closed for a feast: not on the picture until it is out. */
   hid?: boolean;
   /** 1 in its place, 0 in the lane. */
@@ -155,6 +162,9 @@ interface Vehicle {
   hot: boolean;
   /** On a viaduct: whatever happens below is none of its business. */
   high: boolean;
+  /** Seconds it has to live through in this picture; `off`: it stays where it is until its turn. */
+  dt: number;
+  off: boolean;
 }
 export type Draw = (
   k: number,
@@ -1144,17 +1154,23 @@ export class Traffic {
   private seen: (x: number, z: number) => boolean = () => true;
   private step(v: Vehicle, near: Map<number, Vehicle[]>): boolean {
     const s = v.s;
-    if (v.high || v.k === TRAM || settled(v) || !s.hull || circle(v)) return true;
-    const q = this.stance(v, s.e),
-      me = s.hull,
-      next = body(v, q.x, q.z, q.a);
+    if (v.high || v.k === TRAM || settled(v) || circle(v)) return true;
+    const q = this.stance(v, s.e);
+    // Coming out of a garage is a step like any other: two of them never come through the same door at once.
+    if (!s.hull && !(q.den && q.kerb > 0.5 && q.kerb <= 0.96)) return true;
+    const next = body(v, q.x, q.z, q.a),
+      me = s.hull ?? next;
     // Behind its garage door it meets nobody. No street stays locked for good either: a knot nobody can undo is let go where
     // nobody looks, or after a very long time.
     if (!(q.den && q.kerb > 0.96) && s.wait < (this.seen(me.x, me.z) ? KNOT : 14))
       for (const [, it] of this.around(v, me, near)) {
         if (!overlap(next, it, 0.004)) continue;
         // Touching already: only what takes them apart.
-        if (overlap(me, it, 0.004) && Math.hypot(next.x - it.x, next.z - it.z) > Math.hypot(me.x - it.x, me.z - it.z))
+        if (
+          s.hull &&
+          overlap(me, it, 0.004) &&
+          Math.hypot(next.x - it.x, next.z - it.z) > Math.hypot(me.x - it.x, me.z - it.z)
+        )
           continue;
         return false;
       }
@@ -1206,6 +1222,9 @@ export class Traffic {
     this.drives.delete(key);
     return false;
   }
+  /** Pictures drawn, and vehicles met: who looks around when. */
+  private pictures = 0;
+  private turns = 0;
   /** When the last picture was drawn. */
   private drawn = 0;
   // --- Roads ----------------------------------------------------------------------------------------
@@ -1249,6 +1268,9 @@ export class Traffic {
             // There from the first instant: the others see it before they move, and it goes nowhere without looking.
             hull: this.room,
             hid: !!this.shut,
+            lag: 0,
+            turn: this.turns++,
+            up: 0,
             kerb: 0,
             start: j?.p[0],
           };
@@ -1272,8 +1294,14 @@ export class Traffic {
           j,
           run,
           hot: !!run && rushing(run),
+          dt,
+          off: false,
         });
-      };
+      },
+      close = zoom < CLOSE,
+      // Out of the picture, a driver looks around five times a second; seen from very high, at every fourth picture or so.
+      every = Math.max(1, Math.min(close ? 12 : 4, Math.round((close ? 0.2 : 0.07) / Math.max(dt, 0.001))));
+    this.pictures++;
     this.opening.clear();
     this.fresh = [];
     this.doors.length = 0;
@@ -1285,6 +1313,11 @@ export class Traffic {
       // Passengers are inside a scheduled bus. Without any line, one bus is drawn for nine of them.
       if (tr.m === 2 && !followed && (real.size || tr.i % 9)) continue;
       if (zoom > 75 && tr.m === 3) continue;
+      // Kept waiting in its place: it tries again ten times a second, not at every picture.
+      if (tr.stuck && (this.pictures + tr.i) % Math.max(1, Math.round(0.1 / Math.max(dt, 0.001)))) {
+        tr.driven = true;
+        continue;
+      }
       // Where it stands decides which way it goes: before anybody reads its route.
       stands.ends(tr);
       // One car after the other through a garage door: the next one stays inside until the way is free.
@@ -1355,6 +1388,18 @@ export class Traffic {
       if (l) l.push(o);
       else this.comers.set(q.i, [o]);
     }
+    // Whoever is in a junction, or on a roundabout, is seen by those who come.
+    const present = (v: Vehicle, way: number) => {
+      const here = idx(Math.floor(v.x), Math.floor(v.z));
+      if (v.high) return;
+      if (rings[here] > 0) {
+        const q = circle(v);
+        if (!q) return;
+        const l = round.get(here);
+        if (l) l.push(q.at);
+        else round.set(here, [q.at]);
+      } else if (links(here) > 2) next.set(here, way >> 1);
+    };
     for (const [key, l] of lanes) {
       const way = Math.floor(key / MAP) % 4,
         sgn = way % 2 ? -1 : 1,
@@ -1363,8 +1408,26 @@ export class Traffic {
       const sirens = l.filter((v) => v.hot);
       for (let i = 0; i < l.length; i++) {
         const v = l[i],
-          s = v.s,
-          [pull, over, e] = [s.pull, s.over, s.e],
+          s = v.s;
+        s.lag += v.dt;
+        const calm =
+          every > 1 &&
+          !v.run &&
+          v.k !== TRAM &&
+          S.follow !== v.id &&
+          S.agent?.id !== v.id &&
+          !(close && seen(v.x, v.z));
+        if (calm && s.hull && (this.pictures + s.turn) % every) {
+          v.off = true;
+          s.seen = sec;
+          present(v, way);
+          continue;
+        }
+        // Everything that passed since it last looked around.
+        const dt = Math.min(LAG, s.lag);
+        v.dt = dt;
+        s.lag = 0;
+        const [pull, over, e] = [s.pull, s.over, s.e],
           cruise = v.j ? (v.j.rest ? 0 : v.j.v * beat * (v.j.next ? 1.35 : 1)) : 0,
           pace = v.j ? cruise : Math.max(0, (v.d - s.want) / dt),
           top = Math.max(0.5, pace * 1.6);
@@ -1468,14 +1531,7 @@ export class Traffic {
         if (!this.step(v, near)) [s.pull, s.over, s.e, s.v] = [pull, over, e, 0];
         if (v.j) v.j.e = s.e;
         s.seen = sec;
-        if (ring) {
-          const q = circle(v);
-          if (q) {
-            const l = round.get(here);
-            if (l) l.push(q.at);
-            else round.set(here, [q.at]);
-          }
-        } else if (!v.high && links(here) > 2) next.set(here, way >> 1);
+        present(v, way);
       }
     }
     this.busy = next;
@@ -1483,7 +1539,13 @@ export class Traffic {
     this.round = round;
     for (const v of all) {
       this.locate(v);
-      const s = v.s,
+      const s = v.s;
+      if (v.off) {
+        const q = s.hull;
+        if (q && !s.hid && seen(q.x, q.z)) draw(v.k, v.id, q.x, q.z, s.head ?? s.a, 0, 0, s.up, s.v > 0.06);
+        continue;
+      }
+      const dt = v.dt,
         L = length(v.p),
         at = bend(v.p, v.back ? L - s.e : s.e, false, v.k !== TRAM),
         w = v.back ? -1 : 1,
@@ -1522,6 +1584,7 @@ export class Traffic {
         pitch = -Math.atan2(this.yDeck(x + sx, z + sz) - this.yDeck(x - sx, z - sz), 0.3);
       s.hull = body(v, x, z, head);
       s.kerb = kerb;
+      s.up = up;
       s.den = den && s.e > (v.j?.L ?? 0) / 2;
       s.head = head;
       s.shed = shed;
