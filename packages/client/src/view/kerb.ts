@@ -193,11 +193,12 @@ export function yardPlaces(b: BuildingDTO): Stand[] {
 /** Width of a gate a lorry goes through, and room it needs beyond to stand clear of the street. */
 const WIDE_GATE = 0.24;
 /**
- * May a lorry enter this yard? Not the drive of a house, nor a site where walls are going up: it unloads along the kerb.
+ * May a lorry enter this yard? Not the drive of a house, nor the back of a shop fourteen metres wide, nor a site where walls
+ * are going up: it unloads along the kerb.
  */
 export function roomy(b: BuildingDTO): boolean {
   const m = gateway(b)?.mouth;
-  return !!m && m[1] >= WIDE_GATE && b.st !== 1 && !b.site;
+  return !!m && b.n > 1 && m[1] >= WIDE_GATE && b.st !== 1 && !b.site;
 }
 /**
  * Where a car goes when every place is taken: in through the gate of the yard and out of sight. Without a gate it stays
