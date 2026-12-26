@@ -4,7 +4,7 @@ import type { Run } from '../src/view/sirens.ts';
 
 vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {} }));
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
-const { atWork, heed, LIFT, roll, rushing, STAY } = await import('../src/view/sirens.ts');
+const { atWork, heed, LIFT, roll, rushing, STAY, urgent } = await import('../src/view/sirens.ts');
 
 const crew = (o: Partial<CrewDTO> = {}): CrewDTO => ({
   i: 7,
@@ -32,6 +32,9 @@ describe('véhicules de secours', () => {
     expect(r.e).toBeGreaterThan(2);
     go(all, 4);
     expect(atWork(all.get(7)!)).toBe(true);
+    // Siren off, but still at the very place where it stopped: see `stance` in traffic.ts.
+    expect(rushing(all.get(7)!)).toBe(false);
+    expect(urgent(all.get(7)!)).toBe(true);
     go(all, STAY + 1);
     const back = all.get(7)!;
     expect(back.home).toBe(true);

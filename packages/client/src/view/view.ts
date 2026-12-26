@@ -174,6 +174,7 @@ import { advance, boarding, guide, inside, type Journey } from './journeys.ts';
 import { doorOf, keyOf, kindOf, ownerOf, stands } from './kerb.ts';
 import { Legends } from './legends.ts';
 import { STROLL } from './leisure.ts';
+import { sheet as shopNames } from './lettering.ts';
 import { Life } from './life.ts';
 import {
   BEYOND,
@@ -464,6 +465,7 @@ vG = (modelMatrix * vec4(position, 1.0)).xz;
     s.uniforms.uHour = uni.hour;
     s.uniforms.uRest = uni.rest;
     s.uniforms.uRelief = uni.relief;
+    s.uniforms.uNames = { value: shopNames() };
     s.uniforms.uGold = uni.gold;
     s.uniforms.uBare = uni.bare;
     s.uniforms.uCold = uni.cold;

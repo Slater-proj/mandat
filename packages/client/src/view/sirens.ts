@@ -99,7 +99,9 @@ export function roll(all: Map<number, Run>, dt: number) {
     }
   }
 }
+/** Sent where somebody is in danger: the street makes way for it, and it may have to stop on the wrong side of the line. */
+export const urgent = (r: Run) => !r.home && r.kind !== 'plow' && r.kind !== 'van';
 /** Siren on? */
-export const rushing = (r: Run) => !r.home && !r.rest && r.kind !== 'plow' && r.kind !== 'van';
+export const rushing = (r: Run) => urgent(r) && !r.rest;
 /** Stopped where they are needed. */
 export const atWork = (r: Run) => !r.home && r.rest > 0 && r.kind !== 'plow';

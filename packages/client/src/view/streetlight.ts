@@ -25,7 +25,9 @@ vec3 streetLight(vec3 at, vec3 n) {
   // The mean lamp of this place: its height, and the way to it.
   vec3 to = vec3(s.b, s.g - at.y * s.r, s.a) / s.r; float up = max(0.0, -to.y), face = dot(n, to) / (length(to) + 0.02);
   // Pavements and façades send some of it back into the corners that no lamp sees.
-  return vec3(1.0, 0.77, 0.50) * s.r * (max(face, 0.0) + 0.07 * (1.0 - step(0.3, up))) / (1.0 + up * up * 9.0);
+  float lit = s.r * (max(face, 0.0) + 0.07 * (1.0 - step(0.3, up))) / (1.0 + up * up * 9.0);
+  // The eye gets used to it: a white car right under a lamp is bright, it does not glow.
+  return vec3(1.0, 0.77, 0.50) * lit / (1.0 + lit * lit * 1.6);
 }`;
 const ADD = `#include <lights_fragment_end>
   if (uStreetOn > 0.01) { vec3 from = -vViewPosition - viewMatrix[3].xyz;

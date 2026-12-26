@@ -72,7 +72,7 @@ import { kerbside, type Plan, plan, sideOf, whereabouts } from './pavement.ts';
 import type { Block } from './repairs.ts';
 import { bumpy, lights, ruleOf } from './rules.ts';
 import { HULLS, type Vessel } from './ships.ts';
-import { type Run, rushing } from './sirens.ts';
+import { type Run, rushing, urgent } from './sirens.ts';
 import type { Pole } from './solids.ts';
 import { bore, depthOf } from './tunnel.ts';
 import { TRACK } from './ways.ts';
@@ -954,7 +954,7 @@ export class Traffic {
           ? Math.max(0, 1 - (v.run.home ? e : v.j!.L - e) * 1.8) * (v.k === 6 ? 0.15 : 0.14)
           : 0) +
         // No room for more beside parked cars: the siren goes by on the other side of the line.
-        s.pull * (s.pull > 0 ? (v.k === 3 ? 0 : 0.015) : v.hot ? 0.26 : 0.09),
+        s.pull * (s.pull > 0 ? (v.k === 3 ? 0 : 0.015) : v.run && urgent(v.run) ? 0.26 : 0.09),
       // Round a trench, on the other side of the street.
       lane = usual + (-0.135 - usual) * s.over;
     return { x: at.x - Math.cos(a) * lane, z: at.z + Math.sin(a) * lane, a, up: at.up };
@@ -1515,6 +1515,8 @@ export class Traffic {
         }
         if (!v.high && v.k !== TRAM) go = Math.min(go, this.eyes(v, near));
         go = Math.min(go, this.detour(v, lanes.get((way ^ 1) * MAP + (key % MAP)) ?? [], dt));
+        // Stopped where it is needed, among those who made way for it: it does not slide sideways into them.
+        if (settled(v)) [s.pull, s.over] = [pull, over];
         // Somebody drives by hand: no timetable is worth a crash.
         for (const o of this.hurdle) {
           const f = (o.x - v.x) * v.dx + (o.z - v.z) * v.dz,

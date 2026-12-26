@@ -13,7 +13,7 @@ import { parseAst } from 'rolldown/parseAst';
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const DIRS = ['packages/shared/src', 'packages/server/src', 'packages/client/src'];
 /** Never on a player's screen: tools of the developer, the console of the server, the dictionary itself, bones. */
-const SKIP = /\/(tools|lang)\/|\.d\.ts$|\/(audit|cli|gestures|index|mount)\.ts$|\/shaders?\//;
+const SKIP = /\/(tools|lang)\/|\.d\.ts$|\/(audit|cli|gestures|index|lettering|mount)\.ts$|\/shaders?\//;
 /** Attributes and fields that hold names for the machine, not words for people. */
 const CODED = new Set(
   'class className style key id type href src for d fill stroke viewBox role rel target method points transform icon k t0 also lang font hue color col tint tone from cat kind tech shape'.split(

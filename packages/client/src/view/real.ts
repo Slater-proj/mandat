@@ -7,6 +7,7 @@
 import { MAP } from '@mandat/shared';
 import * as T from 'three';
 import { FACADE } from './facade.ts';
+import { sheet as shopNames } from './lettering.ts';
 import { DUG, HAZE, HEIGHTS, HOLE, LAID, LANE, MEADOW, NOISE, TORN, uni, WEAR } from './look.ts';
 import { THATCH, WRAP } from './wrap.ts';
 
@@ -321,6 +322,7 @@ export function walls(o: T.MeshStandardMaterialParameters = {}, sleek = false) {
       uHour: uni.hour,
       uRest: uni.rest,
       uRelief: uni.relief,
+      uNames: { value: shopNames() },
       uVivid: uni.vivid,
       uGrove: uni.grove,
       uSoil: uni.soil,
