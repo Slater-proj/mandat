@@ -7,7 +7,7 @@
 import { MAP } from '@mandat/shared';
 import * as T from 'three';
 import { FACADE } from './facade.ts';
-import { HAZE, HOLE, MEADOW, NOISE, uni, WEAR } from './look.ts';
+import { HAZE, HEIGHTS, HOLE, MEADOW, NOISE, uni, WEAR } from './look.ts';
 import { WRAP } from './wrap.ts';
 
 /** Average linear colour of each picture, in the order of the files: a wall keeps its own tint around it. */
@@ -266,30 +266,33 @@ export function boulder(color?: string, o?: { layer: number; scale: number; moss
   m.customProgramCacheKey = () => `boulder${o ? `${layer}-${scale}-${moss}` : ''}`;
   m.onBeforeCompile = (s) => {
     bind(s);
-    Object.assign(s.uniforms, { uSnow: uni.snow, uWet: uni.wet });
+    Object.assign(s.uniforms, { uSnow: uni.snow, uWet: uni.wet, uLine: uni.line });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRock, vTurn, vWay;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vRock, vTurn, vWay; varying float vHigh; uniform vec2 uLine;',
+      )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        vRock = position; vTurn = normal; vWay = normal;
+        vRock = position; vTurn = normal; vWay = normal; vHigh = 0.0;
         #ifdef USE_INSTANCING
-        vRock *= length(instanceMatrix[1].xyz); vRock += fract(instanceMatrix[3].xyz * 0.37) * 3.0; vWay = mat3(instanceMatrix) * normal;
+        vRock *= length(instanceMatrix[1].xyz); vRock += fract(instanceMatrix[3].xyz * 0.37) * 3.0; vWay = mat3(instanceMatrix) * normal; vHigh = smoothstep(uLine.x, uLine.x + 1.0, instanceMatrix[3].y);
         #endif`,
       );
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vRock, vTurn, vWay; uniform float uSnow, uWet; uniform sampler2D uNoise;',
+        '#include <common>\nvarying vec3 vRock, vTurn, vWay; varying float vHigh; uniform float uSnow, uWet; uniform sampler2D uNoise;',
       )
       .replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SHOT}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         { vec3 n = abs(normalize(vTurn)), r1; gUv = (n.y > 0.6 ? vRock.xz : n.x > n.z ? vRock.zy : vRock.xy) * ${scale.toFixed(2)}; vec3 c = shot(${layer}, gUv, r1); float up = normalize(vWay).y, k = texture2D(uNoise, gUv * 0.4).r;
-          diffuseColor.rgb = c * ${o ? 'diffuseColor.rgb' : 'MEAN[12]'} * (0.75 + 0.5 * k) * (0.72 + 0.4 * smoothstep(-0.2, 0.8, up)); gRel = r1 * vec3(1.8, 1.8, 1.0);
+          diffuseColor.rgb = c * ${o ? 'diffuseColor.rgb' : 'mix(vec3(dot(MEAN[12], vec3(0.2126, 0.7152, 0.0722))), MEAN[12], 0.3)'} * (0.75 + 0.5 * k) * (0.72 + 0.4 * smoothstep(-0.2, 0.8, up)); gRel = r1 * vec3(1.8, 1.8, 1.0);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.095, 0.115, 0.035), smoothstep(0.55, 0.9, up) * smoothstep(0.5, 0.62, k) * ${(0.7 * moss).toFixed(2)});
-          diffuseColor.rgb *= 1.0 - uWet * 0.35; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.86, 0.92), uSnow * smoothstep(0.35, 0.75, up)); }`,
+          diffuseColor.rgb *= 1.0 - uWet * 0.35; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.86, 0.92), max(uSnow, vHigh) * smoothstep(0.35, 0.75, up)); }`,
       )
       .replace('#include <roughnessmap_fragment>', FEEL.rough)
       .replace('#include <normal_fragment_maps>', FEEL.bump);
@@ -364,14 +367,24 @@ export function land(map: T.Texture) {
   m.customProgramCacheKey = () => 'land';
   m.onBeforeCompile = (s) => {
     bind(s);
-    Object.assign(s.uniforms, { uSnow: uni.snow, uWet: uni.wet, uHole: uni.hole, uAir: uni.air, uVivid: uni.vivid });
+    Object.assign(s.uniforms, {
+      uSnow: uni.snow,
+      uWet: uni.wet,
+      uHole: uni.hole,
+      uAir: uni.air,
+      uVivid: uni.vivid,
+      uLine: uni.line,
+    });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vW; varying float vUp;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz; vUp = normal.y;');
+      .replace('#include <common>', '#include <common>\nvarying vec2 vW; varying float vUp, vH; varying vec3 vN;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvW = position.xz; vUp = normal.y; vH = position.y; vN = normal;',
+      );
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec2 vW; varying float vUp; uniform float uSnow, uWet, uVivid; uniform vec4 uHole; uniform vec3 uAir;${NOISE}${MEADOW}`,
+        `#include <common>\nvarying vec2 vW; varying float vUp, vH; varying vec3 vN; uniform float uSnow, uWet, uVivid; uniform vec4 uHole; uniform vec3 uAir;${NOISE}${MEADOW}${HEIGHTS}`,
       )
       .replace('#include <normalmap_pars_fragment>', `#include <normalmap_pars_fragment>\n${SHOT}${SWARD}`)
       .replace('#include <colorspace_fragment>', HAZE)
@@ -386,13 +399,20 @@ export function land(map: T.Texture) {
         if (stone > 0.01) { vec3 rr, q = wild(12, vW, rr); diffuseColor.rgb = mix(diffuseColor.rgb, q * mix(vec3(lm) * 0.7, MEAN[12], 0.3), stone); gRel = mix(gRel, rr * vec3(1.6, 1.6, 1.0), stone); }
         if (beach > 0.01) { vec3 rr, q = wild(14, vW, rr); diffuseColor.rgb = mix(diffuseColor.rgb, q * mix(paint * 0.75, MEAN[14] * 1.5, 0.5), beach); gRel = mix(gRel, rr, beach); }
         diffuseColor.rgb *= 0.78 + big * 0.42; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.02, 0.72), smoothstep(0.5, 0.75, fbm(vW * 0.33 + 40.0)) * (0.5 - uVivid * 0.35) * herb);
+        vec3 high = vH > 2.2 ? heights(vW, vH, normalize(vN)) : vec3(0.0);
+        if (high.x > 0.01) { vec3 rr, q = wild(12, vW * 0.7, rr); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.0), q, 0.8) * strata(vW, vH, high.z), high.x); gRel = mix(gRel, rr * vec3(1.8, 1.8, 1.0), high.x); }
         gRel.z = max(gRel.z, 0.8); // Snow of the summits is painted on the map; it thins out into patches, and never holds on a cliff.
         float ice = smoothstep(0.30, 0.56, paint.b + (mid - 0.5) * 0.3) * smoothstep(0.86, 0.96, paint.b / max(0.01, paint.r));
-        float white = max(drift(vW, uSnow) * smoothstep(0.55, 0.85, vUp), ice * smoothstep(0.42, 0.68, vUp + (big - 0.5) * 0.3)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.88, 1.08) * (0.93 + mid * 0.1), white); gRel = mix(gRel, vec3(gRel.xy * 0.35, 0.65), white);
+        float white = max(max(drift(vW, uSnow) * smoothstep(0.55, 0.85, vUp), high.y), ice * smoothstep(0.42, 0.68, vUp + (big - 0.5) * 0.3)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.88, 1.08) * (0.93 + mid * 0.1), white); gRel = mix(gRel, vec3(gRel.xy * 0.35, 0.65), white);
         float pool = uWet * smoothstep(0.985, 0.997, vUp) * smoothstep(0.58, 0.68, fbm(vW * 0.9 + 5.0)) * (1.0 - white); diffuseColor.rgb *= 1.0 - uWet * 0.25 - pool * 0.4; gRel = mix(vec3(gRel.xy, gRel.z * (1.0 - uWet * 0.25)), vec3(0.0, 0.0, 0.05), pool);`,
       )
       .replace('#include <roughnessmap_fragment>', FEEL.rough)
-      .replace('#include <normal_fragment_maps>', FEEL.bump)
+      .replace(
+        '#include <normal_fragment_maps>',
+        `${FEEL.bump}
+        if (high.x + high.y > 0.02) { float e = 0.10, a = cliffs(vW, vH); vec2 g = vec2(cliffs(vW + vec2(e, 0.0), vH) - a, cliffs(vW + vec2(0.0, e), vH) - a) / e;
+          normal = normalize(normal - (viewMatrix * vec4(g.x, 0.0, g.y, 0.0)).xyz * mix(0.55 * high.x, 0.13, high.y)); }`,
+      )
       .replace(
         '#include <lights_physical_fragment>',
         // Grass and earth drink the light; only standing water mirrors it.

@@ -585,7 +585,9 @@ export function transportDaily(w: World) {
     const A = w.cities[l.a],
       B = l.b >= 0 ? w.cities[l.b] : null,
       dep = w.buildings.get(stops(l)[0])!,
-      eff = efficiency(w, dep) * w.opts.transport,
+      // Behind an ice-breaker, half the crossings are made.
+      ice = l.k === 'ferry' || l.k === 'cargo' ? 1 - w.ice * 0.4 : 1,
+      eff = efficiency(w, dep) * w.opts.transport * ice,
       room = departures(l) * LINE_KINDS[l.k].seats,
       night = A.policies.includes('quietNights') ? 0.8 : 1;
     switch (l.k) {

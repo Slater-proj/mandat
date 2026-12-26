@@ -206,7 +206,7 @@ export const HERBS: Herb[] = [
     shadow: true,
     far: 30,
   },
-  { make: rock, tint: [['#a39d90', '#8f8a7e', '#b5afa2'], [], [], []], size: 0.95, shadow: true, far: 40 },
+  { make: rock, tint: [['#96938c', '#838079', '#a8a59d'], [], [], []], size: 0.95, shadow: true, far: 40 },
   {
     // Tall grass: a tuft of long blades, a few carrying seeds.
     make: make(1, (k) => {
@@ -518,7 +518,9 @@ export function undergrowth(x: number, y: number, s: Spot, r: () => number): num
     return out;
   }
   if (s.height > 8 && !s.trees) {
-    if (r() < 0.24) add(ROCK, 1 + ((r() * 2) | 0));
+    // Fallen stones gather in screes, below what they broke from; open pastures have hardly any.
+    const scree = rise(patch(x, y, 5, 4), 0.55, 0.72);
+    if (r() < 0.03 + scree * 0.62) add(ROCK, 1 + ((r() * (1 + scree * 3)) | 0));
     if (s.height < 12 && patch(x, y, 7, 3) > 0.52 && r() < 0.6) add(HEATHER, 2);
     return out;
   }

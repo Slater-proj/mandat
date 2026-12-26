@@ -221,6 +221,7 @@ export const wildDTO = (w: World): WildDTO => ({
   flood: w.flood,
   dry: r(w.dry),
   snow: r(w.snowpack),
+  ice: Math.round(w.ice * 100),
   ruins: w.ruins.map(({ day: _, ...q }) => ({ ...q, w: r(q.w) })),
   lore: loreDTO(w),
   heat: [...w.heat].flatMap(([i, h]) => [i, Math.max(1, Math.ceil(h))]),

@@ -1,6 +1,7 @@
 /**
  * Mountain streams: a thread of white water draped over the slopes, from the spring down to the river. Display only.
- * The course comes from the server with the names of the region; roads and roofs built since then hide it.
+ * The course comes from the server with the names of the region; roads and roofs built since then hide it. Brooks run
+ * into one another: the bed widens after every confluence.
  */
 import { idx, inMap, MAP, WATER } from '@mandat/shared';
 import * as T from 'three';
@@ -24,6 +25,23 @@ function resample(line: number[]): number[] {
   const c = new T.CatmullRomCurve3(p, false, 'centripetal');
   return c.getSpacedPoints(Math.max(3, Math.round(c.getLength() / 1.5))).flatMap((q) => [q.x, q.z]);
 }
+/** One course as drawn, and where its water goes. */
+interface Course {
+  pts: T.Vector3[];
+  seed: number;
+  /** Stream it runs into, and the point of it where they meet. None: a river, a lake or the sea. */
+  into?: Course;
+  meet: number;
+  /** Water brought by others, by point. */
+  fed: Map<number, number>;
+}
+/** What the slopes give on the way: one measure for the spring, one more every fourteen cells. */
+const seep = (points: number) => 1 + (points * STEP) / 14;
+/** Water at the end of a course, tributaries included. */
+export const total = (c: Pick<Course, 'pts' | 'fed'>) =>
+  seep(c.pts.length - 1) + [...c.fed.values()].reduce((s, v) => s + v, 0);
+/** Half the width of a bed that carries so much water. */
+export const breadth = (flow: number) => Math.min(0.5, 0.055 + 0.105 * Math.sqrt(Math.max(0, flow - 0.95)));
 export class Streams {
   private mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial>;
   /** Quarters of a cell with water in them. */
@@ -73,8 +91,14 @@ void main() {
       run: number[] = [],
       ix: number[] = [];
     this.water.clear();
+    const all: Course[] = [],
+      raw: number[][] = [];
     for (const place of S.places) {
       if (!place.line) continue;
+      // The server draws the oldest first: a tributary always finds the bed it ends in already there.
+      const [ex, ez] = place.line.slice(-2),
+        host = raw.findIndex((l) => l.some((v, k) => !(k & 1) && Math.hypot(v - ex, l[k + 1] - ez) < 0.05)),
+        into = host < 0 ? undefined : all[host];
       const line = resample(place.line),
         m = line.length / 2,
         seed = line[0] * 7 + line[1] * 13,
@@ -109,14 +133,37 @@ void main() {
         }
         knots.push(new T.Vector3(x - (dz / l) * s, 0, z + (dx / l) * s));
       }
+      let meet = 0;
+      if (into) {
+        // The last step goes to the water as it is drawn, not as it was planned.
+        const end = knots[m - 1];
+        into.pts.forEach((p, i) => {
+          if (p.distanceToSquared(end) < into.pts[meet].distanceToSquared(end)) meet = i;
+        });
+        knots[m - 1] = into.pts[meet].clone();
+      }
       // It runs on under the sea for a while, fanning out.
       const [k0, k1] = [knots[m - 2], knots[m - 1]];
-      if (k0 && k1) knots.push(k1.clone().addScaledVector(k1.clone().sub(k0).normalize(), 1.6));
+      if (!into && k0 && k1) knots.push(k1.clone().addScaledVector(k1.clone().sub(k0).normalize(), 1.6));
       const curve = new T.CatmullRomCurve3(knots, false, 'centripetal'),
         n = Math.max(2, Math.ceil(curve.getLength() / STEP)),
         pts = curve.getSpacedPoints(n);
+      raw.push(place.line);
+      all.push({ pts, seed, into, meet, fed: new Map() });
+    }
+    // Downstream, every bed knows what it carries.
+    for (let i = all.length - 1; i >= 0; i--) {
+      const c = all[i];
+      c.into?.fed.set(c.meet, (c.into.fed.get(c.meet) ?? 0) + total(c));
+    }
+    for (const { pts, seed, into, meet, fed } of all) {
+      const n = pts.length - 1;
       let was = -1,
-        out = 0;
+        out = 0,
+        flow = 0,
+        got = 0;
+      // Where it ends in another stream, it dies away over half the width of that one.
+      const lap = into ? breadth(seep(meet)) : 0;
       pts.forEach((p, i) => {
         const a = pts[Math.max(0, i - 1)],
           b = pts[Math.min(n, i + 1)],
@@ -128,18 +175,19 @@ void main() {
         // Distance run since it met the sea or the river. Out of a pond, it is a stream again.
         if (y < SEA + 0.03) out += STEP;
         else out = Math.max(0, out - STEP * 3);
-        const left = 1 - out / 1.9;
+        const left = Math.min(1 - out / 1.9, into ? ((n - i) * STEP) / lap + 0.02 : 1);
+        got += fed.get(i) ?? 0;
+        // The bed opens little by little after a confluence.
+        flow += (got - flow) * 0.06;
         if (!inMap(X, Y) || S.road[c] || S.at[c] || S.rail[c] || covered[c] || left <= 0) {
           was = -1;
           return;
         }
         const fall = Math.min(1, Math.max(0, ground(a.x, a.z) - ground(b.x, b.z)) / l / 0.7),
-          // The first steps are a trickle; it swells with every gully it meets, and opens at its mouth.
-          mouth = Math.max(0, 1 - (Math.max(0, n - i - 1.6 / STEP) * STEP) / 2.5),
+          // The first steps are a trickle; it swells with every brook it meets, and opens at its mouth.
+          mouth = into ? 0 : Math.max(0, 1 - (Math.max(0, n - i - 1.6 / STEP) * STEP) / 2.5),
           w =
-            (0.13 + 0.3 * Math.min(1, (i * STEP) / 20)) *
-            (0.85 + Math.sin(i * STEP * 1.72 + seed) * 0.16) *
-            (1 + mouth * 0.75 + out * 0.5),
+            breadth(seep(i) + flow) * (0.85 + Math.sin(i * STEP * 1.72 + seed) * 0.16) * (1 + mouth * 0.75 + out * 0.5),
           k = pos.length / 3;
         // Over a steep bank the ground bulges between two samples: the water rides on the highest one around.
         const e = 0.09 * fall,

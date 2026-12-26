@@ -73,6 +73,7 @@ import {
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
   TRADE,
+  TREELINE,
   type TripDTO,
   taken,
   trace,
@@ -1036,7 +1037,7 @@ export class View {
     }
   }
   private actorIds: number[][] = [[], [], [], [], [], [], [], [], ...FLEET.slice(1).map(() => [])];
-  private traffic!: Traffic;
+  traffic!: Traffic;
   /** Fire report of the server already drawn. */
   private embers: unknown = null;
   private lamps: T.InstancedMesh;
@@ -1419,7 +1420,7 @@ export class View {
       c = g0.ground.map((v) => v * HS);
     yield;
     // Each cell is split along its flattest diagonal and lighting follows a softened relief: no shards on slopes.
-    const soft = this.softened(c),
+    const soft = this.softened(c).map((v, i) => v + (c[i] - v) * Math.min(0.85, Math.max(0, (c[i] / HS - 11) / 8))),
       split = new Uint32Array(N * 6),
       slope = new Float32Array(M1 * M1 * 3),
       at = (x: number, y: number) => soft[Math.min(MAP, Math.max(0, y)) * M1 + Math.min(MAP, Math.max(0, x))];
@@ -1668,10 +1669,15 @@ export class View {
               Math.abs(S.h[idx(Math.min(MAP - 1, X + 1), Y)] - S.h[idx(Math.max(0, X - 1), Y)]),
               Math.abs(S.h[idx(X, Math.min(MAP - 1, Y + 1))] - S.h[idx(X, Math.max(0, Y - 1))]),
             ),
-            t = Math.min(1, Math.max((h - 14 + n / 5) / 6, (steep - 3) / 3, 0));
-          r += (158 - r) * t;
-          g += (152 - g) * t;
-          b += (140 - b) * t;
+            t = Math.min(1, Math.max((steep - 4) / 4, 0)),
+            // Short grass of the high pastures, duller and drier with the height.
+            dry = Math.min(1, (h - 9) / 12);
+          r += (130 - r) * dry;
+          g += (147 - g) * dry;
+          b += (86 - b) * dry;
+          r += (142 - r) * t;
+          g += (136 - g) * t;
+          b += (126 - b) * t;
         } else {
           r -= (h - 5) * 3;
           g -= (h - 5) * 3;
@@ -1683,9 +1689,9 @@ export class View {
           g += (172 - g) * 0.45;
           b += (92 - b) * 0.45;
         }
-        if (h > 6) {
-          // The snow line of the rules: eternal on the highest summits, down to the villages in winter.
-          const t = whiteAt(h + n / 5, summit - (run ? this.alps.boost(i) : 0));
+        if (run && h > 6 && this.alps.boost(i)) {
+          // Snow cannons whiten a run before the rest. Everywhere else the shader lays the snow, by altitude.
+          const t = whiteAt(h + n / 5, summit - this.alps.boost(i));
           r += (240 - r) * t;
           g += (244 - g) * t;
           b += (248 - b) * t;
@@ -5175,6 +5181,7 @@ export class View {
       this.eased = sec;
       if (this.swept !== S.cities.map((c) => +c.swept).join('')) this.sweep();
       const lying = Math.min(1, S.wild.snow / 22);
+      uni.line.value.set(snowline(this.turn) * HS, (TREELINE + 5) * HS);
       uni.snow.value += (lying * 0.88 - uni.snow.value) * ease;
       white.value = Math.min(1, uni.snow.value * 1.6);
       const step = Math.round(uni.snow.value * 9);
@@ -5601,7 +5608,7 @@ export class View {
       rain = W.temp > 0 ? ({ storm: 1, rain: 0.8, hail: 0.6, drizzle: 0.45 }[W.kind as string] ?? 0) : 0;
     this.airAt = sec;
     to(uni.wet, rain, rain > uni.wet.value ? 0.25 : 0.05);
-    to(uni.ice, Math.min(1, Math.max(0, (-1 - W.temp) / 11)), 0.12);
+    to(uni.ice, S.wild.ice / 100, 0.5);
     // Mist also rises from the water on calm, cold mornings.
     const h = (now() / 6) % 24;
     this.mist.update(

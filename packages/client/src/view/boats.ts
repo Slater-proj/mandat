@@ -232,6 +232,54 @@ export function boat(k: Kit, kind: string): boolean {
         }
       return true;
     }
+    case 'breaker': {
+      // Ice-breaker: short, broad, high in the bow, orange so that it is seen in the white.
+      hull(k, lines(0.82, 0.13, 0.115, 0.07, 0.34, 0.9), '#d2572b', '#3a2320', '#5f7a62', '#f1efe8');
+      house(k, 0.02, 0.115, 0.2, 0.075, 0.3, '#f4f4f0', 1);
+      house(k, 0.04, 0.19, 0.16, 0.06, 0.2, '#f4f4f0', 1);
+      house(k, 0.07, 0.25, 0.25, 0.045, 0.1, '#f4f4f0', 1.3);
+      k.cyl(0, 0.25, -0.05, 0.034, 0.028, 0.1, '#22384a', 12).cyl(0, 0.35, -0.05, 0.028, 0.028, 0.01, '#23252b', 12);
+      k.cyl(0, 0.3, 0.06, 0.005, 0.002, 0.16, '#e8e2d2', 6).box(0, 0.4, 0.06, 0.09, 0.008, 0.012, '#5d6970');
+      // Working deck behind: winch, crane folded along the rail, two boats.
+      k.box(0, 0.108, -0.26, 0.09, 0.03, 0.05, '#e2b52c').cyl(0.075, 0.108, -0.3, 0.012, 0.01, 0.07, '#e2b52c', 8);
+      rope(k, [0.075, 0.175, -0.3], [0.07, 0.15, -0.16], 0.006, '#e2b52c');
+      for (const s of [-1, 1]) k.box(s * 0.108, 0.17, -0.1, 0.022, 0.022, 0.09, '#f2843c');
+      rope(k, [0, 0.45, 0.06], [0, 0.16, 0.4]);
+      return true;
+    }
+    case 'floe': {
+      // A broken plate: snow above, green ice on the edge, never twice the same corner.
+      const n = 7,
+        ring = Array.from({ length: n }, (_, i) => {
+          const a = (i / n) * 6.283,
+            r = 0.034 * (0.72 + ((i * 5) % 7) * 0.06);
+          return [Math.sin(a) * r, Math.cos(a) * r * 0.8] as const;
+        });
+      for (let i = 0; i < n; i++) {
+        const [a, b] = [ring[i], ring[(i + 1) % n]];
+        flap(
+          k,
+          [
+            [a[0], -0.012, a[1]],
+            [b[0], -0.012, b[1]],
+            [b[0], 0.006, b[1]],
+            [a[0], 0.006, a[1]],
+          ],
+          '#9cc7cf',
+        );
+        flap(
+          k,
+          [
+            [0, 0.0075, 0],
+            [a[0], 0.006, a[1]],
+            [b[0], 0.006, b[1]],
+            [0, 0.0075, 0],
+          ],
+          '#eef5f8',
+        );
+      }
+      return true;
+    }
     // The funnel in the colour of the company: see 'locoMark'.
     case 'cargoMark':
       k.cyl(0, 0.302, -0.6, 0.0372, 0.0315, 0.112, '#ffffff', 12);

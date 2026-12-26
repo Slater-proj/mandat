@@ -93,6 +93,14 @@ export function setGroom(lawn: Uint8Array, wood: Uint8Array, tree: Uint8Array) {
   }
   if (!same) uni.groom.value.needsUpdate = true;
 }
+/** One byte a point, nothing broken. */
+function floesTex() {
+  const n = MAP * 6,
+    t = new T.DataTexture(new Uint8Array(n * n), n, n, T.RedFormat);
+  t.magFilter = t.minFilter = T.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
 export const uni = {
   /** Colour of the distance: the sky, as the horizon sees it. */
   air: { value: new T.Color('#a9cbe0') },
@@ -116,12 +124,16 @@ export const uni = {
   turf: { value: new T.Color() },
   turfK: { value: 0.6 },
   snow: { value: 0 },
+  /** Height the snow holds from today, and height where the last grass gives up, in cells. */
+  line: { value: new T.Vector2(6, 6.6) },
   /** Colour of lying snow: bluer under the golden sun of the high settings, so that it looks white in the end. */
   white: { value: new T.Vector3(0.88, 0.92, 0.97) },
   /** 1 in cold weather: coats come out. */
   cold: { value: 0 },
   /** Frozen water and soaked ground, 0 to 1. */
   ice: { value: 0 },
+  /** Channels cut in the ice by the boats, six points a cell (see ice.ts). */
+  floes: { value: floesTex() },
   wet: { value: 0 },
   /** Wear of the streets, one point a cell: 0 new, 1 ruined. */
   wear: { value: wearTex() },
@@ -246,6 +258,26 @@ vec3 patches(vec3 c, vec2 vW, float snow) {
   c = mix(c, c * vec3(1.30, 1.10, 0.92), dryland * 0.62 * green);
   return mix(c, c * vec3(0.72, 0.88, 0.86), damp * 0.55 * green);
 }`;
+/**
+ * High mountains, decided point by point: `x` bare rock, `y` lasting snow, `z` shade of the cracks. Snow lies by
+ * altitude, lower on the shaded side and down the gullies, and never holds on a wall. `n`: normal of the ground.
+ */
+export const HEIGHTS = `
+uniform vec2 uLine;
+float ribs(vec2 p) { return 1.0 - abs(fbm(p) - 0.5) * 2.6; }
+float cliffs(vec2 w, float h) { return ribs(w * 0.42 + h * 0.10) * 0.6 + ribs(w * 1.15 - h * 0.22 + 7.0) * 0.4; }
+vec3 heights(vec2 w, float h, vec3 n) {
+  float wide = fbm(w * 0.24 + 5.0) - 0.5, mid = fbm(w * 0.9 + 21.0) - 0.5, fine = fbm(w * 3.1 + 3.0) - 0.5, crack = cliffs(w, h);
+  float alt = h + wide * 2.4 + mid * 1.5 + fine * 0.7, wall = smoothstep(0.92, 0.77, n.y + mid * 0.24 + fine * 0.14 + (crack - 0.6) * 0.14);
+  float rock = max(wall * smoothstep(3.0, 4.6, alt), smoothstep(uLine.y - 0.5, uLine.y + 1.3, alt + (crack - 0.6) * 1.4));
+  float lie = smoothstep(uLine.x, uLine.x + 1.25, alt - n.z * 0.9 - (crack - 0.6) * 1.1), hold = smoothstep(0.70, 0.86, n.y + wide * 0.12 + mid * 0.16 + fine * 0.10 - (crack - 0.6) * 0.26 + clamp((h - uLine.x - 2.5) * 0.035, 0.0, 0.16));
+  return vec3(rock, lie * hold, smoothstep(0.15, 0.75, crack));
+}
+// Beds of stone, tilted by the folding: pale and dark in turn.
+vec3 strata(vec2 w, float h, float shade) {
+  float bed = fbm(vec2(h * 1.5 + w.x * 0.16 + w.y * 0.09, fbm(w * 0.3) * 1.6)); vec3 c = mix(vec3(0.160, 0.158, 0.160), vec3(0.290, 0.282, 0.272), smoothstep(0.32, 0.68, bed));
+  return mix(c, vec3(0.255, 0.225, 0.190), smoothstep(0.55, 0.72, fbm(w * 0.35 + 60.0)) * 0.4) * (0.52 + shade * 0.62);
+}`;
 /** Points of `uni.pit` along the side of a cell. */
 export const PIT = 8;
 /** Height of still water, see SEA in life.ts. */
@@ -262,16 +294,17 @@ export function groundMat(map: T.Texture) {
     s.uniforms.uPit = uni.pit;
     s.uniforms.uGroom = uni.groom;
     s.uniforms.uAir = uni.air;
+    s.uniforms.uLine = uni.line;
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vW; varying float vUp, vH;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vW; varying float vUp, vH; varying vec3 vN;')
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvW = position.xz; vUp = normal.y; vH = position.y;',
+        '#include <begin_vertex>\nvW = position.xz; vUp = normal.y; vH = position.y; vN = normal;',
       );
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec2 vW; varying float vUp, vH; uniform float uTurfK, uSnow, uWet; uniform vec4 uHole; uniform vec3 uAir; uniform sampler2D uPit, uGroom;${NOISE}${MEADOW}`,
+        `#include <common>\nvarying vec2 vW; varying float vUp, vH; varying vec3 vN; uniform float uTurfK, uSnow, uWet; uniform vec4 uHole; uniform vec3 uAir; uniform sampler2D uPit, uGroom;${NOISE}${MEADOW}${HEIGHTS}`,
       )
       .replace('#include <colorspace_fragment>', HAZE)
       .replace(
@@ -294,6 +327,8 @@ export function groundMat(map: T.Texture) {
         float split = abs(fbm(vW * 0.62 + 3.0) - 0.5) * 2.0, flaw = abs(fbm(vW * vec2(1.7, 1.1) + 17.0) - 0.5) * 2.0;
         diffuseColor.rgb *= mix(1.0, 0.62 + smoothstep(0.0, 0.32, split) * 0.3 + smoothstep(0.0, 0.25, flaw) * 0.22, rock);
         diffuseColor.rgb = patches(diffuseColor.rgb, vW, uSnow); float white = drift(vW, uSnow) * smoothstep(0.55, 0.85, up); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.90, 0.96) * (0.92 + fbm(vW * 0.6) * 0.14), white);
+        vec3 high = vH > 2.2 ? heights(vW, vH, normalize(vN)) : vec3(0.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, strata(vW, vH, high.z) * 1.25, high.x * (1.0 - white)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.86, 0.95), high.y); white = max(white, high.y); rock = max(rock, high.x) * (1.0 - high.y * 0.75);
         // The edge of the water: sand darkened by the last wave.
         diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.13, 0.02, vH - ${SHORE.toFixed(3)} + (fbm(vW * 1.4) - 0.5) * 0.10) * (1.0 - uSnow);
         // Rain darkens the soil, then stands in the hollows and mirrors the sky.
@@ -330,6 +365,7 @@ export function waterMat(bed: T.Texture, level: number) {
       uFlood: uni.flood,
       uAir: uni.air,
       uIce: uni.ice,
+      uFloes: uni.floes,
       uHole: uni.hole,
     });
     s.vertexShader = s.vertexShader
@@ -338,7 +374,7 @@ export function waterMat(bed: T.Texture, level: number) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec2 vW; uniform float uTime, uNight, uFlood, uIce; uniform vec4 uHole; uniform sampler2D uBed; uniform vec3 uSun, uEye, uSunC, uAir;${NOISE}
+        `#include <common>\nvarying vec2 vW; uniform float uTime, uNight, uFlood, uIce; uniform vec4 uHole; uniform sampler2D uBed, uFloes; uniform vec3 uSun, uEye, uSunC, uAir;${NOISE}
       float wave(vec2 p) { return fbm(p * 1.5 + vec2(uTime * 0.10, uTime * 0.06)) + fbm(p * 2.3 - vec2(uTime * 0.07, uTime * 0.11)); }`,
       )
       .replace(
@@ -354,7 +390,10 @@ export function waterMat(bed: T.Texture, level: number) {
         // Ice grows from the banks: rivers and lakes close first, the open sea hardly ever.
         float floe = fbm(vW * 0.8), ice = smoothstep(0.0, 0.16, uIce * 1.25 - deep * 0.95 + (floe - 0.5) * 0.7 - 0.08) * smoothstep(0.0, 0.08, uIce);
         float crack = smoothstep(0.035, 0.0, abs(vn(vW * 1.9 + floe * 2.0) - 0.5)) * 0.35;
-        diffuseColor = mix(diffuseColor, vec4(mix(vec3(0.62, 0.77, 0.84), vec3(0.93, 0.96, 0.98), smoothstep(0.35, 0.65, floe)) - crack * 0.5, 0.97), ice);`,
+        // A channel: black water in the middle, brash on both sides, long cracks beyond.
+        float cut = texture2D(uFloes, vW / ${MAP.toFixed(1)}).r * ice, brash = smoothstep(0.42, 0.50, vn(vW * 15.0 + vec2(vn(vW * 6.0) * 3.0)) + (0.75 - cut) * 0.5);
+        ice *= 1.0 - smoothstep(0.12, 0.30, cut + (vn(vW * 5.0) - 0.5) * 0.12) * (1.0 - brash * 0.92); crack += smoothstep(0.02, 0.12, cut) * smoothstep(0.05, 0.0, abs(vn(vW * 6.5 + 3.0) - 0.5)) * 0.5;
+        diffuseColor = mix(diffuseColor, vec4(mix(vec3(0.50, 0.70, 0.82), vec3(0.76, 0.86, 0.97), smoothstep(0.35, 0.65, floe)) - crack * 0.5, 0.97), ice);`,
       )
       .replace('#include <colorspace_fragment>', HAZE)
       .replace(

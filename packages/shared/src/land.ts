@@ -2,10 +2,11 @@
  * Named places of a region: what a map maker would write on it. They are born with the world
  * and never move; only the bomb adds one.
  */
-export const PLACE_KINDS = ['range', 'volcano', 'massif', 'lake', 'sea', 'river', 'isle', 'crater'] as const;
+export const PLACE_KINDS = ['range', 'volcano', 'massif', 'lake', 'sea', 'river', 'brook', 'isle', 'crater'] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 export interface PlaceDTO {
   k: PlaceKind;
+  /** Empty for the brooks: too many, too small. */
   name: string;
   x: number;
   y: number;

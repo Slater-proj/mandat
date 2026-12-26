@@ -201,7 +201,7 @@ const SPOT: Record<LegendId, (w: World, r: Rng, i: number, sea: () => Water) => 
     const line = snowline(w.sky.turn),
       fits = (j: number) =>
         wild(w, j) && !w.tree[j] && w.height[j] >= 11 && whiteAt(w.height[j], line, w.snowpack) > 0.6;
-    return fits(i) && lonely(w, cx(i), cy(i), 5) ? wander(w, r, i, LEGENDS.yeti.way, fits) : null;
+    return fits(i) && lonely(w, cx(i), cy(i), 5) ? wander(w, r, i, LEGENDS.yeti.way, fits, 4) : null;
   },
   bigfoot: (w, r, i) => {
     const wood = (j: number) => wild(w, j) && w.tree[j] > 0;

@@ -1005,6 +1005,8 @@ export class World {
   flood = 0;
   wet = 20;
   snowpack = 0;
+  /** Ice on rivers, lakes and along the coast: 0 open water, 1 a hard winter. */
+  ice = 0;
   dry = 30;
   herds: Herd[] = [];
   /** Wounded animals in care, and cells of the region laid bare by clear cuts. */
@@ -1576,6 +1578,7 @@ const FIELDS = [
   'flood',
   'wet',
   'snowpack',
+  'ice',
   'dry',
   'herds',
   'away',
@@ -1665,6 +1668,7 @@ export function deserialize(json: string): World {
   d.gatherings ??= [];
   d.stars ??= [];
   d.dread ??= 0;
+  d.ice ??= 0;
   for (const c of d.cities) {
     c.creeds ??= newCreeds();
     c.feasts ??= { style: 'plain', guard: false };

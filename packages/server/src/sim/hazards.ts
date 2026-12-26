@@ -10,6 +10,7 @@ import {
   inMap,
   MAP,
   NETS,
+  PACK,
   type Streets,
   TICKS_PER_HOUR,
   WATER,
@@ -297,6 +298,18 @@ export function floodHourly(w: World) {
   // Snow melts with every degree above freezing, faster under the rain.
   const melt = Math.min(w.snowpack, Math.max(0, w.weather.temp - 2) * 0.06 * (1 + wetSky(w)));
   w.snowpack -= melt;
+  // Water is slow to cool and slow to thaw: one mild afternoon does not open a frozen river.
+  const frost = clamp((-1 - w.weather.temp) / 10, 0, 1),
+    was = w.ice;
+  w.ice =
+    Math.round(
+      clamp(w.ice + (frost > w.ice ? (frost - w.ice) * 0.05 : -0.004 - Math.max(0, w.weather.temp) * 0.0035), 0, 1) *
+        1000,
+    ) / 1000;
+  if (was < PACK && w.ice >= PACK)
+    for (const c of w.cities)
+      if (w.lines.some((l) => l.on && (l.k === 'ferry' || l.k === 'cargo') && (l.a === c.id || l.b === c.id)))
+        w.say(c.id, 'weather', 'Rivières prises par la glace : les navires suivent un brise-glace');
   w.wet = clamp(
     w.wet +
       (kind === 'storm' ? 2.6 : kind === 'rain' ? 1.35 : kind === 'drizzle' || kind === 'hail' ? 0.2 : -0.75) +

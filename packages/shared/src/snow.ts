@@ -3,10 +3,12 @@ import { inMap, MAP } from './constants.ts';
 import { along } from './year.ts';
 
 /** Height from which snow holds, in the middle of winter, spring, summer and autumn. */
-const SNOWLINE = [11, 17, 25, 19] as const;
+const SNOWLINE = [11, 20, 31, 23] as const;
 export const snowline = (turn: number) => along(SNOWLINE, turn);
 /** Slush, then real snow: steps of height between the first patches and a white ground. */
 export const SNOW_DEEP = 4;
+/** Ice, 0 to 1, above which ships follow an ice-breaker and small boats stay at their berth. */
+export const PACK = 0.4;
 /** Height from which houses are chalets. */
 export const HIGHLAND = 9;
 /** What a resort needs: a summit this much higher, within this many cells, but not on its roof. */

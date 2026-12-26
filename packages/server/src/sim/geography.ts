@@ -131,17 +131,62 @@ function uplift(
       x: Math.round(clamp(MAP / 2 + s * F.dx - l * F.dy, 6, MAP - 7)),
       y: Math.round(clamp(MAP / 2 + s * F.dy + l * F.dx, 6, MAP - 7)),
     }),
+    /** Peaks standing on their ridges, the highest one wherever two of them meet. */
+    summits = (list: Horn[]) => {
+      const bent = [noise(rng, 13), noise(rng, 31)];
+      return (i: number) => {
+        const u = cx(i) / MAP,
+          v = cy(i) / MAP,
+          // Nature draws no straight line: ridges wander, faces are gnawed.
+          x = cx(i) + (bent[0](u, v) - 0.5) * 7,
+          y = cy(i) + (bent[1](v, u) - 0.5) * 5;
+        let h = 0;
+        for (const q of list) {
+          const d = Math.hypot(x - q.x, y - q.y);
+          if (d < q.R * 1.45) h = Math.max(h, horn(q, x, y, d));
+        }
+        return h;
+      };
+    },
     /** A folded chain, steep towards the hinterland, with long foothills on the side of the sea. */
     chain = (top: number, back: number, front: number) => {
       const axis = sorted[Math.floor(CELLS * 0.09)],
-        pass = noise(rng, 6);
+        pass = noise(rng, 6),
+        // Low passes cut the chain: there is always a way through.
+        along = (l: number) => 0.5 + 0.6 * pass(clamp((l + 110) / 220, 0, 1), 0.5),
+        // The crest runs along the coast, spurs come down on both sides of it.
+        crestline = Math.atan2(F.dx, -F.dy),
+        horns: Horn[] = [];
       places.push({ k: 'range', name: rng.pick(NAMES.range), ...spot(axis + 4, rng.range(-25, 25)) });
+      for (let l = -104 - rng.range(0, 8); l < 108; l += rng.range(11, 18)) {
+        const high = top * along(l) * rng.range(0.86, 1.12),
+          at = { x: MAP / 2 + axis * F.dx - l * F.dy, y: MAP / 2 + axis * F.dy + l * F.dx },
+          off = rng.range(-6, 5);
+        const peak = (away: number, size: number, turn: number) =>
+          horns.push({
+            x: at.x + F.dx * away,
+            y: at.y + F.dy * away,
+            top: high * size,
+            R: (back + front) * 0.44 * (0.62 + size * 0.38) * rng.range(0.9, 1.1),
+            arms: [
+              0,
+              Math.PI,
+              ...(rng.chance(0.5) ? [1.57] : [1.1, 2.2]),
+              ...(rng.chance(0.5) ? [-1.57] : [-1.1, -2.1]),
+            ].map((a) => crestline + turn + a + rng.range(-0.28, 0.28)),
+          });
+        peak(off, 1, 0);
+        // Lower summits stand in front, on the spurs.
+        if (rng.chance(0.75)) peak(off + rng.range(10, 17), rng.range(0.42, 0.66), 1.57);
+      }
+      const peaks = summits(horns);
       return (i: number) => {
         const e = F.s[i] - axis,
           across = 1 / (1 + (e / (e < 0 ? back : front)) ** 2) ** 1.6,
-          // Low passes cut the chain: there is always a way through.
-          along = 0.5 + 0.6 * pass(clamp((F.l[i] + 110) / 220, 0, 1), 0.5);
-        return top * across * along * (0.42 + 0.75 * rock(i)) - 0.7;
+          hills = top * across * along(F.l[i]) * (0.16 + 0.5 * rock(i)) - 0.7,
+          stone = peaks(i) * (0.9 + 0.2 * rock(i));
+        // Screes and foothills soften the foot of the walls.
+        return Math.max(hills, stone, (hills + stone) * 0.62);
       };
     },
     /** A cone with hollow sides, gullies and a crater open on one side. */
@@ -169,8 +214,8 @@ function uplift(
         return Math.max(0, h);
       };
     };
-  if (kind === 'alps') return chain(rng.range(29, 33), 13, 21);
-  if (kind === 'delta') return chain(rng.range(23, 27), 11, 13);
+  if (kind === 'alps') return chain(rng.range(40, 45), 13, 21);
+  if (kind === 'delta') return chain(rng.range(28, 34), 11, 14);
   if (kind === 'massif') {
     const wide = noise(rng, 3),
       mid = sorted[Math.floor(CELLS * 0.36)];
@@ -192,10 +237,10 @@ function uplift(
     const c = spot(F.coast - rng.range(52, 74), rng.range(-26, 26)),
       R = rng.range(27, 32),
       a = rng.range(0, 6.28),
-      main = cone(c.x, c.y, R, rng.range(28, 32), rng.pick(NAMES.volcano)),
+      main = cone(c.x, c.y, R, rng.range(33, 38), rng.pick(NAMES.volcano)),
       // A younger, smaller vent on its flank, and old foothills behind.
       side = cone(c.x + Math.cos(a) * R * 0.85, c.y + Math.sin(a) * R * 0.85, R * 0.42, 9),
-      hills = chain(rng.range(12, 15), 14, 14);
+      hills = chain(rng.range(16, 20), 14, 14);
     return (i) => Math.max(main(i), side(i), hills(i));
   }
   if (kind === 'rift') {
@@ -213,7 +258,7 @@ function uplift(
         w = half * ends,
         d = Math.abs(e) - w;
       if (d < 0) return -Math.min(8, 2.1 - d * 0.7);
-      const top = Math.sign(e) === high ? 19 : 10,
+      const top = Math.sign(e) === high ? 26 : 13,
         wall = smooth(2, 9, d) * Math.exp(-Math.max(0, d - 9) / 15);
       return (
         top *
@@ -230,7 +275,7 @@ function uplift(
       return { ...p, R: rng.range(7, 13), top: rng.range(5, 14), a: rng.range(0, 3.14), thin: rng.range(1, 2.1) };
     }),
     rough = noise(rng, 16),
-    range = chain(rng.range(20, 24), 12, 15);
+    range = chain(rng.range(27, 32), 12, 15);
   for (const q of l.slice(0, 2))
     places.push({ k: 'isle', name: rng.pick(NAMES.isle), x: q.x, y: q.y, r: Math.round(q.R) });
   return (i, inland) => {
@@ -247,6 +292,27 @@ function uplift(
       }
     return h;
   };
+}
+
+/** A summit cut by glaciers: `arms` are the ways its ridges run down, with hollow faces between them. */
+interface Horn {
+  x: number;
+  y: number;
+  top: number;
+  R: number;
+  arms: number[];
+}
+function horn(q: Horn, x: number, y: number, d: number): number {
+  const a = Math.atan2(y - q.y, x - q.x);
+  let off = 9;
+  for (const b of q.arms) {
+    const t = Math.abs(((a - b + 9.4248) % 6.2832) - Math.PI);
+    if (t < off) off = t;
+  }
+  // Along a ridge the way down is long; straight down a face, it is short.
+  const face = 1 - Math.exp(-off * 2.4),
+    t = 1 - (d * (0.72 + 0.52 * face)) / q.R;
+  return t > 0 ? q.top * t ** (1.15 + face * 0.5) : 0;
 }
 
 const AROUND = [
@@ -266,6 +332,8 @@ function course(
   from: number,
   wet: (i: number) => boolean,
   keep: (i: number) => number,
+  /** A brook hugs the slope: its way is worth a detour only for a hollow. */
+  far = 1e9,
 ) {
   const cost = new Float32Array(CELLS).fill(1e9),
     back = new Int32Array(CELLS).fill(-1),
@@ -273,7 +341,7 @@ function course(
     buckets: number[][] = [[from]];
   let to = -1;
   cost[from] = 0;
-  for (let b = 0; b < buckets.length && to < 0; b++)
+  for (let b = 0; b < buckets.length && to < 0 && b < far; b++)
     for (const i of buckets[b] ?? []) {
       if (cost[i] < b) continue; // a better way was found since
       if (wet(i)) {
@@ -325,8 +393,18 @@ function wind(trace: number[][], part: number[], foot: number, high: number[]) {
     trace[k] = [from[k][0] - ((by - ay) / l) * swing, from[k][1] + ((bx - ax) / l) * swing];
   }
 }
-/** Digs a bed along a path: a torrent on the slopes, a river from the foot of the hills, widest at its mouth. */
-function carve(rng: Rng, f: Float32Array, path: number[], source: number, mouth: number, wide = false): number[] {
+/**
+ * Digs a bed along a path: a torrent on the slopes, a river from the foot of the hills, widest at its mouth. `as` tells
+ * the outlet of a lake, a river from its first cell, from a brook, which stays one to the end.
+ */
+function carve(
+  rng: Rng,
+  f: Float32Array,
+  path: number[],
+  source: number,
+  mouth: number,
+  as?: 'outlet' | 'brook',
+): number[] {
   if (path.length < 4) return [];
   // One point in six, moved aside a little, joined by smooth curves: the river meanders instead of climbing stairs.
   const knots = path.filter((_, n) => n % 6 === 0 || n === path.length - 1).map((i) => [cx(i), cy(i)]);
@@ -336,15 +414,18 @@ function carve(rng: Rng, f: Float32Array, path: number[], source: number, mouth:
   const alt = (p: number[]) => f[idx(clamp(Math.round(p[0]), 0, MAP - 1), clamp(Math.round(p[1]), 0, MAP - 1))],
     high = knots.map(alt),
     // The river proper starts where the slope ends for good.
-    foot = wide
-      ? 0
-      : Math.min(
-          knots.length - 2,
-          Math.max(
-            0,
-            high.findIndex((h, n) => h <= 8.5 && (high[n + 1] ?? 0) <= 9),
-          ),
-        ),
+    foot =
+      as === 'outlet'
+        ? 0
+        : as === 'brook'
+          ? knots.length
+          : Math.min(
+              knots.length - 2,
+              Math.max(
+                0,
+                high.findIndex((h, n) => h <= 8.5 && (high[n + 1] ?? 0) <= 9),
+              ),
+            ),
     swing = knots.map((_, n) => (n && n < knots.length - 1 ? rng.range(-1, 1) * (n > foot ? 2.3 : 1.1) : 0)),
     line = knots.map(([x, y], n) => {
       const [a, b] = knots[Math.max(0, n - 1)],
@@ -377,7 +458,11 @@ function carve(rng: Rng, f: Float32Array, path: number[], source: number, mouth:
     },
     bed: number[] = [];
   for (let n = 0; n < line.length; n++)
-    bed.push(n >= foot ? WATER - 1.7 : Math.max(WATER - 1.7, Math.min(high[n] - 0.9, bed[n - 1] ?? 99)));
+    bed.push(
+      n >= foot
+        ? WATER - 1.7
+        : Math.max(WATER - 1.7, Math.min(high[n] - (as === 'brook' ? 0.5 : 0.9), bed[n - 1] ?? 99)),
+    );
   for (let k = 0; k < trace.length - 1; k++)
     for (let q = 0; q < 2; q++) {
       const p = lerp(part[k], part[k + 1], q / 2),
@@ -385,20 +470,96 @@ function carve(rng: Rng, f: Float32Array, path: number[], source: number, mouth:
         deep = level(p),
         run = clamp((p - foot) / Math.max(1, last - foot), 0, 1),
         w = p < foot ? 0.5 : lerp(source, mouth, run) * (1 + smooth(0.86, 1, run) * (mouth > 1.5 ? 0.7 : 0)),
-        side = p < foot ? 1.25 : 0.95,
+        // A young stream has only cut a notch: the summit it comes from keeps its shape.
+        side = p < foot ? (as === 'brook' ? 1.9 : 1.55) + 2.6 * Math.max(0, 1 - p / 2.5) : 0.95,
+        // Valley sides steepen away from the water: a stream shapes its valley, not the mountain behind.
+        bend = p < foot ? 0.13 : 0.05,
         // As far as the slope still cuts something: a valley has no vertical edge.
-        R = Math.ceil(w + (SUMMIT - deep) / side);
+        R = Math.ceil(w + (Math.sqrt(side * side + 4 * bend * (SUMMIT - deep)) - side) / (2 * bend));
       for (let y = Math.floor(py) - R; y <= py + R; y++)
         for (let x = Math.floor(px) - R; x <= px + R; x++) {
           if (!inMap(x, y)) continue;
           const d = Math.hypot(x - px, y - py),
-            top = d <= w ? deep : deep + 1.1 + (d - w) * side;
+            top = d <= w ? deep : deep + (as === 'brook' ? 0.6 : 1.1) + (d - w) * (side + (d - w) * bend);
           if (f[idx(x, y)] > top) f[idx(x, y)] = top;
         }
     }
   return trace
     .filter((_, k) => part[k] <= foot)
     .flatMap(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+}
+/**
+ * Brooks: water seeps out of every hollow of the slopes, and each thread runs to the nearest one that was there first.
+ * That is how a stream becomes a river, one tributary after another.
+ */
+function brooks(
+  rng: Rng,
+  f: Float32Array,
+  bumps: Float32Array,
+  keep: (i: number) => number,
+  town: (i: number) => number,
+  places: PlaceDTO[],
+) {
+  const bed = new Uint8Array(CELLS),
+    run: number[] = [],
+    threads: number[][] = [],
+    wet = (i: number) => Math.round(f[i]) < WATER,
+    mark = (line: number[]) => {
+      for (let k = 0; k < line.length; k += 2) {
+        const i = idx(clamp(Math.round(line[k]), 0, MAP - 1), clamp(Math.round(line[k + 1]), 0, MAP - 1));
+        if (!bed[i]) run.push(i);
+        bed[i] = 1;
+      }
+    },
+    heads: number[] = [],
+    want = Math.round((26 * MAP * MAP) / 25600);
+  for (const p of places) if (p.line) mark(outfall(p.line, threads, wet) ?? []);
+  for (let n = 0, made = 0; n < 900 && made < want; n++) {
+    const i = idx(rng.int(5, MAP - 6), rng.int(5, MAP - 6)),
+      x = cx(i),
+      y = cy(i);
+    if (f[i] < 8 || f[i] > 25 || town(i) < 18) continue;
+    // A hollow: the ground around it stands higher.
+    let around = 0;
+    for (const [a, b] of AROUND) around += f[idx(clamp(x + a * 3, 0, MAP - 1), clamp(y + b * 3, 0, MAP - 1))] / 8;
+    if (around < f[i] + 0.35 || heads.some((j) => Math.hypot(cx(j) - x, cy(j) - y) < 7)) continue;
+    const near = run.reduce((d, j) => Math.min(d, Math.hypot(cx(j) - x, cy(j) - y)), 99);
+    if (near < 5 || near > 30) continue;
+    const path = course(bumps, f, i, (j) => bed[j] > 0 || f[j] < WATER - 0.9, keep, 420);
+    if (path.length < 6 || path.length > 60) continue;
+    const line = carve(rng, f, path, 0.4, 0.4, 'brook');
+    // It ends where the other one flows.
+    const e = path[path.length - 1];
+    line.push(cx(e), cy(e));
+    heads.push(i);
+    places.push({ k: 'brook', name: '', x, y, line });
+    mark(outfall(line, threads, wet) ?? []);
+    made++;
+  }
+}
+/**
+ * A stream ends where it meets the river, the lake or the sea, or another stream that was there first. Its own points
+ * then join the `beds`. Undefined when nothing is left of it.
+ */
+function outfall(line: number[], beds: number[][], wet: (i: number) => boolean): number[] | undefined {
+  // Its last step on dry land: a pond on the way is crossed, the stream leaves it on the other side.
+  let n = line.length;
+  while (n > 0 && wet(idx(Math.round(line[n - 2]), Math.round(line[n - 1])))) n -= 2;
+  if (n <= 2) return undefined;
+  let out = line.slice(0, n + 2);
+  for (let k = 8; k < out.length; k += 2) {
+    let met: number[] | undefined,
+      best = 1.2;
+    for (const b of beds) {
+      const d = Math.hypot(b[0] - out[k], b[1] - out[k + 1]);
+      if (d < best) [best, met] = [d, b];
+    }
+    if (!met) continue;
+    out = [...out.slice(0, k), ...met];
+    break;
+  }
+  for (let k = 0; k < out.length; k += 2) beds.push([out[k], out[k + 1]]);
+  return out;
 }
 /** Where towns may start: columns and rows, by side of the map. A small map only uses two opposite corners. */
 const PLAN: Record<number, [number, number]> = { 120: [2, 2], 160: [2, 2], 208: [3, 2], 256: [3, 3] };
@@ -515,10 +676,10 @@ export function generateTerrain(rng: Rng, kind: Landscape = rng.pick([...LANDSCA
       return d < 15 ? 250 : d < 18 ? 40 : d < 27 ? 0 : 3;
     },
     names = rng.shuffle([...NAMES.river]),
-    flow = (from: number, wet: (i: number) => boolean, a: number, b: number, wide = false) => {
+    flow = (from: number, wet: (i: number) => boolean, a: number, b: number, as?: 'outlet') => {
       const path = course(bumps, f, from, wet, keep);
       if (path.length < 4) return;
-      const line = carve(rng, f, path, a, b, wide),
+      const line = carve(rng, f, path, a, b, as),
         m = path[Math.floor(path.length * 0.6)];
       places.push({ k: 'river', name: names.pop() ?? 'Le Ru', x: cx(m), y: cy(m), line });
     };
@@ -527,9 +688,11 @@ export function generateTerrain(rng: Rng, kind: Landscape = rng.pick([...LANDSCA
     let out = -1;
     for (let i = 0; i < CELLS; i++)
       if (f[i] < WATER - 0.5 && !sea[i] && F.s[i] < F.coast - 12 && (out < 0 || F.s[i] > F.s[out])) out = i;
-    if (out >= 0) flow(out, (i) => !!sea[i], 1.3, 2.4, true);
+    if (out >= 0) flow(out, (i) => !!sea[i], 1.3, 2.4, 'outlet');
   }
   const springs: number[] = [],
+    // A crater keeps its rain.
+    cones = places.filter((p) => p.k === 'volcano'),
     tops = Array.from({ length: 1400 }, () => idx(rng.int(8, MAP - 9), rng.int(8, MAP - 9))).sort(
       (a, b) => f[b] - f[a],
     ),
@@ -538,6 +701,9 @@ export function generateTerrain(rng: Rng, kind: Landscape = rng.pick([...LANDSCA
     if (
       springs.length < many &&
       f[i] > (springs.length < 2 ? 6 : 10) &&
+      // Above, water is still snow.
+      f[i] < 25 &&
+      !cones.some((p) => Math.hypot(cx(i) - p.x, cy(i) - p.y) < (p.r ?? 20) * 0.4) &&
       F.s[i] < F.coast - 14 &&
       town(i) > 20 &&
       springs.every((j) => Math.hypot(cx(i) - cx(j), cy(i) - cy(j)) > 27)
@@ -547,9 +713,10 @@ export function generateTerrain(rng: Rng, kind: Landscape = rng.pick([...LANDSCA
   springs.sort((a, b) => F.s[a] - F.s[b]);
   for (const [n, i] of springs.entries()) {
     const wet = (j: number) => f[j] < WATER - 0.9 && (n > 0 || kind === 'rift' || !!sea[j]);
-    if (!n && kind !== 'rift') flow(i, wet, 1.1, 2.5);
-    else flow(i, wet, 0.8, 1.2);
+    if (!n && kind !== 'rift') flow(i, wet, 0.6, 2.6);
+    else flow(i, wet, 0.5, 1.3);
   }
+  brooks(rng, f, bumps, keep, town, places);
   if (kind === 'delta') {
     // Slow and loaded with silt, the river splits before the sea.
     const main = places.find((p) => p.k === 'river');
@@ -616,26 +783,12 @@ export function generateTerrain(rng: Rng, kind: Landscape = rng.pick([...LANDSCA
   }
   const height = new Uint8Array(CELLS);
   for (let i = 0; i < CELLS; i++) height[i] = clamp(Math.round(f[i]), 0, SUMMIT);
-  // A stream ends where it meets the river, the lake or the sea, or another stream that was there first.
+  // The land has settled: every course is cut to what still runs.
   const beds: number[][] = [];
   for (const p of places) {
     if (!p.line) continue;
-    // Its last step on dry land: a pond on the way is crossed, the stream leaves it on the other side.
-    let n = p.line.length;
-    while (n > 0 && height[idx(Math.round(p.line[n - 2]), Math.round(p.line[n - 1]))] < WATER) n -= 2;
-    if (n <= 2) {
-      delete p.line;
-      continue;
-    }
-    p.line = p.line.slice(0, n + 2);
-    for (let k = 8; k < p.line.length; k += 2) {
-      const [x, y] = [p.line[k], p.line[k + 1]],
-        met = beds.find(([a, b]) => Math.hypot(a - x, b - y) < 1);
-      if (!met) continue;
-      p.line = [...p.line.slice(0, k), ...met];
-      break;
-    }
-    for (let k = 0; k < p.line.length; k += 2) beds.push([p.line[k], p.line[k + 1]]);
+    p.line = outfall(p.line, beds, (i) => height[i] < WATER);
+    if (!p.line) delete p.line;
   }
   const tree = woods(rng, f, height, F, town);
   rng.shuffle(sites);

@@ -12,6 +12,7 @@ import {
   MAP,
   MARVEL_KEYS,
   OLD_STANDS,
+  PACK,
   ROUTE_HUES,
   STANDS,
   TICKS_PER_DAY,
@@ -33,6 +34,7 @@ import { FOLK, GAIT, stroll } from './gaits.ts';
 import { Gale } from './gale.ts';
 import { Garrisons } from './garrison.ts';
 import { type Clocks, PENS, phase, rides } from './leisure.ts';
+import { uni } from './look.ts';
 import { Menagerie } from './menagerie.ts';
 import { gear, MAST } from './models.ts';
 import type { Sign } from './parade.ts';
@@ -649,9 +651,11 @@ export class Life {
   }
   /** At the quay, on the way out, on the fishing ground, on the way home. */
   private harbour(t: number, dt: number, sec: number) {
+    this.v.traffic.channels.freeze(dt, uni.ice.value);
     const n = { sail: 0, trawler: 0 };
     let foam = 0;
-    const rough = /storm|snow|hail/.test(S.weather.kind);
+    const pack = uni.ice.value > PACK * 0.7,
+      rough = pack || /storm|snow|hail/.test(S.weather.kind);
     for (const [i, b] of this.boats.entries()) {
       if (b.mode % 2 === 0 && t > b.until && !(b.mode === 0 && rough)) {
         if (b.mode === 2) [b.tx, b.tz, b.mode] = [b.hx, b.hz, 3];
@@ -674,12 +678,15 @@ export class Life {
         b.a += Math.max(-1, Math.min(1, da * 2)) * Math.min(1, dt * 0.8);
         b.x += Math.sin(b.a) * v;
         b.z += Math.cos(b.a) * v;
+        if (uni.ice.value > 0.06) this.v.traffic.channels.cut(b.x, b.z, b.a, 0.06, 0.16);
         if (left < 0.12) {
           b.mode = b.mode === 1 ? 2 : 0;
           b.until = t + (b.mode ? 14 : 18) + Math.random() * 25;
         }
-      } else if (b.mode === 2) b.a += Math.sin(t * 0.1 + i) * 0.05 * dt;
-      const swell = 1 + S.weather.wind * 1.6,
+      } else if (b.mode === 2 && pack) [b.tx, b.tz, b.mode] = [b.hx, b.hz, 3];
+      else if (b.mode === 2) b.a += Math.sin(t * 0.1 + i) * 0.05 * dt;
+      // Caught at its berth, a boat no longer rocks.
+      const swell = (1 + S.weather.wind * 1.6) * (1 - Math.min(1, uni.ice.value * 2)),
         y = SEA + 0.004 + Math.sin(sec * 1.3 + i) * 0.008 * swell,
         big = Math.max(1, Math.min(1.7, this.v.zoom / 24));
       this.put(

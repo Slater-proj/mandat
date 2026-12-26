@@ -904,7 +904,7 @@ function Labels({ view }: { view: View }) {
     <div class="labels">
       {S.places.map((p, i) => (
         <i
-          key={p.name}
+          key={i}
           class={`place ${p.k}`}
           ref={(e) => {
             view.names[i] = e;

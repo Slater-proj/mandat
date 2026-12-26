@@ -39,8 +39,8 @@ export function resize(side: number) {
 }
 export const WATER = 3; // altitude < WATER = water
 /** Highest natural summit, and highest mountain a player may raise. */
-export const SUMMIT = 33;
-export const MAX_H = 36;
+export const SUMMIT = 45;
+export const MAX_H = 50;
 export const TICKS_PER_HOUR = 6;
 export const TICKS_PER_DAY = 144;
 export const DAYS_PER_MONTH = 2;

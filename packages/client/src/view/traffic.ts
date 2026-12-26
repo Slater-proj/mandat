@@ -24,6 +24,7 @@ import {
   MAP,
   nextNode,
   onGround,
+  PACK,
   pointAt,
   type Rule,
   rolling,
@@ -41,6 +42,7 @@ import type { Clash } from './audit.ts';
 import { bend, cellAt, length, motor, plaza, rings } from './bends.ts';
 import { type Hull, overlap } from './contact.ts';
 import { CARS } from './gaits.ts';
+import { Channels, plate } from './ice.ts';
 import { inside, type Journey, journey, outward } from './journeys.ts';
 import { ACROSS, doorOf, gateOf, gateway, keyOf, relief, type Stand, stands } from './kerb.ts';
 import { uni } from './look.ts';
@@ -218,6 +220,8 @@ export class Traffic {
       ['wagon', 160],
       ['ferry', 24],
       ['cargo', 16],
+      ['breaker', 40],
+      ['floe', 900],
       ['liner', 60],
       ['linerLegs', 60],
       ['locoMark', 24],
@@ -624,18 +628,69 @@ export class Traffic {
       a = Math.atan2((q.x - p.x) * way, (q.y - p.y) * way),
       x = (p.x + q.x + m.x) / 3 + 0.5 - Math.cos(a) * 0.3,
       z = (p.y + q.y + m.y) / 3 + 0.5 + Math.sin(a) * 0.3,
-      swell = 0.01 + S.weather.wind * 0.035;
+      // Pack ice holds a hull still: no swell under it.
+      swell = (0.01 + S.weather.wind * 0.035) * (1 - Math.min(1, uni.ice.value * 1.6)),
+      big = l.k === 'cargo',
+      level = (WATER - 0.45) * 0.34 + uni.flood.value * 0.34 - 0.02;
+    if (uni.ice.value > 0.06) {
+      const half = big ? 0.17 : 0.14,
+        long = big ? 0.68 : 0.55;
+      if (uni.ice.value > PACK) {
+        // The ice-breaker opens the way two lengths ahead, and waits alongside at the end of the line.
+        const e = Math.min(l.len, Math.max(0, v.d + way * 2.7)),
+          gap = Math.abs(e - v.d),
+          f = at(e - 0.9),
+          g = at(e + 0.9),
+          c = at(e),
+          b = Math.atan2((g.x - f.x) * way, (g.y - f.y) * way),
+          off = 0.3 - (1 - Math.min(1, gap / 2.7)) * 0.42,
+          X = (f.x + g.x + c.x) / 3 + 0.5 - Math.cos(b) * off,
+          Z = (f.y + g.y + c.y) / 3 + 0.5 + Math.sin(b) * off;
+        this.put('breaker', n, X, level + 0.02, Z, b, Math.sin(sec * 0.7 + i) * 0.03);
+        this.channels.cut(X, Z, b, 0.19, 0.42);
+        this.floes(n, X, Z, b, 0.13, 0.41, level, v.d);
+      } else this.floes(n, x, z, a, half, long, level, v.d);
+      this.channels.cut(x, z, a, half, long);
+    }
     this.put(
       l.k === 'ferry' ? 'ferry' : 'cargo',
       n,
       x,
-      (WATER - 0.45) * 0.34 + uni.flood.value * 0.34 - 0.02 + Math.sin(sec * 1.4 + i * 3) * swell * 0.4,
+      level + Math.sin(sec * 1.4 + i * 3) * swell * 0.4,
       z,
       a,
       Math.sin(sec * 1.1 + i) * swell * 0.6,
       Math.sin(sec * 0.9 + i * 2) * swell,
       Math.max(1, Math.min(1.4, zoom / 40)),
     );
+  }
+  /** Channels in the ice, shared by every boat of the map. */
+  readonly channels = new Channels();
+  /** Plates that rear up against a bow and slide along the hull. `run`: way covered, so that they stop with the ship. */
+  private floes(
+    n: Record<string, number>,
+    x: number,
+    z: number,
+    a: number,
+    half: number,
+    long: number,
+    level: number,
+    run: number,
+  ) {
+    for (let i = 0; i < 14; i++) {
+      const p = plate(i, Math.abs(run), half, long);
+      this.put(
+        'floe',
+        n,
+        x + Math.sin(a) * p.ahead + Math.cos(a) * p.aside,
+        level + 0.026,
+        z + Math.cos(a) * p.ahead - Math.sin(a) * p.aside,
+        a + i * 1.7,
+        0,
+        p.tilt,
+        p.size,
+      );
+    }
   }
   /** Airliners take off along their runway, climb, turn, and line up again before landing. */
   private plane(l: LineDTO, v: { d: number; back: boolean }, n: Record<string, number>) {

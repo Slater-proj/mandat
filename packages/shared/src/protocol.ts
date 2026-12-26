@@ -763,6 +763,8 @@ export interface WildDTO {
   dry: number;
   /** Snow lying on the ground, 0 to 100. */
   snow: number;
+  /** Ice on still water, 0 to 100. */
+  ice: number;
   /** Intensity of each burning cell, from 1 (smouldering) to 4 (inferno): [cell, intensity, cell, intensity...]. */
   heat: number[];
   ruins: RuinDTO[];

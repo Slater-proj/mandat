@@ -308,6 +308,31 @@ describe('génération du monde', () => {
       at = (k: string[]) => mean(w.veins.filter((v) => !v.sea && k.includes(v.k)).map((v) => w.height[idx(v.x, v.y)]));
     expect(at(['gold', 'copper', 'cobalt'])).toBeGreaterThan(at(['oil', 'gas']) + 2);
   });
+  it('des sources de partout se rejoignent, et de vrais sommets dominent la chaîne', () => {
+    for (const seed of [42, 7, 3]) {
+      const { height, places } = generateTerrain(new Rng(seed), 'alps'),
+        brooks = places.filter((p) => p.k === 'brook'),
+        others = (q: (typeof places)[number]) => places.filter((p) => p !== q && p.line).map((p) => p.line!);
+      expect(brooks.length, `${seed}`).toBeGreaterThan(8);
+      let met = 0;
+      for (const b of brooks) {
+        if (!b.line) continue;
+        const [x, y] = b.line.slice(-2),
+          joins = others(b).some((l) => l.some((v, k) => !(k % 2) && Math.hypot(v - x, l[k + 1] - y) < 0.01));
+        let wet = false;
+        for (let v = -2; v <= 2; v++)
+          for (let u = -2; u <= 2; u++) wet ||= height[idx(Math.round(x) + u, Math.round(y) + v)] < WATER;
+        expect(joins || wet, `${seed} ${b.x},${b.y}`).toBe(true);
+        if (joins) met++;
+      }
+      expect(met, `${seed}`).toBeGreaterThan(4);
+      // Walls, not hills: a summit falls by more than a step a cell on its steepest side.
+      const top = height.indexOf(Math.max(...height)),
+        drop = [-6, 6, -6 * 160, 6 * 160].map((d) => height[top] - (height[top + d] ?? height[top]));
+      expect(height[top]).toBeGreaterThan(30);
+      expect(Math.max(...drop)).toBeGreaterThan(8);
+    }
+  });
   it('la même graine donne le même monde', () => {
     const [a, b] = [1, 2].map(() => generateTerrain(new Rng(9)));
     expect(a.kind).toBe(b.kind);
