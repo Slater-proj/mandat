@@ -157,7 +157,7 @@ export function thrift(draw: () => void) {
 const sides = (r: number, seg: number) =>
   thrifty ? Math.min(seg, r < 0.0022 ? 4 : r < 0.005 ? 6 : r < 0.012 ? 8 : r < 0.018 ? 12 : 16) : seg;
 /** Round rod between any two points. */
-export function rod(k: Kit, a: P3, b: P3, r: number, c: string, r2 = r, seg = 12, glow = 0) {
+export function rod(k: Kit, a: Readonly<P3>, b: Readonly<P3>, r: number, c: string, r2 = r, seg = 12, glow = 0) {
   const A = new T.Vector3(...a),
     d = new T.Vector3(...b).sub(A),
     g = new T.CylinderGeometry(r2, r, d.length(), sides(Math.max(r, r2), seg), 1, thrifty && r < 0.004);

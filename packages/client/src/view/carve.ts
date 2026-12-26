@@ -3,7 +3,8 @@
  * marvels are drawn with them (see marvels.ts). Everything ends up in a `Kit`, like any other building.
  */
 import * as T from 'three';
-import { type Kit, MATS } from './models.ts';
+import { MATS } from './mats.ts';
+import type { Kit } from './models.ts';
 
 export type P2 = readonly [number, number];
 export type P3 = readonly [number, number, number];

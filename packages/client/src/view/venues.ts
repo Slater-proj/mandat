@@ -4,7 +4,9 @@
  * Local coordinates, street towards +z. A cell is 14 m: somebody is 0.126 tall.
  */
 import * as T from 'three';
+import { rect } from './carve.ts';
 import type { Plot } from './estates.ts';
+import { Mason, sides } from './masonry.ts';
 import type { Kit } from './models.ts';
 
 /** Indoors: a hair of light keeps snow and grime off a floor, and lamps are on in the evening. */
@@ -796,15 +798,35 @@ function pitch(p: Plot) {
       );
     }
   }
-  k.box(0, 0.02, 1.146, 1.42, 0.27, 0.014, '#d9d2c2');
-  p.beam([0, 0.3, 1.16], [0, 0.34, 0.93], 1.46, 0.01, club);
-  for (let i = 0; i <= 5; i++)
-    p.beam([-0.7 + i * 0.28, 0.29, 1.15], [-0.7 + i * 0.28, 0.33, 0.94], 0.01, 0.014, '#5d666c');
-  // Club house with its terrace, and the way in.
-  k.box(1.1, 0.02, 1.15, 0.56, 0.2, 0.36, '#f0e8d6')
-    .windows(1.1, 0.03, 1.15, 0.56, 0.36, 1, 0.18, 4, 2)
-    .box(1.1, 0.22, 1.15, 0.64, 0.02, 0.44, club);
-  k.box(1.1, 0.02, 1.334, 0.08, 0.15, 0.008, '#4a5a64');
+  // Back wall in blockwork under boards, steel posts, and a sheet roof that hangs over the seats from its trusses.
+  k.box(0, 0.02, 1.146, 1.42, 0.1, 0.014, '#b9b2a2', -4).box(0, 0.12, 1.146, 1.42, 0.17, 0.012, '#e9e4d6', -4);
+  k.box(0, 0.116, 1.146, 1.43, 0.008, 0.02, club);
+  const [low, high] = [0.3, 0.352];
+  p.beam([0, low, 1.17], [0, high, 0.9], 1.46, 0.008, '#c3cacc');
+  k.box(0, high - 0.012, 0.898, 1.47, 0.03, 0.008, club).box(0, low - 0.01, 1.174, 1.46, 0.012, 0.014, '#8d979d');
+  for (let i = 0; i <= 5; i++) {
+    const X = -0.7 + i * 0.28;
+    k.box(X, 0.02, 1.13, 0.012, 0.275, 0.018, '#5d666c');
+    p.beam([X, low - 0.008, 1.15], [X, high - 0.012, 0.91], 0.008, 0.01, '#5d666c');
+    p.beam([X, 0.24, 1.125], [X, high - 0.022, 0.97], 0.006, 0.008, '#5d666c');
+    if (i < 5) k.box(X + 0.14, low + 0.022, 1.02, 0.12, 0.008, 0.02, '#fff6d8', 0.8);
+  }
+  // Club house: changing rooms under a hipped roof, a clock towards the pitch, a terrace for the drinks after the match.
+  const house = new Mason(k, ['#f0e8d6', 8], '#fbf8f0', ['#7d5a48', 1]),
+    [X, Z, W, D, H] = [1.1, 1.16, 0.54, 0.3, 0.19];
+  house
+    .rise(rect(W + 0.012, D + 0.012, X, Z), 0.01, 0.055, ['#a9a294', 5])
+    .rise(rect(W, D, X, Z), 0.055, H, house.wall);
+  for (const [on, l, s] of sides(X, Z, W, D)) {
+    if (s % 2) house.row(on, l - 0.04, 2, 0.085, 0.055, 0.065, 'plain');
+    else
+      house
+        .door(on, 0, 0.02, 0.075, 0.135, 0, false)
+        .row(on, l - 0.03, 5, 0.085, 0.055, 0.065, 'plain', (u) => Math.abs(u) < 0.06);
+    house.band(on, -l / 2, l / 2, 0.158, 0.012, 0.004).quoins(on, l, 0.055, H);
+  }
+  house.cornice(X, Z, W, D, H, 0.014, 0.016).hipped(X, H + 0.014, Z, W, D, 0.095, 0.035);
+  k.box(X, 0.168, Z + D / 2 + 0.008, 0.2, 0.026, 0.01, club);
   p.flat(0.35, 1.33, 2.16, 0.26, '#cfcdc4', 1);
   // A few bays beside the stand, reached by the same gate as the players.
   p.park(-1.11, 1.02, 0.62, 0.36);

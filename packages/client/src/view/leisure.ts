@@ -4,12 +4,14 @@
  * from the clock alone. Local coordinates, street towards +z, like every other plot.
  */
 import * as T from 'three';
+import { type P2, type P3, type Paint, rect, ring } from './carve.ts';
 import type { Plot } from './estates.ts';
-import { pin, rod, shell, soft, turned } from './forge.ts';
+import { pin, rod, shell, slab, soft, turned } from './forge.ts';
 import { carpark, garage } from './lots.ts';
+import { Mason, sides } from './masonry.ts';
 import type { Kit } from './models.ts';
 import { lay } from './outdoor.ts';
-import { loft } from './sculpt.ts';
+import { flap, loft } from './sculpt.ts';
 import { hall } from './sheds.ts';
 import { VENUE_PLANS } from './venues.ts';
 
@@ -362,55 +364,194 @@ function riviera(p: Plot) {
 function ski(p: Plot) {
   const { k, v } = p,
     timber = p.pick(['#b98d5e', '#a97c55', '#c89b68']),
-    slate = p.pick(['#5d6670', '#6b5a4c', '#4f5a63']);
+    dark = '#7d5a3c',
+    slate = p.pick(['#5d6670', '#6b5a4c', '#4f5a63']),
+    m = new Mason(k, [timber, 4], dark, [slate, 2]),
+    STONE: Paint = ['#a9a294', 5];
   p.ground('#cfcabd');
   p.flat(0, 0.78, 2.8, 0.62, '#ddd8cb', 1);
   // The hall: open on every side at the height of the rope, a wheel under a roof that floats.
-  k.box(0, 0.02, 0, 0.84, 0.36, 0.84, '#a9a294')
-    .windows(0, 0.05, 0, 0.84, 0.84, 1, 0.26, 7, 7, GLASS, 0.8)
-    .box(0, 0.38, 0, 0.98, 0.03, 0.98, timber);
-  for (const a of [-1, 1]) for (const b of [-1, 1]) k.box(a * 0.43, 0.41, b * 0.43, 0.045, 0.5, 0.045, timber);
-  k.cyl(0, 0.41, 0, 0.05, 0.05, 0.42, STEEL, 10).cyl(0, 0.79, 0, 0.17, 0.17, 0.02, '#d8a021', 18);
-  k.hip(0, 0.9, 0, 1.12, 0.26, 1.12, slate, 0.35).box(0, 0.88, 0, 1.12, 0.025, 1.12, timber);
-  for (const s of [-1, 1])
-    k.box(0, 0.41, s * 0.47, 0.9, 0.05, 0.014, timber).box(s * 0.47, 0.41, 0, 0.014, 0.05, 0.9, timber);
-  // Wide stairs up to the platform.
-  for (let i = 0; i < 7; i++) k.box(0, 0.02, 0.47 + i * 0.05, 0.3, 0.33 - i * 0.047, 0.05, '#c4beb0');
-  // Rental shop and ticket office, two chalets side by side.
-  for (const [x, z, w, d, h] of [
-    [-1.02, -0.12, 0.66, 0.72, 0.3],
-    [1.04, -0.3, 0.6, 0.6, 0.22],
-  ]) {
-    k.box(x, 0.02, z, w, 0.09, d, '#a9a294')
-      .box(x, 0.11, z, w, h, d, timber)
-      .windows(x, 0.12, z, w, d, 1, h - 0.03, 4, 4, '#8fc0cf', 0.55)
-      .gable(x, 0.11 + h, z, w + 0.16, 0.24, d + 0.18, slate, true)
-      .box(x, 0.11 + h - 0.05, z + d / 2 + 0.05, w * 0.94, 0.012, 0.1, timber)
-      .box(x, 0.11 + h - 0.038, z + d / 2 + 0.096, w * 0.94, 0.045, 0.008, timber)
-      .box(x + w * 0.24, 0.11 + h + 0.1, z - 0.1, 0.06, 0.2, 0.06, '#a9a294');
-    for (let i = 0; i < 5; i++)
-      k.box(x - w * 0.36 + i * w * 0.18, 0.11 + h + 0.008, z + d / 2 + 0.1, 0.035, 0.022, 0.02, BRIGHT[(i + v) % 6]);
+  m.rise(rect(0.86, 0.86), 0.01, 0.38, STONE);
+  for (const [on, l, s] of sides(0, 0, 0.86, 0.86))
+    if (s) m.row(on, l - 0.1, 3, 0.12, 0.15, 0.17, 'plain');
+    else for (const u of [-0.32, 0.32]) m.window(on, u, 0.12, 0.12, 0.17, 'plain');
+  k.box(0, 0.38, 0, 1.0, 0.03, 1.0, timber);
+  for (const a of [-1, 1])
+    for (const b of [-1, 1]) {
+      k.box(a * 0.43, 0.41, b * 0.43, 0.045, 0.48, 0.045, timber);
+      // Struts under the roof, both ways.
+      rod(k, [a * 0.43, 0.72, b * 0.43], [a * 0.25, 0.885, b * 0.43], 0.013, dark);
+      rod(k, [a * 0.43, 0.72, b * 0.43], [a * 0.43, 0.885, b * 0.25], 0.013, dark);
+    }
+  k.cyl(0, 0.41, 0, 0.05, 0.05, 0.42, STEEL, 16);
+  // The return wheel: rim with its groove, spokes, hub.
+  const rim = new T.TorusGeometry(0.17, 0.011, 8, 40).rotateX(Math.PI / 2);
+  k.add(rim.translate(0, 0.8, 0), '#d8a021').cyl(0, 0.785, 0, 0.034, 0.034, 0.03, '#59636a', 16);
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    rod(k, [0, 0.8, 0], [Math.sin(a) * 0.165, 0.8, Math.cos(a) * 0.165], 0.006, '#d8a021', 0.006, 6);
   }
-  // Rack of skis against the wall, benches to put the boots on.
-  for (let i = 0; i < 9; i++) k.box(-1.26 + i * 0.05, 0.04, 0.3, 0.014, 0.13, 0.012, BRIGHT[(i * 5 + v) % 6], 0, 0.2);
-  k.box(-1.06, 0.02, 0.31, 0.5, 0.03, 0.03, WOOD).bench(-0.62, 0.7, 0).bench(-0.98, 0.7, 0);
+  k.box(0, 0.88, 0, 1.12, 0.025, 1.12, dark);
+  m.hipped(0, 0.905, 0, 1.08, 1.08, 0.27, 0.05);
+  // Railing around the platform, open where the stairs arrive.
+  for (let s = 0; s < 4; s++) {
+    const [c, q] = [Math.cos((s * Math.PI) / 2), Math.sin((s * Math.PI) / 2)],
+      at = (u: number, y: number): P3 => [u * c + 0.47 * q, y, -u * q + 0.47 * c],
+      gaps = s
+        ? [[-0.47, 0.47]]
+        : [
+            [-0.47, -0.17],
+            [0.17, 0.47],
+          ];
+    for (const [a, b] of gaps) {
+      for (const y of [0.45, 0.49]) rod(k, at(a, y), at(b, y), 0.0045, dark, 0.0045, 6);
+      for (let u = a; u <= b + 0.001; u += (b - a) / Math.round((b - a) / 0.1))
+        rod(k, at(u, 0.41), at(u, 0.49), 0.005, dark, 0.005, 6);
+    }
+  }
+  // Wide stairs up to the platform, a wall and a handrail on each side.
+  const N = 16,
+    RUN = 0.36;
+  for (let i = 0; i < N; i++)
+    k.box(
+      0,
+      0.02,
+      0.48 + ((i + 0.5) / N) * RUN,
+      0.3,
+      0.385 * (1 - (i + 0.5) / N),
+      RUN / N,
+      i % 2 ? '#c9c3b5' : '#bfb8a9',
+    );
+  for (const s of [-1, 1]) {
+    slab(
+      k,
+      [
+        [0.47, 0.02],
+        [0.47 + RUN + 0.02, 0.02],
+        [0.47 + RUN + 0.02, 0.045],
+        [0.47, 0.425],
+      ],
+      0.024,
+      '#a9a294',
+      s * 0.162,
+      0.002,
+    );
+    rod(k, [s * 0.162, 0.49, 0.48], [s * 0.162, 0.115, 0.48 + RUN], 0.005, dark, 0.005, 6);
+    for (const t of [0, 0.33, 0.66, 1])
+      rod(
+        k,
+        [s * 0.162, 0.41 - t * 0.375, 0.48 + RUN * t],
+        [s * 0.162, 0.49 - t * 0.375, 0.48 + RUN * t],
+        0.005,
+        dark,
+        0.005,
+        6,
+      );
+  }
+  // Rental shop and ticket office, two chalets side by side: a stone floor, logs above, a balcony under wide eaves.
+  for (const [x, z, w, d, h] of [
+    [-1.02, -0.12, 0.66, 0.72, 0.36],
+    [1.04, -0.3, 0.6, 0.6, 0.3],
+  ]) {
+    m.rise(rect(w, d, x, z), 0.01, 0.17, STONE).rise(rect(w, d, x, z), 0.17, h, [timber, 4]);
+    const rise = 0.23,
+      half = w / 2;
+    for (const [on, l, s] of sides(x, z, w, d)) {
+      if (!s) {
+        m.door(on, 0, 0.03, 0.1, 0.13, 0, false);
+        for (const u of [-0.32, 0.32]) m.window(on, u * w, 0.055, 0.12, 0.085, 'plain');
+        // Upstairs, behind the balcony, and under the ridge.
+        for (const u of [-0.28, 0, 0.28]) m.window(on, u * w, 0.2, 0.07, Math.min(0.1, h - 0.22), 'plain');
+      } else m.row(on, l - 0.08, 3, 0.2, 0.07, Math.min(0.09, h - 0.22), 'plain');
+      if (s % 2) m.row(on, l - 0.08, 2, 0.06, 0.08, 0.08, 'plain');
+      else {
+        // Gable of boards, front and back.
+        m.face([on(-half, h, 0), on(half, h, 0), on(0, h + rise * 0.9, 0)], [timber, 4]);
+        m.window(on, 0, h + 0.03, 0.06, 0.07, 'plain');
+      }
+    }
+    // Two slopes with a real thickness, their boards at the edge, round stones along the ridge as in the old days.
+    const deep = d / 2 + 0.1,
+      out = half + 0.09,
+      low = h - (0.09 / half) * rise * 0.9;
+    for (const s of [-1, 1]) {
+      const P = (e: number, y: number, Z: number): P3 => [x + s * e, y, z + Z],
+        top = h + rise * 0.9 + 0.022,
+        o = (l: P3[]) => (s > 0 ? l : l.reverse());
+      m.face(o([P(out, low + 0.022, deep), P(out, low + 0.022, -deep), P(0, top, -deep), P(0, top, deep)]), [slate, 2]);
+      m.face(o([P(0, top - 0.022, deep), P(0, top - 0.022, -deep), P(out, low, -deep), P(out, low, deep)]), dark);
+      for (const e of [-1, 1])
+        rod(k, P(out, low + 0.01, e * deep), P(0, top - 0.012, e * deep), 0.0115, dark, 0.0115, 6);
+      rod(k, P(out, low + 0.01, deep), P(out, low + 0.01, -deep), 0.0115, dark, 0.0115, 6);
+    }
+    rod(k, [x, h + rise * 0.9 + 0.024, z - deep], [x, h + rise * 0.9 + 0.024, z + deep], 0.009, '#6f7a80', 0.009, 8);
+    // Balcony, its railing of boards, geraniums.
+    const f = z + d / 2;
+    k.box(x, 0.17, f + 0.045, w * 0.96, 0.012, 0.09, dark).box(x, 0.23, f + 0.087, w * 0.96, 0.008, 0.012, dark);
+    for (let i = 0; i <= 14; i++) k.box(x + (i / 14 - 0.5) * w * 0.94, 0.182, f + 0.087, 0.022, 0.05, 0.005, timber);
+    for (const s of [-1, 0, 1])
+      rod(k, [x + s * w * 0.44, 0.1, f], [x + s * w * 0.44, 0.17, f + 0.075], 0.008, dark, 0.008, 6);
+    for (let i = 0; i < 6; i++)
+      lay(k, 'posy', x + (i - 2.5) * w * 0.15, 0.236, f + 0.087, BRIGHT[(i + v) % 2 ? 0 : 2], i, 0.6);
+    m.chimney(x + w * 0.2, h + 0.06, z - 0.12, 0.2, 1, true, STONE);
+  }
+  // Rack of skis in front of the shop, benches to put the boots on.
+  for (const y of [0.05, 0.12]) k.box(-1.02, y, 0.42, 0.5, 0.008, 0.012, WOOD);
+  for (const s of [-1, 1]) k.box(-1.02 + s * 0.25, 0.02, 0.42, 0.014, 0.12, 0.05, WOOD);
+  for (let i = 0; i < 11; i++)
+    for (const s of [-1, 1])
+      slab(
+        k,
+        [
+          [0.436, 0.022],
+          [0.442, 0.022],
+          [0.418, 0.168],
+          [0.426, 0.186],
+          [0.412, 0.166],
+        ],
+        0.0065,
+        BRIGHT[(i * 5 + v) % 6],
+        -1.24 + i * 0.044 + s * 0.005,
+        0,
+      );
+  k.bench(-0.62, 0.7, 0).bench(-0.98, 0.7, 0);
   // Terrace of the café.
   for (let i = 0; i < 3; i++) {
-    const x = 0.78 + i * 0.24;
-    k.cyl(x, 0.02, 0.24, 0.05, 0.05, 0.05, '#f4f1ea', 8);
-    parasol(k, x, 0.24, BRIGHT[(i + v) % 6]);
+    const x = 0.8 + i * 0.24;
+    lay(k, 'table', x, 0.02, 0.36, BRIGHT[(i + v) % 6], i);
+    parasol(k, x, 0.36, BRIGHT[(i + v) % 6]);
   }
-  // Map of the runs, flags, sledges for hire.
-  k.box(-0.36, 0.02, 0.98, 0.012, 0.2, 0.012, WOOD).box(-0.12, 0.02, 0.98, 0.012, 0.2, 0.012, WOOD);
-  k.box(-0.24, 0.1, 0.98, 0.3, 0.17, 0.014, '#eef6fb').box(-0.24, 0.13, 0.989, 0.2, 0.09, 0.002, '#7fb3cf');
+  // Map of the runs under its little roof, flags.
+  for (const s of [-1, 1]) k.box(-0.3 + s * 0.13, 0.02, 0.98, 0.012, 0.21, 0.012, WOOD);
+  k.box(-0.3, 0.08, 0.98, 0.26, 0.125, 0.012, '#eef6fb').box(-0.3, 0.205, 0.98, 0.32, 0.01, 0.05, dark);
+  for (const [a, b, h] of [
+    [-0.08, 0.05, 0.075],
+    [0.03, 0.06, 0.095],
+    [0.085, 0.03, 0.05],
+  ])
+    m.face(
+      [
+        [-0.3 + a - b, 0.09, 0.9872],
+        [-0.3 + a + b, 0.09, 0.9872],
+        [-0.3 + a, 0.09 + h, 0.9872],
+      ],
+      '#7fb3cf',
+    );
   for (let i = 0; i < 4; i++) {
-    k.box(0.36 + i * 0.16, 0.02, 1.02, 0.008, 0.4, 0.008, '#e9e4d8');
-    k.box(0.395 + i * 0.16, 0.3, 1.02, 0.066, 0.11, 0.003, BRIGHT[(i * 2 + v) % 6]);
+    const x = 0.36 + i * 0.16;
+    rod(k, [x, 0.02, 1.02], [x, 0.42, 1.02], 0.0045, '#e9e4d8', 0.003, 8);
+    const wave = (q: number, y: number): P3 => [x + q * 0.017, y - q * 0.003, 1.02 + Math.sin(q * 1.3 + y * 4) * 0.006];
+    flap(
+      k,
+      [...[0, 1, 2, 3, 4].map((q) => wave(q, 0.31)), ...[4, 3, 2, 1, 0].map((q) => wave(q, 0.41))].map((q) => [...q]),
+      BRIGHT[(i * 2 + v) % 6],
+      0.2,
+    );
   }
   p.park(-0.1, -1.08, 2.3, 0.62);
   for (const [x, z] of [
     [-1.34, 0.66],
-    [1.36, 0.5],
+    [1.36, 0.62],
     [1.32, 0.94],
     [-1.36, 1.0],
   ])
@@ -541,12 +682,56 @@ function library(p: Plot) {
           );
     k.box(0, 0.52, -0.12, 0.86, 0.03, 0.64, '#5d666c').box(0, 0.02, 0.165, 0.1, 0.16, 0.012, '#3a4a55');
   } else {
-    k.box(-0.1, 0.02, -0.14, 0.62, 0.42, 0.56, c).windows(-0.1, 0.04, -0.14, 0.62, 0.56, 2, 0.2, 5, 4);
-    k.gable(-0.1, 0.44, -0.14, 0.66, 0.16, 0.62, '#5d7180');
-    // Reading room in a glass drum.
-    k.cyl(0.28, 0.02, 0.06, 0.19, 0.19, 0.38, GLASS, 18, 0.55).cyl(0.28, 0.4, 0.06, 0.21, 0.21, 0.025, WHITE, 18);
-    for (let i = 0; i < 9; i++)
-      k.box(0.28 + Math.sin(i * 0.698) * 0.192, 0.02, 0.06 + Math.cos(i * 0.698) * 0.192, 0.01, 0.38, 0.01, WHITE);
+    const m = new Mason(k, [c, 8], '#efe9dc', ['#5d7180', 2]),
+      W = 0.62,
+      D = 0.56,
+      at = (a: number, r: number, y: number): P3 => [0.28 + Math.sin(a) * r, y, 0.06 + Math.cos(a) * r];
+    m.rise(rect(W + 0.02, D + 0.02, -0.1, -0.14), 0.01, 0.07, ['#a9a294', 5]).rise(
+      rect(W, D, -0.1, -0.14),
+      0.07,
+      0.44,
+      m.wall,
+    );
+    for (const [on, l, s] of sides(-0.1, -0.14, W, D)) {
+      // The drum hides one corner: no window behind it.
+      const skip = (u: number) => (s === 0 && u > 0.1) || (s === 1 && u < -0.02);
+      const n = s % 2 ? 4 : 5;
+      m.row(on, l - 0.04, n, 0.1, 0.062, 0.11, 'plain', (u) => skip(u) || (s === 0 && Math.abs(u + 0.232) < 0.05));
+      m.row(on, l - 0.04, n, 0.28, 0.062, 0.12, 'arch', skip);
+      m.band(on, -l / 2, l / 2, 0.245, 0.012, 0.01).quoins(on, l, 0.07, 0.44);
+      if (!s) m.door(on, -0.232, 0.02, 0.075, 0.17, 0, true);
+    }
+    m.cornice(-0.1, -0.14, W, D, 0.44, 0.03, 0.026).hipped(-0.1, 0.47, -0.14, W, D, 0.17, 0.03);
+    // Reading room in a glass drum: mullions, a floor that shows behind them, a shallow dome with its lantern.
+    k.cyl(0.28, 0.02, 0.06, 0.2, 0.2, 0.03, '#a9a294', 36).cyl(0.28, 0.05, 0.06, 0.185, 0.185, 0.33, GLASS, 36, 0.55);
+    for (let i = 0; i < 18; i++)
+      rod(k, at(i * 0.349, 0.188, 0.05), at(i * 0.349, 0.188, 0.38), 0.0045, WHITE, 0.0045, 8);
+    for (const y of [0.05, 0.21, 0.375]) k.cyl(0.28, y, 0.06, 0.193, 0.193, 0.012, WHITE, 36);
+    turned(
+      k,
+      0.28,
+      0.06,
+      [
+        [0.2, 0.385],
+        [0.212, 0.392],
+        [0.212, 0.404],
+        [0.19, 0.412],
+        [0.13, 0.438],
+        [0.06, 0.452],
+        [0.055, 0.452],
+        [0.055, 0.49],
+        [0.062, 0.494],
+        [0.03, 0.512],
+        [0.001, 0.518],
+      ],
+      (y) => (y > 0.455 && y < 0.488 ? '#cfe2e8' : y > 0.405 ? '#8fa3ad' : WHITE),
+      40,
+    );
+    // Shelves of books behind the glass.
+    for (let i = 0; i < 22; i++) {
+      const a = 0.9 + i * 0.2;
+      k.box(...at(a, 0.19, 0.07 + (i % 2) * 0.16), 0.03, 0.085, 0.003, BRIGHT[(i * 5 + v) % 6], 0.12, a);
+    }
   }
   // An open book in bronze, benches, a box for returns.
   for (const s of [-1, 1])
@@ -560,31 +745,94 @@ function library(p: Plot) {
       '#8a6a3a',
     );
   k.box(-0.28, 0.02, 0.33, 0.05, 0.064, 0.05, '#b9b2a2')
-    .box(0.02, 0.02, 0.4, 0.16, 0.028, 0.035, WOOD)
-    .box(0.4, 0.02, 0.38, 0.05, 0.08, 0.04, '#d8433b');
+    .bench(0.02, 0.4)
+    .box(0.4, 0.02, 0.38, 0.05, 0.08, 0.04, '#d8433b')
+    .box(0.4, 0.075, 0.401, 0.034, 0.006, 0.003, '#2b3a45')
+    .box(0.4, 0.1, 0.38, 0.056, 0.006, 0.046, '#b5362f');
   k.tree(-0.42, 0.4, 1.1).tree(0.42, -0.42, 1.2);
 }
 function nursery(p: Plot) {
   const { k, v } = p;
   p.ground('#8dbb62');
-  // Three little houses side by side, each in its own colour.
-  const l = [0, 1, 2].map((i) => ['#f2c84b', '#e2683c', '#6fb0c8', '#8cc06a', '#d98ab0'][(i * 2 + v) % 5]);
+  // Three little houses side by side, each in its own colour, behind one long porch.
+  const l = [0, 1, 2].map((i) => ['#f2c84b', '#e2683c', '#6fb0c8', '#8cc06a', '#d98ab0'][(i * 2 + v) % 5]),
+    m = new Mason(k, ['#fbf5e6', 8], '#f7f1e2', '#8b98a0');
+  const [H, UP, Z, D] = [0.21, 0.13, -0.22, 0.4];
   l.forEach((c, i) => {
-    const x = -0.27 + i * 0.27;
-    k.box(x, 0.02, -0.2, 0.25, 0.2, 0.42, '#fbf5e6').gable(x, 0.22, -0.2, 0.28, 0.14, 0.46, c);
-    k.box(x, 0.06, 0.012, 0.12, 0.11, 0.005, '#ffe3a0', 0.6).cyl(x, 0.25, 0.012, 0.001, 0.001, 0.001, c, 4);
+    const x = -0.28 + i * 0.28,
+      w = 0.26;
+    m.rise(rect(w, D, x, Z), 0.01, 0.05, c).rise(rect(w, D, x, Z), 0.05, H, ['#fbf5e6', 8]);
+    for (const [on, len, s] of sides(x, Z, w, D)) {
+      // Only the outer walls are seen.
+      if ((s === 1 && i < 2) || (s === 3 && i > 0)) continue;
+      if (s % 2) m.row(on, len - 0.06, 3, 0.08, 0.07, 0.085, 'plain');
+      else {
+        m.face([on(-w / 2, H, 0), on(w / 2, H, 0), on(0, H + UP, 0)], ['#fbf5e6', 8]);
+        // A round window under the ridge: a sun, a moon, a flower for those who cannot read yet.
+        m.plate(
+          on,
+          ring(0.03, 20).map(([a, b]): P2 => [-a, H + 0.05 + b]),
+          0.006,
+          c,
+        ).plate(
+          on,
+          ring(0.021, 20).map(([a, b]): P2 => [-a, H + 0.05 + b]),
+          0.008,
+          '#ffe3a0',
+          0.6,
+        );
+        if (s || i !== 1) for (const u of [-0.06, 0.06]) m.window(on, u, 0.075, 0.075, 0.095, 'plain');
+      }
+    }
+    const [deep, out] = [D / 2 + 0.035, w / 2 + 0.01];
+    for (const s of [-1, 1]) {
+      const P = (e: number, y: number, z: number): P3 => [x + s * e, y, Z + z],
+        o = (q: P3[]) => (s > 0 ? q : q.reverse()),
+        top = H + UP + 0.016;
+      m.face(o([P(out, H + 0.016, deep), P(out, H + 0.016, -deep), P(0, top, -deep), P(0, top, deep)]), [c, 1]);
+      m.face(o([P(0, top - 0.016, deep), P(0, top - 0.016, -deep), P(out, H, -deep), P(out, H, deep)]), '#f7f1e2');
+      for (const e of [-1, 1])
+        rod(k, P(out, H + 0.008, e * deep), P(0, top - 0.008, e * deep), 0.0085, '#ffffff', 0.0085, 6);
+    }
+    rod(k, [x, H + UP + 0.018, Z - deep], [x, H + UP + 0.018, Z + deep], 0.0075, c, 0.0075, 8);
   });
-  k.box(0, 0.02, 0.016, 0.07, 0.14, 0.008, '#c23a6b');
-  // Garden: sandpit, slide, hopscotch, low coloured fence.
-  p.flat(-0.26, 0.26, 0.24, 0.22, SAND, 1);
-  lay(k, 'toys', -0.27, 0.031, 0.25, '#d8433b', 0.4);
+  const [front] = sides(0, Z, 0.82, D)[0];
+  // The door in the middle, low enough for a child, wide enough for two prams.
+  m.door(front, 0, 0.02, 0.1, 0.13, 0, false);
+  // Porch on coloured posts: this is where one takes off one's boots.
+  k.box(0, 0.02, 0.03, 0.82, 0.012, 0.1, '#d8cdb4').box(0, 0.178, 0.03, 0.84, 0.01, 0.11, '#ffffff');
+  for (let i = 0; i < 7; i++)
+    rod(k, [-0.39 + i * 0.13, 0.03, 0.072], [-0.39 + i * 0.13, 0.18, 0.072], 0.0065, BRIGHT[(i + v) % 6], 0.0065, 10);
+  for (const s of [-1, 1]) k.box(s * 0.26, 0.032, 0.0, 0.16, 0.026, 0.03, WOOD);
+  // Garden: sandpit in its frame of logs, slide, hopscotch.
+  p.flat(-0.27, 0.25, 0.2, 0.18, SAND, 1);
+  for (const s of [-1, 1]) {
+    rod(k, [-0.37, 0.034, 0.25 + s * 0.09], [-0.17, 0.034, 0.25 + s * 0.09], 0.008, WOOD, 0.008, 8);
+    rod(k, [-0.27 + s * 0.1, 0.034, 0.16], [-0.27 + s * 0.1, 0.034, 0.34], 0.008, WOOD, 0.008, 8);
+  }
+  lay(k, 'toys', -0.28, 0.031, 0.25, '#d8433b', 0.4);
   lay(k, 'slide', 0.3, 0.02, 0.24, '#e8a321');
+  lay(k, 'swing', 0.14, 0.02, 0.26, '#3b7a9e', 1.57);
   for (let i = 0; i < 6; i++)
-    k.box(0.04 + (i % 2) * 0.03 * (i > 1 ? 1 : 0), 0.022, 0.1 + i * 0.045, 0.034, 0.003, 0.034, BRIGHT[i]);
-  for (let i = 0; i < 27; i++)
-    if (Math.abs(i - 13) > 1)
-      k.box(-0.455 + i * 0.035, 0.02, 0.455, 0.022, 0.05 + (i % 2) * 0.012, 0.01, BRIGHT[i % 6]);
-  k.tree(-0.42, 0.02, 1.1).tree(0.43, 0.42, 1);
+    k.box((i % 2 ? 0.018 : -0.018) * (i > 1 ? 1 : 0), 0.022, 0.12 + i * 0.045, 0.034, 0.003, 0.034, BRIGHT[i]);
+  // A fence like a box of crayons, with a gate in the middle.
+  for (let i = 0; i < 31; i++)
+    if (Math.abs(i - 15) > 1) {
+      const x = -0.457 + i * 0.0305,
+        h = 0.05 + (i % 2) * 0.01;
+      k.cyl(x, 0.02, 0.455, 0.0085, 0.0085, h, BRIGHT[i % 6], 8).cyl(
+        x,
+        0.02 + h,
+        0.455,
+        0.0085,
+        0.001,
+        0.014,
+        '#f2dcb8',
+        8,
+      );
+    }
+  for (const s of [-1, 1]) for (const y of [0.034, 0.056]) k.box(s * 0.257, y, 0.446, 0.4, 0.006, 0.005, WOOD);
+  k.tree(-0.43, 0.09, 0.8).tree(0.43, 0.4, 0.8);
 }
 function cemetery(p: Plot) {
   const { k } = p;

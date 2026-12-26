@@ -1,7 +1,8 @@
 /** Monuments earned by ambitions, their moving parts, and the small things that move above the streets. */
 import * as T from 'three';
-import { skin, turned } from './forge.ts';
+import { rod, skin, turned } from './forge.ts';
 import type { Kit } from './models.ts';
+import { flap } from './sculpt.ts';
 import { bed, centrepiece } from './squares.ts';
 
 const PAVE = '#cfcdc4',
@@ -13,6 +14,78 @@ export const WHEEL = { y: 1.34, r: 1.12, n: 12 },
   /** Room of the great fountain, and how much larger than life its bowls are: the jets start from there. */
   FOUNTAIN = { r: 0.34, big: 2 };
 const base = (k: Kit, w: number, c: string) => k.box(0, -1.2, 0, w, 1.22, w, c);
+
+/** Fairground stall: panelled counter, open front with its shelves lit from inside, awning in stripes with a scalloped edge. */
+function kiosk(k: Kit, x: number, z: number, a: number, c: string) {
+  const [s, q] = [Math.sin(a), Math.cos(a)],
+    [W, D, H] = [0.24, 0.17, 0.2],
+    at = (u: number, y: number, v: number): [number, number, number] => [x + u * q + v * s, y, z - u * s + v * q],
+    box = (u: number, y: number, v: number, w: number, h: number, d: number, col: string, glow = 0) => {
+      const [X, , Z] = at(u, y, v);
+      k.box(X, y, Z, w, h, d, col, glow, a);
+    };
+  box(0, 0.02, 0, W, 0.075, D, '#fbf5e6');
+  box(0, 0.095, D / 2 - 0.004, W + 0.02, 0.007, 0.04, '#b98d5e');
+  box(0, 0.095, -D / 2 + 0.006, W, H - 0.095, 0.012, '#fbf5e6');
+  for (const e of [-1, 1]) {
+    box(e * (W / 2 - 0.006), 0.095, 0, 0.012, H - 0.095, D, '#fbf5e6');
+    box(e * (W / 2 + 0.001), 0.02, D / 2, 0.014, H - 0.02, 0.014, c);
+  }
+  for (let i = 0; i < 6; i++) box(-W / 2 + (i + 0.5) * (W / 6), 0.032, D / 2 + 0.001, W / 6 - 0.012, 0.05, 0.004, c);
+  // What is sold, on two shelves.
+  box(0, 0.098, -D / 2 + 0.0135, W - 0.03, H - 0.11, 0.002, '#ffdf9a', 0.8);
+  for (const y of [0.115, 0.152]) {
+    box(0, y, -D / 2 + 0.026, W - 0.03, 0.004, 0.03, '#b98d5e');
+    for (let i = 0; i < 9; i++)
+      box(
+        -0.088 + i * 0.022,
+        y + 0.004,
+        -D / 2 + 0.028,
+        0.013,
+        0.013 + (i % 3) * 0.005,
+        0.013,
+        ['#e36a86', '#f2c84b', '#6fb0c8', '#8cc06a'][(i + (y > 0.13 ? 2 : 0)) % 4],
+      );
+  }
+  // Roof and awning: one strip in two colours, falling towards the customers.
+  box(0, H, -0.01, W + 0.03, 0.008, D + 0.02, '#f7f1e2');
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    const [u0, u1] = [-W / 2 - 0.015 + (i * (W + 0.03)) / n, -W / 2 - 0.015 + ((i + 1) * (W + 0.03)) / n],
+      col = i % 2 ? '#fbf5e6' : c;
+    for (const [y0, v0, y1, v1] of [
+      [H + 0.06, -0.09, H + 0.045, 0.01],
+      [H + 0.045, 0.01, H - 0.005, 0.135],
+    ])
+      flap(k, [at(u0, y1, v1), at(u1, y1, v1), at(u1, y0, v0), at(u0, y0, v0)], col, 0.02);
+    const m = (u0 + u1) / 2,
+      w = (u1 - u0) / 2;
+    flap(
+      k,
+      [
+        at(u0, H - 0.005, 0.135),
+        ...[0, 1, 2, 3, 4].map((e) =>
+          at(m - Math.cos((e / 4) * Math.PI) * w, H - 0.012 - Math.sin((e / 4) * Math.PI) * 0.014, 0.137),
+        ),
+        at(u1, H - 0.005, 0.135),
+      ],
+      col,
+      0.02,
+    );
+  }
+  for (const e of [-1, 1])
+    flap(
+      k,
+      [
+        at(e * (W / 2 + 0.013), H + 0.004, -0.09),
+        at(e * (W / 2 + 0.013), H + 0.004, 0.1),
+        at(e * (W / 2 + 0.013), H + 0.045, 0.01),
+        at(e * (W / 2 + 0.013), H + 0.06, -0.09),
+      ],
+      c,
+      0.02,
+    );
+}
 
 /** Adds the monument to the kit. Returns false for any other type. */
 export function wonder(k: Kit, type: string): boolean {
@@ -39,35 +112,62 @@ export function wonder(k: Kit, type: string): boolean {
     case 'wheel': {
       base(k, 1.96, PAVE);
       k.cyl(0, 0.02, 0, 0.92, 0.92, 0.012, '#e6dcc4', 24);
-      const leg = (x: number, z: number) => {
-        const L = Math.hypot(WHEEL.y, x),
-          g = new T.CylinderGeometry(0.026, 0.036, L, 7);
-        g.rotateZ(Math.atan2(x, WHEEL.y));
-        g.translate(x / 2, WHEEL.y / 2, z);
-        k.add(g, '#f7f9fa');
-      };
-      for (const z of [-0.2, 0.2]) {
-        leg(-0.62, z);
-        leg(0.62, z);
+      // Four tapered legs on their footings, tied by a strut, an axle with its two bearings, stays down to the ground.
+      const top = (z: number): [number, number, number] => [0, WHEEL.y, z];
+      for (const z of [-1, 1]) {
+        for (const x of [-1, 1]) {
+          rod(k, [x * 0.62, 0.05, z * 0.27], top(z * 0.2), 0.036, '#f7f9fa', 0.024, 20);
+          k.box(x * 0.62, 0.02, z * 0.27, 0.14, 0.05, 0.14, '#b9bdb8').cyl(
+            x * 0.62,
+            0.07,
+            z * 0.27,
+            0.05,
+            0.05,
+            0.012,
+            '#8b979d',
+            20,
+          );
+          rod(k, [x * 0.5, 0.03, z * 0.72], top(z * 0.23), 0.005, '#c9d0d4', 0.005, 8);
+          k.cyl(x * 0.5, 0.02, z * 0.72, 0.028, 0.018, 0.03, '#8b979d', 14);
+        }
+        rod(k, [-0.36, 0.6, z * 0.2415], [0.36, 0.6, z * 0.2415], 0.016, '#f7f9fa', 0.016, 14);
+        rod(k, [0, WHEEL.y, z * 0.16], [0, WHEEL.y, z * 0.25], 0.062, '#d8433b', 0.062, 28);
+        rod(k, [0, WHEEL.y, z * 0.25], [0, WHEEL.y, z * 0.262], 0.04, '#f2d27a', 0.036, 28);
       }
-      const axle = new T.CylinderGeometry(0.05, 0.05, 0.5, 10);
-      axle.rotateX(Math.PI / 2);
-      axle.translate(0, WHEEL.y, 0);
-      k.add(axle, '#d8433b');
-      k.box(0, 0.02, 0, 0.7, 0.07, 0.36, '#9aa4a8')
-        .box(0.72, 0.02, 0.66, 0.24, 0.2, 0.2, '#fbf5e6')
-        .box(0.72, 0.09, 0.762, 0.16, 0.08, 0.006, '#ffdf9a', 0.8)
-        .hip(0.72, 0.22, 0.66, 0.32, 0.13, 0.28, '#d8433b', 0.05);
-      // Stalls and strings of bulbs.
-      for (const [x, z, c] of [
-        [-0.72, 0.66, '#2f7d57'],
-        [-0.74, -0.7, '#e8a321'],
-        [0.74, -0.7, '#7a4a9c'],
+      rod(k, [0, WHEEL.y, -0.2], [0, WHEEL.y, 0.2], 0.036, '#8b979d', 0.036, 24);
+      // The platform where one gets in: steps on both sides, a rail, the booth of whoever drives it.
+      k.box(0, 0.02, 0, 0.62, 0.085, 0.36, '#9aa4a8').box(0, 0.105, 0, 0.64, 0.006, 0.38, '#c2a878');
+      for (const x of [-1, 1])
+        for (let i = 0; i < 4; i++)
+          k.box(x * (0.325 + i * 0.026), 0.02, 0, 0.026, 0.068 - i * 0.017, 0.3, i % 2 ? '#aab3b6' : '#b7bfc2');
+      for (const z of [-0.18, 0.18]) {
+        rod(k, [-0.31, 0.17, z], [0.31, 0.17, z], 0.0045, '#d8433b', 0.0045, 8);
+        for (let i = 0; i <= 6; i++)
+          rod(k, [-0.31 + i * 0.1033, 0.11, z], [-0.31 + i * 0.1033, 0.17, z], 0.0035, '#f7f9fa', 0.0035, 6);
+      }
+      // Tickets, sweets, waffles, a shooting stall: counters under striped awnings.
+      for (const [x, z, c, a] of [
+        [0.72, 0.68, '#d8433b', 0],
+        [-0.72, 0.68, '#2f7d57', 0],
+        [-0.74, -0.7, '#e8a321', Math.PI],
+        [0.74, -0.7, '#7a4a9c', Math.PI],
       ] as const)
-        k.box(x, 0.02, z, 0.24, 0.12, 0.18, '#fbf5e6').hip(x, 0.17, z, 0.32, 0.1, 0.26, c, 0.1);
-      for (let i = 0; i < 9; i++)
-        k.box(-0.6 + i * 0.15, 0.3 - Math.sin((i / 8) * Math.PI) * 0.06, 0.88, 0.022, 0.022, 0.022, '#ffe08a', 1);
-      for (const x of [-0.66, 0.66]) k.cyl(x, 0.02, 0.88, 0.012, 0.01, 0.3, '#8b979d', 5);
+        kiosk(k, x, z, a, c);
+      // Strings of bulbs from mast to mast, sagging between them.
+      for (const s of [-1, 1]) rod(k, [s * 0.5, 0.02, 0.9], [s * 0.5, 0.36, 0.9], 0.009, '#59636a', 0.006, 10);
+      const sag = (i: number): [number, number, number] => [
+        -0.5 + i / 14,
+        0.35 - Math.sin((i / 14) * Math.PI) * 0.07,
+        0.9,
+      ];
+      for (let i = 0; i < 14; i++) {
+        rod(k, sag(i), sag(i + 1), 0.0016, '#3a4147', 0.0016, 4);
+        if (i) {
+          const g = new T.SphereGeometry(0.009, 10, 8);
+          g.translate(sag(i)[0], sag(i)[1] - 0.011, 0.9);
+          k.add(g, ['#ffe08a', '#ffb0a0', '#a8e0c0'][i % 3], 1);
+        }
+      }
       return true;
     }
     case 'arch': {

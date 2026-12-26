@@ -13,6 +13,7 @@ import { hall } from './halls.ts';
 import { institution } from './institutions.ts';
 import { ride } from './leisure.ts';
 import { marvel } from './marvels.ts';
+import { MATS } from './mats.ts';
 import { outpost } from './outposts.ts';
 import { parcel } from './parcels.ts';
 import { moving, place, site } from './places.ts';
@@ -21,75 +22,19 @@ import { green } from './squares.ts';
 import { troop } from './troops.ts';
 import { annex, reskin } from './upgrades.ts';
 import { warbird } from './warbirds.ts';
+import { waterworks } from './waterworks.ts';
 import { motion, wonder } from './wonders.ts';
 import { network, rolling } from './works.ts';
 import { around, axisOf } from './wrap.ts';
 
 type C = string | number;
+
+export { MATS };
+
 const col = new T.Color();
 /** From this share of flat top on, a roof is a mansard; and how steep the second roof above it is. */
 export const MANSARD = 0.7,
   CAP = 0.2;
-/** Materials drawn by the shader: 1 tiles, 2 zinc or slate, 3 bricks, 4 cladding, 5 ashlar, 6 paving, 7 planted roof, 8 render,
- *  9 lawn (drawn like the ground of the map), 10 foliage, 11 pool, 12 polished marble or steel, 13 bare rock. */
-export const MATS: Record<C, number> = {
-  '#c25b40': 1,
-  '#c06a3f': 1,
-  '#5d7180': 2,
-  '#4a7f9c': 2,
-  '#56636d': 2,
-  '#5f6a4c': 2,
-  '#3f7fa8': 2,
-  '#a84c3c': 3,
-  '#9c4534': 3,
-  '#a5573f': 3,
-  '#f4ecd8': 5,
-  '#fbf5e6': 5,
-  '#e4ddcc': 5,
-  '#f0d7a4': 8,
-  '#e9dcc3': 5,
-  '#f3ead6': 5,
-  '#eef1f4': 8,
-  '#ffffff ': 0,
-  '#f1f6f7': 8,
-  '#d9d4c6': 6,
-  '#cfcdc4': 6,
-  '#c3bfb2': 6,
-  '#c9cbc4': 6,
-  '#8dbb62': 9,
-  '#86bd5c': 7,
-  '#96b872': 7,
-  '#86a862': 7,
-  '#5fae4e': 7,
-  '#a8bd78': 7,
-  '#bfd09a': 7,
-  '#bcd0a0': 7,
-  '#8b98a0': 2,
-  '#8d99a0': 8,
-  '#dcd8cd': 8,
-  '#b0a999': 5,
-  '#c9c4b6': 5,
-  // Marble, tiles and steel of the marvels, then the rocks they are cut from.
-  '#93cbb6': 12,
-  '#7ab29d': 12,
-  '#eeece4': 12,
-  '#d8d5ca': 12,
-  '#f8f6ef': 12,
-  '#ece7da': 12,
-  '#dfe6eb': 12,
-  '#ccd5da': 12,
-  '#b4bfc6': 12,
-  '#9eaab2': 12,
-  '#f2efe7': 12,
-  '#9a9a90': 13,
-  '#a8a79b': 13,
-  '#8d8e86': 13,
-  '#b0aea0': 13,
-  '#9b978b': 13,
-  '#8f8b80': 13,
-  '#a5a092': 13,
-  '#969180': 13,
-};
 /** Drawn by revolution, with enough sides for a circle rather than a hexagon. */
 function round(g: T.BufferGeometry) {
   const { widthSegments: a = 0, radialSegments: b = 0 } =
@@ -176,7 +121,15 @@ export class Kit {
   /** An aerial dish leaning by `lean`, with its hollow side too: seen from the front, a bare bowl would vanish. */
   dish(x: number, y: number, z: number, r: number, open: number, lean: number, c: C) {
     for (const s of [1, -1]) {
-      const g = new T.SphereGeometry(r * (s > 0 ? 1 : 0.985), 18, 6, 0, Math.PI * 2, 0, open),
+      const g = new T.SphereGeometry(
+          r * (s > 0 ? 1 : 0.985),
+          r > 0.3 ? 44 : 18,
+          r > 0.3 ? 10 : 6,
+          0,
+          Math.PI * 2,
+          0,
+          open,
+        ),
         l = g.index!;
       if (s < 0) for (let i = 0; i < l.count; i += 3) l.setXYZ(i, l.getX(i), l.getX(i + 2), l.getX(i + 1));
       // Its own normals follow the outside: the hollow needs them turned.
@@ -551,14 +504,7 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
       break;
     case 'water':
       base(k, 0.98, '#bcd0a0');
-      k.cyl(-0.12, 0.02, -0.12, 0.26, 0.26, 0.1, '#d4dadc', 16)
-        .cyl(-0.12, 0.1, -0.12, 0.22, 0.22, 0.03, '#4fb0d4', 16)
-        .box(0.26, 0.02, 0.2, 0.32, 0.28, 0.34, '#e9e4d8')
-        .gable(0.26, 0.3, 0.2, 0.36, 0.12, 0.38, '#4a7f9c')
-        .cyl(0.3, 0, -0.3, 0.04, 0.04, 0.75, '#e5e9ea', 8)
-        .cyl(0.3, 0.72, -0.3, 0.1, 0.17, 0.12, '#dfe6e8', 12)
-        .cyl(0.3, 0.84, -0.3, 0.17, 0.17, 0.18, '#5aa9c9', 12)
-        .cyl(0.3, 1.02, -0.3, 0.17, 0.02, 0.09, '#dfe6e8', 12);
+      waterworks(k, 0);
       break;
     case 'police':
       base(k, 0.98, PAVE);

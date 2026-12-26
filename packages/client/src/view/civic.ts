@@ -6,6 +6,7 @@
 
 import * as T from 'three';
 import { type Kit, plot } from './models.ts';
+import { waterworks } from './waterworks.ts';
 
 /** Tower where firefighters train: a stair in a steel frame, a wall with openings to climb in, a hose drying from the top. */
 function drillTower(k: Kit, x: number, z: number) {
@@ -583,40 +584,10 @@ const LOOKS: Record<string, Look[]> = {
       k.bench(-0.6, 0.6).bench(0.6, 0.6);
     },
   ],
-  water: [
-    // A mushroom of concrete over the fields.
-    (k) => {
-      plot(k, 0.98, '#bcd0a0');
-      k.cyl(0, 0, -0.05, 0.17, 0.09, 0.4, '#dcd8cd', 20)
-        .cyl(0, 0.4, -0.05, 0.09, 0.085, 0.42, '#dcd8cd', 20)
-        .cyl(0, 0.8, -0.05, 0.085, 0.36, 0.24, '#e9e6dd', 24)
-        .cyl(0, 1.04, -0.05, 0.36, 0.36, 0.1, '#5aa9c9', 24)
-        .cyl(0, 1.14, -0.05, 0.36, 0.05, 0.07, '#e9e6dd', 24)
-        .box(0, 0.02, 0.09, 0.07, 0.14, 0.05, '#4a7f9c')
-        .box(0.3, 0.02, 0.26, 0.24, 0.16, 0.2, '#e9e4d8')
-        .gable(0.3, 0.18, 0.26, 0.28, 0.08, 0.24, '#4a7f9c');
-      k.tree(-0.36, 0.34, 1.1).tree(-0.4, -0.36, 1);
-    },
-    // Brick tower of the first waterworks, and the open basins at its foot.
-    (k) => {
-      plot(k, 0.98, '#bcd0a0');
-      k.cyl(0.2, 0.02, -0.2, 0.19, 0.17, 0.72, BRICK, 16)
-        .cyl(0.2, 0.36, -0.2, 0.186, 0.186, 0.02, STONE, 16)
-        .cyl(0.2, 0.74, -0.2, 0.18, 0.23, 0.05, STONE, 16)
-        .cyl(0.2, 0.79, -0.2, 0.23, 0.23, 0.2, '#4c6b5a', 16)
-        .cyl(0.2, 0.99, -0.2, 0.26, 0.02, 0.16, SLATE, 16)
-        .box(0.2, 0.02, 0, 0.08, 0.15, 0.02, '#5a3d28');
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2 + 0.3;
-        k.box(0.2 + Math.sin(a) * 0.186, 0.44, -0.2 + Math.cos(a) * 0.186, 0.04, 0.12, 0.012, '#3d5166', 0.5, a);
-      }
-      for (const z of [-0.22, 0.24])
-        k.cyl(-0.24, 0.015, z, 0.2, 0.2, 0.06, '#d4dadc', 20)
-          .cyl(-0.24, 0.05, z, 0.175, 0.175, 0.03, '#4fb0d4', 20)
-          .box(-0.24, 0.085, z, 0.4, 0.01, 0.022, '#59636a');
-      k.tree(0.36, 0.34, 1.1);
-    },
-  ],
+  water: [1, 2].map((look) => (k: Kit) => {
+    plot(k, 0.98, '#bcd0a0');
+    waterworks(k, look);
+  }),
 };
 /** Draws look `v` of a service, from 1; look 0 is the one everybody knows. */
 export function civic(k: Kit, type: string, v: number): boolean {
