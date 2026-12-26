@@ -38,6 +38,31 @@ export const figures = (s: string): string =>
         .replace(/[ \u00a0\u202f]?»/g, '”')
     : s;
 
+/** A translation, and how many letters of it are still French. */
+type Found = [string, number];
+/** Letters of the words left as they are. A name starts with a capital and belongs there: it hardly counts. */
+const foreign = (s: string) =>
+  (s.match(/(?<![\p{L}\d])\p{L}[\p{L}’'-]*/gu) ?? []).reduce((n, w) => n + (/^\p{Lu}/u.test(w) ? 1 : w.length), 0);
+/** Where a text comes apart, and what holds its parts together in English. */
+const CUTS: [RegExp, string][] = [
+  [/(?<=[.!?…»]) (?=[\p{Lu}«])/u, ' '],
+  [/ : /, ': '],
+  [/ [·•–—] /, ' · '],
+  [/; /, '; '],
+  [/ \((?=[^()]*\)$)/, ' ('],
+  [/, /, ', '],
+  [/ (?=[+−-]?\d+$)/, ' '],
+  [/ et (?=[^,]*$)/, ' and '],
+  [/, puis /, ', then '],
+];
+
+/** A text cut once: at the first place where it comes apart, and at the last. */
+const halves = (s: string, cut: RegExp): [string, string][] => {
+  const all = [...s.matchAll(new RegExp(cut.source, `${cut.flags}g`))],
+    [a, b] = [all[0], all[all.length - 1]];
+  return [a, b].map((m) => [s.slice(0, m.index), s.slice(m.index + m[0].length)]);
+};
+
 export class Tongue {
   private readonly exact = new Map<string, string>();
   private readonly small = new Map<string, string>();
@@ -95,15 +120,38 @@ export class Tongue {
     const body = text.trim(),
       at = text.indexOf(body),
       out = body
-        ? text.slice(0, at) + figures(this.find(body.replace(SPACES, ' '), 0) ?? body) + text.slice(at + body.length)
+        ? text.slice(0, at) +
+          figures(this.find(body.replace(SPACES, ' '), 0)?.[0] ?? body) +
+          text.slice(at + body.length)
         : text;
+    this.known.clear();
     // Counters and clocks make new sentences all the time: the memory is emptied before it weighs anything.
     if (this.cache.size > 6000) this.cache = new Map();
     this.cache.set(text, out);
     return out;
   }
-  private find(s: string, deep: number): string | null {
+  /** Pieces already looked up while this sentence is being worked out. */
+  private readonly known = new Map<string, Found | null>();
+  private find(s: string, deep: number): Found | null {
     if (!/\p{L}/u.test(s)) return null;
+    const had = this.known.get(s);
+    if (had !== undefined) return had;
+    const out = this.look(s, deep);
+    // Too deep to look further is not the same as unknown.
+    if (out || deep < 3) this.known.set(s, out);
+    return out;
+  }
+  private look(s: string, deep: number): Found | null {
+    const same = this.whole(s);
+    if (same) return [same, 0];
+    if (deep > 5) return null;
+    const a = this.fill(s, deep);
+    if (a && !a[1]) return a;
+    const b = this.apart(s, deep);
+    return a && b ? (b[1] < a[1] ? b : a) : (a ?? b);
+  }
+  /** A sentence of the dictionary as it stands, whatever its capitals and its last full stop. */
+  private whole(s: string): string | null {
     const same = this.exact.get(s);
     if (same) return same;
     const alike = this.small.get(s.toLowerCase());
@@ -113,17 +161,26 @@ export class Tongue {
         : /^\p{Lu}/u.test(s)
           ? upper(alike)
           : lower(alike);
-    if (deep > 5) return null;
-    return this.fill(s, deep) ?? this.apart(s, deep);
+    for (const end of ['.', ' :']) {
+      const q = this.exact.get(s + end);
+      if (q) return q.replace(/\s*[.:]$/, '');
+    }
+    return null;
   }
-  /** Finds the template a sentence was made from, the surest first. */
-  private fill(s: string, deep: number): string | null {
+  /** What a piece becomes, and how much of it stays in French. */
+  private piece(s: string, deep: number): Found {
+    return this.find(s, deep) ?? [s, foreign(s)];
+  }
+  /** Finds the template a sentence was made from: the surest one, unless another leaves less of it in French. */
+  private fill(s: string, deep: number): Found | null {
     const low = s.toLowerCase(),
       l: Form[] = [];
     for (const w of new Set(low.match(WORDS)))
       for (const f of this.forms.get(w) ?? []) if (low.includes(f.core)) l.push(f);
     for (const f of this.loose) if (low.includes(f.core)) l.push(f);
     l.sort((a, b) => b.sure - a.sure || a.holes.length - b.holes.length);
+    let best: Found | null = null,
+      tried = 0;
     for (const f of l) {
       f.re ??= new RegExp(
         `^${f.fr
@@ -138,46 +195,63 @@ export class Tongue {
       f.holes.forEach((h, k) => {
         v[h] = m[k + 1];
       });
+      let left = 0;
       const en = f.en.replace(HOLE, (_, h) => {
         const raw = v[+h] ?? '',
           body = raw.trim();
-        return body ? raw.replace(body, () => this.find(body, deep + 1) ?? body) : raw;
+        if (!body) return raw;
+        const q = this.piece(body, deep + 1);
+        left += q[1];
+        return raw.replace(body, () => q[0]);
       });
-      return /^\p{Lu}/u.test(s) && !/^\{/.test(f.en) ? upper(en) : en;
+      if (!best || left < best[1]) best = [/^\p{Lu}/u.test(s) && !/^\{/.test(f.en) ? upper(en) : en, left];
+      if (!left || ++tried > 7) break;
     }
-    return null;
+    return best;
   }
   /** Several sentences, a list, a quotation: each part on its own. */
-  private apart(s: string, deep: number): string | null {
+  private apart(s: string, deep: number): Found | null {
     const quote = /^« ?([^«»]*?) ?»([.,]?)$/.exec(s);
     if (quote) {
       const q = this.find(quote[1], deep + 1);
-      return q && `“${q}”${quote[2]}`;
+      return q && [`“${q[0]}”${quote[2]}`, q[1]];
     }
-    for (const [cut, glue] of [
-      [/(?<=[.!?…»]) (?=[\p{Lu}«])/u, ' '],
-      [/ : /, ': '],
-      [/ [·•–—] /, ' · '],
-      [/; /, '; '],
-      [/, /, ', '],
-      [/ \((?=[^()]*\)$)/, ' ('],
-      [/ et (?=[^,]*$)/, ' and '],
-    ] as const) {
+    let best: Found | null = null;
+    const keep = (q: Found) => {
+      if (!best || q[1] < best[1]) best = q;
+    };
+    for (const [cut, glue] of CUTS) {
       const l = s.split(cut);
       if (l.length < 2) continue;
-      let got = false;
+      let got = false,
+        left = 0;
       const parts = l.map((p) => {
         const e = this.find(p, deep + 1);
-        if (e !== null) got = true;
-        return e ?? p;
+        if (e) got = true;
+        left += e ? e[1] : foreign(p);
+        return e ? e[0] : p;
       });
-      if (got) return parts.join(glue);
+      if (got) keep([parts.join(glue), left]);
+      if (got && !left) return best;
+      // A list inside the list: the first item on its own, or the last.
+      if (l.length < 3) continue;
+      for (const [a, b] of halves(s, cut)) {
+        const [x, y] = [this.piece(a, deep + 1), this.piece(b, deep + 1)];
+        keep([x[0] + glue + y[0], x[1] + y[1]]);
+        if (!best![1]) return best;
+      }
+    }
+    // A number and what it counts; the end of a sentence whose start is elsewhere.
+    const lead = /^([.,:;] |\d[\d ,.]* )(.+)$/.exec(s);
+    if (lead) {
+      const e = this.find(lead[2], deep + 1);
+      if (e) keep([lead[1] + e[0], e[1]]);
     }
     const end = /^(.+?) ?([.:!?…,)]+)$/.exec(s);
     if (end) {
       const e = this.find(end[1], deep + 1);
-      if (e) return e + end[2];
+      if (e) keep([e[0] + end[2], e[1]]);
     }
-    return null;
+    return best;
   }
 }

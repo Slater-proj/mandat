@@ -46,7 +46,9 @@ const french = (s, shown) => {
   if (!WORD.test(t)) return false;
   if (/^(url|hsl|rgba?|linear-gradient|radial-gradient|translate|scale|rotate|M|L)\(/.test(t)) return false;
   if (
-    /[{};=]|gl_|vec[234]|\bfloat\b|https?:|^\.|^#|^\/|\/\/|=>|^data:|\.(png|glb|bin|jpg|webp|ts|js|json|css)\b/.test(t)
+    /[{}=]|(?<! );|gl_|vec[234]|\bfloat\b|https?:|^\.(?! )|^#|^\/|\/\/|=>|^data:|\.(png|glb|bin|jpg|webp|ts|js|json|css|tmp)\b/.test(
+      t,
+    )
   )
     return false;
   if (/[À-ÿœŒ’«»…]/.test(t)) return true;
@@ -107,6 +109,8 @@ export function scan(code, name) {
     let k = 0;
     return parts.map((p) => (typeof p === 'string' ? p : `{${k++}}`)).join('');
   };
+  /** Are the attributes being read those of one of our components? */
+  let component = false;
   const walk = (n, shown) => {
     if (!n || typeof n !== 'object') return;
     if (Array.isArray(n)) {
@@ -174,7 +178,8 @@ export function scan(code, name) {
         return;
       case 'JSXAttribute': {
         const k = n.name.name;
-        if (CODED.has(k)) {
+        // The outline of a drawing on an element, a description on one of our components.
+        if (CODED.has(k) && !(k === 'd' && component)) {
           if (n.value?.type === 'JSXExpressionContainer') return;
           if (!/[À-ÿ’]/.test(n.value?.value ?? '')) return;
         }
@@ -183,7 +188,14 @@ export function scan(code, name) {
       }
       case 'JSXElement':
       case 'JSXFragment': {
-        if (n.openingElement) for (const a of n.openingElement.attributes) walk(a, false);
+        if (n.openingElement) {
+          component = /^[A-Z]/.test(n.openingElement.name.name ?? '');
+          for (const a of n.openingElement.attributes) {
+            const mine = component;
+            walk(a, false);
+            component = mine;
+          }
+        }
         let run = [];
         const end = () => {
           if (run.length) put(text(run), n.start, true);

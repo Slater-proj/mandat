@@ -19,6 +19,7 @@
     "jouer": "node scripts/start.mjs",
     "portable": "npm run build && node scripts/portable.mjs",
     "lint": "biome check --error-on-warnings .",
+    "langue": "node tools/lang/extract.mjs",
     "format": "biome check --write .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
