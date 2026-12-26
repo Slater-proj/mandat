@@ -349,7 +349,8 @@ try {
     await back.click('.sheet button:has-text("Meubler")');
     const items = () => back.evaluate(() => window.mandat.S.me.house.items.length),
       before = await items();
-    await back.click('.sheet .card:has-text("Chaise")');
+    await back.click('.sheet .chips button:has-text("Manger")');
+    await back.click('.sheet .shop button:has-text("Chaise")');
     // No forced click: a tile the player cannot reach must fail here.
     await back.locator('.room.placing polygon[aria-label="Case 1, 4"]').click();
     await until(async () => (await items()) > before, 'meuble livré');
@@ -626,7 +627,7 @@ try {
     await p.context().close();
   }
   if (what === 'histoire') {
-    const p = await browser.newPage({ viewport: { width: 1180, height: 700 } });
+    const p = await browser.newPage({ locale: 'fr-FR', viewport: { width: 1180, height: 700 } });
     p.on('pageerror', (e) => errors.push(e.message));
     p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     await p.addInitScript(
