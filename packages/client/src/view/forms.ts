@@ -6,7 +6,7 @@
 import { type BuildingDTO, LOFT } from '@mandat/shared';
 import type { Around, Look, Raw } from './build.ts';
 import { chalet } from './chalets.ts';
-import { blind, chimney, gate, pitched, porch, vaulted, wicket, write } from './millwork.ts';
+import { blind, chimney, gate, pitched, porch, vaulted, wicket } from './millwork.ts';
 
 type C = string;
 const FH = 0.205,
@@ -653,64 +653,6 @@ export function oddTower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boo
     k.rim(0, y0 + H, 0, 0.27, 0.77, trim).vent(0, y0 + H, 0.1);
   }
   return true;
-}
-
-export type OddShop = 'fuel' | 'diner' | 'plants' | 'kiosk' | 'arcade';
-/** Other faces of a few trades: filling station, diner, garden centre, kiosk, arcade. See shops.ts. */
-export function oddShop(k: Raw, L: Look, form: OddShop) {
-  const s = k.pick(SIGN);
-  if (form === 'fuel') {
-    k.box(0, 0.02, -0.3, 0.6, 0.17, 0.26, '#f4f4f0', { win: { k: 3, u: 3, v: 1 }, top: '#c9c6bd' });
-    k.box(0, 0.27, 0.12, 0.74, 0.045, 0.4, '#ffffff').box(0, 0.275, 0.325, 0.74, 0.034, 0.01, s, { glow: 0.7 });
-    for (const x of [-0.24, 0.24]) {
-      k.box(x, 0.02, 0.12, 0.03, 0.25, 0.03, '#b9bfc4')
-        .box(x, 0.02, 0.2, 0.06, 0.11, 0.045, s)
-        .box(x, 0.02, 0.04, 0.06, 0.11, 0.045, s);
-    }
-    k.box(-0.43, 0.02, 0.42, 0.02, 0.3, 0.02, '#8b979d').box(-0.43, 0.3, 0.42, 0.11, 0.13, 0.03, s, { glow: 0.8 });
-  } else if (form === 'diner') {
-    k.box(0, 0.02, 0, 0.8, 0.19, 0.36, '#e6ebee', { win: { k: 2, u: 6, v: 1 } });
-    k.box(0, 0.21, 0, 0.84, 0.03, 0.4, s, { glow: 0.4 }).box(0, 0.24, 0, 0.76, 0.03, 0.32, '#f4f8f8');
-    for (const x of [-0.32, -0.08]) k.box(x, 0.27, 0.06, 0.008, 0.02, 0.008, '#59636a');
-    k.box(-0.2, 0.288, 0.06, 0.34, 0.082, 0.016, s);
-    write(k, 'DINER', [-0.2, 0.303, 0.068], 0.052, '#fff3d0', { glow: 1 });
-    for (let i = 0; i < 3; i++) k.thing('table', -0.28 + i * 0.28, 0.36, s, i, 0.02, 0.92);
-  } else if (form === 'plants') {
-    k.box(-0.18, 0.02, -0.14, 0.44, 0.2, 0.5, '#cfe6ea', { win: { k: 5, u: 4, v: 1 }, glow: 0 });
-    k.gable(-0.18, 0.22, -0.14, 0.46, 0.12, 0.52, '#dff0f2', '#cfe6ea', true);
-    for (let r = 0; r < 4; r++)
-      for (let c = 0; c < 3; c++)
-        k.thing(
-          'tray',
-          0.15 + c * 0.125,
-          -0.3 + r * 0.17,
-          ['#d8433b', '#e36a86', '#f2c84b', '#f4f1ea', '#b06fc4'][(r * 3 + c) % 5],
-        );
-    k.tree(0.42, 0.4, 0.8).tree(0.3, 0.42, 0.6).box(-0.18, 0.02, 0.3, 0.4, 0.14, 0.03, s, { glow: 0.3 });
-  } else if (form === 'kiosk') {
-    // A paved square, a round kiosk, tables under the trees.
-    k.cyl(0, 0.02, -0.05, 0.16, 0.16, 0.2, '#3f6f5a', 8, { win: { k: 3, u: 8, v: 1 } });
-    k.cyl(0, 0.22, -0.05, 0.23, 0.04, 0.12, s, 8).cyl(0, 0.33, -0.05, 0.03, 0.01, 0.05, '#e9d9a0', 6);
-    for (let i = 0; i < 6; i++) {
-      const a = i * 1.05 + 0.4,
-        x = Math.sin(a) * 0.36,
-        z = -0.02 + Math.cos(a) * 0.36;
-      k.thing('table', x, z, i % 2 ? '#e8a321' : s, a, 0.02, 0.9);
-    }
-    for (const x of [-0.42, 0.42]) k.tree(x, -0.42, 1).tree(x, 0.42, 0.8);
-  } else {
-    // Covered arcade with an arched glass roof.
-    for (const q of [-1, 1])
-      k.box(q * 0.29, 0.02, -0.02, 0.26, 0.24, 0.8, k.pick(L.wall), { win: { k: 3, u: 1, v: 1, d: 5 } });
-    const N = 6;
-    for (let i = 0; i < N; i++) {
-      const a = (i / N) * Math.PI,
-        e = ((i + 1) / N) * Math.PI,
-        P = (t: number, z: number) => [Math.cos(t) * 0.18, 0.25 + Math.sin(t) * 0.16, z];
-      k.face([P(a, 0.38), P(a, -0.42), P(e, -0.42), P(e, 0.38)], i % 2 ? '#cfe6ea' : '#e6f2f3', 0.35);
-    }
-    k.box(0, 0.24, 0.385, 0.36, 0.05, 0.02, s, { glow: 0.8 }).box(0, 0.021, 0, 0.3, 0.004, 0.9, '#e6dcc4');
-  }
 }
 
 /** Workshops without a sawtooth roof: tanks, container yard, brewery, sawmill sheds. Returns its chimneys. */

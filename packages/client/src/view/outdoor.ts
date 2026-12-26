@@ -2,9 +2,11 @@
  * What people keep outside: tables and parasols, swings, trampolines, greenhouses, vegetable patches, wells, washing,
  * letterboxes, pools. Drawn once per kind and colour, at the origin, ground at y = 0, then copied into the gardens.
  */
+
 import * as T from 'three';
 import { type P2, type P3, rod, skin, soft, thrift, turned } from './forge.ts';
 import { Kit } from './models.ts';
+import { flap } from './sculpt.ts';
 import { WARES, WARES_ROOM } from './wares.ts';
 
 const WOOD = '#9a7650',
@@ -351,23 +353,34 @@ const DRAW = {
   /** Plants of all heights along a wall, a third of a cell long. */
   border(k: Kit) {
     k.box(0, 0, 0, 0.32, 0.004, 0.044, '#6b5138');
-    for (let i = 0; i < 8; i++) {
+    // Clumps that run into each other: a low cushion, blades that lean out of it, heads of flowers above.
+    for (let i = 0; i < 9; i++) {
       const q = jitter(i * 3 + 1),
-        x = -0.137 + i * 0.039,
-        z = (jitter(i + 40) - 0.5) * 0.012,
-        h = 0.02 + q * 0.03;
-      k.add(new T.SphereGeometry(1, 7, 5).scale(0.02, h * 0.62, 0.018).translate(x, h * 0.55, z), LEAF[i % 3]);
-      if (i % 4 === 3) continue;
-      for (let j = 0; j < 4; j++) {
-        const a = j * 1.57 + i;
-        k.add(
-          new T.OctahedronGeometry(0.006).translate(
-            x + Math.sin(a) * 0.011,
-            h * (0.95 + 0.2 * (j % 2)),
-            z + Math.cos(a) * 0.012,
-          ),
-          BLOOMS[(i * 2) % 5],
+        x = -0.14 + i * 0.035 + (jitter(i + 9) - 0.5) * 0.016,
+        z = (jitter(i + 40) - 0.5) * 0.014,
+        h = 0.022 + q * 0.034,
+        leaf = LEAF[i % 3];
+      k.add(new T.SphereGeometry(1, 7, 4).scale(0.029 + q * 0.006, h * 0.3, 0.021).translate(x, h * 0.16, z), leaf);
+      for (let j = 0; j < 7; j++) {
+        const a = j * 0.9 + i * 1.7,
+          [s, c] = [Math.sin(a), Math.cos(a)],
+          out = 0.011 + 0.007 * jitter(i * 7 + j),
+          top = h * (0.8 + 0.35 * jitter(i * 5 + j)),
+          w = 0.0032;
+        flap(
+          k,
+          [
+            [x - c * w, h * 0.2, z + s * w],
+            [x + c * w, h * 0.2, z - s * w],
+            [x + s * out, top, z + c * out * 0.9],
+          ],
+          leaf,
         );
+        if (i % 4 !== 3 && j % 2 === 0)
+          k.add(
+            new T.OctahedronGeometry(0.0048).scale(1, 0.7, 1).translate(x + s * out, top + 0.002, z + c * out * 0.9),
+            BLOOMS[(i * 2) % 5],
+          );
       }
     }
   },

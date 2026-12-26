@@ -6,7 +6,6 @@
 import { type BuildingDTO, tradeOf, YARD } from '@mandat/shared';
 import type { Look, Raw } from './build.ts';
 import { depot, PAINTS } from './depot.ts';
-import { type OddShop, oddShop } from './forms.ts';
 import {
   blind,
   chimney,
@@ -22,6 +21,7 @@ import {
   wicket,
   write,
 } from './millwork.ts';
+import { type OddShop, oddShop } from './roadside.ts';
 
 type C = string;
 type Draw = (k: Raw, L: Look, s: C) => void;

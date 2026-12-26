@@ -1182,14 +1182,53 @@ export function gear(k: string) {
         for (const z of [-0.16, -0.08, 0, 0.08, 0.16]) q.box(s * 0.068, 0.05, z, 0.008, 0.036, 0.008, '#2c5140');
       }
       q.box(0, 0.008, -0.165, 0.14, 0.05, 0.01, '#3c6b53').box(0, 0.082, -0.165, 0.146, 0.008, 0.012, '#2c5140');
-      for (const s of [-1, 1]) q.box(s * 0.068, 0, 0.165, 0.012, 0.25, 0.012, '#2c5140');
-      q.box(0, 0.215, 0.165, 0.15, 0.04, 0.014, '#2f5f9e', 0.4);
-      // M, seen from both sides.
-      for (const z of [0.1735, 0.1565])
-        ['10001', '11011', '10101', '10001', '10001'].forEach((l, j) => {
-          for (let i = 0; i < 5; i++)
-            if (l[i] === '1') q.box((i - 2) * 0.0055, 0.246 - j * 0.0055, z, 0.0055, 0.0055, 0.001, '#ffffff', 0.9);
-        });
+      // A white-tiled well seen between the steps, and two lamps over the way in.
+      for (const s of [-1, 1]) {
+        q.box(s * 0.058, 0.009, 0.015, 0.006, 0.012, 0.3, '#e9e6dc');
+        q.cyl(s * 0.068, 0, 0.165, 0.007, 0.0045, 0.17, '#2c5140', 10).cyl(
+          s * 0.068,
+          0.17,
+          0.165,
+          0.004,
+          0.011,
+          0.008,
+          '#2c5140',
+          12,
+        );
+        q.add(new T.SphereGeometry(0.0125, 14, 10).translate(s * 0.068, 0.189, 0.165), '#fff1c4', 1);
+        // Curls of iron under the rail, one for each panel.
+        for (const z of [-0.12, -0.04, 0.04, 0.12])
+          q.add(
+            new T.TorusGeometry(0.011, 0.0016, 5, 16).rotateY(Math.PI / 2).translate(s * 0.068, 0.068, z),
+            '#2c5140',
+          );
+      }
+      // The disc on its mast: an M drawn with four strokes, on both faces.
+      q.cyl(0.086, 0, 0.165, 0.008, 0.006, 0.27, '#2c5140', 10);
+      q.add(
+        new T.CylinderGeometry(0.034, 0.034, 0.01, 30).rotateX(Math.PI / 2).translate(0.086, 0.295, 0.165),
+        '#f4f1ea',
+        0.5,
+      );
+      q.add(
+        new T.CylinderGeometry(0.0305, 0.0305, 0.0116, 30).rotateX(Math.PI / 2).translate(0.086, 0.295, 0.165),
+        '#2a5fa8',
+        0.35,
+      );
+      for (const e of [-1, 1])
+        for (const [x, y, l, turn] of [
+          [-0.0135, 0, 0.03, 0],
+          [0.0135, 0, 0.03, 0],
+          [-0.0066, 0.0025, 0.0268, 0.5],
+          [0.0066, 0.0025, 0.0268, -0.5],
+        ])
+          q.add(
+            new T.BoxGeometry(0.0062, l, 0.0016)
+              .rotateZ(turn)
+              .translate(0.086 + x, 0.295 + y, 0.165 + e * (0.0064 + (turn ? 0.0004 : 0))),
+            '#ffffff',
+            0.9,
+          );
       break;
     case 'art':
       q.box(0, 0.05, -0.05, 0.16, 0.06, 0.26, '#6b7552')
