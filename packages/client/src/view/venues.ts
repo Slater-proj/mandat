@@ -36,9 +36,13 @@ const FONT: Record<string, number[]> = {
   W: [17, 17, 17, 21, 21, 27, 17],
   Y: [17, 17, 10, 4, 4, 4, 4],
 };
+/** Whatever draws boxes: the kit of the services, or a shop that turns them round a corner. */
+interface Pen {
+  box(x: number, y: number, z: number, w: number, h: number, d: number, c: string, glow?: number): unknown;
+}
 /** Writes `text` facing the street, centred on `x`. `h`: height of a letter. `down`: one letter under the other. */
 export function letters(
-  k: Kit,
+  k: Pen,
   text: string,
   x: number,
   y: number,

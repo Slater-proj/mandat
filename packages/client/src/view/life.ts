@@ -965,7 +965,7 @@ export class Life {
             y + 1.5 + Math.sin(sec * 0.9 + b.id) * 0.18,
             Z + Math.cos(blow + sway) * 1.1,
             blow + sway,
-            1.5,
+            0.8,
             ['#e2683c', '#3b7a9e', '#c23a6b', '#f2c84b'][b.id % 4],
             0,
             Math.sin(sec * 1.7 + b.id) * 0.3,

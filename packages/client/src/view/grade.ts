@@ -1,7 +1,7 @@
 /**
  * Earthworks. Simulated relief is stepped; this computes the ground as a building site would leave it:
  *  - a road follows a gentle slope along its length and stays flat across, cutting or filling as needed;
- *  - a building rests on a platform level with its street;
+ *  - a building rests on a platform level with the street of its front; a wall holds whatever is higher around it;
  *  - natural terrain meets both through an embankment three cells wide;
  *  - above water, the bridge deck is separate from the bed.
  * Pure function, in height steps, independent of rendering.
@@ -11,6 +11,8 @@ import { frontOf } from '@mandat/shared';
 export interface Graded {
   ground: Float32Array;
   deck: Float32Array;
+  /** Level of the platform under each cell, NaN where nothing is built. */
+  pads: Float32Array;
 }
 export function grade(...a: Parameters<typeof grading>): Graded {
   const g = grading(...a);
@@ -76,7 +78,8 @@ export function* grading(
     }
   }
   yield;
-  const level = new Map<number, number>();
+  const level = new Map<number, number>(),
+    fronted = new Set<number>();
   for (const [id, l] of pads) {
     let s = 0,
       c = 0,
@@ -97,9 +100,12 @@ export function* grading(
     }
     g /= l.length;
     level.set(id, c ? s / c : g);
+    if (c) fronted.add(id);
   }
+  // Those without a street settle with their neighbours; the others would leave their gate in the air.
   for (let t = 0; t < 4; t++)
     for (const [id, l] of pads) {
+      if (fronted.has(id)) continue;
       let s = 0,
         c = 0;
       for (const i of l)
@@ -162,8 +168,7 @@ export function* grading(
       let rs = 0,
         rc = 0,
         land = 0,
-        bs = 0,
-        bc = 0,
+        low = Number.POSITIVE_INFINITY,
         ns = 0,
         nc = 0;
       for (let k = 0; k < 4; k++) {
@@ -177,15 +182,15 @@ export function* grading(
           rc++;
           if (q === 1) land++;
         } else if (q === 3) {
-          bs += u[i];
-          bc++;
+          // Never through the floor of the lowest one: a wall holds the rest.
+          low = Math.min(low, u[i]);
         }
         ns += q === 2 ? h[i] : u[i];
         nc++;
       }
       const c = y * m + x;
       deck[c] = rc ? rs / rc : ns / nc;
-      ground[c] = land ? deck[c] - (land < rc ? 0.15 : 0) : bc ? bs / bc : ns / nc;
+      ground[c] = Math.min(low, land ? deck[c] - (land < rc ? 0.15 : 0) : low < 1e9 ? low : ns / nc);
     }
-  return { ground, deck };
+  return { ground, deck, pads: u.map((v, i) => (kind[i] === 3 ? v : Number.NaN)) };
 }

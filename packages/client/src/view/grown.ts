@@ -247,9 +247,30 @@ export function scars(k: Raw, from: number, hp: number) {
           k.p.push(...x);
           k.n.push(...n);
           k.c.push(dark, dark * 0.85, dark * 0.75);
-          k.g.push(0);
+          // Soot takes the light of the day; behind the hole it is dark whatever the weather.
+          k.g.push(size < 1 ? 0.12 : 0);
           k.w.push(0, 0, 0);
         }
+    }
+    // Under a pitched roof the rafters are left bare, from the ridge down to the gutter.
+    if (n[1] < 0.2) continue;
+    const L = Math.hypot(n[0], n[2]) || 1,
+      up = [(-n[0] * n[1]) / L, L, (-n[2] * n[1]) / L],
+      side = [-n[2] / L, 0, n[0] / L];
+    for (const t of [-0.4, 0.05, 0.45]) {
+      const high = r * 0.62 * Math.sqrt(1 - t * t),
+        c = (s: number, e: number) =>
+          [0, 1, 2].map(
+            (q) => mid[q] + u[q] * slide + side[q] * (t * r * 0.7 + s * 0.006) + up[q] * e * high + n[q] * 0.009,
+          ),
+        four = [c(-1, -1), c(1, -1), c(1, 1), c(-1, 1)];
+      for (const q of [0, 1, 2, 0, 2, 3]) {
+        k.p.push(...four[q]);
+        k.n.push(...n);
+        k.c.push(0.1, 0.065, 0.035);
+        k.g.push(0);
+        k.w.push(0, 0, 0);
+      }
     }
   }
 }

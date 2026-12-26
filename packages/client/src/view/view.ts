@@ -1000,6 +1000,8 @@ export class View {
   yawTo = Math.PI / 4;
   private corner = new Float32Array(M1 * M1);
   private deck = new Float32Array(M1 * M1);
+  /** Level of the platform under each cell, NaN where nothing is built. */
+  private pads = new Float32Array(N).fill(Number.NaN);
   private sig = [0];
   private ground!: T.Mesh;
   private over!: T.Mesh;
@@ -1205,6 +1207,7 @@ export class View {
     this.beyond.frustumCulled = false;
     this.ways = new Ways(
       (x, z) => this.yRoad(x, z),
+      (x, z, i) => (Number.isFinite(this.pads[i]) ? this.yBase(cx(i), cy(i), 1) + 0.02 : this.yAt(x, z)),
       (order) => {
         const o = { vertexColors: true, polygonOffset: true, polygonOffsetFactor: -order, polygonOffsetUnits: -order };
         return twin(worn(new T.MeshLambertMaterial(o)), () => street(o));
@@ -1497,13 +1500,16 @@ export class View {
     const old = this.corner.slice();
     this.corner.set(c);
     this.dented = plain;
+    const moved = (x: number, y: number) =>
+        inMap(x, y) && Math.abs((pads[idx(x, y)] || 0) - (this.pads[idx(x, y)] || 0)) > 0.004,
+      pads = g0.pads.map((v) => v * HS);
     for (let i = 0; i < c.length; i++) this.deck[i] = Math.max(g0.deck[i] * HS, SEA + 0.12);
     for (let y = 0; y < MAP; y += CH)
       for (let x = 0; x < MAP; x += CH) {
         let ch = false;
         for (let b = y; b <= y + CH && !ch; b++)
           for (let a = x; a <= x + CH; a++)
-            if (Math.abs(old[b * M1 + a] - c[b * M1 + a]) > 0.004) {
+            if (Math.abs(old[b * M1 + a] - c[b * M1 + a]) > 0.004 || moved(a, b)) {
               ch = true;
               break;
             }
@@ -1624,6 +1630,8 @@ export class View {
       return Math.max(this.yAt(fold(x), fold(z)), SEA) + 0.03;
     }
     const i = idx(Math.min(MAP - 1, Math.max(0, x | 0)), Math.min(MAP - 1, Math.max(0, z | 0)));
+    // Whoever is in a yard stands on its floor, not on the earth under it.
+    if (Number.isFinite(this.pads[i])) return this.yBase(cx(i), cy(i), 1) + 0.02;
     return (S.road[i] || S.rail[i] || covered[i] ? this.yAt(x, z, this.deck) : Math.max(this.yAt(x, z), SEA)) + 0.03;
   }
   /** Layer fingerprint: avoids recomputing everything when a message does not concern it. */
@@ -1632,7 +1640,10 @@ export class View {
     for (const a of l) for (let i = 0; i < N; i++) s = (Math.imul(s, 31) + a[i]) | 0;
     return s;
   }
+  /** Floor of a building, level with the street its gate opens on. */
   yBase(x: number, y: number, n: number) {
+    const own = this.pads[idx(x, y)];
+    if (Number.isFinite(own)) return Math.max(own, SEA) + 0.01;
     let m = 0;
     for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) m = Math.max(m, this.corner[(y + b) * M1 + x + a]);
     // Platforms stand on the sea, not on its bottom.

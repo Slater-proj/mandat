@@ -214,8 +214,9 @@ const CUT_OFF = 6;
 export function stranded(w: World, c: City) {
   for (const b of [...w.buildings.values()]) {
     if (b.city !== c.id || b.dead || b.keep || b.road >= 0) continue;
-    if (b.type !== 'res' && b.type !== 'com' && b.type !== 'ind' && b.type !== 'cabin') continue;
-    if (b.type !== 'cabin' && rescueTrack(w, c, b)) continue;
+    // Whoever lives in a cabin chose it for that: they walk there.
+    if (b.type !== 'res' && b.type !== 'com' && b.type !== 'ind') continue;
+    if (rescueTrack(w, c, b)) continue;
     b.cut = (b.cut ?? 0) + 1;
     if (b.cut < CUT_OFF) continue;
     for (const id of [...b.res]) {

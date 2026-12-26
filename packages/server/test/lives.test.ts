@@ -39,6 +39,10 @@ describe('vies', () => {
     expect(goWild(w, c, a, 'hermit')).toBe(true);
     expect(home?.res).not.toContain(a.id);
     expect(w.buildings.get(a.home)?.type).toBe('cabin');
+    // No street leads there, and that is the point: the cabin is not given up for it.
+    const den = a.home;
+    run(w, 9);
+    if (a.way) expect(w.buildings.get(den)?.dead).toBeFalsy();
     comeBack(w, a, 'test');
     expect(a.way).toBeFalsy();
   });

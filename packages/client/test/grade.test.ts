@@ -47,6 +47,31 @@ describe('terrassement', () => {
     expect(Math.max(...l) - Math.min(...l)).toBeLessThan(1e-4);
     expect(Math.abs(l[0] - g[co(9, 11)])).toBeLessThan(0.3);
   });
+  it('entre deux rues, la parcelle suit celle de son portail et la terre ne perce jamais son sol', () => {
+    // A slope with a street above and a street below: the front is the lower one, which runs further.
+    const h = new Uint8Array(S * S),
+      road = zero(),
+      b = zero();
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) h[at(x, y)] = 20 - y;
+    for (let x = 0; x < S; x++) {
+      road[at(x, 13)] = 1;
+      if (x < 9) road[at(x, 10)] = 1;
+    }
+    for (const [x, y] of [
+      [8, 11],
+      [9, 11],
+      [8, 12],
+      [9, 12],
+    ])
+      b[at(x, y)] = 7;
+    const { ground, deck, pads } = grade(h, road, b, S, W),
+      floor = pads[at(8, 12)];
+    for (const x of [8, 9, 10]) expect(Math.abs(floor - deck[co(x, 13)])).toBeLessThan(0.1);
+    for (const x of [8, 9, 10]) for (const y of [11, 12, 13]) expect(ground[co(x, y)]).toBeLessThanOrEqual(floor);
+    // The street above keeps its level, and a wall holds it.
+    expect(deck[co(8, 11)]).toBeGreaterThan(floor + 0.5);
+    expect(pads[at(8, 13)]).toBeNaN();
+  });
   it('un pont franchit l’eau sans soulever le fond, et la nature lointaine ne bouge pas', () => {
     const h = new Uint8Array(S * S).fill(5),
       road = zero();

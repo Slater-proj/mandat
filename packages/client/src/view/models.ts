@@ -110,21 +110,21 @@ const grassy = (c: C) => {
   return g > r * 1.05 && g > b * 1.4;
 };
 /**
- * What a building stands on. A garden slopes down into the land around it; a paved yard is held by a low stone wall with
- * a coping. Neither is a block laid on the grass.
+ * What a building stands on: a lawn whose edge falls away, or a paved yard with its coping, both held by a low stone wall
+ * wherever the land or the street next to them is lower.
  */
 export function plot(k: Kit, w: number, c: C) {
   if (MATS[c] === 9 || grassy(c)) {
     const from = k.n.length;
-    k.hip(0, -1.2, 0, w + BANK, 1.22, w + BANK, LAWN, w / (w + BANK));
+    k.hip(0, 0.02 - BANK, 0, w + BANK, BANK, w + BANK, LAWN, w / (w + BANK));
     // Lit like the ground around it.
     for (let i = from; i < k.n.length; i += 3) [k.n[i], k.n[i + 1], k.n[i + 2]] = [0, 1, 0];
-    return k;
+    return k.box(0, -1.2, 0, w + BANK / 2, 1.18, w + BANK / 2, '#b0a999');
   }
   return k.box(0, -1.2, 0, w - 0.03, 1.2, w - 0.03, '#b0a999').box(0, -0.012, 0, w, 0.032, w, c);
 }
-/** How far a bank spreads at its foot, 1.2 under the lawn. */
-export const BANK = 1.7;
+/** The edge of a lawn: how far it spreads, and how deep it falls. */
+export const BANK = 0.05;
 /** Mark of the vertices of a town tree in `win.z`: near the player, real leaves take its place. */
 export const TREE = -0.3;
 export class Kit {

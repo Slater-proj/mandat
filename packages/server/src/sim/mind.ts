@@ -126,15 +126,15 @@ function resting(a: Agent, b: Building, day: number, rest: Rest): boolean {
   if (b.type !== 'com' && b.type !== 'mall' && !venueOf(b.type)) return false;
   return hoursOf(b, rest) === null || (!rest && a.id % 5 === day % 7);
 }
-function nearest(w: World, a: Agent, list: Building[], ok?: (b: Building) => boolean): Building | null {
+function nearest(w: World, a: Agent, list: Building[], ok?: (b: Building, far: number) => boolean): Building | null {
   const from = w.buildings.get(a.at) ?? w.buildings.get(a.home);
   let best: Building | null = null,
     bd = 1e9;
   const n = Math.min(list.length, 7);
   for (let k = 0; k < n; k++) {
     const b = list.length <= 7 ? list[k] : w.rng.pick(list);
-    if (!b.on || (ok && !ok(b))) continue;
     const d = from ? Math.abs(b.x - from.x) + Math.abs(b.y - from.y) : 0;
+    if (!b.on || (ok && !ok(b, d))) continue;
     if (d < bd) {
       bd = d;
       best = b;
@@ -174,7 +174,8 @@ export function decide(w: World, a: Agent) {
     holiday = dayOff(c),
     free = cal.weekend || holiday,
     rest = restOf(cal.day, holiday),
-    up = (b: Building) => isOpen(b, h + 0.5, rest);
+    // Still open once there, on foot: eighteen cells an hour.
+    up = (b: Building, far = 0) => isOpen(b, h + 0.5 + far / 18, rest);
   offers = 0;
   const gap = (v: number) => {
     const g = 100 - v;

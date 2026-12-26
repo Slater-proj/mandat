@@ -323,7 +323,10 @@ export class Raw {
   /** What the building stands on: see `plot` in models.ts. */
   plot(c: C) {
     const w = 0.98;
-    if (this.mat.get(c) === 9) return this.hip(0, -1.2, 0, w + BANK, 1.22, w + BANK, c, w / (w + BANK));
+    if (this.mat.get(c) === 9) {
+      this.hip(0, 0.02 - BANK, 0, w + BANK, BANK, w + BANK, c, w / (w + BANK));
+      return this.box(0, -1.2, 0, w + BANK / 2, 1.18, w + BANK / 2, '#b0a999');
+    }
     return this.box(0, -1.2, 0, w - 0.03, 1.2, w - 0.03, '#b0a999').box(0, -0.012, 0, w, 0.032, w, c);
   }
   /** Parapet: the hollow rim of a flat roof. */

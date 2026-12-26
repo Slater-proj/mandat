@@ -7,6 +7,7 @@ import { type BuildingDTO, tradeOf, YARD } from '@mandat/shared';
 import type { Look, Raw } from './build.ts';
 import { depot, PAINTS } from './depot.ts';
 import { type OddShop, oddShop } from './forms.ts';
+import { letters } from './venues.ts';
 
 type C = string;
 type Draw = (k: Raw, L: Look, s: C) => void;
@@ -252,12 +253,91 @@ const STREET: Record<string, Draw> = {
     k.thing('trolleys', -0.42, 0.33);
   },
   Cinéma(k, L, s) {
-    k.box(0, 0.02, -0.12, 0.76, 0.42, 0.6, k.pick(L.wall), { top: '#9aa0a0' });
-    k.box(0, 0.02, 0.19, 0.7, 0.18, 0.03, '#2b3a45', { win: { k: 3, u: 3, v: 1 } });
-    k.box(0, 0.21, 0.28, 0.8, 0.06, 0.2, s).box(0, 0.225, 0.385, 0.72, 0.034, 0.008, '#fff3c4', { glow: 1 });
-    k.box(0.3, 0.27, 0.22, 0.09, 0.4, 0.05, s);
-    for (let i = 0; i < 5; i++) k.cyl(0.3, 0.31 + i * 0.07, 0.25, 0.016, 0.016, 0.03, '#ffe08a', 6, { glow: 1 });
-    for (const x of [-0.22, -0.02]) k.box(x, 0.29, 0.186, 0.13, 0.12, 0.01, k.pick(SIGN), { glow: 0.35 });
+    // An auditorium without windows, a front as tall as the screen, and the canopy one waits under.
+    const wall = k.pick(L.wall),
+      trim = '#f3ead6',
+      gold = '#d9b04a';
+    k.box(0, 0.02, -0.16, 0.78, 0.4, 0.56, wall, { top: '#9aa0a0' }).rim(0, 0.42, -0.16, 0.8, 0.58, trim, 0.03);
+    k.box(0, 0.02, -0.16, 0.8, 0.05, 0.58, '#8d8579');
+    // Blind walls keep their pilasters, a string course, an emergency door and its lamp.
+    for (const q of [-1, 1]) {
+      for (let i = 0; i < 4; i++) k.box(q * 0.394, 0.07, -0.41 + i * 0.166, 0.018, 0.33, 0.034, trim);
+      k.box(q * 0.394, 0.385, -0.16, 0.022, 0.02, 0.58, trim);
+      k.box(q * 0.394, 0.07, -0.243, 0.012, 0.12, 0.075, '#4a4038').box(
+        q * 0.4,
+        0.2,
+        -0.243,
+        0.014,
+        0.014,
+        0.03,
+        gold,
+        {
+          glow: 0.7,
+        },
+      );
+    }
+    k.vent(-0.2, 0.42, -0.26).vent(0.16, 0.42, -0.08);
+    k.box(-0.02, 0.42, -0.3, 0.16, 0.05, 0.1, '#aab2b6');
+    // The front: stone ribs that rise towards the middle, posters behind glass on both sides.
+    k.box(0, 0.02, 0.13, 0.8, 0.46, 0.03, wall).box(0, 0.48, 0.13, 0.82, 0.016, 0.05, trim);
+    for (let i = 0; i < 7; i++) {
+      const u = i - 3;
+      k.box(-0.06 + u * 0.052, 0.27, 0.152, 0.018, 0.3 - Math.abs(u) * 0.035, 0.02, i % 2 ? gold : trim, {
+        glow: i % 2 ? 0.3 : 0,
+      });
+    }
+    // Foyer: glazed doors between two pillars, a step, a box office.
+    k.box(0, 0.02, 0.152, 0.5, 0.17, 0.02, '#2b3a45', { win: { k: 3, u: 4, v: 1 } });
+    for (const q of [-1, 1]) {
+      k.box(q * 0.265, 0.02, 0.165, 0.03, 0.19, 0.03, trim);
+      k.box(q * 0.335, 0.075, 0.152, 0.092, 0.115, 0.012, '#23272b').box(
+        q * 0.335,
+        0.082,
+        0.16,
+        0.076,
+        0.1,
+        0.004,
+        k.pick(SIGN),
+        {
+          glow: 0.35,
+        },
+      );
+      k.box(q * 0.335, 0.115, 0.1625, 0.05, 0.03, 0.002, trim, { glow: 0.35 });
+      k.box(q * 0.335, 0.088, 0.1625, 0.058, 0.007, 0.002, trim, { glow: 0.35 });
+    }
+    k.box(0, 0.02, 0.2, 0.56, 0.008, 0.08, '#d9d4c6').box(0, 0.0285, 0.27, 0.12, 0.002, 0.22, '#a32230');
+    // The canopy, thin, hung on two rods, with its white board and a row of bulbs under the edge.
+    k.box(0, 0.215, 0.255, 0.8, 0.026, 0.19, s).box(0, 0.209, 0.255, 0.81, 0.006, 0.2, gold);
+    k.box(0, 0.241, 0.325, 0.62, 0.062, 0.028, '#fff6da', { glow: 0.75 });
+    for (const [y, h] of [
+      [0.236, 0.006],
+      [0.302, 0.006],
+    ])
+      k.box(0, y, 0.325, 0.64, h, 0.036, '#23272b');
+    for (const y of [0.256, 0.276])
+      for (let i = 0; i < 11; i++)
+        if ((i * 7 + (y > 0.26 ? 3 : 0)) % 5) k.box(-0.27 + i * 0.054, y, 0.3395, 0.034, 0.011, 0.002, '#23272b');
+    for (let i = 0; i < 12; i++) k.box(-0.374 + i * 0.068, 0.203, 0.342, 0.01, 0.008, 0.01, '#ffe9b0', { glow: 1 });
+    // The sign one reads from both ends of the street: a tall blade edged with light.
+    k.box(0.3, 0.27, 0.2, 0.05, 0.4, 0.11, s)
+      .box(0.3, 0.262, 0.2, 0.06, 0.008, 0.12, gold)
+      .box(0.3, 0.67, 0.2, 0.06, 0.008, 0.12, gold);
+    for (const q of [-1, 1]) {
+      for (const z of [0.152, 0.248]) k.box(0.3 + q * 0.026, 0.275, z, 0.003, 0.39, 0.007, '#ffd98a', { glow: 0.9 });
+      // The letters stand on the faces that look along the pavement.
+      letters(
+        { box: (a, y, o, w, h, d, c, glow = 0) => k.box(0.3 + q * (0.026 + o), y, 0.2 - q * a, d, h, w, c, { glow }) },
+        'CINEMA',
+        0,
+        0.605,
+        0.0015,
+        0.05,
+        '#fff3d0',
+        1,
+        true,
+      );
+    }
+    k.thing('hoops', -0.3, 0.42);
   },
   'Salle de sport'(k, _L, s) {
     k.box(0, 0.02, -0.06, 0.8, 0.3, 0.64, '#3a4148', { win: { k: 2, u: 6, v: 1 }, top: '#59636a' });

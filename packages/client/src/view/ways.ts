@@ -53,6 +53,8 @@ const PAVE = [hue('#cac6ba'), hue('#cac6ba')],
   RUST = hue('#5b4636'),
   CONCRETE = hue('#bdbab2'),
   SHADE = hue('#96938b'),
+  /** A drop held by a wall, not by the kerb: half a metre. */
+  STEP = 0.035,
   LAWN = hue('#7f9f4e');
 /** Half-width of a street, an avenue, a motorway. */
 const HALF = [0, 0.258, 0.336, 0.436],
@@ -149,6 +151,8 @@ export class Ways {
   constructor(
     /** Height of roads and tracks. */
     private y: Height,
+    /** Height of what lies at the foot of a street, in the cell next to it. */
+    private foot: (x: number, z: number, i: number) => number,
     /** Material of whatever lies flat, given how far it stands out of the ground. */
     flat: (order: number) => T.Material,
   ) {
@@ -247,6 +251,7 @@ export class Ways {
       ].map(([a, b]) => this.at(cx(n) + a, cy(n) + b, -0.005));
       tar.quad(q[0], q[1], q[2], q[3], TAR[S.road[n]]);
     }
+    this.hold(solid);
     yield;
     const stone = new Mould(),
       ties = new Mould(),
@@ -503,6 +508,35 @@ export class Ways {
       for (const o of [-0.012, 0.012])
         m.quad(e(a, o, -0.02), e(b, o, -0.02), e(b, o, 0.052), e(a, o, 0.052), MEDIAN, false);
       m.quad(e(a, -0.012, 0.052), e(b, -0.012, 0.052), e(b, 0.012, 0.052), e(a, 0.012, 0.052), MEDIAN, false);
+    }
+  }
+  /** A stone wall with its coping wherever the land beside a street lies lower than the pavement. */
+  private hold(m: Mould) {
+    for (const n of this.roads) {
+      if (n >= CELLS || S.h[n] < WATER || motor(n) || rough(n)) continue;
+      const [x, z] = [cx(n), cy(n)];
+      for (const [a, b] of [
+        [0, 1],
+        [1, 0],
+        [0, -1],
+        [-1, 0],
+      ]) {
+        if (!inMap(x + a, z + b)) continue;
+        const o = idx(x + a, z + b);
+        if (S.road[o] || S.rail[o] || covered[o] || S.h[o] < WATER) continue;
+        // Both ends of the side, read just inside the street.
+        const ends = [-1, 1].map((s) => {
+            const [X, Z] = [x + 0.5 + a * 0.499 + b * s * 0.499, z + 0.5 + b * 0.499 + a * s * 0.499];
+            return [X, Z, this.y(X, Z) - 0.012, Math.min(this.foot(X, Z, o), this.y(X, Z))];
+          }),
+          at = ([X, Z]: number[], y: number, out: number) => [X + a * out, y, Z + b * out],
+          [p, q] = ends;
+        if (Math.max(p[2] - p[3], q[2] - q[3]) < STEP) continue;
+        const [P, Q] = [p[2] + 0.012, q[2] + 0.012];
+        m.quad(at(p, p[3] - 0.03, 0.002), at(q, q[3] - 0.03, 0.002), at(q, Q, 0.002), at(p, P, 0.002), CONCRETE, false);
+        m.quad(at(p, P, 0.002), at(q, Q, 0.002), at(q, Q, -0.028), at(p, P, -0.028), CONCRETE, false);
+        m.quad(at(p, P, -0.028), at(q, Q, -0.028), at(q, Q - 0.03, -0.028), at(p, P - 0.03, -0.028), SHADE, false);
+      }
     }
   }
   /** What holds a bridge or a viaduct: deck, parapets, embankments and piers. */

@@ -132,6 +132,8 @@ describe('domination', () => {
     endWar(w, w.wars[0], a.id, 'essai');
     expect(b.bond).toMatchObject({ lord: a.id, kind: 'colony', share: BONDS.colony.share });
     b.money = 20000;
+    // A dreamer may set a colony free on the first morning: this one keeps what it won.
+    a.mind = 'conqueror';
     run(w, 2);
     expect(b.bond!.paid).toBeGreaterThan(0);
     expect(b.feuds[0].cause).toBe('yoke');

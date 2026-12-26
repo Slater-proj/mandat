@@ -60,7 +60,7 @@ function glazed(k: Raw, i: number, s: number, t: number, wide: number) {
   return side < 0.3 + wide && up > 0.12 && up < 0.92;
 }
 /** Irregular spot laid on triangle `i`, inside its inscribed circle; its rim melts into the wall. False when nothing fits. */
-function spot(k: Raw, i: number, size: number, col: V, lift = 0.0035, stretch = 1, soft = false) {
+function spot(k: Raw, i: number, size: number, col: V, lift = 0.0035, stretch = 1, soft = false, hole = false) {
   const [a, b, c] = [at(k.p, i), at(k.p, i + 3), at(k.p, i + 6)],
     n = at(k.n, i),
     [x, y, z] = [Math.hypot(...sub(b, a)), Math.hypot(...sub(c, b)), Math.hypot(...sub(a, c))],
@@ -96,7 +96,19 @@ function spot(k: Raw, i: number, size: number, col: V, lift = 0.0035, stretch = 
     mat = k.g[i / 3];
   for (let q = 0; q < N; q++) {
     if (!soft) {
-      facet(k, place, put(q, 1), put(q + 1, 1), n, col);
+      // Inside a roof it is dark whatever the weather: neither snow nor sunlight lies on it.
+      facet(k, place, put(q, 1), put(q + 1, 1), n, col, hole ? 0.12 : 0);
+      if (hole) {
+        // The broken edge of the covering, lighter than the rest.
+        const rim = (f: number) => [put(q, f), put(q + 1, f)];
+        const [[a1, b1], [a2, b2]] = [rim(0.9), rim(1.06)],
+          torn = wall.map((v) => v * (q % 2 ? 0.55 : 0.8)) as V;
+        for (const l of [
+          [a1, a2, b2],
+          [a1, b2, b1],
+        ])
+          facet(k, ...(l.map((v) => go(v, n, 0.001, u, 0, w, 0)) as [V, V, V]), n, torn, mat);
+      }
       continue;
     }
     // The heart of the stain, then a band that fades to the colour of the wall, in the same render or brick.
@@ -104,6 +116,19 @@ function spot(k: Raw, i: number, size: number, col: V, lift = 0.0035, stretch = 
     facet(k, place, a1, b1, n, col, mat);
     facet(k, a1, a2, b2, n, [col, wall, wall], mat);
     facet(k, a1, b2, b1, n, [col, wall, col], mat);
+  }
+  if (hole) {
+    // The rafters still stand, bare, from the ridge down to the gutter.
+    const fall = [-n[0] * n[1], 1 - n[1] * n[1], -n[2] * n[1]] as V,
+      L = Math.hypot(...fall) || 1,
+      up = fall.map((v) => v / L) as V,
+      side = cross(up, n);
+    for (const t of [-0.45, 0.05, 0.5]) {
+      const h = r * 0.72 * Math.sqrt(1 - t * t),
+        P = (s: number, e: number) => go(place, side, t * r * 0.8 + s * 0.005, up, e * h, n, 0.0015);
+      facet(k, P(-1, -1), P(1, -1), P(1, 1), n, [0.09, 0.055, 0.03]);
+      facet(k, P(-1, -1), P(1, 1), P(-1, 1), n, [0.09, 0.055, 0.03]);
+    }
   }
   return true;
 }
@@ -232,7 +257,7 @@ export function patina(k: Raw, b: BuildingDTO, from: number) {
     for (let q = 0; q < Math.round(Math.max(0, b.w - 18) / 9); q++) {
       const i = roof(),
         size = k.rng(0.04, 0.06 + b.w * 0.0007);
-      spot(k, i, size, [0.012, 0.01, 0.009], 0.004);
+      spot(k, i, size, [0.012, 0.01, 0.009], 0.004, 1, false, true);
     }
   const climb = lottery(k, from, end, (n, low, high) => Math.abs(n[1]) < 0.2 && low < 0.4 && high - low > 0.09);
   if (climb) for (let q = 0; q < b.w * (0.6 + b.lv * 0.4); q++) ivy(k, climb(), 0.06 + b.w * 0.007);
