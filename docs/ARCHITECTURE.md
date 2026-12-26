@@ -81,6 +81,7 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 ## Histoire et décor (0.7)
 - `shared/story.ts` contient tous les textes et les objectifs, `sim/quest.ts` les règles. Ajouter un défi revient à ajouter une entrée. Une partie est rangée dans le joueur (`Player.quest`). Le temps d'un défi s'arrête pendant son absence, et l'histoire attend toujours sa réponse.
 - Les rôles de l'histoire sont confiés à de vrais habitants. Si l'un d'eux meurt ou part, un autre reprend son rôle.
+- `millwork.ts` : pièces communes aux ateliers et aux commerces d'une case (portails, toits en dents de scie, cheminées, silos, tas, auvents de toile, entrées d'immeuble). Les noms des enseignes sont écrits par `facade.ts`, dans le nuanceur : cinq lettres au plus, tous inventés.
 - `forms.ts` : chaque parcelle tire une forme selon son numéro, donc le même bâtiment revient identique à chaque visite. `vacant.ts` fait de même pour les terrains vides. Rien n'est envoyé par le réseau.
 - `forms.test.ts` construit plus de 1 500 bâtiments sans écran : aucun ne déborde, ne dépasse son budget de triangles ou ne contient de sommet invalide.
 - `store.open` : une sauvegarde illisible est mise de côté, puis la copie la plus récente reprend. Sans aucune copie lisible, le serveur s'arrête au lieu de repartir de zéro.

@@ -149,9 +149,10 @@ describe('bâtiments procéduraux', () => {
   });
   it('mille cinq cents bâtiments tirés au sort tiennent sur leur case, et ne se ressemblent pas', () => {
     const seen = new Set<string>();
-    let n = 0,
-      faces = 0;
-    for (const type of ['res', 'com', 'ind'] as const)
+    let n = 0;
+    for (const type of ['res', 'com', 'ind'] as const) {
+      let faces = 0;
+      const first = n;
       for (let lv = 1; lv <= 3; lv++)
         for (let s = 0; s < LOOK.length; s++)
           for (let i = 0; i < 28; i++) {
@@ -167,9 +168,10 @@ describe('bâtiments procéduraux', () => {
             faces += q.n / 9;
             n++;
           }
+      // A district holds hundreds of them: the average matters more than the richest tower. Workshops are fewer.
+      expect(faces / (n - first), type).toBeLessThan({ res: 1250, com: 1600, ind: 3400 }[type]);
+    }
     expect(n).toBeGreaterThan(1500);
-    // A district holds hundreds of them: the average matters more than the richest tower.
-    expect(faces / n).toBeLessThan(1600);
     expect(seen.size / n).toBeGreaterThan(0.6);
   });
   it('un chantier et un terrain vague restent à leur place', () => {

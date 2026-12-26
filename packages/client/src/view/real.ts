@@ -226,7 +226,7 @@ if (vWin.z > 0.5) {
   float bar = kd > 1.5 && kd < 2.5 ? 0.012 : 0.022, frame = max(1.0 - SPAN(dx, -1.0, r.x - bar * 1.4, fw.x), 1.0 - SPAN(f.y, r.y + bar * 1.2, r.z - bar * 1.2, fw.y));
   if (dwelling) frame = max(frame, max(1.0 - smoothstep(bar * 0.55, bar * 0.55 + fw.x, dx), SPAN(f.y, r.y + (r.z - r.y) * 0.66 - bar * 0.4, r.y + (r.z - r.y) * 0.66 + bar * 0.4, fw.y)));
   frame *= 1.0 - far; vec3 fc = dwelling ? vec3(0.62, 0.61, 0.58) : vec3(0.07, 0.075, 0.08); diffuseColor.rgb = mix(diffuseColor.rgb, fc, hole * frame); gRel = mix(gRel, vec3(0.0, 0.0, 0.42), hole * frame);
-  if (shop) { diffuseColor.rgb = board(diffuseColor.rgb, c, f, far, house); sign3 *= (1.0 - off) * max(0.25, uAwake); }
+  if (shop) { diffuseColor.rgb = board(diffuseColor.rgb, c, f, fw, house); sign3 *= (1.0 - off) * max(0.25, uAwake); }
   vec3 bare = diffuseColor.rgb; diffuseColor.rgb = dress(bare, kd, c, f, fw, dx, far, house, rn, r); float veil = smoothstep(0.02, 0.12, distance(bare, diffuseColor.rgb)) * step(1.0, c.y);
   pane = hole * (1.0 - frame) * (1.0 - veil); open1 = (1.0 - off) * mix(litAt(rn, who, uHour), uAwake, far); wf = vec2((f.x - 0.5 + r.x) / (2.0 * r.x), (f.y - r.y) / (r.z - r.y)); fw /= vec2(2.0 * r.x, r.z - r.y); wide = shop ? 1.6 : 0.75;
 } else if (vWin.z < -0.5 && !flatTop) {

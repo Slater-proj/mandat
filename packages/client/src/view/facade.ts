@@ -5,6 +5,44 @@
 import * as T from 'three';
 import { uni } from './look.ts';
 
+/** Capital letters, five rows of five dots each, as whole numbers a shader can read: first row and first dot lowest. */
+const FONT: Record<string, string> = {
+  A: '.###.#...#######...##...#',
+  B: '####.#...#####.#...#####.',
+  C: '.#####....#....#.....####',
+  D: '####.#...##...##...#####.',
+  E: '######....####.#....#####',
+  F: '######....####.#....#....',
+  G: '.#####....#..###...#.####',
+  H: '#...##...#######...##...#',
+  I: '.###...#....#....#...###.',
+  J: '..###...#....#.#..#..##..',
+  K: '#..#.#.#..##...#.#..#..#.',
+  L: '#....#....#....#....#####',
+  M: '#...###.###.#.##...##...#',
+  N: '#...###..##.#.##..###...#',
+  O: '.###.#...##...##...#.###.',
+  P: '####.#...#####.#....#....',
+  R: '####.#...#####.#..#.#...#',
+  S: '.#####.....###.....#####.',
+  T: '#####..#....#....#....#..',
+  U: '#...##...##...##...#.###.',
+  V: '#...##...##...#.#.#...#..',
+  X: '#...#.#.#...#...#.#.#...#',
+  Y: '#...#.#.#...#....#....#..',
+  Z: '#####...#...#...#...#####',
+};
+const GLYPHS = Array.from({ length: 32 }, (_, i) =>
+  [...(FONT[String.fromCharCode(65 + i)] ?? '')].reduce((n, c, j) => n + (c === '#' ? 2 ** j : 0), 0),
+);
+/** Invented names of at most five letters, five bits each, their length above. */
+const NAMES = (
+  'LUNA NOVA ORSO MIRA VELA ALMA ZEPHY KOBA TILLY BRIO OLMO SAFRA PIXEL MODE CAFE SPORT PHOTO BIJOU RETRO VINYL ' +
+  'ROMY ELIA FJORD TEMPO CORAL NEMO POLKA RUBIS OPTIC DANDY LILY GUSTO'
+)
+  .split(' ')
+  .map((w) => [...w].reduce((n, c, i) => n + (c.charCodeAt(0) - 65) * 32 ** i, 0) + w.length * 2 ** 25);
+
 /** `bulb`: colour of the light behind this window. `sign`: light given by a shop sign. */
 export const FACADE = `
 uniform float uRelief;
@@ -40,14 +78,25 @@ vec3 dress(vec3 wall, float kd, vec2 c, vec2 f, vec2 fw, float dx, float far, fl
   }
   return wall;
 }
+const int GLYPHS[32] = int[32](${GLYPHS.join(', ')});
+const int NAMES[${NAMES.length}] = int[${NAMES.length}](${NAMES.join(', ')});
+// Is this point of the board painted? x: in letters from the start of the name; y: 0 at their foot, 1 at their top.
+float inked(int name, float many, float x, float y) {
+  if (x <= 0.0 || x >= many || y <= 0.0 || y >= 1.0) return 0.0;
+  int glyph = GLYPHS[(name >> (int(x) * 5)) & 31]; vec2 dot5 = vec2(fract(x) * 6.0, (1.0 - y) * 5.0);
+  return dot5.x < 5.0 ? float((glyph >> (int(dot5.y) * 5 + int(dot5.x))) & 1) : 0.0;
+}
 // Name board over a shop: two bays wide, painted letters, lit from inside after dark.
-vec3 board(vec3 wall, vec2 c, vec2 f, float far, float house) {
+vec3 board(vec3 wall, vec2 c, vec2 f, vec2 fw, float house) {
   float shop = floor(c.x / 2.0), u = (mod(c.x, 2.0) + f.x) / 2.0, id = house * 3.7 + shop * 11.3;
-  float on = step(0.78, f.y) * step(f.y, 0.96) * step(0.04, u) * step(u, 0.96); if (on < 0.5) return wall;
-  vec3 back = paintOf(fh(id)), ink = fh(id + 1.0) < 0.6 ? vec3(0.80, 0.75, 0.62) : vec3(0.85, 0.60, 0.14);
-  float len = 0.22 + 0.16 * fh(id + 2.0), x = (u - 0.5) / len, k = floor((x + 1.0) * 5.0), e = fract((x + 1.0) * 5.0);
-  float letter = step(abs(x), 1.0) * step(0.18, e) * step(e, 0.62 + 0.2 * fh(k + id)) * step(0.82, f.y) * step(f.y, 0.90 + 0.02 * step(0.6, fh(k * 3.0 + id))) * step(0.12, fh(k * 7.0 + id));
-  letter = mix(letter, step(abs(x), 1.0) * 0.3, smoothstep(0.2, 0.7, far)); sign3 = mix(back * 0.35, ink, letter) * (0.5 + 0.7 * step(0.35, fh(id + 5.0)));
+  float on = step(0.735, f.y) * step(f.y, 0.95) * step(0.04, u) * step(u, 0.96); if (on < 0.5) return wall;
+  vec3 back = paintOf(fh(id)), ink = back.r > 0.5 ? vec3(0.05, 0.045, 0.04) : fh(id + 1.0) < 0.6 ? vec3(0.80, 0.75, 0.62) : vec3(0.85, 0.60, 0.14);
+  // Names of shops that exist nowhere, in letters five dots wide and five high.
+  int name = NAMES[int(fh(id + 2.0) * ${NAMES.length}.0) % ${NAMES.length}]; float many = float(name >> 25);
+  float x = (u - 0.5) / 0.036 + many * 0.5, y = (f.y - 0.762) / 0.105; vec2 px = vec2(fw.x / 0.072, fw.y / 0.105) * 0.25;
+  // Four looks at each pixel, and a plain stripe once the letters are smaller than that.
+  float letter = (inked(name, many, x - px.x, y - px.y) + inked(name, many, x + px.x, y - px.y) + inked(name, many, x - px.x, y + px.y) + inked(name, many, x + px.x, y + px.y)) * 0.25;
+  letter = mix(letter, step(0.0, x) * step(x, many) * step(0.0, y) * step(y, 1.0) * 0.5, smoothstep(0.35, 0.8, max(px.x * 24.0, px.y * 20.0) * 0.25)); sign3 = mix(back * 0.35, ink, letter) * (0.5 + 0.7 * step(0.35, fh(id + 5.0)));
   return mix(back, ink, letter);
 }
 // Who is at home and up at this hour. Each window has its own: one gets up at six, another reads until two, some are away.

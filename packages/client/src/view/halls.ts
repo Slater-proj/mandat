@@ -803,7 +803,7 @@ function square(k: Kit, yard: number) {
       // Formal garden: lawns, box hedges, flower beds.
       for (const x of [-0.46, 0.36]) {
         k.box(x, 0.02, 0.7, 0.62, 0.012, 0.44, '#79a85a');
-        for (const z of [0.5, 0.9]) k.box(x, 0.02, z, 0.64, 0.06, 0.03, '#4d7a3c');
+        for (const z of [0.5, 0.9]) k.hedge(x, z, 0.64, 0.06, 0.034, '#4d7a3c');
         // Two beds of dark soil: cushions of leaves, and small round blooms on top of them.
         for (const s of [-1, 1]) {
           k.box(x + s * 0.16, 0.03, 0.7, 0.24, 0.006, 0.16, '#6b4f38');

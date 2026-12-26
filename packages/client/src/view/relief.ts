@@ -100,7 +100,7 @@ export function carve(faces: Face[], id: number, taken: Set<string> = new Set())
     }
     if (f.kind === 3) {
       // Shop fronts: a ledge over the sign, pilasters between two shops.
-      for (let k = 0; k < floors; k++) j.box(f, mid, f.v0 + (k + 0.985) * f.h, L + 0.01, 0.009, 0, 0.022, trim);
+      for (let k = 0; k < floors; k++) j.box(f, mid, f.v0 + (k + 0.985) * f.h, L + 0.01, 0.009, 0, 0.012, trim);
       for (let b = 0; b <= bays; b += 2)
         j.box(f, f.u0 + b * f.w, (f.y0 + f.y1) / 2, 0.022, f.y1 - f.y0, 0, 0.013, trim);
       continue;

@@ -20,7 +20,7 @@ function hedge(p: Plot, gate: number) {
   const a = p.L - 0.09,
     c = p.pick(['#4c8248', '#5a9150', '#527f45']);
   const run = (x: number, z: number, w: number, d: number) =>
-    p.k.box(x, 0.02, z, Math.max(0.07, w), 0.13, Math.max(0.07, d), c);
+    p.k.hedge(x, z, Math.max(0.07, w), 0.13, Math.max(0.07, d), c);
   run(0, -a, a * 2, 0);
   run(-a, 0, 0, a * 2);
   run(a, 0, 0, a * 2);

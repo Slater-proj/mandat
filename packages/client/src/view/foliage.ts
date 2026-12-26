@@ -255,3 +255,61 @@ const GARDEN: number[][][] = [
 /** The form of the tree at a place: always the same one there. */
 export const garden = (x: number, z: number, s: number) =>
   GARDEN[Math.floor(Math.abs(Math.sin(x * 57.3 + z * 91.7 + s * 13)) * 997) % GARDEN.length];
+
+/**
+ * A clipped hedge: quads of [corners, normals], `w` by `d`, standing on y = 0. Its shoulders are round, and no gardener
+ * cuts quite straight. `step`: length of a piece, in cells.
+ */
+export function clipped(
+  x: number,
+  z: number,
+  w: number,
+  h: number,
+  d: number,
+  step = 0.12,
+): [number[][], number[][]][] {
+  const along = w > d,
+    [long, thick] = along ? [w, d] : [d, w],
+    n = Math.max(1, Math.min(40, Math.round(long / step))),
+    // Section from one foot to the other: place across, height.
+    side = [
+      [-0.46, 0],
+      [-0.5, 0.62],
+      [-0.33, 0.95],
+      [0.33, 0.95],
+      [0.5, 0.62],
+      [0.46, 0],
+    ],
+    lean = [
+      [-1, 0.05],
+      [-0.94, 0.35],
+      [-0.42, 0.9],
+      [0.42, 0.9],
+      [0.94, 0.35],
+      [1, 0.05],
+    ],
+    at = (i: number, j: number) => {
+      const u = (i / n - 0.5) * long,
+        // The ends are cut square, a little drawn in at the top.
+        end = i === 0 || i === n ? 1 : 0,
+        q = Math.sin((x + (along ? u : 0)) * 41 + (z + (along ? 0 : u)) * 57 + j * 2.1),
+        v = side[j][0] * thick * (1 + q * 0.05),
+        y = side[j][1] * h * (1 + q * 0.05),
+        U = u - end * Math.sign(u) * side[j][1] ** 3 * Math.min(0.012, long * 0.08);
+      return along ? [x + U, y, z + v] : [x + v, y, z - U];
+    },
+    out = (j: number) => (along ? [0, lean[j][1], lean[j][0]] : [lean[j][0], lean[j][1], 0]),
+    l: [number[][], number[][]][] = [];
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < 5; j++)
+      l.push([[at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), at(i, j)], [j + 1, j + 1, j, j].map(out)]);
+  for (const i of [0, n]) {
+    const s = (i ? 1 : -1) * (along ? 1 : -1),
+      N = along ? [s, 0.1, 0] : [0, 0.1, s];
+    for (let j = 0; j < 2; j++) {
+      const q = [at(i, j), at(i, j + 1), at(i, 4 - j), at(i, 5 - j)];
+      l.push([i ? q : q.reverse(), [N, N, N, N]]);
+    }
+  }
+  return l;
+}

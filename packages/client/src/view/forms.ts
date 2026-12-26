@@ -5,6 +5,7 @@
 
 import { type BuildingDTO, LOFT } from '@mandat/shared';
 import type { Around, Look, Raw } from './build.ts';
+import { blind, chimney, gate, pitched, porch, vaulted, wicket } from './millwork.ts';
 
 type C = string;
 const FH = 0.205,
@@ -28,7 +29,9 @@ function garden(k: Raw, side: number, green: number) {
 function edge(k: Raw, dx: number) {
   const c = k.pick(['#4c8248', '#5a9150', '#c9b79a', '#f0ede4', '#a9a294']),
     h = c === '#a9a294' ? 0.035 : 0.055;
-  for (const [x, l] of k.stretches(dx)) k.box(x, 0.02, 0.452, l, h, 0.028, c);
+  for (const [x, l] of k.stretches(dx))
+    if (/^#[45]/.test(c)) k.hedge(x, 0.452, l, h, 0.03, c);
+    else k.box(x, 0.02, 0.452, l, h, 0.028, c);
   k.box(dx, 0.02, 0.47, 0.08, 0.004, 0.06, '#d8d2c2');
 }
 
@@ -457,7 +460,7 @@ export function oddRow(k: Raw, b: BuildingDTO, L: Look, a: Around, shop: boolean
     } else k.hip(x, y, z + off, w, 0.16, d, col, 0.7, '#8f9da8', { k: 1, u: 2, v: 1 });
     if (k.has(0.5)) k.stack(x + w * 0.25, y + 0.06, z - 0.1, 0.14);
     k.box(x, 0.232, z + off + d / 2 + 0.008, w * 0.98, 0.018, 0.018, k.pick(L.trim));
-    if (shop) k.box(x, 0.185, z + off + d / 2 + 0.05, w * 0.86, 0.016, 0.1, k.pick(SIGN));
+    if (shop) blind(k, x, 0.167, z + off + d / 2, w * 0.86, k.pick(SIGN), k.has(0.5) ? '#f4efe2' : undefined);
     else door(k, x - w * 0.2, z + off + d / 2);
     if (k.has(0.4))
       k.box(x, 0.26 + FH, z + off + d / 2 + 0.018, 0.1, 0.018, 0.03, '#8a6a48').thing(
@@ -494,7 +497,7 @@ export function oddTower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boo
     win: { k: 3, u: 4, v: 1 },
     top: a.green ? '#8dbb62' : '#d6d9d6',
   });
-  k.box(0, 0.17, 0.48, 0.34, 0.016, 0.12, trim);
+  porch(k, 0, 0.43, 0.34, trim, 0.18);
   const y0 = 0.22,
     n = f - 1,
     H = n * fh;
@@ -693,85 +696,122 @@ export function oddShop(k: Raw, L: Look, form: OddShop) {
 export function oddWorks(k: Raw, b: BuildingDTO): number[][] | null {
   if (!k.has(0.5)) return null;
   const form = k.pick(['tanks', 'boxes', 'brewery', 'halls']),
-    tops: number[][] = [],
-    chimney = (x: number, z: number, h: number, c: C) => {
-      k.cyl(x, 0.02, z, 0.05, 0.036, h, c, 8).cyl(x, 0.02 + h * 0.86, z, 0.043, 0.042, 0.05, '#ffffff', 8);
-      tops.push([x, h + 0.04, z]);
-    };
+    tops: number[][] = [];
   k.plot('#b9b4a8');
   if (form === 'tanks') {
+    // Three tanks inside the low wall that would hold a leak, the pipes between them, and the pump house.
+    for (const [x, z, w, d] of [
+      [0, -0.445, 0.92, 0.018],
+      [0, 0.06, 0.92, 0.018],
+      [-0.451, -0.19, 0.018, 0.5],
+      [0.451, -0.19, 0.018, 0.5],
+    ])
+      k.box(x, 0.02, z, w, 0.03, d, '#a9a89e');
+    const h = 0.22 + b.lv * 0.05,
+      band = k.pick(SIGN);
     for (const [x, z, r] of [
-      [-0.24, -0.22, 0.2],
-      [0.24, -0.24, 0.17],
-      [-0.26, 0.22, 0.15],
+      [-0.27, -0.24, 0.16],
+      [0.08, -0.24, 0.15],
+      [0.34, -0.12, 0.09],
     ]) {
-      const h = 0.22 + b.lv * 0.05;
-      k.cyl(x, 0.02, z, r, r, h, '#eceeea', 14, { top: '#d5d9d6' }).cyl(
-        x,
-        0.02 + h * 0.6,
-        z,
-        r + 0.004,
-        r + 0.004,
-        0.03,
-        k.pick(SIGN),
-        14,
-      );
-      k.box(x + r * 0.95, 0.02, z, 0.02, h + 0.03, 0.04, '#8b979d');
+      k.cyl(x, 0.02, z, r, r, h, '#eceeea', 20).cyl(x, 0.02 + h, z, r + 0.003, 0.01, r * 0.16, '#d5d9d6', 20);
+      k.cyl(x, 0.02 + h * 0.62, z, r + 0.002, r + 0.002, 0.03, band, 20);
+      for (const t of [0.02, 0.3, 0.98]) k.cyl(x, 0.02 + h * t, z, r + 0.003, r + 0.003, 0.004, '#c3cacb', 20);
+      // Ladder, and the rail round the roof.
+      for (const s of [-1, 1]) k.box(x + s * 0.01, 0.02, z + r + 0.006, 0.003, h + 0.03, 0.003, '#59636a');
+      for (let i = 0; i < h / 0.035; i++) k.box(x, 0.035 + i * 0.035, z + r + 0.006, 0.02, 0.0025, 0.0025, '#59636a');
+      for (let i = 0; i < 10; i++)
+        k.box(
+          x + Math.sin(i * 0.628) * r * 0.97,
+          0.02 + h,
+          z + Math.cos(i * 0.628) * r * 0.97,
+          0.003,
+          0.03,
+          0.003,
+          '#d9a53a',
+        );
+      // Each one drains into the main at the foot of the wall.
+      k.box(x, 0.052, (z + r + 0.1) / 2, 0.016, 0.016, 0.1 - z - r, '#d9a53a');
+      k.cyl(x, 0.068, 0.025, 0.003, 0.003, 0.014, '#59636a', 7).cyl(x, 0.082, 0.025, 0.012, 0.012, 0.003, '#c8433a', 9);
     }
-    k.box(0, 0.1, 0.0, 0.7, 0.02, 0.02, '#d9a53a').box(0.06, 0.1, 0.1, 0.02, 0.02, 0.6, '#d9a53a');
-    k.box(0.27, 0.02, 0.26, 0.3, 0.17, 0.22, '#a5afb4', { win: { k: 5, u: 3, v: 1 }, top: '#8d979c' });
-    if (b.lv > 1) chimney(0.42, 0.02, 0.8 + b.lv * 0.12, '#c98a70');
+    k.box(0.04, 0.052, 0.1, 0.62, 0.018, 0.018, '#d9a53a');
+    for (const x of [-0.2, 0.05, 0.3]) k.box(x, 0.02, 0.1, 0.012, 0.034, 0.024, '#59636a');
+    k.box(0.27, 0.02, 0.25, 0.3, 0.17, 0.2, '#a5afb4', { win: { k: 5, u: 3, v: 1 }, top: '#8d979c' });
+    k.rim(0.27, 0.19, 0.25, 0.31, 0.21, '#8b979d', 0.018, 0.012);
+    gate(k, 0.27, 0.35, 0.095, 0.125, '#3b7a9e');
+    if (b.lv > 1) chimney(k, tops, 0.41, -0.38, 0.8 + b.lv * 0.12, '#c98a70');
   } else if (form === 'boxes') {
     const C = ['#c8543f', '#3b7a9e', '#d9a53a', '#5d8a56', '#e6ebee', '#7a4a6a'];
     for (let r = 0; r < 4; r++)
       for (let i = 0; i < 2; i++) {
         const n = 1 + ((k.r() * (1 + b.lv)) | 0);
-        for (let q = 0; q < n; q++)
-          k.box(-0.24 + i * 0.31, 0.02 + q * 0.09, -0.38 + r * 0.14, 0.28, 0.085, 0.1, k.pick(C));
+        for (let q = 0; q < n; q++) box(k, -0.24 + i * 0.31, 0.02 + q * 0.092, -0.38 + r * 0.14, k.pick(C));
       }
-    // Gantry over the piles.
-    for (const x of [-0.42, 0.24]) k.box(x, 0.02, -0.17, 0.03, 0.5, 0.05, '#e8a321');
-    k.box(-0.09, 0.5, -0.17, 0.72, 0.04, 0.06, '#e8a321').box(-0.2, 0.42, -0.17, 0.07, 0.08, 0.08, '#59636a');
-    k.box(0.2, 0.02, 0.3, 0.42, 0.18, 0.24, '#93a3ae', { win: { k: 5, u: 4, v: 1 }, top: '#8d979c' });
+    // Gantry over the piles: braced legs on rails, a beam in two girders, the trolley and its spreader.
+    const Y = '#e8a321';
+    for (const x of [-0.42, 0.24]) {
+      k.box(x, 0.02, -0.17, 0.02, 0.006, 0.6, '#59636a').box(x, 0.026, -0.17, 0.03, 0.022, 0.3, Y);
+      for (const s of [-1, 1])
+        k.box(x, 0.048, -0.17 + s * 0.11, 0.02, 0.46, 0.022, Y).cyl(
+          x,
+          0.026,
+          -0.17 + s * 0.13,
+          0.012,
+          0.012,
+          0.006,
+          '#2b2f33',
+          9,
+        );
+      k.box(x, 0.3, -0.17, 0.014, 0.014, 0.2, Y).box(x, 0.49, -0.17, 0.03, 0.03, 0.26, Y);
+    }
+    for (const s of [-1, 1]) k.box(-0.09, 0.515, -0.17 + s * 0.05, 0.76, 0.03, 0.016, Y);
+    k.box(-0.2, 0.547, -0.17, 0.07, 0.03, 0.13, '#59636a').box(-0.2, 0.505, -0.17, 0.05, 0.04, 0.05, '#dfe6ea');
+    for (const s of [-1, 1]) k.box(-0.2 + s * 0.05, 0.42, -0.17, 0.002, 0.13, 0.002, '#2b2f33');
+    k.box(-0.2, 0.408, -0.17, 0.26, 0.012, 0.09, Y);
+    k.box(0.2, 0.02, 0.32, 0.42, 0.18, 0.22, '#93a3ae', { win: { k: 5, u: 4, v: 1 }, top: '#8d979c' });
+    k.rim(0.2, 0.2, 0.32, 0.43, 0.23, '#7f8a92', 0.018, 0.012);
+    wicket(k, 0.095, 0.43, '#2f5d50');
   } else if (form === 'brewery') {
     const c = k.pick(['#b46a4c', '#a35d4a', '#c49a62']),
       h = 0.36 + b.lv * 0.06;
     k.box(-0.14, 0.02, -0.12, 0.56, h, 0.5, c, { win: { k: 1, u: 4, v: 2 } });
-    k.gable(-0.14, 0.02 + h, -0.12, 0.58, 0.16, 0.54, '#7d8f86', c);
-    for (let i = 0; i < 3; i++)
-      k.cyl(0.32, 0.02, -0.3 + i * 0.2, 0.08, 0.08, 0.3, '#c9804a', 12).cyl(
-        0.32,
-        0.32,
-        -0.3 + i * 0.2,
-        0.08,
-        0.02,
-        0.07,
-        '#d9935a',
-        12,
-      );
-    for (let i = 0; i < 6; i++)
-      k.cyl(-0.36 + (i % 3) * 0.085, 0.02, 0.28 + ((i / 3) | 0) * 0.09, 0.036, 0.036, 0.08, '#9b7450', 8);
-    if (b.lv > 1) chimney(-0.32, -0.3, 0.95, c);
+    pitched(k, -0.14, 0.02 + h, -0.12, 0.56, 0.16, 0.5, '#7d8f86', c);
+    gate(k, -0.21, 0.13, 0.13, 0.15, '#2f5d50');
+    for (let i = 0; i < 3; i++) k.thing('vat', 0.32, -0.3 + i * 0.2);
+    for (let i = 0; i < 6; i++) k.thing('keg', -0.36 + (i % 3) * 0.085, 0.28 + ((i / 3) | 0) * 0.09, undefined, i);
+    if (b.lv > 1) chimney(k, tops, -0.36, -0.42, 0.95, c);
   } else {
     // Vaulted sheds side by side.
-    const n = 3,
-      w = 0.27,
-      c = k.pick(['#8fa3ad', '#7d8f86', '#c9b79a', '#a5afb4']);
-    for (let i = 0; i < n; i++) {
-      const x = -0.29 + i * 0.29,
-        h = 0.14 + b.lv * 0.04,
-        N = 6,
-        P = (t: number, z: number) => [x + Math.cos(t) * (w / 2), 0.02 + h + Math.sin(t) * 0.11, z];
-      k.box(x, 0.02, -0.08, w, h, 0.66, c, { win: { k: 5, u: 2, v: 1, d: 5 } });
-      for (let q = 0; q < N; q++) {
-        const a = (q / N) * Math.PI,
-          e = ((q + 1) / N) * Math.PI;
-        k.face([P(a, 0.25), P(a, -0.41), P(e, -0.41), P(e, 0.25)], q % 3 ? '#a5afb4' : '#8f9aa0');
-        k.face([P(a, 0.25), P(e, 0.25), [x, 0.02 + h, 0.25]], c);
-      }
-      k.box(x, 0.02, 0.258, 0.16, 0.13, 0.014, ['#d9a53a', '#3b7a9e', '#c8543f'][i]);
+    const c = k.pick(['#8fa3ad', '#7d8f86', '#c9b79a', '#a5afb4']);
+    for (let i = 0; i < 3; i++) {
+      const x = -0.29 + i * 0.29;
+      vaulted(
+        k,
+        x,
+        -0.41,
+        0.25,
+        0.26,
+        0.15 + b.lv * 0.04,
+        c,
+        i % 2 ? '#a5afb4' : '#8f9aa0',
+        ['#d9a53a', '#3b7a9e', '#c8543f'][i],
+      );
+      if (k.has(0.6)) k.thing(k.pick(['pallet', 'planks', 'reel'] as const), x, 0.41);
     }
-    if (b.lv > 1) chimney(0.44, -0.44, 0.8 + b.lv * 0.1, '#eef2f2');
+    if (b.lv > 1) chimney(k, tops, 0.445, -0.44, 0.8 + b.lv * 0.1, '#eef2f2', '#d4493d');
   }
   return tops;
+}
+/** A freight container of twenty feet: corner posts, ribs, doors with their bars. */
+function box(k: Raw, x: number, y: number, z: number, c: C) {
+  const [w, h, d] = [0.28, 0.088, 0.1],
+    P = '#4b545a';
+  k.box(x, y + 0.003, z, w - 0.008, h - 0.006, d - 0.008, c);
+  for (const s of [-1, 1]) {
+    for (const e of [-1, 1]) k.box(x + s * (w / 2 - 0.004), y, z + e * (d / 2 - 0.004), 0.008, h, 0.008, c);
+    for (let i = 0; i < 9; i++)
+      k.box(x + (i - 4) * 0.029, y + 0.01, z + s * (d / 2 - 0.003), 0.012, h - 0.02, 0.004, c);
+    k.box(x + w / 2 - 0.003, y + 0.008, z + s * 0.016, 0.003, h - 0.016, 0.003, P);
+  }
+  k.box(x + w / 2 - 0.0035, y + 0.006, z, 0.002, h - 0.012, 0.0015, P);
 }

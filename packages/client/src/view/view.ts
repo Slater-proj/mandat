@@ -584,7 +584,7 @@ if (vWin.z > 0.5) {
   vec3 wall = max(vColor.rgb, vec3(0.004)); float wl = dot(wall, vec3(0.3, 0.59, 0.11)), pot = fract(dot(vColor.rgb, vec3(91.7, 47.3, 73.1)));
   vec3 shutter = shutterOf(vColor.rgb);
   if (kd > 3.5 && kd < 4.5) { float s = step(r.x + 0.02, dx) * step(dx, 0.34) * step(r.y, f.y) * step(f.y, r.z) * (1.0 - far); diffuseColor.rgb = mix(diffuseColor.rgb, shutter, s); }
-  if (kd > 2.5 && kd < 3.5) diffuseColor.rgb = board(diffuseColor.rgb, c, f, far, house);
+  if (kd > 2.5 && kd < 3.5) diffuseColor.rgb = board(diffuseColor.rgb, c, f, fw, house);
   vec3 glass = kd > 2.5 && kd < 3.5 ? mix(vec3(0.30, 0.34, 0.36), vec3(0.85, 0.74, 0.5), rn * 0.6) : mix(vec3(0.10, 0.17, 0.25), vec3(0.34, 0.50, 0.62), f.y * 0.55 + rn * 0.35);
   if (kd > 1.5 && kd < 2.5) glass = mix(glass, dot(glass, vec3(0.3, 0.59, 0.11)) * mix(vec3(1.0), vec3(wall.r, wall.g, min(wall.b, wall.g)) / wl, 0.4), 0.2 + pot * 0.6) * mix(0.72, 1.06, smoothstep(0.05, 0.5, wl));
   float fr = (1.0 - smoothstep(r.x + 0.055, r.x + 0.055 + fw.x, dx)) * smoothstep(r.y - 0.075 - fw.y, r.y - 0.075, f.y) * (1.0 - smoothstep(r.z + 0.05, r.z + 0.05 + fw.y, f.y)) * (1.0 - far);

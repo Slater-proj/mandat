@@ -8,7 +8,7 @@ import { boat } from './boats.ts';
 import { civic, faces } from './civic.ts';
 import { estate, hasPlan } from './estates.ts';
 import { coach, finely, utility } from './fleet.ts';
-import { garden, SMALL } from './foliage.ts';
+import { clipped, garden, SMALL } from './foliage.ts';
 import { hall } from './halls.ts';
 import { institution } from './institutions.ts';
 import { ride } from './leisure.ts';
@@ -274,7 +274,16 @@ export class Kit {
   /** Ornamental tree: balls with radiating normals, hence soft foliage. See `garden` for its form. */
   tree(x: number, z: number, s = 1, c: C = '#5b9a4a', y = 0) {
     const from = this.w.length;
-    this.cyl(x, y, z, 0.015 * s, 0.01 * s, 0.13 * s, '#5f4934', 5);
+    this.cyl(x, y, z, 0.021 * s, 0.0125 * s, 0.035 * s, '#5f4934', 8).cyl(
+      x,
+      y + 0.035 * s,
+      z,
+      0.0125 * s,
+      0.0095 * s,
+      0.1 * s,
+      '#5f4934',
+      8,
+    );
     const H = y + 0.19 * s;
     col.set(c);
     for (const [a, up, d, R, tall, fine] of garden(x, z, s)) {
@@ -299,6 +308,30 @@ export class Kit {
     }
     for (let i = from + 2; i < this.w.length; i += 3) this.w[i] = TREE;
     this.trees.push(x, y, z, s, col.r, col.g, col.b);
+    return this;
+  }
+  /** A clipped hedge, `w` by `d`: rounded, leafy, never a green brick. */
+  hedge(x: number, z: number, w: number, h: number, d: number, c: C, y = 0.02) {
+    const from = this.w.length,
+      long = Math.max(w, d),
+      n = Math.max(1, Math.round(long / 0.07));
+    col.set(c);
+    for (const [v, own] of clipped(x, z, w, h, d, 0.09))
+      for (const i of [0, 1, 2, 0, 2, 3]) {
+        const l = Math.hypot(own[i][0], own[i][1], own[i][2]),
+          q = 0.78 + 0.27 * Math.min(1, v[i][1] / h);
+        this.p.push(v[i][0], v[i][1] + y, v[i][2]);
+        this.n.push(own[i][0] / l, own[i][1] / l, own[i][2] / l);
+        this.c.push(col.r * q, col.g * q, col.b * q);
+        this.g.push(-10);
+        this.w.push(...this.cur);
+      }
+    // From the ground, real leaves take its place.
+    for (let i = from + 2; i < this.w.length; i += 3) this.w[i] = TREE;
+    for (let i = 0; i < n; i++) {
+      const at = ((i + 0.5) / n - 0.5) * (long - 0.03);
+      this.trees.push(w > d ? x + at : x, y - 0.005, w > d ? z : z + at, -h * 5.4, col.r, col.g, col.b);
+    }
     return this;
   }
   /** Flat roof rim. */

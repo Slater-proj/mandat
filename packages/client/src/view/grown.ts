@@ -5,6 +5,7 @@
  */
 import type { BuildingDTO } from '@mandat/shared';
 import type { Around, Look, Raw } from './build.ts';
+import { blind, porch } from './millwork.ts';
 
 const FLOOR = 0.2,
   SIGN = ['#d8433b', '#1f6f8b', '#e8a321', '#2f7d57', '#7a4a9c', '#e2683c', '#c23a6b'],
@@ -171,20 +172,8 @@ export function grown(k: Raw, b: BuildingDTO, L: Look, a: Around, shop: boolean,
   // Way in, sign, and what stands on the pavement.
   if (shop) {
     const c = k.pick(SIGN);
-    k.box(lead.x, 0.2, z + 0.05, lead.w * 0.9, 0.016, 0.1, c).box(
-      lead.x,
-      0.215,
-      z + 0.012,
-      lead.w * 0.5,
-      0.05,
-      0.014,
-      c,
-      { glow: 0.6 },
-    );
-  } else {
-    k.box(lead.x, 0.02, z + 0.006, 0.09, 0.15, 0.014, k.pick(['#7b4a32', '#2f5d50', '#30455e', '#8c2f2f']));
-    k.box(lead.x, 0.18, z + 0.04, 0.16, 0.014, 0.08, trim);
-  }
+    blind(k, lead.x, 0.02 + FLOOR * 0.735, z, lead.w * 0.86, c, k.has(0.5) ? '#f4efe2' : c);
+  } else porch(k, lead.x, z, 0.18, trim, 0.08);
   for (let i = 0; i < 2 + a.green; i++) {
     const x = k.rng(-0.42, 0.42),
       y = k.rng(-0.42, 0.42);
