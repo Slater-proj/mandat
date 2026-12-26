@@ -36,6 +36,38 @@ describe('ruisseaux', () => {
       expect(w.places.some((p) => p.pools)).toBe(false);
     }
   });
+  it('la vallée descend toujours, de la source à l’embouchure', () => {
+    for (const kind of ['alps', 'isles', 'volcano'] as const) {
+      const w = createWorld(7, 160, kind);
+      for (const r of w.rills) {
+        let low = 99;
+        for (const i of cells(r.line)) {
+          if (w.height[i] < WATER) low = 99;
+          else {
+            expect(w.height[i]).toBeLessThanOrEqual(low);
+            low = w.height[i];
+          }
+        }
+      }
+    }
+  });
+  it('des maisons partout sur les berges : aucun lit ne passe dessous ni entre deux murs qui se touchent', () => {
+    const w = createWorld(7, 160, 'alps');
+    let made = 0;
+    for (let q = 0; q < 200; q++) {
+      const l = w.rills[q % w.rills.length].line,
+        k = 2 * w.rng.int(0, (l.length >> 1) - 3),
+        [x, y] = [Math.round(l[k]) + w.rng.int(-2, 2), Math.round(l[k + 1]) + w.rng.int(-2, 2)];
+      if (!inMap(x - 2, y - 2) || !inMap(x + 2, y + 2) || w.at[idx(x, y)] || w.height[idx(x, y)] < WATER) continue;
+      w.addBuilding(1, 'park', x, y, 1);
+      w.bVersion++;
+      rills(w);
+      made++;
+    }
+    expect(made).toBeGreaterThan(60);
+    const under = w.places.flatMap((p) => (p.line ? cells(p.line).filter((i) => w.at[i]) : []));
+    expect(under).toEqual([]);
+  });
   it('un lit bouché : l’eau contourne l’obstacle et rejoint une rivière, un lac ou la mer', () => {
     for (const kind of ['alps', 'massif', 'volcano'] as const) {
       const w = createWorld(11, 160, kind),

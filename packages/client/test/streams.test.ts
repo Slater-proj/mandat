@@ -21,6 +21,39 @@ describe('ruisseaux', () => {
   });
 });
 
+describe('ruisseaux entre les murs', () => {
+  it('le dessin contourne les maisons comme le lit, et l’eau ne remonte jamais', () => {
+    const places = S.places,
+      line = [20, 40, 21, 40, 22, 40, 23, 41, 24, 41, 25, 41, 26, 40, 27, 40, 28, 40, 29, 41, 30, 42, 31, 42, 32, 42];
+    S.road.fill(0);
+    S.at.fill(0);
+    S.h.fill(9);
+    for (const [x, y] of [
+      [23, 40],
+      [24, 40],
+      [25, 40],
+      [24, 42],
+      [27, 41],
+      [28, 41],
+      [29, 42],
+      [30, 41],
+    ])
+      S.at[idx(x, y)] = 7;
+    S.places = [{ k: 'stream', name: '', x: 20, y: 40, line } as never];
+    // Ground with bumps right across the bed.
+    const bumpy = (x: number) => 3 - x * 0.03 + Math.sin(x * 2.3) * 0.12,
+      w = new Ways(bumpy, bumpy, () => new T.MeshBasicMaterial()),
+      s = new Streams(new T.Scene());
+    w.survey();
+    s.build(bumpy, w);
+    const { far, walls, climbs } = s.audit();
+    expect(far).toBeGreaterThan(10);
+    expect(walls).toEqual([]);
+    expect(climbs).toEqual([]);
+    S.at.fill(0);
+    S.places = places;
+  });
+});
 describe('ponts sur les ruisseaux', () => {
   const flat = () => 3,
     // A brook running east along y = 40, straight enough to count what crosses it.

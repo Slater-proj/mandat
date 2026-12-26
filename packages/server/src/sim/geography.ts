@@ -390,6 +390,8 @@ export function course(
   keep: (i: number) => number,
   /** A brook hugs the slope: its way is worth a detour only for a hollow. */
   far = 1e9,
+  /** What it costs to slip across a corner, from one cell to another. */
+  slip: (i: number, j: number) => number = () => 0,
 ) {
   const cost = new Float32Array(CELLS).fill(1e9),
     back = new Int32Array(CELLS).fill(-1),
@@ -414,7 +416,8 @@ export function course(
             cost[i] +
             // Water does not climb. Where it must, it has dug a gorge, and that took ages.
             Math.max(0, f[j] - f[i]) * 14 +
-            (a && b ? 1.42 : 1) * (1 + Math.max(0, f[j] - WATER) * 0.35 + bumps[j] + edge + keep(j));
+            (a && b ? 1.42 : 1) * (1 + Math.max(0, f[j] - WATER) * 0.35 + bumps[j] + edge + keep(j)) +
+            (a && b ? slip(i, j) : 0);
         if (c >= cost[j]) continue;
         cost[j] = c;
         back[j] = i;

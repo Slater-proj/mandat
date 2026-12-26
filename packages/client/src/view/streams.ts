@@ -28,6 +28,64 @@ function resample(line: number[]): number[] {
   const c = new T.CatmullRomCurve3(p, false, 'centripetal');
   return c.getSpacedPoints(Math.max(3, Math.round(c.getLength() / 1.5))).flatMap((q) => [q.x, q.z]);
 }
+/** Where the water of a lake lies, below the step it fills up to. */
+const still = (step: number) => lift(step - 0.35);
+/** Room a stream wants between its line and a wall, in cells. */
+const ROOM = 0.34;
+/** How far the nearest building is from a point, up to one cell; 0 inside. */
+export function spare(x: number, z: number): number {
+  let far = 1;
+  const [X, Z] = [Math.floor(x), Math.floor(z)];
+  for (let b = -1; b <= 1; b++)
+    for (let a = -1; a <= 1; a++) {
+      if (!inMap(X + a, Z + b) || !S.at[idx(X + a, Z + b)]) continue;
+      const [u, v] = [Math.max(X + a - x, x - X - a - 1, 0), Math.max(Z + b - z, z - Z - b - 1, 0)];
+      far = Math.min(far, Math.hypot(u, v));
+    }
+  return far;
+}
+/** Moves a point out of any building, and `room` away from its walls. */
+function clear(p: T.Vector3, room: number) {
+  const [X, Z] = [Math.floor(p.x), Math.floor(p.z)],
+    full = (a: number, b: number) => inMap(X + a, Z + b) && S.at[idx(X + a, Z + b)] > 0;
+  if (full(0, 0)) {
+    // Inside: out by the nearest side that is free.
+    const [u, v] = [p.x - X, p.z - Z],
+      [way] = (
+        [
+          [u, -1, 0],
+          [1 - u, 1, 0],
+          [v, 0, -1],
+          [1 - v, 0, 1],
+        ] as const
+      )
+        .filter(([, a, b]) => !full(a, b))
+        .sort((a, b) => a[0] - b[0]);
+    if (!way) return;
+    p.x += way[1] * (way[0] + 0.01);
+    p.z += way[2] * (way[0] + 0.01);
+    return clear(p, room);
+  }
+  for (const [a, b] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+    [1, 1],
+    [1, -1],
+    [-1, 1],
+    [-1, -1],
+  ]) {
+    if (!full(a, b)) continue;
+    const u = a ? p.x - (X + (a > 0 ? 1 : 0)) : 0,
+      v = b ? p.z - (Z + (b > 0 ? 1 : 0)) : 0,
+      d = Math.hypot(u, v);
+    if (d >= room) continue;
+    const k = (room - d) / (d || 1);
+    p.x += (d ? u : -a) * k;
+    p.z += (d ? v : -b) * k;
+  }
+}
 /** One course as drawn, and where its water goes. */
 interface Course {
   pts: T.Vector3[];
@@ -37,6 +95,8 @@ interface Course {
   meet: number;
   /** Water brought by others, by point. */
   fed: Map<number, number>;
+  /** Level of what comes in, by point: it lies at least as low there. */
+  caps: Map<number, number>;
 }
 /** What the slopes give on the way: one measure for the spring, one more every fourteen cells. */
 const seep = (points: number) => 1 + (points * STEP) / 14;
@@ -141,6 +201,40 @@ export class Streams {
   private beds = new Uint8Array((MAP * PIT) ** 2);
   /** Bridges drawn, for the tests and the curious. */
   bridges = 0;
+  /** Every stream as it is drawn: its line, its level, half its width. */
+  private runs: { pts: T.Vector3[]; y: number[]; w: number[] }[] = [];
+  private ponds = new Map<number, number>();
+  /** What water must never do: cross a building, or run uphill. Lengths in cells, and the places where it happens. */
+  audit() {
+    const walls: string[] = [],
+      climbs: string[] = [];
+    let far = 0;
+    for (const { pts, y, w } of this.runs) {
+      let low = 99;
+      pts.forEach((p, i) => {
+        const c = idx(Math.floor(p.x), Math.floor(p.z));
+        // Under a lake or the sea there is nothing to see.
+        if (!inMap(Math.floor(p.x), Math.floor(p.z)) || this.ponds.has(c) || y[i] < SEA + 0.05) {
+          low = 99;
+          return;
+        }
+        far += STEP;
+        const b = pts[Math.min(pts.length - 1, i + 1)],
+          a = pts[Math.max(0, i - 1)],
+          l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        if (
+          [-1, 0, 1].some((s) => {
+            const [X, Z] = [p.x - ((b.z - a.z) / l) * s * w[i], p.z + ((b.x - a.x) / l) * s * w[i]].map(Math.floor);
+            return inMap(X, Z) && S.at[idx(X, Z)];
+          })
+        )
+          walls.push(`${p.x.toFixed(1)},${p.z.toFixed(1)}`);
+        if (y[i] > low + 0.02) climbs.push(`${p.x.toFixed(1)},${p.z.toFixed(1)}:${(y[i] - low).toFixed(2)}`);
+        low = Math.min(low, y[i]);
+      });
+    }
+    return { far: Math.round(far), walls, climbs };
+  }
   /** Quarters of a cell with water in them. */
   private water = new Set<number>();
   /** Does water run here? Nothing takes root in it. */
@@ -211,13 +305,17 @@ void main() {
       run: number[] = [],
       ix: number[] = [];
     this.water.clear();
+    this.runs.length = 0;
     this.beds.fill(0);
     const stones = new Stones(0, 0, 0, [1, 0], [0, 1]);
     this.bridges = 0;
+    const ponds = (this.ponds = new Map(
+      S.places.flatMap((p) => (p.pools ?? []).flatMap(([l, ...i]) => i.map((q) => [q, still(l)]))),
+    ));
     const all: Course[] = [],
       raw: number[][] = [];
     for (const place of S.places) {
-      if (!place.line) continue;
+      if (!place.line || place.line.length < 4) continue;
       // The server draws the oldest first: a tributary always finds the bed it ends in already there.
       const [ex, ez] = place.line.slice(-2),
         host = raw.findIndex((l) => l.some((v, k) => !(k & 1) && Math.hypot(v - ex, l[k + 1] - ez) < 0.05)),
@@ -245,11 +343,13 @@ void main() {
         turn += 1.1 + swing(seed + i * 3.7) * 1.2;
         const want = Math.sin(turn) * (0.22 + flat * 0.26) * ends;
         // Between here and there, water takes the lowest way.
-        let s = want,
+        let s = 0,
           low = 1e9;
-        for (const q of [0.25, 0.6, 1, 1.35]) {
-          const h = ground(x - (dz / l) * want * q, z + (dx / l) * want * q) - q * 0.02;
-          if (h < low) {
+        for (const q of [0, 0.25, 0.6, 1, 1.35]) {
+          const [u, v] = [x - (dz / l) * want * q, z + (dx / l) * want * q],
+            h = ground(u, v) - q * 0.02;
+          // Never up the side of its valley, nor into somebody's garden.
+          if (h < low && (!q || spare(u, v) > ROOM)) {
             low = h;
             s = want * q;
           }
@@ -271,13 +371,28 @@ void main() {
       const curve = new T.CatmullRomCurve3(knots, false, 'centripetal'),
         n = Math.max(2, Math.ceil(curve.getLength() / STEP)),
         pts = curve.getSpacedPoints(n);
+      // A curve cuts the corners its cells go around.
+      for (let t = 0; t < 3 && pts.some((p) => spare(p.x, p.z) < 0.24); t++) {
+        for (const p of pts) clear(p, 0.26);
+        const was = pts.map((p) => p.clone());
+        if (t < 2)
+          for (let i = 1; i < n; i++)
+            pts[i].lerpVectors(was[i - 1], was[i + 1], 0.5).lerp(was[i], spare(was[i].x, was[i].z) < 0.5 ? 0.4 : 1);
+      }
       raw.push(place.line);
-      all.push({ pts, seed, into, meet, fed: new Map() });
+      all.push({ pts, seed, into, meet, fed: new Map(), caps: new Map() });
     }
     // Downstream, every bed knows what it carries.
     for (let i = all.length - 1; i >= 0; i--) {
       const c = all[i];
-      c.into?.fed.set(c.meet, (c.into.fed.get(c.meet) ?? 0) + total(c));
+      if (!c.into) continue;
+      c.into.fed.set(c.meet, (c.into.fed.get(c.meet) ?? 0) + total(c));
+      let low = 99;
+      c.pts.forEach((p, k) => {
+        const y = ground(p.x, p.z);
+        low = y < SEA + 0.03 ? 99 : Math.min(low, y - 0.09, c.caps.get(k) ?? 99);
+      });
+      c.into.caps.set(c.meet, Math.min(c.into.caps.get(c.meet) ?? 99, low));
     }
     // Water as it is drawn, for those that end in it.
     const drawn = new Map<Course, { y: number[]; w: number[] }>();
@@ -287,11 +402,18 @@ void main() {
         ys: number[] = [],
         ws: number[] = [];
       drawn.set(course, { y: ys, w: ws });
+      this.runs.push({ pts, y: ys, w: ws });
       // Where others come in, the bank is open.
       const mouths = all
         .filter((c) => c.into === course)
         .map((c) => ({ at: c.meet, tail: c.pts.slice(-12), w: breadth(total(c)) }));
+      // Between two walls the bed gets narrower, little by little.
+      const tight = pts.map((p) => Math.max(0.04, spare(p.x, p.z) * 0.66 - 0.05));
+      for (let i = 1; i <= n; i++) tight[i] = Math.min(tight[i], tight[i - 1] + STEP * 0.3);
+      for (let i = n; i > 0; i--) tight[i - 1] = Math.min(tight[i - 1], tight[i] + STEP * 0.3);
       let was = -1,
+        /** Lowest the water has been: it never climbs back. */
+        low = 99,
         out = 0,
         flow = 0,
         got = 0,
@@ -318,8 +440,10 @@ void main() {
         const fall = Math.min(1, Math.max(0, ground(a.x, a.z) - ground(b.x, b.z)) / l / 0.7),
           // The first steps are a trickle; it swells with every brook it meets, and opens at its mouth.
           mouth = into ? 0 : Math.max(0, 1 - (Math.max(0, n - i - 1.6 / STEP) * STEP) / 2.5),
-          w =
+          w = Math.min(
+            tight[i],
             breadth(seep(i) + flow) * (0.85 + Math.sin(i * STEP * 1.72 + seed) * 0.16) * (1 + mouth * 0.75 + out * 0.5),
+          ),
           // A spring starts level with the grass, and so does a mouth with the sea.
           deep = depth(w) * Math.min(1, (i * STEP) / 0.7) * Math.min(1, Math.max(0, (y - SEA - 0.05) / 0.22)),
           e = 0.09 * fall,
@@ -328,8 +452,13 @@ void main() {
             fall < 0.15
               ? ground(x, z)
               : Math.max(ground(x, z), ground(x - e, z), ground(x + e, z), ground(x, z - e), ground(x, z + e)),
-          sunk = deep > 0.045;
-        let level = sunk ? y - deep : Math.max(SEA + 0.008, top(p.x, p.z) + 0.03 + fall * 0.05);
+          pond = ponds.get(c);
+        let level = deep > 0.045 ? y - deep : Math.max(SEA + 0.008, top(p.x, p.z) + 0.03 + fall * 0.05);
+        // Water never climbs: through a bump, or a bank thrown up for a street, it cuts a deeper bed.
+        if (y < SEA + 0.03) low = 99;
+        else if (pond !== undefined) low = Math.max(level, pond);
+        else low = level = Math.max(SEA + 0.008, Math.min(level, low, course.caps.get(i) ?? 99));
+        const sunk = y - level > 0.045;
         if (host && toEnd < lap + 0.3) {
           const t = Math.min(1, (lap + 0.3 - toEnd) / 0.3),
             to = host.y[meet] ?? level;
@@ -404,7 +533,7 @@ void main() {
     this.mesh.geometry.dispose();
     this.mesh.geometry = q;
   }
-  /** Cuts the ground between two points of a bed, as `uni.pit` wants it. */
+  /** Cuts the ground between two points of a bed, as `uni.pit` wants it. Never under a building. */
   private open(a: T.Vector3, b: T.Vector3, half: number) {
     const n = MAP * PIT,
       cell = (v: number) => Math.max(0, Math.min(n - 1, Math.floor(v * PIT))),
@@ -416,7 +545,8 @@ void main() {
         const [x, z] = [(i + 0.5) / PIT - a.x, (j + 0.5) / PIT - a.z],
           t = Math.min(1, Math.max(0, (x * ux + z * uz) / l)),
           v = 128 + (half - Math.hypot(x - ux * t, z - uz * t)) * PIT * 64;
-        if (v > this.beds[j * n + i]) this.beds[j * n + i] = Math.min(255, v);
+        if (v > this.beds[j * n + i] && !S.at[idx(Math.floor(i / PIT), Math.floor(j / PIT))])
+          this.beds[j * n + i] = Math.min(255, v);
       }
   }
   /** One face of a bridge: a wall of stone along the edge of the street, its arches over the water, and a parapet. */
@@ -504,7 +634,7 @@ void main() {
   private lakes(pos: number[], run: number[], ix: number[]) {
     for (const place of S.places)
       for (const [step, ...cells] of place.pools ?? []) {
-        const y = lift(step - 0.35),
+        const y = still(step),
           low = new Set(cells),
           all = new Set(cells);
         // One more cell all around, where the ground rises above it.

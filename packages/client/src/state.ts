@@ -868,7 +868,8 @@ function receive(m: ServerMsg) {
     case 'places':
       S.places = m.places;
       S.courses++;
-      fire('map');
+      // No cell has changed: only names, and the way the water goes.
+      fire('map', { cells: [], rm: [], up: [] });
       break;
     case 'wild':
       S.wild = m.wild;

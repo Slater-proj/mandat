@@ -38,6 +38,41 @@ function dense(l: number[]): number[] {
   return out;
 }
 const cells = (l: number[]) => Array.from({ length: l.length >> 1 }, (_, k) => cell(l[k * 2], l[k * 2 + 1]));
+/** Steepest side of a valley, in steps of height per cell. */
+const BANK = 2;
+/**
+ * Streams wear their valleys down: each bed only ever goes down, from the spring to the sea, and the ground on both sides
+ * leans towards it. Those that join another one are settled first, for it has to be at least as low where they meet.
+ */
+export function wear(places: PlaceDTO[], height: { [i: number]: number }, can: (i: number) => boolean = () => true) {
+  const lines = places.filter((p) => p.line && p.line.length > 3).map((p) => cells(dense(p.line!))),
+    asked = new Map<number, number>(),
+    dug: number[] = [];
+  for (const l of lines.reverse()) {
+    let low = 99;
+    l.forEach((i, k) => {
+      if (height[i] < WATER) {
+        low = 99;
+        return;
+      }
+      low = Math.max(WATER, Math.min(low, height[i], asked.get(i) ?? 99));
+      if (k === l.length - 1) asked.set(i, low);
+      if (height[i] > low && can(i)) {
+        height[i] = low;
+        dug.push(i);
+      }
+    });
+  }
+  // Its sides slide after it, further and further out.
+  for (let q = 0; q < dug.length; q++)
+    for (const d of [1, -1, MAP, -MAP]) {
+      const i = dug[q],
+        j = i + d;
+      if (j < 0 || j >= CELLS || Math.abs(cx(j) - cx(i)) > 1 || !can(j) || height[j] <= height[i] + BANK) continue;
+      height[j] = height[i] + BANK;
+      dug.push(j);
+    }
+}
 /** First beds of a region. */
 export function beds(places: PlaceDTO[], height: ArrayLike<number>): Rill[] {
   return places.flatMap((p, n) => {
@@ -47,6 +82,9 @@ export function beds(places: PlaceDTO[], height: ArrayLike<number>): Rill[] {
   });
 }
 
+/** From one cell to the next across a corner, between two buildings? */
+const walled = (w: World, a: number, b: number) =>
+  cx(a) !== cx(b) && cy(a) !== cy(b) && !!w.at[idx(cx(a), cy(b))] && !!w.at[idx(cx(b), cy(a))];
 /** Rank of the first point the water cannot pass, or -1. `bed` is NaN where the water has already found a new way. */
 function stopped(w: World, l: number[], bed: number[]): number {
   let low = 99,
@@ -61,19 +99,30 @@ function stopped(w: World, l: number[], bed: number[]): number {
       continue;
     }
     if (k && l[k] !== l[k - 1]) street = w.road[i] || w.rail[i] ? street + 1 : 0;
-    if (k && bed[k] >= 0 && (w.at[i] || street > UNDER || (h > bed[k] && h > low)))
+    if (k && bed[k] >= 0 && (w.at[i] || walled(w, l[k - 1], i) || street > UNDER || (h > bed[k] && h > low)))
       return Math.max(1, street > UNDER ? k - UNDER : k);
     low = Math.min(low, h);
   }
   return -1;
 }
-/** Rounds the corners of a way that goes from cell to cell. Both ends stay where they are. */
-function rounded(path: number[]): number[] {
+/**
+ * Rounds the corners of a way that goes from cell to cell, but never into a building: there it follows the cells, and
+ * turns square rather than squeeze between two walls. Both ends stay where they are.
+ */
+function rounded(w: World, straight: number[]): number[] {
+  const path: number[] = [];
+  for (const i of straight) {
+    const o = path[path.length - 1] ?? i,
+      [a, b] = [idx(cx(o), cy(i)), idx(cx(i), cy(o))];
+    if (cx(o) !== cx(i) && cy(o) !== cy(i) && !!w.at[a] !== !!w.at[b]) path.push(w.at[a] ? b : a);
+    path.push(i);
+  }
   const at = (k: number) => path[Math.min(path.length - 1, Math.max(0, k))];
   return path.flatMap((_, k) => {
     const ends = !k || k === path.length - 1,
       mean = (f: (i: number) => number) => (ends ? f(at(k)) : (f(at(k - 1)) + f(at(k)) * 2 + f(at(k + 1))) / 4);
-    return [Math.round(mean(cx) * 10) / 10, Math.round(mean(cy) * 10) / 10];
+    const [x, y] = [Math.round(mean(cx) * 10) / 10, Math.round(mean(cy) * 10) / 10];
+    return w.at[cell(x, y)] ? [cx(at(k)), cy(at(k))] : [x, y];
   });
 }
 /** Low ground around a cell that water fills when it rises to a step. */
@@ -132,7 +181,11 @@ export function rills(w: World) {
     // Water already on its way down, by cell, with the exact point others may join.
     runs = new Map<number, [number, number]>(),
     ground = Float32Array.from(w.height),
-    keep = (i: number) => (w.at[i] || w.wall[i] ? 70 : w.road[i] || w.rail[i] ? 3 : 0);
+    // Under a building only when there is really no other way, and not right along its walls if it can be helped.
+    keep = (i: number) =>
+      w.at[i] || w.wall[i]
+        ? 400
+        : (w.road[i] || w.rail[i] ? 3 : 0) + ([1, -1, MAP, -MAP].some((d) => w.at[i + d]) ? 2.5 : 0);
   let moved: PlaceDTO | undefined;
   for (const r of w.rills) {
     const p = w.places[r.n];
@@ -173,6 +226,12 @@ export function rills(w: World) {
       }
     };
     if (line !== r.line) cut(r.bed.length);
+    // Somebody lives on the spring: it comes out of the ground a little further down.
+    const born = cells(line).findIndex((i) => !w.at[i]);
+    if (born) {
+      line = born < 0 ? [] : line.slice(born * 2);
+      bed = born < 0 ? [] : bed.slice(born);
+    }
     for (let t = 0; t < 6; t++) {
       const l = cells(line),
         at = stopped(w, l, bed);
@@ -190,6 +249,7 @@ export function rills(w: World) {
         (i) => i !== l[at - 1] && (w.height[i] < WATER || runs.has(i) || after.has(i)),
         keep,
         900,
+        (a, b) => (walled(w, a, b) ? 400 : 0),
       );
       if (path.length < 2) {
         // No way out: it sinks into the ground where it stands.
@@ -198,7 +258,7 @@ export function rills(w: World) {
         break;
       }
       const end = path[path.length - 1],
-        way = rounded(path),
+        way = rounded(w, path),
         back = after.get(end),
         met = runs.get(end);
       if (met) way.splice(-2, 2, ...met);

@@ -935,7 +935,8 @@ export function railway(w: World, c: City, reserve: number): boolean {
     p = near.length && (!alone || near.length < away.length * 2 + 30) ? near : away;
   if (p.length < 4) return false;
   const cost = p.reduce((n, i) => n + (w.rail[i] ? 0 : w.isWater(i) ? COST.railBridge : COST.rail), 0);
-  if (c.money < cost + Math.min(reserve, 4000)) return false;
+  // A station without a single train is money asleep: its first line only leaves the week's wages in the till.
+  if (c.money < cost + Math.min(reserve, alone ? 400 : 4000)) return false;
   // In one go: either the whole line gets built or none of it. Half a railway leads nowhere.
   const a = p[0],
     b = p[p.length - 1];
