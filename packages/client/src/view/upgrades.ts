@@ -7,25 +7,79 @@ import type { BuildingDTO } from '@mandat/shared';
 import { eraHue } from '@mandat/shared';
 import * as T from 'three';
 import type { Raw } from './build.ts';
+import { solar } from './millwork.ts';
 import type { Kit } from './models.ts';
 
-const hex = (h: number, s: number, l: number) => `#${new T.Color().setHSL(h, s, l).getHexString()}`;
-const light = (gen: number) => hex(eraHue(gen), 0.75, 0.62);
 /** A strip of light seen by day: frosted glass, not neon. It only shines after dark. */
 const OFF = '#a9b2b0';
 /** Above this generation, a building shows its age of technology. */
 const SHOWS = 2;
 
-/** Added on the plot of a public building of `n` cells: wings behind, equipment around. */
+/** Vertices of what was just drawn, whoever drew it. */
+interface Mesh {
+  p: number[];
+  n: number[];
+  c: number[];
+  g: number[];
+}
+/** Height of what lies under a point, among the triangles drawn from `from` on. 0: nothing there. */
+function roofAt(m: Mesh, from: number, x: number, z: number) {
+  const p = m.p;
+  let best = 0;
+  for (let i = from; i < p.length; i += 9) {
+    if (m.n[i + 1] < 0.45) continue;
+    const side = (a: number, b: number) =>
+        (p[i + b] - p[i + a]) * (z - p[i + a + 2]) - (p[i + b + 2] - p[i + a + 2]) * (x - p[i + a]),
+      [s, t, u] = [side(0, 3), side(3, 6), side(6, 0)];
+    if (!((s >= 0 && t >= 0 && u >= 0) || (s <= 0 && t <= 0 && u <= 0)) || !(s + t + u)) continue;
+    best = Math.max(best, (p[i + 1] * t + p[i + 4] * u + p[i + 7] * s) / (s + t + u));
+  }
+  return best;
+}
+/** Level of a place of the roof that is free and flat all over, or 0. A lift shaft or a helipad is left alone. */
+function free(at: (x: number, z: number) => number, x: number, z: number, w: number, d: number) {
+  const y = at(x, z);
+  if (y < 0.3) return 0;
+  for (const a of [-0.55, 0, 0.55])
+    for (const b of [-0.55, 0, 0.55]) if (Math.abs(at(x + a * w, z + b * d) - y) > 0.0015) return 0;
+  return y;
+}
+/** A solar panel on its frame, for `Kit`, which has no such thing. Same proportions as in the workshops. */
+function panel(k: Kit, x: number, y: number, z: number, w: number, d: number) {
+  const g = new T.BoxGeometry(w, 0.005, d);
+  g.rotateX(0.26);
+  g.translate(x, y + 0.03, z);
+  k.add(g, '#c9d0d2');
+  for (const u of [-0.25, 0.25])
+    for (const v of [-0.25, 0.25]) {
+      const c = new T.BoxGeometry(w * 0.46, 0.002, d * 0.45);
+      c.translate(u * w, 0.0035, v * d);
+      c.rotateX(0.26);
+      c.translate(x, y + 0.03, z);
+      k.add(c, '#24406f');
+    }
+  for (const s of [-1, 1])
+    k.box(x + s * w * 0.36, y, z - d * 0.36, 0.006, 0.036, 0.006, '#8b979d').box(
+      x + s * w * 0.36,
+      y,
+      z + d * 0.36,
+      0.006,
+      0.018,
+      0.006,
+      '#8b979d',
+    );
+}
+/** Added on the plot of a public building of `n` cells: wings behind, equipment on the roof and by the kerb. */
 export function annex(k: Kit, ext: number, gen: number, n: number) {
-  const e = n / 2 - 0.13;
   for (let i = 0; i < ext; i++) {
-    // Along the back fence, one after the other.
+    // Along the back fence, one after the other: a base, windows, a roof edge, its own plant.
     const w = Math.min(0.62, n * 0.3),
       h = 0.3 + 0.1 * (n > 1 ? 1 : 0) + i * 0.06,
       x = (i - 1) * (n / 3.1),
-      z = -n / 2 + 0.16;
-    k.box(x, 0, z, w, h, 0.26, ['#e8e2d4', '#d9dde0', '#e6d3bd'][i])
+      z = -n / 2 + 0.16,
+      c = ['#e8e2d4', '#d9dde0', '#e6d3bd'][i];
+    k.box(x, 0, z, w + 0.012, 0.045, 0.272, '#9b978d')
+      .box(x, 0.045, z, w, h - 0.045, 0.26, c)
       .windows(
         x,
         0.06,
@@ -39,88 +93,56 @@ export function annex(k: Kit, ext: number, gen: number, n: number) {
         '#48607a',
         0.52,
       )
-      .box(x, h, z, w + 0.02, 0.025, 0.28, '#7b848a')
-      .box(x + w * 0.2, h + 0.025, z, 0.08, 0.05, 0.08, '#aab2b6');
+      .box(x, h, z, w, 0.004, 0.26, '#8e938f');
+    // Parapet: four low walls under their coping, never a lid.
+    for (const s of [-1, 1]) {
+      k.box(x, h, z + s * 0.127, w + 0.016, 0.03, 0.014, c).box(
+        x,
+        h + 0.03,
+        z + s * 0.127,
+        w + 0.024,
+        0.006,
+        0.02,
+        '#7b848a',
+      );
+      k.box(x + s * (w / 2 + 0.001), h, z, 0.014, 0.03, 0.24, c).box(
+        x + s * (w / 2 + 0.001),
+        h + 0.03,
+        z,
+        0.02,
+        0.006,
+        0.236,
+        '#7b848a',
+      );
+    }
+    k.vent(x + w * 0.24, h + 0.004, z);
   }
   if (gen < SHOWS) return;
-  const L = light(gen),
-    big = Math.min(1, (gen - 1) / 6);
-  // Lit studs along the pavement.
-  for (const s of [-1, 1]) {
-    k.box(s * (n / 2 - 0.03), 0.02, 0, 0.012, 0.012, n * 0.86, OFF, 0.9);
-    k.box(0, 0.02, s * (n / 2 - 0.03), n * 0.86, 0.012, 0.012, OFF, 0.9);
-  }
-  for (const s of [-1, 1]) {
-    const h = 0.42 + big * 0.5;
-    k.cyl(s * e, 0, e, 0.022, 0.009, h, '#eef1f2', 8).cyl(s * e, h, e, 0.03, 0.03, 0.05, L, 8, 1);
-  }
-  if (gen < 4) return;
-  // The emblem stands on its own mast, in the corner of the plot.
-  const h = 0.62 + big * 0.35 + n * 0.08;
-  k.cyl(-e, 0, -n / 2 + 0.13, 0.024, 0.012, h, '#eef1f2', 8);
-  emblem(k, gen, 0.13, h, -e, -n / 2 + 0.13);
+  // Panels in rows wherever the roof is free, more of them as the ages go by.
+  const at = (x: number, z: number) => roofAt(k, 0, x, z),
+    [w, d] = [0.17, 0.12],
+    most = Math.round((3 + gen * 2) * Math.min(3, Math.max(1, n * 0.7))),
+    spots: [number, number, number][] = [];
+  for (let z = -n / 2 + 0.12; z < n / 2 - 0.1 && spots.length < most; z += 0.19)
+    for (let x = -n / 2 + 0.14; x < n / 2 - 0.1 && spots.length < most; x += 0.18) {
+      const y = free(at, x, z, w, d);
+      if (y) spots.push([x, y, z]);
+    }
+  for (const [x, y, z] of spots) panel(k, x, y, z, w, d);
 }
-/** The emblem of an age, on top of its mast: ring, sails, lens, spiral, cluster. */
-function emblem(k: Kit, gen: number, r: number, y: number, X: number, Z: number) {
-  const L = light(gen),
-    W = '#f2f5f6',
-    many = 3 + (gen % 4);
-  switch (gen % 5) {
-    case 0: {
-      const g = new T.TorusGeometry(r, 0.014, 6, 24);
-      g.rotateX(Math.PI / 2);
-      g.translate(X, y, Z);
-      k.add(g, L, 0.9);
-      for (let i = 0; i < many; i++) {
-        const a = (i / many) * Math.PI * 2;
-        k.box(X + Math.sin(a) * r * 0.5, y - 0.004, Z + Math.cos(a) * r * 0.5, 0.008, 0.008, r, W, 0, a);
-      }
-      break;
+/** A vertical wind turbine, the quiet kind that towns accept on their roofs. */
+function turbine(k: Raw, x: number, y: number, z: number) {
+  k.cyl(x, y, z, 0.006, 0.005, 0.2, '#dfe4e6', 7);
+  for (let i = 0; i < 3; i++)
+    for (let j = 0; j < 5; j++) {
+      // Each blade turns by a third of a round from its foot to its tip.
+      const p = (q: number, r: number) => {
+          const a = (i / 3 + q / 15) * 6.2832;
+          return [x + Math.sin(a) * r, y + 0.07 + q * 0.026, z + Math.cos(a) * r];
+        },
+        f = [p(j, 0.034), p(j, 0.05), p(j + 1, 0.05), p(j + 1, 0.034)];
+      k.face(f, '#eef1f2').face([...f].reverse(), '#dfe4e6');
     }
-    case 1:
-      for (let i = 0; i < many; i++) {
-        const a = (i / many) * Math.PI * 2,
-          g = new T.CylinderGeometry(0.004, 0.045, 0.24, 3);
-        g.scale(1, 1, 0.16);
-        g.rotateX(0.35);
-        g.rotateY(a);
-        g.translate(X + Math.sin(a) * r * 0.5, y + 0.08, Z + Math.cos(a) * r * 0.5);
-        k.add(g, i % 2 ? W : L, i % 2 ? 0 : 0.7);
-      }
-      break;
-    case 2: {
-      const g = new T.SphereGeometry(r, 16, 8);
-      g.scale(1, 0.28, 1);
-      g.translate(X, y, Z);
-      k.add(g, W).cyl(X, y - 0.01, Z, r * 1.04, r * 1.04, 0.014, L, 20, 0.9);
-      break;
-    }
-    case 3:
-      for (let i = 0; i < 14; i++) {
-        const a = i * 0.75,
-          q = r * (0.25 + i * 0.05);
-        k.box(
-          X + Math.sin(a) * q,
-          y - 0.2 + i * 0.02,
-          Z + Math.cos(a) * q,
-          0.06,
-          0.01,
-          0.035,
-          i % 3 ? W : L,
-          i % 3 ? 0 : 0.9,
-          a,
-        );
-      }
-      break;
-    default:
-      for (let i = 0; i < many + 3; i++) {
-        const a = i * 2.399,
-          q = r * 0.2 * Math.sqrt(i),
-          g = new T.IcosahedronGeometry(0.022 + (i % 3) * 0.012, 1);
-        g.translate(X + Math.sin(a) * q * 1.6, y + ((i * 7) % 5) * 0.022, Z + Math.cos(a) * q * 1.6);
-        k.add(g, i % 2 ? W : L, i % 2 ? 0 : 0.85);
-      }
-  }
 }
 /** Same thing on homes, shops and workshops, which are drawn one by one. `from`: first
  * corner of the building in `k.p`; whatever is added hangs on its real walls and stands on its real roof. */
@@ -141,58 +163,83 @@ export function renewed(k: Raw, b: BuildingDTO, from: number) {
       k.box(x, y - 0.01, -0.08, 0.22, 0.13, 0.26, '#dfe4e4', { win: { k: 3, u: 3, v: 1 }, top: '#7f8a72' });
     }
   if (b.gen < SHOWS) return;
-  const L = light(b.gen);
   if (b.lv > 1) {
-    // Lines of light down the corners, and something alive on the roof.
-    if (front && front.y1 - front.y0 > 0.25)
-      for (const x of [front.x0, front.x1])
-        k.box(x, Math.max(0.05, front.y0), front.z + 0.004, 0.012, front.y1 - Math.max(0.05, front.y0), 0.012, L, {
-          glow: 0.9,
-        });
-    if (b.gen > 2)
-      for (let i = 0; i < 4; i++) {
-        const x = -0.24 + i * 0.16,
-          y = on(x, 0.12);
-        if (y > 0.3) k.box(x, y - 0.004, 0.12, 0.1, 0.05 + (i % 2) * 0.04, 0.1, i % 2 ? '#6d9a58' : '#86ad63');
+    // The roof works: panels first, then a garden in troughs, then the wind.
+    let left = Math.min(6, 1 + b.gen),
+      green = b.gen > 2 ? 2 : 0,
+      wind = b.gen > 3 ? 1 : 0;
+    for (const z of [-0.3, -0.12, 0.06, 0.24])
+      for (const x of [-0.3, -0.1, 0.1, 0.3]) {
+        const y = free(on, x, z, 0.16, 0.12);
+        if (!y) continue;
+        if (wind && (b.g + Math.round(x * 10)) % 3 === 0) {
+          wind = 0;
+          turbine(k, x, y, z);
+        } else if (green && z > 0) {
+          green--;
+          k.box(x, y, z, 0.15, 0.022, 0.05, '#8a7a66', { top: '#4a3c30' });
+          for (const q of [-0.05, 0, 0.05]) k.shrub(x + q, y + 0.018, z, 0.021);
+        } else if (left) {
+          left--;
+          solar(k, x, y, z, 0.15, 0.1);
+        }
       }
-    const top = on(0, 0.02);
-    if (b.gen > 3 && top > 0.3)
-      k.box(0, top, 0.02, 0.018, 0.22 + (b.g % 5) * 0.05, 0.018, '#eef1f2').box(
-        0,
-        top + 0.22 + (b.g % 5) * 0.05,
-        0.02,
-        0.05,
-        0.03,
-        0.05,
-        L,
-        { glow: 1 },
-      );
-  } else {
-    // A charging post and a thread of light along the fence.
-    k.box(0.44, 0.02, 0.4, 0.028, 0.12, 0.028, '#eef1f2').box(0.44, 0.11, 0.416, 0.02, 0.02, 0.006, L, { glow: 1 });
-    k.box(0, 0.021, 0.485, 0.8, 0.008, 0.008, OFF, { glow: 0.8 });
-    if (b.gen > 3)
-      k.box(-0.43, 0.02, 0.38, 0.05, 0.3, 0.05, '#e6eaeb').box(-0.43, 0.32, 0.38, 0.12, 0.012, 0.12, L, { glow: 0.7 });
+    // In the ages to come, a thread of light runs under the cornice after dark.
+    if (b.gen > 4 && front && front.y1 - front.y0 > 0.25)
+      k.box((front.x0 + front.x1) / 2, front.y1 - 0.012, front.z + 0.003, front.x1 - front.x0, 0.006, 0.006, OFF, {
+        glow: 0.8,
+      });
+    return;
   }
+  // A house: panels on the slope that looks at the street, and a socket for the car by the gate.
+  const wide = Math.min(4, b.gen);
+  for (let i = 0; i < wide; i++) {
+    const x = (i - (wide - 1) / 2) * 0.1,
+      lay = [-0.045, 0.045].flatMap((a) => [0, 1].map((e) => [x + a, e] as const)),
+      seat = slope(on, x);
+    if (!seat) continue;
+    const y = (e: number, X: number) => on(X, seat[e]) + 0.006,
+      q = [0, 2, 3, 1].map((n) => [lay[n][0], y(lay[n][1], lay[n][0]), seat[lay[n][1]]]);
+    // The four corners lie on one plane, or a dormer is in the way.
+    if (Math.abs(q[0][1] - q[1][1]) + Math.abs(q[2][1] - q[3][1]) > 0.006) continue;
+    k.face(q, '#24406f');
+    for (const m of [1 / 3, 2 / 3]) {
+      const at = (X: number, e: number) => [
+        X,
+        q[0][1] + (q[3][1] - q[0][1]) * e + 0.0012,
+        seat[0] + (seat[1] - seat[0]) * e,
+      ];
+      k.face(
+        [at(x - 0.045, m - 0.012), at(x + 0.045, m - 0.012), at(x + 0.045, m + 0.012), at(x - 0.045, m + 0.012)],
+        '#c9d0d2',
+      );
+    }
+  }
+  k.box(0.455, 0.02, 0.4, 0.034, 0.105, 0.022, '#eef0ee').box(0.455, 0.092, 0.412, 0.022, 0.018, 0.003, '#2d3b44');
+  k.box(0.455, 0.05, 0.413, 0.012, 0.03, 0.006, '#2b2f33');
 }
-/** Vertices of what was just drawn, whoever drew it. */
-interface Mesh {
-  p: number[];
-  n: number[];
-  c: number[];
-  g: number[];
+/** Bottom and top, along z, of a free stretch of the slope that faces the street above `x`. Null on any other roof. */
+function slope(on: (x: number, z: number) => number, x: number): [number, number] | null {
+  for (let z = 0.2; z > -0.2; z -= 0.03) {
+    const [a, m, b] = [on(x, z), on(x, z - 0.06), on(x, z - 0.12)];
+    if (a > 0.16 && m - a > 0.015 && m - a < 0.09 && Math.abs(b - 2 * m + a) < 0.002) return [z, z - 0.12];
+  }
+  return null;
 }
-const ROOFS = ['#27456b', '#6f9a58', '#e6ecee', '#2c5a5e', '#a8b6bd'].map((c) => new T.Color(c)),
+/** Flat roofs turn into gardens or white membranes; slopes keep to slate, zinc and dark solar tiles. */
+const FLATS = ['#7f9a6a', '#e2e7e7', '#a8b6bd'].map((c) => new T.Color(c)),
+  SLOPES = ['#3b4a5e', '#5d666c', '#7b868c'].map((c) => new T.Color(c)),
   shell = new T.Color();
 /**
  * Brings the skin of a building to its generation: walls get clearer and take a hint of the colour of the age, roofs
- * turn into solar tiles, gardens or white membranes. The shape remains, so that a street keeps its history.
+ * are laid again with the materials of the time. The shape remains, so that a street keeps its history.
  */
 export function reskin(m: Mesh, from: number, floor: number, gen: number, seed: number) {
   if (gen < SHOWS) return;
   const t = Math.min(0.78, (gen - 1) * 0.13),
-    roof = ROOFS[(gen + seed) % ROOFS.length];
-  shell.setHSL(eraHue(gen), 0.25, 0.9);
+    flat = FLATS[(gen + seed) % FLATS.length],
+    pitch = SLOPES[(gen + seed) % SLOPES.length];
+  shell.setHSL(eraHue(gen), 0.12, 0.88);
   for (let i = from; i < m.p.length; i += 3) {
     const [r, g, b] = [m.c[i], m.c[i + 1], m.c[i + 2]];
     // Lit panes stay lit, lawns and hedges stay green, the ground stays the ground.
@@ -201,7 +248,7 @@ export function reskin(m: Mesh, from: number, floor: number, gen: number, seed: 
     if (r + g + b < 0.16) continue;
     const up = m.n[i + 1] > 0.3;
     if (up && m.p[i + 1] - floor < 0.16) continue;
-    const to = up ? roof : shell,
+    const to = up ? (m.n[i + 1] > 0.97 ? flat : pitch) : shell,
       // Streets keep their own colours, even in the age of robots.
       k = up ? t : Math.min(0.28, t * 0.5);
     m.c[i] = r + (to.r - r) * k;
