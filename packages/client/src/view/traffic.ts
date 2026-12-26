@@ -44,7 +44,7 @@ import type { Bulk } from '../drive/bulk.ts';
 import { S } from '../state.ts';
 import type { Clash } from './audit.ts';
 import { bend, cellAt, length, motor, plaza, rings } from './bends.ts';
-import { GIRTH, type Hull, overlap, inside as within } from './contact.ts';
+import { corners, GIRTH, type Hull, overlap, inside as within } from './contact.ts';
 import { CARS } from './gaits.ts';
 import { QUARTER } from './harbours.ts';
 import { helm, type Quay } from './helm.ts';
@@ -1595,14 +1595,14 @@ export class Traffic {
         continue;
       }
       const { x, z, a: aim, kerb, up, den, shed } = this.stance(v, s.e, turning);
-      // Seen again once its tail is clear of the barrier.
-      if (s.hid) {
-        const d = v.len / 2 + 0.05;
-        if (this.shut?.(x - Math.sin(aim) * d, z - Math.cos(aim) * d)) {
+      // Seen again once all of it is clear of the barrier; a place right beside the barrier is left the same way, since
+      // whoever turns out of it would sweep the fence with a corner.
+      if (s.hid || (this.shut && !v.high && Math.min(s.e, (v.j?.L ?? 99) - s.e) < 1)) {
+        s.hid = !!this.shut && corners(body(v, x, z, aim, s.hid ? 0.05 : -0.03)).some(([a, b]) => this.shut?.(a, b));
+        if (s.hid) {
           s.hull = null;
           continue;
         }
-        s.hid = false;
       }
       const // Somebody who turns a bicycle round by hand takes a moment to do it.
         off = turn(aim - (s.head ?? aim)),

@@ -319,3 +319,13 @@ const NONE: readonly Hull[] = [],
     [-1, 1],
     [-1, -1],
   ] as const;
+/** The four corners of a hull on the ground. */
+export const corners = (h: { x: number; z: number; a: number; long: number; wide: number }): [number, number][] => {
+  const [s, c] = [Math.sin(h.a), Math.cos(h.a)];
+  return [
+    [h.long, h.wide],
+    [h.long, -h.wide],
+    [-h.long, -h.wide],
+    [-h.long, h.wide],
+  ].map(([f, r]) => [h.x + s * f + c * r, h.z + c * f - s * r]);
+};

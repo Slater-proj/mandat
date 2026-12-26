@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Contact, crosses, GIRTH, type Hull, inside, leave, overlap } from '../src/view/contact.ts';
+import { Contact, corners, crosses, GIRTH, type Hull, inside, leave, overlap } from '../src/view/contact.ts';
 
 const car = (x: number, z: number, a = 0): Hull => ({ x, z, a, long: 0.16, wide: 0.066, y: 0, tall: 0.11 });
 /** Always the same luck. */
@@ -130,5 +130,19 @@ describe('rien ne se traverse', () => {
     expect(w.step(2, 7, 0.08, 7, 0)).toMatchObject({ x: 7, z: 7 });
     const s = w.step(3, 7, 0, 7, 0);
     expect(w.free(s.x, 0, s.z)).toBe(true);
+  });
+
+  it('knows the corners of a car, turned or not', () => {
+    const car = { x: 10, z: 20, a: 0, long: 0.2, wide: 0.1 };
+    const box = (a: number) => {
+      const l = corners({ ...car, a });
+      for (const [x, z] of l) expect(Math.hypot(x - 10, z - 20)).toBeCloseTo(Math.hypot(0.2, 0.1));
+      return [Math.max(...l.map((q) => q[0])) - 10, Math.max(...l.map((q) => q[1])) - 20];
+    };
+    expect(box(0)[0]).toBeCloseTo(0.1);
+    expect(box(0)[1]).toBeCloseTo(0.2);
+    // Across the street it is as wide as it was long; aslant, a corner reaches further than its nose would.
+    expect(box(Math.PI / 2)[0]).toBeCloseTo(0.2);
+    expect(box(Math.PI / 4)[0]).toBeCloseTo(0.3 * Math.SQRT1_2);
   });
 });
