@@ -36,6 +36,7 @@ import {
   idx,
   inMap,
   isLorry,
+  isOpen,
   isTrack,
   isTruck,
   legs,
@@ -78,6 +79,7 @@ import {
   UNITS,
   UNMOWN,
   VEINS,
+  venueOf,
   WATER,
   wearOf,
   whiteAt,
@@ -213,6 +215,7 @@ import { type Felled, Site } from './site.ts';
 import { type Bulk, bulkOf, MAN, type Pole, Solids, TRACKED } from './solids.ts';
 import { Steps } from './steps.ts';
 import { Streams } from './streams.ts';
+import { HEAD, Streetlight } from './streetlight.ts';
 import { facing, HGV, onAvenue, planOf, Traffic } from './traffic.ts';
 import { HOLDS, LISTENING, type Moment, moment, place, platform, reply, Seats, shut } from './tribune.ts';
 import { afar, bike, crankset, helmet, moto } from './twowheels.ts';
@@ -397,6 +400,8 @@ const hash = (n: number) => {
   return x - Math.floor(x);
 };
 
+/** Around a power cut, how far the street lamps are out, in cells. */
+const DARK = 7;
 /** Shared material: vertex colours, night glow and computed windows. `tint`: only white takes the instance colour. */
 function lit(o: T.MeshLambertMaterialParameters = {}, tint = false, leaf = false, sleek = false) {
   const m = new T.MeshLambertMaterial({ vertexColors: true, ...o });
@@ -510,6 +515,7 @@ else {
 const SURFACE = `
 if (vGlow < -0.5) {
   float mt = floor(0.5 - vGlow), loose; vec2 lay = wrapped(vN0, vL, vWin, 6.6667, loose); float tx = lay.x, ty = -lay.y, fw = fwidth(tx) + fwidth(ty), sh = 1.0, flatTop = step(0.97, vN0.y);
+  if (mt > 0.5 && mt < 2.5 && abs(vN0.y) < 0.12) mt = 8.0; // No tiles on a wall.
   #define SEEN(p) (1.0 - smoothstep(0.25, 0.7, fw / (p)))
   #define JOINT(x, p, w) (1.0 - smoothstep((w), (w) + fw * 0.7, min(fract((x) / (p)), 1.0 - fract((x) / (p))) * (p)))
   float grain = texture2D(uNoise, vec2(tx + vL.z * 0.31, ty + vL.z * 0.17) * 0.9).r - 0.5, soft = texture2D(uNoise, vec2(tx, ty) * 0.11 + vL.xz * 0.013).r - 0.5; sh += grain * 0.10 + soft * 0.22;
@@ -1034,12 +1040,15 @@ export class View {
   /** Fire report of the server already drawn. */
   private embers: unknown = null;
   private lamps: T.InstancedMesh;
+  private streetlight = new Streetlight(MAP, 9000 + 2500);
+  private shopHours = -1;
   private flames: T.InstancedMesh;
   private blaze: ReturnType<typeof flames>;
   private smoke: T.InstancedMesh;
   /** Colour and opacity of each puff of smoke. */
   private fume = new T.InstancedBufferAttribute(new Float32Array(FUMES * 4), 4);
-  private smokers: T.Vector3[] = [];
+  /** Mouth of each chimney, and how wide the plume leaves it. */
+  private smokers: { at: T.Vector3; r: number }[] = [];
   private finish!: Finish;
   private bed = new T.DataTexture(new Uint8Array(M1 * M1), M1, M1, T.RedFormat);
   private posts!: T.InstancedMesh; /** True: keep the chosen quality even if the device struggles (screenshots). */
@@ -1796,6 +1805,32 @@ export class View {
     this.lamps.count = this.posts.count = lp;
     this.posts.instanceMatrix.needsUpdate = true;
     this.lamps.instanceMatrix.needsUpdate = true;
+    this.shopHours = -1;
+  }
+  /** Tells the map of lights where the lamps stand, and which shops still light the pavement at this hour. */
+  private lightUp(hour: number, rest: 0 | 1 | 2) {
+    const l = this.streetlight;
+    // A street without power is a dark street.
+    const cuts = S.wild.calls.filter((c) => c.k === 'outage');
+    l.begin();
+    for (let i = 0; i < this.posts.count; i++) {
+      this.posts.getMatrixAt(i, this.m4);
+      this.v.set(0.075, HEAD, 0).applyMatrix4(this.m4);
+      if (cuts.some((c) => Math.abs(cx(c.at) + 0.5 - this.v.x) + Math.abs(cy(c.at) + 0.5 - this.v.z) < DARK)) continue;
+      l.put(this.v.x, this.v.y, this.v.z);
+    }
+    for (const b of S.buildings.values()) {
+      if ((b.type !== 'com' && !venueOf(b.type)) || !b.on || b.st || !isOpen(b, hour, rest)) continue;
+      const rot = this.facing(b),
+        out = b.n / 2 + 0.05;
+      for (let k = 0; k < b.n; k++) {
+        const u = k + 0.5 - b.n / 2,
+          x = b.x + b.n / 2 + Math.sin(rot) * out + Math.cos(rot) * u,
+          z = b.y + b.n / 2 + Math.cos(rot) * out - Math.sin(rot) * u;
+        l.put(x, this.yAt(x, z) + 0.2, z, 0.4);
+      }
+    }
+    l.end();
   }
   private buildBuildings() {
     this.plaques.update((b) => this.yBase(b.x, b.y, b.n), facing);
@@ -1866,15 +1901,16 @@ export class View {
         g!.mesh.setColorAt(i, this.c);
         if (b.type === 'wind' && !b.st && nb < 400) this.windmills[nb++] = [x, y + 2, z, rot];
         if (b.on && FLUES[b.type] && this.smokers.length < 200) {
-          for (const o of b.n > 2 ? FLUES[b.type] : [[0.45, 1.35, -0.42] as const])
-            this.smokers.push(new T.Vector3(...o).applyAxisAngle(this.up, rot).add(this.v.set(x, y, z)));
+          for (const [a, h, c, r = 0.06] of b.n > 2 ? FLUES[b.type] : [[0.45, 1.35, -0.42] as const])
+            this.smokers.push({ at: new T.Vector3(a, h, c).applyAxisAngle(this.up, rot).add(this.v.set(x, y, z)), r });
         }
       });
       g.mesh.instanceMatrix.needsUpdate = true;
       if (g.mesh.instanceColor) g.mesh.instanceColor.needsUpdate = true;
       g.mesh.boundingSphere = null;
     }
-    for (const c of this.chunks) for (const s of c.smoke) if (this.smokers.length < 230) this.smokers.push(s);
+    for (const c of this.chunks)
+      for (const s of c.smoke) if (this.smokers.length < 230) this.smokers.push({ at: s, r: 0.045 });
     // Badly hit buildings keep smoking until they are repaired.
     this.wounded = [];
     for (const b of S.buildings.values())
@@ -5342,7 +5378,7 @@ export class View {
       sky.clear.value += ((grey ? 0 : 1) - sky.clear.value) * ease(0.7);
       sky.turn.value = az;
       sky.dim.value = (1 - nt * 0.8) * (0.6 + dim * 0.4);
-      this.scenery?.shine(this.posts, hand ? this.pilot.beam() : null, nt);
+      this.scenery?.shine(hand ? this.pilot.beam() : null, nt);
       if (sky.on.value) {
         glow = 0.35;
         this.hemi.intensity = hand ? nt * 0.25 : 0.35 + nt * 0.95;
@@ -5354,7 +5390,15 @@ export class View {
       }
     }
     (this.lamps.material as T.ShaderMaterial).uniforms.uOn.value = nt * glow;
-    this.lamps.visible = nt > 0.03;
+    this.lamps.visible = nt > 0.03 && uni.wet.value > 0.03;
+    if (nt > 0.03) {
+      const half = Math.floor(h * 2) + S.wild.calls.reduce((n, c) => (c.k === 'outage' ? n * 31 + c.i : n), 0) * 100;
+      if (half !== this.shopHours) {
+        this.shopHours = half;
+        this.lightUp(h, restOf(Math.floor(now() / TICKS_PER_DAY)));
+      }
+    }
+    this.streetlight.update(this.r, nt, hand ? 0.8 : 2.9);
     const sc = this.sun.shadow.camera,
       q = hand ? 11 : Math.min(100, this.zoom * Math.max(1, a) * 0.72 + 4);
     sc.left = -q;
@@ -5386,21 +5430,23 @@ export class View {
       for (let i = 0; i < this.smokers.length; i++)
         for (let j = 0; j < 8; j++) {
           const f = (sec * 0.11 + j / 8 + hash(i)) % 1,
-            o = this.smokers[i],
+            { at: o, r } = this.smokers[i],
+            // Steam from a cooling tower fills its mouth, climbs high and is white; smoke leaves as a thread.
+            steam = r > 0.2,
             // It rises fast, then bends with the wind, spreads and thins out.
             lean = f * f * (0.5 + S.weather.wind * 2.6),
             sway = Math.sin(sec * 0.7 + i + f * 7) * 0.06 * f;
           this.m4.compose(
             this.v.set(
               o.x + lean * Math.cos(S.weather.dir) + sway,
-              o.y + 0.02 + (1 - (1 - f) ** 1.7) * 1.15,
+              o.y + r * 0.7 + (1 - (1 - f) ** 1.7) * (steam ? 1.9 : 1.15),
               o.z + lean * Math.sin(S.weather.dir) - sway,
             ),
             this.q.identity(),
-            this.s3.setScalar(0.12 + f * 0.95),
+            this.s3.setScalar(r * 2 + f * (steam ? 1.3 : 0.95)),
           );
-          const tone = 0.62 + 0.3 * f + hash(i * 7) * 0.08;
-          this.fume.setXYZW(ns, tone, tone, tone * 1.02, 0.5 * Math.min(1, f * 9) * (1 - f) ** 1.4);
+          const tone = steam ? 0.95 : 0.62 + 0.3 * f + hash(i * 7) * 0.08;
+          this.fume.setXYZW(ns, tone, tone, tone * 1.02, (steam ? 0.62 : 0.5) * Math.min(1, f * 9) * (1 - f) ** 1.4);
           this.smoke.setMatrixAt(ns++, this.m4);
         }
     // Gas and smoke in the street, close to the ground.

@@ -1676,25 +1676,65 @@ export class Life {
     this.walls.geometry = any ? k.build() : new T.BufferGeometry();
     this.walls.visible = any;
   }
-  /** Overhead lines: a pylon at every bend, end and third cell, sagging wires in between, a marker over gas pipes. */
+  /** Overhead lines: a lattice pylon at every bend, end and third cell, wires that hang between them, markers over gas pipes. */
   buildLines() {
     const k = new Raw(),
       wires: number[] = [],
-      air = (x: number, y: number) =>
-        inMap(x, y) && (S.net[idx(x, y)] & 1) > 0 && !S.road[idx(x, y)] && !S.at[idx(x, y)] && !S.span[idx(x, y)],
+      steel = '#8d979c',
       live = (x: number, y: number) => inMap(x, y) && (S.net[idx(x, y)] & 1) > 0,
-      H = 1.25;
-    let any = false;
-    const tall = (x: number, y: number) => {
-      const e = live(x + 1, y),
-        w = live(x - 1, y),
-        n = live(x, y - 1),
-        s = live(x, y + 1),
-        straight = (e && w && !n && !s) || (n && s && !e && !w);
-      return !straight || (x + y) % 3 === 0;
+      air = (x: number, y: number) =>
+        live(x, y) && !S.road[idx(x, y)] && !S.at[idx(x, y)] && !S.span[idx(x, y)] && !S.rail[idx(x, y)],
+      foot = (x: number, y: number) => Math.max(this.v.yAt(x + 0.5, y + 0.5), SEA);
+    /** The next cell of open line that way: it may jump over a street or a track, never over a building. */
+    const next = (x: number, y: number, a: number, b: number) => {
+      for (let d = 1; d < 5; d++) {
+        const [X, Y] = [x + a * d, y + b * d];
+        if (air(X, Y)) return d;
+        if (!live(X, Y) || S.at[idx(X, Y)]) return 0;
+      }
+      return 0;
     };
-    const top = (x: number, y: number) =>
-      Math.max(this.v.yAt(x + 0.5, y + 0.5), SEA) + (air(x, y) ? (tall(x, y) ? H : H - 0.16) : 0.1);
+    const WAYS = [
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [0, -1],
+    ] as const;
+    const tall = (x: number, y: number) => {
+      const [e, s, w, n] = WAYS.map(([a, b]) => next(x, y, a, b));
+      // Free on both sides, in line, and nothing to jump over: the wires hang past.
+      return !((e === 1 && w === 1 && !n && !s) || (n === 1 && s === 1 && !e && !w)) || (x + y) % 3 === 0;
+    };
+    /** Way the arms point: across the line, and on the bisector of a bend. */
+    const turn = (x: number, y: number) => {
+      const [e, s, w, n] = WAYS.map(([a, b]) => next(x, y, a, b) > 0);
+      if ((e || w) && (n || s)) return (e && s) || (w && n) ? -Math.PI / 4 : Math.PI / 4;
+      return e || w || (!n && !s && (live(x + 1, y) || live(x - 1, y))) ? Math.PI / 2 : 0;
+    };
+    const strut = (a: [number, number, number], b: [number, number, number], t: number, c = steel) => {
+      const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+        l = Math.hypot(d[0], d[1], d[2]),
+        // Any two directions square to the bar will do.
+        flat = Math.hypot(d[0], d[2]),
+        u = flat > 1e-4 ? [-d[2] / flat, 0, d[0] / flat] : [1, 0, 0],
+        v = [(d[1] * u[2] - d[2] * u[1]) / l, (d[2] * u[0] - d[0] * u[2]) / l, (d[0] * u[1] - d[1] * u[0]) / l],
+        at = (q: number[], i: number, j: number) => [0, 1, 2].map((n) => q[n] + (u[n] * i + v[n] * j) * t * 0.5);
+      for (const [i, j, I, J] of [
+        [-1, -1, 1, -1],
+        [1, -1, 1, 1],
+        [1, 1, -1, 1],
+        [-1, 1, -1, -1],
+      ])
+        k.face([at(a, i, j), at(a, I, J), at(b, I, J), at(b, i, j)], c);
+    };
+    /** Conductors: half-width of the arm and height where the wire hangs. The last one is the earth wire, on the peak. */
+    const ARMS = [
+        [0.27, 1.06],
+        [0.19, 1.32],
+      ] as const,
+      PEAK = 1.56;
+    const wide = (y: number) => (y < 0.95 ? 0.14 - (y / 0.95) * 0.102 : 0.038 - (Math.max(0, y - 1.4) / 0.16) * 0.03);
+    let any = false;
     for (let i = 0; i < MAP * MAP; i++) {
       const x = cx(i),
         y = cy(i);
@@ -1704,46 +1744,82 @@ export class Life {
           .box(0, -0.1, 0, 0.05, 0.36, 0.05, '#f2c230')
           .box(0, 0.26, 0, 0.09, 0.05, 0.09, '#e2803c');
       }
-      if (!air(x, y)) continue;
+      if (!air(x, y) || !tall(x, y)) continue;
       any = true;
-      const across = live(x + 1, y) || live(x - 1, y);
-      if (tall(x, y)) {
-        // Four legs that lean in, two arms, insulators.
-        k.at(x + 0.5, Math.max(this.v.yAt(x + 0.5, y + 0.5), SEA), y + 0.5, across ? Math.PI / 2 : 0, i);
-        const steel = '#8d979c';
-        for (const [a, b] of [
+      const rot = turn(x, y);
+      k.at(x + 0.5, foot(x, y), y + 0.5, rot, i);
+      // Four legs on concrete feet that lean in, panels of crossed bars, shorter as they climb.
+      const levels = [-0.1, 0.2, 0.44, 0.63, 0.79, 0.95, 1.12, 1.25, 1.4, PEAK],
+        CORNER = [
           [-1, -1],
           [1, -1],
           [1, 1],
           [-1, 1],
-        ])
-          k.box(a * 0.13, -0.4, b * 0.13, 0.035, 0.85, 0.035, steel).box(
-            a * 0.07,
-            0.45,
-            b * 0.07,
-            0.03,
-            0.55,
-            0.03,
-            steel,
-          );
-        k.box(0, 0.42, 0, 0.24, 0.03, 0.24, steel).box(0, 0.95, 0, 0.07, 0.4, 0.07, steel);
-        k.box(0, H - 0.02, 0, 0.62, 0.035, 0.05, steel).box(0, H - 0.26, 0, 0.44, 0.03, 0.05, steel);
-        for (const a of [-0.28, 0.28]) k.box(a, H - 0.07, 0, 0.03, 0.06, 0.03, '#d8e4e6');
+        ];
+      for (const [a, b] of CORNER) k.box(a * 0.143, -0.3, b * 0.143, 0.05, 0.33, 0.05, '#b9b6ab');
+      for (let l = 0; l + 1 < levels.length; l++) {
+        const [y0, y1] = [levels[l], levels[l + 1]],
+          [r0, r1] = [wide(y0), wide(y1)];
+        CORNER.forEach(([a, b], c) => {
+          const [A, B] = CORNER[(c + 1) % 4];
+          strut([a * r0, y0, b * r0], [a * r1, y1, b * r1], y0 < 0.9 ? 0.017 : 0.013);
+          if (l > 7) return;
+          strut([a * r0, y0, b * r0], [A * r1, y1, B * r1], 0.008);
+          strut([A * r0, y0, B * r0], [a * r1, y1, b * r1], 0.008);
+          if (l) strut([a * r0, y0, b * r0], [A * r0, y0, B * r0], 0.009);
+        });
       }
-      for (const [a, b] of [
-        [1, 0],
-        [0, 1],
-        [-1, 0],
-        [0, -1],
-      ]) {
-        const X = x + a,
-          Z = y + b;
-        // Each span once; the last one dives to the buried cable of a street or to a building.
-        if (!live(X, Z) || (air(X, Z) && a + b < 0)) continue;
-        for (const o of [-0.28, 0.28]) {
-          const p = b ? o : 0,
-            q = a ? o : 0;
-          wires.push(x + 0.5 + p, top(x, y), y + 0.5 + q, X + 0.5 + p, top(X, Z), Z + 0.5 + q);
+      for (const [r, h] of ARMS)
+        for (const s of [-1, 1]) {
+          const tip: [number, number, number] = [s * r, h + 0.075, 0];
+          for (const b of [-1, 1]) {
+            strut([s * 0.036, h + 0.06, b * 0.036], tip, 0.011);
+            strut([s * 0.036, h + 0.14, b * 0.036], tip, 0.009);
+          }
+          // String of glass discs.
+          k.cyl(s * r, h, 0, 0.004, 0.004, 0.075, '#5b656a', 6);
+          for (let q = 0; q < 4; q++) k.cyl(s * r, h + 0.008 + q * 0.015, 0, 0.0125, 0.006, 0.007, '#7fa8a2', 10);
+        }
+      // Where the line goes to ground: the cables run down the mast into a cabinet.
+      if (WAYS.some(([a, b]) => live(x + a, y + b) && !next(x, y, a, b))) {
+        for (const s of [-1, 1]) strut([s * 0.03, 1.1, 0.04], [s * 0.11, 0.02, 0.15], 0.012, '#30363a');
+        k.box(0, -0.1, 0.17, 0.16, 0.3, 0.09, '#6f7f78').box(0, 0.2, 0.17, 0.18, 0.012, 0.11, '#59665f');
+      }
+      for (const [a, b] of WAYS.slice(0, 2)) {
+        let [X, Y] = [x, y],
+          d = next(X, Y, a, b);
+        while (d) {
+          X += a * d;
+          Y += b * d;
+          if (tall(X, Y)) break;
+          d = next(X, Y, a, b);
+        }
+        if (!d) continue;
+        const far = turn(X, Y),
+          end = (q: number, r: number, s: number) => {
+            // Left stays left, whatever way each pylon faces.
+            const [c, n] = [Math.cos(q), -Math.sin(q)],
+              side = Math.sign(c * -b + n * a) || 1;
+            return [c * r * s * side, n * r * s * side];
+          },
+          [y0, y1] = [foot(x, y), foot(X, Y)],
+          sag = 0.035 * Math.min(4, Math.hypot(X - x, Y - y)) ** 1.5;
+        for (const [r, h, s] of [
+          ...ARMS.flatMap(([r, h]) => [[r, h, -1] as const, [r, h, 1] as const]),
+          [0, PEAK, 1] as const,
+        ]) {
+          const [p, q] = [end(rot, r, s), end(far, r, s)];
+          let was: number[] | null = null;
+          for (let t = 0; t <= 8; t++) {
+            const f = t / 8,
+              to = [
+                x + 0.5 + p[0] + (X - x + q[0] - p[0]) * f,
+                y0 + (y1 - y0) * f + h - sag * 4 * f * (1 - f),
+                y + 0.5 + p[1] + (Y - y + q[1] - p[1]) * f,
+              ];
+            if (was) wires.push(...was, ...to);
+            was = to;
+          }
         }
       }
     }

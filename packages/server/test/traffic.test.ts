@@ -46,8 +46,8 @@ describe('circulation', () => {
     const { w, c } = town();
     let ways = 0;
     const l = w.of(c.id, 'res').filter((b) => b.road >= 0);
-    for (const a of l.slice(0, 12))
-      for (const b of l.slice(-12)) {
+    for (const a of l.filter((_, i) => i % 3 === 0))
+      for (const b of l.filter((_, i) => i % 5 === 1)) {
         const all = [0, 1, 2, 3, 4, 5, 6, 7].map((h) => w.roads.drive(a.road, b.road, h));
         if (!all[0]) continue;
         const cost = (p: number[]) => p.slice(1).reduce((n, i) => n + [0, 4, 3, 2][w.road[i]], 0);

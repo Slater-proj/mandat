@@ -527,7 +527,7 @@ export class Traffic {
         head || (end && !freight) ? 'loco' : freight ? 'wagon' : 'coach',
         n,
         x,
-        this.yDeck(x, z) + 0.02,
+        this.yDeck(x, z) + 0.0155,
         z,
         a + (end && !head ? Math.PI : 0),
         (end && !head ? 1 : -1) * Math.atan2(rise, 0.6),

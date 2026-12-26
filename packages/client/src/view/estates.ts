@@ -157,13 +157,16 @@ export class Plot {
     roof = '#7c868c',
     fh = 0.24,
     y = 0.02,
+    vent = true,
   ) {
     const h = floors * fh;
     this.k
       .box(x, y, z, w, h, d, wall)
       .windows(x, y, z, w, d, floors, fh, Math.max(2, Math.round(w / 0.16)), Math.max(1, Math.round(d / 0.18)))
-      .box(x, y + h, z, w + 0.03, 0.03, d + 0.03, roof);
-    if (w * d > 0.3) this.k.vent(x + w * this.r(-0.3, 0.3), y + h + 0.03, z + d * this.r(-0.25, 0.25));
+      .box(x, y + h, z, w + 0.02, 0.018, d + 0.02, '#a3a49e')
+      // A low wall runs around the roof, under its coping.
+      .rim(x, y + h, z, w + 0.03, d + 0.03, roof, 0.05, 0.03);
+    if (vent && w * d > 0.3) this.k.vent(x + w * this.r(-0.3, 0.3), y + h + 0.03, z + d * this.r(-0.25, 0.25));
     return this;
   }
   /** Pitched shed with a sliding door on the +z side. `along`: ridge along x. */
@@ -557,7 +560,7 @@ function airfield(p: Plot, f: Airfield, big: boolean) {
           10,
         );
   }
-  p.flat(0, (top + end) / 2 + 0.06, wide * 2, end - top + 0.14 * q, '#b7bab8');
+  p.flat(0, (top + end) / 2 + 0.06, wide * 2, end - top + 0.14 * q, '#b7bab8', -0.6);
   for (const r of f.rows) {
     p.flat(0, r.lane, E * 2 + 0.26 * q, 0.26 * q, TAR);
     line(0, r.lane, E * 2, 0.014);
@@ -1001,13 +1004,13 @@ const PLANS: Record<string, (p: Plot) => void> = {
       trim = p.pick(['#3f7fa8', '#2a9d8f', '#5d7180']);
     p.ground(LAWN).flat(0, 1.05, 2.9, 0.85, ASPH);
     // Ward tower, long low wing, technical block linked by a glass bridge.
-    p.block(m * -0.45, -0.55, 1.25, 0.62, 5, wall, trim)
+    p.block(m * -0.45, -0.55, 1.25, 0.62, 5, wall, trim, 0.24, 0.02, false)
       .block(m * 0.8, -0.55, 0.9, 0.5, 3, wall, trim)
       .block(m * -0.2, 0.2, 1.9, 0.56, 2, wall, trim)
       .block(m * -0.45, -1.15, 1.7, 0.34, 2, wall, trim);
     k.box(m * 0.27, 0.5, -0.55, 0.24, 0.16, 0.16, GLASS, 0.4);
     // Heliport on the roof.
-    k.cyl(m * -0.45, 1.25, -0.55, 0.3, 0.3, 0.02, '#59636a', 20)
+    k.cyl(m * -0.45, 1.235, -0.55, 0.27, 0.27, 0.035, '#59636a', 36)
       .box(m * -0.45 - 0.07, 1.271, -0.55, 0.03, 0.003, 0.24, '#ffffff', 0.6)
       .box(m * -0.45 + 0.07, 1.271, -0.55, 0.03, 0.003, 0.24, '#ffffff', 0.6)
       .box(m * -0.45, 1.271, -0.55, 0.12, 0.003, 0.03, '#ffffff', 0.6);
@@ -1205,18 +1208,43 @@ const PLANS: Record<string, (p: Plot) => void> = {
     const cool = (x: number, z: number) => {
       const t = new T.LatheGeometry(
         [
-          [0.5, 0],
+          [0.5, 0.1],
+          [0.455, 0.25],
           [0.41, 0.42],
-          [0.33, 0.95],
-          [0.33, 1.3],
-          [0.37, 1.6],
+          [0.37, 0.65],
+          [0.337, 0.92],
+          [0.328, 1.12],
+          [0.338, 1.36],
+          [0.366, 1.6],
         ].map(([a, b]) => new T.Vector2(a, b)),
-        20,
+        40,
       );
       t.translate(x, 0.02, z);
-      k.add(t, '#dcd8cd').cyl(x, 1.45, z, 0.33, 0.33, 0.01, '#8c8c88', 18);
-      for (let i = 0; i < 14; i++)
-        k.box(x + Math.sin(i * 0.449) * 0.5, 0.02, z + Math.cos(i * 0.449) * 0.5, 0.03, 0.1, 0.03, '#76828a');
+      // A shell of concrete, open at the top: the inside is seen from above.
+      const inner = t
+          .clone()
+          .scale(0.985, 1, 0.985)
+          .translate(x * 0.015, 0, z * 0.015),
+        flip = inner.index!.array;
+      for (let i = 0; i < flip.length; i += 3) [flip[i], flip[i + 1]] = [flip[i + 1], flip[i]];
+      const back = inner.attributes.normal.array;
+      for (let i = 0; i < back.length; i++) back[i] = -back[i];
+      k.add(t, '#cfccc4')
+        .add(inner, '#a9a69e')
+        .add(new T.TorusGeometry(0.366, 0.009, 6, 40).rotateX(Math.PI / 2).translate(x, 1.62, z), '#bdbab2')
+        .cyl(x, 0.9, z, 0.33, 0.33, 0.01, '#77756f', 28);
+      // It stands on slanted legs, the air goes in between them; water falls into the basin below.
+      k.cyl(x, 0.02, z, 0.56, 0.56, 0.025, '#b8b5ac', 40).cyl(x, 0.045, z, 0.53, 0.53, 0.004, '#4f7f94', 40);
+      for (let i = 0; i < 40; i++) {
+        const [a, b] = [(i * Math.PI) / 20, ((i + (i % 2 ? 1 : -1) * 0.9) * Math.PI) / 20];
+        p.beam(
+          [x + Math.sin(a) * 0.525, 0.03, z + Math.cos(a) * 0.525],
+          [x + Math.sin(b) * 0.498, 0.14, z + Math.cos(b) * 0.498],
+          0.013,
+          0.013,
+          '#bdbab2',
+        );
+      }
     };
     cool(1.3, -1.3);
     cool(1.3, -0.15);
@@ -1355,12 +1383,12 @@ const PLANS: Record<string, (p: Plot) => void> = {
         [0.2, 1.5],
         [0.24, 1.6],
       ].map(([a, b]) => new T.Vector2(a, b)),
-      16,
+      44,
     );
     t.translate(-1.0, 0.02, -0.95);
     k.add(t, '#7a4a3a')
-      .cyl(-1.0, 0.3, -0.95, 0.41, 0.41, 0.05, '#59636a', 16)
-      .cyl(-1.0, 1.0, -0.95, 0.34, 0.34, 0.05, '#59636a', 16)
+      .cyl(-1.0, 0.3, -0.95, 0.4, 0.41, 0.05, '#59636a', 44)
+      .cyl(-1.0, 1.0, -0.95, 0.34, 0.33, 0.05, '#59636a', 44)
       .box(-1.0, 0.02, -0.55, 0.22, 0.16, 0.12, '#ff8a2a', 1);
     p.beam([-1.0, 1.6, -0.95], [-0.2, 1.25, -1.25], 0.13, 0.13, '#8a5a45').belt(
       [-1.0, 0.1, 0.6],
@@ -1527,7 +1555,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
     const { k } = p;
     p.ground('#d5dbdc').flat(0, 0.1, 3.4, 3.2, '#c3cace');
     const ring = (r: number, t: number, y: number, c: string, g = 0) => {
-      const o = new T.TorusGeometry(r, t, 12, 36);
+      const o = new T.TorusGeometry(r, t, 20, 72);
       o.rotateX(Math.PI / 2);
       o.translate(-0.3, y, -0.45);
       k.add(o, c, g);
@@ -2144,7 +2172,7 @@ export function estate(k: Kit, type: string, n: number, v: number): boolean {
 }
 export const hasPlan = (type: string) => type in PLANS || type in LEISURE;
 /** Chimneys in local coordinates, for smoke. */
-export const FLUES: Record<string, [number, number, number][]> = {
+export const FLUES: Record<string, [x: number, y: number, z: number, wide?: number][]> = {
   steelworks: [
     [1.1, 2.0, -1.3],
     [-1.0, 1.7, -0.95],
@@ -2154,8 +2182,8 @@ export const FLUES: Record<string, [number, number, number][]> = {
   rig: [[-1.4, 1.9, -1.4]],
   coal: [
     [0.3, 2.2, -1.3],
-    [1.3, 1.6, -1.3],
-    [1.3, 1.6, -0.15],
+    [1.3, 1.62, -1.3, 0.31],
+    [1.3, 1.62, -0.15, 0.31],
   ],
   gasplant: [
     [0.45, 1.4, -0.95],

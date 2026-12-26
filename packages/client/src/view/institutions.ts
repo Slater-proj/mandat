@@ -1,7 +1,7 @@
 /** The great houses of a town: school, courts, exchange, railway station, market. Two cells wide, the front towards +z. */
 
 import * as T from 'three';
-import { flat, type P2, type P3, type Paint, rect } from './carve.ts';
+import { flat, type P2, type P3, type Paint, rect, ring } from './carve.ts';
 import { type Head, Mason, sides } from './masonry.ts';
 import type { Kit } from './models.ts';
 
@@ -88,8 +88,22 @@ function figure(m: Mason, x: number, z: number, arm: number) {
   );
 }
 
-function school(k: Kit) {
-  const m = new Mason(k, ['#eed9ae', 8], TRIM, ['#c25b40', 1]);
+/** Walls and roofs that go together: the same house in another street, or in another town. */
+const DRESS: [Paint, Paint][] = [
+  [
+    ['#eed9ae', 8],
+    ['#c25b40', 1],
+  ],
+  [['#a8604a', 3], SLATE],
+  [STONE, ['#7d8a90', 2]],
+  [
+    ['#dfe3dc', 8],
+    ['#8a4a38', 1],
+  ],
+];
+
+function school(k: Kit, v: number) {
+  const m = new Mason(k, DRESS[v % 4][0], TRIM, DRESS[v % 4][1]);
   m.rise(rect(1.96, 1.96), -1.2, 0.02, ['#d9d4c6', 6], { top: ['#d5cdb8', 6] });
   const rows: Rows = [
     [0.13, 0.085, 0.18, 'cap'],
@@ -117,8 +131,26 @@ function school(k: Kit) {
     .clock(on, 0, 0.735, 0.07)
     .quoins(on, 0.27, 0.04, 0.86);
   m.steps(x, z + 0.14, 0.2, 0.04, 2);
-  m.spire((r) => rect(r * 2, r * 1.35, x, z), x, 0.9, z, 0.135, 0.24);
-  for (const u of [-0.62, 0.3]) m.chimney(u, top + 0.16, -0.68, 0.18, 3);
+  if (v % 3 === 1) {
+    // An open belfry: the bell is seen from the yard.
+    for (const s of [-1, 1])
+      for (const e of [-1, 1]) m.rise(rect(0.035, 0.035, x + s * 0.09, z + e * 0.05), 0.9, 1.02, m.trim);
+    m.spin(
+      x,
+      0.93,
+      z,
+      [
+        [0.034, 0],
+        [0.026, 0.02],
+        [0.018, 0.045],
+        [0.004, 0.055],
+      ],
+      '#b98a3a',
+      16,
+    );
+    m.spire((r) => rect(r * 2, r * 1.35, x, z), x, 1.02, z, 0.13, 0.14);
+  } else m.spire((r) => rect(r * 2, r * 1.35, x, z), x, 0.9, z, 0.135, v % 3 ? 0.13 : 0.24);
+  for (const u of [-0.62, 0.3, 0.02].slice(0, 1 + ((v + 1) % 3))) m.chimney(u, top + 0.16, -0.68, 0.18, 3);
   // Playground: a court, hopscotch, benches under the trees, a covered corner for rainy days.
   const court = rect(0.86, 0.84, 0.46, 0.42);
   m.lid(court, 0.0225, '#b5694a');
@@ -186,8 +218,9 @@ function school(k: Kit) {
   }
 }
 
-function courthouse(k: Kit) {
-  const m = new Mason(k, STONE, TRIM, SLATE);
+function courthouse(k: Kit, v: number) {
+  const wall: Paint = ([STONE, ['#e8e4da', 5], ['#dccba6', 5]] as Paint[])[v % 3],
+    m = new Mason(k, wall, TRIM, v % 2 ? ['#7fa593', 2] : SLATE);
   m.rise(rect(1.96, 1.96), -1.2, 0.02, ['#d9d4c6', 6]);
   const [z, w, d, h] = [-0.36, 1.66, 0.8, 0.86];
   m.rise(rect(w + 0.08, d + 0.08, 0, z), 0.01, 0.16, ['#b0a999', 5]).rise(rect(w, d, 0, z), 0.16, h, STONE);
@@ -213,12 +246,42 @@ function courthouse(k: Kit) {
     0.03,
   );
   for (const [on, l] of sides(0, z, w, d)) m.balusters(on, l, h + 0.08, 0.07, -0.02);
+  if (v % 3 === 1) {
+    // A drum of windows and its dome over the great hall.
+    const y = h + 0.24;
+    m.rise(ring(0.25, 32, 0, z), h + 0.1, y + 0.16, wall).rise(ring(0.275, 32, 0, z), y + 0.16, y + 0.19, m.trim);
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI) / 6;
+      m.window(flat(Math.sin(a) * 0.25, z + Math.cos(a) * 0.25, a), 0, y + 0.03, 0.05, 0.1, 'plain');
+    }
+    m.spin(
+      0,
+      y + 0.19,
+      z,
+      Array.from({ length: 10 }, (_, i): P2 => [Math.cos((i / 9) * 1.45) * 0.255, Math.sin((i / 9) * 1.45) * 0.25]),
+      ['#7fa593', 12],
+      32,
+    );
+    m.spin(
+      0,
+      y + 0.43,
+      z,
+      [
+        [0.03, 0],
+        [0.03, 0.05],
+        [0.036, 0.055],
+        [0.004, 0.11],
+      ],
+      m.trim,
+      14,
+    );
+  }
   const front = z + d / 2;
   m.door(flat(0, front), 0, 0.16, 0.15, 0.36);
   for (const u of [-0.29, 0.29])
     m.door(flat(0, front), u, 0.16, 0.1, 0.28).window(flat(0, front), u, 0.6, 0.08, 0.15, 'cap');
   m.window(flat(0, front), 0, 0.62, 0.1, 0.14, 'cap');
-  const { on, y } = portico(m, front, 1.0, 0.28, 0.16, h, 6, 0.25);
+  const { on, y } = portico(m, front, 1.0, 0.28, 0.16, h, 6 + (v % 3) * 2 - (v % 3 === 2 ? 6 : 0), 0.25);
   // The scales, in gilded bronze.
   const G = '#d9a53a';
   m.bar(on(0, y + 0.04, 0.004), on(0, y + 0.165, 0.004), 0.008, G)
@@ -243,7 +306,7 @@ function courthouse(k: Kit) {
   for (const x of [-0.42, 0.42]) lamp(m, x, 0.88);
 }
 
-function exchange(k: Kit) {
+function exchange(k: Kit, v: number) {
   const m = new Mason(k, STONE, TRIM, ['#7fa593', 2]);
   m.rise(rect(1.96, 1.96), -1.2, 0.02, ['#d9d4c6', 6]);
   // A temple to trade, and the tower that outgrew it: glass between fins, two set-backs, a mast.
@@ -284,7 +347,7 @@ function exchange(k: Kit) {
   for (const u of [-0.4, -0.2, 0, 0.2, 0.4]) if (u) m.window(flat(0, z + d / 2), u, 0.2, 0.09, 0.36, 'arch');
   m.door(flat(0, z + d / 2), 0, 0.14, 0.14, 0.36);
   m.cornice(0, z, w, d, h, 0.07, 0.05).hipped(0, h + 0.07, z, w, d, 0.16, 0.03);
-  const { on, y } = portico(m, z + d / 2, 1.2, 0.24, 0.14, h, 7, 0.24);
+  const { on, y } = portico(m, z + d / 2, 1.2, 0.24, 0.14, h, 7 - (v % 2) * 2, 0.24);
   // The rates of the day run along the frieze after dark.
   m.band(on, -0.5, 0.5, h + 0.02, 0.032, 0.006, '#1c2a24');
   for (let i = 0; i < 24; i++)
@@ -310,15 +373,15 @@ function exchange(k: Kit) {
   }
 }
 
-function station(k: Kit) {
-  const m = new Mason(k, ['#ecdcb8', 8], TRIM, SLATE);
+function station(k: Kit, v: number) {
+  const m = new Mason(k, DRESS[v % 4][0], TRIM, SLATE);
   m.rise(rect(1.96, 1.96), -1.2, 0.02, ['#cfcdc4', 6]);
   const rows: Rows = [[0.12, 0.09, 0.24, 'arch']];
   for (const s of [-1, 1]) {
     const x = s * 0.58,
       top = m.block(x, 0.34, 0.64, 0.56, 0.46, rows, 0.16, (side) => side === (s > 0 ? 3 : 1));
     m.hipped(x, top, 0.34, 0.64, 0.56, 0.2, 0.035);
-    m.chimney(x + s * 0.12, top + 0.1, 0.24, 0.18, 3);
+    if (s > 0 || v % 2 === 0) m.chimney(x + s * 0.12, top + 0.1, 0.24, 0.18, 3);
   }
   // The great hall: three bays of glass as high as the room, the clock in the gable, a roof with a glazed ridge.
   const [z, w, d, h] = [0.36, 0.6, 0.72, 0.66];

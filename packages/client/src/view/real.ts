@@ -144,6 +144,8 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   #ifdef SLEEK
   mt = 0;
   #endif
+  // Tiles and slates keep the rain off a slope: neither a wall nor a flat roof is ever covered with them.
+  if (((mt == 1 || mt == 2) && (flatTop || abs(vN0.y) < 0.12)) || (mt == 3 && flatTop)) mt = 0;
   // Polished marble and steel, then bare rock.
   bool sod = mt == 9, sleek = mt == 12, crag = mt == 13; if (mt == 10 || sleek) mt = 0;
   vec3 paint = diffuseColor.rgb; float lm = dot(paint, vec3(0.2126, 0.7152, 0.0722));
@@ -414,7 +416,8 @@ export function street(o: T.MeshStandardMaterialParameters) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        gUv = vW; if (diffuseColor.b < 0.0005 && diffuseColor.g > 0.3) {
+        gUv = vW; if (diffuseColor.r < 0.0005 && diffuseColor.g > 0.3) { diffuseColor.rgb = ballast(vW, diffuseColor.b, uSnow, uWet); gRel = vec3(0.0, 0.0, 0.95); }
+        else if (diffuseColor.b < 0.0005 && diffuseColor.g > 0.3) {
         vec3 rt, d = wild(10, vW * 1.6, rt); float e = diffuseColor.r; diffuseColor.rgb = trail(vW, e, uSnow) * mix(vec3(1.0), d, 0.75) * (1.0 - uWet * 0.42); gRel = vec3(rt.xy * 1.3, mix(0.95, 0.5, uWet * smoothstep(0.2, 0.0, abs(e - 0.5))));
         } else { vec3 k = diffuseColor.rgb; float gold = smoothstep(0.12, 0.35, k.r - k.b), lm = k.g;
         float line = max(gold, smoothstep(0.62, 0.74, lm)), walk = smoothstep(0.38, 0.46, lm) * (1.0 - line), kerb = smoothstep(0.17, 0.22, lm) * (1.0 - walk) * (1.0 - line);

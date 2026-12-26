@@ -159,10 +159,16 @@ export function survey() {
       continue;
     rings[i] = 1;
   }
-  const turns = (n: number) => {
-      const l = ways(n);
+  const turning = (next: (n: number) => number[]) => (n: number) => {
+      const l = next(n);
       return l.length === 2 && cx(l[0] % CELLS) !== cx(l[1] % CELLS) && cy(l[0] % CELLS) !== cy(l[1] % CELLS);
     },
+    turns = turning(ways),
+    steer = turning(tracksFrom),
+    // A regular staircase: the mean over exactly two steps is a straight line, over any other length it sways.
+    regular = (t: (n: number) => boolean, next: (n: number) => number[]) => (n: number) => t(n) && next(n).every(t),
+    even = regular(turns, ways),
+    evenRail = regular(steer, tracksFrom),
     // A staircase of streets needs the wider window, or it would swing from side to side.
     stairs = new Set(roads.filter((n) => turns(n) && ways(n).some(turns)));
   // A lone corner between two straight stretches was asked for: it stays as short as it was drawn.
@@ -172,14 +178,14 @@ export function survey() {
     soft,
     roads,
     ways,
-    (n) => paved[n % CELLS] > 0 || S.h[n % CELLS] < 3 || lone.has(n),
+    (n) => paved[n % CELLS] > 0 || S.h[n % CELLS] < 3 || lone.has(n) || even(n),
     (n) => (stairs.has(n) ? 1 : TOWN),
   );
   spread(
     softRail,
     tracks,
     tracksFrom,
-    (n) => paved[n] > 0 || S.road[n] > 0,
+    (n) => paved[n] > 0 || S.road[n] > 0 || evenRail(n),
     () => 1,
   );
   return { roads, tracks };

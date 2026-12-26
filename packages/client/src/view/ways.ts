@@ -44,12 +44,13 @@ const PAVE = [hue('#cac6ba'), hue('#cac6ba')],
   TAR = [hue('#5c5f63'), hue('#5c5f63'), hue('#5c5f63'), hue('#474a4f')],
   WHITE = hue('#e6e6e2'),
   MEDIAN = hue('#c9cdd0'),
-  STONE = hue('#a39c8f'),
-  EDGE = hue('#8d867a'),
+  /** No red at all: the sign, for the material, that this is broken stone (see `ballast` in look.ts). Blue is how light. */
+  STONE = new T.Color(0, 0.5, 0.5),
+  EDGE = new T.Color(0, 0.5, 0.42),
   BOARD = hue('#7d6a52'),
-  TIE = hue('#5f4b3a'),
-  STEEL = hue('#c3c8cc'),
-  RUST = hue('#4a4540'),
+  TIE = hue('#8f8a80'),
+  STEEL = hue('#b9c0c5'),
+  RUST = hue('#5b4636'),
   CONCRETE = hue('#bdbab2'),
   SHADE = hue('#96938b'),
   LAWN = hue('#7f9f4e'),
@@ -76,7 +77,10 @@ const sense = (p: number[]) => {
   return motor(p[p.length - 1]) ? 1 : 0;
 };
 /** Half-gauge, and distance from the middle of a double track to each of its tracks. */
-const GAUGE = 0.052;
+const GAUGE = 0.052,
+  /** Height of the stone bed, and of the top of the rails. */
+  BED = 0.003,
+  RAIL = 0.0155;
 export const TRACK = 0.17;
 
 /** Triangles with a colour each, on their way to the graphics card. */
@@ -159,8 +163,19 @@ export class Ways {
     this.tar = mesh(2);
     this.stone = mesh(3);
     this.paint = mesh(4);
-    this.ties = mesh(5);
-    this.rails = mesh(6);
+    const bare = (order: number, o: T.MeshStandardMaterialParameters) =>
+      mesh(
+        order,
+        new T.MeshStandardMaterial({
+          vertexColors: true,
+          polygonOffset: true,
+          polygonOffsetFactor: -order,
+          polygonOffsetUnits: -order,
+          ...o,
+        }),
+      );
+    this.ties = bare(5, { roughness: 0.95 });
+    this.rails = bare(6, { roughness: 0.38, metalness: 0.35 });
     this.solid = mesh(0, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }));
     this.solid.castShadow = true;
     this.open.minFilter = this.open.magFilter = T.LinearFilter;
@@ -762,52 +777,50 @@ export class Ways {
   private *railway(stone: Mould, ties: Mould, rails: Mould, solid: Mould): Job {
     const two = (n: number) => (S.rail[n] > 1 ? 1 : 0),
       knot = (n: number) => tracksFrom(n).length > 2,
+      road = (c: Spot) => S.road[idx(clampCell(c.x), clampCell(c.z))] > 0,
       piece = (p: number[], from: number, to: number) => {
         if (to - from < 0.05) return;
-        const l = this.cuts(p, from, to, (n) => (two(n) ? 0.35 : 0.18), true),
-          road = (c: Spot) => S.road[idx(clampCell(c.x), clampCell(c.z))] > 0;
+        const l = this.cuts(p, from, to, (n) => (two(n) ? 0.35 : 0.18), true);
         for (let k = 1; k < l.length; k++) {
           const q = [l[k - 1], l[k]],
             on = road(l[k - 1]) && road(l[k]);
-          if (!on)
+          if (on) {
             this.band(
               stone,
               q,
-              (c) => -c.half,
-              (c) => c.half,
-              -0.006,
-              EDGE,
+              (c) => -c.half * 0.88,
+              (c) => c.half * 0.88,
+              -0.001,
+              BOARD,
             );
+            continue;
+          }
+          // The bed: a flat crown of broken stone, a slope on each side, and stones that rolled into the grass.
           this.band(
             stone,
             q,
-            (c) => -c.half * 0.88,
-            (c) => c.half * 0.88,
-            -0.001,
-            on ? BOARD : STONE,
+            (c) => -c.half * 0.8,
+            (c) => c.half * 0.8,
+            BED,
+            STONE,
           );
+          for (const s of [-1, 1]) {
+            const [a, b] = q.map((c) => [
+                this.at(c.x - c.dz * c.half * 0.8 * s, c.z + c.dx * c.half * 0.8 * s, BED, c.up),
+                this.at(c.x - c.dz * c.half * 1.04 * s, c.z + c.dx * c.half * 1.04 * s, -0.012, c.up),
+              ]),
+              n = [-(q[0].dz + q[1].dz) * 0.35 * s, 0.75, (q[0].dx + q[1].dx) * 0.35 * s];
+            stone.quad(a[0], b[0], b[1], a[1], EDGE);
+            for (let i = stone.n.length - 18; i < stone.n.length; i++) stone.n[i] = n[i % 3];
+          }
         }
         // Each kind of track on its own, so that one never slides into the other half way.
         for (let k = Math.max(0, Math.floor(from + 1e-6)); k < to - 1e-6; k++) {
           const pair = two(p[k]) && two(p[Math.min(p.length - 1, k + 1)]),
             a = Math.max(from, k),
             b = Math.min(to, k + 1);
-          for (const o of pair ? [-TRACK, TRACK] : [0])
-            this.dashes(
-              ties,
-              p,
-              a,
-              b,
-              o,
-              0.1,
-              0.045,
-              (b - a) / Math.max(1, Math.round((b - a) / 0.1)),
-              0.001,
-              TIE,
-              true,
-              (c) => !road(c),
-            );
-          this.steel(p, a, b, rails, pair ? [-TRACK, TRACK] : [0], 0.012);
+          for (const o of pair ? [-TRACK, TRACK] : [0]) this.sleepers(ties, p, a, b, o, road);
+          this.steel(p, a, b, rails, pair ? [-TRACK, TRACK] : [0], RAIL);
         }
         this.raise(l, solid);
       };
@@ -859,7 +872,38 @@ export class Ways {
     }
     this.platforms(solid);
   }
-  /** Two rails for each track, bright on a dark foot. */
+  /** Beams of concrete under the rails, square to the track and at the same distance from one another, bend or no bend. */
+  private sleepers(m: Mould, p: number[], from: number, to: number, off: number, skip: (c: Spot) => boolean) {
+    // Length of the way as it is laid, on this side of the bed.
+    const N = 12,
+      at = (d: number) => {
+        const c = bend(p, d, true);
+        return { ...c, x: c.x - c.dz * off, z: c.z + c.dx * off };
+      },
+      l = Array.from({ length: N + 1 }, (_, i) => at(from + ((to - from) * i) / N)),
+      run = [0];
+    for (let i = 1; i <= N; i++) run.push(run[i - 1] + Math.hypot(l[i].x - l[i - 1].x, l[i].z - l[i - 1].z));
+    const n = Math.max(1, Math.round(run[N] / 0.062));
+    for (let i = 0, k = 1; i < n; i++) {
+      const s = ((i + 0.5) / n) * run[N];
+      while (k < N && run[k] < s) k++;
+      const f = (s - run[k - 1]) / (run[k] - run[k - 1] || 1),
+        [a, b] = [l[k - 1], l[k]],
+        [x, z] = [a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f];
+      if (skip({ ...a, x, z })) continue;
+      m.box(
+        x,
+        this.y(x, z) + a.up + (b.up - a.up) * f + BED - 0.006,
+        z,
+        0.176,
+        0.011,
+        0.021,
+        Math.atan2(a.dx + (b.dx - a.dx) * f, a.dz + (b.dz - a.dz) * f),
+        TIE,
+      );
+    }
+  }
+  /** Two rails for each track: a foot, a web and a head that trains keep bright. In a street, a groove and nothing else. */
   private steel(p: number[], from: number, to: number, m: Mould, tracks: number[], e: number, laid?: Set<string>) {
     const tram = !!laid,
       l = this.cuts(p, from, to, () => 0, !tram);
@@ -870,24 +914,38 @@ export class Ways {
         if (laid.has(key)) continue;
         laid.add(key);
       }
+      const q = [l[k - 1], l[k]];
       for (const o of tracks)
         for (const g of [-GAUGE, GAUGE]) {
-          this.band(
-            m,
-            [l[k - 1], l[k]],
-            () => o + g - 0.013,
-            () => o + g + 0.013,
-            tram ? 0.002 : e - 0.006,
-            RUST,
-          );
-          this.band(
-            m,
-            [l[k - 1], l[k]],
-            () => o + g - 0.007,
-            () => o + g + 0.007,
-            tram ? 0.004 : e,
-            STEEL,
-          );
+          const flat = (half: number, up: number, c: T.Color) =>
+            this.band(
+              m,
+              q,
+              () => o + g - half,
+              () => o + g + half,
+              up,
+              c,
+            );
+          // Flush with the tarmac: trams all along, trains where a road goes over.
+          if (tram || (S.road[idx(clampCell(l[k].x), clampCell(l[k].z))] && Math.abs(l[k].up) < 0.05)) {
+            flat(0.013, 0.002, RUST);
+            flat(0.007, 0.004, STEEL);
+            continue;
+          }
+          flat(0.0085, e - 0.009, RUST);
+          flat(0.0038, e, STEEL);
+          for (const s of [-1, 1]) {
+            const [a, b] = q.map((c) => {
+                const u = o + g + s * 0.0038;
+                return [
+                  this.at(c.x - c.dz * u, c.z + c.dx * u, e, c.up),
+                  this.at(c.x - c.dz * u, c.z + c.dx * u, e - 0.0095, c.up),
+                ];
+              }),
+              n = [-q[1].dz * s, 0.3, q[1].dx * s];
+            m.quad(a[0], a[1], b[1], b[0], RUST);
+            for (let i = m.n.length - 18; i < m.n.length; i++) m.n[i] = n[i % 3];
+          }
         }
     }
   }

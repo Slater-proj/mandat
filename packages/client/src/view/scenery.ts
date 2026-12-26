@@ -735,6 +735,7 @@ export class Scenery {
       uFoot: { value: new T.Vector4(0, 0, 0, 0) },
       uField: { value: null },
       uMarks: { value: null },
+      uTall: { value: 1 },
       uSite: uni.hole,
       uTime: uni.time,
       uGust: uni.gust,
@@ -782,7 +783,7 @@ export class Scenery {
           '#include <common>',
           `#include <common>
           attribute vec4 seat; attribute float tip; varying float vTip; varying vec3 vTint; varying vec3 vAt;
-          uniform sampler2D uHigh, uWhere, uPaint, uField, uMarks; uniform vec3 uMe, uGust; uniform vec4 uSite, uFoot; uniform float uTime, uSnow;
+          uniform sampler2D uHigh, uWhere, uPaint, uField, uMarks; uniform vec3 uMe, uGust; uniform float uTall; uniform vec4 uSite, uFoot; uniform float uTime, uSnow;
           float high(vec2 q) { vec2 p = q * ${STEPS}.0; ivec2 c = ivec2(floor(p)); vec2 f = fract(p);
             float a = texelFetch(uHigh, c, 0).r, b = texelFetch(uHigh, c + ivec2(1, 0), 0).r, d = texelFetch(uHigh, c + ivec2(0, 1), 0).r, e = texelFetch(uHigh, c + ivec2(1, 1), 0).r;
             return mix(mix(a, b, f.x), mix(d, e, f.x), f.y); }`,
@@ -790,7 +791,7 @@ export class Scenery {
         .replace(
           '#include <begin_vertex>',
           `vec3 transformed = vec3(0.0); vTip = tip;
-          { vec2 laid = vec2(0.0), w = uMe.xy + mod(seat.xy - uMe.xy, uMe.z * 2.0) - uMe.z; float d = length(w - uMe.xy) / uMe.z, y, tuft = 1.0, k = smoothstep(1.0, 0.72, d) * (0.65 + seat.z * 0.7);
+          { vec2 laid = vec2(0.0), w = uMe.xy + mod(seat.xy - uMe.xy, uMe.z * 2.0) - uMe.z; float d = length(w - uMe.xy) / uMe.z, y, tuft = 1.0, k = uTall * smoothstep(1.0, 0.72, d) * (0.65 + seat.z * 0.7);
             vec4 paint = texture2D(uPaint, w / ${MAP}.0);
             if (w.x > uSite.x && w.y > uSite.y && w.x < uSite.z && w.y < uSite.w) { vec4 q = texture2D(uField, ((w - uSite.xy) * ${FINE}.0 + 0.5) / ${NODES}.0); y = q.r; k *= smoothstep(0.22, 0.08, q.g);
               // Mown, or laid down under a track along the way it went.
@@ -822,35 +823,15 @@ export class Scenery {
     };
     return m;
   }
-  /** Real light at night: the street lamps around the eye, and the headlights. Their number never changes, only their strength. */
-  private bulbs: T.PointLight[] = [];
+  /** The headlights of whatever the player drives. Street lamps have a map of their own, see streetlight.ts. */
   private beam: T.SpotLight | null = null;
-  private lamp = new T.Matrix4();
   private light() {
     if (this.level < 2) return;
-    for (let i = 0; i < (this.level > 2 ? 5 : 3); i++) this.bulbs.push(new T.PointLight('#ffc27a', 0, 2.6, 1.6));
     this.beam = new T.SpotLight('#fff0d2', 0, 6, 0.55, 0.7, 1.4);
-    this.scene.add(...this.bulbs, this.beam, this.beam.target);
+    this.scene.add(this.beam, this.beam.target);
   }
-  shine(posts: T.InstancedMesh, car: { x: number; y: number; z: number; a: number } | null, night: number) {
+  shine(car: { x: number; y: number; z: number; a: number } | null, night: number) {
     if (!this.beam) return;
-    if (night > 0.1) {
-      const { x, y } = this.u.uMe.value,
-        e = posts.instanceMatrix.array,
-        near: [number, number][] = [];
-      for (let i = 0; i < posts.count; i++) {
-        const d = Math.hypot(e[i * 16 + 12] - x, e[i * 16 + 14] - y);
-        if (d < 7) near.push([d, i]);
-      }
-      near.sort((a, b) => a[0] - b[0]);
-      this.bulbs.forEach((b, k) => {
-        const n = near[k];
-        b.intensity = n ? night * 0.34 * Math.min(1, 7 - n[0]) : 0;
-        if (!n) return;
-        posts.getMatrixAt(n[1], this.lamp);
-        b.position.set(0.07, 0.262, 0).applyMatrix4(this.lamp);
-      });
-    } else for (const b of this.bulbs) b.intensity = 0;
     this.beam.intensity = car ? night * 0.9 : 0;
     if (!car) return;
     const s = Math.sin(car.a),
@@ -858,11 +839,15 @@ export class Scenery {
     this.beam.position.set(car.x + s * 0.14, car.y + 0.065, car.z + c * 0.14);
     this.beam.target.position.set(car.x + s * 1.6, car.y - 0.03, car.z + c * 1.6);
   }
-  /** `x, z`: the eye. `foot`: what presses the grass down, and how wide. */
-  /** `zoom`: height of the image in cells when the eye is above the map. */
+  /** `x, z`: the eye. `foot`: what presses the grass down, and how wide.
+   * `zoom`: height of the image in cells when the eye is above the map. */
   update(x: number, z: number, foot: { x: number; z: number }, wide: number, zoom = 0) {
     // From high up, blades are thinner than a pixel, and distant crowns are enough.
-    this.grass.visible = RICH[this.level].tufts > 0 && zoom < 13;
+    // Blades only grow so far around the eye. They sink into the lawn before the edge of their patch comes into view.
+    const { tufts, reach } = RICH[this.level],
+      tall = 1 - T.MathUtils.smoothstep(zoom, reach * 0.42, reach * 0.72);
+    this.u.uTall.value = tall;
+    this.grass.visible = tufts > 0 && tall > 0.01;
     this.vault.visible = !zoom;
     if (zoom > 16) {
       if (uni.grove.value.z) {
@@ -983,7 +968,7 @@ export class Scenery {
   dispose() {
     this.fell();
     uni.grove.value.set(0, 0, 0);
-    this.scene.remove(this.grass, this.vault, ...this.bulbs);
+    this.scene.remove(this.grass, this.vault);
     if (this.beam) this.scene.remove(this.beam, this.beam.target);
     this.vault.geometry.dispose();
     (this.vault.material as T.Material).dispose();

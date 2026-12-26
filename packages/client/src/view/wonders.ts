@@ -142,7 +142,7 @@ export function wonder(k: Kit, type: string): boolean {
     }
     case 'glasshouse': {
       base(k, 1.96, LAWN);
-      const G = ['#cfe6ea', '#bfe0d4', '#d9eef0'],
+      const G = ['#a9c6d2', '#9fc3c0', '#a9c6d2'],
         // Half cylinder of glass panes with white ribs.
         vault = (x: number, w: number, d: number, y: number, h: number, seg: number) => {
           for (let i = 0; i < seg; i++) {
@@ -165,12 +165,12 @@ export function wonder(k: Kit, type: string): boolean {
       vault(0, 1.6, 0.58, 0.27, 0.26, 8);
       for (let i = 0; i <= 10; i++) k.box(-0.8 + i * 0.16, 0.11, 0, 0.014, 0.17, 0.6, '#ffffff');
       // Rotunda in the middle.
-      k.cyl(0, 0.02, 0, 0.44, 0.44, 0.09, '#e4ddcc', 16).cyl(0, 0.11, 0, 0.41, 0.41, 0.34, G[2], 16, 0.3);
+      k.cyl(0, 0.02, 0, 0.44, 0.44, 0.09, '#e4ddcc', 40).cyl(0, 0.11, 0, 0.41, 0.41, 0.34, G[2], 40, 0.3);
       for (let i = 0; i < 16; i++) {
         const a = (i / 16) * 6.283;
         k.box(Math.sin(a) * 0.415, 0.11, Math.cos(a) * 0.415, 0.016, 0.36, 0.016, '#ffffff');
       }
-      const dome = new T.SphereGeometry(0.42, 16, 7, 0, 6.2832, 0, Math.PI / 2);
+      const dome = new T.SphereGeometry(0.42, 40, 14, 0, 6.2832, 0, Math.PI / 2);
       dome.translate(0, 0.46, 0);
       k.add(dome, G[0], 0.3)
         .cyl(0, 0.45, 0, 0.435, 0.435, 0.024, '#ffffff', 16)
@@ -178,18 +178,56 @@ export function wonder(k: Kit, type: string): boolean {
         .cyl(0, 0.95, 0, 0.11, 0, 0.09, BRONZE, 10);
       k.box(0, 0.02, 0.44, 0.2, 0.22, 0.1, '#ffffff').box(0, 0.02, 0.495, 0.12, 0.18, 0.01, '#5a8f7a');
       k.box(0, 0.021, 0.74, 0.2, 0.006, 0.46, '#e6dcc4');
-      const beds = ['#e36a86', '#f2c84b', '#b06fc4', '#ffffff', '#e2683c'];
+      // Beds in box hedging, planted in rows: leaves first, then a head of petals on each.
+      const beds = ['#d9577a', '#ecc04a', '#a367ba', '#f3f0ea', '#dc6238'],
+        dot = (x: number, y: number, z: number, r: number, c: string) =>
+          k.add(new T.IcosahedronGeometry(r, 1).scale(1, 0.75, 1).translate(x, y, z), c);
       for (const s of [-1, 1])
-        for (let i = 0; i < 5; i++)
-          k.box(s * (0.22 + i * 0.14), 0.02, 0.62, 0.1, 0.035, 0.2, beds[i]).box(
-            s * (0.22 + i * 0.14),
-            0.02,
-            0.86,
-            0.1,
-            0.035,
-            0.1,
-            beds[(i + 2) % 5],
-          );
+        for (let i = 0; i < 4; i++)
+          for (const j of [0, 1]) {
+            const [x, z] = [s * (0.25 + i * 0.185), 0.6 + j * 0.23];
+            k.box(x, 0.02, z, 0.13, 0.012, 0.16, '#5b4433').rim(x, 0.02, z, 0.15, 0.18, '#3f6b34', 0.026, 0.014);
+            for (let q = 0; q < 20; q++) {
+              const [u, w] = [((q % 4) - 1.5) * 0.029 + ((q * 7) % 3) * 0.002, ((q >> 2) - 2) * 0.029];
+              dot(x + u, 0.036, z + w, 0.012, '#4d7a3a');
+              dot(x + u, 0.05 + ((q * 5) % 4) * 0.002, z + w, 0.0085, beds[(i + j * 2 + (s > 0 ? 1 : 0)) % 5]);
+            }
+          }
+      // White iron over the glass: hoops along the wings, meridians and rings over the dome.
+      const IRON = '#f4f6f5',
+        iron = (l: T.Vector3[], r = 0.006) => k.add(new T.TubeGeometry(new T.CatmullRomCurve3(l), 14, r, 5), IRON);
+      for (let i = 0; i <= 10; i++) {
+        const x = -0.8 + i * 0.16;
+        if (Math.abs(x) < 0.38) continue;
+        const arch = (j: number) => (j / 8) * Math.PI;
+        iron(
+          Array.from(
+            { length: 9 },
+            (_, j) => new T.Vector3(x, 0.27 + Math.sin(arch(j)) * 0.262, Math.cos(arch(j)) * 0.292),
+          ),
+        );
+      }
+      for (const h of [0.35, 0.7, 1.05, Math.PI / 2])
+        for (const s of h > 1.5 ? [1] : [-1, 1])
+          for (const e of [-1, 1])
+            k.box(e * 0.61, 0.267 + Math.sin(h) * 0.262, s * Math.cos(h) * 0.292, 0.42, 0.007, 0.009, IRON);
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * 6.283;
+        iron(
+          Array.from({ length: 7 }, (_, j) => {
+            const [c, y] = [Math.cos((j / 6) * 1.4) * 0.423, Math.sin((j / 6) * 1.4) * 0.423];
+            return new T.Vector3(Math.sin(a) * c, 0.46 + y, Math.cos(a) * c);
+          }),
+          0.005,
+        );
+      }
+      for (const e of [0.45, 0.9])
+        k.add(
+          new T.TorusGeometry(Math.cos(e) * 0.423, 0.005, 5, 48)
+            .rotateX(Math.PI / 2)
+            .translate(0, 0.46 + Math.sin(e) * 0.423, 0),
+          IRON,
+        );
       for (const x of [-0.84, -0.5, 0.5, 0.84]) k.tree(x, -0.72, 1.9, x > 0 ? '#5b9a4a' : '#7cb255');
       return true;
     }

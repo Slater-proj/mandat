@@ -165,7 +165,8 @@ export function worn(m: T.Material) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        if (diffuseColor.b < 0.0005 && diffuseColor.g > 0.3) {
+        if (diffuseColor.r < 0.0005 && diffuseColor.g > 0.3) diffuseColor.rgb = ballast(vW, diffuseColor.b, uSnow, uWet);
+        else if (diffuseColor.b < 0.0005 && diffuseColor.g > 0.3) {
         vec3 q = trail(vW, diffuseColor.r, uSnow); diffuseColor.rgb = q * (1.0 - uWet * 0.4);
         } else { float lm = diffuseColor.g, tar = 1.0 - smoothstep(0.14, 0.2, lm), walk = smoothstep(0.42, 0.5, lm) * (1.0 - smoothstep(0.62, 0.7, lm)), line = smoothstep(0.68, 0.76, lm);
         float blot = fbm(vW * 0.6), fine = vn(vW * 6.0), wear = fbm(vW * 2.4 + 9.0), px = max(fwidth(vW.x), fwidth(vW.y));
@@ -189,6 +190,16 @@ export function worn(m: T.Material) {
  */
 export const WEAR = `
 uniform sampler2D uWear;
+// Broken stone under the rails: every stone has its own grey, and a dark gap around it.
+float pip(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
+vec3 ballast(vec2 p, float light, float snow, float wet) {
+  float px = max(fwidth(p.x), fwidth(p.y)); vec2 g = p * 118.0, c = floor(g), f = fract(g); float a = 9.0, b = 9.0; vec2 own = c;
+  for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 o = vec2(float(x), float(y)), h = vec2(pip(c + o), pip(c + o + 17.0)); float d = length(o + 0.15 + h * 0.7 - f); if (d < a) { b = a; a = d; own = c + o; } else b = min(b, d); }
+  float near = 1.0 - smoothstep(0.0025, 0.008, px), h = pip(own + 5.0), gap = smoothstep(0.02, 0.22, b - a);
+  vec3 k = mix(vec3(0.20, 0.195, 0.185), vec3(0.37, 0.36, 0.345), h); k = mix(k, vec3(0.30, 0.235, 0.18), step(0.88, pip(own + 9.0)) * 0.5);
+  k = mix(vec3(0.27, 0.262, 0.247), k * (0.6 + 0.46 * gap), near) * (light * 1.9) * (0.82 + 0.3 * fbm(p * 1.7));
+  return mix(k * (1.0 - wet * 0.35), vec3(0.80, 0.85, 0.92), clamp(snow * (0.55 + 0.6 * vn(p * 9.0)), 0.0, 0.92));
+}
 // Snow packed by the wheels where nobody clears it, thinner in the ruts.
 float packed(vec2 p) { return texture2D(uWear, p / ${MAP.toFixed(1)}).g * (0.45 + 0.4 * fbm(p * 1.9 + 31.0)); }
 vec3 spent(vec2 p, float px) {

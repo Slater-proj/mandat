@@ -71,8 +71,7 @@ vec3 bulbOf(float rn, float time) {
 }
 `;
 /**
- * Light of a street lamp on the ground: a soft pool, and on a wet road the long trembling reflection that points at whoever
- * is looking.
+ * Reflection of a street lamp in a wet road: long, trembling, pointing at whoever is looking. The light itself: streetlight.ts.
  */
 export const POOL = 3;
 export function pools() {
@@ -96,10 +95,9 @@ void main() { vP = position.xz; vec2 foot = floor(instanceMatrix[3].xz); float o
     fragmentShader: `uniform float uOn, uWet, uTime; uniform vec3 uEye; uniform sampler2D uNoise; varying vec2 vP, vW; varying float vLit;
 void main() {
   float d2 = dot(vP, vP), edge = 1.0 - smoothstep(0.7, ${(POOL / 2).toFixed(1)}, sqrt(d2));
-  float pool = exp(-d2 * 3.4) * 0.52 + exp(-d2 * 16.0) * 0.22;
   vec2 way = normalize(uEye.xz + 1e-4); float along = dot(vP, way), across = vP.x * way.y - vP.y * way.x, n = texture2D(uNoise, vW * 0.9 + vec2(0.0, uTime * 0.03)).r;
   float beam = exp(-across * across * mix(420.0, 130.0, smoothstep(0.0, 1.0, along))) * smoothstep(-0.12, 0.06, along) * exp(-max(along, 0.0) * 1.7) * (0.45 + n * 1.1);
-  gl_FragColor = vec4((vec3(1.0, 0.66, 0.33) * pool * (1.0 - uWet * 0.25) + vec3(1.0, 0.78, 0.5) * beam * uWet * 0.85) * edge * uOn * vLit, 1.0);
+  gl_FragColor = vec4((vec3(1.0, 0.78, 0.5) * beam * uWet * 0.85) * edge * uOn * vLit, 1.0);
 }`,
   });
 }
