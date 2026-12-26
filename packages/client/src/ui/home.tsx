@@ -17,69 +17,20 @@ import { RotateCw } from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import { cmd, house, notify, S, send, setPanel } from '../state.ts';
 import { Bar, days, eur, plural, Sec, Sheet } from './bits.tsx';
+import { at, Drawing, heightOf, painted, poly, TH, TW, UP } from './furniture.tsx';
 import { Modes } from './lobby.tsx';
 
 const close = () => {
   S.placing = null;
   setPanel(S.panel);
 };
-/** Height, main colour and accent of each piece of furniture. */
-const SHAPE: Record<FurnitureKey, [number, string, string]> = {
-  bed: [0.4, '#7fa6d6', '#f7f4ec'],
-  bigbed: [0.45, '#a3506a', '#f7f4ec'],
-  table: [0.6, '#b98550', '#d1a06b'],
-  chair: [0.5, '#a87443', '#c98f5a'],
-  sofa: [0.55, '#3f7f86', '#5a9ca2'],
-  kitchen: [0.85, '#e9e5da', '#8fa3ad'],
-  stove: [0.75, '#59636a', '#d8433b'],
-  shelf: [1.6, '#8a5f3c', '#d9a53a'],
-  desk: [0.65, '#9b6b42', '#26323d'],
-  tv: [0.9, '#2c3138', '#69b7e6'],
-  plant: [1.2, '#4f8f45', '#b5653b'],
-  rug: [0.03, '#c9574a', '#e8c07a'],
-  lamp: [1.5, '#d9b45a', '#fff0b8'],
-  bath: [0.55, '#f3f6f7', '#7cc7e0'],
-  fireplace: [1.35, '#a39d90', '#ff8a2a'],
-  piano: [0.95, '#23262b', '#f7f4ec'],
-  billiard: [0.7, '#7a4a2c', '#3f8a55'],
-  statue: [1.6, '#e4e0d5', '#cfcabd'],
-  aquarium: [1.0, '#3d5166', '#5cc3e0'],
-  ac: [1.7, '#eef1f2', '#9fb4bd'],
-};
-const TW = 20,
-  TH = 10,
-  UP = 17;
-const tint = (hex: string, f: number) => {
-  const n = Number.parseInt(hex.slice(1), 16),
-    q = (s: number) => Math.min(255, Math.round(((n >> s) & 255) * f));
-  return `rgb(${q(16)} ${q(8)} ${q(0)})`;
-};
-/** Isometric projection of a tile corner. */
-const at = (x: number, y: number, z = 0): [number, number] => [(x - y) * TW, (x + y) * TH - z * UP];
-const poly = (...p: [number, number][]) => p.map((q) => q.map((v) => v.toFixed(1)).join(',')).join(' ');
-
 function Piece({ i, ghost, on, pick }: { i: PlacedItem; ghost?: 'ok' | 'no'; on?: boolean; pick?: () => void }) {
-  const f = FURNITURE[i.k],
-    [h, c, c2] = SHAPE[i.k],
-    w = i.r ? f.h : f.w,
-    d = i.r ? f.w : f.h,
-    m = i.k === 'rug' ? 0.02 : 0.08,
-    x0 = i.x + m,
-    y0 = i.y + m,
-    x1 = i.x + w - m,
-    y1 = i.y + d - m,
-    main = ghost === 'no' ? '#d8433b' : c,
-    base = i.k === 'ac' ? 1.35 : 0,
-    // Pillows, screens and flames: a second, smaller block that tells what the object is.
-    top = i.k === 'plant' || i.k === 'lamp' ? 0.4 : h,
-    [cx, cy] = at((x0 + x1) / 2, (y0 + y1) / 2, h * 0.75);
-  const tall = i.k === 'plant' || i.k === 'lamp';
   return (
     // biome-ignore lint/a11y/useSemanticElements: an SVG shape cannot be a button element
     <g
       role="button"
       tabIndex={pick ? 0 : -1}
-      aria-label={f.name}
+      aria-label={FURNITURE[i.k].name}
       class={`piece ${on ? 'on' : ''}`}
       opacity={ghost ? 0.72 : 1}
       onClick={
@@ -91,77 +42,7 @@ function Piece({ i, ghost, on, pick }: { i: PlacedItem; ghost?: 'ok' | 'no'; on?
       }
       onKeyDown={pick && ((e) => e.key === 'Enter' && pick())}
     >
-      <polygon
-        points={poly(at(x0, y1, base), at(x1, y1, base), at(x1, y1, top), at(x0, y1, top))}
-        fill={tint(tall ? c2 : main, 0.82)}
-      />
-      <polygon
-        points={poly(at(x1, y0, base), at(x1, y1, base), at(x1, y1, top), at(x1, y0, top))}
-        fill={tint(tall ? c2 : main, 0.66)}
-      />
-      <polygon
-        points={poly(at(x0, y0, top), at(x1, y0, top), at(x1, y1, top), at(x0, y1, top))}
-        fill={tall ? c2 : main}
-      />
-      {tall ? (
-        <>
-          <line x1={cx} x2={cx} y1={cy + UP * 0.5} y2={cy} stroke={tint(c, 0.6)} stroke-width="1.5" />
-          <ellipse
-            cx={cx}
-            cy={cy - 3}
-            rx={i.k === 'plant' ? 10 : 7}
-            ry={i.k === 'plant' ? 11 : 6}
-            fill={ghost === 'no' ? '#d8433b' : i.k === 'lamp' ? c2 : c}
-          />
-          {i.k === 'plant' && <ellipse cx={cx - 3} cy={cy - 7} rx="5" ry="5" fill={tint(c, 1.25)} />}
-        </>
-      ) : (
-        <polygon
-          points={poly(
-            at(x0 + 0.1, y0 + 0.1, top + 0.01),
-            at(
-              x1 - (i.k === 'bed' || i.k === 'bigbed' || i.k === 'sofa' ? 0.1 : (x1 - x0) * 0.35),
-              y0 + 0.1,
-              top + 0.01,
-            ),
-            at(
-              x1 - (i.k === 'bed' || i.k === 'bigbed' || i.k === 'sofa' ? 0.1 : (x1 - x0) * 0.35),
-              y0 + (y1 - y0) * 0.42,
-              top + 0.01,
-            ),
-            at(x0 + 0.1, y0 + (y1 - y0) * 0.42, top + 0.01),
-          )}
-          fill={c2}
-        />
-      )}
-      {i.k === 'fireplace' && (
-        <polygon points={poly(at(x0 + 0.5, y1, 0.1), at(x1 - 0.5, y1, 0.1), at((x0 + x1) / 2, y1, 0.75))} fill={c2} />
-      )}
-      {i.k === 'tv' && (
-        <polygon
-          points={poly(at(x0 + 0.1, y1, 0.3), at(x1 - 0.1, y1, 0.3), at(x1 - 0.1, y1, 0.85), at(x0 + 0.1, y1, 0.85))}
-          fill={c2}
-        />
-      )}
-      {i.k === 'aquarium' && (
-        <polygon
-          points={poly(at(x0 + 0.1, y1, 0.4), at(x1 - 0.1, y1, 0.4), at(x1 - 0.1, y1, 0.9), at(x0 + 0.1, y1, 0.9))}
-          fill={c2}
-        />
-      )}
-      {i.k === 'shelf' &&
-        [0.35, 0.8, 1.25].map((z, q) => (
-          <polygon
-            key={z}
-            points={poly(
-              at(x0 + 0.1, y1, z),
-              at(x1 - 0.2, y1, z),
-              at(x1 - 0.2, y1, z + 0.28),
-              at(x0 + 0.1, y1, z + 0.28),
-            )}
-            fill={['#d9a53a', '#5d8a56', '#c8543f'][q]}
-          />
-        ))}
+      <Drawing i={i} red={ghost === 'no'} />
     </g>
   );
 }
@@ -190,10 +71,19 @@ function Room() {
     setSel(-1);
     notify();
   };
-  const order = h.items
-    .map((i, n) => ({ i, n }))
-    .filter((o) => o.n !== p?.n)
-    .sort((a, b) => +(b.i.k === 'rug') - +(a.i.k === 'rug') || a.i.x + a.i.y - b.i.x - b.i.y);
+  // Rugs first, then from the back of the room to the front.
+  const all = h.items.map((i, n) => ({ i, n })).filter((o) => o.n !== p?.n),
+    order = [
+      ...all.filter((o) => o.i.k === 'rug'),
+      ...painted(
+        all.filter((o) => o.i.k !== 'rug'),
+        ({ i }) => {
+          const f = FURNITURE[i.k],
+            [w, d] = i.r ? [f.h, f.w] : [f.w, f.h];
+          return [i.x, i.x + w, i.y, i.y + d, 0, 2];
+        },
+      ),
+    ];
   return (
     <>
       <svg class={`room ${p ? 'placing' : ''}`} viewBox={`${minX} ${-UP * 2 - 6} ${W} ${H}`}>
@@ -320,7 +210,7 @@ const AISLES: [string, FurnitureKey[]][] = [
 /** A piece alone, as it will stand in the room. */
 function Sample({ k }: { k: FurnitureKey }) {
   const f = FURNITURE[k],
-    h = SHAPE[k][0] + (k === 'ac' ? 0.1 : 0),
+    h = heightOf(k),
     W = (f.w + f.h) * TW + 8;
   return (
     <svg
