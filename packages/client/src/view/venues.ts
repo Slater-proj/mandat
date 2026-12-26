@@ -6,6 +6,7 @@
 import * as T from 'three';
 import { rect } from './carve.ts';
 import type { Plot } from './estates.ts';
+import { rod, slab } from './forge.ts';
 import { Mason, sides } from './masonry.ts';
 import type { Kit } from './models.ts';
 
@@ -173,25 +174,75 @@ const counter = (p: Plot, x: number, z: number, ry: number, long: number, c: str
         );
   });
 /**
- * Way down to the car park under the building: a low concrete portal one drives into, with its barrier up. `z`: where
- * the hall begins behind it.
+ * Way down to the car park under the building: walls that rise towards the hall, a planted roof over the ramp, a barrier
+ * and its ticket machine. `z`: where the hall begins behind it.
  */
 function underground(p: Plot, x: number, z: number) {
   const { k } = p,
     w = 0.2,
     long = 0.3,
-    m = z + long / 2,
-    c = '#b9b2a2';
-  for (const s of [-1, 1]) k.box(x + s * (w / 2 + 0.011), 0.02, m, 0.022, 0.17, long, c);
-  k.box(x, 0.19, m, w + 0.066, 0.02, long + 0.02, c).box(x, 0.0275, m, w, 0.002, long, '#33383d');
-  // Dark inside: the slope is lost to sight.
-  k.box(x, 0.024, z + 0.012, w, 0.17, 0.008, '#15181b').box(x, 0.16, z + long - 0.004, w, 0.03, 0.008, '#e8a321', 0.4);
-  k.box(x + w / 2 + 0.045, 0.02, z + long + 0.05, 0.026, 0.07, 0.022, '#e8a321');
-  k.box(x + w / 2 + 0.03, 0.085, z + long + 0.05, 0.004, 0.13, 0.005, '#f4f5f5');
-  // The blue sign with its P.
-  k.box(x, 0.21, z + long - 0.02, 0.075, 0.075, 0.008, '#2a62b0', 0.25);
-  letters(k, 'P', x, 0.224, z + long - 0.012, 0.046, '#ffffff', 0.8);
-  p.mouth(x, w - 0.02, z + long);
+    end = z + long,
+    // Edge of the roof: past it, the ramp is in the open between two low walls.
+    lip = z + 0.17,
+    c = '#c6c2b7';
+  for (const s of [-1, 1]) {
+    const X = x + s * (w / 2 + 0.011),
+      top: [number, number][] = [
+        [z, 0.2],
+        [lip, 0.2],
+        [end, 0.062],
+      ];
+    slab(k, [[z, 0.02], ...top, [end, 0.02]], 0.022, c, X, 0);
+    // Handrail along the slope, on three posts.
+    const rail = top.slice(1).map(([Z, y]) => [X, y + 0.045, Z] as const);
+    rod(k, rail[0], rail[1], 0.0032, STEEL);
+    for (const t of [0.06, 0.5, 0.94]) {
+      const Z = lip + (end - lip) * t,
+        y = 0.2 - 0.138 * t;
+      rod(k, [X, y - 0.004, Z], [X, y + 0.045, Z], 0.0026, STEEL);
+    }
+  }
+  // Roof: a slab, its coping, a bed of plants.
+  k.box(x, 0.19, (z + lip) / 2, w + 0.066, 0.02, lip - z + 0.02, c);
+  k.box(x, 0.21, (z + lip) / 2, w + 0.03, 0.006, lip - z - 0.016, '#7fb060');
+  for (let i = 0; i < 3; i++)
+    k.tree(x + (i - 1) * 0.07, (z + lip) / 2 + (i % 2 ? 0.02 : -0.015), 0.2, '#5b8f4a', 0.212);
+  // The slope is lost to sight: each stretch of it is darker than the one before.
+  for (const [i, q] of ['#565b60', '#474c51', '#383c41', '#2a2d31', '#1f2225'].entries())
+    k.box(x, 0.0275, end - (i + 0.5) * (long / 5), w, 0.002, long / 5, q);
+  k.box(x, 0.024, z + 0.006, w, 0.166, 0.01, '#15181b');
+  // Two lamps on the walls, a height bar in black and yellow hanging from the edge of the roof.
+  for (const s of [-1, 1]) k.box(x + s * (w / 2 - 0.003), 0.14, z + 0.09, 0.005, 0.012, 0.05, '#ffe7b0', 0.8);
+  for (const s of [-1, 1])
+    rod(k, [x + s * 0.07, 0.192, lip + 0.006], [x + s * 0.07, 0.165, lip + 0.006], 0.0014, STEEL);
+  for (let i = 0; i < 8; i++)
+    k.box(x + (i - 3.5) * 0.024, 0.157, lip + 0.006, 0.024, 0.01, 0.008, i % 2 ? '#24272b' : '#f0b429');
+  // Barrier up, and the machine that gives the tickets.
+  const [bx, bz] = [x + w / 2 + 0.045, end + 0.045];
+  k.box(bx, 0.02, bz, 0.026, 0.006, 0.03, '#8b9096').box(bx, 0.026, bz, 0.02, 0.068, 0.024, '#e8a321');
+  k.box(bx, 0.094, bz, 0.024, 0.005, 0.028, '#24272b');
+  for (let i = 0; i < 6; i++)
+    rod(
+      k,
+      [bx - 0.013, 0.08 + i * 0.026, bz],
+      [bx - 0.013, 0.106 + i * 0.026, bz],
+      0.0032,
+      i % 2 ? '#d8433b' : '#f4f5f5',
+    );
+  k.box(bx, 0.02, bz + 0.05, 0.018, 0.06, 0.016, '#2f3b46').box(
+    bx - 0.0095,
+    0.06,
+    bz + 0.05,
+    0.001,
+    0.012,
+    0.01,
+    '#9fd8ff',
+    0.8,
+  );
+  // The blue sign with its P, on the edge of the roof.
+  k.box(x, 0.216, lip - 0.004, 0.075, 0.075, 0.008, '#2a62b0', 0.25);
+  letters(k, 'P', x, 0.23, lip + 0.004, 0.046, '#ffffff', 0.8);
+  p.mouth(x, w - 0.02, end);
 }
 /** Paving in front of a hall: slabs, bicycle racks, tubs, a bin. */
 function forecourt(p: Plot, z: number, d: number, c = '#cfcdc4') {

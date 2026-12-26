@@ -124,34 +124,25 @@ describe('célébrités', () => {
     expect(escort(w, a)).toHaveLength(0);
   });
   it('les gardes et la police rendent un attentat bien moins dangereux', () => {
+    // Each try starts from the same evening, with a luck of its own: one death does not end the count.
     const tries = (guards: number, police: boolean) => {
       let stopped = 0;
-      const { w, c } = grown(),
-        b = shopNear(w, c),
-        { s, a } = famous(w, c, 90),
-        l = [...w.people(c.id)].filter((q) => q !== a && w.age(q) > 20 && !q.jail);
-      s.escort = police;
-      for (let i = 0; i < 40; i++) {
-        const team = l.slice(0, guards),
-          by = l[guards + (i % 5)];
+      for (let i = 0; i < 24; i++) {
+        const { w, c } = grown(),
+          b = shopNear(w, c),
+          { s, a } = famous(w, c, 90),
+          l = [...w.people(c.id)].filter((q) => q !== a && w.age(q) > 20 && !q.jail);
+        w.rng.state = Math.imul(i + 1, 0x9e3779b1) >>> 0;
+        s.escort = police;
+        s.guards = l.slice(0, guards).map((q) => q.id);
         for (const q of [a, ...l]) {
           q.at = b.id;
           q.need.health = 100;
-          q.jail = 0;
           w.trips.delete(q.id);
         }
-        s.guards = team.map((q) => q.id);
         const n = w.news.length;
-        attempt(
-          w,
-          s,
-          a,
-          b,
-          l.slice(guards, guards + 12).filter((q) => w.agents.has(q.id)),
-          by,
-        );
+        attempt(w, s, a, b, l.slice(guards, guards + 12), l[guards + (i % 5)]);
         if (w.news.slice(n).some((q) => q.text.startsWith('Attentat déjoué'))) stopped++;
-        if (!w.agents.has(a.id)) break;
       }
       return stopped;
     };
