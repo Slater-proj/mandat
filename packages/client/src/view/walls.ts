@@ -209,8 +209,9 @@ export class Walls {
     if (had && !sure && (this.spent > 3 || this.frame - had.at < 40 + (id % 20))) return had.cut;
     const q = this.shape(id);
     if (!q) return null;
-    // The ground may still be levelled under a building: a plan cut at the old height would run through the lawn.
-    const y = this.base(b);
+    // Measured from where the walls stand on the picture: the ground under them may just have been levelled, and a cut
+    // at the wrong height runs through the lawn.
+    const y = q.y ?? this.base(b);
     if (had && had.geo === q.geo && had.from === q.from && Math.abs(had.y - y) < 0.004) {
       had.at = this.frame;
       return had.cut;

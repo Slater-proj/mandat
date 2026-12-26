@@ -18,6 +18,8 @@ export interface Shape {
   from: number;
   to: number;
   at: T.Matrix4 | null;
+  /** Height of the floor it was drawn on. */
+  y?: number;
 }
 /** Sill and lintel of a painted window, as shares of its floor (see WINDOWS in view.ts). */
 export const SILL = 0.24,

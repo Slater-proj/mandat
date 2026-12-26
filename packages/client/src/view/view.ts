@@ -1102,7 +1102,7 @@ export class View {
   private hemi = new T.HemisphereLight(0xcfe6ff, 0x8a9a6a, 1.4);
   private rain = new Fall(hash);
   private mark: T.Mesh;
-  private chunks: { mesh: T.Mesh; ids: number[]; from: number[]; smoke: T.Vector3[] }[] = [];
+  private chunks: { mesh: T.Mesh; ids: number[]; from: number[]; feet: number[]; smoke: T.Vector3[] }[] = [];
   private stale = new Set<number>();
   private home = new Map<number, number>();
   life!: Life;
@@ -1278,7 +1278,7 @@ export class View {
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.visible = false;
       this.scene.add(mesh);
-      this.chunks.push({ mesh, ids: [], from: [], smoke: [] });
+      this.chunks.push({ mesh, ids: [], from: [], feet: [], smoke: [] });
     }
     this.streams = new Streams(this.scene);
     this.mist = new Mist(this.scene, this.bed, HS);
@@ -2161,6 +2161,8 @@ export class View {
       k = new Raw();
     const ids: number[] = [],
       from: number[] = [],
+      // Height each house was drawn at: the ground may have moved since, until this block is drawn again.
+      feet: number[] = [],
       grounds: [number, Yard | null][] = [],
       smoke: T.Vector3[] = [];
     for (let y = Y; y < Math.min(MAP, Y + CH); y++) {
@@ -2172,6 +2174,7 @@ export class View {
           // Not a building: a click there selects nothing, but its triangles must be counted.
           if (k.p.length / 9 > (from.at(-1) ?? 0)) {
             ids.push(0);
+            feet.push(0);
             from.push(k.p.length / 9);
           }
           continue;
@@ -2217,6 +2220,7 @@ export class View {
           // Nobody parks on a building site: the old drive is under the foundations.
           grounds.push([b.id, null]);
           ids.push(b.id);
+          feet.push(h);
           from.push(k.p.length / 9);
           continue;
         }
@@ -2228,6 +2232,7 @@ export class View {
         if (this.mending.has(b.id)) veil(k, drawn / 3);
         dress(k, b, hash(b.id * 3.3) < (S.cities[b.city]?.ac ?? 0), drawn);
         ids.push(b.id);
+        feet.push(h);
         from.push(k.p.length / 9);
       }
     }
@@ -2236,7 +2241,7 @@ export class View {
     if (ids.length) shape.computeBoundingSphere();
     for (const id of K.ids) if (this.home.get(id) === key) this.home.delete(id);
     for (const id of ids) if (id) this.home.set(id, key);
-    Object.assign(K, { ids, from, smoke });
+    Object.assign(K, { ids, from, feet, smoke });
     this.dirty.b = true;
     K.mesh.geometry.dispose();
     K.mesh.visible = K.ids.length > 0 && !this.wasUnder;
@@ -2381,7 +2386,9 @@ export class View {
     if (k !== undefined) {
       const K = this.chunks[k],
         i = K.ids.indexOf(id);
-      return i < 0 ? null : { geo: K.mesh.geometry, from: i ? K.from[i - 1] : 0, to: K.from[i], at: null };
+      return i < 0
+        ? null
+        : { geo: K.mesh.geometry, from: i ? K.from[i - 1] : 0, to: K.from[i], at: null, y: K.feet[i] };
     }
     for (const g of this.groups.values()) {
       const i = g.ids.indexOf(id);
@@ -2389,7 +2396,7 @@ export class View {
       const geo = g.mesh.geometry,
         at = new T.Matrix4();
       g.mesh.getMatrixAt(i, at);
-      return { geo, from: 0, to: (geo.index ?? geo.getAttribute('position')).count / 3, at };
+      return { geo, from: 0, to: (geo.index ?? geo.getAttribute('position')).count / 3, at, y: at.elements[13] };
     }
     return null;
   }
