@@ -214,7 +214,8 @@ export function muster(w: World, k: War) {
 /** What each side makes of the war once it is over. `edge`: balance of power as it stood. */
 export function debrief(w: World, k: War, winner: number, edge: number) {
   const gs = [k.a, k.b].map((id) => w.cities[id].general),
-    round = (x: number) => Math.round(clamp(x, -6, 6) * 1e4) / 1e4;
+    // Never a negative zero: it would not survive a save.
+    round = (x: number) => Math.round(clamp(x, -6, 6) * 1e4) / 1e4 + 0;
   [k.a, k.b].forEach((id, s) => {
     const g = gs[s],
       v = winner === id ? 1 : winner >= 0 ? -1 : clamp((s ? -edge : edge) / 40, -0.6, 0.6);
