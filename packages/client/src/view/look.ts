@@ -330,7 +330,9 @@ float cliffs(vec2 w, float h) { return ribs(w * 0.42 + h * 0.10) * 0.6 + ribs(w 
 vec3 heights(vec2 w, float h, vec3 n) {
   float wide = fbm(w * 0.24 + 5.0) - 0.5, mid = fbm(w * 0.9 + 21.0) - 0.5, fine = fbm(w * 3.1 + 3.0) - 0.5, crack = cliffs(w, h);
   float alt = h + wide * 2.4 + mid * 1.5 + fine * 0.7, wall = smoothstep(0.92, 0.77, n.y + mid * 0.24 + fine * 0.14 + (crack - 0.6) * 0.14);
-  float rock = max(wall * smoothstep(3.0, 4.6, alt), smoothstep(uLine.y - 0.5, uLine.y + 1.3, alt + (crack - 0.6) * 1.4));
+  // Low down, only a sheer face is bare: a cliff over the sea, a cutting. Grass holds on any other slope.
+  float sheer = smoothstep(0.76, 0.64, n.y + mid * 0.10 + fine * 0.10 + (crack - 0.6) * 0.10);
+  float rock = max(max(wall * smoothstep(3.0, 4.6, alt), sheer), smoothstep(uLine.y - 0.5, uLine.y + 1.3, alt + (crack - 0.6) * 1.4));
   float lie = smoothstep(uLine.x, uLine.x + 1.25, alt - n.z * 0.9 - (crack - 0.6) * 1.1), hold = smoothstep(0.70, 0.86, n.y + wide * 0.12 + mid * 0.16 + fine * 0.10 - (crack - 0.6) * 0.26 + clamp((h - uLine.x - 2.5) * 0.035, 0.0, 0.16));
   return vec3(rock, lie * hold, smoothstep(0.15, 0.75, crack));
 }
@@ -391,7 +393,7 @@ export function groundMat(map: T.Texture) {
         float split = abs(fbm(vW * 0.62 + 3.0) - 0.5) * 2.0, flaw = abs(fbm(vW * vec2(1.7, 1.1) + 17.0) - 0.5) * 2.0;
         diffuseColor.rgb *= mix(1.0, 0.62 + smoothstep(0.0, 0.32, split) * 0.3 + smoothstep(0.0, 0.25, flaw) * 0.22, rock);
         diffuseColor.rgb = patches(diffuseColor.rgb, vW, uSnow); float white = drift(vW, uSnow) * smoothstep(0.55, 0.85, up); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.90, 0.96) * (0.92 + fbm(vW * 0.6) * 0.14), white);
-        vec3 high = vH > 2.2 ? heights(vW, vH, normalize(vN)) : vec3(0.0);
+        vec3 high = vH > 2.2 || (vH > 0.6 && vN.y < 0.86) ? heights(vW, vH, normalize(vN)) : vec3(0.0);
         diffuseColor.rgb = mix(diffuseColor.rgb, strata(vW, vH, high.z) * 1.25, high.x * (1.0 - white)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.86, 0.95), high.y); white = max(white, high.y); rock = max(rock, high.x) * (1.0 - high.y * 0.75);
         // The edge of the water: sand darkened by the last wave.
         diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.13, 0.02, vH - ${SHORE.toFixed(3)} + (fbm(vW * 1.4) - 0.5) * 0.10) * (1.0 - uSnow);

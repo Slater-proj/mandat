@@ -17,7 +17,7 @@ import {
   TREELINE,
   WATER,
 } from '@mandat/shared';
-import { clamp, lerp, type Rng } from './rng.ts';
+import { clamp, lerp, Rng } from './rng.ts';
 import { erode, neighbors4, noise, seedFlora } from './terrain.ts';
 
 type Noise = ReturnType<typeof noise>;
@@ -89,7 +89,7 @@ function bedrock(rng: Rng, kind: Landscape, F: Frame, places: PlaceDTO[]): Float
   const f = new Float32Array(CELLS),
     o = [4, 9, 20].map((k) => noise(rng, k)),
     crest = [noise(rng, 5), noise(rng, 11), noise(rng, 24)],
-    cliff = noise(rng, 7),
+    crags = noise(rng, 7),
     lift = uplift(rng, kind, F, crest, places),
     flat = kind === 'delta' ? 0.45 : 1;
   for (let i = 0; i < CELLS; i++) {
@@ -101,8 +101,8 @@ function bedrock(rng: Rng, kind: Landscape, F: Frame, places: PlaceDTO[]): Float
       continue;
     }
     const roll = o[0](u, v) * 0.55 + o[1](u, v) * 0.3 + o[2](u, v) * 0.15,
-      // Beaches here, cliffs there.
-      bluff = smooth(0.58, 0.8, cliff(u, v)) * 5 * smooth(0, 2.5, inland) * (1 - smooth(8, 26, inland));
+      // High grounds near the shore; see `cliffs` for the walls that fall into the sea.
+      bluff = smooth(0.58, 0.8, crags(u, v)) * 5 * smooth(0, 2.5, inland) * (1 - smooth(8, 26, inland));
     f[i] = WATER + 0.3 + Math.min(1.5, inland * 0.22) + roll * 5.4 * flat * smooth(2, 30, inland) + bluff;
   }
   for (let i = 0; i < CELLS; i++) {
@@ -111,6 +111,62 @@ function bedrock(rng: Rng, kind: Landscape, F: Frame, places: PlaceDTO[]): Float
     f[i] = up < -2 ? WATER - 0.7 + (up + 2) * 0.35 : Math.max(f[i], 0) + up;
   }
   return f;
+}
+/** Cells the sea fills: what the edge of the map can reach. A lake is not one. */
+function seaOf(f: Float32Array, F: Frame): { sea: Uint8Array; q: number[] } {
+  const sea = new Uint8Array(CELLS),
+    q: number[] = [];
+  for (let i = 0; i < CELLS; i++)
+    if (F.s[i] > F.coast && f[i] < WATER - 0.5 && !(cx(i) % (MAP - 1) && cy(i) % (MAP - 1))) {
+      sea[i] = 1;
+      q.push(i);
+    }
+  for (let a = 0; a < q.length; a++)
+    for (const j of neighbors4(cx(q[a]), cy(q[a])))
+      if (!sea[j] && f[j] < WATER - 0.5) {
+        sea[j] = 1;
+        q.push(j);
+      }
+  return { sea, q };
+}
+/** How far a cliff reaches inland before the land is what it was, and how high above the sea, in steps. */
+const HEADLAND = 26,
+  SHEER = [4.5, 9] as const;
+/**
+ * Where hard rock meets the waves they cut a wall: half of the shore, the rest is beaches and marshes. The land falls at
+ * once into deep water, slopes gently on the other side, and leaves a few stacks standing in front.
+ */
+function cliffs(rng: Rng, f: Float32Array, F: Frame) {
+  const { sea } = seaOf(f, F),
+    away = steps((i) => !!sea[i]),
+    shore = steps((i) => !sea[i] && f[i] >= WATER - 0.5),
+    hard = noise(rng, 6),
+    crown = noise(rng, 15),
+    ledge = noise(rng, 46),
+    // 0 on a beach, 1 where the rock is bare: a clear limit, as between two layers.
+    rock = (i: number) => {
+      const u = cx(i) / MAP,
+        v = cy(i) / MAP;
+      return smooth(0.5, 0.57, hard(u, v) + (ledge(u, v) - 0.5) * 0.06);
+    };
+  for (let i = 0; i < CELLS; i++) {
+    const u = cx(i) / MAP,
+      v = cy(i) / MAP,
+      k = rock(i);
+    if (!k) continue;
+    if (sea[i]) {
+      if (shore[i] > 5) continue;
+      // No sand at the foot of a wall. Now and then a stack the sea has cut off from it.
+      if (k > 0.9 && shore[i] >= 2 && shore[i] <= 3 && rng.chance(0.05)) f[i] = WATER + rng.range(1, 3.6);
+      else f[i] = Math.min(f[i], lerp(f[i], WATER - 1.8, k * (1 - shore[i] / 6)));
+      continue;
+    }
+    if (away[i] > HEADLAND) continue;
+    const top = lerp(SHEER[0], SHEER[1], crown(u, v)) * k,
+      // The brow is broken: a ledge here, a sheer drop there.
+      brow = away[i] < 2 ? 0.55 + 0.45 * smooth(0.3, 0.6, ledge(u, v)) : 1;
+    f[i] = Math.max(f[i], WATER + top * brow * (1 - smooth(5, HEADLAND, away[i])));
+  }
 }
 /** What the depths of the earth add to the ground, by kind of region. Negative where it sinks. */
 function uplift(
@@ -631,6 +687,8 @@ export function generateTerrain(rng: Rng, kind: Landscape = rng.pick([...LANDSCA
     f = bedrock(rng, kind, F, places),
     wavy = noise(rng, 26);
   erode(rng, f, Math.round((12000 * CELLS) / 25600));
+  // Drawn with dice of their own: the rest of the region does not depend on them.
+  cliffs(new Rng(rng.state ^ 0x5ea51de), f, F);
   const sites = settle(rng, f),
     town = (i: number) => {
       let d = 99;
@@ -641,21 +699,8 @@ export function generateTerrain(rng: Rng, kind: Landscape = rng.pick([...LANDSCA
     const d = town(i);
     if (d < 24) f[i] = lerp(clamp(f[i], 4.4, 6.4), f[i], smooth(12, 24, d));
   }
-  // The sea is what the edge of the map can reach: a lake is not one.
-  const sea = new Uint8Array(CELLS),
-    q: number[] = [];
-  for (let i = 0; i < CELLS; i++)
-    if (F.s[i] > F.coast && f[i] < WATER - 0.5 && !(cx(i) % (MAP - 1) && cy(i) % (MAP - 1))) {
-      sea[i] = 1;
-      q.push(i);
-    }
-  for (let a = 0; a < q.length; a++)
-    for (const j of neighbors4(cx(q[a]), cy(q[a])))
-      if (!sea[j] && f[j] < WATER - 0.5) {
-        sea[j] = 1;
-        q.push(j);
-      }
-  const deep = q.filter((i) => F.s[i] - F.coast > 8),
+  const { sea, q } = seaOf(f, F),
+    deep = q.filter((i) => F.s[i] - F.coast > 8),
     mid = deep.length ? deep : q;
   if (mid.length)
     places.push({

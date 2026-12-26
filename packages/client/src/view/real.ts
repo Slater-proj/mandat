@@ -409,7 +409,7 @@ export function land(map: T.Texture) {
         if (stone > 0.01) { vec3 rr, q = wild(12, vW, rr); diffuseColor.rgb = mix(diffuseColor.rgb, q * mix(vec3(lm) * 0.7, MEAN[12], 0.3), stone); gRel = mix(gRel, rr * vec3(1.6, 1.6, 1.0), stone); }
         if (beach > 0.01) { vec3 rr, q = wild(14, vW, rr); diffuseColor.rgb = mix(diffuseColor.rgb, q * mix(paint * 0.75, MEAN[14] * 1.5, 0.5), beach); gRel = mix(gRel, rr, beach); }
         diffuseColor.rgb *= 0.78 + big * 0.42; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.02, 0.72), smoothstep(0.5, 0.75, fbm(vW * 0.33 + 40.0)) * (0.5 - uVivid * 0.35) * herb);
-        vec3 high = vH > 2.2 ? heights(vW, vH, normalize(vN)) : vec3(0.0);
+        vec3 high = vH > 2.2 || (vH > 0.6 && vN.y < 0.86) ? heights(vW, vH, normalize(vN)) : vec3(0.0);
         if (high.x > 0.01) { vec3 rr, q = wild(12, vW * 0.7, rr); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.0), q, 0.8) * strata(vW, vH, high.z), high.x); gRel = mix(gRel, rr * vec3(1.8, 1.8, 1.0), high.x); }
         gRel.z = max(gRel.z, 0.8); // Snow of the summits is painted on the map; it thins out into patches, and never holds on a cliff.
         float ice = smoothstep(0.30, 0.56, paint.b + (mid - 0.5) * 0.3) * smoothstep(0.86, 0.96, paint.b / max(0.01, paint.r));
