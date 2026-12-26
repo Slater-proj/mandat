@@ -2,11 +2,12 @@
  * Earthworks. Simulated relief is stepped; this computes the ground as a building site would leave it:
  *  - a road follows a gentle slope along its length and stays flat across, cutting or filling as needed;
  *  - a building rests on a platform level with the street of its front; a wall holds whatever is higher around it;
+ *  - the platform of a harbour lies just above the water, and its street comes down to it; its quay is a sheer wall;
  *  - natural terrain meets both through an embankment three cells wide;
  *  - above water, the bridge deck is separate from the bed.
  * Pure function, in height steps, independent of rendering.
  */
-import { frontOf } from '@mandat/shared';
+import { frontOf, rowBeside, type Side } from '@mandat/shared';
 
 export interface Graded {
   ground: Float32Array;
@@ -30,6 +31,8 @@ export function* grading(
   water: number,
   /** Cells of street and track that share one level, such as those along a station. */
   flat: number[][] = [],
+  /** Harbours, by the number they have in `at`. */
+  quays: ReadonlySet<number> = new Set(),
 ): Generator<void, Graded, void> {
   const n = size * size,
     u = new Float32Array(n),
@@ -52,6 +55,16 @@ export function* grading(
       else pads.set(at[i], [i]);
     }
   }
+  const pinned = new Uint8Array(n);
+  for (const id of quays) {
+    const l = pads.get(id);
+    if (!l) continue;
+    const wide = Math.round(Math.sqrt(l.length)),
+      [x, y] = [l[0] % size, Math.floor(l[0] / size)],
+      side = frontOf(road, x, y, wide, size);
+    if (side < 0) continue;
+    for (const i of rowBeside(x, y, wide, side as Side, size)) if (i >= 0 && kind[i] === 1) pinned[i] = 1;
+  }
   // Long profile: each cell tends to the mean of its road neighbours, held back by the original relief.
   const own = roads.map((i) => u[i]);
   for (let t = 0; t < 48; t++) {
@@ -70,6 +83,7 @@ export function* grading(
       }
       if (c) u[i] = own[r] * 0.03 + (s / c) * 0.97;
       if (kind[i] === 2) u[i] = Math.max(u[i], water + 0.6);
+      if (pinned[i]) u[i] = water;
       if (q === roads.length - 1)
         for (const g of flat) {
           const m = g.reduce((a, j) => a + u[j], 0) / g.length;
@@ -99,8 +113,8 @@ export function* grading(
       }
     }
     g /= l.length;
-    level.set(id, c ? s / c : g);
-    if (c) fronted.add(id);
+    level.set(id, quays.has(id) ? water : c ? s / c : g);
+    if (c || quays.has(id)) fronted.add(id);
   }
   // Those without a street settle with their neighbours; the others would leave their gate in the air.
   for (let t = 0; t < 4; t++)
@@ -170,7 +184,10 @@ export function* grading(
         land = 0,
         low = Number.POSITIVE_INFINITY,
         ns = 0,
-        nc = 0;
+        nc = 0,
+        berth = false,
+        bed = 0,
+        wet = 0;
       for (let k = 0; k < 4; k++) {
         const X = x - (k & 1),
           Y = y - (k >> 1);
@@ -184,12 +201,21 @@ export function* grading(
         } else if (q === 3) {
           // Never through the floor of the lowest one: a wall holds the rest.
           low = Math.min(low, u[i]);
+          berth ||= quays.has(at[i]);
+        } else if (h[i] < water) {
+          bed += h[i];
+          wet++;
         }
         ns += q === 2 ? h[i] : u[i];
         nc++;
       }
       const c = y * m + x;
       deck[c] = rc ? rs / rc : ns / nc;
+      // The wall of a quay goes straight down to the bottom: no beach comes out from under it.
+      if (berth && wet && !rc) {
+        ground[c] = bed / wet;
+        continue;
+      }
       ground[c] = Math.min(low, land ? deck[c] - (land < rc ? 0.15 : 0) : low < 1e9 ? low : ns / nc);
     }
   return { ground, deck, pads: u.map((v, i) => (kind[i] === 3 ? v : Number.NaN)) };

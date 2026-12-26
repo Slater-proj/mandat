@@ -41,6 +41,7 @@ import {
   idx,
   inMap,
   isGreen,
+  isHarbour,
   isLorry,
   isOpen,
   isTrack,
@@ -148,11 +149,13 @@ import {
   BED,
   BLOOM,
   CATTAIL,
+  CRAG,
   HAY,
   HAZEL,
   HERBS,
   herbTint,
   patch,
+  RUBBLE,
   STACK,
   STUMP,
   GRASS as TUFT,
@@ -205,7 +208,7 @@ import { FISHING, Outdoors, WATCHING } from './outdoors.ts';
 import { type Sign, Streets } from './parade.ts';
 import { LINE, whereabouts } from './pavement.ts';
 import { Pilot } from './pilot.ts';
-import { anchor, bother, lane, plot, served, spots, type Verdict, verdict, within } from './placing.ts';
+import { anchor, bother, lane, plot, served, spots, type Verdict, verdict, wharf, within } from './placing.ts';
 import { Planner } from './planner.ts';
 import { Plans } from './plans.ts';
 import { Plaques } from './plaques.ts';
@@ -228,7 +231,7 @@ import { type Bulk, bulkOf, MAN, type Pole, Solids, TRACKED } from './solids.ts'
 import { Steps } from './steps.ts';
 import { Streams } from './streams.ts';
 import { HEAD, Streetlight } from './streetlight.ts';
-import { facing, HGV, onAvenue, planOf, Traffic } from './traffic.ts';
+import { berthing, facing, HGV, onAvenue, planOf, quays, Traffic } from './traffic.ts';
 import { HOLDS, LISTENING, type Moment, moment, place, platform, reply, Seats, shut } from './tribune.ts';
 import { afar, bike, crankset, helmet, moto } from './twowheels.ts';
 import { vacant } from './vacant.ts';
@@ -1443,13 +1446,23 @@ export class View {
     yield;
     // Tracks need the same earthworks as roads.
     const ways = S.road.map((r, i) => r || S.rail[i] || covered[i]),
-      g0 = yield* grading(S.h, ways, S.at, MAP, WATER, this.levels()),
+      g0 = yield* grading(S.h, ways, S.at, MAP, WATER, this.levels(), quays()),
       c = g0.ground.map((v) => v * HS),
       plain = !this.fine;
     if (plain) this.dent(c);
     yield;
     // Each cell is split along its flattest diagonal and lighting follows a softened relief: no shards on slopes.
-    const soft = this.softened(c).map((v, i) => v + (c[i] - v) * Math.min(0.85, Math.max(0, (c[i] / HS - 11) / 8))),
+    const drop = (i: number) =>
+        Math.max(
+          Math.abs(c[i] - c[i + 1]),
+          Math.abs(c[i] - c[i + M1]),
+          Math.abs(c[i] - c[i - 1]),
+          Math.abs(c[i] - c[i - M1]),
+        ) / HS || 0,
+      // High up, and along a cliff, the edges stay sharp.
+      soft = this.softened(c).map(
+        (v, i) => v + (c[i] - v) * Math.min(0.85, Math.max(0, (c[i] / HS - 11) / 8, (drop(i) - 1.8) / 1.6)),
+      ),
       split = new Uint32Array(N * 6),
       slope = new Float32Array(M1 * M1 * 3),
       at = (x: number, y: number) => soft[Math.min(MAP, Math.max(0, y)) * M1 + Math.min(MAP, Math.max(0, x))];
@@ -1917,7 +1930,7 @@ export class View {
             ? b.look + this.mood(b.city) * 4096
             : isGreen(b.type)
               ? packGreen(greenLook(S.draft?.id === b.id ? S.draft.look : b.look, b.v)) + (b.v % 6) * 0x20000
-              : b.v % variants(b.type),
+              : (b.v % variants(b.type)) + berthing(b),
         k = `${b.type}:${b.lv}:${v0}:${n0}:${b.ext}:${b.gen < 2 || b.st === 2 ? 0 : b.gen}:${+onAvenue(b, n0)}${inWorks(b) ? `:${step(b, now())}:${steps(b)}` : ''}`;
       let l = by.get(k);
       if (!l) by.set(k, (l = []));
@@ -2890,7 +2903,6 @@ export class View {
     else if (GARDENS[S.cities[S.owner[i] - 1]?.greens.level ?? 0].beds && hash(i * 19 + 3) < 0.22)
       put(BED, x + 0.5, y + 0.5, ((hash(i) * 4) | 0) * 1.57, 1, herbTint(BED, season));
   }
-  /** Undergrowth of one cell nobody has built on. */
   /** The ground as `workAt` reads it: where low walls and sandbags stand. */
   get land(): Ground {
     const { at, road, rail, wall, tree, owner } = S;
@@ -2904,7 +2916,73 @@ export class View {
         v = Math.max(v, 1 - Math.hypot(p.x + 0.5 - x, p.y + 0.5 - y) / (p.r! * (0.72 + patch(x, y, 1.7, 9) * 0.6)));
     return v;
   }
+  /** What the waves broke off a cliff: blocks at its foot, half under water, and whole needles left standing in front. */
+  private fallen(i: number, to: { m: T.Matrix4; c: T.Color }[][], sector: number, snow: number) {
+    const x = cx(i),
+      y = cy(i),
+      h = S.h[i];
+    if (h > WATER + 4 || S.wall[i] || S.zone[i]) return;
+    let wet = h < WATER ? 1 : 0,
+      open = 0,
+      wall = 0,
+      a = 0,
+      b = 0;
+    for (const [p, q] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      if (!inMap(x + p, y + q)) return;
+      const n = idx(x + p, y + q);
+      if (S.at[n] || S.road[n]) return;
+      if (S.h[n] < WATER) wet = 1;
+      if (S.h[n] <= WATER) open++;
+      if (S.h[n] >= Math.max(h, WATER) + 3) {
+        wall++;
+        a += p;
+        b += q;
+      }
+    }
+    if (!wet) return;
+    const put = (k: number, u: number, v: number, wide: number, tall: number, sunk: number) => {
+      // At the foot of the wall, never hanging on its face.
+      if (wall && this.yAt(u, v) > SEA + 0.3) return;
+      this.m4.compose(
+        this.v.set(u, Math.max(this.yAt(u, v), SEA - 0.05) - sunk, v),
+        this.q.setFromAxisAngle(this.up, hash(i * 7 + u * 31) * 6.3),
+        this.s3.set(wide, tall, wide),
+      );
+      const t = HERBS[k].tint[0];
+      // Wet stone is darker than the dry rock of the hills.
+      this.c
+        .set(t[(hash(i + k + u) * t.length) | 0])
+        .lerp(this.hue.set('#a79c92'), 0.6)
+        .multiplyScalar(0.8 + hash(i * 3 + v) * 0.16);
+      if (snow > 0.3) this.c.lerp(WHITE, snow * 0.4);
+      to[sector + k].push({ m: this.m4.clone(), c: this.c.clone() });
+    };
+    if (h > WATER && open === 4) {
+      // A needle and the lower one that leans on it.
+      const s = 1.15 + hash(i * 13) * 0.5;
+      put(CRAG, x + 0.5, y + 0.5, s, s * (1.35 + hash(i * 17) * 0.9), 0.05);
+      put(CRAG, x + 0.18 + hash(i * 19) * 0.6, y + 0.8, s * 0.6, s * 0.8, 0.05);
+      return;
+    }
+    if (!wall || hash(i * 5 + 1) < 0.25) return;
+    // Against the wall, thinning out towards the open water.
+    for (let k = 0, n = 2 + ((hash(i * 11) * 4) | 0); k < n; k++) {
+      const off = 0.42 - hash(i * 3 + k * 7) ** 1.6 * 0.75,
+        side = (hash(i * 9 + k * 13) - 0.5) * 0.95,
+        u = x + 0.5 + Math.sign(a) * off + (a ? 0 : side) + (a && b ? side * 0.4 : 0),
+        v = y + 0.5 + Math.sign(b) * off + (b ? (a ? -side * 0.4 : 0) : side);
+      if (k) put(RUBBLE, u, v, 0.3 + hash(i + k * 23) * 0.3, 0.3 + hash(i + k * 29) * 0.3, 0.02);
+      else put(CRAG, u, v, 0.4 + hash(i * 23) * 0.35, 0.45 + hash(i * 29) * 0.5, 0.05);
+    }
+  }
+  /** Undergrowth of one cell nobody has built on. */
   private plant(i: number, to: { m: T.Matrix4; c: T.Color }[][], sector: number, snow: number, burnt: boolean) {
+    this.fallen(i, to, sector, snow);
     if (S.h[i] < WATER || S.zone[i] || S.wall[i]) return;
     const x = cx(i),
       y = cy(i);
@@ -3407,16 +3485,20 @@ export class View {
       if (this.ghost) this.ghost.visible = false;
       return;
     }
-    const n = BUILDINGS[type].size;
-    if (this.ghostKey !== type) {
-      this.ghostKey = type;
+    const n = BUILDINGS[type].size,
+      quay = isHarbour(type)
+        ? berthing({ x: cx(at), y: cy(at), n, type, look: wharf(type, cx(at), cy(at)).side + 1 })
+        : 0,
+      key = `${type}${quay}`;
+    if (this.ghostKey !== key) {
+      this.ghostKey = key;
       const mat = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.8 });
       if (this.ghost) {
         this.ghost.geometry.dispose();
         (this.ghost.material as T.Material).dispose();
         this.scene.remove(this.ghost);
       }
-      this.ghost = new T.Mesh(model(type, 1, 0), mat);
+      this.ghost = new T.Mesh(model(type, 1, quay), mat);
       this.ghost.renderOrder = 4;
       this.scene.add(this.ghost);
     }

@@ -37,6 +37,7 @@ import {
   type Album,
   ASH,
   ageOf,
+  BASIN,
   type Bond,
   type BType,
   BUILDINGS,
@@ -52,6 +53,7 @@ import {
   cx,
   cy,
   DAYS_PER_YEAR,
+  DRAUGHT,
   type Duty,
   defaultOptions,
   type EraId,
@@ -65,9 +67,11 @@ import {
   genOf,
   HIGHWAY,
   type HistoryDTO,
+  harbourAt,
   idx,
   inMap,
   isGreen,
+  isHarbour,
   joinEstate,
   type Landscape,
   LEAN,
@@ -88,6 +92,7 @@ import {
   OPTION_KEYS,
   type OrbitDTO,
   type Order,
+  offQuay,
   type Part,
   type PlaceDTO,
   POWERS_FAR,
@@ -105,6 +110,7 @@ import {
   type ScenarioId,
   type Service,
   type ServiceKey,
+  type Side,
   type Spoil,
   STROLL_IN,
   type TalentId,
@@ -1415,8 +1421,8 @@ export class World {
       ...buildingV3(),
       ...this.design(city, type, 1),
     };
-    // Platforms stand on legs: the sea floor is left alone.
-    if (n > 1 && type !== 'rig') {
+    // Platforms stand on legs: the sea floor is left alone. A harbour is won over the shore.
+    if (!this.wharf(b) && n > 1 && type !== 'rig') {
       const m = Math.round(cells.reduce((s, i) => s + this.height[i], 0) / cells.length);
       for (const i of cells) this.height[i] = m;
       this.bank(x, y, n, m);
@@ -1442,6 +1448,28 @@ export class World {
     this.bVersion++;
     this.dirtyBuildings.add(b.id);
     return b;
+  }
+  /** Levels the platform of a harbour just above the water and dredges the basin in front of its quay. */
+  private wharf(b: Building): boolean {
+    if (!isHarbour(b.type, b.n)) return false;
+    const free = (i: number) => !this.at[i] && !this.road[i] && !this.rail[i] && !this.wall[i] && !this.span[i],
+      { side } = harbourAt(this.height, this.road, free, b.x, b.y, b.n);
+    if (side < 0) return false;
+    b.look = side + 1;
+    for (const i of this.footprint(b.x, b.y, b.n)) this.height[i] = WATER;
+    this.bank(b.x, b.y, b.n, WATER);
+    for (let far = 0; far < BASIN; far++)
+      for (let k = 0; k < b.n; k++) {
+        const i = offQuay(b, side as Side, k, far);
+        if (this.height[i] <= WATER - DRAUGHT) continue;
+        this.height[i] = WATER - DRAUGHT;
+        this.dig(i, null);
+        this.tree[i] = this.zone[i] = 0;
+        this.touch(i);
+      }
+    // Shores have moved: shipping lines must follow.
+    this.landVersion++;
+    return true;
   }
   /** Banks around a large site: free ground next to it slopes away one step per cell instead of ending in a cliff. */
   private bank(x: number, y: number, n: number, m: number) {

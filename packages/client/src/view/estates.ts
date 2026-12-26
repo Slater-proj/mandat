@@ -11,11 +11,12 @@ import { boat } from './boats.ts';
 import * as excavator from './excavator.ts';
 import { EARTH, PAINT, type Still, still, stillOf } from './fleet.ts';
 import { type P3, rod, skin } from './forge.ts';
+import { navy, port, QUARTER } from './harbours.ts';
 import { LEISURE } from './leisure.ts';
 import { BUS_BAYS } from './lots.ts';
 import { driveway, type Kit, plot } from './models.ts';
 import { ball, smooth } from './sculpt.ts';
-import { clad, container, gantry, hall, lookout, panels, portal, quay, slings, transformer } from './sheds.ts';
+import { clad, gantry, hall, lookout, panels, portal, slings, transformer } from './sheds.ts';
 import { boulder } from './wonders.ts';
 
 const ASPH = '#5c6268',
@@ -93,6 +94,11 @@ export class Plot {
   }
   truck(x: number, z: number, ry = 0, c = this.pick(CARS), load = '') {
     return this.put(x, z, ry, () => this.stand(still(load ? 'tipper' : 'lorry'), c, load), 1.04, 0.022);
+  }
+  /** A ship out of the water. */
+  hull(kind: string) {
+    boat(this.k, kind);
+    return this;
   }
   /** Car park with marked bays of 2.50 m, as everywhere. */
   park(x: number, z: number, w: number, d: number) {
@@ -1780,45 +1786,6 @@ const PLANS: Record<string, (p: Plot) => void> = {
     for (const s of [-1, 0, 1]) k.cyl(-1.18 + s * 0.15, 0.54, 1.16, 0.008, 0.008, 0.04, '#7a4a34', 10);
     p.row(-1.36, 0.36, -1.36, -0.4, 3, 0.9);
   },
-  port(p) {
-    const { k, L } = p;
-    p.ground('#c3bfb2');
-    // Container yard: colourful, never twice the same stacks.
-    for (let a = 0; a < 4; a++)
-      for (let b = 0; b < 6; b++) {
-        const h = Math.floor(p.r(0, 3.8));
-        for (let y = 0; y < h; y++)
-          container(
-            k,
-            -1.6 + a * 0.44,
-            0.02 + y * 0.145,
-            -1.7 + b * 0.19 + (b > 2 ? 0.16 : 0),
-            p.pick(['#b8503c', '#3b7a9e', '#d09a3a', '#5d8a56', '#6d5a86', '#dcdeda', '#cf6a40']),
-          );
-      }
-    // Gantry cranes on rails along the quay.
-    const crane = (z: number, c: string) => quay(k, 0.75, 1.35, z, 1.25, 1.95, c);
-    crane(-1.15, RED);
-    crane(0.05, p.pick(['#3b7a9e', '#e0a93a', RED]));
-    for (const x of [0.75, 1.35]) k.box(x, 0.022, -0.3, 0.03, 0.01, 3.2, '#6a6e72');
-    p.shed(-1.05, 0.55, 1.5, 0.42, 0.75, '#e9e4d8', '#4a7f9c', true).shed(
-      -1.05,
-      1.45,
-      1.5,
-      0.36,
-      0.6,
-      '#a84c3c',
-      '#5d7180',
-      true,
-    );
-    p.block(0.55, 1.5, 0.7, 0.42, 3, WHITE, '#3f7fa8');
-    k.cyl(1.7, 0.02, 1.7, 0.09, 0.055, 0.85, '#ffffff', 12)
-      .cyl(1.7, 0.5, 1.7, 0.072, 0.068, 0.13, RED, 12)
-      .add(new T.SphereGeometry(0.055, 14, 10).translate(1.7, 0.92, 1.7), '#fff0b0', 1);
-    for (let i = 0; i < 8; i++) k.cyl(L - 0.1, 0.02, -1.8 + i * 0.48, 0.03, 0.035, 0.06, '#33373b', 8);
-    p.truck(0.25, -0.8, 0.1, '#3b7a9e').truck(0.25, 0.2, 3.1, '#c8543f').truck(-0.1, 1.2, 1.4, '#d9a53a');
-    for (let i = 0; i < 5; i++) k.box(1.0 + (i % 3) * 0.17, 0.02, 0.8 + (i % 2) * 0.17, 0.14, 0.11, 0.14, '#a9835a');
-  },
   airport: (p) => airfield(p, airfieldOf('airport', p.n)!, false),
   intl: (p) => airfield(p, airfieldOf('intl', p.n)!, true),
   airbase(p) {
@@ -1918,66 +1885,6 @@ const PLANS: Record<string, (p: Plot) => void> = {
       )
       .cyl(hx, 0.284, hz, 0.082, 0.082, 0.018, '#59604c', 24);
     p.fence(0.2, '#8b8a76', [m * 0.6, 0.8]).lamp(m * 1.3, 0.45, 0.6);
-  },
-  navy(p) {
-    const { k } = p;
-    p.ground('#b7b5aa');
-    // Dry dock: a floor between two walls in steps, blocks under the keel, a frigate shored up on both sides.
-    const X = 0.8,
-      Z = -0.35,
-      up = 0.1;
-    p.flat(X, Z, 1.1, 2.9, '#8b8d86', 1);
-    for (const s of [-1, 1]) {
-      k.box(X + s * 0.6, 0.02, Z, 0.1, 0.2, 2.9, '#c9c4b6').box(X + s * 0.53, 0.02, Z, 0.05, 0.1, 2.9, '#b7b2a5');
-      for (const z of [-1.7, 1.02])
-        for (let i = 0; i < 9; i++) k.box(X + s * 0.6, 0.22, z + (i - 4) * 0.02, 0.1, 0.003, 0.008, '#e8b93a');
-      for (let i = 0; i < 7; i++) {
-        k.cyl(X + s * 0.6, 0.22, Z - 1.2 + i * 0.4, 0.016, 0.02, 0.034, '#33373b', 10);
-        // Shores, from the step of the dock to the side of the ship.
-        if (i > 0 && i < 6)
-          p.beam(
-            [X + s * 0.51, 0.115, Z - 1.2 + i * 0.4],
-            [X + s * 0.13, 0.2, Z - 1.2 + i * 0.4],
-            0.018,
-            0.018,
-            '#a9835a',
-          );
-      }
-    }
-    for (let i = 0; i < 9; i++) k.box(X, 0.02, Z - 0.88 + i * 0.22, 0.09, 0.06, 0.06, '#7c5a3a');
-    p.put(X, Z, 0, () => void boat(k, 'ship'), 2.05, 0.02 + up);
-    // Gates that keep the sea out, with their walkway.
-    k.box(X, 0.02, Z + 1.47, 1.1, 0.17, 0.07, '#4f6a78').box(X, 0.19, Z + 1.47, 1.14, 0.008, 0.1, '#8b979d');
-    for (let i = 0; i < 6; i++) k.box(X - 0.46 + i * 0.184, 0.02, Z + 1.51, 0.018, 0.165, 0.02, '#3f5562');
-    const hook = gantry(k, X, Z - 0.35, 1.38, 1.15, 2, -0.3, '#e0a93a', 0.45);
-    slings(k, hook, 0.13, 0.13, hook[1] - 0.09);
-    k.box(hook[0], hook[1] - 0.15, hook[2], 0.15, 0.06, 0.15, '#7f8d97');
-    p.shed(-1.05, -1.2, 1.5, 0.5, 0.95, '#8d99a0', '#5d7180', true).block(
-      -1.15,
-      0.1,
-      1.2,
-      0.55,
-      3,
-      '#f4ecd8',
-      '#5d7180',
-    );
-    for (let i = 0; i < 4; i++) p.tank(-1.6 + i * 0.36, 0.85, 0.14, 0.3, '#8b98a0', '#e0a93a');
-    // Signal mast: a yard held by its stays, flags of the code down one halyard.
-    k.cyl(-1.65, 0.02, 1.6, 0.05, 0.05, 0.03, '#b0a999', 16).cyl(-1.65, 0.05, 1.6, 0.013, 0.007, 0.92, '#eef1f2', 12);
-    k.cyl(-1.65, 0.97, 1.6, 0.012, 0.012, 0.012, '#d9a53a', 12);
-    p.beam([-1.85, 0.68, 1.6], [-1.45, 0.68, 1.6], 0.01, 0.01, '#eef1f2');
-    for (const s of [-1, 1])
-      p.beam([-1.65, 0.86, 1.6], [-1.65 + s * 0.2, 0.68, 1.6], 0.0025, 0.0025, '#59636a').beam(
-        [-1.65 + s * 0.2, 0.68, 1.6],
-        [-1.65 + s * 0.05, 0.06, 1.6],
-        0.0025,
-        0.0025,
-        '#59636a',
-      );
-    ['#d6433a', '#3b7a9e', '#f2d24a', '#ffffff', '#2b3a45'].forEach((c, i) => {
-      k.box(-1.5 - i * 0.024, 0.58 - i * 0.075, 1.6, 0.066, 0.046, 0.003, c);
-    });
-    p.fence(0.18, '#8b979d', [-0.4, 0.6]).lamp(0, 1.4, 0.6).park(-0.9, 1.55, 0.8, 0.45);
   },
   lumber(p) {
     const { k, v } = p,
@@ -2527,6 +2434,13 @@ export function opening(k: Kit, n: number, v: number, open: number) {
 }
 /** Draws the plot when it has a plan of its own. */
 export function estate(k: Kit, type: string, n: number, v: number): boolean {
+  const wharf = type === 'port' ? port : type === 'navy' ? navy : null;
+  if (wharf) {
+    const p = new Plot(k, n, v % QUARTER);
+    wharf(p, Math.floor(v / QUARTER));
+    p.open();
+    return true;
+  }
   const draw = PLANS[type] ?? LEISURE[type];
   if (!draw) return false;
   const p = new Plot(k, n, v);
@@ -2535,7 +2449,7 @@ export function estate(k: Kit, type: string, n: number, v: number): boolean {
   p.open();
   return true;
 }
-export const hasPlan = (type: string) => type in PLANS || type in LEISURE;
+export const hasPlan = (type: string) => type in PLANS || type in LEISURE || type === 'port' || type === 'navy';
 /** Chimneys in local coordinates, for smoke. */
 export const FLUES: Record<string, [x: number, y: number, z: number, wide?: number][]> = {
   steelworks: [

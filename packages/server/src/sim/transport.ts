@@ -25,6 +25,7 @@ import { remember } from './people.ts';
 import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
 import { capacity, drawnLines, routesDaily, track, yardOf } from './routes.ts';
+import { seaway } from './seaways.ts';
 import { assign } from './squadron.ts';
 import { embargoed, partners } from './treaties.ts';
 import { atWar } from './war.ts';
@@ -37,7 +38,6 @@ const FOUR: [number, number][] = [
   [0, 1],
   [0, -1],
 ];
-const EIGHT: [number, number][] = [...FOUR, [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const onEdge = (i: number) => cx(i) === 0 || cy(i) === 0 || cx(i) === MAP - 1 || cy(i) === MAP - 1;
 
 /** Breadth-first search over any kind of ground. Returns the way back from each reached cell. */
@@ -79,6 +79,12 @@ export function around(b: { x: number; y: number }, size: number, ok: (i: number
     }
   return l;
 }
+/** Ships share quays and channels as trains share stations and tracks. */
+const afloat = (l: Pick<LineDTO, 'k'>) => l.k === 'ferry' || l.k === 'cargo';
+/** Water a hull keeps clear around it at sea, then in port, and how near a port it moves with care, in cells. */
+const CLEAR = 5,
+  ALONGSIDE = 3.5,
+  ROADS = 9;
 const lengthOf = (p: number[]) => {
   let d = 0;
   for (let k = 1; k < p.length; k++) d += Math.hypot(cx(p[k]) - cx(p[k - 1]), cy(p[k]) - cy(p[k - 1]));
@@ -277,14 +283,19 @@ function fleets(w: World, all: LineDTO[]): LineDTO[] {
           near.filter((q) => kinds.includes(q.k))[h.id % Math.max(1, near.length)] ??
           near.find((q) => kinds.includes(q.k));
       if (!l) continue;
-      const k: LineKind = h.k === 'sea' ? 'cargo' : 'flight';
-      out.push({
-        ...l,
-        k,
-        id: `${k}${l.id.slice(l.k.length)}#${h.id}`,
-        firm: h.id,
-        ...(k === 'cargo' && { veh: h.n }),
-      });
+      const k: LineKind = h.k === 'sea' ? 'cargo' : 'flight',
+        // Its freighters lie under the cranes, wherever the ferry of that line does.
+        [from, to] = stops(l).map((id) => w.buildings.get(id)),
+        way = h.k === 'sea' && l.k === 'ferry' && from ? seaway(w, from, to ?? null, false) : [];
+      // One ship after the other, each with its own departure.
+      for (let q = 0; q < (h.k === 'sea' ? Math.min(3, h.n) : 1); q++)
+        out.push({
+          ...l,
+          k,
+          ...(way.length > 3 && { p: RoadNet.corners(way), len: Math.round(lengthOf(way) * 100) / 100 }),
+          id: `${k}${l.id.slice(l.k.length)}#${h.id}${q ? `.${q}` : ''}`,
+          firm: h.id,
+        });
     }
   }
   return out;
@@ -304,8 +315,13 @@ export function refreshLines(w: World) {
       all = (t: (typeof TERMINALS)[number]) => w.cities.flatMap((c) => w.of(c.id, t)).filter((b) => b.ready <= w.tick);
     const next: LineDTO[] = [];
     next.push(...railways(w, all('station')));
-    const ports = connectAll(all('port'), EIGHT, (i) => w.isWater(i));
-    for (const { a, b, path } of ports) next.push(line(b ? 'ferry' : 'cargo', a, b, path));
+    const ports = all('port');
+    ports.forEach((a, n) => {
+      for (const b of [...ports.slice(n + 1), null]) {
+        const path = seaway(w, a, b, !!b);
+        if (path.length > 3) next.push(line(b ? 'ferry' : 'cargo', a, b, path));
+      }
+    });
     // The big airport takes over from the small airfield of the same city for regular flights.
     const fields = [
       ...all('airport').filter((b) => !w.of(b.city, 'intl').some((q) => q.ready <= w.tick)),
@@ -335,6 +351,7 @@ export function refreshLines(w: World) {
       w,
       next.filter((l) => l.k === 'flight'),
     );
+    timetable(w, next.filter(afloat));
     w.lines = next.map((l) => ({ ...l, load: old.get(l.id)?.load ?? 0, cash: old.get(l.id)?.cash ?? 0 }));
   }
   if (fresh || w.pilots.day !== w.day) {
@@ -384,6 +401,8 @@ interface Run {
   alt: Float64Array;
   /** 0: out of sight, 1 on the way out, -1 on the way back. */
   way: Int8Array;
+  /** 1 in port, where nobody passes anybody. */
+  slow: Uint8Array;
 }
 function runOf(l: LineDTO): Run {
   const n = l.per! * 2,
@@ -394,6 +413,7 @@ function runOf(l: LineDTO): Run {
       dy: new Float64Array(n),
       alt: new Float64Array(n),
       way: new Int8Array(n),
+      slow: new Uint8Array(n),
     },
     q = { ...l, ph: 0 };
   for (let t = 0; t < n; t++) {
@@ -405,6 +425,7 @@ function runOf(l: LineDTO): Run {
     out.y[t] = p.y;
     out.dx[t] = p.dx;
     out.dy[t] = p.dy;
+    if (afloat(l) && (u.d < ROADS || (l.b >= 0 && l.len - u.d < ROADS))) out.slow[t] = 1;
     if (l.k === 'flight') out.alt[t] = altitude(l, u.d, u.back);
   }
   return out;
@@ -412,6 +433,7 @@ function runOf(l: LineDTO): Run {
 /** The same count as `clash`, read from the tables. Stops at `most`: a departure as bad as that is of no use. */
 function meet(a: LineDTO, ra: Run, b: LineDTO, rb: Run, most: number): number {
   const flies = a.k === 'flight',
+    gap = afloat(a) ? CLEAR : HEADWAY,
     i0 = a.ph ?? 0,
     j0 = b.ph ?? 0;
   let n = 0;
@@ -421,8 +443,9 @@ function meet(a: LineDTO, ra: Run, b: LineDTO, rb: Run, most: number): number {
     if (!ra.way[i] || !rb.way[j]) continue;
     const x = ra.x[i] - rb.x[j],
       y = ra.y[i] - rb.y[j];
-    if (x * x + y * y > HEADWAY * HEADWAY) continue;
-    if (flies) {
+    if (x * x + y * y > gap * gap) continue;
+    if (ra.slow[i] || rb.slow[j]) n += x * x + y * y < ALONGSIDE * ALONGSIDE ? 1 : 0;
+    else if (flies) {
       if (Math.abs(ra.alt[i] - rb.alt[j]) < SEPARATION) n++;
     } else if (a.one || b.one || ra.way[i] * rb.way[j] * (ra.dx[i] * rb.dx[j] + ra.dy[i] * rb.dy[j]) > -0.5) n++;
   }
@@ -442,7 +465,13 @@ function timetable(w: World, l: LineDTO[]) {
     return;
   }
   // Trains waiting in the stations take room: where that leaves a line without a slot, they all wait out of sight.
-  if (depart(l, false) && l[0].k !== 'flight') depart(l, true);
+  if (afloat(l[0])) {
+    // Neighbours first, then whoever found no berth chooses first. A quay has one ramp: it cannot be the home of every
+    // ferry of the region.
+    const order = [...l].sort((a, b) => a.len - b.len);
+    for (let k = 0; k < Math.min(l.length, 6) && depart(order, false); k++)
+      order.sort((a, b) => Number(!!b.full) - Number(!!a.full));
+  } else if (depart(l, false) && l[0].k !== 'flight') depart(l, true);
   if (kept.size > 5) kept.clear();
   kept.set(
     key,
@@ -469,7 +498,7 @@ function crowd(l: LineDTO[], a: LineDTO, end: 0 | 1): number {
 }
 /** `hide`: idle trains leave the platforms. Returns how many lines found no departure. */
 function depart(l: LineDTO[], hide: boolean): number {
-  const per = Math.ceil(Math.max(...l.map(roundTrip), 72) + l.length * 24),
+  const per = Math.ceil(Math.max(...l.map((q) => roundTrip({ ...q, per: undefined })), 72) + l.length * 24),
     done: [LineDTO, Run][] = [],
     quiet = (a: LineDTO): (0 | 1)[] => (crowd(l, a, 0) < crowd(l, a, 1) ? [0, 1] : [1, 0]);
   for (const a of l) {
@@ -480,7 +509,8 @@ function depart(l: LineDTO[], hide: boolean): number {
       a.k === 'flight'
         ? Array.from({ length: LEVELS }, (_, fl) => ({ fl }))
         : (a.b < 0 ? [1 as const] : a.ring ? [0 as const] : quiet(a)).map((rest) => ({ rest }));
-    if (a.k !== 'flight') {
+    // A ship never vanishes from its moorings.
+    if (a.k !== 'flight' && !afloat(a)) {
       ways.push({ ...ways[0], hide: true });
       if (hide) ways.splice(0, ways.length - 1);
     }
@@ -537,7 +567,12 @@ function busLoop(w: World, c: City, d: Building, out: LineDTO[]) {
 }
 /** Why a line is not running right now, or ''. */
 function halted(w: World, l: LineDTO): string {
-  if (l.full) return l.k === 'flight' ? 'Aucun créneau de décollage' : 'Voie saturée : posez une autre voie';
+  if (l.full)
+    return l.k === 'flight'
+      ? 'Aucun créneau de décollage'
+      : afloat(l)
+        ? 'Port saturé : aucun créneau à quai'
+        : 'Voie saturée : posez une autre voie';
   const sky = w.weather.kind,
     a = stops(l)[0],
     dep = w.buildings.get(a);
@@ -554,7 +589,7 @@ function halted(w: World, l: LineDTO): string {
   if (!dep?.on) return dep?.why || 'Fermé';
   if (l.k === 'flight' && (sky === 'storm' || sky === 'hail' || sky === 'fog')) return 'Vols annulés : météo';
   if (l.k === 'flight' && !l.plane && !l.firm) return 'Aucun avion disponible : commandez-en un à l’aéroport';
-  if ((l.k === 'ferry' || l.k === 'cargo') && (sky === 'storm' || w.flood > 1)) return 'À quai : météo';
+  if (afloat(l) && (sky === 'storm' || w.flood > 1)) return 'À quai : météo';
   if (l.b >= 0 && l.b !== l.a) {
     if (atWar(w, l.a, l.b)) return 'Interrompue par la guerre';
     if (embargoed(w, l.a, l.b)) return 'Interrompue par un embargo';
@@ -578,7 +613,8 @@ export function transportDaily(w: World) {
     l.load = l.cash = 0;
     // The till of a company is its own (see haulers.ts).
     if (l.id.includes('#')) {
-      l.load = w.haulers.find((h) => h.id === l.firm)?.moved ?? 0;
+      // Counted once, on the first of its ships.
+      l.load = l.id.includes('.') ? 0 : (w.haulers.find((h) => h.id === l.firm)?.moved ?? 0);
       continue;
     }
     if (!l.on) continue;

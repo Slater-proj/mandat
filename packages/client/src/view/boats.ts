@@ -6,7 +6,7 @@ import { flap, loft, smooth } from './sculpt.ts';
 /** A section of hull: z, half-width at the deck, height of the deck, depth and half-width of the bottom. */
 type Section = [number, number, number, number, number];
 /** Sections of a hull with a flared bow: `fine` is how long the bow takes to close, as a share of the length. */
-function lines(long: number, half: number, deck: number, deep: number, fine: number, stern = 0.82): Section[] {
+export function lines(long: number, half: number, deck: number, deep: number, fine: number, stern = 0.82): Section[] {
   const out: Section[] = [];
   for (let i = 0; i <= 12; i++) {
     const t = i / 12,
@@ -23,7 +23,7 @@ function lines(long: number, half: number, deck: number, deep: number, fine: num
   }
   return out;
 }
-function hull(k: Kit, s: Section[], side: string, keel: string, deck: string, band = '') {
+export function hull(k: Kit, s: Section[], side: string, keel: string, deck: string, band = '') {
   const p: number[] = [],
     ix: number[] = [],
     c: string[] = [],
@@ -78,7 +78,7 @@ function hull(k: Kit, s: Section[], side: string, keel: string, deck: string, ba
   }
 }
 /** Superstructure with rounded corners, and its band of windows. */
-function house(k: Kit, z: number, y: number, w: number, h: number, d: number, c: string, glass = 1) {
+export function house(k: Kit, z: number, y: number, w: number, h: number, d: number, c: string, glass = 1) {
   const r = Math.min(w, d) * 0.22,
     s = new T.Shape();
   s.moveTo(-w / 2 + r, -d / 2);
@@ -101,7 +101,7 @@ function house(k: Kit, z: number, y: number, w: number, h: number, d: number, c:
   if (glass) slab(y + h * 0.42, h * 0.34, 1.012, '#22384a', 0.5 * glass);
   slab(y + h, h * 0.07, 1.05, '#ffffff');
 }
-const rope = (k: Kit, a: number[], b: number[], r = 0.0016, c = '#4a4f52') =>
+export const rope = (k: Kit, a: number[], b: number[], r = 0.0016, c = '#4a4f52') =>
   loft(
     k,
     [
@@ -121,6 +121,7 @@ export function boat(k: Kit, kind: string): boolean {
       rope(k, [0, 0.43, 0.03], [0, 0.045, 0.15]);
       rope(k, [0, 0.44, 0.03], [0, 0.035, -0.148]);
       // Mainsail and jib, filled by the wind.
+      // Light goes through the cloth: the side in the shade is never black.
       const sail = (
         foot: [number, number],
         clew: [number, number],
@@ -139,9 +140,9 @@ export function boat(k: Kit, kind: string): boolean {
                 foot[0] * w + clew[0] * u + head[0] * v,
               ];
             };
-            flap(k, [at(i / n, j / n), at((i + 1) / n, j / n), at(i / n, (j + 1) / n)], c);
+            flap(k, [at(i / n, j / n), at((i + 1) / n, j / n), at(i / n, (j + 1) / n)], c, 0.3);
             if (i + j < n - 1)
-              flap(k, [at((i + 1) / n, j / n), at((i + 1) / n, (j + 1) / n), at(i / n, (j + 1) / n)], c);
+              flap(k, [at((i + 1) / n, j / n), at((i + 1) / n, (j + 1) / n), at(i / n, (j + 1) / n)], c, 0.3);
           }
       };
       sail([0.026, 0.066], [-0.125, 0.064], [0.028, 0.43], 0.03, '#fdfbf2');
@@ -185,53 +186,6 @@ export function boat(k: Kit, kind: string): boolean {
           7,
         );
       return true;
-    case 'ferry': {
-      hull(k, lines(1.05, 0.15, 0.11, 0.05, 0.34, 0.94), '#ffffff', '#8c2f28', '#c9d0d2', '#2747a0');
-      house(k, -0.06, 0.1, 0.27, 0.075, 0.72, '#ffffff');
-      house(k, -0.06, 0.18, 0.24, 0.062, 0.58, '#ffffff');
-      house(k, 0.15, 0.245, 0.23, 0.045, 0.1, '#ffffff', 1.4);
-      for (const s of [-1, 1])
-        for (const z of [-0.3, -0.17, -0.04])
-          loft(
-            k,
-            [
-              [s * 0.137, 0.2, z - 0.045, 0.003, 0.003],
-              [s * 0.14, 0.2, z - 0.025, 0.014, 0.012],
-              [s * 0.14, 0.2, z + 0.025, 0.014, 0.012],
-              [s * 0.137, 0.2, z + 0.045, 0.003, 0.003],
-            ],
-            '#f2843c',
-            7,
-          );
-      const f = new T.CylinderGeometry(0.036, 0.05, 0.12, 14);
-      f.scale(0.8, 1, 1.4);
-      f.translate(0, 0.3, -0.2);
-      smooth(k, f, '#d6433a');
-      k.cyl(0, 0.355, -0.2, 0.034, 0.034, 0.014, '#23252b', 12).cyl(0, 0.29, 0.15, 0.004, 0.002, 0.13, '#e8e2d2', 6);
-      return true;
-    }
-    case 'cargo': {
-      hull(k, lines(1.35, 0.155, 0.1, 0.06, 0.26, 0.95), '#b5432f', '#5b2a26', '#7d6a5c', '#f1efe8');
-      house(k, -0.52, 0.09, 0.24, 0.21, 0.12, '#f4f4f0', 0);
-      house(k, -0.515, 0.3, 0.3, 0.045, 0.1, '#f4f4f0', 1.3);
-      for (let i = 0; i < 4; i++) k.box(0, 0.115 + i * 0.048, -0.457, 0.2, 0.018, 0.006, '#22384a', 0.5);
-      k.cyl(0, 0.3, -0.6, 0.036, 0.03, 0.12, '#2a5c8a', 12).cyl(0, 0.42, -0.6, 0.03, 0.03, 0.01, '#23252b', 12);
-      k.cyl(0, 0.35, -0.5, 0.004, 0.002, 0.14, '#e8e2d2', 6).cyl(0, 0.12, 0.6, 0.004, 0.003, 0.13, '#e8e2d2', 6);
-      // Containers, corrugated, stacked in uneven bays.
-      const hues = ['#3b7a9e', '#d9a53a', '#5d8a56', '#c8543f', '#7a4a9c', '#e6e4dc', '#2a5c8a'];
-      for (let i = 0; i < 7; i++)
-        for (let j = 0; j < 4; j++) {
-          const high = 1 + ((i * 5 + j * 3) % 3) + (i > 0 && i < 6 ? 1 : 0);
-          for (let y = 0; y < high; y++) {
-            const x = -0.1 + j * 0.067,
-              z = -0.39 + i * 0.137,
-              c = hues[(i * 3 + j * 5 + y * 2) % 7];
-            k.box(x, 0.092 + y * 0.054, z, 0.062, 0.052, 0.128, c);
-            for (const e of [-0.04, 0, 0.04]) k.box(x, 0.096 + y * 0.054, z + e, 0.0645, 0.044, 0.006, c);
-          }
-        }
-      return true;
-    }
     case 'breaker': {
       // Ice-breaker: short, broad, high in the bow, orange so that it is seen in the white.
       hull(k, lines(0.82, 0.13, 0.115, 0.07, 0.34, 0.9), '#d2572b', '#3a2320', '#5f7a62', '#f1efe8');
@@ -280,10 +234,6 @@ export function boat(k: Kit, kind: string): boolean {
       }
       return true;
     }
-    // The funnel in the colour of the company: see 'locoMark'.
-    case 'cargoMark':
-      k.cyl(0, 0.302, -0.6, 0.0372, 0.0315, 0.112, '#ffffff', 12);
-      return true;
     case 'ship': {
       // Frigate: slanted grey sides, gun ahead, radar mast, helicopter deck behind.
       hull(k, lines(1.1, 0.1, 0.1, 0.05, 0.42, 0.86), '#7f8d97', '#6d2f2b', '#69757e');

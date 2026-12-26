@@ -11,13 +11,16 @@ import {
   idx,
   inMap,
   isGreen,
+  isHarbour,
   isMarvel,
   MAP,
   MARVEL_KEYS,
   OLD_STANDS,
   OPEN_AIR,
   PACK,
+  quayOf,
   ROUTE_HUES,
+  type Side,
   STANDS,
   TICKS_PER_DAY,
   UNIONS,
@@ -58,6 +61,9 @@ const h1 = (n: number) => {
   return x - Math.floor(x);
 };
 export const TEAM = TEAMS;
+/** How much larger than their drawing the fishing boats and yachts are, some ten metres long, and the ships at war. */
+const BOAT = 2.3,
+  WARSHIP = 2.4;
 export const SEA = (WATER - 0.45) * 0.34;
 interface Boat {
   port: number;
@@ -565,34 +571,75 @@ export class Life {
     }
   }
 
-  /** Wooden jetties from each port to the water: x, y, z, heading, pitch. */
+  /** Floating pontoons for the small boats, beside each port: x, y, z, heading, pitch. */
   private jetties: number[][] = [];
-  /** From the edge of the quay, straight to the water, and a little further. */
-  private jetty(p: BuildingDTO, X: number, Z: number) {
-    const cx = p.x + p.n / 2,
-      cz = p.y + p.n / 2,
-      a = Math.atan2(X - cx, Z - cz),
-      [u, w] = [Math.sin(a), Math.cos(a)],
-      from = Math.min(p.n / 2 / Math.max(0.001, Math.abs(u)), p.n / 2 / Math.max(0.001, Math.abs(w))) - 0.1,
-      to = Math.hypot(X - cx, Z - cz) + 0.9,
-      top = this.v.yBase(p.x, p.y, p.n) + 0.02,
-      m = Math.max(1, Math.round((to - from) / 0.262)),
-      low = SEA + 0.09,
-      slope = Math.min(6, m);
-    if (m > 24) return;
+  /** From the shore, straight to the water, and a little further. */
+  private jetty(x0: number, z0: number, a: number, long: number, top: number) {
+    const m = Math.round(long / 0.262),
+      low = SEA + 0.07,
+      slope = 4;
     for (let i = 0; i <= m; i++) {
-      const d = from + i * 0.262,
-        y = top + (low - top) * Math.min(1, i / slope),
-        x = cx + u * d,
-        z = cz + w * d;
+      const d = (i + 0.5) * 0.262,
+        x = x0 + Math.sin(a) * d,
+        z = z0 + Math.cos(a) * d;
       this.jetties.push([
         x,
-        Math.max(y, this.v.yAt(x, z) + 0.03),
+        Math.max(top + (low - top) * Math.min(1, i / slope), low),
         z,
         a,
         i < slope ? Math.atan2((top - low) / slope, 0.262) : 0,
       ]);
     }
+  }
+  /**
+   * Where the fishing boats and the yachts of a port moor: on both sides of a pontoon that carries on from its quay, or
+   * from the land beside it. Ships need that quay for themselves.
+   */
+  private marina(p: BuildingDTO): [x: number, z: number, a: number][] {
+    const top = this.v.yBase(p.x, p.y, p.n) + 0.02,
+      open = (x: number, z: number) => this.wet(x, z);
+    if (isHarbour(p.type, p.n) && p.look) {
+      const q = quayOf(p, ((p.look - 1) & 3) as Side);
+      for (const s of [1, -1]) {
+        const at = (k: number, far: number) =>
+          [q.x + q.a * s * (p.n / 2 + k) + q.u * far, q.z + q.c * s * (p.n / 2 + k) + q.v * far] as const;
+        // Three cells of water beside the quay, a little back from it.
+        let free = true;
+        for (let k = 0.5; k < 3.6; k++) for (const f of [-1.5, -0.5, 0.5]) free &&= open(...at(k, f));
+        if (!free) continue;
+        const [x, z] = at(0, -0.55),
+          a = Math.atan2(q.a * s, q.c * s),
+          out = Math.atan2(q.u, q.v);
+        this.jetty(x, z, a, 3.3, top);
+        return [1.45, 2.25, 3.05].flatMap((k) => [
+          [...at(k, 0.05), out] as [number, number, number],
+          [...at(k, -1.15), out + Math.PI] as [number, number, number],
+        ]);
+      }
+      return [];
+    }
+    // A port of an older game: straight from its edge to the nearest water.
+    let best: [number, number] | null = null,
+      bd = 5;
+    for (let z = p.y - 3; z < p.y + p.n + 3; z++)
+      for (let x = p.x - 3; x < p.x + p.n + 3; x++) {
+        const d = Math.max(p.x - x - 0.5, x + 0.5 - p.x - p.n, 0) + Math.max(p.y - z - 0.5, z + 0.5 - p.y - p.n, 0);
+        if (d < bd && open(x + 0.5, z + 0.5)) [best, bd] = [[x + 0.5, z + 0.5], d];
+      }
+    if (!best) return [];
+    const [cx, cz] = [p.x + p.n / 2, p.y + p.n / 2],
+      east = Math.abs(best[0] - cx) > Math.abs(best[1] - cz),
+      [u, w] = east ? [Math.sign(best[0] - cx), 0] : [0, Math.sign(best[1] - cz)],
+      from = east ? [cx + (u * p.n) / 2, best[1]] : [best[0], cz + (w * p.n) / 2],
+      a = Math.atan2(u, w);
+    this.jetty(from[0], from[1], a, bd + 2.2, top);
+    return [0.7, 1.5].flatMap((k) =>
+      [-1, 1].map((s): [number, number, number] => [
+        from[0] + u * (bd + k) + w * s * 0.55,
+        from[1] + w * (bd + k) - u * s * 0.55,
+        a + (s * Math.PI) / 2,
+      ]),
+    );
   }
   /** Boats belong to a port: no port, no boat. Each has its berth, and a fishing ground it can reach in a straight line. */
   private populate() {
@@ -600,24 +647,9 @@ export class Life {
     this.boats = this.boats.filter((b) => ports.some((p) => p.id === b.port));
     this.jetties.length = 0;
     for (const p of ports) {
-      const berths: [number, number][] = [];
-      for (let z = p.y - 3; z < p.y + p.n + 3; z++)
-        for (let x = p.x - 3; x < p.x + p.n + 3; x++) if (this.wet(x + 0.5, z + 0.5)) berths.push([x + 0.5, z + 0.5]);
-      const off = ([x, z]: [number, number]) =>
-        Math.max(p.x - x, x - p.x - p.n, 0) + Math.max(p.y - z, z - p.y - p.n, 0);
-      berths.sort((a, b) => off(a) - off(b));
-      const near = berths.slice(0, 14);
-      if (near[0]) {
-        this.jetty(p, ...near[0]);
-        // Boats lie on both sides of it, never across.
-        const [jx, , jz, a] = this.jetties[this.jetties.length - 1] ?? [0, 0, 0, 0];
-        for (let i = near.length - 1; i >= 0; i--)
-          if (Math.abs((near[i][0] - jx) * Math.cos(a) - (near[i][1] - jz) * Math.sin(a)) < 0.35) near.splice(i, 1);
-      }
+      const berths = this.marina(p).filter(([x, z]) => this.wet(x, z));
       if (this.boats.some((b) => b.port === p.id)) continue;
-      for (let i = 0; i < Math.min(6, near.length); i++) {
-        const [x, z] = near[Math.floor((i * near.length) / Math.min(6, near.length))],
-          a = Math.atan2(x - p.x - p.n / 2, z - p.y - p.n / 2);
+      for (const [i, [x, z, a]] of berths.entries()) {
         this.boats.push({
           port: p.id,
           k: i % 2 ? 'sail' : 'trawler',
@@ -680,11 +712,16 @@ export class Life {
       if (go) {
         const want = Math.atan2(b.tx - b.x, b.tz - b.z) - b.a,
           da = Math.atan2(Math.sin(want), Math.cos(want)),
-          v = Math.min(b.v, 0.05 + left * 0.35) * (Math.abs(da) > 0.5 ? 0.12 : 1) * dt;
+          // A ship on its course has the right of way: nobody stops sixty metres of steel.
+          held = this.v.traffic.afloat.some(
+            (s) =>
+              Math.hypot(s.x - b.x, s.z - b.z) < 3.4 && (s.x - b.x) * Math.sin(b.a) + (s.z - b.z) * Math.cos(b.a) > 0.2,
+          ),
+          v = held ? 0 : Math.min(b.v, 0.05 + left * 0.35) * (Math.abs(da) > 0.5 ? 0.12 : 1) * dt;
         b.a += Math.max(-1, Math.min(1, da * 2)) * Math.min(1, dt * 0.8);
         b.x += Math.sin(b.a) * v;
         b.z += Math.cos(b.a) * v;
-        if (uni.ice.value > 0.06) this.v.traffic.channels.cut(b.x, b.z, b.a, 0.06, 0.16);
+        if (uni.ice.value > 0.06) this.v.traffic.channels.cut(b.x, b.z, b.a, 0.06 * BOAT, 0.16 * BOAT);
         if (left < 0.12) {
           b.mode = b.mode === 1 ? 2 : 0;
           b.until = t + (b.mode ? 14 : 18) + Math.random() * 25;
@@ -694,7 +731,7 @@ export class Life {
       // Caught at its berth, a boat no longer rocks.
       const swell = (1 + S.weather.wind * 1.6) * (1 - Math.min(1, uni.ice.value * 2)),
         y = SEA + 0.004 + Math.sin(sec * 1.3 + i) * 0.008 * swell,
-        big = Math.max(1, Math.min(1.7, this.v.zoom / 24));
+        big = BOAT;
       this.put(
         b.k,
         n[b.k]++,
@@ -1302,6 +1339,9 @@ export class Life {
     this.field.foot = on ? 1 : Math.min(1, Math.max(0.68, 0.68 + (this.v.zoom - 11) * 0.03));
     this.field.people.begin(sec, this.v.cell);
     this.garrisons.begin();
+    const moles = [...S.buildings.values()]
+      .filter((b) => b.type === 'navy' && isHarbour(b.type, b.n) && b.look)
+      .map((b) => quayOf(b, ((b.look - 1) & 3) as Side));
     for (const u of S.units.values()) {
       if (u.b) {
         // Drawn at the windows of its building; its badge floats over the roof, next to those of its comrades.
@@ -1319,6 +1359,10 @@ export class Life {
         let d = Math.atan2(dx, dz) - u.a;
         d = Math.atan2(Math.sin(d), Math.cos(d));
         u.a += d * 0.14;
+      } else if (u.k === 'ship' || u.k === 'sub') {
+        // Moored: along the quay, whichever end is nearer.
+        const q = moles.find((m) => Math.abs(x - m.x) < 4 && Math.abs(z - m.z) < 4);
+        if (q) u.a += Math.atan(Math.tan(q.head - u.a)) * 0.05;
       }
       if (led) {
         u.a = led.a;
@@ -1339,7 +1383,7 @@ export class Life {
           ((u.k === 'inf' || u.k === 'rocket') && f < 1 ? Math.abs(Math.sin(sec * 9 + u.i)) * 0.01 : 0);
       const lean = u.k === 'heli' && f < 1 && pn - u.go < 700 ? 0.16 : 0;
       if (!this.field.unit(u.i, u, x, y, z, sc, sec, dt, put, TEAM[u.c % 4], near, !!led))
-        this.put(u.k, n[u.k]++, x, y, z, u.a, sc, TEAM[u.c % 4], lean);
+        this.put(u.k, n[u.k]++, x, y, z, u.a, sea ? Math.max(sc, WARSHIP) : sc, TEAM[u.c % 4], lean);
       if (u.k === 'heli') this.put('rotor', n.rotor++, x, y + 0.19 * sc, z, u.up > 0.05 ? sec * 26 + u.i : u.i, sc);
       u.X = x;
       u.Y = y;

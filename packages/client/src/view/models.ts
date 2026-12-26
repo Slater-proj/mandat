@@ -16,6 +16,7 @@ import { marvel } from './marvels.ts';
 import { outpost } from './outposts.ts';
 import { parcel } from './parcels.ts';
 import { moving, place, site } from './places.ts';
+import { vessel } from './ships.ts';
 import { green } from './squares.ts';
 import { troop } from './troops.ts';
 import { annex, reskin } from './upgrades.ts';
@@ -1101,6 +1102,7 @@ export function gear(k: string) {
   if (
     beast(q, k) ||
     boat(q, k) ||
+    vessel(q, k) ||
     aircraft(q, k) ||
     warbird(q, k) ||
     troop(q, k) ||

@@ -21,6 +21,7 @@ export * from './frontage.ts';
 export * from './garrison.ts';
 export * from './gatherings.ts';
 export * from './ground.ts';
+export * from './harbour.ts';
 export * from './haulers.ts';
 export * from './heritage.ts';
 export * from './hours.ts';

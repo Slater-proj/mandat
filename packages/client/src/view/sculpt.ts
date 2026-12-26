@@ -65,13 +65,13 @@ export function ball(k: Kit, x: number, y: number, z: number, r: number, c: stri
   return smooth(k, g, c);
 }
 /** A flat leaf of skin seen from both sides: ears, fins, feathers. */
-export function flap(k: Kit, pts: number[][], c: string) {
+export function flap(k: Kit, pts: number[][], c: string, glow = 0) {
   for (const turn of [false, true])
     for (let i = 1; i < pts.length - 1; i++) {
       const g = new T.BufferGeometry(),
         t = turn ? [pts[0], pts[i + 1], pts[i]] : [pts[0], pts[i], pts[i + 1]];
       g.setAttribute('position', new T.Float32BufferAttribute(t.flat(), 3));
-      smooth(k, g, c);
+      smooth(k, g, c, glow);
     }
   return k;
 }

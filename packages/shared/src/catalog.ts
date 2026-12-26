@@ -297,11 +297,11 @@ export const BUILDINGS: Record<BType, BDef> = {
     minH: 7,
     desc: 'Sur un gisement connu, elle en tire le minerai. Ailleurs, seule une colline donne un peu de fer.',
   }),
-  port: b('Port', 'economy', 4, 11000, 90, [12], {
-    power: -5,
+  port: b('Port', 'economy', 8, 26000, 170, [22], {
+    power: -9,
     pollution: 2,
     shore: true,
-    desc: 'Pêche et commerce fluvial. Au bord de l’eau.',
+    desc: 'Un quai de 110 mètres en eau profonde : cargos sous les portiques, ferries, bateaux de pêche. Se bâtit sur le rivage, en partie gagné sur l’eau.',
   }),
   airport: b('Aéroport régional', 'economy', 8, 32000, 260, [16], {
     power: -9,
@@ -313,9 +313,9 @@ export const BUILDINGS: Record<BType, BDef> = {
     desc: 'Forme et abrite dix unités à pied : fantassins, lance-missiles, génie.',
   }),
   airbase: b('Base aérienne', 'defense', 5, 16000, 240, [12], { edu: 1, power: -6, desc: 'Abrite 5 escadrilles.' }),
-  navy: b('Base navale', 'defense', 4, 15000, 220, [12], {
+  navy: b('Base navale', 'defense', 6, 19000, 240, [14], {
     shore: true,
-    desc: 'Abrite 5 navires ou sous-marins. Au bord de l’eau.',
+    desc: 'Un quai et une cale sèche. Abrite 5 navires ou sous-marins. Se bâtit sur le rivage, en partie gagné sur l’eau.',
   }),
   sam: b('Défense aérienne', 'defense', 1, 7000, 110, [5], {
     radius: 13,

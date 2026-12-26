@@ -17,6 +17,7 @@ import {
   inMap,
   isCarPark,
   isGreen,
+  isHarbour,
   isTunable,
   LEAN,
   LEASABLE,
@@ -743,7 +744,7 @@ export function outskirts(
       !w.wall[i] &&
       !w.rail[i] &&
       !taken(w.span[i]) &&
-      w.height[i] >= WATER,
+      (isHarbour(t) || w.height[i] >= WATER),
     W1 = MAP + 1,
     // Running sums: any square is judged empty, wooded or lived-in with four readings.
     busy = new Int32Array(W1 * W1),
@@ -798,7 +799,7 @@ export function outskirts(
           if (w.owner[j] === me) own++;
           trees += w.tree[j];
         }
-        if (hi - lo > slopeMax(n) || siteIssue(w, c, t, x, y)) continue;
+        if ((!isHarbour(t) && hi - lo > slopeMax(n)) || siteIssue(w, c, t, x, y)) continue;
         seen++;
         const dist = Math.hypot(x + n / 2 - c.x, y + n / 2 - c.y),
           near = total(lived, x - 3, y - 3, x + n + 3, y + n + 3),
@@ -818,7 +819,7 @@ export function outskirts(
   const p = route(
     starts,
     judge,
-    (j, i) => (free(j) ? (w.road[j] ? 1 : 3 + Math.abs(w.height[j] - w.height[i]) * 4) : -1),
+    (j, i) => (free(j) && w.height[j] >= WATER ? (w.road[j] ? 1 : 3 + Math.abs(w.height[j] - w.height[i]) * 4) : -1),
     REACH * (on ? 7 : 3),
     () => best?.end ?? -1,
   );

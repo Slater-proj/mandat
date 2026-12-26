@@ -8793,5 +8793,12 @@
   "un port en service": "a working port",
   "un aéroport en service": "a working airport",
   "Chambre meublée à …": "Furnished room in …",
-  "doux·ce": "gentle"
+  "doux·ce": "gentle",
+  "Un quai de 110 mètres en eau profonde : cargos sous les portiques, ferries, bateaux de pêche. Se bâtit sur le rivage, en partie gagné sur l’eau.": "A 110-metre quay in deep water: freighters under the gantry cranes, ferries, fishing boats. Built on the shore, partly won over the water.",
+  "Un quai et une cale sèche. Abrite 5 navires ou sous-marins. Se bâtit sur le rivage, en partie gagné sur l’eau.": "A quay and a dry dock. Shelters 5 ships or submarines. Built on the shore, partly won over the water.",
+  "Tout un côté doit longer l’eau : c’est là que sera le quai": "One whole side must run along the water: that is where the quay will be",
+  "Trop loin du rivage : il faut assez de terre pour s’y appuyer": "Too far from the shore: it needs enough land to lean on",
+  "Le terrain est trop haut pour y creuser un port": "The ground is too high to dig a harbour into",
+  "La rue est trop haute au-dessus de l’eau": "The street is too high above the water",
+  "Port saturé : aucun créneau à quai": "Port full: no free berth"
 }

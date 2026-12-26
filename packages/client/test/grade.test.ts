@@ -83,4 +83,25 @@ describe('terrassement', () => {
     expect(ground[co(12, 10)]).toBeLessThan(W);
     for (let x = 0; x <= S; x++) expect(ground[co(x, 22)]).toBeCloseTo(bare[co(x, 22)], 5);
   });
+  it('un port est au ras de l’eau : sa rue descend jusqu’à lui et son quai tombe à pic', () => {
+    const h = new Uint8Array(S * S).fill(W + 3),
+      road = zero(),
+      b = zero();
+    for (let y = 0; y < S; y++) for (let x = 14; x < S; x++) h[at(x, y)] = W - 2;
+    for (let y = 0; y < S; y++) road[at(7, y)] = 1;
+    for (let y = 8; y < 14; y++)
+      for (let x = 8; x < 14; x++) {
+        b[at(x, y)] = 5;
+        h[at(x, y)] = W;
+      }
+    const { ground, pads } = grade(h, road, b, S, W, [], new Set([5]));
+    expect(pads[at(10, 10)]).toBe(W);
+    // Its gate opens on the street, at the same level.
+    for (let y = 9; y < 14; y++) expect(ground[co(8, y)]).toBeCloseTo(W, 1);
+    // Further along, the street climbs back without a step.
+    for (let y = 1; y < S; y++) expect(Math.abs(ground[co(7, y)] - ground[co(7, y - 1)])).toBeLessThan(0.8);
+    expect(ground[co(7, 1)]).toBeGreaterThan(W + 0.8);
+    // The bottom starts at the foot of the wall: no beach under the ships.
+    for (let y = 9; y < 14; y++) expect(ground[co(14, y)]).toBe(W - 2);
+  });
 });

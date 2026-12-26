@@ -15,7 +15,9 @@ import {
   isGreen,
   MAP,
   MEN,
+  offQuay,
   RADAR_REACH,
+  type Side,
   TOWERS,
   UNITS,
   type UnitKind,
@@ -31,6 +33,7 @@ import { lever } from './levers.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
+import { quaySide } from './seaways.ts';
 import { command } from './tactics.ts';
 import { shift } from './views.ts';
 import type { Building, City, Unit, War, World } from './world.ts';
@@ -436,7 +439,15 @@ function front(w: World, b: Building): 'S' | 'E' | 'N' | 'W' {
 /** Parking spot near the base; on water for the navy. */
 export function post(w: World, b: Building, n: number, k: UnitKind): { x: number; y: number } | null {
   if (k === 'ship' || k === 'sub') {
-    const l: number[] = [];
+    const l: number[] = [],
+      side = quaySide(b);
+    // Two by two along the quay, then one row further out.
+    if (side >= 0)
+      for (const far of [0, 1, 2])
+        for (const q of [1, b.n - 2]) {
+          const i = offQuay(b, side as Side, q, far);
+          if (i >= 0 && w.isWater(i)) l.push(i);
+        }
     for (let r = 1; r < 6 && l.length < 6; r++)
       for (let y = -r; y < b.n + r; y++)
         for (let x = -r; x < b.n + r; x++) {

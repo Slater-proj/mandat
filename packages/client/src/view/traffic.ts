@@ -7,6 +7,7 @@
 import {
   airfieldOf,
   altitude,
+  type BType,
   type BuildingDTO,
   busAt,
   CELLS,
@@ -18,6 +19,7 @@ import {
   HIGHWAY,
   idx,
   inMap,
+  isHarbour,
   isTrack,
   type LineDTO,
   levelAt,
@@ -26,8 +28,10 @@ import {
   onGround,
   PACK,
   pointAt,
+  quayOf,
   type Rule,
   rolling,
+  type Side,
   standsOf,
   TICKS_PER_DAY,
   type TripDTO,
@@ -42,6 +46,8 @@ import type { Clash } from './audit.ts';
 import { bend, cellAt, length, motor, plaza, rings } from './bends.ts';
 import { GIRTH, type Hull, overlap, inside as within } from './contact.ts';
 import { CARS } from './gaits.ts';
+import { QUARTER } from './harbours.ts';
+import { helm, type Quay } from './helm.ts';
 import { Channels, plate } from './ice.ts';
 import { inside, type Journey, journey, outward } from './journeys.ts';
 import { ACROSS, doorOf, gateOf, gateway, keyOf, relief, type Stand, stands } from './kerb.ts';
@@ -65,6 +71,7 @@ import { gear } from './models.ts';
 import { kerbside, type Plan, plan, sideOf, whereabouts } from './pavement.ts';
 import type { Block } from './repairs.ts';
 import { bumpy, lights, ruleOf } from './rules.ts';
+import { HULLS, type Vessel } from './ships.ts';
 import { type Run, rushing } from './sirens.ts';
 import type { Pole } from './solids.ts';
 import { bore, depthOf } from './tunnel.ts';
@@ -94,6 +101,8 @@ interface Coach {
 export const HGV = 10;
 /** Seconds before a jam nobody can undo is let go in front of whoever looks at it. */
 const KNOT = 50;
+/** An ice-breaker of thirty-five metres. */
+const BREAKER = 3;
 /** Below this zoom every vehicle in the picture is driven at every picture. The longest a driver may close the eyes, in seconds. */
 const CLOSE = 40,
   LAG = 0.25;
@@ -238,6 +247,8 @@ export class Traffic {
       ['wagon', 160],
       ['ferry', 24],
       ['cargo', 16],
+      ['barge', 16],
+      ['shuttle', 24],
       ['breaker', 40],
       ['floe', 900],
       ['liner', 60],
@@ -245,6 +256,7 @@ export class Traffic {
       ['locoMark', 24],
       ['wagonMark', 160],
       ['cargoMark', 16],
+      ['bargeMark', 16],
       ['linerMark', 60],
       ['gate', 240],
       ['arm', 240],
@@ -404,6 +416,7 @@ export class Traffic {
     this.closed.clear();
     const buses: Coach[] = [];
     this.berth.clear();
+    this.afloat.length = 0;
     for (const l of S.lines) {
       if (l.k === 'flight') {
         this.brand = l.firm ? (HAUL_HUES[S.haulers.find((h) => h.id === l.firm)?.hue ?? -1] ?? '') : TAILS[l.a % 4];
@@ -421,7 +434,7 @@ export class Traffic {
         if (l.k === 'tram') buses.push({ l, n: i, ...v });
         else if (l.k === 'metro') this.deep && this.metro(l, v, n);
         else if (l.k === 'train' || l.k === 'freight') this.train(l, v, n);
-        else this.ship(l, i, v, n, sec, zoom);
+        else this.ship(l, i, v, n, sec);
       }
     }
     this.idle(n);
@@ -628,6 +641,31 @@ export class Traffic {
       this.put('arm', n, g.x, y + 0.1, g.z, a, -(1 - g.shut) * 1.45);
     }
   }
+  /** What sails on each line, and its quays: known again whenever the line itself changes. */
+  private fleets = new WeakMap<LineDTO['p'], { hull: Vessel; ends: [Quay | null, Quay | null] }>();
+  private vesselOf(l: LineDTO) {
+    let f = this.fleets.get(l.p);
+    if (f) return f;
+    const id = l.id.slice(l.k.length).split('#')[0].split('-').map(Number),
+      ends = [0, 1].map((e) => {
+        const b = S.buildings.get(id[e]);
+        return b && isHarbour(b.type, b.n) && b.look ? quayOf(b, ((b.look - 1) & 3) as Side) : null;
+      }) as [Quay | null, Quay | null],
+      wet = (x: number, y: number) =>
+        !inMap(x, y) || (S.h[idx(x, y)] < WATER && !S.road[idx(x, y)] && !S.rail[idx(x, y)]);
+    // Sixty metres need quays, room on both sides, and nothing overhead.
+    let wide = !!ends[0] && (l.b < 0 || !!ends[1]);
+    for (let d = 5; wide && d < l.len - (l.b < 0 ? 0 : 5); d++) {
+      const p = pointAt(l.p, d),
+        [x, y] = [Math.round(p.x), Math.round(p.y)];
+      for (let k = 0; k < 9; k++) wide &&= wet(x + (k % 3) - 1, y + Math.floor(k / 3) - 1);
+    }
+    f = { hull: l.k === 'ferry' ? (wide ? 'ferry' : 'shuttle') : wide ? 'cargo' : 'barge', ends };
+    this.fleets.set(l.p, f);
+    return f;
+  }
+  /** Where the ships of the lines are: smaller boats keep out of their way. */
+  readonly afloat: { x: number; z: number }[] = [];
   /** Ships keep to their right, swing slowly, and roll with the swell. */
   private ship(
     l: LineDTO,
@@ -635,51 +673,42 @@ export class Traffic {
     v: { d: number; back: boolean; gone: boolean },
     n: Record<string, number>,
     sec: number,
-    zoom: number,
   ) {
     if (v.gone) return;
-    const at = (d: number) => pointAt(l.p, Math.min(l.len, Math.max(0, d))),
+    const { hull, ends } = this.vesselOf(l),
+      { long, wide } = HULLS[hull],
       way = v.back ? -1 : 1,
-      p = at(v.d - 1.3),
-      q = at(v.d + 1.3),
-      m = at(v.d),
-      a = Math.atan2((q.x - p.x) * way, (q.y - p.y) * way),
-      x = (p.x + q.x + m.x) / 3 + 0.5 - Math.cos(a) * 0.3,
-      z = (p.y + q.y + m.y) / 3 + 0.5 + Math.sin(a) * 0.3,
-      // Pack ice holds a hull still: no swell under it.
-      swell = (0.01 + S.weather.wind * 0.035) * (1 - Math.min(1, uni.ice.value * 1.6)),
-      big = l.k === 'cargo',
+      { x, z, a } = helm(l, v, ends, wide * 0.7),
+      // Pack ice holds a hull still: no swell under it. The longer the hull, the less it moves.
+      swell = ((0.01 + S.weather.wind * 0.035) * (1 - Math.min(1, uni.ice.value * 1.6))) / (0.6 + long * 0.5),
       level = (WATER - 0.45) * 0.34 + uni.flood.value * 0.34 - 0.02;
+    this.afloat.push({ x, z });
     if (uni.ice.value > 0.06) {
-      const half = big ? 0.17 : 0.14,
-        long = big ? 0.68 : 0.55;
       if (uni.ice.value > PACK) {
-        // The ice-breaker opens the way two lengths ahead, and waits alongside at the end of the line.
-        const e = Math.min(l.len, Math.max(0, v.d + way * 2.7)),
-          gap = Math.abs(e - v.d),
-          f = at(e - 0.9),
-          g = at(e + 0.9),
-          c = at(e),
-          b = Math.atan2((g.x - f.x) * way, (g.y - f.y) * way),
-          off = 0.3 - (1 - Math.min(1, gap / 2.7)) * 0.42,
-          X = (f.x + g.x + c.x) / 3 + 0.5 - Math.cos(b) * off,
-          Z = (f.y + g.y + c.y) / 3 + 0.5 + Math.sin(b) * off;
-        this.put('breaker', n, X, level + 0.02, Z, b, Math.sin(sec * 0.7 + i) * 0.03);
-        this.channels.cut(X, Z, b, 0.19, 0.42);
-        this.floes(n, X, Z, b, 0.13, 0.41, level, v.d);
-      } else this.floes(n, x, z, a, half, long, level, v.d);
-      this.channels.cut(x, z, a, half, long);
+        // The ice-breaker opens the way ahead, and waits on the seaward side while the other is at its berth.
+        const ahead = long / 2 + 2.2,
+          d = Math.min(l.len, Math.max(0, v.d + way * ahead)),
+          late = 1 - Math.min(1, Math.abs(d - v.d) / ahead),
+          b = helm(l, { d, back: v.back }, ends, wide * 0.7),
+          quay = ends[v.d > l.len / 2 ? 1 : 0],
+          out = (wide / 2 + 0.55) * Math.min(1, late * 2),
+          X = b.x + (quay ? quay.u : Math.cos(b.a)) * out,
+          Z = b.z + (quay ? quay.v : -Math.sin(b.a)) * out;
+        this.put('breaker', n, X, level + 0.02, Z, b.a, Math.sin(sec * 0.7 + i) * 0.02, 0, BREAKER);
+        this.channels.cut(X, Z, b.a, 0.14 * BREAKER, 0.42 * BREAKER);
+        this.floes(n, X, Z, b.a, 0.13 * BREAKER, 0.41 * BREAKER, level, v.d);
+      } else this.floes(n, x, z, a, wide / 2, long / 2, level, v.d);
+      this.channels.cut(x, z, a, wide / 2 + 0.03, long / 2);
     }
     this.put(
-      l.k === 'ferry' ? 'ferry' : 'cargo',
+      hull,
       n,
       x,
       level + Math.sin(sec * 1.4 + i * 3) * swell * 0.4,
       z,
       a,
-      Math.sin(sec * 1.1 + i) * swell * 0.6,
+      Math.sin(sec * 1.1 + i) * swell * 0.4,
       Math.sin(sec * 0.9 + i * 2) * swell,
-      Math.max(1, Math.min(1.4, zoom / 40)),
     );
   }
   /** Channels in the ice, shared by every boat of the map. */
@@ -1976,6 +2005,14 @@ const TAILS = ['#d8433b', '#3f7fa8', '#2f7d57', '#e0a93a'];
 /** Facades face the street. */
 export function facing(b: { x: number; y: number }, n: number) {
   return [0, Math.PI / 2, Math.PI, -Math.PI / 2][Math.max(0, frontOf(S.road, b.x, b.y, n))];
+}
+/** Harbours with a quay, whose platform lies just above the water. */
+export const quays = () => new Set([...S.buildings.values()].filter((b) => isHarbour(b.type, b.n)).map((b) => b.id));
+/** Quarter turns from the drawing of a harbour, whose sea lies behind, to where its quay really is. See harbours.ts. */
+export function berthing(b: { x: number; y: number; n: number; type: BType; look: number }) {
+  if (!isHarbour(b.type, b.n) || !b.look) return 0;
+  const turn = quayOf(b, ((b.look - 1) & 3) as Side).turn - facing(b, b.n);
+  return (((Math.round(turn / (Math.PI / 2)) % 4) + 4) % 4) * QUARTER;
 }
 /** Is the street in front of this building an avenue, whose pavements are narrower? */
 export function onAvenue(b: { x: number; y: number }, n: number) {

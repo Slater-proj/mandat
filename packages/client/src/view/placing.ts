@@ -10,9 +10,11 @@ import {
   cy,
   digs,
   forecourt,
+  harbourAt,
   idx,
   inMap,
   isGreen,
+  isHarbour,
   MAP,
   NETS,
   NUISANCE,
@@ -94,7 +96,9 @@ export function verdict(t: BType, x: number, y: number): Verdict {
   const afloat = t === 'rig';
   if (mark((i) => S.owner[i] !== me && !((god || afloat) && !S.owner[i]))) return say('Hors de votre territoire');
   if (afloat && mark((i) => S.h[i] >= WATER)) return say('Se pose entièrement sur l’eau');
-  if (!afloat && mark((i) => S.h[i] < WATER)) return say('Impossible sur l’eau');
+  // A harbour is partly won over the water.
+  const quay = isHarbour(t);
+  if (!afloat && !quay && mark((i) => S.h[i] < WATER)) return say('Impossible sur l’eau');
   if (mark(busy)) return say('Emplacement occupé');
   const v = vein(t, x, y);
   if ((t === 'well' || afloat) && !v && !god) return say('Aucun gisement de pétrole ou de gaz connu ici');
@@ -110,7 +114,10 @@ export function verdict(t: BType, x: number, y: number): Verdict {
     lo = Math.min(lo, S.h[i]);
     hi = Math.max(hi, S.h[i]);
   }
-  if (hi - lo > slopeMax(n)) return say('Terrain trop pentu : aplanissez-le');
+  if (quay) {
+    const { why } = wharf(t, x, y);
+    if (why) return say(why);
+  } else if (hi - lo > slopeMax(n)) return say('Terrain trop pentu : aplanissez-le');
   if (d.minH && hi < d.minH && !v)
     return say(
       t === 'mine'
@@ -171,6 +178,9 @@ export function bother(t: BType, spot: number): { cells: [number, number][]; hom
     }
   return { cells, homes: homes.size };
 }
+/** On which side a harbour placed here would have its quay, or why it cannot have any. */
+export const wharf = (t: BType, x: number, y: number) =>
+  harbourAt(S.h, S.road, (i) => (S.h[i] < WATER ? !S.at[i] && !S.road[i] : !busy(i)), x, y, BUILDINGS[t].size);
 /** Every cell covered by at least one good plot: 2. Free land where the plot does not fit: 1. */
 export function spots(t: BType): Uint8Array {
   const n = BUILDINGS[t].size,
@@ -178,7 +188,7 @@ export function spots(t: BType): Uint8Array {
     me = (S.me?.city ?? -1) + 1,
     god = isGod();
   for (let i = 0; i < N; i++)
-    if ((S.owner[i] === me || (god && !S.owner[i])) && !busy(i) && S.h[i] >= WATER) out[i] = 1;
+    if ((S.owner[i] === me || (god && !S.owner[i])) && !busy(i) && (S.h[i] >= WATER || isHarbour(t))) out[i] = 1;
     else if (t === 'rig' && !S.owner[i] && !busy(i) && S.h[i] < WATER) out[i] = 1;
   const good: number[] = [];
   for (let i = 0; i < N; i++) {

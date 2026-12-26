@@ -65,8 +65,10 @@ describe('bâtiments procéduraux', () => {
         const g = model(t, 1, v),
           b = bounds(g.attributes.position.array),
           c = g.attributes.color.array;
-        expect(b.x, t).toBeLessThan(d.size / 2 + APRON);
-        expect(bounds(standing(g.attributes.position.array)).x, t).toBeLessThan(d.size / 2 + 0.22);
+        // The cranes of a port reach over the ships, and rocks lie at the foot of its walls.
+        const over = t === 'port' ? 0.9 : t === 'navy' ? 0.1 : 0;
+        expect(b.x, t).toBeLessThan(d.size / 2 + APRON + over);
+        expect(bounds(standing(g.attributes.position.array)).x, t).toBeLessThan(d.size / 2 + 0.22 + over);
         expect(b.y, t).toBeGreaterThan(0.02);
         // Under the lawn, a bank goes down to the ground of a slope, and never without end.
         expect(b.foot, t).toBeLessThan(d.size / 2 + 0.9);

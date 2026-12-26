@@ -24,10 +24,12 @@ import {
   greenLook,
   HALL_COST,
   HIGHWAY,
+  harbourAt,
   heightOf,
   idx,
   inMap,
   isGreen,
+  isHarbour,
   isMarvel,
   isTrack,
   isTunable,
@@ -65,6 +67,7 @@ import {
   TOO_FAR,
   taken,
   UNITS,
+  WATER,
 } from '@mandat/shared';
 import { crisisActions } from './actions.ts';
 import { disarm, forge, launch } from './atom.ts';
@@ -163,6 +166,17 @@ export function siteIssue(w: World, c: City, t: BType, x: number, y: number, n =
     if (t === 'rig' && !w.divine && !w.of(c.id, 'port').some((p) => Math.hypot(p.x - x, p.y - y) <= OFFSHORE))
       return `Il faut un port à moins de ${OFFSHORE} cases`;
     return '';
+  }
+  if (isHarbour(t, n)) {
+    const kept = staked(w, c);
+    return harbourAt(
+      w.height,
+      w.road,
+      (i) => !kept.has(i) && (w.isWater(i) ? !w.road[i] && !w.at[i] : !blocked(w, i)),
+      x,
+      y,
+      n,
+    ).why;
   }
   if (d.shore) {
     for (let b = -1; b <= n; b++)
@@ -335,10 +349,12 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       if (!inMap(cmd.x + n - 1, cmd.y + n - 1)) return no('Hors de la carte');
       const f = w.footprint(cmd.x, cmd.y, n);
       // The open sea belongs to whoever plants a platform in it.
-      const afloat = t === 'rig';
+      const afloat = t === 'rig',
+        // Part of a harbour is won over the water.
+        wharf = isHarbour(t, n);
       if (f.some((i) => !mine(w, c, i) && !(afloat && !w.owner[i]))) return no('Hors de votre territoire');
       if (afloat && !f.every((i) => w.isWater(i))) return no('Se pose entièrement sur l’eau');
-      if (!afloat && f.some((i) => w.isWater(i))) return no('Impossible sur l’eau');
+      if (!afloat && !wharf && f.some((i) => w.isWater(i))) return no('Impossible sur l’eau');
       if (f.some((i) => w.at[i] || w.road[i] || w.rail[i] || taken(w.span[i]) || w.wall[i]))
         return no('Emplacement occupé');
       if (!old && !cmd.plan) {
@@ -351,10 +367,10 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       if (issue) return no(issue);
       const levels = f.map((i) => w.height[i]),
         slope = Math.max(...levels) - Math.min(...levels),
-        flat = levels.reduce((x, y) => x + y, 0) / levels.length,
+        flat = wharf ? WATER : levels.reduce((x, y) => x + y, 0) / levels.length,
         // Small plots pay for their slope, large ones for the earth really moved.
         earth = n > 2 ? levels.reduce((x, h) => x + Math.abs(h - flat), 0) : slope * 2;
-      if (!afloat && slope > slopeMax(n)) return no('Terrain trop pentu : aplanissez-le');
+      if (!afloat && !wharf && slope > slopeMax(n)) return no('Terrain trop pentu : aplanissez-le');
       if (isGreen(t)) {
         if (!w.divine && w.strollFrom(cmd.x, cmd.y, n) < 0) return no(TOO_FAR);
       } else if (!w.divine && !afloat && w.roadBeside(cmd.x, cmd.y, n) < 0) {
