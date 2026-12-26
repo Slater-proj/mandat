@@ -1,6 +1,6 @@
 import { FURNITURE, fits, HOMES, roomSize } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
-import { homePrice, houseCmd, houseDaily, mayorPay, newHouse } from '../src/sim/house.ts';
+import { homePrice, houseCmd, houseDaily, mayorPay, newHouse, quote, welcome } from '../src/sim/house.ts';
 import { run, withPlayer } from './helpers.ts';
 
 const setup = () => {
@@ -74,5 +74,34 @@ describe('maison du joueur', () => {
     p.fund = 1e6;
     expect(houseCmd(w, p, { do: 'buy', tier: 2 }).ok).toBe(true);
     expect(p.house).toMatchObject({ city: 0, tier: 2 });
+  });
+});
+describe('décorateur', () => {
+  it('meuble sans dépasser le budget, sans rien superposer, et rend le logement meilleur', () => {
+    const { w, p } = setup();
+    p.house.tier = 3;
+    p.fund = 6000;
+    const before = welcome(p.house),
+      [n, cost] = quote(p);
+    expect(n).toBeGreaterThan(5);
+    expect(cost).toBeLessThanOrEqual(4000);
+    expect(houseCmd(w, p, { do: 'decorate' }).ok).toBe(true);
+    expect(p.fund).toBe(6000 - cost);
+    expect(p.house.items).toHaveLength(2 + n);
+    p.house.items.forEach((i, k) => {
+      expect(fits(p.house, i, k), i.k).toBe(true);
+    });
+    // Half of the floor stays free to walk on.
+    const room = roomSize(p.house),
+      full = p.house.items.reduce((s, i) => s + (i.k === 'rug' ? 0 : FURNITURE[i.k].w * FURNITURE[i.k].h), 0);
+    expect(full).toBeLessThanOrEqual(room.w * room.h * 0.5);
+    expect(welcome(p.house)).toBeGreaterThan(before);
+  });
+  it('ne prend rien à qui n’a rien', () => {
+    const { w, p } = setup();
+    p.fund = 20;
+    expect(quote(p)).toEqual([0, 0]);
+    expect(houseCmd(w, p, { do: 'decorate' }).ok).toBe(false);
+    expect(p.fund).toBe(20);
   });
 });

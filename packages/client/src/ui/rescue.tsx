@@ -223,7 +223,7 @@ export function Squad({ id, view }: { id: number; view: View }) {
           ))}
         </ul>
       ) : (
-        !out.length && <p class="muted">Aucun appel : tout le monde est à la caserne.</p>
+        !out.length && <p class="muted">Aucun appel : chacun est à son poste.</p>
       )}
       <button type="button" class="link" onClick={() => setPanel('rescue')}>
         Tous les appels de la ville

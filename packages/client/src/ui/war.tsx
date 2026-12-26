@@ -285,7 +285,7 @@ function Stick({ war }: { war: Fighter }) {
     };
   return (
     <div
-      class="stick"
+      class="thumb-stick"
       role="application"
       aria-label="Marcher : poussez à fond pour courir"
       onPointerDown={(e) => {

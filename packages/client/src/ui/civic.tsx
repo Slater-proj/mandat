@@ -53,7 +53,7 @@ export function Council({ c }: { c: CityDTO }) {
       <p class="muted">
         Élu à la proportionnelle parmi les habitants. Il vote les ordonnances et toute hausse d’impôt au-delà de 10 %.
       </p>
-      <svg class="room" viewBox="0 0 260 126">
+      <svg class="chamber" viewBox="0 0 260 126">
         <title>Conseil municipal</title>
         {l.map((q, i) => (
           // biome-ignore lint/a11y/useSemanticElements: an SVG shape cannot be a button element

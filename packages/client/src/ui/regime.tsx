@@ -16,7 +16,7 @@ export function Regime({ c }: { c: CityDTO }) {
       <p>
         <b>{r.name}.</b> {r.desc}
       </p>
-      <div class="axis" role="img" aria-label={`Autorité : ${Math.round(c.rule)} sur 100`}>
+      <div class="reign" role="img" aria-label={`Autorité : ${Math.round(c.rule)} sur 100`}>
         {REGIMES.map((x, i) => (
           <i
             key={x.id}
@@ -28,7 +28,7 @@ export function Regime({ c }: { c: CityDTO }) {
         <b style={{ left: `${c.rule}%` }} />
         {Math.abs(drift) > 2 && <u style={{ left: `${c.lean}%` }} />}
       </div>
-      <div class="axis-t">
+      <div class="reign-t">
         <span>Libertés</span>
         <span>Autorité</span>
       </div>

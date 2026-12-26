@@ -1,5 +1,17 @@
 /** The player's own life: a salary, a home to buy, extend and furnish, and dinners that make a reputation. */
-import { comfortOf, cx, cy, FURNITURE, fits, HOMES, type HouseDTO, type PlacedItem, taken } from '@mandat/shared';
+import {
+  comfortOf,
+  cx,
+  cy,
+  FURNITURE,
+  type FurnitureKey,
+  fits,
+  HOMES,
+  type HouseDTO,
+  type PlacedItem,
+  roomSize,
+  taken,
+} from '@mandat/shared';
 import { no, ok, type Result } from './commands.ts';
 import { clamp } from './rng.ts';
 import { type City, type Player, staked, type World } from './world.ts';
@@ -15,6 +27,7 @@ export const resale = (w: World, h: HouseDTO) =>
     (h.city < 0 ? 0 : homePrice(w.cities[h.city], h.tier) * (0.85 + h.ext * 0.2)) +
       h.items.reduce((s, i) => s + FURNITURE[i.k].price * 0.5, 0),
   );
+export const dinnerPrice = (h: HouseDTO) => 60 + h.tier * 70;
 export const newHouse = (city: number): HouseDTO => ({
   city,
   tier: 0,
@@ -31,8 +44,89 @@ type Cmd =
   | { do: 'item'; item: PlacedItem }
   | { do: 'move'; n: number; item: PlacedItem }
   | { do: 'sell'; n: number }
-  | { do: 'dinner' };
+  | { do: 'dinner' }
+  | { do: 'decorate' };
 
+/** What a decorator buys, in this order, for somebody who lets them do. A dearer piece of the same use replaces nothing. */
+const TASTE: FurnitureKey[] =
+  'bed kitchen stove table chair sofa rug lamp shelf tv plant desk bath plant bigbed fireplace aquarium billiard piano statue'.split(
+    ' ',
+  ) as FurnitureKey[];
+/** Best corner for a piece: against a wall when it can, never in front of another so tightly that nobody walks past. */
+function corner(h: HouseDTO, k: FurnitureKey): PlacedItem | null {
+  const room = roomSize(h);
+  let best: PlacedItem | null = null,
+    top = -1;
+  for (const r of [0, 1] as const)
+    for (let y = 0; y < room.h; y++)
+      for (let x = 0; x < room.w; x++) {
+        const it = { k, x, y, r };
+        if (!fits(h, it)) continue;
+        const f = FURNITURE[k],
+          [w, d] = r ? [f.h, f.w] : [f.w, f.h];
+        // A piece of kitchen stands along its wall, not across the room.
+        if (f.wall && (r ? x : y) !== 0) continue;
+        let s = k === 'rug' ? -Math.hypot(x + w / 2 - room.w / 2, y + d / 2 - room.h / 2) + 20 : 4;
+        if (k !== 'rug') {
+          s += +(x === 0) + +(y === 0) + (f.wall ? 1 : 0);
+          // Room to walk: a free ring around it.
+          s += +fits(
+            { ...h, items: h.items.filter((o) => o.k !== 'rug') },
+            { k, x: Math.min(room.w - w, x + 1), y, r },
+          );
+          s += +fits(
+            { ...h, items: h.items.filter((o) => o.k !== 'rug') },
+            { k, x, y: Math.min(room.h - d, y + 1), r },
+          );
+        }
+        if (s > top) [top, best] = [s, it];
+      }
+  return best;
+}
+/** What a decorator would add for `budget`: used by the command, and by its price tag. */
+function decor(h: HouseDTO, budget: number): { items: PlacedItem[]; cost: number } {
+  const own = { ...h, items: [...h.items] },
+    items: PlacedItem[] = [],
+    room = roomSize(h),
+    has = (k: FurnitureKey) => own.items.filter((i) => i.k === k).length;
+  let cost = 0,
+    floor = own.items.filter((i) => i.k !== 'rug').reduce((s, i) => s + FURNITURE[i.k].w * FURNITURE[i.k].h, 0);
+  for (const k of TASTE) {
+    const f = FURNITURE[k],
+      most = k === 'chair' || k === 'plant' ? 2 : 1;
+    if (has(k) >= most || (k === 'stove' && has('kitchen')) || (k === 'bigbed' && has('bed'))) continue;
+    // Half of the floor stays free, and nobody spends their last coin on a lamp.
+    if (cost + f.price > budget || (k !== 'rug' && floor + f.w * f.h > room.w * room.h * 0.5)) continue;
+    const it = corner(own, k);
+    if (!it) continue;
+    own.items.push(it);
+    items.push(it);
+    cost += f.price;
+    if (k !== 'rug') floor += f.w * f.h;
+  }
+  return { items, cost };
+}
+/** What somebody leaves to a decorator: never more than two thirds of their account. */
+const allowance = (p: Player) => Math.floor((p.fund * 2) / 3);
+const quotes = new WeakMap<Player, { key: string; n: number; cost: number }>();
+/** Pieces and price of the decorator, worked out again only when the home or the account has really changed. */
+export function quote(p: Player): [number, number] {
+  const h = p.house,
+    money = Math.floor(allowance(p) / 50) * 50,
+    key = `${h.tier}/${h.ext}/${money}/${h.items.map((i) => `${i.k}${i.x},${i.y},${i.r}`).join()}`;
+  let q = quotes.get(p);
+  if (q?.key !== key) {
+    const d = decor(h, money);
+    q = { key, n: d.items.length, cost: d.cost };
+    quotes.set(p, q);
+  }
+  return [q.n, q.cost];
+}
+/** Reputation earned by a dinner at home. */
+export const welcome = (h: HouseDTO) => {
+  const q = comfortOf(h.items);
+  return clamp((q.comfort + q.style * 1.5) / 25, 0.3, 7);
+};
 /** A real house appears on the map from the "Maison" tier upwards. */
 function settle(w: World, p: Player, c: City) {
   const old = w.buildings.get(p.house.b);
@@ -126,15 +220,21 @@ export function houseCmd(w: World, p: Player, m: Cmd): Result {
       p.fund += FURNITURE[o.k].price * 0.5;
       return ok(`Vendu ${Math.round(FURNITURE[o.k].price * 0.5)} €`);
     }
+    case 'decorate': {
+      const d = decor(h, Math.floor(allowance(p) / 50) * 50);
+      if (!d.items.length) return no('Le décorateur ne voit rien à ajouter pour ce prix');
+      if (!pay(d.cost)) return no(`Il faut ${d.cost.toLocaleString('fr-FR')} €`);
+      h.items.push(...d.items);
+      return ok(`${d.items.length} meubles livrés et installés`);
+    }
     case 'dinner': {
       const wait = (p.cool.dinner ?? 0) - w.day;
       if (wait > 0) return no(`Prochain dîner possible dans ${wait} jours`);
       if (h.tier < 1) return no('Personne ne tient dans cette chambre');
-      const q = comfortOf(h.items),
-        cost = 60 + h.tier * 70;
+      const cost = dinnerPrice(h);
       if (!pay(cost)) return no(`Il faut ${cost} €`);
       p.cool.dinner = w.day + 6;
-      const v = clamp((q.comfort + q.style * 1.5) / 25, 0.3, 7);
+      const v = welcome(h);
       p.reputation = clamp(p.reputation + v);
       if (p.city < 0) p.anchor[c.id] = clamp((p.anchor[c.id] ?? 0) + v);
       return ok(

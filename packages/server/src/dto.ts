@@ -62,7 +62,7 @@ import { feeling } from './sim/feelings.ts';
 import { fileDTO, projectDTO } from './sim/files.ts';
 import { creditOf, financeOf, revenue } from './sim/finance.ts';
 import { attending, feastsDTO } from './sim/gatherings.ts';
-import { extensionPrice, homePrice, mayorPay, resale } from './sim/house.ts';
+import { dinnerPrice, extensionPrice, homePrice, mayorPay, quote, resale, welcome } from './sim/house.ts';
 import { gameDTO } from './sim/hunting.ts';
 import { loreDTO } from './sim/legends.ts';
 import { listingDTO, patrimony } from './sim/listing.ts';
@@ -72,6 +72,7 @@ import { pressDTO } from './sim/media.ts';
 import { helpFor } from './sim/meet.ts';
 import { homeNeeds, needsDTO, needsLayer } from './sim/needs.ts';
 import { badNeighbour } from './sim/nuisance.ts';
+import { officeOf } from './sim/office.ts';
 import { parkingOf } from './sim/parking.ts';
 import { purseOf, purseOfAgent } from './sim/purse.ts';
 import { questDTO } from './sim/quest.ts';
@@ -570,6 +571,8 @@ function housePrices(w: World, p: Player) {
     extend: p.house.city >= 0 ? extensionPrice(w.cities[p.house.city], p.house) : 0,
     resale: p.house.city >= 0 ? resale(w, p.house) : 0,
     pay: p.city >= 0 ? mayorPay(w.cities[p.city]) : r(salary(w, p)),
+    decor: quote(p),
+    dinner: [dinnerPrice(p.house), r(welcome(p.house))] as [number, number],
   };
 }
 const line = (w: World, a: Agent): PersonLine => {
@@ -729,6 +732,7 @@ export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO
     site: worksiteDTO(w, b),
     listing: listingDTO(w, b),
     home: b.type === 'res' && b.res.length && !b.dead ? homeNeeds(w, b) : null,
+    ...(b.type === 'hall' ? { office: officeOf(w, w.cities[b.city]) ?? undefined } : {}),
     residents: L(b.res),
     workers: L(b.work),
     cap: w.cap(b),

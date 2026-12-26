@@ -497,6 +497,7 @@ export const HouseCmd = z.discriminatedUnion('do', [
   z.object({ do: z.literal('move'), n: z.number().int().min(0).max(99), item: Item }),
   z.object({ do: z.literal('sell'), n: z.number().int().min(0).max(99) }),
   z.object({ do: z.literal('dinner') }),
+  z.object({ do: z.literal('decorate') }),
 ]);
 export type HouseCmd = z.infer<typeof HouseCmd>;
 const Mode = z.enum(['mayor', 'citizen', 'watch', 'god']);
@@ -1233,6 +1234,26 @@ export interface PersonLine {
   mood: number;
   tag: string;
 }
+/** The town hall seen by whoever pushes its door: who governs, where they stand, what they are building and thinking. */
+export interface OfficeDTO {
+  /** The mayor among the citizens, 0 for a player. */
+  agent: number;
+  name: string;
+  player: boolean;
+  mandate: number;
+  /** Full years spent in this term. */
+  years: number;
+  trust: number;
+  /** Ideas on each axis, -100 to 100, and the wing they add up to: -100 far left, 100 far right. */
+  axes: number[];
+  wing: number;
+  /** How they think, for the mayors who are not players. */
+  mind: string | null;
+  works: { b: BType; name: string; pct: number; stage: 'saving' | 'building' }[];
+  needs: string[];
+  promises: [string, boolean][];
+  thought: string;
+}
 export interface BuildingInfoDTO {
   id: number;
   type: BType;
@@ -1261,6 +1282,8 @@ export interface BuildingInfoDTO {
   fund: 0 | 1 | 2;
   shut: boolean;
   tunable: boolean;
+  /** Town halls only. */
+  office?: OfficeDTO;
   /** What it achieved yesterday, in words. */
   output: string;
   upkeep: number;
@@ -1310,7 +1333,15 @@ export interface MeDTO {
   mode: PlayMode;
   house: HouseDTO;
   /** Prices of the player's market: homes by tier, next extension, resale value, daily pay. */
-  prices: { homes: number[]; extend: number; resale: number; pay: number };
+  /** `decor`: pieces a decorator would add today and their price. `dinner`: price, and reputation it would bring. */
+  prices: {
+    homes: number[];
+    extend: number;
+    resale: number;
+    pay: number;
+    decor: [number, number];
+    dinner: [number, number];
+  };
   /** The host may change world settings. */
   host: boolean;
   canTake: boolean;

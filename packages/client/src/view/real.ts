@@ -145,7 +145,9 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   mt = 0;
   #endif
   // Tiles and slates keep the rain off a slope: neither a wall nor a flat roof is ever covered with them.
-  if (((mt == 1 || mt == 2) && (flatTop || abs(vN0.y) < 0.12)) || (mt == 3 && flatTop)) mt = 0;
+  bool slope = !flatTop && abs(vN0.y) > 0.12;
+  if (!slope && (mt == 1 || mt == 2)) mt = 0;
+  if (flatTop && mt == 3) mt = 0;
   // Polished marble and steel, then bare rock.
   bool sod = mt == 9, sleek = mt == 12, crag = mt == 13; if (mt == 10 || sleek) mt = 0;
   vec3 paint = diffuseColor.rgb; float lm = dot(paint, vec3(0.2126, 0.7152, 0.0722));

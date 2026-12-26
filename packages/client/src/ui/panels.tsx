@@ -1,9 +1,6 @@
 import {
   ACTS,
   type AgentDTO,
-  AXES,
-  AXIS_LABEL,
-  type Axis,
   articleOf,
   BONDS,
   BUILDINGS,
@@ -80,6 +77,7 @@ import { Lab } from './lab.tsx';
 import { Nature, Population } from './life.tsx';
 import { Media } from './media.tsx';
 import { Heirlooms, HomeNeeds, Listing, Needs } from './needs.tsx';
+import { Ideas, Office } from './office.tsx';
 import { Counsel, Loans, Quarters, Vision } from './plan.tsx';
 import { Spoils } from './plunder.tsx';
 import { Chroniques, Defense, Exil, Gestures, Habits, Talk, Urbanisme } from './power.tsx';
@@ -96,12 +94,6 @@ import { Squat, Unions } from './unrest.tsx';
 import { Wheel } from './wheel.tsx';
 import { WorldPanel } from './world.tsx';
 
-/** Where somebody stands between two ideas, in words. */
-const leaning = (x: Axis, v: number) => {
-  const k = Math.abs(v),
-    side = AXIS_LABEL[x][v > 0 ? 1 : 0];
-  return k < 12 ? 'Sans avis' : k < 35 ? `Plutôt ${side.toLowerCase()}` : k < 65 ? side : `Très ${side.toLowerCase()}`;
-};
 export const LAYERS: [string, string][] = [
   ['territory', 'Territoires'],
   ['veins', 'Gisements'],
@@ -640,15 +632,10 @@ function Politique({ c }: { c: CityDTO }) {
         </Sec>
       )}
       <Sec t="Sensibilité de la population">
-        {AXES.map((a, i) => (
-          <div class="axis" key={a}>
-            <span>{AXIS_LABEL[a][0]}</span>
-            <i>
-              <u style={{ left: `${50 + Math.max(-48, Math.min(48, c.opinions[i] * 1.6))}%` }} />
-            </i>
-            <span>{AXIS_LABEL[a][1]}</span>
-          </div>
-        ))}
+        <p class="muted">
+          Moyenne des idées de tous les habitants. Elle bouge avec ce qu’ils vivent et ce qu’ils lisent.
+        </p>
+        <Ideas v={c.opinions} zoom={1.6} />
       </Sec>
     </Sheet>
   );
@@ -1617,21 +1604,10 @@ export function Info({ view }: { view: View }) {
           ))}
         </Sec>
         <Sec t="Idées">
-          {AXES.map((x, i) => (
-            <div class="axis" key={x}>
-              <b>{leaning(x, a.op[i])}</b>
-              <i role="img" aria-label={`${AXIS_LABEL[x][0]} ou ${AXIS_LABEL[x][1]} : ${leaning(x, a.op[i])}`}>
-                <u
-                  style={{
-                    left: `${50 + Math.min(0, a.op[i]) * 0.5}%`,
-                    width: `${Math.max(1.5, Math.abs(a.op[i]) * 0.5)}%`,
-                  }}
-                />
-              </i>
-              <span>{AXIS_LABEL[x][0]}</span>
-              <span>{AXIS_LABEL[x][1]}</span>
-            </div>
-          ))}
+          <p class="muted">
+            Ce que cette personne pense aujourd’hui : ses rencontres, ses lectures et sa vie la font changer d’avis.
+          </p>
+          <Ideas v={a.op} />
         </Sec>
       </Sheet>
     );
@@ -1641,6 +1617,7 @@ export function Info({ view }: { view: View }) {
       <Sheet key={b.id} title={b.name} sub={S.cities[b.city]?.name} onClose={closeInfo}>
         <p class={`state ${b.on ? '' : 'off'}`}>{b.on ? 'En service' : b.why || 'Hors service'}</p>
         {b.output && <p>{b.output}</p>}
+        <Office b={b} />
         <Worksite key={`w${b.id}`} b={b} />
         <Garrison id={b.id} />
         <Hangar id={b.id} />

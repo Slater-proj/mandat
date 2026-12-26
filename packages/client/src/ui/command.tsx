@@ -59,7 +59,7 @@ export function Lines({ c, small = false, only }: { c: CityDTO; small?: boolean;
   const m = c.mine;
   if (!m) return null;
   return (
-    <div class={`lines ${small ? 'small' : ''}`}>
+    <div class={`forming ${small ? 'small' : ''}`}>
       {BASES.map((b: Base) => {
         const [n, max] = m.slots[b] ?? [0, 0],
           line = m.queue.filter((q) => UNITS[q.k].base === b),

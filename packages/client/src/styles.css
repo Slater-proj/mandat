@@ -839,6 +839,7 @@ input[type="range"] {
 .switch > i.on::after {
   left: 19px;
 }
+/* Where somebody, or a whole town, stands between two ideas. */
 .axis {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1525,9 +1526,6 @@ blockquote {
 }
 
 /* v0.2 */
-.tabs {
-  padding-bottom: 4px;
-}
 .swatch {
   display: flex;
   gap: 3px;
@@ -1944,14 +1942,10 @@ label.row {
 .lines .off {
   opacity: 0.6;
 }
-.warn {
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgb(214 67 58 / 14%);
-}
 
 /* Living world: species, causes, ages. One hue for quantities, words for identity. */
 .tabs {
+  padding-bottom: 4px;
   margin-bottom: 14px;
 }
 .species {
@@ -2107,27 +2101,27 @@ label.row {
   display: grid;
   gap: 8px;
 }
-.room {
+.chamber {
   display: block;
   width: 100%;
   max-width: 320px;
   margin: 8px auto 0;
 }
-.room g {
+.chamber g {
   cursor: pointer;
   outline: none;
 }
-.room text {
+.chamber text {
   font-size: 12px;
   fill: var(--soft);
 }
-.room .seat {
+.chamber .seat {
   stroke: var(--paper);
   stroke-width: 2;
 }
-.room .seat.on,
-.room g:hover .seat,
-.room g:focus-visible .seat {
+.chamber .seat.on,
+.chamber g:hover .seat,
+.chamber g:focus-visible .seat {
   stroke: var(--ink);
 }
 .legend {
@@ -2768,34 +2762,34 @@ label.row {
 .orders .gap {
   flex: 1;
 }
-.lines {
+.forming {
   display: grid;
   gap: 12px;
 }
-.lines h4 {
+.forming h4 {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   margin-bottom: 5px;
   font-size: 0.88rem;
 }
-.lines h4 small {
+.forming h4 small {
   color: var(--soft);
   font-weight: 450;
 }
-.lines .units {
+.forming .units {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
   gap: 6px;
 }
-.lines.small {
+.forming.small {
   display: flex;
   overflow-x: auto;
 }
-.lines.small .units {
+.forming.small .units {
   display: flex;
 }
-.lines.small .unit {
+.forming.small .unit {
   min-width: 116px;
 }
 .unit > button:first-child {
@@ -2859,22 +2853,22 @@ label.row {
   margin-bottom: 8px;
 }
 /* Regime: from liberties to authority. */
-.axis {
+.reign {
   position: relative;
   display: flex;
   gap: 2px;
   height: 12px;
   margin: 12px 0 5px;
 }
-.axis i {
+.reign i {
   flex-basis: 0;
   background: var(--line);
 }
-.axis i.on {
+.reign i.on {
   background: var(--email2);
 }
-.axis b,
-.axis u {
+.reign b,
+.reign u {
   position: absolute;
   top: -5px;
   width: 6px;
@@ -2884,10 +2878,10 @@ label.row {
   background: var(--ink);
   box-shadow: 0 0 0 2px var(--paper);
 }
-.axis u {
+.reign u {
   background: var(--sun);
 }
-.axis-t {
+.reign-t {
   display: flex;
   justify-content: space-between;
   font-size: 0.78rem;
@@ -5331,13 +5325,13 @@ details summary {
 .siteline small.bad {
   color: var(--low);
 }
-.orders {
+.site-acts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 8px;
   align-items: center;
 }
-.orders .btn {
+.site-acts .btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -5417,4 +5411,73 @@ details summary {
   margin-top: 10px;
   border: 2px solid var(--bad);
   border-radius: var(--r);
+}
+
+/* The town hall, seen by a visitor: who governs, on which side, and what they have in mind. */
+.office {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  align-items: center;
+}
+.office blockquote {
+  grid-column: 1 / -1;
+  margin: 8px 0 4px;
+}
+.wing {
+  position: relative;
+  height: 10px;
+  margin: 6px 0 4px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #c8433f, #e59a8f 32%, #ded9cd 50%, #8fb0d8 68%, #2f5fa8);
+}
+.wing i {
+  position: absolute;
+  top: -4px;
+  width: 6px;
+  height: 18px;
+  margin-left: -3px;
+  border-radius: 3px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+.ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: var(--soft);
+}
+/* Furniture shop: every piece is drawn on its card. */
+.shop {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 7px;
+}
+.shop button {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 6px 6px 8px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  text-align: center;
+}
+.shop button:hover:enabled,
+.shop button.on {
+  border-color: var(--email2);
+}
+.shop button:disabled {
+  opacity: 0.55;
+}
+.shop svg {
+  width: 84px;
+  height: 62px;
+}
+.shop b {
+  font-size: 0.84rem;
+  line-height: 1.15;
+}
+.shop small {
+  font-size: 0.76rem;
+  color: var(--soft);
 }

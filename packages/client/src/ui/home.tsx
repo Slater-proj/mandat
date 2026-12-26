@@ -309,39 +309,109 @@ function Room() {
     </>
   );
 }
+/** What a piece is for: the aisles of the shop. */
+const AISLES: [string, FurnitureKey[]][] = [
+  ['Dormir', ['bed', 'bigbed']],
+  ['Manger', ['kitchen', 'stove', 'table', 'chair']],
+  ['Vivre', ['sofa', 'tv', 'shelf', 'desk', 'bath', 'ac']],
+  ['Décorer', ['rug', 'lamp', 'plant', 'aquarium', 'fireplace']],
+  ['Impressionner', ['piano', 'billiard', 'statue']],
+];
+/** A piece alone, as it will stand in the room. */
+function Sample({ k }: { k: FurnitureKey }) {
+  const f = FURNITURE[k],
+    h = SHAPE[k][0] + (k === 'ac' ? 0.1 : 0),
+    W = (f.w + f.h) * TW + 8;
+  return (
+    <svg
+      viewBox={`${-f.h * TW - 4} ${-h * UP - 14} ${W} ${(f.w + f.h) * TH + h * UP + 20}`}
+      aria-hidden="true"
+      style={{ pointerEvents: 'none' }}
+    >
+      <Piece i={{ k, x: 0, y: 0, r: 0 }} />
+    </svg>
+  );
+}
+function Shop() {
+  const me = S.me!,
+    [at, setAt] = useState(0),
+    [n, cost] = me.prices.decor;
+  return (
+    <Sec t="Ajouter des meubles">
+      <button type="button" class="btn" disabled={!n} onClick={() => house({ do: 'decorate' })}>
+        {n ? `Laisser faire un décorateur : ${plural(n, 'meuble')}, ${eur(cost)}` : 'Le décorateur n’a rien à ajouter'}
+      </button>
+      <div class="chips tabs">
+        {AISLES.map(([t], i) => (
+          <button type="button" key={t} class={at === i ? 'on' : ''} aria-pressed={at === i} onClick={() => setAt(i)}>
+            {t}
+          </button>
+        ))}
+      </div>
+      <div class="shop">
+        {AISLES[at][1].map((k) => {
+          const f = FURNITURE[k],
+            lack = f.price - me.fund;
+          return (
+            <button
+              type="button"
+              key={k}
+              class={S.placing?.k === k && S.placing.n < 0 ? 'on' : ''}
+              disabled={lack > 0}
+              title={f.wall ? 'Se pose contre un mur du fond' : undefined}
+              onClick={() => {
+                S.placing = { k, r: 0, n: -1 };
+                document.querySelector('.room')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                notify();
+              }}
+            >
+              <Sample k={k} />
+              <b>{f.name}</b>
+              <small>{lack > 0 ? `Il manque ${eur(lack)}` : eur(f.price)}</small>
+              <small>
+                +{f.comfort} confort{f.style > 0 && `, +${f.style} prestige`}
+              </small>
+            </button>
+          );
+        })}
+      </div>
+      <p class="muted">Touchez un meuble déjà posé pour le déplacer ou le vendre.</p>
+    </Sec>
+  );
+}
 function Home() {
   const me = S.me!,
     h = me.house,
     t = HOMES[h.tier],
-    [tab, setTab] = useState<'' | 'shop' | 'move'>('');
+    [supper, fame] = me.prices.dinner,
+    [tab, setTab] = useState<'shop' | 'move'>('shop');
   return (
     <>
       <Sec t={`${t.name} à ${S.cities[h.city]?.name ?? '…'}`}>
+        <p class="muted">
+          Un intérieur confortable répare votre réputation jour après jour. Le prestige compte quand vous recevez : un
+          dîner réussi fait parler de vous dans toute la ville.
+        </p>
         <Room />
         <div class="acts">
-          <button
-            type="button"
-            class="btn"
-            aria-pressed={tab === 'shop'}
-            onClick={() => setTab(tab === 'shop' ? '' : 'shop')}
-          >
+          <button type="button" class="btn ghost" aria-pressed={tab === 'shop'} onClick={() => setTab('shop')}>
             Meubler
           </button>
-          <button
-            type="button"
-            class="btn ghost"
-            aria-pressed={tab === 'move'}
-            onClick={() => setTab(tab === 'move' ? '' : 'move')}
-          >
+          <button type="button" class="btn ghost" aria-pressed={tab === 'move'} onClick={() => setTab('move')}>
             Déménager
           </button>
           <button
             type="button"
             class="btn ghost"
-            disabled={!!me.cooldowns.dinner || h.tier < 1}
+            disabled={!!me.cooldowns.dinner || h.tier < 1 || me.fund < supper}
+            title={h.tier < 1 ? 'Personne ne tient dans cette chambre : il faut au moins un studio' : undefined}
             onClick={() => house({ do: 'dinner' })}
           >
-            {me.cooldowns.dinner ? `Dîner dans ${days(me.cooldowns.dinner)}` : 'Donner un dîner'}
+            {me.cooldowns.dinner
+              ? `Dîner dans ${days(me.cooldowns.dinner)}`
+              : h.tier < 1
+                ? 'Dîner : il faut un studio'
+                : `Donner un dîner : ${eur(supper)}, +${fame} réputation`}
           </button>
         </div>
         {t.grow > h.ext && (
@@ -357,29 +427,7 @@ function Home() {
           </div>
         )}
       </Sec>
-      {tab === 'shop' && (
-        <Sec t="Magasin de meubles">
-          <div class="cards">
-            {(Object.keys(FURNITURE) as FurnitureKey[]).map((k) => (
-              <button
-                type="button"
-                key={k}
-                class={`card ${S.placing?.k === k && S.placing.n < 0 ? 'on' : ''}`}
-                disabled={me.fund < FURNITURE[k].price}
-                onClick={() => {
-                  S.placing = { k, r: 0, n: -1 };
-                  notify();
-                }}
-              >
-                <b>{FURNITURE[k].name}</b>
-                <small>
-                  {eur(FURNITURE[k].price)}. Confort {FURNITURE[k].comfort}, prestige {FURNITURE[k].style}
-                </small>
-              </button>
-            ))}
-          </div>
-        </Sec>
-      )}
+      {tab === 'shop' && <Shop />}
       {tab === 'move' && (
         <Sec t="Changer de logement">
           <p class="muted">

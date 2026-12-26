@@ -165,7 +165,7 @@ export function Worksite({ b }: { b: BuildingInfoDTO }) {
         </span>
       </p>
       {give && (
-        <div class="orders">
+        <div class="site-acts">
           {s.wait === 'mat' && s.rush > 0 && (
             <button type="button" class="btn" onClick={() => cmd({ k: 'site', id: b.id, do: 'rush' })}>
               Livrer en urgence ({eur(s.rush)})

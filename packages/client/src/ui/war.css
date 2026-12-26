@@ -302,7 +302,7 @@
   background: none;
   box-shadow: inset 0 0 0 1px var(--wash);
 }
-.stick {
+.thumb-stick {
   position: absolute;
   left: 18px;
   bottom: max(86px, calc(env(safe-area-inset-bottom) + 86px));
@@ -314,7 +314,7 @@
   pointer-events: auto;
   touch-action: none;
 }
-.stick i {
+.thumb-stick i {
   position: absolute;
   inset: 35px;
   border-radius: 50%;

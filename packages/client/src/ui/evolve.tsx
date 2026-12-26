@@ -50,6 +50,7 @@ export function Evolve({ b }: { b: BuildingInfoDTO }) {
   const house = b.type === 'res' || b.type === 'com' || b.type === 'ind' || !!b.listing?.since;
   return (
     <>
+      {b.type === 'hall' && own && !b.listing?.since && <HallStyle key={b.look} look={b.look} />}
       <Sec t="Évolution">
         <p class="tags">
           <span style={{ borderColor: `hsl(${eraHue(b.gen) * 360} 60% 45%)` }}>{eraName(b.gen)}</span>
@@ -70,7 +71,7 @@ export function Evolve({ b }: { b: BuildingInfoDTO }) {
         {own && b.ruined && (
           <button
             type="button"
-            class="big"
+            class="btn wide"
             disabled={c.money < b.works.repair}
             onClick={() => cmd({ k: 'improve', id: b.id, do: 'repair' })}
           >
@@ -100,12 +101,12 @@ export function Evolve({ b }: { b: BuildingInfoDTO }) {
           </div>
         )}
       </Sec>
-      {b.type === 'hall' && own && !b.listing?.since && <HallStyle key={b.look} look={b.look} />}
     </>
   );
 }
 function HallStyle({ look }: { look: number }) {
-  const [l, set] = useState(hallLook(look)),
+  const [open, setOpen] = useState(false),
+    [l, set] = useState(hallLook(look)),
     now = packHall(l) === look;
   const swatches = (name: string, list: readonly string[], k: 'wall' | 'roof') => (
     <>
@@ -143,14 +144,20 @@ function HallStyle({ look }: { look: number }) {
       </div>
     </>
   );
+  if (!open)
+    return (
+      <button type="button" class="btn wide" onClick={() => setOpen(true)}>
+        Transformer la mairie
+      </button>
+    );
   return (
     <Sec t="Architecture de la mairie">
       {chips('Style', HALLS, 'shape')}
       {swatches('Murs', HALL_WALLS, 'wall')}
       {swatches('Toits', HALL_ROOFS, 'roof')}
       {chips('Place', HALL_YARDS, 'yard')}
-      <button type="button" class="big" disabled={now} onClick={() => cmd({ k: 'hall', ...l })}>
-        {now ? 'C’est votre mairie actuelle' : `Transformer la mairie (${eur(HALL_COST)})`}
+      <button type="button" class="btn wide" disabled={now} onClick={() => cmd({ k: 'hall', ...l })}>
+        {now ? 'Choisissez un style, des couleurs ou une place' : `Lancer les travaux (${eur(HALL_COST)})`}
       </button>
     </Sec>
   );
