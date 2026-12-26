@@ -96,6 +96,15 @@ try {
   browser = await chromium.launch({
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
+  /** An error with the places it went through: a message alone says nothing of a bundle. */
+  const whence = (e) =>
+    [
+      e.message,
+      ...(e.stack ?? '')
+        .split('\n')
+        .slice(1, 6)
+        .map((l) => l.trim()),
+    ].join(' ');
   const errors = [],
     // Without a graphics card, a busy machine may need a long while for the next frame.
     shot = (p, n) => p.screenshot({ path: `${out}/${n}.png`, timeout: PATIENCE });
@@ -155,7 +164,7 @@ try {
     if (!process.argv.includes('--beau'))
       await c.addInitScript(() => localStorage.setItem('mandat.opts', '{"shadows":false,"look":0}'));
     const p = await c.newPage();
-    p.on('pageerror', (e) => errors.push(e.message));
+    p.on('pageerror', (e) => errors.push(whence(e)));
     p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     // A municipal decision can pop up at any time: postpone it, as a busy player would.
     const later = p.locator('.modal footer .link', { hasText: 'Plus tard' });
@@ -628,7 +637,7 @@ try {
   }
   if (what === 'histoire') {
     const p = await browser.newPage({ locale: 'fr-FR', viewport: { width: 1180, height: 700 } });
-    p.on('pageerror', (e) => errors.push(e.message));
+    p.on('pageerror', (e) => errors.push(whence(e)));
     p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     await p.addInitScript(
       (o) => localStorage.setItem('mandat.opts', o),
