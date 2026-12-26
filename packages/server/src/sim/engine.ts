@@ -7,6 +7,7 @@ import {
   cy,
   DAYS_PER_YEAR,
   type Landscape,
+  LIFT_OFF,
   MAP,
   MIND_IDS,
   resize,
@@ -61,7 +62,7 @@ import { complete, decide } from './mind.ts';
 import { hearsay } from './minerals.ts';
 import { wavesDaily } from './moves.ts';
 import { skyTick } from './nature.ts';
-import { orbitDaily } from './orbit.ts';
+import { orbitDaily, orbitTick } from './orbit.ts';
 import { makeAgent } from './people.ts';
 import { pioneersDaily } from './pioneers.ts';
 import { lootDaily, lootHourly } from './plunder.ts';
@@ -316,6 +317,7 @@ export function step(w: World, o: EngineOpts) {
     marchesHourly(w);
     gatheringsHourly(w);
     starsHourly(w);
+    if ((w.tick / TICKS_PER_HOUR) % 24 === LIFT_OFF) for (const c of w.cities) if (c.founded) orbitDaily(w, c);
   }
   for (const id of w.due()) {
     // Someone earlier in the list may have ended their days.
@@ -327,6 +329,7 @@ export function step(w: World, o: EngineOpts) {
   }
   warTick(w);
   atomTick(w);
+  orbitTick(w);
   powersTick(w);
   wrathTick(w);
   faunaTick(w);
@@ -431,7 +434,6 @@ const TOWN: CityJob[] = [
     vowDaily(w, c);
     progressDaily(w, c);
     craftsDaily(w, c);
-    orbitDaily(w, c);
     filesDaily(w, c);
     visionDaily(w, c);
     rule(w, c, o);

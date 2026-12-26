@@ -154,6 +154,19 @@ export const MODES: Partial<Record<BType, Mode[]>> = {
     { name: 'Réseau de jour', desc: 'Du matin au soir.' },
     { name: 'Bus de nuit', desc: 'Les travailleurs de nuit vous remercient.', cost: 1.35, mood: 0.08 },
   ],
+  spaceport: [
+    { name: 'Tir ordinaire', desc: 'Une sirène, un compte à rebours, et chacun se bouche les oreilles.' },
+    {
+      name: 'Périmètre évacué',
+      desc: 'Avant chaque tir, les voisins sont mis à l’abri et les pompiers en place : un accident ne tue plus personne.',
+      cost: 1.35,
+    },
+    {
+      name: 'Déluge et merlons',
+      desc: 'Un mur d’eau sous les moteurs et des talus autour du site : un tiers de bruit et de vitres cassées en moins.',
+      cost: 1.6,
+    },
+  ],
   stadium: [
     { name: 'Billets abordables', desc: 'Tout le monde vient.' },
     { name: 'Loges de luxe', desc: 'Des recettes, moins d’ambiance.', effect: 0.8, income: 22, mood: -0.05 },

@@ -6,6 +6,7 @@ import {
   type CityDTO,
   craftLevel,
   ERAS,
+  exposed,
   FALLS,
   flightCode,
   launchOdds,
@@ -144,6 +145,9 @@ export function Launchpad({ id, view }: { id: number; view: View }) {
     }),
     d: Step | null = next ? MISSIONS[next] : null,
     able = !!d && (mind >= d.mind || !S.options.progress);
+  // The rocket of the day, or the next one: who lives under it.
+  const rocket = MISSIONS[o.cur || next || 'moon'].rocket,
+    near = exposed(b, S.buildings.values(), rocket);
   return (
     <Sec t="Programme spatial">
       {o.cur ? (
@@ -161,16 +165,38 @@ export function Launchpad({ id, view }: { id: number; view: View }) {
         <p>Le programme est allé au bout : tout ce qui pouvait voler a volé.</p>
       )}
       {o.aloft > 0 && <p>Le vaisseau est en orbite : il revient dans {days(o.aloft)}.</p>}
+      {o.probe > 0 && <p class="bad">Enquête après l’accident : aucun tir avant {days(o.probe)}.</p>}
+      <ul class="exposure">
+        <li>
+          <I.Volume2 size={15} /> {plural(near.roar, 'logement')} à portée du grondement
+        </li>
+        {near.glass > 0 && (
+          <li class="bad">
+            <I.TriangleAlert size={15} /> {plural(near.glass, 'logement')} assez près pour perdre ses vitres
+          </li>
+        )}
+        {near.fire > 0 && (
+          <li class="bad">
+            <I.Flame size={15} /> {plural(near.fire, 'logement')} sous les débris en cas d’explosion
+          </li>
+        )}
+      </ul>
       <div class="row">
         {next && d && c.mine && !o.cur && (
           <button
             type="button"
             class="btn"
-            disabled={!able || c.money < d.cost}
+            disabled={!able || c.money < d.cost || o.probe > 0}
             onClick={() => cmd({ k: 'orbit', id: next, pal: -1 })}
           >
             <I.Rocket size={17} />{' '}
-            {!able ? `Savoir, niveau ${d.mind}` : c.money < d.cost ? 'Pas assez d’argent' : 'Lancer les recherches'}
+            {!able
+              ? `Savoir, niveau ${d.mind}`
+              : o.probe > 0
+                ? 'Enquête en cours'
+                : c.money < d.cost
+                  ? 'Pas assez d’argent'
+                  : 'Lancer les recherches'}
           </button>
         )}
         {o.done.length > 0 && (

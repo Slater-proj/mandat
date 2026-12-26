@@ -21,6 +21,7 @@ import { makeAgent, mark, remember, setHome } from './people.ts';
 import { purseOf } from './purse.ts';
 import { clamp } from './rng.ts';
 import { begin } from './sites.ts';
+import { insulate, LETTER, soundproof, within } from './thunder.ts';
 import { restore } from './works.ts';
 import type { Agent, Building, City, Dossier, World } from './world.ts';
 
@@ -266,6 +267,24 @@ export const FILES: Record<string, Template> = {
       for (const a of w.people(c.id)) if (a.hobby === 0) a.trust = clamp(a.trust - 9);
     },
   },
+  rockets: {
+    title: 'Les riverains du centre spatial',
+    text: () =>
+      'Murs qui tremblent, vitres fendues, enfants réveillés : les voisins du pas de tir demandent du double vitrage pour chaque logement à portée des moteurs.',
+    yes: 'Payer les travaux',
+    no: 'C’est le prix du progrès',
+    p: 0.5,
+    when: (w, c) => (c.orbit.anger >= LETTER && !c.orbit.soft ? (w.of(c.id, 'spaceport')[0]?.id ?? null) : null),
+    accept: (w, c) => {
+      const pad = w.of(c.id, 'spaceport')[0];
+      if (pad) insulate(w, c, pad);
+    },
+    refuse: (w, c) => {
+      const pad = w.of(c.id, 'spaceport')[0];
+      c.orbit.anger += 14;
+      if (pad) sway(within(w, c, pad, 'giant'), -6);
+    },
+  },
   plows: {
     title: 'Routes verglacées',
     text: () => 'Les accidents se multiplient sur la neige. Le chef de la voirie réclame des chasse-neige.',
@@ -311,6 +330,10 @@ export function upgrade(w: World, b: Building) {
   w.dirtyBuildings.add(b.id);
   begin(w, b, 'raise');
 }
+const priceOfQuiet = (w: World, c: City, at: number) => {
+  const pad = w.buildings.get(at);
+  return pad ? soundproof(w, c, pad) : 0;
+};
 export function openFile(w: World, c: City, key: string, at: number) {
   if (c.files.length >= MAX_FILES || c.files.some((f) => f.key === key && (key !== 'tower' || f.at === at))) return;
   const t = FILES[key];
@@ -322,7 +345,7 @@ export function openFile(w: World, c: City, key: string, at: number) {
     who: w.rng.pick(COMPANIES),
     // Envelopes appear more often where the mayor is known to accept them.
     bribe: t.bribe && w.rng.chance(0.35 + c.dirt / 200) ? Math.round(t.bribe(c) / 50) * 50 : 0,
-    cost: Math.round(t.cost?.(c) ?? 0),
+    cost: Math.round(key === 'rockets' ? priceOfQuiet(w, c, at) : (t.cost?.(c) ?? 0)),
   });
 }
 export function decideFile(w: World, c: City, id: number, v: 'yes' | 'no' | 'bribe'): string {

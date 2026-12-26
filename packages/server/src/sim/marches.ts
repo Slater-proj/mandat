@@ -19,6 +19,7 @@ import {
   MARCH_CHOICES,
   type MarchAnswer,
   PROMISES,
+  SLOGANS,
   STAND,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
@@ -82,7 +83,7 @@ const WORD = 30;
 /** How much one citizen would walk for a cause. */
 const grief = (w: World, c: City, a: Agent, k: string) =>
   // Whoever answers the call of a union has already made up their mind.
-  demandOf(k)
+  demandOf(k) || k === 'rockets'
     ? 1 + (100 - a.trust) * 0.2
     : personal(w, c, a, k) * (1.2 - a.trust / 70) + align(a, PROMISES[k].vec) * 0.05 - 5;
 
@@ -170,7 +171,7 @@ export function notice(
   w.say(
     c.id,
     'politics',
-    `Un cortège défilera demain à ${c.name}, à ${MARCH_AT} heures. Sur les pancartes : « ${PROMISES[cause].name.toLowerCase()} »`,
+    `Un cortège défilera demain à ${c.name}, à ${MARCH_AT} heures. Sur les pancartes : « ${cause === 'rockets' ? SLOGANS.rockets : PROMISES[cause].name.toLowerCase()} »`,
     { x: cx(way[0]), y: cy(way[0]), big: c.player > 0 },
   );
   return m;

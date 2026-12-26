@@ -1,9 +1,23 @@
-import { AGES, ATOM, ageOf, flightOf, idx, launchOdds, MISSIONS } from '@mandat/shared';
+import {
+  AGES,
+  ATOM,
+  ageOf,
+  EVACUATED,
+  exposed,
+  flightOf,
+  idx,
+  launchOdds,
+  MISSIONS,
+  MUFFLED,
+  SHOCK,
+} from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { absorb, fall, resettle, secede, vacant } from '../src/sim/ages.ts';
 import { detonate, disarm, forge, launch, shieldOf } from '../src/sim/atom.ts';
 import { apply } from '../src/sim/commands.ts';
-import { orbitDaily, startMission } from '../src/sim/orbit.ts';
+import { orbitDaily, orbitTick, startMission } from '../src/sim/orbit.ts';
+import { setHome } from '../src/sim/people.ts';
+import { fallout, LETTER, roar } from '../src/sim/thunder.ts';
 import { declareWar, endWar, might } from '../src/sim/war.ts';
 import { type City, deserialize, serialize } from '../src/sim/world.ts';
 import { run, sound, withPlayer } from './helpers.ts';
@@ -172,7 +186,11 @@ describe('conquête spatiale', () => {
     for (let t = 0; t < 12 && !A.orbit.done.includes('sputnik'); t++) {
       if (!A.orbit.cur) expect(startMission(w, A, 'sputnik', -1).ok).toBe(true);
       pad.hp = 100;
+      w.weather.kind = 'clear';
       for (let d = 0; d < MISSIONS.sputnik.days; d++) orbitDaily(w, A);
+      w.tick++;
+      orbitTick(w);
+      A.orbit.probe = 0;
       expect(A.orbit.cur).toBe('');
     }
     expect(A.orbit.done).toEqual(['bench', 'hop', 'sputnik']);
@@ -195,6 +213,90 @@ describe('conquête spatiale', () => {
     A.orbit.done = ['sputnik', 'relay', 'station', 'moon'];
     const B = deserialize(serialize(w)).cities[A.id];
     expect([...B.orbit.done].sort()).toEqual(['bench', 'giant', 'hop', 'moon', 'relay', 'sputnik', 'station']);
+  });
+});
+describe('vivre sous les fusées', () => {
+  /** A pad with a street of houses at a given distance from its middle. */
+  const under = (far: number, seed = 42) => {
+    const q = region(seed),
+      pad = q.put(q.A, 'spaceport'),
+      homes = [0, 1, 2, 3].map((i) => {
+        const b = q.w.addBuilding(q.A.id, 'res', Math.round(pad.x + pad.n / 2 + far), pad.y + i * 2);
+        return Object.assign(b, { ready: 0, why: '', on: true, born: 0, hp: 100, site: undefined });
+      }),
+      folk = [...q.w.people(q.A.id)].filter((a) => q.w.age(a) > 16).slice(0, 12);
+    for (const [i, a] of folk.entries()) {
+      setHome(q.w, a, homes[i % 4]);
+      Object.assign(a, { trust: 60, at: homes[i % 4].id });
+      a.need.health = 90;
+    }
+    q.w.weather.kind = 'clear';
+    return { ...q, pad, homes, folk };
+  };
+  const trust = (l: { trust: number }[]) => l.reduce((s, a) => s + a.trust, 0) / l.length;
+  it('près du pas de tir, les murs tremblent et les vitres tombent ; au loin, on n’entend rien', () => {
+    const near = under(8),
+      far = under(44);
+    const a = roar(near.w, near.A, near.pad, 'giant');
+    expect(a.panes).toBeGreaterThan(0);
+    expect(a.bill).toBeGreaterThan(0);
+    expect(trust(near.folk)).toBeLessThan(57);
+    expect(near.A.orbit.anger).toBeGreaterThan(2);
+    // Glass breaks, walls stand.
+    expect(Math.min(...near.homes.map((b) => b.hp))).toBeGreaterThan(70);
+    roar(far.w, far.A, far.pad, 'giant');
+    expect(trust(far.folk)).toBe(60);
+    // A small rocket bothers fewer people than the giant.
+    const count = (r: 'light' | 'giant') => exposed(near.pad, near.w.buildings.values(), r).roar;
+    expect(count('light')).toBeLessThanOrEqual(count('giant'));
+    expect(SHOCK.giant.glass).toBeLessThan(SHOCK.giant.roar);
+  });
+  it('un mur d’eau et du double vitrage calment les voisins', () => {
+    const loss = (mode: number, soft: number) => {
+      const q = under(12);
+      q.pad.mode = mode;
+      q.A.orbit.soft = soft;
+      roar(q.w, q.A, q.pad, 'medium');
+      return 60 - trust(q.folk);
+    };
+    const plain = loss(0, 0);
+    expect(plain).toBeGreaterThan(1);
+    expect(loss(MUFFLED, 0)).toBeLessThan(plain * 0.7);
+    expect(loss(0, 1)).toBeLessThan(plain * 0.6);
+  });
+  it('une explosion fait des dégâts chez les voisins, sans victime si le périmètre était évacué', () => {
+    const open = under(7),
+      safe = under(7);
+    safe.pad.mode = EVACUATED;
+    const a = fallout(open.w, open.A, open.pad, 'giant'),
+      b = fallout(safe.w, safe.A, safe.pad, 'giant');
+    sound(open.w);
+    sound(safe.w);
+    expect(a.hit).toBeGreaterThan(0);
+    expect(a.hurt).toBeGreaterThan(0);
+    expect(b).toMatchObject({ hurt: 0, dead: 0, lost: 0 });
+    expect(open.A.orbit.probe).toBeGreaterThan(10);
+    expect(open.A.orbit.anger).toBeGreaterThan(LETTER);
+    open.A.money = 1e6;
+    open.w.opts.progress = 0;
+    expect(startMission(open.w, open.A, 'bench', -1).msg).toContain('Enquête');
+  });
+  it('reste rare : neuf tirs sur dix réussissent, et l’expérience compte', () => {
+    expect(launchOdds(4, 2, 0)).toBeGreaterThan(0.9);
+    expect(launchOdds(3, 0, 0)).toBeGreaterThan(0.8);
+    expect(launchOdds(6, 40, 9)).toBeLessThan(1);
+  });
+  it('attend le beau temps, et les voisins en colère écrivent à la mairie', () => {
+    const { w, A, pad } = under(9);
+    pad.on = true;
+    A.orbit.cur = 'bench';
+    A.orbit.left = 1;
+    w.weather.kind = 'storm';
+    for (let d = 0; d < 4; d++) orbitDaily(w, A);
+    expect(A.orbit).toMatchObject({ cur: 'bench', left: 0 });
+    w.weather.kind = 'clear';
+    orbitDaily(w, A);
+    expect(A.orbit.cur).toBe('');
   });
 });
 describe('mémoire de la guerre', () => {

@@ -1766,6 +1766,11 @@ export function deserialize(json: string): World {
   d.hamlets ??= [];
   for (const c of d.cities as City[]) {
     c.orbit.aloft ??= 0;
+    c.orbit.anger ??= 0;
+    c.orbit.soft ??= 0;
+    c.orbit.probe ??= 0;
+    c.orbit.fall ??= 0;
+    c.orbit.wreck ??= 'stand';
     // Steps added since: whoever has a satellite once lit an engine on a stand.
     for (let i = 0; i < c.orbit.done.length; i++) {
       const d = MISSIONS[c.orbit.done[i]];
@@ -2172,7 +2177,20 @@ export const cityV8 = () => ({
   forge: 0,
   answer: true,
   pariah: 0,
-  orbit: { done: [], cur: '', left: 0, pal: -1, flights: 0, fails: 0, aloft: 0 } as OrbitDTO,
+  orbit: {
+    done: [],
+    cur: '',
+    left: 0,
+    pal: -1,
+    flights: 0,
+    fails: 0,
+    aloft: 0,
+    anger: 0,
+    soft: 0,
+    probe: 0,
+    fall: 0,
+    wreck: 'stand',
+  } as OrbitDTO,
 });
 const noCraft = () => Object.fromEntries(CRAFT_IDS.map((k) => [k, 0])) as Record<CraftId, number>;
 export const playerV8 = () => ({

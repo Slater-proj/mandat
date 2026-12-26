@@ -89,6 +89,36 @@ export const ROCKET_NAMES: Record<RocketId, string> = {
 };
 /** Days between the take-off of the giant and the return of its ship. */
 export const ALOFT = 4;
+/**
+ * How far each rocket is felt, in cells from the middle of its pad. `roar`: it wakes people up. `glass`: its shock wave
+ * cracks windows. `fire`: where the pieces come down, the day it blows up.
+ */
+export const SHOCK: Record<RocketId, { roar: number; glass: number; fire: number }> = {
+  stand: { roar: 11, glass: 0, fire: 6 },
+  light: { roar: 17, glass: 7, fire: 9 },
+  medium: { roar: 24, glass: 10, fire: 13 },
+  giant: { roar: 34, glass: 15, fire: 18 },
+};
+/** Ways of running a space centre (index in MODES): neighbours sent away before each flight, or a flood of water. */
+export const EVACUATED = 1,
+  MUFFLED = 2;
+/** Rockets leave in the afternoon, when everybody is up. */
+export const LIFT_OFF = 15;
+/** Homes that would hear a rocket, lose their windows, and stand under its pieces. */
+export function exposed(
+  pad: { x: number; y: number; n: number },
+  l: Iterable<{ type: string; x: number; y: number; n: number }>,
+  rocket: RocketId,
+) {
+  const out = { roar: 0, glass: 0, fire: 0 },
+    r = SHOCK[rocket];
+  for (const b of l) {
+    if (b.type !== 'res') continue;
+    const d = Math.hypot(b.x + b.n / 2 - pad.x - pad.n / 2, b.y + b.n / 2 - pad.y - pad.n / 2);
+    for (const k of ['roar', 'glass', 'fire'] as const) if (d < r[k]) out[k]++;
+  }
+  return out;
+}
 export const MISSIONS = {
   bench: {
     name: 'Essais au sol',
@@ -187,7 +217,7 @@ export type MissionId = keyof typeof MISSIONS;
 export const MISSION_IDS = Object.keys(MISSIONS) as MissionId[];
 /** Odds that a launch goes well: practice counts, and every failure teaches something. */
 export const launchOdds = (mind: number, flights: number, fails: number) =>
-  Math.min(0.97, 0.66 + mind * 0.035 + flights * 0.025 + fails * 0.07);
+  Math.min(0.98, 0.79 + mind * 0.02 + flights * 0.02 + fails * 0.05);
 /** Share of the bill a partner city pays. */
 export const SHARE_SPACE = 0.35;
 
@@ -244,6 +274,13 @@ export interface OrbitDTO {
   fails: number;
   /** Days before the ship of the giant comes home, 0 when it is on the ground. */
   aloft: number;
+  /** Grievances of the neighbours, homes given double glazing (0 or 1), and days of inquiry left after an accident. */
+  anger: number;
+  soft: number;
+  probe: number;
+  /** Tick at which the pieces of a rocket that blew up reach the ground, 0 when the sky is empty, and which rocket. */
+  fall: number;
+  wreck: RocketId;
 }
 /** How many missions really left the ground for good: tests do not make a space age. */
 export const orbital = (done: readonly MissionId[]) => done.filter((k) => k !== 'bench' && k !== 'hop').length;

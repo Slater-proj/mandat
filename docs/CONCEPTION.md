@@ -86,6 +86,8 @@ Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait pas
 
 **Espace.** Un centre spatial, dix missions, dans l'ordre d'un vrai programme : essais d'un moteur sur son banc, fusée d'essai, petit lanceur, lanceur de 70 m dont le premier étage revient sur ses pieds, puis le géant de 121 m. Sa tour rattrape le premier étage ; le vaisseau, lui, revient quelques jours plus tard. On lance l'étape suivante en cliquant sur le site. L'échec apprend le métier. On peut partager la facture avec un allié. Chaque mission rapporte : alertes météo, commerce, surveillance, minerais.
 
+**Vivre sous les fusées.** Un tir s'entend de loin. Autour du pas de tir, trois cercles, de plus en plus larges avec la taille de la fusée : le grondement qui réveille (jusqu'à 34 cases pour le géant), l'onde de choc qui fend les vitres aux frais de la ville (15), les débris en cas d'explosion (18). La fiche du site compte les logements de chaque cercle avant le tir. Les voisins perdent confiance, écrivent au maire (double vitrage), puis défilent. Trois réglages : tir ordinaire, périmètre évacué (personne n'est blessé), mur d'eau et talus (un tiers de bruit en moins). Une explosion reste rare, mais elle éventre, brûle, blesse, puis ferme le site le temps de l'enquête. Les tirs partent à 15 h, jamais sous l'orage. Les maires autonomes cherchent un terrain sans voisins.
+
 **Atome.** Une ogive retient l'adversaire. La tirer vide une ville, empoisonne la terre, assombrit le ciel de tous et met son auteur au ban.
 
 **Emprunts.** Une note de crédit de A à E, expliquée ligne par ligne, fixe le taux et le plafond. Quatre prêteurs : la banque, les habitants, une ville amie, la mafia. Une échéance manquée se paie, six de suite ferment les portes des banques.

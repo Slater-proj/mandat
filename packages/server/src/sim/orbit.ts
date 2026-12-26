@@ -6,6 +6,7 @@ import { rel } from './crises.ts';
 import { reseed } from './fauna.ts';
 import { collapse } from './hazards.ts';
 import { remember } from './people.ts';
+import { clear, fallout, grudges, roar } from './thunder.ts';
 import { signed } from './treaties.ts';
 import { atWar } from './war.ts';
 import type { City, World } from './world.ts';
@@ -22,6 +23,7 @@ export function missionIssue(w: World, c: City, m: MissionId): string {
   const d: { after?: string; mind: number } = MISSIONS[m];
   if (flown(c, m)) return 'Déjà accomplie';
   if (c.orbit.cur) return 'Une mission est déjà en préparation';
+  if (c.orbit.probe) return `Enquête après l’accident : encore ${c.orbit.probe} j`;
   if (!w.of(c.id, 'spaceport').some((b) => b.on)) return 'Il faut un centre spatial en service';
   if (d.after && !flown(c, d.after as MissionId)) return `Après : ${MISSIONS[d.after as MissionId].name}`;
   if (w.opts.progress && levelOf(c, 'mind') < d.mind) return `Savoir, niveau ${d.mind}`;
@@ -56,8 +58,22 @@ export function startMission(w: World, c: City, m: MissionId, pal: number): Resu
   );
   return { ...ok('Programme lancé'), cost: mine };
 }
+/** Pieces take a while to come down: the sky first, the roofs afterwards. */
+export function orbitTick(w: World) {
+  for (const c of w.cities) {
+    const q = c.orbit;
+    if (!q.fall || w.tick < q.fall) continue;
+    q.fall = 0;
+    const pad = w.of(c.id, 'spaceport')[0];
+    if (!pad) continue;
+    fallout(w, c, pad, q.wreck);
+    if (pad.hp <= 0) collapse(w, pad, 'le pas de tir a brûlé avec la fusée');
+  }
+}
+/** Every afternoon, at the hour of the launches. */
 export function orbitDaily(w: World, c: City) {
   const q = c.orbit;
+  grudges(w, c, w.of(c.id, 'spaceport')[0]);
   if (flown(c, 'moon')) {
     c.stock.ore += 45;
     c.stock.cobalt += 8;
@@ -67,10 +83,18 @@ export function orbitDaily(w: World, c: City) {
     // Down again, flat on its belly then upright: whoever is there looks up once more.
     w.fx.push({ k: 'launch', x: pad.x + pad.n / 2, y: pad.y + pad.n / 2, r: flightCode('giant', 3) });
     w.say(c.id, 'region', `Le vaisseau de ${c.name} est rentré sur Terre, debout`, { x: pad.x, y: pad.y });
+    roar(w, c, pad, 'giant', true);
   }
   if (!q.cur) return;
   if (!pad) return; // no current, no staff: the countdown waits
-  if (--q.left > 0) return;
+  if (q.left > 0) q.left--;
+  if (q.left > 0) return;
+  if (!clear(w)) {
+    // Nobody lights an engine under a thunderstorm: same hour tomorrow.
+    if (w.rng.chance(0.5))
+      w.say(c.id, 'region', `Tir reporté à ${c.name} : le ciel est trop mauvais`, { x: pad.x, y: pad.y });
+    return;
+  }
   const m = q.cur,
     d = MISSIONS[m],
     o = w.cities[q.pal],
@@ -88,7 +112,9 @@ export function orbitDaily(w: World, c: City) {
     learn(w, c, 'mind', 25);
     c.money += Math.round(d.cost * 0.3);
     pad.hp -= bench ? 12 : 45;
-    if (pad.hp <= 0) collapse(w, pad, 'le pas de tir a brûlé avec la fusée');
+    q.wreck = d.rocket;
+    q.fall = w.tick + 1;
+    roar(w, c, pad, d.rocket);
     w.say(
       c.id,
       'region',
@@ -104,6 +130,7 @@ export function orbitDaily(w: World, c: City) {
     return;
   }
   w.fx.push({ k: 'launch', x, y, r: flightCode(d.rocket, 1) });
+  roar(w, c, pad, d.rocket);
   if (d.rocket === 'giant') q.aloft = ALOFT;
   q.flights++;
   q.fails = 0;

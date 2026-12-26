@@ -725,6 +725,7 @@ const NASTY = new Set<BType>([
   'airbase',
   'intl',
   'arms',
+  'spaceport',
 ]);
 const nasty = (t: BType) => BUILDINGS[t].pollution > 2.5 || NASTY.has(t);
 /** How far from its streets a town goes to find a large plot, and how many plots it compares. */
@@ -739,7 +740,7 @@ export function outskirts(
   w: World,
   c: City,
   t: BType,
-  plan: { reserve: number; later?: boolean },
+  plan: { reserve: number; later?: boolean; near?: boolean },
   on?: Deposit,
 ): boolean {
   const d = BUILDINGS[t],
@@ -781,6 +782,7 @@ export function outskirts(
   let best: { x: number; y: number; end: number; score: number } | null = null,
     seen = 0;
   const bad = nasty(t),
+    far0 = plan.near ? 6 : 14,
     tried = new Set<number>();
   const judge = (i: number, far: number) => {
     const X = cx(i),
@@ -798,6 +800,8 @@ export function outskirts(
         const taken = total(busy, x, y, x + n, y + n);
         // A few zoned lots can be bought back, not a whole district.
         if (taken > n) continue;
+        // Rockets are heard from afar: their pad looks for a place without neighbours.
+        if (t === 'spaceport' && total(lived, x - far0, y - far0, x + n + far0, y + n + far0) > 3) continue;
         const f = w.footprint(x, y, n);
         let lo = 99,
           hi = 0,
@@ -1013,6 +1017,8 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
   }
   if (d.size > 2 && !isGreen(t)) {
     if (outskirts(w, c, t, plan)) return true;
+    // No desert within reach: closer, and too bad for those who sleep there.
+    if (t === 'spaceport' && outskirts(w, c, t, { ...plan, near: true })) return true;
     if (d.shore || d.minH || t === 'lumber' || t === 'ski') c.lessons[t] = 0.6;
     return false;
   }

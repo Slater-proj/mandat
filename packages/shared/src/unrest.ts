@@ -120,4 +120,5 @@ export const SLOGANS: Record<string, string> = {
   cleanHands: 'Rendez l’argent',
   roots: 'Nos racines, nos fêtes',
   budget: 'Qui a vidé la caisse ?',
+  rockets: 'Pas de fusée sur nos toits',
 };
