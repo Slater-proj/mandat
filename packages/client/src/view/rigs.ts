@@ -338,6 +338,43 @@ const crawler = (k: Shop, t: Belted) => {
 const TRACKS = { shovel: { x: 1.2, l: 3.7, r: 0.45, w: 0.6 }, dozer: { x: 1.0, l: 2.95, r: 0.46, w: 0.61 } };
 const c10 = (v: number) => v / METRES;
 
+/** Part of a mouldboard between two heights: upright at the share, then it leans over and turns the slice of earth. */
+function share(x: number, z: number, from: number, to: number): T.BufferGeometry {
+  const at = (u: number, v: number, back: number): P3 => {
+    const y = from + (to - from) * v,
+      lean = (y / 0.56) ** 1.7 * (0.06 + u * 0.3);
+    return [
+      x - 0.02 - u * 0.36 - lean + Math.sin(u * Math.PI) * 0.03 + back * 0.018,
+      y + u * 0.05,
+      z + 0.3 - u * 0.78 - v * 0.05 - back * 0.012,
+    ];
+  };
+  const p: number[] = [],
+    quad = (a: P3, b: P3, c: P3, d: P3) => {
+      for (const q of [a, b, c, a, c, d]) p.push(q[0] / 10, q[1] / 10, q[2] / 10);
+    },
+    [N, M] = [10, 5];
+  for (let i = 0; i < N; i++)
+    for (let j = 0; j < M; j++) {
+      const [a, b, c, d] = [i / N, (i + 1) / N, j / M, (j + 1) / M];
+      quad(at(a, c, 0), at(b, c, 0), at(b, d, 0), at(a, d, 0));
+      quad(at(a, d, 1), at(b, d, 1), at(b, c, 1), at(a, c, 1));
+      if (!j) quad(at(a, 0, 1), at(b, 0, 1), at(b, 0, 0), at(a, 0, 0));
+      if (j === M - 1) quad(at(a, 1, 0), at(b, 1, 0), at(b, 1, 1), at(a, 1, 1));
+      if (!i) quad(at(0, c, 1), at(0, c, 0), at(0, d, 0), at(0, d, 1));
+      if (i === N - 1) quad(at(1, c, 0), at(1, c, 1), at(1, d, 1), at(1, d, 0));
+    }
+  const g = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(p, 3));
+  g.setAttribute(
+    'uv',
+    new T.Float32BufferAttribute(
+      p.flatMap((_, i) => (i % 3 ? [] : [p[i + 2], p[i + 1]])),
+      2,
+    ),
+  );
+  g.computeVertexNormals();
+  return g;
+}
 export class Rig {
   readonly group = new T.Group();
   /** What would stand in the way of the driver's eyes. */
@@ -1192,53 +1229,190 @@ export class Rig {
       return;
     }
     if (h === 'none') return;
-    b.b('paint', [0, 0.55, -2.2], [1.1, 0.14, 0.14], '#b5392b').r('steel', [0, 0.6, -2.2], [0, 1.15, -2.3], 0.04, IRON);
+    // Three points hold it: two arms below, one above, tied by a frame.
+    const RED = '#b5392b',
+      EDGE = '#8f2c21';
+    b.b('paint', [0, 0.52, -2.22], [1.02, 0.12, 0.12], RED).b('paint', [0, 1.12, -2.3], [0.2, 0.14, 0.1], EDGE);
+    for (const e of [-1, 1])
+      b.r('paint', [e * 0.44, 0.56, -2.22], [e * 0.07, 1.14, -2.3], 0.045, RED)
+        .r('steel', [e * 0.44, 0.58, -2.12], [e * 0.44, 0.58, -2.3], 0.05, STEEL)
+        .r('paint', [e * 0.07, 1.14, -2.3], [e * 0.2, 0.5, z + 0.1], 0.03, RED);
     if (h === 'plough') {
-      b.b('paint', [0, 0.62, -3.1], [0.16, 0.16, 2.6], '#b5392b', 0, -0.62);
+      b.b('paint', [0, 0.66, z - 0.05], [0.17, 0.17, 2.36], RED, 0, 0.72).r(
+        'paint',
+        [-0.5, 0.72, -2.42],
+        [0.62, 0.72, -2.42],
+        0.05,
+        EDGE,
+      );
       for (let i = 0; i < 4; i++) {
         const [x, zz] = [0.66 - i * 0.44, z + 0.8 - i * 0.5];
-        b.b('steel', [x, 0.1, zz], [0.06, 0.6, 0.12], IRON).s(
-          'steel',
+        b.s(
+          'paint',
           [
-            [zz - 0.42, 0.04],
-            [zz + 0.25, -0.02],
-            [zz + 0.3, 0.08],
-            [zz + 0.05, 0.42],
-            [zz - 0.42, 0.5],
+            [zz - 0.06, 0.16],
+            [zz + 0.12, 0.16],
+            [zz + 0.02, 0.66],
+            [zz - 0.12, 0.8],
+            [zz - 0.24, 0.7],
           ],
           0.05,
-          '#a9adb0',
-          x - 0.06,
+          EDGE,
+          x,
+          0.01,
+        )
+          .add('steel', share(x, zz, 0.02, 0.18), '#c3c8cb')
+          .add('steel', share(x, zz, 0.18, 0.56), '#8f979b')
+          .s(
+            'steel',
+            [
+              [zz - 0.5, 0.02],
+              [zz + 0.16, 0.02],
+              [zz + 0.16, 0.09],
+              [zz - 0.5, 0.13],
+            ],
+            0.03,
+            IRON,
+            x + 0.05,
+            0.004,
+          );
+        // The disc that cuts the edge of the furrow ahead of each share.
+        if (i === 3)
+          b.r('steel', [x + 0.05, 0.2, zz + 0.5], [x + 0.07, 0.2, zz + 0.5], 0.22, STEEL, 0.22, 24).r(
+            'paint',
+            [x + 0.09, 0.2, zz + 0.5],
+            [x + 0.09, 0.72, zz + 0.36],
+            0.025,
+            RED,
+          );
+      }
+      // Its wheel keeps the depth.
+      b.r('matte', [-1.02, 0.28, z - 0.1], [-0.88, 0.28, z - 0.1], 0.28, '#1c1e20', 0.28, 24)
+        .r('paint', [-1.03, 0.28, z - 0.1], [-0.87, 0.28, z - 0.1], 0.14, '#e8e2d2', 0.14, 18)
+        .r('paint', [-0.84, 0.28, z - 0.1], [-0.5, 0.74, z - 0.3], 0.03, RED);
+    } else if (h === 'harrow') {
+      b.s(
+        'paint',
+        [
+          [z - 0.24, 0.26],
+          [z + 0.24, 0.26],
+          [z + 0.24, 0.4],
+          [z + 0.1, 0.5],
+          [z - 0.1, 0.5],
+          [z - 0.24, 0.4],
+        ],
+        3.0,
+        RED,
+        0,
+        0.015,
+      )
+        .b('matte', [0, 0.5, z], [0.34, 0.16, 0.3], DARK)
+        .r('steel', [0, 0.66, z], [0, 0.7, z], 0.09, STEEL);
+      // Tines in pairs, each pair on its rotor.
+      for (let i = 0; i < 12; i++) {
+        const x = ((i + 0.5) / 12 - 0.5) * 2.86;
+        b.r('steel', [x, 0.2, z], [x, 0.27, z], 0.075, IRON, 0.075, 14);
+        for (const e of [-1, 1]) {
+          const a = i * 0.8,
+            [u, w] = [Math.cos(a) * 0.08 * e, Math.sin(a) * 0.08 * e];
+          b.r('steel', [x + u, 0.24, z + w], [x + u * 1.12, 0, z + w * 1.12 - 0.03], 0.016, STEEL, 0.009, 8);
+        }
+      }
+      // A roller of toothed rings follows and firms the seed bed.
+      const back = z - 0.62;
+      b.r('steel', [-1.45, 0.24, back], [1.45, 0.24, back], 0.15, IRON, 0.15, 20);
+      for (let i = 0; i < 15; i++) {
+        const x = (i / 14 - 0.5) * 2.8;
+        b.r('steel', [x - 0.02, 0.24, back], [x + 0.02, 0.24, back], 0.235, STEEL, 0.235, 18);
+      }
+      for (const e of [-1, 1])
+        b.s(
+          'paint',
+          [
+            [back - 0.1, 0.16],
+            [back + 0.1, 0.14],
+            [z + 0.3, 0.16],
+            [z + 0.3, 0.44],
+            [z - 0.1, 0.48],
+            [back - 0.1, 0.36],
+          ],
+          0.05,
+          EDGE,
+          e * 1.52,
           0.01,
         );
-      }
-    } else if (h === 'harrow') {
-      b.b('paint', [0, 0.32, z], [3.0, 0.22, 0.45], '#b5392b').r(
-        'steel',
-        [-1.5, 0.2, z - 0.6],
-        [1.5, 0.2, z - 0.6],
-        0.2,
-        IRON,
-      );
-      for (let i = 0; i < 24; i++)
-        b.r(
-          'steel',
-          [(i / 23 - 0.5) * 2.9, 0.32, z + (i % 2 ? 0.12 : -0.12)],
-          [(i / 23 - 0.5) * 2.9, 0.02, z + (i % 2 ? 0.12 : -0.12)],
-          0.02,
-          STEEL,
-          0.014,
-          6,
-        );
-      for (const s of [-1, 1]) b.b('paint', [s * 1.4, 0.2, z - 0.3], [0.05, 0.3, 0.7], '#b5392b');
+      b.r('paint', [-1.5, 0.52, back + 0.05], [1.5, 0.52, back + 0.05], 0.035, RED);
     } else {
-      b.b('paint', [0, 0.22, z], [2.8, 0.12, 0.8], '#b5392b')
-        .b('matte', [0, 0.02, z - 0.42], [2.8, 0.26, 0.02], '#1c1e20')
-        .b('matte', [0, 0.02, z + 0.42], [2.8, 0.26, 0.02], '#1c1e20');
-      for (let i = 0; i < 5; i++)
-        b.r('steel', [(i - 2) * 0.55, 0.08, z], [(i - 2) * 0.55, 0.1, z], 0.26, STEEL, 0.26, 18);
+      // The deck: a low hood of folded sheet, higher over the drive, with its skids and its rubber skirts.
+      b.s(
+        'paint',
+        [
+          [z + 0.62, 0.17],
+          [z + 0.62, 0.24],
+          [z + 0.42, 0.36],
+          [z - 0.42, 0.36],
+          [z - 0.62, 0.26],
+          [z - 0.62, 0.17],
+        ],
+        2.72,
+        RED,
+        0,
+        0.015,
+      )
+        .s(
+          'paint',
+          [
+            [z + 0.3, 0.35],
+            [z - 0.3, 0.35],
+            [z - 0.2, 0.44],
+            [z + 0.2, 0.44],
+          ],
+          1.9,
+          EDGE,
+          0,
+          0.01,
+        )
+        .b('matte', [0, 0.44, z], [0.3, 0.2, 0.34], DARK)
+        .r('steel', [0, 0.64, z], [0, 0.68, z], 0.1, STEEL, 0.1, 16);
+      for (const x of [-0.72, 0.72])
+        b.r('matte', [x, 0.44, z], [x, 0.48, z], 0.17, DARK, 0.15, 20).r(
+          'steel',
+          [x, 0.48, z],
+          [x, 0.53, z],
+          0.05,
+          STEEL,
+        );
+      for (const e of [-1, 1]) {
+        b.s(
+          'steel',
+          [
+            [z - 0.62, 0.03],
+            [z + 0.5, 0.03],
+            [z + 0.7, 0.14],
+            [z + 0.62, 0.3],
+            [z - 0.62, 0.27],
+          ],
+          0.035,
+          IRON,
+          e * 1.38,
+          0.01,
+        )
+          // Plates in red and white: the machine is wider than the tractor.
+          .b('paint', [e * 1.14, 0.4, z - 0.6], [0.28, 0.28, 0.02], '#f1ede4');
+        for (const q of [-0.08, 0.06]) b.b('paint', [e * 1.14 + q, 0.4, z - 0.612], [0.07, 0.28, 0.006], '#c4302b');
+        b.b('steel', [e * 1.14, 0.28, z - 0.59], [0.04, 0.14, 0.02], IRON);
+      }
+      for (let i = 0; i < 18; i++)
+        for (const e of [-1, 1])
+          b.b('matte', [((i + 0.5) / 18 - 0.5) * 2.7, 0.035, z + e * 0.605], [0.142, 0.15, 0.012], '#1c1e20');
+      b.r('steel', [-1.3, 0.09, z - 0.76], [1.3, 0.09, z - 0.76], 0.075, STEEL, 0.075, 18);
+      for (const e of [-1, 1]) b.b('paint', [e * 1.32, 0.06, z - 0.68], [0.04, 0.12, 0.24], EDGE);
     }
-    if (h !== 'plough') b.r('matte', [0, 0.65, -1.9], [0, 0.45, z], 0.05, '#e0b020');
+    // The shaft that turns it, in its yellow guard, a cone at each end.
+    if (h !== 'plough')
+      b.r('matte', [0, 0.66, -1.9], [0, 0.62, z + 0.36], 0.05, '#e0b020')
+        .r('matte', [0, 0.66, -1.84], [0, 0.655, -2.0], 0.1, '#1c1e20', 0.055)
+        .r('matte', [0, 0.625, z + 0.42], [0, 0.62, z + 0.18], 0.055, '#1c1e20', 0.1);
     this.put(b, this.tail);
   }
   private drum() {
