@@ -244,7 +244,8 @@ export function rackPlaces(b: BuildingDTO): Stand[] {
         b.x + b.n / 2 + c * u + s * (b.n / 2 + 0.5 - v),
         b.y + b.n / 2 - s * u + c * (b.n / 2 + 0.5 - v),
       ],
-      up = gap + way * Math.min(0.06, Math.abs(along - gap));
+      // Between two bumpers, a lorry's included.
+      up = gap + way * Math.min(0.015, Math.abs(along - gap));
     out.push({
       ...{ x, z, a: f - Math.PI / 2 },
       via: [
@@ -255,6 +256,15 @@ export function rackPlaces(b: BuildingDTO): Stand[] {
     });
   }
   return out;
+}
+
+/** Room a bicycle leaves around a lamp post. */
+const POST = 0.045;
+/** Distance from a point to a segment. */
+function apart(o: { x: number; z: number }, a: [number, number], b: [number, number]) {
+  const [u, w] = [b[0] - a[0], b[1] - a[1]],
+    t = Math.max(0, Math.min(1, ((o.x - a[0]) * u + (o.z - a[1]) * w) / (u * u + w * w || 1)));
+  return Math.hypot(a[0] + u * t - o.x, a[1] + w * t - o.z);
 }
 
 const cellOf = (p: { x: number; z: number }) => idx(Math.floor(p.x), Math.floor(p.z));
@@ -277,9 +287,8 @@ function reach(start: number, n: number): Map<number, number> {
   }
   return from;
 }
-/** Every cell of a route given by its corners. Null when it uses a bridge: its ends are left alone. */
-function cells(p: number[]): number[] | null {
-  if (p.some((n) => n >= CELLS)) return null;
+/** Every cell of a route given by its corners, bridges excepted. */
+function cells(p: number[]): number[] {
   const l = [p[0]];
   for (let k = 1; k < p.length; k++) {
     const [dx, dy] = [cx(p[k]) - cx(p[k - 1]), cy(p[k]) - cy(p[k - 1])],
@@ -291,8 +300,10 @@ function cells(p: number[]): number[] | null {
 /** The same route, but ending in the street where one has found a place to park. */
 export function rerouted(p: number[], cell: number): number[] {
   if (p[p.length - 1] === cell || !S.road[cell]) return p;
+  // Whatever lies before the last bridge stays as it is.
+  const deck = p.findLastIndex((n) => n >= CELLS);
+  if (deck >= 0) return deck < p.length - 1 ? [...p.slice(0, deck + 1), ...rerouted(p.slice(deck + 1), cell)] : p;
   const l = cells(p);
-  if (!l) return p;
   const at = l.lastIndexOf(cell);
   if (at >= 1 && l.length - at <= ROAM + 2) return l.slice(0, at + 1);
   const from = reach(l[l.length - 1], ROAM + 1);
@@ -306,6 +317,46 @@ export function rerouted(p: number[], cell: number): number[] {
     more.shift();
   }
   return [...l.slice(0, end), ...more.slice(1)];
+}
+/** Longest way round a block, in cells. */
+const BLOCK = 18;
+/**
+ * A lorry does not turn round between two parked cars: when the way starts behind it, it drives round the block and joins
+ * the way further on. `a`: where its bonnet points. The same route when there is no way round.
+ */
+export function roundBlock(p: number[], a: number): number[] {
+  const deck = p.findIndex((n) => n >= CELLS),
+    l = cells(deck < 0 ? p : p.slice(0, deck)),
+    [u, v] = [Math.round(Math.sin(a)), Math.round(Math.cos(a))];
+  if (l.length < 2 || (cx(l[1]) - cx(l[0])) * u + (cy(l[1]) - cy(l[0])) * v >= 0) return p;
+  const first = [0, 1, 2, 3].map((k) => nextNode(S, l[0], k)).find((n) => n === l[0] + u + v * MAP);
+  if (first === undefined || first < 0) return p;
+  const from = new Map([
+      [l[0], -1],
+      [first, l[0]],
+    ]),
+    joins = new Map(l.map((n, k) => [n, k]));
+  let edge = [first];
+  for (let d = 0; d < BLOCK && edge.length; d++) {
+    const next: number[] = [];
+    for (const i of edge) {
+      const k = joins.get(i);
+      // Joined the way it goes, not against it.
+      if (k !== undefined && from.get(i) !== l[k + 1]) {
+        const way: number[] = [];
+        for (let n = i; n >= 0; n = from.get(n)!) way.unshift(n);
+        return [...way, ...l.slice(k + 1), ...(deck < 0 ? [] : p.slice(deck))];
+      }
+      for (let w = 0; w < 4; w++) {
+        const n = nextNode(S, i, w);
+        if (n < 0 || n >= CELLS || from.has(n) || S.road[n] === HIGHWAY) continue;
+        from.set(n, i);
+        next.push(n);
+      }
+    }
+    edge = next;
+  }
+  return p;
 }
 /** How far one looks for a place in other streets, in cells. */
 const ROAM = 7;
@@ -322,14 +373,19 @@ interface Berth {
 export class Kerb {
   /** Nothing built at this place? Set by the view, which knows the models. Null: they are not on the picture yet. */
   clear: (x: number, z: number) => boolean | null = () => true;
+  /** Lamp posts and signs around a point. Set by the view too. */
+  posts: (x: number, z: number) => { x: number; z: number }[] = () => [];
   private shut: { x: number; z: number; a: number; half: number }[] = [];
   /** Stretches of kerb where nobody may stay for now: a trench, a crash, the place of a fire engine. */
   close(l: { x: number; z: number; a: number; half: number }[]) {
     this.shut = l;
   }
+  /** Streets closed for a feast: cars were moved to the next ones before the stalls came. Null: none today. */
+  feast: ((x: number, z: number) => boolean) | null = null;
   /** Is this place along such a stretch? Car parks and yards are never concerned. */
   private barred(p: Stand): boolean {
     if (p.y !== undefined) return false;
+    if (this.feast?.(p.x, p.z)) return true;
     for (const o of this.shut) {
       const [x, z] = [p.x - o.x, p.z - o.z];
       if (Math.abs(x) > 1 || Math.abs(z) > 1) continue;
@@ -442,6 +498,14 @@ export class Kerb {
   /** Without the places where a wall, a parapet or a sign stands in the way: from wheel to wheel, handlebar included. */
   private open(l: Stand[]) {
     return l.filter((p) => {
+      // Neither against a lamp post, nor through it on the way there.
+      const way: [number, number][] = [
+        ...(p.via ?? []),
+        [p.x + Math.sin(p.a) * 0.08, p.z + Math.cos(p.a) * 0.08],
+        [p.x - Math.sin(p.a) * 0.08, p.z - Math.cos(p.a) * 0.08],
+      ];
+      for (const o of this.posts(p.x, p.z))
+        for (let i = 1; i < way.length; i++) if (apart(o, way[i - 1], way[i]) < POST) return false;
       const [s, c] = [Math.sin(p.a), Math.cos(p.a)];
       for (const d of [-0.078, -0.04, 0, 0.04, 0.078])
         for (const w of [-0.03, 0, 0.03]) {
@@ -581,9 +645,11 @@ export class Kerb {
   }
   /** The two ends of a trip on wheels, chosen when it starts and kept until it is over. */
   ends(j: Journey): { from: Stand | null; to: Stand | null } {
+    if (j.ends) return j.ends;
     // Fire engines, ambulances and patrols have their garage, not a place in the street.
-    if (!j.ends && j.i < 0) j.ends = { from: null, to: null };
-    else if (!j.ends && j.r) {
+    if (j.i < 0) return (j.ends = { from: null, to: null });
+    let from: Stand | null, to: Stand | null;
+    if (j.r) {
       // A hired bicycle too stops where nobody else's leans.
       const spot = (b?: number) => {
         const q = b ? S.buildings.get(b) : undefined,
@@ -591,11 +657,11 @@ export class Kerb {
           o = k >= 0 ? { b: b!, k } : q && this.around(q, 3);
         return o ? (this.at(o.b, 3)[o.k] ?? null) : null;
       };
-      j.ends = { from: spot(j.f), to: spot(j.t) };
-    } else if (!j.ends) {
-      const key = keyOf(j.i, j.m),
-        from = j.f ? this.seat(key, j.f) : null,
-        o = this.berths.get(key);
+      [from, to] = [spot(j.f), spot(j.t)];
+    } else {
+      const key = keyOf(j.i, j.m);
+      from = j.f ? this.seat(key, j.f) : null;
+      const o = this.berths.get(key);
       this.free(key);
       // Nobody else has the place before the car is really out of it.
       if (o && from) {
@@ -605,14 +671,24 @@ export class Kerb {
         this.leaving.set(key, { r, k: o.k });
       }
       // Whoever drives a car that is not theirs, a taxi, goes into the garage.
-      const to = j.t && S.rest.has(key) ? this.seat(key, j.t) : null;
-      j.ends = { from, to };
-      // The way starts and ends in the very streets where the car stands.
-      const L = j.L;
-      if (to && j.e < L - 2) j.p = rerouted(j.p, streetOf(to));
-      if (from && j.e < 0.02) j.p = rerouted([...j.p].reverse(), streetOf(from)).reverse();
-      j.L = length(j.p);
+      to = j.t && S.rest.has(key) ? this.seat(key, j.t) : null;
     }
+    j.ends = { from, to };
+    // The way starts and ends in the very streets where the car stands. On a slow machine the clock has already given a
+    // new trip its first metres: nobody saw them, it starts from its place.
+    const fresh = j.age < 3 && j.e < 0.02 + j.v * 1.4 * j.age;
+    if (to && (fresh || j.e < j.L - 2)) j.p = rerouted(j.p, streetOf(to));
+    if (from && fresh) {
+      j.p = rerouted([...j.p].reverse(), streetOf(from)).reverse();
+      if (j.m === 5 && !from.via) j.p = roundBlock(j.p, from.a);
+      j.e = 0;
+    }
+    // Whoever is met halfway, on the first picture of a town, may stand too far from that street: no way in or out is drawn.
+    j.afar = {
+      from: !!from && j.p[0] !== streetOf(from),
+      to: !!to && j.p[j.p.length - 1] !== streetOf(to),
+    };
+    j.L = length(j.p);
     return j.ends;
   }
   /** Where a vehicle stands now. Undefined while it is on the road, null in a garage. */

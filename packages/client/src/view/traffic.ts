@@ -122,6 +122,8 @@ interface Drive {
   pull: number;
   /** Where it was drawn last, for the others to see. */
   hull: Hull | null;
+  /** Inside a street closed for a feast: not on the picture until it is out. */
+  hid?: boolean;
   /** 1 in its place, 0 in the lane. */
   kerb: number;
   /** On its way in through a gate. */
@@ -823,11 +825,14 @@ export class Traffic {
   /** Is there somebody where this vehicle is about to park, or to pull out? One waits for them to step aside. */
   private peopled(v: Vehicle): boolean {
     if (!this.folk.size || !v.j || v.s.kerb < 0.02 || v.s.kerb > 0.99) return false;
-    const to = this.stance(v, Math.min(v.j.L, v.s.e + 0.07)),
-      room = body(v, to.x, to.z, to.a, 0.03);
+    const to = this.stance(v, Math.min(v.j.L, v.s.e + 0.07));
+    return this.treads(body(v, to.x, to.z, to.a, 0.03));
+  }
+  /** Does somebody on foot stand there? */
+  private treads(room: Hull): boolean {
     for (let b = -1; b <= 1; b++)
       for (let a = -1; a <= 1; a++) {
-        const q = this.folk.get((Math.floor(to.z) + b) * MAP + Math.floor(to.x) + a) ?? [];
+        const q = this.folk.get((Math.floor(room.z) + b) * MAP + Math.floor(room.x) + a) ?? [];
         for (let i = 0; i < q.length; i += 2) if (within(room, q[i], q[i + 1], GIRTH)) return true;
       }
     return false;
@@ -886,7 +891,10 @@ export class Traffic {
     if (motor(cell)) return h1(v.id) > 0.35 ? 0.09 : -0.16;
     return wide === HIGHWAY ? (h1(v.id) > 0.45 ? 0.27 : 0.12) : wide === 2 ? 0.17 : ACROSS.car;
   }
-  /** A point of the lane, `e` cells after the start. Where the road widens, the lane drifts over a whole cell. */
+  /**
+   * A point of the lane, `e` cells after the start. Where the road widens, the lane drifts once on the wide part: before
+   * its edge, cars are parked.
+   */
   private lane(v: Vehicle, e: number) {
     const L = length(v.p),
       s = v.s,
@@ -897,15 +905,17 @@ export class Traffic {
       n = Math.floor(d),
       t = d - n,
       from = this.laneAt(v, n),
+      more = this.laneAt(v, n + 1) - from,
+      drift = Math.max(0, Math.min(1, more > 0 ? t * 2 - 1 : t * 2)),
       usual =
         from +
-        (this.laneAt(v, n + 1) - from) * t * t * (3 - 2 * t) +
+        more * drift * drift * (3 - 2 * drift) +
         // Stopped where they are needed, two wheels on the pavement: the others can pass.
         (v.run && v.run.kind !== 'plow'
           ? Math.max(0, 1 - (v.run.home ? e : v.j!.L - e) * 1.8) * (v.k === 6 ? 0.15 : 0.14)
           : 0) +
         // No room for more beside parked cars: the siren goes by on the other side of the line.
-        s.pull * (s.pull > 0 ? 0.015 : v.hot ? 0.26 : 0.09),
+        s.pull * (s.pull > 0 ? (v.k === 3 ? 0 : 0.015) : v.hot ? 0.26 : 0.09),
       // Round a trench, on the other side of the street.
       lane = usual + (-0.135 - usual) * s.over;
     return { x: at.x - Math.cos(a) * lane, z: at.z + Math.sin(a) * lane, a, up: at.up };
@@ -1181,6 +1191,8 @@ export class Traffic {
     // Whoever has arrived is parked, see kerb.ts: only those of the last picture still count.
     for (const [key, o] of this.drives) if (key !== own && o.seen >= this.drawn && meets(o.hull)) return true;
     if (this.fresh.some(meets)) return true;
+    // Nor on top of somebody who crosses the street.
+    if (q.kerb < 0.9 && this.treads(me)) return true;
     this.fresh.push((this.room = me));
     return false;
   }
@@ -1236,6 +1248,7 @@ export class Traffic {
             over: 0,
             // There from the first instant: the others see it before they move, and it goes nowhere without looking.
             hull: this.room,
+            hid: !!this.shut,
             kerb: 0,
             start: j?.p[0],
           };
@@ -1487,10 +1500,20 @@ export class Traffic {
       // It was parked there before the stalls came: whoever keeps the feast has moved it out of the way.
       if (this.shut && !v.high && this.shut(v.x, v.z)) {
         s.hull = null;
+        s.hid = true;
         continue;
       }
-      const { x, z, a: aim, kerb, up, den, shed } = this.stance(v, s.e, turning),
-        // Somebody who turns a bicycle round by hand takes a moment to do it.
+      const { x, z, a: aim, kerb, up, den, shed } = this.stance(v, s.e, turning);
+      // Seen again once its tail is clear of the barrier.
+      if (s.hid) {
+        const d = v.len / 2 + 0.05;
+        if (this.shut?.(x - Math.sin(aim) * d, z - Math.cos(aim) * d)) {
+          s.hull = null;
+          continue;
+        }
+        s.hid = false;
+      }
+      const // Somebody who turns a bicycle round by hand takes a moment to do it.
         off = turn(aim - (s.head ?? aim)),
         most = 6 * dt * Math.max(1, beat),
         head = aim - Math.sign(off) * Math.max(0, Math.abs(off) - most),
@@ -1796,7 +1819,7 @@ export function berth(j: Journey, e: number, lane: (first: boolean, d: number) =
   let m = j.moves[side];
   if (m === undefined) {
     const own = !first && outward(j) ? null : stands.ends(j)[side],
-      s = own ?? gate(first ? j.f : outward(j) ? 0 : j.t, j.m === 5);
+      s = j.afar?.[side] ? null : (own ?? gate(first ? j.f : outward(j) ? 0 : j.t, j.m === 5));
     m = null;
     if (s) {
       const two = j.m === 3 || j.m === 4,

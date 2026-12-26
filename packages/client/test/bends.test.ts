@@ -47,6 +47,26 @@ describe('le dessin des routes', () => {
       was = now;
     }
   });
+  it('qui tourne à un carrefour ne mord pas sur le trottoir, même quand la rue fait un escalier plus loin', () => {
+    // The arm to the east goes on in steps: the wide bend of the steps must not reach the crossroads.
+    lay([...trace('line', 30, 40, 40, 40), ...trace('line', 40, 30, 40, 50)]);
+    for (let k = 0; k < 6; k++) lay([idx(41 + k, 40 + k), idx(42 + k, 40 + k)]);
+    let least = 9;
+    for (const p of [
+      [idx(40, 32), idx(40, 40), idx(30, 40)],
+      [idx(30, 40), idx(40, 40), idx(40, 48)],
+      [idx(40, 48), idx(40, 40), idx(41, 40), idx(41, 41), idx(42, 41)],
+      [idx(42, 41), idx(41, 41), idx(41, 40), idx(40, 40), idx(40, 32)],
+    ])
+      for (let d = 0; d < length(p); d += 0.02) {
+        // The outside of a bicycle in its lane, on the right.
+        const q = bend(p, d, false, true),
+          [x, z] = [Math.abs(q.x - q.dz * 0.2 - 40.5), Math.abs(q.z + q.dx * 0.2 - 40.5)];
+        if (x < 0.5 && z < 0.5) least = Math.min(least, 0.336 - Math.min(x, z));
+      }
+    // Its wheels stay on the tarmac: the corner of the pavement stands at 0.336 on both sides.
+    expect(least).toBeGreaterThan(0.02);
+  });
   it('découpe le réseau entre ses carrefours, une seule fois, boucles comprises', () => {
     lay([...trace('line', 30, 30, 40, 30), ...trace('line', 35, 25, 35, 35)]);
     const all: number[] = [];

@@ -11,6 +11,11 @@ beforeAll(async () => {
   J = await import('../src/view/journeys.ts');
   ({ S } = await import('../src/state.ts'));
 });
+/** The same house, which its neighbours know of. */
+const near = (id: number, x: number) => {
+  S.at[idx(x, 40)] = id;
+  return house(id, x);
+};
 /** A street along y = 41, and houses above it. */
 const house = (id: number, x: number, n = 1, type = 'res') => {
   const b = { id, x, y: 41 - n, n, type, city: 0 } as BuildingDTO;
@@ -23,6 +28,9 @@ beforeEach(() => {
   S.rest.clear();
   S.trips.clear();
   K.stands.reset();
+  K.stands.close([]);
+  K.stands.feast = null;
+  S.at.fill(0);
   for (let x = 20; x < 60; x++) S.road[idx(x, 41)] = 1;
 });
 const trip = (i: number, m: number, f: number, t: number) =>
@@ -117,6 +125,77 @@ describe('places de stationnement', () => {
     expect(K.stands.where(key, 2)).toEqual(to);
     S.trips.clear();
     expect(K.stands.where(key, 2)).toEqual(to);
+  });
+  it('sur une machine lente, un trajet part quand même de sa place, et sa route aussi', () => {
+    near(1, 30);
+    house(2, 50);
+    // Everything in front of the house is taken: the car sleeps further along the street.
+    K.stands.close([{ x: 30.5, z: 41.5 - K.ACROSS.parked, a: Math.PI / 2, half: 0.5 }]);
+    const key = K.keyOf(7, 1);
+    S.rest.set(key, 1);
+    near(3, 28);
+    const home = K.stands.where(key, 1)!;
+    expect(Math.floor(home.x)).not.toBe(30);
+    const j = J.journey(trip(7, 1, 1, 2));
+    // The clock ran for half a second before the first picture.
+    [j.age, j.e] = [0.5, 0.55];
+    S.rest.set(key, 2);
+    expect(K.stands.ends(j).from).toEqual(home);
+    expect(j.e).toBe(0);
+    expect(j.p[0]).toBe(idx(Math.floor(home.x), 41));
+    expect(j.afar).toEqual({ from: false, to: false });
+  });
+  it('qui est déjà loin ne revient pas chercher sa place', () => {
+    near(1, 30);
+    house(2, 50);
+    near(3, 28);
+    K.stands.close([{ x: 30.5, z: 41.5 - K.ACROSS.parked, a: Math.PI / 2, half: 0.5 }]);
+    S.rest.set(K.keyOf(7, 1), 2);
+    const j = J.journey(trip(7, 1, 1, 2), 0.02);
+    K.stands.ends(j);
+    expect(j.e).toBeGreaterThan(0.3);
+    expect(j.afar!.from).toBe(true);
+  });
+  it('une rue fermée pour une fête se vide de ses voitures, et reprend ensuite', () => {
+    near(1, 30);
+    near(2, 34);
+    const key = K.keyOf(1, 1),
+      p = K.stands.seat(key, 1)!;
+    K.stands.feast = (x) => x > 28 && x < 32;
+    const q = K.stands.seat(key, 1)!;
+    expect(q.x).toBeGreaterThan(32);
+    K.stands.feast = null;
+    expect(p.x).toBeLessThan(31);
+  });
+  it('aucun vélo ne se gare contre un lampadaire, ni n’en traverse un pour se garer', () => {
+    house(1, 30, 3);
+    const all = K.stands.every(1, 3).length,
+      post = { x: 30.5, z: 41.1 };
+    K.stands.reset();
+    K.stands.posts = () => [post];
+    const l = K.stands.every(1, 3);
+    K.stands.posts = () => [];
+    expect(l.length).toBeGreaterThan(all / 2);
+    expect(l.length).toBeLessThan(all);
+    for (const p of l) expect(Math.hypot(p.x - post.x, p.z - post.z)).toBeGreaterThan(0.09);
+  });
+  it('un camion ne fait pas demi-tour entre deux voitures : il fait le tour du pâté de maisons', () => {
+    for (let x = 34; x <= 40; x++) S.road[idx(x, 45)] = 1;
+    for (let y = 41; y <= 45; y++) S.road[idx(34, y)] = S.road[idx(40, y)] = 1;
+    const p = [idx(38, 41), idx(24, 41)],
+      q = K.roundBlock(p, Math.PI / 2);
+    expect(q[0]).toBe(p[0]);
+    expect(q[1]).toBe(idx(39, 41));
+    expect(q).toContain(idx(40, 45));
+    expect(q.at(-1)).toBe(p[1]);
+    // Every cell once, each next to the one before.
+    expect(new Set(q).size).toBe(q.length);
+    q.slice(1).forEach((n, k) => {
+      expect([1, 160]).toContain(Math.abs(n - q[k]));
+    });
+    // Facing the right way, or in a dead end, nothing changes.
+    expect(K.roundBlock(p, -Math.PI / 2)).toBe(p);
+    expect(K.roundBlock([idx(50, 41), idx(45, 41)], Math.PI / 2)).toEqual([idx(50, 41), idx(45, 41)]);
   });
   it('un échafaudage monte : le vélo qui gêne change de place, les autres ne bougent pas', () => {
     house(1, 30, 2);

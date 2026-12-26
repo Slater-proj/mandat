@@ -21,6 +21,10 @@ const D = [1, -1, MAP, -MAP];
 /** Half-window of the average around each cell, on both levels, then for tracks. */
 export const soft = new Float32Array(CELLS * 2).fill(TOWN);
 export const softRail = new Float32Array(CELLS).fill(1);
+/** Junctions: their pavement has square corners, whatever the streets do further on. */
+const knots = new Uint8Array(CELLS);
+/** Half-window of whoever turns at a junction: they go straight up to there. */
+const CORNER = 0.62;
 /** Cells crossed by a road or a track that belongs to a neighbouring cell: nothing may grow there. */
 export const covered = new Uint8Array(CELLS);
 /** Crossroads laid out as roundabouts, where the town has chosen them and where one fits. */
@@ -198,6 +202,8 @@ export function survey() {
     (n) => paved[n] > 0 || S.road[n] > 0 || evenRail(n),
     () => 1,
   );
+  knots.fill(0);
+  for (const n of roads) if (n < CELLS && ways(n).length > 2) knots[n] = 1;
   return { roads, tracks };
 }
 
@@ -261,14 +267,24 @@ export function bend(p: number[], d: number, rail = false, wheels = false): Spot
     tight = (n: number) => (wheels && n < CELLS && rings[n] ? 0.02 : soft[n]),
     ring = wheels && ((A < CELLS && rings[A]) || (B < CELLS && rings[B])),
     from = (n: number) => (rail ? softRail[n % CELLS] : soft[n]),
+    // Turning from one street into another keeps off the corner of the pavement.
+    turns = (k: number, n: number) => {
+      if (!wheels || rail || n >= CELLS || !knots[n]) return 9;
+      const [q, o] = [cellAt(p, k - 1), cellAt(p, k + 1)];
+      return X(q) !== X(o) && Y(q) !== Y(o) ? Math.max(CORNER, Math.abs(d - k)) : 9;
+    },
     // The window changes without a jerk (cubic B-spline): a jerk here is a kink in the road.
     w = ring
       ? tight(A) * (1 - t) + tight(B) * t
-      : (from(cellAt(p, f0 - 1)) * (1 - t) ** 3 +
-          from(A) * (3 * t ** 3 - 6 * t * t + 4) +
-          from(B) * (3 * (1 - t) ** 3 - 6 * (1 - t) ** 2 + 4) +
-          from(cellAt(p, f0 + 2)) * t ** 3) /
-        6,
+      : Math.min(
+          turns(f0, A),
+          turns(f0 + 1, B),
+          (from(cellAt(p, f0 - 1)) * (1 - t) ** 3 +
+            from(A) * (3 * t ** 3 - 6 * t * t + 4) +
+            from(B) * (3 * (1 - t) ** 3 - 6 * (1 - t) ** 2 + 4) +
+            from(cellAt(p, f0 + 2)) * t ** 3) /
+            6,
+        ),
     a = d - w,
     b = d + w;
   let s = 0,

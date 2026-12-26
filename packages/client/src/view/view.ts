@@ -1274,6 +1274,7 @@ export class View {
       const built = this.walls.sure(x, z);
       return built === null ? null : !built;
     };
+    stands.posts = (x, z) => this.poles(x, z, 0.5);
     this.life = new Life(this, this.bMat, A, livery(lit({}, true)));
     this.outdoors = new Outdoors(this, this.bMat);
     this.streets = new Streets(this, this.bMat);
@@ -1871,6 +1872,8 @@ export class View {
     this.posts.instanceMatrix.needsUpdate = true;
     this.lamps.instanceMatrix.needsUpdate = true;
     this.shopHours = -1;
+    // Nobody leans a bicycle against a lamp post that was not there before.
+    stands.recheck(S.buildings.keys());
   }
   /** Tells the map of lights where the lamps stand, and which shops still light the pavement at this hour. */
   private lightUp(hour: number, rest: 0 | 1 | 2) {
@@ -4285,6 +4288,7 @@ export class View {
     if (!wide) this.board(n);
     this.traffic.hurdle = this.pilot.hurdle;
     this.traffic.shut = this.seats.size || S.wild.gatherings.length ? this.closed : null;
+    stands.feast = this.traffic.shut;
     this.traffic.blocks = blocks(this.paving);
     stands.close(kept(this.traffic.blocks));
     for (const [k, id, x, z, a, pitch, lean] of this.pilot.actors()) this.actor(n, k, id, x, z, a, pitch, lean);

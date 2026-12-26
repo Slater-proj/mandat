@@ -39,6 +39,8 @@ export interface Journey extends TripDTO {
   side: number;
   /** Places where the vehicle stands before and after, once known: see kerb.ts. */
   ends?: { from: Place | null; to: Place | null };
+  /** Places that the route does not touch: nobody swings from one street into another. */
+  afar?: { from: boolean; to: boolean };
   /** How it drives out of the first one and into the second one, once drawn: see `berth` in traffic.ts. */
   moves?: { from?: Move | null; to?: Move | null };
   /** On foot: where they were already standing when the trip began, if somebody saw them. */
@@ -123,7 +125,8 @@ export function advance(all: Map<number, Journey>, dt: number) {
     j.age += dt;
     if (j.age < 0) continue;
     // Somebody expected elsewhere hurries up.
-    if (!j.driven && !j.held) j.e += j.v * (j.next ? 1.35 : 1) * dt;
+    // One leaves at a moment of this picture, not at its beginning.
+    if (!j.driven && !j.held) j.e += j.v * (j.next ? 1.35 : 1) * Math.min(dt, j.age);
     j.driven = false;
     if (j.e < j.L - 0.02) continue;
     j.e = j.L;
