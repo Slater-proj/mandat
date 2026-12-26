@@ -5,7 +5,7 @@
 
 import { type BuildingDTO, LOFT } from '@mandat/shared';
 import type { Around, Look, Raw } from './build.ts';
-import { blind, chimney, gate, pitched, porch, vaulted, wicket } from './millwork.ts';
+import { blind, chimney, gate, pitched, porch, vaulted, wicket, write } from './millwork.ts';
 
 type C = string;
 const FH = 0.205,
@@ -590,7 +590,15 @@ export function oddTower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boo
       if (left < 1) break;
       // The floor between two blocks: columns at the edge, glass behind, a hedge along the ledge.
       k.box(0, y, 0, 0.48, fh, 0.42, '#55666f', { win: { k: 2, u: 4, v: 1 } });
-      k.box(0, y + 0.002, 0.245, 0.5, 0.04, 0.035, '#5a9150').box(0.275, y + 0.002, 0, 0.035, 0.04, 0.44, '#5a9150');
+      k.hedge(0, 0.245, 0.5, 0.04, 0.035, '#5a9150', y + 0.002).hedge(
+        0.275,
+        0,
+        0.035,
+        0.04,
+        0.44,
+        '#5a9150',
+        y + 0.002,
+      );
       for (const q of [-1, 1]) for (const e of [-1, 1]) k.box(q * 0.285, y, e * 0.255, 0.022, fh, 0.022, trim);
       y += fh;
       left--;
@@ -606,8 +614,8 @@ export function oddTower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boo
       // One balcony in front, one on the side, each with its edge, its planter and what grows over it.
       k.box(q * 0.08, y, 0.272, 0.42, 0.014, 0.096, '#f4f4f0').box(-q * 0.295, y, -0.02, 0.1, 0.014, 0.34, '#f4f4f0');
       k.box(q * 0.08, y + 0.014, 0.305, 0.42, 0.024, 0.03, '#e6e4dc');
-      k.box(q * 0.08, y + 0.038, 0.303, 0.4, 0.024, 0.036, '#5a9150');
-      k.box(-q * 0.328, y + 0.014, -0.02, 0.034, 0.044, 0.33, '#5a9150');
+      k.hedge(q * 0.08, 0.303, 0.4, 0.026, 0.036, '#5a9150', y + 0.036);
+      k.hedge(-q * 0.328, -0.02, 0.034, 0.044, 0.33, '#5a9150', y + 0.014);
       if (i % 2 || k.has(0.5)) k.tree(q * 0.2, 0.28, 0.42, y + 0.02);
       if (k.has(0.45)) k.tree(-q * 0.31, k.rng(-0.12, 0.1), 0.42, y + 0.02);
     }
@@ -652,7 +660,9 @@ export function oddShop(k: Raw, L: Look, form: OddShop) {
   } else if (form === 'diner') {
     k.box(0, 0.02, 0, 0.8, 0.19, 0.36, '#e6ebee', { win: { k: 2, u: 6, v: 1 } });
     k.box(0, 0.21, 0, 0.84, 0.03, 0.4, s, { glow: 0.4 }).box(0, 0.24, 0, 0.76, 0.03, 0.32, '#f4f8f8');
-    k.box(-0.2, 0.27, 0.06, 0.34, 0.09, 0.02, s, { glow: 1 });
+    for (const x of [-0.32, -0.08]) k.box(x, 0.27, 0.06, 0.008, 0.02, 0.008, '#59636a');
+    k.box(-0.2, 0.288, 0.06, 0.34, 0.082, 0.016, s);
+    write(k, 'DINER', [-0.2, 0.303, 0.068], 0.052, '#fff3d0', { glow: 1 });
     for (let i = 0; i < 3; i++) k.thing('table', -0.28 + i * 0.28, 0.36, s, i, 0.02, 0.92);
   } else if (form === 'plants') {
     k.box(-0.18, 0.02, -0.14, 0.44, 0.2, 0.5, '#cfe6ea', { win: { k: 5, u: 4, v: 1 }, glow: 0 });

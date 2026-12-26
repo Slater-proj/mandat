@@ -169,7 +169,7 @@ describe('bâtiments procéduraux', () => {
             n++;
           }
       // A district holds hundreds of them: the average matters more than the richest tower. Workshops are fewer.
-      expect(faces / (n - first), type).toBeLessThan({ res: 1250, com: 1600, ind: 3400 }[type]);
+      expect(faces / (n - first), type).toBeLessThan({ res: 1300, com: 1700, ind: 3400 }[type]);
     }
     expect(n).toBeGreaterThan(1500);
     expect(seen.size / n).toBeGreaterThan(0.6);

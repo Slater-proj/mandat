@@ -88,6 +88,8 @@ float inked(int name, float many, float x, float y) {
 }
 // Name board over a shop: two bays wide, painted letters, lit from inside after dark.
 vec3 board(vec3 wall, vec2 c, vec2 f, vec2 fw, float house) {
+  // Upstairs, a department store has windows but no second name.
+  if (c.y > 0.5) return wall;
   float shop = floor(c.x / 2.0), u = (mod(c.x, 2.0) + f.x) / 2.0, id = house * 3.7 + shop * 11.3;
   float on = step(0.735, f.y) * step(f.y, 0.95) * step(0.04, u) * step(u, 0.96); if (on < 0.5) return wall;
   vec3 back = paintOf(fh(id)), ink = back.r > 0.5 ? vec3(0.05, 0.045, 0.04) : fh(id + 1.0) < 0.6 ? vec3(0.80, 0.75, 0.62) : vec3(0.85, 0.60, 0.14);

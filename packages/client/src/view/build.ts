@@ -155,6 +155,8 @@ export class Raw {
     }
     return best;
   }
+  /** Words are written last, once a mirrored building has been turned over: `m` is -1 there, see millwork.ts. */
+  words: ((m: number) => void)[] = [];
   /** People live here: see `face`. */
   home = false;
   /** Facet with 3 or 4 vertices, counter-clockwise when seen from outside. */
@@ -229,7 +231,7 @@ export class Raw {
     side([a, b], [a, -b], nd);
     side([a, -b], [-a, -b], nu);
     side([-a, -b], [-a, b], nd);
-    return this.face([P(-a, h, b), P(a, h, b), P(a, h, -b), P(-a, h, -b)], o.top ?? c, gl);
+    return this.face([P(-a, h, b), P(a, h, b), P(a, h, -b), P(-a, h, -b)], o.top ?? (W?.k === 2 ? '#c9c6bd' : c), gl);
   }
   /** Gable roof; `turn`: ridge running front to back. */
   gable(x: number, y: number, z: number, w: number, h: number, d: number, roof: C, wall: C, turn = false) {
@@ -422,13 +424,13 @@ export class Raw {
     return this;
   }
   /** A clipped hedge, `w` by `d`. */
-  hedge(x: number, z: number, w: number, h: number, d: number, c: C) {
+  hedge(x: number, z: number, w: number, h: number, d: number, c: C, y = 0.02) {
     const from = this.w.length,
       long = Math.max(w, d),
       n = Math.max(1, Math.round(long / 0.05));
     for (const [v, own] of clipped(x, z, w, h, d, 0.16))
       this.face(
-        v.map(([X, Y, Z]) => [X, Y + 0.02, Z]),
+        v.map(([X, Y, Z]) => [X, Y + y, Z]),
         c,
         0,
         undefined,
@@ -437,11 +439,16 @@ export class Raw {
       );
     for (let i = 0; i < n; i++) {
       const at = ((i + 0.5) / n - 0.5) * (long - 0.03);
-      this.leafy(from, w > d ? x + at : x, 0.015, w > d ? z : z + at, h * 5.4, c);
+      this.leafy(from, w > d ? x + at : x, y - 0.005, w > d ? z : z + at, h * 5.4, c);
     }
     return this;
   }
   tree(x: number, z: number, s: number, y = 0.02) {
+    // Nothing takes root in a slab: up there, trees grow in tubs.
+    if (y > 0.15) {
+      this.cyl(x, y, z, 0.006 + 0.034 * s, 0.008 + 0.046 * s, 0.056 * s, '#8f8a80', 6);
+      y += 0.05 * s;
+    }
     const c = this.pick(LEAVES),
       from = this.w.length;
     this.cyl(x, y, z, 0.013 * s, 0.009 * s, 0.11 * s, '#5f4934', 7);
@@ -806,8 +813,8 @@ function roof(
       k.shrub(x + k.rng(-0.36, 0.36) * w, y + 0.012, z + k.rng(-0.36, 0.36) * d, k.rng(0.022, 0.036));
     if (big && k.has(0.4)) {
       const [X, Z] = [x + w * 0.24, z + d * 0.2];
-      k.box(X, y + 0.012, Z, 0.15, 0.006, 0.17, '#a07a52').box(X, y + 0.018, Z, 0.07, 0.045, 0.07, '#8a8f92');
-      k.tree(X, Z, 0.55, y + 0.06);
+      k.box(X, y + 0.012, Z, 0.15, 0.006, 0.17, '#a07a52');
+      k.tree(X, Z, 0.55, y + 0.018);
     }
   } else if (big) {
     const X = x + k.rng(-0.18, 0.18) * w;

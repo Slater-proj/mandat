@@ -3,6 +3,7 @@
  * with their glazing, brick chimneys, heaps of coal. Drawn once with care, used by every trade. Front towards +z.
  */
 import type { Raw } from './build.ts';
+import { letters } from './venues.ts';
 
 type C = string;
 const IRON = '#4b545a',
@@ -65,6 +66,8 @@ export function pitched(
   roof: C,
   wall: C,
   turn = false,
+  /** A workshop lets its hot air out along the ridge. */
+  airy = true,
 ) {
   // `l` along the ridge, `s` across it.
   const [l, s] = turn ? [d, w] : [w, d],
@@ -101,8 +104,9 @@ export function pitched(
     k.box(q[0], q[1], q[2], turn ? b : a, H, turn ? a : b, c);
   };
   put(0, h + t - 0.003, l + o * 2, 0.007, 0.018, roof);
-  if (l > 0.5) put(0, h + t, l * 0.4, 0.026, 0.05, IRON);
-  if (l > 0.5) put(0, h + t + 0.026, l * 0.44, 0.006, 0.07, roof);
+  if (!airy || l <= 0.5) return;
+  put(0, h + t, l * 0.4, 0.026, 0.05, IRON);
+  put(0, h + t + 0.026, l * 0.44, 0.006, 0.07, roof);
 }
 /** Saw teeth: glass to the left in its bars, a metal slope to the right, a gutter in every valley. */
 export function teeth(
@@ -360,4 +364,41 @@ export function porch(k: Raw, x: number, z: number, w: number, c: C, wide = 0.1)
   }
   k.box(x, 0.158, z + 0.05, w, 0.008, 0.1, c).box(x, 0.156, z + 0.1, w, 0.013, 0.004, c);
   k.box(x, 0.1565, z + 0.05, 0.03, 0.002, 0.016, '#fff0c8', { glow: 0.9 });
+}
+
+/**
+ * Raised letters. `side`: 0 facing the street, 1 or -1 on the faces of a blade that sticks out at `x`, read from both ends
+ * of the pavement; `z` is then the middle of that blade, `out` its half thickness. `down`: one letter under the other.
+ */
+export function write(
+  k: Raw,
+  text: string,
+  [x, y, z]: [number, number, number],
+  h: number,
+  c: C,
+  { side = 0, out = 0, glow = 0.9, down = false } = {},
+) {
+  k.words.push((m) => {
+    const X = x * m,
+      pen = {
+        box: (a: number, Y: number, o: number, w: number, H: number, d: number, e: string, g = 0) =>
+          side
+            ? k.box(X + side * (out + o), Y, z - side * a, d, H, w, e, { glow: g })
+            : k.box(X + a, Y, z + o, w, H, d, e, { glow: g }),
+      };
+    letters(pen, text, 0, y, h * 0.06, h, c, glow, down);
+  });
+}
+/** Three storeys of stone want bands, a cornice and pilasters. `z`: middle; `every`: height of a floor. */
+export function dressed(
+  k: Raw,
+  [x, y, z]: [number, number, number],
+  [w, h, d]: [number, number, number],
+  every: number,
+  bays: number,
+  c: C,
+) {
+  for (let q = every; q < h - 0.02; q += every) k.box(x, y + q - 0.006, z, w + 0.012, 0.01, d + 0.012, c);
+  k.box(x, y + h - 0.03, z, w + 0.022, 0.012, d + 0.022, c).box(x, y + h - 0.018, z, w + 0.044, 0.02, d + 0.044, c);
+  for (let i = 0; i <= bays; i++) k.box(x - w / 2 + (w * i) / bays, y, z + d / 2, 0.022, h - 0.03, 0.018, c);
 }
