@@ -367,10 +367,10 @@ export const BUILDINGS: Record<BType, BDef> = {
     tech: 'atom',
     desc: 'Fabrique et garde deux ogives. Les voisins hésitent à vous attaquer, et vous évitent.',
   }),
-  spaceport: b('Centre spatial', 'economy', 5, 46000, 420, [26], {
+  spaceport: b('Centre spatial', 'economy', 8, 58000, 420, [26], {
     power: -24,
     edu: 3,
-    desc: 'Assemble des fusées et les lance. Sept missions, du premier satellite à l’Arche.',
+    desc: 'Essaie des moteurs, assemble des fusées et les lance. Dix missions, du banc d’essai à l’Arche.',
   }),
   farm: b('Ferme', 'economy', 6, 4200, 30, [10], {
     power: -1,

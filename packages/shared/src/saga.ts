@@ -78,13 +78,43 @@ export const ATOM = {
 export const TOXIC = 24;
 
 // --- Space ---
+/** What flies, from the engine tied to its stand to the giant whose two stages both come home. */
+export const ROCKETS = ['stand', 'light', 'medium', 'giant'] as const;
+export type RocketId = (typeof ROCKETS)[number];
+export const ROCKET_NAMES: Record<RocketId, string> = {
+  stand: 'Banc d’essai',
+  light: 'Petit lanceur de 30 m',
+  medium: 'Lanceur de 70 m, premier étage récupéré',
+  giant: 'Lanceur géant de 121 m, entièrement récupéré',
+};
+/** Days between the take-off of the giant and the return of its ship. */
+export const ALOFT = 4;
 export const MISSIONS = {
+  bench: {
+    name: 'Essais au sol',
+    desc: 'Un moteur hurle, attaché à son banc. Rien ne vole encore, et tout se joue là.',
+    cost: 6000,
+    days: 6,
+    mind: 3,
+    rocket: 'stand',
+  },
+  hop: {
+    name: 'Fusée d’essai',
+    desc: 'Un petit lanceur monte, s’éteint et retombe au large. Les ingénieurs récoltent des chiffres, la ville des souvenirs.',
+    cost: 11000,
+    days: 9,
+    mind: 3,
+    after: 'bench',
+    rocket: 'light',
+  },
   sputnik: {
     name: 'Premier satellite',
     desc: 'Un bip dans le ciel, et toute une ville le nez en l’air : le moral remonte pour longtemps.',
     cost: 18000,
     days: 14,
     mind: 3,
+    after: 'hop',
+    rocket: 'light',
   },
   meteo: {
     name: 'Œil du ciel',
@@ -93,6 +123,7 @@ export const MISSIONS = {
     days: 18,
     mind: 3,
     after: 'sputnik',
+    rocket: 'light',
   },
   relay: {
     name: 'Réseau orbital',
@@ -101,6 +132,7 @@ export const MISSIONS = {
     days: 20,
     mind: 4,
     after: 'sputnik',
+    rocket: 'medium',
   },
   watch: {
     name: 'Sentinelle',
@@ -109,6 +141,7 @@ export const MISSIONS = {
     days: 20,
     mind: 4,
     after: 'meteo',
+    rocket: 'medium',
   },
   station: {
     name: 'Station habitée',
@@ -117,6 +150,16 @@ export const MISSIONS = {
     days: 30,
     mind: 4,
     after: 'relay',
+    rocket: 'medium',
+  },
+  giant: {
+    name: 'Lanceur géant',
+    desc: 'Une tour de cent quarante mètres, une fusée d’acier de cent vingt et un. Le premier étage revient dans les bras de la tour, le vaisseau quelques jours plus tard.',
+    cost: 74000,
+    days: 34,
+    mind: 5,
+    after: 'station',
+    rocket: 'giant',
   },
   moon: {
     name: 'Base lunaire',
@@ -124,7 +167,8 @@ export const MISSIONS = {
     cost: 85000,
     days: 40,
     mind: 5,
-    after: 'station',
+    after: 'giant',
+    rocket: 'giant',
   },
   ark: {
     name: 'L’Arche',
@@ -133,10 +177,11 @@ export const MISSIONS = {
     days: 60,
     mind: 5,
     after: 'moon',
+    rocket: 'giant',
   },
 } as const satisfies Record<
   string,
-  { name: string; desc: string; cost: number; days: number; mind: number; after?: string }
+  { name: string; desc: string; cost: number; days: number; mind: number; after?: string; rocket: RocketId }
 >;
 export type MissionId = keyof typeof MISSIONS;
 export const MISSION_IDS = Object.keys(MISSIONS) as MissionId[];
@@ -197,5 +242,18 @@ export interface OrbitDTO {
   pal: number;
   flights: number;
   fails: number;
+  /** Days before the ship of the giant comes home, 0 when it is on the ground. */
+  aloft: number;
 }
+/** How many missions really left the ground for good: tests do not make a space age. */
+export const orbital = (done: readonly MissionId[]) => done.filter((k) => k !== 'bench' && k !== 'hop').length;
+/**
+ * What the sky shows of a mission, in one number for the network: the rocket, and how it ends. 1 all is well, 2 it blows
+ * up, 3 the ship comes home.
+ */
+export const flightCode = (r: RocketId, end: 1 | 2 | 3) => ROCKETS.indexOf(r) * 10 + end;
+export const flightOf = (code: number) => ({
+  rocket: ROCKETS[Math.floor(code / 10)] ?? 'giant',
+  end: (code % 10) as 1 | 2 | 3,
+});
 export const SPACE_SITES: BType[] = ['spaceport'];

@@ -95,7 +95,7 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 - `regime.ts` : l'autorité dérive vers ce que les lois, la police et l'armée font de la ville. `crafts.ts` : savoir-faire et talents.
 - `twin.ts` : trois paires de copies du monde, avec et sans la décision, sur douze jours. Rien n'est inventé : c'est la vraie simulation.
 - `web.ts` : fichiers, en-têtes de sécurité, téléchargement et import du monde avec un billet valable une minute.
-- Client : `estates.ts` (grands équipements), `troops.ts`, `ruins.ts`, `crumble.ts`, `dust.ts` (fumée et poussière), `flora.ts`, `rockets.ts` (missiles), `starship.ts` (vol spatial). Dans ce dernier, chaque pose est une fonction du temps : un appareil lent voit moins d'images du même vol, jamais un autre vol. `starship.test.ts` vérifie qu'aucun étage ne saute.
+- Client : `estates.ts` (grands équipements), `troops.ts`, `ruins.ts`, `crumble.ts`, `dust.ts` (fumée et poussière), `flora.ts`, `rockets.ts` (missiles), `starship.ts` (centre spatial en activité), `flights.ts` (trajectoires, sans dessin), `launchers.ts` (fusées et tour), `altitude.ts` (le ciel derrière une fusée). Dans `flights.ts`, chaque pose est une fonction du temps : un appareil lent voit moins d'images du même vol, jamais un autre vol. `starship.test.ts` vérifie qu'aucun étage ne saute.
 - En pénurie, soins, sécurité et défense gardent le courant avant les logements.
 
 ## Ville planifiée et conseil (0.9)

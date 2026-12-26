@@ -129,6 +129,7 @@ import {
 import { Access, GATES } from './access.ts';
 import { along, awake, lean, mostly, phase, sunHeight, turning } from './almanac.ts';
 import { Alps } from './alps.ts';
+import { Altitude } from './altitude.ts';
 import { audit } from './audit.ts';
 import { Bench, LOOKS } from './bench.ts';
 import { bend, covered, length, paved } from './bends.ts';
@@ -3866,7 +3867,27 @@ export class View {
     this.target.x = Math.min(MAP, Math.max(0, this.target.x - c * dx * k - s * up));
     this.target.z = Math.min(MAP, Math.max(0, this.target.z + s * dx * k - c * up));
     S.follow = 0;
+    this.free = true;
   }
+  /** Where the eye is carried by a rocket one is watching leave, and whether the player took it back. */
+  private soar = new T.Vector3();
+  private height = new Altitude(this.scene);
+  private free = false;
+  private follow(sec: number, hand: boolean) {
+    const d = this.life.gaze(sec),
+      dt = Math.min(1, Math.max(0, sec - this.eyedAt));
+    this.eyedAt = sec;
+    if (!d) this.free = false;
+    // Whoever is building, following somebody or looking from afar is left alone.
+    if (d && !hand && !this.free && !S.tool && !S.follow && this.zoom < 70) {
+      const [x, y, z] = d.at;
+      this.eyed.set(x - this.target.x, y - this.lift, z - this.target.z).multiplyScalar(d.hold);
+      this.soar.lerp(this.eyed, 1 - Math.exp(-dt * 11));
+    } else this.soar.multiplyScalar(Math.exp(-dt * 3));
+    if (this.soar.lengthSq() < 1e-4) this.soar.set(0, 0, 0);
+  }
+  private eyedAt = 0;
+  private eyed = new T.Vector3();
   // --- command of the army ---
   /** Unit drawn closest to a point of the screen, within reach of a finger. `mine`: ours, or theirs. */
   private unitAt(x: number, y: number, mine: boolean) {
@@ -5610,14 +5631,13 @@ export class View {
     this.cam.bottom = -z;
     const gy = Math.max(SEA, this.yAt(this.target.x, this.target.z));
     this.lift += (gy - this.lift) * (Math.abs(gy - this.lift) > 4 ? 1 : 0.12);
-    this.cam.position.set(
-      this.target.x + Math.sin(this.yaw) * 130,
-      this.lift + 100,
-      this.target.z + Math.cos(this.yaw) * 130,
-    );
-    this.cam.lookAt(this.target.x, this.lift, this.target.z);
+    this.follow(sec, hand);
+    const [X, Y, Z] = [this.target.x + this.soar.x, this.lift + this.soar.y, this.target.z + this.soar.z];
+    this.cam.position.set(X + Math.sin(this.yaw) * 130, Y + 100, Z + Math.cos(this.yaw) * 130);
+    this.cam.lookAt(X, Y, Z);
     this.cam.updateProjectionMatrix();
     this.cam.updateMatrixWorld();
+    this.height.update(this.cam, this.eyed.set(X, Y, Z), this.soar.y, 1 - uni.night.value);
     this.frameGroves(hand);
     this.plans.update(this.zoom);
     this.pulse(sec);

@@ -88,11 +88,15 @@ export class Rockets {
     this.flash.setAttribute('aria-hidden', 'true');
     document.body.append(this.flash);
   }
-  /** `r`: 0 for a missile, 1 for a mission, 2 for a mission that goes wrong. */
+  /** `r`: 0 for a missile, otherwise which rocket flies and how it ends, see `flightCode`. */
   launch(x: number, z: number, sec: number, r: number) {
-    if (r > 0) this.sites.launch(x, z, sec, r > 1);
+    if (r > 0) this.sites.launch(x, z, sec, r);
     // A missile is drawn from the list of salvos: here, only its smoke.
     else this.smoke.push({ x, y: this.ground(x, z), z, t: sec });
+  }
+  /** The rocket that flies from a site near this point, if any. */
+  gaze(x: number, z: number, sec: number) {
+    return this.sites.gaze(x, z, sec);
   }
   nuke(x: number, z: number, sec: number) {
     this.blasts.push({ x, y: this.ground(x, z), z, t: sec, puffs: 0 });

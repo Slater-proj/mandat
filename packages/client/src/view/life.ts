@@ -758,6 +758,10 @@ export class Life {
     this.foam.count = foam;
     if (foam) this.foam.instanceMatrix.needsUpdate = true;
   }
+  /** See `Rockets.gaze`. */
+  gaze(sec: number) {
+    return this.rockets.gaze(this.v.target.x, this.v.target.z, sec);
+  }
   update(sec: number, night: number) {
     this.rockets.update(sec);
     this.convoys.update(this.v.below);

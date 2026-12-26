@@ -1,5 +1,5 @@
 /** The race to orbit: missions prepared at the space centre, alone or with a friend, and what they change on the ground. */
-import { launchOdds, MISSION_IDS, MISSIONS, type MissionId, SHARE_SPACE } from '@mandat/shared';
+import { ALOFT, flightCode, launchOdds, MISSION_IDS, MISSIONS, type MissionId, SHARE_SPACE } from '@mandat/shared';
 import { no, ok, type Result } from './commands.ts';
 import { fame, learn, levelOf, mayorOf } from './crafts.ts';
 import { rel } from './crises.ts';
@@ -62,8 +62,13 @@ export function orbitDaily(w: World, c: City) {
     c.stock.ore += 45;
     c.stock.cobalt += 8;
   }
-  if (!q.cur) return;
   const pad = w.of(c.id, 'spaceport').find((b) => b.on);
+  if (q.aloft && --q.aloft === 0 && pad) {
+    // Down again, flat on its belly then upright: whoever is there looks up once more.
+    w.fx.push({ k: 'launch', x: pad.x + pad.n / 2, y: pad.y + pad.n / 2, r: flightCode('giant', 3) });
+    w.say(c.id, 'region', `Le vaisseau de ${c.name} est rentré sur Terre, debout`, { x: pad.x, y: pad.y });
+  }
+  if (!q.cur) return;
   if (!pad) return; // no current, no staff: the countdown waits
   if (--q.left > 0) return;
   const m = q.cur,
@@ -71,42 +76,47 @@ export function orbitDaily(w: World, c: City) {
     o = w.cities[q.pal],
     x = pad.x + pad.n / 2,
     y = pad.y + pad.n / 2,
-    good = w.rng.chance(launchOdds(levelOf(c, 'mind'), q.flights, q.fails));
+    good = w.rng.chance(launchOdds(levelOf(c, 'mind'), q.flights, q.fails)),
+    // An engine that breaks on its stand costs an engine.
+    bench = d.rocket === 'stand';
   q.cur = '';
   q.pal = -1;
   if (!good) {
     q.fails++;
-    // Radius 2: the client lets the rocket climb, then blows it up.
-    w.fx.push({ k: 'launch', x, y, r: 2 });
-    c.boost -= 4;
+    w.fx.push({ k: 'launch', x, y, r: flightCode(d.rocket, 2) });
+    c.boost -= bench ? 1 : 4;
     learn(w, c, 'mind', 25);
     c.money += Math.round(d.cost * 0.3);
-    pad.hp -= 45;
+    pad.hp -= bench ? 12 : 45;
     if (pad.hp <= 0) collapse(w, pad, 'le pas de tir a brûlé avec la fusée');
     w.say(
       c.id,
       'region',
-      `Échec au décollage : ${d.name} explose au-dessus de ${c.name}. Les ingénieurs savent pourquoi.`,
+      bench
+        ? `Le moteur a explosé sur son banc à ${c.name}. Les ingénieurs savent pourquoi.`
+        : `Échec au décollage : ${d.name} explose au-dessus de ${c.name}. Les ingénieurs savent pourquoi.`,
       {
-        big: true,
+        big: !bench,
         x: pad.x,
         y: pad.y,
       },
     );
     return;
   }
-  w.fx.push({ k: 'launch', x, y, r: 1 });
+  w.fx.push({ k: 'launch', x, y, r: flightCode(d.rocket, 1) });
+  if (d.rocket === 'giant') q.aloft = ALOFT;
   q.flights++;
   q.fails = 0;
   q.done.push(m);
   const first = w.firsts[m] === undefined;
   if (first) w.firsts[m] = c.name;
   for (const k of o ? [c, o] : [c]) {
-    k.boost += first ? 9 : 5;
+    k.boost += bench ? 1 : first ? 9 : 5;
     learn(w, k, 'mind', first ? 60 : 30);
-    for (const a of w.people(k.id)) if (w.rng.chance(0.3)) remember(w, a, `A vu décoller « ${d.name} »`, 14);
+    for (const a of w.people(k.id))
+      if (w.rng.chance(bench ? 0 : 0.3)) remember(w, a, `A vu décoller « ${d.name} »`, 14);
   }
-  fame(w, mayorOf(w, c), first ? 160 : 80);
+  fame(w, mayorOf(w, c), bench ? 15 : first ? 160 : 80);
   w.say(c.id, 'region', `${d.name} : mission accomplie${first ? `, ${c.name} est la première` : ''}`, {
     big: true,
     x: pad.x,

@@ -84,7 +84,7 @@ Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait pas
 
 **Âges et époques.** Sept âges, du hameau (moins de 100 habitants) à la mégalopole (1 500), qui demandent des habitants et des savoirs. Une ville qui se vide perd son rang. La région traverse des époques : aube, essor, âge d'or, rivalités, guerre, guerre froide, cendres, renaissance, étoiles. La mémoire de la guerre retient les maires ; quand les témoins meurent, elle redevient possible.
 
-**Espace.** Un centre spatial, sept missions, du premier satellite à l'arche. L'échec apprend le métier. On peut partager la facture avec un allié. Chaque mission rapporte : alertes météo, commerce, surveillance, minerais.
+**Espace.** Un centre spatial, dix missions, dans l'ordre d'un vrai programme : essais d'un moteur sur son banc, fusée d'essai, petit lanceur, lanceur de 70 m dont le premier étage revient sur ses pieds, puis le géant de 121 m. Sa tour rattrape le premier étage ; le vaisseau, lui, revient quelques jours plus tard. On lance l'étape suivante en cliquant sur le site. L'échec apprend le métier. On peut partager la facture avec un allié. Chaque mission rapporte : alertes météo, commerce, surveillance, minerais.
 
 **Atome.** Une ogive retient l'adversaire. La tirer vide une ville, empoisonne la terre, assombrit le ciel de tous et met son auteur au ban.
 

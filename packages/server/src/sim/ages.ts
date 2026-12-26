@@ -17,6 +17,7 @@ import {
   type EraId,
   type FallWhy,
   MAP,
+  orbital,
 } from '@mandat/shared';
 import { unitsOf } from './battle.ts';
 import { subdue } from './bonds.ts';
@@ -97,8 +98,7 @@ function era(w: World): EraId {
   if (w.wars.length) return 'war';
   if (['ashes', 'war'].includes(w.era.k) || (w.era.k === 'rebirth' && w.day - w.era.since < 72)) return 'rebirth';
   if (pairs.some(([a, b]) => a.heads && b.heads && !a.allies.includes(b.id))) return 'cold';
-  if (l.some((c) => c.orbit.cur || (c.orbit.done.length && c.orbit.done.length > (w.era.k === 'stars' ? 0 : 1))))
-    return 'stars';
+  if (l.some((c) => c.orbit.cur || orbital(c.orbit.done) > (w.era.k === 'stars' ? 0 : 1))) return 'stars';
   if (pop < 700 && w.day < 240) return 'dawn';
   const bond = pairs.length ? pairs.reduce((n, [a, b]) => n + (a.relations[b.id] ?? 50), 0) / pairs.length : 50,
     mood = l.reduce((n, c) => n + c.mood * c.pop, 0) / Math.max(1, pop);

@@ -307,7 +307,11 @@ function Career() {
 }
 export function Crafts({ view }: { view: View }) {
   const c = myCity(),
-    [tab, setTab] = useState(0);
+    [tab, setTab] = useState(() => {
+      const t = S.shelf;
+      S.shelf = 0;
+      return t;
+    });
   if (!c?.mine) return null;
   const pick = (k: CraftId) => {
     S.craft = k;

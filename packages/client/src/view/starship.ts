@@ -1,229 +1,149 @@
 /**
- * A launch site at work: a steel rocket in two stages that all come home. The booster climbs, lets the ship go, turns
- * around and falls back into the arms of its tower; the ship comes down flat on its belly, then stands up to land.
- * Every pose is a function of time alone: a slow computer sees fewer images of the same flight, never another flight.
+ * A space centre at work. What stands on it tells how far the programme is: a test stand, then small rockets in their
+ * cradle, then the tower that grows level after level and the giant it stacks, launches and catches again. How things fly
+ * is in `flights.ts`, what they look like in `launchers.ts`; here they are put together, with fire, steam and noise.
  */
-import { MISSIONS } from '@mandat/shared';
+import { flightOf, MISSIONS, type RocketId } from '@mandat/shared';
 import * as T from 'three';
 import { fire, S } from '../state.ts';
 import type { Dust } from './dust.ts';
+import {
+  BENCH,
+  booster,
+  CRAFTS,
+  type Craft,
+  clamp,
+  ease,
+  GIANT,
+  gaze,
+  HOVER,
+  LANDING,
+  LEG,
+  LIGHT,
+  type Pose,
+  RETURN,
+  SLAB,
+  SPAN,
+  ship,
+  TOWER,
+  upper,
+} from './flights.ts';
+import { LEVEL, LEVELS, pieces, REACH } from './launchers.ts';
 import { facing } from './traffic.ts';
 
 type RGB = [number, number, number];
-/** Seconds: hold down, separation, catch by the tower, return of the ship, belly flop, touchdown, end of the scene. */
-export const FLIGHT = { hold: 1.6, sep: 7.4, home: 20.4, back: 27, flip: 35, land: 38.4, end: 46, fail: 5 };
-const R = 0.19,
-  TALL = 2.1,
-  SHIP = 1.5,
-  /** Height of the launch table, of the catch above it, and place of the tower and of the landing pad on the site. */
-  TABLE = 0.52,
-  CATCH = 0.95,
-  TOWER = -0.8,
-  PAD: [number, number] = [1.55, -1.5],
-  STEAM: RGB = [0.95, 0.95, 0.96],
-  DUST: RGB = [0.8, 0.76, 0.7];
-const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
-  ease = (v: number) => {
-    const u = clamp(v);
-    return u * u * (3 - 2 * u);
-  };
-/** Height and drift of the climbing rocket, `u` seconds after the clamps let go. */
-const climb = (u: number) => (u <= 0 ? 0 : 0.1 * u * u + 0.045 * u * u * u),
-  drift = (u: number) => (u <= 2 ? 0 : 0.055 * (u - 2) ** 2);
-interface Pose {
-  /** Drift from the pad, height above the table, pitch, thrust from 0 to 1. */
-  x: number;
-  y: number;
-  a: number;
-  thrust: number;
-}
-const SEP = FLIGHT.sep - FLIGHT.hold,
-  TOP = climb(SEP) + 5.4;
-/** The booster, `t` seconds after ignition. */
-export function booster(t: number): Pose {
-  if (t < FLIGHT.sep)
-    return { x: drift(t - FLIGHT.hold), y: climb(t - FLIGHT.hold), a: lean(t), thrust: clamp(t * 1.6) };
-  const s = t - FLIGHT.sep,
-    long = FLIGHT.home - FLIGHT.sep;
-  if (s >= long) return { x: 0, y: CATCH * (1 - ease((s - long - 1) / 5)), a: 0, thrust: 0 };
-  // It coasts up on its speed while it swings around, burns towards home, then falls engines first.
-  const p = clamp((s - 2.6) / (long - 2.6)),
-    y = s < 2.6 ? climb(SEP) + 5.4 * (1 - (1 - s / 2.6) ** 2) : CATCH + (TOP - CATCH) * (1 - p * p) ** 2,
-    turn =
-      s < 2
-        ? lean(FLIGHT.sep) + 1.9 * ease(s / 2)
-        : lean(FLIGHT.sep) + 1.9 - (1.9 + lean(FLIGHT.sep)) * ease((s - 4.2) / 2.6);
-  return {
-    x: drift(SEP) * (1 - ease((s - 1.6) / 8.4)) + 0.32 * ease((s - 2) / 4) * (1 - ease((s - long + 2.6) / 2.2)),
-    y,
-    a: turn,
-    thrust: s > 1.9 && s < 4.1 ? 0.55 : p > 0.74 ? 0.75 : 0,
-  };
-}
-/** Slight tilt of the climb. */
-const lean = (t: number) => -0.16 * ease((t - FLIGHT.hold - 2) / 4);
-/** The ship; `null` while it is in orbit. `x` counts from the launch pad, then from its landing pad. */
-export function ship(t: number): (Pose & { landing: boolean; flap: number }) | null {
-  if (t < FLIGHT.sep + 7) {
-    const u = t - FLIGHT.hold,
-      gap = t > FLIGHT.sep ? 0.25 * (t - FLIGHT.sep) : 0;
-    return {
-      x: drift(u),
-      y: climb(u) + TALL + gap,
-      a: lean(t),
-      thrust: t > FLIGHT.sep - 0.35 ? 1 : 0,
-      landing: false,
-      flap: 0,
-    };
-  }
-  if (t < FLIGHT.back) return null;
-  if (t < FLIGHT.flip) {
-    // Flat on its belly: the air does the braking, the flaps do the steering.
-    const p = (t - FLIGHT.back) / (FLIGHT.flip - FLIGHT.back);
-    return {
-      x: 4.5 * (1 - p) ** 1.3 + 0.75,
-      y: 3 + 15 * (1 - p),
-      a: 1.5708 + Math.sin(t * 2.1) * 0.05,
-      thrust: 0,
-      landing: true,
-      flap: 0.5 + 0.35 * Math.sin(t * 3.7),
-    };
-  }
-  const p = clamp((t - FLIGHT.flip) / (FLIGHT.land - FLIGHT.flip)),
-    up = clamp(p / 0.45);
-  return {
-    x: 0.75 * (1 - ease(p / 0.8)),
-    y: 3 * (1 - p) ** 1.7,
-    // It overshoots the vertical a little, then settles.
-    a: 1.5708 * (1 - ease(up)) - 0.16 * Math.sin(clamp((p - 0.3) / 0.5) * Math.PI),
-    thrust: p > 0.04 && p < 1 ? 0.8 : 0,
-    landing: true,
-    flap: 1 - ease(up),
-  };
-}
+type Flyer = Exclude<RocketId, 'stand'>;
+const FLYERS = ['light', 'medium', 'giant'] as const;
+const STEAM: RGB = [0.95, 0.95, 0.96],
+  DUST: RGB = [0.8, 0.76, 0.7],
+  /** Seconds an engine burns on its stand, and the whole of that scene. */
+  BURN = 16,
+  TEST = 24,
+  /** Instant a bad engine breaks. */
+  SNAP = 6,
+  SCRAPS = 16;
 
-// --- Models ---------------------------------------------------------------------------------------
-const paint = {
-  steel: new T.MeshPhongMaterial({ color: '#c3cace', specular: '#ffffff', shininess: 70 }),
-  dark: new T.MeshPhongMaterial({ color: '#23282c', specular: '#5d666c', shininess: 25 }),
-  trim: new T.MeshPhongMaterial({ color: '#8b959a', specular: '#dfe6ea', shininess: 45 }),
-};
+/** Steel under the sun: the colours are in the vertices. */
+const metal = new T.MeshPhongMaterial({ vertexColors: true, specular: '#8d979c', shininess: 45 }),
+  lamp = new T.MeshBasicMaterial({ color: '#ff3b2e', toneMapped: false });
 const glow = (color: string, opacity: number, blending: T.Blending) =>
   new T.MeshBasicMaterial({ color, transparent: true, opacity, blending, depthWrite: false, toneMapped: false });
+const flame = (opacity: number, blending: T.Blending) => {
+  const m = glow('#ffffff', opacity, blending);
+  m.vertexColors = true;
+  m.side = T.DoubleSide;
+  return m;
+};
 /** The heart and the body of a flame hide what is behind them: on a sunny meadow, added light alone would not show. */
 const fires = {
-  core: glow('#fff6e2', 0.95, T.NormalBlending),
-  mid: glow('#ff9a3d', 0.7, T.NormalBlending),
-  rim: glow('#8a74ff', 0.45, T.AdditiveBlending),
-  halo: glow('#ffb066', 0.5, T.AdditiveBlending),
+  core: flame(0.98, T.NormalBlending),
+  mid: flame(0.8, T.NormalBlending),
+  rim: flame(0.24, T.AdditiveBlending),
+  halo: flame(0.5, T.AdditiveBlending),
 };
-function part(g: T.Group, geo: T.BufferGeometry, m: T.Material, x: number, y: number, z: number) {
+function part(g: T.Object3D, geo: T.BufferGeometry, m: T.Material = metal) {
   const o = new T.Mesh(geo, m);
-  o.position.set(x, y, z);
-  o.castShadow = o.receiveShadow = !(m instanceof T.MeshBasicMaterial);
+  o.castShadow = o.receiveShadow = m === metal;
   g.add(o);
   return o;
 }
-/** Burning methane: a white heart, an orange body, a violet edge. */
-function plume(g: T.Group, wide: number, long: number) {
+/** Burning methane: a white heart, an orange body, a violet edge, that thin out to nothing. One cell long. */
+function plume(g: T.Object3D, wide: number) {
   const f = new T.Group();
-  for (const [m, w, l] of [
-    [fires.rim, 1.35, 1],
-    [fires.mid, 1, 0.82],
-    [fires.core, 0.62, 0.5],
+  for (const [m, w, l, hot, cold] of [
+    [fires.rim, 1.3, 1, '#7f7bff', '#ff7a4a'],
+    [fires.mid, 1, 0.86, '#ffd27a', '#ff5a1e'],
+    [fires.core, 0.62, 0.6, '#ffffff', '#ffd48a'],
   ] as const) {
-    const c = new T.CylinderGeometry(wide * w * 0.8, wide * w * 0.25, long * l, 14, 1, true);
-    c.translate(0, (-long * l) / 2, 0);
-    part(f, c, m, 0, 0, 0);
+    const side = Array.from({ length: 13 }, (_, i) => {
+        const u = i / 12;
+        // Leaves the bells a little pinched, swells, then tapers.
+        return new T.Vector2(
+          wide * w * (0.86 + 0.3 * Math.sin(Math.min(1, u * 2.2) * Math.PI) * 0.5) * (1 - u ** 2.4) ** 0.8,
+          -u * l,
+        );
+      }),
+      c = new T.LatheGeometry(side, 20),
+      n = c.attributes.position.count,
+      rgba = new Float32Array(n * 4),
+      [A, B, C] = [new T.Color(hot), new T.Color(cold), new T.Color()];
+    for (let i = 0; i < n; i++) {
+      const u = clamp(-c.attributes.position.getY(i) / l);
+      C.lerpColors(A, B, Math.min(1, u * 1.3));
+      rgba.set([C.r, C.g, C.b, (1 - u) ** 1.3], i * 4);
+    }
+    c.setAttribute('color', new T.BufferAttribute(rgba, 4));
+    // Over the thick air behind it, see altitude.ts, and bright enough to shine through steam.
+    part(f, c, m).renderOrder = 7;
   }
   f.visible = false;
   g.add(f);
   return f;
 }
-/** Both are drawn around their middle, so that they turn as real things do. */
-function makeBooster() {
-  const g = new T.Group(),
-    h = TALL / 2;
-  part(g, new T.CylinderGeometry(R, R, TALL - 0.06, 24), paint.steel, 0, 0.03, 0);
-  part(g, new T.CylinderGeometry(R * 1.03, R * 1.03, 0.09, 24), paint.dark, 0, h - 0.05, 0);
-  part(g, new T.CylinderGeometry(R * 1.05, R * 1.08, 0.2, 24), paint.trim, 0, -h + 0.14, 0);
-  part(g, new T.CylinderGeometry(R * 0.85, R * 0.95, 0.06, 20), paint.dark, 0, -h + 0.03, 0);
-  for (let i = 0; i < 5; i++)
-    part(g, new T.CylinderGeometry(R * 1.008, R * 1.008, 0.012, 24), paint.trim, 0, -0.65 + i * 0.32, 0);
-  for (let i = 0; i < 4; i++) {
-    const a = i * 1.5708 + 0.785,
-      c = part(g, new T.BoxGeometry(0.05, 0.75, 0.06), paint.trim, Math.cos(a) * R, -h + 0.55, Math.sin(a) * R),
-      f = part(
-        g,
-        new T.BoxGeometry(0.2, 0.05, 0.17),
-        paint.dark,
-        Math.cos(a) * (R + 0.11),
-        h - 0.22,
-        Math.sin(a) * (R + 0.11),
-      );
-    c.rotation.y = f.rotation.y = -a;
-  }
-  return { g, fire: plume(g, R * 0.95, 1.5) };
+/** Light of the engines on the ground: strong under them, nothing at the edge. */
+function pool() {
+  const g = new T.RingGeometry(0, 2.1, 40, 8).rotateX(-Math.PI / 2),
+    P = g.attributes.position,
+    rgba = new Float32Array(P.count * 4),
+    c = new T.Color('#ffb066');
+  for (let i = 0; i < P.count; i++)
+    rgba.set([c.r, c.g, c.b, (1 - Math.hypot(P.getX(i), P.getZ(i)) / 2.1) ** 1.8 || 0], i * 4);
+  g.setAttribute('color', new T.BufferAttribute(rgba, 4));
+  return g;
 }
-function makeShip() {
-  const g = new T.Group(),
-    h = SHIP / 2,
-    body = SHIP * 0.66,
-    nose: T.Vector2[] = [];
-  for (let i = 0; i <= 10; i++)
-    nose.push(new T.Vector2(R * Math.max(0, Math.cos((i / 10) * 1.5708)) ** 0.72, (i / 10) * (SHIP - body)));
-  // One side is bare steel, the other wears the black tiles that face the fire.
-  for (const [m, a] of [
-    [paint.steel, -1.5708],
-    [paint.dark, 1.5708],
-  ] as const) {
-    part(g, new T.CylinderGeometry(R, R, body, 16, 1, false, a + 1.5708, Math.PI), m, 0, -h + body / 2, 0);
-    part(g, new T.LatheGeometry(nose, 16, a + 1.5708, Math.PI), m, 0, -h + body, 0);
-  }
-  const flaps: T.Group[] = [];
-  for (const s of [-1, 1])
-    for (const [y, w, l] of [
-      [-h + 0.2, 0.2, 0.36],
-      [h - 0.42, 0.13, 0.22],
-    ]) {
-      const q = new T.Group();
-      q.position.set(s * R * 0.92, y, 0);
-      part(q, new T.BoxGeometry(w, l, 0.035), paint.dark, (s * w) / 2, 0, 0);
-      q.userData.side = s;
-      g.add(q);
-      flaps.push(q);
-    }
-  part(g, new T.CylinderGeometry(R * 0.8, R * 0.9, 0.05, 20), paint.dark, 0, -h + 0.01, 0);
-  return { g, flaps, fire: plume(g, R * 0.85, 1.3) };
+interface Stage {
+  g: T.Group;
+  fire: T.Group;
+  half: number;
+  /** Length of its flame at full power. */
+  long: number;
 }
-/** Arms of the tower: they open, then close on the falling booster. Drawn from the tower towards the pad. */
-function makeArms() {
-  const g = new T.Group();
-  part(g, new T.BoxGeometry(0.46, 0.2, 0.46), paint.trim, 0, 0, 0);
-  const l = [-1, 1].map((s) => {
-    const q = new T.Group();
-    q.position.set(0.2, 0, s * (R + 0.06));
-    part(q, new T.BoxGeometry(1.05, 0.09, 0.05), paint.dark, 0.5, 0, 0);
-    part(q, new T.BoxGeometry(0.95, 0.03, 0.03), paint.trim, 0.5, 0.11, 0);
-    for (let i = 0; i < 5; i++) part(q, new T.BoxGeometry(0.02, 0.1, 0.02), paint.trim, 0.1 + i * 0.2, 0.06, 0);
-    q.userData.side = s;
-    g.add(q);
-    return q;
-  });
-  return { g, l };
-}
+/** Folded along the hull, then out, with the weight on their feet. */
+const FOLDED = -(Math.PI - 0.06),
+  OPEN = -Math.PI / 3;
 
-// --- A site ----------------------------------------------------------------------------------------
 class Site {
   t0 = -1;
-  bad = false;
+  /** What is going on: a flight, a return, or a fire on the stand. */
+  private act: { rocket: RocketId; end: 1 | 2 | 3 } = { rocket: 'giant', end: 1 };
   private root = new T.Group();
-  private first = makeBooster();
-  private second = makeShip();
-  private arms = makeArms();
+  private stages = {} as Record<Flyer, [Stage, Stage]>;
+  private legs: T.Object3D[] = [];
+  private flaps: { o: T.Object3D; side: number }[] = [];
+  private tower: T.InstancedMesh;
+  private top = new T.Group();
+  private arms = new T.Group();
+  private jaws: { o: T.Object3D; side: number }[] = [];
+  private link: T.Mesh;
+  private mount: T.Mesh;
+  private cradles = {} as Record<'light' | 'medium', T.Mesh>;
+  private jet: T.Group;
   private halo: T.Mesh;
+  private scraps: T.InstancedMesh;
   private puffs = 0;
   private said = 0;
+  /** Scale of the whole plan: sites founded before the giant are smaller. */
+  private k: number;
   constructor(
     private scene: T.Scene,
     private dust: Dust,
@@ -232,27 +152,101 @@ class Site {
     readonly y: number,
     readonly z: number,
     readonly turn: number,
+    n: number,
   ) {
-    this.root.position.set(x, y, z);
-    this.root.rotation.y = turn;
-    const g = new T.CircleGeometry(1.5, 32);
-    g.rotateX(-Math.PI / 2);
-    this.halo = new T.Mesh(g, fires.halo.clone());
+    this.k = n / SPAN;
+    const { root } = this,
+      P = pieces();
+    root.position.set(x, y, z);
+    root.rotation.y = turn;
+    root.scale.setScalar(this.k);
+    for (const f of FLYERS) {
+      const c = CRAFTS[f],
+        make = (i: 0 | 1): Stage => {
+          const g = new T.Group();
+          part(g, P.stages[f][i]);
+          const half = (i ? c.second : c.first) / 2,
+            fire = plume(g, c.r * (i ? 0.8 : 0.95));
+          g.visible = false;
+          root.add(g);
+          return { g, fire, half, long: (i ? 0.7 : 1) * (f === 'giant' ? 4.2 : f === 'medium' ? 2.6 : 1.5) };
+        };
+      this.stages[f] = [make(0), make(1)];
+    }
+    for (let i = 0; i < 4; i++) {
+      const q = new T.Group();
+      q.rotation.y = (i * Math.PI) / 2;
+      const l = part(q, P.leg);
+      l.position.set(0, -CRAFTS.medium.first / 2 + 0.2, CRAFTS.medium.r + 0.012);
+      l.rotation.x = FOLDED;
+      this.stages.medium[0].g.add(q);
+      this.legs.push(l);
+    }
+    const { r, second } = CRAFTS.giant;
+    for (const side of [-1, 1])
+      for (const [geo, y, far] of [
+        [P.aft, -second / 2 + 0.5, 0.95],
+        [P.fore, second / 2 - 0.82, 0.74],
+      ] as const) {
+        const q = part(this.stages.giant[1].g, geo);
+        q.position.set(0, y, side * r * far);
+        if (side < 0) q.scale.z = -1;
+        this.flaps.push({ o: q, side });
+      }
+    this.tower = new T.InstancedMesh(P.level, metal, LEVELS);
+    for (let i = 0; i < LEVELS; i++) this.tower.setMatrixAt(i, new T.Matrix4().makeTranslation(0, i * LEVEL, 0));
+    this.tower.castShadow = this.tower.receiveShadow = true;
+    this.tower.frustumCulled = false;
+    this.tower.position.set(GIANT[0] + TOWER, 0.03, GIANT[1]);
+    part(this.top, P.head);
+    for (const s of [-1, 1]) {
+      const l = part(this.top, new T.SphereGeometry(0.03, 10, 8), lamp);
+      l.position.set(s * 0.42, 0.12, 0.42);
+    }
+    this.top.position.set(GIANT[0] + TOWER, 0, GIANT[1]);
+    part(this.arms, P.carriage);
+    for (const side of [-1, 1]) {
+      const q = part(this.arms, P.arm);
+      q.position.set(0.52, 0, side * (r + 0.075));
+      this.jaws.push({ o: q, side });
+    }
+    this.arms.position.set(GIANT[0] + TOWER, 0, GIANT[1]);
+    this.link = part(root, P.link);
+    this.link.position.set(GIANT[0] + TOWER + 0.42, CRAFTS.giant.table + CRAFTS.giant.first + 0.55, GIANT[1]);
+    this.mount = part(root, P.mount);
+    this.mount.position.set(GIANT[0], 0.02, GIANT[1]);
+    for (const f of ['light', 'medium'] as const) {
+      const q = (this.cradles[f] = part(root, P.cradles[f]));
+      q.position.set(LIGHT[0], 0.06, LIGHT[1]);
+    }
+    this.jet = plume(root, 0.075);
+    this.jet.position.set(BENCH[0], 0.22, BENCH[1] - 0.2);
+    this.jet.rotation.x = Math.PI / 2;
+    this.halo = new T.Mesh(pool(), fires.halo.clone());
     this.halo.visible = false;
-    this.root.add(this.first.g, this.second.g, this.arms.g, this.halo);
-    this.arms.g.position.set(TOWER, TABLE + TALL - 0.3, 0);
-    scene.add(this.root);
+    this.scraps = new T.InstancedMesh(new T.BoxGeometry(1, 0.06, 0.7), metal.clone(), SCRAPS);
+    (this.scraps.material as T.MeshPhongMaterial).vertexColors = false;
+    (this.scraps.material as T.MeshPhongMaterial).color.set('#6d7579');
+    this.scraps.visible = false;
+    this.scraps.frustumCulled = false;
+    root.add(this.tower, this.top, this.arms, this.halo, this.scraps);
+    scene.add(root);
   }
   drop() {
     this.scene.remove(this.root);
-    this.root.traverse((o) => o instanceof T.Mesh && o.geometry.dispose());
+    // The big pieces are shared by all the sites: only what belongs to this one goes.
+    this.tower.dispose();
+    this.scraps.geometry.dispose();
+    this.scraps.dispose();
+    this.halo.geometry.dispose();
     (this.halo.material as T.Material).dispose();
   }
   /** From the plan of the site to the map. */
   private at(x: number, y: number, z: number): [number, number, number] {
     const c = Math.cos(this.turn),
-      s = Math.sin(this.turn);
-    return [this.x + x * c + z * s, this.y + y, this.z - x * s + z * c];
+      s = Math.sin(this.turn),
+      k = this.k;
+    return [this.x + (x * c + z * s) * k, this.y + y * k, this.z + (z * c - x * s) * k];
   }
   private puff(
     x: number,
@@ -267,17 +261,18 @@ class Site {
   ) {
     const a = Math.random() * 6.2832,
       [X, Y, Z] = this.at(x, y, z),
-      k = v * (0.6 + Math.random() * 0.8);
+      q = v * (0.6 + Math.random() * 0.8) * this.k,
+      w = size * this.k;
     this.dust.puff({
       x: X,
       y: Y,
       z: Z,
-      vx: Math.cos(a) * k,
-      vy: up,
-      vz: Math.sin(a) * k,
+      vx: Math.cos(a) * q,
+      vy: up * this.k,
+      vz: Math.sin(a) * q,
       life: life * (0.7 + Math.random() * 0.6),
-      from: size * 0.4,
-      to: size * (1.2 + Math.random() * 0.8),
+      from: w * 0.4,
+      to: w * (1.2 + Math.random() * 0.8),
       alpha,
       c,
     });
@@ -287,161 +282,340 @@ class Site {
     this.said = step;
     fire('noise', [{ k, x: this.x, y: this.z, r: 1 }]);
   }
-  private flame(f: T.Group, half: number, thrust: number, sec: number) {
-    f.visible = thrust > 0.02;
-    f.position.y = -half;
-    const k = 0.9 + 0.1 * Math.sin(sec * 61) + 0.07 * Math.sin(sec * 97);
-    f.scale.set(0.8 + thrust * 0.3, Math.max(0.01, thrust * k), 0.8 + thrust * 0.3);
+  private home(f: Flyer) {
+    return f === 'giant' ? GIANT : LIGHT;
   }
+  /** Puts a stage where its flight says, with its flame. `o`: foot of its pad. */
+  private pose(s: Stage, p: Pose, o: readonly [number, number], sec: number, base = 0) {
+    s.g.visible = p.near > 0.02;
+    s.g.position.set(o[0] + p.x, base + p.y, o[1] + p.z);
+    s.g.rotation.z = p.a;
+    s.g.scale.setScalar(Math.max(0.02, p.near));
+    s.fire.visible = p.thrust > 0.02;
+    if (!s.fire.visible) return;
+    s.fire.position.y = -s.half;
+    const low = base + p.y - s.half * Math.cos(p.a),
+      flick = 0.93 + 0.07 * Math.sin(sec * 61) + 0.05 * Math.sin(sec * 97),
+      // The thinner the air, the wider the flame; close to the ground it is stopped by what is below.
+      wide = (0.85 + p.thrust * 0.25) * (1 + clamp(low / 50, 0, 1.8)),
+      long = Math.min(s.long * p.thrust * flick * (1 + clamp(low / 90)), Math.max(0.12, low + 0.02));
+    s.fire.scale.set(wide, long, wide);
+  }
+  private stow(...l: Flyer[]) {
+    for (const f of l)
+      for (const s of this.stages[f]) {
+        s.g.visible = false;
+        s.fire.visible = false;
+      }
+  }
+  private setLegs(out: number) {
+    for (const l of this.legs) l.rotation.x = FOLDED + (OPEN - FOLDED) * ease(out);
+  }
+  /** `flat`: folded back against the wind, 0 when they stick out. */
+  private setFlaps(flat: number) {
+    for (const q of this.flaps) q.o.rotation.y = -q.side * flat * 0.9;
+  }
+  /** How far the jaws stand apart, and how high above their catching place the arms are. */
   private grip(open: number, high: number) {
-    this.arms.g.position.y = TABLE + TALL - 0.3 + high;
-    for (const q of this.arms.l) q.rotation.y = -q.userData.side * open * 0.85;
+    this.arms.position.y = REACH + high;
+    for (const q of this.jaws) q.o.rotation.y = -q.side * open * 0.75;
   }
-  private setShip(x: number, y: number, z: number, a: number, flap: number) {
-    const g = this.second.g;
-    g.visible = true;
-    g.position.set(x, y + SHIP / 2, z);
-    // On its belly, the black side looks down.
-    g.rotation.set(0, 0, -a);
-    for (const q of this.second.flaps) q.rotation.y = q.userData.side * flap * 0.9;
+  /** The tower, from nothing at 0 to its crane at 1. */
+  private raise(grown: number) {
+    const n = Math.round(LEVELS * clamp(grown * 1.05));
+    this.tower.count = n;
+    this.tower.visible = n > 0;
+    this.top.visible = n > 0;
+    this.top.position.y = 0.03 + n * LEVEL;
+    this.mount.visible = grown > 0.2;
+    this.arms.visible = this.link.visible = grown >= 0.95;
   }
-  /** Launches, or launches again for the pleasure of the eye. */
-  go(sec: number, bad: boolean) {
+  /** Starts a scene, or starts it again for the pleasure of the eye. */
+  go(sec: number, code: number) {
+    this.act = flightOf(code);
     this.t0 = sec;
-    this.bad = bad;
     this.puffs = 0;
     this.said = 0;
+    this.scraps.visible = false;
   }
-  /** Between two flights: what stands on the site tells how far the next mission is. */
+  private get long() {
+    const { rocket, end } = this.act;
+    if (rocket === 'stand') return TEST;
+    if (end === 3) return RETURN.end;
+    return end === 2 ? CRAFTS[rocket].fail + 14 : CRAFTS[rocket].end;
+  }
+  /** What deserves to be followed, on the map, and how much the eye should hold to it. Null when nothing flies. */
+  gaze(sec: number): { at: [number, number, number]; hold: number } | null {
+    const t = sec - this.t0,
+      { rocket, end } = this.act;
+    if (this.t0 < 0 || t > this.long || rocket === 'stand') return null;
+    // Comes to the eye slowly, and gives it back slowly.
+    const hold = (from: number, to: number) => ease((t - from) / 4) * (1 - ease((t - to) / 4));
+    if (end === 3) {
+      const p = ship(t);
+      return { at: this.at(LANDING[0] + p.x, SLAB + p.y, LANDING[1]), hold: ease(t / 2.5) * hold(-9, RETURN.end - 4) };
+    }
+    const c = CRAFTS[rocket],
+      o = this.home(rocket),
+      p = gaze(c, end === 2 ? Math.min(t, c.fail) : t),
+      last = end === 2 ? c.fail + 1 : c.way === 'lost' ? c.end : c.end - 4;
+    return { at: this.at(o[0] + p.x, p.y, o[1] + p.z), hold: hold(c.hold, last) };
+  }
+  /** Between two scenes: what stands on the site tells how far the programme is. */
   private rest() {
     const o = S.cities[this.city]?.orbit,
-      ready = o?.cur ? 1 - o.left / MISSIONS[o.cur].days : 0,
-      flew = !!o?.flights,
-      stacked = !!o?.cur && ready > 0.4;
-    this.first.g.visible = flew || (!!o?.cur && ready > 0.1);
-    this.first.g.position.set(0, TABLE + TALL / 2, 0);
-    this.first.g.rotation.set(0, 0, 0);
-    this.first.fire.visible = this.second.fire.visible = this.halo.visible = false;
-    if (stacked) this.setShip(0, TABLE + TALL, 0, 0, 0);
-    else if (flew) this.setShip(PAD[0], 0.16, PAD[1], 0, 0);
-    else this.second.g.visible = false;
-    this.grip(stacked ? 0.35 : 0, stacked ? 0.5 : 0);
+      cur = o?.cur ? MISSIONS[o.cur] : null,
+      ready = o && cur ? 1 - o.left / cur.days : 0,
+      flown = (f: RocketId) => !!o?.done.some((m) => MISSIONS[m].rocket === f),
+      { light, medium, giant } = CRAFTS,
+      big = flown('giant'),
+      still = { a: 0, thrust: 0, near: 1, z: 0 };
+    this.stow('light', 'medium', 'giant');
+    this.jet.visible = this.halo.visible = this.scraps.visible = false;
+    this.raise(
+      big ? 1 : cur?.rocket === 'giant' ? 0.3 + ready * 1.3 : flown('medium') && o?.done.includes('station') ? 0.3 : 0,
+    );
+    // Rockets come out of the hall when most of the work is done.
+    const up = cur && cur.rocket !== 'stand' && ready > 0.45 ? (cur.rocket as Flyer) : null;
+    for (const f of ['light', 'medium'] as const) {
+      const c = CRAFTS[f];
+      this.cradles[f].visible =
+        up === f || (!up && (f === 'medium' ? flown('medium') : flown('light') && !flown('medium')));
+      this.cradles[f].rotation.z = 0;
+      if (up !== f) continue;
+      this.pose(this.stages[f][0], { ...still, x: 0, y: c.table + c.first / 2 }, LIGHT, 0);
+      this.pose(this.stages[f][1], { ...still, x: 0, y: c.table + c.first + c.second / 2 }, LIGHT, 0);
+    }
+    // The first stage that came down on its legs waits there for the next flight of its kind.
+    this.setLegs(up === 'medium' ? 0 : 1);
+    if (up !== 'medium' && flown('medium') && !big)
+      this.pose(this.stages.medium[0], { ...still, x: 0, y: SLAB + LEG + medium.first / 2 }, LANDING, 0);
+    const [first, second] = this.stages.giant;
+    if (big || up === 'giant') this.pose(first, { ...still, x: 0, y: giant.table + giant.first / 2 }, GIANT, 0);
+    this.setFlaps(0);
+    const whole = up === 'giant' && ready > 0.7;
+    if (whole) this.pose(second, { ...still, x: 0, y: giant.table + giant.first + giant.second / 2 }, GIANT, 0);
+    else if (big && !o?.aloft) this.pose(second, { ...still, x: 0, y: SLAB + 0.1 + giant.second / 2 }, LANDING, 0);
+    this.grip(whole ? 0.5 : 0.04, whole ? 0.75 : -0.02);
+    this.link.rotation.y = whole ? 0 : 1.2;
     // A full rocket breathes: the cold tanks vent.
-    if (stacked && ready > 0.75 && Math.random() < 0.05)
-      this.puff(R, TABLE + 1.2 + Math.random(), 0, 0.25, 0, 0.5, 2.5, STEAM, 0.5);
+    if (up && ready > 0.8 && Math.random() < 0.06) {
+      const c = up === 'giant' ? giant : up === 'medium' ? medium : light,
+        [x, z] = this.home(up);
+      this.puff(x + c.r, c.table + c.first * (0.3 + Math.random() * 0.6), z, 0.25, 0, c.r * 2.6, 2.5, STEAM, 0.5);
+    }
   }
   /** Returns the strength of the tremor. */
   update(sec: number): number {
     const t = sec - this.t0;
-    if (this.t0 < 0 || t > FLIGHT.end) {
+    if (this.t0 < 0 || t > this.long) {
       this.t0 = -1;
       this.rest();
       return 0;
     }
-    if (this.bad && t > FLIGHT.fail) return this.burst(t);
-    const b = booster(t),
-      s = ship(t),
-      from = this.puffs / 30;
-    this.first.g.visible = true;
-    this.first.g.position.set(b.x, TABLE + TALL / 2 + b.y, 0);
-    this.first.g.rotation.set(0, 0, b.a);
-    this.flame(this.first.fire, TALL / 2, b.thrust, sec);
-    if (s) {
-      if (s.landing) this.setShip(PAD[0] + s.x, 0.16 + s.y, PAD[1], s.a, s.flap);
-      else {
-        // Both turn around their own middle: the ship has to stay on the axis of the booster below it.
-        const arm = (TALL + SHIP) / 2;
-        this.setShip(s.x - Math.sin(s.a) * arm, TABLE + s.y - arm * (1 - Math.cos(s.a)), 0, 0, 0);
-        this.second.g.rotation.z = s.a;
-      }
-      this.flame(this.second.fire, SHIP / 2, s.thrust, sec);
-    } else this.second.g.visible = false;
-    const home = t - FLIGHT.home;
-    this.grip(
-      t < FLIGHT.hold ? 0.35 * (1 - t / FLIGHT.hold) + t * 0.6 : 1 - ease((home + 0.9) / 0.9),
-      t < FLIGHT.home - 6 ? 0.5 : Math.min(b.y, CATCH),
-    );
-    // Light on the ground when an engine burns close to it.
-    const near = Math.max(b.thrust * clamp(1 - b.y / 3), s?.landing ? s.thrust * clamp(1 - s.y / 3) : 0);
-    this.halo.visible = near > 0.02;
-    this.halo.position.set(s?.landing ? PAD[0] : 0, 0.2, s?.landing ? PAD[1] : 0);
-    (this.halo.material as T.MeshBasicMaterial).opacity = near * (0.4 + 0.06 * Math.sin(sec * 47));
-    // Smoke is thrown at fixed instants of the flight, caught up after a slow image, a bounded number at a time.
-    if (t - from > 0.5) this.puffs = Math.floor((t - 0.5) * 30);
-    for (; this.puffs < t * 30; this.puffs++) this.smoke(this.puffs / 30);
-    if (t > FLIGHT.sep) this.say(1, 'hit');
-    // Faster than sound on the way down: the bang arrives just before the engines.
-    if (t > FLIGHT.home - 4) this.say(2, 'boom');
-    if (t > FLIGHT.flip) this.say(3, 'launch');
-    return t < FLIGHT.sep ? 0.5 * clamp(1 - b.y / 9) * b.thrust : near * 0.25;
-  }
-  private smoke(t: number) {
-    const b = booster(t),
-      s = ship(t);
-    if (t < FLIGHT.hold + 2.2) {
-      // The deluge: water turned to steam rolls away from the table.
-      for (let i = 0; i < 2; i++) this.puff(0, 0.25, 0, 2.6, 0.15 + Math.random() * 0.4, 1.5, 5.5, STEAM);
-    }
-    if (t < FLIGHT.sep) {
-      if (t > FLIGHT.hold + 0.8) this.puff(b.x, TABLE + b.y - 0.9, 0, 0.14, -0.4, 0.75, 6, STEAM, 0.6);
-      return;
-    }
-    if (t < FLIGHT.sep + 0.35) this.puff(b.x, TABLE + b.y + TALL, 0, 1.6, 0, 0.9, 1.8, [1.1, 0.95, 0.85], 0.7);
-    // Cold gas turns the booster around, its engines bring it home.
-    else if (t < FLIGHT.sep + 2 && Math.round(t * 30) % 4 === 0)
-      this.puff(b.x, TABLE + b.y + TALL * 0.9, 0, 1.4, 0.2, 0.4, 0.9, STEAM, 0.6);
-    if (t > FLIGHT.home - 2.4 && t < FLIGHT.home) this.puff(0, 0.3, 0, 2, 0.1, 1.1, 3, STEAM, 0.55);
-    if (t > FLIGHT.home && t < FLIGHT.home + 3 && Math.round(t * 30) % 5 === 0)
-      this.puff(0, TABLE + b.y, 0, 0.3, 0.1, 0.6, 2.5, STEAM, 0.45);
-    if (!s?.landing) return;
-    if (s.a > 1.2 && s.y > 9 && Math.round(t * 30) % 2 === 0)
-      this.puff(PAD[0] + s.x, s.y, PAD[1], 0.2, 0.9, 0.5, 1.2, [1.35, 0.72, 0.42], 0.5);
-    if (s.thrust && s.y < 1.8) this.puff(PAD[0], 0.25, PAD[1], 2.4, 0.08, 1, 3.2, DUST, 0.6);
-  }
-  /** Things go wrong: a ball of fire in the sky, and pieces of steel that rain on the pad. */
-  private burst(t: number): number {
-    const p = booster(FLIGHT.fail),
-      u = t - FLIGHT.fail,
-      y = TABLE + p.y + TALL;
-    this.first.g.visible = this.second.g.visible = this.halo.visible = false;
-    this.grip(1, 0.5);
-    this.say(1, 'boom');
-    if (this.puffs < 1000) {
-      this.puffs = 1000;
-      for (let i = 0; i < 70; i++) {
-        const hot = 0.6 + Math.random() * 0.9;
-        this.puff(
-          p.x,
-          y + (Math.random() - 0.5) * 2,
-          0,
-          2.4,
-          (Math.random() - 0.4) * 3,
-          1.7,
-          4,
-          i % 3 ? [hot, hot * 0.52, hot * 0.2] : [0.36, 0.33, 0.32],
-          0.85,
-        );
-      }
-    }
-    if (u < 3.2 && Math.random() < 0.7) {
-      const a = Math.random() * 6.28,
-        r = u * 0.9 * Math.random();
-      this.puff(
-        p.x + Math.cos(a) * r,
-        Math.max(0.3, y - 1.2 * u * u),
-        Math.sin(a) * r,
-        0.3,
-        -0.8,
-        0.5,
-        2,
-        [0.5, 0.42, 0.38],
-        0.7,
+    // Smoke is thrown at fixed instants of the scene, caught up after a slow image, a bounded number at a time.
+    if (t - this.puffs / 30 > 1.2) this.puffs = Math.floor((t - 1.2) * 30);
+    const from = this.puffs;
+    this.puffs = Math.max(from, Math.floor(t * 30));
+    const steps = Array.from({ length: this.puffs - from }, (_, i) => (from + i) / 30),
+      { rocket, end } = this.act;
+    if (rocket === 'stand') return this.trial(t, sec, steps, end === 2);
+    if (end === 3) return this.comeback(t, sec, steps);
+    const c = CRAFTS[rocket];
+    if (end === 2 && t > c.fail) {
+      const p = booster(c, c.fail),
+        [x, z] = this.home(rocket);
+      this.stow(rocket);
+      return this.burst(
+        t - c.fail,
+        steps.map((q) => q - c.fail),
+        [x + p.x, p.y + c.first / 2, z],
+        c.r * 3.1,
       );
     }
-    return Math.max(0, 0.9 - u);
+    return this.fly(rocket, c, t, sec, steps);
+  }
+  private fly(f: Flyer, c: Craft, t: number, sec: number, steps: number[]) {
+    const [first, second] = this.stages[f],
+      o = this.home(f),
+      b = booster(c, t),
+      s = upper(c, t);
+    this.stow(...FLYERS.filter((q) => q !== f));
+    this.pose(first, b, o, sec);
+    if (s) this.pose(second, s, o, sec);
+    else second.g.visible = false;
+    if (f !== 'giant') {
+      // The cradle leans back just before the clamps let go.
+      this.cradles[f].visible = true;
+      this.cradles[f === 'light' ? 'medium' : 'light'].visible = false;
+      this.cradles[f].rotation.z = 0.24 * ease((t - c.hold + 1) / 1.6);
+      this.setLegs((t - c.home + 3.2) / 2.2);
+    } else {
+      this.raise(1);
+      this.setFlaps(0);
+      this.link.rotation.y = 1.2 * ease(t / 2.2);
+      const near = t - c.home;
+      this.grip(
+        near < -8 ? 0.5 + 0.3 * ease(t / c.hold) : 0.8 * (1 - ease((near + 0.7) / 0.9)) + 0.04,
+        near < -10 ? 0.75 : near < 0 ? HOVER : b.y - c.table - c.first / 2 - 0.02,
+      );
+    }
+    // Light on the ground when an engine burns close to it.
+    const low = b.y - c.first / 2,
+      near = b.thrust * clamp(1 - low / (c.first * 1.6)),
+      big = c.r / 0.321;
+    this.blaze(near, o[0] + b.x, o[1] + b.z, 0.4 + big * 0.9, sec);
+    for (const q of steps) this.smoke(f, c, q, big);
+    if (t > c.sep) this.say(1, 'hit');
+    // Faster than sound on the way down: the bang arrives just before the engines.
+    if (c.way !== 'lost' && t > c.home - 6) this.say(2, 'boom');
+    if (c.way !== 'lost' && t > c.home - 4.6) this.say(3, 'launch');
+    return (t < c.sep ? 0.5 * clamp(1 - low / 22) * b.thrust : near * 0.3) * (0.35 + big * 0.65);
+  }
+  private blaze(k: number, x: number, z: number, wide: number, sec: number) {
+    this.halo.visible = k > 0.02;
+    this.halo.position.set(x, 0.13, z);
+    this.halo.scale.setScalar(wide);
+    (this.halo.material as T.MeshBasicMaterial).opacity = k * (0.42 + 0.06 * Math.sin(sec * 47));
+  }
+  private smoke(f: Flyer, c: Craft, t: number, big: number) {
+    const b = booster(c, t),
+      o = this.home(f),
+      size = 0.55 + big * 1.6,
+      foot = b.y - (c.first / 2) * Math.cos(b.a),
+      X = o[0] + b.x,
+      Z = o[1] + b.z;
+    if (t < c.sep) {
+      // The deluge: water turned to steam rolls away from the table for as long as the flame licks it.
+      if (t < c.hold + 4.5)
+        for (let i = 0; i < (big > 0.9 ? 3 : 1); i++)
+          this.puff(o[0], 0.3, o[1], 1.2 + size * 1.5, 0.15 + Math.random() * 0.4, size * 1.15, 6.5, STEAM);
+      if (t > c.hold + 0.6) {
+        const y = foot - Math.min(foot * 0.7, c.first * 0.8);
+        this.puff(X - (b.x > 1 ? 0.2 : 0), y, Z, 0.12, -0.3, size * 0.62, 7, STEAM, 0.62);
+      }
+      return;
+    }
+    if (t < c.sep + 0.35) this.puff(X, b.y + c.first / 2, Z, 1.8, 0, size * 0.7, 1.8, [1.1, 0.95, 0.85], 0.7);
+    if (c.way === 'lost') return;
+    // Cold gas turns the first stage around, its engines bring it home.
+    if (t < c.sep + 3 && Math.round(t * 30) % 5 === 0) {
+      const up = (c.first / 2) * 0.9;
+      this.puff(X - Math.sin(b.a) * up, b.y + Math.cos(b.a) * up, Z, 1.2, 0.2, size * 0.3, 0.9, STEAM, 0.6);
+    }
+    if (b.thrust && foot < c.table + 4)
+      this.puff(
+        X,
+        Math.max(0.2, foot - 2.4 * big),
+        Z,
+        1 + size,
+        0.1,
+        size * 0.8,
+        3.4,
+        f === 'giant' ? STEAM : DUST,
+        0.55,
+      );
+    if (f === 'giant' && t > c.home && t < c.home + 6 && Math.round(t * 30) % 6 === 0)
+      this.puff(X, foot, Z, 0.3, 0.1, 0.8, 2.8, STEAM, 0.45);
+  }
+  /** Days after its departure, the ship falls flat through the sky, stands up at the last moment and lands. */
+  private comeback(t: number, sec: number, steps: number[]) {
+    const p = ship(t),
+      second = this.stages.giant[1],
+      half = CRAFTS.giant.second / 2,
+      foot = (y: number) => SLAB + y - half;
+    this.rest();
+    this.stages.medium[0].g.visible = false;
+    this.pose(second, { ...p, y: p.y + 0.1 * ease((t - RETURN.flip) / 4) }, LANDING, sec, SLAB);
+    this.setFlaps(p.flap);
+    const near = p.thrust * clamp(1 - foot(p.y) / 6);
+    this.blaze(near, LANDING[0] + p.x, LANDING[1], 1.1, sec);
+    for (const q of steps) {
+      const g = ship(q);
+      if (q > 2 && q < 9 && Math.round(q * 30) % 2 === 0)
+        this.puff(LANDING[0] + g.x, SLAB + g.y, LANDING[1], 0.3, 1.2, 1, 1.3, [1.35, 0.72, 0.42], 0.4);
+      if (g.thrust && foot(g.y) < 3.4) this.puff(LANDING[0] + g.x, 0.25, LANDING[1], 2.6, 0.08, 1.4, 3.4, DUST, 0.6);
+    }
+    if (t > RETURN.flip - 5) this.say(1, 'boom');
+    if (t > RETURN.flip) this.say(2, 'launch');
+    return near * 0.3;
+  }
+  /** Seconds of fire that go nowhere: the engine is tied down. */
+  private trial(t: number, sec: number, steps: number[], bad: boolean) {
+    this.rest();
+    const [x, z] = BENCH;
+    if (bad && t > SNAP)
+      return this.burst(
+        t - SNAP,
+        steps.map((q) => q - SNAP),
+        [x, 0.3, z],
+        0.16,
+      );
+    const on = clamp(t * 1.5) * (1 - ease((t - BURN) / 0.8));
+    this.jet.visible = on > 0.02;
+    this.jet.scale.set(1, (0.78 + 0.05 * Math.sin(sec * 67)) * on, 1);
+    this.blaze(on * 0.7, x, z - 0.8, 0.5, sec);
+    if (on > 0.1)
+      for (const q of steps)
+        if (Math.round(q * 30) % 2 === 0)
+          this.puff(x, 0.32, z - 1.2, 0.35, 1.4 + Math.random() * 0.8, 1, 5, STEAM, 0.6);
+    return on * 0.06;
+  }
+  private m4 = new T.Matrix4();
+  private turnOf = new T.Quaternion();
+  /** Things go wrong, `u` seconds ago: a ball of fire, and pieces of steel that fall as steel falls. `big`: its size. */
+  private burst(u: number, steps: number[], [x, y, z]: [number, number, number], big: number): number {
+    this.jet.visible = this.halo.visible = false;
+    this.say(1, 'boom');
+    const fly = (i: number, q: number): [number, number, number] => {
+      const a = i * 2.399,
+        v = (0.7 + ((i * 37) % 10) * 0.16) * (0.8 + big * 1.6),
+        up = (((i * 53) % 10) * 0.35 + 0.4) * (0.6 + big),
+        // Once on the ground, they stay there.
+        fall = (up + Math.sqrt(up * up + 2 * G * Math.max(0, y - 0.05))) / G,
+        s = Math.min(q, fall);
+      return [x + Math.cos(a) * v * s, Math.max(0.05, y + up * s - (G * s * s) / 2), z + Math.sin(a) * v * s];
+    };
+    this.scraps.visible = true;
+    for (let i = 0; i < SCRAPS; i++) {
+      const p = fly(i, u),
+        down = p[1] <= 0.051,
+        spin = down ? i : u * (3 + (i % 4)) + i,
+        w = (0.1 + (i % 5) * 0.045) * (0.5 + big);
+      this.turnOf.setFromEuler(new T.Euler(down ? 0 : spin, spin * 0.7, down ? 0 : spin * 1.3));
+      this.scraps.setMatrixAt(i, this.m4.compose(new T.Vector3(...p), this.turnOf, new T.Vector3(w, w, w)));
+    }
+    this.scraps.instanceMatrix.needsUpdate = true;
+    for (const q of steps) {
+      if (q < 0.5)
+        for (let i = 0; i < 6; i++) {
+          const hot = 0.6 + Math.random() * 0.9,
+            wide = big * 2.6;
+          this.puff(
+            x,
+            y + (Math.random() - 0.5) * wide,
+            z,
+            1 + wide * 1.3,
+            (Math.random() - 0.4) * (1 + wide * 1.4),
+            0.5 + wide * 0.9,
+            4,
+            i % 3 ? [hot, hot * 0.52, hot * 0.2] : [0.36, 0.33, 0.32],
+            0.85,
+          );
+        }
+      // Each piece trails its own smoke, then burns where it fell.
+      if (q > 0.1 && q < 8) {
+        const i = Math.floor(Math.random() * SCRAPS),
+          p = fly(i, q);
+        this.puff(p[0], p[1], p[2], 0.15, 0.25, 0.25 + big * 0.4, 2.2, [0.42, 0.37, 0.35], 0.65);
+      }
+    }
+    return Math.max(0, 0.9 - u) * (0.4 + big * 0.6);
   }
 }
-/** Every launch site of the region. */
+/** Pull on what falls, in cells per second squared. Softer than life: at the scale of a town, a fall takes its time. */
+const G = 1.6;
+/** Every space centre of the region. */
 export class Sites {
   private l = new Map<string, Site>();
   private last = -9;
@@ -453,13 +627,15 @@ export class Sites {
   private refresh() {
     const seen = new Set<string>();
     for (const b of S.buildings.values()) {
-      if (b.type !== 'spaceport') continue;
+      // Nothing stands on a site before its last step.
+      if (b.type !== 'spaceport' || (b.st === 1 && (!b.site || b.site.k === 'new'))) continue;
       const x = b.x + b.n / 2,
         z = b.y + b.n / 2,
         turn = facing(b, b.n),
-        k = `${b.city},${x},${z},${turn}`;
+        y = this.ground(x, z),
+        k = `${b.city},${x},${z},${turn.toFixed(3)},${y.toFixed(2)}`;
       seen.add(k);
-      if (!this.l.has(k)) this.l.set(k, new Site(this.scene, this.dust, b.city, x, this.ground(x, z), z, turn));
+      if (!this.l.has(k)) this.l.set(k, new Site(this.scene, this.dust, b.city, x, y, z, turn, b.n));
     }
     for (const [k, s] of this.l)
       if (!seen.has(k) && s.t0 < 0) {
@@ -467,9 +643,14 @@ export class Sites {
         this.l.delete(k);
       }
   }
-  launch(x: number, z: number, sec: number, bad: boolean) {
+  launch(x: number, z: number, sec: number, code: number) {
     this.refresh();
-    for (const s of this.l.values()) if (Math.hypot(s.x - x, s.z - z) < 2) return s.go(sec, bad);
+    for (const s of this.l.values()) if (Math.hypot(s.x - x, s.z - z) < 2) return s.go(sec, code);
+  }
+  /** What flies from a site around this point. */
+  gaze(x: number, z: number, sec: number) {
+    for (const s of this.l.values()) if (Math.hypot(s.x - x, s.z - z) < 14) return s.gaze(sec);
+    return null;
   }
   update(sec: number): number {
     if (sec - this.last > 1.5) {

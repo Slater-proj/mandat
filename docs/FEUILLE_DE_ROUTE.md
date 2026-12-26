@@ -216,7 +216,7 @@ Demandé après la 1.8. Chaque ligne part de ce que le jeu fait déjà, pour l'a
 
 ### Grands projets
 - [ ] Merveilles, arme atomique et grande fusée bien plus longues et chères, par étapes : études, essais, construction
-- [ ] Espace : essais moteur au sol, petit lanceur, lanceur moyen, puis la grande fusée ; on lance chaque recherche en cliquant sur le site, avec argent et savants engagés
+- [x] Espace : essais moteur au sol, petit lanceur, lanceur moyen, puis la grande fusée ; on lance chaque recherche en cliquant sur le site, avec argent et savants engagés
 - [ ] Vol complet : séparation en altitude, retour du premier étage, puis retour du vaisseau une fois sa mission finie
 
 ### Fêtes, sorties et célébrités (demandé le 25 décembre)

@@ -1,4 +1,4 @@
-import { AGES, ATOM, ageOf, idx, launchOdds, MISSIONS } from '@mandat/shared';
+import { AGES, ATOM, ageOf, flightOf, idx, launchOdds, MISSIONS } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { absorb, fall, resettle, secede, vacant } from '../src/sim/ages.ts';
 import { detonate, disarm, forge, launch, shieldOf } from '../src/sim/atom.ts';
@@ -161,21 +161,40 @@ describe('conquête spatiale', () => {
     A.money = 1e6;
     expect(startMission(w, A, 'moon', -1).msg).toContain('Après');
     // A pad without staff or current waits, however long.
+    expect(startMission(w, A, 'sputnik', -1).msg).toContain('Après');
+    A.orbit.done.push('bench', 'hop');
     expect(startMission(w, A, 'sputnik', -1).ok).toBe(true);
     pad.on = false;
     for (let d = 0; d < 20; d++) orbitDaily(w, A);
     expect(A.orbit).toMatchObject({ cur: 'sputnik', left: MISSIONS.sputnik.days });
     // Each failure teaches: twelve attempts are plenty.
     pad.on = true;
-    for (let t = 0; t < 12 && !A.orbit.done.length; t++) {
+    for (let t = 0; t < 12 && !A.orbit.done.includes('sputnik'); t++) {
       if (!A.orbit.cur) expect(startMission(w, A, 'sputnik', -1).ok).toBe(true);
       pad.hp = 100;
       for (let d = 0; d < MISSIONS.sputnik.days; d++) orbitDaily(w, A);
       expect(A.orbit.cur).toBe('');
     }
-    expect(A.orbit.done).toEqual(['sputnik']);
+    expect(A.orbit.done).toEqual(['bench', 'hop', 'sputnik']);
     expect(w.firsts.sputnik).toBe(A.name);
     expect(launchOdds(5, 6, 3)).toBeLessThan(1);
+  });
+  it('ramène le vaisseau du géant quelques jours après son départ', () => {
+    const { w, A, put } = region();
+    put(A, 'spaceport');
+    A.orbit.aloft = 2;
+    orbitDaily(w, A);
+    expect(w.fx.some((f) => f.k === 'launch')).toBe(false);
+    orbitDaily(w, A);
+    const f = w.fx.find((q) => q.k === 'launch')!;
+    expect(flightOf((f as { r: number }).r)).toEqual({ rocket: 'giant', end: 3 });
+    expect(A.orbit.aloft).toBe(0);
+  });
+  it('donne aux anciennes parties les étapes ajoutées depuis', () => {
+    const { w, A } = region();
+    A.orbit.done = ['sputnik', 'relay', 'station', 'moon'];
+    const B = deserialize(serialize(w)).cities[A.id];
+    expect([...B.orbit.done].sort()).toEqual(['bench', 'giant', 'hop', 'moon', 'relay', 'sputnik', 'station']);
   });
 });
 describe('mémoire de la guerre', () => {

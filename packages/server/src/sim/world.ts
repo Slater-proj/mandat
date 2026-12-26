@@ -81,6 +81,7 @@ import {
   MAP,
   type Mark,
   MIND_IDS,
+  MISSIONS,
   type MindId,
   type MissionId,
   marvelHours,
@@ -1763,6 +1764,14 @@ export function deserialize(json: string): World {
   if (d.v === 22 && d.cities.some((c: City) => !c.unions)) strikesV22(d);
   d.gatherings ??= [];
   d.hamlets ??= [];
+  for (const c of d.cities as City[]) {
+    c.orbit.aloft ??= 0;
+    // Steps added since: whoever has a satellite once lit an engine on a stand.
+    for (let i = 0; i < c.orbit.done.length; i++) {
+      const d = MISSIONS[c.orbit.done[i]];
+      if ('after' in d && !c.orbit.done.includes(d.after)) c.orbit.done.push(d.after);
+    }
+  }
   d.stars ??= [];
   d.dread ??= 0;
   d.ice ??= 0;
@@ -2163,7 +2172,7 @@ export const cityV8 = () => ({
   forge: 0,
   answer: true,
   pariah: 0,
-  orbit: { done: [], cur: '', left: 0, pal: -1, flights: 0, fails: 0 } as OrbitDTO,
+  orbit: { done: [], cur: '', left: 0, pal: -1, flights: 0, fails: 0, aloft: 0 } as OrbitDTO,
 });
 const noCraft = () => Object.fromEntries(CRAFT_IDS.map((k) => [k, 0])) as Record<CraftId, number>;
 export const playerV8 = () => ({

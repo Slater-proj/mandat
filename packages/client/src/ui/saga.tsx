@@ -7,15 +7,17 @@ import {
   craftLevel,
   ERAS,
   FALLS,
+  flightCode,
   launchOdds,
   MISSION_IDS,
   MISSIONS,
   type MissionId,
+  ROCKET_NAMES,
   SHARE_SPACE,
 } from '@mandat/shared';
 import * as I from 'lucide-preact';
 import { useState } from 'preact/hooks';
-import { cmd, fire, S, setTool } from '../state.ts';
+import { closeInfo, cmd, fire, notify, S, setPanel, setTool } from '../state.ts';
 import type { View } from '../view/view.ts';
 import { Bar, dateOf, dayNow, days, eur, nf, plural, Sec, Switch, since } from './bits.tsx';
 
@@ -121,6 +123,79 @@ export function Era({ c }: { c?: CityDTO }) {
     </>
   );
 }
+type Step = { name: string; cost: number; days: number; mind: number; after?: MissionId };
+/** The last flight, seen again: nothing happens in the town. */
+function replay(c: CityDTO, pad: { x: number; y: number; n: number }, view: View) {
+  const last = c.orbit.done.at(-1);
+  if (!last) return;
+  view.look(pad.x + pad.n / 2, pad.y + pad.n / 2, 24);
+  fire('fx', [{ k: 'launch', x: pad.x + pad.n / 2, y: pad.y + pad.n / 2, r: flightCode(MISSIONS[last].rocket, 1) }]);
+}
+/** On the sheet of the space centre: where the programme is, and the button that starts what comes next. */
+export function Launchpad({ id, view }: { id: number; view: View }) {
+  const b = S.buildings.get(id),
+    c = b?.type === 'spaceport' ? S.cities[b.city] : undefined;
+  if (!b || !c) return null;
+  const o = c.orbit,
+    mind = craftLevel(c.crafts.mind.xp),
+    next = MISSION_IDS.find((k) => {
+      const d: Step = MISSIONS[k];
+      return !o.done.includes(k) && (!d.after || o.done.includes(d.after));
+    }),
+    d: Step | null = next ? MISSIONS[next] : null,
+    able = !!d && (mind >= d.mind || !S.options.progress);
+  return (
+    <Sec t="Programme spatial">
+      {o.cur ? (
+        <Bar
+          label={`${MISSIONS[o.cur].name} : décollage dans ${days(o.left)}`}
+          v={MISSIONS[o.cur].days - o.left}
+          max={MISSIONS[o.cur].days}
+          note={`${o.left} j`}
+        />
+      ) : next && d ? (
+        <p>
+          Prochaine étape : <b>{d.name}</b>. {ROCKET_NAMES[MISSIONS[next].rocket]}, {eur(d.cost)}, {d.days} jours.
+        </p>
+      ) : (
+        <p>Le programme est allé au bout : tout ce qui pouvait voler a volé.</p>
+      )}
+      {o.aloft > 0 && <p>Le vaisseau est en orbite : il revient dans {days(o.aloft)}.</p>}
+      <div class="row">
+        {next && d && c.mine && !o.cur && (
+          <button
+            type="button"
+            class="btn"
+            disabled={!able || c.money < d.cost}
+            onClick={() => cmd({ k: 'orbit', id: next, pal: -1 })}
+          >
+            <I.Rocket size={17} />{' '}
+            {!able ? `Savoir, niveau ${d.mind}` : c.money < d.cost ? 'Pas assez d’argent' : 'Lancer les recherches'}
+          </button>
+        )}
+        {o.done.length > 0 && (
+          <button type="button" class="btn ghost" onClick={() => replay(c, b, view)}>
+            <I.Eye size={17} /> Revoir le vol
+          </button>
+        )}
+        {c.mine && (
+          <button
+            type="button"
+            class="btn ghost"
+            onClick={() => {
+              S.shelf = 3;
+              closeInfo();
+              setPanel('crafts');
+              notify();
+            }}
+          >
+            Voir toutes les étapes
+          </button>
+        )}
+      </div>
+    </Sec>
+  );
+}
 export function Space({ c, view }: { c: CityDTO; view: View }) {
   const o = c.orbit,
     pad = [...S.buildings.values()].find((b) => b.city === c.id && b.type === 'spaceport'),
@@ -151,23 +226,17 @@ export function Space({ c, view }: { c: CityDTO; view: View }) {
       )}
       {pad && (
         <div class="row">
-          <button type="button" class="btn ghost" onClick={() => view.look(pad.x + 2, pad.y + 2, 11)}>
+          <button type="button" class="btn ghost" onClick={() => view.look(pad.x + pad.n / 2, pad.y + pad.n / 2, 24)}>
             <I.Eye size={17} /> Voir le pas de tir
           </button>
-          {o.flights > 0 && (
-            <button
-              type="button"
-              class="btn ghost"
-              onClick={() => {
-                view.look(pad.x + 1, pad.y + 1, 15);
-                fire('fx', [{ k: 'launch', x: pad.x + pad.n / 2, y: pad.y + pad.n / 2, r: 1 }]);
-              }}
-            >
+          {o.done.length > 0 && (
+            <button type="button" class="btn ghost" onClick={() => replay(c, pad, view)}>
               <I.Rocket size={17} /> Revoir le vol
             </button>
           )}
         </div>
       )}
+      {o.aloft > 0 && <p>Le vaisseau est en orbite : il revient dans {days(o.aloft)}.</p>}
       {site && c.mine && !o.cur && (
         <>
           <p>
@@ -204,8 +273,11 @@ export function Space({ c, view }: { c: CityDTO; view: View }) {
                 <b>{d.name}</b>
                 <p>{d.desc}</p>
                 <small>
+                  {ROCKET_NAMES[MISSIONS[k].rocket]}.{' '}
                   {done
-                    ? 'En orbite'
+                    ? k === 'bench'
+                      ? 'Réussis'
+                      : 'Accomplie'
                     : !ready
                       ? `Après : ${MISSIONS[d.after as MissionId].name}`
                       : !able

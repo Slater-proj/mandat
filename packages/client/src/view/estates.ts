@@ -10,8 +10,10 @@ import { aircraft } from './aircraft.ts';
 import { boat } from './boats.ts';
 import * as excavator from './excavator.ts';
 import { PAINT, type Still, still, stillOf } from './fleet.ts';
+import { BENCH, GIANT, LANDING, LIGHT, SLAB, SPAN, TOWER } from './flights.ts';
 import { type P3, rod, skin, slab, turned } from './forge.ts';
 import { navy, port, QUARTER } from './harbours.ts';
+import { stand } from './launchers.ts';
 import { LEISURE } from './leisure.ts';
 import { EARTH } from './lorries.ts';
 import { BUS_BAYS } from './lots.ts';
@@ -2552,63 +2554,194 @@ const PLANS: Record<string, (p: Plot) => void> = {
     p.car(0.2, 0.95, 1.57, '#6b7552').fence(0.22, '#8b979d', [0.1, 0.45]);
   },
   spaceport(p) {
-    const { k, L } = p;
-    p.ground('#a8b98a').flat(0, 0, 2.7, 2.5, '#c9cbc4').flat(-0.9, 1.82, 2.8, 1, ASPH);
-    // The launch table stands in the very middle, on six legs over a steel plate; rocket and arms: see starship.ts.
-    k.cyl(0, 0.02, 0, 0.8, 0.74, 0.06, '#8d938f', 28).box(1.1, 0.02, 0, 1, 0.05, 0.5, '#5a5f60');
-    for (let i = 0; i < 6; i++)
-      k.box(Math.sin(i * 1.047) * 0.27, 0.05, Math.cos(i * 1.047) * 0.27, 0.06, 0.4, 0.06, '#6d767b');
-    k.cyl(0, 0.42, 0, 0.36, 0.36, 0.09, '#4b5358', 24).cyl(0, 0.505, 0, 0.2, 0.2, 0.012, '#1d2124', 20);
-    // Tower: four posts, crossed bracing, and a crane on top.
-    for (let i = 0; i < 12; i++) {
-      const y = 0.08 + i * 0.37;
-      for (const [a, b] of [
-        [-0.17, -0.17],
-        [0.17, -0.17],
-        [-0.17, 0.17],
-        [0.17, 0.17],
-      ])
-        k.box(a - 0.8, y, b, 0.04, 0.37, 0.04, '#59646b');
-      k.box(-0.8, y + 0.35, 0, 0.38, 0.02, 0.38, i % 3 ? '#77838a' : '#a9b3b7');
-    }
-    k.box(-0.62, 4.52, 0, 0.9, 0.08, 0.1, '#59646b').box(-0.8, 4.6, 0, 0.05, 0.35, 0.05, '#59646b');
-    k.box(-0.8, 4.95, 0, 0.07, 0.07, 0.07, RED, 1);
-    // Where the ship comes home: a round pad, two rings.
-    k.cyl(1.55, 0.02, -1.5, 0.78, 0.76, 0.1, '#7b8387', 32).cyl(1.55, 0.12, -1.5, 0.6, 0.6, 0.012, '#f1f3f2', 32);
-    k.cyl(1.55, 0.126, -1.5, 0.53, 0.53, 0.012, '#5d666b', 32).cyl(1.55, 0.133, -1.5, 0.2, 0.2, 0.012, '#f1f3f2', 24);
-    // Assembly hall: tall, blind, with a door for giants.
-    k.box(-1.5, 0.02, -1.6, 1.6, 2.1, 1.5, '#eef0ee')
-      .box(-1.5, 2.12, -1.6, 1.66, 0.06, 1.56, '#9aa3a5')
-      .box(-1.5, 0.02, -1.6, 1.63, 0.14, 1.53, '#8d938f')
-      .box(-1.5, 0.02, -0.84, 0.8, 1.8, 0.02, '#2c3f5c')
-      .box(-2.1, 0.9, -0.845, 0.24, 0.8, 0.02, '#e2543a');
-    // Its steel frame shows on every side, under a band of glass that lets the day in.
-    for (let i = 0; i <= 6; i++) {
-      const u = i / 6 - 0.5;
-      for (const s of [-1, 1]) k.box(-1.5 + s * 0.805, 0.02, -1.6 + u * 1.44, 0.03, 2.1, 0.035, '#c6ccce');
-      k.box(-1.5 + u * 1.56, 0.02, -2.355, 0.035, 2.1, 0.03, '#c6ccce');
-      if (Math.abs(u) > 0.3) k.box(-1.5 + u * 1.56, 0.02, -0.845, 0.035, 2.1, 0.03, '#c6ccce');
-    }
-    k.box(-1.5, 1.86, -1.6, 1.62, 0.13, 1.52, '#6fa7bd', 0.35).box(-1.5, 1.2, -1.6, 1.615, 0.1, 1.515, '#2453a6');
-    // Mission control, fuel spheres, dish.
-    p.block(-1.5, 1.72, 1.2, 0.6, 2, WHITE, '#2c5f8a');
-    for (const [x, z] of [
-      [2, 0.95],
-      [2, 1.6],
-      [1.35, 1.75],
-    ]) {
-      const g = new T.SphereGeometry(0.27, 26, 18);
-      g.translate(x, 0.42, z);
-      k.add(g, WHITE);
-      for (const s of [-0.16, 0.16]) k.box(x + s, 0.02, z, 0.03, 0.3, 0.03, STEEL);
-    }
-    k.dish(-0.2, 0.75, 1.95, 0.42, 0.95, -1.9, WHITE).cyl(-0.2, 0.02, 1.53, 0.1, 0.06, 0.6, STEEL, 8);
-    p.beam([-0.2, 0.63, 1.56], [-0.2, 0.75, 1.93], 0.014, 0.014, '#59636a');
-    k.box(-0.2, 0.73, 1.93, 0.05, 0.05, 0.05, '#39424a');
-    for (let i = 0; i < 5; i++) p.car(-L + 0.5 + i * 0.3, 2.2, 0, p.pick(['#c94f3d', '#3e6ea5', '#e8e6df', '#4a5257']));
-    p.fence(0.14, '#8b979d', [-1, 0.6]);
+    const { k, n, v } = p,
+      from = k.p.length;
+    launchSite(new Plot(k, SPAN, v));
+    // Sites founded before the giant are smaller: all of theirs is, but not their gate nor the cars.
+    if (n !== SPAN) for (let i = from; i < k.p.length; i++) k.p[i] *= n / SPAN;
+    p.fence(0.16, '#8b979d', [0.4 * (n / SPAN), 0.6]);
   },
 };
+/**
+ * Space centre, see `flights.ts` for the places: the giant and its tower in the far corner, small rockets on the left,
+ * the round pad where things come home on the right. What moves, tower and rockets included, is in `starship.ts`.
+ */
+function launchSite(p: Plot) {
+  const { k } = p,
+    CONC = '#c3c3bb',
+    [gx, gz] = GIANT,
+    [lx, lz] = LIGHT,
+    [hx, hz] = LANDING;
+  p.ground('#a8b98a');
+  // Ways between the pads: wide, straight, made for what crawls out of the hall.
+  p.flat(0.4, 1.0, 0.44, 5.9, ASPH).flat(-1.4, 3.0, 4.6, 0.42, ASPH).flat(1.7, 3.0, 2.2, 0.42, ASPH);
+  p.flat(-1.1, -1.62, 2.6, 0.62, CONC).flat(-2.5, -0.5, 0.42, 1.7, ASPH);
+  // The giant: a square of concrete, the foot of the tower, two trenches the water runs away by.
+  p.flat(gx - 0.35, gz, 3.5, 2.5, CONC, 1);
+  k.box(gx + TOWER, 0.02, gz, 1.05, 0.05, 1.05, '#a9a89e');
+  for (const s of [-1, 1]) k.box(gx, 0.026, gz + s * 1.08, 1.9, 0.006, 0.09, '#4d5257');
+  // Where small rockets leave: a table over its flame trench, four masts against lightning.
+  p.flat(lx, lz, 1.9, 1.7, CONC, 1);
+  k.box(lx + 0.62, 0.027, lz, 0.66, 0.005, 0.3, '#54524d').box(lx, 0.026, lz, 0.6, 0.04, 0.6, '#8f8d86');
+  for (const [a, b] of [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ]) {
+    k.box(lx + a * 0.13, 0.06, lz + b * 0.13, 0.05, 0.11, 0.05, '#5b666d');
+    const [x, z] = [lx + a * 0.84, lz + b * 0.74];
+    k.box(x, 0.02, z, 0.09, 0.03, 0.09, '#a9a89e');
+    rod(k, [x, 0.05, z], [x, 3.6, z], 0.022, '#c9d0d2', 0.012, 8);
+    rod(k, [x, 3.6, z], [x, 5.6, z], 0.008, '#e6e9e8', 0.003, 6);
+  }
+  // Home: a round slab with its rings and its cross, a road to fetch what landed.
+  k.cyl(hx, 0.02, hz, 1.02, 1, SLAB - 0.022, '#7b8387', 44);
+  for (const [r, c] of [
+    [0.86, '#f1f3f2'],
+    [0.8, '#5d666b'],
+    [0.32, '#f1f3f2'],
+    [0.27, '#5d666b'],
+  ] as const)
+    k.cyl(hx, SLAB - 0.003, hz, r, r, r > 0.5 ? (r > 0.83 ? 0.002 : 0.003) : r > 0.3 ? 0.004 : 0.005, c, 44);
+  p.flat(1.7, 1.9, 0.4, 1.9, ASPH);
+  stand(k, ...BENCH);
+  assembly(p, -2.62, -2.72);
+  farm(p, 3.3, -2.45);
+  // The deluge has its own tower: a hundred tonnes a second, for ten seconds.
+  turned(
+    k,
+    -0.55,
+    -3.35,
+    [
+      [0.12, 0.02],
+      [0.07, 0.12],
+      [0.06, 1.5],
+      [0.27, 1.86],
+      [0.3, 2.05],
+      [0.24, 2.26],
+      [0.002, 2.34],
+    ],
+    (y) => (y > 1.9 && y < 2.1 ? '#2f5d8f' : '#eef0ee'),
+    28,
+  );
+  ladder(k, -0.55, -3.28, 0.04, 1.4);
+  rod(k, [-0.45, 0.07, -3.35], [gx - 0.2, 0.07, gz - 0.8], 0.035, '#5f8fb0', 0.035, 10);
+  // Tall floodlights on the corners of the big pad.
+  for (const [x, z] of [
+    [gx + 1.25, gz + 1.5],
+    [gx - 1.9, gz + 1.45],
+    [gx + 1.1, gz - 1.6],
+  ]) {
+    rod(k, [x, 0.02, z], [x, 1.7, z], 0.022, '#7f8a90', 0.013, 8);
+    const a = Math.atan2(gx - x, gz - z);
+    k.box(x, 1.66, z, 0.26, 0.16, 0.03, '#4d565c', 0, a);
+    for (let i = 0; i < 6; i++) {
+      const u = ((i % 3) - 1) * 0.08,
+        [c, s] = [Math.cos(a), Math.sin(a)];
+      k.box(
+        x + u * c + 0.018 * s,
+        1.68 + Math.floor(i / 3) * 0.07,
+        z - u * s + 0.018 * c,
+        0.06,
+        0.05,
+        0.006,
+        '#fff3d0',
+        0.9,
+        a,
+      );
+    }
+  }
+  // Mission control: offices, a room of glass that looks at the pads, the ears on the roof and beside.
+  p.block(-2.5, 2.2, 1.9, 0.62, 2, WHITE, '#7c868c');
+  k.box(-1.95, 0.56, 2.2, 0.72, 0.2, 0.56, GLASS, 0.4).box(-1.95, 0.76, 2.2, 0.8, 0.03, 0.64, WHITE);
+  k.box(-2.5, 0.02, 2.53, 0.3, 0.2, 0.06, GLASS, 0.5).box(-2.5, 0.23, 2.58, 0.42, 0.018, 0.18, '#d9702a');
+  for (const [x, z, r, h] of [
+    [-3.55, 1.75, 0.3, 0.5],
+    [-3.55, 2.55, 0.2, 0.36],
+  ] as const) {
+    k.cyl(x, 0.02, z, r * 0.42, r * 0.3, h, '#d6dadb', 16).box(x, h, z, r * 0.4, r * 0.3, r * 0.4, '#8b979d');
+    k.dish(x, h + r * 0.55, z + r * 0.25, r, 0.95, -0.9, WHITE);
+  }
+  p.park(-2.6, 3.5, 2.3, 0.5);
+  p.row(-0.2, 3.75, -1.2, 3.75, 4, 0.9).row(1.2, 3.75, 3.7, 3.75, 8, 1).row(-3.8, -1.4, -3.8, -0.4, 4, 1);
+}
+/** Where rockets are stacked standing: eighty metres of blind steel, a door as tall as the hall, a crane inside. */
+function assembly(p: Plot, x: number, z: number) {
+  const { k } = p,
+    [w, h, d] = [2.1, 5.8, 1.7],
+    front = z + d / 2,
+    side = x + w / 2;
+  clad(k, x, z, w, h, d, '#e6e8e6', '', '#9aa3a5');
+  // The door faces the pads: seven leaves that slide up one after the other.
+  k.box(side + 0.012, 0.02, z + 0.12, 0.03, 5.1, 0.94, '#39444d');
+  for (let i = 0; i < 7; i++) {
+    k.box(side + 0.032, 0.03 + i * 0.725, z + 0.12, 0.014, 0.7, 0.86, i % 2 ? '#51606b' : '#5a6a76');
+    for (const q of [-0.28, 0, 0.28]) k.box(side + 0.041, 0.03 + i * 0.725, z + 0.12 + q, 0.008, 0.7, 0.012, '#46535d');
+  }
+  // Long slits of glass up the street side, stairs outside, and the colours of the programme.
+  for (const u of [-0.72, 0.72]) {
+    k.box(x + u, 0.5, front + 0.004, 0.16, 4.9, 0.012, GLASS, 0.35);
+    for (let i = 1; i < 12; i++) k.box(x + u, 0.5 + i * 0.408, front + 0.012, 0.17, 0.014, 0.008, '#c6ccce');
+  }
+  for (const [y, t, c] of [
+    [3.4, 0.5, '#2f5d8f'],
+    [3.95, 0.14, '#d9702a'],
+  ] as const)
+    k.box(x, y, front + 0.008, 1.1, t, 0.012, c);
+  const g = new T.CircleGeometry(0.3, 40).translate(x, 2.75, front + 0.02);
+  k.add(g, '#2f5d8f').add(new T.RingGeometry(0.33, 0.36, 40).translate(x, 2.75, front + 0.02), '#d9702a');
+  k.add(new T.CircleGeometry(0.1, 28).translate(x + 0.06, 2.8, front + 0.023), '#eef0ee');
+  for (const s of [-0.5, 0, 0.5]) k.vent(x + s, h + 0.03, z - 0.3);
+  k.box(x + 0.3, h + 0.03, z + 0.35, 0.5, 0.2, 0.4, '#cfd4d3');
+  ladder(k, x - 0.35, z - d / 2 - 0.02, 0.04, 1.2, Math.PI);
+  // Offices of the people who draw all this lean against its foot.
+  p.block(x - 0.25, front + 0.3, 1.5, 0.52, 3, '#dfe3e2', '#7c868c');
+}
+/** Cold tanks: lying on their cradles behind a wall, with the frost pipes that lead to the pad. */
+function farm(p: Plot, x: number, z: number) {
+  const { k } = p;
+  p.flat(x, z, 1.1, 2.5, '#b9b8b0', 1);
+  k.rim(x, 0.02, z, 1.1, 2.5, '#a9a89e', 0.09, 0.03);
+  for (let i = 0; i < 3; i++) {
+    const X = x - 0.32 + i * 0.32;
+    turned(
+      k,
+      X,
+      z - 0.55,
+      [
+        [0.13, 0.12],
+        [0.13, 1.25],
+        [0.1, 1.34],
+        [0.05, 1.38],
+        [0.002, 1.39],
+      ],
+      WHITE,
+      26,
+    );
+    k.cyl(X, 0.02, z - 0.55, 0.12, 0.12, 0.1, '#5b666d', 18).cyl(
+      X,
+      0.95,
+      z - 0.55,
+      0.1325,
+      0.1325,
+      0.09,
+      i ? '#5f8fb0' : '#d9702a',
+      26,
+    );
+    rod(k, [X, 0.09, z - 0.42], [X, 0.09, z + 0.1], 0.014, '#d6dadb', 0.014, 8);
+  }
+  for (let i = 0; i < 2; i++) {
+    const Z = z + 0.42 + i * 0.44;
+    rod(k, [x - 0.4, 0.24, Z], [x + 0.4, 0.24, Z], 0.14, WHITE, 0.14, 26);
+    for (const s of [-1, 1]) {
+      ball(k, x + s * 0.4, 0.24, Z, 0.139, WHITE, 0.5);
+      k.box(x + s * 0.24, 0.02, Z, 0.05, 0.13, 0.24, '#8f8d86');
+    }
+  }
+  k.box(x - 0.05, 0.02, z + 0.1, 0.9, 0.05, 0.03, '#8b979d');
+  rod(k, [x - 0.45, 0.09, z + 0.1], [x - 0.85, 0.09, z + 0.1], 0.022, '#d6dadb', 0.022, 8);
+}
 /** Stones a quarry may be cut in. */
 const QUARRY = ['#cfc5ae', '#b9b6ad', '#d8c39c'];
 /** Working face of a quarry: a horseshoe of four benches cut in the rock, sheer faces, dusty treads, drill marks. */

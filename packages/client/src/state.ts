@@ -281,6 +281,8 @@ export const S = {
   later: '',
   /** Craft shown in the tree, and the new level being celebrated. */
   craft: 'build' as CraftId,
+  /** Which tab the panel of crafts opens on, once. */
+  shelf: 0,
   /** Question asked to the digital twin of the city, and its answer. */
   twin: null as { of: string; r: TwinDTO | null } | null,
   glory: null as { k?: CraftId; level: number } | null,
