@@ -169,7 +169,7 @@ Tout se passe chez le joueur ; le serveur ne reçoit qu'un résultat (`earth`, `
 - **Règle.** `sim/marvels.ts` : `holderOf` parcourt bâtiments et projets de toutes les villes. Rien de plus n'est sauvegardé.
 - **Modèles.** `view/skyline.ts` (tours), `view/antiquity.ts` (anciennes), `view/emblems.ts`, dessinés avec les outils de `view/carve.ts` : contours levés en murs, formes au tour, arcs, treillis, toits courbes, falaises. Tout finit dans un `Kit`, comme les autres bâtiments.
 - **Chantier.** `view/rise.ts` coupe le modèle à la hauteur atteinte, en seize étapes au lieu de onze, sous une grue.
-- **Matières.** 12 : marbre et acier polis ; 13 : roche nue (`MATS` dans `view/models.ts`).
+- **Matières.** 12 : marbre et acier polis ; 13 : roche nue (`MATS` dans `view/mats.ts`).
 
 ## La rue et ce qu'on en dit (1.9)
 - **Syndicats et grèves.** `shared/unions.ts` : syndicats, revendications et accords. `sim/unions.ts` les fait naître d'un fait ; `sim/strikes.ts` dit qui est absent (`away`), lu par le travail, les commerces et les services.
@@ -178,6 +178,35 @@ Tout se passe chez le joueur ; le serveur ne reçoit qu'un résultat (`earth`, `
 - **Médias.** `sim/media.ts` tient les titres (`City.press`). `swayed` donne leur effet sur la confiance, `fog` sur les rumeurs, `investigate` mène une enquête jusqu'au scandale. L'enquête en cours n'est envoyée qu'au maire concerné.
 - **Horaires.** `timetable` (`sim/transport.ts`) relève une fois les positions des trains et des avions, puis cherche les départs sans conflit. Le résultat reste valable tant que les lignes ne changent pas.
 - Sauvegarde v22, avec migration (`upgrade22.ts`).
+
+## Un monde qui tient debout (1.9)
+### Le temps et les gens
+- **Une seule horloge.** `shared/wild.ts` donne le rythme (`pace`) et celui du serveur laissé seul (`alone`) ; le ciel, les fiches et les trajets en découlent. Les batailles comptent leurs échanges dans `w.beat`.
+- **Trajets.** Une règle demande `w.onTheWay(id)`, jamais l'état du trajet. `sim/mind.ts` décide, `shared/trades.ts` et `shared/hours.ts` donnent les horaires. Un maire PNJ a son bureau à la mairie (`atDesk`).
+- **Fêtes, sorties, célébrités.** `sim/gatherings.ts`, `sim/outings.ts`, `sim/stars.ts`, `sim/creeds.ts` ; leurs dessins : `view/{fair,stalls,premiere,venues,play}.ts`. Une rue fermée pour une fête arrête tout le monde à sa barrière (`Traffic.shut`).
+- **Pannes.** L'usure des réseaux (`sim/mains.ts`) finit par une fuite ou une coupure (`sim/faults.ts`), réparée par une équipe (`view/repairs.ts`).
+
+### Rien ne se traverse
+- `view/contact.ts` porte la règle : ce qui se dresse dans la rue déclare `userData.hard`, et quiconque est dessiné passe par `feet()`. `view/audit.ts` compte les infractions ; le parcours `solide` échoue s'il en trouve.
+- Les largeurs de la rue sont dans `ACROSS` (`view/kerb.ts`). Un véhicule a sa coque dès le premier instant. Les camions ont tous la même longueur, centrés sur leur place, pour laisser passer une moto entre deux (`trim`, `view/fleet.ts`).
+- Les manœuvres de stationnement sont tracées une fois pour toutes dans `view/manoeuvre.ts`. Un trajet part de la rue de sa place et y finit (`rerouted`). Un camion n'entre que dans une cour assez large (`roomy`) ; mal tourné, il fait le tour du pâté de maisons (`roundBlock`).
+- Aucune voiture n'est dessinée dans un bâtiment : une allée ou des places en reçoivent de vraies.
+
+### Le sol
+- **Niveaux.** Un bâtiment est au niveau de la rue de sa façade (`frontOf`, le même calcul des deux côtés du réseau). `view/grade.ts` rend le sol, le tablier et les plateformes (`pads`) ; `Ways.hold` retient par un mur ce qui dépasse.
+- **Ports.** `shared/harbour.ts` choisit le côté du quai : eau profonde devant, terre derrière. Le port se tient juste au-dessus de l'eau et sa rue descend vers lui. `sim/seaways.ts` trace la route des navires et leur donne un créneau : deux navires n'ont jamais le même poste. `view/helm.ts` les fait partir de côté puis tourner dans le bassin ; `view/ships.ts` et `view/harbours.ts` les dessinent.
+- **Falaises.** `geography.ts` (`cliffs`) les taille avec ses propres dés, dans les nouvelles parties seulement. Les éboulis et les aiguilles à leur pied ne sont que du dessin (`fallen`).
+- **Travaux à la main.** Ce que creusent les engins est `w.digs`, seize mesures par case, par-dessus le relief. `drive/frame.ts` : un bâtiment devant un engin est fait de blocs dont la solidité est en kilojoules. Le client mesure le travail (`view/chores.ts`), le serveur le borne (`sim/hands.ts`).
+- **Chantiers.** `view/rise.ts` élève un bâtiment étape par étape ; rien n'y pousse avant la dernière. `view/gangers.ts` dit qui fait quoi, `view/gestures.ts` donne les gestes en centimètres, `view/handtools.ts` dessine l'outil avec les mêmes nombres.
+
+### Le dessin
+- `view/masonry.ts` (murs, fenêtres, corniches), `view/forge.ts` (métal, tubes, pièces tournées), `view/sculpt.ts` (formes lisses), `view/sheds.ts` (industrie) et `view/waterworks.ts` (échelles, garde-corps, bassins) servent à tous les modèles. `view/mats.ts` associe une couleur à sa matière et ne dépend de personne.
+- Les matières suivent la surface : une pièce ronde donne son axe à `view/wrap.ts`. Tuiles et ardoises ne vont que sur des pentes.
+- Neige et roche des hauteurs sont décidées dans le shader, par l'altitude et la pente, à partir de la même `snowline` que les règles.
+- Toute matière éclairée lit les lampadaires par `view/streetlight.ts`. La couleur d'un reflet se règle deux fois dans Three.js (`SUNLIT`, `view/real.ts`).
+
+### Deux langues
+Les textes sont écrits en français dans le code et traduits dans `client/src/lang/en.json`. `npm run langue` échoue s'il en manque un ; la CI le lance.
 
 ### Pourquoi pas un grand modèle pour chaque habitant ?
 Trois mille habitants prennent des dizaines de milliers de décisions par jour de jeu. Un petit réseau répond en microsecondes ; un modèle de langage, en secondes. Le grand modèle est donc placé là où il est bon : une question rare, générale, où les mots comptent. Les calculs répétés (déplacements, batailles) restent à des méthodes rapides et vérifiables.

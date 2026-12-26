@@ -8,10 +8,11 @@ Simulateur de ville persistant. Le serveur fait vivre 4 villes et jusqu'à 3 000
 - `npm run lint`, `npm run typecheck` puis `npm test` : à passer avant de conclure (`npm run format` corrige la mise en forme)
 - `npm run sim -- --years 6 --every 2 --seed 7 --news` : simulation sans interface, **obligatoire après tout changement d'équilibrage** (essayer 3 graines, `--check` pour un verdict)
 - `npm run entrainer -- --years N --seeds N` : réentraîne le réseau de départ, **obligatoire si les entrées ou sorties de `brain.ts` changent**
-- `npm run build` puis `npm run e2e -- bureau`, `mobile`, `dieu`, `civique`, `histoire`, `economie` ou `mains` : vrai navigateur, captures dans `screenshots/`
+- `npm run build` puis `npm run e2e -- bureau`, `mobile`, `dieu`, `civique`, `histoire`, `economie`, `mains` ou `solide` : vrai navigateur, captures dans `screenshots/`
 - `npm run manoeuvres` : entraîne et mesure le général PNJ, après un changement de `tactics.ts` ou des unités
 - `npx tsx packages/server/src/tools/scene.ts <dossier> --war` : ville prête, avec un siège en cours
 - `npm run gestes` : souris et tactile
+- `npm run langue` : échoue si un texte français n'a pas son texte anglais dans `packages/client/src/lang/en.json`
 - `mandat.bat` ou `npm run jouer` : lancement sans Docker (`scripts/start.mjs`)
 
 ## Où est quoi
@@ -21,6 +22,8 @@ Simulateur de ville persistant. Le serveur fait vivre 4 villes et jusqu'à 3 000
 - `packages/server/src/` : `game.ts` (temps réel, joueurs), `store.ts` (sauvegardes), `admin.ts` (console), `registry.ts` (exclusions, liste d'invités), `dto.ts` (ce que voit le client), `census.ts` (statistiques à la demande), `talk.ts` (conversations, modèle local facultatif), `web.ts` (fichiers, sécurité, export et import), `advisor.ts` (conseil par modèle de langage, facultatif, hors simulation), `twin.ts` (essai d'une décision sur des copies du monde), `tools/train.ts`, `tools/scene.ts` (ville prête pour les tests navigateur).
 - `packages/client/src/drive/` : physique des prises en main, sans dessin (`controls` table des commandes, `specs`, `body`, `vehicle`, `engine`, `tools`, `soil`, `bulk`, `plants`, `car`, `power`).
 - `packages/client/src/view/` : Three.js. Prise en main : `pilot.ts` (chef d'orchestre), `yard.ts` et `site.ts` (chantier), `rigs.ts` et `shop.ts` (engins), `saloon.ts`, `cycle.ts` (voiture, deux-roues, bus), `cast.ts` (corps scannés), `real.ts` (matières photographiées), `scenery.ts` (herbe et feuilles), `round.ts` (relief arrondi), `fighter.ts`, `squad.ts`, `arms.ts` (combat). `grade.ts` (terrassement), `build.ts` (bâtiments procéduraux), `forms.ts` (variantes de bâtiments), `vacant.ts` (terrains vides), `models.ts` et `places.ts` (équipements), `wonders.ts` (monuments), `skyline.ts`, `antiquity.ts` et `emblems.ts` (merveilles, dessinées avec `carve.ts`), `look.ts` (sol, eau, finition), `gale.ts` (trombe, ouragan, foudre), `mist.ts`, `streams.ts`, `life.ts` (animaux, bateaux, armées), `estates.ts` (grands équipements), `troops.ts`, `placing.ts` (surlignage de pose), `ruins.ts` et `crumble.ts` (destructions), `dust.ts` (fumée), `flora.ts` et `grown.ts` (végétation), `rockets.ts` (missiles), `starship.ts` (vol spatial), `gale.ts` (ouragan, tornade), `parade.ts`, `fray.ts`, `heap.ts`, `crew.ts`, `slogans.ts` (cortèges, émeutes, barricades, reporters, pancartes), `traffic.ts` (véhicules, trains, tramways, avions), `routing.ts` (aide au tracé d'une ligne), `works.ts` (modèles des réseaux), `elements.ts` (feu et précipitations), `sound.ts` (ambiance sonore). `ui/` : Preact (`lobby`, `desk`, `home`, `world`, `panels`, `sky`, `life`, `power`, `civic`, `quest`, `command` pour l'armée, `regime`, `crafts`, `saga`, `trade` (marché, gisements, contrats), `alert` (catastrophes, ultimatums), `twin`, `face` pour les portraits). `state.ts` : état et réseau.
+
+Les modules de la version 1.9 (horaires, contacts, ports, falaises, chantiers, gestes, matières) sont présentés par thème dans `docs/ARCHITECTURE.md`, « Un monde qui tient debout ». Chaque fichier commence par une phrase qui dit son rôle.
 
 ## Règles à ne pas casser
 
@@ -33,6 +36,9 @@ Simulateur de ville persistant. Le serveur fait vivre 4 villes et jusqu'à 3 000
 7. Coût visé : un tick moyen sous 2 ms pour 3 000 habitants. Pas de parcours de tous les habitants dans une boucle d'habitants.
 8. Un modèle de langage ne reçoit que des chiffres (jamais un nom ni une conversation si le service est en ligne), et n'agit que par `apply()`. Le jeu marche pareil sans lui.
 9. Projets GPL (Micropolis, OpenTTD, Cytopia) : inspiration seulement, ne jamais copier leur code ni leurs images.
+
+10. Rien ne traverse rien : ce qui se dresse dans la rue déclare `userData.hard`, ce qui marche passe par `feet()`. Le parcours `solide` le vérifie.
+11. Un nouveau texte français a sa traduction anglaise.
 
 ## Méthode
 
