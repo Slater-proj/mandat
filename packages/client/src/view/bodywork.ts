@@ -74,6 +74,40 @@ export function wheel(k: Kit, w: number, z: number, r: number, wide = 0.02) {
     k.add(g.translate(w + s * h * 0.8, r, z), RIM);
   }
 }
+/** Wheel of a lorry: a steel rim held by its nuts, bulging in front, sunk between twin tyres at the back (`twin`). */
+export function hub(k: Kit, w: number, z: number, r: number, twin = false, wide = twin ? 0.028 : 0.022) {
+  const s = Math.sign(w) as 1 | -1,
+    h = wide / 2,
+    GREY = '#c3c9cc',
+    at = (q: number, o: number, c?: Cover) => ({ at: [r * q, h * o] as [number, number], c }),
+    face = twin ? 0.1 : 0.98;
+  spin(
+    k,
+    ...([w, r, z, s] as const),
+    [
+      at(0.55, -0.9),
+      at(0.94, -1, TYRE),
+      at(1, -0.8, TYRE),
+      at(1, 0.8, TYRE),
+      at(0.95, 0.98, TYRE),
+      at(0.7, 0.98, TYRE),
+      at(0.67, 1.02, GREY),
+      at(0.61, 0.94, GREY),
+      at(0.58, twin ? 0.2 : 0.62, '#8d959a'),
+      at(0.44, face, GREY),
+      at(0.27, face, GREY),
+      at(0.24, face + (twin ? 0.62 : 0.26), '#aeb5b9'),
+      at(0.16, face + (twin ? 0.74 : 0.36), '#aeb5b9'),
+      at(0, face + (twin ? 0.74 : 0.36), DARK),
+    ],
+    24,
+  );
+  for (let i = 0; i < 8; i++) {
+    const g = new T.BoxGeometry(wide * 0.1, r * 0.075, r * 0.075);
+    g.translate(0, r * 0.355, 0).rotateX((i * Math.PI) / 4);
+    k.add(g.translate(w + s * h * (face + 0.06), r, z), '#7d858a');
+  }
+}
 /** The same wheel seen from above the roofs: tyre, wall, rim. */
 export function disc(k: Kit, w: number, z: number, r: number, wide = 0.02, seg = 12) {
   const h = wide / 2;
@@ -122,11 +156,13 @@ function axles(
   R: number,
   sill: number,
   close: boolean,
+  heavy = false,
 ) {
   for (const z of wheels)
     for (const s of [-1, 1]) {
       well(k, (q) => wide(q) - 0.0006, s as 1 | -1, z, r, R, sill, 0.024, close ? 12 : 6);
-      if (close) wheel(k, s * (flank - 0.0125), z, r);
+      if (close && heavy) hub(k, s * (flank - 0.0125), z, r);
+      else if (close) wheel(k, s * (flank - 0.0125), z, r);
       else disc(k, s * (flank - 0.0125), z, r);
     }
 }
@@ -345,6 +381,8 @@ export interface Pod {
   /** Heights between which the lamps are, front and back. Nothing at the back of a cab. */
   lamps: [number, number];
   tail?: [number, number];
+  /** Rims of a lorry. */
+  heavy?: boolean;
 }
 export function pod(k: Kit, p: Pod, close = false) {
   const from = p.top[0][0],
@@ -432,6 +470,6 @@ export function pod(k: Kit, p: Pod, close = false) {
       p.sill,
     ),
   );
-  axles(k, p.half, girth(hull, p.sill), p.wheels, p.r, R, p.sill, close);
+  axles(k, p.half, girth(hull, p.sill), p.wheels, p.r, R, p.sill, close, p.heavy);
   if (span <= 0) throw new Error('windows upside down');
 }

@@ -3,7 +3,9 @@
  * stations according to how close one looks. White takes the colour of the instance.
  */
 import * as T from 'three';
-import { bend, disc, type Pod, plate, pod, type Shape, wheel } from './bodywork.ts';
+import { bend, plate, pod, type Shape } from './bodywork.ts';
+import { soft } from './forge.ts';
+import { LORRIES, rig } from './lorries.ts';
 import { Kit } from './models.ts';
 
 const GLASS = '#22303c',
@@ -11,20 +13,6 @@ const GLASS = '#22303c',
   RIM = '#b4bbc0';
 /** Set while a model is made for close views: same car, finer hands (see bodywork.ts). */
 let fine = false;
-function wheels(k: Kit, w: number, z: number[], r: number) {
-  if (fine) {
-    for (const Z of z)
-      for (const s of [-1, 1]) {
-        wheel(k, s * (w - 0.001), Z, r);
-      }
-    return;
-  }
-  for (const Z of z) for (const s of [-1, 1]) disc(k, s * w, Z, r, 0.022);
-}
-/** Lamps at the back of an open bed. They only shine at night. */
-function tails(k: Kit, x: number, y: number, z: number, w = 0.021) {
-  for (const s of [-1, 1]) k.box(s * x, y, z, w, 0.01, 0.005, '#d8281f', 0.7);
-}
 /** Mirrors of whatever is too tall for a mirror inside. */
 function mirrors(k: Kit, x: number, y: number, z: number) {
   for (const s of [-1, 1])
@@ -164,7 +152,7 @@ function box(k: Kit, long: number, tall: number, c: string, cab = 0.05) {
     // The sliding door on its rail, wipers, hinges.
     k.box(s * h, 0.068, -f * 0.2, 0.0012, 0.0016, long * 0.36, DARK);
     k.box(s * h * 0.3 - 0.006, 0.0815, f - cab * 0.55 + 0.0035, 0.036, 0.0012, 0.0016, DARK, 0, 0.1);
-    for (const y of [0.05, tall - 0.026]) k.box(s * (h - 0.004), y, -f - 0.001, 0.008, 0.007, 0.004, RIM);
+    for (const y of [0.05, tall - 0.026]) k.box(s * (h - 0.026), y, -f - 0.0006, 0.008, 0.006, 0.003, RIM);
   }
   k.box(0, 0.019, -f - 0.001, h * 1.8, 0.01, 0.008, DARK);
   plate(k, 0.031, f + 0.0004, 1);
@@ -198,9 +186,19 @@ export function utility(
 ) {
   set(k, x, 0.02, z, ry, long / 0.29, () => {
     box(k, 0.29, 0.128, c);
-    for (const s of [-1, 1]) k.box(s * 0.0648, 0.05, -0.035, 0.004, 0.016, 0.205, band);
+    // Bands along the flank, stopped where the arch of the back wheel begins.
+    for (const s of [-1, 1])
+      k.box(s * 0.0648, 0.062, -0.035, 0.004, 0.009, 0.2, band).box(
+        s * 0.0648,
+        0.047,
+        0.002,
+        0.004,
+        0.008,
+        0.118,
+        band,
+      );
     k.box(0, 0.026, -0.1455, 0.004, 0.094, 0.002, DARK);
-    if (blue) k.box(0, 0.128, 0.035, 0.09, 0.012, 0.018, '#4aa3ff', 1);
+    if (blue) lightbar(k, 0.128, 0.035, 0.048);
   });
 }
 /** Town bus: a raked windscreen, panes from end to end, two doors on the kerb side. */
@@ -234,45 +232,15 @@ export function coach(k: Kit, c = '#2a9d8f') {
   k.box(0, 0.161, -0.07, 0.085, 0.014, 0.16, '#c9d0d2').box(0, 0.144, f - 0.0165, 0.1, 0.012, 0.004, '#ffc861', 1);
   mirrors(k, h + 0.004, 0.118, f - 0.01);
 }
-/** Cab forward: one tall pane in front, a window in each door. */
-const CAB: Pod = {
-  top: [
-    [0.108, 0.148],
-    [0.172, 0.148],
-    [0.186, 0.138],
-    [0.2005, 0.088],
-    [0.206, 0.05],
-  ],
-  ...{ half: 0.068, sill: 0.02, belt: 0.09, lintel: 0.134, paint: '#ffffff', panes: [], door: 0.124, screen: 0.088 },
-  ...{ wheels: [0.15], r: 0.03, lamps: [0.036, 0.047] },
-};
-/** Fire engine: cab, lockers with their shutters, and the ladder on the roof. */
-export function engine(k: Kit) {
-  k.box(0, 0.026, -0.01, 0.1, 0.018, 0.4, DARK);
-  pod(k, { ...CAB, half: 0.072, paint: '#d63427' }, fine);
-  mirrors(k, 0.076, 0.104, 0.188);
-  k.box(0, 0.044, -0.06, 0.146, 0.104, 0.29, '#d63427').box(0, 0.066, 0, 0.1475, 0.012, 0.39, '#f3efe6');
-  for (const s of [-1, 1]) {
-    for (let i = 0; i < 3; i++) k.box(s * 0.073, 0.082, -0.155 + i * 0.088, 0.003, 0.056, 0.074, '#b9c0c4');
-    k.box(s * 0.024, 0.16, -0.03, 0.006, 0.008, 0.38, '#d5d9da');
-  }
-  for (let i = 0; i < 9; i++) k.box(0, 0.161, -0.2 + i * 0.043, 0.048, 0.005, 0.006, '#d5d9da');
-  k.box(0, 0.148, -0.16, 0.05, 0.012, 0.03, '#8b979d').box(0, 0.142, 0.13, 0.11, 0.014, 0.02, '#4aa3ff', 1);
-  wheels(k, 0.064, [-0.125], 0.03);
-  tails(k, 0.056, 0.05, -0.2065);
+/** Blue lamps in their bar across a roof. `half`: half its width. */
+function lightbar(k: Kit, y: number, z: number, half: number) {
+  soft(k, 0, y, z, half * 2, 0.004, 0.017, DARK, 0.0015);
+  for (const s of [-1, 1]) soft(k, s * half * 0.66, y + 0.003, z, half * 0.62, 0.0085, 0.014, '#3f93ff', 0.0035, 1);
+  k.box(0, y + 0.004, z, half * 0.6, 0.005, 0.012, '#dfe5e8', 0.3);
 }
-const beacon = (k: Kit, y: number, z: number, c: string) => k.box(0, y, z, 0.05, 0.011, 0.014, c, 1);
 type Model = (k: Kit) => void;
-/** Chassis and cab of a lorry, cab forward. White takes the colour of the company. */
-export function truck(k: Kit, paint = '#ffffff') {
-  k.box(0, 0.026, -0.02, 0.09, 0.018, 0.42, DARK);
-  pod(k, { ...CAB, paint }, fine);
-  mirrors(k, 0.072, 0.104, 0.188);
-  wheels(k, 0.06, [-0.17, -0.106], 0.03);
-  tails(k, 0.05, 0.04, -0.234);
-}
-/** What a tipper carries, unless its owner says otherwise. */
-export const EARTH = '#7d7468';
+/** Chassis and cab of a lorry. White takes the colour of the company. */
+export const truck = (k: Kit, paint = '#ffffff') => rig(k, paint, fine);
 /** Lorry of the army engineers: tool lockers, spare timber, and a folding crane behind the cab. */
 export function sapper(k: Kit) {
   const OLIVE = '#6b7552',
@@ -375,85 +343,20 @@ const MODELS = {
     k.box(0, 0.142, -0.075, 0.05, 0.01, 0.045, '#cfd4d6').box(0, 0.142, 0.0, 0.07, 0.004, 0.055, '#24405e');
     k.box(0, 0.05, -0.139, 0.05, 0.03, 0.006, '#5b6167');
   },
-  // Lorries: the same cab, in the colours of the company, and a body for each trade.
-  lorry: (k) => {
-    truck(k);
-    k.box(0, 0.046, -0.068, 0.142, 0.124, 0.33, '#e9e4d8').box(0, 0.17, -0.068, 0.134, 0.006, 0.322, '#d8d2c2');
-    for (let i = 0; i < 5; i++) k.box(0, 0.046, -0.21 + i * 0.071, 0.1445, 0.1245, 0.005, '#c9c2b0');
-    // Name of the company along the sheet.
-    for (const s of [-1, 1]) k.box(s * 0.0725, 0.078, -0.068, 0.002, 0.044, 0.25, '#ffffff');
-  },
-  tipper: (k) => {
-    truck(k);
-    k.box(0, 0.044, -0.068, 0.12, 0.012, 0.32, '#59636a');
-    for (const s of [-1, 1]) {
-      k.box(s * 0.066, 0.056, -0.068, 0.008, 0.07, 0.32, '#ffffff');
-      for (let i = 0; i < 6; i++) k.box(s * 0.071, 0.056, -0.21 + i * 0.057, 0.005, 0.068, 0.008, '#8b9298');
-    }
-    k.box(0, 0.056, 0.092, 0.138, 0.094, 0.008, '#ffffff').box(0, 0.056, -0.228, 0.138, 0.07, 0.008, '#8b9298');
-    // Gravel, heaped a little unevenly.
-    const g = new T.SphereGeometry(1, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2),
-      p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const [X, Y, Z] = [p.getX(i), p.getY(i), p.getZ(i)],
-        square = Math.max(Math.abs(X), Math.abs(Z)) / Math.hypot(X, Z) || 1,
-        n = 1 + 0.1 * Math.sin(X * 7 + Z * 5) * Math.cos(Z * 9);
-      p.setXYZ(i, (X / square) * 0.0615, 0.108 + Y * 0.03 * n, -0.068 + (Z / square) * 0.155);
-    }
-    g.computeVertexNormals();
-    k.add(g, EARTH);
-  },
-  tanker: (k) => {
-    truck(k);
-    const g = new T.CylinderGeometry(0.056, 0.056, 0.32, 14);
-    g.rotateX(Math.PI / 2);
-    g.scale(1.18, 1, 1);
-    g.translate(0, 0.106, -0.068);
-    k.add(g, '#e6eaec');
-    for (const z of [-0.2, -0.068, 0.064]) {
-      const r = new T.CylinderGeometry(0.0575, 0.0575, 0.01, 14);
-      r.rotateX(Math.PI / 2);
-      r.scale(1.18, 1, 1);
-      r.translate(0, 0.106, z);
-      k.add(r, '#ffffff');
-      k.box(0, 0.16, z, 0.03, 0.01, 0.03, '#59636a');
-    }
-    k.box(0, 0.163, -0.068, 0.034, 0.003, 0.29, '#8b9298').box(0, 0.085, -0.2295, 0.03, 0.02, 0.003, '#f08a24');
-    for (const s of [-1, 1]) k.box(s * 0.045, 0.042, -0.068, 0.02, 0.02, 0.24, '#59636a');
-  },
-  logger: (k) => {
-    truck(k);
-    k.box(0, 0.044, -0.068, 0.1, 0.012, 0.33, '#39424a');
-    for (const z of [-0.2, -0.09, 0.03])
-      for (const s of [-1, 1]) k.box(s * 0.064, 0.05, z, 0.006, 0.1, 0.008, '#59636a');
-    k.box(0, 0.05, 0.095, 0.13, 0.11, 0.006, '#59636a');
-    const bark = ['#7a5a3c', '#84664a', '#6f5238', '#8d6d4c'];
-    let n = 0;
-    for (const [y, l] of [
-      [0.07, [-0.044, -0.015, 0.015, 0.044]],
-      [0.096, [-0.03, 0, 0.03]],
-      [0.121, [-0.015, 0.016]],
-    ] as [number, number[]][])
-      for (const x of l) {
-        const log = new T.CylinderGeometry(0.0145, 0.0135, 0.31 + (n % 3) * 0.012, 14, 1, true);
-        log.rotateX(Math.PI / 2);
-        log.translate(x, y, -0.072);
-        k.add(log, bark[n++ % 4]);
-        k.add(new T.CircleGeometry(0.0135, 14).rotateY(Math.PI).translate(x, y, -0.2275 - (n % 3) * 0.001), '#d9b98a');
-      }
-  },
+  // Lorries are drawn in lorries.ts.
+  lorry: (k) => LORRIES.lorry(k, fine),
+  tipper: (k) => LORRIES.tipper(k, fine),
+  tanker: (k) => LORRIES.tanker(k, fine),
+  logger: (k) => LORRIES.logger(k, fine),
   carrier: (k) => {
-    truck(k);
-    for (const y of [0.044, 0.118]) k.box(0, y, -0.068, 0.13, 0.006, 0.34, '#59636a');
-    for (const z of [-0.23, -0.068, 0.09])
-      for (const s of [-1, 1]) k.box(s * 0.064, 0.044, z, 0.007, 0.08, 0.01, '#ffffff');
+    LORRIES.decks(k, fine);
     const tint = ['#a8322b', '#2f4f80', '#e4e6e6', '#3b4046'];
     // New cars, the same as on the roads.
     [
-      [0.05, -0.158],
-      [0.05, 0.012],
-      [0.124, -0.158],
-      [0.124, 0.012],
+      [0.062, -0.152],
+      [0.062, 0.02],
+      [0.1255, -0.152],
+      [0.1255, 0.02],
     ].forEach(([y, z], i) => {
       const from = k.c.length;
       set(k, 0, y - 0.003, z, 0, 0.7, () => bend(k, i % 3 ? hatch : sedan, false, false));
@@ -463,59 +366,12 @@ const MODELS = {
         if (k.c[j] > 0.98 && k.c[j + 2] > 0.98) k.c.splice(j, 3, c.r, c.g, c.b);
     });
   },
-  // Concrete: a drum with its spiral in the colours of the firm, the hopper above, the chute behind.
-  mixer: (k) => {
-    truck(k);
-    k.box(0, 0.044, -0.068, 0.1, 0.014, 0.33, '#39424a');
-    const turn = (g: T.BufferGeometry) => {
-        g.rotateX(Math.PI / 2 - 0.16);
-        g.translate(0, 0.116, -0.062);
-        return g;
-      },
-      ring = (y: number, r: number, R: number, h: number) => {
-        const g = new T.CylinderGeometry(R, r, h, 14, 1, true);
-        g.translate(0, y, 0);
-        return turn(g);
-      };
-    k.add(ring(0.075, 0.062, 0.045, 0.07), '#e6e2d8')
-      .add(ring(0, 0.064, 0.062, 0.08), '#e6e2d8')
-      .add(ring(-0.085, 0.032, 0.064, 0.09), '#e6e2d8');
-    for (const [y, r] of [
-      [0.07, 0.056],
-      [0.02, 0.0655],
-      [-0.03, 0.0655],
-      [-0.075, 0.052],
-    ])
-      k.add(ring(y, r, r * 0.985, 0.014), '#ffffff');
-    k.box(0, 0.05, 0.075, 0.06, 0.075, 0.016, '#59636a').box(0, 0.05, -0.185, 0.09, 0.062, 0.012, '#59636a');
-    k.box(0, 0.158, -0.212, 0.056, 0.026, 0.034, '#8b9298')
-      .box(-0.024, 0.1, -0.215, 0.006, 0.06, 0.008, '#59636a')
-      .box(0.024, 0.1, -0.215, 0.006, 0.06, 0.008, '#59636a')
-      .box(0, 0.066, -0.236, 0.03, 0.052, 0.01, '#8b9298');
-    k.box(0.05, 0.05, 0.088, 0.03, 0.04, 0.026, '#cfd6da');
-  },
-  // Beams and planks strapped on an open bed, with a small crane behind the cab.
-  flatbed: (k) => {
-    truck(k);
-    k.box(0, 0.044, -0.068, 0.134, 0.012, 0.33, '#6b5a45').box(0, 0.056, 0.094, 0.13, 0.07, 0.008, '#ffffff');
-    for (const s of [-1, 1]) k.box(s * 0.066, 0.048, -0.068, 0.005, 0.016, 0.33, '#ffffff');
-    for (const x of [-0.042, -0.014, 0.014, 0.042])
-      k.box(x, 0.058, -0.075, 0.02, 0.004, 0.3, '#a4532f')
-        .box(x, 0.062, -0.075, 0.005, 0.014, 0.3, '#a4532f')
-        .box(x, 0.076, -0.075, 0.02, 0.004, 0.3, '#b9623a');
-    for (const [y, w] of [
-      [0.081, 0.09],
-      [0.09, 0.09],
-      [0.099, 0.074],
-    ])
-      k.box(0, y, -0.085, w, 0.008, 0.24, y > 0.095 ? '#d8b071' : '#c99f5f');
-    for (const z of [-0.17, 0.0]) k.box(0, 0.058, z, 0.102, 0.051, 0.006, '#f0a92e');
-    k.box(0, 0.056, 0.078, 0.02, 0.1, 0.02, '#f0a92e').box(0.03, 0.146, 0.06, 0.075, 0.014, 0.016, '#f0a92e');
-  },
+  mixer: (k) => LORRIES.mixer(k, fine),
+  flatbed: (k) => LORRIES.flatbed(k, fine),
   police: (k) => {
     motor(k, hatch);
     for (const s of [-1, 1]) k.box(s * 0.0638, 0.042, 0, 0.0022, 0.012, 0.094, '#1f4fa3');
-    beacon(k, 0.113, -0.04, '#3f8cff');
+    lightbar(k, 0.1125, -0.04, 0.036);
   },
 } satisfies Record<string, Model>;
 export type VehicleKind = keyof typeof MODELS;

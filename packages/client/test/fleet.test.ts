@@ -16,7 +16,7 @@ describe('véhicules', () => {
       expect(max.x - min.x, k).toBeLessThan(0.19);
       expect(max.z - min.z, k).toBeLessThan(0.475);
       // A car carrier has its load of cars.
-      expect(p.count / 3, k).toBeLessThan((close ? 8000 : 1800) + (k === 'carrier' ? 5200 : 0));
+      expect(p.count / 3, k).toBeLessThan((close ? 9800 : 2200) + (k === 'carrier' ? 5200 : 0));
       // Every face looks outwards: together they enclose a positive volume.
       let inside = 0;
       const a = p.array;

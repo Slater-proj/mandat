@@ -1,9 +1,11 @@
 /** Buildings added in 0.3, construction sites, animals and rescue vehicles. Same kit as models.ts. */
 
 import * as T from 'three';
-import { cop, engine, finely, utility } from './fleet.ts';
+import { cop, finely, utility } from './fleet.ts';
 import { rod } from './forge.ts';
+import { engine, plough } from './lorries.ts';
 import type { Kit } from './models.ts';
+import { letters } from './venues.ts';
 
 const LAWN = '#8dbb62',
   PAVE = '#cfcdc4',
@@ -486,14 +488,23 @@ export function site(k: Kit, size: number) {
   heap(k, r * 0.8, r * 0.3, 0.26, 0.22, '#a98a63');
   heap(k, r * 0.55, r * 0.45, 0.2, 0.15, '#b89a72');
 }
+/** A name along both flanks of a vehicle, read from the pavement on either side. */
+function named(k: Kit, text: string, x: number, y: number, z: number, h: number, c: string) {
+  for (const s of [-1, 1])
+    letters(
+      { box: (u, v, _, w, t, d, tint) => k.box(s * x, v, z - s * u, d, t, w, tint) },
+      ...([text, 0, y, 0, h, c, 0] as const),
+    );
+}
 /** Moving things, facing +z. Returns false for an unknown one. */
 export function moving(q: Kit, k: string): boolean {
   switch (k) {
     case 'truck':
-      finely(() => engine(q));
+      engine(q, true);
       break;
     case 'ambulance':
       finely(() => utility(q, 0, 0, 0, 0.27, '#ffffff', '#d6453a', true));
+      named(q, 'AMBULANCE', 0.0622, 0.1, -0.06, 0.0125, '#d6453a');
       break;
     case 'van':
       // White with an orange band, a ladder on the roof and an amber lamp.
@@ -505,28 +516,10 @@ export function moving(q: Kit, k: string): boolean {
       break;
     case 'patrol':
       finely(() => cop(q));
+      named(q, 'POLICE', 0.0647, 0.0438, 0, 0.0088, '#f4f6f7');
       break;
     case 'plow':
-      q.box(0, 0.035, -0.05, 0.14, 0.09, 0.24, '#f2b43c')
-        .box(0, 0.04, 0.12, 0.13, 0.12, 0.09, '#f2b43c')
-        .box(0, 0.1, 0.135, 0.12, 0.05, 0.065, '#26323d')
-        .box(0, 0.12, -0.06, 0.12, 0.02, 0.2, '#e4ddcc')
-        .box(0, 0.165, 0.11, 0.05, 0.016, 0.03, '#ff9a2e', 1)
-        .box(0, 0, 0.22, 0.22, 0.07, 0.025, '#c9532c');
-      for (const s of [-1, 1]) for (const z of [-0.12, 0.11]) q.box(s * 0.062, 0, z, 0.024, 0.055, 0.055, '#1d2024');
-      break;
-    case 'plane':
-      q.box(0, 0, 0, 0.13, 0.14, 0.72, '#f2c12e')
-        .box(0, 0.13, 0.06, 1.12, 0.026, 0.19, '#f2c12e')
-        .box(0, 0.1, -0.31, 0.42, 0.02, 0.12, '#d63427')
-        .box(0, 0.12, -0.32, 0.024, 0.2, 0.13, '#d63427')
-        .box(0, 0.08, 0.3, 0.1, 0.05, 0.1, '#26323d')
-        .box(0, 0, 0.38, 0.1, 0.09, 0.06, '#f2c12e')
-        .box(0, 0.05, 0, 0.134, 0.024, 0.7, '#d63427');
-      for (const s of [-1, 1])
-        q.box(s * 0.24, 0.1, 0.16, 0.07, 0.07, 0.17, '#e4ddcc')
-          .box(s * 0.24, 0.13, 0.25, 0.2, 0.012, 0.008, '#59636a')
-          .box(s * 0.46, 0.0, 0.05, 0.03, 0.09, 0.09, '#f2c12e');
+      plough(q, true);
       break;
     default:
       return false;

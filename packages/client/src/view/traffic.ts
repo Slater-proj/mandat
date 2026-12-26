@@ -83,7 +83,7 @@ const h1 = (n: number) => {
 };
 /** Actor models on the road: 1 car, 2 bus, 3 cycle, 4 motorbike. Same numbers as the trip modes. */
 const HALF = [0, 0.077, 0.09, 0.02, 0.028, 0.09, 0.08, 0.082, 0.077, 0.085, 0.08, 0.081];
-const LONG = [0, 0.28, 0.5, 0.12, 0.16, 1.3, 0.42, 0.3, 0.29, 0.36, 0.44, 0.29];
+const LONG = [0, 0.28, 0.5, 0.12, 0.16, 1.3, 0.42, 0.3, 0.29, 0.46, 0.44, 0.29];
 /** Emergency vehicles, drawn here with their lamps. */
 /** Room kept before the barriers of a closed street: they stand half a cell outside it, see `Fair`. */
 const BARRIER = 0.52;
@@ -1611,7 +1611,12 @@ export class Traffic {
         sx = Math.sin(head) * 0.15,
         sz = Math.cos(head) * 0.15,
         pitch = -Math.atan2(this.yDeck(x + sx, z + sz) - this.yDeck(x - sx, z - sz), 0.3);
-      s.hull = body(v, x, z, head);
+      const room = body(v, x, z, head);
+      // Whoever comes back into sight, past a barrier or out of a yard, does so where there is room: until then it is
+      // still behind it.
+      if (!s.hull && !v.high && !(den && kerb > 0.9) && s.wait < 14)
+        if (this.around(v, room, near).some(([, it]) => overlap(room, it, 0.004))) continue;
+      s.hull = room;
       s.kerb = kerb;
       s.up = up;
       s.den = den && s.e > (v.j?.L ?? 0) / 2;

@@ -1072,11 +1072,27 @@ export function gear(k: string) {
       };
       disc(0.042, 0, '#f4f4f2');
       disc(0.038, 0.001, '#c8202c');
-      // STOP, five dots high.
-      ['11110111010111', '10001101101101', '11101101010111', '00101101010100', '11101100100100'].forEach((l, j) => {
-        for (let i = 0; i < l.length; i++)
-          if (l[i] === '1') q.box((i - 6.5) * 0.0042, 0.2105 - j * 0.0042, 0.0032, 0.0042, 0.0042, 0.001, '#ffffff');
-      });
+      // STOP, in round strokes.
+      const flat = (g: T.BufferGeometry, x: number, y: number, tall = 1) => {
+          g.scale(1, tall, 1);
+          q.add(g.translate(x, 0.205 + y, 0.0034), '#ffffff');
+        },
+        bow = (from: number, long: number, r = 0.0064) =>
+          new T.RingGeometry(r - 0.0033, r, 14, 1, from * Math.PI, long * Math.PI);
+      flat(bow(0.1, 1.4), -0.0235, 0.0046);
+      flat(bow(1.1, 1.4), -0.0235, -0.0046);
+      q.box(-0.0078, 0.194, 0.0029, 0.0034, 0.022, 0.001, '#ffffff').box(
+        -0.0078,
+        0.2127,
+        0.0029,
+        0.0135,
+        0.0033,
+        0.001,
+        '#ffffff',
+      );
+      flat(new T.RingGeometry(0.0036, 0.0069, 20), 0.0084, 0, 1.6);
+      q.box(0.0195, 0.194, 0.0029, 0.0034, 0.022, 0.001, '#ffffff');
+      flat(bow(-0.5, 1), 0.0205, 0.0046);
       break;
     }
     case 'signYield': {
