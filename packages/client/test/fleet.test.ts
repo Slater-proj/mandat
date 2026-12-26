@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { FLEET, vehicle, vehicleOf } from '../src/view/fleet.ts';
+import { CARS } from '../src/view/gaits.ts';
+import { footOf } from '../src/view/hulls.ts';
+import { moto as afoot } from '../src/view/twowheels.ts';
 
 describe('véhicules', () => {
   it('chaque modèle tient dans sa voie, roues au sol, et reste léger', () => {
@@ -24,6 +27,15 @@ describe('véhicules', () => {
           a[i + 2] * (a[i + 3] * a[i + 7] - a[i + 4] * a[i + 6]);
       expect(inside / 6, k).toBeGreaterThan(0.0012);
       for (let i = 0; i < p.count * 3; i++) expect(Number.isFinite(p.array[i])).toBe(true);
+    }
+  });
+  it('entre deux camions garés à la suite, on passe avec une moto à la main', () => {
+    const moto = footOf(afoot(true))[0];
+    for (const k of FLEET) {
+      const [f] = footOf(vehicle(k)),
+        // A parking place is half a cell long, and vehicles are drawn a little larger than life.
+        [front, back] = [0.25 - (f.z + f.long) * CARS, 0.25 - (f.long - f.z) * CARS];
+      expect(Math.min(front, back), k).toBeGreaterThan(moto.wide + 0.006);
     }
   });
   it('le parc est varié, et chacun garde le même véhicule', () => {

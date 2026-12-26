@@ -245,7 +245,7 @@ export function rackPlaces(b: BuildingDTO): Stand[] {
         b.y + b.n / 2 - s * u + c * (b.n / 2 + 0.5 - v),
       ],
       // Between two bumpers, a lorry's included.
-      up = gap + way * Math.min(0.015, Math.abs(along - gap));
+      up = gap + way * Math.min(0.006, Math.abs(along - gap));
     out.push({
       ...{ x, z, a: f - Math.PI / 2 },
       via: [

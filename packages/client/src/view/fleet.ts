@@ -596,12 +596,27 @@ export function finely(draw: () => void) {
   draw();
   fine = was;
 }
+const HEAVY = new Set<string>(['lorry', 'tipper', 'tanker', 'logger', 'carrier', 'mixer', 'flatbed']),
+  /** Half the length of a lorry: two of them parked in a row leave room for somebody who wheels a motorbike between. */
+  LORRY = 0.206;
+/** Brings a lorry to its length, the middle of it over the middle of its place. */
+function trim(k: Kit) {
+  let [a, b] = [1e9, -1e9];
+  for (let i = 2; i < k.p.length; i += 3) {
+    a = Math.min(a, k.p[i]);
+    b = Math.max(b, k.p[i]);
+  }
+  const s = (LORRY * 2) / (b - a),
+    mid = (a + b) / 2;
+  for (let i = 2; i < k.p.length; i += 3) k.p[i] = (k.p[i] - mid) * s;
+}
 export function vehicle(kind: VehicleKind | 'volt', close = false) {
   const k = new Kit();
   fine = close;
   if (kind === 'volt') motor(k, pebble);
   else MODELS[kind](k);
   fine = false;
+  if (HEAVY.has(kind)) trim(k);
   return k.build();
 }
 
