@@ -6,12 +6,14 @@ import { heightOf, type Network, type Pass, type Plan, planCost, planMotorway, p
 import { HIGHWAY } from './catalog.ts';
 import { CELL_M, cx, cy, inMap, WATER } from './constants.ts';
 import { DECK, extend, MAX_COURSE, trace } from './course.ts';
+import { lift, steepest, tooSteep } from './relief.ts';
 
 // --- Lines through points -------------------------------------------------------------------------
 export const WEAVES = {
   smooth: { name: 'Souple', desc: 'Une seule courbe naturelle passe par tous vos points.' },
   line: { name: 'Droit', desc: 'Va d’un point à l’autre au plus court.' },
   square: { name: 'Équerre', desc: 'Suit le quadrillage, avec des virages du rayon choisi.' },
+  lace: { name: 'Lacets', desc: 'Monte en douceur d’un point à l’autre, comme une route de montagne.' },
 } as const;
 export type Weave = keyof typeof WEAVES;
 export const WEAVE_KEYS = Object.keys(WEAVES) as Weave[];
@@ -32,8 +34,16 @@ function bow(a: P, b: P, c: P, d: P, u: number): P {
     [A, B, C] = [mix(a, b, 0, t1), mix(b, c, t1, t2), mix(c, d, t2, t3)];
   return mix(mix(A, B, 0, t2), mix(B, C, t1, t3), t1, t2);
 }
-/** Cells of the line through these points, side by side, each only once. `bend`: radius of the square corners. */
-export function weave(nodes: readonly number[], how: Weave, bend = 0): number[] {
+/**
+ * Cells of the line through these points, side by side, each only once. `bend`: radius of the square corners. `lace`:
+ * gentlest way between two cells, for whoever knows the relief.
+ */
+export function weave(
+  nodes: readonly number[],
+  how: Weave,
+  bend = 0,
+  lace?: (a: number, b: number) => number[],
+): number[] {
   if (nodes.length < 2) return [...nodes];
   const l: number[] = [],
     at = nodes.map((i): P => [cx(i), cy(i)]);
@@ -46,7 +56,8 @@ export function weave(nodes: readonly number[], how: Weave, bend = 0): number[] 
         wide = Math.abs(c[0] - b[0]) >= Math.abs(c[1] - b[1]),
         came = n > 1 ? (cx(l[n - 1]) !== cx(l[n - 2]) ? 'x' : 'y') : wide ? 'x' : 'y';
       for (const i of trace('corner', b[0], b[1], c[0], c[1], bend, wide !== (came === 'x'))) extend(l, cx(i), cy(i));
-    } else if (how === 'line' || at.length < 3) extend(l, ...c);
+    } else if (how === 'lace' && lace) for (const i of lace(nodes[k - 1], nodes[k])) extend(l, cx(i), cy(i));
+    else if (how === 'line' || how === 'lace' || at.length < 3) extend(l, ...c);
     else {
       // Beyond both ends the line goes on as it started.
       const a = at[k - 2] ?? [b[0] * 2 - c[0], b[1] * 2 - c[1]],
@@ -70,10 +81,8 @@ export function between(nodes: readonly number[], path: readonly number[], at: n
 }
 
 // --- What a line will cost and meet ----------------------------------------------------------------
-/** Height of one step of the ground, and of a bridge above the street it crosses, in metres. */
-export const STEP_M = 4.8,
-  BRIDGE_M = 7;
-export const aboveSea = (h: number) => Math.round((h - WATER) * STEP_M);
+/** Height of a bridge above the street it crosses, in metres. */
+export const BRIDGE_M = 7;
 export interface Study {
   plan: Plan | null;
   /** In metres. */
@@ -81,7 +90,7 @@ export interface Study {
   bridge: number;
   tunnel: number;
   water: number;
-  /** Steepest stretch, in per cent, measured over three cells as the ground is smoothed under a road. */
+  /** Steepest stretch once the road is built, in per cent. */
   slope: number;
   climb: number;
   trees: number;
@@ -107,16 +116,15 @@ export function study(
           : planStreet([...l], level, pass, q)
         : null,
     up = new Map((plan?.up ?? []).map(([i, s]) => [i, heightOf(s)])),
-    ground = l.map((i) => (Math.max(height[i], WATER - 1) - WATER) * STEP_M),
+    ground = l.map((i) => (lift(Math.max(height[i], WATER - 1)) - lift(WATER)) * CELL_M),
     // A bridge holds its height between its two ends, however deep the valley.
     deck = l.map((i, k) => {
       const h = up.get(i) ?? 0;
       return q.wet(i) && !h ? BRIDGE_M * 0.4 : ground[k] + (h / DECK) * BRIDGE_M;
     });
-  let slope = 0,
-    climb = 0;
+  const slope = steepest(l, height, (i) => up.has(i));
+  let climb = 0;
   for (let k = 1; k < l.length; k++) climb += Math.max(0, deck[k] - deck[k - 1]);
-  for (let k = 3; k < l.length; k++) slope = Math.max(slope, Math.abs(deck[k] - deck[k - 3]) / (3 * CELL_M));
   const M = (f: (i: number) => boolean) => l.filter(f).length * CELL_M;
   return {
     plan,
@@ -124,14 +132,14 @@ export function study(
     bridge: M((i) => (up.get(i) ?? 0) > 0),
     tunnel: M((i) => (up.get(i) ?? 0) < 0),
     water: M((i) => q.wet(i) && !up.get(i)),
-    slope: Math.round(slope * 100),
+    slope,
     climb: Math.round(climb),
     trees: l.filter((i) => tree[i] > 0 && (up.get(i) ?? 0) <= 0 && !q.road[i]).length,
     cost: plan && !plan.why ? planCost(plan, q) : 0,
     why:
       l.length > MAX_COURSE
         ? `Trop long : ${(MAX_COURSE * CELL_M) / 1000} km au plus d’un seul tenant`
-        : (plan?.why ?? ''),
+        : plan?.why || (level ? tooSteep(slope) : ''),
     ground,
     deck,
   };

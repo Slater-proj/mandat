@@ -7,7 +7,7 @@
  *  - above water, the bridge deck is separate from the bed.
  * Pure function, in height steps, independent of rendering.
  */
-import { frontOf, rowBeside, type Side } from '@mandat/shared';
+import { CLING, frontOf, PLANED, rowBeside, type Side } from '@mandat/shared';
 
 export interface Graded {
   ground: Float32Array;
@@ -67,7 +67,7 @@ export function* grading(
   }
   // Long profile: each cell tends to the mean of its road neighbours, held back by the original relief.
   const own = roads.map((i) => u[i]);
-  for (let t = 0; t < 48; t++) {
+  for (let t = 0; t < PLANED; t++) {
     if (t % 8 === 0) yield;
     for (let q = 0; q < roads.length; q++) {
       const r = t & 1 ? roads.length - 1 - q : q,
@@ -81,7 +81,7 @@ export function* grading(
           c++;
         }
       }
-      if (c) u[i] = own[r] * 0.03 + (s / c) * 0.97;
+      if (c) u[i] = own[r] * CLING + (s / c) * (1 - CLING);
       if (kind[i] === 2) u[i] = Math.max(u[i], water + 0.6);
       if (pinned[i]) u[i] = water;
       if (q === roads.length - 1)

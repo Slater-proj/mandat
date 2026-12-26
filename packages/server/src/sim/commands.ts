@@ -62,11 +62,13 @@ import {
   settled,
   skiIssue,
   slopeMax,
+  steepest,
   TECHS,
   TENDERS,
   TICKS_PER_HOUR,
   TOO_FAR,
   taken,
+  tooSteep,
   UNITS,
   WATER,
 } from '@mandat/shared';
@@ -276,13 +278,13 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
         const list = l.filter((i) => w.road[i] && !w.flow[i] && (w.road[i] !== cmd.level || isTrack(w.surf[i])));
         return pave(w, c, { ground: list.map((i) => [i, cmd.level, 0]), up: [], gone: [], why: '' }, p, true);
       }
-      const pass = cmd.pass ?? 'auto';
-      return pave(
-        w,
-        c,
-        cmd.level === HIGHWAY ? planMotorway(l, pass, site(w)) : planStreet(l, cmd.level, pass, site(w)),
-        p,
-      );
+      const pass = cmd.pass ?? 'auto',
+        plan = cmd.level === HIGHWAY ? planMotorway(l, pass, site(w)) : planStreet(l, cmd.level, pass, site(w));
+      if (!plan.why && l.some((i) => !w.road[i])) {
+        const up = new Set(plan.up.map(([i]) => i));
+        plan.why = tooSteep(steepest(l, w.height, (i) => up.has(i)));
+      }
+      return pave(w, c, plan, p);
     }
     case 'hamlet': {
       if (!w.divine && c.pop < HAMLET.pop)

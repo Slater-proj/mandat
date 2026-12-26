@@ -8201,7 +8201,6 @@
   "Pente la plus forte": "Steepest slope",
   "Ponts": "Bridges",
   "Arbres abattus": "Trees felled",
-  "Côte raide : contournez le relief, ou aplanissez-le avec l’outil Rampe.": "Steep hill: go round the high ground, or level it with the Ramp tool.",
   "Touchez la carte pour poser le point suivant.": "Tap the map to place the next point.",
   "Touchez la carte pour poser le premier point. Une rue proche l’attire.": "Tap the map to place the first point. A nearby street pulls it in.",
   "Glissez sur la carte, ou cliquez le départ puis l’arrivée. Une rue proche attire le tracé.": "Drag on the map, or click the start then the end. A nearby street pulls the line in.",
@@ -8899,5 +8898,9 @@
   "{0} à portée du grondement": "{0} within earshot of the engines",
   "{0} assez près pour perdre ses vitres": "{0} close enough to lose their windows",
   "{0} sous les débris en cas d’explosion": "{0} under the debris if it blows up",
-  "Enquête en cours": "Inquiry under way"
+  "Enquête en cours": "Inquiry under way",
+  "Monte en douceur d’un point à l’autre, comme une route de montagne.": "Climbs gently from one point to the next, like a mountain road.",
+  "Trop raide ({0} %) : choisissez « Lacets », contournez, ou passez en tunnel": "Too steep ({0}%): choose “Switchbacks”, go around, or take a tunnel",
+  "Un ruisseau a quitté son lit : l’eau s’est trouvé un autre chemin": "A brook has left its bed: the water found itself another way",
+  "Côte raide : essayez « Lacets », contournez le relief, ou aplanissez-le avec l’outil Rampe.": "Steep climb: try “Switchbacks”, go around the relief, or flatten it with the Ramp tool."
 }

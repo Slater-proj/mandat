@@ -4,10 +4,9 @@
  * into one another: the bed widens after every confluence. Each bed is cut into the ground, so that the water passes
  * under the streets through a small stone bridge. What blocks a stream makes a lake, see `rills.ts` on the server.
  */
-import { idx, inMap, MAP, WATER } from '@mandat/shared';
+import { idx, inMap, lift, MAP, WATER } from '@mandat/shared';
 import * as T from 'three';
 import { S } from '../state.ts';
-import { lift } from './lift.ts';
 import { PIT, uni } from './look.ts';
 import type { Lane } from './ways.ts';
 

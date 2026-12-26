@@ -1,12 +1,4 @@
-/**
- * From the steps of the map to the height of the picture. Plains, towns and valleys rise by the same step; past the last
- * villages every step counts for more, so that a summit stands far above the roofs without any street getting steeper.
- */
-export const HS = 0.34;
-/** Step from which mountains grow faster, and how fast. */
-const [FOOT, STEEP] = [13, 0.027];
-export const lift = (step: number) => HS * (step > FOOT ? step + STEEP * (step - FOOT) ** 2 : step);
-
+/** What the weather carves out of the high ground: for the eye only, no road and no building knows about it. */
 /** Step from which bare rock breaks into ridges and gullies, and how many more it takes to be at its roughest. */
 export const ROUGH = 16;
 const FULL = 12;

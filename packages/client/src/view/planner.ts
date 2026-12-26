@@ -14,13 +14,15 @@ export class Planner {
   constructor(
     private readonly d: { on: boolean; nodes: number[]; sel: number; weave: Weave },
     private readonly bend: () => number,
+    /** Gentlest way between two cells. */
+    private readonly lace?: (a: number, b: number) => number[],
   ) {}
   /** Cells of the line, computed again only when something moved. */
   get path(): number[] {
     const k = `${this.d.nodes.join()}:${this.d.weave}:${this.bend()}`;
     if (k !== this.key) {
       this.key = k;
-      this.line = weave(this.d.nodes, this.d.weave, this.bend());
+      this.line = weave(this.d.nodes, this.d.weave, this.bend(), this.lace);
     }
     return this.line;
   }
@@ -28,7 +30,7 @@ export class Planner {
   ahead(at: number): number[] {
     const { nodes, weave: how } = this.d;
     if (at < 0 || !nodes.length || this.held >= 0 || this.node(at, 1) >= 0 || this.path.includes(at)) return this.path;
-    return weave([...nodes, at], how, this.bend());
+    return weave([...nodes, at], how, this.bend(), this.lace);
   }
   /** Point under the hand, or -1. */
   node(at: number, reach = 1): number {

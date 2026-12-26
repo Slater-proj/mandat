@@ -37,6 +37,7 @@ import {
   HAUL_HUES,
   HIGHLAND,
   HIGHWAY,
+  HS,
   hamletAt,
   haulerOf,
   heightOf,
@@ -50,6 +51,7 @@ import {
   isTrack,
   isTruck,
   legs,
+  lift,
   MAP,
   MAX_BEND,
   MAX_BRUSH,
@@ -180,7 +182,7 @@ import { Legends } from './legends.ts';
 import { STROLL } from './leisure.ts';
 import { sheet as shopNames } from './lettering.ts';
 import { Life } from './life.ts';
-import { crags, HS, lift, ROUGH } from './lift.ts';
+import { crags, ROUGH } from './lift.ts';
 import {
   BEYOND,
   bare,
@@ -3425,7 +3427,11 @@ export class View {
   study: Study | null = null;
   footing = -1;
   digs: { dig: number; fill: number } | null = null;
-  private readonly planner = new Planner(S.edit.draft, () => S.edit.bend);
+  private readonly planner = new Planner(
+    S.edit.draft,
+    () => S.edit.bend,
+    (a, b) => this.lace(a, b),
+  );
   private plans!: Plans;
   /** Is a road being laid out point by point? */
   private get drafting() {
@@ -3739,7 +3745,8 @@ export class View {
   /** A mountain road between two points; kept while neither moves. */
   private laced = { key: '', l: [] as number[] };
   private lace(a: number, b: number): number[] {
-    const key = `${a},${b},${this.stamp}`;
+    const key = `${a},${b},${this.stamp}`,
+      beside = (i: number) => [1, -1, MAP, -MAP].some((d) => S.road[i + d] > 0);
     if (key !== this.laced.key)
       this.laced = {
         key,
@@ -3750,6 +3757,8 @@ export class View {
           cy(a),
           cx(b),
           cy(b),
+          // Neither beside a street, which it would melt into, nor along a brook.
+          (i) => (S.road[i] ? 0 : beside(i) ? 3 : 0) + (this.streams.wet(cx(i) + 0.5, cy(i) + 0.5) ? 3 : 0),
         ),
       };
     return this.laced.l;

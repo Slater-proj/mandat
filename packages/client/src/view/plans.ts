@@ -1,8 +1,7 @@
 /** What the drafting table shows on the map before anything is dug: ground as it will be, and points to take hold of. */
 
-import { cx, cy, MAP } from '@mandat/shared';
+import { cx, cy, lift, MAP } from '@mandat/shared';
 import * as T from 'three';
-import { lift } from './lift.ts';
 
 /** Earth brought, earth taken away. */
 const FILL = [0.98, 0.72, 0.24],

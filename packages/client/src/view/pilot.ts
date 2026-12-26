@@ -13,6 +13,7 @@ import {
   DIG_MAX,
   DIG_UNIT,
   HAND_SITE,
+  HS,
   idx,
   inMap,
   LEAD,
@@ -35,7 +36,6 @@ import { bare, lay } from './decks.ts';
 import { Dust } from './dust.ts';
 import { Fighter, type Scope } from './fighter.ts';
 import { TEAM } from './life.ts';
-import { HS } from './lift.ts';
 import { uni } from './look.ts';
 import { type Pose, pose, SEATED } from './poses.ts';
 import type { Puppets } from './puppets.ts';

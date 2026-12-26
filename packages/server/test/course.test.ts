@@ -1,4 +1,18 @@
-import { CELLS, climb, course, cx, cy, DECK, idx, legs, MAP, pointAt, trace, vehicleAt } from '@mandat/shared';
+import {
+  CELLS,
+  climb,
+  course,
+  cx,
+  cy,
+  DECK,
+  idx,
+  MAP,
+  pointAt,
+  STEEPEST,
+  steepest,
+  trace,
+  vehicleAt,
+} from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { apply } from '../src/sim/commands.ts';
 import { HEADWAY, liftTracks, refreshLines, served } from '../src/sim/transport.ts';
@@ -238,12 +252,37 @@ describe('voies ferrées', () => {
     for (let i = 0; i < h.length; i++) h[i] = Math.max(0, Math.min(14, cx(i) - 20));
     const wall = (i: number) => cx(i) === 26 && cy(i) > 24 && cy(i) < 60,
       l = climb(h, wall, 18, 30, 36, 30),
-      doubles = (q: number[]) =>
-        q.filter((c, k) => k > 1 && h[c] !== h[q[k - 1]] && h[q[k - 1]] !== h[q[k - 2]]).length;
+      none = () => false;
     expect([l[0], l[l.length - 1]]).toEqual([idx(18, 30), idx(36, 30)]);
     expect(l.some(wall)).toBe(false);
     expect(course({ x0: 18, y0: 30, x1: 36, y1: 30, pts: l })).toEqual(l);
-    expect(doubles(l)).toBeLessThan(3);
-    expect(doubles(legs(18, 30, 36, 30).map(([x, y]) => idx(x, y)))).toBeGreaterThan(9);
+    expect(steepest(l, h, none)).toBeLessThan(steepest(trace('line', 18, 30, 36, 30), h, none) * 0.7);
+  });
+  it('monte une montagne en lacets, sans pente folle ni lacets qui se touchent', () => {
+    // An even slope of one step per cell: straight up, a third of it would be climbing.
+    const h = new Float32Array(MAP * MAP);
+    for (let i = 0; i < h.length; i++) h[i] = Math.max(5, Math.min(25, cx(i) - 40));
+    const none = () => false,
+      l = climb(h, none, 44, 60, 66, 60),
+      at = new Map(l.map((i, k) => [i, k]));
+    expect(steepest(trace('line', 44, 60, 66, 60), h, none)).toBeGreaterThan(STEEPEST);
+    expect(steepest(l, h, none)).toBeLessThan(22);
+    for (const [i, k] of at)
+      for (const d of [1, -1, MAP, -MAP]) {
+        const q = at.get(i + d);
+        if (q !== undefined) expect(Math.abs(q - k)).toBe(1);
+      }
+    expect(course({ x0: 44, y0: 60, x1: 66, y1: 60, pts: l })).toEqual(l);
+  });
+  it('refuse une rue droite dans la pente, accepte les lacets et le tunnel', () => {
+    const { w, c, p } = start();
+    for (let y = 20; y <= 50; y++)
+      for (let x = 20; x <= 60; x++) w.height[idx(x, y)] = Math.max(9, Math.min(28, x - 22));
+    const road = { k: 'road', level: 1, x0: 24, y0: 34, x1: 56, y1: 34 } as const,
+      r = apply(w, c, road, p);
+    expect(r.ok).toBe(false);
+    expect(r.msg).toMatch(/Trop raide/);
+    const pts = climb(w.height, (i) => cy(i) < 21 || cy(i) > 49 || cx(i) < 21 || cx(i) > 59, 24, 34, 56, 34);
+    expect(apply(w, c, { ...road, pts }, p)).toMatchObject({ ok: true });
   });
 });

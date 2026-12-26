@@ -1,6 +1,7 @@
 /** Drawing roads and tracks: straight, bent, curved or by hand. What crosses what is settled in carriage.ts. */
 import { cx, cy, idx, MAP } from './constants.ts';
 import { legs } from './edit.ts';
+import { EASY, lift } from './relief.ts';
 
 export const SHAPES = {
   corner: {
@@ -98,8 +99,11 @@ export function trace(shape: Shape, x0: number, y0: number, x1: number, y1: numb
   extend(l, x1, y1);
   return l;
 }
-/** How far around the two points a mountain road may wander, in cells. */
+/** How far around the two points a mountain road may wander, in cells: a little, and as far as it needs to climb. */
 const WANDER = 12,
+  FAR = 34,
+  /** Cells since the last change of level a road remembers. Beyond that it has rested long enough for any step. */
+  REST = 6,
   FOUR = [
     [1, 0],
     [0, 1],
@@ -107,8 +111,9 @@ const WANDER = 12,
     [0, -1],
   ] as const;
 /**
- * A mountain road: the gentlest way up from one point to another. It never climbs twice in a row when it can rest in
- * between, prefers bends to walls, and goes around whatever is in the way. Straight legs when there is no way through.
+ * A mountain road: the gentlest way up from one point to another. It spreads every step over the cells before it, turns
+ * back on itself rather than climb too fast, prefers bends to walls, and goes around whatever is in the way. Straight
+ * legs when there is no way through. `shy`: what it costs to come here all the same, such as along a brook.
  */
 export function climb(
   height: ArrayLike<number>,
@@ -117,50 +122,108 @@ export function climb(
   y0: number,
   x1: number,
   y1: number,
+  shy: (i: number) => number = () => 0,
 ): number[] {
-  const X = Math.max(0, Math.min(x0, x1) - WANDER),
-    Y = Math.max(0, Math.min(y0, y1) - WANDER),
-    W = Math.min(MAP - 1, Math.max(x0, x1) + WANDER) - X + 1,
-    H = Math.min(MAP - 1, Math.max(y0, y1) + WANDER) - Y + 1,
-    // One state per cell, direction of arrival, and whether the last step was a climb.
-    cost = new Float32Array(W * H * 8).fill(1e9),
-    back = new Int32Array(W * H * 8).fill(-1),
+  // Two legs side by side would melt into one steep street: the later one is pushed away until none touch.
+  const shut = new Map<number, number>();
+  let best = trace('corner', x0, y0, x1, y1),
+    least = Number.POSITIVE_INFINITY;
+  for (let t = 0; t < 12 && least; t++) {
+    const l = ascent(height, busy, x0, y0, x1, y1, (i) => shy(i) + (shut.get(i) ?? 0));
+    if (!l) break;
+    const at = new Map(l.map((i, k) => [i, k]));
+    let touch = 0;
+    l.forEach((i, k) => {
+      for (const [a, b] of FOUR) {
+        const q = at.get(idx(cx(i) + a, cy(i) + b));
+        if (q === undefined || q < k + 2) continue;
+        touch++;
+        for (const j of [i, l[q]]) shut.set(j, (shut.get(j) ?? 0) + (j === i ? 1 : 4));
+      }
+    });
+    if (touch < least) [best, least] = [l, touch];
+  }
+  return least ? straightened(best) : best;
+}
+/** Small kinks whose two ends touch are cut through: the cells in between would only make a blot of tarmac. */
+function straightened(l: number[]): number[] {
+  const o: number[] = [];
+  for (let k = 0; k < l.length; k++) {
+    o.push(l[k]);
+    for (let q = Math.min(l.length - 1, k + 7); q > k + 1; q--)
+      if (Math.abs(cx(l[q]) - cx(l[k])) + Math.abs(cy(l[q]) - cy(l[k])) === 1) {
+        k = q - 1;
+        break;
+      }
+  }
+  // Cutting one kink may bring two others together.
+  return o.length < l.length ? straightened(o) : o;
+}
+function ascent(
+  height: ArrayLike<number>,
+  busy: (i: number) => boolean,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  shy: (i: number) => number,
+): number[] | null {
+  const up = Math.abs(lift(height[idx(x1, y1)]) - lift(height[idx(x0, y0)])),
+    // Cells it lacks to go up gently, spent on both sides.
+    lack = (up * 100) / EASY - Math.abs(x1 - x0) - Math.abs(y1 - y0),
+    M = Math.round(Math.min(FAR, WANDER + Math.max(0, lack) / 4)),
+    X = Math.max(0, Math.min(x0, x1) - M),
+    Y = Math.max(0, Math.min(y0, y1) - M),
+    W = Math.min(MAP - 1, Math.max(x0, x1) + M) - X + 1,
+    H = Math.min(MAP - 1, Math.max(y0, y1) + M) - Y + 1,
+    // One state per cell, direction of arrival, and cells since the last change of level.
+    each = 4 * REST,
+    cost = new Float32Array(W * H * each).fill(1e9),
+    back = new Int32Array(W * H * each).fill(-1),
     buckets: number[][] = [],
     push = (s: number, c: number, from: number) => {
       if (c >= cost[s]) return;
       cost[s] = c;
       back[s] = from;
-      const k = Math.floor(c);
-      (buckets[k] ??= []).push(s);
+      (buckets[Math.floor(c)] ??= []).push(s);
     },
-    first = ((y0 - Y) * W + x0 - X) * 8,
+    first = ((y0 - Y) * W + x0 - X) * each,
     goal = (y1 - Y) * W + x1 - X;
-  for (let d = 0; d < 4; d++) push(first + d * 2, 0, -1);
+  for (let d = 0; d < 4; d++) push(first + d * REST, 0, -1);
   for (let k = 0; k < buckets.length; k++)
     for (const s of buckets[k] ?? []) {
       if (Math.floor(cost[s]) < k) continue; // reached by a better way since
-      const at = s >> 3,
-        dir = (s >> 1) & 3,
+      const at = Math.floor(s / each),
+        rest = s % REST,
+        dir = Math.floor((s % each) / REST),
         x = X + (at % W),
         y = Y + Math.floor(at / W);
       if (at === goal) {
         const l: number[] = [];
-        for (let q = s; q >= 0; q = back[q]) l.push(idx(X + ((q >> 3) % W), Y + Math.floor((q >> 3) / W)));
+        for (let q = s; q >= 0; q = back[q]) {
+          const c = Math.floor(q / each);
+          l.push(idx(X + (c % W), Y + Math.floor(c / W)));
+        }
         return l.reverse();
       }
       for (let d = 0; d < 4; d++) {
-        if ((d + 2) % 4 === dir && s !== first + dir * 2) continue;
+        if ((d + 2) % 4 === dir && at !== Math.floor(first / each)) continue;
         const a = x + FOUR[d][0],
           b = y + FOUR[d][1];
         if (a < X || b < Y || a >= X + W || b >= Y + H) continue;
-        const to = (b - Y) * W + a - X;
-        if (busy(idx(a, b)) && to !== goal) continue;
-        const rise = Math.abs(height[idx(a, b)] - height[idx(x, y)]),
-          steep = rise > 1 ? 14 * (rise - 1) + 5 : rise && s & 1 ? 5 : rise * 0.6;
-        push(to * 8 + d * 2 + (rise ? 1 : 0), cost[s] + 1 + steep + (d === dir ? 0 : 0.35), s);
+        const to = (b - Y) * W + a - X,
+          j = idx(a, b);
+        if (busy(j) && to !== goal) continue;
+        const rise = Math.abs(lift(height[j]) - lift(height[idx(x, y)])) * 100,
+          over = rise / (rest + 1) - EASY;
+        push(
+          to * each + d * REST + (rise ? 0 : Math.min(REST - 1, rest + 1)),
+          cost[s] + 1 + shy(j) + (over > 0 ? over * 1.3 + 0.4 : 0) + (d === dir ? 0 : 0.5),
+          s,
+        );
       }
     }
-  return trace('corner', x0, y0, x1, y1);
+  return null;
 }
 export interface Course {
   x0: number;

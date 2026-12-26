@@ -1,6 +1,7 @@
 import { MAX_H, SUMMIT } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
-import { crags, HS, lift, ROUGH } from '../src/view/lift.ts';
+import { HS, lift } from '../../shared/src/relief.ts';
+import { crags, ROUGH } from '../src/view/lift.ts';
 
 /** Metres of a height of the picture: a cell is 14 metres wide. */
 const metres = (h: number) => h * 14;

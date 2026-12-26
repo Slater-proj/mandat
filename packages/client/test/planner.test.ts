@@ -52,7 +52,7 @@ describe('tracé par points', () => {
     const s = study(l, 1, 'auto', land(), h, tree);
     expect(s.why).toBe('');
     expect(s.length).toBe(20 * 14);
-    expect(s.slope).toBeGreaterThan(20);
+    expect(s.slope).toBeGreaterThan(12);
     expect(s.trees).toBe(2);
     expect(s.cost).toBeGreaterThan(0);
     expect(study([idx(20, 20)], 1, 'auto', land(), h, tree).cost).toBe(0);

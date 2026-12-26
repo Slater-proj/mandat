@@ -242,7 +242,9 @@ function RoadDesk({ view, t }: { view: View; t: Extract<Tool, { k: 'road' | 'rai
           {s.why ? (
             <p class="caution">{s.why}</p>
           ) : s.slope > STEEP ? (
-            <p class="caution soft">Côte raide : contournez le relief, ou aplanissez-le avec l’outil Rampe.</p>
+            <p class="caution soft">
+              Côte raide : essayez « Lacets », contournez le relief, ou aplanissez-le avec l’outil Rampe.
+            </p>
           ) : null}
         </>
       ) : (
