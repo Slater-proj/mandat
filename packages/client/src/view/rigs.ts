@@ -14,7 +14,8 @@ const YELLOW = '#f0a512',
   STEEL = '#8d9398',
   IRON = '#5a5f64',
   WHITE = '#d8dde0',
-  EARTH = '#5d3f27';
+  EARTH = '#5d3f27',
+  GREEN = '#2f7d3a';
 /** Bucket seen from the side. Its lip is the origin, the opening looks towards +z. */
 const bucket = (w: number, h: number, d: number, teeth: number) => {
   const b = new Body(true),
@@ -122,7 +123,24 @@ const cab = (w: number, h: number, l: number, frame = YELLOW, tight = false) => 
     glass = new Body(),
     W = w / 2,
     L = l / 2;
-  b.box('paint', 0, h - 0.004, 0, w + 0.026, 0.02, l + 0.04, frame)
+  // A roof that sheds the rain: thin at the eaves, crowned in the middle.
+  b.slab(
+    'paint',
+    [
+      [-L - 0.02, h - 0.004],
+      [L + 0.02, h - 0.004],
+      [L + 0.022, h + 0.006],
+      [L * 0.72, h + 0.016],
+      [L * 0.2, h + 0.021],
+      [-L * 0.4, h + 0.021],
+      [-L * 0.8, h + 0.015],
+      [-L - 0.022, h + 0.006],
+    ],
+    w + 0.026,
+    frame,
+    0,
+    0.006,
+  )
     .box('matte', 0, h - 0.009, 0, w - 0.01, 0.006, l - 0.01, '#b9bdbf')
     .box('matte', 0, -0.004, 0, w, 0.01, l, '#5c6268');
   for (const a of [-1, 1]) {
@@ -265,6 +283,32 @@ const beam = (L: number, w: number, h: number, bow: number, c = YELLOW, tail = 0
       );
   return high(b.build(), 0.13);
 };
+/** Section of a telescopic boom, `L` metres long: sheet steel, flat on top, folded five times underneath. */
+const folded = (w: number, h: number, L: number) => {
+  const p: [number, number][] = [
+      [-0.5, 0.42],
+      [-0.42, 0.5],
+      [0.42, 0.5],
+      [0.5, 0.42],
+      [0.5, -0.12],
+      [0.38, -0.36],
+      [0.16, -0.5],
+      [-0.16, -0.5],
+      [-0.38, -0.36],
+      [-0.5, -0.12],
+    ],
+    f = new T.Shape(p.map(([x, y]) => new T.Vector2(c10(x * w), c10(y * h))));
+  return new T.ExtrudeGeometry(f, { depth: c10(L), bevelEnabled: false });
+};
+/** A mudguard seen from the side, around a wheel whose hub is at `z, y`. */
+const arch = (z: number, y: number, r: number, thick: number): [number, number][] => {
+  const at = (q: number, R: number): [number, number] => {
+      const a = (0.12 + (q / 12) * 0.76) * Math.PI;
+      return [z + Math.cos(a) * R, y + Math.sin(a) * R];
+    },
+    all = [...Array(13).keys()];
+  return [...all.map((q) => at(q, r + thick)), ...all.reverse().map((q) => at(q, r))];
+};
 /** Frame of a track: sprocket, idler, rollers. The shoes are drawn apart since they run. */
 interface Belted {
   x: number;
@@ -374,7 +418,13 @@ export class Rig {
     this.booth.position.set(c10(at[0]), c10(at[1]), c10(at[2]));
     this.booth.add(inside, chair);
     if (shell) {
-      const [box, panes] = cab(w, h, l, YELLOW, this.d.kind === 'shovel' || this.d.kind === 'crane');
+      const [box, panes] = cab(
+        w,
+        h,
+        l,
+        this.d.kind === 'tractor' ? GREEN : YELLOW,
+        this.d.kind === 'shovel' || this.d.kind === 'crane',
+      );
       this.booth.add(box, panes);
       this.panes = panes;
     }
@@ -932,7 +982,24 @@ export class Rig {
         0.03,
       )
       .b('paint', [0, 1.0, 1.95], [2.45, 1.15, 0.1], WHITE)
-      .b('paint', [0, 3.0, 2.8], [2.48, 0.14, 1.75], WHITE)
+      .s(
+        'paint',
+        [
+          [1.9, 3.0],
+          [3.55, 3.0],
+          [3.68, 3.05],
+          [3.4, 3.2],
+          [2.9, 3.27],
+          [1.95, 3.27],
+        ],
+        2.48,
+        WHITE,
+        0,
+        0.06,
+      )
+      // Visor over the windscreen, bar of the bumper.
+      .b('glass', [0, 2.88, 3.72], [2.3, 0.02, 0.3], '#2b3238', 0.5)
+      .r('steel', [-1.2, 0.98, 3.8], [1.2, 0.98, 3.8], 0.035, STEEL)
       .b('matte', [0, 1.05, 2.85], [2.35, 0.07, 1.7], '#5c6268')
       .b('matte', [0, 1.72, 3.46], [2.32, 0.34, 0.36], '#4c5258')
       .b('paint', [0, 0.55, 3.66], [2.5, 0.42, 0.3], DARK)
@@ -951,6 +1018,17 @@ export class Rig {
       k.r('paint', [s * 1.17, 2.05, 3.7], [s * 1.13, 3.02, 3.42], 0.045, WHITE)
         .r('paint', [s * 1.16, 2.1, 2.0], [s * 1.16, 3.02, 2.0], 0.055, WHITE)
         .b('paint', [s * 1.2, 1.0, 2.85], [0.06, 1.02, 1.8], WHITE)
+        // Door: its handle, its seam, and the arch of the front wheel under it.
+        .b('matte', [s * 1.232, 1.62, 2.18], [0.02, 0.05, 0.2], '#17191b')
+        .b('matte', [s * 1.231, 1.04, 2.06], [0.006, 0.96, 0.02], '#8f979c')
+        .s(
+          'matte',
+          arch(this.d.soles.find((o) => o.z > 1)?.z ?? 2.4, 0.55, 0.62, 0.06),
+          0.42,
+          '#1d2022',
+          s * 1.03,
+          0.01,
+        )
         .b('matte', [s * 1.42, 2.1, 3.55], [0.12, 0.55, 0.22], DARK)
         .b('mirror', [s * 1.42, 2.13, 3.435], [0.1, 0.48, 0.01], '#ffffff')
         .b('steel', [s * 1.15, 0.62, 2.0], [0.3, 0.04, 0.4], IRON);
@@ -997,27 +1075,44 @@ export class Rig {
     return { g, pile };
   }
   private tractor() {
-    const GREEN = '#2f7d3a',
-      k = new Shop()
-        .b('matte', [0, 0.62, 0.3], [0.6, 0.55, 3.2], DARK)
-        .s(
-          'paint',
-          [
-            [0.05, 1.05],
-            [2.02, 1.0],
-            [2.1, 1.35],
-            [1.95, 1.62],
-            [0.05, 1.86],
-          ],
-          0.85,
-          GREEN,
-          0,
-          0.05,
-        )
-        .b('matte', [0, 0.72, 2.22], [0.8, 0.5, 0.35], '#3a3f44')
-        .r('steel', [-0.52, 1.5, 0.3], [-0.52, 2.75, 0.28], 0.05, IRON)
-        .b('matte', [0, 0.6, -1.5], [0.7, 0.6, 0.6], DARK)
-        .r('steel', [0, 0.68, -1.75], [0, 0.68, -2.05], 0.035, STEEL);
+    const k = new Shop()
+      .b('matte', [0, 0.62, 0.3], [0.6, 0.55, 3.2], DARK)
+      .s(
+        'paint',
+        [
+          [0.05, 1.02],
+          [2.0, 0.98],
+          [2.1, 1.08],
+          [2.13, 1.3],
+          [2.06, 1.47],
+          [1.88, 1.59],
+          [1.2, 1.72],
+          [0.05, 1.82],
+        ],
+        0.82,
+        GREEN,
+        0,
+        0.07,
+      )
+      // The bonnet has a spine, and breathes through its sides.
+      .s(
+        'paint',
+        [
+          [0.05, 1.7],
+          [1.9, 1.5],
+          [1.72, 1.66],
+          [1.1, 1.8],
+          [0.05, 1.89],
+        ],
+        0.42,
+        GREEN,
+        0,
+        0.05,
+      )
+      .b('matte', [0, 0.72, 2.22], [0.8, 0.5, 0.35], '#3a3f44')
+      .r('steel', [-0.52, 1.5, 0.3], [-0.52, 2.75, 0.28], 0.05, IRON)
+      .b('matte', [0, 0.6, -1.5], [0.7, 0.6, 0.6], DARK)
+      .r('steel', [0, 0.68, -1.75], [0, 0.68, -2.05], 0.035, STEEL);
     grille(k, 0, 1.05, 2.11, 0.62, 0.42);
     lamps(
       k,
@@ -1045,7 +1140,9 @@ export class Rig {
         s * 0.92,
         0.01,
       )
-        .b('paint', [s * 0.92, 1.4, 1.45], [0.48, 0.05, 1.0], GREEN)
+        .s('paint', arch(1.45, 0.68, 0.76, 0.05), 0.48, GREEN, s * 0.92, 0.01)
+        .b('matte', [s * 0.41, 1.12, 1.15], [0.03, 0.34, 1.1], '#17191b')
+        .b('lamp', [s * 0.92, 1.72, -2.02], [0.16, 0.09, 0.05], '#c5281c')
         .b('steel', [s * 0.62, 0.55, 0.0], [0.32, 0.03, 0.3], IRON)
         .b('steel', [s * 0.62, 0.88, -0.05], [0.32, 0.03, 0.3], IRON);
       for (const z of [0, 1])
@@ -1263,20 +1360,67 @@ export class Rig {
   }
   private crane() {
     const k = new Shop()
-      .b('matte', [0, 0.95, 0], [1.05, 0.5, 5.9], DARK)
-      .b('paint', [0, 1.35, 0], [2.3, 0.12, 5.4], YELLOW)
-      .r('steel', [0, 1.45, 0], [0, 1.7, 0], 0.72, IRON, 0.72, 30);
+      // Two rails, axles, tanks between the wheels.
+      .b('matte', [0, 1.0, 0], [1.0, 0.42, 5.9], DARK)
+      .b('matte', [0, 0.7, 1.9], [1.7, 0.3, 0.4], '#1b1d1f')
+      .b('matte', [0, 0.7, -1.9], [1.7, 0.3, 0.4], '#1b1d1f')
+      // A deck with rounded ends, dark tread plate on top.
+      .s(
+        'paint',
+        [
+          [-3.02, 1.16],
+          [3.02, 1.16],
+          [3.1, 1.24],
+          [3.02, 1.42],
+          [-3.02, 1.42],
+          [-3.1, 1.24],
+        ],
+        2.4,
+        YELLOW,
+        0,
+        0.04,
+      )
+      .b('steel', [0, 1.42, 1.75], [1.25, 0.025, 2.3], IRON)
+      .b('steel', [0, 1.42, -1.95], [1.25, 0.025, 1.9], IRON)
+      // Bearing of the turntable and its bolts.
+      .r('steel', [0, 1.42, 0], [0, 1.58, 0], 0.86, IRON, 0.86, 36)
+      .r('steel', [0, 1.58, 0], [0, 1.72, 0], 0.72, STEEL, 0.72, 36);
+    for (let q = 0; q < 14; q++) {
+      const a = (q / 14) * 6.283;
+      k.r(
+        'steel',
+        [Math.sin(a) * 0.79, 1.58, Math.cos(a) * 0.79],
+        [Math.sin(a) * 0.79, 1.61, Math.cos(a) * 0.79],
+        0.03,
+        STEEL,
+        0.03,
+        6,
+      );
+    }
     for (const s of [-1, 1]) {
-      lamps(k, [[s * 0.95, 1.1, 2.98]], 0.24);
-      k.b('paint', [0, 0.85, s * 2.85], [2.5, 0.34, 0.34], SHADE)
-        .b('paint', [s * 1.05, 1.5, 1.9], [0.62, 0.05, 1.6], YELLOW)
-        .b('paint', [s * 1.05, 1.5, -1.9], [0.62, 0.05, 1.6], YELLOW);
+      lamps(k, [[s * 0.98, 1.0, 3.06]], 0.22);
+      k.b('lamp', [s * 1.0, 0.98, -3.1], [0.26, 0.1, 0.03], '#c5281c')
+        // Boxes the outriggers slide in, with their stripes.
+        .b('paint', [0, 0.72, s * 3.05], [2.46, 0.3, 0.3], DARK)
+        .b('paint', [s * 1.06, 0.735, 3.205], [0.34, 0.27, 0.012], '#d8332a')
+        .b('paint', [s * 1.06, 0.735, -3.205], [0.34, 0.27, 0.012], '#d8332a')
+        // Tool lockers and steps between the wheels.
+        .b('paint', [s * 1.0, 0.74, 0], [0.42, 0.46, 1.5], YELLOW)
+        .b('steel', [s * 1.215, 0.93, 0.36], [0.015, 0.05, 0.16], STEEL)
+        .b('steel', [s * 1.215, 0.93, -0.36], [0.015, 0.05, 0.16], STEEL)
+        .b('steel', [s * 1.24, 0.6, 0.95], [0.2, 0.03, 0.34], IRON)
+        .b('steel', [s * 1.24, 0.95, 0.95], [0.2, 0.03, 0.34], IRON);
+      for (const z of [1.9, -1.9]) {
+        k.s('matte', arch(z, 0.76, 0.92, 0.06), 0.62, '#1d2022', s * 1.05, 0.01);
+      }
       for (const z of [-1, 1]) {
         const g = this.put(
           new Shop()
-            .b('paint', [0, 0.02, 0], [1.4, 0.22, 0.24], YELLOW)
-            .r('steel', [s * 0.62, 0.2, 0], [s * 0.62, -0.75, 0], 0.08, STEEL)
-            .b('steel', [s * 0.62, -0.82, 0], [0.6, 0.08, 0.6], IRON),
+            .b('paint', [0, 0.05, 0], [1.35, 0.2, 0.2], YELLOW)
+            .r('steel', [s * 0.62, 0.42, 0], [s * 0.62, -0.1, 0], 0.095, DARK, 0.095, 18)
+            .r('steel', [s * 0.62, -0.05, 0], [s * 0.62, -0.74, 0], 0.06, '#d9dde0', 0.06, 18)
+            .r('steel', [s * 0.62, -0.72, 0], [s * 0.62, -0.79, 0], 0.13, IRON, 0.3, 22)
+            .r('steel', [s * 0.62, -0.79, 0], [s * 0.62, -0.84, 0], 0.32, IRON, 0.32, 22),
         );
         g.userData.x = s;
         g.userData.z = z;
@@ -1285,51 +1429,165 @@ export class Rig {
     }
     this.put(k);
     const s = this.d.spec.crane!,
+      cheek: [number, number][] = [
+        [-2.0, 1.86],
+        [0.62, 1.86],
+        [0.5, 2.05],
+        [-0.45, 2.22],
+        [-0.62, 2.62],
+        [-1.1, 2.66],
+        [-1.75, 2.3],
+        [-2.0, 2.25],
+      ],
       h = new Shop()
-        .b('paint', [0, 1.7, -0.7], [2.1, 0.2, 3.4], SHADE)
+        .b('paint', [0, 1.72, -0.55], [2.0, 0.16, 3.0], DARK)
+        // Engine under its bonnet, on the side away from the cab.
+        .s(
+          'paint',
+          [
+            [-1.95, 1.88],
+            [0.72, 1.88],
+            [0.78, 2.1],
+            [0.62, 2.52],
+            [0.4, 2.62],
+            [-1.95, 2.62],
+          ],
+          0.62,
+          YELLOW,
+          -0.74,
+          0.05,
+        )
+        .r('steel', [-0.78, 2.6, 0.1], [-0.78, 3.05, 0.06], 0.045, IRON)
+        .r('matte', [-0.78, 2.6, -0.6], [-0.78, 2.84, -0.6], 0.1, DARK, 0.12)
+        // Counterweight: cast iron, bolted, striped at both corners.
         .s(
           'matte',
           [
-            [-2.75, 1.75],
-            [-2.0, 1.75],
-            [-2.0, 2.85],
-            [-2.6, 2.75],
+            [-2.72, 1.72],
+            [-2.02, 1.72],
+            [-2.02, 2.72],
+            [-2.55, 2.66],
+            [-2.72, 2.45],
           ],
-          2.2,
-          '#3a3f44',
+          2.24,
+          '#4a5056',
           0,
-          0.05,
-        )
-        .b('paint', [0, 1.85, -1.4], [1.0, 0.95, 1.1], YELLOW)
-        .r('steel', [-0.35, 2.55, -1.7], [0.35, 2.55, -1.7], 0.26, IRON);
-    this.put(h, this.post);
-    // Sections of the boom, one inside the other.
-    for (let i = 0; i < 4; i++) {
-      const w = 0.62 - i * 0.1,
-        L = s.long[0] * 0.98,
-        b = new Shop().b('paint', [0, -w * 0.62, L / 2], [w, w * 1.24, L], i ? '#e8e4da' : YELLOW);
-      if (i === 3)
-        b.b('steel', [0, -0.42, L], [0.34, 0.7, 0.5], IRON).r(
-          'steel',
-          [-0.2, -0.3, L + 0.12],
-          [0.2, -0.3, L + 0.12],
-          0.2,
-          STEEL,
+          0.06,
         );
+    for (let q = 0; q < 5; q++) h.b('matte', [-1.055, 2.02 + q * 0.085, -0.3], [0.02, 0.035, 0.95], '#17191b');
+    for (const x of [-1, 1]) {
+      // Two cheeks carry the pin of the boom; the winches turn between them.
+      h.s('paint', cheek, 0.07, YELLOW, x * 0.4, 0.02).r(
+        'steel',
+        [x * 0.36, s.py, s.pz],
+        [x * 0.5, s.py, s.pz],
+        0.13,
+        STEEL,
+        0.13,
+        20,
+      );
+      for (let q = 0; q < 3; q++)
+        h.b(
+          'paint',
+          [x * (0.62 + q * 0.17), 1.95, -2.735],
+          [0.085, 0.42, 0.012],
+          q % 2 ? '#f2f0ea' : '#d8332a',
+          0,
+          0,
+          x * 0.45,
+        );
+      h.b('lamp', [x * 0.95, 2.5, -2.64], [0.2, 0.08, 0.03], '#c5281c');
+    }
+    for (const z of [-1.55, -1.95]) {
+      h.r('steel', [-0.33, 2.52, z], [0.33, 2.52, z], 0.13, '#3a3d40', 0.13, 22);
+      for (let q = 0; q < 9; q++)
+        h.r('steel', [-0.27 + q * 0.06, 2.52, z], [-0.225 + q * 0.06, 2.52, z], 0.165, '#6f7579', 0.165, 22);
+      for (const x of [-1, 1]) h.r('steel', [x * 0.3, 2.52, z], [x * 0.33, 2.52, z], 0.22, IRON, 0.22, 24);
+    }
+    rail(h, [
+      [-1.0, 2.62, 0.3],
+      [-1.0, 3.05, 0.3],
+      [-1.0, 3.05, -1.85],
+      [-1.0, 2.62, -1.85],
+    ]);
+    this.put(h, this.post);
+    // Sections of the boom, one inside the other: flat on top, folded underneath, a collar at each end.
+    for (let i = 0; i < 4; i++) {
+      const w = 0.6 - i * 0.085,
+        t = w * 1.24,
+        L = s.long[0] * 0.98,
+        c = i ? '#e4e1d8' : YELLOW,
+        b = new Shop()
+          .add('paint', folded(w, t, L), c)
+          .add('paint', folded(w + 0.07, t + 0.07, 0.2).translate(0, 0, c10(L - 0.2)), i ? '#cfcbc0' : SHADE);
+      if (!i) {
+        b.b('paint', [0, t * 0.3, 2.6], [w + 0.012, 0.16, 2.6], DARK)
+          .b('steel', [0, -t / 2 - 0.1, 4.2], [0.3, 0.24, 0.5], IRON)
+          .r('steel', [-0.2, -t / 2 - 0.08, 4.2], [0.2, -t / 2 - 0.08, 4.2], 0.09, STEEL);
+        // The hose of the hook lies on its reel.
+        b.r('matte', [w / 2, 0.02, 1.1], [w / 2 + 0.1, 0.02, 1.1], 0.24, '#1b1d1f', 0.24, 24);
+      }
+      if (i === 3) {
+        for (const x of [-1, 1])
+          b.s(
+            'steel',
+            [
+              [L - 0.1, 0.24],
+              [L + 0.3, 0.12],
+              [L + 0.34, -0.42],
+              [L + 0.05, -0.52],
+              [L - 0.1, -0.2],
+            ],
+            0.03,
+            IRON,
+            x * 0.16,
+            0.01,
+          );
+        // Sheaves: the rope comes over the first one, and falls from the second.
+        b.r('steel', [-0.14, 0.1, L + 0.05], [0.14, 0.1, L + 0.05], 0.15, STEEL, 0.15, 24).r(
+          'steel',
+          [-0.14, -0.32, L + 0.12],
+          [0.14, -0.32, L + 0.12],
+          0.18,
+          STEEL,
+          0.18,
+          24,
+        );
+      }
       const g = high(b.build(), 0.2);
       this.tele.push(g);
       this.post.add(g);
     }
-    this.ram('luff', 0.14, 1, this.post);
-    this.cabin([0.82, 1.62, 0.1], [0.095, 0.17, 0.165], 'sticks', this.post);
-    this.hook = this.put(
-      new Shop()
-        .b('paint', [0, -0.05, 0], [0.32, 0.5, 0.22], '#d8332a')
-        .r('steel', [-0.13, 0.3, 0], [0.13, 0.3, 0], 0.17, STEEL)
-        .r('steel', [0, -0.05, 0], [0, -0.22, 0], 0.045, IRON)
-        .add('steel', new T.TorusGeometry(0.011, 0.0032, 8, 18, 4.6).translate(0, -0.032, 0), IRON),
-      new T.Group(),
-    );
+    this.ram('luff', 0.12, 1, this.post);
+    this.cabin([0.82, 1.62, 0.1], [0.085, 0.17, 0.165], 'sticks', this.post);
+    const block = new Shop()
+      .r('steel', [-0.13, 0.24, 0], [0.13, 0.24, 0], 0.19, STEEL, 0.19, 26)
+      .r('steel', [-0.16, 0.24, 0], [0.16, 0.24, 0], 0.05, IRON)
+      .r('steel', [0, 0.0, 0], [0, -0.22, 0], 0.05, IRON)
+      .add('steel', new T.TorusGeometry(0.0125, 0.0036, 10, 26, 4.5).rotateZ(-0.7).translate(0, -0.034, 0), IRON)
+      // Latch: what hangs there does not jump out.
+      .r('steel', [0.1, -0.28, 0], [0.02, -0.22, 0], 0.012, '#d9dde0');
+    for (const x of [-1, 1]) {
+      block.s(
+        'paint',
+        [
+          [-0.2, 0.2],
+          [-0.12, -0.04],
+          [0.12, -0.04],
+          [0.2, 0.2],
+          [0.2, 0.36],
+          [0.1, 0.5],
+          [-0.1, 0.5],
+          [-0.2, 0.36],
+        ],
+        0.045,
+        '#f0b81e',
+        x * 0.12,
+        0.012,
+      );
+      for (const q of [0.04, 0.18, 0.32]) block.b('paint', [x * 0.146, q, 0], [0.006, 0.05, 0.3], DARK, 0.6);
+    }
+    this.hook = high(block.build(), 0.3);
     this.cable = new T.Mesh(
       new T.CylinderGeometry(0.0016, 0.0016, 1, 6),
       new T.MeshStandardMaterial({ color: '#2b2d2f', roughness: 0.6, metalness: 0.6 }),
