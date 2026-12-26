@@ -4,10 +4,10 @@ import { rod, skin, turned } from './forge.ts';
 import type { Kit } from './models.ts';
 import { flap } from './sculpt.ts';
 import { bed, centrepiece } from './squares.ts';
+import { triumph } from './triumph.ts';
 
 const PAVE = '#cfcdc4',
   LAWN = '#8dbb62',
-  STONE = '#f4ecd8',
   BRONZE = '#5f8f7e';
 /** Height of the axle of the big wheel, and its radius. */
 export const WHEEL = { y: 1.34, r: 1.12, n: 12 },
@@ -170,50 +170,9 @@ export function wonder(k: Kit, type: string): boolean {
       }
       return true;
     }
-    case 'arch': {
-      base(k, 1.96, PAVE);
-      k.cyl(0, 0.02, 0, 0.94, 0.94, 0.012, '#d9d4c6', 28);
-      for (const s of [-1, 1]) {
-        k.box(s * 0.46, 0.03, 0, 0.42, 0.78, 0.5, STONE).box(s * 0.46, 0.03, 0, 0.46, 0.08, 0.54, '#e4ddcc');
-        k.box(s * 0.46, 0.34, 0.254, 0.26, 0.3, 0.02, '#e4ddcc').box(
-          s * 0.46,
-          0.34,
-          -0.254,
-          0.26,
-          0.3,
-          0.02,
-          '#e4ddcc',
-        );
-        for (let i = 0; i < 4; i++)
-          k.box(s * 0.46 + (i - 1.5) * 0.055, 0.36, 0.268, 0.034, 0.2 + (i % 2) * 0.04, 0.016, STONE);
-      }
-      // Vault: stones laid along a half circle.
-      for (let i = 0; i < 9; i++) {
-        const a = ((i + 0.5) / 9) * Math.PI,
-          g = new T.BoxGeometry(0.1, 0.12, 0.5);
-        g.rotateZ(a - Math.PI / 2);
-        g.translate(Math.cos(a) * 0.29, 0.6 + Math.sin(a) * 0.25, 0);
-        k.add(g, i % 2 ? STONE : '#e4ddcc');
-      }
-      k.box(0, 0.88, 0, 1.36, 0.1, 0.54, STONE)
-        .box(0, 0.98, 0, 1.44, 0.04, 0.6, '#e4ddcc')
-        .box(0, 1.02, 0, 1.3, 0.22, 0.48, STONE)
-        .box(0, 1.24, 0, 1.38, 0.03, 0.54, '#e4ddcc')
-        .box(0, 1.06, 0.245, 0.9, 0.12, 0.008, '#b8903e', 0.35);
-      // Four horses are beyond us; a crown of bronze laurels is not.
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * 6.283;
-        k.box(Math.cos(a) * 0.13, 1.3 + Math.sin(a) * 0.13, 0, 0.05, 0.05, 0.06, BRONZE);
-      }
-      for (const [x, z] of [
-        [-0.82, -0.82],
-        [0.82, -0.82],
-        [-0.82, 0.82],
-        [0.82, 0.82],
-      ])
-        k.box(x, 0.02, z, 0.24, 0.04, 0.24, LAWN).tree(x, z, 1.7);
+    case 'arch':
+      triumph(k);
       return true;
-    }
     case 'glasshouse': {
       base(k, 1.96, LAWN);
       const G = ['#a9c6d2', '#9fc3c0', '#a9c6d2'],

@@ -4,6 +4,7 @@
  * from the clock alone. Local coordinates, street towards +z, like every other plot.
  */
 import * as T from 'three';
+import { cypress } from './antiquity.ts';
 import { type P2, type P3, type Paint, rect, ring } from './carve.ts';
 import type { Plot } from './estates.ts';
 import { pin, rod, shell, slab, soft, turned } from './forge.ts';
@@ -17,7 +18,8 @@ import { VENUE_PLANS } from './venues.ts';
 
 /** Material of water that ripples (see SURFACE in view.ts). */
 const WATER = -11;
-const WHITE = '#eef1f2',
+const LAWN = '#8dbb62',
+  WHITE = '#eef1f2',
   WOOD = '#a9825a',
   SAND = '#e2cf9f',
   GLASS = '#6fa7bd',
@@ -834,51 +836,244 @@ function nursery(p: Plot) {
   for (const s of [-1, 1]) for (const y of [0.034, 0.056]) k.box(s * 0.257, y, 0.446, 0.4, 0.006, 0.005, WOOD);
   k.tree(-0.43, 0.09, 0.8).tree(0.43, 0.4, 0.8);
 }
+/** A grave: slab with its kerb, a headstone of one of six cuts, flowers when somebody still comes. */
+function grave(p: Plot, x: number, z: number) {
+  const { k } = p,
+    c = p.pick(['#c9c5ba', '#b3afa6', '#7f7d7a', '#d8d3c6', '#5b5a5c', '#c3b4a4']),
+    cut = Math.floor(p.r(0, 6)),
+    plate = (l: P2[], t = 0.012) =>
+      slab(
+        k,
+        l.map(([u, y]): [number, number] => [z - 0.012 + u, y]),
+        t,
+        c,
+        x,
+        0.0015,
+      ),
+    // A plate that faces the walk: its side view is turned by a quarter.
+    stone = (l: P2[]) => {
+      const m = new Mason(k, c, c, c);
+      m.plate((u, y, out) => [x + u, y, z - 0.018 + out], l, 0.013, c).plate(
+        (u, y, out) => [x - u, y, z - 0.005 - out],
+        l.map(([u, y]): P2 => [-u, y]).reverse(),
+        0.013,
+        c,
+      );
+    },
+    curve = (r: number, y: number, up = r): P2[] =>
+      Array.from({ length: 9 }, (_, i): P2 => [Math.cos((i / 8) * Math.PI) * r, y + Math.sin((i / 8) * Math.PI) * up]);
+  k.box(x, 0.02, z + 0.052, 0.07, 0.008, 0.116, '#a7a297').box(x, 0.026, z + 0.052, 0.058, 0.009, 0.104, c);
+  k.box(x, 0.02, z - 0.011, 0.064, 0.012, 0.022, '#a7a297');
+  if (cut === 0) {
+    plate([
+      [-0.005, 0.03],
+      [0.005, 0.03],
+      [0.005, 0.12],
+      [-0.005, 0.12],
+    ]);
+    k.box(x, 0.088, z - 0.012, 0.05, 0.012, 0.01, c);
+  } else if (cut === 1) stone([[-0.027, 0.03], [0.027, 0.03], ...curve(0.027, 0.075, 0.02)]);
+  else if (cut === 2) stone([[-0.025, 0.03], [0.025, 0.03], ...curve(0.025, 0.07, 0.032)]);
+  else if (cut === 3)
+    stone([
+      [-0.028, 0.03],
+      [0.028, 0.03],
+      [0.028, 0.078],
+      [0, 0.096],
+      [-0.028, 0.078],
+    ]);
+  else if (cut === 4) {
+    // An urn on its pedestal.
+    k.box(x, 0.03, z - 0.012, 0.03, 0.035, 0.022, c);
+    turned(
+      k,
+      x,
+      z - 0.012,
+      [
+        [0, 0.065],
+        [0.008, 0.065],
+        [0.004, 0.072],
+        [0.012, 0.086],
+        [0.011, 0.096],
+        [0.005, 0.1],
+        [0, 0.106],
+      ],
+      c,
+      10,
+    );
+  } else
+    stone([
+      [-0.03, 0.03],
+      [0.03, 0.03],
+      [0.03, 0.066],
+      [-0.03, 0.066],
+    ]);
+  if (p.r() < 0.5)
+    lay(
+      k,
+      'posy',
+      x + p.r(-0.012, 0.012),
+      0.035,
+      z + p.r(0.03, 0.07),
+      p.pick(['#e36a86', '#f2c84b', '#ffffff', '#b06fc4']),
+    );
+}
 function cemetery(p: Plot) {
-  const { k } = p;
-  p.ground('#86b05e').flat(0, 0.1, 0.16, 1.7, '#cdc3ac', 1).flat(0, -0.1, 1.7, 0.12, '#cdc3ac', 1);
+  const { k } = p,
+    STONE = '#d9ceb6',
+    m = new Mason(k, STONE, '#efe6d2', ['#5d6a72', 2]);
+  p.ground(LAWN);
+  // Walks of gravel between kerbs, a round place where they meet.
+  for (const [x, z, w, d] of [
+    [0, 0.12, 0.17, 1.62],
+    [0, -0.1, 1.66, 0.12],
+  ])
+    k.box(x, 0.018, z, w + 0.016, 0.005, d + 0.016, '#a49c8a').box(x, 0.019, z, w, 0.0055, d, '#d3c8b0');
+  k.cyl(0, 0.0185, -0.1, 0.165, 0.165, 0.0055, '#a49c8a', 32).cyl(0, 0.02, -0.1, 0.155, 0.155, 0.0055, '#d3c8b0', 32);
+  // Cross of the calvary in the middle.
+  k.cyl(0, 0.024, -0.1, 0.055, 0.055, 0.014, '#c6bca6', 8).cyl(0, 0.038, -0.1, 0.04, 0.04, 0.014, STONE, 8);
+  soft(k, 0, 0.05, -0.1, 0.016, 0.24, 0.014, STONE, 0.003);
+  soft(k, 0, 0.21, -0.1, 0.09, 0.016, 0.014, STONE, 0.003);
   for (const sx of [-1, 1])
     for (const [z0, rows] of [
       [-0.62, 3],
-      [0.14, 4],
+      [0.08, 4],
     ])
       for (let j = 0; j < rows; j++)
-        for (let i = 0; i < 5; i++) {
-          if (p.r() < 0.16) continue;
-          const x = sx * (0.2 + i * 0.145),
-            z = z0 + j * 0.17,
-            c = p.pick(['#c9c5ba', '#b3afa6', '#8f8c86', '#dcd8cc']);
-          k.box(x, 0.02, z + 0.045, 0.06, 0.012, 0.1, c);
-          if (p.r() < 0.3)
-            k.box(x, 0.02, z - 0.01, 0.012, 0.09, 0.012, c).box(x, 0.075, z - 0.01, 0.045, 0.012, 0.012, c);
-          else k.box(x, 0.02, z - 0.01, 0.05, p.r(0.045, 0.07), 0.014, c);
-          if (p.r() < 0.45)
-            lay(k, 'posy', x + 0.01, 0.032, z + 0.05, p.pick(['#e36a86', '#f2c84b', '#ffffff', '#b06fc4']));
+        for (let i = 0; i < 6; i++) {
+          const x = sx * (0.21 + i * 0.118),
+            z = z0 + j * 0.195;
+          // Room is left round the calvary, and for those to come.
+          if (p.r() < 0.14 || Math.hypot(x, z + 0.1) < 0.24) continue;
+          grave(p, x, z);
         }
-  // Chapel at the end of the walk, cypresses on both sides.
-  k.box(0, 0.02, -0.8, 0.24, 0.24, 0.26, '#e8e0cc')
-    .gable(0, 0.26, -0.8, 0.28, 0.16, 0.3, '#6c5a50')
-    .box(0, 0.02, -0.668, 0.08, 0.15, 0.006, '#5a4030');
-  k.cyl(0, 0.19, -0.667, 0.026, 0.026, 0.001, '#ffd88a', 10, 0.7);
+  // Chapel at the end of the walk: buttresses, a rose window, a slate roof with its little bell.
+  const [cz, w, d, h] = [-0.77, 0.25, 0.28, 0.2];
+  k.box(0, 0.02, cz, w + 0.05, 0.014, d + 0.05, '#c6bca6');
+  m.rise(rect(w, d, 0, cz), 0.03, h, STONE);
+  const front = sides(0, cz, w, d)[0][0],
+    ridge = h + 0.15;
+  for (const [on, , s] of sides(0, cz, w, d)) {
+    if (s % 2) {
+      for (const u of [-0.075, 0.045])
+        m.arch(on, u, 0.085, 0.032, 0.085, '#3c5a78', { point: 1, glow: 0.35 }).hood(
+          on,
+          u,
+          0.085,
+          0.032,
+          0.085,
+          0.007,
+          '#efe6d2',
+          { point: 1, out: 0.008 },
+        );
+      for (const u of [-0.125, -0.015, 0.1]) m.band(on, u, u + 0.022, 0.03, h - 0.055, 0.018);
+      continue;
+    }
+    m.face([on(-w / 2, h, 0), on(w / 2, h, 0), on(0, ridge - 0.008, 0)], STONE);
+  }
+  for (const s of [-1, 1]) {
+    const e = w / 2 + 0.02,
+      y = h - (0.02 * (ridge - h)) / (w / 2),
+      [a, b] = [cz - d / 2 - 0.016, cz + d / 2 + 0.016],
+      l: P3[] = [
+        [s * e, y, s > 0 ? b : a],
+        [s * e, y, s > 0 ? a : b],
+        [0, ridge, s > 0 ? a : b],
+        [0, ridge, s > 0 ? b : a],
+      ];
+    m.face(l, m.roof).face(
+      [...l].reverse().map(([X, Y, Z]): P3 => [X, Y - 0.006, Z]),
+      '#4a3a30',
+    );
+  }
+  k.box(0, ridge - 0.004, cz, 0.012, 0.009, d + 0.036, '#7f8b92');
+  m.arch(front, 0, 0.034, 0.066, 0.118, '#5a3d2a', { point: 0.6 }).hood(
+    front,
+    0,
+    0.034,
+    0.066,
+    0.118,
+    0.012,
+    '#efe6d2',
+    { point: 0.6, out: 0.014 },
+  );
+  for (const u of [-0.013, 0.013]) m.band(front, u - 0.0012, u + 0.0012, 0.036, 0.09, 0.0075, '#3d281b');
+  const rose = front(0, 0.215, 0.002);
+  for (const [r, t, c, glow] of [
+    [0.032, 0.008, '#efe6d2', 0],
+    [0.024, 0.01, '#6b4f8c', 0.5],
+    [0.008, 0.013, '#efe6d2', 0],
+  ] as const) {
+    const g = new T.CylinderGeometry(r, r, t, 20).rotateX(Math.PI / 2);
+    k.add(g.translate(rose[0], rose[1], rose[2]), c, glow);
+  }
+  for (const s of [-1, 1]) k.box(s * 0.013, ridge - 0.01, cz + d / 2 - 0.02, 0.006, 0.05, 0.016, STONE);
+  k.box(0, ridge + 0.038, cz + d / 2 - 0.02, 0.04, 0.007, 0.024, '#efe6d2').cyl(
+    0,
+    ridge + 0.012,
+    cz + d / 2 - 0.02,
+    0.0085,
+    0.004,
+    0.022,
+    '#a9803a',
+    12,
+  );
+  k.box(0, ridge + 0.045, cz + d / 2 - 0.02, 0.0035, 0.036, 0.0035, '#3a4148').box(
+    0,
+    ridge + 0.064,
+    cz + d / 2 - 0.02,
+    0.018,
+    0.0035,
+    0.0035,
+    '#3a4148',
+  );
   for (let i = 0; i < 7; i++)
     for (const s of [-1, 1]) {
-      const z = -0.55 + i * 0.22,
-        h = p.r(0.26, 0.36);
-      if (Math.abs(z + 0.1) > 0.09)
-        k.cyl(s * 0.115, 0.02, z, 0.012, 0.01, 0.05, '#5f4934', 5).cyl(
-          s * 0.115,
-          0.05,
-          z,
-          0.034,
-          0.003,
-          h,
-          '#3f6b42',
-          7,
-          -10,
-        );
+      const z = -0.52 + i * 0.22;
+      if (Math.abs(z + 0.1) > 0.16) cypress(m, s * 0.122, z, p.r(0.3, 0.4));
     }
-  p.fence(0.11, '#b3a994', [0, 0.22], true, 0.04);
-  for (const s of [-1, 1]) k.box(s * 0.12, 0.02, 0.94, 0.05, 0.2, 0.05, '#cfc6b0');
+  // Wall of rough stone under its coping, pillars at the gate, and two leaves of wrought iron left open.
+  const T0 = 0.93;
+  for (const [x, z, long, turn] of [
+    [0, -T0, T0 * 2, 0],
+    [-T0, 0, T0 * 2, 1],
+    [T0, 0, T0 * 2, 1],
+    [-(T0 + 0.12) / 2, T0, T0 - 0.12, 0],
+    [(T0 + 0.12) / 2, T0, T0 - 0.12, 0],
+  ]) {
+    const size = (t: number): [number, number] => (turn ? [t, long + t - 0.03] : [long + t - 0.03, t]);
+    m.rise(rect(...size(0.03), x, z), 0.018, 0.115, ['#c2b69c', 5]);
+    m.rise(rect(...size(0.046), x, z), 0.115, 0.123, '#e4dac4').lid(
+      [...rect(...size(0.046), x, z)].reverse(),
+      0.115,
+      '#e4dac4',
+    );
+    m.skirt(rect(...size(0.046), x, z), 0.123, rect(...size(0.008), x, z), 0.136, '#e4dac4');
+  }
+  for (const s of [-1, 1]) {
+    k.box(s * 0.125, 0.018, T0, 0.052, 0.17, 0.052, STONE).box(s * 0.125, 0.186, T0, 0.066, 0.012, 0.066, '#efe6d2');
+    turned(
+      k,
+      s * 0.125,
+      T0,
+      [
+        [0.02, 0.198],
+        [0.012, 0.206],
+        [0.021, 0.222],
+        [0.016, 0.238],
+        [0, 0.246],
+      ],
+      '#efe6d2',
+      14,
+    );
+    // Seen from its hinge, a leaf leans back into the walk.
+    for (let i = 0; i < 7; i++) {
+      const z = T0 - 0.03 - i * 0.0125;
+      k.box(s * 0.097, 0.03, z, 0.0026, 0.1 + i * 0.006, 0.0026, '#2c3238');
+    }
+    for (const y of [0.036, 0.09]) k.box(s * 0.097, y, T0 - 0.067, 0.0032, 0.0035, 0.08, '#2c3238');
+    k.bench(s * 0.118, -0.27, (-s * Math.PI) / 2);
+  }
 }
 export const LEISURE: Record<string, (p: Plot) => void> = {
   fair,
