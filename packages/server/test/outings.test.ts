@@ -1,10 +1,12 @@
 import {
+  type BType,
   BUILDINGS,
   closing,
   FILMS,
   filmOf,
   idx,
   inMap,
+  MATCH,
   nextShow,
   opened,
   ROSTERS,
@@ -45,7 +47,7 @@ const empty = (w: World, x: number, y: number) => {
   const k = idx(x, y);
   return inMap(x, y) && !w.at[k] && !w.road[k] && !w.rail[k] && !w.isWater(k);
 };
-function put(w: World, city: number, t: VenueType, near: Building) {
+function put(w: World, city: number, t: BType, near: Building) {
   const n = BUILDINGS[t].size;
   for (let r = 3; r < 60; r++)
     for (let a = 0; a < 48; a++) {
@@ -70,6 +72,27 @@ const visitors = (w: World, city: number) =>
   );
 
 describe('sorties', () => {
+  it('le samedi, la ville vient voir le match, et rentre après le coup de sifflet', () => {
+    const { w, c } = grown(),
+      hall = w.of(c.id, 'hall')[0],
+      b = put(w, c.id, 'stadium', hall),
+      there = () => [...w.people(c.id)].filter((a) => a.at === b.id && a.act === 'leisure' && !w.onTheWay(a.id)).length,
+      seen: number[] = [];
+    Object.assign(b, { ready: 0, on: true, road: hall.road });
+    w.gatherings = [];
+    while (w.cal.day % 7 !== MATCH.day) go(w, 1);
+    for (let i = 0; i < 24 * TICKS_PER_HOUR - 1; i++) {
+      Object.assign(w.weather, { kind: 'clear', temp: 20, wind: 5 });
+      b.on = true;
+      go(w, 1);
+      const h = Math.floor((w.tick % (24 * TICKS_PER_HOUR)) / TICKS_PER_HOUR);
+      seen[h] = Math.max(seen[h] ?? 0, there());
+    }
+    const crowd = seen[MATCH.from + 1];
+    expect(crowd).toBeGreaterThan(Math.max(6, c.pop * 0.05));
+    expect(crowd).toBeGreaterThan((seen[11] ?? 0) * 2);
+    expect(seen[MATCH.to + 2]).toBeLessThan(crowd / 2);
+  });
   it('chaque lieu a son métier, ses heures, son prix et son public', () => {
     for (const t of VENUE_TYPES) {
       const v = VENUES[t];

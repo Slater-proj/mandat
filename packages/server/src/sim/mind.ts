@@ -20,6 +20,7 @@ import {
   isOpen,
   type Load,
   levelOver,
+  MATCH,
   OUTINGS,
   peril,
   type Rest,
@@ -266,6 +267,17 @@ export function decide(w: World, a: Agent) {
           (gap(n.fun) * 0.9 + 15 + a.tr.soc * 0.08 + (free ? 9 : 0)) * curfew * late,
           v,
           stay(w, v, h, free),
+        );
+    }
+    // The match of the week: those who play themselves would not miss it, the others come for the company.
+    if (cal.day % 7 === MATCH.day && h >= MATCH.from - 1.5 && h < MATCH.to - 0.5 && bad > 0.4) {
+      const s = nearest(w, a, w.of(a.city, 'stadium'), up);
+      if (s?.on && a.job !== s.id && !w.gatherings.some((g) => g.b === s.id && g.at - w.tick < 9 * H))
+        offer(
+          'leisure',
+          (18 + gap(n.fun) * 0.7 + (pl === 'stadium' ? 26 : 0) + a.tr.soc * 0.16) * bad,
+          s,
+          Math.max(0.5, MATCH.to - h + r.range(0, 0.4)),
         );
     }
     // A swim, when the sun is out and the water clean.
@@ -804,6 +816,11 @@ export function complete(w: World, a: Agent) {
       if (b && b.type !== 'res') {
         meet(w, a, 0.45);
         n.health = clamp(n.health + (HEALTHY.has(b.type) ? 3 : 0));
+        // Ninety minutes of shouting with the whole town.
+        if (b.type === 'stadium' && w.cal.day % 7 === MATCH.day) {
+          n.fun = clamp(n.fun + 14);
+          n.social = clamp(n.social + 12);
+        }
         if (venueOf(b.type)) {
           pay(w, a, b);
           n.fun = clamp(n.fun + 14);

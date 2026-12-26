@@ -5,6 +5,8 @@
 import type { BType } from './catalog.ts';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from './constants.ts';
 
+/** The match of the week at the stadium: every Saturday, from kick-off to the last whistle. */
+export const MATCH = { day: 5, from: 17, to: 19 } as const;
 export interface Venue {
   /** « au cinéma », after a verb. */
   to: string;

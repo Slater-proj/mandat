@@ -6,6 +6,7 @@
 import { type BuildingDTO, HAUL_HUES, isGreen, MATERIALS, type Material } from '@mandat/shared';
 import * as T from 'three';
 import { now, S } from '../state.ts';
+import { type Stand, stands } from './kerb.ts';
 import { Kit } from './models.ts';
 import { busy, inWorks } from './rise.ts';
 import { facing } from './traffic.ts';
@@ -124,6 +125,18 @@ const SPOTS = [
   [0.36, 0.05],
   [-0.38, 0],
 ];
+/** Does a pile laid at this point leave the way free to those who park here? */
+export function handy(x: number, z: number, l: readonly Stand[]): boolean {
+  return l.every((p) => {
+    const way = [[p.x, p.z] as const, ...[...(p.via ?? [])].reverse()];
+    return way.every(([bx, bz], i) => {
+      const [ax, az] = way[Math.max(0, i - 1)],
+        [dx, dz] = [bx - ax, bz - az],
+        t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(x - ax - dx * t, z - az - dz * t) > 0.2;
+    });
+  });
+}
 export class Yards {
   private m: Record<string, T.InstancedMesh> = {};
   private n: Record<string, number> = {};
@@ -202,17 +215,22 @@ export class Yards {
       place = (u: number, v: number): [number, number] => [X + u * cos + v * sin, Z - u * sin + v * cos];
     if (!s) return;
     if (zoom < 60) {
-      // Piles go down as the walls go up: what is left of each delivery.
+      // Piles go down as the walls go up: what is left of each delivery. Never in the way of a car, when people live there.
+      const cars = s.k === 'new' ? [] : stands.every(b.id, 1),
+        spots = SPOTS.map(([u, v]) => place(u * b.n + (b.n > 1 ? Math.sign(u) * 0.06 : 0), v * b.n)).filter(([u, v]) =>
+          handy(u, v, cars),
+        );
       let i = 0;
       for (const k of MATERIALS) {
         if (s.pile[k] === undefined) continue;
         const key = b.id * 8 + MATERIALS.indexOf(k),
           was = this.seen.get(key) ?? s.pile[k]!,
           now = was + (s.pile[k]! - was) * Math.min(1, dt * 1.5),
-          [u, v] = SPOTS[i++ % SPOTS.length];
+          spot = spots[i++];
         this.seen.set(key, now);
-        if (now < 0.04) continue;
-        const [px, pz] = place(u * b.n + (b.n > 1 ? Math.sign(u) * 0.06 : 0), v * b.n);
+        // No corner left: that one was carried inside.
+        if (now < 0.04 || !spot) continue;
+        const [px, pz] = spot;
         this.put(k, px, y, pz, a + i * 0.4, b.n > 1 ? 1.25 : 0.85, 0.25 + now * 0.75);
       }
       const firm = s.firm ? S.builders.find((f) => f.id === s.firm) : undefined,

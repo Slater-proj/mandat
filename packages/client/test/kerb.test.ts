@@ -216,6 +216,14 @@ describe('places de stationnement', () => {
     expect(now[1]?.x).not.toBe(pole.x);
     expect(new Set(now.map((p) => p && `${p.x} ${p.z}`)).size).toBe(3);
   });
+  it('sur un chantier, aucun tas de pierres dans l’allée des voitures', async () => {
+    const { handy } = await import('../src/view/yards.ts'),
+      l = [{ x: 0, z: 0, a: 0, via: [[0, 0.8]] as [number, number][] }];
+    expect(handy(0.1, 0.1, l)).toBe(false);
+    expect(handy(0.05, 0.5, l)).toBe(false);
+    expect(handy(0.3, 0.5, l)).toBe(true);
+    expect(handy(0.1, 0.1, [])).toBe(true);
+  });
   it('un vélo de la ville garde sa station', () => {
     house(3, 40, 2, 'hall');
     expect(K.kindOf(-97)).toBe(3);

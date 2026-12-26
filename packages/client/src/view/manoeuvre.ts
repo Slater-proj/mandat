@@ -31,6 +31,8 @@ const STEP = 0.02,
   SLANT = 0.36,
   /** How far the tail goes past the corner when one backs out. */
   SWING = 0.26,
+  /** And what is left of it at the end of a dead end: less would not turn the car. */
+  TIGHT = 0.1,
   /** Forward reach and width of the tightest turn a car can make. */
   BULGE = 0.27,
   WIDE = 0.4;
@@ -124,9 +126,10 @@ export interface Spot extends Pose {
 }
 /**
  * Out of a place, into the lane. `lane(d)`: pose of the lane `d` cells after the start. `two`: on two wheels, one always
- * rides forwards. Followed from 0 to `long`.
+ * rides forwards. `room`: how far behind the start of the lane the middle of the car may go, at the bottom of a dead end.
+ * Followed from 0 to `long`.
  */
-export function out(s: Spot, lane: (d: number) => Pose, reach: number, two = false): Manoeuvre {
+export function out(s: Spot, lane: (d: number) => Pose, reach: number, two = false, room = 9): Manoeuvre {
   const spot: P2 = [s.x, s.z],
     o = lane(0);
   if (s.via?.length) {
@@ -144,7 +147,9 @@ export function out(s: Spot, lane: (d: number) => Pose, reach: number, two = fal
       if (Math.cos(a - way(l[k - 1], l[k])) < 0.7) break;
     }
     k = Math.min(k, l.length - 1);
-    const tail = go(l[k], a, -SWING);
+    // Along the street only: a corner before it is one of the drive, and has nothing to do with the end of the street.
+    const behind = k === l.length - 1 ? -split([o.x, o.z], o.a, l[k])[0] : -9,
+      tail = go(l[k], a, -Math.max(TIGHT, Math.min(SWING, room - behind)));
     return drawn(
       [
         { p: [...l.slice(0, k + 1), tail], back: true, round: 0.13, nose: [s.a, a] },

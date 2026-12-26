@@ -446,8 +446,14 @@ export class Play {
     const all = this.clubs.get(b)?.size ?? 0;
     return all < 4 ? all : Math.min(14, all - Math.min(4, all >> 2));
   }
+  /** Is the stage of a concert up on the grass? */
+  private staged(b: number) {
+    const t = now();
+    return S.wild.gatherings.some((g) => g.b === b && t > g.at - 6 * TICKS_PER_HOUR && t < g.u);
+  }
   /** The players on the grass, the others at the bench and at the gates, those who came to watch in their seats. */
   private arena(b: number, id: number, act: number): Spot | null {
+    if (this.staged(b)) return null;
     const n = this.team(b),
       t = this.v.lived,
       game = n ? new Match(b, t, n, FIELD, 2.4) : null;
@@ -751,7 +757,7 @@ export class Play {
       case 'stadium':
       case 'pitch': {
         const arena = b.type === 'stadium',
-          n = arena ? this.team(b.id) : Math.min(14, all);
+          n = !arena ? Math.min(14, all) : this.staged(b.id) ? 0 : this.team(b.id);
         if (!n) break;
         const q = new Match(b.id, t, n, arena ? FIELD : PITCH, 2.4).ball;
         this.put(

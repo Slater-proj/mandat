@@ -8,7 +8,7 @@ const last = (d: number): Pose => ({ x: -d, z: 0.115, a: Math.PI / 2 });
 const E = Math.PI / 2;
 
 /** Walks through the manoeuvre and checks what no car can do: slide, jump, turn on the spot. */
-function driven(m: Manoeuvre, from: Pose, to: Pose) {
+function driven(m: Manoeuvre, from: Pose, to: Pose, lock = 0.14) {
   let was = follow(m, 0);
   expect(was.x).toBeCloseTo(from.x, 1);
   expect(was.z).toBeCloseTo(from.z, 2);
@@ -19,7 +19,7 @@ function driven(m: Manoeuvre, from: Pose, to: Pose) {
       [dx, dz] = [q.x - was.x, q.z - was.z],
       d = Math.hypot(dx, dz);
     expect(d).toBeLessThan(0.02);
-    expect(Math.abs(turn(q.a - was.a))).toBeLessThan(0.14);
+    expect(Math.abs(turn(q.a - was.a))).toBeLessThan(lock);
     // Wheels roll forwards or backwards, never sideways.
     if (d > 0.004) expect(Math.abs((dx * Math.cos(q.a) - dz * Math.sin(q.a)) / d)).toBeLessThan(0.45);
     was = q;
@@ -74,6 +74,13 @@ describe('manœuvres', () => {
     // Bonnet to the street already, as out of a garage.
     expect(out({ ...s, a: Math.PI }, lane, 0.9).legs).toHaveLength(1);
     driven(out({ ...s, a: Math.PI }, lane, 0.9), { ...s, a: Math.PI }, lane(0.9));
+  });
+  it('au fond d’une impasse, ne recule pas chez le voisin', () => {
+    const s = { x: 0.1, z: 0.8, a: 0, via: [[0.1, 0.51]] as P2[] },
+      m = out(s, lane, 0.9, false, 0.05);
+    // The wheels a little further over than usual.
+    driven(m, s, lane(0.9), 0.17);
+    for (let d = 0; d <= m.long; d += 0.01) expect(follow(m, d).x).toBeGreaterThan(-0.051);
   });
   it('suit la rue qui tourne juste après la place', () => {
     const bent = (d: number): Pose => {

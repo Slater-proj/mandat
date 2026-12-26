@@ -1923,7 +1923,7 @@ export function berth(j: Journey, e: number, lane: (first: boolean, d: number) =
     if (s) {
       const two = j.m === 3 || j.m === 4,
         by = (d: number) => lane(first, d),
-        way = first ? out(s, by, reach, two) : into(s, by, reach, two);
+        way = first ? out(s, by, reach, two, spare(j, by(0))) : into(s, by, reach, two);
       m = { way, den: !own && !!s.via, shed: own ? undefined : s.shed };
       // It stays the way it came in.
       if (!first) stands.turn(keyOf(j.i, j.m), follow(way, way.long).a);
@@ -1940,6 +1940,16 @@ export function berth(j: Journey, e: number, lane: (first: boolean, d: number) =
     /** Cells really driven for one cell of street. */
     longer: m.way.long / reach,
   };
+}
+/** How far the middle of a car can back from the start of its trip: up to the last house, when the street ends there. */
+function spare(j: Journey, o: Pose): number {
+  const [a, b] = j.p;
+  if (b === undefined) return 9;
+  const [s, c] = [Math.sign(cx(b) - cx(a)), Math.sign(cy(b) - cy(a))],
+    [x, z] = [cx(a) - s, cy(a) - c];
+  if (inMap(x, z) && S.road[idx(x, z)]) return 9;
+  const half = LONG[j.m === 5 ? HGV : j.m] / 2;
+  return (o.x - cx(a) - 0.5) * s + (o.z - cy(a) - 0.5) * c + 0.5 - half - 0.01;
 }
 /** Where a car goes in when there is no room outside. */
 const gate = (id: number | undefined, lorry: boolean): Stand | null => {
