@@ -428,6 +428,11 @@ export function decide(w: World, a: Agent) {
     place = haven(w, a);
     if (act === 'work' || act === 'study') act = 'shelter';
   }
+  // The dog waits too: nobody comes and goes through a door that soldiers hold.
+  if (act === 'dog' && home && w.wars.length && heldBy(w, home.id) >= 0) {
+    place = haven(w, a);
+    act = 'shelter';
+  }
   reflect(w, a, c, f, actIndex(act));
   if (act === 'dog' && home) {
     stroll(w, a, home);
