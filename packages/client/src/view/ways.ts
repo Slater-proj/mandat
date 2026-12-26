@@ -232,16 +232,19 @@ export class Ways {
       return true;
     };
     for (const p of stretches(this.roads, ways)) {
+      // The work lasts several frames: a street taken away in the meantime is not drawn, and another drawing follows.
+      if (p.some((n) => !levelAt(S, n))) continue;
       this.stretch(p, base, tar, paint, solid);
       if (heavy()) yield;
     }
     for (const n of this.roads) {
+      if (!levelAt(S, n)) continue;
       this.junction(n, base, tar, paint, solid);
       if (heavy()) yield;
     }
     // No scrap of grass is left between four cells of street, even where a bend passes through them.
     for (const n of this.roads) {
-      if (n >= CELLS || cx(n) === MAP - 1 || cy(n) === MAP - 1) continue;
+      if (n >= CELLS || !S.road[n] || cx(n) === MAP - 1 || cy(n) === MAP - 1) continue;
       if ([0, 1, MAP, MAP + 1].some((d) => !S.road[n + d] || rough(n + d) || motor(n + d))) continue;
       const q = [
         [0.7, 0.7],
