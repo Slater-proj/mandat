@@ -12,13 +12,16 @@ import {
   forecourt,
   idx,
   inMap,
+  isGreen,
   MAP,
   NETS,
   NUISANCE,
   OFFSHORE,
   REMOTE,
+  STROLL_IN,
   skiIssue,
   slopeMax,
+  TOO_FAR,
   TRACK_REACH,
   taken,
   WATER,
@@ -54,6 +57,25 @@ function vein(t: BType, x: number, y: number) {
   return myCity()?.mine?.industry.veins.find(
     (v) => v.part > 0 && digs(t, v.k, v.sea) && Math.hypot(v.x - x - m, v.y - y - m) <= v.r,
   );
+}
+/** Is there a street a few steps away over free ground? The same walk as `strollFrom` on the server. */
+function walkable(from: number[]): boolean {
+  const seen = new Set(from);
+  let edge = from;
+  for (let d = 0; d < STROLL_IN && edge.length; d++) {
+    const next: number[] = [];
+    for (const i of edge)
+      for (const j of rim(cx(i), cy(i), 1)) {
+        if (seen.has(j)) continue;
+        seen.add(j);
+        if (S.road[j] && S.road[j] < 3) return true;
+        const at = S.at[j] && S.buildings.get(S.at[j]);
+        if (S.road[j] || S.wall[j] || S.rail[j] || S.h[j] < WATER || (at && !isGreen(at.type))) continue;
+        next.push(j);
+      }
+    edge = next;
+  }
+  return false;
 }
 /** Can this building stand here, and if not, why? */
 export function verdict(t: BType, x: number, y: number): Verdict {
@@ -104,6 +126,7 @@ export function verdict(t: BType, x: number, y: number): Verdict {
     if (S.h[i] < WATER) shore = true;
   }
   if (d.shore && !shore) return say('Doit toucher l’eau');
+  if (!road && !god && isGreen(t)) return say(walkable(l) ? '' : TOO_FAR);
   if (!road && !god) {
     if (!REMOTE.has(t)) return say('Doit toucher une route');
     if (!line) return say(`Doit toucher une route ou une ${d.water > 0 ? 'canalisation' : 'ligne électrique'}`);

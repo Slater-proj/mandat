@@ -61,6 +61,7 @@ import { LOCAL_KEYS, type QuarterDTO } from './quarter.ts';
 import { RESOURCE_KEYS, type Resource, type Stock } from './resources.ts';
 import { MISSIONS, type MissionId, type OrbitDTO, type SagaDTO } from './saga.ts';
 import { DEAL_KINDS, FURNITURE, type HouseDTO, type PlayMode, POWERS, type TreatyDTO } from './society.ts';
+import { BEDS, CENTRES, GROUNDS, PLANTINGS, SEATS } from './squares.ts';
 import { STAR_ACTS, type StarDTO } from './stars.ts';
 import { type FeatId, type QuestDTO, SCENARIO_KEYS, type ScenarioId } from './story.ts';
 import { type Air, type LineDTO, MAX_STOPS, MAX_VEHICLES, type RouteDTO } from './transport.ts';
@@ -431,6 +432,35 @@ export const Command = z.discriminatedUnion('k', [
       .int()
       .min(0)
       .max(HALL_YARDS.length - 1),
+  }),
+  z.object({
+    k: z.literal('compose'),
+    id: z.number().int(),
+    centre: z
+      .number()
+      .int()
+      .min(0)
+      .max(CENTRES.length - 1),
+    ground: z
+      .number()
+      .int()
+      .min(0)
+      .max(GROUNDS.length - 1),
+    plants: z
+      .number()
+      .int()
+      .min(0)
+      .max(PLANTINGS.length - 1),
+    seats: z
+      .number()
+      .int()
+      .min(0)
+      .max(SEATS.length - 1),
+    bloom: z
+      .number()
+      .int()
+      .min(0)
+      .max(BEDS.length - 1),
   }),
   z.object({ k: z.literal('lobby'), seat: z.number().int(), how: z.enum(['talk', 'gift']) }),
   z.object({ k: z.literal('force'), id: z.string().max(24) }),

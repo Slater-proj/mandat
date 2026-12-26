@@ -12,6 +12,7 @@ import {
   cy,
   idx,
   inMap,
+  isGreen,
   MAP,
   MEN,
   RADAR_REACH,
@@ -858,7 +859,7 @@ function target(w: World, u: Unit, foe: number, r: number, armed: boolean, want 
       const id = w.at[idx(X + x, Y + y)];
       if (!id) continue;
       const b = w.buildings.get(id);
-      if (!b || b.city !== foe || b.type === 'park' || (armed && !TOWERS[b.type]) || heldBy(w, id) === u.city) continue;
+      if (!b || b.city !== foe || isGreen(b.type) || (armed && !TOWERS[b.type]) || heldBy(w, id) === u.city) continue;
       const q = Math.hypot(x, y);
       if (q > r) continue;
       const cat = BUILDINGS[b.type].cat,

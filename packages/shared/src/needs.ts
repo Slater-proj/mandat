@@ -90,7 +90,7 @@ export const NEEDS_OF_LIFE: Record<NeedId, NeedDef> = {
     from: 90,
     ask: 'un parc près de chez eux',
     act: 'Un parc par quartier suffit.',
-    build: ['park'],
+    build: ['park', 'garden'],
     layer: 'green',
   },
   safe: {
@@ -126,7 +126,7 @@ export const NEEDS_OF_LIFE: Record<NeedId, NeedDef> = {
     from: 250,
     ask: 'de l’air pur et du silence',
     act: 'Éloignez usines et grands axes des logements, ou plantez entre les deux.',
-    build: ['park'],
+    build: ['park', 'garden'],
     layer: 'pollution',
   },
   move: {
@@ -162,7 +162,7 @@ export const NEEDS_OF_LIFE: Record<NeedId, NeedDef> = {
     from: 520,
     ask: 'de beaux quartiers',
     act: 'Parcs, calme et bâtiments classés font monter l’attractivité d’un quartier.',
-    build: ['park'],
+    build: ['park', 'garden'],
     layer: 'value',
   },
   luxe: {

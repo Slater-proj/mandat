@@ -52,7 +52,7 @@ const BUILT_FOR: Record<string, readonly BType[]> = {
   schooling: ['school'],
   safety: ['police'],
   transport: ['bus'],
-  greenCity: ['park'],
+  greenCity: ['park', 'garden'],
   culture: ['culture', 'stadium', 'park'],
   roots: ['temple'],
 };

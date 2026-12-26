@@ -55,7 +55,7 @@ export interface Star {
 /** Places a career needs in town before anybody notices it. */
 const STAGE: Record<StarArtId, BType[]> = {
   film: ['cinema'],
-  song: ['stadium', 'gym', 'park'],
+  song: ['stadium', 'gym', 'esplanade', 'park'],
   sport: ['stadium', 'gym', 'pitch', 'sports'],
 };
 /** Where strangers may stop somebody: places with a door on the street, open to everybody. */

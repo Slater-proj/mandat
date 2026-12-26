@@ -17,6 +17,10 @@ export type BType =
   | 'school'
   | 'univ'
   | 'park'
+  | 'garden'
+  | 'square'
+  | 'plaza'
+  | 'esplanade'
   | 'stadium'
   | 'culture'
   | 'temple'
@@ -234,7 +238,36 @@ export const BUILDINGS: Record<BType, BDef> = {
     power: 0,
     water: -1,
     pollution: -4,
-    desc: 'Verdure, promenades et rencontres.',
+    desc: 'Verdure, promenades et rencontres. On y vient à pied : pas besoin de route contre le terrain.',
+  }),
+  garden: b('Jardin public', 'leisure', 2, 2600, 30, [1], {
+    service: 'green',
+    radius: 14,
+    power: 0,
+    water: -2,
+    pollution: -9,
+    desc: 'Quatre fois la place d’un parc : allées, massifs et vieux arbres, à composer soi-même.',
+  }),
+  square: b('Placette', 'leisure', 1, 1100, 9, [0], {
+    service: 'leisure',
+    radius: 7,
+    power: 0,
+    water: 0,
+    desc: 'Un coin dégagé entre deux façades : une fontaine, une statue, un arbre, des bancs. À composer soi-même.',
+  }),
+  plaza: b('Place', 'leisure', 2, 3600, 26, [0], {
+    service: 'leisure',
+    radius: 13,
+    power: -1,
+    water: -1,
+    desc: 'Le cœur d’un quartier, devant une église, une école ou des boutiques. Sol, plantes et monument au choix.',
+  }),
+  esplanade: b('Grande place', 'leisure', 3, 8200, 58, [1], {
+    service: 'leisure',
+    radius: 20,
+    power: -2,
+    water: -2,
+    desc: 'La place où toute la ville se retrouve, devant sa mairie. Sol, plantes et monument au choix.',
   }),
   stadium: b('Stade', 'leisure', 4, 12000, 190, [24], {
     service: 'leisure',
@@ -247,10 +280,10 @@ export const BUILDINGS: Record<BType, BDef> = {
     edu: 1,
     desc: 'Théâtre, musique et bibliothèque.',
   }),
-  temple: b('Maison spirituelle', 'leisure', 1, 3000, 30, [2], {
+  temple: b('Lieu de culte', 'leisure', 1, 3000, 30, [2], {
     service: 'faith',
     radius: 20,
-    desc: 'Lieu partagé par tous les courants spirituels.',
+    desc: 'Le courant qui en manque le plus s’y installe et le bâtit à sa façon : flèche, coupoles, toits en pagode…',
   }),
   fusion: b('Réacteur à fusion', 'energy', 4, 42000, 520, [14], {
     power: 1400,

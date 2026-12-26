@@ -6,6 +6,7 @@ import {
   type FeastKey,
   feastOf,
   feastOn,
+  isGreen,
   townDay,
   type Weather,
 } from '@mandat/shared';
@@ -46,7 +47,7 @@ export function skyMoment(w: World, a: Agent, c: City, b: Building | undefined) 
   const age = w.age(a),
     k = w.weather.kind,
     t = w.weather.temp,
-    park = b?.type === 'park';
+    park = isGreen(b?.type ?? '');
   if (age < 15 && w.snowpack > 8) return remember(w, a, 'Bataille de boules de neige mémorable', 12);
   if (k === 'heatwave' || (k === 'clear' && t > 24)) {
     if (c.river < 45) return remember(w, a, 'Baignade interdite : la rivière est sale', -8);

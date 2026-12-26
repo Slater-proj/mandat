@@ -19,7 +19,7 @@ describe('commandes', () => {
     const i = idx(c.x + 4, c.y + 1);
     w.height[i] = WATER - 1;
     expect(apply(w, c, { k: 'build', type: 'park', x: c.x + 4, y: c.y + 1 }, p).msg).toContain('eau');
-    expect(apply(w, c, { k: 'build', type: 'park', x: c.x + 8, y: c.y + 8 }, p).msg).toContain('route');
+    expect(apply(w, c, { k: 'build', type: 'police', x: c.x + 8, y: c.y + 8 }, p).msg).toContain('route');
     c.money = 0;
     expect(apply(w, c, { k: 'build', type: 'police', x: c.x + 4, y: c.y + 2 }, p).ok).toBe(false);
     expect(c.money).toBe(0);

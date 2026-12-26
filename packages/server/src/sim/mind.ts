@@ -106,7 +106,7 @@ const H = TICKS_PER_HOUR;
 /** Most dangerous cell there can be (see `peril`). */
 const WORST = 10;
 /** Free time that does the body good. */
-const HEALTHY = new Set<BType>(['park', 'stadium', 'sports', 'pool', 'ski', 'gym', 'pitch']);
+const HEALTHY = new Set<BType>(['park', 'garden', 'stadium', 'sports', 'pool', 'ski', 'gym', 'pitch']);
 /** Index of the hikers in HOBBIES. */
 const HIKING = 5;
 /** Younger than this, nobody goes out alone except to school. */
@@ -234,14 +234,14 @@ export function decide(w: World, a: Agent) {
   }
   if (h >= 8 && h < (age < CHILD ? BEDTIME - 0.5 : 23.5) && !little) {
     const pl = HOBBY_PLACE[a.hobby];
-    let p = pl === 'home' ? home : nearest(w, a, w.of(a.city, pl as BType));
+    let p = pl === 'home' ? home : nearest(w, a, pl === 'park' ? w.greens(a.city) : w.of(a.city, pl as BType));
     // A place made for it is better, when the town has one within reach.
     for (const t of HOBBY_BEST[a.hobby] ?? []) p = nearest(w, a, w.of(a.city, t), up) ?? p;
     // Children play outside whenever they can, and one parent in the family often watches over them.
     const small = age < CHILD,
       watch = !small && a.kids.length > 0 && a.kids.some((k) => young(w, k)) && r.chance(0.45);
     if ((small || watch) && h < 20) {
-      p = nearest(w, a, w.of(a.city, 'park')) ?? p;
+      p = nearest(w, a, w.greens(a.city)) ?? p;
       // On a day off, something better than the sandbox.
       if (cal.weekend && r.chance(0.4)) p = nearest(w, a, w.of(a.city, r.pick(OUTINGS)), up) ?? p;
     }
@@ -254,7 +254,7 @@ export function decide(w: World, a: Agent) {
     if (bad < 0.7 && (pl === 'park' || pl === 'stadium'))
       p = nearest(w, a, w.of(a.city, 'culture'), up) ?? nearest(w, a, w.of(a.city, 'market'), up) ?? home;
     if (p && !up(p)) p = null;
-    if (!p) p = nearest(w, a, w.of(a.city, 'park')) ?? nearest(w, a, w.of(a.city, 'com'), up);
+    if (!p) p = nearest(w, a, w.greens(a.city)) ?? nearest(w, a, w.of(a.city, 'com'), up);
     offer('leisure', (gap(n.fun) * 0.9 + 8) * (pl === 'home' ? 1 : bad * late) * curfew, p, r.range(1.2, 3));
     // Out for the evening, or for the day: a film, a game, a stroll among the shops.
     if (outingHour(h, free) && (age >= CHILD || (free && h < 18))) {
@@ -314,7 +314,7 @@ export function decide(w: World, a: Agent) {
       const place =
         r.chance(0.5) && fb
           ? fb
-          : (nearest(w, a, w.of(a.city, 'com'), up) ?? nearest(w, a, w.of(a.city, 'park')) ?? fb ?? null);
+          : (nearest(w, a, w.of(a.city, 'com'), up) ?? nearest(w, a, w.greens(a.city)) ?? fb ?? null);
       if (place) offer('social', (gap(n.social) * (0.5 + a.tr.soc * 0.008) + 6) * curfew * late, place, r.range(1, 3));
     }
     if (n.health < 60) {
@@ -378,7 +378,7 @@ export function decide(w: World, a: Agent) {
   }
   if (a.crook === 2 || a.crook === 4)
     if (h >= 17 || h < 3)
-      offer('deal', 46 + a.tr.amb * 0.3, nearest(w, a, w.of(a.city, r.chance(0.5) ? 'park' : 'com')), 2.5);
+      offer('deal', 46 + a.tr.amb * 0.3, nearest(w, a, r.chance(0.5) ? w.greens(a.city) : w.of(a.city, 'com')), 2.5);
   if (a.crook === 3 && isNight(h) && (c.cool.heist ?? 0) <= w.day) {
     const bank = w.of(a.city, 'com').find((b) => b.lv === 3 && b.on);
     if (bank && r.chance(0.04 * w.opts.crime)) offer('heist', 110, bank, 2);

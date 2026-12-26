@@ -10,6 +10,7 @@ import {
   eraName,
   GEN,
   genOf,
+  isGreen,
   isMarvel,
   MAX_EXT,
   TICKS_PER_HOUR,
@@ -126,7 +127,7 @@ function age(w: World, b: Building) {
   const c = w.cities[b.city];
   if (isPublic(b)) {
     // Money spent on staff and cleaning is money saved on roofs.
-    b.wear = clamp(b.wear + [0.75, 0.42, 0.2][b.fund] * (b.type === 'park' ? 0.6 : 1));
+    b.wear = clamp(b.wear + [0.75, 0.42, 0.2][b.fund] * (isGreen(b.type) ? 0.6 : 1));
     if (b.wear > 92 && r.chance(0.02)) {
       b.hp = Math.max(30, b.hp - 12);
       b.wear = 70;

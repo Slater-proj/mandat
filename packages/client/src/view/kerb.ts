@@ -4,7 +4,20 @@
  * street is full. Nothing appears or shrinks: a trip starts from the very place where the last one ended.
  */
 
-import { type BuildingDTO, CELLS, cx, cy, HIGHWAY, idx, inMap, MAP, nextNode } from '@mandat/shared';
+import {
+  type BuildingDTO,
+  CELLS,
+  cx,
+  cy,
+  frontOf,
+  HIGHWAY,
+  idx,
+  inMap,
+  isGreen,
+  MAP,
+  nextNode,
+  STROLL_IN,
+} from '@mandat/shared';
 import { S } from '../state.ts';
 import { flight, GATES } from './access.ts';
 import { length } from './bends.ts';
@@ -48,8 +61,27 @@ const sides = (b: BuildingDTO) => {
   const f = facing(b, b.n);
   return [f, f + Math.PI / 2, f - Math.PI / 2, f + Math.PI];
 };
+/** The edge of a square turned to the nearest street, when none runs along it: people come over the grass. */
+function across(b: BuildingDTO) {
+  const m = b.n / 2,
+    [X, Z] = [b.x + m, b.y + m];
+  let best = 99,
+    a = 0;
+  for (let j = -STROLL_IN; j < b.n + STROLL_IN; j++)
+    for (let i = -STROLL_IN; i < b.n + STROLL_IN; i++) {
+      if (!inMap(b.x + i, b.y + j) || !S.road[idx(b.x + i, b.y + j)]) continue;
+      const [u, w] = [b.x + i + 0.5 - X, b.y + j + 0.5 - Z],
+        d = Math.hypot(u, w);
+      if (d < best) [best, a] = [d, Math.atan2(u, w)];
+    }
+  // By the gate in the middle of a side.
+  a = (Math.round(a / (Math.PI / 2)) * Math.PI) / 2;
+  return best < 99 ? { x: X + Math.sin(a) * (m - 0.05), z: Z + Math.cos(a) * (m - 0.05), a } : null;
+}
 /** Middle of the front, just behind the door. */
 export function doorOf(b: BuildingDTO) {
+  const far = isGreen(b.type) && frontOf(S.road, b.x, b.y, b.n) < 0 ? across(b) : null;
+  if (far) return far;
   const f = facing(b, b.n),
     d = b.n / 2 - 0.05,
     // Some have their gate at a corner.

@@ -49,6 +49,7 @@ export * from './saga.ts';
 export * from './signs.ts';
 export * from './snow.ts';
 export * from './society.ts';
+export * from './squares.ts';
 export * from './stars.ts';
 export * from './story.ts';
 export * from './street.ts';

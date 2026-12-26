@@ -67,6 +67,7 @@ import {
   type HistoryDTO,
   idx,
   inMap,
+  isGreen,
   joinEstate,
   type Landscape,
   LEAN,
@@ -83,6 +84,7 @@ import {
   mindFrom,
   type NewsDTO,
   type NewsKind,
+  OPEN_AIR,
   OPTION_KEYS,
   type OrbitDTO,
   type Order,
@@ -104,6 +106,7 @@ import {
   type Service,
   type ServiceKey,
   type Spoil,
+  STROLL_IN,
   type TalentId,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
@@ -1294,6 +1297,12 @@ export class World {
     }
     return this.typeCache[city]?.[type] ?? [];
   }
+  private open: { at: number; l: Building[][] } = { at: -1, l: [] };
+  /** Parks, gardens and squares of a town, all together. */
+  greens(city: number): Building[] {
+    if (this.open.at !== this.bVersion) this.open = { at: this.bVersion, l: [] };
+    return (this.open.l[city] ??= OPEN_AIR.flatMap((t) => this.of(city, t)));
+  }
   footprint(x: number, y: number, size: number) {
     const r: number[] = [];
     for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) r.push(idx(x + dx, y + dy));
@@ -1315,8 +1324,37 @@ export class World {
     });
     return best;
   }
+  /** Nearest street from which people walk to a square or a park over free ground, or -1. */
+  strollFrom(x: number, y: number, n: number): number {
+    const near = this.roadBeside(x, y, n);
+    if (near >= 0) return near;
+    let edge = this.footprint(x, y, n);
+    const seen = new Set(edge);
+    for (let d = 0; d < STROLL_IN && edge.length; d++) {
+      const next: number[] = [];
+      for (const i of edge)
+        for (const [a, b] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          if (!inMap(cx(i) + a, cy(i) + b)) continue;
+          const j = i + a + b * MAP;
+          if (seen.has(j)) continue;
+          seen.add(j);
+          if (this.road[j] && this.road[j] < 3) return j;
+          const at = this.at[j] && this.buildings.get(this.at[j]);
+          if (this.road[j] || this.wall[j] || this.rail[j] || this.isWater(j) || (at && !isGreen(at.type))) continue;
+          next.push(j);
+        }
+      edge = next;
+    }
+    return -1;
+  }
   /** Street a building opens on. Crews of a platform at sea leave from the closest port. */
   access(b: Building): number {
+    if (isGreen(b.type)) return this.strollFrom(b.x, b.y, b.n);
     if (b.type !== 'rig') return this.roadBeside(b.x, b.y, b.n);
     let best = -1,
       bd = Infinity;
@@ -1345,7 +1383,7 @@ export class World {
       why: '',
       fire: 0,
       born: this.day,
-      road: this.roadBeside(x, y, n),
+      road: isGreen(type) ? this.strollFrom(x, y, n) : this.roadBeside(x, y, n),
       cash: 0,
       owner: 0,
       res: [],
@@ -1451,7 +1489,7 @@ export class World {
   /** Leaves the rubble of a building on its plot. `cart`: lorries are already on their way for it. */
   heap(b: Building, cart = false) {
     // A lawn or a cabin leaves nothing worth clearing.
-    if (b.type === 'park' || b.type === 'cabin') return;
+    if (isGreen(b.type) || b.type === 'cabin') return;
     const q: Ruin = { i: b.id, x: b.x, y: b.y, n: b.n, t: b.type, lv: b.lv, g: b.g, w: b.dead ? 25 : 0, day: this.day };
     if (cart) q.cart = q.loads = loadsOf(q);
     this.ruins.push(q);
@@ -1517,8 +1555,8 @@ export function siteTicks(b: Building) {
             ? marvelHours(marvelOf(b.type)!)
             : d.cat === 'zone'
               ? (5 + b.lv * 4) * (1 + (b.n - 1) * 0.35)
-              : b.type === 'park'
-                ? 4
+              : isGreen(b.type)
+                ? 3 + b.n * b.n
                 : b.n === 1
                   ? 12
                   : d.cost > 15000

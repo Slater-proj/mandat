@@ -2,7 +2,7 @@
  * What comes back from the hands-on mode. The player drove a digger or a car on their own screen, at sixty frames a
  * second; the world only receives the result, and checks it like any other command: it never trusts the driver.
  */
-import { BUILDINGS, type Command, HAND_SITE, idx, inMap, MAX_H, TICKS_PER_HOUR, taken } from '@mandat/shared';
+import { BUILDINGS, type Command, HAND_SITE, idx, inMap, isGreen, MAX_H, TICKS_PER_HOUR, taken } from '@mandat/shared';
 import { no, ok, type Result } from './commands.ts';
 import { reshape } from './edit.ts';
 import { clamp } from './rng.ts';
@@ -59,7 +59,7 @@ const doing = (w: World, b: Building, job: boolean): Act => {
   if (b.type === 'temple') return 'worship';
   if (b.type === 'clinic' || b.type === 'hospital') return 'clinic';
   if (b.type === 'res') return 'social';
-  return ['leisure', 'marvel'].includes(BUILDINGS[b.type].cat) || b.type === 'park'
+  return ['leisure', 'marvel'].includes(BUILDINGS[b.type].cat) || isGreen(b.type)
     ? 'leisure'
     : w.rng.chance(0.5)
       ? 'leisure'

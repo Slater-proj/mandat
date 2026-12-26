@@ -12,6 +12,7 @@ import {
   cy,
   idx,
   inMap,
+  isGreen,
   isMarvel,
   MAP,
   onResize,
@@ -46,7 +47,7 @@ const dryAir = (w: World) => (w.weather.kind === 'heatwave' ? 1.5 : 1) * (0.75 +
 
 // --- Lighting and putting out ---------------------------------------------------------------
 export function ignite(w: World, b: Building) {
-  if (b.fire || b.type === 'park') return;
+  if (b.fire || isGreen(b.type)) return;
   b.fire = 1;
   w.dirtyBuildings.add(b.id);
   if (w.rng.chance(0.5))

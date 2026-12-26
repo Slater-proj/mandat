@@ -14,9 +14,11 @@ import {
   hidden,
   idx,
   inMap,
+  isGreen,
   LEAD,
   type LeadRule,
   MEN,
+  OPEN_AIR,
   PARAPETS,
   type Parapet,
   UNITS,
@@ -123,7 +125,7 @@ export const leadOf = (w: World, u: Unit): Lead | undefined => {
 };
 /** Plots that are mostly fields, courts, tarmac or lawn: one sees across them. */
 const OPEN = new Set<BType>([
-  'park',
+  ...OPEN_AIR,
   'farm',
   'sports',
   'pitch',
@@ -209,7 +211,7 @@ export function lead(w: World, c: City, q: Extract<Command, { k: 'lead' }>): Res
   l.s = q.s;
   l.squad = q.squad ?? l.squad;
   // Neither through walls nor on water: the unit then waits at the last honest place.
-  if (flies(u) || (!w.wall[i] && !w.isWater(i) && (!w.at[i] || w.buildings.get(w.at[i])?.type === 'park')))
+  if (flies(u) || (!w.wall[i] && !w.isWater(i) && (!w.at[i] || isGreen(w.buildings.get(w.at[i])?.type ?? ''))))
     [l.x, l.y] = [q.x, q.y];
   // Taken at their word about nothing: the wall is on the map, or it is not.
   l.hid = !!q.cover && (hidden(ground(w), l.x, l.y) || heaped(w, l.x, l.y));

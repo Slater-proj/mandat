@@ -2,10 +2,12 @@
  * Building sites and those who run them. A site goes through five phases, each with its own materials, which come by
  * road from wherever they are; firms employ residents, answer tenders, grow and go under.
  */
+
 import { type BType, BUILDINGS } from './catalog.ts';
 import type { LorryBody } from './haulers.ts';
 import { isMarvel } from './marvels.ts';
 import type { Resource } from './resources.ts';
+import { isGreen } from './squares.ts';
 
 // --- Phases ------------------------------------------------------------------------------------------
 export const PHASES = [
@@ -42,7 +44,7 @@ export const MATERIAL_NAMES: Record<Material, { name: string; wait: string; from
 export type Bill = Partial<Record<Material, number>>[];
 /** How much there is to build, in houses: the plot, and the floors on it. */
 export function bulk(t: BType, lv: number, n: number, manor = false): number {
-  if (t === 'park') return 0.5 * n;
+  if (isGreen(t)) return 0.5 * n * n;
   if (BUILDINGS[t].cat === 'zone') return [1, 2.6, 6][lv - 1] * (manor ? 1.5 : 1 + (n * n - 1) * 0.7);
   const a = n * n;
   return 2.2 * (a <= 16 ? a : 16 + (a - 16) * 0.3) * (isMarvel(t) ? 1.6 : 1);
@@ -61,26 +63,25 @@ export function billOf(
     small = BUILDINGS[t].cat === 'zone' && b.lv === 1 && t !== 'ind',
     old = isMarvel(t),
     masonry = b.s < 2;
-  const l: Bill =
-    t === 'park'
-      ? [{}, { stone: 2 * m }, {}, {}, { wood: 4 * m }]
-      : old
-        ? [{}, { stone: 5 * m }, { stone: 6 * m, wood: 1.5 * m }, { stone: m, wood: m }, { goods: 0.4 * m }]
-        : small
-          ? [
-              {},
-              { stone: 4 * m },
-              masonry ? { stone: 4 * m, wood: 2 * m } : { wood: 6 * m },
-              { wood: 2 * m },
-              { goods: 1.4 * m },
-            ]
-          : [
-              {},
-              { stone: 3.4 * m },
-              { stone: 2.6 * m, steel: (0.5 + Math.min(4, b.gen) * 0.06) * m },
-              { stone: 0.5 * m, wood: 0.8 * m },
-              { goods: 0.9 * m, copper: (0.3 + Math.min(4, b.gen) * 0.05) * m },
-            ];
+  const l: Bill = isGreen(t)
+    ? [{}, { stone: 2 * m }, {}, {}, { wood: 4 * m }]
+    : old
+      ? [{}, { stone: 5 * m }, { stone: 6 * m, wood: 1.5 * m }, { stone: m, wood: m }, { goods: 0.4 * m }]
+      : small
+        ? [
+            {},
+            { stone: 4 * m },
+            masonry ? { stone: 4 * m, wood: 2 * m } : { wood: 6 * m },
+            { wood: 2 * m },
+            { goods: 1.4 * m },
+          ]
+        : [
+            {},
+            { stone: 3.4 * m },
+            { stone: 2.6 * m, steel: (0.5 + Math.min(4, b.gen) * 0.06) * m },
+            { stone: 0.5 * m, wood: 0.8 * m },
+            { goods: 0.9 * m, copper: (0.3 + Math.min(4, b.gen) * 0.05) * m },
+          ];
   return l.map((q, i) =>
     i < JOBS[k].from
       ? {}

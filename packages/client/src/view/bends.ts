@@ -3,7 +3,7 @@
  * through: a staircase becomes a straight diagonal, a corner a bend, and open country lets the bend grow wider.
  * Whoever draws a road and whoever drives on it read the same line, so nobody leaves the tarmac.
  */
-import { CELLS, cx, cy, DECK, heightOf, inMap, MAP, nextNode, oneWay } from '@mandat/shared';
+import { CELLS, cx, cy, DECK, estate, heightOf, inMap, MAP, nextNode, oneWay } from '@mandat/shared';
 import { S } from '../state.ts';
 
 /** Height of a viaduct above the ground, in cells. */
@@ -151,8 +151,18 @@ export function survey() {
         for (let q = 0; q <= n; q++) tram.add(a + step * q);
       }
   rings.fill(0);
+  const streets = { road: S.road, surf: S.surf, lanes: S },
+    home = (i: number) => S.buildings.get(S.at[i])?.type === 'res';
   for (const i of roads) {
-    if (i >= CELLS || !asked[S.owner[i] - 1] || S.road[i] > 2 || S.rail[i] || S.span[i] || S.h[i] < 3 || tram.has(i))
+    if (
+      i >= CELLS ||
+      !(asked[S.owner[i] - 1] || estate(streets, i, home)) ||
+      S.road[i] > 2 ||
+      S.rail[i] ||
+      S.span[i] ||
+      S.h[i] < 3 ||
+      tram.has(i)
+    )
       continue;
     const l = ways(i);
     if (l.length < 3 || l.some((n) => n >= CELLS || S.road[n] > 2 || S.rail[n] || rings[n] || ways(n).length > 2))

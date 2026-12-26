@@ -1,10 +1,11 @@
+import { aside } from './squares.ts';
 /**
  * Everything alive that is not a person: herds, birds, dogs, cattle, and the tractor among them. Each animal has its own
  * life on the map: it feeds, looks up, walks to another spot, runs away from people, and never slides or spins. All of
  * it belongs to the ground: moving the camera moves nobody.
  */
 
-import { ANIMALS, type Animal, idx, inMap, MAP, WATER, type WildDTO, wariness } from '@mandat/shared';
+import { ANIMALS, type Animal, BAND, idx, inMap, isGreen, MAP, WATER, type WildDTO, wariness } from '@mandat/shared';
 import { S } from '../state.ts';
 import { LENGTHS, lifelike } from './beasts.ts';
 import { paddocks } from './estates.ts';
@@ -504,7 +505,7 @@ export class Menagerie {
     this.flocks.length = 0;
     for (const b of S.buildings.values()) {
       if (b.st || Math.abs(b.x - T.x) + Math.abs(b.y - T.z) > Z * 1.7 + 5) continue;
-      if (b.type === 'park' || b.type === 'hall' || b.type === 'market') this.square(b, t, big, night, live);
+      if (isGreen(b.type) || b.type === 'hall' || b.type === 'market') this.square(b, t, big, night, live);
       if (b.type === 'farm' && b.n > 3) this.farm(b, t, night, live);
       // One house in five has a cat, out at dawn and at dusk rather than at noon.
       if (b.type === 'res' && b.lv === 1 && Z < 18 && h1(b.id * 5.3) < 0.2 && night > 0.02 + h1(b.id) * 0.1) {
@@ -528,7 +529,7 @@ export class Menagerie {
     return [b.x + b.n / 2 + x * c + w * s, this.v.yBase(b.x, b.y, b.n) + 0.024, b.y + b.n / 2 - x * s + w * c];
   }
   private square(
-    b: { id: number; x: number; y: number; n: number; type: string },
+    b: { id: number; x: number; y: number; n: number; type: string; look: number; v: number },
     t: number,
     big: number,
     night: number,
@@ -538,16 +539,18 @@ export class Menagerie {
       X = b.x + k / 2,
       Z = b.y + k / 2,
       y = this.v.yBase(b.x, b.y, k) + 0.025;
-    if (b.type === 'park' && night < 0.7) {
-      const p = stroll(b.id * 11 + 5, t, 3.4 + h1(b.id) * 2, 0.33, 0.33, 0.4);
-      const [k, size, coat] = breed(b.id);
+    if (isGreen(b.type) && night < 0.7) {
+      const w = k / 2 - BAND,
+        p = stroll(b.id * 11 + 5, t, 3.4 + h1(b.id) * 2, w, w, 0.4);
+      [p.x, p.z] = aside(b, p.x, p.z);
+      const [kind, size, coat] = breed(b.id);
       this.draw(
-        k,
+        kind,
         X + p.x,
         y,
         Z + p.z,
         p.a,
-        lifelike(k) * size * this.v.larger,
+        lifelike(kind) * size * this.v.larger,
         p.on && live ? GAIT.run : GAIT.stand,
         coat,
       );

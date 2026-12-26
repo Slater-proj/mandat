@@ -7,6 +7,7 @@ import {
   calendar,
   cx,
   cy,
+  isGreen,
   LEGEND_IDS,
   type LegendId,
   MAP,
@@ -178,7 +179,7 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
     case 'event': {
       const c = city();
       if (a[1] === 'incendie') {
-        const b = [...w.buildings.values()].filter((q) => q.city === c.id && q.type !== 'park' && q.type !== 'hall');
+        const b = [...w.buildings.values()].filter((q) => q.city === c.id && !isGreen(q.type) && q.type !== 'hall');
         if (!b.length) throw new Error('Rien à brûler');
         ignite(w, w.rng.pick(b));
       } else if (a[1] === 'rixe') {

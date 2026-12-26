@@ -15,16 +15,19 @@ import {
   cx,
   cy,
   DECK,
+  DRESS_COST,
   DUTIES,
   FEATS,
   forecourt,
   GIFTS,
   gateOf,
+  greenLook,
   HALL_COST,
   HIGHWAY,
   heightOf,
   idx,
   inMap,
+  isGreen,
   isMarvel,
   isTrack,
   isTunable,
@@ -38,6 +41,7 @@ import {
   type Plan,
   POLICIES,
   PROMISES,
+  packGreen,
   packHall,
   planCost,
   planExit,
@@ -58,6 +62,7 @@ import {
   TECHS,
   TENDERS,
   TICKS_PER_HOUR,
+  TOO_FAR,
   taken,
   UNITS,
 } from '@mandat/shared';
@@ -109,6 +114,7 @@ import { clamp } from './rng.ts';
 import { mendArea } from './roadworks.ts';
 import { dropRoute, layRoute } from './routes.ts';
 import { reply } from './rumours.ts';
+import { furnish } from './settings.ts';
 import { begin, siteOrder } from './sites.ts';
 import { blocked } from './ski.ts';
 import { announce } from './speech.ts';
@@ -349,7 +355,9 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
         // Small plots pay for their slope, large ones for the earth really moved.
         earth = n > 2 ? levels.reduce((x, h) => x + Math.abs(h - flat), 0) : slope * 2;
       if (!afloat && slope > slopeMax(n)) return no('Terrain trop pentu : aplanissez-le');
-      if (!w.divine && !afloat && w.roadBeside(cmd.x, cmd.y, n) < 0) {
+      if (isGreen(t)) {
+        if (!w.divine && w.strollFrom(cmd.x, cmd.y, n) < 0) return no(TOO_FAR);
+      } else if (!w.divine && !afloat && w.roadBeside(cmd.x, cmd.y, n) < 0) {
         // Wind, sun and water can be harvested far from any street, at the end of a line or a pipe.
         const probe = { type: t, x: cmd.x, y: cmd.y, n, road: -1 } as Building;
         if (!remote(probe)) return no('Doit toucher une route');
@@ -388,8 +396,9 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
         c.secret += Math.round((cost - fair) * 0.8);
         c.dirt = clamp(c.dirt + 4 + fair / 4000);
       }
-      const b = w.addBuilding(c.id, t, cmd.x, cmd.y, n),
-        lane = afloat ? 0 : approach(w, c, b);
+      const b = w.addBuilding(c.id, t, cmd.x, cmd.y, n);
+      if (isGreen(t)) b.look = furnish(w, c, b);
+      const lane = afloat ? 0 : approach(w, c, b);
       if (crates) {
         remount(w, crates, b);
         return ok(
@@ -469,6 +478,18 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       b.look = packHall(cmd);
       w.dirtyBuildings.add(b.id);
       return ok('La mairie change d’allure', cost);
+    }
+    case 'compose': {
+      const b = w.buildings.get(cmd.id);
+      if (!b || b.city !== c.id || !isGreen(b.type)) return no('Ce n’est ni une place ni un parc de la ville');
+      if (b.listed) return no('Ce lieu est classé : il reste comme il est');
+      const look = packGreen(cmd),
+        cost = look === packGreen(greenLook(b.look, b.v)) ? 0 : DRESS_COST * b.n * b.n;
+      if (poor(cost)) return no(`Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`);
+      pay(cost);
+      b.look = look;
+      w.dirtyBuildings.add(b.id);
+      return ok(`${BUILDINGS[b.type].name} : les jardiniers et les paveurs sont passés`, cost);
     }
     case 'permits':
       c.permits = cmd.v;

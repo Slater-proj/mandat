@@ -1,23 +1,34 @@
 /** What can be done with a building once it stands: enlarge, modernise, repair, restyle; and train troops in a base. */
 import {
   BASES,
+  BEDS,
+  BUILDINGS,
   type BuildingInfoDTO,
+  CENTRES,
+  DRESS_COST,
   eraHue,
   eraName,
+  GROUNDS,
+  type GreenLook,
   genOf,
+  greenLook,
   HALL_COST,
   HALL_ROOFS,
   HALL_WALLS,
   HALL_YARDS,
   HALLS,
   hallLook,
+  isGreen,
   MAX_EXT,
+  PLANTINGS,
+  packGreen,
   packHall,
+  SEATS,
   WORKS,
   type Work,
 } from '@mandat/shared';
-import { useState } from 'preact/hooks';
-import { cmd, isGod, myCity, S } from '../state.ts';
+import { useEffect, useState } from 'preact/hooks';
+import { cmd, fire, isGod, myCity, S } from '../state.ts';
 import { Bar, eur, Sec } from './bits.tsx';
 import { Lines } from './command.tsx';
 
@@ -51,6 +62,7 @@ export function Evolve({ b }: { b: BuildingInfoDTO }) {
   return (
     <>
       {b.type === 'hall' && own && !b.listing?.since && <HallStyle key={b.look} look={b.look} />}
+      {isGreen(b.type) && own && !b.listing?.since && <Compose key={`${b.id} ${b.look}`} b={b} />}
       <Sec t="Évolution">
         <p class="tags">
           <span style={{ borderColor: `hsl(${eraHue(b.gen) * 360} 60% 45%)` }}>{eraName(b.gen)}</span>
@@ -80,7 +92,7 @@ export function Evolve({ b }: { b: BuildingInfoDTO }) {
         )}
         {own && !house && !b.ruined && (
           <div class="cards one">
-            {(Object.keys(WORKS) as Work[]).map((k) => {
+            {(isGreen(b.type) ? (['repair'] as const) : (Object.keys(WORKS) as Work[])).map((k) => {
               const p = b.works[k];
               return (
                 <button
@@ -102,6 +114,73 @@ export function Evolve({ b }: { b: BuildingInfoDTO }) {
         )}
       </Sec>
     </>
+  );
+}
+/** The mayor as a gardener: every choice shows on the map at once, and is paid for at the end. */
+function Compose({ b }: { b: BuildingInfoDTO }) {
+  const was = greenLook(b.look, S.buildings.get(b.id)?.v ?? 0),
+    [l, set] = useState(was),
+    price = DRESS_COST * BUILDINGS[b.type].size ** 2,
+    same = packGreen(l) === packGreen(was),
+    money = myCity()?.money ?? 0;
+  const show = (q: GreenLook | null) => {
+    S.draft = q && { id: b.id, look: packGreen(q) };
+    fire('draft');
+  };
+  useEffect(() => () => show(null), []);
+  const pick = (k: keyof GreenLook, i: number) => {
+    const q = { ...l, [k]: i };
+    set(q);
+    show(q);
+  };
+  const chips = (name: string, list: readonly string[], k: keyof GreenLook) => (
+    <>
+      <h4>{name}</h4>
+      <div class="chips">
+        {list.map((h, i) => (
+          <button
+            type="button"
+            key={h}
+            class={l[k] === i ? 'on' : ''}
+            aria-pressed={l[k] === i}
+            onClick={() => pick(k, i)}
+          >
+            {h}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+  return (
+    <Sec t="Composer ce lieu">
+      <p class="muted">Chaque choix se voit tout de suite sur la carte. Rien n’est payé avant le début des travaux.</p>
+      {chips('Au centre', CENTRES, 'centre')}
+      {chips('Au sol', GROUNDS, 'ground')}
+      {chips('Plantations', PLANTINGS, 'plants')}
+      {chips('Pour s’installer', SEATS, 'seats')}
+      <h4>Fleurs</h4>
+      <div class="swatches">
+        {BEDS.map((h, i) => (
+          <button
+            type="button"
+            key={h}
+            class={l.bloom === i ? 'on' : ''}
+            style={{ background: h }}
+            aria-label={`Fleurs ${i + 1}`}
+            aria-pressed={l.bloom === i}
+            onClick={() => pick('bloom', i)}
+          />
+        ))}
+      </div>
+      <button
+        type="button"
+        class="btn wide"
+        disabled={same || money < price}
+        onClick={() => cmd({ k: 'compose', id: b.id, ...l })}
+      >
+        {same ? 'Choisissez un sol, des plantes, un monument' : `Lancer les travaux (${eur(price)})`}
+      </button>
+    </Sec>
   );
 }
 function HallStyle({ look }: { look: number }) {

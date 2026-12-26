@@ -28,7 +28,7 @@ export function roundsHourly(w: World) {
 }
 /** One round: out through the worst of a few streets, and back. */
 export function patrol(w: World, c: City, b: Building): Crew | null {
-  const doors = [...w.of(c.id, 'res'), ...w.of(c.id, 'com'), ...w.of(c.id, 'park')].filter((q) => q.road >= 0);
+  const doors = [...w.of(c.id, 'res'), ...w.of(c.id, 'com'), ...w.greens(c.id)].filter((q) => q.road >= 0);
   if (!doors.length) return null;
   let to = -1,
     worst = -1;

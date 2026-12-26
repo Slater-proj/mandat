@@ -53,15 +53,15 @@ const PAVE = [hue('#cac6ba'), hue('#cac6ba')],
   RUST = hue('#5b4636'),
   CONCRETE = hue('#bdbab2'),
   SHADE = hue('#96938b'),
-  LAWN = hue('#7f9f4e'),
-  SHRUB = hue('#4d7038'),
-  FLOWERS = ['#d8574a', '#f0c33c', '#e9e4ec', '#a86bb0', '#e58a3a'].map(hue);
+  LAWN = hue('#7f9f4e');
 /** Half-width of a street, an avenue, a motorway. */
 const HALF = [0, 0.258, 0.336, 0.436],
   /** From the middle of a street to the garden walls: the edge of the pavement. */
   WALK = 0.4999,
   /** Half-width of a dirt track. */
-  DIRT = 0.19;
+  DIRT = 0.19,
+  /** Radius of the tarmac where a street of homes ends. */
+  CIRCLE = 0.36;
 /** A track of beaten earth: no kerb, no pavement, no paint. */
 const rough = (n: number) => n < CELLS && isTrack(S.surf[n]);
 /** Half-width of the way through a cell of the network. */
@@ -607,10 +607,12 @@ export class Ways {
         return;
       }
       // Turning circle.
+      // In a housing estate the street ends in a circle wide enough to turn round.
+      const turn = paved[i] && own === 1 ? CIRCLE : HALF[own];
       for (const [m, h, r, c] of [
         [base, -0.012, paved[i] && own < 3 ? WALK : HALF[own] + 0.06, paved[i] && own < 3 ? PAVE[own - 1] : VERGE],
-        [base, -0.009, HALF[own] + 0.016, KERB],
-        [tar, -0.005, HALF[own], TAR[own]],
+        [base, -0.009, turn + 0.016, KERB],
+        [tar, -0.005, turn, TAR[own]],
       ] as const)
         for (let k = 0; k < 20; k++) {
           const a = (k / 20) * 6.2832,
@@ -739,37 +741,8 @@ export class Ways {
         MEDIAN,
         false,
       );
-      solid.quad(on(k, R, 0.02), on(k + 1, R, 0.02), on(k + 1, R * 0.45, 0.042), on(k, R * 0.45, 0.042), LAWN, false);
-      solid.tri(put(0, 0, 0.048), on(k, R * 0.45, 0.042), on(k + 1, R * 0.45, 0.042), LAWN, false);
-      // A ring of flowers, of the colour this gardener likes.
-      if (k % 2 === 0) {
-        const c = on(k + 0.5, R * 0.68, 0.03);
-        solid.box(c[0], c[1], c[2], 0.022, 0.018, 0.022, k, FLOWERS[(i * 7 + (k >> 1) * (i % 3)) % FLOWERS.length]);
-      }
-    }
-    const [x, y, z] = put(0, 0, 0.045);
-    if (i % 3 === 0) {
-      // Stone needle.
-      solid.box(x, y, z, 0.06, 0.02, 0.06, 0.4, CONCRETE);
-      solid.box(x, y + 0.02, z, 0.026, 0.2, 0.026, 0.4, CONCRETE);
-    } else if (i % 3 === 1) {
-      // Clipped shrubs.
-      for (let k = 0; k < 3; k++)
-        solid.box(
-          x + Math.sin(k * 2.1) * 0.035,
-          y,
-          z + Math.cos(k * 2.1) * 0.035,
-          0.04,
-          0.05 + k * 0.015,
-          0.04,
-          k,
-          SHRUB,
-        );
-    } else {
-      // Basin.
-      solid.box(x, y, z, 0.1, 0.022, 0.1, 0.8, CONCRETE);
-      solid.box(x, y + 0.0225, z, 0.082, 0.001, 0.082, 0.8, hue('#5aa3bf'));
-      solid.box(x, y, z, 0.02, 0.07, 0.02, 0, CONCRETE);
+      // Lawn up to the kerb. What stands on it: see `Islands` in squares.ts.
+      solid.tri(put(0, 0, 0.024), on(k, R, 0.02), on(k + 1, R, 0.02), LAWN, false);
     }
   }
 

@@ -23,7 +23,7 @@ export interface Streets {
 /** Inhabitants from which a town puts up signs, gives lights to its avenues, then to its busy streets. */
 export const TOWN = { signs: 60, lights: 150, busy: 420 };
 /** Importance of the street one comes from: 0 none, 0.5 a dirt track, then its level. */
-export function arm(n: Streets, i: number, way: number): number {
+export function arm(n: Omit<Streets, 'pop'>, i: number, way: number): number {
   const x = cx(i) - [1, -1, 0, 0][way],
     y = cy(i) - [0, 0, 1, -1][way];
   if (x < 0 || y < 0 || x >= MAP || y >= MAP) return 0;
@@ -55,6 +55,27 @@ export function rulesAt(n: Streets, i: number): [Rule, Rule, Rule, Rule] {
   return a.map((v, w) =>
     w >> 1 === main && v ? 'free' : many === 4 || (cx(i) * 7 + cy(i) * 5) % 3 === 0 ? 'stop' : 'yield',
   ) as ReturnType<typeof all>;
+}
+/**
+ * A crossing in the heart of a housing estate, which developers lay out as a small roundabout: quiet paved streets only,
+ * homes on every corner. One crossing in two or so: nobody goes round a flower bed at each block.
+ */
+export function estate(n: Omit<Streets, 'pop'>, i: number, home: (i: number) => boolean): boolean {
+  const x = cx(i),
+    y = cy(i);
+  if (
+    n.road[i] !== 1 ||
+    isTrack(n.surf[i]) ||
+    ((Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 4) % 2 ||
+    x < 1 ||
+    y < 1 ||
+    x > MAP - 2 ||
+    y > MAP - 2
+  )
+    return false;
+  const a = [0, 1, 2, 3].map((w) => arm(n, i, w));
+  if (a.filter((v) => v > 0).length < 3 || a.some((v) => v && v !== 1)) return false;
+  return [MAP + 1, MAP - 1, 1 - MAP, -MAP - 1].every((d) => !n.road[i + d] && home(i + d));
 }
 /** How dangerous a cell is for a driver: junctions without a sign come first, then broken tarmac. 1 is a plain street. */
 export function peril(n: Streets, i: number): number {

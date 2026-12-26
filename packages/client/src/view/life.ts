@@ -6,12 +6,16 @@ import {
   cy,
   FIELD,
   type FxDTO,
+  greenLook,
+  heart,
   idx,
   inMap,
+  isGreen,
   isMarvel,
   MAP,
   MARVEL_KEYS,
   OLD_STANDS,
+  OPEN_AIR,
   PACK,
   ROUTE_HUES,
   STANDS,
@@ -178,7 +182,7 @@ type Herd = WildDTO['herds'][number];
 const FLAGS = ['#2f5fa8', '#c0392f', '#2f7d57', '#d79a2b'];
 /** Buildings with a part that moves, besides those that fly a flag. */
 /** Models of the cars at rest, and their paint. */
-const MOVERS = new Set(['wheel', 'observatory', 'lighthouse', 'fountain', 'park', 'fair', 'zoo']);
+const MOVERS = new Set(['wheel', 'observatory', 'lighthouse', 'fountain', ...OPEN_AIR, 'fair', 'zoo']);
 /** Distance from the start of a line to its `n`th corner. */
 function lengthTo(p: number[], n: number) {
   let l = 0;
@@ -779,8 +783,7 @@ export class Life {
       const k = b.n,
         job = b.site?.k;
       // Houses are built by hand, and a front is painted from its scaffolding.
-      if ((k === 1 && b.lv < 2) || job === 'mend' || job === 'gear' || b.type === 'park' || b.type === 'quarry')
-        continue;
+      if ((k === 1 && b.lv < 2) || job === 'mend' || job === 'gear' || isGreen(b.type) || b.type === 'quarry') continue;
       const size = 0.55 + b.f * 0.11 + k * 0.2 + (isMarvel(b.type) ? 0.6 : 0),
         y = this.v.yBase(b.x, b.y, k),
         slab = this.v.decks.get(b.id)?.h ?? 0.1,
@@ -944,8 +947,14 @@ export class Life {
       } else if (near && b.type === 'fountain' && b.on) {
         jet(X, y + 0.36, Z, 0, 0, 0.26, 10);
         for (let i = 0; i < 8; i++) jet(X, y + 0.24, Z, (i / 8) * 6.283, 0.26, 0.1, 8);
-      } else if (near && b.type === 'park') {
-        if (!(b.v % 2) && W.temp > 2) for (let i = 0; i < 4; i++) jet(X, y + 0.08, Z, i * 1.57 + 0.78, 0.07, 0.09, 5);
+      } else if (near && isGreen(b.type)) {
+        // The fountain is turned off when it freezes, and for the night.
+        const l = greenLook(b.look, b.v);
+        if (!l.centre && W.temp > 1 && night < 0.92 && !b.st) {
+          const big = Math.min(2.6, heart(0, b.n) / 0.17);
+          jet(X, y + 0.02 + 0.2 * big, Z, 0, 0, 0.07 * big, 8);
+          for (let i = 0; i < 8; i++) jet(X, y + 0.02 + 0.122 * big, Z, (i / 8) * 6.283, 0.05 * big, 0.03 * big, 5);
+        }
         // Kites need a breeze, daylight and no rain.
         if (calm && night < 0.4 && W.wind > 0.25 && b.id % 3 === 0) {
           const sway = Math.sin(sec * 0.6 + b.id) * 0.4;
@@ -1992,7 +2001,7 @@ export class Life {
           );
         }
       } else if (b.type === 'fusion') k.cyl(0, -1.3, 0, 0.7, 0.7, 0.9, '#5ce0ff', 14, { glow: 0.9 });
-      else if (b.type !== 'park' && b.type !== 'solar' && b.type !== 'wind' && b.lv > 1)
+      else if (!isGreen(b.type) && b.type !== 'solar' && b.type !== 'wind' && b.lv > 1)
         k.box(0, -0.18 * b.lv, 0, n * 0.8, 0.18 * b.lv, n * 0.8, '#b7ab98', { win: { k: 1, u: 3, v: b.lv } });
     }
     const m = new T.Mesh(k.build(), this.mat);

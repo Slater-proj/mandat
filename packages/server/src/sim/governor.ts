@@ -16,6 +16,7 @@ import {
   idx,
   inMap,
   isCarPark,
+  isGreen,
   isTunable,
   LEAN,
   LEASABLE,
@@ -57,6 +58,7 @@ import { tend } from './ranger.ts';
 import { clamp } from './rng.ts';
 import { RoadNet } from './roads.ts';
 import { planFor } from './roadworks.ts';
+import { setting } from './settings.ts';
 import { alpine } from './ski.ts';
 import { industrialist, lineBuilder, townPlanner, treasurer, unclog } from './steward.ts';
 import { tidying } from './tidy.ts';
@@ -163,6 +165,8 @@ function comforts(w: World, c: City, plan: Plan) {
 function whim(w: World, c: City, plan: Plan) {
   const t = w.rng.pick([
     'park',
+    'plaza',
+    'garden',
     'culture',
     'stadium',
     'temple',
@@ -238,6 +242,11 @@ export function govern(w: World, c: City, plan: Plan) {
       ['fire', P / 420 + (P > 75 ? 0.5 : 0)],
       ['police', P / 300 + (P > 70 ? 0.5 : 0) + c.crime / 60 + p.security / 160],
       ['park', P / 70 + p.eco / 60],
+      // The first one comes early, while there is still room before the town hall.
+      ['square', P > 45 ? P / 330 + 0.6 : 0],
+      ['plaza', P > 120 ? P / 900 + 0.6 : 0],
+      ['garden', P > 260 ? P / 800 + 0.5 + p.eco / 250 : 0],
+      ['esplanade', P > 650 ? 0.8 + P / 4000 : 0],
       ['culture', P / 420 + (P > 110 ? 0.4 : 0)],
       ['temple', P / 500 + (P > 90 ? 0.3 : 0) + p.tradition / 200],
       ['bus', P / 480 + (P > 160 ? 0.3 : 0) + p.eco / 250 + (P > 220 ? c.traffic / 90 : 0)],
@@ -955,7 +964,18 @@ export function motorway(w: World, c: City): boolean {
 }
 
 /** Those whom smoke and lorries harm most: nobody opens a school against the fence of a tip. */
-const FRAIL = new Set<BType>(['school', 'clinic', 'hospital', 'park', 'univ', 'library', 'pool', 'culture', 'temple']);
+const FRAIL = new Set<BType>([
+  'school',
+  'clinic',
+  'hospital',
+  'park',
+  'garden',
+  'univ',
+  'library',
+  'pool',
+  'culture',
+  'temple',
+]);
 /** Homes and frail places within three cells of a plot. */
 function neighbours(w: World, x: number, y: number, n: number) {
   let k = 0;
@@ -980,7 +1000,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
         .sort((a, b) => a[1] - b[1]);
     for (const [v] of l.slice(0, 3)) if (outskirts(w, c, t, plan, v)) return true;
   }
-  if (d.size > 2) {
+  if (d.size > 2 && !isGreen(t)) {
     if (outskirts(w, c, t, plan)) return true;
     if (d.shore || d.minH || t === 'lumber' || t === 'ski') c.lessons[t] = 0.6;
     return false;
@@ -1019,7 +1039,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
       if ((d.shore || d.minH || t === 'lumber' || t === 'ski') && siteIssue(w, c, t, x, y)) continue;
       const h = f.map((i) => w.height[i]);
       if (Math.max(...h) - Math.min(...h) > slopeMax(d.size)) continue;
-      const rd = w.roadBeside(x, y, d.size);
+      const rd = isGreen(t) ? w.strollFrom(x, y, d.size) : w.roadBeside(x, y, d.size);
       if (rd < 0 || comp[rd] !== main) continue;
       const dist = Math.hypot(x - c.x, y - c.y);
       let s =
@@ -1032,9 +1052,10 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
               : -dist * (lay ? 0.7 : 1);
       // A station wants open country for its tracks, not the middle of a block.
       if (t === 'station') s -= Math.abs(dist - 13) * 1.5;
+      if (isGreen(t)) s = s * 0.5 + setting(w, t, x, y, d.size);
       if (spot) s = -(Math.abs(x - spot.x) + Math.abs(y - spot.y)) * 2;
       if (lay) s -= lay[idx(x, y)] * 0.55;
-      s -= f.filter((i) => w.zone[i]).length * 6;
+      s -= f.filter((i) => w.zone[i]).length * (isGreen(t) ? 2 : 6);
       if (dirty) s -= Math.min(16, neighbours(w, x, y, d.size)) * 2.5;
       else if (FRAIL.has(t)) s -= Math.min(60, w.nuisance[idx(x, y)]) * 0.9;
       s += w.rng.range(0, 6);
@@ -1044,6 +1065,8 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
         by = y;
       }
     }
+  // No square is worth having in the middle of nowhere.
+  if (bx < 0 && isGreen(t)) return false;
   if (bx < 0 && (d.shore || d.size > 1) && outskirts(w, c, t, plan)) return true;
   if (bx < 0 && (d.shore || d.minH || t === 'lumber')) {
     c.lessons[t] = 0.6;

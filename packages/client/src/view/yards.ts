@@ -3,7 +3,7 @@
  * the firm, the excavator of the first days, floodlights when a night team works, and the warning sign when it stands
  * still.
  */
-import { type BuildingDTO, HAUL_HUES, MATERIALS, type Material } from '@mandat/shared';
+import { type BuildingDTO, HAUL_HUES, isGreen, MATERIALS, type Material } from '@mandat/shared';
 import * as T from 'three';
 import { now, S } from '../state.ts';
 import { Kit } from './models.ts';
@@ -217,7 +217,7 @@ export class Yards {
           const [lx, lz] = place(e * (L - 0.06), L - 0.08);
           this.put('lamp', lx, y, lz, a + Math.PI + e * 0.6, 1);
         }
-      if (s.phase === 0 && s.k === 'new' && b.type !== 'park') {
+      if (s.phase === 0 && s.k === 'new' && !isGreen(b.type)) {
         // It turns on itself while it digs, and rests with its bucket on the ground.
         const t = busy(b) ? sec * 0.35 + b.id : b.id,
           [dx, dz] = place(Math.sin(t * 0.31) * 0.22 * b.n, Math.cos(t * 0.23) * 0.2 * b.n);

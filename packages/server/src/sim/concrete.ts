@@ -7,7 +7,7 @@ import { clamp } from './rng.ts';
 import type { City, World } from './world.ts';
 
 /** Buildings that keep their ground alive. */
-const GREEN = new Set(['park', 'reserve', 'farm', 'glasshouse', 'cabin']);
+const GREEN = new Set(['park', 'garden', 'reserve', 'farm', 'glasshouse', 'cabin']);
 export const sealedCell = (w: World, i: number) => {
   if (w.road[i]) return true;
   const b = w.at[i] ? w.buildings.get(w.at[i]) : undefined;
@@ -50,7 +50,7 @@ const target = (w: World, c: City, wood: number, open: number) =>
       c.greens.wild * 0.06 -
       (c.greens.level === 3 ? 1.5 : 0) +
       Math.min(12, w.of(c.id, 'reserve').length * 6) +
-      Math.min(9, w.of(c.id, 'park').length * 0.7),
+      Math.min(9, (w.of(c.id, 'park').length + w.of(c.id, 'garden').length * 3) * 0.7),
   );
 /** Sealed cells around a place, out of 24: seeds find no earth between two walls. */
 export function hemmed(w: World, i: number): number {

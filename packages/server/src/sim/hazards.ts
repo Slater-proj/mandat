@@ -5,6 +5,7 @@ import {
   CELLS,
   cx,
   cy,
+  estate,
   HIGHWAY,
   idx,
   inMap,
@@ -456,7 +457,10 @@ export function crashRisk(w: World, c: City): number {
 export const streets = (w: World): Streets => ({
   road: w.road,
   surf: w.surf,
-  ring: (i) => w.road[i] < HIGHWAY && !!w.cities[w.owner[i] - 1]?.policies.includes('roundabouts'),
+  ring: (i) =>
+    w.road[i] < HIGHWAY &&
+    (!!w.cities[w.owner[i] - 1]?.policies.includes('roundabouts') ||
+      estate(w, i, (j) => w.buildings.get(w.at[j])?.type === 'res')),
   pop: (i) => (w.owner[i] ? w.cities[w.owner[i] - 1].pop : 100),
 });
 /** `rash`: the driver had no business going so fast. */

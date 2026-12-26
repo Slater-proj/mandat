@@ -1,7 +1,9 @@
+import { aside, Islands, Rests } from './squares.ts';
 /** Isometric rendering: terrain, water, roads, buildings, traffic, day/night, weather, tools. */
 
 import {
   ASH,
+  BAND,
   BRUSHES,
   type Brush,
   type BType,
@@ -29,6 +31,7 @@ import {
   type Ground,
   gapTo,
   genOf,
+  greenLook,
   HAUL_HUES,
   HIGHLAND,
   HIGHWAY,
@@ -36,6 +39,7 @@ import {
   heightOf,
   idx,
   inMap,
+  isGreen,
   isLorry,
   isOpen,
   isTrack,
@@ -55,6 +59,7 @@ import {
   ON_DUTY,
   opposite,
   oversize,
+  packGreen,
   planCost,
   planExit,
   pointAt,
@@ -952,7 +957,7 @@ const doing = (act: number, id: number, young: boolean, at: string) =>
           ? 'work'
           : act === 2 || act === 5 || act === 11
             ? 'talk'
-            : at === 'park' && id % 3 === 0
+            : isGreen(at) && id % 3 === 0
               ? 'talk'
               : id % 4 === 0
                 ? 'phone'
@@ -1341,6 +1346,9 @@ export class View {
       this.dirty.over = true;
     });
     on('rest', () => stands.survey());
+    on('draft', () => {
+      this.dirty.b = true;
+    });
     on('tool', () => {
       this.dirty.over = true;
       this.hover = this.pinned = -1;
@@ -1348,6 +1356,7 @@ export class View {
       if (!this.draws(S.tool)) this.chain = -1;
       if (!this.draws(S.tool)) this.planner.clear();
     });
+    this.islands = new Islands(this.scene, this.bMat);
     this.plans = new Plans(this.scene, MAX_NODES, (x, z) => this.yRoad(x, z));
     this.r.setAnimationLoop((t) => this.frame(t));
   }
@@ -1786,6 +1795,7 @@ export class View {
     setGroom(S.lawn, S.wood, S.tree);
     readRules();
     yield* this.ways.build(S.lines);
+    this.islands.build((x, z) => this.yRoad(x, z));
     this.traffic.gate();
     this.life.buildWalls();
     this.life.buildLines();
@@ -1858,7 +1868,12 @@ export class View {
       }
       const n0 = b.n,
         // The town hall looks as its mayor likes, and dresses according to the regime.
-        v0 = b.type === 'hall' ? b.look + this.mood(b.city) * 4096 : b.v % variants(b.type),
+        v0 =
+          b.type === 'hall'
+            ? b.look + this.mood(b.city) * 4096
+            : isGreen(b.type)
+              ? packGreen(greenLook(S.draft?.id === b.id ? S.draft.look : b.look, b.v)) + (b.v % 6) * 0x20000
+              : b.v % variants(b.type),
         k = `${b.type}:${b.lv}:${v0}:${n0}:${b.ext}:${b.gen < 2 || b.st === 2 ? 0 : b.gen}:${+onAvenue(b, n0)}${inWorks(b) ? `:${step(b, now())}:${steps(b)}` : ''}`;
       let l = by.get(k);
       if (!l) by.set(k, (l = []));
@@ -2114,6 +2129,8 @@ export class View {
         };
         if (inWorks(b)) {
           this.decks.set(b.id, scaffold(k, b, near, step(b, now())));
+          // Nobody parks on a building site: the old drive is under the foundations.
+          stands.ground(b.id, null);
           ids.push(b.id);
           from.push(k.p.length / 9);
           continue;
@@ -4833,7 +4850,15 @@ export class View {
       const aboard = b.type === 'fair' && act !== 1 ? this.onRide(b, id, young) : null;
       if (aboard === 'seated') continue;
       // In a game, at a counter, in the line of the cinema: that place is known.
-      const game = aboard ?? (act < 11 || act === IN_LINE ? this.play.spot(b, id, act) : undefined);
+      const game =
+        aboard ??
+        (isGreen(b.type)
+          ? act !== 7 && !young && !hears
+            ? this.rests.at(b, id, this.lived)
+            : undefined
+          : act < 11 || act === IN_LINE
+            ? this.play.spot(b, id, act)
+            : undefined);
       if (game === null) continue;
       const k = b.n,
         rot = this.facing(b),
@@ -4841,8 +4866,8 @@ export class View {
         s = Math.sin(rot),
         r2 = hash(id * 1.7 + 3),
         walk = STROLL[b.type],
-        open = !!walk || b.type === 'park' || b.type === 'stadium' || b.type === 'hall',
-        play = act === 7 || (young && b.type === 'park'),
+        open = !!walk || isGreen(b.type) || b.type === 'stadium' || b.type === 'hall',
+        play = act === 7 || (young && isGreen(b.type)),
         ticket = act === WAITING || (act === 3 && b.type === 'com') ? (waits.get(b.id) ?? 0) : -1,
         // The clinic calls one after the other; a shop only has a queue once two customers are looking around.
         turn = act === WAITING ? ticket : ticket - 2;
@@ -4860,7 +4885,7 @@ export class View {
       if ((act > 11 && act !== WAITING && !hears) || b.type === 'cabin') {
         // Hunters and hermits roam the woods around their cabin.
         [mx, mz, wx, wz, v, every] = [0, 0, 3.2, 3.2, 0.2, 26 + r2 * 20];
-      } else if (b.type === 'park') [wx, wz] = [0.36 * k, 0.36 * k];
+      } else if (isGreen(b.type)) wx = wz = k / 2 - BAND - 0.02;
       else if (b.type === 'stadium') [wx, wz] = [0.4 * k, 0.3 * k];
       else if (walk && act !== 1) [mx, mz, wx, wz] = walk;
       else if (act === 8) [mz, wx, wz] = [k * 0.27, k * 0.42, k * 0.18];
@@ -4879,11 +4904,7 @@ export class View {
         z = at.z + (hash(id * 2.3) - 0.5) * 0.03;
       }
       // One walks around the pond of a square, not across it.
-      if (b.type === 'park' && k === 1 && b.v % 2) {
-        const [dx, dz] = [x - 0.12, z - 0.1],
-          far = Math.hypot(dx, dz) || 0.001;
-        if (far < 0.285) [x, z] = [0.12 + (dx / far) * 0.285, 0.1 + (dz / far) * 0.285];
-      }
+      if (isGreen(b.type) && !hears) [x, z] = aside(b, x, z);
       let face = go.a,
         still = !go.on;
       if (game) {
@@ -5043,6 +5064,8 @@ export class View {
   streets!: Streets;
   fair!: Fair;
   play!: Play;
+  private rests = new Rests();
+  private islands!: Islands;
   /** Somebody of this town in the street, in their own clothes, walking or not. */
   walker(id: number, x: number, y: number, z: number, a: number, act?: Deed) {
     ({ x, y, z, a } = this.feet(id, x, y, z, a, act));

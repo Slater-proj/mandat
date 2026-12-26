@@ -1,4 +1,4 @@
-import { CELLS, idx, MAP, peril, rulesAt, type Streets, TRACK } from '@mandat/shared';
+import { CELLS, estate, idx, MAP, peril, rulesAt, type Streets, TRACK } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 
 /** A crossing at (10, 10): `h` along x, `v` along z, level by level; `cut` leaves out the arm on that side. */
@@ -75,5 +75,23 @@ describe('code de la route', () => {
     (plain.surf as Uint8Array)[at + 2] = 90;
     expect(peril(plain, at + 2)).toBeGreaterThan(1);
     expect(MAP).toBeGreaterThan(20);
+  });
+  it('au cœur d’un lotissement, un petit rond-point ; pas en rase campagne, ni sur un chemin de terre', () => {
+    // One crossing in two or so is laid out that way.
+    const on = Array.from({ length: 90 }, (_, k) => {
+      const road = new Uint8Array(CELLS),
+        [x, y] = [8 + (k % 10) * 7, 8 + Math.floor(k / 10) * 6];
+      for (let q = -3; q <= 3; q++) road[idx(x + q, y)] = road[idx(x, y + q)] = 1;
+      return { ...crossing(1, 1, 200), road, i: idx(x, y) };
+    });
+    const homes = () => true;
+    const laid = on.filter((n) => estate(n, n.i, homes)).length;
+    expect(laid).toBeGreaterThan(30);
+    expect(laid).toBeLessThan(60);
+    const n = on.find((q) => estate(q, q.i, homes))!;
+    expect(estate(n, n.i, () => false)).toBe(false);
+    expect(estate({ ...n, surf: new Uint8Array(CELLS).fill(TRACK) }, n.i, homes)).toBe(false);
+    n.road[n.i + 1] = 2;
+    expect(estate(n, n.i, homes)).toBe(false);
   });
 });

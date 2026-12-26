@@ -12,6 +12,7 @@ import {
   type GreenLevel,
   idx,
   inMap,
+  isGreen,
   isTrack,
   MAP,
   STRIPES,
@@ -33,7 +34,7 @@ const ECO = AXES.indexOf('eco'),
 /** Ground the town mows: its parks, and the free strips along its streets. */
 export function isLawn(w: World, i: number): boolean {
   if (!w.owner[i] || w.road[i] || w.tree[i] || w.rail[i] || w.burn[i] || w.isWater(i)) return false;
-  if (w.at[i]) return w.buildings.get(w.at[i])?.type === 'park';
+  if (w.at[i]) return isGreen(w.buildings.get(w.at[i])?.type ?? '');
   if (w.zone[i]) return false;
   const x = cx(i);
   return (

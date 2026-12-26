@@ -2,7 +2,7 @@
  * The building site under the hands of the player: who sits in which machine, what each lever does, what is heard and
  * seen when steel meets earth. The physics is in `drive/`, the models in `rigs.ts`; the pilot opens and closes the site.
  */
-import { idx, MAP } from '@mandat/shared';
+import { idx, isGreen, MAP } from '@mandat/shared';
 import * as T from 'three';
 import type { Bulk } from '../drive/bulk.ts';
 import { cap, help, layout, orders, type Seat, type Tap } from '../drive/controls.ts';
@@ -242,7 +242,9 @@ export class Yard {
         const [X, Z] = [this.x0 + x, this.z0 + z],
           i = idx(clamp(Math.floor(X), 0, MAP - 1), clamp(Math.floor(Z), 0, MAP - 1));
         // Awnings and porches reach out of their plot: the plans of the models know.
-        return !!(S.at[i] && S.buildings.get(S.at[i])?.type !== 'park') || S.wall[i] > 0 || this.v.walls.solid(X, Z);
+        return (
+          !!(S.at[i] && !isGreen(S.buildings.get(S.at[i])?.type ?? '')) || S.wall[i] > 0 || this.v.walls.solid(X, Z)
+        );
       },
       wall = (x: number, z: number) => built(x, z) || s.depth(x, z) > 0.2,
       /** Another machine stands there: how high it reaches, in cells above its own feet. 0: nobody. */

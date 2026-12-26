@@ -2,7 +2,7 @@
  * Everything on wheels, and where it is. A vehicle is never invented for a trip: a car, a motorbike or a bicycle belongs
  * to somebody, waits at home or where its owner left it, and the town's own bicycles wait at racks.
  */
-import { type BType, HOBBIES } from '@mandat/shared';
+import { type BType, HOBBIES, OPEN_AIR } from '@mandat/shared';
 import type { Agent, Building, City, World } from './world.ts';
 
 const CYCLING = HOBBIES.indexOf('vélo');
@@ -19,7 +19,7 @@ export const rides = (a: Agent, age: number) => a.id % 9 === 0 && age < 58;
 /** Places that have a rack, and bicycles each of them holds at dawn. */
 const RACKS: BType[] = [
   'hall',
-  'park',
+  ...OPEN_AIR,
   'school',
   'univ',
   'station',

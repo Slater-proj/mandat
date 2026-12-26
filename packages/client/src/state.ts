@@ -292,6 +292,8 @@ export const S = {
   follow: 0,
   viewCity: 0,
   /** Test of the machine: under way, then its answer. */
+  /** Square being composed: shown on the map before anybody pays for it. */
+  draft: null as { id: number; look: number } | null,
   bench: null as { done: number; text: string; verdict: Verdict | null } | null,
   opts: {
     shadows: true,
@@ -326,7 +328,7 @@ export const S = {
 let alarmed = '';
 const urgent = (w: WildDTO) =>
   `${w.calls.map((q) => `${q.i}${q.d.length}`)}/${w.crews.map((k) => `${k.i}${k.b}${k.r ?? 0}`)}/${w.marches.map((m) => `${m.i}${m.v}${m.l}${m.b}${m.w.length > 0}`)}/${w.squats.map((s) => `${s.b}${s.n}${s.v}`)}/${w.gatherings.map((g) => `${g.i}${g.w.length > 0}`)}/${w.stars.map((s) => `${s.i}${Math.round(s.f[0] / 4)}${s.g.length}${s.e}${s.m}${s.b}`)}`;
-type Hook = 'wild' | 'green' | 'rest' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
+type Hook = 'draft' | 'wild' | 'green' | 'rest' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
 const hooks = new Map<Hook, ((x?: unknown) => void)[]>(),
   subs = new Set<() => void>();
 export const on = (h: Hook, f: (x?: never) => void) => {

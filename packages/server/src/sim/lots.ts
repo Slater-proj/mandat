@@ -3,7 +3,21 @@
  * they go. The size of a plot follows what the town needs there: a corner shop or a shopping centre, a cottage, a villa
  * in its grounds or an estate of flats. The planning rules of the mayor set the largest plot allowed.
  */
-import { cx, cy, idx, inMap, LOTS, type Lots, MAP, TRACK, TRACK_REACH, taken } from '@mandat/shared';
+import {
+  cx,
+  cy,
+  idx,
+  inMap,
+  isTrack,
+  LOTS,
+  type Lots,
+  MAP,
+  stretchOf,
+  TOWN,
+  TRACK,
+  TRACK_REACH,
+  taken,
+} from '@mandat/shared';
 import { classOf, landPrice } from './estate.ts';
 import { remember, setHome } from './people.ts';
 import { clamp } from './rng.ts';
@@ -158,13 +172,38 @@ export function openTrack(w: World, c: City, zone: number, taken: (i: number) =>
     }
   }
   if (!best) return false;
-  for (const i of best) layTrack(w, i);
+  // At the hamlet a cart track is enough; a developer who sells plots in a town delivers a street.
+  for (const i of best)
+    if (c.pop >= TOWN.signs) w.setRoad(i, 1);
+    else layTrack(w, i);
   return true;
 }
 /** A track: a street of beaten earth, narrow and slow, until the town paves it. */
 export function layTrack(w: World, i: number) {
   w.setRoad(i, 1);
   w.surf[i] = TRACK;
+}
+/** Homes on a track from which its people, and those who sold them the land, have it paved. */
+const ESTATE = 3;
+/** The village has grown into a town: one stretch of track a day, among those lined with homes, becomes a street. */
+export function paveEstates(w: World, c: City) {
+  if (c.pop < TOWN.signs) return;
+  for (let i = 0; i < w.road.length; i++) {
+    if (w.road[i] !== 1 || !isTrack(w.surf[i]) || w.owner[i] !== c.id + 1) continue;
+    const l = stretchOf(i, w.road, w.surf).filter((j) => w.owner[j] === c.id + 1),
+      homes = new Set<number>();
+    for (const j of l)
+      for (const d of [1, -1, MAP, -MAP]) {
+        const b = w.buildings.get(w.at[j + d]);
+        if (b && !b.dead && (b.type === 'res' || b.type === 'com')) homes.add(b.id);
+      }
+    // A long lane to a lone farm stays what it is.
+    if (homes.size < ESTATE || homes.size * 3 < l.length) continue;
+    for (const j of l) w.surf[j] = 0;
+    for (const j of l) w.touch(j);
+    w.roads.bump();
+    return;
+  }
 }
 /** Days a home may stay cut off before its people give up. */
 const CUT_OFF = 6;

@@ -13,6 +13,7 @@ import {
   FUNDS,
   faultOf,
   idx,
+  isGreen,
   joinEstate,
   levelOver,
   MAP,
@@ -65,6 +66,7 @@ import { local, localCost, localFeel } from './quarters.ts';
 import { clamp } from './rng.ts';
 import { routesCost, stopsCover } from './routes.ts';
 import { doubt, worry } from './rumours.ts';
+import { furnish } from './settings.ts';
 import { hands } from './strikes.ts';
 import { fares } from './transport.ts';
 import { flow, partners } from './treaties.ts';
@@ -261,11 +263,11 @@ export function utilities(w: World) {
         c = w.cities[b.city];
       c.power[1] += p;
       c.water[1] += q;
-      if (d.power < 0 && b.type !== 'park') {
+      if (d.power < 0 && !isGreen(b.type)) {
         if (power.used + p > power.has) why = power.has ? 'Électricité insuffisante' : NETS.power.gone;
         else power.used += p;
       }
-      if (!why && d.water < 0 && b.type !== 'park') {
+      if (!why && d.water < 0 && !isGreen(b.type)) {
         if (water.used + q > water.has) why = water.has ? 'Eau insuffisante' : NETS.water.gone;
         else water.used += q;
       }
@@ -1075,7 +1077,8 @@ function growth(w: World, c: City) {
         continue;
       }
       if (z === 0 && c.pop > 60 && w.rng.chance(c.plu.green * 0.025)) {
-        w.addBuilding(c.id, 'park', cx(i), cy(i));
+        const b = w.addBuilding(c.id, 'park', cx(i), cy(i));
+        b.look = furnish(w, c, b);
         continue;
       }
       // A family with means builds its own house; otherwise a developer decides what sells here.

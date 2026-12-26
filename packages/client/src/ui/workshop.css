@@ -4,7 +4,7 @@
   right: 12px;
   top: 66px;
   width: 336px;
-  max-height: calc(100% - 210px);
+  max-height: calc(100% - 78px - var(--tools, 132px));
   display: flex;
   flex-direction: column;
   background: var(--paper);

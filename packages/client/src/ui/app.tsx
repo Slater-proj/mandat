@@ -31,7 +31,7 @@ import {
   WEATHERS,
 } from '@mandat/shared';
 import * as I from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   cmd,
   isGod,
@@ -649,9 +649,20 @@ function Build({ view }: { view: View }) {
     const home = S.tool && !cur && cats.find((x) => x.tools.some(mark));
     if (home) setCat(home.id);
   }, [S.tool]);
+  // The drafting table stops where the tools begin: it reads their height from here.
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!bar.current) return;
+    const o = new ResizeObserver(([e]) => {
+      const top = window.innerHeight - e.target.getBoundingClientRect().top;
+      document.documentElement.style.setProperty('--tools', `${Math.round(top)}px`);
+    });
+    o.observe(bar.current);
+    return () => o.disconnect();
+  }, [!!myCity(), S.command]);
   if ((!myCity() && !god) || S.command) return null;
   return (
-    <div class="build">
+    <div class="build" ref={bar}>
       <Drawing />
       {c && (
         <div class="tools">

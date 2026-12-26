@@ -52,7 +52,7 @@ import { wildDaily } from './hunting.ts';
 import { legendsDaily, legendsTick } from './legends.ts';
 import { nestEgg } from './levers.ts';
 import { livesDaily, seedHermits } from './lives.ts';
-import { stranded } from './lots.ts';
+import { paveEstates, stranded } from './lots.ts';
 import { marchesDaily, marchesHourly, of as marchOf, temper } from './marches.ts';
 import { marvelsDaily } from './marvels.ts';
 import { handler, mediaDaily } from './media.ts';
@@ -361,7 +361,11 @@ const REGION: Job[] = [
     landDaily(w);
     streetsDaily(w);
     mainsDaily(w);
-    for (const c of w.cities) if (c.founded) stranded(w, c);
+    for (const c of w.cities)
+      if (c.founded) {
+        stranded(w, c);
+        paveEstates(w, c);
+      }
     derelictDaily(w);
     wearDaily(w);
     renewalDaily(w);

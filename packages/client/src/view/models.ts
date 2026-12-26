@@ -1,6 +1,6 @@
 /** Building library: procedural geometries, one per type, level and variant. */
 
-import { type BType, BUILDINGS, CAR_PARKS, isFleetBase, isMarvel } from '@mandat/shared';
+import { type BType, BUILDINGS, CAR_PARKS, isFleetBase, isGreen, isMarvel } from '@mandat/shared';
 import * as T from 'three';
 import { aircraft } from './aircraft.ts';
 import { beast } from './beasts.ts';
@@ -16,6 +16,7 @@ import { marvel } from './marvels.ts';
 import { outpost } from './outposts.ts';
 import { parcel } from './parcels.ts';
 import { moving, place, site } from './places.ts';
+import { green } from './squares.ts';
 import { troop } from './troops.ts';
 import { annex, reskin } from './upgrades.ts';
 import { warbird } from './warbirds.ts';
@@ -444,6 +445,10 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
   k.wraps = true;
   // Plots drawn at full scale since 0.8. Older, smaller ones keep the building they were given.
   // Airfields of older games are smaller, and have a plan of their own.
+  if (isGreen(type)) {
+    green(k, n, v & 0x1ffff, v >> 17);
+    return k;
+  }
   if (outpost(k, type)) return k;
   if (n === 2 && institution(k, type, v)) return k;
   if (n >= (isFleetBase(type as BType) ? 5 : (BUILDINGS[type as BType]?.size ?? 1)) && estate(k, type, n, v)) return k;
@@ -627,68 +632,6 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
         [0.8, 0.85],
       ])
         k.tree(x, z, 1.6, '#5f9f4f');
-      break;
-    case 'park':
-      base(k, 0.99, '#8dbb62');
-      if (v % 2) {
-        // A pond behind its rim of stones, reeds on the far side.
-        k.cyl(0.12, 0.012, 0.1, 0.235, 0.235, 0.012, '#61b9d8', 40);
-        for (let i = 0; i < 34; i++) {
-          const a = (i / 34) * Math.PI * 2;
-          k.box(
-            0.12 + Math.sin(a) * 0.245,
-            0.012,
-            0.1 + Math.cos(a) * 0.245,
-            0.041,
-            0.018 + k.rnd() * 0.005,
-            0.03,
-            ['#cfc6ae', '#d9d1bb', '#c2b99f'][i % 3],
-            0,
-            a,
-          );
-        }
-        for (let i = 0; i < 26; i++) {
-          const a = Math.PI * (0.78 + k.rnd() * 0.5),
-            r = 0.17 + k.rnd() * 0.05,
-            h = 0.05 + k.rnd() * 0.05;
-          k.cyl(
-            0.12 + Math.sin(a) * r,
-            0.02,
-            0.1 + Math.cos(a) * r,
-            0.0028,
-            0.0008,
-            h,
-            i % 3 ? '#6f9a4a' : '#8aa85a',
-            5,
-          );
-          if (i % 5 === 0)
-            k.cyl(0.12 + Math.sin(a) * r, 0.02 + h * 0.8, 0.1 + Math.cos(a) * r, 0.004, 0.004, 0.017, '#6b4630', 8);
-        }
-      } else
-        k.box(0, 0.021, 0, 0.12, 0.005, 0.98, '#d9c9a0')
-          .box(0, 0.021, 0, 0.98, 0.005, 0.12, '#d9c9a0')
-          .cyl(0, 0.02, 0, 0.12, 0.12, 0.05, '#e6e0d0', 12)
-          .cyl(0, 0.07, 0, 0.09, 0.09, 0.012, '#61b9d8', 12);
-      for (const [x, z, s] of [
-        [-0.34, -0.32, 2],
-        [0.33, -0.34, 1.7],
-        [-0.36, 0.3, 1.6],
-        [0.37, 0.38, 1.3],
-        [-0.12, -0.4, 1.2],
-      ])
-        k.tree(x, z, s + v * 0.05, ['#5b9a4a', '#6fb04f', '#4a8a4d'][Math.floor(k.rnd() * 3)]);
-      // A bench that looks at the middle, and a bed of flowers in its frame of boards.
-      k.bench(-0.2, 0.12, Math.PI / 2);
-      k.box(0.3, 0.02, -0.2, 0.2, 0.016, 0.09, '#8f6a43').box(0.3, 0.03, -0.2, 0.188, 0.009, 0.078, '#5b4632');
-      for (let i = 0; i < 36; i++) {
-        const X = 0.3 + ((i % 9) - 4) * 0.021 + (k.rnd() - 0.5) * 0.008,
-          Z = -0.2 + ((i / 9) | 0) * 0.019 - 0.029 + (k.rnd() - 0.5) * 0.006,
-          h = 0.012 + k.rnd() * 0.008;
-        k.cyl(X, 0.036, Z, 0.0045, 0.001, h, '#5f8f4d', 6).add(
-          new T.SphereGeometry(0.0062, 7, 5).translate(X, 0.04 + h, Z),
-          ['#e36a86', '#f2c84b', '#f7f1ea', '#b06fc4'][(i + ((i / 9) | 0)) % 4],
-        );
-      }
       break;
     case 'stadium': {
       base(k, 1.98, '#c9cbc4');
@@ -1051,8 +994,7 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
   return k;
 }
 /** Different drawings of the same building. Only those in use are ever built. */
-export const variants = (t: string) =>
-  t === 'farm' ? 12 : hasPlan(t) ? 6 : t === 'park' ? 2 : LARGE.has(t) ? 6 : faces(t);
+export const variants = (t: string) => (t === 'farm' ? 12 : hasPlan(t) ? 6 : LARGE.has(t) ? 6 : faces(t));
 /** Zoned kinds: on more than one cell they have a plan each, see parcels.ts. */
 const LARGE = new Set(['res', 'com', 'ind']);
 /** One blade of a wind turbine: round at the hub, widest at a fifth of its length, thin and twisted at the tip. */
