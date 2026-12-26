@@ -1347,6 +1347,13 @@ export function scaffold(k: Raw, b: BuildingDTO, a: Parameters<typeof construct>
   props(k, 1, Math.min(h, full * 0.8), last, own);
   return floor;
 }
+/** Scaffolding against the walls drawn since corner `from`, while a facade is made new. The drive stays open: people live there. */
+export function veil(k: Raw, from: number) {
+  const { x, z, turn } = k.place,
+    h = top(k, from) - k.floor,
+    own = turned(footing(k.p, from, 1, h, x, z, k.floor), -turn);
+  props(k, 1, Math.min(h * 0.8, 2.6), true, own, k.yard?.mouth);
+}
 /** What life adds to a building: the marks of time, air conditioners, a pool behind a villa, brambles around a ruin. */
 export function dress(k: Raw, b: BuildingDTO, ac: boolean, from = k.p.length) {
   patina(k, b, from);

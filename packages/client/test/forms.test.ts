@@ -2,7 +2,7 @@ import { type BType, BUILDINGS, type BuildingDTO, FACTORIES, HALL_YARDS, HALLS, 
 import { describe, expect, it } from 'vitest';
 import { BICO } from '../src/ui/icons.ts';
 import { LENGTHS, lifelike } from '../src/view/beasts.ts';
-import { construct, dress, LOOK, Raw, scaffold } from '../src/view/build.ts';
+import { construct, dress, LOOK, Raw, scaffold, veil } from '../src/view/build.ts';
 import { gear, model, variants } from '../src/view/models.ts';
 import { patina } from '../src/view/patina.ts';
 import { cut, hoist, mast, step, steps, top, works } from '../src/view/rise.ts';
@@ -58,6 +58,28 @@ const zoned = (type: BType, lv: number, s: number, g: number): BuildingDTO =>
   }) as unknown as BuildingDTO;
 
 describe('bâtiments procéduraux', () => {
+  it('l’échafaudage d’une façade refaite laisse sortir la voiture', () => {
+    let drives = 0,
+      posts = 0;
+    for (let s = 0; s < 160; s++) {
+      const k = new Raw();
+      k.at(0, 0, 0, 0, s);
+      construct(k, zoned('res', 1, s, s), around as Parameters<typeof construct>[2]);
+      const m = k.yard?.mouth,
+        from = k.p.length;
+      veil(k, 0);
+      posts += k.p.length - from;
+      if (!m) continue;
+      drives++;
+      for (let i = from; i < k.p.length; i += 3) {
+        const [x, y, z] = [k.p[i], k.p[i + 1], k.p[i + 2]];
+        // Planks pass over the roof of the car.
+        if (y < 0.2) expect(Math.abs(x - m[0]) < m[1] / 2 + 0.01 && z > m[2], `maison ${s}`).toBe(false);
+      }
+    }
+    expect(drives).toBeGreaterThan(10);
+    expect(posts).toBeGreaterThan(10000);
+  });
   it('chaque type a son modèle, posé sur sa parcelle et sans sommet invalide', () => {
     for (const [t, d] of Object.entries(BUILDINGS)) {
       if (['res', 'com', 'ind'].includes(t)) continue;

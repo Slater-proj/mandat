@@ -102,6 +102,19 @@ export const STEWARDS: readonly [number, number, number][] = [
   [-0.16, 1.32, 0.6],
 ];
 
+/** Colours of the clubs: seats, flags and shirts. The visitors come in white, the keepers in yellow and in black. */
+const CLUBS = ['#c4302b', '#2a6f97', '#2f7d57', '#7a4a9c', '#d9952b'];
+type Tint = [number, number, number];
+const tint = (c: string): Tint => {
+  const o = new T.Color(c).getHSL({ h: 0, s: 0, l: 0 }, T.SRGBColorSpace);
+  return [o.h, o.s, o.l];
+};
+const KITS = CLUBS.map((c) => [tint(c), tint('#1d2630')] as const),
+  AWAY = [tint('#f1f3f4'), tint('#6b7780')] as const,
+  KEEPERS = [[tint('#e8c02e'), tint('#24272b')] as const, [tint('#3b4046'), tint('#3b4046')] as const];
+/** Shirt and trousers of player `i`: one team out of two, keepers first. `v`: variant of the stadium. */
+export const kitOf = (i: number, v: number) => (i < 2 ? KEEPERS[i] : i % 2 ? AWAY : KITS[v % KITS.length]);
+
 const CONCRETE = '#d9d6cc',
   PALE = '#e6e9e8',
   DARK = '#39434b',
@@ -111,7 +124,7 @@ const CONCRETE = '#d9d6cc',
 
 export function stadium(p: Plot) {
   const { k, v } = p,
-    club = p.pick(['#c4302b', '#2a6f97', '#d9952b', '#2f7d57', '#7a4a9c']),
+    club = CLUBS[v % CLUBS.length],
     [mx, mz] = [FIELD.x, FIELD.z],
     P = (j: number, out: number, y: number): P3 => {
       const q = bowl(at(j), out);

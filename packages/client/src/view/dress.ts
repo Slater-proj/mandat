@@ -84,6 +84,14 @@ export function dressOf(id: number, q: Wear | undefined, atWork: boolean): Dress
     wide: (child ? 0.97 : w.age === 1 ? 0.96 : 1) + r(16) ** 2 * (child ? 0.08 : 0.17),
   };
 }
+/** Scans in short sleeves. */
+const ATHLETES = { man: ['12', '13', '15'], woman: ['04', '07'] };
+/** Shirt and trousers of a team, on player `i`: nobody plays in a jacket. */
+export function jersey(i: number, d: Dress, top: Hsl, low: Hsl): Dress {
+  const kind = d.woman ? 'woman' : 'man',
+    l = ATHLETES[kind];
+  return { ...d, kind, top, low, cut: 'plain', hat: 'none', body: l[mix(i) % l.length] };
+}
 /** Colours in 0 to 1 packed in one number that a 32-bit float holds exactly. */
 export const packRgb = (r: number, g: number, b: number) =>
   Math.round(Math.min(1, r) * 255) * 65536 + Math.round(Math.min(1, g) * 255) * 256 + Math.round(Math.min(1, b) * 255);

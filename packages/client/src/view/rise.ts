@@ -304,19 +304,31 @@ export function turned(f: Floor, a: number): Floor {
 const [STEEL, PLANK] = ['#8b979d', '#d8b27a'];
 /**
  * What surrounds the works on a plot `size` wide: scaffolding that follows the walls up to `h`, starter bars above the
- * slab, bricks and sand on the ground. `floor`: where that slab is, in the axes of the drawing.
+ * slab, bricks and sand on the ground. `floor`: where that slab is, in the axes of the drawing. `lane`: way of the cars,
+ * which passes under the planks: middle, width and far end.
  */
-export function props(k: Raw, size: number, h: number, last: boolean, floor?: Floor) {
+export function props(
+  k: Raw,
+  size: number,
+  h: number,
+  last: boolean,
+  floor?: Floor,
+  lane?: [number, number, number] | null,
+) {
   const r = size / 2 - 0.035,
     // Around what stands, not around the garden. Without a drawing to read, around the whole plot.
-    all = floor?.walls ?? [{ x0: -r, x1: r, z0: -r, z1: r, h }];
+    all = floor?.walls ?? [{ x0: -r, x1: r, z0: -r, z1: r, h }],
+    post = (x: number, z: number, up: number) => {
+      if (!lane || Math.abs(x - lane[0]) > lane[1] / 2 + 0.03 || z < lane[2])
+        k.box(x, 0.01, z, 0.011, up, 0.011, STEEL);
+    };
   for (const b of all) {
     const [x0, x1, z0, z1] = [b.x0, Math.min(r, b.x1 + 0.05), b.z0, Math.min(r, b.z1 + 0.05)],
       [w, d] = [x1 - x0, z1 - z0],
       [nx, nz] = [w, d].map((l) => Math.max(1, Math.round(l * 3))),
       up = Math.min(h, b.h) + (last ? 0.02 : 0.13);
-    for (let i = 0; i <= nx; i++) k.box(x0 + (i * w) / nx, 0.01, z1, 0.011, up, 0.011, STEEL);
-    for (let i = 0; i < nz; i++) k.box(x1, 0.01, z0 + (i * d) / nz, 0.011, up, 0.011, STEEL);
+    for (let i = 0; i <= nx; i++) post(x0 + (i * w) / nx, z1, up);
+    for (let i = 0; i < nz; i++) post(x1, z0 + (i * d) / nz, up);
     for (let y = 0.22; y < up; y += 0.24) {
       k.box((x0 + x1) / 2, y, z1 - 0.022, w, 0.01, 0.05, PLANK);
       k.box(x1 - 0.022, y, (z0 + z1) / 2, 0.05, 0.01, d, PLANK);

@@ -133,14 +133,14 @@ import { Altitude } from './altitude.ts';
 import { audit } from './audit.ts';
 import { Bench, LOOKS } from './bench.ts';
 import { bend, covered, length, paved } from './bends.ts';
-import { construct, dress, Raw, scaffold } from './build.ts';
+import { construct, dress, Raw, scaffold, veil } from './build.ts';
 import { livery, white } from './camo.ts';
 import { CM, type Kind } from './cast.ts';
 import { chase, HUNTING } from './chase.ts';
 import { Contact, type Hull } from './contact.ts';
 import { Crowd, type Deed, TALL } from './crowd.ts';
 import { Coach, Cycle, type Hold } from './cycle.ts';
-import { against, type Dress, dressOf } from './dress.ts';
+import { against, type Dress, dressOf, jersey } from './dress.ts';
 import { soft } from './dust.ts';
 import { Ease, giveUp, type Step } from './ease.ts';
 import { Fall, type FallKind, flames } from './elements.ts';
@@ -223,7 +223,7 @@ import { land, open, sky, street, swap, twin, walls, weather } from './real.ts';
 import { Relief } from './relief.ts';
 import { blocks, kept } from './repairs.ts';
 import { Riders } from './riders.ts';
-import { busy, craned, type Floor, inWorks, props, step, steps, top, turned, works } from './rise.ts';
+import { busy, craned, type Floor, inWorks, step, steps, turned, works } from './rise.ts';
 import { between, block, carve, rounding, STEPS } from './round.ts';
 import { cellsOf, insert, kerb, type Sketch, sketch, smooth, snap } from './routing.ts';
 import { readRules } from './rules.ts';
@@ -2225,9 +2225,8 @@ export class View {
         for (const [a, u, w] of construct(k, b, near))
           if (b.on && b.st !== 2) smoke.push(new T.Vector3(x + 0.5 + a * c + w * s, h + u, y + 0.5 - a * s + w * c));
         grounds.push([b.id, k.yard]);
-        const roof = top(k, drawn / 3) - h;
+        if (this.mending.has(b.id)) veil(k, drawn / 3);
         dress(k, b, hash(b.id * 3.3) < (S.cities[b.city]?.ac ?? 0), drawn);
-        if (this.mending.has(b.id)) props(k, 1, Math.min(roof * 0.8, 2.6), true);
         ids.push(b.id);
         from.push(k.p.length / 9);
       }
@@ -5226,7 +5225,7 @@ export class View {
                 still ? pastime(act, id, young, b.type) : undefined,
               ),
         { x: X, z: Z, a: dir } = real,
-        steps = game || bend ? this.play.footing(b, X, Z) : null,
+        steps = (game && !(climbs && !bend)) || bend ? this.play.footing(b, X, Z) : null,
         y =
           steps !== null
             ? steps
@@ -5237,7 +5236,8 @@ export class View {
                 : Math.max(this.yBase(b.x, b.y, k) + 0.01, this.yRoad(X, Z) - 0.02),
         said = hears && !at.go ? reply(id, rally.at.get(b.id) ?? HUSH) : undefined;
       if (game && !at.go && !bend) this.play.there(b.id, id);
-      const look = this.clothes(id, young, act === 10);
+      const worn = this.clothes(id, young, act === 10),
+        look = game && 'kit' in game && game.kit ? jersey(id, worn, ...game.kit) : worn;
       if (this.pilot.on) {
         if (
           this.folks(

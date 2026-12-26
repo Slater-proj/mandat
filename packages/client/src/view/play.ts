@@ -20,7 +20,7 @@ import type { Deed } from './crowd.ts';
 import { hash, stroll } from './gaits.ts';
 import { relief } from './kerb.ts';
 import { Kit } from './models.ts';
-import { berth, FIELD, STEWARDS } from './stadium.ts';
+import { berth, FIELD, kitOf, STEWARDS } from './stadium.ts';
 import { Seats } from './tribune.ts';
 import {
   AISLE,
@@ -58,6 +58,8 @@ export interface Spot {
   act?: Deed;
   /** Up in the stands: one gets there by the stairs behind the wall, out of sight. */
   climb?: true;
+  /** Shirt and trousers of a team. */
+  kit?: ReturnType<typeof kitOf>;
 }
 interface Thing {
   draw: (k: Kit) => void;
@@ -396,7 +398,7 @@ export class Play {
   }
   /** Where to draw this visitor of `b`, in the axes of the plot. Null: out of sight. Undefined: no business of ours. */
   spot(b: { id: number; type: string; n: number }, id: number, act: number): Spot | null | undefined {
-    if (b.type === 'stadium') return this.arena(b.id, id, act);
+    if (b.type === 'stadium') return this.arena(b.id, id, act, S.buildings.get(b.id)?.v ?? 0);
     if (!venueOf(b.type as never) || b.type === 'pool' || isCarPark(b.type as never)) return undefined;
     const t = this.v.lived;
     if (act === STAFF) return this.staff(b, id);
@@ -452,7 +454,7 @@ export class Play {
     return S.wild.gatherings.some((g) => g.b === b && t > g.at - 6 * TICKS_PER_HOUR && t < g.u);
   }
   /** The players on the grass, the others at the bench and at the gates, those who came to watch in their seats. */
-  private arena(b: number, id: number, act: number): Spot | null {
+  private arena(b: number, id: number, act: number, v: number): Spot | null {
     if (this.staged(b)) return null;
     const n = this.team(b),
       t = this.v.lived,
@@ -460,7 +462,7 @@ export class Play {
     if (act === STAFF) {
       const i = this.clubs.get(b)?.at(id) ?? -1;
       if (i < 0) return null;
-      if (game && i < n) return { ...game.player(i), y: GROUND };
+      if (game && i < n) return { ...game.player(i), y: GROUND, kit: kitOf(i, v) };
       const s = STEWARDS[i - n];
       return s ? { x: s[0], z: s[1], y: GROUND, a: s[2], act: i % 2 ? 'note' : 'talk' } : null;
     }

@@ -390,10 +390,12 @@ export class Game {
     const thin = Math.ceil(w.agents.size / 1800);
     for (const a of w.agents.values()) {
       let k = show.get(a.act) ?? -1;
-      if (k < 0 || (!a.at && a.act !== 'beach') || (a.act === 'work' ? a.id % 5 : a.id % thin)) continue;
+      if (k < 0 || (!a.at && a.act !== 'beach')) continue;
+      const at = w.buildings.get(a.at)?.type;
+      // A team is on the grass with all its players.
+      if (a.act === 'work' && at !== 'stadium' ? a.id % 5 : a.id % thin) continue;
       const t = w.trips.get(a.id);
       if (t && t.s + t.d > w.tick) continue;
-      const at = w.buildings.get(a.at)?.type;
       if (!OUTDOORS.has(a.act) && at === 'res') continue;
       if (at === 'cinema' && a.act === 'leisure' && !seated(a.since, w.tick)) k = sight('queue');
       // Children are drawn smaller, and play.
