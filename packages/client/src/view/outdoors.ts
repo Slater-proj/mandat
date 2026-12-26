@@ -3,10 +3,12 @@
  * prune, rake and plant; anglers, watchers, shepherds and wardens. The server says what happens where (`toil`), this
  * file gives it hands and machines.
  */
-import { cx, cy, idx, inMap, KEPT, MAP, planOf, sight, WATER } from '@mandat/shared';
+import { cx, cy, idx, inMap, isGreen, KEPT, MAP, planOf, sight, WATER } from '@mandat/shared';
 import * as T from 'three';
 import { S } from '../state.ts';
+import type { Deed } from './crowd.ts';
 import { FOLK, furrow, stroll } from './gaits.ts';
+import type { Work } from './handtools.ts';
 import { SEA } from './life.ts';
 import { uni } from './look.ts';
 import { TOOLS, type Tool, tool } from './tools.ts';
@@ -356,74 +358,115 @@ export class Outdoors {
         o.x + Math.sin(along) * f + Math.cos(along) * s * side,
         o.z + Math.cos(along) * f - Math.sin(along) * s * side,
       ],
-      tools = v.larger * FOLK * 1.6,
-      worker = (k: number, x: number, z: number, a: number, act: 'work' | 'note', tool?: Tool, up = 0) => {
-        const y = v.yRoad(x, z) + up;
-        v.hand(id - k, 'builder', x, y, z, a, act);
-        if (tool) this.put(tool, x, y - 0.012, z, a + Math.sin(this.t * 2.2 + k) * 0.18, tools);
+      worker = (k: number, x: number, z: number, a: number, act: Deed, work?: Work, up = 0) =>
+        v.hand(id - k, 'builder', x, v.yRoad(x, z) + up, z, a, act, work),
+      // The leaves already in a heap on the pavement, and somebody who brings more of them.
+      heap = (f: number) => {
+        const [x, z] = at(f, 0.41),
+          [gx, gz] = at(f - 0.12, 0.4);
+        worker(1, gx, gz, Math.atan2(x - gx, z - gz), 'rake', { on: 'leaves' });
       };
-    if (o.t === 'prune') {
-      const [x, z] = at(0, 0.24),
-        sway = Math.sin(this.t * 0.5 + n) * 0.03,
-        a = along + (side > 0 ? 0 : Math.PI),
-        y = v.yRoad(x, z);
-      this.put('nacelle', x, y, z, a, 1);
-      const bx = x + Math.cos(a) * 0.235 + Math.sin(a) * 0.035,
-        bz = z - Math.sin(a) * 0.235 + Math.cos(a) * 0.035;
-      v.hand(id, 'builder', bx, y + 0.432, bz, a + 1.2 + sway * 8, 'work');
-      this.put('trimmer', bx, y + 0.42, bz, a + 1.2 + sway * 8, tools);
-      const [gx, gz] = at(-0.32, 0.36);
-      worker(1, gx, gz, along + 0.6, 'note');
+    if (o.t === 'plant') {
+      // Young trees in a row, one more every few seconds: a hole, a tree, and the earth pressed around it.
+      const spot = (k: number): [number, number] => [o.x - 0.36 + (k % 3) * 0.32, o.z - 0.2 + ((k / 3) | 0) * 0.36],
+        done = Math.min(6, Math.floor(t / 6) + 1);
+      for (let k = 0; k < done; k++) {
+        const [x, z] = spot(k);
+        this.put('sapling', x, v.yAt(x, z), z, k, ease((t - k * 6 - 3) / 1.5) * 1.1);
+      }
+      const [x, z] = spot(done - 1),
+        [X, Z] = spot(Math.max(0, done - 2));
+      worker(0, x + 0.055, z, -Math.PI / 2, 'dig', { done: (t % 6) / 6 });
+      worker(1, X, Z + 0.05, Math.PI, 'tend');
       return;
     }
     if (o.t === 'snap') {
-      const [x, z] = at(0.05, 0.12),
-        y = v.yRoad(x, z);
-      this.put('bough', x, y, z, along + 0.7, 1.3);
+      const [x, z] = at(0.05, 0.12);
+      this.put('bough', x, v.yRoad(x, z), z, along + 0.7, 1.3);
       if (t > 8) {
-        const [gx, gz] = at(-0.2, 0.22);
-        worker(0, gx, gz, along, 'work', 'saw');
-        const [hx, hz] = at(0.34, 0.3);
-        worker(1, hx, hz, along + 2.6, 'note');
+        const [gx, gz] = at(-0.2, 0.24);
+        worker(0, gx, gz, along + Math.PI, 'saw');
+        heap(0.3);
       }
       return;
     }
-    if (o.t === 'plant') {
-      // Young trees in a row, one more every few seconds.
-      const done = Math.min(6, Math.floor(t / 5) + 1);
-      for (let k = 0; k < done; k++) {
-        const x = o.x - 0.36 + (k % 3) * 0.32,
-          z = o.z - 0.2 + ((k / 3) | 0) * 0.36;
-        this.put('sapling', x, v.yAt(x, z), z, k, ease((t - k * 5) / 1.5) * 1.1);
+    // Never on nothing: a tree at the edge of the street, or a lamp whose bulb is due.
+    const tree = this.treeBy(i),
+      lamp = tree ? null : v.lampAt(o.x, o.z, 0.75);
+    if ((o.t === 'prune' && (tree || lamp)) || (o.t === 'trim' && tree)) {
+      const [X, Z] = (tree ?? lamp)!,
+        s = Math.sign((X - o.x) * Math.cos(along) - (Z - o.z) * Math.sin(along)) || 1,
+        f = Math.max(-0.34, Math.min(0.34, (X - o.x) * Math.sin(along) + (Z - o.z) * Math.cos(along) - 0.1)),
+        by = (e: number, d: number): [number, number] => [
+          o.x + Math.sin(along) * e + Math.cos(along) * d * s,
+          o.z + Math.cos(along) * e - Math.sin(along) * d * s,
+        ],
+        [gx, gz] = by(f + 0.2, 0.42);
+      if (o.t === 'prune') {
+        const [x, z] = by(f, 0.27),
+          a = along + (s > 0 ? 0 : Math.PI),
+          y = v.yRoad(x, z),
+          bx = x + Math.cos(a) * 0.235 + Math.sin(a) * 0.035,
+          bz = z - Math.sin(a) * 0.235 + Math.cos(a) * 0.035;
+        this.put('nacelle', x, y, z, a, 1);
+        // In the basket: on its floor, whatever the ground is below.
+        v.labour(id, bx, y + 0.42, bz, Math.atan2(X - bx, Z - bz), tree ? 'lop' : 'reach');
+      } else {
+        const [x, z] = by(f, 0.45);
+        worker(0, x, z, Math.atan2(X - x, Z - z), 'lop');
       }
-      const k = done - 1,
-        x = o.x - 0.36 + (k % 3) * 0.32 + 0.1,
-        z = o.z - 0.2 + ((k / 3) | 0) * 0.36;
-      worker(0, x, z, -1.6, 'work', 'spade');
-      worker(1, o.x + 0.4, o.z + 0.05, 2.2, 'note');
+      if (tree) worker(1, gx, gz, along + (s > 0 ? Math.PI / 2 : -Math.PI / 2), 'rake', { on: 'leaves' });
+      else worker(1, gx, gz, Math.atan2(X - gx, Z - gz), 'guide');
       return;
     }
-    const [x, z] = at(0, 0.42),
-      out = along + (side > 0 ? Math.PI / 2 : -Math.PI / 2);
-    if (o.t === 'rake') {
-      this.put('leaves', x, v.yRoad(x, z), z, along, 1.15 * Math.min(1, 0.45 + t * 0.03));
-      for (let k = 0; k < 2; k++) {
-        const [gx, gz] = at(k ? 0.2 : -0.19, 0.36 + k * 0.05);
-        worker(k, gx, gz, Math.atan2(x - gx, z - gz), 'work', 'rake');
+    const park = o.t === 'bed' && this.parkBy(i);
+    if (park) {
+      // On their knees at the edge of the square, the young flowers beside them.
+      const [dx, dz] = park,
+        a = Math.atan2(dx, dz);
+      for (const k of [0, 1]) {
+        const e = (k ? 0.17 : -0.17) + Math.floor(t / 14) * 0.05,
+          [x, z] = [o.x + dx * 0.44 + dz * e, o.z + dz * 0.44 - dx * e];
+        worker(k, x, z, a, 'tend');
+        if (k) this.put('tray', x - dz * 0.09, v.yRoad(x, z), z + dx * 0.09, a, 1.1);
       }
-    } else if (o.t === 'bed') {
-      this.put('tray', x + Math.sin(along) * 0.14, v.yRoad(x, z), z + Math.cos(along) * 0.14, along, 1.1);
-      worker(0, x, z, out, 'work', 'spade');
-      const [gx, gz] = at(-0.17, 0.44);
-      worker(1, gx, gz, out + 0.4, 'work');
-    } else {
-      // Trimming: along the hedge, a step at a time.
-      const p = Math.min(1, t / JOB),
-        [gx, gz] = at(-0.4 + p * 0.8, 0.4);
-      worker(0, gx, gz, out, 'work', 'trimmer');
-      const [hx, hz] = at(-0.5 + p * 0.8, 0.42);
-      worker(1, hx, hz, out + 0.3, 'work', 'rake');
+      return;
     }
+    // Anywhere else, the pavement is swept, a few steps at a time.
+    const n0 = Math.floor(t / 8),
+      u = Math.min(1, (t % 8) / 1.6),
+      f = -0.36 + Math.min(4, n0 - 1 + u) * 0.15,
+      [x, z] = at(Math.max(-0.36, f), 0.4);
+    worker(0, x, z, along, u < 1 && n0 > 0 && n0 < 5 ? 'back' : 'sweep');
+    heap(0.36);
+  }
+  /** A trunk near the edge of the street of a cell, if there is one. */
+  private treeBy(i: number): [number, number] | null {
+    let best: [number, number] | null = null,
+      far = 0.95;
+    for (const j of [i - 1, i + 1, i - MAP, i + MAP]) {
+      if (j < 0 || j >= S.tree.length || Math.abs(cx(j) - cx(i)) > 1 || S.road[j] || S.at[j]) continue;
+      for (let k = 0; k < Math.min(3, this.v.stems(j)); k++) {
+        const q = this.v.trunk(j, k),
+          d = Math.hypot(q[0] - cx(i) - 0.5, q[1] - cy(i) - 0.5);
+        if (d < far) [far, best] = [d, q];
+      }
+    }
+    return best;
+  }
+  /** Towards the square or the park along the street of a cell. */
+  private parkBy(i: number): [number, number] | null {
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const) {
+      if (!inMap(cx(i) + dx, cy(i) + dy)) continue;
+      const b = S.buildings.get(S.at[i + dx + dy * MAP]);
+      if (b && isGreen(b.type)) return [dx, dy];
+    }
+    return null;
   }
 
   // --- Those who go out to the animals -----------------------------------------------------------

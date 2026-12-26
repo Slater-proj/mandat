@@ -145,45 +145,6 @@ const MODELS = {
     for (const a of [-1, 1])
       for (const b of [-1, 1]) k.box(0.235 + a * 0.035, 0.42, 0.035 + b * 0.028, 0.004, 0.085, 0.004, '#e8c33a');
   },
-  /** Held in front: hedge trimmer, rake, spade, scythe-like pole. */
-  trimmer(k: Kit) {
-    k.box(0.01, 0.068, 0.034, 0.016, 0.014, 0.024, ORANGE).box(0.01, 0.073, 0.082, 0.007, 0.003, 0.075, STEEL);
-  },
-  rake(k: Kit) {
-    rod(k, [0.014, 0.1, 0.02], [0.01, 0.006, 0.11], 0.0022, '#b98d55');
-    for (let i = 0; i < 7; i++) rod(k, [0.01, 0.012, 0.105], [0.01 + (i - 3) * 0.008, 0.002, 0.132], 0.0009, GREEN, 3);
-  },
-  spade(k: Kit) {
-    rod(k, [0.012, 0.1, 0.03], [0.012, 0.022, 0.05], 0.0024, '#b98d55');
-    k.box(0.012, 0, 0.052, 0.016, 0.026, 0.003, STEEL).box(0.012, 0.099, 0.029, 0.014, 0.004, 0.004, '#8a6a40');
-  },
-  /** A heap of leaves and the barrow that takes them away. */
-  leaves(k: Kit) {
-    for (let i = 0; i < 34; i++) {
-      const a = i * 2.4,
-        r = Math.sqrt(i / 34) * 0.085,
-        g = new T.TetrahedronGeometry(0.013 + (i % 3) * 0.003, 0);
-      g.rotateX(i);
-      g.scale(1, 0.55, 1);
-      g.translate(Math.sin(a) * r, 0.006 + (0.085 - r) * 0.42, Math.cos(a) * r);
-      k.add(g, ['#b8672c', '#cf9434', '#9c4f27', '#d8b04a'][i % 4]);
-    }
-    const X = 0.17;
-    k.box(X, 0.026, 0, 0.05, 0.006, 0.075, GREEN);
-    for (const [x, z, w, d] of [
-      [-0.026, 0, 0.005, 0.08],
-      [0.026, 0, 0.005, 0.08],
-      [0, 0.04, 0.054, 0.005],
-      [0, -0.04, 0.054, 0.005],
-    ])
-      k.box(X + x, 0.028, z, w, 0.03, d, GREEN);
-    k.box(X, 0.045, 0, 0.044, 0.014, 0.068, '#b8672c');
-    wheel(k, X, 0.014, 0.05, 0.014, 0.008, STEEL);
-    for (const s of [-1, 1]) {
-      rod(k, [X + s * 0.018, 0.028, 0.02], [X + s * 0.024, 0.046, -0.1], 0.002, STEEL);
-      k.box(X + s * 0.018, 0, -0.03, 0.004, 0.028, 0.004, STEEL);
-    }
-  },
   /** Trays of flowers and young trees waiting to be planted. */
   tray(k: Kit) {
     for (let t = 0; t < 3; t++) {

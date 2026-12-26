@@ -43,7 +43,7 @@ import { Menagerie } from './menagerie.ts';
 import { gear, MAST } from './models.ts';
 import type { Sign } from './parade.ts';
 import { Repairs } from './repairs.ts';
-import { busy, hoist, inWorks, mast } from './rise.ts';
+import { busy, craned, hoist, mast } from './rise.ts';
 import { Rockets } from './rockets.ts';
 import { Ruins } from './ruins.ts';
 import { inkFor, Slogans, wordsFor } from './slogans.ts';
@@ -781,12 +781,9 @@ export class Life {
     let n = 0,
       lengths = 0;
     for (const b of S.buildings.values()) {
-      if (!inWorks(b) || n >= 60) continue;
+      if (!craned(b) || n >= 60) continue;
       const k = b.n,
-        job = b.site?.k;
-      // Houses are built by hand, and a front is painted from its scaffolding.
-      if ((k === 1 && b.lv < 2) || job === 'mend' || job === 'gear' || isGreen(b.type) || b.type === 'quarry') continue;
-      const size = 0.55 + b.f * 0.11 + k * 0.2 + (isMarvel(b.type) ? 0.6 : 0),
+        size = 0.55 + b.f * 0.11 + k * 0.2 + (isMarvel(b.type) ? 0.6 : 0),
         y = this.v.yBase(b.x, b.y, k),
         slab = this.v.decks.get(b.id)?.h ?? 0.1,
         // It climbs with the works, one length of mast at a time.

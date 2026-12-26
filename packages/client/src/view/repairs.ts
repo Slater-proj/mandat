@@ -6,8 +6,11 @@
 import { type CallDTO, cx, cy, faultOf, idx, inMap, MAP, pointAt } from '@mandat/shared';
 import * as T from 'three';
 import { S } from '../state.ts';
+import { type Deed, TALL } from './crowd.ts';
 import { sketch } from './fleet.ts';
 import { hash } from './gaits.ts';
+import { GESTURES } from './gestures.ts';
+import type { Work } from './handtools.ts';
 import { Kit } from './models.ts';
 import { atWork } from './sirens.ts';
 
@@ -254,7 +257,7 @@ export class Repairs {
   /** Pressure left in each broken main, from 1 to 0 once the valve is closed. */
   private push = new Map<number, number>();
   /** Workers to draw: identity, place, direction, what they do. */
-  readonly hands: { id: number; x: number; z: number; a: number; act: 'work' | 'note' }[] = [];
+  readonly hands: { id: number; x: number; z: number; a: number; act: Deed; work?: Work }[] = [];
   constructor(
     scene: T.Scene,
     mat: T.Material,
@@ -339,7 +342,8 @@ export class Repairs {
           face = Math.atan2(Math.cos(a), -Math.sin(a));
         this.put('cabinet', X, Z, face);
         sparks = this.flash(sparks, X, Z, face, sec, q.at);
-        if (busy) this.team(q, team.staff, [beside(q.at, a, 0.1, 0.31), beside(q.at, a, 0.24, 0.35)], [X, Z]);
+        if (busy)
+          this.team(q, team.staff, [beside(q.at, a, 0.1, 0.32), beside(q.at, a, 0.24, 0.35)], [X, Z], ['tend', 'note']);
         continue;
       }
       this.fence(q.at, a, 0.3, sec);
@@ -364,7 +368,14 @@ export class Repairs {
         if (now > 0.02 && w < DROPS * 6 - DROPS) w = this.jet(w, X, Z, now, sec);
       }
       if (busy)
-        this.team(q, team.staff, [beside(q.at, a, 0.06, LANE - 0.045), beside(q.at, a, -0.14, LANE + 0.2)], [X, Z]);
+        // First the valve; then by turns the shovel around the pipe, and hands in the trench.
+        this.team(
+          q,
+          team.staff,
+          [beside(q.at, a, 0.07, LANE - 0.05), beside(q.at, a, -0.14, LANE + 0.13)],
+          [X, Z],
+          now > 0 ? ['turn', 'guide'] : (sec / 18 + q.i) % 2 < 1 ? ['dig', 'note'] : ['tend', 'dig'],
+        );
     }
     for (const id of this.push.keys()) if (!calls.some((q) => q.i === id)) this.push.delete(id);
     for (let j = this.paving.length - 1; j >= 0; j--) if (this.paving[j].till < sec) this.paving.splice(j, 1);
@@ -375,22 +386,25 @@ export class Repairs {
         if (!close(i)) continue;
         this.fence(i, a, 0.42, sec);
         this.put('tar', ...beside(i, a, 0, LANE), a);
-        // One rakes, one tamps, the third looks at the watch.
-        for (const [f, s, act] of [
-          [-0.17, LANE + 0.02, 'work'],
-          [0.16, LANE - 0.03, 'work'],
-          [0.3, LANE + 0.17, 'note'],
-        ] as const) {
-          const [X, Z] = beside(i, a, f, s),
-            [u, w] = beside(i, a, 0, LANE);
+        // One rakes the hot tarmac, one follows with the compactor, up and down; the third looks at the watch.
+        const [u, w] = beside(i, a, 0, LANE),
+          strip = 0.3,
+          p = (sec * GESTURES.tamp.v * TALL) / strip + hash(i),
+          up = p % 2 < 1,
+          f = up ? p % 1 : 1 - (p % 1);
+        for (const [k, act, [x, z]] of [
+          [0, 'rake', beside(i, a, -0.24, LANE + 0.02)],
+          [1, 'tamp', beside(i, a, -0.02 + f * strip, LANE - 0.03)],
+          [2, 'note', beside(i, a, 0.3, LANE + 0.17)],
+        ] as const)
           this.hands.push({
-            id: -(9e6 + i * 4 + (f > 0 ? (act === 'note' ? 2 : 1) : 0)),
-            x: X,
-            z: Z,
-            a: Math.atan2(u - X, w - Z),
+            id: -(9e6 + i * 4 + k),
+            x,
+            z,
+            a: act === 'tamp' ? a + (up ? 0 : Math.PI) : Math.atan2(u - x, w - z),
             act,
+            work: { on: 'hot' },
           });
-        }
       }
     if (!under)
       for (const i of S.wild.wrecks) {
@@ -413,15 +427,16 @@ export class Repairs {
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
   }
-  /** Two people of the firm: one on their knees in it, the other with the plan. */
-  private team(q: CallDTO, staff: number[], at: [number, number][], look: [number, number]) {
+  /** Two people of the firm around their trench, or in front of their cabinet: what is dug is already drawn. */
+  private team(q: CallDTO, staff: number[], at: [number, number][], look: [number, number], acts: Deed[]) {
     at.forEach(([x, z], i) => {
       this.hands.push({
         id: staff[i] ?? 9.4e6 + q.i * 2 + i,
         x,
         z,
         a: Math.atan2(look[0] - x, look[1] - z),
-        act: i ? 'note' : 'work',
+        act: acts[i],
+        work: { on: null },
       });
     });
   }

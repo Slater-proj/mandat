@@ -2,7 +2,7 @@
  * Building sites that go up. What stands on a site is the very building that will open there, cut at the height the works
  * have reached: its walls rise floor by floor under a bare slab, and its roof comes last.
  */
-import { type BuildingDTO, isMarvel, sharesOf } from '@mandat/shared';
+import { type BuildingDTO, isGreen, isMarvel, sharesOf } from '@mandat/shared';
 import type * as T from 'three';
 import { Raw } from './build.ts';
 import { opening } from './estates.ts';
@@ -54,6 +54,10 @@ export function progress(b: BuildingDTO, tick: number): number {
 }
 /** Somebody is at work there right now. */
 export const busy = (b: BuildingDTO) => (b.site ? b.site.rate > 0 : b.st === 1);
+/** Is there a crane above these works? Houses are built by hand, and a front is painted from its scaffolding. */
+export const craned = (b: BuildingDTO) =>
+  inWorks(b) &&
+  !((b.n === 1 && b.lv < 2) || b.site?.k === 'mend' || b.site?.k === 'gear' || isGreen(b.type) || b.type === 'quarry');
 const SLAB = [0.44, 0.42, 0.38];
 /**
  * Cuts what was drawn from corner `from` on at height `H`. Whatever was above and faced the sky comes down as the slab of
@@ -139,7 +143,7 @@ export interface Spot {
   z: number;
   y: number;
 }
-/** Where one walks on a site: the slab the works have reached, and the open ground around. `crew`: see `gang`. */
+/** Where one walks on a site: the slab the works have reached, and the open ground around. */
 export interface Floor {
   h: number;
   step: number;
@@ -147,7 +151,6 @@ export interface Floor {
   low: Spot[];
   /** What stands there already: each volume, and its height. */
   walls: Volume[];
-  crew: Map<number, Spot[]>;
 }
 interface Volume {
   x0: number;
@@ -197,7 +200,7 @@ export function footing(
         top[v * m + u] = Math.max(top[v * m + u], ay + s * (by - ay) + t * (dy - ay) - ground);
       }
   }
-  const f: Floor = { h, step, high: [], low: [], walls: volumes(top, m, step, size), crew: new Map() };
+  const f: Floor = { h, step, high: [], low: [], walls: volumes(top, m, step, size) };
   // Not on the very edge, where the scaffolding stands.
   for (let v = 1; v < m - 1; v++)
     for (let u = 1; u < m - 1; u++) {
@@ -262,20 +265,7 @@ export function turned(f: Floor, a: number): Floor {
         h: b.h,
       };
     }),
-    crew: new Map(),
   };
-}
-/** Spots of worker `i`, all within a few steps of each other without a gap between them: nobody walks on air. */
-export function gang(f: Floor, i: number, up: boolean, luck: number): Spot[] {
-  let l = f.crew.get(i);
-  if (l) return l;
-  const all = up && f.high.length ? f.high : f.low;
-  l = all.length ? [all[Math.floor(luck * all.length) % all.length]] : [];
-  for (let k = 0; k < l.length && l.length < 9; k++)
-    for (const o of all)
-      if (!l.includes(o) && Math.hypot(o.x - l[k].x, o.z - l[k].z) < f.step * 1.1 && l.length < 9) l.push(o);
-  f.crew.set(i, l);
-  return l;
 }
 const [STEEL, PLANK] = ['#8b979d', '#d8b27a'];
 /**

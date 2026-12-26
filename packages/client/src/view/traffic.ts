@@ -128,6 +128,8 @@ interface Drive {
   head?: number;
   /** The garage whose shutter it passes, close to either end of its trip. */
   shed?: Stand['shed'];
+  /** First cell of its way: another one is another trip. */
+  start?: number;
 }
 interface Vehicle {
   key: string;
@@ -1180,6 +1182,16 @@ export class Traffic {
     this.fresh.push((this.room = me));
     return false;
   }
+  /**
+   * Was it on the last picture, on this very trip? Whoever leaves again a moment after arriving starts from their own
+   * place, and looks before they go like anybody else.
+   */
+  private known(key: string, j: Journey): boolean {
+    const s = this.drives.get(key);
+    if (s && s.seen >= this.drawn && s.start === j.p[0]) return true;
+    this.drives.delete(key);
+    return false;
+  }
   /** When the last picture was drawn. */
   private drawn = 0;
   // --- Roads ----------------------------------------------------------------------------------------
@@ -1223,6 +1235,7 @@ export class Traffic {
             // There from the first instant: the others see it before they move, and it goes nowhere without looking.
             hull: this.room,
             kerb: 0,
+            start: j?.p[0],
           };
           this.drives.set(key, s);
         }
@@ -1261,7 +1274,7 @@ export class Traffic {
       stands.ends(tr);
       // One car after the other through a garage door: the next one stays inside until the way is free.
       if (
-        !this.drives.has(`t${tr.i}`) &&
+        !this.known(`t${tr.i}`, tr) &&
         ((!tr.e && !stands.ends(tr).from && this.crowded(tr.f)) || this.filled(tr, tr.m === 5 ? HGV : tr.m))
       ) {
         tr.driven = tr.stuck = true;
@@ -1275,7 +1288,7 @@ export class Traffic {
       const key = `r${r.crew}${r.home ? 'b' : ''}`,
         kind = HELP[r.kind] ?? 6;
       if (
-        !this.drives.has(key) &&
+        !this.known(key, r) &&
         ((!r.e && !this.drives.has(`r${r.crew}`) && this.crowded(r.f)) || this.filled(r, kind, `r${r.crew}`))
       ) {
         r.driven = true;

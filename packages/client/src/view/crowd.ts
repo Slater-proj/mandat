@@ -19,16 +19,21 @@ import {
   type Kind,
   LODS,
   type Look,
+  labour,
   library,
   ready,
   saddle,
 } from './cast.ts';
 import { against, CUTS, type Dress, HATS, mix, packRgb } from './dress.ts';
 import { DYE } from './dye.ts';
+import { GESTURES, type Gestured, isGesture } from './gestures.ts';
 import { BODIES, bodyFor, UNIFORM } from './tint.ts';
 
 /** Cells per centimetre of person: 175 cm next to a car of 4.4 m, see FOLK. */
 export const TALL = 0.126 / 175;
+type Made = { [k in Gestured]: readonly [readonly string[], readonly string[], number] };
+/** Gestures of the trades, solved limb by limb. The others make do with `work`. */
+const MADE = Object.fromEntries(Object.keys(GESTURES).map((k) => [k, [[k], [k], 1]])) as unknown as Made;
 /** What people of the map do. Each has a movement for men and one for women; `thin`: one picture kept out of so many. */
 const DO = {
   idle: [['idle', 'look'], ['idleF', 'lookF'], 2],
@@ -60,12 +65,13 @@ const DO = {
   climb: [['walk+climb'], ['walkF+climb'], 3],
   ride: [['idle+ride'], ['idleF+ride'], 1],
   moto: [['idle+moto'], ['idleF+moto'], 60],
+  ...MADE,
 } as const;
 /** On two wheels: see mount.ts. */
-const ASTRIDE = new Set<Deed>(['ride', 'moto']),
+const ASTRIDE = new Set<string>(['ride', 'moto', ...Object.keys(GESTURES)]),
   M4 = new T.Matrix4();
 /** Those who do not walk, however fast they go. */
-const CARRIED = new Set<Deed>(['ski', 'board', 'ride', 'moto']);
+const CARRIED = new Set<string>(['ski', 'board', 'ride', 'moto', ...Object.keys(GESTURES)]);
 /** One turn of the pedals: pictures, seconds, centimetres per second. */
 const TURN = { n: 20, s: 0.9, v: 430 };
 /** Attitudes nobody captured: made from a movement by bending joints. Negative swings a limb forward. */
@@ -314,7 +320,7 @@ ${DYE}`,
   return m;
 }
 /** The movements of one body, bone by bone, one line per picture. */
-async function reel(l: Look): Promise<{ map: T.DataTexture; reels: Map<string, Reel> }> {
+async function reel(l: Look, kind: Kind): Promise<{ map: T.DataTexture; reels: Map<string, Reel> }> {
   const reels = new Map<string, Reel>(),
     todo: [Clip, number, number, string][] = [];
   let lines = 0,
@@ -323,6 +329,15 @@ async function reel(l: Look): Promise<{ map: T.DataTexture; reels: Map<string, R
   for (const [men, women, thin] of Object.values(DO))
     for (const name of l.woman ? women : men) {
       if (reels.has(name)) continue;
+      if (isGesture(name)) {
+        // Only those who wear the jacket know how.
+        if (kind !== 'builder') continue;
+        const { n, s, v } = GESTURES[name];
+        reels.set(name, { at: lines, n, s, v });
+        todo.push([clips().idle, n, lines, name]);
+        lines += n;
+        continue;
+      }
       const [clip, bend] = name.split('+'),
         c = clips()[clip],
         turn = bend === 'ride',
@@ -345,6 +360,7 @@ async function reel(l: Look): Promise<{ map: T.DataTexture; reels: Map<string, R
         slice = Math.min(400, Math.max(7, (from - t) * 0.2));
       }
       if (bend === 'ride' || bend === 'moto') saddle(l, bend, i / n, row);
+      else if (isGesture(bend)) labour(l, bend, i / n, row);
       else freeze(l, c, (i / n) * c.s, row, BENDS[bend]);
       for (let k = 0; k < row.length; k++) d[(at + i) * W * 4 + k] = T.DataUtils.toHalfFloat(row[k]);
     }
@@ -481,7 +497,7 @@ export class Crowd {
     this.troupes.set(id, 'wait');
     body(id)
       .then(async (l) => {
-        const { map, reels } = await reel(l),
+        const { map, reels } = await reel(l, BODY.get(id)!.kind),
           shade = bending(new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }), map, false),
           parts = [l.far.index!, ...LODS(id)].map((index): Part => {
             const g = new T.BufferGeometry(),
@@ -595,7 +611,8 @@ export class Crowd {
     const v = s.v / (TALL * size * t.size),
       want = (lying || CARRIED.has(act) ? null : going(v)) ?? act,
       list = DO[want][t.look.woman ? 1 : 0],
-      name = list[Math.abs(key) % list.length];
+      asked = list[Math.abs(key) % list.length],
+      name = t.reels.has(asked) ? asked : 'work';
     let r = t.reels.get(name)!;
     const line = (q: Reel) => q.at + (Math.floor((s.t / q.s) * q.n) % q.n);
     if (s.deed !== name) {
@@ -666,6 +683,11 @@ export class Crowd {
     // Bones carry the scale of a body: what is left without it is a rotation.
     const q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().extractRotation(bone));
     return { x: p.x, y: p.y, z: p.z, size: s.big / TALL, q };
+  }
+  /** Somebody at a gesture on this picture: from the space of their body, in centimetres, to the map, and how far it is. */
+  labour(key: number, act: Gestured): { m: T.Matrix4; u: number } | null {
+    const s = this.known.get(key)?.s;
+    return s?.t0 && s.seen === this.tick && s.deed === act ? { m: s.m, u: (s.t / GESTURES[act].s) % 1 } : null;
   }
   /** Share of a turn of the pedals somebody in the saddle has done: what they push turns with their feet. */
   stroke(key: number): number {

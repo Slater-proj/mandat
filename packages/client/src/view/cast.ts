@@ -10,6 +10,7 @@ import type { Model } from '../drive/arsenal.ts';
 import { CLOTH, FATIGUES, white } from './camo.ts';
 import { CUTS, type Dress, HATS } from './dress.ts';
 import { DYE } from './dye.ts';
+import { GESTURES, type Gestured, posture } from './gestures.ts';
 import { astride, MOUNTS } from './mount.ts';
 import type { Pose } from './poses.ts';
 import { TEAMS } from './teams.ts';
@@ -312,11 +313,20 @@ export function freeze(look: Look, c: Clip, t: number, out: Float32Array, bend?:
 /** The same table for somebody in the saddle, `u` being the share of a turn of the pedals. */
 export function saddle(look: Look, on: keyof typeof MOUNTS, u: number, out: Float32Array) {
   const { p, r } = astride({ parents: moves!.parents, B, rest: look.rest, inv: look.inv }, MOUNTS[on], u);
+  write(look, p, r, out);
+}
+/** Three lines of four numbers for each bone, from their places and headings. */
+function write(look: Look, p: T.Vector3[], r: T.Quaternion[], out: Float32Array) {
   for (let b = 0; b < p.length; b++) {
     M.compose(p[b], r[b], C.set(1, 1, 1)).multiply(M2.fromArray(look.inv, b * 16));
     const e = M.elements;
     for (let k = 0; k < 3; k++) out.set([e[k], e[k + 4], e[k + 8], e[k + 12]], (b * 3 + k) * 4);
   }
+}
+/** The same table for somebody at work with their hands, `u` being the share of the gesture done. */
+export function labour(look: Look, act: Gestured, u: number, out: Float32Array) {
+  const { p, r } = posture({ parents: moves!.parents, B, rest: look.rest, inv: look.inv }, GESTURES[act].at(u));
+  write(look, p, r, out);
 }
 /** Movements that take the place of the walk: name in the game, clips to draw from. */
 export const ACTS: Record<string, string[]> = {

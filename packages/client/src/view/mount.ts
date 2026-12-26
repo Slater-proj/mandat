@@ -65,7 +65,7 @@ export function joint(a: T.Vector3, b: T.Vector3, l1: number, l2: number, pole: 
     .addScaledVector(side, Math.sqrt(Math.max(0, l1 * l1 - k * k)));
 }
 /** Turn that brings two perpendicular-ish directions onto two others: the first exactly, the second as well as it can. */
-function frame(d: T.Vector3, s: T.Vector3) {
+export function frame(d: T.Vector3, s: T.Vector3) {
   const x = d.clone().normalize(),
     y = s.clone().addScaledVector(x, -s.dot(x)).normalize();
   return new T.Matrix4().makeBasis(x, y, x.clone().cross(y));

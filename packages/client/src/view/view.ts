@@ -160,9 +160,12 @@ import {
 } from './flora.ts';
 import { LEAVES, leaves } from './foliage.ts';
 import { CARS, FOLK, GAIT, GUEST, stroll } from './gaits.ts';
+import { ganger } from './gangers.ts';
 import { garrisonOf, onFoot } from './garrison.ts';
+import { isGesture } from './gestures.ts';
 import { grading } from './grade.ts';
 import { cull, grove, type Planted, Sight } from './grove.ts';
+import { HandTools, TOOLS_SEEN, type Work } from './handtools.ts';
 import { placed } from './hulls.ts';
 import { advance, boarding, guide, inside, type Journey } from './journeys.ts';
 import { doorOf, keyOf, kindOf, ownerOf, stands } from './kerb.ts';
@@ -212,7 +215,7 @@ import { land, open, sky, street, swap, twin, walls, weather } from './real.ts';
 import { Relief } from './relief.ts';
 import { blocks, kept } from './repairs.ts';
 import { Riders } from './riders.ts';
-import { busy, type Floor, gang, inWorks, props, step, steps, top, turned, works } from './rise.ts';
+import { busy, craned, type Floor, inWorks, props, step, steps, top, turned, works } from './rise.ts';
 import { between, block, carve, rounding, STEPS } from './round.ts';
 import { cellsOf, insert, kerb, type Sketch, sketch, smooth, snap } from './routing.ts';
 import { readRules } from './rules.ts';
@@ -1277,6 +1280,7 @@ export class View {
     this.plaques = new Plaques(this.scene, this.bMat);
     this.pilot = new Pilot(this);
     this.people = new Crowd(this.scene);
+    this.tools = new HandTools(this.scene, this.bMat);
     this.helmets = [this.inst(helmet(false), A, 500), this.inst(helmet(true), A, 400)];
     this.cranks = this.inst(crankset(), A, 500);
     this.traffic = new Traffic(this.scene, V, (x, z) => this.yRoad(x, z));
@@ -4198,6 +4202,7 @@ export class View {
       wide = this.zoom > 75;
     this.mark.visible = false;
     this.wet = [];
+    this.tools.begin();
     this.people.begin(
       sec,
       this.cell,
@@ -4275,6 +4280,7 @@ export class View {
     if (!wide && !this.wasUnder) this.legends.people(this.bather, this.larger * FOLK);
     if (this.rides.size) this.park();
     this.people.end();
+    this.tools.end();
     this.protect();
     this.contact.end();
     this.survey();
@@ -4641,6 +4647,8 @@ export class View {
     return (
       this.pilot.bodies &&
       this.pilot.on &&
+      // Gestures are drawn with their tools, by the crowd.
+      !(act && isGesture(act)) &&
       this.cast.put(
         { key: `p${id}`, ...this.garb(id, typeof look === 'string' ? this.trade(id, look) : look), act },
         x,
@@ -5084,28 +5092,20 @@ export class View {
       if (!b || Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R) continue;
       // At night, in a storm or without material, the site is empty.
       if (!busy(b)) continue;
+      const floor = this.decks.get(id);
+      if (!floor) continue;
       const k = b.n,
         ground = this.yBase(b.x, b.y, k),
-        floor = this.decks.get(id),
-        // Nobody walks on a finished roof: at the last step they work around the building.
-        open = step(b, now()) < steps(b) - 1;
-      if (!floor) continue;
+        site = {
+          id,
+          phase: b.site?.phase ?? 2,
+          crane: craned(b),
+          // Nobody walks on a finished roof: at the last step they work around the building.
+          open: step(b, now()) < steps(b) - 1,
+        };
       for (let i = 0; i < (b.site ? Math.min(b.site.crew, 3 + k * 2) : 2 + k); i++) {
-        const spots = gang(floor, i, open && i % 3 !== 2, hash(id * 3 + i * 11));
-        if (!spots.length) continue;
-        const w = this.lived * 0.09 + i * 2.1 + id,
-          // They walk to a spot, stop there to hammer, and move on.
-          q = Math.floor(w),
-          f = Math.min(1, (w - q) * 2.2),
-          at = (s: number) => spots[Math.floor(hash(id * 3 + i * 11 + s) * spots.length)],
-          [from, to] = [at(q), at(q + 1)],
-          X = b.x + k / 2 + from.x + (to.x - from.x) * f,
-          Z = b.y + k / 2 + from.z + (to.z - from.z) * f,
-          y = ground + from.y + (to.y - from.y) * f,
-          way = f < 1 && from !== to ? Math.atan2(to.x - from.x, to.z - from.z) : hash(q + i) * 6;
-        const who = -(id * 16 + i),
-          act = i % 3 ? 'work' : 'note';
-        if (!this.folks(who, 'builder', X, y, Z, way, act)) this.body(who, 'builder', X, y, Z, way, 1, act);
+        const o = ganger(floor, site, i, this.lived, TALL * this.larger);
+        if (o) this.labour(-(id * 16 + i), b.x + k / 2 + o.x, ground + o.y, b.y + k / 2 + o.z, o.a, o.act, o.work);
       }
     }
     this.gangs(R);
@@ -5149,10 +5149,30 @@ export class View {
   idler(id: number, x: number, y: number, z: number, a: number) {
     this.bather(id, x, y - 0.012, z, a, GAIT.stand, this.larger * FOLK, 0);
   }
+  /** Somebody in a yellow jacket at a gesture of the trade, with what it takes in their hands and at their feet. */
+  labour(id: number, x: number, y: number, z: number, a: number, act: Deed, work?: Work) {
+    if (this.folks(id, 'builder', x, y, z, a, act)) return;
+    this.body(id, 'builder', x, y, z, a, 1, act);
+    if (!isGesture(act) || (this.zoom > TOOLS_SEEN && !this.pilot.on)) return;
+    const q = this.people.labour(id, act);
+    if (q) this.tools.hold(act, q.u, q.m, work);
+  }
+  private tools!: HandTools;
   /** Somebody of the trades at work. */
-  hand(id: number, kind: Kind, x: number, y: number, z: number, a: number, act?: Deed) {
+  hand(id: number, kind: Kind, x: number, y: number, z: number, a: number, act?: Deed, work?: Work) {
     ({ x, y, z, a } = this.feet(id, x, y - 0.012, z, a, act));
+    if (act && isGesture(act)) return this.labour(id, x, y, z, a, act, work);
     this.body(id, kind, x, y, z, a, 1, act);
+  }
+  /** The lamp post nearest to a point, within `far`. */
+  lampAt(x: number, z: number, far: number): [number, number] | null {
+    const e = this.posts.instanceMatrix.array;
+    let best: [number, number] | null = null;
+    for (let i = 0; i < this.posts.count; i++) {
+      const d = Math.hypot(e[i * 16 + 12] - x, e[i * 16 + 14] - z);
+      if (d < far) [far, best] = [d, [e[i * 16 + 12], e[i * 16 + 14]]];
+    }
+    return best;
   }
   /** Road crews at work: where, and until when. */
   readonly paving: { x: number; z: number; till: number }[] = [];
@@ -5226,8 +5246,7 @@ export class View {
   private gangs(R: number) {
     for (const o of this.life.repairs.hands) {
       if (Math.abs(o.x - this.target.x) + Math.abs(o.z - this.target.z) > R) continue;
-      const q = this.feet(o.id, o.x, this.yRoad(o.x, o.z) - 0.012, o.z, o.a, o.act);
-      this.body(o.id, 'builder', q.x, q.y, q.z, q.a, 1, o.act);
+      this.hand(o.id, 'builder', o.x, this.yRoad(o.x, o.z), o.z, o.a, o.act, o.work);
     }
   }
   /** The ground turns transparent: networks, cellars, shelters and galleries show. */
@@ -5246,6 +5265,7 @@ export class View {
     for (const a of this.actors) a.visible = !on;
     this.beams.visible = !on;
     this.people.hide(on);
+    this.tools.hide(on);
     this.plaques.hide(on);
     this.traffic.hide(on);
     this.life.underground(on);

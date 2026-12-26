@@ -113,7 +113,7 @@ function snap(w: World, c: City) {
   const windy = w.weather.kind === 'storm' || w.weather.kind === 'wind',
     risk = (50 - c.greens.pruned) / 50;
   if (!windy || risk <= 0 || c.pop < 80 || !w.rng.chance(risk * 0.4 * w.opts.accidents)) return;
-  const i = street(w, c);
+  const i = street(w, c, 'snap');
   if (i < 0) return;
   w.fx.push({ k: 'toil', t: 'snap', x: cx(i) + 0.5, y: cy(i) + 0.5, d: 0 });
   c.money -= 150;
@@ -130,16 +130,36 @@ function snap(w: World, c: City) {
     { x: cx(i), y: cy(i), who: hurt ? a.id : undefined },
   );
 }
-/** An ordinary street of the town, picked at random, or -1. */
-function street(w: World, c: City): number {
+/** An ordinary street of the town, picked at random, or -1: if possible one with something to do for that job. */
+function street(w: World, c: City, job: Toil): number {
+  let any = -1;
   for (let t = 0; t < 24; t++) {
     const x = c.x + w.rng.int(-14, 14),
       y = c.y + w.rng.int(-14, 14);
     if (!inMap(x, y)) continue;
     const i = idx(x, y);
-    if (w.road[i] && w.road[i] < 3 && w.owner[i] === c.id + 1 && !isTrack(w.surf[i])) return i;
+    if (w.road[i] && w.road[i] < 3 && w.owner[i] === c.id + 1 && !isTrack(w.surf[i])) {
+      if (suits(w, x, y, job)) return i;
+      any = i;
+    }
   }
-  return -1;
+  return any;
+}
+
+/** Trees to prune, a square to plant with flowers. */
+function suits(w: World, x: number, y: number, job: Toil): boolean {
+  if (job !== 'prune' && job !== 'trim' && job !== 'bed') return true;
+  return [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ].some(([dx, dy]) => {
+    if (!inMap(x + dx, y + dy)) return false;
+    const j = idx(x + dx, y + dy),
+      b = w.buildings.get(w.at[j]);
+    return job === 'bed' ? !!b && isGreen(b.type) : !b && !w.road[j] && w.tree[j] > 0;
+  });
 }
 
 const WET = new Set(['rain', 'storm', 'hail', 'snow', 'coldsnap']);
@@ -155,7 +175,7 @@ export function gardensHourly(w: World) {
   const c = crews[h % crews.length],
     job = chore(w, c, season);
   if (!job) return;
-  const i = street(w, c);
+  const i = street(w, c, job);
   if (i >= 0) w.fx.push({ k: 'toil', t: job, x: cx(i) + 0.5, y: cy(i) + 0.5, d: 0 });
 }
 function chore(w: World, c: City, season: number): Toil | '' {
