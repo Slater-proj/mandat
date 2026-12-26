@@ -972,8 +972,8 @@ export class Traffic {
   /** Garages that let somebody out in this very picture. */
   private opening = new Set<number>();
   /** Is somebody right in front of the garage door of this building? */
-  private crowded(b?: number): boolean {
-    const g = gate(b);
+  private crowded(b: number | undefined, lorry: boolean): boolean {
+    const g = gate(b, lorry);
     if (!g || !b) return false;
     if (this.opening.has(b)) return true;
     this.opening.add(b);
@@ -1054,8 +1054,8 @@ export class Traffic {
           p.push(i);
         }
         if (p.length < 3) continue;
-        for (const m of [1, 3]) {
-          const l: (Stand | null)[] = [...stands.every(b.id, m).filter((q) => !q.side), ...(m === 1 ? [null] : [])];
+        for (const m of [1, 3, 5]) {
+          const l: (Stand | null)[] = [...stands.every(b.id, m).filter((q) => !q.side), ...(m === 3 ? [] : [null])];
           l.forEach((q, n) => {
             for (const comes of [false, true]) {
               const j = {
@@ -1069,11 +1069,11 @@ export class Traffic {
                   ends: { from: comes ? null : q, to: comes ? q : null },
                 },
                 v = {
-                  k: m,
+                  k: m === 5 ? HGV : m,
                   id: 1,
                   p: j.p,
                   back: false,
-                  len: LONG[m],
+                  len: LONG[m === 5 ? HGV : m],
                   j,
                   run: null,
                   hot: false,
@@ -1097,7 +1097,7 @@ export class Traffic {
                 out.push({
                   // Not a text of the game: the console of whoever checks a town.
                   a: [
-                    m === 1 ? 'car' : 'two',
+                    m === 1 ? 'car' : m === 5 ? 'lorry' : 'two',
                     q ? n : 'garage',
                     comes ? 'in' : 'out',
                     e.toFixed(2),
@@ -1275,7 +1275,7 @@ export class Traffic {
       // One car after the other through a garage door: the next one stays inside until the way is free.
       if (
         !this.known(`t${tr.i}`, tr) &&
-        ((!tr.e && !stands.ends(tr).from && this.crowded(tr.f)) || this.filled(tr, tr.m === 5 ? HGV : tr.m))
+        ((!tr.e && !stands.ends(tr).from && this.crowded(tr.f, tr.m === 5)) || this.filled(tr, tr.m === 5 ? HGV : tr.m))
       ) {
         tr.driven = tr.stuck = true;
         continue;
@@ -1289,7 +1289,7 @@ export class Traffic {
         kind = HELP[r.kind] ?? 6;
       if (
         !this.known(key, r) &&
-        ((!r.e && !this.drives.has(`r${r.crew}`) && this.crowded(r.f)) || this.filled(r, kind, `r${r.crew}`))
+        ((!r.e && !this.drives.has(`r${r.crew}`) && this.crowded(r.f, false)) || this.filled(r, kind, `r${r.crew}`))
       ) {
         r.driven = true;
         continue;
@@ -1775,7 +1775,7 @@ export function berth(j: Journey, e: number, lane: (first: boolean, d: number) =
   let m = j.moves[side];
   if (m === undefined) {
     const own = !first && outward(j) ? null : stands.ends(j)[side],
-      s = own ?? gate(first ? j.f : outward(j) ? 0 : j.t);
+      s = own ?? gate(first ? j.f : outward(j) ? 0 : j.t, j.m === 5);
     m = null;
     if (s) {
       const two = j.m === 3 || j.m === 4,
@@ -1799,10 +1799,10 @@ export function berth(j: Journey, e: number, lane: (first: boolean, d: number) =
   };
 }
 /** Where a car goes in when there is no room outside. */
-const gate = (id?: number): Stand | null => {
+const gate = (id: number | undefined, lorry: boolean): Stand | null => {
   const b = id ? S.buildings.get(id) : undefined;
   if (!b) return null;
-  return gateOf(b);
+  return gateOf(b, lorry);
 };
 /** In its place already: it is out of the way of the others. */
 const settled = (v: Vehicle) => !!v.j?.rest;

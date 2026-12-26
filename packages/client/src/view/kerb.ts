@@ -190,13 +190,22 @@ export function yardPlaces(b: BuildingDTO): Stand[] {
     };
   });
 }
+/** Width of a gate a lorry goes through, and room it needs beyond to stand clear of the street. */
+const WIDE_GATE = 0.24;
+/**
+ * May a lorry enter this yard? Not the drive of a house, nor a site where walls are going up: it unloads along the kerb.
+ */
+export function roomy(b: BuildingDTO): boolean {
+  const m = gateway(b)?.mouth;
+  return !!m && m[1] >= WIDE_GATE && b.st !== 1 && !b.site;
+}
 /**
  * Where a car goes when every place is taken: in through the gate of the yard and out of sight. Without a gate it stays
  * at the kerb: nobody drives across a park or through the doors of a cinema.
  */
-export function gateOf(b: BuildingDTO): Stand {
+export function gateOf(b: BuildingDTO, lorry = false): Stand {
   const yard = gateway(b),
-    m = yard?.wall ? null : yard?.mouth;
+    m = yard?.wall || (lorry && !roomy(b)) ? null : yard?.mouth;
   if (!m) {
     const d = doorOf(b),
       out = 0.55 - SIDE;
@@ -381,8 +390,13 @@ export class Kerb {
     }
     return l;
   }
-  /** Every place of a building, taken or not: for the check of view/audit.ts. */
-  every = (b: number, kind: number): readonly Stand[] => this.at(b, kind);
+  /** Is this place, in a yard or along the kerb, one for such a vehicle? */
+  private suits(b: number, kind: number, p: Stand): boolean {
+    const q = S.buildings.get(b);
+    return kind !== 5 || p.y === undefined || (!!q && !BAYS[q.type] && roomy(q));
+  }
+  /** Every place of a building for such a vehicle, taken or not: for the check of view/audit.ts. */
+  every = (b: number, kind: number): readonly Stand[] => this.at(b, kind).filter((p) => this.suits(b, kind, p));
   private vague = false;
   /** Without the places where a wall, a parapet or a sign stands in the way: from wheel to wheel, handlebar included. */
   private open(l: Stand[]) {
@@ -418,7 +432,8 @@ export class Kerb {
     const kind = kindOf(key),
       l = this.at(b, kind);
     let o = this.berths.get(key);
-    if (o && (o.to !== b || o.k >= this.at(o.b, kind).length || this.barred(this.at(o.b, kind)[o.k]))) {
+    const mine = o && this.at(o.b, kind)[o.k];
+    if (o && (o.to !== b || !mine || this.barred(mine) || !this.suits(o.b, kind, mine))) {
       this.free(key);
       o = undefined;
     }
@@ -426,7 +441,7 @@ export class Kerb {
       if (this.indoors.get(key) === b) return null;
       // Not all from the same end: the first free place after one's own habit.
       const h = Math.abs(key * 7919),
-        k = l.length ? this.vacant(b, kind, h, (p) => !p.side) : -1,
+        k = l.length ? this.vacant(b, kind, h, (p) => !p.side && this.suits(b, kind, p)) : -1,
         at = k >= 0 ? { b, k } : this.further(b, kind);
       if (!at) {
         // Not while the walls are still being drawn: the next picture may find it a place.
@@ -462,7 +477,7 @@ export class Kerb {
     // Bicycles: the next wall. Cars: the garage of the place, when it has one.
     if (kind === 3 || kind === 4) return this.around(b, kind);
     const yard = gateway(b);
-    if (yard?.mouth && !yard.wall) return null;
+    if (yard?.mouth && !yard.wall && (kind !== 5 || roomy(b))) return null;
     const f = facing(b, b.n),
       [s, c] = [Math.round(Math.sin(f)), Math.round(Math.cos(f))],
       // The kerb runs along (c, -s); `line` is what all its places share.
