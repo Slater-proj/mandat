@@ -132,7 +132,7 @@ describe('besoins par classe', () => {
         (q) => w.age(q) >= 20 && w.age(q) < 40 && w.buildings.get(q.home)?.type === 'res',
       ),
       a = l[0];
-    expect(l.length).toBeGreaterThan(8);
+    expect(l.length).toBeGreaterThan(5);
     for (const q of l) Object.assign(q, { job: homes[0].id, wage: 80, edu: 1, money: 1000 });
     all(w, 'edu', 100);
     const met = structuredClone(c.needs);

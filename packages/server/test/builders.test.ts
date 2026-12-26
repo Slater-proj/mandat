@@ -113,8 +113,10 @@ describe('entreprises de construction', () => {
       buildersDaily(w);
     }
     expect(w.builders).not.toContain(f);
-    expect(base.look).toBe(0);
-    expect(b.site!.firm).toBe(0);
+    // The workshop is one again, unless another firm has already moved in and taken up the site.
+    const next = w.builders.find((o) => o.base === base.id);
+    expect(base.look > 0).toBe(!!next);
+    expect(b.site!.firm).not.toBe(f.id);
     sound(w);
   });
   it('des entreprises naissent d’elles-mêmes, en nombre raisonnable, et survivent à une sauvegarde', () => {

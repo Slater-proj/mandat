@@ -82,6 +82,8 @@ describe('mairie', () => {
     const b = [...w.buildings.values()].find(
       (q) => q.city === 0 && ['coal', 'clinic', 'school', 'police'].includes(q.type),
     )!;
+    // Whoever minds the shop may have set it already.
+    expect(apply(w, c, { k: 'tune', id: b.id, fund: 1 }, p).ok).toBe(true);
     const cost = runningCost(b);
     expect(apply(w, c, { k: 'tune', id: b.id, fund: 2 }, p).ok).toBe(true);
     expect(runningCost(b)).toBeGreaterThan(cost);
