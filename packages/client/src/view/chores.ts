@@ -23,6 +23,7 @@ import {
   taken,
   UNMOWN,
 } from '@mandat/shared';
+import * as T from 'three';
 import { COAT, SITE, type Soil, type Stone } from '../drive/soil.ts';
 import type { Machine } from '../drive/specs.ts';
 import { isGod, S } from '../state.ts';
@@ -59,7 +60,7 @@ export const CHORES: Record<ChoreKind, { name: string; machine: Machine; how: st
   pit: {
     name: 'Creuser des fondations',
     machine: 'shovel',
-    how: 'Creusez dans la parcelle et chargez la terre dans le camion',
+    how: 'Creusez à l’intérieur du tracé blanc et chargez la terre dans le camion',
     done: 'La fouille est prête : les maçons prennent la suite',
   },
   lift: {
@@ -100,6 +101,8 @@ export function choreOf(b: BuildingDTO, city: number): Chore | null {
   if (b.site.k === 'new' && b.site.phase === 0) return of('pit');
   return (b.site.phase === 2 || b.site.phase === 3) && craned(b) ? of('lift') : null;
 }
+const crossing = (i: number) =>
+  [1, -1, MAP, -MAP].filter((d) => inMap(cx(i) + (d % MAP), cy(i) + Math.trunc(d / MAP)) && S.road[i + d]).length > 2;
 /** The best jobs of the town, two of each kind at most, those around `x, z` first. */
 export function waiting(city: number, x: number, z: number): Chore[] {
   const out: (Chore & { d: number })[] = [],
@@ -114,6 +117,8 @@ export function waiting(city: number, x: number, z: number): Chore[] {
     const at = (k: ChoreKind, what: string, less: number) =>
       add({ k, id: i, x: cx(i) + 0.5, z: cy(i) + 0.5, what }, less);
     if (S.road[i] && S.road[i] < HIGHWAY && !taken(S.span[i])) {
+      // A crossing belongs to no street: the job is the stretch that leads to it.
+      if (crossing(i)) continue;
       if (isTrack(S.surf[i])) at('track', 'terre battue', 0);
       else if (stageOf(S.surf[i]) > 0) at('street', '', S.surf[i] / 4);
     } else if (S.lawn[i] >= UNMOWN && !S.at[i] && !S.road[i] && S.tree[i] < 2) at('lawn', '', S.lawn[i] / 8);
@@ -154,6 +159,43 @@ export function onLanes(X: number, Z: number): boolean {
   );
 }
 
+/** A square of lime powder `n` cells wide, cut in short lengths that follow the ground. */
+function chalk(n: number): T.Mesh {
+  const p: number[] = [],
+    ix: number[] = [],
+    [near, far, w] = [0.06, n - 0.06, 0.011],
+    parts = Math.ceil(n * 40);
+  for (const [a, b, c, d] of [
+    [near, near, 1, 0],
+    [near, far, 1, 0],
+    [near, near, 0, 1],
+    [far, near, 0, 1],
+  ])
+    for (let k = 0; k <= parts; k++) {
+      const t = (k / parts) * (far - near),
+        // Poured by hand: neither quite straight nor quite even.
+        wide = w * (0.8 + 0.35 * Math.abs(Math.sin(k * 1.7 + a * 9)));
+      p.push(a + c * t - d * wide, 0, b + d * t - c * wide, a + c * t + d * wide, 0, b + d * t + c * wide);
+      const o = p.length / 3 - 2;
+      if (k) ix.push(o - 2, o - 1, o, o, o - 1, o + 1);
+    }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+  g.setAttribute(
+    'normal',
+    new T.Float32BufferAttribute(
+      p.map((_, i) => (i % 3 === 1 ? 1 : 0)),
+      3,
+    ),
+  );
+  g.setIndex(ix);
+  const m = new T.Mesh(
+    g,
+    new T.MeshLambertMaterial({ color: '#f1efe8', side: T.DoubleSide, transparent: true, opacity: 0.85 }),
+  );
+  m.receiveShadow = true;
+  return m;
+}
 /** The job the player came for, on their site: it sets the scene, then measures what was done. */
 export class Duty {
   /** Heaps of rubble of the site, turned into earth and stones one can push, with the volume they had. */
@@ -203,7 +245,25 @@ export class Duty {
     } else if (k === 'pit') {
       this.pit = chore.id;
       v.raze(chore.id);
+      const b = this.b!;
+      this.lime = chalk(b.n);
+      this.lime.position.set(b.x, 0, b.y);
+      v.scene.add(this.lime);
     }
+  }
+  /** Line of lime around the pit to dig: it lies on the ground, wherever the ground goes. */
+  private lime: T.Mesh | null = null;
+  private limed = -1;
+  private trace() {
+    const m = this.lime,
+      s = this.soil;
+    if (!m || this.limed === s.version) return;
+    this.limed = s.version;
+    const p = m.geometry.getAttribute('position');
+    for (let i = 0; i < p.count; i++)
+      p.setY(i, s.y(m.position.x - this.x0 + p.getX(i), m.position.z - this.z0 + p.getZ(i)) + 0.004);
+    p.needsUpdate = true;
+    m.geometry.computeBoundingSphere();
   }
   /** Is this plot entirely on the site, with room around it? */
   static whole = (q: { x: number; y: number; n: number }, x0: number, z0: number) =>
@@ -229,6 +289,7 @@ export class Duty {
   }
   /** Called at each step of the site: a pallet let go above the building stays on its last floor. */
   step(dt: number): boolean {
+    this.trace();
     const b = this.chore?.k === 'lift' ? this.b : undefined;
     if (!b) return false;
     let fresh = false;
@@ -308,6 +369,8 @@ export class Duty {
   dispose() {
     for (const h of this.heaps) this.v.life.ruins.gone.delete(h.q.i);
     if (this.pit) this.v.raze(this.pit, false);
+    this.lime?.removeFromParent();
+    this.lime?.geometry.dispose();
   }
 }
 /** Corner of the site that shows a job best, on a map `MAP` cells wide. */
