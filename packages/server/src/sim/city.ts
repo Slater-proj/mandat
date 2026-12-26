@@ -705,7 +705,7 @@ function jobs(w: World, c: City) {
     }
   // Natural turnover: individual resignations and dismissals.
   for (const a of w.people(c.id))
-    if (a.job && w.rng.chance(0.004 + (a.tr.con < 30 ? 0.006 : 0))) {
+    if (a.job && a.id !== c.mayorAgent && w.rng.chance(0.004 + (a.tr.con < 30 ? 0.006 : 0))) {
       const b = w.buildings.get(a.job);
       if (b?.owner !== a.id) {
         setJob(w, a, null);
@@ -715,7 +715,7 @@ function jobs(w: World, c: City) {
   // Those who made it leave the mud to others, unless the place is theirs.
   for (const a of w.people(c.id)) {
     const b = a.job ? w.buildings.get(a.job) : undefined;
-    if (!b || b.owner === a.id || (a.id + w.day) % 5) continue;
+    if (!b || b.owner === a.id || a.id === c.mayorAgent || (a.id + w.day) % 5) continue;
     if (
       fits(
         w,

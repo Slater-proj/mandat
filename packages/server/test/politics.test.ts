@@ -3,6 +3,7 @@ import { petition } from '../src/sim/actions.ts';
 import { apply, runCandidate } from '../src/sim/commands.ts';
 import { scandal } from '../src/sim/crime.ts';
 import { CRISES, openCrisis } from '../src/sim/crises.ts';
+import { step } from '../src/sim/engine.ts';
 import { impeach } from '../src/sim/politics.ts';
 import { reflect, shift } from '../src/sim/views.ts';
 import { run, withPlayer, YEAR } from './helpers.ts';
@@ -28,6 +29,38 @@ describe('vie politique', () => {
       expect(p.city).toBe(wins ? 0 : -1);
       expect(c.electionDay).toBeGreaterThan(w.day + 50);
     }
+  });
+  it('un maire travaille à la mairie, en semaine et en journée, et rend son bureau en partant', () => {
+    const { w } = grown(),
+      towns = w.cities.filter((c) => c.founded && !c.player && c.mayorAgent);
+    expect(towns.length).toBeGreaterThan(1);
+    let there = 0,
+      seen = 0,
+      night = 0;
+    for (let t = 0; t < 144 * 7; t++) {
+      step(w, { present: () => false });
+      for (const c of towns) {
+        const m = w.agents.get(c.mayorAgent);
+        if (!m || w.tick % 6) continue;
+        const at = w.buildings.get(m.at)?.type === 'hall' && m.act === 'work';
+        if (w.day % 7 < 5 && w.cal.hour > 10 && w.cal.hour < 15) {
+          seen++;
+          if (at) there++;
+        }
+        if (w.cal.hour < 5 && at) night++;
+      }
+    }
+    expect(night).toBe(0);
+    expect(there / seen).toBeGreaterThan(0.5);
+    const c = towns[0],
+      old = w.agents.get(c.mayorAgent)!;
+    expect(old.title).toBe('Maire');
+    impeach(w, c, 'test');
+    expect(old.title).not.toBe('Maire');
+    // A second takes over, or nobody until the vote: never two mayors, never a desk without one.
+    const now = w.agents.get(c.mayorAgent);
+    expect([...w.people(c.id)].filter((a) => a.title === 'Maire')).toEqual(now ? [now] : []);
+    if (now) expect(w.buildings.get(now.job)?.type).toBe('hall');
   });
   it('un ancien maire peut revenir par une pétition puis une campagne', () => {
     const { w, c, p } = grown();

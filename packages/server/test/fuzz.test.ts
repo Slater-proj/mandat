@@ -58,6 +58,8 @@ function draw(s: Any, r: Rng, w: World, c: City, key = ''): unknown {
       return r.chance(0.5);
     case 'array':
       return Array.from({ length: key === 'stops' ? r.int(2, 5) : r.int(0, 4) }, () => sub(d.element));
+    case 'tuple':
+      return (d.items as unknown[]).map((q) => sub(q));
     case 'string':
       return r.pick(WORDS[key] ?? ['']);
     case 'number': {

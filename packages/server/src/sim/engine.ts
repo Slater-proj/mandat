@@ -64,7 +64,7 @@ import { orbitDaily } from './orbit.ts';
 import { makeAgent } from './people.ts';
 import { pioneersDaily } from './pioneers.ts';
 import { lootDaily, lootHourly } from './plunder.ts';
-import { install, newDeputy, personaOf, politicsDaily } from './politics.ts';
+import { atDesk, install, newDeputy, personaOf, politicsDaily } from './politics.ts';
 import { powersDaily, powersTick } from './powers.ts';
 import { progressDaily } from './progress.ts';
 import { purseDaily, reliefDaily } from './purse.ts';
@@ -398,6 +398,7 @@ const TOWN: CityJob[] = [
   (w, c) => {
     const m = w.agents.get(c.mayorAgent);
     if (m && !c.player) c.persona = personaOf(m);
+    atDesk(w, c);
     if (c.player && !w.agents.has(c.deputy.agent) && c.pop > 20) newDeputy(w, c);
     dailyCity(w, c);
   },

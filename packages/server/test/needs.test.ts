@@ -172,7 +172,8 @@ describe('besoins par classe', () => {
     const { w, c, homes } = town();
     c.pop = 200;
     days(w, 20);
-    const h = homeNeeds(w, homes[0]);
+    // Only homes above the poorest ask for a doctor: chance decides which ones those are.
+    const h = homes.map((b) => homeNeeds(w, b)).find((q) => q.list.some(([k]) => k === 'care'))!;
     expect(h.list.find((q) => q[0] === 'light')![1]).toBe(100);
     expect(h.list.find((q) => q[0] === 'care')![1]).toBe(0);
     const l = needsLayer(w);

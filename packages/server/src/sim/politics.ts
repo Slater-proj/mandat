@@ -17,7 +17,7 @@ import { fame } from './crafts.ts';
 import { lose } from './exile.ts';
 import { mindOfAgent, tale } from './heritage.ts';
 import { has, lever } from './levers.ts';
-import { align, remember } from './people.ts';
+import { align, remember, setJob } from './people.ts';
 import { credible, handover } from './purse.ts';
 import { rigged } from './regime.ts';
 import { clamp } from './rng.ts';
@@ -325,6 +325,7 @@ export function install(
       c.mind = mind;
     }
   }
+  atDesk(w, c);
   if (!same) {
     handover(w, c, before);
     for (const a of w.people(c.id)) a.trust = clamp(50 + (a.vote === c.mayorName ? 14 : -6));
@@ -368,6 +369,19 @@ export function newDeputy(w: World, c: City, id = 0) {
     policies: c.deputy?.policies ?? false,
   };
 }
+/** Being mayor is a job, with a desk at the town hall. Whoever leaves office looks for work again. */
+const MAYOR = 'Maire';
+export function atDesk(w: World, c: City) {
+  const hall = w.of(c.id, 'hall')[0],
+    m = c.player ? undefined : w.agents.get(c.mayorAgent);
+  for (const a of w.people(c.id)) if (a.title === MAYOR && a.id !== m?.id) setJob(w, a, null);
+  if (!m || !hall || m.city !== c.id || (m.job === hall.id && m.title === MAYOR)) return;
+  setJob(w, m, hall);
+  m.title = MAYOR;
+  m.shift = 'day';
+  // The first desk of the house: when the budget is cut, others go.
+  hall.work = [m.id, ...hall.work.filter((id) => id !== m.id)];
+}
 /** Impeachment: scandal or massive rejection, early election, outgoing mayor barred. */
 export function impeach(w: World, c: City, why: string) {
   const p = w.players.find((q) => q.id === c.player),
@@ -389,6 +403,7 @@ export function impeach(w: World, c: City, why: string) {
     newDeputy(w, c);
     handover(w, c, name);
   }
+  atDesk(w, c);
   c.dirt = 0;
   c.secret = 0;
   c.scandals = 0;
