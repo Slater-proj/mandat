@@ -40,7 +40,7 @@ import type { Bulk } from '../drive/bulk.ts';
 import { S } from '../state.ts';
 import type { Clash } from './audit.ts';
 import { bend, cellAt, length, motor, plaza, rings } from './bends.ts';
-import { type Hull, overlap } from './contact.ts';
+import { GIRTH, type Hull, overlap, inside as within } from './contact.ts';
 import { CARS } from './gaits.ts';
 import { Channels, plate } from './ice.ts';
 import { inside, type Journey, journey, outward } from './journeys.ts';
@@ -122,6 +122,8 @@ interface Drive {
   hull: Hull | null;
   /** 1 in its place, 0 in the lane. */
   kerb: number;
+  /** On its way in through a gate. */
+  den?: boolean;
   /** Where it points on the picture. */
   head?: number;
   /** The garage whose shutter it passes, close to either end of its trip. */
@@ -814,6 +816,18 @@ export class Traffic {
     if (l) l.push(x, z);
     else this.folk.set(i, [x, z]);
   }
+  /** Is there somebody where this vehicle is about to park, or to pull out? One waits for them to step aside. */
+  private peopled(v: Vehicle): boolean {
+    if (!this.folk.size || !v.j || v.s.kerb < 0.02 || v.s.kerb > 0.99) return false;
+    const to = this.stance(v, Math.min(v.j.L, v.s.e + 0.07)),
+      room = body(v, to.x, to.z, to.a, 0.03);
+    for (let b = -1; b <= 1; b++)
+      for (let a = -1; a <= 1; a++) {
+        const q = this.folk.get((Math.floor(to.z) + b) * MAP + Math.floor(to.x) + a) ?? [];
+        for (let i = 0; i < q.length; i += 2) if (within(room, q[i], q[i + 1], GIRTH)) return true;
+      }
+    return false;
+  }
   /** Speed that leaves time to stop before whoever is in front of the bonnet. */
   private beware(v: Vehicle): number {
     if (!this.folk.size) return 9;
@@ -1311,7 +1325,8 @@ export class Traffic {
         let go = v.j
           ? Math.min(
               cruise * (levelAt(S, (v.high ? CELLS : 0) + idx(Math.floor(v.x), Math.floor(v.z))) === HIGHWAY ? 1.8 : 1),
-              outward(v.j) ? 9 : (v.j.L - s.e) * 2.2 + 0.05,
+              // Nobody crawls through a gate and blocks it for the next one.
+              outward(v.j) || s.den ? 9 : (v.j.L - s.e) * 2.2 + 0.05,
             )
           : Math.min(top, Math.max(0, pace + (v.d - s.e) * 1.4));
         // One slows down for a bend, whoever one is.
@@ -1374,7 +1389,7 @@ export class Traffic {
             go = Math.min(go, Math.max(0, f - v.len / 2 - deep - 0.04) * 3);
         }
         // Somebody walks in the street, on a crossing or not: nobody drives through them.
-        if (s.wait < 9 && !v.high) go = Math.min(go, this.beware(v));
+        if (s.wait < 9 && !v.high) go = this.peopled(v) ? 0 : Math.min(go, this.beware(v));
         // Whoever has waited long enough goes: no junction stays locked for good.
         const stop = v.high || s.wait > 7 ? 9 : this.halt(v, way, sec);
         if (stop < 9) go = Math.min(go, Math.max(0, stop * 4));
@@ -1444,6 +1459,7 @@ export class Traffic {
         pitch = -Math.atan2(this.yDeck(x + sx, z + sz) - this.yDeck(x - sx, z - sz), 0.3);
       s.hull = body(v, x, z, head);
       s.kerb = kerb;
+      s.den = den && s.e > (v.j?.L ?? 0) / 2;
       s.head = head;
       s.shed = shed;
       if (den && kerb > 0.1) this.doors.push([x, z]);

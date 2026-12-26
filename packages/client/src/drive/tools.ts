@@ -136,11 +136,20 @@ export class Arm {
     this.inertia = s.house * 3.2 + l.reduce((n, [m, p]) => n + m * (p[0] ** 2 + (p[2] - s.ring) ** 2), 0) + 500;
     return l;
   }
-  order(q: Orders) {
+  /**
+   * `tilt`: how far the machine is lifted off the ground it stands on, in radians. The boom presses with little oil, as
+   * on real excavators: past a few degrees the valve opens and the machine rests on its bucket instead of climbing on it.
+   */
+  order(q: Orders, tilt = 0) {
     this.q = q;
-    this.m.boom.want = q.boom ?? 0;
-    this.m.stick.want = q.stick ?? 0;
-    this.m.bucket.want = q.bucket ?? 0;
+    const most = this.assist ? 0.1 : 0.24,
+      ease = this.bear.load > 4000 ? clamp((most - tilt) / 0.05, 0, 1) : 1,
+      j = this.joints(),
+      // What pushes the teeth down: the boom always, the stick and the bucket when they go that way.
+      press = (want: number, lever: number) => (want * lever < 0 ? want * ease : want);
+    this.m.boom.want = press(q.boom ?? 0, 1);
+    this.m.stick.want = press(q.stick ?? 0, j.tip[0] - j.elbow[0]);
+    this.m.bucket.want = press(q.bucket ?? 0, j.tip[0] - j.wrist[0]);
   }
   sub(dt: number, h: Host, live: number) {
     const s = this.s,

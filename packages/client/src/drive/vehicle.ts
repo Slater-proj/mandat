@@ -3,7 +3,7 @@
  * the ground it digs, lifts itself on its own bucket, sinks in mud, slips, tips over. No drawing here.
  * Inside: metres, kilos, newtons. What the picture reads (`x`, `y`, `z`, `v`) is in cells, like the rest of the game.
  */
-import { type Belt, belt, type Drag, dot, type Foot, foot, type Link, Rigid, settle, type V3 } from './body.ts';
+import { type Belt, belt, type Drag, dot, type Foot, foot, type Link, Rigid, settle, unit, type V3 } from './body.ts';
 import { Engine, Gearbox, type Move, Pump } from './engine.ts';
 import { clamp, METRES } from './scale.ts';
 import { SITE, type Soil, type Stone } from './soil.ts';
@@ -17,6 +17,21 @@ const SUB = 4;
 export type Blocked = (x: number, z: number) => boolean;
 export const KILO = (r: number) => 2600 * 3.6 * r ** 3;
 
+/** Upward normal of the plane that passes best through some points of the ground. */
+function lie(l: V3[]): V3 {
+  const [x, y, z] = [0, 1, 2].map((i) => l.reduce((s, p) => s + p[i], 0) / l.length);
+  let [xx, zz, xz, xy, zy] = [1e-6, 1e-6, 0, 0, 0];
+  for (const p of l) {
+    const [a, b, c] = [p[0] - x, p[1] - y, p[2] - z];
+    xx += a * a;
+    zz += c * c;
+    xz += a * c;
+    xy += a * b;
+    zy += c * b;
+  }
+  const d = xx * zz - xz * xz || 1;
+  return unit([-(xy * zz - zy * xz) / d, 1, -(zy * xx - xy * xz) / d]);
+}
 /** A foot under a wheel or a pad, and what it has already pressed. */
 interface Sole {
   o: Foot;
@@ -280,13 +295,15 @@ export class Vehicle implements Host {
   }
   private settleAt(soil: Soil, x: number, z: number, a: number) {
     this.balance();
-    let y = -1e9;
-    for (const q of this.soles) {
-      const X = x + Math.cos(a) * q.x + Math.sin(a) * q.z,
-        Z = z - Math.sin(a) * q.x + Math.cos(a) * q.z;
-      y = Math.max(y, soil.y(cells(X), cells(Z)) * METRES);
-    }
-    this.body.place(x, y + 0.05, z, a);
+    // It lies along the slope, as low as its wheels allow.
+    const at: V3[] = this.soles.map((q) => {
+        const X = x + Math.cos(a) * q.x + Math.sin(a) * q.z,
+          Z = z - Math.sin(a) * q.x + Math.cos(a) * q.z;
+        return [X, soil.y(cells(X), cells(Z)) * METRES, Z];
+      }),
+      n = lie(at),
+      y = Math.max(...at.map((p) => p[1] + ((p[0] - x) * n[0] + (p[2] - z) * n[2]) / n[1]));
+    this.body.place(x, y + 0.02, z, a, n);
     this.born = true;
     this.asleep = 0;
     const t = this.trailer;
@@ -341,7 +358,7 @@ export class Vehicle implements Host {
     this.ground(soil);
     this.walls(blocked);
     this.stones(soil, dt);
-    this.arm?.order(this.arming || this.kind === 'shovel' ? q : {});
+    this.arm?.order(this.arming || this.kind === 'shovel' ? q : {}, this.lifted());
     this.front?.order(this.arming ? {} : q);
     this.bed?.order(q.tip ?? 0);
     this.trailer?.bed.order(q.tip ?? 0);
@@ -443,6 +460,16 @@ export class Vehicle implements Host {
         (v) => Math.abs(v ?? 0) > 0.005,
       )
     );
+  }
+  /** How far the machine is tipped from the plane of the ground under it, in radians. */
+  private lifted() {
+    const n = lie(
+      this.soles.map(({ o }) => {
+        const p = this.body.at(o.l);
+        return [p[0], o.g[0] + o.g[1] * (p[0] - o.g[3]) + o.g[2] * (p[2] - o.g[4]), p[2]];
+      }),
+    );
+    return Math.acos(clamp(dot(n, this.body.y), -1, 1));
   }
   /** Weighs the machine as it stands now: a bucket out at arm's length moves the balance. */
   private balance() {

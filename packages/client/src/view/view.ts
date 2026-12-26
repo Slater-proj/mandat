@@ -4180,7 +4180,7 @@ export class View {
         const p = this.pace(tr, tr.e, side),
           street = p.off < 0.27;
         this.tread.mark(tr.i, p.x, p.z, p.a, tr.t);
-        if (street) this.traffic.meet(p.x, p.z);
+        if (street && !this.solid) this.traffic.meet(p.x, p.z);
         this.actor(n, 0, tr.i, p.x, p.z, p.a, 0, 0, 0, tr.y ? CHILDHOOD : 1);
         const [sin, cos] = [Math.sin(p.a), Math.cos(p.a)];
         if (tr.h && this.zoom < 45 && !this.pilot.on)
@@ -4473,6 +4473,8 @@ export class View {
     }
     const s = this.contact.step(id, x, y, z, a),
       from = this.yRoad(x, z);
+    // Drivers see them where they really stand.
+    this.traffic.meet(s.x, s.z);
     // On a plot the ground is flat; in the street it goes with the slope and the kerb.
     return { x: s.x, y: Math.abs(y - from) < 0.08 ? y + this.yRoad(s.x, s.z) - from : y, z: s.z, a: s.a };
   }

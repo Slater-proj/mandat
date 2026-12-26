@@ -34,8 +34,14 @@ export class Rigid {
     /** Moments of inertia around its own axes. */
     public i: V3,
   ) {}
-  place(x: number, y: number, z: number, a: number) {
-    this.q = [0, Math.sin(a / 2), 0, Math.cos(a / 2)];
+  /** Stands at rest at a place, heading `a`, on ground whose normal is `n`. */
+  place(x: number, y: number, z: number, a: number, n: V3 = [0, 1, 0]) {
+    // The shortest turn from upright to the slope, after the heading.
+    const [h, c] = [Math.sin(a / 2), Math.cos(a / 2)],
+      up = unit(n),
+      w = Math.sqrt((1 + up[1]) / 2),
+      [i, k] = [up[2] / (2 * w), -up[0] / (2 * w)];
+    this.q = [i * c - k * h, w * h, i * h + k * c, w * c];
     this.turn();
     this.p = plus([x, y, z], this.out(this.com));
     this.v = [0, 0, 0];

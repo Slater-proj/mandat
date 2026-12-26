@@ -125,23 +125,49 @@ describe('engins', () => {
     expect(b.load).toBeLessThan(full * 0.1);
   });
   it('chaque passage du compacteur tasse un peu moins, et la vibration en ajoute', () => {
-    const s = site();
-    for (let z = 3.5; z < 5; z += 0.04) for (let x = 5.8; x < 6.25; x += 0.04) s.pour(x, z, 0.00004, 0.06, 0.1);
-    for (let i = 0; i < 120; i++) s.step(DT, 0);
-    const h = [s.y(6, 4)],
-      { v, go } = work('roller', s, 6, 2);
-    go({ go: 1 }, 700);
-    h.push(s.y(6, 4));
-    go({ go: -1 }, 700);
-    h.push(s.y(6, 4));
-    v.spin = true;
-    go({ go: 1 }, 700);
-    h.push(s.y(6, 4));
-    expect(h[1]).toBeLessThan(h[0]);
-    expect(h[2]).toBeLessThan(h[1]);
-    expect(h[1] - h[2]).toBeLessThan(h[0] - h[1]);
-    expect(h[2] - h[3]).toBeGreaterThan(h[1] - h[2] - 1e-4);
-  });
+    const passes = (spin: boolean) => {
+      const s = site();
+      for (let z = 3.5; z < 5; z += 0.04) for (let x = 5.8; x < 6.25; x += 0.04) s.pour(x, z, 0.00004, 0.06, 0.1);
+      for (let i = 0; i < 120; i++) s.step(DT, 0);
+      // Height of a patch under the drum: a single point only tells about its own clod.
+      const mean = () => {
+          let [sum, n] = [0, 0];
+          for (let z = 3.9; z < 4.11; z += 0.02) for (let x = 5.95; x < 6.06; x += 0.02, n++) sum += s.y(x, z);
+          return sum / n;
+        },
+        h = [mean()],
+        { v, go } = work('roller', s, 6, 2);
+      for (const way of [1, -1, 1]) {
+        v.spin = spin && h.length === 3;
+        go({ go: way }, 700);
+        h.push(mean());
+      }
+      return h.slice(1).map((y, k) => h[k] - y);
+    };
+    const [a, b, c] = passes(false);
+    expect(a).toBeGreaterThan(b);
+    expect(b).toBeGreaterThan(c);
+    expect(c).toBeGreaterThan(0);
+    expect(passes(true)[2]).toBeGreaterThan(c * 1.1);
+  }, 20000);
+  it('on a beau appuyer, l’engin repose sur son godet : il ne se cabre pas et ne se couche pas', () => {
+    const slope = (x: number) => 2 + (x - 6) * 0.2;
+    for (const ground of [() => 2, slope])
+      for (const first of [{}, { swing: 1 }, { stick: 1, bucket: 0.8 }] as Record<string, number>[]) {
+        const s = site({ ground }),
+          { v, go } = work('shovel', s),
+          [p, r] = [v.pitch, v.roll];
+        go(first, 90);
+        for (const q of [{ boom: -1 }, { boom: -1, stick: 1 }, { boom: -1, swing: -1 }] as Record<string, number>[])
+          for (let k = 0; k < 6; k++) {
+            go(q, 30);
+            expect(Math.hypot(v.pitch - p, v.roll - r), JSON.stringify([first, q])).toBeLessThan(
+              ground === slope ? 0.42 : 0.24,
+            );
+          }
+        expect(v.over).toBe(false);
+      }
+  }, 20000);
   it('la charrue ameublit, la faucheuse coupe l’herbe', () => {
     for (const h of ['plough', 'mower'] as const) {
       const s = site(),
