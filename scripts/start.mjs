@@ -17,7 +17,12 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
   port = Number(process.env.PORT || 8080),
   url = `http://localhost:${port}`,
   check = process.argv.includes('--check'),
-  browser = !check && !process.argv.includes('--no-browser');
+  browser = !check && !process.argv.includes('--no-browser'),
+  french = /^fr/i.test(
+    process.env.MANDAT_LANG || process.env.LC_ALL || process.env.LANG || Intl.DateTimeFormat().resolvedOptions().locale,
+  ),
+  /** What the window says, in the language of the computer. */
+  t = (fr, en) => (french ? fr : en);
 
 const alive = () =>
   fetch(`${url}/healthz`, { signal: AbortSignal.timeout(1500) })
@@ -58,11 +63,16 @@ function open(where) {
 }
 
 if (Number(process.versions.node.split('.')[0]) < 22) {
-  console.error(`MANDAT demande Node.js 22 ou plus récent. Version présente : ${process.version}`);
+  console.error(
+    t(
+      `MANDAT demande Node.js 22 ou plus récent. Version présente : ${process.version}`,
+      `MANDAT needs Node.js 22 or newer. Installed version: ${process.version}`,
+    ),
+  );
   process.exit(1);
 }
 if (await alive()) {
-  console.log(`MANDAT tourne déjà sur ${url}`);
+  console.log(t(`MANDAT tourne déjà sur ${url}`, `MANDAT is already running on ${url}`));
   if (browser) open(url);
   process.exit(check ? 1 : 0);
 }
@@ -72,7 +82,9 @@ if (!portable) {
     ['package-lock.json'],
     () => has('node_modules/ws'),
     () => {
-      console.log('Installation, une minute environ la première fois...');
+      console.log(
+        t('Installation, une minute environ la première fois...', 'Installing, about a minute the first time...'),
+      );
       npm('ci', '--no-audit', '--no-fund');
     },
   );
@@ -85,7 +97,7 @@ if (!portable) {
     ],
     () => has('packages/server/dist/index.js') && has('packages/client/dist/index.html'),
     () => {
-      console.log('Construction du jeu...');
+      console.log(t('Construction du jeu...', 'Building the game...'));
       npm('run', 'build');
     },
   );
@@ -100,10 +112,21 @@ const near = Object.values(os.networkInterfaces())
   .flat()
   .filter((a) => a && a.family === 'IPv4' && !a.internal)
   .map((a) => `http://${a.address}:${port}`);
-console.log(`\n  Sur cet ordinateur : ${url}`);
-if (near.length) console.log(`  Téléphone ou autre joueur du même réseau : ${near.join('  ou  ')}`);
-console.log(`  Monde sauvegardé dans : ${process.env.DATA_DIR}`);
-console.log('  Tapez « help » pour les commandes. Pour arrêter : « stop », ou fermez la fenêtre.\n');
+console.log(t(`\n  Sur cet ordinateur : ${url}`, `\n  On this computer: ${url}`));
+if (near.length)
+  console.log(
+    t(
+      `  Téléphone ou autre joueur du même réseau : ${near.join('  ou  ')}`,
+      `  Phone or another player on the same network: ${near.join('  or  ')}`,
+    ),
+  );
+console.log(t(`  Monde sauvegardé dans : ${process.env.DATA_DIR}`, `  World saved in: ${process.env.DATA_DIR}`));
+console.log(
+  t(
+    '  Tapez « help » pour les commandes. Pour arrêter : « stop », ou fermez la fenêtre.\n',
+    '  Type “help” for the commands. To stop: “stop”, or close the window.\n',
+  ),
+);
 if (browser) open(url);
 if (check) {
   const page = await fetch(url).then((r) => r.text());

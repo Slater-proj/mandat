@@ -20,12 +20,18 @@ echo   1. Installez la version LTS depuis https://nodejs.org
 echo      ou tapez : winget install OpenJS.NodeJS.LTS
 echo   2. Relancez ce fichier.
 echo.
+echo   Node.js was not found. MANDAT needs it (version 22 or newer).
+echo   1. Install the LTS version from https://nodejs.org
+echo      or type: winget install OpenJS.NodeJS.LTS
+echo   2. Start this file again.
+echo.
 pause
 exit /b 1
 
 :failed
 echo.
 echo   MANDAT s'est arrete sur une erreur, affichee ci-dessus.
+echo   MANDAT stopped on an error, shown above.
 echo.
 if not "%CI%"=="true" pause
 exit /b 1
