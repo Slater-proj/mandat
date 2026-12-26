@@ -16,10 +16,12 @@ MANDAT is a persistent city and politics simulator. It runs on your own computer
 
 |                                                                                                                   |                                                                                                 |
 | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| ![A street and its people](docs/images/rue.jpg)                                                                   | ![The same town at night](docs/images/nuit.jpg)                                                 |
+| ![A street and its people](docs/images/rue.jpg)                                                                   | ![A street at night, outside the cinema](docs/images/nuit.jpg)                                                 |
 | **Everyone you see is someone.** Each passer-by has a home, a job, opinions, and somewhere to go.                 | **One clock for everything.** The sun, working hours, shops, bedtime and seasons follow it.     |
 | ![A pit dug with the excavator](docs/images/chantier.jpg)                                                         | ![The town and its wonders](docs/images/merveilles.jpg)                                         |
 | **Take the controls.** Nine machines with their real levers, in earth that slides. What you dig stays on the map. | **Leave your mark.** Thirty-two wonders, one of each per map, and neighbours who want them too. |
+| ![A village in the mountains](docs/images/village.jpg) | ![A road climbing a mountain](docs/images/route.jpg) |
+| **Go up there.** Villages in the hills, waterside chalets, streams that join into rivers. | **Build like in life.** Mountain roads wind to stay under a real slope, and cross streams on stone bridges. |
 
 ## Play in five minutes
 
@@ -87,14 +89,17 @@ The first account created becomes the administrator. The game takes the language
 ![An industrial area](docs/images/industrie.jpg)
 ![A tornado crosses the town](docs/images/tornade.jpg)
 ![An old volcano](docs/images/volcan.jpg)
-![A forest fire and its water bombers](docs/images/incendie.jpg)
-![The region in winter](docs/images/hiver.jpg)
-![Harbour, level crossing and motorway](docs/images/gare.jpg)
-![The booster and the ship come home](docs/images/fusee.jpg)
+![The same town under the snow](docs/images/hiver.jpg)
+![A harbour in deep water](docs/images/port.jpg)
+![A stone bridge over a stream](docs/images/pont.jpg)
+![The station and its junction](docs/images/gare.jpg)
+![A match at the stadium](docs/images/stade.jpg)
+![The space centre, behind the town](docs/images/espace.jpg)
+![The giant rocket takes off](docs/images/fusee.jpg)
 ![Sixteen of the thirty-two wonders](docs/images/merveilles-planche.jpg)
 ![A soldier under your command](docs/images/combat.jpg)
 ![An election debate](docs/images/debat.jpg)
-![The whole region](docs/images/region.jpg)
+![A region of mountains, seen from high above](docs/images/region.jpg)
 
 </details>
 

@@ -16,10 +16,12 @@ MANDAT est un simulateur de ville et de politique persistant. Il tourne sur votr
 
 |                                                                                                                                      |                                                                                                                     |
 | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| ![Une rue et ses habitants](docs/images/rue.jpg)                                                                                     | ![La même ville la nuit](docs/images/nuit.jpg)                                                                      |
+| ![Une rue et ses habitants](docs/images/rue.jpg)                                                                                     | ![Une rue le soir, devant le cinéma](docs/images/nuit.jpg)                                                                      |
 | **Chaque passant est quelqu'un.** Il a un logement, un métier, des opinions, et un endroit où aller.                                 | **Une seule horloge pour tout.** Le soleil, le travail, les magasins, le coucher et les saisons la suivent.         |
 | ![Un trou creusé à la pelleteuse](docs/images/chantier.jpg)                                                                          | ![La ville et ses merveilles](docs/images/merveilles.jpg)                                                           |
 | **Prenez les commandes.** Neuf engins avec leurs vrais leviers, dans une terre qui s'éboule. Ce que vous creusez reste sur la carte. | **Laissez une trace.** Trente-deux merveilles, une seule de chaque par carte, et des voisins qui les veulent aussi. |
+| ![Un village de montagne](docs/images/village.jpg) | ![Une route qui grimpe en montagne](docs/images/route.jpg) |
+| **Prenez de la hauteur.** Des villages dans les collines, des chalets au bord de l'eau, des ruisseaux qui se rejoignent en rivières. | **Construisez comme en vrai.** Les routes de montagne serpentent pour garder une vraie pente, et passent les ruisseaux sur des ponts de pierre. |
 
 ## Jouer en cinq minutes
 
@@ -87,14 +89,17 @@ Le premier compte créé devient administrateur. Le jeu prend la langue de votre
 ![Une zone industrielle](docs/images/industrie.jpg)
 ![Une tornade traverse la ville](docs/images/tornade.jpg)
 ![Un vieux volcan](docs/images/volcan.jpg)
-![Un incendie de forêt et les bombardiers d'eau](docs/images/incendie.jpg)
-![La région en hiver](docs/images/hiver.jpg)
-![Port, passage à niveau et autoroute](docs/images/gare.jpg)
-![Retour du booster et du vaisseau](docs/images/fusee.jpg)
+![La même ville sous la neige](docs/images/hiver.jpg)
+![Un port en eau profonde](docs/images/port.jpg)
+![Un pont de pierre sur un ruisseau](docs/images/pont.jpg)
+![La gare et son aiguillage](docs/images/gare.jpg)
+![Un match au stade](docs/images/stade.jpg)
+![Le centre spatial, derrière la ville](docs/images/espace.jpg)
+![La fusée géante décolle](docs/images/fusee.jpg)
 ![Seize des trente-deux merveilles](docs/images/merveilles-planche.jpg)
 ![Un soldat sous vos ordres](docs/images/combat.jpg)
 ![Un débat électoral](docs/images/debat.jpg)
-![Toute la région](docs/images/region.jpg)
+![Une région de montagnes, vue de très haut](docs/images/region.jpg)
 
 </details>
 
