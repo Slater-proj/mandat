@@ -77,7 +77,7 @@ check() {
   say() { if [ "$1" = 0 ]; then echo "  ok   $2"; else echo "  $(t NON NO)  $2 : $3"; bad=1; fi; }
   docker info >/dev/null 2>&1 && r=0 || r=1
   say "$r" "$(t "Docker répond" "Docker answers")" \
-    "$(t "lancer « sudo systemctl start docker », ou ajouter ce compte au groupe docker" "run “sudo systemctl start docker”, or add this account to the docker group")"
+    "$(t "lancer « sudo systemctl start docker », ou ajouter ce compte au groupe docker" "run 'sudo systemctl start docker', or add this account to the docker group")"
   docker compose version >/dev/null 2>&1 && r=0 || r=1
   say "$r" "$(t "Docker Compose est là" "Docker Compose is there")" "$(t "installer le paquet docker-compose-plugin" "install the package docker-compose-plugin")"
   free=$(df -Pm . | awk 'NR==2 {print $4}')

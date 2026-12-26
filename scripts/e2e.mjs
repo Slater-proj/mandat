@@ -820,6 +820,9 @@ try {
         bodies += q.bodies;
         hulls += q.hulls;
         for (const c of q.clashes) {
+          // Getting off one's own motorbike, or on it, one stands against it for a moment.
+          const who = c.a.match(/^person (\d+)$/)?.[1];
+          if (who && q.cars.some((o) => o[0] === `t${who}` && Math.hypot(o[1] - c.x, o[2] - c.z) < 0.12)) continue;
           const k = `${c.a.replace(/ \d+$/, '')} dans ${c.b} vers ${c.x.toFixed(1)},${c.z.toFixed(1)}`;
           seen.set(k, (seen.get(k) ?? 0) + 1);
           if (seen.get(k) === 2)
