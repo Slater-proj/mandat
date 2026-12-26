@@ -5121,12 +5121,14 @@ export class View {
             : undefined);
       if (game === null) continue;
       const k = b.n,
+        // Up in the stands: one gets there out of sight.
+        climbs = !!game && 'climb' in game && game.climb === true,
         rot = this.facing(b),
         c = Math.cos(rot),
         s = Math.sin(rot),
         r2 = hash(id * 1.7 + 3),
         walk = STROLL[b.type],
-        open = !!walk || isGreen(b.type) || b.type === 'stadium' || b.type === 'hall',
+        open = !!walk || isGreen(b.type) || b.type === 'hall',
         play = act === 7 || (young && isGreen(b.type)),
         ticket = act === WAITING || (act === 3 && b.type === 'com') ? (waits.get(b.id) ?? 0) : -1,
         // The clinic calls one after the other; a shop only has a queue once two customers are looking around.
@@ -5146,7 +5148,6 @@ export class View {
         // Hunters and hermits roam the woods around their cabin.
         [mx, mz, wx, wz, v, every] = [0, 0, 3.2, 3.2, 0.2, 26 + r2 * 20];
       } else if (isGreen(b.type)) wx = wz = k / 2 - BAND - 0.02;
-      else if (b.type === 'stadium') [wx, wz] = [0.4 * k, 0.3 * k];
       else if (walk && act !== 1) [mx, mz, wx, wz] = walk;
       else if (act === 8) [mz, wx, wz] = [k * 0.27, k * 0.42, k * 0.18];
       else if (act === 1) [mz, wx, wz, every] = [k / 2 + 0.42, 0.9, 0.36, 1e5];
@@ -5187,13 +5188,20 @@ export class View {
       const seen = this.tread.last(id),
         fresh = !seen && !this.watched.has(b.id),
         door = doorOf(b),
-        X0 = b.x + k / 2 + x * c + z * s,
-        Z0 = b.y + k / 2 - x * s + z * c,
+        foot = climbs && !this.play.seated.has(id) && !fresh && this.zoom < 45 ? this.play.stairs(b, id) : null,
+        X0 = foot?.x ?? b.x + k / 2 + x * c + z * s,
+        Z0 = foot?.z ?? b.y + k / 2 - x * s + z * c,
         // Through the door and around the furniture, never through the glass.
         bend =
           GATES[b.type] && this.zoom < 45
             ? this.access.into(b.id, id, [X0, Z0], fresh ? null : [seen?.x ?? door.x, seen?.z ?? door.z])
             : null;
+      if (climbs && !bend && !this.play.seated.has(id)) {
+        // Up the stairs behind the wall, and out among the seats.
+        this.play.seated.add(id);
+        this.tread.mark(id, b.x + k / 2 + x * c + z * s, b.y + k / 2 - x * s + z * c, face + rot, b.id);
+        continue;
+      }
       const goal = act === 1 && !hears ? rot + Math.PI : face + rot,
         at = this.tread.put(
           id,
@@ -5271,6 +5279,10 @@ export class View {
       (at, id, q) => {
         const b = S.buildings.get(at);
         if (!b) return null;
+        if (this.play.seated.delete(id)) {
+          const f = this.play.stairs(b, id);
+          Object.assign(q, { x: f.x, z: f.z });
+        }
         const door = doorOf(b),
           p = GATES[b.type] ? this.access.out(at, id, [q.x, q.z], [door.x, door.z]) : null;
         return p ? { x: p[0], z: p[1], via: true } : door;

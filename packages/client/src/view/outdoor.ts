@@ -353,12 +353,13 @@ const DRAW = {
   /** Plants of all heights along a wall, a third of a cell long. */
   border(k: Kit) {
     k.box(0, 0, 0, 0.32, 0.004, 0.044, '#6b5138');
+    // Lower than the bonnet of a car: whoever parks beside it may lean over.
     // Clumps that run into each other: a low cushion, blades that lean out of it, heads of flowers above.
     for (let i = 0; i < 9; i++) {
       const q = jitter(i * 3 + 1),
-        x = -0.14 + i * 0.035 + (jitter(i + 9) - 0.5) * 0.016,
+        x = -0.124 + i * 0.031 + (jitter(i + 9) - 0.5) * 0.016,
         z = (jitter(i + 40) - 0.5) * 0.014,
-        h = 0.022 + q * 0.034,
+        h = 0.02 + q * 0.021,
         leaf = LEAF[i % 3];
       k.add(new T.SphereGeometry(1, 7, 4).scale(0.029 + q * 0.006, h * 0.3, 0.021).translate(x, h * 0.16, z), leaf);
       for (let j = 0; j < 7; j++) {

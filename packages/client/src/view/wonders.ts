@@ -640,7 +640,7 @@ export const POLES: Record<string, [number, number][]> = {
     [0.56, 0.84],
   ],
   stadium: [
-    [-0.55, 0.92],
-    [0.55, 0.92],
+    [-0.27, 1.38],
+    [0.27, 1.38],
   ],
 };

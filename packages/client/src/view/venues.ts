@@ -41,6 +41,10 @@ const FONT: Record<string, number[]> = {
   W: [17, 17, 17, 21, 21, 27, 17],
   Y: [17, 17, 10, 4, 4, 4, 4],
   Z: [31, 1, 2, 4, 8, 16, 31],
+  0: [14, 17, 19, 21, 25, 17, 14],
+  1: [4, 12, 4, 4, 4, 4, 14],
+  2: [14, 17, 1, 6, 8, 16, 31],
+  '-': [0, 0, 0, 31, 0, 0, 0],
 };
 /** Whatever draws boxes: the kit of the services, or a shop that turns them round a corner. */
 interface Pen {

@@ -30,7 +30,7 @@ describe('cortège', () => {
     expect(alongWay(way, 99)).toMatchObject({ x: 12.5, y: 11.5 });
   });
   it('a une pancarte pour chaque cause et une fiche pour chaque réponse', () => {
-    expect(Object.keys(SLOGANS).sort()).toEqual([...Object.keys(PROMISES), ...DEMAND_KEYS].sort());
+    expect(Object.keys(SLOGANS).sort()).toEqual([...Object.keys(PROMISES), ...DEMAND_KEYS, 'rockets'].sort());
     for (const v of MARCH_ANSWERS) expect(MARCH_CHOICES[v].desc.length).toBeGreaterThan(20);
   });
 });

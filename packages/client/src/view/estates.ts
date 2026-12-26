@@ -20,6 +20,7 @@ import { BUS_BAYS } from './lots.ts';
 import { driveway, type Kit, plot } from './models.ts';
 import { ball, smooth } from './sculpt.ts';
 import { clad, gantry, hall, lookout, panels, portal, slings, transformer } from './sheds.ts';
+import { stadium } from './stadium.ts';
 import { ladder, railing } from './waterworks.ts';
 import { boulder } from './wonders.ts';
 
@@ -1165,70 +1166,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
     p.row(0.4, 0.62, 1.38, 0.72, 3, 0.8);
     for (const e of [-1, 1]) k.box(e * 0.8, 0.02, 1.43, 1.2, 0.05, 0.045, '#4f8a4a');
   },
-  stadium(p) {
-    const { k, v } = p,
-      seat = p.pick(['#d8433b', '#3b7a9e', '#e0a93a', '#2f7d57', '#7a4a9c']);
-    p.ground(PAVE);
-    p.flat(0, -0.1, 1.9, 1.15, '#5fae4e', 1);
-    for (let i = 0; i < 8; i += 2) p.flat(-0.83 + i * 0.237, -0.1, 0.237, 1.15, '#6cbb58', 2);
-    const line = (x: number, z: number, w: number, d: number) => k.box(x, 0.03, z - 0.1, w, 0.002, d, '#ffffff');
-    line(0, 0, 0.012, 1.05);
-    for (const s of [-1, 1]) {
-      line(0, s * 0.52, 1.76, 0.012);
-      line(s * 0.88, 0, 0.012, 1.05);
-      line(s * 0.7, 0, 0.012, 0.5);
-      line(s * 0.79, 0.25, 0.18, 0.012);
-      line(s * 0.79, -0.25, 0.18, 0.012);
-      k.box(s * 0.9, 0.03, -0.1, 0.012, 0.08, 0.2, '#ffffff');
-    }
-    k.cyl(0, 0.029, -0.1, 0.13, 0.13, 0.002, '#ffffff', 20).cyl(0, 0.0295, -0.1, 0.118, 0.118, 0.003, '#63b252', 20);
-    // Stands on an oval, in tiers; a roof on the long sides, or all around.
-    const m = 40;
-    for (let i = 0; i < m; i++) {
-      const a = (i / m) * Math.PI * 2,
-        c = Math.cos(a),
-        s = Math.sin(a),
-        long = Math.abs(s) > 0.62;
-      for (let t = 0; t < 4; t++) {
-        const rx = 1.16 + t * 0.15,
-          rz = 0.76 + t * 0.15,
-          w = 0.09 + Math.hypot(rx * s, rz * c) * ((Math.PI * 2) / m);
-        k.box(
-          c * rx,
-          0.02,
-          -0.1 + s * rz,
-          w,
-          0.1 + t * 0.13,
-          0.17,
-          (i + t) % 9 === 0 ? '#f3f4f2' : seat,
-          0,
-          Math.atan2(c * rz, s * rx),
-        );
-      }
-      const rx = 1.76,
-        rz = 1.36,
-        ry = Math.atan2(c * rz, s * rx),
-        w = 0.05 + Math.hypot(rx * s, rz * c) * ((Math.PI * 2) / m);
-      k.box(c * rx, 0.02, -0.1 + s * rz, w, 0.62, 0.05, '#eef1f2', 0, ry);
-      if (long || v % 2)
-        k.box(c * 1.55, 0.72, -0.1 + s * 1.15, w, 0.025, 0.5, '#ffffff', 0, ry).box(
-          c * rx,
-          0.62,
-          -0.1 + s * rz,
-          0.03,
-          0.12,
-          0.03,
-          '#8b979d',
-        );
-    }
-    for (const x of [-1, 1])
-      for (const z of [-1, 1])
-        k.cyl(x * 1.72, 0.02, z * 1.5 - 0.1, 0.03, 0.02, 1.4, '#c9d0d2', 6)
-          .box(x * 1.7, 1.4, z * 1.47 - 0.1, 0.3, 0.2, 0.04, '#59636a', 0, x * z * -0.7)
-          .box(x * 1.68, 1.42, z * 1.44 - 0.1, 0.26, 0.16, 0.03, '#fffbe0', 1, x * z * -0.7);
-    k.box(0, 0.62, -1.42, 0.5, 0.26, 0.04, '#26323d').box(0, 0.64, -1.395, 0.44, 0.21, 0.01, '#7fd4ff', 0.9);
-    p.park(-1.1, 1.72, 1.4, 0.42).park(1.1, 1.72, 1.4, 0.42);
-  },
+  stadium,
   prison(p) {
     const { k, L } = p;
     p.ground('#aaa79c').fence(0.36, '#c9c4b6', [0, 0.36], true, 0.14);

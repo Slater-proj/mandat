@@ -58,6 +58,9 @@ export class Seats {
     this.all = Math.max(48, Math.ceil((Math.max(-1, ...taken) + 1) / 48) * 48);
   }
   all = 48;
+  get size() {
+    return this.of.size;
+  }
   at(id: number) {
     return this.of.get(id) ?? -1;
   }

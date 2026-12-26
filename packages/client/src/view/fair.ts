@@ -22,6 +22,7 @@ import { doorOf } from './kerb.ts';
 import { uni } from './look.ts';
 import { Kit } from './models.ts';
 import { FORECOURT, idol, kerbside, STAR_PROPS } from './premiere.ts';
+import { berth } from './stadium.ts';
 import { FEAST_PROPS, rose, tuft } from './stalls.ts';
 import { Seats } from './tribune.ts';
 import type { View } from './view.ts';
@@ -458,15 +459,10 @@ export function seat(n: number): { x: number; y: number; z: number; a: number } 
       z = STAGE.z + (off + (row % 2) * 0.5) * 0.063;
     return { x, y: 0.03, z, a: Math.atan2(STAGE.x - x, STAGE.z - z) };
   }
-  // Then the stands, tier by tier, away from the back of the stage.
+  // Then the stands, away from the back of the stage.
   const m = n - cols * rows,
-    long = 46,
-    t = Math.floor(m / long);
-  if (t > 2) return null;
-  const a = ((m % long) / (long - 1) - 0.5) * 4.1,
-    x = Math.cos(a) * (1.16 + t * 0.15),
-    z = -0.1 + Math.sin(a) * (0.76 + t * 0.15);
-  return { x, y: 0.12 + t * 0.13, z, a: Math.atan2(STAGE.x - x, STAGE.z - z) };
+    s = m < 700 ? berth(m, STAGE.x + 0.5) : null;
+  return s && { x: s.x, y: s.y, z: s.z, a: Math.atan2(STAGE.x - s.x, STAGE.z - s.z) };
 }
 /** Guests on both sides of the way out, in rows that look at the door. */
 export function guest(n: number): { x: number; z: number } {

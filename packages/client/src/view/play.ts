@@ -20,6 +20,7 @@ import type { Deed } from './crowd.ts';
 import { hash, stroll } from './gaits.ts';
 import { relief } from './kerb.ts';
 import { Kit } from './models.ts';
+import { berth, FIELD, STEWARDS } from './stadium.ts';
 import { Seats } from './tribune.ts';
 import {
   AISLE,
@@ -55,6 +56,8 @@ export interface Spot {
   a: number;
   y?: number;
   act?: Deed;
+  /** Up in the stands: one gets there by the stairs behind the wall, out of sight. */
+  climb?: true;
 }
 interface Thing {
   draw: (k: Kit) => void;
@@ -289,6 +292,8 @@ export class Play {
   private n = {} as Record<Name, number>;
   private glass: Record<string, T.InstancedMesh> = {};
   private seats = new Map<number, Seats>();
+  /** Those who work at a stadium: the players first. */
+  private clubs = new Map<number, Seats>();
   private m4 = new T.Matrix4();
   private q = new T.Quaternion();
   private e = new T.Euler();
@@ -297,6 +302,12 @@ export class Play {
   private c = new T.Color();
   /** Players drawn at their place in the last picture: nothing is worn or fired by somebody still on the way there. */
   private ready = new Set<number>();
+  /** Those who have gone up to their seat. */
+  readonly seated = new Set<number>();
+  /** Foot of the stairs that lead to the seats of a stadium, on the map. */
+  stairs(b: { x: number; y: number; n: number }, id: number) {
+    return outOf(b, this.v.facing(b as never), id % 2 ? 0.045 : -0.045, 0.95);
+  }
   /** Tells that this visitor of `b` stands where the game wants them. */
   there(b: number, id: number) {
     this.ready.add(b * 256 + (this.seats.get(b)?.at(id) ?? 255));
@@ -349,11 +360,19 @@ export class Play {
       this.flights.clear();
     }
     const came = new Map<number, number[]>(),
+      teams = new Map<number, number[]>(),
       l = S.crowd;
     for (let i = 0; i < l.length; i += 3) {
       const b = S.buildings.get(l[i + 1]),
         act = l[i + 2] & 31;
-      if (!b || !near.has(b.id) || !venueOf(b.type) || S.trips.has(l[i])) continue;
+      if (!b || !near.has(b.id) || S.trips.has(l[i])) continue;
+      if (b.type === 'stadium' && act === STAFF) {
+        const q = teams.get(b.id);
+        if (q) q.push(l[i]);
+        else teams.set(b.id, [l[i]]);
+        continue;
+      }
+      if (b.type !== 'stadium' && !venueOf(b.type)) continue;
       // Those who sit in the dark of the cinema are not on the picture.
       if (b.type === 'cinema' ? act !== IN_LINE : act !== FREE && act !== SHOPS) continue;
       const q = came.get(b.id);
@@ -361,6 +380,12 @@ export class Play {
       else came.set(b.id, [l[i]]);
     }
     for (const id of [...this.seats.keys()]) if (!came.has(id)) this.seats.delete(id);
+    for (const id of [...this.clubs.keys()]) if (!teams.has(id)) this.clubs.delete(id);
+    for (const [id, list] of teams) {
+      const s = this.clubs.get(id) ?? new Seats();
+      s.fill(list);
+      this.clubs.set(id, s);
+    }
     this.count.clear();
     for (const [id, list] of came) {
       const s = this.seats.get(id) ?? new Seats();
@@ -371,6 +396,7 @@ export class Play {
   }
   /** Where to draw this visitor of `b`, in the axes of the plot. Null: out of sight. Undefined: no business of ours. */
   spot(b: { id: number; type: string; n: number }, id: number, act: number): Spot | null | undefined {
+    if (b.type === 'stadium') return this.arena(b.id, id, act);
     if (!venueOf(b.type as never) || b.type === 'pool' || isCarPark(b.type as never)) return undefined;
     const t = this.v.lived;
     if (act === STAFF) return this.staff(b, id);
@@ -414,6 +440,26 @@ export class Play {
       }
     }
     return undefined;
+  }
+  /** People on the grass of a stadium: a match when the team is there, passes between a few otherwise. */
+  private team(b: number) {
+    const all = this.clubs.get(b)?.size ?? 0;
+    return all < 4 ? all : Math.min(14, all - Math.min(4, all >> 2));
+  }
+  /** The players on the grass, the others at the bench and at the gates, those who came to watch in their seats. */
+  private arena(b: number, id: number, act: number): Spot | null {
+    const n = this.team(b),
+      t = this.v.lived,
+      game = n ? new Match(b, t, n, FIELD, 2.4) : null;
+    if (act === STAFF) {
+      const i = this.clubs.get(b)?.at(id) ?? -1;
+      if (i < 0) return null;
+      if (game && i < n) return { ...game.player(i), y: GROUND };
+      const s = STEWARDS[i - n];
+      return s ? { x: s[0], z: s[1], y: GROUND, a: s[2], act: i % 2 ? 'note' : 'talk' } : null;
+    }
+    const s = berth(this.seats.get(b)?.at(id) ?? -1);
+    return s && { ...s, climb: true, act: game?.ball.shot && id % 3 ? 'cheer' : id % 9 === 0 ? 'phone' : 'sit' };
   }
   /** Behind the counter, beside the belts, on the line of the range. */
   private staff(b: { id: number; type: string }, id: number): Spot | null {
@@ -702,9 +748,12 @@ export class Play {
           );
         break;
       }
+      case 'stadium':
       case 'pitch': {
-        if (!all) break;
-        const q = new Match(b.id, t, Math.min(14, all), PITCH, 2.4).ball;
+        const arena = b.type === 'stadium',
+          n = arena ? this.team(b.id) : Math.min(14, all);
+        if (!n) break;
+        const q = new Match(b.id, t, n, arena ? FIELD : PITCH, 2.4).ball;
         this.put(
           'football',
           q.x,
