@@ -10,6 +10,7 @@ import { carpark, garage } from './lots.ts';
 import type { Kit } from './models.ts';
 import { lay } from './outdoor.ts';
 import { loft } from './sculpt.ts';
+import { hall } from './sheds.ts';
 import { VENUE_PLANS } from './venues.ts';
 
 /** Material of water that ripples (see SURFACE in view.ts). */
@@ -186,16 +187,8 @@ function zoo(p: Plot) {
         );
     }
     // Night house at the back, shade, rocks.
-    k.box(q.x - q.w * 0.55, 0.02, q.z - q.d * 0.78, 0.46, q.k === 'giraffe' ? 0.44 : 0.26, 0.2, '#c9b48c');
-    k.box(
-      q.x - q.w * 0.55,
-      0.02,
-      q.z - q.d * 0.78 + 0.102,
-      0.2,
-      q.k === 'giraffe' ? 0.36 : 0.2,
-      0.005,
-      '#5a4632',
-    ).gable(q.x - q.w * 0.55, q.k === 'giraffe' ? 0.46 : 0.28, q.z - q.d * 0.78, 0.28, 0.1, 0.52, '#8f6b43', true);
+    const tall = q.k === 'giraffe';
+    hall(k, q.x - q.w * 0.55, q.z - q.d * 0.78, 0.46, tall ? 0.42 : 0.24, 0.2, '#a9835a', '#5f6a4c', true, '#5a4632');
     k.tree(q.x + q.w * 0.8, q.z - q.d * 0.8, 1.7, '#7f9c4a');
     for (let i = 0; i < 3; i++)
       k.cyl(q.x + q.w * p.r(0.4, 0.9), 0.02, q.z + q.d * p.r(-0.5, 0.8), 0.05, 0.025, p.r(0.03, 0.07), '#9d968a', 6);
@@ -438,7 +431,7 @@ function museum(p: Plot) {
   } else {
     // The classical one: steps, columns, pediment, wings.
     const stone = p.pick(['#eadfc6', '#e4ddcc', '#dcd2c0']),
-      roof = p.pick(['#5f8f7e', '#6c757b', '#8c5a44']);
+      roof = p.pick(['#5d7180', '#56636d', '#8b98a0']);
     for (let i = 0; i < 4; i++) k.box(0, 0.02 + i * 0.022, 0.02 - i * 0.035, 0.94, 0.024, 0.36, '#d3cab6');
     k.box(0, 0.02, -0.5, 1.0, 0.56, 0.8, stone);
     for (const s of [-1, 1])

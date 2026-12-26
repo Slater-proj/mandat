@@ -231,7 +231,7 @@ function blooms(k: Kit, at: (i: number) => P2, n: number, y: number, c: string, 
   }
 }
 /** A round bed inside its kerb: rings of flowers around a dome of box. */
-function bed(k: Kit, x: number, z: number, r: number, c: string, other: string, dome = true) {
+export function bed(k: Kit, x: number, z: number, r: number, c: string, other: string, dome = true) {
   turned(
     k,
     x,

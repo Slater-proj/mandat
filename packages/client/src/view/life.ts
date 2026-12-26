@@ -50,7 +50,7 @@ import { inkFor, Slogans, wordsFor } from './slogans.ts';
 import { TEAMS } from './teams.ts';
 import { bore, depthOf } from './tunnel.ts';
 import type { View } from './view.ts';
-import { beam, POLES, WHEEL } from './wonders.ts';
+import { beam, FOUNTAIN, POLES, WHEEL } from './wonders.ts';
 import { Yards } from './yards.ts';
 
 const h1 = (n: number) => {
@@ -944,8 +944,9 @@ export class Life {
         );
         this.beams.setMatrixAt(lights++, this.m4);
       } else if (near && b.type === 'fountain' && b.on) {
-        jet(X, y + 0.36, Z, 0, 0, 0.26, 10);
-        for (let i = 0; i < 8; i++) jet(X, y + 0.24, Z, (i / 8) * 6.283, 0.26, 0.1, 8);
+        const { big } = FOUNTAIN;
+        jet(X, y + 0.02 + 0.2 * big, Z, 0, 0, 0.26, 10);
+        for (let i = 0; i < 8; i++) jet(X, y + 0.02 + 0.122 * big, Z, (i / 8) * 6.283, 0.11, 0.07, 8);
       } else if (near && isGreen(b.type)) {
         // The fountain is turned off when it freezes, and for the night.
         const l = greenLook(b.look, b.v);

@@ -166,7 +166,7 @@ export function raid(w: World, c: City): boolean {
   c.mafia.power *= 0.55;
   for (const g of c.gangs) g.power *= 0.6;
   c.boost += 5;
-  w.say(c.id, 'crime', `Opération coup de poing à ${c.name} : ${c.mafia.name} vacille`, { big: true });
+  w.say(c.id, 'crime', `Opération coup de poing à ${c.name} : coup dur pour ${c.mafia.name}`, { big: true });
   return true;
 }
 function mafia(w: World, c: City) {

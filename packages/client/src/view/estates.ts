@@ -7,13 +7,15 @@
 import { type Airfield, airfieldOf, FIELD, RUNWAY, STANDS } from '@mandat/shared';
 import * as T from 'three';
 import { aircraft } from './aircraft.ts';
+import { boat } from './boats.ts';
 import * as excavator from './excavator.ts';
 import { EARTH, PAINT, type Still, still, stillOf } from './fleet.ts';
-import { type P3, skin } from './forge.ts';
+import { type P3, rod, skin } from './forge.ts';
 import { LEISURE } from './leisure.ts';
 import { BUS_BAYS } from './lots.ts';
 import { driveway, type Kit, plot } from './models.ts';
 import { ball, smooth } from './sculpt.ts';
+import { clad, container, gantry, hall, lookout, panels, portal, quay, slings, transformer } from './sheds.ts';
 import { boulder } from './wonders.ts';
 
 const ASPH = '#5c6268',
@@ -181,10 +183,7 @@ export class Plot {
     along = false,
     door = '#4d5257',
   ) {
-    this.k.box(x, 0.02, z, w, h, d, wall);
-    if (along) this.k.gable(x, 0.02 + h, z, d + 0.06, h * 0.42, w + 0.06, roof, true);
-    else this.k.gable(x, 0.02 + h, z, w + 0.06, h * 0.42, d + 0.06, roof);
-    if (door) this.k.box(x, 0.02, z + d / 2 + 0.004, Math.min(w * 0.5, 0.42), h * 0.72, 0.01, door);
+    hall(this.k, x, z, w, h, d, wall, roof, along, door);
     return this;
   }
   /** Factory hall with a saw-tooth roof and its north lights. */
@@ -1000,14 +999,19 @@ const PLANS: Record<string, (p: Plot) => void> = {
       const x = -1.05 + i * 0.56;
       k.box(x - 0.28, 0.02, 0.28, 0.04, 0.24, 0.5, '#b0a999').box(x, 0.02, 0.03, 0.56, 0.24, 0.04, '#b0a999');
       for (let j = 0; j < 7; j++)
-        k.box(x + ((j % 3) - 1) * 0.15, 0.02 + (j > 3 ? 0.11 : 0), 0.18 + (j % 2) * 0.15, 0.13, 0.1, 0.13, c);
+        // Pressed bales, with the wire that holds them.
+        for (const [w, h, d, q] of [
+          [0.13, 0.1, 0.13, c],
+          [0.0045, 0.103, 0.133, '#3a4147'],
+        ] as const)
+          for (const e of w > 0.1 ? [0] : [-0.035, 0.035])
+            k.box(x + ((j % 3) - 1) * 0.15 + e, 0.02 + (j > 3 ? 0.103 : 0), 0.18 + (j % 2) * 0.15, w, h, d, q);
     });
     p.belt([m * 1.05, 0.08, -0.9], [m * 0.35, 0.62, -0.7]).heap(m * 1.12, -1.0, 0.24, 0.24, '#8a8172');
     p.truck(-0.6, 0.95, Math.PI / 2, '#2f7d57')
       .truck(0.35, 1.1, -Math.PI / 2, '#2f7d57')
       .digger(m * 0.95, -0.3, 2);
     p.block(m * 1.1, 1.05, 0.5, 0.4, 2, WHITE, '#4f7a56').fence(0.12, '#6fa07a', [m * -0.3, 0.7]);
-    for (let i = 0; i < 4; i++) k.box(m * (-0.95 + i * 0.32), 0.86, -0.42, 0.26, 0.01, 0.3, '#23406f');
     p.row(-1.35, -1.36, 1.35, -1.36, 7, 0.9);
   },
   hospital(p) {
@@ -1046,7 +1050,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
     const { k, v } = p,
       old = v % 3 !== 1,
       wall = old ? p.pick(['#f4ecd8', '#a84c3c', '#e9dcc3']) : '#dfe9ea',
-      roof = old ? p.pick(['#5d7180', '#c25b40']) : '#3f7fa8';
+      roof = old ? p.pick(['#5d7180', '#c25b40']) : '#a9aca6';
     p.ground(LAWN);
     p.flat(0, 0.3, 0.22, 2.3, PAVE, 1).flat(0, 0.35, 2.2, 0.18, PAVE, 1);
     const wing = (x: number, z: number, w: number, d: number, f: number) => {
@@ -1063,7 +1067,17 @@ const PLANS: Record<string, (p: Plot) => void> = {
       );
       old
         ? k.hip(x, 0.02 + f * 0.26, z, w + 0.05, 0.17, d + 0.05, roof, 0.5)
-        : k.box(x, 0.02 + f * 0.26, z, w + 0.04, 0.03, d + 0.04, roof);
+        : k
+            .box(x, 0.02 + f * 0.26, z, w, 0.012, d, roof)
+            .rim(x, 0.02 + f * 0.26, z, w + 0.04, d + 0.04, '#eef1f2', 0.045);
+      // Lecture halls make power for the laboratories.
+      if (!old) {
+        const y = 0.032 + f * 0.26,
+          side = w < d;
+        if (side) panels(k, x, y, z + 0.16, w - 0.12, d * 0.5);
+        else for (const e of [-1, 1]) panels(k, x + e * w * 0.33, y, z, w * 0.24, d - 0.16);
+        k.vent(side ? x : x - w * 0.12, y, side ? z - d * 0.32 : z + 0.1);
+      }
     };
     // Around a court open to the street.
     wing(0, -0.95, 2.5, 0.5, 3);
@@ -1116,12 +1130,34 @@ const PLANS: Record<string, (p: Plot) => void> = {
         i % 2 ? '#e4ddcc' : '#cfc7b4',
         18,
       );
-    p.flat(-0.95, 1.1, 0.62, 0.5, p.pick(['#b5654a', '#4f8fb0']), 1);
-    k.box(-0.95, 0.03, 1.1, 0.01, 0.002, 0.5, '#ffffff');
-    for (const s of [-1, 1]) k.box(-0.95 + s * 0.28, 0.02, 1.1, 0.014, 0.24, 0.014, '#59636a');
-    for (const x of [-0.55, 0.55]) for (const z of [-0.35, 0.1, 0.72]) k.tree(x, z, p.r(1, 1.5));
+    p.flat(-0.95, 1.08, 0.72, 0.5, p.pick(['#b5654a', '#4f8fb0']), 1);
+    // Lines of the court, then at each end a post that leans over it, a board, a ring.
+    for (const e of [-1, 1])
+      k.box(-0.95, 0.028, 1.08 + e * 0.225, 0.64, 0.0015, 0.006, '#ffffff').box(
+        -0.95 + e * 0.32,
+        0.028,
+        1.08,
+        0.006,
+        0.0015,
+        0.456,
+        '#ffffff',
+      );
+    k.box(-0.95, 0.028, 1.08, 0.006, 0.0015, 0.45, '#ffffff');
+    for (const s of [-1, 1]) {
+      const x = -0.95 + s * 0.345;
+      k.cyl(x, 0.02, 1.08, 0.009, 0.007, 0.21, '#59636a', 10)
+        .box(x - s * 0.028, 0.222, 1.08, 0.064, 0.007, 0.008, '#59636a')
+        .box(x - s * 0.06, 0.205, 1.08, 0.005, 0.075, 0.126, '#f5f6f4')
+        .box(x - s * 0.0632, 0.218, 1.08, 0.0015, 0.03, 0.042, '#d6433a')
+        .add(
+          new T.TorusGeometry(0.016, 0.0022, 6, 16).rotateX(Math.PI / 2).translate(x - s * 0.082, 0.218, 1.08),
+          '#e0703a',
+        );
+    }
+    for (const x of [-0.55, 0.55]) for (const z of [-0.35, 0.12]) k.tree(x, z, p.r(0.9, 1.25));
     k.bench(-0.22, 0.6).bench(0.22, 0.6).bench(-0.22, 0.05).bench(0.22, 0.05);
-    p.row(-1.4, 1.42, -0.2, 1.42, 4).row(0.2, 1.42, 1.4, 1.42, 4);
+    p.row(0.4, 0.62, 1.38, 0.72, 3, 0.8);
+    for (const e of [-1, 1]) k.box(e * 0.8, 0.02, 1.43, 1.2, 0.05, 0.045, '#4f8a4a');
   },
   stadium(p) {
     const { k, v } = p,
@@ -1287,16 +1323,72 @@ const PLANS: Record<string, (p: Plot) => void> = {
       [-0.45, -0.4],
       [0.4, 0.05],
     ] as const) {
-      const t = p.r(-0.16, 0.16);
-      k.box(x, 0.02, z, 0.2, 0.05, 0.66, '#8d8f8b');
-      p.beam([x - 0.07, 0.07, z + 0.1], [x, 0.44, z], 0.025, 0.025, '#39424a')
-        .beam([x + 0.07, 0.07, z + 0.1], [x, 0.44, z], 0.025, 0.025, '#39424a')
-        .beam([x, 0.07, z - 0.12], [x, 0.44, z], 0.025, 0.025, '#39424a')
-        .beam([x, 0.46 - t, z - 0.3], [x, 0.46 + t, z + 0.3], 0.05, 0.06, '#d6433a');
-      k.box(x, 0.4 + t, z + 0.31, 0.055, 0.14, 0.05, '#d6433a')
-        .box(x, 0.02, z + 0.32, 0.012, 0.4 + t, 0.012, '#59636a')
-        .cyl(x, 0.02, z + 0.32, 0.04, 0.04, 0.08, '#59636a', 8)
-        .box(x, 0.07, z - 0.26, 0.12, 0.13, 0.12, '#4d5b52');
+      const t = p.r(-0.13, 0.13),
+        red = '#c8452f',
+        dark = '#39424a',
+        top = 0.46;
+      k.box(x, 0.02, z, 0.22, 0.035, 0.7, '#a9a89e');
+      for (const s of [-1, 1]) k.box(x + s * 0.055, 0.055, z - 0.02, 0.016, 0.02, 0.6, dark);
+      // Samson post: four legs that meet under the saddle, a ladder up one of them.
+      for (const s of [-1, 1])
+        for (const e of [-1, 1])
+          rod(k, [x + s * 0.075, 0.07, z + e * 0.1], [x + s * 0.016, top - 0.02, z], 0.0095, dark, 0.008, 6);
+      for (const q of [0.35, 0.68])
+        for (const e of [-1, 1])
+          k.box(x, 0.07 + (top - 0.09) * q, z + e * 0.1 * (1 - q), 0.15 - 0.118 * q, 0.008, 0.008, dark);
+      k.box(x, top - 0.03, z, 0.06, 0.03, 0.05, '#59636a');
+      // The walking beam, an I of steel, and the horse's head that keeps the rods plumb.
+      const at = (l: number, y = 0): P3 => [x, top + 0.02 + (l * t) / 0.3 + y, z + l];
+      for (const [y, w] of [
+        [-0.02, 0.036],
+        [0.02, 0.036],
+      ])
+        p.beam(at(-0.3, y), at(0.27, y), w, 0.007, red);
+      p.beam(at(-0.3), at(0.27), 0.012, 0.04, red);
+      const [, hy, hz] = at(0.27),
+        head = new T.ExtrudeGeometry(
+          new T.Shape(
+            [
+              [0, 0.05],
+              [0.035, 0.085],
+              [0.058, 0.04],
+              [0.064, -0.02],
+              [0.056, -0.08],
+              [0.03, -0.105],
+              [0, -0.035],
+            ].map(([a, b]) => new T.Vector2(-a, b)),
+          ),
+          { depth: 0.036, bevelEnabled: false },
+        );
+      k.add(head.rotateY(Math.PI / 2).translate(x - 0.018, hy, hz), red);
+      for (const s of [-1, 1])
+        rod(k, [x + s * 0.01, hy - 0.02, hz + 0.064], [x + s * 0.01, 0.2, hz + 0.064], 0.0022, '#59636a', 0.0022, 6);
+      k.box(x, 0.19, hz + 0.064, 0.036, 0.014, 0.014, '#59636a')
+        .cyl(x, 0.02, hz + 0.064, 0.0045, 0.0045, 0.17, '#c9d0d2', 8)
+        .cyl(x, 0.02, hz + 0.064, 0.032, 0.026, 0.05, '#4d5b52', 14)
+        .cyl(x, 0.07, hz + 0.064, 0.016, 0.016, 0.03, red, 12)
+        .box(x + 0.04, 0.05, hz + 0.064, 0.06, 0.014, 0.014, '#4d5b52');
+      // Cranks with their counterweights, rods up to the tail of the beam, gearbox, engine under its guard.
+      const tail = at(-0.28),
+        axle = z - 0.24,
+        spin = Math.asin(Math.max(-1, Math.min(1, -t / 0.14)));
+      k.box(x, 0.055, axle, 0.075, 0.12, 0.09, '#4d5b52').box(x, 0.055, axle - 0.11, 0.1, 0.075, 0.08, '#5b6770');
+      k.box(x + 0.055, 0.07, axle - 0.055, 0.014, 0.085, 0.17, '#e0a93a');
+      for (const s of [-1, 1]) {
+        const X = x + s * 0.052,
+          tip: P3 = [X, 0.145 + Math.sin(spin) * 0.07, axle + Math.cos(spin) * 0.07];
+        p.beam([X, 0.145 - Math.sin(spin) * 0.03, axle - Math.cos(spin) * 0.03], tip, 0.012, 0.03, red);
+        const lump = new T.CylinderGeometry(0.042, 0.042, 0.02, 20, 1, false, 0, Math.PI);
+        k.add(
+          lump
+            .rotateZ(Math.PI / 2)
+            .rotateX(-spin)
+            .translate(X + s * 0.012, tip[1], tip[2]),
+          dark,
+        );
+        rod(k, tip, [X, tail[1], tail[2]], 0.005, '#8b979d', 0.005, 8);
+      }
+      k.box(x, tail[1] - 0.007, tail[2], 0.12, 0.014, 0.014, '#8b979d');
     }
     p.tank(-0.62, 0.52, 0.18, 0.3, '#e6e7e3', '#39424a').tank(-0.2, 0.62, 0.15, 0.24, '#e6e7e3', '#39424a');
     p.beam([-0.45, 0.06, -0.06], [-0.6, 0.06, 0.36], 0.03, 0.03, '#d8c24a').beam(
@@ -1467,16 +1559,37 @@ const PLANS: Record<string, (p: Plot) => void> = {
   },
   chipworks(p) {
     const { k, L } = p;
-    p.ground('#c3cdc2').flat(0, 0.98, 2.8, 0.8, LAWN, 1);
+    p.ground('#c3cdc2').flat(0, 0.98, 2.8, 0.8, LAWN);
     // Clean room: a blind white box, a glass front, and more machines on the roof than people inside.
-    k.box(0, 0.02, -0.45, 2.4, 0.62, 1.4, WHITE)
-      .box(0, 0.3, -0.45, 2.42, 0.06, 1.42, '#2a8fa8')
-      .box(0, 0.64, -0.45, 2.44, 0.04, 1.44, '#c9d0d2');
-    k.box(-0.55, 0.02, 0.36, 1.1, 0.5, 0.26, GLASS, 0.55).box(-0.55, 0.52, 0.36, 1.16, 0.03, 0.34, '#ffffff');
-    for (let i = 0; i < 5; i++)
-      k.box(-0.95 + i * 0.47, 0.68, -0.75, 0.32, 0.15, 0.3, '#aeb8bc')
-        .cyl(-0.95 + i * 0.47, 0.83, -0.75, 0.11, 0.11, 0.02, '#4d5b63', 12)
-        .box(-0.95 + i * 0.47, 0.68, -0.25, 0.36, 0.05, 0.22, '#274a6b');
+    const top = clad(k, 0, -0.45, 2.4, 0.62, 1.4, WHITE, '#2a8fa8');
+    // Offices behind glass on two floors, uprights in front, a canopy over the way in.
+    k.box(-0.55, 0.02, 0.36, 1.1, 0.5, 0.26, GLASS, 0.55)
+      .box(-0.55, 0.52, 0.36, 1.16, 0.03, 0.34, '#ffffff')
+      .box(-0.55, 0.255, 0.36, 1.12, 0.02, 0.28, '#ffffff')
+      .box(-0.55, 0.175, 0.56, 0.34, 0.012, 0.16, '#ffffff')
+      .box(-0.55, 0.02, 0.492, 0.15, 0.145, 0.006, '#2b3a45');
+    for (let i = 0; i <= 12; i++) k.box(-1.09 + i * 0.09, 0.02, 0.494, 0.008, 0.5, 0.014, '#dfe6e8');
+    for (const s of [-1, 1]) k.box(-0.55 + s * 0.155, 0.02, 0.626, 0.01, 0.155, 0.01, '#8b979d');
+    // Three doors for the lorries.
+    for (let i = 0; i < 3; i++) portal(k, 0.38 + i * 0.32, 0.25, 0.22, 0.26, '#5f6d75');
+    for (let i = 0; i < 5; i++) {
+      const x = -0.95 + i * 0.47;
+      k.box(x, top, -0.78, 0.3, 0.13, 0.28, '#aeb8bc').box(x, top + 0.13, -0.78, 0.31, 0.008, 0.29, '#dfe3e2');
+      for (let j = 0; j < 5; j++) k.box(x, top + 0.02 + j * 0.02, -0.638, 0.26, 0.007, 0.006, '#7d888e');
+      for (const s of [-1, 1])
+        k.cyl(x + s * 0.075, top + 0.138, -0.78, 0.058, 0.055, 0.018, '#8d979d', 20).cyl(
+          x + s * 0.075,
+          top + 0.156,
+          -0.78,
+          0.047,
+          0.047,
+          0.002,
+          '#33393d',
+          18,
+        );
+    }
+    panels(k, 0, top, -0.22, 2.1, 0.62);
+    for (const z of [-0.6, -0.57]) k.box(0, top + 0.012, z, 2.1, 0.012, 0.012, '#c9d0d2');
     p.tank(1.28, 0.55, 0.12, 0.5, WHITE, '#2a8fa8').park(0.65, 0.95, 1.0, 0.44);
     p.flat(-0.55, 0.95, 0.3, 0.85, PAVE, 2)
       .row(-L + 0.2, 0.75, -L + 0.2, 1.3, 3)
@@ -1517,26 +1630,27 @@ const PLANS: Record<string, (p: Plot) => void> = {
   gasplant(p) {
     const { k } = p;
     p.ground('#bdbcb2');
+    // Two trains: air house with its filters, turbine hall, boiler in its frame, chimney, gas from the yellow main.
     for (const z of [-0.95, -0.25]) {
-      k.box(-0.35, 0.02, z, 1.2, 0.36, 0.42, WHITE)
-        .box(-0.35, 0.38, z, 1.24, 0.03, 0.46, '#3f7fa8')
-        .box(0.42, 0.02, z, 0.34, 0.6, 0.36, STEEL);
+      const top = clad(k, -0.35, z, 1.2, 0.36, 0.44, '#dfe5e6', '#3b7a9e');
+      portal(k, -0.62, z + 0.22, 0.24, 0.24, '#5f6d75');
+      for (let i = 0; i < 3; i++) k.vent(-0.62 + i * 0.26, top, z);
+      k.box(-0.86, top, z, 0.16, 0.16, 0.36, '#c6ced2');
+      for (let i = 0; i < 5; i++) k.box(-0.86, top + 0.018 + i * 0.028, z, 0.172, 0.01, 0.372, '#8b979d');
+      k.box(0.42, 0.02, z, 0.3, 0.58, 0.32, '#aab4b9').rim(0.42, 0.6, z, 0.34, 0.36, '#d6b23c', 0.04, 0.005);
+      for (const s of [-1, 1])
+        for (const e of [-1, 1]) k.box(0.42 + s * 0.165, 0.02, z + e * 0.175, 0.018, 0.6, 0.018, STEEL);
+      for (const y of [0.2, 0.39]) {
+        k.box(0.42, y, z, 0.36, 0.008, 0.4, '#77838a').rim(0.42, y + 0.045, z, 0.36, 0.4, '#d6b23c', 0.005, 0.005);
+        for (const s of [-1, 1])
+          for (const e of [-1, 0, 1]) k.box(0.42 + s * 0.177, y, z + e * 0.19, 0.005, 0.05, 0.005, '#d6b23c');
+      }
       p.stack(0.45, z, 0.1, 1.35).beam([-0.95, 0.12, z], [-1.3, 0.12, z], 0.07, 0.07, '#d8c24a');
     }
     p.tank(1.08, -0.9, 0.26, 0.42).tank(1.08, -0.25, 0.26, 0.42);
     p.beam([-1.3, 0.12, -1.1], [-1.3, 0.12, 1.2], 0.06, 0.06, '#d8c24a');
     p.block(-0.75, 0.95, 0.9, 0.42, 2, WHITE, '#3f7fa8').park(0.6, 0.95, 0.9, 0.5);
-    for (let i = 0; i < 3; i++)
-      k.box(-0.5 + i * 0.36, 0.02, 0.35, 0.2, 0.15, 0.16, '#7f8a90').cyl(
-        -0.5 + i * 0.36,
-        0.17,
-        0.35,
-        0.018,
-        0.012,
-        0.1,
-        '#e4ddcc',
-        6,
-      );
+    for (let i = 0; i < 3; i++) transformer(k, -0.5 + i * 0.36, 0.38);
     p.fence(0.13, '#8b979d', [0, 0.5]).row(-1.35, -1.36, 1.35, -1.36, 6);
   },
   solar(p) {
@@ -1603,22 +1717,72 @@ const PLANS: Record<string, (p: Plot) => void> = {
   hydro(p) {
     const { k } = p;
     p.ground('#b0b8a8');
-    // Forebay, penstocks, powerhouse, tailrace.
+    // Forebay behind a dam with its buttresses and its road, steel pipes down to the turbines, powerhouse, tailrace.
+    const wall = '#c9c4b6';
     p.flat(0, -1.1, 2.8, 0.6, '#4f9fc0', 2, 0.08);
-    k.box(0, 0.02, -0.72, 2.86, 0.62, 0.18, '#c9c4b6');
-    for (let i = 0; i < 6; i++) k.box(-1.2 + i * 0.48, 0.02, -0.6, 0.1, 0.5, 0.16, '#b0a999');
-    k.box(0, 0.64, -0.72, 2.9, 0.03, 0.24, '#8b979d');
-    for (const x of [-0.75, 0, 0.75]) {
-      p.beam([x, 0.52, -0.6], [x, 0.12, 0.05], 0.16, 0.16, '#7f8a90');
-      k.box(x, 0.026, 0.95, 0.26, 0.012, 0.86, '#6fc0dc', 0.12).box(x, 0.02, 0.56, 0.3, 0.12, 0.05, '#59636a');
+    k.box(0, 0.02, -0.74, 2.86, 0.62, 0.12, wall).box(0, 0.64, -0.74, 2.9, 0.024, 0.22, '#b7b2a5');
+    k.box(0, 0.664, -0.74, 2.86, 0.004, 0.13, ASPH);
+    for (const s of [-1, 1]) {
+      k.box(0, 0.7, -0.74 + s * 0.1, 2.88, 0.007, 0.007, STEEL);
+      for (let i = 0; i <= 24; i++) k.box((i / 24 - 0.5) * 2.86, 0.66, -0.74 + s * 0.1, 0.007, 0.046, 0.007, STEEL);
     }
-    k.box(0, 0.02, 0.28, 2.3, 0.5, 0.5, '#f3ead6')
-      .windows(0, 0.05, 0.28, 2.3, 0.5, 1, 0.44, 14, 3, '#5e97ac', 0.62)
-      .box(0, 0.52, 0.28, 2.38, 0.05, 0.58, '#3f7fa8');
-    k.box(1.2, 0.02, 1.05, 0.24, 0.18, 0.2, '#7f8a90')
-      .box(1.2, 0.02, 1.28, 0.02, 0.6, 0.02, STEEL)
-      .box(1.2, 0.58, 1.28, 0.34, 0.02, 0.02, STEEL);
-    p.car(-1.2, 1.15, 0).row(-1.36, 1.3, -1.36, 0.6, 3);
+    for (let i = 0; i < 7; i++) {
+      const x = -1.38 + i * 0.46,
+        side = new T.ExtrudeGeometry(
+          new T.Shape([new T.Vector2(0, 0), new T.Vector2(0.3, 0), new T.Vector2(0.04, 0.6), new T.Vector2(0, 0.6)]),
+          { depth: 0.07, bevelEnabled: false },
+        );
+      k.add(side.rotateY(-Math.PI / 2).translate(x + 0.035, 0.02, -0.69), '#b0a999');
+    }
+    // Lifting gear of the gates, over each intake.
+    for (const x of [-0.69, 0, 0.69]) {
+      const pipe = (a: P3, b: P3, r: number, c: string) => rod(k, a, b, r, c, r, 24);
+      for (const s of [-1, 1]) k.box(x + s * 0.09, 0.66, -0.86, 0.02, 0.22, 0.02, STEEL);
+      k.box(x, 0.87, -0.86, 0.24, 0.03, 0.05, '#e0a93a').box(x, 0.9, -0.86, 0.07, 0.04, 0.05, '#59636a');
+      for (const s of [-1, 1]) k.box(x + s * 0.05, 0.3, -0.86, 0.004, 0.57, 0.004, '#3a4147');
+      pipe([x, 0.44, -0.7], [x, 0.4, -0.5], 0.072, '#8e9ba1');
+      pipe([x, 0.4, -0.5], [x, 0.14, -0.06], 0.072, '#8e9ba1');
+      pipe([x, 0.14, -0.06], [x, 0.12, 0.06], 0.072, '#8e9ba1');
+      for (const [y, z] of [
+        [0.4, -0.5],
+        [0.27, -0.28],
+        [0.14, -0.06],
+      ])
+        pipe([x, y + 0.006, z - 0.012], [x, y - 0.006, z + 0.012], 0.082, '#5f6d75');
+      for (const [y, z] of [
+        [0.33, -0.38],
+        [0.2, -0.16],
+      ])
+        k.box(x, 0.02, z, 0.13, y - 0.06, 0.05, '#b0a999');
+      // Where the water comes out: walls, a gate half raised, foam.
+      const X = x * 1.05;
+      k.box(X, 0.02, 0.95, 0.26, 0.018, 0.86, '#5fb3d0', 0.12).box(X, 0.038, 0.61, 0.2, 0.004, 0.1, '#eaf6fa');
+      for (const s of [-1, 1]) k.box(X + s * 0.148, 0.02, 0.95, 0.036, 0.05, 0.86, wall);
+      k.box(X, 0.05, 0.545, 0.26, 0.09, 0.02, '#59636a').box(X, 0.14, 0.545, 0.33, 0.025, 0.05, wall);
+    }
+    // The powerhouse: tall arched bays, a roof of zinc with its lantern.
+    k.box(0, 0.02, 0.28, 2.3, 0.44, 0.5, '#e9dcc3')
+      .box(0, 0.02, 0.28, 2.33, 0.06, 0.53, '#b0a999')
+      .box(0, 0.45, 0.28, 2.35, 0.025, 0.55, '#f3ead6');
+    for (const s of [-1, 1])
+      for (let i = 0; i < 11; i++) {
+        const x = (i - 5) * 0.2,
+          z = 0.28 + s * 0.251;
+        k.box(x, 0.12, z, 0.1, 0.25, 0.006, '#5e97ac', 0.5).box(x, 0.115, z, 0.124, 0.265, 0.004, '#f3ead6');
+        for (const q of [0.2, 0.28]) k.box(x, q, z + s * 0.003, 0.1, 0.005, 0.004, '#f3ead6');
+        k.box(x, 0.12, z + s * 0.003, 0.005, 0.25, 0.004, '#f3ead6');
+        if (i < 10) k.box(x + 0.1, 0.06, z, 0.034, 0.39, 0.02, '#e4ddcc');
+      }
+    k.hip(0, 0.475, 0.28, 2.4, 0.17, 0.6, '#5d7180', 0.2)
+      .box(0, 0.62, 0.28, 1.5, 0.05, 0.12, '#cfe2e8', 0.3)
+      .box(0, 0.67, 0.28, 1.54, 0.012, 0.16, '#5d7180');
+    portal(k, 1.02, 0.531, 0.16, 0.2, '#4f6a78');
+    // Lorries come to the door of the hall; the current leaves on the other side.
+    p.mouth(1.08, 0.28, 0.56);
+    transformer(k, -1.18, 0.86);
+    k.box(-1.18, 0.02, 1.16, 0.02, 0.6, 0.02, STEEL).box(-1.18, 0.58, 1.16, 0.34, 0.016, 0.016, STEEL);
+    for (const s of [-1, 0, 1]) k.cyl(-1.18 + s * 0.15, 0.54, 1.16, 0.008, 0.008, 0.04, '#7a4a34', 10);
+    p.row(-1.36, 0.36, -1.36, -0.4, 3, 0.9);
   },
   port(p) {
     const { k, L } = p;
@@ -1628,33 +1792,16 @@ const PLANS: Record<string, (p: Plot) => void> = {
       for (let b = 0; b < 6; b++) {
         const h = Math.floor(p.r(0, 3.8));
         for (let y = 0; y < h; y++)
-          k.box(
+          container(
+            k,
             -1.6 + a * 0.44,
             0.02 + y * 0.145,
             -1.7 + b * 0.19 + (b > 2 ? 0.16 : 0),
-            0.4,
-            0.14,
-            0.16,
-            p.pick(['#c8543f', '#3b7a9e', '#d9a53a', '#5d8a56', '#7a4a9c', '#eceeea', '#e2683c']),
+            p.pick(['#b8503c', '#3b7a9e', '#d09a3a', '#5d8a56', '#6d5a86', '#dcdeda', '#cf6a40']),
           );
       }
     // Gantry cranes on rails along the quay.
-    const crane = (z: number, c: string) => {
-      for (const x of [0.75, 1.35]) for (const s of [-1, 1]) k.box(x, 0.02, z + s * 0.2, 0.05, 1.25, 0.05, c);
-      k.box(1.05, 1.24, z, 0.7, 0.08, 0.46, c)
-        .box(1.2, 1.32, z, 1.5, 0.06, 0.1, c)
-        .box(0.95, 1.36, z, 0.22, 0.16, 0.2, WHITE);
-      p.beam([1.0, 1.7, z], [1.9, 1.38, z], 0.02, 0.02, '#59636a').beam(
-        [1.0, 1.7, z],
-        [0.5, 1.38, z],
-        0.02,
-        0.02,
-        '#59636a',
-      );
-      k.box(1.0, 1.36, z, 0.05, 0.36, 0.05, c)
-        .box(1.65, 0.75, z, 0.008, 0.6, 0.008, '#333')
-        .box(1.65, 0.62, z, 0.16, 0.13, 0.36, '#3b7a9e');
-    };
+    const crane = (z: number, c: string) => quay(k, 0.75, 1.35, z, 1.25, 1.95, c);
     crane(-1.15, RED);
     crane(0.05, p.pick(['#3b7a9e', '#e0a93a', RED]));
     for (const x of [0.75, 1.35]) k.box(x, 0.022, -0.3, 0.03, 0.01, 3.2, '#6a6e72');
@@ -1712,14 +1859,35 @@ const PLANS: Record<string, (p: Plot) => void> = {
     k.box(-0.4, 0.02, 0.12, 1.4, 0.44, 0.4, wall)
       .windows(-0.4, 0.04, 0.12, 1.4, 0.4, 2, 0.21, 9, 3)
       .hip(-0.4, 0.46, 0.12, 1.48, 0.16, 0.48, roof, 0.5);
-    // Assault course, watchtower, flag.
-    for (let i = 0; i < 4; i++) k.box(1.15, 0.02, -1.1 + i * 0.3, 0.34, 0.06 + (i % 3) * 0.07, 0.03, '#8a5f3c');
-    k.box(1.2, 0.02, 0.2, 0.05, 0.72, 0.05, '#7c5a3a')
-      .box(1.2, 0.74, 0.2, 0.26, 0.16, 0.26, '#8a5f3c')
-      .hip(1.2, 0.9, 0.2, 0.34, 0.1, 0.34, roof, 0.1);
+    // Assault course: a wall to climb, a net, a beam over a ditch of sand, bars to hang from.
+    const wood = '#8a5f3c',
+      X = 1.15;
+    p.flat(X, -0.62, 0.42, 1.2, '#cdb98c', 1);
+    k.box(X, 0.02, -1.14, 0.3, 0.14, 0.02, wood);
+    for (let i = 0; i < 5; i++) k.box(X, 0.025 + i * 0.028, -1.128, 0.3, 0.003, 0.004, '#5b3d27');
+    for (const s of [-1, 1]) {
+      k.box(X + s * 0.155, 0.02, -1.14, 0.016, 0.16, 0.03, '#6b482c');
+      k.cyl(X + s * 0.15, 0.02, -0.9, 0.008, 0.008, 0.21, '#6b482c', 8);
+      k.cyl(X + s * 0.12, 0.02, -0.62, 0.012, 0.012, 0.04, '#6b482c', 8);
+      for (const z of [-0.42, -0.16]) k.cyl(X + s * 0.07, 0.02, z, 0.007, 0.007, 0.17, '#59636a', 8);
+      k.box(X + s * 0.07, 0.186, -0.29, 0.01, 0.01, 0.28, '#59636a');
+    }
+    k.box(X, 0.222, -0.9, 0.33, 0.014, 0.014, '#6b482c').box(X, 0.06, -0.62, 0.3, 0.018, 0.022, wood);
+    for (let i = 0; i < 9; i++) k.box(X - 0.14 + i * 0.035, 0.03, -0.9, 0.0025, 0.195, 0.0025, '#cdbb91');
+    for (let i = 0; i < 6; i++) k.box(X, 0.045 + i * 0.03, -0.9, 0.29, 0.0025, 0.0025, '#cdbb91');
+    for (let i = 0; i < 8; i++) k.box(X, 0.187, -0.41 + i * 0.034, 0.14, 0.007, 0.007, '#8b979d');
+    lookout(k, 1.2, 0.2, 0.55, wood, roof);
     if (v % 2)
       for (let i = 0; i < 5; i++)
-        k.gable(0.62 + (i % 2) * 0.2, 0.02, 0.05 + (i >> 1) * 0.17, 0.15, 0.1, 0.13, '#6b7552');
+        k.gable(0.62 + (i % 2) * 0.2, 0.02, 0.05 + (i >> 1) * 0.17, 0.15, 0.1, 0.13, '#6b7552').gable(
+          0.62 + (i % 2) * 0.2,
+          0.02,
+          0.116 + (i >> 1) * 0.17,
+          0.05,
+          0.07,
+          0.002,
+          '#33382b',
+        );
     p.fence(0.2, '#8b8a76', [0.5, 0.5]).lamp(-1.3, 0.4, 0.55);
   },
   arms(p) {
@@ -1727,49 +1895,67 @@ const PLANS: Record<string, (p: Plot) => void> = {
       m = v % 2 ? 1 : -1;
     p.ground('#b3b0a4').flat(0, 0.95, 2.8, 0.95, '#8d9296', 1);
     p.works(m * -0.3, -0.45, 1.9, 0.62, 1.4, p.pick(['#8d99a0', '#9c5a48', '#7f8a78']), '#56636d');
-    for (let i = 0; i < 3; i++)
-      k.box(m * -0.3 - 0.6 + i * 0.6, 0.02, 0.256, 0.42, 0.42, 0.012, '#e0a93a').box(
-        m * -0.3 - 0.6 + i * 0.6,
-        0.02,
-        0.263,
-        0.36,
-        0.36,
-        0.01,
-        '#33373b',
-      );
+    for (let i = 0; i < 3; i++) portal(k, m * -0.3 - 0.6 + i * 0.6, 0.25, 0.4, 0.4, '#4d5257');
     p.stack(m * 0.95, -1.15, 0.1, 1.5)
       .stack(m * 1.25, -1.15, 0.1, 1.3)
       .block(m * 1.08, -0.3, 0.55, 0.7, 2, '#c9c4b6', '#5f6a4c');
-    // Travelling crane carrying a turret.
-    for (const x of [-0.95, 0.35]) k.box(m * x, 0.02, 0.42, 0.05, 0.72, 0.05, '#e0a93a');
-    k.box(m * -0.3, 0.72, 0.42, 1.4, 0.07, 0.09, '#e0a93a')
-      .box(m * -0.05, 0.5, 0.42, 0.01, 0.22, 0.01, '#333')
-      .box(m * -0.05, 0.42, 0.42, 0.17, 0.075, 0.2, '#7d8763');
+    // The travelling crane takes a turret from the hall to its hull.
+    const hook = gantry(k, m * -0.3, 0.52, 1.36, 0.74, 0.5, 0.2 * m, '#e0a93a', 0.24),
+      [hx, , hz] = hook;
+    slings(k, hook, 0.12, 0.13, 0.36);
+    k.add(
+      new T.CylinderGeometry(0.075, 0.105, 0.062, 8)
+        .rotateY(Math.PI / 8)
+        .scale(1, 1, 1.25)
+        .translate(hx, 0.33, hz),
+      '#7d8763',
+    )
+      .cyl(hx - 0.025, 0.361, hz - 0.03, 0.03, 0.027, 0.016, '#6b7552', 16)
+      .box(hx, 0.312, hz + 0.12, 0.05, 0.036, 0.04, '#6b7552')
+      .add(
+        new T.CylinderGeometry(0.009, 0.011, 0.3, 14).rotateX(Math.PI / 2).translate(hx, 0.332, hz + 0.27),
+        '#6b7552',
+      )
+      .add(
+        new T.CylinderGeometry(0.014, 0.014, 0.04, 14).rotateX(Math.PI / 2).translate(hx, 0.332, hz + 0.41),
+        '#4b5242',
+      )
+      .cyl(hx, 0.284, hz, 0.082, 0.082, 0.018, '#59604c', 24);
     p.fence(0.2, '#8b8a76', [m * 0.6, 0.8]).lamp(m * 1.3, 0.45, 0.6);
   },
   navy(p) {
     const { k } = p;
     p.ground('#b7b5aa');
-    // Dry dock with a hull under repair.
-    p.flat(0.75, -0.35, 1.1, 2.9, '#6a7a80', 1);
-    for (const s of [-1, 1]) k.box(0.75 + s * 0.6, 0.02, -0.35, 0.1, 0.2, 2.9, '#c9c4b6');
-    p.put(0.75, -0.4, 0, () => {
-      k.box(0, 0.08, 0, 0.5, 0.2, 1.8, '#75848f')
-        .box(0, 0.08, 0, 0.44, 0.06, 1.78, '#a8432f')
-        .box(0, 0.28, -0.1, 0.34, 0.2, 0.7, '#a9b5bd')
-        .box(0, 0.48, 0, 0.22, 0.14, 0.26, '#dbe2e6')
-        .box(0, 0.62, -0.05, 0.03, 0.4, 0.03, '#5d6970')
-        .box(0, 0.28, 0.55, 0.16, 0.09, 0.18, '#5d6970')
-        .box(0, 0.32, 0.72, 0.03, 0.03, 0.26, '#3f4a51');
-      const g = new T.ConeGeometry(0.36, 0.5, 4);
-      g.rotateY(Math.PI / 4);
-      g.rotateX(Math.PI / 2);
-      g.scale(1, 0.4, 1);
-      g.translate(0, 0.18, 1.13);
-      k.add(g, '#75848f');
-    });
-    for (const s of [-1, 1]) for (const z of [-1.0, -0.5]) k.box(0.75 + s * 0.72, 0.02, z, 0.05, 1.05, 0.05, '#e0a93a');
-    k.box(0.75, 1.05, -0.75, 1.6, 0.08, 0.6, '#e0a93a').box(0.75, 0.75, -0.75, 0.01, 0.3, 0.01, '#333');
+    // Dry dock: a floor between two walls in steps, blocks under the keel, a frigate shored up on both sides.
+    const X = 0.8,
+      Z = -0.35,
+      up = 0.1;
+    p.flat(X, Z, 1.1, 2.9, '#8b8d86', 1);
+    for (const s of [-1, 1]) {
+      k.box(X + s * 0.6, 0.02, Z, 0.1, 0.2, 2.9, '#c9c4b6').box(X + s * 0.53, 0.02, Z, 0.05, 0.1, 2.9, '#b7b2a5');
+      for (const z of [-1.7, 1.02])
+        for (let i = 0; i < 9; i++) k.box(X + s * 0.6, 0.22, z + (i - 4) * 0.02, 0.1, 0.003, 0.008, '#e8b93a');
+      for (let i = 0; i < 7; i++) {
+        k.cyl(X + s * 0.6, 0.22, Z - 1.2 + i * 0.4, 0.016, 0.02, 0.034, '#33373b', 10);
+        // Shores, from the step of the dock to the side of the ship.
+        if (i > 0 && i < 6)
+          p.beam(
+            [X + s * 0.51, 0.115, Z - 1.2 + i * 0.4],
+            [X + s * 0.13, 0.2, Z - 1.2 + i * 0.4],
+            0.018,
+            0.018,
+            '#a9835a',
+          );
+      }
+    }
+    for (let i = 0; i < 9; i++) k.box(X, 0.02, Z - 0.88 + i * 0.22, 0.09, 0.06, 0.06, '#7c5a3a');
+    p.put(X, Z, 0, () => void boat(k, 'ship'), 2.05, 0.02 + up);
+    // Gates that keep the sea out, with their walkway.
+    k.box(X, 0.02, Z + 1.47, 1.1, 0.17, 0.07, '#4f6a78').box(X, 0.19, Z + 1.47, 1.14, 0.008, 0.1, '#8b979d');
+    for (let i = 0; i < 6; i++) k.box(X - 0.46 + i * 0.184, 0.02, Z + 1.51, 0.018, 0.165, 0.02, '#3f5562');
+    const hook = gantry(k, X, Z - 0.35, 1.38, 1.15, 2, -0.3, '#e0a93a', 0.45);
+    slings(k, hook, 0.13, 0.13, hook[1] - 0.09);
+    k.box(hook[0], hook[1] - 0.15, hook[2], 0.15, 0.06, 0.15, '#7f8d97');
     p.shed(-1.05, -1.2, 1.5, 0.5, 0.95, '#8d99a0', '#5d7180', true).block(
       -1.15,
       0.1,
@@ -1780,7 +1966,21 @@ const PLANS: Record<string, (p: Plot) => void> = {
       '#5d7180',
     );
     for (let i = 0; i < 4; i++) p.tank(-1.6 + i * 0.36, 0.85, 0.14, 0.3, '#8b98a0', '#e0a93a');
-    k.cyl(-1.65, 0.02, 1.6, 0.03, 0.02, 0.9, '#ffffff', 6).box(-1.65, 0.62, 1.6, 0.4, 0.02, 0.02, '#ffffff');
+    // Signal mast: a yard held by its stays, flags of the code down one halyard.
+    k.cyl(-1.65, 0.02, 1.6, 0.05, 0.05, 0.03, '#b0a999', 16).cyl(-1.65, 0.05, 1.6, 0.013, 0.007, 0.92, '#eef1f2', 12);
+    k.cyl(-1.65, 0.97, 1.6, 0.012, 0.012, 0.012, '#d9a53a', 12);
+    p.beam([-1.85, 0.68, 1.6], [-1.45, 0.68, 1.6], 0.01, 0.01, '#eef1f2');
+    for (const s of [-1, 1])
+      p.beam([-1.65, 0.86, 1.6], [-1.65 + s * 0.2, 0.68, 1.6], 0.0025, 0.0025, '#59636a').beam(
+        [-1.65 + s * 0.2, 0.68, 1.6],
+        [-1.65 + s * 0.05, 0.06, 1.6],
+        0.0025,
+        0.0025,
+        '#59636a',
+      );
+    ['#d6433a', '#3b7a9e', '#f2d24a', '#ffffff', '#2b3a45'].forEach((c, i) => {
+      k.box(-1.5 - i * 0.024, 0.58 - i * 0.075, 1.6, 0.066, 0.046, 0.003, c);
+    });
     p.fence(0.18, '#8b979d', [-0.4, 0.6]).lamp(0, 1.4, 0.6).park(-0.9, 1.55, 0.8, 0.45);
   },
   lumber(p) {
@@ -1801,17 +2001,48 @@ const PLANS: Record<string, (p: Plot) => void> = {
       p.put(x, z, ry, () => {
         for (let r = 0, y = 0.02; r < m2; r++, y += 0.075)
           for (let i = 0; i < m2 - r + 2; i++) {
-            const g = new T.CylinderGeometry(0.042, 0.042, 0.66, 7);
-            g.rotateX(Math.PI / 2);
-            g.translate((i - (m2 - r + 1) / 2) * 0.086, y + 0.042, 0);
-            k.add(g, i % 3 ? c : '#9b7448');
+            const x = (i - (m2 - r + 1) / 2) * 0.086,
+              R = p.r(0.036, 0.0425),
+              l = p.r(0.6, 0.68),
+              g = new T.CylinderGeometry(R * 0.92, R, l, 12, 1, true);
+            k.add(g.rotateX(Math.PI / 2).translate(x, y + 0.042, 0), i % 3 ? c : '#9b7448');
+            // Pale wood where the saw went through, darker at the heart.
+            for (const s of [-1, 1])
+              for (const [f, q] of [
+                [1, '#dcb984'],
+                [0.36, '#c1935a'],
+              ] as const) {
+                const e = new T.CircleGeometry(R * f * (s > 0 ? 1 : 0.92), 12);
+                if (s < 0) e.rotateY(Math.PI);
+                k.add(e.translate(x, y + 0.042, s * (l / 2 + (f < 1 ? 0.001 : 0))), q);
+              }
           }
       });
     logs(m * 0.55, -0.95, 4, 0, '#8a6240');
     logs(m * 1.1, -0.95, 3, 0, '#a57a4e');
     logs(m * 0.95, 0.05, 4, 0.2, '#7c5634');
-    for (let i = 0; i < 6; i++)
-      k.box(m * (-0.1 + (i % 3) * 0.24), 0.02, 0.35 + (i > 2 ? 0.42 : 0), 0.19, 0.06 + (i % 3) * 0.05, 0.36, '#d9b679');
+    // Sawn planks drying in stacks: air between the layers, a board against the rain on top.
+    for (let i = 0; i < 6; i++) {
+      const x = m * (-0.1 + (i % 3) * 0.24),
+        z = 0.35 + (i > 2 ? 0.42 : 0),
+        rows = 4 + ((i * 2) % 5);
+      for (const e of [-0.13, 0, 0.13]) k.box(x, 0.02, z + e, 0.19, 0.014, 0.016, '#7c5a3a');
+      for (let j = 0; j < rows; j++) {
+        const y = 0.034 + j * 0.016;
+        for (let q = 0; q < 6; q++)
+          k.box(
+            x + (q - 2.5) * 0.031,
+            y,
+            z + p.r(-0.005, 0.005),
+            0.028,
+            0.011,
+            0.36,
+            p.pick(['#d9b679', '#cfa766', '#e2c48c']),
+          );
+        for (const e of [-0.13, 0, 0.13]) k.box(x, y + 0.011, z + e, 0.186, 0.005, 0.008, '#9b7448');
+      }
+      if (i % 2) k.box(x, 0.036 + rows * 0.016, z, 0.21, 0.004, 0.38, '#8b979d');
+    }
     p.truck(m * -0.7, 0.95, Math.PI / 2, '#c8543f', '#8a6240')
       .truck(m * 0.75, 1.1, -1.2, '#3b7a9e', '#8a6240')
       .digger(m * 0.25, -0.35, 1.2);
@@ -1822,29 +2053,46 @@ const PLANS: Record<string, (p: Plot) => void> = {
   depot(p) {
     const { k, v } = p;
     p.ground('#c9cbc4').flat(0, 0.62, 1.9, 0.66, ASPH, 1);
-    k.box(0, 0.02, -0.38, 1.76, 0.5, 1.1, p.pick(['#8d99a0', '#d9d4c6', '#6b8aa0'])).box(
+    const top = clad(
+      k,
       0,
-      0.52,
       -0.38,
-      1.82,
-      0.05,
-      1.16,
-      '#56636d',
+      1.76,
+      0.5,
+      1.1,
+      p.pick(['#c3cdd2', '#d8d3c4', '#93a9b8']),
+      p.pick(['#e0a93a', '#3b7a9e', '#c8543f']),
     );
     for (let i = 0; i < 5; i++) {
-      k.box(-0.68 + i * 0.34, 0.06, 0.176, 0.22, 0.24, 0.012, '#e0a93a').box(
-        -0.68 + i * 0.34,
-        0.02,
-        0.21,
-        0.24,
-        0.05,
-        0.07,
-        '#39424a',
-      );
+      // A dock for each lorry: its door, the rubber cushion around it, bumpers at the height of the bed.
+      const x = -0.68 + i * 0.34;
+      portal(k, x, 0.17, 0.2, 0.24, '#5f6d75');
+      for (const e of [-1, 1])
+        k.box(x + e * 0.118, 0.06, 0.196, 0.022, 0.23, 0.04, '#2b3034').box(
+          x + e * 0.07,
+          0.03,
+          0.2,
+          0.03,
+          0.035,
+          0.03,
+          '#1f2427',
+        );
+      k.box(x, 0.28, 0.196, 0.258, 0.022, 0.04, '#2b3034');
       if (p.r() < 0.6) p.truck(-0.68 + i * 0.34, 0.5, 0, undefined);
     }
-    for (let i = 0; i < 4; i++)
-      k.box(-0.6 + i * 0.4, 0.57, -0.4, 0.2, 0.03, 0.7, v % 2 ? '#23406f' : '#9fd0e0', v % 2 ? 0 : 0.3);
+    if (v % 2) panels(k, 0, top, -0.4, 1.5, 0.8);
+    else
+      for (let i = 0; i < 4; i++)
+        k.box(-0.6 + i * 0.4, top, -0.4, 0.22, 0.02, 0.72, '#e4e8e8').box(
+          -0.6 + i * 0.4,
+          top + 0.02,
+          -0.4,
+          0.19,
+          0.012,
+          0.69,
+          '#9fd0e0',
+          0.3,
+        );
     p.lamp(-0.9, 0.9).lamp(0.9, 0.9);
   },
   market(p) {
@@ -1944,15 +2192,22 @@ const PLANS: Record<string, (p: Plot) => void> = {
       14,
       0.06,
     );
-    p.shed(-0.55, 0.45, 0.6, 0.26, 0.42, '#a9835a', '#5f6a4c', true);
-    k.box(-0.65, 0.02, -0.55, 0.04, 0.8, 0.04, '#7c5a3a')
-      .box(-0.45, 0.02, -0.55, 0.04, 0.8, 0.04, '#7c5a3a')
-      .box(-0.55, 0.8, -0.55, 0.32, 0.16, 0.3, '#8a5f3c')
-      .hip(-0.55, 0.96, -0.55, 0.42, 0.14, 0.4, '#5f6a4c', 0.1);
+    p.shed(-0.55, 0.45, 0.6, 0.26, 0.42, '#a9835a', '#5f6a4c', true).mouth(-0.55, 0.28, 0.68);
+    // The hide of the wardens, above the reeds.
+    lookout(k, -0.55, -0.5, 0.78, '#7c5a3a', '#5f6a4c');
     // Boardwalk over the pond.
     for (let i = 0; i < 8; i++) k.box(-0.25 + i * 0.13, 0.05, 0.25 - i * 0.06, 0.11, 0.014, 0.16, '#a9835a');
-    for (let i = 0; i < 12; i++)
-      k.tree(p.r(-0.9, 0.9), p.pick([-0.85, -0.7, 0.8, 0.9]), p.r(1, 2), p.pick(['#5b9a4a', '#4f8a4a', '#6fa04f']));
+    // A belt of trees at the back and in the front corners: neither in the pond nor across the way in.
+    for (let i = 0; i < 11; i++) {
+      const back = i < 6,
+        x = back ? -0.24 + i * 0.22 : 0.2 + (i - 6) * 0.17;
+      k.tree(
+        x + p.r(-0.04, 0.04),
+        back ? p.r(-0.92, -0.82) : p.r(0.76, 0.92),
+        p.r(1, 1.8),
+        p.pick(['#5b9a4a', '#4f8a4a', '#6fa04f']),
+      );
+    }
     for (let i = 0; i < 14; i++)
       k.cyl(0.35 + Math.sin(i) * 0.5, 0.02, -0.3 + Math.cos(i) * 0.46, 0.012, 0.002, p.r(0.1, 0.18), '#7a9a4a', 4);
   },
@@ -1967,8 +2222,32 @@ const PLANS: Record<string, (p: Plot) => void> = {
       const g = new T.SphereGeometry(r, 36, 24);
       g.translate(x, r + 0.16, z);
       k.add(g, WHITE).cyl(x, r + 0.13, z, r + 0.008, r + 0.008, 0.05, p.pick(['#e0a93a', '#3b7a9e']), 18);
-      for (let i = 0; i < 6; i++)
-        k.box(x + Math.sin(i * 1.047) * r * 0.82, 0.02, z + Math.cos(i * 1.047) * r * 0.82, 0.03, r + 0.1, 0.03, STEEL);
+      const R = r * 0.94,
+        leg = (i: number, y: number): P3 => [x + Math.sin(i * 0.7854) * R, y, z + Math.cos(i * 0.7854) * R];
+      for (let i = 0; i < 8; i++) {
+        rod(k, leg(i, 0.02), leg(i, r + 0.12), 0.014, STEEL, 0.014, 10);
+        k.cyl(leg(i, 0)[0], 0.02, leg(i, 0)[2], 0.028, 0.028, 0.02, '#a9a89e', 12);
+        // Crossed ties, against wind and earthquakes.
+        rod(k, leg(i, 0.06), leg(i + 1, r), 0.004, '#a7b1b6', 0.004, 6);
+        rod(k, leg(i + 1, 0.06), leg(i, r), 0.004, '#a7b1b6', 0.004, 6);
+      }
+      // Valve on the crown inside its railing, and the stair that winds up to it.
+      const top = r * 2 + 0.16;
+      k.cyl(x, top - 0.006, z, 0.075, 0.075, 0.01, STEEL, 20).cyl(x, top, z, 0.012, 0.012, 0.06, '#e0a93a', 10);
+      for (let i = 0; i < 8; i++)
+        k.box(x + Math.sin(i * 0.7854) * 0.072, top, z + Math.cos(i * 0.7854) * 0.072, 0.004, 0.05, 0.004, '#e0a93a');
+      k.add(new T.TorusGeometry(0.072, 0.0025, 6, 24).rotateX(Math.PI / 2).translate(x, top + 0.05, z), '#e0a93a');
+      let was: P3 | null = null;
+      for (let i = 0; i <= 26; i++) {
+        const u = i / 26,
+          h = -0.12 + u * 1.55,
+          a = 0.6 + u * 2.9,
+          o = Math.cos(Math.min(1.42, h)) * r + 0.02,
+          q: P3 = [x + Math.sin(a) * o, r + 0.16 + Math.sin(Math.min(1.42, h)) * r, z + Math.cos(a) * o];
+        k.box(q[0], q[1], q[2], 0.05, 0.004, 0.022, '#7f8a90', 0, a);
+        if (was) rod(k, [was[0], was[1] + 0.045, was[2]], [q[0], q[1] + 0.045, q[2]], 0.0025, '#e0a93a', 0.0025, 4);
+        was = q;
+      }
     }
     p.beam([-0.9, 0.09, 0.1], [0.9, 0.09, 0.1], 0.05, 0.05, '#d8c24a').beam(
       [0.7, 0.09, -0.8],
@@ -2051,23 +2330,59 @@ const PLANS: Record<string, (p: Plot) => void> = {
   silo(p) {
     const { k } = p;
     p.ground('#8f9a78').flat(0, 0, 2.5, 2.4, '#a9aaa0');
-    // Two hatches flush with the ground, a bunker, a fence nobody crosses.
+    // Two hatches flush with the ground: a collar, a lid in two halves on its rails, jacks to push them apart.
     for (const x of [-0.55, 0.45]) {
-      k.cyl(x, 0.02, -0.25, 0.42, 0.4, 0.1, '#8d938f', 24).cyl(x, 0.12, -0.25, 0.32, 0.32, 0.05, '#d9a62e', 24);
-      for (const s of [-1, 1]) k.box(x + s * 0.15, 0.17, -0.25, 0.28, 0.05, 0.5, '#6a7270');
-      for (let i = 0; i < 6; i++)
-        k.box(
-          x + Math.sin(i * 1.047) * 0.5,
-          0.02,
-          -0.25 + Math.cos(i * 1.047) * 0.5,
-          0.05,
+      const z = -0.25;
+      k.cyl(x, 0.02, z, 0.5, 0.48, 0.03, '#b7b5aa', 40)
+        .cyl(x, 0.05, z, 0.4, 0.38, 0.06, '#8d938f', 40)
+        .cyl(x, 0.11, z, 0.36, 0.36, 0.006, '#e0b13a', 40)
+        .cyl(x, 0.112, z, 0.33, 0.33, 0.006, '#4d5457', 40);
+      for (const s of [-1, 1]) {
+        const half = new T.CylinderGeometry(0.3, 0.32, 0.05, 28, 1, false, s > 0 ? 0 : Math.PI, Math.PI);
+        k.add(half.translate(x + s * 0.004, 0.143, z), '#7b8481').box(
+          x + s * 0.005,
           0.12,
+          z,
+          0.004,
+          0.049,
+          0.6,
+          '#3a4147',
+        );
+        for (const e of [-1, 0, 1]) k.box(x + s * 0.14, 0.168, z + e * 0.13, 0.2, 0.01, 0.022, '#8f9895');
+        for (const e of [-1, 1]) {
+          k.box(x + s * 0.32, 0.06, z + e * 0.2, 0.46, 0.012, 0.022, '#59636a');
+          p.beam([x + s * 0.5, 0.09, z + e * 0.1], [x + s * 0.3, 0.14, z + e * 0.1], 0.016, 0.016, '#c9d0d2');
+        }
+      }
+      for (let i = 0; i < 12; i++)
+        k.box(
+          x + Math.sin(i * 0.5236) * 0.45,
           0.05,
-          i % 2 ? '#2b2f31' : '#e8b93a',
+          z + Math.cos(i * 0.5236) * 0.45,
+          0.05,
+          0.003,
+          0.05,
+          '#e8b93a',
+          0,
+          i * 0.5236,
         );
     }
     p.block(-0.65, 0.95, 0.9, 0.4, 1, '#b9b7a6', '#5f6a4c');
-    k.box(0.75, 0.02, 0.9, 0.05, 0.9, 0.05, '#59636a').box(0.75, 0.92, 0.9, 0.09, 0.07, 0.09, RED, 1);
+    // Antenna mast in open work, held by its stays, a red light for the planes.
+    for (const [a, b] of [
+      [0.022, 0],
+      [-0.011, 0.019],
+      [-0.011, -0.019],
+    ])
+      k.box(0.75 + a, 0.02, 0.9 + b, 0.005, 0.9, 0.005, '#d6433a');
+    for (let i = 1; i < 18; i++)
+      k.cyl(0.75, 0.02 + i * 0.05, 0.9, 0.024, 0.024, 0.003, i % 6 < 3 ? '#d6433a' : '#f2f4f5', 3);
+    k.box(0.75, 0.02, 0.9, 0.1, 0.02, 0.1, '#a9a89e').cyl(0.75, 0.92, 0.9, 0.012, 0.012, 0.026, RED, 12, 1);
+    for (let i = 0; i < 3; i++) {
+      const a = i * 2.094 + 0.5;
+      p.beam([0.75, 0.74, 0.9], [0.75 + Math.sin(a) * 0.3, 0.02, 0.9 + Math.cos(a) * 0.3], 0.0025, 0.0025, '#8b979d');
+    }
+    k.dish(0.75, 0.6, 0.95, 0.06, 1, 1.4, '#eef1f2');
     p.car(0.2, 0.95, 1.57, '#6b7552').fence(0.22, '#8b979d', [0.1, 0.45]);
   },
   spaceport(p) {

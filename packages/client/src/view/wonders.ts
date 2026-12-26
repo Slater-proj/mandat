@@ -2,14 +2,16 @@
 import * as T from 'three';
 import { skin, turned } from './forge.ts';
 import type { Kit } from './models.ts';
+import { bed, centrepiece } from './squares.ts';
 
 const PAVE = '#cfcdc4',
   LAWN = '#8dbb62',
   STONE = '#f4ecd8',
-  BRONZE = '#5f8f7e',
-  WATER = '#61b9d8';
+  BRONZE = '#5f8f7e';
 /** Height of the axle of the big wheel, and its radius. */
-export const WHEEL = { y: 1.34, r: 1.12, n: 12 };
+export const WHEEL = { y: 1.34, r: 1.12, n: 12 },
+  /** Room of the great fountain, and how much larger than life its bowls are: the jets start from there. */
+  FOUNTAIN = { r: 0.34, big: 2 };
 const base = (k: Kit, w: number, c: string) => k.box(0, -1.2, 0, w, 1.22, w, c);
 
 /** Adds the monument to the kit. Returns false for any other type. */
@@ -17,51 +19,23 @@ export function wonder(k: Kit, type: string): boolean {
   switch (type) {
     case 'fountain':
       base(k, 0.98, PAVE);
-      k.cyl(0, 0.02, 0, 0.38, 0.38, 0.018, '#d9d4c6', 20)
-        .cyl(0, 0.03, 0, 0.33, 0.35, 0.05, STONE, 20)
-        .cyl(0, 0.075, 0, 0.31, 0.31, 0.008, WATER, 20, 0.15)
-        .cyl(0, 0.06, 0, 0.05, 0.035, 0.16, STONE, 8)
-        .cyl(0, 0.2, 0, 0.05, 0.16, 0.04, STONE, 14)
-        .cyl(0, 0.236, 0, 0.14, 0.14, 0.008, WATER, 14, 0.15)
-        .cyl(0, 0.23, 0, 0.03, 0.022, 0.12, STONE, 8)
-        .cyl(0, 0.34, 0, 0.03, 0.08, 0.026, STONE, 12);
-      for (const [x, z] of [
-        [-0.42, -0.42],
-        [0.42, -0.42],
-        [-0.42, 0.42],
-        [0.42, 0.42],
-      ])
-        k.box(x, 0.02, z, 0.12, 0.03, 0.12, '#e36a86').tree(x, z, 1);
-      k.bench(0, 0.44)
-        .bench(0, -0.44)
-        .bench(-0.44, 0, Math.PI / 2)
-        .bench(0.44, 0, Math.PI / 2);
+      // Rings of pale stone around the great basin, a round bed at each corner, four benches that look at the water.
+      k.cyl(0, 0.02, 0, 0.42, 0.42, 0.004, '#e6dcc4', 48).cyl(0, 0.021, 0, 0.385, 0.385, 0.004, '#c9c4b6', 48);
+      centrepiece(k, 0, FOUNTAIN.r, { bloom: 0, v: 0 });
+      for (const x of [-0.4, 0.4]) for (const z of [-0.4, 0.4]) bed(k, x, z, 0.065, '#e36a86', '#f2d3dc');
+      k.bench(0, 0.445, Math.PI)
+        .bench(0, -0.445)
+        .bench(-0.445, 0, Math.PI / 2)
+        .bench(0.445, 0, -Math.PI / 2);
       return true;
-    case 'statue': {
+    case 'statue':
       base(k, 0.98, PAVE);
-      k.box(0, 0.02, 0, 0.5, 0.04, 0.5, '#d9d4c6')
-        .box(0, 0.06, 0, 0.36, 0.04, 0.36, STONE)
-        .box(0, 0.1, 0, 0.24, 0.28, 0.24, STONE)
-        .box(0, 0.38, 0, 0.28, 0.03, 0.28, '#e4ddcc')
-        .box(0, 0.2, 0.123, 0.15, 0.08, 0.006, '#b8903e', 0.2);
-      // The founder: coat, plan under the arm, one hand towards the city.
-      for (const s of [-1, 1]) k.box(s * 0.03, 0.41, 0, 0.035, 0.15, 0.045, BRONZE);
-      k.cyl(0, 0.52, 0, 0.075, 0.05, 0.17, BRONZE, 8)
-        .cyl(0, 0.69, 0, 0.022, 0.022, 0.03, BRONZE, 6)
-        .cyl(0, 0.71, 0, 0.034, 0.03, 0.062, BRONZE, 8)
-        .cyl(0, 0.765, 0, 0.055, 0.05, 0.012, BRONZE, 8)
-        .cyl(0, 0.77, 0, 0.032, 0.03, 0.05, BRONZE, 8);
-      const arm = new T.BoxGeometry(0.03, 0.17, 0.03);
-      arm.translate(0, 0.085, 0);
-      arm.rotateX(1.2);
-      arm.translate(0.06, 0.65, 0);
-      k.add(arm, BRONZE).box(-0.075, 0.54, 0.02, 0.026, 0.12, 0.036, BRONZE);
-      for (const s of [-1, 1])
-        k.box(s * 0.36, 0.02, 0, 0.1, 0.04, 0.7, LAWN)
-          .tree(s * 0.36, -0.26, 1.1)
-          .tree(s * 0.36, 0.26, 0.9);
+      k.cyl(0, 0.02, 0, 0.42, 0.42, 0.004, '#e6dcc4', 48);
+      // The founder, plans under the arm, one hand towards the city, between four beds and four clipped trees.
+      centrepiece(k, 2, 0.4, { bloom: 1, v: 0 });
+      for (const x of [-0.41, 0.41]) for (const z of [-0.41, 0.41]) k.tree(x, z, 0.8);
+      for (const s of [-1, 1]) k.bench(s * 0.445, 0, (-s * Math.PI) / 2);
       return true;
-    }
     case 'wheel': {
       base(k, 1.96, PAVE);
       k.cyl(0, 0.02, 0, 0.92, 0.92, 0.012, '#e6dcc4', 24);

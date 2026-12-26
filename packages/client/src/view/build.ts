@@ -10,7 +10,7 @@ import { PAINT, still, stillOf } from './fleet.ts';
 import { garden, SMALL } from './foliage.ts';
 import { oddHouse, oddRow, oddTower, oddWorks } from './forms.ts';
 import { grown, scars } from './grown.ts';
-import { BANK, TREE, type Yard } from './models.ts';
+import { BANK, CAP, MANSARD, TREE, type Yard } from './models.ts';
 import { MOODS, moodOf, PLAIN, washOf } from './moods.ts';
 import { type Outdoor, outdoor, ROOM } from './outdoor.ts';
 import { patina } from './patina.ts';
@@ -243,11 +243,13 @@ export class Raw {
       .face([P(a, 0, b), P(a, 0, -b), P(a, h, 0)], wall)
       .face([P(-a, 0, -b), P(-a, 0, b), P(-a, h, 0)], wall);
   }
-  /** Hip or mansard roof depending on `t`, the share of the roof that stays flat. */
-  hip(x: number, y: number, z: number, w: number, h: number, d: number, c: C, t = 0.5, top?: C, win?: Win) {
+  /** Hip or mansard roof depending on `t`, the share of its width where the slopes stop; see `Kit.hip`. */
+  hip(x: number, y: number, z: number, w: number, h: number, d: number, c: C, t = 0.5, top?: C, win?: Win): this {
     const a = w / 2,
       b = d / 2,
-      i = Math.min(a, b) * (1 - t),
+      lawn = this.mat.get(c) === 9,
+      // Nobody leaves a hole in a roof: slopes meet along a ridge, or stop under the second roof of a mansard.
+      i = Math.min(a, b) * (lawn || t >= MANSARD ? 1 - t : 0.998),
       A = a - i,
       B = b - i,
       P = (X: number, Y: number, Z: number) => [x + X, y + Y, z + Z],
@@ -273,6 +275,7 @@ export class Raw {
           .face([q(w, 0, o0), q(e, 0, o0), q(w, h, o1)], c);
       else this.face([q(-e, 0, o0), q(e, 0, o0), q(w, h, o1), q(-w, h, o1)], c);
     }
+    if (!lawn && t >= MANSARD) return this.hip(x, y + h, z, A * 2, Math.min(A, B) * CAP, B * 2, top ?? c, 0);
     if (B > 0.004 || A > 0.004) this.face([P(-A, h, B), P(A, h, B), P(A, h, -B), P(-A, h, -B)], top ?? c);
     return this;
   }

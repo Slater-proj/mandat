@@ -26,6 +26,9 @@ import { around, axisOf } from './wrap.ts';
 
 type C = string | number;
 const col = new T.Color();
+/** From this share of flat top on, a roof is a mansard; and how steep the second roof above it is. */
+export const MANSARD = 0.7,
+  CAP = 0.2;
 /** Materials drawn by the shader: 1 tiles, 2 zinc or slate, 3 bricks, 4 cladding, 5 ashlar, 6 paving, 7 planted roof, 8 render,
  *  9 lawn (drawn like the ground of the map), 10 foliage, 11 pool, 12 polished marble or steel, 13 bare rock. */
 export const MATS: Record<C, number> = {
@@ -222,11 +225,46 @@ export class Kit {
     g.translate(x, y, z);
     return this.add(g, c);
   }
+  /**
+   * Four slopes. `top`: share of the width where they stop. Low, they meet along a ridge, as a carpenter builds them;
+   * from `MANSARD` on, the steep part stops under a second roof, much flatter. Banks of earth and lawns stay level.
+   */
   hip(x: number, y: number, z: number, w: number, h: number, d: number, c: C, top = 0.6) {
-    const g = new T.CylinderGeometry(top * Math.SQRT1_2, Math.SQRT1_2, h, 4, 1);
-    g.rotateY(Math.PI / 4);
-    g.scale(w, 1, d);
-    g.translate(x, y + h / 2, z);
+    const level = MATS[c] === 9 || grassy(c),
+      [a, b] = [w / 2, d / 2],
+      least = Math.min(a, b),
+      cut = level || top >= MANSARD,
+      into = level ? 0 : cut ? least * (1 - top) : least,
+      [A, B] = level ? [a * top, b * top] : [a - into, b - into],
+      p: number[] = [],
+      ring = (u: number, v: number, Y: number) => [
+        [x - u, Y, z + v],
+        [x + u, Y, z + v],
+        [x + u, Y, z - v],
+        [x - u, Y, z - v],
+      ],
+      slopes = (l: number[][], m: number[][]) => {
+        for (let i = 0; i < 4; i++) {
+          const j = (i + 1) % 4;
+          // Where the slopes meet, a side is a triangle.
+          for (const t of [
+            [l[i], l[j], m[j]],
+            [l[i], m[j], m[i]],
+          ])
+            if (t.every((q, k) => t.every((o, n) => k === n || q.some((v, e) => Math.abs(v - o[e]) > 1e-5))))
+              p.push(...t.flat());
+        }
+      },
+      up = ring(A, B, y + h);
+    slopes(ring(a, b, y), up);
+    if (level) p.push(...up[0], ...up[1], ...up[2], ...up[0], ...up[2], ...up[3]);
+    else if (cut) {
+      const m = Math.min(A, B);
+      slopes(up, ring(A - m, B - m, y + h + m * CAP));
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+    g.setAttribute('normal', new T.Float32BufferAttribute(p, 3));
     return this.add(g, c);
   }
   /** Rows of windows on all four facades. */

@@ -4232,7 +4232,7 @@
   ", {0} mort{1}": ", {0} dead",
   ", {0} arrestations": ", {0} arrests",
   "Descente ratée à {0}": "Botched raid in {0}",
-  "Opération coup de poing à {0} : {1} vacille": "Crackdown in {0}: {1} is reeling",
+  "Opération coup de poing à {0} : coup dur pour {1}": "Crackdown in {0}: a heavy blow to {1}",
   "{0} rackette les commerçants": "{0} is shaking down shopkeepers",
   "la justice a réuni les preuves de corruption": "the courts have gathered evidence of corruption",
   "Affaire de corruption à {0} : {1} éclaboussé·e": "Corruption scandal in {0}: {1} implicated",
