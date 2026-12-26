@@ -1,7 +1,7 @@
 /** Buildings added in 0.3, construction sites, animals and rescue vehicles. Same kit as models.ts. */
 
 import * as T from 'three';
-import { cop, engine, utility } from './fleet.ts';
+import { cop, engine, finely, utility } from './fleet.ts';
 import { rod } from './forge.ts';
 import type { Kit } from './models.ts';
 
@@ -490,21 +490,21 @@ export function site(k: Kit, size: number) {
 export function moving(q: Kit, k: string): boolean {
   switch (k) {
     case 'truck':
-      engine(q);
+      finely(() => engine(q));
       break;
     case 'ambulance':
-      utility(q, 0, 0, 0, 0.27, '#ffffff', '#d6453a', true);
+      finely(() => utility(q, 0, 0, 0, 0.27, '#ffffff', '#d6453a', true));
       break;
     case 'van':
       // White with an orange band, a ladder on the roof and an amber lamp.
-      utility(q, 0, 0, 0, 0.29, '#ffffff', '#ee8b22', false);
+      finely(() => utility(q, 0, 0, 0, 0.29, '#ffffff', '#ee8b22', false));
       for (const s of [-1, 1]) q.box(s * 0.022, 0.153, -0.035, 0.005, 0.005, 0.2, '#c9cfd3');
       for (let i = 0; i < 9; i++) q.box(0, 0.154, -0.128 + i * 0.0232, 0.044, 0.003, 0.004, '#c9cfd3');
       for (const z of [-0.1, 0.03]) q.box(0, 0.147, z, 0.1, 0.006, 0.006, '#3a3f45');
       q.cyl(0.036, 0.147, 0.062, 0.009, 0.008, 0.013, '#ff9a2e', 16, 0.8);
       break;
     case 'patrol':
-      cop(q);
+      finely(() => cop(q));
       break;
     case 'plow':
       q.box(0, 0.035, -0.05, 0.14, 0.09, 0.24, '#f2b43c')

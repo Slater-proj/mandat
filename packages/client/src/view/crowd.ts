@@ -663,7 +663,9 @@ export class Crowd {
         s.m,
       ),
       p = new T.Vector3(0, look.tall - 2, z + 1.5).applyMatrix4(bone);
-    return { x: p.x, y: p.y, z: p.z, size: s.big / TALL, q: new T.Quaternion().setFromRotationMatrix(bone) };
+    // Bones carry the scale of a body: what is left without it is a rotation.
+    const q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().extractRotation(bone));
+    return { x: p.x, y: p.y, z: p.z, size: s.big / TALL, q };
   }
   /** Share of a turn of the pedals somebody in the saddle has done: what they push turns with their feet. */
   stroke(key: number): number {

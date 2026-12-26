@@ -1017,13 +1017,13 @@ export class View {
     if (!close) return;
     // One new model per picture at most: nobody feels it.
     for (let i = 1; i < this.actors.length; i++) {
-      if (!n[i] || i === 2) continue;
+      if (!n[i]) continue;
       const kind = i === 1 ? 'sedan' : i === 5 ? 'volt' : FLEET[i - 5],
         rest = i >= this.idle,
         two = i === 3 || i === this.idle ? bike : i === 4 || i === this.idle + 1 ? moto : null;
       if (this.dressed[i]) this.actors[i].geometry = this.dressed[i]!;
       else {
-        this.actors[i].geometry = this.dressed[i] = two ? two(rest) : vehicle(kind, true);
+        this.actors[i].geometry = this.dressed[i] = i === 2 ? bus(true) : two ? two(rest) : vehicle(kind, true);
         return;
       }
     }

@@ -65,7 +65,7 @@ export function helmet(full: boolean) {
     vent = (i: number, j: number) => i > 1 && i < n - 2 && i % 3 !== 2 && j > 1 && j < m - 2 && Math.abs(j - 6.5) > 0.6,
     rows = Array.from({ length: n + 1 }, (_, i) =>
       Array.from({ length: m + 1 }, (_, j): P3 => {
-        const u = (0.5 - i / n) * 3.3,
+        const u = (i / n - 0.5) * 3.3,
           v = (0.5 - j / m) * Math.PI,
           deep = i % 3 === 1 && j > 1 && j < m - 1 && i > 1 && i < n - 1 ? 0.95 : 1;
         return [

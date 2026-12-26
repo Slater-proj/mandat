@@ -1,16 +1,21 @@
 /**
- * Bodies of cars, vans, buses and cabs. The side view of fleet.ts says what the car is; here the metal is bent over it:
- * rounded flanks, domed roof, arches above the wheels. When the view is low enough to tell, tyres with real rims and what
- * the eye looks for on a car, handles, plates, mirrors, grille.
+ * Cars, vans, buses and cabs. The side view of fleet.ts says what the vehicle is; loft.ts bends one sheet of metal over it.
+ * Here are its proportions, its glass, its lamps and its wheels. `close`: with everything one sees from the pavement;
+ * otherwise the same lines with fewer stations, by the hundred.
  */
 import * as T from 'three';
-import { type P3, skin } from './forge.ts';
+import type { Cover } from './forge.ts';
+import { girth, type Hull, loft, type Outline, type Patch, round, spin, well } from './loft.ts';
 import type { Kit } from './models.ts';
 
-const GLASS = '#22303c',
+const GLASS = '#1d2831',
+  SEAL = '#15181c',
   TYRE = '#1b1d21',
-  DARK = '#2b2f35',
-  RIM = '#b4bbc0';
+  DARK = '#24272c',
+  RIM = '#b4bbc0',
+  PAINT = '#ffffff',
+  WARM = '#c3ced4',
+  RED = '#d8281f';
 export type Side = [z: number, y: number][];
 export interface Shape {
   body: Side;
@@ -33,67 +38,287 @@ export function crest(side: Side, z: number) {
     }
   return l[l.length - 1][1];
 }
-const place = (g: T.BufferGeometry, x: number, y: number, z: number) => g.translate(x, y, z);
-/** Tyre with a shoulder, a dished rim and its five spokes. `w`: middle of the tyre from the axis of the car. */
+/** Tyre with its shoulders, a deep rim, the brake behind five double spokes. `w`: middle of the tyre from the axis of the car. */
 export function wheel(k: Kit, w: number, z: number, r: number, wide = 0.02) {
-  const s = Math.sign(w),
-    turn = (g: T.BufferGeometry, x: number) => place(g.rotateZ((-s * Math.PI) / 2), x, r, z);
-  k.add(turn(new T.CylinderGeometry(r, r, wide * 0.8, 20, 1, true), w), TYRE);
-  k.add(turn(new T.CylinderGeometry(r * 0.88, r, wide * 0.1, 20, 1, true), w + s * wide * 0.45), TYRE);
-  k.add(turn(new T.RingGeometry(r * 0.64, r * 0.88, 20).rotateX(-Math.PI / 2), w + s * wide * 0.5), TYRE);
-  // The rim: a bright lip, a dark hollow, spokes and a hub.
-  k.add(turn(new T.RingGeometry(r * 0.58, r * 0.66, 20).rotateX(-Math.PI / 2), w + s * wide * 0.52), RIM);
-  k.add(turn(new T.CircleGeometry(r * 0.6, 20).rotateX(-Math.PI / 2), w + s * wide * 0.3), DARK);
-  for (let i = 0; i < 5; i++) {
-    const g = new T.BoxGeometry(0.002, r * 0.5, r * 0.15);
-    g.translate(0, r * 0.32, 0);
-    g.rotateX((i * Math.PI * 2) / 5);
-    k.add(place(g, w + s * wide * 0.44, r, z), RIM);
+  const s = Math.sign(w) as 1 | -1,
+    h = wide / 2,
+    at = (q: number, o: number, c?: Cover) => ({ at: [r * q, h * o] as [number, number], c });
+  spin(
+    k,
+    ...([w, r, z, s] as const),
+    [
+      at(0.55, -0.9),
+      at(0.92, -1, TYRE),
+      at(1, -0.74, TYRE),
+      at(1, 0.74, TYRE),
+      at(0.95, 0.96, TYRE),
+      at(0.84, 1.02, TYRE),
+      at(0.72, 0.92, TYRE),
+      at(0.7, 0.98, RIM),
+      at(0.65, 0.96, RIM),
+      at(0.61, 0.3, '#6d757b'),
+      at(0.5, 0.05, DARK),
+      at(0.48, 0.14, '#8a9196'),
+      at(0.2, 0.14, '#8a9196'),
+    ],
+    26,
+  );
+  spin(k, w, r, z, s, [at(0.19, 0.1), at(0.17, 0.84, RIM), at(0.09, 0.9, RIM), at(0, 0.9, DARK)], 12);
+  for (let i = 0; i < 10; i++) {
+    // Two by two, from the hub to the lip.
+    const a = (Math.floor(i / 2) * Math.PI * 2) / 5 + (i % 2 ? 0.16 : -0.16),
+      g = new T.BoxGeometry(wide * 0.11, r * 0.52, r * 0.085);
+    g.translate(0, r * 0.41, 0);
+    g.rotateZ(s * -0.03);
+    g.rotateX(a);
+    k.add(g.translate(w + s * h * 0.8, r, z), RIM);
   }
-  k.add(turn(new T.CylinderGeometry(r * 0.13, r * 0.16, 0.003, 10), w + s * wide * 0.47), RIM);
 }
 /** The same wheel seen from above the roofs: tyre, wall, rim. */
-export function disc(k: Kit, w: number, z: number, r: number, wide = 0.02, seg = 14) {
-  const s = Math.sign(w),
-    turn = (g: T.BufferGeometry, x: number) => place(g.rotateZ((-s * Math.PI) / 2), x, r, z);
-  k.add(turn(new T.CylinderGeometry(r, r, wide, seg), w), TYRE);
-  k.add(turn(new T.CircleGeometry(r * 0.62, seg).rotateX(-Math.PI / 2), w + s * wide * 0.53), RIM);
-}
-interface Face {
-  h: number;
-  front: number;
-  back: number;
-  sill: number;
-  belt: number;
-  mirror: number;
-  shine: boolean;
-}
-function far(k: Kit, s: Shape, { h, front, back, sill, belt, mirror, shine }: Face) {
-  const fy = crest(s.body, front - 0.004),
-    by = crest(s.body, back + 0.004),
-    wide = s.volt ? h * 1.5 : 0.028;
-  for (const q of s.volt ? [0] : [-1, 1])
-    k.box(q * h * 0.7, fy - 0.0125, front - 0.001, wide, s.volt ? 0.004 : 0.01, 0.006, '#fff3c4', shine ? 1 : 0).box(
-      q * h * 0.71,
-      by - 0.019,
-      back + 0.001,
-      s.volt ? wide : 0.023,
-      s.volt ? 0.004 : 0.013,
-      0.006,
-      '#e0352b',
-      shine ? 0.8 : 0,
-    );
-  for (const q of [-1, 1]) k.box(q * (h + 0.004), belt + 0.003, mirror, 0.02, 0.009, 0.008, '#ffffff');
-  k.box(0, sill + 0.001, front - 0.001, h * 1.5, 0.007, 0.01, DARK).box(
-    0,
-    sill + 0.001,
-    back + 0.001,
-    h * 1.5,
-    0.007,
-    0.01,
-    DARK,
+export function disc(k: Kit, w: number, z: number, r: number, wide = 0.02, seg = 12) {
+  const h = wide / 2;
+  spin(
+    k,
+    ...([w, r, z, Math.sign(w) as 1 | -1] as const),
+    [
+      { at: [r, -h] },
+      { at: [r, h * 0.8], c: TYRE },
+      { at: [r * 0.7, h], c: TYRE },
+      { at: [r * 0.62, h * 0.5], c: '#8d959a' },
+      { at: [0, h * 0.7], c: '#8d959a' },
+    ],
+    seg,
   );
-  if (!s.volt) k.box(0, fy - 0.013, front + 0.001, h * 0.72, 0.0075, 0.005, '#17191d');
+}
+/** Plate at the front or at the back, with the strokes of its number. */
+export function plate(k: Kit, y: number, z: number, way: 1 | -1) {
+  k.box(0, y, z, 0.036, 0.0084, 0.0016, '#f3f3ee').box(-0.0165, y, z + way * 0.0006, 0.003, 0.0084, 0.0016, '#2b57a8');
+  for (let i = 0; i < 6; i++) k.box(-0.01 + i * 0.0044, y + 0.002, z + way * 0.0007, 0.0026, 0.0044, 0.0016, DARK);
+}
+/** Stations along the flank that follow the edge of the arches: just before each, then round it. */
+function rounds(wheels: number[], R: number, close: boolean) {
+  const n = close ? 10 : 5;
+  return wheels.flatMap((z) => [
+    z - R - 0.0004,
+    z + R + 0.0004,
+    ...Array.from({ length: n + 1 }, (_, i) => z - Math.cos((i / n) * Math.PI) * R),
+  ]);
+}
+/** Lowest edge of a flank: the sill, and the arches above the wheels. */
+const edge = (wheels: number[], r: number, R: number, sill: number) => (z: number) => {
+  const d = Math.min(...wheels.map((w) => Math.abs(z - w)));
+  return d <= R + 1e-6 ? r + Math.sqrt(Math.max(0, R * R - d * d)) : sill;
+};
+const swell = (wheels: number[], r: number, R: number, most: number) => (z: number, y: number) =>
+  most * Math.max(...wheels.map((w) => Math.exp(-(Math.max(0, Math.hypot(z - w, y - r) - R) / 0.0055))));
+const mix = (v: number, lo: number, hi: number) => lo + (hi - lo) * v;
+/** Vault above each wheel, and the wheel itself with its face just inside the metal. */
+function axles(
+  k: Kit,
+  flank: number,
+  wide: (z: number) => number,
+  wheels: number[],
+  r: number,
+  R: number,
+  sill: number,
+  close: boolean,
+) {
+  for (const z of wheels)
+    for (const s of [-1, 1]) {
+      well(k, (q) => wide(q) - 0.0006, s as 1 | -1, z, r, R, sill, 0.024, close ? 12 : 6);
+      if (close) wheel(k, s * (flank - 0.0125), z, r);
+      else disc(k, s * (flank - 0.0125), z, r);
+    }
+}
+/** Where one flank ends and the next begins: two stations as close as the edges of two doors. */
+const gap = (z: number, w = 0.00055) => [z - w, z + w];
+const inside = (z: number, l: number[], w = 0.0008) => l.some((q) => Math.abs(q - z) < w);
+
+/** The whole car. `shine`: its lamps are lit at night. */
+export function bend(k: Kit, s: Shape, shine = true, close = true) {
+  const h = s.half ?? 0.063,
+    r = s.r ?? 0.0245,
+    R = r * 1.14,
+    zs = s.body.map((q) => q[0]),
+    [back, front] = [Math.min(...zs), Math.max(...zs)],
+    sill = Math.min(...s.body.map((q) => q[1])) * 0.8,
+    [t0, t1, top] = s.roof,
+    [b0, b1] = [s.glass[0][0], s.glass[s.glass.length - 1][0]],
+    smooth = (z: number) => (crest(s.body, z - 0.007) + crest(s.body, z) * 2 + crest(s.body, z + 0.007)) / 4,
+    // Doors: at the foot of the windscreen, between the seats, behind the back ones when there are any.
+    doors = [b1 - 0.012, mix(0.44, t0, t1), t0 + (b0 - t0) * 0.15].filter(
+      (z, i, l) => (z > s.wheels[0] + R * 1.05 || i < 2) && (!i || l[i - 1] - z > 0.03),
+    ),
+    glow = (c: string, n: number): Cover => [c, shine ? n : 0],
+    share: [number, number][] = close
+      ? [
+          [0, 0.004],
+          [0.09, 0.0022],
+          [0.13, 0.0008],
+          [0.34, 0],
+          [0.52, 0],
+          [0.6, 0.0001],
+          [0.64, 0.0012],
+          [0.76, 0.0014],
+          [0.84, 0.0022],
+          [0.93, 0.0042],
+          [1, 0.0085],
+        ]
+      : [
+          [0, 0.0034],
+          [0.12, 0.0008],
+          [0.6, 0],
+          [0.84, 0.002],
+          [1, 0.0075],
+        ],
+    at = (y: number) => share.findIndex(([v]) => v >= y - 1e-6),
+    // Levels of the lamps, of the grille, of the dark mouth under the plate.
+    [lo, hi] = close ? (s.volt ? [at(0.76), at(0.84)] : [at(0.6), at(0.84)]) : [at(0.6), at(0.84)],
+    skirt = close ? at(0.13) : 1;
+  const body: Hull = {
+    outline: () => ({ back, front, half: h }),
+    corner: h * 0.36,
+    bow: [0.011, 0.006],
+    still: [back, front],
+    levels: share.map(([v, inset]) => ({ y: (t: number) => sill + (t - sill) * v, inset })),
+    low: edge(s.wheels, r, R, sill),
+    top: smooth,
+    crown: 0.0045,
+    across: close ? [0.74, 0.62, 0, -0.62, -0.74] : [0.6, -0.6],
+    flare: swell(s.wheels, r, R, 0.0026),
+    paint: (p: Patch) => {
+      const nose = p.k === 'front' || p.k === 'fore',
+        tail = p.k === 'back' || p.k === 'aft',
+        turn = p.k === 'fore' || p.k === 'aft' ? p.a : 0;
+      if (p.level < skirt) return DARK;
+      if (nose && p.level >= lo && p.level < hi) {
+        if (s.volt ? turn < 60 : p.u > 0.6 && turn < 58) return glow(WARM, 0.9);
+        if (!s.volt && p.k === 'front') return SEAL;
+      }
+      if (tail && p.level >= lo && p.level < hi && (s.volt || p.u > 0.55) && turn < 66) return glow(RED, 0.7);
+      if (
+        nose &&
+        !s.volt &&
+        p.k === 'front' &&
+        p.level >= skirt &&
+        p.y < sill + (smooth(front) - sill) * 0.34 &&
+        p.u < 0.8
+      )
+        return SEAL;
+      if (close && p.k === 'side' && inside(p.z, doors) && p.level >= skirt && p.level < share.length - 1) return SEAL;
+      return PAINT;
+    },
+    // Nobody sees the metal under the cabin.
+    lid: (z, x) => {
+      if (z < b1 - 0.012 && z > b0 + 0.012) return null;
+      return close && z > b1 && z < b1 + 0.0085 && Math.abs(x) < 0.7 ? SEAL : PAINT;
+    },
+  };
+  const sides = [
+    ...rounds(s.wheels, R, close),
+    ...(close
+      ? [...doors.flatMap((z) => gap(z)), b1 + 0.008, b1, 0, 0.03, -0.03, front - 0.04, back + 0.04]
+      : [b1, b0]),
+    b1 - 0.012,
+    b0 + 0.012,
+  ];
+  loft(
+    k,
+    body,
+    round(close ? [0, 0.3, 0.6, 0.8, 1] : [0, 0.6, 1], close ? [16, 36, 56, 74] : [30, 60], sides, body, 0),
+  );
+  axles(k, h, girth(body, 0), s.wheels, r, R, sill, close);
+  k.box(0, sill * 0.9, 0, h * 2 - 0.05, 0.012, front - back - 0.02, DARK);
+  // The cabin: glass between dark pillars, leaning in towards a domed roof.
+  const belt = Math.min(smooth(b0), smooth(b1), s.glass[0][1]) - 0.002,
+    up = (v: number) => () => mix(v, belt, top),
+    cabin: Hull = {
+      outline: (y): Outline => {
+        const v = (y - belt) / (top - belt);
+        return { back: mix(v, b0, t0), front: mix(v, b1, t1), half: h * mix(v, 0.905, 0.735) };
+      },
+      corner: h * 0.3,
+      bow: [0.011, 0.007],
+      still: [mix(0.42, t0, t1), mix(0.46, t0, t1)],
+      levels: (close
+        ? [
+            [0, 0],
+            [0.1, -0.0006],
+            [0.45, -0.0022],
+            [0.84, -0.0008],
+            [0.89, 0],
+            [0.95, 0.0015],
+            [1, 0.006],
+          ]
+        : [
+            [0, 0],
+            [0.12, -0.001],
+            [0.86, 0],
+            [1, 0.005],
+          ]
+      ).map(([v, inset]) => ({ y: up(v), inset })),
+      low: () => belt,
+      top: () => top,
+      crown: 0.0045,
+      across: close ? [0.6, 0, -0.6] : [0],
+      paint: (p) => {
+        const roof = close ? 4 : 2,
+          pillar = (p.k === 'fore' || p.k === 'aft') && p.a > 26;
+        if (p.level >= roof) return PAINT;
+        if (p.level === 0) return close ? SEAL : PAINT;
+        if (pillar) return p.k === 'aft' || p.a > 60 || !close ? PAINT : SEAL;
+        if (p.k === 'side' && (inside(p.z, [mix(0.44, t0, t1)], 0.004) || (close && p.level === 3))) return SEAL;
+        return GLASS;
+      },
+      lid: (z) => (s.volt && z > t0 + 0.008 && z < t1 - 0.01 ? '#1c2730' : PAINT),
+    };
+  loft(
+    k,
+    cabin,
+    round(
+      close ? [0, 0.5, 1] : [0, 1],
+      close ? [15, 38, 66] : [40],
+      [mix(0.42, t0, t1), mix(0.46, t0, t1), t0 + 0.01, t1 - 0.012],
+      cabin,
+      belt,
+    ),
+  );
+  // Mirrors, seen from anywhere.
+  const mz = b1 - 0.02;
+  for (const q of [-1, 1]) {
+    if (!close) {
+      k.box(q * (h + 0.003), belt + 0.003, mz, 0.013, 0.0075, 0.006, PAINT);
+      continue;
+    }
+    const g = new T.SphereGeometry(1, 10, 8);
+    g.scale(0.0072, 0.0052, 0.0062);
+    g.userData.round = true;
+    k.add(g.translate(q * (h + 0.0068), belt + 0.0088, mz + 0.001), PAINT);
+    k.box(q * (h + 0.0066), belt + 0.0054, mz - 0.0046, 0.0115, 0.0068, 0.001, '#9fb2bd');
+    k.box(q * (h - 0.0005), belt + 0.0035, mz + 0.001, 0.011, 0.003, 0.004, SEAL);
+    // Handles sit in the crease of the doors.
+    for (const z of doors.slice(0, 2))
+      k.box(q * (h - 0.0002), sill + (smooth(z) - sill) * 0.72, z - 0.017, 0.0024, 0.0022, 0.0125, RIM);
+  }
+  const face = smooth(front),
+    rear = smooth(back),
+    nose = front + 0.0004,
+    tail = back - 0.0004;
+  if (!close) return;
+  plate(k, sill + (face - sill) * 0.4, nose, 1);
+  plate(k, sill + (rear - sill) * 0.36, tail, -1);
+  if (!s.volt) {
+    // Slats of the grille, and the badge on it.
+    for (const v of [0.66, 0.73, 0.8])
+      k.box(0, sill + (face - sill) * v, front - 0.0024, h * 0.72, 0.0008, 0.0024, RIM);
+    k.box(0, sill + (face - sill) * 0.7, nose, 0.006, 0.0044, 0.0014, RIM);
+    const pipe = new T.CylinderGeometry(0.003, 0.003, 0.014, 10, 1, true);
+    k.add(pipe.rotateX(Math.PI / 2).translate(h * 0.55, sill + 0.001, back + 0.004), RIM);
+  }
+  k.box(0, sill + (rear - sill) * 0.78, tail + 0.0002, 0.007, 0.0034, 0.0012, RIM);
+  // Wipers at rest, and the aerial.
+  for (const q of [-1, 1]) k.box(q * h * 0.3 - 0.006, belt + 0.0062, b1 + 0.0055, 0.034, 0.0011, 0.0014, SEAL, 0, 0.12);
+  k.box(0, top + 0.0042, t0 + 0.012, 0.002, 0.0044, 0.009, SEAL);
 }
 /** One volume from bumper to bumper: vans, buses, cabs of lorries. */
 export interface Pod {
@@ -104,271 +329,109 @@ export interface Pod {
   /** Where the side windows begin and end in height. */
   belt: number;
   lintel: number;
-  /** Side windows, and the windscreen, along z. */
+  /** Side windows behind the first door, along z. */
   panes: Side;
-  screen: [number, number];
+  /** Back edge of the first door. */
+  door: number;
+  /** Foot of the windscreen. */
+  screen: number;
   paint: string;
   roof?: string;
   /** Glass at the back too. */
   rear?: boolean;
+  /** Wheels whose arches are cut out of the flank, and their radius. */
+  wheels: number[];
+  r: number;
+  /** Heights between which the lamps are, front and back. Nothing at the back of a cab. */
+  lamps: [number, number];
+  tail?: [number, number];
 }
 export function pod(k: Kit, p: Pod, close = false) {
   const from = p.top[0][0],
     to = p.top[p.top.length - 1][0],
     high = Math.max(...p.top.map((q) => q[1])),
-    line = (z: number) => {
-      for (let i = 1; i < p.top.length; i++)
-        if (z <= p.top[i][0]) {
-          const [a, b] = [p.top[i - 1], p.top[i]];
-          return a[1] + ((b[1] - a[1]) * (z - a[0])) / (b[0] - a[0] || 1);
+    slope = p.top.slice(p.top.findLastIndex((q) => q[1] > high - 1e-6)),
+    // How far forward the front reaches at a height.
+    reach = (y: number) => {
+      for (let i = 1; i < slope.length; i++)
+        if (y >= slope[i][1]) {
+          const [a, b] = [slope[i - 1], slope[i]];
+          return a[0] + ((b[0] - a[0]) * (Math.min(y, a[1]) - a[1])) / (b[1] - a[1] || 1);
         }
-      return p.top[p.top.length - 1][1];
+      return to;
     },
-    plan = (z: number) =>
-      1 - 0.14 * Math.max(0, 1 - (to - z) / 0.05) ** 2.6 - 0.05 * Math.max(0, 1 - (z - from) / 0.014) ** 2,
-    cuts = new Set<number>([
-      from,
-      from + 0.005,
-      from + 0.014,
-      ...p.top.map((q) => q[0]),
-      ...p.screen,
-      ...p.panes.flat(),
-    ]);
-  for (const e of close ? [0.046, 0.034, 0.024, 0.016, 0.009, 0.004, 0.0015] : [0.03, 0.012, 0.003]) cuts.add(to - e);
-  const zs = [...cuts].filter((z) => z >= from && z <= to).sort((a, b) => a - b),
-    r = high - p.lintel,
-    half: [number, number][] = [
-      [0, p.sill],
-      [0.94, p.sill],
-      [1, p.sill + 0.012],
-      [1, (p.sill + p.belt) / 2 + 0.006],
-      [0.997, p.belt],
-      [0.965, p.lintel],
-      ...((close
-        ? [
-            [0.93, p.lintel + r * 0.45],
-            [0.84, p.lintel + r * 0.8],
-            [0.66, high - r * 0.04],
-          ]
-        : [[0.86, p.lintel + r * 0.75]]) as [number, number][]),
-      [0, high + 0.002],
-    ],
-    n = half.length - 1,
-    ring = [...half.map(([x, y]) => [-x, y]), ...half.slice(0, -1).reverse()],
-    rows = zs.map((z) => {
-      const w = p.half * plan(z),
-        top = line(z);
-      return ring.map(([x, y]) => [x * w, Math.min(y, top + (1 - Math.abs(x)) * 0.003), z] as P3);
-    });
-  skin(k, rows, (i, j) => {
-    const z = (zs[i] + zs[i + 1]) / 2,
-      at = j < n ? j : 2 * n - 1 - j;
-    if (z > p.screen[0] && z < p.screen[1] && at >= 5) return GLASS;
-    if (at === 4 && p.panes.some(([a, b]) => z > a && z < b)) return GLASS;
-    return at >= 5 && p.roof ? p.roof : p.paint;
-  });
-  for (const front of [false, true]) {
-    const row = rows[front ? rows.length - 1 : 0],
-      z = row[0][2],
-      y = (p.sill + (front ? line(to) : high)) / 2,
-      hub = row.map(() => [0, y, z] as P3);
-    skin(k, front ? [row, hub] : [hub, row], () => p.paint);
-  }
-  if (p.rear) k.box(0, p.belt, from - 0.0005, p.half * 1.6, p.lintel - p.belt, 0.002, GLASS);
-}
-/** Dark arch above a wheel with its lip in the colour of the car, `x` just outside the flank. */
-export function arch(k: Kit, x: number, z: number, r: number, lip = '#ffffff') {
-  const s = Math.sign(x),
-    R = r * 1.2;
-  const side = (g: T.BufferGeometry, off: number) => place(g.rotateY((s * Math.PI) / 2), x + s * off, r, z);
-  k.add(side(new T.CircleGeometry(R, 16, 0, Math.PI), 0.0002), '#14161a');
-  k.add(side(new T.RingGeometry(R, R * 1.1, 16, 1, 0, Math.PI), 0.0009), lip);
-}
-/** Plate at the front or at the back, with the strokes of its number. */
-export function plate(k: Kit, y: number, z: number, way: 1 | -1) {
-  k.box(0, y, z, 0.034, 0.008, 0.002, '#f3f3ee').box(-0.0155, y, z + way * 0.0006, 0.003, 0.008, 0.002, '#2b57a8');
-  for (let i = 0; i < 6; i++) k.box(-0.009 + i * 0.0042, y + 0.002, z + way * 0.0007, 0.0026, 0.004, 0.002, DARK);
-}
-/** The whole car. `shine`: its lamps are lit at night. */
-/** `close`: with everything one sees from the pavement. Otherwise the same lines with fewer stations, by the hundred. */
-export function bend(k: Kit, s: Shape, shine = true, close = true) {
-  const h = s.half ?? 0.063,
-    r = s.r ?? 0.024,
-    zs = s.body.map((q) => q[0]),
-    [back, front] = [Math.min(...zs), Math.max(...zs)],
-    sill = Math.min(...s.body.map((q) => q[1])),
-    long = front - back,
-    N = close ? 26 : 13,
-    top = s.roof[2],
-    // Seen from above the nose and the tail are rounded.
-    plan = (z: number) => {
-      const u = Math.abs((z - (front + back) / 2) / (long / 2));
-      return 1 - 0.17 * u ** 7 - 0.03 * u * u;
-    };
-  // Lower body, station after station: up one flank, over the bonnet, down the other.
-  const rows: P3[][] = [];
-  for (let i = 0; i <= N; i++) {
-    const t = i / N,
-      // Closer together at both ends, where it curves.
-      z = back + long * (t - Math.sin(t * Math.PI * 2) * 0.085),
-      end = Math.min(1, Math.min(z - back, front - z) / 0.01),
-      y = crest(s.body, z) - (1 - Math.sqrt(1 - (1 - end) ** 2)) * 0.006,
-      w = h * plan(z),
-      row: P3[] = [];
-    const half: [number, number][] = [
-      [0.95, 0],
-      [0.995, 0.18],
-      [1.015, 0.45],
-      [1.01, 0.66],
-      [0.985, 0.86],
-      [0.93, 0.975],
-      [0.8, 1.015],
-      [0.42, 1.045],
-      [0, 1.055],
-    ];
-    if (!close) half.splice(1, half.length - 2, [1.012, 0.4], [0.985, 0.86], [0.8, 1.015]);
-    for (const [x, v] of half) row.push([-x * w, sill + (y - sill) * v, z]);
-    for (const [x, v] of half.slice(0, -1).reverse()) row.push([x * w, sill + (y - sill) * v, z]);
-    rows.push(row);
-  }
-  skin(k, rows, () => '#ffffff');
-  // The nose and the tail close the shell.
-  for (const [row, way] of [
-    [rows[0], -1],
-    [rows[N], 1],
-  ] as const) {
-    const mid = (p: P3): P3 => [p[0] * 0.5, sill + (p[1] - sill) * 0.6 + 0.004, p[2] + way * 0.004],
-      all = way > 0 ? [row, row.map(mid)] : [row.map(mid), row];
-    skin(k, all, () => '#ffffff');
-    const inner = row.map(mid),
-      l = inner.length,
-      fold: P3[][] = [inner.slice(0, (l + 1) / 2), inner.slice((l - 1) / 2).reverse()];
-    skin(k, way > 0 ? fold : fold.reverse(), () => '#ffffff');
-  }
-  k.box(0, 0.013, 0, h * 1.9, 0.012, long * 0.94, DARK);
-  // Cabin: from the belt to the roof, glass between painted pillars.
-  const [b0, b1] = [s.glass[0][0], s.glass[s.glass.length - 1][0]],
-    [t0, t1] = [s.roof[0], s.roof[1]],
-    belt = Math.min(crest(s.body, b0), crest(s.body, b1), s.glass[0][1]) - 0.003,
-    mix = (v: number, lo: number, hi: number) => lo + (hi - lo) * v,
-    // Edges of the pillars, from the rear window to the windscreen.
-    cuts = [0, 0.09, 0.15, 0.42, 0.45, 0.86, 0.9, 1],
-    ups = close ? [0, 0.12, 0.5, 0.88, 1] : [0, 0.12, 0.88, 1];
-  for (const q of [-1, 1]) {
-    const wall = ups.map((v) =>
-      cuts.map((u): P3 => {
-        const bulge = Math.sin(v * Math.PI) * 0.003;
-        return [
-          q * (h * (0.93 - 0.2 * v) + bulge) * (1 - 0.05 * Math.abs(u * 2 - 1) ** 4),
-          belt + (top - belt) * v,
-          mix(u, mix(v, b0, t0), mix(v, b1, t1)),
-        ];
-      }),
-    );
-    if (q < 0) for (const l of wall) l.reverse();
-    const n = cuts.length - 2;
-    skin(k, wall, (i, j) => {
-      const c = q < 0 ? n - j : j;
-      return i === 0 || c === 0 || c === 3 || c === n || i === ups.length - 2 ? '#ffffff' : GLASS;
-    });
-  }
-  // Windscreen, rear window and roof in one sheet, domed.
-  const across = [1, 0.88, 0.45, 0, -0.45, -0.88, -1],
-    line: [z: number, y: number, w: number][] = [
-      [b1, belt, 0.93 * 0.95],
-      [b1 + (t1 - b1) * 0.14, belt + (top - belt) * 0.14, 0.9 * 0.95],
-      [b1 + (t1 - b1) * 0.86, belt + (top - belt) * 0.86, 0.76 * 0.95],
-      [t1, top, 0.73 * 0.95],
-      [t1 + (t0 - t1) * 0.2, top + 0.0035, 0.735],
-      [t1 + (t0 - t1) * 0.6, top + 0.0045, 0.735],
-      [t0, top, 0.73 * 0.95],
-      [b0 + (t0 - b0) * 0.84, belt + (top - belt) * 0.84, 0.76 * 0.95],
-      [b0 + (t0 - b0) * 0.24, belt + (top - belt) * 0.24, 0.88 * 0.95],
-      [b0, belt, 0.93 * 0.95],
-    ];
-  skin(
+    R = p.r * 1.14,
+    round_ = high - p.lintel,
+    half = (y: number) => p.half * (y < p.belt ? 1 : mix((y - p.belt) / (high - p.belt), 1, 0.95)),
+    ys = [
+      ...new Set([
+        p.sill,
+        p.sill + 0.007,
+        ...p.lamps,
+        ...(p.tail ?? []),
+        p.screen,
+        p.belt,
+        ...(close ? [(p.belt + p.lintel) / 2, p.belt + 0.002, p.lintel - 0.002] : []),
+        p.lintel,
+        p.lintel + round_ * 0.5,
+        ...(close ? [p.lintel + round_ * 0.8] : []),
+        high,
+      ]),
+    ].sort((a, b) => a - b),
+    span = (p.lintel - p.belt) / 2,
+    hull: Hull = {
+      outline: (y) => ({ back: from, front: reach(y), half: half(y) }),
+      corner: p.half * 0.3,
+      bow: [0.007, 0.002],
+      still: [from, p.door],
+      levels: ys.map((y) => ({
+        y: () => y,
+        inset: y === p.sill ? 0.003 : y <= p.lintel ? 0 : Math.min(1, (y - p.lintel) / round_) ** 2.4 * 0.012,
+      })),
+      low: edge(p.wheels, p.r, R, p.sill),
+      top: () => high,
+      crown: 0.003,
+      across: close ? [0.5, -0.5] : [0],
+      flare: swell(p.wheels, p.r, R, 0.002),
+      paint: (q) => {
+        const nose = q.k === 'front' || q.k === 'fore',
+          turn = q.k === 'fore' || q.k === 'aft' ? q.a : 0,
+          frame = close && (q.y < p.belt + 0.002 || q.y > p.lintel - 0.002);
+        if (q.y < p.sill + 0.007) return DARK;
+        if (nose && turn < 50 && q.y > p.screen && q.y < p.lintel) return GLASS;
+        if (nose && q.y > p.lamps[0] && q.y < p.lamps[1] && q.u > 0.62 && turn < 50) return [WARM, 0.9];
+        if (nose && q.k === 'front' && q.y > p.lamps[0] && q.y < p.lamps[1]) return SEAL;
+        if (p.tail && !nose && q.k !== 'side' && turn < 70 && q.y > p.tail[0] && q.y < p.tail[1] && q.u > 0.86)
+          return [RED, 0.7];
+        if (q.k === 'side' && q.y > p.belt && q.y < p.lintel) {
+          const l = [...p.panes, [p.door + 0.002, to] as [number, number]].find(([a, b]) => q.z > a && q.z < b);
+          if (l && (q.z < p.door || q.z < front - 0.004)) return frame ? SEAL : GLASS;
+        }
+        if (p.rear && (q.k === 'back' || (q.k === 'aft' && turn < 40)) && q.y > p.belt && q.y < p.lintel) return GLASS;
+        if (close && q.k === 'side' && inside(q.z, seams) && q.y < p.lintel + round_ * 0.4) return SEAL;
+        return q.y > p.lintel && p.roof ? p.roof : p.paint;
+      },
+      lid: () => p.roof ?? p.paint,
+    },
+    front = reach((p.belt + p.lintel) / 2) - hull.corner,
+    seams = [p.door, to - hull.corner - 0.012];
+  loft(
     k,
-    line.map(([z, y, w], i) => {
-      const out = i < 3 ? 1 : i > 6 ? -1 : 0;
-      return across.map(
-        (x): P3 => [x * h * w, y + (i > 2 && i < 7 ? (1 - x * x) * 0.004 : 0), z + out * (1 - x * x) * 0.007],
-      );
-    }),
-    (i, j) => ((i === 1 || i === 7) && j > 0 && j < across.length - 2 ? GLASS : '#ffffff'),
-  );
-  // Wheels, and the arches they turn in.
-  if (!close) for (const z of s.wheels) for (const q of [-1, 1]) disc(k, q * (h * 0.985 - 0.007), z, r);
-  else
-    for (const z of s.wheels)
-      for (const q of [-1, 1]) {
-        arch(k, q * h * 1.012 * plan(z), z, r);
-        wheel(k, q * (h * 0.985 - 0.007), z, r);
-      }
-  // From further away, what is left of a face: lamps, plates' bumpers, mirrors.
-  if (!close) return far(k, s, { h, front, back, sill, belt, mirror: b1 - 0.018, shine });
-  const doors = [t1 + (b1 - t1) * 0.55, t0 + (t1 - t0) * 0.42, t0 + (b0 - t0) * 0.1].filter(
-      (z) => z > s.wheels[0] + r * 1.25 || z > s.wheels[1],
+    hull,
+    round(
+      close ? [0, 0.4, 0.62, 0.88, 1] : [0, 0.62, 1],
+      close ? [22, 50, 72] : [45],
+      [
+        ...rounds(p.wheels, R, close),
+        ...p.panes.flat(),
+        ...(close ? seams.flatMap((z) => gap(z)) : []),
+        p.door + 0.002,
+        to - hull.corner - 0.004,
+      ],
+      hull,
+      p.sill,
     ),
-    tall = belt - sill;
-  for (const q of [-1, 1]) {
-    for (const z of doors) k.box(q * h * 1.004, sill + tall * 0.14, z, 0.0022, tall * 0.8, 0.0012, DARK);
-    k.box(q * h * 1.002, sill + tall * 0.1, 0, 0.003, 0.003, (s.wheels[1] - s.wheels[0]) * 0.62, DARK);
-    for (const z of doors.slice(0, 2)) k.box(q * h * 1.014, sill + tall * 0.72, z - 0.017, 0.003, 0.003, 0.012, RIM);
-    // Mirror on its arm.
-    const z = b1 - 0.018;
-    k.box(q * (h + 0.003), belt + 0.006, z, 0.009, 0.003, 0.004, DARK)
-      .box(q * (h + 0.0105), belt + 0.004, z, 0.011, 0.009, 0.008, '#ffffff')
-      .box(q * (h + 0.0105), belt + 0.0052, z - 0.0042, 0.009, 0.0066, 0.001, '#9fb2bd');
-  }
-  // Face: bumper, grille between the lamps, plate, badge. Then the back.
-  const fy = crest(s.body, front - 0.004),
-    by = crest(s.body, back + 0.004),
-    lamp = (x: number, y: number, z: number, wide: number, high: number, c: string, glow: number) => {
-      const g = new T.SphereGeometry(1, 10, 6);
-      g.scale(wide / 2, high / 2, 0.006);
-      k.add(place(g, x, y, z), c, shine ? glow : 0);
-    };
-  k.box(0, sill + 0.001, front - 0.002, h * 1.5, 0.007, 0.012, DARK);
-  if (s.volt) {
-    // The line of light follows the curve of the nose, and of the tail.
-    const M = 9;
-    for (const [z, y, c, glow] of [
-      [front, fy - 0.006, '#f2fbff', 1],
-      [back, by - 0.013, '#ff3b30', 0.9],
-    ] as const)
-      for (let i = 0; i < M; i++) {
-        const u = (i + 0.5) / M - 0.5,
-          way = Math.sign(z);
-        k.box(
-          u * h * 1.62,
-          y,
-          z + way * (0.0035 - 0.011 * (u * 2) ** 4),
-          (h * 1.66) / M,
-          0.0034,
-          0.003,
-          c,
-          shine ? glow : 0,
-          way * -0.55 * (u * 2) ** 3,
-        );
-      }
-    plate(k, sill + 0.0085, front + 0.005, 1);
-    k.box(0, sill + 0.001, back + 0.002, h * 1.5, 0.007, 0.012, DARK);
-    plate(k, sill + (by - sill) * 0.36, back - 0.005, -1);
-    // Glass all the way over the heads.
-    k.box(0, top + 0.0088, t0 + (t1 - t0) * 0.5, h * 1.02, 0.0012, (t1 - t0) * 0.78, '#1c2730');
-    return;
-  }
-  k.box(0, fy - 0.013, front + 0.0012, h * 0.72, 0.0075, 0.006, '#17191d');
-  for (let i = 0; i < 3; i++) k.box(0, fy - 0.0118 + i * 0.0024, front + 0.004, h * 0.7, 0.0008, 0.001, RIM);
-  k.box(0, fy - 0.0055, front + 0.0036, 0.007, 0.004, 0.002, RIM);
-  plate(k, sill + 0.0085, front + 0.005, 1);
-  k.box(0, sill + 0.001, back + 0.002, h * 1.5, 0.007, 0.012, DARK);
-  plate(k, sill + (by - sill) * 0.42, back - 0.005, -1);
-  for (const q of [-1, 1]) {
-    lamp(q * h * 0.7, fy - 0.0075, front - 0.0035, 0.03, 0.011, '#fff3c4', 1);
-    lamp(q * h * 0.72, by - 0.013, back + 0.0035, 0.024, 0.015, '#e0352b', 0.8);
-    k.box(q * h * 0.6, sill + 0.0035, front + 0.0045, 0.01, 0.004, 0.002, '#dfe5e8');
-  }
-  const pipe = new T.CylinderGeometry(0.0032, 0.0032, 0.014, 12);
-  k.add(place(pipe.rotateX(Math.PI / 2), h * 0.5, sill + 0.001, back - 0.001), RIM);
+  );
+  axles(k, p.half, girth(hull, p.sill), p.wheels, p.r, R, p.sill, close);
+  if (span <= 0) throw new Error('windows upside down');
 }

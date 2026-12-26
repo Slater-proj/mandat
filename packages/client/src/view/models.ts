@@ -7,7 +7,7 @@ import { beast } from './beasts.ts';
 import { boat } from './boats.ts';
 import { civic, faces } from './civic.ts';
 import { estate, hasPlan } from './estates.ts';
-import { coach, utility } from './fleet.ts';
+import { coach, finely, utility } from './fleet.ts';
 import { garden, SMALL } from './foliage.ts';
 import { hall } from './halls.ts';
 import { ride } from './leisure.ts';
@@ -1081,9 +1081,10 @@ export function blades() {
   }
   return k.build();
 }
-export function bus() {
+export function bus(close = false) {
   const k = new Kit();
-  coach(k);
+  if (close) finely(() => coach(k));
+  else coach(k);
   return k.build();
 }
 /** Height of one length of a crane's mast. */

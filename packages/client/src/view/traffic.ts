@@ -1464,15 +1464,30 @@ export class Traffic {
       at = near && near.left < 0.7 ? s.e + 1.3 : s.e + 0.55,
       // Those who drive badly do not bother to signal.
       side = v.j?.b ? 0 : kerb > 0.02 && !v.j?.rest ? (s.e < 1 ? -1 : 1) : signal(there(s.e - 0.1), there(at)),
-      half = v.len / 2 - 0.004,
-      wide = v.k === 4 ? 0.012 : v.k === 2 ? 0.066 : 0.05,
-      y = this.yDeck(x, z) + up + (v.k === 2 ? 0.055 : 0.052),
-      put = (f: number, r: number, c: string) =>
-        this.bulb(x + Math.sin(head) * f - Math.cos(head) * r, y, z + Math.cos(head) * f + Math.sin(head) * r, head, c);
-    if (s.brake > 0) for (const r of [-wide, wide]) put(-half, r, '#ff2a1c');
+      ground = this.yDeck(x, z) + up,
+      // Where the lamps of the model are: ahead, behind, sideways, and their height in front and behind.
+      [fore, aft, wide, y, tail] =
+        v.k === 4
+          ? [0.038, 0.057, 0.0129, 0.0614, 0.0614]
+          : v.k === 2
+            ? [0.236, 0.239, 0.058, 0.0455, 0.066]
+            : [v.len / 2 - 0.0085, v.len / 2 - 0.0085, 0.046, 0.04, 0.046],
+      size = v.k === 4 ? 0.34 : 0.62,
+      put = (f: number, r: number, h: number, c: string) =>
+        this.bulb(
+          x + Math.sin(head) * f - Math.cos(head) * r,
+          ground + h,
+          z + Math.cos(head) * f + Math.sin(head) * r,
+          head,
+          c,
+          size,
+          size * 0.75,
+        );
+    if (s.brake > 0)
+      for (const r of v.k === 4 ? [0] : [-wide, wide]) put(-aft - (v.k === 4 ? 0.007 : 0), r, tail, '#ff2a1c');
     if (side && (sec * 1.5 + h1(v.id + 1)) % 1 < 0.55) {
-      put(half, side * wide, '#ffa21a');
-      put(-half, side * wide * 1.12, '#ffa21a');
+      put(fore, side * wide, y, '#ffa21a');
+      put(-aft, side * wide, tail, '#ffa21a');
     }
   }
   /** Walkers look before they cross: lights on avenues, traffic elsewhere. Once on the crossing, cars wait for them. */

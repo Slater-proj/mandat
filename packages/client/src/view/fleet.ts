@@ -3,7 +3,7 @@
  * stations according to how close one looks. White takes the colour of the instance.
  */
 import * as T from 'three';
-import { arch, bend, disc, type Pod, plate, pod, type Shape, wheel } from './bodywork.ts';
+import { bend, disc, type Pod, plate, pod, type Shape, wheel } from './bodywork.ts';
 import { Kit } from './models.ts';
 
 const GLASS = '#22303c',
@@ -16,18 +16,19 @@ function wheels(k: Kit, w: number, z: number[], r: number) {
     for (const Z of z)
       for (const s of [-1, 1]) {
         wheel(k, s * (w - 0.001), Z, r);
-        arch(k, s * (w + 0.0065), Z, r, '#3a3f45');
       }
     return;
   }
   for (const Z of z) for (const s of [-1, 1]) disc(k, s * w, Z, r, 0.022);
 }
-/** Lamps at both ends. They only shine at night. */
-function lamps(k: Kit, x: number, y: number, front: number, back: number, w = 0.026) {
+/** Lamps at the back of an open bed. They only shine at night. */
+function tails(k: Kit, x: number, y: number, z: number, w = 0.021) {
+  for (const s of [-1, 1]) k.box(s * x, y, z, w, 0.01, 0.005, '#d8281f', 0.7);
+}
+/** Mirrors of whatever is too tall for a mirror inside. */
+function mirrors(k: Kit, x: number, y: number, z: number) {
   for (const s of [-1, 1])
-    k.box(s * x, y, front, w, 0.012, 0.007, '#fff3c4', 1)
-      .box(s * x, y + 0.002, -back, w * 0.8, 0.013, 0.007, '#e0352b', 0.8)
-      .box(s * (x + 0.024), y + 0.028, front - 0.088, 0.011, 0.01, 0.012, '#ffffff');
+    k.box(s * (x + 0.006), y + 0.004, z, 0.012, 0.016, 0.005, DARK).box(s * x, y + 0.017, z, 0.014, 0.002, 0.002, DARK);
 }
 /** Body, windows all around, roof: any private car. At rest its lamps are out. */
 const motor = (k: Kit, s: Shape, rest = false) => bend(k, s, !rest, fine && !rest);
@@ -53,21 +54,21 @@ const sedan: Shape = {
 };
 const hatch: Shape = {
   body: [
-    [-0.11, 0.02],
-    [-0.115, 0.066],
-    [0.05, 0.066],
-    [0.1, 0.055],
-    [0.112, 0.042],
-    [0.11, 0.02],
+    [-0.127, 0.02],
+    [-0.132, 0.066],
+    [0.056, 0.066],
+    [0.114, 0.057],
+    [0.13, 0.044],
+    [0.128, 0.02],
   ],
   glass: [
-    [-0.112, 0.064],
-    [-0.092, 0.108],
-    [0.008, 0.108],
-    [0.056, 0.064],
+    [-0.127, 0.064],
+    [-0.102, 0.107],
+    [0.012, 0.107],
+    [0.066, 0.064],
   ],
-  roof: [-0.096, 0.01, 0.108],
-  wheels: [-0.074, 0.072],
+  roof: [-0.108, 0.014, 0.107],
+  wheels: [-0.083, 0.084],
 };
 const suv: Shape = {
   body: [
@@ -137,8 +138,9 @@ const pebble: Shape = {
 /** Straight load space behind a cab: vans, campers, ambulances. */
 function box(k: Kit, long: number, tall: number, c: string, cab = 0.05) {
   const f = long / 2,
-    h = 0.066;
-  k.box(0, 0.016, 0, h * 2.02, 0.012, long * 0.97, DARK);
+    h = 0.066,
+    axles = [-f * 0.6, f * 0.62];
+  k.box(0, 0.016, 0, h * 2 - 0.05, 0.012, long * 0.97, DARK);
   pod(
     k,
     {
@@ -150,37 +152,23 @@ function box(k: Kit, long: number, tall: number, c: string, cab = 0.05) {
         [f - 0.007, 0.062],
         [f, 0.044],
       ],
-      ...{ half: h, sill: 0.02, belt: 0.074, lintel: Math.min(0.11, tall - 0.012), paint: c },
-      panes: [[f - cab - 0.054, f - cab - 0.014]],
-      screen: [f - cab - 0.02, f - cab * 0.55],
+      ...{ half: h, sill: 0.0165, belt: 0.074, lintel: Math.min(0.111, tall - 0.014), paint: c, screen: 0.08 },
+      ...{ panes: [], door: f - cab - 0.05, wheels: axles, r: 0.026, lamps: [0.044, 0.056], tail: [0.044, 0.07] },
     },
     fine,
   );
-  wheels(k, h * 0.93, [-f * 0.6, f * 0.62], 0.026);
-  lamps(k, h * 0.72, 0.038, f, f);
+  mirrors(k, h + 0.004, 0.076, f - cab * 0.55 - 0.012);
   if (!fine) return;
-  // Doors, handles, bumpers, mirrors, wipers and plates.
   for (const s of [-1, 1]) {
-    for (const z of [f - cab - 0.06, f - cab * 0.55 - 0.004])
-      k.box(s * h * 1.002, 0.03, z, 0.0022, Math.min(0.08, tall - 0.05), 0.0012, DARK);
-    k.box(s * h * 1.006, 0.064, f - cab - 0.05, 0.003, 0.003, 0.012, RIM);
-    k.box(s * h, 0.026, -0.01, 0.003, 0.006, long * 0.4, DARK);
-    k.box(s * (h + 0.007), 0.078, f - cab * 0.6 - 0.004, 0.014, 0.016, 0.007, DARK);
-    k.box(s * h * 0.3, 0.0795, f - cab * 0.55 + 0.006, 0.03, 0.0012, 0.0016, DARK);
-    for (const y of [0.05, tall - 0.02]) k.box(s * (h - 0.004), y, -f - 0.001, 0.008, 0.007, 0.004, RIM);
+    k.box(s * (h + 0.0002), 0.064, f - cab - 0.043, 0.0024, 0.0024, 0.013, RIM);
+    // The sliding door on its rail, wipers, hinges.
+    k.box(s * h, 0.068, -f * 0.2, 0.0012, 0.0016, long * 0.36, DARK);
+    k.box(s * h * 0.3 - 0.006, 0.0815, f - cab * 0.55 + 0.0035, 0.036, 0.0012, 0.0016, DARK, 0, 0.1);
+    for (const y of [0.05, tall - 0.026]) k.box(s * (h - 0.004), y, -f - 0.001, 0.008, 0.007, 0.004, RIM);
   }
-  k.box(0, 0.024, f, h * 1.9, 0.011, 0.012, DARK).box(0, 0.024, -f, h * 1.9, 0.01, 0.012, DARK);
-  k.box(0, 0.046, f - 0.0005, h * 0.8, 0.007, 0.006, '#17191d').box(
-    0,
-    0.0495,
-    f + 0.0028,
-    h * 0.78,
-    0.0009,
-    0.001,
-    RIM,
-  );
-  plate(k, 0.0355, f + 0.003, 1);
-  plate(k, 0.04, -f - 0.002, -1);
+  k.box(0, 0.019, -f - 0.001, h * 1.8, 0.01, 0.008, DARK);
+  plate(k, 0.031, f + 0.0004, 1);
+  plate(k, 0.04, -f - 0.0014, -1);
 }
 /** Draws at the origin, facing +z, then sets the result down somewhere else. */
 function set(k: Kit, x: number, y: number, z: number, ry: number, s: number, draw: (k: Kit) => void) {
@@ -219,29 +207,32 @@ export function utility(
 export function coach(k: Kit, c = '#2a9d8f') {
   const f = 0.24,
     h = 0.073;
-  k.box(0, 0.018, 0, h * 1.96, 0.012, f * 1.95, DARK);
+  k.box(0, 0.018, 0, h * 2 - 0.05, 0.012, f * 1.95, DARK);
   pod(
     k,
     {
       top: [
         [-f, 0.162],
-        [f - 0.034, 0.162],
-        [f - 0.018, 0.148],
-        [f - 0.002, 0.084],
+        [f - 0.03, 0.162],
+        [f - 0.016, 0.148],
+        [f - 0.002, 0.07],
         [f, 0.05],
       ],
-      ...{ half: h, sill: 0.024, belt: 0.084, lintel: 0.14, paint: c, roof: '#f3f4f2', rear: true },
-      panes: Array.from({ length: 7 }, (_, i) => [-f + 0.012 + i * 0.0605, -f + 0.068 + i * 0.0605]),
-      screen: [f - 0.018, f - 0.002],
+      ...{ half: h, sill: 0.018, belt: 0.08, lintel: 0.142, paint: c, roof: '#f3f4f2', rear: true, screen: 0.062 },
+      panes: Array.from({ length: 6 }, (_, i) => [-f + 0.026 + i * 0.0605, -f + 0.084 + i * 0.0605]),
+      ...{ door: 0.154, wheels: [-0.145, 0.125], r: 0.029, lamps: [0.04, 0.051], tail: [0.05, 0.08] },
     },
     fine,
   );
-  for (const s of [-1, 1]) k.box(s * h * 1.001, 0.064, 0, 0.002, 0.006, 0.44, '#f3f4f2');
-  for (const z of [0.175, -0.03])
-    k.box(-h * 0.99, 0.03, z, 0.004, 0.106, 0.046, '#31404c').box(-h * 1.01, 0.03, z, 0.003, 0.106, 0.004, '#c9d0d2');
-  k.box(0, 0.158, -0.07, 0.085, 0.016, 0.16, '#c9d0d2').box(0, 0.132, f - 0.013, 0.1, 0.013, 0.006, '#ffc861', 1);
-  wheels(k, h * 0.94, [-0.145, 0.15], 0.029);
-  lamps(k, 0.052, 0.042, f + 0.001, f + 0.001);
+  for (const s of [-1, 1]) k.box(s * h * 1.001, 0.064, -0.01, 0.0012, 0.006, 0.4, '#f3f4f2');
+  // Doors on the kerb side: two leaves of glass each.
+  for (const z of [0.182, -0.03]) {
+    k.box(-h * 0.99, 0.024, z, 0.004, 0.112, 0.05, '#23292f');
+    for (const d of [-0.0118, 0.0118]) k.box(-h * 1.008, 0.029, z + d, 0.002, 0.1, 0.0205, '#3a4a57');
+  }
+  // Air conditioning on the roof, destination above the windscreen.
+  k.box(0, 0.161, -0.07, 0.085, 0.014, 0.16, '#c9d0d2').box(0, 0.144, f - 0.0165, 0.1, 0.012, 0.004, '#ffc861', 1);
+  mirrors(k, h + 0.004, 0.118, f - 0.01);
 }
 /** Cab forward: one tall pane in front, a window in each door. */
 const CAB: Pod = {
@@ -249,17 +240,17 @@ const CAB: Pod = {
     [0.108, 0.148],
     [0.172, 0.148],
     [0.186, 0.138],
-    [0.2005, 0.092],
+    [0.2005, 0.088],
     [0.206, 0.05],
   ],
-  ...{ half: 0.068, sill: 0.03, belt: 0.09, lintel: 0.132, paint: '#ffffff' },
-  panes: [[0.128, 0.172]],
-  screen: [0.186, 0.2005],
+  ...{ half: 0.068, sill: 0.02, belt: 0.09, lintel: 0.134, paint: '#ffffff', panes: [], door: 0.124, screen: 0.088 },
+  ...{ wheels: [0.15], r: 0.03, lamps: [0.036, 0.047] },
 };
 /** Fire engine: cab, lockers with their shutters, and the ladder on the roof. */
 export function engine(k: Kit) {
   k.box(0, 0.026, -0.01, 0.1, 0.018, 0.4, DARK);
-  pod(k, { ...CAB, top: CAB.top.map(([z, y]) => [z - 0.004, y]), half: 0.072, paint: '#d63427' }, fine);
+  pod(k, { ...CAB, half: 0.072, paint: '#d63427' }, fine);
+  mirrors(k, 0.076, 0.104, 0.188);
   k.box(0, 0.044, -0.06, 0.146, 0.104, 0.29, '#d63427').box(0, 0.066, 0, 0.1475, 0.012, 0.39, '#f3efe6');
   for (const s of [-1, 1]) {
     for (let i = 0; i < 3; i++) k.box(s * 0.073, 0.082, -0.155 + i * 0.088, 0.003, 0.056, 0.074, '#b9c0c4');
@@ -267,8 +258,8 @@ export function engine(k: Kit) {
   }
   for (let i = 0; i < 9; i++) k.box(0, 0.161, -0.2 + i * 0.043, 0.048, 0.005, 0.006, '#d5d9da');
   k.box(0, 0.148, -0.16, 0.05, 0.012, 0.03, '#8b979d').box(0, 0.142, 0.13, 0.11, 0.014, 0.02, '#4aa3ff', 1);
-  wheels(k, 0.064, [-0.125, 0.145], 0.03);
-  lamps(k, 0.052, 0.044, 0.2, 0.206);
+  wheels(k, 0.064, [-0.125], 0.03);
+  tails(k, 0.056, 0.05, -0.2065);
 }
 const beacon = (k: Kit, y: number, z: number, c: string) => k.box(0, y, z, 0.05, 0.011, 0.014, c, 1);
 type Model = (k: Kit) => void;
@@ -276,8 +267,9 @@ type Model = (k: Kit) => void;
 export function truck(k: Kit, paint = '#ffffff') {
   k.box(0, 0.026, -0.02, 0.09, 0.018, 0.42, DARK);
   pod(k, { ...CAB, paint }, fine);
-  wheels(k, 0.06, [-0.17, -0.11, 0.15], 0.03);
-  lamps(k, 0.05, 0.044, 0.205, 0.234);
+  mirrors(k, 0.072, 0.104, 0.188);
+  wheels(k, 0.06, [-0.17, -0.106], 0.03);
+  tails(k, 0.05, 0.04, -0.234);
 }
 /** What a tipper carries, unless its owner says otherwise. */
 export const EARTH = '#7d7468';
@@ -371,7 +363,6 @@ const MODELS = {
   van: (k) => {
     box(k, 0.29, 0.128, '#ffffff');
     k.box(0, 0.026, -0.1455, 0.004, 0.094, 0.002, DARK);
-    for (const s of [-1, 1]) k.box(s * 0.0665, 0.036, -0.05, 0.002, 0.004, 0.13, DARK);
   },
   camper: (k) => {
     box(k, 0.33, 0.142, '#f1ede2', 0.052);
@@ -596,6 +587,13 @@ export const isCar = (k: VehicleKind) =>
   k === 'sedan' || k === 'hatch' || k === 'taxi' || k === 'police' || k === 'sport';
 /** The same car inside a bigger model. */
 export const sketch = (k: Kit, kind: VehicleKind) => MODELS[kind](k);
+/** Whatever is drawn meanwhile has everything one sees from the pavement. */
+export function finely(draw: () => void) {
+  const was = fine;
+  fine = true;
+  draw();
+  fine = was;
+}
 export function vehicle(kind: VehicleKind | 'volt', close = false) {
   const k = new Kit();
   fine = close;
