@@ -1318,6 +1318,13 @@ blockquote {
   white-space: nowrap;
   box-shadow: var(--sh);
 }
+/* A village belongs to a town: a smaller plate, in the brown of its beams. */
+.labels button.hamlet {
+  background: #6b4a30;
+  border-width: 1px;
+  padding: 2px 8px;
+  font-size: 0.8rem;
+}
 .labels small {
   color: #d5e0f5;
   margin-left: 6px;

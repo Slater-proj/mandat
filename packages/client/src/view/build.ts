@@ -731,6 +731,8 @@ export interface Around {
   green: number;
   /** Up where snow stays for months. */
   high?: boolean;
+  /** In a village: thatch, and houses as people built them there before the town. */
+  rustic?: boolean;
 }
 /** Look of a building: the style asked by the planning rules, in the colours of its district. */
 const looks = new Map<string, { L: Look; mat: Map<C, number> }>();

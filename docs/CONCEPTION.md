@@ -120,6 +120,8 @@ Le temps ralentit volontairement sans joueur, sinon un mois d'absence ferait pas
 
 **Conquête.** Les villes PNJ étendent leur territoire, l'achètent ou se le disputent. La jalousie envers une voisine plus riche pèse dans leurs choix.
 
+**Villages.** À partir de 150 habitants, un maire peut fonder un village sur des terres que personne n'occupe, en montagne comme en campagne : une route qui monte en lacets, une rue, un lieu de culte, une fontaine, une boutique, et des chalets qui se remplissent d'année en année. Il en faut 220 de plus pour chaque village suivant. Un village reste un village : pas d'immeuble, pas de marquage au sol. Les toits de chaume n'existent que là et dans les villes naissantes ; ailleurs, on couvre de tuiles ou d'ardoises. Les maires PNJ en fondent aussi, quand ils ont de quoi.
+
 **Colères du ciel.** Environ une tous les deux ans, jamais la première année : ouragan, tornade, déluge, grand froid, canicule. L'alerte laisse un à trois jours pour abriter, consolider, poser des sacs de sable, ouvrir des salles chauffées ou fraîches. Les habitants se souviennent d'un maire prêt, et de l'autre.
 
 **Manières de gérer.** Sept façons de tenir la caisse, lues dans le caractère et les études d'un maire, jamais tirées au sort : prévoyant, avare, audacieux, dépensier, dépassé, véreux, ordinaire. Chacune passe par de vrais mécanismes : le moment où l'on voit un trou, la réserve gardée, l'envie d'emprunter, les cadeaux avant un vote, ce qui s'évapore. Une dette passe au successeur, et l'État finit par mettre la ville sous tutelle.

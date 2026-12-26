@@ -44,6 +44,7 @@ import { gardensDaily, gardensHourly } from './gardens.ts';
 import { gatheringsDaily, gatheringsHourly } from './gatherings.ts';
 import { gazetteDaily } from './gazette.ts';
 import { connect, deputyPlan, expand, govern, place } from './governor.ts';
+import { hamletsDaily } from './hamlets.ts';
 import { haulersDaily, lorriesHourly } from './haulers.ts';
 import { hazardsDaily, hazardsHourly, hazardsTick } from './hazards.ts';
 import { heritageDaily, legend, newFolk, tale } from './heritage.ts';
@@ -390,6 +391,7 @@ const REGION: Job[] = [
     heritageDaily(w);
     bondsDaily(w);
     frontierDaily(w);
+    hamletsDaily(w);
   },
 ];
 type CityJob = (w: World, c: City, o: EngineOpts) => void;

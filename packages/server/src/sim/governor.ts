@@ -44,6 +44,7 @@ import { RAID, raid } from './crime.ts';
 import { rel } from './crises.ts';
 import { maintain } from './evolve.ts';
 import { revenue } from './finance.ts';
+import { dreamOfHeights, ofHamlet } from './hamlets.ts';
 import { taste } from './heritage.ts';
 import { sealed } from './levers.ts';
 import { conserve } from './listing.ts';
@@ -365,11 +366,20 @@ export function govern(w: World, c: City, plan: Plan) {
       apply(w, c, { k: 'bulldoze', only: 'road', x0: cx(i), y0: cy(i), x1: cx(i), y1: cy(i) });
   if (r.chance(0.2)) railway(w, c, plan.reserve);
   if (r.chance(0.2)) platforms(w, c);
+  // A great project that takes years to pay does not keep a town from a village in the meantime.
+  if (!c.player && !saving && r.chance(0.3)) dreamOfHeights(w, c, Math.min(plan.reserve, 4000));
   if (P > 520 && c.money > 9000 + plan.reserve && r.chance(0.06)) motorway(w, c);
   // Extend the city when lots run short. The heart of a block has no street: nothing will ever open a door there.
   const lots = [0, 0, 0];
   for (let i = 0; i < CELLS; i++)
-    if (w.owner[i] === c.id + 1 && w.zone[i] && !w.at[i] && !w.road[i] && w.roadBeside(cx(i), cy(i), 1) >= 0)
+    if (
+      w.owner[i] === c.id + 1 &&
+      w.zone[i] &&
+      !w.at[i] &&
+      !w.road[i] &&
+      w.roadBeside(cx(i), cy(i), 1) >= 0 &&
+      !ofHamlet(w, i)
+    )
       lots[w.zone[i] - 1]++;
   const need = lots.map((l, z) => (c.demand[z] > 4 ? c.demand[z] / 18 + 2 - l : -5)),
     z = need.indexOf(Math.max(...need));
@@ -651,7 +661,7 @@ export function rejoin(w: World, c: City) {
  * Cheapest way to lay something linear between two sets of cells (bucketed Dijkstra), as straight as reasonable.
  * `step` returns the cost of a cell, or a negative number where nothing can pass.
  */
-function route(
+export function route(
   starts: number[],
   goal: (i: number, cost: number) => boolean,
   step: (j: number, from: number) => number,

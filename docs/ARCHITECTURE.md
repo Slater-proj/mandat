@@ -81,6 +81,7 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 ## Histoire et décor (0.7)
 - `shared/story.ts` contient tous les textes et les objectifs, `sim/quest.ts` les règles. Ajouter un défi revient à ajouter une entrée. Une partie est rangée dans le joueur (`Player.quest`). Le temps d'un défi s'arrête pendant son absence, et l'histoire attend toujours sa réponse.
 - Les rôles de l'histoire sont confiés à de vrais habitants. Si l'un d'eux meurt ou part, un autre reprend son rôle.
+- `chalets.ts` : maisons de montagne (pierre en bas, bois en haut, large toit, balcon, tas de bois).
 - `millwork.ts` : pièces communes aux ateliers et aux commerces d'une case (portails, toits en dents de scie, cheminées, silos, tas, auvents de toile, entrées d'immeuble). Les noms des enseignes, tous inventés, sont peints une fois dans une feuille par `lettering.ts`, que `facade.ts` lit dans le nuanceur.
 - `forms.ts` : chaque parcelle tire une forme selon son numéro, donc le même bâtiment revient identique à chaque visite. `vacant.ts` fait de même pour les terrains vides. Rien n'est envoyé par le réseau.
 - `forms.test.ts` construit plus de 1 500 bâtiments sans écran : aucun ne déborde, ne dépasse son budget de triangles ou ne contient de sommet invalide.
@@ -112,6 +113,7 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 - `w.places` : noms de la région et tracé des torrents, envoyés à l'arrivée du joueur, puis seulement si la liste s'allonge.
 - `crater.ts` : un obus creuse un trou peu profond et rejette un bourrelet, jamais sous un bâtiment ou une route. La bombe atomique ouvre un cratère de quinze cases, qui se remplit si le fond passe sous le niveau de l'eau.
 - `economy.ts` : une seule chaîne par jour, extraire, transformer (`RECIPES`), consommer, puis vendre ou acheter selon la consigne de chaque ressource. Les prix mondiaux reviennent vers leur base, avec des cycles et des chocs ; vendre beaucoup les fait baisser.
+- `hamlets.ts` : les villages. Où l'un d'eux peut tenir se calcule dans `shared/src/hamlets.ts`, que le client utilise aussi pour montrer le plan avant de cliquer ; la route, la facture, la fondation et la croissance sont ici.
 - `powers.ts` : les puissances de l'extérieur. Elles n'ont pas de territoire, seulement des relations, des commandes et des exigences.
 - `wrath.ts` : un seul grand phénomène à la fois, tiré selon la saison. Les dégâts dépendent de la mairie : chaque mesure réduit une perte précise.
 - Rendu du ciel : `view/gale.ts` (trombe calculée pixel par pixel dans un volume, ouragan en nappes superposées, foudre), `view/mist.ts` (brume selon l'altitude), `view/streams.ts` (torrents posés sur la pente). Tout passe par la carte graphique du joueur, le serveur ne donne que la position. La foudre et les secousses se coupent si le système demande moins d'animations.

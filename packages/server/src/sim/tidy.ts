@@ -3,6 +3,7 @@
  * tarmac where two streets were laid side by side. A good mayor has them taken up, a few cells at a time.
  */
 import { CELLS, cx, cy, HIGHWAY, MAP } from '@mandat/shared';
+import { ofHamlet } from './hamlets.ts';
 import { type City, staked, type World } from './world.ts';
 
 const AROUND = [1, MAP, -1, -MAP];
@@ -23,7 +24,7 @@ export function useless(w: World, c: City): number[] {
   for (const r of w.routes) for (const i of r.stops) held.add(i % CELLS);
   const plain = (i: number) => w.road[i] > 0 && w.road[i] < HIGHWAY && !w.flow[i];
   for (let i = 0; i < CELLS; i++) {
-    if (w.owner[i] !== me || !plain(i) || held.has(i) || w.rail[i] || w.span[i]) continue;
+    if (w.owner[i] !== me || !plain(i) || held.has(i) || w.rail[i] || w.span[i] || ofHamlet(w, i)) continue;
     const x = cx(i),
       y = cy(i);
     // The road that leaves the region is the most useful of all.

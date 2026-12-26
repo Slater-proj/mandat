@@ -350,6 +350,8 @@ export function legendsTick(w: World, seen: () => boolean) {
     // One of them is on its way, whatever the hour: it has a few days to find its moment, then whoever can takes its place.
     late = w.day - L.due > PATIENCE * (1 + L.tried),
     pool = LEGEND_IDS.filter((k) => k !== L.last && (!late || SKY[k](w, h)));
+  // A night of storm suits nobody: the next hour will tell.
+  if (!L.want && !pool.length) return;
   if (!L.want || (late && pool.length)) {
     if (L.want) L.tried++;
     L.want = weigh(pool, L, r);

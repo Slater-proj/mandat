@@ -25,6 +25,7 @@ import { HALL_YARDS, HALLS, type Work } from './evolve.ts';
 import { FEAST_WAYS, type FeastDTO } from './feasts.ts';
 import { type FinanceDTO, LENDER_KEYS } from './finance.ts';
 import type { GatheringDTO } from './gatherings.ts';
+import type { HamletDTO } from './hamlets.ts';
 import { HAUL_KINDS, type HaulerDTO, type HaulKind } from './haulers.ts';
 import { type Bond, CULTURE_IDS, type CultureId, type Feud, type MindId } from './heritage.ts';
 import type { HumourId } from './humours.ts';
@@ -116,6 +117,8 @@ export const Command = z.discriminatedUnion('k', [
   }),
   /** Interchange on a motorway. */
   z.object({ k: z.literal('exit'), x: c, y: c }),
+  /** A village founded away from the town, the middle of its street there. */
+  z.object({ k: z.literal('hamlet'), x: c, y: c }),
   /** Lays or removes a single utility: a cable, a water main, a gas pipe. */
   z.object({ k: z.literal('net'), net: z.enum(NET_KEYS as [string, ...string[]]), on: z.boolean(), ...rect }),
   z.object({ k: z.literal('rail'), two: z.boolean().optional(), ...drawn }),
@@ -849,6 +852,7 @@ export interface WildDTO {
   /** Intensity of each burning cell, from 1 (smouldering) to 4 (inferno): [cell, intensity, cell, intensity...]. */
   heat: number[];
   ruins: RuinDTO[];
+  hamlets: HamletDTO[];
   /** What nobody believes, and what it left behind (see legends.ts). */
   lore: LoreDTO;
 }

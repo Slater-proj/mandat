@@ -139,6 +139,7 @@ import type { Facts } from './gazette.ts';
 import { generateTerrain } from './geography.ts';
 import { Grid } from './grid.ts';
 import { emptyHabitat, type Habitat, sense } from './habitat.ts';
+import type { Hamlet } from './hamlets.ts';
 import type { Hauler } from './haulers.ts';
 import { newHouse } from './house.ts';
 import { seedAway } from './journeys.ts';
@@ -1074,6 +1075,8 @@ export class World {
   rumours: Rumour[] = [];
   /** Rubble on the map, and the ruin lying on each cell (its number, 0 for none). */
   ruins: Ruin[] = [];
+  /** Villages founded by the towns. */
+  hamlets: Hamlet[] = [];
   /** Marvels carried off after a war, and rights of the last winners. See plunder.ts. */
   loot: Loot[] = [];
   spoils: Spoil[] = [];
@@ -1694,6 +1697,7 @@ const FIELDS = [
   'opened',
   'pilots',
   'ruins',
+  'hamlets',
   'loot',
   'spoils',
   'era',
@@ -1758,6 +1762,7 @@ export function deserialize(json: string): World {
   if (d.v === 21) migrate21(d);
   if (d.v === 22 && d.cities.some((c: City) => !c.unions)) strikesV22(d);
   d.gatherings ??= [];
+  d.hamlets ??= [];
   d.stars ??= [];
   d.dread ??= 0;
   d.ice ??= 0;

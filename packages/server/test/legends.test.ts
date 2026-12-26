@@ -328,4 +328,16 @@ describe('légendes : sauvegarde et simulation', () => {
       expect(Object.values(d).join(' ')).not.toMatch(/—|--/);
     }
   });
+  it('waits when the sky of the hour suits none of them', () => {
+    const w = createWorld(3);
+    w.lore.due = 0;
+    // Every hour of two years of storm.
+    for (let h = 0; h < 48 * 24; h++) {
+      w.tick = 400 * TICKS_PER_DAY + h * 6;
+      w.weather = { ...w.weather, kind: 'storm', wind: 1 };
+      w.lore.want = '';
+      w.lore.now = null;
+      expect(() => legendsTick(w, () => true)).not.toThrow();
+    }
+  });
 });

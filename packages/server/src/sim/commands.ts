@@ -23,6 +23,7 @@ import {
   gateOf,
   greenLook,
   HALL_COST,
+  HAMLET,
   HIGHWAY,
   harbourAt,
   heightOf,
@@ -92,6 +93,7 @@ import { planForest } from './forestry.ts';
 import { setGreen } from './gardens.ts';
 import { setFeasts } from './gatherings.ts';
 import { remote } from './grid.ts';
+import { hamletsOf, most, raise, study } from './hamlets.ts';
 import { earth } from './hands.ts';
 import { haul } from './haulers.ts';
 import { legend, tale } from './heritage.ts';
@@ -281,6 +283,21 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
         cmd.level === HIGHWAY ? planMotorway(l, pass, site(w)) : planStreet(l, cmd.level, pass, site(w)),
         p,
       );
+    }
+    case 'hamlet': {
+      if (!w.divine && c.pop < HAMLET.pop)
+        return no(`Il faut au moins ${HAMLET.pop} habitants pour peupler un village`);
+      const n = most(c);
+      if (!w.divine && hamletsOf(w, c).length >= n)
+        return no(
+          `${n} village${n > 1 ? 's' : ''} pour une ville de cette taille : le suivant à ${HAMLET.pop + n * HAMLET.each} habitants`,
+        );
+      const v = study(w, c, cmd.x, cmd.y);
+      if (v.why) return no(v.why);
+      if (poor(v.cost)) return no(`Il manque ${Math.round(v.cost - c.money).toLocaleString('fr-FR')} €`);
+      pay(v.cost);
+      const h = raise(w, c, v);
+      return ok(`${h.name} est né : route, lieu de culte, et ${HAMLET.first} maisons en chantier`, v.cost);
     }
     case 'exit':
       if (!canSpeed(w, c)) return no('Savoir-faire nécessaire : Chantier, niveau 1');

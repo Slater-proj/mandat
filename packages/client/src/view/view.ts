@@ -33,12 +33,15 @@ import {
   gapTo,
   genOf,
   greenLook,
+  HAMLET,
   HAUL_HUES,
   HIGHLAND,
   HIGHWAY,
+  hamletAt,
   haulerOf,
   heightOf,
   idx,
+  inHamlet,
   inMap,
   isGreen,
   isHarbour,
@@ -993,6 +996,8 @@ const CHILDHOOD = 0.74,
 /** Something stands or runs on this cell: its ground is not for machines to shape. */
 const built = (i: number) => !!(S.road[i] || S.rail[i] || S.at[i] || S.wall[i] || covered[i]);
 
+/** Cells around a house where a building of several floors makes the place a town. */
+const CITY = 4;
 /** Vehicles of the region that come for a site: site yellow, like machines on hire everywhere. */
 const GUESTS = { hue: -1 };
 /** Attitudes of somebody who has a seat, a saddle or a rope: they stay where the game puts them. */
@@ -1477,7 +1482,8 @@ export class View {
           const b = i + 1,
             e = i + M1,
             f = e + 1,
-            fall = Math.abs(c[i] - c[f]) < Math.abs(c[b] - c[e]),
+            // Under a street, along the diagonal that lies lower: earth never comes up through the tarmac.
+            fall = ways[y * MAP + x] ? c[i] + c[f] < c[b] + c[e] : Math.abs(c[i] - c[f]) < Math.abs(c[b] - c[e]),
             o = (y * MAP + x) * 6;
           split[o] = i;
           split[o + 1] = e;
@@ -1608,7 +1614,7 @@ export class View {
         const a = cy(i) * M1 + cx(i);
         hard[a] = hard[a + 1] = hard[a + M1] = hard[a + M1 + 1] = 1;
       }
-    const curved = yield* rounding(corner, hard, MAP, fine);
+    const curved = yield* rounding(corner, hard, MAP, fine, (i) => !!(S.road[i] || S.rail[i] || covered[i]));
     if (!this.dented) carve(fine, curved, MAP, S.digs, DIG_UNIT, built);
     const tiles: T.Mesh[] = [],
       size = 20;
@@ -2134,6 +2140,18 @@ export class View {
       if (k !== undefined) this.stale.add(k);
     }
   }
+  /** In a village, or in a town that is still one: the houses there are not those of a city. */
+  private rustic(b: { x: number; y: number; city: number }) {
+    if (inHamlet(S.wild.hamlets, idx(b.x, b.y))) return true;
+    if ((S.cities[b.city]?.age ?? 0) > 1) return false;
+    // Nor at the foot of a block of flats: the town has come that far.
+    for (let y = b.y - CITY; y <= b.y + CITY; y++)
+      for (let x = b.x - CITY; x <= b.x + CITY; x++)
+        if (inMap(x, y) && (S.buildings.get(S.at[idx(x, y)])?.lv ?? 0) > 1) return false;
+    return true;
+  }
+  /** Which towns are villages, and where the others are: their houses are drawn again when that changes. */
+  private countryside = '';
   /** One block of houses, two rows of plots at a time. */
   private *buildChunk(key: number): Job {
     const K = this.chunks[key],
@@ -2191,6 +2209,7 @@ export class View {
           corner: (road(1) ? 1 : road(-1) ? -1 : 0) as -1 | 0 | 1,
           green: S.cities[b.city]?.plu.green ?? 1,
           high: S.h[idx(b.x, b.y)] >= HIGHLAND,
+          rustic: this.rustic(b),
         };
         if (inWorks(b)) {
           this.decks.set(b.id, scaffold(k, b, near, step(b, now())));
@@ -3218,6 +3237,28 @@ export class View {
             if (D <= R && inMap(a, b)) set(idx(a, b), 255, 201, 51, D > R - 1 ? 230 : 60);
           }
         tip = found ?? { at, n: 1, text: `Prospecter ici, ${SURVEY.cost} €`, bad: false, ask: false };
+      } else if (t?.k === 'hamlet' && at >= 0) {
+        // The village as it would stand: street, chapel and fountain, shop, homes.
+        const q = hamletAt(this.wilds(me), cx(at), cy(at)),
+          bad = !!q.why,
+          put = (l: number[], r: number, g: number, b: number) => {
+            for (const i of l)
+              if (bad) set(i, 226, 60, 50, 170);
+              else set(i, r, g, b, 225);
+          };
+        put(q.street, 255, 201, 51);
+        put(q.homes, 120, 235, 150);
+        put([q.chapel, q.fountain], 150, 150, 255);
+        put([q.shop], 92, 190, 242);
+        tip = {
+          at,
+          n: 1,
+          text:
+            q.why ||
+            `Village de ${q.homes.length} maisons, ${HAMLET.cost.toLocaleString('fr-FR')} € et la route qui y mène`,
+          bad,
+          ask: false,
+        };
       } else if (t?.k === 'brush' && at >= 0) {
         const s = this.stroked(t.mode, this.drag ? idx(this.drag.x, this.drag.y) : at, at),
           can = (i: number) => !S.at[i] && (god || S.owner[i] === me);
@@ -3457,6 +3498,23 @@ export class View {
       [1, -1, MAP, -MAP].some((d) => S.rail[i + d] > 0 || S.buildings.get(S.at[i + d])?.type === 'station'),
     );
   }
+  /** The ground as whoever founds a village reads it. */
+  private wilds(me: number) {
+    return {
+      h: S.h,
+      road: S.road,
+      halls: S.cities.filter((c) => c.founded),
+      hamlets: S.wild.hamlets,
+      taken: (i: number) =>
+        !!S.at[i] ||
+        !!S.rail[i] ||
+        !!S.wall[i] ||
+        !!S.zone[i] ||
+        !!S.flow[i] ||
+        taken(S.span[i]) ||
+        (S.owner[i] > 0 && S.owner[i] !== me),
+    };
+  }
   /** The line in progress: streets it takes, stops, and everything within walking distance. */
   private drawRoute(set: (i: number, r: number, g: number, b: number, a: number) => void) {
     const R = S.route,
@@ -3561,6 +3619,7 @@ export class View {
       case 'survey':
       case 'bulldoze':
       case 'exit':
+      case 'hamlet':
         return false;
       case 'mend':
         return S.road[i] > 0 && !own;
@@ -3673,7 +3732,8 @@ export class View {
       t.k === 'nuke' ||
       t.k === 'power' ||
       t.k === 'survey' ||
-      t.k === 'exit'
+      t.k === 'exit' ||
+      t.k === 'hamlet'
     )
       return [b];
     if (t.k === 'brush') {
@@ -3729,6 +3789,8 @@ export class View {
       notify();
       return;
     }
+    // One village at a time: its tool is put away once it is founded.
+    if (t.k === 'hamlet') return ask({ k: 'hamlet', x: r.x1, y: r.y1 }, (ok) => ok && setTool(null));
     cmd(
       (t.k === 'net'
         ? { ...t, on: !S.edit.remove, ...r }
@@ -5496,6 +5558,14 @@ export class View {
           D.h = D.road = true;
         }
         this.rounds = o;
+        const v = `${S.cities.map((c) => +(c.age < 2))}/${S.wild.hamlets.map((h) => h.id)}`;
+        if (v !== this.countryside && this.countryside) {
+          for (let i = 0; i < NC * NC; i++) this.stale.add(i);
+          // Streets too: those of a village have no painted line.
+          this.sig[0] = Number.NaN;
+          D.h = D.road = true;
+        }
+        this.countryside = v;
       }
       this.life.update(sec, uni.night.value);
       this.relief.frame(S.buildings.values(), this.target.x, this.target.z, this.pilot.on ? 1e9 : this.zoom);
@@ -5852,6 +5922,8 @@ export class View {
   private mist!: Mist;
   labels: (HTMLElement | null)[] = [];
   names: (HTMLElement | null)[] = [];
+  /** Name plates of the villages. */
+  readonly signs = new Map<number, HTMLElement>();
   /** Pins over the calls for help, by call. */
   readonly pins = new Map<number, HTMLElement>();
   private placeTip() {
@@ -5886,6 +5958,15 @@ export class View {
       this.v.set(p.x, Math.max(SEA, this.yAt(p.x, p.y)) + 0.6, p.y).project(this.cam);
       e.style.transform = `translate(${((this.v.x + 1) / 2) * innerWidth}px, ${((1 - this.v.y) / 2) * innerHeight}px) translate(-50%, -50%)`;
     });
+    for (const h of S.wild.hamlets) {
+      const e = this.signs.get(h.id);
+      if (!e) continue;
+      const on = this.zoom > 22;
+      e.style.visibility = on ? 'visible' : 'hidden';
+      if (!on) continue;
+      this.v.set(h.x + 0.5, this.yAt(h.x, h.y) + 1.2, h.y + 0.5).project(this.cam);
+      e.style.transform = `translate(${((this.v.x + 1) / 2) * innerWidth}px, ${((1 - this.v.y) / 2) * innerHeight}px) translate(-50%, -100%)`;
+    }
     for (const c of S.cities) {
       const e = this.labels[c.id];
       if (!e) continue;

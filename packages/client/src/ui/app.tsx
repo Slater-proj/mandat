@@ -12,6 +12,7 @@ import {
   featOf,
   GIFTS,
   GRANTS,
+  HAMLET,
   isMarvel,
   METRO_POP,
   NEEDS,
@@ -371,6 +372,13 @@ const CATS: Cat[] = [
         icon: I.Flag,
         cost: `${COST.annex} €`,
         desc: 'Agrandit votre territoire. Une ville amie ou ruinée peut vous vendre ses terres.',
+      },
+      {
+        t: { k: 'hamlet' },
+        name: 'Village',
+        icon: I.Church,
+        cost: `${nf(HAMLET.cost)} € et la route`,
+        desc: `Fonde un village sur des terres inoccupées, en montagne ou en campagne : une rue, un lieu de culte, une fontaine, une boutique et des maisons qui se remplissent avec le temps. Il faut ${HAMLET.pop} habitants, et une route capable d’y monter.`,
       },
     ],
   },
@@ -927,6 +935,21 @@ function Labels({ view }: { view: View }) {
             </i>
           ),
       )}
+      {S.wild.hamlets.map((h) => (
+        <button
+          type="button"
+          class="hamlet"
+          key={`h${h.id}`}
+          ref={(e) => {
+            if (e) view.signs.set(h.id, e);
+            else view.signs.delete(h.id);
+          }}
+          onClick={() => view.look(h.x, h.y, 8)}
+        >
+          {h.name}
+          <small>{nf(h.pop)}</small>
+        </button>
+      ))}
       {S.cities
         .filter((c) => c.founded)
         .map((c) => (

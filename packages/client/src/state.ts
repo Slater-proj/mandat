@@ -111,6 +111,8 @@ export type Tool =
   | { k: 'wall' }
   | { k: 'rail'; two: boolean }
   | { k: 'exit' }
+  /** A village of its own, away from the town. */
+  | { k: 'hamlet' }
   | { k: 'minefield' }
   | { k: 'route' }
   | { k: 'quarterPaint'; id: number }
@@ -209,6 +211,7 @@ export const S = {
     stars: [],
     wrecks: [],
     ruins: [],
+    hamlets: [],
     flood: 0,
     dry: 0,
     snow: 0,

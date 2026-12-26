@@ -19,6 +19,7 @@ import {
   GRADES,
   HOMES,
   humourOf,
+  idx,
   isTunable,
   LEASABLE,
   ledger,
@@ -223,6 +224,7 @@ export const wildDTO = (w: World): WildDTO => ({
   snow: r(w.snowpack),
   ice: Math.round(w.ice * 100),
   ruins: w.ruins.map(({ day: _, ...q }) => ({ ...q, w: r(q.w) })),
+  hamlets: w.hamlets.map(({ since: _, ...h }) => ({ ...h, city: w.owner[idx(h.x, h.y)] - 1 })),
   lore: loreDTO(w),
   heat: [...w.heat].flatMap(([i, h]) => [i, Math.max(1, Math.ceil(h))]),
 });

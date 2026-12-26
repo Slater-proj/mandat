@@ -4,6 +4,7 @@ import {
   cx,
   cy,
   idx,
+  inHamlet,
   inMap,
   isTrack,
   type LineDTO,
@@ -479,7 +480,9 @@ export class Ways {
           0.001,
           c,
         );
-      if (kind === 1) this.dashes(m, p, s, t, 0, 0.009, 0.14, 0.26, 0.001, WHITE);
+      if (kind === 1 && inHamlet(S.wild.hamlets, p[k])) {
+        // Nobody paints a line down the street of a village.
+      } else if (kind === 1) this.dashes(m, p, s, t, 0, 0.009, 0.14, 0.26, 0.001, WHITE);
       else if (kind === 2) {
         line(-0.018, 0.007, WHITE);
         line(0.018, 0.007, WHITE);

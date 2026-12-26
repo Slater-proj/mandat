@@ -57,4 +57,18 @@ describe('ground seen from the ground', () => {
     // Drawn finely wherever it moved.
     expect(block(h, curved, n, 5, 5, 1).index!.count).toBe(STEPS * STEPS * 6);
   });
+  it('never comes up through a street that twists as it climbs', () => {
+    const n = 1,
+      F = n * STEPS + 1,
+      h = new Float32Array(F * F),
+      c = new Float32Array([0, 1, 1, 0]),
+      k = rounded(c, new Uint8Array(4).fill(1), n, h, () => true);
+    expect(k[0]).toBe(1);
+    // The tarmac follows the four corners evenly.
+    for (let q = 0; q < F; q++)
+      for (let p = 0; p < F; p++) {
+        const [u, v] = [p / STEPS, q / STEPS];
+        expect(h[q * F + p]).toBeCloseTo(u * (1 - v) + (1 - u) * v, 5);
+      }
+  });
 });

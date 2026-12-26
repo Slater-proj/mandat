@@ -14,10 +14,17 @@ const through = (a: number, b: number, c: number, d: number, t: number) =>
 
 /**
  * `c`: heights at the corners of a map of `n` cells a side. `hard`: corners that must keep their straight edges, next to
- * streets and buildings. Fills `out`, `n * STEPS + 1` samples a side, and says which cells are curved.
+ * streets and buildings. Fills `out`, `n * STEPS + 1` samples a side, and says which cells are curved. `way`: cells under a
+ * street, where the ground twists exactly as the tarmac does.
  */
-export function rounded(c: Float32Array, hard: Uint8Array, n: number, out: Float32Array): Uint8Array {
-  const g = rounding(c, hard, n, out);
+export function rounded(
+  c: Float32Array,
+  hard: Uint8Array,
+  n: number,
+  out: Float32Array,
+  way?: (i: number) => boolean,
+): Uint8Array {
+  const g = rounding(c, hard, n, out, way);
   for (;;) {
     const r = g.next();
     if (r.done) return r.value;
@@ -29,6 +36,7 @@ export function* rounding(
   hard: Uint8Array,
   n: number,
   out: Float32Array,
+  way: (i: number) => boolean = () => false,
 ): Generator<void, Uint8Array, void> {
   const M = n + 1,
     F = n * STEPS + 1,
@@ -55,19 +63,22 @@ export function* rounding(
         [a, b, d, e] = [c[i], c[i + 1], c[i + M], c[i + M + 1]],
         [A, B, D, E] = [soft[i], soft[i + 1], soft[i + M], soft[i + M + 1]],
         // Same diagonal as the ground of the map.
-        main = Math.abs(a - e) < Math.abs(b - d);
-      curved[z * n + x] = A | B | D | E;
+        main = Math.abs(a - e) < Math.abs(b - d),
+        twist = way(z * n + x) && Math.abs(a + e - b - d) > 0.02;
+      curved[z * n + x] = A | B | D | E | +twist;
       for (let q = 0; q <= STEPS; q++)
         for (let p = 0; p <= STEPS; p++) {
           const u = p / STEPS,
             v = q / STEPS,
-            flat = main
-              ? u > v
-                ? a + (b - a) * u + (e - b) * v
-                : a + (e - d) * u + (d - a) * v
-              : u + v < 1
-                ? a + (b - a) * u + (d - a) * v
-                : e + (d - e) * (1 - u) + (b - e) * (1 - v),
+            flat = twist
+              ? (a + (b - a) * u) * (1 - v) + (d + (e - d) * u) * v
+              : main
+                ? u > v
+                  ? a + (b - a) * u + (e - b) * v
+                  : a + (e - d) * u + (d - a) * v
+                : u + v < 1
+                  ? a + (b - a) * u + (d - a) * v
+                  : e + (d - e) * (1 - u) + (b - e) * (1 - v),
             w = (A * (1 - u) + B * u) * (1 - v) + (D * (1 - u) + E * u) * v;
           let y = flat;
           if (w > 0) {

@@ -5,6 +5,7 @@
 
 import { type BuildingDTO, LOFT } from '@mandat/shared';
 import type { Around, Look, Raw } from './build.ts';
+import { chalet } from './chalets.ts';
 import { blind, chimney, gate, pitched, porch, vaulted, wicket, write } from './millwork.ts';
 
 type C = string;
@@ -181,12 +182,11 @@ function thatched(k: Raw, w: number, reed: C) {
     for (const q of [-0.0165, 0.0165]) k.box(at + q, foot + 0.007, front + 0.0025, 0.028, 0.034, 0.004, '#5d7484');
   }
 }
-/** Roofs of the mountains: slate, stone slabs, larch shingles gone grey. */
-const SLATES = ['#5d6670', '#6f7274', '#7d7468', '#565d5a'];
 /** Detached homes of another shape. Returns false when the usual house should be drawn. */
 export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
   if (b.look === LOFT) return loft(k, a);
-  if (!k.has(0.7)) return false;
+  const alpine = !!a.high && !!a.rustic;
+  if (!k.has(0.7) && !alpine) return false;
   const wall = k.pick(L.wall),
     col = k.pick(L.roof),
     trim = k.pick(L.trim),
@@ -194,7 +194,7 @@ export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
     s = k.has(0.5) ? 1 : -1,
     modern = L.win === 2,
     // Snow slides off a steep roof: up there a house is a chalet, or it does not last.
-    high = !!a.high && k.has(0.8),
+    high = !!a.high && (k.has(0.8) || alpine),
     form = high
       ? 'chalet'
       : modern
@@ -202,13 +202,14 @@ export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
         : k.pick(['chalet', 'twins', 'ell', 'manor', 'long', 'barn', 'veranda', 'thatch', 'gambrel', 'patio']);
   k.plot(k.pick(LAWN));
   let dx = 0;
-  if (form === 'chalet') {
+  if (high) dx = chalet(k, b.f);
+  else if (form === 'chalet') {
     // The roof comes down almost to the ground.
     const w = k.rng(0.46, 0.56),
       d = k.rng(0.4, 0.5),
       h = 0.36 + b.f * 0.07;
     k.box(0, 0.02, -0.08, w * 0.94, 0.05, d, '#a9a294');
-    k.gable(0, 0.05, -0.08, w, h, d, high ? k.pick(SLATES) : col, k.pick(['#c89b68', '#b5875a', '#a97c55']), true);
+    k.gable(0, 0.05, -0.08, w, h, d, col, k.pick(['#c89b68', '#b5875a', '#a97c55']), true);
     k.box(0, 0.06, -0.08 + d / 2 + 0.004, w * 0.36, h * 0.5, 0.01, '#cfe3ea', { win: { k: 1, u: 2, v: 2 } });
     k.box(0, 0.05 + h * 0.46, -0.08 + d / 2 + 0.05, w * 0.5, 0.014, 0.1, '#8a6a48');
     k.box(0, 0.06 + h * 0.46, -0.08 + d / 2 + 0.096, w * 0.5, 0.045, 0.008, '#a97c55');
@@ -318,10 +319,20 @@ export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
     k.stack(-s * 0.16, 0.07 + h, -0.16, 0.18);
     dx = 0;
   } else if (form === 'thatch') {
-    // Thick thatch pulled down over low white walls.
+    // Thick thatch pulled down over low white walls. Once the village has become a town the reed is gone, for fear of
+    // fire: same walls, roofed again in tiles.
     const w = k.rng(0.58, 0.7);
     k.box(0, 0.02, -0.12, w, 0.15, 0.32, LIME, { win: { k: kind, u: 4, v: 1 } });
-    thatched(k, w, k.pick(['#9a8660', '#897754', '#a68f64']));
+    const reed = k.pick(['#9a8660', '#897754', '#a68f64']);
+    if (a.rustic) thatched(k, w, reed);
+    else {
+      k.gable(0, 0.17, -0.12, w + 0.08, 0.2, 0.4, col, LIME);
+      for (const at of [-0.16, 0.16]) {
+        k.box(at, 0.2, 0, 0.09, 0.075, 0.1, LIME).gable(at, 0.275, 0, 0.115, 0.05, 0.12, col, LIME, true);
+        k.box(at, 0.207, 0.05, 0.066, 0.062, 0.006, '#f7f4ec');
+        for (const q of [-0.0155, 0.0155]) k.box(at + q, 0.213, 0.0525, 0.026, 0.05, 0.004, '#5d7484');
+      }
+    }
     k.stack(s * w * 0.42, 0.2, -0.12, 0.26, 0.07, 0.07);
     door(k, 0, 0.04);
     k.thing('border', -0.21, 0.075).thing('border', 0.21, 0.075);

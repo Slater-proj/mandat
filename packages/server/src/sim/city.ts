@@ -47,6 +47,7 @@ import { openFile, upgrade } from './files.ts';
 import { owed, serviceDebt } from './finance.ts';
 import { docksDaily } from './garage.ts';
 import { remote } from './grid.ts';
+import { ofHamlet } from './hamlets.ts';
 import { ownResult } from './haulers.ts';
 import { alms } from './legends.ts';
 import { has, holding, lever } from './levers.ts';
@@ -1031,7 +1032,8 @@ function growth(w: World, c: City) {
   for (let y = 0; y < MAP; y++)
     for (let x = 0; x < MAP; x++) {
       const i = idx(x, y);
-      if (vacant(w, c, i)) lots[w.zone[i] - 1].push(i);
+      // A village fills at its own pace, see hamlets.ts.
+      if (vacant(w, c, i) && !ofHamlet(w, i)) lots[w.zone[i] - 1].push(i);
     }
   const kept = staked(w, c),
     T = ['res', 'com', 'ind'] as const;
@@ -1129,6 +1131,7 @@ function growth(w: World, c: City) {
           (b.n < 2 || (b.type === 'res' && !manor(b))) &&
           !(b.lv > 1 && local(w, w.cellOf(b), 'heritage')) &&
           !b.listed &&
+          !ofHamlet(w, w.cellOf(b)) &&
           b.lv < ceiling(w, c, b.x, b.y, b.n, b.id) &&
           // Nobody raises a tower before the town has seasoned builders.
           (b.lv === 1 || towers) &&
