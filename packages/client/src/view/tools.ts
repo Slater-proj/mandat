@@ -1,5 +1,6 @@
 /** What foresters, gardeners, anglers and wardens work with. One metre is 0.0714 of a cell. */
 import * as T from 'three';
+import { finely, sketch, truck } from './fleet.ts';
 import { Kit } from './models.ts';
 
 const STEEL = '#8d999f',
@@ -122,28 +123,78 @@ const MODELS = {
   },
   /** Lorry with a platform raised to the crown of a street tree. */
   nacelle(k: Kit) {
-    for (const s of [-1, 1]) for (const z of [0.13, -0.12]) wheel(k, s * 0.066, 0.03, z, 0.03, 0.022, STEEL);
-    k.box(0, 0.035, 0, 0.12, 0.022, 0.42, '#59636a')
-      .box(0, 0.05, 0.155, 0.135, 0.075, 0.1, '#f4f6f4')
-      .box(0, 0.09, 0.16, 0.137, 0.04, 0.075, '#22313d', 0.1)
-      .box(0, 0.125, 0.15, 0.137, 0.012, 0.09, '#f4f6f4')
-      .box(0, 0.137, 0.15, 0.05, 0.012, 0.016, '#ffa726', 0.8)
-      .box(0, 0.057, -0.07, 0.13, 0.03, 0.26, '#f4f6f4')
-      .box(0, 0.06, -0.07, 0.1325, 0.012, 0.262, GREEN);
-    for (const s of [-1, 1])
-      for (const z of [0.07, -0.19])
-        k.box(s * 0.095, 0.03, z, 0.06, 0.008, 0.014, '#e8c33a').box(s * 0.12, 0, z, 0.02, 0.034, 0.02, DARK);
-    k.cyl(0, 0.087, -0.09, 0.03, 0.026, 0.03, '#e8c33a', 10);
-    rod(k, [0, 0.11, -0.09], [0, 0.34, -0.17], 0.013, '#f4f6f4', 6);
-    rod(k, [0, 0.34, -0.17], [0.2, 0.43, 0.0], 0.0095, '#f4f6f4', 6);
-    for (const [y, h] of [
-      [0.42, 0.008],
-      [0.47, 0.005],
-      [0.5, 0.005],
-    ])
-      k.box(0.235, y, 0.035, 0.075, h, 0.06, y > 0.45 ? '#e8c33a' : '#59636a');
-    for (const a of [-1, 1])
-      for (const b of [-1, 1]) k.box(0.235 + a * 0.035, 0.42, 0.035 + b * 0.028, 0.004, 0.085, 0.004, '#e8c33a');
+    finely(() => truck(k, '#f4f6f4'));
+    k.box(0, 0.05, -0.085, 0.136, 0.012, 0.292, '#59636a');
+    // Lockers and a stripe along the bed, and the tool bin behind the cab.
+    for (const s of [-1, 1]) {
+      k.box(s * 0.055, 0.062, -0.085, 0.022, 0.026, 0.286, '#f4f6f4').box(
+        s * 0.067,
+        0.07,
+        -0.085,
+        0.002,
+        0.008,
+        0.28,
+        GREEN,
+      );
+      for (const z of [-0.18, -0.085, 0.01]) k.box(s * 0.067, 0.079, z, 0.003, 0.003, 0.016, STEEL);
+      // Feet out: a beam, a jack, a pad on its plate.
+      for (const z of [0.045, -0.215])
+        k.box(s * 0.082, 0.034, z, 0.05, 0.011, 0.013, '#e8c33a')
+          .cyl(s * 0.106, 0.004, z, 0.005, 0.005, 0.045, STEEL, 8)
+          .cyl(s * 0.106, 0.002, z, 0.013, 0.013, 0.004, DARK, 10)
+          .box(s * 0.106, 0, z, 0.032, 0.002, 0.032, '#b98f58');
+    }
+    k.cyl(0, 0.062, -0.13, 0.036, 0.034, 0.016, DARK, 16).cyl(0, 0.078, -0.13, 0.026, 0.023, 0.05, '#e8c33a', 14);
+    // Two booms and the jack that opens them, then the jib that carries the basket.
+    const [foot, elbow, wrist] = [
+      [0, 0.12, -0.13],
+      [-0.012, 0.335, -0.2],
+      [0.176, 0.432, 0.008],
+    ] as [number, number, number][];
+    rod(k, foot, elbow, 0.0135, '#f4f6f4', 8);
+    rod(k, [0, 0.13, -0.112], [-0.008, 0.25, -0.162], 0.006, STEEL, 8);
+    rod(k, elbow, wrist, 0.0105, '#f4f6f4', 8);
+    rod(k, [-0.004, 0.3, -0.186], [0.06, 0.372, -0.12], 0.005, STEEL, 8);
+    for (const [q, r] of [
+      [foot, 0.018],
+      [elbow, 0.0165],
+      [wrist, 0.0125],
+    ] as const) {
+      const g = new T.CylinderGeometry(r, r, 0.034, 14);
+      g.rotateZ(Math.PI / 2);
+      g.translate(...q);
+      k.add(g, '#e8c33a');
+    }
+    rod(k, wrist, [0.2, 0.415, 0.028], 0.007, STEEL, 8);
+    // The basket: a floor, a kick plate, two rails on round posts, and the box of levers.
+    k.box(0.235, 0.412, 0.035, 0.08, 0.008, 0.066, '#59636a');
+    for (const s of [-1, 1]) {
+      k.box(0.235 + s * 0.039, 0.42, 0.035, 0.002, 0.012, 0.066, '#e8c33a').box(
+        0.235,
+        0.42,
+        0.035 + s * 0.032,
+        0.08,
+        0.012,
+        0.002,
+        '#e8c33a',
+      );
+      for (const y of [0.462, 0.5]) {
+        rod(k, [0.235 + s * 0.039, y, 0.003], [0.235 + s * 0.039, y, 0.067], 0.0024, '#e8c33a', 6);
+        rod(k, [0.196, y, 0.035 + s * 0.032], [0.274, y, 0.035 + s * 0.032], 0.0024, '#e8c33a', 6);
+      }
+      for (const t of [-1, 1])
+        rod(
+          k,
+          [0.235 + s * 0.039, 0.42, 0.035 + t * 0.032],
+          [0.235 + s * 0.039, 0.5, 0.035 + t * 0.032],
+          0.0026,
+          '#e8c33a',
+          6,
+        );
+    }
+    k.box(0.202, 0.476, 0.012, 0.014, 0.02, 0.018, '#c8543f');
+    // Beacons on the cab.
+    for (const s of [-1, 1]) k.cyl(s * 0.042, 0.146, 0.14, 0.007, 0.006, 0.012, '#ffa726', 10, 0.7);
   },
   /** Trays of flowers and young trees waiting to be planted. */
   tray(k: Kit) {
@@ -248,25 +299,8 @@ const MODELS = {
   },
   /** Green pick-up of the wardens. */
   patrol(k: Kit) {
-    for (const s of [-1, 1]) for (const z of [0.1, -0.1]) wheel(k, s * 0.055, 0.026, z, 0.026, 0.018, STEEL);
-    k.box(0, 0.026, 0, 0.115, 0.036, 0.34, '#4d6b45')
-      .box(0, 0.062, 0.115, 0.108, 0.018, 0.1, '#4d6b45')
-      .box(0, 0.062, 0.015, 0.108, 0.045, 0.11, '#22313d', 0.1)
-      .box(0, 0.105, 0.012, 0.106, 0.01, 0.1, '#4d6b45')
-      .box(0, 0.04, 0.0, 0.117, 0.01, 0.342, '#e9efe2')
-      .box(0, 0.115, 0.012, 0.05, 0.01, 0.014, '#ffa726', 0.7);
-    for (const s of [-1, 1])
-      k.box(s * 0.052, 0.062, -0.105, 0.006, 0.026, 0.125, '#4d6b45').box(
-        s * 0.04,
-        0.045,
-        0.171,
-        0.018,
-        0.012,
-        0.003,
-        '#fff3c4',
-        0.7,
-      );
-    k.box(0, 0.062, -0.166, 0.108, 0.026, 0.006, '#4d6b45');
+    finely(() => sketch(k, 'pickup'));
+    k.cyl(0, 0.118, 0.01, 0.007, 0.006, 0.01, '#ffa726', 10, 0.7);
   },
   crook(k: Kit) {
     rod(k, [0.034, 0, 0.02], [0.03, 0.125, 0.016], 0.0022, '#8a6a40');

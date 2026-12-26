@@ -20,6 +20,7 @@ import {
   type Toil,
   UNMOWN,
 } from '@mandat/shared';
+import { straight } from './faults.ts';
 import { harm } from './hazards.ts';
 import { ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
@@ -138,7 +139,7 @@ function street(w: World, c: City, job: Toil): number {
       y = c.y + w.rng.int(-14, 14);
     if (!inMap(x, y)) continue;
     const i = idx(x, y);
-    if (w.road[i] && w.road[i] < 3 && w.owner[i] === c.id + 1 && !isTrack(w.surf[i])) {
+    if (w.owner[i] === c.id + 1 && !isTrack(w.surf[i]) && straight(w, i)) {
       if (suits(w, x, y, job)) return i;
       any = i;
     }
@@ -146,14 +147,13 @@ function street(w: World, c: City, job: Toil): number {
   return any;
 }
 
-/** Trees to prune, a square to plant with flowers. */
+/** Trees to prune, a square to plant with flowers, on either side of a straight stretch. */
 function suits(w: World, x: number, y: number, job: Toil): boolean {
   if (job !== 'prune' && job !== 'trim' && job !== 'bed') return true;
+  const [dx, dy] = w.road[idx(x + 1, y)] ? [0, 1] : [1, 0];
   return [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
+    [dx, dy],
+    [-dx, -dy],
   ].some(([dx, dy]) => {
     if (!inMap(x + dx, y + dy)) return false;
     const j = idx(x + dx, y + dy),

@@ -715,7 +715,7 @@ export function green(k: Kit, n: number, look: number, v: number) {
     switch (l.plants) {
       case 0:
         soil(x, z);
-        k.tree(x, z, (q.corner ? 1.75 : 1.4) + (n > 1 ? 0.35 : 0) + k.rnd() * 0.15, LEAVES[i % 3], G);
+        k.tree(x, z, (q.corner ? 1.75 : 1.4) + (n > 1 ? 0.24 : 0) + k.rnd() * 0.08, LEAVES[i % 3], G);
         break;
       case 1:
         soil(x, z);

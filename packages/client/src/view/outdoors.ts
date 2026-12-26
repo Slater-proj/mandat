@@ -66,7 +66,7 @@ export class Outdoors {
       i.count = 0;
       i.frustumCulled = false;
       i.castShadow = i.receiveShadow = true;
-      i.userData.hard = /^(forwarder|cargo|patrol|hide)$/.test(k);
+      i.userData.hard = /^(forwarder|cargo|patrol|hide|nacelle)$/.test(k);
       i.name = k;
       this.m[k] = i;
       this.n[k] = 0;
@@ -391,8 +391,11 @@ export class Outdoors {
       return;
     }
     // Never on nothing: a tree at the edge of the street, or a lamp whose bulb is due.
-    const tree = this.treeBy(i),
-      lamp = tree ? null : v.lampAt(o.x, o.z, 0.75);
+    const tree = this.treeBy(i, along),
+      post = tree ? null : v.lampAt(o.x, o.z, 0.75),
+      // Near enough for the platform to stand beside it without blocking the junction.
+      lamp =
+        post && Math.abs((post[0] - o.x) * Math.sin(along) + (post[1] - o.z) * Math.cos(along)) < 0.45 ? post : null;
     if ((o.t === 'prune' && (tree || lamp)) || (o.t === 'trim' && tree)) {
       const [X, Z] = (tree ?? lamp)!,
         s = Math.sign((X - o.x) * Math.cos(along) - (Z - o.z) * Math.sin(along)) || 1,
@@ -428,7 +431,7 @@ export class Outdoors {
         const e = (k ? 0.17 : -0.17) + Math.floor(t / 14) * 0.05,
           [x, z] = [o.x + dx * 0.44 + dz * e, o.z + dz * 0.44 - dx * e];
         worker(k, x, z, a, 'tend');
-        if (k) this.put('tray', x - dz * 0.09, v.yRoad(x, z), z + dx * 0.09, a, 1.1);
+        if (k) this.put('tray', x + dz * 0.06, v.yRoad(x, z), z - dx * 0.06, a, 1.1);
       }
       return;
     }
@@ -440,11 +443,11 @@ export class Outdoors {
     worker(0, x, z, along, u < 1 && n0 > 0 && n0 < 5 ? 'back' : 'sweep');
     heap(0.36);
   }
-  /** A trunk near the edge of the street of a cell, if there is one. */
-  private treeBy(i: number): [number, number] | null {
+  /** A trunk near the edge of the street of a cell, on one side or the other, if there is one. */
+  private treeBy(i: number, along: number): [number, number] | null {
     let best: [number, number] | null = null,
       far = 0.95;
-    for (const j of [i - 1, i + 1, i - MAP, i + MAP]) {
+    for (const j of along ? [i - MAP, i + MAP] : [i - 1, i + 1]) {
       if (j < 0 || j >= S.tree.length || Math.abs(cx(j) - cx(i)) > 1 || S.road[j] || S.at[j]) continue;
       for (let k = 0; k < Math.min(3, this.v.stems(j)); k++) {
         const q = this.v.trunk(j, k),

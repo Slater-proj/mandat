@@ -79,8 +79,8 @@ function strikes(w: World, c: City, n: number, age: number): FaultKind | null {
   if (!w.rng.chance(Math.min(0.5, odds.outage + odds.burst + odds.gasleak))) return null;
   return w.rng.pick(FAULT_KINDS.flatMap((k) => Array<FaultKind>(Math.round((odds[k] / base) * 20)).fill(k)));
 }
-/** A plain stretch of street, away from junctions, motorways and level crossings: that is where trenches are opened. */
-const straight = (w: World, i: number) => {
+/** A plain stretch of street, away from junctions, motorways and level crossings: that is where people work in it. */
+export const straight = (w: World, i: number) => {
   if (!w.road[i] || w.road[i] >= HIGHWAY || w.span[i] || w.rail[i]) return false;
   const x = cx(i),
     y = cy(i),
