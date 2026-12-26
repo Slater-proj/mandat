@@ -78,6 +78,8 @@ const h1 = (n: number) => {
 const HALF = [0, 0.077, 0.09, 0.02, 0.028, 0.09, 0.08, 0.082, 0.077, 0.085, 0.08, 0.081];
 const LONG = [0, 0.28, 0.5, 0.12, 0.16, 1.3, 0.42, 0.3, 0.29, 0.36, 0.44, 0.29];
 /** Emergency vehicles, drawn here with their lamps. */
+/** Room kept before the barriers of a closed street: they stand half a cell outside it, see `Fair`. */
+const BARRIER = 0.52;
 const HELP: Partial<Record<CrewKind, number>> = { truck: 6, ambulance: 7, patrol: 8, plow: 9, van: 11 };
 /** A bus or a tram of a line. `yard`: still between its depot and the line. */
 interface Coach {
@@ -1423,6 +1425,7 @@ export class Traffic {
         // Somebody walks in the street, on a crossing or not: nobody drives through them.
         if (s.wait < 9 && !v.high) go = this.peopled(v) ? 0 : Math.min(go, this.beware(v));
         // Whoever has waited long enough goes: no junction stays locked for good.
+        if (this.shut && !v.high) go = Math.min(go, Math.max(0, this.fence(v) * 4));
         const stop = v.high || s.wait > 7 ? 9 : this.halt(v, way, sec);
         if (stop < 9) go = Math.min(go, Math.max(0, stop * 4));
         // Green or not, nobody enters a junction they could not leave: a queue never closes the street that crosses it.
@@ -1479,6 +1482,11 @@ export class Traffic {
       s.a += da * Math.min(1, dt * (8 + s.v * 9));
       if (v.k === TRAM) {
         this.tram(v, n);
+        continue;
+      }
+      // It was parked there before the stalls came: whoever keeps the feast has moved it out of the way.
+      if (this.shut && !v.high && this.shut(v.x, v.z)) {
+        s.hull = null;
         continue;
       }
       const { x, z, a: aim, kerb, up, den, shed } = this.stance(v, s.e, turning),
@@ -1699,6 +1707,19 @@ export class Traffic {
         return Math.atan2(p.dx * k, p.dy * k);
       };
     return signal(at(v.s.e), at(v.s.e + 1.3)) < 0;
+  }
+  /** Tells the places closed to wheels: a feast in the street, a square that listens to the mayor. Null: none today. */
+  shut: ((x: number, z: number) => boolean) | null = null;
+  /** Distance left before the barrier of a closed street, or 9. Not even a siren drives through the stalls. */
+  private fence(v: Vehicle): number {
+    if (this.shut?.(v.x, v.z)) return 9;
+    const L = v.j?.L ?? length(v.p),
+      nose = v.len / 2 + BARRIER;
+    for (let d = 0.1; d < nose + 0.7 && v.s.e + d <= L; d += 0.1) {
+      const p = bend(v.p, v.back ? L - v.s.e - d : v.s.e + d, false, true);
+      if (this.shut?.(p.x, p.z)) return Math.max(0, d - nose);
+    }
+    return 9;
   }
   /** Distance to the line in front of a junction whose far side is taken by a queue, or 9. */
   private boxed(v: Vehicle, way: number, near: Map<number, Vehicle[]>): number {

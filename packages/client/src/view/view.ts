@@ -4262,6 +4262,7 @@ export class View {
     }
     if (!wide) this.board(n);
     this.traffic.hurdle = this.pilot.hurdle;
+    this.traffic.shut = this.seats.size || S.wild.gatherings.length ? this.closed : null;
     this.traffic.blocks = blocks(this.paving);
     stands.close(kept(this.traffic.blocks));
     for (const [k, id, x, z, a, pitch, lean] of this.pilot.actors()) this.actor(n, k, id, x, z, a, pitch, lean);
@@ -4792,7 +4793,7 @@ export class View {
   private answered = new Map<number, string>();
   private seats = new Map<number, Seats>();
   /** The street is closed where people listen to the mayor: nothing drives through them. */
-  private closed(x: number, z: number) {
+  private closed = (x: number, z: number) => {
     for (const g of S.wild.gatherings)
       if (g.way && now() > g.at - TICKS_PER_HOUR && g.way.includes(idx(Math.floor(x), Math.floor(z)))) return true;
     for (const [id, s] of this.seats) {
@@ -4803,7 +4804,7 @@ export class View {
       if (shut(u * Math.cos(a) - v * Math.sin(a), u * Math.sin(a) + v * Math.cos(a), s.all, b.n)) return true;
     }
     return false;
-  }
+  };
   /** Platforms in the picture tonight, with the mayor on them. Who is up there, and what each square is doing. */
   private speakers(near: Set<number>) {
     const who = new Set<number>(),
