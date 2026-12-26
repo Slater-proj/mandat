@@ -732,7 +732,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
     const { k, L, v } = p,
       m = v % 2 ? 1 : -1,
       barn = p.pick(['#a8432f', '#8a5f3c', '#6b7f88', '#b06a3c']);
-    p.ground('#8dbb62');
+    p.ground(LAWN);
     // Farmyard on one side of the street, a dirt track to the far fields.
     p.flat(m * 1.75, L - 1.15, 2.2, 2.1, DIRT, 1).flat(m * 0.5, 0, 0.3, p.n - 0.1, DIRT, 1);
     p.mouth(m * 2.15, 0.4, L - 0.62);
@@ -1119,17 +1119,13 @@ const PLANS: Record<string, (p: Plot) => void> = {
     }
     // Library, amphitheatre, fountain, sports ground at the back of the lawn.
     k.cyl(0, 0.02, 0.35, 0.17, 0.17, 0.05, '#e4ddcc', 16).cyl(0, 0.05, 0.35, 0.14, 0.14, 0.025, '#5cb7d6', 16, 0.1);
+    // Open-air theatre: half a ring of stone steps, its two side walls, and the round stage they look at.
+    const steps: T.Vector2[] = [new T.Vector2(0.34, 0), new T.Vector2(0.34, 0.1)];
     for (let i = 0; i < 4; i++)
-      k.cyl(
-        0.95,
-        0.02,
-        1.12,
-        0.36 - i * 0.07,
-        0.36 - i * 0.07,
-        0.03 + (3 - i) * 0.001,
-        i % 2 ? '#e4ddcc' : '#cfc7b4',
-        18,
-      );
+      steps.push(new T.Vector2(0.31 - i * 0.05, 0.1 - i * 0.024), new T.Vector2(0.31 - i * 0.05, 0.076 - i * 0.024));
+    k.add(new T.LatheGeometry(steps, 28, Math.PI / 2, Math.PI).translate(0.95, 0.02, 1.12), '#e4ddcc');
+    for (const e of [-1, 1]) k.box(0.95 + e * 0.245, 0.02, 1.125, 0.2, 0.112, 0.022, '#cfc7b4');
+    k.cyl(0.95, 0.02, 1.16, 0.15, 0.15, 0.012, '#cfc7b4', 28).box(0.95, 0.02, 1.31, 0.34, 0.02, 0.06, '#e4ddcc');
     p.flat(-0.95, 1.08, 0.72, 0.5, p.pick(['#b5654a', '#4f8fb0']), 1);
     // Lines of the court, then at each end a post that leans over it, a board, a ring.
     for (const e of [-1, 1])
@@ -1655,7 +1651,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
   },
   solar(p) {
     const { k, L, v } = p;
-    p.ground('#9dbb74');
+    p.ground(LAWN);
     const rows = 7,
       cut = v % 3;
     for (let j = 0; j < rows; j++) {
@@ -1716,7 +1712,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
   },
   hydro(p) {
     const { k } = p;
-    p.ground('#b0b8a8');
+    p.ground(LAWN).flat(0, 0.55, 2.7, 0.9, '#c9cbc4');
     // Forebay behind a dam with its buttresses and its road, steel pipes down to the turbines, powerhouse, tailrace.
     const wall = '#c9c4b6';
     p.flat(0, -1.1, 2.8, 0.6, '#4f9fc0', 2, 0.08);
@@ -1827,7 +1823,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
   intl: (p) => airfield(p, airfieldOf('intl', p.n)!, true),
   airbase(p) {
     const { k, L } = p;
-    p.ground('#9aa67c').runway(-1.9, 4.8, 0.55);
+    p.ground(LAWN).runway(-1.9, 4.8, 0.55);
     p.flat(0, -1.25, 4.2, 0.22, '#6a6e72')
       .flat(0, 1.95, 4.6, 0.85, '#8d9296')
       .flat(-1.9, 0.3, 0.24, 3, '#6a6e72')
@@ -2180,7 +2176,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
   },
   reserve(p) {
     const { k } = p;
-    p.ground('#86a862');
+    p.ground(LAWN);
     k.cyl(0.35, 0.021, -0.3, 0.48, 0.44, 0.008, '#4f9fc0', 18, 0.06).cyl(
       0.6,
       0.021,
@@ -2260,7 +2256,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
   },
   biogas(p) {
     const { k } = p;
-    p.ground('#8dbb62');
+    p.ground(LAWN);
     for (const [x, z, r, c] of [
       [-0.48, -0.42, 0.4, '#5f8f4e'],
       [0.45, -0.45, 0.36, '#4f7f46'],
@@ -2279,7 +2275,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
   },
   sewer(p) {
     const { k } = p;
-    p.ground('#8dbb62');
+    p.ground(LAWN);
     for (const [x, z, r] of [
       [-0.47, -0.45, 0.4],
       [0.47, -0.45, 0.4],
@@ -2312,7 +2308,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
   },
   radar(p) {
     const { k } = p;
-    p.ground('#9aa67c');
+    p.ground(LAWN);
     p.block(-0.45, 0.35, 0.75, 0.55, 2, '#c9c4b6', '#5f6a4c');
     k.box(0.4, 0.02, -0.35, 0.36, 0.5, 0.36, '#b8b48f').cyl(0.4, 0.52, -0.35, 0.12, 0.1, 0.1, '#59636a', 10);
     k.dish(0.4, 0.88, 0.1, 0.5, 0.95, -1.9, WHITE);
