@@ -42,6 +42,24 @@ describe('ce qui est bâti', () => {
     expect(within(q, 10.92, 20.92)).toBe(true);
     expect(within(q, 10.95, 20.5)).toBe(false);
   });
+  it('refait le plan quand le terrain a fini de se niveler sous la maison', () => {
+    S.at.fill(0);
+    S.at[20 * 160 + 10] = 7;
+    S.buildings.set(7, { id: 7, x: 10, y: 20, n: 1 } as never);
+    // Measured half a step too low: the cut goes through the slab of the plot.
+    let ground = -0.05;
+    const shape = { ...model(), at: new T.Matrix4().setPosition(10.5, 0, 20.5) },
+      w = new Walls(
+        () => shape,
+        () => ground,
+      );
+    w.begin();
+    expect(w.solid(10.95, 20.2)).toBe(true);
+    ground = 0;
+    for (let i = 0; i < 80; i++) w.begin();
+    expect(w.solid(10.95, 20.2)).toBe(false);
+    expect(w.solid(10.5, 20.5)).toBe(true);
+  });
   it('on s’écarte juste assez, et on ne bouge pas quand la place est libre', () => {
     S.at.fill(0);
     S.at[20 * 160 + 10] = 7;

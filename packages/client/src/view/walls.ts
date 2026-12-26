@@ -189,7 +189,7 @@ export function route(q: Cut, a: P, b: P): P[] {
 }
 
 export class Walls {
-  private cuts = new Map<number, { geo: T.BufferGeometry; from: number; cut: Cut | null; at: number }>();
+  private cuts = new Map<number, { geo: T.BufferGeometry; from: number; y: number; cut: Cut | null; at: number }>();
   /** Plans drawn since the last picture: a new district is measured over several of them. */
   private spent = 0;
   private frame = 0;
@@ -209,19 +209,20 @@ export class Walls {
     if (had && !sure && (this.spent > 3 || this.frame - had.at < 40 + (id % 20))) return had.cut;
     const q = this.shape(id);
     if (!q) return null;
-    if (had && had.geo === q.geo && had.from === q.from) {
+    // The ground may still be levelled under a building: a plan cut at the old height would run through the lawn.
+    const y = this.base(b);
+    if (had && had.geo === q.geo && had.from === q.from && Math.abs(had.y - y) < 0.004) {
       had.at = this.frame;
       return had.cut;
     }
     if (this.spent > 3 && !sure) return null;
     this.spent++;
     if (this.cuts.size > 900) this.cuts.clear();
-    const y = this.base(b),
-      cut = slice(
-        q,
-        CUTS.map((h) => y + h),
-      );
-    this.cuts.set(id, { geo: q.geo, from: q.from, cut, at: this.frame });
+    const cut = slice(
+      q,
+      CUTS.map((h) => y + h),
+    );
+    this.cuts.set(id, { geo: q.geo, from: q.from, y, cut, at: this.frame });
     return cut;
   }
   /** The way between two places of a plot, or null while its plan is not drawn yet. Costly: once per walk. */
