@@ -263,7 +263,7 @@ describe('jardins', () => {
       people(w, c, 90);
       c.pop = 90;
       let n = 0;
-      for (let t = 0; t < 60; t++) {
+      for (let t = 0; t < 200; t++) {
         c.greens.pruned = pruned;
         w.weather.kind = 'storm';
         w.fx = [];

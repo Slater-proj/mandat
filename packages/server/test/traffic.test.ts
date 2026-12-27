@@ -3,7 +3,8 @@ import { gunzipSync } from 'node:zlib';
 import { type BType, CAR_PARKS, MAP, ROAD_CAPACITY, WATER } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { createWorld } from '../src/sim/engine.ts';
-import { go, load } from '../src/sim/mind.ts';
+import { evacuate } from '../src/sim/fire.ts';
+import { go, LITTLE, load } from '../src/sim/mind.ts';
 import { bottleneck, circled, hunted, park, parkingDaily, parkingOf, room, unpark } from '../src/sim/parking.ts';
 import { unclog } from '../src/sim/steward.ts';
 import { refreshLines } from '../src/sim/transport.ts';
@@ -133,6 +134,23 @@ describe('allers et retours', () => {
       w.newTrips = [];
     }
     expect(seen).toBeGreaterThan(5);
+  });
+  it('devant les flammes, un tout-petit part avec un parent ou reste avec lui', () => {
+    const w = grown();
+    let seen = 0;
+    for (const b of [...w.buildings.values()]) {
+      const small = b.res.map((id) => w.agents.get(id)!).filter((a) => w.age(a) < LITTLE);
+      if (!small.length) continue;
+      const family = new Set([...small, ...small.flatMap((a) => a.parents.map((id) => w.agents.get(id)!))]);
+      for (const a of family) if (a) Object.assign(a, { at: b.id, jail: 0, act: 'home' });
+      evacuate(w, b);
+      for (const a of small) {
+        if (!a.parents.some((id) => b.res.includes(id))) continue;
+        expect(w.parentAt(a)).toBe(true);
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(10);
   });
 });
 describe('stationnement', () => {

@@ -23,7 +23,7 @@ import {
 } from '@mandat/shared';
 import { fell, isBird } from './fauna.ts';
 import { cityNear, collapse, trouble } from './hazards.ts';
-import { go } from './mind.ts';
+import { go, LITTLE } from './mind.ts';
 import { remember } from './people.ts';
 import { clamp } from './rng.ts';
 import type { Agent, Building, World } from './world.ts';
@@ -236,9 +236,14 @@ function pressure(w: World, b: Building) {
 /** Everybody out: residents gather at the town hall, or wherever they can. */
 export function evacuate(w: World, b: Building, why = 'Évacué·e devant les flammes', scare = -14) {
   const hall = w.of(b.city, 'hall')[0] ?? null;
-  for (const id of [...b.res, ...b.work]) {
-    const a = w.agents.get(id) as Agent | undefined;
-    if (!a || a.at !== b.id || a.jail || a.act === 'shelter' || !w.rng.chance(0.85)) continue;
+  const inside = [...b.res, ...b.work]
+      .map((id) => w.agents.get(id) as Agent | undefined)
+      .filter((a): a is Agent => !!a && a.at === b.id && !a.jail && a.act !== 'shelter'),
+    out = new Set(inside.filter(() => w.rng.chance(0.85)).map((a) => a.id));
+  for (const a of inside) {
+    // Nobody leaves a little one behind, nor sends it out alone: it goes when a parent does.
+    const near = w.age(a) < LITTLE ? a.parents.filter((id) => w.agents.get(id)?.at === b.id || out.has(id)) : [];
+    if (!(near.length ? near.some((id) => out.has(id)) : out.has(a.id))) continue;
     w.trips.delete(a.id);
     go(w, a, 'shelter', hall, w.rng.range(2, 5));
     remember(w, a, why, scare);

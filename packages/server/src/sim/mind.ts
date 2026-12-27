@@ -111,7 +111,7 @@ const HEALTHY = new Set<BType>(['park', 'garden', 'stadium', 'sports', 'pool', '
 /** Index of the hikers in HOBBIES. */
 const HIKING = 5;
 /** Younger than this, nobody goes out alone except to school. */
-const LITTLE = 6;
+export const LITTLE = 6;
 /** Hour at which children are expected in bed. */
 const BEDTIME = 20.5;
 /** Those who have a dog, for life: about one household in six. */

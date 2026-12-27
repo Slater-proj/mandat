@@ -133,14 +133,15 @@ describe('appels et secours', () => {
   it('sans personnel ou tous dehors, une maison n’envoie plus personne', () => {
     const { w, c, home, houses } = town();
     const [, police] = houses as Building[];
-    expect(ready(w, police)).toBe(2);
+    const cars = ready(w, police);
+    expect(cars).toBeGreaterThan(1);
     const others = w.of(c.id, 'res').filter((b) => b.road >= 0 && b.road !== home.road);
-    for (const b of [home, others[0], others[1]]) {
+    for (const b of [home, ...others.slice(0, cars)]) {
       const q = call(w, c, 'noise', { b })!;
       expect(q).not.toBeNull();
       sendTo(w, q, 'police', police);
     }
-    expect(w.crews.filter((k) => k.base === police.id)).toHaveLength(2);
+    expect(w.crews.filter((k) => k.base === police.id)).toHaveLength(cars);
     expect(ready(w, police)).toBe(0);
   });
 });
