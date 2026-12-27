@@ -965,13 +965,23 @@ export class Traffic {
       const near = this.blocks.filter((o) => Math.abs(o.x - v.x) < 2.5 && Math.abs(o.z - v.z) < 2.5);
       if (near.length)
         d = dodge(
-          { ...v, slim: v.k === 3 || v.k === 4, over: s.over, wait: s.wait },
+          { ...v, slim: slim(v), over: s.over, wait: s.wait },
           near,
           against
             .filter((u) => u !== v && !u.high && !u.j?.rest)
             .map((u) => ({ ...u, over: u.s.over, wait: u.s.wait })),
         );
     }
+    // Out of a knot on two wheels: one swings round whoever stands in the lane, and comes back in once past.
+    if (
+      s.thru &&
+      slim(v) &&
+      [...(s.past ?? [])].some((k) => {
+        const o = this.drives.get(k)?.hull;
+        return !!o && !!s.hull && Math.cos(o.a - s.hull.a) > 0.7;
+      })
+    )
+      d.to = 1;
     s.over += (d.to - s.over) * Math.min(1, dt * (d.to > s.over ? 5 : 3.4));
     if (s.over < 0.004) s.over = 0;
     return d.go;
@@ -1316,7 +1326,7 @@ export class Traffic {
             o.s.hull &&
             Math.hypot(o.s.hull.x - me.x, o.s.hull.z - me.z) < (o.len + v.len) / 2 + 0.2 &&
             // Once apart, two that go the same way follow each other like anybody else.
-            (Math.cos(o.s.hull.a - me.a) < 0.7 || overlap(me, o.s.hull, 0.002))
+            ((s.thru && slim(v)) || Math.cos(o.s.hull.a - me.a) < 0.7 || overlap(me, o.s.hull, 0.002))
           ) {
             close.add(o.key);
             amid ||= overlap(me, o.s.hull, 0.004);
@@ -1910,17 +1920,7 @@ export class Traffic {
         if (zoom < 24 && seen(x, z)) this.lamps(v, x, z, head, up, sec, kerb, L);
         continue;
       }
-      draw(
-        v.k,
-        v.id,
-        x,
-        z,
-        head,
-        pitch,
-        v.k === 3 || v.k === 4 ? Math.max(-0.5, Math.min(0.5, -da * 0.8)) : 0,
-        up,
-        v.s.v > 0.06,
-      );
+      draw(v.k, v.id, x, z, head, pitch, slim(v) ? Math.max(-0.5, Math.min(0.5, -da * 0.8)) : 0, up, v.s.v > 0.06);
       if (zoom < 24 && v.k !== 3 && seen(x, z)) this.lamps(v, x, z, head, up, sec, kerb, L);
     }
     this.drawn = sec;
@@ -2223,6 +2223,8 @@ const gate = (id: number | undefined, lorry: boolean): Stand | null => {
 };
 /** In its place already: it is out of the way of the others. */
 const settled = (v: Vehicle) => !!v.j?.rest;
+/** On two wheels: narrow enough to go round a car without waiting for it. */
+const slim = (v: Vehicle) => v.k === 3 || v.k === 4;
 const body = (v: Vehicle, x: number, z: number, a: number, room = 0): Hull => ({
   ...{ x, z, a, y: 0, tall: 1 },
   long: v.len / 2 + room,
