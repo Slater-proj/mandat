@@ -65,7 +65,9 @@ describe('chantier modelé aux commandes de l’engin', () => {
           .filter((d) => Math.abs(((n + d) % HAND_SITE) - (n % HAND_SITE)) < 2)
           .map((d) => n + d),
       near = s.free.find((n) => beside(n).some((m) => m >= 0 && m < N && w.road[s.at(m)]))!,
-      lost = s.free.find((n) => n !== near && beside(n).every((m) => m !== near && !w.road[s.at(m)]))!;
+      // Away from the edges: a street just outside the site would join it.
+      inner = (n: number) => [n % HAND_SITE, Math.floor(n / HAND_SITE)].every((v) => v > 0 && v < HAND_SITE - 1),
+      lost = s.free.find((n) => n !== near && inner(n) && beside(n).every((m) => m !== near && !w.road[s.at(m)]))!;
     expect(near).toBeGreaterThanOrEqual(0);
     c.money = 5000;
     const res = apply(

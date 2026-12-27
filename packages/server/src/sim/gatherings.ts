@@ -19,6 +19,7 @@ import {
   type GatheringKind,
   HOURS,
   MAP,
+  MATCH,
   type Sour,
   type StarArtId,
   starCost,
@@ -357,7 +358,9 @@ export function gatheringsDaily(w: World, c: City) {
   const day = today(w) + 1;
   if (feastToday(w, c, day)) return prepareFeast(w, c, day);
   if (day % 7 < 5) return;
-  if (c.pop > 140 && (c.cool.concert ?? 0) <= day && w.rng.chance(0.45)) concert(w, c, day, false);
+  // The day of the match belongs to the players: bands come on another one.
+  if (c.pop > 140 && day % 7 !== MATCH.day && (c.cool.concert ?? 0) <= day && w.rng.chance(0.7))
+    concert(w, c, day, false);
   if ((c.cool.block ?? 0) <= day && w.weather.temp > 7 && w.rng.chance(0.4)) party(w, c, day);
 }
 /** What waits for this citizen: the gathering, and the hours it still lasts. */

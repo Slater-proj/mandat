@@ -225,9 +225,10 @@ export function govern(w: World, c: City, plan: Plan) {
             : 'coal';
     // A town that keeps growing saves for a real plant, preferably on a river; windmills are for emergencies.
     // It may be paid for alongside one other site, never two power stations at once.
-    const alone = c.projects.length < 2 && !c.projects.some((q) => BUILDINGS[q.type].cat === 'energy'),
-      plant = c.pop > 170 && !lockOf(w, c, big) && alone && net(c) > BUILDINGS[big].cost / 30,
-      later = { ...plan, later: true };
+    // With long sites already on the list, whoever has the money pays for it at once instead of adding one more windmill.
+    const none = !c.projects.some((q) => BUILDINGS[q.type].cat === 'energy'),
+      later = { ...plan, later: c.projects.length < 2 },
+      plant = c.pop > 170 && !lockOf(w, c, big) && none && net(c) > BUILDINGS[big].cost / 30;
     if (plant && ((r.chance(0.5) && place(w, c, 'hydro', later)) || place(w, c, big, later))) {
       /* On its way. */
     } else if (dark || c.pop <= 170) place(w, c, 'wind', plan);
