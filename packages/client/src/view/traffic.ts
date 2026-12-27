@@ -143,6 +143,8 @@ interface Drive {
   /** Who stands in the way right now, and those one is allowed to squeeze past, to undo a knot. */
   by: Vehicle[];
   past: Set<string> | null;
+  /** Its turn to squeeze past: it drives on until it is through, while those it passes stand still. */
+  thru?: boolean;
   /** Going back into its place, or waiting there, for this many seconds more. */
   back: number;
   /** Brake lights stay on for this long, in seconds. */
@@ -1302,6 +1304,7 @@ export class Traffic {
           }
       s.past = close.size ? close : null;
     }
+    if (!s.past || settled(v)) s.thru = false;
     const watched = this.seen(me?.x ?? v.x, me?.z ?? v.z);
     // Still behind its garage door, where somebody looks: it does not squeeze past those who are outside.
     if (!me && s.kerb > 0.9 && watched && s.wait < KNOT * 4) {
@@ -1326,7 +1329,9 @@ export class Traffic {
       return;
     // In sight, only when there is room behind the other one: nobody stops half way through. A ring where everybody waits
     // for everybody still opens in the end.
-    if (watched && !amid && me && s.wait < KNOT * 4 && !this.comesOut(v, near)) return;
+    // One at a time, as when somebody stands there and waves them on.
+    if (watched && !amid && me && s.wait < KNOT * 4 && (this.busyThere(v, near) || !this.comesOut(v, near))) return;
+    if (watched && me) s.thru = true;
     s.past ??= new Set();
     for (const o of s.by) {
       s.past.add(o.key);
@@ -1336,6 +1341,24 @@ export class Traffic {
     }
     s.back = 0;
     this.untied++;
+  }
+  /** Is somebody squeezing past this one right now? It then stands still. */
+  private passed(v: Vehicle, near: Map<number, Vehicle[]>): boolean {
+    const me = v.s.hull;
+    return !!me && this.beside(me, near).some((o) => o.s.thru && v.s.past?.has(o.key) && overlap(me, o.s.hull as Hull));
+  }
+  /** Has somebody else within a few metres got the turn? */
+  private busyThere(v: Vehicle, near: Map<number, Vehicle[]>): boolean {
+    const me = v.s.hull;
+    return !!me && this.beside(me, near).some((o) => o !== v && o.s.thru);
+  }
+  /** Everybody on the picture in the nine cells round a place, whoever is allowed to squeeze past whom. */
+  private beside(at: Hull, near: Map<number, Vehicle[]>): Vehicle[] {
+    const l: Vehicle[] = [],
+      here = idx(Math.floor(at.x), Math.floor(at.z));
+    for (let c = 0; c < 9; c++)
+      for (const o of near.get(here + (c % 3) - 1 + (Math.floor(c / 3) - 1) * MAP) ?? []) if (o.s.hull) l.push(o);
+    return l;
   }
   /** Would it come out on the other side of those in its way, without running into the next one? */
   private comesOut(v: Vehicle, near: Map<number, Vehicle[]>): boolean {
@@ -1708,8 +1731,12 @@ export class Traffic {
         s.back = Math.max(0, s.back - dt * Math.max(1, beat));
         if (!v.high && v.k !== TRAM) go = Math.min(go, this.eyes(v, near));
         go = Math.min(go, this.detour(v, lanes.get((way ^ 1) * MAP + (key % MAP)) ?? [], dt));
+        // Its turn to get out of a knot: straight through, at the pace of a car that is waved on.
+        if (s.thru) go = Math.max(go, 0.9 * Math.max(1, beat));
+        const held = !s.thru && !!s.past && this.passed(v, near);
+        if (held) go = 0;
         // Stopped where it is needed, among those who made way for it: it does not slide sideways into them.
-        if (settled(v)) [s.pull, s.over] = [pull, over];
+        if (held || settled(v)) [s.pull, s.over] = [pull, over];
         // Somebody drives by hand: no timetable is worth a crash.
         for (const o of this.hurdle) {
           const f = (o.x - v.x) * v.dx + (o.z - v.z) * v.dz,
@@ -1727,10 +1754,10 @@ export class Traffic {
         if (s.wait < 9 && !v.high) go = this.peopled(v) ? 0 : Math.min(go, this.beware(v));
         // Whoever has waited long enough goes: no junction stays locked for good.
         if (this.shut && !v.high) go = Math.min(go, Math.max(0, this.fence(v) * 4));
-        const stop = v.high || s.wait > 7 ? 9 : this.halt(v, way, sec);
+        const stop = v.high || s.thru || s.wait > 7 ? 9 : this.halt(v, way, sec);
         if (stop < 9) go = Math.min(go, Math.max(0, stop * 4));
         // Green or not, nobody enters a junction they could not leave: a queue never closes the street that crosses it.
-        else if (!v.high && !v.hot && s.wait < KNOT * 0.7) {
+        else if (!v.high && !v.hot && !s.thru && s.wait < KNOT * 0.7) {
           const q = this.boxed(v, way, near);
           if (q < 9) go = Math.min(go, Math.max(0, q * 4));
         }
@@ -1745,7 +1772,7 @@ export class Traffic {
         if (!v.high && bumpy(here)) go = Math.min(go, 0.9 * Math.max(1, beat));
         // Even with the siren on, nobody goes blindly through a junction.
         if (v.hot && links(here) > 2) go = Math.min(go, 1.5 * Math.max(1, beat));
-        if (s.past) go = Math.min(go, this.part(v, near));
+        if (s.past && !s.thru && !held) go = Math.min(go, this.part(v, near));
         const push = Math.max(pace, 0.8);
         // Foot on the brake: the lights stay on for a moment, and as long as one is stopped.
         s.brake = go < s.v - 0.12 || (s.v < 0.05 && !v.j?.rest) ? 0.3 : s.brake - dt;
