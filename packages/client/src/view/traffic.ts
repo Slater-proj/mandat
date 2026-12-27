@@ -116,7 +116,11 @@ const KNOT = 14,
   UNSEEN = 5,
   /** Seconds before whoever is pulling out gives up and goes back into its place, and how long it waits there. */
   YIELD = 2,
-  PATIENCE = 3;
+  PATIENCE = 3,
+  /** Seconds one looks for a way between the others before going on whatever happens. */
+  TIGHT = 12;
+/** Where one checks for room when squeezing past somebody, in cells ahead. */
+const AHEAD = [0.05, 0.12, 0.2, 0.3, 0.42];
 /** An ice-breaker of thirty-five metres. */
 const BREAKER = 3;
 /** Below this zoom every vehicle in the picture is driven at every picture. The longest a driver may close the eyes, in seconds. */
@@ -145,6 +149,13 @@ interface Drive {
   past: Set<string> | null;
   /** Its turn to squeeze past: it drives on until it is through, while those it passes stand still. */
   thru?: boolean;
+  /** Seconds its turn has lasted without room to get by: in the end the others are ignored, for no street stays locked. */
+  tight: number;
+  /** May overlap those it passes: where nobody looks, or once nothing else has worked. */
+  ghost?: boolean;
+  /** Steered out of its line to get round somebody, to the right, in cells, and how much its nose points that way. */
+  aside: number;
+  yaw: number;
   /** Was it in sight on the last picture? */
   shown?: boolean;
   /** Going back into its place, or waiting there, for this many seconds more. */
@@ -1031,12 +1042,13 @@ export class Traffic {
   private stance(v: Vehicle, e: number, turning: ReturnType<typeof circle> = null) {
     const at = turning ? { x: turning.x, z: turning.z, a: v.s.a, up: this.lane(v, e).up } : this.axles(v, e),
       j = v.high ? null : v.j,
-      side = j && berth(j, e, (first, d) => this.axles(v, first ? d : j.L - d));
-    return {
-      ...{ x: at.x, z: at.z, a: at.a, up: at.up, kerb: 0, den: false, longer: 1 },
-      ...side,
-      shed: side?.shed,
-    };
+      side = j && berth(j, e, (first, d) => this.axles(v, first ? d : j.L - d)),
+      q = {
+        ...{ x: at.x, z: at.z, a: at.a, up: at.up, kerb: 0, den: false, longer: 1 },
+        ...side,
+        shed: side?.shed,
+      };
+    return v.s.aside || v.s.yaw ? beside(q, v.s.aside, v.s.yaw) : q;
   }
   /** On both axles, each of them in the lane. */
   private axles(v: Vehicle, e: number) {
@@ -1230,7 +1242,7 @@ export class Traffic {
                   hot: false,
                   high: false,
                 } as unknown as Vehicle;
-              v.s = { pull: 0, over: 0 } as Drive;
+              v.s = { pull: 0, over: 0, aside: 0, yaw: 0 } as Drive;
               for (let e = 0; e <= j.L; e += 0.05) {
                 const at = bend(j.p, e, false, true);
                 [v.x, v.z] = [at.x, at.z];
@@ -1270,12 +1282,12 @@ export class Traffic {
     return out;
   }
   /** Those who are within reach of a place, with the room they take right now. */
-  private around(v: Vehicle, at: Hull, near: Map<number, Vehicle[]>, reach = 0.4): [Vehicle, Hull][] {
+  private around(v: Vehicle, at: Hull, near: Map<number, Vehicle[]>, reach = 0.4, every = false): [Vehicle, Hull][] {
     const l: [Vehicle, Hull][] = [],
       here = idx(Math.floor(at.x), Math.floor(at.z));
     for (let c = 0; c < 9; c++)
       for (const o of near.get(here + (c % 3) - 1 + (Math.floor(c / 3) - 1) * MAP) ?? [])
-        if (o !== v && o.s.hull && !o.high && o.k !== TRAM && !v.s.past?.has(o.key) && !o.s.past?.has(v.key)) {
+        if (o !== v && o.s.hull && !o.high && o.k !== TRAM && (every || !ghosts(v, o))) {
           const h = o.s.hull,
             far = reach + at.long + h.long + 0.1;
           if (Math.abs(h.x - at.x) < far && Math.abs(h.z - at.z) < far) l.push([o, h]);
@@ -1335,7 +1347,7 @@ export class Traffic {
           }
       s.past = close.size ? close : null;
     }
-    if (!s.past || settled(v)) s.thru = false;
+    if (!s.past || settled(v)) s.thru = s.ghost = false;
     const watched = this.seen(me?.x ?? v.x, me?.z ?? v.z);
     // Where nobody looks, knots open at once. Whoever comes into sight in the middle of one is put in order first.
     if (watched && !s.shown && me && !settled(v)) this.tidy(v, near);
@@ -1365,7 +1377,10 @@ export class Traffic {
     // for everybody still opens in the end.
     // One at a time, as when somebody stands there and waves them on.
     if (watched && !amid && me && s.wait < KNOT * 4 && (this.busyThere(v, near) || !this.comesOut(v, near))) return;
-    if (watched && me) s.thru = true;
+    if (watched && me) {
+      s.thru = true;
+      s.tight = 0;
+    } else s.ghost = true;
     s.past ??= new Set();
     for (const o of s.by) {
       s.past.add(o.key);
@@ -1375,6 +1390,79 @@ export class Traffic {
     }
     s.back = 0;
     this.untied++;
+  }
+  /**
+   * Getting out of a knot like a careful driver: the wheels turned, at a walking pace, through whatever gap there is
+   * beside the others, two wheels on the pavement if need be. Without a gap it backs a little to have room to turn.
+   */
+  private weave(v: Vehicle, near: Map<number, Vehicle[]>, dt: number, beat: number): number {
+    const s = v.s,
+      me = s.hull;
+    if (!me) return 0;
+    const L = length(v.p),
+      all = this.around(v, me, near, 0.6, true),
+      [was, nose] = [s.aside, s.yaw];
+    [s.aside, s.yaw] = [0, 0];
+    const line = AHEAD.map((far) => this.stance(v, Math.min(L, s.e + far))),
+      tail = this.stance(v, Math.max(0, s.e - 0.08));
+    [s.aside, s.yaw] = [was, nose];
+    // Touching already, from before: only what takes them apart.
+    const clear = (q: { x: number; z: number; a: number }, room = 0.006) => {
+      const h = body(v, q.x, q.z, q.a, room);
+      return !all.some(
+        ([, it]) =>
+          overlap(h, it) &&
+          !(overlap(me, it) && Math.hypot(q.x - it.x, q.z - it.z) > Math.hypot(me.x - it.x, me.z - it.z) + 1e-4),
+      );
+    };
+    let best = 0,
+      free = -1,
+      cost = 9;
+    for (let n = -14; n <= 9; n++) {
+      const to = n * 0.02,
+        slope = Math.max(-0.6, Math.min(0.6, (to - was) / 0.2));
+      let k = 0;
+      for (; k < line.length; k++) {
+        const turned = Math.abs(to - was) > Math.abs(slope) * AHEAD[k];
+        if (!clear(beside(line[k], turned ? was + slope * AHEAD[k] : to, turned ? slope : 0))) break;
+      }
+      const c = Math.abs(to - was) + Math.abs(to) * 0.4;
+      if (k > free || (k === free && c < cost)) [best, free, cost] = [to, k, c];
+    }
+    const steer = Math.max(-0.6, Math.min(0.6, (best - was) / 0.2));
+    if (free > 0) {
+      s.tight = Math.max(0, s.tight - dt * 0.5);
+      s.yaw += (steer - s.yaw) * Math.min(1, dt * 6 * beat);
+      s.aside += s.yaw * Math.max(0, s.v) * dt;
+      return 0.45 * beat;
+    }
+    s.tight += dt * beat;
+    if (s.tight > TIGHT) s.ghost = true;
+    // Wheels straight and a little back.
+    s.yaw -= s.yaw * Math.min(1, dt * 4 * beat);
+    return s.e > 0.1 && clear(beside(tail, was, s.yaw)) ? -0.2 * beat : 0;
+  }
+  /** Back into its line once there is room, and out of the way of somebody who squeezes past. */
+  private straighten(v: Vehicle, near: Map<number, Vehicle[]>, dt: number) {
+    const s = v.s,
+      me = s.hull;
+    if (!me || settled(v)) return;
+    let to = 0;
+    if (s.past)
+      for (const o of this.beside(me, near)) {
+        const it = o.s.hull as Hull;
+        if (!o.s.thru || o.s.ghost || !s.past.has(o.key) || Math.hypot(it.x - me.x, it.z - me.z) > 0.7) continue;
+        const right = (it.z - me.z) * Math.sin(me.a) - (it.x - me.x) * Math.cos(me.a);
+        to = right > 0 ? -0.05 : 0.05;
+      }
+    const far = to - s.aside,
+      // The wheels have to roll for that: a car that stands only creeps.
+      most = (0.03 + Math.abs(s.v) * 0.5) * dt;
+    s.aside += Math.max(-most, Math.min(most, far));
+    if (!to && Math.abs(s.aside) < 0.002) s.aside = 0;
+    const nose = Math.abs(s.v) > 0.05 ? Math.max(-0.5, Math.min(0.5, far / 0.25)) : 0;
+    s.yaw += (nose - s.yaw) * Math.min(1, dt * 5);
+    if (!s.aside && Math.abs(s.yaw) < 0.004) s.yaw = 0;
   }
   /** Finds a free place on its own way, behind if there is one, for somebody who stands in another vehicle. */
   private tidy(v: Vehicle, near: Map<number, Vehicle[]>) {
@@ -1388,7 +1476,7 @@ export class Traffic {
         const q = this.stance(v, e),
           room = body(v, q.x, q.z, q.a, 0.02);
         if (q.kerb > 0.02 || !free(room)) continue;
-        [s.e, s.v, s.hull, s.past, s.thru] = [e, 0, body(v, q.x, q.z, q.a), null, false];
+        [s.e, s.v, s.hull, s.past, s.thru, s.ghost] = [e, 0, body(v, q.x, q.z, q.a), null, false, false];
         s.a = Number.NaN;
         s.head = undefined;
         return;
@@ -1477,7 +1565,7 @@ export class Traffic {
         hot: false,
         high: false,
       } as unknown as Vehicle;
-    v.s = { pull: 0, over: 0 } as Drive;
+    v.s = { pull: 0, over: 0, aside: 0, yaw: 0 } as Drive;
     [v.x, v.z] = [at.x, at.z];
     const q = this.stance(v, j.e),
       me = body(v, q.x, q.z, q.a);
@@ -1548,6 +1636,9 @@ export class Traffic {
             stood: false,
             pull: 0,
             over: 0,
+            aside: 0,
+            yaw: 0,
+            tight: 0,
             // There from the first instant: the others see it before they move, and it goes nowhere without looking.
             hull: this.room,
             hid: !!this.shut,
@@ -1784,7 +1875,10 @@ export class Traffic {
         if (!v.high && v.k !== TRAM) go = Math.min(go, this.eyes(v, near));
         go = Math.min(go, this.detour(v, lanes.get((way ^ 1) * MAP + (key % MAP)) ?? [], dt));
         // Its turn to get out of a knot: straight through, at the pace of a car that is waved on.
-        if (s.thru) go = Math.max(go, 0.9 * Math.max(1, beat));
+        const [aside, yaw] = [s.aside, s.yaw];
+        if (s.thru && s.ghost) go = Math.max(go, 0.9 * Math.max(1, beat));
+        else if (s.thru) go = this.weave(v, near, dt, Math.max(1, beat));
+        else if (s.aside || s.yaw || s.past) this.straighten(v, near, dt);
         const held = !s.thru && !!s.past && this.passed(v, near);
         if (held) go = 0;
         // Stopped where it is needed, among those who made way for it: it does not slide sideways into them.
@@ -1834,7 +1928,7 @@ export class Traffic {
         s.e = Math.max(0, s.e + (s.v * dt) / Math.max(0.4, longer));
         s.want = v.d;
         if (v.j) s.e = Math.min(v.j.L, s.e);
-        if (!this.step(v, near)) [s.pull, s.over, s.e, s.v] = [pull, over, e, 0];
+        if (!this.step(v, near)) [s.pull, s.over, s.aside, s.yaw, s.e, s.v] = [pull, over, aside, yaw, e, 0];
         this.untie(v, near);
         if (v.j) v.j.e = s.e;
         s.seen = sec;
@@ -2227,6 +2321,14 @@ const gate = (id: number | undefined, lorry: boolean): Stand | null => {
 const settled = (v: Vehicle) => !!v.j?.rest;
 /** On two wheels: narrow enough to go round a car without waiting for it. */
 const slim = (v: Vehicle) => v.k === 3 || v.k === 4;
+/** May these two overlap for now? */
+const ghosts = (v: Vehicle, o: Vehicle) =>
+  (!!v.s.ghost && !!v.s.past?.has(o.key)) || (!!o.s.ghost && !!o.s.past?.has(v.key));
+/** The same place, a little to the right, with the nose turned that way. Not in a parking place. */
+const beside = <T extends { x: number; z: number; a: number; kerb?: number }>(q: T, right: number, yaw: number): T => {
+  const k = 1 - (q.kerb ?? 0);
+  return { ...q, x: q.x - Math.cos(q.a) * right * k, z: q.z + Math.sin(q.a) * right * k, a: q.a - yaw * k };
+};
 const body = (v: Vehicle, x: number, z: number, a: number, room = 0): Hull => ({
   ...{ x, z, a, y: 0, tall: 1 },
   long: v.len / 2 + room,
