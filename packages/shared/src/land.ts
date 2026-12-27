@@ -6,6 +6,8 @@ export const PLACE_KINDS = [
   'range',
   'volcano',
   'massif',
+  'plateau',
+  'pass',
   'lake',
   'sea',
   'river',

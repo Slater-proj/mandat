@@ -42,6 +42,14 @@ const ridged = (n: number) => 1 - Math.abs(n * 2 - 1);
 
 const NAMES = {
   range: ['Les Aiguilles', 'La Chaîne des Loups', 'Les Dents-Blanches', 'Les Hauts de Sorne', 'La Barre d’Orval'],
+  plateau: [
+    'Plateau des Marmottes',
+    'Les Grands Alpages',
+    'Plateau du Vent',
+    'Plateau de Sorne',
+    'Les Hautes Prairies',
+  ],
+  pass: ['Col des Loups', 'Col de la Croix', 'Col du Grand Tour', 'Col des Brumes', 'Col des Marchands'],
   volcano: ['Le Vieux Brasier', 'Le Mont Cendre', 'Le Puy Noir', 'Le Chaudron', 'Le Mont Sourd'],
   massif: ['Les Monts Bossus', 'Le Haut-Plateau', 'Les Ballons de Vaire', 'Les Vieux Monts'],
   lake: ['Lac de Brune', 'Lac des Brumes', 'Lac de Sainte-Orle', 'Le Grand Lac', 'Lac d’Argent', 'Lac de Varse'],
@@ -204,6 +212,79 @@ function uplift(
         return h;
       };
     },
+    /**
+     * What makes mountains a place to live in: high pastures, flat enough for a village, on shelves cut by old glaciers;
+     * and passes, valleys that go through the chain from one side to the other, low enough for a road.
+     */
+    gentle = (axis: number, top: number, back: number, front: number, raw: (i: number) => number) => {
+      // Drawn from the lie of the land, so that nothing else of the region depends on it.
+      const dice = (n: number) => {
+          const v = Math.sin(axis * 12.9898 + F.coast * 4.1414 + top * 7.77 + n * 78.233) * 43758.5453;
+          return v - Math.floor(v);
+        },
+        passes = [-1, 1].map((side, n) => ({
+          l: side * (18 + dice(n) * 34),
+          top: top * (0.24 + dice(n + 2) * 0.09),
+          bend: dice(n + 4) * 6.28,
+          wide: 2.4 + dice(n + 6) * 1.2,
+        })),
+        shelves = [-2, -1, 0, 1, 2].flatMap((side) => {
+          const l = side * 27 + (dice(side + 20) - 0.5) * 14,
+            e = front * (0.38 + dice(side + 30) * 0.42);
+          if (passes.some((q) => Math.abs(q.l - l) < 11)) return [];
+          const at = spot(axis + e, l),
+            R = 6.5 + dice(side + 40) * 3,
+            // At the height the slope has there: half cut out of it, half filled.
+            own = [0, 1, 2, 3, 4].map((q) =>
+              raw(
+                idx(
+                  clamp(Math.round(at.x + Math.cos(q * 1.257) * R * 0.5), 0, MAP - 1),
+                  clamp(Math.round(at.y + Math.sin(q * 1.257) * R * 0.5), 0, MAP - 1),
+                ),
+              ),
+            ),
+            level = clamp(own.reduce((a, v) => a + v, 0) / 5, top * 0.18, top * 0.46);
+          return [{ ...at, R, level, lean: dice(side + 50) * 6.28 }];
+        });
+      shelves
+        .filter((q) => q.level > 9)
+        .slice(0, 3)
+        .forEach((q, n) => {
+          places.push({
+            k: 'plateau',
+            name: NAMES.plateau[(n * 2 + Math.floor(dice(60) * 5)) % NAMES.plateau.length],
+            x: q.x,
+            y: q.y,
+          });
+        });
+      passes.forEach((q, n) => {
+        places.push({
+          k: 'pass',
+          name: NAMES.pass[(n * 2 + Math.floor(dice(61) * 5)) % NAMES.pass.length],
+          ...spot(axis, q.l + Math.sin(q.bend) * 2.6),
+        });
+      });
+      return (i: number) => {
+        let h = raw(i);
+        const e = F.s[i] - axis;
+        for (const q of shelves) {
+          const [x, y] = [cx(i) - q.x, cy(i) - q.y],
+            a = Math.atan2(y, x),
+            // Never a disc: lobes, and a gentle fall towards one side for the water.
+            d = Math.hypot(x, y) / (q.R * (1 + 0.2 * Math.sin(a * 2 + q.lean) + 0.13 * Math.sin(a * 3 - q.lean * 2)));
+          if (d > 1.5) continue;
+          const flat = q.level + ((x * Math.cos(q.lean) + y * Math.sin(q.lean)) / q.R) * 0.7;
+          h = lerp(h, flat, 1 - smooth(0.78, 1.5, d));
+        }
+        for (const q of passes) {
+          const off = Math.abs(F.l[i] - q.l - Math.sin(e / 6.5 + q.bend) * 2.6);
+          if (off > q.wide + 9) continue;
+          const road = q.top * Math.exp(-((e / (e < 0 ? back * 1.15 : front * 0.95)) ** 2));
+          if (h > road) h = lerp(road, h, smooth(q.wide, q.wide + 9, off));
+        }
+        return h;
+      };
+    },
     /** A folded chain, steep towards the hinterland, with long foothills on the side of the sea. */
     chain = (top: number, back: number, front: number) => {
       const axis = sorted[Math.floor(CELLS * 0.09)],
@@ -236,14 +317,14 @@ function uplift(
         if (rng.chance(0.75)) peak(off + rng.range(10, 17), rng.range(0.42, 0.66), 1.57);
       }
       const peaks = summits(horns);
-      return (i: number) => {
+      return gentle(axis, top, back, front, (i: number) => {
         const e = F.s[i] - axis,
           across = 1 / (1 + (e / (e < 0 ? back : front)) ** 2) ** 1.6,
           hills = top * across * along(F.l[i]) * (0.16 + 0.5 * rock(i)) - 0.7,
           stone = peaks(i) * (0.9 + 0.2 * rock(i));
         // Screes and foothills soften the foot of the walls.
         return Math.max(hills, stone, (hills + stone) * 0.62);
-      };
+      });
     },
     /** A cone with hollow sides, gullies and a crater open on one side. */
     cone = (X: number, Y: number, R: number, top: number, name?: string) => {
