@@ -2300,7 +2300,7 @@ export class View {
     for (let b = -2; b <= 2; b++)
       for (let a = -2; a <= 2; a++)
         if (inMap(x + a, y + b) && S.road[idx(x + a, y + b)]) near = Math.min(near, Math.abs(a) + Math.abs(b));
-    if (near > 2) return;
+    if (near > 2 || this.cleared.has(i)) return;
     const c = [0, 1, M1, M1 + 1].map((q) => this.corner[y * M1 + x + q]);
     if (Math.max(...c) - Math.min(...c) > 0.5) return;
     k.mat = PLAIN;
@@ -2348,6 +2348,7 @@ export class View {
   openSite(soil: Soil, x0: number, z0: number, cells: number[]) {
     this.cleared = new Set(cells);
     this.clearings++;
+    this.wild();
     this.felled = [];
     this.weeds = HERBS.map(() => []);
     this.errands.drop('woods');
@@ -2371,12 +2372,18 @@ export class View {
       r?.shade,
     );
   }
+  /** Flowers of empty plots are drawn with the houses: those of a site go when it opens, and come back when it closes. */
+  private wild() {
+    for (const i of this.cleared) this.stale.add(((cy(i) / CH) | 0) * NC + ((cx(i) / CH) | 0));
+    this.dirty.b = true;
+  }
   /** The player takes the controls of something, or gives them back. */
   hands(on: boolean) {
     this.over.visible = !on;
     this.noon = this.yaw;
     if (!on) this.plain();
     if (!on && this.cleared.size) {
+      this.wild();
       this.cleared.clear();
       this.clearings++;
       this.dirty.tree = true;
@@ -5762,7 +5769,8 @@ export class View {
       this.scenery?.shine(hand ? this.pilot.beam() : null, nt);
       if (sky.on.value) {
         glow = 0.35;
-        this.hemi.intensity = hand ? nt * 0.25 : 0.35 + nt * 0.95;
+        // Up close, the grass and the walls around throw a little light back into every shadow.
+        this.hemi.intensity = hand ? 0.62 - nt * 0.37 : 0.35 + nt * 0.95;
         this.sun.intensity = (1.1 + ((hand ? 5.2 : 4.6) - 1.1) * sky.clear.value) * (1 - nt) + nt * (hand ? 0.35 : 1.7);
         // A warmer sun over the map: the blue of the sky already fills every shadow.
         if (!hand) this.sun.color.multiply(this.c.setRGB(1.05, 0.96, 0.82));

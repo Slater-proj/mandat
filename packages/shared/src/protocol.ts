@@ -224,6 +224,22 @@ export const Command = z.discriminatedUnion('k', [
     /** Cells whose street was rolled again, and cells whose grass was cut. */
     m: handCells.optional(),
     l: handCells.optional(),
+    /** New streets laid by the paver: [cell, percent of its tarmac that was rolled]. */
+    s: z
+      .array(
+        z.tuple([
+          z
+            .number()
+            .int()
+            .min(0)
+            .max(HAND_SITE ** 2 - 1),
+          z.number().int().min(0).max(100),
+        ]),
+      )
+      .max(HAND_SITE ** 2)
+      .optional(),
+    /** Cells under the wires hung between poles planted by hand. */
+    w: handCells.optional(),
     /** Heaps of rubble taken away. */
     c: z.array(z.number().int()).max(40).optional(),
     /** Building sites that moved on: [building, cubic metres dug from its pit, loads set down by the crane]. */

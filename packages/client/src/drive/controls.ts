@@ -34,7 +34,8 @@ export interface Tap {
     | 'right'
     | 'engine'
     | 'rip'
-    | 'side';
+    | 'side'
+    | 'load';
   label: string;
   key: string;
   pad?: PadButton;
@@ -162,7 +163,19 @@ export function layout(s: Seat): Layout {
         key: 'KeyX',
         pad: 'R3',
       });
-    if (!['shovel', 'dozer', 'roller'].includes(s.kind))
+    if (s.kind === 'paver')
+      taps.push(
+        { id: 'spin', label: 'poser l’enrobé', key: 'KeyC', pad: 'A' },
+        { id: 'load', label: 'remplir la trémie', key: 'KeyN', pad: 'Y' },
+      );
+    if (s.kind === 'marker')
+      taps.push(
+        { id: 'spin', label: 'peindre', key: 'KeyC', pad: 'A' },
+        { id: 'tool', label: 'changer de marquage', key: 'KeyN', pad: 'Y' },
+      );
+    if (s.kind === 'poler') taps.push({ id: 'spin', label: 'planter un poteau', key: 'KeyC', pad: 'A' });
+    if (s.kind === 'truck') taps.push({ id: 'load', label: 'charger du gravier', key: 'KeyN', pad: 'Y' });
+    if (!['shovel', 'dozer', 'roller', 'paver', 'marker'].includes(s.kind))
       taps.push(
         { id: 'gearup', label: 'rapport supérieur', key: 'PageUp' },
         { id: 'geardown', label: 'rapport inférieur', key: 'PageDown' },
@@ -247,3 +260,18 @@ export function orders(
   if (held('Space') || (!s.arming && pad?.held('B'))) out.brake = 1;
   return out;
 }
+/** Long orders in two words: the key has little room, and the whole order is in its title. */
+export const brief = (t: string) =>
+  t
+    .replace(/^(lever|relever|monter|remonter) (la|le) /, '↑ ')
+    .replace(/^(baisser|enfoncer|descendre) (la|le) /, '↓ ')
+    .replace(
+      /^(incliner|pencher|orienter|pivoter|déporter|tourner)( la lame| l’outil)? à (droite|gauche)$/,
+      (_, v, _o, s) => `${v} ${s === 'droite' ? '→' : '←'}`,
+    )
+    .replace(/^(allonger|rentrer|raccourcir) la flèche$/, '$1')
+    .replace('freiner, reculer', 'freiner')
+    .replace(' le balancier', '')
+    .replace('les stabilisateurs', 'pieds')
+    .replace('chenille gauche', 'chen. g.')
+    .replace('chenille droite', 'chen. d.');

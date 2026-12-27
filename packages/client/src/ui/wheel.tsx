@@ -23,6 +23,9 @@ const ICONS: Record<Machine, typeof I.Truck> = {
   roller: I.Cylinder,
   grader: I.Ruler,
   crane: I.Construction,
+  paver: I.Layers,
+  marker: I.PaintRoller,
+  poler: I.UtilityPole,
 };
 /** Asks who this resident is, and takes their place once the answer is there. */
 function live(view: View, id: number) {

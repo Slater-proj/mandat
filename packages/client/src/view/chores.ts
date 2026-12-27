@@ -24,15 +24,22 @@ import {
   UNMOWN,
 } from '@mandat/shared';
 import * as T from 'three';
+import { covered, type Pole, type Progress, streets, under } from '../drive/roadwork.ts';
 import { COAT, SITE, type Soil, type Stone } from '../drive/soil.ts';
 import type { Machine } from '../drive/specs.ts';
 import { isGod, S } from '../state.ts';
 import { craned } from './rise.ts';
 import type { View } from './view.ts';
 
-export type ChoreKind = 'street' | 'track' | 'lawn' | 'rubble' | 'pit' | 'lift' | 'wreck';
+export type ChoreKind = 'road' | 'street' | 'track' | 'lawn' | 'rubble' | 'pit' | 'lift' | 'wreck';
 /** Name of the job, machine that does it best, what to do with it, and what is said once it is over. */
 export const CHORES: Record<ChoreKind, { name: string; machine: Machine; how: string; done: string }> = {
+  road: {
+    name: 'Construire une rue',
+    machine: 'grader',
+    how: 'Suivez le cordeau : niveler, poser l’enrobé, rouler, tracer',
+    done: 'La rue est prête à ouvrir',
+  },
   street: {
     name: 'Refaire une chaussée',
     machine: 'roller',
@@ -85,6 +92,8 @@ export interface Chore {
   z: number;
   /** What the list says of it. */
   what: string;
+  /** Street to build: its first point is the street it leaves, then where it ends, on the map. */
+  line?: [number, number][];
 }
 /** Largest plot that leaves room to work around it. */
 const ROOM = 6;
@@ -100,6 +109,35 @@ export function choreOf(b: BuildingDTO, city: number): Chore | null {
   if (!b.site || !ours(b)) return null;
   if (b.site.k === 'new' && b.site.phase === 0) return of('pit');
   return (b.site.phase === 2 || b.site.phase === 3) && craned(b) ? of('lift') : null;
+}
+/** Cells of a new street in one visit. */
+const REACH = 5;
+/** A street that would lead from cell `i` straight into open ground, in the direction `dx, dy`. */
+function lane(i: number, dx: number, dy: number, city: number): Chore | null {
+  const [x, y] = [cx(i), cy(i)],
+    open = (a: number, b: number) => {
+      if (!inMap(a, b)) return false;
+      const j = idx(a, b);
+      return S.owner[j] === city + 1 && !S.at[j] && !S.road[j] && !S.rail[j] && !S.wall[j] && !S.span[j];
+    };
+  for (let k = 1; k <= REACH; k++) {
+    const [a, b] = [x + dx * k, y + dy * k];
+    if (!open(a, b) || S.tree[idx(a, b)]) return null;
+    // A street needs ground that rises gently, and no other street right beside it.
+    if (Math.abs(S.h[idx(a, b)] - S.h[idx(a - dx, b - dy)]) > 0 || S.h[idx(a, b)] < 3) return null;
+    for (const s of [1, -1]) {
+      const [p, q] = [a + dy * s, b + dx * s];
+      if (!inMap(p, q) || (S.road[idx(p, q)] && k > 1)) return null;
+    }
+  }
+  const mid = (REACH + 1) / 2;
+  return {
+    ...{ k: 'road', id: i, x: x + 0.5 + dx * mid, z: y + 0.5 + dy * mid, what: '' },
+    line: [
+      [x + 0.5, y + 0.5],
+      [x + 0.5 + dx * REACH, y + 0.5 + dy * REACH],
+    ],
+  };
 }
 const crossing = (i: number) =>
   [1, -1, MAP, -MAP].filter((d) => inMap(cx(i) + (d % MAP), cy(i) + Math.trunc(d / MAP)) && S.road[i + d]).length > 2;
@@ -119,6 +157,14 @@ export function waiting(city: number, x: number, z: number): Chore[] {
     if (S.road[i] && S.road[i] < HIGHWAY && !taken(S.span[i])) {
       // A crossing belongs to no street: the job is the stretch that leads to it.
       if (crossing(i)) continue;
+      if (!isTrack(S.surf[i]))
+        for (const [a, b] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ])
+          add(lane(i, a, b, city));
       if (isTrack(S.surf[i])) at('track', 'terre battue', 0);
       else if (stageOf(S.surf[i]) > 0) at('street', '', S.surf[i] / 4);
     } else if (S.lawn[i] >= UNMOWN && !S.at[i] && !S.road[i] && S.tree[i] < 2) at('lawn', '', S.lawn[i] / 8);
@@ -195,6 +241,32 @@ function chalk(n: number): T.Mesh {
   );
   m.receiveShadow = true;
   return m;
+}
+/** What the server is told of the work done by hand, see `earth` in protocol.ts. */
+interface Report {
+  m?: number[];
+  l?: number[];
+  c?: number[];
+  s?: [number, number][];
+  w?: number[];
+  u?: [number, number, number][];
+}
+/** How far a street has come, all steps together, and what to do now. */
+export function roadStep(p: Progress): { done: number; tip: string } {
+  const [g, a, r, l] = [p.graded / 0.85, p.paved / 0.72, p.rolled / 0.6, p.lined / 0.5].map((v) => Math.min(1, v));
+  return {
+    done: g * 0.25 + a * 0.35 + r * 0.3 + l * 0.1,
+    tip:
+      a < 1 && g < 1
+        ? `1. Nivelez entre les deux traits de chaux : la lame suit le cordeau (${Math.round(g * 100)} %)`
+        : a < 1
+          ? `2. Finisseur : posez l’enrobé en deux passages (${Math.round(a * 100)} %)`
+          : r < 1
+            ? `3. Compacteur : roulez partout, vibration en marche (${Math.round(r * 100)} %)`
+            : l < 1
+              ? `4. Traceuse : l’axe au milieu (${Math.round(l * 100)} %)`
+              : '5. Si vous voulez, plantez des poteaux le long. Puis terminez le chantier',
+  };
 }
 /** The job the player came for, on their site: it sets the scene, then measures what was done. */
 export class Duty {
@@ -350,7 +422,7 @@ export class Duty {
     }
   }
   /** What the server is told. */
-  report(): { m?: number[]; l?: number[]; c?: number[]; u?: [number, number, number][] } {
+  report(poles: readonly Pole[] = []): Report {
     const { done } = this.soil.coated(),
       cut = this.soil.shorn(),
       all = [...Array(HAND_SITE ** 2).keys()],
@@ -358,8 +430,13 @@ export class Duty {
       l = all.filter((n) => cut[n] >= HANDWORK.mown),
       c = this.heaps.filter((h) => this.taken(h) >= HANDWORK.cleared).map((h) => h.q.i),
       b = this.b,
-      dug = b && this.pit ? Math.min(5000, Math.round(this.dug(b))) : 0;
+      dug = b && this.pit ? Math.min(5000, Math.round(this.dug(b))) : 0,
+      wide = covered(this.soil),
+      s = streets(this.soil).filter(([n]) => wide[n] >= HANDWORK.paved),
+      w = poles.length > 1 ? under(poles) : [];
     return {
+      ...(s.length && { s }),
+      ...(w.length && { w }),
       ...(m.length && { m }),
       ...(l.length && { l }),
       ...(c.length && { c }),

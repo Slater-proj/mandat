@@ -3,7 +3,7 @@ import { CONDEMNED } from '@mandat/shared';
 import * as I from 'lucide-preact';
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import { layout, type Seat, type Tap } from '../drive/controls.ts';
+import { brief, cap, layout, type Seat, type Tap } from '../drive/controls.ts';
 import { MACHINES, type Machine } from '../drive/specs.ts';
 import { S, saveOpts, toast, useS } from '../state.ts';
 import { CHORES } from '../view/chores.ts';
@@ -26,8 +26,108 @@ export const USES: Record<Machine, string> = {
   roller: 'Tasser et lisser',
   grader: 'Raboter une plateforme au centimètre',
   crane: 'Lever rochers et troncs',
+  paver: 'Poser l’enrobé d’une rue neuve',
+  marker: 'Peindre les lignes blanches et les passages',
+  poler: 'Forer, planter des poteaux et tirer la ligne',
 };
 type Keys = [string, string][];
+/** A key drawn on the screen: what it is called, what it does, and whether a finger is on it. */
+interface Key {
+  code: string;
+  does: string;
+}
+/** Keys as they lie under the two hands: a cross for each, and the others in a row. */
+function hands(d: NonNullable<View['pilot']['dash']>, seat: Seat | undefined): { l: Key[]; r: Key[]; more: Key[] } {
+  const key = (code: string, does: string): Key => ({ code, does });
+  if (!seat) {
+    const bike = d.kind === 'bike';
+    return {
+      l: [
+        key('KeyW', bike ? 'gaz' : 'avancer'),
+        key('KeyS', bike ? 'freiner' : 'reculer'),
+        key('KeyA', 'gauche'),
+        key('KeyD', 'droite'),
+      ],
+      r: [],
+      more: bike
+        ? [key('Space', 'frein'), key('KeyB', 'descendre'), key('KeyV', 'vue')]
+        : [
+            key('KeyB', d.prompt || 'monter'),
+            key('KeyC', 'planter un piquet'),
+            key('KeyG', 'appeler la moto'),
+            key('Space', 'courir'),
+            key('KeyV', 'vue'),
+          ],
+    };
+  }
+  const { levers, taps } = layout(seat),
+    all = levers.flatMap((v) => [key(v.keys[0], v.plus), key(v.keys[1], v.minus)]),
+    of = (l: string[]) => l.flatMap((c) => all.filter((k) => k.code === c));
+  return {
+    l: of(['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG']),
+    r: of(['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']),
+    more: [
+      ...taps
+        .filter((t) => !['lights', 'horn', 'engine', 'gearup', 'geardown'].includes(t.id))
+        .map((t) => key(t.key, t.label)),
+      key('Space', 'frein'),
+      key('KeyB', 'descendre'),
+      key('KeyV', 'vue'),
+    ],
+  };
+}
+/** Where each key lies on the drawing: column, row. */
+const PLACE: Record<string, [number, number]> = {
+  KeyQ: [1, 1],
+  KeyW: [2, 1],
+  KeyE: [3, 1],
+  KeyR: [4, 1],
+  KeyT: [5, 1],
+  KeyA: [1, 2],
+  KeyS: [2, 2],
+  KeyD: [3, 2],
+  KeyF: [4, 2],
+  KeyG: [5, 2],
+  ArrowUp: [2, 1],
+  ArrowLeft: [1, 2],
+  ArrowDown: [2, 2],
+  ArrowRight: [3, 2],
+};
+/** The keyboard under the player's hands: only the keys that do something here, lit while they are held. */
+function Caps({ view, seat }: { view: View; seat: Seat | undefined }) {
+  const d = view.pilot.dash!,
+    h = hands(d, seat),
+    cross = (l: Key[], cls: string, label: string) =>
+      l.length > 0 && (
+        <ul class={`caps ${cls}`} aria-label={label}>
+          {l.map((k) => (
+            <li
+              key={k.code}
+              class={view.pilot.down(k.code) ? 'on' : ''}
+              style={{ gridColumn: PLACE[k.code][0], gridRow: PLACE[k.code][1] }}
+              title={k.does}
+            >
+              <kbd>{cap(k.code)}</kbd>
+              <small>{brief(k.does)}</small>
+            </li>
+          ))}
+        </ul>
+      );
+  return (
+    <>
+      <div class="hand l">{cross(h.l, '', 'Main gauche')}</div>
+      <div class="hand r">{cross(h.r, 'arrows', 'Main droite')}</div>
+      <ul class="caps row" aria-label="Autres touches">
+        {h.more.map((k) => (
+          <li key={k.code} class={view.pilot.down(k.code) ? 'on' : ''}>
+            <kbd>{cap(k.code)}</kbd>
+            <small>{k.does}</small>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
 /** What each key does, for the seat the player is in. */
 function guide(d: NonNullable<View['pilot']['dash']>): Keys {
   const eye: Keys = [['V', 'changer de vue']];
@@ -126,6 +226,13 @@ const Dial = ({ name, k, text, bad }: { name: string; k: number; text: string; b
     <b>{text}</b>
   </li>
 );
+/** What turns on with the big button, by machine. */
+const SPINS: Partial<Record<Machine, string>> = {
+  roller: 'vibration',
+  paver: 'pose en cours',
+  marker: 'pistolet ouvert',
+  poler: 'forage',
+};
 /** Gauges of a machine, and what to do now. */
 function Board({ view, c, load, speed }: { view: View; c: Cab; load: number; speed: number }) {
   const k = c.seat.kind;
@@ -133,16 +240,32 @@ function Board({ view, c, load, speed }: { view: View; c: Cab; load: number; spe
     <>
       <ul class="dials">
         <Dial name="Moteur" k={c.rpm / (c.rated * 1.12)} text={`${Math.round(c.rpm / 50) * 50} tr/min`} />
-        {k !== 'roller' && k !== 'crane' && (
+        {!['roller', 'crane', 'paver', 'marker', 'poler'].includes(k) && (
           <Dial name="Charge" k={load} text={`${Math.round(load * 100)} %`} bad={load > 1.02} />
         )}
         <Dial name="Gazole" k={c.fuel} text={`${Math.round(c.fuel * 100)} %`} bad={c.fuel < 0.12} />
+        {c.line !== null && (
+          <Dial
+            name="Cordeau"
+            k={0.5 + c.line / 60}
+            text={Math.abs(c.line) < 3 ? 'à niveau' : c.line > 0 ? `${c.line} cm trop haut` : `${-c.line} cm trop bas`}
+            bad={Math.abs(c.line) > 25}
+          />
+        )}
+        {c.stock >= 0 && (
+          <Dial
+            name={k === 'paver' ? 'Enrobé' : 'Poteaux'}
+            k={c.stock}
+            text={`${Math.round(c.stock * 100)} %`}
+            bad={c.stock < 0.15}
+          />
+        )}
         <Dial name="Eau" k={(c.heat - 20) / 100} text={`${Math.round(c.heat)} °C`} bad={c.heat > 103} />
       </ul>
       <small>
         {Math.round(speed)} km/h, {c.gear}
         {c.tool && `, ${c.tool.toLowerCase()}`}
-        {c.spin && (k === 'roller' ? ', vibration' : ', prise de force')}
+        {c.spin && `, ${SPINS[k] ?? 'prise de force'}`}
         {c.park && ', frein serré'}
       </small>
       {c.warn ? (
@@ -177,7 +300,7 @@ export function Controls({ view }: { view: View }) {
     d = p.dash,
     [more, setMore] = useState(!touch && innerWidth > 760);
   if (!d) return null;
-  const dig = d.kind === 'digger',
+  const dig = d.kind === 'digger' || !!p.yard,
     war = d.kind === 'war',
     yard = p.yard,
     cab = dig ? d.cab : null,
@@ -225,10 +348,11 @@ export function Controls({ view }: { view: View }) {
                     <span>{Math.floor(d.job.done * 100)} %</span>
                   </b>
                   <i style={{ width: `${d.job.done * 100}%` }} />
-                  <small>{d.job.done >= 1 ? CHORES[d.job.k].done : CHORES[d.job.k].how}</small>
+                  <small>{d.job.done >= 1 ? CHORES[d.job.k].done : (d.job.tip ?? CHORES[d.job.k].how)}</small>
                 </div>
               )}
               {cab && <Board view={view} c={cab} load={d.load} speed={d.speed} />}
+              {!cab && <small>{Math.round(d.speed)} km/h</small>}
               <small class="crew">
                 {d.up + d.down >= 1
                   ? `Sur la carte : ${Math.round(d.down)} m³ creusés, ${Math.round(d.up)} m³ remblayés, ${eur(d.cost)}`
@@ -268,16 +392,21 @@ export function Controls({ view }: { view: View }) {
             <button
               type="button"
               key={m}
-              class={m === d.machine ? 'on' : ''}
-              aria-pressed={m === d.machine}
+              class={cab && m === d.machine ? 'on' : ''}
+              aria-pressed={!!cab && m === d.machine}
               title={USES[m]}
               onClick={() => p.ride(m)}
             >
-              {!touch && <kbd>{MACHINES.indexOf(m) + 1}</kbd>}
+              {!touch && MACHINES.indexOf(m) < 9 && <kbd>{MACHINES.indexOf(m) + 1}</kbd>}
               {NAMES[m]}
             </button>
           ))}
         </nav>
+      )}
+      {d.prompt && !touch && (
+        <p class="prompt" role="status">
+          <kbd>{cap('KeyB')}</kbd> {d.prompt}
+        </p>
       )}
       {yard && plan && seat ? (
         <>
@@ -328,39 +457,37 @@ export function Controls({ view }: { view: View }) {
                       {TAPS[t.id]}
                     </button>
                   ))}
+                {tap('Descendre', <I.DoorOpen />, () => p.step())}
                 {tap('Changer de vue', <I.Eye />, () => p.swap())}
                 {tap('Toutes les commandes', <I.CircleHelp />, () => setMore(!more))}
               </div>
             </>
           )}
-          {(more || !touch) && (
-            <div class={`keys ${touch ? 'over' : ''}`}>
-              {!touch && (
-                <button type="button" class="link" aria-expanded={more} onClick={() => setMore(!more)}>
-                  {more ? 'Masquer les commandes' : 'Commandes'}
+          {!touch && more && !p.pads.state && <Caps view={view} seat={seat} />}
+          {!touch && (
+            <button type="button" class="link aid" aria-expanded={more} onClick={() => setMore(!more)}>
+              {more ? 'Masquer les touches' : 'Afficher les touches'}
+            </button>
+          )}
+          {more && !touch && p.pads.state && (
+            <ul class="keys">
+              {yard.help().map(([k, t]) => (
+                <li key={k + t}>
+                  <kbd>{k}</kbd> {t}
+                </li>
+              ))}
+            </ul>
+          )}
+          {more && touch && (
+            <div class="keys over chips">
+              {plan.taps.map((t) => (
+                <button type="button" key={t.id} onClick={() => yard.tap(t.id)}>
+                  {t.label}
                 </button>
-              )}
-              {more && !touch && (
-                <ul>
-                  {yard.help().map(([k, t]) => (
-                    <li key={k + t}>
-                      <kbd>{k}</kbd> {t}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {more && touch && (
-                <div class="chips">
-                  {plan.taps.map((t) => (
-                    <button type="button" key={t.id} onClick={() => yard.tap(t.id)}>
-                      {t.label}
-                    </button>
-                  ))}
-                  <button type="button" onClick={() => setMore(false)}>
-                    Fermer
-                  </button>
-                </div>
-              )}
+              ))}
+              <button type="button" onClick={() => setMore(false)}>
+                Fermer
+              </button>
             </div>
           )}
         </>
@@ -375,9 +502,13 @@ export function Controls({ view }: { view: View }) {
           <div class="pads r">
             {hold('tip', 'Freiner ou courir', <I.OctagonMinus />)}
             {tap('Descendre ou remonter', <I.DoorOpen />, () => p.step())}
+            {yard && d.kind === 'foot' && tap('Planter un piquet', <I.MapPin />, () => p.peg())}
+            {yard && d.kind === 'foot' && tap('Appeler la moto', <I.Bike />, () => p.bikeUp())}
             {tap('Changer de vue', <I.Eye />, () => p.swap())}
           </div>
         </>
+      ) : yard ? (
+        <Caps view={view} seat={undefined} />
       ) : (
         <ul class="keys">
           {guide(d).map(([k, t]) => (

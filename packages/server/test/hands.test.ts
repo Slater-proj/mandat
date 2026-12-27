@@ -57,6 +57,47 @@ describe('chantier modelé aux commandes de l’engin', () => {
     expect(apply(w, c, { k: 'redo' }, p).ok).toBe(true);
     expect(w.digs.size).toBe(s.free.length);
   });
+  it('une rue neuve sort de l’enrobé posé, reliée à la ville, plus fragile sans rouleau ; la ligne électrique suit les poteaux', () => {
+    const { w, c, p } = load(),
+      s = site(w),
+      beside = (n: number) =>
+        [1, -1, HAND_SITE, -HAND_SITE]
+          .filter((d) => Math.abs(((n + d) % HAND_SITE) - (n % HAND_SITE)) < 2)
+          .map((d) => n + d),
+      near = s.free.find((n) => beside(n).some((m) => m >= 0 && m < N && w.road[s.at(m)]))!,
+      lost = s.free.find((n) => n !== near && beside(n).every((m) => m !== near && !w.road[s.at(m)]))!;
+    expect(near).toBeGreaterThanOrEqual(0);
+    c.money = 5000;
+    const res = apply(
+      w,
+      c,
+      {
+        k: 'earth',
+        x: s.x,
+        y: s.y,
+        d: [],
+        s: [
+          [near, 40],
+          [lost ?? near, 100],
+        ],
+        w: [near],
+      },
+      p,
+    );
+    expect(res.ok, res.msg).toBe(true);
+    expect(w.road[s.at(near)]).toBe(1);
+    expect(wornOf(w.surf[s.at(near)])).toBeGreaterThan(10);
+    if (lost !== undefined) expect(w.road[s.at(lost)]).toBe(0);
+    expect(c.money).toBe(5000 - res.cost);
+    expect(res.cost).toBeGreaterThan(0);
+    expect(apply(w, c, { k: 'undo' }, p).ok).toBe(true);
+    expect(w.road[s.at(near)]).toBe(0);
+    // Off the streets, wires alone.
+    c.money = 5000;
+    expect(apply(w, c, { k: 'earth', x: s.x, y: s.y, d: [], w: [s.free[0]] }, p).ok).toBe(true);
+    expect(w.net[s.at(s.free[0])] & 1).toBe(1);
+    expect(apply(w, c, { k: 'earth', x: s.x, y: s.y, d: [], w: [s.free[0]] }, p).ok).toBe(false);
+  });
   it('une chaussée roulée est refaite, l’enrobé se paie, et une caisse vide ne l’achète pas', () => {
     const { w, c, p } = load(),
       s = site(w),

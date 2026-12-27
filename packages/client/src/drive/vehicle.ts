@@ -553,7 +553,10 @@ export class Vehicle implements Host {
       // An oil motor at each side: the levers ask for a speed, the engine gives what force it can.
       const { force, top } = s.tracks ?? s.hydro!,
         turn = s.tracks ? (q.turn ?? 0) * 0.8 : 0,
-        ask = [(q.left ?? 0) + go + turn, (q.right ?? 0) + go - turn],
+        // A paver creeps while it lays: its screed needs an even pace.
+        ask = [(q.left ?? 0) + go + turn, (q.right ?? 0) + go - turn].map(
+          (v) => v * (this.kind === 'paver' && this.spin ? 0.6 : 1),
+        ),
         over = Math.max(1, Math.abs(ask[0]), Math.abs(ask[1])),
         live = clamp(e.rpm / s.engine.rated, 0, 1.05),
         most = s.engine.power * 820 * live * e.ease;
@@ -608,7 +611,8 @@ export class Vehicle implements Host {
   }
   /** What a drum or a power take-off takes from the shaft. */
   private shaft() {
-    return this.spin ? (this.kind === 'roller' ? 60 : this.raised < 0.5 ? 190 : 40) : 0;
+    if (this.kind === 'marker' || this.kind === 'poler') return this.spin ? 6 : 0;
+    return this.spin ? (this.kind === 'roller' || this.kind === 'paver' ? 60 : this.raised < 0.5 ? 190 : 40) : 0;
   }
   private pull(e: Engine, hand: number, load: number, dt: number, tied = false) {
     return e.step(hand, load, dt, tied);

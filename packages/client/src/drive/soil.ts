@@ -282,6 +282,8 @@ export class Soil {
   readonly paved = new Uint8Array(NODES * NODES);
   /** Works on that street, see `COAT`. */
   readonly coat = new Uint8Array(NODES * NODES);
+  /** 1 where a paver of this site laid that street. */
+  readonly skin = new Uint8Array(NODES * NODES);
   /** Slabs of tarmac torn off since the last step of the picture. */
   torn = 0;
   /** Depth of water on the coarse grid, and its flow towards +x and +z. */
@@ -477,12 +479,59 @@ export class Soil {
     for (let i = 0; i < this.coat.length; i++)
       if (this.paved[i] === 1 && !this.fixed[i] && on((i % NODES) * D, ((i / NODES) | 0) * D)) this.coat[i] = kind;
   }
+  /**
+   * The screed of a paver goes by: a mat of hot tarmac, `thick` cells high, over `wide` on each side of its middle. Its
+   * top is flat at `top` (and leans by `cant` towards the left): hollows are filled, within reason, and a bump gets a
+   * thinner mat. Returns the volume it took, at most `room`.
+   */
+  asphalt(
+    x: number,
+    z: number,
+    dx: number,
+    dz: number,
+    wide: number,
+    top: number,
+    thick: number,
+    room: number,
+    cant = 0,
+  ): number {
+    const R = Math.ceil(wide * FINE) + 1,
+      X = Math.round(x * FINE),
+      Z = Math.round(z * FINE);
+    let vol = 0;
+    for (let b = Math.max(1, Z - R); b <= Math.min(NODES - 2, Z + R); b++)
+      for (let a = Math.max(1, X - R); a <= Math.min(NODES - 2, X + R); a++) {
+        const i = b * NODES + a,
+          ex = a * D - x,
+          ez = b * D - z,
+          left = ex * dz - ez * dx;
+        if (this.fixed[i] || this.paved[i] === 1 || Math.abs(ex * dx + ez * dz) > D * 1.1 || Math.abs(left) > wide)
+          continue;
+        const to = clamp(top + left * cant, this.h[i] + thick * 0.35, this.h[i] + thick * 2.5),
+          need = (to - this.h[i]) * AREA;
+        if (vol + need > room) continue;
+        vol += need;
+        this.h[i] = to;
+        this.loose[i] = this.air[i] = 0;
+        this.paved[i] = this.skin[i] = 1;
+        this.coat[i] = COAT.hot;
+        this.grass[i] = this.print[i] = 0;
+      }
+    if (vol) this.wake(X, Z, R + 2);
+    return vol;
+  }
+  /** Is there tarmac laid by hand here? */
+  tarred(x: number, z: number): boolean {
+    return (
+      this.skin[clamp(Math.round(z * FINE), 0, NODES - 1) * NODES + clamp(Math.round(x * FINE), 0, NODES - 1)] === 1
+    );
+  }
   /** For each cell of the site: samples under repair, and share of them that is as good as new. */
   coated(): { all: Float32Array; done: Float32Array } {
     const all = new Float32Array(SITE * SITE),
       done = new Float32Array(SITE * SITE);
     for (let i = 0; i < this.coat.length; i++) {
-      if (!this.coat[i]) continue;
+      if (!this.coat[i] || this.skin[i]) continue;
       const [x, z] = [Math.floor((i % NODES) * D), Math.floor(((i / NODES) | 0) * D)];
       if (x >= SITE || z >= SITE) continue;
       all[z * SITE + x]++;
@@ -1064,6 +1113,8 @@ export class Soil {
       const c = this.coat[i];
       if (mark === 3 && kPa > FIRM && (c === COAT.hot || c === COAT.graded)) {
         this.coat[i] = COAT.done;
+        // The mat loses its last air under the drum.
+        if (this.skin[i]) this.h[i] -= 0.0018;
         smooth = true;
       }
       this.grass[i] = Math.min(this.grass[i], 60);

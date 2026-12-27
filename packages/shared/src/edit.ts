@@ -118,6 +118,13 @@ export const HANDWORK = {
   cleared: 0.6,
   /** What the town still pays for the tarmac: the driver costs nothing. */
   tar: 0.6,
+  /** Share of a cell to cover with tarmac for a street to be there, and what the town pays of its price: tarmac, no crew. */
+  paved: 0.32,
+  lay: 0.5,
+  /** The same for a power line whose poles were planted by hand. */
+  wire: 0.5,
+  /** Wear a new street starts with when no roller went over it. */
+  loose: 35,
   /** Hours of work a load on its floor saves the crew, and loads a crane sets down in one visit at most. */
   load: 1.5,
   loads: 6,

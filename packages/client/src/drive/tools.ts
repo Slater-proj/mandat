@@ -425,6 +425,8 @@ export class Front {
   /** The blade keeps the height it had when the player let go of the lever: worked out from the slope of the machine. */
   level = false;
   private keep: number | null = null;
+  /** Height the line of stakes asks for under the lip, in metres, and way it leans: the machine follows it by itself. */
+  aim: { y: number; cant: number } | null = null;
   float = false;
   readonly m: { lift: Move; curl: Move };
   readonly drag: Drag;
@@ -438,6 +440,8 @@ export class Front {
     this.m = { lift: move(s.rams.lift), curl: move(s.rams.curl) };
     this.lift = s.kind === 'bucket' ? s.lift[0] + 0.17 : 0.3;
     if (s.kind !== 'bucket') this.curl = 0;
+    // A grader casts to the side what it cuts: its blade is never set square.
+    if (s.kind === 'mid') this.yaw = 0.45;
     this.drag = { b, p: [0, 0, 0], d: [0, 0, 1], v: 0, most: 0, f: 0 };
     this.bear = foot([0, 0, 0], 1.6e6, 8e4, null);
     this.bear.grip = this.bear.side = 0.25;
@@ -533,6 +537,10 @@ export class Front {
         const now = h.body.at(lip)[1],
           grade = Math.asin(clamp(h.body.z[1], -1, 1));
         this.keep ??= now;
+        if (this.aim) {
+          this.keep = this.aim.y;
+          this.cant += clamp(this.aim.cant - this.cant, -0.2 * dt, 0.2 * dt);
+        }
         this.lift = clamp(this.lift + clamp(this.keep - now, -0.3 * dt, 0.3 * dt), ...s.lift);
         // Before the tracks spin, the blade lets go of a little earth.
         if (this.drag.f > this.drag.b.m * 9.81 * 0.44) this.keep += 0.12 * dt;

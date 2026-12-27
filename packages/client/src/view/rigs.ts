@@ -1,6 +1,8 @@
 /** The machines one can drive, in separate parts so that every joint moves. All face +z, wheels on the ground at y = 0. */
 
 import * as T from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { AUGER_AT, BURIED, DRILL, GUN_AT, HOPPER, RACK, RAISE, type RoadKit, SCREED_AT } from '../drive/roadkit.ts';
 import { clamp, METRES } from '../drive/scale.ts';
 import { HITCHES } from '../drive/specs.ts';
 import type { Vehicle } from '../drive/vehicle.ts';
@@ -52,7 +54,11 @@ const bucket = (w: number, h: number, d: number, teeth: number) => {
 };
 /** Heap on board: a rough dome that grows with the load. */
 const heap = (w: number, d: number) => {
-  const g = new T.IcosahedronGeometry(0.5, 4),
+  // Welded, so that a heap is round and not cut like a gem.
+  const raw = new T.IcosahedronGeometry(0.5, 9);
+  raw.deleteAttribute('normal');
+  raw.deleteAttribute('uv');
+  const g = mergeVertices(raw, 1e-4),
     p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)],
@@ -335,7 +341,67 @@ const crawler = (k: Shop, t: Belted) => {
       k.r('paint', [s * (t.x + t.w * 0.33), t.r, z], [s * (t.x + t.w * 0.4), t.r, z], t.r * 0.45, SHADE);
   }
 };
-const TRACKS = { shovel: { x: 1.2, l: 3.7, r: 0.45, w: 0.6 }, dozer: { x: 1.0, l: 2.95, r: 0.46, w: 0.61 } };
+const TRACKS = {
+  shovel: { x: 1.2, l: 3.7, r: 0.45, w: 0.6 },
+  dozer: { x: 1.0, l: 2.95, r: 0.46, w: 0.61 },
+  paver: { x: 0.98, l: 2.7, r: 0.36, w: 0.32 },
+};
+/** Standing height of a pole above the ground, its thickness at the foot and at the top, in metres. */
+export const POLE = { tall: 8.6, r: 0.13, top: 0.085 };
+const WOOD = '#6e543a';
+/** A pole of treated pine, its foot at the origin: iron bands, cross arm, three insulators of brown porcelain. */
+export function mast(): T.Group {
+  const k = new Shop(),
+    H = POLE.tall;
+  k.r('matte', [0, -BURIED * METRES, 0], [0, H, 0], POLE.r, WOOD, POLE.top, 14)
+    .b('matte', [0, H - 0.75, 0.1], [2.1, 0.13, 0.1], '#5d4630')
+    .r('steel', [-0.55, H - 0.7, 0.12], [0, H - 1.35, 0.1], 0.018, IRON, 0.018, 6)
+    .r('steel', [0.55, H - 0.7, 0.12], [0, H - 1.35, 0.1], 0.018, IRON, 0.018, 6)
+    .r('steel', [0, H - 0.02, 0], [0, H + 0.04, 0], 0.1, '#3a3f44', 0.07, 14)
+    .b('steel', [0, 2.1, 0.135], [0.2, 0.26, 0.012], '#e8c21c');
+  for (const x of WIRES) {
+    const y = x ? H - 0.62 : H + 0.04,
+      z = x ? 0.1 : 0;
+    k.r('steel', [x, y, z], [x, y + 0.1, z], 0.014, IRON, 0.014, 6);
+    for (let i = 0; i < 3; i++)
+      k.r('paint', [x, y + 0.09 + i * 0.045, z], [x, y + 0.125 + i * 0.045, z], 0.06 - i * 0.008, '#5a2f1c', 0.035, 12);
+  }
+  return k.build();
+}
+/** Where the three wires hold on the arm, from its middle, in metres; the middle one sits on the head of the pole. */
+export const WIRES = [-0.92, 0, 0.92];
+/** Height of a wire on its insulator. */
+export const wireAt = (x: number) => (x ? POLE.tall - 0.39 : POLE.tall + 0.27);
+/** An earth screw, its tip at the origin, `L` metres long. */
+const screw = (L: number, r: number) => {
+  const p: number[] = [],
+    ix: number[] = [],
+    n = Math.round(L * 34);
+  for (let i = 0; i <= n; i++) {
+    const a = i * 0.46,
+      y = (i / n) * L,
+      R = r * Math.min(1, 0.45 + y * 1.4);
+    p.push(Math.sin(a) * 0.03, y + 0.02, Math.cos(a) * 0.03, Math.sin(a) * R, y, Math.cos(a) * R);
+    const o = i * 2;
+    if (i < n) ix.push(o, o + 1, o + 2, o + 2, o + 1, o + 3, o + 2, o + 1, o, o + 3, o + 1, o + 2);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute(
+    'position',
+    new T.Float32BufferAttribute(
+      p.map((v) => v / 10),
+      3,
+    ),
+  );
+  g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array((p.length / 3) * 2), 2));
+  g.setIndex(ix);
+  g.computeVertexNormals();
+  return new Shop()
+    .add('steel', g, STEEL)
+    .r('steel', [0, 0.04, 0], [0, L, 0], 0.045, IRON, 0.045, 12)
+    .r('steel', [0, -0.12, 0], [0, 0.05, 0], 0.005, '#c9cdd0', 0.05, 8)
+    .build();
+};
 const c10 = (v: number) => v / METRES;
 
 /** Part of a mouldboard between two heights: upright at the share, then it leans over and turns the slice of earth. */
@@ -405,6 +471,13 @@ export class Rig {
   private wagon: { g: T.Group; bed: T.Group; pile: T.Object3D; wheels: T.Object3D[] } | null = null;
   private flash: T.Mesh | null = null;
   private wiper: T.Object3D | null = null;
+  /** Hopper, gun or auger of the road builders, set by the site. */
+  kit: RoadKit | null = null;
+  private mixPile: T.Object3D | null = null;
+  private plate = new T.Group();
+  private gun = new T.Group();
+  private derrick: { arm: T.Group; screw: T.Object3D; rod: T.Object3D; pole: T.Object3D; rack: T.Object3D[] } | null =
+    null;
   constructor(private d: Vehicle) {
     this.nose.add(this.lifts, this.scoop);
     this.group.add(this.nose, this.post, this.tail);
@@ -422,8 +495,8 @@ export class Rig {
           tyre(
             c10(o.r),
             c10(o.w * 2),
-            d.kind === 'truck' ? '#c9ced1' : d.kind === 'tractor' ? '#d9d2bd' : '#e9e4d8',
-            d.kind === 'truck' ? 12 : o.r > 0.6 ? 18 : 14,
+            d.kind === 'truck' || d.kind === 'poler' ? '#c9ced1' : d.kind === 'tractor' ? '#d9d2bd' : '#e9e4d8',
+            d.kind === 'truck' || d.kind === 'poler' ? 12 : o.r > 0.6 ? 18 : 14,
           ),
         );
         m.position.set(c10(o.x), c10(o.r), c10(o.z));
@@ -1002,6 +1075,12 @@ export class Rig {
     this.shovelHead(9);
   }
   private truck() {
+    this.lorry();
+    this.hopper(this.d.spec.bed!, this.group, true);
+    this.ram('tip', 0.1);
+  }
+  /** Chassis and hollow cab of a lorry, whatever it carries. */
+  private lorry() {
     const k = new Shop()
       .b('matte', [0, 0.72, -0.4], [0.85, 0.32, 7.0], DARK)
       // A hollow cab: lower half, pillars, roof.
@@ -1078,8 +1157,6 @@ export class Rig {
       .b('glass', [1.19, 2.08, 2.85], [0.02, 0.92, 1.55], '#9fb9c4')
       .b('glass', [-1.19, 2.08, 2.85], [0.02, 0.92, 1.55], '#9fb9c4');
     this.panes = this.put(g);
-    this.hopper(this.d.spec.bed!, this.group, true);
-    this.ram('tip', 0.1);
   }
   /** Tipping bed, hinged at the back. */
   private hopper(s: { z: number; w: number; l: number; y: number }, to: T.Object3D, roof: boolean) {
@@ -1470,6 +1547,267 @@ export class Rig {
     );
     this.put(n, this.nose);
     this.cabin([0, 1.42, -0.55], [0.148, 0.17, 0.155], 'wheel');
+  }
+  /** Paver: hopper with folding wings, engine across, open platform under a canopy, augers and a heated screed behind. */
+  private paver() {
+    const k = new Shop()
+      .b('matte', [0, 0.42, 0], [1.5, 0.5, 3.9], DARK)
+      // Hopper: a sloping floor, two wings, the rollers that push the lorry.
+      .b('steel', [0, 0.62, 2.0], [1.9, 0.06, 1.9], IRON, 0.05)
+      .b('paint', [0, 0.66, 1.02], [2.5, 0.72, 0.08], YELLOW)
+      .r('steel', [-1.05, 0.5, 3.05], [1.05, 0.5, 3.05], 0.09, STEEL, 0.09, 18)
+      .b('paint', [0, 0.32, 2.93], [2.3, 0.16, 0.12], SHADE)
+      // Engine under a hood with rounded shoulders.
+      .s(
+        'paint',
+        [
+          [-0.55, 0.9],
+          [0.95, 0.9],
+          [0.95, 1.52],
+          [0.8, 1.66],
+          [-0.4, 1.7],
+          [-0.55, 1.62],
+        ],
+        2.3,
+        YELLOW,
+        0,
+        0.05,
+      )
+      .r('steel', [-0.85, 1.6, 0.6], [-0.85, 2.55, 0.56], 0.055, IRON)
+      // Platform of the driver, tread plate, rails.
+      .b('paint', [0, 1.48, -1.15], [2.45, 0.1, 1.3], SHADE)
+      .b('steel', [0, 1.58, -1.15], [2.4, 0.012, 1.25], IRON)
+      .b('paint', [0, 0.95, -1.4], [2.1, 0.52, 0.8], YELLOW)
+      // Canopy on four posts.
+      .s(
+        'paint',
+        [
+          [-1.95, 3.02],
+          [0.15, 3.02],
+          [0.2, 3.06],
+          [0, 3.14],
+          [-1.8, 3.14],
+          [-2.0, 3.06],
+        ],
+        2.45,
+        WHITE,
+        0,
+        0.03,
+      );
+    grille(k, 0.3, 1.0, 0.98, 1.2, 0.42);
+    for (const s of [-1, 1]) {
+      // Wings of the hopper, leaning out.
+      k.b('paint', [s * 1.18, 0.62, 2.0], [0.07, 0.95, 1.95], YELLOW, 0, 0, s * -0.32)
+        .r('steel', [s * 0.75, 0.6, 1.55], [s * 1.1, 0.98, 1.55], 0.045, STEEL)
+        .b('matte', [s * 1.19, 1.1, 0.2], [0.02, 0.34, 0.7], '#17191b')
+        .r('matte', [s * 1.12, 1.55, -1.82], [s * 1.12, 3.04, -1.82], 0.03, '#2b2e31')
+        .r('matte', [s * 1.12, 1.55, -0.02], [s * 1.12, 3.04, -0.02], 0.03, '#2b2e31')
+        // Tow arm: from the middle of the machine to the screed, this is what makes it float.
+        .b('paint', [s * 1.16, 0.5, -1.1], [0.09, 0.2, 2.7], SHADE, 0.03)
+        .b('steel', [s * 0.98, 0.8, -1.98], [0.42, 0.03, 0.3], IRON);
+      rail(k, [
+        [s * 1.18, 1.58, -0.6],
+        [s * 1.18, 2.35, -0.6],
+        [s * 1.18, 2.35, -1.7],
+        [s * 1.18, 1.58, -1.7],
+      ]);
+    }
+    lamps(
+      k,
+      [
+        [0.95, 2.98, 0.17],
+        [-0.95, 2.98, 0.17],
+      ],
+      0.2,
+    );
+    crawler(k, TRACKS.paver);
+    this.put(k);
+    this.shoes(TRACKS.paver);
+    // Screed and its walkway, on their own: they ride on the mat.
+    const s = new Shop()
+      .b('steel', [0, 0.0, 0], [2.72, 0.09, 0.55], '#3d4247')
+      .b('paint', [0, 0.09, 0.02], [2.7, 0.3, 0.42], YELLOW)
+      .b('steel', [0, 0.2, -0.36], [2.6, 0.03, 0.32], IRON)
+      .b('matte', [0, 0.4, 0.02], [2.5, 0.05, 0.3], DARK)
+      .r('steel', [-1.3, 0.16, 0.5], [1.3, 0.16, 0.5], 0.05, STEEL);
+    // Augers that spread the mix in front of it.
+    for (let i = -12; i <= 12; i++)
+      if (i) k.r('steel', [i * 0.1, 0.32, -2.42], [i * 0.1 + 0.02 * Math.sign(i), 0.32, -2.42], 0.17, IRON, 0.17, 14);
+    for (const x of [-1.33, 1.33])
+      s.b('paint', [x, 0.02, 0.1], [0.05, 0.42, 1.0], SHADE).r('steel', [x, 0.42, 0.1], [x, 0.95, 0.1], 0.025, STEEL);
+    this.put(s, this.plate);
+    this.group.add(this.plate);
+    this.mixPile = this.put(heap(0.19, 0.185));
+    this.cabin([0.45, 1.6, -1.05], [0.12, 0.14, 0.12], 'wheel', this.group, false);
+  }
+  /** Ride-on line marker: a pressure tank of paint, a seat, and a gun at the end of an arm. */
+  private marker() {
+    const k = new Shop()
+      .b('paint', [0, 0.36, 0.05], [0.62, 0.14, 1.9], SHADE)
+      .b('paint', [0, 0.5, -0.78], [0.86, 0.5, 0.62], YELLOW)
+      .b('steel', [0, 0.52, 0.02], [0.8, 0.02, 0.6], IRON)
+      // Tank of paint lying across the front, filler cap, gauge.
+      .r('paint', [-0.4, 0.86, 0.72], [0.4, 0.86, 0.72], 0.27, WHITE, 0.27, 28)
+      .r('steel', [-0.42, 0.86, 0.72], [-0.4, 0.86, 0.72], 0.2, STEEL, 0.24, 24)
+      .r('steel', [0.4, 0.86, 0.72], [0.42, 0.86, 0.72], 0.24, STEEL, 0.2, 24)
+      .r('steel', [0.1, 1.1, 0.72], [0.1, 1.2, 0.72], 0.08, IRON, 0.07, 16)
+      .r('lamp', [-0.18, 1.12, 0.62], [-0.18, 1.14, 0.58], 0.05, '#eef2f0', 0.05, 14)
+      .r('steel', [0.3, 0.98, -0.95], [0.3, 1.32, -0.98], 0.03, IRON)
+      // Roll bar with its warning light.
+      .r('matte', [-0.42, 0.95, -1.0], [-0.4, 1.86, -1.0], 0.025, '#2b2e31')
+      .r('matte', [0.42, 0.95, -1.0], [0.4, 1.86, -1.0], 0.025, '#2b2e31')
+      .r('matte', [-0.4, 1.86, -1.0], [0.4, 1.86, -1.0], 0.025, '#2b2e31');
+    grille(k, 0, 0.58, -1.1, 0.6, 0.32);
+    lamps(
+      k,
+      [
+        [0.3, 0.52, 1.03],
+        [-0.3, 0.52, 1.03],
+      ],
+      0.13,
+    );
+    for (const s of [-1, 1])
+      k.s('paint', arch(0.72, 0.24, 0.29, 0.03), 0.2, YELLOW, s * 0.46, 0.008).s(
+        'paint',
+        arch(-0.68, 0.26, 0.32, 0.03),
+        0.24,
+        YELLOW,
+        s * 0.48,
+        0.008,
+      );
+    this.put(k);
+    const [x, z] = GUN_AT,
+      g = new Shop()
+        .b('steel', [x - 0.24, 0.42, z], [0.55, 0.05, 0.06], STEEL)
+        .r('steel', [x, 0.46, z], [x, 0.16, z], 0.022, STEEL)
+        .r('paint', [x, 0.34, z], [x, 0.24, z], 0.05, '#c23b22', 0.04)
+        .r('steel', [x, 0.17, z], [x, 0.11, z], 0.03, IRON, 0.012)
+        // Two discs keep the edge of the line sharp.
+        .r('steel', [x - 0.08, 0.1, z], [x - 0.074, 0.1, z], 0.09, IRON, 0.09, 20)
+        .r('steel', [x + 0.074, 0.1, z], [x + 0.08, 0.1, z], 0.09, IRON, 0.09, 20)
+        .r('rubber', [x, 0.32, z], [0.3, 0.62, 0.4], 0.013, '#17191b');
+    this.put(g, this.gun);
+    this.group.add(this.gun);
+    this.cabin([0, 0.54, -0.42], [0.09, 0.1, 0.1], 'wheel', this.group, false);
+    // The warning light stands on the roll bar.
+    this.flash!.position.set(0, c10(1.41), c10(-0.58));
+  }
+  /** Lorry that plants poles: they lie on two trestles over the cab, a boom behind carries the screw. */
+  private poler() {
+    this.lorry();
+    const k = new Shop()
+      .b('paint', [0, 1.02, -1.05], [2.45, 0.14, 5.4], YELLOW)
+      .b('steel', [0, 1.16, -1.05], [2.4, 0.015, 5.3], IRON)
+      .r('steel', [0, 1.16, -2.35], [0, 2.05, -2.35], 0.3, SHADE, 0.24, 24)
+      .b('paint', [0.5, 0.45, 1.0], [0.9, 0.5, 0.6], SHADE);
+    for (const s of [-1, 1]) {
+      k.b('paint', [s * 1.12, 1.17, 0.2], [0.2, 0.55, 2.6], YELLOW)
+        .b('matte', [s * 1.225, 1.4, 0.2], [0.012, 0.05, 2.3], '#17191b')
+        .b('lamp', [s * 0.95, 0.95, -3.78], [0.3, 0.12, 0.03], '#c8231b');
+      // Trestles, before and behind the cab.
+      for (const z of [1.62, -3.4])
+        k.r('paint', [s * 1.02, 1.15, z], [s * 1.02, 3.36, z], 0.06, SHADE)
+          .r('paint', [s * 1.02, 2.2, z], [s * 0.55, 3.34, z], 0.035, SHADE)
+          .b('paint', [s * 0.8, 3.34, z], [0.75, 0.09, 0.14], SHADE)
+          .r('steel', [s * 1.14, 3.4, z], [s * 1.14, 3.85, z], 0.025, STEEL);
+    }
+    this.put(k);
+    const arm = new T.Group(),
+      a = new Shop()
+        .b('paint', [0, -0.16, 1.5], [0.3, 0.32, 3.2], YELLOW)
+        .b('paint', [0, -0.1, 3.0], [0.2, 0.2, 0.5], SHADE)
+        .r('steel', [-0.24, 0, 0], [0.24, 0, 0], 0.1, STEEL)
+        .r('steel', [0, -0.3, 0.7], [0, -0.22, 2.1], 0.06, STEEL);
+    this.put(a, arm);
+    arm.position.set(0, c10(2.15), c10(-2.35));
+    const bit = screw(1.9, 0.27),
+      rod = new Shop().r('steel', [0, 0, 0], [0, 1, 0], 0.04, STEEL, 0.04, 10).build(),
+      pole = mast(),
+      rack = Array.from({ length: RACK }, (_, i) => {
+        const p = new Shop()
+          .r('matte', [0, 0, 4.1], [0, 0, 4.1 - POLE.tall - BURIED * METRES], POLE.top, WOOD, POLE.r, 12)
+          .build();
+        const n = i % 4,
+          s = i < 4 ? 1 : -1;
+        p.position.set(c10(s * (0.62 + (n % 3) * 0.27 + (n === 3 ? 0.13 : 0))), c10(3.52 + (n === 3 ? 0.23 : 0)), 0);
+        this.group.add(p);
+        return p;
+      });
+    this.group.add(arm, bit, rod, pole);
+    pole.visible = false;
+    this.derrick = { arm, screw: bit, rod, pole, rack };
+  }
+  private swung = 0;
+  /** What the road builders do, from the state of their tools. */
+  private roadwork(k: RoadKit) {
+    const t = performance.now() / 1000;
+    if (this.mixPile) {
+      const f = k.mix / HOPPER;
+      this.mixPile.visible = f > 0.01;
+      this.mixPile.position.set(0, c10(0.66), c10(1.98));
+      this.mixPile.scale.set(0.85 + 0.15 * f, 0.03 + 0.42 * f, 0.7 + 0.3 * f);
+      if (!this.mixPile.userData.tar) {
+        this.mixPile.userData.tar = true;
+        this.mixPile.traverse((o) => {
+          const m = o as T.Mesh;
+          if (!m.isMesh) return;
+          m.material = (m.material as T.MeshStandardMaterial).clone();
+          (m.material as T.MeshStandardMaterial).color.setRGB(0.22, 0.24, 0.3);
+          (m.material as T.MeshStandardMaterial).roughness = 0.55;
+        });
+      }
+      // Up while travelling, on the mat while laying; the tamper shakes it.
+      const to = this.d.spin ? 0.1 + (k.laying ? Math.sin(t * 90) * 0.006 : 0) : 0.42;
+      this.plate.position.set(0, this.plate.position.y + (c10(to) - this.plate.position.y) * 0.12, c10(SCREED_AT));
+    }
+    if (this.d.kind === 'marker') this.gun.position.y += ((this.d.spin ? 0 : c10(0.16)) - this.gun.position.y) * 0.2;
+    const q = this.derrick;
+    if (!q) return;
+    q.rack.forEach((p, i) => {
+      p.visible = i < k.rack - (k.stage === 'raise' || k.stage === 'pack' ? 1 : 0);
+    });
+    // Folded forward over the deck at rest, over the hole at work.
+    const work = k.stage ? 1 : 0;
+    this.swung += (work - this.swung) * 0.06;
+    const lift = -0.06 - this.swung * (Math.PI - 0.62);
+    q.arm.rotation.x = lift;
+    const L = 3.1,
+      tip = [2.15 - Math.sin(lift) * L, -2.35 + Math.cos(lift) * L],
+      down = k.stage === 'drill' ? Math.min(1, k.t / DRILL) * BURIED * METRES : 0,
+      over = this.swung > 0.93 && k.stage === 'drill';
+    // Out of work, the screw lies along the boom.
+    if (over) {
+      q.screw.position.set(0, c10(-down), c10(AUGER_AT));
+      q.screw.rotation.set(0, t * 9, 0);
+      q.rod.visible = true;
+      const from = 1.9 - down;
+      q.rod.position.set(0, c10(from), c10(AUGER_AT));
+      q.rod.scale.y = Math.max(0.05, tip[0] - from);
+    } else {
+      q.rod.visible = false;
+      q.screw.rotation.set(lift + Math.PI / 2, 0, 0);
+      q.screw.position.set(
+        0,
+        c10(2.15 - Math.sin(lift) * 0.9 - Math.cos(lift) * 0.42),
+        c10(-2.35 + Math.cos(lift) * 0.9 - Math.sin(lift) * 0.42),
+      );
+    }
+    q.pole.visible = k.stage === 'raise' || k.stage === 'pack';
+    if (!q.pole.visible) return;
+    // From the rack to upright over the hole, then down into it.
+    const u = k.stage === 'raise' ? k.t / RAISE : 1,
+      ease = (v: number) => v * v * (3 - 2 * v),
+      up = ease(Math.min(1, u / 0.7)),
+      sink = ease(clamp((u - 0.7) / 0.3, 0, 1)),
+      foot = BURIED * METRES;
+    q.pole.rotation.set((1 - up) * (Math.PI / 2), 0, 0);
+    // It turns up beside the boom, then comes into its claw.
+    const beside = 0.46 * (1 - ease(clamp((u - 0.55) / 0.2, 0, 1)));
+    q.pole.position.set(
+      c10(beside),
+      c10((1 - up) * 3.6 + up * (foot + 0.2) * (1 - sink)),
+      c10(AUGER_AT + (1 - up) * 0.6),
+    );
   }
   private grader() {
     const k = new Shop()
@@ -1881,6 +2219,7 @@ export class Rig {
         );
     }
     if (d.boom) this.lifting(x0, z0, up);
+    if (this.kit) this.roadwork(this.kit);
   }
   /** Set by the weather: the wiper runs. */
   rain = false;

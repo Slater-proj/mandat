@@ -44,6 +44,8 @@ export interface Plant {
   shake: number;
   /** Cleared of its branches, carried by a claw or a hook. */
   held: boolean;
+  /** Buried under tarmac: no longer there. */
+  gone: boolean;
 }
 /** The machine at work, as plants feel it. */
 export interface Heavy {
@@ -96,6 +98,7 @@ export class Plants {
         plate: 0,
         shake: 0,
         held: false,
+        gone: false,
       };
     this.list.push(p);
     return p;
@@ -114,7 +117,11 @@ export class Plants {
     this.beat = (this.beat + 1) % 12;
     this.list.forEach((p, i) => {
       if (p.shake) p.shake = p.shake < 0.002 ? 0 : p.shake * Math.exp(-dt * 1.6);
-      if (p.held) return;
+      if (p.held || p.gone) return;
+      if (i % 12 === this.beat && !p.tree && this.soil.tarred(p.x, p.z)) {
+        p.gone = true;
+        return;
+      }
       // The ground is looked at in turn: nothing falls faster than that.
       if (i % 12 === this.beat && p.rooted) this.roots(p);
       const touched = m ? this.meet(p, m, dt) : 0;

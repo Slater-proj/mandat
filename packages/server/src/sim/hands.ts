@@ -5,6 +5,7 @@
 import {
   BUILDINGS,
   CONDEMNED,
+  COST,
   type Command,
   DIG_FUEL,
   DIG_M3,
@@ -16,6 +17,8 @@ import {
   isGreen,
   isTrack,
   jobCost,
+  MAP,
+  NETS,
   RIPPED,
   TICKS_PER_HOUR,
   taken,
@@ -28,6 +31,7 @@ import { mend } from './roadworks.ts';
 import { helped } from './sites.ts';
 import { salvage } from './trucks.ts';
 import type { Act, Building, City, Player, World } from './world.ts';
+import { staked } from './world.ts';
 
 /**
  * What a machine leaves behind, exactly as it was seen from the cab: every hole and every heap, streets torn open, houses
@@ -48,9 +52,17 @@ export function earth(w: World, c: City, q: Extract<Command, { k: 'earth' }>): R
     };
   // New tarmac is bought before the first metre is rolled.
   const rolled = (q.m ?? []).map(own).filter((i) => i >= 0 && w.road[i] && !w.span[i]),
-    tar = w.divine ? 0 : Math.round(jobCost(rolled, w.road, w.surf, true) * HANDWORK.tar);
+    fresh = laid(w, c, q, own),
+    line = (q.w ?? []).map(own).filter((i) => i >= 0 && !w.at[i] && !(w.net[i] & NETS.power.bit) && !w.isWater(i)),
+    tar = w.divine
+      ? 0
+      : Math.round(
+          jobCost(rolled, w.road, w.surf, true) * HANDWORK.tar +
+            fresh.length * COST.street * HANDWORK.lay +
+            line.length * NETS.power.cost * HANDWORK.wire,
+        );
   if (tar > Math.max(0, c.money))
-    return no(`L’enrobé coûte ${tar.toLocaleString('fr-FR')} € : la caisse ne suffit pas`);
+    return no(`Les fournitures coûtent ${tar.toLocaleString('fr-FR')} € : la caisse ne suffit pas`);
   let [cost, out, razed, hurt, torn] = [0, 0, 0, 0, 0];
   const near = (b: Building) =>
     b.x + b.n > q.x && b.y + b.n > q.y && b.x < q.x + HAND_SITE && b.y < q.y + HAND_SITE && b.type !== 'hall';
@@ -101,9 +113,18 @@ export function earth(w: World, c: City, q: Extract<Command, { k: 'earth' }>): R
     shaped.push(i);
   }
   const done = chores(w, c, q, own);
+  c.money -= tar;
+  cost += tar;
+  for (const i of line) w.setNet(i, w.net[i] | NETS.power.bit);
+  if (line.length)
+    done.unshift(line.length > 1 ? `ligne électrique tirée sur ${line.length} cases` : 'une case de ligne électrique');
+  for (const [i, share] of fresh) {
+    w.setRoad(i, 1);
+    // Tarmac nobody rolled is a street that breaks up at the first frost.
+    w.surf[i] = Math.round((1 - share / 100) * HANDWORK.loose);
+  }
+  if (fresh.length) done.unshift(fresh.length > 1 ? `${fresh.length} cases de rue neuve` : 'une case de rue neuve');
   if (rolled.length) {
-    c.money -= tar;
-    cost += tar;
     for (const i of rolled) mend(w, i);
     done.unshift(rolled.length > 1 ? `${rolled.length} cases de chaussée refaites` : 'une case de chaussée refaite');
   }
@@ -126,6 +147,29 @@ export function earth(w: World, c: City, q: Extract<Command, { k: 'earth' }>): R
     felled.length ? 'terrain déboisé' : '',
   ].filter(Boolean);
   return ok(`Chantier relevé : ${said.join(', ') || 'terrain remanié'}`, cost + fuel);
+}
+/** New streets the paver laid, where a street may stand and where it leads somewhere: [cell of the map, percent rolled]. */
+function laid(w: World, c: City, q: Extract<Command, { k: 'earth' }>, own: (n: number) => number): [number, number][] {
+  if (!q.s?.length) return [];
+  const kept = staked(w, c),
+    fit = new Map<number, number>();
+  for (const [n, share] of q.s) {
+    const i = own(n);
+    if (i < 0 || w.road[i] || w.at[i] || w.rail[i] || w.wall[i] || w.span[i] || w.isWater(i) || kept.has(i)) continue;
+    fit.set(i, share);
+  }
+  // From the streets of the town outwards: a strip of tarmac in the middle of a field is no street.
+  const beside = (i: number) =>
+      [1, -1, MAP, -MAP].filter((d) => Math.abs(((i + d) % MAP) - (i % MAP)) < 2).map((d) => i + d),
+    reached = new Set<number>(),
+    todo = [...fit.keys()].filter((i) => beside(i).some((j) => w.road[j] && !w.span[j]));
+  while (todo.length) {
+    const i = todo.pop()!;
+    if (reached.has(i)) continue;
+    reached.add(i);
+    for (const j of beside(i)) if (fit.has(j)) todo.push(j);
+  }
+  return [...fit].filter(([i]) => reached.has(i));
 }
 /** Work that was waiting for a machine: grass, rubble, building sites. Says what was done. */
 function chores(w: World, c: City, q: Extract<Command, { k: 'earth' }>, own: (n: number) => number): string[] {

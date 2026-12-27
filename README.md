@@ -19,7 +19,7 @@ MANDAT is a persistent city and politics simulator. It runs on your own computer
 | ![A street and its people](docs/images/rue.jpg)                                                                   | ![A street at night, outside the cinema](docs/images/nuit.jpg)                                                 |
 | **Everyone you see is someone.** Each passer-by has a home, a job, opinions, and somewhere to go.                 | **One clock for everything.** The sun, working hours, shops, bedtime and seasons follow it.     |
 | ![A pit dug with the excavator](docs/images/chantier.jpg)                                                         | ![The town and its wonders](docs/images/merveilles.jpg)                                         |
-| **Take the controls.** Nine machines with their real levers, in earth that slides. What you dig stays on the map. | **Leave your mark.** Thirty-two wonders, one of each per map, and neighbours who want them too. |
+| **Take the controls.** Twelve machines with their real levers, in earth that slides: grade, pave, roll and mark a street of your own, plant its poles, then try it on the motocross bike. What you dig stays on the map. | **Leave your mark.** Thirty-two wonders, one of each per map, and neighbours who want them too. |
 | ![A village in the mountains](docs/images/village.jpg) | ![A road climbing a mountain](docs/images/route.jpg) |
 | **Go up there.** Villages in the hills, waterside chalets, streams that join into rivers. | **Build like in life.** Mountain roads wind to stay under a real slope, and cross streams on stone bridges. |
 

@@ -3,7 +3,7 @@ import { MAP } from '@mandat/shared';
 import * as T from 'three';
 import { type Plant, Plants } from '../drive/plants.ts';
 import { METRES } from '../drive/scale.ts';
-import { COARSE, FINE, NODES, POOL_NODES, SITE, type Soil } from '../drive/soil.ts';
+import { COARSE, COAT, FINE, NODES, POOL_NODES, SITE, type Soil } from '../drive/soil.ts';
 import { NOISE, uni } from './look.ts';
 import { Kit } from './models.ts';
 import { boulder, EARTH, land } from './real.ts';
@@ -204,7 +204,7 @@ const SHOE = 0.0262;
  * The ground of the map, plus bare earth where the machines worked. The light is computed on the relief itself, pixel by
  * pixel, so that a clod or a rut shows even where the mesh is coarser than the physics.
  */
-function soilMat(map: T.Texture, f: T.Texture, marks: T.Texture, x0: number, z0: number) {
+function soilMat(map: T.Texture, f: T.Texture, marks: T.Texture, tar: T.Texture, x0: number, z0: number) {
   const m = land(map),
     base = m.onBeforeCompile;
   m.customProgramCacheKey = () => 'soil';
@@ -213,6 +213,7 @@ function soilMat(map: T.Texture, f: T.Texture, marks: T.Texture, x0: number, z0:
     Object.assign(s.uniforms, {
       uField: { value: f },
       uMarks: { value: marks },
+      uTar: { value: tar },
       uOrg: { value: new T.Vector2(x0, z0) },
       uHole: { value: new T.Vector4(-9, -9, -9, -9) },
     });
@@ -233,7 +234,7 @@ function soilMat(map: T.Texture, f: T.Texture, marks: T.Texture, x0: number, z0:
       .replace(
         '#include <common>',
         `#include <common>
-        uniform highp sampler2D uField; uniform sampler2D uMarks; uniform vec2 uOrg; vec4 vSoil; vec2 gTilt;
+        uniform highp sampler2D uField; uniform sampler2D uMarks, uTar; uniform vec2 uOrg; vec4 vSoil; vec2 gTilt;
         // Smooth surface through sixteen samples (cubic B-spline), and its slope.
         vec4 spline(vec2 p, out vec2 g) {
           ivec2 c = ivec2(floor(p)); vec2 t = p - vec2(c), u = 1.0 - t;
@@ -264,6 +265,11 @@ function soilMat(map: T.Texture, f: T.Texture, marks: T.Texture, x0: number, z0:
         vec2 kind; { vec2 q = (vW - uOrg) * ${FINE}.0, t = fract(q); ivec2 o = ivec2(q);
           kind = mix(mix(texelFetch(uMarks, o, 0).ba, texelFetch(uMarks, o + ivec2(1, 0), 0).ba, t.x), mix(texelFetch(uMarks, o + ivec2(0, 1), 0).ba, texelFetch(uMarks, o + ivec2(1, 1), 0).ba, t.x), t.y); }
         ${EARTH}
+        { // Tarmac laid by hand: black and greasy while it is hot, grey and closed once the drum went over it.
+          vec2 tar = texture2D(uTar, ((vW - uOrg) * ${FINE}.0 + 0.5) / ${NODES}.0).rg; float grain = vn(vW * 95.0) * 0.6 + vn(vW * 41.0) * 0.4, on = smoothstep(0.40, 0.60, tar.r + (vn(vW * 55.0) - 0.5) * 0.16);
+          if (on > 0.0) { float hot = clamp(tar.g / max(tar.r, 0.02), 0.0, 1.0);
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.030, 0.0305, 0.032) * (0.86 + 0.24 * grain), vec3(0.017, 0.0155, 0.014) * (0.35 + 1.5 * grain * grain), hot), on);
+            roughnessFactor = mix(roughnessFactor, mix(0.86, 0.5, hot), on); } }
         #include <normal_fragment_maps>
         { // Marks of tracks and tyres: bars pressed in the earth, across the way the machine went.
           vec4 k = texture2D(uMarks, ((vW - uOrg) * ${FINE}.0 + 0.5) / ${NODES}.0);
@@ -330,6 +336,8 @@ export class Site {
   readonly torn = new T.DataTexture(new Uint8Array(NODES * NODES * 2), NODES, NODES, T.RGFormat);
   private slabs: T.InstancedMesh;
   private pallets: T.InstancedMesh;
+  /** Tarmac of this site: where it lies, and where it is still hot. Smooth between samples, for a clean edge. */
+  private tar = new T.DataTexture(new Uint8Array(NODES * NODES * 2), NODES, NODES, T.RGFormat);
   private w = field(POOL_NODES);
   /** Marks on the ground, two small numbers per sample. */
   readonly marks: T.DataTexture;
@@ -376,7 +384,7 @@ export class Site {
     // The light works on every pixel: the mesh itself may be coarser on a modest machine.
     this.ground = new T.Mesh(
       grid(mobile || level < 2 ? 4 : level < 3 ? 2 : 1, x0, z0),
-      soilMat(map, this.f, this.marks, x0, z0),
+      soilMat(map, this.f, this.marks, this.tar, x0, z0),
     );
     this.pool = new T.Mesh(grid(COARSE, x0, z0), poolMat(this.w, this.f, x0, z0));
     this.pool.renderOrder = 1;
@@ -483,6 +491,9 @@ export class Site {
       scene.add(m);
     }
     this.torn.unpackAlignment = 1;
+    this.tar.unpackAlignment = 1;
+    this.tar.minFilter = this.tar.magFilter = T.LinearFilter;
+    this.tar.needsUpdate = true;
     this.torn.needsUpdate = true;
     this.blank = uni.torn.value;
     uni.torn.value = this.torn;
@@ -494,8 +505,10 @@ export class Site {
       c = o.changed(),
       d = this.f.image.data as Float32Array,
       k4 = this.marks.image.data as Uint8Array,
-      hole = this.torn.image.data as Uint8Array;
-    let rip = false;
+      hole = this.torn.image.data as Uint8Array,
+      tar = this.tar.image.data as Uint8Array;
+    let rip = false,
+      laid = false;
     // Earth dries everywhere, slowly: a few rows at each picture keep up with it.
     this.beat = (this.beat + 1) % 48;
     const row = Math.floor((this.beat / 48) * NODES),
@@ -510,7 +523,16 @@ export class Site {
             d[k] = o.h[i];
             d[k + 1] = Math.max(d[k + 1], Math.min(1, Math.max(o.loose[i] * 45, Math.abs(o.h[i] - o.was[i]) * 30)));
             // Depth of the dig, below zero: which layer of the ground shows.
-            const whole = o.paved[i] === 1 || o.fixed[i] > 0;
+            const skin = o.skin[i] > 0 && o.paved[i] === 1,
+              whole = (o.paved[i] === 1 && !skin) || o.fixed[i] > 0,
+              // Earth spilled on it hides it.
+              cover = skin ? Math.round(255 * Math.max(0, 1 - o.loose[i] * 120)) : 0,
+              hot = o.coat[i] === COAT.hot ? cover : 0;
+            if (tar[i * 2] !== cover || tar[i * 2 + 1] !== hot) {
+              tar[i * 2] = cover;
+              tar[i * 2 + 1] = hot;
+              laid = true;
+            }
             d[k + 3] = whole ? Math.max(0, 1 - o.loose[i] * 400) : Math.min(0, o.h[i] - o.was[i]);
             const gone = o.paved[i] === 2 || (!whole && o.was[i] - o.h[i] > 0.008) ? 255 : 0;
             if (gone !== hole[i * 2] || o.coat[i] * 16 !== hole[i * 2 + 1]) {
@@ -536,6 +558,7 @@ export class Site {
       this.marks.needsUpdate = true;
     }
     if (rip) this.torn.needsUpdate = true;
+    if (laid) this.tar.needsUpdate = true;
     this.f.needsUpdate = true;
     return !!c;
   }
@@ -675,7 +698,7 @@ export class Site {
     for (const t of this.stems) {
       const p = t.p,
         near = !inside && t.cell >= 0 && p.rooted && (this.x0 + p.x - eye.x) ** 2 + (this.z0 + p.z - eye.z) ** 2 < 0.4,
-        now = p.lean * 3 + p.a + p.x * 7 + p.y * 11 + p.z * 13;
+        now = +p.gone + p.lean * 3 + p.a + p.x * 7 + p.y * 11 + p.z * 13;
       if (!p.rooted && t.cell >= 0) this.felled.add(t.cell);
       if (p.stump) {
         t.stump ??= [p.x, p.y - p.stump, p.z];
@@ -697,7 +720,7 @@ export class Site {
       t.shook = p.shake > 0;
       t.hid = near;
       t.last = now;
-      if (near) this.m4.makeScale(0, 0, 0);
+      if (near || p.gone) this.m4.makeScale(0, 0, 0);
       else {
         this.q.setFromAxisAngle(this.ax.set(Math.cos(p.a), 0, -Math.sin(p.a)), p.lean + this.shiver(p, 0));
         if (p.shake) this.q.multiply(this.q2.setFromAxisAngle(this.ax.set(0.6, 0, 0.8), this.shiver(p, 1)));
@@ -722,6 +745,7 @@ export class Site {
   dispose() {
     uni.torn.value = this.blank;
     this.torn.dispose();
+    this.tar.dispose();
     uni.hole.value.set(-9, -9, -9, -9);
     for (const m of [
       this.ground,

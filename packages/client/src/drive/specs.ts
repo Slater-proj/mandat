@@ -1,7 +1,19 @@
 /** Figures of the machines, close to those of real ones. Metres, kilos, kilowatts. All face +z, their left is +x. */
 import type { BoxSpec, EngineSpec, Ram } from './engine.ts';
 
-export type Machine = 'shovel' | 'dozer' | 'wheeler' | 'loader' | 'truck' | 'tractor' | 'roller' | 'grader' | 'crane';
+export type Machine =
+  | 'shovel'
+  | 'dozer'
+  | 'wheeler'
+  | 'loader'
+  | 'truck'
+  | 'tractor'
+  | 'roller'
+  | 'grader'
+  | 'crane'
+  | 'paver'
+  | 'marker'
+  | 'poler';
 export const MACHINES: Machine[] = [
   'shovel',
   'dozer',
@@ -12,6 +24,9 @@ export const MACHINES: Machine[] = [
   'roller',
   'grader',
   'crane',
+  'paver',
+  'marker',
+  'poler',
 ];
 
 export interface WheelSpec {
@@ -349,6 +364,51 @@ export const SPECS: Record<Machine, Spec> = {
       legs: [2.95, 3.05],
     },
     cab: [0.82, 1.55, 0.35],
+  },
+  // Paver on tracks: the hopper in front, the heated screed behind.
+  paver: {
+    mass: 16800,
+    com: [0.85, 0.1],
+    size: [2.55, 3.1, 5.9],
+    engine: { power: 129, idle: 850, rated: 2000, tank: 300 },
+    pump: [2.4, 210],
+    tracks: { x: 0.98, l: 2.7, w: 0.32, force: 118000, top: 9 / 3.6 },
+    steer: 0,
+    brake: 0,
+    cab: [0.5, 1.6, -0.9],
+  },
+  // Ride-on line marker: a tank of paint, a gun on an arm at its side.
+  marker: {
+    mass: 980,
+    com: [0.5, -0.05],
+    size: [1.15, 1.9, 2.3],
+    engine: { power: 26, idle: 1000, rated: 2600, tank: 30 },
+    pump: [0.6, 120],
+    wheels: wheels([
+      [0.44, 0.72, 0.24, 0.16, false, 1],
+      [0.46, -0.68, 0.26, 0.2, true, 0],
+    ]),
+    hydro: { force: 7200, top: 14 / 3.6 },
+    steer: 0.75,
+    brake: 9000,
+    cab: [0, 0.72, -0.45],
+  },
+  // Lorry with an auger on its boom and a rack of poles.
+  poler: {
+    mass: 14800,
+    com: [1.1, 0.1],
+    size: [2.5, 3.3, 7.8],
+    engine: { power: 235, idle: 600, rated: 1900, tank: 300 },
+    pump: [2.4, 210],
+    wheels: wheels([
+      [1.05, 2.45, 0.52, 0.36, false, 1],
+      [0.98, -1.2, 0.52, 0.58, true, 0],
+      [0.98, -2.55, 0.52, 0.58, true, 0],
+    ]),
+    box: { converter: true, up: km([9, 14, 22, 34, 52, 80]), back: km([8, 13]) },
+    steer: 0.72,
+    brake: 170000,
+    cab: [0.55, 1.25, 2.55],
   },
 };
 

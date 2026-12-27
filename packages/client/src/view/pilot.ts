@@ -22,22 +22,24 @@ import {
   UNITS,
 } from '@mandat/shared';
 import * as T from 'three';
+import type { Bike } from '../drive/bike.ts';
 import type { Bulk } from '../drive/bulk.ts';
 import { Car, KMH, type Streets, Walker } from '../drive/car.ts';
 import { Pads } from '../drive/input.ts';
 import { Motor } from '../drive/motor.ts';
 import { type Level, measure, type Power } from '../drive/power.ts';
+import { METRES } from '../drive/scale.ts';
 import { FINE, NODES, SITE, Soil } from '../drive/soil.ts';
 import { MACHINES, type Machine } from '../drive/specs.ts';
 import { ask, isGod, notify, S, toast } from '../state.ts';
 import type { Kind, Who } from './cast.ts';
-import { CHORES, type Chore, type ChoreKind, cornerOf, Duty } from './chores.ts';
+import { CHORES, type Chore, type ChoreKind, cornerOf, Duty, roadStep } from './chores.ts';
 import { bare, lay } from './decks.ts';
 import { Dust } from './dust.ts';
 import { Fighter, type Scope } from './fighter.ts';
 import { TEAM } from './life.ts';
 import { uni } from './look.ts';
-import { type Pose, pose, SEATED } from './poses.ts';
+import { ASTRIDE, type Pose, pose, SEATED } from './poses.ts';
 import type { Puppets } from './puppets.ts';
 import { Saloon } from './saloon.ts';
 import type { Site } from './site.ts';
@@ -48,7 +50,8 @@ import { type Cab, type Thumb, Yard } from './yard.ts';
 const SEA = 2.55 * HS;
 export type Eye = 'chase' | 'seat';
 export interface Dash {
-  kind: 'digger' | 'car' | 'foot' | 'war';
+  /** `foot` and `bike` also happen on a building site, between two machines. */
+  kind: 'digger' | 'car' | 'foot' | 'bike' | 'war';
   name: string;
   speed: number;
   body: number;
@@ -63,7 +66,9 @@ export interface Dash {
   ripped: number;
   razed: number;
   /** The job this site was opened for, and how far it has gone, from 0 to 1. */
-  job: { k: ChoreKind; done: number } | null;
+  job: { k: ChoreKind; done: number; tip?: string } | null;
+  /** What the key under the finger would do here: climb in, take the bike. */
+  prompt: string;
   eye: Eye;
   busy: boolean;
   /** Machines on this site. */
@@ -84,6 +89,9 @@ export const NAMES: Record<Machine, string> = {
   roller: 'Compacteur',
   grader: 'Niveleuse',
   crane: 'Grue mobile',
+  paver: 'Finisseur',
+  marker: 'Traceuse',
+  poler: 'Camion à poteaux',
 };
 const mobile = matchMedia('(pointer: coarse)').matches;
 type Pad = 'go' | 'back' | 'left' | 'right' | 'up' | 'down' | 'tip' | 'run';
@@ -171,7 +179,16 @@ export class Pilot {
         return;
       }
       const k = KEYS[e.code];
-      if (this.yard && e.code !== 'KeyV' && !e.repeat && !e.ctrlKey && !e.metaKey && this.yard.key(e.code)) {
+      if (this.yard && !e.repeat && !e.ctrlKey && !e.metaKey && this.onSite(e.code)) return e.preventDefault();
+      if (
+        this.yard &&
+        !this.yard.empty &&
+        e.code !== 'KeyV' &&
+        !e.repeat &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        this.yard.key(e.code)
+      ) {
         e.preventDefault();
         return;
       }
@@ -315,6 +332,115 @@ export class Pilot {
     notify();
   }
 
+  // --- On a site, out of the cab ---
+  /** Is a finger on this key? The keyboard drawn on the screen lights up with the real one. */
+  down(code: string): boolean {
+    const k = KEYS[code];
+    return !!this.yard?.codes.has(code) || (!!k && !this.yard?.codes.size && this.held.has(k));
+  }
+  /** Keys that mean something on a building site only. */
+  private onSite(code: string): boolean {
+    const y = this.yard!;
+    if (code === 'KeyB' || (code === 'KeyF' && y.empty)) this.step();
+    else if (!y.empty) return false;
+    else if (code === 'KeyC') this.peg();
+    else if (code === 'KeyG') this.bikeUp();
+    else return false;
+    return true;
+  }
+  /** Plants or pulls out a stake where the player stands. */
+  peg() {
+    const y = this.yard,
+      p = this.walker;
+    if (!y?.empty || !p) return;
+    const [x, z] = [p.x - this.x0, p.z - this.z0];
+    if (x < 0.2 || z < 0.2 || x > SITE - 0.2 || z > SITE - 0.2) return toast('Hors du chantier', true);
+    toast(y.stake(x, z));
+  }
+  /** Brings the trail bike beside the player. */
+  bikeUp() {
+    const y = this.yard,
+      p = this.walker;
+    if (!y || !p) return;
+    const t = this.land(),
+      a = p.a,
+      l = [1, -1].map((s) => [p.x + Math.cos(a) * 0.12 * s, p.z - Math.sin(a) * 0.12 * s]),
+      [x, z] = l.find(([u, v]) => !t.solid(u, v)) ?? l[0];
+    y.wheelIn(Math.max(0.3, Math.min(SITE - 0.3, x - this.x0)), Math.max(0.3, Math.min(SITE - 0.3, z - this.z0)), a);
+    toast('La moto est à côté de vous');
+  }
+  /** Down from the cab or from the bike, up into the nearest one. */
+  private climbs() {
+    const y = this.yard!,
+      d = this.dash!,
+      t = this.land(),
+      down = (x: number, z: number, a: number) => {
+        this.walker = new Walker(this.x0 + x, this.z0 + z, a);
+        this.gaze = { a, h: 0 };
+        this.kind = 'builder';
+        this.adult = true;
+        d.kind = 'foot';
+        d.name = 'À pied sur le chantier';
+      },
+      free = (x: number, z: number) => !t.solid(this.x0 + x, this.z0 + z);
+    if (d.kind === 'bike' && y.bike) {
+      const b = y.bike.b;
+      if (Math.abs(b.v) > 2.5) return toast('Arrêtez-vous d’abord', true);
+      b.v = 0;
+      b.roll = 0;
+      y.bike.on = false;
+      const l = [1, -1].map((s) => [b.x + Math.cos(b.a) * 0.08 * s, b.z - Math.sin(b.a) * 0.08 * s] as const),
+        [x, z] = l.find(([u, v]) => free(u, v)) ?? l[0];
+      down(x, z, b.a);
+    } else if (!y.empty) {
+      const m = y.me.d;
+      if (Math.abs(m.v) > 0.05) return toast('Arrêtez-vous d’abord', true);
+      y.leave();
+      down(...y.door(free), m.a);
+      if (!y.bike) {
+        // The bike waits a few steps away, on its stand.
+        const w = this.walker!,
+          spot = [0.3, -0.3, 0.45, -0.45, 0.6]
+            .map((k) => [w.x - this.x0 + Math.sin(m.a) * k, w.z - this.z0 + Math.cos(m.a) * k])
+            .find(([u, v]) => u > 0.4 && v > 0.4 && u < SITE - 0.4 && v < SITE - 0.4 && free(u, v));
+        if (spot) y.wheelIn(spot[0], spot[1], m.a + 0.6);
+      }
+    } else {
+      const w = this.walker;
+      if (!w) return;
+      const q = y.within(w.x - this.x0, w.z - this.z0);
+      if (!q) return toast('Rien à conduire ici : approchez-vous d’un engin, ou G pour la moto', true);
+      this.walker = null;
+      if (q === 'bike') {
+        y.bike!.on = true;
+        d.kind = 'bike';
+        d.name = 'Moto de cross';
+      } else {
+        const k = q.d.kind;
+        y.climb(k);
+        d.kind = 'digger';
+        d.machine = k;
+        d.name = NAMES[k];
+      }
+      if (document.pointerLockElement) document.exitPointerLock();
+    }
+    this.fresh = true;
+    this.orbit = { a: 0, h: 0 };
+    this.held.clear();
+    notify();
+  }
+  /** The site as boots feel it: its own ground, its machines and its poles; the town around it. */
+  private land(): Streets {
+    const t = this.streets(),
+      y = this.yard;
+    if (!y) return t;
+    const on = (x: number, z: number) => x > this.x0 && z > this.z0 && x < this.x0 + SITE && z < this.z0 + SITE;
+    return {
+      ...t,
+      y: (x, z) => (on(x, z) ? y.soil.y(x - this.x0, z - this.z0) : t.y(x, z)),
+      solid: (x, z) => (on(x, z) ? y.taken(x - this.x0, z - this.z0, 0.12) : t.solid(x, z)),
+    };
+  }
   // --- Taking and giving back the wheel ---
   dig(kind: Machine, chore: Chore | null = null): string {
     return this.enter(() => this.open(kind, chore));
@@ -405,7 +531,28 @@ export class Pilot {
         pose(),
         seat ? 0.014 : 0,
       );
-    else if (this.yard) {
+    else if (this.yard?.bike?.on) {
+      if (!cast.ready) return;
+      const b = this.yard.bike,
+        d = b.c.driver(),
+        // Up on the pegs over the bumps, seated otherwise.
+        up = b.b.on < 2 || b.b.bump > 1 ? 0.012 : 0;
+      this.dressed = cast.put(
+        {
+          key: 'me',
+          kind: 'builder',
+          self: { ...d.hands, feet: d.feet, seen: !seat },
+          eye: seat ? this.cam.position : d.eye,
+        },
+        d.seat.x,
+        d.seat.y + up,
+        d.seat.z,
+        b.b.a,
+        1,
+        ASTRIDE,
+        0,
+      );
+    } else if (this.yard && !this.yard.empty) {
       if (!cast.ready) return;
       const d = this.yard.me.rig.driver();
       this.dressed = cast.put(
@@ -526,9 +673,22 @@ export class Pilot {
       rocky: Math.max(0, Math.min(1, (this.v.yAt(x0 + sx, z0 + sz) - SEA) / HS / 9 - 0.15)),
       sandy: Math.max(0.1, 0.75 - (this.v.yAt(x0 + sx, z0 + sz) - SEA) / HS / 4),
     });
+    let at0: [number, number, number] = [sx, sz, heading];
     this.fits = fits.map(([x, z]) => [x + 0.5, z + 0.5]);
     this.motor = new Motor(38);
-    this.yard = new Yard(this.v, this.soil, x0, z0, this.dust, this.pads, this.motor, kind, [sx, sz, heading]);
+    // A street to build is driven along, from the end that touches the town.
+    const line = chore?.line?.map(([x, z]) => [x - x0, z - z0] as [number, number]);
+    if (line) {
+      const [p, q] = line,
+        n = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      at0 = [
+        p[0] + ((q[0] - p[0]) / n) * 1.15,
+        p[1] + ((q[1] - p[1]) / n) * 1.15,
+        Math.atan2(q[0] - p[0], q[1] - p[1]),
+      ];
+    }
+    this.yard = new Yard(this.v, this.soil, x0, z0, this.dust, this.pads, this.motor, kind, at0);
+    if (line) this.yard.stakeOut(line, true);
     // The right implement already hangs behind the tractor.
     if (chore?.k === 'lawn') this.yard.me.d.couple('mower', this.soil);
     this.duty = new Duty(this.v, this.soil, x0, z0, chore);
@@ -542,9 +702,11 @@ export class Pilot {
     // A lorry to load, and an excavator to load it: the others come when they are called.
     const crew: Machine[] = onStreet
       ? ['roller']
-      : chore && !['pit', 'rubble', 'wreck'].includes(chore.k)
-        ? []
-        : LOADING;
+      : chore?.k === 'road'
+        ? ['paver', 'roller']
+        : chore && !['pit', 'rubble', 'wreck'].includes(chore.k)
+          ? []
+          : LOADING;
     for (const m of crew) if (this.yard.fleet.length < 3 && m !== kind) this.call(m);
     this.begin({ kind: 'digger', name: NAMES[kind], machine: kind, fleet: MACHINES, cab: this.yard.cab() });
     if (chore) this.dash!.job = { k: chore.k, done: 0 };
@@ -563,6 +725,8 @@ export class Pilot {
     const y = this.yard!,
       me = y.me.d,
       s = this.fits
+        // Nobody parks where the street will be.
+        .filter(([x, z]) => !y.survey?.at(x, z, 0.62))
         .filter(([x, z]) => y.fleet.every((f) => Math.hypot(f.d.x - x, f.d.z - z) > 1.15))
         .filter(([x, z]) => this.clear(this.x0 + x, this.z0 + z))
         .sort((a, b) => Math.hypot(a[0] - me.x, a[1] - me.z) - Math.hypot(b[0] - me.x, b[1] - me.z))[0];
@@ -578,12 +742,14 @@ export class Pilot {
   /** Climbs down from one machine and into another. */
   ride(k: Machine) {
     const y = this.yard;
-    if (!y || !this.dash || y.me.d.kind === k) return;
+    if (!y || !this.dash || (y.me.d.kind === k && !y.empty)) return;
     if (!y.fleet.some((f) => f.d.kind === k)) {
       if (!this.call(k)) return toast('Plus de place pour un engin de plus', true);
       toast(`${NAMES[k]} : livraison sur le chantier`);
     }
     y.climb(k);
+    this.walker = null;
+    this.dash.kind = 'digger';
     this.dash.machine = k;
     this.dash.name = NAMES[k];
     this.fresh = true;
@@ -664,6 +830,7 @@ export class Pilot {
       ripped: 0,
       razed: 0,
       job: null,
+      prompt: '',
       eye: 'chase',
       busy: false,
       fleet: [],
@@ -676,6 +843,7 @@ export class Pilot {
   }
   /** Out of the car, or back in when it is close enough. */
   step() {
+    if (this.yard && this.dash) return this.climbs();
     if (!this.who || !this.dash || !this.adult) return;
     if (this.dash.kind === 'car' && this.car) {
       if (Math.abs(this.car.v) > 0.3) return toast('Arrêtez-vous d’abord', true);
@@ -740,7 +908,7 @@ export class Pilot {
     let c: Extract<Command, { k: 'earth' | 'leave' }>;
     if (this.soil) {
       const w = this.works(),
-        o = this.duty?.report() ?? {},
+        o = this.duty?.report(this.yard!.poles) ?? {},
         f = [...this.site!.felled].map((i) => (cy(i) - this.z0) * HAND_SITE + cx(i) - this.x0);
       if (!w.d.some(([n]) => this.unbuilt(n)) && !w.r.length && !w.b.length && !f.length && !Object.keys(o).length) {
         toast('Le relief n’a pas assez changé : la carte reste comme elle était');
@@ -783,7 +951,9 @@ export class Pilot {
   }
   private place() {
     if (this.war) return this.war.body;
-    const m = this.yard?.me.d;
+    const y = this.yard;
+    if (y?.bike?.on) return { x: this.x0 + y.bike.b.x, z: this.z0 + y.bike.b.z };
+    const m = y?.empty ? null : y?.me.d;
     if (m) return { x: this.x0 + m.x, z: this.z0 + m.z };
     return this.walker ?? this.car ?? { x: this.v.target.x, z: this.v.target.z };
   }
@@ -810,7 +980,8 @@ export class Pilot {
       if (v) s.set(v > 0 ? more : less, Math.abs(v));
     };
     if (p.hit('BACK')) this.swap();
-    if (this.yard) {
+    if (this.yard && p.hit('BACK') === false && this.yard.empty && p.hit('Y')) return this.step();
+    if (this.yard && !this.yard.empty) {
       this.yard.buttons();
       // Both sticks hold levers: the cross turns the head.
       const x = +p.held('RIGHT') - +p.held('LEFT'),
@@ -887,6 +1058,19 @@ export class Pilot {
       if (this.yard) {
         this.yard.run(1 / 60);
         this.knocks();
+        if (this.yard.bike?.on) {
+          this.yard.spur({ go, turn, brake: tip }, 1 / 60);
+          this.thud(this.yard.bike.b);
+        } else if (this.yard.empty && this.walker) {
+          const inside = this.strolls;
+          this.walker.step(
+            { go, turn, brake: tip },
+            this.land(),
+            1 / 60,
+            inside ? this.gaze.a : this.bearing(),
+            inside,
+          );
+        }
       } else if (d.kind === 'car' && this.car)
         this.car.step({ go, turn, brake: tip }, this.streets(), 1 / 60, [
           ...this.v.near(this.car, this.who),
@@ -930,13 +1114,20 @@ export class Pilot {
         e = m.engine;
       if (this.duty?.step(dt)) toast('Une palette de plus en haut : l’équipe la prend');
       this.site.update(dt, this.cam.position, m.working(), this.eye === 'seat');
-      y.draw(this.eye === 'seat');
+      y.draw(this.eye === 'seat', dt);
       d.speed = Math.abs(m.v) * KMH;
       d.load = m.load;
       [rev, work, rub] = [e.rpm / e.spec.rated, m.effort, Math.min(1, m.slip * 0.35 + Math.abs(m.v) * 0.25)];
+      const b = y.bike;
+      if (b?.on) {
+        const v = Math.abs(b.b.v);
+        d.speed = v * 3.6;
+        [rev, work, rub] = [0.22 + ((v * 0.16) % 1) * 0.6 + b.b.throttle * 0.25, b.b.throttle, b.b.slip * 0.6];
+      } else if (y.empty) d.speed = ((this.walker?.v ?? 0) * KMH) / 2;
       if (sec - this.told > 0.12) {
         this.told = sec;
-        d.cab = y.cab();
+        d.cab = y.empty ? null : y.cab();
+        d.prompt = this.offer(y);
         notify();
       }
       if (sec - this.tally > 0.5) {
@@ -952,7 +1143,15 @@ export class Pilot {
         d.cost = isGod() ? 0 : Math.round((d.up + d.down) * DIG_FUEL);
         d.ripped = w.r.filter(([, v]) => v >= RIPPED * 100).length;
         d.razed = Math.max(0, ...w.b.map(([, v]) => v));
-        if (d.job && this.duty) {
+        const p = this.yard.progress;
+        if (p && (!d.job || d.job.k === 'road')) {
+          const s = roadStep(p),
+            was = d.job?.done ?? 0;
+          d.job = { k: 'road', done: s.done, tip: s.tip };
+          if (was < 0.995 && s.done >= 0.995)
+            toast(`${CHORES.road.done}. Terminez le chantier pour la remettre à la ville`);
+        } else if (d.job?.k === 'road') d.job = null;
+        else if (d.job && this.duty) {
           const was = d.job.done;
           d.job.done = this.duty.progress((w.b.find(([id]) => id === this.duty!.chore?.id)?.[1] ?? 0) / 100);
           if (was < 1 && d.job.done >= 1)
@@ -1001,10 +1200,48 @@ export class Pilot {
       rev,
       work,
       rub,
-      S.opts.sound && d.kind !== 'foot' && (!this.yard || this.yard.me.d.engine.rpm > 40) ? S.opts.volume : 0,
+      S.opts.sound && d.kind !== 'foot' && (!this.yard || d.kind === 'bike' || this.yard.me.d.engine.rpm > 40)
+        ? S.opts.volume
+        : 0,
     );
     this.dust.update(sec);
     this.film(dt);
+  }
+  /** What the player could climb into from here, with the key that does it. */
+  private offer(y: Yard): string {
+    const w = this.walker;
+    if (!y.empty || !w) return '';
+    const q = y.within(w.x - this.x0, w.z - this.z0);
+    return q === 'bike' ? 'Prendre la moto' : q ? `Monter : ${NAMES[q.d.kind]}` : '';
+  }
+  /** Landings and stones under the wheels of the bike; earth thrown behind when it digs. */
+  private thud(b: Bike) {
+    if (b.bump > 1.2) {
+      const k = Math.min(1, b.bump / 7);
+      this.thump(260 - k * 120, 0.5 * k + 0.1, 0.14, b);
+      this.v.jolt(0.02 * k);
+    }
+    b.bump = 0;
+    const v = Math.abs(b.v),
+      s = this.soil!,
+      dry = 1 - s.damp(b.x, b.z) * 1.8;
+    if (!b.on || (v < 3 && b.slip < 0.25) || Math.random() > 0.2 + b.slip * 0.5 || dry <= 0) return;
+    const [x, z] = [b.x - Math.sin(b.a) * 0.07, b.z - Math.cos(b.a) * 0.07],
+      n = Math.round(z * FINE) * NODES + Math.round(x * FINE);
+    if (s.paved[n] === 1) return;
+    this.dust.puff({
+      x: this.x0 + x,
+      y: s.y(x, z) + 0.015,
+      z: this.z0 + z,
+      vx: -Math.sin(b.a) * 0.12 * b.slip + (Math.random() - 0.5) * 0.06,
+      vy: 0.05 + b.slip * 0.12,
+      vz: -Math.cos(b.a) * 0.12 * b.slip + (Math.random() - 0.5) * 0.06,
+      life: 0.9 + Math.random() * 0.8,
+      from: 0.03,
+      to: 0.2 + v * 0.008,
+      alpha: 0.28 * dry,
+      c: [0.58, 0.47, 0.34],
+    });
   }
   /** A sound from a place on the site, fainter with the distance. */
   private thump(f: number, loud: number, length: number, at: { x: number; z: number }) {
@@ -1068,28 +1305,37 @@ export class Pilot {
   /** The camera follows on a spring, looks further ahead at speed, and never enters a house. */
   private film(dt: number) {
     if (this.war) return this.sight(dt);
-    if (this.yard) return this.shoot(dt, this.yard);
+    if (this.yard && !this.yard.empty) return this.shoot(dt, this.yard);
+    const moto = this.yard?.bike?.on ? this.yard.bike : null;
     const cam = this.cam,
       seat = this.eye === 'seat',
       p = this.place(),
       foot = this.dash!.kind === 'foot',
-      who = foot ? this.walker! : this.car!,
+      who = (
+        foot
+          ? this.walker!
+          : moto
+            ? { a: moto.b.a, y: (moto.b.y - 0.587) / METRES, v: moto.b.v / METRES, roll: moto.b.roll }
+            : this.car!
+      ) as Pick<Car, 'a' | 'y' | 'v' | 'roll'>,
       a = who.a + this.orbit.a,
       sin = Math.sin(a),
       cos = Math.cos(a),
-      v = Math.abs((who as Car).v);
+      v = Math.abs(who.v);
     let [far, high, aim] = seat
       ? foot
         ? [-0.02, 0.155, 1]
         : [-0.1, 0.094, 1]
       : foot
         ? [0.5, 0.27, 0.25]
-        : [0.62 + v * 0.09, 0.27 + v * 0.02, 0.35 + v * 0.12];
+        : moto
+          ? [0.5 + v * 0.07, 0.24 + v * 0.02, 0.4 + v * 0.1]
+          : [0.62 + v * 0.09, 0.27 + v * 0.02, 0.35 + v * 0.12];
     const y = who.y || this.v.yRoad(p.x, p.z);
     let x = p.x - sin * far,
       z = p.z - cos * far;
     if (!seat) {
-      const t = this.streets();
+      const t = this.land();
       for (let k = 0; k < 7 && t.solid(x, z); k++) {
         far *= 0.78;
         x = p.x - sin * far;
@@ -1097,11 +1343,15 @@ export class Pilot {
       }
     }
     high += this.orbit.h * (seat ? 0 : 1.1);
-    const floor = this.v.yAt(x, z) + 0.07,
+    const floor = this.land().y(x, z) + 0.07,
       k = this.fresh || seat ? 1 : 1 - Math.exp(-dt * 6);
     this.seat.lerp(this.v3.set(x, Math.max(floor, y + high), z), k);
     this.look.lerp(
-      this.v3.set(p.x + sin * aim, y + (seat ? high - 0.02 - this.orbit.h * 0.6 : foot ? 0.14 : 0.08), p.z + cos * aim),
+      this.v3.set(
+        p.x + sin * aim,
+        y + (seat ? high - 0.02 - this.orbit.h * 0.6 : foot ? 0.14 : moto ? 0.12 : 0.08),
+        p.z + cos * aim,
+      ),
       this.fresh || seat ? 1 : 1 - Math.exp(-dt * 9),
     );
     this.fresh = false;
@@ -1117,6 +1367,14 @@ export class Pilot {
       this.look.set(this.seat.x + sin, this.seat.y - 0.1 - this.orbit.h * 0.6, this.seat.z + cos);
       cam.near = 0.006;
       cam.fov = cam.aspect < 1 ? 84 : 70;
+    }
+    if (seat && moto) {
+      // Through the visor: the head stays level longer than the bike.
+      const q = moto.c.driver();
+      this.seat.copy(q.eye);
+      this.look.set(q.eye.x + sin, q.eye.y - 0.16 - this.orbit.h * 0.6 - moto.b.pitch * 0.5, q.eye.z + cos);
+      cam.near = 0.006;
+      cam.fov = (cam.aspect < 1 ? 84 : 76) + v * 3;
     }
     if (seat && foot) {
       const w = this.walker!,
@@ -1139,7 +1397,8 @@ export class Pilot {
     cam.position.copy(this.seat);
     cam.up.set(0, 1, 0);
     cam.lookAt(this.look);
-    if (seat && !foot) cam.rotateZ(-(who as Car).roll * 0.7);
+    if (seat && !foot) cam.rotateZ(-who.roll * 0.7);
+    else if (moto) cam.rotateZ(-who.roll * 0.12);
     this.tremble();
     this.widen();
     cam.updateProjectionMatrix();
@@ -1216,7 +1475,10 @@ export class Pilot {
   }
   /** What traffic has to wait behind. */
   get hurdle(): Bulk[] {
-    if (this.yard) return [...this.yard.bulks()];
+    if (this.yard) {
+      const p = this.yard.empty ? this.place() : null;
+      return [...this.yard.bulks(), ...(p ? [{ x: p.x, z: p.z, a: 0, w: 0.03, l: 0.05 }] : [])];
+    }
     const o = this.war ? (this.war.copter ? null : this.war.body) : this.who ? (this.car ?? this.walker) : null,
       size = o && (this.car || this.war?.hull) ? [0.1, 0.22] : [0.02, 0.02];
     return o ? [{ x: o.x, z: o.z, a: o.a, w: size[0], l: size[1] }] : [];

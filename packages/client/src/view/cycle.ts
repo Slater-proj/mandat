@@ -31,22 +31,35 @@ export class Cycle {
   private fork = new T.Group();
   private crank = new T.Group();
   private turned = 0;
+  private helmet: T.Object3D | null = null;
+  /** Nobody on the saddle: no head in the helmet. */
+  worn(on: boolean) {
+    if (this.helmet) this.helmet.visible = on;
+  }
   constructor(
     id: number,
     private motor: boolean,
+    /** A light bike for rough ground: no lamp, no mirrors, knobs on the tyres. */
+    rough = false,
   ) {
     const paint = PAINTS[id % PAINTS.length];
-    (motor ? this.motorbike : this.bicycle).call(this, paint);
+    (rough ? this.trail : motor ? this.motorbike : this.bicycle).call(this, paint);
     if (motor || id % 3) {
       // A helmet, where the head of the rider is.
       const h = new Body(),
         shell = new T.SphereGeometry(motor ? 0.155 : 0.135, 20, 14, 0, Math.PI * 2, 0, motor ? 2.2 : 1.5);
       shell.scale(0.92, 1, 1.12);
-      h.add('paint', shell, motor ? DARK : PAINTS[(id * 7) % PAINTS.length]);
+      h.add('paint', shell, rough ? '#e8e6de' : motor ? DARK : PAINTS[(id * 7) % PAINTS.length]);
+      // Chin guard and peak of an off-road helmet.
+      if (rough)
+        h.box('paint', 0, 0.045, 0.19, 0.2, 0.018, 0.15, '#d2571e', -0.2)
+          .box('paint', 0, -0.13, 0.15, 0.17, 0.06, 0.09, '#d2571e')
+          .box('paint', 0, 0.12, -0.02, 0.05, 0.03, 0.24, '#d2571e');
       if (motor) h.box('glass', 0, -0.07, 0.13, 0.2, 0.11, 0.05, '#101418');
       const g = h.build();
       g.position.set(0, this.eye[0] + 0.035, this.eye[1] - 0.09);
       this.group.add(g);
+      this.helmet = g;
     }
     this.group.add(this.fork);
     this.group.scale.setScalar(METRE);
@@ -55,11 +68,19 @@ export class Cycle {
   private get eye(): [number, number] {
     return this.motor ? [1.53, 0.12] : [1.68, 0.16];
   }
-  private wheel(z: number, r: number, wide: number, into: T.Object3D, spokes: number) {
+  private wheel(z: number, r: number, wide: number, into: T.Object3D, spokes: number, knobs = false) {
     const w = new Body(),
       tyre = new T.TorusGeometry(r - wide / 2, wide / 2, 10, 40);
     tyre.rotateY(Math.PI / 2);
     w.add('rubber', tyre, '#17181a');
+    if (knobs)
+      for (let i = 0; i < 26; i++)
+        for (const s of i % 2 ? [0] : [-1, 1]) {
+          const g = new T.BoxGeometry(wide * 0.3, 0.022, 0.03);
+          g.translate(s * wide * 0.3, r - 0.004 - Math.abs(s) * wide * 0.1, 0);
+          g.rotateX((i / 26) * Math.PI * 2);
+          w.add('rubber', g, '#1b1c1e');
+        }
     const rim = new T.TorusGeometry(r - wide * 1.05, wide * 0.22, 6, 40);
     rim.rotateY(Math.PI / 2);
     w.add('steel', rim, IRON).rod('steel', [-wide * 0.7, 0, 0], [wide * 0.7, 0, 0], r * 0.09, IRON);
@@ -71,7 +92,7 @@ export class Cycle {
         'steel',
         [s * wide * 0.5, 0, 0],
         [0, Math.sin(a) * l, Math.cos(a) * l],
-        spokes > 9 ? 0.0022 : 0.011,
+        spokes > 9 ? (knobs ? 0.0035 : 0.0022) : 0.011,
         IRON,
         undefined,
         spokes > 9 ? 3 : 6,
@@ -237,6 +258,129 @@ export class Cycle {
     this.fork.add(f.build());
     this.fork.position.set(0, 0, 0.46);
     this.wheel(0.26, 0.31, 0.11, this.fork, 6);
+  }
+  /** Motocross bike: a slim tank, one long seat, high mudguards, long forks and a number plate. */
+  private trail() {
+    const c = '#d2571e',
+      b = new Body()
+        .slab(
+          'paint',
+          [
+            [-0.02, 0.8],
+            [0.02, 0.93],
+            [0.16, 0.97],
+            [0.32, 0.9],
+            [0.36, 0.72],
+            [0.2, 0.62],
+          ],
+          0.17,
+          c,
+          0,
+          0.04,
+        )
+        .slab(
+          'matte',
+          [
+            [-0.66, 0.9],
+            [-0.6, 0.94],
+            [0.0, 0.92],
+            [0.08, 0.95],
+            [0.05, 0.86],
+            [-0.6, 0.85],
+          ],
+          0.15,
+          DARK,
+          0,
+          0.025,
+        )
+        // Tail mudguard, kicked up.
+        .slab(
+          'paint',
+          [
+            [-0.42, 0.84],
+            [-0.68, 0.87],
+            [-0.98, 0.98],
+            [-0.98, 0.965],
+            [-0.66, 0.83],
+            [-0.42, 0.78],
+          ],
+          0.14,
+          '#ece9e1',
+          0,
+          0.006,
+        )
+        .box('steel', 0, 0.31, 0.03, 0.2, 0.24, 0.28, '#5d6368')
+        .box('steel', 0, 0.33, -0.2, 0.17, 0.2, 0.2, '#44494d')
+        .rod('steel', [0, 0.52, 0.06], [0, 0.74, 0.13], 0.075, '#767c80');
+    for (let i = 0; i < 5; i++) b.box('steel', 0, 0.55 + i * 0.036, 0.085, 0.2, 0.01, 0.19, IRON);
+    for (const s of [-1, 1])
+      b.slab(
+        'paint',
+        [
+          [0.02, 0.66],
+          [0.06, 0.8],
+          [0.42, 0.86],
+          [0.44, 0.78],
+          [0.24, 0.6],
+        ],
+        0.03,
+        c,
+        s * 0.13,
+        0.006,
+      )
+        .slab(
+          'paint',
+          [
+            [-0.55, 0.66],
+            [-0.52, 0.82],
+            [-0.2, 0.84],
+            [-0.24, 0.66],
+          ],
+          0.02,
+          '#ece9e1',
+          s * 0.1,
+          0.005,
+        )
+        // Swing arm, spring, frame, wide foot pegs.
+        .rod('steel', [s * 0.085, 0.33, -0.69], [s * 0.07, 0.42, -0.14], 0.024, '#9aa0a4')
+        .rod('steel', [s * 0.07, 0.28, 0.2], [s * 0.04, 0.88, 0.36], 0.018, '#3a3f44')
+        .rod('steel', [s * 0.07, 0.28, 0.2], [s * 0.07, 0.3, -0.2], 0.018, '#3a3f44')
+        .box('steel', s * 0.18, 0.4, -0.15, 0.13, 0.018, 0.055, IRON);
+    b.rod('steel', [0, 0.46, -0.32], [0, 0.78, -0.16], 0.045, '#d8b32a', 0.045, 12)
+      .rod('steel', [0.08, 0.6, 0.16], [0.15, 0.42, 0.27], 0.024, '#8b7f70')
+      .rod('steel', [0.15, 0.42, 0.27], [0.14, 0.6, -0.12], 0.026, '#8b7f70')
+      .rod('steel', [0.14, 0.6, -0.12], [0.13, 0.76, -0.66], 0.05, '#9aa0a4', 0.042);
+    this.group.add(b.build());
+    this.wheel(-0.7, 0.33, 0.11, this.group, 16, true);
+    const f = new Body();
+    for (const s of [-1, 1])
+      f.rod('steel', [s * 0.09, 1.0, -0.07], [s * 0.09, 0.62, 0.11], 0.027, '#c9a23a')
+        .rod('steel', [s * 0.09, 0.66, 0.09], [s * 0.09, 0.33, 0.25], 0.021, '#9aa0a4')
+        .rod('steel', [0, 1.04, -0.07], [s * 0.26, 1.06, -0.13], 0.014, DARK)
+        .rod('rubber', [s * 0.25, 1.058, -0.128], [s * 0.4, 1.06, -0.175], 0.019, DARK)
+        .box('paint', s * 0.34, 1.02, -0.09, 0.16, 0.1, 0.02, '#ece9e1', 0, s * 0.3);
+    f.box('paint', 0, 0.86, 0.06, 0.2, 0.2, 0.015, '#f0eee6', -0.35)
+      .box('matte', 0, 0.91, 0.072, 0.025, 0.1, 0.006, '#17191b', -0.35)
+      .slab(
+        'paint',
+        [
+          [-0.02, 0.76],
+          [0.2, 0.8],
+          [0.5, 0.74],
+          [0.62, 0.68],
+          [0.62, 0.668],
+          [0.48, 0.722],
+          [0.2, 0.775],
+          [-0.02, 0.735],
+        ],
+        0.12,
+        c,
+        0,
+        0.006,
+      );
+    this.fork.add(f.build());
+    this.fork.position.set(0, 0, 0.46);
+    this.wheel(0.26, 0.33, 0.1, this.fork, 16, true);
   }
   update(m: Motion, dt: number) {
     const g = this.group;
