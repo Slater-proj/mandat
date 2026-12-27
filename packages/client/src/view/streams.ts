@@ -11,8 +11,12 @@ import { PIT, uni } from './look.ts';
 import type { Lane } from './ways.ts';
 
 const STEP = 0.12,
-  /** Points across the bed. Up to 1 the water, 2 the top of the bank, 3 the grass around. */
-  ACROSS = [-3, -2, -1.5, -1, -0.6, -0.2, 0.2, 0.6, 1, 1.5, 2, 3],
+  /** Points across the water. */
+  ACROSS = [-1, -0.6, -0.2, 0.2, 0.6, 1],
+  /** Points per cell of the surface that makes the beds and their banks. */
+  FINE = 10,
+  /** A bank is level with the grass at this part of its width; the ground is open a little less far. */
+  RISE = 0.8,
   /** How far the grass hides the edge of the cut. */
   LAP = 0.1,
   SEA = (WATER - 0.45) * 0.34;
@@ -88,6 +92,10 @@ function clear(p: T.Vector3, room: number) {
 }
 /** What was worked out for a point of a course, before anything is drawn. */
 interface Spot {
+  /** How white it runs: its slope, without jumps. */
+  foam: number;
+  /** Width of its banks. */
+  wide: number;
   level: number;
   w: number;
   fall: number;
@@ -95,6 +103,12 @@ interface Spot {
   /** How far the water lies below the grass. */
   sink: number;
   top(x: number, z: number): number;
+}
+/** A point of the surface that makes beds and banks: distance to the water over the width of the bank, height, opacity. */
+interface Bank {
+  u: number;
+  v: number;
+  shown: number;
 }
 /** How far a point is from the water of the other streams around: negative in it. `mine`: the course asking. */
 class Shores {
@@ -290,10 +304,14 @@ export class Streams {
       new T.BufferGeometry(),
       new T.ShaderMaterial({
         uniforms: { uNoise: uni.noise, uTime: uni.time, uNight: uni.night, uSnow: uni.snow },
-        vertexShader: `attribute vec4 run; varying vec4 vR; varying vec2 vW;
-void main() { vR = run; vW = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        vertexShader: `attribute vec4 run; varying vec4 vR; varying vec2 vW; varying float vH;
+void main() { vR = run; vW = position.xz; vH = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         // x: across, -1 to 1. y: distance run. z: steepness. w: what is left of it, once in the sea.
-        fragmentShader: `uniform sampler2D uNoise; uniform float uTime, uNight, uSnow; varying vec4 vR; varying vec2 vW;
+        fragmentShader: `uniform sampler2D uNoise; uniform float uTime, uNight, uSnow; varying vec4 vR; varying vec2 vW; varying float vH;
+// Earth is looked at from its three sides: no slope stretches it.
+float grain(vec3 q, vec3 n, float s) {
+  return texture2D(uNoise, q.zy * s).r * n.x + texture2D(uNoise, q.xz * s).r * n.y + texture2D(uNoise, q.xy * s).r * n.z;
+}
 void main() {
   float dim = mix(1.0, 0.35, uNight);
   // Still water of a lake.
@@ -308,7 +326,9 @@ void main() {
   float side = abs(vR.x);
   if (side > 1.0) {
     // The bank: wet stones at the foot, earth, then the grass that hangs over the edge.
-    float g = texture2D(uNoise, vW * 0.9).r, h = texture2D(uNoise, vW * 0.23 + 0.3).r, t = side - 1.0 + (g - 0.5) * 0.5 + (h - 0.5) * 1.1;
+    vec3 q = vec3(vW.x, vH, vW.y), f = abs(cross(dFdx(q), dFdy(q))) + 1e-9;
+    f = f * f; f /= f.x + f.y + f.z;
+    float g = grain(q, f, 0.9) * 0.55 + grain(q, f, 4.7) * 0.45, h = grain(q + 1.3, f, 0.23), t = side - 1.0 + (g - 0.5) * 0.5 + (h - 0.5) * 1.1;
     vec3 k = mix(vec3(0.13, 0.105, 0.075), vec3(0.20, 0.155, 0.10), g); k = mix(k * 0.75, k, smoothstep(0.0, 0.5, t));
     k = mix(k, vec3(0.165, 0.198, 0.042) * (0.72 + g * 0.5), smoothstep(0.22, 0.6, t));
     k = mix(k, vec3(0.8, 0.85, 0.9), uSnow * smoothstep(0.3, 0.8, t));
@@ -347,7 +367,10 @@ void main() {
   build(ground: (x: number, z: number) => number, ways?: Streets) {
     const pos: number[] = [],
       run: number[] = [],
-      ix: number[] = [];
+      ix: number[] = [],
+      /** Drawn first: water is seen over it. */
+      earth: number[] = [],
+      land = new Map<number, Bank>();
     this.water.clear();
     this.runs.length = 0;
     this.beds.fill(0);
@@ -454,6 +477,9 @@ void main() {
       const tight = pts.map((p) => Math.max(0.04, spare(p.x, p.z) * 0.66 - 0.05));
       for (let i = 1; i <= n; i++) tight[i] = Math.min(tight[i], tight[i - 1] + STEP * 0.3);
       for (let i = n; i > 0; i--) tight[i - 1] = Math.min(tight[i - 1], tight[i] + STEP * 0.3);
+      // A bed that goes down to meet a lower water does so on a slope, never by a step.
+      const lids = pts.map((_, i) => course.caps.get(i) ?? 99);
+      for (let i = n; i > 0; i--) lids[i - 1] = Math.min(lids[i - 1], lids[i] + STEP * 0.6);
       let /** Lowest the water has been: it never climbs back. */
         low = 99,
         out = 0,
@@ -498,22 +524,40 @@ void main() {
         // Water never climbs: through a bump, or a bank thrown up for a street, it cuts a deeper bed.
         if (y < SEA + 0.03) low = 99;
         else if (pond !== undefined) low = Math.max(level, pond);
-        else low = level = Math.max(SEA + 0.008, Math.min(level, low, course.caps.get(i) ?? 99));
-        if (host && toEnd < lap + 0.3) {
-          const t = Math.min(1, (lap + 0.3 - toEnd) / 0.3),
+        else low = level = Math.max(SEA + 0.008, Math.min(level, low, lids[i]));
+        if (host && toEnd < lap + 0.9) {
+          const t = Math.min(1, (lap + 0.9 - toEnd) / 0.9),
             to = host.y[meet] ?? level;
           level = level * (1 - t) + (to + 0.004) * t;
         }
         ys.push(level);
         ws.push(w);
-        l0.push({ level, w, fall, left, sink: y - level, top });
+        // A deep cut has longer sides: earth does not stand upright.
+        const side = bank(w),
+          room = Math.max(0, spare(p.x, p.z) - w - side),
+          wide = side + Math.min(0.28, room, Math.max(0, y - level - depth(w)) * 0.9);
+        l0.push({
+          foam: fall * (into ? Math.min(1, toEnd / 0.9) : 1),
+          level,
+          w,
+          wide,
+          fall,
+          left,
+          sink: y - level,
+          top,
+        });
       });
+    }
+    for (const line of spots.values()) {
+      for (let i = 1; i < line.length; i++) line[i].foam = line[i - 1].foam * 0.85 + line[i].foam * 0.15;
+      for (let i = line.length - 1; i > 0; i--) line[i - 1].foam = line[i].foam * 0.85 + line[i - 1].foam * 0.15;
     }
     // Every bed is known: banks are drawn by how far the closest water is, whoever it belongs to. Two streams that meet
     // share one shore, and the tongue of land between them tapers off.
     const shores = new Shores(spots);
     for (const course of all) {
       const { pts } = course,
+        here = spots.get(course)!,
         n = pts.length - 1;
       let was = -1,
         before: { out: number; lane: Lane; side: number } | null = null;
@@ -524,7 +568,7 @@ void main() {
           X = Math.floor(p.x),
           Y = Math.floor(p.z),
           c = idx(X, Y),
-          { level, w, fall, left, sink, top } = spots.get(course)![i],
+          { level, w, wide, fall, foam, left, sink, top } = here[i],
           sunk = sink > 0.045;
         const on = inMap(X, Y) && !S.at[c] ? (ways?.over(p.x, p.z) ?? null) : null;
         if (on && before && i > 1 && on.out < 0 !== before.out < 0 && sunk) {
@@ -539,40 +583,29 @@ void main() {
           was = -1;
           return;
         }
-        const k = pos.length / 3,
-          wide = bank(w),
-          rim = w + wide,
-          others = shores.near(course, p.x, p.z);
-        if (sunk && left > 0.5 && i) this.open(pts[i - 1], p, w + bank(w) * 0.9);
+        const others = shores.near(course, p.x, p.z);
+        if (sunk && left > 0.5 && i) {
+          const o = here[i - 1];
+          this.open(pts[i - 1], p, Math.min(w + wide * (RISE - 0.05), o.w + o.wide * (RISE - 0.05)));
+        }
+        if (i) this.shore(land, pts[i - 1], p, here[i - 1], here[i], ways);
+        const k = pos.length / 3;
         for (const side of ACROSS) {
-          const s = Math.abs(side),
-            far = s <= 1 ? w * s : s <= 2 ? w + wide * (s - 1) : rim + LAP,
-            x = p.x - ((b.z - a.z) / l) * far * Math.sign(side),
-            z = p.z + ((b.x - a.x) / l) * far * Math.sign(side);
-          this.water.add(Math.floor(z * 4) * MAP * 4 + Math.floor(x * 4));
-          // Distance to the water of a neighbour: below 0, this point lies in it.
-          const off = others.length ? shores.off(others, x, z) : 9;
-          let v = s <= 1 ? (sunk ? level : Math.max(SEA + 0.008, top(x, z) + 0.03 + fall * 0.05)) : 0,
-            u = side,
-            shown = Math.min(1, left * 1.3);
-          if (s <= 1) {
-            // No pebbles across a confluence: the edge of one is the middle of the other.
-            if (off < 0) u *= 1 - 0.6 * Math.min(1, -off / 0.05);
-          } else {
-            const t = Math.min(s === 3 ? 2 : s - 1, Math.max(0, off / wide));
-            // Not over the sea.
-            v = Math.max(SEA + 0.006, top(x, z) + 0.012 + fall * 0.03);
-            // Nor over the street above.
-            if (on && on.out < 0.06) v -= 0.04;
-            if (t < 1) v = Math.min(v, level + (v - level) * t);
-            u = Math.sign(side) * (1 + Math.min(s - 1, t));
-            // A bed that comes up to the grass loses its banks little by little.
-            shown *= Math.min(1, Math.max(0, (sink - 0.03) / 0.03));
-            if (off < 0 || (s === 3 && on && on.out < 0.06)) shown = 0;
-          }
-          pos.push(x, v, z);
+          // The water runs a little way under its banks.
+          const far = w * side * (sunk ? 1.05 : 1),
+            x = p.x - ((b.z - a.z) / l) * far,
+            z = p.z + ((b.x - a.x) / l) * far,
+            off = others.length ? shores.off(others, x, z) : 9;
+          pos.push(x, sunk ? level : Math.max(SEA + 0.008, top(x, z) + 0.03 + fall * 0.05), z);
           const o = inMap(Math.floor(x), Math.floor(z)) ? idx(Math.floor(x), Math.floor(z)) : c;
-          run.push(u, i * STEP, fall, S.at[o] ? 0 : shown);
+          // No pebbles across a confluence: the edge of one is the middle of the other.
+          run.push(
+            side * (off < 0 ? 1 - 0.6 * Math.min(1, -off / 0.05) : 1),
+            i * STEP,
+            foam,
+            S.at[o] ? 0 : Math.min(1, left * 1.3),
+          );
+          this.water.add(Math.floor(z * 4) * MAP * 4 + Math.floor(x * 4));
         }
         if (was >= 0)
           for (let o = 0; o < ACROSS.length - 1; o++)
@@ -580,6 +613,7 @@ void main() {
         was = k;
       });
     }
+    this.banks(land, pos, run, earth, ground);
     this.lakes(pos, run, ix);
     ways?.gape(this.beds);
     const g = new T.BufferGeometry();
@@ -591,10 +625,85 @@ void main() {
     const q = new T.BufferGeometry();
     q.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     q.setAttribute('run', new T.Float32BufferAttribute(run, 4));
-    q.setIndex(ix);
+    q.setIndex(earth.concat(ix));
     this.mesh.material.side = T.DoubleSide;
     this.mesh.geometry.dispose();
     this.mesh.geometry = q;
+  }
+  /**
+   * The bed and the banks between two points of a stream, on a fine grid that every stream shares: where two of them meet
+   * the lowest wins, and there is no seam, no hole and no bank across the water.
+   */
+  private shore(land: Map<number, Bank>, a: T.Vector3, b: T.Vector3, p: Spot, q: Spot, ways?: Streets) {
+    if (Math.max(p.sink, q.sink) < 0.03 || Math.max(p.left, q.left) <= 0.1) return;
+    const reach = Math.max(p.w + p.wide, q.w + q.wide) + LAP + 1 / FINE,
+      [ux, uz] = [b.x - a.x, b.z - a.z],
+      l = ux * ux + uz * uz || 1,
+      lo = (v: number) => Math.max(0, Math.floor((v - reach) * FINE)),
+      hi = (v: number) => Math.min(MAP * FINE, Math.ceil((v + reach) * FINE)),
+      row = MAP * FINE + 1;
+    for (let j = lo(Math.min(a.z, b.z)); j <= hi(Math.max(a.z, b.z)); j++)
+      for (let i = lo(Math.min(a.x, b.x)); i <= hi(Math.max(a.x, b.x)); i++) {
+        const [x, z] = [i / FINE, j / FINE],
+          t = Math.min(1, Math.max(0, ((x - a.x) * ux + (z - a.z) * uz) / l)),
+          mix = (u: number, v: number) => u + (v - u) * t,
+          wide = mix(p.wide, q.wide),
+          d = Math.hypot(x - a.x - ux * t, z - a.z - uz * t) - mix(p.w, q.w);
+        if (d > wide + LAP) continue;
+        const X = Math.min(MAP - 1, Math.floor(x)),
+          Z = Math.min(MAP - 1, Math.floor(z)),
+          level = mix(p.level, q.level),
+          on = ways?.over(x, z),
+          // Not over the sea, nor over the street above.
+          grass = Math.max(SEA + 0.006, p.top(x, z) + 0.02 + p.fall * 0.03) - (on && on.out < 0.06 ? 0.04 : 0),
+          v =
+            d < 0
+              ? level - Math.min(0.03, -d * 0.5) - p.fall * 0.02
+              : level + (grass - level) * Math.min(1, d / wide / RISE),
+          // A bed that comes up to the grass loses its banks little by little.
+          cut = Math.min(1, Math.max(0, (mix(p.sink, q.sink) - 0.03) / 0.03)),
+          shown = S.at[idx(X, Z)] ? 0 : cut * Math.min(1, mix(p.left, q.left) * 1.3),
+          u = d < wide ? Math.max(0, d / wide) : 1 + (d - wide) / LAP,
+          k = j * row + i,
+          was = land.get(k);
+        if (d < wide) this.water.add(Math.floor(z * 4) * MAP * 4 + Math.floor(x * 4));
+        if (!was) land.set(k, { u, v, shown });
+        else {
+          was.u = Math.min(was.u, u);
+          was.v = Math.min(was.v, v);
+          was.shown = Math.max(was.shown, shown);
+        }
+      }
+  }
+  /** Draws that surface. */
+  private banks(
+    land: Map<number, Bank>,
+    pos: number[],
+    run: number[],
+    ix: number[],
+    ground: (x: number, z: number) => number,
+  ) {
+    const row = MAP * FINE + 1,
+      made = new Map<number, number>(),
+      point = (k: number) => {
+        const old = made.get(k);
+        if (old !== undefined) return old;
+        const q = land.get(k),
+          [x, z] = [(k % row) / FINE, Math.floor(k / row) / FINE],
+          n = pos.length / 3;
+        pos.push(x, q ? q.v : Math.max(SEA + 0.006, ground(x, z) + 0.02), z);
+        run.push(1.02 + (q ? q.u : 2), 0, 0, q?.shown ?? 0);
+        made.set(k, n);
+        return n;
+      };
+    for (const k of land.keys())
+      for (const o of [k, k - 1, k - row, k - row - 1]) {
+        // Each square once: by the first of its corners that is known.
+        const four = [o, o + 1, o + row, o + row + 1];
+        if (o < 0 || o % row === row - 1 || four.find((c) => land.has(c)) !== k) continue;
+        const [a, b, c, d] = four.map(point);
+        ix.push(a, c, b, b, c, d);
+      }
   }
   /** Cuts the ground between two points of a bed, as `uni.pit` wants it. Never under a building. */
   private open(a: T.Vector3, b: T.Vector3, half: number) {
