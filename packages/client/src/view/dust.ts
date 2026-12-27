@@ -123,7 +123,7 @@ interface Mote {
   alpha: number;
   c: [number, number, number];
 }
-const MOST = matchMedia('(pointer: coarse)').matches ? 420 : 1100;
+const MOST = matchMedia('(pointer: coarse)').matches ? 600 : 1500;
 /** Clouds thrown by collapses and works: pushed out, slowed by the air, then carried by the wind. */
 export class Dust {
   private l: Mote[] = [];

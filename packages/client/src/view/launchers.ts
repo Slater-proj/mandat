@@ -4,9 +4,10 @@
  * black tiles for the giant.
  */
 import * as T from 'three';
-import { CRAFTS, HOVER, LEG, TOWER } from './flights.ts';
+import { CRAFTS, HOVER, LEG } from './flights.ts';
 import { type P3, rod, turned } from './forge.ts';
 import { Kit } from './models.ts';
+import { mount, REACHES } from './pad.ts';
 import { flap } from './sculpt.ts';
 
 const STEEL = '#c2c9cd',
@@ -283,6 +284,30 @@ function level() {
   rod(k, [0.12, 0, -0.28], [0.12, LEVEL, 0.28], 0.013, '#d9b04a', 0.013, 5);
   rod(k, [0.26, 0, -0.28], [0.26, LEVEL, 0.28], 0.013, '#d9b04a', 0.013, 5);
   for (let i = 0; i < 12; i++) k.box(0.19, (i / 12) * LEVEL, -0.28 + ((i + 0.5) / 12) * 0.56, 0.13, 0.006, 0.04, PALE);
+  // Rails the carriage climbs, on the side of the rocket; at the back, the pipes that feed the ship, and their tray.
+  for (const s of [-1, 1]) k.box(e + 0.045, 0, s * e, 0.018, LEVEL, 0.05, '#c3cbce');
+  for (let i = 0; i < 5; i++) {
+    const z = -0.24 + i * 0.12;
+    rod(
+      k,
+      [-e - 0.075, 0, z],
+      [-e - 0.075, LEVEL, z],
+      i % 2 ? 0.02 : 0.034,
+      i === 3 ? '#5f8fb0' : '#d6dadb',
+      undefined,
+      10,
+    );
+  }
+  for (const y of [0.18, 0.58]) k.box(-e - 0.05, y, 0, 0.05, 0.03, 0.62, BEAM);
+  k.box(0, LEVEL * 0.42, -e - 0.012, 0.5, 0.34, 0.012, '#aeb8bc').box(
+    0,
+    LEVEL * 0.42,
+    e + 0.012,
+    0.5,
+    0.34,
+    0.012,
+    '#aeb8bc',
+  );
   k.box(e + 0.03, LEVEL * 0.5, e, 0.02, 0.03, 0.02, LAMP, 0.9);
   return k.build();
 }
@@ -306,50 +331,6 @@ function head() {
   for (const s of [-1, 1]) k.box(s * 0.42, 0.06, 0.42, 0.04, 0.04, 0.04, '#e8382c', 1);
   return k.build();
 }
-/** Table of the giant: a thick ring on six legs, with the clamps that hold it back, over a plate that spits water. */
-function mount() {
-  const k = new Kit(11),
-    { table: h, r } = CRAFTS.giant;
-  k.cyl(0, 0, 0, 0.92, 0.9, 0.05, '#8c9196', 36).cyl(0, 0.05, 0, 0.5, 0.5, 0.012, '#6c757a', 32);
-  for (let i = 0; i < 18; i++) {
-    const a = i * 2.399,
-      q = 0.46 * Math.sqrt(i / 18);
-    k.cyl(Math.sin(a) * q, 0.062, Math.cos(a) * q, 0.012, 0.012, 0.003, '#2c3236', 8);
-  }
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU,
-      at = (q: number, y: number): P3 => [Math.sin(a) * q, y, Math.cos(a) * q];
-    rod(k, at(0.66, 0.04), at(0.52, h - 0.3), 0.07, IRON, 0.07, 12);
-    const b = a + TAU / 6;
-    rod(k, at(0.62, 0.3), [Math.sin(b) * 0.55, h - 0.34, Math.cos(b) * 0.55], 0.022, PALE, 0.022, 6);
-  }
-  turned(
-    k,
-    0,
-    0,
-    [
-      [r + 0.03, h - 0.02],
-      [r + 0.03, h - 0.32],
-      [0.6, h - 0.32],
-      [0.64, h - 0.26],
-      [0.64, h - 0.06],
-      [0.6, h - 0.02],
-      [r + 0.03, h - 0.02],
-    ],
-    '#4c565c',
-    36,
-  );
-  for (let i = 0; i < 20; i++) {
-    const a = (i / 20) * TAU;
-    k.box(Math.sin(a) * (r + 0.05), h - 0.03, Math.cos(a) * (r + 0.05), 0.05, 0.05, 0.05, '#7f8a90', 0, a);
-  }
-  // Fuel comes from the farm behind, along one leg.
-  for (const s of [-1, 1]) {
-    rod(k, [s * 0.09, 0.09, -1.15], [s * 0.09, 0.09, -0.68], 0.03, '#d6dadb', 0.03, 8);
-    rod(k, [s * 0.09, 0.09, -0.68], [s * 0.09, h - 0.2, -0.6], 0.03, '#d6dadb', 0.03, 8);
-  }
-  return k.build();
-}
 /** Carriage of the arms, then one arm from its hinge outwards along +x: a beam of steel, its trusses, its rail. */
 function carriage() {
   const k = new Kit(12);
@@ -362,22 +343,32 @@ function carriage() {
 }
 function arm() {
   const k = new Kit(13),
-    l = 1.45;
-  k.box(l / 2, 0.12, 0, l, 0.075, 0.07, '#39434a').box(l / 2, -0.16, 0, l, 0.05, 0.06, '#39434a');
-  for (let i = 0; i < 7; i++) {
-    const [a, b] = [(i / 7) * l, ((i + 1) / 7) * l];
-    rod(k, [a, -0.13, 0], [b, 0.13, 0], 0.014, BEAM, 0.014, 6);
-    k.box(b - 0.01, -0.14, 0, 0.02, 0.28, 0.03, BEAM);
+    l = 1.22,
+    n = 7;
+  // A box of tubes, deep at the hinge and thin at its end, short enough to close fast.
+  const at = (i: number, up: number, z: number): P3 => {
+    const u = i / n;
+    return [u * l, up > 0 ? 0.15 : -0.3 + u * 0.2, z * 0.045];
+  };
+  for (const z of [-1, 1]) {
+    rod(k, at(0, 1, z), at(n, 1, z), 0.026, '#39434a', 0.026, 8);
+    rod(k, at(0, -1, z), at(n, -1, z), 0.022, '#39434a', 0.022, 8);
+    for (let i = 0; i < n; i++) {
+      rod(k, at(i, -1, z), at(i + 1, 1, z), 0.012, BEAM, 0.012, 6);
+      rod(k, at(i + 1, 1, z), at(i + 1, -1, z), 0.012, BEAM, 0.012, 6);
+    }
   }
+  for (let i = 0; i <= n; i++) for (const up of [-1, 1]) rod(k, at(i, up, -1), at(i, up, 1), 0.012, BEAM, 0.012, 6);
+  k.box(0.02, -0.34, 0, 0.07, 0.54, 0.12, '#434d53').box(l, -0.13, 0, 0.03, 0.3, 0.12, '#d9b04a');
   // The rail it lands on, on its dampers.
-  k.box(l * 0.62, 0.21, 0, l * 0.62, 0.02, 0.05, '#9aa4a9');
-  for (let i = 0; i < 5; i++) k.cyl(l * (0.36 + i * 0.13), 0.19, 0, 0.012, 0.012, 0.03, DARK, 8);
+  k.box(l * 0.66, 0.21, 0, l * 0.66, 0.02, 0.05, '#9aa4a9');
+  for (let i = 0; i < 5; i++) k.cyl(l * (0.38 + i * 0.14), 0.17, 0, 0.014, 0.014, 0.045, DARK, 8);
   return k.build();
 }
 /** The arm that feeds the ship, high on the tower: it swings away at the last second. */
 function link() {
   const k = new Kit(14),
-    l = -TOWER - CRAFTS.giant.r - 0.42;
+    l = REACHES;
   for (const z of [-0.09, 0.09]) for (const y of [0, 0.2]) rod(k, [0, y, z], [l, y, z], 0.018, IRON, 0.018, 6);
   for (let i = 0; i < 4; i++)
     for (const z of [-0.09, 0.09]) {

@@ -29,6 +29,8 @@ import {
   upper,
 } from './flights.ts';
 import { LEVEL, LEVELS, pieces, REACH } from './launchers.ts';
+import { mark, TRENCH } from './pad.ts';
+import { plume } from './plume.ts';
 import { facing } from './traffic.ts';
 
 type RGB = [number, number, number];
@@ -48,57 +50,17 @@ const metal = new T.MeshPhongMaterial({ vertexColors: true, specular: '#8d979c',
   lamp = new T.MeshBasicMaterial({ color: '#ff3b2e', toneMapped: false });
 const glow = (color: string, opacity: number, blending: T.Blending) =>
   new T.MeshBasicMaterial({ color, transparent: true, opacity, blending, depthWrite: false, toneMapped: false });
-const flame = (opacity: number, blending: T.Blending) => {
-  const m = glow('#ffffff', opacity, blending);
+const halo = (() => {
+  const m = glow('#ffffff', 0.5, T.AdditiveBlending);
   m.vertexColors = true;
   m.side = T.DoubleSide;
   return m;
-};
-/** The heart and the body of a flame hide what is behind them: on a sunny meadow, added light alone would not show. */
-const fires = {
-  core: flame(0.98, T.NormalBlending),
-  mid: flame(0.8, T.NormalBlending),
-  rim: flame(0.24, T.AdditiveBlending),
-  halo: flame(0.5, T.AdditiveBlending),
-};
+})();
 function part(g: T.Object3D, geo: T.BufferGeometry, m: T.Material = metal) {
   const o = new T.Mesh(geo, m);
   o.castShadow = o.receiveShadow = m === metal;
   g.add(o);
   return o;
-}
-/** Burning methane: a white heart, an orange body, a violet edge, that thin out to nothing. One cell long. */
-function plume(g: T.Object3D, wide: number) {
-  const f = new T.Group();
-  for (const [m, w, l, hot, cold] of [
-    [fires.rim, 1.3, 1, '#7f7bff', '#ff7a4a'],
-    [fires.mid, 1, 0.86, '#ffd27a', '#ff5a1e'],
-    [fires.core, 0.62, 0.6, '#ffffff', '#ffd48a'],
-  ] as const) {
-    const side = Array.from({ length: 13 }, (_, i) => {
-        const u = i / 12;
-        // Leaves the bells a little pinched, swells, then tapers.
-        return new T.Vector2(
-          wide * w * (0.86 + 0.3 * Math.sin(Math.min(1, u * 2.2) * Math.PI) * 0.5) * (1 - u ** 2.4) ** 0.8,
-          -u * l,
-        );
-      }),
-      c = new T.LatheGeometry(side, 20),
-      n = c.attributes.position.count,
-      rgba = new Float32Array(n * 4),
-      [A, B, C] = [new T.Color(hot), new T.Color(cold), new T.Color()];
-    for (let i = 0; i < n; i++) {
-      const u = clamp(-c.attributes.position.getY(i) / l);
-      C.lerpColors(A, B, Math.min(1, u * 1.3));
-      rgba.set([C.r, C.g, C.b, (1 - u) ** 1.3], i * 4);
-    }
-    c.setAttribute('color', new T.BufferAttribute(rgba, 4));
-    // Over the thick air behind it, see altitude.ts, and bright enough to shine through steam.
-    part(f, c, m).renderOrder = 7;
-  }
-  f.visible = false;
-  g.add(f);
-  return f;
 }
 /** Light of the engines on the ground: strong under them, nothing at the edge. */
 function pool() {
@@ -138,6 +100,8 @@ class Site {
   private mount: T.Mesh;
   private cradles = {} as Record<'light' | 'medium', T.Mesh>;
   private jet: T.Group;
+  /** Both halves of the fire, once the ridge of the trench has split it. */
+  private washes: T.Group[];
   private halo: T.Mesh;
   private scraps: T.InstancedMesh;
   private puffs = 0;
@@ -166,10 +130,13 @@ class Site {
           const g = new T.Group();
           part(g, P.stages[f][i]);
           const half = (i ? c.second : c.first) / 2,
-            fire = plume(g, c.r * (i ? 0.8 : 0.95));
+            // As long as the whole rocket is tall, at full power, for the giant as for the others.
+            long = (i ? 0.45 : 0.92) * (c.first + c.second),
+            fire = plume(c.r * (i ? 0.8 : 0.95), long);
+          g.add(fire);
           g.visible = false;
           root.add(g);
-          return { g, fire, half, long: (i ? 0.7 : 1) * (f === 'giant' ? 4.2 : f === 'medium' ? 2.6 : 1.5) };
+          return { g, fire, half, long };
         };
       this.stages[f] = [make(0), make(1)];
     }
@@ -219,10 +186,26 @@ class Site {
       const q = (this.cradles[f] = part(root, P.cradles[f]));
       q.position.set(LIGHT[0], 0.06, LIGHT[1]);
     }
-    this.jet = plume(root, 0.075);
+    // Its name down the bare steel of the ship, and its mark on the hall where rockets are stacked.
+    const name = mark('hull', 1.5, r * 1.006);
+    name.rotation.y = Math.PI / 2 - 0.5;
+    name.position.y = -0.35;
+    this.stages.giant[1].g.add(name);
+    const sign = mark('round', 1.25);
+    sign.position.set(-2.62, 3.05, -1.842);
+    root.add(sign);
+    this.washes = [-1, 1].map((s) => {
+      const w = plume(0.3, 2.4);
+      w.position.set(GIANT[0], 0.34, GIANT[1] + s * 0.3);
+      w.rotation.x = -s * (Math.PI / 2 + 0.1);
+      root.add(w);
+      return w;
+    });
+    this.jet = plume(0.075, 1);
+    root.add(this.jet);
     this.jet.position.set(BENCH[0], 0.22, BENCH[1] - 0.2);
     this.jet.rotation.x = Math.PI / 2;
-    this.halo = new T.Mesh(pool(), fires.halo.clone());
+    this.halo = new T.Mesh(pool(), halo.clone());
     this.halo.visible = false;
     this.scraps = new T.InstancedMesh(new T.BoxGeometry(1, 0.06, 0.7), metal.clone(), SCRAPS);
     (this.scraps.material as T.MeshPhongMaterial).vertexColors = false;
@@ -295,10 +278,12 @@ class Site {
     if (!s.fire.visible) return;
     s.fire.position.y = -s.half;
     const low = base + p.y - s.half * Math.cos(p.a),
+      // Over the big pad, the ridge stops the fire before the ground does.
+      stop = o === GIANT && Math.abs(p.x) < 0.4 ? TRENCH.ridge : 0,
       flick = 0.93 + 0.07 * Math.sin(sec * 61) + 0.05 * Math.sin(sec * 97),
       // The thinner the air, the wider the flame; close to the ground it is stopped by what is below.
       wide = (0.85 + p.thrust * 0.25) * (1 + clamp(low / 50, 0, 1.8)),
-      long = Math.min(s.long * p.thrust * flick * (1 + clamp(low / 90)), Math.max(0.12, low + 0.02));
+      long = Math.min(s.long * p.thrust * flick * (1 + clamp(low / 90)), Math.max(0.12, low - stop + 0.02));
     s.fire.scale.set(wide, long, wide);
   }
   private stow(...l: Flyer[]) {
@@ -372,6 +357,7 @@ class Site {
       still = { a: 0, thrust: 0, near: 1, z: 0 };
     this.stow('light', 'medium', 'giant');
     this.jet.visible = this.halo.visible = this.scraps.visible = false;
+    this.wash(0, 0);
     this.raise(
       big ? 1 : cur?.rocket === 'giant' ? 0.3 + ready * 1.3 : flown('medium') && o?.done.includes('station') ? 0.3 : 0,
     );
@@ -465,6 +451,7 @@ class Site {
       near = b.thrust * clamp(1 - low / (c.first * 1.6)),
       big = c.r / 0.321;
     this.blaze(near, o[0] + b.x, o[1] + b.z, 0.4 + big * 0.9, sec);
+    this.wash(f === 'giant' && Math.abs(b.x) < 0.4 ? b.thrust * clamp(1.15 - (low - c.table) / 4) : 0, sec);
     for (const q of steps) this.smoke(f, c, q, big);
     if (t > c.sep) this.say(1, 'hit');
     // Faster than sound on the way down: the bang arrives just before the engines.
@@ -478,6 +465,78 @@ class Site {
     this.halo.scale.setScalar(wide);
     (this.halo.material as T.MeshBasicMaterial).opacity = k * (0.42 + 0.06 * Math.sin(sec * 47));
   }
+  /** Fire leaves the trench by both ends, as long as the engines are close enough to feed it. */
+  private wash(k: number, sec: number) {
+    this.washes.forEach((w, i) => {
+      w.visible = k > 0.03;
+      const flick = 0.92 + 0.08 * Math.sin(sec * 53 + i * 2);
+      w.scale.set(1.3, 2.4 * k * flick, 0.75);
+    });
+  }
+  /** A puff that goes where it is thrown: speeds in cells per second, on the plan of the site. */
+  private gust(
+    at: [number, number, number],
+    v: [number, number, number],
+    size: number,
+    life: number,
+    c: RGB,
+    alpha = 0.8,
+  ) {
+    const [x, y, z] = this.at(...at),
+      [C, s, k] = [Math.cos(this.turn), Math.sin(this.turn), this.k];
+    this.dust.puff({
+      x,
+      y,
+      z,
+      vx: (v[0] * C + v[2] * s) * k,
+      vy: v[1] * k,
+      vz: (v[2] * C - v[0] * s) * k,
+      life: life * (0.75 + Math.random() * 0.5),
+      from: size * 0.22 * k,
+      to: size * (0.8 + Math.random() * 0.5) * k,
+      alpha,
+      c,
+    });
+  }
+  /**
+   * What comes out of the trench of the big pad: first the water alone, a white breath; then steam hurled a hundred and
+   * fifty metres away by both ends, that rolls, rises, and glows where the fire still touches it.
+   */
+  private roll(t: number, low: number) {
+    const c = CRAFTS.giant,
+      any = Math.random,
+      push = t < c.water ? 0.3 : clamp(1.2 - (low - c.table) / 7);
+    if (push <= 0) return;
+    for (const s of [-1, 1])
+      for (let i = 0; i < 2; i++) {
+        const far = (4 + any() * 9) * push,
+          hot = t > c.water + 0.2 && any() < 0.35,
+          up = any() * any(),
+          // The belly of the cloud is in its own shade.
+          lit = 0.7 + 0.3 * Math.min(1, up * 2.2);
+        this.gust(
+          [GIANT[0] + (any() - 0.5) * 0.8, 0.25 + any() * 0.35, GIANT[1] + s * (TRENCH.long + any() * 0.5)],
+          [(any() - 0.5) * far * 0.75, 0.3 + up * 6 * push, s * (hot ? far * 0.6 : far)],
+          hot ? 1.5 : 1.7 + push * 1.8,
+          hot ? 0.9 : 5.5 + any() * 2.5,
+          hot ? [1.7, 0.92, 0.36] : [STEAM[0] * lit, STEAM[1] * lit, STEAM[2] * (lit * 0.9 + 0.1)],
+          hot ? 0.55 : 0.85,
+        );
+      }
+    // A little comes up through the mouth, and off the deck.
+    if (any() < 0.5) {
+      const a = any() * 6.2832,
+        q = 1.5 + any() * 3 * push;
+      this.gust(
+        [GIANT[0] + Math.sin(a) * 0.6, c.table - 0.1, GIANT[1] + Math.cos(a) * 0.6],
+        [Math.sin(a) * q, 0.3 + any(), Math.cos(a) * q],
+        1.3,
+        3,
+        STEAM,
+        0.5,
+      );
+    }
+  }
   private smoke(f: Flyer, c: Craft, t: number, big: number) {
     const b = booster(c, t),
       o = this.home(f),
@@ -487,11 +546,11 @@ class Site {
       Z = o[1] + b.z;
     if (t < c.sep) {
       // The deluge: water turned to steam rolls away from the table for as long as the flame licks it.
-      if (t < c.hold + 4.5)
-        for (let i = 0; i < (big > 0.9 ? 3 : 1); i++)
-          this.puff(o[0], 0.3, o[1], 1.2 + size * 1.5, 0.15 + Math.random() * 0.4, size * 1.15, 6.5, STEAM);
+      if (f === 'giant') this.roll(t, foot);
+      else if (t < c.hold + 4.5)
+        this.puff(o[0], 0.3, o[1], 1.2 + size * 1.5, 0.15 + Math.random() * 0.4, size * 1.15, 6.5, STEAM);
       if (t > c.hold + 0.6) {
-        const y = foot - Math.min(foot * 0.7, c.first * 0.8);
+        const y = foot - Math.min(foot * 0.7, (c.first + c.second) * 0.8);
         this.puff(X - (b.x > 1 ? 0.2 : 0), y, Z, 0.12, -0.3, size * 0.62, 7, STEAM, 0.62);
       }
       return;

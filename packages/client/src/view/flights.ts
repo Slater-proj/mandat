@@ -28,6 +28,8 @@ export interface Craft {
   first: number;
   second: number;
   table: number;
+  /** Seconds the water runs before the engines light. */
+  water: number;
   /** Seconds: hold down, separation, first stage home, end of the scene, and the instant a bad flight ends. */
   hold: number;
   sep: number;
@@ -46,6 +48,7 @@ export const CRAFTS: Record<Exclude<RocketId, 'stand'>, Craft> = {
     first: 1.45,
     second: 0.75,
     table: 0.16,
+    water: 0,
     hold: 1.8,
     sep: 15,
     home: 27,
@@ -60,6 +63,7 @@ export const CRAFTS: Record<Exclude<RocketId, 'stand'>, Craft> = {
     first: 3,
     second: 2,
     table: 0.18,
+    water: 0.2,
     hold: 2.2,
     sep: 18,
     home: 43,
@@ -74,6 +78,7 @@ export const CRAFTS: Record<Exclude<RocketId, 'stand'>, Craft> = {
     first: 5.07,
     second: 3.57,
     table: 1.35,
+    water: 1,
     hold: 3,
     sep: 22,
     home: 50,
@@ -135,7 +140,7 @@ export const LEG = 0.13;
 export const HOVER = 1.1;
 /** The first stage, `t` seconds after ignition. */
 export function booster(c: Craft, t: number): Pose {
-  if (t <= c.sep) return { ...rise(c, t, c.first / 2), z: 0, thrust: clamp(t * 1.2), near: 1 };
+  if (t <= c.sep) return { ...rise(c, t, c.first / 2), z: 0, thrust: clamp((t - c.water) * 1.2), near: 1 };
   const s = t - c.sep,
     from = rise(c, c.sep, c.first / 2),
     u = c.sep - c.hold,

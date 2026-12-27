@@ -18,6 +18,7 @@ import { LEISURE } from './leisure.ts';
 import { EARTH } from './lorries.ts';
 import { BUS_BAYS } from './lots.ts';
 import { driveway, type Kit, plot } from './models.ts';
+import { deluge } from './pad.ts';
 import { ball, smooth } from './sculpt.ts';
 import { clad, gantry, hall, lookout, panels, portal, slings, transformer } from './sheds.ts';
 import { stadium } from './stadium.ts';
@@ -2514,10 +2515,9 @@ function launchSite(p: Plot) {
   // Ways between the pads: wide, straight, made for what crawls out of the hall.
   p.flat(0.4, 1.0, 0.44, 5.9, ASPH).flat(-1.4, 3.0, 4.6, 0.42, ASPH).flat(1.7, 3.0, 2.2, 0.42, ASPH);
   p.flat(-1.1, -1.62, 2.6, 0.62, CONC).flat(-2.5, -0.5, 0.42, 1.7, ASPH);
-  // The giant: a square of concrete, the foot of the tower, two trenches the water runs away by.
+  // The giant: a square of concrete and the foot of the tower. What stands on it comes with the programme, see `pad.ts`.
   p.flat(gx - 0.35, gz, 3.5, 2.5, CONC, 1);
   k.box(gx + TOWER, 0.02, gz, 1.05, 0.05, 1.05, '#a9a89e');
-  for (const s of [-1, 1]) k.box(gx, 0.026, gz + s * 1.08, 1.9, 0.006, 0.09, '#4d5257');
   // Where small rockets leave: a table over its flame trench, four masts against lightning.
   p.flat(lx, lz, 1.9, 1.7, CONC, 1);
   k.box(lx + 0.62, 0.027, lz, 0.66, 0.005, 0.3, '#54524d').box(lx, 0.026, lz, 0.6, 0.04, 0.6, '#8f8d86');
@@ -2546,25 +2546,10 @@ function launchSite(p: Plot) {
   stand(k, ...BENCH);
   assembly(p, -2.62, -2.72);
   farm(p, 3.3, -2.45);
-  // The deluge has its own tower: a hundred tonnes a second, for ten seconds.
-  turned(
-    k,
-    -0.55,
-    -3.35,
-    [
-      [0.12, 0.02],
-      [0.07, 0.12],
-      [0.06, 1.5],
-      [0.27, 1.86],
-      [0.3, 2.05],
-      [0.24, 2.26],
-      [0.002, 2.34],
-    ],
-    (y) => (y > 1.9 && y < 2.1 ? '#2f5d8f' : '#eef0ee'),
-    28,
-  );
-  ladder(k, -0.55, -3.28, 0.04, 1.4);
-  rod(k, [-0.45, 0.07, -3.35], [gx - 0.2, 0.07, gz - 0.8], 0.035, '#5f8fb0', 0.035, 10);
+  // A lake of water under pressure for the ridge of the big pad, and the pipe to its far wall.
+  deluge(k, -0.55, -3.42);
+  rod(k, [0.42, 0.08, -3.14], [gx + 0.98, 0.08, -3.14], 0.05, '#5f8fb0', 0.05, 12);
+  rod(k, [gx + 0.98, 0.08, -3.14], [gx + 0.98, 0.08, gz - 1.33], 0.05, '#5f8fb0', 0.05, 12);
   // Tall floodlights on the corners of the big pad.
   for (const [x, z] of [
     [gx + 1.25, gz + 1.5],
@@ -2622,14 +2607,8 @@ function assembly(p: Plot, x: number, z: number) {
     k.box(x + u, 0.5, front + 0.004, 0.16, 4.9, 0.012, GLASS, 0.35);
     for (let i = 1; i < 12; i++) k.box(x + u, 0.5 + i * 0.408, front + 0.012, 0.17, 0.014, 0.008, '#c6ccce');
   }
-  for (const [y, t, c] of [
-    [3.4, 0.5, '#2f5d8f'],
-    [3.95, 0.14, '#d9702a'],
-  ] as const)
-    k.box(x, y, front + 0.008, 1.1, t, 0.012, c);
-  const g = new T.CircleGeometry(0.3, 40).translate(x, 2.75, front + 0.02);
-  k.add(g, '#2f5d8f').add(new T.RingGeometry(0.33, 0.36, 40).translate(x, 2.75, front + 0.02), '#d9702a');
-  k.add(new T.CircleGeometry(0.1, 28).translate(x + 0.06, 2.8, front + 0.023), '#eef0ee');
+  // Two stripes; the mark of the programme hangs above them, see `starship.ts`.
+  k.box(x, 2.0, front + 0.008, 1.1, 0.16, 0.012, '#23436b').box(x, 1.86, front + 0.008, 1.1, 0.06, 0.012, '#e07a2f');
   for (const s of [-0.5, 0, 0.5]) k.vent(x + s, h + 0.03, z - 0.3);
   k.box(x + 0.3, h + 0.03, z + 0.35, 0.5, 0.2, 0.4, '#cfd4d3');
   ladder(k, x - 0.35, z - d / 2 - 0.02, 0.04, 1.2, Math.PI);
