@@ -122,6 +122,9 @@ describe('gestion des maires', () => {
     const { w, c } = town('steady'),
       // Whatever the landscape gave this town, two parks of its own.
       [a, b] = [-9, 9].map((d) => w.addBuilding(c.id, 'park', c.x + d, c.y + 9));
+    // Help for whatever this town went through before is paid first.
+    reliefDaily(w, c);
+    c.money = 0;
     collapse(w, a, 'détruit par le feu', false);
     reliefDaily(w, c);
     expect(c.money).toBeCloseTo(0);
