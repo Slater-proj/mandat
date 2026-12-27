@@ -107,6 +107,10 @@ interface Spot {
 }
 /** A point of the surface that makes beds and banks: distance to the water over the width of the bank, height, opacity. */
 interface Bank {
+  /** How far it is from the water's edge, and the step that brings a point close to it right onto it. */
+  d: number;
+  dx: number;
+  dz: number;
   u: number;
   v: number;
   shown: number;
@@ -686,7 +690,17 @@ void main() {
           t = Math.min(1, Math.max(0, along)),
           mix = (u: number, v: number) => u + (v - u) * t,
           wide = mix(p.wide, q.wide),
-          d = Math.hypot(x - a.x - ux * t, z - a.z - uz * t) - mix(p.w, q.w);
+          [ox, oz] = [x - a.x - ux * t, z - a.z - uz * t],
+          off = Math.hypot(ox, oz) || 1,
+          real = off - mix(p.w, q.w),
+          // The grid follows the water's edge: cut square by square, it would be a saw.
+          near = Math.abs(real) < 0.52 / FINE,
+          // The bank rises from there on: no step between a point that has moved and the next one.
+          d = near
+            ? 0
+            : real < 0 || real > wide
+              ? real
+              : ((real - 0.52 / FINE) * wide) / Math.max(0.01, wide - 0.52 / FINE);
         // Below a step, nothing is dug under the pool that ends there.
         if (d > wide + LAP || (fell && along < 0)) continue;
         const X = Math.min(MAP - 1, Math.floor(x)),
@@ -707,16 +721,40 @@ void main() {
           k = j * row + i,
           was = land.get(k);
         if (d < wide) this.water.add(Math.floor(z * 4) * MAP * 4 + Math.floor(x * 4));
-        if (!was) land.set(k, { u, v, shown });
+        const snap = near ? { d: real, dx: (-ox / off) * real, dz: (-oz / off) * real } : { d: real, dx: 0, dz: 0 };
+        if (!was) land.set(k, { u, v, shown, ...snap });
         else {
+          if (real < was.d) Object.assign(was, snap);
           was.u = Math.min(was.u, u);
           was.v = Math.min(was.v, v);
           was.shown = Math.max(was.shown, shown);
         }
       }
   }
+  /** Rain has worn the banks: where the water drops from one pool to the next, the earth beside it keeps no step. */
+  private erode(land: Map<number, Bank>) {
+    const row = MAP * FINE + 1;
+    for (let pass = 0; pass < 3; pass++) {
+      const next: [Bank, number][] = [];
+      for (const [k, q] of land) {
+        // Its top stays level with the grass, or the ground would show from below.
+        const soft = 0.55 * Math.min(1, (0.78 - q.u) / 0.25);
+        if (q.d < 0.52 / FINE || soft <= 0) continue;
+        let [sum, n] = [0, 0];
+        for (const o of [k - 1, k + 1, k - row, k + row]) {
+          const v = land.get(o)?.v;
+          if (v === undefined) continue;
+          sum += v;
+          n++;
+        }
+        if (n > 2) next.push([q, q.v * (1 - soft) + (sum / n) * soft]);
+      }
+      for (const [q, v] of next) q.v = v;
+    }
+  }
   /** Draws that surface. */
   private banks(land: Map<number, Bank>, ground: (x: number, z: number) => number) {
+    this.erode(land);
     const row = MAP * FINE + 1,
       pos: number[] = [],
       uv: number[] = [],
@@ -727,7 +765,7 @@ void main() {
         const old = made.get(k);
         if (old !== undefined) return old;
         const q = land.get(k),
-          [x, z] = [(k % row) / FINE, Math.floor(k / row) / FINE],
+          [x, z] = [(k % row) / FINE + (q?.dx ?? 0), Math.floor(k / row) / FINE + (q?.dz ?? 0)],
           n = pos.length / 3;
         pos.push(x, q ? q.v : Math.max(SEA + 0.006, ground(x, z) + 0.012), z);
         uv.push(x / MAP, z / MAP);

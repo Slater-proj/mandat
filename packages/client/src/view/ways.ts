@@ -512,6 +512,39 @@ export class Ways {
       m.c[k + 2] = 0;
     }
   }
+  /**
+   * Two streets side by side make one wide avenue: a full line down the middle, a broken one between the lanes of each
+   * half, from this cell to the next. Nothing where another street comes in.
+   */
+  private avenue(put: (x: number, z: number, h: number) => number[], i: number, paint: Mould) {
+    const road = (x: number, z: number) => {
+      const j = i + x + z * MAP;
+      return inMap(cx(i) + x, cy(i) + z) && S.road[j] > 0 && S.road[j] < 3 && !motor(j) && !rough(j);
+    };
+    for (const turned of [false, true]) {
+      // `a` runs along the avenue, `b` across it.
+      const at = (a: number, b: number) => (turned ? road(b, a) : road(a, b)),
+        spot = (a: number, b: number) => (turned ? put(b, a, 0.001) : put(a, b, 0.001)),
+        pair = (a: number, side: number) => at(a, 0) && at(a, side) && !at(a, -side) && !at(a, side * 2);
+      for (const side of [-1, 1]) {
+        if (!pair(0, side)) continue;
+        for (const way of [-1, 1]) {
+          if (!pair(way, side)) continue;
+          const stroke = (a0: number, a1: number, b: number, w: number) =>
+            paint.quad(
+              spot(a0 * way, b - w),
+              spot(a1 * way, b - w),
+              spot(a1 * way, b + w),
+              spot(a0 * way, b + w),
+              WHITE,
+            );
+          // Drawn by the row on one side only.
+          if (side > 0) for (const q of [-0.016, 0.016]) stroke(0, 0.5, 0.5 + q, 0.006);
+          stroke(0.13, 0.27, 0, 0.007);
+        }
+      }
+    }
+  }
   /** Lines on the tarmac, stopped short of the junctions. */
   private marks(p: number[], o: number, L: number, m: Mould, lv: (n: number) => number, ring: boolean) {
     const run = sense(p),
@@ -787,6 +820,7 @@ export class Ways {
             m.tri(t[0], t[1], t[2], c);
           }
       }
+    if (square && own < 3) this.avenue(put, i, paint);
     const ring = !up && !square && rings[i] > 0;
     if (ring) this.island(put, i, base, tar, paint, solid);
     if (up || square || !paved[i] || own === 3) return;

@@ -110,20 +110,21 @@ void main() {
     float line = texture2D(uNoise, vec2(vR.x * 0.85 + 0.6, flow * 0.05)).g;
     float brink = smoothstep(-0.35, 0.0, vR.y);
     c = mix(deep, glass, mix(near * 0.75 + (n - 0.5) * 0.5, 0.75, brink));
-    c = mix(c, white, smoothstep(0.60 - near * 0.12, 0.80, n * 0.6 + line * 0.4) * (0.25 + near * 0.55) * (1.0 - brink * 0.8));
+    c = mix(c, white, smoothstep(0.60 - near * 0.12, 0.80, n * 0.6 + line * 0.4) * (0.25 + near * 0.55) * (1.0 - brink));
     // Shallows: the bed shows through, and a thin line of foam follows the shore.
     float shoal = vR.z + (texture2D(uNoise, vW * 0.37).r - 0.5) * 0.07;
     c = mix(vec3(0.13, 0.17, 0.12), c, smoothstep(0.01, 0.12, shoal));
     c = mix(c, white, (1.0 - smoothstep(0.02, 0.06, shoal)) * smoothstep(0.35, 0.75, n + 0.1) * 0.6);
-    a *= smoothstep(-0.005, 0.045, shoal) * mix(0.93, 0.97, near);
+    a *= smoothstep(-0.005, 0.045, shoal) * 0.96;
     c = mix(c, vec3(0.8, 0.9, 0.96), uSnow * 0.55);
   } else {
     // In the air, a pattern falls with the water that carries it: slow at first, then faster and faster.
-    float t = vR.y - uTime;
+    // Over the edge it is still the very water of the river.
+    float t = vR.y - uTime, gone = smoothstep(0.0, 0.45, vR.y);
     float thread = texture2D(uNoise, vec2(vR.x * 0.42, t * 0.055)).r * 0.5 + texture2D(uNoise, vec2(vR.x * 1.15 + 0.4, t * 0.045)).g * 0.32 + texture2D(uNoise, vec2(vR.x * 2.9 + 0.1, t * 0.08)).r * 0.18;
     float body = smoothstep(0.30, 0.62, thread + 0.10), torn = smoothstep(0.25, 1.0, vR.z);
-    c = mix(mix(deep, glass, 0.75), white, smoothstep(0.0, 0.22, vR.z) * (0.35 + body * 0.65) + body * 0.18);
-    c *= 0.80 + 0.28 * smoothstep(0.32, 0.72, thread);
+    c = mix(mix(deep, glass, 0.75), white, smoothstep(0.0, 0.22, vR.z) * (0.35 + body * 0.65) + body * 0.18 * gone);
+    c *= mix(1.0, 0.80 + 0.28 * smoothstep(0.32, 0.72, thread), gone);
     a *= mix(0.96, 0.62 + 0.38 * body, torn);
     c = mix(c, vec3(0.74, 0.87, 0.97) * (0.75 + 0.4 * thread), uSnow * 0.6);
   }
@@ -230,7 +231,7 @@ export class Cataracts {
             [x, z] = at(out),
             dip = Math.exp((out - lip) * 2.2) * DIP,
             // Thinner and thinner towards its banks; nothing past the two shoulders of rock.
-            off = Math.abs(side) - q.r - 0.12 - clamp01((-out - 0.8) / 2) * 1.05;
+            off = Math.abs(side) - q.r + 0.03 - clamp01((-out - 0.8) / 2) * 1.2;
           pos.push(x, top - dip, z);
           run.push(
             side,
