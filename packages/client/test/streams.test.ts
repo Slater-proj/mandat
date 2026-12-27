@@ -43,7 +43,7 @@ describe('ruisseaux entre les murs', () => {
     // Ground with bumps right across the bed.
     const bumpy = (x: number) => 3 - x * 0.03 + Math.sin(x * 2.3) * 0.12,
       w = new Ways(bumpy, bumpy, () => new T.MeshBasicMaterial()),
-      s = new Streams(new T.Scene());
+      s = new Streams(new T.Scene(), new T.MeshBasicMaterial());
     w.survey();
     s.build(bumpy, w);
     const { far, walls, climbs } = s.audit();
@@ -60,7 +60,7 @@ describe('ponts sur les ruisseaux', () => {
     brook = { k: 'stream', name: '', x: 0, y: 0, line: Array.from({ length: 41 }, (_, k) => [20 + k, 40]).flat() },
     draw = () => {
       const w = new Ways(flat, flat, () => new T.MeshBasicMaterial()),
-        s = new Streams(new T.Scene());
+        s = new Streams(new T.Scene(), new T.MeshBasicMaterial());
       w.survey();
       s.build(flat, w);
       return { w, s };

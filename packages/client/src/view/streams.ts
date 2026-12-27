@@ -7,6 +7,7 @@
 import { idx, inMap, lift, MAP, WATER } from '@mandat/shared';
 import * as T from 'three';
 import { S } from '../state.ts';
+import { shelf } from './cataract.ts';
 import { PIT, uni } from './look.ts';
 import type { Lane } from './ways.ts';
 
@@ -295,23 +296,30 @@ export class Streams {
   }
   /** Quarters of a cell with water in them. */
   private water = new Set<number>();
+  /** Water that somebody else draws. */
+  soak = (x: number, z: number) => {
+    this.water.add(Math.floor(z * 4) * MAP * 4 + Math.floor(x * 4));
+  };
   /** Does water run here? Nothing takes root in it. */
   wet(x: number, z: number) {
     return this.water.has(Math.floor(z * 4) * MAP * 4 + Math.floor(x * 4));
   }
-  constructor(scene: T.Scene) {
+  /** Beds and banks. */
+  private earth: T.Mesh<T.BufferGeometry, T.Material>;
+  /** `soil`: what the ground is made of, see `banked`. */
+  constructor(scene: T.Scene, soil: T.Material) {
+    this.earth = new T.Mesh(new T.BufferGeometry(), soil);
+    this.earth.frustumCulled = false;
+    this.earth.receiveShadow = true;
+    this.earth.renderOrder = 0.5;
     this.mesh = new T.Mesh(
       new T.BufferGeometry(),
       new T.ShaderMaterial({
         uniforms: { uNoise: uni.noise, uTime: uni.time, uNight: uni.night, uSnow: uni.snow },
-        vertexShader: `attribute vec4 run; varying vec4 vR; varying vec2 vW; varying float vH;
-void main() { vR = run; vW = position.xz; vH = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        vertexShader: `attribute vec4 run; varying vec4 vR; varying vec2 vW;
+void main() { vR = run; vW = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         // x: across, -1 to 1. y: distance run. z: steepness. w: what is left of it, once in the sea.
-        fragmentShader: `uniform sampler2D uNoise; uniform float uTime, uNight, uSnow; varying vec4 vR; varying vec2 vW; varying float vH;
-// Earth is looked at from its three sides: no slope stretches it.
-float grain(vec3 q, vec3 n, float s) {
-  return texture2D(uNoise, q.zy * s).r * n.x + texture2D(uNoise, q.xz * s).r * n.y + texture2D(uNoise, q.xy * s).r * n.z;
-}
+        fragmentShader: `uniform sampler2D uNoise; uniform float uTime, uNight, uSnow; varying vec4 vR; varying vec2 vW;
 void main() {
   float dim = mix(1.0, 0.35, uNight);
   // Still water of a lake.
@@ -320,19 +328,6 @@ void main() {
     vec3 k = mix(vec3(0.028, 0.125, 0.125), vec3(0.07, 0.19, 0.165), smoothstep(0.35, 0.7, s)) * dim;
     k = mix(k, vec3(0.8, 0.9, 0.96) * dim, uSnow * 0.7);
     gl_FragColor = vec4(k, 0.95);
-    #include <colorspace_fragment>
-    return;
-  }
-  float side = abs(vR.x);
-  if (side > 1.0) {
-    // The bank: wet stones at the foot, earth, then the grass that hangs over the edge.
-    vec3 q = vec3(vW.x, vH, vW.y), f = abs(cross(dFdx(q), dFdy(q))) + 1e-9;
-    f = f * f; f /= f.x + f.y + f.z;
-    float g = grain(q, f, 0.9) * 0.55 + grain(q, f, 4.7) * 0.45, h = grain(q + 1.3, f, 0.23), t = side - 1.0 + (g - 0.5) * 0.5 + (h - 0.5) * 1.1;
-    vec3 k = mix(vec3(0.13, 0.105, 0.075), vec3(0.20, 0.155, 0.10), g); k = mix(k * 0.75, k, smoothstep(0.0, 0.5, t));
-    k = mix(k, vec3(0.165, 0.198, 0.042) * (0.72 + g * 0.5), smoothstep(0.22, 0.6, t));
-    k = mix(k, vec3(0.8, 0.85, 0.9), uSnow * smoothstep(0.3, 0.8, t));
-    gl_FragColor = vec4(k * dim, vR.w * (1.0 - smoothstep(1.0, 1.95, side - 1.0 + (g - 0.5) * 0.5 * step(2.0, side))));
     #include <colorspace_fragment>
     return;
   }
@@ -361,15 +356,13 @@ void main() {
     this.mesh.renderOrder = 1;
     this.stone.castShadow = this.stone.receiveShadow = true;
     this.stone.frustumCulled = false;
-    scene.add(this.mesh, this.stone);
+    scene.add(this.earth, this.mesh, this.stone);
   }
   /** Rebuilt when the ground or the streets change. */
   build(ground: (x: number, z: number) => number, ways?: Streets) {
     const pos: number[] = [],
       run: number[] = [],
       ix: number[] = [],
-      /** Drawn first: water is seen over it. */
-      earth: number[] = [],
       land = new Map<number, Bank>();
     this.water.clear();
     this.runs.length = 0;
@@ -484,7 +477,9 @@ void main() {
         low = 99,
         out = 0,
         flow = 0,
-        got = 0;
+        got = 0,
+        /** Distance run on the shelf of a great fall: from there on, see `cataract.ts`. */
+        calm = 0;
       // Where it ends in another stream, it dies away over half the width of that one.
       const host = into && drawn.get(into),
         lap = host ? (host.w[meet] ?? 0.06) : 0;
@@ -499,8 +494,10 @@ void main() {
         // Distance run since it met the sea or the river. Out of a pond, it is a stream again.
         if (y < SEA + 0.03) out += STEP;
         else out = Math.max(0, out - STEP * 3);
+        const broad = calm > 0.9 ? undefined : shelf(p.x, p.z, ground);
+        if (broad !== undefined || calm) calm += STEP;
         const toEnd = (n - i) * STEP,
-          left = Math.min(1 - out / 1.9, into ? toEnd / lap + 0.02 : 1);
+          left = Math.min(1 - out / 1.9, into ? toEnd / lap + 0.02 : 1, 1 - calm / 0.9);
         got += fed.get(i) ?? 0;
         // The bed opens little by little after a confluence.
         flow += (got - flow) * 0.06;
@@ -530,6 +527,8 @@ void main() {
             to = host.y[meet] ?? level;
           level = level * (1 - t) + (to + 0.004) * t;
         }
+        // Just under the broad water it runs into.
+        if (broad !== undefined && broad > SEA) low = level = Math.min(level, broad - 0.006);
         ys.push(level);
         ws.push(w);
         // A deep cut has longer sides: earth does not stand upright.
@@ -537,6 +536,7 @@ void main() {
           room = Math.max(0, spare(p.x, p.z) - w - side),
           wide = side + Math.min(0.28, room, Math.max(0, y - level - depth(w)) * 0.9);
         l0.push({
+          // White where it falls, darker in the pools between.
           foam: fall * (into ? Math.min(1, toEnd / 0.9) : 1),
           level,
           w,
@@ -547,6 +547,7 @@ void main() {
           top,
         });
       });
+      this.leap(l0, ys, seed);
     }
     for (const line of spots.values()) {
       for (let i = 1; i < line.length; i++) line[i].foam = line[i - 1].foam * 0.85 + line[i].foam * 0.15;
@@ -586,7 +587,9 @@ void main() {
         const others = shores.near(course, p.x, p.z);
         if (sunk && left > 0.5 && i) {
           const o = here[i - 1];
-          this.open(pts[i - 1], p, Math.min(w + wide * (RISE - 0.05), o.w + o.wide * (RISE - 0.05)));
+          // A little past the top of the bank, or the ground would show through between two points of a steep one.
+          const half = (w: number, wide: number) => w + Math.min(wide * 0.96, wide * RISE + 0.055);
+          this.open(pts[i - 1], p, Math.min(half(w, wide), half(o.w, o.wide)));
         }
         if (i) this.shore(land, pts[i - 1], p, here[i - 1], here[i], ways);
         const k = pos.length / 3;
@@ -613,7 +616,7 @@ void main() {
         was = k;
       });
     }
-    this.banks(land, pos, run, earth, ground);
+    this.banks(land, ground);
     this.lakes(pos, run, ix);
     ways?.gape(this.beds);
     const g = new T.BufferGeometry();
@@ -625,10 +628,41 @@ void main() {
     const q = new T.BufferGeometry();
     q.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     q.setAttribute('run', new T.Float32BufferAttribute(run, 4));
-    q.setIndex(earth.concat(ix));
+    q.setIndex(ix);
     this.mesh.material.side = T.DoubleSide;
     this.mesh.geometry.dispose();
     this.mesh.geometry = q;
+  }
+  /**
+   * A torrent does not slide down its slope: it falls from pool to pool. Wherever it is steep, the water stays level for
+   * a few steps, held by the stones at the end of its pool, then drops all at once.
+   */
+  private leap(line: Spot[], ys: number[], seed: number) {
+    for (let i = 3; i < line.length - 3; ) {
+      const slope = (line[i - 1].level - line[Math.min(line.length - 1, i + 3)].level) / (4 * STEP);
+      if (slope < 0.22 || line[i].sink < 0.045 || line[i].left < 1) {
+        i++;
+        continue;
+      }
+      // The steeper, the shorter the pools: none is dug deeper than the banks can hold.
+      const n = Math.max(3, Math.min(9, Math.round((0.2 + swing(seed + i * 1.7) * 0.2) / slope / STEP))),
+        end = Math.min(line.length - 3, i + n);
+      if (line.slice(i, end + 1).some((q) => q.left < 1 || q.sink < 0.045)) {
+        i++;
+        continue;
+      }
+      const low = line[end].level;
+      for (let k = i; k < end; k++) {
+        const q = line[k],
+          level = Math.min(q.level, low + (end - k) * 0.004),
+          cut = q.level - level;
+        q.level = ys[k] = level;
+        q.sink += cut;
+        q.wide = Math.min(q.wide + cut * 0.45, 0.62);
+        q.foam *= k === i ? 1.5 : k === i + 1 ? 1 : 0.45;
+      }
+      i = end;
+    }
   }
   /**
    * The bed and the banks between two points of a stream, on a fine grid that every stream shares: where two of them meet
@@ -676,14 +710,12 @@ void main() {
       }
   }
   /** Draws that surface. */
-  private banks(
-    land: Map<number, Bank>,
-    pos: number[],
-    run: number[],
-    ix: number[],
-    ground: (x: number, z: number) => number,
-  ) {
+  private banks(land: Map<number, Bank>, ground: (x: number, z: number) => number) {
     const row = MAP * FINE + 1,
+      pos: number[] = [],
+      uv: number[] = [],
+      bank: number[] = [],
+      ix: number[] = [],
       made = new Map<number, number>(),
       point = (k: number) => {
         const old = made.get(k);
@@ -691,8 +723,9 @@ void main() {
         const q = land.get(k),
           [x, z] = [(k % row) / FINE, Math.floor(k / row) / FINE],
           n = pos.length / 3;
-        pos.push(x, q ? q.v : Math.max(SEA + 0.006, ground(x, z) + 0.02), z);
-        run.push(1.02 + (q ? q.u : 2), 0, 0, q?.shown ?? 0);
+        pos.push(x, q ? q.v : Math.max(SEA + 0.006, ground(x, z) + 0.012), z);
+        uv.push(x / MAP, z / MAP);
+        bank.push(q ? q.u : 2, q?.shown ?? 0);
         made.set(k, n);
         return n;
       };
@@ -704,6 +737,30 @@ void main() {
         const [a, b, c, d] = four.map(point);
         ix.push(a, c, b, b, c, d);
       }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    g.setAttribute('bank', new T.Float32BufferAttribute(bank, 2));
+    g.setIndex(ix);
+    g.computeVertexNormals();
+    // Its edge takes the light as the ground around does, or a line would show.
+    const nn = g.attributes.normal as T.BufferAttribute;
+    for (let i = 0; i < nn.count; i++) {
+      const t = Math.min(1, Math.max(0, (bank[i * 2] - 0.55) / 0.4));
+      if (!t) continue;
+      const [x, z] = [pos[i * 3], pos[i * 3 + 2]],
+        [dx, dz] = [ground(x - 0.6, z) - ground(x + 0.6, z), ground(x, z - 0.6) - ground(x, z + 0.6)],
+        l = Math.hypot(dx, 1.2, dz),
+        v = [
+          nn.getX(i) * (1 - t) + (dx / l) * t,
+          nn.getY(i) * (1 - t) + (1.2 / l) * t,
+          nn.getZ(i) * (1 - t) + (dz / l) * t,
+        ],
+        m = Math.hypot(v[0], v[1], v[2]) || 1;
+      nn.setXYZ(i, v[0] / m, v[1] / m, v[2] / m);
+    }
+    this.earth.geometry.dispose();
+    this.earth.geometry = g;
   }
   /** Cuts the ground between two points of a bed, as `uni.pit` wants it. Never under a building. */
   private open(a: T.Vector3, b: T.Vector3, half: number) {

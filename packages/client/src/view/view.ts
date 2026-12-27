@@ -13,6 +13,7 @@ import {
   bastionOf,
   bodyOf,
   bodyOfTruck,
+  brinks,
   CELL,
   CELL_M,
   CELLS,
@@ -140,6 +141,7 @@ import { bend, covered, length, paved } from './bends.ts';
 import { construct, dress, Raw, scaffold, veil } from './build.ts';
 import { livery, white } from './camo.ts';
 import type { Kind } from './cast.ts';
+import { Cataracts, chisel } from './cataract.ts';
 import { chase, HUNTING } from './chase.ts';
 import { Contact, type Hull } from './contact.ts';
 import { Crowd, type Deed, TALL } from './crowd.ts';
@@ -198,6 +200,7 @@ import { Life } from './life.ts';
 import { crags, ROUGH } from './lift.ts';
 import {
   BEYOND,
+  banked,
   bare,
   bush,
   column,
@@ -1314,7 +1317,11 @@ export class View {
       this.scene.add(mesh);
       this.chunks.push({ mesh, ids: [], from: [], feet: [], smoke: [] });
     }
-    this.streams = new Streams(this.scene);
+    this.streams = new Streams(
+      this.scene,
+      twin(banked(groundMat(this.gTex)), () => banked(land(this.gTex))),
+    );
+    this.cataracts = new Cataracts(this.scene);
     this.terraces = new Terraces(this.scene, this.bMat);
     this.mist = new Mist(this.scene, this.bed, HS);
     this.relief = new Relief(this.scene, this);
@@ -1491,8 +1498,9 @@ export class View {
     yield;
     // Tracks need the same earthworks as roads.
     const ways = S.road.map((r, i) => r || S.rail[i] || covered[i]),
-      g0 = yield* grading(S.h, ways, S.at, MAP, WATER, this.levels(), quays()),
-      c = g0.ground.map(lift),
+      g0 = yield* grading(S.h, ways, S.at, MAP, WATER, this.levels(), quays());
+    chisel(g0.ground, M1, S.h, (i) => !!ways[i] || S.at[i] > 0);
+    const c = g0.ground.map(lift),
       plain = !this.fine;
     // Not where somebody has levelled the ground, a street, a village, a resort, nor in the bed of a torrent.
     const calm = this.gentle(ways);
@@ -1638,6 +1646,13 @@ export class View {
           }
       };
     for (let i = 0; i < N; i++) if (S.h[i] > ROUGH - 2 && (ways[i] || S.at[i])) calm(cx(i), cy(i));
+    // The shelf of a great fall holds its river: no gully drains it.
+    for (const q of brinks(S.places))
+      for (let b = -8; b <= 8; b++)
+        for (let a = -8; a <= 8; a++) {
+          const [x, y] = [Math.round(q.x) + a, Math.round(q.y) + b];
+          if (inMap(x, y) && a * a + b * b < 70) calm(x, y);
+        }
     for (const p of S.places)
       if (p.line)
         for (let q = 0; q < p.line.length; q += 2) {
@@ -1705,6 +1720,7 @@ export class View {
   /** The land has its new shape: water and walls follow it. */
   private landed() {
     this.streams.build((x, z) => this.yAt(x, z), this.ways);
+    this.cataracts.build((x, z) => this.yAt(x, z), this.streams.soak);
     this.terraces.build(S.buildings.values(), this);
   }
   yAt(x: number, z: number, c = this.corner) {
@@ -4702,6 +4718,7 @@ export class View {
     this.crowd(n, wide);
     if (!wide && !this.wasUnder) seaside(this, this.life, this.bather);
     if (!this.wasUnder) this.alps.update(this.lap, this.bather);
+    this.cataracts.update(this.target.x, this.target.z, this.zoom);
     if (!wide && !this.wasUnder) this.legends.people(this.bather, this.larger * FOLK);
     if (this.rides.size) this.park();
     this.people.end();
@@ -6226,6 +6243,7 @@ export class View {
   private veiled = '';
   private veil = document.createElement('div');
   private streams!: Streams;
+  private cataracts!: Cataracts;
   private readonly beacons: Beacons;
   private terraces!: Terraces;
   private mist!: Mist;

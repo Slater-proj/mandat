@@ -4,6 +4,10 @@
  * and forests settle where the land suits them. Everything follows from the seed.
  */
 import {
+  astride,
+  type Brink,
+  beyond,
+  bowl,
   CELLS,
   cx,
   cy,
@@ -12,7 +16,9 @@ import {
   LANDSCAPES,
   type Landscape,
   MAP,
+  ofRiver,
   type PlaceDTO,
+  REACH,
   SUMMIT,
   TREELINE,
   WATER,
@@ -533,6 +539,53 @@ function wind(trace: number[][], part: number[], foot: number, high: number[]) {
     trace[k] = [from[k][0] - ((by - ay) / l) * swing, from[k][1] + ((bx - ax) / l) * swing];
   }
 }
+/** Heights from which a river may leap, the best first: any lower, it is a rapid. */
+const BRINK = [16, 13, 10.5] as const;
+interface Lip extends Brink {
+  /** Level of the river before it falls. */
+  top: number;
+}
+/** Where the river leaves its shelf: the middle of the edge, the way the water goes, and how wide it is. */
+function cataract(trace: number[][], k: number, bed: number): Lip {
+  const [x, y] = trace[k],
+    [a, b] = trace[Math.max(0, k - 4)],
+    [c, d] = trace[Math.min(trace.length - 1, k + 4)],
+    round = (v: number, n: number) => Math.round(v * n) / n;
+  return {
+    x: round(x, 100),
+    y: round(y, 100),
+    way: round(Math.atan2(d - b, c - a), 100),
+    r: 1.9,
+    top: Math.floor(bed) - 1,
+  };
+}
+/** Shapes the shelf the river falls from, the bowl under it, and the rock that stands on both sides. */
+function plunge(f: Float32Array, trace: number[][], k: number, q: Lip) {
+  const R = 11;
+  for (let y = Math.floor(q.y) - R; y <= q.y + R; y++)
+    for (let x = Math.floor(q.x) - R; x <= q.x + R; x++) {
+      if (!inMap(x, y)) continue;
+      const i = idx(x, y),
+        off = beyond(q, x, y),
+        { out, side } = astride(q, x, y);
+      if (off <= 0) {
+        // The bowl: deepest where the water strikes.
+        if (off > -bowl(q.r) && out < bowl(q.r) * 1.9) f[i] = Math.min(f[i], off > -2.6 ? 0.6 : WATER - 1.7);
+        continue;
+      }
+      if (off > REACH + 2.4) continue;
+      // The river spreads out little by little, along its own bends.
+      let d = 99;
+      for (let n = Math.max(0, k - 9); n <= k; n++) d = Math.min(d, Math.hypot(trace[n][0] - x, trace[n][1] - y));
+      const wide = q.r * smooth(REACH + 1.4, REACH - 2.2, off) + 0.15;
+      if (off < REACH && (off < 1.6 ? Math.abs(side) : d) <= wide) f[i] = q.top;
+      else {
+        // Rock on both sides, a little above the water, down to the country around it further out.
+        const away = Math.max(0, Math.abs(side) - q.r - 2.6);
+        f[i] = Math.max(f[i], q.top + 1.2 - away * 1.3 - Math.max(0, out - bowl(q.r) * 0.5) * 1.8);
+      }
+    }
+}
 /**
  * Digs a bed along a path: a torrent on the slopes, a river from the foot of the hills, widest at its mouth. `as` tells
  * the outlet of a lake, a river from its first cell, from a brook, which stays one to the end.
@@ -544,6 +597,10 @@ function carve(
   source: number,
   mouth: number,
   as?: 'outlet' | 'brook',
+  /** Asks for a great fall on the way, wherever this allows it. */
+  drop?: (at: number[]) => boolean,
+  /** Told where it is. */
+  found?: (q: PlaceDTO) => void,
 ): number[] {
   if (path.length < 4) return [];
   // One point in six, moved aside a little, joined by smooth curves: the river meanders instead of climbing stairs.
@@ -553,19 +610,33 @@ function carve(
       for (const c of [0, 1]) knots[n][c] = (knots[n - 1][c] + knots[n][c] * 2 + knots[n + 1][c]) / 4;
   const alt = (p: number[]) => f[idx(clamp(Math.round(p[0]), 0, MAP - 1), clamp(Math.round(p[1]), 0, MAP - 1))],
     high = knots.map(alt),
+    // Water wears the rock it falls from: over the ages the falls walked upstream, and left a gorge behind them.
+    low = high.map((_, n) => Math.min(...high.slice(0, n + 1)) - 0.9),
+    // The highest edge that the last spurs of the mountain offer, or whatever the hills have.
+    brink = !drop
+      ? -1
+      : BRINK.reduce(
+          (at, least) =>
+            at > 0
+              ? at
+              : low.findLastIndex((h, n) => n > 1 && n < knots.length - 1 && h >= least && h <= 24 && drop(knots[n])),
+          -1,
+        ),
     // The river proper starts where the slope ends for good.
     foot =
-      as === 'outlet'
-        ? 0
-        : as === 'brook'
-          ? knots.length
-          : Math.min(
-              knots.length - 2,
-              Math.max(
-                0,
-                high.findIndex((h, n) => h <= 8.5 && (high[n + 1] ?? 0) <= 9),
+      brink > 0
+        ? brink
+        : as === 'outlet'
+          ? 0
+          : as === 'brook'
+            ? knots.length
+            : Math.min(
+                knots.length - 2,
+                Math.max(
+                  0,
+                  high.findIndex((h, n) => h <= 8.5 && (high[n + 1] ?? 0) <= 9),
+                ),
               ),
-            ),
     swing = knots.map((_, n) => (n && n < knots.length - 1 ? rng.range(-1, 1) * (n > foot ? 2.3 : 1.1) : 0)),
     line = knots.map(([x, y], n) => {
       const [a, b] = knots[Math.max(0, n - 1)],
@@ -594,7 +665,8 @@ function carve(
   const last = line.length - 1,
     level = (p: number) => {
       const n = Math.min(last - 1, Math.floor(p));
-      return lerp(bed[n], bed[n + 1], p - n);
+      // Over the brink there is no slope: the river is down there at once.
+      return n + 1 === brink ? bed[n] : lerp(bed[n], bed[n + 1], p - n);
     },
     bed: number[] = [];
   for (let n = 0; n < line.length; n++)
@@ -603,6 +675,7 @@ function carve(
         ? WATER - 1.7
         : Math.max(WATER - 1.7, Math.min(high[n] - (as === 'brook' ? 0.5 : 0.9), bed[n - 1] ?? 99)),
     );
+  const lip = brink > 0 ? cataract(trace, part.indexOf(brink), bed[brink - 1]) : null;
   for (let k = 0; k < trace.length - 1; k++)
     for (let q = 0; q < 2; q++) {
       const p = lerp(part[k], part[k + 1], q / 2),
@@ -611,7 +684,11 @@ function carve(
         run = clamp((p - foot) / Math.max(1, last - foot), 0, 1),
         w = p < foot ? 0.5 : lerp(source, mouth, run) * (1 + smooth(0.86, 1, run) * (mouth > 1.5 ? 0.7 : 0)),
         // A young stream has only cut a notch: the summit it comes from keeps its shape.
-        side = p < foot ? (as === 'brook' ? 1.9 : 1.55) + 2.6 * Math.max(0, 1 - p / 2.5) : 0.95,
+        // A gorge keeps its walls below the falls, and opens little by little.
+        side =
+          p < foot
+            ? (as === 'brook' ? 1.9 : 1.55) + 2.6 * Math.max(0, 1 - p / 2.5)
+            : 0.95 + (lip ? 3.2 * Math.max(0, 1 - (p - foot) / 2.6) : 0),
         // Valley sides steepen away from the water: a stream shapes its valley, not the mountain behind.
         bend = p < foot ? 0.13 : 0.05,
         // As far as the slope still cuts something: a valley has no vertical edge.
@@ -619,14 +696,23 @@ function carve(
       for (let y = Math.floor(py) - R; y <= py + R; y++)
         for (let x = Math.floor(px) - R; x <= px + R; x++) {
           if (!inMap(x, y)) continue;
+          // What the river digs below the falls stops at their wall.
+          if (lip && p >= foot && beyond(lip, x, y) > 0 && astride(lip, x, y).out < bowl(lip.r) + 1.5) continue;
           const d = Math.hypot(x - px, y - py),
             top = d <= w ? deep : deep + (as === 'brook' ? 0.6 : 1.1) + (d - w) * (side + (d - w) * bend);
           if (f[idx(x, y)] > top) f[idx(x, y)] = top;
         }
     }
-  return trace
-    .filter((_, k) => part[k] <= foot)
-    .flatMap(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+  if (lip) {
+    plunge(f, trace, part.indexOf(brink), lip);
+    found?.({ k: 'falls', name: '', x: lip.x, y: lip.y, r: lip.r, way: lip.way });
+  }
+  return (
+    trace
+      // Two points more at a fall: they are in the water below.
+      .filter((_, k) => part[k] <= foot + (lip ? 0.4 : 0))
+      .flatMap(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10])
+  );
 }
 /**
  * Brooks: water seeps out of every hollow of the slopes, and each thread runs to the nearest one that was there first.
@@ -805,12 +891,24 @@ export function generateTerrain(rng: Rng, kind: Landscape = rng.pick([...LANDSCA
       return d < 15 ? 250 : d < 18 ? 40 : d < 27 ? 0 : 3;
     },
     names = rng.shuffle([...NAMES.river]),
+    // No other stream cuts through the wall of a fall.
+    wild = (i: number) => (leaps.some((q) => Math.hypot(q.x - cx(i), q.y - cy(i)) < 10) ? 60 : 0),
+    // Great falls: one or two in a region, never within earshot of each other.
+    leaps: PlaceDTO[] = [],
     flow = (from: number, wet: (i: number) => boolean, a: number, b: number, as?: 'outlet') => {
-      const path = course(bumps, f, from, wet, keep);
+      const path = course(bumps, f, from, wet, (i) => keep(i) + wild(i));
       if (path.length < 4) return;
-      const line = carve(rng, f, path, a, b, as),
+      const name = names.pop() ?? 'Le Ru',
+        // Out of the way of the towns, and where a gorge has room on the map.
+        room = ([x, y]: number[]) =>
+          Math.min(x, y, MAP - 1 - x, MAP - 1 - y) > 9 &&
+          town(idx(clamp(Math.round(x), 0, MAP - 1), clamp(Math.round(y), 0, MAP - 1))) > 21 &&
+          leaps.every((q) => Math.hypot(q.x - x, q.y - y) > 40),
+        line = carve(rng, f, path, a, b, as, as || leaps.length > 1 ? undefined : room, (q) =>
+          leaps.push({ ...q, name: `Chutes ${ofRiver(name)}` }),
+        ),
         m = path[Math.floor(path.length * 0.6)];
-      places.push({ k: 'river', name: names.pop() ?? 'Le Ru', x: cx(m), y: cy(m), line });
+      places.push({ k: 'river', name, x: cx(m), y: cy(m), line });
     };
   if (kind === 'rift') {
     // The lake overflows on the side of the sea.
@@ -845,7 +943,8 @@ export function generateTerrain(rng: Rng, kind: Landscape = rng.pick([...LANDSCA
     if (!n && kind !== 'rift') flow(i, wet, 0.6, 2.6);
     else flow(i, wet, 0.5, 1.3);
   }
-  brooks(rng, f, bumps, keep, town, places);
+  brooks(rng, f, bumps, (i) => keep(i) + wild(i), town, places);
+  places.push(...leaps);
   if (kind === 'delta') {
     // Slow and loaded with silt, the river splits before the sea.
     const main = places.find((p) => p.k === 'river');
@@ -920,6 +1019,20 @@ export function generateTerrain(rng: Rng, kind: Landscape = rng.pick([...LANDSCA
     if (!p.line) delete p.line;
   }
   const tree = woods(rng, f, height, F, town);
+  // Spray and bare rock: no tree stands in a great fall, nor on its wall.
+  for (const q of leaps)
+    for (let b = -12; b <= 12; b++)
+      for (let a = -12; a <= 12; a++) {
+        const [x, y] = [Math.round(q.x) + a, Math.round(q.y) + b];
+        if (!inMap(x, y)) continue;
+        const { out, side } = astride(q as Brink, x, y),
+          off = beyond(q as Brink, x, y);
+        if (
+          out < bowl(q.r!) + 1 &&
+          (Math.abs(off) < 1.7 || (off > 0 && off < REACH + 1 && Math.abs(side) < q.r! + 1.2))
+        )
+          tree[idx(x, y)] = 0;
+      }
   rng.shuffle(sites);
   return { height, tree, sites, flora: seedFlora(height), kind, places };
 }

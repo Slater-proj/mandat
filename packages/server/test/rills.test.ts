@@ -73,7 +73,7 @@ describe('ruisseaux', () => {
       const w = createWorld(11, 160, kind),
         { r, p, mid } = pick(w),
         was = p.line;
-      heap(w, mid, 4);
+      heap(w, mid, 9);
       rills(w);
       expect(p.line).not.toEqual(was);
       const l = cells(p.line!),
@@ -100,7 +100,7 @@ describe('ruisseaux', () => {
     const w = createWorld(11, 160, 'alps'),
       { r, p, mid } = pick(w),
       was = p.line,
-      dug = heap(w, mid, 4);
+      dug = heap(w, mid, 9);
     rills(w);
     expect(p.line).not.toEqual(was);
     for (const [i, h] of dug) w.height[i] = h;

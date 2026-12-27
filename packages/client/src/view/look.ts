@@ -418,6 +418,36 @@ export function groundMat(map: T.Texture) {
   return m;
 }
 
+/**
+ * The banks of a stream are the ground itself, cut: same grass, same rock, same snow, no edge where they begin. Only the
+ * foot is bare and wet. `bank`: 0 at the water, 1 where the grass starts, 2 where the plain ground takes over; opacity.
+ */
+export function banked<M extends T.Material>(m: M): M {
+  const draw = m.onBeforeCompile,
+    key = m.customProgramCacheKey();
+  m.customProgramCacheKey = () => `banked-${key}`;
+  m.transparent = m.polygonOffset = true;
+  m.polygonOffsetFactor = m.polygonOffsetUnits = -2;
+  m.side = T.DoubleSide;
+  m.onBeforeCompile = (s, r) => {
+    draw.call(m, s, r);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 bank; varying vec2 vBank;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBank = bank;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vBank;')
+      .replace(OPEN, '')
+      .replace(
+        '#include <alphamap_fragment>',
+        `{ float g = fbm(vW * 5.3 + vH * 3.1), h = fbm(vW * 1.9 + 31.0), t = vBank.x + (g - 0.5) * 0.45 + (h - 0.5) * 0.7;
+        vec3 soil = mix(mix(vec3(0.115, 0.088, 0.058), vec3(0.215, 0.172, 0.118), g), vec3(0.125, 0.122, 0.118) * (0.6 + 0.9 * g), clamp(high.x + smoothstep(5.0, 7.0, vH), 0.0, 1.0));
+        diffuseColor.rgb = mix(soil, diffuseColor.rgb, smoothstep(0.22, 0.72, t)) * mix(0.55, 1.0, smoothstep(0.0, 0.32, t));
+        diffuseColor.a = vBank.y * (1.0 - smoothstep(1.0, 1.9, vBank.x + (g - 0.5) * 0.4 * step(1.0, vBank.x))); }`,
+      );
+  };
+  return m;
+}
+
 /** Water: depth read from the relief, ripples, sun glints and shore foam. `bed` = bed heights; `level` = water level on the same scale. */
 export function waterMat(bed: T.Texture, level: number) {
   const m = new T.MeshLambertMaterial({ transparent: true });

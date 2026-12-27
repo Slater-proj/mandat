@@ -15,6 +15,7 @@ export const PLACE_KINDS = [
   'isle',
   'crater',
   'rock',
+  'falls',
 ] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 export interface PlaceDTO {
@@ -27,6 +28,8 @@ export interface PlaceDTO {
   r?: number;
   /** Course of a mountain stream from its spring down to where the river begins: x, y, x, y... */
   line?: number[];
+  /** Great falls: the way the water goes when it leaps, in radians. `x`, `y` is then the middle of the edge. */
+  way?: number;
   /** Still water behind what blocks the stream: for each lake, the step it rises to, then its cells. */
   pools?: number[][];
 }
