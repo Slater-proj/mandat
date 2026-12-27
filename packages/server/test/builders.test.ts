@@ -90,12 +90,12 @@ describe('entreprises de construction', () => {
     const { w, c, f } = setup(),
       b = site(w, c.id),
       [fund, rep] = [f.fund, f.rep];
-    // What the firm spends meanwhile, wages or a new lorry, is another matter: here only the bill counts.
+    // What the firm spends meanwhile, wages or a new lorry, is another matter: the bill is what comes in at once.
     let bill = 0,
       had = fund;
     for (let i = 0; i < 6 * TICKS_PER_DAY && b.site; i++) {
       step(w, { present: () => false });
-      bill = f.fund - had;
+      bill = Math.max(bill, f.fund - had);
       had = f.fund;
     }
     expect(b.site).toBeUndefined();

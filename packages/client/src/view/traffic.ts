@@ -1299,9 +1299,36 @@ export class Traffic {
     if (!s.by.length || s.wait < (me && this.seen(me.x, me.z) ? (this.waved(me.x, me.z) ? UNSEEN : KNOT) : UNSEEN))
       return;
     s.past ??= new Set();
-    for (const o of s.by) s.past.add(o.key);
+    for (const o of s.by) {
+      s.past.add(o.key);
+      // Both know it, so that both help to end it.
+      o.s.past ??= new Set();
+      o.s.past.add(v.key);
+    }
     s.back = 0;
     this.untied++;
+  }
+  /**
+   * Two that squeezed past each other and now go the same way: without this they would drive on as one, for as long as
+   * they share the lane. The one behind lets the other pull ahead, or backs off when that one cannot move.
+   */
+  private part(v: Vehicle, near: Map<number, Vehicle[]>): number {
+    const s = v.s,
+      me = s.hull;
+    if (!me || !s.past || s.kerb > 0.9) return 9;
+    const here = idx(Math.floor(me.x), Math.floor(me.z));
+    for (let c = 0; c < 9; c++)
+      for (const o of near.get(here + (c % 3) - 1 + (Math.floor(c / 3) - 1) * MAP) ?? []) {
+        const it = o.s.hull;
+        if (o === v || !it || !s.past.has(o.key) || Math.cos(it.a - me.a) < 0.6 || !overlap(me, it, 0.004)) continue;
+        const ahead = (it.x - me.x) * Math.sin(me.a) + (it.z - me.z) * Math.cos(me.a);
+        if (ahead < -0.01 || (ahead <= 0.01 && v.key < o.key)) continue;
+        if (o.s.v > 0.1) return o.s.v * 0.3;
+        const b = this.stance(v, Math.max(0, s.e - 0.12)),
+          tail = body(v, b.x, b.z, b.a, 0.02);
+        return s.e > 0.12 && !this.around(v, tail, near).some(([, h]) => overlap(tail, h)) ? -0.25 : 0;
+      }
+    return 9;
   }
   /** Is a patrol there, directing the traffic? Everybody then goes when told to. */
   private waved(x: number, z: number): boolean {
@@ -1676,6 +1703,7 @@ export class Traffic {
         if (!v.high && bumpy(here)) go = Math.min(go, 0.9 * Math.max(1, beat));
         // Even with the siren on, nobody goes blindly through a junction.
         if (v.hot && links(here) > 2) go = Math.min(go, 1.5 * Math.max(1, beat));
+        if (s.past) go = Math.min(go, this.part(v, near));
         const push = Math.max(pace, 0.8);
         // Foot on the brake: the lights stay on for a moment, and as long as one is stopped.
         s.brake = go < s.v - 0.12 || (s.v < 0.05 && !v.j?.rest) ? 0.3 : s.brake - dt;
