@@ -4,7 +4,7 @@
  * down to the nearest stream, lake or sea. Clear the way, and it takes its old bed again. A street stops nothing: the
  * water goes under it. No state but the first beds: the same ground always gives the same water.
  */
-import { CELLS, cx, cy, idx, MAP, type PlaceDTO, WATER } from '@mandat/shared';
+import { astride, beyond, brinks, CELLS, cx, cy, idx, inMap, MAP, type PlaceDTO, REACH, WATER } from '@mandat/shared';
 import { course } from './geography.ts';
 import type { World } from './world.ts';
 
@@ -72,6 +72,19 @@ export function wear(places: PlaceDTO[], height: { [i: number]: number }, can: (
       height[j] = height[i] + BANK;
       dug.push(j);
     }
+  // The shelf of a great fall wears down with the bed that crosses it: the river covers all of it, not a groove.
+  for (const q of brinks(places)) {
+    const bed = height[cell(q.x - Math.cos(q.way) * 1.6, q.y - Math.sin(q.way) * 1.6)];
+    for (let y = Math.floor(q.y) - 9; y <= q.y + 9; y++)
+      for (let x = Math.floor(q.x) - 9; x <= q.x + 9; x++) {
+        if (!inMap(x, y)) continue;
+        const i = idx(x, y),
+          { out, side } = astride(q, x, y),
+          off = beyond(q, x, y);
+        if (off <= 0 || off > REACH + 1 || out > 0.5 || Math.abs(side) > q.r + 2) continue;
+        if (Math.abs(height[i] - bed) <= (Math.abs(side) < q.r ? 2 : 1) && can(i)) height[i] = bed;
+      }
+  }
 }
 /** First beds of a region. */
 export function beds(places: PlaceDTO[], height: ArrayLike<number>): Rill[] {

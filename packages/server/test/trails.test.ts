@@ -16,7 +16,9 @@ import {
 import { describe, expect, it } from 'vitest';
 import { apply, siteIssue } from '../src/sim/commands.ts';
 import { createWorld } from '../src/sim/engine.ts';
+import { generateTerrain } from '../src/sim/geography.ts';
 import { complete } from '../src/sim/mind.ts';
+import { Rng } from '../src/sim/rng.ts';
 import { blocked } from '../src/sim/ski.ts';
 import { landOf, outlookDay, trailCall, trailDay, walkOf } from '../src/sim/trails.ts';
 import type { World } from '../src/sim/world.ts';
@@ -36,7 +38,7 @@ describe('grandes chutes', () => {
         // Calm water above, deep water below, and nothing in between but the air.
         expect(at(-1.6) - WATER).toBeGreaterThanOrEqual(4);
         expect(at(bowl(q.r))).toBeLessThan(WATER);
-        expect(Math.abs(at(-1.6) - at(-3))).toBeLessThanOrEqual(2);
+        expect(Math.abs(at(-1.6) - at(-3))).toBeLessThanOrEqual(1);
         for (let b = -8; b <= 8; b++)
           for (let a = -8; a <= 8; a++) {
             const [x, y] = [Math.round(q.x) + a, Math.round(q.y) + b];
@@ -48,6 +50,31 @@ describe('grandes chutes', () => {
           }
       }
     expect(many).toBeGreaterThan(1);
+  });
+  it('le bassin d’une chute n’est jamais coupé de sa rivière', () => {
+    // Regions where the river turns at once under its fall: rock used to shut the way out.
+    for (const [seed, kind] of [
+      [2, 'alps'],
+      [3, 'massif'],
+      [6, 'isles'],
+      [11, 'delta'],
+    ] as const) {
+      const { height, places } = generateTerrain(new Rng(seed), kind);
+      for (const q of brinks(places)) {
+        const from = [Math.round(q.x + Math.cos(q.way) * bowl(q.r)), Math.round(q.y + Math.sin(q.way) * bowl(q.r))],
+          seen = new Set([idx(from[0], from[1])]),
+          list = [from];
+        for (const [x, y] of list)
+          for (let b = -1; b <= 1; b++)
+            for (let a = -1; a <= 1; a++) {
+              if (!inMap(x + a, y + b) || seen.has(idx(x + a, y + b)) || height[idx(x + a, y + b)] >= WATER) continue;
+              seen.add(idx(x + a, y + b));
+              list.push([x + a, y + b]);
+            }
+        // Larger than any bowl: the water has gone on.
+        expect(list.length, `${kind} ${seed} ${q.name}`).toBeGreaterThan(90);
+      }
+    }
   });
   it('comptées de la plus haute à la plus petite, elles disparaissent quand on les comble', () => {
     const w = createWorld(3, 160, 'massif'),

@@ -44,21 +44,24 @@ describe('circulation', () => {
     expect(turned).toBeGreaterThan(0);
   });
   it('à durée égale, chacun a son chemin, et le garde', () => {
-    const { w, c } = town();
+    const { w } = town();
     let ways = 0;
-    const l = w.of(c.id, 'res').filter((b) => b.road >= 0);
-    for (const a of l.filter((_, i) => i % 3 === 0))
-      for (const b of l.filter((_, i) => i % 5 === 1)) {
-        const all = [0, 1, 2, 3, 4, 5, 6, 7].map((h) => w.roads.drive(a.road, b.road, h));
-        if (!all[0]) continue;
-        const cost = (p: number[]) => p.slice(1).reduce((n, i) => n + [0, 4, 3, 2][w.road[i]], 0);
-        ways = Math.max(ways, new Set(all.map((p) => p!.join())).size);
-        expect(w.roads.drive(a.road, b.road, 5)).toEqual(all[5]);
-        // Different, never longer.
-        w.traffic.fill(0);
-        w.roads.watch();
-        expect(new Set([0, 1, 2, 3, 4, 5, 6, 7].map((h) => cost(w.roads.drive(a.road, b.road, h)!))).size).toBe(1);
-      }
+    // A small town may have a single way between any two houses: every town of the region has its say.
+    for (const c of w.cities) {
+      const l = w.of(c.id, 'res').filter((b) => b.road >= 0);
+      for (const a of l.filter((_, i) => i % 3 === 0))
+        for (const b of l.filter((_, i) => i % 5 === 1)) {
+          const all = [0, 1, 2, 3, 4, 5, 6, 7].map((h) => w.roads.drive(a.road, b.road, h));
+          if (!all[0]) continue;
+          const cost = (p: number[]) => p.slice(1).reduce((n, i) => n + [0, 4, 3, 2][w.road[i]], 0);
+          ways = Math.max(ways, new Set(all.map((p) => p!.join())).size);
+          expect(w.roads.drive(a.road, b.road, 5)).toEqual(all[5]);
+          // Different, never longer.
+          w.traffic.fill(0);
+          w.roads.watch();
+          expect(new Set([0, 1, 2, 3, 4, 5, 6, 7].map((h) => cost(w.roads.drive(a.road, b.road, h)!))).size).toBe(1);
+        }
+    }
     expect(ways).toBeGreaterThan(1);
   });
   it('un maire élargit la rue la plus engorgée', () => {

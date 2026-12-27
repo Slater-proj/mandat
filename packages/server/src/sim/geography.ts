@@ -586,6 +586,24 @@ function plunge(f: Float32Array, trace: number[][], k: number, q: Lip) {
         f[i] = Math.max(f[i], q.top + 1.2 - away * 1.3 - Math.max(0, out - bowl(q.r) * 0.5) * 1.8);
       }
     }
+  // Where the river turns at once, the wall would shut it in: it cuts its way out, whatever the bend.
+  let last = k;
+  for (let n = k; n < Math.min(trace.length, k + 14); n++) {
+    const [x, y] = trace[n];
+    if (beyond(q, x, y) <= 0 && astride(q, x, y).out < bowl(q.r) * 1.6) last = n;
+  }
+  for (let n = last; n < Math.min(trace.length - 1, last + 22); n++)
+    for (const t of [0, 0.5]) {
+      const [px, py] = [0, 1].map((c) => lerp(trace[n][c], trace[n + 1][c], t));
+      for (let y = Math.floor(py) - 5; y <= py + 6; y++)
+        for (let x = Math.floor(px) - 5; x <= px + 6; x++) {
+          if (!inMap(x, y)) continue;
+          const { out, side } = astride(q, x, y);
+          if (out < 1 && Math.abs(side) < q.r + 1.5) continue;
+          const d = Math.max(0, Math.hypot(x - px, y - py) - 0.8);
+          if (d < 4.5) f[idx(x, y)] = Math.min(f[idx(x, y)], WATER - 1.7 + (d && 0.8) + d * 3.2);
+        }
+    }
 }
 /**
  * Digs a bed along a path: a torrent on the slopes, a river from the foot of the hills, widest at its mouth. `as` tells
@@ -683,7 +701,11 @@ function carve(
         [px, py] = [0, 1].map((c) => lerp(trace[k][c], trace[k + 1][c], q / 2)),
         deep = level(p),
         run = clamp((p - foot) / Math.max(1, last - foot), 0, 1),
-        w = p < foot ? 0.5 : lerp(source, mouth, run) * (1 + smooth(0.86, 1, run) * (mouth > 1.5 ? 0.7 : 0)),
+        // Under a fall it is never narrower than a cell, or the bowl would be cut off from the river.
+        w =
+          p < foot
+            ? 0.5
+            : Math.max(lip ? 0.8 : 0, lerp(source, mouth, run) * (1 + smooth(0.86, 1, run) * (mouth > 1.5 ? 0.7 : 0))),
         // A young stream has only cut a notch: the summit it comes from keeps its shape.
         // A gorge keeps its walls below the falls, and opens little by little.
         side =
@@ -698,7 +720,14 @@ function carve(
         for (let x = Math.floor(px) - R; x <= px + R; x++) {
           if (!inMap(x, y)) continue;
           // What the river digs below the falls stops at their wall.
-          if (lip && p >= foot && beyond(lip, x, y) > 0 && astride(lip, x, y).out < bowl(lip.r) + 1.5) continue;
+          if (
+            lip &&
+            p >= foot &&
+            Math.hypot(x - lip.x, y - lip.y) < 11 &&
+            beyond(lip, x, y) > 0 &&
+            astride(lip, x, y).out < bowl(lip.r) + 1.5
+          )
+            continue;
           const d = Math.hypot(x - px, y - py),
             top = d <= w ? deep : deep + (as === 'brook' ? 0.6 : 1.1) + (d - w) * (side + (d - w) * bend);
           if (f[idx(x, y)] > top) f[idx(x, y)] = top;
@@ -763,6 +792,16 @@ function brooks(
     mark(outfall(line, threads, wet) ?? []);
     made++;
   }
+}
+/** A lake or the gorge of a fall may have taken the first reach of a stream: what is left springs from its highest ground. */
+function spring(line: number[], height: ArrayLike<number>): number[] {
+  const at = (k: number) => height[idx(Math.round(line[k]), Math.round(line[k + 1]))];
+  if (at(0) >= WATER) return line;
+  let top = 0,
+    from = 0;
+  for (let k = 2; k < line.length; k += 2) top = Math.max(top, at(k));
+  while (at(from) < top - 1) from += 2;
+  return line.slice(from);
 }
 /**
  * A stream ends where it meets the river, the lake or the sea, or another stream that was there first. Its own points
@@ -1026,7 +1065,7 @@ export function generateTerrain(rng: Rng, kind: Landscape = rng.pick([...LANDSCA
   const beds: number[][] = [];
   for (const p of places) {
     if (!p.line) continue;
-    p.line = outfall(p.line, beds, (i) => height[i] < WATER);
+    p.line = outfall(spring(p.line, height), beds, (i) => height[i] < WATER);
     if (!p.line) delete p.line;
   }
   const tree = woods(rng, f, height, F, town);
