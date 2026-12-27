@@ -1296,6 +1296,11 @@ export class Traffic {
             close.add(o.key);
       s.past = close.size ? close : null;
     }
+    // Still behind its garage door, it has all the time in the world: it never squeezes past those who are outside.
+    if (!me && s.kerb > 0.9) {
+      s.past = null;
+      return;
+    }
     if (!s.by.length || s.wait < (me && this.seen(me.x, me.z) ? (this.waved(me.x, me.z) ? UNSEEN : KNOT) : UNSEEN))
       return;
     s.past ??= new Set();

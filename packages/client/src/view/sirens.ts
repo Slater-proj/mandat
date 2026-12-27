@@ -30,6 +30,8 @@ export interface Run extends Journey {
   lift: number;
   /** How far from the end of their way they stop. */
   short: number;
+  /** Its place among those who stand there, 0 the first. */
+  row: number;
 }
 /** Room one of them takes along the kerb, behind the first. */
 const ROW = 0.46;
@@ -44,6 +46,7 @@ function run(c: CrewDTO, p: number[], done: number, k?: CallDTO['k'], behind = 0
   return {
     ...j,
     short,
+    row: behind,
     v: RUSH[c.k] ?? CALM,
     crew: c.i,
     kind: c.k,
@@ -65,7 +68,10 @@ export function heed(all: Map<number, Run>, crews: CrewDTO[], late = false, call
     if (!r) {
       if (c.r) continue;
       const end = c.p[c.p.length - 1],
-        behind = c.k === 'plow' ? 0 : [...all.values()].filter((o) => !o.home && o.p[o.p.length - 1] === end).length;
+        // The first free place along the kerb, not the number of those who are there: one of them may have left.
+        taken = new Set([...all.values()].filter((o) => !o.home && o.p[o.p.length - 1] === end).map((o) => o.row));
+      let behind = 0;
+      while (c.k !== 'plow' && taken.has(behind)) behind++;
       all.set(c.i, run(c, c.p, late && c.b ? 1 : 0, calls.find((q) => q.i === c.o)?.k, behind));
     } else if (c.r && !r.home) {
       r.back = c.p;
@@ -95,7 +101,9 @@ export function roll(all: Map<number, Run>, dt: number) {
         j = journey({ i: r.i, m: 1, p, s: 0, d: 0, c: 0, t: r.f });
       // Back from where they stood, not from where the lane was closed.
       j.e = Math.min(j.L, r.short);
-      all.set(id, { ...r, ...j, short: 0, f: undefined, v: r.kind === 'plow' ? 0.55 : CALM, home: true });
+      // Another trip: it has nothing left of the way out, least of all the garage it came from.
+      const fresh = { ends: undefined, moves: undefined, afar: undefined, stuck: undefined };
+      all.set(id, { ...r, ...j, ...fresh, short: 0, f: undefined, v: r.kind === 'plow' ? 0.55 : CALM, home: true });
     }
   }
 }

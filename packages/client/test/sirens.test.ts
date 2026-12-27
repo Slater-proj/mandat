@@ -43,6 +43,37 @@ describe('véhicules de secours', () => {
     go(all, 12);
     expect(all.size).toBe(0);
   });
+  it('le retour ne garde rien de l’aller : il part de là où il est, pas du garage', () => {
+    const all = new Map<number, Run>();
+    heed(all, [crew()]);
+    // What the traffic writes down about the way out.
+    Object.assign(all.get(7)!, {
+      ends: { from: null, to: null },
+      moves: { from: null },
+      afar: { from: true, to: true },
+    });
+    go(all, 6);
+    heed(all, []);
+    go(all, STAY + 1);
+    const back = all.get(7)!;
+    expect(back.home).toBe(true);
+    expect([back.ends, back.moves, back.afar]).toEqual([undefined, undefined, undefined]);
+  });
+  it('se rangent l’un derrière l’autre, à la première place libre', () => {
+    const all = new Map<number, Run>();
+    for (const i of [1, 2, 3])
+      heed(
+        all,
+        [1, 2, 3].slice(0, i).map((i) => crew({ i })),
+      );
+    expect([1, 2, 3].map((i) => all.get(i)!.row)).toEqual([0, 1, 2]);
+    all.delete(1);
+    heed(
+      all,
+      [2, 3, 4].map((i) => crew({ i })),
+    );
+    expect(all.get(4)!.row).toBe(0);
+  });
   it('l’ambulance ne repart qu’une fois le malade à bord', () => {
     const all = new Map<number, Run>();
     heed(all, [crew({ k: 'ambulance' })]);
