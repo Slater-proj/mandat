@@ -45,6 +45,12 @@ git clone https://github.com/Slater-proj/mandat.git && cd mandat
 docker compose up -d --build
 ```
 
+Or with the ready-made image, and nothing else to download:
+
+```sh
+docker run -d --name mandat --restart unless-stopped -p 8080:8080 -v mandat_monde:/data ghcr.io/slater-proj/mandat:latest
+```
+
 Then open `http://localhost:8080`. From a phone on the same network: `http://<address of the computer>:8080`.
 
 The first account created becomes the administrator. The game takes the language of your browser; you can change it in **Settings**.
@@ -56,6 +62,7 @@ The first account created becomes the administrator. The game takes the language
 - Up to 3,000 inhabitants with a family, a trade and its hours, needs, memories and convictions. They walk the dog in the evening, shop before the shutters come down, and go out at weekends: cinema, bowling, football, swimming pool.
 - Every car carries somebody and has to park. Traffic lights, stop signs, roundabouts, buses, trams, metro, trains.
 - Buildings go up floor by floor with their crew, their crane and their deliveries. They wear out, are renovated, listed, squatted, or taken back by the forest.
+- A laboratory in five branches: 28 discoveries that each change the town, then research without end.
 
 **Politics with consequences**
 
