@@ -90,6 +90,8 @@ export const BICO: Record<string, Ico> = {
   zoo: I.Rabbit,
   fair: I.RollerCoaster,
   ski: I.CableCar,
+  lookout: I.Telescope,
+  trail: I.Footprints,
   riviera: I.Umbrella,
   cemetery: I.Church,
   // Marvels of the world.

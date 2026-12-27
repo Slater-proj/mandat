@@ -259,7 +259,7 @@ export class Sound {
   private a: Ambience | null = null;
   private ctx: AudioContext | null = null;
   private last = 0;
-  constructor(private eye: () => { x: number; y: number; zoom: number }) {
+  constructor(private eye: () => { x: number; y: number; zoom: number; roar: number }) {
     const wake = () => {
       if (!S.opts.sound) return;
       if (!this.ctx) {
@@ -314,7 +314,7 @@ export class Sound {
     if (S.opts.sound) this.a.update(this.scene(), dt);
   }
   scene(): Scene {
-    const { x, y, zoom } = this.eye(),
+    const { x, y, zoom, roar } = this.eye(),
       R = Math.max(4, Math.min(30, zoom * 0.7)),
       q = { trees: 0, water: 0, road: 0, town: 0, fire: 0 };
     let n = 0;
@@ -338,7 +338,8 @@ export class Sound {
     const k = (v: number, m: number) => Math.min(1, v / Math.max(1, n) / m);
     return {
       trees: k(q.trees, 0.4),
-      water: k(q.water, 0.35),
+      // A great fall covers the rest, and is heard before it is seen.
+      water: Math.min(1, k(q.water, 0.35) + roar),
       road: k(q.road, 0.22),
       town: k(q.town, 0.35),
       fire: q.fire,

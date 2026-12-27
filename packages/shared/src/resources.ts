@@ -229,6 +229,19 @@ export const MODES: Partial<Record<BType, Mode[]>> = {
       effect: 1.15,
     },
   ],
+  lookout: [
+    { name: 'Visite libre', desc: 'Une terrasse, des longues-vues, et tout le temps qu’on veut.' },
+    {
+      name: 'Visites guidées et illuminations',
+      desc: 'La chute éclairée à la nuit tombée. Moins de monde, des billets plus chers.',
+      cost: 1.35,
+    },
+  ],
+  trail: [
+    { name: 'Curiosités', desc: 'Vers ce que la région a de plus beau : une chute d’abord, s’il y en a une.' },
+    { name: 'Sommet', desc: 'Le chemin grimpe en lacets jusqu’au plus haut point des environs.' },
+    { name: 'Promenade facile', desc: 'Peu de pente, vers la forêt ou le bord de l’eau. Pour les familles.' },
+  ],
   fair: [
     { name: 'Saison ordinaire', desc: 'Il tourne quand il fait beau.' },
     {

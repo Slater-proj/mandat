@@ -12,6 +12,7 @@ import { carpark, garage } from './lots.ts';
 import { Mason, sides } from './masonry.ts';
 import type { Kit } from './models.ts';
 import { lay } from './outdoor.ts';
+import { OUTLOOK_PLANS } from './outlook.ts';
 import { flap, loft } from './sculpt.ts';
 import { hall } from './sheds.ts';
 import { VENUE_PLANS } from './venues.ts';
@@ -1089,6 +1090,7 @@ export const LEISURE: Record<string, (p: Plot) => void> = {
   carpark,
   garage,
   ...VENUE_PLANS,
+  ...OUTLOOK_PLANS,
 };
 
 /** Where visitors walk on these plots: middle and half sizes, off the pens, the graves and the water. */
@@ -1099,6 +1101,8 @@ export const STROLL: Record<string, [number, number, number, number]> = {
   zoo: [0, -0.12, 1.65, 0.1],
   pool: [0, 0.8, 0.8, 0.1],
   sports: [0, 0.42, 0.85, 0.36],
+  lookout: [0, 0.36, 0.55, 0.06],
+  trail: [0.02, 0.3, 0.24, 0.1],
   cemetery: [0, 0.2, 0.05, 0.6],
 };
 

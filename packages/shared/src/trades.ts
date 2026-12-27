@@ -431,6 +431,13 @@ export const ROSTERS: Partial<Record<BType, Post[]>> = {
     'loueur·se de skis|2|0|day|0|soc',
     'cuisinier·ère d’altitude|2|1|day|6',
   ),
+  lookout: roster(
+    'guide des chutes|2|1|day|6|soc',
+    'serveur·se en terrasse|2|0|day|0|soc',
+    'agent de sécurité|1|0|day|3',
+    'agent d’entretien|1|0|dawn|0',
+  ),
+  trail: roster('garde des sentiers|1|0|day|2|con'),
   riviera: roster(
     'réceptionniste|2|1|day|6|soc',
     'femme ou valet de chambre|3|0|dawn|2|con',

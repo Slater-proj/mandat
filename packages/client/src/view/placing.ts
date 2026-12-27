@@ -10,6 +10,7 @@ import {
   cx,
   cy,
   digs,
+  fallsOf,
   forecourt,
   harbourAt,
   idx,
@@ -20,6 +21,7 @@ import {
   NETS,
   NUISANCE,
   OFFSHORE,
+  outlookIssue,
   REMOTE,
   STROLL_IN,
   skiIssue,
@@ -27,6 +29,7 @@ import {
   TOO_FAR,
   TRACK_REACH,
   taken,
+  trailIssue,
   WATER,
 } from '@mandat/shared';
 import { isGod, myCity, S } from '../state.ts';
@@ -145,6 +148,11 @@ export function verdict(t: BType, x: number, y: number): Verdict {
     if (!REMOTE.has(t)) return say('Doit toucher une route');
     if (!line) return say(`Doit toucher une route ou une ${d.water > 0 ? 'canalisation' : 'ligne électrique'}`);
   }
+  if (t === 'lookout') return say(outlookIssue(fallsOf(S.places, S.h), x, y, n));
+  if (t === 'trail')
+    return say(
+      trailIssue({ height: S.h, tree: S.tree, places: S.places, busy: (i) => !!busy(i) || S.h[i] < WATER }, x, y, n),
+    );
   if (t === 'ski') return say(skiIssue(S.h, (i) => !!busy(i) || S.h[i] < WATER, x, y, n));
   if (t === 'lumber') {
     let trees = 0;

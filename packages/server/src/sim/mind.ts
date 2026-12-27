@@ -65,6 +65,7 @@ import { calling, invited } from './speech.ts';
 import { refuge } from './squats.ts';
 import { escort } from './stars.ts';
 import { away } from './strikes.ts';
+import { onTrail, trailCall } from './trails.ts';
 import { harden, shift } from './views.ts';
 import type { Act, Agent, Building, City, World } from './world.ts';
 
@@ -107,7 +108,7 @@ const H = TICKS_PER_HOUR;
 /** Most dangerous cell there can be (see `peril`). */
 const WORST = 10;
 /** Free time that does the body good. */
-const HEALTHY = new Set<BType>(['park', 'garden', 'stadium', 'sports', 'pool', 'ski', 'gym', 'pitch']);
+const HEALTHY = new Set<BType>(['park', 'garden', 'stadium', 'sports', 'pool', 'ski', 'gym', 'pitch', 'trail']);
 /** Index of the hikers in HOBBIES. */
 const HIKING = 5;
 /** Younger than this, nobody goes out alone except to school. */
@@ -296,6 +297,18 @@ export function decide(w: World, a: Agent) {
           gap(n.fun) * 0.95 + pull + (a.hobby === HIKING ? 9 : 0) + (cal.weekend ? 7 : -4),
           lift,
           r.range(2, 4.5),
+        );
+    }
+    // A walk in the wild: along the path to the falls, up to the summit, round the lake.
+    if (h >= 8 && h < 18.5 && age > 4 && age < 82) {
+      const start = nearest(w, a, w.of(a.city, 'trail')),
+        pull = start ? trailCall(w, c, start) : 0;
+      if (pull)
+        offer(
+          'leisure',
+          gap(n.fun) * 0.85 + pull + (a.hobby === HIKING ? 13 : a.hobby === 13 ? 7 : 0) + (cal.weekend ? 6 : -5),
+          start,
+          r.range(1, 2.5),
         );
     }
     // Too hot to think: the pools fill up.
@@ -834,6 +847,7 @@ export function complete(w: World, a: Agent) {
         // Reading for pleasure still teaches something.
         if (b.type === 'library') a.tr.con = clamp(a.tr.con + 0.15);
         else if (b.type === 'ski') onSlopes(w, a, c, b);
+        else if (b.type === 'trail') onTrail(w, a, b);
         else if (b.type === 'com') {
           const s = Math.min(30, a.money);
           a.money -= s;

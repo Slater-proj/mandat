@@ -591,7 +591,10 @@ void main() {
           const half = (w: number, wide: number) => w + Math.min(wide * 0.96, wide * RISE + 0.055);
           this.open(pts[i - 1], p, Math.min(half(w, wide), half(o.w, o.wide)));
         }
-        if (i) this.shore(land, pts[i - 1], p, here[i - 1], here[i], ways);
+        if (i) {
+          const fell = i > 1 && here[i - 2].level - here[i - 1].level > 0.03;
+          this.shore(land, pts[i - 1], p, here[i - 1], here[i], ways, fell);
+        }
         const k = pos.length / 3;
         for (const side of ACROSS) {
           // The water runs a little way under its banks.
@@ -645,7 +648,7 @@ void main() {
         continue;
       }
       // The steeper, the shorter the pools: none is dug deeper than the banks can hold.
-      const n = Math.max(3, Math.min(9, Math.round((0.2 + swing(seed + i * 1.7) * 0.2) / slope / STEP))),
+      const n = Math.max(3, Math.min(9, Math.round((0.11 + swing(seed + i * 1.7) * 0.13) / slope / STEP))),
         end = Math.min(line.length - 3, i + n);
       if (line.slice(i, end + 1).some((q) => q.left < 1 || q.sink < 0.045)) {
         i++;
@@ -668,7 +671,7 @@ void main() {
    * The bed and the banks between two points of a stream, on a fine grid that every stream shares: where two of them meet
    * the lowest wins, and there is no seam, no hole and no bank across the water.
    */
-  private shore(land: Map<number, Bank>, a: T.Vector3, b: T.Vector3, p: Spot, q: Spot, ways?: Streets) {
+  private shore(land: Map<number, Bank>, a: T.Vector3, b: T.Vector3, p: Spot, q: Spot, ways?: Streets, fell = false) {
     if (Math.max(p.sink, q.sink) < 0.03 || Math.max(p.left, q.left) <= 0.1) return;
     const reach = Math.max(p.w + p.wide, q.w + q.wide) + LAP + 1 / FINE,
       [ux, uz] = [b.x - a.x, b.z - a.z],
@@ -679,11 +682,13 @@ void main() {
     for (let j = lo(Math.min(a.z, b.z)); j <= hi(Math.max(a.z, b.z)); j++)
       for (let i = lo(Math.min(a.x, b.x)); i <= hi(Math.max(a.x, b.x)); i++) {
         const [x, z] = [i / FINE, j / FINE],
-          t = Math.min(1, Math.max(0, ((x - a.x) * ux + (z - a.z) * uz) / l)),
+          along = ((x - a.x) * ux + (z - a.z) * uz) / l,
+          t = Math.min(1, Math.max(0, along)),
           mix = (u: number, v: number) => u + (v - u) * t,
           wide = mix(p.wide, q.wide),
           d = Math.hypot(x - a.x - ux * t, z - a.z - uz * t) - mix(p.w, q.w);
-        if (d > wide + LAP) continue;
+        // Below a step, nothing is dug under the pool that ends there.
+        if (d > wide + LAP || (fell && along < 0)) continue;
         const X = Math.min(MAP - 1, Math.floor(x)),
           Z = Math.min(MAP - 1, Math.floor(z)),
           level = mix(p.level, q.level),
@@ -693,7 +698,8 @@ void main() {
           v =
             d < 0
               ? level - Math.min(0.03, -d * 0.5) - p.fall * 0.02
-              : level + (grass - level) * Math.min(1, d / wide / RISE),
+              : // Steep at the foot, rounded at the top, as rain leaves it.
+                level + (grass - level) * (1 - (1 - Math.min(1, d / wide / RISE)) ** 1.8),
           // A bed that comes up to the grass loses its banks little by little.
           cut = Math.min(1, Math.max(0, (mix(p.sink, q.sink) - 0.03) / 0.03)),
           shown = S.at[idx(X, Z)] ? 0 : cut * Math.min(1, mix(p.left, q.left) * 1.3),

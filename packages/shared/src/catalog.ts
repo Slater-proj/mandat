@@ -92,6 +92,8 @@ export type BType =
   | 'zoo'
   | 'fair'
   | 'ski'
+  | 'lookout'
+  | 'trail'
   | 'riviera'
   | 'cemetery'
   | 'carpark'
@@ -679,6 +681,18 @@ export const BUILDINGS: Record<BType, BDef> = {
     power: -12,
     desc: 'Téléphérique, pistes et chalet d’altitude. À bâtir au pied d’un sommet. Skieurs l’hiver, randonneurs l’été.',
   }),
+  lookout: b('Belvédère des chutes', 'leisure', 2, 6500, 75, [6], {
+    service: 'leisure',
+    radius: 16,
+    power: -3,
+    desc: 'Terrasse panoramique, longues-vues et salon de thé face à la chute. À bâtir tout près d’une chute ou d’une cascade.',
+  }),
+  trail: b('Départ de sentier', 'leisure', 1, 1200, 14, [1], {
+    service: 'leisure',
+    radius: 9,
+    power: 0,
+    desc: 'Un panneau, un abri, et un chemin balisé en boucle vers la chute, le sommet, le lac ou la forêt des environs.',
+  }),
   riviera: b('Station balnéaire', 'leisure', 3, 14000, 210, [14], {
     service: 'leisure',
     radius: 24,
@@ -1112,10 +1126,11 @@ export const HOBBY_BEST: Partial<Record<number, BType[]>> = {
   6: ['library', 'arcade'],
   9: ['museum'],
   10: ['pool', 'sports', 'gym'],
-  13: ['zoo'],
+  5: ['trail', 'lookout'],
+  13: ['zoo', 'lookout'],
 };
 /** Where children drag their parents on a free day. */
-export const OUTINGS: BType[] = ['fair', 'zoo', 'pool', 'museum', 'cinema', 'bowling', 'arcade'];
+export const OUTINGS: BType[] = ['fair', 'zoo', 'pool', 'museum', 'cinema', 'bowling', 'arcade', 'lookout'];
 
 export const EDU = ['Sans diplôme', 'Formation de base', 'Bac', 'Université'];
 export const ACTS: Record<string, string> = {

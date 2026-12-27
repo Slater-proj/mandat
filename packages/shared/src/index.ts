@@ -58,6 +58,7 @@ export * from './stars.ts';
 export * from './story.ts';
 export * from './street.ts';
 export * from './trades.ts';
+export * from './trails.ts';
 export * from './transport.ts';
 export * from './unions.ts';
 export * from './unrest.ts';

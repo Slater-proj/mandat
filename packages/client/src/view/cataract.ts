@@ -221,7 +221,7 @@ export class Cataracts {
           [dx, dz] = [c * 0.45 + (ix0 / l) * 0.55, s * 0.45 + (iz0 / l) * 0.55],
           deep = clamp01((top - Math.min(ground(...at(edge - 1.1)), ground(...at(edge - 0.8)))) / 0.05),
           leap = LEAP * (0.86 + swing(j * 3.7 + q.x) * 0.24) * (0.75 + deep * 0.25),
-          rim = clamp01((q.r + 0.35 - Math.abs(side)) / 0.35),
+          rim = clamp01((q.r + 0.1 - Math.abs(side)) / 0.28),
           drops = this.throwOf(ground, lx, top - DIP, lz, dx, dz, leap);
         for (let i = 0; i <= CALM; i++) {
           // Points closer to each other towards the edge, where the surface bends.

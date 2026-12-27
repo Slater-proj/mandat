@@ -51,6 +51,8 @@ const PLAY: BType[] = [
     'fair',
     'riviera',
     'ski',
+    'lookout',
+    'trail',
     'cinema',
     'bowling',
     'arcade',

@@ -88,6 +88,7 @@ const SPARE: BType[] = [
   'range',
   'cinema',
   'ski',
+  'lookout',
   'riviera',
   'zoo',
   'museum',

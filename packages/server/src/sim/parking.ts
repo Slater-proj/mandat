@@ -20,6 +20,7 @@ const OWN = new Set<BType>([
   'fair',
   'mall',
   'ski',
+  'lookout',
   'riviera',
   'zoo',
   'port',

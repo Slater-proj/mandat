@@ -41,6 +41,7 @@ import { resortDay } from './ski.ts';
 import { outside } from './sky.ts';
 import { hands } from './strikes.ts';
 import { speciesAt } from './terrain.ts';
+import { outlookDay, trailDay } from './trails.ts';
 import { stops } from './transport.ts';
 import { loadsOf } from './trucks.ts';
 import { type Building, type City, siteTicks, type World } from './world.ts';
@@ -243,6 +244,18 @@ export function productionDaily(w: World, c: City): number {
       }
       case 'ski': {
         const d = resortDay(w, c, b, n, k);
+        income += d.income;
+        b.out = d.out;
+        break;
+      }
+      case 'lookout': {
+        const d = outlookDay(w, c, b, n, k);
+        income += d.income + takings(b);
+        b.out = d.out;
+        break;
+      }
+      case 'trail': {
+        const d = trailDay(w, c, b, k);
         income += d.income;
         b.out = d.out;
         break;

@@ -65,6 +65,7 @@ import { DEAL_KINDS, FURNITURE, type HouseDTO, type PlayMode, POWERS, type Treat
 import { BEDS, CENTRES, GROUNDS, PLANTINGS, SEATS } from './squares.ts';
 import { STAR_ACTS, type StarDTO } from './stars.ts';
 import { type FeatId, type QuestDTO, SCENARIO_KEYS, type ScenarioId } from './story.ts';
+import type { TrailGoal } from './trails.ts';
 import { type Air, type LineDTO, MAX_STOPS, MAX_VEHICLES, type RouteDTO } from './transport.ts';
 import type { StrikeDTO, UnionDTO } from './unions.ts';
 import { MARCH_ANSWERS, type MarchDTO, SQUAT_ANSWERS, type SquatDTO } from './unrest.ts';
@@ -1025,6 +1026,18 @@ export interface SlopeDTO {
   m: number;
   seen: number;
 }
+export interface TrailDTO {
+  b: number;
+  /** Cells from the trailhead and back to it; `half`: where one stops to look. */
+  path: number[];
+  half: number;
+  goal: TrailGoal;
+  x: number;
+  y: number;
+  name: string;
+  /** Walkers of the day. */
+  seen: number;
+}
 export interface CityDTO {
   id: number;
   name: string;
@@ -1040,6 +1053,8 @@ export interface CityDTO {
   beach: { x: number; y: number; cells: number[]; q: number; why: string; guests: number } | null;
   /** Ski resorts: building, summit of the cable car, run from top to bottom, share of it under snow (0 to 100). */
   slopes: SlopeDTO[];
+  /** Walking trails, from the trailhead round to it again. */
+  trails: TrailDTO[];
   pop: number;
   homeless: number;
   adults: number;

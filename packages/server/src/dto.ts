@@ -89,6 +89,7 @@ import { ear } from './sim/speech.ts';
 import { planesDTO } from './sim/squadron.ts';
 import { starsDTO } from './sim/stars.ts';
 import { thought } from './sim/thoughts.ts';
+import { walksOf } from './sim/trails.ts';
 import { toll, unionsDTO } from './sim/unions.ts';
 import { asks } from './sim/voice.ts';
 import { might, slots, unitsOf } from './sim/war.ts';
@@ -326,6 +327,16 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
       why: sand.why,
       guests: bathers(w, c),
     },
+    trails: (c.founded ? walksOf(w, c) : []).map(({ b, path, half, goal, x, y, name, seen }) => ({
+      b,
+      path,
+      half,
+      goal,
+      x,
+      y,
+      name,
+      seen,
+    })),
     slopes: slopes.map((s) => ({
       b: s.b,
       x: s.peak.x,

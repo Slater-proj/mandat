@@ -8,6 +8,7 @@ import {
   type Brink,
   beyond,
   bowl,
+  CASCADE,
   CELLS,
   cx,
   cy,
@@ -944,7 +945,6 @@ export function generateTerrain(rng: Rng, kind: Landscape = rng.pick([...LANDSCA
     else flow(i, wet, 0.5, 1.3);
   }
   brooks(rng, f, bumps, (i) => keep(i) + wild(i), town, places);
-  places.push(...leaps);
   if (kind === 'delta') {
     // Slow and loaded with silt, the river splits before the sea.
     const main = places.find((p) => p.k === 'river');
@@ -974,6 +974,8 @@ export function generateTerrain(rng: Rng, kind: Landscape = rng.pick([...LANDSCA
         f[i] < WATER - 1 &&
         !sea[i] &&
         town(i) > 25 &&
+        // Nor over a fall: its shelf and its bowl stay as the water has cut them.
+        leaps.every((q) => Math.hypot(q.x - cx(i), q.y - cy(i)) > 24) &&
         F.coast - F.s[i] > 26 &&
         Math.min(cx(i), cy(i), MAP - cx(i), MAP - cy(i)) > 14
       )
@@ -1009,6 +1011,15 @@ export function generateTerrain(rng: Rng, kind: Landscape = rng.pick([...LANDSCA
     }
     pond(f, wavy, at[0], at[1], rng.range(4, 6));
   }
+  // A lake or another river may have drowned one since: what is left of it is no great fall.
+  for (const q of leaps.splice(0)) {
+    const at = (d: number) => {
+      const [x, y] = [Math.round(q.x + Math.cos(q.way!) * d), Math.round(q.y + Math.sin(q.way!) * d)];
+      return inMap(x, y) ? f[idx(x, y)] : 0;
+    };
+    if (at(-1.6) - WATER >= CASCADE && Math.abs(at(-3) - at(-1.6)) < 1.5) leaps.push(q);
+  }
+  places.push(...leaps);
   const height = new Uint8Array(CELLS);
   for (let i = 0; i < CELLS; i++) height[i] = clamp(Math.round(f[i]), 0, SUMMIT);
   // The land has settled: every course is cut to what still runs.

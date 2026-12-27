@@ -13,6 +13,7 @@ import {
   cx,
   cy,
   DAYS_PER_YEAR,
+  fallsOf,
   idx,
   inMap,
   isCarPark,
@@ -28,6 +29,7 @@ import {
   mindOf,
   NET_KEYS,
   NETS,
+  outlookOf,
   POLICIES,
   purseDef,
   slopeMax,
@@ -64,6 +66,7 @@ import { setting } from './settings.ts';
 import { alpine } from './ski.ts';
 import { industrialist, lineBuilder, townPlanner, treasurer, unclog } from './steward.ts';
 import { tidying } from './tidy.ts';
+import { scenic } from './trails.ts';
 import { around, beside, quay, sides, stops } from './transport.ts';
 import { atWar, military } from './war.ts';
 import { type Building, type City, type Persona, staked, type World } from './world.ts';
@@ -121,6 +124,7 @@ function comforts(w: World, c: City, plan: Plan) {
   if (c.projects.length > 2 || c.projects.some((q) => TREATS.has(q.type)) || w.threat?.city === c.id) return;
   const P = c.pop,
     p = plan.persona,
+    sight = () => scenic(w, c),
     want: [BType, number][] = [
       ['sports', P > 90 ? 0.8 + P / 700 : 0],
       ['nursery', P > 130 ? 0.8 + P / 900 : 0],
@@ -141,6 +145,9 @@ function comforts(w: World, c: City, plan: Plan) {
       // A clean beach and warm summers: the neighbours would pay for that.
       ['riviera', P > 200 && (beachOf(w, c)?.q ?? 0) > 62 ? 1 + p.eco / 500 : 0],
       // A mountain at the door is a trade like another.
+      // Water that falls, a summit, a deep wood: people want to go and see.
+      ['trail', P > 110 && sight().walks ? 0.9 + P / 1200 : 0],
+      ['lookout', P > 200 && sight().falls ? 1 + p.eco / 600 : 0],
       ['ski', P > 160 && alpine(w, c) ? 1 + p.eco / 500 : 0],
     ],
     spare = net(c),
@@ -1036,10 +1043,12 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
     // A car park stands where people look for one.
     spot = isCarPark(t) ? hunted(w, c).at : null,
     kept = staked(w, c),
+    falls = t === 'lookout' ? fallsOf(w.places, w.height) : [],
     R = 46;
   let best = -1e9,
     bx = -1,
-    by = -1;
+    by = -1,
+    tried = 0;
   for (let y = Math.max(0, c.y - R); y < Math.min(MAP - 1, c.y + R); y++)
     for (let x = Math.max(0, c.x - R); x < Math.min(MAP - 1, c.x + R); x++) {
       if (w.owner[idx(x, y)] !== c.id + 1) continue;
@@ -1060,6 +1069,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
       )
         continue;
       if ((d.shore || d.minH || t === 'lumber' || t === 'ski') && siteIssue(w, c, t, x, y)) continue;
+      if (t === 'lookout' && !outlookOf(falls, x, y, d.size)) continue;
       const h = f.map((i) => w.height[i]);
       if (Math.max(...h) - Math.min(...h) > slopeMax(d.size)) continue;
       const rd = isGreen(t) ? w.strollFrom(x, y, d.size) : w.roadBeside(x, y, d.size);
@@ -1082,6 +1092,8 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
       if (dirty) s -= Math.min(16, neighbours(w, x, y, d.size)) * 2.5;
       else if (FRAIL.has(t)) s -= Math.min(60, w.nuisance[idx(x, y)]) * 0.9;
       s += w.rng.range(0, 6);
+      // Looking for a way through the hills takes time: only for a plot that would be chosen.
+      if (t === 'trail' && (s <= best || ++tried > 15 || siteIssue(w, c, t, x, y))) continue;
       if (s > best) {
         best = s;
         bx = x;
@@ -1091,7 +1103,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
   // No square is worth having in the middle of nowhere.
   if (bx < 0 && isGreen(t)) return false;
   if (bx < 0 && (d.shore || d.size > 1) && outskirts(w, c, t, plan)) return true;
-  if (bx < 0 && (d.shore || d.minH || t === 'lumber')) {
+  if (bx < 0 && (d.shore || d.minH || t === 'lumber' || t === 'lookout' || t === 'trail')) {
     c.lessons[t] = 0.6;
     return false;
   }

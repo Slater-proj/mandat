@@ -11,7 +11,7 @@ import { View } from './view/view.ts';
 // Before anything is drawn: words are painted on banners and placards too.
 await speak(S.opts.lang);
 export const view = new View(document.getElementById('view') as HTMLCanvasElement);
-new Sound(() => ({ x: view.target.x, y: view.target.z, zoom: view.zoom }));
+new Sound(() => ({ x: view.target.x, y: view.target.z, zoom: view.zoom, roar: view.roar }));
 render(<App view={view} />, document.getElementById('ui')!);
 comeBack();
 addEventListener('keydown', (e) => {

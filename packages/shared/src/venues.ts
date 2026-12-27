@@ -117,6 +117,17 @@ export const VENUES = {
     party: 4,
     sport: true,
   },
+  lookout: {
+    to: 'au belvédère des chutes',
+    open: [9, 20],
+    off: [9, 20],
+    price: 3,
+    stay: [0.8, 1.6],
+    ages: [4, 3, 4, 5, 5],
+    hobbies: [5, 9, 13],
+    party: 5,
+    outdoor: true,
+  },
 } as const satisfies Partial<Record<BType, Venue>>;
 export type VenueType = keyof typeof VENUES;
 export const VENUE_TYPES = Object.keys(VENUES) as VenueType[];

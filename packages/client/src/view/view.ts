@@ -238,6 +238,7 @@ import { Plans } from './plans.ts';
 import { Plaques } from './plaques.ts';
 import { IN_LINE, Play, type Spot } from './play.ts';
 import { ASTRIDE, pose, SEATED } from './poses.ts';
+import { Rambles } from './rambles.ts';
 import { land, open, sky, street, swap, twin, walls, weather } from './real.ts';
 import { Relief } from './relief.ts';
 import { blocks, kept } from './repairs.ts';
@@ -1153,6 +1154,7 @@ export class View {
   );
   legends!: Legends;
   private alps!: Alps;
+  private rambles!: Rambles;
   private plaques!: Plaques;
   private wasUnder = false;
   /** Pointer of the building grid: x, z, strength, reach. */
@@ -1336,6 +1338,7 @@ export class View {
     this.fair = new Fair(this, this.bMat);
     this.play = new Play(this, this.bMat);
     this.alps = new Alps(this, this.life, this.bMat);
+    this.rambles = new Rambles(this, this.bMat);
     this.legends = new Legends(this);
     this.scene.add(this.legends.group);
     this.plaques = new Plaques(this.scene, this.bMat);
@@ -1722,6 +1725,11 @@ export class View {
     this.streams.build((x, z) => this.yAt(x, z), this.ways);
     this.cataracts.build((x, z) => this.yAt(x, z), this.streams.soak);
     this.terraces.build(S.buildings.values(), this);
+    if (this.rambles) this.rambles.dirty = true;
+  }
+  /** Does a stream or a river run here? */
+  brook(x: number, z: number) {
+    return this.streams.wet(x, z) || this.yAt(x, z) < SEA + 0.01;
   }
   yAt(x: number, z: number, c = this.corner) {
     if (this.fine && c === this.corner) return between(this.fine, MAP, x, z);
@@ -2981,7 +2989,8 @@ export class View {
         this.plant(i, hidden ? this.weeds : herb, 0, Math.max(snow, frost), burnt);
         if (!t) continue;
         for (let k = 0, all = this.stems(i); k < all; k++) {
-          if (this.streams.wet(...this.trunk(i, k))) continue;
+          const root = this.trunk(i, k);
+          if (this.streams.wet(...root) || this.rambles.on(...root)) continue;
           const kind = this.oneTree(i, k, t, burnt, snow, frost);
           const o = { m: this.m4.clone(), c: this.c.clone() };
           if (hidden) felled.push({ kind, ...o, cell: i });
@@ -3237,7 +3246,7 @@ export class View {
           if (p > 0 && q > 0 && p < MAP && q < MAP && off(p, q) < off(a, b)) [a, b] = [p, q];
         }
         if (off(a, b) > 0.1) continue;
-      } else if (this.streams.wet(a, b)) continue;
+      } else if (this.streams.wet(a, b) || this.rambles.on(a, b)) continue;
       // No hazel grows through a wall of stones or a heap of sandbags.
       if (k !== TUFT && k !== BLOOM && low && gapTo(low, a, b) < 0.13) continue;
       this.m4.compose(
@@ -4718,6 +4727,7 @@ export class View {
     this.crowd(n, wide);
     if (!wide && !this.wasUnder) seaside(this, this.life, this.bather);
     if (!this.wasUnder) this.alps.update(this.lap, this.bather);
+    if (!this.wasUnder) this.rambles.update(this.bather);
     this.cataracts.update(this.target.x, this.target.z, this.zoom);
     if (!wide && !this.wasUnder) this.legends.people(this.bather, this.larger * FOLK);
     if (this.rides.size) this.park();
@@ -5381,6 +5391,7 @@ export class View {
         act === FISHING ||
         act === WATCHING ||
         (b.type === 'ski' && this.alps.away(id, b)) ||
+        (b.type === 'trail' && this.rambles.away(id, b)) ||
         // Those who found no game go home the short way.
         (act === HUNTING && b.type === 'res') ||
         Math.abs(b.x - this.target.x) + Math.abs(b.y - this.target.z) > R
@@ -5818,6 +5829,7 @@ export class View {
         D.h = false;
       }
       if (!moving() && this.alps.read()) D.ground = D.tree = true;
+      if (!moving() && this.rambles.read()) D.tree = true;
       if (D.ground && !this.errands.busy('ground')) {
         start('ground', this.paintGround());
         D.ground = false;
@@ -6244,6 +6256,10 @@ export class View {
   private veil = document.createElement('div');
   private streams!: Streams;
   private cataracts!: Cataracts;
+  /** How loud the falls are where the player looks, 0 to 1. */
+  get roar(): number {
+    return this.cataracts.roar(this.target.x, this.target.z, this.zoom);
+  }
   private readonly beacons: Beacons;
   private terraces!: Terraces;
   private mist!: Mist;

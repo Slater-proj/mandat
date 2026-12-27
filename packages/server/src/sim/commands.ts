@@ -19,6 +19,7 @@ import {
   DRESS_COST,
   DUTIES,
   FEATS,
+  fallsOf,
   forecourt,
   GIFTS,
   gateOf,
@@ -42,6 +43,7 @@ import {
   type Net,
   type Network,
   OFFSHORE,
+  outlookIssue,
   type Plan,
   POLICIES,
   PROMISES,
@@ -70,6 +72,7 @@ import {
   TOO_FAR,
   taken,
   tooSteep,
+  trailIssue,
   UNITS,
   WATER,
 } from '@mandat/shared';
@@ -129,6 +132,7 @@ import { announce } from './speech.ts';
 import { trade } from './squadron.ts';
 import { settle } from './squats.ts';
 import { starAct } from './stars.ts';
+import { landOf } from './trails.ts';
 import { served } from './transport.ts';
 import { answer, propose } from './treaties.ts';
 import { treat } from './unions.ts';
@@ -159,6 +163,8 @@ export function siteIssue(w: World, c: City, t: BType, x: number, y: number, n =
   if (d.tech && !knows(c, d.tech)) return `Recherche nécessaire : ${TECHS[d.tech].name}`;
   if (t === 'lumber' && grownTrees(w, x, y, d.radius!).length < 12) return 'Il faut une vraie forêt à moins de 9 cases';
   if (t === 'ski') return skiIssue(w.height, (i) => blocked(w, i), x, y, n);
+  if (t === 'lookout') return outlookIssue(fallsOf(w.places, w.height), x, y, n);
+  if (t === 'trail') return trailIssue(landOf(w), x, y, n);
   // On a known deposit, any ground will do.
   const vein = t === 'mine' || t === 'quarry' ? veinAt(w, t, x, y, n) : null;
   if (d.minH && !(vein && knowsVein(c, vein)) && !w.footprint(x, y, n).some((i) => w.height[i] >= d.minH!))

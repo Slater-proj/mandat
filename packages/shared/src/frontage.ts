@@ -31,7 +31,7 @@ export function frontOf(road: ArrayLike<number>, x: number, y: number, n: number
   return best;
 }
 /** Those who come here walk, or the plot has no gate: a street that touches it is enough. */
-const AFOOT = new Set<BType>(['rig', 'fair', 'ski', 'riviera', 'zoo', 'pool', 'cemetery']);
+const AFOOT = new Set<BType>(['rig', 'fair', 'ski', 'trail', 'riviera', 'zoo', 'pool', 'cemetery']);
 /**
  * Cells of street to lay so that it runs all along the front, whichever side the gate is on: from where it touches the
  * plot, towards both corners, as far as the ground is free. `[from, to]` for each stretch, the first one being a street
