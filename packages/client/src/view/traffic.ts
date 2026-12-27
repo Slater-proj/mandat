@@ -1116,7 +1116,9 @@ export class Traffic {
       round = this.around(v, me, near, s.kerb > 0.8 ? 2.2 : 0.3 + Math.abs(s.v) * 0.5);
     if (!round.length) return 9;
     // Leaving its place: everybody else goes first.
-    const leaves = !!v.j && !v.j.rest && s.kerb > 0.04 && s.e < v.j.L / 2;
+    const leaves = !!v.j && !v.j.rest && s.kerb > 0.04 && s.e < v.j.L / 2,
+      // In front of a busy station that would never end: after a while it takes its turn like anybody else.
+      kind = s.wait < KNOT * 3;
     if (s.back > 0 && leaves) {
       // Back where it came from, if nobody took the room behind.
       if (s.e <= 0.001) return 0;
@@ -1154,12 +1156,12 @@ export class Traffic {
         if (front < -0.0005 || (front < 0.0005 && v.key < o.key)) continue;
         // One of them is only leaving its place: it goes back, and the other one passes.
         const out = !!o.j && !o.j.rest && o.s.kerb > 0.04 && o.s.e < o.j.L / 2;
-        if (far === stop && leaves && !out && !settled(o) && s.wait > YIELD) {
+        if (far === stop && leaves && kind && !out && !settled(o) && s.wait > YIELD) {
           s.back = PATIENCE + h1(v.id) * PATIENCE;
           return 0;
         }
         // Both are leaving: the one who came last goes back.
-        if (far === stop && leaves && out && s.wait > YIELD * 1.5 && o.s.wait > 0.5 && v.key > o.key) {
+        if (far === stop && leaves && kind && out && s.wait > YIELD * 1.5 && o.s.wait > 0.5 && v.key > o.key) {
           s.back = PATIENCE + h1(v.id) * PATIENCE;
           return 0;
         }
