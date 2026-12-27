@@ -87,7 +87,8 @@ describe('appels et secours', () => {
     call(w, c, 'noise', { b: home });
     pass(w, 1.5);
     expect(w.crews).toHaveLength(0);
-    pass(w, 1);
+    // They may live next door, and be back before the hour is over.
+    for (let n = 0; n < 6 && !w.crews.length; n++) pass(w, 1 / 6);
     expect(w.crews).toHaveLength(1);
   });
   it('un malade affaibli part à l’hôpital, y reste, puis rentre', () => {

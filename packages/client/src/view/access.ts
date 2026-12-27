@@ -18,6 +18,7 @@ export const GATES: Partial<Record<BType, { gate: number }>> = {
   pool: { gate: 0.8 },
   sports: { gate: 0 },
   stadium: { gate: 0 },
+  lookout: { gate: 0 },
 };
 
 // --- Steps --------------------------------------------------------------------------------------

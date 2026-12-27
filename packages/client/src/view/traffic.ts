@@ -118,7 +118,7 @@ const KNOT = 14,
   YIELD = 2,
   PATIENCE = 3,
   /** Seconds one looks for a way between the others before going on whatever happens. */
-  TIGHT = 12;
+  TIGHT = 8;
 /** Where one checks for room when squeezing past somebody, in cells ahead. */
 const AHEAD = [0.05, 0.12, 0.2, 0.3, 0.42];
 /** An ice-breaker of thirty-five metres. */
@@ -1436,7 +1436,7 @@ export class Traffic {
       s.aside += s.yaw * Math.max(0, s.v) * dt;
       return 0.45 * beat;
     }
-    s.tight += dt * beat;
+    s.tight += dt;
     if (s.tight > TIGHT) s.ghost = true;
     // Wheels straight and a little back.
     s.yaw -= s.yaw * Math.min(1, dt * 4 * beat);

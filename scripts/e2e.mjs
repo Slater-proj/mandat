@@ -844,8 +844,10 @@ try {
     // Two vehicles in traffic, motorbikes included, may brush for a moment when one of them gets out of a knot, on a
     // machine that draws two pictures a second: once at most in the whole town. Nothing
     // else may: neither somebody on foot, nor a wall, nor whatever is parked.
-    const cars = lasting.filter((k) => /^(car|town|two):\S+ dans (car|town|two):/.test(k)),
-      rest = lasting.filter((k) => !cars.includes(k));
+    const moving = (k) => /^(car|town|two):\S+ dans (car|town|two):/.test(k),
+      rest = lasting.filter((k) => !moving(k)),
+      // The same two, a hand's breadth further on, are still the same two.
+      cars = [...new Set(lasting.filter(moving).map((k) => k.replace(/(\d+)\.\d/g, '$1')))];
     ok(!rest.length, `personne ne traverse ni mur, ni véhicule, ni objet ${rest.slice(0, 6).join(' | ')}`);
     ok(cars.length < 2, `${cars.length} voiture(s) qui se frôlent ${cars.join(' | ')}`);
     await p.context().close();
