@@ -50,7 +50,7 @@ import { QUARTER } from './harbours.ts';
 import { helm, type Quay } from './helm.ts';
 import { Channels, plate } from './ice.ts';
 import { inside, type Journey, journey, outward } from './journeys.ts';
-import { ACROSS, doorOf, gateOf, gateway, keyOf, relief, type Stand, stands } from './kerb.ts';
+import { ACROSS, bars, doorOf, gateOf, gateway, keyOf, relief, type Stand, stands } from './kerb.ts';
 import { uni } from './look.ts';
 import { BUS_BAYS } from './lots.ts';
 import {
@@ -345,8 +345,14 @@ export class Traffic {
     for (const k in this.m) this.m[k].visible = k === 'metro' ? on : !on;
     this.glow.visible = !on;
   }
-  /** Lights and signs, on the pavement, on the right of whoever arrives. */
-  private posts() {
+  /**
+   * Lights and signs, on the pavement, on the right of whoever arrives, clear of the gates known so far. A street that is
+   * laid again gets back those that were run over; otherwise, `keep`, they stay on the ground.
+   */
+  posts(keep = false) {
+    const felled = new Map(
+      (keep ? this.signals.filter((s) => s.down !== undefined) : []).map((s) => [`${s.i} ${s.a}`, s.down]),
+    );
     this.signals = [];
     for (let i = 0; i < CELLS && this.signals.length < 1400; i++) {
       if (links(i) < 3 || plaza(i)) continue;
@@ -360,14 +366,17 @@ export class Traffic {
         // Nobody puts a sign up on a dirt track.
         if (!inMap(x, y) || !S.road[idx(x, y)] || isTrack(S.surf[idx(x, y)]) || r === 'free' || r === 'right') continue;
         const back = r === 'light' ? 0.4 : 0.46,
-          side = S.road[idx(x, y)] === 2 || S.road[i] === 2 ? 0.42 : 0.36;
+          side = S.road[idx(x, y)] === 2 || S.road[i] === 2 ? 0.42 : 0.36,
+          at = (d: number): [number, number] => [cx(i) + 0.5 - dx * d - dz * side, cy(i) + 0.5 - dz * d + dx * side],
+          [X, Z] = [back, 0.55, 0.68, 0.8, 0.3].map(at).find(([u, v]) => !bars(u, v)) ?? at(back);
         this.signals.push({
           i,
           r,
           axis: way >> 1,
           a: a + Math.PI,
-          x: cx(i) + 0.5 - dx * back - dz * side,
-          z: cy(i) + 0.5 - dz * back + dx * side,
+          x: X,
+          z: Z,
+          down: felled.get(`${i} ${a + Math.PI}`),
         });
       }
     }
@@ -909,8 +918,8 @@ export class Traffic {
   }
   /** Is there somebody where this vehicle is about to park, or to pull out? One waits for them to step aside. */
   private peopled(v: Vehicle): boolean {
-    if (!this.folk.size || !v.j || v.s.kerb < 0.02 || v.s.kerb > 0.99) return false;
-    const to = this.stance(v, Math.min(v.j.L, v.s.e + 0.07));
+    if (!this.folk.size || v.s.kerb < 0.02 || v.s.kerb > 0.99) return false;
+    const to = this.stance(v, Math.min(v.j?.L ?? length(v.p), v.s.e + 0.07));
     return this.treads(body(v, to.x, to.z, to.a, 0.03));
   }
   /** Does somebody on foot stand there? */
@@ -1162,7 +1171,13 @@ export class Traffic {
    * Drives in and out of every parking place around, on paper, from both ends of the street: what a few pictures of a
    * living town only show by chance. Says where a wall stands in the way. See audit.ts.
    */
-  drill(X: number, Z: number, R: number, wall: (x: number, z: number) => boolean): Clash[] {
+  drill(
+    X: number,
+    Z: number,
+    R: number,
+    wall: (x: number, z: number) => boolean,
+    posts: (x: number, z: number) => { x: number; z: number }[] = () => [],
+  ): Clash[] {
     const out: Clash[] = [];
     for (const b of S.buildings.values()) {
       if (Math.abs(b.x - X) > R || Math.abs(b.y - Z) > R) continue;
@@ -1212,12 +1227,14 @@ export class Traffic {
                 if (o.den && o.kerb > 0.1) continue;
                 const h = body(v, o.x, o.z, o.a),
                   [u, w] = [Math.sin(o.a), Math.cos(o.a)],
+                  // Where it leaves the lane: what stands at the corners of a street is not on its way.
+                  post = m === 1 && o.kerb > 0.02 && posts(o.x, o.z).some((q) => within(h, q.x, q.z, 0.012)),
                   hit = [-0.92, -0.45, 0, 0.45, 0.92].some((f) =>
                     [-0.85, 0.85].some((r) =>
                       wall(o.x + r * h.wide * w + f * h.long * u, o.z - r * h.wide * u + f * h.long * w),
                     ),
                   );
-                if (!hit) continue;
+                if (!hit && !post) continue;
                 out.push({
                   // Not a text of the game: the console of whoever checks a town.
                   a: [

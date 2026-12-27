@@ -190,7 +190,7 @@ import { cull, grove, type Planted, Sight } from './grove.ts';
 import { HandTools, TOOLS_SEEN, type Work } from './handtools.ts';
 import { placed } from './hulls.ts';
 import { advance, boarding, guide, inside, type Journey } from './journeys.ts';
-import { doorOf, keyOf, kindOf, ownerOf, stands } from './kerb.ts';
+import { bars, doorOf, keyOf, kindOf, ownerOf, stands } from './kerb.ts';
 import { Legends } from './legends.ts';
 import { STROLL } from './leisure.ts';
 import { sheet as shopNames } from './lettering.ts';
@@ -1943,6 +1943,14 @@ export class View {
     this.landed();
     if (this.wasUnder) this.life.underground(true);
     yield;
+    this.putLamps();
+  }
+  /** Gates the lamp posts already keep clear of. */
+  private gated = 0;
+  /** Lamp posts, on the pavement, clear of the gates and garages known so far. */
+  private putLamps() {
+    this.gated = stands.gates;
+    this.traffic.posts(true);
     let lp = 0;
     for (let i = 0; i < N && lp < 9000; i++) {
       const lv = S.road[i];
@@ -1956,8 +1964,11 @@ export class View {
         w = +to(0, -1) - +to(0, 1),
         // How far from the middle, on the outer side of a corner: its pavement turns with it.
         far = u && w ? 0.15 : 0.4,
-        a = 0.5 + (u || -1) * far,
-        b = 0.5 + (w || -1) * far,
+        // Along a straight street it slides a little to leave the garages free.
+        slideX = !u && to(-1, 0) && !(!w && to(0, -1)),
+        slideZ = !w && !(!u && to(-1, 0)),
+        slide = (s: number) => [0.5 + (u || (slideX ? s : -1)) * far, 0.5 + (w || (slideZ ? s : -1)) * far],
+        [a, b] = [-1, 1, -0.4, 0.4].map(slide).find(([a, b]) => !bars(x + a, y + b)) ?? slide(-1),
         h = this.yRoad(x + a, y + b) - 0.012;
 
       // The head of the lamp leans over the road: its pool is there, not in the middle of the cell.
@@ -4900,6 +4911,8 @@ export class View {
   private hard: T.InstancedMesh[] = [];
   /** Writes down what has just been drawn: the next picture keeps everybody out of it. */
   private survey() {
+    // Gates come with the models of the buildings, after the streets.
+    if (this.frames % 60 === 0 && this.gated !== stands.gates) this.putLamps();
     if (this.frames % 90 === 0 || !this.hard.length) {
       this.roots.clear();
       this.hard = this.scene.children.filter((o) => o.userData.hard) as T.InstancedMesh[];
@@ -4929,7 +4942,11 @@ export class View {
   }
   /** Every way in and out of a parking place around here that a wall bars. */
   drill(R = 12) {
-    return this.traffic.drill(this.target.x, this.target.z, R, (X, Z) => this.walls.solid(X, Z));
+    return this.traffic.drill(
+      ...([this.target.x, this.target.z, R] as const),
+      (X, Z) => this.walls.solid(X, Z),
+      (X, Z) => this.poles(X, Z, 0.5),
+    );
   }
   /** Points of the screen one cell takes. */
   get cell() {

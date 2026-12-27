@@ -166,6 +166,29 @@ export function gateway(b: BuildingDTO): Yard | undefined {
     [X, Z] = [Math.floor(x), Math.floor(z)];
   return inMap(X, Z) && S.road[idx(X, Z)] ? y : undefined;
 }
+/** Does something that stands here, in the street, bar the way in and out of a yard or a garage? */
+export function bars(x: number, z: number): boolean {
+  for (const [a, b] of [
+    [0.3, 0],
+    [-0.3, 0],
+    [0, 0.3],
+    [0, -0.3],
+  ]) {
+    const [X, Z] = [Math.floor(x + a), Math.floor(z + b)],
+      q = inMap(X, Z) ? S.buildings.get(S.at[idx(X, Z)]) : undefined,
+      m = q && gateway(q)?.mouth;
+    if (!m) continue;
+    const [u, v] = placed(q, m[0], q.n / 2 + 0.1);
+    if (Math.hypot(u - x, v - z) < m[1] / 2 + 0.06) return true;
+    // Some bays open on the street beside the gate.
+    for (const p of yardPlaces(q)) {
+      const [X0, Z0] = p.via?.[0] ?? [p.x, p.z],
+        [X1, Z1] = p.via?.[1] ?? [p.x, p.z];
+      if (apart({ x, z }, [X0, Z0], [X1, Z1]) < 0.12) return true;
+    }
+  }
+  return false;
+}
 /** Bays marked in the yard of a supermarket, a factory, an estate of flats. */
 export function yardPlaces(b: BuildingDTO): Stand[] {
   const y = gateway(b);
@@ -418,6 +441,7 @@ export class Kerb {
     if (was && y && JSON.stringify(was) === JSON.stringify(y)) return;
     if (y) yards.set(id, y);
     else yards.delete(id);
+    this.gates++;
     for (const r of [id * 2, id * 2 + 1]) {
       for (const key of this.taken.get(r) ?? []) if (key !== undefined && !this.leaving.has(key)) this.free(key);
       this.places.delete(r);
@@ -495,6 +519,8 @@ export class Kerb {
   /** Every place of a building for such a vehicle, taken or not: for the check of view/audit.ts. */
   every = (b: number, kind: number): readonly Stand[] => this.at(b, kind).filter((p) => this.suits(b, kind, p));
   private vague = false;
+  /** Changes with every gate that opens, moves or goes away: lamp posts keep clear of them. */
+  gates = 0;
   /** Without the places where a wall, a parapet or a sign stands in the way: from wheel to wheel, handlebar included. */
   private open(l: Stand[]) {
     return l.filter((p) => {
