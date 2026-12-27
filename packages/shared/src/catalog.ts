@@ -1213,6 +1213,59 @@ export interface TechDef {
 }
 /** cost: points produced by universities. After the given year the knowledge is public and costs half as much. */
 export const TECHS: Record<string, TechDef> = {
+  insulation: {
+    name: 'Isolation renforcée',
+    desc: 'Se chauffer et se rafraîchir demande un tiers d’énergie en moins.',
+    cost: 160,
+    year: 2030,
+  },
+  eschool: { name: 'École numérique', desc: 'Plus de jeunes obtiennent leur bac.', cost: 170, year: 2030 },
+  prefab: { name: 'Préfabrication', desc: 'Les chantiers vont 20 % plus vite.', cost: 180, year: 2031 },
+  signals: {
+    name: 'Feux intelligents',
+    desc: 'Les rues absorbent un quart de voitures en plus avant de bloquer.',
+    cost: 190,
+    year: 2031,
+  },
+  pipes: { name: 'Canalisations connectées', desc: '20 % d’eau en plus, sans nouvelle pompe.', cost: 200, year: 2032 },
+  soil: { name: 'Sols vivants', desc: 'Les fermes récoltent 25 % de plus.', cost: 210, year: 2032 },
+  forensics: {
+    name: 'Police scientifique',
+    desc: 'L’insécurité retombe plus vite après un délit.',
+    cost: 230,
+    year: 2033,
+  },
+  asphalt: { name: 'Enrobés durables', desc: 'Les routes s’usent un tiers moins vite.', cost: 320, year: 2035 },
+  telehealth: {
+    name: 'Suivi médical à distance',
+    desc: 'Tout le monde se remet plus vite, même loin d’un centre de soins.',
+    cost: 420,
+    year: 2038,
+  },
+  filters: {
+    name: 'Filtres industriels',
+    desc: 'Usines et centrales polluent un quart de moins.',
+    cost: 480,
+    year: 2039,
+  },
+  armour: {
+    name: 'Blindage composite',
+    desc: 'Véhicules, navires et avions encaissent 20 % de dégâts en moins.',
+    cost: 600,
+    year: 2044,
+  },
+  storage: {
+    name: 'Stockage géant',
+    desc: 'Éoliennes et panneaux solaires fournissent 30 % de plus.',
+    cost: 750,
+    year: 2047,
+  },
+  longevity: {
+    name: 'Médecine régénérative',
+    desc: 'On vieillit en meilleure santé, et plus longtemps.',
+    cost: 1200,
+    year: 2060,
+  },
   grid: { name: 'Réseau intelligent', desc: '25 % d’électricité en plus.', cost: 350, year: 2036 },
   mobility: { name: 'Mobilité électrique', desc: 'Le trafic ne pollue presque plus.', cost: 500, year: 2040 },
   medicine: { name: 'Médecine préventive', desc: 'On tombe deux fois moins malade.', cost: 650, year: 2045 },

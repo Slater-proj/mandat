@@ -145,7 +145,15 @@ export function productionDaily(w: World, c: City): number {
         const sky =
           { heatwave: 0.6, hail: 0.55, coldsnap: 0.7, rain: 1.1, drizzle: 1.1 }[w.weather.kind as string] ?? 1;
         const eaten = raid(w, b),
-          crop = n * 21 * k * harvest(w) * sky * light(w) * (1 - w.fallout[w.cellOf(b)] / 255);
+          crop =
+            n *
+            21 *
+            k *
+            (knows(c, 'soil') ? 1.25 : 1) *
+            harvest(w) *
+            sky *
+            light(w) *
+            (1 - w.fallout[w.cellOf(b)] / 255);
         give('food', crop * (1 - eaten));
         c.nature.now.crops += Math.round(crop * eaten);
         if (eaten > 0.05) b.out += `, ${Math.round(eaten * 100)} % mangés par les bêtes`;

@@ -18,6 +18,7 @@ import {
   stretchOf,
 } from '@mandat/shared';
 import { cells, mine, type Rect } from './edit.ts';
+import { knows } from './progress.ts';
 import { no, ok, type Result } from './result.ts';
 import type { City, World } from './world.ts';
 
@@ -34,13 +35,15 @@ const fade = (w: World, i: number, winter: boolean) =>
 
 /** One day of wheels, rain and frost. */
 export function streetsDaily(w: World) {
-  const winter = w.cal.season === 0;
+  const winter = w.cal.season === 0,
+    // A mix that lasts, for the towns that found it.
+    tough = w.cities.map((c) => (knows(c, 'asphalt') ? 0.67 : 1));
   let moved = false;
   for (let i = 0; i < CELLS; i++) {
     if (!w.road[i] || isTrack(w.surf[i]) || w.surf[i] >= 100) continue;
     // Cheap and repeatable: the dice of the world are kept for what matters.
     const h = (Math.imul(i ^ (w.day * 7919), 2654435761) >>> 16) & 255;
-    if (h >= fade(w, i, winter)) continue;
+    if (h >= fade(w, i, winter) * (w.owner[i] ? tough[w.owner[i] - 1] : 1)) continue;
     const was = stageOf(w.surf[i]);
     w.surf[i]++;
     if (stageOf(w.surf[i]) === was) continue;

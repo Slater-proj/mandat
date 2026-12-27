@@ -66,6 +66,7 @@ import {
   type Feud,
   frontOf,
   genOf,
+  grounded,
   HIGHWAY,
   type HistoryDTO,
   harbourAt,
@@ -1461,7 +1462,11 @@ export class World {
     b.ready = this.divine
       ? 0
       : this.tick +
-        Math.round(siteTicks(b) * (def.cat !== 'zone' && talent(this, this.cities[city], 'swift') ? 0.67 : 1));
+        Math.round(
+          siteTicks(b) *
+            (def.cat !== 'zone' && talent(this, this.cities[city], 'swift') ? 0.67 : 1) *
+            (this.cities[city]?.tech.done.includes('prefab') && def.cat !== 'marvel' ? 0.8 : 1),
+        );
     if (b.ready > this.tick) b.why = 'En chantier';
     this.buildings.set(b.id, b);
     this.bVersion++;
@@ -1803,6 +1808,8 @@ export function deserialize(json: string): World {
     c.mains ??= newMains();
     c.duty.works ??= 0;
     c.tech = { ...newTech(), ...c.tech };
+    // Later versions put steps before what a town already knew: it knows them too.
+    c.tech.done = grounded(c.tech.done);
   }
   d.layers.pipes ??= oldPipes(d.layers.surf);
   d.pilots ??= {};

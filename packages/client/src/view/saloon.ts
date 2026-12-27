@@ -521,7 +521,7 @@ export class Saloon {
         .rod('matte', [-0.03, 0.01, 0.06], [-0.15, 0.03, 0.05], 0.007, '#17181a')
         .build(false),
     );
-    column.position.set(ex, dash - 0.135, face - 0.2);
+    column.position.set(ex, dash - 0.168, face - 0.2);
     column.rotation.x = 0.42;
     this.room.add(column);
     for (const x of DIAL) {

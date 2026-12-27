@@ -1,6 +1,8 @@
 /** The laboratory: the wall where every discovery hangs, what is being looked for, what comes next, and for how much. */
 import {
+  BRANCHES,
   BUILDINGS,
+  branchOf,
   type CityDTO,
   calendar,
   eraHue,
@@ -45,6 +47,19 @@ const ICON: Record<string, typeof I.X> = {
   assistant: I.BrainCircuit,
   vertical: I.Sprout,
   medicine: I.HeartPulse,
+  insulation: I.House,
+  eschool: I.GraduationCap,
+  prefab: I.Blocks,
+  signals: I.TrafficCone,
+  pipes: I.Droplets,
+  soil: I.Wheat,
+  forensics: I.Fingerprint,
+  asphalt: I.Route,
+  telehealth: I.Stethoscope,
+  filters: I.Factory,
+  armour: I.Shield,
+  storage: I.BatteryFull,
+  longevity: I.Dna,
 };
 const FAR: Record<Field, typeof I.X> = {
   energy: I.Zap,
@@ -68,12 +83,14 @@ const opens = (id: string): string[] => [
 const W = 200,
   H = 102,
   GX = 30,
-  GY = 14;
+  GY = 14,
+  /** Room for the name of a branch above its rows. */
+  TOP = 34;
 /** Preact leaves a bare number as it is, and the browser then ignores it. */
 const px = (n: number) => `${n}px`;
 const COLS = 1 + Math.max(...Object.values(PLACES).map((p) => p[0])),
   ROWS = 1 + Math.max(...Object.values(PLACES).map((p) => p[1]));
-const at = (id: string) => ({ x: PLACES[id][0] * (W + GX), y: PLACES[id][1] * (H + GY) });
+const at = (id: string) => ({ x: PLACES[id][0] * (W + GX), y: PLACES[id][1] * (H + GY) + (branchOf(id) + 1) * TOP });
 
 export function Lab({ c }: { c: CityDTO }) {
   const [sel, setSel] = useState(''),
@@ -194,7 +211,10 @@ export function Lab({ c }: { c: CityDTO }) {
               </ol>
             </div>
           )}
-          <div class="grid" style={{ width: px(COLS * (W + GX) - GX), height: px(ROWS * (H + GY) - GY) }}>
+          <div
+            class="grid"
+            style={{ width: px(COLS * (W + GX) - GX), height: px(ROWS * (H + GY) - GY + BRANCHES.length * TOP) }}
+          >
             <svg width="100%" height="100%" aria-hidden="true">
               {Object.keys(PLACES).flatMap((k) =>
                 needsOf(k).map((n) => {
@@ -218,6 +238,17 @@ export function Lab({ c }: { c: CityDTO }) {
                 }),
               )}
             </svg>
+            {BRANCHES.map((b, i) => {
+              const l = Object.keys(PLACES).filter((k) => branchOf(k) === i);
+              return (
+                <h4 key={b.name} style={{ top: px(b.rows[0] * (H + GY) + i * TOP) }}>
+                  {b.name}{' '}
+                  <small>
+                    {l.filter(known).length} / {l.length}
+                  </small>
+                </h4>
+              );
+            })}
             {Object.keys(PLACES).map((k) => (
               <div key={k} class="spot" style={{ left: px(at(k).x), top: px(at(k).y), width: px(W), height: px(H) }}>
                 {card(k)}

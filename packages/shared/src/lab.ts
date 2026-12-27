@@ -7,37 +7,76 @@ import { horizon, techOf } from './evolve.ts';
 
 /** What has to be known first. Every step costs less than the one it opens, so the cheapest first is always allowed. */
 export const STEPS: Record<string, readonly string[]> = {
-  sentinel: ['solarRoofs'],
-  mobility: ['grid'],
-  autonomous: ['mobility'],
-  drones: ['mobility'],
-  shield: ['drones'],
-  atom: ['shield'],
-  materials: ['sorting'],
-  fusion: ['grid', 'materials'],
+  solarRoofs: ['insulation'],
+  grid: ['pipes'],
+  storage: ['solarRoofs', 'grid'],
+  fusion: ['storage', 'materials'],
+  materials: ['prefab', 'sorting'],
   robotics: ['materials'],
   assistant: ['robotics'],
-  medicine: ['vertical'],
+  filters: ['sorting'],
+  asphalt: ['signals'],
+  mobility: ['asphalt'],
+  autonomous: ['mobility'],
+  telehealth: ['eschool'],
+  medicine: ['telehealth'],
+  longevity: ['medicine'],
+  vertical: ['soil'],
+  sentinel: ['vertical'],
+  armour: ['forensics'],
+  drones: ['forensics'],
+  shield: ['drones'],
+  atom: ['shield'],
 };
 export const needsOf = (id: string): readonly string[] => STEPS[id] ?? [];
 /** Column and row of each discovery on the wall of the laboratory. */
 export const PLACES: Record<string, readonly [number, number]> = {
-  solarRoofs: [0, 0],
-  sentinel: [1, 0],
-  autonomous: [2, 0],
-  grid: [0, 1],
-  mobility: [1, 1],
-  drones: [2, 1],
-  shield: [3, 1],
-  atom: [4, 1],
-  fusion: [2, 2],
+  insulation: [0, 0],
+  solarRoofs: [1, 0],
+  storage: [2, 0],
+  pipes: [0, 1],
+  grid: [1, 1],
+  fusion: [3, 1],
+  prefab: [0, 2],
+  materials: [2, 2],
+  robotics: [3, 2],
+  assistant: [4, 2],
   sorting: [0, 3],
-  materials: [1, 3],
-  robotics: [2, 3],
-  assistant: [3, 3],
-  vertical: [0, 4],
-  medicine: [1, 4],
+  filters: [1, 3],
+  signals: [0, 4],
+  asphalt: [1, 4],
+  mobility: [2, 4],
+  autonomous: [3, 4],
+  eschool: [0, 5],
+  telehealth: [1, 5],
+  medicine: [2, 5],
+  longevity: [3, 5],
+  soil: [0, 6],
+  vertical: [1, 6],
+  sentinel: [2, 6],
+  forensics: [0, 7],
+  drones: [1, 7],
+  shield: [2, 7],
+  atom: [3, 7],
+  armour: [1, 8],
 };
+/** The branches of the tree, from top to bottom: each one holds a few rows of the wall. */
+export const BRANCHES: readonly { name: string; rows: readonly number[] }[] = [
+  { name: 'Énergie et eau', rows: [0, 1] },
+  { name: 'Construction et industrie', rows: [2, 3] },
+  { name: 'Déplacements', rows: [4] },
+  { name: 'Santé, savoir et nature', rows: [5, 6] },
+  { name: 'Sécurité et défense', rows: [7, 8] },
+];
+export const branchOf = (id: string) => BRANCHES.findIndex((b) => b.rows.includes(PLACES[id]?.[1]));
+/** What a town knows, with every step that leads there. Breakthroughs beyond the wall need all of it. */
+export function grounded(done: readonly string[]): string[] {
+  const out: string[] = [],
+    all = done.some((k) => k.startsWith('x:')) ? [...Object.keys(TECHS), ...done] : done;
+  for (const k of all)
+    for (const n of Object.hasOwn(TECHS, k) ? routeTo(k, out) : out.includes(k) ? [] : [k]) out.push(n);
+  return out;
+}
 /** After its year a discovery is public knowledge, and costs half as much. */
 export const techPrice = (id: string, year: number): number => {
   const t = techOf(id);

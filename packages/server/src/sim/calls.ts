@@ -21,6 +21,7 @@ import {
 import { repaired } from './faults.ts';
 import { arrest } from './mind.ts';
 import { remember } from './people.ts';
+import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
 import { emptied } from './squats.ts';
 import { hands } from './strikes.ts';
@@ -229,11 +230,13 @@ function untangle(w: World, i: number) {
 /** The busiest crossing of each town: a patrol goes there when one is free. */
 function jams(w: World) {
   const at: number[] = [],
-    most: number[] = [];
+    most: number[] = [],
+    // Lights that see the queue let a quarter more cars through.
+    smart = w.cities.map((c) => (knows(c, 'signals') ? 1.25 : 1));
   for (let i = 0; i < CELLS; i++) {
     if (!w.road[i] || !w.owner[i]) continue;
     const c = w.owner[i] - 1,
-      load = w.traffic[i] / ROAD_CAPACITY[w.road[i]];
+      load = w.traffic[i] / ROAD_CAPACITY[w.road[i]] / smart[c];
     if (load > (most[c] ?? CLOGGED)) [at[c], most[c]] = [i, load];
   }
   for (const c of w.cities)

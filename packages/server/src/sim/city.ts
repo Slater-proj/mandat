@@ -166,6 +166,7 @@ export function utilities(w: World) {
             : b.type === 'hydro'
               ? 0.7 + w.wet / 125
               : 1) *
+        ((b.type === 'wind' || b.type === 'solar') && knows(w.cities[b.city], 'storage') ? 1.3 : 1) *
         (knows(w.cities[b.city], 'grid') ? 1.25 : 1) *
         (1 + 0.06 * depth(w.cities[b.city].tech.done, 'energy'));
       add(b, 'power', p);
@@ -217,7 +218,12 @@ export function utilities(w: World) {
       continue;
     }
     n.used += need;
-    const q = d.water * (modeOf(b).effect ?? 1) * FUNDS[b.fund].effect * vigour(b);
+    const q =
+      d.water *
+      (modeOf(b).effect ?? 1) *
+      FUNDS[b.fund].effect *
+      vigour(b) *
+      (knows(w.cities[b.city], 'pipes') ? 1.2 : 1);
     add(b, 'water', q);
     w.cities[b.city].water[0] += q;
   }
@@ -246,21 +252,24 @@ export function utilities(w: World) {
         water = at(b, 'water'),
         gas = at(b, 'gas'),
         k = b.type === 'res' ? Math.max(1, b.res.length) : b.type === 'com' || b.type === 'ind' ? b.lv * spread(b) : 1;
-      const city = w.cities[b.city];
+      const city = w.cities[b.city],
+        // Thick walls: less to heat in winter, less to cool in summer.
+        leak = b.type === 'res' && knows(city, 'insulation') ? 0.65 : 1;
       // Homes heat with gas when the pipe reaches them, with electricity otherwise.
       let warm = 0;
       if (b.type === 'res' && cold) {
-        const g = b.lv * 1.6 * cold;
+        const g = b.lv * 1.6 * cold * leak;
         if (city.gas[0]) city.gas[1] += g;
         if (gas.used + g <= gas.has) gas.used += g;
-        else warm = cold * 0.24;
+        else warm = cold * 0.24 * leak;
       } else if (b.type === 'ind' && gas.has) {
         const g = b.lv * 1.2;
         city.gas[1] += g;
         gas.used += Math.min(g, Math.max(0, gas.has - gas.used));
       }
       // Air conditioning in summer, solar tiles all year long.
-      const comfort = b.type === 'res' ? (heat ? 1 + city.ac : 1 + warm) * (knows(city, 'solarRoofs') ? 0.5 : 1) : 1;
+      const comfort =
+        b.type === 'res' ? (heat ? 1 + city.ac * leak : 1 + warm) * (knows(city, 'solarRoofs') ? 0.5 : 1) : 1;
       const p = d.power < 0 ? -d.power * k * comfort * (b.type === 'res' ? extra[b.city].power : 1) : 0,
         q = d.water < 0 ? -d.water * k * extra[b.city].water : 0,
         c = w.cities[b.city];
@@ -348,9 +357,13 @@ export function maps(w: World) {
   w.roads.watch();
   parkingDaily(w);
   docksDaily(w);
+  // Asked once per town, not once per cell. The last one stands for nobody's land.
+  const flows = [...w.cities.map((c) => (knows(c, 'signals') ? 0.44 : 0.55)), 0.55],
+    calms = [...w.cities.map((c) => (knows(c, 'forensics') ? 0.92 : 0.94)), 0.94];
   for (let i = 0; i < CELLS; i++) {
-    w.traffic[i] *= 0.55;
-    w.danger[i] *= 0.94 - w.cover.police[i] * 0.0008 - (local(w, i, 'cameras') ? 0.09 : 0);
+    const o = w.owner[i] ? w.owner[i] - 1 : w.cities.length;
+    w.traffic[i] *= flows[o];
+    w.danger[i] *= calms[o] - w.cover.police[i] * 0.0008 - (local(w, i, 'cameras') ? 0.09 : 0);
     if (w.at[i] && local(w, i, 'nightlife')) w.danger[i] = Math.min(100, w.danger[i] + 0.6);
   }
   airDaily(w);
@@ -389,7 +402,9 @@ export function population(w: World, c: City) {
   const taxAvg = (c.taxes.income * 2 + c.taxes.property) / 3,
     dirty = filth(c),
     cold = chill(w),
-    heat = w.weather.kind === 'heatwave';
+    heat = w.weather.kind === 'heatwave',
+    remote = knows(c, 'telehealth') ? 0.25 : 0,
+    frail = knows(c, 'longevity') ? 0.022 : 0.035;
   for (const a of list) {
     if (!w.agents.has(a.id)) continue;
     const age = w.age(a),
@@ -418,7 +433,8 @@ export function population(w: World, c: City) {
       n.health +
         0.5 -
         w.pollution[i] * 0.035 -
-        Math.max(0, age - 58) * 0.035 +
+        Math.max(0, age - 58) * frail +
+        remote +
         cov.health[i] * 0.018 -
         (h ? (h.on ? 0 : 1.2) : 3) +
         (w.of(c.id, 'hospital').length ? 0.25 : 0) -
@@ -579,7 +595,7 @@ function birthday(w: World, c: City, a: Agent, age: number) {
   if (age === 6) a.edu = Math.max(a.edu, 0);
   if (age === ADULT) {
     const sch = w.cover.edu[w.cellOf(w.buildings.get(a.home) ?? ({ x: c.x, y: c.y } as Building))] / 100;
-    a.edu = r.chance(0.25 + sch * 0.6 + a.tr.con * 0.002) ? 2 : 1;
+    a.edu = r.chance(0.25 + sch * 0.6 + a.tr.con * 0.002 + (knows(c, 'eschool') ? 0.15 : 0)) ? 2 : 1;
     a.money = r.int(100, 700);
     mark(w, a, a.edu === 2 ? 'A obtenu son bac' : 'A quitté l’école sans diplôme');
     remember(w, a, a.edu === 2 ? 'A obtenu son bac' : 'Entre dans la vie active sans le bac', a.edu === 2 ? 16 : -4);

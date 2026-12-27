@@ -111,6 +111,19 @@
 .lab .grid > svg path.lit {
   stroke: var(--sun);
 }
+.lab .grid h4 {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding-top: 8px;
+  font-size: 0.92rem;
+}
+.lab .grid h4 small {
+  margin-left: 6px;
+  color: var(--soft);
+  font-weight: 600;
+}
 .lab .spot {
   position: absolute;
 }

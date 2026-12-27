@@ -107,7 +107,8 @@ export function horizon(done: string[]): string[] {
 }
 /** Generation of a town's technology: 0 today, 4 once the great discoveries are made, then one more every two. */
 export const genOf = (done: string[]) =>
-  Math.min(4, Math.floor((done.length - farOf(done)) / 3.7)) + Math.floor(farOf(done) / 2);
+  Math.min(4, Math.floor(((done.length - farOf(done)) / Object.keys(TECHS).length) * 4.05)) +
+  Math.floor(farOf(done) / 2);
 /** Name of an age of technology. The first ones are ours; the next ones have no end. */
 export function eraName(gen: number): string {
   const first = ['Ère numérique', 'Ère connectée', 'Ère des drones', 'Ère des robots', 'Ère de la fusion'];

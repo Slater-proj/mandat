@@ -67,7 +67,8 @@ export function airDaily(w: World) {
             (modeOf(b).pollution ?? 1) *
             (c.policies.includes('recycling') ? 0.8 : 1) *
             lever(c, 'smoke') *
-            (b.type === 'ind' && knows(c, 'materials') ? 0.5 : 1)
+            (b.type === 'ind' && knows(c, 'materials') ? 0.5 : 1) *
+            (knows(c, 'filters') ? 0.75 : 1)
           : 1;
       emit(
         b.city,

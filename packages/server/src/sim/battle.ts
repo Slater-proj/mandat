@@ -291,7 +291,7 @@ export function wound(w: World, u: Unit, v: number): boolean {
   if (onFoot(u)) {
     v *= u.sup > 0.6 ? 0.7 : crouch(w, u);
     u.sup = Math.min(1, u.sup + (v / fullHp(u) / PINNED) * (vetOf(u.xp) ? 0.6 : 1) * (u.fort ? 0.5 : 1));
-  }
+  } else if (knows(w.cities[u.city], 'armour')) v *= 0.8;
   u.hp -= v;
   if (u.hp > 0 || !w.units.has(u.id)) return false;
   w.units.delete(u.id);
