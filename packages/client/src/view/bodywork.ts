@@ -38,6 +38,13 @@ export function crest(side: Side, z: number) {
     }
   return l[l.length - 1][1];
 }
+let rolling = false;
+/** Whatever is drawn meanwhile has empty arches: its wheels are drawn apart, because they turn. */
+export function unwheeled(draw: () => void) {
+  rolling = true;
+  draw();
+  rolling = false;
+}
 /** Tyre with its shoulders, a deep rim, the brake behind five double spokes. `w`: middle of the tyre from the axis of the car. */
 export function wheel(k: Kit, w: number, z: number, r: number, wide = 0.02) {
   const s = Math.sign(w) as 1 | -1,
@@ -162,8 +169,9 @@ function axles(
     for (const s of [-1, 1]) {
       well(k, (q) => wide(q) - 0.0006, s as 1 | -1, z, r, R, sill, 0.024, close ? 12 : 6);
       if (close && heavy) hub(k, s * (flank - 0.0125), z, r);
-      else if (close) wheel(k, s * (flank - 0.0125), z, r);
-      else disc(k, s * (flank - 0.0125), z, r);
+      else if (close) {
+        if (!rolling) wheel(k, s * (flank - 0.0125), z, r);
+      } else disc(k, s * (flank - 0.0125), z, r);
     }
 }
 /** Where one flank ends and the next begins: two stations as close as the edges of two doors. */
@@ -326,11 +334,23 @@ export function bend(k: Kit, s: Shape, shine = true, close = true) {
       k.box(q * (h + 0.003), belt + 0.003, mz, 0.013, 0.0075, 0.006, PAINT);
       continue;
     }
-    const g = new T.SphereGeometry(1, 10, 8);
-    g.scale(0.0072, 0.0052, 0.0062);
+    // Half a shell facing the wind, closed by its glass.
+    const g = new T.SphereGeometry(1, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2),
+      [x, y] = [q * (h + 0.0072), belt + 0.0088];
+    g.scale(0.0078, 0.0056, 0.0072);
     g.userData.round = true;
-    k.add(g.translate(q * (h + 0.0068), belt + 0.0088, mz + 0.001), PAINT);
-    k.box(q * (h + 0.0066), belt + 0.0054, mz - 0.0046, 0.0115, 0.0068, 0.001, '#9fb2bd');
+    k.add(g.translate(x, y, mz - 0.001), PAINT);
+    for (const [r, z, c] of [
+      [1, -0.001, SEAL],
+      [0.88, -0.0013, '#9fb2bd'],
+    ] as const)
+      k.add(
+        new T.CircleGeometry(1, 18)
+          .rotateY(Math.PI)
+          .scale(0.0078 * r, 0.0056 * r, 1)
+          .translate(x, y, mz + z),
+        c,
+      );
     k.box(q * (h - 0.0005), belt + 0.0035, mz + 0.001, 0.011, 0.003, 0.004, SEAL);
     // Handles sit in the crease of the doors.
     for (const z of doors.slice(0, 2))

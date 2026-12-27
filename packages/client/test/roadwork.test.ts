@@ -14,6 +14,7 @@ import {
   under,
   wired,
 } from '../src/drive/roadwork.ts';
+import { METRES } from '../src/drive/scale.ts';
 import { COAT, FINE, NODES, SITE, Soil } from '../src/drive/soil.ts';
 import { MACHINES } from '../src/drive/specs.ts';
 import { Vehicle } from '../src/drive/vehicle.ts';
@@ -84,7 +85,8 @@ describe('construire une rue de ses mains', () => {
       }
     expect(covered(s)[3 * SITE + 5] + covered(s)[3 * SITE + 6]).toBeGreaterThan(0.5);
     expect(inspect(s, v, marks).rolled).toBe(0);
-    for (const side of [0.155, 0, -0.155]) {
+    // A mat is closed by overlapping passes.
+    for (const side of [0.185, 0.06, -0.06, -0.185]) {
       const d = new Vehicle('roller', 6 + side, 1.4, 0, seeded(3));
       d.spin = true;
       d.park = false;
@@ -134,7 +136,7 @@ describe('construire une rue de ses mains', () => {
       if (k.stage === 'raise' && k.t < 0.03) expect(s.y(k.hole.x, k.hole.z)).toBeLessThan(k.hole.y - 0.1);
     }
     expect(poles.length).toBe(1);
-    expect(poles[0].z).toBeCloseTo(d.z + AUGER_AT / 10, 1);
+    expect(poles[0].z).toBeCloseTo(d.z + AUGER_AT / METRES, 1);
     expect(d.spin).toBe(false);
     d.spin = true;
     k.step(s, null, new Marks(), poles, DT);

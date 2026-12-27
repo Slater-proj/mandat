@@ -13,6 +13,7 @@ import {
   BONES,
   body,
   type Clip,
+  CM,
   clips,
   freeze,
   HEAD,
@@ -29,8 +30,8 @@ import { DYE } from './dye.ts';
 import { GESTURES, type Gestured, isGesture } from './gestures.ts';
 import { BODIES, bodyFor, UNIFORM } from './tint.ts';
 
-/** Cells per centimetre of person: 175 cm next to a car of 4.4 m, see FOLK. */
-export const TALL = 0.126 / 175;
+/** Cells per centimetre of person. */
+export const TALL = CM;
 type Made = { [k in Gestured]: readonly [readonly string[], readonly string[], number] };
 /** Gestures of the trades, solved limb by limb. The others make do with `work`. */
 const MADE = Object.fromEntries(Object.keys(GESTURES).map((k) => [k, [[k], [k], 1]])) as unknown as Made;

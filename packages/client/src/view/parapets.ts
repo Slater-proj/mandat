@@ -72,10 +72,16 @@ function paint(g: T.BufferGeometry, f: Paint): T.BufferGeometry {
   for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k);
   return g.index ? g.toNonIndexed() : g;
 }
+/** The shapes are cut a little larger than life, where their stones and seams were set, then reduced. */
+const LARGE = 1.4,
+  drawn = (k: ParapetKind) => {
+    const { long, wide, tall } = PARAPETS[k];
+    return { long: long * LARGE, wide: wide * LARGE, tall: tall * LARGE };
+  };
 /** Lengths of the shapes below are those of `PARAPETS`: x along, y up, z across. `n`: detail, 0 from afar. */
 const SHAPES: Record<ParapetKind, (n: number) => T.BufferGeometry> = {
   stone(n) {
-    const { long, wide, tall } = PARAPETS.stone,
+    const { long, wide, tall } = drawn('stone'),
       l: T.BufferGeometry[] = [],
       rnd = rng(77),
       rows = n ? 5 : 3,
@@ -109,7 +115,7 @@ const SHAPES: Record<ParapetKind, (n: number) => T.BufferGeometry> = {
     return mergeGeometries(l);
   },
   bags(n) {
-    const { long, wide, tall } = PARAPETS.bags,
+    const { long, wide, tall } = drawn('bags'),
       l: T.BufferGeometry[] = [],
       rnd = rng(31),
       rows = 7,
@@ -147,7 +153,7 @@ const SHAPES: Record<ParapetKind, (n: number) => T.BufferGeometry> = {
     return mergeGeometries(l);
   },
   jersey(n) {
-    const { long, wide, tall } = PARAPETS.jersey,
+    const { long, wide, tall } = drawn('jersey'),
       l: T.BufferGeometry[] = [];
     for (const s of [-1, 1]) {
       const k = new T.Shape(
@@ -188,7 +194,7 @@ const SHAPES: Record<ParapetKind, (n: number) => T.BufferGeometry> = {
     return mergeGeometries(l);
   },
   logs(n) {
-    const { long, wide, tall } = PARAPETS.logs,
+    const { long, wide, tall } = drawn('logs'),
       l: T.BufferGeometry[] = [],
       rnd = rng(9),
       r = tall / (2 + Math.sqrt(3) * 1.75),
@@ -236,7 +242,7 @@ const SHAPES: Record<ParapetKind, (n: number) => T.BufferGeometry> = {
     return mergeGeometries(l);
   },
   rock(n) {
-    const { long, wide, tall } = PARAPETS.rock,
+    const { long, wide, tall } = drawn('rock'),
       rnd = rng(5);
     return mergeGeometries([
       paint(put(lump(long * 2.05, tall * 1.5, wide * 2.05, 2.7, 0.28, rnd, n ? 4 : 2), 0, tall * 0.28, 0), () => [
@@ -251,7 +257,7 @@ const SHAPES: Record<ParapetKind, (n: number) => T.BufferGeometry> = {
     ]);
   },
   crates(n) {
-    const { long, wide, tall } = PARAPETS.crates,
+    const { long, wide, tall } = drawn('crates'),
       l: T.BufferGeometry[] = [],
       rnd = rng(3),
       box = (
@@ -287,7 +293,7 @@ const SHAPES: Record<ParapetKind, (n: number) => T.BufferGeometry> = {
     return mergeGeometries(l);
   },
   bales(n) {
-    const { long, wide, tall } = PARAPETS.bales,
+    const { long, wide, tall } = drawn('bales'),
       l: T.BufferGeometry[] = [],
       rnd = rng(13);
     for (const [x, y, k] of [
@@ -357,7 +363,7 @@ export class Works {
         [1, this.near, 24],
         [0, this.far, 90],
       ] as const) {
-        const i = new T.InstancedMesh(SHAPES[k](n), m, most);
+        const i = new T.InstancedMesh(SHAPES[k](n).scale(1 / LARGE, 1 / LARGE, 1 / LARGE), m, most);
         i.count = 0;
         i.castShadow = i.receiveShadow = true;
         i.frustumCulled = false;

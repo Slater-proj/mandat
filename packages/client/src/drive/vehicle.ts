@@ -563,7 +563,8 @@ export class Vehicle implements Host {
       let work = 0;
       this.belts.forEach((b, i) => {
         const to = (ask[i] / over) * top * Math.min(1, live * 1.1),
-          f = clamp((to - b.u) * force * 2.2, -force, force),
+          // Twenty tons do not jump: it takes a second and more to reach a walking pace.
+          f = clamp((to - b.u) * force * 0.95, -force, force),
           cap = most / 2 / Math.max(0.15, Math.abs(b.u));
         b.force = e.on ? clamp(f, -cap, cap) : 0;
         b.hold = ask[i] && e.on ? 0 : force * 0.8;

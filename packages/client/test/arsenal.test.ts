@@ -127,7 +127,7 @@ describe('la grenade et le missile', () => {
   const floor = () => 0,
     none = () => null,
     throwIt = (fps: number, v: V3 = [0, 7, 12]) => {
-      const g: Thrown = { p: [0, 0.16, 0], v: [...v], fuse: 9, kind: 'nade', spin: 0, bounces: 0 };
+      const g: Thrown = { p: [0, 1.6 * M, 0], v: [...v], fuse: 9, kind: 'nade', spin: 0, bounces: 0 };
       let rest = 0,
         first = 0;
       play(
@@ -155,7 +155,7 @@ describe('la grenade et le missile', () => {
     expect(Math.abs(throwIt(20).first - throwIt(144).first)).toBeLessThan(0.7);
   });
   it('rebondit sur un mur au lieu de le traverser', () => {
-    const g: Thrown = { p: [0, 0.16, 0], v: [0, 4, 14], fuse: 9, kind: 'nade', spin: 0, bounces: 0 },
+    const g: Thrown = { p: [0, 1.6 * M, 0], v: [0, 4, 14], fuse: 9, kind: 'nade', spin: 0, bounces: 0 },
       wall = (o: V3, d: V3, l: number) =>
         d[2] > 0 && o[2] < 0.6 && o[2] + d[2] * l > 0.6 ? { t: (0.6 - o[2]) / d[2], n: [0, 0, -1] as V3 } : null;
     play(4, (_, dt) => {
@@ -168,7 +168,7 @@ describe('la grenade et le missile', () => {
     expect(blastAt(20, 5) / blastAt(10, 5)).toBeCloseTo(0.25);
   });
   it('le missile guidé suit le viseur, dans la limite de ses gouvernes', () => {
-    const m: Missile = { p: [0, 0.16, 0], d: [0, 0, 1], v: MISSILE.soft, t: 0, far: 0 },
+    const m: Missile = { p: [0, 1.6 * M, 0], d: [0, 0, 1], v: MISSILE.soft, t: 0, far: 0 },
       eye: V3 = [0, 0.16, 0],
       look = (t: number): V3 => {
         const a = Math.min(0.12, t * 0.08);

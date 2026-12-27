@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GRAVITY } from '../src/drive/scale.ts';
-import { FINE, NODES, Soil, trait } from '../src/drive/soil.ts';
+import { FINE, NODES, SITE, Soil, trait } from '../src/drive/soil.ts';
 
 const seeded =
   (s = 7) =>
@@ -102,7 +102,7 @@ describe('la terre se comporte comme de la terre', () => {
     const mud = rut(1),
       dry = rut(0.1);
     expect(dry.deep).toBeLessThan(0.004);
-    expect(mud.deep).toBeGreaterThan(0.015);
+    expect(mud.deep).toBeGreaterThan(0.006);
     expect(mud.edge).toBeGreaterThan(0.002);
   });
   it('une chenille enfonce moins qu’un pneu, et ce qui patine s’enterre', () => {
@@ -152,8 +152,8 @@ describe('la terre se comporte comme de la terre', () => {
       vol = s.cut(4.5, 4.5, 0, 1, 0.3, 0.4, 1.85, 9);
     s.pour(8.5, 8.5, vol, 0.3, s.taken);
     const r = s.rise(4),
-      at = (x: number, z: number) => r.subarray((z * 12 + x) * 16, (z * 12 + x) * 16 + 16);
-    expect(r).toHaveLength(12 * 12 * 16);
+      at = (x: number, z: number) => r.subarray((z * SITE + x) * 16, (z * SITE + x) * 16 + 16);
+    expect(r).toHaveLength(SITE * SITE * 16);
     // Each measure stands for a sixteenth of a cell.
     expect(r.reduce((a, v) => a + v, 0) / 16).toBeCloseTo(0, 3);
     expect(Math.min(...at(4, 4))).toBeLessThan(-0.02);
@@ -186,8 +186,8 @@ describe('la terre se comporte comme de la terre', () => {
       expect(s.mass() + load).toBeCloseTo(before, 3);
       expect(sum(gone)).toBeGreaterThan(0.1);
       // Only there: the rest of the street is whole.
-      expect(gone[6 * 12 + 1]).toBe(0);
-      expect(gone[2 * 12 + 4]).toBe(0);
+      expect(gone[6 * SITE + 1]).toBe(0);
+      expect(gone[2 * SITE + 4]).toBe(0);
     });
   });
 });

@@ -7,8 +7,8 @@
 import { clamp, GRAVITY, METRES } from './scale.ts';
 
 /** Side of the site in map cells, and samples per cell: one every 25 cm. Water runs on a grid four times as coarse. */
-export const SITE = 12;
-export const FINE = 48;
+export const SITE = 10;
+export const FINE = 60;
 export const NODES = SITE * FINE + 1;
 export const COARSE = 4;
 const PER = FINE / COARSE,
@@ -19,7 +19,7 @@ const PER = FINE / COARSE,
 /** Height of the middle of a stone at rest, as a share of its radius: it sits in its own dent. */
 const REST = 0.55;
 /** Thickness of the frozen crust: forty centimetres. */
-const CRUST = 0.04;
+const CRUST = 0.0286;
 /** What earth is made of, from the top to the bottom. */
 export interface Matter {
   /** Place on the scale of `Soil.tone`. */
@@ -231,7 +231,7 @@ export const CUT = 64;
 /** No surface laid here. */
 export const BARE = -99;
 /** Thickness of a street, down to its bed of gravel, and force that tears it (kPa): steel teeth do, a tyre does not. */
-const SLAB = 0.02,
+const SLAB = 0.0143,
   TAR = 420;
 /** What lies on a street under repair: hot tarmac just spread, a track to grade, a bed ready for the roller, a new surface. */
 export const COAT = { none: 0, hot: 1, rough: 2, graded: 3, done: 4 } as const;
@@ -347,8 +347,8 @@ export class Soil {
       const [x, z] = [q.rnd() * SITE, q.rnd() * SITE];
       if (!this.hard(this.near(x, z))) this.stone(x, z, r);
     };
-    for (let n = 0; n < 40; n++) field(0.009 + q.rnd() ** 3 * 0.022);
-    for (let n = 0; n < 7; n++) field(0.045 + q.rnd() * 0.035);
+    for (let n = 0; n < 40; n++) field(0.0064 + q.rnd() ** 3 * 0.0157);
+    for (let n = 0; n < 7; n++) field(0.0321 + q.rnd() * 0.025);
   }
   /** Layers are neither level nor even: each one swells and thins out across the site. */
   private lay(rocky: number, sandy: number) {
@@ -364,10 +364,10 @@ export class Soil {
           X = x * D,
           Z = z * D,
           deep = 1 - rocky * 0.85;
-        a[i] = (0.018 + 0.022 * wave(X, Z, 0)) * (1 - rocky * 0.5);
+        a[i] = (0.0129 + 0.0157 * wave(X, Z, 0)) * (1 - rocky * 0.5);
         b[i] = a[i] + 0.34 * wave(Z, X, 1) * deep * (1 - sandy);
-        c[i] = b[i] + (0.03 + 0.24 * wave(X * 1.3, Z, 2)) * deep * (0.25 + sandy);
-        d[i] = c[i] + (0.04 + 0.4 * wave(Z * 0.8, X, 3)) * deep;
+        c[i] = b[i] + (0.0214 + 0.1714 * wave(X * 1.3, Z, 2)) * deep * (0.25 + sandy);
+        d[i] = c[i] + (0.0286 + 0.2857 * wave(Z * 0.8, X, 3)) * deep;
       }
   }
   /** What lies in place at this depth below the grass, on the scale of `tone`. */
@@ -428,7 +428,7 @@ export class Soil {
       const s = this.stone(
         (X + (this.rnd() - 0.5) * r) * D,
         (Z + (this.rnd() - 0.5) * r) * D,
-        0.022 + this.rnd() * 0.02,
+        0.0157 + this.rnd() * 0.0143,
       );
       if (s) s.slab = true;
     }
@@ -556,7 +556,7 @@ export class Soil {
       at = (v: number) => v + 0.34 + this.rnd() * (n - 0.68);
     for (let k = 0; k < parts; k++) this.pour(at(x), at(z), vol / parts, 0.24, 0.84 + this.rnd() * 0.1);
     for (let k = 0; k < Math.min(34, 9 * n); k++) {
-      const s = this.stone(at(x), at(z), 0.014 + this.rnd() ** 2 * 0.03);
+      const s = this.stone(at(x), at(z), 0.01 + this.rnd() ** 2 * 0.0214);
       if (s) s.slab = this.rnd() < 0.35;
     }
   }
@@ -577,7 +577,7 @@ export class Soil {
   }
   /** A pallet of blocks, a metre and twenty wide. */
   pallet(x: number, z: number) {
-    const s = this.stone(x, z, 0.06);
+    const s = this.stone(x, z, 0.0429);
     if (s) Object.assign(s, { load: true, q: [0, 0, 0, 1] });
     return s;
   }
@@ -777,7 +777,7 @@ export class Soil {
     this.dugSince += vol * (0.3 + this.taken);
     if (this.dugSince > 0.002 && this.rnd() < 0.25) {
       this.dugSince = 0;
-      this.stone(x + dx * 0.05, z + dz * 0.05, 0.008 + this.rnd() ** 2 * 0.02);
+      this.stone(x + dx * 0.05, z + dz * 0.05, 0.0057 + this.rnd() ** 2 * 0.0143);
     }
     return vol;
   }
@@ -1184,8 +1184,8 @@ export class Soil {
             if (hung && this.rnd() < 0.02) this.tear(top, 4);
             if (over < 3e-4 && hard < 3e-4) continue;
             // What stands too steep does not melt: lumps of it come away and fall.
-            if (hard > 0.012 && loose[top] < 0.02 && this.rnd() < 0.05 && this.clods.length < 700) {
-              const take = Math.min(hard * 0.6, 0.03),
+            if (hard > 0.0086 && loose[top] < 0.0143 && this.rnd() < 0.05 && this.clods.length < 700) {
+              const take = Math.min(hard * 0.6, 0.0214),
                 s = top === i ? 1 : -1,
                 ux = (n === 0 || n === 2 ? 1 : n === 3 ? -1 : 0) * s,
                 uz = (n > 0 ? 1 : 0) * s,
@@ -1275,7 +1275,7 @@ export class Soil {
     if (x < 14 || z < 14 || x > NODES - 15 || z > NODES - 15) return false;
     const { h, loose, fixed } = this,
       i = z * NODES + x;
-    if (fixed[i] || loose[i] > 0.05) return false;
+    if (fixed[i] || loose[i] > 0.0357) return false;
     let low = i,
       ux = 0,
       uz = 0;
@@ -1286,7 +1286,7 @@ export class Soil {
         uz = b;
       }
     const drop = h[i] - h[low];
-    if (drop < 0.03) return false;
+    if (drop < 0.0214) return false;
     // Height at which a wall of this earth fails under its own weight: four times its cohesion over its weight. The
     // slab tears through every layer it crosses: what counts is their mean.
     let high = 0;
@@ -1296,7 +1296,7 @@ export class Soil {
     }
     high *= sticky(this.wet[i]) / METRES;
     // An open slope does not fall: only what stands steeper than a heap does.
-    if (drop < Math.max(0.03, high) * strong * this.grit[i] || drop < 0.125 * 0.9) return false;
+    if (drop < Math.max(0.0214, high) * strong * this.grit[i] || drop < 0.0893 * 0.9) return false;
     // The slab: along the wall, a few samples thick, thinner at both ends.
     const n = Math.hypot(ux, uz),
       dx = ux / n,
@@ -1576,12 +1576,13 @@ export class Soil {
    */
   rise(n: number): Float32Array {
     const out = new Float32Array(SITE * SITE * n * n),
-      step = FINE / n;
+      step = FINE / n,
+      half = Math.floor(step / 2);
     for (let z = 0; z < SITE * n; z++)
       for (let x = 0; x < SITE * n; x++) {
         let [s, m] = [0, 0];
-        for (let b = -step / 2; b < step / 2; b++)
-          for (let a = -step / 2; a < step / 2; a++) {
+        for (let b = -half; b < step - half; b++)
+          for (let a = -half; a < step - half; a++) {
             const [X, Z] = [x * step + a, z * step + b];
             if (X < 0 || Z < 0) continue;
             const i = Z * NODES + X;

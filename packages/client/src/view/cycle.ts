@@ -1,9 +1,10 @@
 /** Bicycles, motorbikes and buses as they look from the pavement. Drawn in metres, then reduced to the scale of the town. */
 import * as T from 'three';
+import { METRES } from '../drive/scale.ts';
 import { Body } from './shop.ts';
 
-/** One metre, in cells: a person of 1.75 m is 0.19 tall. */
-const METRE = 0.1086;
+/** One metre, in cells. */
+const METRE = 1 / METRES;
 const DARK = '#1b1d20',
   IRON = '#9aa1a6';
 export interface Motion {

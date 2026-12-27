@@ -14,7 +14,7 @@ import {
   type Survey,
 } from './roadwork.ts';
 import { clamp, METRES } from './scale.ts';
-import { SITE, type Soil } from './soil.ts';
+import { FINE, NODES, SITE, type Soil } from './soil.ts';
 import type { Vehicle } from './vehicle.ts';
 
 /** Hopper of a paver, in cubic metres, and how fast a lorry fills it. */
@@ -213,4 +213,4 @@ export class RoadKit {
     this.t = 0;
   }
 }
-const at = (x: number, z: number) => Math.round(z * 48) * (SITE * 48 + 1) + Math.round(x * 48);
+const at = (x: number, z: number) => Math.round(z * FINE) * NODES + Math.round(x * FINE);

@@ -4,7 +4,7 @@
  */
 import { type BuildingDTO, idx, inMap, MAP } from '@mandat/shared';
 import * as T from 'three';
-import type { V3 } from '../drive/ballistics.ts';
+import { M, type V3 } from '../drive/ballistics.ts';
 import { Mass } from '../drive/mass.ts';
 import { S } from '../state.ts';
 import type { View } from './view.ts';
@@ -22,15 +22,15 @@ export interface Bulk {
   /** The unit it is, for one that fights. */
   unit?: number;
 }
-export const MAN = { long: 0.018, wide: 0.024, tall: 0.17 },
-  TRACKED = { long: 0.3, wide: 0.15, tall: 0.24 };
+export const MAN = { long: 0.18 * M, wide: 0.24 * M, tall: 1.7 * M },
+  TRACKED = { long: 3 * M, wide: 1.5 * M, tall: 2.4 * M };
 const sizes = new Map<unknown, { long: number; wide: number; tall: number }>(),
   box = new T.Box3(),
   way = new T.Vector3();
 /** The detailed vehicles near the eye: measured once by kind. */
-export function bulkOf(s: { group: T.Object3D }, x: number, z: number): Bulk {
+export function bulkOf(s: { group: T.Object3D; kind?: string }, x: number, z: number): Bulk {
   const g = s.group,
-    k = s.constructor;
+    k = 'kind' in s ? s.kind : s.constructor;
   g.getWorldDirection(way);
   const a = Math.atan2(way.x, way.z);
   let q = sizes.get(k);
@@ -57,7 +57,7 @@ export interface Pole {
   fell: (a: number) => void;
 }
 /** How far below and above a step is only a step, in cells. */
-const STEP = 0.034;
+const STEP = 0.34 * M;
 export class Solids {
   private kept = new Map<number, { geo: unknown; from: number; hp: number; m: Mass | null }>();
   constructor(private v: View) {}
@@ -138,7 +138,7 @@ export class Solids {
     return this.poles;
   }
   /** The post standing within `r` of a point. */
-  pole(x: number, z: number, r = 0.013): Pole | null {
+  pole(x: number, z: number, r = 0.13 * M): Pole | null {
     for (const p of this.near(x, z)) if (Math.abs(p.x - x) < r && Math.abs(p.z - z) < r) return p;
     return null;
   }
@@ -156,7 +156,7 @@ export class Solids {
     return l;
   }
   /** A wall, a trunk, a post or the edge of the map between the knees and `high` above the ground. */
-  solid(x: number, z: number, high = 0.15, posts = true): boolean {
+  solid(x: number, z: number, high = 1.5 * M, posts = true): boolean {
     const X = Math.floor(x),
       Z = Math.floor(z);
     if (!inMap(X, Z) || x < 0.4 || z < 0.4 || x > MAP - 0.4 || z > MAP - 0.4) return true;
@@ -170,7 +170,7 @@ export class Solids {
     if (S.road[i] || S.at[i]) return null;
     for (let k = 0, n = this.v.stems(i); k < n; k++) {
       const p = this.v.trunk(i, k);
-      if ((p[0] - x) ** 2 + (p[1] - z) ** 2 < 0.0016) return p;
+      if ((p[0] - x) ** 2 + (p[1] - z) ** 2 < (0.4 * M) ** 2) return p;
     }
     return null;
   }
@@ -192,7 +192,7 @@ export class Solids {
         const m = this.mass(id),
           h: ReturnType<Mass['ray']> = m?.ray(o, d, best ? best.t : far) ?? null;
         if (!m || !h || (best && h.t >= best.t)) continue;
-        const e = h.t + 0.085,
+        const e = h.t + 0.85 * M,
           p = (q: number) => [o[0] + d[0] * q, o[1] + d[1] * q, o[2] + d[2] * q] as const,
           [ax, ay, az] = p(e);
         best = { ...h, id, thin: !m.hit(ax, az, ay, ay + 1e-4) && m.top(ax, az) < ay };
@@ -232,7 +232,7 @@ export class Solids {
   }
 }
 /** Radius of an ordinary trunk. */
-const BARK = 0.02,
+const BARK = 0.2 * M,
   AROUND = [
     [0, 0],
     [0.12, 0],

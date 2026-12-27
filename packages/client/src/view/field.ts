@@ -192,11 +192,11 @@ export class Field {
       foe = war ? (war.a === me ? war.b : war.a) : -1;
     for (const [id, m] of this.seen) {
       if (m.c !== foe || !S.units.has(id)) continue;
-      if (!m.squad) yield { id, x: m.x, y: m.y, z: m.z, h: 0.24, r: UNITS[m.k].skin === 'air' ? 0.24 : 0.17 };
+      if (!m.squad) yield { id, x: m.x, y: m.y, z: m.z, h: 0.18, r: UNITS[m.k].skin === 'air' ? 0.24 : 0.14 };
       else
         for (const k of m.squad.men)
           if (k.state === 'up')
-            yield { id, x: k.x, y: this.ground(k.x, k.z), z: k.z, h: S.units.get(id)!.s > 1 ? 0.07 : 0.2, r: 0.04 };
+            yield { id, x: k.x, y: this.ground(k.x, k.z), z: k.z, h: S.units.get(id)!.s > 1 ? 0.05 : 0.13, r: 0.028 };
     }
   }
   /** True when the squad is drawn here, man by man. */
@@ -339,7 +339,7 @@ export class Field {
       if (led && k === up[0]) continue;
       // Nor does a comrade stand between the player and the camera.
       const eye = this.people.eye;
-      if (led && eye && (k.x - eye.x) ** 2 + (k.z - eye.z) ** 2 < 0.05) continue;
+      if (led && eye && (k.x - eye.x) ** 2 + (k.z - eye.z) ** 2 < 0.02) continue;
       const weak = !!u && part > 0.02 && part < 0.6 && k === up[up.length - 1],
         gone = k.state === 'up' ? 0 : Math.max(0, k.t - 22) * 0.02;
       this.people.put(role, k.x, this.ground(k.x, k.z) - gone, k.z, k.a, sc, stance(k, u, q, sec, sc, weak), {
@@ -352,10 +352,10 @@ export class Field {
       const s = sec - k.shot;
       if (k.state === 'up' && s >= 0 && s < 0.05)
         this.muzzle(
-          k.x + Math.sin(k.a) * 0.13 * sc,
-          this.ground(k.x, k.z) + 0.1 * sc,
-          k.z + Math.cos(k.a) * 0.13 * sc,
-          (m.k === 'rocket' ? 0.034 : 0.014) * sc,
+          k.x + Math.sin(k.a) * 0.093 * sc,
+          this.ground(k.x, k.z) + 0.1 * sc * 0.72,
+          k.z + Math.cos(k.a) * 0.093 * sc,
+          (m.k === 'rocket' ? 0.024 : 0.01) * sc,
           sec,
         );
     }

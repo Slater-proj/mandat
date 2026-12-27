@@ -1,8 +1,8 @@
 /**
- * One scale for everything seen from the ground. The eye of a soldier stands 1.72 m high and 0.172 cells high in the
- * picture: at the height of a man, a cell is ten metres. Whatever falls, rolls or pushes reckons in real units.
+ * One scale for the whole town: a cell is fourteen metres, for houses and streets as for people, cars, machines and
+ * weapons. Whatever falls, rolls or pushes reckons in real units.
  */
-export const METRES = 10;
+export const METRES = 14;
 /** Gravity, in m/s² and in cells/s². */
 export const G = 9.81;
 export const GRAVITY = G / METRES;

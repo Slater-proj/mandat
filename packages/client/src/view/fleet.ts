@@ -440,11 +440,19 @@ export function vehicleOf(u: number): VehicleKind {
 }
 /** Colour a trade gives to its vehicles, or '' for the taste of the owner. */
 export const LIVERY: Partial<Record<VehicleKind, string>> = { taxi: '#f2b92e', police: '#f3f5f6', camper: '#3f8f8a' };
-/** Those a driver can be drawn in, seen from the pavement (see saloon.ts). */
-export const isCar = (k: VehicleKind) =>
-  k === 'sedan' || k === 'hatch' || k === 'taxi' || k === 'police' || k === 'sport';
-/** The same car inside a bigger model. */
-export const sketch = (k: Kit, kind: VehicleKind) => MODELS[kind](k);
+/** Those one can sit in, and see somebody drive from the pavement (see saloon.ts). */
+const CABINS = { sedan, hatch, suv, sport, taxi: sedan, police: hatch, volt: pebble };
+export type CarKind = keyof typeof CABINS;
+export const isCar = (k: VehicleKind | 'volt'): k is CarKind => k in CABINS;
+export const shapeOf = (k: CarKind): Shape => CABINS[k];
+/** The same car inside a bigger model, or with everything one sees from the pavement (`near`). */
+export function sketch(k: Kit, kind: VehicleKind | 'volt', near = fine) {
+  const was = fine;
+  fine = near;
+  if (kind === 'volt') motor(k, pebble);
+  else MODELS[kind](k);
+  fine = was;
+}
 /** Whatever is drawn meanwhile has everything one sees from the pavement. */
 export function finely(draw: () => void) {
   const was = fine;

@@ -220,7 +220,7 @@ export class Fighter {
       } else {
         this.armour = new Armour(k, team);
         const s = this.armour.size;
-        this.hull = new Hull(u.X, u.Z, u.a, { ...(HULLS[k] ?? HULLS.tank), long: 0.26 * s, wide: 0.14 * s });
+        this.hull = new Hull(u.X, u.Z, u.a, { ...(HULLS[k] ?? HULLS.tank), long: 2.6 * M * s, wide: 1.4 * M * s });
         v.scene.add(this.armour.group);
       }
     }
@@ -281,7 +281,7 @@ export class Fighter {
       for (let k = 0; k < 12; k++) {
         const a = (k / 12) * 6.283,
           [X, Z] = [x + Math.sin(a) * r, z + Math.cos(a) * r];
-        if (ROOM.every(([p, q]) => !this.v.solids.solid(X + p * 0.04, Z + q * 0.04))) return [X, Z];
+        if (ROOM.every(([p, q]) => !this.v.solids.solid(X + p * 0.4 * M, Z + q * 0.4 * M))) return [X, Z];
       }
     return [x, z];
   }
@@ -435,10 +435,10 @@ export class Fighter {
       this.gun.drop();
       this.rest = false;
     }
-    if (Math.floor(f.p / Math.PI) !== step && !f.aloft && !f.climb && f.v > 0.04) {
+    if (Math.floor(f.p / Math.PI) !== step && !f.aloft && !f.climb && f.v > 0.4 * M) {
       const X = Math.floor(f.x),
         Z = Math.floor(f.z),
-        loud = f.low === 2 ? 0.25 : f.low ? 0.4 : f.v > 0.4 ? 1 : 0.6;
+        loud = f.low === 2 ? 0.25 : f.low ? 0.4 : f.v > 4 * M ? 1 : 0.6;
       bang(f.wet > 0.05 ? 'splash' : this.paved(X, Z) ? 'gravel' : 'grass', this.vol(loud));
     }
     if (f.thud > 1.6) {
@@ -448,15 +448,15 @@ export class Fighter {
     f.thud = 0;
   }
   private roll(h: Hull, go: number, turn: number, u: UnitView, dt: number) {
-    const near = this.bulks.filter((o) => o.unit !== this.id && Math.hypot(o.x - h.x, o.z - h.z) > 0.12);
+    const near = this.bulks.filter((o) => o.unit !== this.id && Math.hypot(o.x - h.x, o.z - h.z) > 1.2 * M);
     // The gun looks at the point the eye looks at, and above it by what the shell will fall.
     let top = this.a,
       lift = this.p;
     if (this.spot) {
-      const y = h.y + 0.17 * (this.armour?.size ?? 1),
+      const y = h.y + 1.7 * M * (this.armour?.size ?? 1),
         dx = this.spot[0] - h.x,
         dz = this.spot[2] - h.z,
-        far = Math.max(0.3, Math.hypot(dx, dz));
+        far = Math.max(3 * M, Math.hypot(dx, dz));
       top = Math.atan2(dx, dz);
       lift = Math.atan2(this.spot[1] - y, far) + this.drop(far);
     }
@@ -471,14 +471,14 @@ export class Fighter {
       this.noise('clang', p.x, p.z, 0.7);
       this.v.jolt(0.02);
     }
-    if (Math.abs(h.v) > 0.05)
+    if (Math.abs(h.v) > 0.5 * M)
       for (const s of this.works.crush(
         h.x + Math.sin(h.a) * h.spec.long * Math.sign(h.v),
         h.z + Math.cos(h.a) * h.spec.long * Math.sign(h.v),
         0.13,
         4e7 * dt,
       )) {
-        this.shots.impact([s.x, s.foot + 0.03, s.y], [0, 1, 0], 'stone', 5);
+        this.shots.impact([s.x, s.foot + 0.3 * M, s.y], [0, 1, 0], 'stone', 5);
         this.noise('knock', s.x, s.y);
         this.v.jolt(0.03);
       }
@@ -495,7 +495,7 @@ export class Fighter {
   /** The town as a soldier feels it. */
   private land(t: Streets): Terrain {
     const s = this.v.solids,
-      high = this.foot?.low === 2 ? 0.05 : this.foot?.low ? 0.115 : 0.165,
+      high = this.foot?.low === 2 ? 0.5 * M : this.foot?.low ? 1.15 * M : 1.65 * M,
       sea = SEA + uni.flood.value * 0.34;
     return {
       ...t,
@@ -639,7 +639,7 @@ export class Fighter {
       this.rest = false;
       return;
     }
-    const s = this.works.cover(f.x + Math.sin(this.a) * 0.05, f.z + Math.cos(this.a) * 0.05, 0.05);
+    const s = this.works.cover(f.x + Math.sin(this.a) * 0.5 * M, f.z + Math.cos(this.a) * 0.5 * M, 0.5 * M);
     if ((this.gun.spec.bipod && f.low === 2) || (s && f.low < 2)) {
       this.rest = true;
       bang('click', this.vol());
@@ -661,7 +661,7 @@ export class Fighter {
     for (const k of [-0.5, 0, 0.5]) {
       const a = h.top + k;
       this.thrown.push({
-        p: [h.x, h.y + 0.25, h.z],
+        p: [h.x, h.y + 2.5 * M, h.z],
         v: [Math.sin(a) * 13, 6, Math.cos(a) * 13],
         fuse: 1.4,
         kind: 'fog',
@@ -681,7 +681,7 @@ export class Fighter {
       s = Math.sin(this.a),
       k = Math.cos(this.a);
     this.thrown.push({
-      p: [f.x + d[0] * 0.03 - k * 0.02, f.y + f.eye + 0.01, f.z + d[2] * 0.03 + s * 0.02],
+      p: [f.x + d[0] * 0.3 * M - k * 0.2 * M, f.y + f.eye + 0.1 * M, f.z + d[2] * 0.3 * M + s * 0.2 * M],
       v: [s * c * v, Math.sin(up) * v, k * c * v],
       fuse,
       kind,
@@ -700,7 +700,7 @@ export class Fighter {
         this.nades--;
         this.nadeAt = this.now;
         const b = this.body;
-        this.burst([b.x + Math.sin(this.a) * 0.05, b.y + 0.1, b.z + Math.cos(this.a) * 0.05], 0.8, true);
+        this.burst([b.x + Math.sin(this.a) * 0.5 * M, b.y + 1 * M, b.z + Math.cos(this.a) * 0.5 * M], 0.8, true);
       } else if (!this.hands.held('nade')) {
         this.hurl('nade', this.cook);
         this.cook = 0;
@@ -721,7 +721,7 @@ export class Fighter {
       const b = this.body,
         near = [...this.v.targets(S.me?.city ?? -1)].find((m) => {
           const d = Math.hypot(m.x - b.x, m.z - b.z);
-          return d < 0.2 && ((m.x - b.x) * Math.sin(this.a) + (m.z - b.z) * Math.cos(this.a)) / (d || 1) > 0.6;
+          return d < 2 * M && ((m.x - b.x) * Math.sin(this.a) + (m.z - b.z) * Math.cos(this.a)) / (d || 1) > 0.6;
         });
       if (near) {
         bang('hit', this.vol());
@@ -739,7 +739,7 @@ export class Fighter {
       const f = this.foot!,
         a = this.a;
       this.tell({ build: Math.atan2(Math.sin(a), Math.cos(a)) }, () => {
-        this.works.build(f.x + Math.sin(a) * 0.09, f.z + Math.cos(a) * 0.09, a);
+        this.works.build(f.x + Math.sin(a) * 0.9 * M, f.z + Math.cos(a) * 0.9 * M, a);
         bang('knock', this.vol());
       });
     }
@@ -849,7 +849,7 @@ export class Fighter {
       if (h) best = { ...h, matter: 'steel', deep: 0.004 };
     }
     // People at a window stand a hand behind the wall that is drawn.
-    const slack = best.foe ? best.t - 0.13 : best.t,
+    const slack = best.foe ? best.t - 1.3 * M : best.t,
       h = slack > 0 ? this.v.solids.ray(o, d, slack) : null;
     if (h)
       best = {
@@ -900,14 +900,14 @@ export class Fighter {
     const d = this.ray();
     if (this.copter) {
       const c = this.copter,
-        o: V3 = [c.x + Math.sin(c.a) * 0.24, c.y + 0.03, c.z + Math.cos(c.a) * 0.24],
+        o: V3 = [c.x + Math.sin(c.a) * 2.4 * M, c.y + 0.3 * M, c.z + Math.cos(c.a) * 2.4 * M],
         s = this.spot;
       if (!s) return { o, d };
       const l = Math.hypot(s[0] - o[0], s[1] - o[1], s[2] - o[2]) || 1;
       return { o, d: [(s[0] - o[0]) / l, (s[1] - o[1]) / l, (s[2] - o[2]) / l] };
     }
     const f = this.foot!,
-      r = f.lean * 0.045;
+      r = f.lean * 0.45 * M;
     return { o: [f.x - Math.cos(this.a) * r, f.y + f.eye + f.dip, f.z + Math.sin(this.a) * r], d };
   }
   /** Tip of the weapon as it is seen. */
@@ -919,8 +919,8 @@ export class Fighter {
       return [this.v3.x, this.v3.y, this.v3.z];
     }
     const { o, d } = this.barrel(),
-      k = this.foot ? 0.09 : 0.01;
-    return [o[0] + d[0] * k, o[1] + d[1] * k - (this.foot ? 0.012 : 0), o[2] + d[2] * k];
+      k = this.foot ? 0.9 * M : 0.1 * M;
+    return [o[0] + d[0] * k, o[1] + d[1] * k - (this.foot ? 0.12 * M : 0), o[2] + d[2] * k];
   }
   private shoot(grip: Hold) {
     const g = this.gun,
@@ -1105,7 +1105,7 @@ export class Fighter {
       this.noise('boom', p[0], p[2]);
       this.v.jolt(0.14 / (1 + far * 1.4));
     });
-    for (const s of this.works.crush(p[0], p[2], 0.42 * size, 6e6))
+    for (const s of this.works.crush(p[0], p[2], 4.2 * M * size, 6e6))
       this.shots.impact([s.x, s.foot + 0.04, s.y], [0, 1, 0], 'stone', 6);
     const near = blastAt(far / M, 7 * size);
     if (near > 0.05) {
@@ -1184,11 +1184,11 @@ export class Fighter {
       ].slice(-5);
       for (let i = 0; i < n; i++)
         this.later(i * 0.09, () => {
-          const y = this.v.yRoad(f.x, f.y) + 0.13,
+          const y = this.v.yRoad(f.x, f.y) + 1.3 * M,
             to: V3 = [
-              b.x + (Math.random() - 0.5) * 0.5,
-              b.y + 0.02 + Math.random() * 0.2,
-              b.z + (Math.random() - 0.5) * 0.5,
+              b.x + (Math.random() - 5 * M) * 0.5,
+              b.y + 0.2 * M + Math.random() * 2 * M,
+              b.z + (Math.random() - 5 * M) * 0.5,
             ],
             o: V3 = [f.x, y, f.y],
             l = Math.hypot(to[0] - o[0], to[1] - o[1], to[2] - o[2]),
@@ -1373,48 +1373,48 @@ export class Fighter {
       const pace = Math.min(1, f.v * 2.2),
         bob = f.aloft || f.climb ? 0 : pace * (1 - q * 0.75),
         lean = mix(w.lean, f.lean, k),
-        up = Math.abs(Math.cos(f.p)) * bob * (f.low === 2 ? 0.0012 : 0.0032),
-        go = Math.sin(f.p) * bob * 0.0013;
+        up = Math.abs(Math.cos(f.p)) * bob * (f.low === 2 ? 0.012 * M : 0.032 * M),
+        go = Math.sin(f.p) * bob * 0.013 * M;
       e.set(
-        x + sx * (go + lean * 0.045),
-        y + mix(w.eye, f.eye, k) + mix(w.dip, f.dip, k) - up - Math.abs(lean) * 0.007,
-        z + sz * (go + lean * 0.045),
+        x + sx * (go + lean * 0.45 * M),
+        y + mix(w.eye, f.eye, k) + mix(w.dip, f.dip, k) - up - Math.abs(lean) * 0.07 * M,
+        z + sz * (go + lean * 0.45 * M),
       );
       roll =
         -lean * 0.15 +
         Math.sin(f.p) * bob * 0.004 +
         (f.climb ? Math.sin((f.climb.t / f.climb.long) * Math.PI) * 0.07 : 0);
-      wide = this.glass ? 8 : mix(72 + (f.v > 0.42 ? 5 : 0), s.view, q * q * (3 - 2 * q));
+      wide = this.glass ? 8 : mix(72 + (f.v > 4.2 * M ? 5 : 0), s.view, q * q * (3 - 2 * q));
     } else if (f) {
-      const far = this.back(x, y + f.eye + 0.05, z, d, 0.5 - q * 0.22);
-      e.set(x - d[0] * far + sx * 0.065, y + f.eye + 0.05 - d[1] * far, z - d[2] * far + sz * 0.065);
+      const far = this.back(x, y + f.eye + 0.5 * M, z, d, 5 * M - q * 2.2 * M);
+      e.set(x - d[0] * far + sx * 0.65 * M, y + f.eye + 0.5 * M - d[1] * far, z - d[2] * far + sz * 0.65 * M);
       wide = 62 - q * 18;
     } else if (this.hull) {
       const h = this.hull,
         c = Math.sin(h.top),
         v = Math.cos(h.top);
       if (seat) {
-        e.set(x + c * 0.1 - v * 0.05, y + 0.25, z + v * 0.1 + c * 0.05);
+        e.set(x + c * 1 * M - v * 0.5 * M, y + 2.5 * M, z + v * 1 * M + c * 0.5 * M);
         wide = mix(46, s.view, q);
         roll = -h.roll * 0.5;
       } else {
-        const far = this.back(x, y + 0.42, z, d, 1.15 - q * 0.3);
-        e.set(x - d[0] * far, y + 0.42 - d[1] * far, z - d[2] * far);
+        const far = this.back(x, y + 4.2 * M, z, d, 11.5 * M - q * 3 * M);
+        e.set(x - d[0] * far, y + 4.2 * M - d[1] * far, z - d[2] * far);
         wide = 58 - q * 28;
       }
     } else {
       const c = this.copter!;
       if (seat) {
-        e.set(x + Math.sin(c.a) * 0.21, y + 0.075, z + Math.cos(c.a) * 0.21);
+        e.set(x + Math.sin(c.a) * 2.1 * M, y + 0.75 * M, z + Math.cos(c.a) * 2.1 * M);
         roll = -c.roll;
         wide = mix(64, s.view, q);
       } else {
-        const far = this.back(x, y + 0.42, z, d, 1.5);
-        e.set(x - d[0] * far, y + 0.42 - d[1] * far, z - d[2] * far);
+        const far = this.back(x, y + 4.2 * M, z, d, 15 * M);
+        e.set(x - d[0] * far, y + 4.2 * M - d[1] * far, z - d[2] * far);
         wide = 64 - q * 30;
       }
     }
-    const g = this.v.yAt(e.x, e.z) + (f?.low === 2 ? 0.022 : 0.03);
+    const g = this.v.yAt(e.x, e.z) + (f?.low === 2 ? 0.22 * M : 0.3 * M);
     if (e.y < g) e.y = g;
     cam.aspect = innerWidth / innerHeight;
     const want = wide * (cam.aspect < 1 && wide > 30 ? 1.2 : 1);
@@ -1429,8 +1429,8 @@ export class Fighter {
   }
   /** How far back the camera can go without entering anything. */
   private back(x: number, y: number, z: number, d: V3, far: number) {
-    const h = this.look([x, y, z], [-d[0], -d[1], -d[2]], far + 0.04, true);
-    return Math.max(0.1, Math.min(far, h.t - 0.04));
+    const h = this.look([x, y, z], [-d[0], -d[1], -d[2]], far + 0.4 * M, true);
+    return Math.max(1 * M, Math.min(far, h.t - 0.4 * M));
   }
   /** Hands and weapon in front of the eye: they lag behind the head, come up to aim, drop to run. */
   private shown = { run: 0, away: 0, x: 0, y: 0 };
@@ -1442,10 +1442,10 @@ export class Fighter {
       q = this.aiming * this.aiming * (3 - 2 * this.aiming),
       hip = 1 - q,
       l = this.shown,
-      run = f.v > 0.4 && !q && !f.low ? 1 : 0,
+      run = f.v > 4 * M && !q && !f.low ? 1 : 0,
       away = f.climb || this.cook || this.job ? 1 : g.drawing ? Math.min(1, g.drawing * 2.4) : 0,
       load = g.loading ? Math.sin(Math.min(1, g.done * 1.12) * Math.PI) ** 0.6 : 0,
-      bob = Math.min(1, f.v * 3) * (f.aloft ? 0 : 1) * mix(1, 0.12, q),
+      bob = Math.min(1, (f.v / M) * 0.3) * (f.aloft ? 0 : 1) * mix(1, 0.12, q),
       hit = this.job?.k === 'melee' ? Math.sin(Math.min(1, this.job.t / this.job.long) * Math.PI) : 0;
     l.run += (run - l.run) * ease(dt, 7);
     l.away += ((hit ? 0 : away) - l.away) * ease(dt, 11);
@@ -1457,19 +1457,19 @@ export class Fighter {
     w.g.quaternion.copy(cam.quaternion);
     w.g.rotateY(Math.PI);
     const pistol = w.model === 'pistol',
-      side = pistol ? 0.006 : w.model === 'tube' ? 0.003 : 0.0105,
-      down = pistol ? 0.006 : w.model === 'tube' ? 0.0035 : 0.0086;
+      side = pistol ? 0.06 * M : w.model === 'tube' ? 0.03 * M : 0.105 * M,
+      down = pistol ? 0.06 * M : w.model === 'tube' ? 0.035 * M : 0.086 * M;
     this.v3.set(
-      -side * hip + Math.sin(f.p) * 0.0009 * bob + l.x * 0.0022 * hip - l.run * 0.003,
+      -side * hip + Math.sin(f.p) * 0.009 * M * bob + l.x * 0.022 * M * hip - l.run * 0.03 * M,
       -down * hip -
-        Math.abs(Math.cos(f.p)) * 0.0011 * bob +
-        l.y * 0.0016 * hip -
-        l.away * 0.024 -
-        load * 0.0035 -
-        l.run * 0.003,
-      (w.model === 'mg' ? 0.004 : 0.006) * hip -
-        g.jolt * (w.model === 'pistol' ? 0.0012 : 0.0026) * (1 - q * 0.45) +
-        hit * 0.022,
+        Math.abs(Math.cos(f.p)) * 0.011 * M * bob +
+        l.y * 0.016 * M * hip -
+        l.away * 0.24 * M -
+        load * 0.035 * M -
+        l.run * 0.03 * M,
+      (w.model === 'mg' ? 0.04 * M : 0.06 * M) * hip -
+        g.jolt * (w.model === 'pistol' ? 0.012 * M : 0.026 * M) * (1 - q * 0.45) +
+        hit * 0.22 * M,
     );
     this.v3.applyQuaternion(w.g.quaternion);
     w.g.position.copy(cam.position).add(this.v3);
@@ -1573,10 +1573,10 @@ export class Fighter {
   pose(): Pose | null {
     const f = this.foot;
     if (!f) return null;
-    if (f.low === 2) return prone(f.v > 0.015 ? f.p * 0.8 : 0);
-    if (f.low === 1 && f.v < 0.03) return kneel(1, this.gun.jolt);
-    if (f.v > 0.38) return gait(f.p, 1.8);
-    return march(f.p, Math.min(1, f.v / 0.25), this.aiming > 0.4 || this.gun.jolt > 0 ? 1 : 0.4);
+    if (f.low === 2) return prone(f.v > 0.15 * M ? f.p * 0.8 : 0);
+    if (f.low === 1 && f.v < 0.3 * M) return kneel(1, this.gun.jolt);
+    if (f.v > 3.8 * M) return gait(f.p, 1.8);
+    return march(f.p, Math.min(1, f.v / (2.5 * M)), this.aiming > 0.4 || this.gun.jolt > 0 ? 1 : 0.4);
   }
   dispose() {
     this.tell({ off: true });

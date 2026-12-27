@@ -21,6 +21,37 @@ export interface Shape {
   /** Height of the floor it was drawn on. */
   y?: number;
 }
+/** The triangles of a building on their own, with whatever is fixed to its walls (`trim`, placed on the map). */
+export function lifted(q: Shape, trim?: T.BufferGeometry | null): Shape {
+  const g = new T.BufferGeometry(),
+    ix = q.geo.index,
+    n = (q.to - q.from) * 3,
+    // The building may be drawn in a frame of its own: the trimmings follow.
+    more = trim ? trim.clone() : null,
+    extra = more?.getAttribute('position').count ?? 0;
+  if (more && q.at) more.applyMatrix4(q.at.clone().invert());
+  for (const [name, k] of [
+    ['position', 3],
+    ['normal', 3],
+    ['color', 3],
+    ['glow', 1],
+    ['win', 3],
+  ] as const) {
+    const a = q.geo.getAttribute(name),
+      b = more?.getAttribute(name),
+      out = new Float32Array((n + extra) * k);
+    if (a)
+      for (let i = 0; i < n; i++) {
+        const v = q.from * 3 + i,
+          at = (ix ? ix.getX(v) : v) * k;
+        for (let j = 0; j < k; j++) out[i * k + j] = a.array[at + j];
+      }
+    if (b) out.set(b.array as Float32Array, n * k);
+    g.setAttribute(name, new T.BufferAttribute(out, k));
+  }
+  more?.dispose();
+  return { ...q, geo: g, from: 0, to: (n + extra) / 3 };
+}
 /** Sill and lintel of a painted window, as shares of its floor (see WINDOWS in view.ts). */
 export const SILL = 0.24,
   LINTEL = 0.8;

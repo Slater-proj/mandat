@@ -1,6 +1,6 @@
 /**
  * Fifty tons on two tracks: an engine, grip, a hull that sways on its springs and a turret that has to be set moving
- * and stopped. Pure calculation in kilograms, newtons, metres and seconds; places in cells of ten metres.
+ * and stopped. Pure calculation in kilograms, newtons, metres and seconds; places in cells.
  */
 import { G, M } from './ballistics.ts';
 import type { Terrain } from './trooper.ts';

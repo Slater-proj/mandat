@@ -4,7 +4,7 @@
  * in joules, thicknesses in metres.
  */
 /** Cells in a metre, at the height of a man. */
-export const M = 0.1;
+export const M = 1 / 14;
 export const G = 9.81;
 /** Speed of sound, m/s. */
 export const SOUND = 340;

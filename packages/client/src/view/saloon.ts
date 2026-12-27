@@ -1,264 +1,590 @@
-/** The resident's own car, from outside and from the driver's seat. */
+/**
+ * A car seen from the pavement and from its own seats: the same bodywork as in the street (see bodywork.ts), with real
+ * glass, wheels that roll and steer, and a cabin one can sit in. Metres inside, reduced to the scale of the town.
+ */
 import * as T from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Car } from '../drive/car.ts';
-import { Body } from './shop.ts';
+import { KMH, METRES } from '../drive/scale.ts';
+import { crest, type Shape, unwheeled, wheel } from './bodywork.ts';
+import { type CarKind, shapeOf, sketch } from './fleet.ts';
+import { CARS } from './gaits.ts';
+import { uni } from './look.ts';
+import { Kit } from './models.ts';
+import { Body, type Stuff } from './shop.ts';
 
-const COLOURS = ['#9c2a25', '#27517f', '#e6e7e4', '#30343a', '#5b7a5c', '#c9a23b', '#7d858c'],
-  DARK = '#17191c',
-  TRIM = '#26292d',
-  CREAM = '#8d8272';
+/** Metres in one unit of the models of the fleet. */
+const UNIT = METRES * CARS,
+  DARK = '#1b1d20',
+  SOFT = '#2b2e32',
+  TRIM = '#3a3e43',
+  CLOTH = ['#4b4f55', '#7d7060', '#3c4654', '#5b4438'],
+  LINING = '#8f8b83',
+  CHROME = '#c3c8cc';
+/** What the outside is made of, sorted by the colours of the model. */
+type Part = 'paint' | 'trim' | 'glass' | 'lamp' | 'stop';
+interface Bare {
+  parts: Map<Part, T.BufferGeometry>;
+  wheel: T.BufferGeometry[];
+  cabin: T.Group;
+}
+const bodies = new Map<string, Bare>(),
+  paints = new Map<string, T.Material>();
+let mats: { trim: T.Material; glass: T.Material; pane: T.Material; lamp: T.MeshStandardMaterial } | null = null;
+const outside = () =>
+  (mats ??= {
+    trim: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15 }),
+    // From the pavement a windscreen mirrors the sky; from the seat it is hardly there.
+    glass: new T.MeshPhysicalMaterial({
+      color: '#26333b',
+      roughness: 0.04,
+      transparent: true,
+      opacity: 0.5,
+      envMapIntensity: 1.5,
+      depthWrite: false,
+    }),
+    pane: new T.MeshPhysicalMaterial({
+      color: '#a9c0c4',
+      roughness: 0.03,
+      transparent: true,
+      opacity: 0.07,
+      envMapIntensity: 0.5,
+      depthWrite: false,
+      side: T.DoubleSide,
+    }),
+    lamp: new T.MeshStandardMaterial({ color: '#dfe8ec', emissive: '#fff0d0', emissiveIntensity: 0.1, roughness: 0.1 }),
+  });
+function paint(c: string) {
+  let m = paints.get(c);
+  if (!m)
+    paints.set(
+      c,
+      (m = new T.MeshPhysicalMaterial({
+        color: c,
+        roughness: 0.36,
+        metalness: 0.25,
+        clearcoat: 1,
+        clearcoatRoughness: 0.06,
+      })),
+    );
+  return m;
+}
+const geo = (p: number[], n: number[], c: number[]) => {
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+  g.setAttribute('normal', new T.Float32BufferAttribute(n, 3));
+  g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+  return g;
+};
+const GLASS = new T.Color('#1d2831');
+/** Cuts the model of the fleet into what is painted, what is glazed and what shines. */
+function parts(k: Kit) {
+  const l = new Map<Part, [number[], number[], number[]]>();
+  for (let i = 0; i < k.g.length; i += 3) {
+    const [r, g, b] = [k.c[i * 3], k.c[i * 3 + 1], k.c[i * 3 + 2]],
+      what: Part =
+        k.g[i] > 0
+          ? r > g * 2
+            ? 'stop'
+            : 'lamp'
+          : Math.abs(r - GLASS.r) + Math.abs(g - GLASS.g) + Math.abs(b - GLASS.b) < 0.004
+            ? 'glass'
+            : r > 0.98 && g > 0.98 && b > 0.98
+              ? 'paint'
+              : 'trim';
+    let q = l.get(what);
+    if (!q) l.set(what, (q = [[], [], []]));
+    for (const [n, from] of [k.p, k.n, k.c].entries()) for (let j = i * 3; j < i * 3 + 9; j++) q[n].push(from[j]);
+  }
+  return new Map([...l].map(([w, [p, n, c]]) => [w, geo(p, n, c)]));
+}
+function bare(kind: CarKind): Bare {
+  let b = bodies.get(kind);
+  if (b) return b;
+  const k = new Kit(),
+    s = shapeOf(kind);
+  unwheeled(() => sketch(k, kind, true));
+  b = {
+    parts: parts(k),
+    wheel: [-1, 1].map((q) => {
+      const w = new Kit();
+      wheel(w, q * 0.0001, 0, s.r ?? 0.0245);
+      return geo(w.p, w.n, w.c).translate(0, -(s.r ?? 0.0245), 0);
+    }),
+    cabin: cabin(kind),
+  };
+  bodies.set(kind, b);
+  return b;
+}
+/** The room inside, in metres: where the driver looks from, the wheel, the edges of the glass. */
+export function roomOf(s: Shape) {
+  const [t0, t1, top] = s.roof.map((v) => v * UNIT),
+    [b0, b1] = [s.glass[0][0], s.glass[s.glass.length - 1][0]].map((v) => v * UNIT),
+    half = (s.half ?? 0.063) * UNIT,
+    belt = Math.min(crest(s.body, s.glass[0][0]), crest(s.body, b1 / UNIT)) * UNIT,
+    z = Math.min(t1 - 0.36, b1 - 1.12),
+    y = Math.max(belt + 0.2, top - 0.29);
+  return { t0, t1, top, b0, b1, half, belt, eye: [half * 0.4, y, z] as const, dash: Math.min(belt + 0.03, y - 0.21) };
+}
+type P3 = [number, number, number];
+function cabin(kind: CarKind): T.Group {
+  const s = shapeOf(kind),
+    { t0, t1, top, b0, b1, half, belt, eye, dash } = roomOf(s),
+    [ex, ey, ez] = eye,
+    cloth = CLOTH[kind.length % CLOTH.length],
+    b = new Body(),
+    // Padding: edges as round as foam makes them.
+    pad = (
+      k: Stuff,
+      x: number,
+      y: number,
+      z: number,
+      w: number,
+      h: number,
+      d: number,
+      r: number,
+      c: string,
+      rx = 0,
+    ) => {
+      const g = new RoundedBoxGeometry(w, h, d, 5, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+      if (rx) g.rotateX(rx);
+      b.add(k, g.translate(x, y, z), c);
+    },
+    face = ez + 0.7,
+    wide = half * 1.76,
+    door = half * 0.9;
+  // --- Floor, bulkhead, dashboard: one moulding, drawn from the side ---
+  b.box('matte', 0, 0.2, (b1 + b0) / 2, half * 1.7, 0.04, b1 - b0, '#17181a');
+  b.slab('matte', profile(face, b1, dash), wide, SOFT, 0, 0.012);
+  // A paler band under the soft top, and a fine line of metal on it.
+  pad('matte', 0, dash - 0.125, face - 0.004, wide - 0.05, 0.085, 0.03, 0.012, TRIM);
+  b.box('steel', 0, dash - 0.17, face - 0.016, wide - 0.08, 0.006, 0.012, CHROME);
+  for (const x of [-half * 0.76, -0.155, 0.155, half * 0.76]) {
+    b.add('steel', new T.TorusGeometry(0.043, 0.005, 10, 32).translate(x, dash - 0.125, face - 0.02), CHROME);
+    b.rod('matte', [x, dash - 0.125, face - 0.012], [x, dash - 0.125, face - 0.022], 0.04, '#0d0e0f', 0.04, 30);
+    for (let i = -2; i <= 2; i++)
+      b.box(
+        'matte',
+        x,
+        dash - 0.127 + i * 0.0145,
+        face - 0.026,
+        0.078 * Math.sqrt(1 - (i / 3) ** 2),
+        0.004,
+        0.012,
+        TRIM,
+        0.25,
+      );
+  }
+  // Glovebox, on the side of the passenger, and the seam of the airbag above.
+  b.box('matte', -half * 0.48, dash - 0.36, face + 0.012, 0.46, 0.15, 0.016, '#2f3236', 0.1);
+  b.box('steel', -half * 0.48, dash - 0.232, face - 0.003, 0.09, 0.012, 0.01, CHROME, 0.1);
+  // Hood over the dials.
+  pad('matte', ex, dash + 0.022, face + 0.075, 0.42, 0.04, 0.29, 0.019, DARK, -0.06);
+  for (const q of [-1, 1]) pad('matte', ex + q * 0.195, dash - 0.045, face + 0.06, 0.03, 0.14, 0.2, 0.012, DARK);
+  // --- Between the seats ---
+  const back = ez - 0.32;
+  b.slab(
+    'matte',
+    [
+      [face + 0.12, 0.24],
+      [face + 0.05, dash - 0.24],
+      [face - 0.04, dash - 0.27],
+      [face - 0.2, 0.56],
+      [back, 0.6],
+      [back, 0.24],
+    ],
+    0.2,
+    TRIM,
+    0,
+    0.012,
+  );
+  for (let i = 0; i < 3; i++) {
+    const x = (i - 1) * 0.062;
+    b.rod('matte', [x, dash - 0.248, face - 0.02], [x, dash - 0.252, face - 0.045], 0.021, DARK, 0.019, 26).add(
+      'steel',
+      new T.TorusGeometry(0.021, 0.0018, 8, 28).translate(x, dash - 0.249, face - 0.024),
+      CHROME,
+    );
+  }
+  const lever: P3 = [0, 0.58, face - 0.33];
+  b.add('matte', new T.ConeGeometry(0.048, 0.07, 24).translate(lever[0], lever[1] + 0.03, lever[2]), '#141516')
+    .rod('steel', [0, 0.62, lever[2]], [0, 0.72, lever[2] - 0.02], 0.007, CHROME)
+    .add(
+      'matte',
+      new T.SphereGeometry(0.024, 22, 16).scale(1, 1.25, 1.05).translate(0, 0.735, lever[2] - 0.024),
+      '#101112',
+    );
+  for (const z of [lever[2] - 0.13, lever[2] - 0.23])
+    b.rod('matte', [0, 0.598, z], [0, 0.603, z], 0.04, '#0b0c0d', 0.04, 28).add(
+      'steel',
+      new T.TorusGeometry(0.041, 0.0028, 8, 30).rotateX(Math.PI / 2).translate(0, 0.604, z),
+      CHROME,
+    );
+  // Pedals.
+  for (const [x, w] of [
+    [ex - 0.1, 0.045],
+    [ex + 0.02, 0.07],
+  ])
+    b.box('rubber', x, 0.3, face + 0.26, w, 0.1, 0.012, '#111213', 0.5).rod(
+      'steel',
+      [x, 0.37, face + 0.27],
+      [x, 0.55, face + 0.36],
+      0.006,
+      '#7e858a',
+    );
+  // --- Seats ---
+  const seat = (x: number, z: number, w: number, tall: number) => {
+    const y = ey - 0.72;
+    pad('matte', x, y - 0.02, z + 0.2, w * 0.66, 0.13, 0.52, 0.05, cloth, -0.1);
+    pad('matte', x, y + 0.3, z - 0.1, w * 0.62, 0.62, 0.12, 0.05, cloth, -0.2);
+    for (const q of [-1, 1]) {
+      pad('matte', x + q * w * 0.4, y + 0.0, z + 0.18, w * 0.17, 0.17, 0.5, 0.05, SOFT, -0.1);
+      pad('matte', x + q * w * 0.38, y + 0.26, z - 0.07, w * 0.17, 0.5, 0.17, 0.05, SOFT, -0.2);
+    }
+    // Two seams across the back rest.
+    for (const h of [0.16, 0.34]) b.box('matte', x, y + h, z - 0.035 - h * 0.19, w * 0.56, 0.004, 0.012, SOFT, -0.2);
+    pad('matte', x, y + 0.12, z - 0.16, w * 0.8, 0.66, 0.05, 0.024, DARK, -0.2);
+    if (tall < y + 0.6) return;
+    const h = Math.min(tall, y + 0.78);
+    for (const q of [-1, 1])
+      b.rod('steel', [x + q * 0.05, y + 0.56, z - 0.175], [x + q * 0.05, h, z - 0.2], 0.006, CHROME);
+    pad('matte', x, h, z - 0.2, 0.25, 0.17, 0.09, 0.04, cloth, -0.12);
+  };
+  for (const q of [-1, 1]) seat(q * ex, ez, 0.52, top - 0.16);
+  if (t0 < -0.85) {
+    // Behind: a bench for three and its shelf.
+    const z = Math.max(b0 + 0.42, ez - 0.92),
+      y = ey - 0.72;
+    pad('matte', 0, y, z + 0.2, half * 1.5, 0.15, 0.48, 0.06, cloth, -0.08);
+    pad('matte', 0, y + 0.3, z - 0.1, half * 1.46, 0.6, 0.14, 0.06, cloth, -0.24);
+    for (const q of [-1, 1]) pad('matte', q * half * 0.46, y + 0.65, z - 0.2, 0.24, 0.13, 0.08, 0.035, cloth, -0.15);
+    if (z - 0.2 > b0 + 0.05) b.box('matte', 0, belt - 0.05, (z - 0.2 + b0) / 2, half * 1.6, 0.025, z - 0.2 - b0, DARK);
+  } else b.box('matte', 0, 0.24, b0 + 0.06, half * 1.7, belt - 0.24, 0.04, DARK);
+  // --- Doors, glass sills, pillars, lining ---
+  for (const q of [-1, 1]) {
+    const x = q * door,
+      to = b0 + 0.1,
+      from = face + 0.25,
+      mid = (from + to) / 2;
+    b.box('matte', x, 0.24, mid, 0.05, belt - 0.27, from - to, SOFT);
+    pad('matte', x - q * 0.005, belt - 0.025, mid, 0.075, 0.05, from - to, 0.022, DARK);
+    pad('matte', x - q * 0.03, belt - 0.2, ez + 0.32, 0.03, 0.13, 0.72, 0.014, cloth);
+    pad('matte', x - q * 0.055, belt - 0.31, ez + 0.24, 0.085, 0.05, 0.42, 0.022, TRIM);
+    b.box('steel', x - q * 0.035, belt - 0.115, ez + 0.52, 0.016, 0.022, 0.11, CHROME);
+    for (let i = 0; i < 2; i++)
+      b.box('matte', x - q * 0.06, belt - 0.284, ez + 0.36 + i * 0.045, 0.03, 0.007, 0.03, '#0c0d0e');
+    b.rod('matte', [x - q * 0.022, 0.42, ez + 0.52], [x - q * 0.03, 0.42, ez + 0.52], 0.075, '#111213', 0.075, 28);
+    // From the foot of the windscreen over the door to the back.
+    const foot: P3 = [q * half * 0.84, belt - 0.02, b1 - 0.07],
+      brow: P3 = [q * half * 0.68, top - 0.07, t1 - 0.05],
+      nape: P3 = [q * half * 0.67, top - 0.07, t0 + 0.08],
+      heel: P3 = [q * half * 0.8, belt - 0.02, b0 + 0.13],
+      post = t0 + (t1 - t0) * 0.44;
+    b.rod('matte', foot, brow, 0.027, LINING, 0.026, 18)
+      .rod('matte', brow, nape, 0.03, LINING, 0.03, 16)
+      .rod('matte', nape, heel, 0.03, LINING, 0.035, 16);
+    if (post < ez - 0.1)
+      b.rod('matte', [q * half * 0.86, belt - 0.02, post], [q * half * 0.725, top - 0.05, post], 0.036, LINING).rod(
+        'matte',
+        [q * half * 0.79, top - 0.2, post + 0.03],
+        [q * half * 0.84, 0.36, post + 0.06],
+        0.012,
+        '#17181a',
+      );
+    // Handle over the door, visor folded against the roof.
+    b.rod('matte', [q * half * 0.66, top - 0.085, ez + 0.02], [q * half * 0.66, top - 0.085, ez + 0.2], 0.009, TRIM);
+    pad('matte', q * ex, top - 0.062, t1 - 0.075, 0.38, 0.014, 0.13, 0.006, '#a5a198', -0.1);
+  }
+  b.box('matte', 0, top - 0.05, (t0 + t1) / 2, half * 1.42, 0.012, t1 - t0 - 0.02, LINING);
+  pad('matte', 0, top - 0.055, t1 - 0.005, half * 1.4, 0.03, 0.05, 0.012, LINING);
+  // Mirror: glass in a rounded shell, on its foot.
+  const my = top - 0.135;
+  b.rod('matte', [0, top - 0.06, t1 + 0.0], [0, my + 0.02, t1 - 0.03], 0.009, DARK);
+  pad('matte', 0, my, t1 - 0.045, 0.25, 0.068, 0.03, 0.014, DARK, 0.12);
+  b.box('mirror', 0, my - 0.026, t1 - 0.0625, 0.232, 0.052, 0.002, '#dfe7ea', 0.12);
+  // Frame of the screen.
+  b.box('matte', 0, dash - 0.03, face + 0.004, 0.29, 0.172, 0.014, '#0a0b0c', 0.1);
+  const g = b.build(false);
+  if (typeof document !== 'undefined') {
+    // Dials behind the wheel, and the screen in the middle.
+    const dials = panel(0.33, 0.115, draw(512, 178, cluster)),
+      screen = panel(0.27, 0.15, draw(540, 300, chart));
+    dials.position.set(ex, dash - 0.052, face - 0.002);
+    dials.rotation.x = 0.2;
+    screen.position.set(0, dash + 0.056, face - 0.0095);
+    screen.rotation.x = 0.1;
+    g.add(dials, screen);
+  }
+  return g;
+}
+/** Side view of the dashboard: flat under the windscreen, round towards the driver, hollow above the knees. */
+function profile(face: number, far: number, y: number): [number, number][] {
+  const l: [number, number][] = [
+    [far - 0.03, y - 0.55],
+    [far - 0.03, y - 0.03],
+    [far - 0.12, y],
+    [face + 0.09, y],
+  ];
+  for (let i = 1; i <= 7; i++) {
+    const a = (i / 7) * (Math.PI / 2);
+    l.push([face + 0.09 - Math.sin(a) * 0.075, y - 0.07 + Math.cos(a) * 0.07]);
+  }
+  l.push([face + 0.02, y - 0.17], [face + 0.05, y - 0.2], [face + 0.05, y - 0.36], [face + 0.16, y - 0.5]);
+  return l;
+}
+/** A lit surface facing the driver. */
+function panel(w: number, h: number, map: T.Texture) {
+  return new T.Mesh(new T.PlaneGeometry(w, h).rotateY(Math.PI), new T.MeshBasicMaterial({ map, toneMapped: false }));
+}
+const sheets = new Map<unknown, T.Texture>();
+function draw(w: number, h: number, by: (c: CanvasRenderingContext2D, w: number, h: number) => void) {
+  let t = sheets.get(by);
+  if (t) return t;
+  const e = document.createElement('canvas');
+  e.width = w;
+  e.height = h;
+  by(e.getContext('2d')!, w, h);
+  t = new T.CanvasTexture(e);
+  t.colorSpace = T.SRGBColorSpace;
+  t.anisotropy = 8;
+  sheets.set(by, t);
+  return t;
+}
+/** Where the needles turn on the dials, as shares of the panel, and the arc they sweep. */
+const DIAL = [0.235, 0.765],
+  SWEEP: [number, number] = [2.25, -2.25];
+function cluster(c: CanvasRenderingContext2D, w: number, h: number) {
+  c.fillStyle = '#07090b';
+  c.fillRect(0, 0, w, h);
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  for (const [i, x] of DIAL.entries()) {
+    const X = x * w,
+      Y = h * 0.52,
+      R = h * 0.44,
+      n = i ? 8 : 10;
+    const g = c.createRadialGradient(X, Y, R * 0.2, X, Y, R);
+    g.addColorStop(0, '#12171b');
+    g.addColorStop(1, '#0a0d10');
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(X, Y, R, 0, 7);
+    c.fill();
+    c.strokeStyle = '#3d474e';
+    c.lineWidth = 2;
+    c.stroke();
+    for (let k = 0; k <= n * 2; k++) {
+      const a = SWEEP[0] + ((SWEEP[1] - SWEEP[0]) * k) / (n * 2),
+        [s, q] = [-Math.sin(a), -Math.cos(a)],
+        big = k % 2 === 0;
+      c.strokeStyle = i && k > n * 1.6 ? '#ff5340' : '#e8eef0';
+      c.lineWidth = big ? 2.4 : 1.2;
+      c.beginPath();
+      c.moveTo(X + s * R * 0.94, Y + q * R * 0.94);
+      c.lineTo(X + s * R * (big ? 0.82 : 0.88), Y + q * R * (big ? 0.82 : 0.88));
+      c.stroke();
+      if (!big) continue;
+      c.fillStyle = '#e8eef0';
+      c.font = `600 ${i ? 14 : 12}px system-ui, sans-serif`;
+      c.fillText(String(i ? k / 2 : k * 10), X + s * R * 0.67, Y + q * R * 0.67);
+    }
+    c.fillStyle = '#90a0a8';
+    c.font = '500 10px system-ui, sans-serif';
+    c.fillText(i ? 'x1000' : 'km/h', X, Y + R * 0.52);
+  }
+  c.fillStyle = '#59c08a';
+  c.fillRect(w * 0.462, h * 0.74, w * 0.052, 5);
+  c.strokeStyle = '#33404a';
+  c.strokeRect(w * 0.462, h * 0.74, w * 0.076, 5);
+}
+/** A town map that belongs to no real place. */
+function chart(c: CanvasRenderingContext2D, w: number, h: number) {
+  c.fillStyle = '#dfe5df';
+  c.fillRect(0, 0, w, h);
+  c.fillStyle = '#bcd8b4';
+  c.fillRect(w * 0.62, h * 0.05, w * 0.3, h * 0.34);
+  c.strokeStyle = '#a7cbe0';
+  c.lineWidth = 34;
+  c.beginPath();
+  c.moveTo(-10, h * 0.86);
+  c.bezierCurveTo(w * 0.3, h * 0.6, w * 0.5, h * 1.02, w + 10, h * 0.66);
+  c.stroke();
+  for (const [wide, tone] of [
+    [13, '#b9bfc0'],
+    [10, '#ffffff'],
+  ] as const) {
+    c.strokeStyle = tone;
+    c.lineWidth = wide;
+    c.beginPath();
+    for (const x of [0.12, 0.33, 0.56, 0.8]) {
+      c.moveTo(w * x, 0);
+      c.lineTo(w * (x + 0.03), h);
+    }
+    for (const y of [0.16, 0.44, 0.72]) {
+      c.moveTo(0, h * y);
+      c.lineTo(w, h * (y - 0.05));
+    }
+    c.stroke();
+  }
+  c.strokeStyle = '#2f7fd8';
+  c.lineWidth = 9;
+  c.lineJoin = 'round';
+  c.beginPath();
+  c.moveTo(w * 0.355, h);
+  c.lineTo(w * 0.342, h * 0.42);
+  c.lineTo(w * 0.57, h * 0.405);
+  c.lineTo(w * 0.562, 0);
+  c.stroke();
+  c.fillStyle = '#1b5fb4';
+  c.beginPath();
+  c.moveTo(w * 0.35, h * 0.55);
+  c.lineTo(w * 0.375, h * 0.67);
+  c.lineTo(w * 0.35, h * 0.64);
+  c.lineTo(w * 0.325, h * 0.67);
+  c.fill();
+  c.fillStyle = 'rgba(16,20,24,.86)';
+  c.fillRect(0, 0, w, 34);
+}
 export class Saloon {
   readonly group = new T.Group();
   private front: T.Group[] = [];
   private wheels: T.Object3D[] = [];
-  private helm: T.Object3D;
-  private needle: T.Object3D;
-  private big = new T.Group();
-  /** Simple hands on the wheel, until the driver has a real body. */
-  private fists: T.Object3D;
+  private helm = new T.Group();
+  private needles: T.Object3D[] = [];
   private stop: T.MeshStandardMaterial;
   private roll = 0;
-  constructor(id: number) {
-    const c = COLOURS[id % COLOURS.length],
-      // Drawn ten times too large, then reduced, so that the edges stay round.
-      big = this.big,
-      b = new Body();
-    // Lower body, with its waistline, then the pillars and the roof: the cabin is really hollow.
-    b.slab(
-      'paint',
-      [
-        [0.52, 0.24],
-        [0.52, 0.77],
-        [1.2, 0.66],
-        [1.4, 0.5],
-        [1.41, 0.24],
-      ],
-      1.3,
-      c,
-      0,
-      0.045,
-    )
-      .slab(
-        'paint',
-        [
-          [-1.38, 0.24],
-          [-1.42, 0.5],
-          [-1.36, 0.74],
-          [-1.12, 0.785],
-          [-1.12, 0.24],
-        ],
-        1.3,
-        c,
-        0,
-        0.045,
-      )
-      .box('matte', 0, 0.14, 0, 1.18, 0.14, 2.56, DARK)
-      .slab(
-        'paint',
-        [
-          [-0.86, 1.2],
-          [-0.72, 1.25],
-          [0.02, 1.25],
-          [0.14, 1.2],
-        ],
-        1.06,
-        c,
-        0,
-        0.02,
-      );
-    for (const s of [-1, 1]) {
-      b.slab(
-        'paint',
-        [
-          [-1.2, 0.24],
-          [-1.2, 0.785],
-          [-0.7, 0.79],
-          [0.6, 0.77],
-          [0.6, 0.24],
-        ],
-        0.07,
-        c,
-        s * 0.614,
-        0.02,
-      );
-      b.rod('paint', [s * 0.6, 0.77, 0.66], [s * 0.5, 1.215, 0.12], 0.032, c)
-        .rod('paint', [s * 0.6, 0.78, -1.14], [s * 0.5, 1.215, -0.83], 0.05, c)
-        .rod('matte', [s * 0.615, 0.78, -0.3], [s * 0.52, 1.215, -0.34], 0.032, DARK)
-        .rod('steel', [s * 0.625, 0.79, 0.62], [s * 0.625, 0.79, -1.1], 0.012, '#c3c8cc')
-        .box('matte', s * 0.655, 0.27, 0, 0.02, 0.07, 1.6, DARK)
-        .box('steel', s * 0.664, 0.66, 0.02, 0.018, 0.025, 0.15, '#c3c8cc')
-        .box('steel', s * 0.664, 0.66, -0.72, 0.018, 0.025, 0.15, '#c3c8cc')
-        .box('matte', s * 0.654, 0.32, 0.4, 0.004, 0.44, 0.012, DARK)
-        .box('matte', s * 0.654, 0.32, -0.33, 0.004, 0.44, 0.012, DARK)
-        .box('paint', s * 0.7, 0.8, 0.5, 0.13, 0.09, 0.07, c)
-        .box('glass', s * 0.7, 0.81, 0.463, 0.11, 0.07, 0.006, '#dfe8ec')
-        .box('lamp', s * 0.48, 0.5, 1.37, 0.27, 0.1, 0.05, '#fdf6e4', -0.25)
-        .box('lamp', s * 0.52, 0.5, 1.405, 0.1, 0.03, 0.03, '#ffb85c')
-        // Side windows.
-        .add(
-          'glass',
-          pane([s * 0.605, 0.79, 0.58], [s * 0.605, 0.79, -0.28], [s * 0.515, 1.2, -0.32], [s * 0.515, 1.2, 0.12]),
-          '#30444c',
-        )
-        .add(
-          'glass',
-          pane([s * 0.605, 0.79, -0.32], [s * 0.6, 0.79, -1.06], [s * 0.515, 1.2, -0.82], [s * 0.515, 1.2, -0.36]),
-          '#30444c',
-        );
-      // Wheel arches.
-      for (const z of [0.86, -0.86]) {
-        const g = new T.CylinderGeometry(0.3, 0.3, 0.05, 26);
-        g.rotateZ(Math.PI / 2);
-        g.translate(s * 0.635, 0.27, z);
-        b.add('matte', g, '#0c0d0e');
-      }
-    }
-    b.add('glass', pane([-0.57, 0.775, 0.7], [0.57, 0.775, 0.7], [0.49, 1.215, 0.13], [-0.49, 1.215, 0.13]), '#30444c')
-      .add(
-        'glass',
-        pane([-0.55, 0.785, -1.18], [0.55, 0.785, -1.18], [0.48, 1.215, -0.86], [-0.48, 1.215, -0.86]),
-        '#30444c',
-      )
-      .box('matte', 0, 0.42, 1.4, 0.62, 0.11, 0.05, DARK)
-      .box('steel', 0, 0.55, 1.4, 0.13, 0.05, 0.04, '#d0d4d8')
-      .box('matte', 0, 0.22, 1.39, 1.2, 0.11, 0.08, TRIM)
-      .box('matte', 0, 0.22, -1.39, 1.2, 0.13, 0.08, TRIM)
-      .box('matte', 0, 0.28, 1.435, 0.36, 0.075, 0.01, '#f2f3ee')
-      .box('matte', 0, 0.46, -1.425, 0.36, 0.075, 0.01, '#f2f3ee')
-      .rod('steel', [0.4, 0.18, -1.38], [0.4, 0.18, -1.46], 0.034, '#8a8f94');
-    // Inside: floor, dashboard, dials, seats, mirror.
-    b.box('matte', 0, 0.8, 0.52, 1.1, 0.07, 0.36, TRIM, 0.05)
-      .box('matte', 0, 0.68, 0.42, 1.1, 0.15, 0.2, '#33363b')
-      .box('matte', 0, 0.63, 0.2, 0.15, 0.13, 0.5, TRIM)
-      .box('matte', 0.28, 0.855, 0.37, 0.3, 0.06, 0.12, DARK)
-      .box('lamp', 0, 0.735, 0.314, 0.17, 0.1, 0.006, '#2d5a78')
-      .rod('steel', [0, 0.75, 0.1], [0, 0.86, 0.06], 0.012, '#9aa0a5')
-      .rod('matte', [0, 0.85, 0.065], [0, 0.89, 0.05], 0.027, DARK)
-      .box('matte', 0, 1.13, 0.17, 0.22, 0.06, 0.02, DARK)
-      .box('steel', 0, 1.137, 0.158, 0.2, 0.046, 0.006, '#cfd8de');
-    for (const x of [0.28, 0.21, 0.35])
-      if (x !== 0.28) b.rod('lamp', [x, 0.888, 0.309], [x, 0.888, 0.306], 0.026, '#dfe6ea');
-    for (const [x, z] of [
-      [-0.28, -0.32],
-      [0.28, -0.32],
-      [0, -0.95],
-    ])
-      b.box('matte', x, 0.4, z + 0.02, x ? 0.4 : 1.0, 0.16, 0.42, CREAM).box(
-        'matte',
-        x,
-        0.52,
-        z - 0.2,
-        x ? 0.4 : 1.0,
-        0.6,
-        0.13,
-        CREAM,
-        -0.14,
-      );
-    for (const x of [-0.28, 0.28]) b.box('matte', x, 1.1, -0.57, 0.2, 0.11, 0.07, CREAM);
-    big.add(b.build());
-    // Steering wheel, on the left: +x faces the driver's left hand, because the car looks towards +z.
-    const h = new Body(),
-      rim = new T.TorusGeometry(0.145, 0.0145, 10, 34);
-    h.add('matte', rim, DARK)
-      .box('matte', 0, -0.035, 0, 0.085, 0.07, 0.03, TRIM)
-      .box('matte', 0, -0.012, 0, 0.27, 0.024, 0.014, TRIM)
-      .box('matte', 0, -0.135, 0, 0.024, 0.12, 0.014, TRIM);
-    const own = new Body();
-    for (const s of [-1, 1])
-      own
-        .rod('matte', [s * 0.143, 0.0, -0.01], [s * 0.136, 0.06, -0.012], 0.028, '#c08a66')
-        .rod('matte', [s * 0.143, 0.01, -0.02], [s * 0.19, -0.16, -0.32], 0.032, '#3f5f86', 0.046);
-    this.helm = h.build(false);
-    this.fists = own.build(false);
-    this.helm.add(this.fists);
-    const tilt = new T.Group();
-    tilt.add(this.helm);
-    tilt.position.set(0.28, 0.79, 0.23);
-    tilt.rotation.x = 0.42;
-    this.needle = new Body().box('lamp', 0, 0, 0, 0.004, 0.021, 0.002, '#ff3b1f').build(false);
-    this.needle.position.set(0.35, 0.888, 0.304);
-    // Rear lights brighten under braking.
+  private glass: T.Mesh | null = null;
+  private room = new T.Group();
+  readonly shape: Shape;
+  private inside = false;
+  constructor(
+    readonly kind: CarKind,
+    colour: string,
+  ) {
+    const b = bare(kind),
+      m = outside(),
+      s = (this.shape = shapeOf(kind)),
+      r = s.r ?? 0.0245,
+      shell = new T.Group();
     this.stop = new T.MeshStandardMaterial({
-      color: '#7a1512',
+      color: '#8d1812',
       emissive: '#ff2a18',
-      emissiveIntensity: 0.3,
-      roughness: 0.3,
+      emissiveIntensity: 0.25,
+      roughness: 0.2,
     });
-    for (const s of [-1, 1]) {
-      const m = new T.Mesh(new T.BoxGeometry(0.24, 0.1, 0.04), this.stop);
-      m.position.set(s * 0.49, 0.62, -1.4);
-      big.add(m);
-    }
-    big.add(tilt, this.needle);
-    for (const [s, z] of [
-      [-1, 0.86],
-      [1, 0.86],
-      [-1, -0.86],
-      [1, -0.86],
-    ]) {
-      const w = new Body()
-        .rod('rubber', [-0.09, 0, 0], [0.09, 0, 0], 0.25, '#17181a', undefined, 30)
-        .rod('steel', [-0.094, 0, 0], [0.094, 0, 0], 0.165, '#a7adb2', undefined, 24);
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * 6.283;
-        w.box('matte', s * 0.095, Math.sin(a) * 0.1 - 0.025, Math.cos(a) * 0.1, 0.008, 0.05, 0.05, DARK);
+    for (const [k, g] of b.parts) {
+      const o = new T.Mesh(g, k === 'paint' ? paint(colour) : k === 'stop' ? this.stop : m[k]);
+      o.castShadow = k !== 'glass';
+      o.receiveShadow = true;
+      if (k === 'glass') {
+        o.renderOrder = 2;
+        this.glass = o;
       }
-      const r = w.build(),
-        k = new T.Group();
-      k.add(r);
-      k.position.set(s * 0.59, 0.25, z);
-      big.add(k);
-      this.wheels.push(r);
-      if (z > 0) this.front.push(k);
+      shell.add(o);
     }
-    big.scale.setScalar(0.095);
-    this.group.add(big);
+    for (const z of s.wheels)
+      for (const q of [-1, 1]) {
+        const hub = new T.Group(),
+          o = new T.Mesh(b.wheel[q < 0 ? 0 : 1], m.trim);
+        o.castShadow = true;
+        hub.position.set(q * ((s.half ?? 0.063) - 0.0125), r, z);
+        hub.add(o);
+        shell.add(hub);
+        this.wheels.push(o);
+        if (z > 0) this.front.push(hub);
+      }
+    shell.scale.setScalar(CARS);
+    this.room.scale.setScalar(1 / METRES);
+    this.room.add(b.cabin.clone());
+    this.steering();
+    this.group.add(shell, this.room);
+  }
+  private steering() {
+    const { eye, dash } = roomOf(this.shape),
+      [ex, , ez] = eye,
+      face = ez + 0.7,
+      h = new Body(),
+      column = new T.Group();
+    h.add('matte', new T.TorusGeometry(0.183, 0.0155, 16, 56), '#141517')
+      .box('matte', 0, -0.048, 0.006, 0.12, 0.088, 0.04, '#1c1e21')
+      .box('matte', 0, -0.016, 0.004, 0.35, 0.03, 0.016, '#1c1e21')
+      .box('steel', 0, -0.175, 0.004, 0.032, 0.14, 0.012, '#9fa6ab')
+      .add('steel', new T.TorusGeometry(0.015, 0.0025, 8, 26).translate(0, 0.0, -0.0165), CHROME);
+    for (const q of [-1, 1]) h.box('matte', q * 0.105, -0.01, -0.006, 0.04, 0.018, 0.008, '#0b0c0d');
+    const helm = h.build(false);
+    this.helm.add(helm);
+    column.add(this.helm);
+    column.add(
+      new Body()
+        .rod('matte', [0, 0, 0.02], [0, 0, 0.26], 0.036, '#17181a', 0.045, 20)
+        .rod('matte', [0.03, 0.01, 0.06], [0.15, 0.03, 0.05], 0.007, '#17181a')
+        .rod('matte', [-0.03, 0.01, 0.06], [-0.15, 0.03, 0.05], 0.007, '#17181a')
+        .build(false),
+    );
+    column.position.set(ex, dash - 0.135, face - 0.2);
+    column.rotation.x = 0.42;
+    this.room.add(column);
+    for (const x of DIAL) {
+      const n = new T.Mesh(
+        new T.BoxGeometry(0.0022, 0.04, 0.001).translate(0, 0.016, 0),
+        new T.MeshBasicMaterial({ color: '#ff5a36', toneMapped: false }),
+      );
+      // Seen from behind the wheel, the left of the panel is on the side of +x.
+      n.position.set(ex + (0.5 - x) * 0.33, dash - 0.054, face - 0.007);
+      this.needles.push(n);
+      this.room.add(n);
+    }
+  }
+  /** What the driving needs to know, in cells. */
+  get size() {
+    const z = this.shape.body.map((q) => q[0]),
+      [back, front] = this.shape.wheels;
+    return {
+      long: (Math.max(...z) - Math.min(...z)) * CARS,
+      wide: (this.shape.half ?? 0.063) * 2 * CARS,
+      base: (front - back) * CARS,
+    };
+  }
+  /** Seen from the driver's seat, or from the street. */
+  sit(on: boolean) {
+    if (on === this.inside) return;
+    this.inside = on;
+    if (this.glass) this.glass.material = on ? outside().pane : outside().glass;
   }
   update(c: Pick<Car, 'x' | 'y' | 'z' | 'a' | 'v' | 'pitch' | 'roll' | 'steer'>, dt: number, braking: boolean) {
     const g = this.group;
     g.position.set(c.x, c.y, c.z);
     g.rotation.set(c.pitch, c.a, c.roll, 'YXZ');
-    this.roll += (c.v * dt) / 0.0238;
+    this.roll += (c.v * dt) / ((this.shape.r ?? 0.0245) * CARS);
     for (const w of this.wheels) w.rotation.x = this.roll;
     for (const f of this.front) f.rotation.y = -c.steer;
-    this.helm.rotation.z = c.steer * 4.5;
-    this.needle.rotation.z = 2.2 - Math.min(1, Math.abs(c.v) / 3.3) * 4.4;
-    this.stop.emissiveIntensity = braking ? 2.4 : 0.3;
+    this.helm.rotation.z = c.steer * 7;
+    const v = Math.abs(c.v) * KMH,
+      // Six gears of an automatic box.
+      rev = v < 1 ? 0.8 : 1.3 + ((v % 32) / 32) * 2.4;
+    for (const [i, n] of this.needles.entries())
+      n.rotation.z = -(SWEEP[0] + (SWEEP[1] - SWEEP[0]) * Math.min(1, i ? rev / 8 : v / 200));
+    this.stop.emissiveIntensity = braking ? 2.6 : 0.2 + uni.night.value * 0.7;
+    outside().lamp.emissiveIntensity = 0.1 + uni.night.value * 2.4;
   }
   /** Where the driver sits and what their hands hold, in the world. */
   driver() {
-    this.fists.visible = false;
     this.group.updateMatrixWorld(true);
     const hand = (s: number) =>
-      new T.Matrix4()
-        .makeBasis(new T.Vector3(0, 1, 0), new T.Vector3(-s, 0, 0), new T.Vector3(-s * 0.35, 0.1, 0.93).normalize())
-        .setPosition(s * 0.158, 0.05, -0.062)
-        .premultiply(this.helm.matrixWorld);
+        new T.Matrix4()
+          .makeBasis(new T.Vector3(0, 1, 0), new T.Vector3(-s, 0, 0), new T.Vector3(-s * 0.35, 0.1, 0.93).normalize())
+          .setPosition(s * 0.188, 0.03, -0.035)
+          .premultiply(this.helm.matrixWorld),
+      [x, y, z] = roomOf(this.shape).eye;
     return {
-      seat: new T.Vector3(0.28, 0.2, -0.3).applyMatrix4(this.big.matrixWorld),
+      seat: new T.Vector3(x, 0.2, z).applyMatrix4(this.room.matrixWorld),
       hands: { right: hand(-1), left: hand(1) },
-      eye: new T.Vector3(0.28, 1.08, -0.3).applyMatrix4(this.big.matrixWorld),
+      eye: new T.Vector3(x, y, z).applyMatrix4(this.room.matrixWorld),
     };
   }
+  /** Geometry and paint are shared by every car of the kind. */
   dispose() {
     this.group.removeFromParent();
-    this.group.traverse((o) => {
-      if (o instanceof T.Mesh) o.geometry.dispose();
-    });
     this.stop.dispose();
   }
-}
-/** A flat pane between four corners. */
-function pane(...p: [number, number, number][]) {
-  const g = new T.BufferGeometry();
-  g.setAttribute(
-    'position',
-    new T.Float32BufferAttribute(
-      [0, 1, 2, 0, 2, 3].flatMap((i) => p[i]),
-      3,
-    ),
-  );
-  g.setAttribute('uv', new T.Float32BufferAttribute(new Array(12).fill(0), 2));
-  g.computeVertexNormals();
-  return g;
 }

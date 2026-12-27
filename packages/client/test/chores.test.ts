@@ -24,7 +24,7 @@ function passes(s: Soil, kind: Machine, spin: boolean, orders: Record<string, nu
     const v = new Vehicle(kind, x, 2.5, 0);
     v.park = false;
     v.spin = spin;
-    for (let i = 0; i < 2400 && v.z < 9.5; i++) {
+    for (let i = 0; i < 3400 && v.z < 9.5; i++) {
       v.step(s, { go: 0.7, ...orders }, DT, free);
       s.step(DT, 0);
     }
@@ -49,7 +49,7 @@ describe('travaux utiles', () => {
       const s = paved();
       s.spread(COAT.hot, lanes);
       expect(share(s, COAT.hot)).toBeGreaterThan(0.95);
-      passes(s, 'roller', spin, {}, [6.4, 6.6]);
+      passes(s, 'roller', spin, {}, [6.32, 6.44, 6.56, 6.68]);
       const done = share(s, COAT.done);
       if (spin) expect(done).toBeGreaterThan(0.8);
       else expect(done).toBe(0);
@@ -67,7 +67,7 @@ describe('travaux utiles', () => {
     expect(share(s, COAT.done)).toBe(0);
     for (let z = 3; z < 9; z += 0.02) s.grade(6.5, z, 0, 1, 0.3);
     expect(share(s, COAT.graded)).toBeGreaterThan(0.9);
-    passes(s, 'roller', true, {}, [6.4, 6.6]);
+    passes(s, 'roller', true, {}, [6.32, 6.44, 6.56, 6.68]);
     expect(share(s, COAT.done)).toBeGreaterThan(0.8);
   });
   it('un tas de gravats a son volume, et il diminue quand on l’emporte', () => {

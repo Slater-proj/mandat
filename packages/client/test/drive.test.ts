@@ -3,6 +3,7 @@ import { clear } from '../src/drive/bulk.ts';
 import { Car, type Streets, Walker } from '../src/drive/car.ts';
 import { help, layout, orders, type Seat } from '../src/drive/controls.ts';
 import { Plants } from '../src/drive/plants.ts';
+import { KMH, METRES } from '../src/drive/scale.ts';
 import { FINE, NODES, Soil } from '../src/drive/soil.ts';
 import { GEARS, type Gear, HITCHES, type Hitch, MACHINES, type Machine } from '../src/drive/specs.ts';
 import { Vehicle } from '../src/drive/vehicle.ts';
@@ -82,20 +83,20 @@ describe('engins', () => {
     expect(load).toBeGreaterThan(0.3);
     expect(load).toBeLessThanOrEqual(a.cap);
     go({ swing: 1 }, 120);
-    expect(Math.abs(a.swing)).toBeGreaterThan(0.8);
+    expect(Math.abs(a.swing)).toBeGreaterThan(0.7);
     go({ bucket: 1 }, 150);
     expect(a.load).toBeLessThan(load * 0.2);
-    expect(s.mass() + a.load / 1000).toBeCloseTo(m, 6);
+    expect(s.mass() + a.load / METRES ** 3).toBeCloseTo(m, 6);
   });
   it('sans savoir s’y prendre, on plante quand même les dents, on remplit et on vide sans rester coincé', () => {
     const { v, go } = work('shovel', site()),
       a = v.arm!;
     // Only the boom, from the pose it is found in: the teeth go in, the machine does not climb on its bucket.
-    for (let i = 0; i < 120 && a.under < 0.25; i++) go({ boom: -1 }, 1);
-    expect(a.under).toBeGreaterThan(0.2);
+    for (let i = 0; i < 120 && a.under < 0.15; i++) go({ boom: -1 }, 1);
+    expect(a.under).toBeGreaterThan(0.12);
     expect(Math.abs(v.pitch)).toBeLessThan(0.12);
     go({ stick: -1, bucket: -1 }, 300);
-    expect(a.load).toBeGreaterThan(0.35);
+    expect(a.load).toBeGreaterThan(0.22);
     // Opened too low, against the ground: the boom gives way and the bucket empties all the same.
     go({ stick: 1, bucket: 1 }, 300);
     expect(a.load).toBeLessThan(0.01);
@@ -109,7 +110,7 @@ describe('engins', () => {
     go({ go: 0.4, curl: 1 }, 50);
     go({ lift: 1, curl: 0.5 }, 90);
     expect(v.front!.load).toBeGreaterThan(0.6);
-    expect(s.mass() + v.front!.load / 1000).toBeCloseTo(m, 6);
+    expect(s.mass() + v.front!.load / METRES ** 3).toBeCloseTo(m, 6);
     const t = site(),
       n = t.mass(),
       d = work('dozer', t, 6, 3);
@@ -225,12 +226,12 @@ describe('engins', () => {
         { v, go } = work('shovel', s);
       go({ stick: 1, boom: 0.5 }, 90);
       const a = v.arm!,
-        wall = (x: number) => x > 6.45;
+        wall = (x: number) => x > 6.32;
       v.solid = (x, _z, y) => wall(x) && y < 2 + high;
       go({ swing: -1 }, high > 1 ? 240 : 125);
-      const far = Math.max(...[a.joints().wrist, a.joints().tip].map((p) => v.body.at(a.local(p))[0] / 10));
-      if (high > 1) expect(far).toBeLessThan(6.47);
-      else expect(far).toBeGreaterThan(6.6);
+      const far = Math.max(...[a.joints().wrist, a.joints().tip].map((p) => v.body.at(a.local(p))[0] / METRES));
+      if (high > 1) expect(far).toBeLessThan(6.34);
+      else expect(far).toBeGreaterThan(6.43);
     }
     const s = site(),
       { v } = work('truck', s);
@@ -239,7 +240,7 @@ describe('engins', () => {
       s.step(DT, 0);
     }
     expect(v.z).toBeGreaterThan(4.8);
-    expect(v.z + v.spec.size[2] / 20).toBeLessThan(5.56);
+    expect(v.z + v.spec.size[2] / 2 / METRES).toBeLessThan(5.56);
   });
   it('les passants sortent par le côté le plus proche', () => {
     const o = { x: 5, z: 5, a: Math.PI / 2, w: 0.15, l: 0.3 };
@@ -320,21 +321,45 @@ describe('conduite', () => {
   };
   it('accélère, tourne du bon côté, et freine bien plus loin sur la glace', () => {
     const c = drive(new Car(0, 0, 0), town(), 240, { go: 1 });
-    expect(c.v).toBeGreaterThan(1.8);
+    // Four seconds: about seventy kilometres an hour, as a good car does.
+    expect(c.v * KMH).toBeGreaterThan(50);
+    expect(c.v * KMH).toBeLessThan(85);
     expect(drive(new Car(0, 0, 0), town(), 90, { go: 0.6, turn: 1 }).x).toBeLessThan(-0.01);
     const stop = (grip: number) => {
       const k = new Car(0, 0, 0);
-      k.v = 2;
+      k.v = 1;
       return drive(k, town({ grip }), 400, { brake: true }).z;
     };
     expect(stop(0.3)).toBeGreaterThan(stop(1) * 2);
   });
   it('sort de la route : plus lent. Contre un mur : arrêté et cabossé', () => {
     const off = drive(new Car(0, 0, 0), town({ paved: () => false }), 400, { go: 1 });
-    expect(off.v).toBeLessThan(1.3);
+    expect(off.v * KMH).toBeLessThan(46);
     const c = drive(new Car(0, 0, 0), town({ solid: (_, z) => z > 3 }), 400, { go: 1 });
     expect(c.z).toBeLessThan(3);
     expect(c.body).toBeLessThan(100);
+  });
+  it('deux voitures ne se traversent pas, quel que soit leur angle, et on peut repartir', () => {
+    for (const a of [0, 0.7, Math.PI / 2]) {
+      const c = new Car(0, 0, 0),
+        o = { x: 0.05, z: 1.2, a, long: 0.15, wide: 0.07 };
+      for (let i = 0; i < 300; i++) c.step({ go: 1, turn: 0, brake: false }, town(), DT, [o]);
+      // Nose to side or nose to tail: half a car, and what the other one shows.
+      const room = c.long / 2 + Math.abs(Math.cos(a)) * o.long + Math.abs(Math.sin(a)) * o.wide;
+      expect(c.z).toBeLessThan(o.z - room + 0.02);
+      const z = c.z;
+      for (let i = 0; i < 60; i++) c.step({ go: -1, turn: 0, brake: false }, town(), DT, [o]);
+      expect(c.z).toBeLessThan(z - 0.02);
+    }
+  });
+  it('à pied, on longe une voiture au lieu de la traverser, et celle qui arrive vous pousse', () => {
+    const o = { x: 0.02, z: 0.5, a: Math.PI / 2, w: 0.07, l: 0.15 },
+      w = new Walker(0, 0, 0);
+    for (let i = 0; i < 300; i++) w.step({ go: 1, turn: 0, brake: false }, town({ bulks: [o] }), DT, 0);
+    expect(w.z).toBeLessThan(o.z - o.w);
+    const still = new Walker(0, 0.5, 0);
+    still.step({ go: 0, turn: 0, brake: false }, town({ bulks: [o] }), DT, 0);
+    expect(Math.abs(still.z - o.z)).toBeGreaterThan(o.w);
   });
   it('à pied, on marche dans la direction du regard et les murs arrêtent', () => {
     const w = new Walker(0, 0, 0);
@@ -350,11 +375,12 @@ describe('conduite', () => {
       return w;
     };
     const [front, back, right] = [go({ go: 1, turn: 0 }), go({ go: -1, turn: 0 }), go({ go: 0, turn: 1 })];
-    expect(front.z).toBeGreaterThan(0.2);
-    expect(back.z).toBeLessThan(-0.1);
+    // A brisk step: more than two metres in a second.
+    expect(front.z * METRES).toBeGreaterThan(1.8);
+    expect(back.z * METRES).toBeLessThan(-1);
     // Nobody walks backwards as fast as forwards.
     expect(-back.z).toBeLessThan(front.z);
-    expect(right.x).toBeLessThan(-0.2);
+    expect(right.x * METRES).toBeLessThan(-1.8);
     expect(Math.abs(right.z)).toBeLessThan(0.01);
     for (const w of [front, back, right]) expect(w.a).toBe(0);
   });

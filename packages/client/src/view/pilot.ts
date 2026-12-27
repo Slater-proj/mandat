@@ -37,6 +37,7 @@ import { CHORES, type Chore, type ChoreKind, cornerOf, Duty, roadStep } from './
 import { bare, lay } from './decks.ts';
 import { Dust } from './dust.ts';
 import { Fighter, type Scope } from './fighter.ts';
+import { isCar } from './fleet.ts';
 import { TEAM } from './life.ts';
 import { uni } from './look.ts';
 import { ASTRIDE, type Pose, pose, SEATED } from './poses.ts';
@@ -574,7 +575,7 @@ export class Pilot {
         d.seat.y,
         d.seat.z,
         this.car.a,
-        0.76,
+        1,
         SEATED,
         0,
       );
@@ -773,8 +774,8 @@ export class Pilot {
       Z = cy(r),
       ew = (inMap(X + 1, Z) && S.road[r + 1]) || (inMap(X - 1, Z) && S.road[r - 1]),
       h = ew ? Math.PI / 2 : 0,
-      px = X + 0.5 - Math.cos(h) * 0.14,
-      pz = Z + 0.5 + Math.sin(h) * 0.14;
+      px = X + 0.5 - Math.cos(h) * 0.13,
+      pz = Z + 0.5 + Math.sin(h) * 0.13;
     this.who = a.id;
     this.kind = trade(a);
     this.adult = a.age >= 18;
@@ -786,8 +787,10 @@ export class Pilot {
     this.eye = 'seat';
     this.settle();
     if (this.car && this.level) {
-      this.saloon = new Saloon(a.id);
+      const { kind, colour } = this.v.carOf(a.id, px, pz);
+      this.saloon = new Saloon(isCar(kind) ? kind : 'sedan', colour);
       this.v.scene.add(this.saloon.group);
+      Object.assign(this.car, this.saloon.size);
     }
     return '';
   }
@@ -846,16 +849,18 @@ export class Pilot {
     if (this.yard && this.dash) return this.climbs();
     if (!this.who || !this.dash || !this.adult) return;
     if (this.dash.kind === 'car' && this.car) {
-      if (Math.abs(this.car.v) > 0.3) return toast('Arrêtez-vous d’abord', true);
+      if (Math.abs(this.car.v) > 0.15) return toast('Arrêtez-vous d’abord', true);
       const c = this.car,
         t = this.streets(),
-        spots = [1, -1].map((s) => [c.x + Math.cos(c.a) * 0.13 * s, c.z - Math.sin(c.a) * 0.13 * s]),
+        // By the door of the driver, or the other one along a wall.
+        out = c.wide / 2 + 0.45 / METRES,
+        spots = [1, -1].map((s) => [c.x + Math.cos(c.a) * out * s, c.z - Math.sin(c.a) * out * s]),
         [x, z] = spots.find(([a, b]) => !t.solid(a, b)) ?? spots[0];
       c.v = 0;
       this.walker = new Walker(x, z, c.a);
       this.dash.kind = 'foot';
     } else if (this.walker && this.car) {
-      if (Math.hypot(this.walker.x - this.car.x, this.walker.z - this.car.z) > 0.45)
+      if (Math.hypot(this.walker.x - this.car.x, this.walker.z - this.car.z) > 0.32)
         return toast('La voiture est trop loin', true);
       this.walker = null;
       this.dash.kind = 'car';
@@ -999,12 +1004,29 @@ export class Pilot {
     if (p.hit('Y')) this.step();
     if (car && p.hit('X')) this.motor?.horn(S.opts.volume);
   }
+  /** Vehicles around somebody on foot, their own car included, asked once a picture. */
+  private parked(): Bulk[] {
+    if (this.around.n !== this.frame0) {
+      const w = this.walker!;
+      this.around = {
+        n: this.frame0,
+        l: this.v.near(w, -1).map((o) => ({ x: o.x, z: o.z, a: o.a, w: o.wide, l: o.long })),
+      };
+      const c = this.car;
+      if (c) this.around.l.push({ x: c.x, z: c.z, a: c.a, w: c.wide / 2, l: c.long / 2 });
+    }
+    return this.around.l;
+  }
+  private around: { n: number; l: Bulk[] } = { n: -1, l: [] };
+  /** Number of the picture. */
+  private frame0 = 0;
   /** The town as a car or a walker feels it. */
   private streets(): Streets {
     const v = this.v,
       W = S.weather;
     return {
       y: (x, z) => v.yRoad(x, z),
+      bulks: this.dash?.kind === 'foot' && this.walker ? this.parked() : undefined,
       paved: (x, z) => inMap(Math.floor(x), Math.floor(z)) && S.road[idx(Math.floor(x), Math.floor(z))] > 0,
       grip: Math.max(
         0.28,
@@ -1020,6 +1042,7 @@ export class Pilot {
   }
   /** One step of the ride, by slices of a sixtieth of a second whatever the pace of the picture. */
   update(dt: number, sec: number) {
+    this.frame0++;
     this.drive(dt, sec);
     if (this.on) this.body();
     if (!this.on || !this.v.scenery) return;
@@ -1033,7 +1056,7 @@ export class Pilot {
       c.z + f.z * r,
       p,
       // The grass of the site keeps its own marks.
-      this.yard ? 0.001 : this.war?.hull ? 0.26 : this.dash?.kind === 'car' ? 0.13 : this.war?.copter ? 0 : 0.045,
+      this.yard ? 0.001 : this.war?.hull ? 0.26 : this.dash?.kind === 'car' ? 0.13 : this.war?.copter ? 0 : 0.032,
     );
   }
   private drive(dt: number, sec: number) {
@@ -1162,8 +1185,8 @@ export class Pilot {
     } else {
       const c = this.car,
         v = d.kind === 'car' && c ? Math.abs(c.v) : (this.walker?.v ?? 0);
-      if (c) this.saloon?.update(c, dt, d.kind === 'car' && (tip || (go < 0 && c.v > 0.05)));
-      d.speed = d.kind === 'car' ? v * KMH : (v * KMH) / 2;
+      if (c) this.saloon?.update(c, dt, d.kind === 'car' && (tip || (go < 0 && c.v > 0.02)));
+      d.speed = v * KMH;
       d.body = c?.body ?? 100;
       if (c) {
         if (c.bump > 0.05) {
@@ -1171,11 +1194,11 @@ export class Pilot {
           c.bump = 0;
         }
         const off = !this.streets().paved(c.x, c.z);
-        if (v > 0.5 && (off || c.skid > 0.3) && Math.random() < 0.5)
+        if (v > 0.35 && (off || c.skid > 0.3) && Math.random() < 0.5)
           this.dust.puff({
-            x: c.x - Math.sin(c.a) * 0.12,
+            x: c.x - Math.sin(c.a) * 0.14,
             y: c.y + 0.01,
-            z: c.z - Math.cos(c.a) * 0.12,
+            z: c.z - Math.cos(c.a) * 0.14,
             vx: 0,
             vy: 0.04,
             vz: 0,
@@ -1186,7 +1209,7 @@ export class Pilot {
             c: off ? [0.6, 0.5, 0.38] : [0.8, 0.8, 0.8],
           });
         // Gears: the engine note climbs, then falls back.
-        rev = d.kind === 'car' ? 0.12 + ((v * 1.15) % 1) * 0.6 + Math.min(0.3, v * 0.1) : 0;
+        rev = d.kind === 'car' ? 0.12 + ((v * 1.55) % 1) * 0.6 + Math.min(0.3, v * 0.1) : 0;
         work = d.kind === 'car' ? Math.abs(go) * 0.7 : 0;
         rub = d.kind === 'car' ? c.skid * 0.8 + (off ? v * 0.2 : 0) : 0;
       }
@@ -1324,13 +1347,13 @@ export class Pilot {
       v = Math.abs(who.v);
     let [far, high, aim] = seat
       ? foot
-        ? [-0.02, 0.155, 1]
-        : [-0.1, 0.094, 1]
+        ? [-0.014, 0.11, 1]
+        : [-0.07, 0.085, 1]
       : foot
-        ? [0.5, 0.27, 0.25]
+        ? [0.3, 0.17, 0.2]
         : moto
-          ? [0.5 + v * 0.07, 0.24 + v * 0.02, 0.4 + v * 0.1]
-          : [0.62 + v * 0.09, 0.27 + v * 0.02, 0.35 + v * 0.12];
+          ? [0.36 + v * 0.07, 0.17 + v * 0.02, 0.3 + v * 0.1]
+          : [0.5 + v * 0.1, 0.18 + v * 0.025, 0.3 + v * 0.15];
     const y = who.y || this.v.yRoad(p.x, p.z);
     let x = p.x - sin * far,
       z = p.z - cos * far;
@@ -1343,13 +1366,13 @@ export class Pilot {
       }
     }
     high += this.orbit.h * (seat ? 0 : 1.1);
-    const floor = this.land().y(x, z) + 0.07,
+    const floor = this.land().y(x, z) + 0.035,
       k = this.fresh || seat ? 1 : 1 - Math.exp(-dt * 6);
     this.seat.lerp(this.v3.set(x, Math.max(floor, y + high), z), k);
     this.look.lerp(
       this.v3.set(
         p.x + sin * aim,
-        y + (seat ? high - 0.02 - this.orbit.h * 0.6 : foot ? 0.14 : moto ? 0.12 : 0.08),
+        y + (seat ? high - 0.02 - this.orbit.h * 0.6 : foot ? 0.1 : moto ? 0.085 : 0.075),
         p.z + cos * aim,
       ),
       this.fresh || seat ? 1 : 1 - Math.exp(-dt * 9),
@@ -1357,42 +1380,44 @@ export class Pilot {
     this.fresh = false;
     cam.aspect = innerWidth / innerHeight;
     cam.fov = (cam.aspect < 1 ? 74 : 56) + v * 4;
-    cam.near = seat ? 0.012 : 0.04;
+    cam.near = seat ? 0.01 : 0.025;
+    this.saloon?.sit(seat && !foot);
     if (seat && this.saloon && !foot) {
       // Behind the wheel, on the left.
-      const c = this.car!,
-        s = Math.sin(c.a),
-        k = Math.cos(c.a);
-      this.seat.set(c.x + k * 0.0266 - s * 0.03, y + 0.103, c.z - s * 0.0266 - k * 0.03);
-      this.look.set(this.seat.x + sin, this.seat.y - 0.1 - this.orbit.h * 0.6, this.seat.z + cos);
-      cam.near = 0.006;
-      cam.fov = cam.aspect < 1 ? 84 : 70;
+      this.seat.copy(this.saloon.driver().eye);
+      this.look.set(
+        this.seat.x + sin,
+        this.seat.y - 0.09 - this.orbit.h * 0.6 - Math.sin(this.car!.pitch) * 0.7,
+        this.seat.z + cos,
+      );
+      cam.near = 0.004;
+      cam.fov = cam.aspect < 1 ? 86 : 72;
     }
     if (seat && moto) {
       // Through the visor: the head stays level longer than the bike.
       const q = moto.c.driver();
       this.seat.copy(q.eye);
       this.look.set(q.eye.x + sin, q.eye.y - 0.16 - this.orbit.h * 0.6 - moto.b.pitch * 0.5, q.eye.z + cos);
-      cam.near = 0.006;
+      cam.near = 0.0045;
       cam.fov = (cam.aspect < 1 ? 84 : 76) + v * 3;
     }
     if (seat && foot) {
       const w = this.walker!,
         up = this.gaze.h,
         flat = Math.cos(up),
-        gait = S.opts.bob === false ? 0 : Math.min(1, w.v * 2.4),
-        side = Math.sin(w.p) * 0.0011 * gait,
+        gait = S.opts.bob === false ? 0 : Math.min(1, w.v * 3.4),
+        side = Math.sin(w.p) * 0.0008 * gait,
         s = Math.sin(this.gaze.a),
         k = Math.cos(this.gaze.a);
       // Heel to toe: the head sinks at each step and sways from one foot to the other.
       this.seat.set(
         w.x - k * side,
-        y + (this.adult ? 0.168 : 0.125) - Math.abs(Math.cos(w.p)) * 0.003 * gait,
+        y + (this.adult ? 1.66 : 1.2) / METRES - Math.abs(Math.cos(w.p)) * 0.0022 * gait,
         w.z + s * side,
       );
       this.look.set(this.seat.x + s * flat, this.seat.y + Math.sin(up), this.seat.z + k * flat);
-      cam.near = 0.006;
-      cam.fov = (cam.aspect < 1 ? 84 : 72) + (w.v > 0.45 ? 4 : 0);
+      cam.near = 0.0045;
+      cam.fov = (cam.aspect < 1 ? 84 : 72) + (w.v > 0.3 ? 4 : 0);
     }
     cam.position.copy(this.seat);
     cam.up.set(0, 1, 0);
@@ -1413,11 +1438,11 @@ export class Pilot {
       p = this.place(),
       q = y.eye(inside, this.orbit, this.v3, this.w3),
       snap = this.fresh || inside,
-      floor = this.v.yAt(this.v3.x, this.v3.z) + 0.07;
+      floor = this.v.yAt(this.v3.x, this.v3.z) + 0.05;
     if (!inside) {
       const g = y.soil,
         [X, Z] = [this.v3.x - y.x0, this.v3.z - y.z0];
-      this.v3.y = Math.max(floor, X > 0 && Z > 0 && X < SITE && Z < SITE ? g.y(X, Z) + 0.07 : floor, this.v3.y);
+      this.v3.y = Math.max(floor, X > 0 && Z > 0 && X < SITE && Z < SITE ? g.y(X, Z) + 0.05 : floor, this.v3.y);
     }
     this.seat.lerp(this.v3, snap ? 1 : 1 - Math.exp(-dt * 5));
     this.look.lerp(this.w3, snap ? 1 : 1 - Math.exp(-dt * 8));
@@ -1477,10 +1502,13 @@ export class Pilot {
   get hurdle(): Bulk[] {
     if (this.yard) {
       const p = this.yard.empty ? this.place() : null;
-      return [...this.yard.bulks(), ...(p ? [{ x: p.x, z: p.z, a: 0, w: 0.03, l: 0.05 }] : [])];
+      return [...this.yard.bulks(), ...(p ? [{ x: p.x, z: p.z, a: 0, w: 0.02, l: 0.03 }] : [])];
     }
     const o = this.war ? (this.war.copter ? null : this.war.body) : this.who ? (this.car ?? this.walker) : null,
-      size = o && (this.car || this.war?.hull) ? [0.1, 0.22] : [0.02, 0.02];
-    return o ? [{ x: o.x, z: o.z, a: o.a, w: size[0], l: size[1] }] : [];
+      size = this.war?.hull ? [0.12, 0.24] : this.car ? [this.car.wide / 2, this.car.long / 2] : [0.02, 0.02],
+      l = o ? [{ x: o.x, z: o.z, a: o.a, w: size[0], l: size[1] }] : [];
+    // Out of their car, somebody is still in the way.
+    if (this.car && this.walker) l.push({ x: this.walker.x, z: this.walker.z, a: 0, w: 0.02, l: 0.02 });
+    return l;
   }
 }

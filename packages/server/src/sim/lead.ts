@@ -241,8 +241,8 @@ function smoke(w: World, u: Unit, l: Lead, q: Extract<Command, { k: 'lead' }>): 
 }
 /** Engineers fill sandbags in front of them: a wall of their own, on open ground. */
 function pile(w: World, u: Unit, l: Lead, a: number): Result {
-  const x = l.x + Math.sin(a) * 0.09,
-    y = l.y + Math.cos(a) * 0.09,
+  const x = l.x + Math.sin(a) * 0.065,
+    y = l.y + Math.cos(a) * 0.065,
     X = Math.floor(x),
     Y = Math.floor(y),
     i = inMap(X, Y) ? idx(X, Y) : -1;

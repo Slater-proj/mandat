@@ -40,6 +40,8 @@ const cells = (v: number) => v / METRES;
 /** Speed of a tool made of a joint turning at `w`, seen in a plane: along, up. */
 const swing = (w: number, z: number, y: number): [number, number] => [-w * y, w * z];
 
+/** Share of the jerk of the arm that the machine feels: rams and hoses swallow the rest. */
+const NOD = 0.55;
 export class Arm {
   swing = 0;
   /** Speed of the slewing ring. */
@@ -70,6 +72,8 @@ export class Arm {
   assist = true;
   private f: V3 = [0, 0, 0];
   private inertia = 60000;
+  /** Speed the boom had a moment ago. */
+  private pace = 0;
   private q: Orders = {};
   constructor(
     readonly s: ArmSpec,
@@ -189,9 +193,22 @@ export class Arm {
     // Opened against the ground, a bucket would lift the machine and stay stuck there: the boom gives way instead.
     if (this.assist && this.bear.load > 4000 && !this.q.boom && ((this.q.stick ?? 0) > 0 || (this.q.bucket ?? 0) > 0))
       this.boom = clamp(this.boom + 0.3 * live * dt, ...s.boom);
+    const was = m.boom.rate - this.pace;
     go('boom', s.boom);
     go('stick', s.stick);
     go('bucket', [-2.75, 0.55]);
+    // What sets the arm going pushes the machine the other way: it nods when a boom stops short.
+    this.pace += was;
+    if (was) {
+      const heave = (n: number, [r, y]: [number, number]) => n * ((r - s.pz) ** 2 + (y - s.py) ** 2),
+        arm =
+          heave(s.mA * 0.33, j.elbow) +
+          heave(s.mB, j.elbow) +
+          heave(this.g.mass * (s.back ? 0.2 : 1) + (this.load * WEIGHT) / 9.81 + (this.held?.mass ?? 0), j.wrist),
+        nod = h.body.out([-Math.cos(this.yaw), 0, Math.sin(this.yaw)]),
+        k = -arm * was * NOD;
+      h.body.twist([nod[0] * k, nod[1] * k, nod[2] * k]);
+    }
     if (!s.back && this.gear === 'ditch') this.lean = clamp(this.lean + (this.q.lean ?? 0) * dt * 0.6, -0.75, 0.75);
     else if (this.gear === 'grapple' || this.gear === 'saw')
       this.lean = clamp(this.lean + (this.q.lean ?? 0) * dt * 1.4, -3.1, 3.1);

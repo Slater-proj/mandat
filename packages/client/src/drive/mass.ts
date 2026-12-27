@@ -6,11 +6,11 @@
 import type { V3 } from './ballistics.ts';
 
 /** Side of a cube, and height of one level: forty and fifty centimetres. */
-const SIDE = 0.04,
-  STEP = 0.05,
+const SIDE = 0.03,
+  STEP = 0.036,
   LEVELS = 32,
   /** Slabs, lawns and thresholds under this height are walked on, not into. */
-  FLOOR = 0.075;
+  FLOOR = 0.054;
 export class Mass {
   private w: number;
   private d: number;

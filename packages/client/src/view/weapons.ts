@@ -4,6 +4,7 @@
  */
 import * as T from 'three';
 import type { Model } from '../drive/arsenal.ts';
+import { M } from '../drive/ballistics.ts';
 import { Body, type Stuff } from './shop.ts';
 
 type P3 = [number, number, number];
@@ -787,7 +788,7 @@ export function held(k: Model, bare: boolean): Held {
     sleeve(b, l.left.p, [l.left.p[0] + 0.28, -0.56, -0.12]);
     all.add(b.build(false));
   }
-  all.scale.setScalar(0.1);
+  all.scale.setScalar(M);
   g.add(all);
   return { g, bolt, mag, model: k };
 }
@@ -887,7 +888,7 @@ export function trinket(k: 'nade' | 'fog' | 'aid'): T.Group {
       .box('matte', 0, -0.024, 0.03, 0.058, 0.0014, 0.05, '#e4dfd2', 0.3);
   }
   const m = b.build(false);
-  m.scale.setScalar(0.1);
+  m.scale.setScalar(M);
   g.add(m);
   return g;
 }

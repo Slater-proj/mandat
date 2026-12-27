@@ -1,7 +1,7 @@
 /**
  * What the open ground offers to whoever is shot at: dry-stone walls, log piles, sandbags, concrete barriers. Each cell
  * has its own from the map alone, so that the soldier who crouches behind one on a screen and the server that reckons
- * what a bullet is worth look at the same wall. Lengths in cells: ten metres at the height of a man.
+ * what a bullet is worth look at the same wall. Lengths in cells.
  */
 import { cx, cy, idx, inMap } from './constants.ts';
 
@@ -12,14 +12,20 @@ export interface ParapetShape {
   wide: number;
   tall: number;
 }
+/** From metres to cells: fourteen to a cell, as for people and houses. */
+const size = (long: number, wide: number, tall: number): ParapetShape => ({
+  long: long / 14,
+  wide: wide / 14,
+  tall: tall / 14,
+});
 export const PARAPETS: Record<ParapetKind, ParapetShape> = {
-  bags: { long: 0.14, wide: 0.032, tall: 0.108 },
-  stone: { long: 0.26, wide: 0.024, tall: 0.094 },
-  jersey: { long: 0.155, wide: 0.03, tall: 0.092 },
-  logs: { long: 0.19, wide: 0.062, tall: 0.125 },
-  rock: { long: 0.085, wide: 0.062, tall: 0.125 },
-  crates: { long: 0.085, wide: 0.045, tall: 0.1 },
-  bales: { long: 0.13, wide: 0.062, tall: 0.12 },
+  bags: size(1.4, 0.32, 1.08),
+  stone: size(2.6, 0.24, 0.94),
+  jersey: size(1.55, 0.3, 0.92),
+  logs: size(1.9, 0.62, 1.25),
+  rock: size(0.85, 0.62, 1.25),
+  crates: size(0.85, 0.45, 1),
+  bales: size(1.3, 0.62, 1.2),
 };
 export interface Parapet extends ParapetShape {
   kind: ParapetKind;
@@ -105,5 +111,5 @@ export function gapTo(w: Pick<Parapet, 'x' | 'y' | 'a' | 'long' | 'wide'>, x: nu
   return Math.hypot(Math.max(0, Math.abs(dx * c - dy * s) - w.long), Math.max(0, Math.abs(dx * s + dy * c) - w.wide));
 }
 /** Close enough to hide behind it: an arm's length. */
-export const HUG = 0.11;
+export const HUG = 1.1 / 14;
 export const hidden = (g: Ground, x: number, y: number) => worksNear(g, x, y).some((w) => gapTo(w, x, y) < HUG);

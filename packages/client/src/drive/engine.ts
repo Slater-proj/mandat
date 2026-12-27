@@ -274,8 +274,8 @@ export class Pump {
       m.give = clamp(m.give + (slack > this.relief * 0.05 ? 7 : slack > 0 ? 0 : -16) * dt, 0, 1);
       if (m.bar > this.relief * 0.98 && Math.abs(m.want) > 0.3) this.squeal = 1;
       const to = m.want * m.fast * share * m.give;
-      // Oil and steel have weight: the movement starts and stops in about a tenth of a second.
-      m.rate += (to - m.rate) * (1 - Math.exp(-dt / 0.09));
+      // Oil and steel have weight: tons of arm gather speed over half a second, and stop a little sooner than they start.
+      m.rate += (to - m.rate) * (1 - Math.exp(-dt / (Math.abs(to) > Math.abs(m.rate) ? 0.2 : 0.13)));
       if (Math.abs(m.rate) < 1e-5) m.rate = 0;
       const q = Math.abs(m.rate) * m.oil;
       this.flow += q;

@@ -199,7 +199,7 @@ const grid = (step: number, x0: number, z0: number) => {
   return g;
 };
 /** Shoe of a track and lug of a tyre, in cells. */
-const SHOE = 0.0262;
+const SHOE = 0.0187;
 /**
  * The ground of the map, plus bare earth where the machines worked. The light is computed on the relief itself, pixel by
  * pixel, so that a clod or a rut shows even where the mesh is coarser than the physics.
@@ -277,7 +277,7 @@ function soilMat(map: T.Texture, f: T.Texture, marks: T.Texture, tar: T.Texture,
           float mark = mod(k.r * 255.0 + 0.5, 8.0);
           if (mark > 1.0 && mark < 3.0) {
             float a = k.g * 6.2831853, kind = floor(mark), soft = smoothstep(0.12, 0.5, vSoil.g + vSoil.b * 0.3); vec2 d = vec2(sin(a), cos(a)), o = vec2(d.y, -d.x);
-            float along = dot(vW, d) / ${SHOE.toFixed(4)}, side = dot(vW, o) / 0.03, skew = kind > 1.5 ? abs(fract(side) - 0.5) * 1.6 : 0.0, u = fract(along + skew);
+            float along = dot(vW, d) / ${SHOE.toFixed(4)}, side = dot(vW, o) / 0.0215, skew = kind > 1.5 ? abs(fract(side) - 0.5) * 1.6 : 0.0, u = fract(along + skew);
             float px = fwidth(along), sharp = smoothstep(0.9, 0.25, px), groove = smoothstep(0.0, 0.16, u) * smoothstep(0.52, 0.36, u), slope = (smoothstep(0.0, 0.08, u) * smoothstep(0.16, 0.08, u) - smoothstep(0.36, 0.44, u) * smoothstep(0.52, 0.44, u));
             normal = normalize(normal + (viewMatrix * vec4(d.x, 0.0, d.y, 0.0)).xyz * slope * 0.75 * soft * sharp);
             diffuseColor.rgb *= 1.0 - (groove * 0.34 * sharp + 0.10) * soft;

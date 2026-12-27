@@ -1650,8 +1650,9 @@ export class Traffic {
             across = Math.sqrt(Math.max(0, 1 - along * along)),
             deep = o.l * along + o.w * across,
             wide = o.w * along + o.l * across;
-          if (f > -0.05 && f < 1.1 + deep && side < 0.05 + wide)
-            go = Math.min(go, Math.max(0, f - v.len / 2 - deep - 0.04) * 3);
+          // Already one in the other, because somebody has just taken the wheel right there: it drives on, out of it.
+          if (f < (v.len / 2 + deep) * 0.75) continue;
+          if (f < 1.1 + deep && side < 0.05 + wide) go = Math.min(go, Math.max(0, f - v.len / 2 - deep - 0.04) * 3);
         }
         // Somebody walks in the street, on a crossing or not: nobody drives through them.
         if (s.wait < 9 && !v.high) go = this.peopled(v) ? 0 : Math.min(go, this.beware(v));

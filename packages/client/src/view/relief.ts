@@ -208,6 +208,11 @@ export class Relief {
     m.receiveShadow = true;
     return m;
   }
+  /** What hangs on the walls of this building at this moment. */
+  trim(id: number): T.BufferGeometry | null {
+    const m = this.group.visible ? this.kept.get(id)?.mesh : null;
+    return m?.visible ? m.geometry : null;
+  }
   private drop(id: number, k: Kept) {
     if (k.mesh) {
       this.group.remove(k.mesh);

@@ -31,6 +31,7 @@ import { isGod, notify, S, toast } from '../state.ts';
 import { Cycle } from './cycle.ts';
 import type { Dust } from './dust.ts';
 import { Works } from './pavers.ts';
+import { swap } from './real.ts';
 import { Rig } from './rigs.ts';
 import type { Site } from './site.ts';
 import { Topple } from './topple.ts';
@@ -206,7 +207,7 @@ export class Yard {
   within(x: number, z: number): { d: Vehicle } | 'bike' | null {
     const b = this.bike;
     let best: { d: Vehicle } | null = null,
-      far = 0.16;
+      far = 0.115;
     for (const f of this.fleet) {
       const [u, v] = [x - f.d.x, z - f.d.z],
         [s, c] = [Math.sin(f.d.a), Math.cos(f.d.a)],
@@ -218,7 +219,7 @@ export class Yard {
         best = f;
       }
     }
-    return b && !b.on && Math.hypot(b.b.x - x, b.b.z - z) < Math.min(0.24, far + 0.12) ? 'bike' : best;
+    return b && !b.on && Math.hypot(b.b.x - x, b.b.z - z) < Math.min(0.17, far + 0.086) ? 'bike' : best;
   }
   /** Parks the trail bike on the site, or brings it back beside the player. */
   wheelIn(x: number, z: number, a: number) {
@@ -231,7 +232,7 @@ export class Yard {
   /** Is this place of the site taken by a machine, a wall or a pole? */
   taken(x: number, z: number, room = 0.3): boolean {
     const y = this.soil.y(x, z);
-    return this.stands(x, z, y + 0.03, y + 0.15) || this.other(x, z, room, null) > -9;
+    return this.stands(x, z, y + 0.022, y + 0.11) || this.other(x, z, room, null) > -9;
   }
 
   // --- The line of the street ---
@@ -435,7 +436,7 @@ export class Yard {
     return (
       !!(S.at[i] && !isGreen(S.buildings.get(S.at[i])?.type ?? '')) ||
       (!this.beside(X, Z) && this.v.walls.solid(X, Z)) ||
-      this.poles.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 0.0004 && low < p.y + 0.86)
+      this.poles.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 0.0002 && low < p.y + 0.86)
     );
   }
   /** Another machine stands there: how high it reaches, in cells above its own feet. -9: nobody. */
@@ -460,7 +461,7 @@ export class Yard {
       built = (x: number, z: number, low: number, high: number) => this.stands(x, z, low, high),
       wall = (x: number, z: number) => {
         const y = s.y(x, z);
-        return built(x, z, y + 0.05, y + 0.26) || s.depth(x, z) > 0.2;
+        return built(x, z, y + 0.036, y + 0.19) || s.depth(x, z) > 0.15;
       },
       other = (x: number, z: number, room: number) => this.other(x, z, room, m),
       // Machines do not drive through each other.
@@ -527,8 +528,8 @@ export class Yard {
         vy: 0.07 + Math.random() * 0.05,
         vz: Math.random() * 0.04 - 0.02,
         life: 1.5 + Math.random(),
-        from: 0.03,
-        to: 0.26,
+        from: 0.022,
+        to: 0.19,
         alpha: 0.16,
         c: [0.78, 0.8, 0.84],
       });
@@ -604,7 +605,7 @@ export class Yard {
     const b = S.buildings.get(id);
     if (!b || this.refused.has(id)) return null;
     const why = this.barred(b),
-      shape = why ? null : this.v.shape(id);
+      shape = why ? null : this.v.carved(id);
     if (!shape || !this.site) {
       this.refused.add(id);
       if (why) toast(why, true);
@@ -620,6 +621,8 @@ export class Yard {
       1 + Math.min(2, (b.lv - 1) * 0.35 + (b.n - 1) * 0.15),
     );
     this.v.raze(id);
+    // Dressed like the walls it was cut from, before anybody sees it.
+    swap(q.mesh, !!this.v.scenery);
     this.v.scene.add(q.mesh);
     this.wrecks.set(id, q);
     toast('Démolition commencée : les occupants sont évacués');
@@ -784,13 +787,13 @@ export class Yard {
         [x, z] = [p[0] / METRES, p[2] / METRES],
         dry = 1 - s.damp(x, z) * 2.2;
       if (dry > 0.1 && o.o.load > 0 && !s.hard(Math.round(z * FINE) * NODES + Math.round(x * FINE)))
-        puff({ x, y: s.y(x, z) + 0.012, z }, 0.035, 1.6, 0.16 + fast * 0.03, 0.22 * dry, [0.56, 0.45, 0.33]);
+        puff({ x, y: s.y(x, z) + 0.009, z }, 0.025, 1.6, 0.115 + fast * 0.022, 0.22 * dry, [0.56, 0.45, 0.33]);
     }
     if (s.clods.length && Math.random() < 0.25) {
       const c = s.clods[(Math.random() * s.clods.length) | 0],
         dry = 1 - s.damp(c.x, c.z) * 1.6;
       if (dry > 0 && !s.tarred(c.x, c.z))
-        puff({ x: c.x, y: s.y(c.x, c.z) + 0.03, z: c.z }, 0.05, 1.1, 0.3, 0.3 * dry, [0.55, 0.42, 0.3]);
+        puff({ x: c.x, y: s.y(c.x, c.z) + 0.022, z: c.z }, 0.036, 1.1, 0.215, 0.3 * dry, [0.55, 0.42, 0.3]);
     }
   }
   /** Where a beginner stands in the lesson: each step is passed by doing it. */
@@ -954,20 +957,20 @@ export class Yard {
       // The head leans with the cab, in the plane the player looks along.
       const f = new T.Vector3(Math.sin(way), down, Math.cos(way));
       look.copy(seat).add(f);
-      return { near: 0.006, fov: 74, up };
+      return { near: 0.0045, fov: 74, up };
     }
     const l = d.spec.size[2] / METRES,
       far =
-        (B ? 1.5 : a && work && !a.s.back ? 1.15 : 0.62 + l * 0.9) +
-        (d.trailer ? 0.6 : 0) +
+        (B ? 1.1 : a && work && !a.s.back ? 0.84 : 0.45 + l * 0.9) +
+        (d.trailer ? 0.43 : 0) +
         Math.min(0.4, Math.abs(d.v) * 0.16),
-      high = (B && work ? 0.95 : 0.42 + l * 0.32) + orbit.h * 1.1,
+      high = (B && work ? 0.7 : 0.3 + l * 0.32) + orbit.h * 1.1,
       // From the side of the cab, so that the machine does not hide its own bucket.
       round = a && work && !a.s.back ? yaw - 0.75 : yaw,
-      ahead = B && work ? 0.6 : a && work ? 0.42 : 0.3;
+      ahead = B && work ? 0.43 : a && work ? 0.3 : 0.21;
     seat.set(x - Math.sin(round) * far, d.y + high, z - Math.cos(round) * far);
-    look.set(x + s * ahead, d.y + (B && work ? 0.5 : 0.13), z + c * ahead);
-    return { near: 0.03, fov: 54, up: new T.Vector3(0, 1, 0) };
+    look.set(x + s * ahead, d.y + (B && work ? 0.36 : 0.095), z + c * ahead);
+    return { near: 0.022, fov: 54, up: new T.Vector3(0, 1, 0) };
   }
   /** Room every machine takes on the map, for cars and people: middle, heading, half width, half length. */
   *bulks(): Generator<Bulk> {
@@ -979,8 +982,8 @@ export class Yard {
           x: this.x0 + t.p[0] / METRES,
           z: this.z0 + t.p[2] / METRES,
           a: Math.atan2(t.z[0], t.z[2]),
-          w: 0.13,
-          l: 0.29,
+          w: 1.3 / METRES,
+          l: 2.9 / METRES,
         };
     }
   }

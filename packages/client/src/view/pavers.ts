@@ -12,8 +12,8 @@ import { Body } from './shop.ts';
 /** A stake of pale wood, its head sprayed orange, sixty centimetres out of the ground. */
 const stake = () =>
   new Body()
-    .box('matte', 0, -0.03, 0, 0.0042, 0.082, 0.0042, '#c9a56b')
-    .box('matte', 0, 0.052, 0, 0.0046, 0.014, 0.0046, '#e8601c')
+    .box('matte', 0, -0.022, 0, 0.003, 0.059, 0.003, '#c9a56b')
+    .box('matte', 0, 0.037, 0, 0.0033, 0.01, 0.0033, '#e8601c')
     .build();
 const UP = new T.Vector3(0, 1, 0);
 export class Works {
@@ -89,8 +89,8 @@ export class Works {
     // The string says how high the finished street will be: a hand above it.
     this.string = new T.Mesh(
       tube(
-        v.path.map((p) => [p.x, p.y + 0.045, p.z] as const),
-        0.0009,
+        v.path.map((p) => [p.x, p.y + 0.032, p.z] as const),
+        0.0006,
       ),
       this.cord,
     );
@@ -109,7 +109,7 @@ export class Works {
             a.z - a.dx * o,
             b.x + b.dz * o,
             b.z - b.dx * o,
-            0.0045 * (0.8 + 0.35 * Math.abs(Math.sin(s * 71 + o * 9))),
+            0.0036 * (0.8 + 0.35 * Math.abs(Math.sin(s * 71 + o * 9))),
             0.0015,
           );
         }
@@ -171,7 +171,7 @@ export class Works {
                 A.z + (B.z - A.z) * t,
               ] as const;
             }),
-            0.0011,
+            0.0008,
           ),
         );
       }

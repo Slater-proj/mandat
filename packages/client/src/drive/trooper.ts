@@ -1,6 +1,6 @@
 /**
  * The body of a soldier under the player's hands: weight, breath, slopes, water, walls to climb and ground to fall on;
- * and a helicopter. Pure calculation in real units: places are in cells of ten metres, everything else in metres,
+ * and a helicopter. Pure calculation in real units: places are in cells, everything else in metres,
  * seconds and kilograms. The town is known through `Terrain`, the enemy not at all.
  */
 import { gapTo, MAP } from '@mandat/shared';
@@ -30,7 +30,7 @@ export interface Terrain extends Streets {
   blocks?: (x: number, z: number) => Block[];
 }
 /** Eyes above the ground, in cells: standing, crouching, flat. */
-export const EYES = [0.172, 0.112, 0.036];
+export const EYES = [1.72 * M, 1.12 * M, 0.36 * M];
 export type Low = 0 | 1 | 2;
 export interface Steps {
   go: number;
@@ -59,7 +59,7 @@ export interface Climbing {
   over: number;
   vault: boolean;
 }
-const RADIUS = 0.025,
+const RADIUS = 0.25 * M,
   /** Twelve points around the body: enough to know which way a wall faces. */
   ROUND = Array.from({ length: 12 }, (_, i) => [Math.sin((i / 12) * Math.PI * 2), Math.cos((i / 12) * Math.PI * 2)]);
 export class Trooper {
@@ -136,7 +136,7 @@ export class Trooper {
       s = Math.cos(this.a),
       c = -Math.sin(this.a),
       // Nobody leans through a wall.
-      free = !peek || !t.solid(this.x - s * peek * 0.045, this.z - c * peek * 0.045) ? peek : 0;
+      free = !peek || !t.solid(this.x - s * peek * 0.45 * M, this.z - c * peek * 0.45 * M) ? peek : 0;
     this.lean += (free - this.lean) * ease(dt, 9);
     this.born = false;
   }
@@ -154,7 +154,7 @@ export class Trooper {
       n = m / (Math.hypot(q.go, q.side) || 1),
       dx = (s * q.go - c * q.side) * n,
       dz = (c * q.go + s * q.side) * n,
-      e = 0.03,
+      e = 0.3 * M,
       // Slope under the feet: metres up per metre along x and z.
       gx = (t.y(this.x + e, this.z) - t.y(this.x - e, this.z)) / (2 * e),
       gz = (t.y(this.x, this.z + e) - t.y(this.x, this.z - e)) / (2 * e),
@@ -228,7 +228,7 @@ export class Trooper {
   private travel(t: Terrain, dt: number) {
     const go = Math.hypot(this.vx, this.vz) * dt * M;
     if (!go) return;
-    const n = Math.max(1, Math.ceil(go / 0.012));
+    const n = Math.max(1, Math.ceil(go / (0.12 * M)));
     for (let k = 0; k < n; k++) {
       const X = this.x + (this.vx * dt * M) / n,
         Z = this.z + (this.vz * dt * M) / n,
@@ -256,8 +256,8 @@ export class Trooper {
         z = this.z + (this.vz * dt * M) / n;
       if (l > 0.01 && ROUND.some(([a, b]) => t.solid(x + a * RADIUS * 0.8, z + b * RADIUS * 0.8))) {
         // In a corner: away from it, a hair at a time.
-        x = this.x + (nx / l) * 0.002;
-        z = this.z + (nz / l) * 0.002;
+        x = this.x + (nx / l) * 0.02 * M;
+        z = this.z + (nz / l) * 0.02 * M;
         if (t.solid(x, z)) return;
       }
       for (const b of t.blocks?.(x, z) ?? []) {
@@ -283,7 +283,7 @@ export class Trooper {
         const ox = (eu * c + ew * s) / far,
           oz = (-eu * s + ew * c) / far;
         // Shoved aside by a car, not thrown across the street.
-        out = Math.min(out, 0.02);
+        out = Math.min(out, 0.2 * M);
         x += ox * out;
         z += oz * out;
         this.brush(ox, oz);
@@ -338,7 +338,7 @@ export class Trooper {
   reach(t: Terrain): Climbing | null {
     const s = Math.sin(this.a),
       c = Math.cos(this.a),
-      eye = 0.085;
+      eye = 0.85 * M;
     let best: Climbing | null = null,
       near = 9;
     for (const b of t.blocks?.(this.x, this.z) ?? []) {
@@ -347,18 +347,18 @@ export class Trooper {
       // First and last points of the wall on the way ahead.
       let first = -1,
         last = -1;
-      for (let d = 0; d <= 0.32; d += 0.005)
-        if (gapTo(b, this.x + s * d, this.z + c * d) < 0.004) {
+      for (let d = 0; d <= 3.2 * M; d += 0.05 * M)
+        if (gapTo(b, this.x + s * d, this.z + c * d) < 0.04 * M) {
           if (first < 0) first = d;
           last = d;
         }
       if (first < 0 || first > eye || first > near) continue;
       near = first;
-      const thin = last - first < 0.1,
-        beyond = last + 0.045,
+      const thin = last - first < 1 * M,
+        beyond = last + 0.45 * M,
         [fx, fz] = [this.x + s * beyond, this.z + c * beyond],
         vault = h <= CLIMB.vault && thin && !t.solid(fx, fz) && (t.deep?.(fx, fz) ?? 0) < WADE.stop,
-        d = vault ? beyond : first + Math.min(0.03, b.wide),
+        d = vault ? beyond : first + Math.min(0.3 * M, b.wide),
         [x, z] = [this.x + s * d, this.z + c * d];
       if (t.solid(x, z)) continue;
       best = {
@@ -380,7 +380,7 @@ export class Trooper {
       // Up first, forward later.
       f = k < 0.3 ? 0.12 * (k / 0.3) : 0.12 + 0.88 * smooth((k - 0.3) / 0.7),
       u = smooth(Math.min(1, k / 0.55)),
-      top = q.over + (q.vault ? 0.012 : 0);
+      top = q.over + (q.vault ? 0.12 * M : 0);
     this.x = q.from[0] + (q.to[0] - q.from[0]) * f;
     this.z = q.from[2] + (q.to[2] - q.from[2]) * f;
     this.y =
@@ -453,7 +453,7 @@ export class Copter {
     const s = Math.sin(this.a),
       c = Math.cos(this.a),
       d = Math.atan2(Math.sin(aim - this.a), Math.cos(aim - this.a)),
-      low = this.y < floor(this.x, this.z) + 0.12;
+      low = this.y < floor(this.x, this.z) + 1.2 * M;
     // Speed ahead and to the right, m/s. Hands off the stick, the pilot tilts back until the machine hangs still.
     const go = (this.vx * s + this.vz * c) / M,
       side = (this.vz * s - this.vx * c) / M,
@@ -471,8 +471,8 @@ export class Copter {
     this.x = clamp(this.x + this.vx * dt, 1, MAP - 1);
     this.z = clamp(this.z + this.vz * dt, 1, MAP - 1);
     const g = floor(this.x, this.z);
-    this.y = clamp(this.y + this.vy * dt, g + 0.03, g + 6);
-    if (this.y <= g + 0.04) {
+    this.y = clamp(this.y + this.vy * dt, g + 0.3 * M, g + 6);
+    if (this.y <= g + 0.4 * M) {
       this.vx *= Math.exp(-dt * 6);
       this.vz *= Math.exp(-dt * 6);
     }

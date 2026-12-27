@@ -63,7 +63,7 @@ export class Shots {
       HOLES,
     );
     this.shell = many(
-      new T.CapsuleGeometry(0.0055, 0.045, 4, 10).rotateX(Math.PI / 2),
+      new T.CapsuleGeometry(0.004, 0.032, 4, 10).rotateX(Math.PI / 2),
       new T.MeshStandardMaterial({ color: '#4a4d45', metalness: 0.5, roughness: 0.5 }),
       8,
     );
@@ -72,7 +72,7 @@ export class Shots {
   muzzle(p: V3, d: V3, size: number) {
     this.lit = 0.045;
     this.flash.position.set(...p);
-    this.flash.scale.setScalar(0.0055 * size * (0.8 + Math.random() * 0.5));
+    this.flash.scale.setScalar(0.004 * size * (0.8 + Math.random() * 0.5));
     this.flash.rotation.set(rnd(3), rnd(3), rnd(3));
     this.bright.position.set(...p);
     this.bright.intensity = Math.min(6, 1.1 * size);

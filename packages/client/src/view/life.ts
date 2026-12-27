@@ -1340,7 +1340,7 @@ export class Life {
       close = !on && this.v.zoom < 11 && this.v.cast.limit > 0;
     this.field.people.eye = on && this.v.pilot.level ? this.v.pilot.cam.position : close ? this.v.target : null;
     this.v.cast.reach = close ? 12 : 5;
-    this.field.foot = on ? 1 : Math.min(1, Math.max(0.68, 0.68 + (this.v.zoom - 11) * 0.03));
+    this.field.foot = on ? 1 : Math.min(1.45, Math.max(1, 1 + (this.v.zoom - 11) * 0.044));
     this.field.people.begin(sec, this.v.cell);
     this.garrisons.begin();
     const moles = [...S.buildings.values()]

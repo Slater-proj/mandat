@@ -3,7 +3,7 @@
  * leans into the bends and shifts their weight in the air. Metres and seconds inside; places in cells outside.
  */
 import { clamp, G, METRES } from './scale.ts';
-import type { Soil } from './soil.ts';
+import { FINE, NODES, SITE, type Soil } from './soil.ts';
 
 /** Wheelbase, travel of the suspension, height of the axles, weight with its rider. */
 const BASE = 1.42,
@@ -28,7 +28,7 @@ export interface Dirt {
 export const dirt = (soil: Soil, solid: (x: number, z: number) => boolean): Dirt => ({
   y: (x, z) => soil.y(x, z),
   grip: (x, z) => {
-    const n = Math.round(clamp(z, 0, 12) * 48) * 577 + Math.round(clamp(x, 0, 12) * 48),
+    const n = Math.round(clamp(z, 0, SITE) * FINE) * NODES + Math.round(clamp(x, 0, SITE) * FINE),
       hard = soil.paved[n] === 1,
       loose = clamp(soil.loose[n] * METRES * 3, 0, 1),
       wet = soil.damp(x, z);

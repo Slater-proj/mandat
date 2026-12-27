@@ -8,6 +8,8 @@ import { breaking, type Crumbling, settled, shatter, type Way } from './crumble.
 import type { Dust } from './dust.ts';
 import { BRAMBLE, FERN, GRASS, HAZEL, HERBS, herbTint } from './flora.ts';
 import { Kit, model } from './models.ts';
+import type { Shape } from './openings.ts';
+import { swap } from './real.ts';
 
 interface Fall {
   mesh: T.Mesh;
@@ -33,6 +35,11 @@ interface Place {
   yBase(x: number, y: number, n: number): number;
   yAt(x: number, z: number): number;
   facing(b: BuildingDTO): number;
+  /** A building as it is drawn at this moment, and how to take it out of the picture. */
+  carved(id: number): Shape | null;
+  hide(id: number): void;
+  /** Set while the photographed materials are in use. */
+  scenery: unknown;
 }
 const WALLS = ['#b9a892', '#a8664a', '#c9c4b6', '#8f8a80', '#d8c7a4', '#9aa1a3'],
   hash = (n: number) => {
@@ -191,33 +198,41 @@ export class Ruins {
     const tall = b.lv === 3 || b.n > 2,
       way: Way = razed ? (tall ? 'blast' : 'digger') : 'struck';
     if (this.falls.length > 9) return;
+    // The very walls that stood there come down; a model of its kind stands in where the block was drawn again already.
+    const seen = this.ground.carved(id),
+      y = this.ground.yBase(b.x, b.y, b.n);
     let g: T.BufferGeometry;
-    if (zoned(b)) {
+    if (seen) {
+      g = seen.geo;
+      if (seen.at) g.applyMatrix4(seen.at);
+      g.translate(-b.x - b.n / 2, -y, -b.y - b.n / 2);
+      this.ground.hide(id);
+    } else if (zoned(b)) {
       const k = new Raw().at(0, 0, 0, 0, b.g, 0.95, true);
       construct(k, b, { left: false, right: false, corner: 0, green: 1 });
       g = k.build();
     } else g = model(b.type as BType, b.lv, 0, b.n);
     const cut = shatter(g, id % 1000);
-    if (zoned(b)) g.dispose();
+    if (seen || zoned(b)) g.dispose();
     cut.computeBoundingBox();
     const h = cut.boundingBox!.max.y,
       a = hash(id) * Math.PI * 2,
       dir: [number, number] = [Math.sin(a), Math.cos(a)],
       // The model is turned to face its street: the breach is given in its own frame.
-      rot = this.ground.facing(b),
+      rot = seen ? 0 : this.ground.facing(b),
       own: [number, number] = [
         dir[0] * Math.cos(rot) - dir[1] * Math.sin(rot),
         dir[0] * Math.sin(rot) + dir[1] * Math.cos(rot),
       ],
       { u, mat, shadow } = breaking(this.shell(), way, h, b.n / 2, own),
       mesh = new T.Mesh(cut, mat),
-      y = this.ground.yBase(b.x, b.y, b.n),
       rest = settled(way, h);
     mesh.position.set(b.x + b.n / 2, y, b.y + b.n / 2);
     mesh.rotation.y = rot;
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.customDepthMaterial = shadow;
     mesh.frustumCulled = false;
+    swap(mesh, !!this.ground.scenery);
     this.scene.add(mesh);
     const c = new T.Color(WALLS[b.g % WALLS.length]).lerp(new T.Color('#b5aa9a'), 0.7);
     this.falls.push({

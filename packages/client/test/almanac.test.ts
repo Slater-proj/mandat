@@ -51,9 +51,12 @@ describe('le passage du temps', () => {
       expect(Math.abs(v - was)).toBeLessThan(0.04);
       was = v;
     }
-    expect(awake(20.8)).toBeGreaterThan(0.75);
-    expect(awake(3)).toBeLessThan(0.15);
-    expect(awake(7)).toBeGreaterThan(0.3);
+    // One room in two is lit at the height of the evening, hardly any in the small hours.
+    expect(awake(20.8)).toBeGreaterThan(0.42);
+    expect(awake(20.8)).toBeLessThan(0.6);
+    expect(awake(1.5)).toBeLessThan(0.05);
+    expect(awake(3)).toBeLessThan(0.05);
+    expect(awake(7)).toBeGreaterThan(0.2);
     expect(awake(13)).toBeLessThan(0.1);
   });
 });

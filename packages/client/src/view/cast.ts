@@ -69,8 +69,8 @@ export interface Look {
   tall: number;
   woman: boolean;
 }
-/** Seen from the ground, a person of 180 cm is 0.19 cells high. */
-export const CM = 0.19 / 180;
+/** Cells per centimetre of person: fourteen metres to a cell, for the map and for whoever walks in it. */
+export const CM = 0.126 / 175;
 const BASE = `${import.meta.env?.BASE_URL ?? '/'}real/people/`,
   TYPES = { Int16Array, Int8Array, Uint16Array, Uint8Array, Float32Array },
   mobile = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;

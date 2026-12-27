@@ -93,7 +93,7 @@ function recruit(u: Unit, i: number, rnd: () => number): Man {
   };
 }
 /** Room between a man and a wall: his shoulders. */
-const ELBOW = 0.03,
+const ELBOW = 0.022,
   TURNS = [0, 0.4, 0.8, 1.2, 1.57, 1.95, -0.4, -0.8, -1.2, -1.57, 2.4];
 /**
  * One step. `n`: soldiers of a full squad. `wide`: scale of the drawing, larger from afar. `solid`: walls, trunks and
@@ -153,10 +153,10 @@ export function drill(
     if (m.state !== 'up') continue;
     let X = q.x + (m.ox * c + m.oz * s) * open,
       Z = q.z + (-m.ox * s + m.oz * c) * open,
-      top = 0.75;
+      top = 0.5;
     const w = m.mate;
     if (w) {
-      if (w.state === 'down' && far(m, w) < 0.07 * wide) {
+      if (w.state === 'down' && far(m, w) < 0.05 * wide) {
         w.state = 'hauled';
         w.t = 0;
       }
@@ -164,9 +164,9 @@ export function drill(
         // Backwards, towards the rear.
         X = m.x - s * 0.5;
         Z = m.z - c * 0.5;
-        top = 0.13;
+        top = 0.09;
         const d = Math.atan2(m.x - w.x, m.z - w.z),
-          l = 0.1 * wide;
+          l = 0.075 * wide;
         w.a = d;
         w.x = m.x - Math.sin(d) * l;
         w.z = m.z - Math.cos(d) * l;
@@ -220,9 +220,9 @@ export function drill(
       m.x += ux * go;
       m.z += uz * go;
     }
-    m.p += (m.v / wide) * dt * 26;
+    m.p += (m.v / wide) * dt * 36;
     const face =
-        w?.state === 'hauled' ? q.a : sec < q.until && m.v < 0.4 ? q.aim : m.v > 0.03 ? Math.atan2(dx, dz) : q.a,
+        w?.state === 'hauled' ? q.a : sec < q.until && m.v < 0.4 ? q.aim : m.v > 0.02 ? Math.atan2(dx, dz) : q.a,
       e = Math.atan2(Math.sin(face - m.a), Math.cos(face - m.a));
     m.a += e * Math.min(1, dt * 8);
   }
@@ -253,7 +253,7 @@ export function stance(m: Man, u: Unit | null, q: Squad, sec: number, wide: numb
   if (m.state === 'down') return m.t < 0.6 ? fall(m.t, true) : hurt(sec * 2 + m.p);
   if (m.mate?.state === 'hauled') return haul(m.p);
   const pace = m.v / wide,
-    k = pace < 0.03 ? 0 : pace < 0.22 ? pace / 0.22 : 1 + Math.min(1, (pace - 0.22) / 0.4),
+    k = pace < 0.02 ? 0 : pace < 0.15 ? pace / 0.15 : 1 + Math.min(1, (pace - 0.15) / 0.28),
     aim = sec < q.until ? 1 : 0;
   if (sec < m.dive || (u?.s === 2 && !m.mate)) return prone(k ? m.p * 0.6 : 0);
   if ((u?.s === 1 || aim) && k < 0.25) return kneel(1, Math.max(0, 1 - Math.abs(sec - m.shot) * 9));

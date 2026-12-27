@@ -2,6 +2,7 @@
 
 import type { UnitKind } from '@mandat/shared';
 import * as T from 'three';
+import { M } from '../drive/ballistics.ts';
 import type { Copter, Hull } from '../drive/trooper.ts';
 import { alike, repaint } from './camo.ts';
 import { Body } from './shop.ts';
@@ -62,7 +63,8 @@ export class Armour {
     team: string,
   ) {
     const heavy = kind === 'heavy';
-    this.size = heavy ? 1.22 : 1;
+    // Drawn at ten metres a cell, like its bolts; the town is at fourteen.
+    this.size = (heavy ? 1.22 : 1) * 10 * M;
     this.reach = kind === 'art' ? 0.56 : kind === 'aa' ? 0.3 : 0.45;
     const h = new Body()
       .slab(

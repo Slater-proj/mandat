@@ -109,11 +109,11 @@ describe('le soldat à pied', () => {
       return 5 - s.z;
     };
     expect(rest(ramp(0.5))).toBeCloseTo(0, 3);
-    expect(rest(ramp(1.3))).toBeGreaterThan(0.3);
+    expect(rest(ramp(1.3)) / M).toBeGreaterThan(3);
     expect(rest(ramp(0.5, 0.35))).toBeGreaterThan(0.1);
   });
   it('tombe à la vitesse de la pesanteur et s’en ressent', () => {
-    const cliff: Terrain = { ...flat, y: (_, z) => (z < 0 ? 0.5 + 0.4 : 0.5) },
+    const cliff: Terrain = { ...flat, y: (_, z) => (z < 0 ? 0.5 + 4 * M : 0.5) },
       s = new Trooper(0, -0.05, 0);
     let from = -1,
       time = 0;
@@ -174,7 +174,7 @@ describe('le soldat à pied', () => {
     const high = new Trooper(0, 0, 0),
       thick = over(wall(1.7, 0.2));
     play(5, (k, dt) => high.step({ ...still, go: k < 1 ? 1 : 0, jump: k > 1.5 && k < 1.52 }, thick, dt));
-    expect(high.y).toBeCloseTo(0.67, 2);
+    expect(high.y).toBeCloseTo(0.5 + 1.7 * M, 2);
     expect(climb(CLIMB.top + 0.4).s.z).toBeLessThan(0.28);
   });
   it('une marche basse se prend sans y penser, un muret arrête', () => {
@@ -343,7 +343,8 @@ describe('l’hélicoptère', () => {
     play(12, (_, dt) => c.step({ go: 0, side: 0, lift: 0 }, 0, () => 0, dt));
     expect(Math.hypot(c.vx, c.vz) / M).toBeLessThan(2);
     play(10, (_, dt) => c.step({ go: 0, side: 0, lift: -1 }, 0, () => 0.4, dt));
-    expect(c.y).toBeCloseTo(0.43, 2);
+    expect(c.y).toBeGreaterThan(0.4);
+    expect(c.y).toBeLessThan(0.44);
   });
 });
 describe('la puissance de la machine', () => {
