@@ -35,6 +35,7 @@ import type { Job } from './errands.ts';
 import { PIT, uni } from './look.ts';
 import { RING } from './manners.ts';
 import { ruleOf } from './rules.ts';
+import { bridge, type Style } from './spans.ts';
 
 const hue = (c: string) => new T.Color(c);
 const PAVE = [hue('#cac6ba'), hue('#cac6ba')],
@@ -57,6 +58,8 @@ const PAVE = [hue('#cac6ba'), hue('#cac6ba')],
   /** A drop held by a wall, not by the kerb: half a metre. */
   STEP = 0.035,
   LAWN = hue('#7f9f4e');
+/** Level of the sea, as it is drawn. */
+const SEA = (WATER - 0.45) * 0.34;
 /** Half-width of a street, an avenue, a motorway. */
 const HALF = [0, 0.258, 0.336, 0.436],
   /** From the middle of a street to the garden walls: the edge of the pavement. */
@@ -264,6 +267,7 @@ export class Ways {
 
   /** Lays everything again, stretch by stretch; the old streets stay until the new ones are all there. */
   *build(lines: LineDTO[]): Job {
+    this.spans.length = 0;
     const base = new Mould(),
       tar = new Mould(),
       paint = new Mould(),
@@ -437,24 +441,35 @@ export class Ways {
     this.marks(way, o, L, paint, lv, ring);
     this.middle(l, way, solid);
     this.raise(l, solid);
+    this.cross(l, solid, (c) => this.edge(c, way, lv), way);
+  }
+  /** How much of a pavement a street has at a point: all of it in town and on every bridge, where people walk too. */
+  private share(c: Cut, way: number[], lv: (n: number) => number) {
+    const wet = (q: number) => q >= 0 && q < way.length && way[q] < CELLS && S.h[way[q]] < WATER,
+      has = (q: number) => {
+        const n = way[q];
+        // It narrows down on the bank, never on the bridge.
+        return n < CELLS && (paved[n] || wet(q - 1) || wet(q) || wet(q + 1)) && !rough(n) && lv(n) < 3 ? 1 : 0;
+      },
+      k = Math.max(0, Math.min(way.length - 2, Math.floor(c.d))),
+      t = Math.max(0, Math.min(1, c.d - k)),
+      s = t * t * (3 - 2 * t);
+    return has(k) * (1 - s) + has(k + 1) * s;
+  }
+  /** From the middle of a street to the end of its pavement, or of its kerb. */
+  private edge(c: Cut, way: number[], lv: (n: number) => number) {
+    return c.half + 0.016 + (Math.max(WALK, c.half + 0.1) - c.half - 0.016) * this.share(c, way, lv);
   }
   /**
    * Both sides of a street. The pavement follows the tarmac and always ends as far from the middle, in bends as elsewhere;
    * where the last house is behind, it narrows down to the verge instead of stopping dead.
    */
   private walks(l: Cut[], way: number[], lv: (n: number) => number, m: Mould) {
-    const has = (n: number) => (n < CELLS && paved[n] && !rough(n) && lv(n) < 3 && S.h[n] >= WATER ? 1 : 0),
-      share = (c: Cut) => {
-        const k = Math.max(0, Math.min(way.length - 2, Math.floor(c.d))),
-          t = Math.max(0, Math.min(1, c.d - k)),
-          s = t * t * (3 - 2 * t);
-        return has(way[k]) * (1 - s) + has(way[k + 1]) * s;
-      };
     for (let k = 1; k < l.length; k++) {
       if (rough(way[Math.max(0, Math.min(way.length - 1, Math.round((l[k - 1].d + l[k].d) / 2)))])) continue;
       const two = [l[k - 1], l[k]],
-        [a, b] = two.map(share),
-        edge = (c: Cut) => c.half + 0.016 + (Math.max(WALK, c.half + 0.1) - c.half - 0.016) * (c === two[0] ? a : b);
+        [a, b] = two.map((c) => this.share(c, way, lv)),
+        edge = (c: Cut) => this.edge(c, way, lv);
       if (Math.min(a, b) < 1 && Math.max(two[0].up, two[1].up) < 0.05)
         this.band(
           m,
@@ -590,7 +605,28 @@ export class Ways {
       }
     }
   }
-  /** What holds a bridge or a viaduct: deck, parapets, embankments and piers. */
+  /** Bridges of this map by kind, for the tests and the curious. */
+  spans: { kind: Style; x: number; z: number; long: number }[] = [];
+  /** Every arm of water a street or a track goes over gets its bridge, see `spans.ts`. */
+  private cross(l: Cut[], m: Mould, edge: (c: Cut) => number, way?: number[]) {
+    const wet = (c: Cut) => S.h[idx(clampCell(c.x), clampCell(c.z))] < WATER && Math.abs(c.up) < 0.02;
+    for (let k = 0; k < l.length; k++) {
+      if (!wet(l[k])) continue;
+      const a = Math.max(0, k - 1);
+      while (k < l.length - 1 && wet(l[k])) k++;
+      const run = l.slice(a, k + 1);
+      if (run.length < 2) continue;
+      const n = way?.[Math.max(0, Math.min(way.length - 1, Math.round(run[run.length >> 1].d)))],
+        kind = bridge(
+          m,
+          run.map((c) => ({ ...c, half: edge(c), y: this.y(c.x, c.z) })),
+          { rail: !way, wide: n !== undefined && motor(n), sea: SEA },
+        ),
+        c = run[run.length >> 1];
+      this.spans.push({ kind, x: c.x, z: c.z, long: run[run.length - 1].d - run[0].d });
+    }
+  }
+  /** What holds a viaduct: deck, parapets, embankments and piers. */
   private raise(l: Cut[], m: Mould) {
     const T0 = 0.075,
       wet = (c: Cut) => S.h[idx(clampCell(c.x), clampCell(c.z))] < WATER;
@@ -602,7 +638,7 @@ export class Ways {
         this.dig(a, b, m);
         continue;
       }
-      if (a.up < 0.02 && b.up < 0.02 && !(wet(a) || wet(b))) continue;
+      if (a.up < 0.02 && b.up < 0.02) continue;
       for (const s of [-1, 1]) {
         const e = (c: Cut, o: number, h: number) => [c.x - c.dz * o, this.y(c.x, c.z) + c.up + h, c.z + c.dx * o],
           low = (c: Cut) => (c.up > 0.34 || wet(c) ? -T0 : -c.up - 0.03),
@@ -885,6 +921,7 @@ export class Ways {
           this.steel(p, a, b, rails, pair ? [-TRACK, TRACK] : [0], RAIL);
         }
         this.raise(l, solid);
+        this.cross(l, solid, (c) => c.half);
       };
     let done = 0;
     for (const p of stretches(this.tracks, tracksFrom)) {

@@ -9,6 +9,8 @@
  */
 import { CLING, frontOf, PLANED, rowBeside, type Side } from '@mandat/shared';
 
+/** How much a bridge climbs from a cell to the next: one in twenty. */
+const HUMP = 0.15;
 export interface Graded {
   ground: Float32Array;
   deck: Float32Array;
@@ -92,6 +94,22 @@ export function* grading(
     }
   }
   yield;
+  // A long bridge climbs a little towards its middle, and boats pass under.
+  let shore = roads.filter((i) => kind[i] === 1);
+  const far = new Uint8Array(n);
+  for (const i of shore) far[i] = 1;
+  for (let d = 1; shore.length; d++) {
+    const next: number[] = [];
+    for (const i of shore)
+      for (let k = 0; k < 4; k++) {
+        const j = near(i, k);
+        if (j < 0 || kind[j] !== 2 || far[j]) continue;
+        far[j] = 1;
+        if (!pinned[j]) u[j] += Math.min(d - 1, 8) * HUMP;
+        next.push(j);
+      }
+    shore = next;
+  }
   const level = new Map<number, number>(),
     fronted = new Set<number>();
   for (const [id, l] of pads) {

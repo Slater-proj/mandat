@@ -12,7 +12,7 @@ import type { Lane } from './ways.ts';
 
 const STEP = 0.12,
   /** Points across the bed. Up to 1 the water, 2 the top of the bank, 3 the grass around. */
-  ACROSS = [-3, -2, -1, -0.6, -0.2, 0.2, 0.6, 1, 2, 3],
+  ACROSS = [-3, -2, -1.5, -1, -0.6, -0.2, 0.2, 0.6, 1, 1.5, 2, 3],
   /** How far the grass hides the edge of the cut. */
   LAP = 0.1,
   SEA = (WATER - 0.45) * 0.34;
@@ -84,6 +84,50 @@ function clear(p: T.Vector3, room: number) {
     const k = (room - d) / (d || 1);
     p.x += (d ? u : -a) * k;
     p.z += (d ? v : -b) * k;
+  }
+}
+/** What was worked out for a point of a course, before anything is drawn. */
+interface Spot {
+  level: number;
+  w: number;
+  fall: number;
+  left: number;
+  /** How far the water lies below the grass. */
+  sink: number;
+  top(x: number, z: number): number;
+}
+/** How far a point is from the water of the other streams around: negative in it. `mine`: the course asking. */
+class Shores {
+  private cells = new Map<number, [Course, number][]>();
+  constructor(private spots: Map<Course, Spot[]>) {
+    for (const [c, l] of spots)
+      l.forEach((q, i) => {
+        if (q.left <= 0.1) return;
+        const k = Math.floor(c.pts[i].z) * MAP + Math.floor(c.pts[i].x),
+          at = this.cells.get(k);
+        if (at) at.push([c, i]);
+        else this.cells.set(k, [[c, i]]);
+      });
+  }
+  /** Points of the others around a place: none for most of the way. */
+  near(mine: Course, x: number, z: number) {
+    const l: [Course, number][] = [];
+    for (let b = -1; b <= 1; b++)
+      for (let a = -1; a <= 1; a++)
+        for (const q of this.cells.get((Math.floor(z) + b) * MAP + Math.floor(x) + a) ?? [])
+          if (q[0] !== mine) l.push(q);
+    return l;
+  }
+  off(l: readonly [Course, number][], x: number, z: number): number {
+    let far = 9;
+    for (const [c, i] of l) {
+      const a = c.pts[i],
+        b = c.pts[Math.min(c.pts.length - 1, i + 1)],
+        [ux, uz] = [b.x - a.x, b.z - a.z],
+        t = Math.min(1, Math.max(0, ((x - a.x) * ux + (z - a.z) * uz) / (ux * ux + uz * uz || 1)));
+      far = Math.min(far, Math.hypot(x - a.x - ux * t, z - a.z - uz * t) - this.spots.get(c)![i].w);
+    }
+    return far;
   }
 }
 /** One course as drawn, and where its water goes. */
@@ -395,29 +439,26 @@ void main() {
       c.into.caps.set(c.meet, Math.min(c.into.caps.get(c.meet) ?? 99, low));
     }
     // Water as it is drawn, for those that end in it.
-    const drawn = new Map<Course, { y: number[]; w: number[] }>();
+    const drawn = new Map<Course, { y: number[]; w: number[] }>(),
+      spots = new Map<Course, Spot[]>();
     for (const course of all) {
       const { pts, seed, into, meet, fed } = course,
         n = pts.length - 1,
         ys: number[] = [],
         ws: number[] = [];
+      const l0: Spot[] = [];
       drawn.set(course, { y: ys, w: ws });
+      spots.set(course, l0);
       this.runs.push({ pts, y: ys, w: ws });
-      // Where others come in, the bank is open.
-      const mouths = all
-        .filter((c) => c.into === course)
-        .map((c) => ({ at: c.meet, tail: c.pts.slice(-12), w: breadth(total(c)) }));
       // Between two walls the bed gets narrower, little by little.
       const tight = pts.map((p) => Math.max(0.04, spare(p.x, p.z) * 0.66 - 0.05));
       for (let i = 1; i <= n; i++) tight[i] = Math.min(tight[i], tight[i - 1] + STEP * 0.3);
       for (let i = n; i > 0; i--) tight[i - 1] = Math.min(tight[i - 1], tight[i] + STEP * 0.3);
-      let was = -1,
-        /** Lowest the water has been: it never climbs back. */
+      let /** Lowest the water has been: it never climbs back. */
         low = 99,
         out = 0,
         flow = 0,
-        got = 0,
-        before: { out: number; lane: Lane; side: number } | null = null;
+        got = 0;
       // Where it ends in another stream, it dies away over half the width of that one.
       const host = into && drawn.get(into),
         lap = host ? (host.w[meet] ?? 0.06) : 0;
@@ -458,7 +499,6 @@ void main() {
         if (y < SEA + 0.03) low = 99;
         else if (pond !== undefined) low = Math.max(level, pond);
         else low = level = Math.max(SEA + 0.008, Math.min(level, low, course.caps.get(i) ?? 99));
-        const sunk = y - level > 0.045;
         if (host && toEnd < lap + 0.3) {
           const t = Math.min(1, (lap + 0.3 - toEnd) / 0.3),
             to = host.y[meet] ?? level;
@@ -466,6 +506,26 @@ void main() {
         }
         ys.push(level);
         ws.push(w);
+        l0.push({ level, w, fall, left, sink: y - level, top });
+      });
+    }
+    // Every bed is known: banks are drawn by how far the closest water is, whoever it belongs to. Two streams that meet
+    // share one shore, and the tongue of land between them tapers off.
+    const shores = new Shores(spots);
+    for (const course of all) {
+      const { pts } = course,
+        n = pts.length - 1;
+      let was = -1,
+        before: { out: number; lane: Lane; side: number } | null = null;
+      pts.forEach((p, i) => {
+        const a = pts[Math.max(0, i - 1)],
+          b = pts[Math.min(n, i + 1)],
+          l = Math.hypot(b.x - a.x, b.z - a.z) || 1,
+          X = Math.floor(p.x),
+          Y = Math.floor(p.z),
+          c = idx(X, Y),
+          { level, w, fall, left, sink, top } = spots.get(course)![i],
+          sunk = sink > 0.045;
         const on = inMap(X, Y) && !S.at[c] ? (ways?.over(p.x, p.z) ?? null) : null;
         if (on && before && i > 1 && on.out < 0 !== before.out < 0 && sunk) {
           const lies = on.out < 0 ? before : on,
@@ -480,32 +540,35 @@ void main() {
           return;
         }
         const k = pos.length / 3,
-          rim = w + bank(w);
+          wide = bank(w),
+          rim = w + wide,
+          others = shores.near(course, p.x, p.z);
         if (sunk && left > 0.5 && i) this.open(pts[i - 1], p, w + bank(w) * 0.9);
         for (const side of ACROSS) {
           const s = Math.abs(side),
-            far = s <= 1 ? w * s : s === 2 ? rim : rim + LAP,
+            far = s <= 1 ? w * s : s <= 2 ? w + wide * (s - 1) : rim + LAP,
             x = p.x - ((b.z - a.z) / l) * far * Math.sign(side),
             z = p.z + ((b.x - a.x) / l) * far * Math.sign(side);
           this.water.add(Math.floor(z * 4) * MAP * 4 + Math.floor(x * 4));
+          // Distance to the water of a neighbour: below 0, this point lies in it.
+          const off = others.length ? shores.off(others, x, z) : 9;
           let v = s <= 1 ? (sunk ? level : Math.max(SEA + 0.008, top(x, z) + 0.03 + fall * 0.05)) : 0,
             u = side,
             shown = Math.min(1, left * 1.3);
-          if (s > 1) {
-            // Not over the sea, nor over the water of a stream that comes in here.
+          if (s <= 1) {
+            // No pebbles across a confluence: the edge of one is the middle of the other.
+            if (off < 0) u *= 1 - 0.6 * Math.min(1, -off / 0.05);
+          } else {
+            const t = Math.min(s === 3 ? 2 : s - 1, Math.max(0, off / wide));
+            // Not over the sea.
             v = Math.max(SEA + 0.006, top(x, z) + 0.012 + fall * 0.03);
             // Nor over the street above.
             if (on && on.out < 0.06) v -= 0.04;
-            if (!sunk || (s === 3 && on && on.out < 0.06)) shown = 0;
-            const open = mouths.find(
-              (m) =>
-                Math.abs(m.at - i) * STEP < m.w + 0.35 && m.tail.some((q) => Math.hypot(q.x - x, q.z - z) < m.w + 0.03),
-            );
-            if (open) {
-              v = level;
-              u = Math.sign(side) * 1.2;
-              if (s === 3) shown = 0;
-            } else if (into && toEnd < lap) shown = 0;
+            if (t < 1) v = Math.min(v, level + (v - level) * t);
+            u = Math.sign(side) * (1 + Math.min(s - 1, t));
+            // A bed that comes up to the grass loses its banks little by little.
+            shown *= Math.min(1, Math.max(0, (sink - 0.03) / 0.03));
+            if (off < 0 || (s === 3 && on && on.out < 0.06)) shown = 0;
           }
           pos.push(x, v, z);
           const o = inMap(Math.floor(x), Math.floor(z)) ? idx(Math.floor(x), Math.floor(z)) : c;
