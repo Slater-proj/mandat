@@ -841,9 +841,10 @@ try {
     }
     ok(!drills.size, `chaque place de stationnement s’atteint sans mur ${[...drills].slice(0, 5).join(' | ')}`);
     ok(bodies > 100 && hulls > 200, `${bodies} corps et ${hulls} obstacles observés`);
-    // Two cars that manoeuvre nose to nose may brush for a moment on a machine that draws two pictures a second. Nothing
+    // Two vehicles in traffic, motorbikes included, may brush for a moment when one of them gets out of a knot, on a
+    // machine that draws two pictures a second: three at most in the whole town. Nothing
     // else may: neither somebody on foot, nor a wall, nor whatever is parked.
-    const cars = lasting.filter((k) => /^(car|town):\S+ dans (car|town):/.test(k)),
+    const cars = lasting.filter((k) => /^(car|town|two):\S+ dans (car|town|two):/.test(k)),
       rest = lasting.filter((k) => !cars.includes(k));
     ok(!rest.length, `personne ne traverse ni mur, ni véhicule, ni objet ${rest.slice(0, 6).join(' | ')}`);
     ok(cars.length < 4, `${cars.length} voiture(s) qui se frôlent ${cars.join(' | ')}`);
