@@ -17,6 +17,9 @@ const grown = (() => {
     if (!json) {
       const { w } = withPlayer(42);
       run(w, 24);
+      // Whatever they were already angry about is not what is tested here.
+      w.marches = [];
+      for (const c of w.cities) c.stoppage = null;
       json = serialize(w);
     }
     const w = deserialize(json),

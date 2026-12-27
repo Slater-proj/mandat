@@ -12,6 +12,8 @@ describe('sauvegarde et reprise', () => {
     // Towards noon many people are out, and at 2 h the lines have earned their night but nobody is paid yet.
     for (const at of [12, 2]) {
       while (Math.floor(w.cal.hour) !== at) step(w, alone);
+      const out = () => [...w.agents.keys()].some((id) => w.onTheWay(id) > 0);
+      for (let i = 0; at === 12 && i < 12 && !out(); i++) step(w, alone);
       const v = deserialize(serialize(w)),
         gone = [...w.agents.keys()].filter((id) => w.onTheWay(id) > 0);
       if (at === 12) expect(gone.length).toBeGreaterThan(0);

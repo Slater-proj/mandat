@@ -157,11 +157,13 @@ import { clamp, Rng } from './rng.ts';
 import { RoadNet } from './roads.ts';
 import { reachable } from './routes.ts';
 import type { Site } from './sites.ts';
+import type { Slope } from './ski.ts';
 import type { Plane } from './squadron.ts';
 import type { Squat } from './squats.ts';
 import type { Star } from './stars.ts';
 import { type General, newGeneral } from './tactics.ts';
 import { reached, seedFlora } from './terrain.ts';
+import type { Walk } from './trails.ts';
 import { loadsOf, type Run } from './trucks.ts';
 import {
   type CityV21,
@@ -1024,6 +1026,11 @@ export class World {
   opts: Options = defaultOptions();
   /** Rounds of battle fought so far: about one a second for whoever watches, several within ten minutes of the town. */
   beat = 0;
+  /**
+   * Trails and ski runs of the day, as they were first read from the ground. Saved: read again at noon on ground that has
+   * changed since, they could lead elsewhere, and a reloaded game would go its own way.
+   */
+  outings = noOutings();
   /** Rise of the water in height steps, soaked ground, snow on the hills, dryness of the forest. */
   flood = 0;
   wet = 20;
@@ -1644,6 +1651,21 @@ const b64 = (a: Uint8Array | Float32Array | Int32Array) =>
   Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64');
 export const encodeLayer = b64;
 
+export interface Outings {
+  day: number;
+  walks: Record<string, Walk | null>;
+  slopes: Record<string, Slope | null>;
+  /** Towns at the foot of a real summit. Empty until somebody asks. */
+  high: boolean[];
+}
+function noOutings(day = -1): Outings {
+  return { day, walks: {}, slopes: {}, high: [] };
+}
+/** Those of today: every morning they are read from the ground again. */
+export function outingsOf(w: World): Outings {
+  if (w.outings.day !== w.day) w.outings = noOutings(w.day);
+  return w.outings;
+}
 export function serialize(w: World): string {
   return JSON.stringify({
     v: 22,
@@ -1736,6 +1758,7 @@ const FIELDS = [
   'title',
   'key',
   'beat',
+  'outings',
   'fees',
   'lore',
   'bared',
@@ -1836,6 +1859,7 @@ export function deserialize(json: string): World {
   for (const k of OPTION_KEYS) if (Number.isFinite(kept[k])) opts[k] = kept[k]!;
   w.opts = opts;
   w.beat ??= w.tick;
+  w.outings ??= noOutings();
   // Until 1.9 the sky could run on a clock of its own: its forecast means nothing on the one everybody shares now.
   if (d.free) Object.assign(w.weather, { until: w.tick + 6 * TICKS_PER_HOUR, next: [], began: w.tick });
   w.rng.state = d.rng;

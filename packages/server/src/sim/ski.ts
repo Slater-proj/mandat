@@ -1,7 +1,7 @@
 /**
  * Ski resorts. The cable car climbs to the summit that stands over the building, the run comes back down where the ground
- * allows it, and snow decides who comes: skiers in winter, hikers in summer, hardly anybody in between. Nothing is saved:
- * summit, run and snow are read from the map every morning, like the beaches.
+ * allows it, and snow decides who comes: skiers in winter, hikers in summer, hardly anybody in between. Summit,
+ * run and snow are read from the map every morning, like the beaches.
  */
 import {
   CANNONS,
@@ -22,7 +22,7 @@ import { call } from './calls.ts';
 import { remember } from './people.ts';
 import { clamp } from './rng.ts';
 import { outside } from './sky.ts';
-import type { Agent, Building, City, World } from './world.ts';
+import { type Agent, type Building, type City, outingsOf, type World } from './world.ts';
 
 export interface Slope {
   /** Building the lift starts from. */
@@ -35,8 +35,6 @@ export interface Slope {
   /** Visitors of the day, once counted. */
   seen: number;
 }
-const kept = new WeakMap<World, { day: number; list: Map<number, Slope | null> }>(),
-  heights = new WeakMap<World, { day: number; list: boolean[] }>();
 
 /** Cells under a mountain stream. */
 function brooks(w: World): Set<number> {
@@ -55,12 +53,8 @@ export const blocked = (w: World, i: number) =>
   !!(w.at[i] || w.road[i] || w.rail[i] || w.wall[i] || taken(w.span[i]) || w.height[i] < WATER);
 
 export function slopeOf(w: World, b: Building): Slope | null {
-  let k = kept.get(w);
-  if (!k || k.day !== w.day) {
-    k = { day: w.day, list: new Map() };
-    kept.set(w, k);
-  }
-  let s = k.list.get(b.id);
+  const { slopes } = outingsOf(w);
+  let s = slopes[b.id];
   if (s === undefined) {
     const peak = peakOf(w.height, b.x, b.y, b.n),
       run = peak ? runOf(w.height, (i) => blocked(w, i), b.x, b.y, b.n, peak, brooks(w)) : [];
@@ -77,7 +71,7 @@ export function slopeOf(w: World, b: Building): Slope | null {
           }
         : null;
     if (s && b.on) s.seen = crowdOf(w, w.cities[b.city], s, Math.min(1, b.work.length / 8));
-    k.list.set(b.id, s);
+    slopes[b.id] = s;
   }
   return s;
 }
@@ -90,23 +84,18 @@ export const slopesOf = (w: World, c: City): Slope[] =>
 
 /** Is there a real summit around this town? Looked at once a day, on a coarse grid. */
 export function alpine(w: World, c: City): boolean {
-  let k = heights.get(w);
-  if (!k || k.day !== w.day) {
-    k = {
-      day: w.day,
-      list: w.cities.map((o) => {
-        if (!o.founded) return false;
-        const R = SKI.reach + 14,
-          base = w.height[idx(o.x, o.y)];
-        for (let y = -R; y <= R; y += 2)
-          for (let x = -R; x <= R; x += 2)
-            if (inMap(o.x + x, o.y + y) && w.height[idx(o.x + x, o.y + y)] >= base + SKI.gain + 3) return true;
-        return false;
-      }),
-    };
-    heights.set(w, k);
-  }
-  return k.list[c.id] ?? false;
+  const k = outingsOf(w);
+  if (!k.high.length)
+    k.high = w.cities.map((o) => {
+      if (!o.founded) return false;
+      const R = SKI.reach + 14,
+        base = w.height[idx(o.x, o.y)];
+      for (let y = -R; y <= R; y += 2)
+        for (let x = -R; x <= R; x += 2)
+          if (inMap(o.x + x, o.y + y) && w.height[idx(o.x + x, o.y + y)] >= base + SKI.gain + 3) return true;
+      return false;
+    });
+  return k.high[c.id] ?? false;
 }
 /** How tempting the mountain is right now, 0 when the cable car does not run. */
 export function slopesCall(w: World, c: City, b: Building): number {

@@ -49,6 +49,8 @@ function town(k: PurseId, days = 0): { w: World; c: City; m: Agent } {
   c.projects = [];
   c.policies = [];
   c.council = [];
+  // What the mayor of this town may already have given away is another story.
+  delete c.cool.gifts;
   return { w, c, m };
 }
 const taxes = (c: City) => c.taxes.income;

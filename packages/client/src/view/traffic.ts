@@ -1897,7 +1897,9 @@ export class Traffic {
           if (f < 1.1 + deep && side < 0.05 + wide) go = Math.min(go, Math.max(0, f - v.len / 2 - deep - 0.04) * 3);
         }
         // Somebody walks in the street, on a crossing or not: nobody drives through them.
-        if (s.wait < 9 && !v.high) go = this.peopled(v) ? 0 : Math.min(go, this.beware(v));
+        // At the kerb one waits longer: whoever stands there steps aside, and there is no queue to hold up.
+        if (s.wait < 30 && !v.high && this.peopled(v)) go = 0;
+        else if (s.wait < 9 && !v.high) go = Math.min(go, this.beware(v));
         // Whoever has waited long enough goes: no junction stays locked for good.
         if (this.shut && !v.high) go = Math.min(go, Math.max(0, this.fence(v) * 4));
         const stop = v.high || s.thru || s.wait > 7 ? 9 : this.halt(v, way, sec);

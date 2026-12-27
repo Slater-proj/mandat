@@ -1,14 +1,14 @@
 /**
  * Walks in the wild, and those who come to see the falls. A trailhead sends people on foot to the best thing around it; a
- * belvedere sells the view of a waterfall. The sky, the season and the height of the fall decide who comes. Nothing is
- * saved: trails are read from the map every morning, like ski runs.
+ * belvedere sells the view of a waterfall. The sky, the season and the height of the fall decide who comes. Trails
+ * are read from the map every morning, like ski runs.
  */
 import { fallsOf, idx, inMap, type Land, outlookOf, type Trail, trailOf, WATER } from '@mandat/shared';
 import { remember } from './people.ts';
 import { clamp } from './rng.ts';
 import { blocked } from './ski.ts';
 import { outside } from './sky.ts';
-import type { Agent, Building, City, World } from './world.ts';
+import { type Agent, type Building, type City, outingsOf, type World } from './world.ts';
 
 export interface Walk extends Trail {
   /** Building it starts from. */
@@ -16,7 +16,6 @@ export interface Walk extends Trail {
   /** Walkers of the day, once counted. */
   seen: number;
 }
-const kept = new WeakMap<World, { day: number; list: Map<string, Walk | null> }>();
 /** The land as a walker sees it. */
 export const landOf = (w: World): Land => ({
   height: w.height,
@@ -26,20 +25,16 @@ export const landOf = (w: World): Land => ({
 });
 
 export function walkOf(w: World, b: Building): Walk | null {
-  let k = kept.get(w);
-  if (!k || k.day !== w.day) {
-    k = { day: w.day, list: new Map() };
-    kept.set(w, k);
-  }
+  const { walks } = outingsOf(w);
   // Another kind of trail is another trail, right away.
   const key = `${b.id}:${b.mode}`;
-  let t = k.list.get(key);
+  let t = walks[key];
   if (t === undefined) {
     // Asked for something that is not there, it leads to what there is.
     const found = trailOf(landOf(w), b.x, b.y, b.n, b.mode) ?? trailOf(landOf(w), b.x, b.y, b.n);
     t = found && { ...found, b: b.id, seen: 0 };
     if (t && b.on) t.seen = crowdOf(w, w.cities[b.city], t);
-    k.list.set(key, t);
+    walks[key] = t;
   }
   return t;
 }

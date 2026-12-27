@@ -64,6 +64,8 @@ describe('sauvegarde', () => {
   it('un incendie relu brûle comme il aurait brûlé', () => {
     const { w } = withPlayer(42);
     w.dry = 90;
+    // Snow would put it out.
+    Object.assign(w.weather, { kind: 'clear', until: 1e9, next: [] });
     for (let i = 3000, n = 0; i < w.tree.length && n < 40; i += 97) if (igniteTree(w, i)) n++;
     run(w, 1 / 12);
     expect(w.flames.size).toBeGreaterThan(20);

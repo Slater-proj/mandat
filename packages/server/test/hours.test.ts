@@ -59,7 +59,9 @@ describe('heures d’ouverture', () => {
         }
         if (a.act === 'work' && a.job === b.id) {
           worked++;
-          if (h === null && a.shift !== 'night') sunday.push(`${a.title} ${w.day} ${w.cal.hour.toFixed(1)}`);
+          // At midnight sharp, those of the evening before are putting their coat on.
+          if (h === null && a.shift !== 'night' && w.cal.hour > 0.2)
+            sunday.push(`${a.title} ${w.day} ${w.cal.hour.toFixed(1)}`);
         }
       }
     }

@@ -17,7 +17,7 @@ import { fame } from './crafts.ts';
 import { lose } from './exile.ts';
 import { mindOfAgent, tale } from './heritage.ts';
 import { has, lever } from './levers.ts';
-import { align, remember, setJob } from './people.ts';
+import { align, mark, remember, setJob } from './people.ts';
 import { credible, handover } from './purse.ts';
 import { rigged } from './regime.ts';
 import { clamp } from './rng.ts';
@@ -370,7 +370,8 @@ export function newDeputy(w: World, c: City, id = 0) {
   };
 }
 /** Being mayor is a job, with a desk at the town hall. Whoever leaves office looks for work again. */
-const MAYOR = 'Maire';
+const MAYOR = 'Maire',
+  ELECTED = `Devient ${MAYOR}`;
 export function atDesk(w: World, c: City) {
   const hall = w.of(c.id, 'hall')[0],
     m = c.player ? undefined : w.agents.get(c.mayorAgent);
@@ -378,6 +379,7 @@ export function atDesk(w: World, c: City) {
   if (!m || !hall || m.city !== c.id || (m.job === hall.id && m.title === MAYOR)) return;
   setJob(w, m, hall);
   m.title = MAYOR;
+  if (!m.story.some(([, t]) => t === ELECTED)) mark(w, m, ELECTED);
   m.shift = 'day';
   // The first desk of the house: when the budget is cut, others go.
   hall.work = [m.id, ...hall.work.filter((id) => id !== m.id)];
