@@ -145,6 +145,8 @@ interface Drive {
   past: Set<string> | null;
   /** Its turn to squeeze past: it drives on until it is through, while those it passes stand still. */
   thru?: boolean;
+  /** Was it in sight on the last picture? */
+  shown?: boolean;
   /** Going back into its place, or waiting there, for this many seconds more. */
   back: number;
   /** Brake lights stay on for this long, in seconds. */
@@ -1306,6 +1308,9 @@ export class Traffic {
     }
     if (!s.past || settled(v)) s.thru = false;
     const watched = this.seen(me?.x ?? v.x, me?.z ?? v.z);
+    // Where nobody looks, knots open at once. Whoever comes into sight in the middle of one is put in order first.
+    if (watched && !s.shown && me && !settled(v)) this.tidy(v, near);
+    s.shown = watched;
     // Still behind its garage door, where somebody looks: it does not squeeze past those who are outside.
     if (!me && s.kerb > 0.9 && watched && s.wait < KNOT * 4) {
       s.past = null;
@@ -1341,6 +1346,24 @@ export class Traffic {
     }
     s.back = 0;
     this.untied++;
+  }
+  /** Finds a free place on its own way, behind if there is one, for somebody who stands in another vehicle. */
+  private tidy(v: Vehicle, near: Map<number, Vehicle[]>) {
+    const s = v.s,
+      L = length(v.p),
+      free = (h: Hull) => !this.beside(h, near).some((o) => o !== v && overlap(h, o.s.hull as Hull, 0.004));
+    if (!s.hull || free(s.hull)) return;
+    for (let far = 0.1; far < 3; far += 0.1)
+      for (const e of [s.e - far, s.e + far]) {
+        if (e < 0 || e > L) continue;
+        const q = this.stance(v, e),
+          room = body(v, q.x, q.z, q.a, 0.02);
+        if (q.kerb > 0.02 || !free(room)) continue;
+        [s.e, s.v, s.hull, s.past, s.thru] = [e, 0, body(v, q.x, q.z, q.a), null, false];
+        s.a = Number.NaN;
+        s.head = undefined;
+        return;
+      }
   }
   /** Is somebody squeezing past this one right now? It then stands still. */
   private passed(v: Vehicle, near: Map<number, Vehicle[]>): boolean {

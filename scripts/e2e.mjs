@@ -811,6 +811,8 @@ try {
                         (v) => +v.toFixed(2),
                       ),
                       whither(k),
+                      // Whom it squeezes past, whom it waits for, and whether it has the turn.
+                      `${s.thru ? 'thru ' : ''}past ${[...(s.past ?? [])]} by ${s.by.map((o) => o.key)}`,
                     ],
                   ]
                 : [],
