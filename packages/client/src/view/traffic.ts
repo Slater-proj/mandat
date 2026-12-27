@@ -1291,7 +1291,9 @@ export class Traffic {
           if (
             s.past.has(o.key) &&
             o.s.hull &&
-            Math.hypot(o.s.hull.x - me.x, o.s.hull.z - me.z) < (o.len + v.len) / 2 + 0.2
+            Math.hypot(o.s.hull.x - me.x, o.s.hull.z - me.z) < (o.len + v.len) / 2 + 0.2 &&
+            // Once apart, two that go the same way follow each other like anybody else.
+            (Math.cos(o.s.hull.a - me.a) < 0.7 || overlap(me, o.s.hull, 0.002))
           )
             close.add(o.key);
       s.past = close.size ? close : null;
@@ -1303,8 +1305,18 @@ export class Traffic {
     }
     if (!s.by.length || s.wait < (me && this.seen(me.x, me.z) ? (this.waved(me.x, me.z) ? UNSEEN : KNOT) : UNSEEN))
       return;
-    // In sight, only when there is room behind the other one: nobody stops half way through. The first of the queue goes
-    // first, and the others after it. A ring where everybody waits for everybody still opens in the end.
+    // In a queue one waits for the one in front, however long: it is up to the first of them to get out. Unless that one
+    // is there to stay, or waits for us.
+    if (
+      s.by.some((o) => {
+        const it = o.s.hull;
+        if (!me || !it || settled(o) || o.s.by.includes(v)) return false;
+        return Math.cos(it.a - me.a) > 0.7 && (it.x - me.x) * Math.sin(me.a) + (it.z - me.z) * Math.cos(me.a) > 0;
+      })
+    )
+      return;
+    // In sight, only when there is room behind the other one: nobody stops half way through. A ring where everybody waits
+    // for everybody still opens in the end.
     if (me && s.wait < KNOT * 3 && this.seen(me.x, me.z) && !this.comesOut(v, near)) return;
     s.past ??= new Set();
     for (const o of s.by) {
