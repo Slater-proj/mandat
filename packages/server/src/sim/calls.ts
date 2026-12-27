@@ -4,11 +4,15 @@
  */
 import {
   type CallKind,
+  CELLS,
   callDef,
   cx,
   cy,
   faultOf,
   HOUSES,
+  idx,
+  inMap,
+  ROAD_CAPACITY,
   type Service,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
@@ -145,6 +149,7 @@ export function serve(w: World, k: Crew) {
     }
   }
   if (q.k === 'squat') emptied(w, q.b);
+  if (q.k === 'jam') untangle(w, q.i);
   if (s === 'police') {
     const a = w.agents.get(q.by);
     // The sooner they come, the less far the culprit has gone.
@@ -211,6 +216,34 @@ function closed(w: World, c: City, q: Call, well: boolean) {
   }
   if (c.pop > 60 && w.rng.chance(0.4)) w.say(c.id, 'city', d.late, { x: cx(q.i), y: cy(q.i) });
 }
+/** Load, in times what a street can carry, from which a crossing does not clear by itself. */
+const CLOGGED = 1.5;
+/** An officer in the middle of the crossing: the streets around it breathe again. */
+function untangle(w: World, i: number) {
+  for (let y = -3; y <= 3; y++)
+    for (let x = -3; x <= 3; x++) {
+      const [X, Y] = [cx(i) + x, cy(i) + y];
+      if (inMap(X, Y) && w.road[idx(X, Y)]) w.traffic[idx(X, Y)] *= 0.4;
+    }
+}
+/** The busiest crossing of each town: a patrol goes there when one is free. */
+function jams(w: World) {
+  const at: number[] = [],
+    most: number[] = [];
+  for (let i = 0; i < CELLS; i++) {
+    if (!w.road[i] || !w.owner[i]) continue;
+    const c = w.owner[i] - 1,
+      load = w.traffic[i] / ROAD_CAPACITY[w.road[i]];
+    if (load > (most[c] ?? CLOGGED)) [at[c], most[c]] = [i, load];
+  }
+  for (const c of w.cities)
+    if (
+      at[c.id] !== undefined &&
+      w.of(c.id, 'police').some((b) => ready(w, b)) &&
+      !w.calls.some((q) => q.city === c.id && q.k === 'jam')
+    )
+      call(w, c, 'jam', { i: at[c.id] });
+}
 /** Ordinary troubles of a town, drawn from what really is there: its old people, its workshops, its nights. */
 export function callsHourly(w: World) {
   for (const b of w.buildings.values())
@@ -218,6 +251,7 @@ export function callsHourly(w: World) {
       call(w, w.cities[b.city], 'fire', { b });
   const r = w.rng,
     h = Math.floor((w.tick % TICKS_PER_DAY) / TICKS_PER_HOUR);
+  if (h >= 7 && h < 21) jams(w);
   for (const c of w.cities) {
     if (!c.founded || c.pop < 30 || w.calls.filter((q) => q.city === c.id && q.k !== 'fire').length > 1 + c.pop / 200)
       continue;

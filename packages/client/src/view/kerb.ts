@@ -670,8 +670,8 @@ export class Kerb {
         this.taken.get(r)![o.k] = key;
         this.leaving.set(key, { r, k: o.k });
       }
-      // Whoever drives a car that is not theirs, a taxi, goes into the garage.
-      to = j.t && S.rest.has(key) ? this.seat(key, j.t) : null;
+      // A lorry from beyond the map, a newcomer, a taxi: each of them has a place of its own, never the same spot for all.
+      to = j.t ? this.seat(key, j.t) : null;
     }
     j.ends = { from, to };
     // The way starts and ends in the very streets where the car stands. On a slow machine the clock has already given a

@@ -1005,6 +1005,13 @@ const CITY = 4;
 const GUESTS = { hue: -1 };
 /** Attitudes of somebody who has a seat, a saddle or a rope: they stay where the game puts them. */
 const SEATED_ACTS = new Set(['sit', 'ride', 'moto', 'ski', 'board', 'climb']);
+/** Where a walker is, which way they face, and how far they are from the middle of the street. */
+interface Paced {
+  x: number;
+  z: number;
+  a: number;
+  off: number;
+}
 export class View {
   r: T.WebGLRenderer;
   scene = new T.Scene();
@@ -1741,6 +1748,7 @@ export class View {
       if (S.h[i] < WATER)
         for (let b = -2; b <= 2; b++)
           for (let a = -2; a <= 2; a++) if (inMap(cx(i) + a, cy(i) + b)) shore[idx(cx(i) + a, cy(i) + b)] = 1; // Sand only lines the water.
+    yield;
     // How deep in the woods each cell is: 1 when trees stand all around.
     const wood = new Float32Array(N);
     for (let i = 0; i < N; i++) {
@@ -1751,7 +1759,7 @@ export class View {
       wood[i] = Math.min(1, t / 13);
     }
     for (let y = 0; y < W; y++) {
-      if (y % 16 === 15) yield;
+      if (y % 4 === 3) yield;
       for (let x = 0; x < W; x++) {
         const i = idx(x >> 1, y >> 1),
           h = S.h[i],
@@ -1891,10 +1899,13 @@ export class View {
     setGroom(S.lawn, S.wood, S.tree);
     readRules();
     yield* this.ways.build(S.lines);
+    yield;
     this.islands.build((x, z) => this.yRoad(x, z));
     this.traffic.gate();
+    yield;
     this.life.buildWalls();
     this.life.buildLines();
+    yield;
     this.alps.dirty = true;
     this.streams.build((x, z) => this.yAt(x, z), this.ways);
     if (this.wasUnder) this.life.underground(true);
@@ -1954,6 +1965,49 @@ export class View {
     }
     l.end();
   }
+  /** Name of the drawing of a building: whoever has the same one shares it. */
+  private modelOf(b: BuildingDTO): string {
+    const n0 = b.n,
+      // The town hall looks as its mayor likes, and dresses according to the regime.
+      v0 =
+        b.type === 'hall'
+          ? b.look + this.mood(b.city) * 4096
+          : isGreen(b.type)
+            ? packGreen(greenLook(S.draft?.id === b.id ? S.draft.look : b.look, b.v)) + (b.v % 6) * 0x20000
+            : (b.v % variants(b.type)) + berthing(b);
+    return `${b.type}:${b.lv}:${v0}:${n0}:${b.ext}:${b.gen < 2 || b.st === 2 ? 0 : b.gen}:${+onAvenue(b, n0)}${inWorks(b) ? `:${step(b, now())}:${steps(b)}` : ''}`;
+  }
+  /** Drawings made in advance, a few milliseconds at a time. */
+  private drawn = new Map<string, T.BufferGeometry>();
+  private sketch(k: string): T.BufferGeometry {
+    const had = this.drawn.get(k);
+    if (had) {
+      this.drawn.delete(k);
+      return had;
+    }
+    const [t, lv, v, size, ext, gen, av, at, all] = k.split(':');
+    return all ? works(t, +lv, +v, +size, +ext, +gen, +at, +all) : model(t, +lv, +v, +size, +ext, +gen, av === '1');
+  }
+  /** What has to be drawn for the first time before the buildings can be put in place. */
+  private unseen(): string[] {
+    const l = new Set<string>();
+    for (const b of S.buildings.values())
+      if (!zoned(b) && !this.razed.has(b.id)) {
+        const k = this.modelOf(b);
+        if (!this.groups.has(k)) l.add(k);
+      }
+    return [...l];
+  }
+  /** A new building takes tens of milliseconds to draw: never within a single picture. */
+  private *raiseAll(l: string[]): Job {
+    for (const g of this.drawn.values()) g.dispose();
+    this.drawn.clear();
+    for (const k of l) {
+      this.drawn.set(k, this.sketch(k));
+      yield;
+    }
+    this.buildBuildings();
+  }
   private buildBuildings() {
     this.plaques.update((b) => this.yBase(b.x, b.y, b.n), facing);
     const by = new Map<string, number[]>();
@@ -1962,15 +2016,7 @@ export class View {
     this.embers = null;
     for (const b of S.buildings.values()) {
       if (zoned(b) || this.razed.has(b.id)) continue;
-      const n0 = b.n,
-        // The town hall looks as its mayor likes, and dresses according to the regime.
-        v0 =
-          b.type === 'hall'
-            ? b.look + this.mood(b.city) * 4096
-            : isGreen(b.type)
-              ? packGreen(greenLook(S.draft?.id === b.id ? S.draft.look : b.look, b.v)) + (b.v % 6) * 0x20000
-              : (b.v % variants(b.type)) + berthing(b),
-        k = `${b.type}:${b.lv}:${v0}:${n0}:${b.ext}:${b.gen < 2 || b.st === 2 ? 0 : b.gen}:${+onAvenue(b, n0)}${inWorks(b) ? `:${step(b, now())}:${steps(b)}` : ''}`;
+      const k = this.modelOf(b);
       let l = by.get(k);
       if (!l) by.set(k, (l = []));
       l.push(b.id);
@@ -1979,14 +2025,19 @@ export class View {
       if (!by.has(k)) {
         g.mesh.count = 0;
         g.ids = [];
+        // A step of a building site is hardly ever seen again: a long game would keep thousands of them.
+        if (k.split(':')[8]) {
+          this.scene.remove(g.mesh);
+          g.mesh.geometry.dispose();
+          g.mesh.dispose();
+          this.groups.delete(k);
+        }
       }
     for (const [k, ids] of by) {
       let g = this.groups.get(k);
-      const [t, lv, v, size, ext, gen, av, at, all] = k.split(':');
+      const all = k.split(':')[8];
       if (!g || g.mesh.instanceMatrix.count < ids.length) {
-        const geo =
-          g?.mesh.geometry ??
-          (all ? works(t, +lv, +v, +size, +ext, +gen, +at, +all) : model(t, +lv, +v, +size, +ext, +gen, av === '1'));
+        const geo = g?.mesh.geometry ?? this.sketch(k);
         if (g) {
           this.scene.remove(g.mesh);
           g.mesh.dispose();
@@ -2196,8 +2247,9 @@ export class View {
       grounds: [number, Yard | null][] = [],
       smoke: T.Vector3[] = [];
     for (let y = Y; y < Math.min(MAP, Y + CH); y++) {
-      if (y > Y && y % 2 === 0) yield;
       for (let x = X; x < Math.min(MAP, X + CH); x++) {
+        // House by house: a street of them takes longer than a picture lasts.
+        if (x > X || y > Y) yield;
         const b = S.buildings.get(S.at[idx(x, y)]);
         if (!b) {
           this.fallow(k, x, y);
@@ -2782,8 +2834,9 @@ export class View {
         s = this.sectorPrint(X, Y);
       if (k % 16 === 15) yield;
       if (s === q.sig) continue;
+      yield* this.sow(q, X, Y);
+      // Only once it is planted: a job started over in between comes back to it.
       q.sig = s;
-      this.sow(q, X, Y);
       this.forest();
       this.scenery?.stale();
       this.clothe();
@@ -2838,12 +2891,14 @@ export class View {
   timber(kind: number): [T.BufferGeometry, T.Material] {
     return [this.wood[this.lod][kind], this.leaf];
   }
-  private sow(q: { trees: T.InstancedMesh[]; herbs: T.InstancedMesh[] }, X: number, Y: number) {
+  private *sow(q: { trees: T.InstancedMesh[]; herbs: T.InstancedMesh[] }, X: number, Y: number): Job {
     const put: Planted[][] = Array.from({ length: SHAPES }, () => []),
       herb: Planted[][] = HERBS.map(() => []),
       snow = this.wasSnow / 9,
-      line = snowline(this.turn);
-    for (let y = Y; y < Math.min(MAP, Y + SECTOR); y++)
+      line = snowline(this.turn),
+      felled: typeof this.felled = [];
+    for (let y = Y; y < Math.min(MAP, Y + SECTOR); y++) {
+      if (y > Y) yield;
       for (let x = X; x < Math.min(MAP, X + SECTOR); x++) {
         const i = idx(x, y),
           t = S.tree[i];
@@ -2858,10 +2913,13 @@ export class View {
           if (this.streams.wet(...this.trunk(i, k))) continue;
           const kind = this.oneTree(i, k, t, burnt, snow, frost);
           const o = { m: this.m4.clone(), c: this.c.clone() };
-          if (hidden) this.felled.push({ kind, ...o, cell: i });
+          if (hidden) felled.push({ kind, ...o, cell: i });
           else put[kind].push(o);
         }
       }
+    }
+    yield;
+    this.felled.push(...felled);
     for (const m of [...q.trees, ...q.herbs]) {
       this.scene.remove(m);
       m.dispose();
@@ -4458,7 +4516,7 @@ export class View {
     this.people.cold = Math.min(1, Math.max(0, (13 - S.weather.temp) / 14));
     this.held = [];
     // People step aside for each other before anybody is drawn.
-    const walkers: (Walker & { tr: Journey })[] = [],
+    const walkers: (Walker & { tr: Journey; was: number; p: Paced })[] = [],
       // Children by the hand: they walk beside their parent, on the side of the houses.
       led: Journey[] = [];
     if (!wide)
@@ -4468,18 +4526,21 @@ export class View {
           led.push(tr);
           continue;
         }
+        // Far out of the picture: no need to know exactly where.
+        const by = this.along(tr, tr.e / (tr.L || 1));
+        if (!this.sight.has(by.x, this.lift, by.z, 2.2) && S.follow !== tr.i && S.agent?.id !== tr.i) continue;
         const p = this.pace(tr, tr.e, tr.side);
         if (!this.sight.has(p.x, this.lift, p.z, 0.3) && S.follow !== tr.i && S.agent?.id !== tr.i) continue;
-        walkers.push({ id: tr.i, x: p.x, z: p.z, a: p.a, side: tr.side, tr });
+        walkers.push({ id: tr.i, x: p.x, z: p.z, a: p.a, side: tr.side, tr, was: tr.side, p });
       }
     this.lapse = Math.min(0.1, Math.max(0, sec - this.jostled));
     this.tread.begin(this.lapse * Math.min(3, this.beat));
     jostle(walkers, this.lapse * Math.min(2, this.beat));
     this.jostled = sec;
     if (!wide)
-      for (const { tr, side } of walkers) {
+      for (const { tr, side, was, p: q } of walkers) {
         tr.side = side;
-        const p = this.pace(tr, tr.e, side),
+        const p = side === was ? q : this.pace(tr, tr.e, side),
           street = p.off < 0.27;
         this.tread.mark(tr.i, p.x, p.z, p.a, tr.t);
         if (street && !this.solid) this.traffic.meet(p.x, p.z);
@@ -4506,7 +4567,9 @@ export class View {
     }
     if (!wide) this.board(n);
     this.traffic.hurdle = this.pilot.hurdle;
-    this.traffic.shut = this.seats.size || S.wild.gatherings.length ? this.closed : null;
+    this.kept.clear();
+    for (const g of S.wild.gatherings) if (g.way && t > g.at - TICKS_PER_HOUR) for (const i of g.way) this.kept.add(i);
+    this.traffic.shut = this.seats.size || this.kept.size ? this.closed : null;
     stands.feast = this.traffic.shut;
     this.traffic.blocks = blocks(this.paving);
     stands.close(kept(this.traffic.blocks));
@@ -4557,7 +4620,7 @@ export class View {
     size = 1,
   ) {
     if (n[k] >= this.actors[k].instanceMatrix.count || size <= 0) return;
-    if (k && (this.seats.size || S.wild.gatherings.length) && this.closed(x, z)) return;
+    if (k && this.traffic.shut && this.closed(x, z)) return;
     // Out of the picture: nothing to draw, unless it is being followed.
     if (!(this.sight.has(x, this.lift, z, 0.15) && this.sight.ahead(x, z)) && S.follow !== id && S.agent?.id !== id)
       return;
@@ -4915,14 +4978,14 @@ export class View {
   /** Buildings in the picture a moment ago: only there can people be seen coming out. */
   private watched = new Set<number>();
   /** Place and heading of somebody on foot after `e` cells, along the pavement, from one door to the other. */
-  private pace(tr: Journey, e: number, side: number) {
+  private pace(tr: Journey, e: number, side: number): Paced {
     // Between the kerb and the plots, shoulders included: nobody walks on the garden walls.
     const way = planOf(tr),
       lane = (s: number) => s * Math.min(0.455, LINE - 0.03 + hash(tr.i) * 0.07 + side * (s < 0 ? -1 : 1)),
-      [A, B] = [tr.f, tr.t].map((id) => {
+      [A, B] = (tr.doors ??= [tr.f, tr.t].map((id) => {
         const b = id ? S.buildings.get(id) : undefined;
         return b ? doorOf(b) : null;
-      }),
+      })),
       last = this.tread.last(tr.i),
       at = (d: number) => {
         const { d: q, s } = whereabouts(way, Math.max(0, Math.min(tr.L, d))),
@@ -5038,9 +5101,10 @@ export class View {
   private answered = new Map<number, string>();
   private seats = new Map<number, Seats>();
   /** The street is closed where people listen to the mayor: nothing drives through them. */
+  /** Streets kept for a feast at this moment: read once per picture, asked for by everybody on the road. */
+  private kept = new Set<number>();
   private closed = (x: number, z: number) => {
-    for (const g of S.wild.gatherings)
-      if (g.way && now() > g.at - TICKS_PER_HOUR && g.way.includes(idx(Math.floor(x), Math.floor(z)))) return true;
+    if (this.kept.size && this.kept.has(idx(Math.floor(x), Math.floor(z)))) return true;
     for (const [id, s] of this.seats) {
       const b = S.buildings.get(id);
       if (!b) continue;
@@ -5605,8 +5669,10 @@ export class View {
           this.stale.delete(q);
           start('block', this.buildChunk(q));
         }
-      if (D.b && !moving()) {
-        this.buildBuildings();
+      if (D.b && !moving() && !this.errands.busy('models')) {
+        const l = this.unseen();
+        if (l.length) start('models', this.raiseAll(l));
+        else this.buildBuildings();
         D.b = false;
       }
       if (this.embers !== S.wild) {

@@ -261,6 +261,8 @@ export class Game {
     const now = performance.now(),
       ms = this.msPerTick;
     let k = 0;
+    // Somebody has just chosen another pace, or has just come back: the next tick does not wait for the end of a slow one.
+    if (this.due > now + ms) this.due = now + ms;
     if (this.busy || this.paused || (this.active && this.speed === 0)) this.due = now + ms;
     else if (this.late > 1) this.due = Math.min(this.due, now);
     else if (now < this.due) this.skirmish(now);
@@ -310,6 +312,18 @@ export class Game {
       this.sendUnits();
       this.sendWild();
     } else this.flushIdle();
+  }
+  /** A new pace: the next tick is due at that pace from now on, and every page knows it. */
+  private tell() {
+    this.due = performance.now() + this.msPerTick;
+    this.all({
+      t: 'tick',
+      tick: this.world.tick,
+      ms: this.paused || !this.speed ? 0 : this.msPerTick,
+      speed: this.speed,
+      sky: this.skyNow(),
+      trips: [],
+    });
   }
   /** Hour and season of the sky (2.5: the middle of summer), and how many hours pass in a second. */
   private skyNow(): SkyDTO {
@@ -734,7 +748,8 @@ export class Game {
       if (c.player && ![...this.clients].some((k) => k.player === c.player)) this.leave(c.player);
       this.sendOnline();
       if (!this.active) {
-        this.speed = 1;
+        // The pace somebody chose is still there when the page comes back; only a pause ends with the last player.
+        this.speed ||= 1;
         this.due = performance.now() + this.msPerTick;
       }
     });
@@ -881,6 +896,12 @@ export class Game {
         w.opts[m.key as OptionKey] = Math.max('min' in def ? def.min : 0, Math.min(def.max, m.v));
         this.house.audit(p.name, `option ${m.key} = ${m.v}`);
         this.all({ t: 'options', options: w.opts });
+        // The hands of the clock follow at once.
+        if (m.key === 'pace') {
+          // A choice made in the game wins over the one the machine started with.
+          CONFIG.daySeconds = 0;
+          this.tell();
+        }
         break;
       }
       case 'twin':
@@ -939,15 +960,7 @@ export class Game {
       case 'speed':
         if ((p.city >= 0 && p.mode !== 'watch') || !this.governed) {
           this.speed = [0, 1, 2, 4, 8, 16].includes(m.v) ? m.v : 1;
-          this.due = performance.now() + this.msPerTick;
-          this.all({
-            t: 'tick',
-            tick: w.tick,
-            ms: this.speed ? this.msPerTick : 0,
-            speed: this.speed,
-            sky: this.skyNow(),
-            trips: [],
-          });
+          this.tell();
         } else this.send(c, { t: 'error', msg: 'Le maire en ligne règle le temps' });
         break;
       case 'agent':

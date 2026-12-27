@@ -32,6 +32,7 @@ const ICON = {
   work: I.HardHat,
   trapped: I.LifeBuoy,
   noise: I.Volume2,
+  jam: I.TrafficCone,
   cellar: I.Droplets,
   slope: I.MountainSnow,
   drown: I.Waves,

@@ -345,6 +345,18 @@ export function props(
     }
   k.box(-r + 0.09, 0.02, r - 0.12, 0.12, 0.06, 0.08, '#b5563f').box(-r + 0.1, 0.02, r - 0.24, 0.1, 0.035, 0.07, PLANK);
 }
+/** Finished buildings of the sites under way: every step is cut out of the same one. */
+const finished = new Map<string, T.BufferGeometry>();
+const SITES = 16;
+function finishedOf(...q: Parameters<typeof model>): T.BufferGeometry {
+  const key = q.join(),
+    g = finished.get(key) ?? model(...q);
+  // The latest asked for goes last: the first one is the one to forget.
+  finished.delete(key);
+  finished.set(key, g);
+  if (finished.size > SITES) finished.delete(finished.keys().next().value!);
+  return g;
+}
 /** Site of a public building: its model, cut at the height reached. Same arguments as `model`, then the step and how many. */
 export function works(
   t: string,
@@ -363,7 +375,7 @@ export function works(
     g.userData.floor = footing(pit.p, 0, size, 0.06);
     return g;
   }
-  const whole = model(t, lv, v, size, ext, gen),
+  const whole = finishedOf(t, lv, v, size, ext, gen),
     k = new Raw().at(0, 0, 0, 0, 7),
     copy = (to: number[], name: string) => {
       const a = whole.getAttribute(name).array;
@@ -374,7 +386,6 @@ export function works(
   copy(k.c, 'color');
   copy(k.g, 'glow');
   copy(k.w, 'win');
-  whole.dispose();
   const full = top(k, 0),
     last = at >= all - 1,
     // Low installations have no floors: they are only fenced.

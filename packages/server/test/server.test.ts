@@ -43,7 +43,10 @@ class Fake {
     return this.got;
   }
 }
-let game: Game, store: typeof import('../src/store.ts'), admin: (l: string) => Promise<string>;
+let game: Game,
+  CONFIG: { daySeconds: number },
+  store: typeof import('../src/store.ts'),
+  admin: (l: string) => Promise<string>;
 const join = async (name: string, mode?: string) => {
   const f = new Fake();
   game.connect(f as never, '127.0.0.1');
@@ -53,6 +56,7 @@ const join = async (name: string, mode?: string) => {
 beforeAll(async () => {
   const { Game } = await import('../src/game.ts');
   const { run } = await import('../src/admin.ts');
+  ({ CONFIG } = await import('../src/config.ts'));
   store = await import('../src/store.ts');
   game = new Game();
   await game.init();
@@ -193,6 +197,27 @@ describe('partie à plusieurs', () => {
     await expect.poll(() => game.lapse, { timeout: 4000 }).toBeNull();
     expect(game.world.day).toBeLessThan(c.electionDay - 40);
     other.close();
+  });
+  it('changer l’écoulement du temps se voit tout de suite, sans attendre la fin d’un tick lent', async () => {
+    const f = await join('Horloge', 'watch'),
+      p = game.world.players.find((q) => q.name === 'Horloge')!,
+      admin = p.admin,
+      pace = game.world.opts.pace;
+    p.admin = true;
+    try {
+      // Real time: the next tick is ten minutes away.
+      await f.say({ t: 'option', key: 'pace', v: 1 }, 'tick');
+      expect(f.last('tick')!.ms).toBeGreaterThan(1);
+      const was = game.world.tick;
+      await f.say({ t: 'option', key: 'pace', v: 960 }, 'tick');
+      expect(f.last('options')!.options.pace).toBe(960);
+      await expect.poll(() => game.world.tick, { timeout: 4000 }).toBeGreaterThan(was + 1);
+    } finally {
+      p.admin = admin;
+      game.world.opts.pace = pace;
+      CONFIG.daySeconds = 3600;
+      f.close();
+    }
   });
   it('une campagne qui ouvre le jour même est annoncée quand même', async () => {
     const f = await join('Alix'),

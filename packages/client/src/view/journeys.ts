@@ -47,6 +47,8 @@ export interface Journey extends TripDTO {
   from?: Place;
   /** On foot: which pavement, and where they cross. */
   plan?: Plan;
+  /** On foot: the doors they come from and go to, once looked up. */
+  doors?: (Place | null)[];
 }
 export interface Move {
   way: Manoeuvre;

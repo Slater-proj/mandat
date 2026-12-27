@@ -222,7 +222,8 @@ export const plaza = (i: number) =>
 /** Length of a route given by its corners. */
 export function length(p: number[]) {
   let L = 0;
-  for (let k = 1; k < p.length; k++) L += span(p, k);
+  const long = measure(p).span;
+  for (let k = 1; k < p.length; k++) L += long[k];
   return L;
 }
 const X = (n: number) => cx(n % CELLS),
@@ -239,22 +240,42 @@ export interface Spot {
   /** Height above the ground. */
   up: number;
 }
-/** Cell of a route at a whole distance from its start. */
-export function cellAt(p: number[], d: number): number {
-  let left = Math.max(0, Math.round(d));
+/** A route once measured: this is asked for hundreds of times per picture for each vehicle. */
+interface Measured {
+  /** Corners it had, and the last of them: a route that has changed since is measured again. */
+  n: number;
+  end: number;
+  /** Length of each stretch, `span[k]` leading to corner `k`. */
+  span: Float64Array;
+  /** Every cell it goes through, one per whole distance. */
+  cells: Int32Array;
+}
+const measured = new WeakMap<number[], Measured>();
+function measure(p: number[]): Measured {
+  const old = measured.get(p);
+  if (old && old.n === p.length && old.end === p[p.length - 1]) return old;
+  const long = new Float64Array(p.length),
+    cells = [p[0]];
   for (let k = 1; k < p.length; k++) {
-    const n = Math.round(span(p, k));
-    if (left <= n || k === p.length - 1) {
-      const f = Math.min(1, n ? left / n : 0),
+    long[k] = span(p, k);
+    const n = Math.round(long[k]);
+    for (let q = 1; q <= n; q++) {
+      const f = q / n,
         i =
           Math.round(Y(p[k - 1]) + (Y(p[k]) - Y(p[k - 1])) * f) * MAP +
           Math.round(X(p[k - 1]) + (X(p[k]) - X(p[k - 1])) * f),
-        high = f === 0 ? p[k - 1] >= CELLS : f === 1 ? p[k] >= CELLS : p[k] >= CELLS && p[k - 1] >= CELLS;
-      return high ? CELLS + i : i;
+        high = f === 1 ? p[k] >= CELLS : p[k] >= CELLS && p[k - 1] >= CELLS;
+      cells.push(high ? CELLS + i : i);
     }
-    left -= n;
   }
-  return p[0];
+  const m = { n: p.length, end: p[p.length - 1], span: long, cells: Int32Array.from(cells) };
+  measured.set(p, m);
+  return m;
+}
+/** Cell of a route at a whole distance from its start. */
+export function cellAt(p: number[], d: number): number {
+  const { cells } = measure(p);
+  return cells[Math.max(0, Math.min(cells.length - 1, Math.round(d)))];
 }
 /** `wheels`: for vehicles. Where a route really passes at distance `d`: the mean of the cells before and after. `open` for a flight or a ship. */
 export function bend(p: number[], d: number, rail = false, wheels = false): Spot {
@@ -294,10 +315,16 @@ export function bend(p: number[], d: number, rail = false, wheels = false): Spot
     az = 0,
     bx = 0,
     bz = 0;
+  const long = measure(p).span;
   for (let k = 1; k < p.length; k++) {
+    // Far behind: nothing of it is in the window.
+    if (k < p.length - 1 && s + (long[k] || 1) < a) {
+      s += long[k] || 1;
+      continue;
+    }
     const x = X(p[k - 1]),
       z = Y(p[k - 1]),
-      n = span(p, k) || 1,
+      n = long[k] || 1,
       ux = (X(p[k]) - x) / n,
       uz = (Y(p[k]) - z) / n,
       // Beyond its ends a route goes straight on.

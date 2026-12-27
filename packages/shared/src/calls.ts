@@ -109,6 +109,13 @@ export const CALLS = {
     work: 0.5,
     late: 'Encore une nuit blanche : personne n’a fait cesser le tapage',
   },
+  jam: {
+    name: 'Carrefour bloqué',
+    need: ['police'],
+    hours: 6,
+    work: 1,
+    late: 'Le carrefour est resté bloqué pendant des heures, sans un agent pour faire la circulation',
+  },
   cellar: {
     name: 'Cave inondée',
     need: ['fire'],

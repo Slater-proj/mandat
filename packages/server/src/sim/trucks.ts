@@ -48,6 +48,20 @@ export interface Run {
 /** Vehicles of the region (numbered after the towns) that a town may have on its roads at once, by kind. */
 const GUESTS = 12;
 
+/** Lorries one site takes at a time: one unloads, the next one is on its way. */
+const AT_ONCE = 2;
+/** Does the town already have all the loads on its roads that its streets can take? The next ones leave an hour later. */
+function crammed(w: World, c: City, b: Building): boolean {
+  let here = 0,
+    all = 0;
+  for (const r of w.runs) {
+    if (r.city !== c.id || r.heap || !r.k || r.leg > 1) continue;
+    all++;
+    if (r.b === b.id) here++;
+  }
+  return here >= AT_ONCE || all >= 5 + c.pop / 30;
+}
+
 const works = (w: World, id: number) => {
   const b = w.buildings.get(id);
   return b && !b.dead && b.road >= 0 ? b : undefined;
@@ -111,6 +125,7 @@ function gate(w: World, c: City, b: Building): Building | undefined {
 /** Sends for one delivery. Returns the number of the lorry, 0 when it must do without, -1 when none is free yet. */
 export function send(w: World, c: City, b: Building, s: Site, q: Due): number {
   if (b.road < 0) return 0;
+  if (crammed(w, c, b)) return -1;
   const f = firmOf(w, s.firm),
     source = q.from ? works(w, q.from) : gate(w, c, b),
     i = pick(w, c, f, truckFor(q.k, phaseOf(s)));

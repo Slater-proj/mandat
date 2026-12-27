@@ -92,23 +92,24 @@ export function crosses(h: Hull, a: P, b: P, r: number): boolean {
 /** Do two hulls overlap by more than `slack`? Used by the audit: a line that separates them is one of their sides. */
 export function overlap(a: Hull, b: Hull, slack = 0): boolean {
   if (a.y > b.y + b.tall || b.y > a.y + a.tall) return false;
-  for (const h of [a, b]) {
-    const o = h === a ? b : a,
-      c: P[] = [
-        [1, 1],
-        [1, -1],
-        [-1, 1],
-        [-1, -1],
-      ].map(([u, v]) => local(h, ...world(o, u * o.wide, v * o.long)));
-    for (const [k, e] of [
-      [0, h.wide],
-      [1, h.long],
-    ] as const) {
-      const l = c.map((p) => p[k]);
-      if (Math.min(...l) > e - slack || Math.max(...l) < -e + slack) return false;
-    }
-  }
-  return true;
+  // Asked for thousands of times per picture: no list, no corner, only the four sides that could part them.
+  const x = b.x - a.x,
+    z = b.z - a.z,
+    far = a.wide + a.long + b.wide + b.long;
+  if (x > far || x < -far || z > far || z < -far) return false;
+  const sa = Math.sin(a.a),
+    ca = Math.cos(a.a),
+    sb = Math.sin(b.a),
+    cb = Math.cos(b.a),
+    // How much the sides of one lean on those of the other.
+    c = Math.abs(ca * cb + sa * sb),
+    s = Math.abs(sa * cb - ca * sb);
+  return !(
+    Math.abs(x * ca - z * sa) > a.wide + b.wide * c + b.long * s - slack ||
+    Math.abs(x * sa + z * ca) > a.long + b.wide * s + b.long * c - slack ||
+    Math.abs(x * cb - z * sb) > b.wide + a.wide * c + a.long * s - slack ||
+    Math.abs(x * sb + z * cb) > b.long + a.wide * s + a.long * c - slack
+  );
 }
 
 export class Contact {

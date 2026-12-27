@@ -1,4 +1,4 @@
-import { TICKS_PER_HOUR } from '@mandat/shared';
+import { TICKS_PER_DAY, TICKS_PER_HOUR } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { call, callsHourly, callsTick, ready, sendTo } from '../src/sim/calls.ts';
 import { apply } from '../src/sim/commands.ts';
@@ -49,6 +49,23 @@ describe('appels et secours', () => {
     expect(c.sos.done).toBe(1);
     pass(w, 12);
     expect(w.crews).toHaveLength(0);
+  });
+  it('un carrefour saturé fait venir une patrouille, et la circulation reprend', () => {
+    const { w, c, home, houses } = town(),
+      i = home.road,
+      before = (w.traffic[i] = 200);
+    w.tick += (12 - Math.floor((w.tick % TICKS_PER_DAY) / TICKS_PER_HOUR)) * TICKS_PER_HOUR;
+    // Without a patrol to send, nobody is called.
+    houses[1].on = false;
+    callsHourly(w);
+    expect(w.calls.some((q) => q.k === 'jam')).toBe(false);
+    houses[1].on = true;
+    callsHourly(w);
+    expect(w.calls.filter((q) => q.k === 'jam' && q.city === c.id)).toMatchObject([{ i }]);
+    w.calls = w.calls.filter((q) => q.k === 'jam');
+    pass(w, 5);
+    expect(w.calls).toHaveLength(0);
+    expect(w.traffic[i]).toBeLessThan(before / 2);
   });
   it('sur ordre du maire seulement, personne ne sort avant', () => {
     const { w, p, c, home, houses } = town();
