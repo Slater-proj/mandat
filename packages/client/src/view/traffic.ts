@@ -1283,6 +1283,8 @@ export class Traffic {
   private untie(v: Vehicle, near: Map<number, Vehicle[]>) {
     const s = v.s,
       me = s.hull;
+    // Half way through somebody, one goes on to the end: stopping there is the one thing that must not happen.
+    let amid = false;
     if (s.past && me) {
       const here = idx(Math.floor(me.x), Math.floor(me.z)),
         close = new Set<string>();
@@ -1294,30 +1296,37 @@ export class Traffic {
             Math.hypot(o.s.hull.x - me.x, o.s.hull.z - me.z) < (o.len + v.len) / 2 + 0.2 &&
             // Once apart, two that go the same way follow each other like anybody else.
             (Math.cos(o.s.hull.a - me.a) < 0.7 || overlap(me, o.s.hull, 0.002))
-          )
+          ) {
             close.add(o.key);
+            amid ||= overlap(me, o.s.hull, 0.004);
+          }
       s.past = close.size ? close : null;
     }
-    // Still behind its garage door, it has all the time in the world: it never squeezes past those who are outside.
-    if (!me && s.kerb > 0.9) {
+    const watched = this.seen(me?.x ?? v.x, me?.z ?? v.z);
+    // Still behind its garage door, where somebody looks: it does not squeeze past those who are outside.
+    if (!me && s.kerb > 0.9 && watched && s.wait < KNOT * 4) {
       s.past = null;
       return;
     }
-    if (!s.by.length || s.wait < (me && this.seen(me.x, me.z) ? (this.waved(me.x, me.z) ? UNSEEN : KNOT) : UNSEEN))
+    if (!s.by.length || s.wait < (amid ? 0.6 : me && watched ? (this.waved(me.x, me.z) ? UNSEEN : KNOT) : UNSEEN))
       return;
     // In a queue one waits for the one in front, however long: it is up to the first of them to get out. Unless that one
-    // is there to stay, or waits for us.
+    // is there to stay, waits for us, or stands at the kerb where we want to park: there, neither would ever move.
     if (
+      watched &&
+      !amid &&
+      s.wait < KNOT * 3 &&
+      s.kerb < 0.1 &&
       s.by.some((o) => {
         const it = o.s.hull;
-        if (!me || !it || settled(o) || o.s.by.includes(v)) return false;
+        if (!me || !it || settled(o) || o.s.kerb > 0.1 || o.s.by.includes(v)) return false;
         return Math.cos(it.a - me.a) > 0.7 && (it.x - me.x) * Math.sin(me.a) + (it.z - me.z) * Math.cos(me.a) > 0;
       })
     )
       return;
     // In sight, only when there is room behind the other one: nobody stops half way through. A ring where everybody waits
     // for everybody still opens in the end.
-    if (me && s.wait < KNOT * 3 && this.seen(me.x, me.z) && !this.comesOut(v, near)) return;
+    if (watched && !amid && me && s.wait < KNOT * 4 && !this.comesOut(v, near)) return;
     s.past ??= new Set();
     for (const o of s.by) {
       s.past.add(o.key);
@@ -1347,7 +1356,8 @@ export class Traffic {
   private part(v: Vehicle, near: Map<number, Vehicle[]>): number {
     const s = v.s,
       me = s.hull;
-    if (!me || !s.past || s.kerb > 0.9) return 9;
+    // Whoever has waited long for that goes on: two of them may each have the other in front.
+    if (!me || !s.past || s.kerb > 0.9 || s.wait > UNSEEN) return 9;
     const here = idx(Math.floor(me.x), Math.floor(me.z));
     for (let c = 0; c < 9; c++)
       for (const o of near.get(here + (c % 3) - 1 + (Math.floor(c / 3) - 1) * MAP) ?? []) {
