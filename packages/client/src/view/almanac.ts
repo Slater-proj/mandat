@@ -35,7 +35,8 @@ export function sunHeight(h: number, turn: number) {
  */
 export function awake(h: number) {
   const t = h < 4.5 ? h + 24 : h,
-    evening = soft(16.6, 20.6, t) * (1 - soft(21.2, 25.6, t)),
+    evening = soft(16.6, 20.6, t) * (1 - soft(21.2, 24.6, t)),
     morning = soft(5.2, 7.4, t) * (1 - soft(6.6, 9.6, t));
-  return 0.07 + 0.8 * Math.max(evening, morning * 0.85);
+  // Even at the height of the evening, one room in two is dark.
+  return 0.012 + 0.5 * Math.max(evening, morning * 0.7);
 }

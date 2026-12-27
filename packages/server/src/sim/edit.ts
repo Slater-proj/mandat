@@ -259,6 +259,7 @@ const UNDOABLE = [
   'zone',
   'wall',
   'surf',
+  'owner',
 ] as const;
 interface Edit {
   city: number;

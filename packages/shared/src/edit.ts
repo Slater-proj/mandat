@@ -1,5 +1,6 @@
 /** Everything about shaping the map by hand: utility networks, terrain brushes, selective demolition, prices. */
 import { COST } from './catalog.ts';
+import { CELLS, MAP } from './constants.ts';
 
 /** `net` layer: one bit per utility. A new road comes with all three; each can then be laid or removed on its own. */
 export const NETS = {
@@ -10,6 +11,37 @@ export const NETS = {
 export type Net = keyof typeof NETS;
 export const NET_KEYS = Object.keys(NETS) as Net[];
 export const ALL_NETS = 7;
+/** What the map of a utility says of a cell: a pipe with something in it or an empty one, and how each building fares. */
+export const SUPPLY = { none: 0, live: 1, dry: 2, served: 3, short: 4, apart: 5, source: 6 } as const;
+/**
+ * Free land a town may buy along with the works drawn on it: cells of `l` that belong to nobody and hold on to the town
+ * (`me`, as written in `owner`), directly or by a street that leaves it.
+ */
+export function buyable(owner: ArrayLike<number>, road: ArrayLike<number>, l: readonly number[], me: number): number[] {
+  const drawn = new Set(l.filter((i) => !owner[i])),
+    seen = new Set<number>(),
+    out: number[] = [];
+  for (const s of drawn) {
+    if (seen.has(s)) continue;
+    const heap = [s];
+    let holds = false;
+    seen.add(s);
+    for (let k = 0; k < heap.length; k++) {
+      const i = heap[k],
+        x = i % MAP;
+      for (const j of [x ? i - 1 : -1, x < MAP - 1 ? i + 1 : -1, i - MAP, i + MAP]) {
+        if (j < 0 || j >= CELLS) continue;
+        if (owner[j] === me) holds = true;
+        else if (!owner[j] && !seen.has(j) && (drawn.has(j) || road[j])) {
+          seen.add(j);
+          heap.push(j);
+        }
+      }
+    }
+    if (holds) out.push(...heap.filter((i) => drawn.has(i)));
+  }
+  return out;
+}
 /** Crossing a river takes a submarine cable or a pipe laid in the bed. */
 export const SUBMARINE = 5;
 

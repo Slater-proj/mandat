@@ -1,6 +1,6 @@
-import { cx, cy, idx, MAP, NETS, WATER } from '@mandat/shared';
+import { BUILDINGS, COST, cx, cy, idx, MAP, NETS, SUPPLY, WATER } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
-import { utilities } from '../src/sim/city.ts';
+import { supplyLayer, utilities } from '../src/sim/city.ts';
 import { apply } from '../src/sim/commands.ts';
 import { godApply } from '../src/sim/god.ts';
 import { storm } from '../src/sim/hazards.ts';
@@ -257,5 +257,65 @@ describe('annuler et rétablir', () => {
     expect(off()).toBeGreaterThan(0);
     run(w, 5);
     expect(off()).toBe(0);
+  });
+});
+
+describe('terrain acheté en bâtissant', () => {
+  /** Free cells just past the border, in a straight line from the hall. */
+  const past = (w: World, c: { x: number; y: number }) => {
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ])
+      for (let d = 8; d < 40; d++) {
+        const [x, y] = [c.x + dx * d, c.y + dy * d],
+          l = [0, 1, 2].map((k) => idx(x + dx * k, y + dy * k));
+        if (w.owner[l[0]] === 1) continue;
+        if (l.some((i) => w.owner[i] || w.isWater(i) || w.road[i] || w.at[i])) break;
+        return { x, y, dx, dy, l };
+      }
+    throw new Error('no free border');
+  };
+  const rect = (q: ReturnType<typeof past>, from = 0) => {
+    const [a, b] = [q.x + q.dx * from, q.y + q.dy * from],
+      [e, f] = [q.x + q.dx * 2, q.y + q.dy * 2];
+    return { x0: Math.min(a, e), y0: Math.min(b, f), x1: Math.max(a, e), y1: Math.max(b, f) };
+  };
+  it('zoner au bord de la ville achète la terre libre, et annuler la rend avec son prix', () => {
+    const { w, c, p } = rich(),
+      q = past(w, c),
+      money = c.money;
+    expect(apply(w, c, { k: 'zone', zone: 1, ...rect(q) }, p).ok).toBe(false);
+    expect(apply(w, c, { k: 'zone', zone: 1, buy: true, ...rect(q) }, p).ok).toBe(true);
+    for (const i of q.l) expect([w.owner[i], w.zone[i]]).toEqual([c.id + 1, 1]);
+    expect(money - c.money).toBe(3 * (COST.annex + COST.zone));
+    expect(apply(w, c, { k: 'undo' }, p).ok).toBe(true);
+    for (const i of q.l) expect([w.owner[i], w.zone[i]]).toEqual([0, 0]);
+    expect(c.money).toBe(money);
+  });
+  it('une terre qui ne touche pas la ville reste libre', () => {
+    const { w, c, p } = rich(),
+      q = past(w, c);
+    expect(apply(w, c, { k: 'zone', zone: 1, buy: true, ...rect(q, 1) }, p).ok).toBe(false);
+    expect(w.owner[q.l[1]]).toBe(0);
+  });
+});
+
+describe('carte des réseaux', () => {
+  it('distingue le bâtiment servi, celui qui manque et celui que rien ne relie', () => {
+    const { w, c } = rich(),
+      f = field(w, 5),
+      home = w.addBuilding(c.id, 'clinic', f.x, f.y - 1);
+    apply(w, c, { k: 'road', level: 1, x0: f.x - 1, y0: f.y, x1: f.x + 1, y1: f.y });
+    w.addBuilding(c.id, 'wind', f.x + 1, f.y - 1);
+    ready(w);
+    const at = w.cellOf(home);
+    expect(supplyLayer(w, 'power')[at]).toBe(SUPPLY.served);
+    for (const b of w.buildings.values()) if (BUILDINGS[b.type].power > 0) b.shut = true;
+    utilities(w);
+    expect(supplyLayer(w, 'power')[at]).toBe(SUPPLY.apart);
+    expect(supplyLayer(w, 'power')[home.road]).toBe(SUPPLY.dry);
   });
 });

@@ -83,7 +83,6 @@ function offer(w: World, c: City): Partial<Record<NeedId, number>> {
     fun: 0.6 + 0.4 * share(kinds(w, c, PLAY) / (P < 500 ? 1 : 2)),
     move: 1 - share((c.traffic - 35) / 50) * 0.5,
     culture: [0, 0.45, 0.8, 1][Math.min(3, art)],
-    univ: open(w, c, 'univ') ? 1 : 0,
     luxe: Math.max(
       share(made),
       open(w, c, 'airport') || open(w, c, 'intl') ? 0.85 : open(w, c, 'port') ? 0.65 : c.linked ? 0.35 : 0,
@@ -105,6 +104,8 @@ function has(w: World, k: NeedId, b: Building, i: number, o: Partial<Record<Need
       return v * share(w.cover.health[i] / SERVED);
     case 'school':
       return v * share(w.cover.edu[i] / SERVED);
+    case 'univ':
+      return share(w.cover.study[i] / SERVED);
     case 'green':
       return share(w.cover.green[i] / SERVED);
     case 'safe':
@@ -218,7 +219,7 @@ export function needsDaily(w: World, c: City) {
         lack[j * side * side + p] += 1 - v[j];
       }
       a.money -= LEAK[k] * Math.max(0, 0.95 - e);
-      if (e > 0.72) climb(w, c, a, k, e);
+      if (e > 0.72) climb(w, a, k, e);
     }
     for (let j = 0; j < v.length; j++) all[j] += v[j];
     for (let k = 0; k <= TOP; k++) dream[k] += ease[k];
@@ -302,12 +303,12 @@ function ladder(w: World, c: City) {
   }
 }
 /** Evening classes, a better post: how people move up without waiting for a lottery ticket. */
-function climb(w: World, c: City, a: Agent, k: number, e: number) {
+function climb(w: World, a: Agent, k: number, e: number) {
   const age = w.age(a);
   if (!a.job || k >= TOP || a.jail || a.way || age >= RETIRE || !w.rng.chance(0.0045 * ((e - 0.6) / 0.4))) return;
   const i = w.cellOf(w.buildings.get(a.home)!),
     // Schools lead to a diploma, the university to the next one.
-    learn = a.edu < 2 ? w.cover.edu[i] > SERVED : a.edu < 3 && open(w, c, 'univ');
+    learn = a.edu < 2 ? w.cover.edu[i] > SERVED : a.edu < 3 && w.cover.study[i] > SERVED;
   if (learn && w.rng.chance(0.4)) {
     a.edu++;
     mark(w, a, a.edu === 3 ? 'Diplôme obtenu en cours du soir' : 'A repris ses études, avec succès');

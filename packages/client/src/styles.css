@@ -355,10 +355,28 @@ select.pace {
   left: calc(100% + 8px);
   bottom: 0;
   width: 290px;
+  max-height: calc(100dvh - 110px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--paper);
   border-radius: var(--r);
   box-shadow: var(--sh);
   padding: 12px;
+}
+.layers + .layers {
+  margin-top: 10px;
+}
+.layers h4 {
+  margin: 0 0 5px;
+  font-size: 0.82rem;
+  color: var(--soft);
+}
+.pop > .hues {
+  margin: 0 0 8px;
+  font-size: 0.82rem;
+}
+.pop > .state {
+  margin: 0 0 10px;
 }
 .pop header {
   display: flex;

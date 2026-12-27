@@ -6,7 +6,8 @@ describe('autonomie', () => {
     const { w, c } = withPlayer(11);
     // How a town runs itself, not how it is conquered: war.test.ts looks after that.
     w.opts.wars = 0;
-    run(w, YEAR * 5);
+    // A university is worth its price to a town of some size: it takes six years to become one.
+    run(w, YEAR * 6);
     expect(c.linked).toBe(true);
     expect(c.pop).toBeGreaterThan(80);
     for (const o of w.cities) {

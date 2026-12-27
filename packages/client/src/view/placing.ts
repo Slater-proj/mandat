@@ -6,6 +6,7 @@ import {
   type BType,
   BUILDINGS,
   type BuildingDTO,
+  buyable,
   cx,
   cy,
   digs,
@@ -94,7 +95,13 @@ export function verdict(t: BType, x: number, y: number): Verdict {
     return bad.size > 0;
   };
   const afloat = t === 'rig';
-  if (mark((i) => S.owner[i] !== me && !((god || afloat) && !S.owner[i]))) return say('Hors de votre territoire');
+  const more = new Set(buyable(S.owner, S.road, l, me));
+  if (mark((i) => S.owner[i] !== me && !((god || afloat) && !S.owner[i]) && !more.has(i)))
+    return say(
+      l.some((i) => S.owner[i] && S.owner[i] !== me)
+        ? 'Cette terre est à une autre ville'
+        : 'Trop loin de votre territoire : construisez à sa limite, il s’agrandira',
+    );
   if (afloat && mark((i) => S.h[i] >= WATER)) return say('Se pose entièrement sur l’eau');
   // A harbour is partly won over the water.
   const quay = isHarbour(t);
@@ -187,8 +194,15 @@ export function spots(t: BType): Uint8Array {
     out = new Uint8Array(N),
     me = (S.me?.city ?? -1) + 1,
     god = isGod();
+  // Free land counts at the edge of the town and along the streets that leave it: building there buys it.
+  const edge = new Uint8Array(N);
   for (let i = 0; i < N; i++)
-    if ((S.owner[i] === me || (god && !S.owner[i])) && !busy(i) && (S.h[i] >= WATER || isHarbour(t))) out[i] = 1;
+    if (S.owner[i] === me || (S.road[i] && !S.owner[i]))
+      for (let y = -n; y <= n; y++)
+        for (let x = -n; x <= n; x++) if (inMap(cx(i) + x, cy(i) + y)) edge[idx(cx(i) + x, cy(i) + y)] = 1;
+  for (let i = 0; i < N; i++)
+    if ((S.owner[i] === me || (!S.owner[i] && (god || edge[i]))) && !busy(i) && (S.h[i] >= WATER || isHarbour(t)))
+      out[i] = 1;
     else if (t === 'rig' && !S.owner[i] && !busy(i) && S.h[i] < WATER) out[i] = 1;
   const good: number[] = [];
   for (let i = 0; i < N; i++) {
@@ -204,7 +218,8 @@ export function served(): Uint8Array {
     me = (S.me?.city ?? -1) + 1;
   let edge: number[] = [];
   for (let i = 0; i < N; i++) {
-    if (S.owner[i] !== me || busy(i) || S.h[i] < WATER) continue;
+    // Free land counts too: zoning it buys it.
+    if ((S.owner[i] && S.owner[i] !== me) || busy(i) || S.h[i] < WATER) continue;
     out[i] = 1;
     for (const j of rim(cx(i), cy(i), 1))
       if (S.road[j] && out[i] < 2) {

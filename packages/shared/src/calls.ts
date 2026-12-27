@@ -13,10 +13,10 @@ export const HOUSES: Record<Service, BType[]> = {
 };
 /** Vehicles a house can have out at the same time. */
 export const UNITS_OF: Partial<Record<BType, number>> = {
-  fire: 2,
-  police: 2,
-  clinic: 1,
-  hospital: 3,
+  fire: 3,
+  police: 4,
+  clinic: 2,
+  hospital: 4,
   water: 1,
   gasworks: 2,
   biogas: 1,

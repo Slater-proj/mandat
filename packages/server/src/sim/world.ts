@@ -10,6 +10,7 @@ import type {
   MeasureId,
   Metric,
   MoveReason,
+  Net,
   Options,
   PaperDTO,
   PlayMode,
@@ -989,6 +990,12 @@ export class World {
   /** Bad neighbours felt in each cell (see nuisance.ts). */
   nuisance = new Float32Array(CELLS);
   cover: Record<ServiceKey, Uint8Array>;
+  /** What each connected network makes and uses, by component (see grid.ts). Worked out again at every balance, never saved. */
+  flows: Record<Net, Map<number, { has: number; used: number }>> = {
+    power: new Map(),
+    water: new Map(),
+    gas: new Map(),
+  };
   agents = new Register();
   buildings = new Map<number, Building>();
   cities: City[] = [];
@@ -1200,6 +1207,7 @@ export class World {
       fire: mk(),
       health: mk(),
       edu: mk(),
+      study: mk(),
       leisure: mk(),
       green: mk(),
       faith: mk(),

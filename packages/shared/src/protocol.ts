@@ -122,7 +122,13 @@ export const Command = z.discriminatedUnion('k', [
   /** Lays or removes a single utility: a cable, a water main, a gas pipe. */
   z.object({ k: z.literal('net'), net: z.enum(NET_KEYS as [string, ...string[]]), on: z.boolean(), ...rect }),
   z.object({ k: z.literal('rail'), two: z.boolean().optional(), ...drawn }),
-  z.object({ k: z.literal('zone'), zone: z.number().int().min(0).max(3), ...rect }),
+  z.object({
+    k: z.literal('zone'),
+    zone: z.number().int().min(0).max(3),
+    ...rect,
+    /** Buy the free land beyond the border that the drawing covers. */
+    buy: z.boolean().optional(),
+  }),
   z.object({
     k: z.literal('build'),
     type: z.string().max(12),
@@ -132,6 +138,8 @@ export const Command = z.discriminatedUnion('k', [
     plan: z.boolean().optional(),
     /** Overbill the project and pocket the difference. */
     rig: z.boolean().optional(),
+    /** Buy the free land it stands on, beyond the border. */
+    buy: z.boolean().optional(),
   }),
   z.object({ k: z.literal('dropProject'), id: z.number().int() }),
   z.object({

@@ -78,6 +78,7 @@ import {
   type Stroke,
   type Study,
   SUBMARINE,
+  SUPPLY,
   SURVEY,
   sculpt,
   sight,
@@ -133,11 +134,12 @@ import { along, awake, lean, mostly, phase, sunHeight, turning } from './almanac
 import { Alps } from './alps.ts';
 import { Altitude } from './altitude.ts';
 import { audit } from './audit.ts';
+import { Beacons, fare, isFlow, isReach } from './beacons.ts';
 import { Bench, LOOKS } from './bench.ts';
 import { bend, covered, length, paved } from './bends.ts';
 import { construct, dress, Raw, scaffold, veil } from './build.ts';
 import { livery, white } from './camo.ts';
-import { CM, type Kind } from './cast.ts';
+import type { Kind } from './cast.ts';
 import { chase, HUNTING } from './chase.ts';
 import { Contact, type Hull } from './contact.ts';
 import { Crowd, type Deed, TALL } from './crowd.ts';
@@ -150,7 +152,18 @@ import { Errands, finish, type Job } from './errands.ts';
 import { FLUES } from './estates.ts';
 import { FACADE, POOL, pools } from './facade.ts';
 import { Fair } from './fair.ts';
-import { FLEET, headlight, headlightMat, isCar, LIVERY, PAINT, vehicle, vehicleOf } from './fleet.ts';
+import {
+  type CarKind,
+  FLEET,
+  headlight,
+  headlightMat,
+  isCar,
+  LIVERY,
+  PAINT,
+  type VehicleKind,
+  vehicle,
+  vehicleOf,
+} from './fleet.ts';
 import {
   BED,
   BLOOM,
@@ -211,7 +224,7 @@ import { inLine, jostle, rank, type Walker } from './manners.ts';
 import { Mist } from './mist.ts';
 import { blades, bus, model, variants, type Yard } from './models.ts';
 import { CRANK } from './mount.ts';
-import type { Shape } from './openings.ts';
+import { lifted, type Shape } from './openings.ts';
 import { FISHING, Outdoors, WATCHING } from './outdoors.ts';
 import { type Sign, Streets } from './parade.ts';
 import { LINE, whereabouts } from './pavement.ts';
@@ -239,6 +252,7 @@ import { type Bulk, bulkOf, MAN, type Pole, Solids, TRACKED } from './solids.ts'
 import { Steps } from './steps.ts';
 import { Streams } from './streams.ts';
 import { HEAD, Streetlight } from './streetlight.ts';
+import { Terraces } from './terraces.ts';
 import { berthing, facing, HGV, onAvenue, planOf, quays, Traffic } from './traffic.ts';
 import { HOLDS, LISTENING, type Moment, moment, place, platform, reply, Seats, shut } from './tribune.ts';
 import { afar, bike, crankset, helmet, moto } from './twowheels.ts';
@@ -292,7 +306,7 @@ function quote(t: Tool, i: number): number {
       if (S.edit.remove) return S.net[i] & NETS[t.net].bit ? 2 : 0;
       return S.net[i] & NETS[t.net].bit ? 0 : NETS[t.net].cost * (sea ? SUBMARINE : 1);
     case 'zone':
-      return t.zone && !S.road[i] && S.zone[i] !== t.zone ? COST.zone : 0;
+      return (t.zone && !S.road[i] && S.zone[i] !== t.zone ? COST.zone : 0) + (S.owner[i] || !t.zone ? 0 : COST.annex);
     case 'tree':
       return S.tree[i] || S.road[i] ? 0 : COST.tree;
     case 'wall':
@@ -600,10 +614,10 @@ if (vWin.z > 0.5) {
   glass *= 1.0 - 0.5 * smoothstep(r.z - 0.16, r.z, f.y); if (kd < 1.5 || kd > 3.5) glass = mix(glass, vec3(0.72, 0.68, 0.60), step(0.55, fract(rn * 7.0)) * step(r.x * 0.45, dx) * 0.7);
   float mull = kd < 2.5 && kd > 1.5 ? 0.0 : (1.0 - smoothstep(0.0, 0.025 + fw.x, dx)) * (1.0 - far); diffuseColor.rgb = mix(diffuseColor.rgb, glass, m * (1.0 - mull * 0.5));
   vec3 bare = diffuseColor.rgb; diffuseColor.rgb = dress(bare, kd, c, f, fw, dx, far, house, rn, r); m *= 1.0 - smoothstep(0.02, 0.12, distance(bare, diffuseColor.rgb)) * step(1.0, c.y) * 0.8;
-  lamp = m * (1.0 - off) * mix(litAt(rn, who, uHour), uAwake, far) * (0.45 + rn * 0.6); bulb = mix(bulbOf(rn, uTime), vec3(0.96, 0.68, 0.38), far);
+  lamp = m * (1.0 - off) * mix(litAt(rn, who, uHour), litFar(who, uHour, uAwake), far) * (0.45 + rn * 0.6); bulb = mix(bulbOf(rn, uTime), vec3(0.96, 0.68, 0.38), far);
   // Drawn curtains let less light out.
   if (kd < 1.5 || kd > 3.5) lamp *= 1.0 - 0.6 * step(0.55, fract(rn * 7.0)) * step(r.x * 0.45, dx) * (1.0 - far);
-  sign3 *= (1.0 - off) * max(0.25, uAwake);
+  sign3 *= (1.0 - off) * max(0.25, min(1.0, uAwake * 1.9));
 }`;
 /** Foliage: heaped leaves, snow on top. Trunks are brown, and keep their bark. */
 const LEAF = `#include <color_fragment>
@@ -622,6 +636,8 @@ const LEAF = `#include <color_fragment>
 const SHAPES = 9;
 /** How long the scaffolding of a mended facade stays, in seconds. */
 const MEND = 50;
+/** How wide a street is seen by somebody standing in it, in cells: see relief.ts. */
+const STREET = 4;
 /** The map is planted by squares: this many each way, this many cells wide. */
 const SECTORS = 8,
   SECTOR = Math.ceil(MAP / SECTORS);
@@ -865,6 +881,15 @@ const heat = [
   [250, 160, 80],
   [215, 48, 39],
 ];
+
+/** Colours of the map of a utility, by state of the cell (see SUPPLY). */
+const SUPPLY_TINT: ([number, number, number, number] | undefined)[] = [];
+SUPPLY_TINT[SUPPLY.live] = [64, 196, 255, 190];
+SUPPLY_TINT[SUPPLY.dry] = [120, 126, 134, 190];
+SUPPLY_TINT[SUPPLY.served] = [66, 182, 112, 175];
+SUPPLY_TINT[SUPPLY.short] = [240, 150, 40, 220];
+SUPPLY_TINT[SUPPLY.apart] = [216, 52, 43, 210];
+SUPPLY_TINT[SUPPLY.source] = [31, 111, 208, 220];
 
 /** Binomial blur of an RGBA square, in place, edges repeated. */
 function* soften(d: Uint8Array, n: number): Job {
@@ -1290,6 +1315,7 @@ export class View {
       this.chunks.push({ mesh, ids: [], from: [], feet: [], smoke: [] });
     }
     this.streams = new Streams(this.scene);
+    this.terraces = new Terraces(this.scene, this.bMat);
     this.mist = new Mist(this.scene, this.bed, HS);
     this.relief = new Relief(this.scene, this);
     stands.clear = (x, z) => {
@@ -1380,6 +1406,7 @@ export class View {
       if (grown) this.dirty.tree = true;
     });
     on('layer', () => {
+      this.beacons.read();
       this.dirty.over = true;
     });
     on('rest', () => stands.survey());
@@ -1394,6 +1421,7 @@ export class View {
       if (!this.draws(S.tool)) this.planner.clear();
     });
     this.islands = new Islands(this.scene, this.bMat);
+    this.beacons = new Beacons(this.scene, (x, z) => Math.max(this.yAt(x, z), this.yRoad(x, z)));
     this.plans = new Plans(this.scene, MAX_NODES, (x, z) => this.yRoad(x, z));
     this.r.setAnimationLoop((t) => this.frame(t));
   }
@@ -1577,7 +1605,7 @@ export class View {
       lay();
       this.scenery?.relief();
     }
-    this.streams.build((x, z) => this.yAt(x, z), this.ways);
+    this.landed();
     this.dirty.tree = this.dirty.b = true;
     yield;
     // The land beyond the edge mirrors the region.
@@ -1673,6 +1701,11 @@ export class View {
       this.tiles = tiles;
       this.scene.add(...tiles);
     };
+  }
+  /** The land has its new shape: water and walls follow it. */
+  private landed() {
+    this.streams.build((x, z) => this.yAt(x, z), this.ways);
+    this.terraces.build(S.buildings.values(), this);
   }
   yAt(x: number, z: number, c = this.corner) {
     if (this.fine && c === this.corner) return between(this.fine, MAP, x, z);
@@ -1907,7 +1940,7 @@ export class View {
     this.life.buildLines();
     yield;
     this.alps.dirty = true;
-    this.streams.build((x, z) => this.yAt(x, z), this.ways);
+    this.landed();
     if (this.wasUnder) this.life.underground(true);
     yield;
     let lp = 0;
@@ -2452,17 +2485,28 @@ export class View {
       b = S.buildings.get(id);
     if (on) {
       this.razed.add(id);
-      const q = this.shape(id);
-      // The block of houses is drawn again a little later: until then this one shrinks to nothing.
-      if (q && !q.at && !q.geo.index) {
-        const p = q.geo.getAttribute('position') as T.BufferAttribute;
-        (p.array as Float32Array).fill(-90, q.from * 9, q.to * 9);
-        p.needsUpdate = true;
-      }
+      this.hide(id);
     } else this.razed.delete(id);
     if (k !== undefined) this.stale.add(k);
     else if (b) this.stale.add(((b.y / CH) | 0) * NC + ((b.x / CH) | 0));
     this.dirty.b = true;
+  }
+  /** The block of houses is drawn again a little later: until then this one shrinks to nothing. */
+  hide(id: number) {
+    const q = this.shape(id);
+    if (!q || q.at || q.geo.index) return;
+    const p = q.geo.getAttribute('position') as T.BufferAttribute;
+    (p.array as Float32Array).fill(-90, q.from * 9, q.to * 9);
+    p.needsUpdate = true;
+  }
+  /** Every building the town still draws. */
+  private *whole() {
+    for (const b of S.buildings.values()) if (!this.razed.has(b.id)) yield b;
+  }
+  /** A building exactly as it is seen now, frames and balconies included, for whoever is going to break it. */
+  carved(id: number): Shape | null {
+    const q = this.shape(id);
+    return q && lifted(q, this.relief.trim(id));
   }
   /** Street furniture that stands on the ground, for whoever may run into it. */
   get upright(): T.InstancedMesh[] {
@@ -2589,7 +2633,7 @@ export class View {
       }
       // Whatever grows follows the ground.
       this.errands.start('woods', this.grow());
-      this.streams.build((x, z) => this.yAt(x, z), this.ways);
+      this.landed();
     }
     this.scenery?.dispose();
     this.scenery = level
@@ -2954,7 +2998,15 @@ export class View {
   private frameGroves(hand: boolean) {
     const near = !hand && this.zoom < 40,
       key = near
-        ? [this.target.x, this.target.z, this.lift, this.yaw * 12, Math.log(this.zoom) * 12, innerWidth / innerHeight]
+        ? [
+            this.target.x,
+            this.target.z,
+            this.lift,
+            this.yaw * 12,
+            this.tilt * 12,
+            Math.log(this.zoom) * 12,
+            innerWidth / innerHeight,
+          ]
             .map(Math.round)
             .join() + this.scenery?.sown
         : 'all';
@@ -3205,6 +3257,21 @@ export class View {
         else if (S.road[i]) set(i, 190, 200, 210, 70);
         continue;
       }
+      if (L && isFlow(S.layerId)) {
+        const c = SUPPLY_TINT[L[i]];
+        if (c) set(i, ...c);
+        else if (S.at[i]) set(i, 235, 240, 245, 60);
+        continue;
+      }
+      if (L && isReach(S.layerId)) {
+        // One hue, stronger near the station; homes out of reach stand out in red.
+        const v = Math.min(1, L[i] / 160),
+          b = S.at[i] ? S.buildings.get(S.at[i]) : null,
+          k = b ? fare(b, S.layerId, L) : '';
+        if (k === 'lacks') set(i, 216, 52, 43, 200);
+        else if (v > 0.03) set(i, 60 - v * 30, 190 - v * 50, 130 - v * 30, 60 + v * 130);
+        continue;
+      }
       if (L && S.layerId) {
         const good = !['pollution', 'danger', 'traffic', 'noise', 'nuisance'].includes(S.layerId),
           v = Math.min(1, L[i] / 160);
@@ -3311,13 +3378,15 @@ export class View {
       for (const i of access) set(i, 120, 132, 146, 230);
       this.estimate(0);
       this.haunt(type, spot, v);
-      const reach = v.why || !R ? 0 : within(type, spot).length;
+      const reach = v.why || !R ? 0 : within(type, spot).length,
+        lots = god || type === 'rig' ? 0 : l.filter((i) => !S.owner[i]).length;
       tip = {
         at: spot,
         n: BUILDINGS[type].size,
         text:
           v.why ||
           [
+            lots && `Terrain acheté au passage, ${lots * COST.annex} €`,
             access.length && `Rue prolongée devant l’entrée, ${access.length * COST.street} €`,
             reach && `${reach} bâtiment${reach > 1 ? 's' : ''} à portée`,
             ill.homes &&
@@ -3747,7 +3816,7 @@ export class View {
         return !own || S.at[i] > 0;
       default:
         return (
-          !own ||
+          (!own && !(t.k === 'zone' && t.zone && !S.owner[i])) ||
           S.at[i] > 0 ||
           S.h[i] < WATER ||
           (t.k === 'build' && (S.road[i] > 0 || S.rail[i] > 0 || taken(S.span[i])))
@@ -3918,9 +3987,12 @@ export class View {
                   type: t.type,
                   x: cx(this.pinned >= 0 ? b : anchor(t.type as BType, b)),
                   y: cy(this.pinned >= 0 ? b : anchor(t.type as BType, b)),
+                  buy: true,
                   ...(S.deal && !isGod() ? { [S.deal]: true } : {}),
                 }
-              : { ...t, ...r }) as Command,
+              : t.k === 'zone'
+                ? { ...t, ...r, buy: true }
+                : { ...t, ...r }) as Command,
     );
   }
   // --- terrain brush: works as long as the button or the finger stays down ---
@@ -3971,7 +4043,8 @@ export class View {
     const k = this.zoom / innerHeight,
       s = Math.sin(this.yaw),
       c = Math.cos(this.yaw),
-      up = dy * k * 1.75;
+      // A low eye sees the land squeezed: the same gesture covers more of it.
+      up = (dy * k * 1.07) / Math.sin(this.tilt);
     this.target.x = Math.min(MAP, Math.max(0, this.target.x - c * dx * k - s * up));
     this.target.z = Math.min(MAP, Math.max(0, this.target.z + s * dx * k - c * up));
     S.follow = 0;
@@ -4230,6 +4303,9 @@ export class View {
       }
       pts.set(v.pointerId, { x: v.clientX, y: v.clientY });
       moved = 0;
+      // The wheel pressed down turns and tilts the view; otherwise the browser would start scrolling by itself.
+      this.orbiting = v.button === 1 && pts.size === 1;
+      if (this.orbiting) v.preventDefault();
       panning = !S.tool || v.button !== 0 || pts.size > 1;
       this.box =
         S.command && !S.tool && v.button === 0 && pts.size === 1 && (v.pointerType === 'mouse' || S.lasso)
@@ -4294,7 +4370,9 @@ export class View {
       p.x = v.clientX;
       p.y = v.clientY;
       moved += Math.abs(dx) + Math.abs(dy);
-      if (pts.size === 2) {
+      if (this.orbiting) {
+        if (moved >= 4) this.orbit(dx, dy);
+      } else if (pts.size === 2) {
         const [a, b] = [...pts.values()],
           d = Math.hypot(a.x - b.x, a.y - b.y);
         if (pinch) this.zoom = Math.min(REACH, Math.max(CLOSE, this.zoom * (pinch / d)));
@@ -4319,6 +4397,14 @@ export class View {
       if (pts.size) {
         panning = true;
         moved = 99;
+        return;
+      }
+      if (this.orbiting) {
+        this.orbiting = false;
+        // Pressed without moving: back to the usual view.
+        if (moved < 4) this.square();
+        moved = 99;
+        this.box = null;
         return;
       }
       if (v.type === 'pointerup') {
@@ -4480,6 +4566,25 @@ export class View {
     S.edit.size = Math.min(MAX_BRUSH, Math.max(1, S.edit.size + d));
     this.dirty.over = true;
     notify();
+  }
+  /** The view is being turned by hand. */
+  private orbiting = false;
+  /** Angle of the eye above the horizon: the usual one, the one asked for, the one of this picture. */
+  private static readonly TILT = Math.atan2(100, 130);
+  private tiltTo = View.TILT;
+  private tilt = View.TILT;
+  /** Turns the view around what is in the middle of the screen, and lowers or raises the eye. */
+  private orbit(dx: number, dy: number) {
+    this.yawTo -= dx * 0.0065;
+    this.yaw = this.yawTo;
+    this.tiltTo = Math.min(1.5, Math.max(0.3, this.tiltTo + dy * 0.005));
+  }
+  /** Straight again: the nearest of the four usual views. */
+  private square() {
+    const q = Math.PI / 2,
+      from = Math.PI / 4;
+    this.yawTo = Math.round((this.yawTo - from) / q) * q + from;
+    this.tiltTo = View.TILT;
   }
   rotate(d: number) {
     this.yawTo += (d * Math.PI) / 2;
@@ -4651,13 +4756,14 @@ export class View {
       still = k >= this.idle ? k - this.idle + 3 : 0,
       // Somebody in the saddle, or a machine that waits.
       ridden = !still && (k === 3 || k === 4);
-    if (k && this.pilot.on && isCar(model) && this.ride(still || k, id, x, y, z, a, pitch, lean)) return;
+    const own = k === 1 && !firm && !yard ? this.carOf(who, x, z) : null,
+      near = own?.kind ?? model;
+    if (k && this.pilot.on && isCar(near) && this.ride(still || k, id, x, y, z, a, pitch, lean, near, own?.colour))
+      return;
     if (k && k !== 3 && id >= 0 && !still) this.beam(x, y, z, a, big);
     // Cars follow the technology of the town they drive in, a few more with each generation.
     if (k === 1) {
-      const q = S.owner[idx(Math.floor(x), Math.floor(z))],
-        gen = q ? genOf(S.cities[q - 1]?.tech.done ?? []) : 0;
-      if (!firm && !yard && gen > 1 && hash(who * 3.1) < (gen - 1) * 0.22) k = 5;
+      if (own?.kind === 'volt') k = 5;
       else if (model !== 'sedan') k = 5 + FLEET.indexOf(model);
     }
     this.m4.compose(
@@ -4859,8 +4965,8 @@ export class View {
     lying = 0,
     roll = 0,
   ) {
-    const big = this.pilot.on ? CM / TALL : this.larger;
-    const d = typeof look === 'string' ? this.trade(id, look) : look;
+    const big = this.larger,
+      d = typeof look === 'string' ? this.trade(id, look) : look;
     return this.people.put(id, d, x, y, z, a, size * big, act, lying, this.beat, roll);
   }
   /** The ring on the ground around whoever is followed. */
@@ -4882,9 +4988,30 @@ export class View {
     );
     this.beams.setMatrixAt(this.shine++, this.m4);
   }
+  /** The car of a resident: its model follows the technology of the town, its colour their taste. */
+  carOf(who: number, x: number, z: number): { kind: VehicleKind | 'volt'; colour: string } {
+    const q = S.owner[idx(Math.floor(x), Math.floor(z))],
+      gen = q ? genOf(S.cities[q - 1]?.tech.done ?? []) : 0,
+      kind = gen > 1 && hash(who * 3.1) < (gen - 1) * 0.22 ? 'volt' : vehicleOf(hash(who * 1.7 + 2));
+    return {
+      kind,
+      colour: (kind !== 'volt' && LIVERY[kind]) || PAINT[Math.floor(hash(who + 5) * PAINT.length)],
+    };
+  }
   /** Detailed vehicles for the nearest ones, taken back once they are gone. */
   private rides = new Map<number, { s: Saloon | Cycle | Coach; x: number; z: number; v: number; seen: number }>();
-  private ride(k: number, id: number, x: number, y: number, z: number, a: number, pitch: number, roll: number) {
+  private ride(
+    k: number,
+    id: number,
+    x: number,
+    y: number,
+    z: number,
+    a: number,
+    pitch: number,
+    roll: number,
+    kind: CarKind,
+    colour = '#fff',
+  ) {
     const c = this.pilot.cam.position,
       d = Math.hypot(x - c.x, z - c.z),
       most = this.scenery ? [0, 3, 7, 12][this.scenery.level] : 0,
@@ -4895,7 +5022,13 @@ export class View {
     if (d > (r ? 4 : 3.4) || (!r && this.rides.size >= most)) return false;
     if (!r) {
       const n = Math.abs(id);
-      r = { s: k === 1 ? new Saloon(n) : k === 2 ? new Coach(n) : new Cycle(n, k === 4), x, z, v: 0, seen: 0 };
+      r = {
+        s: k === 1 ? new Saloon(kind, colour) : k === 2 ? new Coach(n) : new Cycle(n, k === 4),
+        x,
+        z,
+        v: 0,
+        seen: 0,
+      };
       this.rides.set(id, r);
       this.scene.add(r.s.group);
     }
@@ -4921,7 +5054,7 @@ export class View {
         at.seat.y,
         at.seat.z,
         a,
-        two ? 1 : 0.76,
+        1,
         two ? ASTRIDE : SEATED,
         d,
       );
@@ -5718,7 +5851,9 @@ export class View {
         this.countryside = v;
       }
       this.life.update(sec, uni.night.value);
-      this.relief.frame(S.buildings.values(), this.target.x, this.target.z, this.pilot.on ? 1e9 : this.zoom);
+      // On the ground, the walls of the street around: nearer than ever, so with all their edges.
+      const eye = this.pilot.on ? this.pilot.cam.position : this.target;
+      this.relief.frame(this.whole(), eye.x, eye.z, this.pilot.on ? STREET : this.zoom);
       this.legends.update(sec, this.look3, this.wasUnder);
       this.life.gale.update(sec, t, this.zoom, this.target);
       this.climate(sec);
@@ -5762,13 +5897,18 @@ export class View {
     this.lift += (gy - this.lift) * (Math.abs(gy - this.lift) > 4 ? 1 : 0.12);
     this.follow(sec, hand);
     const [X, Y, Z] = [this.target.x + this.soar.x, this.lift + this.soar.y, this.target.z + this.soar.z];
-    this.cam.position.set(X + Math.sin(this.yaw) * 130, Y + 100, Z + Math.cos(this.yaw) * 130);
+    // From far away a low eye would look through the land behind it.
+    const low = Math.min(View.TILT, 0.3 + Math.max(0, this.zoom - 12) * 0.012);
+    this.tilt += (Math.max(low, this.tiltTo) - this.tilt) * 0.2;
+    const [flat, up] = [Math.cos(this.tilt) * 164, Math.sin(this.tilt) * 164];
+    this.cam.position.set(X + Math.sin(this.yaw) * flat, Y + up, Z + Math.cos(this.yaw) * flat);
     this.cam.lookAt(X, Y, Z);
     this.cam.updateProjectionMatrix();
     this.cam.updateMatrixWorld();
     this.height.update(this.cam, this.eyed.set(X, Y, Z), this.soar.y, 1 - uni.night.value);
     this.frameGroves(hand);
     this.plans.update(this.zoom);
+    this.beacons.update(this.zoom, this.cam.quaternion);
     this.pulse(sec);
     this.paintwork();
     if (!hand && this.scenery) this.scenery.update(this.target.x, this.target.z, NOWHERE, 0, this.zoom);
@@ -5805,7 +5945,7 @@ export class View {
       alt = 0.3 + Math.max(0.05, el) * 0.5;
     // The sun stays on the left of the image: one lit facade, one in shade, and ground shadows always visible.
     uni.sun.value.set(Math.sin(az) * Math.cos(alt), Math.sin(alt), Math.cos(az) * Math.cos(alt));
-    uni.eye.value.set(Math.sin(this.yaw) * 130, hand ? 45 : 100, Math.cos(this.yaw) * 130).normalize();
+    uni.eye.value.set(Math.sin(this.yaw) * flat, hand ? 45 : up, Math.cos(this.yaw) * flat).normalize();
     this.sun.position.copy(this.target).addScaledVector(uni.sun.value, 90);
     this.sun.target.position.copy(this.target);
     this.sun.color
@@ -6069,6 +6209,8 @@ export class View {
   private veiled = '';
   private veil = document.createElement('div');
   private streams!: Streams;
+  private readonly beacons: Beacons;
+  private terraces!: Terraces;
   private mist!: Mist;
   labels: (HTMLElement | null)[] = [];
   names: (HTMLElement | null)[] = [];

@@ -96,7 +96,7 @@ export type BType =
   | 'cemetery'
   | 'carpark'
   | 'garage';
-export type ServiceKey = 'police' | 'fire' | 'health' | 'edu' | 'leisure' | 'green' | 'faith' | 'transit';
+export type ServiceKey = 'police' | 'fire' | 'health' | 'edu' | 'study' | 'leisure' | 'green' | 'faith' | 'transit';
 
 export interface BDef {
   name: string;
@@ -213,6 +213,8 @@ export const BUILDINGS: Record<BType, BDef> = {
     desc: '90 élèves. Applique le programme scolaire choisi.',
   }),
   univ: b('Université', 'services', 3, 18000, 420, [16], {
+    service: 'study',
+    radius: 42,
     cap: [120],
     edu: 2,
     desc: 'Forme les cadres, ingénieurs et médecins.',

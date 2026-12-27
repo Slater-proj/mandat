@@ -4,6 +4,7 @@ import {
   articleOf,
   BONDS,
   BUILDINGS,
+  CELL_M,
   type CityDTO,
   CLASH,
   DAYS_PER_YEAR,
@@ -33,6 +34,7 @@ import {
   starCost,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
+  UNITS_OF,
   VEIN_KEYS,
   VEINS,
 } from '@mandat/shared';
@@ -57,6 +59,7 @@ import {
   setPanel,
   toast,
 } from '../state.ts';
+import { isFlow, isReach, tally } from '../view/beacons.ts';
 import type { View } from '../view/view.ts';
 import { TestButton } from './bench.tsx';
 import { Bar, Chart, dateOf, dayNow, days, eur, nf, plural, Sec, Sheet, Switch, short } from './bits.tsx';
@@ -98,7 +101,6 @@ import { WorldPanel } from './world.tsx';
 export const LAYERS: [string, string][] = [
   ['territory', 'Territoires'],
   ['veins', 'Gisements'],
-  ['underground', 'Réseaux enterrés'],
   ['needs', 'Besoins'],
   ['value', 'Attractivité'],
   ['standing', 'Niveau de vie'],
@@ -108,31 +110,127 @@ export const LAYERS: [string, string][] = [
   ['nuisance', 'Nuisances'],
   ['danger', 'Insécurité'],
   ['traffic', 'Trafic'],
-  ['health', 'Soins'],
-  ['edu', 'Écoles'],
+  ['rumour', 'Rumeurs'],
+  ['power', 'Électricité'],
+  ['water', 'Eau'],
+  ['gas', 'Gaz'],
+  ['underground', 'Vue en coupe'],
   ['police', 'Police'],
   ['fire', 'Pompiers'],
-  ['transit', 'Bus'],
+  ['health', 'Soins'],
+  ['edu', 'Écoles'],
+  ['study', 'Université'],
   ['green', 'Parcs'],
   ['leisure', 'Loisirs'],
+  ['transit', 'Bus'],
   ['faith', 'Spirituel'],
-  ['rumour', 'Rumeurs'],
 ];
+const LAYER_GROUPS: [string, (id: string) => boolean][] = [
+  ['Eau, gaz, électricité', (id) => isFlow(id) || id === 'underground'],
+  ['Zones d’action des services', isReach],
+  ['La ville', (id) => !isFlow(id) && !isReach(id) && id !== 'underground'],
+];
+/** What the colours of the current layer mean, and what the town lacks. */
+function Legend() {
+  const id = S.layerId,
+    c = myCity(),
+    flow = isFlow(id);
+  if (!flow && !isReach(id)) return null;
+  const n = c && S.layer ? tally(id, c.id) : null,
+    [made, used] = isFlow(id) && c ? c[id] : [0, 0];
+  return (
+    <>
+      <ul class="hues">
+        {(flow
+          ? [
+              ['#1f6fd0', 'Production'],
+              ['#40c4ff', 'Réseau alimenté'],
+              ['#787e86', 'Réseau vide'],
+              ['#42b670', 'Bâtiment servi'],
+              ['#f09628', 'Pas assez pour lui'],
+              ['#d8342b', 'Pas raccordé'],
+            ]
+          : [
+              ['#1f6fd0', 'Bâtiment qui rend le service'],
+              ['#1f8c64', 'Bien couvert'],
+              ['#8fd0b4', 'En limite de zone'],
+              ['#d8342b', 'Logement trop loin'],
+            ]
+        ).map(([hue, name]) => (
+          <li key={name}>
+            <i style={{ background: hue }} />
+            {name}
+          </li>
+        ))}
+      </ul>
+      {n && flow && (
+        <p class={used > made || n.lacks ? 'state off' : 'state'}>
+          {used > made
+            ? `Il manque ${nf(used - made)} sur ${nf(used)} : construisez de quoi produire.`
+            : n.lacks
+              ? `Assez pour tous, mais ${nf(n.lacks)} bâtiment${n.lacks > 1 ? 's' : ''} sans rien : prolongez le réseau jusqu’à ${n.lacks > 1 ? 'eux' : 'lui'}.`
+              : `${nf(used)} utilisés sur ${nf(made)} : tout le monde est servi.`}
+        </p>
+      )}
+      {n && !flow && (
+        <p class={n.lacks ? 'state off' : 'state'}>
+          {n.source
+            ? n.lacks
+              ? `${nf(n.lacks)} logement${n.lacks > 1 ? 's' : ''} hors de portée : ajoutez-en un près des toits rouges.`
+              : 'Tous les logements sont à portée.'
+            : 'Aucun bâtiment ne rend ce service.'}
+        </p>
+      )}
+    </>
+  );
+}
+/** How far a building serves, and what it can send out. */
+function Reach({ id }: { id: number }) {
+  const b = S.buildings.get(id),
+    d = b && BUILDINGS[b.type],
+    units = (b && b.type !== 'hall' && UNITS_OF[b.type]) || 0;
+  if (!b || !d || b.st || (!d.service && !units)) return null;
+  const out = S.wild.crews.filter((k) => k.h === b.id).length,
+    s = d.service;
+  return (
+    <Sec t="Zone d’action">
+      {s && (
+        <p>Sert les habitants jusqu’à {nf(d.radius! * CELL_M)} m. Plus un logement est près, mieux il est servi.</p>
+      )}
+      {units > 0 && (
+        <p>
+          {`${units} véhicule${units > 1 ? 's' : ''} d’intervention, dont ${out} dehors. Pour en avoir plus, il en faut un autre.`}
+        </p>
+      )}
+      {s && (
+        <button type="button" class="btn ghost" aria-pressed={S.layerId === s} onClick={() => setLayer(s)}>
+          {S.layerId === s ? 'Masquer la zone' : 'Voir la zone sur la carte'}
+        </button>
+      )}
+    </Sec>
+  );
+}
 export const Layers = () => (
   <>
-    <div class="chips">
-      {LAYERS.map(([k, l]) => (
-        <button
-          type="button"
-          key={k}
-          class={S.layerId === k ? 'on' : ''}
-          aria-pressed={S.layerId === k}
-          onClick={() => setLayer(k)}
-        >
-          {l}
-        </button>
-      ))}
-    </div>
+    <Legend />
+    {LAYER_GROUPS.map(([title, of]) => (
+      <section key={title} class="layers">
+        <h4>{title}</h4>
+        <div class="chips">
+          {LAYERS.filter(([k]) => of(k)).map(([k, l]) => (
+            <button
+              type="button"
+              key={k}
+              class={S.layerId === k ? 'on' : ''}
+              aria-pressed={S.layerId === k}
+              onClick={() => setLayer(k)}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+      </section>
+    ))}
     {S.layerId === 'veins' && (
       <ul class="hues">
         {VEIN_KEYS.map((k) => (
@@ -1159,7 +1257,10 @@ const Reglages = ({ view }: { view: View }) => (
       <ul class="list">
         <li>
           <b>Souris</b>
-          <small>Glisser pour se déplacer, molette pour zoomer, clic sur une personne ou un bâtiment.</small>
+          <small>
+            Glisser pour se déplacer, molette pour zoomer, clic sur une personne ou un bâtiment. Molette enfoncée :
+            tourner et incliner la vue ; un simple clic dessus la remet droite.
+          </small>
         </li>
         <li>
           <b>Outil actif</b>
@@ -1626,6 +1727,7 @@ export function Info({ view }: { view: View }) {
         <Hangar id={b.id} />
         <Spoils b={b} />
         <Doors id={b.id} />
+        <Reach id={b.id} />
         <Estate id={b.id} />
         {b.beside && (
           <p class="state off">

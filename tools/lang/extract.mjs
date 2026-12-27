@@ -44,6 +44,8 @@ const WORD = /\p{L}{2,}/u;
 const french = (s, shown) => {
   const t = s.replace(/\{\d+\}/g, ' ').trim();
   if (!WORD.test(t)) return false;
+  // The outline of an icon, a font.
+  if (/^M[\d.]+ [\d.]+[ a-zA-Z]|px system-ui/.test(t)) return false;
   if (/^(url|hsl|rgba?|linear-gradient|radial-gradient|translate|scale|rotate|M|L)\(/.test(t)) return false;
   if (
     /[{}=]|(?<! );|gl_|vec[234]|\bfloat\b|https?:|^\.(?! )|^#|^\/|\/\/|=>|^data:|\.(png|glb|bin|jpg|webp|ts|js|json|css|tmp)\b/.test(

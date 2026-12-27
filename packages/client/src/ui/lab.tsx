@@ -65,16 +65,19 @@ const opens = (id: string): string[] => [
   ...STYLES.filter((s) => s.tech === id).map((s) => `Style ${s.name}`),
 ];
 /** Size of a card and of the space between two, in pixels: the threads between cards need them. */
-const W = 164,
-  H = 76,
-  GX = 34,
+const W = 200,
+  H = 102,
+  GX = 30,
   GY = 14;
+/** Preact leaves a bare number as it is, and the browser then ignores it. */
+const px = (n: number) => `${n}px`;
 const COLS = 1 + Math.max(...Object.values(PLACES).map((p) => p[0])),
   ROWS = 1 + Math.max(...Object.values(PLACES).map((p) => p[1]));
 const at = (id: string) => ({ x: PLACES[id][0] * (W + GX), y: PLACES[id][1] * (H + GY) });
 
 export function Lab({ c }: { c: CityDTO }) {
-  const [sel, setSel] = useState('');
+  const [sel, setSel] = useState(''),
+    [tips, setTips] = useState(false);
   const t = c.tech,
     own = !!c.mine,
     y = calendar(S.tick).year,
@@ -99,7 +102,8 @@ export function Lab({ c }: { c: CityDTO }) {
     Big = iconOf(pick),
     state = (k: string) =>
       known(k) ? 'done' : k === t.cur ? 'cur' : t.queue.includes(k) ? 'next' : openTech(k, t.done) ? 'open' : 'far';
-  const Item = ({ k }: { k: string }) => {
+  // A plain function: a component born again at every message would lose the click under way.
+  const card = (k: string) => {
     const Ic = iconOf(k),
       s = state(k),
       n = line.indexOf(k),
@@ -107,8 +111,10 @@ export function Lab({ c }: { c: CityDTO }) {
     return (
       <button
         type="button"
+        key={k}
         class={`find is-${s}${pick === k ? ' on' : ''}${lit.has(k) && pick !== k ? ' lit' : ''}`}
         aria-pressed={pick === k}
+        title={techOf(k)!.desc}
         onClick={() => setSel(k)}
         onDblClick={() => own && !known(k) && cmd({ k: 'tech', id: k })}
       >
@@ -122,6 +128,7 @@ export function Lab({ c }: { c: CityDTO }) {
                 ? `${Math.min(99, Math.floor((t.pts / price) * 100))} %, encore ${days(eta[0] || 1)}`
                 : `${nf(price)} points`}
           </small>
+          <small class="gives">{techOf(k)!.desc}</small>
         </span>
         {s === 'done' && <I.Check class="mark" size={15} aria-hidden="true" />}
         {n > 0 && <i class="mark">{n + 1}</i>}
@@ -154,13 +161,40 @@ export function Lab({ c }: { c: CityDTO }) {
             <dd>{nf(t.team)}</dd>
           </div>
         </dl>
+        <button
+          type="button"
+          class="x"
+          aria-label="À quoi sert le laboratoire ?"
+          aria-pressed={tips}
+          onClick={() => setTips(!tips)}
+        >
+          <I.CircleHelp size={20} />
+        </button>
         <button type="button" class="x" aria-label="Fermer" onClick={() => setPanel('')}>
           <I.X size={20} />
         </button>
       </header>
       <div class="lab-b">
         <div class="wall">
-          <div class="grid" style={{ width: COLS * (W + GX) - GX, height: ROWS * (H + GY) - GY }}>
+          {(tips || !t.done.length) && (
+            <div class="howto">
+              <p>
+                <b>À quoi ça sert ?</b> Chaque découverte rend la ville meilleure pour toujours, ou ouvre de nouveaux
+                bâtiments, unités et styles.
+              </p>
+              <ol>
+                <li>
+                  Choisissez une carte blanche : elle est à votre portée. Les grises attendent celle qui les précède.
+                </li>
+                <li>
+                  Les points viennent chaque jour des écoles, des universités et des habitants diplômés. Le budget les
+                  multiplie.
+                </li>
+                <li>Quand la barre est pleine, l’effet s’applique tout seul et la recherche suivante commence.</li>
+              </ol>
+            </div>
+          )}
+          <div class="grid" style={{ width: px(COLS * (W + GX) - GX), height: px(ROWS * (H + GY) - GY) }}>
             <svg width="100%" height="100%" aria-hidden="true">
               {Object.keys(PLACES).flatMap((k) =>
                 needsOf(k).map((n) => {
@@ -185,8 +219,8 @@ export function Lab({ c }: { c: CityDTO }) {
               )}
             </svg>
             {Object.keys(PLACES).map((k) => (
-              <div key={k} class="spot" style={{ left: at(k).x, top: at(k).y, width: W, height: H }}>
-                <Item k={k} />
+              <div key={k} class="spot" style={{ left: px(at(k).x), top: px(at(k).y), width: px(W), height: px(H) }}>
+                {card(k)}
               </div>
             ))}
           </div>
@@ -194,11 +228,7 @@ export function Lab({ c }: { c: CityDTO }) {
           {doors.length ? (
             <>
               <p class="muted">Trois percées sont à portée. En choisir une en ouvre trois autres, sans fin.</p>
-              <div class="doors">
-                {doors.map((k) => (
-                  <Item key={k} k={k} />
-                ))}
-              </div>
+              <div class="doors">{doors.map(card)}</div>
             </>
           ) : (
             <p class="muted">

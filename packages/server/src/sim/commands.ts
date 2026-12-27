@@ -6,6 +6,7 @@ import {
   type BType,
   BUILDABLE,
   BUILDINGS,
+  buyable,
   CONSULT_COST,
   COST,
   type Command,
@@ -338,9 +339,12 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     case 'zone': {
       const l = cells(cmd);
       if (!l) return no('Zone trop grande');
+      const more = new Set(
+        cmd.buy && cmd.zone ? buyable(w.owner, w.road, l, c.id + 1).filter((i) => !w.isWater(i)) : [],
+      );
       const t = l.filter(
         (i) =>
-          mine(w, c, i) &&
+          (mine(w, c, i) || more.has(i)) &&
           !w.road[i] &&
           !w.rail[i] &&
           !taken(w.span[i]) &&
@@ -350,14 +354,15 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
           w.zone[i] !== cmd.zone,
       );
       if (!t.length) return no('Aucun terrain libre à vous dans cette zone');
-      const cost = cmd.zone ? t.length * COST.zone : 0;
+      const cost = (cmd.zone ? t.length * COST.zone : 0) + more.size * COST.annex;
       if (poor(cost)) return no('Trésorerie insuffisante');
       pay(cost);
+      settleOn(w, c, more);
       for (const i of t) {
         w.zone[i] = cmd.zone;
         w.touch(i);
       }
-      return ok('', cost);
+      return ok(more.size ? `${more.size} parcelles achetées et zonées` : '', cost);
     }
     case 'build': {
       const t = cmd.type as BType;
@@ -371,7 +376,9 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       const afloat = t === 'rig',
         // Part of a harbour is won over the water.
         wharf = isHarbour(t, n);
-      if (f.some((i) => !mine(w, c, i) && !(afloat && !w.owner[i]))) return no('Hors de votre territoire');
+      const more = new Set(cmd.buy && !afloat ? buyable(w.owner, w.road, f, c.id + 1) : []);
+      if (f.some((i) => !mine(w, c, i) && !more.has(i) && !(afloat && !w.owner[i])))
+        return no('Hors de votre territoire');
       if (afloat && !f.every((i) => w.isWater(i))) return no('Se pose entièrement sur l’eau');
       if (!afloat && !wharf && f.some((i) => w.isWater(i))) return no('Impossible sur l’eau');
       if (f.some((i) => w.at[i] || w.road[i] || w.rail[i] || taken(w.span[i]) || w.wall[i]))
@@ -402,13 +409,17 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       // Zoned plots belong to someone: the town hall buys them at market price.
       const land = f.reduce((s, i) => s + (w.zone[i] ? landPrice(w, i, c.realty.index) : 0), 0) * lever(c, 'land'),
         fair = priceHere(w, c, t) + (afloat ? 0 : earth * COST.terra) + (w.divine ? 0 : land),
-        cost = Math.round(cmd.rig ? fair * RIG : fair);
+        cost = Math.round(cmd.rig ? fair * RIG : fair),
+        ground = more.size * COST.annex;
       const crates = cratesOf(w, c, t);
       if (cmd.plan && !crates) {
         const most = talent(w, c, 'works') ? 6 : 4;
         if (c.projects.length >= most) return no(`${most === 6 ? 'Six' : 'Quatre'} projets au maximum`);
         if (c.projects.some((q) => q.x < cmd.x + n && cmd.x < q.x + q.n && q.y < cmd.y + n && cmd.y < q.y + q.n))
           return no('Un projet est déjà prévu ici');
+        if (poor(more.size * COST.annex)) return no('Trésorerie insuffisante');
+        pay(more.size * COST.annex);
+        settleOn(w, c, more);
         c.projects.push({ id: w.id(), type: t, x: cmd.x, y: cmd.y, n, cost, paid: 0, rig: !!cmd.rig });
         herald(w, c, t, cmd.x, cmd.y, true);
         return ok(
@@ -417,11 +428,12 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
             : `Projet lancé : ${d.name}, financé en huit jours`,
         );
       }
-      if (poor(cost)) return no(`Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`);
+      if (poor(cost + ground)) return no(`Il manque ${Math.round(cost + ground - c.money).toLocaleString('fr-FR')} €`);
       // Two days of expenses are out of reach, except to keep the lights on and the water running.
       if (!old && !w.divine && d.cat !== 'energy' && c.money - cost < nestEgg(c) && has(c, 'golden'))
         return no(`Règle d’or : ${Math.round(nestEgg(c)).toLocaleString('fr-FR')} € doivent rester en caisse`);
-      pay(cost);
+      pay(cost + ground);
+      settleOn(w, c, more);
       if (afloat)
         for (const i of f) {
           w.owner[i] = c.id + 1;
@@ -896,6 +908,13 @@ export function speak(w: World, p: Player, id: number) {
   if (w.cities[a.city].player === p.id) a.trust = clamp(a.trust + 6);
   else if (p.city < 0 && p.home === a.city) p.anchor[a.city] = clamp(p.anchor[a.city] + 0.4);
 }
+/** Free land becomes part of the town. */
+function settleOn(w: World, c: City, l: Iterable<number>) {
+  for (const i of l) {
+    w.owner[i] = c.id + 1;
+    w.touch(i);
+  }
+}
 /** Land purchase: neutral land at the going rate, or bought from a consenting neighbour. */
 export function annex(w: World, c: City, l: number[] | null): Result {
   if (!l) return no('Zone trop grande');
@@ -931,10 +950,7 @@ export function annex(w: World, c: City, l: number[] | null): Result {
     return no('Le terrain doit toucher votre territoire');
   if (c.money < cost) return no(`Il manque ${Math.round(cost - c.money).toLocaleString('fr-FR')} €`);
   c.money -= cost;
-  for (const i of t) {
-    w.owner[i] = c.id + 1;
-    w.touch(i);
-  }
+  settleOn(w, c, t);
   for (const [id, v] of seller) {
     w.cities[id].money += v;
     w.say(c.id, 'region', `${c.name} rachète des terres à ${w.cities[id].name}`, { big: true });

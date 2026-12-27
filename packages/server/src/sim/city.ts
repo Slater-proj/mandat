@@ -32,6 +32,7 @@ import {
   SCHOOLS,
   type ServiceKey,
   STYLES,
+  SUPPLY,
   tradeOf,
 } from '@mandat/shared';
 import { airDaily, chill, paint, smogDaily } from './air.ts';
@@ -220,6 +221,7 @@ export function utilities(w: World) {
     add(b, 'water', q);
     w.cities[b.city].water[0] += q;
   }
+  w.flows = nets;
   const cuts = w.calls.filter((q) => faultOf(q.k)?.why);
   // Load shedding: hospitals, fire stations and barracks are served first, then everybody else by seniority.
   const first: Building[] = [],
@@ -291,6 +293,42 @@ export function utilities(w: World) {
     }
   }
 }
+
+/** Map of a utility: where its pipes run, whether anything flows in them, and which buildings go without. */
+export function supplyLayer(w: World, k: Net): Uint8Array {
+  const l = new Uint8Array(w.net.length),
+    comp = w.grid.of(k),
+    { bit } = NETS[k];
+  for (let i = 0; i < l.length; i++) if (w.net[i] & bit) l[i] = w.flows[k].get(comp[i])?.has ? SUPPLY.live : SUPPLY.dry;
+  for (const b of w.buildings.values()) {
+    if (b.dead || underConstruction(w, b)) continue;
+    const d = BUILDINGS[b.type],
+      makes = d[k] > 0,
+      // Homes and factories burn gas when a pipe brings it, but live without.
+      wants = d[k] < 0 || (k === 'gas' && (b.type === 'res' || b.type === 'ind'));
+    if (!makes && (!wants || isGreen(b.type))) continue;
+    const c = w.grid.tap(b, k),
+      f = w.flows[k].get(c),
+      cut = !b.on && LACKS[k].test(b.why),
+      state = makes
+        ? c
+          ? SUPPLY.source
+          : SUPPLY.apart
+        : cut
+          ? c && f?.has
+            ? SUPPLY.short
+            : SUPPLY.apart
+          : c && f?.has
+            ? SUPPLY.served
+            : k === 'gas' && d.gas >= 0
+              ? SUPPLY.none
+              : SUPPLY.apart;
+    if (state) for (const i of w.footprint(b.x, b.y, b.n)) l[i] = state;
+  }
+  return l;
+}
+/** Reasons a building gives when it goes without. */
+const LACKS: Record<Net, RegExp> = { power: /lectri|courant/i, water: /eau/i, gas: /gaz/i };
 
 /** Recomputes heat maps: services, pollution, land value, traffic. */
 export function maps(w: World) {

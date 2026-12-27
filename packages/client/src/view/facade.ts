@@ -55,23 +55,32 @@ vec3 board(vec3 wall, vec2 c, vec2 f, vec2 fw, float house) {
   return mix(back, ink, letter);
 }
 // Who is at home and up at this hour. Each window has its own: one gets up at six, another reads until two, some are away.
+// Lamps come on and go off over a few minutes of the town, never all at once: 1 homes, 2 offices, 3 shops.
 uniform float uRest;
 float litAt(float rn, float kd, float h) {
-  float t = h < 4.5 ? h + 24.0 : h, e = 0.012, a = fh(rn * 13.0), b = fh(rn * 29.0), c = fh(rn * 37.0), on;
-  if (kd > 1.5 && kd < 2.5) on = smoothstep(0.0, e, t - 6.8 - 1.9 * a) * (1.0 - smoothstep(0.0, e, t - 17.4 - 4.2 * b * b)) * (1.0 - uRest * step(0.05, c)) + step(0.965, c) * step(22.0, t);
-  else if (kd > 2.5 && kd < 3.5) on = smoothstep(0.0, e, t - 7.0 - 2.0 * a) * (1.0 - smoothstep(0.0, e, t - 19.0 - 2.5 * b)) + step(0.55, c) * 0.35;
+  float t = h < 4.5 ? h + 24.0 : h, e = 0.07, a = fh(rn * 13.0), b = fh(rn * 29.0), c = fh(rn * 37.0), on;
+  // The last one leaves before nine; after that, a lamp forgotten here and there.
+  if (kd > 1.5 && kd < 2.5) on = smoothstep(0.0, e, t - 6.8 - 1.9 * a) * (1.0 - smoothstep(0.0, e, t - 17.2 - 3.4 * b * b * b)) * (1.0 - uRest * step(0.04, c)) + step(0.988, c) * step(17.0, t);
+  else if (kd > 2.5 && kd < 3.5) on = smoothstep(0.0, e, t - 7.0 - 2.0 * a) * (1.0 - smoothstep(0.0, e, t - 19.0 - 2.5 * b)) + step(0.7, c) * 0.3;
   else {
-    float home = 16.8 + 3.6 * a, bed = 21.3 + 4.2 * b, wake = 5.3 + 2.0 * c;
-    on = smoothstep(0.0, e, t - home) * (1.0 - smoothstep(0.0, e, t - bed)) + smoothstep(0.0, e, t - wake) * (1.0 - smoothstep(0.0, e, t - wake - 0.6 - 1.6 * a));
-    // Somebody gets up for a glass of water; somebody else cannot sleep.
-    on = max(on, max(step(0.986, fh(rn * 71.0 + floor(h * 8.0) * 3.7)), step(0.975, fh(rn * 53.0)))); on *= step(0.10, fh(rn * 61.0));
+    float home = 16.8 + 3.2 * a, bed = 21.2 + 2.1 * b + 2.4 * b * b * b, wake = 5.4 + 2.0 * c;
+    // One room in two is empty even while they are up. A few lie awake, and it is always the same ones that night.
+    on = (smoothstep(0.0, e, t - home) * (1.0 - smoothstep(0.0, e, t - bed)) + smoothstep(0.0, e, t - wake) * (1.0 - smoothstep(0.0, e, t - wake - 0.6 - 1.2 * a)) * 0.9) * step(0.42, fh(rn * 61.0));
+    on = max(on, step(0.988, fh(rn * 53.0)) * step(17.0, t));
   }
   return clamp(on, 0.0, 1.0);
+}
+// The same from afar, when a whole floor is thinner than a pixel. home: share of the homes with a lamp on.
+float litFar(float kd, float h, float home) {
+  float t = h < 4.5 ? h + 24.0 : h;
+  if (kd > 1.5 && kd < 2.5) return 0.012 + 0.9 * smoothstep(6.8, 8.7, t) * (1.0 - smoothstep(17.2, 19.6, t)) * (1.0 - 0.95 * uRest);
+  if (kd > 2.5 && kd < 3.5) return 0.09 + 0.85 * smoothstep(7.0, 9.0, t) * (1.0 - smoothstep(19.0, 21.5, t));
+  return home;
 }
 // Warm lamps mostly, some white ones, a lampshade here and there, and the changing blue of a screen.
 vec3 bulbOf(float rn, float time) {
   float q = fh(rn * 41.0);
-  return q < 0.52 ? vec3(1.0, 0.68, 0.34) : q < 0.76 ? vec3(0.92, 0.80, 0.60) : q < 0.88 ? vec3(0.95, 0.46, 0.20) : vec3(0.30, 0.48, 0.85) * (0.7 + 0.3 * sin(time * 3.1 + rn * 90.0) * sin(time * 7.3 + rn * 40.0));
+  return q < 0.52 ? vec3(1.0, 0.68, 0.34) : q < 0.76 ? vec3(0.92, 0.80, 0.60) : q < 0.88 ? vec3(0.95, 0.46, 0.20) : vec3(0.30, 0.48, 0.85) * (0.85 + 0.12 * sin(time * 0.9 + rn * 90.0) * sin(time * 1.7 + rn * 40.0));
 }
 `;
 /**

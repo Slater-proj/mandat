@@ -570,8 +570,12 @@ const offGrid = (c: City, x: number, y: number, a: number) =>
   Math.hypot(x - c.x, y - c.y) < 34 && (a ? (y - c.y) % c.axis.by !== 0 : (x - c.x) % c.axis.bx !== 0);
 export function connect(w: World, c: City): boolean {
   if (atWar(w, c.id) && w.rng.chance(0.7)) return false;
-  const start: number[] = [];
-  for (let i = 0; i < CELLS; i++) if (w.road[i] && w.owner[i] === c.id + 1) start.push(i);
+  const own: number[] = [];
+  for (let i = 0; i < CELLS; i++) if (w.road[i] && w.owner[i] === c.id + 1) own.push(i);
+  // From the streets of the hall: a stretch left by the town of old may well reach the edge and serve nobody.
+  const hall = w.of(c.id, 'hall').find((b) => b.road >= 0),
+    joined = hall ? own.filter((i) => w.roads.joined(hall.road, i)) : [],
+    start = joined.length ? joined : own;
   if (!start.length) return false;
   const dist = new Float64Array(CELLS).fill(1e9),
     prev = new Int32Array(CELLS).fill(-1),

@@ -51,6 +51,7 @@ import { isAdult } from './sim/beasts.ts';
 import { mercy, resentment } from './sim/bonds.ts';
 import { BRAIN_ACTS } from './sim/brain.ts';
 import { charterDTO } from './sim/charter.ts';
+import { supplyLayer } from './sim/city.ts';
 import { councilState, forecast } from './sim/council.ts';
 import { craftsDTO, lureFor, plansFor, teacher } from './sim/crafts.ts';
 import { creedsDTO } from './sim/creeds.ts';
@@ -771,6 +772,7 @@ export function layer(w: World, id: string): Uint8Array | null {
   if (id === 'rumour') return rumourLayer(w);
   if (id === 'needs') return needsLayer(w);
   if (id === 'standing') return Uint8Array.from(w.standing, (v) => (v ? 20 + v * 35 : 0));
+  if (id === 'power' || id === 'water' || id === 'gas') return supplyLayer(w, id);
   const src =
     id === 'noise'
       ? w.noise

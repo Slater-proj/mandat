@@ -299,7 +299,7 @@ export function found(w: World, c: City, name: string, player = 0) {
 }
 
 /** Radius of the land granted to a new town. The rest is up to it. */
-const HOMELAND = 12.5;
+const HOMELAND = 15;
 export function step(w: World, o: EngineOpts) {
   w.tick++;
   skyTick(w);

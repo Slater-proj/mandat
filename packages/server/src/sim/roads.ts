@@ -286,6 +286,11 @@ export class RoadNet {
     }
     return this.comp;
   }
+  /** Can one drive from one of these cells to the other? */
+  joined(a: number, b: number): boolean {
+    this.components();
+    return this.comp[a] === this.comp[b];
+  }
   /** Closest map exit connected to this cell, or -1. */
   exitFor(cell: number): number {
     this.components();
