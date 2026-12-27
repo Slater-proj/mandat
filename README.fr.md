@@ -99,6 +99,8 @@ Le premier compte créé devient administrateur. Le jeu prend la langue de votre
 ![La même ville sous la neige](docs/images/hiver.jpg)
 ![Un port en eau profonde](docs/images/port.jpg)
 ![Un pont de pierre sur un ruisseau](docs/images/pont.jpg)
+![Une grande chute](docs/images/chute.jpg)
+![Le belvédère et les sentiers balisés](docs/images/sentier.jpg)
 ![La gare et son aiguillage](docs/images/gare.jpg)
 ![Un match au stade](docs/images/stade.jpg)
 ![Le centre spatial, derrière la ville](docs/images/espace.jpg)

@@ -99,6 +99,8 @@ The first account created becomes the administrator. The game takes the language
 ![The same town under the snow](docs/images/hiver.jpg)
 ![A harbour in deep water](docs/images/port.jpg)
 ![A stone bridge over a stream](docs/images/pont.jpg)
+![A great fall](docs/images/chute.jpg)
+![The falls lookout and its marked trails](docs/images/sentier.jpg)
 ![The station and its junction](docs/images/gare.jpg)
 ![A match at the stadium](docs/images/stade.jpg)
 ![The space centre, behind the town](docs/images/espace.jpg)
