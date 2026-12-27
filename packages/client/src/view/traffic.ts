@@ -1303,6 +1303,9 @@ export class Traffic {
     }
     if (!s.by.length || s.wait < (me && this.seen(me.x, me.z) ? (this.waved(me.x, me.z) ? UNSEEN : KNOT) : UNSEEN))
       return;
+    // In sight, only when there is room behind the other one: nobody stops half way through. The first of the queue goes
+    // first, and the others after it. A ring where everybody waits for everybody still opens in the end.
+    if (me && s.wait < KNOT * 3 && this.seen(me.x, me.z) && !this.comesOut(v, near)) return;
     s.past ??= new Set();
     for (const o of s.by) {
       s.past.add(o.key);
@@ -1312,6 +1315,18 @@ export class Traffic {
     }
     s.back = 0;
     this.untied++;
+  }
+  /** Would it come out on the other side of those in its way, without running into the next one? */
+  private comesOut(v: Vehicle, near: Map<number, Vehicle[]>): boolean {
+    const L = length(v.p);
+    for (let far = 0.1; far < 1.6; far += 0.1) {
+      if (v.s.e + far > L) return true;
+      const q = this.stance(v, v.s.e + far),
+        room = body(v, q.x, q.z, q.a, 0.02);
+      if (v.s.by.some((o) => o.s.hull && overlap(room, o.s.hull))) continue;
+      return !this.around(v, room, near).some(([, it]) => overlap(room, it));
+    }
+    return false;
   }
   /**
    * Two that squeezed past each other and now go the same way: without this they would drive on as one, for as long as
