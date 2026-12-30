@@ -173,6 +173,8 @@ Tout se passe chez le joueur ; le serveur ne reçoit qu'un résultat (`earth`, `
 - **Tunnels.** `view/ways.ts` creuse la rampe et écrit dans `uni.pit` où le sol ne se dessine plus.
 - **Entrées.** Chaque modèle déclare son accès (`Kit.yard`) : la voiture suit l'allée au lieu de traverser le trottoir.
 - **Qualité automatique.** `view/ease.ts` mesure les images des premières secondes, puis monte ou descend.
+- **Ouverture.** La ville se construit par tranches de 45 ms derrière un écran de chargement (`arrive` dans `view.ts`). `view/warm.ts` prépare les programmes de la carte graphique en arrière-plan : un objet reste caché tant que le sien n'est pas prêt.
+- **Ce qui coûte.** Le nombre de triangles, ombres comprises, plus que celui de pixels. De loin : un arbre sur deux (`grove.ts`), des silhouettes calculées pour les véhicules (`outline.ts`), des formes simples pour les ombres. `thrift.ts` n'envoie que les instances dessinées.
 
 ### Merveilles (1.7)
 - **Données.** `shared/marvels.ts` est la seule table : nom, taille, prix, attrait, niveau des maçons. `marvelDefs()` la verse dans `BUILDINGS` avec la catégorie `marvel`, `marvelNeeds()` dans `NEEDS`. En ajouter une : une ligne là, un modèle, une icône ; les tests réclament ce qui manque.

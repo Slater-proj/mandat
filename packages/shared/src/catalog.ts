@@ -315,7 +315,7 @@ export const BUILDINGS: Record<BType, BDef> = {
     shore: true,
     desc: 'Un quai de 110 mètres en eau profonde : cargos sous les portiques, ferries, bateaux de pêche. Se bâtit sur le rivage, en partie gagné sur l’eau.',
   }),
-  airport: b('Aéroport régional', 'economy', 8, 32000, 260, [16], {
+  airport: b('Aéroport régional', 'economy', 12, 32000, 260, [16], {
     power: -9,
     pollution: 5,
     edu: 1,
@@ -379,7 +379,7 @@ export const BUILDINGS: Record<BType, BDef> = {
     tech: 'atom',
     desc: 'Fabrique et garde deux ogives. Les voisins hésitent à vous attaquer, et vous évitent.',
   }),
-  spaceport: b('Centre spatial', 'economy', 8, 58000, 420, [26], {
+  spaceport: b('Centre spatial', 'economy', 12, 58000, 420, [26], {
     power: -24,
     edu: 3,
     desc: 'Essaie des moteurs, assemble des fusées et les lance. Dix missions, du banc d’essai à l’Arche.',
@@ -538,7 +538,7 @@ export const BUILDINGS: Record<BType, BDef> = {
     power: -6,
     desc: 'Pose des rails jusqu’à une autre gare ou jusqu’au bord de la carte : des trains circulent, des voyageurs arrivent.',
   }),
-  intl: b('Aéroport international', 'economy', 12, 84000, 640, [48], {
+  intl: b('Aéroport international', 'economy', 18, 84000, 640, [48], {
     power: -30,
     water: -8,
     pollution: 7,
@@ -789,8 +789,8 @@ export const BURIED: Partial<Record<BType, number>> = {
 };
 /** Places marked on the ground of each facility, and of a plot of `n` cells a side: see lots.test.ts, which counts them. */
 export const MARKED: Partial<Record<BType, number>> = {
-  ...{ stadium: 3, fusion: 4, mine: 6, port: 22, airport: 17, navy: 9, spaceport: 11, refinery: 6, chipworks: 3 },
-  ...{ hospital: 4, rescue: 17, gasplant: 5, intl: 76, pitch: 3, mall: 30, ski: 9, lookout: 4, riviera: 6 },
+  ...{ stadium: 3, fusion: 4, mine: 6, port: 22, airport: 38, navy: 9, spaceport: 50, refinery: 6, chipworks: 3 },
+  ...{ hospital: 4, rescue: 17, gasplant: 5, intl: 248, pitch: 3, mall: 30, ski: 9, lookout: 4, riviera: 6 },
 };
 export const MARKED_ZONE: Partial<Record<BType, readonly number[]>> = {
   res: [0, 0, 8, 14, 19, 19, 30, 30, 42],

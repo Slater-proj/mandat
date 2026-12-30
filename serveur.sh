@@ -72,6 +72,30 @@ local_only() {
   docker compose up -d
   ready
 }
+# A language model beside the game, on this machine: inhabitants then answer in their own words.
+talk() {
+  model=${1:-qwen2.5:1.5b}
+  list=$(get COMPOSE_PROFILES)
+  case ",$list," in *,ia,*) ;; *) put COMPOSE_PROFILES "${list:+$list,}ia" ;; esac
+  docker compose up -d ia || fail "Le modèle ne démarre pas." "The model does not start."
+  i=0
+  until docker compose exec -T ia ollama list >/dev/null 2>&1; do
+    i=$((i + 1)); [ "$i" -lt 30 ] || fail "Le modèle ne répond pas : docker logs mandat-ia" "The model does not answer: docker logs mandat-ia"
+    sleep 1
+  done
+  docker compose exec -T ia ollama pull "$model" || fail "Téléchargement impossible : $model" "Could not download $model"
+  put LLM_URL http://ia:11434
+  put LLM_MODEL "$model"
+  docker compose up -d; ready
+  t "Les habitants parlent librement, avec $model. Pour arrêter : ./serveur.sh ia non" "The inhabitants talk freely, with $model. To stop: ./serveur.sh ia non"
+}
+no_talk() {
+  put COMPOSE_PROFILES "$(get COMPOSE_PROFILES | tr ',' '\n' | grep -vx ia | grep . | paste -sd, - || true)"
+  put LLM_URL ''
+  docker compose --profile ia stop ia
+  docker compose up -d
+  ready
+}
 check() {
   bad=0
   say() { if [ "$1" = 0 ]; then echo "  ok   $2"; else echo "  $(t NON NO)  $2 : $3"; bad=1; fi; }
@@ -109,12 +133,14 @@ case "${1:-aide}" in
     put "$2" "$3"; docker compose up -d; ready ;;
   https)     https "${2:-}" ;;
   local)     local_only ;;
+  ia)        case "${2:-}" in non|no|off) no_talk ;; *) talk "${2:-}" ;; esac ;;
   check)     check ;;
   aide|help)
     t "Hôte : start | stop | restart | logs | update | image | export" "Host: start | stop | restart | logs | update | image | export"
     t "       set <REGLAGE> <valeur>   change un réglage de .env et l’applique" "      set <SETTING> <value>    changes a setting of .env and applies it"
     t "       https <domaine>          ouvre le jeu sur Internet, certificat compris" "      https <domain>           opens the game to the Internet, certificate included"
     t "       local                    revient au réseau local" "      local                    goes back to the local network"
+    t "       ia [modèle|non]          fait parler les habitants avec un modèle local" "      ia [model|no]            makes the inhabitants talk through a local model"
     t "       check                    dit ce qui va et ce qui ne va pas" "      check                    says what works and what does not"
     echo; admin help 2>/dev/null || t "Démarrez le serveur pour voir les commandes de jeu." "Start the server to see the commands of the game." ;;
   *)         admin "$@" ;;

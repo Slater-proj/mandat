@@ -718,7 +718,7 @@ const TRI = 'varying vec2 vU; void main() { vU = uv; gl_Position = vec4(position
 export class Finish {
   /** Seen from the ground on a good graphics card: finer contact shadows. */
   sharp = false;
-  private main = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 4 });
+  readonly main = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 4 });
   private ao = new T.WebGLRenderTarget(4, 4, { depthBuffer: false });
   private g1 = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, depthBuffer: false });
   private g2 = this.g1.clone();
@@ -964,8 +964,9 @@ export function rock() {
   return k.build();
 }
 /** Trees seen from the sky: one low-poly crown, no trunk. Same order as the detailed shapes. */
-export function specks() {
-  const fir = conifer(true),
+/** `far`: from so high that a tree is two pixels wide, and one in two stands for both. */
+export function specks(far = false) {
+  const fir = far ? spire() : conifer(true),
     // Leaves that stick out: without them a wood seen from the sky is a heap of balls.
     tufts = clump(0, 9, 3, 0.55);
   const crowns = [
@@ -980,7 +981,7 @@ export function specks() {
   ].map(([r, tall, y], i) => {
     if (i === 4) return bare(true, true);
     // A ball lit as one round crown: soft shade below, no facet, forty triangles.
-    const g = new T.SphereGeometry(r, 6, 4).toNonIndexed(),
+    const g = new T.SphereGeometry(far ? r * PAIR : r, far ? 5 : 6, far ? 3 : 4).toNonIndexed(),
       p = g.attributes.position,
       k = new Kit(29);
     for (let v = 0; v < p.count; v++) {
@@ -993,7 +994,7 @@ export function specks() {
       k.g.push(0);
       k.w.push(0, 0, 0);
     }
-    for (let v = 60; v < tufts.light.length; v++) {
+    for (let v = far ? tufts.light.length : 60; v < tufts.light.length; v++) {
       const [a, b, c] = [tufts.p[v * 3], tufts.p[v * 3 + 1], tufts.p[v * 3 + 2]],
         s = (0.62 + 0.38 * (b * 0.5 + 0.5)) * tufts.light[v];
       k.p.push(a * r * 1.08, y + b * r * tall * 1.06, c * r * 1.08);
@@ -1005,4 +1006,27 @@ export function specks() {
     return k.build();
   });
   return [fir, ...crowns];
+}
+/** How much wider a tree is when it stands for two. */
+const PAIR = 1.35;
+/** A conifer seen from very far: a cone of five sides. */
+function spire() {
+  const k = new Kit(29),
+    r = 0.15 * PAIR;
+  for (let i = 0; i < 5; i++) {
+    const [a, b] = [i, i + 1].map((q) => (q / 5) * Math.PI * 2),
+      m = (a + b) / 2;
+    for (const [x, y, z, l] of [
+      [Math.sin(a) * r, 0.1, Math.cos(a) * r, 0.6],
+      [Math.sin(b) * r, 0.1, Math.cos(b) * r, 0.6],
+      [0, 0.72, 0, 1],
+    ]) {
+      k.p.push(x, y, z);
+      k.n.push(Math.sin(m) * 0.85, 0.5, Math.cos(m) * 0.85);
+      k.c.push(l * 0.9, l * 0.9, l * 0.87);
+      k.g.push(0);
+      k.w.push(0, 0, 0);
+    }
+  }
+  return k.build();
 }

@@ -828,7 +828,7 @@ function outfall(line: number[], beds: number[][], wet: (i: number) => boolean):
   return out;
 }
 /** Where towns may start: columns and rows, by side of the map. A small map only uses two opposite corners. */
-const PLAN: Record<number, [number, number]> = { 120: [2, 2], 160: [2, 2], 208: [3, 2], 256: [3, 3] };
+const PLAN: Record<number, [number, number]> = { 120: [2, 2], 160: [2, 2], 208: [3, 2], 256: [3, 3], 384: [4, 3] };
 /** One town per district of the map: on level ground, neither in the waves nor on a slope. */
 function settle(rng: Rng, f: Float32Array) {
   const [cols, rows] = PLAN[MAP],

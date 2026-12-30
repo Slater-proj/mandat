@@ -23,6 +23,12 @@ export const SIZES = [
   { side: 160, name: 'Moyenne', towns: 4, desc: 'Trois voisines, la taille habituelle.' },
   { side: 208, name: 'Grande', towns: 6, desc: 'Cinq voisines et de longues lignes de train.' },
   { side: 256, name: 'Immense', towns: 9, desc: 'Huit voisines. Pour un bon ordinateur et un bon serveur.' },
+  {
+    side: 384,
+    name: 'Continent',
+    towns: 12,
+    desc: 'Onze voisines sur 29 km², de vraies campagnes entre elles. Pour une bonne carte graphique et un serveur puissant.',
+  },
 ] as const;
 const sized: (() => void)[] = [];
 /** Runs now and each time a world of another size is opened: for tables computed from the side of the map. */

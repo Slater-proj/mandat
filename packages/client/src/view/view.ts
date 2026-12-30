@@ -134,6 +134,7 @@ import {
   sky as skyNow,
   type Tool,
   toast,
+  waking,
 } from '../state.ts';
 import { Access, GATES } from './access.ts';
 import { along, awake, lean, mostly, phase, sunHeight, turning } from './almanac.ts';
@@ -194,7 +195,7 @@ import { ganger } from './gangers.ts';
 import { garrisonOf, onFoot } from './garrison.ts';
 import { isGesture } from './gestures.ts';
 import { grading } from './grade.ts';
-import { cull, grove, type Planted, Sight } from './grove.ts';
+import { cull, type Grove, grove, hold, type Planted, Sight, sift } from './grove.ts';
 import { HandTools, TOOLS_SEEN, type Work } from './handtools.ts';
 import { placed } from './hulls.ts';
 import { advance, boarding, guide, inside, type Journey } from './journeys.ts';
@@ -236,6 +237,7 @@ import { type Astride, CRANK } from './mount.ts';
 import { shutBy, shutNow } from './onlookers.ts';
 import { lifted, type Shape } from './openings.ts';
 import { FISHING, Outdoors, WATCHING } from './outdoors.ts';
+import { outline } from './outline.ts';
 import { type Sign, Streets } from './parade.ts';
 import { LINE, whereabouts } from './pavement.ts';
 import { Penstocks } from './penstock.ts';
@@ -267,12 +269,14 @@ import { Steps } from './steps.ts';
 import { Streams } from './streams.ts';
 import { HEAD, Streetlight } from './streetlight.ts';
 import { Terraces } from './terraces.ts';
+import { thrift } from './thrift.ts';
 import { shade, TINTS } from './tints.ts';
 import { berthing, facing, HGV, links, onAvenue, planOf, quays, Traffic } from './traffic.ts';
 import { HOLDS, LISTENING, type Moment, moment, place, platform, reply, Seats, shut } from './tribune.ts';
 import { afar, bike, crankset, helmet, kick, moto } from './twowheels.ts';
 import { vacant } from './vacant.ts';
 import { survey as surveyed, Walls } from './walls.ts';
+import { Warmup } from './warm.ts';
 import { Ways } from './ways.ts';
 import { THATCH, WRAP } from './wrap.ts';
 
@@ -459,7 +463,11 @@ const NOWHERE = { x: -99, z: -99 };
 /** Closest the eye can get: half the height of the image, in cells. */
 const CLOSE = 1.2;
 /** Widest view: the whole region, whatever its size. */
-const REACH = Math.max(130, MAP * 0.82);
+const REACH = Math.max(130, MAP * 0.82),
+  /** Above this zoom a tree is two pixels wide. */
+  HIGH = 105;
+/** Time given to the building of the town between two breaths of the page, on arrival, in ms. */
+const SLICE = 45;
 /** Most fires drawn at once. */
 const FIRES = 2600;
 /** Puffs of smoke above all chimneys. */
@@ -638,7 +646,7 @@ if (vGlow < -0.5) {
 /** Window grid: vWin = (bay, floor, kind + random). Kind above 10: power cut. */
 const WINDOWS = `#include <color_fragment>
 ${SURFACE}
-{ float gr = smoothstep(0.09, 0.18, diffuseColor.g - max(diffuseColor.r, diffuseColor.b * 1.8)), lm = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, uTurf * lm / max(0.05, dot(uTurf, vec3(0.2126, 0.7152, 0.0722))) * 0.85, gr * uTurfK * (1.0 - sod)); diffuseColor.rgb = mix(diffuseColor.rgb, uWhite, drift(vG, uSnow * 1.2) * (1.0 - sod) * smoothstep(0.45, 0.8, vN0.y) * (1.0 - 0.88 * step(0.97, vN0.y) * (1.0 - smoothstep(0.09, 0.14, lm)))); }
+{ float gr = smoothstep(0.09, 0.18, diffuseColor.g - max(diffuseColor.r, diffuseColor.b * 1.8)), lm = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, uTurf * lm / max(0.05, dot(uTurf, vec3(0.2126, 0.7152, 0.0722))) * 0.85, gr * uTurfK * (1.0 - sod)); diffuseColor.rgb = mix(diffuseColor.rgb, uWhite, drift(vG, uSnow * 1.2) * (1.0 - sod) * (1.0 - 0.94 * step(0.0005, vGlow) * step(vGlow, 0.0015)) * smoothstep(0.45, 0.8, vN0.y) * (1.0 - 0.88 * step(0.97, vN0.y) * (1.0 - smoothstep(0.09, 0.14, lm)))); }
 if (vWin.z > 0.5) {
   float kd = floor(vWin.z), off = step(9.5, kd); kd -= off * 10.0; float flat6 = step(5.5, kd), who = kd - flat6 * 5.0; kd -= flat6 * 4.0; vec2 c = floor(vWin.xy), f = fract(vWin.xy), fw = fwidth(vWin.xy) + 1e-4;
   float house = floor(fract(vWin.z) * 512.0), rn = fract(sin(dot(c, vec2(12.9898, 78.233)) + house * 1.7) * 43758.5453);
@@ -1097,11 +1105,14 @@ export class View {
   private sea: T.Mesh;
   /** Land beyond the map: its own reflection, so that rivers and hills carry on. */
   private beyond!: T.Mesh;
-  private groups = new Map<string, { mesh: T.InstancedMesh; ids: number[] }>();
+  private groups = new Map<
+    string,
+    { mesh: T.InstancedMesh; ids: number[] /** Rank in `ids` of each one in the picture. */; shown: number[] }
+  >();
   private trees: T.InstancedMesh[] = [];
   private leaf!: T.Material;
   private wood: T.BufferGeometry[][] = [];
-  /** Level of detail of the trees: 0 close, 1 usual, 2 from the sky. */
+  /** Level of detail of the trees: 0 close, 1 usual, 2 from the sky, 3 from so high that one stands for two. */
   private lod = 0;
   /** Undergrowth, rocks and reeds, hidden from afar. */
   private herbs: T.InstancedMesh[] = [];
@@ -1117,12 +1128,19 @@ export class View {
   private bare: T.BufferGeometry[] = [];
   private dressed: (T.BufferGeometry | null)[] = [];
   private close = false;
+  /** From where a car is six pixels long, a few boxes in its colours: see outline.ts. */
+  private tiny: T.BufferGeometry[] = [];
+  private speck = (i: number) => (this.tiny[i] ??= outline(this.bare[i]));
+  private distant = false;
   /** Closer than this, one can tell a rim from a disc. */
   private tune(n: number[]) {
-    const close = this.zoom < (S.opts.look ? 13 : 8) || this.pilot.on;
-    if (close !== this.close) {
+    const close = this.zoom < (S.opts.look ? 13 : 8) || this.pilot.on,
+      distant = !close && this.zoom > 22;
+    if (close !== this.close || distant !== this.distant) {
       this.close = close;
-      if (!close) for (let i = 1; i < this.actors.length; i++) this.actors[i].geometry = this.bare[i];
+      this.distant = distant;
+      if (!close)
+        for (let i = 1; i < this.actors.length; i++) this.actors[i].geometry = distant ? this.speck(i) : this.bare[i];
     }
     if (!close) return;
     // One new model per picture at most: nobody feels it.
@@ -1212,6 +1230,7 @@ export class View {
   private turn = 0;
   private hue = new T.Color();
   private frames = 0;
+  private warm!: Warmup;
   private slowT = 0;
   private lastOver = 0;
   private m4 = new T.Matrix4();
@@ -1316,7 +1335,7 @@ export class View {
       willow(l),
       column(l),
     ]);
-    this.wood.push(specks());
+    this.wood.push(specks(), specks(true));
     this.posts = this.inst(post(), L, 9000);
     this.posts.castShadow = true;
     this.posts.userData.hard = true;
@@ -1490,6 +1509,15 @@ export class View {
     this.scene.add(this.halts);
     this.beacons = new Beacons(this.scene, (x, z) => Math.max(this.yAt(x, z), this.yRoad(x, z)));
     this.plans = new Plans(this.scene, MAX_NODES, (x, z) => this.yRoad(x, z));
+    this.warm = new Warmup(this.r);
+    const { shadowMap } = this.r,
+      cast = shadowMap.render;
+    shadowMap.render = (...a: Parameters<typeof cast>) => {
+      if (!shadowMap.enabled || !shadowMap.needsUpdate) return;
+      const back = this.plainly();
+      cast.apply(shadowMap, a);
+      back();
+    };
     this.r.setAnimationLoop((t) => this.frame(t));
   }
   private inst(g: T.BufferGeometry, m: T.Material, n: number) {
@@ -2239,7 +2267,7 @@ export class View {
         }
         const mesh = this.inst(geo, this.bMat, Math.ceil(ids.length * 1.5) + 8);
         mesh.castShadow = true;
-        g = { mesh, ids };
+        g = { mesh, ids, shown: [] };
         this.groups.set(k, g);
       }
       g.ids = ids;
@@ -2288,7 +2316,10 @@ export class View {
       g.mesh.instanceMatrix.needsUpdate = true;
       if (g.mesh.instanceColor) g.mesh.instanceColor.needsUpdate = true;
       g.mesh.boundingSphere = null;
+      hold(g.mesh);
+      g.shown = ids.map((_, i) => i);
     }
+    this.framed = '';
     for (const c of this.chunks)
       for (const s of c.smoke) if (this.smokers.length < 230) this.smokers.push({ at: s, r: 0.045 });
     // Badly hit buildings keep smoking until they are repaired.
@@ -2711,10 +2742,10 @@ export class View {
     }
     for (const g of this.groups.values()) {
       const i = g.ids.indexOf(id);
-      if (i < 0 || i >= g.mesh.count) continue;
+      if (i < 0) continue;
       const geo = g.mesh.geometry,
-        at = new T.Matrix4();
-      g.mesh.getMatrixAt(i, at);
+        // As it stands, in the picture or not.
+        at = new T.Matrix4().fromArray((g.mesh.userData.grove as Grove).matrices, i * 16);
       return { geo, from: 0, to: (geo.index ?? geo.getAttribute('position')).count / 3, at, y: at.elements[13] };
     }
     return null;
@@ -3184,11 +3215,13 @@ export class View {
   private framed = '';
   /** Keeps only the plants in sight. Far away nearly everything is: nothing is sorted then. */
   private frameGroves(hand: boolean) {
-    const near = !hand && this.zoom < 40,
+    const near = !hand && this.zoom < HIGH,
+      // The wider the picture, the further the camera goes before plants are sorted again: `aim` leaves the margin for it.
+      pace = Math.max(1, this.zoom / 24),
       key = near
         ? [
-            this.target.x,
-            this.target.z,
+            this.target.x / pace,
+            this.target.z / pace,
             this.lift,
             this.yaw * 12,
             this.tilt * 12,
@@ -3197,7 +3230,7 @@ export class View {
           ]
             .map(Math.round)
             .join() + this.scenery?.sown
-        : 'all';
+        : `all${this.zoom > HIGH}`;
     // Vehicles and walkers are sorted at each picture, plants when the camera has moved by a cell.
     this.sight.walk(hand ? this.pilot.cam : null, hand ? [30, 45, 80, 140][this.scenery?.level ?? 0] : 0);
     if (hand) this.sight.on = false;
@@ -3208,7 +3241,10 @@ export class View {
     const was = this.sight.on;
     if (!near) this.sight.on = false;
     for (const l of [this.trees, this.herbs])
-      for (const m of l) if (m.userData.far === undefined || this.zoom < m.userData.far || !near) cull(m, this.sight);
+      for (const m of l)
+        if (m.userData.far === undefined || this.zoom < m.userData.far || !near)
+          cull(m, this.sight, l === this.trees && !hand && this.zoom > HIGH);
+    for (const g of this.groups.values()) if (g.ids.length) g.shown = sift(g.mesh, this.sight);
     this.sight.on = was;
   }
   /** Colours of the meadow this cell belongs to, if any. One eleven-cell square in four holds one. */
@@ -4492,7 +4528,7 @@ export class View {
         for (const h of this.ray.intersectObject(g.mesh, false))
           if (h.distance < hd && h.instanceId !== undefined) {
             hd = h.distance;
-            hit = g.ids[h.instanceId];
+            hit = g.ids[g.shown[h.instanceId]];
           }
     for (const K of this.chunks)
       if (K.ids.length)
@@ -6021,6 +6057,91 @@ export class View {
     return { x: q.x, z: q.z, a: Math.atan2(q.dx, q.dz) };
   }
 
+  /** Are shadows drawn, and the finish? What the player or the computer asks for comes as soon as it is ready. */
+  private shaded = true;
+  private finished = true;
+  private manner(ms: number): boolean {
+    const shaded = S.opts.shadows && !this.flat,
+      fine = this.look3 > 0 && !this.wasUnder,
+      put = (s: boolean, f: boolean) => {
+        this.r.shadowMap.enabled = this.sun.castShadow = s;
+        this.r.setRenderTarget(f ? this.finish.main : null);
+      },
+      ok = this.warm.turn(`${+shaded}${+fine}`, this.scene, this.lens, ms, (asked) =>
+        asked ? put(shaded, fine) : put(this.shaded, this.finished),
+      );
+    if (ok) [this.shaded, this.finished] = [shaded, fine];
+    this.r.shadowMap.enabled = this.sun.castShadow = this.shaded;
+    return ok;
+  }
+  /**
+   * What casts a shadow is drawn a second time for it. A shadow only keeps an outline: leaves and door handles are left
+   * out of that second drawing, unless one is close enough to tell. Returns how to put everything back.
+   */
+  private plainly(): () => void {
+    if (this.pilot.on || this.zoom < 5) return () => {};
+    const undo: (() => void)[] = [],
+      far = this.lod > 0;
+    for (const m of this.trees) {
+      const ball = m.boundingSphere,
+        // Up close, only the shadows that fall into the picture deserve every leaf.
+        out = ball && this.sight.misses(ball.center.x, ball.center.y, ball.center.z, ball.radius);
+      if (this.lod > 2 || !(far || out)) continue;
+      const { geometry, customDepthMaterial } = m;
+      m.geometry = this.wood[2][m.userData.kind];
+      m.customDepthMaterial = undefined;
+      undo.push(() => {
+        m.geometry = geometry;
+        m.customDepthMaterial = customDepthMaterial;
+      });
+    }
+    if (this.zoom > 18)
+      for (const m of this.herbs)
+        if (m.castShadow) {
+          m.castShadow = false;
+          undo.push(() => {
+            m.castShadow = true;
+          });
+        }
+    if (!this.distant)
+      this.actors.forEach((m, i) => {
+        const { geometry } = m;
+        if (!i || !m.count) return;
+        m.geometry = this.zoom > 9 ? this.speck(i) : this.bare[i];
+        undo.push(() => {
+          m.geometry = geometry;
+        });
+      });
+    return () => {
+      for (const f of undo) f();
+    };
+  }
+  /** The town is being built behind a veil. Tells how far it is, and returns false once there is something to see. */
+  private arrive(ms: number): boolean {
+    const D = this.dirty,
+      { errands: e, stale } = this,
+      left =
+        +(D.h || e.busy('relief')) * 3 +
+        +(D.ground || e.busy('ground')) +
+        +(D.road || e.busy('roads')) * 2 +
+        +(D.b || e.busy('models')) * 5 +
+        +(D.tree || e.busy('woods')) * 2 +
+        (stale.size / (NC * NC)) * 4;
+    if (left < 0.001 && !e.busy()) {
+      // Everything stands: what remains is for the graphics card to learn its materials.
+      if (this.manner(ms)) this.warm.step(this.scene, this.lens, this.finished ? this.finish.main : null, ms);
+      if (!this.warm.pending) {
+        this.urgent = false;
+        // The first pictures of a town say nothing about the computer.
+        this.ease.pause(ms, 9000);
+        waking(1);
+        return false;
+      }
+    }
+    this.ease.pause(ms, 3500);
+    waking(Math.min(0.98, 1 - left / 17 - (this.warm.pending ? 0.04 : 0)));
+    return true;
+  }
   private frame(ms: number) {
     this.r.info.autoReset = false;
     this.r.info.reset();
@@ -6032,7 +6153,6 @@ export class View {
       sec = ms / 1000;
     uni.time.value = sec % 3600;
     uni.gust.value.set(Math.cos(S.weather.dir), Math.sin(S.weather.dir), Math.min(1, S.weather.wind));
-    this.r.shadowMap.enabled = this.sun.castShadow = S.opts.shadows && !this.flat;
     if (live) {
       // Snow settles and melts gradually, at the same pace on slow devices; the ground is repainted by steps.
       const ease = 1 - Math.exp(-Math.min(5, sec - this.eased) * 0.8);
@@ -6059,8 +6179,9 @@ export class View {
       this.water += (S.wild.flood - this.water) * ease;
       uni.flood.value = this.water;
       this.sea.position.y = this.water * HS;
-      // On arrival everything is made at once; later, long jobs are spread over many pictures.
-      const start = (name: string, job: Job) => (this.urgent ? finish(job) : this.errands.start(name, job)),
+      // Long jobs are spread over many pictures. On arrival nothing else is drawn meanwhile: they get all the time.
+      const arriving = this.urgent && S.at.length > 0,
+        start = (name: string, job: Job) => this.errands.start(name, job),
         moving = () => this.errands.busy('relief'),
         // Time flies, and somewhere in the region a house goes up every second: the land is redrawn for several of them
         // at once. A mayor with a tool in hand sees their own works at once.
@@ -6098,7 +6219,8 @@ export class View {
         for (const q of this.stale) {
           if (this.errands.busy('block')) break;
           this.stale.delete(q);
-          start('block', this.buildChunk(q));
+          if (arriving && performance.now() - cpu < SLICE) finish(this.buildChunk(q));
+          else start('block', this.buildChunk(q));
         }
       if (D.b && !moving() && !this.errands.busy('models') && ripe('models', 1500)) {
         const l = this.unseen();
@@ -6114,10 +6236,10 @@ export class View {
         start('woods', this.grow());
         D.tree = false;
       }
-      if (S.at.length) this.urgent = false;
       // A fifth of the picture's own time: imperceptible on a fast device, and a slow one still gets there.
-      this.errands.step(Math.min(60, Math.max(4, (ms - this.lastMs) * 0.2)));
+      this.errands.step(arriving ? SLICE : Math.min(60, Math.max(4, (ms - this.lastMs) * 0.2)));
       this.lastMs = ms;
+      if (arriving && this.arrive(ms)) return;
       if (D.over && ms - this.lastOver > 30) {
         this.paintOver();
         D.over = false;
@@ -6369,7 +6491,17 @@ export class View {
     const cam = this.target.x * 7 + this.target.z * 13 + this.zoom * 31 + this.yaw * 101;
     if (this.frames % 3 === 0 || Math.abs(cam - this.seen) > 1e-3) this.r.shadowMap.needsUpdate = true;
     this.seen = cam;
-    const lod = hand ? (this.lean ? 1 : 0) : this.lean || this.zoom > 34 ? 2 : this.zoom > 12 ? 1 : 0;
+    const lod = hand
+      ? this.lean
+        ? 1
+        : 0
+      : this.zoom > HIGH
+        ? 3
+        : this.lean || this.zoom > 34
+          ? 2
+          : this.zoom > 12
+            ? 1
+            : 0;
     for (const h of this.herbs)
       h.visible = !this.lean && this.zoom < h.userData.far && !this.wasUnder && !(hand && h.userData.lost);
     if (lod !== this.lod) {
@@ -6377,7 +6509,10 @@ export class View {
       this.clothe();
     }
     if (hand) this.thin();
-    if (this.look3 > 0 && !this.wasUnder)
+    this.manner(ms);
+    this.warm.step(this.scene, this.lens, this.finished ? this.finish.main : null, ms);
+    thrift(this.scene);
+    if (this.finished)
       this.finish.render(this.scene, this.lens, W === 'clear' || W === 'heatwave' ? 0.13 * day : 0.2 * day);
     else this.r.render(this.scene, this.lens);
     this.ways.far(this.zoom);

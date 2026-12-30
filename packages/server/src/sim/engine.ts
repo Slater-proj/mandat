@@ -129,6 +129,8 @@ const NAMES = [
   'Saint-Florent-des-Eaux',
   'Castelnoir',
   'Aigremont',
+  'Fontgrise',
+  'Merlecombe',
 ];
 export interface EngineOpts {
   /** Is a player connected to this city? */

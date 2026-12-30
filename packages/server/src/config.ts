@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { SIZES } from '@mandat/shared';
 
 const num = (k: string, d: number) => {
   const v = Number(process.env[k]);
@@ -32,8 +33,8 @@ export const CONFIG = {
   aiModel: (process.env.AI_MODEL ?? '').trim(),
   aiTimeout: Math.max(5, num('AI_TIMEOUT_SECONDS', 120)),
   aiDaily: Math.max(0, num('AI_CALLS_PER_DAY', 100)),
-  /** Side of the first map: 120, 160, 208 or 256. Later games choose theirs in the menu. */
-  side: [120, 160, 208, 256].includes(num('MAP_SIZE', 160)) ? num('MAP_SIZE', 160) : 160,
+  /** Side of the first map: 120, 160, 208, 256 or 384. Later games choose theirs in the menu. */
+  side: SIZES.some((s) => s.side === num('MAP_SIZE', 160)) ? num('MAP_SIZE', 160) : 160,
   /** Players connected at the same time. Administrators always get in. */
   maxPlayers: Math.max(1, num('MAX_PLAYERS', 40)),
   /** Reverse proxies in front of the server, to know the real address of visitors. 0: none. */

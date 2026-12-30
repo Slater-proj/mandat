@@ -336,7 +336,16 @@ export function decide(w: World, a: Agent) {
       const t = nearest(w, a, prayers(w, a));
       if (t) offer('worship', gap(n.faith) * a.devotion * 0.009 + (cal.weekend ? 12 : 0), t, 1.2);
     }
-    if (a.friends.length || a.partner) {
+    const own = a.parents.length || a.kids.length ? relative(w, a, h) : null;
+    if (own && r.chance(cal.weekend ? 0.7 : 0.22))
+      // Sunday lunch at the parents', or an evening at a grown child's: weeks apart weigh more than any friend.
+      offer(
+        'social',
+        (gap(n.social) * (0.55 + a.tr.con * 0.004) + 9 + (cal.weekend ? 8 : 0)) * curfew * late,
+        w.buildings.get(own.home) ?? null,
+        r.range(2, 4),
+      );
+    else if (a.friends.length || a.partner) {
       // Nobody rings at the door of someone who is out, or about to leave: people call first.
       let fb: Building | undefined;
       for (let k = 0; k < 4 && !fb && a.friends.length; k++) {
@@ -533,10 +542,19 @@ function receives(w: World, f: Agent, h: number) {
   const start = SHIFTS[f.shift] - 1.5;
   return h + 2 < start || h > start + 5;
 }
+/** Somebody of the family who lives elsewhere in town and is in: a parent, or a child who has left home. */
+function relative(w: World, a: Agent, h: number): Agent | null {
+  const near: Agent[] = [];
+  for (const id of [...a.parents, ...a.kids]) {
+    const f = w.agents.get(id);
+    if (f?.home && f.home !== a.home && f.city === a.city && w.buildings.has(f.home) && receives(w, f, h)) near.push(f);
+  }
+  return near.length ? w.rng.pick(near) : null;
+}
 /** The friend one is on the way to see stays in: at least until the guest has sat down for a while. */
 function expected(w: World, a: Agent, b: Building, h: number) {
   const until = w.tick + w.onTheWay(a.id) + H;
-  for (const [id] of a.friends) {
+  for (const id of [...a.parents, ...a.kids, ...a.friends.map((f) => f[0])]) {
     const f = w.agents.get(id);
     if (f?.home !== b.id || !receives(w, f, h)) continue;
     if (f.next < until) w.wake(f, until);
@@ -903,7 +921,7 @@ export function complete(w: World, a: Agent) {
     case 'social':
       n.social = clamp(n.social + 60);
       n.fun = clamp(n.fun + 22);
-      meet(w, a, 1);
+      if (!reunion(w, a, b)) meet(w, a, 1);
       break;
     case 'clinic':
       if (b && isWard(b)) {
@@ -995,6 +1013,27 @@ function study(_w: World, a: Agent, c: City) {
     a.tr.con = clamp(a.tr.con + 0.08);
   }
   if (s === 'science') shift(a, 3, -0.1);
+}
+/** A family back round the same table: those who stayed are as glad as the one who came. */
+function reunion(w: World, a: Agent, b?: Building): boolean {
+  if (b?.type !== 'res' || b.id === a.home) return false;
+  const l = [...a.parents, ...a.kids].flatMap((id) => {
+    const f = w.agents.get(id);
+    return f && f.home === b.id && f.at === b.id ? [f] : [];
+  });
+  if (!l.length) return false;
+  for (const f of l) {
+    f.need.social = clamp(f.need.social + 30);
+    f.need.fun = clamp(f.need.fun + 12);
+    if (a.rum.length || f.rum.length) gossip(w, a, f);
+  }
+  a.need.social = clamp(a.need.social + 12);
+  const f = l[0];
+  if (w.age(f) >= CHILD && w.rng.chance(0.06)) {
+    remember(w, a, `Un repas en famille chez ${w.name(f)}`, 10);
+    remember(w, f, `Une visite de ${w.name(a)}`, 11);
+  }
+  return true;
 }
 /** Meets someone present in the same place: friendship, quarrel, and contagion of ideas. */
 function meet(w: World, a: Agent, p: number) {

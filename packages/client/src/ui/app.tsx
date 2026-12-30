@@ -1015,6 +1015,24 @@ const Toasts = () => (
     ))}
   </div>
 );
+/** The town is being built: how far it is. */
+const Dawn = () =>
+  S.waking < 1 ? (
+    <div class="dawn" role="progressbar" aria-valuenow={Math.round(S.waking * 100)} aria-label="La ville s’éveille">
+      <strong>La ville s’éveille</strong>
+      <i>
+        <b style={{ width: `${Math.max(4, S.waking * 100)}%` }} />
+      </i>
+      <small>{STAGES[Math.min(STAGES.length - 1, Math.floor(S.waking * STAGES.length))]}</small>
+    </div>
+  ) : null;
+const STAGES = [
+  'On relève le terrain...',
+  'On trace les rues...',
+  'On monte les murs...',
+  'On plante les forêts...',
+  'On allume les lumières...',
+];
 export function App({ view }: { view: View }) {
   useS();
   const [finding, setFinding] = useState(false);
@@ -1046,6 +1064,7 @@ export function App({ view }: { view: View }) {
     );
   return (
     <div class={`hud ${S.panel || S.agent || S.building || S.street >= 0 ? 'has-sheet' : ''}`}>
+      <Dawn />
       <Labels view={view} />
       <Pins view={view} />
       <Marks view={view} />

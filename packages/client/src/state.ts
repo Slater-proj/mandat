@@ -144,6 +144,8 @@ export const S = {
   status: 'offline' as 'offline' | 'login' | 'live',
   error: '',
   me: null as MeDTO | null,
+  /** How much of the town is built on arrival, 0 to 1. Nothing is worth looking at before 1. */
+  waking: 1,
   /** Cell of the street whose sheet is open, -1 when there is none. */
   street: -1,
   tick: 0,
@@ -1086,3 +1088,11 @@ setInterval(() => {
 }, 2500);
 
 export { TICKS_PER_DAY };
+
+/** The view tells how far it is with the building of the town. */
+export function waking(v: number) {
+  const to = v >= 1 ? 1 : Math.max(0, Math.floor(v * 25) / 25);
+  if (to === S.waking) return;
+  S.waking = to;
+  notify();
+}

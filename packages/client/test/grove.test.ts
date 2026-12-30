@@ -40,7 +40,10 @@ describe('plantes à l’écran', () => {
     }
     s.on = false;
     expect(cull(m, s)).toBe(100);
-    expect(xs(m)).toEqual(Array.from({ length: 100 }, (_, i) => i));
+    // One in two comes first: from very high, that half stands for all.
+    expect([...xs(m)].sort((a, b) => a - b)).toEqual(Array.from({ length: 100 }, (_, i) => i));
+    expect(cull(m, s, true)).toBe(50);
+    expect(xs(m).every((x) => x % 2 === 0)).toBe(true);
   });
 });
 describe('gros travaux étalés', () => {

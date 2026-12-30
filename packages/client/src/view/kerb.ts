@@ -379,7 +379,7 @@ function reach(start: number, n: number): Map<number, number> {
   return from;
 }
 /** Every cell of a route given by its corners, bridges excepted. */
-function cells(p: number[]): number[] {
+export function cells(p: number[]): number[] {
   const l = [p[0]];
   for (let k = 1; k < p.length; k++) {
     const [dx, dy] = [cx(p[k]) - cx(p[k - 1]), cy(p[k]) - cy(p[k - 1])],

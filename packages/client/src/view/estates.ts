@@ -10,7 +10,7 @@ import { aircraft } from './aircraft.ts';
 import { boat } from './boats.ts';
 import * as excavator from './excavator.ts';
 import { PAINT, type Still, still, stillOf } from './fleet.ts';
-import { BENCH, GIANT, LANDING, LIGHT, SLAB, SPAN, TOWER } from './flights.ts';
+import { CRAFTS, type Layout, layoutOf, SLAB, TOWER } from './flights.ts';
 import { type P3, rod, skin, slab, turned } from './forge.ts';
 import { navy, port, QUARTER } from './harbours.ts';
 import { stand } from './launchers.ts';
@@ -60,8 +60,10 @@ export class Plot {
     plot(this.k, this.n - 0.04, c);
     return this;
   }
+  /** Snow is cleared from what is laid next: a glow too faint to be seen, which the material reads (see view.ts). */
+  swept = 0;
   /** Flat surface: tarmac, lawn, water. `up`: which layer it lies on. */
-  flat(x: number, z: number, w: number, d: number, c: string, up = 0, glow = 0) {
+  flat(x: number, z: number, w: number, d: number, c: string, up = 0, glow = this.swept) {
     this.k.box(x, 0.02, z, w, 0.004 + up * 0.003, d, c, glow);
     return this;
   }
@@ -543,11 +545,15 @@ function hangar(p: Plot, x: number, z: number, s: number, open: boolean, door: s
     0.02,
   );
 }
+/** No runway stays under the snow. */
+const SWEPT = 0.001;
 /** Airport of any size, drawn from the same plan as the planes that roll on it: see airfields.ts. */
 function airfield(p: Plot, f: Airfield, big: boolean) {
   const { k, L } = p,
     { scale: q, exit: E, runway: R } = f,
     [home] = f.rows,
+    // Everything that touches a plane grows with it; people, doors and cars do not.
+    g = Math.max(1, q / (big ? 1.6 : 1.2)),
     TAR = '#6a6e72',
     YELLOW = '#f0c53a',
     // Tarmac laid a hair higher than the grass, lines a hair higher than the tarmac.
@@ -555,14 +561,17 @@ function airfield(p: Plot, f: Airfield, big: boolean) {
     top = Math.min(...f.rows.map((r) => r.lane)),
     end = home.z + 0.62 * q,
     wide = Math.max(...home.xs) + 0.62 * q;
-  p.ground(LAWN).runway(R, L * 2 - 0.24, 0.62 * q);
+  p.ground(LAWN);
+  p.swept = SWEPT;
+  p.runway(R, L * 2 - 0.24, 0.62 * q);
   // Numbers and touchdown marks at both ends.
   for (const s of [-1, 1])
     for (const e of [-1, 1])
       for (let i = 0; i < 3; i++)
         line(s * (L - 0.75 - i * 0.24), R + e * (0.1 + i * 0.02) * q, 0.13, 0.03 * q, '#ffffff');
   for (const s of [-1, 1]) {
-    p.flat(s * E, (R + home.lane) / 2 + 0.05, 0.26 * q, home.lane - R - 0.1, TAR);
+    // From the edge of the runway to the far side of the last lane.
+    p.flat(s * E, (R + 0.31 * q + home.lane + 0.13 * q) / 2, 0.26 * q, home.lane - R - 0.18 * q, TAR);
     line(s * E, (R + home.lane) / 2, 0.014, home.lane - R);
     // One holds here until the runway is free.
     line(s * E, R + 0.46 * q, 0.24 * q, 0.012).box(s * E, 0.0262, R + 0.5 * q, 0.24 * q, 0.0016, 0.012, YELLOW);
@@ -581,7 +590,7 @@ function airfield(p: Plot, f: Airfield, big: boolean) {
   }
   p.flat(0, (top + end) / 2 + 0.06, wide * 2, end - top + 0.14 * q, '#b7bab8', -0.6);
   for (const r of f.rows) {
-    p.flat(0, r.lane, E * 2 + 0.26 * q, 0.26 * q, TAR);
+    p.flat(0, r.lane, E * 2 - 0.26 * q, 0.26 * q, TAR);
     line(0, r.lane, E * 2, 0.014);
     for (const x of r.xs) {
       line(x, (r.lane + r.z) / 2 + 0.17 * q, 0.012, r.z - r.lane + 0.34 * q);
@@ -611,10 +620,10 @@ function airfield(p: Plot, f: Airfield, big: boolean) {
     }
   }
   // Terminal: glass between white ribs under a roof like a wing, a bridge to the door of each plane.
-  const D = big ? 1.05 : Math.min(0.62, L - end - 0.95),
+  const D = big ? 1.05 * g : Math.min(0.62 * g, L - end - 0.95),
     z = end + 0.14 + D / 2,
     W = wide * 2 - (big ? 0.6 : 0.5),
-    H = big ? 0.52 : 0.4,
+    H = (big ? 0.52 : 0.4) * (1 + (g - 1) * 0.8),
     m = Math.round(W / 0.24);
   k.box(0, 0.02, z, W, H, D, '#dfe6e9')
     .box(0, 0.05, z, W + 0.012, H * 0.42, D + 0.012, GLASS, 0.45)
@@ -622,11 +631,11 @@ function airfield(p: Plot, f: Airfield, big: boolean) {
     .box(0, 0.02 + H * 0.46, z, W + 0.03, 0.022, D + 0.03, WHITE);
   for (let i = 0; i <= m; i++)
     for (const e of [-1, 1]) k.box((i / m - 0.5) * W, 0.02, z + e * (D / 2 + 0.008), 0.014, H, 0.016, WHITE);
-  k.add(arch(W + 0.24, D + 0.22, 0.13 * (big ? 1.6 : 1)).translate(0, 0.02 + H, z), '#eef2f3');
+  k.add(arch(W + 0.24, D + 0.22, 0.13 * (big ? 1.6 : 1) * g).translate(0, 0.02 + H, z), '#eef2f3');
   for (let i = 0; i < Math.round(W / 0.7); i++)
     k.box(
       ((i + 0.5) / Math.round(W / 0.7) - 0.5) * W,
-      0.02 + H + 0.12 * (big ? 1.6 : 1),
+      0.02 + H + 0.12 * (big ? 1.6 : 1) * g,
       z,
       0.3,
       0.02,
@@ -639,11 +648,11 @@ function airfield(p: Plot, f: Airfield, big: boolean) {
     const from = end + 0.14,
       X = x + 0.17 * q,
       to = home.z + 0.33 * q;
-    k.box(X, 0.115, (from + to) / 2, 0.075, 0.075, from - to, '#e4e9eb')
-      .box(X, 0.13, (from + to) / 2, 0.079, 0.035, (from - to) * 0.9, '#3a5a6e', 0.4)
-      .box(X - 0.05 * q, 0.11, to, 0.12 * q, 0.09, 0.09, '#c9d2d6')
-      .box(X - 0.1 * q, 0.108, to, 0.02, 0.094, 0.094, '#33373b');
-    for (const u of [0.15, 0.8]) k.box(X, 0.02, to + (from - to) * u, 0.02, 0.1, 0.02, STEEL);
+    k.box(X, 0.115 * g, (from + to) / 2, 0.075 * g, 0.075 * g, from - to, '#e4e9eb')
+      .box(X, 0.13 * g, (from + to) / 2, 0.075 * g + 0.004, 0.035 * g, (from - to) * 0.9, '#3a5a6e', 0.4)
+      .box(X - 0.05 * q, 0.11 * g, to, 0.12 * q, 0.09 * g, 0.09 * g, '#c9d2d6')
+      .box(X - 0.1 * q, 0.108 * g, to, 0.02 * g, 0.094 * g, 0.094 * g, '#33373b');
+    for (const u of [0.15, 0.8]) k.box(X, 0.02, to + (from - to) * u, 0.02 * g, 0.1 * g, 0.02 * g, STEEL);
   }
   // Doors on the street side, canopy, sign.
   const front = z + D / 2;
@@ -659,13 +668,13 @@ function airfield(p: Plot, f: Airfield, big: boolean) {
   for (let i = 0; i < 6; i++) k.cyl(((i / 5) * 2 - 1) * W * 0.29, 0.02, front + 0.2, 0.008, 0.008, 0.14, STEEL, 12);
   for (let i = 0; i < 4; i++) k.box((i - 1.5) * W * 0.14, 0.03, front + 0.013, 0.11, 0.11, 0.006, '#23323c', 0.2);
   // Tower, hangars, fuel, fire tender, all beyond the wings of whoever rolls by.
-  const side = L - 0.62;
-  p.tower(side, end + (big ? 1.4 : 0.35), big ? 1.9 : 1.15);
+  const side = L - 0.62 * g;
+  p.tower(side, end + (big ? 1.4 : 0.35) * g, (big ? 1.9 : 1.15) * g);
   if (f.rows.length > 1) {
-    hangar(p, -side + (big ? 0 : 0.02), home.z + (big ? -0.05 : 0.1), big ? 1.12 : 1.02, true, '#3f7fa8');
+    hangar(p, -side + (big ? 0 : 0.02), home.z + (big ? -0.05 : 0.1), (big ? 1.12 : 1.02) * g, true, '#3f7fa8');
     if (big) {
-      hangar(p, side, home.z - 0.05, 1.12, false, '#3f7fa8');
-      hangar(p, -side, home.z + 1.4, 1.12, false, '#3f7fa8');
+      hangar(p, side, home.z - 0.05, 1.12 * g, false, '#3f7fa8');
+      hangar(p, -side, home.z + 1.4 * g, 1.12 * g, false, '#3f7fa8');
     } else p.block(side, home.z - 0.05, 0.7, 0.5, 2, '#dfe3e2', '#59636a', 0.2);
     for (let i = 0; i < (big ? 4 : 3); i++) p.tank(-L + 0.3 + i * 0.34, L - 0.32, 0.12, 0.26, WHITE, '#3f7fa8');
   }
@@ -2144,7 +2153,9 @@ const PLANS: Record<string, (p: Plot) => void> = {
     if (p.L < FIELD / 2) return station(p);
     const { k, L } = p;
     // Runway and taxiway at the back, four stands on the apron, hangars, the watchtower, and the basin where tanks are filled.
-    p.ground(LAWN).runway(RUNWAY, 4.8, 0.62);
+    p.ground(LAWN);
+    p.swept = SWEPT;
+    p.runway(RUNWAY, 4.8, 0.62);
     p.flat(0, -1.28, 4.4, 0.18, '#6a6e72').flat(0, -0.42, 4.5, 1.4, '#b7bab8');
     for (const x of [-2.1, 2.1]) p.flat(x, -1.5, 0.2, 0.4, '#6a6e72');
     for (const [x, z] of STANDS) {
@@ -2497,27 +2508,35 @@ const PLANS: Record<string, (p: Plot) => void> = {
   },
   spaceport(p) {
     const { k, n, v } = p,
-      from = k.p.length;
-    launchSite(new Plot(k, SPAN, v));
+      from = k.p.length,
+      lay = layoutOf(n),
+      small = n / lay.span;
+    launchSite(new Plot(k, lay.span, v), lay);
     // Sites founded before the giant are smaller: all of theirs is, but not their gate nor the cars.
-    if (n !== SPAN) for (let i = from; i < k.p.length; i++) k.p[i] *= n / SPAN;
-    p.fence(0.16, '#8b979d', [0.4 * (n / SPAN), 0.6]);
+    if (small !== 1) for (let i = from; i < k.p.length; i++) k.p[i] *= small;
+    p.fence(0.16, '#8b979d', [lay.gate * small, 0.6]);
   },
 };
 /**
  * Space centre, see `flights.ts` for the places: the giant and its tower in the far corner, small rockets on the left,
  * the round pad where things come home on the right. What moves, tower and rockets included, is in `starship.ts`.
  */
-function launchSite(p: Plot) {
+function launchSite(p: Plot, lay: Layout) {
   const { k } = p,
     CONC = '#c3c3bb',
-    [gx, gz] = GIANT,
-    [lx, lz] = LIGHT,
-    [hx, hz] = LANDING;
+    [gx, gz] = lay.giant,
+    [lx, lz] = lay.light,
+    [hx, hz] = lay.landing,
+    [cx, cz] = lay.desk,
+    wide = lay.span > 8;
   p.ground('#a8b98a');
   // Ways between the pads: wide, straight, made for what crawls out of the hall.
-  p.flat(0.4, 1.0, 0.44, 5.9, ASPH).flat(-1.4, 3.0, 4.6, 0.42, ASPH).flat(1.7, 3.0, 2.2, 0.42, ASPH);
-  p.flat(-1.1, -1.62, 2.6, 0.62, CONC).flat(-2.5, -0.5, 0.42, 1.7, ASPH);
+  p.swept = SWEPT;
+  if (wide) spread(p, lay, CONC);
+  else {
+    p.flat(0.4, 1.0, 0.44, 5.9, ASPH).flat(-1.4, 3.0, 4.6, 0.42, ASPH).flat(1.7, 3.0, 2.2, 0.42, ASPH);
+    p.flat(-1.1, -1.62, 2.6, 0.62, CONC).flat(-2.5, -0.5, 0.42, 1.7, ASPH).flat(1.7, 1.9, 0.4, 1.9, ASPH);
+  }
   // The giant: a square of concrete and the foot of the tower. What stands on it comes with the programme, see `pad.ts`.
   p.flat(gx - 0.35, gz, 3.5, 2.5, CONC, 1);
   k.box(gx + TOWER, 0.02, gz, 1.05, 0.05, 1.05, '#a9a89e');
@@ -2545,14 +2564,14 @@ function launchSite(p: Plot) {
     [0.27, '#5d666b'],
   ] as const)
     k.cyl(hx, SLAB - 0.003, hz, r, r, r > 0.5 ? (r > 0.83 ? 0.002 : 0.003) : r > 0.3 ? 0.004 : 0.005, c, 44);
-  p.flat(1.7, 1.9, 0.4, 1.9, ASPH);
-  stand(k, ...BENCH);
-  assembly(p, -2.62, -2.72);
-  farm(p, 3.3, -2.45);
+  stand(k, ...lay.bench);
+  assembly(p, ...lay.hall);
+  farm(p, ...lay.farm);
   // A lake of water under pressure for the ridge of the big pad, and the pipe to its far wall.
-  deluge(k, -0.55, -3.42);
-  rod(k, [0.42, 0.08, -3.14], [gx + 0.98, 0.08, -3.14], 0.05, '#5f8fb0', 0.05, 12);
-  rod(k, [gx + 0.98, 0.08, -3.14], [gx + 0.98, 0.08, gz - 1.33], 0.05, '#5f8fb0', 0.05, 12);
+  const [wx, wz] = [lay.water[0] + 0.97, lay.water[1] + 0.28];
+  deluge(k, ...lay.water);
+  rod(k, [wx, 0.08, wz], [gx + 0.98, 0.08, wz], 0.05, '#5f8fb0', 0.05, 12);
+  rod(k, [gx + 0.98, 0.08, wz], [gx + 0.98, 0.08, gz - 1.33], 0.05, '#5f8fb0', 0.05, 12);
   // Tall floodlights on the corners of the big pad.
   for (const [x, z] of [
     [gx + 1.25, gz + 1.5],
@@ -2579,18 +2598,88 @@ function launchSite(p: Plot) {
     }
   }
   // Mission control: offices, a room of glass that looks at the pads, the ears on the roof and beside.
-  p.block(-2.5, 2.2, 1.9, 0.62, 2, WHITE, '#7c868c');
-  k.box(-1.95, 0.56, 2.2, 0.72, 0.2, 0.56, GLASS, 0.4).box(-1.95, 0.76, 2.2, 0.8, 0.03, 0.64, WHITE);
-  k.box(-2.5, 0.02, 2.53, 0.3, 0.2, 0.06, GLASS, 0.5).box(-2.5, 0.23, 2.58, 0.42, 0.018, 0.18, '#d9702a');
+  p.block(cx, cz, 1.9, 0.62, 2, WHITE, '#7c868c');
+  k.box(cx + 0.55, 0.56, cz, 0.72, 0.2, 0.56, GLASS, 0.4).box(cx + 0.55, 0.76, cz, 0.8, 0.03, 0.64, WHITE);
+  k.box(cx, 0.02, cz + 0.33, 0.3, 0.2, 0.06, GLASS, 0.5).box(cx, 0.23, cz + 0.38, 0.42, 0.018, 0.18, '#d9702a');
   for (const [x, z, r, h] of [
-    [-3.55, 1.75, 0.3, 0.5],
-    [-3.55, 2.55, 0.2, 0.36],
+    [cx - 1.05, cz - 0.45, 0.3, 0.5],
+    [cx - 1.05, cz + 0.35, 0.2, 0.36],
   ] as const) {
     k.cyl(x, 0.02, z, r * 0.42, r * 0.3, h, '#d6dadb', 16).box(x, h, z, r * 0.4, r * 0.3, r * 0.4, '#8b979d');
     k.dish(x, h + r * 0.55, z + r * 0.25, r, 0.95, -0.9, WHITE);
   }
+  if (wide) return;
   p.park(-2.6, 3.5, 2.3, 0.5);
   p.row(-0.2, 3.75, -1.2, 3.75, 4, 0.9).row(1.2, 3.75, 3.7, 3.75, 8, 1).row(-3.8, -1.4, -3.8, -0.4, 4, 1);
+}
+/** What the wide site has more: ways as long as the pads are far, a second hall, old rockets at the gate for visitors. */
+function spread(p: Plot, lay: Layout, slab: string) {
+  const { k, L } = p,
+    { gate, giant, landing, light, hall, desk, farm: cold } = lay,
+    south = 2.72,
+    crawl = giant[1] - 0.12;
+  // From the gate to the giant, across to mission control and to where rockets come home.
+  p.flat(gate, (L + crawl) / 2, 0.44, L - crawl, ASPH)
+    .flat((desk[0] - 0.9 + gate) / 2, south, gate - desk[0] + 0.9, 0.42, ASPH)
+    .flat((gate + landing[0]) / 2, 3.3, landing[0] - gate, 0.42, ASPH)
+    .flat(landing[0], (3.3 + landing[1]) / 2, 0.4, 3.3 - landing[1], ASPH)
+    .flat((light[0] + gate) / 2, light[1], gate - light[0], 0.36, ASPH);
+  // The crawler goes straight from the hall to the pad on gravel between two strips of concrete.
+  const [from, to] = [hall[0] + 1.05, giant[0] - 1.6];
+  p.flat((from + to) / 2, crawl, to - from, 0.78, '#b3aa94').flat(
+    hall[0] + 1.35,
+    (hall[1] + crawl) / 2,
+    0.7,
+    2.2,
+    slab,
+  );
+  for (const e of [-1, 1]) p.flat((from + to) / 2, crawl + e * 0.3, to - from, 0.2, slab, 0.4);
+  p.flat(-4.6, (south + crawl) / 2, 0.42, south - crawl, ASPH);
+  // Where stages wait lying down: a long shed, one of them outside on its cradles.
+  clad(k, -2.75, -0.75, 2.5, 1.05, 1.0, '#e6e8e6', '#b9c2c6', '#23436b');
+  p.flat(-2.7, 0.1, 3.2, 0.62, slab);
+  const { medium } = CRAFTS,
+    lies = -4.2;
+  rod(k, [lies, 0.16, 0.2], [lies + medium.first, 0.16, 0.2], medium.r, WHITE, medium.r, 26);
+  for (const u of [0.2, 0.8]) k.box(lies + medium.first * u, 0.02, 0.2, 0.06, 0.12, 0.26, '#d9a93a');
+  // Tanks of gas under pressure, balls on their legs.
+  p.flat(cold[0], cold[1] + 2.1, 1.1, 1.1, '#b9b8b0', 1);
+  for (const [a, b] of [
+    [-0.27, -0.27],
+    [0.27, -0.27],
+    [0, 0.26],
+  ]) {
+    const [x, z] = [cold[0] + a, cold[1] + 2.1 + b];
+    ball(k, x, 0.34, z, 0.22, WHITE, 1);
+    for (let i = 0; i < 6; i++) {
+      const [s, c] = [Math.sin(i * 1.047) * 0.19, Math.cos(i * 1.047) * 0.19];
+      rod(k, [x + s, 0.02, z + c], [x + s, 0.32, z + c], 0.012, '#8b979d', 0.012, 8);
+    }
+  }
+  // Rockets of the past stand in the garden of the visitors; benches turned to the pads.
+  p.flat(3.6, 4.75, 3.6, 1.5, '#cfc9b8', 1).block(4.6, 5.25, 1.2, 0.42, 1, '#dfe3e2', '#7c868c');
+  for (const [x, h, r, c] of [
+    [2.25, 0.9, 0.05, '#e6e9e8'],
+    [2.75, 1.35, 0.065, '#d9702a'],
+    [3.25, 1.05, 0.055, '#e6e9e8'],
+    [3.75, 1.6, 0.075, '#f1f3f2'],
+  ] as const) {
+    k.cyl(x, 0.02, 4.55, 0.16, 0.15, 0.04, '#a9a89e', 28);
+    rod(k, [x, 0.06, 4.55], [x, 0.06 + h * 0.78, 4.55], r, c, r, 22);
+    rod(k, [x, 0.06 + h * 0.78, 4.55], [x, 0.06 + h, 4.55], r, '#39444d', 0.004, 22);
+    k.box(x, 0.06 + h * 0.4, 4.55, r * 2.04, 0.03, r * 2.04, '#23436b');
+    for (let i = 0; i < 4; i++) k.box(x, 0.06, 4.55, r * 3.6, h * 0.14, 0.008, '#8b979d', 0, (i * Math.PI) / 4);
+  }
+  for (const x of [2.5, 3, 3.5]) k.bench(x, 5.0, Math.PI);
+  p.park(-2.3, 4.9, 4.6, 1.1);
+  p.lamp(gate - 0.32, 5.6)
+    .lamp(gate + 0.32, 5.6)
+    .lamp(gate - 0.32, 3.7)
+    .lamp(gate - 0.32, 0.2);
+  p.row(1.5, L - 0.14, L - 0.3, L - 0.14, 9, 1)
+    .row(-L + 0.16, -1.6, -L + 0.16, 2.6, 7, 1.1)
+    .row(L - 0.16, 2.2, L - 0.16, 5.4, 6, 1.1)
+    .row(-2.6, -L + 0.18, -0.4, -L + 0.18, 5, 1.1);
 }
 /** Where rockets are stacked standing: eighty metres of blind steel, a door as tall as the hall, a crane inside. */
 function assembly(p: Plot, x: number, z: number) {

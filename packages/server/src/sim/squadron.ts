@@ -76,8 +76,8 @@ export function assign(w: World, lines: LineDTO[]) {
     const guest = (b: Building) => {
       const q = airfieldOf(b.type, b.n)!,
         n = standsOf(q).length,
-        // Whoever is wider than the stands of the place takes two of them.
-        wide = f.scale > q.scale * 1.15 ? 2 : 1,
+        // Whoever is wider than the stands of the place takes several of them.
+        wide = Math.max(1, Math.ceil(f.scale / q.scale / 1.15)),
         k = guests.get(b.id) ?? 0;
       guests.set(b.id, k + wide);
       return Math.min(n - 1, homeStands(q) + k);

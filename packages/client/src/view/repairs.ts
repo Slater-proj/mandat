@@ -66,9 +66,15 @@ export function kept(lanes: Block[]): Block[] {
   const l = lanes.map((o) => ({ ...o, half: o.half + 0.2 }));
   for (const h of S.wild.hulks) l.push({ x: h.x, z: h.y, a: h.a, half: 0.2 });
   for (const r of S.runs.values()) {
-    if (r.home || r.kind === 'plow' || r.L <= 0) continue;
+    if (r.kind === 'plow' || r.L <= 0) continue;
+    if (r.home) {
+      // The place is free once they are really out of it.
+      if (r.spot && (r.swing !== undefined || r.e < (r.off ?? 0) + 0.6)) l.push(r.spot);
+      continue;
+    }
     const p = pointAt(r.p, r.L);
-    l.push({ x: p.x + 0.5 - p.dy * 0.26, z: p.y + 0.5 + p.dx * 0.26, a: Math.atan2(p.dx, p.dy), half: 0.24 });
+    r.spot = { x: p.x + 0.5 - p.dy * 0.26, z: p.y + 0.5 + p.dx * 0.26, a: Math.atan2(p.dx, p.dy), half: 0.24 };
+    l.push(r.spot);
   }
   return l;
 }

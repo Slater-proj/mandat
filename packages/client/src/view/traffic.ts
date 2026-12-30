@@ -78,7 +78,7 @@ import { kerbside, type Plan, plan, sideOf, whereabouts } from './pavement.ts';
 import type { Block } from './repairs.ts';
 import { bumpy, lights, ruleOf } from './rules.ts';
 import { HULLS, type Vessel } from './ships.ts';
-import { atWork, type Run, rushing, urgent } from './sirens.ts';
+import { atWork, type Run, rushing, SWING, urgent } from './sirens.ts';
 import type { Pole } from './solids.ts';
 import { type Sway, slowing, sway, verve } from './sway.ts';
 import { bore, depthOf } from './tunnel.ts';
@@ -100,6 +100,16 @@ interface Fix {
   dz: number;
 }
 const LONG = [0, 0.28, 0.5, 0.12, 0.16, 1.3, 0.42, 0.3, 0.29, 0.46, 0.44, 0.29];
+/** How far from its lane a crew at work stands, two wheels on the pavement. */
+const ASIDE = 0.14;
+/** Turning round, seen from the lane it ends in: ahead, to the right in widths of the turn, and where the bonnet points. */
+const SWUNG = [
+  [-0.2, -1, -Math.PI],
+  [-0.37, -0.4, -2],
+  [-0.4, -0.68, -0.9],
+  [0, 0, 0],
+];
+const STILL = { kerb: 0, den: false, longer: 1, shed: undefined };
 /** Emergency vehicles, drawn here with their lamps. */
 /** Room kept before the barriers of a closed street: they stand half a cell outside it, see `Fair`. */
 const BARRIER = 0.52;
@@ -1183,7 +1193,10 @@ export class Traffic {
         more * drift * drift * (3 - 2 * drift) +
         // Stopped where they are needed, two wheels on the pavement: the others can pass.
         (v.run && v.run.kind !== 'plow'
-          ? Math.max(0, 1 - (v.run.home ? e : v.j!.L - e) * 1.8) * (v.k === 6 ? 0.15 : 0.14)
+          ? v.run.swing !== undefined
+            ? 0
+            : // Both axles against the kerb where they stand.
+              Math.max(0, Math.min(1, 1.25 - (v.run.home ? e - (v.run.off ?? 0) : v.j!.L - e) * 1.8)) * ASIDE
           : 0) +
         // As far as the parked cars, no further.
         s.pull * (s.pull > 0 ? (v.k === 3 ? 0.03 : aside(HALF[v.k])) : v.run && urgent(v.run) ? 0.26 : 0.09),
@@ -1196,6 +1209,7 @@ export class Traffic {
    * carried by two axles, both on the lane: in a bend the body follows them, and its tail cuts the corner a little.
    */
   private stance(v: Vehicle, e: number, turning: ReturnType<typeof circle> = null) {
+    if (v.run?.swing !== undefined) return this.swung(v, e, v.run.swing);
     const at = turning ? { x: turning.x, z: turning.z, a: v.s.a, up: this.lane(v, e).up } : this.axles(v, e),
       j = v.high ? null : v.j,
       side = j && berth(j, e, (first, d) => this.axles(v, first ? d : j.L - d)),
@@ -1205,6 +1219,17 @@ export class Traffic {
         shed: side?.shed,
       };
     return v.s.aside || v.s.yaw ? beside(q, v.s.aside, v.s.yaw) : q;
+  }
+  /** Turning round in three moves: forward across the street, back towards the kerb, then forward into the other lane. */
+  private swung(v: Vehicle, e: number, t: number) {
+    const q = this.axles(v, e),
+      wide = 2 * this.laneAt(v, Math.floor(e)) + ASIDE,
+      leg = Math.min(2, Math.floor(t * 3)),
+      u = Math.min(1, t * 3 - leg),
+      k = u * u * (3 - 2 * u),
+      [f, r, turn] = [0, 1, 2].map((n) => SWUNG[leg][n] + (SWUNG[leg + 1][n] - SWUNG[leg][n]) * k),
+      [s, c] = [Math.sin(q.a), Math.cos(q.a)];
+    return { ...{ x: q.x + s * f - c * r * wide, z: q.z + c * f + s * r * wide, a: q.a + turn, up: q.up }, ...STILL };
   }
   /** On both axles, each of them in the lane. */
   private axles(v: Vehicle, e: number) {
@@ -2089,6 +2114,18 @@ export class Traffic {
               outward(v.j) || s.den ? 9 : (v.j.L - s.e) * 2.2 + 0.05,
             )
           : Math.min(top, Math.max(0, pace + (v.d - s.e) * 1.4));
+        // Turning round: each move waits until nobody is in the way.
+        if (v.run?.swing !== undefined && v.j) {
+          go = 0;
+          const was = v.run.swing;
+          v.run.swing = Math.min(1, was + (dt * beat) / SWING);
+          const q = this.stance(v, s.e),
+            me = body(v, q.x, q.z, q.a);
+          if (this.around(v, me, near, 0.3).some(([, h]) => overlap(me, h, 0.004)) || this.treads(me)) {
+            // Held in the middle of the street for that long, it is the others who are stuck because of it.
+            if (s.wait < KNOT * 3) v.run.swing = was;
+          } else s.wait = 0;
+        }
         // One slows down for a bend, whoever one is.
         if (v.k !== TRAM && !v.high && go > 0.3) go *= 1 - 0.55 * this.sharp(v);
         // A garage opens before one drives out of it, or into it.

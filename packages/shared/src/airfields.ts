@@ -12,50 +12,65 @@ export interface Airfield {
   /** Rows of stands: taxi lane that serves them, place of the wheels, and each stand along the row. The first is home. */
   rows: { lane: number; z: number; xs: readonly number[] }[];
 }
-const FIELDS: Record<'airport' | 'intl', { n: number; now: Airfield; before: Airfield }> = {
-  airport: {
-    n: 8,
-    now: {
-      runway: -3.4,
-      exit: 3.38,
-      scale: 1.2,
-      rows: [
-        { lane: 0.25, z: 1.55, xs: [-1.95, -0.65, 0.65, 1.95] },
-        { lane: -2.35, z: -1.05, xs: [-1.95, -0.65, 0.65, 1.95] },
-      ],
-    },
-    // Fields built before 1.9 keep their size: a single row, shared with the visitors.
-    before: {
-      runway: -1.9,
-      exit: 2.05,
-      scale: 0.86,
-      rows: [{ lane: -1.1, z: -0.1, xs: [-1.95, -0.98, 0, 0.98, 1.95] }],
-    },
+/** The same plan on a wider plot, for planes `scale` times a cell across. */
+const wider = (f: Airfield, k: number, scale: number): Airfield => ({
+  runway: f.runway * k,
+  exit: f.exit * k,
+  scale,
+  rows: f.rows.map((r) => ({ lane: r.lane * k, z: r.z * k, xs: r.xs.map((x) => x * k) })),
+});
+const REGIONAL: Airfield = {
+    runway: -3.4,
+    exit: 3.38,
+    scale: 1.2,
+    rows: [
+      { lane: 0.25, z: 1.55, xs: [-1.95, -0.65, 0.65, 1.95] },
+      { lane: -2.35, z: -1.05, xs: [-1.95, -0.65, 0.65, 1.95] },
+    ],
   },
-  intl: {
-    n: 12,
-    now: {
-      runway: -5.1,
-      exit: 5.25,
-      scale: 1.6,
-      rows: [
-        { lane: -0.35, z: 1.35, xs: [-3.5, -1.75, 0, 1.75, 3.5] },
-        { lane: -3.75, z: -2.05, xs: [-3.5, -1.75, 0, 1.75, 3.5] },
-      ],
+  INTERNATIONAL: Airfield = {
+    runway: -5.1,
+    exit: 5.25,
+    scale: 1.6,
+    rows: [
+      { lane: -0.35, z: 1.35, xs: [-3.5, -1.75, 0, 1.75, 3.5] },
+      { lane: -3.75, z: -2.05, xs: [-3.5, -1.75, 0, 1.75, 3.5] },
+    ],
+  };
+/** From the largest to the smallest: a field keeps for ever the plan of the size it was built with. */
+const FIELDS: Record<'airport' | 'intl', { n: number; plan: Airfield }[]> = {
+  airport: [
+    // Planes as wide as real ones: a turboprop is 27 m across, a medium-haul jet 36.
+    { n: 12, plan: wider(REGIONAL, 1.5, 1.8) },
+    { n: 8, plan: REGIONAL },
+    // Before 1.9: a single row, shared with the visitors.
+    {
+      n: 0,
+      plan: {
+        runway: -1.9,
+        exit: 2.05,
+        scale: 0.86,
+        rows: [{ lane: -1.1, z: -0.1, xs: [-1.95, -0.98, 0, 0.98, 1.95] }],
+      },
     },
-    before: {
-      runway: -2.85,
-      exit: 2.95,
-      scale: 1,
-      rows: [{ lane: -1.95, z: -0.75, xs: [-2.75, -1.65, -0.55, 0.55, 1.65, 2.75] }],
+  ],
+  intl: [
+    { n: 18, plan: wider(INTERNATIONAL, 1.5, 2.4) },
+    { n: 12, plan: INTERNATIONAL },
+    {
+      n: 0,
+      plan: {
+        runway: -2.85,
+        exit: 2.95,
+        scale: 1,
+        rows: [{ lane: -1.95, z: -0.75, xs: [-2.75, -1.65, -0.55, 0.55, 1.65, 2.75] }],
+      },
     },
-  },
+  ],
 };
-export const airfieldOf = (type: string, n: number): Airfield | null => {
-  const f = FIELDS[type as 'airport'];
-  return f ? (n >= f.n ? f.now : f.before) : null;
-};
-export const AIRFIELD_SIZE = { airport: FIELDS.airport.n, intl: FIELDS.intl.n };
+export const airfieldOf = (type: string, n: number): Airfield | null =>
+  FIELDS[type as 'airport']?.find((f) => n >= f.n)?.plan ?? null;
+export const AIRFIELD_SIZE = { airport: FIELDS.airport[0].n, intl: FIELDS.intl[0].n };
 /** Stands of an airfield one after the other: those of its own planes, then those of visitors. */
 export const standsOf = (f: Airfield) => f.rows.flatMap((r) => r.xs.map((x) => ({ x, z: r.z, lane: r.lane })));
 /** Planes an airfield may own. A single row keeps room for whoever comes from elsewhere. */

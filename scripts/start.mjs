@@ -1,6 +1,8 @@
 /**
  * Starts MANDAT without Docker, on Windows, macOS or Linux: installs, builds when the code changed, opens the browser.
- * Usage: node scripts/start.mjs [--no-browser] [--check]   (--check: start, verify, save and leave; used by the CI)
+ * Usage: node scripts/start.mjs [--no-browser] [--ia] [--sans-ia] [--check]
+ *   --ia: downloads a small language model if there is none (needs Ollama); --sans-ia: built-in answers only
+ *   --check: start, verify, save and leave; used by the CI
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -8,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { speech } from './speech.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
   has = (f) => fs.existsSync(path.join(root, f)),
@@ -105,6 +108,8 @@ if (!portable) {
 }
 process.env.DATA_DIR ||= path.join(root, 'data');
 if (portable) process.env.WEB_DIR ||= path.join(root, 'web');
+const said = (...l) => l.some((a) => process.argv.includes(a));
+if (!check && !said('--sans-ia', '--no-ai')) await speech({ env: process.env, want: said('--ia', '--ai'), t });
 // The server lives in this very process: Ctrl+C or closing the window reaches it directly, and it saves.
 await import(pathToFileURL(entry).href);
 for (let i = 0; i < 100 && !(await alive(true)); i++) await new Promise((r) => setTimeout(r, 200));

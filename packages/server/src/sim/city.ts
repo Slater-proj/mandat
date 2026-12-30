@@ -1249,16 +1249,21 @@ function growth(w: World, c: City) {
 /** Hard limit of the machine (MAX_AGENTS), softened by the world option. */
 export const limit = (w: World) => Math.min(w.opts.people, Math.max(LIMITS.maxAgents, 0));
 export const LIMITS = { maxAgents: 60000 };
+/** A town that once had so many people, and has almost none left, is dying: see `agesDaily`. */
+export const GHOST = 120;
 function migration(w: World, c: City) {
   const free = c.cap - c.pop,
     att = attractiveness(c),
     r = w.rng,
     gate = c.policies.includes('closed') ? 0.3 : c.policies.includes('asylum') ? 1.35 : 1;
   // The very first settlers do not read statistics: empty houses are enough for them.
-  const young = c.pop < 40,
+  const ghost = c.pop < 40 && c.peak >= GHOST,
+    // Nobody is a pioneer in a town that others have just fled: whoever comes there has read the statistics.
+    young = c.pop < 40 && !ghost,
     // Around a lone cabin people settle one family at a time, and not every day.
     slow = w.day - (c.cool.lone ?? -99) < 24;
   if (c.linked && free > 2 && (young || (c.demand[0] > -45 && att > 30)) && w.agents.size < limit(w)) {
+    if (ghost && !r.chance(clamp((att - 40) / 60, 0, 1))) return departures(w, c);
     let n = Math.min(Math.ceil(free / 4), Math.max(0, Math.floor((att - 30) / 10 + c.pop / 160 + r.next()))); // families per day
     n = Math.max(
       w.opts.immigration ? (young ? (slow ? (r.chance(0.6) ? 1 : 0) : 4) : c.pop < 140 && att > 45 ? 2 : 0) : 0,
@@ -1275,6 +1280,33 @@ const openings = (w: World, c: City): Building[] =>
   [...w.buildings.values()].flatMap((b) =>
     b.city === c.id && b.on ? Array<Building>(Math.max(0, w.jobsOf(b) - b.work.length)).fill(b) : [],
   );
+/**
+ * Many follow somebody they love: a son who joined the town, the parents who stayed there. Finds who among a few people
+ * could be a parent or a child of `a`, and ties them. Returns that person.
+ */
+function tie(w: World, c: City, a: Agent): Agent | undefined {
+  const r = w.rng,
+    homes = w.of(c.id, 'res'),
+    g = w.age(a),
+    apart = (old: number, young: number) => old - young >= 20 && old - young <= 42;
+  for (let k = 0; k < 8 && homes.length; k++) {
+    const l = r.pick(homes).res,
+      x = l.length ? w.agents.get(r.pick(l)) : undefined;
+    if (!x || x.city !== c.id) continue;
+    const old = w.age(x),
+      [up, down] = apart(old, g) && x.kids.length < 5 ? [x, a] : apart(g, old) && old >= ADULT ? [a, x] : [];
+    if (!up || !down || down.parents.length) continue;
+    const other = w.agents.get(up.partner);
+    for (const p of [up, ...(other && w.age(other) - w.age(down) >= 18 ? [other] : [])]) {
+      down.parents.push(p.id);
+      p.kids.push(down.id);
+    }
+    a.last = x.last;
+    befriend(w, a, x, 40);
+    return x;
+  }
+  return undefined;
+}
 /** A family arrives from outside by road. `post`: where one of them has been hired already. */
 export function family(w: World, c: City, post?: Building): Agent[] {
   const r = w.rng,
@@ -1296,10 +1328,15 @@ export function family(w: World, c: City, post?: Building): Agent[] {
     b.partner = a.id;
     befriend(w, a, b, 70);
     fam.push(b);
+  }
+  const kin = r.chance(0.35) ? tie(w, c, a) : undefined;
+  if (size > 1) {
+    const b = fam[1];
     for (let q = 2; q < size; q++)
       fam.push(makeAgent(w, c.id, r.int(0, Math.min(16, Math.max(0, age - 20))), { last: a.last, parents: [a, b] }));
   }
   settle(w, c, fam);
+  if (kin) mark(w, a, `Rejoint sa famille à ${c.name}`);
   const exit = w.roads.exitFor(home.road),
     from = waveMark(w);
   const hired = !!post && a.edu >= BUILDINGS[post.type].edu && suits(w, a, post.type);

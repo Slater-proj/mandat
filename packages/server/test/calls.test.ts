@@ -69,7 +69,7 @@ describe('appels et secours', () => {
     // Without a patrol to send, nobody is called.
     houses[1].on = false;
     callsHourly(w);
-    expect(w.calls.some((q) => q.k === 'jam')).toBe(false);
+    expect(w.calls.some((q) => q.k === 'jam' && q.city === c.id)).toBe(false);
     houses[1].on = true;
     callsHourly(w);
     expect(w.calls.filter((q) => q.k === 'jam' && q.city === c.id)).toMatchObject([{ i }]);

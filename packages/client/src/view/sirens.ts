@@ -2,8 +2,9 @@
  * Emergency vehicles as the eye follows them: out of the station, through the traffic with the siren on, a stay on the
  * spot, and all the way back. The simulation may already be done with them: nobody vanishes in the middle of a street.
  */
-import { type CallDTO, type CrewDTO, type CrewKind, faultOf } from '@mandat/shared';
+import { type CallDTO, CELLS, type CrewDTO, type CrewKind, cx, cy, faultOf } from '@mandat/shared';
 import { type Journey, journey } from './journeys.ts';
+import { cells, roundBlock } from './kerb.ts';
 
 /** Cells per second with the siren on. A snow plough takes its time. */
 const RUSH: Partial<Record<CrewKind, number>> = { truck: 2, ambulance: 2.3, patrol: 2.5, plow: 0.55 };
@@ -32,7 +33,16 @@ export interface Run extends Journey {
   short: number;
   /** Its place among those who stand there, 0 the first. */
   row: number;
+  /** The stretch of kerb they stand along: nobody parks there. */
+  spot?: { x: number; z: number; a: number; half: number };
+  /** On the way back: where along it they stood, against the kerb. */
+  off?: number;
+  /** Turning round on the spot, from 0 to 1: only where no block lets them drive round it. */
+  swing?: number;
 }
+/** Seconds to turn round in three moves, and how much further on it ends. */
+export const SWING = 6;
+const FURTHER = 0.2;
 /** Room one of them takes along the kerb, behind the first. */
 const ROW = 0.46;
 /** `behind`: how many already stand, or are on their way, at the same end of the street. */
@@ -81,10 +91,44 @@ export function heed(all: Map<number, Run>, crews: CrewDTO[], late = false, call
   for (const [id, r] of all) if (!seen.has(id)) r.over = true;
 }
 const turned = (p: number[]) => [...p].reverse();
+/**
+ * The way back from where they stand, bonnet forward: straight on and round the block, like anybody else. In a dead end
+ * they turn round.
+ */
+export function homeward(r: Run): { p: number[]; e: number; swing?: number } {
+  const p = r.back ?? turned(r.p),
+    spin = { p, e: r.short + FURTHER, swing: 0 };
+  if (r.p.length < 2 || p.length < 2) return { p, e: r.short };
+  if ([...r.p, ...p].some((n) => n >= CELLS)) return spin;
+  const [out, back] = [cells(r.p), cells(p)],
+    k = Math.min(out.length - 1, Math.floor(r.L + 1e-6)),
+    from = Math.max(1, k),
+    a = Math.atan2(cx(out[from]) - cx(out[from - 1]), cy(out[from]) - cy(out[from - 1])),
+    e = r.L - k;
+  // The way back goes on ahead, or into a side street: nothing to turn.
+  if (back[0] !== out[out.length - 1]) return { p, e: r.short };
+  if (back[1] !== out[out.length - 2])
+    return k === out.length - 1 ? { p, e } : { p: [...out.slice(k), ...back.slice(1)], e };
+  const m = back.indexOf(out[k]);
+  if (m < 0 || m > back.length - 2) return spin;
+  const tail = back.slice(m),
+    round = roundBlock(tail, a);
+  return round === tail ? spin : { p: round, e };
+}
 /** `dt`: seconds, already multiplied by the speed of the game. */
 export function roll(all: Map<number, Run>, dt: number) {
   for (const [id, r] of all) {
     r.age += dt;
+    if (r.swing !== undefined) {
+      // On the picture the traffic turns them, once the street is clear.
+      if (!r.driven) r.swing += dt / SWING;
+      r.driven = false;
+      if (r.swing < 1) continue;
+      r.swing = undefined;
+      // Already in its lane, away from the kerb.
+      r.off = -9;
+      r.v = CALM;
+    }
     if (!r.driven && !r.rest) r.e += r.v * dt;
     r.driven = false;
     if (r.e < r.L - 0.02) continue;
@@ -97,13 +141,15 @@ export function roll(all: Map<number, Run>, dt: number) {
         r.lift += dt;
         continue;
       }
-      const p = r.back ?? turned(r.p),
-        j = journey({ i: r.i, m: 1, p, s: 0, d: 0, c: 0, t: r.f });
+      const way = r.kind === 'plow' ? { p: r.back ?? turned(r.p), e: 0, swing: undefined } : homeward(r),
+        j = journey({ i: r.i, m: 1, p: way.p, s: 0, d: 0, c: 0, t: r.f });
       // Back from where they stood, not from where the lane was closed.
-      j.e = Math.min(j.L, r.short);
+      j.e = Math.min(j.L, way.e);
+      const { swing } = way,
+        v = swing !== undefined ? 0 : r.kind === 'plow' ? 0.55 : CALM;
       // Another trip: it has nothing left of the way out, least of all the garage it came from.
       const fresh = { ends: undefined, moves: undefined, afar: undefined, stuck: undefined };
-      all.set(id, { ...r, ...j, ...fresh, short: 0, f: undefined, v: r.kind === 'plow' ? 0.55 : CALM, home: true });
+      all.set(id, { ...r, ...j, ...fresh, short: 0, f: undefined, v, home: true, off: j.e, swing });
     }
   }
 }

@@ -21,6 +21,7 @@ import { moving, place, site } from './places.ts';
 import { prototype } from './protos.ts';
 import { vessel } from './ships.ts';
 import { green } from './squares.ts';
+import { STEWARDS } from './stadium.ts';
 import { troop } from './troops.ts';
 import { annex, reskin } from './upgrades.ts';
 import type { Cut } from './walls.ts';
@@ -553,9 +554,10 @@ function gate(k: Kit, x0: number, x1: number, L: number) {
 const [RAMP, LANE, APRON] = [0.36, 0.2, 0.09];
 /**
  * Way down to the car park under a building: a shelter whose roof covers the slope, dark inside, with its blue sign. It
- * stands at the end of the lane, or wherever the front leaves room for one; against a wall only its mouth shows.
+ * stands at the end of the lane, or wherever the front leaves room for one; against a wall only its mouth shows. `keep`:
+ * where people stand all day.
  */
-export function ramp(k: Kit, L: number): boolean {
+export function ramp(k: Kit, L: number, keep: readonly (readonly number[])[] = []): boolean {
   const old = k.yard.mouth,
     // The lane of a yard with marked places leads to these: the ramp has a gate of its own.
     m = old && !k.yard.bays.length ? old : null,
@@ -582,6 +584,7 @@ export function ramp(k: Kit, L: number): boolean {
         if (old && Math.abs(x - old[0]) < old[1] / 2 + 0.32) continue;
         const q = fit(x, open);
         if (q && !swap && k.yard.bays.some(([X, Z]) => Math.abs(X - x) < 0.3 && Z > q[1] - q[2] - 0.3)) continue;
+        if (q && keep.some(([X, Z]) => Math.abs(X - x) < side + 0.08 && Z > q[1] - q[2] - 0.08)) continue;
         if (q && !over && painted(k, x - side, x + side, q[1] - q[2], L - 0.02)) continue;
         // The deepest one, and near a corner when they are all alike.
         if (q && (!at || q[2] > at[2] + 0.05)) at = q;
@@ -652,7 +655,8 @@ export function model(
   const k = shape(type, lv, v, n),
     d = DRIVES[type as BType];
   if (d && !k.yard.mouth && n >= (BUILDINGS[type as BType]?.size ?? 1)) driveway(k, n / 2, ...d);
-  if (BURIED[type as BType] && n >= (BUILDINGS[type as BType]?.size ?? 1)) ramp(k, n / 2);
+  if (BURIED[type as BType] && n >= (BUILDINGS[type as BType]?.size ?? 1))
+    ramp(k, n / 2, type === 'stadium' ? STEWARDS : []);
   // A marvel stays as it was drawn, whatever the century.
   if (type !== 'site' && !isMarvel(type)) {
     reskin(k, 0, 0, gen, type.length);

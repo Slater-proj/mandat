@@ -17,7 +17,8 @@ export interface Planted {
 }
 export function grove(g: T.BufferGeometry, m: T.Material, l: Planted[]): T.InstancedMesh {
   const i = new T.InstancedMesh(g, m, l.length);
-  l.forEach((o, n) => {
+  // One in two first, then the others: seen from very high, the first half is enough. See `cull`.
+  [...l.filter((_, n) => !(n % 2)), ...l.filter((_, n) => n % 2)].forEach((o, n) => {
     i.setMatrixAt(n, o.m);
     i.setColorAt(n, o.c);
   });
@@ -67,9 +68,48 @@ export class Sight {
       v = e[1] * x + e[5] * y + e[9] * z + e[13];
     return Math.abs(u) <= this.mx * (1 + slack) && Math.abs(v) <= this.my * (1 + slack);
   }
+  /** Is a ball of this size wholly out of the picture? */
+  misses(x: number, y: number, z: number, r: number) {
+    if (!this.on) return false;
+    const e = this.e,
+      u = Math.abs(e[0] * x + e[4] * y + e[8] * z + e[12]) - r * Math.hypot(e[0], e[4], e[8]),
+      v = Math.abs(e[1] * x + e[5] * y + e[9] * z + e[13]) - r * Math.hypot(e[1], e[5], e[9]);
+    return u > this.mx || v > this.my;
+  }
 }
-/** Packs the plants in sight. Returns how many are drawn. */
-export function cull(m: T.InstancedMesh, sight: Sight): number {
+/** Remembers every copy of a batch as it stands, before some of them are left out: see `sift`. */
+export function hold(m: T.InstancedMesh) {
+  m.userData.grove = {
+    matrices: (m.instanceMatrix.array as Float32Array).slice(0, m.count * 16),
+    colors: (m.instanceColor!.array as Float32Array).slice(0, m.count * 3),
+    whole: true,
+  } satisfies Grove;
+}
+/** Packs the buildings of a batch that may show, whole. Returns the rank each of them had. */
+export function sift(m: T.InstancedMesh, sight: Sight): number[] {
+  if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+  const g = m.userData.grove as Grove,
+    M = m.instanceMatrix.array as Float32Array,
+    C = m.instanceColor!.array as Float32Array,
+    b = m.geometry.boundingBox!,
+    [w, h] = [Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z), b.max.y],
+    // From the middle of its walls to a corner of its roof.
+    r = Math.hypot(w * Math.SQRT2, h / 2),
+    shown: number[] = [];
+  for (let i = 0; i * 16 < g.matrices.length; i++) {
+    const o = i * 16;
+    if (sight.misses(g.matrices[o + 12], g.matrices[o + 13] + h / 2, g.matrices[o + 14], r)) continue;
+    M.set(g.matrices.subarray(o, o + 16), shown.length * 16);
+    C.set(g.colors.subarray(i * 3, i * 3 + 3), shown.length * 3);
+    shown.push(i);
+  }
+  m.count = shown.length;
+  m.instanceMatrix.needsUpdate = m.instanceColor!.needsUpdate = true;
+  m.boundingSphere = null;
+  return shown;
+}
+/** Packs the plants in sight. `half`: one in two stands for both. Returns how many are drawn. */
+export function cull(m: T.InstancedMesh, sight: Sight, half = false): number {
   const g = m.userData.grove as Grove,
     all = g.matrices.length / 16,
     M = m.instanceMatrix.array as Float32Array,
@@ -81,9 +121,12 @@ export function cull(m: T.InstancedMesh, sight: Sight): number {
       m.instanceMatrix.needsUpdate = m.instanceColor!.needsUpdate = true;
       g.whole = true;
     }
-    m.count = all;
-    return all;
+    m.count = half ? Math.ceil(all / 2) : all;
+    return m.count;
   }
+  // The graphics card does not even hear about it.
+  const ball = m.boundingSphere;
+  if (ball && sight.misses(ball.center.x, ball.center.y, ball.center.z, ball.radius)) return m.count;
   let n = 0;
   for (let i = 0; i < all; i++) {
     const o = i * 16;
