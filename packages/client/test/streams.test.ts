@@ -65,6 +65,35 @@ describe('ponts sur les ruisseaux', () => {
       s.build(flat, w);
       return { w, s };
     };
+  it('se creusent par tranches : les anciens restent, et deux chantiers à la fois ne se mélangent pas', () => {
+    const places = S.places;
+    S.road.fill(0);
+    S.h.fill(9);
+    S.at.fill(0);
+    S.places = [brook as never];
+    for (let y = 34; y <= 47; y++) S.road[idx(30, y)] = 1;
+    const { w, s } = draw(),
+      wet = (y: number) => [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9].some((q) => s.wet(25.5, y + q)),
+      here = () => [s.bridges, wet(40.5), wet(20.5)],
+      was = here();
+    expect(was).toEqual([2, true, false]);
+    const a = s.dig(flat, w),
+      b = s.dig(flat, w);
+    let n = 0;
+    for (let k = 0; k < 6; k++) {
+      a.next();
+      b.next();
+      n++;
+      expect(here()).toEqual(was);
+    }
+    while (!a.next().done) n++;
+    expect(here()).toEqual(was);
+    while (!b.next().done);
+    expect(here()).toEqual(was);
+    expect(n).toBeGreaterThan(6);
+    S.road.fill(0);
+    S.places = places;
+  });
   it('chaque rue qui traverse a ses deux parapets ; sans rue, pas de pont', () => {
     const places = S.places;
     S.road.fill(0);

@@ -280,10 +280,14 @@ export function cellAt(p: number[], d: number): number {
 /** `wheels`: for vehicles. Where a route really passes at distance `d`: the mean of the cells before and after. `open` for a flight or a ship. */
 export function bend(p: number[], d: number, rail = false, wheels = false): Spot {
   if (p.length < 2) return { x: X(p[0]) + 0.5, z: Y(p[0]) + 0.5, dx: 0, dz: 1, up: lift(p[0]) };
-  const f0 = Math.floor(d),
+  // Looked up once: this runs thousands of times per picture.
+  const { cells, span: long } = measure(p),
+    last = cells.length - 1,
+    cell = (k: number) => cells[Math.max(0, Math.min(last, k))],
+    f0 = Math.floor(d),
     t = d - f0,
-    A = cellAt(p, f0),
-    B = cellAt(p, f0 + 1),
+    A = cell(f0),
+    B = cell(f0 + 1),
     // Nobody cuts the corner of a roundabout: vehicles reach it straight, see `ringAt`.
     tight = (n: number) => (wheels && n < CELLS && rings[n] ? 0.02 : soft[n]),
     ring = wheels && ((A < CELLS && rings[A]) || (B < CELLS && rings[B])),
@@ -291,7 +295,7 @@ export function bend(p: number[], d: number, rail = false, wheels = false): Spot
     // Turning from one street into another keeps off the corner of the pavement.
     turns = (k: number, n: number) => {
       if (!wheels || rail || n >= CELLS || !knots[n]) return 9;
-      const [q, o] = [cellAt(p, k - 1), cellAt(p, k + 1)];
+      const [q, o] = [cell(k - 1), cell(k + 1)];
       return X(q) !== X(o) && Y(q) !== Y(o) ? Math.max(CORNER, Math.abs(d - k)) : 9;
     },
     // The window changes without a jerk (cubic B-spline): a jerk here is a kink in the road.
@@ -300,10 +304,10 @@ export function bend(p: number[], d: number, rail = false, wheels = false): Spot
       : Math.min(
           turns(f0, A),
           turns(f0 + 1, B),
-          (from(cellAt(p, f0 - 1)) * (1 - t) ** 3 +
+          (from(cell(f0 - 1)) * (1 - t) ** 3 +
             from(A) * (3 * t ** 3 - 6 * t * t + 4) +
             from(B) * (3 * (1 - t) ** 3 - 6 * (1 - t) ** 2 + 4) +
-            from(cellAt(p, f0 + 2)) * t ** 3) /
+            from(cell(f0 + 2)) * t ** 3) /
             6,
         ),
     a = d - w,
@@ -315,7 +319,6 @@ export function bend(p: number[], d: number, rail = false, wheels = false): Spot
     az = 0,
     bx = 0,
     bz = 0;
-  const long = measure(p).span;
   for (let k = 1; k < p.length; k++) {
     // Far behind: nothing of it is in the window.
     if (k < p.length - 1 && s + (long[k] || 1) < a) {
@@ -351,8 +354,8 @@ export function bend(p: number[], d: number, rail = false, wheels = false): Spot
   const L = Math.hypot(bx - ax, bz - az) || 1;
   let up = 0;
   if (A >= CELLS || B >= CELLS) {
-    const Z = cellAt(p, f0 - 1),
-      C = cellAt(p, f0 + 2),
+    const Z = cell(f0 - 1),
+      C = cell(f0 + 2),
       g = (q: number) =>
         q < 0
           ? lift(Z) * -q + lift(A) * (1 + q)

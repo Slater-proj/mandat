@@ -257,7 +257,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | N° | Remarque | Cause trouvée | État | Phase |
 |---|---|---|---|---|
 | 45 | Image floue | Sous 24 images/s, le jeu descendait à 36 % des pixels et n'en revenait presque jamais | ✅ plus jamais sous la résolution de la page | - |
-| 46 | Ça rame en ×16 | Pour une seule maison, la page refaisait tout le relief, les routes et les murs ; elle conduisait aussi les voitures hors de vue | 🟡 6 → 9 à 11 images/s sur la Quadro P1000, pires blocages de 7,8 s à 0,8 s. **Encore insuffisant** : reste le calcul des passants et des voitures visibles | 2 |
+| 46 | Ça rame en ×16 | Pour une seule maison, la page refaisait tout le relief, les routes et les murs ; elle conduisait aussi les voitures hors de vue | 🟡 6 → 19 images/s sur la Quadro P1000 (petite ville, ordinateur au repos ; les 9 à 11 notées avant l’étaient sur un ordinateur occupé). Ruisseaux et murets se refont par tranches : pire blocage de 444 à 162 ms. **Pas encore à 30** : le reste est le calcul des passants et des voitures, réparti partout | 2 |
 | 47 | Téléphone injouable | « Calques » sortait de l'écran, date et rythme cachés, barre de construction coupée, image à un pixel sur trois | 🟡 tous les boutons à l'écran, date et rythme visibles, bouton « Construire » qui libère la carte, image plus nette. Reste : essai sur un vrai téléphone | 1 |
 | 48 | Gares trop petites | Train de 63 m, quai de 28 m | ⬜ | 2 |
 | 49 | Aéroport, port spatial, parkings à la bonne taille | Aéroport de 112 m ; stade : 80 places prévues, 4 dessinées | ⬜ | 2 |

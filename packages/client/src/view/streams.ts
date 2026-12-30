@@ -8,6 +8,7 @@ import { idx, inMap, lift, MAP, WATER } from '@mandat/shared';
 import * as T from 'three';
 import { S } from '../state.ts';
 import { shelf } from './cataract.ts';
+import { finish, type Job } from './errands.ts';
 import { PIT, uni } from './look.ts';
 import type { Lane } from './ways.ts';
 
@@ -362,20 +363,27 @@ void main() {
     this.stone.frustumCulled = false;
     scene.add(this.earth, this.mesh, this.stone);
   }
-  /** Rebuilt when the ground or the streets change. */
+  /** Rebuilt at once, for whoever needs the result right now. */
   build(ground: (x: number, z: number) => number, ways?: Streets) {
+    finish(this.dig(ground, ways));
+  }
+  /** What is being dug. The old streams stay until the new ones are all there. */
+  private work = this.site();
+  private site() {
+    return { water: new Set<number>(), beds: new Uint8Array(this.beds.length), bridges: 0 };
+  }
+  /** Rebuilt when the ground or the streets change, a few milliseconds at a time. */
+  *dig(ground: (x: number, z: number) => number, ways?: Streets): Job {
+    const mine = this.site(),
+      runs: typeof this.runs = [];
+    // Two of these jobs may take turns: each goes on with its own digging.
+    this.work = mine;
     const pos: number[] = [],
       run: number[] = [],
       ix: number[] = [],
       land = new Map<number, Bank>();
-    this.water.clear();
-    this.runs.length = 0;
-    this.beds.fill(0);
     const stones = new Stones(0, 0, 0, [1, 0], [0, 1]);
-    this.bridges = 0;
-    const ponds = (this.ponds = new Map(
-      S.places.flatMap((p) => (p.pools ?? []).flatMap(([l, ...i]) => i.map((q) => [q, still(l)]))),
-    ));
+    const ponds = new Map(S.places.flatMap((p) => (p.pools ?? []).flatMap(([l, ...i]) => i.map((q) => [q, still(l)]))));
     const all: Course[] = [],
       raw: number[][] = [];
     for (const place of S.places) {
@@ -445,6 +453,7 @@ void main() {
       }
       raw.push(place.line);
       all.push({ pts, seed, into, meet, fed: new Map(), caps: new Map() });
+      yield;
     }
     // Downstream, every bed knows what it carries.
     for (let i = all.length - 1; i >= 0; i--) {
@@ -469,7 +478,7 @@ void main() {
       const l0: Spot[] = [];
       drawn.set(course, { y: ys, w: ws });
       spots.set(course, l0);
-      this.runs.push({ pts, y: ys, w: ws });
+      runs.push({ pts, y: ys, w: ws });
       // Between two walls the bed gets narrower, little by little.
       const tight = pts.map((p) => Math.max(0.04, spare(p.x, p.z) * 0.66 - 0.05));
       for (let i = 1; i <= n; i++) tight[i] = Math.min(tight[i], tight[i - 1] + STEP * 0.3);
@@ -552,6 +561,7 @@ void main() {
         });
       });
       this.leap(l0, ys, seed);
+      yield;
     }
     for (const line of spots.values()) {
       for (let i = 1; i < line.length; i++) line[i].foam = line[i - 1].foam * 0.85 + line[i].foam * 0.15;
@@ -561,12 +571,17 @@ void main() {
     // share one shore, and the tongue of land between them tapers off.
     const shores = new Shores(spots);
     for (const course of all) {
+      this.work = mine;
       const { pts } = course,
         here = spots.get(course)!,
         n = pts.length - 1;
       let was = -1,
         before: { out: number; lane: Lane; side: number } | null = null;
-      pts.forEach((p, i) => {
+      for (const [i, p] of pts.entries()) {
+        if (i % 40 === 39) {
+          yield;
+          this.work = mine;
+        }
         const a = pts[Math.max(0, i - 1)],
           b = pts[Math.min(n, i + 1)],
           l = Math.hypot(b.x - a.x, b.z - a.z) || 1,
@@ -586,7 +601,7 @@ void main() {
         before = on;
         if (!inMap(X, Y) || S.at[c] || left <= 0) {
           was = -1;
-          return;
+          continue;
         }
         const others = shores.near(course, p.x, p.z);
         if (sunk && left > 0.5 && i) {
@@ -615,30 +630,42 @@ void main() {
             foam,
             S.at[o] ? 0 : Math.min(1, left * 1.3),
           );
-          this.water.add(Math.floor(z * 4) * MAP * 4 + Math.floor(x * 4));
+          mine.water.add(Math.floor(z * 4) * MAP * 4 + Math.floor(x * 4));
         }
         if (was >= 0)
           for (let o = 0; o < ACROSS.length - 1; o++)
             ix.push(was + o, was + o + 1, k + o, k + o, was + o + 1, k + o + 1);
         was = k;
-      });
+      }
     }
-    this.banks(land, ground);
+    const earth = yield* this.banks(land, ground);
+    this.work = mine;
     this.lakes(pos, run, ix);
-    ways?.gape(this.beds);
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(stones.p, 3));
     g.setAttribute('color', new T.Float32BufferAttribute(stones.c, 3));
     g.computeVertexNormals();
-    this.stone.geometry.dispose();
-    this.stone.geometry = g;
+    yield;
     const q = new T.BufferGeometry();
     q.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     q.setAttribute('run', new T.Float32BufferAttribute(run, 4));
     q.setIndex(ix);
     this.mesh.material.side = T.DoubleSide;
-    this.mesh.geometry.dispose();
-    this.mesh.geometry = q;
+    // Everything at once from here on: nobody sees a bed without its water.
+    for (const [m, n] of [
+      [this.earth, earth],
+      [this.stone, g],
+      [this.mesh, q],
+    ] as [T.Mesh, T.BufferGeometry][]) {
+      m.geometry.dispose();
+      m.geometry = n;
+    }
+    this.water = mine.water;
+    this.beds = mine.beds;
+    this.bridges = mine.bridges;
+    this.runs = runs;
+    this.ponds = ponds;
+    ways?.gape(this.beds);
   }
   /**
    * A torrent does not slide down its slope: it falls from pool to pool. Wherever it is steep, the water stays level for
@@ -720,7 +747,7 @@ void main() {
           u = d < wide ? Math.max(0, d / wide) : 1 + (d - wide) / LAP,
           k = j * row + i,
           was = land.get(k);
-        if (d < wide) this.water.add(Math.floor(z * 4) * MAP * 4 + Math.floor(x * 4));
+        if (d < wide) this.work.water.add(Math.floor(z * 4) * MAP * 4 + Math.floor(x * 4));
         const snap = near ? { d: real, dx: (-ox / off) * real, dz: (-oz / off) * real } : { d: real, dx: 0, dz: 0 };
         if (!was) land.set(k, { u, v, shown, ...snap });
         else {
@@ -753,7 +780,10 @@ void main() {
     }
   }
   /** Draws that surface. */
-  private banks(land: Map<number, Bank>, ground: (x: number, z: number) => number) {
+  private *banks(
+    land: Map<number, Bank>,
+    ground: (x: number, z: number) => number,
+  ): Generator<void, T.BufferGeometry, void> {
     this.erode(land);
     const row = MAP * FINE + 1,
       pos: number[] = [],
@@ -773,7 +803,9 @@ void main() {
         made.set(k, n);
         return n;
       };
-    for (const k of land.keys())
+    let done = 0;
+    for (const k of land.keys()) {
+      if (++done % 1500 === 0) yield;
       for (const o of [k, k - 1, k - row, k - row - 1]) {
         // Each square once: by the first of its corners that is known.
         const four = [o, o + 1, o + row, o + row + 1];
@@ -781,6 +813,8 @@ void main() {
         const [a, b, c, d] = four.map(point);
         ix.push(a, c, b, b, c, d);
       }
+    }
+    yield;
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
@@ -791,6 +825,7 @@ void main() {
     const nn = g.attributes.normal as T.BufferAttribute;
     for (let i = 0; i < nn.count; i++) {
       const t = Math.min(1, Math.max(0, (bank[i * 2] - 0.55) / 0.4));
+      if (i % 2000 === 1999) yield;
       if (!t) continue;
       const [x, z] = [pos[i * 3], pos[i * 3 + 2]],
         [dx, dz] = [ground(x - 0.6, z) - ground(x + 0.6, z), ground(x, z - 0.6) - ground(x, z + 0.6)],
@@ -803,8 +838,7 @@ void main() {
         m = Math.hypot(v[0], v[1], v[2]) || 1;
       nn.setXYZ(i, v[0] / m, v[1] / m, v[2] / m);
     }
-    this.earth.geometry.dispose();
-    this.earth.geometry = g;
+    return g;
   }
   /** Cuts the ground between two points of a bed, as `uni.pit` wants it. Never under a building. */
   private open(a: T.Vector3, b: T.Vector3, half: number) {
@@ -818,8 +852,8 @@ void main() {
         const [x, z] = [(i + 0.5) / PIT - a.x, (j + 0.5) / PIT - a.z],
           t = Math.min(1, Math.max(0, (x * ux + z * uz) / l)),
           v = 128 + (half - Math.hypot(x - ux * t, z - uz * t)) * PIT * 64;
-        if (v > this.beds[j * n + i] && !S.at[idx(Math.floor(i / PIT), Math.floor(j / PIT))])
-          this.beds[j * n + i] = Math.min(255, v);
+        if (v > this.work.beds[j * n + i] && !S.at[idx(Math.floor(i / PIT), Math.floor(j / PIT))])
+          this.work.beds[j * n + i] = Math.min(255, v);
       }
   }
   /** One face of a bridge: a wall of stone along the edge of the street, its arches over the water, and a parapet. */
@@ -850,7 +884,7 @@ void main() {
       many = Math.max(1, Math.round((half * 2) / 0.24)),
       each = (half * 2) / many,
       high = lane.rough ? 0.02 : 0.05;
-    this.bridges++;
+    this.work.bridges++;
     for (const [u0, u1] of [
       [-end, -half],
       [half, end],
@@ -929,7 +963,8 @@ void main() {
           }
           ix.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
           if (low.has(i))
-            for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) this.water.add((Z * 4 + b) * MAP * 4 + X * 4 + a);
+            for (let b = 0; b < 4; b++)
+              for (let a = 0; a < 4; a++) this.work.water.add((Z * 4 + b) * MAP * 4 + X * 4 + a);
         }
       }
   }

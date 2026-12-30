@@ -5,6 +5,7 @@
 import { type BuildingDTO, idx, inMap, MAP, WATER } from '@mandat/shared';
 import * as T from 'three';
 import { S } from '../state.ts';
+import type { Job } from './errands.ts';
 import { Kit } from './models.ts';
 
 /** Drop from which earth needs a wall, and above which it is a platform on its own legs, in cells. */
@@ -95,14 +96,18 @@ export class Terraces {
     private scene: T.Scene,
     private mat: T.Material,
   ) {}
-  /** Raises the walls again wherever plots or land have moved. */
-  build(l: Iterable<BuildingDTO>, g: Levels) {
-    const all = new Map<number, Bank[]>();
-    for (const q of banks(l, g)) {
-      const at = Math.floor(q.z / BLOCK) * 64 + Math.floor(q.x / BLOCK),
-        o = all.get(at);
-      if (o) o.push(q);
-      else all.set(at, [q]);
+  /** Raises the walls again wherever plots or land have moved, a few milliseconds at a time. */
+  *build(l: Iterable<BuildingDTO>, g: Levels): Job {
+    const all = new Map<number, Bank[]>(),
+      plots = [...l];
+    for (let n = 0; n < plots.length; n += 60) {
+      for (const q of banks(plots.slice(n, n + 60), g)) {
+        const at = Math.floor(q.z / BLOCK) * 64 + Math.floor(q.x / BLOCK),
+          o = all.get(at);
+        if (o) o.push(q);
+        else all.set(at, [q]);
+      }
+      yield;
     }
     for (const [at, b] of this.blocks)
       if (!all.has(at)) {
@@ -114,6 +119,8 @@ export class Terraces {
       const key = list.map((q) => [q.x, q.z, q.top, ...q.low].map((v) => v.toFixed(2)).join()).join('/');
       let b = this.blocks.get(at);
       if (b?.key === key) continue;
+      yield;
+      b = this.blocks.get(at);
       const k = new Kit(7 + at);
       for (const q of list) raise(k, q);
       if (b) b.mesh.geometry.dispose();

@@ -1651,7 +1651,7 @@ export class View {
       lay();
       this.scenery?.relief();
     }
-    this.landed();
+    yield* this.landed();
     this.dirty.tree = this.dirty.b = true;
     yield;
     // The land beyond the edge mirrors the region.
@@ -1756,14 +1756,15 @@ export class View {
     };
   }
   /** The land has its new shape: water and walls follow it. */
-  private landed() {
+  private *landed(): Job {
     const banks = this.banks();
     if (banks !== this.banked) {
+      yield* this.streams.dig((x, z) => this.yAt(x, z), this.ways);
       this.banked = banks;
-      this.streams.build((x, z) => this.yAt(x, z), this.ways);
       this.cataracts.build((x, z) => this.yAt(x, z), this.streams.soak);
     }
-    this.terraces.build(S.buildings.values(), this);
+    yield;
+    yield* this.terraces.build(S.buildings.values(), this);
     this.penstocks.build((x, z) => this.yAt(x, z));
     if (this.rambles) this.rambles.dirty = true;
   }
@@ -2052,7 +2053,7 @@ export class View {
     this.life.buildLines();
     yield;
     this.alps.dirty = true;
-    this.landed();
+    yield* this.landed();
     if (this.wasUnder) this.life.underground(true);
     yield;
     this.putLamps();
@@ -2759,7 +2760,7 @@ export class View {
       }
       // Whatever grows follows the ground.
       this.errands.start('woods', this.grow());
-      this.landed();
+      finish(this.landed());
     }
     this.scenery?.dispose();
     this.scenery = level
