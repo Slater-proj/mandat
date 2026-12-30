@@ -14,6 +14,7 @@ import {
   recruit,
   unitCost,
   unitsOf,
+  warDaily,
   warTick,
 } from '../src/sim/war.ts';
 import { deserialize, serialize, type World } from '../src/sim/world.ts';
@@ -99,6 +100,25 @@ describe('war', () => {
     expect(w.of(1, 'hall')).toHaveLength(1);
     expect(b.truce).toBeGreaterThan(w.day);
     healthy(w);
+  });
+  it('une poignée de volontaires ne prend pas une ville dont l’armée est intacte', () => {
+    const { w, a, b } = front(16, 1),
+      H = w.of(0, 'hall')[0],
+      far = w.of(1, 'hall')[0];
+    declareWar(w, b, a, 'tribute');
+    const k = w.wars[0],
+      s = k.a === 1 ? 0 : 1,
+      ring = () => {
+        for (const u of unitsOf(w, 0)) Object.assign(u, { x: far.x, y: far.y });
+        for (const u of unitsOf(w, 1)) Object.assign(u, { x: H.x + 2, y: H.y + 2 });
+        warDaily(w);
+      };
+    ring();
+    expect(k.siege[s]).toBe(0);
+    // Once that army has melted away, the same few hold the square.
+    for (const u of unitsOf(w, 0).slice(3)) w.units.delete(u.id);
+    ring();
+    expect(k.siege[s]).toBe(1);
   });
   it('une bombe creuse le sol, casse le mur et les bâtiments, jamais la mairie', () => {
     const { w, b } = front(0, 0),

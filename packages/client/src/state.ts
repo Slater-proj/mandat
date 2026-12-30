@@ -51,6 +51,7 @@ import {
   type ScenarioId,
   type ServerMsg,
   type Shape,
+  type TagDTO,
   TICKS_PER_DAY,
   type TreatyDTO,
   type TripDTO,
@@ -315,6 +316,8 @@ export const S = {
   tool: null as Tool | null,
   toasts: [] as { id: number; text: string; bad: boolean }[],
   follow: 0,
+  /** Whom the mouse rests on, and where on the screen. */
+  tag: null as { id: number; x: number; y: number } | null,
   viewCity: 0,
   /** Test of the machine: under way, then its answer. */
   /** Square being composed: shown on the map before anybody pays for it. */
@@ -353,7 +356,8 @@ export const S = {
 let alarmed = '';
 const urgent = (w: WildDTO) =>
   `${w.calls.map((q) => `${q.i}${q.d.length}`)}/${w.crews.map((k) => `${k.i}${k.b}${k.r ?? 0}`)}/${w.marches.map((m) => `${m.i}${m.v}${m.l}${m.b}${m.w.length > 0}`)}/${w.squats.map((s) => `${s.b}${s.n}${s.v}`)}/${w.gatherings.map((g) => `${g.i}${g.w.length > 0}`)}/${w.sights.map((s) => `${s.i}${s.at}${s.w.length > 0}`)}/${w.stars.map((s) => `${s.i}${Math.round(s.f[0] / 4)}${s.g.length}${s.e}${s.m}${s.b}`)}`;
-type Hook = 'draft' | 'wild' | 'green' | 'rest' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news' | 'slow';
+type Hook =
+  'draft' | 'wild' | 'green' | 'rest' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news' | 'slow' | 'tag';
 const hooks = new Map<Hook, ((x?: unknown) => void)[]>(),
   subs = new Set<() => void>();
 export const on = (h: Hook, f: (x?: never) => void) => {
@@ -823,6 +827,10 @@ function receive(m: ServerMsg) {
       // A brush held down repeats itself: its complaints do not.
       if ((!m.ok || m.msg) && !S.toasts.some((q) => q.text === m.msg)) toast(m.msg, !m.ok);
       return;
+    case 'tag':
+      if (m.a) tags.set(m.a.id, { a: m.a, at: performance.now() });
+      if (S.tag && m.a?.id === S.tag.id) fire('tag');
+      break;
     case 'agent':
       if (wanted !== 'agent') break;
       S.agent = m.a;
@@ -1006,6 +1014,19 @@ export function setLayer(id: string) {
   if (S.layerId) send({ t: 'layer', id: S.layerId });
   fire('layer');
   notify();
+}
+/** What is known of those the mouse has rested on, for a few seconds. */
+export const tags = new Map<number, { a: TagDTO; at: number }>();
+/** The mouse rests on somebody, or on nobody any more. */
+export function hoverOn(id: number, x: number, y: number) {
+  const was = S.tag;
+  if (!id && !was) return;
+  S.tag = id ? { id, x, y } : null;
+  if (id && (was?.id !== id || !tags.has(id)) && performance.now() - (tags.get(id)?.at ?? -1e9) > 4000) {
+    if (tags.size > 200) tags.clear();
+    send({ t: 'tag', id });
+  }
+  fire('tag');
 }
 export function openAgent(id: number) {
   wanted = 'agent';

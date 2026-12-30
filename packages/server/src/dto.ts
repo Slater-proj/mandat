@@ -35,6 +35,7 @@ import {
   type RumourDTO,
   SHIFTS,
   type Stock,
+  type TagDTO,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
   temper,
@@ -643,6 +644,23 @@ const line = (w: World, a: Agent): PersonLine => {
                         : 'sans-abri',
   };
 };
+/** What shows when the mouse rests on somebody. */
+export function tagDTO(w: World, a: Agent | undefined): TagDTO | null {
+  if (!a) return null;
+  const b = w.buildings.get(a.at);
+  return {
+    id: a.id,
+    name: w.name(a),
+    age: w.age(a),
+    job: line(w, a).job,
+    act: a.act,
+    at: a.at,
+    home: a.home,
+    place: b ? name(b) : 'Dehors',
+    jail: a.jail > 0,
+    shift: a.job ? `${SHIFTS[a.shift]} h` : '',
+  };
+}
 export function agentDTO(w: World, a: Agent | undefined): AgentDTO | null {
   if (!a) return null;
   const nm = (id: number): [number, string] => {

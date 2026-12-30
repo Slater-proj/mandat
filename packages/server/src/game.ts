@@ -35,6 +35,7 @@ import {
   meDTO,
   people,
   sagaDTO,
+  tagDTO,
   warsDTO,
   weatherDTO,
   wildDTO,
@@ -1042,6 +1043,9 @@ export class Game {
         break;
       case 'agent':
         this.send(c, { t: 'agent', a: agentDTO(w, w.agents.get(m.id)) });
+        break;
+      case 'tag':
+        this.send(c, { t: 'tag', a: tagDTO(w, w.agents.get(m.id)) });
         break;
       case 'building':
         this.send(c, { t: 'building', b: buildingInfo(w, w.buildings.get(m.id)) });

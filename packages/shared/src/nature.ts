@@ -191,7 +191,19 @@ export const NATURE_YEAR: Record<keyof NatureYear, string> = {
   crops: 'rations de récolte mangées',
 };
 /** Hands at work outdoors, shown for a while where they are. */
-export const TOILS = ['mow', 'trim', 'prune', 'rake', 'bed', 'fell', 'plant', 'slide', 'theft', 'snap'] as const;
+export const TOILS = [
+  'mow',
+  'trim',
+  'prune',
+  'rake',
+  'bed',
+  'fell',
+  'plant',
+  'slide',
+  'theft',
+  'snap',
+  'blown',
+] as const;
 export type Toil = (typeof TOILS)[number];
 /** Fear of people a herd has learned, 0 to 100: what it adds to, or takes from, the distance it keeps. */
 export const CALM = 30;

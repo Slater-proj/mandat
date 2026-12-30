@@ -62,6 +62,7 @@ import { Tribune } from './charter.tsx';
 import { DebateStage } from './civic.tsx';
 import { Command } from './command.tsx';
 import { Glory } from './crafts.tsx';
+import { HoverTag } from './doing.tsx';
 import { LorrySheet } from './haulers.tsx';
 import { Headline } from './headline.tsx';
 import { BICO } from './icons.ts';
@@ -1053,6 +1054,7 @@ export function App({ view }: { view: View }) {
       <Info view={view} />
       <StreetSheet />
       <LorrySheet />
+      <HoverTag />
       <Sky />
       <March view={view} />
       <Ultimatum />

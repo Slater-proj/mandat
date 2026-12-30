@@ -6,14 +6,20 @@ import {
   CHESTNUT,
   cx,
   cy,
+  DAYS_PER_YEAR,
+  FRESH_STUMP,
   idx,
   inMap,
   OAK,
   PINE,
+  POPLAR,
+  planOf,
   ROWAN,
   SPECIES,
+  SPRUCE,
   THORN,
   TREELINE,
+  woodOf,
 } from '@mandat/shared';
 import { hemmed } from './concrete.ts';
 import { clamp } from './rng.ts';
@@ -22,7 +28,11 @@ import { isWildGround } from './works.ts';
 import type { World } from './world.ts';
 
 /** Cells examined each day: every cell is visited about once every eight days. */
-const samples = () => CELLS / 8;
+const ROUND = 8,
+  samples = () => CELLS / ROUND;
+/** What a storm does to grown trees, against a quiet day: evergreens catch the wind and hold with shallow roots. */
+const GALE = 9,
+  SAIL = new Set<number>([PINE, SPRUCE, POPLAR]);
 const VIGOUR = [0.15, 1.6, 1.1, 0.6];
 
 /** Squirrels bury acorns and chestnuts, and forget where: some of them become trees. */
@@ -45,16 +55,24 @@ export function floraDaily(w: World) {
   const r = w.rng,
     k = VIGOUR[w.cal.season] * w.opts.vegetation * (w.weather.kind === 'heatwave' ? 0.4 : 1);
   healGround(w);
+  const gale = w.weather.kind === 'storm',
+    parched = w.weather.kind === 'heatwave';
   for (let n = 0; n < samples(); n++) {
     const i = r.int(0, CELLS - 1);
     if (w.tree[i]) {
       if (w.tree[i] < 3) {
         if (r.chance(0.07 * k)) grow(w, i);
-      } else if (r.chance(0.0012)) {
-        // An old tree falls; light reaches the ground and pioneers get their chance.
-        w.tree[i] = 0;
-        w.touch(i);
-      }
+        // A scorching week kills the saplings first: their roots are not deep enough yet.
+        else if (w.tree[i] === 1 && parched && r.chance(0.03 * SPECIES[w.flora[i]].dry)) {
+          w.tree[i] = 0;
+          w.touch(i);
+        }
+      } else if (
+        r.chance(
+          (ROUND / DAYS_PER_YEAR / SPECIES[w.flora[i]].life) * (gale ? GALE * (SAIL.has(w.flora[i]) ? 2 : 1) : 1),
+        )
+      )
+        topple(w, i);
     } else if (
       k > 0 &&
       isWildGround(w, i) &&
@@ -64,6 +82,14 @@ export function floraDaily(w: World) {
     )
       seed(w, i, k);
   }
+}
+/** An old tree comes down and leaves its stump; light reaches the ground and pioneers get their chance. */
+function topple(w: World, i: number) {
+  w.tree[i] = 0;
+  w.wood[i] = woodOf(planOf(w.wood[i]), FRESH_STUMP);
+  w.greened.add(i);
+  w.touch(i);
+  w.fx.push({ k: 'toil', t: 'blown', x: cx(i) + 0.5, y: cy(i) + 0.5, d: ((i * 37) % 628) / 100 });
 }
 function grow(w: World, i: number) {
   w.tree[i]++;

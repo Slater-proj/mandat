@@ -217,7 +217,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 15 | Les convaincre, porte-à-porte en campagne | Chaque échange donne +6 de confiance, insultes comprises | ✅ une promesse, un argument vrai ou faux, une insulte n'ont pas le même effet, et l'écran montre la confiance gagnée ou perdue. Une promesse non tenue se retourne contre vous (`persuade.ts`) | 5 |
 | 16 | Travail, loisirs, famille, courses, médecin pour tous | Vrai pour la plupart ; dans une ville avec hôpital mais sans cabinet, personne n'était soigné | 🟡 médecin corrigé. Reste : visites aux parents, 17 % sans emploi | 5 |
 | 17 | Piétons qui courent toujours | Marche réglée à 2,8 m/s, soit 10 km/h | ✅ 1,5 m/s, et l'allure ne change plus avec la vitesse du jeu | - |
-| 18 | Difficile de cliquer sur un habitant | Zone de 16 px visée aux pieds, la voiture voisine prenait le clic | 🟡 zone agrandie, priorité aux gens. Reste : nom au survol | 3 |
+| 18 | Difficile de cliquer sur un habitant | Zone de 16 px visée aux pieds, la voiture voisine prenait le clic | ✅ zone agrandie, priorité aux gens ; nom, âge, métier et activité au survol de la souris | 3 |
 | 19 | Partir à cause du bruit, de l'insécurité, de la pollution | Le code existe mais ses seuils ne sont jamais atteints : 3 à 4 départs en 60 jours, tous pour le travail | ✅ seuils abaissés, déménagement d'abord en ville puis ailleurs, maisons vides abandonnées dans les rues invivables ; mesuré : deux fois plus de départs dans une rue bruyante, polluée ou dangereuse | 6 |
 | 20 | Exigences trop précoces (stade, bowling) | Pas dans les besoins, qui suivent la taille. Peut-être les cortèges « culture », possibles dès 110 habitants | ⬜ à confirmer avec toi | 6 |
 | 21 | Arriver pour un travail | Vrai en partie : les emplois vacants attirent | ✅ environ trois arrivées sur quatre se font pour un poste précis, nommé dans le journal de l'habitant | 6 |
@@ -249,7 +249,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 39 | Bureaux | Pas de zone : seulement le dernier niveau du commerce | ✅ quatrième zone « Bureaux », trois tailles, métiers de diplômés, demande propre dès 150 habitants ; les maires voisins en tracent aussi | - |
 | 40 | Arbre de compétences sans fin | 28 techniques, puis des bonus de quelques % sans rien de neuf à voir | ⬜ | après 7 |
 | 41 | L'espace, les trains, les bateaux doivent rapporter | Trains et bateaux rapportent déjà ; dans l'espace, seule la base lunaire | ✅ chaque satellite vend ses services (de 130 à 900 € par jour) ; « Rapporté hier » sur le centre spatial, les gares, les ports et les aéroports | 6 |
-| 42 | Végétation qui pousse et meurt | Simulé, mais un arbre vit 278 ans en moyenne | ⬜ | 6 |
+| 42 | Végétation qui pousse et meurt | Simulé, mais un arbre vit 278 ans en moyenne | ✅ chaque essence a son âge : un bouleau tient 30 ans, un chêne 110. Un vieil arbre tombe et laisse sa souche, une tempête en couche beaucoup, une canicule tue les jeunes. Vérifié sur 60 ans : la forêt se renouvelle et garde sa surface | 6 |
 | 43 | Ballons qui rétrécissent | Pur décor, sans origine | ✅ lancés par la fête foraine seulement, ils quittent la région sans rétrécir | - |
 | 44 | Carte plus grande | 120, 160, 208 ou 256 cases au choix à la création. Le plafond d'habitants ne suit pas : elle serait plus vide | 🟡 le plafond d’habitants suit la taille de la carte. Reste : carte plus grande que 256 cases | 6 |
 

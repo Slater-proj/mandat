@@ -664,6 +664,8 @@ export const ClientMsg = z.discriminatedUnion('t', [
   z.object({ t: z.literal('cmd'), n: z.number().int(), cmd: Command }),
   z.object({ t: z.literal('speed'), v: z.number().min(0).max(16) }),
   z.object({ t: z.literal('agent'), id: z.number().int() }),
+  /** Name and business of somebody, without opening their file. */
+  z.object({ t: z.literal('tag'), id: z.number().int() }),
   z.object({ t: z.literal('building'), id: z.number().int() }),
   z.object({ t: z.literal('people'), city: z.number().int(), q: z.string().max(40) }),
   z.object({ t: z.literal('layer'), id: z.string().max(12) }),
@@ -1316,6 +1318,8 @@ export interface ContractDTO {
   bids: Record<number, number>;
   scores: Record<number, number>;
 }
+/** The little there is to say about somebody the mouse rests on. */
+export type TagDTO = Pick<AgentDTO, 'id' | 'name' | 'age' | 'job' | 'act' | 'at' | 'home' | 'place' | 'jail' | 'shift'>;
 export interface AgentDTO {
   id: number;
   name: string;
@@ -1662,6 +1666,7 @@ export type ServerMsg =
   | { t: 'slow'; was: number; why: 'vote' | 'alert' }
   | { t: 'ack'; n: number; ok: boolean; msg: string; cost: number }
   | { t: 'agent'; a: AgentDTO | null }
+  | { t: 'tag'; a: TagDTO | null }
   | { t: 'building'; b: BuildingInfoDTO | null }
   | { t: 'people'; list: PersonLine[]; total: number }
   | { t: 'layer'; id: string; data: string }

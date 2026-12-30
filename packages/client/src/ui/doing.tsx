@@ -2,8 +2,9 @@
  * What somebody is really doing, as the map shows it. The town decides by ten minutes and may already count them as
  * arrived; on the map they are still on the way: the sheet always tells what one sees.
  */
-import { ACTS, type AgentDTO, CHILD } from '@mandat/shared';
-import { S, sky } from '../state.ts';
+import { ACTS, CHILD, type TagDTO } from '@mandat/shared';
+import { useEffect, useState } from 'preact/hooks';
+import { on, S, sky, tags } from '../state.ts';
 import { afoot, inside, type Journey } from '../view/journeys.ts';
 
 const BY = ['à pied', 'en voiture', 'en bus', 'à vélo', 'à moto'];
@@ -24,7 +25,7 @@ export interface Doing {
   what: string;
   where: string;
 }
-export function doing(a: AgentDTO): Doing {
+export function doing(a: TagDTO): Doing {
   const j = S.trips.get(a.id) as Journey | undefined,
     where = a.place;
   if (j && !a.jail) {
@@ -44,4 +45,33 @@ export function doing(a: AgentDTO): Doing {
     return { what: grown ? pick(HOME.find(([h]) => hour < h)![1], a.id, hour) : 'Joue à la maison', where };
   if (a.act === 'leisure' && !grown) return { what: 'Joue', where };
   return { what: ACTS[a.act] ?? a.act, where };
+}
+/** Name and business of whoever the mouse rests on, beside it. */
+export function HoverTag() {
+  const [, again] = useState(0);
+  useEffect(() => on('tag', () => again((n) => n + 1)), []);
+  const t = S.tag,
+    a = t && tags.get(t.id)?.a;
+  if (!t || !a) return null;
+  const { what, where } = doing(a),
+    left = t.x > innerWidth - 260;
+  return (
+    <div
+      class="hover-tag"
+      role="tooltip"
+      style={{
+        left: left ? 'auto' : `${t.x + 16}px`,
+        right: left ? `${innerWidth - t.x + 16}px` : 'auto',
+        top: `${Math.min(t.y + 14, innerHeight - 90)}px`,
+      }}
+    >
+      <b translate={false}>{a.name}</b>
+      <span>{a.age} ans</span>
+      {a.job && <span>{a.job}</span>}
+      <span>
+        {what}
+        {where && (/^→/.test(where) ? ` ${where}` : ` · ${where}`)}
+      </span>
+    </div>
+  );
 }

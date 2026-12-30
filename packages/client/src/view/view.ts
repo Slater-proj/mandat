@@ -115,6 +115,7 @@ import {
   closeInfo,
   cmd,
   fire,
+  hoverOn,
   isGod,
   myCity,
   notify,
@@ -4376,22 +4377,11 @@ export class View {
     } else return false;
     return true;
   }
-  private click(x: number, y: number) {
-    // A soldier of ours: the mayor takes command.
-    if (this.zoom < 60) {
-      const u = this.unitAt(x, y, true);
-      if (u && myCity() && S.units.get(u)) {
-        const [a, b] = this.onScreen(S.units.get(u)!.X, S.units.get(u)!.Y, S.units.get(u)!.Z);
-        if (Math.hypot(a - x, b - y) < 16) {
-          setCommand(true);
-          select([u]);
-          return;
-        }
-      }
-    }
+  /** Whoever is drawn closest to a point of the screen, on foot or at the wheel; below zero, the owner of what is parked. */
+  private bodyAt(x: number, y: number, reach: number): number {
     // People first: the hit area is generous, fingers included.
     let best = 0,
-      bd = mobile ? 38 : 24;
+      bd = reach;
     if (this.zoom < 45)
       this.people.each((id, px, py, pz) => {
         // At the waist: that is where one aims, not at the feet.
@@ -4415,6 +4405,38 @@ export class View {
             best = this.actorIds[k][i];
           }
         }
+    return best;
+  }
+  /** The mouse has stopped on the map: the name of whoever is there comes up beside it. */
+  private rest = 0;
+  private leave() {
+    clearTimeout(this.rest);
+    hoverOn(0, 0, 0);
+  }
+  private restAt(x: number, y: number) {
+    clearTimeout(this.rest);
+    const idle = () => !S.tool && !S.command && !this.pilot.on && this.zoom < 30;
+    if (S.tag && (!idle() || Math.hypot(S.tag.x - x, S.tag.y - y) > 26)) hoverOn(0, 0, 0);
+    if (!idle()) return;
+    this.rest = window.setTimeout(() => {
+      const id = idle() ? this.bodyAt(x, y, 16) : 0;
+      hoverOn(id > 0 && id < GUEST && !isLorry(id) ? id : 0, x, y);
+    }, 130);
+  }
+  private click(x: number, y: number) {
+    // A soldier of ours: the mayor takes command.
+    if (this.zoom < 60) {
+      const u = this.unitAt(x, y, true);
+      if (u && myCity() && S.units.get(u)) {
+        const [a, b] = this.onScreen(S.units.get(u)!.X, S.units.get(u)!.Y, S.units.get(u)!.Z);
+        if (Math.hypot(a - x, b - y) < 16) {
+          setCommand(true);
+          select([u]);
+          return;
+        }
+      }
+    }
+    const best = this.bodyAt(x, y, mobile ? 38 : 24);
     if (best >= GUEST) {
       toast('Quelqu’un d’une autre ville, venu pour la journée');
       return;
@@ -4527,6 +4549,7 @@ export class View {
       }
       const p = pts.get(v.pointerId);
       if (!p) {
+        if (v.pointerType === 'mouse') this.restAt(v.clientX, v.clientY);
         if (S.tool) this.setHover(this.hook(S.tool, this.pick(v.clientX, v.clientY)));
         return;
       }
@@ -4614,6 +4637,8 @@ export class View {
       if (mobile) this.hover = -1;
       this.dirty.over = true;
     };
+    e.addEventListener('pointerdown', () => this.leave());
+    e.addEventListener('pointerleave', () => this.leave());
     e.addEventListener('pointerup', end);
     e.addEventListener('pointercancel', end);
     e.addEventListener(
@@ -4696,6 +4721,7 @@ export class View {
     });
     document.documentElement.addEventListener('mouseleave', () => {
       this.rim = null;
+      this.leave();
     });
   }
   /** Where the mouse is, and whether nothing but the map lies under it. */
