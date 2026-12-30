@@ -85,6 +85,7 @@ export function airDaily(w: World) {
     else if (b.type === 'airport' || b.type === 'airbase') hum(b.x + (b.n >> 1), b.y + (b.n >> 1), 9, 30);
     else if (b.type === 'quarry' || b.type === 'mine' || b.type === 'coal')
       hum(b.x + (b.n >> 1), b.y + (b.n >> 1), 5, 22);
+    else if (b.type === 'wind') hum(b.x + (b.n >> 1), b.y + (b.n >> 1), 4, 6 + 12 * w.weather.wind);
     else if (b.type === 'stadium' || b.type === 'station') hum(b.x + (b.n >> 1), b.y + (b.n >> 1), 4, 16);
   }
   for (let i = 0; i < CELLS; i++) {

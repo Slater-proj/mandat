@@ -10,11 +10,11 @@ import type { Manoeuvre } from './manoeuvre.ts';
 import type { Plan } from './pavement.ts';
 
 /** Cells per second on foot, by car, by bus, by bicycle, by motorbike, by lorry. A cell is about fourteen metres. */
-export const PACE = [0.2, 1.1, 0.95, 0.55, 1.25, 0.9];
+export const PACE = [0.11, 1.1, 0.95, 0.55, 1.25, 0.9];
 /** How fast each way of walking goes, see `gait` in HUMOURS: ordinary, brisk, dragging, bouncing, erratic, stooped. */
 export const STEP = [1, 1.28, 0.76, 1.08, 0.95, 0.86];
-/** Nobody stays on the road longer than this, in seconds: long errands are run a little faster. */
-const LONGEST = 75;
+/** Nobody stays on the road longer than this, in seconds: long errands are run a little faster. On foot, then on wheels. */
+const LONGEST = [170, 75];
 /** Seconds to walk from the door to one's car, and from the car to the door. */
 export const BOARD = 2.6;
 
@@ -30,6 +30,8 @@ export interface Journey extends TripDTO {
   age: number;
   /** Moved by the traffic, which knows about junctions and queues. */
   driven: boolean;
+  /** Smallest and largest x, then z, of its way: see `crosses`. */
+  box?: [number, number, number, number];
   /** Ready to go, but the way out is not free yet: it is still where it was parked. */
   stuck?: boolean;
   next: TripDTO | null;
@@ -66,7 +68,7 @@ export function journey(t: TripDTO, done = 0): Journey {
     ...t,
     e: L * Math.min(1, Math.max(0, done)),
     L,
-    v: Math.max(PACE[t.m] * (t.m ? 1 : (STEP[t.g ?? 0] ?? 1)), L / LONGEST),
+    v: Math.max(PACE[t.m] * (t.m ? 1 : (STEP[t.g ?? 0] ?? 1)), L / LONGEST[+(t.m > 0)]),
     rest: 0,
     age: 0,
     driven: false,
@@ -91,6 +93,16 @@ function queue(j: Journey): Journey {
   j.age = -walk - Math.min(d, EMPTIED * (0.7 + 0.3 * (((j.i * 7919) % 97) / 97)));
   doors.set(at, d + (j.m ? GATE : DOOR));
   return j;
+}
+/** Does its way come within `r` cells of a place? A way is made of straight lines: its corners are enough. */
+export function crosses(j: Journey, x: number, z: number, r: number): boolean {
+  if (!j.box) {
+    const X = j.p.map(cx),
+      Z = j.p.map(cy);
+    j.box = [Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)];
+  }
+  const [a, b, c, d] = j.box;
+  return x + r > a && x - r < b && z + r > c && z - r < d;
 }
 /** Not out of the door yet. */
 export const inside = (j: Journey) => j.age < 0;

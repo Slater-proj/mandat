@@ -340,6 +340,62 @@ describe('partie à plusieurs', () => {
     await Promise.all(Array.from({ length: 9 }, guess));
     expect(await guess()).toContain('Trop d’essais');
   }, 60000);
+  it('une erreur dans la simulation ne coupe pas le jeu ; trop d’erreurs de suite l’arrêtent', async () => {
+    const g = game as unknown as { advance(): void; fatal: (e: unknown) => void },
+      w = game.world,
+      due = w.due,
+      ended: unknown[] = [];
+    let bad = 1;
+    g.fatal = (e) => ended.push(e);
+    w.due = function (this: typeof w) {
+      if (bad-- > 0) throw new Error('panne d’essai');
+      return due.call(this);
+    };
+    const t = w.tick;
+    g.advance();
+    g.advance();
+    expect(w.tick).toBe(t + 2);
+    expect(ended).toHaveLength(0);
+    bad = 1000;
+    for (let i = 0; i < 20; i++) g.advance();
+    expect(ended).toHaveLength(0);
+    g.advance();
+    expect(ended).toHaveLength(1);
+    w.due = due;
+    g.advance();
+    expect(ended).toHaveLength(1);
+  });
+  it('à ×16, une catastrophe chez soi ou la veille d’un vote ramène le temps à ×1, une seule fois', async () => {
+    const g = game as unknown as { braked: number; broadcastTick(): void; grave(): string | null },
+      a = await join('Alix'),
+      p = game.world.players.find((q) => q.name === 'Alix')!,
+      home = Math.max(p.city, p.home),
+      far = game.world.cities.find((q) => q.id !== home)!.id,
+      shake = (city: number) => {
+        game.world.say(city, 'weather', `Séisme d’essai ${city}`, { big: true });
+        g.broadcastTick();
+      };
+    game.world.cities[home].candidates = [];
+    g.braked = -1e9;
+    game.speed = 16;
+    shake(far);
+    expect(game.speed).toBe(16);
+    shake(home);
+    expect(game.speed).toBe(1);
+    expect(a.last('slow')).toMatchObject({ was: 16, why: 'alert' });
+    // Whoever speeds up again knows what they are doing.
+    game.speed = 16;
+    shake(home);
+    expect(game.speed).toBe(16);
+    const c = game.world.cities[home];
+    c.candidates = [{} as never];
+    c.electionDay = game.world.day + 1;
+    expect(g.grave()).toBe('vote');
+    expect(g.grave()).toBeNull();
+    c.candidates = [];
+    game.speed = 1;
+    a.close();
+  });
   it('une simulation en cours n’abîme pas la carte de la partie suivante', async () => {
     const a = await join('Alix'),
       busy = () => (game as unknown as { twinOf: unknown }).twinOf,

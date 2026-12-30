@@ -9,9 +9,18 @@ if "%NODE%"=="node" (
   where node >nul 2>nul
   if errorlevel 1 goto missing
 )
+set TRIES=0
+:run
 "%NODE%" scripts\start.mjs %*
-if errorlevel 1 goto failed
-exit /b 0
+set CODE=%ERRORLEVEL%
+if %CODE%==0 exit /b 0
+rem 75: the simulation gave up on an error. The last good save is intact, so it starts again, three times at most.
+if not %CODE%==75 goto failed
+set /a TRIES+=1
+if %TRIES% GTR 3 goto failed
+echo   Redemarrage %TRIES%/3... / Restarting %TRIES%/3...
+ping -n 4 127.0.0.1 >nul
+goto run
 
 :missing
 echo.

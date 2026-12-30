@@ -2,7 +2,7 @@
 
 import { MODES_OF_PLAY, type PlayMode, type ScenarioId } from '@mandat/shared';
 import { Eye, House, Landmark, Sparkles } from 'lucide-preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { login, S } from '../state.ts';
 import { nf } from './bits.tsx';
 import { GamePick } from './quest.tsx';
@@ -37,7 +37,19 @@ export function Login() {
     [fresh, setFresh] = useState(!known),
     [mode, setMode] = useState<PlayMode>('mayor'),
     [quest, setQuest] = useState<ScenarioId | ''>('story'),
+    [caught, setCaught] = useState(-1),
     busy = S.status === 'login';
+  // After a stop, the town first lives the time it missed. That can last minutes: say so rather than look broken.
+  useEffect(() => {
+    if (!busy) return setCaught(-1);
+    const ask = () =>
+        fetch('/healthz', { cache: 'no-store' })
+          .then((r) => r.json())
+          .then((j) => setCaught(j.ready === false ? Math.floor((j.done ?? 0) * 100) : -1))
+          .catch(() => setCaught(-1)),
+      t = setInterval(ask, 1000);
+    return () => clearInterval(t);
+  }, [busy]);
   return (
     <main class="login">
       <form
@@ -106,6 +118,11 @@ export function Login() {
         {S.error && (
           <p class="err" role="alert">
             {S.error}
+          </p>
+        )}
+        {caught >= 0 && (
+          <p class="muted" role="status">
+            La ville rattrape le temps passé à l’arrêt : {caught} %. Vous entrerez dès que c’est fini.
           </p>
         )}
         <button type="submit" class="btn" disabled={busy}>

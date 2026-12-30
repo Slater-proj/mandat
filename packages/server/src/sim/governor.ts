@@ -39,16 +39,17 @@ import {
 import { forge } from './atom.ts';
 import { beachOf } from './beach.ts';
 import { foreman } from './builders.ts';
-import { gust } from './city.ts';
+import { CALM, gust } from './city.ts';
 import { annex, apply, siteIssue } from './commands.ts';
 import { lockOf, priceHere, study } from './crafts.ts';
 import { RAID, raid } from './crime.ts';
 import { rel } from './crises.ts';
+import { expropriation } from './estate.ts';
 import { maintain } from './evolve.ts';
 import { revenue } from './finance.ts';
 import { dreamOfHeights, ofHamlet } from './hamlets.ts';
 import { taste } from './heritage.ts';
-import { sealed } from './levers.ts';
+import { lever, nestEgg, sealed } from './levers.ts';
 import { conserve } from './listing.ts';
 import { largest, plotsFor } from './lots.ts';
 import { legacy } from './marvels.ts';
@@ -88,8 +89,9 @@ const STEEP: Record<string, number> = {
   oneParty: 52,
   martial: 60,
 };
-const CALM = 0.85,
-  LARGE = 8500,
+const LARGE = 8500,
+  /** Windmills beyond which even a poor town saves for a real plant. */
+  MILLS = 7,
   /** Crime or mafia, out of a hundred, that no mayor can look away from. */
   ALARM = 42;
 const has = (w: World, c: City, t: BType) => w.of(c.id, t).length;
@@ -233,14 +235,20 @@ export function govern(w: World, c: City, plan: Plan) {
     // A town that keeps growing saves for a real plant, preferably on a river; windmills are for emergencies.
     // It may be paid for alongside one other site, never two power stations at once.
     // With long sites already on the list, whoever has the money pays for it at once instead of adding one more windmill.
-    const none = !c.projects.some((q) => BUILDINGS[q.type].cat === 'energy'),
-      later = { ...plan, later: c.projects.length < 2 },
-      plant = c.pop > 170 && !lockOf(w, c, big) && none && net(c) > BUILDINGS[big].cost / 30;
+    // A pump on the list is no power station, and a lone windmill does not put a real plant off.
+    const none = !c.projects.some((q) => BUILDINGS[q.type].power > 0 && q.type !== 'wind'),
+      mills = has(w, c, 'wind') + c.projects.filter((q) => q.type === 'wind').length,
+      later = { ...plan, later: c.projects.length < 2 || supply < c.power[1] * 1.1 },
+      plant = c.pop > 170 && !lockOf(w, c, big) && none && net(c) > BUILDINGS[big].cost / (mills < MILLS ? 30 : 90);
     if (plant && ((r.chance(0.5) && place(w, c, 'hydro', later)) || place(w, c, big, later))) {
       /* On its way. */
-    } else if (dark || c.pop <= 170) place(w, c, 'wind', plan);
+    } else if ((dark || c.pop <= 170) && !place(w, c, 'wind', plan) && none && supply < c.power[1] * 1.1)
+      place(w, c, 'wind', { ...plan, later: true });
   }
-  if (c.water[0] + coming('water') < c.water[1] * 1.25 + 30) place(w, c, 'water', plan);
+  // A poor town pays for its pump day after day, before anything else: without it, nothing gets built.
+  const drink = c.water[0] + coming('water');
+  if (drink < c.water[1] * 1.25 + 30 && !place(w, c, 'water', plan) && drink < c.water[1] * 1.1)
+    place(w, c, 'water', { ...plan, later: true });
   orbitPlan(w, c, 1500);
   if (goal?.build === 'silo' && !c.heads && !c.forge && c.money > ATOM.cost + 2500) forge(w, c);
   const n = (t: BType) => has(w, c, t) + c.projects.filter((q) => q.type === t).length,
@@ -392,7 +400,8 @@ export function govern(w: World, c: City, plan: Plan) {
   const need = lots.map((l, z) => (c.demand[z] > 4 ? c.demand[z] / 18 + 2 - l : -5)),
     z = need.indexOf(Math.max(...need));
   // A town lives by growing: a wanted district pays for itself, so it never waits for the next public building.
-  if (need[z] > 0 && c.money > 900 + Math.min(plan.reserve, 600)) {
+  // Under a golden rule, two times in three the streets wait until the savings are there: or they never would be.
+  if (need[z] > 0 && c.money > 900 + Math.min(plan.reserve, 600) && (c.money > nestEgg(c) || r.chance(0.35))) {
     expand(w, c, z);
     // Booming towns open two sites at once.
     if (c.demand[z] > 45 && need[z] > 4 && c.money > 2500 + plan.reserve) expand(w, c, z);
@@ -1014,6 +1023,28 @@ function neighbours(w: World, x: number, y: number, n: number) {
   return k;
 }
 /** Finds the best free spot along a connected road. */
+/**
+ * A town built up to its last plot still needs a police station: the mayor buys out one small house where the service is
+ * missed most, a ruin if there is one. Same price and same anger as when a player does it.
+ */
+function makeRoom(w: World, c: City, t: BType, plan: { reserve: number; later?: boolean }): boolean {
+  const d = BUILDINGS[t];
+  if (d.size > 1 || !d.service || c.pop < 260) return false;
+  const lay = w.cover[d.service];
+  let best: Building | null = null,
+    top = -1e9;
+  for (const b of w.of(c.id, 'res')) {
+    if (b.n > 1 || b.lv > 1 || b.listed || b.site || b.fire || b.road < 0 || ofHamlet(w, w.cellOf(b))) continue;
+    const s = (b.dead ? 25 : 0) - lay[w.cellOf(b)] * 0.55 - Math.hypot(b.x - c.x, b.y - c.y) * 0.3 - b.res.length * 2;
+    if (s > top) [top, best] = [s, b];
+  }
+  if (!best) return false;
+  const { x, y } = best,
+    due = best.dead ? 0 : expropriation(w, best) * lever(c, 'seize');
+  if (c.money < due + 200 + (plan.later ? 0 : priceHere(w, c, t) + plan.reserve)) return false;
+  if (!apply(w, c, { k: 'bulldoze', only: 'building', x0: x, y0: y, x1: x, y1: y }).ok) return false;
+  return apply(w, c, { k: 'build', type: t, x, y, plan: plan.later }).ok;
+}
 export function place(w: World, c: City, t: BType, plan: { reserve: number; later?: boolean }): boolean {
   const d = BUILDINGS[t];
   if (lockOf(w, c, t)) return false;
@@ -1107,6 +1138,7 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
     c.lessons[t] = 0.6;
     return false;
   }
+  if (bx < 0 && makeRoom(w, c, t, plan)) return true;
   if (bx < 0) {
     expand(w, c, dirty ? 2 : 0, true);
     return false;

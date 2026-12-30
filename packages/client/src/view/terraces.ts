@@ -87,25 +87,44 @@ function raise(k: Kit, q: Bank) {
     }
   for (let i = 0; i < 5; i++) stone(-0.4 + i * 0.2, 0.197, top - 0.002, COPING, THICK * 1.35, '#b5ae9e');
 }
+/** Side of a block of walls, in cells: only the blocks where something changed are laid again. */
+const BLOCK = 16;
 export class Terraces {
-  readonly mesh: T.Mesh;
-  private key = '';
-  constructor(scene: T.Scene, mat: T.Material) {
-    this.mesh = new T.Mesh(new T.BufferGeometry(), mat);
-    this.mesh.castShadow = this.mesh.receiveShadow = true;
-    this.mesh.frustumCulled = this.mesh.visible = false;
-    scene.add(this.mesh);
-  }
+  private blocks = new Map<number, { key: string; mesh: T.Mesh }>();
+  constructor(
+    private scene: T.Scene,
+    private mat: T.Material,
+  ) {}
   /** Raises the walls again wherever plots or land have moved. */
   build(l: Iterable<BuildingDTO>, g: Levels) {
-    const all = banks(l, g),
-      key = all.map((q) => [q.x, q.z, q.top, ...q.low].map((v) => v.toFixed(2)).join()).join('/');
-    if (key === this.key) return;
-    this.key = key;
-    const k = new Kit(7);
-    for (const q of all) raise(k, q);
-    this.mesh.geometry.dispose();
-    this.mesh.visible = all.length > 0;
-    this.mesh.geometry = all.length ? k.build() : new T.BufferGeometry();
+    const all = new Map<number, Bank[]>();
+    for (const q of banks(l, g)) {
+      const at = Math.floor(q.z / BLOCK) * 64 + Math.floor(q.x / BLOCK),
+        o = all.get(at);
+      if (o) o.push(q);
+      else all.set(at, [q]);
+    }
+    for (const [at, b] of this.blocks)
+      if (!all.has(at)) {
+        this.scene.remove(b.mesh);
+        b.mesh.geometry.dispose();
+        this.blocks.delete(at);
+      }
+    for (const [at, list] of all) {
+      const key = list.map((q) => [q.x, q.z, q.top, ...q.low].map((v) => v.toFixed(2)).join()).join('/');
+      let b = this.blocks.get(at);
+      if (b?.key === key) continue;
+      const k = new Kit(7 + at);
+      for (const q of list) raise(k, q);
+      if (b) b.mesh.geometry.dispose();
+      else {
+        b = { key, mesh: new T.Mesh(undefined, this.mat) };
+        b.mesh.castShadow = b.mesh.receiveShadow = true;
+        this.scene.add(b.mesh);
+        this.blocks.set(at, b);
+      }
+      b.key = key;
+      b.mesh.geometry = k.build();
+    }
   }
 }

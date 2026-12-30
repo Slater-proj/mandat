@@ -1,0 +1,270 @@
+# Plan de reprise
+
+Établi le 29 décembre 2026 sur la version 1.9, après lecture du code, essais dans Chrome avec une carte graphique et simulations longues. Ce plan passe avant `FEUILLE_DE_ROUTE.md` : **aucune fonction nouvelle tant que les phases 0 à 3 ne sont pas finies.**
+
+## Verdict
+
+On garde le projet, on ne réécrit pas. Le problème n'est pas le moteur, c'est l'absence de règles communes : chaque modèle a ses propres cotes, chaque système ses propres unités et sa propre horloge. Le jeu a grandi en largeur (environ 199 000 lignes) sans socle partagé.
+
+## Ce qui a été vérifié, et comment
+
+| Contrôle | Résultat |
+|---|---|
+| Lint, types, construction | passent |
+| Tests | 1 315 réussis sur 1 319 ; les 4 échecs viennent d'un chemin Windows. Trois fichiers dépassent leur délai quand la machine est chargée, et passent une fois relancés seuls |
+| Trois simulations de 24 ans (graines 7, 42, 99) | aucune ville morte, mais équilibre défaillant |
+| Carte, conduite, marche, pelleteuse, fantassin, char | essayés et photographiés dans Chrome |
+| Docker | construction, démarrage, santé, arrêt propre et coupure brutale essayés dans une WSL Debian : tout passe, 59 Mo de mémoire pour un monde neuf. Refait avec le code corrigé : tout passe aussi, 42 Mo |
+| Téléphone, multijoueur, son | **non testés** |
+
+Les défauts de carrosserie, de voisinage, de chantier et d'interface ont été vus à l'écran, ceux d'équilibre mesurés. Les autres viennent de la lecture du code : chacun sera reproduit avant d'être corrigé.
+
+## Ce qui fonctionne et qu'on garde
+
+- **Le monde tourne sans joueur** : sauvegarde toutes les 5 minutes, 14 copies quotidiennes, rattrapage après un arrêt.
+- **La simulation** est déterministe, séparée de l'affichage et bien testée.
+- **La carte vue du ciel** en qualité Ultra : lumière, végétation, monuments.
+- **La physique des engins** : corps rigides, moteur, terre qui se conserve, démolition bloc par bloc, balles avec traînée et ricochet.
+- **Les corps scannés** (Microsoft Rocketbox, licence MIT) et leurs 36 mouvements capturés.
+- **L'infanterie à la première personne** : arme, viseur, escouade, minicarte.
+
+## Ce qui ne fonctionne pas
+
+Gravité : A bloque le reste, B se voit tout de suite, C gêne.
+
+### Socle
+| | Défaut | Où |
+|---|---|---|
+| A | ✅ Le dossier d'origine n'est pas un dépôt git : le travail se fait dans un clone, branche `reprise` | racine |
+| A | ✅ Une erreur dans un tick arrête le serveur, et `mandat.bat` ne le relance pas | `game.ts` (`loop`) |
+| A | ✅ Tests inutilisables depuis VSCode sous Windows : `d:` minuscule charge Vitest deux fois | `scripts/test.mjs` |
+| B | ✅ Le rattrapage se fait avant l'ouverture du port : site injoignable pendant ce temps | `index.ts` |
+| C | ✅ Sauvegarde sans `fsync` : risque après une coupure de courant | `store.ts` |
+| B | Un tick coûte 3,5 à 4,5 ms en moyenne à 2 000 habitants (cible : 2 ms à 3 000), avec des pointes de 50 à 110 ms. La première mesure (6,8 ms) était faussée par l'outil qui lançait le script | `sim/` |
+| C | ✅ `npm run langue` et `real.test.ts` échouent sous Windows (chemins) | `tools/lang/extract.mjs`, `real.test.ts` |
+
+### Bâtiments et assemblage
+| | Défaut | Où |
+|---|---|---|
+| A | Aucune table de cotes : étage de 2,45 à 4,3 m, porte d'atelier de 1,57 m pour un habitant de 1,76 m | `build.ts`, `models.ts`, `civic.ts`, `millwork.ts` |
+| B | Voitures mal assemblées : barres de toit et hayon écartés de la caisse, pièces posées à des cotes fixes | `fleet.ts`, `bodywork.ts` |
+| B | Annexes et vérandas posées sans regarder le bâtiment : dedans, ou détachées de plus d'un mètre | `upgrades.ts` |
+| B | Façades mitoyennes désalignées : profondeurs et retraits tirés au hasard | `build.ts` |
+| B | Garage de 3,6 m pour une voiture de 4,2 m ; porte qui coupe une fenêtre ; balcon sans porte | `build.ts` |
+| B | Voisinages absurdes : chalet au pied d'une tour, trois tours identiques, gratte-ciel à 602 habitants | choix des modèles |
+| B | Socles aveugles très hauts : un palier de terrain vaut 4,8 m, et une grande parcelle en accepte jusqu'à 6 | `relief.ts`, `catalog.ts`, `grade.ts` |
+| C | Stade de 56 m avec un terrain de 25 × 14 m ; un vrai fait 105 × 68 m | `stadium.ts` |
+
+### Animations
+| | Défaut | Où |
+|---|---|---|
+| B | Pattes des animaux sur une horloge globale, sans lien avec la vitesse : elles glissent | `view.ts`, `menagerie.ts` |
+| B | Piétons à 2,8 m/s (petite course) avec une animation de marche accélérée | `journeys.ts`, `crowd.ts` |
+| B | Trajet porte-voiture toujours en 2,6 s, quelle que soit la distance ; aucune montée à bord | `journeys.ts` |
+| B | De près, plusieurs gestes disparaissent (lanceurs, musiciens, grimpeurs) | `cast.ts` |
+| B | Roues qui ne tournent pas sur la carte | `fleet.ts` |
+| C | Blessés inclinés à 57° au lieu d'être couchés | `view.ts` (`rescuers`) |
+| C | Pas d'animation pour démarrer, s'arrêter, pivoter, monter un escalier, ouvrir une porte | `tools/pack/moves.txt` |
+
+### Physique et unités
+| | Défaut | Où |
+|---|---|---|
+| A | **La guerre suit l'horloge réelle, la ville l'horloge du jeu** : environ 1 échange par seconde, donc de 144 à 7 200 par jour de jeu selon la vitesse. L'équilibrage simulé ne décrit pas les vraies guerres | `game.ts` (`skirmish`) |
+| A | Un fantassin mené par le joueur porte à 6 cases contre 1,8 pour la même unité dirigée par le jeu | `army.ts` (`LEAD`, `UNITS`) |
+| B | Un logement consomme 1 « MW » par habitant : environ mille fois trop | `city.ts`, `catalog.ts` |
+| B | Le solaire produit autant la nuit que le jour | `city.ts` |
+| B | On traverse les piétons en voiture ; le véhicule percuté ne bouge pas | `view.ts` (`near`), `car.ts` |
+| B | Réseaux sans capacité, pertes, stockage ni pointe du soir : un simple total par zone reliée | `grid.ts`, `city.ts` |
+| C | Deux gravités : 9,81 pour les engins, 33,6 m/s² pour les ruines vues de la carte | `crumble.ts` |
+
+### Habitants et équilibre
+| | Défaut | Où |
+|---|---|---|
+| A | Les habitants ne réagissent presque pas à ce qui se passe à côté d'eux (accident, tir, bagarre) : ils attendent leur prochaine décision | `mind.ts`, `engine.ts` |
+| A | Leurs souvenirs n'influencent aucune décision, seulement l'humeur et les dialogues | `mind.ts` |
+| ✅ | (corrigé) La population bute sur le plafond de 3 000 dès l'an 8 dans les trois simulations : c'est lui qui règle le jeu, pas l'économie | `city.ts` (`limit`) |
+| B | Salaires, retraites et allocations créés à partir de rien, puis corrigés par des plafonds et des effacements | `city.ts` |
+| B | Inégalités qui montent sans fin (Gini de 0,40 à 0,68) et jusqu'à 36 % de logements vides | mesuré |
+| B | Maires réélus à 99 % après 1 promesse tenue sur 3 ; la cible est 40 à 80 % | `politics.ts` |
+
+### Jeu au sol
+| | Défaut | Où |
+|---|---|---|
+| A | À pied, on ne peut que marcher et conduire : ni parler, ni entrer, ni acheter, ni voler, ni police. Le serveur ignore ce que fait le joueur | `pilot.ts`, `hands.ts` |
+| B | La barre des engins recouvre le bouton « Terminer le chantier » en 1600 px | `ui/pilot.tsx` |
+| B | La pelleteuse et ses chenilles traversent troncs et branches | `yard.ts`, `site.ts` |
+
+### Graphismes
+| | Défaut | Où |
+|---|---|---|
+| B | Le niveau Faible n'est pas plus rapide que le Moyen vu de loin : 5,2 millions de triangles, environ 30 images/s | `view.ts` |
+| B | En Ultra, les couleurs et le relief ne sont plus ceux des deux autres niveaux | `view.ts`, `real.ts` |
+| C | `view.ts` : 6 337 lignes qui mélangent rendu, terrain, outils, foule et météo | `view.ts` |
+
+## Mesures
+
+Quadro P1000, 1600 × 900, ville de 602 habitants, en images par seconde. Les écarts de quelques images ne sont pas significatifs.
+
+| Vue | Faible | Moyen | Ultra |
+|---|---|---|---|
+| Région (zoom 60) | 28 | 36 | 34 |
+| Ville (zoom 24) | 60 | 53 | 38 |
+| Quartier (zoom 9) | 66 | 50 | 31 |
+| Rue (zoom 5) | 60 | 59 | 34 |
+
+Autres modes, en Ultra : à pied 36, chantier 25, fantassin 33. Sur la puce Intel intégrée, en Faible, avec d'autres calculs en cours : de 8 à 19.
+
+## Règles du jeu nouveau
+
+1. **Une seule table de mesures** (`shared/measures.ts`) : étage, porte, travée, trottoir, voiture, personne. Aucun modèle n'écrit ses propres cotes.
+2. **Des unités réelles partout** : mètre, kilogramme, seconde, kW et kWh, m³ par jour, km/h. Une case vaut 14 m.
+3. **Une seule horloge** pour la ville, la guerre et les trajets.
+4. **Une seule règle par action**, que ce soit le joueur ou un PNJ qui agit.
+5. **Tout ce qui se voit se contrôle** : un défaut corrigé laisse un test ou une capture de référence.
+6. **Les niveaux graphiques changent la finesse, jamais la forme ni la couleur.**
+
+## Les phases
+
+### Phase 0 : filet de sécurité (petite)
+- Reprendre un vrai dépôt git ; corriger les trois pannes Windows.
+- Trouver ce qui coûte cher dans un tick et revenir vers la cible.
+- Relance automatique après une erreur, `fsync`, port ouvert pendant le rattrapage.
+- ✅ Vérifier l'image Docker en vrai (fait, code corrigé compris).
+- *Fini quand* : tous les tests passent depuis VSCode ; un serveur tué en pleine partie repart seul, sous Windows comme sous Docker.
+
+### Phase 1 : règles communes (moyenne)
+- `measures.ts`, unités réelles, horloge unique de la guerre, une seule table d'armes.
+- Tests de géométrie : pièce flottante, pièces qui se croisent, porte trop basse, voiture plus longue que son garage.
+- Captures de référence des modèles, comparées à chaque changement.
+- *Fini quand* : la même guerre donne le même résultat à ×1 et à ×16.
+
+### Phase 2 : assemblage et modèles (grande)
+- Voitures d'abord, car ce sont elles qu'on voit le plus au sol. Puis façades sur une trame de 3,5 m (4 travées par case), angles, mitoyens, annexes accrochées au mur réel.
+- Règles de voisinage : hauteur et style selon le quartier et la population, pas de clone côte à côte.
+- Chargement de modèles glTF, avec versions simplifiées pour le loin.
+- Trois niveaux graphiques refaits, avec un budget de triangles chacun.
+- *Fini quand* : aucun défaut aux tests de géométrie ; 60 images/s en Faible sur une puce intégrée, 60 en Moyen et 30 en Ultra sur la Quadro P1000.
+
+### Phase 3 : animations (moyenne)
+- Vitesse de marche réelle (1,4 m/s), pattes liées à la distance, roues qui tournent, montée en voiture.
+- Mêmes gestes de loin et de près ; mouvements manquants ajoutés depuis Rocketbox.
+- *Fini quand* : un test mesure le glissement des pieds et des pattes, sous 2 %.
+
+### Phase 4 : physique (moyenne)
+- Moteur Rapier pour les chocs entre véhicules, les piétons, les corps qui tombent et les débris. La physique de la terre et des engins reste la nôtre.
+- Électricité en kW avec journée, nuit, pointe, batteries et capacité des lignes ; même logique pour l'eau.
+- *Fini quand* : un choc conserve la quantité de mouvement ; une ville solaire sans batterie s'éteint le soir.
+
+### Phase 5 : habitants (grande)
+- Événements locaux (lieu, portée, gravité) qui réveillent les témoins : fuir, aider, appeler, regarder, selon le caractère.
+- Souvenirs avec un lieu et une personne, lus au moment de décider : éviter une rue, se venger, remercier.
+- Projets sur plusieurs jours : économiser, ouvrir un commerce, préparer un délit, déménager.
+- *Fini quand* : devant le même accident, deux caractères opposés agissent différemment, et leur fiche dit pourquoi.
+
+### Phase 6 : équilibre (moyenne)
+- Circuit d'argent fermé : chaque euro versé sort d'une caisse. Puis retrait des plafonds un par un.
+- Logement et emploi limitent la population avant le plafond technique.
+- *Fini quand* : sur trois graines et 50 ans, Gini entre 0,25 et 0,50, moins de 12 % de logements vides, un maire battu sur trois.
+
+### Phase 7 : la vie au sol (grande)
+- Le joueur existe sur le serveur : position, argent, réputation.
+- Parler, acheter, entrer dans quelques lieux, emprunter ou voler une voiture ; témoins, police, prison.
+- *Fini quand* : un vol commis à pied se retrouve dans la mémoire d'un témoin et dans la presse.
+
+`view.ts` est découpé au fil des phases 2 et 3, jamais d'un seul coup.
+
+## Modélisation 3D : ce que Claude peut faire
+
+| Besoin | Possible | Comment |
+|---|---|---|
+| Bâtiments, mobilier, véhicules, engins | oui | code, ou Blender piloté par script |
+| Assemblage, cotes, versions simplifiées, export | oui | Blender par script, contrôle par rendu |
+| Adapter des mouvements capturés à nos corps | oui | `tools/pack` existe déjà |
+| Personnages et animaux réalistes sculptés | non | bibliothèques libres ou graphiste |
+| Mouvements réalistes créés de zéro | non | capture existante |
+| Textures photographiques | non | Poly Haven et ambientCG (CC0), déjà utilisés |
+
+### Ce qu'il manque
+1. **Blender**, installé officiellement. L'essai en module Python a été refusé par la protection de ce poste, et n'a pas été contourné.
+2. **Des bibliothèques libres** : Quaternius et Kenney (CC0), Poly Haven (CC0). Mixamo est possible, mais demande ton compte Adobe et interdit de redistribuer les fichiers bruts dans un dépôt public.
+3. **Playwright** dans le projet : les parcours navigateur le demandent et il n'est pas déclaré.
+
+## Remarques de jeu
+
+Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et souvent mesurée. ✅ corrigé, 🟡 en partie, ⬜ à faire.
+
+### Circulation et véhicules
+| N° | Remarque | Cause trouvée | État | Phase |
+|---|---|---|---|---|
+| 1 | Bouchons permanents, tout le monde suit le même trajet | Les conducteurs n'apprenaient les bouchons qu'une fois par jour ; en accéléré, les feux restaient à l'heure réelle | 🟡 bouchons relus toutes les 2 h, feux à la vitesse du jeu. Reste : changer de route en chemin, faire demi-tour | 5 |
+| 2 | Trop de voitures | Voiture sortie dès 126 m ; achat par personne, jamais par foyer | 🟡 une voiture par foyer sauf couple aisé qui travaille, marche et vélo d'abord : environ 40 % de trajets en voiture en moins. Reste : véhicules d'entreprise par métier, trottinettes | 5 |
+| 3 | Véhicules à gyrophare invisibles | Une équipe qui repart d'un endroit encombré n'était plus dessinée (cause probable, pas revue à l'écran) | 🟡 | 2 |
+| 4 | Gyrophares prioritaires | Existe aux carrefours, échoue dans un bouchon ; les rondes roulaient sirène allumée | 🟡 sirène réservée aux urgences. Reste : se ranger franchement | 5 |
+| 5 | La police règle la circulation si c'est coincé | Une patrouille vient, mais reste sur le trottoir à prendre des notes | ⬜ un agent au milieu du carrefour | 5 |
+| 6 | Voir quand un axe est trop petit | Le calque existe, rien ne le signale | ⬜ | 5 |
+| 7 | Véhicules qui coupent vers le parking (centre spatial) | L'entrée ne connaît que le portail et les places, pas l'allée dessinée | ⬜ | 2 |
+| 8 | Accélérations peu naturelles | 0 à 55 km/h en 0,4 s | 🟡 1,5 s ; freinage adouci. Reste : distances de freinage réelles | 4 |
+| 9 | Roues qui tournent à l'arrêt, voitures garées qui disparaissent | La voiture et le vélo d'une même personne partageaient un seul modèle | ✅ | - |
+| 10 | Casques de vélo abandonnés | Le casque restait affiché sans conducteur | ✅ | - |
+| 11 | Taille des vélos | Vérifiée : 1,76 m de long, juste pour un habitant de 1,75 m | ✅ rien à changer | - |
+| 12 | Voitures toutes ressemblantes | 8 carrosseries, dont 3 font 73 % du parc ; choix au hasard | ⬜ break, citadine, monospace, pick-up, sportive, selon revenu, famille et métier | 2 |
+| 13 | Routes bizarres des villes voisines | Grille fixe trop serrée, voies d'accès tracées sans règle, avenues qui s'arrêtent en pleine rue | ⬜ | 6 |
+
+### Habitants
+| N° | Remarque | Cause trouvée | État | Phase |
+|---|---|---|---|---|
+| 14 | Réponses toutes faites | Environ 25 mots-clés, puis une phrase tirée au sort. Avec un modèle local, la réponse est libre mais rien ne l'active par défaut | ⬜ réponses tirées des faits de la vie de l'habitant, puis modèle local simple à activer | 5 |
+| 15 | Les convaincre, porte-à-porte en campagne | Chaque échange donne +6 de confiance, insultes comprises | ⬜ arguments et promesses qui comptent, insultes qui coûtent | 5 |
+| 16 | Travail, loisirs, famille, courses, médecin pour tous | Vrai pour la plupart ; dans une ville avec hôpital mais sans cabinet, personne n'était soigné | 🟡 médecin corrigé. Reste : visites aux parents, 17 % sans emploi | 5 |
+| 17 | Piétons qui courent toujours | Marche réglée à 2,8 m/s, soit 10 km/h | ✅ 1,5 m/s, et l'allure ne change plus avec la vitesse du jeu | - |
+| 18 | Difficile de cliquer sur un habitant | Zone de 16 px visée aux pieds, la voiture voisine prenait le clic | 🟡 zone agrandie, priorité aux gens. Reste : nom au survol | 3 |
+| 19 | Partir à cause du bruit, de l'insécurité, de la pollution | Le code existe mais ses seuils ne sont jamais atteints : 3 à 4 départs en 60 jours, tous pour le travail | ⬜ seuils, vente, maisons abandonnées | 6 |
+| 20 | Exigences trop précoces (stade, bowling) | Pas dans les besoins, qui suivent la taille. Peut-être les cortèges « culture », possibles dès 110 habitants | ⬜ à confirmer avec toi | 6 |
+| 21 | Arriver pour un travail | Vrai en partie : les emplois vacants attirent | ⬜ à montrer : « vient pour un poste à… » | 6 |
+
+### Décisions et événements
+| N° | Remarque | Cause trouvée | État | Phase |
+|---|---|---|---|---|
+| 22 | Une usine accueillie doit arriver | Aucune décision de crise ne construit quoi que ce soit | ⬜ | 6 |
+| 23 | Décision impopulaire = manifestation | Les cortèges ne viennent que des promesses et de la confiance | ⬜ | 6 |
+| 24 | Corruption = enquête et presse | La chaîne marche, mais 0,08 % de risque par jour pour un pot-de-vin | ⬜ | 6 |
+| 25 | Démolitions proposées réellement faites | Aucun dossier n'en propose | ✅ les promoteurs déposent un dossier de démolition ; signé, les maisons tombent, les familles sont relogées et le chantier s’ouvre | - |
+| 26 | Séisme sans dégât | Une maison perdait au plus 85 points sur 100 : elle ne pouvait pas tomber | ✅ essai réel : 13 bâtiments écroulés, 37 victimes, secours appelés | - |
+| 27 | Inondation sans dégât, et les autres catastrophes | La crue s'arrêtait exprès à 2 points de vie. Tornade, ouragan et incendie détruisaient déjà | 🟡 une maison cède après plusieurs jours sous l'eau, une tempête peut abattre un bâtiment délabré. Reste : la crue touche encore peu de maisons | 6 |
+| 28 | Secours, curieux, hôpitaux chargés, aide des voisins | Secours pour les feux et accidents seulement | 🟡 appels pour les ensevelis. Reste : curieux, hôpital saturé, aide des villes | 5 |
+| 29 | Notification en haut de l'écran | Une ligne discrète, cachée dès qu'un panneau est ouvert | ✅ bandeau de 12 secondes, avec « Voir » | - |
+| 30 | Notification sur le bâtiment détruit | N'existe pas | ⬜ | 3 |
+| 31 | Élections en ×16 | Rien ne ralentissait : un jour dure 6 à 90 secondes | ✅ retour en ×1 la veille d'un vote, et pour une catastrophe ou une guerre chez soi, avec « Reprendre ×16 » | - |
+
+### Ville, énergie, nature
+| N° | Remarque | Cause trouvée | État | Phase |
+|---|---|---|---|---|
+| 32 | Obligé de commencer par des éoliennes | Charbon, solaire et gaz verrouillés par les savoirs | ✅ charbon, solaire et terminal gazier dès le départ. Reste une centrale à biomasse, à créer | 6 |
+| 33 | Quantités et zones d'action des centrales | Calculées, mais la production de chaque centrale n'est jamais envoyée | ⬜ | 4 |
+| 34 | Filtres peu visibles, sans couleurs propres | 9 services partagent le même vert ; fermer la fenêtre coupe le calque | ⬜ | 1 |
+| 35 | Éoliennes sans nuisance | Oubliées dans la table des nuisances et du bruit | ✅ bruit selon le vent, gêne à 5 cases. Reste : animaux | - |
+| 36 | Barrages sur ruisseaux et cascades | Le barrage exige un bord de lac ou de rivière large | ⬜ | 4 |
+| 37 | Villes qui stagnent, espaces vides | Plafond de 3 000 habitants pour toute la région, atteint en 6 à 8 ans : tout s'arrête ; la moindre coupure de courant gèle aussi la ville | ✅ plafond de 5 000 habitants, réglé sur la taille de la carte (2 800 à 8 000) ; une petite pénurie ralentit les chantiers sans tout figer ; les maires paient l’eau et le courant avant le reste ; l’administration ne coûte plus au carré de la population. Reste : les villages et champs vides autour | 6 |
+| 38 | Remplacer des maisons par des immeubles, expulsions | Un bâtiment grandit seul, mais ne remplace jamais ses voisins | ✅ outil « Densifier » (Zones), promoteurs sur dossier, maires voisins. Essayé dans un vrai navigateur. Reste : surligner les maisons visées et pas seulement le sol, et le même geste depuis la fiche d’une maison | 6 |
+| 39 | Bureaux | Pas de zone : seulement le dernier niveau du commerce | ⬜ quatrième zone | 6 |
+| 40 | Arbre de compétences sans fin | 28 techniques, puis des bonus de quelques % sans rien de neuf à voir | ⬜ | après 7 |
+| 41 | L'espace, les trains, les bateaux doivent rapporter | Trains et bateaux rapportent déjà ; dans l'espace, seule la base lunaire | ⬜ contrats de satellites, et « rapporté aujourd'hui » sur chaque site | 6 |
+| 42 | Végétation qui pousse et meurt | Simulé, mais un arbre vit 278 ans en moyenne | ⬜ | 6 |
+| 43 | Ballons qui rétrécissent | Pur décor, sans origine | ✅ lancés par la fête foraine seulement, ils quittent la région sans rétrécir | - |
+| 44 | Carte plus grande | 120, 160, 208 ou 256 cases au choix à la création. Le plafond d'habitants ne suit pas : elle serait plus vide | 🟡 le plafond d’habitants suit la taille de la carte. Reste : carte plus grande que 256 cases | 6 |
+
+### Image, modèles et téléphone
+| N° | Remarque | Cause trouvée | État | Phase |
+|---|---|---|---|---|
+| 45 | Image floue | Sous 24 images/s, le jeu descendait à 36 % des pixels et n'en revenait presque jamais | ✅ plus jamais sous la résolution de la page | - |
+| 46 | Ça rame en ×16 | Pour une seule maison, la page refaisait tout le relief, les routes et les murs ; elle conduisait aussi les voitures hors de vue | 🟡 6 → 9 à 11 images/s sur la Quadro P1000, pires blocages de 7,8 s à 0,8 s. **Encore insuffisant** : reste le calcul des passants et des voitures visibles | 2 |
+| 47 | Téléphone injouable | « Calques » sort de l'écran, date et rythme cachés, panneaux trop grands | ⬜ | 1 |
+| 48 | Gares trop petites | Train de 63 m, quai de 28 m | ⬜ | 2 |
+| 49 | Aéroport, port spatial, parkings à la bonne taille | Aéroport de 112 m ; stade : 80 places prévues, 4 dessinées | ⬜ | 2 |
+| 50 | Bâtiments, textures, animaux, plantes au même niveau | Aucune table de cotes commune | ⬜ | 1 et 2 |
+| 51 | Couches et routes mal calées sous les modèles | Même cause, plus le relief par paliers de 4,8 m | ⬜ | 2 |
+
+## Outils : ce qui est décidé
+
+- **Modèles** : par code dans le projet, sans Blender. Les autres logiciels ne servent que pour importer des bibliothèques libres (CC0). Blender sur l'autre PC reste possible par script, mais chaque aller-retour serait manuel : à garder pour ce que le code ne sait pas faire.
+- **Docker** : essais dans la WSL Debian, sous le nom `mandat-test`, sans toucher aux autres conteneurs.

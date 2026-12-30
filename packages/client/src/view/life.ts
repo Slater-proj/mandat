@@ -14,7 +14,6 @@ import {
   isHarbour,
   isMarvel,
   MAP,
-  MARVEL_KEYS,
   OLD_STANDS,
   OPEN_AIR,
   PACK,
@@ -87,18 +86,6 @@ const BAGS = ['#f0ece0', '#c8372f', '#5d8a56', '#d9a441', '#2f6fae', '#b9855a'],
   CASES = ['#4a3222', '#23252b', '#6b4526'],
   BLOOMS = ['#e0567a', '#f2c14e', '#ffffff', '#b06ac0'];
 /** What people come to see from the sky. */
-const SIGHTS = new Set([
-  'wheel',
-  'arch',
-  'glasshouse',
-  'reserve',
-  'lighthouse',
-  'memorial',
-  'stadium',
-  'fair',
-  'zoo',
-  ...MARVEL_KEYS,
-]);
 interface Fx {
   k: FxDTO['k'] | 'open' | 'flag';
   t: number;
@@ -1055,8 +1042,8 @@ export class Life {
     this.balloons(night);
   }
   /**
-   * Balloons take off beside the sights of a town, on calm fine days, drift with the wind and land in the country.
-   * No sight worth seeing, no balloon.
+   * Balloons are flown by the funfair, on calm fine days: filled on its lawn, they climb, drift with the wind and leave
+   * the region. None ever fades away under the eyes of the player.
    */
   private balloons(night: number) {
     const W = S.weather,
@@ -1065,23 +1052,22 @@ export class Life {
       dt = Math.min(0.2, Math.max(0, t - this.aloft));
     this.aloft = t;
     if (fine && this.flights.length < 5 && t > this.fly) {
-      this.fly = t + 25;
-      const sights = [...S.buildings.values()].filter((b) => SIGHTS.has(b.type) && !b.st && b.on),
+      this.fly = t + 60;
+      const sights = [...S.buildings.values()].filter((b) => b.type === 'fair' && !b.st && b.on),
         b = sights[Math.floor(Math.random() * sights.length)];
       if (b) this.flights.push({ x: b.x + b.n / 2, z: b.y + b.n + 0.3, up: 0, t: 0, id: b.id });
     }
     let n = 0;
     this.flights = this.flights.filter((f) => {
       f.t += dt;
-      // Fire on for the climb, then a long drift; bad weather or the evening brings everybody down.
-      const down = f.t > 150 || !fine;
-      if (f.t > 6) f.up += Math.max(-0.22, Math.min(0.26, ((down ? -1 : 8 + h1(f.id) * 4) - f.up) * 0.12)) * dt;
-      const v = 0.3 * Math.min(1, Math.max(0, f.up) / 1.5) * (0.4 + W.wind);
+      // Filled on the ground, then the climb and a long drift; bad weather sends everybody home faster.
+      if (f.t > 9) f.up += Math.min(0.26, (8 + h1(f.id) * 4 - f.up) * 0.12) * dt;
+      const v = (fine ? 0.3 : 1.2) * Math.min(1, f.up / 1.5) * (0.4 + W.wind);
       f.x += Math.cos(W.dir) * v * dt;
       f.z += Math.sin(W.dir) * v * dt;
       const y = Math.max(SEA, this.v.yAt(f.x, f.z)),
-        size = Math.min(1, f.t / 5, 1 + f.up * 1.2 + (down ? 0 : 1));
-      if (size <= 0.02 || f.x < -8 || f.z < -8 || f.x > MAP + 8 || f.z > MAP + 8) return false;
+        size = Math.min(1, f.t / 8);
+      if (f.x < -40 || f.z < -40 || f.x > MAP + 40 || f.z > MAP + 40) return false;
       f.y = f.y === undefined ? y : f.y + (y - f.y) * Math.min(1, dt * 0.4);
       this.put('balloon', n++, f.x, f.y + Math.max(0, f.up), f.z, f.id + t * 0.02, 1.15 * size);
       return true;

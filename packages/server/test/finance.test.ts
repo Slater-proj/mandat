@@ -14,7 +14,7 @@ beforeAll(() => {
   const { w } = withPlayer(42);
   run(w, 40);
   base = serialize(w);
-}, 60000);
+});
 const town = () => {
   const w = deserialize(base),
     c = w.cities[1];

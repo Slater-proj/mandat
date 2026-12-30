@@ -2,6 +2,7 @@
 
 import {
   CELLS,
+  crowdFor,
   cultureOf,
   cx,
   cy,
@@ -30,6 +31,7 @@ import { creedLine, creedsDaily } from './creeds.ts';
 import { crimeDaily, MAFIAS } from './crime.ts';
 import { crisesDaily } from './crises.ts';
 import { debateDaily } from './debate.ts';
+import { rebuildDaily } from './densify.ts';
 import { directorDaily } from './director.ts';
 import { marketDaily } from './economy.ts';
 import { wearDaily } from './evolve.ts';
@@ -140,6 +142,7 @@ export function createWorld(seed: number, side = 160, kind?: Landscape, virgin =
     r = w.rng,
     names = [...r.shuffle(NAMES.slice(0, 8)), ...NAMES.slice(8)];
   w.tick = 8 * TICKS_PER_HOUR; // the world wakes up at 8 am
+  w.opts.people = crowdFor(side);
   w.sites.forEach((s, i) => {
     const c = blankCity(w, i, i ? names[i] : 'Votre ville');
     c.founded = i > 0 && !virgin;
@@ -339,6 +342,8 @@ export function step(w: World, o: EngineOpts) {
   if (w.marches.length) riotTick(w);
   speechTick(w);
   legendsTick(w, () => w.players.some(o.online ?? (() => true)));
+  // Drivers hear about jams within two hours, not the day after.
+  if (w.tick % (TICKS_PER_HOUR * 2) === 0) w.roads.watch();
   if (w.tick % (TICKS_PER_HOUR * 3) === 0) {
     utilities(w);
     refreshLines(w);
@@ -376,6 +381,7 @@ const REGION: Job[] = [
     derelictDaily(w);
     wearDaily(w);
     renewalDaily(w);
+    for (const c of w.cities) if (c.founded) rebuildDaily(w, c);
     treatiesDaily(w);
     lootDaily(w);
   },

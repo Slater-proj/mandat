@@ -79,7 +79,7 @@ export function layNet(w: World, c: City, k: Net, on: boolean, r: Rect): Result 
 // --- Demolition -----------------------------------------------------------------------------
 const isPrivate = (w: World, b: Building) => !w.divine && !b.dead && BUILDINGS[b.type].cat === 'zone';
 /** Demolishes a building and deals with the people inside. Returns how many lost their home. */
-function wreck(w: World, c: City, b: Building): number {
+export function wreck(w: World, c: City, b: Building): number {
   const n = b.res.length;
   if (!w.divine)
     for (const id of b.res) {

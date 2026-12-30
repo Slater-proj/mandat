@@ -3,18 +3,16 @@
  * that stays slow gives something up, sharpness first, the look of the game last, and it gets it back once all is well.
  * Loading, a tab left in the background or an avalanche of work say nothing about the graphics card: they do not count.
  */
-export type Step = 'sharp' | 'look' | 'flat' | 'lean' | 'soft';
+export type Step = 'sharp' | 'look' | 'flat' | 'lean';
 /** What may be given up, in order. `ratio`: pixels of the screen per pixel of the page. `look`: 0 when the player chose. */
 export const giveUp = (ratio: number, look: number, shadows: boolean): Step[] => [
   ...Array<Step>(Math.max(0, Math.ceil((ratio - 1) * 2 - 1e-6))).fill('sharp'),
   ...Array<Step>(look).fill('look'),
   ...(shadows ? (['flat'] as Step[]) : []),
   'lean',
-  'soft',
-  'soft',
 ];
 const SLOW = 24,
-  GOOD = 44,
+  GOOD = 36,
   /** The town is being built, its files are on their way. */
   OPENING = 12e3,
   SETTLE = 3500,

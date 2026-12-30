@@ -112,9 +112,6 @@ type Need = readonly [CraftId, number];
 /** Level of a craft each building calls for. Not listed: open to the smallest village. */
 export const NEEDS: Partial<Record<BType, Need>> = {
   ...marvelNeeds(),
-  coal: ['energy', 1],
-  solar: ['energy', 1],
-  gasworks: ['energy', 1],
   hydro: ['energy', 2],
   biogas: ['energy', 2],
   gasplant: ['energy', 3],

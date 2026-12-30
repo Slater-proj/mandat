@@ -24,10 +24,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
   /** What the window says, in the language of the computer. */
   t = (fr, en) => (french ? fr : en);
 
-const alive = () =>
+/** Does it answer? With `ready`, has it also lived through the time it spent stopped? */
+const alive = (ready = false) =>
   fetch(`${url}/healthz`, { signal: AbortSignal.timeout(1500) })
     .then((r) => r.json())
-    .then((j) => j.ok === true)
+    .then((j) => j.ok === true && (!ready || j.ready !== false))
     .catch(() => false);
 const npm = (...args) =>
   execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, {
@@ -106,7 +107,7 @@ process.env.DATA_DIR ||= path.join(root, 'data');
 if (portable) process.env.WEB_DIR ||= path.join(root, 'web');
 // The server lives in this very process: Ctrl+C or closing the window reaches it directly, and it saves.
 await import(pathToFileURL(entry).href);
-for (let i = 0; i < 100 && !(await alive()); i++) await new Promise((r) => setTimeout(r, 200));
+for (let i = 0; i < 100 && !(await alive(true)); i++) await new Promise((r) => setTimeout(r, 200));
 
 const near = Object.values(os.networkInterfaces())
   .flat()

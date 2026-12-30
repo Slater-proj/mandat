@@ -50,8 +50,8 @@ describe('keeping the picture smooth', () => {
     expect(e.depth).toBe(now);
   });
   it('touches the look of the game after its sharpness, and never against the player', () => {
-    expect(giveUp(2, 2, true)).toEqual(['sharp', 'sharp', 'look', 'look', 'flat', 'lean', 'soft', 'soft']);
-    expect(giveUp(1, 0, false)).toEqual(['lean', 'soft', 'soft']);
+    expect(giveUp(2, 2, true)).toEqual(['sharp', 'sharp', 'look', 'look', 'flat', 'lean']);
+    expect(giveUp(1, 0, false)).toEqual(['lean']);
   });
 });
 describe('graphics cards', () => {

@@ -163,7 +163,7 @@ describe('engins', () => {
     expect(b).toBeGreaterThan(c);
     expect(c).toBeGreaterThan(0);
     expect(passes(true)[2]).toBeGreaterThan(c * 1.1);
-  }, 20000);
+  });
   it('on a beau appuyer, l’engin repose sur son godet : il ne se cabre pas et ne se couche pas', () => {
     const slope = (x: number) => 2 + (x - 6) * 0.2;
     for (const ground of [() => 2, slope])
@@ -181,7 +181,7 @@ describe('engins', () => {
           }
         expect(v.over).toBe(false);
       }
-  }, 20000);
+  });
   it('la charrue ameublit, la faucheuse coupe l’herbe', () => {
     for (const h of ['plough', 'mower'] as const) {
       const s = site(),

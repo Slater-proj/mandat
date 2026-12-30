@@ -59,14 +59,16 @@ export function harm(w: World, a: Agent, v: number, why: string, cause: string) 
   return false;
 }
 /** The building falls down. People inside are hurt, sometimes killed. */
-export function collapse(w: World, b: Building, why: string, loud = true) {
+export function collapse(w: World, b: Building, why: string, loud = true): { hurt: number; dead: number } {
   let hurt = 0,
-    dead = 0;
+    dead = 0,
+    under: Agent | undefined;
   for (const id of new Set([...b.res, ...b.work])) {
     const a = w.agents.get(id);
     if (!a || a.at !== b.id) continue;
     hurt++;
     if (harm(w, a, w.rng.range(20, 95), 'Le bâtiment s’est écroulé sur nous', 'effondrement')) dead++;
+    else under ??= a;
   }
   if (loud) {
     const toll = hurt
@@ -78,9 +80,13 @@ export function collapse(w: World, b: Building, why: string, loud = true) {
   // Struck by the sky, the water or the ground, a public building is rebuilt with the help of the whole country.
   if (NATURAL.test(why)) claim(w.cities[b.city], b);
   w.wreck(b);
+  // Somebody has to be pulled out. The call is for the street: the building is no longer there to answer.
+  if (under) call(w, w.cities[b.city], 'trapped', { i: b.road, who: under });
+  if (hurt > 1 && under) call(w, w.cities[b.city], 'malaise', { i: b.road, who: under });
+  return { hurt, dead };
 }
 /** Causes the State recognises as a natural disaster. */
-const NATURAL = /crue|secousse|tornade|ouragan|eaux/;
+const NATURAL = /crue|secousse|tempête|tornade|ouragan|eaux/;
 
 // --- Emergency crews ---------------------------------------------------------------------
 const crewAt = (c: Crew) => idx(clamp(Math.round(c.x), 0, MAP - 1), clamp(Math.round(c.y), 0, MAP - 1));
@@ -323,31 +329,45 @@ export function floodHourly(w: World) {
   const level = Math.floor(w.flood + 0.25);
   if (level !== before) spreadWater(w, level);
   if (!w.flooded.size) return;
+  for (const b of soaked(w)) {
+    if (b.dead) continue;
+    // A cellar under water, then the ground floor: a house stands two or three days of it, a neglected one much less.
+    b.hp -= w.rng.range(0.4, 1.6) * Math.max(1, w.flood);
+    w.dirtyBuildings.add(b.id);
+    if (b.hp > 0) continue;
+    if (b.type === 'hall') b.hp = 2;
+    else collapse(w, b, 'emporté par la crue');
+  }
+}
+/** Buildings with their feet in the water, each of them once. Ports and dams are made for it. */
+function soaked(w: World): Building[] {
+  const l = new Set<Building>();
   for (const i of w.flooded) {
     const b = w.buildings.get(w.at[i]);
-    if (!b || b.dead) continue;
-    b.hp -= w.rng.range(0, 1.6);
-    if (b.hp <= 0 && b.type !== 'hall') collapse(w, b, 'emporté par la crue');
-    else b.hp = Math.max(2, b.hp);
+    if (b && !BUILDINGS[b.type].shore) l.add(b);
   }
+  return [...l];
 }
 /** Water settles at a new level: warns the cities that get their feet wet. */
 export function spreadWater(w: World, level: number) {
   const before = w.flooded.size;
   w.flooded = reached(w.height, w.wall, level);
   if (before || !w.flooded.size) return;
-  const hit = new Map<number, number>();
-  for (const i of w.flooded) {
-    const b = w.buildings.get(w.at[i]);
-    if (!b) continue;
-    hit.set(b.city, (hit.get(b.city) ?? 0) + 1);
+  const hit = new Map<number, Building[]>();
+  for (const b of soaked(w)) {
+    hit.set(b.city, [...(hit.get(b.city) ?? []), b]);
     for (const id of b.res) {
       const a = w.agents.get(id);
       if (a) remember(w, a, 'L’eau est montée jusque dans le salon', -20);
     }
   }
-  for (const [city, n] of hit)
-    w.say(city, 'weather', `Inondation à ${w.cities[city].name} : ${n} bâtiments les pieds dans l’eau`, { big: true });
+  for (const [city, l] of hit)
+    w.say(
+      city,
+      'weather',
+      `Inondation à ${w.cities[city].name} : ${l.length} bâtiment${l.length > 1 ? 's' : ''} les pieds dans l’eau`,
+      { big: true, x: l[0].x, y: l[0].y },
+    );
 }
 
 // --- Sky and earth --------------------------------------------------------------------------
@@ -358,18 +378,26 @@ export function storm(w: World) {
   if (!list.length || !w.opts.quakes) return;
   snap(w);
   const hit = r.pick(list),
-    c = w.cities[hit.city];
+    c = w.cities[hit.city],
+    lost: Building[] = [];
   let n = 0;
   for (const b of list)
     if (Math.hypot(b.x - hit.x, b.y - hit.y) < 5 && r.chance(0.3)) {
       n++;
-      b.hp = Math.max(12, b.hp - r.range(5, 35));
+      // A roof in good order holds; what nobody has looked after for years does not.
+      b.hp -= r.range(5, 35);
       w.dirtyBuildings.add(b.id);
+      if (b.hp <= 0 && b.type !== 'hall') {
+        lost.push(b);
+        continue;
+      }
+      b.hp = Math.max(4, b.hp);
       for (const id of b.res) {
         const a = w.agents.get(id);
         if (a) remember(w, a, 'La tempête a frappé la maison', -14);
       }
     }
+  for (const b of lost) collapse(w, b, 'emporté par la tempête');
   const cost = n * 150;
   c.money -= cost;
   if (n)
@@ -403,7 +431,14 @@ export function lightning(w: World) {
   if (b && w.rng.chance(0.25 * w.opts.fires)) ignite(w, b);
   else if (w.dry > 25 && w.rng.chance(0.2 * w.opts.fires) && igniteTree(w, i)) alarm(w, i);
 }
-export function quake(w: World, x = w.rng.int(20, MAP - 20), y = w.rng.int(20, MAP - 20), power = w.rng.range(0.5, 1)) {
+/** Where the ground gives way: more often than not under the valleys where people settled. */
+function fault(w: World): [number, number] {
+  const c = w.rng.chance(0.6) ? w.rng.pick(w.cities.filter((q) => q.founded)) : undefined,
+    near = (v: number) => clamp(v + w.rng.int(-14, 14), 4, MAP - 5);
+  return c ? [near(c.x), near(c.y)] : [w.rng.int(20, MAP - 20), w.rng.int(20, MAP - 20)];
+}
+export function quake(w: World, x?: number, y?: number, power = w.rng.range(0.5, 1)) {
+  if (x === undefined || y === undefined) [x, y] = fault(w);
   const reach = 14 + power * 16,
     fell: Building[] = [];
   w.fx.push({ k: 'quake', x, y, r: reach });
@@ -411,7 +446,7 @@ export function quake(w: World, x = w.rng.int(20, MAP - 20), y = w.rng.int(20, M
     const d = Math.hypot(b.x - x, b.y - y);
     if (d > reach) continue;
     // Tall and neglected buildings suffer most.
-    const v = power * (1 - d / reach) * w.rng.range(10, 95) * (0.7 + b.lv * 0.2) * (b.dead ? 1.6 : 1);
+    const v = power * (1 - d / reach) * w.rng.range(10, 170) * (0.7 + b.lv * 0.2) * (b.dead ? 1.6 : 1);
     b.hp -= v;
     w.dirtyBuildings.add(b.id);
     if (b.hp <= 0 && b.type !== 'hall') fell.push(b);
@@ -421,17 +456,26 @@ export function quake(w: World, x = w.rng.int(20, MAP - 20), y = w.rng.int(20, M
     }
   }
   const c = cityNear(w, x, y);
+  let hurt = 0,
+    dead = 0;
+  for (const b of fell)
+    if (w.buildings.has(b.id)) {
+      const t = collapse(w, b, 'écroulé dans la secousse', false);
+      hurt += t.hurt;
+      dead += t.dead;
+    }
+  const s = (n: number) => (n > 1 ? 's' : ''),
+    toll = hurt ? `, ${hurt} victime${s(hurt)}${dead ? ` dont ${dead} mort${s(dead)}` : ''}` : '';
   w.say(
     c.id,
     'weather',
-    `Séisme près de ${c.name} : ${fell.length ? `${fell.length} bâtiment${fell.length > 1 ? 's' : ''} écroulé${fell.length > 1 ? 's' : ''}` : 'plus de peur que de mal'}`,
+    `Séisme près de ${c.name} : ${fell.length ? `${fell.length} bâtiment${s(fell.length)} écroulé${s(fell.length)}${toll}` : 'plus de peur que de mal'}`,
     {
       x,
       y,
       big: true,
     },
   );
-  for (const b of fell) if (w.buildings.has(b.id)) collapse(w, b, 'écroulé dans la secousse', false);
   for (const a of w.agents.values()) {
     const h = w.buildings.get(a.home);
     if (h && Math.hypot(h.x - x, h.y - y) < reach) remember(w, a, 'La terre a tremblé', -16);

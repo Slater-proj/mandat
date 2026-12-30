@@ -60,6 +60,7 @@ import { DebateStage } from './civic.tsx';
 import { Command } from './command.tsx';
 import { Glory } from './crafts.tsx';
 import { LorrySheet } from './haulers.tsx';
+import { Headline } from './headline.tsx';
 import { BICO } from './icons.ts';
 import { Login } from './lobby.tsx';
 import { Arrival, MainMenu, setMenu } from './menu.tsx';
@@ -257,6 +258,13 @@ const CATS: Cat[] = [
         icon: I.Factory,
         cost: `${COST.zone} €`,
         desc: 'Beaucoup d’emplois, et de la pollution. À éloigner des maisons.',
+      },
+      {
+        t: { k: 'densify' },
+        name: 'Densifier',
+        icon: I.Building2,
+        cost: 'moitié des rachats',
+        desc: 'Glissez sur des petites maisons : des immeubles les remplacent. Les familles sont rachetées et relogées s’il reste des logements libres. Les promoteurs paient l’autre moitié.',
       },
       {
         t: { k: 'zone', zone: 0 },
@@ -759,7 +767,7 @@ function Steps() {
   for (let i = 0; i < S.zone.length; i++) if (S.zone[i] && S.owner[i] === c.id + 1) z[S.zone[i]]++;
   const l: [boolean, string][] = [
       [c.linked, 'Tracez une avenue de la mairie jusqu’au bord de la carte'],
-      [c.power[0] > 0, 'Installez une éolienne le long d’une route'],
+      [c.power[0] > 0, 'Construisez une centrale le long d’une route : éolienne, charbon ou solaire'],
       [c.water[0] > 0, 'Ajoutez une station de pompage'],
       [z[1] > 5, 'Zonez de l’habitat au bord des rues'],
       [z[2] + z[3] > 3, 'Zonez commerces et ateliers pour l’emploi'],
@@ -1020,6 +1028,7 @@ export function App({ view }: { view: View }) {
         <LayerButton />
       </Nav>
       <Steps />
+      <Headline view={view} />
       <Ticker view={view} />
       <Build view={view} />
       <Command view={view} />

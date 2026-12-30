@@ -220,13 +220,15 @@ export function decide(w: World, a: Agent) {
     if (b) {
       // Everyone keeps the hours of their trade, give or take an hour.
       const start = SHIFTS[a.shift] + (a.id % 3) * 0.5 - 0.5,
-        off = a.shift !== 'night' && resting(a, b, cal.day, rest);
+        off = a.shift !== 'night' && resting(a, b, cal.day, rest),
+        // Half an hour to sweep up once the shutters are down, and home.
+        shut = b.type === 'com' && a.shift !== 'night' ? (hoursOf(b, rest)?.[1] ?? 48) + 0.5 : 48;
       if (!off && h >= start - 1 && h <= start + 3)
         offer(
           'work',
           72 + a.tr.con * 0.35 - (n.health < 30 ? 60 : 0) - (c.boost < -20 ? 10 : 0),
           workplace(w, a, b),
-          clamp(start + 8.5 - h, 4, 9),
+          Math.min(clamp(start + 8.5 - h, 4, 9), Math.max(1, shut - h)),
         );
     }
   }
@@ -344,7 +346,8 @@ export function decide(w: World, a: Agent) {
       if (place) offer('social', (gap(n.social) * (0.5 + a.tr.soc * 0.008) + 6) * curfew * late, place, r.range(1, 3));
     }
     if (n.health < 60) {
-      const k = nearest(w, a, w.of(a.city, 'clinic'));
+      // Many a town has a hospital and no surgery.
+      const k = nearest(w, a, w.of(a.city, 'clinic')) ?? nearest(w, a, w.of(a.city, 'hospital'));
       if (k) offer('clinic', gap(n.health) * 1.5 + 20, k, 1.5);
     }
     if (
@@ -559,6 +562,9 @@ function family(w: World, a: Agent, act: Act, place: Building | null): Agent[] {
     return k && k.home === a.home && k.at === a.at && w.age(k) < LITTLE && k.act !== 'sleep' ? [k] : [];
   });
 }
+/** Cells beyond which a driver takes the car: with something or somebody to carry, and with empty hands. */
+const NEXT_DOOR = 9,
+  A_WALK = 18;
 /** Starts the trip (car, bus or on foot), then the activity. */
 export function go(w: World, a: Agent, act: Act, place: Building | null, hours: number, fromCell = -1) {
   // The beach is no building: people leave the road at its closest street, and come back to it.
@@ -593,17 +599,21 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         bus = !!line || (w.cover.transit[from] > 0 && w.cover.transit[to] > 0),
         // Clean-air districts turn old engines away at either end of the trip.
         shut = local(w, from, 'lowEmission') || local(w, to, 'lowEmission');
+      const fair = fairWeather(w, c),
+        moto = rides(a, age),
+        cyclist = cycles(a, age),
+        // Nobody starts a car for the next street, except with children, shopping, bad legs or bad weather.
+        afar = kids.length || h || age > 68 || !fair ? NEXT_DOOR : A_WALK;
       const wantCar =
         a.car &&
-        len > 9 &&
+        len > afar &&
         age >= ADULT &&
+        // Whoever likes cycling does, car or not.
+        !(cyclist && fair && !kids.length && len < 26 && w.rng.chance(0.6)) &&
         !((shut || c.policies.includes('lowEmission')) && w.rng.chance(0.5)) &&
         !(c.smog && c.policies.includes('altTraffic') && (a.id + w.day) % 2);
       // Bumper to bumper, or with nowhere to stop at the other end, the bus looks better.
-      const hard = Math.min(0.35, jam * 0.14) + (place && (w.seek.get(place.id) ?? 0) > 2 ? 0.15 : 0),
-        fair = fairWeather(w, c),
-        moto = rides(a, age),
-        cyclist = cycles(a, age);
+      const hard = Math.min(0.35, jam * 0.14) + (place && (w.seek.get(place.id) ?? 0) > 2 ? 0.15 : 0);
       const own = w.rides.get(a.id),
         away = fromCell < 0 && a.at !== a.home;
       let m: TripMode = away

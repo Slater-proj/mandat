@@ -23,9 +23,15 @@ describe('trips on show', () => {
     const all = new Map();
     J.depart(all, trip(1, 0, line(40, 46)));
     for (let k = 0; k < 40; k++) J.advance(all, 0.1);
-    // Four seconds on foot: about one cell, twelve metres.
-    expect(all.get(1).e).toBeGreaterThan(0.7);
-    expect(all.get(1).e).toBeLessThan(1.4);
+    // Four seconds on foot, less the time to get out of the door: five or six metres, less than half a cell.
+    expect((all.get(1).e * 14) / 4).toBeGreaterThan(1.1);
+    expect((all.get(1).e * 14) / 4).toBeLessThan(1.8);
+  });
+  it('are only driven where the player looks', () => {
+    const j = J.journey(trip(1, 1, line(40, 60)));
+    expect(J.crosses(j, 50, 44, 5)).toBe(true);
+    expect(J.crosses(j, 50, 60, 5)).toBe(false);
+    expect(J.crosses(j, 90, 40, 5)).toBe(false);
   });
   it('a whole factory leaves one by one, and is empty before long', () => {
     const all = new Map();
@@ -52,7 +58,7 @@ describe('trips on show', () => {
     J.depart(all, trip(1, 0, line(44, 40)));
     let was = all.get(1).e,
       leg = all.get(1);
-    for (let k = 0; k < 600 && all.get(1); k++) {
+    for (let k = 0; k < 1200 && all.get(1); k++) {
       J.advance(all, 0.1);
       const j = all.get(1);
       if (!j) break;
@@ -103,7 +109,7 @@ describe('hand in hand', () => {
       }
     }
     expect(together).toBeGreaterThan(30);
-    for (let i = 0; i < 40; i++) J.advance(all, 0.5);
+    for (let i = 0; i < 200; i++) J.advance(all, 0.5);
     expect(all.size).toBe(0);
   });
 });

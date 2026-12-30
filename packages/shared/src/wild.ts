@@ -467,11 +467,11 @@ export const OPTIONS = {
   people: {
     group: 'Habitants',
     name: 'Population maximale',
-    max: 5000,
-    base: 3000,
+    max: 8000,
+    base: 5000,
     min: 300,
     step: 100,
-    desc: 'Pour toute la région. Plus haut demande un serveur plus solide.',
+    desc: 'Pour toute la région. Une région neuve la règle selon la taille de sa carte. Plus haut demande un serveur plus solide.',
   },
   rivals: {
     group: 'Villes',
@@ -541,4 +541,7 @@ export const OPTIONS = {
 export type OptionKey = keyof typeof OPTIONS;
 export type Options = Record<OptionKey, number>;
 export const OPTION_KEYS = Object.keys(OPTIONS) as OptionKey[];
+/** How many people a region of this size is made for: a larger map is not an emptier one. */
+export const crowdFor = (side: number) =>
+  Math.min(OPTIONS.people.max, Math.round((OPTIONS.people.base * side * side) / 160 ** 2 / 100) * 100);
 export const defaultOptions = () => Object.fromEntries(OPTION_KEYS.map((k) => [k, OPTIONS[k].base])) as Options;

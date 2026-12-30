@@ -24,7 +24,7 @@ beforeAll(() => {
   const { w } = withPlayer(42);
   run(w, 70);
   base = serialize(w);
-}, 60000);
+});
 /** Two cities face to face, with bases placed from the start. */
 function front(mine: number, theirs: number) {
   const w = deserialize(base),
@@ -94,7 +94,8 @@ describe('war', () => {
     while (atWar(w, 0) && d++ < 70) run(w, 1);
     expect(d).toBeGreaterThan(3);
     expect(d).toBeLessThan(65);
-    expect(w.news.filter((n) => n.kind === 'war').at(-1)?.text).toContain(`${a.name} l’emporte`);
+    // Foreign powers make war news of their own.
+    expect(w.news.some((n) => n.kind === 'war' && n.text.includes(`${a.name} l’emporte`))).toBe(true);
     expect(w.of(1, 'hall')).toHaveLength(1);
     expect(b.truce).toBeGreaterThan(w.day);
     healthy(w);

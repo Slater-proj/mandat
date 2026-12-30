@@ -50,6 +50,7 @@ import {
   type CultureId,
   calendar,
   craftLevel,
+  crowdFor,
   cultureOf,
   cx,
   cy,
@@ -1668,7 +1669,7 @@ export function outingsOf(w: World): Outings {
 }
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 22,
+    v: 23,
     side: w.side,
     tick: w.tick,
     seed: w.seed,
@@ -1838,7 +1839,8 @@ export function deserialize(json: string): World {
   d.pilots ??= {};
   // Newsrooms came a little later still.
   for (const c of d.cities) c.press ??= newPress();
-  if (d.v !== 22) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 22) migrate22(d);
+  if (d.v !== 23) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -1956,6 +1958,11 @@ function migrate19(d: Save) {
 function migrate18(d: Save) {
   d.v = 19;
   d.docks = [];
+}
+/** v22 to v23: regions left at the old ceiling of 3 000 people get the one their map deserves. A chosen figure stays. */
+function migrate22(d: Save) {
+  if (d.opts?.people === 3000) d.opts.people = crowdFor(d.side ?? 160);
+  d.v = 23;
 }
 /** v17 (1.4) to v18 (1.5): people go home with what they came with. Cars were the only thing left outside until then. */
 function migrate17(d: Save) {

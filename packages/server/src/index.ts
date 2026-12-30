@@ -13,17 +13,28 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.resolve(CONFIG.web || path.join(here, '../../client/dist'));
 LIMITS.maxAgents = CONFIG.maxAgents;
 const game = new Game();
+/** Settled once the time spent stopped has been lived: only then do players come in. */
+let ready = false,
+  open: () => void = () => {};
+const opened = new Promise<void>((r) => {
+  open = r;
+});
 
 const server = webServer({
   web: WEB,
   tickets: game.tickets,
-  health: () => ({ ok: true, jour: game.world?.day ?? 0, citizens: game.world?.agents.size ?? 0 }),
-  card: () => ({
-    side: game.world?.side ?? 160,
-    name: game.world?.title ?? '',
-    year: game.world?.cal.year ?? 0,
-    pop: game.world?.agents.size ?? 0,
+  health: () => ({
+    ok: true,
+    ready,
+    done: game.done,
+    jour: game.world?.day ?? 0,
+    citizens: game.world?.agents.size ?? 0,
   }),
+  // The page is built for the size of the map: it waits for the world rather than guess.
+  card: async () => {
+    if (!game.world) await opened;
+    return { side: game.world.side, name: game.world.title, year: game.world.cal.year, pop: game.world.agents.size };
+  },
   world: () => store.pack(game.world),
   replace: (b) => game.replace(b),
 });
@@ -38,7 +49,14 @@ wss.on('connection', (ws, req) => {
     ws.close(1013);
     return;
   }
-  game.connect(ws, visitor(req, CONFIG.proxies));
+  const ip = visitor(req, CONFIG.proxies);
+  if (ready) return game.connect(ws, ip);
+  // The door is open while the town catches up: whoever knocks is heard as soon as it is done.
+  ws.pause();
+  opened.then(() => {
+    game.connect(ws, ip);
+    ws.resume();
+  });
 });
 
 let stopping = false;
@@ -63,10 +81,20 @@ server.on('error', (e: NodeJS.ErrnoException) => {
   process.exit(1);
 });
 
+game.fatal = (e) => {
+  if (stopping) return;
+  stopping = true;
+  log('ARRÊT : la simulation ne se remet pas de cette erreur. La dernière bonne sauvegarde est intacte.', e);
+  // Another start is worth trying: Docker does it alone, mandat.bat on this code.
+  setTimeout(() => process.exit(75), 150);
+};
+await new Promise<void>((r) => server.listen(CONFIG.port, CONFIG.host, r));
 await game.init();
+ready = true;
+open();
 game.console = (line) => run(game, line, stop);
 adminServer(game, stop);
-server.listen(CONFIG.port, CONFIG.host, () => log(`MANDAT est ouvert sur http://localhost:${CONFIG.port}`));
+log(`MANDAT est ouvert sur http://localhost:${CONFIG.port}`);
 if (process.stdin.isTTY)
   readline
     .createInterface({ input: process.stdin })

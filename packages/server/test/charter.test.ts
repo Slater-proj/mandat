@@ -204,7 +204,7 @@ describe('articles de la charte', () => {
   });
 });
 describe('effets des articles sur la ville', () => {
-  it('la règle d’or garde deux jours de dépenses, sauf pour l’eau et l’énergie', () => {
+  it('la règle d’or garde deux jours de dépenses, sauf pour l’eau, l’énergie, les services et la sécurité', () => {
     const { w, c } = start();
     write(w, c, 'golden');
     c.expense = { Services: 5000 };
@@ -223,7 +223,9 @@ describe('effets des articles sur la ville', () => {
         }
         return [...seen].join(' | ');
       };
-    expect(tries('clinic')).toContain('Règle d’or');
+    expect(tries('culture')).toContain('Règle d’or');
+    expect(tries('clinic')).toBe('ok');
+    expect(tries('police')).toBe('ok');
     expect(tries('wind')).toBe('ok');
   });
   it('les armes : milices, casernes, prix et guerre suivent la charte', () => {

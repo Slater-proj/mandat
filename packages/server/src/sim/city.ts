@@ -105,6 +105,8 @@ interface Flow {
 }
 /** What a windmill yields right now, as a share of its rated power. */
 export const gust = (w: World) => 0.55 + w.weather.wind * 0.8;
+/** The same on an average day. */
+export const CALM = 0.85;
 /** What a broken pipe or cable nearby deprives a building of. Hospitals, fire stations and barracks have their own generator. */
 function cutOff(b: Building, l: Call[]): string {
   const d = BUILDINGS[b.type];
@@ -336,6 +338,19 @@ export function supplyLayer(w: World, k: Net): Uint8Array {
   }
   return l;
 }
+/**
+ * Savings needed before buying a car. One is enough for most households: the second is for couples who both work and can
+ * afford it, and grown-up children wait until they have a home of their own.
+ */
+function carPrice(w: World, a: Agent): number {
+  const had = (id: number) => {
+      const q = w.agents.get(id);
+      return !!q?.car && q.home === a.home;
+    },
+    mate = w.agents.get(a.partner);
+  if (mate && had(a.partner)) return a.job && mate.job ? 14000 : Infinity;
+  return a.parents.some(had) ? 9000 : 3800;
+}
 /** Reasons a building gives when it goes without. */
 const LACKS: Record<Net, RegExp> = { power: /lectri|courant/i, water: /eau/i, gas: /gaz/i };
 
@@ -490,7 +505,7 @@ export function population(w: World, c: City) {
         a.money = -400;
         if (r.chance(0.03)) remember(w, a, 'Fins de mois impossibles', -12);
       }
-      if (!a.car && a.money > 3800 && r.chance(0.06 + (a.op[0] < 0 ? 0.05 : 0))) {
+      if (!a.car && a.money > carPrice(w, a) && r.chance(0.06 + (a.op[0] < 0 ? 0.05 : 0))) {
         a.money -= 3200;
         a.car = true;
         remember(w, a, 'A acheté sa première voiture', 12);
@@ -1072,6 +1087,12 @@ export function attractiveness(c: City) {
   );
 }
 
+/** Share of the current and water asked for that the town can provide on an average day, whichever is scarcer. */
+export function supplied(w: World, c: City): number {
+  let wind = 0;
+  for (const b of w.of(c.id, 'wind')) if (b.on) wind += BUILDINGS.wind.power * (CALM - gust(w));
+  return Math.min((c.power[0] + wind) / Math.max(1, c.power[1]), c.water[0] / Math.max(1, c.water[1]));
+}
 /** What the town hears about a large site: middling, then big. */
 const PLOT_NAMES = [
   ['un domaine', 'un grand ensemble'],
@@ -1091,9 +1112,22 @@ function growth(w: World, c: City) {
     }
   const kept = staked(w, c),
     T = ['res', 'com', 'ind'] as const;
-  const okPower = c.power[0] > c.power[1] && c.water[0] > c.water[1];
+  // Short of current or water, sites open more rarely; far too short, none does.
+  const open = clamp((supplied(w, c) - 0.85) / 0.15, 0, 1);
+  if (open < 1 && c.player && c.pop > 40 && Math.max(...c.demand) > 5 && (c.cool.dry ?? 0) <= w.day) {
+    c.cool.dry = w.day + 6;
+    const dry = c.water[0] / Math.max(1, c.water[1]) < c.power[0] / Math.max(1, c.power[1]);
+    w.say(
+      c.id,
+      'city',
+      dry
+        ? `Les chantiers attendent : l’eau manque à ${c.name}`
+        : `Les chantiers attendent : le courant manque à ${c.name}`,
+      { x: c.x, y: c.y },
+    );
+  }
   for (let z = 0; z < 3; z++) {
-    if (c.demand[z] <= 0 || !okPower) continue;
+    if (c.demand[z] <= 0 || !w.rng.chance(open)) continue;
     let n = 1 + Math.floor((c.demand[z] / 100) * (3 + c.pop / 70)) + (c.pop < 40 && z === 0 ? 2 : 0);
     if (z === 2 && c.policies.includes('freeZone')) n++;
     // Builders go where their property is safe.
@@ -1207,7 +1241,7 @@ function growth(w: World, c: City) {
 }
 /** Hard limit of the machine (MAX_AGENTS), softened by the world option. */
 export const limit = (w: World) => Math.min(w.opts.people, Math.max(LIMITS.maxAgents, 0));
-export const LIMITS = { maxAgents: 3000 };
+export const LIMITS = { maxAgents: 8000 };
 function migration(w: World, c: City) {
   const free = c.cap - c.pop,
     att = attractiveness(c),
@@ -1261,6 +1295,16 @@ export function family(w: World, c: City): Agent[] {
   }
   return fam;
 }
+
+/**
+ * Running the town hall and helping those in need. Each newcomer costs a little more than the last up to a real town;
+ * beyond, a large administration runs at a steady price, or no town would ever outgrow its own offices.
+ */
+export const paperwork = (pop: number) => {
+  const p = Math.min(pop, BUREAU);
+  return pop * 3.5 + 0.0045 * (p * p + (pop - p) * 2 * BUREAU);
+};
+const BUREAU = 900;
 
 /** What a tax really brings in. */
 const due = (base: number, rate: number) => ((base * rate) / 100) * (1 - evaded(rate));
@@ -1365,7 +1409,7 @@ function budget(w: World, c: City, sales: number, special: number) {
   if (c.tech.cost) exp.Laboratoires = c.tech.cost;
   if (c.greens.cost) exp['Parcs et jardins'] = c.greens.cost;
   if (c.game.cost) (c.game.cost > 0 ? exp : inc)['Gardes, chasse et troupeaux'] = Math.abs(c.game.cost);
-  exp['Administration et aides'] = (c.pop * 3.5 + c.pop * c.pop * 0.0045) * (talent(w, c, 'ledger') ? 0.9 : 1);
+  exp['Administration et aides'] = paperwork(c.pop) * (talent(w, c, 'ledger') ? 0.9 : 1);
   if (c.money > 0 && talent(w, c, 'yield')) inc.Placements = Math.min(600, Math.max(0, c.money - owed(c)) * 0.004);
   const pol = c.policies.reduce((s, p) => s + lawCost(p, !!holding(c, p)) * c.pop, 0);
   if (pol) exp.Ordonnances = pol;

@@ -108,7 +108,7 @@ export function plotAt(w: World, c: City, i: number, n: number, taken: (i: numbe
   return best;
 }
 /** Would this plot shut a neighbour, or waiting land, away from every street? */
-function locks(w: World, c: City, x: number, y: number, n: number): boolean {
+export function locks(w: World, c: City, x: number, y: number, n: number): boolean {
   const inside = (i: number) => cx(i) >= x && cx(i) < x + n && cy(i) >= y && cy(i) < y + n;
   for (let k = -1; k <= n; k++)
     for (const [a, b] of [

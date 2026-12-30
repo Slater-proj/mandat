@@ -362,6 +362,8 @@ export const Command = z.discriminatedUnion('k', [
   z.object({ k: z.literal('redo') }),
   z.object({ k: z.literal('tree'), ...rect }),
   /** What may be done to the trees of a rectangle (FOREST_PLANS), then the other choices about nature: one at a time. */
+  /** Small houses make way for blocks of flats. */
+  z.object({ k: z.literal('densify'), ...rect }),
   z.object({ k: z.literal('forest'), ...rect, v: four }),
   z.object({
     k: z.literal('wild'),
@@ -1597,6 +1599,8 @@ export type ServerMsg =
   | { t: 'lapse'; on: boolean; city: number }
   | { t: 'chat'; id: number; text: string; local: boolean }
   | { t: 'news'; items: NewsDTO[] }
+  /** The town went back to ×1 by itself: pace it had, and what for. */
+  | { t: 'slow'; was: number; why: 'vote' | 'alert' }
   | { t: 'ack'; n: number; ok: boolean; msg: string; cost: number }
   | { t: 'agent'; a: AgentDTO | null }
   | { t: 'building'; b: BuildingInfoDTO | null }

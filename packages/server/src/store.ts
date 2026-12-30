@@ -15,7 +15,8 @@ let chain: Promise<unknown> = Promise.resolve();
 
 async function write(file: string, buf: Buffer) {
   const tmp = `${file}.${process.pid}.tmp`;
-  await fs.writeFile(tmp, buf);
+  // On the disk before it takes the place of the old one: a power cut must leave one of the two whole.
+  await fs.writeFile(tmp, buf, { flush: true });
   // On Windows an antivirus may hold the old file for a moment.
   for (let k = 0; ; k++)
     try {
@@ -120,6 +121,17 @@ export async function backup(w: World): Promise<string> {
   await save(w);
   const f = `manuel-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.json.gz`;
   await fs.copyFile(main(), path.join(dir(), f));
+  return f;
+}
+/** Keeps the last good save aside before a world that has met an error is written over it. */
+export async function keepAside(): Promise<string | null> {
+  const f = `avant-panne-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.json.gz`;
+  await chain;
+  if (!(await fs.stat(main()).catch(() => null))) return null;
+  await fs.mkdir(dir(), { recursive: true });
+  await fs.copyFile(main(), path.join(dir(), f));
+  const l = (await listBackups()).filter((q) => q.startsWith('avant-panne-'));
+  for (const q of l.slice(0, Math.max(0, l.length - 5))) await fs.rm(path.join(dir(), q));
   return f;
 }
 export const listBackups = async () =>

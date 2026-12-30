@@ -88,7 +88,7 @@ export function webServer(o: Backend): http.Server {
     if (raw === '/healthz') return end(200, JSON.stringify(o.health()), 'application/json');
     if (raw === '/carte') {
       res.setHeader('cache-control', 'no-store');
-      return end(200, JSON.stringify(o.card()), 'application/json');
+      return end(200, JSON.stringify(await o.card()), 'application/json');
     }
     if (raw === '/monde') {
       res.setHeader('cache-control', 'no-store');

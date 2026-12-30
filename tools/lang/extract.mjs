@@ -250,7 +250,7 @@ export function every() {
   const all = new Map();
   for (const d of DIRS)
     for (const f of files(join(ROOT, d)).sort()) {
-      const name = relative(ROOT, f);
+      const name = relative(ROOT, f).replaceAll('\\', '/');
       if (SKIP.test(`/${name}`) && !/shared\/src\/index/.test(name)) continue;
       for (const [t, l] of scan(readFileSync(f, 'utf8'), name)) if (!all.has(t)) all.set(t, `${name}:${l}`);
     }

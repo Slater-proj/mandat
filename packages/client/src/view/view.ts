@@ -318,12 +318,22 @@ function quote(t: Tool, i: number): number {
     case 'annex':
       return S.owner[i] ? 0 : COST.annex;
     case 'forest':
+    case 'densify':
       return 0;
     case 'mend':
       return mendCost(S.road[i], S.surf[i]);
     default:
       return 0;
   }
+}
+/** Small houses a drawing covers, for the label next to it. */
+function smallHomes(l: number[]): string {
+  const s = new Set<number>();
+  for (const i of l) {
+    const b = S.buildings.get(S.at[i]);
+    if (b?.type === 'res' && b.lv === 1 && !b.l) s.add(b.id);
+  }
+  return s.size > 1 ? `${s.size} petites maisons` : s.size ? '1 petite maison' : 'aucune petite maison';
 }
 /** The network as shared/carriage.ts reads it to plan works. Layers are replaced on arrival: read again each time. */
 const SITE: Network = {
@@ -431,6 +441,8 @@ const REACH = Math.max(130, MAP * 0.82);
 const FIRES = 2600;
 /** Puffs of smoke above all chimneys. */
 const FUMES = 230 * 8;
+/** While time flies, works of the whole region wait this long for one another before the land is redrawn, in ms. */
+const GATHER = 9000;
 const CH = 16,
   NC = Math.ceil(MAP / CH);
 /** Drawn block by block with its neighbours. Larger plots have a plan of their own, see parcels.ts. */
@@ -1722,10 +1734,60 @@ export class View {
   }
   /** The land has its new shape: water and walls follow it. */
   private landed() {
-    this.streams.build((x, z) => this.yAt(x, z), this.ways);
-    this.cataracts.build((x, z) => this.yAt(x, z), this.streams.soak);
+    const banks = this.banks();
+    if (banks !== this.banked) {
+      this.banked = banks;
+      this.streams.build((x, z) => this.yAt(x, z), this.ways);
+      this.cataracts.build((x, z) => this.yAt(x, z), this.streams.soak);
+    }
     this.terraces.build(S.buildings.values(), this);
     if (this.rambles) this.rambles.dirty = true;
+  }
+  private banked = '';
+  /**
+   * Everything the streams and the falls are drawn from: their course, and the ground and the ways beside them. A house
+   * built at the other end of the region is no reason to dig every bed again.
+   */
+  private banks(): string {
+    // On foot the ground is finer than what is read here.
+    if (this.fine) return `${this.frames}`;
+    const near = new Uint8Array(N);
+    let s = 17;
+    const mix = (v: number) => {
+        s = (Math.imul(s, 31) + Math.round(v * 500)) | 0;
+      },
+      mark = (x: number, y: number, r: number) => {
+        for (let b = Math.floor(y) - r; b <= Math.ceil(y) + r; b++)
+          for (let a = Math.floor(x) - r; a <= Math.ceil(x) + r; a++) if (inMap(a, b)) near[idx(a, b)] = 1;
+      };
+    for (const p of S.places) {
+      for (const v of p.line ?? []) mix(v);
+      for (let k = 0; k < (p.line?.length ?? 0); k += 2) mark(p.line![k], p.line![k + 1], 3);
+      for (const [l, ...cells] of p.pools ?? []) {
+        mix(l);
+        for (const i of cells) mark(cx(i), cy(i), 3);
+      }
+    }
+    for (const q of brinks(S.places)) {
+      for (const v of [q.x, q.y, q.r, q.way]) mix(v);
+      mark(q.x, q.y, 10);
+    }
+    for (let i = 0; i < N; i++)
+      if (near[i]) {
+        for (const v of [
+          S.h[i],
+          S.road[i],
+          S.rail[i],
+          S.span[i],
+          S.over[i],
+          +isTrack(S.surf[i]),
+          +covered[i],
+          +(S.at[i] > 0),
+        ])
+          mix(v);
+        mix(this.corner[cy(i) * M1 + cx(i)]);
+      }
+    return `${s}`;
   }
   /** Does a stream or a river run here? */
   brook(x: number, z: number) {
@@ -1951,6 +2013,8 @@ export class View {
     (this.gTex.image.data as Uint8Array).set(d);
     this.gTex.needsUpdate = true;
   }
+  /** When each long job was last started. */
+  private redrawn = new Map<string, number>();
   private *buildRoads(): Job {
     this.sweep();
     setGroom(S.lawn, S.wood, S.tree);
@@ -2617,13 +2681,13 @@ export class View {
       this.picked = pick;
       this.ease.reset();
     }
-    const finest = Math.min(devicePixelRatio, best ? (mobile ? 1.75 : 2) : 1);
+    // Never below the pixels of the page: a blurred picture is worse than a slow one. A little finer than that even at
+    // the lowest level, for screens that Windows enlarges.
+    const finest = Math.min(devicePixelRatio, best ? (mobile ? 1.75 : 2) : mobile ? 1 : 1.5);
     this.steps = giveUp(finest, pick < 0 ? best : 0, S.opts.shadows);
     const gone = this.steps.slice(0, this.ease.depth),
       n = best - gone.filter((s) => s === 'look').length,
-      ratio =
-        Math.max(1, finest - gone.filter((s) => s === 'sharp').length * 0.5) *
-        (1 - gone.filter((s) => s === 'soft').length * 0.2);
+      ratio = Math.max(Math.min(1, finest), finest - gone.filter((s) => s === 'sharp').length * 0.5);
     this.flat = gone.includes('flat');
     this.lean = n === 0 || gone.includes('lean');
     if (this.r.getPixelRatio() !== ratio) {
@@ -2806,8 +2870,9 @@ export class View {
           tall: b.max.y * big,
         });
       }
-    for (const [id, r] of this.rides)
-      if (id !== me && Math.abs(r.x - p.x) + Math.abs(r.z - p.z) < 0.8) l.push(bulkOf(r.s, r.x, r.z));
+    for (const [key, r] of this.rides)
+      if (Number.parseInt(key, 10) !== me && Math.abs(r.x - p.x) + Math.abs(r.z - p.z) < 0.8)
+        l.push(bulkOf(r.s, r.x, r.z));
     // Nobody drives through a tank either.
     // Soldiers are counted one by one, see `men`.
     for (const u of S.units.values())
@@ -3561,8 +3626,9 @@ export class View {
               t.k === 'quarterPaint' ||
               t.k === 'bulldoze' ||
               t.k === 'mend' ||
+              t.k === 'densify' ||
               t.k === 'forest'
-                ? `${w} × ${h}`
+                ? `${w} × ${h}${t.k === 'densify' ? `, ${smallHomes(list)}` : ''}`
                 : `${list.length * CELL_M} m${this.draws(t) && !draft && S.edit.shape === 'corner' ? `, virage ${bendName(S.edit.bend, cx(at) - cx(from), cy(at) - cy(from))}` : ''}`;
           tip = {
             at: at >= 0 ? at : list[list.length - 1],
@@ -3835,6 +3901,7 @@ export class View {
       case 'mend':
         return S.road[i] > 0 && !own;
       case 'forest':
+      case 'densify':
         return !own;
       case 'annex':
         return own && !god;
@@ -4264,17 +4331,19 @@ export class View {
     }
     // People first: the hit area is generous, fingers included.
     let best = 0,
-      bd = mobile ? 26 : 16;
+      bd = mobile ? 38 : 24;
     if (this.zoom < 45)
       this.people.each((id, px, py, pz) => {
-        this.v.set(px, py + 0.05, pz).project(this.cam);
+        // At the waist: that is where one aims, not at the feet.
+        this.v.set(px, py + 0.07, pz).project(this.cam);
         const d = Math.hypot(((this.v.x + 1) / 2) * innerWidth - x, ((1 - this.v.y) / 2) * innerHeight - y);
         if (id > 0 && d < bd) {
           bd = d;
           best = id;
         }
       });
-    if (this.zoom < 45)
+    // Somebody on foot under the finger is never lost to the car beside them.
+    if (this.zoom < 45 && !best)
       for (let k = 0; k < this.actors.length; k++)
         for (let i = 0; i < this.actors[k].count; i++) {
           if (!this.actorIds[k][i]) continue; // a scheduled bus is nobody in particular
@@ -4474,7 +4543,8 @@ export class View {
           } else if (moved < 8 && v.button === 2) this.orderAt(v.clientX, v.clientY);
           else if (moved < 8 && v.button === 0)
             this.tapField(v.clientX, v.clientY, v.shiftKey, v.pointerType !== 'mouse');
-        } else if (panning && moved < 8 && v.button === 0 && !S.tool) this.click(v.clientX, v.clientY);
+        } else if (panning && moved < (v.pointerType === 'mouse' ? 8 : 14) && v.button === 0 && !S.tool)
+          this.click(v.clientX, v.clientY);
       }
       this.box = null;
       this.drawBox();
@@ -4715,6 +4785,11 @@ export class View {
     this.traffic.blocks = blocks(this.paving);
     stands.close(kept(this.traffic.blocks));
     for (const [k, id, x, z, a, pitch, lean] of this.pilot.actors()) this.actor(n, k, id, x, z, a, pitch, lean);
+    this.traffic.gaze = {
+      x: this.pilot.on ? this.pilot.cam.position.x : this.target.x,
+      z: this.pilot.on ? this.pilot.cam.position.z : this.target.z,
+      r: this.pilot.on ? 40 : this.zoom * 2 + 14,
+    };
     this.traffic.update(
       t,
       sec,
@@ -5043,7 +5118,7 @@ export class View {
     };
   }
   /** Detailed vehicles for the nearest ones, taken back once they are gone. */
-  private rides = new Map<number, { s: Saloon | Cycle | Coach; x: number; z: number; v: number; seen: number }>();
+  private rides = new Map<string, { s: Saloon | Cycle | Coach; x: number; z: number; v: number; seen: number }>();
   private ride(
     k: number,
     id: number,
@@ -5061,7 +5136,9 @@ export class View {
       most = this.scenery ? [0, 3, 7, 12][this.scenery.level] : 0,
       // Nobody rides a detailed bicycle without a body of their own.
       two = k > 2;
-    let r = this.rides.get(id);
+    // Someone may own a car and a bicycle, both parked nearby; the bicycles of the town belong to nobody.
+    const own = id ? `${id}/${two ? 2 : 1}` : `${x.toFixed(2)},${z.toFixed(2)}`;
+    let r = this.rides.get(own);
     if (two && !this.pilot.bodies) return false;
     if (d > (r ? 4 : 3.4) || (!r && this.rides.size >= most)) return false;
     if (!r) {
@@ -5073,9 +5150,11 @@ export class View {
         v: 0,
         seen: 0,
       };
-      this.rides.set(id, r);
+      this.rides.set(own, r);
       this.scene.add(r.s.group);
     }
+    // The helmet is on a head, or nowhere.
+    if (r.s instanceof Cycle) r.s.worn(id > 0);
     const now = performance.now() / 1000,
       dt = Math.min(0.1, Math.max(0.001, now - this.rolled)),
       step = Math.hypot(x - r.x, z - r.z);
@@ -5763,6 +5842,7 @@ export class View {
     for (const c of this.chunks) c.mesh.visible = !on && c.ids.length > 0;
     for (const q of this.groups.values()) q.mesh.visible = !on;
     this.blade.visible = this.smoke.visible = this.posts.visible = !on;
+    for (const m of [...this.helmets, this.cranks]) m.visible = !on;
     for (const a of this.actors) a.visible = !on;
     this.beams.visible = !on;
     this.people.hide(on);
@@ -5819,8 +5899,18 @@ export class View {
       this.sea.position.y = this.water * HS;
       // On arrival everything is made at once; later, long jobs are spread over many pictures.
       const start = (name: string, job: Job) => (this.urgent ? finish(job) : this.errands.start(name, job)),
-        moving = () => this.errands.busy('relief');
-      if (D.h && !moving()) {
+        moving = () => this.errands.busy('relief'),
+        // Time flies, and somewhere in the region a house goes up every second: the land is redrawn for several of them
+        // at once. A mayor with a tool in hand sees their own works at once.
+        rush = S.ms > 0 && S.ms < 300 && !S.tool,
+        ripe = (name: string, wait = GATHER) => {
+          if (this.urgent || !rush || ms - (this.redrawn.get(name) ?? -1e9) > wait) {
+            this.redrawn.set(name, ms);
+            return true;
+          }
+          return false;
+        };
+      if (D.h && !moving() && ripe('relief')) {
         const s = this.print(S.h, S.road, S.at, S.rail, S.span, S.over, S.flow) + S.shapes + S.courses * 0.37;
         if (s !== this.sig[0]) {
           this.sig[0] = s;
@@ -5830,12 +5920,12 @@ export class View {
       }
       if (!moving() && this.alps.read()) D.ground = D.tree = true;
       if (!moving() && this.rambles.read()) D.tree = true;
-      if (D.ground && !this.errands.busy('ground')) {
+      if (D.ground && !this.errands.busy('ground') && ripe('ground')) {
         start('ground', this.paintGround());
         D.ground = false;
       }
       // Streets, houses and trees stand on the ground: they wait until it is ready.
-      if (D.road && !moving() && !this.errands.busy('roads')) {
+      if (D.road && !moving() && !this.errands.busy('roads') && ripe('roads')) {
         start('roads', this.buildRoads());
         D.road = false;
         // Ways in reach the kerb of the street as it is now.
@@ -5848,7 +5938,7 @@ export class View {
           this.stale.delete(q);
           start('block', this.buildChunk(q));
         }
-      if (D.b && !moving() && !this.errands.busy('models')) {
+      if (D.b && !moving() && !this.errands.busy('models') && ripe('models', 1500)) {
         const l = this.unseen();
         if (l.length) start('models', this.raiseAll(l));
         else this.buildBuildings();
@@ -5858,7 +5948,7 @@ export class View {
         this.embers = S.wild;
         this.kindleAll();
       }
-      if (D.tree && !moving()) {
+      if (D.tree && !moving() && !this.errands.busy('woods') && ripe('woods')) {
         start('woods', this.grow());
         D.tree = false;
       }

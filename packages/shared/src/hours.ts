@@ -3,7 +3,7 @@
  * there, who may walk in, what is lit and what the sheet of the building says all come from here.
  */
 import type { BType } from './catalog.ts';
-import { type Shift, tradeOf } from './trades.ts';
+import { type Shift, type Trade, tradeOf } from './trades.ts';
 import { venueOf } from './venues.ts';
 
 export type Span = readonly [from: number, to: number];
@@ -44,10 +44,18 @@ export function hoursOf(b: Place, rest: Rest): Span | null | undefined {
   const t = tradeOf('com', b.lv, b.g, b.look);
   if (!t) return undefined;
   if (t.name === 'Hôtel') return undefined;
-  const always = FEAST.test(t.name);
   // Offices: nobody signs a contract on a Sunday.
-  if (b.lv === 3) return rest ? null : [8.5, 18.5];
-  const s = t.posts.map((p) => p.shift).filter((x) => x !== 'night'),
+  if (b.lv === 3) return rest ? null : OFFICE;
+  let week = WEEKS.get(t);
+  if (!week) WEEKS.set(t, (week = [hoursOfTrade(t, 0), hoursOfTrade(t, 1), hoursOfTrade(t, 2)]));
+  return week[rest];
+}
+const OFFICE: Span = [8.5, 18.5];
+/** Worked out once per trade: every resident who looks for a shop asks for the hours of several of them. */
+const WEEKS = new WeakMap<Trade, (Span | null)[]>();
+function hoursOfTrade(t: Trade, rest: Rest): Span | null {
+  const always = FEAST.test(t.name),
+    s = t.posts.map((p) => p.shift).filter((x) => x !== 'night'),
     from = Math.min(...s.map((x) => FIRST[x])),
     to = Math.max(...s.map((x) => LAST[x]), from + 8);
   if (rest === 2 && !always) return t.name === 'Épicerie' || t.name === 'Supermarché' ? [9, 13] : null;

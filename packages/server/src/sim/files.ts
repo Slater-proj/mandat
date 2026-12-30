@@ -11,10 +11,11 @@ import {
   type ProjectDTO,
 } from '@mandat/shared';
 import { apply, breakGround } from './commands.ts';
+import { blockFor, rebuildAt } from './densify.ts';
 import { revenue } from './finance.ts';
 import { place } from './governor.ts';
 import { debunk, fileText, honour } from './legends.ts';
-import { nestEgg } from './levers.ts';
+import { nestEgg, vital } from './levers.ts';
 import { candidate, grantOf, list, plaque } from './listing.ts';
 import { note } from './moves.ts';
 import { makeAgent, mark, remember, setHome } from './people.ts';
@@ -94,6 +95,28 @@ export const FILES: Record<string, Template> = {
       c.boost += 0.5;
     },
     refuse: (w, _c, f) => sway(neighbours(w, w.buildings.get(f.at), 4), 4),
+  },
+  densify: {
+    title: 'Démolir pour bâtir plus haut',
+    text: (w, c, f) => {
+      const b = w.buildings.get(f.at),
+        q = b && blockFor(w, c, b),
+        n = q?.homes.length ?? 0,
+        who = q?.homes.reduce((s, h) => s + h.res.length, 0) ?? 0;
+      return n > 1
+        ? `${f.who} rachète ${n} petites maisons pour élever un immeuble à leur place. ${who} habitants seraient relogés ailleurs en ville.`
+        : `${f.who} rachète une petite maison pour élever un immeuble à sa place. ${who} habitants seraient relogés ailleurs en ville.`;
+    },
+    yes: 'Signer les démolitions',
+    no: 'Garder les maisons',
+    p: 0,
+    when: () => null,
+    bribe: (c) => 500 + c.pop * 1.5,
+    accept: (w, c, f) => {
+      if (!rebuildAt(w, c, f.at))
+        w.say(c.id, 'city', 'Le promoteur renonce : le terrain n’est plus disponible', { x: c.x, y: c.y });
+    },
+    refuse: (w, _c, f) => sway(neighbours(w, w.buildings.get(f.at), 4), 3),
   },
   ruin: {
     title: 'Bâtiment à l’abandon',
@@ -406,21 +429,25 @@ export const fileDTO = (w: World, c: City, f: Dossier): FileDTO => {
 };
 
 // --- Projects paid little by little ------------------------------------------------------
+/** The town is short of what this plant or pump makes. Nothing opens until it is there. */
+const lacking = (c: City, t: BType) =>
+  (BUILDINGS[t].power > 0 && c.power[0] < c.power[1]) || (BUILDINGS[t].water > 0 && c.water[0] < c.water[1]);
 /** Works that answer what is going wrong right now. */
 function pressing(c: City, t: BType): boolean {
   if (t === 'prison' || t === 'police' || t === 'courthouse') return c.crime > 34;
-  if (BUILDINGS[t].cat === 'energy') return c.power[0] < c.power[1];
+  if (lacking(c, t)) return true;
   if (t === 'clinic' || t === 'hospital') return (c.cover.health ?? 100) < 55;
   return false;
 }
 export function projectsDaily(w: World, c: City) {
   // First things first: while the town burns, the car factory can wait. A mayor out of their depth pays a bit of everything.
-  const hot = c.player || purseOf(w, c) === 'lost' ? [] : c.projects.filter((p) => pressing(c, p.type)),
+  // Current and water come first whoever holds the purse.
+  const dry = c.player ? [] : c.projects.filter((p) => lacking(c, p.type)),
+    hot = dry.length ? dry : c.player || purseOf(w, c) === 'lost' ? [] : c.projects.filter((p) => pressing(c, p.type)),
     share = hot.length ? 0.45 : 0.25;
   for (const p of hot.length ? hot : [...c.projects]) {
     // A marvel is paid out of what is really to spare: two days of revenue always stay in the till.
-    const free =
-        c.money - (isMarvel(p.type) ? revenue(c) * 2 : 0) - (BUILDINGS[p.type].cat === 'energy' ? 0 : nestEgg(c)),
+    const free = c.money - (isMarvel(p.type) ? revenue(c) * 2 : 0) - (vital(p.type) ? 0 : nestEgg(c)),
       pay = Math.min(p.cost - p.paid, p.cost / 8, Math.max(0, free) * share);
     p.paid += pay;
     c.money -= pay;

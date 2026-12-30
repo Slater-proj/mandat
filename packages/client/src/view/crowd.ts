@@ -608,9 +608,10 @@ export class Crowd {
     s.x = x;
     s.z = z;
     s.seen = this.tick;
+    // Time that flies does not turn a stroll into a race: the gait is that of the walker, not of the clock.
     // People of the map may be drawn larger than life: their legs are longer too.
     const v = s.v / (TALL * size * t.size),
-      want = (lying || CARRIED.has(act) ? null : going(v)) ?? act,
+      want = (lying || CARRIED.has(act) ? null : going(v / Math.max(1, beat))) ?? act,
       list = DO[want][t.look.woman ? 1 : 0],
       asked = list[Math.abs(key) % list.length],
       name = t.reels.has(asked) ? asked : 'work';

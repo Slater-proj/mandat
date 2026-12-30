@@ -87,6 +87,7 @@ import { canSpeed, craftAct, lockOf, mayorOf, pickTalent, priceHere, talent } fr
 import { setLine } from './creeds.ts';
 import { CRISES, resolve } from './crises.ts';
 import { answerDebate } from './debate.ts';
+import { densify } from './densify.ts';
 import { lease, setTariff, signContract, spot } from './economy.ts';
 import { broke, brush, bulldoze, cells, EDITS, layNet, mine, recorded, redo, roadLine, undo } from './edit.ts';
 import { landPrice } from './estate.ts';
@@ -105,7 +106,7 @@ import { haul } from './haulers.ts';
 import { legend, tale } from './heritage.ts';
 import { setGame } from './hunting.ts';
 import { lead } from './lead.ts';
-import { has, lever, nestEgg, sealed } from './levers.ts';
+import { has, lever, nestEgg, sealed, vital } from './levers.ts';
 import { list } from './listing.ts';
 import { respond } from './marches.ts';
 import { herald, marvelIssue } from './marvels.ts';
@@ -435,8 +436,8 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
         );
       }
       if (poor(cost + ground)) return no(`Il manque ${Math.round(cost + ground - c.money).toLocaleString('fr-FR')} €`);
-      // Two days of expenses are out of reach, except to keep the lights on and the water running.
-      if (!old && !w.divine && d.cat !== 'energy' && c.money - cost < nestEgg(c) && has(c, 'golden'))
+      // Two days of expenses are out of reach, except for what nobody can do without.
+      if (!old && !w.divine && !vital(t) && c.money - cost < nestEgg(c) && has(c, 'golden'))
         return no(`Règle d’or : ${Math.round(nestEgg(c)).toLocaleString('fr-FR')} € doivent rester en caisse`);
       pay(cost + ground);
       settleOn(w, c, more);
@@ -708,6 +709,8 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     case 'roadworks':
       c.roadworks = cmd.v;
       return ok(ROADWORKS[cmd.v].name);
+    case 'densify':
+      return densify(w, c, cmd);
     case 'forest':
       return planForest(w, c, cmd);
     case 'wild':

@@ -106,6 +106,8 @@ export type Tool =
   | { k: 'tree' }
   | { k: 'annex' }
   | { k: 'mend' }
+  /** Rectangle: small houses to replace by blocks of flats. */
+  | { k: 'densify' }
   /** Rectangle: what may be felled there. */
   | { k: 'forest'; v: ForestPlan }
   | { k: 'wall' }
@@ -340,11 +342,13 @@ export const S = {
 let alarmed = '';
 const urgent = (w: WildDTO) =>
   `${w.calls.map((q) => `${q.i}${q.d.length}`)}/${w.crews.map((k) => `${k.i}${k.b}${k.r ?? 0}`)}/${w.marches.map((m) => `${m.i}${m.v}${m.l}${m.b}${m.w.length > 0}`)}/${w.squats.map((s) => `${s.b}${s.n}${s.v}`)}/${w.gatherings.map((g) => `${g.i}${g.w.length > 0}`)}/${w.stars.map((s) => `${s.i}${Math.round(s.f[0] / 4)}${s.g.length}${s.e}${s.m}${s.b}`)}`;
-type Hook = 'draft' | 'wild' | 'green' | 'rest' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news';
+type Hook = 'draft' | 'wild' | 'green' | 'rest' | 'fx' | 'noise' | 'map' | 'reset' | 'layer' | 'tool' | 'news' | 'slow';
 const hooks = new Map<Hook, ((x?: unknown) => void)[]>(),
   subs = new Set<() => void>();
 export const on = (h: Hook, f: (x?: never) => void) => {
-  hooks.set(h, [...(hooks.get(h) ?? []), f as (x?: unknown) => void]);
+  const g = f as (x?: unknown) => void;
+  hooks.set(h, [...(hooks.get(h) ?? []), g]);
+  return () => void hooks.set(h, hooks.get(h)?.filter((q) => q !== g) ?? []);
 };
 export const fire = (h: Hook, x?: unknown) =>
   hooks.get(h)?.forEach((f) => {
@@ -795,6 +799,9 @@ function receive(m: ServerMsg) {
         S.news = [...S.news, ...m.items.filter((n) => !seen.has(n.id))].slice(-300);
       }
       fire('news', m.items);
+      break;
+    case 'slow':
+      fire('slow', m);
       break;
     case 'ack':
       asked.get(m.n)?.(m.ok);

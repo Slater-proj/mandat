@@ -22,7 +22,7 @@
     "langue": "node tools/lang/extract.mjs",
     "format": "biome check --write .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run",
+    "test": "node scripts/test.mjs",
     "entrainer": "tsx packages/server/src/tools/train.ts",
     "manoeuvres": "tsx packages/server/src/tools/drill.ts",
     "sim": "tsx packages/server/src/tools/headless.ts",

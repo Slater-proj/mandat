@@ -159,6 +159,13 @@ Identité : la plaque de rue émaillée (bleu, blanc, jaune de signalisation). C
 | [AI Town](https://github.com/a16z-infra/ai-town) (MIT) | mémoire et dialogues par LLM, piste de la phase 5 |
 
 ## Journal d'équilibrage
+- Reprise : une ville qui adoptait la règle d'or devait garder deux jours de dépenses, 36 000 € à 1 100 habitants, et ne bâtissait plus rien : un seul commissariat pour 2 000 habitants, délinquance à 74. Services et sécurité échappent désormais à la règle, comme l'eau et l'énergie. Délinquance : 29.
+- Reprise : un chantier de pompage interdisait la centrale, et une ville montait à 22 éoliennes. Il ne compte plus comme une centrale : 13 au plus sur la même graine.
+- Reprise : un maire sans parcelle libre rachète une petite maison pour un service qui manque, au même prix et avec la même colère qu'un joueur.
+- Reprise : dès l'an 7, la région butait sur 3 000 habitants et une ville ne grandissait plus qu'en vidant sa voisine. Le plafond suit la carte (5 000 en taille normale). Sur la graine 42 à l'an 7, les trois villes passent de 311, 219 et 2 371 habitants à 1 267, 1 399 et 2 212.
+- Reprise : il manquait 40 unités d'eau à une ville pendant plus d'un an, donc rien n'ouvrait, et son maire payait un port et une bibliothèque. L'eau et le courant passent avant tout chantier, et une pénurie de moins de 15 % ralentit les chantiers au lieu de les arrêter.
+- Reprise : l'administration coûtait au carré de la population, 57 % des dépenses à 2 400 habitants. Au-delà de 900 habitants, chaque nouvel arrivant coûte désormais le même prix.
+- Reprise : des villes mûres restaient faites de pavillons. Dès 420 habitants, les promoteurs remplacent de petites maisons par un immeuble, si les familles peuvent être relogées.
 - v1.4 : un tiers des grands chantiers finissait remboursé, parce qu'une maison ou une rue prenait leur terrain. Il est désormais réservé jusqu'au bout.
 - v1.4 : une nuit sèche pouvait effacer une ville. Des renforts de la région arrivent cinq heures après l'alerte.
 - v1.4 : la réserve gardée pour un grand projet bloquait les achats urgents, et des villes se croyaient sans terrain. Les deux caisses sont séparées.

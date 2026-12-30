@@ -22,7 +22,7 @@ beforeAll(() => {
     b.ready = 0;
   }
   base = serialize(w);
-}, 60000);
+});
 function free(w: World, x: number, y: number): [number, number] {
   for (let r = 3; r < 30; r++)
     for (let q = -r; q <= r; q++)

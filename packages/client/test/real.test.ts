@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const at = new URL('../public/real/', import.meta.url).pathname,
+const at = fileURLToPath(new URL('../public/real/', import.meta.url)),
   source = (f: string) => readFileSync(new URL(`../src/view/${f}`, import.meta.url), 'utf8'),
   header = (f: string) => {
     const b = readFileSync(at + f);
