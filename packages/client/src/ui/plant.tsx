@@ -3,7 +3,7 @@ import type { BuildingInfoDTO } from '@mandat/shared';
 import { S, setLayer } from '../state.ts';
 import { Bar, nf, Sec } from './bits.tsx';
 
-const UNIT = { power: 'MW', water: 'm³', gas: 'm³ de gaz' };
+const UNIT = { power: 'kW', water: 'm³', gas: 'm³ de gaz' };
 export function Plant({ b }: { b: BuildingInfoDTO }) {
   const p = b.plant;
   if (!p) return null;
@@ -14,8 +14,17 @@ export function Plant({ b }: { b: BuildingInfoDTO }) {
       <Bar label="En ce moment" v={p.now} max={Math.max(p.rated, p.now)} note={`${nf(p.now)} ${u}`} />
       {p.drop !== undefined && (
         <p>
-          {`Chute de ${nf(p.drop)} m, ${nf(p.rated)} MW en saison ordinaire.`}{' '}
+          {`Chute de ${nf(p.drop)} m, ${nf(p.rated)} kW en saison ordinaire.`}{' '}
           {p.lake ? 'Le lac en amont garde de l’eau pour l’été.' : 'Un lac en amont régulerait le débit en été.'}
+        </p>
+      )}
+      {p.night !== undefined && (
+        <p class={p.night === 1 ? 'bad' : 'muted'}>
+          {p.night === 2
+            ? 'Les batteries gardent le soleil de midi : le parc éclaire la ville jour et nuit.'
+            : p.night
+              ? 'Il fait nuit : les panneaux ne donnent rien jusqu’au matin.'
+              : 'Ne donne rien la nuit, tant que la ville ne connaît pas le stockage géant.'}
         </p>
       )}
       {!!p.birds && (

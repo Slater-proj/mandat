@@ -62,6 +62,7 @@ export * from './squares.ts';
 export * from './stars.ts';
 export * from './story.ts';
 export * from './street.ts';
+export * from './sun.ts';
 export * from './trades.ts';
 export * from './trails.ts';
 export * from './transport.ts';

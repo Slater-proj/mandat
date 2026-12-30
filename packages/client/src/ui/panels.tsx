@@ -197,8 +197,13 @@ function Ville({ c, view }: { c: CityDTO; view: View }) {
           v={c.power[1]}
           max={c.power[0]}
           bad
-          note={`${nf(c.power[1])} / ${nf(c.power[0])} MW`}
+          note={`${nf(c.power[1])} / ${nf(c.power[0])} kW`}
         />
+        {!!c.sun && (
+          <p class="muted">
+            {`En pleine journée, les panneaux ajoutent ${nf(c.sun)} kW. Rien n’en reste la nuit : comptez sur le vent, l’eau ou une centrale, ou apprenez le stockage géant.`}
+          </p>
+        )}
         <Bar
           label="Eau utilisée"
           v={c.water[1]}

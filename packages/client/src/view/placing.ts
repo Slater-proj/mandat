@@ -179,9 +179,9 @@ export function gives(t: BType, at: number): string {
   const d = BUILDINGS[t];
   if (t === 'mill') {
     const r = headrace(S.places, S.h, cx(at), cy(at));
-    return r ? `Chute de ${r.drop} m : environ ${r.mw} MW${r.lake ? ', même en été' : ', moins en été'}` : '';
+    return r ? `Chute de ${r.drop} m : environ ${r.mw} kW${r.lake ? ', même en été' : ', moins en été'}` : '';
   }
-  return d.power > 0 ? `Jusqu’à ${d.power} MW` : d.water > 0 ? `Jusqu’à ${d.water} m³ d’eau` : '';
+  return d.power > 0 ? `Jusqu’à ${d.power} kW` : d.water > 0 ? `Jusqu’à ${d.water} m³ d’eau` : '';
 }
 /** The street laid with the building so that it runs past its gate, without the cells that are one already. */
 export function lane(t: BType, x: number, y: number): number[] {

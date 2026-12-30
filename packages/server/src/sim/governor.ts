@@ -218,9 +218,12 @@ export function govern(w: World, c: City, plan: Plan) {
   // Plants under construction or being paid for count: no point in ordering the same one every morning.
   const coming = (u: 'power' | 'water') => {
     let s = 0;
+    // Panels light nobody's evening until the town knows how to keep the sun.
+    const vain = (t: BType) => u === 'power' && t === 'solar' && !knows(c, 'storage');
     for (const b of w.buildings.values())
-      if (b.city === c.id && b.ready > w.tick) s += Math.max(0, BUILDINGS[b.type][u]) * (b.type === 'wind' ? CALM : 1);
-    for (const q of c.projects) s += Math.max(0, BUILDINGS[q.type][u]);
+      if (b.city === c.id && b.ready > w.tick && !vain(b.type))
+        s += Math.max(0, BUILDINGS[b.type][u]) * (b.type === 'wind' ? CALM : 1);
+    for (const q of c.projects) if (!vain(q.type)) s += Math.max(0, BUILDINGS[q.type][u]);
     return s;
   };
   // Judged on an average day: a calm morning is no reason to buy yet another windmill.
@@ -232,10 +235,10 @@ export function govern(w: World, c: City, plan: Plan) {
     // The best of what this town knows how to build: whoever waits for a gas plant out of reach ends up with fifteen windmills.
     const kinds: BType[] = [
         ...(knows(c, 'fusion') && c.pop > 700 ? (['fusion'] as const) : []),
-        ...(p.eco > 15 ? (['solar'] as const) : []),
+        ...(p.eco > 15 && knows(c, 'storage') ? (['solar'] as const) : []),
         ...(c.gas[0] - c.gas[1] > 120 ? (['gasplant'] as const) : []),
         'coal',
-        'solar',
+        ...(knows(c, 'storage') ? (['solar'] as const) : []),
       ],
       big = kinds.find((t) => !lockOf(w, c, t)) ?? kinds[0];
     // A town that keeps growing saves for a real plant, preferably on a river; windmills are for emergencies.

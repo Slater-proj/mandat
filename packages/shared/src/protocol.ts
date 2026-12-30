@@ -1114,7 +1114,10 @@ export interface CityDTO {
   /** Drivers who went round in circles for want of a place, and places in the car parks: taken, built. */
   parking: [number, number, number];
   cover: Partial<Record<ServiceKey, number>>;
+  /** What can be counted on in the evening, and the demand at its highest. */
   power: [number, number];
+  /** Added by the panels in broad daylight, when nothing keeps it for the night. */
+  sun?: number;
   water: [number, number];
   gas: [number, number];
   /** Where dirty air comes from (shares, 0 to 100), cleanliness of the river, and noise around homes. */
@@ -1429,6 +1432,8 @@ export interface PlantDTO {
   /** Small hydro: height of its fall in metres, and a lake above it. */
   drop?: number;
   lake?: boolean;
+  /** Solar parks: 0 in daylight, 1 after sunset, 2 when batteries carry the town through the night. */
+  night?: number;
   /** Windmills: birds that live within reach of the blades. */
   birds?: number;
 }

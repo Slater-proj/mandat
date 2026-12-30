@@ -87,6 +87,7 @@ import {
   sculpt,
   sight,
   snowline,
+  sunHeight,
   study as survey,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
@@ -137,7 +138,7 @@ import {
   waking,
 } from '../state.ts';
 import { Access, GATES } from './access.ts';
-import { along, awake, lean, mostly, phase, sunHeight, turning } from './almanac.ts';
+import { along, awake, lean, mostly, phase, turning } from './almanac.ts';
 import { Alps } from './alps.ts';
 import { Altitude } from './altitude.ts';
 import { audit } from './audit.ts';

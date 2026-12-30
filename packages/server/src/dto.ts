@@ -83,7 +83,7 @@ import { badNeighbour } from './sim/nuisance.ts';
 import { officeOf } from './sim/office.ts';
 import { blastDTO, sightsDTO } from './sim/onlookers.ts';
 import { parkingOf } from './sim/parking.ts';
-import { plantOf } from './sim/plants.ts';
+import { plantOf, sunOf } from './sim/plants.ts';
 import { purseOf, purseOfAgent } from './sim/purse.ts';
 import { questDTO } from './sim/quest.ts';
 import { marked } from './sim/ranger.ts';
@@ -389,6 +389,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     schooled: c.schooled,
     cover: c.cover,
     power: c.power,
+    ...(sunOf(w, c) && { sun: sunOf(w, c) }),
     water: c.water,
     gas: c.gas,
     air: c.air,

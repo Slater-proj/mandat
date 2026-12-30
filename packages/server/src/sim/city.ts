@@ -10,6 +10,7 @@ import {
   cy,
   DAYS_PER_YEAR,
   depth,
+  draws,
   evaded,
   faultOf,
   idx,
@@ -106,7 +107,11 @@ import { strain } from './wrath.ts';
 interface Flow {
   has: number;
   used: number;
+  /** Panels on it have gone dark for the night. */
+  dusk?: boolean;
 }
+const shortage = (n: Flow) =>
+  n.dusk ? 'Électricité insuffisante la nuit' : n.has ? 'Électricité insuffisante' : NETS.power.gone;
 /** What a broken pipe or cable nearby deprives a building of. Hospitals, fire stations and barracks have their own generator. */
 function cutOff(b: Building, l: Call[]): string {
   const d = BUILDINGS[b.type];
@@ -120,6 +125,8 @@ function cutOff(b: Building, l: Call[]): string {
 }
 /** Plants that may stand far from any street, and then need a line. */
 const LONE = new Set<BType>(['wind', 'solar', 'hydro', 'mill']);
+/** What is left of the current once cables and transformers have taken their share, as on a real grid. */
+const CARRIED = 0.94;
 /** Categories that keep their lights on when there is not enough for all. */
 const VITAL = new Set<string>(['services', 'order', 'defense']);
 /**
@@ -153,14 +160,17 @@ export function utilities(w: World) {
     b.road = w.access(b);
     if (off(b)) continue;
     const g = gasOf(b),
-      p = BUILDINGS[b.type].gas < 0 ? 0 : powerOf(w, b);
+      d = BUILDINGS[b.type],
+      p = d.gas < 0 ? 0 : powerOf(w, b);
     if (g > 0) {
       add(b, 'gas', g);
       w.cities[b.city].gas[0] += g;
     }
-    if (p > 0) {
-      add(b, 'power', p);
-      w.cities[b.city].power[0] += p;
+    if (d.power > 0 && d.gas >= 0) {
+      add(b, 'power', p * CARRIED);
+      // Counted on: what is left once the sun is down.
+      w.cities[b.city].power[0] += (b.type === 'solar' ? powerOf(w, b, true) : p) * CARRIED;
+      if (b.type === 'solar' && !p) at(b, 'power').dusk = true;
     }
   }
   // Energy and water sold or bought under treaties leave or enter at the town hall.
@@ -191,7 +201,7 @@ export function utilities(w: World) {
     }
     n.used -= d.gas;
     if (d.power > 0) {
-      const p = powerOf(w, b);
+      const p = powerOf(w, b) * CARRIED;
       add(b, 'power', p);
       c.power[0] += p;
     }
@@ -204,7 +214,7 @@ export function utilities(w: World) {
       need = Math.max(0, -d.power);
     w.cities[b.city].power[1] += need;
     if (n.used + need > n.has) {
-      starved.set(b.id, n.has ? 'Électricité insuffisante' : NETS.power.gone);
+      starved.set(b.id, shortage(n));
       continue;
     }
     n.used += need;
@@ -268,8 +278,9 @@ export function utilities(w: World) {
       c.power[1] += p;
       c.water[1] += q;
       if (d.power < 0 && !isGreen(b.type)) {
-        if (power.used + p > power.has) why = power.has ? 'Électricité insuffisante' : NETS.power.gone;
-        else power.used += p;
+        const now = p * draws(b.type, w.cal.hour);
+        if (power.used + now > power.has) why = shortage(power);
+        else power.used += now;
       }
       if (!why && d.water < 0 && !isGreen(b.type)) {
         if (water.used + q > water.has) why = water.has ? 'Eau insuffisante' : NETS.water.gone;

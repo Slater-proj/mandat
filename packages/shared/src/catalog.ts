@@ -175,19 +175,19 @@ export const BUILDINGS: Record<BType, BDef> = {
   coal: b('Centrale thermique', 'energy', 4, 9000, 90, [10], {
     power: 420,
     pollution: 22,
-    desc: '420 MW, très polluante. Brûle du charbon chaque jour : le vôtre, ou celui du marché.',
+    desc: '420 kW, très polluante. Brûle du charbon chaque jour : le vôtre, ou celui du marché.',
   }),
   wind: b('Éolienne', 'energy', 1, 3200, 25, [1], {
     power: 70,
     water: 0,
     edu: 1,
-    desc: '70 MW propres. Production variable selon le vent.',
+    desc: '70 kW propres. Production variable selon le vent.',
   }),
   solar: b('Parc solaire', 'energy', 4, 11000, 55, [3], {
     power: 190,
     water: 0,
     edu: 1,
-    desc: '190 MW propres, moins en hiver.',
+    desc: '190 kW propres en plein jour, moins en hiver. Rien la nuit, sauf avec le stockage géant.',
   }),
   water: b('Station de pompage', 'energy', 1, 3500, 50, [3], {
     water: 330,
@@ -301,7 +301,7 @@ export const BUILDINGS: Record<BType, BDef> = {
     power: 1400,
     edu: 3,
     tech: 'fusion',
-    desc: '1 400 MW sans fumée. L’aboutissement d’une longue recherche.',
+    desc: '1 400 kW sans fumée. L’aboutissement d’une longue recherche.',
   }),
   mine: b('Mine à ciel ouvert', 'economy', 5, 8000, 60, [16], {
     power: -8,
@@ -511,14 +511,14 @@ export const BUILDINGS: Record<BType, BDef> = {
     gas: -110,
     pollution: 8,
     edu: 1,
-    desc: '340 MW, trois fois moins de fumée que le charbon. S’arrête sans gaz.',
+    desc: '340 kW, trois fois moins de fumée que le charbon. S’arrête sans gaz.',
   }),
   hydro: b('Barrage au fil de l’eau', 'energy', 3, 16000, 90, [5], {
     power: 260,
     water: 0,
     shore: true,
     edu: 1,
-    desc: '260 MW propres. Produit plus après la pluie, moins en pleine sécheresse. Au bord de l’eau.',
+    desc: '260 kW propres. Produit plus après la pluie, moins en pleine sécheresse. Au bord de l’eau.',
   }),
   mill: b('Petite centrale hydraulique', 'energy', 1, 4200, 30, [1], {
     power: 45,
@@ -1320,7 +1320,7 @@ export const TECHS: Record<string, TechDef> = {
   },
   storage: {
     name: 'Stockage géant',
-    desc: 'Éoliennes et panneaux solaires fournissent 30 % de plus.',
+    desc: 'Des batteries gardent le soleil de midi pour la nuit : les panneaux éclairent la ville à toute heure. Éoliennes : 30 % de plus.',
     cost: 750,
     year: 2047,
   },

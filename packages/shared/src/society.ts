@@ -8,7 +8,7 @@ export const GRADES = ['Logement social', 'Logement modeste', 'Belle maison', 'V
 export const DEALS = {
   energy: {
     name: 'Électricité',
-    unit: 'MW',
+    unit: 'kW',
     flow: true,
     fair: 0.9,
     max: 600,

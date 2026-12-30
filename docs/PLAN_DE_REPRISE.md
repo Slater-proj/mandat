@@ -59,7 +59,7 @@ Gravité : A bloque le reste, B se voit tout de suite, C gêne.
 | | Défaut | Où |
 |---|---|---|
 | B | Pattes des animaux sur une horloge globale, sans lien avec la vitesse : elles glissent | `view.ts`, `menagerie.ts` |
-| B | Piétons à 2,8 m/s (petite course) avec une animation de marche accélérée | `journeys.ts`, `crowd.ts` |
+| B | ✅ Piétons à 2,8 m/s (petite course) avec une animation de marche accélérée **→ 1,5 m/s** | `journeys.ts`, `crowd.ts` |
 | B | Trajet porte-voiture toujours en 2,6 s, quelle que soit la distance ; aucune montée à bord | `journeys.ts` |
 | B | De près, plusieurs gestes disparaissent (lanceurs, musiciens, grimpeurs) | `cast.ts` |
 | B | Roues qui ne tournent pas sur la carte | `fleet.ts` |
@@ -71,10 +71,10 @@ Gravité : A bloque le reste, B se voit tout de suite, C gêne.
 |---|---|---|
 | A | **La guerre suit l'horloge réelle, la ville l'horloge du jeu** : environ 1 échange par seconde, donc de 144 à 7 200 par jour de jeu selon la vitesse. L'équilibrage simulé ne décrit pas les vraies guerres | `game.ts` (`skirmish`) |
 | A | Un fantassin mené par le joueur porte à 6 cases contre 1,8 pour la même unité dirigée par le jeu | `army.ts` (`LEAD`, `UNITS`) |
-| B | Un logement consomme 1 « MW » par habitant : environ mille fois trop | `city.ts`, `catalog.ts` |
-| B | Le solaire produit autant la nuit que le jour | `city.ts` |
+| B | ✅ Un logement consomme 1 « MW » par habitant : environ mille fois trop **→ tout est en kW : 1 kW par habitant, commerces et ateliers compris** | `city.ts`, `catalog.ts` |
+| B | ✅ Le solaire produit autant la nuit que le jour **→ rien la nuit, le plein à midi ; avec la recherche « stockage », des batteries tiennent jour et nuit** | `city.ts` |
 | B | On traverse les piétons en voiture ; le véhicule percuté ne bouge pas | `view.ts` (`near`), `car.ts` |
-| B | Réseaux sans capacité, pertes, stockage ni pointe du soir : un simple total par zone reliée | `grid.ts`, `city.ts` |
+| B | ✅ Réseaux sans capacité, pertes, stockage ni pointe du soir : un simple total par zone reliée **→ 6 % de pertes en ligne, demande qui varie selon l’heure, batteries, et un réseau trop chargé tombe en panne plus souvent** | `grid.ts`, `city.ts` |
 | C | Deux gravités : 9,81 pour les engins, 33,6 m/s² pour les ruines vues de la carte | `crumble.ts` |
 
 ### Habitants et équilibre
@@ -98,7 +98,7 @@ Gravité : A bloque le reste, B se voit tout de suite, C gêne.
 | | Défaut | Où |
 |---|---|---|
 | B | Le niveau Faible n'est pas plus rapide que le Moyen vu de loin : 5,2 millions de triangles, environ 30 images/s | `view.ts` |
-| B | En Ultra, les couleurs et le relief ne sont plus ceux des deux autres niveaux | `view.ts`, `real.ts` |
+| B | ✅ En Ultra, les couleurs et le relief ne sont plus ceux des deux autres niveaux **→ un seul étalonnage pour les trois niveaux** | `view.ts`, `real.ts` |
 | C | `view.ts` : 6 337 lignes qui mélangent rendu, terrain, outils, foule et météo | `view.ts` |
 
 ## Mesures
