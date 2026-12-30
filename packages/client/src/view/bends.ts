@@ -272,6 +272,8 @@ function measure(p: number[]): Measured {
   measured.set(p, m);
   return m;
 }
+/** Every cell of a route, one after the other. */
+export const cellsOf = (p: number[]): ArrayLike<number> => measure(p).cells;
 /** Cell of a route at a whole distance from its start. */
 export function cellAt(p: number[], d: number): number {
   const { cells } = measure(p);

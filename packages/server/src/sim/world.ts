@@ -157,6 +157,7 @@ import { newPress } from './media.ts';
 import { migrate2, type Save } from './migrate.ts';
 import { bare, type Deposit, enrich, seedVeins } from './minerals.ts';
 import { blankFlows, type Wave } from './moves.ts';
+import type { Sight } from './onlookers.ts';
 import { beds, type Rill, wear } from './rills.ts';
 import { clamp, Rng } from './rng.ts';
 import { RoadNet } from './roads.ts';
@@ -1068,6 +1069,8 @@ export class World {
   calls: Call[] = [];
   /** Crowds in the street, and people living in empty buildings. */
   marches: March[] = [];
+  /** What people stop to look at (see onlookers.ts). */
+  sights: Sight[] = [];
   squats: Squat[] = [];
   /** Concerts, street parties and weddings to come or under way. */
   gatherings: Gathering[] = [];
@@ -1698,7 +1701,7 @@ export function linesDue(w: World): string {
 }
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 26,
+    v: 27,
     side: w.side,
     tick: w.tick,
     seed: w.seed,
@@ -1759,6 +1762,7 @@ const FIELDS = [
   'marches',
   'squats',
   'gatherings',
+  'sights',
   'stars',
   'dread',
   'haulers',
@@ -1875,7 +1879,8 @@ export function deserialize(json: string): World {
   if (d.v === 23) migrate23(d);
   if (d.v === 24) migrate24(d);
   if (d.v === 25) migrate25(d);
-  if (d.v !== 26) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 26) migrate26(d);
+  if (d.v !== 27) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -2002,6 +2007,11 @@ function migrate24(d: Save) {
   if (d.opts?.people === Math.min(8000, Math.round((5000 * side * side) / 160 ** 2 / 100) * 100))
     d.opts.people = crowdFor(side);
   d.v = 25;
+}
+/** v26 to v27: people stop to look at what happens in the street. */
+function migrate26(d: Save) {
+  d.v = 27;
+  d.sights = [];
 }
 /** v25 to v26: ruins remember what brought the walls down. Those of before do not know. */
 function migrate25(d: Save) {

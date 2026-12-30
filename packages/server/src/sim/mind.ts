@@ -51,6 +51,7 @@ import { lever } from './levers.ts';
 import { climb, DRIVE, sell } from './lives.ts';
 import { marching, of } from './marches.ts';
 import { marvelsOf } from './marvels.ts';
+import { drawn, saw } from './onlookers.ts';
 import { goingOut, outingHour, party, pay, stay } from './outings.ts';
 import { circled, park, unpark } from './parking.ts';
 import { befriend, mark, remember } from './people.ts';
@@ -367,6 +368,8 @@ export function decide(w: World, a: Agent) {
     }
     const day = w.gatherings.length ? awaited(w, a) : null;
     if (day) offer('gather', eager(day.g, a), w.buildings.get(day.g.b) ?? null, day.h);
+    const seen = w.sights.length ? drawn(w, a) : null;
+    if (seen) offer('gather', 70 + a.tr.soc * 0.2, seen.b, seen.h);
     const walk = w.marches.length ? marching(w, c, a) : 0;
     if (walk) {
       const hall = w.of(a.city, 'hall')[0];
@@ -916,7 +919,7 @@ export function complete(w: World, a: Agent) {
       }
       break;
     case 'gather':
-      enjoyed(w, a);
+      if (!saw(w, a)) enjoyed(w, a);
       meet(w, a, 0.9);
       break;
     case 'listen':

@@ -116,6 +116,7 @@ import { influence } from './media.ts';
 import { gesture } from './meet.ts';
 import { knowsVein, survey, veinAt } from './minerals.ts';
 import { displease } from './nuisance.ts';
+import { blast } from './onlookers.ts';
 import { startMission } from './orbit.ts';
 import { remember, setJob } from './people.ts';
 import { cratesOf, giveBack, reclaim, remount, take } from './plunder.ts';
@@ -630,6 +631,8 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       return lease(w, c, cmd.id, cmd.on);
     case 'list':
       return list(w, c, cmd.id, cmd.on);
+    case 'blast':
+      return blast(w, c, cmd.id, cmd.on);
     case 'threat':
       return answerThreat(w, c, cmd.do);
     case 'measure':

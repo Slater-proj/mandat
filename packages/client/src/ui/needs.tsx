@@ -1,5 +1,6 @@
 /** What each social class expects from the town, whether it has it, and the one thing worth doing next. */
 import {
+  BLAST_AT,
   type BType,
   BUILDINGS,
   type BuildingInfoDTO,
@@ -18,6 +19,7 @@ import {
   OPENS,
   RUNGS,
   SHABBY,
+  TICKS_PER_DAY,
   upcoming,
 } from '@mandat/shared';
 import * as I from 'lucide-preact';
@@ -398,6 +400,51 @@ export function HomeNeeds({ b }: { b: BuildingInfoDTO }) {
               .map((q) => NEEDS_OF_LIFE[q[0]].name.toLowerCase())
               .join(', ')}.`
           : 'Rien ne manque ici.'}
+      </p>
+    </Sec>
+  );
+}
+/** Demolition with charges: tomorrow at ten, the street closed and half the town behind the barriers. */
+export function Charges({ b }: { b: BuildingInfoDTO }) {
+  const [sure, setSure] = useState(false),
+    q = b.blast,
+    c = S.cities[b.city];
+  if (!q || !c || (myCity()?.id !== b.city && !isGod()) || (q.why && !q.at)) return null;
+  const go = (on: boolean) => {
+    cmd({ k: 'blast', id: b.id, on });
+    setSure(false);
+    openBuilding(b.id);
+  };
+  if (q.at)
+    return (
+      <Sec t="Tir de démolition">
+        <p class="warn">
+          {q.swept
+            ? `Immeuble évacué, charges posées. Tir à ${BLAST_AT} heures.`
+            : q.at - S.tick > TICKS_PER_DAY / 2
+              ? `Prévu demain à ${BLAST_AT} heures. Les occupants seront relogés deux heures avant.`
+              : `Prévu ce matin à ${BLAST_AT} heures. Les occupants seront relogés deux heures avant.`}
+        </p>
+        {!q.swept && (
+          <button type="button" class="btn ghost" onClick={() => go(false)}>
+            Annuler le tir
+          </button>
+        )}
+      </Sec>
+    );
+  return (
+    <Sec t="Démolition à l’explosif">
+      <button
+        type="button"
+        class={`btn ${sure ? 'danger' : 'ghost'}`}
+        disabled={c.money < q.cost}
+        onClick={() => (sure ? go(true) : setSure(true))}
+      >
+        {sure ? `Confirmer pour ${eur(q.cost)}` : `Programmer pour ${eur(q.cost)}`}
+      </button>
+      <p class="muted">
+        Le lendemain à {BLAST_AT} heures. Prévenus et relogés, les habitants vous en veulent moins que d’une démolition
+        surprise. La poussière et le souffle touchent les voisins immédiats.
       </p>
     </Sec>
   );

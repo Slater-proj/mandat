@@ -21,6 +21,7 @@ import { hash } from './gaits.ts';
 import { doorOf } from './kerb.ts';
 import { uni } from './look.ts';
 import { Kit } from './models.ts';
+import { gape } from './onlookers.ts';
 import { FORECOURT, idol, kerbside, STAR_PROPS } from './premiere.ts';
 import { berth } from './stadium.ts';
 import { FEAST_PROPS, rose, tuft } from './stalls.ts';
@@ -606,6 +607,7 @@ export class Fair {
   gather() {
     this.out.clear();
     for (const g of S.wild.gatherings) for (const id of g.w) this.out.add(Math.abs(id));
+    for (const s of S.wild.sights) for (const id of s.w) this.out.add(id);
     for (const s of S.wild.stars)
       if (s.b || S.wild.gatherings.some((g) => g.o === s.i && g.w.includes(s.i))) {
         for (const id of [s.i, ...s.g, ...s.l]) this.out.add(Math.abs(id));
@@ -617,6 +619,9 @@ export class Fair {
     this.lit = this.warm = 0;
     this.puffs = [];
     if (v.beat) this.t += dt * Math.min(2, v.beat);
+    if (!wide)
+      for (const s of S.wild.sights)
+        if (Math.abs(s.x - v.target.x) + Math.abs(s.y - v.target.z) < v.zoom * 1.6 + 6) gape(this, s, this.t);
     const live = new Set<number>();
     for (const g of S.wild.gatherings) {
       const b = S.buildings.get(g.b),

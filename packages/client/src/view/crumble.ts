@@ -77,35 +77,37 @@ export function shatter(g: T.BufferGeometry, seed: number, least = 0.16, MOST = 
     tri.push(v);
   }
   const most = Math.max(least, Math.sqrt((area / (MOST * 0.45)) * 2.4)),
-    out: number[][] = [],
-    enough = tri.length + MOST;
-  while (tri.length) {
-    const v = tri.pop()!;
-    let far = 0,
-      at = 0;
-    for (let k = 0; k < 3; k++) {
-      const a = v[k],
-        b = v[(k + 1) % 3],
-        d = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-      if (d > far) {
-        far = d;
-        at = k;
+    enough = tri.length + MOST,
+    span = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]),
+    longest = (v: number[][]) => Math.max(span(v[0], v[1]), span(v[1], v[2]), span(v[2], v[0]));
+  // The largest pieces are cut first, pass after pass: whatever the budget, no wall is left whole among crumbs.
+  let whole = tri,
+    limit = whole.reduce((m, v) => Math.max(m, longest(v)), most);
+  while (limit > most && whole.length < enough) {
+    limit = Math.max(most, limit / 1.5);
+    const todo = whole,
+      kept: number[][][] = [];
+    while (todo.length) {
+      const v = todo.pop()!,
+        d = [span(v[0], v[1]), span(v[1], v[2]), span(v[2], v[0])],
+        at = d.indexOf(Math.max(...d));
+      if (d[at] <= limit || kept.length + todo.length >= enough) {
+        kept.push(v);
+        continue;
       }
+      const a = v[at],
+        b = v[(at + 1) % 3],
+        c = v[(at + 2) % 3],
+        m = a.map((x, k) => (x + b[k]) / 2);
+      todo.push([a, m, c], [m, b, c]);
     }
-    if (far <= most || out.length / 3 + tri.length > enough) {
-      out.push(...v);
-      continue;
-    }
-    const a = v[at],
-      b = v[(at + 1) % 3],
-      c = v[(at + 2) % 3],
-      m = a.map((x, k) => (x + b[k]) / 2);
-    tri.push([a, m, c], [m, b, c]);
+    whole = kept;
   }
+  const out = whole.flat();
   const n = out.length,
     aC = new Float32Array(n * 3),
     aR = new Float32Array(n * 4),
-    cube = most * 1.15,
+    cube = limit * 1.15,
     h = (x: number, y: number, z: number, k: number) => {
       const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + k * 57.3 + seed) * 43758.5453;
       return s - Math.floor(s);

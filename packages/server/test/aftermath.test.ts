@@ -28,7 +28,8 @@ const decide = (w: World, c: City, key: string, i: number) => {
 describe('les décisions ont des suites', () => {
   it('une usine accueillie se construit vraiment, et embauche', () => {
     const { w, c } = town(),
-      had = new Set(w.of(c.id, 'ind').map((b) => b.id));
+      // Those under construction included: they are on no list of the town yet.
+      had = new Set(w.buildings.keys());
     expect(landFor(w, c, 'ind', 2)).toBeGreaterThanOrEqual(0);
     decide(w, c, 'factory', 0);
     const b = [...w.buildings.values()].find((q) => q.type === 'ind' && q.city === c.id && !had.has(q.id))!;
@@ -103,7 +104,10 @@ describe('on quitte ce qui rend la vie impossible', () => {
   const flee = (what: (w: World, i: number) => void) => {
     const { w, c } = town(),
       was = new Map([...w.people(c.id)].map((a) => [a.id, a.home]));
-    for (const b of w.of(c.id, 'res')) if (b.id % 2) what(w, w.cellOf(b));
+    // The other half of the streets stays quiet, with rooms to let: a full town has nowhere to send anybody.
+    for (const b of w.of(c.id, 'res'))
+      if (b.id % 2) what(w, w.cellOf(b));
+      else b.ext = 5;
     for (let d = 0; d < 20; d++) departures(w, c);
     sound(w);
     let near = 0,

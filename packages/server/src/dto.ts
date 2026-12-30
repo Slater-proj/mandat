@@ -12,6 +12,7 @@ import {
   CLASSES,
   CRAFT_IDS,
   CROOKS,
+  chargeable,
   cx,
   cy,
   type DebateDTO,
@@ -77,6 +78,7 @@ import { tight } from './sim/narrow.ts';
 import { homeNeeds, needsDTO, needsLayer } from './sim/needs.ts';
 import { badNeighbour } from './sim/nuisance.ts';
 import { officeOf } from './sim/office.ts';
+import { blastDTO, sightsDTO } from './sim/onlookers.ts';
 import { parkingOf } from './sim/parking.ts';
 import { plantOf } from './sim/plants.ts';
 import { purseOf, purseOfAgent } from './sim/purse.ts';
@@ -199,6 +201,7 @@ export const wildDTO = (w: World): WildDTO => ({
     h: [m.hurt, m.fallen, m.cars] as [number, number, number],
   })),
   stars: starsDTO(w),
+  sights: sightsDTO(w),
   gatherings: w.gatherings
     .filter((g) => w.tick >= g.at - TICKS_PER_DAY)
     .map((g) => ({
@@ -754,6 +757,7 @@ export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO
     },
     site: worksiteDTO(w, b),
     listing: listingDTO(w, b),
+    ...(chargeable(b.type, b.lv, b.n, b.f) && b.type !== 'hall' ? { blast: blastDTO(w, w.cities[b.city], b) } : {}),
     home: b.type === 'res' && b.res.length && !b.dead ? homeNeeds(w, b) : null,
     ...(b.type === 'hall' ? { office: officeOf(w, w.cities[b.city]) ?? undefined } : {}),
     residents: L(b.res),

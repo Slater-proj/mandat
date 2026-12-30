@@ -76,7 +76,7 @@ import { Me } from './home.tsx';
 import { Lab } from './lab.tsx';
 import { Nature, Population } from './life.tsx';
 import { Media } from './media.tsx';
-import { Heirlooms, HomeNeeds, Listing, Needs } from './needs.tsx';
+import { Charges, Heirlooms, HomeNeeds, Listing, Needs } from './needs.tsx';
 import { Ideas, Office } from './office.tsx';
 import { Counsel, Loans, Quarters, Vision } from './plan.tsx';
 import { Plant } from './plant.tsx';
@@ -1628,6 +1628,7 @@ export function Info({ view }: { view: View }) {
         <Squat b={b} />
         <HomeNeeds b={b} />
         <Listing key={`l${b.id}`} b={b} />
+        <Charges key={`x${b.id}`} b={b} />
         <Recruit b={b} />
         <Evolve b={b} />
         <Squad id={b.id} view={view} />

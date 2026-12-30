@@ -64,6 +64,7 @@ import { complete, decide } from './mind.ts';
 import { hearsay } from './minerals.ts';
 import { wavesDaily } from './moves.ts';
 import { skyTick } from './nature.ts';
+import { sightsHourly } from './onlookers.ts';
 import { orbitDaily, orbitTick } from './orbit.ts';
 import { makeAgent } from './people.ts';
 import { pioneersDaily } from './pioneers.ts';
@@ -321,6 +322,7 @@ export function step(w: World, o: EngineOpts) {
     produce(w);
     marchesHourly(w);
     gatheringsHourly(w);
+    sightsHourly(w);
     starsHourly(w);
     if ((w.tick / TICKS_PER_HOUR) % 24 === LIFT_OFF) for (const c of w.cities) if (c.founded) orbitDaily(w, c);
   }

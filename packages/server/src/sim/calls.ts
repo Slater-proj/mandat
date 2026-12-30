@@ -2,6 +2,7 @@
  * Calls for help: every accident, fire, assault or faint opens one, with the services it needs and a delay after which
  * it is too late. Crews are the people who work in the closest house; they drive there, do their job, and come back.
  */
+
 import {
   type CallKind,
   CELLS,
@@ -21,6 +22,7 @@ import {
 import { repaired } from './faults.ts';
 import { arrest } from './mind.ts';
 import { narrowNews } from './narrow.ts';
+import { gawk } from './onlookers.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
@@ -64,6 +66,7 @@ export function call(
     mine: false,
   };
   w.calls.push(q);
+  if (k === 'fire' || k === 'crash' || (k === 'trapped' && !at.b)) gawk(w, c, k, i, at.b);
   return q;
 }
 const crewOf = (w: World, q: Call, s: Service) => w.crews.find((k) => k.call === q.id && k.k === VEHICLE[s] && !k.back);

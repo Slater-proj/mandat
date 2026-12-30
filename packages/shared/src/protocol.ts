@@ -62,6 +62,7 @@ import type { PurseId } from './purse.ts';
 import { LOCAL_KEYS, type QuarterDTO } from './quarter.ts';
 import { RESOURCE_KEYS, type Resource, type Stock } from './resources.ts';
 import { MISSIONS, type MissionId, type OrbitDTO, type SagaDTO } from './saga.ts';
+import type { SightDTO } from './sights.ts';
 import { DEAL_KINDS, FURNITURE, type HouseDTO, type PlayMode, POWERS, type TreatyDTO } from './society.ts';
 import { BEDS, CENTRES, GROUNDS, PLANTINGS, SEATS } from './squares.ts';
 import { STAR_ACTS, type StarDTO } from './stars.ts';
@@ -352,6 +353,8 @@ export const Command = z.discriminatedUnion('k', [
   /** Hands a plant to a private company, or buys it back. */
   z.object({ k: z.literal('lease'), id: z.number().int(), on: z.boolean() }),
   z.object({ k: z.literal('list'), id: z.number().int(), on: z.boolean() }),
+  /** Demolition with charges, tomorrow morning, or called off. */
+  z.object({ k: z.literal('blast'), id: z.number().int(), on: z.boolean() }),
   /** Answer to a power beyond the map, and orders before or during a disaster. */
   z.object({ k: z.literal('threat'), do: z.enum(['pay', 'talk', 'refuse']) }),
   z.object({ k: z.literal('measure'), id: z.enum(MEASURE_KEYS as [MeasureId, ...MeasureId[]]) }),
@@ -879,6 +882,8 @@ export interface WildDTO {
   marches: MarchDTO[];
   squats: SquatDTO[];
   gatherings: GatheringDTO[];
+  /** What people stop to look at. */
+  sights: SightDTO[];
   stars: StarDTO[];
   /** Cells blocked by a crashed car. */
   wrecks: number[];
@@ -1467,6 +1472,8 @@ export interface BuildingInfoDTO {
   rise: { price: number; why: string; floors: number } | null;
   /** Homes: patience of its people (0 to 100), highest class living there, and each need they voice (0 to 100). */
   listing: ListingDTO | null;
+  /** Demolition with charges, for the town it belongs to: price, tick of the blast if one is planned, or why not. */
+  blast?: { cost: number; at: number; swept: boolean; why: string };
   home: { ease: number; klass: string; list: [NeedId, number][] } | null;
   /** Plants that a company may run: is one doing so, its treasury, what it owes the city each day, and the price asked. */
   firm: { on: boolean; cash: number; due: number; price: number } | null;

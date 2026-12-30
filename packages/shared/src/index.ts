@@ -52,6 +52,7 @@ export * from './relief.ts';
 export * from './resources.ts';
 export * from './roles.ts';
 export * from './saga.ts';
+export * from './sights.ts';
 export * from './signs.ts';
 export * from './snow.ts';
 export * from './society.ts';

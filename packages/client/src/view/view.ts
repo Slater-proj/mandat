@@ -230,6 +230,7 @@ import { inLine, jostle, rank, type Walker } from './manners.ts';
 import { Mist } from './mist.ts';
 import { blades, bus, model, variants, type Yard } from './models.ts';
 import { CRANK } from './mount.ts';
+import { shutBy, shutNow } from './onlookers.ts';
 import { lifted, type Shape } from './openings.ts';
 import { FISHING, Outdoors, WATCHING } from './outdoors.ts';
 import { type Sign, Streets } from './parade.ts';
@@ -240,6 +241,7 @@ import { anchor, bother, gives, lane, plot, served, spots, type Verdict, verdict
 import { Planner } from './planner.ts';
 import { Plans } from './plans.ts';
 import { Plaques } from './plaques.ts';
+import { halts, platforms } from './platforms.ts';
 import { IN_LINE, Play, type Spot } from './play.ts';
 import { ASTRIDE, pose, SEATED } from './poses.ts';
 import { Rambles } from './rambles.ts';
@@ -1466,6 +1468,10 @@ export class View {
       if (!this.draws(S.tool)) this.planner.clear();
     });
     this.islands = new Islands(this.scene, this.bMat);
+    this.halts.material = this.bMat;
+    this.halts.castShadow = this.halts.receiveShadow = true;
+    this.halts.frustumCulled = false;
+    this.scene.add(this.halts);
     this.beacons = new Beacons(this.scene, (x, z) => Math.max(this.yAt(x, z), this.yRoad(x, z)));
     this.plans = new Plans(this.scene, MAX_NODES, (x, z) => this.yRoad(x, z));
     this.r.setAnimationLoop((t) => this.frame(t));
@@ -2047,6 +2053,8 @@ export class View {
     yield* this.ways.build(S.lines);
     yield;
     this.islands.build((x, z) => this.yRoad(x, z));
+    this.halts.geometry.dispose();
+    this.halts.geometry = platforms(halts(S.lines), (x, z) => this.yRoad(x, z));
     this.traffic.gate();
     yield;
     this.life.buildWalls();
@@ -4773,6 +4781,7 @@ export class View {
     this.traffic.hurdle = this.pilot.hurdle;
     this.kept.clear();
     for (const g of S.wild.gatherings) if (g.way && t > g.at - TICKS_PER_HOUR) for (const i of g.way) this.kept.add(i);
+    for (const s of S.wild.sights) if (shutNow(s, t)) for (const i of shutBy(s)) this.kept.add(i);
     this.traffic.shut = this.seats.size || this.kept.size ? this.closed : null;
     stands.feast = this.traffic.shut;
     this.traffic.blocks = blocks(this.paving);
@@ -5752,6 +5761,8 @@ export class View {
   fair!: Fair;
   play!: Play;
   private rests = new Rests();
+  /** Platforms along the tracks. */
+  private halts = new T.Mesh();
   private islands!: Islands;
   /** Somebody of this town in the street, in their own clothes, walking or not. */
   walker(id: number, x: number, y: number, z: number, a: number, act?: Deed) {
