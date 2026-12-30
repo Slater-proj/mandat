@@ -69,15 +69,7 @@ function hats(k: Pen, x: number, y: number, z: number, n: number) {
 /** The box where the stairs come out, and its door. */
 function hatch(k: Pen, x: number, y: number, z: number, c: string) {
   k.box(x, y, z, 0.13, 0.15, 0.11, c, { top: ZINC }).box(x, y + 0.15, z, 0.145, 0.01, 0.125, WHITE);
-  k.box(x + 0.02, y, z + 0.056, 0.05, 0.115, 0.004, '#59656c').box(
-    x - 0.04,
-    y + 0.08,
-    z + 0.056,
-    0.022,
-    0.03,
-    0.003,
-    DARK,
-  );
+  k.box(x + 0.02, y, z + 0.056, 0.05, 0.115, 0.004, '#59656c');
 }
 /** A water tank on its legs, or a dish that looks at the sky. */
 function tank(k: Pen, x: number, y: number, z: number) {

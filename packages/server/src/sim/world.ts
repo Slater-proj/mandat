@@ -132,6 +132,7 @@ import {
   VETERANCY,
   type VisionDTO,
   vetOf,
+  WATCH,
   WATER,
   type Weather,
 } from '@mandat/shared';
@@ -222,6 +223,8 @@ export interface Memory {
   d: number;
   t: string;
   v: number;
+  /** Cell where it happened, when the place itself is remembered (see witness.ts). */
+  i?: number;
 }
 export interface Agent {
   id: number;
@@ -524,6 +527,8 @@ export interface War {
   b: number;
   goal: Goal;
   start: number;
+  /** Round of battle it began at: a campaign is counted in rounds, whatever the pace of the town (see `campaign`). */
+  since: number;
   fatigue: [number, number];
   land: [number, number];
   dead: [number, number];
@@ -1729,7 +1734,7 @@ export function linesDue(w: World): string {
 }
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 29,
+    v: 30,
     side: w.side,
     tick: w.tick,
     seed: w.seed,
@@ -1911,7 +1916,8 @@ export function deserialize(json: string): World {
   if (d.v === 26) migrate26(d);
   if (d.v === 27) migrate27(d);
   if (d.v === 28) migrate28(d);
-  if (d.v !== 29) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 29) migrate29(d);
+  if (d.v !== 30) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -2038,6 +2044,12 @@ function migrate24(d: Save) {
   if (d.opts?.people === Math.min(8000, Math.round((5000 * side * side) / 160 ** 2 / 100) * 100))
     d.opts.people = crowdFor(side);
   d.v = 25;
+}
+/** v29 to v30: a war is counted in rounds of battle, no longer in days of the town. */
+function migrate29(d: Save) {
+  d.v = 30;
+  const day = Math.floor(d.tick / TICKS_PER_DAY);
+  for (const k of d.wars) k.since ??= (d.beat ?? d.tick) - (day - k.start) * WATCH;
 }
 /** v28 to v29: walls remember what they are made of. */
 function migrate28(d: Save) {

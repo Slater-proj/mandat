@@ -266,6 +266,9 @@ export const VETERANCY = [
 export const vetOf = (xp: number) =>
   xp >= VETERANCY[3].xp ? 3 : xp >= VETERANCY[2].xp ? 2 : xp >= VETERANCY[1].xp ? 1 : 0;
 
+/** Rounds of battle in a tick of the town, whatever its speed, and in a day of campaign. A round is a second at the usual pace. */
+export const ROUNDS = 10,
+  WATCH = 144;
 export const GOALS = {
   land: ['Conquérir des terres', 'Le terrain occupé vous reste après la victoire.'],
   tribute: ['Exiger un tribut', 'Le vaincu verse un tiers de sa caisse.'],

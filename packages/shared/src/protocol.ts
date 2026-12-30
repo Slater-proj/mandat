@@ -304,6 +304,19 @@ export const Command = z.discriminatedUnion('k', [
   }),
   /** Gives back the resident the player was driving, where they stopped. */
   z.object({ k: z.literal('leave'), id: z.number().int(), x: c, y: c }),
+  /** What the resident led by the player does to somebody, or at a door. `v`: speed of the car, in m/s. */
+  z.object({
+    k: z.literal('deed'),
+    id: z.number().int(),
+    do: z.enum(['talk', 'aid', 'buy', 'rob', 'hit', 'crash']),
+    who: z.number().int().optional(),
+    b: z.number().int().optional(),
+    v: z.number().min(0).max(80).optional(),
+    /** Hit on foot, on the way to their car or not. */
+    foot: z.boolean().optional(),
+    x: c,
+    y: c,
+  }),
   z.object({
     k: z.literal('loan'),
     from: z.enum(LENDER_KEYS),
@@ -1675,8 +1688,8 @@ export type ServerMsg =
   | { t: 'chat'; id: number; text: string; local: boolean; v?: number }
   | { t: 'news'; items: NewsDTO[] }
   /** The town went back to ×1 by itself: pace it had, and what for. */
-  | { t: 'slow'; was: number; why: 'vote' | 'alert' }
-  | { t: 'ack'; n: number; ok: boolean; msg: string; cost: number }
+  | { t: 'slow'; was: number; why: 'vote' | 'alert' | 'lead' }
+  | { t: 'ack'; n: number; ok: boolean; msg: string; cost: number; taken?: boolean }
   | { t: 'agent'; a: AgentDTO | null }
   | { t: 'tag'; a: TagDTO | null }
   | { t: 'building'; b: BuildingInfoDTO | null }

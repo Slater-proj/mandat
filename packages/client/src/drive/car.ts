@@ -24,6 +24,8 @@ export interface Block {
   a?: number;
   long?: number;
   wide?: number;
+  /** Whose vehicle it is, for one that can be pushed. */
+  who?: number;
 }
 export interface Wheel {
   go: number;
@@ -60,6 +62,8 @@ export class Car {
   long = 4.3 / METRES;
   wide = 1.9 / METRES;
   base = 2.6 / METRES;
+  /** The vehicle hit since somebody last looked, and at what speed. */
+  met: { o: Block; v: number } | null = null;
   constructor(
     public x: number,
     public z: number,
@@ -132,17 +136,26 @@ export class Car {
       dz = Math.cos(this.a),
       X = this.x + (dx * this.v + dz * this.side) * dt,
       Z = this.z + (dz * this.v - dx * this.side) * dt;
-    const free = (x: number, z: number) =>
-      !this.corners(x, z).some(([p, r]) => t.solid(p, r)) &&
-      !others.some(
-        // What is already touching is only in the way when one drives into it.
-        (o) => ((o.x - x) * dx + (o.z - z) * dz) * this.v > 0 && this.meets(o, x, z),
-      );
+    const wall = (x: number, z: number) => this.corners(x, z).some(([p, r]) => t.solid(p, r)),
+      inWay = (x: number, z: number) =>
+        others.find(
+          // What is already touching is only in the way when one drives into it.
+          (o) => ((o.x - x) * dx + (o.z - z) * dz) * this.v > 0 && this.meets(o, x, z),
+        ),
+      free = (x: number, z: number) => !wall(x, z) && !inWay(x, z);
     if (free(X, Z)) {
       this.x = X;
       this.z = Z;
     } else {
-      this.hit(Math.abs(this.v));
+      const o = wall(X, Z) ? undefined : inWay(X, Z);
+      this.hit(Math.abs(this.v) * (o?.who ? 0.6 : 1));
+      if (o?.who) {
+        // Another car gives way: part of the speed goes with it.
+        if (Math.abs(this.v) > 0.03) this.met = { o, v: this.v };
+        this.v *= 0.42;
+        this.side = 0;
+        return this.lie(t, dt, (this.v - was) / dt, pull * kept);
+      }
       // Along the wall if possible, otherwise a short recoil.
       if (free(X, this.z)) this.x = X;
       else if (free(this.x, Z)) this.z = Z;

@@ -2,6 +2,7 @@
  * Animals of the map. Their bodies are lofted (see sculpt.ts) and tagged part by part, so that the shader of the
  * passers-by (view.ts, PEOPLE) can move legs, wings and heads: 20 skin, 21 leg, 22 wing, 23 head that grazes.
  */
+import type * as T from 'three';
 import type { Kit } from './models.ts';
 import { ball, type Coat, flap, loft, type Ring } from './sculpt.ts';
 
@@ -920,4 +921,16 @@ export function beast(k: Kit, kind: string): boolean {
   else if (/^(goose|stork)(Up)?$|^bird$|^gull$|^pigeon$|^duck$|^hen$/.test(kind)) fowl(k, kind);
   else return false;
   return true;
+}
+/** How far the feet of a model go either side of the hip at a walk, as its shader moves them. */
+export function reachOf(g: T.BufferGeometry): number {
+  const w = g.getAttribute('win');
+  let s = 0,
+    n = 0;
+  for (let i = 0; i < w.count; i++)
+    if (Math.round(w.getZ(i)) === -LEG) {
+      s += Math.abs(w.getX(i)) * w.getY(i);
+      n++;
+    }
+  return n ? s / n : 0.03;
 }

@@ -16,7 +16,7 @@ import { createWorld, step } from '../sim/engine.ts';
 import { Rng } from '../sim/rng.ts';
 import { drift, judge, survey, T_HID, T_IN, T_OUT, T_SIZE } from '../sim/tactics.ts';
 import { DRILLED } from '../sim/tactics-weights.ts';
-import { atWar, declareWar, edge, enlist, warDaily, warTick } from '../sim/war.ts';
+import { atWar, declareWar, edge, enlist, round } from '../sim/war.ts';
 import { type City, deserialize, serialize, type World } from '../sim/world.ts';
 
 const arg = (n: string, d: number) => {
@@ -125,8 +125,7 @@ export function match(
         book.push({ c, f, p });
       }
     last = edge(w, k, a.id);
-    warTick(w);
-    if (w.tick % TICKS_PER_DAY === 0) warDaily(w);
+    round(w);
   }
   let v = 0;
   if (atWar(w, a.id)) v = Math.max(-0.5, Math.min(0.5, (last * s) / 60));

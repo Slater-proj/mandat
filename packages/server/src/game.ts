@@ -12,6 +12,7 @@ import {
   type PlayMode,
   type Power,
   type ReportDTO,
+  ROUNDS,
   resize,
   type ServerMsg,
   SIGHTS,
@@ -43,10 +44,11 @@ import {
 import { Registry } from './registry.ts';
 import { petition } from './sim/actions.ts';
 import { resettle, vacant } from './sim/ages.ts';
-import { warTick } from './sim/battle.ts';
+import { stirring } from './sim/battle.ts';
 import { buildersDTO } from './sim/builders.ts';
 import { apply, type Result, runCandidate } from './sim/commands.ts';
 import { chatReader, speechReader, understand } from './sim/corpus.ts';
+import { deed } from './sim/deeds.ts';
 import { marketDTO } from './sim/economy.ts';
 import { createWorld, step } from './sim/engine.ts';
 import { exile } from './sim/exile.ts';
@@ -64,6 +66,7 @@ import { begin, questAct } from './sim/quest.ts';
 import { clamour } from './sim/riot.ts';
 import { roleAct } from './sim/roles.ts';
 import { refreshLines } from './sim/transport.ts';
+import { round } from './sim/war.ts';
 import { looks } from './sim/wardrobe.ts';
 import { type City, encodeLayer, type Player, playerV2, playerV3, unitDTO, type World } from './sim/world.ts';
 import * as store from './store.ts';
@@ -75,7 +78,7 @@ import { Tickets } from './web.ts';
 const OUTDOORS = new Set<string>(['hunt', 'fish', 'watch']);
 const scrypt = promisify(_s) as (p: string, s: string, n: number) => Promise<Buffer>;
 const newKey = () => randomBytes(6).toString('hex');
-/** Time between two rounds of a battle, in ms: see `skirmish`. */
+/** Shortest time worth a round of battle in real time, in ms: see `skirmish`. */
 const ROUND_MS = 1000;
 /** Whoever speeds up again after a warning is left alone for this long, in ms. */
 const BRAKE_MS = 60_000;
@@ -213,27 +216,33 @@ export class Game {
     }
   }
   private aside = false;
-  /** Rounds of battle fought since the last tick. */
+  /** Riots have no rounds of their own: those of the eye alone. */
   private rounds = 0;
+  private marched = 0;
   /**
-   * Ten minutes of the town are a tick, but soldiers do not wait for it: as long as some of them are out, they move and
-   * fire about once a second.
+   * A tick is ten minutes of the town and ROUNDS of battle: they are spread over the time it lasts, so that soldiers move
+   * instead of jumping, and the tick plays what is left of them. In real time a tick lasts ten minutes of the players' too:
+   * a round then stays a second.
    */
   private skirmish(now: number) {
     const w = this.world,
-      gap = this.msPerTick / ROUND_MS,
       riot = w.marches.some((m) => m.war),
-      war = w.units.size > 0 && (w.wars.length > 0 || [...w.units.values()].some((u) => u.mode !== 'base'));
-    if (gap < 1.5 || !(war || riot)) return;
-    // The tick itself is one of the rounds.
-    const due = Math.min(Math.ceil(gap) - 1, Math.floor((1 - (this.due - now) / this.msPerTick) * gap));
+      war = w.units.size > 0 && stirring(w),
+      all = Math.max(1, Math.round(this.msPerTick / ROUND_MS / ROUNDS)) * ROUNDS,
+      gap = this.msPerTick / all;
+    // Too fast for the eye: the tick does it all at once.
+    if (gap < 40 || !(war || riot)) return;
+    const due = Math.min(all - 1, Math.floor((1 - (this.due - now) / this.msPerTick) * all));
     if (this.rounds >= due) return;
-    this.rounds++;
     this.guard(() => {
-      if (war) warTick(w);
-      if (riot) clamour(w, this.rounds);
+      while (this.rounds < due) {
+        this.rounds++;
+        if (war) round(w);
+        if (riot) clamour(w, this.rounds);
+      }
     });
-    if (this.active) {
+    if (this.active && now - this.marched > FLUSH_MS) {
+      this.marched = now;
       this.sendUnits();
       this.flushMap();
     }
@@ -383,7 +392,7 @@ export class Game {
       ? 'alert'
       : null;
   }
-  private brake(why: 'vote' | 'alert') {
+  private brake(why: 'vote' | 'alert' | 'lead') {
     const was = this.speed;
     this.braked = performance.now();
     this.speed = 1;
@@ -902,6 +911,7 @@ export class Game {
         if (this.busy) res = { ok: false, msg: 'Le monde avance, un instant…', cost: 0 };
         else if (p.mode === 'watch') res = { ok: false, msg: 'Vous observez : choisissez un rôle pour agir', cost: 0 };
         else if (m.cmd.k === 'leave') res = release(w, p, m.cmd);
+        else if (m.cmd.k === 'deed') res = deed(w, p, m.cmd);
         else if (p.mode === 'god') res = godApply(w, w.cities[p.home], m.cmd, p);
         else if (m.cmd.k === 'role') res = roleAct(w, p, m.cmd.id);
         else if (m.cmd.k === 'quest' || m.cmd.k === 'scene') res = questAct(w, p, m.cmd);
@@ -922,7 +932,11 @@ export class Game {
             : { ok: false, msg: 'Vous n’êtes plus maire : présentez-vous à une élection', cost: 0 };
         }
         this.send(c, { t: 'ack', n: m.n, ...res });
-        if (m.cmd.k === 'lead') break;
+        if (m.cmd.k === 'lead') {
+          // Nobody aims at people who run sixteen times too fast.
+          if (this.speed > 1 && !m.cmd.off) this.brake('lead');
+          break;
+        }
         this.flushMap();
         this.sendCities(c, false);
         break;

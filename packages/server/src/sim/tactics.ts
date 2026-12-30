@@ -9,7 +9,7 @@
  * Losers also study those who beat them. No player needs to be there.
  */
 import { type BType, BUILDINGS, cx, cy, idx, MAP, POSTURE_KEYS, type Posture, TOWERS, UNITS } from '@mandat/shared';
-import { cell, d2, enemyOf, fullHp, hall, isLand, side, unitsOf } from './battle.ts';
+import { campaign, cell, d2, enemyOf, fullHp, hall, isLand, side, unitsOf } from './battle.ts';
 import { quarters } from './garrison.ts';
 import { clamp, Rng } from './rng.ts';
 import { DRILLED } from './tactics-weights.ts';
@@ -123,7 +123,7 @@ export function survey(w: World, k: War, c: City): number[] {
     k.fatigue[1 - s] / 60 - 0.5,
     mine ? sum(far) / mine : 0,
     them.length ? them.filter((u) => u.k === 'rocket' || u.k === 'aa').length / them.length : 0,
-    Math.min(1, (w.day - k.start) / 25),
+    Math.min(1, Math.floor(campaign(w, k)) / 25),
     s ? -1 : 1,
     k.siege[s] / 4,
     k.siege[1 - s] / 4,

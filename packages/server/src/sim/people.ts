@@ -124,8 +124,8 @@ export function makeAgent(
   for (const q of p) q.kids.push(a.id);
   return a;
 }
-export function remember(w: World, a: Agent, t: string, v: number) {
-  a.mem.push({ d: w.day, t, v });
+export function remember(w: World, a: Agent, t: string, v: number, i?: number) {
+  a.mem.push(i === undefined ? { d: w.day, t, v } : { d: w.day, t, v, i });
   // Memory keeps the most striking recollections, with a bonus for recent ones.
   if (a.mem.length > 10) {
     let k = 0,

@@ -12,20 +12,20 @@ import {
   MAP,
   type Posture,
   RADAR_REACH,
-  TICKS_PER_DAY,
   TOWERS,
   UNITS,
+  WATCH,
 } from '@mandat/shared';
-import { bulk, enemyOf, fullHp, hall, isLand, isSea, mid, side } from './battle.ts';
+import { bulk, campaign, enemyOf, fullHp, hall, isLand, isSea, mid, side } from './battle.ts';
 import { wallsOf } from './garrison.ts';
 import { clamp } from './rng.ts';
 import type { War, World } from './world.ts';
 
 /** Weight of the most likely enemy plan; the rest goes to its opposite. */
 const LIKELY = 0.7;
-/** Ticks per move on the map table, and how far ahead the staff looks. */
+/** Rounds per move on the map table, and how far ahead the staff looks. */
 const STEP = 12,
-  AHEAD = 11 * TICKS_PER_DAY;
+  AHEAD = 11 * WATCH;
 /** A plan: the posture taken now, and the one that follows once the army is gathered (days, posture). */
 export interface Plan {
   now: Posture;
@@ -86,7 +86,7 @@ export interface Table {
   /** Whose land each cell is: 1 for the first side, 2 for the second, 0 otherwise. */
   land: Uint8Array;
   siege: [number, number];
-  tick: number;
+  beat: number;
   young: number;
 }
 const WORKS: BType[] = ['coal', 'gasplant', 'fusion', 'hydro', 'solar', 'arms', 'airbase', 'barracks'];
@@ -154,8 +154,8 @@ export function layOut(w: World, k: War, meet: Table['meet']): Table | null {
     meet,
     land,
     siege: [k.siege[0], k.siege[1]],
-    tick: w.tick,
-    young: w.day - k.start,
+    beat: w.beat,
+    young: Math.floor(campaign(w, k)),
   };
 }
 const gapTo = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -202,7 +202,7 @@ export function playOut(T: Table, plans: [Plan, Plan]): number {
         ? NOOK
         : 1;
   for (let t = 0; t < AHEAD; t += STEP) {
-    const day = t / TICKS_PER_DAY,
+    const day = t / WATCH,
       post = plans.map((q) => (q.later && day >= q.later[0] ? q.later[1] : q.now));
     // Who can fire at whom, best target first.
     for (const p of live) {
@@ -325,7 +325,7 @@ export function playOut(T: Table, plans: [Plan, Plan]): number {
       go(p, goal, p.gun ? 8 : p.land ? 2 : 2.6, slow);
     }
     // Midnight: who holds the town halls?
-    if ((T.tick + t) % TICKS_PER_DAY < STEP)
+    if ((T.beat + t) % WATCH < STEP)
       for (const s of [0, 1] as const) {
         const H = T.halls[1 - s];
         let us = 0,

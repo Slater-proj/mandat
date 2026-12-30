@@ -1513,6 +1513,8 @@ function budget(w: World, c: City, sales: number, special: number) {
   }
 }
 
+/** Popularity that lasts, in points of trust. */
+const FAME = 12;
 export function dailyCity(w: World, c: City) {
   if (w.day % DAYS_PER_YEAR === 0) turnYear(c);
   estateDaily(w, c);
@@ -1539,6 +1541,8 @@ export function dailyCity(w: World, c: City) {
     }
   c.boost += feel - filth(c) * 0.05;
   c.boost *= 0.955;
+  // Nobody stays a hero, nor a villain, for ever: beyond a few points, habit sets in quickly.
+  c.boost -= (c.boost - clamp(c.boost, -FAME, FAME)) * 0.12;
   c.buzz *= 0.9;
   c.boost += clamp(c.buzz * 0.02, -1, 1);
   if (w.day % 2 === 0) {

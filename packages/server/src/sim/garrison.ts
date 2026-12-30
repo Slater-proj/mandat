@@ -18,6 +18,7 @@ import {
 } from '@mandat/shared';
 import {
   atWar,
+  campaign,
   cell,
   d2,
   enemyOf,
@@ -440,7 +441,7 @@ export function quarters(w: World, k: War, c: City) {
       guns > 0.25 ? 0.2 : 0.4,
       (b) => b.city === c.id,
     );
-  if (!away && w.day - k.start >= 1)
+  if (!away && campaign(w, k) >= 1)
     fill(
       ff,
       NEAR,

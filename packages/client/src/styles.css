@@ -4144,6 +4144,44 @@ p.twin {
   border-radius: 6px;
 }
 
+.pilot .offers {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: min(760px, 60vw);
+}
+.pilot .offers button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 6px 12px;
+  font-weight: 600;
+  background: var(--paper);
+  border-radius: var(--r);
+  box-shadow: var(--sh);
+}
+.pilot .words {
+  position: absolute;
+  right: 12px;
+  top: 74px;
+  width: min(330px, 80vw);
+  max-height: 60vh;
+  overflow: auto;
+  pointer-events: auto;
+}
+@media (max-width: 760px) {
+  .pilot .offers {
+    bottom: 190px;
+    max-width: 94vw;
+  }
+}
+
 /* Sticks and gauges of a machine */
 .pilot .dials,
 .pilot .keys ul {
@@ -4287,11 +4325,12 @@ p.twin {
 
 /* The machines of the site, and the sight of a soldier */
 .pilot .fleet {
-  position: absolute;
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
+  /* Between the board and the end of the works: it folds rather than cover them. */
+  flex: 0 1 auto;
+  min-width: 0;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 4px;
   padding: 4px;
   background: var(--paper);

@@ -32,6 +32,7 @@ import { clamp } from './rng.ts';
 import { emptied } from './squats.ts';
 import { hands } from './strikes.ts';
 import { booked, care, hasRoom } from './wards.ts';
+import { startle } from './witness.ts';
 import type { Agent, Building, Call, City, Crew, World } from './world.ts';
 
 const VEHICLE = { fire: 'truck', police: 'patrol', health: 'ambulance', works: 'van' } as const;
@@ -103,6 +104,7 @@ export function call(
     mine: false,
   };
   w.calls.push(q);
+  startle(w, c, k, i, { b: at.b, who: at.who, by: at.by });
   if (k === 'fire' || k === 'crash' || (k === 'trapped' && !at.b)) gawk(w, c, k, i, at.b);
   return q;
 }
@@ -251,6 +253,8 @@ export function callsTick(w: World) {
   });
   for (const [q, well] of over) closed(w, w.cities[q.city], q, well);
 }
+/** A town where everybody hears of a rescue. */
+const HEARD = 250;
 function closed(w: World, c: City, q: Call, well: boolean) {
   const d = callDef(q.k),
     n = c.sos;
@@ -259,13 +263,14 @@ function closed(w: World, c: City, q: Call, well: boolean) {
     n.done++;
     n.wait += ((w.tick - q.at) / TICKS_PER_HOUR - n.wait) * (n.done < 5 ? 0.5 : 0.12);
     // People notice a mayor who looks after things personally.
-    c.boost += q.mine ? 0.35 : 0.12;
+    // In a large town there are many, and each one touches fewer of them.
+    c.boost += (q.mine ? 0.35 : 0.12) * Math.min(1, HEARD / Math.max(1, c.pop));
     const k = w.wrecks.find((o) => o.i === q.i);
     if (k) k.until = Math.min(k.until, w.tick + TICKS_PER_HOUR);
     return;
   }
   n.lost++;
-  c.boost -= c.pop > 60 ? 0.4 : 0.1;
+  c.boost -= c.pop > 60 ? 0.4 * Math.min(1, (HEARD * 2) / c.pop) : 0.1;
   w.danger[q.i] = Math.min(100, w.danger[q.i] + 12);
   const a = w.agents.get(q.who);
   if (a && d.need.includes('health') && !q.done.includes('health')) {

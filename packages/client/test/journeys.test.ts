@@ -82,6 +82,15 @@ describe('trips on show', () => {
     // The driver gets out and walks to the door; whoever left the map has no door to go to.
     car.t = 5;
     expect(J.boarding(car)).toBeGreaterThan(0);
+    // Far from the door, the walk takes the time it takes, and the car stays there meanwhile.
+    J.reach(car, 0.88);
+    expect(car.walk![1]).toBeCloseTo(0.88 / J.PACE[0] + 1.1);
+    car.rest = 0.5;
+    expect(J.boarding(car)).toBeGreaterThan(1);
+    car.rest = 5;
+    expect(J.boarding(car)).toBeLessThan(1);
+    car.rest = 60;
+    expect(J.boarding(car)).toBeNull();
     expect(J.boarding(foot)).toBeNull();
     expect(J.boarding(gone)).toBeNull();
   });

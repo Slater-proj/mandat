@@ -31,6 +31,8 @@ export function thought(w: World, a: Agent): string {
       42 + Math.abs(m.v) * 0.6,
       `${m.t}. ${m.v > 0 ? 'J’y repense avec le sourire.' : 'Je n’arrive pas à passer à autre chose.'}`,
     ]);
+  const bad = a.mem.findLast((q) => q.i !== undefined && q.v < -7 && w.day - q.d < 24);
+  if (bad) s.push([46 - bad.v * 0.5, 'Je fais un détour, maintenant. Pas question de repasser par là.']);
   if (c.candidates.length && a.vote) {
     const k = c.candidates.find((q) => q.name === a.vote);
     s.push([

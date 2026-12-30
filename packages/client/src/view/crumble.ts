@@ -3,12 +3,11 @@
  * graphics card then moves each of them from its place to the heap, from a single clock. Nothing is computed per frame.
  */
 import * as T from 'three';
+import { GRAVITY } from '../drive/scale.ts';
 
-/** How it comes down: charges at the foot, a digger eating it from one side, or a shell that takes out one corner. */
+/** How it comes down, with the same pull as everywhere else (a house in a second, a tower in four or five): charges at the foot, a digger eating it from one side, or a shell that takes out one corner. */
 export type Way = 'blast' | 'digger' | 'struck';
 const WAY = { blast: 0, digger: 1, struck: 2 };
-/** Gravity in cells per second squared: tuned so that a tower takes a little under two seconds, as in reality. */
-export const GRAVITY = 2.4;
 /** Cuts made in the walls of a building, at most: a detailed model comes with many small pieces of its own. */
 const COARSE = 7000;
 

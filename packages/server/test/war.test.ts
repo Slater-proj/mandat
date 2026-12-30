@@ -1,8 +1,9 @@
-import { BUILDINGS, idx } from '@mandat/shared';
+import { BUILDINGS, idx, ROUNDS } from '@mandat/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cityDTO } from '../src/dto.ts';
 import { detonate } from '../src/sim/atom.ts';
 import { apply } from '../src/sim/commands.ts';
+import { step } from '../src/sim/engine.ts';
 import {
   atWar,
   boom,
@@ -12,9 +13,10 @@ import {
   might,
   order,
   recruit,
+  review,
+  round,
   unitCost,
   unitsOf,
-  warDaily,
   warTick,
 } from '../src/sim/war.ts';
 import { deserialize, serialize, type World } from '../src/sim/world.ts';
@@ -93,13 +95,33 @@ describe('war', () => {
     apply(w, a, { k: 'stance', v: 'attack' }, p);
     let d = 0;
     while (atWar(w, 0) && d++ < 70) run(w, 1);
-    expect(d).toBeGreaterThan(3);
-    expect(d).toBeLessThan(65);
+    // A campaign: a few days, neither an hour nor a season.
+    expect(d).toBeGreaterThan(0);
+    expect(d).toBeLessThan(8);
     // Foreign powers make war news of their own.
     expect(w.news.some((n) => n.kind === 'war' && n.text.includes(`${a.name} l’emporte`))).toBe(true);
     expect(w.of(1, 'hall')).toHaveLength(1);
     expect(b.truce).toBeGreaterThan(w.day);
     healthy(w);
+  });
+  it('la guerre suit l’horloge de la ville : autant d’échanges par tick à ×1 qu’à ×16', () => {
+    const { w, a, b } = front(6, 6);
+    declareWar(w, a, b, 'tribute');
+    step(w, { present: () => false });
+    expect(w.beat % ROUNDS).toBe(0);
+    // Slow: the server plays a few rounds while the tick lasts. Fast: the tick plays them all.
+    for (const early of [0, 4, 9]) {
+      const from = w.beat;
+      for (let n = 0; n < early; n++) round(w);
+      step(w, { present: () => false });
+      expect(w.beat - from).toBe(ROUNDS);
+    }
+    // At peace nobody fights, and the count stays right.
+    w.wars = [];
+    w.units.clear();
+    const from = w.beat;
+    step(w, { present: () => false });
+    expect(w.beat - from).toBe(ROUNDS);
   });
   it('une poignée de volontaires ne prend pas une ville dont l’armée est intacte', () => {
     const { w, a, b } = front(16, 1),
@@ -113,7 +135,7 @@ describe('war', () => {
       ring = () => {
         for (const u of unitsOf(w, 0)) Object.assign(u, { x: far.x, y: far.y });
         for (const u of unitsOf(w, 1)) Object.assign(u, { x: H.x + 2, y: H.y + 2 });
-        warDaily(w);
+        review(w);
       };
     ring();
     expect(k.siege[s]).toBe(0);

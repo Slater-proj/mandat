@@ -145,6 +145,7 @@ import { audit } from './audit.ts';
 import { Beacons, fare, isFlow, isReach } from './beacons.ts';
 import { Bench, LOOKS } from './bench.ts';
 import { bend, covered, length, paved } from './bends.ts';
+import { wheeled } from './bodywork.ts';
 import { construct, dress, Raw, scaffold, veil } from './build.ts';
 import { livery, white } from './camo.ts';
 import type { Kind } from './cast.ts';
@@ -191,7 +192,7 @@ import {
   undergrowth,
 } from './flora.ts';
 import { LEAVES, leaves } from './foliage.ts';
-import { CARS, FOLK, GAIT, GUEST, stroll } from './gaits.ts';
+import { CARS, CREST, EVEN, FOLK, GAIT, GUEST, stroll } from './gaits.ts';
 import { ganger } from './gangers.ts';
 import { garrisonOf, onFoot } from './garrison.ts';
 import { isGesture } from './gestures.ts';
@@ -199,7 +200,7 @@ import { grading } from './grade.ts';
 import { cull, type Grove, grove, hold, type Planted, Sight, sift } from './grove.ts';
 import { HandTools, TOOLS_SEEN, type Work } from './handtools.ts';
 import { placed } from './hulls.ts';
-import { advance, boarding, guide, inside, type Journey } from './journeys.ts';
+import { advance, boarding, guide, inside, type Journey, reach } from './journeys.ts';
 import { bars, doorOf, keyOf, kindOf, opened, ownerOf, stands } from './kerb.ts';
 import { Legends } from './legends.ts';
 import { STROLL } from './leisure.ts';
@@ -507,7 +508,7 @@ function lit(o: T.MeshLambertMaterialParameters = {}, tint = false, leaf = false
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float glow; attribute vec3 win; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform float uTime, uCold, uStride;',
+        '#include <common>\nattribute float glow, trod; attribute vec3 win; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform float uTime, uCold, uStride;',
       )
       .replace(
         '#include <begin_vertex>',
@@ -567,8 +568,9 @@ const BREEZE = `
 #endif`;
 /** Animals (see beasts.ts): 21 legs, 22 wings, 23 head. Small ones trot faster, birds glide between two beats. */
 const BEAST = `
-    float down = max(0.0, win.y - position.y), quick = ph * (win.y > 0.0 && k == 21.0 ? clamp(0.075 / win.y, 0.75, 2.2) : 1.0);
-    if (k == 21.0) { float fold = max(0.0, cos(quick) * side) * amp; transformed.z += sin(quick) * win.x * down * amp; transformed.z -= fold * max(0.0, win.y * 0.5 - position.y) * 0.9; transformed.y += fold * down * 0.22; }
+    // trod: phase of the step, from the distance really covered (see Life.put). Feet stay where they are put.
+    float down = max(0.0, win.y - position.y), quick = trod > 0.0 ? trod : ph * (win.y > 0.0 && k == 21.0 ? clamp(0.075 / win.y, 0.75, 2.2) : 1.0), reach = trod > 0.0 ? asin(sin(quick) * ${CREST}) * ${EVEN.toFixed(5)} : sin(quick);
+    if (k == 21.0) { float fold = max(0.0, cos(quick) * side) * amp; transformed.z += reach * win.x * down * amp; transformed.z -= fold * max(0.0, win.y * 0.5 - position.y) * 0.9; transformed.y += fold * down * 0.22; }
     else if (k == 22.0) {
       float t = uTime * 9.0 * win.x + hc * 50.0, rest = smoothstep(-0.2, 0.55, sin(uTime * 0.42 * win.x + hc * 31.0)), beat = sin(t) * rest + 0.12, x = abs(position.x), hand = max(0.0, x - win.y);
       transformed.y += x * beat * 0.75 + hand * (sin(t - 1.0) * rest * 0.7 - 0.1); transformed.x *= 1.0 - 0.16 * abs(beat); transformed.z -= hand * 0.25 * max(0.0, sin(t)) * rest;
@@ -576,6 +578,11 @@ const BEAST = `
       // Head down to feed, then up again to listen; it nods with the step.
       float feed = still * smoothstep(0.05, 0.45, sin(uTime * 0.33 + hc * 80.0)), a = feed * 1.15 + sin(ph * 2.0) * 0.05 * walk, c = cos(a), s = sin(a); vec2 d = vec2(position.z - win.x, position.y - win.y);
       transformed.z = win.x + d.x * c + d.y * s; transformed.y = win.y + d.y * c - d.x * s; }
+    else if (k == 24.0) {
+      // A wheel: how far the car has gone, over its radius.
+      float t = mod(trod / win.x, 6.28319), c = cos(t), s = sin(t); vec2 d = vec2(position.y - win.x, position.z - win.y);
+      transformed.y = win.x + d.x * c - d.y * s; transformed.z = win.y + d.y * c + d.x * s;
+    }
     else transformed.y += abs(cos(quick)) * 0.003 * amp;`;
 /** The role of each part is in win.z. People have their own material, see crowd.ts. */
 const ROLES = `
@@ -590,7 +597,7 @@ if (win.z < -0.5) {
 #endif`;
 const ROLES_C = `
 #ifdef USE_INSTANCING_COLOR
-if (win.z < -0.5) vColor.rgb = color.rgb * instanceColor.rgb;
+if (win.z < -0.5 && win.z > -23.5) vColor.rgb = color.rgb * instanceColor.rgb;
 else {
   if (min(color.r, min(color.g, color.b)) < 0.97) vColor.rgb = color.rgb;
   // Burnt armour: see Life.units.
@@ -1154,10 +1161,38 @@ export class View {
       if (this.dressed[i]) this.actors[i].geometry = this.dressed[i]!;
       else {
         this.actors[i].geometry = this.dressed[i] =
-          i === 2 ? bus(true) : two ? two(rest && i !== this.idle + 2) : vehicle(kind, true);
+          i === 2
+            ? wheeled(() => bus(true))
+            : two
+              ? two(rest && i !== this.idle + 2)
+              : wheeled(() => vehicle(kind, true));
         return;
       }
     }
+  }
+  /** Where each car was when last drawn close by, and how far it had gone. */
+  private covered = new Map<number, [x: number, z: number, way: number]>();
+  /** Wheels turn with the ground covered: forwards, backwards, and not at all at the lights. */
+  private roll(k: number, i: number, id: number, x: number, z: number, a: number, big: number) {
+    const m = this.actors[k],
+      g = m.geometry;
+    let w = g.getAttribute('trod') as T.InstancedBufferAttribute | undefined;
+    if (!w) {
+      w = new T.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count), 1);
+      w.setUsage(T.DynamicDrawUsage);
+      g.setAttribute('trod', w);
+    }
+    const o = this.covered.get(id);
+    if (!o) {
+      if (this.covered.size > 3000) this.covered.clear();
+      this.covered.set(id, [x, z, hash(id)]);
+    } else {
+      const far = (x - o[0]) * Math.sin(a) + (z - o[1]) * Math.cos(a);
+      if (Math.abs(far) < 1) o[2] = (o[2] + far / big) % 60;
+      [o[0], o[1]] = [x, z];
+    }
+    w.setX(i, o?.[2] ?? 0);
+    w.needsUpdate = true;
   }
   private actorIds: number[][] = [[], [], [], [], [], [], [], [], [], [], ...FLEET.slice(1).map(() => [])];
   traffic!: Traffic;
@@ -2989,11 +3024,12 @@ export class View {
           wide: (b.max.x - b.min.x) * 0.5 * big,
           y: e[i * 16 + 13],
           tall: b.max.y * big,
+          who: this.actorIds[k][i],
         });
       }
     for (const [key, r] of this.rides)
       if (Number.parseInt(key, 10) !== me && Math.abs(r.x - p.x) + Math.abs(r.z - p.z) < 0.8)
-        l.push(bulkOf(r.s, r.x, r.z));
+        l.push({ ...bulkOf(r.s, r.x, r.z), who: Number.parseInt(key, 10) || 0 });
     // Nobody drives through a tank either.
     // Soldiers are counted one by one, see `men`.
     for (const u of S.units.values())
@@ -5007,6 +5043,10 @@ export class View {
     if (!(this.sight.has(x, this.lift, z, 0.15) && this.sight.ahead(x, z)) && S.follow !== id && S.agent?.id !== id)
       return;
     if (!k) ({ x, z, a } = this.feet(id, x, this.yRoad(x, z) + up, z, a));
+    else if (this.pilot.on) {
+      const s = this.pilot.street.moved(id, x, z);
+      if (s) [x, z, a] = [x + s.x, z + s.z, a + s.a];
+    }
     const big = Math.max(0.01, size) * this.larger * (k === 3 || k === 4 || k >= this.idle ? 1 : CARS),
       blow = k ? this.shock.lift(x, z) : null,
       y = this.yRoad(x, z) + up + (blow?.up ?? 0);
@@ -5052,6 +5092,7 @@ export class View {
     if (kicked) k = this.idle + (still ? 3 : 2);
     if (n[k] >= this.actors[k].instanceMatrix.count) return;
     this.actors[k].setMatrixAt(n[k], this.m4);
+    if (this.close && !still) this.roll(k, n[k], id, x, z, a, big);
     this.c.setHSL(hash(who), 0.12 + hash(who + 9) * 0.55, 0.16 + hash(who + 4) * 0.45);
     if (kicked) this.c.setHSL(hash(who), hash(who + 9) * 0.5, 0.12 + hash(who + 4) * 0.7);
     else if (k === 3 || still === 3) {
@@ -5075,7 +5116,7 @@ export class View {
     return this.pilot.on ? 1 : Math.max(1, Math.min(1.45, this.zoom / 22));
   }
   /** The people of the map with real bodies: see crowd.ts. */
-  private people!: Crowd;
+  people!: Crowd;
   /** What somebody wears right now. */
   private worn = new Map<number, { n: number; d: Dress }>();
   /** Whoever rides leans with the machine, feet on the pedals and hands on the bar. */
@@ -5220,6 +5261,12 @@ export class View {
   /** Where the feet of somebody really are, when the game wants them there. */
   private feet(id: number, x: number, y: number, z: number, a: number, act?: string, lying = 0) {
     if (!this.solid) return { x, y, z, a };
+    const h = this.pilot.on ? this.pilot.street.at(id) : undefined;
+    if (h) {
+      this.contact.sit(id, h.x, y, h.z, h.a);
+      this.traffic.meet(h.x, h.z);
+      return { x: h.x, y: this.yRoad(h.x, h.z) + (h.down ? 0.008 : -0.012), z: h.z, a: h.a };
+    }
     if (lying || id === this.pilot.who || (act && SEATED_ACTS.has(act))) {
       this.contact.sit(id, x, y, z, a);
       return { x, y, z, a };
@@ -5243,12 +5290,14 @@ export class View {
     lying = 0,
     roll = 0,
   ) {
+    if (!lying && this.pilot.on && this.pilot.street.at(id)?.down) lying = -Math.PI / 2;
     const big = this.larger,
       d = typeof look === 'string' ? this.trade(id, look) : look;
     return this.people.put(id, d, x, y, z, a, size * big, act, lying, this.beat, roll);
   }
   /** The ring on the ground around whoever is followed. */
   private circle(id: number, x: number, y: number, z: number) {
+    if (this.pilot.on) return;
     this.mark.position.set(x, y + 0.03, z);
     this.mark.scale.setScalar(1 + Math.sin(performance.now() / 180) * 0.15 + this.zoom / 40);
     this.mark.visible = true;
@@ -5459,12 +5508,33 @@ export class View {
         out = j.age < 0 ? 0 : Math.PI;
       // Parked in another street: nobody cuts through the houses to get there.
       if (Math.hypot(s.x - d.x, s.z - d.z) > b.n / 2 + 1.4) continue;
+      const far = Math.hypot(s.x - d.x, s.z - d.z);
+      if (reach(j, far)) continue;
       const // To the door of the car, on the side one comes from; right up to a bicycle.
         side =
           j.m === 1 || j.m === 5 ? (Math.cos(s.a) * (d.x - s.x) - Math.sin(s.a) * (d.z - s.z) < 0 ? -0.115 : 0.115) : 0,
         [X, Z] = [s.x + Math.cos(s.a) * side, s.z - Math.sin(s.a) * side],
-        x = d.x + (X - d.x) * u,
-        z = d.z + (Z - d.z) * u;
+        // The last second: they turn, bend and slide in behind the wheel, or the same the other way round.
+        w = Math.min(1, u),
+        x = d.x + (X - d.x) * w,
+        z = d.z + (Z - d.z) * w;
+      if (u > 1) {
+        const v = u - 1,
+          k = v * v * (3 - 2 * v),
+          px = X + (s.x - X) * k * 0.75,
+          pz = Z + (s.z - Z) * k * 0.75;
+        this.body(
+          j.i,
+          this.clothes(j.i),
+          px,
+          this.yRoad(px, pz) - 0.012 - k * 0.02,
+          pz,
+          s.a,
+          1,
+          v > 0.35 ? 'sit' : undefined,
+        );
+        continue;
+      }
       this.tread.mark(j.i, x, z, 0, j.t);
       this.actor(n, 0, j.i, x, z, Math.atan2(s.x - d.x, s.z - d.z) + out, 0, 0);
     }
@@ -5935,10 +6005,12 @@ export class View {
       if (Math.abs(X - this.target.x) + Math.abs(Z - this.target.z) > R) continue;
       // They step out one after the other, on the pavement side, and stand in front of the bonnet.
       const put = (f: number, s: number, id: number, k: Dress | Kind, turn: number, act?: Deed, lying = 0, up = 0) => {
-        const x = X + Math.sin(a) * f - Math.cos(a) * s,
-          z = Z + Math.cos(a) * f + Math.sin(a) * s;
-        const q = this.feet(id, x, this.yRoad(x, z) - 0.012 + up, z, a + turn, act, lying);
-        this.body(id, k, q.x, q.y, q.z, q.a, 1, act, lying);
+        // Somebody on their back: the feet are half a body away from the middle, and the back rests on the ground.
+        const half = lying ? 0.063 : 0,
+          x = X + Math.sin(a) * f - Math.cos(a) * s + Math.sin(a + turn) * half,
+          z = Z + Math.cos(a) * f + Math.sin(a) * s + Math.cos(a + turn) * half,
+          q = this.feet(id, x, this.yRoad(x, z) - 0.012 + up + (lying ? 0.02 : 0), z, a + turn, act, lying);
+        this.body(id, k, q.x, q.y, q.z, q.a, 1, act, lying && -Math.PI / 2);
       };
       if (r.rider && r.lift) {
         // Along the pavement side to the back doors, one at each end of the stretcher, then in.

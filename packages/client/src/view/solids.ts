@@ -21,6 +21,8 @@ export interface Bulk {
   tall: number;
   /** The unit it is, for one that fights. */
   unit?: number;
+  /** Whose vehicle it is: below zero, parked. */
+  who?: number;
 }
 export const MAN = { long: 0.18 * M, wide: 0.24 * M, tall: 1.7 * M },
   TRACKED = { long: 3 * M, wide: 1.5 * M, tall: 2.4 * M };

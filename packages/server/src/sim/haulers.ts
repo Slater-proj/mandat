@@ -246,7 +246,7 @@ export function haulersDaily(w: World) {
       share = h.order ? 0 : Math.min(Math.max(0, can - shops - moved), (c.hauled * h.n * d.room) / all),
       carried = Math.min(can, moved + shops * (h.order ? 0 : 1) + share);
     h.moved = Math.round(carried);
-    h.cash = Math.round(carried * d.rate - runCost(h.k, h.n, can ? carried / can : 0));
+    h.cash = Math.round(carried * d.rate - runCost(h.k, h.n, can ? carried / can : 0)) + 0;
     h.note =
       text ||
       (carried > 1

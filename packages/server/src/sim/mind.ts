@@ -44,7 +44,7 @@ import { prayers } from './creeds.ts';
 import { cycles, rackNear, rides } from './garage.ts';
 import { haven, heldBy } from './garrison.ts';
 import { awaited, betroth, eager, enjoyed } from './gatherings.ts';
-import { crash, crashRisk, streets } from './hazards.ts';
+import { crash, crashRisk, shaken, streets } from './hazards.ts';
 import { bent, gaitOf, reckless, warmth, zeal } from './humours.ts';
 import { ANGLERS, angling, goesHunting, HUNTERS, outing, WATCHERS, watching } from './hunting.ts';
 import { lever } from './levers.ts';
@@ -69,6 +69,7 @@ import { away } from './strikes.ts';
 import { onTrail, trailCall } from './trails.ts';
 import { harden, shift } from './views.ts';
 import { booked, care, hasRoom, isWard } from './wards.ts';
+import { dread, haunted } from './witness.ts';
 import type { Act, Agent, Building, City, World } from './world.ts';
 
 /**
@@ -139,8 +140,10 @@ function nearest(w: World, a: Agent, list: Building[], ok?: (b: Building, far: n
   const n = Math.min(list.length, 7);
   for (let k = 0; k < n; k++) {
     const b = list.length <= 7 ? list[k] : w.rng.pick(list);
-    const d = from ? Math.abs(b.x - from.x) + Math.abs(b.y - from.y) : 0;
+    let d = from ? Math.abs(b.x - from.x) + Math.abs(b.y - from.y) : 0;
     if (!b.on || (ok && !ok(b, d))) continue;
+    // A place where something happened to them is further away than it looks; one they loved is closer.
+    if (scared) d -= dread(w, a, b) * 0.6;
     if (d < bd) {
       bd = d;
       best = b;
@@ -148,6 +151,10 @@ function nearest(w: World, a: Agent, list: Building[], ok?: (b: Building, far: n
   }
   return best;
 }
+/** Whoever decides now carries the memory of a place (see `dread`). */
+let scared = false;
+/** What they go to whatever happened there. */
+const BOUND = new Set<Act>(['home', 'sleep', 'eat', 'dog', 'work', 'study', 'clinic', 'shelter', 'jail']);
 const tip = new Float64Array(OUT);
 const isNight = (h: number) => h >= 22 || h < 6;
 /** Breakfast, lunch, dinner: one is hungry at other hours too, but sits down at these. */
@@ -167,6 +174,7 @@ export function decide(w: World, a: Agent) {
     age = w.age(a),
     home = w.buildings.get(a.home) ?? refuge(w, a);
   const little = age < LITTLE;
+  scared = haunted(a);
   // The little ones stay with the parent who took them out, until that parent moves.
   if (little && home && a.at !== home.id && a.act !== 'study' && w.parentAt(a)) {
     go(w, a, a.act, w.buildings.get(a.at) ?? null, 0.5);
@@ -444,6 +452,8 @@ export function decide(w: World, a: Agent) {
     const q = what[i],
       k = actIndex(q);
     score[i] += r.range(0, 9) + (k >= 0 ? tip[k] : 0) + (drive?.[q] ?? 0) + (own[q] ?? 0);
+    // Once bitten: that square, that street, that bar, not tonight.
+    if (scared && where[i] && !BOUND.has(q)) score[i] += dread(w, a, where[i]!);
   }
   // Only the podium matters: no need to sort the rest.
   const one = best(-1, -1),
@@ -635,6 +645,7 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
         a.car &&
         len > afar &&
         age >= ADULT &&
+        !(shaken(w, a) && w.rng.chance(0.6)) &&
         // Whoever likes cycling does, car or not.
         !(cyclist && fair && !kids.length && len < 26 && w.rng.chance(0.6)) &&
         !((shut || c.policies.includes('lowEmission')) && w.rng.chance(0.5)) &&
@@ -883,6 +894,9 @@ export function complete(w: World, a: Agent) {
           pay(w, a, b);
           n.fun = clamp(n.fun + 14);
           n.social = clamp(n.social + 12);
+          // Some evenings are worth telling, and coming back for.
+          if (n.fun > 70 && r.chance(0.04))
+            remember(w, a, `Un moment inoubliable : ${BUILDINGS[b.type].name}`, 9, w.cellOf(b));
         }
         // Reading for pleasure still teaches something.
         if (b.type === 'library') a.tr.con = clamp(a.tr.con + 0.15);
@@ -1129,7 +1143,7 @@ function doCrime(w: World, a: Agent, c: City, b?: Building) {
   if (b?.res.length) {
     const v = w.agents.get(w.rng.pick(b.res));
     if (v) {
-      remember(w, v, 'Cambriolé·e pendant la nuit', -22);
+      remember(w, v, 'Cambriolé·e pendant la nuit', -22, i);
       shift(v, 1, 6);
     }
   }
@@ -1143,7 +1157,7 @@ export function arrest(w: World, a: Agent, c: City, why: string) {
     a.jail = w.day + Math.round((6 + a.record * 5) * (w.of(c.id, 'courthouse').some((b) => b.on) ? 1.3 : 1));
     c.prisoners++;
     mark(w, a, `Condamné·e à la prison pour ${why}`);
-    remember(w, a, `Condamné·e pour ${why}`, -30);
+    remember(w, a, `Condamné·e pour ${why}`, -30, w.buildings.get(a.at)?.road);
     if (w.rng.chance(0.35)) w.say(c.id, 'crime', `${w.name(a)} écroué·e pour ${why}`, { who: a.id });
   } else remember(w, a, `Arrêté·e puis relâché·e faute de place en prison`, 4);
 }

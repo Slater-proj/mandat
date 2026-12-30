@@ -70,7 +70,8 @@ describe('petite hydroélectricité', () => {
     expect(p.rated).toBe(raceOf(w, b)!.mw);
     expect(p.rated).toBeGreaterThan(BUILDINGS.mill.power);
     expect(p.linked).toBe(true);
-    expect(p.has).toBeGreaterThanOrEqual(p.now - 1);
+    // The lines keep a little of it on the way.
+    expect(p.has).toBeGreaterThanOrEqual(p.now * 0.94 - 1);
   });
   it('le ruisseau détourné, la roue s’arrête', () => {
     const w = createWorld(7, 160, 'alps'),

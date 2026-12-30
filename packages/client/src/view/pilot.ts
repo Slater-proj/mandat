@@ -44,6 +44,7 @@ import { ASTRIDE, type Pose, pose, SEATED } from './poses.ts';
 import type { Puppets } from './puppets.ts';
 import { Saloon } from './saloon.ts';
 import type { Site } from './site.ts';
+import { Street } from './street.ts';
 import type { View } from './view.ts';
 import { type Cab, type Thumb, Yard } from './yard.ts';
 
@@ -170,6 +171,16 @@ export class Pilot {
   private motor: Motor | null = null;
   private tally = 0;
   private told = 0;
+  /** Those around, and what one can do to them. */
+  readonly street = new Street(
+    () => {
+      const o = this.walker ?? this.car;
+      return { id: this.who, x: o?.x ?? 0, z: o?.z ?? 0, a: o?.a ?? 0 };
+    },
+    (x, z) => this.v.solids.solid(x, z),
+    () => this.close(),
+    () => this.finish(true),
+  );
   constructor(private v: View) {
     this.dust = new Dust(v.scene);
     addEventListener('keydown', (e) => {
@@ -196,6 +207,7 @@ export class Pilot {
       if (this.yard?.codes.has(e.code)) return e.preventDefault();
       if (k) this.held.set(k, 1);
       else if (e.code === 'KeyV' || e.code === 'KeyC') this.swap();
+      else if (/^Digit[1-9]$/.test(e.code) && this.who) this.street.take(+e.code[5] - 1);
       else if (/^Digit[1-9]$/.test(e.code)) this.ride(MACHINES[+e.code[5] - 1]);
       else if (e.code === 'KeyF') this.step();
       else if (e.code === 'KeyH') this.motor?.horn(S.opts.volume);
@@ -949,6 +961,8 @@ export class Pilot {
     if (this.who) S.trips.delete(this.who);
     this.site = this.yard = this.soil = this.car = this.walker = this.motor = this.war = null;
     this.who = 0;
+    this.street.clear();
+    S.agent = null;
     this.dash = null;
     this.v.hands(false);
     this.v.look(p.x, p.z, 15);
@@ -1183,6 +1197,8 @@ export class Pilot {
         notify();
       }
     } else {
+      this.street.step(dt, this.v.people, d.kind === 'foot');
+      if (this.car && d.kind === 'car') this.street.run(this.car);
       const c = this.car,
         v = d.kind === 'car' && c ? Math.abs(c.v) : (this.walker?.v ?? 0);
       if (c) this.saloon?.update(c, dt, d.kind === 'car' && (tip || (go < 0 && c.v > 0.02)));

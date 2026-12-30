@@ -55,6 +55,24 @@ describe('une unité menée par le joueur', () => {
     expect(news({ n: 12, foe: e.id }).ok).toBe(false);
     expect(e.hp).toBe(after);
   });
+  it('qui touche de loin peut être touché d’aussi loin, mais moins souvent', () => {
+    const range = 5;
+    Object.assign(e, {
+      x: X + range,
+      y: Y,
+      cd: 0,
+      ord: { k: 'hold', x: X + range, y: Y, fx: 0, fy: 0, dx: 0, dy: 0, foe: 0, target: 0 },
+    });
+    const hp = u.hp;
+    u.ord = { k: 'hold', x: X, y: Y, fx: 0, fy: 0, dx: 0, dy: 0, foe: 0, target: 0 };
+    warTick(w);
+    // Two squads that far apart leave each other alone.
+    expect(u.hp).toBe(hp);
+    news({ x: X, y: Y });
+    warTick(w);
+    expect(u.hp).toBeLessThan(hp);
+    expect(hp - u.hp).toBeLessThan(4);
+  });
   it('lâcher les commandes et les reprendre ne recharge pas l’arme', () => {
     news({ n: 99, foe: e.id });
     const hp = e.hp;

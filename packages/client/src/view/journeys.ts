@@ -15,8 +15,11 @@ export const PACE = [0.11, 1.1, 0.95, 0.55, 1.25, 0.9];
 export const STEP = [1, 1.28, 0.76, 1.08, 0.95, 0.86];
 /** Nobody stays on the road longer than this, in seconds: long errands are run a little faster. On foot, then on wheels. */
 const LONGEST = [170, 75];
-/** Seconds to walk from the door to one's car, and from the car to the door. */
+/** Seconds from the door to one's car, and from the car to the door, as long as nobody has measured the way (see `reach`). */
 export const BOARD = 2.6;
+/** Getting in or out of a car takes this long; nobody walks longer than that to theirs. */
+const STEP_IN = 1.1,
+  LONG_WALK = 14;
 
 export interface Journey extends TripDTO {
   /** Distance done and total, in cells. */
@@ -35,6 +38,8 @@ export interface Journey extends TripDTO {
   /** Ready to go, but the way out is not free yet: it is still where it was parked. */
   stuck?: boolean;
   next: TripDTO | null;
+  /** Seconds between the door and the vehicle, before leaving and once there, when somebody watches. */
+  walk?: [number, number];
   /** On foot: waiting at the kerb, for how long, and sidestep to let others by. */
   held: boolean;
   stood: number;
@@ -147,7 +152,7 @@ export function advance(all: Map<number, Journey>, dt: number) {
     j.rest += dt;
     // Between two errands they stay inside for a moment; the car waits at the kerb if it leaves from there.
     if (j.next && j.rest > (outward(j) ? 0 : pause(id))) all.set(id, queue(journey(j.next)));
-    else if (!j.next && j.rest > (wheels(j) && !outward(j) ? BOARD : 0)) all.delete(id);
+    else if (!j.next && j.rest > (wheels(j) && !outward(j) ? boards(j, 1) : 0)) all.delete(id);
   }
 }
 /** The person who holds the hand of this one, when both are on the same way. */
@@ -166,13 +171,34 @@ export const outward = (j: TripDTO) => {
 };
 /** Is somebody on the way right now? Nobody shrinks or fades: they come out of a door, and go in through another. */
 export const afoot = (j: Journey) => j.age >= 0 && !j.rest;
+const boards = (j: Journey, end: 0 | 1) => j.walk?.[end] || BOARD;
+/** Cars have a door to open and a seat to slide into; one swings a leg over anything else. */
+const seat = (j: TripDTO) => (j.m === 1 || j.m === 5 ? STEP_IN : 0);
 /**
- * Walk between the door and the vehicle: 0 at the door, 1 at the vehicle. Null when they are not on that walk.
+ * Between the door and the vehicle: 0 at the door, 1 beside the vehicle, 2 at the wheel. Null when they are not there.
  */
 export function boarding(j: Journey): number | null {
   if (!wheels(j)) return null;
-  if (j.age < 0) return j.f && j.age > -BOARD ? 1 + j.age / BOARD : null;
-  return j.rest && j.t && j.rest < BOARD ? 1 - j.rest / BOARD : null;
+  const end = j.age < 0 ? 0 : 1,
+    all = boards(j, end),
+    left = end ? j.rest : -j.age,
+    sit = seat(j);
+  if (end ? !j.rest || !j.t || left >= all : !j.f || left >= all) return null;
+  return left < sit ? 2 - left / sit : 1 - (left - sit) / (all - sit);
+}
+/**
+ * The way to the vehicle has been seen: `far` cells, walked at the pace of anybody else. True when that changes the
+ * moment they leave the door: they are not out yet.
+ */
+export function reach(j: Journey, far: number): boolean {
+  const end = j.age < 0 ? 0 : 1;
+  if (j.walk?.[end]) return false;
+  j.walk ??= [0, 0];
+  j.walk[end] = Math.min(LONG_WALK, Math.max(0.4, far / (PACE[0] * (STEP[j.g ?? 0] ?? 1)))) + seat(j);
+  if (end) return false;
+  // Whoever comes out later leaves later.
+  j.age -= Math.max(0, j.walk[0] - BOARD);
+  return true;
 }
 
 // --- Vehicles at rest ---

@@ -58,40 +58,40 @@ Gravité : A bloque le reste, B se voit tout de suite, C gêne.
 ### Animations
 | | Défaut | Où |
 |---|---|---|
-| B | Pattes des animaux sur une horloge globale, sans lien avec la vitesse : elles glissent | `view.ts`, `menagerie.ts` |
+| B | ✅ Pattes des animaux sur une horloge globale, sans lien avec la vitesse : elles glissent **→ la patte avance de la distance parcourue : glissement mesuré sous 2 %** | `view.ts`, `menagerie.ts` |
 | B | ✅ Piétons à 2,8 m/s (petite course) avec une animation de marche accélérée **→ 1,5 m/s** | `journeys.ts`, `crowd.ts` |
-| B | Trajet porte-voiture toujours en 2,6 s, quelle que soit la distance ; aucune montée à bord | `journeys.ts` |
+| B | ✅ Trajet porte-voiture toujours en 2,6 s, quelle que soit la distance ; aucune montée à bord **→ durée selon la distance, contournement de la voiture, puis la personne s'assoit ; filmé dans Chrome** | `journeys.ts` |
 | B | De près, plusieurs gestes disparaissent (lanceurs, musiciens, grimpeurs) | `cast.ts` |
-| B | Roues qui ne tournent pas sur la carte | `fleet.ts` |
-| C | Blessés inclinés à 57° au lieu d'être couchés | `view.ts` (`rescuers`) |
+| B | ✅ Roues qui ne tournent pas sur la carte **→ les roues tournent de la distance parcourue** | `fleet.ts` |
+| C | ✅ Blessés inclinés à 57° au lieu d'être couchés **→ allongés sur le dos** | `view.ts` (`rescuers`) |
 | C | Pas d'animation pour démarrer, s'arrêter, pivoter, monter un escalier, ouvrir une porte | `tools/pack/moves.txt` |
 
 ### Physique et unités
 | | Défaut | Où |
 |---|---|---|
-| A | **La guerre suit l'horloge réelle, la ville l'horloge du jeu** : environ 1 échange par seconde, donc de 144 à 7 200 par jour de jeu selon la vitesse. L'équilibrage simulé ne décrit pas les vraies guerres | `game.ts` (`skirmish`) |
-| A | Un fantassin mené par le joueur porte à 6 cases contre 1,8 pour la même unité dirigée par le jeu | `army.ts` (`LEAD`, `UNITS`) |
+| A | ✅ **La guerre suit l'horloge réelle, la ville l'horloge du jeu** : environ 1 échange par seconde, donc de 144 à 7 200 par jour de jeu selon la vitesse. L'équilibrage simulé ne décrit pas les vraies guerres **→ 10 échanges par tranche de dix minutes de jeu, quelle que soit la vitesse ; un jour de campagne en compte 144 ; le serveur les étale pour que l'image reste fluide (`war.ts`, `battle.ts`)** | `game.ts` (`skirmish`) |
+| A | ✅ Un fantassin mené par le joueur porte à 6 cases contre 1,8 pour la même unité dirigée par le jeu **→ qui peut toucher de loin peut être touché d'aussi loin, et les dégâts baissent avec la distance ; le temps revient à ×1 quand un joueur dirige une unité** | `army.ts` (`LEAD`, `UNITS`) |
 | B | ✅ Un logement consomme 1 « MW » par habitant : environ mille fois trop **→ tout est en kW : 1 kW par habitant, commerces et ateliers compris** | `city.ts`, `catalog.ts` |
 | B | ✅ Le solaire produit autant la nuit que le jour **→ rien la nuit, le plein à midi ; avec la recherche « stockage », des batteries tiennent jour et nuit** | `city.ts` |
-| B | On traverse les piétons en voiture ; le véhicule percuté ne bouge pas | `view.ts` (`near`), `car.ts` |
+| B | ✅ On traverse les piétons en voiture ; le véhicule percuté ne bouge pas **→ un piéton percuté est renversé et blessé selon le carré de la vitesse, une voiture touchée est poussée et y reste ; secours, témoins et police suivent (`street.ts`, `deeds.ts`)** | `view.ts` (`near`), `car.ts` |
 | B | ✅ Réseaux sans capacité, pertes, stockage ni pointe du soir : un simple total par zone reliée **→ 6 % de pertes en ligne, demande qui varie selon l’heure, batteries, et un réseau trop chargé tombe en panne plus souvent** | `grid.ts`, `city.ts` |
-| C | Deux gravités : 9,81 pour les engins, 33,6 m/s² pour les ruines vues de la carte | `crumble.ts` |
+| C | ✅ Deux gravités : 9,81 pour les engins, 33,6 m/s² pour les ruines vues de la carte **→ 9,81 m/s² partout, ruines comprises** | `crumble.ts` |
 
 ### Habitants et équilibre
 | | Défaut | Où |
 |---|---|---|
-| A | Les habitants ne réagissent presque pas à ce qui se passe à côté d'eux (accident, tir, bagarre) : ils attendent leur prochaine décision | `mind.ts`, `engine.ts` |
-| A | Leurs souvenirs n'influencent aucune décision, seulement l'humeur et les dialogues | `mind.ts` |
+| A | ✅ Les habitants ne réagissent presque pas à ce qui se passe à côté d'eux (accident, tir, bagarre) : ils attendent leur prochaine décision **→ témoins : ils fuient, aident, reconnaissent l'auteur et appellent la police (`witness.ts`)** | `mind.ts`, `engine.ts` |
+| A | ✅ Leurs souvenirs n'influencent aucune décision, seulement l'humeur et les dialogues **→ chaque souvenir garde son lieu : on évite l'endroit d'une agression, on revient là où l'on a été heureux, on conduit moins après un accident** | `mind.ts` |
 | ✅ | (corrigé) La population bute sur le plafond de 3 000 dès l'an 8 dans les trois simulations : c'est lui qui règle le jeu, pas l'économie | `city.ts` (`limit`) |
 | B | Salaires, retraites et allocations créés à partir de rien, puis corrigés par des plafonds et des effacements | `city.ts` |
 | B | Inégalités qui montent sans fin (Gini de 0,40 à 0,68) et jusqu'à 36 % de logements vides | mesuré |
-| B | Maires réélus à 99 % après 1 promesse tenue sur 3 ; la cible est 40 à 80 % | `politics.ts` |
+| B | ✅ Maires réélus à 99 % après 1 promesse tenue sur 3 ; la cible est 40 à 80 % **→ la popularité ne grimpe plus sans fin (elle montait à 80 points), le bilan des promesses est publié avant le vote et pèse dans les voix, chaque mandat use ; mesuré sur 3 graines et 8 ans : 17 réélus, 17 battus** | `politics.ts` |
 
 ### Jeu au sol
 | | Défaut | Où |
 |---|---|---|
-| A | À pied, on ne peut que marcher et conduire : ni parler, ni entrer, ni acheter, ni voler, ni police. Le serveur ignore ce que fait le joueur | `pilot.ts`, `hands.ts` |
-| B | La barre des engins recouvre le bouton « Terminer le chantier » en 1600 px | `ui/pilot.tsx` |
+| A | ✅ À pied, on ne peut que marcher et conduire : ni parler, ni entrer, ni acheter, ni voler, ni police. Le serveur ignore ce que fait le joueur **→ parler, acheter, porter secours, faire les poches, cambrioler, frapper, entrer : l'argent change vraiment de main, la police peut arrêter le joueur** | `pilot.ts`, `hands.ts` |
+| B | ✅ La barre des engins recouvre le bouton « Terminer le chantier » en 1600 px **→ elle se place entre le tableau et le bouton, et passe à la ligne si besoin** | `ui/pilot.tsx` |
 | B | La pelleteuse et ses chenilles traversent troncs et branches | `yard.ts`, `site.ts` |
 
 ### Graphismes

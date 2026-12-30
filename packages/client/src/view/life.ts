@@ -30,6 +30,7 @@ import {
 } from '@mandat/shared';
 import * as T from 'three';
 import { on, S } from '../state.ts';
+import { reachOf } from './beasts.ts';
 import { wake } from './boats.ts';
 import { Raw } from './build.ts';
 import { Convoys } from './convoy.ts';
@@ -37,7 +38,7 @@ import { Drift } from './drift.ts';
 import { Dust, disc, fireball, soft } from './dust.ts';
 import { FOOT, stroke } from './excavator.ts';
 import { CLOSE_UP, Field, type PutVehicle } from './field.ts';
-import { FOLK, GAIT, stroll } from './gaits.ts';
+import { FOLK, GAIT, stroll, tread } from './gaits.ts';
 import { Gale } from './gale.ts';
 import { Garrisons } from './garrison.ts';
 import { type Clocks, PENS, phase, rides } from './leisure.ts';
@@ -553,9 +554,12 @@ export class Life {
     rz = 0,
     /** What the body does, see GAIT in view.ts. */
     gait = 1,
+    /** Which animal it is: its legs then follow the ground it covers. */
+    who = -1,
   ) {
     const m = this.m[k];
     if (i >= m.instanceMatrix.count) return;
+    if (who >= 0) this.walks(m, k, i, who, x, z, sc, gait);
     this.m4.compose(
       this.p.set(x, y, z),
       this.q.setFromEuler(this.e.set(rx, ry, rz, 'YXZ')),
@@ -564,9 +568,40 @@ export class Life {
     m.setMatrixAt(i, this.m4);
     if (col) m.setColorAt(i, this.c.set(col));
   }
+  /** Where each animal was when last drawn, and how far its step had gone. */
+  private treads = new Map<string, Map<number, [x: number, z: number, phase: number]>>();
+  /** Reach of the legs of each kind, measured on its model. */
+  private reaches = new Map<string, number>();
+  private walks(m: T.InstancedMesh, k: string, i: number, who: number, x: number, z: number, sc: number, gait: number) {
+    const g = m.geometry;
+    let a = g.getAttribute('trod') as T.InstancedBufferAttribute | undefined;
+    if (!a) {
+      a = new T.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count), 1);
+      a.setUsage(T.DynamicDrawUsage);
+      g.setAttribute('trod', a);
+      this.reaches.set(k, reachOf(g));
+    }
+    let l = this.treads.get(k);
+    if (!l) this.treads.set(k, (l = new Map()));
+    const o = l.get(who);
+    if (!o) {
+      if (l.size > 900) l.clear();
+      l.set(who, [x, z, 1 + (who % 6)]);
+      a.setX(i, 1 + (who % 6));
+      return;
+    }
+    const way = Math.hypot(x - o[0], z - o[1]);
+    // Lost from sight and found again elsewhere: it did not run there.
+    if (gait > 1 && way < 0.6)
+      o[2] = 1 + ((o[2] - 1 + tread(way, this.reaches.get(k)! * sc * (gait >= GAIT.run ? 1.5 : 1))) % (Math.PI * 2));
+    [o[0], o[1]] = [x, z];
+    a.setX(i, o[2]);
+  }
   done(k: string, n: number) {
     const m = this.m[k];
     m.count = Math.min(n, m.instanceMatrix.count);
+    const steps = m.geometry.getAttribute('trod');
+    if (n && steps) steps.needsUpdate = true;
     if (n) {
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
@@ -975,6 +1010,7 @@ export class Life {
                 0,
                 0,
                 g.on ? GAIT.walk : GAIT.stand,
+                id,
               );
             }
           });

@@ -45,6 +45,16 @@ export function unwheeled(draw: () => void) {
   draw();
   rolling = false;
 }
+let turning = false;
+/** Whatever is drawn meanwhile tells its wheels from the rest: the shader of the map turns them as the car moves. */
+export function wheeled<R>(draw: () => R): R {
+  turning = true;
+  const g = draw();
+  turning = false;
+  return g;
+}
+/** Role of a wheel for the shader, after those of the animals (see beasts.ts). */
+export const WHEEL = 24;
 /** Tyre with its shoulders, a deep rim, the brake behind five double spokes. `w`: middle of the tyre from the axis of the car. */
 export function wheel(k: Kit, w: number, z: number, r: number, wide = 0.02) {
   const s = Math.sign(w) as 1 | -1,
@@ -168,10 +178,12 @@ function axles(
   for (const z of wheels)
     for (const s of [-1, 1]) {
       well(k, (q) => wide(q) - 0.0006, s as 1 | -1, z, r, R, sill, 0.024, close ? 12 : 6);
+      if (turning && close) k.tag(WHEEL, r, z);
       if (close && heavy) hub(k, s * (flank - 0.0125), z, r);
       else if (close) {
         if (!rolling) wheel(k, s * (flank - 0.0125), z, r);
       } else disc(k, s * (flank - 0.0125), z, r);
+      if (turning && close) k.tag(0);
     }
 }
 /** Where one flank ends and the next begins: two stations as close as the edges of two doors. */

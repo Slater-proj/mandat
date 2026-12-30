@@ -56,7 +56,8 @@ export function harm(w: World, a: Agent, v: number, why: string, cause: string) 
     die(w, w.cities[a.city], a, cause);
     return true;
   }
-  remember(w, a, why, -30);
+  // The place is part of it, unless it is their own home: one has to live somewhere.
+  remember(w, a, why, -30, a.at && a.at !== a.home ? w.buildings.get(a.at)?.road : undefined);
   return false;
 }
 /** The building falls down. People inside are hurt, sometimes killed. */
@@ -515,6 +516,10 @@ export const streets = (w: World): Streets => ({
       estate(w, i, (j) => w.buildings.get(w.at[j])?.type === 'res')),
   pop: (i) => (w.owner[i] ? w.cities[w.owner[i] - 1].pop : 100),
 });
+/** How the memory of an accident starts. */
+const CRASHED = 'Accident de la route';
+/** Somebody who has just had an accident takes the wheel again with a heavy heart, for a few weeks. */
+export const shaken = (w: World, a: Agent) => a.mem.some((m) => w.day - m.d < 14 && m.t.startsWith(CRASHED));
 /** `rash`: the driver had no business going so fast. */
 export function crash(w: World, a: Agent, c: City, i: number, rash = false) {
   w.wrecks.push({ i, until: w.tick + w.rng.int(3, 7) * TICKS_PER_HOUR });
@@ -532,7 +537,7 @@ export function crash(w: World, a: Agent, c: City, i: number, rash = false) {
   );
   // An emergency service that arrives quickly saves lives.
   a.need.health = clamp(a.need.health - w.rng.range(15, 60) * (help ? 0.7 : 1), 3);
-  remember(w, a, `Accident de la route${slippery}`, -24);
+  remember(w, a, `${CRASHED}${slippery}`, -24, i);
 }
 /** Snow ploughs patrol the avenues as soon as it snows. */
 function plows(w: World) {

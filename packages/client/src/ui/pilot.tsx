@@ -11,6 +11,7 @@ import { NAMES } from '../view/pilot.ts';
 import type { View } from '../view/view.ts';
 import type { Cab, Thumb } from '../view/yard.ts';
 import { eur } from './bits.tsx';
+import { Talk } from './power.tsx';
 import { War } from './war.tsx';
 
 type Pad = Parameters<View['pilot']['press']>[0];
@@ -374,6 +375,23 @@ export function Controls({ view }: { view: View }) {
             </small>
           )}
         </div>
+        {d.fleet.length > 1 && (
+          <nav class="fleet" aria-label="Engins du chantier">
+            {d.fleet.map((m) => (
+              <button
+                type="button"
+                key={m}
+                class={cab && m === d.machine ? 'on' : ''}
+                aria-pressed={!!cab && m === d.machine}
+                title={USES[m]}
+                onClick={() => p.ride(m)}
+              >
+                {!touch && MACHINES.indexOf(m) < 9 && <kbd>{MACHINES.indexOf(m) + 1}</kbd>}
+                {NAMES[m]}
+              </button>
+            ))}
+          </nav>
+        )}
         <div class="ends">
           <button type="button" class="btn" disabled={d.busy} onClick={() => p.finish(true)}>
             <I.Check size={18} />
@@ -386,28 +404,12 @@ export function Controls({ view }: { view: View }) {
           )}
         </div>
       </header>
-      {d.fleet.length > 1 && (
-        <nav class="fleet" aria-label="Engins du chantier">
-          {d.fleet.map((m) => (
-            <button
-              type="button"
-              key={m}
-              class={cab && m === d.machine ? 'on' : ''}
-              aria-pressed={!!cab && m === d.machine}
-              title={USES[m]}
-              onClick={() => p.ride(m)}
-            >
-              {!touch && MACHINES.indexOf(m) < 9 && <kbd>{MACHINES.indexOf(m) + 1}</kbd>}
-              {NAMES[m]}
-            </button>
-          ))}
-        </nav>
-      )}
       {d.prompt && !touch && (
         <p class="prompt" role="status">
           <kbd>{cap('KeyB')}</kbd> {d.prompt}
         </p>
       )}
+      {!yard && !war && <Offers view={view} touch={touch} />}
       {yard && plan && seat ? (
         <>
           {touch && (
@@ -519,6 +521,29 @@ export function Controls({ view }: { view: View }) {
         </ul>
       )}
     </section>
+  );
+}
+/** What can be done to whoever is there, or at the door, and the conversation under way. */
+function Offers({ view, touch }: { view: View; touch: boolean }) {
+  const l = view.pilot.street.offers();
+  return (
+    <>
+      {l.length > 0 && (
+        <nav class="offers" aria-label="Que faire ici">
+          {l.map((o, i) => (
+            <button type="button" key={o.text} onClick={o.run}>
+              {!touch && <kbd>{i + 1}</kbd>}
+              {o.text}
+            </button>
+          ))}
+        </nav>
+      )}
+      {S.agent && (
+        <aside class="card words">
+          <Talk key={S.agent.id} a={S.agent} />
+        </aside>
+      )}
+    </>
   );
 }
 /** Said before, not after: this mode asks for a real graphics card. */

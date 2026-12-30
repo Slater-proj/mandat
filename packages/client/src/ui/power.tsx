@@ -171,7 +171,7 @@ export function Defense({ c, view }: { c: CityDTO; view: View }) {
               </tr>
             </tbody>
           </table>
-          <p class="muted">Tenir la mairie ennemie quatre jours l’emporte.</p>
+          <p class="muted">Tenir la mairie ennemie dix heures de suite l’emporte.</p>
           <div class="row">
             <button type="button" class="btn ghost" onClick={() => view.look(foe.x + 2, foe.y + 2, 28)}>
               Voir l’ennemi

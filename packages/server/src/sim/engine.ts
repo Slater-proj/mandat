@@ -98,7 +98,7 @@ import { parley, unionsDaily } from './unions.ts';
 import { cityV21 } from './upgrade21.ts';
 import { cityV22 } from './upgrade22.ts';
 import { caution, steered, visionDaily } from './vision.ts';
-import { produce, warDaily, warTick } from './war.ts';
+import { battle, produce, warDaily } from './war.ts';
 import { wardsHourly } from './wards.ts';
 import { derelictDaily } from './works.ts';
 import {
@@ -348,7 +348,7 @@ export function step(w: World, o: EngineOpts) {
     complete(w, a);
     if (w.agents.has(id)) decide(w, a);
   }
-  warTick(w);
+  battle(w);
   atomTick(w);
   orbitTick(w);
   powersTick(w);

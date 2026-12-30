@@ -618,6 +618,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     case 'earth':
       return earth(w, c, cmd);
     case 'leave':
+    case 'deed':
       return no('Sans effet ici');
     case 'loan':
       return borrow(w, c, cmd.from, cmd.city, cmd.sum, cmd.days);

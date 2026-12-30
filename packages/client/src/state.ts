@@ -403,9 +403,9 @@ export const send = (m: ClientMsg) => {
   if (ws?.readyState === 1) ws.send(JSON.stringify(m));
 };
 export const cmd = (c: Command) => send({ t: 'cmd', n: seq++, cmd: c });
-const asked = new Map<number, (ok: boolean) => void>();
+const asked = new Map<number, (ok: boolean, taken?: boolean) => void>();
 /** A command whose answer matters to the caller. The message itself is shown as for any other. */
-export const ask = (c: Command, then: (ok: boolean) => void) => {
+export const ask = (c: Command, then: (ok: boolean, taken?: boolean) => void) => {
   asked.set(seq, then);
   cmd(c);
 };
@@ -824,7 +824,7 @@ function receive(m: ServerMsg) {
       fire('slow', m);
       break;
     case 'ack':
-      asked.get(m.n)?.(m.ok);
+      asked.get(m.n)?.(m.ok, m.taken);
       asked.delete(m.n);
       // A brush held down repeats itself: its complaints do not.
       if ((!m.ok || m.msg) && !S.toasts.some((q) => q.text === m.msg)) toast(m.msg, !m.ok);

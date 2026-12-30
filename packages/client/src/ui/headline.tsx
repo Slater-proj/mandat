@@ -5,7 +5,7 @@
 import type { NewsDTO } from '@mandat/shared';
 import * as I from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
-import { on, type PanelId, S, send, setPanel } from '../state.ts';
+import { on, type PanelId, S, send, setPanel, toast } from '../state.ts';
 import type { View } from '../view/view.ts';
 
 /** Seconds on screen, and how many at once. */
@@ -44,7 +44,8 @@ export function Headline({ view }: { view: View }) {
             .filter(grave)
             .map((n) => ({ id: n.id, kind: n.kind as 'weather' | 'war', text: n.text, x: n.x, y: n.y, end: end() })),
         )) as never),
-      offSlow = on('slow', ((m: { was: number; why: 'vote' | 'alert' }) => {
+      offSlow = on('slow', ((m: { was: number; why: 'vote' | 'alert' | 'lead' }) => {
+        if (m.why === 'lead') return toast('Vous menez une unité : le temps est revenu à ×1.');
         if (m.why === 'vote')
           add([{ id: -performance.now(), kind: 'vote', text: 'Les habitants votent demain', was: m.was, end: end() }]);
         // The news that slowed the town down is already there: it only learns how to speed up again.
