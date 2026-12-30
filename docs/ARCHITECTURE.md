@@ -116,6 +116,7 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 - `hamlets.ts` : les villages. Où l'un d'eux peut tenir se calcule dans `shared/src/hamlets.ts`, que le client utilise aussi pour montrer le plan avant de cliquer ; la route, la facture, la fondation et la croissance sont ici.
 - `powers.ts` : les puissances de l'extérieur. Elles n'ont pas de territoire, seulement des relations, des commandes et des exigences.
 - `wrath.ts` : un seul grand phénomène à la fois, tiré selon la saison. Les dégâts dépendent de la mairie : chaque mesure réduit une perte précise.
+- `meteor.ts` : la météorite. Où elle tombe (jamais sous une mairie), qui la dévie, et ce que le choc fait au sol, aux murs, aux forêts et aux trajets en cours. Dessin dans `view/meteor.ts`.
 - Rendu du ciel : `view/gale.ts` (trombe calculée pixel par pixel dans un volume, ouragan en nappes superposées, foudre), `view/mist.ts` (brume selon l'altitude), `view/streams.ts` (torrents posés sur la pente). Tout passe par la carte graphique du joueur, le serveur ne donne que la position. La foudre et les secousses se coupent si le système demande moins d'animations.
 - `concrete.ts` : part de sol scellé et biodiversité, une fois par jour. `hemmed()` compte les cases bétonnées autour d'un point : une graine n'y prend pas.
 - `quest.ts` : les campagnes (`campaigns.ts`) sont des listes d'objectifs mesurés sur la ville réelle. Après la dernière, `horizon()` en fabrique d'autres à partir de l'état du monde.

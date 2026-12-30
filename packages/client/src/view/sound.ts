@@ -243,6 +243,7 @@ const BURST: Record<string, [number, number, number]> = {
   bolt: [420, 1.6, 3.4],
   launch: [240, 1.8, 7],
   nuke: [90, 3, 9],
+  meteor: [75, 3, 10],
   boom: [500, 1.8, 1.6],
   hit: [900, 0.8, 0.5],
   down: [600, 1.2, 1.2],

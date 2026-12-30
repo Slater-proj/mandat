@@ -9,6 +9,7 @@ import { clamp } from './rng.ts';
 import { speciesAt } from './terrain.ts';
 import { isWildGround } from './works.ts';
 import type { City, Player, World } from './world.ts';
+import { fall } from './wrath.ts';
 
 const ALLOWED = new Set<Command['k']>([
   'road',
@@ -125,6 +126,11 @@ export function miracle(w: World, power: Power, x: number, y: number): Result {
     case 'quake':
       quake(w, x, y, 0.85);
       return ok('La terre gronde');
+    case 'meteor':
+      if (w.wrath) return no('Le ciel est déjà occupé');
+      // The time to look up.
+      fall(w, 14, undefined, { x: x + 0.5, y: y + 0.5 });
+      return ok('Levez les yeux');
     case 'flood':
       w.wet = 100;
       w.flood = Math.min(2, w.flood + 0.7);

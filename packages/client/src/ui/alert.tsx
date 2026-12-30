@@ -20,6 +20,7 @@ export const WRATH_ICON: Record<WrathId, typeof I.X> = {
   freeze: I.ThermometerSnowflake,
   scorch: I.ThermometerSun,
   deluge: I.CloudRainWind,
+  meteor: I.Orbit,
 };
 const wait = (ticks: number) =>
   ticks < TICKS_PER_DAY * 2

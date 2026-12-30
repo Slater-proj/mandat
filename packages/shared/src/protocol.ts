@@ -769,6 +769,7 @@ export type FxDTO =
         | 'firework'
         | 'launch'
         | 'nuke'
+        | 'meteor'
         | 'smoke';
       x: number;
       y: number;

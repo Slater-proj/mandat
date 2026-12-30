@@ -42,6 +42,7 @@ import { Garrisons } from './garrison.ts';
 import { type Clocks, PENS, phase, rides } from './leisure.ts';
 import { uni } from './look.ts';
 import { Menagerie } from './menagerie.ts';
+import { Meteor } from './meteor.ts';
 import { gear, MAST } from './models.ts';
 import type { Sign } from './parade.ts';
 import { Repairs } from './repairs.ts';
@@ -232,6 +233,7 @@ export class Life {
   field!: Field;
   private drilled = 0;
   gale!: Gale;
+  meteor!: Meteor;
   private last = 0;
   private popAt = 0;
   shake = 0;
@@ -417,6 +419,13 @@ export class Life {
     this.ruins = new Ruins(v.scene, mat, () => v.shell(), v, dust);
     this.rockets = new Rockets(v.scene, dust, (x, z) => Math.max(SEA, v.yAt(x, z)));
     this.gale = new Gale(v.scene, dust, (x, z) => Math.max(SEA, v.yAt(x, z)));
+    this.meteor = new Meteor(
+      v.scene,
+      dust,
+      (x, z) => Math.max(SEA, v.yAt(x, z)),
+      () => this.rockets.blind(),
+      SEA,
+    );
     this.beams.count = 0;
     this.beams.frustumCulled = false;
     this.beams.renderOrder = 4;
@@ -475,6 +484,7 @@ export class Life {
     }
     if (f.k === 'smoke') return this.garrisons.fumes(f.id ?? 0, sec);
     if (f.k === 'nuke') return this.rockets.nuke(f.x, f.y, sec);
+    if (f.k === 'meteor') return this.meteor.land(f.x, f.y, f.r, sec);
     if (f.k === 'launch') return this.rockets.launch(f.x, f.y, sec, f.r);
     if ((f.k === 'collapse' || f.k === 'raze') && f.id) {
       // Brought down by the player, blow after blow: it does not fall a second time.
@@ -752,7 +762,7 @@ export class Life {
   update(sec: number, night: number) {
     this.rockets.update(sec);
     this.convoys.update(this.v.below);
-    this.shake = Math.max(this.shake, this.rockets.shake * 0.9);
+    this.shake = Math.max(this.shake, Math.max(this.rockets.shake, this.meteor.shake) * 0.9);
     this.ruins.update(sec);
     for (const [x, z, k] of this.ruins.shocks) {
       const d = Math.hypot(x - this.v.target.x, z - this.v.target.z);

@@ -283,5 +283,6 @@ export const POWERS = {
   rain: { name: 'Pluie', desc: 'Il pleut' },
   snow: { name: 'Neige', desc: 'Il neige' },
   storm: { name: 'Orage', desc: 'Le ciel se fâche' },
+  meteor: { name: 'Météorite', desc: 'Un rocher tombe ici et creuse un cratère' },
 } as const;
 export type Power = keyof typeof POWERS;

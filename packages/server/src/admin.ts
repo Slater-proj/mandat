@@ -19,6 +19,7 @@ import {
   SIZES,
   WEATHERS,
   type Weather,
+  type WrathId,
 } from '@mandat/shared';
 import { adminPath, CONFIG } from './config.ts';
 import type { Game } from './game.ts';
@@ -30,6 +31,7 @@ import { conjure } from './sim/legends.ts';
 import { impose } from './sim/nature.ts';
 import { impeach, install } from './sim/politics.ts';
 import { atWar, boom, declareWar, endWar } from './sim/war.ts';
+import { brew } from './sim/wrath.ts';
 import * as store from './store.ts';
 
 export const HELP = `Commandes :
@@ -57,13 +59,22 @@ export const HELP = `Commandes :
   log [n]                    dernières actions d'administration
   passwd <joueur> <mdp>      change un mot de passe
   money <n°ville> <montant>  crédite une ville
-  event <n°ville> <clé>      déclenche un événement (${Object.keys(CRISES).join(', ')}, incendie, foret, seisme, tempete, crue, rixe, bombe, paix)
+  event <n°ville> <clé>      déclenche un événement (${Object.keys(CRISES).join(', ')}, incendie, foret, seisme, tempete, crue, rixe, bombe, paix, meteorite, ouragan, tornade, froid, canicule, deluge)
   destituer <n°ville>  met fin au mandat du maire
   nommer <n°ville> <joueur>  confie la mairie à un joueur
   guerre <n°attaquant> <n°défenseur>  déclenche une guerre
   new [graine] --oui         repart d'un monde neuf (sauvegarde l'ancien)
   stop [minutes]             prévient les joueurs, sauvegarde et arrête le serveur`;
 
+/** Great disasters, as an administrator writes them. */
+const SKIES: Record<string, WrathId> = {
+  meteorite: 'meteor',
+  ouragan: 'hurricane',
+  tornade: 'tornado',
+  froid: 'freeze',
+  canicule: 'scorch',
+  deluge: 'deluge',
+};
 const kick = (g: Game, name: string, why: string) => {
   let n = 0;
   for (const c of g.clients)
@@ -199,7 +210,8 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
         const near = [...w.tree.keys()].filter((i) => w.tree[i] && Math.hypot(cx(i) - c.x, cy(i) - c.y) < 40);
         if (!near.length) throw new Error('Aucun arbre à proximité');
         for (let k = 0; k < 6; k++) igniteTree(w, w.rng.pick(near));
-      } else if (a[1] === 'paix') {
+      } else if (Object.hasOwn(SKIES, a[1] ?? '')) brew(w, SKIES[a[1]], c, 14);
+      else if (a[1] === 'paix') {
         const k = atWar(w, c.id);
         if (!k) throw new Error('Aucune guerre');
         endWar(w, k, -1, 'décision de l’administrateur');

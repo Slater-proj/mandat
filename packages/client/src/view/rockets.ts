@@ -5,8 +5,9 @@ import { now, S } from '../state.ts';
 import type { Dust } from './dust.ts';
 import { Sites } from './starship.ts';
 
-const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches,
-  LIGHT = matchMedia('(pointer: coarse)').matches ? 0.45 : 1;
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Share of the smoke that a small device draws. */
+export const LIGHT = matchMedia('(pointer: coarse)').matches ? 0.45 : 1;
 type RGB = [number, number, number];
 const FIRE: RGB[] = [
     [1.5, 1.1, 0.6],
@@ -16,7 +17,7 @@ const FIRE: RGB[] = [
   ],
   SMOKE: RGB = [0.86, 0.85, 0.83];
 /** Colour of a cloud that cools down, 0 white hot to 1 ash. */
-const heat = (u: number): RGB => {
+export const heat = (u: number): RGB => {
   const k = Math.max(0, Math.min(FIRE.length - 1.001, u * (FIRE.length - 1))),
     a = FIRE[Math.floor(k)],
     b = FIRE[Math.floor(k) + 1],
@@ -100,11 +101,13 @@ export class Rockets {
   }
   nuke(x: number, z: number, sec: number) {
     this.blasts.push({ x, y: this.ground(x, z), z, t: sec, puffs: 0 });
-    if (!CALM) {
-      this.flash.classList.remove('on');
-      void this.flash.offsetWidth;
-      this.flash.classList.add('on');
-    }
+    if (!CALM) this.blind();
+  }
+  /** White, for the blink of an eye. */
+  blind() {
+    this.flash.classList.remove('on');
+    void this.flash.offsetWidth;
+    this.flash.classList.add('on');
   }
   private drop(g: T.Group) {
     this.scene.remove(g);

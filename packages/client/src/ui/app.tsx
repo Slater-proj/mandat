@@ -96,6 +96,7 @@ const PICO: Record<Power, Ico> = {
   rain: I.CloudRain,
   snow: I.Snowflake,
   storm: I.CloudLightning,
+  meteor: I.Orbit,
 };
 interface Cat {
   id: string;

@@ -6029,6 +6029,7 @@ export class View {
       this.relief.frame(this.whole(), eye.x, eye.z, this.pilot.on ? STREET : this.zoom);
       this.legends.update(sec, this.look3, this.wasUnder);
       this.life.gale.update(sec, t, this.zoom, this.target);
+      this.life.meteor.update(sec, t);
       this.climate(sec);
       if (this.frames % 900 === 0) {
         let any = false;

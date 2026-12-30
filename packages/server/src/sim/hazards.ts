@@ -86,7 +86,7 @@ export function collapse(w: World, b: Building, why: string, loud = true): { hur
   return { hurt, dead };
 }
 /** Causes the State recognises as a natural disaster. */
-const NATURAL = /crue|secousse|tempête|tornade|ouragan|eaux/;
+const NATURAL = /météorite|crue|secousse|tempête|tornade|ouragan|eaux/;
 
 // --- Emergency crews ---------------------------------------------------------------------
 const crewAt = (c: Crew) => idx(clamp(Math.round(c.x), 0, MAP - 1), clamp(Math.round(c.y), 0, MAP - 1));

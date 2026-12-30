@@ -269,7 +269,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 |---|---|---|---|---|
 | 52 | Choisir le nombre d'étages en posant une zone (comme Citystate Metropolis) | La densité dépend seulement de la valeur du terrain | ✅ choix « Étages au plus » (2 à 40) avec la zone, avant ou après construction ; l’étiquette dit combien le sol peut porter ; une tour s’agrandit par le haut quand la valeur monte | - |
 | 53 | Plafond d'habitants très haut, la région ne cesse jamais de grandir | 5 000 à 160 cases, 8 000 au plus | ✅ 20 000 à 160 cases, 33 800 à 208, 51 200 à 256, 60 000 au plus ; mémoire mesurée à 13 000 habitants (360 Mo). Reste au n° 46 : tenir le ×16 au-delà de 20 000 | 6 |
-| 54 | Météorite rare, qui change le relief | Le cratère de la bombe existe, aucune météorite | ⬜ | 6 |
+| 54 | Météorite rare, qui change le relief | Le cratère de la bombe existait, aucune météorite | ✅ environ une fois en 30 ans, vue 4 jours à l’avance : cercle rouge, évacuation, abri, fusée pour la dévier. Cratère définitif avec son lac, routes et maisons englouties, incendies, poussière dans le ciel, gisement de fer. Aussi en mode dieu et par la console (`event 1 meteorite`) | - |
 | 55 | Une bonne physique partout | Prises en main et fusées oui ; bâtiments, débris et véhicules de la ville en partie | ⬜ | 4 |
 | 56 | Une ville peut mourir (gestion, guerre, catastrophe), la région continue | Chute et renaissance existent (`ages.ts`) | ⬜ à vérifier sur 15 ans | 6 |
 | 57 | Image aussi belle que Citystate Metropolis | Trois niveaux de qualité | ⬜ lumière, matières, densité des centres | 1 et 2 |

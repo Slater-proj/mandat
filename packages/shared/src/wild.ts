@@ -439,7 +439,7 @@ export const OPTIONS = {
     name: 'Grandes catastrophes',
     max: 3,
     base: 1,
-    desc: 'Ouragans, tornades, grands froids, canicules et déluges : une tous les deux ans environ, annoncée à l’avance.',
+    desc: 'Ouragans, tornades, grands froids, canicules et déluges : une tous les deux ans environ, annoncée à l’avance. Une fois par génération, une météorite.',
   },
   powers: {
     group: 'Villes',
