@@ -881,7 +881,24 @@ try {
       'aucun débordement horizontal sur mobile',
     );
     await ph.tap('.sheet .x');
+    // The layers are one tap away, and stay on once their panel is closed.
+    await ph.tap('.nav button:has-text("Calques")');
+    await ph.tap('.pop .chips button:has-text("Police")');
+    await ph.tap('.pop .x');
+    ok((await ph.locator('.lit').textContent()).includes('Police'), 'le calque reste allumé, panneau fermé');
+    await shot(ph, '21-mobile-calque');
+    await ph.tap('.lit .x');
+    ok(
+      await ph.evaluate(() =>
+        [...document.querySelectorAll('.nav > button, .top button')].every((b) => {
+          const r = b.getBoundingClientRect();
+          return !r.width || (r.left >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5);
+        }),
+      ),
+      'aucun bouton hors de l’écran du téléphone',
+    );
     if (await ph.locator('.cats').count()) {
+      await ph.tap('.hammer');
       await ph.tap('.cats button:has-text("Voies")');
       await ph.waitForTimeout(400);
     }

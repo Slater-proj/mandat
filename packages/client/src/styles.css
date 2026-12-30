@@ -5702,3 +5702,201 @@ details summary {
   font-size: 0.76rem;
   color: var(--soft);
 }
+
+/* Layers of the map: each wears its colour, on its button, on the ground and in the legend. */
+.hue {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: #fff;
+  flex: none;
+}
+.layers .chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px 4px 4px;
+}
+.nav:has(.pop, .lit) {
+  z-index: 8;
+}
+.pop header b {
+  flex: 1;
+}
+.pop .muted {
+  font-size: 0.86rem;
+  margin: 0 0 8px;
+}
+.scale {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 3px 10px;
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  color: var(--soft);
+}
+.scale i {
+  grid-column: 1 / -1;
+  height: 9px;
+  border-radius: 9px;
+}
+/* The panel hangs from the top of the screen: however long, it is never cut. */
+@media (min-width: 761px) and (min-height: 521px) {
+  .pop {
+    position: fixed;
+    left: 98px;
+    top: 70px;
+    bottom: auto;
+    width: 330px;
+    max-height: calc(100dvh - 168px);
+    z-index: 8;
+  }
+}
+.lit {
+  position: fixed;
+  left: 98px;
+  bottom: 100px;
+  width: 250px;
+  background: var(--paper);
+  border-radius: var(--r);
+  box-shadow: var(--sh);
+  padding: 6px 6px 6px 10px;
+  font-size: 0.86rem;
+}
+.lit header {
+  display: flex;
+  align-items: center;
+}
+.lit .what {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  font-size: 0.95rem;
+}
+.lit .x {
+  width: 36px;
+  height: 36px;
+}
+.lit :is(p, .hues) {
+  margin: 2px 6px 6px 0;
+}
+.hammer,
+.cats .fold {
+  display: none;
+}
+@media (max-width: 760px) {
+  /* Seven screens fit side by side; what acts on the map itself floats over it, under the thumb. */
+  .nav > button {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .nav > :is(.lay, .seek) {
+    position: fixed;
+    right: 8px;
+    top: calc(var(--bar, 96px) + 60px);
+    width: 46px;
+    min-height: 46px;
+    padding: 0;
+    place-items: center;
+    align-content: center;
+    background: var(--paper);
+    border-radius: var(--r);
+    box-shadow: var(--sh);
+  }
+  .nav > .seek {
+    top: calc(var(--bar, 96px) + 112px);
+  }
+  .nav > :is(.lay, .seek) > span {
+    display: none;
+  }
+  .has-sheet .nav > :is(.lay, .seek, .lit) {
+    display: none;
+  }
+  .pop {
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    max-height: min(62dvh, 520px);
+  }
+  .lit {
+    left: 8px;
+    bottom: calc(124px + env(safe-area-inset-bottom));
+    width: min(236px, 62vw);
+  }
+  /* Date and pace are worth a line: everything in this game is a matter of time. */
+  .time {
+    display: contents;
+  }
+  .top .speed {
+    order: 1;
+    height: 38px;
+    margin-left: auto;
+    background: var(--paper);
+    border-radius: var(--r);
+    box-shadow: var(--sh);
+  }
+  .top .burger {
+    order: 0;
+  }
+  .plaque {
+    order: 0;
+  }
+  .stats {
+    order: 2;
+    flex: 1 0 auto;
+    justify-content: space-between;
+  }
+  .top :is(.sky, .date, .pace) {
+    order: 3;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 32px;
+    padding: 0 10px;
+    background: var(--paper);
+    border-radius: var(--r);
+    box-shadow: var(--sh);
+    font-size: 0.86rem;
+  }
+  .top .date small {
+    display: inline-block;
+    margin-left: 0;
+  }
+  .top .back {
+    order: 4;
+  }
+  .plaque span {
+    max-width: 27vw;
+  }
+  .build.folded .cats {
+    display: none;
+  }
+  .build.folded .hammer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    justify-self: center;
+    padding: 10px 18px;
+    background: var(--email);
+    color: #fff;
+    font-weight: 650;
+    border-radius: 99px;
+  }
+  .cats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
+  }
+  .cats button {
+    min-width: 0;
+    min-height: 46px;
+  }
+  .cats .fold {
+    display: grid;
+    color: var(--soft);
+  }
+  #ui:has(.crisis-pill) .ticker {
+    top: calc(var(--bar, 96px) + 108px);
+  }
+}

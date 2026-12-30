@@ -35,8 +35,6 @@ import {
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
   UNITS_OF,
-  VEIN_KEYS,
-  VEINS,
 } from '@mandat/shared';
 import { Crosshair, MapPin, Search } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
@@ -59,7 +57,6 @@ import {
   setPanel,
   toast,
 } from '../state.ts';
-import { isFlow, isReach, tally } from '../view/beacons.ts';
 import type { View } from '../view/view.ts';
 import { TestButton } from './bench.tsx';
 import { Bar, Chart, dateOf, dayNow, days, eur, nf, plural, Sec, Sheet, Switch, short } from './bits.tsx';
@@ -98,92 +95,6 @@ import { Squat, Unions } from './unrest.tsx';
 import { Wheel } from './wheel.tsx';
 import { WorldPanel } from './world.tsx';
 
-export const LAYERS: [string, string][] = [
-  ['territory', 'Territoires'],
-  ['veins', 'Gisements'],
-  ['needs', 'Besoins'],
-  ['value', 'Attractivité'],
-  ['standing', 'Niveau de vie'],
-  ['price', 'Prix du terrain'],
-  ['pollution', 'Pollution'],
-  ['noise', 'Bruit'],
-  ['nuisance', 'Nuisances'],
-  ['danger', 'Insécurité'],
-  ['traffic', 'Trafic'],
-  ['rumour', 'Rumeurs'],
-  ['power', 'Électricité'],
-  ['water', 'Eau'],
-  ['gas', 'Gaz'],
-  ['underground', 'Vue en coupe'],
-  ['police', 'Police'],
-  ['fire', 'Pompiers'],
-  ['health', 'Soins'],
-  ['edu', 'Écoles'],
-  ['study', 'Université'],
-  ['green', 'Parcs'],
-  ['leisure', 'Loisirs'],
-  ['transit', 'Bus'],
-  ['faith', 'Spirituel'],
-];
-const LAYER_GROUPS: [string, (id: string) => boolean][] = [
-  ['Eau, gaz, électricité', (id) => isFlow(id) || id === 'underground'],
-  ['Zones d’action des services', isReach],
-  ['La ville', (id) => !isFlow(id) && !isReach(id) && id !== 'underground'],
-];
-/** What the colours of the current layer mean, and what the town lacks. */
-function Legend() {
-  const id = S.layerId,
-    c = myCity(),
-    flow = isFlow(id);
-  if (!flow && !isReach(id)) return null;
-  const n = c && S.layer ? tally(id, c.id) : null,
-    [made, used] = isFlow(id) && c ? c[id] : [0, 0];
-  return (
-    <>
-      <ul class="hues">
-        {(flow
-          ? [
-              ['#1f6fd0', 'Production'],
-              ['#40c4ff', 'Réseau alimenté'],
-              ['#787e86', 'Réseau vide'],
-              ['#42b670', 'Bâtiment servi'],
-              ['#f09628', 'Pas assez pour lui'],
-              ['#d8342b', 'Pas raccordé'],
-            ]
-          : [
-              ['#1f6fd0', 'Bâtiment qui rend le service'],
-              ['#1f8c64', 'Bien couvert'],
-              ['#8fd0b4', 'En limite de zone'],
-              ['#d8342b', 'Logement trop loin'],
-            ]
-        ).map(([hue, name]) => (
-          <li key={name}>
-            <i style={{ background: hue }} />
-            {name}
-          </li>
-        ))}
-      </ul>
-      {n && flow && (
-        <p class={used > made || n.lacks ? 'state off' : 'state'}>
-          {used > made
-            ? `Il manque ${nf(used - made)} sur ${nf(used)} : construisez de quoi produire.`
-            : n.lacks
-              ? `Assez pour tous, mais ${nf(n.lacks)} bâtiment${n.lacks > 1 ? 's' : ''} sans rien : prolongez le réseau jusqu’à ${n.lacks > 1 ? 'eux' : 'lui'}.`
-              : `${nf(used)} utilisés sur ${nf(made)} : tout le monde est servi.`}
-        </p>
-      )}
-      {n && !flow && (
-        <p class={n.lacks ? 'state off' : 'state'}>
-          {n.source
-            ? n.lacks
-              ? `${nf(n.lacks)} logement${n.lacks > 1 ? 's' : ''} hors de portée : ajoutez-en un près des toits rouges.`
-              : 'Tous les logements sont à portée.'
-            : 'Aucun bâtiment ne rend ce service.'}
-        </p>
-      )}
-    </>
-  );
-}
 /** How far a building serves, and what it can send out. */
 function Reach({ id }: { id: number }) {
   const b = S.buildings.get(id),
@@ -210,39 +121,6 @@ function Reach({ id }: { id: number }) {
     </Sec>
   );
 }
-export const Layers = () => (
-  <>
-    <Legend />
-    {LAYER_GROUPS.map(([title, of]) => (
-      <section key={title} class="layers">
-        <h4>{title}</h4>
-        <div class="chips">
-          {LAYERS.filter(([k]) => of(k)).map(([k, l]) => (
-            <button
-              type="button"
-              key={k}
-              class={S.layerId === k ? 'on' : ''}
-              aria-pressed={S.layerId === k}
-              onClick={() => setLayer(k)}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
-      </section>
-    ))}
-    {S.layerId === 'veins' && (
-      <ul class="hues">
-        {VEIN_KEYS.map((k) => (
-          <li key={k}>
-            <i style={{ background: VEINS[k].hue }} />
-            {VEINS[k].name}
-          </li>
-        ))}
-      </ul>
-    )}
-  </>
-);
 const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
 export const net = (c: CityDTO) => sum(c.income) - sum(c.expense);
 const close = () => setPanel(S.panel);

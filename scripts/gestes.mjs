@@ -252,6 +252,7 @@ await pc.mouse.up();
 await ok(async () => await pc.evaluate((t) => window.mandat.view.target.x !== t, t0), 'glisser déplace la vue');
 await pc.context().close();
 const ph = await open({ ...pw.devices['Pixel 7'], deviceScaleFactor: 1 });
+await ph.tap('.hammer');
 await ph.tap('.cats button:has-text("Loisirs")');
 await ph.tap('.tools button:has-text("Parc")');
 const q = await at(ph, 5, 2);

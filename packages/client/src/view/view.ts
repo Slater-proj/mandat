@@ -260,6 +260,7 @@ import { Steps } from './steps.ts';
 import { Streams } from './streams.ts';
 import { HEAD, Streetlight } from './streetlight.ts';
 import { Terraces } from './terraces.ts';
+import { shade, TINTS } from './tints.ts';
 import { berthing, facing, HGV, onAvenue, planOf, quays, Traffic } from './traffic.ts';
 import { HOLDS, LISTENING, type Moment, moment, place, platform, reply, Seats, shut } from './tribune.ts';
 import { afar, bike, crankset, helmet, moto } from './twowheels.ts';
@@ -906,14 +907,6 @@ const MEADOW = [
   ['#f4efe2', '#f3b3c3', '#a9c46f'],
 ];
 const WHITE = new T.Color('#ffffff');
-const heat = [
-  [43, 131, 186],
-  [120, 190, 160],
-  [255, 236, 150],
-  [250, 160, 80],
-  [215, 48, 39],
-];
-
 /** Colours of the map of a utility, by state of the cell (see SUPPLY). */
 const SUPPLY_TINT: ([number, number, number, number] | undefined)[] = [];
 SUPPLY_TINT[SUPPLY.live] = [64, 196, 255, 190];
@@ -2701,7 +2694,7 @@ export class View {
     }
     // Never below the pixels of the page: a blurred picture is worse than a slow one. A little finer than that even at
     // the lowest level, for screens that Windows enlarges.
-    const finest = Math.min(devicePixelRatio, best ? (mobile ? 1.75 : 2) : mobile ? 1 : 1.5);
+    const finest = Math.min(devicePixelRatio, best ? (mobile ? 1.75 : 2) : 1.5);
     this.steps = giveUp(finest, pick < 0 ? best : 0, S.opts.shadows);
     const gone = this.steps.slice(0, this.ease.depth),
       n = best - gone.filter((s) => s === 'look').length,
@@ -3388,20 +3381,12 @@ export class View {
           b = S.at[i] ? S.buildings.get(S.at[i]) : null,
           k = b ? fare(b, S.layerId, L) : '';
         if (k === 'lacks') set(i, 216, 52, 43, 200);
-        else if (v > 0.03) set(i, 60 - v * 30, 190 - v * 50, 130 - v * 30, 60 + v * 130);
+        else if (v > 0.03) set(i, ...shade(S.layerId, v));
         continue;
       }
       if (L && S.layerId) {
-        const good = !['pollution', 'danger', 'traffic', 'noise', 'nuisance'].includes(S.layerId),
-          v = Math.min(1, L[i] / 160);
-        if (v > 0.03 && (S.layerId !== 'traffic' || S.road[i])) {
-          const q = (good ? 1 - v : v) * 3.999,
-            a = q | 0,
-            f = q - a,
-            A = heat[a],
-            B = heat[a + 1];
-          set(i, A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f, A[2] + (B[2] - A[2]) * f, 175);
-        }
+        const v = Math.min(1, L[i] / 160);
+        if (v > 0.03 && TINTS[S.layerId] && (S.layerId !== 'traffic' || S.road[i])) set(i, ...shade(S.layerId, v));
         continue;
       }
       if (S.layerId === 'veins') set(i, 20, 30, 50, S.h[i] < WATER ? 70 : 105);

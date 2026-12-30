@@ -241,7 +241,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 |---|---|---|---|---|
 | 32 | Obligé de commencer par des éoliennes | Charbon, solaire et gaz verrouillés par les savoirs | ✅ charbon, solaire et terminal gazier dès le départ. Reste une centrale à biomasse, à créer | 6 |
 | 33 | Quantités et zones d'action des centrales | Calculées, mais la production de chaque centrale n'est jamais envoyée | ⬜ | 4 |
-| 34 | Filtres peu visibles, sans couleurs propres | 9 services partagent le même vert ; fermer la fenêtre coupe le calque | ⬜ | 1 |
+| 34 | Filtres peu visibles, sans couleurs propres | 9 services partageaient le même vert ; fermer la fenêtre coupait le calque | ✅ 25 calques avec chacun sa couleur, son icône, une échelle et une phrase ; le calque reste allumé fenêtre fermée, avec une petite fiche « il manque… » | - |
 | 35 | Éoliennes sans nuisance | Oubliées dans la table des nuisances et du bruit | ✅ bruit selon le vent, gêne à 5 cases. Reste : animaux | - |
 | 36 | Barrages sur ruisseaux et cascades | Le barrage exige un bord de lac ou de rivière large | ⬜ | 4 |
 | 37 | Villes qui stagnent, espaces vides | Plafond de 3 000 habitants pour toute la région, atteint en 6 à 8 ans : tout s'arrête ; la moindre coupure de courant gèle aussi la ville | ✅ plafond de 20 000 habitants, réglé sur la taille de la carte (voir n° 53) ; une petite pénurie ralentit les chantiers sans tout figer ; les maires paient l’eau et le courant avant le reste ; l’administration ne coûte plus au carré de la population. Reste : les villages et champs vides autour | 6 |
@@ -258,7 +258,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 |---|---|---|---|---|
 | 45 | Image floue | Sous 24 images/s, le jeu descendait à 36 % des pixels et n'en revenait presque jamais | ✅ plus jamais sous la résolution de la page | - |
 | 46 | Ça rame en ×16 | Pour une seule maison, la page refaisait tout le relief, les routes et les murs ; elle conduisait aussi les voitures hors de vue | 🟡 6 → 9 à 11 images/s sur la Quadro P1000, pires blocages de 7,8 s à 0,8 s. **Encore insuffisant** : reste le calcul des passants et des voitures visibles | 2 |
-| 47 | Téléphone injouable | « Calques » sort de l'écran, date et rythme cachés, panneaux trop grands | ⬜ | 1 |
+| 47 | Téléphone injouable | « Calques » sortait de l'écran, date et rythme cachés, barre de construction coupée, image à un pixel sur trois | 🟡 tous les boutons à l'écran, date et rythme visibles, bouton « Construire » qui libère la carte, image plus nette. Reste : essai sur un vrai téléphone | 1 |
 | 48 | Gares trop petites | Train de 63 m, quai de 28 m | ⬜ | 2 |
 | 49 | Aéroport, port spatial, parkings à la bonne taille | Aéroport de 112 m ; stade : 80 places prévues, 4 dessinées | ⬜ | 2 |
 | 50 | Bâtiments, textures, animaux, plantes au même niveau | Aucune table de cotes commune | ⬜ | 1 et 2 |

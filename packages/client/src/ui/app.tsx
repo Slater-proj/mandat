@@ -65,10 +65,11 @@ import { Glory } from './crafts.tsx';
 import { LorrySheet } from './haulers.tsx';
 import { Headline } from './headline.tsx';
 import { BICO } from './icons.ts';
+import { LAYERS, LayerButton } from './layers.tsx';
 import { Login } from './lobby.tsx';
 import { Arrival, MainMenu, setMenu } from './menu.tsx';
 import { type Find, Finder, Nav } from './nav.tsx';
-import { Info, LAYERS, Layers, NewsList, net, Panels } from './panels.tsx';
+import { Info, NewsList, net, Panels } from './panels.tsx';
 import { Climb, Controls, Gate } from './pilot.tsx';
 import { Drawing } from './plan.tsx';
 import { crated } from './plunder.tsx';
@@ -539,36 +540,6 @@ function Pace() {
     </select>
   );
 }
-function LayerButton() {
-  const [o, setO] = useState(false);
-  return (
-    <>
-      <button type="button" class={S.layerId ? 'on' : ''} aria-expanded={o} onClick={() => setO(!o)}>
-        <I.Layers size={21} />
-        <span>Calques</span>
-      </button>
-      {o && (
-        <div class="pop">
-          <header>
-            <b>Calques</b>
-            <button
-              type="button"
-              class="x"
-              aria-label="Fermer"
-              onClick={() => {
-                setO(false);
-                if (S.layerId) setLayer(S.layerId);
-              }}
-            >
-              <I.X size={18} />
-            </button>
-          </header>
-          <Layers />
-        </div>
-      )}
-    </>
-  );
-}
 /** The marvel that already stands, or is being built, somewhere on the map: there is one of each. */
 const standing = (t: Tool): BuildingDTO | undefined =>
   t.k === 'build' && isMarvel(t.type) && !crated(t.type)
@@ -620,10 +591,10 @@ const shortcuts = (): Find[] => [
         })),
       )
     : []),
-  ...LAYERS.map(([k, name]) => ({
+  ...LAYERS.map(([k, name, icon]) => ({
     name,
     kind: 'Calque de la carte',
-    icon: I.Layers,
+    icon,
     also: 'calque voir carte',
     go: () => S.layerId !== k && setLayer(k),
   })),
@@ -679,6 +650,8 @@ const HOW = {
 };
 function Build({ view }: { view: View }) {
   const [cat, setCat] = useState(''),
+    // Only read on a phone, where the shelves leave the map to itself until they are needed.
+    [shown, setShown] = useState(false),
     god = isGod(),
     cats = shelves(),
     c = cats.find((x) => x.id === cat),
@@ -702,7 +675,7 @@ function Build({ view }: { view: View }) {
   }, [!!myCity(), S.command]);
   if ((!myCity() && !god) || S.command) return null;
   return (
-    <div class="build" ref={bar}>
+    <div class={`build ${shown || cat || S.tool ? '' : 'folded'}`} ref={bar}>
       <Drawing />
       {c && (
         <div class="tools">
@@ -762,7 +735,23 @@ function Build({ view }: { view: View }) {
           </div>
         </div>
       )}
+      <button type="button" class="hammer" onClick={() => setShown(true)}>
+        <I.Hammer size={20} />
+        Construire
+      </button>
       <div class="cats">
+        <button
+          type="button"
+          class="fold"
+          onClick={() => {
+            setTool(null);
+            setCat('');
+            setShown(false);
+          }}
+        >
+          <I.X size={21} />
+          <span>Fermer</span>
+        </button>
         {cats.map((x) => (
           <button
             type="button"
