@@ -53,6 +53,8 @@ describe('villages', () => {
     const homes = () =>
       [...w.buildings.values()].filter((b) => b.type === 'res' && inHamlet(w.hamlets, idx(b.x, b.y))).length;
     for (const b of w.buildings.values()) if (inHamlet(w.hamlets, idx(b.x, b.y))) b.ready = 0;
+    // Its size was a pretence, to be allowed a village: without this the town would be taken for a dying one.
+    c.pop = c.peak = 40;
     hamletsDaily(w);
     // Nobody moved in yet: no new building site.
     expect(homes()).toBe(HAMLET.first);
