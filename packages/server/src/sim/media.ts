@@ -229,7 +229,7 @@ function investigate(w: World, c: City) {
     scandal(w, c);
     return;
   }
-  if (c.dirt <= 12) return;
+  if (c.dirt <= 9) return;
   const free = p.l
       .map((q, i) => [q, i] as const)
       .filter(([q]) => q.own === 'free' || (q.own === 'boss' && q.tone < -25)),
@@ -237,9 +237,21 @@ function investigate(w: World, c: City) {
       (c.policies.includes('transparency') ? 2.4 : 1) *
       (c.policies.includes('freePress') ? 1.5 : gagged(c) ? 0.3 : 1) *
       lever(c, 'graft');
-  if (!free.length || !w.rng.chance(((c.dirt - 8) / 100) ** 2 * 0.22 * law * (0.55 + free.length * 0.3))) return;
-  const [q, m] = w.rng.pick(free);
-  if (alive(w, c, q.chief)) p.dig = { m, who: q.chief, p: 0, dirt: c.dirt };
+  if (!free.length || !w.rng.chance(((c.dirt - 8) / 100) * 0.2 * law * (0.55 + free.length * 0.3))) return;
+  open(w, c, w.rng.pick(free)[1]);
+}
+function open(w: World, c: City, m: number) {
+  const q = c.press.l[m];
+  if (!alive(w, c, q.chief)) return;
+  c.press.dig = { m, who: q.chief, p: 0, dirt: c.dirt };
+  // Questions are asked before anything is printed: there is still time to answer, to clean up, or to do worse.
+  if (c.player)
+    w.say(c.id, 'politics', `${titleOf(c, m)} pose des questions sur les comptes de la mairie`, { who: q.chief });
+}
+/** Somebody has seen something: a newsroom that is not for sale starts asking questions at once. */
+export function tipOff(w: World, c: City, odds: number) {
+  const free = c.press.l.map((q, m) => [q, m] as const).filter(([q]) => q.own === 'free');
+  if (!c.press.dig && !gagged(c) && free.length && w.rng.chance(odds)) open(w, c, w.rng.pick(free)[1]);
 }
 
 /** Prices and reasons not to, the same for the screen and for the command. */

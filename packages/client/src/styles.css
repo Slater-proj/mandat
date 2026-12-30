@@ -5900,3 +5900,7 @@ details summary {
     top: calc(var(--bar, 96px) + 108px);
   }
 }
+.chat li small {
+  display: block;
+  margin-top: 2px;
+}

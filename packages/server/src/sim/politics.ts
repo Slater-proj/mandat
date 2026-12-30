@@ -18,6 +18,7 @@ import { lose } from './exile.ts';
 import { mindOfAgent, tale } from './heritage.ts';
 import { has, lever } from './levers.ts';
 import { align, mark, remember, setJob } from './people.ts';
+import { leaning } from './persuade.ts';
 import { credible, handover } from './purse.ts';
 import { rigged } from './regime.ts';
 import { clamp } from './rng.ts';
@@ -91,6 +92,7 @@ export function appeal(w: World, c: City, a: Agent, k: Candidate): number {
   const inc = isIncumbent(c, k);
   u += align(a, k.stand) * 0.28;
   if (a.rum.length) u -= stain(w, a, k.id);
+  if (k.player) u += leaning(a, k.name);
   if (inc) u += (a.trust - 46) * 0.95;
   else u += (46 - a.trust) * 0.25;
   if (k.player) {

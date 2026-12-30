@@ -213,21 +213,21 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 ### Habitants
 | N° | Remarque | Cause trouvée | État | Phase |
 |---|---|---|---|---|
-| 14 | Réponses toutes faites | Environ 25 mots-clés, puis une phrase tirée au sort. Avec un modèle local, la réponse est libre mais rien ne l'active par défaut | ⬜ réponses tirées des faits de la vie de l'habitant, puis modèle local simple à activer | 5 |
-| 15 | Les convaincre, porte-à-porte en campagne | Chaque échange donne +6 de confiance, insultes comprises | ⬜ arguments et promesses qui comptent, insultes qui coûtent | 5 |
+| 14 | Réponses toutes faites | Environ 25 mots-clés, puis une phrase tirée au sort. Avec un modèle local, la réponse est libre mais rien ne l'active par défaut | 🟡 la réaction dépend de ce que vit l'habitant (sa rue, ses services, ses idées, vos promesses passées) ; reste un modèle local simple à activer | 5 |
+| 15 | Les convaincre, porte-à-porte en campagne | Chaque échange donne +6 de confiance, insultes comprises | ✅ une promesse, un argument vrai ou faux, une insulte n'ont pas le même effet, et l'écran montre la confiance gagnée ou perdue. Une promesse non tenue se retourne contre vous (`persuade.ts`) | 5 |
 | 16 | Travail, loisirs, famille, courses, médecin pour tous | Vrai pour la plupart ; dans une ville avec hôpital mais sans cabinet, personne n'était soigné | 🟡 médecin corrigé. Reste : visites aux parents, 17 % sans emploi | 5 |
 | 17 | Piétons qui courent toujours | Marche réglée à 2,8 m/s, soit 10 km/h | ✅ 1,5 m/s, et l'allure ne change plus avec la vitesse du jeu | - |
 | 18 | Difficile de cliquer sur un habitant | Zone de 16 px visée aux pieds, la voiture voisine prenait le clic | 🟡 zone agrandie, priorité aux gens. Reste : nom au survol | 3 |
-| 19 | Partir à cause du bruit, de l'insécurité, de la pollution | Le code existe mais ses seuils ne sont jamais atteints : 3 à 4 départs en 60 jours, tous pour le travail | ⬜ seuils, vente, maisons abandonnées | 6 |
+| 19 | Partir à cause du bruit, de l'insécurité, de la pollution | Le code existe mais ses seuils ne sont jamais atteints : 3 à 4 départs en 60 jours, tous pour le travail | ✅ seuils abaissés, déménagement d'abord en ville puis ailleurs, maisons vides abandonnées dans les rues invivables ; mesuré : deux fois plus de départs dans une rue bruyante, polluée ou dangereuse | 6 |
 | 20 | Exigences trop précoces (stade, bowling) | Pas dans les besoins, qui suivent la taille. Peut-être les cortèges « culture », possibles dès 110 habitants | ⬜ à confirmer avec toi | 6 |
-| 21 | Arriver pour un travail | Vrai en partie : les emplois vacants attirent | ⬜ à montrer : « vient pour un poste à… » | 6 |
+| 21 | Arriver pour un travail | Vrai en partie : les emplois vacants attirent | ✅ environ trois arrivées sur quatre se font pour un poste précis, nommé dans le journal de l'habitant | 6 |
 
 ### Décisions et événements
 | N° | Remarque | Cause trouvée | État | Phase |
 |---|---|---|---|---|
-| 22 | Une usine accueillie doit arriver | Aucune décision de crise ne construit quoi que ce soit | ⬜ | 6 |
-| 23 | Décision impopulaire = manifestation | Les cortèges ne viennent que des promesses et de la confiance | ⬜ | 6 |
-| 24 | Corruption = enquête et presse | La chaîne marche, mais 0,08 % de risque par jour pour un pot-de-vin | ⬜ | 6 |
+| 22 | Une usine accueillie doit arriver | Aucune décision de crise ne construit quoi que ce soit | ✅ l'usine a un vrai chantier, puis de vrais emplois ; refusée, elle peut aller chez un voisin. Le campement ouvre aussi un choix « logements d'urgence » | 6 |
+| 23 | Décision impopulaire = manifestation | Les cortèges ne viennent que des promesses et de la confiance | ✅ usine, impôts, ordonnance rejetée par plus de 40 % des habitants, police contre une grève : un cortège se forme pour le lendemain, au plus un tous les 12 jours (`aftermath.ts`) | 6 |
+| 24 | Corruption = enquête et presse | La chaîne marche, mais 0,08 % de risque par jour pour un pot-de-vin | ✅ le risque grandit avec l'argent caché, et une enveloppe acceptée peut alerter un journal libre tout de suite | 6 |
 | 25 | Démolitions proposées réellement faites | Aucun dossier n'en propose | ✅ les promoteurs déposent un dossier de démolition ; signé, les maisons tombent, les familles sont relogées et le chantier s’ouvre | - |
 | 26 | Séisme sans dégât | Une maison perdait au plus 85 points sur 100 : elle ne pouvait pas tomber | ✅ essai réel : 13 bâtiments écroulés, 37 victimes, secours appelés | - |
 | 27 | Inondation sans dégât, et les autres catastrophes | La crue s'arrêtait exprès à 2 points de vie. Tornade, ouragan et incendie détruisaient déjà | 🟡 une maison cède après plusieurs jours sous l'eau, une tempête peut abattre un bâtiment délabré. Reste : la crue touche encore peu de maisons | 6 |
@@ -271,7 +271,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 53 | Plafond d'habitants très haut, la région ne cesse jamais de grandir | 5 000 à 160 cases, 8 000 au plus | ✅ 20 000 à 160 cases, 33 800 à 208, 51 200 à 256, 60 000 au plus ; mémoire mesurée à 13 000 habitants (360 Mo). Reste au n° 46 : tenir le ×16 au-delà de 20 000 | 6 |
 | 54 | Météorite rare, qui change le relief | Le cratère de la bombe existait, aucune météorite | ✅ environ une fois en 30 ans, vue 4 jours à l’avance : cercle rouge, évacuation, abri, fusée pour la dévier. Cratère définitif avec son lac, routes et maisons englouties, incendies, poussière dans le ciel, gisement de fer. Aussi en mode dieu et par la console (`event 1 meteorite`) | - |
 | 55 | Une bonne physique partout | Prises en main et fusées oui ; bâtiments, débris et véhicules de la ville en partie | ⬜ | 4 |
-| 56 | Une ville peut mourir (gestion, guerre, catastrophe), la région continue | Chute et renaissance existent (`ages.ts`) | ⬜ à vérifier sur 15 ans | 6 |
+| 56 | Une ville peut mourir (gestion, guerre, catastrophe), la région continue | Chute et renaissance existent (`ages.ts`) | 🟡 vérifié : une ville ruinée exprès tombe à 24–300 habitants selon la graine pendant que la région monte à 9 000–11 500. La disparition complète n'a pas été vue dans ces essais | 6 |
 | 57 | Image aussi belle que Citystate Metropolis | Trois niveaux de qualité | ⬜ lumière, matières, densité des centres | 1 et 2 |
 | 58 | Démolition à l'explosif, avec animation et curieux | `crumble.ts` anime déjà les effondrements | ⬜ | 5 |
 | 59 | Parkings des commerces et loisirs à la taille de la clientèle | Nombre de places fixe par modèle | ⬜ | 2 |

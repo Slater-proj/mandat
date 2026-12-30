@@ -451,6 +451,9 @@ export function Talk({ a }: { a: AgentDTO }) {
             // What the player wrote is theirs, except a question picked from the list.
             <li key={i} class={m.me ? 'me' : ''} translate={!m.me || a.asks.includes(m.text)}>
               {m.text}
+              {!!m.v && Math.abs(m.v) > 1 && (
+                <small class={m.v > 0 ? 'good' : 'bad'}>{m.v > 0 ? `Confiance +${m.v}` : `Confiance −${-m.v}`}</small>
+              )}
             </li>
           ))}
           {wait && <li class="wait">réfléchit…</li>}
@@ -466,7 +469,7 @@ export function Talk({ a }: { a: AgentDTO }) {
         <input
           aria-label="Votre message"
           maxLength={240}
-          placeholder="Votre question"
+          placeholder="Une question, une promesse, un argument…"
           value={t}
           onInput={(e) => setT(e.currentTarget.value)}
         />

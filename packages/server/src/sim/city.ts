@@ -1281,12 +1281,19 @@ function migration(w: World, c: City) {
       w.opts.immigration ? (young ? (slow ? (r.chance(0.6) ? 1 : 0) : 4) : c.pop < 140 && att > 45 ? 2 : 0) : 0,
       Math.round((n * room(w) + r.next() * 0.4) * w.opts.immigration * surge(w) * gate),
     ); // pioneers always come
-    while (n-- > 0) family(w, c);
+    // Whoever hires is heard far away: most of those who come already have a job waiting.
+    const posts = young ? [] : w.rng.shuffle(openings(w, c));
+    while (n-- > 0) family(w, c, r.chance(0.7) ? posts.pop() : undefined);
   }
   departures(w, c);
 }
-/** A family arrives from outside by road. */
-export function family(w: World, c: City): Agent[] {
+/** One entry for each post that nobody holds. */
+const openings = (w: World, c: City): Building[] =>
+  [...w.buildings.values()].flatMap((b) =>
+    b.city === c.id && b.on ? Array<Building>(Math.max(0, w.jobsOf(b) - b.work.length)).fill(b) : [],
+  );
+/** A family arrives from outside by road. `post`: where one of them has been hired already. */
+export function family(w: World, c: City, post?: Building): Agent[] {
   const r = w.rng,
     k = r.next(),
     size = k < 0.34 ? 1 : k < 0.6 ? 2 : k < 0.85 ? 3 : 4,
@@ -1295,6 +1302,9 @@ export function family(w: World, c: City): Agent[] {
   const age = r.int(20, size === 1 ? 58 : 44),
     a = makeAgent(w, c.id, age),
     fam = [a];
+  // Nobody hires a doctor who never studied.
+  if (post && age >= ADULT + BUILDINGS[post.type].edu * 2)
+    a.edu = Math.max(a.edu, BUILDINGS[post.type].edu) as typeof a.edu;
   if (size > 1) {
     const b = makeAgent(w, c.id, clamp(age + r.int(-6, 6), 20, 70), {
       sex: r.chance(0.93) ? ((1 - a.sex) as 0 | 1) : a.sex,
@@ -1309,13 +1319,27 @@ export function family(w: World, c: City): Agent[] {
   settle(w, c, fam);
   const exit = w.roads.exitFor(home.road),
     from = waveMark(w);
-  note(c, 'in', from ? 'far' : 'region', fam.length);
+  const hired = !!post && a.edu >= BUILDINGS[post.type].edu && suits(w, a, post.type);
+  if (hired) setJob(w, a, post);
+  note(c, 'in', from ? 'far' : hired ? 'work' : 'region', fam.length);
   for (const f of fam) {
     setHome(w, f, home);
     if (from) mark(w, f, from);
     mark(w, f, `Arrivée à ${c.name}`);
     remember(w, f, `Arrivée à ${c.name}`, 15);
     go(w, f, 'arrive', home, 1, exit);
+  }
+  if (hired) {
+    mark(w, a, `Vient à ${c.name} pour un poste : ${a.title}`);
+    if (c.player && r.chance(0.12))
+      w.say(
+        c.id,
+        'life',
+        `${fam.length > 1 ? `La famille ${a.last}` : w.name(a)} s’installe à ${c.name} : un poste l’attendait (${a.title})`,
+        {
+          who: a.id,
+        },
+      );
   }
   return fam;
 }

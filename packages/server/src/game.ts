@@ -44,7 +44,7 @@ import { petition } from './sim/actions.ts';
 import { resettle, vacant } from './sim/ages.ts';
 import { warTick } from './sim/battle.ts';
 import { buildersDTO } from './sim/builders.ts';
-import { apply, type Result, runCandidate, speak } from './sim/commands.ts';
+import { apply, type Result, runCandidate } from './sim/commands.ts';
 import { chatReader, speechReader, understand } from './sim/corpus.ts';
 import { marketDTO } from './sim/economy.ts';
 import { createWorld, step } from './sim/engine.ts';
@@ -57,6 +57,7 @@ import { houseCmd, newHouse } from './sim/house.ts';
 import { leadOf } from './sim/lead.ts';
 import { sighted } from './sim/legends.ts';
 import { rocks } from './sim/minerals.ts';
+import { speak } from './sim/persuade.ts';
 import { plunderDTO } from './sim/plunder.ts';
 import { begin, questAct } from './sim/quest.ts';
 import { clamour } from './sim/riot.ts';
@@ -65,7 +66,7 @@ import { refreshLines } from './sim/transport.ts';
 import { looks } from './sim/wardrobe.ts';
 import { type City, encodeLayer, type Player, playerV2, playerV3, unitDTO, type World } from './sim/world.ts';
 import * as store from './store.ts';
-import { talk } from './talk.ts';
+import { talk, tenor } from './talk.ts';
 import { twin } from './twin.ts';
 import { Tickets } from './web.ts';
 
@@ -1023,11 +1024,11 @@ export class Game {
         try {
           if (c.chat.id !== a.id) c.chat = { id: a.id, l: [] };
           const past = c.chat.l;
-          speak(w, p, a.id);
-          const q = await talk(w, a, m.text, p, past);
+          const s = speak(w, p, a.id, m.text, ...tenor(m.text)),
+            q = await talk(w, a, m.text, p, past, s);
           past.push({ role: 'user', content: m.text }, { role: 'assistant', content: q.text });
           if (past.length > 12) past.splice(0, 2);
-          this.send(c, { t: 'chat', id: a.id, ...q });
+          this.send(c, { t: 'chat', id: a.id, ...q, v: Math.round(s.v) });
         } finally {
           c.busy = false;
         }

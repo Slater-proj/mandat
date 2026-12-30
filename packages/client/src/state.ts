@@ -276,7 +276,7 @@ export const S = {
   wars: [] as WarDTO[],
   lapse: false,
   fresh: new Map<number, number>(),
-  chat: { id: 0, wait: false, l: [] as { me: boolean; text: string }[] },
+  chat: { id: 0, wait: false, l: [] as { me: boolean; text: string; v?: number }[] },
   at: new Int32Array(CELLS),
   buildings: new Map<number, BuildingDTO>(),
   /** Trips as they are shown, see view/journeys.ts. */
@@ -884,7 +884,7 @@ function receive(m: ServerMsg) {
       S.lapse = m.on;
       break;
     case 'chat':
-      S.chat = { id: m.id, wait: false, l: [...S.chat.l, { me: false, text: m.text }].slice(-12) };
+      S.chat = { id: m.id, wait: false, l: [...S.chat.l, { me: false, text: m.text, v: m.v }].slice(-12) };
       break;
     case 'places':
       S.places = m.places;

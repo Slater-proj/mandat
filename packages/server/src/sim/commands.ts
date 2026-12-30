@@ -77,6 +77,7 @@ import {
   WATER,
 } from '@mandat/shared';
 import { crisisActions } from './actions.ts';
+import { contested, outcry } from './aftermath.ts';
 import { disarm, forge, launch } from './atom.ts';
 import { plead, revolt, ruleOver } from './bonds.ts';
 import { firmName, tenderPrice } from './builders.ts';
@@ -858,7 +859,9 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     case 'tax': {
       const v = levy(w, c, cmd);
       if (!v.ok) return no(`Le conseil refuse cette hausse : ${v.text}`);
+      const rise = cmd.income - c.taxes.income;
       c.taxes = { income: cmd.income, property: cmd.property, business: cmd.business };
+      if (rise >= 2 && cmd.income > 11) outcry(w, c, 'lowTaxes', rise * 3);
       return ok(v.text ? `Taux votés : ${v.text}` : 'Taux appliqués dès ce soir');
     }
     case 'policy': {
@@ -877,6 +880,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       if (cmd.on && !c.policies.includes(cmd.id)) c.policies.push(cmd.id);
       if (!cmd.on) c.policies = c.policies.filter((q) => q !== cmd.id);
       watchLaw(w, c, cmd.id, cmd.on);
+      contested(w, c, cmd.id, cmd.on);
       return ok(`${POLICIES[cmd.id].name} : ${cmd.on ? 'adoptée' : 'abrogée'}${v.text ? `, ${v.text}` : ''}`, ask);
     }
     case 'school':
@@ -922,21 +926,6 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
     case 'action':
       return p ? crisisActions(w, c, cmd, p) : no('Réservé aux joueurs');
   }
-}
-/** Talking to someone leaves a trace: five useful encounters a day at most. */
-export function speak(w: World, p: Player, id: number) {
-  const a = w.agents.get(id);
-  if (!a) return;
-  if (p.cool.parler !== w.day) {
-    p.cool.parler = w.day;
-    p.cool.parlerN = 0;
-  }
-  if (p.cool.parlerN >= 5 || a.mem.some((m) => m.d === w.day && m.t.includes('en personne'))) return;
-  p.cool.parlerN++;
-  a.mem.push({ d: w.day, t: `A parlé à ${p.name} en personne`, v: 9 });
-  if (a.mem.length > 10) a.mem.shift();
-  if (w.cities[a.city].player === p.id) a.trust = clamp(a.trust + 6);
-  else if (p.city < 0 && p.home === a.city) p.anchor[a.city] = clamp(p.anchor[a.city] + 0.4);
 }
 /** Free land becomes part of the town. */
 function settleOn(w: World, c: City, l: Iterable<number>) {

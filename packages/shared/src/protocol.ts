@@ -1605,7 +1605,8 @@ export type ServerMsg =
   /** Residents and what they look like, as pairs; 0 for whoever is gone. See wardrobe.ts. */
   | { t: 'looks'; l: number[] }
   | { t: 'lapse'; on: boolean; city: number }
-  | { t: 'chat'; id: number; text: string; local: boolean }
+  /** `v`: trust won or lost by what was just said to them. */
+  | { t: 'chat'; id: number; text: string; local: boolean; v?: number }
   | { t: 'news'; items: NewsDTO[] }
   /** The town went back to ×1 by itself: pace it had, and what for. */
   | { t: 'slow'; was: number; why: 'vote' | 'alert' }

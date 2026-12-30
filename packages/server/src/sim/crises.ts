@@ -1,8 +1,10 @@
 /** The mayor's dilemmas. Adding a card = adding an entry here, nothing else to touch. */
 
 import type { ArticleId, CrisisDTO } from '@mandat/shared';
+import { landFor, outcry, raise } from './aftermath.ts';
 import { ruleOver } from './bonds.ts';
 import { strike } from './charter.ts';
+import { tipOff } from './media.ts';
 import { remember } from './people.ts';
 import { clamp } from './rng.ts';
 import { aim, atWar, declareWar, edge, endWar } from './war.ts';
@@ -30,6 +32,19 @@ const op = (w: World, c: City, axis: number, plus: number, other = 0) => {
 const all = (w: World, c: City, t: string, v: number, p = 0.35) => {
   for (const a of w.people(c.id)) if (w.rng.chance(p)) remember(w, a, t, v);
 };
+/** The factory is built for real, here or in the town that did not say no. */
+function settle(w: World, c: City, sizes: number[], lv: 1 | 2 | 3, refused?: City) {
+  const b = raise(w, c, 'ind', sizes, lv);
+  if (!b) return;
+  w.say(
+    refused?.id ?? c.id,
+    'economy',
+    refused
+      ? `Refusée à ${refused.name}, l’usine s’installe à ${c.name} : ${w.jobsOf(b)} emplois`
+      : `Le chantier de l’usine commence à ${c.name} : ${w.jobsOf(b)} emplois à la clé`,
+    { x: b.x, y: b.y, big: (refused ?? c).player > 0 },
+  );
+}
 const big = (c: City, b: number) => Math.round((b * (0.5 + c.pop / 220)) / 100) * 100;
 
 export const CRISES: Record<string, Def> = {
@@ -82,9 +97,10 @@ export const CRISES: Record<string, Def> = {
         label: 'Garder l’enveloppe',
         hint: 'Caisse noire en hausse, risque de scandale',
         crook: 1,
-        fx: (_w, c) => {
+        fx: (w, c) => {
           c.secret += big(c, 6000);
           c.dirt = clamp(c.dirt + 13);
+          tipOff(w, c, 0.3);
         },
       },
       {
@@ -140,6 +156,7 @@ export const CRISES: Record<string, Def> = {
         fx: (w, c) => {
           op(w, c, 1, 14, -4);
           all(w, c, 'La police a chargé les grévistes', -14);
+          outcry(w, c, 'employment', 20);
         },
       },
     ],
@@ -181,6 +198,7 @@ export const CRISES: Record<string, Def> = {
             a.need.health = clamp(a.need.health - w.rng.range(5, 42) * (w.age(a) > 55 ? 1.5 : 1));
           all(w, c, 'La mairie a minimisé l’épidémie', -16);
           c.boost -= 4;
+          outcry(w, c, 'healthcare', 16);
         },
       },
     ],
@@ -286,32 +304,40 @@ export const CRISES: Record<string, Def> = {
   },
   factory: {
     title: 'Une usine veut s’installer',
-    when: (_w, c) => (c.pop > 100 ? 1 : 0),
+    // Nobody asks for a permit where there is no room for a factory.
+    when: (w, c) => (c.pop > 100 && landFor(w, c, 'ind', 2) >= 0 ? 1 : 0),
     text: () =>
-      'Un industriel promet des emplois et une belle prime d’installation. Les riverains craignent pour leur air.',
+      'Un industriel promet des emplois et une belle prime d’installation. Les riverains craignent pour leur air. Le chantier commencerait cette nuit.',
     choices: [
       {
         label: 'L’accueillir',
-        hint: 'Prime immédiate, colère des écologistes',
+        hint: 'Une grande usine, une prime, et la colère des écologistes',
         fx: (w, c) => {
           c.money += big(c, 9000);
           op(w, c, 0, -13, 1);
+          settle(w, c, [3, 2], 3);
+          outcry(w, c, 'greenCity');
         },
       },
       {
         label: 'Exiger une usine propre',
-        hint: 'Prime réduite, tout le monde y gagne un peu',
+        hint: 'Une usine plus petite, une prime réduite',
         social: 0.5,
         fx: (w, c) => {
           c.money += big(c, 3000);
           op(w, c, 0, 4, 1);
+          settle(w, c, [2], 2);
         },
       },
       {
         label: 'Refuser',
-        hint: 'Les écologistes vous soutiennent',
+        hint: 'Les écologistes vous soutiennent, une ville voisine l’accueillera peut-être',
         fx: (w, c) => {
           op(w, c, 0, 12, -1);
+          const o = w.cities.find(
+            (q) => q.founded && q !== c && !q.player && q.pop > 100 && landFor(w, q, 'ind', 2) >= 0,
+          );
+          if (o && w.rng.chance(0.6)) settle(w, o, [3, 2], 3, c);
         },
       },
     ],
@@ -503,6 +529,19 @@ export const CRISES: Record<string, Def> = {
         fx: (w, c) => {
           op(w, c, 1, 9, -2);
           for (const a of w.people(c.id)) if (!a.home) remember(w, a, 'Expulsé·e par la mairie', -30);
+          outcry(w, c, 'housing', 14);
+        },
+      },
+      {
+        label: 'Bâtir des logements d’urgence',
+        hint: 'Le chantier commence ce soir',
+        social: 1.1,
+        cost: 9000,
+        fx: (w, c) => {
+          c.money -= big(c, 9000);
+          op(w, c, 2, 6, 1);
+          const b = raise(w, c, 'res', [2, 1], 2);
+          if (b) w.say(c.id, 'city', `Des logements d’urgence sortent de terre à ${c.name}`, { x: b.x, y: b.y });
         },
       },
     ],
