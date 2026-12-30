@@ -119,10 +119,27 @@ function tramway(): Set<number> {
   if (laid.of !== S.lines) laid = { of: S.lines, cells: new Set(S.lines.flatMap((l) => (l.k === 'tram' ? l.p : []))) };
   return laid.cells;
 }
+/** Way in of a ramp: as wide as a gate for one car. */
+const SLOPE = 0.22;
+/** Every gap in the front of a building that vehicles go through: middle and width. */
+function gaps(b: BuildingDTO): [number, number][] {
+  const y = yards.get(b.id);
+  return [
+    ...(y?.mouth ? [[y.mouth[0], y.mouth[1]] as [number, number]] : []),
+    ...(y?.under ? [[y.under[0], SLOPE] as [number, number]] : []),
+  ];
+}
+/** The ramp down to the car park of a building, when a street runs past it. */
+function slope(b: BuildingDTO): [number, number, number] | null {
+  const u = yards.get(b.id)?.under;
+  if (!u) return null;
+  const [x, z] = placed(b, u[0], b.n / 2 + 0.5);
+  return flat(Math.floor(x), Math.floor(z)) ? [u[0], SLOPE, u[1]] : null;
+}
 /** Places along the kerbs of a building: only where the street runs straight past it, never on a crossing. */
 export function carPlaces(b: BuildingDTO): Stand[] {
-  const out: Stand[] = [];
-  const gate = yards.get(b.id)?.mouth;
+  const out: Stand[] = [],
+    shut = gaps(b);
   for (const f of sides(b)) {
     const [s, c] = [Math.round(Math.sin(f)), Math.round(Math.cos(f))];
     for (let j = 0; j < b.n / LONG; j++) {
@@ -136,7 +153,7 @@ export function carPlaces(b: BuildingDTO): Stand[] {
       if (!flat(X + u, Z + v) || !flat(X - u, Z - v) || flat(X + v, Z + u) || flat(X - v, Z - u)) continue;
       if (onStairs(b, x, z, 0.8) || tramway().has(idx(X, Z))) continue;
       // Nobody parks across a gate.
-      if (gate && f === facing(b, b.n) && Math.abs(along - gate[0]) < gate[1] / 2 + 0.2) continue;
+      if (f === facing(b, b.n) && shut.some(([u, w]) => Math.abs(along - u) < w / 2 + 0.2)) continue;
       // One drives on the right: the kerb is on the right hand too.
       out.push({ x, z, a: f - Math.PI / 2, ...(f !== facing(b, b.n) && { side: true as const }) });
     }
@@ -202,7 +219,12 @@ export function bars(x: number, z: number): boolean {
   ]) {
     const [X, Z] = [Math.floor(x + a), Math.floor(z + b)],
       q = inMap(X, Z) ? S.buildings.get(S.at[idx(X, Z)]) : undefined,
-      m = q && gateway(q)?.mouth;
+      m = q && gateway(q)?.mouth,
+      r = q && slope(q);
+    if (r) {
+      const [u, v] = placed(q, r[0], q.n / 2 + 0.1);
+      if (Math.hypot(u - x, v - z) < r[1] / 2 + 0.06) return true;
+    }
     if (!m) {
       // At the elbow of a street, whoever pulls up at a door in the corner cuts it short.
       const g = q && elbow(x, z) && gateOf(q);
@@ -261,7 +283,8 @@ export function roomy(b: BuildingDTO): boolean {
  */
 export function gateOf(b: BuildingDTO, lorry = false): Stand {
   const yard = gateway(b),
-    m = yard?.wall || (lorry && !roomy(b)) ? null : yard?.mouth;
+    // Cars go under the building when they can; lorries keep to the yard.
+    m = (!lorry && slope(b)) || (yard?.wall || (lorry && !roomy(b)) ? null : yard?.mouth);
   if (!m) {
     const d = doorOf(b),
       out = 0.55 - SIDE,
@@ -287,12 +310,12 @@ export function rackPlaces(b: BuildingDTO): Stand[] {
     f = facing(b, b.n),
     [s, c] = [Math.sin(f), Math.cos(f)],
     m = Math.floor((b.n - 0.1) / RACK),
-    gate = yards.get(b.id)?.mouth;
+    open = gaps(b);
   for (let j = 0; j < m; j++) {
     const along = (j + 0.5 - m / 2) * RACK,
       off = b.n / 2 + WALL;
     // Not in front of the door, nor where vehicles come out.
-    if (Math.abs(along) < 0.13 || (gate && Math.abs(along - gate[0]) < gate[1] / 2 + 0.1)) continue;
+    if (Math.abs(along) < 0.13 || open.some(([u, w]) => Math.abs(along - u) < w / 2 + 0.1)) continue;
     const x = b.x + b.n / 2 + c * along + s * off,
       z = b.y + b.n / 2 - s * along + c * off;
     if (onStairs(b, x, z, 0.95) || onSteps(b, along)) continue;
@@ -483,7 +506,7 @@ export class Kerb {
   ground(id: number, y: Yard | null) {
     const was = yards.get(id);
     if (!was && !y) return;
-    const drawn = (q: Yard) => JSON.stringify([q.mouth, q.bays, q.wall, q.shutter]);
+    const drawn = (q: Yard) => JSON.stringify([q.mouth, q.bays, q.wall, q.shutter, q.under]);
     if (was && y && drawn(was) === drawn(y)) {
       // The same yard, whose picture was made again: nobody moves, unless a wall came closer (see `recheck`).
       if (was !== y) yards.set(id, was.sig === y.sig ? { ...y, ways: was.ways, heavy: was.heavy } : y);
@@ -658,7 +681,7 @@ export class Kerb {
     // Bicycles: the next wall. Cars: the garage of the place, when it has one.
     if (kind === 3 || kind === 4) return this.around(b, kind);
     const yard = gateway(b);
-    if (yard?.mouth && !yard.wall && (kind !== 5 || roomy(b))) return null;
+    if ((kind !== 5 && slope(b)) || (yard?.mouth && !yard.wall && (kind !== 5 || roomy(b)))) return null;
     const f = facing(b, b.n),
       [s, c] = [Math.round(Math.sin(f)), Math.round(Math.cos(f))],
       // The kerb runs along (c, -s); `line` is what all its places share.

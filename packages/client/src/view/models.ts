@@ -1,6 +1,6 @@
 /** Building library: procedural geometries, one per type, level and variant. */
 
-import { type BType, BUILDINGS, CAR_PARKS, isFleetBase, isGreen, isMarvel, STEEL } from '@mandat/shared';
+import { type BType, BUILDINGS, BURIED, CAR_PARKS, isFleetBase, isGreen, isMarvel, STEEL } from '@mandat/shared';
 import * as T from 'three';
 import { aircraft } from './aircraft.ts';
 import { beast } from './beasts.ts';
@@ -55,6 +55,8 @@ export interface Yard {
   ways?: ([number, number][] | null)[];
   /** Bays a lorry gets in and out of. The others are for cars. */
   heavy?: boolean[];
+  /** Where the ramp of the car park under the building goes down. */
+  under?: [number, number];
   /** What stands at the end of the lane is only a wall: whoever finds no bay looks for a place in the street. */
   wall?: true;
   /** What stands there is the shutter of a garage, which goes up for whoever comes in or out. */
@@ -432,6 +434,191 @@ export function driveway(k: Kit, L: number, x: number, w: number, to: number) {
     );
   for (let i = 0; i < 4; i++) k.box(x + w * (0.08 + i * 0.12), 0.0312, L + 0.21, w * 0.075, 0.001, 0.014, '#f3f4f2');
 }
+/** A hedge or a railing along the street: no taller than this, in cells, and no further in. */
+const [HEDGE, EDGE] = [0.36, 0.34];
+/**
+ * How far the front of what stands between `x0` and `x1` comes towards the street, kerbs and markings aside. `open`: a
+ * gate may be cut in what runs along the pavement.
+ */
+function front(k: Kit, x0: number, x1: number, L: number, open: boolean) {
+  let far = -9;
+  for (let i = 0; i < k.p.length; i += 9) {
+    const [a, c, e] = [k.p[i], k.p[i + 3], k.p[i + 6]];
+    if ((a >= x1 && c >= x1 && e >= x1) || (a <= x0 && c <= x0 && e <= x0)) continue;
+    const [u, v, w] = [k.p[i + 1], k.p[i + 4], k.p[i + 7]];
+    if (Math.max(u, v, w) < 0.036 || Math.min(u, v, w) > 0.24) continue;
+    const [z0, z1, z2] = [k.p[i + 2], k.p[i + 5], k.p[i + 8]];
+    if (open && Math.max(u, v, w) < HEDGE && Math.min(z0, z1, z2) > L - EDGE) continue;
+    // The posts of a gate stand on the pavement.
+    if (Math.min(z0, z1, z2) < L - 0.002) far = Math.max(far, z0, z1, z2);
+  }
+  return far;
+}
+/** Lines painted on the ground there: a court, a playground. */
+function painted(k: Kit, x0: number, x1: number, z0: number, z1: number) {
+  for (let i = 0; i < k.p.length; i += 9) {
+    const [a, b] = [Math.min(k.p[i + 1], k.p[i + 4], k.p[i + 7]), Math.max(k.p[i + 1], k.p[i + 4], k.p[i + 7])];
+    if (a < 0.0205 || b > 0.036) continue;
+    const [u0, u1] = [Math.min(k.p[i], k.p[i + 3], k.p[i + 6]), Math.max(k.p[i], k.p[i + 3], k.p[i + 6])],
+      [v0, v1] = [Math.min(k.p[i + 2], k.p[i + 5], k.p[i + 8]), Math.max(k.p[i + 2], k.p[i + 5], k.p[i + 8])];
+    if (Math.min(u1 - u0, v1 - v0) < 0.03 && u1 > x0 && u0 < x1 && v1 > z0 && v0 < z1) return true;
+  }
+  return false;
+}
+/** Cuts a gate between `x0` and `x1` in whatever runs along the street, with a pillar at both ends. */
+function gate(k: Kit, x0: number, x1: number, L: number) {
+  const [p, n, c, g, w] = [k.p, k.n, k.c, k.g, k.w].map((l) => l.splice(0));
+  while (w.length < p.length) w.push(0);
+  const at = (i: number) => [
+      ...p.slice(i * 3, i * 3 + 3),
+      ...n.slice(i * 3, i * 3 + 3),
+      ...c.slice(i * 3, i * 3 + 3),
+      g[i],
+      ...w.slice(i * 3, i * 3 + 3),
+    ],
+    push = (v: number[]) => {
+      k.p.push(v[0], v[1], v[2]);
+      k.n.push(v[3], v[4], v[5]);
+      k.c.push(v[6], v[7], v[8]);
+      k.g.push(v[9]);
+      k.w.push(v[10], v[11], v[12]);
+    };
+  let [tall, z] = [0, L - 0.05];
+  /** Edges left bare on each side, to be closed. */
+  const ends: number[][][][] = [[], []];
+  for (let i = 0; i < g.length; i += 3) {
+    const t = [at(i), at(i + 1), at(i + 2)],
+      [low, high] = [Math.min(...t.map((v) => v[0])), Math.max(...t.map((v) => v[0]))],
+      top = Math.max(...t.map((v) => v[1])),
+      near = Math.min(...t.map((v) => v[2]));
+    if (high <= x0 || low >= x1 || top < 0.036 || top > HEDGE || near < L - EDGE) {
+      t.forEach(push);
+      continue;
+    }
+    if (top > tall) [tall, z] = [top, near];
+    for (const [X, s] of [
+      [x0, 1],
+      [x1, -1],
+    ]) {
+      const out: number[][] = [],
+        edge: number[][] = [];
+      for (let e = 0; e < 3; e++) {
+        const [a, b] = [t[e], t[(e + 1) % 3]],
+          [ia, ib] = [(a[0] - X) * s <= 0, (b[0] - X) * s <= 0];
+        if (ia) out.push(a);
+        if (ia !== ib) {
+          const u = (X - a[0]) / (b[0] - a[0]);
+          // The material is a number of a list: never blended.
+          const v = a.map((q, j) => (j === 9 || j === 12 ? q : q + (b[j] - q) * u));
+          out.push(v);
+          if (ia) edge.unshift(v);
+          else edge.push(v);
+        }
+      }
+      if (edge.length === 2) ends[s > 0 ? 0 : 1].push(edge);
+      for (let e = 2; e < out.length; e++) for (const v of [out[0], out[e - 1], out[e]]) push(v);
+    }
+  }
+  // A hedge cut open is still a closed shape: whoever looks for walls counts what goes in and what comes out.
+  ends.forEach((l, side) => {
+    const meet = (a: number[], b: number[]) => Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 1e-5,
+      left = [...l];
+    while (left.length) {
+      // One bar at a time: the corners that follow each other all belong to the same one.
+      const ring = [left.pop()!];
+      for (let k = 0; k < ring.length; k++)
+        for (let j = left.length - 1; j >= 0; j--)
+          if (ring[k].some((u) => left[j].some((v) => meet(u, v)))) ring.push(...left.splice(j, 1));
+      const from = ring[0][0];
+      for (const [out, back] of ring) {
+        if (meet(out, from) || meet(back, from)) continue;
+        for (const v of [from, back, out])
+          push(v.map((q, j) => (j === 3 ? (side ? -1 : 1) : j === 4 || j === 5 ? 0 : q)));
+      }
+    }
+  });
+  if (tall)
+    for (const x of [x0 - 0.018, x1 + 0.018])
+      k.box(x, 0.02, z + 0.02, 0.05, tall + 0.012, 0.06, '#c9c6bd').box(
+        x,
+        tall + 0.032,
+        z + 0.02,
+        0.06,
+        0.01,
+        0.07,
+        '#e3e0d6',
+      );
+}
+/** Depth of the shelter over a ramp, width of the ramp, and the least room a car needs in front of it. */
+const [RAMP, LANE, APRON] = [0.36, 0.2, 0.09];
+/**
+ * Way down to the car park under a building: a shelter whose roof covers the slope, dark inside, with its blue sign. It
+ * stands at the end of the lane, or wherever the front leaves room for one; against a wall only its mouth shows.
+ */
+export function ramp(k: Kit, L: number): boolean {
+  const old = k.yard.mouth,
+    // The lane of a yard with marked places leads to these: the ramp has a gate of its own.
+    m = old && !k.yard.bays.length ? old : null,
+    side = LANE / 2 + 0.045,
+    // Outer edge of the shelter and its depth, when one fits at `x`.
+    fit = (x: number, open = false): [number, number, number] | null => {
+      const far = side + (open ? 0.08 : 0),
+        wall = front(k, x - far, x + far, L, open) + 0.004,
+        z = Math.max(wall + 0.06, Math.min(m ? m[2] : 9, L - 0.3));
+      return z > L - APRON ? null : [x, z, Math.min(RAMP, z - wall)];
+    };
+  let at: [number, number, number] | null = null;
+  if (m) at = fit(m[0]);
+  for (const [open, swap, over] of [
+    [false, false, false],
+    [true, false, false],
+    [false, false, true],
+    [true, false, true],
+    [true, true, true],
+  ]) {
+    if (at) break;
+    for (let u = L - 0.34; u > 0.24; u -= 0.05)
+      for (const x of [u, -u]) {
+        if (old && Math.abs(x - old[0]) < old[1] / 2 + 0.32) continue;
+        const q = fit(x, open);
+        if (q && !swap && k.yard.bays.some(([X, Z]) => Math.abs(X - x) < 0.3 && Z > q[1] - q[2] - 0.3)) continue;
+        if (q && !over && painted(k, x - side, x + side, q[1] - q[2], L - 0.02)) continue;
+        // The deepest one, and near a corner when they are all alike.
+        if (q && (!at || q[2] > at[2] + 0.05)) at = q;
+      }
+    if (at && open) gate(k, at[0] - side - 0.07, at[0] + side + 0.07, L);
+    // Two or three places in the open air make way for a hundred under cover.
+    if (at && swap) {
+      const [x, z, deep] = at;
+      k.yard.bays = k.yard.bays.filter(([X, Z]) => Math.abs(X - x) >= 0.3 || Z <= z - deep - 0.3);
+    }
+  }
+  if (!at) return false;
+  const [x, z, deep] = at,
+    w = LANE,
+    wall = '#c9c6bd';
+  if (!m || at[0] !== m[0]) driveway(k, L, x, 0.22, z);
+  if (old) k.yard.mouth = old;
+  k.yard.under = [x, z];
+  for (const s of [-1, 1]) k.box(x + s * (w / 2 + 0.012), 0.02, z - deep / 2, 0.024, 0.17, deep, wall);
+  if (deep > 0.2) k.box(x, 0.02, z - deep + 0.012, w, 0.15, 0.024, wall);
+  // The slab, its bright edge with the height one passes under, and the night below.
+  k.box(x, 0.19, z - deep / 2, w + 0.06, 0.018, deep + 0.02, '#8b9094');
+  k.box(x, 0.158, z - 0.004, w, 0.032, 0.012, '#f2c335').box(x, 0.168, z + 0.003, w * 0.4, 0.012, 0.004, '#2b2f33');
+  k.box(x, 0.022, z - deep / 2 - 0.012, w, 0.134, Math.max(0.02, deep - 0.06), '#15181b');
+  for (const s of [-1, 1]) k.box(x + s * w * 0.28, 0.146, z + 0.001, 0.03, 0.006, 0.004, '#fff1cf', 0.9);
+  // P, white on blue, above the way in.
+  const X = x + w / 2 + 0.012;
+  k.box(X, 0.208, z - 0.03, 0.012, 0.07, 0.012, '#8b979d').box(X, 0.27, z - 0.03, 0.075, 0.075, 0.012, '#1f5fae');
+  for (const f of [0.0068, -0.0068]) {
+    const q = Math.sign(f);
+    k.box(X - q * 0.014, 0.281, z - 0.03 + f, 0.009, 0.053, 0.002, '#ffffff');
+    k.box(X + q * 0.002, 0.325, z - 0.03 + f, 0.026, 0.009, 0.002, '#ffffff');
+    k.box(X + q * 0.002, 0.302, z - 0.03 + f, 0.026, 0.009, 0.002, '#ffffff');
+    k.box(X + q * 0.0155, 0.302, z - 0.03 + f, 0.009, 0.032, 0.002, '#ffffff');
+  }
+  return true;
+}
 /** Services with vehicles of their own whose ground is open to the street: where these come out, how wide, how deep. */
 const DRIVES: Partial<Record<BType, [number, number, number]>> = {
   fire: [-0.1, 0.7, 0.22],
@@ -465,6 +652,7 @@ export function model(
   const k = shape(type, lv, v, n),
     d = DRIVES[type as BType];
   if (d && !k.yard.mouth && n >= (BUILDINGS[type as BType]?.size ?? 1)) driveway(k, n / 2, ...d);
+  if (BURIED[type as BType] && n >= (BUILDINGS[type as BType]?.size ?? 1)) ramp(k, n / 2);
   // A marvel stays as it was drawn, whatever the century.
   if (type !== 'site' && !isMarvel(type)) {
     reskin(k, 0, 0, gen, type.length);

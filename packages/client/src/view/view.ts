@@ -1558,7 +1558,7 @@ export class View {
     yield;
     // Tracks need the same earthworks as roads.
     const ways = S.road.map((r, i) => r || S.rail[i] || covered[i]),
-      g0 = yield* grading(S.h, ways, S.at, MAP, WATER, this.levels(), quays());
+      g0 = yield* grading(S.h, ways, S.at, MAP, WATER, this.levels(), quays(), S.road);
     chisel(g0.ground, M1, S.h, (i) => !!ways[i] || S.at[i] > 0);
     const c = g0.ground.map(lift),
       plain = !this.fine;
@@ -1652,6 +1652,8 @@ export class View {
             }
         if (ch) this.stale.add((y / CH) * NC + x / CH);
       }
+    // Each building now stands level with the street of its gate, and not on the highest corner of its plot.
+    this.pads.set(pads);
     const g = this.ground.geometry,
       p = g.attributes.position as T.BufferAttribute,
       ix = g.index!,
@@ -1783,7 +1785,11 @@ export class View {
     if (banks !== this.banked) {
       yield* this.streams.dig((x, z) => this.yAt(x, z), this.ways);
       this.banked = banks;
-      this.cataracts.build((x, z) => this.yAt(x, z), this.streams.soak);
+      this.cataracts.build(
+        (x, z) => this.yAt(x, z),
+        this.streams.soak,
+        (i) => S.road[i] > 0 || S.rail[i] > 0 || S.at[i] > 0,
+      );
     }
     yield;
     yield* this.terraces.build(S.buildings.values(), this);

@@ -2,7 +2,16 @@
  * Where cars sleep during the day. Everyone who drives somewhere has to leave the car: in front, when there is room; in
  * a car park a few steps away; or nowhere, and then they go round the block, which is a good part of all traffic.
  */
-import { type BType, BUILDINGS, CAR_PARKS, isCarPark, ROAD_CAPACITY } from '@mandat/shared';
+import {
+  type BType,
+  BUILDINGS,
+  BURIED,
+  CAR_PARKS,
+  isCarPark,
+  MARKED,
+  MARKED_ZONE,
+  ROAD_CAPACITY,
+} from '@mandat/shared';
 import { local } from './quarters.ts';
 import type { Agent, Building, City, World } from './world.ts';
 
@@ -10,28 +19,17 @@ import type { Agent, Building, City, World } from './world.ts';
 const STROLL = 11;
 /** What a driver pays for the day. */
 export const FEE = 4;
-/** Places that were planned with their own car park, however large the crowd. */
-const OWN = new Set<BType>([
-  'stadium',
-  'airport',
-  'station',
-  'intl',
-  'hospital',
-  'fair',
-  'mall',
-  'ski',
-  'lookout',
-  'riviera',
-  'zoo',
-  'port',
-  'univ',
-]);
-
-/** Room for cars along the walls of a building, or on its own land. */
+/** Places of a building: along its kerbs, marked on its ground, and under it. What is counted here is what one sees. */
 export const room = (b: Building) => {
   const lot = CAR_PARKS[b.type];
   if (lot) return b.on ? lot : 0;
-  return OWN.has(b.type) ? b.n * b.n * 5 : 2 + b.n * 4 + (BUILDINGS[b.type].cat === 'zone' ? (b.lv - 1) * 3 : 0);
+  const kerb = 2 + b.n * 4;
+  if (BUILDINGS[b.type].cat === 'zone')
+    // Under a tower there are always a few levels of cars.
+    return kerb + (MARKED_ZONE[b.type]?.[b.n] ?? 0) + (b.lv - 1) * 3 * b.n * b.n;
+  // Smaller plots of older games keep the car park that goes with them.
+  const share = Math.min(1, (b.n / BUILDINGS[b.type].size) ** 2);
+  return kerb + Math.round(((MARKED[b.type] ?? 0) + (BURIED[b.type] ?? 0)) * share);
 };
 const used = (w: World, id: number) => w.lots.get(id) ?? 0;
 /** The driver takes the car back. */
@@ -122,14 +120,18 @@ export function bottleneck(w: World, c: City): { x0: number; y0: number; x1: num
   if (at < 0) return null;
   const x = at % W,
     y = Math.floor(at / W);
-  // The avenue follows the crowd as far as it goes, both ways, along the busier axis.
+  // The avenue follows the crowd as far as it goes, both ways, along the busier axis...
   const reach = (d: number, max: number) => {
     let n = 0;
     while (n < Math.min(max, 14) && load(at + d * (n + 1)) > 0.8) n++;
-    return n;
+    // ...and on to another avenue, or to the end of the street: none stops short between two houses.
+    let m = n;
+    while (m < Math.min(max, 30) && w.road[at + d * (m + 1)] === 1 && w.owner[at + d * (m + 1)] === c.id + 1) m++;
+    return m;
   };
   const [l, r, u, v] = [reach(-1, x), reach(1, W - 1 - x), reach(-W, y), reach(W, W - 1 - y)];
-  return l + r >= u + v
+  const crowd = (d: number) => load(at + d) + load(at - d);
+  return crowd(1) > crowd(W) || (crowd(1) === crowd(W) && l + r >= u + v)
     ? { x0: x - l, y0: y, x1: x + r, y1: y, load: top }
     : { x0: x, y0: y - u, x1: x, y1: y + v, load: top };
 }

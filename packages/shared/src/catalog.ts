@@ -776,6 +776,28 @@ export const ROADWORKS = [
 ] as const;
 export type Roadworks = 0 | 1 | 2;
 /** Vehicles a cell absorbs before it jams, and time needed to cross it (a street is 1). */
+/**
+ * Places under the building, reached by a ramp from the street, where more people come than its ground could ever hold:
+ * about one for three visitors at the busiest hour. For a plot of the usual size.
+ */
+export const BURIED: Partial<Record<BType, number>> = {
+  ...{ stadium: 160, mall: 120, hospital: 60, univ: 60, station: 80, airport: 80, intl: 300, fair: 120, zoo: 80 },
+  ...{ cinema: 40, bowling: 24, arcade: 16, gym: 16, pool: 30, museum: 40, market: 40, sports: 20, hall: 20 },
+  ...{ courthouse: 20, school: 12, exchange: 30, opera: 140, louvre: 120, marina: 160, eiffel: 80, atomium: 60 },
+  ...{ empire: 120, chrysler: 120, burj: 180, petronas: 180, shard: 120, shanghai: 160, flatiron: 30 },
+  ...{ cntower: 60, colosseum: 60, bosco: 60 },
+};
+/** Places marked on the ground of each facility, and of a plot of `n` cells a side: see lots.test.ts, which counts them. */
+export const MARKED: Partial<Record<BType, number>> = {
+  ...{ stadium: 3, fusion: 4, mine: 6, port: 22, airport: 17, navy: 9, spaceport: 11, refinery: 6, chipworks: 3 },
+  ...{ hospital: 4, rescue: 17, gasplant: 5, intl: 76, pitch: 3, mall: 30, ski: 9, lookout: 4, riviera: 6 },
+};
+export const MARKED_ZONE: Partial<Record<BType, readonly number[]>> = {
+  res: [0, 0, 8, 14, 19, 19, 30, 30, 42],
+  com: [0, 0, 5, 5, 18, 18, 87, 87, 202],
+  off: [0, 0, 5, 5, 18, 18, 87, 87, 202],
+  ind: [0, 0, 4, 6, 8, 8, 13, 13, 17],
+};
 /** Places in each kind of car park. */
 export const CAR_PARKS: Partial<Record<BType, number>> = { carpark: 20, garage: 140 };
 export const isCarPark = (t: BType) => t in CAR_PARKS;

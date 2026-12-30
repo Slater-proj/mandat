@@ -208,7 +208,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 10 | Casques de vélo abandonnés | Le casque restait affiché sans conducteur | ✅ | - |
 | 11 | Taille des vélos | Vérifiée : 1,76 m de long, juste pour un habitant de 1,75 m | ✅ rien à changer | - |
 | 12 | Voitures toutes ressemblantes | 8 carrosseries, dont 3 font 73 % du parc ; choix au hasard | ✅ citadine, break, monospace, grande berline et ancienne en plus ; aucun modèle au-dessus de 17 % ; choix selon revenu, âge, métier et famille : avec deux enfants, monospace, break ou SUV | 2 |
-| 13 | Routes bizarres des villes voisines | Grille fixe trop serrée, voies d'accès tracées sans règle, avenues qui s'arrêtent en pleine rue | ⬜ | 6 |
+| 13 | Routes bizarres des villes voisines | Grille fixe trop serrée, voies d'accès tracées sans règle, avenues qui s'arrêtent en pleine rue | ✅ chaque ville a sa trame (îlots de 6 à 9 cases sur 4 ou 5) ; une avenue va jusqu’à la suivante ou au bout de la rue ; la mairie des voisins occupe un îlot entier | 6 |
 
 ### Habitants
 | N° | Remarque | Cause trouvée | État | Phase |
@@ -260,9 +260,9 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 46 | Ça rame en ×16 | Pour une seule maison, la page refaisait tout le relief, les routes et les murs ; elle conduisait aussi les voitures hors de vue | 🟡 6 → 19 images/s sur la Quadro P1000 (petite ville, ordinateur au repos ; les 9 à 11 notées avant l’étaient sur un ordinateur occupé). Ruisseaux et murets se refont par tranches : pire blocage de 444 à 162 ms. **Pas encore à 30** : le reste est le calcul des passants et des voitures, réparti partout | 2 |
 | 47 | Téléphone injouable | « Calques » sortait de l'écran, date et rythme cachés, barre de construction coupée, image à un pixel sur trois | 🟡 tous les boutons à l'écran, date et rythme visibles, bouton « Construire » qui libère la carte, image plus nette. Reste : essai sur un vrai téléphone | 1 |
 | 48 | Gares trop petites | Train de 63 m, quai de 28 m. **Fait** : les quais suivent la voie sur toute la longueur du train, des deux côtés et aux deux bouts, avec bancs, abris et lampadaires ; ils s’arrêtent avant un passage à niveau (`view/platforms.ts`) | ✅ | 2 |
-| 49 | Aéroport, port spatial, parkings à la bonne taille | Aéroport de 112 m ; stade : 80 places prévues, 4 dessinées | ⬜ | 2 |
+| 49 | Aéroport, port spatial, parkings à la bonne taille | Aéroport de 112 m ; stade : 80 places prévues, 4 dessinées | 🟡 parkings faits (voir 59). Reste : aéroport de 112 m, port spatial | 2 |
 | 50 | Bâtiments, textures, animaux, plantes au même niveau | Aucune table de cotes commune | ⬜ | 1 et 2 |
-| 51 | Couches et routes mal calées sous les modèles | Même cause, plus le relief par paliers de 4,8 m | ⬜ | 2 |
+| 51 | Couches et routes mal calées sous les modèles | La plateforme calculée pour chaque terrain n’était jamais enregistrée ; une voie ferrée comptait pour une rue | ✅ les bâtiments n’étaient jamais à leur bon niveau : chacun se posait sur le coin le plus haut de son terrain, parfois à quatre étages au-dessus de la rue. Ils sont maintenant au niveau de leur rue, avec des murs de soutènement. L’eau au-dessus d’une grande chute contourne les terrains bâtis | 2 |
 
 ### Demandes du 30 décembre et détails oubliés dans les tableaux ci-dessus
 | N° | Demande | Ce qui existe | État | Phase |
@@ -274,7 +274,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 56 | Une ville peut mourir (gestion, guerre, catastrophe), la région continue | Chute et renaissance existent (`ages.ts`) | 🟡 vérifié : une ville ruinée exprès tombe à 24–300 habitants selon la graine pendant que la région monte à 9 000–11 500. La disparition complète n'a pas été vue dans ces essais | 6 |
 | 57 | Image aussi belle que Citystate Metropolis | Trois niveaux de qualité | ⬜ lumière, matières, densité des centres | 1 et 2 |
 | 58 | Démolition à l'explosif, avec animation et curieux | `crumble.ts` anime déjà les effondrements. **Fait** : fiche d’un grand bâtiment → « Démolition à l’explosif ». Annonce la veille, habitants relogés, rue barrée, vrais curieux derrière les barrières, tir à 10 h, poussière et vitres chez les voisins, tir raté une fois sur 25 (`sim/onlookers.ts`) | ✅ | 5 |
-| 59 | Parkings des commerces et loisirs à la taille de la clientèle | Nombre de places fixe par modèle | ⬜ | 2 |
+| 59 | Parkings des commerces et loisirs à la taille de la clientèle | Nombre de places fixe par modèle | ✅ places comptées sur le dessin de chaque modèle et vérifiées par un test ; parking souterrain avec rampe visible pour les grands lieux (stade 160 places, centre commercial 120, gare 80, cinéma 40). Toutes les places s’atteignent en voiture, contrôlé sur trois villes | 2 |
 | 60 | Passer un bâtiment ou une zone à l'étape supérieure à la main, bureaux et commerces compris | « Densifier » pour les maisons | ✅ bouton « Passer à l’étape supérieure » sur la fiche du bâtiment, et outil « Densifier » sur toute une zone, commerces, ateliers et bureaux compris | - |
 | 61 | Véhicules d'entreprise selon le métier, trottinettes | Camions seulement | ✅ fourgons d’artisans et de livraison aux couleurs de l’entreprise ; trottinettes électriques conduites debout | 5 |
 | 62 | Camions qui livrent les ressources aux centrales | Usines seulement | ✅ le charbon arrive par camion (mine, port, gare ou route), se stocke dans la centrale et brûle ; coupée du monde, elle tient quelques jours puis s’éteint | 5 |

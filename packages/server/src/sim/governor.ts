@@ -1333,7 +1333,7 @@ export function expand(w: World, c: City, zone: number, blank = false): boolean 
   ])
     apply(w, c, {
       k: 'road',
-      level: (bi === 0 && a === e && a === c.x) || (b === f && b === c.y) ? 2 : 1,
+      level: (a === e && a === c.x) || (b === f && b === c.y) ? 2 : 1,
       x0: a,
       y0: b,
       x1: e,

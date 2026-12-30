@@ -245,7 +245,8 @@ export function blankCity(w: World, i: number, name: string): City {
     boost: 0,
     land: 0,
     buzz: 0,
-    axis: { bx: r.int(5, 9), by: r.pick([3, 3, 4, 4, 5]) },
+    // Blocks deep enough for two rows of homes back to back, with their gardens: three cells between two streets is a lane.
+    axis: { bx: r.int(6, 9), by: r.pick([4, 5, 5]) },
     ...cityV2(w.sites.length, i),
     ...cityV3(),
     ...cityV4(),
@@ -281,12 +282,14 @@ export function found(w: World, c: City, name: string, player = 0) {
   const x = c.x,
     y = c.y;
   // Streets around the hall. A neighbour's lie on its own grid, or the next block would lay a second street alongside.
-  const deep = player ? 3 : Math.max(3, c.axis.by);
+  // The two avenues of the town cross at its corner; the other two sides are streets like any other.
+  const deep = player ? 3 : c.axis.by,
+    wide = player ? 3 : c.axis.bx;
   for (let b = 0; b <= deep; b++)
-    for (let a = 0; a <= 3; a++) {
+    for (let a = 0; a <= wide; a++) {
       const i = (y + b) * MAP + x + a;
       w.height[i] = Math.max(4, w.height[i]);
-      if (!a || !b || a === 3 || b === deep) w.setRoad(i, 2);
+      if (!a || !b || a === wide || b === deep) w.setRoad(i, player || !a || !b ? 2 : 1);
     }
   for (const i of w.footprint(x + 1, y + 1, 2)) w.height[i] = Math.max(4, w.height[i]);
   w.addBuilding(c.id, 'hall', x + 1, y + 1).ready = 0;

@@ -35,6 +35,8 @@ export function* grading(
   flat: number[][] = [],
   /** Harbours, by the number they have in `at`. */
   quays: ReadonlySet<number> = new Set(),
+  /** Streets alone, when `road` holds tracks too: nobody's front door is on a railway line. */
+  street: ArrayLike<number> = road,
 ): Generator<void, Graded, void> {
   const n = size * size,
     u = new Float32Array(n),
@@ -63,7 +65,7 @@ export function* grading(
     if (!l) continue;
     const wide = Math.round(Math.sqrt(l.length)),
       [x, y] = [l[0] % size, Math.floor(l[0] / size)],
-      side = frontOf(road, x, y, wide, size);
+      side = frontOf(street, x, y, wide, size);
     if (side < 0) continue;
     for (const i of rowBeside(x, y, wide, side as Side, size)) if (i >= 0 && kind[i] === 1) pinned[i] = 1;
   }
@@ -118,13 +120,13 @@ export function* grading(
       g = 0;
     // Level with the street of its front, not with the one that climbs along its side.
     const wide = Math.round(Math.sqrt(l.length)),
-      side = frontOf(road, l[0] % size, Math.floor(l[0] / size), wide, size),
+      side = frontOf(street, l[0] % size, Math.floor(l[0] / size), wide, size),
       only = side < 0 ? -1 : [3, 1, 2, 0][side];
     for (const i of l) {
       g += h[i];
       for (let k = 0; k < 4; k++) {
         const j = near(i, k);
-        if (j >= 0 && kind[j] === 1 && (only < 0 || k === only)) {
+        if (j >= 0 && kind[j] === 1 && (only < 0 || (k === only && street[j]))) {
           s += u[j];
           c++;
         }
