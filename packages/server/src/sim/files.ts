@@ -432,6 +432,11 @@ export const fileDTO = (w: World, c: City, f: Dossier): FileDTO => {
 /** The town is short of what this plant or pump makes. Nothing opens until it is there. */
 const lacking = (c: City, t: BType) =>
   (BUILDINGS[t].power > 0 && c.power[0] < c.power[1]) || (BUILDINGS[t].water > 0 && c.water[0] < c.water[1]);
+/** Streets nobody watches: no station in a real town, or no cell while crime runs. A cinema can wait, and so can a port. */
+export const unsafe = (w: World, c: City, t: BType) =>
+  (t === 'police' || t === 'prison') &&
+  !w.of(c.id, t).length &&
+  ((t === 'police' && c.pop > 200) || (c.pop > 120 && c.crime > 42));
 /** Works that answer what is going wrong right now. */
 function pressing(c: City, t: BType): boolean {
   if (t === 'prison' || t === 'police' || t === 'courthouse') return c.crime > 34;
@@ -441,8 +446,8 @@ function pressing(c: City, t: BType): boolean {
 }
 export function projectsDaily(w: World, c: City) {
   // First things first: while the town burns, the car factory can wait. A mayor out of their depth pays a bit of everything.
-  // Current and water come first whoever holds the purse.
-  const dry = c.player ? [] : c.projects.filter((p) => lacking(c, p.type)),
+  // Current and water come first whoever holds the purse, with the first station and the first cell of a town losing its streets.
+  const dry = c.player ? [] : c.projects.filter((p) => lacking(c, p.type) || unsafe(w, c, p.type)),
     hot = dry.length ? dry : c.player || purseOf(w, c) === 'lost' ? [] : c.projects.filter((p) => pressing(c, p.type)),
     share = hot.length ? 0.45 : 0.25;
   for (const p of hot.length ? hot : [...c.projects]) {

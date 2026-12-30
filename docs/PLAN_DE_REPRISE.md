@@ -264,6 +264,26 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 50 | Bâtiments, textures, animaux, plantes au même niveau | Aucune table de cotes commune | ⬜ | 1 et 2 |
 | 51 | Couches et routes mal calées sous les modèles | Même cause, plus le relief par paliers de 4,8 m | ⬜ | 2 |
 
+### Demandes du 30 décembre et détails oubliés dans les tableaux ci-dessus
+| N° | Demande | Ce qui existe | État | Phase |
+|---|---|---|---|---|
+| 52 | Choisir le nombre d'étages en posant une zone (comme Citystate Metropolis) | La densité dépend seulement de la valeur du terrain | ⬜ hauteur maximale par terrain, hauteur que le sol peut porter affichée avant de poser | 6 |
+| 53 | Plafond d'habitants très haut, la région ne cesse jamais de grandir | 5 000 à 160 cases, 8 000 au plus | ⬜ plafond relevé et population de fond pour ne pas ralentir | 6 |
+| 54 | Météorite rare, qui change le relief | Le cratère de la bombe existe, aucune météorite | ⬜ | 6 |
+| 55 | Une bonne physique partout | Prises en main et fusées oui ; bâtiments, débris et véhicules de la ville en partie | ⬜ | 4 |
+| 56 | Une ville peut mourir (gestion, guerre, catastrophe), la région continue | Chute et renaissance existent (`ages.ts`) | ⬜ à vérifier sur 15 ans | 6 |
+| 57 | Image aussi belle que Citystate Metropolis | Trois niveaux de qualité | ⬜ lumière, matières, densité des centres | 1 et 2 |
+| 58 | Démolition à l'explosif, avec animation et curieux | `crumble.ts` anime déjà les effondrements | ⬜ | 5 |
+| 59 | Parkings des commerces et loisirs à la taille de la clientèle | Nombre de places fixe par modèle | ⬜ | 2 |
+| 60 | Passer un bâtiment ou une zone à l'étape supérieure à la main, bureaux et commerces compris | « Densifier » pour les maisons | ⬜ | 6 |
+| 61 | Véhicules d'entreprise selon le métier, trottinettes | Camions seulement | ⬜ | 5 |
+| 62 | Camions qui livrent les ressources aux centrales | Usines seulement | ⬜ | 5 |
+| 63 | Animaux dérangés par les éoliennes | Bruit et gêne pour les habitants | ⬜ | 6 |
+| 64 | Matériaux nouveaux avec les savoirs, régression possible après une guerre | Savoirs et chute d'âge existent | ⬜ rendre visible | 7 |
+| 65 | Au retour en ×1, savoir pourquoi le temps a ralenti | Bandeau | ⬜ expliquer l'enjeu et le choix | 3 |
+| 66 | Première prison jamais payée, commissariat détruit non rebâti | Un maire voisin payait un cinéma pendant que la ville se vidait | ✅ le premier commissariat et la première prison passent avant les loisirs et sont payés avec l'eau et le courant | - |
+| 67 | Pinceau de terrain lent sur un ordinateur lent | Un coup par image dessinée | ✅ calé sur le temps réel | - |
+
 ## Outils : ce qui est décidé
 
 - **Modèles** : par code dans le projet, sans Blender. Les autres logiciels ne servent que pour importer des bibliothèques libres (CC0). Blender sur l'autre PC reste possible par script, mais chaque aller-retour serait manuel : à garder pour ce que le code ne sait pas faire.

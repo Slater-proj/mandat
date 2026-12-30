@@ -1053,6 +1053,8 @@ interface Paced {
   a: number;
   off: number;
 }
+/** Rhythm of a held terrain brush, in milliseconds. */
+const BEAT = 150;
 export class View {
   r: T.WebGLRenderer;
   scene = new T.Scene();
@@ -4105,7 +4107,7 @@ export class View {
   private sculpt() {
     const t = S.tool,
       i = this.hover;
-    if (t?.k !== 'brush' || i < 0) return this.lay();
+    if (t?.k !== 'brush' || i < 0) return;
     cmd({ k: 'brush', ...this.stroked(t.mode, i, i), stroke: this.stroke });
   }
   /** Brush on the ground: a first touch at once, then a steady rhythm. */
@@ -4116,10 +4118,21 @@ export class View {
     const B = S.tool?.k === 'brush' && BRUSHES[S.tool.mode];
     if (!B || B.line) return;
     this.sculpt();
-    if (!B.stamp) this.press = setInterval(() => this.sculpt(), 150);
+    this.due = performance.now() + BEAT;
+    if (!B.stamp) this.press = setInterval(() => this.catchUp(), BEAT);
+  }
+  /** Timers starve while a slow machine draws: the ground follows how long the button was held, not how many pictures were drawn. */
+  private due = 0;
+  private catchUp() {
+    const now = performance.now();
+    for (let n = 0; n < 8 && this.due <= now && S.tool?.k === 'brush' && this.hover >= 0; n++, this.due += BEAT)
+      this.sculpt();
+    this.due = Math.max(this.due, now - BEAT);
   }
   private lay() {
+    if (this.press) this.catchUp();
     clearInterval(this.press);
+    this.press = undefined;
   }
 
   // --- input: mouse, touch, keyboard ---

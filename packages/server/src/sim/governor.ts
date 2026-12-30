@@ -46,10 +46,11 @@ import { RAID, raid } from './crime.ts';
 import { rel } from './crises.ts';
 import { expropriation } from './estate.ts';
 import { maintain } from './evolve.ts';
+import { unsafe } from './files.ts';
 import { revenue } from './finance.ts';
 import { dreamOfHeights, ofHamlet } from './hamlets.ts';
 import { taste } from './heritage.ts';
-import { lever, nestEgg, sealed } from './levers.ts';
+import { lever, nestEgg, sealed, vital } from './levers.ts';
 import { conserve } from './listing.ts';
 import { largest, plotsFor } from './lots.ts';
 import { legacy } from './marvels.ts';
@@ -124,6 +125,7 @@ const TREATS = new Set<BType>(
 function comforts(w: World, c: City, plan: Plan) {
   // One treat at a time, next to the works that keep the town going.
   if (c.projects.length > 2 || c.projects.some((q) => TREATS.has(q.type)) || w.threat?.city === c.id) return;
+  if (unsafe(w, c, 'police') || unsafe(w, c, 'prison')) return;
   const P = c.pop,
     p = plan.persona,
     sight = () => scenic(w, c),
@@ -258,7 +260,8 @@ export function govern(w: World, c: City, plan: Plan) {
       ['clinic', P / 260 + (P > 45 ? 0.5 : 0)],
       ['school', c.kids / 85 + (P > 55 ? 0.5 : 0)],
       ['fire', P / 420 + (P > 75 ? 0.5 : 0)],
-      ['police', P / 300 + (P > 70 ? 0.5 : 0) + c.crime / 60 + p.security / 160],
+      // One more station where every street is already watched changes nothing: what is missing then is a cell.
+      ['police', P / 300 + (P > 70 ? 0.5 : 0) + ((c.cover.police ?? 0) < 90 ? c.crime / 60 : 0) + p.security / 160],
       ['park', P / 70 + p.eco / 60],
       // The first one comes early, while there is still room before the town hall.
       ['square', P > 45 ? P / 330 + 0.6 : 0],
@@ -320,7 +323,7 @@ export function govern(w: World, c: City, plan: Plan) {
       (t === 'fire' && P > 180) ||
       // Streets full from wall to wall: the first buses do more than any wider road.
       (t === 'bus' && P > 380 && c.traffic > 26) ||
-      ((t === 'police' || t === 'prison') && P > 120 && c.crime > 50));
+      unsafe(w, c, t));
   for (const q of want) if (basic(q[0])) q[1] = Math.max(q[1], 1) + 1;
   const open = want.filter(([t]) => !lockOf(w, c, t)),
     shut = want.filter(([t, q]) => q >= 0.5 && lockOf(w, c, t)).map((q) => q[0]);
@@ -347,8 +350,12 @@ export function govern(w: World, c: City, plan: Plan) {
         // What cannot wait is paid for alongside whatever is already under way: factories always find a reason to come first.
         // A mine has its own budget (see steward.ts) and does not make a school wait.
         const under = c.projects.filter((q) => !LEASABLE.includes(q.type)).length;
-        if (under > (basic(t) ? 2 : urgent ? 1 : 0) || c.projects.some((q) => q.type === t) || net(c) < price / 130)
-          continue;
+        if (c.projects.some((q) => q.type === t) || net(c) < price / 130) continue;
+        if (under > (basic(t) ? 2 : urgent ? 1 : 0)) {
+          // The queue is full of dreams while the streets are lost: the least advanced one gives up its place, money back.
+          const dream = unsafe(w, c, t) && c.projects.filter((q) => !vital(q.type)).sort((a, b) => a.paid - b.paid)[0];
+          if (!dream || !apply(w, c, { k: 'dropProject', id: dream.id }).ok) continue;
+        }
         if (place(w, c, t, { ...plan, later: true })) break;
         c.cool[`site-${t}`] = w.day + 12;
         continue;

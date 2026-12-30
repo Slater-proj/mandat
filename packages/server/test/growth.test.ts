@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { paperwork, supplied, utilities } from '../src/sim/city.ts';
 import { apply } from '../src/sim/commands.ts';
 import { createWorld } from '../src/sim/engine.ts';
-import { projectsDaily } from '../src/sim/files.ts';
+import { projectsDaily, unsafe } from '../src/sim/files.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
 import { run, withPlayer } from './helpers.ts';
 
@@ -72,5 +72,25 @@ describe('des villes qui grandissent', () => {
     expect(supplied(w, c)).toBeCloseTo(0.95);
     c.water = [40, 100];
     expect(supplied(w, c)).toBeCloseTo(0.4);
+  });
+  it('la première prison ne passe pas après le port', () => {
+    const { w } = withPlayer(7);
+    run(w, 30);
+    const c = w.cities.find((q) => q.founded && !q.player)!;
+    for (const b of w.of(c.id, 'prison')) w.buildings.delete(b.id);
+    c.pop = 400;
+    c.crime = 70;
+    expect(unsafe(w, c, 'prison')).toBe(true);
+    expect(unsafe(w, c, 'library')).toBe(false);
+    const job = (type: 'port' | 'prison') => ({ id: w.id(), type, x: 1, y: 1, n: 3, cost: 13000, paid: 0 });
+    c.projects = [job('port'), job('prison')] as typeof c.projects;
+    c.money = 2000;
+    c.water = [200, 100];
+    c.power = [200, 100];
+    projectsDaily(w, c);
+    expect(c.projects.find((p) => p.type === 'prison')!.paid).toBeGreaterThan(0);
+    expect(c.projects.find((p) => p.type === 'port')!.paid).toBe(0);
+    c.crime = 10;
+    expect(unsafe(w, c, 'prison')).toBe(false);
   });
 });

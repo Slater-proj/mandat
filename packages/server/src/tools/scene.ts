@@ -2,6 +2,7 @@
  * Prepares a lively world for browser tests: a mayor in office, a council, a campaign under way and a rumour in town.
  * Usage: tsx packages/server/src/tools/scene.ts <data folder> [save to start from] [--war] [--sky]
  * With --sky, geologists have been everywhere, a contract waits to be signed and a hurricane is two days away.
+ * With --calm, no vote is due for a year: the player keeps the seat however slow the machine.
  * With --war, a neighbour has crossed the border and both armies stand near the town hall.
  */
 import { scryptSync } from 'node:crypto';
@@ -88,6 +89,10 @@ if (process.argv.includes('--sky')) {
   c.money = 90000;
   for (const v of w.veins) v.known |= 1 << c.id;
   brew(w, 'hurricane', c, 2 * TICKS_PER_DAY);
+}
+if (process.argv.includes('--calm')) {
+  c.candidates = [];
+  c.electionDay = w.day + 40;
 }
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, 'world.json.gz'), gzipSync(serialize(w)));

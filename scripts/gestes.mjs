@@ -55,6 +55,7 @@ if (own) {
   }
 }
 const b = await pw.chromium.launch({
+    channel: process.env.CHANNEL || undefined,
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   }),
   url = process.env.URL ?? `http://localhost:${port}`,

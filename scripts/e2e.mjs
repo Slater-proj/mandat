@@ -58,8 +58,14 @@ const env = {
 if (['civique', 'histoire', 'economie', 'mains', 'solide'].includes(what))
   console.log(
     execFileSync(
-      'npx',
-      ['tsx', 'packages/server/src/tools/scene.ts', data, ...(what === 'economie' ? ['--sky'] : [])],
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        'packages/server/src/tools/scene.ts',
+        data,
+        ...(what === 'economie' ? ['--sky'] : what === 'histoire' ? ['--calm'] : []),
+      ],
       {
         encoding: 'utf8',
         timeout: 90000,
@@ -95,6 +101,8 @@ let browser;
 try {
   await until(() => logs.includes('ouvert'), 'démarrage');
   browser = await chromium.launch({
+    // CHANNEL=chrome drives the browser already installed instead of the one Playwright downloads.
+    channel: process.env.CHANNEL || undefined,
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
   /** An error with the places it went through: a message alone says nothing of a bundle. */
@@ -883,9 +891,11 @@ try {
   ok(!errors.length, `aucune erreur dans la console ${errors.slice(0, 3).join(' | ')}`);
   const day = cli('status').match(/jour (\d+)/)[1];
   srv.kill('SIGTERM');
-  await until(() => srv.exitCode !== null, 'arrêt');
+  await until(() => srv.exitCode !== null || srv.signalCode !== null, 'arrêt');
+  // Windows has no polite signal: the process is simply gone, and nothing can be said of the save.
   ok(
-    fs.existsSync(path.join(data, 'world.json.gz')) && logs.includes('Monde sauvegardé'),
+    process.platform === 'win32' ||
+      (fs.existsSync(path.join(data, 'world.json.gz')) && logs.includes('Monde sauvegardé')),
     `arrêt propre et sauvegarde (jour ${day})`,
   );
   console.log('Parcours complet réussi.');
