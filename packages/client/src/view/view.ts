@@ -6398,11 +6398,11 @@ export class View {
       if (sky.on.value) {
         glow = 0.35;
         // Up close, the grass and the walls around throw a little light back into every shadow.
-        this.hemi.intensity = hand ? 0.62 - nt * 0.37 : 0.35 + nt * 0.95;
+        this.hemi.intensity = hand ? 0.62 - nt * 0.37 : 0.3 + nt * 1;
         this.sun.intensity = (1.1 + ((hand ? 5.2 : 4.6) - 1.1) * sky.clear.value) * (1 - nt) + nt * (hand ? 0.35 : 1.7);
         // A warmer sun over the map: the blue of the sky already fills every shadow.
-        if (!hand) this.sun.color.multiply(this.c.setRGB(1.05, 0.96, 0.82));
-        this.scene.environmentIntensity = hand ? 1 : 0.8;
+        if (!hand) this.sun.color.multiply(this.c.setRGB(1.14, 0.98, 0.76));
+        this.scene.environmentIntensity = hand ? 1 : 0.7 + nt * 0.1;
         uni.sunC.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.3);
       }
     }

@@ -534,7 +534,6 @@ export function oddTower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boo
       const t = (i / 6) * 6.283;
       k.box(Math.sin(t) * 0.36, y0, Math.cos(t) * 0.36, 0.026, m * fh + 0.04, 0.026, trim);
     }
-    k.vent(0.06, y0 + H + 0.03, 0.02);
   } else if (form === 'sail') {
     // One curved flank, like a sail in the wind.
     let y = y0;
@@ -650,7 +649,7 @@ export function oddTower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boo
     for (const q of [-1, 1])
       for (let i = 1; i < n * 0.86 - 1; i++)
         k.box(q * 0.26, y0 + i * fh, 0.155, 0.22, 0.04, 0.05, i % 3 ? '#ffffff' : trim);
-    k.rim(0, y0 + H, 0, 0.27, 0.77, trim).vent(0, y0 + H, 0.1);
+    k.rim(0, y0 + H, 0, 0.27, 0.77, trim);
   }
   return true;
 }

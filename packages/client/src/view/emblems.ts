@@ -233,15 +233,15 @@ function corcovado(c: Carver) {
     (t, a) =>
       Math.cos(a - 0.5) > 0.35 && t > 0.25
         ? Math.sin(a * 9 + t * 8) > 0
-          ? '#8d8a80'
-          : '#a09c90'
-        : (['#4f7f42', '#5b8f4a', '#466f3c'][Math.floor((a * 5 + t * 13) % 3)] ?? '#4f7f42'),
-    30,
-    13,
-    0.1,
+          ? ['#8d8a80', 13]
+          : ['#99958a', 13]
+        : ['#4c6b3a', 10],
+    54,
+    24,
+    0.065,
     true,
   );
-  for (let i = 0; i < 110; i++) {
+  for (let i = 0; i < 170; i++) {
     const a = 1.5 + k.rnd() * 4,
       t = k.rnd() * 0.86,
       r = mix(1.24, 0.34, t ** 0.62) * (1 + 0.1 * Math.sin(a * 3 + 1));
@@ -281,7 +281,7 @@ function corcovado(c: Carver) {
     const t = i / STEPS,
       a = 1.15 - t * 1.5,
       r = mix(1.3, 0.39, t ** 0.62);
-    k.box(Math.sin(a) * r, 1.73 * t - 0.3, -0.1 + Math.cos(a) * r, 0.11, 0.34, 0.09, '#cfcdc4', 0, a + 0.6);
+    k.box(Math.sin(a) * r, 1.73 * t - 0.3, -0.1 + Math.cos(a) * r, 0.1, 0.34, 0.09, '#b9b4a6', 0, a + 0.6);
   }
   c.rise(rect(0.24, 0.22, 0, -0.1), 1.73, 1.98, ['#4a4a4c', 5]);
   // The Christ: a straight robe, a sash, arms as wide as he is tall.

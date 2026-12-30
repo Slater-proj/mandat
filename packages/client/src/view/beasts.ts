@@ -232,7 +232,7 @@ const KINDS: Record<string, Quad> = {
     ear: [0.017, 0.0068],
     tail: [0.082, 0.013, -0.3],
     shin: 0.0042,
-    coat: '#c8652b',
+    coat: '#b5622f',
     belly: '#f4ece0',
     sock: '#33261e',
     nose: '#1f1a18',
@@ -870,6 +870,18 @@ function butterfly(k: Kit) {
     );
   }
 }
+const dice = (n: number) => {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
+/** A tint of its own for each animal: the shader also reads it as its number, so that no two move in step. */
+export const tint = (n: number, k = 0.16, coat = 0xffffff) => {
+  // Lighter or darker, and hardly redder or bluer: no fur is green or purple.
+  const light = 1 - k * dice(n),
+    part = (shift: number, i: number) =>
+      Math.round(((coat >> shift) & 255) * light * (1 - 0.05 * dice(n + i))) << shift;
+  return part(16, 1) | part(8, 2) | part(0, 3);
+};
 /** Length of each model from nose to tail, in cells, and of the animal itself, in metres. */
 export const LENGTHS: Record<string, [number, number]> = {
   deer: [0.229, 1.35],

@@ -19,6 +19,7 @@ import { outpost } from './outposts.ts';
 import { parcel } from './parcels.ts';
 import { moving, place, site } from './places.ts';
 import { prototype } from './protos.ts';
+import { outfit } from './rooftop.ts';
 import { vessel } from './ships.ts';
 import { green } from './squares.ts';
 import { STEWARDS } from './stadium.ts';
@@ -657,6 +658,7 @@ export function model(
   if (d && !k.yard.mouth && n >= (BUILDINGS[type as BType]?.size ?? 1)) driveway(k, n / 2, ...d);
   if (BURIED[type as BType] && n >= (BUILDINGS[type as BType]?.size ?? 1))
     ramp(k, n / 2, type === 'stadium' ? STEWARDS : []);
+  if (type !== 'site') outfit(k, type, n);
   // A marvel stays as it was drawn, whatever the century.
   if (type !== 'site' && !isMarvel(type)) {
     reskin(k, 0, 0, gen, type.length);

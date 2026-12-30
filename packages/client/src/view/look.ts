@@ -794,6 +794,15 @@ export class Finish {
       float m = dot(c, vec3(0.2126, 0.7152, 0.0722)), warm = smoothstep(0.02, 0.22, c.r - c.b) * smoothstep(0.10, 0.34, m); c = mix(c, m * vec3(0.78, 0.95, 1.36) + vec3(0.002, 0.004, 0.010), uNight * (uSky > 0.5 ? 0.35 : 0.5) * (1.0 - warm) * (1.0 - smoothstep(0.35, 1.1, m)));
       c += texture2D(tGlow, vU).rgb * (0.10 + uNight * 0.75);
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, uSky > 0.5 ? 0.98 : 1.06 - uVivid * 0.04), 0.0); c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.95), smoothstep(0.02, 0.5, l));
+      // The film of the map, in daylight: grass and leaves of a real country (olive, never lime), shadows that go deep and
+      // blue, lights that go gold.
+      float film = uVivid * (1.0 - uNight); l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      float leafy = smoothstep(0.0, 0.35, (c.g - max(c.r, c.b)) / max(0.02, c.g)) + smoothstep(0.25, 0.7, (c.g - c.b) / max(0.02, c.g)) * smoothstep(-0.2, 0.05, (c.g - c.r) / max(0.02, c.g)); leafy = min(1.0, leafy);
+      vec3 olive = mix(vec3(l), c, 0.92) * vec3(0.93, 0.92, 0.86); c = mix(c, olive, leafy * film); 
+      // Tiles and paint left in the open are duller than on their pot: the brighter the colour, the more it gives up.
+      float peak = max(c.r, max(c.g, c.b)), pure = (peak - min(c.r, min(c.g, c.b))) / max(0.02, peak);
+      c = mix(c, mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.96 - 0.22 * smoothstep(0.55, 0.95, pure) * (1.0 - leafy)) * mix(1.22, 1.0, uClear), film);
+      c *= mix(vec3(1.0), mix(vec3(0.78, 0.85, 0.98), vec3(1.07, 1.02, 0.94), smoothstep(0.015, 0.34, l)), film);
       vec2 q = vU - 0.5; c *= 1.0 - dot(q, q) * 0.28; gl_FragColor = vec4(c, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

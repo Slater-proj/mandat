@@ -415,7 +415,12 @@ export function land(map: T.Texture) {
         diffuseColor.rgb = sward(paint, vW, herb, mid, gRel);
         if (stone > 0.01) { vec3 rr, q = wild(12, vW, rr); diffuseColor.rgb = mix(diffuseColor.rgb, q * mix(vec3(lm) * 0.7, MEAN[12], 0.3), stone); gRel = mix(gRel, rr * vec3(1.6, 1.6, 1.0), stone); }
         if (beach > 0.01) { vec3 rr, q = wild(14, vW, rr); diffuseColor.rgb = mix(diffuseColor.rgb, q * mix(paint * 0.75, MEAN[14] * 1.5, 0.5), beach); gRel = mix(gRel, rr, beach); }
-        diffuseColor.rgb *= 0.78 + big * 0.42; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.02, 0.72), smoothstep(0.5, 0.75, fbm(vW * 0.33 + 40.0)) * (0.5 - uVivid * 0.35) * herb);
+        diffuseColor.rgb *= 0.78 + big * 0.42; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.02, 0.72), smoothstep(0.5, 0.75, fbm(vW * 0.33 + 40.0)) * (0.5 - uVivid * 0.2) * herb);
+        // From above: damp hollows of dark tall grass, dry rises gone to straw, tufts the herds leave. One field is never one green.
+        if (uVivid * herb > 0.01) { float wetland = fbm(vW * 0.21 + 71.0), tuft = fbm(vW * 2.7 + 5.0), k = uVivid * herb;
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.76, 0.62), smoothstep(0.47, 0.66, wetland + (tuft - 0.5) * 0.16) * 0.75 * k);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(1.26, 1.06, 0.80), smoothstep(0.50, 0.30, wetland + (tuft - 0.5) * 0.2) * 0.6 * k);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.84, 0.72), smoothstep(0.54, 0.68, tuft) * 0.55 * k); }
         vec3 high = vH > 2.2 || (vH > 0.6 && vN.y < 0.86) ? heights(vW, vH, normalize(vN)) : vec3(0.0);
         if (high.x > 0.01) { vec3 rr, q = wild(12, vW * 0.7, rr); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.0), q, 0.8) * strata(vW, vH, high.z), high.x); gRel = mix(gRel, rr * vec3(1.8, 1.8, 1.0), high.x); }
         gRel.z = max(gRel.z, 0.8); // Snow of the summits is painted on the map; it thins out into patches, and never holds on a cliff.

@@ -17,6 +17,7 @@ import { MOODS, moodOf, PLAIN, washOf } from './moods.ts';
 import { type Outdoor, outdoor, ROOM } from './outdoor.ts';
 import { patina } from './patina.ts';
 import { bare, cut, footing, props, steps, top, turned } from './rise.ts';
+import { equip } from './rooftop.ts';
 import { plant, storefront } from './shops.ts';
 import { renewed, reskin } from './upgrades.ts';
 import { around } from './wrap.ts';
@@ -830,7 +831,7 @@ function roof(
     else if (q < 0.5) k.vent(x + w * 0.2, y + 0.012, z - d * 0.15, 0.8);
     else if (q < 0.7) k.box(x, y + 0.012, z, w * 0.2, 0.02, d * 0.22, '#dfe6e8', { top: '#8fb4c4' });
   }
-  if (big)
+  if (big && t === 'green')
     for (let i = 0; i < 1 + ((k.r() * 3) | 0); i++)
       k.vent(x + k.rng(-0.34, 0.34) * w, y + 0.012, z + k.rng(0.02, 0.32) * d, k.rng(0.8, 1.1));
   if (era >= 2040 && k.has(0.55))
@@ -1178,7 +1179,6 @@ function tower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boolean) {
     top:
       a.green > 1 || b.s === 5 ? '#7fb060' : k.pick(['#c9c6bd', '#b4b9bb', '#d8d5cb', '#8fa7a0', '#a3a9ad', '#c2b7a3']),
   }).rim(ox, y, oz, w + 0.012, d + 0.012, office ? '#dfe4e4' : wall, 0.06, 0.024);
-  for (let i = 0; i < 2; i++) k.vent(ox + k.rng(-0.3, 0.3) * w, y + 0.02, oz + k.rng(0.1, 0.34) * d, 1);
   const c = k.r();
   // One tower in four carries something you would recognise from afar.
   if (k.has(0.26)) {
@@ -1208,7 +1208,7 @@ function tower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boolean) {
           top: '#cfcabd',
         }).rim(ox, y + 0.03 + (i + 1) * fh, oz, w * (0.75 - i * 0.24), d * (0.75 - i * 0.24), trim, 0.022, 0.014);
   } else if (c < 0.35)
-    k.box(ox + w * 0.1, y + 0.03, oz - d * 0.1, w * 0.36, 0.1, d * 0.36, '#8b979d').cyl(
+    k.box(ox + w * 0.1, y + 0.02, oz - d * 0.1, w * 0.36, 0.11, d * 0.36, '#8b979d').cyl(
       ox + w * 0.1,
       y + 0.13,
       oz - d * 0.1,
@@ -1232,7 +1232,6 @@ function tower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boolean) {
       '#ffffff',
     );
   else if (L.win === 1) k.hip(ox, y + 0.03, oz, w * 0.9, 0.2, d * 0.9, col, 0.2);
-  else k.box(ox, y + 0.03, oz, w * 0.5, 0.05, 0.05, k.pick(SHOP), { glow: 0.9 });
   return y;
 }
 function store(k: Raw, b: BuildingDTO, L: Look, a: Around) {
@@ -1248,7 +1247,7 @@ function store(k: Raw, b: BuildingDTO, L: Look, a: Around) {
   const w = k.rng(0.7, 0.88),
     d = k.rng(0.5, 0.66);
   k.box(0, 0.02, -0.08, w, 0.27, d, wall, { win: { k: 3, u: 3, v: 1 } });
-  roof(k, L, 0, 0.29, -0.08, w, d, wall, k.pick(L.roof), false, b.e);
+  roof(k, L, 0, 0.29, -0.08, w, d, wall, k.pick(L.roof), true, b.e);
   const z = -0.08 + d / 2,
     n = 6 + ((k.r() * 4) | 0);
   for (let i = 0; i < n; i++)
@@ -1351,6 +1350,8 @@ export function construct(k: Raw, b: BuildingDTO, a: Around): number[][] {
     reskin(k, from, k.floor, b.gen, b.g);
     renewed(k, b, from);
   }
+  // Every flat roof carries what keeps the building alive, whoever drew it.
+  if (b.type !== 'ind' && (b.type !== 'res' || b.lv > 1)) equip(k, from, b.type === 'res');
   if (b.st !== 2) coatBuilding(k, from, k.floor, b);
   scars(k, from, b.hp);
   if (b.hp < 70) {

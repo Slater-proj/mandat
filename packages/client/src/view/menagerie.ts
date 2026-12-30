@@ -7,7 +7,7 @@ import { aside } from './squares.ts';
 
 import { ANIMALS, type Animal, BAND, idx, inMap, isGreen, MAP, WATER, type WildDTO, wariness } from '@mandat/shared';
 import { S } from '../state.ts';
-import { LENGTHS, lifelike } from './beasts.ts';
+import { LENGTHS, lifelike, tint } from './beasts.ts';
 import { paddocks } from './estates.ts';
 import { FOLK, furrow, GAIT, stroll, turned } from './gaits.ts';
 import { type Life, SEA } from './life.ts';
@@ -68,11 +68,6 @@ const h1 = (n: number) => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
 };
-/** A tint of its own for each animal: the shader also reads it as its number, so that no two move in step. */
-const tint = (n: number, k = 0.16) =>
-  (Math.round(255 * (1 - k * h1(n))) << 16) |
-  (Math.round(255 * (1 - k * h1(n + 1))) << 8) |
-  Math.round(255 * (1 - k * h1(n + 2)));
 const KEYS = [
   'rabbit',
   'deer',
@@ -109,6 +104,8 @@ const KEYS = [
 const DOGS = [0xc98f5a, 0x3b3430, 0xefe6d8, 0x8a6a4a, 0xb8b2a8, 0x6b4a34, 0xd9b07a],
   CATS = [0x3a3634, 0xd08a45, 0x8f8a84, 0xf0ebe2, 0x6f5a48],
   HENS = [0xb5672f, 0xf3efe6, 0x4a3a34, 0xd9a55a],
+  /** Bay, chestnut, dark bay, brown, nearly black. */
+  HORSES = [0xffffff, 0xffe2c2, 0xb8a89c, 0x8e8078, 0x57504c, 0xe8dccf],
   GOATS = [0xf0ebe0, 0x8a6a4c, 0x5a4a40, 0xc9b190];
 /** The dog of somebody: its model, its size and its coat, for life. */
 const breed = (id: number): ['dog' | 'basset', number, number] => [
@@ -322,8 +319,8 @@ export class Menagerie {
         b.a,
         size,
         !moving || afloat ? GAIT.stand : b.mode === 2 ? GAIT.run : GAIT.walk,
-        // Horses come in every coat, from grey to black.
-        tint(id, h.k === 'horse' ? 0.62 : 0.16),
+        // Horses come in every coat, each its own for life.
+        tint(id, 0.16, h.k === 'horse' ? HORSES[Math.floor(h1(id * 5.7) * HORSES.length)] : 0xffffff),
       );
     }
   }
