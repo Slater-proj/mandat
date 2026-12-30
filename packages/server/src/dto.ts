@@ -91,6 +91,7 @@ import { slopesOf } from './sim/ski.ts';
 import { ear } from './sim/speech.ts';
 import { planesDTO } from './sim/squadron.ts';
 import { starsDTO } from './sim/stars.ts';
+import { takingsOf } from './sim/takings.ts';
 import { thought } from './sim/thoughts.ts';
 import { walksOf } from './sim/trails.ts';
 import { toll, unionsDTO } from './sim/unions.ts';
@@ -738,6 +739,7 @@ export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO
     tunable: isTunable(b.type) && !b.dead && !b.firm,
     output: b.out,
     plant: b.dead || b.ready > w.tick ? null : plantOf(w, b),
+    takings: b.dead ? [] : takingsOf(w, b),
     upkeep: r(runningCost(b, w.cities[b.city])),
     ext: b.ext,
     gen: b.gen,

@@ -106,15 +106,18 @@ export class Plot {
     boat(this.k, kind);
     return this;
   }
-  /** Car park with marked bays of 2.50 m, as everywhere. */
+  /** Car park with marked bays of 2.50 m, as everywhere. A deep one has its rows in pairs, each pair round its lane. */
   park(x: number, z: number, w: number, d: number) {
     this.flat(x, z, w, d, ASPH, 1);
     const m = Math.max(1, Math.floor(w / 0.178)),
-      rows = Math.max(1, Math.floor(d / 0.42));
-    for (let j = 0; j < rows; j++)
+      pairs = Math.floor(d / 1.1),
+      rows = pairs
+        ? Array.from({ length: pairs * 2 }, (_, j) => (Math.ceil(j / 2) * d) / pairs + (j % 2 ? -0.2 : 0.2) - d / 2)
+        : [0];
+    for (const row of rows)
       for (let i = 0; i <= m; i++) {
         const X = x - w / 2 + (i * w) / m,
-          Z = z - d / 2 + (j + 0.5) * (d / rows);
+          Z = z + row;
         this.k.box(X, 0.0275, Z, 0.008, 0.002, 0.3, '#f3f4f2');
         // Left empty: the cars are those of people who really drove here.
         if (i < m) this.k.yard.bays.push([X + w / m / 2, Z, this.k.rnd() < 0.5 ? Math.PI : 0]);
@@ -1626,7 +1629,7 @@ const PLANS: Record<string, (p: Plot) => void> = {
       '#c9d0d2',
     );
     k.cyl(1.65, 0.02, -1.6, 0.045, 0.03, 2.3, '#8d979d', 8).cyl(1.65, 2.32, -1.6, 0.06, 0, 0.28, '#ffa53a', 8, 1);
-    p.block(-0.95, 1.05, 1.1, 0.55, 2, '#e4ddcc').park(-0.95, 1.6, 1.1, 0.34);
+    p.block(-0.95, 0.9, 1.1, 0.55, 2, '#e4ddcc').park(-0.95, 1.4, 1.1, 0.34);
     for (let i = 0; i < 3; i++) p.truck(0.35 + i * 0.4, 1.2, 0, '#c8543f');
     // Where the tankers load: a light roof on two rows of posts, trusses under it, an arm over each lane.
     k.box(0.75, 0.5, 1.2, 1.38, 0.05, 0.54, '#d6433a').box(0.75, 0.496, 1.2, 1.34, 0.004, 0.5, '#eef1f2');

@@ -199,6 +199,7 @@ Tout se passe chez le joueur ; le serveur ne reçoit qu'un résultat (`earth`, `
 ### Rien ne se traverse
 - `view/contact.ts` porte la règle : ce qui se dresse dans la rue déclare `userData.hard`, et quiconque est dessiné passe par `feet()`. `view/audit.ts` compte les infractions ; le parcours `solide` échoue s'il en trouve.
 - Les largeurs de la rue sont dans `ACROSS` (`view/kerb.ts`). Un véhicule a sa coque dès le premier instant. Les camions ont tous la même longueur, centrés sur leur place, pour laisser passer une moto entre deux (`trim`, `view/fleet.ts`).
+- `view/lanes.ts` donne à chaque place d'une cour son chemin depuis le portail, autour de ce qui y est bâti et des voitures garées. Une place où l'on ne peut pas arriver ne sert à personne : le test des cours échoue au-delà de 2 %.
 - Les manœuvres de stationnement sont tracées une fois pour toutes dans `view/manoeuvre.ts`. Un trajet part de la rue de sa place et y finit (`rerouted`). Un camion n'entre que dans une cour assez large (`roomy`) ; mal tourné, il fait le tour du pâté de maisons (`roundBlock`).
 - Aucune voiture n'est dessinée dans un bâtiment : une allée ou des places en reçoivent de vraies.
 

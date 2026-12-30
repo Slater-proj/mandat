@@ -167,11 +167,18 @@ try {
       }
       return out.join(', ');
     });
+  /**
+   * Software rendering is slow: half resolution is enough to check a journey. The game sets its own resolution from the
+   * density of the screen, again and again: that is what has to be halved.
+   */
+  const half = () => Object.defineProperty(window, 'devicePixelRatio', { get: () => 0.5 });
   const visit = async (o) => {
     const c = await browser.newContext({ locale: 'fr-FR', ...o });
     c.setDefaultTimeout(PATIENCE);
-    if (!process.argv.includes('--beau'))
+    if (!process.argv.includes('--beau')) {
       await c.addInitScript(() => localStorage.setItem('mandat.opts', '{"shadows":false,"look":0}'));
+      await c.addInitScript(half);
+    }
     const p = await c.newPage();
     p.on('pageerror', (e) => errors.push(whence(e)));
     p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -182,8 +189,6 @@ try {
     // The map size is asked before the game itself is loaded (see boot.ts).
     await p.waitForFunction(() => window.mandat);
     await p.evaluate(steady);
-    // Software rendering is slow: half resolution is enough to check a journey.
-    if (!process.argv.includes('--beau')) await p.evaluate(() => window.mandat.view.r.setPixelRatio(0.5));
     return p;
   };
   /**
@@ -510,7 +515,6 @@ try {
   if (what === 'mains') {
     // Realistic scenery on a processor alone: a small picture, and patience for the captures.
     const p = await visit({ viewport: { width: 720, height: 440 } });
-    if (!process.argv.includes('--beau')) await p.evaluate(() => window.mandat.view.r.setPixelRatio(0.5));
     await p.fill('input[autocomplete=username]', 'Camille');
     await p.fill('input[type=password]', 'secret');
     await p.click('form .btn');
@@ -648,6 +652,7 @@ try {
     const p = await browser.newPage({ locale: 'fr-FR', viewport: { width: 1180, height: 700 } });
     p.on('pageerror', (e) => errors.push(whence(e)));
     p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    if (!process.argv.includes('--beau')) await p.addInitScript(half);
     await p.addInitScript(
       (o) => localStorage.setItem('mandat.opts', o),
       process.argv.includes('--beau') ? '{"dayNight":false}' : '{"shadows":false,"look":0,"dayNight":false}',
@@ -658,7 +663,6 @@ try {
     ok(await p.locator('.game .on:has-text("Campagne")').count(), 'l’accueil propose la campagne');
     await p.click('.game button:has-text("Défi")');
     await shot(p, '36-choix-partie');
-    if (!process.argv.includes('--beau')) await p.evaluate(() => window.mandat.view.r.setPixelRatio(0.5));
     await p.fill('input[autocomplete=username]', 'Camille');
     await p.fill('input[type=password]', 'secret');
     await p.click('form .btn');

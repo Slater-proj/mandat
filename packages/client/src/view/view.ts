@@ -267,7 +267,7 @@ import { berthing, facing, HGV, links, onAvenue, planOf, quays, Traffic } from '
 import { HOLDS, LISTENING, type Moment, moment, place, platform, reply, Seats, shut } from './tribune.ts';
 import { afar, bike, crankset, helmet, moto } from './twowheels.ts';
 import { vacant } from './vacant.ts';
-import { Walls } from './walls.ts';
+import { slice, Walls } from './walls.ts';
 import { Ways } from './ways.ts';
 import { THATCH, WRAP } from './wrap.ts';
 
@@ -2211,7 +2211,14 @@ export class View {
       g.mesh.count = ids.length;
       if (!g.mesh.geometry.boundingBox) g.mesh.geometry.computeBoundingBox();
       const roof = g.mesh.geometry.boundingBox!.max.y * 0.92;
-      const yard = g.mesh.geometry.userData.yard;
+      const shape = g.mesh.geometry,
+        yard = shape.userData.yard as Yard | undefined;
+      if (yard?.mouth)
+        yard.plan ??= () =>
+          slice(
+            { geo: shape, from: 0, to: (shape.index ?? shape.attributes.position).count / 3, at: null },
+            [0.05, 0.09],
+          );
       for (const id of ids) {
         this.roofs.set(id, roof);
         if (yard) stands.ground(id, yard);

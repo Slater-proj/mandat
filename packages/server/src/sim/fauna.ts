@@ -17,6 +17,7 @@ import {
   wariness,
 } from '@mandat/shared';
 import { ageOf, appetite, type Beast, births, fading, G, isAdult, lost, newYear, stranger } from './beasts.ts';
+import { bladesDaily } from './blades.ts';
 import { BLOCK, blockAt, browse, capacity, forageDaily, graze, SIDE, seedForage, sense, suits } from './habitat.ts';
 import { rescued, scare } from './hunting.ts';
 import { journeysDaily, seedJourneys, swim } from './journeys.ts';
@@ -419,6 +420,7 @@ export function faunaDaily(w: World) {
     }
     gather(w, h);
   }
+  bladesDaily(w);
   bury(w);
   settlers(w, total);
   journeysDaily(w);

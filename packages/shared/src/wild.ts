@@ -310,6 +310,7 @@ export const DEATHS = {
   fire: 'incendies',
   plague: 'maladie',
   water: 'rivière polluée',
+  blade: 'éoliennes',
 } as const;
 export type Death = keyof typeof DEATHS;
 export const DEATH_KEYS = Object.keys(DEATHS) as Death[];

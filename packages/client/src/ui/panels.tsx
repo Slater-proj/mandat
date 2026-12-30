@@ -90,6 +90,7 @@ import { Lend, Worksite } from './site.tsx';
 import { Transport } from './sky.tsx';
 import { Stars, starLine } from './stars.tsx';
 import { Networks, Upkeep } from './street.tsx';
+import { Takings } from './takings.tsx';
 import { Tongues } from './tongue.tsx';
 import { Twin } from './twin.tsx';
 import { Squat, Unions } from './unrest.tsx';
@@ -1600,6 +1601,7 @@ export function Info({ view }: { view: View }) {
         <p class={`state ${b.on ? '' : 'off'}`}>{b.on ? 'En service' : b.why || 'Hors service'}</p>
         {b.output && <p>{b.output}</p>}
         <Plant b={b} />
+        <Takings b={b} />
         <Office b={b} />
         <Worksite key={`w${b.id}`} b={b} />
         <Lend id={b.id} view={view} />

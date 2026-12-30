@@ -18,6 +18,11 @@ export function Plant({ b }: { b: BuildingInfoDTO }) {
           {p.lake ? 'Le lac en amont garde de l’eau pour l’été.' : 'Un lac en amont régulerait le débit en été.'}
         </p>
       )}
+      {!!p.birds && (
+        <p class="bad">
+          {`Oiseaux qui vivent à portée des pales : ${nf(p.birds)}. Certains seront tués les jours de vent ; plus loin des lacs et des rives, il y en a moins.`}
+        </p>
+      )}
       {p.linked ? (
         <>
           <Bar label="Demande du réseau" v={p.used} max={p.has} bad note={`${nf(p.used)} / ${nf(p.has)} ${u}`} />

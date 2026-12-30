@@ -25,6 +25,7 @@ import { inside, type Journey, keyOf, kindOf } from './journeys.ts';
 
 export { keyOf, kindOf, ownerOf } from './journeys.ts';
 
+import { lanes } from './lanes.ts';
 import { BAYS, wayIn } from './lots.ts';
 import type { Yard } from './models.ts';
 import { facing } from './traffic.ts';
@@ -193,24 +194,14 @@ export function bars(x: number, z: number): boolean {
 export function yardPlaces(b: BuildingDTO): Stand[] {
   const y = gateway(b);
   if (!y?.mouth) return [];
-  const f = facing(b, b.n);
-  return y.bays.map(([X, Z, a]) => {
-    const [px, pz] = placed(b, X, Z),
-      aisle = Z + 0.3,
-      // Some places open on the street itself: one turns straight into them.
-      x = Math.abs(X - y.mouth![0]) < y.mouth![1] / 2 ? X : y.mouth![0];
-    return {
-      x: px,
-      z: pz,
-      a: f + a,
-      y: 0.03,
-      via: [
-        placed(b, x, b.n / 2 + 0.24),
-        placed(b, x, Math.max(aisle, y.mouth![2])),
-        placed(b, x, aisle),
-        placed(b, X, aisle),
-      ],
-    };
+  const f = facing(b, b.n),
+    ways = (y.ways ??= lanes(y, y.plan?.() ?? null, b.n / 2));
+  return y.bays.flatMap(([X, Z, a], k) => {
+    const way = ways[k];
+    // Walled in: nobody parks where no car can go.
+    if (!way) return [];
+    const [x, z] = placed(b, X, Z);
+    return [{ x, z, a: f + a, y: 0.03, via: way.map(([u, v]) => placed(b, u, v)) }];
   });
 }
 /** Width of a gate a lorry goes through, and room it needs beyond to stand clear of the street. */

@@ -1026,7 +1026,7 @@ function mall(p: Plot) {
   p.flat(0, f + 0.14, 3.7, 0.24, '#d9d4c6', 1);
   for (let i = 0; i < 6; i++) k.box(-0.13 + i * 0.052, 0.0285, f + 0.35, 0.026, 0.001, 0.16, '#f3f4f2');
   p.park(0.12, 0.98, 3.3, 1.5);
-  for (const z of [0.98]) for (let i = 0; i < 5; i++) p.lamp(-1.3 + i * 0.7, z, 0.42);
+  for (let i = 0; i < 5; i++) p.lamp(-1.3 + i * 0.7, 1.75, 0.42);
   p.row(1.88, 0.3, 1.88, 1.8, 5, 1.1);
 }
 export const VENUE_PLANS: Record<string, (p: Plot) => void> = { bowling, arcade, gym, cinema, range, pitch, mall };

@@ -1411,6 +1411,13 @@ export interface PlantDTO {
   /** Small hydro: height of its fall in metres, and a lake above it. */
   drop?: number;
   lake?: boolean;
+  /** Windmills: birds that live within reach of the blades. */
+  birds?: number;
+}
+/** One thing a site earned money with yesterday. */
+export interface TakingDTO {
+  name: string;
+  v: number;
 }
 export interface BuildingInfoDTO {
   id: number;
@@ -1443,6 +1450,8 @@ export interface BuildingInfoDTO {
   /** Town halls only. */
   office?: OfficeDTO;
   plant: PlantDTO | null;
+  /** What it brought in yesterday; empty for whatever earns nothing of its own. */
+  takings: TakingDTO[];
   /** What it achieved yesterday, in words. */
   output: string;
   upkeep: number;

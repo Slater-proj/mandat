@@ -72,6 +72,7 @@ import { routesCost, stopsCover } from './routes.ts';
 import { doubt, worry } from './rumours.ts';
 import { furnish } from './settings.ts';
 import { hands } from './strikes.ts';
+import { skyIncome } from './takings.ts';
 import { fares } from './transport.ts';
 import { flow, partners } from './treaties.ts';
 import { reflect } from './views.ts';
@@ -1408,6 +1409,8 @@ function budget(w: World, c: City, sales: number, special: number) {
   if (w.fees[c.id]) inc.Stationnement = w.fees[c.id];
   w.fees[c.id] = 0;
   if (lines) inc['Trains, bateaux et avions'] = lines;
+  const sky = skyIncome(w, c);
+  if (sky) inc['Satellites et vols spatiaux'] = sky;
   const trucks = ownResult(w, c);
   if (trucks) (trucks > 0 ? inc : exp)['Compagnies de transport'] = Math.abs(trucks);
   if (c.gas[1] && w.of(c.id, 'gasworks').length)

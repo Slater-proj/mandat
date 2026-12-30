@@ -4,6 +4,7 @@
  */
 import { BUILDINGS, depth, FUNDS, type Headrace, headrace, type PlantDTO, spate } from '@mandat/shared';
 import { light } from './atom.ts';
+import { flockBy } from './blades.ts';
 import { vigour } from './evolve.ts';
 import { knows } from './progress.ts';
 import { modeOf } from './works.ts';
@@ -70,6 +71,7 @@ export function plantOf(w: World, b: Building): PlantDTO | null {
     used: Math.round(flow?.used ?? 0),
     linked: !!w.grid.tap(b, net),
     ...(race && { drop: race.drop, lake: race.lake }),
+    ...(b.type === 'wind' && { birds: flockBy(w, b) }),
   };
 }
 export const gasOf = (b: Building): number => {

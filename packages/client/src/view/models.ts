@@ -21,6 +21,7 @@ import { vessel } from './ships.ts';
 import { green } from './squares.ts';
 import { troop } from './troops.ts';
 import { annex, reskin } from './upgrades.ts';
+import type { Cut } from './walls.ts';
 import { warbird } from './warbirds.ts';
 import { waterworks } from './waterworks.ts';
 import { motion, wonder } from './wonders.ts';
@@ -45,6 +46,9 @@ function round(g: T.BufferGeometry) {
 export interface Yard {
   mouth: [number, number, number] | null;
   bays: [number, number, number][];
+  /** What stands on the plot at the height of a bumper, and the way to each bay once somebody has asked: see lanes.ts. */
+  plan?: () => Cut | null;
+  ways?: ([number, number][] | null)[];
   /** What stands at the end of the lane is only a wall: whoever finds no bay looks for a place in the street. */
   wall?: true;
   /** What stands there is the shutter of a garage, which goes up for whoever comes in or out. */

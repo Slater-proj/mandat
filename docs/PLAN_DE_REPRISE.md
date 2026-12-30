@@ -202,7 +202,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 4 | Gyrophares prioritaires | Existe aux carrefours, échoue dans un bouchon ; les rondes roulaient sirène allumée | 🟡 sirène réservée aux urgences. Reste : se ranger franchement | 5 |
 | 5 | La police règle la circulation si c'est coincé | Une patrouille vient, mais reste sur le trottoir à prendre des notes | ✅ un agent descend de la patrouille, va au milieu du carrefour, bras tendus, et décide quelle rue passe : la file la plus longue d'abord, à la place des feux | 5 |
 | 6 | Voir quand un axe est trop petit | Le calque existe, rien ne le signale | ✅ les trois axes les plus saturés sont marqués sur la carte avec leur charge, la fiche de la rue dit quoi faire et propose de l'élargir, le journal prévient une fois tous les 12 jours | 5 |
-| 7 | Véhicules qui coupent vers le parking (centre spatial) | L'entrée ne connaît que le portail et les places, pas l'allée dessinée | ⬜ | 2 |
+| 7 | Véhicules qui coupent vers le parking (centre spatial) | L'entrée ne connaît que le portail et les places, pas l'allée dessinée. **Fait** : chaque place a son chemin depuis le portail, autour des murs et des voitures garées (`view/lanes.ts`, vérifié sur toutes les cours) ; les grands parkings (port, centre commercial) ont enfin une allée entre leurs rangées | ✅ | 2 |
 | 8 | Accélérations peu naturelles | 0 à 55 km/h en 0,4 s | ✅ freinage étalé dès l’entrée de la rue, accélération qui faiblit avec la vitesse, camions et bus plus lents ; la caisse plonge, se cabre et penche sur ses ressorts (`sway.ts`) | 4 |
 | 9 | Roues qui tournent à l'arrêt, voitures garées qui disparaissent | La voiture et le vélo d'une même personne partageaient un seul modèle | ✅ | - |
 | 10 | Casques de vélo abandonnés | Le casque restait affiché sans conducteur | ✅ | - |
@@ -248,7 +248,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 38 | Remplacer des maisons par des immeubles, expulsions | Un bâtiment grandit seul, mais ne remplace jamais ses voisins | ✅ outil « Densifier » (Zones), promoteurs sur dossier, maires voisins. Essayé dans un vrai navigateur. Reste : surligner les maisons visées et pas seulement le sol, et le même geste depuis la fiche d’une maison | 6 |
 | 39 | Bureaux | Pas de zone : seulement le dernier niveau du commerce | ✅ quatrième zone « Bureaux », trois tailles, métiers de diplômés, demande propre dès 150 habitants ; les maires voisins en tracent aussi | - |
 | 40 | Arbre de compétences sans fin | 28 techniques, puis des bonus de quelques % sans rien de neuf à voir | ⬜ | après 7 |
-| 41 | L'espace, les trains, les bateaux doivent rapporter | Trains et bateaux rapportent déjà ; dans l'espace, seule la base lunaire | ⬜ contrats de satellites, et « rapporté aujourd'hui » sur chaque site | 6 |
+| 41 | L'espace, les trains, les bateaux doivent rapporter | Trains et bateaux rapportent déjà ; dans l'espace, seule la base lunaire | ✅ chaque satellite vend ses services (de 130 à 900 € par jour) ; « Rapporté hier » sur le centre spatial, les gares, les ports et les aéroports | 6 |
 | 42 | Végétation qui pousse et meurt | Simulé, mais un arbre vit 278 ans en moyenne | ⬜ | 6 |
 | 43 | Ballons qui rétrécissent | Pur décor, sans origine | ✅ lancés par la fête foraine seulement, ils quittent la région sans rétrécir | - |
 | 44 | Carte plus grande | 120, 160, 208 ou 256 cases au choix à la création. Le plafond d'habitants ne suit pas : elle serait plus vide | 🟡 le plafond d’habitants suit la taille de la carte. Reste : carte plus grande que 256 cases | 6 |
@@ -278,7 +278,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 60 | Passer un bâtiment ou une zone à l'étape supérieure à la main, bureaux et commerces compris | « Densifier » pour les maisons | ✅ bouton « Passer à l’étape supérieure » sur la fiche du bâtiment, et outil « Densifier » sur toute une zone, commerces, ateliers et bureaux compris | - |
 | 61 | Véhicules d'entreprise selon le métier, trottinettes | Camions seulement | 🟡 fourgons d’artisans et de livraison aux couleurs de l’entreprise. Reste : trottinettes | 5 |
 | 62 | Camions qui livrent les ressources aux centrales | Usines seulement | ⬜ | 5 |
-| 63 | Animaux dérangés par les éoliennes | Bruit et gêne pour les habitants | ⬜ | 6 |
+| 63 | Animaux dérangés par les éoliennes | Bruit et gêne pour les habitants | ✅ la faune s’éloigne des éoliennes, les pales tuent des oiseaux les jours de vent ; la fiche dit combien vivent à portée | 6 |
 | 64 | Matériaux nouveaux avec les savoirs, régression possible après une guerre | Savoirs et chute d'âge existent | ⬜ rendre visible | 7 |
 | 65 | Au retour en ×1, savoir pourquoi le temps a ralenti | Bandeau | ✅ le bandeau dit pourquoi le temps a ralenti, ce qui se joue, et ouvre directement le bon panneau | 3 |
 | 66 | Première prison jamais payée, commissariat détruit non rebâti | Un maire voisin payait un cinéma pendant que la ville se vidait | ✅ le premier commissariat et la première prison passent avant les loisirs et sont payés avec l'eau et le courant | - |
