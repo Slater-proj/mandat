@@ -3,7 +3,7 @@
  * The mayor answers for what was signed, whoever the mayor is.
  */
 import { cx, cy, idx, inMap, POLICIES, PROMISES, taken, type Vec } from '@mandat/shared';
-import { floorsAt } from './heights.ts';
+import { allowed, floorsAt } from './heights.ts';
 import { locks } from './lots.ts';
 import { notice, of } from './marches.ts';
 import { align } from './people.ts';
@@ -100,7 +100,8 @@ export function raise(w: World, c: City, type: 'ind' | 'res', sizes: number[], l
     if (at < 0) continue;
     for (const i of w.footprint(cx(at), cy(at), n)) w.zone[i] = type === 'ind' ? 3 : 1;
     const b = w.addBuilding(c.id, type, cx(at), cy(at), n);
-    b.lv = n > 1 ? lv : 1;
+    // Whatever was promised, the rules of the town come first.
+    b.lv = n > 1 ? (Math.min(lv, Math.max(1, allowed(w, c, b.x, b.y, n))) as 1 | 2 | 3) : 1;
     if (n > 1) Object.assign(b, w.design(c.id, type, b.lv, n, floorsAt(w, b.x, b.y, n)));
     b.ready = w.divine ? 0 : w.tick + siteTicks(b);
     return b;

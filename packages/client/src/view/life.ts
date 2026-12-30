@@ -483,6 +483,7 @@ export class Life {
       return;
     }
     if (f.k === 'smoke') return this.garrisons.fumes(f.id ?? 0, sec);
+    if (f.k === 'boom' || f.k === 'nuke' || f.k === 'meteor') this.v.shock.blast(f.x, f.y, f.r, sec);
     if (f.k === 'nuke') return this.rockets.nuke(f.x, f.y, sec);
     if (f.k === 'meteor') return this.meteor.land(f.x, f.y, f.r, sec);
     if (f.k === 'launch') return this.rockets.launch(f.x, f.y, sec, f.r);

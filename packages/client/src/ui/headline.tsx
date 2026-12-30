@@ -5,7 +5,7 @@
 import type { NewsDTO } from '@mandat/shared';
 import * as I from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
-import { on, S, send } from '../state.ts';
+import { on, type PanelId, S, send, setPanel } from '../state.ts';
 import type { View } from '../view/view.ts';
 
 /** Seconds on screen, and how many at once. */
@@ -22,6 +22,14 @@ interface Flash {
   end: number;
 }
 const ICON = { weather: I.TriangleAlert, war: I.Swords, vote: I.Vote };
+/** Why the clock went back to its normal pace by itself, and where the mayor can act before it is too late. */
+const STAKE = {
+  weather: 'Le temps est revenu à ×1 : les secours et l’argent d’urgence se décident maintenant.',
+  war: 'Le temps est revenu à ×1 : une ville sans ordres se défend mal.',
+  vote: 'Le temps est revenu à ×1 : il reste un jour pour convaincre, après il sera trop tard.',
+};
+const DO = { weather: 'Diriger les secours', war: 'Donner des ordres', vote: 'Faire campagne' };
+const DESK: Record<Flash['kind'], PanelId> = { weather: 'rescue', war: 'defense', vote: 'politics' };
 /** Worth a banner: only what is both serious and sudden. */
 export const grave = (n: NewsDTO) => !!n.big && (n.kind === 'weather' || n.kind === 'war');
 
@@ -63,8 +71,13 @@ export function Headline({ view }: { view: View }) {
             <Ic size={24} aria-hidden="true" />
             <p>
               <b>{f.text}</b>
-              {f.was && <small>Le temps est revenu à ×1</small>}
+              {f.was && <small>{STAKE[f.kind]}</small>}
             </p>
+            {f.was && (
+              <button type="button" class="btn" onClick={() => setPanel(DESK[f.kind])}>
+                {DO[f.kind]}
+              </button>
+            )}
             {f.x !== undefined && (
               <button type="button" class="btn" onClick={() => view.look(f.x!, f.y!, 13)}>
                 Voir

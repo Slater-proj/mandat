@@ -41,6 +41,15 @@ describe('les décisions ont des suites', () => {
     run(w, 3);
     sound(w);
   });
+  it('même promise en pleine crise, une usine respecte la hauteur permise', () => {
+    const { w, c } = town(),
+      had = new Set(w.buildings.keys());
+    c.plu.height = 1;
+    decide(w, c, 'factory', 0);
+    const l = [...w.buildings.values()].filter((b) => b.type === 'ind' && !had.has(b.id));
+    expect(l).toHaveLength(1);
+    expect(l[0].lv).toBe(1);
+  });
   it('des logements d’urgence sortent de terre', () => {
     const { w, c } = town(),
       n = [...w.buildings.values()].filter((b) => b.type === 'res' && b.city === c.id).length;

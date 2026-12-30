@@ -26,6 +26,7 @@ export * from './ground.ts';
 export * from './hamlets.ts';
 export * from './harbour.ts';
 export * from './haulers.ts';
+export * from './headrace.ts';
 export * from './heritage.ts';
 export * from './hours.ts';
 export * from './humours.ts';

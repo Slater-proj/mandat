@@ -31,7 +31,7 @@ export const FAULTS = {
   gasleak: { net: 'gas', houses: ['gasworks', 'biogas'], reach: 2, why: '', firm: 'Gaz de', price: 160 },
   outage: {
     net: 'power',
-    houses: ['gasplant', 'coal', 'hydro', 'solar', 'wind', 'fusion'] as BType[],
+    houses: ['gasplant', 'coal', 'hydro', 'mill', 'solar', 'wind', 'fusion'] as BType[],
     reach: 4,
     why: 'Panne de quartier',
     firm: 'Lumière de',

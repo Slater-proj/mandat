@@ -20,6 +20,7 @@ import {
 } from '@mandat/shared';
 import { repaired } from './faults.ts';
 import { arrest } from './mind.ts';
+import { narrowNews } from './narrow.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
@@ -255,6 +256,7 @@ export function callsHourly(w: World) {
   const r = w.rng,
     h = Math.floor((w.tick % TICKS_PER_DAY) / TICKS_PER_HOUR);
   if (h >= 7 && h < 21) jams(w);
+  if (h === 9) for (const c of w.cities) if (c.founded) narrowNews(w, c);
   for (const c of w.cities) {
     if (!c.founded || c.pop < 30 || w.calls.filter((q) => q.city === c.id && q.k !== 'fire').length > 1 + c.pop / 200)
       continue;

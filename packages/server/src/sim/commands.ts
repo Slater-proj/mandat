@@ -28,6 +28,7 @@ import {
   HAMLET,
   HIGHWAY,
   harbourAt,
+  headIssue,
   heightOf,
   idx,
   inMap,
@@ -165,6 +166,14 @@ export function siteIssue(w: World, c: City, t: BType, x: number, y: number, n =
   if (d.tech && !knows(c, d.tech)) return `Recherche nécessaire : ${TECHS[d.tech].name}`;
   if (t === 'lumber' && grownTrees(w, x, y, d.radius!).length < 12) return 'Il faut une vraie forêt à moins de 9 cases';
   if (t === 'ski') return skiIssue(w.height, (i) => blocked(w, i), x, y, n);
+  if (t === 'mill')
+    return headIssue(
+      w.places,
+      w.height,
+      x,
+      y,
+      [...w.buildings.values()].filter((b) => b.type === t && !b.dead),
+    );
   if (t === 'lookout') return outlookIssue(fallsOf(w.places, w.height), x, y, n);
   if (t === 'trail') return trailIssue(landOf(w), x, y, n);
   // On a known deposit, any ground will do.

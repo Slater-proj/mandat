@@ -64,6 +64,7 @@ export const BICO: Record<string, Ico> = {
   biogas: I.Leaf,
   gasplant: I.Flame,
   hydro: I.Waves,
+  mill: I.Droplets,
   sewer: I.Droplet,
   station: I.TrainFront,
   intl: I.TowerControl,

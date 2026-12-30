@@ -109,7 +109,7 @@ export function impact(w: World, q: WrathDTO) {
       q.lost++;
       // Nothing is left to clear where the ground itself has gone.
       if (sunk) w.removeBuilding(b);
-      else if (d < core) w.wreck(b);
+      else if (d < core) w.wreck(b, 'soufflé par la météorite');
       else collapse(w, b, 'soufflé par la météorite', false);
     } else if (w.rng.chance(0.3)) ignite(w, b);
   }

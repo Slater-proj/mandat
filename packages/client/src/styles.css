@@ -5904,3 +5904,28 @@ details summary {
   display: block;
   margin-top: 2px;
 }
+/* Ruins and full streets, pointed at on the map. */
+.labels.marks button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px 4px 7px;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  line-height: 1.15;
+  text-align: left;
+  color: #fff;
+}
+.labels.marks span,
+.labels.marks b,
+.labels.marks small {
+  margin: 0;
+  display: block;
+  color: inherit;
+}
+.labels.marks .lost {
+  background: #a3281e;
+}
+.labels.marks .full {
+  background: #8a4b00;
+}

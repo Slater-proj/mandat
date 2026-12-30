@@ -74,6 +74,7 @@ import { bumpy, lights, ruleOf } from './rules.ts';
 import { HULLS, type Vessel } from './ships.ts';
 import { atWork, type Run, rushing, urgent } from './sirens.ts';
 import type { Pole } from './solids.ts';
+import { type Sway, slowing, sway, verve } from './sway.ts';
 import { bore, depthOf } from './tunnel.ts';
 import { TRACK } from './ways.ts';
 
@@ -182,6 +183,8 @@ interface Drive {
   den?: boolean;
   /** Where it points on the picture. */
   head?: number;
+  /** Its body on the springs, while somebody looks from near. */
+  sway?: Sway;
   /** The garage whose shutter it passes, close to either end of its trip. */
   shed?: Stand['shed'];
   /** First cell of its way: another one is another trip. */
@@ -1613,6 +1616,7 @@ export class Traffic {
     beat: number,
     seen: (x: number, z: number) => boolean,
   ) {
+    this.rush = beat;
     const all: Vehicle[] = [],
       real = new Set(buses.map((b) => b.l.a)),
       add = (
@@ -1912,11 +1916,11 @@ export class Traffic {
         // Whoever has waited long enough goes: no junction stays locked for good.
         if (this.shut && !v.high) go = Math.min(go, Math.max(0, this.fence(v) * 4));
         const stop = v.high || s.thru || s.wait > 7 ? 9 : this.halt(v, way);
-        if (stop < 9) go = Math.min(go, Math.max(0, stop * 4));
+        if (stop < 9) go = Math.min(go, beat > 1 ? Math.max(0, stop * 4) : slowing(stop, pace));
         // Green or not, nobody enters a junction they could not leave: a queue never closes the street that crosses it.
         else if (!v.high && !v.hot && !s.thru && s.wait < KNOT * 0.7) {
           const q = this.boxed(v, way, near);
-          if (q < 9) go = Math.min(go, Math.max(0, q * 4));
+          if (q < 9) go = Math.min(go, beat > 1 ? Math.max(0, q * 4) : slowing(q, pace));
         }
         // Having stopped once at the line is enough, until the junction is behind.
         if (s.wait > 0.6) s.stood = true;
@@ -1933,8 +1937,9 @@ export class Traffic {
         const push = Math.max(pace, 0.8);
         // Foot on the brake: the lights stay on for a moment, and as long as one is stopped.
         s.brake = go < s.v - 0.12 || (s.v < 0.05 && !v.j?.rest) ? 0.3 : s.brake - dt;
-        // A second and a half to get up to speed; braking stays firm, or nobody would stop at the line.
-        s.v += Math.max(-push * 4.5 * dt, Math.min(push * 0.7 * dt, go - s.v));
+        // A second and a half to get up to speed, longer with a load; braking stays firm, or nobody would stop at the line.
+        const load = v.k === HGV ? 0.65 : v.k === 2 ? 0.8 : 1;
+        s.v += Math.max(-push * 4.5 * dt, Math.min(push * 0.7 * load * verve(s.v, push) * dt, go - s.v));
         // Near a parking place the way is longer than the street beside it. The wheels turn no faster for that.
         const longer = v.j && !v.j.rest ? this.stance(v, s.e).longer : 1;
         s.e = Math.max(0, s.e + (s.v * dt) / Math.max(0.4, longer));
@@ -2012,6 +2017,11 @@ export class Traffic {
         continue;
       }
       if (v.j && !v.run && (!kerb || s.e > v.j.L / 2)) stands.gone(keyOf(v.j.i, v.j.m));
+      // Seen from near, the body leans on its springs.
+      const felt = close && !slim(v) && seen(x, z);
+      s.sway = felt ? sway(s.sway, s.v, head, dt, beat) : undefined;
+      const dive = pitch + (s.sway?.pitch ?? 0),
+        roll = s.sway?.roll ?? 0;
       if (v.run) {
         this.put(
           v.run.kind,
@@ -2020,15 +2030,15 @@ export class Traffic {
           this.yDeck(x, z) + up,
           z,
           head,
-          pitch,
-          0,
+          dive,
+          roll,
           CARS * Math.max(1, Math.min(1.45, zoom / 22)),
         );
         if (zoom < 60 && !v.run.home && seen(x, z)) this.beacon(v, x, z, up, head, sec);
         if (zoom < 24 && seen(x, z)) this.lamps(v, x, z, head, up, sec, kerb, L);
         continue;
       }
-      draw(v.k, v.id, x, z, head, pitch, slim(v) ? Math.max(-0.5, Math.min(0.5, -da * 0.8)) : 0, up, v.s.v > 0.06);
+      draw(v.k, v.id, x, z, head, dive, slim(v) ? Math.max(-0.5, Math.min(0.5, -da * 0.8)) : roll, up, v.s.v > 0.06);
       if (zoom < 24 && v.k !== 3 && seen(x, z)) this.lamps(v, x, z, head, up, sec, kerb, L);
     }
     this.drawn = sec;
@@ -2218,7 +2228,16 @@ export class Traffic {
   /** Distance to the line in front of a junction whose far side is taken by a queue, or 9. */
   private boxed(v: Vehicle, way: number, near: Map<number, Vehicle[]>): number {
     const q = approach(v, way);
-    if (!q || q.left > 0.6 || q.left < -0.05 || v.k === TRAM || v.k === 3 || links(q.i) < 3 || rings[q.i]) return 9;
+    if (
+      !q ||
+      q.left > (this.rush > 1 ? 0.6 : 1) ||
+      q.left < -0.05 ||
+      v.k === TRAM ||
+      v.k === 3 ||
+      links(q.i) < 3 ||
+      rings[q.i]
+    )
+      return 9;
     const L = v.j?.L ?? length(v.p),
       // Where it will be once its tail has left the junction.
       e = v.s.e + q.left + v.len + 1.06;
@@ -2233,10 +2252,33 @@ export class Traffic {
         return q.left;
     return 9;
   }
+  /** Crossings where an officer has taken over from the lights: the axis let through, and for how long already. */
+  private held = new Map<number, { axis: number; for: number; seen: number }>();
+  /**
+   * An officer stands in the middle of this junction. Lets one street go until it is empty, or until the other one has
+   * waited long enough, and tells which way to turn: 0 when those from east and west pass, 1 for the others.
+   */
+  conduct(i: number): number {
+    const q = this.held.get(i) ?? { axis: 0, for: 0, seen: this.phase };
+    this.held.set(i, q);
+    q.for += Math.min(3, this.phase - q.seen);
+    q.seen = this.phase;
+    const l = this.comers.get(i) ?? [],
+      own = l.filter((o) => o.way >> 1 === q.axis).length,
+      others = l.length - own;
+    if (others && (q.for > 12 || (q.for > 3 && !own))) {
+      q.axis ^= 1;
+      q.for = 0;
+    }
+    return q.axis;
+  }
+  /** Pace of the town on this picture. */
+  private rush = 1;
   /** Distance to the line where this vehicle has to wait, or 9 when the way is clear. */
   private halt(v: Vehicle, way: number): number {
     const q = approach(v, way);
-    if (!q || q.left > 0.6) return 9;
+    // Seen from the far end of the street before it, so as to brake gently.
+    if (!q || q.left > (this.rush > 1 ? 0.6 : 1)) return 9;
     const { i, left } = q;
     // Trains always come first, even for cyclists.
     if (this.closed.has(i)) return left;
@@ -2252,6 +2294,12 @@ export class Traffic {
       rash = !!v.j?.b,
       all = this.comers.get(i) ?? [],
       on = this.busy.get(i);
+    const chief = this.held.get(i);
+    if (chief && this.phase - chief.seen < 3) {
+      // Everybody stops for the time it takes the officer to turn round.
+      if (axis !== chief.axis || chief.for < 1.2) return left;
+      return this.turnsLeft(v) && all.some((o) => o.way === (way ^ 1) && o.left < 0.55 && o.v > 0.2) ? left : 9;
+    }
     if (rule === 'light') {
       const c = light(i, axis, this.phase);
       // Too close to stop when it turns amber: go on. The reckless ones speed up instead.
@@ -2381,7 +2429,7 @@ function circle(v: Vehicle): { x: number; z: number; a: number; at: number } | n
   return { x: X + p.x, z: Z + p.z, a: Math.atan2(f.x - b.x, f.z - b.z), at: p.at };
 }
 /** Number of roads meeting on a cell. */
-function links(i: number) {
+export function links(i: number) {
   if (!S.road[i]) return 0;
   let n = 0;
   for (let k = 0; k < 4; k++) if (nextNode(S, i, k) >= 0) n++;

@@ -234,7 +234,7 @@ export function hurt(w: World, b: Building, v: number, by = -1) {
       }
     }
     w.fx.push({ k: 'boom', ...mid(b), r: 1.2 });
-    w.wreck(b);
+    w.wreck(b, 'détruit par les combats');
   } else if (w.rng.chance(v / 260)) {
     b.fire = Math.max(1, b.fire);
   }

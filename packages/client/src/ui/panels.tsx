@@ -79,6 +79,7 @@ import { Media } from './media.tsx';
 import { Heirlooms, HomeNeeds, Listing, Needs } from './needs.tsx';
 import { Ideas, Office } from './office.tsx';
 import { Counsel, Loans, Quarters, Vision } from './plan.tsx';
+import { Plant } from './plant.tsx';
 import { Spoils } from './plunder.tsx';
 import { Chroniques, Defense, Exil, Gestures, Habits, Talk, Urbanisme } from './power.tsx';
 import { Quests } from './quest.tsx';
@@ -1598,6 +1599,7 @@ export function Info({ view }: { view: View }) {
       <Sheet key={b.id} title={b.name} sub={S.cities[b.city]?.name} onClose={closeInfo}>
         <p class={`state ${b.on ? '' : 'off'}`}>{b.on ? 'En service' : b.why || 'Hors service'}</p>
         {b.output && <p>{b.output}</p>}
+        <Plant b={b} />
         <Office b={b} />
         <Worksite key={`w${b.id}`} b={b} />
         <Lend id={b.id} view={view} />

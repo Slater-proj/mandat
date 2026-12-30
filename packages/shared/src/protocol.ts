@@ -739,6 +739,13 @@ export interface UnitDTO {
   d?: 1;
 }
 /** What is left of a building: rubble on its whole plot, until somebody clears it. */
+/** An axis too small for its cars: its fullest cell, how many cells, street or avenue, load in percent. */
+export interface TightDTO {
+  at: number;
+  n: number;
+  lv: 1 | 2;
+  load: number;
+}
 export interface RuinDTO {
   i: number;
   x: number;
@@ -749,6 +756,9 @@ export interface RuinDTO {
   g: number;
   /** How far plants have covered it, 0 to 100. */
   w: number;
+  /** Days since it fell, and what brought it down. */
+  age: number;
+  why?: string;
   /** Lorries still to fill, and how many there were, once somebody clears it. */
   cart?: number;
   loads?: number;
@@ -1269,6 +1279,8 @@ export interface CityDTO {
     tender: Tender;
     files: FileDTO[];
     projects: ProjectDTO[];
+    /** Streets that are full, the worst first. */
+    tight: TightDTO[];
   };
 }
 export interface DeputyDTO {
@@ -1387,6 +1399,19 @@ export interface OfficeDTO {
   promises: [string, boolean][];
   thought: string;
 }
+/** What a plant gives, and the state of the network it feeds. */
+export interface PlantDTO {
+  net: 'power' | 'water' | 'gas';
+  now: number;
+  rated: number;
+  /** Everything the network receives, and what is drawn from it. */
+  has: number;
+  used: number;
+  linked: boolean;
+  /** Small hydro: height of its fall in metres, and a lake above it. */
+  drop?: number;
+  lake?: boolean;
+}
 export interface BuildingInfoDTO {
   id: number;
   type: BType;
@@ -1417,6 +1442,7 @@ export interface BuildingInfoDTO {
   tunable: boolean;
   /** Town halls only. */
   office?: OfficeDTO;
+  plant: PlantDTO | null;
   /** What it achieved yesterday, in words. */
   output: string;
   upkeep: number;

@@ -314,6 +314,7 @@ export const ROSTERS: Partial<Record<BType, Post[]>> = {
     'ingénieur·e thermicien·ne|1|3|day|40',
   ),
   wind: roster('technicien·ne éolien·ne|1|1|day|16'),
+  mill: roster('gardien·ne de chute|1|1|day|16'),
   solar: roster('technicien·ne solaire|2|1|day|12', 'électricien·ne|1|1|day|12'),
   fusion: roster(
     'physicien·ne|4|3|day|60',

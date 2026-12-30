@@ -162,8 +162,8 @@ import {
   FLEET,
   headlight,
   headlightMat,
+  hueOf,
   isCar,
-  LIVERY,
   PAINT,
   type VehicleKind,
   vehicle,
@@ -234,8 +234,9 @@ import { lifted, type Shape } from './openings.ts';
 import { FISHING, Outdoors, WATCHING } from './outdoors.ts';
 import { type Sign, Streets } from './parade.ts';
 import { LINE, whereabouts } from './pavement.ts';
+import { Penstocks } from './penstock.ts';
 import { Pilot } from './pilot.ts';
-import { anchor, bother, lane, plot, served, spots, type Verdict, verdict, wharf, within } from './placing.ts';
+import { anchor, bother, gives, lane, plot, served, spots, type Verdict, verdict, wharf, within } from './placing.ts';
 import { Planner } from './planner.ts';
 import { Plans } from './plans.ts';
 import { Plaques } from './plaques.ts';
@@ -253,6 +254,7 @@ import { readRules } from './rules.ts';
 import { Saloon } from './saloon.ts';
 import { Scenery } from './scenery.ts';
 import { type Figure, seaside } from './seaside.ts';
+import { Shock } from './shock.ts';
 import { atWork, LIFT, roll } from './sirens.ts';
 import { type Felled, Site } from './site.ts';
 import { type Bulk, bulkOf, MAN, type Pole, Solids, TRACKED } from './solids.ts';
@@ -261,7 +263,7 @@ import { Streams } from './streams.ts';
 import { HEAD, Streetlight } from './streetlight.ts';
 import { Terraces } from './terraces.ts';
 import { shade, TINTS } from './tints.ts';
-import { berthing, facing, HGV, onAvenue, planOf, quays, Traffic } from './traffic.ts';
+import { berthing, facing, HGV, links, onAvenue, planOf, quays, Traffic } from './traffic.ts';
 import { HOLDS, LISTENING, type Moment, moment, place, platform, reply, Seats, shut } from './tribune.ts';
 import { afar, bike, crankset, helmet, moto } from './twowheels.ts';
 import { vacant } from './vacant.ts';
@@ -1348,6 +1350,7 @@ export class View {
     );
     this.cataracts = new Cataracts(this.scene);
     this.terraces = new Terraces(this.scene, this.bMat);
+    this.penstocks = new Penstocks(this.scene, this.bMat);
     this.mist = new Mist(this.scene, this.bed, HS);
     this.relief = new Relief(this.scene, this);
     stands.clear = (x, z) => {
@@ -1391,6 +1394,15 @@ export class View {
     const lg = new T.PlaneGeometry(POOL, POOL);
     lg.rotateX(-Math.PI / 2);
     this.lamps = this.inst(lg, pools(), 9000);
+    this.shock = new Shock(
+      this.scene,
+      this.posts,
+      this.lamps,
+      S.bare,
+      MAP,
+      (x, z, d, late) => this.outdoors.begin({ t: 'blown', x, y: z, d, late }),
+      () => this.putLamps(),
+    );
     this.lamps.renderOrder = 2;
     this.blaze = flames(FIRES);
     this.flames = this.inst(this.blaze.geometry, this.blaze.material, FIRES);
@@ -1752,6 +1764,7 @@ export class View {
       this.cataracts.build((x, z) => this.yAt(x, z), this.streams.soak);
     }
     this.terraces.build(S.buildings.values(), this);
+    this.penstocks.build((x, z) => this.yAt(x, z));
     if (this.rambles) this.rambles.dirty = true;
   }
   private banked = '';
@@ -2080,6 +2093,7 @@ export class View {
     this.posts.instanceMatrix.needsUpdate = true;
     this.lamps.instanceMatrix.needsUpdate = true;
     this.shopHours = -1;
+    this.shock?.hide();
     // Nobody leans a bicycle against a lamp post that was not there before.
     stands.recheck(S.buildings.keys());
   }
@@ -2091,6 +2105,8 @@ export class View {
     l.begin();
     for (let i = 0; i < this.posts.count; i++) {
       this.posts.getMatrixAt(i, this.m4);
+      // Knocked down: dark.
+      if (!this.m4.elements[5]) continue;
       this.v.set(0.075, HEAD, 0).applyMatrix4(this.m4);
       if (cuts.some((c) => Math.abs(cx(c.at) + 0.5 - this.v.x) + Math.abs(cy(c.at) + 0.5 - this.v.z) < DARK)) continue;
       l.put(this.v.x, this.v.y, this.v.z);
@@ -3493,6 +3509,7 @@ export class View {
           [
             lots && `Terrain acheté au passage, ${lots * COST.annex} €`,
             access.length && `Rue prolongée devant l’entrée, ${access.length * COST.street} €`,
+            gives(type, spot),
             reach && `${reach} bâtiment${reach > 1 ? 's' : ''} à portée`,
             ill.homes &&
               `${ill.homes} logement${ill.homes > 1 ? 's' : ''} gêné${ill.homes > 1 ? 's' : ''} : ${NUISANCE[type]!.how}`,
@@ -4866,7 +4883,12 @@ export class View {
       return;
     if (!k) ({ x, z, a } = this.feet(id, x, this.yRoad(x, z) + up, z, a));
     const big = Math.max(0.01, size) * this.larger * (k === 3 || k === 4 || k >= this.idle ? 1 : CARS),
-      y = this.yRoad(x, z) + up;
+      blow = k ? this.shock.lift(x, z) : null,
+      y = this.yRoad(x, z) + up + (blow?.up ?? 0);
+    if (blow) {
+      pitch += blow.pitch;
+      lean += blow.roll;
+    }
     if (!k) {
       const t = S.trips.get(id),
         look = this.clothes(id, !!(t?.w || t?.y), commutes(id, t));
@@ -4881,13 +4903,7 @@ export class View {
     const who = Math.abs(id),
       firm = k === 1 && isLorry(who) ? S.haulers.find((h) => h.id === haulerOf(who)) : undefined,
       yard = k === 1 && isTruck(who) ? (S.builders.find((f) => f.id === firmOfTruck(who)) ?? GUESTS) : undefined,
-      model = yard
-        ? bodyOfTruck(who)
-        : firm
-          ? bodyOf(who, firm.order)
-          : k === 1
-            ? vehicleOf(hash(who * 1.7 + 2))
-            : 'sedan',
+      model = yard ? bodyOfTruck(who) : firm ? bodyOf(who, firm.order) : 'sedan',
       still = k >= this.idle ? k - this.idle + 3 : 0,
       // Somebody in the saddle, or a machine that waits.
       ridden = !still && (k === 3 || k === 4);
@@ -4898,8 +4914,8 @@ export class View {
     if (k && k !== 3 && id >= 0 && !still) this.beam(x, y, z, a, big);
     // Cars follow the technology of the town they drive in, a few more with each generation.
     if (k === 1) {
-      if (own?.kind === 'volt') k = 5;
-      else if (model !== 'sedan') k = 5 + FLEET.indexOf(model);
+      if (near === 'volt') k = 5;
+      else if (near !== 'sedan') k = 5 + FLEET.indexOf(near);
     }
     this.m4.compose(
       this.v.set(x, y, z),
@@ -4916,7 +4932,7 @@ export class View {
           ? (HAUL_HUES[yard.hue] ?? '#e8b23a')
           : firm
             ? HAUL_HUES[firm.hue]
-            : (k > 5 && LIVERY[model]) || PAINT[Math.floor(hash(who + 5) * PAINT.length)],
+            : (own?.colour ?? PAINT[Math.floor(hash(who + 5) * PAINT.length)]),
       );
     if (k === 2) this.c.set('#fff');
     if (ridden) this.rider(id, k === 3 ? 'ride' : 'moto', x, y, z, a, pitch, lean);
@@ -5133,10 +5149,14 @@ export class View {
   carOf(who: number, x: number, z: number): { kind: VehicleKind | 'volt'; colour: string } {
     const q = S.owner[idx(Math.floor(x), Math.floor(z))],
       gen = q ? genOf(S.cities[q - 1]?.tech.done ?? []) : 0,
-      kind = gen > 1 && hash(who * 3.1) < (gen - 1) * 0.22 ? 'volt' : vehicleOf(hash(who * 1.7 + 2));
+      n = S.looks.get(who),
+      wear = n ? wearOf(n) : undefined,
+      own = vehicleOf(hash(who * 1.7 + 2), wear),
+      // The vans of the firms stay what they are.
+      kind = gen > 1 && !hueOf(own, 0, wear) && hash(who * 3.1) < (gen - 1) * 0.22 ? 'volt' : own;
     return {
       kind,
-      colour: (kind !== 'volt' && LIVERY[kind]) || PAINT[Math.floor(hash(who + 5) * PAINT.length)],
+      colour: (kind !== 'volt' && hueOf(kind, hash(who + 11), wear)) || PAINT[Math.floor(hash(who + 5) * PAINT.length)],
     };
   }
   /** Detailed vehicles for the nearest ones, taken back once they are gone. */
@@ -5719,6 +5739,7 @@ export class View {
     this.life.signs(signs);
   }
   outdoors!: Outdoors;
+  shock!: Shock;
   streets!: Streets;
   fair!: Fair;
   play!: Play;
@@ -5809,7 +5830,26 @@ export class View {
         for (const i of [0, 1]) put(f + (i ? 0.11 : -0.11), s, r.staff[i] ?? 9e6 + r.crew * 2 + i, kind, Math.PI);
         continue;
       }
-      for (let i = 0; i < 2; i++)
+      // A jammed crossing: one of them walks to the middle and takes over from the lights, the other calls it in.
+      const cross = kind === 'police' && q?.k === 'jam' && r.rest > 1.5 ? q.at : -1;
+      if (cross >= 0 && links(cross) > 2) {
+        const id = r.staff[0] ?? 9e6 + r.crew * 2,
+          axis = this.traffic.conduct(cross),
+          [x, z] = [cx(cross) + 0.5, cy(cross) + 0.5],
+          o = this.feet(id, x, this.yRoad(x, z) - 0.012, z, axis ? Math.PI / 2 : 0, 'conduct', 0);
+        this.body(
+          id,
+          kind,
+          o.x,
+          o.y,
+          o.z,
+          o.a,
+          1,
+          Math.hypot(o.x - x, o.z - z) > 0.05 ? undefined : (performance.now() / 2200) % 1 < 0.5 ? 'conduct' : 'beckon',
+          0,
+        );
+      }
+      for (let i = cross >= 0 ? 1 : 0; i < 2; i++)
         if (r.rest > 1 + i * 0.8)
           put(
             [0.36, 0.44][i],
@@ -6009,6 +6049,7 @@ export class View {
         this.countryside = v;
       }
       this.life.update(sec, uni.night.value);
+      this.shock.update(sec);
       // On the ground, the walls of the street around: nearer than ever, so with all their edges.
       const eye = this.pilot.on ? this.pilot.cam.position : this.target;
       this.relief.frame(this.whole(), eye.x, eye.z, this.pilot.on ? STREET : this.zoom);
@@ -6375,6 +6416,7 @@ export class View {
   }
   private readonly beacons: Beacons;
   private terraces!: Terraces;
+  private penstocks!: Penstocks;
   private mist!: Mist;
   labels: (HTMLElement | null)[] = [];
   names: (HTMLElement | null)[] = [];
@@ -6382,6 +6424,8 @@ export class View {
   readonly signs = new Map<number, HTMLElement>();
   /** Pins over the calls for help, by call. */
   readonly pins = new Map<number, HTMLElement>();
+  /** Marks of the town over ruins and full streets, see ui/marks.tsx. */
+  readonly marks = new Map<string, { e: HTMLElement; x: number; z: number }>();
   private placeTip() {
     const t = this.tipAt,
       e = this.tip;
@@ -6400,6 +6444,13 @@ export class View {
       this.v.set(x, this.yAt(x, z) + 0.9, z).project(this.cam);
       // Seen from very far, one would only see pins.
       const on = this.zoom < 90 && Math.abs(this.v.x) < 1.05 && Math.abs(this.v.y) < 1.05;
+      e.style.visibility = on ? 'visible' : 'hidden';
+      if (on)
+        e.style.transform = `translate(${((this.v.x + 1) / 2) * innerWidth}px, ${((1 - this.v.y) / 2) * innerHeight}px) translate(-50%, -100%)`;
+    }
+    for (const { e, x, z } of this.marks.values()) {
+      this.v.set(x, this.yAt(x, z) + 1.75, z).project(this.cam);
+      const on = this.zoom < 70 && Math.abs(this.v.x) < 1.05 && Math.abs(this.v.y) < 1.05;
       e.style.visibility = on ? 'visible' : 'hidden';
       if (on)
         e.style.transform = `translate(${((this.v.x + 1) / 2) * innerWidth}px, ${((1 - this.v.y) / 2) * innerHeight}px) translate(-50%, -100%)`;

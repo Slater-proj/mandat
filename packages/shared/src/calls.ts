@@ -9,7 +9,7 @@ export const HOUSES: Record<Service, BType[]> = {
   police: ['police'],
   health: ['hospital', 'clinic'],
   // Whoever feeds a network repairs it (see mains.ts); the town hall lends two hands to those who have no plant.
-  works: ['water', 'gasworks', 'biogas', 'gasplant', 'coal', 'hydro', 'solar', 'wind', 'fusion', 'hall'],
+  works: ['water', 'gasworks', 'biogas', 'gasplant', 'coal', 'hydro', 'mill', 'solar', 'wind', 'fusion', 'hall'],
 };
 /** Vehicles a house can have out at the same time. */
 export const UNITS_OF: Partial<Record<BType, number>> = {
@@ -23,6 +23,7 @@ export const UNITS_OF: Partial<Record<BType, number>> = {
   gasplant: 2,
   coal: 2,
   hydro: 1,
+  mill: 1,
   solar: 1,
   wind: 1,
   fusion: 2,

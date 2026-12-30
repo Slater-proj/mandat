@@ -36,6 +36,7 @@ export const PRACTICE: Partial<Record<BType, CraftId>> = {
   biogas: 'energy',
   gasplant: 'energy',
   hydro: 'energy',
+  mill: 'energy',
   fusion: 'energy',
   water: 'energy',
   clinic: 'care',

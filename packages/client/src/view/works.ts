@@ -89,6 +89,47 @@ export function network(k: Kit, type: string): boolean {
       for (const x of [-0.8, 0.8])
         k.box(x, 0.02, 0.45, 0.06, 0.55, 0.06, STEEL).box(x, 0.5, 0.45, 0.3, 0.02, 0.02, STEEL);
       break;
+    case 'mill': {
+      base(k, 0.96, LAWN);
+      // A stone house at the foot of the pipe: tall windows on the turbine, slates, a door wide enough for the wheel.
+      k.box(0, 0.02, 0, 0.6, 0.05, 0.44, '#9b978b')
+        .box(0, 0.07, 0, 0.56, 0.25, 0.4, '#cfc6b2')
+        .gable(0, 0.32, 0, 0.64, 0.16, 0.48, '#4d5862');
+      for (const s of [-1, 1]) {
+        for (const x of [-0.19, 0, 0.19]) {
+          if (s > 0 && !x) continue;
+          k.box(x, 0.12, s * 0.2, 0.085, 0.15, 0.008, '#efe8d8').box(
+            x,
+            0.127,
+            s * 0.204,
+            0.068,
+            0.136,
+            0.006,
+            GLASS,
+            0.5,
+          );
+          k.box(x, 0.127, s * 0.2085, 0.005, 0.136, 0.002, '#efe8d8').box(
+            x,
+            0.19,
+            s * 0.2085,
+            0.068,
+            0.005,
+            0.002,
+            '#efe8d8',
+          );
+        }
+        for (const x of [-0.275, 0.275]) k.box(x, 0.07, s * 0.195, 0.03, 0.25, 0.03, '#a9a190');
+      }
+      k.box(0, 0.07, 0.202, 0.13, 0.17, 0.008, '#efe8d8').box(0, 0.07, 0.206, 0.112, 0.156, 0.008, '#3f6f63');
+      k.box(0, 0.07, 0.211, 0.004, 0.156, 0.002, '#2f544b').lantern(0.11, 0.26, 0.11, 0.012);
+      // Where the water comes back out, the transformer, and its line.
+      k.box(-0.36, 0.02, -0.1, 0.16, 0.02, 0.12, '#5fb3d0', 0.12);
+      for (const s of [-1, 1]) k.box(-0.36, 0.02, -0.1 + s * 0.07, 0.17, 0.05, 0.02, '#a9a598');
+      k.box(0.38, 0.02, 0.3, 0.12, 0.1, 0.1, '#dfe3e2').box(0.38, 0.12, 0.3, 0.135, 0.01, 0.115, STEEL);
+      for (let i = 0; i < 4; i++) k.box(0.38, 0.045 + i * 0.016, 0.351, 0.07, 0.006, 0.003, STEEL);
+      k.cyl(0.38, 0.02, 0.18, 0.011, 0.008, 0.55, '#7a6248', 8).box(0.38, 0.52, 0.18, 0.008, 0.01, 0.16, '#7a6248');
+      break;
+    }
     case 'sewer':
       // Everything fits on a single plot: two settling tanks, filter beds and the pump house.
       base(k, 0.98, LAWN);

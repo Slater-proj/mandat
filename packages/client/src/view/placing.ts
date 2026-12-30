@@ -13,6 +13,8 @@ import {
   fallsOf,
   forecourt,
   harbourAt,
+  headIssue,
+  headrace,
   idx,
   inMap,
   isGreen,
@@ -148,6 +150,16 @@ export function verdict(t: BType, x: number, y: number): Verdict {
     if (!REMOTE.has(t)) return say('Doit toucher une route');
     if (!line) return say(`Doit toucher une route ou une ${d.water > 0 ? 'canalisation' : 'ligne électrique'}`);
   }
+  if (t === 'mill')
+    return say(
+      headIssue(
+        S.places,
+        S.h,
+        x,
+        y,
+        [...S.buildings.values()].filter((b) => b.type === t && b.st !== 2),
+      ),
+    );
   if (t === 'lookout') return say(outlookIssue(fallsOf(S.places, S.h), x, y, n));
   if (t === 'trail')
     return say(
@@ -161,6 +173,15 @@ export function verdict(t: BType, x: number, y: number): Verdict {
     if (trees < 12) return say('Il faut une vraie forêt à moins de 9 cases');
   }
   return say('');
+}
+/** What a plant would bring there, in an ordinary season. */
+export function gives(t: BType, at: number): string {
+  const d = BUILDINGS[t];
+  if (t === 'mill') {
+    const r = headrace(S.places, S.h, cx(at), cy(at));
+    return r ? `Chute de ${r.drop} m : environ ${r.mw} MW${r.lake ? ', même en été' : ', moins en été'}` : '';
+  }
+  return d.power > 0 ? `Jusqu’à ${d.power} MW` : d.water > 0 ? `Jusqu’à ${d.water} m³ d’eau` : '';
 }
 /** The street laid with the building so that it runs past its gate, without the cells that are one already. */
 export function lane(t: BType, x: number, y: number): number[] {

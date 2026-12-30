@@ -158,6 +158,8 @@ export const S = {
   speed: 1,
   h: u8(),
   tree: u8(),
+  /** Cells that have just lost their trees, and when, in seconds: read by shock.ts. */
+  bare: new Map<number, number>(),
   road: u8(),
   zone: u8(),
   /** Most floors allowed on each plot, 0 for the rules of the town; and what the land is worth, once asked for. */
@@ -749,6 +751,7 @@ function receive(m: ServerMsg) {
       for (let i = 0; i < m.cells.length; i += CELL) {
         const c = m.cells[i];
         S.h[c] = m.cells[i + 1];
+        if (S.tree[c] && !m.cells[i + 2] && S.bare.size < 400) S.bare.set(c, performance.now() / 1000);
         S.tree[c] = m.cells[i + 2];
         S.road[c] = m.cells[i + 3];
         S.zone[c] = m.cells[i + 4];

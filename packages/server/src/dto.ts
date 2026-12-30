@@ -73,10 +73,12 @@ import { goalProgress } from './sim/lives.ts';
 import { levelOf, officers, present } from './sim/marches.ts';
 import { pressDTO } from './sim/media.ts';
 import { helpFor } from './sim/meet.ts';
+import { tight } from './sim/narrow.ts';
 import { homeNeeds, needsDTO, needsLayer } from './sim/needs.ts';
 import { badNeighbour } from './sim/nuisance.ts';
 import { officeOf } from './sim/office.ts';
 import { parkingOf } from './sim/parking.ts';
+import { plantOf } from './sim/plants.ts';
 import { purseOf, purseOfAgent } from './sim/purse.ts';
 import { questDTO } from './sim/quest.ts';
 import { marked } from './sim/ranger.ts';
@@ -226,7 +228,7 @@ export const wildDTO = (w: World): WildDTO => ({
   dry: r(w.dry),
   snow: r(w.snowpack),
   ice: Math.round(w.ice * 100),
-  ruins: w.ruins.map(({ day: _, ...q }) => ({ ...q, w: r(q.w) })),
+  ruins: w.ruins.map(({ day, ...q }) => ({ ...q, w: r(q.w), age: w.day - day })),
   hamlets: w.hamlets.map(({ since: _, ...h }) => ({ ...h, city: w.owner[idx(h.x, h.y)] - 1 })),
   lore: loreDTO(w),
   heat: [...w.heat].flatMap(([i, h]) => [i, Math.max(1, Math.ceil(h))]),
@@ -537,6 +539,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
       tender: c.tender,
       files: c.files.map((f) => fileDTO(w, c, f)),
       projects: c.projects.map(projectDTO),
+      tight: tight(w, c),
       crises: c.crises.map((k) => crisisDTO(c, k)),
       deputy: { ...c.deputy, purse: plain(knack(w, c.deputy.agent), c.deputy.honesty < 30 && c.dirt > 20) },
       cooldowns: Object.fromEntries(
@@ -734,6 +737,7 @@ export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO
     shut: b.shut,
     tunable: isTunable(b.type) && !b.dead && !b.firm,
     output: b.out,
+    plant: b.dead || b.ready > w.tick ? null : plantOf(w, b),
     upkeep: r(runningCost(b, w.cities[b.city])),
     ext: b.ext,
     gen: b.gen,

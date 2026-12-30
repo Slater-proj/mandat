@@ -501,7 +501,7 @@ export interface UnitOrder {
   hq?: boolean;
 }
 /** What a fallen building leaves behind, until somebody clears it. */
-export interface Ruin extends RuinDTO {
+export interface Ruin extends Omit<RuinDTO, 'age'> {
   day: number;
 }
 export interface War {
@@ -1583,17 +1583,18 @@ export class World {
     b.owner = 0;
   }
   /** The building falls: everyone sees it go down, and its rubble stays. */
-  wreck(b: Building) {
+  wreck(b: Building, why = '') {
     this.fx.push({ k: 'collapse', x: b.x + b.n / 2, y: b.y + b.n / 2, r: b.n + b.lv * 0.4, id: b.id });
     if (this.units.size) buried(this, b);
     this.removeBuilding(b);
-    this.heap(b);
+    this.heap(b, false, why);
   }
   /** Leaves the rubble of a building on its plot. `cart`: lorries are already on their way for it. */
-  heap(b: Building, cart = false) {
+  heap(b: Building, cart = false, why = '') {
     // A lawn or a cabin leaves nothing worth clearing.
     if (isGreen(b.type) || b.type === 'cabin') return;
     const q: Ruin = { i: b.id, x: b.x, y: b.y, n: b.n, t: b.type, lv: b.lv, g: b.g, w: b.dead ? 25 : 0, day: this.day };
+    if (why) q.why = why;
     if (cart) q.cart = q.loads = loadsOf(q);
     this.ruins.push(q);
     for (const i of this.footprint(q.x, q.y, q.n)) this.rubble[i] = q.i;
@@ -1697,7 +1698,7 @@ export function linesDue(w: World): string {
 }
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 25,
+    v: 26,
     side: w.side,
     tick: w.tick,
     seed: w.seed,
@@ -1873,7 +1874,8 @@ export function deserialize(json: string): World {
   if (d.v === 22) migrate22(d);
   if (d.v === 23) migrate23(d);
   if (d.v === 24) migrate24(d);
-  if (d.v !== 25) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 25) migrate25(d);
+  if (d.v !== 26) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -2000,6 +2002,10 @@ function migrate24(d: Save) {
   if (d.opts?.people === Math.min(8000, Math.round((5000 * side * side) / 160 ** 2 / 100) * 100))
     d.opts.people = crowdFor(side);
   d.v = 25;
+}
+/** v25 to v26: ruins remember what brought the walls down. Those of before do not know. */
+function migrate25(d: Save) {
+  d.v = 26;
 }
 /** v23 to v24: limits of height street by street, and a zone for offices. */
 function migrate23(d: Save) {

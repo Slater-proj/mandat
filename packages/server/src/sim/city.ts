@@ -2,6 +2,7 @@
 
 import {
   ADULT,
+  type BType,
   BUILDINGS,
   CELLS,
   CYCLES,
@@ -10,7 +11,6 @@ import {
   DAYS_PER_YEAR,
   depth,
   evaded,
-  FUNDS,
   faultOf,
   idx,
   isGreen,
@@ -37,7 +37,6 @@ import {
   tradeOf,
 } from '@mandat/shared';
 import { airDaily, chill, paint, smogDaily } from './air.ts';
-import { light } from './atom.ts';
 import { fits, suits } from './careers.ts';
 import { affinity, lawCost, solace } from './charter.ts';
 import { canRise, talent } from './crafts.ts';
@@ -64,6 +63,7 @@ import { nuisanceDaily } from './nuisance.ts';
 import { served } from './orbit.ts';
 import { parkingDaily } from './parking.ts';
 import { befriend, household, isActive, makeAgent, mark, remember, removeAgent, setHome, setJob } from './people.ts';
+import { CALM, gasOf, gust, powerOf, raceOf, waterOf } from './plants.ts';
 import { knows } from './progress.ts';
 import { abyss, guarded, rescue } from './purse.ts';
 import { local, localCost, localFeel } from './quarters.ts';
@@ -105,10 +105,6 @@ interface Flow {
   has: number;
   used: number;
 }
-/** What a windmill yields right now, as a share of its rated power. */
-export const gust = (w: World) => 0.55 + w.weather.wind * 0.8;
-/** The same on an average day. */
-export const CALM = 0.85;
 /** What a broken pipe or cable nearby deprives a building of. Hospitals, fire stations and barracks have their own generator. */
 function cutOff(b: Building, l: Call[]): string {
   const d = BUILDINGS[b.type];
@@ -120,6 +116,8 @@ function cutOff(b: Building, l: Call[]): string {
   }
   return '';
 }
+/** Plants that may stand far from any street, and then need a line. */
+const LONE = new Set<BType>(['wind', 'solar', 'hydro', 'mill']);
 /** Categories that keep their lights on when there is not enough for all. */
 const VITAL = new Set<string>(['services', 'order', 'defense']);
 /**
@@ -148,31 +146,17 @@ export function utilities(w: World) {
     c.water = [0, 0];
     c.gas = [0, 0];
   }
-  const season = w.sky.season,
-    heat = w.weather.kind === 'heatwave';
+  const heat = w.weather.kind === 'heatwave';
   for (const b of w.buildings.values()) {
     b.road = w.access(b);
     if (off(b)) continue;
-    const d = BUILDINGS[b.type],
-      yields = (modeOf(b).effect ?? 1) * (d.jobs[0] ? FUNDS[b.fund].effect : 1) * vigour(b);
-    if (d.gas > 0) {
-      add(b, 'gas', d.gas * yields);
-      w.cities[b.city].gas[0] += d.gas * yields;
+    const g = gasOf(b),
+      p = BUILDINGS[b.type].gas < 0 ? 0 : powerOf(w, b);
+    if (g > 0) {
+      add(b, 'gas', g);
+      w.cities[b.city].gas[0] += g;
     }
-    if (d.power > 0 && !d.gas) {
-      const p =
-        d.power *
-        yields *
-        (b.type === 'wind'
-          ? gust(w)
-          : b.type === 'solar'
-            ? [0.6, 0.95, 1.15, 0.85][season] * light(w)
-            : b.type === 'hydro'
-              ? 0.7 + w.wet / 125
-              : 1) *
-        ((b.type === 'wind' || b.type === 'solar') && knows(w.cities[b.city], 'storage') ? 1.3 : 1) *
-        (knows(w.cities[b.city], 'grid') ? 1.25 : 1) *
-        (1 + 0.06 * depth(w.cities[b.city].tech.done, 'energy'));
+    if (p > 0) {
       add(b, 'power', p);
       w.cities[b.city].power[0] += p;
     }
@@ -205,7 +189,7 @@ export function utilities(w: World) {
     }
     n.used -= d.gas;
     if (d.power > 0) {
-      const p = d.power * FUNDS[b.fund].effect * vigour(b) * (knows(c, 'grid') ? 1.25 : 1);
+      const p = powerOf(w, b);
       add(b, 'power', p);
       c.power[0] += p;
     }
@@ -222,12 +206,7 @@ export function utilities(w: World) {
       continue;
     }
     n.used += need;
-    const q =
-      d.water *
-      (modeOf(b).effect ?? 1) *
-      FUNDS[b.fund].effect *
-      vigour(b) *
-      (knows(w.cities[b.city], 'pipes') ? 1.2 : 1);
+    const q = waterOf(w, b);
     add(b, 'water', q);
     w.cities[b.city].water[0] += q;
   }
@@ -248,8 +227,8 @@ export function utilities(w: World) {
     else if (b.type === 'rig' && b.road < 0) why = 'Aucun port en service';
     else if (b.road < 0 && !remote(b)) why = 'Aucune route';
     else if (starved.has(b.id)) why = starved.get(b.id)!;
-    else if ((b.type === 'wind' || b.type === 'solar' || b.type === 'hydro') && !w.grid.tap(b, 'power'))
-      why = 'Aucune ligne électrique';
+    else if (b.type === 'mill' && !raceOf(w, b)) why = 'Le ruisseau ne passe plus ici';
+    else if (LONE.has(b.type) && !w.grid.tap(b, 'power')) why = 'Aucune ligne électrique';
     else if (d.water > 0) why = w.grid.tap(b, 'water') ? '' : 'Aucune canalisation';
     else {
       const power = at(b, 'power'),

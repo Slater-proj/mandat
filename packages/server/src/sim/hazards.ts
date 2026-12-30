@@ -79,7 +79,7 @@ export function collapse(w: World, b: Building, why: string, loud = true): { hur
   }
   // Struck by the sky, the water or the ground, a public building is rebuilt with the help of the whole country.
   if (NATURAL.test(why)) claim(w.cities[b.city], b);
-  w.wreck(b);
+  w.wreck(b, why);
   // Somebody has to be pulled out. The call is for the street: the building is no longer there to answer.
   if (under) call(w, w.cities[b.city], 'trapped', { i: b.road, who: under });
   if (hurt > 1 && under) call(w, w.cities[b.city], 'malaise', { i: b.road, who: under });

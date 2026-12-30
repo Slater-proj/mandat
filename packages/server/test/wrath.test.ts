@@ -118,6 +118,8 @@ describe('grandes catastrophes', () => {
     expect(w.of(c.id, 'hall')).toHaveLength(1);
     sound(w);
     same(serialize(deserialize(serialize(w))), serialize(w));
+    // Mayors of their own again: an election may fall within these days.
+    for (const o of w.cities) o.player = 0;
     run(w, 5);
     sound(w);
   });
@@ -151,6 +153,8 @@ describe('grandes catastrophes', () => {
   it('une météorite reste très rare, et ne tombe jamais sur une région toute neuve', () => {
     const w = deserialize(town);
     w.opts.wrath = 1;
+    // The sky on its own: whatever this town has just been through has no say.
+    w.opts.drama = 0;
     let rocks = 0,
       all = 0;
     for (let d = 0; d < 24 * 400; d++) {

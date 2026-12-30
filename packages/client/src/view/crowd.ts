@@ -58,6 +58,8 @@ const DO = {
   aim: [['idle+aim'], ['idleF+aim'], 4],
   hurl: [['idle+hurl'], ['idleF+hurl'], 4],
   guard: [['idle+guard'], ['idleF+guard'], 4],
+  conduct: [['idle+conduct'], ['idleF+conduct'], 4],
+  beckon: [['idle+beckon'], ['idleF+beckon'], 4],
   nurse: [['idle+nurse'], ['idleF+nurse'], 4],
   film: [['idle+film'], ['idleF+film'], 4],
   strum: [['idle+strum'], ['idleF+strum'], 2],
@@ -194,6 +196,20 @@ const BENDS: Record<string, Bend> = {
     R_Thigh: [-0.25, -0.3],
     L_Calf: [0.9],
     R_Calf: [0.5],
+  },
+  // An officer in the middle of a crossing: both arms out, those in front and behind wait.
+  conduct: {
+    Spine: [-0.04],
+    L_UpperArm: [0, 0, 1.3],
+    R_UpperArm: [0, 0, -1.3],
+  },
+  // One arm still out, the other calls the queue on.
+  beckon: {
+    Spine: [-0.02],
+    Neck: [0, 0.5],
+    L_UpperArm: [0, 0, 1.2],
+    L_Forearm: [0, 0, 1.5],
+    R_UpperArm: [0, 0, -1.3],
   },
   // On one knee beside somebody on the ground.
   nurse: {

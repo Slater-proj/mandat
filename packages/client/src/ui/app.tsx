@@ -67,6 +67,7 @@ import { Headline } from './headline.tsx';
 import { BICO } from './icons.ts';
 import { LAYERS, LayerButton } from './layers.tsx';
 import { Login } from './lobby.tsx';
+import { Marks } from './marks.tsx';
 import { Arrival, MainMenu, setMenu } from './menu.tsx';
 import { type Find, Finder, Nav } from './nav.tsx';
 import { Info, NewsList, net, Panels } from './panels.tsx';
@@ -1036,6 +1037,7 @@ export function App({ view }: { view: View }) {
     <div class={`hud ${S.panel || S.agent || S.building || S.street >= 0 ? 'has-sheet' : ''}`}>
       <Labels view={view} />
       <Pins view={view} />
+      <Marks view={view} />
       <Top view={view} />
       <Nav find={() => setFinding(true)}>
         <LayerButton />

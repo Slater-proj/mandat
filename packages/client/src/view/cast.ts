@@ -261,7 +261,8 @@ export function roster(kind: Kind, woman?: boolean): string[] {
   return (own.length ? own : l).map((c) => c.id);
 }
 /** Turns added to a captured movement, bone by bone, in radians: about the axis of the shoulders, then of the body. */
-export type Bend = Record<string, [number, number?]>;
+/** Turns of a joint: forwards or back, around itself, then out to the side. */
+export type Bend = Record<string, [number, number?, number?]>;
 /**
  * Matrices of every bone at a moment of a movement, three lines of four numbers each, in centimetres. A `bend` makes
  * another attitude of it; the feet stay where they were, so that whoever bends their knees goes down.
@@ -292,8 +293,8 @@ export function freeze(look: Look, c: Clip, t: number, out: Float32Array, bend?:
             .add(p[u]);
           q[b].premultiply(q[u]);
         }
-        const [x, y = 0] = more?.[m.bones[b].replace('Bip01_', '')] ?? [0];
-        if (x || y) q[b].premultiply(Q.setFromEuler(EU.set(x, y, 0)));
+        const [x, y = 0, z = 0] = more?.[m.bones[b].replace('Bip01_', '')] ?? [0];
+        if (x || y || z) q[b].premultiply(Q.setFromEuler(EU.set(x, y, z)));
       }
     };
   solve();

@@ -14,6 +14,7 @@ import {
   cy,
   DAYS_PER_YEAR,
   fallsOf,
+  headrace,
   idx,
   inMap,
   isCarPark,
@@ -39,7 +40,6 @@ import {
 import { forge } from './atom.ts';
 import { beachOf } from './beach.ts';
 import { foreman } from './builders.ts';
-import { CALM, gust } from './city.ts';
 import { annex, apply, siteIssue } from './commands.ts';
 import { lockOf, priceHere, study } from './crafts.ts';
 import { RAID, raid } from './crime.ts';
@@ -58,6 +58,7 @@ import { cellsOf, type Deposit, veinUnder } from './minerals.ts';
 import { crave } from './needs.ts';
 import { missionIssue, orbitPlan } from './orbit.ts';
 import { hunted } from './parking.ts';
+import { CALM, gust } from './plants.ts';
 import { grantFor, knows } from './progress.ts';
 import { guarded, purseOf } from './purse.ts';
 import { tend } from './ranger.ts';
@@ -244,7 +245,13 @@ export function govern(w: World, c: City, plan: Plan) {
       plant = c.pop > 170 && !lockOf(w, c, big) && none && net(c) > BUILDINGS[big].cost / (mills < MILLS ? 30 : 90);
     if (plant && ((r.chance(0.5) && place(w, c, 'hydro', later)) || place(w, c, big, later))) {
       /* On its way. */
-    } else if ((dark || c.pop <= 170) && !place(w, c, 'wind', plan) && none && supply < c.power[1] * 1.1)
+    } else if (
+      (dark || c.pop <= 170) &&
+      !place(w, c, 'mill', plan) &&
+      !place(w, c, 'wind', plan) &&
+      none &&
+      supply < c.power[1] * 1.1
+    )
       place(w, c, 'wind', { ...plan, later: true });
   }
   // A poor town pays for its pump day after day, before anything else: without it, nothing gets built.
@@ -1058,6 +1065,33 @@ function makeRoom(w: World, c: City, t: BType, plan: { reserve: number; later?: 
   if (!apply(w, c, { k: 'bulldoze', only: 'building', x0: x, y0: y, x1: x, y1: y }).ok) return false;
   return apply(w, c, { k: 'build', type: t, x, y, plan: plan.later }).ok;
 }
+/** Megawatts from which a fall beats a windmill. */
+const WORTH = 40;
+/** The best fall of its own land next to a street, or -1. */
+function fallFor(w: World, c: City): number {
+  const seen = new Set<number>(),
+    kept = staked(w, c);
+  let best = WORTH - 1,
+    at = -1;
+  for (const p of w.places) {
+    if (!p.line) continue;
+    for (let k = 0; k + 1 < p.line.length; k += 2)
+      for (let b = -1; b <= 1; b++)
+        for (let a = -1; a <= 1; a++) {
+          const [x, y] = [Math.round(p.line[k]) + a, Math.round(p.line[k + 1]) + b];
+          if (!inMap(x, y)) continue;
+          const i = idx(x, y);
+          if (seen.has(i)) continue;
+          seen.add(i);
+          if (w.owner[i] !== c.id + 1 || kept.has(i) || w.at[i] || w.road[i] || w.rail[i] || w.wall[i] || w.isWater(i))
+            continue;
+          if (taken(w.span[i]) || w.roadBeside(x, y, 1) < 0) continue;
+          const mw = headrace(w.places, w.height, x, y)?.mw ?? 0;
+          if (mw > best && !siteIssue(w, c, 'mill', x, y)) [best, at] = [mw, i];
+        }
+  }
+  return at;
+}
 export function place(w: World, c: City, t: BType, plan: { reserve: number; later?: boolean }): boolean {
   const d = BUILDINGS[t];
   if (lockOf(w, c, t)) return false;
@@ -1071,6 +1105,10 @@ export function place(w: World, c: City, t: BType, plan: { reserve: number; late
         .filter(([, far]) => far < 60)
         .sort((a, b) => a[1] - b[1]);
     for (const [v] of l.slice(0, 3)) if (outskirts(w, c, t, plan, v)) return true;
+  }
+  if (t === 'mill') {
+    const at = fallFor(w, c);
+    return at >= 0 && apply(w, c, { k: 'build', type: t, x: cx(at), y: cy(at), plan: plan.later }).ok;
   }
   if (d.size > 2 && !isGreen(t)) {
     if (outskirts(w, c, t, plan)) return true;

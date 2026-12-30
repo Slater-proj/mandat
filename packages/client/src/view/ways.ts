@@ -250,10 +250,13 @@ export class Ways {
         }
     return best;
   }
-  /** Opens the ground over the beds of the streams as well. */
-  gape(beds: Uint8Array) {
+  /** Beds of the streams as they were last dug: new streets must not close the ground over them. */
+  private beds: Uint8Array | null = null;
+  /** Opens the ground over the slopes of tunnels, and over the beds of the streams. */
+  gape(beds = this.beds) {
+    this.beds = beds;
     const d = this.open.image.data as Uint8Array;
-    for (let i = 0; i < d.length; i++) d[i] = Math.max(this.pit[i], beds[i]);
+    for (let i = 0; i < d.length; i++) d[i] = Math.max(this.pit[i], beds?.[i] ?? 0);
     this.open.needsUpdate = true;
   }
   /** What wheels run on: beds, tarmac, ballast. */
@@ -314,7 +317,7 @@ export class Ways {
     const laid = new Set<string>();
     for (const l of lines) if (l.k === 'tram') this.steel(l.p, 0, cellsLong(l.p), rails, [-TRACK, TRACK], 0.03, laid);
     const ready: [T.Mesh, T.BufferGeometry][] = [];
-    (this.open.image.data as Uint8Array).set(this.pit);
+    this.gape();
     this.open.needsUpdate = true;
     for (const [m, q] of [
       [this.base, base],

@@ -67,6 +67,7 @@ export type BType =
   | 'biogas'
   | 'gasplant'
   | 'hydro'
+  | 'mill'
   | 'sewer'
   | 'station'
   | 'intl'
@@ -517,6 +518,12 @@ export const BUILDINGS: Record<BType, BDef> = {
     shore: true,
     edu: 1,
     desc: '260 MW propres. Produit plus après la pluie, moins en pleine sécheresse. Au bord de l’eau.',
+  }),
+  mill: b('Petite centrale hydraulique', 'energy', 1, 4200, 30, [1], {
+    power: 45,
+    water: 0,
+    edu: 1,
+    desc: 'Capte un ruisseau en amont et le fait descendre dans un tuyau : plus la chute est haute et le débit fort, plus elle produit. Au bord d’un torrent ou d’une cascade.',
   }),
   sewer: b('Station d’épuration', 'services', 2, 5600, 85, [5], {
     power: -5,
@@ -1345,7 +1352,18 @@ export const GRANTS: Partial<Record<BType, number>> = {
   intl: 0.35,
 };
 /** Works that may stand far from any street, at the end of a line or of a pipe. */
-export const REMOTE = new Set<BType>(['wind', 'solar', 'water', 'hydro', 'nest', 'turret', 'pulse', 'sam', 'radar']);
+export const REMOTE = new Set<BType>([
+  'wind',
+  'solar',
+  'water',
+  'hydro',
+  'mill',
+  'nest',
+  'turret',
+  'pulse',
+  'sam',
+  'radar',
+]);
 /** Steepest ground a site can be levelled on, in steps of height: big works start with big earthworks. */
 export const slopeMax = (size: number) => (size > 4 ? 6 : size > 2 ? 4 : 2);
 /** Price of a building for a city that already owns `owned` of them. */

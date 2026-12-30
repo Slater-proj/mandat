@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { PAINT, still, stillOf } from '../src/view/fleet.ts';
 import { MOODS, moodOf, washOf } from '../src/view/moods.ts';
 
+const STILLS = ['sedan', 'hatch', 'suv', 'sport', 'city', 'estate', 'mpv', 'grand'] as const;
 describe('couleurs des quartiers', () => {
   it('chaque style a plusieurs gammes, faites de vraies couleurs', () => {
     expect(MOODS.length).toBe(STYLES.length);
@@ -44,7 +45,7 @@ describe('couleurs des quartiers', () => {
 });
 describe('voitures à l’arrêt', () => {
   it('sont celles des routes : quatre roues au sol, des vitres, une peinture', () => {
-    for (const k of ['sedan', 'hatch', 'suv', 'sport', 'lorry'] as const) {
+    for (const k of [...STILLS, 'lorry'] as const) {
       const l = still(k),
         y = l.flatMap((t) => t.v.map((v) => v[1]));
       expect(Math.min(...y)).toBeCloseTo(0, 2);
@@ -53,7 +54,7 @@ describe('voitures à l’arrêt', () => {
       // There may be hundreds of them in a town.
       if (k !== 'lorry') expect(l.length).toBeLessThan(1400);
     }
-    expect(new Set(Array.from({ length: 100 }, (_, i) => stillOf(i / 100))).size).toBe(4);
+    expect(new Set(Array.from({ length: 100 }, (_, i) => stillOf(i / 100))).size).toBe(STILLS.length);
     expect(new Set(PAINT).size).toBeGreaterThan(12);
   });
 });

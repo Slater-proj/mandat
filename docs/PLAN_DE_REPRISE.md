@@ -200,14 +200,14 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 2 | Trop de voitures | Voiture sortie dès 126 m ; achat par personne, jamais par foyer | 🟡 une voiture par foyer sauf couple aisé qui travaille, marche et vélo d'abord : environ 40 % de trajets en voiture en moins. Reste : véhicules d'entreprise par métier, trottinettes | 5 |
 | 3 | Véhicules à gyrophare invisibles | Une équipe qui repart d'un endroit encombré n'était plus dessinée (cause probable, pas revue à l'écran) | 🟡 | 2 |
 | 4 | Gyrophares prioritaires | Existe aux carrefours, échoue dans un bouchon ; les rondes roulaient sirène allumée | 🟡 sirène réservée aux urgences. Reste : se ranger franchement | 5 |
-| 5 | La police règle la circulation si c'est coincé | Une patrouille vient, mais reste sur le trottoir à prendre des notes | ⬜ un agent au milieu du carrefour | 5 |
-| 6 | Voir quand un axe est trop petit | Le calque existe, rien ne le signale | ⬜ | 5 |
+| 5 | La police règle la circulation si c'est coincé | Une patrouille vient, mais reste sur le trottoir à prendre des notes | ✅ un agent descend de la patrouille, va au milieu du carrefour, bras tendus, et décide quelle rue passe : la file la plus longue d'abord, à la place des feux | 5 |
+| 6 | Voir quand un axe est trop petit | Le calque existe, rien ne le signale | ✅ les trois axes les plus saturés sont marqués sur la carte avec leur charge, la fiche de la rue dit quoi faire et propose de l'élargir, le journal prévient une fois tous les 12 jours | 5 |
 | 7 | Véhicules qui coupent vers le parking (centre spatial) | L'entrée ne connaît que le portail et les places, pas l'allée dessinée | ⬜ | 2 |
-| 8 | Accélérations peu naturelles | 0 à 55 km/h en 0,4 s | 🟡 1,5 s ; freinage adouci. Reste : distances de freinage réelles | 4 |
+| 8 | Accélérations peu naturelles | 0 à 55 km/h en 0,4 s | ✅ freinage étalé dès l’entrée de la rue, accélération qui faiblit avec la vitesse, camions et bus plus lents ; la caisse plonge, se cabre et penche sur ses ressorts (`sway.ts`) | 4 |
 | 9 | Roues qui tournent à l'arrêt, voitures garées qui disparaissent | La voiture et le vélo d'une même personne partageaient un seul modèle | ✅ | - |
 | 10 | Casques de vélo abandonnés | Le casque restait affiché sans conducteur | ✅ | - |
 | 11 | Taille des vélos | Vérifiée : 1,76 m de long, juste pour un habitant de 1,75 m | ✅ rien à changer | - |
-| 12 | Voitures toutes ressemblantes | 8 carrosseries, dont 3 font 73 % du parc ; choix au hasard | ⬜ break, citadine, monospace, pick-up, sportive, selon revenu, famille et métier | 2 |
+| 12 | Voitures toutes ressemblantes | 8 carrosseries, dont 3 font 73 % du parc ; choix au hasard | ✅ citadine, break, monospace, grande berline et ancienne en plus ; aucun modèle au-dessus de 17 % ; choix selon revenu, âge et métier. La taille de la famille ne compte pas encore | 2 |
 | 13 | Routes bizarres des villes voisines | Grille fixe trop serrée, voies d'accès tracées sans règle, avenues qui s'arrêtent en pleine rue | ⬜ | 6 |
 
 ### Habitants
@@ -233,17 +233,17 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 27 | Inondation sans dégât, et les autres catastrophes | La crue s'arrêtait exprès à 2 points de vie. Tornade, ouragan et incendie détruisaient déjà | 🟡 une maison cède après plusieurs jours sous l'eau, une tempête peut abattre un bâtiment délabré. Reste : la crue touche encore peu de maisons | 6 |
 | 28 | Secours, curieux, hôpitaux chargés, aide des voisins | Secours pour les feux et accidents seulement | 🟡 appels pour les ensevelis. Reste : curieux, hôpital saturé, aide des villes | 5 |
 | 29 | Notification en haut de l'écran | Une ligne discrète, cachée dès qu'un panneau est ouvert | ✅ bandeau de 12 secondes, avec « Voir » | - |
-| 30 | Notification sur le bâtiment détruit | N'existe pas | ⬜ | 3 |
+| 30 | Notification sur le bâtiment détruit | N'existe pas | ✅ un repère rouge sur chaque ruine de moins de trois jours, avec la cause (crue, tempête, combats…). La cause est sauvegardée | 3 |
 | 31 | Élections en ×16 | Rien ne ralentissait : un jour dure 6 à 90 secondes | ✅ retour en ×1 la veille d'un vote, et pour une catastrophe ou une guerre chez soi, avec « Reprendre ×16 » | - |
 
 ### Ville, énergie, nature
 | N° | Remarque | Cause trouvée | État | Phase |
 |---|---|---|---|---|
 | 32 | Obligé de commencer par des éoliennes | Charbon, solaire et gaz verrouillés par les savoirs | ✅ charbon, solaire et terminal gazier dès le départ. Reste une centrale à biomasse, à créer | 6 |
-| 33 | Quantités et zones d'action des centrales | Calculées, mais la production de chaque centrale n'est jamais envoyée | ⬜ | 4 |
+| 33 | Quantités et zones d'action des centrales | Calculées, mais la production de chaque centrale n'est jamais envoyée | ✅ la fiche de chaque centrale, pompe ou terminal dit ce qu'elle produit maintenant, ce que son réseau demande et ce qui reste ; le réseau se montre sur la carte ; le chiffre attendu s'affiche avant de poser | 4 |
 | 34 | Filtres peu visibles, sans couleurs propres | 9 services partageaient le même vert ; fermer la fenêtre coupait le calque | ✅ 25 calques avec chacun sa couleur, son icône, une échelle et une phrase ; le calque reste allumé fenêtre fermée, avec une petite fiche « il manque… » | - |
 | 35 | Éoliennes sans nuisance | Oubliées dans la table des nuisances et du bruit | ✅ bruit selon le vent, gêne à 5 cases. Reste : animaux | - |
-| 36 | Barrages sur ruisseaux et cascades | Le barrage exige un bord de lac ou de rivière large | ⬜ | 4 |
+| 36 | Barrages sur ruisseaux et cascades | Le barrage exige un bord de lac ou de rivière large | ✅ petite centrale hydraulique : captage en amont, conduite le long de la pente, puissance = débit × hauteur de chute. 160 à 530 sites par carte. Moins de courant en été, sauf si un lac la nourrit | 4 |
 | 37 | Villes qui stagnent, espaces vides | Plafond de 3 000 habitants pour toute la région, atteint en 6 à 8 ans : tout s'arrête ; la moindre coupure de courant gèle aussi la ville | ✅ plafond de 20 000 habitants, réglé sur la taille de la carte (voir n° 53) ; une petite pénurie ralentit les chantiers sans tout figer ; les maires paient l’eau et le courant avant le reste ; l’administration ne coûte plus au carré de la population. Reste : les villages et champs vides autour | 6 |
 | 38 | Remplacer des maisons par des immeubles, expulsions | Un bâtiment grandit seul, mais ne remplace jamais ses voisins | ✅ outil « Densifier » (Zones), promoteurs sur dossier, maires voisins. Essayé dans un vrai navigateur. Reste : surligner les maisons visées et pas seulement le sol, et le même geste depuis la fiche d’une maison | 6 |
 | 39 | Bureaux | Pas de zone : seulement le dernier niveau du commerce | ✅ quatrième zone « Bureaux », trois tailles, métiers de diplômés, demande propre dès 150 habitants ; les maires voisins en tracent aussi | - |
@@ -270,17 +270,17 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 52 | Choisir le nombre d'étages en posant une zone (comme Citystate Metropolis) | La densité dépend seulement de la valeur du terrain | ✅ choix « Étages au plus » (2 à 40) avec la zone, avant ou après construction ; l’étiquette dit combien le sol peut porter ; une tour s’agrandit par le haut quand la valeur monte | - |
 | 53 | Plafond d'habitants très haut, la région ne cesse jamais de grandir | 5 000 à 160 cases, 8 000 au plus | ✅ 20 000 à 160 cases, 33 800 à 208, 51 200 à 256, 60 000 au plus ; mémoire mesurée à 13 000 habitants (360 Mo). Reste au n° 46 : tenir le ×16 au-delà de 20 000 | 6 |
 | 54 | Météorite rare, qui change le relief | Le cratère de la bombe existait, aucune météorite | ✅ environ une fois en 30 ans, vue 4 jours à l’avance : cercle rouge, évacuation, abri, fusée pour la dévier. Cratère définitif avec son lac, routes et maisons englouties, incendies, poussière dans le ciel, gisement de fer. Aussi en mode dieu et par la console (`event 1 meteorite`) | - |
-| 55 | Une bonne physique partout | Prises en main et fusées oui ; bâtiments, débris et véhicules de la ville en partie | ⬜ | 4 |
+| 55 | Une bonne physique partout | Prises en main et fusées oui ; bâtiments, débris et véhicules de la ville en partie | 🟡 onde de choc : arbres et lampadaires couchés vers l’extérieur, voitures soulevées (`shock.ts`) ; suspension. Reste : débris emportés par les crues, voitures détruites par une bombe | 4 |
 | 56 | Une ville peut mourir (gestion, guerre, catastrophe), la région continue | Chute et renaissance existent (`ages.ts`) | 🟡 vérifié : une ville ruinée exprès tombe à 24–300 habitants selon la graine pendant que la région monte à 9 000–11 500. La disparition complète n'a pas été vue dans ces essais | 6 |
 | 57 | Image aussi belle que Citystate Metropolis | Trois niveaux de qualité | ⬜ lumière, matières, densité des centres | 1 et 2 |
 | 58 | Démolition à l'explosif, avec animation et curieux | `crumble.ts` anime déjà les effondrements | ⬜ | 5 |
 | 59 | Parkings des commerces et loisirs à la taille de la clientèle | Nombre de places fixe par modèle | ⬜ | 2 |
 | 60 | Passer un bâtiment ou une zone à l'étape supérieure à la main, bureaux et commerces compris | « Densifier » pour les maisons | ✅ bouton « Passer à l’étape supérieure » sur la fiche du bâtiment, et outil « Densifier » sur toute une zone, commerces, ateliers et bureaux compris | - |
-| 61 | Véhicules d'entreprise selon le métier, trottinettes | Camions seulement | ⬜ | 5 |
+| 61 | Véhicules d'entreprise selon le métier, trottinettes | Camions seulement | 🟡 fourgons d’artisans et de livraison aux couleurs de l’entreprise. Reste : trottinettes | 5 |
 | 62 | Camions qui livrent les ressources aux centrales | Usines seulement | ⬜ | 5 |
 | 63 | Animaux dérangés par les éoliennes | Bruit et gêne pour les habitants | ⬜ | 6 |
 | 64 | Matériaux nouveaux avec les savoirs, régression possible après une guerre | Savoirs et chute d'âge existent | ⬜ rendre visible | 7 |
-| 65 | Au retour en ×1, savoir pourquoi le temps a ralenti | Bandeau | ⬜ expliquer l'enjeu et le choix | 3 |
+| 65 | Au retour en ×1, savoir pourquoi le temps a ralenti | Bandeau | ✅ le bandeau dit pourquoi le temps a ralenti, ce qui se joue, et ouvre directement le bon panneau | 3 |
 | 66 | Première prison jamais payée, commissariat détruit non rebâti | Un maire voisin payait un cinéma pendant que la ville se vidait | ✅ le premier commissariat et la première prison passent avant les loisirs et sont payés avec l'eau et le courant | - |
 | 67 | Pinceau de terrain lent sur un ordinateur lent | Un coup par image dessinée | ✅ calé sur le temps réel | - |
 
