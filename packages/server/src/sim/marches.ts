@@ -18,6 +18,8 @@ import {
   MARCH_AT,
   MARCH_CHOICES,
   type MarchAnswer,
+  type NeedId,
+  NOTICE,
   PROMISES,
   SLOGANS,
   STAND,
@@ -87,6 +89,8 @@ const grief = (w: World, c: City, a: Agent, k: string) =>
     ? 1 + (100 - a.trust) * 0.2
     : personal(w, c, a, k) * (1.2 - a.trust / 70) + align(a, PROMISES[k].vec) * 0.05 - 5;
 
+/** Causes that only grow out of a need of daily life. */
+const ASKED: Record<string, NeedId> = { culture: 'fun', transport: 'move' };
 /** Once a day, late at night: is there something worth a march tomorrow? */
 export function marchesDaily(w: World, c: City) {
   if (c.pop < 110 || (c.cool.march ?? 0) > w.day || c.policies.includes('martial') || of(w, c) || c.stoppage) return;
@@ -101,6 +105,10 @@ export function marchesDaily(w: World, c: City) {
     most = 0;
   for (const k of Object.keys(PROMISES)) {
     if (KEPT[k](c)) continue;
+    // Nobody marches for what the town has not begun to ask for: a village does not take to the streets for a bowling alley.
+    const need = ASKED[k],
+      since = need && c.needs.since[need];
+    if (need && (since === undefined || w.day - since < NOTICE)) continue;
     const n = some.filter((a) => grief(w, c, a, k) > 0).length;
     if (n > most) [best, most] = [k, n];
   }

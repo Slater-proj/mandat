@@ -178,7 +178,8 @@ function decks(k: Pen, from: number, side: number, low = 0.12): Deck[] {
       z = (k.trees[i] - at.x) * S + (k.trees[i + 2] - at.z) * C;
     for (const t of out) if (k.trees[i + 1] > t.y - 0.05) fill(t, x - 0.07, x + 0.07, z - 0.07, z + 0.07);
   }
-  return out;
+  // A roof with another floor on it is no roof.
+  return out.filter((t) => t.busy.reduce((n, v) => n + v, 0) < t.busy.length * 0.7);
 }
 /** Marks a rectangle of a roof as taken. */
 function fill(t: Deck, x0: number, x1: number, z0: number, z1: number) {

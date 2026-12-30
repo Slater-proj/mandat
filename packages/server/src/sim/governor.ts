@@ -14,6 +14,7 @@ import {
   cy,
   DAYS_PER_YEAR,
   fallsOf,
+  filled,
   headrace,
   idx,
   inMap,
@@ -135,18 +136,18 @@ function comforts(w: World, c: City, plan: Plan) {
       ['nursery', P > 130 ? 0.8 + P / 900 : 0],
       ['library', P > 150 ? 0.8 + P / 900 : 0],
       ['cemetery', P > 180 ? 0.9 + p.tradition / 300 : 0],
-      ['stadium', P > 240 ? 0.6 + P / 1400 : 0],
-      ['pool', P > 280 ? 0.8 + P / 1600 : 0],
+      ['stadium', filled('stadium', P) ? 0.6 + P / 1400 : 0],
+      ['pool', filled('pool', P) ? 0.8 + P / 1600 : 0],
       ['pitch', P > 170 ? 0.7 + P / 900 : 0],
-      ['gym', P > 230 ? 0.7 + P / 1300 : 0],
-      ['cinema', P > 260 ? 0.8 + P / 1500 : 0],
-      ['bowling', P > 340 ? 0.7 + P / 1800 : 0],
-      ['arcade', P > 400 ? 0.7 + P / 1900 : 0],
-      ['range', P > 460 ? 0.6 + p.security / 220 : 0],
-      ['mall', P > 560 ? 0.7 + P / 2400 - p.eco / 300 : 0],
-      ['museum', P > 380 ? 1 : 0],
-      ['zoo', P > 520 ? 1 + p.eco / 400 : 0],
-      ['fair', P > 620 ? 1 : 0],
+      ['gym', filled('gym', P) ? 0.7 + P / 1300 : 0],
+      ['cinema', filled('cinema', P) ? 0.8 + P / 1500 : 0],
+      ['bowling', filled('bowling', P) ? 0.7 + P / 1800 : 0],
+      ['arcade', filled('arcade', P) ? 0.7 + P / 1900 : 0],
+      ['range', filled('range', P) ? 0.6 + p.security / 220 : 0],
+      ['mall', filled('mall', P) ? 0.7 + P / 2400 - p.eco / 300 : 0],
+      ['museum', filled('museum', P) ? 1 : 0],
+      ['zoo', filled('zoo', P) ? 1 + p.eco / 400 : 0],
+      ['fair', filled('fair', P) ? 1 : 0],
       // A clean beach and warm summers: the neighbours would pay for that.
       ['riviera', P > 200 && (beachOf(w, c)?.q ?? 0) > 62 ? 1 + p.eco / 500 : 0],
       // A mountain at the door is a trade like another.
@@ -191,6 +192,7 @@ function whim(w: World, c: City, plan: Plan) {
     'fair',
     'museum',
   ] as BType[]);
+  if (!filled(t, c.pop)) return;
   if (lockOf(w, c, t) || c.projects.length || c.money < priceHere(w, c, t) * 1.8 + plan.reserve) return;
   if (place(w, c, t, { ...plan, later: BUILDINGS[t].cost > LARGE }))
     w.say(c.id, 'politics', `${c.mayorName} a eu une idée cette nuit : ${BUILDINGS[t].name.toLowerCase()} à ${c.name}`);
@@ -298,7 +300,7 @@ export function govern(w: World, c: City, plan: Plan) {
       ],
       // Research drives everything else: it comes before the next stadium.
       ['univ', P > 260 ? 1.7 + P / 800 : 0],
-      ['stadium', P > 240 ? 0.6 + P / 1400 : 0],
+      ['stadium', filled('stadium', P) ? 0.6 + P / 1400 : 0],
       ['port', P > 200 ? 1 + P / 500 : 0],
       ['airport', P > 480 ? 0.9 + P / 800 : 0],
       ['farm', P > 55 ? P / 260 + 0.45 : 0],

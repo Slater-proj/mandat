@@ -1,4 +1,4 @@
-import { BASKET, NEED_IDS, NEEDS_OF_LIFE, nextStep, OPENS, upcoming, voiced } from '@mandat/shared';
+import { BASKET, CROWD, filled, NEED_IDS, NEEDS_OF_LIFE, nextStep, OPENS, upcoming, voiced } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { family, step } from '../src/sim/engine.ts';
 import { classOf, gradeFor } from '../src/sim/estate.ts';
@@ -43,6 +43,21 @@ describe('besoins par classe', () => {
     }
     // The more people have, the more they buy.
     for (let k = 1; k < BASKET.length; k++) expect(BASKET[k]).toBeGreaterThan(BASKET[k - 1]);
+  });
+  it('un village ne réclame ni stade ni bowling', () => {
+    const { w, c } = town();
+    all(w, 'leisure', 0);
+    c.pop = 340;
+    days(w, 40);
+    // Sports grounds answer the same need, at the size of the place.
+    expect(crave(w, c, 'sports')).toBeGreaterThan(0.3);
+    for (const t of ['cinema', 'stadium', 'bowling'] as const) {
+      expect(filled(t, 340), t).toBe(false);
+      expect(crave(w, c, t), t).toBe(0);
+    }
+    c.pop = CROWD.cinema!;
+    days(w, 1);
+    expect(crave(w, c, 'cinema')).toBeGreaterThan(0.3);
   });
   it('un nouveau maire découvre les besoins un par un', () => {
     const { w, c } = town();

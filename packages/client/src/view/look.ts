@@ -184,6 +184,8 @@ export const uni = {
   pit: { value: null as T.Texture | null },
   /** 1 when photographed materials are seen from the map: paint keeps its colour. */
   vivid: { value: 0 },
+  /** How much of the film of the map is laid over the picture, see `out`. */
+  film: { value: 0 },
   /** Around the player, trees are drawn with all their leaves (see scenery.ts): x, z, radius. */
   grove: { value: new T.Vector3() },
   sun: { value: new T.Vector3(0, 1, 0) },
@@ -765,7 +767,7 @@ export class Finish {
     { tMap: { value: null }, uDir: { value: new T.Vector2() } },
   );
   private out = this.mk(
-    `varying vec2 vU; uniform sampler2D tMap, tAO, tGlow, tDepth; uniform vec2 uPx; uniform vec3 uAir; uniform float uRange, uNight, uTime, uCloud, uFar; uniform mat4 uInv; uniform vec3 uFrom, uSun, uSunC; uniform float uSky, uClear, uVivid;${DEPTH}${NOISE}${DOME}
+    `varying vec2 vU; uniform sampler2D tMap, tAO, tGlow, tDepth; uniform vec2 uPx; uniform vec3 uAir; uniform float uRange, uNight, uTime, uCloud, uFar; uniform mat4 uInv; uniform vec3 uFrom, uSun, uSunC; uniform float uSky, uClear, uVivid, uFilm;${DEPTH}${NOISE}${DOME}
     void main() {
       vec3 c = texture2D(tMap, vU).rgb; float z = texture2D(tDepth, vU).r, a = 0.0, s = 0.0;
       for (int y = -2; y <= 1; y++) for (int x = -2; x <= 1; x++) { vec2 u = vU + (vec2(x, y) + 0.5) * uPx; float w = 1.0 / (0.05 + abs(Z(texture2D(tDepth, u).r) - Z(z))); a += texture2D(tAO, u).r * w; s += w; }
@@ -796,7 +798,7 @@ export class Finish {
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, uSky > 0.5 ? 0.98 : 1.06 - uVivid * 0.04), 0.0); c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.95), smoothstep(0.02, 0.5, l));
       // The film of the map, in daylight: grass and leaves of a real country (olive, never lime), shadows that go deep and
       // blue, lights that go gold.
-      float film = uVivid * (1.0 - uNight); l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      float film = uFilm * (1.0 - uNight); l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       float leafy = smoothstep(0.0, 0.35, (c.g - max(c.r, c.b)) / max(0.02, c.g)) + smoothstep(0.25, 0.7, (c.g - c.b) / max(0.02, c.g)) * smoothstep(-0.2, 0.05, (c.g - c.r) / max(0.02, c.g)); leafy = min(1.0, leafy);
       vec3 olive = mix(vec3(l), c, 0.92) * vec3(0.93, 0.92, 0.86); c = mix(c, olive, leafy * film); 
       // Tiles and paint left in the open are duller than on their pot: the brighter the colour, the more it gives up.
@@ -824,6 +826,7 @@ export class Finish {
       uSunC: uni.sunC,
       uSky: { value: 0 },
       uVivid: uni.vivid,
+      uFilm: uni.film,
       uClear: sky.clear,
       ...skyUniforms,
       uFar: { value: 0 },

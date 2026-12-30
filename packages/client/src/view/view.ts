@@ -2824,6 +2824,8 @@ export class View {
   dress(level: Level, map = false) {
     this.finish.sharp = level > 1;
     uni.vivid.value = level && map ? 1 : 0;
+    // The same film whatever the graphics card; plainer lights need less of it.
+    uni.film.value = map ? (level ? 1 : 0.7) : 0;
     if (level && map) uni.white.value.set(0.74, 0.88, 1.08);
     else uni.white.value.set(0.88, 0.92, 0.97);
     this.cast.open((map ? [0, 0, mobile ? 8 : 24] : [0, mobile ? 6 : 9, 18, 30])[map ? this.look3 : level] ?? 0);
