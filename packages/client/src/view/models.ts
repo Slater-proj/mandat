@@ -50,6 +50,8 @@ export interface Yard {
   bays: [number, number, number][];
   /** What stands on the plot at the height of a bumper, and the way to each bay once somebody has asked: see lanes.ts. */
   plan?: () => Cut | null;
+  /** Corners of the drawing: another number, other walls, and the ways are looked for again. */
+  sig?: number;
   ways?: ([number, number][] | null)[];
   /** Bays a lorry gets in and out of. The others are for cars. */
   heavy?: boolean[];

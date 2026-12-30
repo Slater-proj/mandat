@@ -53,7 +53,7 @@ export function slice(q: Shape, heights: readonly number[], grain = FINE): Cut |
   if (!walls.length) return null;
   const w = Math.ceil((x1 - x0) * grain) + 1,
     d = Math.ceil((z1 - z0) * grain) + 1;
-  if (w * d > 4e5) return null;
+  if (w * d > (grain === SHARP ? 2e6 : 4e5)) return null;
   const full = new Uint8Array(w * d);
   for (const y of heights) {
     const rows: [number, number][][] = Array.from({ length: d }, () => []);

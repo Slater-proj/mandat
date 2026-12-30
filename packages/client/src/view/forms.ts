@@ -432,7 +432,7 @@ export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
   // A veranda and a patio come too close to the street: their cars stay at the kerb.
   const drive = k.has(0.3) && form !== 'veranda' && form !== 'patio';
   // Never on the side where a wing comes forward: no car would fit between it and the street.
-  if (drive && !k.yard) k.drive(form === 'ell' ? -s * 0.36 : dx > 0 ? -0.36 : 0.36, 0.14);
+  if (drive && !k.yard) k.drive(form === 'ell' ? -s * 0.36 : dx > 0 ? -0.36 : 0.36, 0.15);
   garden(k, dx > 0 ? -1 : 1, a.green);
   if (!drive || k.yard) edge(k, dx);
   return true;

@@ -198,7 +198,7 @@ import { cull, grove, type Planted, Sight } from './grove.ts';
 import { HandTools, TOOLS_SEEN, type Work } from './handtools.ts';
 import { placed } from './hulls.ts';
 import { advance, boarding, guide, inside, type Journey } from './journeys.ts';
-import { bars, doorOf, keyOf, kindOf, ownerOf, stands } from './kerb.ts';
+import { bars, doorOf, keyOf, kindOf, opened, ownerOf, stands } from './kerb.ts';
 import { Legends } from './legends.ts';
 import { STROLL } from './leisure.ts';
 import { sheet as shopNames } from './lettering.ts';
@@ -1018,6 +1018,8 @@ const commutes = (id: number, t?: TripDTO): boolean => {
   return [t.f, t.t].some((b) => !!b && TRADE[S.buildings.get(b)?.type ?? 'res'] === garb);
 };
 const CALM = matchMedia('(prefers-reduced-motion: reduce)');
+/** Where a plot is cut to know what bars the way of a car: hub, bumper, wing. */
+const BUMPER = [0.05, 0.055, 0.09, 0.1] as const;
 const STAND = pose();
 /** What an activity of the simulation looks like: same order as `sendCrowd` on the server. */
 /** Rank of 'clinic' in that list. */
@@ -2098,9 +2100,10 @@ export class View {
         u = +to(-1, 0) - +to(1, 0),
         w = +to(0, -1) - +to(0, 1),
         // How far from the middle, on the outer side of a corner: its pavement turns with it.
-        far = u && w ? 0.15 : 0.4,
-        // Along a straight street it slides a little to leave the garages free.
-        slideX = !u && to(-1, 0) && !(!w && to(0, -1)),
+        far = u && w ? 0.15 : 0.4;
+      if (u && w && opened(x, y)) continue;
+      // Along a straight street it slides a little to leave the garages free.
+      const slideX = !u && to(-1, 0) && !(!w && to(0, -1)),
         slideZ = !w && !(!u && to(-1, 0)),
         slide = (s: number) => [0.5 + (u || (slideX ? s : -1)) * far, 0.5 + (w || (slideZ ? s : -1)) * far],
         [a, b] = [-1, 1, -0.4, 0.4].map(slide).find(([a, b]) => !bars(x + a, y + b)) ?? slide(-1),
@@ -2241,10 +2244,7 @@ export class View {
         yard = shape.userData.yard as Yard | undefined;
       if (yard?.mouth)
         yard.plan ??= () =>
-          surveyed(
-            { geo: shape, from: 0, to: (shape.index ?? shape.attributes.position).count / 3, at: null },
-            [0.05, 0.055, 0.09, 0.1],
-          );
+          surveyed({ geo: shape, from: 0, to: (shape.index ?? shape.attributes.position).count / 3, at: null }, BUMPER);
       for (const id of ids) {
         this.roofs.set(id, roof);
         if (yard) stands.ground(id, yard);
@@ -2506,6 +2506,26 @@ export class View {
         grounds.push([b.id, k.yard]);
         if (this.mending.has(b.id)) veil(k, drawn / 3);
         dress(k, b, hash(b.id * 3.3) < (S.cities[b.city]?.ac ?? 0), drawn);
+        if (k.yard)
+          Object.assign(k.yard, {
+            sig: k.p.length - drawn,
+            plan: () => {
+              const q = this.shape(b.id);
+              return (
+                q &&
+                surveyed(
+                  {
+                    ...q,
+                    at: new T.Matrix4()
+                      .makeRotationY(rot)
+                      .setPosition(x + 0.5, h, y + 0.5)
+                      .invert(),
+                  },
+                  BUMPER,
+                )
+              );
+            },
+          });
         ids.push(b.id);
         feet.push(h);
         from.push(k.p.length / 9);

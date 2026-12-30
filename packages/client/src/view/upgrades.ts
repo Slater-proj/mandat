@@ -191,7 +191,7 @@ export function renewed(k: Raw, b: BuildingDTO, from: number) {
       });
     return;
   }
-  // A house: panels on the slope that looks at the street, and a socket for the car by the gate.
+  // A house: panels on the slope that looks at the street, and a socket for the car.
   const wide = Math.min(4, b.gen);
   for (let i = 0; i < wide; i++) {
     const x = (i - (wide - 1) / 2) * 0.1,
@@ -215,8 +215,11 @@ export function renewed(k: Raw, b: BuildingDTO, from: number) {
       );
     }
   }
-  k.box(0.455, 0.02, 0.4, 0.034, 0.105, 0.022, '#eef0ee').box(0.455, 0.092, 0.412, 0.022, 0.018, 0.003, '#2d3b44');
-  k.box(0.455, 0.05, 0.413, 0.012, 0.03, 0.006, '#2b2f33');
+  // On the garden side of the drive, or the first car would take it away.
+  const m = k.yard?.mouth,
+    X = m ? m[0] - Math.sign(m[0]) * (m[1] / 2 + 0.085) : 0.455;
+  k.box(X, 0.02, 0.4, 0.034, 0.105, 0.022, '#eef0ee').box(X, 0.092, 0.412, 0.022, 0.018, 0.003, '#2d3b44');
+  k.box(X, 0.05, 0.413, 0.012, 0.03, 0.006, '#2b2f33');
 }
 /** Bottom and top, along z, of a free stretch of the slope that faces the street above `x`. Null on any other roof. */
 function slope(on: (x: number, z: number) => number, x: number): [number, number] | null {

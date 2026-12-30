@@ -227,14 +227,15 @@ export function govern(w: World, c: City, plan: Plan) {
   const supply = c.power[0] + lull + coming('power'),
     dark = c.power[1] > 0 && supply < c.power[1] * 1.04 + 20;
   if (supply < c.power[1] * 1.25 + 45) {
-    const big: BType =
-      knows(c, 'fusion') && c.pop > 700
-        ? 'fusion'
-        : p.eco > 15
-          ? 'solar'
-          : c.gas[0] - c.gas[1] > 120
-            ? 'gasplant'
-            : 'coal';
+    // The best of what this town knows how to build: whoever waits for a gas plant out of reach ends up with fifteen windmills.
+    const kinds: BType[] = [
+        ...(knows(c, 'fusion') && c.pop > 700 ? (['fusion'] as const) : []),
+        ...(p.eco > 15 ? (['solar'] as const) : []),
+        ...(c.gas[0] - c.gas[1] > 120 ? (['gasplant'] as const) : []),
+        'coal',
+        'solar',
+      ],
+      big = kinds.find((t) => !lockOf(w, c, t)) ?? kinds[0];
     // A town that keeps growing saves for a real plant, preferably on a river; windmills are for emergencies.
     // It may be paid for alongside one other site, never two power stations at once.
     // With long sites already on the list, whoever has the money pays for it at once instead of adding one more windmill.
@@ -248,7 +249,8 @@ export function govern(w: World, c: City, plan: Plan) {
         c.pop > 170 &&
         !lockOf(w, c, big) &&
         none &&
-        net(c) > BUILDINGS[big].cost / (mills < MILLS ? 30 : forest ? 240 : 90);
+        // In the dark with a dozen windmills already, a town has nothing better to save for.
+        (net(c) > BUILDINGS[big].cost / (mills < MILLS ? 30 : forest ? 240 : 90) || (forest && dark));
     if (plant && ((r.chance(0.5) && place(w, c, 'hydro', later)) || place(w, c, big, later))) {
       /* On its way. */
     } else if (

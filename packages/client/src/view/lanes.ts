@@ -95,6 +95,8 @@ function skin(long: number, wide: number) {
 export function drives(q: Cut | null, way: P[], [X, Z, a]: readonly number[], half: number, [long, wide]: Size) {
   if (!q) return true;
   const spot = { x: X, z: Z, a, via: way },
+    // A narrow plot has its drive right against the hedge: there one goes straight, with a hand to spare.
+    side = Math.max(half - 0.065, Math.abs(X) + wide + 0.014),
     hits = (m: Manoeuvre) => {
       for (let d = 0; d <= m.long; d += 0.03) {
         const o = follow(m, d);
@@ -105,7 +107,7 @@ export function drives(q: Cut | null, way: P[], [X, Z, a]: readonly number[], ha
         for (const [f, r] of skin(long, wide)) {
           const [x, z] = [o.x + r * c + f * s, o.z - r * s + f * c];
           // Nor over the neighbour's hedge: the sides of a plot are not a place to turn.
-          if (within(q, x, z) || (z < half && Math.abs(x) > half - 0.065)) return true;
+          if (within(q, x, z) || (z < half && Math.abs(x) > side)) return true;
         }
       }
       return false;

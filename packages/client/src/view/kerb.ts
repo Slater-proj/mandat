@@ -177,6 +177,21 @@ function elbow(x: number, z: number) {
   const [X, Z] = [Math.floor(x), Math.floor(z)];
   return inMap(X, Z) && !!S.road[idx(X, Z)] && (flat(X - 1, Z) || flat(X + 1, Z)) && (flat(X, Z - 1) || flat(X, Z + 1));
 }
+/** Does a plot open on this corner of a street? Whoever turns in there needs all of it: no lamp post on the pavement. */
+export function opened(x: number, z: number): boolean {
+  for (const [u, v] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ]) {
+    const q = inMap(x + u, z + v) ? S.buildings.get(S.at[idx(x + u, z + v)]) : undefined;
+    if (!q) continue;
+    const f = facing(q, q.n);
+    if (Math.round(Math.sin(f)) === -u && Math.round(Math.cos(f)) === -v) return true;
+  }
+  return false;
+}
 /** Does something that stands here, in the street, bar the way in and out of a yard or a garage? */
 export function bars(x: number, z: number): boolean {
   for (const [a, b] of [
@@ -200,7 +215,7 @@ export function bars(x: number, z: number): boolean {
     for (const p of yardPlaces(q)) {
       const [X0, Z0] = p.via?.[0] ?? [p.x, p.z],
         [X1, Z1] = p.via?.[1] ?? [p.x, p.z];
-      if (apart({ x, z }, [X0, Z0], [X1, Z1]) < 0.12) return true;
+      if (apart({ x, z }, [X0, Z0], [X1, Z1]) < 0.18) return true;
     }
   }
   return false;
@@ -249,8 +264,12 @@ export function gateOf(b: BuildingDTO, lorry = false): Stand {
     m = yard?.wall || (lorry && !roomy(b)) ? null : yard?.mouth;
   if (!m) {
     const d = doorOf(b),
-      out = 0.55 - SIDE;
-    return { x: d.x + Math.sin(d.a) * out, z: d.z + Math.cos(d.a) * out, a: d.a - Math.PI / 2 };
+      out = 0.55 - SIDE,
+      [s, c] = [Math.sin(d.a), Math.cos(d.a)],
+      // A door between two cells, with a street that starts in front of one of them only: one pulls up on that side.
+      runs = (u: number) => flat(Math.floor(d.x + s * 0.55 + c * u), Math.floor(d.z + c * 0.55 - s * u)),
+      on = runs(0.3) === runs(-0.3) ? 0 : runs(0.3) ? 0.5 : -0.5;
+    return { x: d.x + s * out + c * on, z: d.z + c * out - s * on, a: d.a - Math.PI / 2 };
   }
   const [x, z] = placed(b, m[0], m[2] - 0.15),
     a = facing(b, b.n),
@@ -278,7 +297,16 @@ export function rackPlaces(b: BuildingDTO): Stand[] {
       z = b.y + b.n / 2 - s * along + c * off;
     if (onStairs(b, x, z, 0.95) || onSteps(b, along)) continue;
     // Over the kerb where no car can be parked, then along the pavement, past those who already lean there.
-    const gap = Math.round(along / LONG) * LONG,
+    // At the bottom of a dead end nobody parks, and the neighbour's fence is right there: straight across.
+    const edge = Math.round(along / LONG) * LONG,
+      on = Math.sign(edge) * (b.n / 2 + 0.3),
+      shut =
+        Math.abs(edge) > b.n / 2 - 0.01 &&
+        !flat(
+          Math.floor(b.x + b.n / 2 + c * on + s * (b.n / 2 + 0.5)),
+          Math.floor(b.y + b.n / 2 - s * on + c * (b.n / 2 + 0.5)),
+        ),
+      gap = shut ? edge - Math.sign(edge) * 0.2 : edge,
       way = along < gap ? -1 : 1,
       at = (u: number, v: number): [number, number] => [
         b.x + b.n / 2 + c * u + s * (b.n / 2 + 0.5 - v),
@@ -455,7 +483,12 @@ export class Kerb {
   ground(id: number, y: Yard | null) {
     const was = yards.get(id);
     if (!was && !y) return;
-    if (was && y && JSON.stringify(was) === JSON.stringify(y)) return;
+    const drawn = (q: Yard) => JSON.stringify([q.mouth, q.bays, q.wall, q.shutter]);
+    if (was && y && drawn(was) === drawn(y)) {
+      // The same yard, whose picture was made again: nobody moves, unless a wall came closer (see `recheck`).
+      if (was !== y) yards.set(id, was.sig === y.sig ? { ...y, ways: was.ways, heavy: was.heavy } : y);
+      return;
+    }
     if (y) yards.set(id, y);
     else yards.delete(id);
     this.gates++;

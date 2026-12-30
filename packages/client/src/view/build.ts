@@ -531,7 +531,7 @@ export class Raw {
   /** Where a fence can stand along the street, middle and length: open for the path at `dx`, and for the car. */
   stretches(dx: number): [number, number][] {
     const m = this.yard?.mouth,
-      gaps = [[dx - 0.07, dx + 0.07], ...(m ? [[m[0] - m[1] / 2 - 0.03, m[0] + m[1] / 2 + 0.03]] : [])].sort(
+      gaps = [[dx - 0.07, dx + 0.07], ...(m ? [[m[0] - m[1] / 2 - 0.05, m[0] + m[1] / 2 + 0.05]] : [])].sort(
         (p, q) => p[0] - q[0],
       ),
       out: [number, number][] = [];
@@ -884,7 +884,7 @@ function house(k: Raw, b: BuildingDTO, L: Look, a: Around) {
   for (const q of [-1, 1]) k.box(dx + q * 0.062, 0.03, fz + 0.085, 0.01, 0.16, 0.01, trim);
   k.box(dx, 0.02, (fz + 0.49) / 2, 0.075, 0.005, 0.49 - fz, '#d8d2c2');
   if (k.has(0.38)) {
-    const gx = x > 0 ? -0.37 : 0.37;
+    const gx = x > 0 ? -0.35 : 0.35;
     k.box(gx, 0.02, -0.12, 0.17, 0.16, 0.26, wall);
     k.box(gx, 0.18, -0.12, 0.19, 0.02, 0.28, col);
     k.box(gx, 0.02, 0.012, 0.12, 0.12, 0.01, '#eef0ee');
@@ -1439,6 +1439,6 @@ export function dress(k: Raw, b: BuildingDTO, ac: boolean, from = k.p.length) {
     k.box(0.27, 0.021, -0.38, 0.26, 0.012, 0.15, '#e4ddcc').box(0.27, 0.03, -0.38, 0.22, 0.006, 0.11, '#49b6d6', {
       glow: 0.12,
     });
-    for (const x of [-0.46, 0.46]) k.box(x, 0.02, 0, 0.035, 0.1, 0.9, '#4d7a3c');
+    for (const x of [-0.476, 0.476]) k.box(x, 0.02, 0, 0.024, 0.1, 0.9, '#4d7a3c');
   }
 }
