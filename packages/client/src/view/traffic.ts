@@ -1006,7 +1006,8 @@ export class Traffic {
     const usual = v.k === 3 ? ACROSS.bike : ACROSS.car,
       // Round something, one looks at the side of the street where one drives.
       lane = usual + (-0.135 - usual) * v.s.over,
-      [x, z] = [v.x - v.dz * lane, v.z + v.dx * lane],
+      // A siren drives where there is room, not in its lane.
+      [x, z] = v.hot && v.s.hull ? [v.s.hull.x, v.s.hull.z] : [v.x - v.dz * lane, v.z + v.dx * lane],
       l = [Math.floor(x), Math.floor(z)];
     for (const [a, b] of [
       [0, 0],
@@ -1289,6 +1290,26 @@ export class Traffic {
     for (const s of this.drives.values()) if (s.hull && Math.hypot(s.hull.x - g.x, s.hull.z - g.z) < 0.46) return true;
     return false;
   }
+  /** Does anybody stand in the lane that this crew is about to join? */
+  private queued(r: Run): boolean {
+    for (const s of this.drives.values())
+      if (s.hull && s.kerb < 0.3 && Math.abs(s.v) < 0.35)
+        for (const d of [0, 0.7, 1.4]) {
+          const p = pointAt(r.p, Math.min(r.L, d));
+          if (Math.hypot(s.hull.x - p.x - 0.5, s.hull.z - p.y - 0.5) < 0.45) return true;
+        }
+    return false;
+  }
+  /** Is another crew still in the doorway? The queue that drives by does not count: it makes way. */
+  private jammed(b: number | undefined): boolean {
+    const g = gate(b, false);
+    if (!g || !b) return false;
+    if (this.opening.has(b)) return true;
+    this.opening.add(b);
+    for (const [k, s] of this.drives)
+      if (k[0] === 'r' && s.hull && s.kerb > 0.4 && Math.hypot(s.hull.x - g.x, s.hull.z - g.z) < 0.46) return true;
+    return false;
+  }
   /**
    * Whoever sits at the wheel looks ahead: nobody drives into what the others occupy, whatever lane it is in. When two of
    * them wait for each other, the one who came first goes.
@@ -1326,7 +1347,8 @@ export class Traffic {
       return -0.4;
     }
     // Pulling out: one waits in one's place for a gap in the lane, unless nobody has let one in for long.
-    if (v.j && s.kerb > 0.8 && s.e < v.j.L / 2 && s.wait < (v.hot ? 1.2 : 14))
+    // A siren does not wait for one: it noses out, and the street stops.
+    if (v.j && !v.hot && s.kerb > 0.8 && s.e < v.j.L / 2 && s.wait < 14)
       for (const far of [0.3, 0.5, 0.75, 1]) {
         const q = pose(far);
         if (q.kerb > 0.9) continue;
@@ -2002,14 +2024,21 @@ export class Traffic {
         kind = HELP[r.kind] ?? 6;
       if (
         !this.known(key, r) &&
-        ((!r.e && !this.drives.has(`r${r.crew}`) && this.crowded(r.f, false)) ||
+        ((!r.e && !this.drives.has(`r${r.crew}`) && (urgent(r) ? this.jammed(r.f) : this.crowded(r.f, false))) ||
           // On its way back it is already in the street, for everyone to see: it does not wait for room to appear.
           (!r.home && this.filled(r, kind, `r${r.crew}`)))
       ) {
         r.driven = true;
         continue;
       }
+      // Out of the station into a queue: between the two files that make way, not behind the last car of its own.
+      const starts = !r.e && urgent(r) && !this.drives.has(key),
+        flank = starts && this.queued(r) ? (levelAt(S, r.p[0]) === 2 ? -MIDDLE : -ASTRIDE) : 0;
+      // The way out was drawn as if the street were empty.
+      if (flank) r.moves = undefined;
       add(key, r.i, kind, r.p, r.e, false, r, r);
+      const s = flank && this.drives.get(key);
+      if (s) s.pull = flank;
       r.driven = true;
     }
     for (const b of buses)
@@ -2161,8 +2190,11 @@ export class Traffic {
             l.some((o, n) => n < i && along(o) - along(v) < 1.6 && o.s.pull > 0.2);
         s.pressed = !v.hot && !v.j?.rest && (behind || ahead);
         // Two queues against the kerbs of an avenue: the siren goes through between them, astride the line.
+        const leaving = !!v.run && v.hot && s.kerb > 0 && s.e < v.run.L / 2;
+        // Out of its station a crew follows the way it has chosen, to the end.
         s.pull +=
-          ((chased ? 1 : passing ? (free ? -1 : broad ? -MIDDLE : -ASTRIDE) : 0) - s.pull) * Math.min(1, dt * 3);
+          ((leaving ? s.pull : chased ? 1 : passing ? (free ? -1 : broad ? -MIDDLE : -ASTRIDE) : 0) - s.pull) *
+          Math.min(1, dt * 3);
         if (chased) go = Math.min(go, 0.3);
         // A bicycle alongside: a little towards the middle, and back once it is behind.
         if (
@@ -2224,7 +2256,8 @@ export class Traffic {
         }
         // Somebody walks in the street, on a crossing or not: nobody drives through them.
         // At the kerb one waits longer: whoever stands there steps aside, and there is no queue to hold up.
-        if (s.wait < 30 && !v.high && this.peopled(v)) go = 0;
+        // A crew noses forward: those who stand there step back.
+        if (s.wait < 30 && !v.high && this.peopled(v)) go = v.hot && s.kerb < 0.95 ? Math.min(go, 0.12) : 0;
         else if (s.wait < 9 && !v.high) go = Math.min(go, this.beware(v));
         // Whoever has waited long enough goes: no junction stays locked for good.
         if (this.shut && !v.high) go = Math.min(go, Math.max(0, this.fence(v) * 4));
@@ -2447,7 +2480,8 @@ export class Traffic {
           const go = lights(i)
             ? leftToWalk(i, walk, this.phase) > 1.8
             : !(this.comers.get(i) ?? []).some((o) => o.way === from && o.left < 0.6 && o.v > 0.25);
-          if ((!go || this.wail.has(i)) && j.stood < 12) {
+          // A siren is worth waiting for, however long one has stood there.
+          if (this.wail.has(i) ? j.stood < 40 : !go && j.stood < 12) {
             j.held = true;
             j.stood += dt;
             return true;
@@ -2456,6 +2490,8 @@ export class Traffic {
           return false;
         },
         stop = (from: number) => {
+          // Caught in the middle of the street by a siren: one runs.
+          if (this.wail.has(i)) j.e = Math.min(j.L, j.e + j.v * dt);
           const l = this.afoot.get(i);
           if (l) l.add(from);
           else this.afoot.set(i, new Set([from]));
@@ -2597,10 +2633,11 @@ export class Traffic {
     // Trains always come first, even for cyclists.
     if (this.closed.has(i)) return left;
     if (links(i) < 3 || S.road[i] === HIGHWAY) return 9;
+    // With the siren on, one goes through whatever the lights say. The others hear it and wait; those who are still
+    // crossing are driven round, or waited for once they are in front of the bonnet: see `beware`.
+    if (v.hot) return 9;
     // Somebody is crossing.
     if (this.afoot.get(i)?.has(way)) return left;
-    // With the siren on, one goes through whatever the lights say. The others hear it and wait.
-    if (v.hot) return 9;
     const loud = this.wail.get(i);
     if (loud && !(loud & (way >> 1 ? 2 : 1)) && !v.s.pressed && v.s.wait < 7) return left;
     if ((this.comers.get(i) ?? []).some((o) => o.hot && o.way !== way)) return left;
