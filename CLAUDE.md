@@ -1,6 +1,6 @@
 # MANDAT : consignes pour Claude
 
-Simulateur de ville persistant. Le serveur fait vivre 4 villes et jusqu'à 3 000 habitants autonomes ; le joueur est un maire parmi d'autres. Interface et messages en **français** ; code, commentaires et messages de commit en **anglais**.
+Simulateur de ville persistant. Le serveur fait vivre 4 villes et jusqu'à 20 000 habitants autonomes (réglable) ; le joueur est un maire parmi d'autres. Interface et messages en **français** ; code, commentaires et messages de commit en **anglais**.
 
 ## Commandes
 

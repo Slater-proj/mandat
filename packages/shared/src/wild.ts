@@ -467,11 +467,11 @@ export const OPTIONS = {
   people: {
     group: 'Habitants',
     name: 'Population maximale',
-    max: 8000,
-    base: 5000,
+    max: 60000,
+    base: 20000,
     min: 300,
     step: 100,
-    desc: 'Pour toute la région. Une région neuve la règle selon la taille de sa carte. Plus haut demande un serveur plus solide.',
+    desc: 'Pour toute la région. Une région neuve la règle selon la taille de sa carte, assez haut pour ne jamais s’arrêter de grandir. Au-delà de 20 000, le ×16 demande un bon ordinateur.',
   },
   rivals: {
     group: 'Villes',

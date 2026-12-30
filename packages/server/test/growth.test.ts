@@ -12,7 +12,8 @@ describe('des villes qui grandissent', () => {
     expect(crowdFor(160)).toBe(OPTIONS.people.base);
     expect(crowdFor(120)).toBeLessThan(crowdFor(160));
     expect(crowdFor(208)).toBeGreaterThan(crowdFor(160));
-    expect(crowdFor(256)).toBe(OPTIONS.people.max);
+    expect(crowdFor(256)).toBeLessThanOrEqual(OPTIONS.people.max);
+    expect(crowdFor(256)).toBeGreaterThan(crowdFor(208));
     expect(createWorld(3, 120).opts.people).toBe(crowdFor(120));
     // The size of the map is shared by the whole process.
     expect(createWorld(3).opts.people).toBe(crowdFor(160));
@@ -27,6 +28,14 @@ describe('des villes qui grandissent', () => {
     };
     expect(old(3000)).toBe(crowdFor(160));
     expect(old(1200)).toBe(1200);
+    const later = (people: number) => {
+      const d = JSON.parse(serialize(w));
+      d.v = 24;
+      d.opts.people = people;
+      return deserialize(JSON.stringify(d)).opts.people;
+    };
+    expect(later(5000)).toBe(crowdFor(160));
+    expect(later(3000)).toBe(3000);
     // Once is enough: 3 000 chosen since then is a choice.
     w.opts.people = 3000;
     expect(deserialize(serialize(w)).opts.people).toBe(3000);

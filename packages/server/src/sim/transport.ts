@@ -30,7 +30,7 @@ import { assign } from './squadron.ts';
 import { embargoed, partners } from './treaties.ts';
 import { atWar } from './war.ts';
 import { efficiency } from './works.ts';
-import type { Building, City, World } from './world.ts';
+import { type Building, type City, linesDue, type TERMINALS, type World } from './world.ts';
 
 const FOUR: [number, number][] = [
   [1, 0],
@@ -300,14 +300,9 @@ function fleets(w: World, all: LineDTO[]): LineDTO[] {
   }
   return out;
 }
-/** Where lines start, once the works are over. */
-const TERMINALS = ['station', 'port', 'airport', 'intl'] as const;
 /** Rebuilds every line when something was built, closed or demolished. */
 export function refreshLines(w: World) {
-  // A terminal gets its lines the day it opens: nothing else changes in the town at that moment.
-  let opened = 0;
-  for (const c of w.cities) for (const t of TERMINALS) for (const b of w.of(c.id, t)) if (b.ready <= w.tick) opened++;
-  const key = `${w.roads.version}/${w.railVersion}/${w.landVersion}/${w.bVersion}/${w.hauls}/${opened}`;
+  const key = linesDue(w);
   const fresh = key !== w.linesKey;
   if (fresh) {
     w.linesKey = key;
@@ -403,8 +398,64 @@ interface Run {
   way: Int8Array;
   /** 1 in port, where nobody passes anybody. */
   slow: Uint8Array;
+  /** Cells its vehicle comes near, marked once its departure is chosen. */
+  near?: Uint8Array;
 }
-function runOf(l: LineDTO): Run {
+/** Everything within reach of a vehicle over its whole round. Elsewhere, nothing needs comparing. */
+function reachOf(l: LineDTO, r: Run): Uint8Array {
+  const out = new Uint8Array(CELLS),
+    far = Math.ceil(afloat(l) ? CLEAR : HEADWAY) + 1;
+  let last = -1;
+  for (let t = 0; t < r.way.length; t++) {
+    if (!r.way[t]) continue;
+    const [x, y] = [Math.floor(r.x[t]), Math.floor(r.y[t])],
+      i = y * MAP + x;
+    if (i === last) continue;
+    last = i;
+    for (let b = Math.max(0, y - far); b <= Math.min(MAP - 1, y + far); b++)
+      out.fill(1, b * MAP + Math.max(0, x - far), b * MAP + Math.min(MAP - 1, x + far) + 1);
+  }
+  return out;
+}
+/** Ticks of a round during which a vehicle is within reach of another line. */
+function closeTo(a: Run, b: Run): number[] {
+  const l: number[] = [];
+  for (let t = 0; t < a.way.length; t++)
+    if (a.way[t] && b.near![Math.floor(a.y[t]) * MAP + Math.floor(a.x[t])]) l.push(t);
+  return l;
+}
+/** Same answer as `pointAt`, for whoever asks hundreds of times along the same path: lengths are added up once. */
+function ruler(p: number[]): (d: number) => ReturnType<typeof pointAt> {
+  const at = new Float64Array(p.length);
+  for (let k = 1; k < p.length; k++)
+    at[k] =
+      at[k - 1] + (Math.hypot(cx(p[k] % CELLS) - cx(p[k - 1] % CELLS), cy(p[k] % CELLS) - cy(p[k - 1] % CELLS)) || 1);
+  return (d) => {
+    let a = 1,
+      b = p.length - 1;
+    while (a < b) {
+      const m = (a + b) >> 1;
+      if (at[m] < d) a = m + 1;
+      else b = m;
+    }
+    return p.length < 2 ? pointAt(p, d) : pointAt([p[a - 1], p[a]], d - at[a - 1]);
+  };
+}
+/** What a search for departures has already worked out: rounds by line and way of waiting, points along each path. */
+interface Notes {
+  runs: Map<LineDTO, Map<string, Run>>;
+  dots: Map<LineDTO, { x: number; y: number }[]>;
+}
+function runOf(l: LineDTO, notes: Notes): Run {
+  const mine = notes.runs.get(l) ?? new Map<string, Run>(),
+    key = `${l.per} ${l.rest} ${l.hide} ${l.fl}`,
+    known = mine.get(key);
+  if (known) return known;
+  const r = roundOf(l);
+  notes.runs.set(l, mine.set(key, r));
+  return r;
+}
+function roundOf(l: LineDTO): Run {
   const n = l.per! * 2,
     out: Run = {
       x: new Float64Array(n),
@@ -415,11 +466,12 @@ function runOf(l: LineDTO): Run {
       way: new Int8Array(n),
       slow: new Uint8Array(n),
     },
-    q = { ...l, ph: 0 };
+    q = { ...l, ph: 0 },
+    along = ruler(l.p);
   for (let t = 0; t < n; t++) {
     const u = vehicleAt(q, 0, t);
     if (u.gone) continue;
-    const p = pointAt(l.p, u.d);
+    const p = along(u.d);
     out.way[t] = u.back ? -1 : 1;
     out.x[t] = p.x;
     out.y[t] = p.y;
@@ -431,16 +483,18 @@ function runOf(l: LineDTO): Run {
   return out;
 }
 /** The same count as `clash`, read from the tables. Stops at `most`: a departure as bad as that is of no use. */
-function meet(a: LineDTO, ra: Run, b: LineDTO, rb: Run, most: number): number {
+function meet(a: LineDTO, ra: Run, b: LineDTO, rb: Run, most: number, close: number[]): number {
   const flies = a.k === 'flight',
     gap = afloat(a) ? CLEAR : HEADWAY,
     i0 = a.ph ?? 0,
     j0 = b.ph ?? 0;
   let n = 0;
-  for (let t = 0; t < a.per! && n < most; t++) {
-    const i = t + i0,
-      j = t + j0;
-    if (!ra.way[i] || !rb.way[j]) continue;
+  for (let k = 0; k < close.length && n < most; k++) {
+    const i = close[k],
+      j = i - i0 + j0;
+    if (i < i0) continue;
+    if (i >= i0 + a.per!) break;
+    if (!rb.way[j]) continue;
     const x = ra.x[i] - rb.x[j],
       y = ra.y[i] - rb.y[j];
     if (x * x + y * y > gap * gap) continue;
@@ -456,6 +510,7 @@ const drawnUp = new WeakMap<World, Map<string, Pick<LineDTO, 'per' | 'ph' | 'fl'
 /** One period for a whole network, and for each line the departure that keeps it clear of the others. */
 function timetable(w: World, l: LineDTO[]) {
   if (!l.length) return;
+  const notes: Notes = { runs: new Map(), dots: new Map() };
   const kept = drawnUp.get(w) ?? new Map(),
     key = JSON.stringify(l.map((q) => [q.k, q.a, q.b, q.p, q.len, q.one, q.ring, q.veh, q.firm]));
   drawnUp.set(w, kept);
@@ -469,9 +524,9 @@ function timetable(w: World, l: LineDTO[]) {
     // Neighbours first, then whoever found no berth chooses first. A quay has one ramp: it cannot be the home of every
     // ferry of the region.
     const order = [...l].sort((a, b) => a.len - b.len);
-    for (let k = 0; k < Math.min(l.length, 6) && depart(order, false); k++)
+    for (let k = 0; k < Math.min(l.length, 6) && depart(order, false, notes); k++)
       order.sort((a, b) => Number(!!b.full) - Number(!!a.full));
-  } else if (depart(l, false) && l[0].k !== 'flight') depart(l, true);
+  } else if (depart(l, false, notes) && l[0].k !== 'flight') depart(l, true, notes);
   if (kept.size > 5) kept.clear();
   kept.set(
     key,
@@ -479,7 +534,7 @@ function timetable(w: World, l: LineDTO[]) {
   );
 }
 /** How many of these lines run past one end of a line: the busier it is, the worse a place to wait. */
-function crowd(l: LineDTO[], a: LineDTO, end: 0 | 1): number {
+function crowd(l: LineDTO[], a: LineDTO, end: 0 | 1, notes: Notes): number {
   const q = pointAt(a.p, end ? a.len : 0);
   let n = 0;
   for (const b of l) {
@@ -487,8 +542,12 @@ function crowd(l: LineDTO[], a: LineDTO, end: 0 | 1): number {
       const p = pointAt(b.p, b.rest ? b.len : 0);
       if (Math.hypot(p.x - q.x, p.y - q.y) < HEADWAY) n += 3;
     }
-    for (let d = 0; d <= b.len; d += 2) {
-      const p = pointAt(b.p, d);
+    let dots = notes.dots.get(b);
+    if (!dots) {
+      const along = ruler(b.p);
+      notes.dots.set(b, (dots = Array.from({ length: Math.floor(b.len / 2) + 1 }, (_, k) => along(k * 2))));
+    }
+    for (const p of dots) {
       if (Math.hypot(p.x - q.x, p.y - q.y) > 2) continue;
       n++;
       break;
@@ -497,10 +556,10 @@ function crowd(l: LineDTO[], a: LineDTO, end: 0 | 1): number {
   return n;
 }
 /** `hide`: idle trains leave the platforms. Returns how many lines found no departure. */
-function depart(l: LineDTO[], hide: boolean): number {
+function depart(l: LineDTO[], hide: boolean, notes: Notes): number {
   const per = Math.ceil(Math.max(...l.map((q) => roundTrip({ ...q, per: undefined })), 72) + l.length * 24),
     done: [LineDTO, Run][] = [],
-    quiet = (a: LineDTO): (0 | 1)[] => (crowd(l, a, 0) < crowd(l, a, 1) ? [0, 1] : [1, 0]);
+    quiet = (a: LineDTO): (0 | 1)[] => (crowd(l, a, 0, notes) < crowd(l, a, 1, notes) ? [0, 1] : [1, 0]);
   for (const a of l) {
     a.per = per;
     // When every departure is taken, a plane may still fly above the others. A train waits at one of its two stations,
@@ -521,11 +580,13 @@ function depart(l: LineDTO[], hide: boolean): number {
       if (!best) break;
       delete a.hide;
       Object.assign(a, way);
-      const run = runOf(a);
+      const run = runOf(a, notes),
+        close = done.map(([, r]) => closeTo(run, r));
       for (let ph = 0; ph < per && best; ph += 6) {
         a.ph = ph;
         let n = 0;
-        for (const [b, r] of done) if ((n += meet(a, run, b, r, best - n)) >= best) break;
+        for (let q = 0; q < done.length; q++)
+          if ((n += meet(a, run, done[q][0], done[q][1], best - n, close[q])) >= best) break;
         if (n < best) {
           best = n;
           pick = { ...way, ph };
@@ -537,7 +598,10 @@ function depart(l: LineDTO[], hide: boolean): number {
     Object.assign(a, pick);
     // No room left at all: this line waits for a better network rather than causing a collision.
     a.full = best ? true : undefined;
-    if (!best && kept) done.push([a, kept]);
+    if (!best && kept) {
+      kept.near ??= reachOf(a, kept);
+      done.push([a, kept]);
+    }
   }
   return l.length - done.length;
 }

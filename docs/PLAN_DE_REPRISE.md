@@ -244,7 +244,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 34 | Filtres peu visibles, sans couleurs propres | 9 services partagent le même vert ; fermer la fenêtre coupe le calque | ⬜ | 1 |
 | 35 | Éoliennes sans nuisance | Oubliées dans la table des nuisances et du bruit | ✅ bruit selon le vent, gêne à 5 cases. Reste : animaux | - |
 | 36 | Barrages sur ruisseaux et cascades | Le barrage exige un bord de lac ou de rivière large | ⬜ | 4 |
-| 37 | Villes qui stagnent, espaces vides | Plafond de 3 000 habitants pour toute la région, atteint en 6 à 8 ans : tout s'arrête ; la moindre coupure de courant gèle aussi la ville | ✅ plafond de 5 000 habitants, réglé sur la taille de la carte (2 800 à 8 000) ; une petite pénurie ralentit les chantiers sans tout figer ; les maires paient l’eau et le courant avant le reste ; l’administration ne coûte plus au carré de la population. Reste : les villages et champs vides autour | 6 |
+| 37 | Villes qui stagnent, espaces vides | Plafond de 3 000 habitants pour toute la région, atteint en 6 à 8 ans : tout s'arrête ; la moindre coupure de courant gèle aussi la ville | ✅ plafond de 20 000 habitants, réglé sur la taille de la carte (voir n° 53) ; une petite pénurie ralentit les chantiers sans tout figer ; les maires paient l’eau et le courant avant le reste ; l’administration ne coûte plus au carré de la population. Reste : les villages et champs vides autour | 6 |
 | 38 | Remplacer des maisons par des immeubles, expulsions | Un bâtiment grandit seul, mais ne remplace jamais ses voisins | ✅ outil « Densifier » (Zones), promoteurs sur dossier, maires voisins. Essayé dans un vrai navigateur. Reste : surligner les maisons visées et pas seulement le sol, et le même geste depuis la fiche d’une maison | 6 |
 | 39 | Bureaux | Pas de zone : seulement le dernier niveau du commerce | ✅ quatrième zone « Bureaux », trois tailles, métiers de diplômés, demande propre dès 150 habitants ; les maires voisins en tracent aussi | - |
 | 40 | Arbre de compétences sans fin | 28 techniques, puis des bonus de quelques % sans rien de neuf à voir | ⬜ | après 7 |
@@ -268,7 +268,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | N° | Demande | Ce qui existe | État | Phase |
 |---|---|---|---|---|
 | 52 | Choisir le nombre d'étages en posant une zone (comme Citystate Metropolis) | La densité dépend seulement de la valeur du terrain | ✅ choix « Étages au plus » (2 à 40) avec la zone, avant ou après construction ; l’étiquette dit combien le sol peut porter ; une tour s’agrandit par le haut quand la valeur monte | - |
-| 53 | Plafond d'habitants très haut, la région ne cesse jamais de grandir | 5 000 à 160 cases, 8 000 au plus | ⬜ plafond relevé et population de fond pour ne pas ralentir | 6 |
+| 53 | Plafond d'habitants très haut, la région ne cesse jamais de grandir | 5 000 à 160 cases, 8 000 au plus | ✅ 20 000 à 160 cases, 33 800 à 208, 51 200 à 256, 60 000 au plus ; mémoire mesurée à 13 000 habitants (360 Mo). Reste au n° 46 : tenir le ×16 au-delà de 20 000 | 6 |
 | 54 | Météorite rare, qui change le relief | Le cratère de la bombe existe, aucune météorite | ⬜ | 6 |
 | 55 | Une bonne physique partout | Prises en main et fusées oui ; bâtiments, débris et véhicules de la ville en partie | ⬜ | 4 |
 | 56 | Une ville peut mourir (gestion, guerre, catastrophe), la région continue | Chute et renaissance existent (`ages.ts`) | ⬜ à vérifier sur 15 ans | 6 |

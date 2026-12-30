@@ -82,7 +82,7 @@ describe('bâtiments procéduraux', () => {
   });
   it('chaque type a son modèle, posé sur sa parcelle et sans sommet invalide', () => {
     for (const [t, d] of Object.entries(BUILDINGS)) {
-      if (['res', 'com', 'ind'].includes(t)) continue;
+      if (['res', 'com', 'off', 'ind'].includes(t)) continue;
       for (let v = 0; v < variants(t); v++) {
         const g = model(t, 1, v),
           b = bounds(g.attributes.position.array),

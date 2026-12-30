@@ -9232,5 +9232,7 @@
   "De plain-pied aujourd’hui.": "Single storey today.",
   ", le sol porte {0} étages aujourd’hui, {1} permis": ", the land carries {0} floors today, {1} allowed",
   ", jusqu’à {0} étages": ", up to {0} floors",
-  ", le sol porte {0} étages": ", the land carries {0} floors"
+  ", le sol porte {0} étages": ", the land carries {0} floors",
+  "Pour toute la région. Une région neuve la règle selon la taille de sa carte, assez haut pour ne jamais s’arrêter de grandir. Au-delà de 20 000, le ×16 demande un bon ordinateur.": "For the whole region. A new region sets it from the size of its map, high enough never to stop growing. Beyond 20,000, ×16 needs a good computer.",
+  "{0} projets au maximum": "{0} projects at most"
 }

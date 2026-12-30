@@ -440,8 +440,9 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
         ground = more.size * COST.annex;
       const crates = cratesOf(w, c, t);
       if (cmd.plan && !crates) {
-        const most = talent(w, c, 'works') ? 6 : 4;
-        if (c.projects.length >= most) return no(`${most === 6 ? 'Six' : 'Quatre'} projets au maximum`);
+        // A large town has the offices to follow more of them.
+        const most = (talent(w, c, 'works') ? 6 : 4) + Math.floor(c.pop / 2500);
+        if (c.projects.length >= most) return no(`${most} projets au maximum`);
         if (c.projects.some((q) => q.x < cmd.x + n && cmd.x < q.x + q.n && q.y < cmd.y + n && cmd.y < q.y + q.n))
           return no('Un projet est déjà prévu ici');
         if (poor(more.size * COST.annex)) return no('Trésorerie insuffisante');

@@ -11,7 +11,7 @@ export const CONFIG = {
   web: process.env.WEB_DIR ?? '',
   seed: process.env.SEED ? num('SEED', 1) : 0,
   /** Citizens this machine can carry, whatever the world option says. */
-  maxAgents: Math.max(0, num('MAX_AGENTS', 8000)),
+  maxAgents: Math.max(0, num('MAX_AGENTS', 60000)),
   /**
    * Real seconds in a day of the town when someone is connected (speed ×1), then when the server is alone. 0: as chosen in
    * the settings of the game.

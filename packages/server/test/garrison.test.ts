@@ -69,7 +69,8 @@ describe('tenir un bâtiment', () => {
   it('une escouade entre, fait sortir les habitants, et ressort sur ordre', () => {
     const { w, a } = scene(),
       b = home(w, 0),
-      who = b.res.map((i) => w.agents.get(i)!);
+      // Whoever is in prison is not at home.
+      who = b.res.map((i) => w.agents.get(i)!).filter((p) => !p.jail);
     for (const p of who) {
       w.trips.delete(p.id);
       p.at = b.id;

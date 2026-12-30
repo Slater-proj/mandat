@@ -1014,7 +1014,8 @@ export function stats(w: World, c: City) {
   c.land = land;
   // Air conditioners appear on façades when it gets hot, faster where people have means.
   if (w.weather.kind === 'heatwave') c.ac = clamp(c.ac + 0.02 + (c.employed / Math.max(1, adults)) * 0.025, 0, 0.9);
-  c.prisonCap = w.of(c.id, 'prison').filter((b) => b.on).length * 40;
+  // A new wing holds that many more, like the ward of a hospital.
+  c.prisonCap = w.of(c.id, 'prison').reduce((n, b) => n + (b.on ? Math.round(CELLS_OF_A_PRISON * vigour(b)) : 0), 0);
   c.mood = pop ? mood / P : 50;
   c.trust = trn ? tr / trn : 50;
   c.health = pop ? health / P : 80;
@@ -1124,6 +1125,8 @@ const PLOT_NAMES = [
   ['une usine', 'un complexe industriel'],
   ['des bureaux', 'un quartier d’affaires'],
 ];
+/** People a prison holds as built. */
+const CELLS_OF_A_PRISON = 40;
 /** Inhabitants from which companies open offices of their own. */
 const OFFICE_POP = 150;
 /** Developers build on served zones, good districts densify. */
@@ -1262,7 +1265,7 @@ function growth(w: World, c: City) {
 }
 /** Hard limit of the machine (MAX_AGENTS), softened by the world option. */
 export const limit = (w: World) => Math.min(w.opts.people, Math.max(LIMITS.maxAgents, 0));
-export const LIMITS = { maxAgents: 8000 };
+export const LIMITS = { maxAgents: 60000 };
 function migration(w: World, c: City) {
   const free = c.cap - c.pop,
     att = attractiveness(c),

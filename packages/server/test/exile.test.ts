@@ -1,6 +1,7 @@
 import { ANCHOR_RUN } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { apply, runCandidate } from '../src/sim/commands.ts';
+import { createWorld } from '../src/sim/engine.ts';
 import { exile } from '../src/sim/exile.ts';
 import { impeach } from '../src/sim/politics.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
@@ -88,7 +89,7 @@ describe('traversée du désert', () => {
     const x = deserialize(JSON.stringify(d));
     run(x, 6);
     expect(x.cities[0].brain.steps).toBeGreaterThan(0);
-    expect(JSON.parse(serialize(x)).v).toBe(23);
+    expect(JSON.parse(serialize(x)).v).toBe(JSON.parse(serialize(createWorld(3))).v);
     expect([...x.buildings.values()].every((b) => b.hp > 0 && b.g > 0)).toBe(true);
     expect(x.players[0].anchor).toHaveLength(4);
   });

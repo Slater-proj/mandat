@@ -176,6 +176,8 @@ export function maintain(w: World, c: City, reserve: number) {
   for (const b of w.buildings.values()) {
     if (b.city !== c.id || !isPublic(b) || b.ready > w.tick || b.site || b.firm || b.shut) continue;
     if (b.wear > 45 || b.hp < 70) try1(b, 'repair', b.wear + (100 - b.hp));
+    // Full to the last bed: whoever is caught walks out again.
+    if (b.type === 'prison' && c.prisoners >= c.prisonCap * 0.95) try1(b, 'extend', 70);
     const cat = BUILDINGS[b.type].cat;
     if ((cat === 'services' || cat === 'order') && c.pop > 300 && b.ext < 2)
       try1(b, 'extend', 22 - b.ext * 8 + w.rng.range(0, 12));

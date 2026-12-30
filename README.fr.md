@@ -59,7 +59,7 @@ Le premier compte créé devient administrateur. Le jeu prend la langue de votre
 
 **Une ville de vraies personnes**
 
-- Jusqu'à 3 000 habitants avec une famille, un métier et ses horaires, des besoins, des souvenirs et des convictions. Ils promènent le chien le soir, font leurs courses avant la fermeture, et sortent le week-end : cinéma, bowling, football, piscine.
+- Jusqu'à 20 000 habitants (réglable) avec une famille, un métier et ses horaires, des besoins, des souvenirs et des convictions. Ils promènent le chien le soir, font leurs courses avant la fermeture, et sortent le week-end : cinéma, bowling, football, piscine.
 - Chaque voiture transporte quelqu'un et doit se garer. Feux, stops, ronds-points, bus, tramways, métro, trains.
 - Les bâtiments montent étage par étage, avec leur équipe, leur grue et leurs livraisons. Ils s'usent, se rénovent, se classent, sont squattés, ou repris par la forêt.
 - Un laboratoire en cinq branches : 28 découvertes qui changent chacune la ville, puis une recherche sans fin.

@@ -164,9 +164,10 @@ await ok(async () => (await pc.evaluate(() => window.mandat.S.layerId)) === '', 
   await pc.mouse.down();
   await pc.waitForTimeout(900);
   await pc.mouse.up();
-  await pc.waitForTimeout(700);
-  const up = await cell(pc, 'h', -4, 5);
-  await ok(async () => up >= was + 2, `le sol monte tant que le bouton est tenu (${was} puis ${up})`);
+  await ok(
+    async () => (await cell(pc, 'h', -4, 5)) >= was + 2,
+    `le sol monte tant que le bouton est tenu (parti de ${was})`,
+  );
   await pc.click('.tuning button[aria-label="Annuler"]');
   await pc.waitForTimeout(700);
   await ok(async () => (await cell(pc, 'h', -4, 5)) === was, 'un seul Annuler reprend tout le trait');

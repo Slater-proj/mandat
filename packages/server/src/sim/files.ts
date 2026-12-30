@@ -444,11 +444,11 @@ export const fileDTO = (w: World, c: City, f: Dossier): FileDTO => {
 /** The town is short of what this plant or pump makes. Nothing opens until it is there. */
 const lacking = (c: City, t: BType) =>
   (BUILDINGS[t].power > 0 && c.power[0] < c.power[1]) || (BUILDINGS[t].water > 0 && c.water[0] < c.water[1]);
-/** Streets nobody watches: no station in a real town, or no cell while crime runs. A cinema can wait, and so can a port. */
+/** Streets nobody watches: no station in a real town, or no free cell while crime runs. A cinema can wait, and so can a port. */
 export const unsafe = (w: World, c: City, t: BType) =>
-  (t === 'police' || t === 'prison') &&
-  !w.of(c.id, t).length &&
-  ((t === 'police' && c.pop > 200) || (c.pop > 120 && c.crime > 42));
+  t === 'police'
+    ? !w.of(c.id, t).length && (c.pop > 200 || (c.pop > 120 && c.crime > 42))
+    : t === 'prison' && c.pop > 120 && c.crime > 42 && c.prisoners >= c.prisonCap * 0.95;
 /** Works that answer what is going wrong right now. */
 function pressing(c: City, t: BType): boolean {
   if (t === 'prison' || t === 'police' || t === 'courthouse') return c.crime > 34;

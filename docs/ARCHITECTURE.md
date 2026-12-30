@@ -238,6 +238,7 @@ Mots de passe dérivés par scrypt, blocage après 8 échecs, comptes stockés d
 |---|---|---|---|
 | 1 500 habitants | 1,2 ms | | |
 | 3 000 habitants | 2 à 2,5 ms | 0,14 s | 180 Mo |
+| 13 000 habitants (an 15) | 15 à 18 ms | 0,35 s | 360 Mo |
 | 4 800 habitants, 30 joueurs connectés | 5 ms | 0,12 s | 300 Mo |
 
 Avec 30 joueurs au rythme d'un jour par minute, le serveur occupe 15 % d'un cœur et envoie environ 45 Ko/s à chacun. Sauvegarder 3 000 habitants prend 70 ms, puis 1,6 Mo sur le disque.

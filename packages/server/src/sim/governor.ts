@@ -318,12 +318,12 @@ export function govern(w: World, c: City, plan: Plan) {
   // nor without a fire engine, as soon as one house can set the next street alight. And once
   // the streets are lost, a police station and a cell come before an airport: a town can shrink under the old threshold and drown there.
   const basic = (t: BType) =>
-    !n(t) &&
-    (((t === 'school' || t === 'clinic') && P > 90) ||
-      (t === 'fire' && P > 180) ||
-      // Streets full from wall to wall: the first buses do more than any wider road.
-      (t === 'bus' && P > 380 && c.traffic > 26) ||
-      unsafe(w, c, t));
+    (!n(t) &&
+      (((t === 'school' || t === 'clinic') && P > 90) ||
+        (t === 'fire' && P > 180) ||
+        // Streets full from wall to wall: the first buses do more than any wider road.
+        (t === 'bus' && P > 380 && c.traffic > 26))) ||
+    (unsafe(w, c, t) && !c.projects.some((q) => q.type === t));
   for (const q of want) if (basic(q[0])) q[1] = Math.max(q[1], 1) + 1;
   const open = want.filter(([t]) => !lockOf(w, c, t)),
     shut = want.filter(([t, q]) => q >= 0.5 && lockOf(w, c, t)).map((q) => q[0]);
@@ -334,7 +334,10 @@ export function govern(w: World, c: City, plan: Plan) {
     const t = legacy(w, c, net(c));
     if (t && !place(w, c, t, { ...plan, later: true })) c.cool.marvel = w.day + DAYS_PER_YEAR;
   }
-  let saving = 0;
+  let saving = 0,
+    // A town hall with a thousand clerks follows more than one file a day.
+    hands = 1 + Math.floor(P / 3000);
+  const more = Math.floor(P / 2500);
   open.sort((a, b) => n(a[0]) - a[1] - (n(b[0]) - b[1]));
   for (const [t, q] of open)
     if (q - n(t) >= 0.5 && (c.cool[`site-${t}`] ?? 0) <= w.day) {
@@ -351,12 +354,15 @@ export function govern(w: World, c: City, plan: Plan) {
         // A mine has its own budget (see steward.ts) and does not make a school wait.
         const under = c.projects.filter((q) => !LEASABLE.includes(q.type)).length;
         if (c.projects.some((q) => q.type === t) || net(c) < price / 130) continue;
-        if (under > (basic(t) ? 2 : urgent ? 1 : 0)) {
+        if (under > (basic(t) ? 2 : urgent ? 1 : 0) + more) {
           // The queue is full of dreams while the streets are lost: the least advanced one gives up its place, money back.
           const dream = unsafe(w, c, t) && c.projects.filter((q) => !vital(q.type)).sort((a, b) => a.paid - b.paid)[0];
           if (!dream || !apply(w, c, { k: 'dropProject', id: dream.id }).ok) continue;
         }
-        if (place(w, c, t, { ...plan, later: true })) break;
+        if (place(w, c, t, { ...plan, later: true })) {
+          if (--hands < 1) break;
+          continue;
+        }
         c.cool[`site-${t}`] = w.day + 12;
         continue;
       }
@@ -367,7 +373,7 @@ export function govern(w: World, c: City, plan: Plan) {
         if (!place(w, c, t, { ...plan, reserve: kept })) {
           if (c.money > price * 1.3 + kept + 1200) c.cool[`site-${t}`] = w.day + 12;
           else saving = price * 1.3;
-        }
+        } else if (--hands > 0) continue;
         break;
       }
       // Saving for what the city needs most: new districts wait, unless people have nowhere to live.

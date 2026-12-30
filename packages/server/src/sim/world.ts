@@ -133,6 +133,7 @@ import {
   WATER,
   type Weather,
 } from '@mandat/shared';
+import type { Beach } from './beach.ts';
 import { type Beast, blankEco, blankTally, type Eco, stranger } from './beasts.ts';
 import { type Brain, newBrain } from './brain.ts';
 import type { Firm } from './builders.ts';
@@ -1039,6 +1040,8 @@ export class World {
    * changed since, they could lead elsewhere, and a reloaded game would go its own way.
    */
   outings = noOutings();
+  /** Beaches of the day, one by town (see beach.ts). */
+  shore: { day: number; list: (Beach | null)[] } = { day: -1, list: [] };
   /** Rise of the water in height steps, soaked ground, snow on the hills, dryness of the forest. */
   flood = 0;
   wet = 20;
@@ -1683,9 +1686,18 @@ export function outingsOf(w: World): Outings {
   if (w.outings.day !== w.day) w.outings = noOutings(w.day);
   return w.outings;
 }
+/** Where lines start, once the works are over. */
+export const TERMINALS = ['station', 'port', 'airport', 'intl'] as const;
+/** What the lines depend on: they are drawn again when it changes. */
+export function linesDue(w: World): string {
+  // A terminal gets its lines the day it opens: nothing else changes in the town at that moment.
+  let opened = 0;
+  for (const c of w.cities) for (const t of TERMINALS) for (const b of w.of(c.id, t)) if (b.ready <= w.tick) opened++;
+  return `${w.roads.version}/${w.railVersion}/${w.landVersion}/${w.bVersion}/${w.hauls}/${opened}`;
+}
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 24,
+    v: 25,
     side: w.side,
     tick: w.tick,
     seed: w.seed,
@@ -1721,6 +1733,8 @@ export function serialize(w: World): string {
     weather: w.weather,
     // With what each earned last night: the towns are paid in the morning. Always written in the same order.
     lines: w.lines.map((l) => Object.fromEntries(Object.entries(l).sort(([a], [b]) => (a < b ? -1 : 1)))),
+    // Buses go where the streets were clear the day their line was drawn: read again, it stays that way.
+    drawn: w.linesKey === linesDue(w),
     // In the order they were lit: a fire read again must burn as it would have.
     digs: [...w.digs],
     fires: [...w.flames].map((i) => [i, w.heat.get(i) ?? 1]),
@@ -1776,6 +1790,7 @@ const FIELDS = [
   'key',
   'beat',
   'outings',
+  'shore',
   'fees',
   'lore',
   'bared',
@@ -1857,7 +1872,8 @@ export function deserialize(json: string): World {
   for (const c of d.cities) c.press ??= newPress();
   if (d.v === 22) migrate22(d);
   if (d.v === 23) migrate23(d);
-  if (d.v !== 24) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 24) migrate24(d);
+  if (d.v !== 25) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -1879,6 +1895,7 @@ export function deserialize(json: string): World {
   w.opts = opts;
   w.beat ??= w.tick;
   w.outings ??= noOutings();
+  w.shore ??= { day: -1, list: [] };
   // Until 1.9 the sky could run on a clock of its own: its forecast means nothing on the one everybody shares now.
   if (d.free) Object.assign(w.weather, { until: w.tick + 6 * TICKS_PER_HOUR, next: [], began: w.tick });
   w.rng.state = d.rng;
@@ -1930,6 +1947,7 @@ export function deserialize(json: string): World {
   w.roads.bump();
   if (d.habitat) for (const k of Object.keys(d.habitat)) w.habitat[k as keyof Habitat] = f32(d.habitat[k]);
   else sense(w);
+  if (d.drawn) w.linesKey = linesDue(w);
   return w;
 }
 /** v6 (0.6) to v7 (0.7): campaign, challenges and ambitions. */
@@ -1975,6 +1993,13 @@ function migrate19(d: Save) {
 function migrate18(d: Save) {
   d.v = 19;
   d.docks = [];
+}
+/** v24 to v25: regions that kept the ceiling written for their map get the new one, four times as high. A chosen figure stays. */
+function migrate24(d: Save) {
+  const side = d.side ?? 160;
+  if (d.opts?.people === Math.min(8000, Math.round((5000 * side * side) / 160 ** 2 / 100) * 100))
+    d.opts.people = crowdFor(side);
+  d.v = 25;
 }
 /** v23 to v24: limits of height street by street, and a zone for offices. */
 function migrate23(d: Save) {

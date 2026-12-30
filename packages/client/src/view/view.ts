@@ -4132,26 +4132,25 @@ export class View {
     cmd({ k: 'brush', ...this.stroked(t.mode, i, i), stroke: this.stroke });
   }
   /** Brush on the ground: a first touch at once, then a steady rhythm. */
-  private grab() {
+  private grab(at: number) {
     this.lay();
     this.stroke = Math.floor(Math.random() * 1e9) + 1;
     this.toLevel = S.h[Math.max(0, this.hover)];
     const B = S.tool?.k === 'brush' && BRUSHES[S.tool.mode];
     if (!B || B.line) return;
     this.sculpt();
-    this.due = performance.now() + BEAT;
+    this.due = at + BEAT;
     if (!B.stamp) this.press = setInterval(() => this.catchUp(), BEAT);
   }
   /** Timers starve while a slow machine draws: the ground follows how long the button was held, not how many pictures were drawn. */
   private due = 0;
-  private catchUp() {
-    const now = performance.now();
+  private catchUp(now = performance.now()) {
     for (let n = 0; n < 8 && this.due <= now && S.tool?.k === 'brush' && this.hover >= 0; n++, this.due += BEAT)
       this.sculpt();
     this.due = Math.max(this.due, now - BEAT);
   }
-  private lay() {
-    if (this.press) this.catchUp();
+  private lay(at?: number) {
+    if (this.press) this.catchUp(at);
     clearInterval(this.press);
     this.press = undefined;
   }
@@ -4489,7 +4488,7 @@ export class View {
         }
         if (start >= 0) this.drag = { x: cx(start), y: cy(start) };
         this.trail = start >= 0 ? [start] : [];
-        if (S.tool?.k === 'brush' && start >= 0) this.grab();
+        if (S.tool?.k === 'brush' && start >= 0) this.grab(v.timeStamp);
         this.dirty.over = true;
       }
     });
@@ -4531,7 +4530,7 @@ export class View {
     const end = (v: PointerEvent) => {
       head = null;
       if (!pts.delete(v.pointerId)) return;
-      this.lay();
+      this.lay(v.timeStamp);
       this.planner.release();
       if (pts.size) {
         panning = true;
@@ -4760,6 +4759,33 @@ export class View {
     this.access.begin();
     this.people.cold = Math.min(1, Math.max(0, (13 - S.weather.temp) / 14));
     this.held = [];
+    // Vehicles first, moving and parked: people keep clear of where they are on this picture, not of where they were on the last one.
+    this.traffic.hurdle = this.pilot.hurdle;
+    this.kept.clear();
+    for (const g of S.wild.gatherings) if (g.way && t > g.at - TICKS_PER_HOUR) for (const i of g.way) this.kept.add(i);
+    this.traffic.shut = this.seats.size || this.kept.size ? this.closed : null;
+    stands.feast = this.traffic.shut;
+    this.traffic.blocks = blocks(this.paving);
+    stands.close(kept(this.traffic.blocks));
+    for (const [k, id, x, z, a, pitch, lean] of this.pilot.actors()) this.actor(n, k, id, x, z, a, pitch, lean);
+    this.traffic.gaze = {
+      x: this.pilot.on ? this.pilot.cam.position.x : this.target.x,
+      z: this.pilot.on ? this.pilot.cam.position.z : this.target.z,
+      r: this.pilot.on ? 40 : this.zoom * 2 + 14,
+    };
+    this.traffic.update(
+      t,
+      sec,
+      this.zoom,
+      (k, id, x, z, a, pitch, lean, up) => this.actor(n, k === HGV ? 1 : k, id, x, z, a, pitch, lean, up),
+      this.beat,
+      (x, z) => this.sight.has(x, this.lift, z),
+    );
+    this.standing(n);
+    this.actors.forEach((a, k) => {
+      if (k) a.count = n[k];
+    });
+    this.survey();
     // People step aside for each other before anybody is drawn.
     const walkers: (Walker & { tr: Journey; was: number; p: Paced })[] = [],
       // Children by the hand: they walk beside their parent, on the side of the houses.
@@ -4811,28 +4837,6 @@ export class View {
       this.actor(n, 0, tr.i, x, z, p.a, 0, 0, 0, TODDLER);
     }
     if (!wide) this.board(n);
-    this.traffic.hurdle = this.pilot.hurdle;
-    this.kept.clear();
-    for (const g of S.wild.gatherings) if (g.way && t > g.at - TICKS_PER_HOUR) for (const i of g.way) this.kept.add(i);
-    this.traffic.shut = this.seats.size || this.kept.size ? this.closed : null;
-    stands.feast = this.traffic.shut;
-    this.traffic.blocks = blocks(this.paving);
-    stands.close(kept(this.traffic.blocks));
-    for (const [k, id, x, z, a, pitch, lean] of this.pilot.actors()) this.actor(n, k, id, x, z, a, pitch, lean);
-    this.traffic.gaze = {
-      x: this.pilot.on ? this.pilot.cam.position.x : this.target.x,
-      z: this.pilot.on ? this.pilot.cam.position.z : this.target.z,
-      r: this.pilot.on ? 40 : this.zoom * 2 + 14,
-    };
-    this.traffic.update(
-      t,
-      sec,
-      this.zoom,
-      (k, id, x, z, a, pitch, lean, up) => this.actor(n, k === HGV ? 1 : k, id, x, z, a, pitch, lean, up),
-      this.beat,
-      (x, z) => this.sight.has(x, this.lift, z),
-    );
-    this.standing(n);
     this.crowd(n, wide);
     if (!wide && !this.wasUnder) seaside(this, this.life, this.bather);
     if (!this.wasUnder) this.alps.update(this.lap, this.bather);
@@ -4844,7 +4848,6 @@ export class View {
     this.tools.end();
     this.protect();
     this.contact.end();
-    this.survey();
     this.life.umbrellas(this.wet);
     this.life.loads(this.held);
     this.beams.count = this.shine;
@@ -5045,7 +5048,7 @@ export class View {
     return l;
   }
   private hard: T.InstancedMesh[] = [];
-  /** Writes down what has just been drawn: the next picture keeps everybody out of it. */
+  /** Writes down where vehicles have just gone, and what the last picture left standing: everybody is kept out of it. */
   private survey() {
     // Gates come with the models of the buildings, after the streets.
     if (this.frames % 60 === 0 && this.gated !== stands.gates) this.putLamps();
