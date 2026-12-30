@@ -19,7 +19,9 @@ import {
   HALLS,
   hallLook,
   isGreen,
+  isMarvel,
   MAX_EXT,
+  matterOf,
   PLANTINGS,
   packGreen,
   packHall,
@@ -67,6 +69,11 @@ export function Evolve({ b }: { b: BuildingInfoDTO }) {
         <p class="tags">
           <span style={{ borderColor: `hsl(${eraHue(b.gen) * 360} 60% 45%)` }}>{eraName(b.gen)}</span>
           <span>{b.ext ? `${b.ext} extension${b.ext > 1 ? 's' : ''}` : 'Taille d’origine'}</span>
+          {!isMarvel(b.type) && !isGreen(b.type) && (
+            <span title={matterOf(b.m).note}>
+              {b.rag ? 'Rafistolé avec des planches et de la tôle' : matterOf(b.m).name}
+            </span>
+          )}
         </p>
         <Bar label="Usure" v={b.wear} bad />
         {house && !b.ruined && !b.listing?.since && (

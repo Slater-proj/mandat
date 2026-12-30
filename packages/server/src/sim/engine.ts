@@ -13,6 +13,7 @@ import {
   MIND_IDS,
   resize,
   SITE_DAY,
+  STEEL,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
 } from '@mandat/shared';
@@ -60,6 +61,7 @@ import { livesDaily, seedHermits } from './lives.ts';
 import { paveEstates, stranded } from './lots.ts';
 import { marchesDaily, marchesHourly, of as marchOf, temper } from './marches.ts';
 import { marvelsDaily } from './marvels.ts';
+import { matterDaily } from './matter.ts';
 import { handler, mediaDaily } from './media.ts';
 import { complete, decide } from './mind.ts';
 import { hearsay } from './minerals.ts';
@@ -170,6 +172,8 @@ export function blankCity(w: World, i: number, name: string): City {
     y: s.y,
     founded: false,
     linked: false,
+    matter: STEEL,
+    pinch: 0,
     player: 0,
     mayorAgent: 0,
     mayorName: 'Intérim',
@@ -399,6 +403,7 @@ const REGION: Job[] = [
     contractsDaily(w);
     wavesDaily(w);
     warDaily(w);
+    matterDaily(w);
     exileDaily(w);
     atomDaily(w);
     powersDaily(w, o.present);

@@ -31,6 +31,7 @@ import { batters, garrison, goIn, heldBy, wallsOf, within } from './garrison.ts'
 import { loseCars } from './hulks.ts';
 import { crouch, follow, veiled } from './lead.ts';
 import { lever } from './levers.ts';
+import { solidity } from './matter.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
@@ -202,7 +203,7 @@ function hitWall(w: World, i: number, v: number) {
   if (!w.wall[i]) w.fx.push({ k: 'hit', x: cx(i) + 0.5, y: cy(i) + 0.5, r: 0.8 });
 }
 /** Large works take more shells than a cottage. */
-const bulk = (b: Building) => 0.7 + b.n * 0.3;
+export const bulk = (b: Building) => (0.7 + b.n * 0.3) * solidity(b);
 /** A building that is hit loses strength; at zero it collapses. People inside are in real danger. */
 export function hurt(w: World, b: Building, v: number, by = -1) {
   if (!w.buildings.has(b.id)) return;

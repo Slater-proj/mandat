@@ -20,7 +20,7 @@ export type Work = keyof typeof WORKS;
 // --- Technology without end ------------------------------------------------------------------
 export const FIELDS = {
   energy: { name: 'Énergie', gain: 'Centrales et réseaux : 6 % de courant en plus.' },
-  build: { name: 'Architecture', gain: 'Toute la ville change d’allure, terrains 2 % plus attractifs.' },
+  build: { name: 'Architecture', gain: 'Un matériau jamais vu pour les façades, terrains 2 % plus attractifs.' },
   move: { name: 'Transports', gain: 'Véhicules nouveaux, trafic 10 % moins polluant.' },
   life: { name: 'Santé', gain: 'Maladies 8 % plus rares.' },
   work: { name: 'Industrie', gain: 'Usines : 8 % de production en plus.' },

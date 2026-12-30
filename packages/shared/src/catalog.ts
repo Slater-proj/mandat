@@ -77,6 +77,7 @@ export type BType =
   | 'arch'
   | 'glasshouse'
   | 'observatory'
+  | 'proto'
   | 'lighthouse'
   | 'memorial'
   | 'library'
@@ -594,6 +595,14 @@ export const BUILDINGS: Record<BType, BDef> = {
     power: -3,
     water: 0,
     desc: 'Même loin de la mer, il rassure. Son faisceau balaie la ville toute la nuit.',
+  }),
+  // One for each far discovery, see proto.ts.
+  proto: b('Prototype', 'wonder', 1, 6500, 20, [0], {
+    service: 'leisure',
+    radius: 14,
+    power: -2,
+    water: 0,
+    desc: 'La dernière découverte de la ville, exposée en pleine rue. Une par découverte « Au-delà », et jamais deux pareilles.',
   }),
   memorial: b('Mémorial Vauclair', 'wonder', 1, 3000, 5, [0], {
     service: 'faith',
@@ -1248,7 +1257,12 @@ export const TECHS: Record<string, TechDef> = {
     year: 2030,
   },
   eschool: { name: 'École numérique', desc: 'Plus de jeunes obtiennent leur bac.', cost: 170, year: 2030 },
-  prefab: { name: 'Préfabrication', desc: 'Les chantiers vont 20 % plus vite.', cost: 180, year: 2031 },
+  prefab: {
+    name: 'Préfabrication',
+    desc: 'Les chantiers vont 20 % plus vite. On bâtit en bois lamellé.',
+    cost: 180,
+    year: 2031,
+  },
   signals: {
     name: 'Feux intelligents',
     desc: 'Les rues absorbent un quart de voitures en plus avant de bloquer.',
@@ -1299,7 +1313,7 @@ export const TECHS: Record<string, TechDef> = {
   medicine: { name: 'Médecine préventive', desc: 'On tombe deux fois moins malade.', cost: 650, year: 2045 },
   materials: {
     name: 'Matériaux vivants',
-    desc: 'Débloque le style Futur, industrie plus propre.',
+    desc: 'Débloque le style Futur et les façades plantées, industrie plus propre.',
     cost: 800,
     year: 2050,
   },
@@ -1315,7 +1329,7 @@ export const TECHS: Record<string, TechDef> = {
   fusion: { name: 'Fusion compacte', desc: 'Débloque le réacteur à fusion.', cost: 1800, year: 2070 },
   solarRoofs: {
     name: 'Tuiles solaires',
-    desc: 'Les logements produisent la moitié de leur courant. Les toits changent.',
+    desc: 'Les logements produisent la moitié de leur courant. Toits et façades en verre solaire.',
     cost: 300,
     year: 2034,
   },
@@ -1327,7 +1341,12 @@ export const TECHS: Record<string, TechDef> = {
     cost: 900,
     year: 2050,
   },
-  robotics: { name: 'Robotique souple', desc: 'Les usines produisent 50 % de plus.', cost: 850, year: 2052 },
+  robotics: {
+    name: 'Robotique souple',
+    desc: 'Les usines produisent 50 % de plus. Les murs se réparent seuls.',
+    cost: 850,
+    year: 2052,
+  },
   sentinel: {
     name: 'Forêt connectée',
     desc: 'Les feux sont repérés dès la première fumée : secours deux fois plus rapides.',

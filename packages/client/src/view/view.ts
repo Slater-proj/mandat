@@ -148,6 +148,7 @@ import { livery, white } from './camo.ts';
 import type { Kind } from './cast.ts';
 import { Cataracts, chisel } from './cataract.ts';
 import { chase, HUNTING } from './chase.ts';
+import { CLAD } from './cladding.ts';
 import { Contact, type Hull } from './contact.ts';
 import { Crowd, type Deed, TALL } from './crowd.ts';
 import { Coach, Cycle, type Hold } from './cycle.ts';
@@ -531,7 +532,7 @@ vG = (modelMatrix * vec4(position, 1.0)).xz;
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uNight, uAwake, uHour, uGold, uBare, uTime; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform sampler2D uSoil; uniform vec3 uTurf, uWhite; uniform float uTurfK, uSnow; float lamp = 0.0, sod = 0.0;${NOISE}${GRASS}${LEAVES}${FACADE}${WRAP}${THATCH}`,
+        `#include <common>\nuniform float uNight, uAwake, uHour, uGold, uBare, uTime; varying float vGlow; varying vec3 vWin; varying vec3 vN0; varying vec3 vL; varying vec2 vG; uniform sampler2D uSoil; uniform vec3 uTurf, uWhite; uniform float uTurfK, uSnow; float lamp = 0.0, sod = 0.0;${NOISE}${GRASS}${LEAVES}${FACADE}${WRAP}${THATCH}${CLAD}`,
       )
       .replace('#include <color_fragment>', leaf ? LEAF : WINDOWS)
       .replace(
@@ -608,6 +609,9 @@ if (vGlow < -0.5) {
     // A lawn is the ground of the map itself, only better kept: it has no edge where the plot ends.
     float px = fwidth(vG.x) + fwidth(vG.y); sod = 1.0; sh = 1.0 + (step(0.5, fract((vG.x + vG.y) * 5.0)) - 0.5) * 0.05 * (1.0 - smoothstep(0.03, 0.12, px)) * flatTop;
     diffuseColor.rgb = patches(meadow(texture2D(uSoil, vG / ${MAP}.0).rgb, vG, 1.0 - smoothstep(0.02, 0.16, px), 1.0 - smoothstep(0.006, 0.05, px), uSnow), vG, uSnow); diffuseColor.rgb = mix(diffuseColor.rgb, uWhite * (0.92 + fbm(vG * 0.6) * 0.14), drift(vG, uSnow));
+  } else if (mt > 14.5) {
+    // Materials of another age, or of the bad years: see cladding.ts.
+    diffuseColor.rgb = clad(mt, lay, diffuseColor.rgb); sign3 += cladLight; sh = 1.0 + soft * 0.12;
   } else if (mt > 13.5) {
     sh = thatched(vec2(tx, -ty)) + 0.04;
   } else if (mt > 12.5) {
@@ -2150,10 +2154,12 @@ export class View {
       v0 =
         b.type === 'hall'
           ? b.look + this.mood(b.city) * 4096
-          : isGreen(b.type)
-            ? packGreen(greenLook(S.draft?.id === b.id ? S.draft.look : b.look, b.v)) + (b.v % 6) * 0x20000
-            : (b.v % variants(b.type)) + berthing(b);
-    return `${b.type}:${b.lv}:${v0}:${n0}:${b.ext}:${b.gen < 2 || b.st === 2 ? 0 : b.gen}:${+onAvenue(b, n0)}${inWorks(b) ? `:${step(b, now())}:${steps(b)}` : ''}`;
+          : b.type === 'proto'
+            ? b.look
+            : isGreen(b.type)
+              ? packGreen(greenLook(S.draft?.id === b.id ? S.draft.look : b.look, b.v)) + (b.v % 6) * 0x20000
+              : (b.v % variants(b.type)) + berthing(b);
+    return `${b.type}:${b.lv}:${v0}:${n0}:${b.ext}:${b.gen < 2 || b.st === 2 ? 0 : b.gen}:${+onAvenue(b, n0) + (b.rag ? 2 : 0)}${inWorks(b) ? `:${step(b, now())}:${steps(b)}` : ''}`;
   }
   /** Drawings made in advance, a few milliseconds at a time. */
   private drawn = new Map<string, T.BufferGeometry>();
@@ -2164,7 +2170,9 @@ export class View {
       return had;
     }
     const [t, lv, v, size, ext, gen, av, at, all] = k.split(':');
-    return all ? works(t, +lv, +v, +size, +ext, +gen, +at, +all) : model(t, +lv, +v, +size, +ext, +gen, av === '1');
+    return all
+      ? works(t, +lv, +v, +size, +ext, +gen, +at, +all)
+      : model(t, +lv, +v, +size, +ext, +gen, (+av & 1) === 1, +av > 1);
   }
   /** What has to be drawn for the first time before the buildings can be put in place. */
   private unseen(): string[] {

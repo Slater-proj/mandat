@@ -19,6 +19,7 @@ import {
   DRESS_COST,
   DUTIES,
   FEATS,
+  FIELD_KEYS,
   fallsOf,
   forecourt,
   GIFTS,
@@ -43,6 +44,7 @@ import {
   MODES,
   type Net,
   type Network,
+  nextProto,
   OFFSHORE,
   outlookIssue,
   type Plan,
@@ -50,6 +52,7 @@ import {
   PROMISES,
   packGreen,
   packHall,
+  packProto,
   planCost,
   planExit,
   planMotorway,
@@ -152,6 +155,12 @@ export { no, ok, type Result } from './result.ts';
 const RIG = 1.3;
 
 /** Constraints specific to some buildings: shore, altitude, technology. */
+/** The discovery its next prototype would show, 0 when they are all out in the streets. */
+export const toShow = (w: World, c: City) =>
+  nextProto(
+    c.tech.done,
+    w.of(c.id, 'proto').map((b) => b.look),
+  );
 export function siteIssue(w: World, c: City, t: BType, x: number, y: number, n = BUILDINGS[t].size): string {
   const d = BUILDINGS[t],
     gift = GIFTS[t];
@@ -159,6 +168,10 @@ export function siteIssue(w: World, c: City, t: BType, x: number, y: number, n =
     if (!w.players.some((p) => p.id === c.player && p.feats.includes(gift)))
       return `Ambition à réaliser : ${FEATS[gift].name}`;
     if (w.of(c.id, t).length || c.projects.some((q) => q.type === t)) return 'Un seul par ville';
+  }
+  if (t === 'proto' && !w.divine) {
+    if (c.projects.some((q) => q.type === t)) return 'Un prototype est déjà en préparation';
+    if (!toShow(w, c)) return 'Il faut une découverte « Au-delà » qui n’est pas encore exposée';
   }
   if (isMarvel(t)) {
     const why = marvelIssue(w, c, t);
@@ -484,6 +497,7 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       }
       const b = w.addBuilding(c.id, t, cmd.x, cmd.y, n);
       if (isGreen(t)) b.look = furnish(w, c, b);
+      if (t === 'proto') b.look = toShow(w, c) || packProto(w.rng.pick(FIELD_KEYS), w.rng.int(0, 40));
       const lane = afloat ? 0 : approach(w, c, b);
       if (crates) {
         remount(w, crates, b);

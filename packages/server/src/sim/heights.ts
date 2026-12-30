@@ -1,7 +1,8 @@
 /** How high one may build at a place: the limit painted on the ground first, else the rule of the whole town. */
-import { carries, climbs, idx, LIFT, levelUnder, ZONES } from '@mandat/shared';
+import { carries, climbs, idx, LIFT, levelUnder, matterOf, STEEL, ZONES } from '@mandat/shared';
 import { canRise } from './crafts.ts';
 import { ceiling } from './listing.ts';
+import { levelIn } from './matter.ts';
 import { storeys } from './needs.ts';
 import type { Building, City, World } from './world.ts';
 
@@ -13,13 +14,16 @@ export function painted(w: World, x: number, y: number, n = 1): number {
 }
 /** Highest level allowed there. A choice made for one street wins over the rule made for all of them. */
 export function allowed(w: World, c: City, x: number, y: number, n = 1): number {
-  const v = painted(w, x, y, n);
-  return v ? levelUnder(ZONES[w.zone[idx(x, y)]] || 'res', v) : c.plu.height;
+  const v = painted(w, x, y, n),
+    zone = w.zone[idx(x, y)];
+  return Math.min(v ? levelUnder(ZONES[zone] || 'res', v) : c.plu.height, levelIn(c, zone));
 }
 /** Floors a new tower gets there: what is allowed, as far as the land carries it. 0: the builders decide. */
 export function floorsAt(w: World, x: number, y: number, n = 1): number {
   const v = painted(w, x, y, n);
-  return v ? Math.min(v, carries(w.value[idx(x, y)])) : 0;
+  return v
+    ? Math.min(v, carries(w.value[idx(x, y)]), matterOf(w.cities[w.owner[idx(x, y)] - 1]?.matter ?? STEEL).floors)
+    : 0;
 }
 /** Why this building cannot climb, or '' when it can. `pay`: the town hall insists, and helps where the street is not worth it. */
 export function stuck(w: World, c: City, b: Building, pay = false): string {

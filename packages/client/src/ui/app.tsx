@@ -22,6 +22,7 @@ import {
   NETS,
   type Net,
   NUISANCE,
+  nextProto,
   POWERS,
   type Power,
   RAZE,
@@ -555,6 +556,14 @@ function locked(t: Tool): string {
     n = NEEDS[t.type as BType],
     c = myCity();
   if (k && !S.me?.feats.includes(k)) return featOf(k).name;
+  if (t.type === 'proto')
+    return c &&
+      nextProto(
+        c.tech.done,
+        [...S.buildings.values()].filter((b) => b.type === 'proto' && b.city === c.id).map((b) => b.look),
+      )
+      ? ''
+      : 'Découverte « Au-delà »';
   return n && c && S.options.progress && craftLevel(c.crafts[n[0]].xp) < n[1] ? `${CRAFTS[n[0]].name} ${n[1]}` : '';
 }
 /** Where the marvel already is, for its button. */

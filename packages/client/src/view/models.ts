@@ -1,11 +1,12 @@
 /** Building library: procedural geometries, one per type, level and variant. */
 
-import { type BType, BUILDINGS, CAR_PARKS, isFleetBase, isGreen, isMarvel } from '@mandat/shared';
+import { type BType, BUILDINGS, CAR_PARKS, isFleetBase, isGreen, isMarvel, STEEL } from '@mandat/shared';
 import * as T from 'three';
 import { aircraft } from './aircraft.ts';
 import { beast } from './beasts.ts';
 import { boat } from './boats.ts';
 import { civic, faces } from './civic.ts';
+import { coat } from './cladding.ts';
 import { estate, hasPlan } from './estates.ts';
 import { coach, finely, utility } from './fleet.ts';
 import { clipped, garden, SMALL } from './foliage.ts';
@@ -17,6 +18,7 @@ import { MATS } from './mats.ts';
 import { outpost } from './outposts.ts';
 import { parcel } from './parcels.ts';
 import { moving, place, site } from './places.ts';
+import { prototype } from './protos.ts';
 import { vessel } from './ships.ts';
 import { green } from './squares.ts';
 import { troop } from './troops.ts';
@@ -456,6 +458,7 @@ export function model(
   ext = 0,
   gen = 0,
   avenue = false,
+  rag = false,
 ): T.BufferGeometry {
   const k = shape(type, lv, v, n),
     d = DRIVES[type as BType];
@@ -463,6 +466,7 @@ export function model(
   // A marvel stays as it was drawn, whatever the century.
   if (type !== 'site' && !isMarvel(type)) {
     reskin(k, 0, 0, gen, type.length);
+    if (rag) coat(k, 0, 0, STEEL, true, type.length);
     annex(k, CAR_PARKS[type as BType] ? 0 : ext, gen, n);
   }
   // The carriageway of an avenue is wider: the way in stops at its kerb, not on the tarmac.
@@ -478,6 +482,10 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
   // Airfields of older games are smaller, and have a plan of their own.
   if (isGreen(type)) {
     green(k, n, v & 0x1ffff, v >> 17);
+    return k;
+  }
+  if (type === 'proto') {
+    prototype(k, v);
     return k;
   }
   if (outpost(k, type)) return k;

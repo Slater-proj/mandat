@@ -18,6 +18,7 @@ import {
   type FallWhy,
   MAP,
   orbital,
+  SALVAGE,
 } from '@mandat/shared';
 import { unitsOf } from './battle.ts';
 import { subdue } from './bonds.ts';
@@ -355,6 +356,8 @@ export function resettle(w: World, c: City, name: string, player = 0) {
     for (const k of CRAFT_IDS) c.crafts[k] = Math.round(know[k] * 0.25);
   }
   c.since = w.day;
+  // The first roofs are made of what the ruins still give.
+  if (old) c.matter = SALVAGE;
   found(w, c, name, player);
   if (!old) return;
   // The best preserved houses are opened up first.

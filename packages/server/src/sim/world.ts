@@ -91,6 +91,7 @@ import {
   type MissionId,
   marvelHours,
   marvelOf,
+  matterKnown,
   mindFrom,
   type NewsDTO,
   type NewsKind,
@@ -118,6 +119,7 @@ import {
   type ServiceKey,
   type Side,
   type Spoil,
+  STEEL,
   STROLL_IN,
   stacked,
   type TalentId,
@@ -342,6 +344,9 @@ export interface Building {
   gen: number;
   wear: number;
   look: number;
+  /** What its walls are made of (rank in matter.ts), and whether they were mended with whatever was at hand. */
+  mat: number;
+  rag: boolean;
   /** Days without a street or a track to its door. */
   cut?: number;
   /** Homes: how well the needs of its people are met, 0 to 100, slowly (see needs.ts). */
@@ -530,6 +535,8 @@ export interface War {
 /** The laboratory of a town: see shared/lab.ts. */
 export interface Tech {
   done: string[];
+  /** Days since the last school closed among the ruins (see matter.ts). */
+  fade: number;
   /** Being looked for, and what comes next, in order. */
   cur: string;
   queue: string[];
@@ -545,6 +552,7 @@ export interface Tech {
 }
 export const newTech = (): Tech => ({
   done: [],
+  fade: 0,
   cur: 'grid',
   queue: [],
   pts: 0,
@@ -649,6 +657,9 @@ export interface City extends CityV21, CityV22 {
   y: number;
   founded: boolean;
   linked: boolean;
+  /** What it builds with today (rank in matter.ts), and days since better became out of reach. */
+  matter: number;
+  pinch: number;
   player: number;
   mayorAgent: number;
   mayorName: string;
@@ -1575,7 +1586,14 @@ export class World {
     const low = lowest(type, lv),
       floors = !most || !climbs(type) ? f : lv > 2 ? Math.max(low, most) : clamp(f, low, Math.max(low, most));
     // Shopping centres and factories are wide and low.
-    return { g: r.int(1, 1e6), s, e, f: n > 1 && type !== 'res' ? r.int(1, 2) : floors };
+    return {
+      g: r.int(1, 1e6),
+      mat: c?.matter ?? STEEL,
+      rag: false,
+      s,
+      e,
+      f: n > 1 && type !== 'res' ? r.int(1, 2) : floors,
+    };
   }
   /** Everyone leaves the building: homes and jobs are lost. */
   evict(b: Building) {
@@ -1711,7 +1729,7 @@ export function linesDue(w: World): string {
 }
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 28,
+    v: 29,
     side: w.side,
     tick: w.tick,
     seed: w.seed,
@@ -1892,7 +1910,8 @@ export function deserialize(json: string): World {
   if (d.v === 25) migrate25(d);
   if (d.v === 26) migrate26(d);
   if (d.v === 27) migrate27(d);
-  if (d.v !== 28) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 28) migrate28(d);
+  if (d.v !== 29) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -2019,6 +2038,19 @@ function migrate24(d: Save) {
   if (d.opts?.people === Math.min(8000, Math.round((5000 * side * side) / 160 ** 2 / 100) * 100))
     d.opts.people = crowdFor(side);
   d.v = 25;
+}
+/** v28 to v29: walls remember what they are made of. */
+function migrate28(d: Save) {
+  d.v = 29;
+  for (const b of d.buildings) {
+    b.mat ??= STEEL;
+    b.rag ??= false;
+  }
+  for (const c of d.cities) {
+    c.tech.fade = 0;
+    c.matter = matterKnown(c.tech.done);
+    c.pinch = 0;
+  }
 }
 /** v27 to v28: burnt cars stay where they are until somebody clears them. */
 function migrate27(d: Save) {
@@ -2357,6 +2389,8 @@ export const buildingV3 = () => ({
   firm: null as { cash: number; due: number } | null,
   ...needsBuilding(),
   ...buildingV15(),
+  mat: STEEL,
+  rag: false,
 });
 export const cityV3 = () => ({
   // A town starts with bread and planks, not with gold.

@@ -717,6 +717,9 @@ export interface BuildingDTO {
   /** Wings added, generation of equipment, chosen look (see evolve.ts). */
   ext: number;
   gen: number;
+  /** What its walls are made of (rank in matter.ts); `rag`: mended with boards and sheet metal. */
+  m: number;
+  rag?: 1;
   look: number;
   /** Works under way: tick at which they end, and how many ticks such works take from nothing. 0 otherwise. */
   till: number;
@@ -1074,6 +1077,8 @@ export interface CityDTO {
   mayorPlayer: boolean;
   founded: boolean;
   linked: boolean;
+  /** What it builds with today (rank in matter.ts). */
+  matter: number;
   /** Ploughs clear its streets when it snows. */
   swept: boolean;
   /** Where people swim: street, sand, quality from 0 to 100 and what spoils it. */
@@ -1475,6 +1480,8 @@ export interface BuildingInfoDTO {
   /** Wings, generation, wear, and the price of each piece of work (0: nothing to do). */
   ext: number;
   gen: number;
+  m: number;
+  rag?: 1;
   wear: number;
   /** Derelict: only good for being saved or pulled down. */
   ruined: boolean;

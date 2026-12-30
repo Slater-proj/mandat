@@ -251,6 +251,8 @@ export class Relief {
           b.st,
           b.ext,
           b.gen,
+          b.m,
+          b.rag,
           b.age,
           b.till ? 1 : 0,
         ].join(),

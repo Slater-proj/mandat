@@ -30,6 +30,7 @@ import {
   ORIGINS,
   type PersonLine,
   type PurseId,
+  protoName,
   RES_NAMES,
   ROOTS,
   type RumourDTO,
@@ -140,6 +141,8 @@ export const buildingDTO = (b: Building): BuildingDTO => ({
   age: patina(b),
   ext: b.ext,
   gen: b.gen,
+  m: b.mat,
+  ...(b.rag && { rag: 1 as const }),
   look: b.look,
   till: b.why === 'En chantier' && !b.dead ? b.ready : 0,
   long: b.why === 'En chantier' && !b.dead ? siteTicks(b) : 0,
@@ -330,6 +333,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     mayorPlayer: c.player > 0,
     founded: c.founded,
     linked: c.linked,
+    matter: c.matter,
     swept: c.policies.includes('snowplows'),
     beach: sand && {
       x: cx(sand.road),
@@ -734,6 +738,7 @@ export function agentDTO(w: World, a: Agent | undefined): AgentDTO | null {
 }
 export const name = (b: Building) =>
   tradeOf(b.type, b.lv, b.g, b.look)?.name ??
+  (b.type === 'proto' && b.look ? protoName(b.look) : null) ??
   (b.type === 'res' ? RES_NAMES : null)?.[b.lv - 1] ??
   BUILDINGS[b.type].name;
 export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO | null {
@@ -772,6 +777,8 @@ export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO
     upkeep: r(runningCost(b, w.cities[b.city])),
     ext: b.ext,
     gen: b.gen,
+    m: b.mat,
+    ...(b.rag && { rag: 1 as const }),
     wear: r(b.wear),
     ruined: b.dead > 0,
     look: b.look,

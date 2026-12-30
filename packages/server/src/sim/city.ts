@@ -17,6 +17,7 @@ import {
   joinEstate,
   levelOver,
   MAP,
+  matterOf,
   NET_KEYS,
   NETS,
   type Net,
@@ -258,7 +259,9 @@ export function utilities(w: World) {
       }
       // Air conditioning in summer, solar tiles all year long.
       const comfort =
-        b.type === 'res' ? (heat ? 1 + city.ac * leak : 1 + warm) * (knows(city, 'solarRoofs') ? 0.5 : 1) : 1;
+        b.type === 'res'
+          ? (heat ? 1 + city.ac * leak : 1 + warm) * (knows(city, 'solarRoofs') ? 0.5 : 1) * matterOf(b.mat).draw
+          : 1;
       const p = d.power < 0 ? -d.power * k * comfort * (b.type === 'res' ? extra[b.city].power : 1) : 0,
         q = d.water < 0 ? -d.water * k * extra[b.city].water : 0,
         c = w.cities[b.city];

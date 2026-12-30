@@ -40,7 +40,7 @@ import {
 import { forge } from './atom.ts';
 import { beachOf } from './beach.ts';
 import { foreman } from './builders.ts';
-import { annex, apply, siteIssue } from './commands.ts';
+import { annex, apply, siteIssue, toShow } from './commands.ts';
 import { lockOf, priceHere, study } from './crafts.ts';
 import { RAID, raid } from './crime.ts';
 import { rel } from './crises.ts';
@@ -444,6 +444,8 @@ export function govern(w: World, c: City, plan: Plan) {
     }
     lineBuilder(w, c, p, plan.reserve);
     unclog(w, c, plan.reserve);
+    // Something to be proud of: a prosperous town shows what it has just found.
+    if (c.money > BUILDINGS.proto.cost * 3 + plan.reserve && r.chance(0.1) && toShow(w, c)) place(w, c, 'proto', plan);
     industrialist(w, c, p, plan.reserve + saving, (t, v) =>
       t === 'rig'
         ? !!v && platform(w, c, v)

@@ -26,6 +26,7 @@ import { openCrisis, rel } from './crises.ts';
 import { closed, heldBy, isFoot, nooks, roomLeft, stepOut, vacate } from './garrison.ts';
 import { belligerence, feudOf, grudge, tale } from './heritage.ts';
 import { has, lever } from './levers.ts';
+import { patch } from './matter.ts';
 import { remember } from './people.ts';
 import { victory } from './plunder.ts';
 import { impeach } from './politics.ts';
@@ -507,6 +508,8 @@ export function warDaily(w: World) {
     for (let i = 0; i < c.rancor.length; i++) c.rancor[i] = Math.max(0, c.rancor[i] - 0.03); // it takes a generation to forget
     for (const b of w.buildings.values())
       if (b.city === c.id && b.hp < 100 && !b.dead && !b.fire && !atWar(w, c.id)) {
+        // Holes are closed one by one, with whatever is at hand.
+        if (b.hp < 75) patch(w, b, true);
         b.hp = Math.min(100, b.hp + 4);
         if (b.hp === 100 || w.day % 4 === 0) w.dirtyBuildings.add(b.id);
       }

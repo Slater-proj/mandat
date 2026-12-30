@@ -74,6 +74,7 @@ export const BICO: Record<string, Ico> = {
   arch: I.Torus,
   glasshouse: I.Sprout,
   observatory: I.Telescope,
+  proto: I.Atom,
   lighthouse: I.Lightbulb,
   memorial: I.Flower,
   library: I.BookOpen,

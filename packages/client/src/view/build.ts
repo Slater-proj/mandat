@@ -6,6 +6,7 @@
 
 import type { BuildingDTO } from '@mandat/shared';
 import * as T from 'three';
+import { coatBuilding } from './cladding.ts';
 import { PAINT, still, stillOf } from './fleet.ts';
 import { clipped, garden, SMALL } from './foliage.ts';
 import { oddHouse, oddRow, oddTower, oddWorks } from './forms.ts';
@@ -1350,6 +1351,7 @@ export function construct(k: Raw, b: BuildingDTO, a: Around): number[][] {
     reskin(k, from, k.floor, b.gen, b.g);
     renewed(k, b, from);
   }
+  if (b.st !== 2) coatBuilding(k, from, k.floor, b);
   scars(k, from, b.hp);
   if (b.hp < 70) {
     // What fell from it lies at its foot: broken bricks, and beams black with fire.

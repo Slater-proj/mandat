@@ -16,7 +16,7 @@ import {
   TOWERS,
   UNITS,
 } from '@mandat/shared';
-import { enemyOf, fullHp, hall, isLand, isSea, mid, side } from './battle.ts';
+import { bulk, enemyOf, fullHp, hall, isLand, isSea, mid, side } from './battle.ts';
 import { wallsOf } from './garrison.ts';
 import { clamp } from './rng.ts';
 import type { War, World } from './world.ts';
@@ -104,7 +104,7 @@ export function layOut(w: World, k: War, meet: Table['meet']): Table | null {
     if (!ids.includes(u.city) || isSea(u) || u.k === 'eng') continue;
     const d = UNITS[u.k],
       b = u.fort ? w.buildings.get(u.fort) : undefined;
-    if (b && !held.has(b.id)) held.set(b.id, roofs.push({ hp: b.hp, bulk: 0.7 + b.n * 0.3 }) - 1);
+    if (b && !held.has(b.id)) held.set(b.id, roofs.push({ hp: b.hp, bulk: bulk(b) }) - 1);
     pawns.push({
       s: side(k, u.city) as 0 | 1,
       x: u.x,
@@ -136,7 +136,7 @@ export function layOut(w: World, k: War, meet: Table['meet']): Table | null {
             s,
             ...mid(b),
             hp: b.hp,
-            bulk: 0.7 + b.n * 0.3,
+            bulk: bulk(b),
             dmg: (d.dmg * STEP) / d.pace,
             range: d.range * far,
             vs: d.vs,
