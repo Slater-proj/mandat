@@ -246,7 +246,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 36 | Barrages sur ruisseaux et cascades | Le barrage exige un bord de lac ou de rivière large | ⬜ | 4 |
 | 37 | Villes qui stagnent, espaces vides | Plafond de 3 000 habitants pour toute la région, atteint en 6 à 8 ans : tout s'arrête ; la moindre coupure de courant gèle aussi la ville | ✅ plafond de 5 000 habitants, réglé sur la taille de la carte (2 800 à 8 000) ; une petite pénurie ralentit les chantiers sans tout figer ; les maires paient l’eau et le courant avant le reste ; l’administration ne coûte plus au carré de la population. Reste : les villages et champs vides autour | 6 |
 | 38 | Remplacer des maisons par des immeubles, expulsions | Un bâtiment grandit seul, mais ne remplace jamais ses voisins | ✅ outil « Densifier » (Zones), promoteurs sur dossier, maires voisins. Essayé dans un vrai navigateur. Reste : surligner les maisons visées et pas seulement le sol, et le même geste depuis la fiche d’une maison | 6 |
-| 39 | Bureaux | Pas de zone : seulement le dernier niveau du commerce | ⬜ quatrième zone | 6 |
+| 39 | Bureaux | Pas de zone : seulement le dernier niveau du commerce | ✅ quatrième zone « Bureaux », trois tailles, métiers de diplômés, demande propre dès 150 habitants ; les maires voisins en tracent aussi | - |
 | 40 | Arbre de compétences sans fin | 28 techniques, puis des bonus de quelques % sans rien de neuf à voir | ⬜ | après 7 |
 | 41 | L'espace, les trains, les bateaux doivent rapporter | Trains et bateaux rapportent déjà ; dans l'espace, seule la base lunaire | ⬜ contrats de satellites, et « rapporté aujourd'hui » sur chaque site | 6 |
 | 42 | Végétation qui pousse et meurt | Simulé, mais un arbre vit 278 ans en moyenne | ⬜ | 6 |
@@ -267,7 +267,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 ### Demandes du 30 décembre et détails oubliés dans les tableaux ci-dessus
 | N° | Demande | Ce qui existe | État | Phase |
 |---|---|---|---|---|
-| 52 | Choisir le nombre d'étages en posant une zone (comme Citystate Metropolis) | La densité dépend seulement de la valeur du terrain | ⬜ hauteur maximale par terrain, hauteur que le sol peut porter affichée avant de poser | 6 |
+| 52 | Choisir le nombre d'étages en posant une zone (comme Citystate Metropolis) | La densité dépend seulement de la valeur du terrain | ✅ choix « Étages au plus » (2 à 40) avec la zone, avant ou après construction ; l’étiquette dit combien le sol peut porter ; une tour s’agrandit par le haut quand la valeur monte | - |
 | 53 | Plafond d'habitants très haut, la région ne cesse jamais de grandir | 5 000 à 160 cases, 8 000 au plus | ⬜ plafond relevé et population de fond pour ne pas ralentir | 6 |
 | 54 | Météorite rare, qui change le relief | Le cratère de la bombe existe, aucune météorite | ⬜ | 6 |
 | 55 | Une bonne physique partout | Prises en main et fusées oui ; bâtiments, débris et véhicules de la ville en partie | ⬜ | 4 |
@@ -275,7 +275,7 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 57 | Image aussi belle que Citystate Metropolis | Trois niveaux de qualité | ⬜ lumière, matières, densité des centres | 1 et 2 |
 | 58 | Démolition à l'explosif, avec animation et curieux | `crumble.ts` anime déjà les effondrements | ⬜ | 5 |
 | 59 | Parkings des commerces et loisirs à la taille de la clientèle | Nombre de places fixe par modèle | ⬜ | 2 |
-| 60 | Passer un bâtiment ou une zone à l'étape supérieure à la main, bureaux et commerces compris | « Densifier » pour les maisons | ⬜ | 6 |
+| 60 | Passer un bâtiment ou une zone à l'étape supérieure à la main, bureaux et commerces compris | « Densifier » pour les maisons | ✅ bouton « Passer à l’étape supérieure » sur la fiche du bâtiment, et outil « Densifier » sur toute une zone, commerces, ateliers et bureaux compris | - |
 | 61 | Véhicules d'entreprise selon le métier, trottinettes | Camions seulement | ⬜ | 5 |
 | 62 | Camions qui livrent les ressources aux centrales | Usines seulement | ⬜ | 5 |
 | 63 | Animaux dérangés par les éoliennes | Bruit et gêne pour les habitants | ⬜ | 6 |

@@ -49,6 +49,7 @@ import {
   CULTURE_IDS,
   type CultureId,
   calendar,
+  climbs,
   craftLevel,
   crowdFor,
   cultureOf,
@@ -81,6 +82,7 @@ import {
   type LineDTO,
   type LoanDTO,
   type Loot,
+  lowest,
   MAP,
   type Mark,
   MIND_IDS,
@@ -117,6 +119,7 @@ import {
   type Side,
   type Spoil,
   STROLL_IN,
+  stacked,
   type TalentId,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
@@ -667,7 +670,8 @@ export interface City extends CityV21, CityV22 {
   traffic: number;
   power: [number, number];
   water: [number, number];
-  demand: [number, number, number];
+  /** Homes, shops, workshops, offices. */
+  demand: [number, number, number, number];
   prisonCap: number;
   prisoners: number;
   mafia: { name: string; power: number; pact: boolean };
@@ -899,6 +903,7 @@ const LAYERS = [
   'tree',
   'road',
   'zone',
+  'tall',
   'owner',
   'wall',
   'flora',
@@ -953,6 +958,8 @@ export class World {
   tree!: Uint8Array;
   road = new Uint8Array(CELLS);
   zone = new Uint8Array(CELLS);
+  /** Most floors allowed on this ground, 0 to follow the rules of the town (see heights.ts). */
+  tall = new Uint8Array(CELLS);
   owner = new Uint8Array(CELLS); /** 0 nothing, otherwise rampart strength (1 to 100) */
   wall = new Uint8Array(CELLS);
   /** Tree species (see SPECIES). */
@@ -1520,7 +1527,8 @@ export class World {
         }
   }
   /** Design of a new or renovated building: unique seed, planning style, period, number of floors. */
-  design(city: number, type: BType, lv: number, n = 1) {
+  /** `most`: floors asked for there, 0 to let the builders decide. */
+  design(city: number, type: BType, lv: number, n = 1, most = 0) {
     const r = this.rng,
       p = this.cities[city]?.plu ?? { style: 0, height: 3, green: 1, lots: 2 };
     // Some owners do as they please: the city keeps its surprises.
@@ -1541,9 +1549,17 @@ export class World {
             : lv === 2
               ? r.int(3, 4)
               : r.int(10, 14) + Math.round(grand * 8)
-          : lv;
+          : type === 'off'
+            ? lv === 1
+              ? r.int(2, 3)
+              : lv === 2
+                ? r.int(4, 6)
+                : r.int(10, 14) + Math.round(grand * 8)
+            : lv;
+    const low = lowest(type, lv),
+      floors = !most || !climbs(type) ? f : lv > 2 ? Math.max(low, most) : clamp(f, low, Math.max(low, most));
     // Shopping centres and factories are wide and low.
-    return { g: r.int(1, 1e6), s, e, f: n > 1 && type !== 'res' ? r.int(1, 2) : f };
+    return { g: r.int(1, 1e6), s, e, f: n > 1 && type !== 'res' ? r.int(1, 2) : floors };
   }
   /** Everyone leaves the building: homes and jobs are lost. */
   evict(b: Building) {
@@ -1601,7 +1617,7 @@ export class World {
     if (b.dead || b.keep) return 0;
     // A room more under the roof, a floor more on a tower.
     return b.type === 'res'
-      ? Math.round(BUILDINGS.res.cap[levelOf(b) - 1] * (1 + 0.2 * b.ext) * spread(b))
+      ? Math.round(BUILDINGS.res.cap[levelOf(b) - 1] * (1 + 0.2 * b.ext) * spread(b) * stacked(b))
       : b.type === 'cabin'
         ? BUILDINGS.cabin.cap[0]
         : 0;
@@ -1610,7 +1626,7 @@ export class World {
     // A plant out on its own is watched from town: nobody can walk there.
     if (b.dead || b.road < 0) return 0;
     const j = BUILDINGS[b.type].jobs;
-    return Math.round(j[Math.min(levelOf(b), j.length) - 1] * (1 + EXT.jobs * b.ext) * spread(b));
+    return Math.round(j[Math.min(levelOf(b), j.length) - 1] * (1 + EXT.jobs * b.ext) * spread(b) * stacked(b));
   }
   cellOf(b: Building) {
     return idx(b.x, b.y);
@@ -1638,7 +1654,7 @@ export function siteTicks(b: Building) {
           : marvelOf(b.type)
             ? marvelHours(marvelOf(b.type)!)
             : d.cat === 'zone'
-              ? (5 + b.lv * 4) * (1 + (b.n - 1) * 0.35)
+              ? (5 + b.lv * 4) * (1 + (b.n - 1) * 0.35) * stacked(b) ** 0.7
               : isGreen(b.type)
                 ? 3 + b.n * b.n
                 : b.n === 1
@@ -1669,7 +1685,7 @@ export function outingsOf(w: World): Outings {
 }
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 23,
+    v: 24,
     side: w.side,
     tick: w.tick,
     seed: w.seed,
@@ -1840,7 +1856,8 @@ export function deserialize(json: string): World {
   // Newsrooms came a little later still.
   for (const c of d.cities) c.press ??= newPress();
   if (d.v === 22) migrate22(d);
-  if (d.v !== 23) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 23) migrate23(d);
+  if (d.v !== 24) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -1958,6 +1975,12 @@ function migrate19(d: Save) {
 function migrate18(d: Save) {
   d.v = 19;
   d.docks = [];
+}
+/** v23 to v24: limits of height street by street, and a zone for offices. */
+function migrate23(d: Save) {
+  d.layers.tall = b64(new Uint8Array(Buffer.from(d.layers.zone, 'base64').length));
+  for (const c of d.cities) c.demand[3] ??= 0;
+  d.v = 24;
 }
 /** v22 to v23: regions left at the old ceiling of 3 000 people get the one their map deserves. A chosen figure stays. */
 function migrate22(d: Save) {

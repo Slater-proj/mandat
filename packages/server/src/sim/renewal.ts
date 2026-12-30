@@ -93,7 +93,7 @@ function programme(w: World, c: City, ruins: Building[]) {
   if (!w.rng.chance(0.12)) return;
   const worst = ruins.reduce((p, q) => (decay(q) > decay(p) ? q : p)),
     best = ruins.reduce((p, q) => (decay(q) < decay(p) ? q : p)),
-    zoned = ['res', 'com', 'ind'].indexOf(best.type),
+    zoned = ['res', 'com', 'ind', 'off'].indexOf(best.type),
     wanted = zoned < 0 || c.demand[zoned] > 8;
   if (wanted && decay(best) < 0.75 && c.money > 2500 + rescuePrice(best) * 2)
     apply(w, c, { k: 'improve', id: best.id, do: 'repair' });

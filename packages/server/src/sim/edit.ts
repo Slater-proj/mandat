@@ -257,6 +257,7 @@ const UNDOABLE = [
   'flow',
   'net',
   'zone',
+  'tall',
   'wall',
   'surf',
   'owner',

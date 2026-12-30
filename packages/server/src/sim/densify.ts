@@ -3,7 +3,8 @@
  * concerned, developers ask for one address at a time, mayors on their own do the same. The people who live there are
  * bought out and found another home first; whoever is left without one, and the neighbours, remember it.
  */
-import { cx, cy, idx, inMap, joinEstate, taken } from '@mandat/shared';
+
+import { BUILDINGS, climbs, cx, cy, idx, inMap, joinEstate, LIFT, taken } from '@mandat/shared';
 import { freeHome, supplied } from './city.ts';
 import { apply } from './commands.ts';
 import { canRise } from './crafts.ts';
@@ -11,6 +12,7 @@ import { cells, type Rect, wreck } from './edit.ts';
 import { expropriation, gradeFor } from './estate.ts';
 import { openFile, upgrade } from './files.ts';
 import { ofHamlet } from './hamlets.ts';
+import { allowed, floorsAt, stuck } from './heights.ts';
 import { lever } from './levers.ts';
 import { ceiling } from './listing.ts';
 import { locks } from './lots.ts';
@@ -19,12 +21,14 @@ import { household, remember, setHome } from './people.ts';
 import { local } from './quarters.ts';
 import { no, ok, type Result } from './result.ts';
 import { clamp } from './rng.ts';
-import { type Building, type City, siteTicks, staked, type World } from './world.ts';
+import { type Building, type City, siteTicks, spread, staked, type World } from './world.ts';
 
 /** Part of what owners receive that the town pays; the developer pays the rest. */
 const SHARE = 0.5,
   /** Help given to an owner who raises a house where it stands. */
   RAISE = 500,
+  /** Same, for each floor added to a tower. */
+  FLOOR = 350,
   /** Most plots rebuilt by one decision. */
   MOST = 12,
   /** Inhabitants from which a town rebuilds by itself, and from which three-by-three blocks fit in. */
@@ -52,7 +56,7 @@ const small = (w: World, c: City, b: Building | undefined): b is Building =>
   (!!b.dead || b.ready <= w.tick);
 /** Height the rules of the town allow here. */
 const height = (w: World, c: City, x: number, y: number, n: number, self = 0) =>
-  Math.min(c.plu.height, storeys(c), ceiling(w, c, x, y, n, self), canRise(w, c) && c.pop > 380 ? 3 : 2);
+  Math.min(allowed(w, c, x, y, n), storeys(c), ceiling(w, c, x, y, n, self), canRise(w, c) && c.pop > 380 ? 3 : 2);
 /** Largest side of a block here. */
 const side = (c: City) => Math.min(c.plu.lots, c.pop >= WIDE ? 3 : c.pop >= 260 ? 2 : 1);
 
@@ -142,19 +146,30 @@ export function raise(w: World, c: City, q: Block): [number, number] {
   for (const b of q.homes) wreck(w, c, b);
   const b = w.addBuilding(c.id, 'res', q.x, q.y, q.n);
   b.lv = q.lv;
-  Object.assign(b, w.design(c.id, 'res', b.lv, q.n));
+  Object.assign(b, w.design(c.id, 'res', b.lv, q.n, floorsAt(w, q.x, q.y, q.n)));
   b.ready = w.divine ? 0 : w.tick + siteTicks(b);
   joinEstate(b, w.buildings.values());
   b.q = Math.min(1, gradeFor(w, c, w.cellOf(b)));
   annoy(w, c, q);
   return [moved, left];
 }
-/** The mayor draws the streets to rebuild: blocks wherever they fit, one more floor on what is left between them. */
+/** What the town pays to have a building go one step higher without waiting for the street to be worth it. */
+export const stepPrice = (b: Building) =>
+  b.lv > 2
+    ? Math.round(FLOOR * LIFT * spread(b))
+    : b.type === 'res' && b.lv === 1
+      ? RAISE
+      : Math.round((1600 * spread(b) * ((b.lv + 1) ** 1.3 - b.lv ** 1.3)) / 10) * 10;
+const zoned = (b: Building) => BUILDINGS[b.type].cat === 'zone';
+/** What the panel of a building says about going higher. */
+export function riseOf(w: World, b: Building): { price: number; why: string; floors: number } | null {
+  if (!zoned(b) || b.dead) return null;
+  return { price: stepPrice(b), why: stuck(w, w.cities[b.city], b, true), floors: climbs(b.type) ? b.f : 0 };
+}
+/** The mayor draws the streets to rebuild: blocks wherever they fit, one step higher for what is left between them. */
 export function densify(w: World, c: City, r: Rect): Result {
   const l = cells(r, 400);
   if (!l) return no('Zone trop grande');
-  if (c.plu.height < 2) return no('Vos règles limitent les maisons à un étage : relevez d’abord la hauteur permise');
-  if (storeys(c) < 2) return no('Personne ici ne veut encore vivre en immeuble : la ville est trop jeune');
   const kept = staked(w, c),
     blocks: Block[] = [],
     used = new Set<number>(),
@@ -174,16 +189,22 @@ export function densify(w: World, c: City, r: Rect): Result {
   const alone = [...new Set(l.filter((i) => !used.has(i)).map((i) => w.buildings.get(w.at[i])))]
     .filter(
       (b): b is Building =>
-        small(w, c, b) &&
+        !!b &&
+        b.city === c.id &&
+        zoned(b) &&
         !b.dead &&
-        b.n < 2 &&
+        !b.fire &&
+        !b.keep &&
         w.owner[w.cellOf(b)] === c.id + 1 &&
         !ofHamlet(w, w.cellOf(b)) &&
         !local(w, w.cellOf(b), 'heritage') &&
-        height(w, c, b.x, b.y, 1, b.id) > 1,
+        !stuck(w, c, b, true),
     )
     .slice(0, MOST);
-  if (!blocks.length && !alone.length) return no('Aucune petite maison à remplacer ici');
+  if (!blocks.length && !alone.length) {
+    const one = l.map((i) => w.buildings.get(w.at[i])).find((b) => b && b.city === c.id && zoned(b));
+    return no((one && stuck(w, c, one, true)) || 'Rien à faire monter ici');
+  }
   const cost =
     Math.round(
       due(
@@ -191,8 +212,7 @@ export function densify(w: World, c: City, r: Rect): Result {
         c,
         blocks.flatMap((q) => q.homes),
       ) * SHARE,
-    ) +
-    alone.length * RAISE;
+    ) + alone.reduce((s, b) => s + stepPrice(b), 0);
   if (!w.divine && cost > Math.max(0, c.money))
     return no(
       `Il manque ${Math.round(cost - Math.max(0, c.money)).toLocaleString('fr-FR')} € pour indemniser les propriétaires`,
@@ -215,8 +235,10 @@ export function densify(w: World, c: City, r: Rect): Result {
     });
   return ok(
     left
-      ? `Immeubles en chantier : ${n}. Habitants relogés : ${moved}, sans toit : ${left}`
-      : `Immeubles en chantier : ${n}. Habitants relogés : ${moved}`,
+      ? `Bâtiments en chantier : ${n}. Habitants relogés : ${moved}, sans toit : ${left}`
+      : moved
+        ? `Bâtiments en chantier : ${n}. Habitants relogés : ${moved}`
+        : `Bâtiments en chantier : ${n}`,
     cost,
   );
 }

@@ -216,7 +216,8 @@ function trade(w: World, h: Hauler, room: number): { moved: number; text: string
   return { moved: n * WEIGHT[k], text: `${Math.round(n)} ${RESOURCES[k].name.toLowerCase()} pour ${o.name}` };
 }
 /** Boxes, crates and pallets for the shops of the town. */
-const parcels = (w: World, c: City) => c.pop * 0.11 + (w.of(c.id, 'com').length + w.of(c.id, 'ind').length) * 1.1;
+const parcels = (w: World, c: City) =>
+  c.pop * 0.11 + (w.of(c.id, 'com').length + w.of(c.id, 'ind').length + w.of(c.id, 'off').length * 0.6) * 1.1;
 
 export function haulersDaily(w: World) {
   for (const h of [...w.haulers]) {

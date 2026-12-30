@@ -168,6 +168,61 @@ export const SHOPS: Trade[][] = [
     ),
   ],
 ];
+/** Offices by level: 1 practice, 2 agency, 3 headquarters. Tall ones share the trades of the towers above. */
+export const OFFICES: Trade[][] = [
+  [
+    trade(
+      'Étude notariale',
+      'notaire|1|3|day|64|con',
+      'clerc de notaire|2|2|day|16|con',
+      'secrétaire|2|1|day|4',
+      'agent d’entretien|1|0|night|2',
+    ),
+    trade(
+      'Cabinet comptable',
+      'expert·e-comptable|1|3|day|52|hon',
+      'comptable|3|2|day|16|con',
+      'assistant·e|1|1|day|4',
+    ),
+    trade(
+      'Agence immobilière',
+      'agent immobilier|3|1|day|14|soc',
+      'gestionnaire de biens|1|2|day|14',
+      'secrétaire|1|1|day|4',
+    ),
+    trade('Cabinet d’infirmiers', 'infirmier·ère|3|2|day|18|soc', 'secrétaire médical·e|1|1|day|4'),
+  ],
+  [
+    trade(
+      'Bureau d’études',
+      'ingénieur·e|3|3|day|42',
+      'technicien·ne d’études|3|2|day|18|con',
+      'dessinateur·rice|2|2|day|16',
+      'assistant·e|1|1|day|4',
+    ),
+    trade(
+      'Agence de publicité',
+      'concepteur·rice|3|2|day|22|cha',
+      'graphiste|2|2|day|18',
+      'chef·fe de clientèle|2|2|day|24|soc',
+      'standardiste|1|1|day|2',
+    ),
+    trade(
+      'Centre d’appels',
+      'téléconseiller·ère|6|1|day|2|soc',
+      'superviseur·se|1|2|day|18|amb',
+      'technicien·ne réseau|1|2|day|18',
+    ),
+    trade(
+      'Maison d’édition',
+      'éditeur·rice|2|3|day|30|cha',
+      'correcteur·rice|2|2|day|12|con',
+      'attaché·e de presse|1|2|day|18|soc',
+      'magasinier·ère|1|0|day|2',
+    ),
+  ],
+  SHOPS[2].filter((t) => t.name !== 'Hôtel'),
+];
 /** Factories by level: 1 workshop, 2 plant, 3 industrial complex. */
 export const FACTORIES: Trade[][] = [
   [
@@ -591,17 +646,19 @@ const FALLBACK = roster('employé·e|1|0|day|0');
 export const tradeOf = (type: BType, level: number, seed: number, look = 0): Trade | null =>
   type === 'com'
     ? pick(SHOPS[level - 1], seed)
-    : type === 'ind'
-      ? look === YARD
-        ? BUILDERS
-        : pick(FACTORIES[level - 1], seed)
-      : null;
+    : type === 'off'
+      ? pick(OFFICES[level - 1], seed)
+      : type === 'ind'
+        ? look === YARD
+          ? BUILDERS
+          : pick(FACTORIES[level - 1], seed)
+        : null;
 export const rosterOf = (type: BType, level: number, seed: number, look = 0): Post[] =>
   tradeOf(type, level, seed, look)?.posts ?? ROSTERS[type] ?? FALLBACK;
 /** Every distinct profession in the game. */
 export const PROFESSIONS = [
   ...new Set(
-    [...[...SHOPS, ...FACTORIES, [BUILDERS]].flat().map((t) => t.posts), ...Object.values(ROSTERS)]
+    [...[...SHOPS, ...OFFICES, ...FACTORIES, [BUILDERS]].flat().map((t) => t.posts), ...Object.values(ROSTERS)]
       .flat()
       .map((p) => p.name),
   ),

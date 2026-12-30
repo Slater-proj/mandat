@@ -56,6 +56,7 @@ import { councilState, forecast } from './sim/council.ts';
 import { craftsDTO, lureFor, plansFor, teacher } from './sim/crafts.ts';
 import { creedsDTO } from './sim/creeds.ts';
 import { crisisDTO } from './sim/crises.ts';
+import { riseOf } from './sim/densify.ts';
 import { kindOf } from './sim/districts.ts';
 import { industryDTO, leasePrice } from './sim/economy.ts';
 import { buildingPrice, classOf, landPrice } from './sim/estate.ts';
@@ -380,7 +381,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     noise: r(c.noise),
     smog: c.smog,
     fete: c.fete,
-    demand: c.demand.map(r) as [number, number, number],
+    demand: c.demand.map(r) as [number, number, number, number],
     prison: [c.prisoners, c.prisonCap],
     mafia: { name: c.mafia.name, power: r(c.mafia.power) },
     gangs: c.gangs.map((g) => ({
@@ -739,6 +740,7 @@ export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO
     wear: r(b.wear),
     ruined: b.dead > 0,
     look: b.look,
+    rise: riseOf(w, b),
     works: {
       extend: workPrice(w.cities[b.city], b, 'extend'),
       renew: workPrice(w.cities[b.city], b, 'renew'),

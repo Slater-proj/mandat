@@ -20,7 +20,9 @@ import {
   COST,
   type Command,
   type Shape as Course,
+  carries,
   climb,
+  climbs,
   cx,
   cy,
   DECK,
@@ -101,6 +103,7 @@ import {
   whiteAt,
   workAt,
   YOUNG,
+  ZONES,
 } from '@mandat/shared';
 import * as T from 'three';
 import { type Level, measure } from '../drive/power.ts';
@@ -281,6 +284,7 @@ const ZONE_TINT = [
     [70, 190, 95],
     [60, 130, 235],
     [240, 180, 50],
+    [150, 110, 235],
   ],
   NET_TINT = { power: [255, 207, 74], water: [63, 159, 208], gas: [226, 128, 60] };
 const tint = (t: Tool) =>
@@ -327,6 +331,17 @@ function quote(t: Tool, i: number): number {
   }
 }
 /** Small houses a drawing covers, for the label next to it. */
+/** What the ground under a zone can carry, next to the limit being painted. */
+function heights(zone: number, l: number[]): string {
+  if (!climbs(ZONES[zone]) || !S.worth) return '';
+  const best = Math.max(...l.map((i) => (S.owner[i] ? carries(S.worth![i]) : 2))),
+    most = S.edit.floors;
+  return most > best
+    ? `, le sol porte ${best} étages aujourd’hui, ${most} permis`
+    : most
+      ? `, jusqu’à ${most} étages`
+      : `, le sol porte ${best} étages`;
+}
 function smallHomes(l: number[]): string {
   const s = new Set<number>();
   for (const i of l) {
@@ -446,7 +461,8 @@ const GATHER = 9000;
 const CH = 16,
   NC = Math.ceil(MAP / CH);
 /** Drawn block by block with its neighbours. Larger plots have a plan of their own, see parcels.ts. */
-const zoned = (b: { type: string; n: number }) => b.n < 2 && (b.type === 'res' || b.type === 'com' || b.type === 'ind');
+const zoned = (b: { type: string; n: number }) =>
+  b.n < 2 && (b.type === 'res' || b.type === 'com' || b.type === 'off' || b.type === 'ind');
 const hash = (n: number) => {
   const x = Math.sin(n * 127.1) * 43758.5453;
   return x - Math.floor(x);
@@ -3409,7 +3425,8 @@ export class View {
       // Zoned land wears its colour, solid while a zone waits for builders, light once it is built on.
       if (S.zone[i] && (t?.k === 'zone' || (!S.at[i] && (t || S.owner[i] === me)))) {
         const c = Z[S.zone[i]];
-        set(i, c[0], c[1], c[2], t?.k === 'zone' ? (S.at[i] ? 105 : 190) : t ? 130 : 26);
+        // While zoning, the stronger the colour, the higher one may build.
+        set(i, c[0], c[1], c[2], t?.k === 'zone' ? (S.at[i] ? 80 : 150) + Math.min(75, S.tall[i] * 4) : t ? 130 : 26);
         continue;
       }
       if (fit?.[i] === 2) {
@@ -3630,7 +3647,7 @@ export class View {
               t.k === 'mend' ||
               t.k === 'densify' ||
               t.k === 'forest'
-                ? `${w} × ${h}${t.k === 'densify' ? `, ${smallHomes(list)}` : ''}`
+                ? `${w} × ${h}${t.k === 'densify' ? `, ${smallHomes(list)}` : t.k === 'zone' ? heights(t.zone, list) : ''}`
                 : `${list.length * CELL_M} m${this.draws(t) && !draft && S.edit.shape === 'corner' ? `, virage ${bendName(S.edit.bend, cx(at) - cx(from), cy(at) - cy(from))}` : ''}`;
           tip = {
             at: at >= 0 ? at : list[list.length - 1],
@@ -3905,6 +3922,10 @@ export class View {
       case 'forest':
       case 'densify':
         return !own;
+      case 'zone':
+        // Built or not, the limit of floors of ground already zoned that way can still change.
+        if (own && climbs(ZONES[t.zone]) && S.zone[i] === t.zone) return false;
+        return (!own && !(t.zone && !S.owner[i])) || S.at[i] > 0 || S.h[i] < WATER;
       case 'annex':
         return own && !god;
       case 'quarterPaint':
@@ -3921,7 +3942,7 @@ export class View {
         return !own || S.at[i] > 0;
       default:
         return (
-          (!own && !(t.k === 'zone' && t.zone && !S.owner[i])) ||
+          !own ||
           S.at[i] > 0 ||
           S.h[i] < WATER ||
           (t.k === 'build' && (S.road[i] > 0 || S.rail[i] > 0 || taken(S.span[i])))
@@ -4096,7 +4117,7 @@ export class View {
                   ...(S.deal && !isGod() ? { [S.deal]: true } : {}),
                 }
               : t.k === 'zone'
-                ? { ...t, ...r, buy: true }
+                ? { ...t, ...r, buy: true, ...(climbs(ZONES[t.zone]) && { floors: S.edit.floors }) }
                 : { ...t, ...r }) as Command,
     );
   }

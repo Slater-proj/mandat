@@ -1014,7 +1014,7 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
 /** Different drawings of the same building. Only those in use are ever built. */
 export const variants = (t: string) => (t === 'farm' ? 12 : hasPlan(t) ? 6 : LARGE.has(t) ? 6 : faces(t));
 /** Zoned kinds: on more than one cell they have a plan each, see parcels.ts. */
-const LARGE = new Set(['res', 'com', 'ind']);
+const LARGE = new Set(['res', 'com', 'off', 'ind']);
 /** One blade of a wind turbine: round at the hub, widest at a fifth of its length, thin and twisted at the tip. */
 function blade(): T.BufferGeometry {
   const RINGS = 14,

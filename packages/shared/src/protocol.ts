@@ -24,6 +24,7 @@ import { BRUSH_KEYS, DIG, DIG_MAX, HAND_SITE, HANDWORK, MAX_BRUSH, NET_KEYS, RAZ
 import { HALL_YARDS, HALLS, type Work } from './evolve.ts';
 import { FEAST_WAYS, type FeastDTO } from './feasts.ts';
 import { type FinanceDTO, LENDER_KEYS } from './finance.ts';
+import { MAX_FLOORS } from './floors.ts';
 import type { GatheringDTO } from './gatherings.ts';
 import type { HamletDTO } from './hamlets.ts';
 import { HAUL_KINDS, type HaulerDTO, type HaulKind } from './haulers.ts';
@@ -125,8 +126,10 @@ export const Command = z.discriminatedUnion('k', [
   z.object({ k: z.literal('rail'), two: z.boolean().optional(), ...drawn }),
   z.object({
     k: z.literal('zone'),
-    zone: z.number().int().min(0).max(3),
+    zone: z.number().int().min(0).max(4),
     ...rect,
+    /** Most floors allowed there. 0: the rules of the whole town. Left out: whatever was painted stays. */
+    floors: z.number().int().min(0).max(MAX_FLOORS).optional(),
     /** Buy the free land beyond the border that the drawing covers. */
     buy: z.boolean().optional(),
   }),
@@ -1094,7 +1097,8 @@ export interface CityDTO {
   /** Smog alert in force, name of the festival of the day. */
   smog: boolean;
   fete: string;
-  demand: [number, number, number];
+  /** Homes, shops, workshops, offices. */
+  demand: [number, number, number, number];
   prison: [number, number];
   mafia: { name: string; power: number };
   gangs: GangDTO[];
@@ -1423,6 +1427,8 @@ export interface BuildingInfoDTO {
   ruined: boolean;
   look: number;
   works: Record<Work, number>;
+  /** One step higher, for homes, shops, offices and workshops: what the town pays, or why it cannot be. */
+  rise: { price: number; why: string; floors: number } | null;
   /** Homes: patience of its people (0 to 100), highest class living there, and each need they voice (0 to 100). */
   listing: ListingDTO | null;
   home: { ease: number; klass: string; list: [NeedId, number][] } | null;
@@ -1488,7 +1494,7 @@ export interface MeDTO {
   talents: TalentId[];
 }
 /** Numbers sent per changed cell in a `map` message. Written and read with this constant, never by hand. */
-export const CELL = 17;
+export const CELL = 18;
 
 /** Days lived by the copies of the world, and what is compared at the end. */
 export const TWIN_DAYS = 12;
@@ -1520,6 +1526,7 @@ export type ServerMsg =
         tree: string;
         road: string;
         zone: string;
+        tall: string;
         owner: string;
         wall: string;
         flora: string;

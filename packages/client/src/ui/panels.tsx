@@ -306,6 +306,7 @@ function Ville({ c, view }: { c: CityDTO; view: View }) {
         <Bar label="Logements" v={Math.max(0, c.demand[0])} />
         <Bar label="Commerces" v={Math.max(0, c.demand[1])} />
         <Bar label="Industries" v={Math.max(0, c.demand[2])} />
+        <Bar label="Bureaux" v={Math.max(0, c.demand[3])} />
         {S.me?.city === c.id && (
           <p class="muted">Tracez des zones là où la demande est haute : les promoteurs s’occupent du reste.</p>
         )}

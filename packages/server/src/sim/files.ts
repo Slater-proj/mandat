@@ -3,6 +3,7 @@
 import {
   type BType,
   BUILDINGS,
+  climbs,
   DAYS_PER_YEAR,
   type FileDTO,
   isMarvel,
@@ -14,6 +15,7 @@ import { apply, breakGround } from './commands.ts';
 import { blockFor, rebuildAt } from './densify.ts';
 import { revenue } from './finance.ts';
 import { place } from './governor.ts';
+import { floorsAt, lifted, stuck } from './heights.ts';
 import { debunk, fileText, honour } from './legends.ts';
 import { nestEgg, vital } from './levers.ts';
 import { candidate, grantOf, list, plaque } from './listing.ts';
@@ -80,7 +82,7 @@ export const FILES: Record<string, Template> = {
     title: 'Permis : surélévation',
     text: (w, _c, f) => {
       const b = w.buildings.get(f.at);
-      return `${f.who} veut remplacer ${b?.type === 'com' ? 'une galerie' : b?.type === 'ind' ? 'une usine' : 'un immeuble'} par un bâtiment bien plus haut. Des logements et des emplois en plus, des voisins privés de soleil.`;
+      return `${f.who} veut remplacer ${b?.type === 'com' ? 'une galerie' : b?.type === 'off' ? 'des bureaux' : b?.type === 'ind' ? 'une usine' : 'un immeuble'} par un bâtiment bien plus haut. Des logements et des emplois en plus, des voisins privés de soleil.`;
     },
     yes: 'Accorder le permis',
     no: 'Refuser',
@@ -89,7 +91,7 @@ export const FILES: Record<string, Template> = {
     bribe: (c) => 600 + c.pop * 2,
     accept: (w, c, f) => {
       const b = w.buildings.get(f.at);
-      if (!b || b.dead || b.lv >= 3 || b.listed) return;
+      if (!b || b.dead || stuck(w, w.cities[b.city], b)) return;
       upgrade(w, b);
       sway(neighbours(w, b, 4), -4);
       c.boost += 0.5;
@@ -344,10 +346,20 @@ const COMPANIES = [
 /** Raises a building by one level, with a construction site. */
 export function upgrade(w: World, b: Building) {
   if (b.listed || b.site) return;
+  if (b.lv > 2) {
+    // Same tower, more floors: those below keep their people while the crane works.
+    const f = climbs(b.type) ? lifted(w, b) : b.f;
+    if (f <= b.f) return;
+    b.f = f;
+    b.born = w.day;
+    w.dirtyBuildings.add(b.id);
+    begin(w, b, 'mend');
+    return;
+  }
   b.lv++;
   b.born = w.day;
   b.v = w.rng.int(0, 5);
-  Object.assign(b, w.design(b.city, b.type, b.lv, b.n));
+  Object.assign(b, w.design(b.city, b.type, b.lv, b.n, floorsAt(w, b.x, b.y, b.n)));
   // Whoever rebuilds a street does it with one plan.
   joinEstate(b, w.buildings.values());
   w.dirtyBuildings.add(b.id);

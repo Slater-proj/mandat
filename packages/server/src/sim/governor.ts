@@ -393,7 +393,7 @@ export function govern(w: World, c: City, plan: Plan) {
   if (!c.player && !saving && r.chance(0.3)) dreamOfHeights(w, c, Math.min(plan.reserve, 4000));
   if (P > 520 && c.money > 9000 + plan.reserve && r.chance(0.06)) motorway(w, c);
   // Extend the city when lots run short. The heart of a block has no street: nothing will ever open a door there.
-  const lots = [0, 0, 0];
+  const lots = [0, 0, 0, 0];
   for (let i = 0; i < CELLS; i++)
     if (
       w.owner[i] === c.id + 1 &&

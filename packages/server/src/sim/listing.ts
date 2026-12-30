@@ -52,7 +52,7 @@ export function merit(w: World, b: Building): number {
         ? 50
         : b.type === 'res'
           ? 8 + b.q * 6 + (b.n > 1 ? 6 : 0)
-          : b.type === 'com' || b.type === 'ind'
+          : b.type === 'com' || b.type === 'off' || b.type === 'ind'
             ? 12
             : (AGED[b.type] ?? 4);
   return Math.round(clamp(kind + Math.min(40, age(w, b) * 9) + (local(w, w.cellOf(b), 'heritage') ? 8 : 0)));
@@ -84,6 +84,7 @@ export function plaque(w: World, b: Building): string {
     of = who ? ` ${who.last}` : '';
   if (b.type === 'res') return b.lv > 1 ? `Immeuble${of}` : b.q > 2 ? `Villa${of}` : `Maison${of}`;
   if (b.type === 'com') return b.lv > 1 ? `Galerie${of}` : `Boutique${of}`;
+  if (b.type === 'off') return `Bureaux${of}`;
   if (b.type === 'ind') return `Atelier${of}`;
   return BUILDINGS[b.type].name;
 }

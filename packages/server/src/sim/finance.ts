@@ -172,7 +172,7 @@ function defaulted(w: World, c: City, l: LoanDTO) {
       break;
     case 'mafia': {
       c.mafia.power = clamp(c.mafia.power + 14);
-      const b = w.of(c.id, 'com')[0] ?? w.of(c.id, 'ind')[0];
+      const b = w.of(c.id, 'com')[0] ?? w.of(c.id, 'off')[0] ?? w.of(c.id, 'ind')[0];
       if (b) {
         b.fire = Math.max(1, b.fire);
         w.dirtyBuildings.add(b.id);

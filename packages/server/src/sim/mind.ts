@@ -122,6 +122,8 @@ const TOGETHER = new Set<Act>(['leisure', 'social', 'shop', 'beach', 'worship', 
 
 /** A week of sales is made in the five or six days when the shop is open and its staff there. */
 const OPEN_WEEK = 1.25;
+/** Offices close two days in seven, and their graduates cost more: a day at the desk must bring in the rest. */
+const DESK_WEEK = 1.45;
 /** Days when a team stays at home: the place is shut, or it is the turn of this one to rest while others keep it open. */
 function resting(a: Agent, b: Building, day: number, rest: Rest): boolean {
   if (b.type === 'ind' || b.type === 'hall' || b.type === 'school' || b.type === 'univ') return rest > 0;
@@ -826,8 +828,11 @@ export function complete(w: World, a: Agent) {
         const till = w.buildings.get(a.job);
         if (till && till.look === YARD && till.type === 'ind')
           till.cash += (26 + a.edu * 9 + a.tr.con * 0.12) * zeal(a) * dayWork(a, till);
-        else if (b && (b.type === 'ind' || b.type === 'com'))
-          b.cash += (26 + a.edu * 9 + a.tr.con * 0.12) * zeal(a) * (b.type === 'com' ? OPEN_WEEK : 1);
+        else if (b && (b.type === 'ind' || b.type === 'com' || b.type === 'off'))
+          b.cash +=
+            (26 + a.edu * 9 + a.tr.con * 0.12) *
+            zeal(a) *
+            (b.type === 'com' ? OPEN_WEEK : b.type === 'off' ? DESK_WEEK : 1);
       }
       break;
     case 'study':

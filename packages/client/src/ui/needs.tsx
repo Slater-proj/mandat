@@ -268,7 +268,9 @@ export function Heirlooms({ c, view }: { c: CityDTO; view: View }) {
         <ul class="list heirlooms">
           {l.map((h) => {
             const b = S.buildings.get(h.id),
-              Icon = BICO[h.t] ?? (h.t === 'com' ? I.Store : h.t === 'ind' ? I.Factory : I.House);
+              Icon =
+                BICO[h.t] ??
+                (h.t === 'com' ? I.Store : h.t === 'off' ? I.Building : h.t === 'ind' ? I.Factory : I.House);
             return (
               <li key={h.id}>
                 <button

@@ -38,7 +38,7 @@ export const refuge = (w: World, a: Agent): Building | null => {
 /** A derelict shell with a door on the street, sound enough to sleep in, and not walled up. */
 const fit = (w: World, c: City, b: Building) =>
   b.dead > 0 &&
-  (b.type === 'res' || b.type === 'com' || b.type === 'ind') &&
+  (b.type === 'res' || b.type === 'com' || b.type === 'off' || b.type === 'ind') &&
   b.hp > 28 &&
   b.wild < 82 &&
   !b.fire &&

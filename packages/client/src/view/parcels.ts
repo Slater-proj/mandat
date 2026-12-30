@@ -428,7 +428,7 @@ function factory(p: Plot) {
 export function parcel(k: Kit, type: string, lv: number, n: number, v: number): boolean {
   const p = new Plot(k, n, v % 6);
   if (type === 'res') lv === 1 ? manorHouse(p) : flats(p, lv);
-  else if (type === 'com') shops(p);
+  else if (type === 'com' || type === 'off') shops(p);
   else if (type === 'ind') factory(p);
   else return false;
   p.open();

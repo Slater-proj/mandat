@@ -206,7 +206,7 @@ export function blankCity(w: World, i: number, name: string): City {
     traffic: 0,
     power: [0, 0],
     water: [0, 0],
-    demand: [60, 10, 20],
+    demand: [60, 10, 20, 0],
     prisonCap: 0,
     prisoners: 0,
     mafia: { name: MAFIAS[i % MAFIAS.length], power: 3, pact: false },

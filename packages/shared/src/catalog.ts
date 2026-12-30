@@ -5,6 +5,7 @@ export type BType =
   | MarvelId
   | 'res'
   | 'com'
+  | 'off'
   | 'ind'
   | 'hall'
   | 'coal'
@@ -157,6 +158,11 @@ export const BUILDINGS: Record<BType, BDef> = {
     desc: 'Maison, immeuble puis tour selon la demande.',
   }),
   com: b('Commerce', 'zone', 1, 0, 0, [3, 7, 15], { desc: 'Boutiques, cafés et bureaux ouverts par des habitants.' }),
+  off: b('Bureaux', 'zone', 1, 0, 0, [6, 14, 30], {
+    edu: 1,
+    power: -3,
+    desc: 'Banques, études, agences et studios : des emplois calmes et bien payés, pour qui a fait des études.',
+  }),
   ind: b('Industrie', 'zone', 1, 0, 0, [6, 11, 18], {
     power: -4,
     water: -3,
@@ -711,7 +717,7 @@ export const BUILDINGS: Record<BType, BDef> = {
   ...marvelDefs(),
 };
 export const BTYPES = Object.keys(BUILDINGS) as BType[];
-export const BUILDABLE = BTYPES.filter((t) => !['res', 'com', 'ind', 'hall', 'cabin'].includes(t));
+export const BUILDABLE = BTYPES.filter((t) => !['res', 'com', 'off', 'ind', 'hall', 'cabin'].includes(t));
 export const RES_NAMES = ['Maison', 'Immeuble', 'Tour d’habitation'];
 export const COM_NAMES = ['Boutique', 'Galerie marchande', 'Immeuble de bureaux'];
 export const IND_NAMES = ['Atelier', 'Usine', 'Complexe industriel'];
@@ -760,7 +766,7 @@ export const isCarPark = (t: BType) => t in CAR_PARKS;
 export const ROAD_CAPACITY = [1, 36, 90, 240];
 export const ROAD_TIME = [1, 1, 0.75, 0.5];
 export const HIGHWAY = 3;
-export const ZONES = ['', 'res', 'com', 'ind'] as const;
+export const ZONES = ['', 'res', 'com', 'ind', 'off'] as const;
 
 /** Opinion axes, from -100 to 100. */
 export const AXES = ['eco', 'security', 'social', 'tradition', 'liberty'] as const;

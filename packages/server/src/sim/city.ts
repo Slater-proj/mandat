@@ -33,6 +33,7 @@ import {
   type ServiceKey,
   STYLES,
   SUPPLY,
+  stacked,
   tradeOf,
 } from '@mandat/shared';
 import { airDaily, chill, paint, smogDaily } from './air.ts';
@@ -50,6 +51,7 @@ import { docksDaily } from './garage.ts';
 import { remote } from './grid.ts';
 import { ofHamlet } from './hamlets.ts';
 import { ownResult } from './haulers.ts';
+import { allowed, floorsAt, stuck } from './heights.ts';
 import { alms } from './legends.ts';
 import { has, holding, lever } from './levers.ts';
 import { ceiling, charm, listingDaily, patrimony } from './listing.ts';
@@ -253,7 +255,12 @@ export function utilities(w: World) {
       const power = at(b, 'power'),
         water = at(b, 'water'),
         gas = at(b, 'gas'),
-        k = b.type === 'res' ? Math.max(1, b.res.length) : b.type === 'com' || b.type === 'ind' ? b.lv * spread(b) : 1;
+        k =
+          b.type === 'res'
+            ? Math.max(1, b.res.length)
+            : b.type === 'com' || b.type === 'ind' || b.type === 'off'
+              ? b.lv * spread(b) * stacked(b)
+              : 1;
       const city = w.cities[b.city],
         // Thick walls: less to heat in winter, less to cool in summer.
         leak = b.type === 'res' && knows(city, 'insulation') ? 0.65 : 1;
@@ -850,7 +857,7 @@ function jobs(w: World, c: City) {
 function business(w: World, c: City): number {
   const net = served(w, c, 'relay');
   let sales = 0;
-  for (const t of ['com', 'ind'] as const)
+  for (const t of ['com', 'ind', 'off'] as const)
     for (const b of w.of(c.id, t)) {
       const turn =
         hands(w, b) *
@@ -871,7 +878,7 @@ function business(w: World, c: City): number {
         c.mafia.power * (t === 'com' ? 0.12 : 0.03);
       const o = w.agents.get(b.owner);
       // What is a fortune for a corner shop is one good day for a factory.
-      const scale = spread(b);
+      const scale = spread(b) * stacked(b);
       if (b.cash > 600 * scale && o) {
         const d = (b.cash - 600 * scale) * 0.3;
         b.cash -= d;
@@ -907,6 +914,7 @@ export function stats(w: World, c: City) {
     adults = 0,
     emp = 0,
     act = 0,
+    grads = 0,
     kids = 0,
     sen = 0,
     mood = 0,
@@ -956,7 +964,10 @@ export function stats(w: World, c: City) {
       adults++;
       edu += a.edu;
       if (g >= RETIRE) sen++;
-      else if (!a.jail && !a.way) act++;
+      else if (!a.jail && !a.way) {
+        act++;
+        if (a.edu > 1) grads++;
+      }
       // Stars and their guards have a living, if not an office.
       if (a.job || (w.stars.length && w.stars.some((s) => s.id === a.id || s.guards.includes(a.id)))) emp++;
     }
@@ -1039,6 +1050,7 @@ export function stats(w: World, c: City) {
     idle = act - emp;
   const ind = w.of(c.id, 'ind').length,
     com = w.of(c.id, 'com').length,
+    off = w.of(c.id, 'off').reduce((n, b) => n + w.jobsOf(b), 0),
     res = w.of(c.id, 'res').length;
   const [shops, plants] = thirst(c);
   c.demand = [
@@ -1066,6 +1078,18 @@ export function stats(w: World, c: City) {
       -100,
       100,
     ),
+    // Companies come for people with diplomas, once a town is large enough to hear of.
+    P < OFFICE_POP
+      ? -100
+      : clamp(
+          (grads * 0.45 - off) * (90 / (20 + grads * 0.45)) +
+            (idle * 60) / (act + 20) -
+            empty * 260 -
+            (c.taxes.business - 9) * 4 +
+            (served(w, c, 'relay') ? 8 : 0),
+          -100,
+          100,
+        ),
   ];
 }
 /** The world fills up: immigration slows down near the population cap. */
@@ -1098,11 +1122,14 @@ const PLOT_NAMES = [
   ['un domaine', 'un grand ensemble'],
   ['un supermarché', 'un centre commercial'],
   ['une usine', 'un complexe industriel'],
+  ['des bureaux', 'un quartier d’affaires'],
 ];
+/** Inhabitants from which companies open offices of their own. */
+const OFFICE_POP = 150;
 /** Developers build on served zones, good districts densify. */
 function growth(w: World, c: City) {
   if (!c.linked) return;
-  const lots: number[][] = [[], [], []];
+  const lots: number[][] = [[], [], [], []];
   // The whole map: a city may cover it all one day.
   for (let y = 0; y < MAP; y++)
     for (let x = 0; x < MAP; x++) {
@@ -1111,7 +1138,7 @@ function growth(w: World, c: City) {
       if (vacant(w, c, i) && !ofHamlet(w, i)) lots[w.zone[i] - 1].push(i);
     }
   const kept = staked(w, c),
-    T = ['res', 'com', 'ind'] as const;
+    T = ['res', 'com', 'ind', 'off'] as const;
   // Short of current or water, sites open more rarely; far too short, none does.
   const open = clamp((supplied(w, c) - 0.85) / 0.15, 0, 1);
   if (open < 1 && c.player && c.pop > 40 && Math.max(...c.demand) > 5 && (c.cool.dry ?? 0) <= w.day) {
@@ -1126,7 +1153,7 @@ function growth(w: World, c: City) {
       { x: c.x, y: c.y },
     );
   }
-  for (let z = 0; z < 3; z++) {
+  for (let z = 0; z < T.length; z++) {
     if (c.demand[z] <= 0 || !w.rng.chance(open)) continue;
     let n = 1 + Math.floor((c.demand[z] / 100) * (3 + c.pop / 70)) + (c.pop < 40 && z === 0 ? 2 : 0);
     if (z === 2 && c.policies.includes('freeZone')) n++;
@@ -1187,10 +1214,12 @@ function growth(w: World, c: City) {
         if (!owner) {
           if (!z)
             b.lv =
-              Math.min(c.plu.height, storeys(c), ceiling(w, c, b.x, b.y, b.n)) > 2 && canRise(w, c) && c.pop > 380
+              Math.min(allowed(w, c, b.x, b.y, b.n), storeys(c), ceiling(w, c, b.x, b.y, b.n)) > 2 &&
+              canRise(w, c) &&
+              c.pop > 380
                 ? 3
                 : 2;
-          Object.assign(b, w.design(c.id, T[z], b.lv, size));
+          Object.assign(b, w.design(c.id, T[z], b.lv, size, floorsAt(w, b.x, b.y, size)));
         }
         b.ready = w.divine ? 0 : w.tick + siteTicks(b);
         if (size > 2 || z)
@@ -1209,31 +1238,23 @@ function growth(w: World, c: City) {
       }
     }
     if (c.demand[z] > 6 && c.pop > 90 && w.rng.chance(l.length > 5 ? 0.4 : 0.85)) {
-      const towers = canRise(w, c);
-      const up = w.of(c.id, T[z]).filter(
-        (b) =>
-          b.on &&
-          !b.site &&
-          b.lv < Math.min(c.plu.height, storeys(c)) &&
-          // Grounds stay grounds, and a shopping centre spreads rather than climbs.
-          (b.n < 2 || (b.type === 'res' && !manor(b))) &&
-          !(b.lv > 1 && local(w, w.cellOf(b), 'heritage')) &&
-          !b.listed &&
-          !ofHamlet(w, w.cellOf(b)) &&
-          b.lv < ceiling(w, c, b.x, b.y, b.n, b.id) &&
-          // Nobody raises a tower before the town has seasoned builders.
-          (b.lv === 1 || towers) &&
-          w.day - b.born > 8 &&
-          (b.lv === 1 || c.pop > 380) &&
-          w.value[w.cellOf(b)] > (z === 2 ? 0 : b.lv === 1 ? 36 : 46),
-      );
+      const up = w
+        .of(c.id, T[z])
+        .filter(
+          (b) =>
+            b.on &&
+            !(b.lv > 1 && local(w, w.cellOf(b), 'heritage')) &&
+            !ofHamlet(w, w.cellOf(b)) &&
+            w.day - b.born > 8 &&
+            !stuck(w, c, b),
+        );
       if (up.length) {
         // Developers go first where they are allowed to build high.
         const far = (b: Building) => Math.hypot(b.x - c.x, b.y - c.y) - (local(w, w.cellOf(b), 'towers') ? 60 : 0);
         up.sort((a, b) => far(a) - far(b));
         const b = up[w.rng.int(0, Math.min(up.length - 1, 7))];
         // The mayor may want to sign large permits personally.
-        if (c.player && (c.permits === 2 || (c.permits === 1 && b.lv === 2))) openFile(w, c, 'tower', b.id);
+        if (c.player && (c.permits === 2 || (c.permits === 1 && b.lv > 1))) openFile(w, c, 'tower', b.id);
         else upgrade(w, b);
       }
     }

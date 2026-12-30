@@ -40,6 +40,7 @@ export function hoursOf(b: Place, rest: Rest): Span | null | undefined {
   if (v) return rest ? v.off : v.open;
   const k = COUNTERS[b.type];
   if (k) return rest === 2 ? k.sun : rest ? k.sat : k.open;
+  if (b.type === 'off') return rest ? null : OFFICE;
   if (b.type !== 'com') return undefined;
   const t = tradeOf('com', b.lv, b.g, b.look);
   if (!t) return undefined;

@@ -349,6 +349,12 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
       const more = new Set(
         cmd.buy && cmd.zone ? buyable(w.owner, w.road, l, c.id + 1).filter((i) => !w.isWater(i)) : [],
       );
+      // On ground already zoned that way, built or not, only the limit of height changes.
+      const f = cmd.zone ? cmd.floors : 0,
+        cap =
+          f === undefined || !cmd.zone
+            ? []
+            : l.filter((i) => mine(w, c, i) && w.zone[i] === cmd.zone && !w.road[i] && w.tall[i] !== f);
       const t = l.filter(
         (i) =>
           (mine(w, c, i) || more.has(i)) &&
@@ -360,16 +366,30 @@ function run(w: World, c: City, cmd: Command, p?: Player, old?: { n: number }): 
           !w.isWater(i) &&
           w.zone[i] !== cmd.zone,
       );
-      if (!t.length) return no('Aucun terrain libre à vous dans cette zone');
+      if (!t.length && !cap.length) return no('Aucun terrain libre à vous dans cette zone');
       const cost = (cmd.zone ? t.length * COST.zone : 0) + more.size * COST.annex;
       if (poor(cost)) return no('Trésorerie insuffisante');
       pay(cost);
       settleOn(w, c, more);
       for (const i of t) {
         w.zone[i] = cmd.zone;
+        w.tall[i] = f ?? 0;
         w.touch(i);
       }
-      return ok(more.size ? `${more.size} parcelles achetées et zonées` : '', cost);
+      for (const i of cap) {
+        w.tall[i] = f!;
+        w.touch(i);
+      }
+      return ok(
+        more.size
+          ? `${more.size} parcelles achetées et zonées`
+          : cap.length && !t.length
+            ? f
+              ? `${cap.length} terrains limités à ${f} étages`
+              : `${cap.length} terrains suivent de nouveau les règles de la ville`
+            : '',
+        cost,
+      );
     }
     case 'build': {
       const t = cmd.type as BType;

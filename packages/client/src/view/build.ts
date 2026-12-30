@@ -911,6 +911,48 @@ function house(k: Raw, b: BuildingDTO, L: Look, a: Around) {
   k.thing('letterbox', dx + s * 0.08, 0.47, k.pick(['#c8433a', '#2f5d50', '#30455e', '#e8a321']));
   if (b.e >= 2040 && k.has(0.4)) k.box(s * 0.33, 0.02, -0.42, 0.22, 0.05, 0.1, '#e6ebee', { top: '#294a80' });
 }
+/** Offices of a few floors: long glass bands between pale slabs, a set-back top, a lobby and the name of the firm on a totem. */
+function offices(k: Raw, b: BuildingDTO, L: Look, a: Around) {
+  const skin = k.pick(['#6fa7bd', '#7f9fc4', '#8fb8b4', '#5f8fb0', '#a9bccb']),
+    slab = L.win === 2 ? k.pick(L.wall) : k.pick(['#e9e7e1', '#d9dcdd', '#cfc7ba', '#b98d72']),
+    ink = k.pick(SHOP),
+    f = Math.max(2, b.f);
+  base(k, PAVE);
+  const x0 = a.left ? -0.5 : -k.rng(0.36, 0.43),
+    x1 = a.right ? 0.5 : k.rng(0.36, 0.43),
+    w = x1 - x0,
+    x = (x0 + x1) / 2,
+    d = k.rng(0.52, 0.64),
+    z = 0.33 - d / 2,
+    front = z + d / 2,
+    back = f > 3 && k.has(0.6) ? 1 : 0;
+  // Lobby: glass from floor to ceiling, a step back under the first slab.
+  k.box(x, 0.02, z - 0.02, w - 0.05, 0.2, d - 0.05, skin, { win: { k: 3, u: 4, v: 1 } });
+  for (let i = 0; i < 4; i++) k.box(x0 + 0.05 + (i * (w - 0.1)) / 3, 0.02, front - 0.012, 0.022, 0.2, 0.022, slab);
+  for (let i = 1; i < f; i++) {
+    const y = 0.22 + (i - 1) * FH,
+      s = back && i === f - 1 ? 0.82 : 1;
+    k.box(x, y, z, w * s, 0.034, d * s + 0.012, slab);
+    k.box(x, y + 0.034, z, w * s - 0.02, FH - 0.034, d * s - 0.012, skin, {
+      win: { k: 2, u: Math.round(w * 6), v: 1 },
+    });
+  }
+  const top = 0.22 + (f - 1) * FH,
+    s = back ? 0.82 : 1;
+  k.box(x, top, z, w * s + 0.012, 0.03, d * s + 0.016, slab, { top: a.green ? '#8dbb62' : '#c9cccb' });
+  // Machines on the roof, behind a screen.
+  k.box(x - w * 0.16, top + 0.03, z - d * 0.12, w * 0.3, 0.055, d * 0.3, '#aeb4b6');
+  k.box(x + w * 0.2, top + 0.03, z - d * 0.16, 0.09, 0.035, 0.09, '#d5d8d8');
+  if (b.e >= 2030 || k.has(0.4))
+    for (let i = 0; i < 3; i++) k.box(x + w * 0.02 + i * 0.09, top + 0.045, z + d * 0.2, 0.075, 0.008, 0.13, '#294a80');
+  // Way in: a canopy, two planters, and the totem at the edge of the pavement.
+  k.box(x, 0.19, front + 0.04, 0.26, 0.014, 0.11, ink);
+  for (const q of [-1, 1]) {
+    k.box(x + q * 0.2, 0.02, 0.42, 0.13, 0.03, 0.05, '#b9b4a8');
+    k.hedge(x + q * 0.2, 0.42, 0.11, 0.035, 0.035, '#5a9150');
+  }
+  k.box(x0 + 0.07, 0.02, 0.44, 0.05, 0.17, 0.018, ink).box(x0 + 0.07, 0.135, 0.44, 0.034, 0.02, 0.022, '#f4f2ec');
+}
 /** Apartment block: shares walls with neighbours of the same scale, forming a real street front. */
 function block(k: Raw, b: BuildingDTO, L: Look, a: Around, shop: boolean) {
   const wall = k.pick(L.wall),
@@ -1300,6 +1342,9 @@ export function construct(k: Raw, b: BuildingDTO, a: Around): number[][] {
         oddRow(k, b, L, a, true) ||
         block(k, b, L, a, true);
     else grown(k, b, L, a, true, true) || oddTower(k, b, L, a, true) || tower(k, b, L, a, true);
+  } else if (b.type === 'off') {
+    if (b.lv < 3) offices(k, b, L, a);
+    else oddTower(k, b, L, a, true) || tower(k, b, L, a, true);
   } else out = (k.has(0.85) ? plant(k, b) : null) ?? oddWorks(k, b) ?? works(k, b, L);
   if ((b.ext || b.gen > 1) && b.st !== 2) {
     reskin(k, from, k.floor, b.gen, b.g);

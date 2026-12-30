@@ -343,7 +343,8 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
       throw new Error(`Commande inconnue : ${cmd}\n${HELP}`);
   }
 }
-export function adminServer(g: Game, stop: () => void) {
+/** Answers as soon as the door is open; a command sent while the town still catches up waits for the world. */
+export function adminServer(g: Game, stop: () => void, opened: Promise<void> = Promise.resolve()) {
   const p = adminPath();
   fs.mkdirSync(CONFIG.data, { recursive: true });
   if (process.platform !== 'win32') fs.rmSync(p, { force: true });
@@ -354,13 +355,15 @@ export function adminServer(g: Game, stop: () => void) {
       if (b.length > 4000) req.destroy();
     });
     req.on('end', () =>
-      run(g, b, stop).then(
-        (t) => res.end(`${t}\n`),
-        (e) => {
-          res.statusCode = 400;
-          res.end(`Erreur : ${(e as Error).message}\n`);
-        },
-      ),
+      opened
+        .then(() => run(g, b, stop))
+        .then(
+          (t) => res.end(`${t}\n`),
+          (e) => {
+            res.statusCode = 400;
+            res.end(`Erreur : ${(e as Error).message}\n`);
+          },
+        ),
     );
   });
   s.on('error', (e) => console.error('Console d’administration indisponible :', e.message));

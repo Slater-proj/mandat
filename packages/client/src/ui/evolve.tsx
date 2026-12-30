@@ -58,7 +58,7 @@ export function Evolve({ b }: { b: BuildingInfoDTO }) {
       repair: 'En parfait état.',
     };
   if (b.type === 'cabin' || !c) return null;
-  const house = b.type === 'res' || b.type === 'com' || b.type === 'ind' || !!b.listing?.since;
+  const house = b.type === 'res' || b.type === 'com' || b.type === 'off' || b.type === 'ind' || !!b.listing?.since;
   return (
     <>
       {b.type === 'hall' && own && !b.listing?.since && <HallStyle key={b.look} look={b.look} />}
@@ -73,6 +73,33 @@ export function Evolve({ b }: { b: BuildingInfoDTO }) {
           <p class="muted">
             Ses propriétaires le rénovent, le modernisent et l’agrandissent quand ils en ont les moyens.
           </p>
+        )}
+        {b.rise && own && (
+          <>
+            <button
+              type="button"
+              class="card"
+              disabled={!!b.rise.why || c.money < b.rise.price}
+              onClick={() => {
+                const at = S.buildings.get(b.id);
+                if (at) cmd({ k: 'densify', x0: at.x, y0: at.y, x1: at.x, y1: at.y });
+              }}
+            >
+              <b>
+                {b.lv > 2 ? 'Ajouter des étages' : 'Passer à l’étape supérieure'}
+                {!b.rise.why && ` : ${eur(b.rise.price)}`}
+              </b>
+              <small>
+                {b.rise.why ||
+                  'La ville paie une partie des travaux au lieu d’attendre que le quartier attire les promoteurs.'}
+              </small>
+            </button>
+            {b.rise.floors > 0 && (
+              <p class="muted">
+                {b.rise.floors > 1 ? `${b.rise.floors} étages aujourd’hui.` : 'De plain-pied aujourd’hui.'}
+              </p>
+            )}
+          </>
         )}
         {b.ruined && (
           <p class="muted">

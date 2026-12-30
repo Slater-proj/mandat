@@ -125,7 +125,7 @@ const alive = (w: World, c: City, id: number) => {
 /** The richest shop or factory owner of the town, who may fancy a newspaper. */
 function tycoon(w: World, c: City): Agent | undefined {
   let best: Agent | undefined;
-  for (const t of ['com', 'ind'] as const)
+  for (const t of ['com', 'ind', 'off'] as const)
     for (const b of w.of(c.id, t)) {
       const a = b.owner ? alive(w, c, b.owner) : undefined;
       if (a && (!best || a.money > best.money)) best = a;

@@ -65,6 +65,7 @@ export const TRADE: Partial<Record<BType, Garb>> = {
   radar: 'soldier',
   sam: 'soldier',
   hall: 'suit',
+  off: 'suit',
   courthouse: 'suit',
   exchange: 'suit',
   farm: 'farmer',

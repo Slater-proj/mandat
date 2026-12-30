@@ -8,7 +8,9 @@ import {
   COST,
   CRAFTS,
   calendar,
+  climbs,
   craftLevel,
+  FLOOR_CHOICES,
   featOf,
   GIFTS,
   GRANTS,
@@ -30,6 +32,7 @@ import {
   SURVEY,
   TICKS_PER_DAY,
   WEATHERS,
+  ZONES,
 } from '@mandat/shared';
 import * as I from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -260,11 +263,18 @@ const CATS: Cat[] = [
         desc: 'Beaucoup d’emplois, et de la pollution. À éloigner des maisons.',
       },
       {
+        t: { k: 'zone', zone: 4 },
+        name: 'Bureaux',
+        icon: I.Building,
+        cost: `${COST.zone} €`,
+        desc: 'Des emplois calmes et bien payés pour les diplômés, sans fumée. Les sociétés arrivent vers 150 habitants.',
+      },
+      {
         t: { k: 'densify' },
         name: 'Densifier',
         icon: I.Building2,
-        cost: 'moitié des rachats',
-        desc: 'Glissez sur des petites maisons : des immeubles les remplacent. Les familles sont rachetées et relogées s’il reste des logements libres. Les promoteurs paient l’autre moitié.',
+        cost: 'une partie des travaux',
+        desc: 'Glissez sur un quartier : des immeubles remplacent les petites maisons, le reste monte d’une étape, commerces et bureaux compris. Les familles sont rachetées et relogées s’il reste des logements libres.',
       },
       {
         t: { k: 'zone', zone: 0 },
@@ -636,6 +646,19 @@ function Tuning() {
           }}
         />
       )}
+      {t?.k === 'zone' && climbs(ZONES[t.zone]) && (
+        <>
+          <span aria-hidden="true">Étages au plus</span>
+          <Pick
+            label="Étages au plus"
+            of={FLOOR_CHOICES.map((n) => [n, n ? String(n) : 'Libre'] as [number, string])}
+            on={e.floors}
+            set={(v) => {
+              e.floors = v;
+            }}
+          />
+        </>
+      )}
       {e.quote > 0 && <output>≈ {eur(e.quote)}</output>}
       <span class="chips back">
         <button type="button" title="Annuler (Ctrl+Z)" aria-label="Annuler" onClick={() => cmd({ k: 'undo' })}>
@@ -763,7 +786,7 @@ function Steps() {
   const c = myCity();
   if (!c || c.pop > 60) return <Tracker />;
   if (S.panel || S.agent || S.building || S.street >= 0 || S.tool) return null;
-  const z = [0, 0, 0, 0];
+  const z = [0, 0, 0, 0, 0];
   for (let i = 0; i < S.zone.length; i++) if (S.zone[i] && S.owner[i] === c.id + 1) z[S.zone[i]]++;
   const l: [boolean, string][] = [
       [c.linked, 'Tracez une avenue de la mairie jusqu’au bord de la carte'],

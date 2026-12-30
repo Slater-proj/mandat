@@ -586,6 +586,7 @@ export class Game {
           w.surf[i],
           w.over[i],
           w.flow[i],
+          w.tall[i],
         );
       this.all({
         t: 'map',
@@ -1260,6 +1261,7 @@ export class Game {
         tree: encodeLayer(w.tree),
         road: encodeLayer(w.road),
         zone: encodeLayer(w.zone),
+        tall: encodeLayer(w.tall),
         owner: encodeLayer(w.owner),
         wall: encodeLayer(w.wall),
         flora: encodeLayer(w.flora),

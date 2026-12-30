@@ -16,6 +16,7 @@ import {
   type ContractDTO,
   CRAFT_IDS,
   type CraftId,
+  climbs,
   craftLevel,
   type DemoDTO,
   type EcoDTO,
@@ -61,6 +62,7 @@ import {
   type Weave,
   type WildDTO,
   type WrathDTO,
+  ZONES,
 } from '@mandat/shared';
 import { useEffect, useState } from 'preact/hooks';
 import { guess, type Lang } from './lang/index.ts';
@@ -158,6 +160,9 @@ export const S = {
   tree: u8(),
   road: u8(),
   zone: u8(),
+  /** Most floors allowed on each plot, 0 for the rules of the town; and what the land is worth, once asked for. */
+  tall: u8(),
+  worth: null as Uint8Array | null,
   owner: u8(),
   wall: u8(),
   flora: u8(),
@@ -233,6 +238,8 @@ export const S = {
   /** Settings of the editing tools: brush, laying or removing, converting existing roads. `quote`: estimated price. */
   edit: {
     size: 4,
+    /** Floors allowed on the ground being zoned, 0 to follow the rules of the town. */
+    floors: 0,
     force: 2,
     remove: false,
     swap: false,
@@ -650,6 +657,7 @@ function receive(m: ServerMsg) {
       S.tree = bin(m.map.tree);
       S.road = bin(m.map.road);
       S.zone = bin(m.map.zone);
+      S.tall = bin(m.map.tall);
       S.owner = bin(m.map.owner);
       S.wall = bin(m.map.wall);
       S.flora = bin(m.map.flora);
@@ -756,6 +764,7 @@ function receive(m: ServerMsg) {
         S.surf[c] = m.cells[i + 14];
         S.over[c] = m.cells[i + 15];
         S.flow[c] = m.cells[i + 16];
+        S.tall[c] = m.cells[i + 17];
       }
       if (m.digs) shaped(m.digs);
       for (const id of m.rm) {
@@ -837,6 +846,11 @@ function receive(m: ServerMsg) {
       S.demo = m.d;
       break;
     case 'layer':
+      // Sent on the same scale as the overlay, which goes up to 160 (see layer() in dto.ts).
+      if (m.id === 'value') {
+        S.worth = bin(m.data).map((v) => v / 1.6);
+        fire('tool');
+      }
       if (m.id === S.layerId) {
         S.layer = bin(m.data);
         fire('layer');
@@ -976,6 +990,8 @@ export function setTool(t: Tool | null) {
     S.street = -1;
     S.panel = '';
   }
+  // How high one can go depends on what the ground is worth: read again each time the tool is taken.
+  if (t?.k === 'zone' && climbs(ZONES[t.zone])) send({ t: 'layer', id: 'value' });
   fire('tool');
   notify();
 }

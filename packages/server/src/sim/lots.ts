@@ -3,6 +3,7 @@
  * they go. The size of a plot follows what the town needs there: a corner shop or a shopping centre, a cottage, a villa
  * in its grounds or an estate of flats. The planning rules of the mayor set the largest plot allowed.
  */
+
 import {
   cx,
   cy,
@@ -19,6 +20,7 @@ import {
   taken,
 } from '@mandat/shared';
 import { classOf, landPrice } from './estate.ts';
+import { allowed } from './heights.ts';
 import { remember, setHome } from './people.ts';
 import { clamp } from './rng.ts';
 import { abandon } from './works.ts';
@@ -50,6 +52,8 @@ const SHOPS: [number, number][] = [
     [400, 3],
     [150, 2],
   ],
+  /** Offices climb instead of spreading. */
+  OFFICES: [number, number][] = [],
   /** Estates of flats. */
   FLATS: [number, number][] = [
     [1400, 4],
@@ -61,8 +65,8 @@ const REACH = [0, 0, 170, 420, 850, 1300, 1700, 2200, 2700];
 
 /** Largest plot of a kind that this town can feed today, from 1 up. */
 export function largest(w: World, c: City, zone: number): number {
-  const steps = [FLATS, SHOPS, PLANTS][zone],
-    type = (['res', 'com', 'ind'] as const)[zone];
+  const steps = [FLATS, SHOPS, PLANTS, OFFICES][zone],
+    type = (['res', 'com', 'ind', 'off'] as const)[zone];
   for (const [pop, n] of steps) {
     if (c.pop < pop || n > c.plu.lots) continue;
     if (w.of(c.id, type).filter((b) => b.n >= n).length < c.pop / REACH[n]) return n;
@@ -86,7 +90,7 @@ export function wanted(w: World, c: City, zone: number, i: number, owner: Agent 
   // Flats go up where many people of modest means look for a roof.
   const crowded = c.demand[0] > 22 || c.homeless > 3,
     modest = w.value[i] < 52 || c.policies.includes('socialHousing');
-  return c.plu.height > 1 && crowded && modest && w.rng.chance(0.5) ? largest(w, c, 0) : 1;
+  return allowed(w, c, cx(i), cy(i)) > 1 && crowded && modest && w.rng.chance(0.5) ? largest(w, c, 0) : 1;
 }
 /** Corner of a plot of `n` cells a side that holds cell `i`, stands on a street and hardly slopes. -1 when there is none. */
 export function plotAt(w: World, c: City, i: number, n: number, taken: (i: number) => boolean): number {
@@ -195,7 +199,7 @@ export function paveEstates(w: World, c: City) {
     for (const j of l)
       for (const d of [1, -1, MAP, -MAP]) {
         const b = w.buildings.get(w.at[j + d]);
-        if (b && !b.dead && (b.type === 'res' || b.type === 'com')) homes.add(b.id);
+        if (b && !b.dead && (b.type === 'res' || b.type === 'com' || b.type === 'off')) homes.add(b.id);
       }
     // A long lane to a lone farm stays what it is.
     if (homes.size < ESTATE || homes.size * 3 < l.length) continue;
@@ -215,7 +219,7 @@ export function stranded(w: World, c: City) {
   for (const b of [...w.buildings.values()]) {
     if (b.city !== c.id || b.dead || b.keep || b.road >= 0) continue;
     // Whoever lives in a cabin chose it for that: they walk there.
-    if (b.type !== 'res' && b.type !== 'com' && b.type !== 'ind') continue;
+    if (b.type !== 'res' && b.type !== 'com' && b.type !== 'off' && b.type !== 'ind') continue;
     if (rescueTrack(w, c, b)) continue;
     b.cut = (b.cut ?? 0) + 1;
     if (b.cut < CUT_OFF) continue;

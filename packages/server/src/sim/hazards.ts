@@ -535,7 +535,7 @@ function plows(w: World) {
     if (!c.policies.includes('snowplows') || w.crews.filter((k) => k.city === c.id && k.k === 'plow').length >= fleet)
       continue;
     const hall = w.of(c.id, 'hall')[0],
-      goal = w.rng.pick([...w.of(c.id, 'res'), ...w.of(c.id, 'com'), ...w.of(c.id, 'ski')]);
+      goal = w.rng.pick([...w.of(c.id, 'res'), ...w.of(c.id, 'com'), ...w.of(c.id, 'off'), ...w.of(c.id, 'ski')]);
     const path = hall && goal && hall.road >= 0 && goal.road >= 0 ? w.roads.path(hall.road, goal.road) : null;
     if (path) send(w, 'plow', c.id, hall, hall.road, goal.road, path);
   }

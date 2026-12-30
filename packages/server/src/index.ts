@@ -89,11 +89,11 @@ game.fatal = (e) => {
   setTimeout(() => process.exit(75), 150);
 };
 await new Promise<void>((r) => server.listen(CONFIG.port, CONFIG.host, r));
+adminServer(game, stop, opened);
 await game.init();
 ready = true;
 open();
 game.console = (line) => run(game, line, stop);
-adminServer(game, stop);
 log(`MANDAT est ouvert sur http://localhost:${CONFIG.port}`);
 if (process.stdin.isTTY)
   readline

@@ -202,9 +202,11 @@ export const placeName = (b: Building) =>
       : 'une maison'
     : b.type === 'com'
       ? 'un commerce'
-      : b.type === 'ind'
-        ? 'un atelier'
-        : `un bâtiment (${BUILDINGS[b.type].name.toLowerCase()})`;
+      : b.type === 'off'
+        ? 'des bureaux'
+        : b.type === 'ind'
+          ? 'un atelier'
+          : `un bâtiment (${BUILDINGS[b.type].name.toLowerCase()})`;
 /** Close enough to the door. */
 const DOOR = 1.15;
 /** A squad on its way in. True while it still has something to do about it, false once inside or when it must give up. */

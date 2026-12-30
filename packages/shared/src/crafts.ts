@@ -48,6 +48,7 @@ export const PRACTICE: Partial<Record<BType, CraftId>> = {
   culture: 'mind',
   temple: 'mind',
   com: 'trade',
+  off: 'trade',
   market: 'trade',
   depot: 'trade',
   port: 'trade',
