@@ -3,6 +3,7 @@ import {
   type BuildingDTO,
   type CallDTO,
   callDef,
+  comers,
   cx,
   cy,
   DUTIES,
@@ -91,7 +92,7 @@ function CallRow({ q, view, from }: { q: CallDTO; view?: View; from?: BuildingDT
         </div>
       )}
       <div class="row">
-        {d.need
+        {comers(q.k)
           .filter((s) => !from || HOUSES[s].includes(from.type))
           .map((s) => {
             const k = crewOn(q, s),
@@ -197,7 +198,7 @@ export function Squad({ id, view }: { id: number; view: View }) {
     s = b && SERVICES.find((q) => HOUSES[q].includes(b.type));
   if (!b || !s) return null;
   const out = outOf(b),
-    l = callsOf(b.city).filter((q) => callDef(q.k).need.includes(s) && !q.d.includes(s));
+    l = callsOf(b.city).filter((q) => comers(q.k).includes(s) && !q.d.includes(s));
   return (
     <Sec t="Équipes" right={<b>{plural(free(b), 'prête')}</b>}>
       {out.map((k) => {

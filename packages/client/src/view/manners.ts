@@ -203,3 +203,26 @@ export function dodge(
   }
   return { go, to };
 }
+
+/** A stretch of street with room for one car abreast, and somebody who lets one side through after the other. */
+export interface Narrow {
+  x: number;
+  z: number;
+  half: number;
+  /** Side let through: 0 towards the south or the east, 1 the other way, -1 nobody while it empties. */
+  side: 0 | 1 | -1;
+}
+export const headed = (v: { dx: number; dz: number }): 0 | 1 => (v.dx + v.dz > 0 ? 0 : 1);
+/** Where a vehicle is seen from such a stretch: still before it, in it, or neither. `f`: distance to its middle. */
+export function abreast(v: Rolling, o: Narrow): { f: number; at: 'before' | 'in' | '' } {
+  const f = (o.x - v.x) * v.dx + (o.z - v.z) * v.dz,
+    aside = Math.abs((o.z - v.z) * v.dx - (o.x - v.x) * v.dz);
+  if (aside > 0.45 || f < -o.half - v.len / 2 || f > o.half + 2.6) return { f, at: '' };
+  return { f, at: f > o.half + v.len / 2 + 0.05 ? 'before' : 'in' };
+}
+/** Speed allowed in front of it: those who are not called wait where the others have room to come out. */
+export function told(v: Rolling, o: Narrow): number {
+  const { f, at } = abreast(v, o);
+  if (at !== 'before' || o.side === headed(v)) return 9;
+  return Math.max(0, f - o.half - v.len / 2 - GIVE) * 3;
+}

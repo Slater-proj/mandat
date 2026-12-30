@@ -20,10 +20,12 @@ export interface Block {
   z: number;
   a: number;
   half: number;
+  /** The vehicle that stands there, when it is one. */
+  by?: string;
 }
 /** From the middle of the street to the middle of a lane, and to a cabinet at the back of the pavement. */
-const LANE = 0.165,
-  PAVEMENT = 0.4;
+export const LANE = 0.165;
+const PAVEMENT = 0.4;
 const cellOf = (m: { x: number; z: number }) => idx(Math.floor(m.x), Math.floor(m.z));
 /** Direction of the street in a cell, one way or the other but always the same for the same cell. */
 export function axis(i: number): number {
@@ -33,7 +35,7 @@ export function axis(i: number): number {
   return (ns ? 0 : Math.PI / 2) + (hash(i) > 0.5 ? Math.PI : 0);
 }
 /** A point beside the axis of the street: `f` ahead, `s` to the right. */
-const beside = (i: number, a: number, f: number, s: number): [number, number] => [
+export const beside = (i: number, a: number, f: number, s: number): [number, number] => [
   cx(i) + 0.5 + Math.sin(a) * f - Math.cos(a) * s,
   cy(i) + 0.5 + Math.cos(a) * f + Math.sin(a) * s,
 ];

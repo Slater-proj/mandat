@@ -7,6 +7,7 @@ import {
   type CallKind,
   CELLS,
   callDef,
+  comers,
   cx,
   cy,
   faultOf,
@@ -77,7 +78,7 @@ export const ready = (w: World, b: Building) =>
     : 0;
 /** Sends one vehicle of a service to a call, from a given house or from the closest one. */
 export function sendTo(w: World, q: Call, s: Service, from?: Building): 'ok' | 'none' | 'far' {
-  if (!callDef(q.k).need.includes(s) || q.done.includes(s) || crewOf(w, q, s)) return 'none';
+  if (!comers(q.k).includes(s) || q.done.includes(s) || crewOf(w, q, s)) return 'none';
   const X = cx(q.i),
     Y = cy(q.i),
     far = (b: Building) => Math.hypot(b.x - X, b.y - Y),
@@ -153,6 +154,13 @@ export function serve(w: World, k: Crew) {
       board(w, k, a);
     }
   }
+  if (s === 'fire' && q.k === 'crash') {
+    const a = w.agents.get(q.who),
+      k = w.wrecks.find((o) => o.i === q.i);
+    // Freed from the metal before it is too late, and the lane is swept sooner.
+    if (a) a.need.health = clamp(a.need.health + 10 * (1 - late * 0.6), 8);
+    if (k) k.until = Math.min(k.until, w.tick + TICKS_PER_HOUR);
+  }
   if (q.k === 'squat') emptied(w, q.b);
   if (q.k === 'jam') untangle(w, q.i);
   if (s === 'police') {
@@ -181,16 +189,16 @@ export function callsTick(w: World) {
         if (w.crews.some((k) => k.call === q.id)) over.push([q, true]);
         return false;
       }
-    } else if (d.need.every((s) => q.done.includes(s))) {
+    } else if (d.need.every((s) => q.done.includes(s)) && !d.aid?.some((s) => crewOf(w, q, s) && !q.done.includes(s))) {
       over.push([q, true]);
       return false;
-    } else if (w.tick > q.until && !d.need.some((s) => crewOf(w, q, s)?.busy)) {
+    } else if (w.tick > q.until && !comers(q.k).some((s) => crewOf(w, q, s)?.busy)) {
       over.push([q, false]);
       return false;
     }
     // Finding the way costs something: a call that nobody can answer is only looked at again from time to time.
     if ((w.tick + q.id) % 3) return true;
-    for (const s of d.need) {
+    for (const s of comers(q.k)) {
       const duty = c.player ? c.duty[s] : 0;
       if (duty === 0 || (duty === 1 && w.tick - q.at >= PATIENCE)) sendTo(w, q, s);
     }

@@ -7,6 +7,7 @@ import {
   calendar,
   cx,
   cy,
+  HIGHWAY,
   isGreen,
   LEGEND_IDS,
   type LegendId,
@@ -26,7 +27,7 @@ import type { Game } from './game.ts';
 import { brawl } from './sim/crime.ts';
 import { CRISES, openCrisis } from './sim/crises.ts';
 import { exile } from './sim/exile.ts';
-import { ignite, igniteTree, quake, storm } from './sim/hazards.ts';
+import { crash, ignite, igniteTree, quake, storm } from './sim/hazards.ts';
 import { conjure } from './sim/legends.ts';
 import { impose } from './sim/nature.ts';
 import { impeach, install } from './sim/politics.ts';
@@ -59,7 +60,7 @@ export const HELP = `Commandes :
   log [n]                    dernières actions d'administration
   passwd <joueur> <mdp>      change un mot de passe
   money <n°ville> <montant>  crédite une ville
-  event <n°ville> <clé>      déclenche un événement (${Object.keys(CRISES).join(', ')}, incendie, foret, seisme, tempete, crue, rixe, bombe, paix, meteorite, ouragan, tornade, froid, canicule, deluge)
+  event <n°ville> <clé>      déclenche un événement (${Object.keys(CRISES).join(', ')}, incendie, foret, accident, seisme, tempete, crue, rixe, bombe, paix, meteorite, ouragan, tornade, froid, canicule, deluge)
   destituer <n°ville>  met fin au mandat du maire
   nommer <n°ville> <joueur>  confie la mairie à un joueur
   guerre <n°attaquant> <n°défenseur>  déclenche une guerre
@@ -193,6 +194,15 @@ export async function run(g: Game, line: string, stop: () => void): Promise<stri
         const b = [...w.buildings.values()].filter((q) => q.city === c.id && !isGreen(q.type) && q.type !== 'hall');
         if (!b.length) throw new Error('Rien à brûler');
         ignite(w, w.rng.pick(b));
+      } else if (a[1] === 'accident') {
+        // Where people drive: nobody notices a crash in an empty lane.
+        const roads = [...w.road.keys()]
+            .filter((i) => w.road[i] && w.road[i] < HIGHWAY && w.owner[i] === c.id + 1)
+            .sort((p, q) => w.traffic[q] - w.traffic[p])
+            .slice(0, 12),
+          who = [...w.people(c.id)].filter((q) => !q.jail && w.age(q) > 18);
+        if (!roads.length || !who.length) throw new Error('Personne sur la route');
+        crash(w, w.rng.pick(who), c, w.rng.pick(roads));
       } else if (a[1] === 'rixe') {
         if (c.gangs.length < 2) throw new Error('Il faut au moins deux gangs');
         brawl(w, c);

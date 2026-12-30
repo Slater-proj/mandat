@@ -9439,5 +9439,11 @@
   "Démolition à l’explosif": "Demolition with charges",
   "Confirmer pour {0}": "Confirm for {0}",
   "Programmer pour {0}": "Plan it for {0}",
-  "Le lendemain à {0} heures. Prévenus et relogés, les habitants vous en veulent moins que d’une démolition surprise. La poussière et le souffle touchent les voisins immédiats.": "The next day at {0}:00. Warned and rehoused, residents resent it less than a surprise demolition. Dust and blast reach the closest neighbours."
+  "Le lendemain à {0} heures. Prévenus et relogés, les habitants vous en veulent moins que d’une démolition surprise. La poussière et le souffle touchent les voisins immédiats.": "The next day at {0}:00. Warned and rehoused, residents resent it less than a surprise demolition. Dust and blast reach the closest neighbours.",
+  "Accident": "Accident",
+  "Deux voitures se percutent dans cette rue": "Two cars collide in this street",
+  "event <n°ville> <clé> déclenche un événement ({2}, incendie, foret, accident, seisme, tempete, crue, rixe, bombe, paix, meteorite, ouragan, tornade, froid, canicule, deluge)": "event <town no.> <key> triggers an event ({2}, incendie, foret, accident, seisme, tempete, crue, rixe, bombe, paix, meteorite, ouragan, tornade, froid, canicule, deluge)",
+  "Il faut une rue": "This needs a street",
+  "Personne au volant": "Nobody at the wheel",
+  "Tôle froissée": "Crumpled metal"
 }

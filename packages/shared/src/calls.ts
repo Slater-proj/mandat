@@ -38,6 +38,8 @@ export const SERVICE_NAMES: Record<Service, { name: string; unit: string }> = {
 export interface CallDef {
   name: string;
   need: Service[];
+  /** Those who come as well when the town has them: nobody is blamed when it has none. */
+  aid?: Service[];
   /** Hours before it is too late, and hours of work once there. */
   hours: number;
   work: number;
@@ -49,6 +51,8 @@ export const CALLS = {
   crash: {
     name: 'Accident de la route',
     need: ['health', 'police'],
+    // They free whoever is stuck in the metal, then sweep the lane.
+    aid: ['fire'],
     hours: 9,
     work: 1,
     late: 'Les blessés ont attendu des secours qui ne sont pas venus',
@@ -176,6 +180,8 @@ export const CALLS = {
 } satisfies Record<string, CallDef>;
 export type CallKind = keyof typeof CALLS;
 export const callDef = (k: CallKind): CallDef => CALLS[k];
+/** Everybody a call may bring out. */
+export const comers = (k: CallKind): Service[] => [...callDef(k).need, ...(callDef(k).aid ?? [])];
 /** Who decides to send help: the houses themselves, the houses after a while, or the mayor alone. */
 export const DUTIES = [
   { name: 'Automatique', desc: 'Les équipes partent seules dès l’appel.' },

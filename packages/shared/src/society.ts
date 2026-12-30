@@ -273,6 +273,7 @@ export const POWERS = {
   herd: { name: 'Animaux', desc: 'Une harde apparaît' },
   fire: { name: 'Incendie', desc: 'Met le feu à cet endroit' },
   quake: { name: 'Séisme', desc: 'La terre tremble ici' },
+  crash: { name: 'Accident', desc: 'Deux voitures se percutent dans cette rue' },
   bolt: { name: 'Foudre', desc: 'Un éclair, précis' },
   flood: { name: 'Crue', desc: 'Les rivières montent' },
   legend: { name: 'Légende', desc: 'Fait paraître la légende qui se plaît à cet endroit' },

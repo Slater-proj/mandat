@@ -247,7 +247,7 @@ import { ASTRIDE, pose, SEATED } from './poses.ts';
 import { Rambles } from './rambles.ts';
 import { land, open, sky, street, swap, twin, walls, weather } from './real.ts';
 import { Relief } from './relief.ts';
-import { blocks, kept } from './repairs.ts';
+import { axis, beside, blocks, kept, LANE } from './repairs.ts';
 import { Riders } from './riders.ts';
 import { busy, craned, type Floor, inWorks, step, steps, turned, works } from './rise.ts';
 import { between, block, carve, rounding, STEPS } from './round.ts';
@@ -5868,11 +5868,27 @@ export class View {
           0,
         );
       }
-      for (let i = cross >= 0 ? 1 : 0; i < 2; i++)
+      // A crash: one of them stands on the line beside it, and lets one side through after the other.
+      const jolt = kind === 'police' && q?.k === 'crash' && r.rest > 1.5 && S.wild.wrecks.includes(q.at) ? q.at : -1;
+      if (jolt >= 0) {
+        const id = r.staff[0] ?? 9e6 + r.crew * 2,
+          side = this.traffic.flag(jolt),
+          b = axis(jolt),
+          [x, z] = beside(jolt, b, 0.46, LANE - 0.13),
+          // Facing those who are called, both arms out while the passage empties.
+          south = Math.abs(Math.sin(b)) > 0.5 ? Math.PI / 2 : 0,
+          o = this.feet(id, x, this.yRoad(x, z) - 0.012, z, south + (side === 1 ? 0 : Math.PI), 'conduct', 0),
+          there = Math.hypot(o.x - x, o.z - z) < 0.05,
+          act = there ? (side < 0 || (performance.now() / 1500) % 1 < 0.4 ? 'conduct' : 'beckon') : undefined;
+        this.body(id, kind, o.x, o.y, o.z, o.a, 1, act, 0);
+      }
+      // Firemen go to the metal itself, the others stay beside their vehicle.
+      const metal = kind === 'fire' && q?.k === 'crash';
+      for (let i = cross >= 0 || jolt >= 0 ? 1 : 0; i < 2; i++)
         if (r.rest > 1 + i * 0.8)
           put(
-            [0.36, 0.44][i],
-            [0.17, 0.32][i],
+            (metal ? [0.42, 0.5] : [0.36, 0.44])[i],
+            (metal ? [0.02, 0.2] : [0.17, 0.32])[i],
             r.staff[i] ?? 9e6 + r.crew * 2 + i,
             kind,
             [-1.2, 2.2][i],

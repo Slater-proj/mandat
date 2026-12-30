@@ -88,6 +88,7 @@ const PICO: Record<Power, Ico> = {
   herd: I.PawPrint,
   fire: I.Flame,
   quake: I.Activity,
+  crash: I.CarFront,
   bolt: I.Zap,
   flood: I.Waves,
   legend: I.Ghost,
