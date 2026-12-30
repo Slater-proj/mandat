@@ -14,10 +14,17 @@ function town() {
     adults = [...w.people(c.id)].filter((a) => w.age(a) > 20 && !a.jail),
     b = w.of(c.id, 'clinic')[0] ?? w.of(c.id, 'res').find((q) => q.road >= 0)!;
   Object.assign(b, { type: 'clinic', on: true, lv: 1, work: adults.slice(0, 6).map((a) => a.id), ward: 0 });
+  // The first days of a town may have been rough.
+  b.swamped = undefined;
   w.bVersion++;
   w.calls = [];
   w.crews = [];
-  return { ...x, b, sick: [...w.people(c.id)].filter((a) => !b.work.includes(a.id) && !a.jail) };
+  return {
+    ...x,
+    b,
+    // A young town may hold a dozen people: the sick of the whole region come here.
+    sick: [...w.agents.values()].filter((a) => !b.work.includes(a.id) && !a.jail),
+  };
 }
 const lay = (l: Agent[], b: Building) => {
   for (const a of l) Object.assign(a, { act: 'clinic', at: b.id });

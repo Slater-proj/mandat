@@ -147,7 +147,13 @@ describe('appels et secours', () => {
     const [, police] = houses as Building[];
     const cars = ready(w, police);
     expect(cars).toBeGreaterThan(1);
-    const others = w.of(c.id, 'res').filter((b) => b.road >= 0 && b.road !== home.road);
+    // Any other building will do, one for each corner of the town.
+    const seen = new Set([home.road, police.road]),
+      others = [...w.buildings.values()].filter((b) => {
+        if (b.city !== c.id || b.road < 0 || seen.has(b.road)) return false;
+        seen.add(b.road);
+        return true;
+      });
     for (const b of [home, ...others.slice(0, cars)]) {
       const q = call(w, c, 'noise', { b })!;
       expect(q).not.toBeNull();

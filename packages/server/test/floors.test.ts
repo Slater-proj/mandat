@@ -16,9 +16,18 @@ function town() {
   c.crafts.build = 2300;
   c.plu.height = 3;
   c.money = 200000;
-  const i = w.zone.findIndex(
-    (z, k) => z === 1 && w.owner[k] === c.id + 1 && !w.at[k] && w.roadBeside(k % 160, Math.floor(k / 160), 1) >= 0,
+  // Whatever grew in the meantime, one plot along a street is cleared for the test.
+  const i = w.owner.findIndex(
+    (o, k) =>
+      o === c.id + 1 &&
+      !w.at[k] &&
+      !w.road[k] &&
+      !w.rail[k] &&
+      !w.isWater(k) &&
+      w.roadBeside(k % 160, Math.floor(k / 160), 1) >= 0,
   );
+  w.zone[i] = 1;
+  w.tree[i] = 0;
   return { w, c, i, x: i % 160, y: Math.floor(i / 160) };
 }
 
