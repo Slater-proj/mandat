@@ -49,6 +49,8 @@ export interface Yard {
   /** What stands on the plot at the height of a bumper, and the way to each bay once somebody has asked: see lanes.ts. */
   plan?: () => Cut | null;
   ways?: ([number, number][] | null)[];
+  /** Bays a lorry gets in and out of. The others are for cars. */
+  heavy?: boolean[];
   /** What stands at the end of the lane is only a wall: whoever finds no bay looks for a place in the street. */
   wall?: true;
   /** What stands there is the shutter of a garage, which goes up for whoever comes in or out. */

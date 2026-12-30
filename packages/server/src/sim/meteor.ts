@@ -7,6 +7,7 @@ import { lost } from './beasts.ts';
 import { die } from './city.ts';
 import { abyss } from './crater.ts';
 import { cityNear, collapse, ignite, igniteTree } from './hazards.ts';
+import { loseCars } from './hulks.ts';
 import { remember } from './people.ts';
 import { clamp } from './rng.ts';
 import type { City, World } from './world.ts';
@@ -102,6 +103,7 @@ export function impact(w: World, q: WrathDTO) {
     const sunk = gap(b, x, y) < r + 0.5;
     if ((d > q.r && !sunk) || !w.buildings.has(b.id)) continue;
     q.hurt++;
+    if (!sunk) loseCars(w, b, d < core ? 0.9 : 0.5 * (1 - (d - core) / (q.r - core)), 'burnt');
     w.dirtyBuildings.add(b.id);
     b.hp -= sunk || d < core ? 999 : (150 * (1 - (d - core) / (q.r - core))) / (0.75 + b.n * 0.25);
     if (b.type === 'hall') b.hp = Math.max(8, b.hp);

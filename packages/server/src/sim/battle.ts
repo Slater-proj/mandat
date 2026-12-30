@@ -28,6 +28,7 @@ import { die } from './city.ts';
 import { talent } from './crafts.ts';
 import { pit } from './crater.ts';
 import { batters, garrison, goIn, heldBy, wallsOf, within } from './garrison.ts';
+import { loseCars } from './hulks.ts';
 import { crouch, follow, veiled } from './lead.ts';
 import { lever } from './levers.ts';
 import { remember } from './people.ts';
@@ -261,7 +262,10 @@ export function boom(w: World, x: number, y: number, r: number, v: number, by = 
       if (w.at[i]) {
         if (!seen.has(w.at[i])) {
           seen.add(w.at[i]);
-          hurt(w, w.buildings.get(w.at[i])!, v * k, by);
+          const b = w.buildings.get(w.at[i])!;
+          // Those parked in front of it have no walls around them.
+          if (v > 14) loseCars(w, b, (v * k) / 130, 'burnt');
+          hurt(w, b, v * k, by);
         }
         continue;
       }

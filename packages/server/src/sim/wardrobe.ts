@@ -12,6 +12,16 @@ function garbOf(w: World, a: Agent, age: number, means: number): Garb {
   if (k) return means === 2 && (k === 'apron' || k === 'worker') ? 'suit' : k;
   return means === 2 && a.edu >= 2 && a.id % 2 ? 'suit' : 'plain';
 }
+/** Two children or more under the same roof. */
+function broodOf(w: World, a: Agent): boolean {
+  if (a.kids.length < 2 || !a.home) return false;
+  let n = 0;
+  for (const id of a.kids) {
+    const k = w.agents.get(id);
+    if (k && k.home === a.home && w.age(k) < 18) n++;
+  }
+  return n > 1;
+}
 /** Resident and looks, for everybody who lives here. */
 export function looks(w: World): Map<number, number> {
   const all = new Map<number, number>();
@@ -20,7 +30,7 @@ export function looks(w: World): Map<number, number> {
       age: AgeBand = years < 14 ? 0 : years < 30 ? 1 : years < 62 ? 2 : 3,
       k = classOf(w, a),
       means = k < 1 ? 0 : k < 3 ? 1 : 2;
-    all.set(a.id, packWear({ woman: !!a.sex, age, means, garb: garbOf(w, a, years, means) }));
+    all.set(a.id, packWear({ woman: !!a.sex, age, means, garb: garbOf(w, a, years, means), brood: broodOf(w, a) }));
   }
   return all;
 }

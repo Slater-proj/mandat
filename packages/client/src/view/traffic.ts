@@ -1364,19 +1364,24 @@ export class Traffic {
       if (Math.abs(b.x - X) > R || Math.abs(b.y - Z) > R) continue;
       const d = doorOf(b),
         [s, c] = [Math.round(Math.sin(d.a)), Math.round(Math.cos(d.a))],
-        [x0, z0] = [Math.floor(d.x + s * 0.55), Math.floor(d.z + c * 0.55)];
-      if (!inMap(x0, z0) || !S.road[idx(x0, z0)]) continue;
+        /** Four cells of street from there, one way or the other. */
+        along = (x0: number, z0: number, way: number) => {
+          const p: number[] = [];
+          for (let k = 0; k < 5 && inMap(x0 + c * k * way, z0 - s * k * way); k++) {
+            const i = idx(x0 + c * k * way, z0 - s * k * way);
+            if (!S.road[i]) break;
+            p.push(i);
+          }
+          return p;
+        };
       for (const way of [1, -1]) {
-        const p: number[] = [];
-        for (let k = 0; k < 5 && inMap(x0 + c * k * way, z0 - s * k * way); k++) {
-          const i = idx(x0 + c * k * way, z0 - s * k * way);
-          if (!S.road[i]) break;
-          p.push(i);
-        }
-        if (p.length < 3) continue;
         for (const m of [1, 3, 5]) {
           const l: (Stand | null)[] = [...stands.every(b.id, m).filter((q) => !q.side), ...(m === 3 ? [] : [null])];
           l.forEach((q, n) => {
+            // A trip starts in the street its gate opens on, not at the front door.
+            const [X0, Z0] = (q ?? gateOf(b, m === 5)).via?.[0] ?? [d.x + s * 0.55, d.z + c * 0.55],
+              p = along(Math.floor(X0), Math.floor(Z0), way);
+            if (p.length < 3) return;
             for (const comes of [false, true]) {
               const j = {
                   ...journey({

@@ -53,6 +53,7 @@ import {
   isOpen,
   isTrack,
   isTruck,
+  kicks,
   legs,
   lift,
   MAP,
@@ -229,7 +230,7 @@ import {
 import { inLine, jostle, rank, type Walker } from './manners.ts';
 import { Mist } from './mist.ts';
 import { blades, bus, model, variants, type Yard } from './models.ts';
-import { CRANK } from './mount.ts';
+import { type Astride, CRANK } from './mount.ts';
 import { shutBy, shutNow } from './onlookers.ts';
 import { lifted, type Shape } from './openings.ts';
 import { FISHING, Outdoors, WATCHING } from './outdoors.ts';
@@ -267,9 +268,9 @@ import { Terraces } from './terraces.ts';
 import { shade, TINTS } from './tints.ts';
 import { berthing, facing, HGV, links, onAvenue, planOf, quays, Traffic } from './traffic.ts';
 import { HOLDS, LISTENING, type Moment, moment, place, platform, reply, Seats, shut } from './tribune.ts';
-import { afar, bike, crankset, helmet, moto } from './twowheels.ts';
+import { afar, bike, crankset, helmet, kick, moto } from './twowheels.ts';
 import { vacant } from './vacant.ts';
-import { slice, Walls } from './walls.ts';
+import { survey as surveyed, Walls } from './walls.ts';
 import { Ways } from './ways.ts';
 import { THATCH, WRAP } from './wrap.ts';
 
@@ -1058,7 +1059,7 @@ const CITY = 4;
 /** Vehicles of the region that come for a site: site yellow, like machines on hire everywhere. */
 const GUESTS = { hue: -1 };
 /** Attitudes of somebody who has a seat, a saddle or a rope: they stay where the game puts them. */
-const SEATED_ACTS = new Set(['sit', 'ride', 'moto', 'ski', 'board', 'climb']);
+const SEATED_ACTS = new Set(['sit', 'ride', 'moto', 'kick', 'ski', 'board', 'climb']);
 /** Where a walker is, which way they face, and how far they are from the middle of the street. */
 interface Paced {
   x: number;
@@ -1122,15 +1123,17 @@ export class View {
       if (!n[i]) continue;
       const kind = i === 1 ? 'sedan' : i === 5 ? 'volt' : FLEET[i - 5],
         rest = i >= this.idle,
-        two = i === 3 || i === this.idle ? bike : i === 4 || i === this.idle + 1 ? moto : null;
+        two =
+          i === 3 || i === this.idle ? bike : i === 4 || i === this.idle + 1 ? moto : i >= this.idle + 2 ? kick : null;
       if (this.dressed[i]) this.actors[i].geometry = this.dressed[i]!;
       else {
-        this.actors[i].geometry = this.dressed[i] = i === 2 ? bus(true) : two ? two(rest) : vehicle(kind, true);
+        this.actors[i].geometry = this.dressed[i] =
+          i === 2 ? bus(true) : two ? two(rest && i !== this.idle + 2) : vehicle(kind, true);
         return;
       }
     }
   }
-  private actorIds: number[][] = [[], [], [], [], [], [], [], [], ...FLEET.slice(1).map(() => [])];
+  private actorIds: number[][] = [[], [], [], [], [], [], [], [], [], [], ...FLEET.slice(1).map(() => [])];
   traffic!: Traffic;
   /** Fire report of the server already drawn. */
   private embers: unknown = null;
@@ -1334,6 +1337,12 @@ export class View {
         A,
         600,
       ),
+      this.inst(afar(kick), A, 400),
+      this.inst(
+        afar(() => kick(true)),
+        A,
+        700,
+      ),
     ];
     this.actors.forEach((m, k) => {
       m.name = `${k === 3 || k === 4 || k >= this.idle ? 'two' : 'car'}:${k}`;
@@ -1382,7 +1391,7 @@ export class View {
     this.beams.receiveShadow = false;
     this.beams.renderOrder = 3;
     this.drops = this.inst(
-      new T.RingGeometry(0.72, 1, 14).rotateX(-Math.PI / 2),
+      new T.RingGeometry(0.84, 1, 20).rotateX(-Math.PI / 2),
       new T.MeshBasicMaterial({
         color: '#dcebf5',
         transparent: true,
@@ -1390,7 +1399,7 @@ export class View {
         blending: T.AdditiveBlending,
         depthWrite: false,
       }),
-      300,
+      1100,
     );
     this.drops.receiveShadow = false;
     const lg = new T.PlaneGeometry(POOL, POOL);
@@ -2223,9 +2232,9 @@ export class View {
         yard = shape.userData.yard as Yard | undefined;
       if (yard?.mouth)
         yard.plan ??= () =>
-          slice(
+          surveyed(
             { geo: shape, from: 0, to: (shape.index ?? shape.attributes.position).count / 3, at: null },
-            [0.05, 0.09],
+            [0.05, 0.055, 0.09, 0.1],
           );
       for (const id of ids) {
         this.roofs.set(id, roof);
@@ -4923,7 +4932,9 @@ export class View {
       model = yard ? bodyOfTruck(who) : firm ? bodyOf(who, firm.order) : 'sedan',
       still = k >= this.idle ? k - this.idle + 3 : 0,
       // Somebody in the saddle, or a machine that waits.
-      ridden = !still && (k === 3 || k === 4);
+      ridden = !still && (k === 3 || k === 4),
+      // Some have a scooter where others have a bicycle; those the town lends are all the same.
+      kicked = (k === 3 || still === 3) && kicks(who) && !S.trips.get(id)?.r;
     const own = k === 1 && !firm && !yard ? this.carOf(who, x, z) : null,
       near = own?.kind ?? model;
     if (k && this.pilot.on && isCar(near) && this.ride(still || k, id, x, y, z, a, pitch, lean, near, own?.colour))
@@ -4939,9 +4950,12 @@ export class View {
       this.q.setFromEuler(this.eu.set(pitch, a, lean, 'YXZ')),
       this.s3.setScalar(big),
     );
+    if (kicked) k = this.idle + (still ? 3 : 2);
+    if (n[k] >= this.actors[k].instanceMatrix.count) return;
     this.actors[k].setMatrixAt(n[k], this.m4);
     this.c.setHSL(hash(who), 0.12 + hash(who + 9) * 0.55, 0.16 + hash(who + 4) * 0.45);
-    if (k === 3 || still === 3) {
+    if (kicked) this.c.setHSL(hash(who), hash(who + 9) * 0.5, 0.12 + hash(who + 4) * 0.7);
+    else if (k === 3 || still === 3) {
       if (still ? !who : S.trips.get(id)?.r) this.c.set(SHARED).offsetHSL(0, 0, (hash(who) - 0.5) * 0.05);
     } else if (k === 1 || k > 3)
       this.c.set(
@@ -4952,7 +4966,7 @@ export class View {
             : (own?.colour ?? PAINT[Math.floor(hash(who + 5) * PAINT.length)]),
       );
     if (k === 2) this.c.set('#fff');
-    if (ridden) this.rider(id, k === 3 ? 'ride' : 'moto', x, y, z, a, pitch, lean);
+    if (ridden) this.rider(id, kicked ? 'kick' : k === 3 ? 'ride' : 'moto', x, y, z, a, pitch, lean);
     this.actors[k].setColorAt(n[k], this.c);
     this.actorIds[k][n[k]++] = id;
     if (id && !this.pilot.on && (S.follow === id || S.agent?.id === id)) this.circle(id, x, y, z);
@@ -4966,16 +4980,7 @@ export class View {
   /** What somebody wears right now. */
   private worn = new Map<number, { n: number; d: Dress }>();
   /** Whoever rides leans with the machine, feet on the pedals and hands on the bar. */
-  private rider(
-    id: number,
-    act: 'ride' | 'moto',
-    x: number,
-    y: number,
-    z: number,
-    a: number,
-    pitch: number,
-    lean: number,
-  ) {
+  private rider(id: number, act: Astride, x: number, y: number, z: number, a: number, pitch: number, lean: number) {
     if (!this.body(id, this.clothes(id, false, commutes(id, S.trips.get(id))), x, y, z, a, 1, act, pitch, lean)) return;
     if (act === 'ride' && this.pushed < this.cranks.instanceMatrix.count) {
       // The machine is where `m4` left it; its pedals follow the feet.
@@ -5101,7 +5106,7 @@ export class View {
   drill(R = 12) {
     return this.traffic.drill(
       ...([this.target.x, this.target.z, R] as const),
-      (X, Z) => this.walls.solid(X, Z),
+      (X, Z) => this.walls.solid(X, Z, true),
       (X, Z) => this.poles(X, Z, 0.5),
     );
   }
@@ -5400,7 +5405,7 @@ export class View {
     }
   }
   /** Models without a rider: bicycle, then motorbike. */
-  private readonly idle = 5 + FLEET.length;
+  private readonly idle = 5 + FLEET.length; // Then a scooter with somebody on it, and one on its stand.
   /** One more figure, drawn in its own colours: on the sand, in the water, after game. */
   private bather: Figure = (id, x, y, z, a, gait, size, rx, deed) => {
     const tall = size / (this.larger * FOLK),
@@ -6388,11 +6393,14 @@ export class View {
         this.veil.style.background = `linear-gradient(rgba(${v[0]},${v[1]}), rgba(${v[0]},${(v[1] as number) * 0.55}) 60%, rgba(${v[0]},${v[1]}))`;
     }
   }
-  /** Rings where drops hit the ground, around the point one looks at. */
+  /**
+   * Rings where drops hit, around the point one looks at: a hand wide on the film of water of a street, wider on a pond,
+   * and none at all on a lawn, which drinks them.
+   */
   private splash(W: string, live: boolean, sec: number) {
-    const many = { drizzle: 70, rain: 190, storm: 300, hail: 160 }[W] ?? 0,
+    const many = { drizzle: 260, rain: 700, storm: 1100, hail: 500 }[W] ?? 0,
       R = this.zoom * 0.95,
-      wet = live && many > 0 && S.weather.temp > 0 && this.zoom < 16 && !this.lean && !this.wasUnder;
+      wet = live && many > 0 && S.weather.temp > 0 && this.zoom < 9 && !this.lean && !this.wasUnder;
     this.drops.count = wet ? many : 0;
     if (!wet) return;
     for (let i = 0; i < many; i++) {
@@ -6402,12 +6410,15 @@ export class View {
         f = u - k,
         x = Math.floor(this.target.x) + (hash(i + k * 1.37) * 2 - 1) * R,
         z = Math.floor(this.target.z) + (hash(i * 1.9 + k * 2.11 + 9) * 2 - 1) * R,
-        s = 0.012 + f * 0.05;
-      if (x < 1 || z < 1 || x > MAP - 2 || z > MAP - 2) {
+        inside = x >= 1 && z >= 1 && x <= MAP - 2 && z <= MAP - 2,
+        y = inside ? this.yRoad(x, z) : 0,
+        pond = y < SEA,
+        s = pond ? 0.004 + f * 0.024 : 0.002 + f * 0.0085;
+      if (!inside || !(pond || S.road[idx(Math.floor(x), Math.floor(z))])) {
         this.drops.setMatrixAt(i, this.m4.makeScale(0, 0, 0));
         continue;
       }
-      this.m4.makeScale(s, 1, s).setPosition(x, Math.max(SEA, this.yRoad(x, z)) + 0.014, z);
+      this.m4.makeScale(s, 1, s).setPosition(x, Math.max(SEA, y) + 0.014, z);
       this.drops.setMatrixAt(i, this.m4);
       this.drops.setColorAt(i, this.c.setScalar((1 - f) * (1 - uni.night.value * 0.6)));
     }

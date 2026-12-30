@@ -2,16 +2,18 @@
  * Everything on wheels, and where it is. A vehicle is never invented for a trip: a car, a motorbike or a bicycle belongs
  * to somebody, waits at home or where its owner left it, and the town's own bicycles wait at racks.
  */
-import { type BType, HOBBIES, OPEN_AIR } from '@mandat/shared';
+import { type BType, HOBBIES, kicks, OPEN_AIR } from '@mandat/shared';
 import type { Agent, Building, City, World } from './world.ts';
 
 const CYCLING = HOBBIES.indexOf('vélo');
 /**
  * Cyclists are green, sporty, or simply young. What they believe deep down counts, not the mood of the day: nobody buys
- * and sells a bicycle every week.
+ * and sells a bicycle every week. The young and those who hurry to the office stand on an electric scooter instead.
  */
 export const cycles = (a: Agent, age: number) =>
-  age > 10 && age < 68 && (a.core[0] > 25 || a.hobby === CYCLING || a.id % 6 === 0);
+  kicks(a.id) && age > 13 && age < 45
+    ? a.core[0] > 5 || a.id % 2 === 0
+    : age > 10 && age < 68 && !kicks(a.id) && (a.core[0] > 25 || a.hobby === CYCLING || a.id % 6 === 0);
 /** One driver in nine prefers two wheels. */
 export const rides = (a: Agent, age: number) => a.id % 9 === 0 && age < 58;
 

@@ -20,6 +20,7 @@ import { agesDaily } from './ages.ts';
 import { atomDaily, atomTick } from './atom.ts';
 import { bondsDaily } from './bonds.ts';
 import { buildersDaily } from './builders.ts';
+import { burnHourly } from './bunkers.ts';
 import { charterDaily } from './charter.ts';
 import { dailyCity, family, maps, stats, utilities } from './city.ts';
 import { apply } from './commands.ts';
@@ -90,12 +91,13 @@ import { starsDaily, starsHourly } from './stars.ts';
 import { austerity } from './steward.ts';
 import { refreshLines, transportDaily } from './transport.ts';
 import { treatiesDaily } from './treaties.ts';
-import { cartHourly, crewsOut, runsTick } from './trucks.ts';
+import { cartHourly, coalHourly, crewsOut, runsTick } from './trucks.ts';
 import { parley, unionsDaily } from './unions.ts';
 import { cityV21 } from './upgrade21.ts';
 import { cityV22 } from './upgrade22.ts';
 import { caution, steered, visionDaily } from './vision.ts';
 import { produce, warDaily, warTick } from './war.ts';
+import { wardsHourly } from './wards.ts';
 import { derelictDaily } from './works.ts';
 import {
   type City,
@@ -310,9 +312,12 @@ export function step(w: World, o: EngineOpts) {
   runsTick(w);
   if (w.tick % TICKS_PER_HOUR === 0) {
     hazardsHourly(w);
+    wardsHourly(w);
     lorriesHourly(w);
     if ((w.tick / TICKS_PER_HOUR) % 24 === SITE_DAY[0]) crewsOut(w);
     cartHourly(w, (w.tick / TICKS_PER_HOUR) % 24);
+    burnHourly(w);
+    coalHourly(w, (w.tick / TICKS_PER_HOUR) % 24);
     sitesHourly(w);
     lootHourly(w);
     wrathHourly(w);

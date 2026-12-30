@@ -21,9 +21,12 @@ interface Mount {
   /** Lean of the back, and how far the knees open. */
   lean: number;
   open: number;
+  /** How far the left foot stands ahead of the right one. */
+  stride?: number;
 }
 const PEDAL = 0.002;
-export const MOUNTS: Record<'ride' | 'moto', Mount> = {
+export type Astride = 'ride' | 'moto' | 'kick';
+export const MOUNTS: Record<Astride, Mount> = {
   ride: {
     hips: cm(0, 0.0725, -0.0195),
     grip: cm(0.0182, 0.0735, 0.0196),
@@ -39,6 +42,16 @@ export const MOUNTS: Record<'ride' | 'moto', Mount> = {
     crank: 0,
     lean: 0.26,
     open: 0.62,
+  },
+  // Standing on the deck of a scooter, one foot behind the other.
+  kick: {
+    hips: cm(0, 0.0725, -0.006),
+    grip: cm(0.016, 0.0755, 0.0225),
+    rest: cm(0.0036, 0.0125, 0.001),
+    crank: 0,
+    lean: 0.1,
+    open: 0.05,
+    stride: 9,
   },
 };
 export interface Bones {
@@ -110,7 +123,11 @@ export function astride({ parents, B, rest, inv }: Bones, q: Mount, u: number) {
       w = u * Math.PI * 2 + (s > 0 ? 0 : Math.PI),
       // The heel drops under the push and lifts on the way up.
       tilt = q.crank ? 0.22 - 0.16 * Math.sin(w) : -0.05,
-      sole = new T.Vector3(s * q.rest[0], q.rest[1] + Math.cos(w) * q.crank, q.rest[2] + Math.sin(w) * q.crank),
+      sole = new T.Vector3(
+        s * q.rest[0],
+        q.rest[1] + Math.cos(w) * q.crank,
+        q.rest[2] + Math.sin(w) * q.crank + (s * (q.stride ?? 0)) / 2,
+      ),
       flat = about(b('Foot'), tilt),
       // The ball of the foot stands on the pedal, the ankle above and behind.
       ankle = sole

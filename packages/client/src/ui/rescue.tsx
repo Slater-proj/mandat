@@ -77,6 +77,7 @@ function CallRow({ q, view, from }: { q: CallDTO; view?: View; from?: BuildingDT
             Voir
           </button>
         )}
+        {q.f !== undefined && <small class="tag ok">Renfort de {S.cities[q.f]?.name}</small>}
         {q.who > 0 && (
           <button type="button" class="link" onClick={() => openAgent(q.who)}>
             Victime

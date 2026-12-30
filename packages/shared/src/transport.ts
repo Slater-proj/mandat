@@ -21,6 +21,8 @@ export const ROUTES = {
   metro: { stop: 2600, cell: 210, run: 170, walk: 10, name: 'Ligne de métro' },
 } as const;
 export type RouteKind = keyof typeof ROUTES;
+/** Those who own an electric scooter rather than a bicycle: always the same ones, for the town and for the picture. */
+export const kicks = (id: number) => id % 5 === 2;
 /** Nobody digs under a small town. And two stations are never closer than this, in cells. */
 export const METRO_POP = 700,
   METRO_GAP = 4;

@@ -25,13 +25,15 @@ import { inside, type Journey, keyOf, kindOf } from './journeys.ts';
 
 export { keyOf, kindOf, ownerOf } from './journeys.ts';
 
-import { lanes } from './lanes.ts';
-import { BAYS, wayIn } from './lots.ts';
+import { drives, LORRY, lanes } from './lanes.ts';
+import { BAYS, tailRoom, wayIn } from './lots.ts';
 import type { Yard } from './models.ts';
 import { facing } from './traffic.ts';
 
 /** Place and heading of a vehicle at rest. */
 export interface Stand {
+  /** In a yard: too tight for a lorry. */
+  light?: true;
   x: number;
   z: number;
   a: number;
@@ -41,6 +43,8 @@ export interface Stand {
   shed?: { id: number; x: number; z: number; a: number };
   /** Corners of the way from the street to this place, when one does not simply pull up along the kerb. */
   via?: [number, number][];
+  /** How far its tail may swing past the bay when it backs out, in cells. */
+  tail?: number;
   /** Round the corner from the front door: for the neighbours who face that street, whose way does not cut the corner. */
   side?: true;
 }
@@ -149,6 +153,7 @@ export function bayPlaces(b: BuildingDTO): Stand[] {
     z: b.y + b.n / 2 - q.x * s + q.z * c,
     a: f + (i % 3 ? 0 : Math.PI),
     y: q.y,
+    tail: tailRoom(b.type, q),
   }));
 }
 /** From the plot of a building to the map. */
@@ -167,6 +172,11 @@ export function gateway(b: BuildingDTO): Yard | undefined {
     [X, Z] = [Math.floor(x), Math.floor(z)];
   return inMap(X, Z) && S.road[idx(X, Z)] ? y : undefined;
 }
+/** Does the street turn here? */
+function elbow(x: number, z: number) {
+  const [X, Z] = [Math.floor(x), Math.floor(z)];
+  return inMap(X, Z) && !!S.road[idx(X, Z)] && (flat(X - 1, Z) || flat(X + 1, Z)) && (flat(X, Z - 1) || flat(X, Z + 1));
+}
 /** Does something that stands here, in the street, bar the way in and out of a yard or a garage? */
 export function bars(x: number, z: number): boolean {
   for (const [a, b] of [
@@ -178,7 +188,12 @@ export function bars(x: number, z: number): boolean {
     const [X, Z] = [Math.floor(x + a), Math.floor(z + b)],
       q = inMap(X, Z) ? S.buildings.get(S.at[idx(X, Z)]) : undefined,
       m = q && gateway(q)?.mouth;
-    if (!m) continue;
+    if (!m) {
+      // At the elbow of a street, whoever pulls up at a door in the corner cuts it short.
+      const g = q && elbow(x, z) && gateOf(q);
+      if (g && Math.hypot(g.x - x, g.z - z) < 0.45) return true;
+      continue;
+    }
     const [u, v] = placed(q, m[0], q.n / 2 + 0.1);
     if (Math.hypot(u - x, v - z) < m[1] / 2 + 0.06) return true;
     // Some bays open on the street beside the gate.
@@ -195,13 +210,24 @@ export function yardPlaces(b: BuildingDTO): Stand[] {
   const y = gateway(b);
   if (!y?.mouth) return [];
   const f = facing(b, b.n),
-    ways = (y.ways ??= lanes(y, y.plan?.() ?? null, b.n / 2));
+    q = y.ways ? null : (y.plan?.() ?? null),
+    ways = (y.ways ??= lanes(y, q, b.n / 2)),
+    heavy = (y.heavy ??= ways.map((w, k) => !!w && drives(q, w, y.bays[k], b.n / 2, LORRY)));
   return y.bays.flatMap(([X, Z, a], k) => {
     const way = ways[k];
     // Walled in: nobody parks where no car can go.
     if (!way) return [];
     const [x, z] = placed(b, X, Z);
-    return [{ x, z, a: f + a, y: 0.03, via: way.map(([u, v]) => placed(b, u, v)) }];
+    return [
+      {
+        x,
+        z,
+        a: f + a,
+        y: 0.03,
+        via: way.map(([u, v]) => placed(b, u, v)),
+        ...(!heavy[k] && { light: true as const }),
+      },
+    ];
   });
 }
 /** Width of a gate a lorry goes through, and room it needs beyond to stand clear of the street. */
@@ -505,7 +531,7 @@ export class Kerb {
   /** Is this place, in a yard or along the kerb, one for such a vehicle? */
   private suits(b: number, kind: number, p: Stand): boolean {
     const q = S.buildings.get(b);
-    return kind !== 5 || p.y === undefined || (!!q && !BAYS[q.type] && roomy(q));
+    return kind !== 5 || p.y === undefined || (!!q && !BAYS[q.type] && roomy(q) && !p.light);
   }
   /** Every place of a building for such a vehicle, taken or not: for the check of view/audit.ts. */
   every = (b: number, kind: number): readonly Stand[] => this.at(b, kind).filter((p) => this.suits(b, kind, p));

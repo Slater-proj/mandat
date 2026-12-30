@@ -1631,6 +1631,19 @@ export function Info({ view }: { view: View }) {
         <Charges key={`x${b.id}`} b={b} />
         <Recruit b={b} />
         <Evolve b={b} />
+        {b.coal && (
+          <p class={b.coal.days < 1 ? 'state off' : 'muted'}>
+            {b.coal.n <= 0
+              ? 'Plus un gramme de charbon : la centrale est à l’arrêt jusqu’au prochain camion.'
+              : `Charbon dans la cour : ${b.coal.n} sur ${b.coal.all}, de quoi tenir ${b.coal.days.toLocaleString('fr-FR')} jour${b.coal.days < 2 ? '' : 's'}.`}
+          </p>
+        )}
+        {b.beds && (
+          <p class={b.beds.n > b.beds.all ? 'state off' : 'muted'}>
+            Lits occupés : {b.beds.n} sur {b.beds.all}
+            {b.beds.n > b.beds.all && '. Des patients attendent dans les couloirs et sont moins bien soignés.'}
+          </p>
+        )}
         <Squad id={b.id} view={view} />
         <Tune b={b} />
         <Firm b={b} />

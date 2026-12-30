@@ -150,6 +150,7 @@ import { emptyHabitat, type Habitat, sense } from './habitat.ts';
 import type { Hamlet } from './hamlets.ts';
 import type { Hauler } from './haulers.ts';
 import { newHouse } from './house.ts';
+import type { Hulk } from './hulks.ts';
 import { seedAway } from './journeys.ts';
 import { type Mains, newMains, oldPipes } from './mains.ts';
 import type { March } from './marches.ts';
@@ -345,6 +346,11 @@ export interface Building {
   cut?: number;
   /** Homes: how well the needs of its people are met, 0 to 100, slowly (see needs.ts). */
   ease: number;
+  /** Patients at the moment, counted every hour, and tick when it was last said to be swamped (see wards.ts). */
+  ward?: number;
+  swamped?: number;
+  /** Coal in the yard of a power plant (see bunkers.ts). */
+  fuel?: number;
   /** Day it was listed as part of the heritage, 0 when it is not (see listing.ts). */
   listed: number;
   /** Private company running the plant: its treasury, and what it owes the city each day. */
@@ -439,6 +445,8 @@ export interface Call {
   done: Service[];
   /** The mayor sent somebody in person. */
   mine: boolean;
+  /** Town that lent a hand. */
+  from?: number;
 }
 export interface Project {
   id: number;
@@ -1085,6 +1093,8 @@ export class World {
   hauls = 0;
   /** Crashed cars: cell and tick of removal. */
   wrecks: { i: number; until: number }[] = [];
+  /** Shells of cars burnt or carried away (see hulks.ts). */
+  hulks: Hulk[] = [];
   /** Current price of each resource compared with its usual price. */
   prices: Stock = emptyStock(1);
   /** Economic weather of the world and its contracts (see economy.ts), deposits, powers and skies that threaten. */
@@ -1701,7 +1711,7 @@ export function linesDue(w: World): string {
 }
 export function serialize(w: World): string {
   return JSON.stringify({
-    v: 27,
+    v: 28,
     side: w.side,
     tick: w.tick,
     seed: w.seed,
@@ -1769,6 +1779,7 @@ const FIELDS = [
   'builders',
   'runs',
   'wrecks',
+  'hulks',
   'prices',
   'treaties',
   'tension',
@@ -1880,7 +1891,8 @@ export function deserialize(json: string): World {
   if (d.v === 24) migrate24(d);
   if (d.v === 25) migrate25(d);
   if (d.v === 26) migrate26(d);
-  if (d.v !== 27) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
+  if (d.v === 27) migrate27(d);
+  if (d.v !== 28) throw new Error(`Version de sauvegarde inconnue : ${d.v}`);
   const w = new World(d.seed, true);
   const u8 = (s: string) => new Uint8Array(Buffer.from(s, 'base64')),
     f32 = (s: string) => new Float32Array(u8(s).buffer);
@@ -2007,6 +2019,11 @@ function migrate24(d: Save) {
   if (d.opts?.people === Math.min(8000, Math.round((5000 * side * side) / 160 ** 2 / 100) * 100))
     d.opts.people = crowdFor(side);
   d.v = 25;
+}
+/** v27 to v28: burnt cars stay where they are until somebody clears them. */
+function migrate27(d: Save) {
+  d.v = 28;
+  d.hulks = [];
 }
 /** v26 to v27: people stop to look at what happens in the street. */
 function migrate26(d: Save) {

@@ -590,6 +590,8 @@ const TASTE: Record<string, Partial<Record<VehicleKind, number>>> = {
   elderly: { veteran: 4, sedan: 2, city: 1.6, sport: 0.2, mpv: 0.3, camper: 2 },
   farmer: { pickup: 11, estate: 1.6, van: 3, grand: 0.2, sport: 0 },
   builder: { pickup: 6, van: 5, sport: 0.3 },
+  // Two children in the back, and their bicycles behind: seats and a boot first.
+  brood: { mpv: 5, estate: 2.6, suv: 2, camper: 2, sport: 0, city: 0.15, hatch: 0.5, grand: 0.5, veteran: 0.2 },
   suit: { grand: 3, sedan: 1.8, pickup: 0.2, van: 0, veteran: 0.4 },
 };
 /** Trades that lend a vehicle, how many out of a hundred go home with it, and the colours of the firms. */
@@ -621,7 +623,12 @@ const weighed = new Map<string, [VehicleKind, number][]>();
 /** How likely each model is for this kind of person. */
 function tastes(who?: Wear) {
   const are = who
-      ? [['poor', '', 'rich'][who.means], ['', 'young', '', 'elderly'][who.age], TASTE[who.garb] ? who.garb : '']
+      ? [
+          ['poor', '', 'rich'][who.means],
+          ['', 'young', '', 'elderly'][who.age],
+          TASTE[who.garb] ? who.garb : '',
+          who.brood ? 'brood' : '',
+        ]
       : [],
     key = are.join();
   let l = weighed.get(key);

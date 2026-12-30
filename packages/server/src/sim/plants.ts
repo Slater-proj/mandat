@@ -5,6 +5,7 @@
 import { BUILDINGS, depth, FUNDS, type Headrace, headrace, type PlantDTO, spate } from '@mandat/shared';
 import { light } from './atom.ts';
 import { flockBy } from './blades.ts';
+import { cold } from './bunkers.ts';
 import { vigour } from './evolve.ts';
 import { knows } from './progress.ts';
 import { modeOf } from './works.ts';
@@ -30,7 +31,7 @@ export function raceOf(w: World, b: Building): Headrace | null {
 export function powerOf(w: World, b: Building): number {
   const d = BUILDINGS[b.type],
     done = w.cities[b.city];
-  if (d.power <= 0) return 0;
+  if (d.power <= 0 || cold(b)) return 0;
   // Gas turbines run at the pace of their gas, whatever the way the plant is run.
   if (d.gas < 0) return d.power * FUNDS[b.fund].effect * vigour(b) * (knows(done, 'grid') ? 1.25 : 1);
   const race = b.type === 'mill' ? raceOf(w, b) : null,

@@ -15,6 +15,10 @@ const TAR = '#5a6066',
   PAINT = '#f1f2ee',
   LEVELS = 5,
   FLOOR = 0.17;
+/** Two metres sixty a bay, and what is left at both ends of a row for the tail of whoever backs out of the last one. */
+const PITCH = 0.185,
+  END = PITCH * 3.5,
+  HEDGE = 0.89;
 /** Middle of the two aisles, five metres wide: anything longer than a camper van would not turn there. */
 const AISLES = [-0.36, 0.37] as const;
 /** Three rows: one along the hedge, one in the middle, one along the street beside the gate. */
@@ -26,7 +30,7 @@ const open: Bay[] = (
   ] as const
 )
   .flatMap(([z, out, from, to]) =>
-    Array.from({ length: to - from }, (_, i) => ({ x: -0.7 + (from + i) * 0.2, y: 0.03, z, out })),
+    Array.from({ length: to - from }, (_, i) => ({ x: -END + (from + i) * PITCH, y: 0.03, z, out })),
   )
   // An island with its tree breaks the middle row.
   .filter(({ x, z }) => !(Math.abs(z) < 0.2 && Math.abs(x + 0.1) < 0.05));
@@ -41,6 +45,8 @@ const stacked: Bay[] = Array.from({ length: LEVELS + 1 }, (_, f) =>
   .filter(({ x, z }) => x < 0.5 || z < 0);
 export const BAYS: Record<string, Bay[]> = { carpark: open, garage: stacked };
 type P2 = [number, number];
+/** How far past the bay the middle of a car may back before its tail is in the hedge. */
+export const tailRoom = (type: string, b: Bay) => (type === 'carpark' ? HEDGE - Math.abs(b.x) - 0.14 : 9);
 /** Way from the street to a bay, in the plot: through the gate, along the aisles, in front of the bay. */
 export function wayIn(type: string, b: Bay): P2[] {
   if (type === 'garage')
@@ -72,8 +78,8 @@ export function carpark(p: Plot) {
   p.flat(0, -0.02, 1.76, 1.84, TAR, 1);
   for (const { x, z } of open)
     for (const s of [-1, 1])
-      if (s < 0 || !open.some((o) => o.z === z && Math.abs(o.x - x - 0.2) < 0.01))
-        k.box(x + s * 0.1, 0.0275, z, 0.008, 0.002, 0.34, PAINT);
+      if (s < 0 || !open.some((o) => o.z === z && Math.abs(o.x - x - PITCH) < 0.01))
+        k.box(x + (s * PITCH) / 2, 0.0275, z, 0.008, 0.002, 0.34, PAINT);
   // Islands with a kerb and a tree, and a hedge that keeps the bonnets out of the neighbours' garden.
   for (const [x, z] of [
     [-0.1, 0.01],
@@ -82,8 +88,8 @@ export function carpark(p: Plot) {
     k.box(x, 0.02, z, 0.17, 0.018, 0.34, '#c9c6bd').box(x, 0.036, z, 0.15, 0.006, 0.32, '#7d9c58');
     k.tree(x, z - 0.02, p.r(0.95, 1.2), '#5f9f4f');
   }
-  k.hedge(0, -0.962, 1.9, 0.08, 0.044, '#5f8c49').hedge(-0.958, -0.02, 0.044, 0.08, 1.84, '#5f8c49');
-  k.hedge(0.18, 0.962, 1.36, 0.08, 0.044, '#5f8c49').hedge(0.958, -0.02, 0.044, 0.08, 1.84, '#5f8c49');
+  k.hedge(0, -0.95, 1.9, 0.08, 0.044, '#5f8c49').hedge(-0.95, -0.02, 0.044, 0.08, 1.84, '#5f8c49');
+  k.hedge(0.18, 0.95, 1.36, 0.08, 0.044, '#5f8c49').hedge(0.95, -0.02, 0.044, 0.08, 1.84, '#5f8c49');
   p.mouth(-0.7, 0.3, 0.55);
   // The barrier, up: it opens by itself.
   k.box(-0.525, 0.02, 0.93, 0.035, 0.1, 0.035, '#e0a02c')
@@ -97,22 +103,23 @@ export function carpark(p: Plot) {
     for (const x of [-0.4, 0.4])
       k.box(x, 0.0275, z, 0.14, 0.002, 0.012, PAINT).box(x + s * 0.06, 0.0275, z, 0.03, 0.002, 0.036, PAINT, 0, 0.78);
   // Between two bays, where no bumper reaches.
-  for (const x of [-0.45, 0.45])
-    k.cyl(x + 0.15, 0.02, 0.215, 0.009, 0.007, 0.46, '#59636a', 14)
-      .box(x + 0.15, 0.475, 0.215, 0.014, 0.01, 0.16, '#59636a')
-      .box(x + 0.15, 0.468, 0.285, 0.024, 0.008, 0.05, '#fff1c4', 1)
-      .box(x + 0.15, 0.468, 0.145, 0.024, 0.008, 0.05, '#fff1c4', 1);
-  entrance(p, -0.46, 0.92);
+  for (const x of [-PITCH * 2, PITCH * 3])
+    k.cyl(x, 0.02, 0.215, 0.009, 0.007, 0.46, '#59636a', 14)
+      .box(x, 0.475, 0.215, 0.014, 0.01, 0.16, '#59636a')
+      .box(x, 0.468, 0.285, 0.024, 0.008, 0.05, '#fff1c4', 1)
+      .box(x, 0.468, 0.145, 0.024, 0.008, 0.05, '#fff1c4', 1);
+  // The sign inside the hedge: on the pavement, whoever leans a bicycle there would ride into it.
+  entrance(p, -0.46, 0.92, 0.985);
 }
 /** The blue sign, the machine and the barrier. */
-function entrance({ k }: Plot, x: number, z: number) {
-  k.cyl(x, 0.02, z + 0.2, 0.008, 0.008, 0.3, '#8b979d', 14).box(x, 0.29, z + 0.2, 0.012, 0.13, 0.13, '#2b62b8', 0.5);
+function entrance({ k }: Plot, x: number, z: number, sign = z + 0.2) {
+  k.cyl(x, 0.02, sign, 0.008, 0.008, 0.3, '#8b979d', 14).box(x, 0.29, sign, 0.012, 0.13, 0.13, '#2b62b8', 0.5);
   // A letter on each face, so that it reads the right way round from both ends of the street.
   for (const s of [-1, 1])
-    k.box(x + s * 0.007, 0.31, z + 0.2 + s * 0.025, 0.003, 0.09, 0.016, '#ffffff', 0.6)
-      .box(x + s * 0.007, 0.38, z + 0.2, 0.003, 0.016, 0.05, '#ffffff', 0.6)
-      .box(x + s * 0.007, 0.345, z + 0.2, 0.003, 0.016, 0.05, '#ffffff', 0.6)
-      .box(x + s * 0.007, 0.35, z + 0.2 - s * 0.02, 0.003, 0.045, 0.014, '#ffffff', 0.6);
+    k.box(x + s * 0.007, 0.31, sign + s * 0.025, 0.003, 0.09, 0.016, '#ffffff', 0.6)
+      .box(x + s * 0.007, 0.38, sign, 0.003, 0.016, 0.05, '#ffffff', 0.6)
+      .box(x + s * 0.007, 0.345, sign, 0.003, 0.016, 0.05, '#ffffff', 0.6)
+      .box(x + s * 0.007, 0.35, sign - s * 0.02, 0.003, 0.045, 0.014, '#ffffff', 0.6);
   k.box(x, 0.02, z - 0.02, 0.05, 0.13, 0.05, '#d8dde0').box(
     x - 0.026,
     0.09,

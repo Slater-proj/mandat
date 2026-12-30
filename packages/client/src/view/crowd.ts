@@ -68,13 +68,14 @@ const DO = {
   climb: [['walk+climb'], ['walkF+climb'], 3],
   ride: [['idle+ride'], ['idleF+ride'], 1],
   moto: [['idle+moto'], ['idleF+moto'], 60],
+  kick: [['idle+kick'], ['idleF+kick'], 60],
   ...MADE,
 } as const;
 /** On two wheels: see mount.ts. */
-const ASTRIDE = new Set<string>(['ride', 'moto', ...Object.keys(GESTURES)]),
+const ASTRIDE = new Set<string>(['ride', 'moto', 'kick', ...Object.keys(GESTURES)]),
   M4 = new T.Matrix4();
 /** Those who do not walk, however fast they go. */
-const CARRIED = new Set<string>(['ski', 'board', 'ride', 'moto', ...Object.keys(GESTURES)]);
+const CARRIED = new Set<string>(['ski', 'board', 'ride', 'moto', 'kick', ...Object.keys(GESTURES)]);
 /** One turn of the pedals: pictures, seconds, centimetres per second. */
 const TURN = { n: 20, s: 0.9, v: 430 };
 /** Attitudes nobody captured: made from a movement by bending joints. Negative swings a limb forward. */
@@ -376,7 +377,7 @@ async function reel(l: Look, kind: Kind): Promise<{ map: T.DataTexture; reels: M
         from = performance.now();
         slice = Math.min(400, Math.max(7, (from - t) * 0.2));
       }
-      if (bend === 'ride' || bend === 'moto') saddle(l, bend, i / n, row);
+      if (bend === 'ride' || bend === 'moto' || bend === 'kick') saddle(l, bend, i / n, row);
       else if (isGesture(bend)) labour(l, bend, i / n, row);
       else freeze(l, c, (i / n) * c.s, row, BENDS[bend]);
       for (let k = 0; k < row.length; k++) d[(at + i) * W * 4 + k] = T.DataUtils.toHalfFloat(row[k]);

@@ -171,6 +171,29 @@ export function torched(st: Streets, o: { x: number; z: number; d: number }, age
       heat * k * (0.9 + hash(u) * 0.3),
     ]);
 }
+/** What is left of a car after a bomb, or after the water has gone: where the server says, for as long as it says. */
+export function shell(
+  st: Streets,
+  h: { x: number; y: number; a: number; k: 'burnt' | 'swept'; s: number },
+  tick: number,
+) {
+  const y = st.v.yRoad(h.x, h.y),
+    paint = new T.Color(PAINTS[Math.floor(hash(h.y * 7.7 + h.x) * PAINTS.length)]),
+    swept = h.k === 'swept';
+  // Soot, or mud up to the windows.
+  paint.lerp(new T.Color(swept ? '#8a7658' : '#2a2421'), swept ? 0.55 : 0.94);
+  const lean = swept ? (hash(h.x * 5.1) - 0.5) * 0.3 : 0;
+  st.put('wreck', h.x, y - (swept ? 0.004 : 0.009), h.y, h.a, 1, 1, 1, lean, `#${paint.getHexString()}`);
+  // It burns for an hour or two.
+  const heat = swept ? 0 : Math.max(0, 1 - (tick - h.s) / 10);
+  if (heat < 0.06) return;
+  for (const [u, k] of [
+    [0.09, 0.5],
+    [0, 0.8],
+    [-0.08, 0.55],
+  ])
+    st.fires.push([h.x + Math.sin(h.a) * u, y + 0.05, h.y + Math.cos(h.a) * u, heat * k * (0.9 + hash(u + h.x) * 0.3)]);
+}
 /** Gas: three canisters rolling, each with a cloud that grows, leans with the wind and thins out. */
 export function gassed(st: Streets, o: { x: number; z: number; d: number; at: number }, age: number) {
   const v = st.v,

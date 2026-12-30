@@ -51,6 +51,7 @@ import { bathers, beachOf } from './sim/beach.ts';
 import { isAdult } from './sim/beasts.ts';
 import { mercy, resentment } from './sim/bonds.ts';
 import { BRAIN_ACTS } from './sim/brain.ts';
+import { appetite, BUNKER, burns, coalOf } from './sim/bunkers.ts';
 import { charterDTO } from './sim/charter.ts';
 import { supplyLayer } from './sim/city.ts';
 import { councilState, forecast } from './sim/council.ts';
@@ -99,6 +100,7 @@ import { walksOf } from './sim/trails.ts';
 import { toll, unionsDTO } from './sim/unions.ts';
 import { asks } from './sim/voice.ts';
 import { might, slots, unitsOf } from './sim/war.ts';
+import { bedsOf, isWard, patients } from './sim/wards.ts';
 import { runningCost, storage } from './sim/works.ts';
 import {
   type Agent,
@@ -181,6 +183,7 @@ export const wildDTO = (w: World): WildDTO => ({
     s: q.at,
     u: q.until,
     d: q.done,
+    ...(q.from !== undefined && { f: q.from }),
   })),
   marches: w.marches.map((m) => ({
     i: m.id,
@@ -228,6 +231,7 @@ export const wildDTO = (w: World): WildDTO => ({
     v: s.answer,
   })),
   wrecks: w.wrecks.map((k) => k.i),
+  hulks: w.hulks.map((h) => ({ x: h.x, y: h.y, a: h.a, k: h.k, s: h.at })),
   flood: w.flood,
   dry: r(w.dry),
   snow: r(w.snowpack),
@@ -743,6 +747,10 @@ export function buildingInfo(w: World, b: Building | undefined): BuildingInfoDTO
     output: b.out,
     plant: b.dead || b.ready > w.tick ? null : plantOf(w, b),
     takings: b.dead ? [] : takingsOf(w, b),
+    coal: burns(b)
+      ? { n: Math.round(coalOf(b)), all: BUNKER, days: Math.round((coalOf(b) / appetite(b)) * 10) / 10 }
+      : null,
+    beds: isWard(b) && b.on && !b.dead ? { n: patients(b), all: bedsOf(w, b) } : null,
     upkeep: r(runningCost(b, w.cities[b.city])),
     ext: b.ext,
     gen: b.gen,

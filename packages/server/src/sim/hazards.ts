@@ -22,6 +22,7 @@ import { pace } from './director.ts';
 import { faultsHourly } from './faults.ts';
 import { alarm, douse, fight, firesHourly, ignite, igniteTree, putOut, wetSky } from './fire.ts';
 import { runoff } from './forestry.ts';
+import { hulksTick, loseCars } from './hulks.ts';
 import { served } from './orbit.ts';
 import { remember } from './people.ts';
 import { knows } from './progress.ts';
@@ -323,14 +324,21 @@ export function floodHourly(w: World) {
       melt * 1.4,
   );
   // Hills laid bare send the rain down at once.
-  const target = w.opts.floods ? clamp(((w.wet * runoff(w) - 80) / 13) * Math.min(1.4, w.opts.floods), 0, 2) : 0,
+  // The flood of the century, when the sky itself falls: it reaches streets that had never seen the river.
+  const deluge = w.wrath?.k === 'deluge' && w.wet > 90,
+    top = deluge ? 3.2 : 2,
+    target = w.opts.floods
+      ? clamp(((w.wet * runoff(w) - 80) / 13) * Math.min(1.4, w.opts.floods) * (deluge ? 2.2 : 1), 0, top)
+      : 0,
     before = Math.floor(w.flood + 0.25);
-  w.flood = Math.round(clamp(w.flood + clamp(target - w.flood, -0.05, 0.09), 0, 2) * 1000) / 1000;
+  w.flood = Math.round(clamp(w.flood + clamp(target - w.flood, -0.05, deluge ? 0.14 : 0.09), 0, 3.2) * 1000) / 1000;
   const level = Math.floor(w.flood + 0.25);
   if (level !== before) spreadWater(w, level);
   if (!w.flooded.size) return;
   for (const b of soaked(w)) {
     if (b.dead) continue;
+    // A car floats in half a metre of water, and goes where the water goes.
+    if (w.flood > 0.6) loseCars(w, b, 0.006 * w.flood, 'swept');
     // A cellar under water, then the ground floor: a house stands two or three days of it, a neglected one much less.
     b.hp -= w.rng.range(0.4, 1.6) * Math.max(1, w.flood);
     w.dirtyBuildings.add(b.id);
@@ -545,6 +553,7 @@ export function hazardsTick(w: World) {
   callsTick(w);
   crewsTick(w);
   if (w.weather.kind === 'storm') lightning(w);
+  hulksTick(w);
   if (w.wrecks.length) w.wrecks = w.wrecks.filter((k) => k.until > w.tick);
   const smart = w.flames.size > 0 && w.cities.some((c) => knows(c, 'sentinel'));
   if (w.tick % (smart ? TICKS_PER_HOUR / 2 : TICKS_PER_HOUR) === 0) dispatch(w);

@@ -9445,5 +9445,19 @@
   "event <n°ville> <clé> déclenche un événement ({2}, incendie, foret, accident, seisme, tempete, crue, rixe, bombe, paix, meteorite, ouragan, tornade, froid, canicule, deluge)": "event <town no.> <key> triggers an event ({2}, incendie, foret, accident, seisme, tempete, crue, rixe, bombe, paix, meteorite, ouragan, tornade, froid, canicule, deluge)",
   "Il faut une rue": "This needs a street",
   "Personne au volant": "Nobody at the wheel",
-  "Tôle froissée": "Crumpled metal"
+  "Tôle froissée": "Crumpled metal",
+  "Des heures sur un brancard, faute de lit": "Hours on a stretcher, for want of a bed",
+  "Urgences débordées à {0} : {1} patients pour {2} lits": "Emergency ward overwhelmed in {0}: {1} patients for {2} beds",
+  "{0} de {1} en renfort à {2}": "{0} from {1} lend a hand in {2}",
+  "Renfort de {0}": "Help from {0}",
+  "Lits occupés : {0} sur {1}{2}": "Beds taken: {0} of {1}{2}",
+  ". Des patients attendent dans les couloirs et sont moins bien soignés.": ". Patients wait in the corridors and are treated less well.",
+  "Ma voiture a brûlé dans l’explosion": "My car burnt in the explosion",
+  "La crue a emporté ma voiture": "The flood carried my car away",
+  "Plus de charbon à la centrale de {0} : ses fourneaux s’éteignent": "No coal left at the {0} power plant: its furnaces are going out",
+  "Plus de charbon": "No coal left",
+  "Du charbon pour {0}": "Coal for {0}",
+  "un jour": "one day",
+  "Plus un gramme de charbon : la centrale est à l’arrêt jusqu’au prochain camion.": "Not an ounce of coal left: the plant stands idle until the next lorry.",
+  "Charbon dans la cour : {0} sur {1}, de quoi tenir {2} jour{3}.": "Coal in the yard: {0} out of {1}, enough for {2} day{3}."
 }

@@ -68,6 +68,7 @@ import { escort } from './stars.ts';
 import { away } from './strikes.ts';
 import { onTrail, trailCall } from './trails.ts';
 import { harden, shift } from './views.ts';
+import { booked, care, hasRoom, isWard } from './wards.ts';
 import type { Act, Agent, Building, City, World } from './world.ts';
 
 /**
@@ -350,8 +351,10 @@ export function decide(w: World, a: Agent) {
     }
     if (n.health < 60) {
       // Many a town has a hospital and no surgery.
-      const k = nearest(w, a, w.of(a.city, 'clinic')) ?? nearest(w, a, w.of(a.city, 'hospital'));
-      if (k) offer('clinic', gap(n.health) * 1.5 + 20, k, 1.5);
+      const [near, big] = [w.of(a.city, 'clinic'), w.of(a.city, 'hospital')],
+        free = (b: Building) => hasRoom(w, b),
+        k = nearest(w, a, near, free) ?? nearest(w, a, big, free) ?? nearest(w, a, big) ?? nearest(w, a, near);
+      if (k) offer('clinic', gap(n.health) * 1.5 + 20, k, free(k) ? 1.5 : 3);
     }
     if (
       age >= 16 &&
@@ -581,6 +584,7 @@ export function go(w: World, a: Agent, act: Act, place: Building | null, hours: 
     guards = fromCell < 0 && place ? escort(w, a) : [];
   a.act = act;
   a.since = w.tick;
+  if (act === 'clinic' && place && place.id !== a.at) booked(place);
   let travel = 0;
   // Nothing waits outside for someone who is at home.
   if (a.at === a.home) {
@@ -902,7 +906,11 @@ export function complete(w: World, a: Agent) {
       meet(w, a, 1);
       break;
     case 'clinic':
-      n.health = clamp(n.health + 38);
+      if (b && isWard(b)) {
+        const well = care(w, b);
+        n.health = clamp(n.health + 38 * well);
+        if (well < 0.8) remember(w, a, 'Des heures sur un brancard, faute de lit', -9);
+      } else n.health = clamp(n.health + 38);
       a.money -= 15;
       break;
     case 'protest':

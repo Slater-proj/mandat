@@ -25,6 +25,7 @@ import {
 } from '@mandat/shared';
 import { light } from './atom.ts';
 import { shoreDay } from './beach.ts';
+import { appetite, coalOf } from './bunkers.ts';
 import { dig, industryDaily, surplus } from './economy.ts';
 import { decay, upkeepOf, vigour } from './evolve.ts';
 import { finishFelling, LOGS, markTrees } from './forestry.ts';
@@ -181,10 +182,13 @@ export function productionDaily(w: World, c: City): number {
         dig(w, c, b, n * k);
         if (r.chance(b.type === 'rig' ? 0.0012 * (b.mode === 1 ? 4 : 1) : 0.0005)) spill(w, c, b);
         break;
-      case 'coal':
-        // The city's own coal first; the rest comes by train.
-        consume(w, c, 'coal', 20 * k);
+      case 'coal': {
+        // Paid for lorry by lorry, as it comes: see `coalHourly` in trucks.ts.
+        const days = coalOf(b) / appetite(b);
+        b.out =
+          days < 0.05 ? 'Plus de charbon' : `Du charbon pour ${days < 1.95 ? 'un jour' : `${Math.round(days)} jours`}`;
         break;
+      }
       case 'lumber': {
         // Marked now, felled one by one until the evening (see forestry.ts).
         const cut = markTrees(w, c, b, (n * 4.5 * FUNDS[b.fund].effect) / LOGS);

@@ -872,6 +872,8 @@ export interface CallDTO {
   s: number;
   u: number;
   d: Service[];
+  /** Town that lent a hand. */
+  f?: number;
 }
 /** Everything alive or urgent outside buildings. Herds: id, species, x, y, size, young, state (1 asleep, 2 flying), fear of people. Crews: id, kind, x, y, busy. */
 export interface WildDTO {
@@ -887,6 +889,8 @@ export interface WildDTO {
   stars: StarDTO[];
   /** Cells blocked by a crashed car. */
   wrecks: number[];
+  /** Shells of cars, burnt or left there by the water. `s`: since when. */
+  hulks: { x: number; y: number; a: number; k: 'burnt' | 'swept'; s: number }[];
   /** Rise of the water, in height steps. */
   flood: number;
   /** Dryness of the forest, 0 to 100. */
@@ -1457,6 +1461,10 @@ export interface BuildingInfoDTO {
   plant: PlantDTO | null;
   /** What it brought in yesterday; empty for whatever earns nothing of its own. */
   takings: TakingDTO[];
+  /** Coal in the yard of a power plant, what the yard holds, and how many days that makes. */
+  coal: { n: number; all: number; days: number } | null;
+  /** Surgeries and hospitals: patients, and beds. */
+  beds: { n: number; all: number } | null;
   /** What it achieved yesterday, in words. */
   output: string;
   upkeep: number;

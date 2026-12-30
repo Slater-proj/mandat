@@ -8,7 +8,13 @@ import { S } from '../state.ts';
 import type { Shape } from './openings.ts';
 
 /** Samples per cell: one every 58 cm. */
-const FINE = 24;
+const FINE = 24,
+  /** And one every 16 cm where somebody is about to touch: a clipped hedge is not a wall a metre thick. */
+  SHARP = 88,
+  /** Squares of a plan drawn for vehicles: twenty-nine centimetres. */
+  NARROW = 48;
+/** A plan that misses nothing thin, for whoever draws ways between what stands there. */
+export const survey = (q: Shape, heights: readonly number[]) => blunt(slice(q, heights, SHARP)) ?? slice(q, heights);
 /** Heights of the cuts above the plot, in cells: knee and chest. */
 const CUTS = [0.055, 0.1] as const;
 
@@ -18,12 +24,14 @@ export interface Cut {
   w: number;
   d: number;
   full: Uint8Array;
+  /** Samples per cell, when they are not the usual ones. */
+  grain?: number;
 }
 /**
  * Plan of a model cut at these heights. Closed shapes face outwards: along a line, each wall going in adds one and each
  * wall coming out takes one away, however many of them overlap.
  */
-export function slice(q: Shape, heights: readonly number[]): Cut | null {
+export function slice(q: Shape, heights: readonly number[], grain = FINE): Cut | null {
   const p = q.geo.getAttribute('position'),
     ix = q.geo.index,
     [a, b, c] = [new T.Vector3(), new T.Vector3(), new T.Vector3()],
@@ -43,8 +51,8 @@ export function slice(q: Shape, heights: readonly number[]): Cut | null {
     z1 = Math.max(z1, a.z, b.z, c.z);
   }
   if (!walls.length) return null;
-  const w = Math.ceil((x1 - x0) * FINE) + 1,
-    d = Math.ceil((z1 - z0) * FINE) + 1;
+  const w = Math.ceil((x1 - x0) * grain) + 1,
+    d = Math.ceil((z1 - z0) * grain) + 1;
   if (w * d > 4e5) return null;
   const full = new Uint8Array(w * d);
   for (const y of heights) {
@@ -54,10 +62,10 @@ export function slice(q: Shape, heights: readonly number[]): Cut | null {
       const area = (by - ay) * (cz - az) - (cy - ay) * (bz - az);
       if (Math.abs(area) < 1e-12) continue;
       // A hair off the grid: walls often stand exactly on it.
-      const from = Math.max(0, Math.ceil((Math.min(az, bz, cz) - z0) * FINE - 0.37)),
-        to = Math.min(d - 1, Math.floor((Math.max(az, bz, cz) - z0) * FINE - 0.37));
+      const from = Math.max(0, Math.ceil((Math.min(az, bz, cz) - z0) * grain - 0.37)),
+        to = Math.min(d - 1, Math.floor((Math.max(az, bz, cz) - z0) * grain - 0.37));
       for (let j = from; j <= to; j++) {
-        const z = z0 + (j + 0.37) / FINE,
+        const z = z0 + (j + 0.37) / grain,
           u = ((y - ay) * (cz - az) - (cy - ay) * (z - az)) / area,
           v = ((by - ay) * (z - az) - (y - ay) * (bz - az)) / area;
         if (u >= 0 && v >= 0 && u + v <= 1) rows[j].push([ax + u * (bx - ax) + v * (cx - ax), Math.sign(area)]);
@@ -65,21 +73,34 @@ export function slice(q: Shape, heights: readonly number[]): Cut | null {
     }
     rows.forEach((l, j) => {
       l.sort((m, n) => m[0] - n[0]);
-      let depth = 0;
-      for (let k = 0; k + 1 < l.length; k++) {
-        depth -= l[k][1];
-        if (depth <= 0) continue;
-        const s = Math.max(0, Math.floor((l[k][0] - x0) * FINE)),
-          e = Math.min(w - 1, Math.floor((l[k + 1][0] - x0) * FINE));
-        for (let i = s; i <= e; i++) full[j * w + i] = 1;
+      // Each wall that comes out closes the last one that went in. A lone leaf, or a hull without a bottom, closes
+      // nothing: it is no wall across the whole plot.
+      const open: number[] = [];
+      for (const [x, way] of l) {
+        if (way < 0) open.push(x);
+        else if (open.length) {
+          const s = Math.max(0, Math.floor((open.pop()! - x0) * grain)),
+            e = Math.min(w - 1, Math.floor((x - x0) * grain));
+          for (let i = s; i <= e; i++) full[j * w + i] = 1;
+        }
       }
     });
   }
-  return { x: x0, z: z0, w, d, full };
+  return { x: x0, z: z0, w, d, full, grain };
+}
+/** The rough plan of a sharp one, where a square counts as soon as anything stands in it: a bollard, a lamp post. */
+export function blunt(q: Cut | null): Cut | null {
+  if (!q) return null;
+  const k = NARROW / (q.grain ?? FINE),
+    [w, d] = [Math.ceil(q.w * k) + 1, Math.ceil(q.d * k) + 1],
+    full = new Uint8Array(w * d);
+  for (let j = 0; j < q.d; j++)
+    for (let i = 0; i < q.w; i++) if (q.full[j * q.w + i]) full[Math.floor(j * k) * w + Math.floor(i * k)] = 1;
+  return { x: q.x, z: q.z, w, d, full, grain: NARROW };
 }
 export const within = (q: Cut, x: number, z: number) => {
-  const i = Math.floor((x - q.x) * FINE),
-    j = Math.floor((z - q.z) * FINE);
+  const i = Math.floor((x - q.x) * (q.grain ?? FINE)),
+    j = Math.floor((z - q.z) * (q.grain ?? FINE));
   return i >= 0 && j >= 0 && i < q.w && j < q.d && q.full[j * q.w + i] === 1;
 };
 
@@ -189,7 +210,10 @@ export function route(q: Cut, a: P, b: P): P[] {
 }
 
 export class Walls {
-  private cuts = new Map<number, { geo: T.BufferGeometry; from: number; y: number; cut: Cut | null; at: number }>();
+  private cuts = new Map<
+    number,
+    { geo: T.BufferGeometry; from: number; y: number; cut: Cut | null; sharp?: Cut | null; at: number }
+  >();
   /** Plans drawn since the last picture: a new district is measured over several of them. */
   private spent = 0;
   private frame = 0;
@@ -259,7 +283,7 @@ export class Walls {
     return l;
   }
   /** Is there something built here? Awnings and signs reach over the pavement: the neighbours are asked too. */
-  solid(x: number, z: number): boolean {
+  solid(x: number, z: number, sure = false): boolean {
     let last = 0;
     for (const [a, b] of AROUND) {
       const X = Math.floor(x + a),
@@ -268,9 +292,27 @@ export class Walls {
       if (!id || id === last) continue;
       last = id;
       const q = this.cut(id);
-      if (q && within(q, x, z)) return true;
+      if (q && within(q, x, z) && this.touches(id, x, z, sure)) return true;
     }
     return false;
+  }
+  /** Looked at closely: is it the wall itself, or only the square it stands in? */
+  private touches(id: number, x: number, z: number, sure: boolean): boolean {
+    const had = this.cuts.get(id);
+    if (!had) return true;
+    if (had.sharp === undefined) {
+      // Not everything at once: until its turn comes, the rough plan says it all.
+      if (this.spent > 3 && !sure) return true;
+      const q = this.shape(id);
+      if (!q || q.geo !== had.geo || q.from !== had.from) return true;
+      this.spent++;
+      had.sharp = slice(
+        q,
+        CUTS.map((h) => had.y + h),
+        SHARP,
+      );
+    }
+    return !had.sharp || within(had.sharp, x, z);
   }
   /** The closest place where one can stand with `r` of room around, or null when there is none within reach. */
   aside(x: number, z: number, r = 0.035, reach = 0.5): [number, number] | null {

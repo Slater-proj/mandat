@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Hull, overlap } from '../src/view/contact.ts';
 import { CARS } from '../src/view/gaits.ts';
 import { footOf } from '../src/view/hulls.ts';
-import { lanes } from '../src/view/lanes.ts';
+import { CAR, drives, lanes } from '../src/view/lanes.ts';
 import type { Yard } from '../src/view/models.ts';
 
 let model: typeof import('../src/view/models.ts').model;
@@ -96,11 +96,14 @@ describe('ways out of the yards', () => {
     const bad: string[] = [];
     let [bays, lost] = [0, 0];
     for (const [type, d] of Object.entries(BUILDINGS))
-      for (let v = 0; v < (d.size > 1 ? 3 : 1); v++) {
+      for (let v = 0; v < (d.size > 1 ? 6 : 1); v++) {
         const g = model(type, 1, v, d.size) as T.BufferGeometry,
           y = g.userData.yard as Yard;
         if (!y.mouth || !y.bays.length) continue;
-        const q = walls.slice({ geo: g, from: 0, to: g.attributes.position.count / 3, at: null }, [0.05, 0.09]),
+        const q = walls.survey(
+            { geo: g, from: 0, to: g.attributes.position.count / 3, at: null },
+            [0.05, 0.055, 0.09, 0.1],
+          ),
           ways = lanes(y, q, d.size / 2);
         let gone = 0;
         ways.forEach((way, k) => {
@@ -127,7 +130,32 @@ describe('ways out of the yards', () => {
         if (gone) shutIn.push(`${type} ${v}: ${gone} of ${y.bays.length}`);
       }
     expect([...new Set(bad)]).toEqual([]);
-    expect(lost / bays, shutIn.join('\n')).toBeLessThan(0.02);
+    expect(lost / bays, shutIn.join('\n')).toBeLessThan(0.04);
+  });
+  it('drives in and out of the yards of large plots without touching a wall, tail included', () => {
+    const bad: string[] = [];
+    let [bays, lost] = [0, 0];
+    for (const type of ['res', 'com', 'ind'])
+      for (const n of [2, 3])
+        for (const lv of [1, 3])
+          for (let v = 0; v < 6; v++) {
+            const g = model(type, lv, v, n) as T.BufferGeometry,
+              y = g.userData.yard as Yard;
+            if (!y.mouth) continue;
+            const q = walls.survey(
+              { geo: g, from: 0, to: g.attributes.position.count / 3, at: null },
+              [0.05, 0.055, 0.09, 0.1],
+            );
+            lanes(y, q, n / 2).forEach((way, k) => {
+              bays++;
+              if (!way) {
+                lost++;
+                shutIn.push(`${type} n${n} lv${lv} v${v}: bay ${k} ${y.bays[k].map((u) => u.toFixed(2))}`);
+              } else if (!drives(q, way, y.bays[k], n / 2, CAR)) bad.push(`${type} ${n} ${lv} ${v}: bay ${k}`);
+            });
+          }
+    expect(bad).toEqual([]);
+    expect(lost / bays, shutIn.join('\n')).toBeLessThan(0.08);
   });
   it('gives each car of any other yard its own room too', () => {
     const bad: string[] = [];

@@ -15,11 +15,13 @@ import {
   idx,
   inMap,
   ROAD_CAPACITY,
+  SERVICE_NAMES,
   type Service,
   TICKS_PER_DAY,
   TICKS_PER_HOUR,
   UNITS_OF,
 } from '@mandat/shared';
+import { atWar } from './battle.ts';
 import { repaired } from './faults.ts';
 import { arrest } from './mind.ts';
 import { narrowNews } from './narrow.ts';
@@ -29,6 +31,7 @@ import { knows } from './progress.ts';
 import { clamp } from './rng.ts';
 import { emptied } from './squats.ts';
 import { hands } from './strikes.ts';
+import { booked, care, hasRoom } from './wards.ts';
 import type { Agent, Building, Call, City, Crew, World } from './world.ts';
 
 const VEHICLE = { fire: 'truck', police: 'patrol', health: 'ambulance', works: 'van' } as const;
@@ -40,8 +43,41 @@ const SERVICE_OF: Partial<Record<Crew['k'], Service>> = {
 };
 /** The houses decide alone after this delay when the mayor asked to go first. */
 const PATIENCE = 2 * TICKS_PER_HOUR;
-/** Neighbouring towns help with fires up to this far. */
+/** Neighbouring towns help up to this far. */
 const REACH = 48;
+/** Calls serious enough for a neighbour to send somebody, and what the town that called pays for it. */
+const GRAVE = new Set<CallKind>(['crash', 'trapped', 'work', 'shooting', 'drown', 'malaise', 'slope']),
+  FEE = 150;
+/** Houses of other towns that can spare a vehicle: friends, with somebody left at home. */
+function spare(w: World, q: Call, s: Service): Building[] {
+  if (!GRAVE.has(q.k) || s === 'works') return [];
+  return w.cities
+    .filter(
+      (o) =>
+        o.founded &&
+        o.id !== q.city &&
+        !atWar(w, o.id, q.city) &&
+        (o.relations[q.city] ?? 50) > 25 &&
+        !(o.player && o.duty[s] === 2),
+    )
+    .flatMap((o) => HOUSES[s].flatMap((t) => w.of(o.id, t)))
+    .filter((b) => ready(w, b) > 1 && (s !== 'health' || hasRoom(w, b)));
+}
+/** A neighbour has sent somebody: it is paid for, and remembered. */
+function thanked(w: World, q: Call, s: Service, o: City) {
+  const c = w.cities[q.city],
+    first = !w.calls.some((k) => k.city === q.city && k.from === o.id);
+  q.from = o.id;
+  c.money -= FEE;
+  o.money += FEE;
+  for (const [a, b] of [
+    [c, o],
+    [o, c],
+  ])
+    a.relations[b.id] = clamp((a.relations[b.id] ?? 50) + 1.5);
+  if (first && c.pop > 40)
+    w.say(c.id, 'city', `${SERVICE_NAMES[s].name} de ${o.name} en renfort à ${c.name}`, { x: cx(q.i), y: cy(q.i) });
+}
 
 /** Opens a call, unless there is already one for the same thing. Returns it, or null when nobody could reach the place. */
 export function call(
@@ -92,7 +128,14 @@ export function sendTo(w: World, q: Call, s: Service, from?: Building): 'ok' | '
       : own.some((b) => ready(w, b)) || s !== 'fire'
         ? own
         : w.cities.flatMap((c) => w.of(c.id, 'fire')).filter((b) => far(b) < REACH),
-    l = all.filter((b) => HOUSES[s].includes(b.type) && ready(w, b)).sort((a, b) => far(a) - far(b));
+    // Nobody left at home, or no bed: the neighbours are asked.
+    short = !from && (s === 'health' ? !own.some((b) => ready(w, b) && hasRoom(w, b)) : !all.some((b) => ready(w, b))),
+    more = short ? spare(w, q, s).filter((b) => far(b) < REACH) : [],
+    // An ambulance goes back to where there is a bed.
+    crammed = (b: Building) => (s === 'health' && !hasRoom(w, b) ? 1 : 0),
+    l = [...more, ...all]
+      .filter((b) => HOUSES[s].includes(b.type) && ready(w, b))
+      .sort((a, b) => crammed(a) - crammed(b) || far(a) - far(b));
   if (!l.length) return 'none';
   for (const b of l.slice(0, 3)) {
     const path = w.roads.path(b.road, q.i);
@@ -114,6 +157,7 @@ export function sendTo(w: World, q: Call, s: Service, from?: Building): 'ok' | '
       left: Math.max(1, Math.round(callDef(q.k).work * TICKS_PER_HOUR)),
       staff: (here.length ? here : b.work).slice(0, 2),
     });
+    if (b.city !== q.city) thanked(w, q, s, w.cities[b.city]);
     return 'ok';
   }
   return 'far';
@@ -136,7 +180,8 @@ export function admit(w: World, k: Crew) {
   if (!a || !b || a.act !== 'clinic' || a.at) return;
   a.at = b.id;
   a.since = w.tick;
-  w.wake(a, w.tick + Math.round((2 + (100 - a.need.health) * 0.06) * TICKS_PER_HOUR));
+  booked(b);
+  w.wake(a, w.tick + Math.round(((2 + (100 - a.need.health) * 0.06) / care(w, b)) * TICKS_PER_HOUR));
 }
 /** The crew has finished on the spot. */
 export function serve(w: World, k: Crew) {

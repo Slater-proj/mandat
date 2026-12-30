@@ -241,12 +241,18 @@ export function govern(w: World, c: City, plan: Plan) {
     // A pump on the list is no power station, and a lone windmill does not put a real plant off.
     const none = !c.projects.some((q) => BUILDINGS[q.type].power > 0 && q.type !== 'wind'),
       mills = has(w, c, 'wind') + c.projects.filter((q) => q.type === 'wind').length,
+      // A dozen windmills is enough: from there on, the savings go to a real plant, unless lights are going out.
+      forest = mills >= 12,
       later = { ...plan, later: c.projects.length < 2 || supply < c.power[1] * 1.1 },
-      plant = c.pop > 170 && !lockOf(w, c, big) && none && net(c) > BUILDINGS[big].cost / (mills < MILLS ? 30 : 90);
+      plant =
+        c.pop > 170 &&
+        !lockOf(w, c, big) &&
+        none &&
+        net(c) > BUILDINGS[big].cost / (mills < MILLS ? 30 : forest ? 240 : 90);
     if (plant && ((r.chance(0.5) && place(w, c, 'hydro', later)) || place(w, c, big, later))) {
       /* On its way. */
     } else if (
-      (dark || c.pop <= 170) &&
+      (forest ? supply < c.power[1] * 0.85 : dark || c.pop <= 170) &&
       !place(w, c, 'mill', plan) &&
       !place(w, c, 'wind', plan) &&
       none &&

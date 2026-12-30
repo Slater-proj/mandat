@@ -406,7 +406,7 @@ export function stadium(p: Plot) {
     k.box(x, 0.02, 1.45, 0.15, 0.13, 0.09, club).box(x, 0.07, 1.4955, 0.1, 0.05, 0.003, '#cfe6ea', 0.6);
     k.box(x, 0.062, 1.503, 0.12, 0.006, 0.02, PALE).box(x, 0.15, 1.46, 0.18, 0.012, 0.13, PALE);
     // Cars on the side of the lane, see `Plot.open`; a lawn with benches where one waits for friends on the other.
-    if (s === (v % 2 ? 1 : -1)) p.park(s * 1.22, 1.75, 1.24, 0.4);
+    if (s === (v % 2 ? 1 : -1)) p.park(s * 1.22, 1.79, 1.24, 0.34);
     else {
       for (const q of [0.94, 1.52]) {
         p.flat(s * q, 1.76, 0.5, 0.3, '#8dbb62', 1);
@@ -414,8 +414,10 @@ export function stadium(p: Plot) {
       }
       for (const q of [0.6, 1.23]) k.bench(s * q, 1.76, s > 0 ? -Math.PI / 2 : Math.PI / 2);
     }
-    for (const q of [0.72, 1.12, 1.52]) k.tree(s * q, 1.42, 0.8, '#5f9f4f');
-    p.lamp(s * 0.24, 1.6, 0.5).lamp(s * 1.2, 1.5, 0.5);
+    // Close to the wall on the side of the cars: their lane runs in front.
+    const parks = s === (v % 2 ? 1 : -1);
+    for (const q of [0.72, 1.12, 1.52]) k.tree(s * q, parks ? 1.33 : 1.42, 0.8, '#5f9f4f');
+    p.lamp(s * 0.24, 1.6, 0.5).lamp(s * 1.2, parks ? 1.35 : 1.5, 0.5);
   }
 }
 /** The same colour, left longer in the sun. */

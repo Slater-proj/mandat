@@ -33,6 +33,7 @@ import { on, S } from '../state.ts';
 import { wake } from './boats.ts';
 import { Raw } from './build.ts';
 import { Convoys } from './convoy.ts';
+import { Drift } from './drift.ts';
 import { Dust, disc, fireball, soft } from './dust.ts';
 import { FOOT, stroke } from './excavator.ts';
 import { CLOSE_UP, Field, type PutVehicle } from './field.ts';
@@ -238,6 +239,8 @@ export class Life {
   private popAt = 0;
   shake = 0;
   readonly repairs: Repairs;
+  /** What a flood carries. */
+  readonly drift: Drift;
   private yards: Yards;
   constructor(
     private v: View,
@@ -399,6 +402,7 @@ export class Life {
     );
     this.yards = new Yards(v.scene, mat, v);
     this.repairs = new Repairs(v.scene, mat, (x, z) => v.yRoad(x, z), v.paving);
+    this.drift = new Drift(v.scene, mat, (x, z) => v.yAt(x, z));
     this.garrisons = new Garrisons(
       v.scene,
       dust,
@@ -779,6 +783,7 @@ export class Life {
       this.v.zoom < 45 ? this.v.zoom * 1.7 + 8 : 0,
       this.v.below,
     );
+    this.drift.update(Math.min(0.1, sec - this.last), sec, tx, tz, this.v.zoom * 1.5 + 4, this.v.below);
     this.yards.update(sec, Math.min(0.1, sec - this.last), tx, tz, this.v.zoom, this.v.yaw, night, this.v.below);
     // `way`: where the tracks point, when the house has turned on them.
     for (const [x, y, z, a, reach, way = a] of [...this.ruins.diggers(sec), ...this.yards.digging]) {

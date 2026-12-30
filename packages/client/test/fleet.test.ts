@@ -48,6 +48,11 @@ describe('véhicules', () => {
     };
     expect(share(['grand', 'sport'], { means: 0 })).toBe(0);
     expect(share(['grand', 'sport'], { means: 2 })).toBeGreaterThan(20);
+    // A family fills its car.
+    const roomy = ['mpv', 'estate', 'suv', 'camper'];
+    expect(share(roomy, { brood: true })).toBeGreaterThan(65);
+    expect(share(roomy, { brood: true })).toBeGreaterThan(share(roomy, {}) * 1.7);
+    expect(share(['sport'], { brood: true, means: 2 })).toBe(0);
     expect(share(['pickup'], { garb: 'farmer' })).toBeGreaterThan(30);
     expect(share(['crafts'], { garb: 'worker' })).toBeCloseTo(16, 0);
     expect(share(['parcel'], { garb: 'apron' })).toBeCloseTo(18, 0);

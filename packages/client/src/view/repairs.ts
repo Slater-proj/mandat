@@ -64,6 +64,7 @@ export function blocks(paving: { x: number; z: number }[]): Block[] {
 /** The same, with the signs further up, and where those who come to help will leave their vehicle: no parking there. */
 export function kept(lanes: Block[]): Block[] {
   const l = lanes.map((o) => ({ ...o, half: o.half + 0.2 }));
+  for (const h of S.wild.hulks) l.push({ x: h.x, z: h.y, a: h.a, half: 0.2 });
   for (const r of S.runs.values()) {
     if (r.home || r.kind === 'plow' || r.L <= 0) continue;
     const p = pointAt(r.p, r.L);

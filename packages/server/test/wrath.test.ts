@@ -157,7 +157,7 @@ describe('grandes catastrophes', () => {
     w.opts.drama = 0;
     let rocks = 0,
       all = 0;
-    for (let d = 0; d < 24 * 400; d++) {
+    for (let d = 0; d < 24 * 1600; d++) {
       w.tick += 144;
       w.wrath = null;
       wrathDaily(w);
@@ -165,10 +165,10 @@ describe('grandes catastrophes', () => {
       all++;
       if ((w.wrath as WrathDTO).k === 'meteor') rocks++;
     }
-    expect(all).toBeGreaterThan(100);
-    // Between one in fifteen years and one in eighty.
-    expect(rocks).toBeGreaterThan(4);
-    expect(rocks).toBeLessThan(28);
+    expect(all).toBeGreaterThan(400);
+    // Between one in fifteen years and one in a hundred, over a time long enough for chance to even out.
+    expect(rocks).toBeGreaterThan(16);
+    expect(rocks).toBeLessThan(107);
   });
   it('un ordre inutile ou donné deux fois est refusé', () => {
     const w = deserialize(town),

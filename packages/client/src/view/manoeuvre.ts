@@ -123,6 +123,8 @@ function gateway(spot: P2, via: P2[], lane: Pose): P2[] {
 }
 export interface Spot extends Pose {
   via?: P2[];
+  /** How far the tail may swing past the corner of the drive, when something stands there. */
+  tail?: number;
 }
 /**
  * Out of a place, into the lane. `lane(d)`: pose of the lane `d` cells after the start. `two`: on two wheels, one always
@@ -149,7 +151,7 @@ export function out(s: Spot, lane: (d: number) => Pose, reach: number, two = fal
     k = Math.min(k, l.length - 1);
     // Along the street only: a corner before it is one of the drive, and has nothing to do with the end of the street.
     const behind = k === l.length - 1 ? -split([o.x, o.z], o.a, l[k])[0] : -9,
-      tail = go(l[k], a, -Math.max(TIGHT, Math.min(SWING, room - behind)));
+      tail = go(l[k], a, -Math.max(TIGHT, Math.min(SWING, room - behind, s.tail ?? SWING)));
     return drawn(
       [
         { p: [...l.slice(0, k + 1), tail], back: true, round: 0.13, nose: [s.a, a] },

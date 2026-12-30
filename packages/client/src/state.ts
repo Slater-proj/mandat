@@ -222,6 +222,7 @@ export const S = {
     sights: [],
     stars: [],
     wrecks: [],
+    hulks: [],
     ruins: [],
     hamlets: [],
     flood: 0,
