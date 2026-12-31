@@ -117,6 +117,7 @@ function spread(
 }
 /** To be called whenever roads, tracks or buildings change, before anything reads a bend. */
 export function survey() {
+  epoch++;
   const roads: number[] = [],
     tracks: number[] = [];
   paved.fill(0);
@@ -249,7 +250,14 @@ interface Measured {
   span: Float64Array;
   /** Every cell it goes through, one per whole distance. */
   cells: Int32Array;
+  /** The last points asked for, and in which state of the map: a car at rest asks for the same ones at every picture. */
+  spots: { d: number; how: number; spot: Spot }[];
+  next: number;
+  at: number;
 }
+/** Goes up each time the streets change. */
+let epoch = 0;
+const KEPT = 12;
 const measured = new WeakMap<number[], Measured>();
 function measure(p: number[]): Measured {
   const old = measured.get(p);
@@ -268,7 +276,15 @@ function measure(p: number[]): Measured {
       cells.push(high ? CELLS + i : i);
     }
   }
-  const m = { n: p.length, end: p[p.length - 1], span: long, cells: Int32Array.from(cells) };
+  const m = {
+    n: p.length,
+    end: p[p.length - 1],
+    span: long,
+    cells: Int32Array.from(cells),
+    spots: [],
+    next: 0,
+    at: epoch,
+  };
   measured.set(p, m);
   return m;
 }
@@ -280,7 +296,20 @@ export function cellAt(p: number[], d: number): number {
   return cells[Math.max(0, Math.min(cells.length - 1, Math.round(d)))];
 }
 /** `wheels`: for vehicles. Where a route really passes at distance `d`: the mean of the cells before and after. `open` for a flight or a ship. */
-export function bend(p: number[], d: number, rail = false, wheels = false): Spot {
+export function bend(p: number[], d: number, rail = false, wheels = false): Readonly<Spot> {
+  const m = measure(p),
+    how = (rail ? 1 : 0) + (wheels ? 2 : 0);
+  if (m.at !== epoch) {
+    m.at = epoch;
+    m.spots.length = m.next = 0;
+  }
+  for (const q of m.spots) if (q.d === d && q.how === how) return q.spot;
+  const spot = curve(p, d, rail, wheels);
+  m.spots[m.next] = { d, how, spot };
+  m.next = (m.next + 1) % KEPT;
+  return spot;
+}
+function curve(p: number[], d: number, rail: boolean, wheels: boolean): Spot {
   if (p.length < 2) return { x: X(p[0]) + 0.5, z: Y(p[0]) + 0.5, dx: 0, dz: 1, up: lift(p[0]) };
   // Looked up once: this runs thousands of times per picture.
   const { cells, span: long } = measure(p),

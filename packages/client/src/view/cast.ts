@@ -359,7 +359,7 @@ const SETTLE = 12,
   PIVOT = 0.35,
   POISED = 0.2;
 /** Second of a clip at which this much of its way is done. */
-export function reached(c: Pick<Clip, 'way' | 's' | 'n'>, done: number): number {
+export function reached(c: Clip, done: number): number {
   const w = c.way!;
   let i = 1;
   while (i < c.n - 1 && w[i] < done) i++;

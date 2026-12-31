@@ -48,7 +48,13 @@ export interface Hull {
   paint: (p: Patch) => Cover;
   lid: (z: number, across: number) => Cover;
 }
-function stand(h: Hull, o: Outline, s: Station, base: Outline): [number, number] {
+/** Where a station is on an outline: across, then along. */
+export function stand(
+  h: Pick<Hull, 'corner' | 'bow' | 'still'>,
+  o: Outline,
+  s: Station,
+  base: Outline,
+): [number, number] {
   const r = h.corner,
     flat = o.half - r,
     end = (way: 1 | -1, q: Outline) =>

@@ -789,7 +789,7 @@ export const BURIED: Partial<Record<BType, number>> = {
 };
 /** Places marked on the ground of each facility, and of a plot of `n` cells a side: see lots.test.ts, which counts them. */
 export const MARKED: Partial<Record<BType, number>> = {
-  ...{ stadium: 3, fusion: 4, mine: 6, port: 22, airport: 38, navy: 9, spaceport: 50, refinery: 6, chipworks: 3 },
+  ...{ stadium: 32, fusion: 4, mine: 6, port: 22, airport: 38, navy: 9, spaceport: 50, refinery: 6, chipworks: 3 },
   ...{ hospital: 4, rescue: 17, gasplant: 5, intl: 248, pitch: 3, mall: 30, ski: 9, lookout: 4, riviera: 6 },
 };
 export const MARKED_ZONE: Partial<Record<BType, readonly number[]>> = {

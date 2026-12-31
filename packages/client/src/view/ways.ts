@@ -343,7 +343,7 @@ export class Ways {
   private cuts(p: number[], from: number, to: number, half: (n: number) => number, rail = false): Cut[] {
     const l: Cut[] = [];
     for (let d = from; ; ) {
-      const q = bend(p, d, rail),
+      const q = { ...bend(p, d, rail) },
         // Direction of the line as it is really drawn: a width measured across anything else would swell and shrink.
         u = bend(p, d - 0.04, rail),
         v = bend(p, d + 0.04, rail),

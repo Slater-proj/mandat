@@ -24,6 +24,8 @@ export interface Manoeuvre {
   /** Whole length driven, and the length of street it stands for. */
   long: number;
   reach: number;
+  /** The last pose asked for, and where: a parked car asks for the same one at every picture. */
+  last?: { d: number; pose: Pose };
 }
 const STEP = 0.02,
   /** Room kept behind a car that stands along the kerb, and length over which it leaves the lane. */
@@ -227,7 +229,11 @@ export function into(s: Spot, lane: (d: number) => Pose, reach: number, two = fa
   );
 }
 /** Where the middle of the vehicle is, and where its bonnet points, `d` cells after the manoeuvre began. */
-export function follow(m: Manoeuvre, d: number): Pose {
+export function follow(m: Manoeuvre, d: number): Readonly<Pose> {
+  if (m.last?.d !== d) m.last = { d, pose: posed(m, d) };
+  return m.last.pose;
+}
+function posed(m: Manoeuvre, d: number): Pose {
   const at = Math.max(0, Math.min(m.long, d)),
     g = m.legs.find((q) => at <= q.from + q.long + 1e-9) ?? m.legs[m.legs.length - 1],
     n = g.p.length - 1,

@@ -47,7 +47,7 @@ Gravité : A bloque le reste, B se voit tout de suite, C gêne.
 | | Défaut | Où |
 |---|---|---|
 | A | ✅ Aucune table de cotes : étage de 2,45 à 4,3 m, porte d'atelier de 1,57 m pour un habitant de 1,76 m **→ une seule table, `measures.ts` : étage, porte, voiture, garage, ligne des façades, partagée par tous les dessinateurs ; un test la vérifie** | `build.ts`, `models.ts`, `civic.ts`, `millwork.ts` |
-| B | Voitures mal assemblées : barres de toit et hayon écartés de la caisse, pièces posées à des cotes fixes **→ barres de toit posées sur la courbe du toit, le reste de la voiture suit déjà la caisse** | `fleet.ts`, `bodywork.ts` |
+| B | ✅ Voitures mal assemblées : barres de toit et hayon écartés de la caisse, pièces posées à des cotes fixes **→ barres de toit posées sur la courbe du toit, le reste de la voiture suit déjà la caisse** **→ Habitacle recalé sur les courbes de la tôle pour les 10 modèles (test : aucun point ne sort), phares à deux optiques lisibles sur toutes les couleurs** | `fleet.ts`, `bodywork.ts` |
 | B | ✅ Annexes et vérandas posées sans regarder le bâtiment : dedans, ou détachées de plus d'un mètre **→ `adjoin.ts` lit le plan du bâtiment et cherche un mur et un terrain libres : une aile s'appuie sur le mur, une parcelle pleine monte d'un étage, la véranda part du mur du fond** | `upgrades.ts` |
 | B | ✅ Façades mitoyennes désalignées : profondeurs et retraits tirés au hasard **→ même ligne et même profondeur dès que deux immeubles se touchent, pas de fenêtre dans le mur commun, toits qui se suivent** | `build.ts` |
 | B | ✅ Garage de 3,6 m pour une voiture de 4,2 m ; porte qui coupe une fenêtre ; balcon sans porte **→ garage de 3 × 5,3 m contre la maison, la voiture tient devant ; la porte prend la place d'une fenêtre ; portes-fenêtres derrière les balcons** | `build.ts` |
@@ -97,7 +97,7 @@ Gravité : A bloque le reste, B se voit tout de suite, C gêne.
 ### Graphismes
 | | Défaut | Où |
 |---|---|---|
-| B | Le niveau Faible n'est pas plus rapide que le Moyen vu de loin : 5,2 millions de triangles, environ 30 images/s | `view.ts` |
+| B | ✅ Le niveau Faible n'est pas plus rapide que le Moyen vu de loin : 5,2 millions de triangles, environ 30 images/s **→ vu de loin, Faible fait maintenant 51 images/s contre 40 en Moyen. Le frein était le processeur : listes vides préparées pour rien (509 sur 1 505), tampons renvoyés à l'identique, manœuvres et virages recalculés pour des voitures à l'arrêt. De 5 à 20 % de temps par image en moins, mesuré dans la même partie** | `view.ts` |
 | B | ✅ En Ultra, les couleurs et le relief ne sont plus ceux des deux autres niveaux **→ un seul étalonnage pour les trois niveaux** | `view.ts`, `real.ts` |
 | C | `view.ts` : 6 337 lignes qui mélangent rendu, terrain, outils, foule et météo | `view.ts` |
 
