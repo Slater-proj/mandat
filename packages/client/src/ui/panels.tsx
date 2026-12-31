@@ -1515,7 +1515,15 @@ export function Info({ view }: { view: View }) {
             </div>
             <div>
               <dt>Logement</dt>
-              <dd>{a.owns ? 'propriétaire' : a.rent ? `${eur(a.rent)} de loyer par jour` : 'aucun loyer'}</dd>
+              <dd>
+                {a.loan
+                  ? `propriétaire, encore ${eur(a.loan)} à rembourser`
+                  : a.owns
+                    ? 'propriétaire'
+                    : a.rent
+                      ? `${eur(a.rent)} de loyer par jour`
+                      : 'aucun loyer'}
+              </dd>
             </div>
             <div>
               <dt>Études</dt>

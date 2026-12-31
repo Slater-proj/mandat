@@ -728,6 +728,7 @@ export function agentDTO(w: World, a: Agent | undefined): AgentDTO | null {
     story: a.story,
     klass: CLASSES[classOf(w, a)],
     owns: a.owns.length + (settled(w, a) && !a.owns.includes(a.home) ? 1 : 0),
+    loan: r(a.loan ?? 0),
     rent: r(w.buildings.get(a.home)?.ask ?? 0),
     goal: a.goal ? GOALS_OF_LIFE[a.goal] : '',
     goalPct: r(goalProgress(w, a)),

@@ -1399,6 +1399,8 @@ export interface AgentDTO {
   story: [number, string][];
   klass: string;
   owns: number;
+  /** What the bank still has to get back for their flat. */
+  loan: number;
   rent: number;
   goal: string;
   goalPct: number;

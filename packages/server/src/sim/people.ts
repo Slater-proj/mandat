@@ -250,7 +250,7 @@ export function removeAgent(w: World, a: Agent) {
   const p = w.agents.get(a.partner),
     heir = p ?? a.kids.map((k) => w.agents.get(k)).find(Boolean);
   // The flat stays with the one who lives there; the others sell it and share.
-  if (a.flat && p && !p.flat && p.home === a.flat) p.flat = a.flat;
+  if (a.flat && p && !p.flat && p.home === a.flat) [p.flat, p.loan] = [a.flat, a.loan];
   else if (a.flat && w.buildings.has(a.flat)) sellFlat(w, a);
   for (const id of a.owns) {
     const b = w.buildings.get(id);

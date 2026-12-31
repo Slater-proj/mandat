@@ -820,12 +820,22 @@ function Steps() {
 function Crisis() {
   const c = myCity(),
     k = c?.mine?.crises[0],
-    [hide, setHide] = useState(0);
+    [hide, setHide] = useState(0),
+    [asked, setAsked] = useState(0),
+    // A festival can wait until the tornado has gone: it knocks at the door, and the mayor opens when they like.
+    busy = !!S.wrath && S.tick < S.wrath.until;
   // One dialog at a time: the story speaks first.
   if (!k || S.report || sceneOpen()) return null;
-  if (hide === k.id)
+  if (hide === k.id || (busy && asked !== k.id))
     return (
-      <button type="button" class="crisis-pill" onClick={() => setHide(0)}>
+      <button
+        type="button"
+        class="crisis-pill"
+        onClick={() => {
+          setHide(0);
+          setAsked(k.id);
+        }}
+      >
         <I.TriangleAlert size={17} />
         {k.title}
       </button>

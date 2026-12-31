@@ -19,7 +19,11 @@ export const landPrice = (w: World, i: number, index = w.cities[w.owner[i] - 1]?
 /** Share of a rent the owner keeps, and days of it a buyer pays for. */
 const LET = 0.62,
   /** What a household keeps aside after buying its flat. */
-  SPARE = 900,
+  SPARE = 500,
+  /** Of the price, what a bank wants to see on the table; what it takes for its trouble; and how old one may borrow. */
+  DEPOSIT = 0.25,
+  INTEREST = 1.12,
+  LAST_LOAN = 58,
   YIELD = 144;
 /** Market price of a building with its land. */
 export function buildingPrice(w: World, b: Building): number {
@@ -45,14 +49,37 @@ export const settled = (w: World, a: Agent, h = a.home) => {
   const p = a.partner ? w.agents.get(a.partner) : undefined;
   return !!h && (a.flat === h || p?.flat === h || a.owns.includes(h) || !!p?.owns.includes(h));
 };
+/** Buys the flat one lives in: in cash when one has it, otherwise a quarter down and the rest month by month. */
+function buyFlat(w: World, c: City, a: Agent, h: Building): boolean {
+  const price = flatPrice(w, h, adultsOf(w, a)),
+    cash = a.money > price + SPARE,
+    down = cash ? price : Math.round(price * DEPOSIT);
+  // Banks lend to those who have a job, and years of work ahead.
+  if (!cash && (a.money < down + SPARE || !a.job || w.age(a) > LAST_LOAN || h.ask > budgetOf(w, a) * 1.1)) return false;
+  a.money -= down;
+  a.flat = h.id;
+  a.loan = Math.round((price - down) * INTEREST);
+  // The seller is paid at once; the bank is one of the companies of the town.
+  const seller = w.agents.get(h.owner);
+  if (seller) seller.money += price;
+  c.till.firms += seller ? down - price : down;
+  c.realty.sales++;
+  mark(w, a, 'Propriétaire de son logement');
+  remember(w, a, 'Enfin propriétaire', 24);
+  return true;
+}
 /** What an agency takes on the sale of a flat. */
 const AGENCY = 0.05;
 /** Hands a flat back: a company buys it, and lets it until somebody wants it for good. */
 export function sellFlat(w: World, a: Agent) {
   const b = w.buildings.get(a.flat ?? 0);
+  const loan = a.loan ?? 0;
   a.flat = 0;
+  // The insurance pays the bank back, never the furniture.
+  a.loan = 0;
   if (!b || b.dead) return remember(w, a, 'A tout perdu avec son appartement', -26);
-  const paid = Math.round(flatPrice(w, b, adultsOf(w, a)) * (1 - AGENCY));
+  // The bank is served first, and takes the loss when prices have fallen.
+  const paid = Math.max(0, Math.round(flatPrice(w, b, adultsOf(w, a)) * (1 - AGENCY)) - loan);
   w.cities[b.city].till.firms -= paid;
   a.money += paid;
 }
@@ -64,8 +91,11 @@ export function repayFlats(w: World, b: Building): number {
     const a = w.agents.get(id);
     if (!a || a.flat !== b.id) continue;
     const due = flatPrice(w, b, adultsOf(w, a));
+    const owed = Math.min(due, a.loan ?? 0);
+    w.cities[b.city].till.firms += owed;
     a.flat = 0;
-    a.money += due;
+    a.loan = 0;
+    a.money += due - owed;
     sum += due;
   }
   return sum;
@@ -79,7 +109,7 @@ export const fairRent = (w: World, b: Building) =>
   (7 + w.value[w.cellOf(b)] * 0.16 + b.q * 4 + b.lv) * w.cities[b.city].realty.index;
 export const wealth = (w: World, a: Agent) => {
   const flat = a.flat ? w.buildings.get(a.flat) : undefined;
-  let v = a.money + (flat ? flatPrice(w, flat, adultsOf(w, a)) : 0);
+  let v = a.money + (flat ? flatPrice(w, flat, adultsOf(w, a)) - (a.loan ?? 0) : 0);
   for (const id of a.owns) {
     const b = w.buildings.get(id);
     if (b) v += buildingPrice(w, b);
@@ -129,6 +159,15 @@ export function payHome(w: World, c: City, a: Agent, h: Building): number {
   if (settled(w, a, h.id)) {
     spend(w, a, 5);
     a.money -= tax;
+    // As much as the rent they paid before, until the flat is really theirs: each adult puts in their share.
+    const p = a.partner ? w.agents.get(a.partner) : undefined,
+      o = a.flat === h.id ? a : p?.flat === h.id ? p : undefined;
+    if (o?.loan) {
+      const part = Math.min(o.loan, h.ask);
+      a.money -= part;
+      o.loan -= part;
+      c.till.firms += part;
+    }
     return 1;
   }
   const aid = c.policies.includes('housingAid') && classOf(w, a) < 2 ? 0.65 : 1,
@@ -212,18 +251,7 @@ export function estateDaily(w: World, c: City) {
         remember(w, a, 'Enfin propriétaire', 24);
       }
     } else if (h?.type === 'res' && h.lv > 1 && h.q > 0 && !settled(w, a) && !a.owns.length && r.chance(0.02)) {
-      // The flat one lives in, once there is enough aside to pay for it and to sleep well.
-      const price = flatPrice(w, h, adultsOf(w, a));
-      if (a.money > price + SPARE) {
-        a.money -= price;
-        a.flat = h.id;
-        const seller = w.agents.get(h.owner);
-        if (seller) seller.money += price;
-        else c.till.firms += price;
-        c.realty.sales++;
-        mark(w, a, 'Propriétaire de son logement');
-        remember(w, a, 'Enfin propriétaire', 24);
-      }
+      buyFlat(w, c, a, h);
     } else if (a.money > 14000 && a.tr.amb > 50 && a.owns.length < 6 && homes.length && r.chance(0.02)) {
       const b = r.pick(homes),
         price = buildingPrice(w, b);

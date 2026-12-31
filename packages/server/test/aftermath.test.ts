@@ -6,13 +6,14 @@ import { departures } from '../src/sim/moves.ts';
 import { type City, deserialize, serialize, type World } from '../src/sim/world.ts';
 import { run, sound } from './helpers.ts';
 
-const grown = (() => {
-  const w = createWorld(7);
+const raised = (seed: number) => {
+  const w = createWorld(seed);
   run(w, 50);
   return serialize(w);
-})();
-const town = (): { w: World; c: City } => {
-  const w = deserialize(grown),
+};
+const grown = raised(7);
+const town = (from = grown): { w: World; c: City } => {
+  const w = deserialize(from),
     c = [...w.cities].filter((q) => q.founded).sort((a, b) => b.pop - a.pop)[0];
   c.player = 999;
   c.crises = [];
@@ -101,8 +102,14 @@ describe('les décisions ont des suites', () => {
   });
 });
 describe('on quitte ce qui rend la vie impossible', () => {
+  // Two regions together: how many move for no reason depends a lot on the town.
+  const regions = [grown, raised(42)];
   const flee = (what: (w: World, i: number) => void) => {
-    const { w, c } = town(),
+    const l = regions.map((g) => fleeing(g, what));
+    return { near: l[0].near + l[1].near, far: l[0].far + l[1].far };
+  };
+  const fleeing = (from: string, what: (w: World, i: number) => void) => {
+    const { w, c } = town(from),
       was = new Map([...w.people(c.id)].map((a) => [a.id, a.home]));
     // The other half of the streets stays quiet, with rooms to let: a full town has nowhere to send anybody.
     for (const b of w.of(c.id, 'res'))

@@ -270,6 +270,8 @@ export interface Agent {
   workDay: number;
   /** Block in which they have bought the flat they live in. */
   flat?: number;
+  /** What they still owe the bank for it. */
+  loan?: number;
   /** When the dog last went out, for those who have one. */
   walk?: number;
   vote: string;
