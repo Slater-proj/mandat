@@ -36,7 +36,7 @@ Chaque ville possède un réseau 22 → 16 → 14 (606 poids). Entrées : besoin
 - `view/grade.ts` : terrassement calculé à l'affichage. Route plate en travers et régulière en long, plateforme sous chaque bâtiment, talus sur trois cases, tablier de pont séparé du fond. Le relief simulé, lui, reste en paliers.
 - `view/build.ts` : bâtiments fusionnés par îlots de 16 × 16 ; seuls les îlots touchés sont refaits.
 - `view/look.ts` : sol, eau, feuillages, puis finition (occlusion ambiante, nuages, lueurs). Le bruit est une texture précalculée.
-- `view/view.ts` : briques, tuiles, bardage et fenêtres dessinés par le shader ; passants animés par le shader.
+- `view/surface.ts` : briques, tuiles, bardage et fenêtres dessinés par le shader ; passants animés par le shader.
 - Économies : ombres une image sur trois, arbres par secteurs et simplifiés au loin, finition coupée d'office si l'appareil passe sous 24 images par seconde.
 
 ## Déplacements

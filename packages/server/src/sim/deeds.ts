@@ -169,6 +169,7 @@ function mug(w: World, c: City, a: Agent, o: Agent, i: number): Done {
   o.money -= loot;
   a.money += loot;
   call(w, c, 'assault', { i, who: o, by: a });
+  if (loot) w.say(c.id, 'crime', `Vol à l’arraché en pleine rue à ${c.name}`, { x: cx(i), y: cy(i), who: o.id });
   if (caught(w, c, a, i, held ? 0.2 : 0.06, 'vol avec violence')) return nabbed(w, a, 'Pris·e sur le fait');
   return ok(
     held ? `${w.name(o)} se débat et crie : rien pris` : `${euros(loot)} volés à ${w.name(o)}. On a pu vous voir`,
@@ -196,6 +197,16 @@ function burgle(w: World, c: City, a: Agent, b: Building, i: number): Done {
   }
   a.money += loot;
   call(w, c, 'burglary', { b, by: a, who: owner });
+  // The victim tells the papers, who never print a name before the police has one.
+  if (loot)
+    w.say(
+      c.id,
+      'crime',
+      shop
+        ? `Vol dans un commerce de ${c.name} : ${euros(loot)} disparus`
+        : `Maison cambriolée à ${c.name} : ${euros(loot)} disparus`,
+      { x: b.x, y: b.y },
+    );
   if (caught(w, c, a, i, inside ? 0.3 : 0.05, 'cambriolage')) return nabbed(w, a, 'L’alarme a sonné');
   return ok(loot ? `${euros(loot)} emportés. Mieux vaut ne pas traîner` : 'La caisse était vide');
 }

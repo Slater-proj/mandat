@@ -42,8 +42,6 @@ const RUB = 7 / METRES;
 type Do = Extract<Command, { k: 'deed' }>['do'];
 type Solid = (x: number, z: number) => boolean;
 
-/** Two cars of the same weight: what the one that comes keeps, what the other takes. A little of it is lost in the metal. */
-export const share = (v: number) => ({ kept: v * 0.42, given: v * 0.55 });
 /** Is this point under the bumpers of a car, or just ahead of them? */
 export function under(c: Pick<Car, 'x' | 'z' | 'a' | 'long' | 'wide' | 'v'>, x: number, z: number): boolean {
   const s = Math.sin(c.a),
@@ -228,14 +226,13 @@ export class Street {
       }
     const m = c.met;
     c.met = null;
-    if (m?.o.who) this.push(m.o, c, m.v);
+    if (m?.o.who) this.push(m.o, c, m.v, m.given);
   }
   /** A parked car, or one that was driving by, takes its share of the blow. */
-  private push(o: Block, c: Car, v: number) {
+  private push(o: Block, c: Car, v: number, give: number) {
     const id = o.who!,
       s = this.shoved.get(id) ?? { x: 0, z: 0, a: 0, vx: 0, vz: 0, spin: 0, rest: 0 },
       [dx, dz] = [Math.sin(c.a) * Math.sign(v), Math.cos(c.a) * Math.sign(v)],
-      give = share(Math.abs(v)).given,
       // Hit away from its middle, it turns.
       arm = (o.x - c.x) * dz - (o.z - c.z) * dx;
     s.vx = dx * give;

@@ -127,3 +127,22 @@ describe('ce que fait un habitant mené par le joueur', () => {
     expect(deed(w, p, { ...q, do: 'aid', who: o.id }).ok).toBe(false);
   });
 });
+it('un vol commis à pied reste dans la mémoire d’un témoin, et arrive dans la presse', () => {
+  const { w, c, p, a, o, b } = pair(),
+    shop = w.of(c.id, 'com').find((q) => q.road >= 0)!,
+    crowd = [...w.people(c.id)].filter((q) => q !== a && w.age(q) > 18 && !q.jail && !q.way).slice(0, 14);
+  expect(b).toBeDefined();
+  w.cover.police.fill(0);
+  shop.cash = 4000;
+  for (const q of [o, ...crowd]) {
+    w.trips.delete(q.id);
+    q.at = shop.id;
+    q.act = 'shop';
+    q.mem = [];
+  }
+  const news = w.news.length;
+  const r = deed(w, p, { k: 'deed', id: a.id, x: shop.x, y: shop.y, do: 'rob', b: shop.id });
+  expect(r.ok, r.msg).toBe(true);
+  expect(crowd.some((q) => q.mem.some((m) => /A vu un cambrioleur/.test(m.t)))).toBe(true);
+  expect(w.news.slice(news).some((n) => n.kind === 'crime' && /Vol dans un commerce/.test(n.text))).toBe(true);
+});

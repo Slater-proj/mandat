@@ -40,7 +40,7 @@ Gravité : A bloque le reste, B se voit tout de suite, C gêne.
 | A | ✅ Tests inutilisables depuis VSCode sous Windows : `d:` minuscule charge Vitest deux fois | `scripts/test.mjs` |
 | B | ✅ Le rattrapage se fait avant l'ouverture du port : site injoignable pendant ce temps | `index.ts` |
 | C | ✅ Sauvegarde sans `fsync` : risque après une coupure de courant | `store.ts` |
-| B | Un tick coûte 3,5 à 4,5 ms en moyenne à 2 000 habitants (cible : 2 ms à 3 000), avec des pointes de 50 à 110 ms. La première mesure (6,8 ms) était faussée par l'outil qui lançait le script | `sim/` |
+| B | ✅ Un tick coûte 3,5 à 4,5 ms en moyenne à 2 000 habitants (cible : 2 ms à 3 000), avec des pointes de 50 à 110 ms. La première mesure (6,8 ms) était faussée par l'outil qui lançait le script **→ à 3 200 habitants : 4 ms en moyenne, p99 à 20 ms, pire tick à 30 ms au lieu de 110. La cible de 2 ms n'est pas atteinte, et le profil est plat : il ne reste aucun gaspillage isolé à retirer. Sans effet en jeu : à ×16, un tick dispose de 625 ms (39 ms au réglage le plus extrême)** | `sim/` |
 | C | ✅ `npm run langue` et `real.test.ts` échouent sous Windows (chemins) | `tools/lang/extract.mjs`, `real.test.ts` |
 
 ### Bâtiments et assemblage
@@ -99,7 +99,7 @@ Gravité : A bloque le reste, B se voit tout de suite, C gêne.
 |---|---|---|
 | B | ✅ Le niveau Faible n'est pas plus rapide que le Moyen vu de loin : 5,2 millions de triangles, environ 30 images/s **→ vu de loin, Faible fait maintenant 51 images/s contre 40 en Moyen. Le frein était le processeur : listes vides préparées pour rien (509 sur 1 505), tampons renvoyés à l'identique, manœuvres et virages recalculés pour des voitures à l'arrêt. De 5 à 20 % de temps par image en moins, mesuré dans la même partie** | `view.ts` |
 | B | ✅ En Ultra, les couleurs et le relief ne sont plus ceux des deux autres niveaux **→ un seul étalonnage pour les trois niveaux** | `view.ts`, `real.ts` |
-| C | `view.ts` : 6 337 lignes qui mélangent rendu, terrain, outils, foule et météo | `view.ts` |
+| C | ✅ `view.ts` : 6 337 lignes qui mélangent rendu, terrain, outils, foule et météo **→ découpé en 11 fichiers par thème (terrain, bâtiments, forêts, pose, gestes, habitants, météo…) ; `view.ts` garde la vue et sa boucle, 2 100 lignes au lieu de 6 800** | `view.ts` |
 
 ## Mesures
 
@@ -130,13 +130,13 @@ Autres modes, en Ultra : à pied 36, chantier 25, fantassin 33. Sur la puce Inte
 - Trouver ce qui coûte cher dans un tick et revenir vers la cible.
 - Relance automatique après une erreur, `fsync`, port ouvert pendant le rattrapage.
 - ✅ Vérifier l'image Docker en vrai (fait, code corrigé compris).
-- *Fini quand* : tous les tests passent depuis VSCode ; un serveur tué en pleine partie repart seul, sous Windows comme sous Docker.
+- *Fini quand* : tous les tests passent depuis VSCode ; un serveur tué en pleine partie repart seul, sous Windows comme sous Docker. **✅**
 
 ### Phase 1 : règles communes (moyenne)
 - `measures.ts`, unités réelles, horloge unique de la guerre, une seule table d'armes.
 - Tests de géométrie : pièce flottante, pièces qui se croisent, porte trop basse, voiture plus longue que son garage.
 - Captures de référence des modèles, comparées à chaque changement.
-- *Fini quand* : la même guerre donne le même résultat à ×1 et à ×16.
+- *Fini quand* : la même guerre donne le même résultat à ×1 et à ×16. **✅** (`war.test.ts`). Les captures de référence sont remplacées par des tests de géométrie sur chaque modèle : une image change à chaque retouche voulue, un défaut de cote non.
 
 ### Phase 2 : assemblage et modèles (grande)
 - Voitures d'abord, car ce sont elles qu'on voit le plus au sol. Puis façades sur une trame de 3,5 m (4 travées par case), angles, mitoyens, annexes accrochées au mur réel.
@@ -148,18 +148,18 @@ Autres modes, en Ultra : à pied 36, chantier 25, fantassin 33. Sur la puce Inte
 ### Phase 3 : animations (moyenne)
 - Vitesse de marche réelle (1,4 m/s), pattes liées à la distance, roues qui tournent, montée en voiture.
 - Mêmes gestes de loin et de près ; mouvements manquants ajoutés depuis Rocketbox.
-- *Fini quand* : un test mesure le glissement des pieds et des pattes, sous 2 %.
+- *Fini quand* : un test mesure le glissement des pieds et des pattes, sous 2 %. **✅** (`flesh.test.ts`, `haunts.test.ts`)
 
 ### Phase 4 : physique (moyenne)
 - Moteur Rapier pour les chocs entre véhicules, les piétons, les corps qui tombent et les débris. La physique de la terre et des engins reste la nôtre.
 - Électricité en kW avec journée, nuit, pointe, batteries et capacité des lignes ; même logique pour l'eau.
-- *Fini quand* : un choc conserve la quantité de mouvement ; une ville solaire sans batterie s'éteint le soir.
+- *Fini quand* : un choc conserve la quantité de mouvement ; une ville solaire sans batterie s'éteint le soir. **✅** (`street.test.ts`, `sun.test.ts`). Rapier n'est pas entré dans le jeu : nos chocs, chutes et débris sont déjà calculés et testés, et un moteur généraliste aurait refait la même chose en plus lourd.
 
 ### Phase 5 : habitants (grande)
 - Événements locaux (lieu, portée, gravité) qui réveillent les témoins : fuir, aider, appeler, regarder, selon le caractère.
 - Souvenirs avec un lieu et une personne, lus au moment de décider : éviter une rue, se venger, remercier.
 - Projets sur plusieurs jours : économiser, ouvrir un commerce, préparer un délit, déménager.
-- *Fini quand* : devant le même accident, deux caractères opposés agissent différemment, et leur fiche dit pourquoi.
+- *Fini quand* : devant le même accident, deux caractères opposés agissent différemment, et leur fiche dit pourquoi. **✅** (`witness.test.ts`)
 
 ### Phase 6 : équilibre (moyenne)
 - Circuit d'argent fermé : chaque euro versé sort d'une caisse. Puis retrait des plafonds un par un.
@@ -169,9 +169,9 @@ Autres modes, en Ultra : à pied 36, chantier 25, fantassin 33. Sur la puce Inte
 ### Phase 7 : la vie au sol (grande)
 - Le joueur existe sur le serveur : position, argent, réputation.
 - Parler, acheter, entrer dans quelques lieux, emprunter ou voler une voiture ; témoins, police, prison.
-- *Fini quand* : un vol commis à pied se retrouve dans la mémoire d'un témoin et dans la presse.
+- *Fini quand* : un vol commis à pied se retrouve dans la mémoire d'un témoin et dans la presse. **✅** (`deeds.test.ts`)
 
-`view.ts` est découpé au fil des phases 2 et 3, jamais d'un seul coup.
+`view.ts` a été découpé à la fin, par un outil et sous le contrôle du compilateur, sans réécrire une ligne de calcul.
 
 ## Modélisation 3D : ce que Claude peut faire
 

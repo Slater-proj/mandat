@@ -9601,5 +9601,8 @@
   "{0} % de la grille": "{0}% of the pay scale",
   "{0} % du barème": "{0}% of the full rate",
   "Les entreprises paient avec ce que les habitants dépensent et ce qu’elles vendent dehors. Les cotisations paient les retraites ; l’État complète.": "Companies pay with what people spend and what they sell outside. Contributions pay for pensions; the State makes up the rest.",
-  "Trop de maisons autour : des immeubles d’abord, une tour ensuite": "Too many houses around: blocks of flats first, then a tower"
+  "Trop de maisons autour : des immeubles d’abord, une tour ensuite": "Too many houses around: blocks of flats first, then a tower",
+  "Vol dans un commerce de {0} : {1} disparus": "Shop theft in {0}: {1} gone",
+  "Maison cambriolée à {0} : {1} disparus": "House burgled in {0}: {1} gone",
+  "Vol à l’arraché en pleine rue à {0}": "Bag snatched in the street in {0}"
 }

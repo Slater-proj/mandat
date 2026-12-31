@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Car, type Streets } from '../src/drive/car.ts';
+import { Car, type Streets, share, weigh } from '../src/drive/car.ts';
 import { METRES } from '../src/drive/scale.ts';
-import { Street, share, under } from '../src/view/street.ts';
+import { Street, under } from '../src/view/street.ts';
 
 const flat: Streets = { y: () => 0, paved: () => true, grip: 1, solid: () => false };
 const street = (c: Car, wall = (_x: number, _z: number) => false) =>
@@ -51,8 +51,28 @@ describe('la rue autour du joueur', () => {
   });
   it('le choc ne crée pas de vitesse', () => {
     const { kept, given } = share(10);
-    expect(kept + given).toBeLessThanOrEqual(10);
+    expect(kept + given).toBeCloseTo(10);
     expect(given).toBeGreaterThan(kept);
+  });
+  it('un choc conserve la quantité de mouvement, et un bus bouge à peine', () => {
+    const car = weigh(4.2, 1.8),
+      coach = weigh(12, 2.5);
+    expect(car).toBeGreaterThan(1100);
+    expect(car).toBeLessThan(1500);
+    expect(coach / car).toBeGreaterThan(7);
+    for (const [a, b] of [
+      [car, car],
+      [car, coach],
+      [coach, car],
+    ]) {
+      const { kept, given } = share(14, a, b);
+      expect(a * kept + b * given).toBeCloseTo(a * 14, 4);
+      // Some of the energy goes into the metal, none comes from nowhere.
+      expect(a * kept ** 2 + b * given ** 2).toBeLessThan(a * 14 ** 2);
+    }
+    expect(share(14, car, coach).given).toBeLessThan(2);
+    // The lighter one is sent back.
+    expect(share(14, car, coach).kept).toBeLessThan(0);
   });
   it('seul ce qui est devant les pare-chocs est touché, du côté où l’on va', () => {
     const c = Object.assign(new Car(0, 0, 0), { v: 0.5 }),
