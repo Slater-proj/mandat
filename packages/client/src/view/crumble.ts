@@ -4,6 +4,7 @@
  */
 import * as T from 'three';
 import { GRAVITY } from '../drive/scale.ts';
+import { loose } from './snug.ts';
 
 /** How it comes down, with the same pull as everywhere else (a house in a second, a tower in four or five): charges at the foot, a digger eating it from one side, or a shell that takes out one corner. */
 export type Way = 'blast' | 'digger' | 'struck';
@@ -50,7 +51,7 @@ transformed.y = max(transformed.y, 0.012 - uGone * 0.6);`;
 
 /** Cuts triangles until no side is longer than the given length, keeping colours and windows in place. */
 export function shatter(g: T.BufferGeometry, seed: number, least = 0.16, MOST = COARSE): T.BufferGeometry {
-  const src = g.index ? g.toNonIndexed() : g,
+  const src = g.index ? loose(g) : g,
     names = ['position', 'normal', 'color', 'glow', 'win'].filter((n) => src.attributes[n]),
     sizes = names.map((n) => src.attributes[n].itemSize),
     wide = sizes.reduce((a, b) => a + b, 0),

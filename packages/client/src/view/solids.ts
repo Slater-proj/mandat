@@ -59,7 +59,9 @@ export interface Pole {
   fell: (a: number) => void;
 }
 /** How far below and above a step is only a step, in cells. */
-const STEP = 0.34 * M;
+const STEP = 0.34 * M,
+  /** Top of the steps in front of a public building. */
+  FLIGHT = 1.3 * M;
 export class Solids {
   private kept = new Map<number, { geo: unknown; from: number; hp: number; m: Mass | null }>();
   constructor(private v: View) {}
@@ -120,6 +122,14 @@ export class Solids {
     const y = this.v.yRoad(x, z),
       f = this.floor(x, z);
     return f > y && f < y + STEP ? f : y;
+  }
+  /** The same for a soldier near the player, who may have gone up the steps of a town hall. */
+  stairs(x: number, z: number) {
+    const y = this.v.yRoad(x, z),
+      eye = this.v.pilot.cam.position;
+    if (Math.hypot(x - eye.x, z - eye.z) > 9) return y;
+    const f = this.floor(x, z);
+    return f > y && f < y + FLIGHT ? f : y;
   }
   /** Roof or ground: what a helicopter lands on. */
   top(x: number, z: number) {

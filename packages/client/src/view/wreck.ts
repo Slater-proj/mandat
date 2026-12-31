@@ -9,6 +9,7 @@ import { GRAVITY } from '../drive/scale.ts';
 import { SITE, type Soil } from '../drive/soil.ts';
 import { shatter } from './crumble.ts';
 import type { Shape } from './openings.ts';
+import { SIZES } from './snug.ts';
 
 /** Most triangles in a building being torn down, and the smallest block, in cells. */
 const FINEST = 26000,
@@ -256,7 +257,7 @@ export class Wreck {
       names.forEach((n, q) => {
         // Each corner is a block of its own, that never moves.
         const a = plot.getAttribute(n === 'aC' ? 'position' : n);
-        for (let j = 0; j < sizes[q]; j++) data[q].push(a ? a.array[k * sizes[q] + j] : 0);
+        for (let j = 0; j < sizes[q]; j++) data[q].push(a ? a.getComponent(k, j) : 0);
       });
     const g = new T.BufferGeometry();
     for (const [k, n] of names.entries()) g.setAttribute(n, new T.BufferAttribute(new Float32Array(data[k]), sizes[k]));
@@ -393,10 +394,10 @@ function piece(q: Shape, level: number, low: boolean): T.BufferGeometry {
   for (const n of ['position', 'normal', 'color', 'glow', 'win']) {
     const a = q.geo.getAttribute(n);
     if (!a) continue;
-    const k = a.itemSize,
+    const k = SIZES[n],
       out = new Float32Array(l.length * k);
     l.forEach((v, i) => {
-      for (let j = 0; j < k; j++) out[i * k + j] = a.array[v * k + j];
+      for (let j = 0; j < k; j++) out[i * k + j] = a.getComponent(v, j);
     });
     g.setAttribute(n, new T.BufferAttribute(out, k));
   }

@@ -154,9 +154,9 @@ float tx = sideX ? vL.z : vL.x, pane = 0.0; vec3 inside = vec3(0.0);
   if (!slope && (mt == 1 || mt == 2)) mt = 0;
   if (flatTop && mt == 3) mt = 0;
   // Polished marble and steel, then bare rock.
-  bool sod = mt == 9, sleek = mt == 12, crag = mt == 13, straw = mt == 14; float skin = mt > 14 && !flatTop ? float(mt) : 0.0; if (mt > 14) mt = 0; if (mt == 10 || sleek || straw) mt = 0;
+  bool sod = mt == 9, sleek = mt == 12, crag = mt == 13, straw = mt == 14; float skin = mt > 14 && (!flatTop || mt == 22) ? float(mt) : 0.0; if (mt > 14) mt = 0; if (mt == 10 || sleek || straw) mt = 0;
   vec3 paint = diffuseColor.rgb; float lm = dot(paint, vec3(0.2126, 0.7152, 0.0722));
-  bool lawn = mt == 7 || sod || paint.g - max(paint.r, paint.b * 1.6) > 0.05 && flatTop;
+  bool lawn = mt == 7 || sod || skin < 0.5 && paint.g - max(paint.r, paint.b * 1.6) > 0.05 && flatTop;
   int l = crag ? 12 : lawn ? 9 : mt == 1 ? 4 : mt == 2 ? 5 : mt == 3 ? 2 : mt == 4 ? 8 : mt == 5 ? 6 : mt == 6 ? 1 : flatTop ? 7 : 3;
   // How much of the photographed colour replaces the paint of the map, and how strong its pattern is.
   float pull = crag ? 0.15 : lawn ? 0.75 : mt == 1 ? 0.55 : mt == 2 ? 0.5 : mt == 3 ? 0.6 : mt == 5 ? 0.45 : mt == 6 ? 0.65 : 0.0, amp = sleek ? 0.0 : mt == 0 && !lawn ? (vGlow > 0.02 ? 0.0 : 0.6) : 1.0;

@@ -18,12 +18,19 @@ function mark(o: Drawn, l: T.Material[]) {
   for (const m of l) s += `/${m.id}.${m.version}`;
   return s;
 }
+/** What the light of the whole scene asks of every program. */
+function air(scene: T.Scene, r: T.WebGLRenderer, to: T.WebGLRenderTarget | null) {
+  const n: Record<string, number> = {};
+  for (const o of scene.children) if ((o as T.Light).isLight && o.visible) n[o.type] = (n[o.type] ?? 0) + 1;
+  return `${Object.entries(n).sort().join()}${scene.environment ? 'e' : ''}${scene.fog ? 'f' : ''}${to ? '' : r.toneMapping}|`;
+}
 export class Warmup {
   /** Kinds of drawing already prepared, by material: the same one makes other programs for a crowd or for a single body. */
   private ready = new WeakMap<T.Material, Set<string>>();
   private sent = new Map<string, { m: T.Material; k: string; at: number }>();
   /** Last thing seen on each object, to look at it only once. */
   private last = new WeakMap<T.Object3D, string>();
+  private lit = '';
   private hidden = new Map<Drawn, { mask: number; id: string }>();
   private able: boolean;
   /** Materials being prepared, and how many have been so far. */
@@ -78,6 +85,12 @@ export class Warmup {
         o.layers.mask = q.mask;
         this.hidden.delete(o);
       }
+    // Another lamp, another sky: every material has to be prepared again.
+    const lit = air(scene, this.r, to);
+    if (lit !== this.lit) {
+      this.lit = lit;
+      this.last = new WeakMap();
+    }
     const fresh: [Drawn, T.Material[]][] = [];
     scene.traverseVisible((o) => {
       const d = o as Drawn;
@@ -96,7 +109,7 @@ export class Warmup {
     for (const [o, l] of fresh) {
       const i = o as unknown as T.InstancedMesh,
         a = o.geometry.attributes,
-        k = `${this.mode}${i.isInstancedMesh ? 1 : 0}${i.instanceColor ? 1 : 0}${o.receiveShadow ? 1 : 0}${(o as unknown as T.SkinnedMesh).isSkinnedMesh ? 1 : 0}${Object.keys(o.geometry.morphAttributes).length}${KINDS.map((q) => (a[q] ? a[q].itemSize : 0)).join('')}`;
+        k = `${this.mode}${lit}${i.isInstancedMesh ? 1 : 0}${i.instanceColor ? 1 : 0}${o.receiveShadow ? 1 : 0}${(o as unknown as T.SkinnedMesh).isSkinnedMesh ? 1 : 0}${Object.keys(o.geometry.morphAttributes).length}${KINDS.map((q) => (a[q] ? a[q].itemSize : 0)).join('')}`;
       for (const m of l) {
         const id = `${m.id} ${m.version} ${k}`;
         if (!this.ready.get(m)?.has(`${m.version} ${k}`)) {

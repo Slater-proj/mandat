@@ -33,6 +33,7 @@ import { type Level, measure } from '../drive/power.ts';
 import type { Soil } from '../drive/soil.ts';
 import { ask, cmd, notify, now, on, S, saveOpts, sky as skyNow, type Tool, toast, waking } from '../state.ts';
 import { Access } from './access.ts';
+import { Afar } from './afar.ts';
 import { along, awake, lean, mostly, phase, turning } from './almanac.ts';
 import { Alps } from './alps.ts';
 import { Altitude } from './altitude.ts';
@@ -61,6 +62,7 @@ import { body, circle, feet, folks, moveActors, rooted } from './folk.ts';
 import { FOLK, GAIT } from './gaits.ts';
 import { garrisonOf, onFoot } from './garrison.ts';
 import { isGesture } from './gestures.ts';
+import { hang } from './glints.ts';
 import { type Grove, type Planted, Sight } from './grove.ts';
 import { HandTools, TOOLS_SEEN, type Work } from './handtools.ts';
 import { climate, fall, placeTip, splash } from './heavens.ts';
@@ -99,11 +101,12 @@ import { Penstocks } from './penstock.ts';
 import { Pilot } from './pilot.ts';
 import { Planner } from './planner.ts';
 import { Plans } from './plans.ts';
-import { frameGroves, grow, sprig } from './planting.ts';
+import { faceGroves, frameGroves, grow, sprig } from './planting.ts';
 import { Plaques } from './plaques.ts';
 import { Play } from './play.ts';
 import { brink, follow, input, pan, pick, unitAt } from './pointing.ts';
 import {
+  AROUND,
   buildBuildings,
   buildChunk,
   buildRoads,
@@ -130,6 +133,7 @@ import type { Figure } from './seaside.ts';
 import { Shock } from './shock.ts';
 import { roll } from './sirens.ts';
 import { type Felled, Site } from './site.ts';
+import { size, spare } from './snug.ts';
 import { type Bulk, bulkOf, MAN, type Pole, Solids, TRACKED } from './solids.ts';
 import { Islands, Rests } from './squares.ts';
 import { Steps } from './steps.ts';
@@ -145,6 +149,7 @@ import { afar, bike, crankset, helmet, kick, moto } from './twowheels.ts';
 import { Walls } from './walls.ts';
 import { Warmup } from './warm.ts';
 import { Ways } from './ways.ts';
+import { Workshop } from './workshop.ts';
 import {
   AIR,
   CALM,
@@ -163,6 +168,7 @@ import {
   NOWHERE,
   outskirts,
   overlay,
+  type Paced,
   REACH,
   SEA,
   SLICE,
@@ -226,6 +232,8 @@ export class View {
   private tiny: T.BufferGeometry[] = [];
   speck = (i: number) => (this.tiny[i] ??= outline(this.bare[i]));
   distant = false;
+  /** The same vehicles far from somebody on the ground. */
+  afar!: Afar;
   /** Where each car was when last drawn close by, and how far it had gone. */
   covered = new Map<number, [x: number, z: number, way: number]>();
   actorIds: number[][] = [[], [], [], [], [], [], [], [], [], [], ...FLEET.slice(1).map(() => [])];
@@ -336,6 +344,7 @@ export class View {
     this.sun.shadow.normalBias = 0.02;
     this.sun.shadow.radius = 2;
     this.scene.add(this.sun, this.sun.target, this.hemi);
+    hang(this.scene);
     this.gTex = new T.DataTexture(new Uint8Array(MAP * MAP * 16), MAP * 2, MAP * 2);
     this.gTex.colorSpace = T.SRGBColorSpace;
     this.gTex.wrapS = this.gTex.wrapT = T.MirroredRepeatWrapping;
@@ -445,7 +454,7 @@ export class View {
       m.userData.hard = k > 0;
     });
     for (let i = 0; i < NC * NC; i++) {
-      const mesh = new T.Mesh(new T.BufferGeometry(), this.bMat);
+      const mesh = spare(new T.Mesh(new T.BufferGeometry(), this.bMat));
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.visible = false;
       this.scene.add(mesh);
@@ -482,6 +491,11 @@ export class View {
     this.cranks = this.inst(crankset(), A, 500);
     this.traffic = new Traffic(this.scene, V, (x, z) => this.yRoad(x, z));
     this.bare = this.actors.map((a) => a.geometry);
+    this.afar = new Afar(
+      this.scene,
+      () => this.actors,
+      (k, tier) => (tier > 1 ? this.speck(k) : this.bare[k]),
+    );
     for (const a of this.actors) a.castShadow = true;
     this.beams = this.inst(headlight(), headlightMat(), 900);
     this.beams.receiveShadow = false;
@@ -601,6 +615,7 @@ export class View {
   all() {
     for (const k in this.dirty) this.dirty[k as keyof typeof this.dirty] = true;
     this.urgent = true;
+    this.settled = false;
     for (const j of ['relief', 'roads', 'ground', 'woods']) this.errands.drop(j);
     this.sig[0] = Number.NaN;
   }
@@ -658,6 +673,11 @@ export class View {
   gated = 0;
   /** Drawings made in advance, a few milliseconds at a time. */
   drawn = new Map<string, T.BufferGeometry>();
+  /** Models asked for and not made yet, and whether those around the player stand. */
+  late = new Set<string>();
+  settled = false;
+  /** Draws buildings on the other cores. */
+  workshop = new Workshop();
   /** Material of a building that breaks: seen from inside too. */
   shell() {
     return lit({ side: T.DoubleSide });
@@ -778,10 +798,13 @@ export class View {
   /** The block of houses is drawn again a little later: until then this one shrinks to nothing. */
   hide(id: number) {
     const q = this.shape(id);
-    if (!q || q.at || q.geo.index) return;
-    const p = q.geo.getAttribute('position') as T.BufferAttribute;
-    (p.array as Float32Array).fill(-90, q.from * 9, q.to * 9);
-    p.needsUpdate = true;
+    if (!q || q.at) return;
+    const { index, userData } = q.geo;
+    if (!index) return;
+    index.array.fill(index.array[q.from * 3], q.from * 3, q.to * 3);
+    index.needsUpdate = true;
+    // The lists without the small pieces still show it.
+    if (userData.runs) userData.runs = [userData.runs[0]];
   }
   /** Every building the town still draws. */
   private *whole() {
@@ -807,13 +830,13 @@ export class View {
         ? null
         : { geo: K.mesh.geometry, from: i ? K.from[i - 1] : 0, to: K.from[i], at: null, y: K.feet[i] };
     }
-    for (const g of this.groups.values()) {
-      const i = g.ids.indexOf(id);
-      if (i < 0) continue;
+    const g = this.groups.get(this.kinds.get(id) ?? ''),
+      i = g?.ids.indexOf(id) ?? -1;
+    if (g && i >= 0) {
       const geo = g.mesh.geometry,
         // As it stands, in the picture or not.
         at = new T.Matrix4().fromArray((g.mesh.userData.grove as Grove).matrices, i * 16);
-      return { geo, from: 0, to: (geo.index ?? geo.getAttribute('position')).count / 3, at, y: at.elements[13] };
+      return { geo, from: 0, to: size(geo), at, y: at.elements[13] };
     }
     return null;
   }
@@ -1323,6 +1346,10 @@ export class View {
 
   // --- render loop ---
   jostled = 0;
+  /** When to look again for somebody who walks far from the player. */
+  later = new WeakMap<object, number>();
+  /** Where those far away were last found. */
+  paces = new WeakMap<object, Paced>();
   /** Seconds since the last picture. */
   lapse = 0;
   /** Factor for people and vehicles alike when the camera draws back, so that they stay visible and in proportion. */
@@ -1546,6 +1573,7 @@ export class View {
     this.people.hide(on);
     this.tools.hide(on);
     this.plaques.hide(on);
+    this.terraces.hide(on);
     this.traffic.hide(on);
     this.life.underground(on);
   }
@@ -1616,6 +1644,13 @@ export class View {
       for (const f of undo) f();
     };
   }
+  /** How far a place is from the middle of the picture, in cells; and a block. */
+  away(x: number, y: number) {
+    return Math.hypot(x - this.target.x, y - this.target.z);
+  }
+  private off(q: number) {
+    return this.away(((q % NC) + 0.5) * CH, (Math.floor(q / NC) + 0.5) * CH);
+  }
   /** The town is being built behind a veil. Tells how far it is, and returns false once there is something to see. */
   private arrive(ms: number): boolean {
     const D = this.dirty,
@@ -1624,10 +1659,11 @@ export class View {
         +(D.h || e.busy('relief')) * 3 +
         +(D.ground || e.busy('ground')) +
         +(D.road || e.busy('roads')) * 2 +
-        +(D.b || e.busy('models')) * 5 +
+        +(!this.settled && (D.b || e.busy('models'))) * 5 +
         +(D.tree || e.busy('woods')) * 2 +
-        (stale.size / (NC * NC)) * 4;
-    if (left < 0.001 && !e.busy()) {
+        ([...stale].filter((q) => this.off(q) < AROUND).length / (NC * NC)) * 4;
+    // Beyond what one sees first, the last houses and models come while the player looks around.
+    if (left < 0.001 && !['relief', 'ground', 'roads', 'woods'].some((j) => e.busy(j))) {
       // Everything stands: what remains is for the graphics card to learn its materials.
       if (this.manner(ms)) this.warm.step(this.scene, this.lens, this.finished ? this.finish.main : null, ms);
       if (!this.warm.pending) {
@@ -1716,7 +1752,7 @@ export class View {
       }
       if ((S.layerId === 'underground') !== this.wasUnder) this.under(!this.wasUnder);
       if (!moving())
-        for (const q of this.stale) {
+        for (const q of [...this.stale].sort((a, b) => this.off(a) - this.off(b))) {
           if (this.errands.busy('block')) break;
           this.stale.delete(q);
           if (arriving && performance.now() - cpu < SLICE) finish(buildChunk(this, q));
@@ -1775,6 +1811,7 @@ export class View {
       // On the ground, the walls of the street around: nearer than ever, so with all their edges.
       const eye = this.pilot.on ? this.pilot.cam.position : this.target;
       this.relief.frame(this.whole(), eye.x, eye.z, this.pilot.on ? STREET : this.zoom);
+      this.terraces.frame(eye.x, eye.z, this.zoom, this.pilot.on);
       this.legends.update(sec, this.look3, this.wasUnder);
       this.life.gale.update(sec, t, this.zoom, this.target);
       this.life.meteor.update(sec, t);
@@ -1834,7 +1871,10 @@ export class View {
     this.pulse(sec);
     this.paintwork();
     if (!hand && this.scenery) this.scenery.update(this.target.x, this.target.z, NOWHERE, 0, this.zoom);
-    if (hand) this.pilot.update(Math.min(0.1, Math.max(0, sec - this.drove)), sec);
+    if (hand) {
+      this.pilot.update(Math.min(0.1, Math.max(0, sec - this.drove)), sec);
+      faceGroves(this);
+    }
     this.cast.flush(sec);
     this.drove = sec;
     // On the ground, the pilot shakes the head itself, with whatever it holds.

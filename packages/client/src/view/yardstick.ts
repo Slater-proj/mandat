@@ -292,8 +292,7 @@ export const commutes = (id: number, t?: TripDTO): boolean => {
   return [t.f, t.t].some((b) => !!b && TRADE[S.buildings.get(b)?.type ?? 'res'] === garb);
 };
 export const CALM = matchMedia('(prefers-reduced-motion: reduce)');
-/** Where a plot is cut to know what bars the way of a car: hub, bumper, wing. */
-export const BUMPER = [0.05, 0.055, 0.09, 0.1] as const;
+export { BUMPER } from './walls.ts';
 export const STAND = pose();
 /** What an activity of the simulation looks like: same order as `sendCrowd` on the server. */
 /** Rank of 'clinic' in that list. */

@@ -24,19 +24,39 @@ interface Mesh {
   c: number[];
   g: number[];
 }
-/** Height of what lies under a point, among the triangles drawn from `from` on. 0: nothing there. */
-function roofAt(m: Mesh, from: number, x: number, z: number) {
-  const p = m.p;
-  let best = 0;
-  for (let i = from; i < p.length; i += 9) {
-    if (m.n[i + 1] < 0.45) continue;
-    const side = (a: number, b: number) =>
-        (p[i + b] - p[i + a]) * (z - p[i + a + 2]) - (p[i + b + 2] - p[i + a + 2]) * (x - p[i + a]),
-      [s, t, u] = [side(0, 3), side(3, 6), side(6, 0)];
-    if (!((s >= 0 && t >= 0 && u >= 0) || (s <= 0 && t <= 0 && u <= 0)) || !(s + t + u)) continue;
-    best = Math.max(best, (p[i + 1] * t + p[i + 4] * u + p[i + 7] * s) / (s + t + u));
+/** Width of a square of the roof plan, in cells. */
+const SQUARE = 0.125;
+/**
+ * Tells the height of what lies under a point, 0 where there is nothing. Hundreds of places are tried on a big roof, made
+ * of tens of thousands of triangles: these are sorted by square first, and only those over the point are looked at.
+ */
+export function roofs(m: Pick<Mesh, 'p' | 'n'>): (x: number, z: number) => number {
+  const { p, n } = m,
+    squares = new Map<number, number[]>(),
+    key = (a: number, b: number) => a * 4096 + b,
+    q = (v: number) => Math.floor(v / SQUARE);
+  for (let i = 0; i < p.length; i += 9) {
+    if (n[i + 1] < 0.45) continue;
+    const [x0, x1] = [Math.min(p[i], p[i + 3], p[i + 6]), Math.max(p[i], p[i + 3], p[i + 6])],
+      [z0, z1] = [Math.min(p[i + 2], p[i + 5], p[i + 8]), Math.max(p[i + 2], p[i + 5], p[i + 8])];
+    for (let a = q(x0); a <= q(x1); a++)
+      for (let b = q(z0); b <= q(z1); b++) {
+        const l = squares.get(key(a, b));
+        if (l) l.push(i);
+        else squares.set(key(a, b), [i]);
+      }
   }
-  return best;
+  return (x, z) => {
+    let best = 0;
+    for (const i of squares.get(key(q(x), q(z))) ?? []) {
+      const s = (p[i + 3] - p[i]) * (z - p[i + 2]) - (p[i + 5] - p[i + 2]) * (x - p[i]),
+        t = (p[i + 6] - p[i + 3]) * (z - p[i + 5]) - (p[i + 8] - p[i + 5]) * (x - p[i + 3]),
+        u = (p[i] - p[i + 6]) * (z - p[i + 8]) - (p[i + 2] - p[i + 8]) * (x - p[i + 6]);
+      if (!((s >= 0 && t >= 0 && u >= 0) || (s <= 0 && t <= 0 && u <= 0)) || !(s + t + u)) continue;
+      best = Math.max(best, (p[i + 1] * t + p[i + 4] * u + p[i + 7] * s) / (s + t + u));
+    }
+    return best;
+  };
 }
 /** Level of a place of the roof that is free and flat all over, or 0. A lift shaft or a helipad is left alone. */
 function free(at: (x: number, z: number) => number, x: number, z: number, w: number, d: number) {
@@ -73,7 +93,7 @@ function panel(k: Kit, x: number, y: number, z: number, w: number, d: number) {
 }
 /** One more floor over a flat part of the roof, set back from its edges. */
 function raise(k: Kit, n: number, i: number) {
-  const at = (x: number, z: number) => roofAt(k, 0, x, z);
+  const at = roofs(k);
   for (const [w, d] of [
     [0.44, 0.26],
     [0.3, 0.2],
@@ -147,7 +167,7 @@ export function annex(k: Kit, ext: number, gen: number, n: number) {
   }
   if (gen < SHOWS) return;
   // Panels in rows wherever the roof is free, more of them as the ages go by.
-  const at = (x: number, z: number) => roofAt(k, 0, x, z),
+  const at = roofs(k),
     [w, d] = [0.17, 0.12],
     most = Math.round((3 + gen * 2) * Math.min(3, Math.max(1, n * 0.7))),
     spots: [number, number, number][] = [];

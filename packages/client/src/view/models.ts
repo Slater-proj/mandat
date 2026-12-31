@@ -46,6 +46,59 @@ function round(g: T.BufferGeometry) {
     (g as { parameters?: { widthSegments?: number; radialSegments?: number } }).parameters ?? {};
   return g.userData.round || (/Sphere/.test(g.type) && a >= 7) || (/Cylinder|Cone|Torus/.test(g.type) && b >= 12);
 }
+/** Corners of a shape, three by triangle, and the way each one faces: smooth when it is round, flat when it has edges. */
+function facets(geo: T.BufferGeometry) {
+  const I = geo.index?.array,
+    { array: P } = geo.attributes.position,
+    N = geo.attributes.normal?.array,
+    size = (I?.length ?? P.length / 3) * 3,
+    p = new Float32Array(size),
+    n = new Float32Array(size);
+  if (I)
+    for (let i = 0, k = 0; k < size; i++) {
+      for (let j = I[i] * 3, e = j + 3; j < e; j++, k++) {
+        p[k] = P[j];
+        if (N) n[k] = N[j];
+      }
+    }
+  else {
+    p.set(P);
+    if (N) n.set(N);
+  }
+  // Tanks, domes and drums are round; everything else has edges.
+  if (!round(geo))
+    for (let i = 0; i + 8 < size; i += 9) {
+      const [ax, ay, az] = [p[i] - p[i + 3], p[i + 1] - p[i + 4], p[i + 2] - p[i + 5]],
+        [cx, cy, cz] = [p[i + 6] - p[i + 3], p[i + 7] - p[i + 4], p[i + 8] - p[i + 5]],
+        [X, Y, Z] = [cy * az - cz * ay, cz * ax - cx * az, cx * ay - cy * ax],
+        l = Math.sqrt(X * X + Y * Y + Z * Z) || 1;
+      for (let j = i; j < i + 9; j += 3) {
+        n[j] = X / l;
+        n[j + 1] = Y / l;
+        n[j + 2] = Z / l;
+      }
+    }
+  return { p, n };
+}
+/** A box of one cell, and the room to size and turn a copy of it: a big building is made of thousands. */
+const BOX = facets(new T.BoxGeometry(1, 1, 1)),
+  BOXED = { p: new Float32Array(108), n: new Float32Array(108) },
+  { fround } = Math;
+type Drum = { p: Float32Array; n: Float32Array; at: ReturnType<typeof axisOf> };
+/** Cylinders already cut: posts, pipes and lamps come by the hundred, all alike. */
+const drums = new Map<string, Drum>(),
+  DRUMS = 1500;
+function drum(top: number, foot: number, h: number, sides: number, smooth: boolean): Drum {
+  const key = `${top},${foot},${h},${sides},${smooth}`;
+  let o = drums.get(key);
+  if (!o) {
+    const g = new T.CylinderGeometry(top, foot, h, sides);
+    if (smooth) g.userData.round = true;
+    if (drums.size >= DRUMS) drums.clear();
+    drums.set(key, (o = { ...facets(g), at: round(g) ? axisOf(g) : null }));
+  }
+  return o;
+}
 /** Ground of a building open to vehicles: `mouth` is the lane from the street (x, width, how far in), bays are x, z, heading. */
 export interface Yard {
   mouth: [number, number, number] | null;
@@ -116,21 +169,51 @@ export class Kit {
     return this.seed / 2147483647;
   }
   add(geo: T.BufferGeometry, c: C, glow = 0) {
-    const q = geo.index ? geo.toNonIndexed() : geo;
-    // Tanks, domes and drums are round; everything else has edges.
-    if (!round(geo)) q.computeVertexNormals();
-    const P = q.attributes.position,
-      N = q.attributes.normal;
-    const at = this.wraps && !this.cur.some(Boolean) && round(geo) ? axisOf(q.type === geo.type ? q : geo) : null;
+    const { p, n } = facets(geo);
+    return this.lay(p, n, this.wraps && !this.cur.some(Boolean) && round(geo) ? axisOf(geo) : null, c, glow);
+  }
+  /** Lays corners already cut into triangles, moved by x, y, z. `at`: axis of a round thing, before it is moved. */
+  private lay(
+    P: ArrayLike<number>,
+    N: ArrayLike<number>,
+    at: readonly [number, number, number] | null,
+    c: C,
+    glow: number,
+    x = 0,
+    y = 0,
+    z = 0,
+  ) {
     col.set(c);
-    for (let i = 0; i < P.count; i++) {
-      this.p.push(P.getX(i), P.getY(i), P.getZ(i));
-      this.n.push(N.getX(i), N.getY(i), N.getZ(i));
-      this.c.push(col.r, col.g, col.b);
-      this.g.push(glow || -(MATS[c] ?? 0));
-      this.w.push(...(at ? around(P.getX(i) - at[0], P.getZ(i) - at[1], at[2]) : this.cur));
+    const { r, g, b } = col,
+      { p, n, c: C, g: G, w } = this,
+      m = glow || -(MATS[c] ?? 0),
+      [u, v, q] = this.cur,
+      R = at ? around(0, 0, at[2])[2] : 0;
+    for (let i = 0; i < P.length; i += 3) {
+      // Whoever looks for walls and roofs compares corners: they are rounded as the graphics card rounds them.
+      p.push(fround(P[i] + x), fround(P[i + 1] + y), fround(P[i + 2] + z));
+      n.push(N[i], N[i + 1], N[i + 2]);
+      C.push(r, g, b);
+      G.push(m);
+      if (at) w.push(P[i] - at[0], P[i + 2] - at[1], R);
+      else w.push(u, v, q);
     }
     return this;
+  }
+  /** One flat face, corners counter-clockwise when seen from outside: what stands against a wall needs no back. */
+  quad(q: readonly (readonly number[])[], c: C) {
+    const [[ax, ay, az], [bx, by, bz], , [dx, dy, dz]] = q,
+      [ux, uy, uz, vx, vy, vz] = [bx - ax, by - ay, bz - az, dx - ax, dy - ay, dz - az],
+      [X, Y, Z] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx],
+      l = Math.hypot(X, Y, Z) || 1,
+      n = [X / l, Y / l, Z / l];
+    return this.lay(
+      [...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]],
+      [...n, ...n, ...n, ...n, ...n, ...n],
+      null,
+      c,
+      0,
+    );
   }
   /** An aerial dish leaning by `lean`, with its hollow side too: seen from the front, a bare bowl would vanish. */
   dish(x: number, y: number, z: number, r: number, open: number, lean: number, c: C) {
@@ -155,24 +238,39 @@ export class Kit {
   }
   /** Standing box: x, z at the centre, y at the base. */
   box(x: number, y: number, z: number, w: number, h: number, d: number, c: C, glow = 0, ry = 0) {
-    const g = new T.BoxGeometry(w, h, d);
-    if (ry) g.rotateY(ry);
-    g.translate(x, y + h / 2, z);
-    return this.add(g, c, glow);
+    const [co, si] = ry ? [Math.cos(ry), Math.sin(ry)] : [1, 0],
+      P = BOX.p,
+      // A box turned inside out keeps its walls lit from the outside.
+      t = Math.sign(w * h * d) || 1,
+      n = BOX.n;
+    for (let i = 0; i < 108; i += 3) {
+      const [X, Z, a, e] = [
+        fround(P[i] * w),
+        fround(P[i + 2] * d),
+        n[i] * t * Math.sign(w || 1),
+        n[i + 2] * t * Math.sign(d || 1),
+      ];
+      BOXED.p[i] = X * co + Z * si;
+      BOXED.p[i + 1] = P[i + 1] * h;
+      BOXED.p[i + 2] = Z * co - X * si;
+      BOXED.n[i] = a * co + e * si;
+      BOXED.n[i + 1] = n[i + 1] * t * Math.sign(h || 1);
+      BOXED.n[i + 2] = e * co - a * si;
+    }
+    return this.lay(BOXED.p, BOXED.n, null, c, glow, x, y + h / 2, z);
   }
   cyl(x: number, y: number, z: number, r0: number, r1: number, h: number, c: C, seg = 10, glow = 0) {
     const r = Math.max(r0, r1),
       // Three or four sides, or eight wide ones, are meant. Anything else is a round thing: as many sides as its size asks.
       cut = seg < 5 || (seg < 9 && r > 0.07),
-      g = new T.CylinderGeometry(
+      o = drum(
         r1,
         r0,
         h,
         cut ? seg : Math.max(seg, r < 0.008 ? 6 : r < 0.02 ? 9 : r < 0.05 ? 14 : r < 0.15 ? 20 : 32),
+        !cut,
       );
-    if (!cut) g.userData.round = true;
-    g.translate(x, y + h / 2, z);
-    return this.add(g, c, glow);
+    return this.lay(o.p, o.n, this.wraps && !this.cur.some(Boolean) ? o.at : null, c, glow, x, y + h / 2, z);
   }
   /** A round plate facing the street: clock, seal, top of an arch. */
   disc(x: number, y: number, z: number, r: number, c: C, glow = 0) {

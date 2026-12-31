@@ -10,6 +10,7 @@ import { FINE, NODES } from '../drive/soil.ts';
 import { S } from '../state.ts';
 import { covered } from './bends.ts';
 import { BRAMBLE, CATTAIL, CRAG, FERN, GRASS, HAZEL, HEATHER, HERBS, ROCK, RUBBLE, SHRUB } from './flora.ts';
+import { headlights } from './glints.ts';
 import { type Grove, grove } from './grove.ts';
 import { bare, uni } from './look.ts';
 import { ambience, boulder, sky, vault } from './real.ts';
@@ -117,8 +118,9 @@ class Crown {
     }
   }
   solid(g: T.BufferGeometry, r: number, gr: number, b: number, tint = 0) {
+    // Rounded, not cut in facets: neighbours share their normals before each triangle gets its own corners.
+    g.computeVertexNormals();
     const q = g.index ? g.toNonIndexed() : g;
-    q.computeVertexNormals();
     const P = q.attributes.position,
       N = q.attributes.normal;
     for (let i = 0; i < P.count; i++) {
@@ -547,7 +549,7 @@ function leafMat(sheet: T.Texture, far = false) {
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        vCard = card; vN = normal; vP = (instanceMatrix * vec4(position, 1.0)).xyz;
+        vCard = card; if (card.z < 0.5) vCard.y = position.y; vN = normal; vP = (instanceMatrix * vec4(position, 1.0)).xyz;
         { vec2 foot = instanceMatrix[3].xz; float w = 0.55 + 0.45 * sin(dot(foot, uGust.xy) * 0.33 - uTime * (0.8 + uGust.z)), f = sin(uTime * 3.1 + position.x * 31.0 + position.z * 27.0 + foot.x * 3.0);
           float k = position.y * position.y / (0.22 + position.y) * (0.05 + uGust.z * 0.7) * 0.16 * (w * 1.25 + f * 0.25 * step(0.5, card.z));
           vec3 lean = transpose(mat3(instanceMatrix)) * vec3(uGust.x, 0.0, uGust.y); float q = length(instanceMatrix[1].xyz); transformed.xz += lean.xz / q * k; ${far ? 'if (distance(foot, uGrove.xy) < uGrove.z) transformed = vec3(0.0, -90.0, 0.0);' : ''} }`,
@@ -568,6 +570,12 @@ function leafMat(sheet: T.Texture, far = false) {
         if (vCard.z > 0.5 && distance(vP, cameraPosition) < 0.22 + 0.3 * fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5)) discard;
         bool sheet = vCard.z > 0.5 && vCard.z < 1.5;
         if (sheet) { vec4 l = texture2D(uSheet, vCard.xy); if (l.a < 0.42) discard; diffuseColor.rgb *= mix(l.rgb, vec3(l.g), 0.6) * 1.32; float lm = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); if (diffuseColor.g > diffuseColor.r) diffuseColor.rgb = mix(diffuseColor.rgb, lm * vec3(0.95, 1.12, 0.6), 0.25); }
+        else if (vCard.z < 0.5 && diffuseColor.r > 0.5) {
+          // Birch: a thin pale skin with short dark dashes around it, black and cracked at the foot.
+          float turn = atan(vN.x, vN.z), dash = texture2D(uNoise, vec2(turn * 0.21, vP.y * 7.0)).r * 0.65 + texture2D(uNoise, vec2(turn * 0.5, vP.y * 19.0)).g * 0.35, scar = texture2D(uNoise, vec2(turn * 0.3 + 0.37, vP.y * 1.9)).b, foot = texture2D(uNoise, vec2(turn * 1.1, vP.y * 1.6)).r;
+          diffuseColor.rgb = mix(vec3(0.47, 0.45, 0.41), vec3(0.36, 0.32, 0.27), smoothstep(0.35, 0.65, scar) * 0.5);
+          diffuseColor.rgb *= 1.0 - 0.72 * smoothstep(0.56, 0.66, dash) - 0.5 * smoothstep(0.68, 0.76, scar);
+          diffuseColor.rgb = mix(vec3(0.055, 0.047, 0.04), diffuseColor.rgb, smoothstep(0.0, 0.11, vCard.y + (foot - 0.5) * 0.12)); }
         else if (vCard.z < 0.5) { float turn = atan(vN.x, vN.z), rib = texture2D(uNoise, vec2(turn * 0.55, vP.y * 0.35)).r * 0.6 + texture2D(uNoise, vec2(turn * 1.3, vP.y * 1.1)).g * 0.4; diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.33))), diffuseColor.rgb, 0.6) * (0.25 + 1.25 * smoothstep(0.25, 0.75, rib)); }
         diffuseColor.rgb = mix(diffuseColor.rgb, uWhite, smoothstep(0.15, 0.7, uSnow) * smoothstep(0.2, 0.8, vN.y) * 0.8);`,
       )
@@ -757,7 +765,6 @@ export class Scenery {
     this.grass.receiveShadow = true;
     this.grass.visible = L.tufts > 0;
     scene.add(this.grass, this.vault);
-    this.light();
   }
   /** The ground moved. */
   relief() {
@@ -831,20 +838,13 @@ export class Scenery {
     return m;
   }
   /** The headlights of whatever the player drives. Street lamps have a map of their own, see streetlight.ts. */
-  private beam: T.SpotLight | null = null;
-  private light() {
-    if (this.level < 2) return;
-    this.beam = new T.SpotLight('#fff0d2', 0, 6, 0.55, 0.7, 1.4);
-    this.scene.add(this.beam, this.beam.target);
-  }
   shine(car: { x: number; y: number; z: number; a: number } | null, night: number) {
-    if (!this.beam) return;
-    this.beam.intensity = car ? night * 0.9 : 0;
+    headlights.intensity = car && this.level > 1 ? night * 0.9 : 0;
     if (!car) return;
     const s = Math.sin(car.a),
       c = Math.cos(car.a);
-    this.beam.position.set(car.x + s * 0.14, car.y + 0.065, car.z + c * 0.14);
-    this.beam.target.position.set(car.x + s * 1.6, car.y - 0.03, car.z + c * 1.6);
+    headlights.position.set(car.x + s * 0.14, car.y + 0.065, car.z + c * 0.14);
+    headlights.target.position.set(car.x + s * 1.6, car.y - 0.03, car.z + c * 1.6);
   }
   /** `x, z`: the eye. `foot`: what presses the grass down, and how wide.
    * `zoom`: height of the image in cells when the eye is above the map. */
@@ -976,7 +976,7 @@ export class Scenery {
     this.fell();
     uni.grove.value.set(0, 0, 0);
     this.scene.remove(this.grass, this.vault);
-    if (this.beam) this.scene.remove(this.beam, this.beam.target);
+    headlights.intensity = 0;
     this.vault.geometry.dispose();
     (this.vault.material as T.Material).dispose();
     this.scene.environment = null;

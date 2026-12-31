@@ -31,10 +31,12 @@ import { FLUES } from './estates.ts';
 import { hold } from './grove.ts';
 import { bars, opened, stands } from './kerb.ts';
 import { setGroom } from './look.ts';
-import { model, variants, type Yard } from './models.ts';
+import { make, planOf } from './make.ts';
+import { variants, type Yard } from './models.ts';
 import { halts, platforms } from './platforms.ts';
-import { inWorks, step, steps, turned, works } from './rise.ts';
+import { inWorks, step, steps, turned } from './rise.ts';
 import { readRules } from './rules.ts';
+import { snug, snugly, spare } from './snug.ts';
 import { HEAD } from './streetlight.ts';
 import { DARK, hash, MEND } from './surface.ts';
 import { landed } from './terrain.ts';
@@ -44,6 +46,8 @@ import type { View } from './view.ts';
 import { survey as surveyed } from './walls.ts';
 import { BUMPER, CH, CITY, FIRES, M1, N, NC, zoned } from './yardstick.ts';
 
+/** How far around the player a town has to stand before it is shown, in cells: more than fits in the first picture. */
+export const AROUND = 48;
 export function* buildRoads(view: View): Job {
   sweep(view);
   setGroom(S.lawn, S.wood, S.tree);
@@ -150,10 +154,7 @@ export function drawModel(view: View, k: string): T.BufferGeometry {
     view.drawn.delete(k);
     return had;
   }
-  const [t, lv, v, size, ext, gen, av, at, all] = k.split(':');
-  return all
-    ? works(t, +lv, +v, +size, +ext, +gen, +at, +all)
-    : model(t, +lv, +v, +size, +ext, +gen, (+av & 1) === 1, +av > 1);
+  return snug(make(k));
 }
 /** What has to be drawn for the first time before the buildings can be put in place. */
 export function unseen(view: View): string[] {
@@ -165,15 +166,37 @@ export function unseen(view: View): string[] {
     }
   return [...l];
 }
-/** A new building takes tens of milliseconds to draw: never within a single picture. */
+/** A new building takes tens of milliseconds to draw: on another core, or a slice at a time, never within a single picture. */
 export function* raiseAll(view: View, l: string[]): Job {
   for (const g of view.drawn.values()) g.dispose();
   view.drawn.clear();
+  // Whatever stands around the player comes first: they need not wait for the other end of the region.
+  const far = new Map<string, number>();
+  for (const b of S.buildings.values())
+    if (!zoned(b)) {
+      const k = modelOf(b);
+      far.set(k, Math.min(far.get(k) ?? 1e9, view.away(b.x, b.y)));
+    }
+  l.sort((a, b) => (far.get(a) ?? 1e9) - (far.get(b) ?? 1e9));
+  view.workshop.order(l);
+  view.late = new Set(l);
   for (const k of l) {
-    view.drawn.set(k, drawModel(view, k));
-    yield;
+    if (!view.settled && (far.get(k) ?? 1e9) > AROUND) {
+      buildBuildings(view);
+      view.settled = true;
+      yield;
+    }
+    let g = view.workshop.collect(k);
+    while (g === undefined) {
+      yield 'wait';
+      g = view.workshop.collect(k);
+    }
+    view.drawn.set(k, g ?? drawModel(view, k));
+    view.late.delete(k);
+    if (!g) yield;
   }
   buildBuildings(view);
+  view.settled = true;
 }
 export function buildBuildings(view: View) {
   view.plaques.update((b) => view.yBase(b.x, b.y, b.n), facing);
@@ -202,6 +225,8 @@ export function buildBuildings(view: View) {
     }
   for (const [k, ids] of by) {
     let g = view.groups.get(k);
+    // Still being drawn on another core.
+    if (!g && view.late.has(k)) continue;
     const all = k.split(':')[8];
     if (!g || g.mesh.instanceMatrix.count < ids.length) {
       const geo = g?.mesh.geometry ?? drawModel(view, k);
@@ -209,7 +234,7 @@ export function buildBuildings(view: View) {
         view.scene.remove(g.mesh);
         g.mesh.dispose();
       }
-      const mesh = view.inst(geo, view.bMat, Math.ceil(ids.length * 1.5) + 8);
+      const mesh = spare(view.inst(geo, view.bMat, Math.ceil(ids.length * 1.5) + 8));
       mesh.castShadow = true;
       g = { mesh, ids, shown: [] };
       view.groups.set(k, g);
@@ -220,9 +245,7 @@ export function buildBuildings(view: View) {
     const roof = g.mesh.geometry.boundingBox!.max.y * 0.92;
     const shape = g.mesh.geometry,
       yard = shape.userData.yard as Yard | undefined;
-    if (yard?.mouth)
-      yard.plan ??= () =>
-        surveyed({ geo: shape, from: 0, to: (shape.index ?? shape.attributes.position).count / 3, at: null }, BUMPER);
+    if (yard?.mouth) yard.plan ??= () => planOf(shape);
     for (const id of ids) {
       view.roofs.set(id, roof);
       if (yard) stands.ground(id, yard);
@@ -488,7 +511,7 @@ export function* buildChunk(view: View, key: number): Job {
     }
   }
   yield;
-  const shape = ids.length ? k.build() : new T.BufferGeometry();
+  const shape = ids.length ? yield* snugly(k.build()) : new T.BufferGeometry();
   if (ids.length) shape.computeBoundingSphere();
   for (const id of K.ids) if (view.home.get(id) === key) view.home.delete(id);
   for (const id of ids) if (id) view.home.set(id, key);

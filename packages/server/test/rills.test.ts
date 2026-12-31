@@ -1,4 +1,4 @@
-import { CELLS, cx, cy, idx, inMap, WATER } from '@mandat/shared';
+import { CELLS, cx, cy, idx, inMap, MAP, WATER } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { createWorld, step } from '../src/sim/engine.ts';
 import { course } from '../src/sim/geography.ts';
@@ -114,6 +114,29 @@ describe('ruisseaux', () => {
     for (const q of p.pools ?? []) for (const i of q.slice(1)) expect(w.height[i]).toBeLessThan(q[0]);
     const lakes = w.places.flatMap((o) => o.pools ?? []);
     expect(lakes.length).toBeGreaterThan(0);
+  });
+  it('un lac ne monte jamais au-dessus d’une rue : elle a ses égouts', () => {
+    const w = createWorld(11, 160, 'alps'),
+      { mid } = pick(w);
+    heap(w, mid, 5, 5);
+    rills(w);
+    const [brim, ...lake] = w.places.flatMap((o) => o.pools ?? []).sort((a, b) => b.length - a.length)[0],
+      // A street along the lowest ground of the lake, and another nearer to its edge.
+      low = lake.reduce((a, b) => (w.height[b] < w.height[a] ? b : a)),
+      high = lake.find((i) => w.height[i] === brim - 1)!;
+    w.road[high] = 1;
+    w.roads.version++;
+    rills(w);
+    const wet = () => w.places.flatMap((o) => (o.pools ?? []).flatMap(([l, ...c]) => c.map((i) => [l, i])));
+    for (const [l, i] of wet()) {
+      expect(w.road[i]).toBe(0);
+      for (const d of [1, -1, MAP, -MAP]) if (w.road[i + d]) expect(w.height[i + d]).toBeGreaterThanOrEqual(l);
+    }
+    expect(wet().some(([, i]) => i === low)).toBe(brim - 1 > w.height[low]);
+    w.road[low] = 1;
+    w.roads.version++;
+    rills(w);
+    expect(wet().some(([, i]) => i === low)).toBe(false);
   });
   it('déblayé, le ruisseau retrouve son premier lit', () => {
     const w = createWorld(11, 160, 'alps'),

@@ -38,6 +38,7 @@ import {
   undergrowth,
 } from './flora.ts';
 import { cull, grove, type Planted, sift } from './grove.ts';
+import { lost, seen } from './snug.ts';
 import { hash, SHAPES } from './surface.ts';
 import type { View } from './view.ts';
 import { HIGH, M1, mobile, SEA } from './yardstick.ts';
@@ -176,9 +177,17 @@ export function frameGroves(view: View, hand: boolean) {
           .join() + view.scenery?.sown
       : `all${view.zoom > HIGH}`;
   // Vehicles and walkers are sorted at each picture, plants when the camera has moved by a cell.
-  view.sight.walk(hand ? view.pilot.cam : null, hand ? [30, 45, 80, 140][view.scenery?.level ?? 0] : 0);
-  if (hand) view.sight.on = false;
-  else view.sight.aim(view.cam, 3 + view.zoom * 0.08);
+  view.sight.walk(hand ? view.pilot.cam : null, hand ? [30, 40, 55, 80][view.scenery?.level ?? 0] : 0);
+  const { camera, mapSize } = view.sun.shadow,
+    tall = view.r.domElement.height;
+  seen.shadow = lost((camera.right - camera.left) / mapSize.x);
+  seen.lost = hand ? null : lost(view.zoom / tall);
+  // On the ground, `faceGroves` sorts them once the pilot has moved the head.
+  if (hand) {
+    view.sight.on = false;
+    return;
+  }
+  view.sight.aim(view.cam, 3 + view.zoom * 0.08);
   if (key === view.framed) return;
   view.framed = key;
   if (view.scenery) for (const m of view.scenery.near) cull(m, view.sight);
@@ -190,6 +199,36 @@ export function frameGroves(view: View, hand: boolean) {
         cull(m, view.sight, l === view.trees && !hand && view.zoom > HIGH);
   for (const g of view.groups.values()) if (g.ids.length) g.shown = sift(g.mesh, view.sight);
   view.sight.on = was;
+}
+/** The same on the ground, from the eye of the player: half of a great town stands behind it. */
+export function faceGroves(view: View) {
+  const { cam } = view.pilot,
+    e = cam.matrixWorld.elements,
+    key = `eye${[e[12], e[13], e[14], e[8] * 12, e[9] * 12, e[10] * 12, cam.fov / 4, cam.aspect * 4].map(Math.round).join()}${view.scenery?.sown}`;
+  if (key === view.framed) return;
+  view.framed = key;
+  view.sight.face(cam);
+  if (view.scenery) for (const m of view.scenery.near) cull(m, view.sight);
+  for (const l of [view.trees, view.herbs]) for (const m of l) cull(m, view.sight);
+  // What a pixel covers a cell away: the small pieces of distant buildings are thinner than that.
+  const pixel = (2 * Math.tan((cam.fov * Math.PI) / 360)) / view.r.domElement.height,
+    { x, z } = cam.position;
+  for (const g of view.groups.values()) {
+    if (!g.ids.length) continue;
+    g.shown = sift(g.mesh, view.sight);
+    const M = g.mesh.instanceMatrix.array,
+      b = g.mesh.geometry.boundingBox!,
+      wide = Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z) * Math.SQRT2;
+    let near = 1e9;
+    for (let i = 0; i < g.mesh.count; i++) near = Math.min(near, Math.hypot(M[i * 16 + 12] - x, M[i * 16 + 14] - z));
+    g.mesh.userData.lost = lost(Math.max(0, near - wide) * pixel);
+  }
+  for (const { mesh } of view.chunks) {
+    const ball = mesh.geometry.boundingSphere;
+    if (ball)
+      mesh.userData.lost = lost(Math.max(0, Math.hypot(ball.center.x - x, ball.center.z - z) - ball.radius) * pixel);
+  }
+  view.sight.face(null);
 }
 /** Colours of the meadow this cell belongs to, if any. One eleven-cell square in four holds one. */
 export function meadow(view: View, i: number, x: number, y: number) {

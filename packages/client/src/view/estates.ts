@@ -8,6 +8,7 @@ import { type Airfield, airfieldOf, FIELD, RUNWAY, STANDS } from '@mandat/shared
 import * as T from 'three';
 import { aircraft } from './aircraft.ts';
 import { boat } from './boats.ts';
+import { CROP } from './cladding.ts';
 import * as excavator from './excavator.ts';
 import { PAINT, type Still, still, stillOf } from './fleet.ts';
 import { CRAFTS, type Layout, layoutOf, SLAB, TOWER } from './flights.ts';
@@ -419,25 +420,159 @@ export class Plot {
       this.k.box(x + w * 0.3, 0.02, z - d * 0.3, 0.2, 0.035, 0.07, '#8b98a0');
       return this;
     }
-    const [soil, top, h, gap] = (
-      [
-        ['#c9a94e', '#d8bb5e', 0.05, 0.11],
-        ['#8a6a45', '#6fa04a', 0.045, 0.15],
-        ['#94704c', '#7d5d3e', 0.018, 0.13],
-        ['#7d8f45', '#e8c640', 0.075, 0.14],
-      ] as const
-    )[kind];
-    this.flat(x, z, w - q, d - q, soil);
-    const along = w > d,
-      len = (along ? d : w) - 0.14;
-    for (let a = 0.12; a < len + 0.05; a += gap)
-      along
-        ? this.k.box(x, 0.022, z - d / 2 + a, w - 0.14, h, gap * 0.56, top)
-        : this.k.box(x - w / 2 + a, 0.022, z, gap * 0.56, h, d - 0.14, top);
+    this.flat(x, z, w - q, d - q, ['#b59a55', '#80623f', '#7d5d3e', '#7d8f45'][kind]);
+    if (kind) furrows(this.k, x, z, w - 0.14, d - 0.14, kind);
+    else sward(this.k, x, z, w - 0.14, d - 0.14);
     return this;
   }
 }
 
+/** A number of its own for each spot of a field, always the same: 0 to 1. */
+const speck = (a: number, b: number) => {
+  const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+/** Faces of a field, by colour, each corner with the way it looks: earth and plants have no edges. */
+class Growth {
+  private by = new Map<string, { p: number[]; n: number[] }>();
+  put(c: string, v: readonly P3[], n: readonly P3[]) {
+    let o = this.by.get(c);
+    if (!o) this.by.set(c, (o = { p: [], n: [] }));
+    for (const i of [0, 1, 2, 0, 2, 3]) {
+      o.p.push(...v[i]);
+      o.n.push(...n[i]);
+    }
+  }
+  lay(k: Kit) {
+    for (const [c, { p, n }] of this.by) {
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+      g.setAttribute('normal', new T.Float32BufferAttribute(n, 3));
+      g.userData.round = true;
+      k.add(g, c, -CROP);
+    }
+  }
+}
+const UP: P3 = [0, 1, 0];
+/** Ripe wheat: a carpet of ears, ragged along its edges, with the two wheel tracks of the sprayer. */
+function sward(k: Kit, x: number, z: number, w: number, d: number) {
+  const f = new Growth(),
+    long = w > d,
+    [W, D] = long ? [d, w] : [w, d],
+    [H, WHEEL] = [0.046, 0.022],
+    // Across the field: its edges, and both sides of each track.
+    lines = [-W / 2],
+    m = Math.max(4, Math.round(D / 0.11)),
+    place = (u: number, y: number, v: number): P3 => (long ? [x + v, y, z - u] : [x + u, y, z + v]),
+    look = (u: number, y: number, v: number): P3 => (long ? [v, y, -u] : [u, y, v]);
+  for (let u = -W / 2 + 0.42; u < W / 2 - 0.3; u += 0.86)
+    for (const s of [-0.075, 0.075]) lines.push(u + s - WHEEL / 2, u + s + WHEEL / 2);
+  lines.push(W / 2);
+  const wave = (i: number, j: number) => 0.02 + H * (0.9 + 0.1 * speck(i, j)),
+    at = (i: number, j: number) => {
+      const v = -D / 2 + (j * D) / m,
+        bent = Math.sin(v * 2.3 + x) * 0.012 * (i && i < lines.length - 1 ? 1 : 0);
+      return place(lines[i] + bent, wave(i, j), v);
+    },
+    low = ([a, , c]: P3): P3 => [a, 0.02, c];
+  for (let i = 0; i + 1 < lines.length; i++) {
+    // Between the two sides of a wheel track, nothing stands.
+    const track = i % 2 === 1;
+    for (let j = 0; j < m; j++) {
+      const q = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)];
+      if (!track) f.put('#d3b45a', q, [UP, UP, UP, UP]);
+      else {
+        f.put('#a98f52', q.map(low), [UP, UP, UP, UP]);
+        const [l, r] = [look(1, 0.6, 0), look(-1, 0.6, 0)];
+        f.put('#b3924a', [low(q[0]), low(q[1]), q[1], q[0]], [l, l, l, l]);
+        f.put('#b3924a', [low(q[2]), low(q[3]), q[3], q[2]], [r, r, r, r]);
+      }
+    }
+  }
+  // Stalks seen from the side, all round.
+  const last = lines.length - 1,
+    edge = (l: P3[], n: P3) => {
+      for (let i = 1; i < l.length; i++) f.put('#bb9a4c', [low(l[i - 1]), low(l[i]), l[i], l[i - 1]], [n, n, n, n]);
+    },
+    row = (j: number, turn: boolean) => {
+      for (let i = 0; i < last; i += 2) {
+        const q = [at(i, j), at(i + 1, j)];
+        edge(turn ? q.reverse() : q, look(0, 0.5, turn ? -1 : 1));
+      }
+    };
+  row(m, false);
+  row(0, true);
+  edge(
+    Array.from({ length: m + 1 }, (_, j) => at(last, m - j)),
+    look(1, 0.5, 0),
+  );
+  edge(
+    Array.from({ length: m + 1 }, (_, j) => at(0, j)),
+    look(-1, 0.5, 0),
+  );
+  f.lay(k);
+}
+/** Rows: leafy vegetables (1), ploughed earth (2), sunflowers (3). Rounded, broken, never a plank. */
+function furrows(k: Kit, x: number, z: number, w: number, d: number, kind: number) {
+  const f = new Growth(),
+    long = w > d,
+    [W, D] = long ? [d, w] : [w, d],
+    [h, gap, wide, step, l] = (
+      [
+        [0.036, 0.13, 0.044, 0.05, ['#5f9244', '#6b9b48', '#7aa851']],
+        [0.02, 0.088, 0.042, 0.16, ['#6d5036', '#76583a', '#7d5d3e']],
+        [0.08, 0.14, 0.05, 0.055, ['#587f38', '#628a3d', '#6f9444']],
+      ] as const
+    )[kind - 1],
+    rows = Math.max(1, Math.floor(W / gap)),
+    m = Math.round(D / step),
+    place = (u: number, y: number, v: number): P3 => (long ? [x + v, 0.021 + y, z - u] : [x + u, 0.021 + y, z + v]),
+    // Across a row: how far from its middle, how high, and where that side looks.
+    ARCH = [
+      [-1, 0, -0.95, 0.3],
+      [-0.62, 0.74, -0.6, 0.8],
+      [0, 1, 0, 1],
+      [0.62, 0.74, 0.6, 0.8],
+      [1, 0, 0.95, 0.3],
+    ];
+  for (let r = 0; r < rows; r++) {
+    const mid = -W / 2 + ((r + 0.5) * W) / rows,
+      ring = (j: number) => {
+        const v = -D / 2 + (j * D) / m,
+          // Each plant swells between two gaps.
+          own = 0.86 + 0.28 * speck(r, j),
+          fat = wide * own * (kind === 2 ? 1 : j % 2 ? 1.08 : 0.7),
+          y = !j || j === m ? 0 : h * (0.84 + 0.32 * speck(j, r)) * (kind === 2 ? 1 : j % 2 ? 1 : 0.6);
+        return ARCH.map(([u, t]) => place(mid + u * fat, t * y, v));
+      },
+      n = ARCH.map(([, , a, b]): P3 => (long ? [0, b, -a] : [a, b, 0]));
+    let a = ring(0);
+    for (let j = 1; j <= m; j++) {
+      const b = ring(j),
+        c = l[Math.floor(speck(r * 3, j >> 1) * 3)];
+      for (let i = 0; i < 4; i++) f.put(c, [a[i], b[i], b[i + 1], a[i + 1]], [n[i], n[i], n[i + 1], n[i + 1]]);
+      a = b;
+      // Heavy heads, all turned to the morning.
+      if (kind === 3 && j % 2 && j < m) {
+        const v = -D / 2 + ((j + speck(j, r + 2) * 0.6 - 0.3) * D) / m,
+          u = mid + (speck(r, j + 4) - 0.5) * 0.03,
+          y = h * (1 + 0.16 * speck(r + 1, j));
+        for (const [R, c, up] of [
+          [0.017, '#efc52f', 0],
+          [0.0075, '#5b3d22', 0.0015],
+        ] as const)
+          k.add(
+            new T.CircleGeometry(R, 7)
+              .rotateX(-1.1)
+              .rotateY(long ? 0.6 : 0.2)
+              .translate(...place(u, y + up, v)),
+            c,
+          );
+      }
+    }
+  }
+  f.lay(k);
+}
 /** Glazed vault along x: ribs of white steel over panes that glow at night. */
 export function vault(p: Plot, x: number, y: number, z: number, w: number, d: number) {
   const sides = 6;

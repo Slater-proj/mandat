@@ -143,6 +143,7 @@ export function moveActors(view: View, t: number, sec: number) {
     view.pilot.on ? { x: view.pilot.cam.position.x, z: view.pilot.cam.position.z } : null,
   );
   view.walls.begin();
+  view.afar.begin(view.pilot.on ? view.pilot.cam : null);
   view.contact.begin(Math.min(0.1, Math.max(0, sec - view.jostled)) * Math.max(1, Math.min(3, view.beat)));
   view.access.begin();
   view.people.cold = Math.min(1, Math.max(0, (13 - S.weather.temp) / 14));
@@ -168,7 +169,7 @@ export function moveActors(view: View, t: number, sec: number) {
     view.zoom,
     (k, id, x, z, a, pitch, lean, up) => actor(view, n, k === HGV ? 1 : k, id, x, z, a, pitch, lean, up),
     view.beat,
-    (x, z) => view.sight.has(x, view.lift, z),
+    (x, z) => view.sight.has(x, view.lift, z) && view.sight.ahead(x, z),
   );
   standing(view, n);
   view.actors.forEach((a, k) => {
@@ -186,11 +187,25 @@ export function moveActors(view: View, t: number, sec: number) {
         led.push(tr);
         continue;
       }
+      // Thousands of people walk in the region: those far from the player are looked for again a little later.
+      if ((view.later.get(tr) ?? 0) > sec) continue;
+      const followed = S.follow === tr.i || S.agent?.id === tr.i;
       // Far out of the picture: no need to know exactly where.
       const by = view.along(tr, tr.e / (tr.L || 1));
-      if (!view.sight.has(by.x, view.lift, by.z, 2.2) && S.follow !== tr.i && S.agent?.id !== tr.i) continue;
-      const p = pace(view, tr, tr.e, tr.side);
-      if (!view.sight.has(p.x, view.lift, p.z, 0.3) && S.follow !== tr.i && S.agent?.id !== tr.i) continue;
+      if (!followed) {
+        if (!view.sight.has(by.x, view.lift, by.z, 2.2)) continue;
+        const off = view.sight.beyond(by.x, by.z);
+        if (off) {
+          view.later.set(tr, sec + Math.min(1, off / 12));
+          continue;
+        }
+      }
+      const far = view.pilot.on ? view.sight.far(by.x, by.z) : 0,
+        // Two hundred metres away, a step is less than a pixel: one picture in four finds them again, each in their turn.
+        kept = far > HAZY && !followed ? view.paces.get(tr) : undefined,
+        p = kept && (view.frames + tr.i) & 3 ? kept : pace(view, tr, tr.e, tr.side, far > HAZY);
+      if (far > HAZY) view.paces.set(tr, p);
+      if (!followed && !view.sight.has(p.x, view.lift, p.z, 0.3)) continue;
       walkers.push({ id: tr.i, x: p.x, z: p.z, a: p.a, side: tr.side, tr, was: tr.side, p });
     }
   view.lapse = Math.min(0.1, Math.max(0, sec - view.jostled));
@@ -244,6 +259,7 @@ export function moveActors(view: View, t: number, sec: number) {
   (view.beams.material as T.MeshBasicMaterial).opacity = Math.max(0, uni.night.value - 0.25) * 0.75;
   view.shine = 0;
   tune(view, n);
+  view.afar.end();
   view.actors.forEach((a, k) => {
     a.count = n[k];
     a.instanceMatrix.needsUpdate = true;
@@ -269,8 +285,11 @@ export function actor(
   // Out of the picture: nothing to draw, unless it is being followed.
   if (!(view.sight.has(x, view.lift, z, 0.15) && view.sight.ahead(x, z)) && S.follow !== id && S.agent?.id !== id)
     return;
-  if (!k) ({ x, z, a } = feet(view, id, x, view.yRoad(x, z) + up, z, a));
-  else if (view.pilot.on) {
+  // From afar nobody sees who steps aside for whom.
+  if (!k) {
+    if (!view.pilot.on || view.sight.far(x, z) < HAZY * 1.5)
+      ({ x, z, a } = feet(view, id, x, view.yRoad(x, z) + up, z, a));
+  } else if (view.pilot.on) {
     const s = view.pilot.street.moved(id, x, z);
     if (s) [x, z, a] = [x + s.x, z + s.z, a + s.a];
   }
@@ -314,8 +333,9 @@ export function actor(
   view.m4.compose(view.v.set(x, y, z), view.q.setFromEuler(view.eu.set(pitch, a, lean, 'YXZ')), view.s3.setScalar(big));
   if (kicked) k = view.idle + (still ? 3 : 2);
   if (n[k] >= view.actors[k].instanceMatrix.count) return;
-  view.actors[k].setMatrixAt(n[k], view.m4);
-  if (view.close && !still) spin(view, k, n[k], id, x, z, a, big);
+  const tier = view.afar.tier(x, z, k === 3 || k === 4 || k >= view.idle);
+  if (!tier) view.actors[k].setMatrixAt(n[k], view.m4);
+  if (view.close && !still && !tier) spin(view, k, n[k], id, x, z, a, big);
   view.c.setHSL(hash(who), 0.12 + hash(who + 9) * 0.55, 0.16 + hash(who + 4) * 0.45);
   if (kicked) view.c.setHSL(hash(who), hash(who + 9) * 0.5, 0.12 + hash(who + 4) * 0.7);
   else if (k === 3 || still === 3) {
@@ -330,6 +350,10 @@ export function actor(
     );
   if (k === 2) view.c.set('#fff');
   if (ridden) rider(view, id, kicked ? 'kick' : k === 3 ? 'ride' : 'moto', x, y, z, a, pitch, lean);
+  if (tier) {
+    view.afar.put(k, tier, view.m4, view.c);
+    return;
+  }
   view.actors[k].setColorAt(n[k], view.c);
   view.actorIds[k][n[k]++] = id;
   if (id && !view.pilot.on && (S.follow === id || S.agent?.id === id)) circle(view, id, x, y, z);
@@ -577,7 +601,10 @@ export function folks(
   );
 }
 /** Place and heading of somebody on foot after `e` cells, along the pavement, from one door to the other. */
-export function pace(view: View, tr: Journey, e: number, side: number): Paced {
+/** From how far, in cells, passers-by are only followed roughly. */
+const HAZY = 14;
+/** `rough`: far away, the way of the street is the way they look. */
+export function pace(view: View, tr: Journey, e: number, side: number, rough = false): Paced {
   // Between the kerb and the plots, shoulders included: nobody walks on the garden walls.
   const way = planOf(tr),
     lane = (s: number) => s * Math.min(0.455, LINE - 0.03 + hash(tr.i) * 0.07 + side * (s < 0 ? -1 : 1)),
@@ -609,8 +636,8 @@ export function pace(view: View, tr: Journey, e: number, side: number): Paced {
   // Whoever was already outside starts from there, not from the door.
   if (last && tr.e < 0.05 && !tr.from) tr.from = { x: last.x, z: last.z, a: last.a };
   const p = at(e),
-    q = at(Math.min(tr.L, e + 0.04)),
-    o = at(Math.max(0, e - 0.04)),
+    q = rough ? p : at(Math.min(tr.L, e + 0.04)),
+    o = rough ? p : at(Math.max(0, e - 0.04)),
     far = Math.hypot(q.x - o.x, q.z - o.z),
     late = tr.from ? Math.max(0, 1 - e / 0.6) : 0,
     mid = view.along(tr, whereabouts(way, e).d / (tr.L || 1));
@@ -629,11 +656,13 @@ export function pace(view: View, tr: Journey, e: number, side: number): Paced {
 /** Drivers walk to their car before it starts, and from it to the door once it has stopped. */
 export function board(view: View, n: number[]) {
   if (view.zoom > 45) return;
+  const R = view.pilot.on ? 26 : view.zoom * 1.8 + 6;
   for (const j of S.trips.values()) {
     const u = boarding(j);
     if (u === null) continue;
-    const b = S.buildings.get((j.age < 0 ? j.f : j.t) ?? 0),
-      s = b && (j.age < 0 ? stands.where(keyOf(j.i, j.m), b.id) : j.ends?.to);
+    const b = S.buildings.get((j.age < 0 ? j.f : j.t) ?? 0);
+    if (!b || Math.abs(b.x - view.target.x) + Math.abs(b.y - view.target.z) > R) continue;
+    const s = b && (j.age < 0 ? stands.where(keyOf(j.i, j.m), b.id) : j.ends?.to);
     if (!b || !s) continue;
     const d = doorOf(b),
       out = j.age < 0 ? 0 : Math.PI;

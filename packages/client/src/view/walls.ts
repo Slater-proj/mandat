@@ -18,6 +18,9 @@ export const survey = (q: Shape, heights: readonly number[]) => blunt(slice(q, h
 /** Heights of the cuts above the plot, in cells: knee and chest. */
 const CUTS = [0.055, 0.1] as const;
 
+/** Where a plot is cut to know what bars the way of a car: hub, bumper, wing. */
+export const BUMPER = [0.05, 0.055, 0.09, 0.1] as const;
+
 export interface Cut {
   x: number;
   z: number;

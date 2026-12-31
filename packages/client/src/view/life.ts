@@ -398,7 +398,7 @@ export class Life {
     this.field = new Field(
       v.scene,
       dust,
-      (x, z) => Math.max(SEA, v.yRoad(x, z)) - 0.02,
+      (x, z) => Math.max(SEA, v.pilot.on ? v.solids.stairs(x, z) : v.yRoad(x, z)) - 0.02,
       (x, z, id) => v.around(x, z, id),
     );
     this.yards = new Yards(v.scene, mat, v);

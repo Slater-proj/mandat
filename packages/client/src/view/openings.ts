@@ -43,8 +43,8 @@ export function lifted(q: Shape, trim?: T.BufferGeometry | null): Shape {
     if (a)
       for (let i = 0; i < n; i++) {
         const v = q.from * 3 + i,
-          at = (ix ? ix.getX(v) : v) * k;
-        for (let j = 0; j < k; j++) out[i * k + j] = a.array[at + j];
+          at = ix ? ix.getX(v) : v;
+        for (let j = 0; j < k; j++) out[i * k + j] = a.getComponent(at, j);
       }
     if (b) out.set(b.array as Float32Array, n * k);
     g.setAttribute(name, new T.BufferAttribute(out, k));

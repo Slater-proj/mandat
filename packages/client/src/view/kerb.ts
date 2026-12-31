@@ -557,7 +557,7 @@ export class Kerb {
   }
   reset() {
     this.redrawn.clear();
-    for (const m of [this.berths, this.taken, this.places, this.leaving, this.indoors]) m.clear();
+    for (const m of [this.berths, this.taken, this.places, this.leaving, this.indoors, this.unsure]) m.clear();
   }
   /** Lorries (5) share the bays of cars. */
   private row = (b: number, kind: number) => b * 2 + (kind === 1 || kind === 5 ? 0 : 1);
@@ -565,6 +565,12 @@ export class Kerb {
     const r = this.row(b, kind);
     let l = this.places.get(r);
     if (!l || this.redrawn.has(r)) {
+      // The walls around are still being drawn: no need to measure them again at every picture.
+      const lately = this.unsure.get(r);
+      if (lately && performance.now() - lately.at < 400) {
+        this.vague = true;
+        return lately.l;
+      }
       const was = l,
         q = S.buildings.get(b);
       this.vague = false;
@@ -579,8 +585,12 @@ export class Kerb {
       if (!this.vague) {
         this.places.set(r, l);
         this.redrawn.delete(r);
+        this.unsure.delete(r);
         if (was) this.renew(r, was, l);
-      } else if (was) return was;
+      } else {
+        this.unsure.set(r, { l: was ?? l, at: performance.now() });
+        if (was) return was;
+      }
     }
     return l;
   }
@@ -592,6 +602,8 @@ export class Kerb {
   /** Every place of a building for such a vehicle, taken or not: for the check of view/audit.ts. */
   every = (b: number, kind: number): readonly Stand[] => this.at(b, kind).filter((p) => this.suits(b, kind, p));
   private vague = false;
+  /** Places looked for while some wall could not be seen yet, and when. */
+  private unsure = new Map<number, { l: Stand[]; at: number }>();
   /** Changes with every gate that opens, moves or goes away: lamp posts keep clear of them. */
   gates = 0;
   /** Without the places where a wall, a parapet or a sign stands in the way: from wheel to wheel, handlebar included. */

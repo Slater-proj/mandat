@@ -2,7 +2,7 @@
  * What the city breathes, drinks and hears. Smoke has a source, a wind that carries it and a sky that traps or washes it.
  * Sources are counted by city, so that a mayor knows where to act.
  */
-import { AIR_KEYS, type Air, BUILDINGS, CELLS, cx, cy, depth, GEN, HIGHWAY, idx, inMap, MAP } from '@mandat/shared';
+import { AIR_KEYS, type Air, BUILDINGS, CELLS, cx, cy, depth, GEN, HIGHWAY, idx, MAP } from '@mandat/shared';
 import { wetSky } from './fire.ts';
 import { lever } from './levers.ts';
 import { knows } from './progress.ts';
@@ -14,13 +14,41 @@ import type { City, World } from './world.ts';
 /** Citizens whose waste water one treatment plant can clean. */
 const TREATED = 500;
 
-export function paint(x: number, y: number, r: number, f: (i: number, k: number) => void) {
+/** Discs already measured, one per radius: steps from the middle, and how much is left at each. */
+const discs = new Map<number, { dx: Int8Array; dy: Int8Array; k: Float64Array }>();
+function disc(r: number) {
+  let o = discs.get(r);
+  if (o) return o;
+  const l: [number, number, number][] = [];
   for (let dy = -r; dy <= r; dy++)
     for (let dx = -r; dx <= r; dx++) {
-      if (!inMap(x + dx, y + dy)) continue;
       const d = Math.hypot(dx, dy);
-      if (d <= r) f(idx(x + dx, y + dy), 1 - d / (r + 1));
+      if (d <= r) l.push([dx, dy, 1 - d / (r + 1)]);
     }
+  o = { dx: Int8Array.from(l, (q) => q[0]), dy: Int8Array.from(l, (q) => q[1]), k: Float64Array.from(l, (q) => q[2]) };
+  discs.set(r, o);
+  return o;
+}
+/** Calls `f` on every cell of a disc, with what is left of the source there: 1 in the middle, almost nothing at the edge. */
+export function paint(x: number, y: number, r: number, f: (i: number, k: number) => void) {
+  const { dx, dy, k } = disc(r);
+  for (let n = 0; n < k.length; n++) {
+    const px = x + dx[n],
+      py = y + dy[n];
+    if (px >= 0 && py >= 0 && px < MAP && py < MAP) f(py * MAP + px, k[n]);
+  }
+}
+/** Adds the same disc straight to a map, and returns how much was laid down. The nightly maps do this a hundred thousand times. */
+export function pour(to: Float32Array, x: number, y: number, r: number, v: number, sum = 0) {
+  const { dx, dy, k } = disc(r);
+  for (let n = 0; n < k.length; n++) {
+    const px = x + dx[n],
+      py = y + dy[n];
+    if (px < 0 || py < 0 || px >= MAP || py >= MAP) continue;
+    to[py * MAP + px] += v * k[n];
+    sum += v * k[n];
+  }
+  return sum;
 }
 const noAir = (): Air => ({ traffic: 0, industry: 0, energy: 0, heating: 0, fire: 0 });
 /** How cold it is for a house, 0 to 1. */
@@ -33,15 +61,10 @@ export function airDaily(w: World) {
     sum = w.cities.map(noAir),
     cold = chill(w);
   const emit = (city: number, kind: keyof Air, x: number, y: number, r: number, v: number) => {
-    paint(x, y, r, (i, k) => {
-      E[i] += v * k;
-      if (v > 0) sum[city][kind] += v * k;
-    });
+    const all = pour(E, x, y, r, v, sum[city][kind]);
+    if (v > 0) sum[city][kind] = all;
   };
-  const hum = (x: number, y: number, r: number, v: number) =>
-    paint(x, y, r, (i, k) => {
-      N[i] += v * k;
-    });
+  const hum = (x: number, y: number, r: number, v: number) => pour(N, x, y, r, v);
   for (const b of w.buildings.values()) {
     if (b.dead) continue;
     const d = BUILDINGS[b.type],

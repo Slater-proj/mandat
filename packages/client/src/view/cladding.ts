@@ -16,6 +16,8 @@ export const SKINS: Record<Coat | 'salvage' | 'patched', number> = {
   aura: 20,
   patched: 21,
 };
+/** Standing crops, seen from above and from the side: ears, leaves, clods. Same shader, whatever way they look. */
+export const CROP = 22;
 /** `clad(skin, place on the wall, paint)`: colour there. `cladFeel`: slope of the relief, then roughness. */
 export const CLAD = `
 vec3 cladFeel = vec3(0.0, 0.0, 0.7), cladLight = vec3(0.0);
@@ -39,6 +41,15 @@ vec3 scrap(vec2 q, out float edge) {
 vec3 clad(float m, vec2 q, vec3 paint) {
   float fw = fwidth(q.x) + fwidth(q.y), edge;
   if (m < 15.5) { vec3 c = scrap(q, edge); return c * (1.0 - 0.6 * edge); }
+  if (m > 21.5) {
+    // A standing crop: thousands of heads that hide each other, riper in patches, thinner here and there.
+    float ears = texture2D(uNoise, q * 6.3).r, tips = texture2D(uNoise, q * 17.0 + 0.31).g, hair = texture2D(uNoise, q.yx * 41.0 + 0.7).r, ripe = texture2D(uNoise, q * 0.21 + 0.13).r, thin = texture2D(uNoise, q * 1.1 + 0.57).g;
+    float near = 1.0 - smoothstep(0.008, 0.05, fw), close = 1.0 - smoothstep(0.002, 0.012, fw);
+    float lit = 0.92 + (ears - 0.5) * 0.5 * mix(0.35, 1.0, near) + (tips - 0.5) * 1.1 * near + (hair - 0.5) * 0.9 * close;
+    cladFeel = vec3((ears - 0.5) * 1.3 * near, (tips - 0.5) * 1.3 * near, 0.95);
+    vec3 c = mix(paint * vec3(0.90, 0.98, 0.92), paint * vec3(1.12, 1.03, 0.86), smoothstep(0.35, 0.65, ripe));
+    return c * max(0.22, lit) * (1.0 - 0.12 * smoothstep(0.45, 0.85, thin));
+  }
   if (m > 20.5) {
     // Patches: some holes were closed with what there was, the rest is the wall as it was.
     vec2 id = floor(vec2(q.x / 0.23, q.y / 0.26)); if (ch(id + 0.5) < 0.62) { cladFeel = vec3(0.0, 0.0, 0.8); return paint * (0.82 + 0.3 * texture2D(uNoise, q * 0.35).r); }

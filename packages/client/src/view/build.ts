@@ -121,6 +121,9 @@ export class Raw {
     let best = 0;
     for (let i = from; i < p.length; i += 9) {
       if (this.n[i + 1] < 0.45) continue;
+      // Most of them are nowhere near.
+      if ((p[i] < X && p[i + 3] < X && p[i + 6] < X) || (p[i] > X && p[i + 3] > X && p[i + 6] > X)) continue;
+      if ((p[i + 2] < Z && p[i + 5] < Z && p[i + 8] < Z) || (p[i + 2] > Z && p[i + 5] > Z && p[i + 8] > Z)) continue;
       const side = (a: number, b: number) =>
           (p[i + b] - p[i + a]) * (Z - p[i + a + 2]) - (p[i + b + 2] - p[i + a + 2]) * (X - p[i + a]),
         [s, t, u] = [side(0, 3), side(3, 6), side(6, 0)];
