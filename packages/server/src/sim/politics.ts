@@ -131,10 +131,10 @@ export const isIncumbent = (c: City, k: Candidate) =>
   k.player ? c.player === k.player : !c.player && k.id === c.mayorAgent;
 
 export function autoProgram(w: World, c: City, a: Agent | null): string[] {
-  // A candidate promises what their ideas and the state of the city suggest.
+  // A candidate promises what their ideas and the state of the city suggest: to mend what is broken, or to keep what works.
   const s = Object.keys(PROMISES).map(
     (p) =>
-      [p, (a ? align(a, PROMISES[p].vec) * 0.5 : 0) + (KEPT[p](c) ? 0 : 14) + w.rng.range(0, 22)] as [string, number],
+      [p, (a ? align(a, PROMISES[p].vec) * 0.5 : 0) + (KEPT[p](c) ? 0 : 7) + w.rng.range(0, 22)] as [string, number],
   );
   return s
     .sort((x, y) => y[1] - x[1])

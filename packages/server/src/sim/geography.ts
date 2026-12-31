@@ -506,7 +506,9 @@ export function course(
             Math.max(0, f[j] - f[i]) * 14 +
             (a && b ? 1.42 : 1) * (1 + Math.max(0, f[j] - WATER) * 0.35 + bumps[j] + edge + keep(j)) +
             (a && b ? slip(i, j) : 0);
-        if (c >= cost[j]) continue;
+        // Rounded like what is stored. Otherwise the same way looks better than itself half of the time, is taken again,
+        // and the work doubles at every step: thirty seconds for one blocked stream.
+        if (Math.fround(c) >= cost[j]) continue;
         cost[j] = c;
         back[j] = i;
         (buckets[Math.floor(c)] ??= []).push(j);

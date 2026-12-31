@@ -68,11 +68,13 @@ describe('démolition à l’explosif', () => {
     const { w, c, b } = town(),
       money = c.money;
     apply(w, c, { k: 'blast', id: b.id, on: true });
+    const cost = money - c.money;
+    expect(cost).toBeGreaterThan(0);
     expect(apply(w, c, { k: 'blast', id: b.id, on: true }).ok).toBe(false);
     expect(apply(w, c, { k: 'blast', id: b.id, on: false }).ok).toBe(true);
     expect(w.sights).toHaveLength(0);
-    expect(c.money).toBeGreaterThan(money * 0.9);
-    expect(c.money).toBeLessThan(money);
+    // Most of it comes back, not all: the preparations have begun.
+    expect(money - c.money).toBeCloseTo(cost * 0.2, -1);
     apply(w, c, { k: 'blast', id: b.id, on: true });
     until(w, w.sights[0].at - TICKS_PER_HOUR);
     expect(apply(w, c, { k: 'blast', id: b.id, on: false }).ok).toBe(false);

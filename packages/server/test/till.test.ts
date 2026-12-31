@@ -1,7 +1,7 @@
 import { ADULT } from '@mandat/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { population } from '../src/sim/city.ts';
-import { BENEFIT, comfortOf, FLOOR, LOCAL, PENSION, spend } from '../src/sim/till.ts';
+import { BENEFIT, comfortOf, FLOOR, LOCAL, PENSION, profit, spend } from '../src/sim/till.ts';
 import { type City, deserialize, serialize, type World } from '../src/sim/world.ts';
 import { run, withPlayer } from './helpers.ts';
 
@@ -54,6 +54,21 @@ describe('le circuit de l’argent', () => {
       day();
     }
     expect(c.till.pay).toBeCloseTo(1.2, 1);
+  });
+  it('un gros bénéfice se partage avec les employés, un petit reste au patron', () => {
+    const { w, c } = load(),
+      [boss, ...staff] = [...w.people(c.id)].filter((a) => w.age(a) >= ADULT).slice(0, 5),
+      ids = [boss, ...staff].map((a) => a.id),
+      gain = (sum: number) => {
+        const was = [boss, ...staff].map((a) => a.money);
+        profit(w, boss, ids, sum);
+        return [boss, ...staff].map((a, i) => a.money - was[i]);
+      };
+    expect(gain(150)[0]).toBeCloseTo(150);
+    const big = gain(1000);
+    expect(big.reduce((s, v) => s + v, 0)).toBeCloseTo(1000);
+    expect(big[0]).toBeGreaterThan(big[1]);
+    expect(big[1]).toBeGreaterThan(100);
   });
   it('personne ne dépense ce qu’il n’a pas, et l’épargne finit par servir', () => {
     const { w, c } = load(),

@@ -1,6 +1,7 @@
-import { cx, cy, idx, inMap, WATER } from '@mandat/shared';
+import { CELLS, cx, cy, idx, inMap, WATER } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { createWorld, step } from '../src/sim/engine.ts';
+import { course } from '../src/sim/geography.ts';
 import { rills } from '../src/sim/rills.ts';
 import { deserialize, serialize, type World } from '../src/sim/world.ts';
 
@@ -26,6 +27,24 @@ function heap(w: World, at: number, up: number, r = 1) {
   return was;
 }
 describe('ruisseaux', () => {
+  it('l’eau trouve son chemin sans repasser mille fois au même endroit', () => {
+    // Level ground: any order of straight and slanted steps is as good, but for the last decimal.
+    const flat = new Float32Array(CELLS).fill(20);
+    let looked = 0;
+    const path = course(
+      new Float32Array(CELLS),
+      flat,
+      idx(80, 80),
+      (i) => {
+        // A few visits per cell at most. The search used to double at every step and never came back.
+        if (++looked > CELLS * 6) throw new Error('la recherche tourne en rond');
+        return cx(i) === 0;
+      },
+      () => 0,
+    );
+    expect(path.length).toBeGreaterThan(70);
+    expect(looked).toBeLessThan(CELLS * 3);
+  });
   it('une carte neuve garde ses lits tels que la nature les a creusés', () => {
     for (const kind of ['alps', 'massif', 'volcano'] as const) {
       const w = createWorld(7, 160, kind),

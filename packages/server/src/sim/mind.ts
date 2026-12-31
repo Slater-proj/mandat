@@ -947,7 +947,8 @@ export function complete(w: World, a: Agent) {
       spend(w, a, 15);
       break;
     case 'protest':
-      c.buzz -= 0.6;
+      // One voice among many: a large town has more people in the square, not a worse mayor.
+      c.buzz -= 0.6 * Math.min(1, 300 / Math.max(1, c.pop));
       n.social = clamp(n.social + 10);
       meet(w, a, 0.6);
       if (a.tr.agr > 72 && r.chance(0.02)) {

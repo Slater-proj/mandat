@@ -47,14 +47,7 @@ export async function twin(w: World, city: number, cmd: Command, alive = () => t
       for (let t = 0, last = performance.now(); t < TWIN_DAYS * TICKS_PER_DAY; t++) {
         step(q, { present: () => true });
         // Nobody watches: what a client would have been sent is thrown away.
-        q.fx = [];
-        q.newTrips = [];
-        q.freshNews = [];
-        q.dirtyCells.clear();
-        q.greened.clear();
-        q.freshDigs.clear();
-        q.dirtyBuildings.clear();
-        q.removed = [];
+        q.hush();
         if (performance.now() - last > SLICE) {
           await breath();
           if (!alive()) return { ok: false, msg: 'Simulation interrompue', gaps: [] };

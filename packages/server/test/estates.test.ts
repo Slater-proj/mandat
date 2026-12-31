@@ -90,11 +90,11 @@ describe('lotissements', () => {
     expect(q.share).toBeGreaterThan(0.2);
     expect(q.share).toBeLessThan(0.7);
     expect(q.models).toBeGreaterThan(q.all / 4);
-    // Every estate keeps one design, floors included.
-    const by = new Map<number, string>();
+    // Every estate keeps one design, floors included. Two towns may draw the same number: those are two estates.
+    const by = new Map<string, string>();
     for (const b of w.buildings.values()) {
       if (b.type !== 'res' || programme(b) < 2) continue;
-      const key = b.g * 4 + b.lv,
+      const key = `${b.city}/${b.g}/${b.lv}`,
         look = `${b.s} ${b.e} ${b.f} ${b.v} ${b.n}`;
       expect(by.get(key) ?? look).toBe(look);
       by.set(key, look);

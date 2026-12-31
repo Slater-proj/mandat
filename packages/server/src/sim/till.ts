@@ -70,6 +70,16 @@ export function spend(w: World, a: Agent, v: number) {
   if (c) sell(c, sum);
   return sum;
 }
+/** What the owner of a business keeps of a day before the profit is shared, twice a good wage, and their part of the rest. */
+const LIVING_WELL = 200,
+  OWNER = 0.35;
+/** A day of profit: past a good living, those who did the work have their share. */
+export function profit(w: World, owner: Agent, staff: number[], sum: number) {
+  const l = staff.map((id) => w.agents.get(id)).filter((a): a is Agent => !!a && a !== owner),
+    own = l.length ? Math.min(sum, LIVING_WELL + Math.max(0, sum - LIVING_WELL) * OWNER) : sum;
+  owner.money += own;
+  for (const a of l) a.money += (sum - own) / l.length;
+}
 /** Is this wage paid by a firm, or by the town and the State? */
 export const isPrivate = (w: World, a: Agent) => {
   const b = w.buildings.get(a.job);

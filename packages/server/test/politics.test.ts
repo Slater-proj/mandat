@@ -30,6 +30,22 @@ describe('vie politique', () => {
       expect(c.electionDay).toBeGreaterThan(w.day + 50);
     }
   });
+  it('un maire qui a promis de baisser les impôts le fait, tant que la caisse le permet', () => {
+    const rate = (promises: string[]) => {
+      const { w } = grown(),
+        c = w.cities.find((q) => q.founded && !q.player)!;
+      c.promises = promises;
+      c.electionDay = w.day + 90;
+      c.taxes.income = 11;
+      for (let d = 0; d < 24; d++) {
+        c.money = 20000;
+        run(w, 1);
+      }
+      return c.taxes.income;
+    };
+    expect(rate(['lowTaxes'])).toBeLessThanOrEqual(8);
+    expect(rate([])).toBeGreaterThan(8);
+  });
   it('un maire travaille à la mairie, en semaine et en journée, et rend son bureau en partant', () => {
     const { w } = grown(),
       towns = w.cities.filter((c) => c.founded && !c.player && c.mayorAgent);

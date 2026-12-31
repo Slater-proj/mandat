@@ -60,6 +60,7 @@ import { crave } from './needs.ts';
 import { missionIssue, orbitPlan } from './orbit.ts';
 import { hunted } from './parking.ts';
 import { CALM, gust } from './plants.ts';
+import { KEPT } from './politics.ts';
 import { grantFor, knows } from './progress.ts';
 import { guarded, purseOf } from './purse.ts';
 import { tend } from './ranger.ts';
@@ -276,21 +277,27 @@ export function govern(w: World, c: City, plan: Plan) {
   const n = (t: BType) => has(w, c, t) + c.projects.filter((q) => q.type === t).length,
     P = c.pop,
     hunt = hunted(w, c),
+    /** What was promised and is not there yet comes sooner than the town alone would ask for. */
+    word = (p: string) => (c.promises.includes(p) && !KEPT[p](c) ? 1.35 : 1),
     want: [BType, number][] = [
-      ['clinic', P / 260 + (P > 45 ? 0.5 : 0)],
-      ['school', c.kids / 85 + (P > 55 ? 0.5 : 0)],
+      ['clinic', (P / 260 + (P > 45 ? 0.5 : 0)) * word('healthcare')],
+      ['school', (c.kids / 85 + (P > 55 ? 0.5 : 0)) * word('schooling')],
       ['fire', P / 420 + (P > 75 ? 0.5 : 0)],
       // One more station where every street is already watched changes nothing: what is missing then is a cell.
-      ['police', P / 300 + (P > 70 ? 0.5 : 0) + ((c.cover.police ?? 0) < 90 ? c.crime / 60 : 0) + p.security / 160],
-      ['park', P / 70 + p.eco / 60],
+      [
+        'police',
+        (P / 300 + (P > 70 ? 0.5 : 0) + ((c.cover.police ?? 0) < 90 ? c.crime / 60 : 0) + p.security / 160) *
+          word('safety'),
+      ],
+      ['park', (P / 70 + p.eco / 60) * word('greenCity')],
       // The first one comes early, while there is still room before the town hall.
       ['square', P > 45 ? P / 330 + 0.6 : 0],
       ['plaza', P > 120 ? P / 900 + 0.6 : 0],
       ['garden', P > 260 ? P / 800 + 0.5 + p.eco / 250 : 0],
       ['esplanade', P > 650 ? 0.8 + P / 4000 : 0],
-      ['culture', P / 420 + (P > 110 ? 0.4 : 0)],
-      ['temple', P / 500 + (P > 90 ? 0.3 : 0) + p.tradition / 200],
-      ['bus', P / 480 + (P > 160 ? 0.3 : 0) + p.eco / 250 + (P > 220 ? c.traffic / 90 : 0)],
+      ['culture', (P / 420 + (P > 110 ? 0.4 : 0)) * word('culture')],
+      ['temple', (P / 500 + (P > 90 ? 0.3 : 0) + p.tradition / 200) * word('roots')],
+      ['bus', (P / 480 + (P > 160 ? 0.3 : 0) + p.eco / 250 + (P > 220 ? c.traffic / 90 : 0)) * word('transport')],
       // Drivers going round in circles ask for a car park, and downtown for one with floors.
       ['carpark', P > 160 && hunt.n > 6 ? n('carpark') + (n('carpark') < P / 160 ? Math.min(1.5, hunt.n / 16) : 0) : 0],
       ['garage', P > 520 && hunt.n > 25 ? n('garage') + (n('garage') < P / 500 ? Math.min(1.5, hunt.n / 45) : 0) : 0],
@@ -480,6 +487,14 @@ export function govern(w: World, c: City, plan: Plan) {
     } else if (c.money > 45000 && flow > 400) {
       t.income = Math.max(5 + Math.max(0, p.social / 40), t.income - 0.5);
       t.business = Math.max(6, t.business - 0.25);
+    }
+    // Their word on taxes holds for as long as the coffers do: homes pay for it rather than wages.
+    if (c.promises.includes('lowTaxes') && c.money > 1500) {
+      if (t.income > c.taxes.income && t.income > 8) t.income = Math.max(8, c.taxes.income);
+      else if (t.income > 8 && r.chance(0.4)) {
+        t.income = Math.max(8, t.income - 0.5);
+        t.property = Math.min(14, t.property + 0.25);
+      }
     }
     if (t.income !== c.taxes.income || t.business !== c.taxes.business) apply(w, c, { k: 'tax', ...t });
   }

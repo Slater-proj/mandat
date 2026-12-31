@@ -18,7 +18,7 @@ export const landPrice = (w: World, i: number, index = w.cities[w.owner[i] - 1]?
   Math.round((160 + w.value[i] * 16) * index);
 /** Share of a rent the owner keeps, and days of it a buyer pays for. */
 const LET = 0.62,
-  YIELD = 90;
+  YIELD = 144;
 /** Market price of a building with its land. */
 export function buildingPrice(w: World, b: Building): number {
   const i = w.cellOf(b),
@@ -76,6 +76,11 @@ export function appeal(w: World, a: Agent, b: Building): number {
     (k > 2 ? (b.lv - 1) * 9 : 0)
   );
 }
+/**
+ * What is left of a rent once somebody has to be paid to look after the place: a flat is let by its owner, a block needs
+ * a caretaker, and five of them an agency.
+ */
+export const yielding = (o: Agent, h: Building) => clamp(1.1 - o.owns.length * 0.1 - h.res.length / 100, 0.4, 1);
 /** Pays for a roof, one day and one adult. Owners only pay for upkeep and taxes. Returns the share that could be paid. */
 export function payHome(w: World, c: City, a: Agent, h: Building): number {
   const tax = c.taxes.property * 0.7;
@@ -90,9 +95,10 @@ export function payHome(w: World, c: City, a: Agent, h: Building): number {
   const due = pay + tax * 0.5,
     k = clamp((a.money - FLOOR) / due, 0, 1);
   a.money -= due * k;
-  if (o) o.money += pay * LET * k;
+  const kept = o ? LET * yielding(o, h) : 0;
+  if (o) o.money += pay * kept * k;
   // The rest looks after the walls; without an owner to be found, a company lets the place.
-  sell(c, pay * (o ? 1 - LET : 1) * k);
+  sell(c, pay * (1 - kept) * k);
   return k;
 }
 export function buy(w: World, a: Agent, b: Building, price: number) {
@@ -105,13 +111,33 @@ export function buy(w: World, a: Agent, b: Building, price: number) {
   b.owner = a.id;
   a.owns.push(b.id);
 }
+/**
+ * Share of a wage on paper that can go into a roof before nobody signs any more. Days off and taxes leave six tenths of
+ * that wage, so this is already half of what comes in.
+ */
+const BEARABLE = 0.32;
+/**
+ * How hard the rents of the town weigh: 1 when they take all that people can put into a roof. A shortage lets owners ask
+ * for more, but never for what nobody earns.
+ */
+export function strain(w: World, c: City): number {
+  let sum = 0,
+    n = 0;
+  for (const a of w.people(c.id))
+    if (w.age(a) >= ADULT && !a.jail) {
+      sum += income(w, a);
+      n++;
+    }
+  return n ? c.realty.rent / ((sum / n) * BEARABLE) : 0;
+}
 export function estateDaily(w: World, c: City) {
   const r = w.rng,
     homes = w.of(c.id, 'res').filter((b) => b.ready <= w.tick),
     cap = homes.reduce((s, b) => s + w.cap(b), 0),
     empty = cap ? homes.reduce((s, b) => s + Math.max(0, w.cap(b) - b.res.length), 0) / cap : 0.1,
     capped = c.policies.includes('rentCap');
-  c.realty.index = clamp(c.realty.index * (1 + clamp((0.12 - empty) * 0.04, -0.006, 0.006)), 0.55, 3.2);
+  const pull = clamp((0.12 - empty) * 0.04, -0.006, 0.006) - clamp((strain(w, c) - 0.9) * 0.02, 0, 0.012);
+  c.realty.index = clamp(c.realty.index * (1 + pull), 0.55, 3.2);
   let sum = 0;
   for (const b of homes) {
     const fair = fairRent(w, b),

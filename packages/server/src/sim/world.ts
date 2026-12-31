@@ -1202,6 +1202,17 @@ export class World {
   removed: number[] = [];
   freshNews: NewsDTO[] = [];
   fx: FxDTO[] = [];
+  /** Forget what was waiting to be sent: nobody is watching this world. */
+  hush() {
+    this.newTrips = [];
+    this.freshNews = [];
+    this.fx = [];
+    this.removed = [];
+    this.dirtyCells.clear();
+    this.freshDigs.clear();
+    this.greened.clear();
+    this.dirtyBuildings.clear();
+  }
   bVersion = 1;
   /** Who has something to do at a given tick: nobody else is even looked at. Rebuilt after loading. */
   private diary = new Map<number, number[]>();

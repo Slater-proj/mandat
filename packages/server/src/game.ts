@@ -291,15 +291,7 @@ export class Game {
     this.resync();
   }
   private flushIdle() {
-    const w = this.world;
-    w.newTrips = [];
-    w.dirtyCells.clear();
-    w.freshDigs.clear();
-    w.greened.clear();
-    w.dirtyBuildings.clear();
-    w.removed = [];
-    w.freshNews = [];
-    w.fx = [];
+    this.world.hush();
   }
 
   private loop = () => {

@@ -85,6 +85,7 @@ import {
   openTill,
   PENSION,
   payday,
+  profit,
   ROUGH,
   spend,
 } from './till.ts';
@@ -891,8 +892,8 @@ function business(w: World, c: City): number {
       if (b.cash > 600 * scale && o) {
         const d = (b.cash - 600 * scale) * 0.3;
         b.cash -= d;
-        // The owner is paid out of what the town spent, like everybody else.
-        o.money += d;
+        // The owner and the staff are paid out of what the town spent, like everybody else.
+        profit(w, o, b.work, d);
         c.till.firms -= d;
       } else if (b.cash > 1500 * scale) b.cash = 1500 * scale;
       if (b.cash < -900 * scale && w.day - b.born > 12) {
@@ -1560,7 +1561,8 @@ export function dailyCity(w: World, c: City) {
   // Nobody stays a hero, nor a villain, for ever: beyond a few points, habit sets in quickly.
   c.boost -= (c.boost - clamp(c.boost, -FAME, FAME)) * 0.12;
   c.buzz *= 0.9;
-  c.boost += clamp(c.buzz * 0.02, -1, 1);
+  // The square alone does not bring a mayor down: angry people protest, and that must not feed on itself.
+  c.boost += clamp(c.buzz * 0.02, -0.4, 1);
   if (w.day % 2 === 0) {
     const h = c.history;
     h.t.push(w.day);

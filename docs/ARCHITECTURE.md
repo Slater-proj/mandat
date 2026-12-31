@@ -46,7 +46,7 @@ Chaque destination possède un champ de distances calculé une fois (parcours en
 `governor.ts` regarde les mêmes indicateurs que le joueur, puis agit par `apply()`. Priorités : liaison extérieure, réseaux, équipements manquants, nouvel îlot, impôts, ordonnances selon ses convictions, marchés.
 
 ## Monde vivant (0.3)
-- `estate.ts` : chaque logement affiche un loyer qui baisse s'il reste vide et monte s'il est plein ; les ménages cherchent le meilleur logement qu'ils peuvent payer.
+- `estate.ts` : chaque logement affiche un loyer qui baisse s'il reste vide et monte s'il est plein ; les ménages cherchent le meilleur logement qu'ils peuvent payer. Même en pénurie, les loyers s'arrêtent à ce que les gens gagnent (`strain`).
 - `works.ts`, `treaties.ts` : production, stocks et accords. Un accord livre chaque jour ce que le vendeur a réellement en surplus.
 - `nature.ts`, `hazards.ts` : graines, friches, hardes, feux par case, crues et séismes.
 - `director.ts` : espace les crises après un drame et les rapproche après un long calme. Les guerres suivent la même retenue.

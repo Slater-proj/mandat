@@ -10,6 +10,9 @@ import {
   expropriation,
   fairRent,
   landPrice,
+  payHome,
+  strain,
+  yielding,
 } from '../src/sim/estate.ts';
 import { deserialize, serialize } from '../src/sim/world.ts';
 import { run, withPlayer } from './helpers.ts';
@@ -44,6 +47,39 @@ describe('marché immobilier', () => {
     estateDaily(w, c);
     expect(empty.ask).toBeLessThan(e);
     expect(full.ask).toBeGreaterThan(f);
+  });
+  it('même en pénurie, les loyers s’arrêtent à ce que les gens gagnent', () => {
+    const { w, c } = grown();
+    const homes = w.of(0, 'res').filter((b) => b.ready <= w.tick);
+    // Every home is full: owners would like to ask for more every day.
+    for (const b of homes) b.res = b.res.length >= w.cap(b) ? b.res : [...b.res, ...Array(w.cap(b)).fill(b.res[0])];
+    c.realty.index = 0.6;
+    for (let d = 0; d < 400; d++) estateDaily(w, c);
+    const dear = c.realty.index;
+    expect(dear).toBeGreaterThan(0.65);
+    expect(strain(w, c)).toBeLessThan(1.4);
+    // Better wages, dearer homes: the limit is what people earn, not a number.
+    for (const a of w.people(c.id)) a.wage *= 2;
+    for (let d = 0; d < 400; d++) estateDaily(w, c);
+    expect(c.realty.index).toBeGreaterThan(dear * 1.2);
+  });
+  it('un grand immeuble rapporte moins par logement qu’un seul appartement, et rien ne se perd', () => {
+    const { w, c } = grown(),
+      h = w.of(0, 'res').find((b) => !b.owner && b.res.length > 0)!,
+      [o, a] = [...w.people(c.id)].filter((q) => w.age(q) > 25 && !q.owns.length && !q.partner);
+    a.money = o.money = 5000;
+    c.taxes.property = 0;
+    o.owns = [h.id];
+    h.owner = o.id;
+    const all = () => o.money + a.money + c.till.firms + c.till.away,
+      was = all();
+    payHome(w, c, a, h);
+    expect(o.money).toBeGreaterThan(5000);
+    expect(all()).toBeCloseTo(was, 3);
+    const one = yielding(o, h);
+    h.res = Array(60).fill(a.id);
+    o.owns = [h.id, h.id, h.id];
+    expect(yielding(o, h)).toBeLessThan(one * 0.6);
   });
   it('vendre transfère la propriété et l’argent, sans en créer', () => {
     const { w, c } = grown();

@@ -77,7 +77,8 @@ export function collapse(w: World, b: Building, why: string, loud = true): { hur
       ? ` : ${hurt} victime${hurt > 1 ? 's' : ''}${dead ? `, dont ${dead} mort${dead > 1 ? 's' : ''}` : ''}`
       : '';
     w.say(b.city, 'city', `${BUILDINGS[b.type].name} : ${why}${toll}`, { x: b.x, y: b.y, big: true });
-    w.cities[b.city].boost -= 1.5;
+    // A flood takes fifteen houses: a village is broken, a large town mourns one of its streets.
+    w.cities[b.city].boost -= 1.5 * clamp(300 / Math.max(1, w.cities[b.city].pop), 0.2, 1);
   }
   // Struck by the sky, the water or the ground, a public building is rebuilt with the help of the whole country.
   if (NATURAL.test(why)) claim(w.cities[b.city], b);

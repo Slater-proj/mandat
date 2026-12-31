@@ -103,16 +103,16 @@ Gravité : A bloque le reste, B se voit tout de suite, C gêne.
 
 ## Mesures
 
-Quadro P1000, 1600 × 900, ville de 602 habitants, en images par seconde. Les écarts de quelques images ne sont pas significatifs.
+Mesures refaites le 31 décembre 2026, machine au calme, 1600 × 900, ville de 783 habitants dans une région de 2 000, en images par seconde. Entre parenthèses, la première mesure (29 décembre, autre ville, de 602 habitants) : les deux colonnes ne se comparent qu'en gros. Les écarts de quelques images ne sont pas significatifs.
 
-| Vue | Faible | Moyen | Ultra |
-|---|---|---|---|
-| Région (zoom 60) | 28 | 36 | 34 |
-| Ville (zoom 24) | 60 | 53 | 38 |
-| Quartier (zoom 9) | 66 | 50 | 31 |
-| Rue (zoom 5) | 60 | 59 | 34 |
+| Vue | Faible | Moyen | Ultra | Puce Intel UHD 630, Faible |
+|---|---|---|---|---|
+| Région (zoom 60) | 52 (28) | 40 (36) | 31 (34) | 14 |
+| Ville (zoom 24) | 71 (60) | 44 (53) | 31 (38) | 20 |
+| Quartier (zoom 9) | 82 (66) | 38 (50) | 24 (31) | 21 |
+| Rue (zoom 5) | 76 (60) | 56 (59) | 30 (34) | 15 |
 
-Autres modes, en Ultra : à pied 36, chantier 25, fantassin 33. Sur la puce Intel intégrée, en Faible, avec d'autres calculs en cours : de 8 à 19.
+Le niveau Faible a beaucoup gagné. Moyen et Ultra sont un peu en dessous de la première mesure ; la ville n'est pas la même et des détails ont été ajoutés depuis, la part de chacun n'a pas été mesurée. À partie égale, nos optimisations ont retiré de 5 à 24 % du temps de chaque image. Sur la Quadro, le frein est le processeur ; sur la puce Intel, ce sont les 2,5 à 4,2 millions de triangles, plus que la taille de l'image. Autres modes, en Ultra (29 décembre) : à pied 36, chantier 25, fantassin 33.
 
 ## Règles du jeu nouveau
 
@@ -143,7 +143,7 @@ Autres modes, en Ultra : à pied 36, chantier 25, fantassin 33. Sur la puce Inte
 - Règles de voisinage : hauteur et style selon le quartier et la population, pas de clone côte à côte.
 - Chargement de modèles glTF, avec versions simplifiées pour le loin.
 - Trois niveaux graphiques refaits, avec un budget de triangles chacun.
-- *Fini quand* : aucun défaut aux tests de géométrie ; 60 images/s en Faible sur une puce intégrée, 60 en Moyen et 30 en Ultra sur la Quadro P1000.
+- *Fini quand* : aucun défaut aux tests de géométrie ; 60 images/s en Faible sur une puce intégrée, 60 en Moyen et 30 en Ultra sur la Quadro P1000. **En partie.** Les tests de géométrie passent. Sur la Quadro : Faible de 52 à 82, Moyen de 38 à 56, Ultra de 24 à 31. Sur la puce Intel UHD 630 : de 14 à 21, jouable mais loin des 60 ; il faudrait diviser les triangles par quatre, donc retirer des détails visibles. Le chargement glTF n'a pas été fait : tous les modèles sont dessinés par le code.
 
 ### Phase 3 : animations (moyenne)
 - Vitesse de marche réelle (1,4 m/s), pattes liées à la distance, roues qui tournent, montée en voiture.
@@ -187,7 +187,7 @@ Autres modes, en Ultra : à pied 36, chantier 25, fantassin 33. Sur la puce Inte
 ### Ce qu'il manque
 1. **Blender**, installé officiellement. L'essai en module Python a été refusé par la protection de ce poste, et n'a pas été contourné.
 2. **Des bibliothèques libres** : Quaternius et Kenney (CC0), Poly Haven (CC0). Mixamo est possible, mais demande ton compte Adobe et interdit de redistribuer les fichiers bruts dans un dépôt public.
-3. **Playwright** dans le projet : les parcours navigateur le demandent et il n'est pas déclaré.
+3. ✅ **Playwright** est déclaré dans le projet : `npm install` suffit pour lancer les parcours navigateur (`npx playwright install chromium` si Chrome n'est pas là).
 
 ## Remarques de jeu
 
@@ -285,6 +285,8 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 67 | Pinceau de terrain lent sur un ordinateur lent | Un coup par image dessinée | ✅ calé sur le temps réel | - |
 | 68 | Voitures garées à travers une haie ou un mur (trouvé par nos contrôles) | Le chemin vers une place était vérifié pour un point, pas pour une carrosserie qui tourne ; certains murs étaient relevés sur toute la largeur d’une parcelle | ✅ chaque place est essayée sur plan avec la voiture entière, dans les deux sens : 1 à 3 parcelles en défaut sur 700 au lieu de 70. Poteaux et bornes compris, murs fantômes supprimés | 2 |
 | 69 | Ronds de pluie d’un mètre cinquante, même sur l’herbe (vu en photo) | Taille fixe, partout | ✅ quelques centimètres, sur la chaussée et l’eau seulement | 2 |
+| 70 | Le serveur gèle 30 secondes (trouvé par nos simulations de 50 ans) | Un ruisseau bouché cherchait un nouveau lit : à cause d’un arrondi, le même chemin paraissait sans cesse meilleur que lui-même et la recherche recommençait, 4,2 millions de cases au lieu de 4 163 | ✅ 30,7 s ramenées à 0,2 s sur la même sauvegarde ; un test l’empêche de revenir ; les cartes générées sont identiques sur 12 graines | - |
+| 71 | Au bout de dix ans, plus aucun maire n’est réélu et la moitié des habitants sont endettés (trouvé par nos simulations de 50 ans) | Les loyers triplaient sans regarder les salaires ; la rumeur publique n’était pas rapportée à la taille de la ville ; les maires oubliaient leurs promesses | ✅ les loyers s’arrêtent à ce que les gens gagnent, les gros bénéfices se partagent avec les employés, un maire tient sa promesse d’impôts et construit d’abord ce qu’il a promis | 6 |
 
 ## Outils : ce qui est décidé
 
