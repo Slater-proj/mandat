@@ -326,7 +326,8 @@ export class Pilot {
   private enter(run: () => string): string {
     const p = measure(mobile),
       deep = S.opts.deep ?? -1;
-    this.level = (deep >= 0 ? deep : p.level) as Level;
+    // What the card can do, and no more than what the player has asked for on the map.
+    this.level = (deep >= 0 ? deep : Math.min(p.level, S.opts.look + 1)) as Level;
     if (p.level || deep >= 0 || this.warned) return run();
     this.gate = {
       power: p,

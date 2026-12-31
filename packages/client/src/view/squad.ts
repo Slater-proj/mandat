@@ -178,12 +178,14 @@ export function drill(
       } else if (w.state === 'down') [X, Z] = [w.x, w.z];
       else m.mate = null;
     }
-    // His place is inside a wall: closer to the others.
-    if (solid && !w)
-      for (let k = 0; k < 4 && solid(X, Z); k++) {
-        X += (q.x - X) * 0.34;
-        Z += (q.z - Z) * 0.34;
+    // His place is inside a wall: closer to the others. Around their own lorry, further out instead.
+    if (solid && !w) {
+      const out = solid(q.x, q.z) ? -0.3 : 0.34;
+      for (let k = 0; k < 5 && solid(X, Z); k++) {
+        X += (q.x - X) * out;
+        Z += (q.z - Z) * out;
       }
+    }
     const dx = X - m.x,
       dz = Z - m.z,
       d = Math.hypot(dx, dz),

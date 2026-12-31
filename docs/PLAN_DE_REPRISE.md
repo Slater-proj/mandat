@@ -164,7 +164,7 @@ Le niveau Faible a beaucoup gagné. Moyen et Ultra sont un peu en dessous de la 
 ### Phase 6 : équilibre (moyenne)
 - Circuit d'argent fermé : chaque euro versé sort d'une caisse. Puis retrait des plafonds un par un.
 - Logement et emploi limitent la population avant le plafond technique.
-- *Fini quand* : sur trois graines et 50 ans, Gini entre 0,25 et 0,50, moins de 12 % de logements vides, un maire battu sur trois.
+- *Fini quand* : sur trois graines et 50 ans, Gini entre 0,25 et 0,50, moins de 12 % de logements vides, un maire battu sur trois. **◐** Sur 50 ans : un maire battu sur trois ✅ ; Gini de 0,45 à 0,57 ; de 4 à 22 % de logements vides, le plus haut quand la région touche son plafond de 20 000 habitants. Mesures d’avant le crédit immobilier.
 
 ### Phase 7 : la vie au sol (grande)
 - Le joueur existe sur le serveur : position, argent, réputation.
@@ -288,6 +288,22 @@ Notées le 29 décembre 2026. Chaque cause a été cherchée dans le code, et so
 | 70 | Le serveur gèle 30 secondes (trouvé par nos simulations de 50 ans) | Un ruisseau bouché cherchait un nouveau lit : à cause d’un arrondi, le même chemin paraissait sans cesse meilleur que lui-même et la recherche recommençait, 4,2 millions de cases au lieu de 4 163 | ✅ 30,7 s ramenées à 0,2 s sur la même sauvegarde ; un test l’empêche de revenir ; les cartes générées sont identiques sur 12 graines | - |
 | 71 | Au bout de dix ans, plus aucun maire n’est réélu et la moitié des habitants sont endettés (trouvé par nos simulations de 50 ans) | Les loyers triplaient sans regarder les salaires ; la rumeur publique n’était pas rapportée à la taille de la ville ; les maires oubliaient leurs promesses | ✅ les loyers s’arrêtent à ce que les gens gagnent, les gros bénéfices se partagent avec les employés, un maire tient sa promesse d’impôts et construit d’abord ce qu’il a promis | 6 |
 | 72 | Le serveur gèle jusqu’à 52 secondes dans une grande région (trouvé par nos simulations de 50 ans) | Une ligne de train pour chaque paire de gares : 193 lignes pour 17 gares, à placer toutes dans le même horaire | ✅ un vrai réseau : chaque gare reliée à ses voisines, une ligne directe par paire de villes, une sortie par ville ; 27 lignes, horaire calculé en 0,3 s | - |
+| 73 | Une région de trente ans ne finissait jamais de se charger (trouvé par nos essais) | Quatre gigaoctets de dessins et six millions de triangles de murs de soutènement | ✅ dessins faits sur les autres cœurs et compactés (`view/workshop.ts`, `view/snug.ts`) : 17,5 s |
+| 74 | Le jeu se figeait 25 s en descendant dans la rue, 7 s à chaque chantier de voirie (trouvé par nos essais) | Les passants de toute la région calculés à chaque image, les rues redessinées en une fois | ✅ seuls ceux qu’on peut voir ; rues refaites par morceaux |
+| 75 | La guerre arrêtait le serveur (trouvé par nos essais) | Les batailles imaginées coûtaient 760 ms toutes les 18 s ; le rattrapage au démarrage durait 143 s | ✅ environ 80 ms ; rattrapage de 35 à 45 s, jamais plus de 3 minutes |
+| 76 | La carte d’une ville de 20 000 habitants saccadait (8 à 13 images par seconde) (trouvé par nos essais) | Tout le monde était calculé et dessiné à chaque image | ✅ 24 à 30 en Faible, environ 20 en Ultra, sur une Quadro P1000 |
+| 77 | Des rues à 948 % de leur capacité (trouvé par nos essais) | La capacité d’une rue ne tenait pas compte de l’étalement des horaires d’une grande ville | ✅ capacité liée à la population ; certaines avenues restent saturées et demandent une vraie décision |
+| 78 | Façades léopard, roses ou en camouflage (trouvé par nos essais) | Un mur végétal teinté par la couleur de l’époque, à taches jaunes et bords nets, posé jusque sur les cheminées | ✅ jardins verticaux en rubans, entre des bandes de mur clair ; jamais sur un conduit |
+| 79 | Maison ou annexe dans la piscine, gens debout sur l’eau, eau grise comme du béton (trouvé par nos essais) | La piscine n’était qu’un dessin au sol | ✅ un vrai creux : on marche autour, les soldats y pataugent ; eau avec reflets et fond visible |
+| 80 | Centrale à charbon, plateforme pétrolière et station d’épuration grossières (trouvé par nos essais) | Modèles anciens | ✅ refaites au niveau des autres |
+| 81 | Pieds enfoncés de 8 à 28 cm, troncs de bouleau métalliques (trouvé par nos essais) | Sol lu sans les marches ; matière réservée au métal | ✅ corrigé |
+| 82 | Vu de haut, une personne traversait un véhicule garé ou l’angle d’un mur (trouvé par nos essais) | Une optimisation récente la faisait avancer sans regarder | ✅ elle vérifie toujours la place ; parcours `solide` réussi trois fois de suite |
+| 83 | Trois chars ou quinze soldats au même endroit dans une caserne (trouvé par nos essais) | La place venait du numéro de l’unité, à huit près | ✅ une place chacun (`berths.test.ts`) |
+| 84 | Un hélicoptère posé sur une statue ou dans un immeuble, des sapeurs dans leur camion (trouvé par nos essais) | Rien ne regardait ce qu’il y avait dessous | ✅ il reste en vol au-dessus des toits et des statues ; les sapeurs se tiennent autour du camion |
+| 85 | Une décision sans urgence cachait la tornade (trouvé par nos essais) | Toute décision s’ouvrait au milieu de l’écran | ✅ pendant une catastrophe, elle attend sous forme de pastille |
+| 86 | À pied, Faible, Moyen et Ultra donnaient la même image (trouvé par nos essais) | Seule la carte graphique était regardée | ✅ le choix du joueur fixe un maximum. ◐ Vitesse : 20 à 26 images par seconde en guerre dans une ville de 10 000 habitants, et une dizaine de secondes saccadées au début |
+| 87 | Presque personne n’était propriétaire (trouvé par nos essais) | Il fallait payer comptant une maison entière | ✅ achat de son appartement, à crédit si l’on travaille ; revente, héritage, indemnité. De 5–8 % à 12–19 % de propriétaires en huit ans |
+| 88 | Revoir l’histoire de sa ville (idée) (trouvé par nos essais) | Rien ne le permettait | ✅ film de la ville qui grandit, dans les chroniques |
 
 ## Outils : ce qui est décidé
 

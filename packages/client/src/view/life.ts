@@ -1417,8 +1417,14 @@ export class Life {
       }
       const sea = u.k === 'ship' || u.k === 'sub',
         fly = u.k === 'air' && dx * dx + dz * dz > 0.02;
-      if (u.k === 'air') u.up += ((fly ? 5.2 : 0) - u.up) * 0.05;
-      if (u.k === 'heli') u.up += ((pn - u.go < 5000 ? 1.25 : 0) - u.up) * 0.04;
+      // Nobody flies through a tower, nor lands on a roof: over the houses a helicopter hovers.
+      const wing = u.k === 'air' || u.k === 'heli',
+        roof =
+          wing && !this.v.landing(x, z)
+            ? Math.max(this.v.clearance(x, z), this.v.clearance(x + dx * 3, z + dz * 3))
+            : 0;
+      if (u.k === 'air') u.up += ((fly ? Math.max(5.2, roof) : 0) - u.up) * 0.05;
+      if (u.k === 'heli') u.up += (Math.max(pn - u.go < 5000 ? 1.25 : 0, roof) - u.up) * (roof > u.up ? 0.12 : 0.04);
       const y = sea
         ? SEA + (u.k === 'sub' ? -0.07 : 0.0) + Math.sin(sec * 1.4 + u.i) * 0.012
         : Math.max(this.v.yAt(x, z), SEA + 0.02) +

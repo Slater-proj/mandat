@@ -70,13 +70,16 @@ vec3 clad(float m, vec2 q, vec3 paint) {
     return mix(mix(cell, vec3(0.26, 0.30, 0.36), wire * 0.2), vec3(0.20, 0.23, 0.26), frame);
   }
   if (m < 18.5) {
-    // A hanging garden: three plants in drifts, leaf over leaf, and the troughs they grow in.
+    // Hanging gardens: ribbons of plants from the ground to the roof, held in steel frames, and the wall in between.
+    float bed = q.x / 0.58, sown = step(ch(vec2(floor(bed), 5.0)), 0.6), rail = seam(bed, 0.012, fw / 0.58);
+    if (sown < 0.5) { cladFeel = vec3(0.0, 0.0, 0.85); return mix(vec3(0.47, 0.45, 0.40) * (0.86 + 0.28 * texture2D(uNoise, q * 0.42).r), vec3(0.2), rail) * (1.0 - 0.3 * seam(q.y / 0.205, 0.012, fw / 0.205)); }
+    // Three plants in drifts that melt into each other, leaf over leaf, and the troughs they grow in.
     float drift3 = texture2D(uNoise, q * vec2(0.85, 0.6) + 0.2).r * 0.75 + texture2D(uNoise, q * 3.1).g * 0.25, clump = texture2D(uNoise, q * 2.6 + 0.7).r, leaf = texture2D(uNoise, q * 7.5).r, fine = texture2D(uNoise, q * 19.0 + 0.4).g, near = 1.0 - smoothstep(0.006, 0.03, fw);
-    vec3 a = paint, b = paint * vec3(0.62, 0.80, 0.70), c = paint * vec3(1.75, 1.35, 0.80), plant = mix(mix(a, b, smoothstep(0.42, 0.50, drift3)), c, smoothstep(0.58, 0.64, drift3));
+    vec3 a = paint, b = paint * vec3(0.80, 0.98, 0.84), c = paint * vec3(1.22, 1.24, 0.86), plant = 1.35 * mix(mix(a, b, smoothstep(0.34, 0.52, drift3)), c, smoothstep(0.50, 0.70, drift3));
     float bloom = step(0.80, fine) * step(0.60, drift3) * near, pot = seam(q.y / 0.205 + 0.04, 0.03, fw / 0.205);
     cladFeel = vec3((leaf - 0.5) * 1.6 * near, (fine - 0.5) * 1.6 * near, 0.92);
     plant *= smoothstep(0.18, 0.62, clump) * 0.55 + 0.30 + leaf * 0.55 + (fine - 0.5) * 0.75 * near; plant = mix(plant, ch(floor(q * 3.0)) > 0.5 ? vec3(0.55, 0.16, 0.30) : vec3(0.62, 0.52, 0.18), bloom * 0.8);
-    return mix(plant, vec3(0.10, 0.085, 0.07), pot * 0.7);
+    return mix(mix(plant, vec3(0.10, 0.085, 0.07), pot * 0.7), vec3(0.2), rail);
   }
   if (m < 19.5) {
     // Scales laid like those of a fish: each leans its own way and catches another part of the sky.
@@ -142,6 +145,8 @@ export function coat(m: Mesh, from: number, floor: number, mat: number, rag: boo
     if (Math.abs(m.n[i + 1]) > 0.12 || !WALL.includes(m.g[i / 3])) continue;
     const top = Math.max(m.p[i + 1], m.p[i + 4], m.p[i + 7]) - floor;
     if (top < 0.05) continue;
+    // Nothing grows on a chimney or a round tank: only straight walls carry the frames.
+    if (coat === 'living' && Math.max(Math.abs(m.n[i]), Math.abs(m.n[i + 2])) < 0.995) continue;
     for (let j = 0; j < 3; j++) {
       m.g[i / 3 + j] = -skin;
       if (!coat && !old) continue;

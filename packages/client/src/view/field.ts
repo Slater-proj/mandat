@@ -237,8 +237,8 @@ export class Field {
       drill(m.squad, q, n, sec, dt, led ? 1.7 : sc * this.foot, Math.random, this.around(x, z, id));
       if (m.squad.men.filter((k) => k.state === 'up').length < before) this.bleed(m.squad);
       this.squad(m, m.squad, q, n, sec, sc * this.foot, team, led);
-      // Sappers keep their lorry.
-      return u.k !== 'eng';
+      // Sappers keep their lorry; whoever leads them has left it behind.
+      return u.k !== 'eng' || led;
     }
     if (UNITS[u.k].skin === 'air' || UNITS[u.k].skin === 'sea') return false;
     // Turrets follow their target, and come back to the front once all is quiet.

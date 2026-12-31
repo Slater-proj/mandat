@@ -207,7 +207,7 @@ export class Contact {
     if (s?.seen === this.n) return s;
     if (coast && s && !s.fixed && this.n - s.seen < 5 && Math.hypot(x - s.wx, z - s.wz) < 0.3) {
       const [X, Z] = [s.x + x - s.wx, s.z + z - s.wz];
-      if (!this.at(X, y, Z, r)) {
+      if (this.free(X, y, Z, r)) {
         Object.assign(s, { x: X, z: Z, wx: x, wz: z, a, y, seen: this.n });
         return s;
       }

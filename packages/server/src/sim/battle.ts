@@ -482,7 +482,9 @@ export function post(w: World, b: Building, n: number, k: UnitKind): { x: number
   // In rows on the parade ground, on the side of the plot that opens on the street.
   const row = Math.max(4, Math.floor((b.n - 0.4) / 0.44)),
     along = 0.35 + (n % row) * 0.44,
-    deep = 0.3 + Math.floor(n / row) * (flies({ k } as Unit) ? 0.62 : 0.4),
+    // Three rows, then they squeeze in between: a base takes in the orphans of those that were lost.
+    deep =
+      0.3 + ((Math.floor(n / row) % 3) + (Math.floor(n / row / 3) % 2) * 0.5) * (flies({ k } as Unit) ? 0.62 : 0.4),
     L = b.n;
   switch (front(w, b)) {
     case 'E':
@@ -495,6 +497,22 @@ export function post(w: World, b: Building, n: number, k: UnitKind): { x: number
       return { x: b.x + along, y: b.y + L - deep };
   }
 }
+/** Place of each unit in its base, from the oldest to the newest: counted once per beat for everybody. */
+const berths = new WeakMap<World, { at: number; many: number; of: Map<number, number> }>();
+function berth(w: World, u: Unit): number {
+  let q = berths.get(w);
+  if (q?.at !== w.tick || q.many !== w.units.size || !q.of.has(u.id)) {
+    const count = new Map<number, number>();
+    q = { at: w.tick, many: w.units.size, of: new Map() };
+    for (const o of [...w.units.values()].sort((a, b) => a.id - b.id)) {
+      const n = count.get(o.base) ?? 0;
+      q.of.set(o.id, n);
+      count.set(o.base, n + 1);
+    }
+    berths.set(w, q);
+  }
+  return q.of.get(u.id) ?? 0;
+}
 export function goHome(w: World, u: Unit) {
   const b = w.buildings.get(u.base) ?? w.of(u.city, UNITS[u.k].base)[0] ?? hall(w, u.city);
   if (!b) {
@@ -502,7 +520,7 @@ export function goHome(w: World, u: Unit) {
     return;
   }
   u.base = b.id;
-  const p = post(w, b, u.id % 8, u.k);
+  const p = post(w, b, berth(w, u), u.k);
   if (!p) {
     u.mode = 'base';
     return;

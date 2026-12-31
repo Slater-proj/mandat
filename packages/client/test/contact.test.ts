@@ -42,6 +42,13 @@ describe('rien ne se traverse', () => {
     const s = c.step(1, 5.05, 0, 5, 0, GIRTH, true);
     expect(inside(car(5.05, 5), s.x, s.z)).toBe(false);
   });
+  it('vu de haut, on ne coupe pas non plus l’angle d’un mur', () => {
+    const c = walled();
+    c.begin(DT);
+    c.step(1, 5, 0, 4.9, 0);
+    c.begin(DT);
+    expect(c.step(1, 5, 0, 5.05, 0, GIRTH, true).z).toBeLessThan(5);
+  });
   it('voit deux véhicules qui se touchent, à toutes les orientations', () => {
     expect(overlap(car(5, 5), car(5.1, 5))).toBe(true);
     expect(overlap(car(5, 5), car(5.14, 5))).toBe(false);

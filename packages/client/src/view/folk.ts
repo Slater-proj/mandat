@@ -165,6 +165,7 @@ export function moveActors(view: View, t: number, sec: number) {
     x: view.pilot.on ? view.pilot.cam.position.x : view.target.x,
     z: view.pilot.on ? view.pilot.cam.position.z : view.target.z,
     r: view.pilot.on ? 40 : view.zoom * 2 + 14,
+    foot: view.pilot.on,
   };
   view.traffic.update(
     t,
@@ -210,6 +211,11 @@ export function moveActors(view: View, t: number, sec: number) {
         if (!view.sight.has(by.x, view.lift, by.z, 2.2)) {
           // Two screens away: nobody gets here before the next time somebody looks.
           if (!view.pilot.on) view.later.set(tr, sec + 0.25 + (tr.i % 8) * 0.02);
+          else {
+            // On foot one turns round in a blink, but nobody makes out a face three hundred metres away.
+            const d = view.sight.far(by.x, by.z);
+            if (d > 20) view.later.set(tr, sec + Math.min(3, (d - 12) / 12) + (tr.i % 8) * 0.02);
+          }
           continue;
         }
         const off = view.sight.beyond(by.x, by.z);
@@ -748,7 +754,7 @@ export function standing(view: View, n: number[]) {
   if (view.wasUnder) return;
   // They do not move: from above, four times a second is enough, unless one has just come or gone.
   const now = performance.now();
-  if (view.turns < 2 || now - parked.at > 250 || parked.many !== S.rest.size) {
+  if (now - parked.at > (view.turns < 2 ? 100 : 250) || parked.many !== S.rest.size) {
     parked.at = now;
     parked.many = S.rest.size;
     parked.l = waiting(view);

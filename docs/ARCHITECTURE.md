@@ -198,6 +198,13 @@ Tout se passe chez le joueur ; le serveur ne reçoit qu'un résultat (`earth`, `
 - **Fêtes, sorties, célébrités.** `sim/gatherings.ts`, `sim/outings.ts`, `sim/stars.ts`, `sim/creeds.ts` ; leurs dessins : `view/{fair,stalls,premiere,venues,play}.ts`. Une rue fermée pour une fête arrête tout le monde à sa barrière (`Traffic.shut`).
 - **Pannes.** L'usure des réseaux (`sim/mains.ts`) finit par une fuite ou une coupure (`sim/faults.ts`), réparée par une équipe (`view/repairs.ts`).
 
+### Dessiner une grande région
+- **Sur les autres cœurs.** `view/workshop.ts` demande les bâtiments à un fil d'arrière-plan (`view/maker.ts`), qui les dessine à partir de leur seul nom (`view/make.ts`) et les renvoie sans copie (`view/parcelled.ts`). `view/barepage.ts` tient lieu de page à ce fil.
+- **Moins de mémoire.** `view/snug.ts` compacte les dessins avant la carte graphique.
+- **Selon la distance.** `view/afar.ts` simplifie les véhicules lointains, `view/share.ts` limite le nombre de passants vus de haut. Qui n'est pas regardé à chaque image vérifie quand même qu'il n'entre dans rien (`coast`, `view/contact.ts`).
+- **Lampes.** `view/glints.ts` garde les deux lampes passagères dans la scène : en ajouter une ferait tout recompiler.
+- **Film de la ville.** `ui/chronology.ts` calcule l'ordre de construction, `ui/growth.tsx` le montre.
+
 ### Rien ne se traverse
 - `view/contact.ts` porte la règle : ce qui se dresse dans la rue déclare `userData.hard`, et quiconque est dessiné passe par `feet()`. `view/audit.ts` compte les infractions ; le parcours `solide` échoue s'il en trouve.
 - Les largeurs de la rue sont dans `ACROSS` (`view/kerb.ts`). Un véhicule a sa coque dès le premier instant. Les camions ont tous la même longueur, centrés sur leur place, pour laisser passer une moto entre deux (`trim`, `view/fleet.ts`).

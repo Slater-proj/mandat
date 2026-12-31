@@ -270,7 +270,7 @@ Issue de la revue de la 1.5, puis de celle des grands jeux de gestion et de stra
 - [ ] C6 **Notifications** (6.3) et **traduction anglaise** (6.5).
 
 ### Innover
-- [ ] D1 **Remonter le temps** : revoir en accéléré l'histoire de sa ville, depuis le premier chemin.
+- [x] D1 **Remonter le temps** : revoir en accéléré l'histoire de sa ville, depuis le premier chemin.
 - [ ] D2 **Suivre une vie** : un habitant de la naissance à la mort, raconté comme un feuilleton à partir de faits réels.
 - [ ] D3 **Le journal du monde** : au retour du joueur, les trois histoires qui comptent, avec leurs lieux.
 - [ ] D4 **Villes échangées** : exporter la sienne et l'installer comme voisine dans la partie d'un ami.

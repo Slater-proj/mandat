@@ -495,7 +495,7 @@ export class Traffic {
   }
 
   /** What the player looks at. A car that crosses none of it is on the road all the same, but nobody has to drive it. */
-  gaze = { x: 0, z: 0, r: MAP * 2 };
+  gaze = { x: 0, z: 0, r: MAP * 2, foot: false };
   /** Seconds of the lights. */
   private phase = 0;
   // --- Every frame --------------------------------------------------------------------------------
@@ -2119,14 +2119,12 @@ export class Traffic {
         const v = l[i],
           s = v.s;
         s.lag += v.dt;
-        const calm =
-          every > 1 &&
-          !v.run &&
-          v.k !== TRAM &&
-          S.follow !== v.id &&
-          S.agent?.id !== v.id &&
-          !(close && seen(v.x, v.z));
-        if (calm && s.hull && (this.pictures + s.turn) % every) {
+        const plain = !v.run && v.k !== TRAM && S.follow !== v.id && S.agent?.id !== v.id,
+          calm = every > 1 && plain && !(close && seen(v.x, v.z)),
+          // From the ground, three hundred metres down the street a car is a few pixels: one picture in three moves it.
+          far = plain && this.gaze.foot ? Math.hypot(v.x - this.gaze.x, v.z - this.gaze.z) : 0,
+          turn = calm ? every : far > 28 ? Math.min(5, every) : far > 16 ? Math.min(3, every) : 1;
+        if (turn > 1 && s.hull && (this.pictures + s.turn) % turn) {
           v.off = true;
           s.seen = sec;
           present(v, way);

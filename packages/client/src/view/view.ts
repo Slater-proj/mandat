@@ -841,6 +841,19 @@ export class View {
     }
     return null;
   }
+  /** Aprons of the bases and of the airport: machines come down there. */
+  landing(x: number, z: number) {
+    const b = inMap(x, z) ? S.buildings.get(S.at[idx(Math.floor(x), Math.floor(z))]) : undefined;
+    return !!b && /^(barracks|arms|airbase|navy|airport)$/.test(b.type);
+  }
+  /** How high one must fly over this place, above the ground: roofs, and a little air. */
+  clearance(x: number, z: number) {
+    if (!inMap(x, z)) return 0;
+    const b = S.buildings.get(S.at[idx(Math.floor(x), Math.floor(z))]);
+    if (b) return this.tall(b) + this.yBase(b.x, b.y, b.n) - this.yAt(x, z) + 0.35;
+    // Nor does a helicopter come down on a statue.
+    return S.wild.lore.marks.some((m) => m.t === 'statue' && Math.hypot(m.x - x, m.y - z) < 0.7) ? 0.7 : 0;
+  }
   tall(b: BuildingDTO) {
     return this.roofs.get(b.id) ?? 0.3 + b.lv * 0.15;
   }
@@ -1088,7 +1101,7 @@ export class View {
     // Nobody drives through a tank either.
     // Soldiers are counted one by one, see `men`.
     for (const u of S.units.values())
-      if (u.i !== me && u.up < 0.3 && UNITS[u.k].skin !== 'foot' && !u.b)
+      if ((u.i !== me || u.k === 'eng') && u.up < 0.3 && (UNITS[u.k].skin !== 'foot' || u.k === 'eng') && !u.b)
         if (Math.abs(u.X - p.x) + Math.abs(u.Z - p.z) < 0.6)
           l.push({ x: u.X, z: u.Z, a: u.a, y: u.Y, unit: u.i, ...TRACKED });
     return l;
