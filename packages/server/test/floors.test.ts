@@ -12,7 +12,7 @@ function town() {
   run(w, 24);
   const c = w.cities.find((q) => q.founded && !q.player)!;
   c.needs.open = 3;
-  c.pop = 900;
+  c.pop = 1200;
   c.crafts.build = 2300;
   c.plu.height = 3;
   c.money = 200000;

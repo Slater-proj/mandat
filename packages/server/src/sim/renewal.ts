@@ -8,6 +8,7 @@ import { buildingPrice, buy } from './estate.ts';
 import { decay, rescuePrice } from './evolve.ts';
 import { household, mark, remember, setHome } from './people.ts';
 import { no, ok, type Result } from './result.ts';
+import { spend } from './till.ts';
 import { restore } from './works.ts';
 import type { Agent, Building, City, World } from './world.ts';
 
@@ -47,7 +48,7 @@ function takers(w: World, c: City, ruins: Building[]) {
     if (!o || o.city !== c.id || o.way || o.jail) continue;
     const works = rescuePrice(b);
     if (o.money < works * 1.4 || !r.chance(0.04)) continue;
-    o.money -= works;
+    spend(w, o, works);
     restore(w, b);
     remember(w, o, 'A sauvé sa vieille maison de la ruine', 14);
     return;
@@ -66,7 +67,7 @@ function takers(w: World, c: City, ruins: Building[]) {
     a = restorer(w, c, price + works);
   if (!a) return;
   buy(w, a, b, price);
-  a.money -= works;
+  spend(w, a, works);
   const loft = b.type === 'ind';
   if (loft) {
     b.type = 'res';

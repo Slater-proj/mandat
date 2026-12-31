@@ -46,14 +46,14 @@ Gravité : A bloque le reste, B se voit tout de suite, C gêne.
 ### Bâtiments et assemblage
 | | Défaut | Où |
 |---|---|---|
-| A | Aucune table de cotes : étage de 2,45 à 4,3 m, porte d'atelier de 1,57 m pour un habitant de 1,76 m | `build.ts`, `models.ts`, `civic.ts`, `millwork.ts` |
-| B | Voitures mal assemblées : barres de toit et hayon écartés de la caisse, pièces posées à des cotes fixes | `fleet.ts`, `bodywork.ts` |
-| B | Annexes et vérandas posées sans regarder le bâtiment : dedans, ou détachées de plus d'un mètre | `upgrades.ts` |
-| B | Façades mitoyennes désalignées : profondeurs et retraits tirés au hasard | `build.ts` |
-| B | Garage de 3,6 m pour une voiture de 4,2 m ; porte qui coupe une fenêtre ; balcon sans porte | `build.ts` |
-| B | Voisinages absurdes : chalet au pied d'une tour, trois tours identiques, gratte-ciel à 602 habitants | choix des modèles |
-| B | Socles aveugles très hauts : un palier de terrain vaut 4,8 m, et une grande parcelle en accepte jusqu'à 6 | `relief.ts`, `catalog.ts`, `grade.ts` |
-| C | Stade de 56 m avec un terrain de 25 × 14 m ; un vrai fait 105 × 68 m | `stadium.ts` |
+| A | ✅ Aucune table de cotes : étage de 2,45 à 4,3 m, porte d'atelier de 1,57 m pour un habitant de 1,76 m **→ une seule table, `measures.ts` : étage, porte, voiture, garage, ligne des façades, partagée par tous les dessinateurs ; un test la vérifie** | `build.ts`, `models.ts`, `civic.ts`, `millwork.ts` |
+| B | ✅ Voitures mal assemblées : barres de toit et hayon écartés de la caisse, pièces posées à des cotes fixes **→ barres de toit posées sur la courbe du toit, le reste de la voiture suit déjà la caisse** | `fleet.ts`, `bodywork.ts` |
+| B | ✅ Annexes et vérandas posées sans regarder le bâtiment : dedans, ou détachées de plus d'un mètre **→ `adjoin.ts` lit le plan du bâtiment et cherche un mur et un terrain libres : une aile s'appuie sur le mur, une parcelle pleine monte d'un étage, la véranda part du mur du fond** | `upgrades.ts` |
+| B | ✅ Façades mitoyennes désalignées : profondeurs et retraits tirés au hasard **→ même ligne et même profondeur dès que deux immeubles se touchent, pas de fenêtre dans le mur commun, toits qui se suivent** | `build.ts` |
+| B | ✅ Garage de 3,6 m pour une voiture de 4,2 m ; porte qui coupe une fenêtre ; balcon sans porte **→ garage de 3 × 5,3 m contre la maison, la voiture tient devant ; la porte prend la place d'une fenêtre ; portes-fenêtres derrière les balcons** | `build.ts` |
+| B | ✅ Voisinages absurdes : chalet au pied d'une tour, trois tours identiques, gratte-ciel à 602 habitants **→ une tour attend 900 habitants et des immeubles autour d'elle ; ses étages croissent avec la ville ; deux tours identiques au plus. Le maire qui peint une limite d'étages garde le dernier mot** | choix des modèles |
+| B | ✅ Socles aveugles très hauts : un palier de terrain vaut 4,8 m, et une grande parcelle en accepte jusqu'à 6 **→ la parcelle se cale sur sa rue, le reste est tenu par des murs de soutènement ; vérifié en images sur les six terrains les plus pentus** | `relief.ts`, `catalog.ts`, `grade.ts` |
+| C | ✅ Stade de 56 m avec un terrain de 25 × 14 m ; un vrai fait 105 × 68 m **→ stade de 8 × 8 cases, terrain de 90 × 63 m, 11 joueurs par équipe ; les stades déjà construits restent** | `stadium.ts` |
 
 ### Animations
 | | Défaut | Où |
@@ -83,8 +83,8 @@ Gravité : A bloque le reste, B se voit tout de suite, C gêne.
 | A | ✅ Les habitants ne réagissent presque pas à ce qui se passe à côté d'eux (accident, tir, bagarre) : ils attendent leur prochaine décision **→ témoins : ils fuient, aident, reconnaissent l'auteur et appellent la police (`witness.ts`)** | `mind.ts`, `engine.ts` |
 | A | ✅ Leurs souvenirs n'influencent aucune décision, seulement l'humeur et les dialogues **→ chaque souvenir garde son lieu : on évite l'endroit d'une agression, on revient là où l'on a été heureux, on conduit moins après un accident** | `mind.ts` |
 | ✅ | (corrigé) La population bute sur le plafond de 3 000 dès l'an 8 dans les trois simulations : c'est lui qui règle le jeu, pas l'économie | `city.ts` (`limit`) |
-| B | Salaires, retraites et allocations créés à partir de rien, puis corrigés par des plafonds et des effacements | `city.ts` |
-| B | Inégalités qui montent sans fin (Gini de 0,40 à 0,68) et jusqu'à 36 % de logements vides | mesuré |
+| B | ✅ Salaires, retraites et allocations créés à partir de rien, puis corrigés par des plafonds et des effacements **→ l'argent circule : les salaires sortent des ventes, les bénéfices de la caisse des entreprises, les aides du budget (`till.ts`)** | `city.ts` |
+| B | ✅ Inégalités qui montent sans fin (Gini de 0,40 à 0,68) et jusqu'à 36 % de logements vides **→ mesuré sur 3 graines et 7 ans : Gini de 0,39 à 0,49, stable, et 1 à 9 % de logements vides (24 % dans une ville qui meurt)** | mesuré |
 | B | ✅ Maires réélus à 99 % après 1 promesse tenue sur 3 ; la cible est 40 à 80 % **→ la popularité ne grimpe plus sans fin (elle montait à 80 points), le bilan des promesses est publié avant le vote et pèse dans les voix, chaque mandat use ; mesuré sur 3 graines et 8 ans : 17 réélus, 17 battus** | `politics.ts` |
 
 ### Jeu au sol
@@ -92,7 +92,7 @@ Gravité : A bloque le reste, B se voit tout de suite, C gêne.
 |---|---|---|
 | A | ✅ À pied, on ne peut que marcher et conduire : ni parler, ni entrer, ni acheter, ni voler, ni police. Le serveur ignore ce que fait le joueur **→ parler, acheter, porter secours, faire les poches, cambrioler, frapper, entrer : l'argent change vraiment de main, la police peut arrêter le joueur** | `pilot.ts`, `hands.ts` |
 | B | ✅ La barre des engins recouvre le bouton « Terminer le chantier » en 1600 px **→ elle se place entre le tableau et le bouton, et passe à la ligne si besoin** | `ui/pilot.tsx` |
-| B | La pelleteuse et ses chenilles traversent troncs et branches | `yard.ts`, `site.ts` |
+| B | ✅ La pelleteuse et ses chenilles traversent troncs et branches **→ la flèche plie, casse ou déracine les troncs qu'elle touche ; un arbre qui tombe reste posé sur l'engin (`plants.ts`)** | `yard.ts`, `site.ts` |
 
 ### Graphismes
 | | Défaut | Où |

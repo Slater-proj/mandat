@@ -69,8 +69,15 @@ const PART = 10,
   PLANNED = 0.34;
 export const planned = (b: Pick<Home, 'x' | 'y' | 'city'>) =>
   mix(Math.floor((b.x + b.city * 3) / PART), Math.floor((b.y + b.city * 7) / PART), b.city + 41) < PLANNED;
+/** Towers go by pairs at most: three times the same one reads as a mistake. */
+const TWINS = 2;
 /** How many of the same model may stand next to this one, at most. */
-const most = (o: Home) => (planned(o) ? programme(o) : Math.min(programme(o), mix(o.g, 23, 1) < 0.25 ? 2 : 1));
+const most = (o: Home) =>
+  o.lv > 2
+    ? Math.min(TWINS, programme(o))
+    : planned(o)
+      ? programme(o)
+      : Math.min(programme(o), mix(o.g, 23, 1) < 0.25 ? 2 : 1);
 /** Empty cells between two plots at most, a street included, for them to belong together. */
 const GAP = 2;
 /** A new or rebuilt home joins the programme under way next to it, if there is one: true when it did. */

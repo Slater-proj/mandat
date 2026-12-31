@@ -441,7 +441,8 @@ const STREET: Record<string, Draw> = {
     k.box(0, 0.36, 0, 0.46, 0.075, 0.24, '#dff0f2', { win: { k: 2, u: 6, v: 1 } });
     pitched(k, 0, 0.435, 0, 0.48, 0.06, 0.25, '#7f919e', '#dff0f2');
     write(k, 'HALLES', [0, 0.2895, 0.43], 0.036, '#f0e6c8', { glow: 0.6 });
-    for (let i = 0; i < 6; i++)
+    // The middle of the back row stays open: customers walk through from one street to the other.
+    for (const i of [0, 1, 2, 3, 5])
       k.thing('stall', -0.29 + (i % 3) * 0.29, i < 3 ? 0.2 : -0.2, undefined, i < 3 ? 0 : Math.PI, 0.02, 0.92);
   },
   'Club de jazz'(k) {

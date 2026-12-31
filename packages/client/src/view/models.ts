@@ -22,7 +22,7 @@ import { prototype } from './protos.ts';
 import { outfit } from './rooftop.ts';
 import { vessel } from './ships.ts';
 import { green } from './squares.ts';
-import { STEWARDS } from './stadium.ts';
+import { stewards } from './stadium.ts';
 import { troop } from './troops.ts';
 import { annex, reskin } from './upgrades.ts';
 import type { Cut } from './walls.ts';
@@ -657,7 +657,7 @@ export function model(
     d = DRIVES[type as BType];
   if (d && !k.yard.mouth && n >= (BUILDINGS[type as BType]?.size ?? 1)) driveway(k, n / 2, ...d);
   if (BURIED[type as BType] && n >= (BUILDINGS[type as BType]?.size ?? 1))
-    ramp(k, n / 2, type === 'stadium' ? STEWARDS : []);
+    ramp(k, n / 2, type === 'stadium' ? stewards(n) : []);
   if (type !== 'site') outfit(k, type, n);
   // A marvel stays as it was drawn, whatever the century.
   if (type !== 'site' && !isMarvel(type)) {
@@ -686,7 +686,11 @@ function shape(type: string, lv: number, v: number, n: number): Kit {
   }
   if (outpost(k, type)) return k;
   if (n === 2 && institution(k, type, v)) return k;
-  if (n >= (isFleetBase(type as BType) ? 5 : (BUILDINGS[type as BType]?.size ?? 1)) && estate(k, type, n, v)) return k;
+  if (
+    n >= (isFleetBase(type as BType) ? 5 : type === 'stadium' ? 4 : (BUILDINGS[type as BType]?.size ?? 1)) &&
+    estate(k, type, n, v)
+  )
+    return k;
   if (n > 1 && parcel(k, type, lv, n, v)) return k;
   if (type !== 'hall' && civic(k, type, v)) return k;
   switch (type) {

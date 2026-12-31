@@ -6,10 +6,11 @@
 import { type BuildingDTO, LOFT } from '@mandat/shared';
 import type { Around, Look, Raw } from './build.ts';
 import { chalet } from './chalets.ts';
+import { HOME, OFFICE, TERRACE } from './measures.ts';
 import { blind, chimney, gate, pitched, porch, vaulted, wicket } from './millwork.ts';
 
 type C = string;
-const FH = 0.205,
+const FH = HOME,
   PAVE = '#cfcdc4',
   LAWN = ['#8dbb62', '#9ac46c', '#82b05c'],
   GLASS = ['#6fa7bd', '#7f9fc4', '#8fb8b4', '#5f8fb0', '#a9bccb', '#88b0a0', '#c2a27c'],
@@ -223,7 +224,7 @@ export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
     // Two homes under one roof, each in its own colour.
     const w = 0.37,
       d = k.rng(0.34, 0.42),
-      h = Math.max(1, b.f) * 0.2 + 0.04;
+      h = Math.max(1, b.f) * FH + 0.03;
     for (const q of [-1, 1]) {
       const c = k.pick(L.wall);
       k.box(q * (w / 2), 0.02, -0.1, w, h, d, c, { win: { k: kind, u: 2, v: Math.max(1, b.f) } });
@@ -236,7 +237,7 @@ export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
     dx = 0.09;
   } else if (form === 'ell') {
     // Two wings around a terrace.
-    const h = b.f * 0.2 + 0.04;
+    const h = b.f * FH + 0.03;
     k.box(0, 0.02, -0.24, 0.72, h, 0.26, wall, { win: { k: kind, u: 5, v: b.f } });
     k.gable(0, 0.02 + h, -0.24, 0.76, 0.13, 0.32, col, wall);
     k.box(s * 0.24, 0.02, 0.05, 0.24, h * 0.9, 0.36, wall, { win: { k: kind, u: 2, v: b.f } });
@@ -299,7 +300,7 @@ export function oddHouse(k: Raw, b: BuildingDTO, L: Look, a: Around): boolean {
     dx = 0;
   } else if (form === 'veranda') {
     // A deep porch runs around the house, with a swing seat.
-    const h = b.f * 0.19 + 0.03;
+    const h = b.f * FH + 0.02;
     k.box(0, 0.02, -0.08, 0.76, 0.035, 0.66, '#c9b79a');
     k.box(0, 0.055, -0.1, 0.52, h, 0.42, wall, { win: { k: kind, u: 4, v: b.f } });
     k.hip(0, 0.22, -0.08, 0.8, 0.06, 0.7, col, 0.72);
@@ -446,9 +447,12 @@ export function oddRow(k: Raw, b: BuildingDTO, L: Look, a: Around, shop: boolean
     x1 = a.right ? 0.5 : 0.45,
     n = 3,
     w = (x1 - x0) / n,
-    d = k.rng(0.56, 0.66),
-    z = 0.4 - d / 2;
+    joined = a.left || a.right,
+    d = joined ? TERRACE.deep : k.rng(0.56, 0.66),
+    z = (joined ? TERRACE.front : 0.4) - d / 2;
   for (let i = 0; i < n; i++) {
+    // Between two houses there is no window, not even in the row itself.
+    const shut = [i > 0 || a.left, i < n - 1 || a.right] as const;
     const x = x0 + w * (i + 0.5),
       c = k.pick(L.wall),
       col = k.pick(L.roof),
@@ -457,8 +461,9 @@ export function oddRow(k: Raw, b: BuildingDTO, L: Look, a: Around, shop: boolean
       off = k.pick([0, 0, 0.02]);
     k.box(x, 0.02, z + off, w, 0.22, d, shop ? '#efece4' : c, {
       win: { k: shop ? 3 : L.win, u: shop ? 1 : 2, v: 1, d: 3 },
+      shut,
     });
-    k.box(x, 0.24, z + off, w, h - 0.22, d, c, { win: { k: L.win, u: 2, v: f - 1, d: 4 } });
+    k.box(x, 0.24, z + off, w, h - 0.22, d, c, { win: { k: L.win, u: 2, v: f - 1, d: 4 }, shut });
     const y = 0.02 + h,
       top = k.r();
     if (top < 0.45) {
@@ -497,7 +502,7 @@ export function oddTower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boo
     trim = k.pick(L.trim),
     skin = office ? glass : wall,
     kind = office || L.win === 2 ? 2 : L.win,
-    fh = office ? 0.175 : 0.19,
+    fh = office ? OFFICE : HOME,
     f = Math.max(5, b.f),
     form = office
       ? k.pick(['deco', 'sail', 'pair', 'hex', 'crown', 'needle', 'stack'])

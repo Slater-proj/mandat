@@ -1,4 +1,4 @@
-import { cx, cy, idx } from '@mandat/shared';
+import { BUILDINGS, cx, cy, idx, MAP } from '@mandat/shared';
 import { describe, expect, it } from 'vitest';
 import { apply } from '../src/sim/commands.ts';
 import { decideFile, openFile } from '../src/sim/files.ts';
@@ -12,10 +12,10 @@ describe('mode dieu', () => {
     c.money = 0;
     let at = -1;
     for (let i = 0; i < w.owner.length && at < 0; i++) {
-      const f = w.footprint(cx(i), cy(i), 4);
+      const f = w.footprint(cx(i), cy(i), BUILDINGS.stadium.size);
       if (
-        cx(i) < 156 &&
-        cy(i) < 156 &&
+        cx(i) < MAP - 9 &&
+        cy(i) < MAP - 9 &&
         f.every((j) => !w.owner[j] && !w.at[j] && !w.road[j] && w.height[j] >= 5 && w.height[j] <= 6)
       )
         at = i;

@@ -750,6 +750,13 @@ export class Vehicle implements Host {
   reach(): V3[] {
     return this.tips().map((p) => this.body.at(p));
   }
+  /** The boom from its foot to the tip of the tool, in metres. Nothing for a machine without one. */
+  limbs(): V3[] {
+    const a = this.arm;
+    if (!a) return [];
+    const { elbow, wrist, tip } = a.joints();
+    return [[a.s.pz, a.s.py] as [number, number], elbow, wrist, tip].map((p) => this.body.at(a.local(p)));
+  }
   /** What reaches out of the machine, seen from it: joints and lip of its tools. */
   private tips(): V3[] {
     const a = this.arm,

@@ -400,12 +400,23 @@ export function sapper(k: Kit) {
   // The mark of the town on the roof, and a beacon.
   k.box(0, 0.147, 0.138, 0.07, 0.004, 0.034, '#ffffff').box(-0.045, 0.147, 0.14, 0.014, 0.012, 0.014, '#ffa726', 0.7);
 }
+/** Roof rails: two bars on their feet, as long as the roof of that very car, which they never leave. */
+function rails(k: Kit, s: Shape) {
+  const [t0, t1, top] = s.roof,
+    x = (s.half ?? 0.063) * 0.62,
+    z = (t0 + t1) / 2,
+    l = t1 - t0 - 0.026;
+  for (const q of [-1, 1]) {
+    k.box(q * x, top + 0.0052, z, 0.0036, 0.0028, l, '#8b9298');
+    for (const e of [-1, 0, 1]) k.box(q * x, top - 0.003, z + e * (l / 2 - 0.004), 0.0034, 0.0084, 0.007, '#8b9298');
+  }
+}
 const MODELS = {
   sedan: (k) => motor(k, sedan),
   hatch: (k) => motor(k, hatch),
   suv: (k) => {
     motor(k, suv);
-    for (const s of [-1, 1]) k.box(s * 0.04, 0.129, -0.05, 0.005, 0.005, 0.12, '#8b9298');
+    rails(k, suv);
   },
   // Low, wide, with a wing nobody needs in town.
   sport: (k) => {
@@ -484,7 +495,7 @@ const MODELS = {
   city: (k) => motor(k, city),
   estate: (k) => {
     motor(k, estate);
-    for (const s of [-1, 1]) k.box(s * 0.042, 0.1035, -0.05, 0.004, 0.0045, 0.12, '#8b9298');
+    rails(k, estate);
   },
   mpv: (k) => motor(k, mpv),
   grand: (k) => motor(k, grand),

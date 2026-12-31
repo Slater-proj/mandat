@@ -269,6 +269,39 @@ describe('engins', () => {
     expect(bent.rooted).toBe(true);
     expect(bent.lean).toBeGreaterThan(0);
   });
+  it('la flèche ne traverse pas un tronc, et un arbre qui tombe s’arrête sur la cabine', () => {
+    const s = site(),
+      l = new Plants(s),
+      t = l.add(6, s.y(6, 5), 5, 0.6, 0.12, true),
+      still = { z: 5, a: 0, v: 0, half: 0.1, nose: 0.15, tail: 0.15, high: 0.9, mass: 17000 },
+      y = s.y(6, 5);
+    // The boom sweeps sideways, two metres up.
+    let first = 0;
+    for (let i = 0; i < 200 && t.rooted; i++) {
+      const x = 5.7 + i * 0.002,
+        up = y + 0.14;
+      l.step(DT, {
+        ...still,
+        x: 5.2,
+        limbs: [
+          [x, up, 4.8],
+          [x, up, 5.2],
+        ],
+      });
+      if (t.lean && !first) first = x;
+    }
+    expect(first).toBeGreaterThan(5.96);
+    expect(t.rooted).toBe(false);
+    expect(Math.sin(t.a)).toBeGreaterThan(0.9);
+    // It falls over a machine parked there: the trunk lies on the roof, and comes down once the machine has left.
+    const under = { ...still, x: 6.3, roof: y + 0.2 };
+    for (let i = 0; i < 400; i++) l.step(DT, under);
+    expect(t.lean).toBeGreaterThan(0.3);
+    expect(t.y + Math.cos(t.lean) * (0.2 / Math.sin(t.lean))).toBeGreaterThan(y + 0.17);
+    const held = t.lean;
+    for (let i = 0; i < 400; i++) l.step(DT, { ...under, x: 3 });
+    expect(t.lean).toBeGreaterThan(held + 0.2);
+  });
 });
 describe('commandes', () => {
   const SEATS: Seat[] = MACHINES.flatMap((kind) => [

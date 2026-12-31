@@ -49,6 +49,20 @@ it('personne ne défile pour des loisirs que la ville n’a pas encore demandés
     c.pop = Math.max(c.pop, 120);
     w.cover.leisure.fill(0);
     c.cover.leisure = 0;
+    // Work for all in a safe, clean and honest town: idleness, fear, smoke and scandals always come before boredom.
+    w.danger.fill(0);
+    w.pollution.fill(0);
+    Object.assign(c, {
+      crime: 0,
+      pollution: 0,
+      traffic: 0,
+      scandals: 0,
+      employed: c.adults,
+      money: 1e5,
+      bankruptDays: 0,
+    });
+    c.mafia.power = 0;
+    c.taxes.income = 8;
     for (const a of w.people(c.id)) {
       a.trust = 5;
       a.need.fun = 0;

@@ -1251,6 +1251,8 @@ export interface CityDTO {
   /** Where its mayor wants to take it. */
   vision: VisionDTO;
   gini: number;
+  /** Private wages, then pensions and benefits, in percent of the scale. */
+  till: [number, number];
   classes: number[];
   /** What each class expects, and how far it has it. */
   needs: NeedsDTO;

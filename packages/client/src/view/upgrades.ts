@@ -6,7 +6,9 @@
 import type { BuildingDTO } from '@mandat/shared';
 import { eraHue } from '@mandat/shared';
 import * as T from 'three';
+import { Plan } from './adjoin.ts';
 import type { Raw } from './build.ts';
+import { DOOR, HOME, m } from './measures.ts';
 import { solar } from './millwork.ts';
 import type { Kit } from './models.ts';
 
@@ -69,52 +71,78 @@ function panel(k: Kit, x: number, y: number, z: number, w: number, d: number) {
       '#8b979d',
     );
 }
+/** One more floor over a flat part of the roof, set back from its edges. */
+function raise(k: Kit, n: number, i: number) {
+  const at = (x: number, z: number) => roofAt(k, 0, x, z);
+  for (const [w, d] of [
+    [0.44, 0.26],
+    [0.3, 0.2],
+    [0.2, 0.16],
+  ])
+    for (let z = -n / 2 + d / 2 + 0.06; z < n / 2 - d / 2 - 0.1; z += 0.05)
+      for (let x = -n / 2 + w / 2 + 0.05; x < n / 2 - w / 2 - 0.04; x += 0.05) {
+        const y = free(at, x, z, w, d);
+        if (!y || y > 1.4) continue;
+        k.box(x, y - 0.004, z, w, HOME * 0.9, d, ['#e8e2d4', '#d9dde0', '#e6d3bd'][i])
+          .windows(x, y, z, w, d, 1, HOME * 0.8, Math.max(2, Math.round(w * 7)), 2, '#48607a', 0.52)
+          .box(x, y + HOME * 0.9 - 0.004, z, w + 0.024, 0.014, d + 0.024, '#7b848a');
+        return;
+      }
+}
 /** Added on the plot of a public building of `n` cells: wings behind, equipment on the roof and by the kerb. */
 export function annex(k: Kit, ext: number, gen: number, n: number) {
-  for (let i = 0; i < ext; i++) {
-    // Along the back fence, one after the other: a base, windows, a roof edge, its own plant.
-    const w = Math.min(0.62, n * 0.3),
-      h = 0.3 + 0.1 * (n > 1 ? 1 : 0) + i * 0.06,
-      x = (i - 1) * (n / 3.1),
-      z = -n / 2 + 0.16,
+  const plan = ext ? new Plan(k.p, n, k.yard, k.trees) : null;
+  for (let i = 0; i < ext && plan; i++) {
+    // Against a wall of the building, on ground nobody uses: a base, windows, a roof edge, its own plant.
+    const h = 0.3 + 0.1 * (n > 1 ? 1 : 0) + i * 0.06,
+      long = Math.min(0.62, n * 0.3),
+      s = plan.spot(long, 0.26, h) ?? plan.spot(long * 0.62, 0.2, h);
+    // A full plot grows upwards, as in any town centre.
+    if (!s) {
+      raise(k, n, i);
+      break;
+    }
+    plan.fill(s.x, s.z, s.w / 2, s.d / 2, h);
+    // It goes into the wall it leans on, by the width of a hand: no light between the two.
+    const [i0, j0] = s.to ?? [0, 0],
+      w = s.w + Math.abs(i0) * 0.03,
+      d = s.d + Math.abs(j0) * 0.03,
+      x = s.x + i0 * 0.015,
+      z = s.z + j0 * 0.015,
       c = ['#e8e2d4', '#d9dde0', '#e6d3bd'][i];
-    k.box(x, 0, z, w + 0.012, 0.045, 0.272, '#9b978d')
-      .box(x, 0.045, z, w, h - 0.045, 0.26, c)
+    k.box(x, 0, z, w + 0.012, 0.045, d + 0.012, '#9b978d')
+      .box(x, 0.045, z, w, h - 0.045, d, c)
       .windows(
         x,
         0.06,
         z,
         w,
-        0.26,
+        d,
         h > 0.4 ? 2 : 1,
         h > 0.4 ? h / 2.3 : h * 0.8,
         Math.max(2, Math.round(w * 7)),
-        2,
+        Math.max(2, Math.round(d * 7)),
         '#48607a',
         0.52,
       )
-      .box(x, h, z, w, 0.004, 0.26, '#8e938f');
+      .box(x, h, z, w, 0.004, d, '#8e938f');
     // Parapet: four low walls under their coping, never a lid.
     for (const s of [-1, 1]) {
-      k.box(x, h, z + s * 0.127, w + 0.016, 0.03, 0.014, c).box(
-        x,
-        h + 0.03,
-        z + s * 0.127,
-        w + 0.024,
-        0.006,
-        0.02,
-        '#7b848a',
-      );
-      k.box(x + s * (w / 2 + 0.001), h, z, 0.014, 0.03, 0.24, c).box(
-        x + s * (w / 2 + 0.001),
-        h + 0.03,
-        z,
-        0.02,
-        0.006,
-        0.236,
-        '#7b848a',
-      );
+      const [Z, X] = [z + s * (d / 2 - 0.003), x + s * (w / 2 + 0.001)];
+      k.box(x, h, Z, w + 0.016, 0.03, 0.014, c).box(x, h + 0.03, Z, w + 0.024, 0.006, 0.02, '#7b848a');
+      k.box(X, h, z, 0.014, 0.03, d - 0.02, c).box(X, h + 0.03, z, 0.02, 0.006, d - 0.024, '#7b848a');
     }
+    // Its own door, on the side the garden looks at.
+    const [u, v] = i0 ? [-i0, 0] : [0, -j0 || -1];
+    k.box(
+      x + u * (w / 2 + 0.003),
+      0.02,
+      z + v * (d / 2 + 0.003),
+      u ? 0.008 : DOOR.w,
+      DOOR.h + 0.02,
+      u ? DOOR.w : 0.008,
+      '#4a5560',
+    );
     k.vent(x + w * 0.24, h + 0.004, z);
   }
   if (gen < SHOWS) return;
@@ -150,9 +178,48 @@ export function renewed(k: Raw, b: BuildingDTO, from: number) {
   const front = k.back(from, true),
     on = (x: number, z: number) => k.deck(from, x, z);
   if (b.ext && b.lv === 1) {
-    // Conservatory on the garden side, then a room over it.
-    k.box(-0.25, 0.02, -0.4, 0.3, 0.15, 0.14, '#cfe3ea', { win: { k: 3, u: 4, v: 1 }, top: '#e9f1f3' });
-    if (b.ext > 1) k.box(0.26, 0.02, -0.4, 0.26, 0.24, 0.14, '#e8dcc4', { win: { k: 1, u: 2, v: 1 }, top: '#8a765c' });
+    // Against the back wall, never through it: a conservatory for a home, a lean-to for a workshop, then a room beside it.
+    const q = k.back(from),
+      deep = q ? Math.min(m(2.6), q.z + 0.475) : 0;
+    if (q && q.y0 < 0.09 && deep > m(1.4)) {
+      const wide = q.x1 - q.x0,
+        n = b.ext > 1 && wide > 0.42 ? 2 : 1,
+        w = Math.min(0.34, (wide - 0.04) / n),
+        high = Math.min(q.y1 - 0.05, m(2.5)),
+        home = b.type === 'res';
+      for (let i = 0; i < n; i++) {
+        const x = n > 1 ? (q.x0 + q.x1) / 2 + (i ? 1 : -1) * (w / 2 + 0.01) : q.x0 + 0.02 + w / 2,
+          glass = home && !i,
+          y = 0.02 + high,
+          z = q.z - deep,
+          wall = glass ? '#cfe3ea' : home ? '#e8dcc4' : '#a9a294',
+          top = glass ? '#86a9b8' : home ? '#8a765c' : '#7f8a90',
+          rise = Math.min(0.045, q.y1 - y),
+          P = (a: number, h: number, c: number) => [x + (a * w) / 2, h, c];
+        k.box(x, 0.02, q.z - deep / 2, w, high, deep, wall, {
+          win: { k: glass ? 2 : home ? 1 : 5, u: glass ? 4 : 2, v: 1 },
+        });
+        // One slope, down towards the garden, closed at both ends.
+        k.face([P(1, y, z - 0.012), P(-1, y, z - 0.012), P(-1, y + rise, q.z), P(1, y + rise, q.z)], top);
+        k.face([P(1, y, q.z), P(1, y, z), P(1, y + rise, q.z)], wall);
+        k.face([P(-1, y, z), P(-1, y, q.z), P(-1, y + rise, q.z)], wall);
+        if (glass)
+          for (let j = 0; j <= 4; j++)
+            k.face(
+              [-0.004, 0.004]
+                .map((o) => x - w / 2 + (w * j) / 4 + o)
+                .flatMap((X, o) => {
+                  const l = [
+                    [X, y + 0.003, z - 0.012],
+                    [X, y + rise + 0.003, q.z],
+                  ];
+                  return o ? l.reverse() : l;
+                })
+                .reverse(),
+              '#f1f3f1',
+            );
+      }
+    }
   } else if (b.ext)
     for (let i = 0; i < b.ext; i++) {
       const x = (i ? 1 : -1) * 0.16,
@@ -216,8 +283,8 @@ export function renewed(k: Raw, b: BuildingDTO, from: number) {
     }
   }
   // On the garden side of the drive, or the first car would take it away.
-  const m = k.yard?.mouth,
-    X = m ? m[0] - Math.sign(m[0]) * (m[1] / 2 + 0.085) : 0.455;
+  const l = k.yard?.mouth,
+    X = l ? l[0] - Math.sign(l[0]) * (l[1] / 2 + 0.085) : 0.455;
   k.box(X, 0.02, 0.4, 0.034, 0.105, 0.022, '#eef0ee').box(X, 0.092, 0.412, 0.022, 0.018, 0.003, '#2d3b44');
   k.box(X, 0.05, 0.413, 0.012, 0.03, 0.006, '#2b2f33');
 }

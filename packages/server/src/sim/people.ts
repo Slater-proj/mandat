@@ -254,7 +254,13 @@ export function removeAgent(w: World, a: Agent) {
     b.owner = heir?.id ?? 0;
     heir?.owns.push(id);
   }
-  if (heir && a.money > 0) heir.money += a.money * 0.6;
+  // The rest, or everything when nobody is left, goes to the common fund.
+  if (a.money > 0) {
+    const kept = heir ? a.money * 0.6 : 0;
+    if (heir) heir.money += kept;
+    const t = w.cities[a.city]?.till;
+    if (t) t.social += a.money - kept;
+  }
   if (p) p.partner = 0;
   for (const g of w.cities[a.city]?.gangs ?? []) g.members = g.members.filter((x) => x !== a.id);
   w.agents.delete(a.id);

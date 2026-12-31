@@ -11,7 +11,8 @@ import { PAINT, still, stillOf } from './fleet.ts';
 import { clipped, garden, SMALL } from './foliage.ts';
 import { oddHouse, oddRow, oddTower, oddWorks } from './forms.ts';
 import { grown, scars } from './grown.ts';
-import { blind, chimney, gate, porch, silo, solar, teeth, wicket } from './millwork.ts';
+import { CAR, DOOR, GARAGE, HOME, OFFICE, TERRACE } from './measures.ts';
+import { blind, chimney, gate, porch, sill, silo, solar, teeth, wicket } from './millwork.ts';
 import { BANK, CAP, MANSARD, TREE, type Yard } from './models.ts';
 import { MOODS, moodOf, PLAIN, washOf } from './moods.ts';
 import { type Outdoor, outdoor, ROOM } from './outdoor.ts';
@@ -48,6 +49,8 @@ interface O {
   glow?: number;
   ry?: number;
   top?: C;
+  /** Walls shared with a neighbour, left and right: nobody opens a window there. */
+  shut?: readonly [boolean, boolean];
 }
 
 export class Raw {
@@ -207,7 +210,7 @@ export class Raw {
       P = (X: number, Y: number, Z: number) => [x + X * C + Z * S, y + Y, z - X * S + Z * C],
       W = o.win,
       gl = o.glow ?? 0;
-    const side = (p: number[], q: number[], n: number) => {
+    const side = (p: number[], q: number[], n: number, open = true) => {
       const l = P(p[0], 0, p[1]),
         r = P(q[0], 0, q[1]),
         t = P(q[0], h, q[1]),
@@ -216,13 +219,15 @@ export class Raw {
         [l, r, t, s],
         c,
         gl,
-        W && [
-          [0, 0],
-          [n, 0],
-          [n, W.v],
-          [0, W.v],
-        ],
-        W?.k,
+        open
+          ? W && [
+              [0, 0],
+              [n, 0],
+              [n, W.v],
+              [0, W.v],
+            ]
+          : undefined,
+        open ? W?.k : 0,
       );
     };
     // A name board runs over two shop windows: never half a board at the end of a wall.
@@ -230,9 +235,9 @@ export class Raw {
       nd = W ? fit(W.d ?? Math.max(1, Math.round((W.u * d) / w))) : 0,
       nu = fit(W?.u ?? 0);
     side([-a, b], [a, b], nu);
-    side([a, b], [a, -b], nd);
+    side([a, b], [a, -b], nd, !o.shut?.[1]);
     side([a, -b], [-a, -b], nu);
-    side([-a, -b], [-a, b], nd);
+    side([-a, -b], [-a, b], nd, !o.shut?.[0]);
     return this.face([P(-a, h, b), P(a, h, b), P(a, h, -b), P(-a, h, -b)], o.top ?? (W?.k === 2 ? '#c9c6bd' : c), gl);
   }
   /** Gable roof; `turn`: ridge running front to back. */
@@ -249,6 +254,24 @@ export class Raw {
       .face([P(a, 0, -b), P(-a, 0, -b), P(-a, h, 0), P(a, h, 0)], roof)
       .face([P(a, 0, b), P(a, 0, -b), P(a, h, 0)], wall)
       .face([P(-a, 0, -b), P(-a, 0, b), P(-a, h, 0)], wall);
+  }
+  /** Mansard between two party walls: steep at the front and at the back, upright where the neighbours are. */
+  attic(x: number, y: number, z: number, w: number, h: number, d: number, c: C, wall: C, top: C, win: Win) {
+    const a = w / 2,
+      b = d / 2,
+      B = b - h * 0.42,
+      P = (X: number, Y: number, Z: number) => [x + X, y + Y, z + Z],
+      u = [
+        [0, 0],
+        [win.u, 0],
+        [win.u, 1],
+        [0, 1],
+      ];
+    return this.face([P(-a, 0, b), P(a, 0, b), P(a, h, B), P(-a, h, B)], c, 0, u, win.k)
+      .face([P(a, 0, -b), P(-a, 0, -b), P(-a, h, -B), P(a, h, -B)], c, 0, u, win.k)
+      .face([P(a, 0, b), P(a, 0, -b), P(a, h, -B), P(a, h, B)], wall)
+      .face([P(-a, 0, -b), P(-a, 0, b), P(-a, h, B), P(-a, h, -B)], wall)
+      .gable(x, y + h, z, w, h * 0.3, B * 2, top, wall);
   }
   /** Hip or mansard roof depending on `t`, the share of its width where the slopes stop; see `Kit.hip`. */
   hip(x: number, y: number, z: number, w: number, h: number, d: number, c: C, t = 0.5, top?: C, win?: Win): this {
@@ -695,7 +718,7 @@ export const LOOK: Look[] = [
 const SHOP = ['#d8433b', '#1f6f8b', '#e8a321', '#2f7d57', '#7a4a9c', '#e2683c', '#c23a6b', '#22586e'],
   PAVE = '#cfcdc4',
   LAWN = ['#8dbb62', '#9ac46c', '#82b05c'],
-  FH = 0.205;
+  FH = HOME;
 
 /** Colour to material, per style: ashlar, bricks, render and tiles, cladding, concrete. */
 const MATTER = LOOK.map((L, i) => {
@@ -768,13 +791,17 @@ function roof(
   col: C,
   big: boolean,
   era: number,
+  /** Between neighbours: ridge along the street, nothing over their walls. */
+  tight = false,
 ): number {
-  const t = k.pick(L.roofs),
-    o = 0.035;
+  const drawn = k.pick(L.roofs),
+    t = tight && drawn === 'hip' ? 'gable' : drawn,
+    o = 0.035,
+    brim = tight ? 0 : 0.02;
   if (t === 'gable') {
-    const turn = w < d ? true : k.has(0.3),
+    const turn = tight ? false : w < d ? true : k.has(0.3),
       h = (turn ? w : d) * k.rng(0.36, 0.52);
-    k.gable(x, y, z, w + (turn ? o * 2 : 0.01), h, d + (turn ? 0.01 : o * 2), col, wall, turn);
+    k.gable(x, y, z, w + (turn ? o * 2 : brim / 2), h, d + (turn ? 0.01 : o * 2), col, wall, turn);
     if (k.has(0.75)) k.stack(x + w * 0.26, y + h * 0.3, z - d * 0.16, h * 0.95);
     if (!turn && w > 0.42 && k.has(0.55))
       for (const q of w > 0.52 ? [-0.24, 0.24] : [0]) {
@@ -801,14 +828,16 @@ function roof(
   }
   if (t === 'mansard') {
     const h = big ? 0.19 : 0.15;
-    k.hip(x, y, z, w + 0.02, h, d + 0.02, col, 0.76, '#8f9da8', { k: 1, u: Math.max(2, Math.round(w * 6)), v: 1 });
+    const lit = { k: 1, u: Math.max(2, Math.round(w * 6)), v: 1 };
+    if (tight) k.attic(x, y, z, w, h, d + 0.02, col, wall, '#8f9da8', lit);
+    else k.hip(x, y, z, w + 0.02, h, d + 0.02, col, 0.76, '#8f9da8', lit);
     k.stack(x - w * 0.3, y + h, z - 0.08, 0.075, 0.05, 0.15);
     if (k.has(0.6)) k.stack(x + w * 0.3, y + h, z + 0.06, 0.065, 0.05, 0.12);
-    k.box(x, y - 0.012, z, w + 0.05, 0.018, d + 0.05, '#e9e2d2');
+    k.box(x, y - 0.012, z, w + brim * 2.5, 0.018, d + 0.05, '#e9e2d2');
     return h;
   }
   // Flat roofs: parapet, then greenery, panels or plant rooms.
-  k.box(x, y, z, w, 0.012, d, wall, { top: t === 'green' ? '#7fb060' : col }).rim(x, y, z, w + 0.02, d + 0.02, wall);
+  k.box(x, y, z, w, 0.012, d, wall, { top: t === 'green' ? '#7fb060' : col }).rim(x, y, z, w + brim, d + 0.02, wall);
   if (t === 'green') {
     // Low plants between bands of gravel: a roof carries a garden, not a wood. A tree needs a tub, and a large building.
     k.rim(x, y + 0.012, z, w - 0.036, d - 0.036, '#cbc4b5', 0.005, 0.03);
@@ -844,10 +873,12 @@ function house(k: Raw, b: BuildingDTO, L: Look, a: Around) {
     trim = k.pick(L.trim),
     lawn = k.pick(LAWN);
   base(k, lawn);
-  const w = k.rng(0.4, 0.6),
+  // One house in three has its garage, built against it: the house leaves it the room, and its drive goes to the street.
+  const shed = k.has(0.38) ? (k.has(0.5) ? 1 : -1) : 0,
+    w = k.rng(0.4, shed ? 0.56 : 0.6),
     d = k.rng(0.34, 0.46),
-    h = b.f * 0.2 + 0.05,
-    x = k.rng(-0.09, 0.09),
+    h = b.f * FH + 0.03,
+    x = shed ? shed * (0.455 - GARAGE.w - w / 2) : k.rng(-0.09, 0.09),
     z = -0.1 + k.rng(-0.05, 0.03),
     u = Math.max(2, Math.round(w * 6.4)),
     kind = L.win === 2 && k.has(0.65) ? 1 : L.win;
@@ -859,37 +890,48 @@ function house(k: Raw, b: BuildingDTO, L: Look, a: Around) {
   roof(k, L, x, 0.02 + h, z, w, d, wall, col, false, b.e);
   k.box(x, 0.02, z, w + 0.016, 0.03, d + 0.016, '#b3aa9a');
   if (L.win !== 2) k.box(x, 0.02 + h - 0.014, z, w + 0.03, 0.016, d + 0.03, trim);
-  const s = k.has(0.5) ? 1 : -1,
+  // A wing never comes forward next to the drive: the car would have to be lifted in.
+  const s = shed ? -shed : k.has(0.5) ? 1 : -1,
     fz = z + d / 2;
   if (k.has(0.42)) {
+    // Its ridge stays under the eaves of the house: a flat roof has nothing to stop it.
     const ww = 0.2,
-      dd = 0.24;
-    k.box(x + s * (w / 2 - ww / 2), 0.02, fz + dd / 2 - 0.02, ww, h * (b.f > 1 ? 0.55 : 0.85), dd, wall, {
+      dd = 0.24,
+      low = h * (b.f > 1 ? 0.55 : 0.68);
+    k.box(x + s * (w / 2 - ww / 2), 0.02, fz + dd / 2 - 0.02, ww, low, dd, wall, {
       win: { k: L.win, u: 1, v: 1 },
     });
     k.gable(
       x + s * (w / 2 - ww / 2),
-      0.02 + h * (b.f > 1 ? 0.55 : 0.85),
+      0.02 + low,
       fz + dd / 2 - 0.02,
       ww + 0.05,
-      0.09,
+      Math.min(0.09, h - low - 0.004),
       dd + 0.04,
       col,
       wall,
       true,
     );
   }
-  const dx = x - s * w * 0.18;
-  k.box(dx, 0.02, fz + 0.006, 0.075, 0.155, 0.014, k.pick(['#7b4a32', '#2f5d50', '#8c2f2f', '#30455e', trim]));
+  // The door takes the place of a window, frame included, instead of cutting through one.
+  const bay = w / u,
+    dx = x - w / 2 + (Math.round((0.5 - s * 0.18) * u - 0.5) + 0.5) * bay;
+  k.box(dx, 0.02, fz + 0.003, Math.min(bay * 0.86, DOOR.w + 0.05), DOOR.h + 0.02, 0.006, trim);
+  k.box(dx, 0.02, fz + 0.007, DOOR.w, DOOR.h, 0.01, k.pick(['#7b4a32', '#2f5d50', '#8c2f2f', '#30455e', '#c98a2c']));
   k.box(dx, 0.02, fz + 0.035, 0.12, 0.018, 0.07, '#cbc4b5').box(dx, 0.19, fz + 0.045, 0.15, 0.014, 0.1, col);
   for (const q of [-1, 1]) k.box(dx + q * 0.062, 0.03, fz + 0.085, 0.01, 0.16, 0.01, trim);
   k.box(dx, 0.02, (fz + 0.49) / 2, 0.075, 0.005, 0.49 - fz, '#d8d2c2');
-  if (k.has(0.38)) {
-    const gx = x > 0 ? -0.35 : 0.35;
-    k.box(gx, 0.02, -0.12, 0.17, 0.16, 0.26, wall);
-    k.box(gx, 0.18, -0.12, 0.19, 0.02, 0.28, col);
-    k.box(gx, 0.02, 0.012, 0.12, 0.12, 0.01, '#eef0ee');
-    k.drive(gx, 0.02, 0.15, '#b9b4a8', [gx], true);
+  if (shed) {
+    const gx = shed * (0.455 - GARAGE.w / 2),
+      // Room for the whole car between the door and the pavement.
+      gz = Math.min(fz - 0.02, 0.49 - CAR.l - 0.02);
+    k.box(gx, 0.02, gz - GARAGE.l / 2, GARAGE.w, GARAGE.h, GARAGE.l, wall);
+    k.box(gx, 0.02 + GARAGE.h, gz - GARAGE.l / 2, GARAGE.w + 0.016, 0.016, GARAGE.l + 0.016, col);
+    k.box(gx, 0.02, gz + 0.002, GARAGE.door + 0.02, GARAGE.rise + 0.01, 0.004, trim);
+    k.box(gx, 0.02, gz + 0.004, GARAGE.door, GARAGE.rise, 0.006, '#e6e8e5');
+    for (let i = 1; i < 4; i++)
+      k.box(gx, 0.02 + (GARAGE.rise * i) / 4, gz + 0.006, GARAGE.door, 0.002, 0.004, '#b9bdbb');
+    k.drive(gx, gz + 0.008, GARAGE.door, '#b9b4a8', [gx], true);
   } else if (k.has(0.5)) {
     const X = x > 0 ? -0.34 : 0.34;
     k.box(X, 0.02, 0.06, 0.21, 0.01, 0.21, '#b08a5e').thing('table', X, 0.06, k.pick(SHOP), k.rng(0, 1.5), 0.03);
@@ -920,28 +962,35 @@ function offices(k: Raw, b: BuildingDTO, L: Look, a: Around) {
     ink = k.pick(SHOP),
     f = Math.max(2, b.f);
   base(k, PAVE);
-  const x0 = a.left ? -0.5 : -k.rng(0.36, 0.43),
+  const joined = a.left || a.right,
+    shut = [a.left, a.right] as const,
+    x0 = a.left ? -0.5 : -k.rng(0.36, 0.43),
     x1 = a.right ? 0.5 : k.rng(0.36, 0.43),
     w = x1 - x0,
     x = (x0 + x1) / 2,
-    d = k.rng(0.52, 0.64),
-    z = 0.33 - d / 2,
+    d = joined ? TERRACE.deep : k.rng(0.52, 0.64),
+    z = (joined ? TERRACE.front : 0.33) - d / 2,
     front = z + d / 2,
-    back = f > 3 && k.has(0.6) ? 1 : 0;
+    back = f > 3 && k.has(0.6) ? 1 : 0,
+    // Everything drawn over a wall stops at the wall of the neighbour.
+    [ex, ew] = overlap(x, w, a, 0.012);
   // Lobby: glass from floor to ceiling, a step back under the first slab.
-  k.box(x, 0.02, z - 0.02, w - 0.05, 0.2, d - 0.05, skin, { win: { k: 3, u: 4, v: 1 } });
+  k.box(x, 0.02, z - 0.02, w - 0.05, 0.2, d - 0.05, skin, { win: { k: 3, u: 4, v: 1 }, shut });
   for (let i = 0; i < 4; i++) k.box(x0 + 0.05 + (i * (w - 0.1)) / 3, 0.02, front - 0.012, 0.022, 0.2, 0.022, slab);
   for (let i = 1; i < f; i++) {
-    const y = 0.22 + (i - 1) * FH,
+    const y = 0.22 + (i - 1) * OFFICE,
       s = back && i === f - 1 ? 0.82 : 1;
     k.box(x, y, z, w * s, 0.034, d * s + 0.012, slab);
-    k.box(x, y + 0.034, z, w * s - 0.02, FH - 0.034, d * s - 0.012, skin, {
+    k.box(x, y + 0.034, z, w * s - 0.02, OFFICE - 0.034, d * s - 0.012, skin, {
       win: { k: 2, u: Math.round(w * 6), v: 1 },
+      shut: s < 1 ? undefined : shut,
     });
   }
-  const top = 0.22 + (f - 1) * FH,
+  const top = 0.22 + (f - 1) * OFFICE,
     s = back ? 0.82 : 1;
-  k.box(x, top, z, w * s + 0.012, 0.03, d * s + 0.016, slab, { top: a.green ? '#8dbb62' : '#c9cccb' });
+  k.box(back ? x : ex, top, z, back ? w * s + 0.012 : ew, 0.03, d * s + 0.016, slab, {
+    top: a.green ? '#8dbb62' : '#c9cccb',
+  });
   // Machines on the roof, behind a screen.
   k.box(x - w * 0.16, top + 0.03, z - d * 0.12, w * 0.3, 0.055, d * 0.3, '#aeb4b6');
   k.box(x + w * 0.2, top + 0.03, z - d * 0.16, 0.09, 0.035, 0.09, '#d5d8d8');
@@ -955,6 +1004,12 @@ function offices(k: Raw, b: BuildingDTO, L: Look, a: Around) {
   }
   k.box(x0 + 0.07, 0.02, 0.44, 0.05, 0.17, 0.018, ink).box(x0 + 0.07, 0.135, 0.44, 0.034, 0.02, 0.022, '#f4f2ec');
 }
+/** Middle and width of what sticks out of a wall by `e` / 2, on the free sides only. */
+const overlap = (x: number, w: number, a: Around, e: number): [number, number] => {
+  const l = a.left ? 0 : e / 2,
+    r = a.right ? 0 : e / 2;
+  return [x + (r - l) / 2, w + l + r];
+};
 /** Apartment block: shares walls with neighbours of the same scale, forming a real street front. */
 function block(k: Raw, b: BuildingDTO, L: Look, a: Around, shop: boolean) {
   const wall = k.pick(L.wall),
@@ -962,18 +1017,26 @@ function block(k: Raw, b: BuildingDTO, L: Look, a: Around, shop: boolean) {
     trim = k.pick(L.trim),
     f = b.f;
   base(k, PAVE);
-  const x0 = a.left ? -0.5 : -k.rng(0.39, 0.44),
+  // A street front is one line: whoever shares a wall gives up a setback of its own.
+  const joined = a.left || a.right,
+    shut = [a.left, a.right] as const,
+    x0 = a.left ? -0.5 : -k.rng(0.39, 0.44),
     x1 = a.right ? 0.5 : k.rng(0.39, 0.44),
     w = x1 - x0,
     x = (x0 + x1) / 2,
-    d = k.rng(0.58, 0.72),
-    z = 0.4 - d / 2 - k.rng(0, 0.05),
+    d = joined ? TERRACE.deep : k.rng(0.58, 0.72),
+    z = (joined ? TERRACE.front : 0.4 - k.rng(0, 0.05)) - d / 2,
+    lip = (e: number) => overlap(x, w, a, e),
     gh = 0.22,
     h = (f - 1) * FH,
     u = Math.round(w * k.rng(5, 6.6));
-  k.box(x, 0.02, z, w, gh, d, shop ? '#efece4' : wall, { win: { k: shop ? 3 : L.win, u: shop ? 3 : u, v: 1 } });
-  k.box(x, 0.02 + gh, z, w, h, d, wall, { win: { k: L.win, u, v: f - 1 } });
-  k.box(x, 0.02 + gh - 0.012, z, w + 0.025, 0.022, d + 0.025, trim);
+  k.box(x, 0.02, z, w, gh, d, shop ? '#efece4' : wall, {
+    win: { k: shop ? 3 : L.win, u: shop ? 3 : u, v: 1 },
+    shut,
+  });
+  k.box(x, 0.02 + gh, z, w, h, d, wall, { win: { k: L.win, u, v: f - 1 }, shut });
+  let [ex, ew] = lip(0.025);
+  k.box(ex, 0.02 + gh - 0.012, z, ew, 0.022, d + 0.025, trim);
   if (shop) {
     const s = k.pick(SHOP),
       n = 1 + ((k.r() * 3) | 0);
@@ -982,8 +1045,10 @@ function block(k: Raw, b: BuildingDTO, L: Look, a: Around, shop: boolean) {
       blind(k, x0 + (w / n) * (i + 0.5), 0.02 + gh * 0.735, z + d / 2, (w / n) * 0.84, c, k.has(0.5) ? '#f4efe2' : c);
     }
   } else porch(k, x + 0.05, z + d / 2 + 0.006, 0.17, trim, 0.08);
-  k.box(x, 0.02, z, w + 0.012, 0.035, d + 0.012, '#a29a8b');
-  if (L.win !== 2) k.box(x, 0.02 + gh + h - 0.03, z, w + 0.04, 0.03, d + 0.04, trim);
+  [ex, ew] = lip(0.012);
+  k.box(ex, 0.02, z, ew, 0.035, d + 0.012, '#a29a8b');
+  [ex, ew] = lip(0.04);
+  if (L.win !== 2) k.box(ex, 0.02 + gh + h - 0.03, z, ew, 0.03, d + 0.04, trim);
   for (const q of [x0 + 0.02, x1 - 0.02])
     if (f > 2 && L.win !== 2) k.box(q, 0.02 + gh, z + d / 2 + 0.004, 0.035, h - 0.03, 0.012, trim);
   // Facade rhythm: running balconies, bay windows or loggias.
@@ -1003,6 +1068,11 @@ function block(k: Raw, b: BuildingDTO, L: Look, a: Around, shop: boolean) {
           0.006,
           L.win === 2 ? '#cfe0e5' : '#3f464c',
         );
+        if (L.win !== 2) {
+          // One steps out through a French window, which takes the place of the window nearest to the middle.
+          const e = w / u;
+          sill(k, x - w / 2 + (Math.round((X - x + w / 2) / e - 0.5) + 0.5) * e, Y + 0.012, z + d / 2, trim);
+        }
         if (k.has(0.4))
           k.box(
             X + bw * k.rng(-0.35, 0.35),
@@ -1023,7 +1093,7 @@ function block(k: Raw, b: BuildingDTO, L: Look, a: Around, shop: boolean) {
       });
   }
   const T0 = 0.02 + gh + h;
-  let rh = roof(k, L, x, T0, z, w, d, wall, col, true, b.e);
+  let rh = roof(k, L, x, T0, z, w, d, wall, col, true, b.e, joined);
   // Street corner: a turret marks the crossing.
   if (a.corner && k.has(0.75)) {
     const cx = a.corner > 0 ? x1 - 0.1 : x0 + 0.1,
@@ -1056,7 +1126,7 @@ function tower(k: Raw, b: BuildingDTO, L: Look, a: Around, office: boolean) {
     col = k.pick(L.roof),
     trim = k.pick(L.trim),
     f = b.f,
-    fh = office ? 0.175 : 0.19,
+    fh = office ? OFFICE : HOME,
     glass = k.pick(['#6fa7bd', '#7f9fc4', '#8fb8b4', '#5f8fb0', '#a9bccb', '#88b0a0']);
   base(k, PAVE);
   const pod = 1 + ((k.r() * 2.4) | 0),

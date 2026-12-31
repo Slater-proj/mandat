@@ -491,6 +491,7 @@ export function cityDTO(w: World, c: City, p: Player | null, hist: boolean): Cit
     routes: w.routes.filter((q) => q.city === c.id).map(({ now: _n, live: _l, day: _d, ...q }) => q),
     vision: c.vision,
     gini: c.gini,
+    till: [Math.round((c.till.pay || 1) * 100), Math.round(c.till.aid * 100)],
     classes: c.classes,
     needs: needsDTO(c),
     heirlooms: c.heirlooms,

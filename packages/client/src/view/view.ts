@@ -2541,7 +2541,8 @@ export class View {
               !!o &&
               b.lv === 2 &&
               o.lv === 2 &&
-              (o.type === 'res' || o.type === 'com') &&
+              o.type !== 'ind' &&
+              zoned(o) &&
               b.type !== 'ind' &&
               this.facing(o) === rot &&
               Math.abs(this.yBase(o.x, o.y, 1) - h) < 0.12

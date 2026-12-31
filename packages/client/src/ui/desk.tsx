@@ -218,6 +218,12 @@ function Local({ c, tabs }: { c: CityDTO; tabs: ComponentChildren }) {
         </ul>
         <Bar label="Inégalités" v={c.gini * 100} bad note={`${Math.round(c.gini * 100)} sur 100`} />
         <p class="muted">Au-delà de 48, la colère et la délinquance montent.</p>
+        <Bar label="Salaires des entreprises" v={c.till[0]} max={120} note={`${c.till[0]} % de la grille`} />
+        <Bar label="Retraites et allocations" v={c.till[1]} max={160} note={`${c.till[1]} % du barème`} />
+        <p class="muted">
+          Les entreprises paient avec ce que les habitants dépensent et ce qu’elles vendent dehors. Les cotisations
+          paient les retraites ; l’État complète.
+        </p>
       </Sec>
       <Sec t="Déchets">
         <Bar

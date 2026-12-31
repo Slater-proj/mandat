@@ -237,4 +237,4 @@ function collide(w: World, c: City, a: Agent, o: Agent | undefined, i: number, v
   return ok(foot ? `${w.name(o)} est à terre : portez-lui secours` : `Accrochage avec ${w.name(o)}`);
 }
 /** Is this person at a wheel right now? */
-const drives = (w: World, o: Agent) => (w.trips.get(o.id)?.m ?? 0) > 0;
+const drives = (w: World, o: Agent) => w.onTheWay(o.id) > 0 && (w.trips.get(o.id)?.m ?? 0) > 0;

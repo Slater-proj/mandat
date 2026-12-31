@@ -5,9 +5,10 @@
  */
 import type { BuildingDTO } from '@mandat/shared';
 import type { Around, Look, Raw } from './build.ts';
-import { blind, porch } from './millwork.ts';
+import { HOME } from './measures.ts';
+import { blind, porch, sill } from './millwork.ts';
 
-const FLOOR = 0.2,
+const FLOOR = HOME,
   SIGN = ['#d8433b', '#1f6f8b', '#e8a321', '#2f7d57', '#7a4a9c', '#e2683c', '#c23a6b'],
   GLASS = ['#6fa7bd', '#7f9fc4', '#8fb8b4', '#5f8fb0', '#a9bccb', '#88b0a0'],
   GREEN = '#7fb060',
@@ -140,7 +141,8 @@ export function grown(k: Raw, b: BuildingDTO, L: Look, a: Around, shop: boolean,
           });
       else if (rhythm === 'balconies')
         for (let y = 1; y < f; y += high ? 2 : 1)
-          for (const e of q.w > 0.5 ? [-0.28, 0.28] : [(y % 2 ? 1 : -1) * 0.16])
+          for (const e of q.w > 0.5 ? [-0.28, 0.28] : [(y % 2 ? 1 : -1) * 0.16]) {
+            if (kind !== 2) sill(k, q.x + e * q.w, 0.032 + y * FLOOR, front, trim);
             k.box(q.x + e * q.w, 0.02 + y * FLOOR, front + 0.028, 0.17, 0.012, 0.06, '#e9e6dc').box(
               q.x + e * q.w,
               0.032 + y * FLOOR,
@@ -150,6 +152,7 @@ export function grown(k: Raw, b: BuildingDTO, L: Look, a: Around, shop: boolean,
               0.006,
               trim,
             );
+          }
       else if (rhythm === 'galleries')
         for (let y = 1; y < f; y += high ? 2 : 1)
           k.box(q.x, 0.02 + y * FLOOR, front + 0.03, q.w * 0.96, 0.014, 0.065, '#efece4').box(

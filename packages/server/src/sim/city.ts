@@ -41,10 +41,10 @@ import {
 import { airDaily, chill, paint, smogDaily } from './air.ts';
 import { fits, suits } from './careers.ts';
 import { affinity, lawCost, solace } from './charter.ts';
-import { canRise, talent } from './crafts.ts';
+import { talent } from './crafts.ts';
 import { districtsDaily } from './districts.ts';
 import { customs } from './economy.ts';
-import { appeal, budgetOf, estateDaily, gradeFor, housingCost, landPrice, selfBuilder } from './estate.ts';
+import { appeal, budgetOf, estateDaily, gradeFor, landPrice, payHome, selfBuilder } from './estate.ts';
 import { vigour } from './evolve.ts';
 import { openFile, upgrade } from './files.ts';
 import { owed, serviceDebt } from './finance.ts';
@@ -52,7 +52,7 @@ import { docksDaily } from './garage.ts';
 import { remote } from './grid.ts';
 import { ofHamlet } from './hamlets.ts';
 import { ownResult } from './haulers.ts';
-import { allowed, floorsAt, stuck } from './heights.ts';
+import { allowed, floorsAt, stuck, towers } from './heights.ts';
 import { alms } from './legends.ts';
 import { has, holding, lever } from './levers.ts';
 import { ceiling, charm, listingDaily, patrimony } from './listing.ts';
@@ -75,6 +75,19 @@ import { doubt, worry } from './rumours.ts';
 import { furnish } from './settings.ts';
 import { hands } from './strikes.ts';
 import { skyIncome } from './takings.ts';
+import {
+  BENEFIT,
+  closeTill,
+  comfortOf,
+  grant,
+  isPrivate,
+  LIVING,
+  openTill,
+  PENSION,
+  payday,
+  ROUGH,
+  spend,
+} from './till.ts';
 import { fares } from './transport.ts';
 import { flow, partners } from './treaties.ts';
 import { reflect } from './views.ts';
@@ -421,6 +434,7 @@ export function population(w: World, c: City) {
     heat = w.weather.kind === 'heatwave',
     remote = knows(c, 'telehealth') ? 0.25 : 0,
     frail = knows(c, 'longevity') ? 0.022 : 0.035;
+  openTill(w, c);
   for (const a of list) {
     if (!w.agents.has(a.id)) continue;
     const age = w.age(a),
@@ -493,30 +507,30 @@ export function population(w: World, c: City) {
     // Material life
     if (age >= ADULT && !a.jail && !a.way) {
       if (a.job && a.workDay >= w.day - 1)
-        a.money += Math.max(a.wage, c.policies.includes('minWage') ? 95 : 0) * (1 - c.taxes.income / 100);
-      a.money -= h ? 16 + housingCost(w, c, a, h) : 8;
+        a.money += payday(w, c, a, c.policies.includes('minWage') ? 95 : 0) * (1 - c.taxes.income / 100);
+      if (age >= RETIRE) grant(c, a, PENSION);
+      else if (!a.job) grant(c, a, BENEFIT);
+      // Bread first, then the rent: whoever has nothing left owes it, and the owner waits.
+      const ate = spend(w, a, h ? LIVING : ROUGH),
+        roof = h ? payHome(w, c, a, h) : 1;
+      if ((ate < ROUGH || roof < 0.99) && r.chance(0.03)) remember(w, a, 'Fins de mois impossibles', -12);
+      spend(w, a, comfortOf(a));
       if (c.policies.includes('wealthTax') && a.money > 18000) {
         const due = (a.money - 18000) * 0.006;
         a.money -= due;
         c.trade.exports += due;
       }
-      if (age >= RETIRE) a.money += 52;
-      else if (!a.job) a.money += 22;
-      if (a.money < -400) {
-        a.money = -400;
-        if (r.chance(0.03)) remember(w, a, 'Fins de mois impossibles', -12);
-      }
       if (!a.car && a.money > carPrice(w, a) && r.chance(0.06 + (a.op[0] < 0 ? 0.05 : 0))) {
-        a.money -= 3200;
+        spend(w, a, 3200);
         a.car = true;
         remember(w, a, 'A acheté sa première voiture', 12);
       }
       if (a.car && a.money < -300 && r.chance(0.05)) {
         a.car = false;
         a.money += 900;
+        c.till.firms -= 900;
         remember(w, a, 'A dû vendre sa voiture', -10);
       }
-      if (a.money > 60000) a.money -= a.money * 0.01;
     }
     // Life stages, once a year
     if ((w.day - a.born) % DAYS_PER_YEAR === 0) birthday(w, c, a, age);
@@ -574,6 +588,7 @@ export function population(w: World, c: City) {
       die(w, c, a, n.health <= 1 ? 'maladie' : 'vieillesse');
     else trust(w, c, a, i, taxAvg);
   }
+  closeTill(w, c);
 }
 /** Three quarters of a year, in days. */
 const PREGNANCY = Math.round(DAYS_PER_YEAR * 0.75);
@@ -839,7 +854,7 @@ function jobs(w: World, c: City) {
       const a = w.agents.get(w.rng.pick(b.work));
       if (a && a.tr.amb > 55 && a.money > 1500) {
         b.owner = a.id;
-        a.money -= 1200;
+        spend(w, a, 1200);
         a.title = `à la tête de : ${tradeOf(b.type, b.lv, b.g, b.look)!.name.toLowerCase()}`;
         mark(w, a, 'A ouvert son propre commerce');
         a.wage += 20;
@@ -876,7 +891,9 @@ function business(w: World, c: City): number {
       if (b.cash > 600 * scale && o) {
         const d = (b.cash - 600 * scale) * 0.3;
         b.cash -= d;
+        // The owner is paid out of what the town spent, like everybody else.
         o.money += d;
+        c.till.firms -= d;
       } else if (b.cash > 1500 * scale) b.cash = 1500 * scale;
       if (b.cash < -900 * scale && w.day - b.born > 12) {
         if (o) {
@@ -1212,8 +1229,7 @@ function growth(w: World, c: City) {
           if (!z)
             b.lv =
               Math.min(allowed(w, c, b.x, b.y, b.n), storeys(c), ceiling(w, c, b.x, b.y, b.n)) > 2 &&
-              canRise(w, c) &&
-              c.pop > 380
+              towers(w, c, T[z], b.x, b.y, b.n, b.id)
                 ? 3
                 : 2;
           Object.assign(b, w.design(c.id, T[z], b.lv, size, floorsAt(w, b.x, b.y, size)));
@@ -1227,7 +1243,7 @@ function growth(w: World, c: City) {
       else joinEstate(b, w.buildings.values());
       b.q = size > 1 && !owner ? Math.min(1, gradeFor(w, c, i)) : gradeFor(w, c, i, owner ?? undefined);
       if (owner) {
-        owner.money -= landPrice(w, i, c.realty.index) * size * size + (2600 + b.q * 1400) * (size > 1 ? 1.5 : 1);
+        spend(w, owner, landPrice(w, i, c.realty.index) * size * size + (2600 + b.q * 1400) * (size > 1 ? 1.5 : 1));
         b.owner = owner.id;
         owner.owns.push(b.id);
         c.realty.sales++;
@@ -1392,7 +1408,7 @@ function budget(w: World, c: City, sales: number, special: number) {
     exp: Record<string, number> = {};
   let wages = 0,
     val = 0;
-  for (const a of w.people(c.id)) wages += a.wage;
+  for (const a of w.people(c.id)) if (a.wage) wages += a.wage * (isPrivate(w, a) ? c.till.pay : 1);
   for (const b of w.buildings.values())
     if (b.city === c.id) {
       const d = BUILDINGS[b.type];

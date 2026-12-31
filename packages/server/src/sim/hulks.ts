@@ -21,7 +21,7 @@ const MOST = 90;
 /** Building in front of which somebody's car stands, or 0. */
 export function carOf(w: World, a: Agent): number {
   if (!a.car || a.way) return 0;
-  if (w.trips.get(a.id)?.m === 1) return 0;
+  if (w.onTheWay(a.id) && w.trips.get(a.id)?.m === 1) return 0;
   return w.rides.get(a.id) === 1 ? (w.parked.get(a.id) ?? (a.at || a.home)) : a.home;
 }
 /** Everybody whose car may be there: those who live or work in the building. */

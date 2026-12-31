@@ -23,15 +23,19 @@ import { uni } from './look.ts';
 import { Kit } from './models.ts';
 import { gape } from './onlookers.ts';
 import { FORECOURT, idol, kerbside, STAR_PROPS } from './premiere.ts';
-import { berth } from './stadium.ts';
+import { berth, groundOf } from './stadium.ts';
 import { FEAST_PROPS, rose, tuft } from './stalls.ts';
 import { Seats } from './tribune.ts';
 import type { View } from './view.ts';
 
 const FLAGS = ['#d8433b', '#f0c33c', '#3b7a9e', '#f4f1e8', '#4d9a62', '#e08a3a'],
   LAMPS = ['#ff5a4a', '#5ab0ff', '#ffd45a', '#b06aff', '#5affa0'];
-/** Where the stage stands on the pitch, seen from the middle of the stadium, and its size in cells. */
-const STAGE = { x: -0.74, z: -0.1, wide: 0.86, deep: 0.3, high: 0.055 };
+/** The stage, in cells, and where it stands on the pitch: at one end, seen from the middle of the stadium. */
+const STAGE = { wide: 0.86, deep: 0.3, high: 0.055 },
+  stageOf = (n: number) => {
+    const F = groundOf(n).size.field;
+    return { x: 0.14 - F.w, z: F.z };
+  };
 const round = (r: number, h: number, d = 14) => new T.CylinderGeometry(r, r, h, d);
 /** A drum on its side or standing, with its two skins and its rims. */
 function drum(k: Kit, x: number, y: number, z: number, r: number, h: number, lean: number, c: string) {
@@ -449,21 +453,22 @@ const WHITE = [0.1, 0.25, 0.95] as const,
   DARK = [0.61, 0.12, 0.17] as const;
 
 /** Places on the grass then in the stands, from the first row to the last: x, height, z and the way they look. */
-export function seat(n: number): { x: number; y: number; z: number; a: number } | null {
-  const cols = 15,
+export function seat(n: number, side: number): { x: number; y: number; z: number; a: number } | null {
+  const at = stageOf(side),
+    cols = 15,
     rows = 19;
   if (n < cols * rows) {
     const row = Math.floor(n / cols),
       c = n % cols,
       off = (c % 2 ? -1 : 1) * Math.ceil(c / 2),
-      x = STAGE.x + STAGE.deep / 2 + 0.1 + row * 0.064,
-      z = STAGE.z + (off + (row % 2) * 0.5) * 0.063;
-    return { x, y: 0.03, z, a: Math.atan2(STAGE.x - x, STAGE.z - z) };
+      x = at.x + STAGE.deep / 2 + 0.1 + row * 0.064,
+      z = at.z + (off + (row % 2) * 0.5) * 0.063;
+    return { x, y: 0.03, z, a: Math.atan2(at.x - x, at.z - z) };
   }
   // Then the stands, away from the back of the stage.
   const m = n - cols * rows,
-    s = m < 700 ? berth(m, STAGE.x + 0.5) : null;
-  return s && { x: s.x, y: s.y, z: s.z, a: Math.atan2(STAGE.x - s.x, STAGE.z - s.z) };
+    s = m < 700 ? berth(side, m, at.x + 0.5) : null;
+  return s && { x: s.x, y: s.y, z: s.z, a: Math.atan2(at.x - s.x, at.z - s.z) };
 }
 /** Guests on both sides of the way out, in rows that look at the door. */
 export function guest(n: number): { x: number; z: number } {
@@ -686,10 +691,11 @@ export class Fair {
       a = v.facing(b),
       at = this.frame(b, a),
       y = v.yBase(b.x, b.y, b.n) + 0.03,
-      o = at(STAGE.x, STAGE.z),
+      stage = stageOf(b.n),
+      o = at(stage.x, stage.z),
       face = a + Math.PI / 2,
       // Along the stage, and towards the audience.
-      on = (side: number, front: number) => at(STAGE.x + front, STAGE.z - side),
+      on = (side: number, front: number) => at(stage.x + front, stage.z - side),
       plays = hours >= 0,
       beat = Math.floor(this.t * 2),
       song = Math.floor(this.t / 9);
@@ -750,7 +756,7 @@ export class Fair {
       }
     }
     for (const id of l) {
-      const q = seat(seats.at(id));
+      const q = seat(seats.at(id), b.n);
       if (!q) continue;
       const p = at(q.x + (hash(id) - 0.5) * 0.02, q.z + (hash(id * 3.1) - 0.5) * 0.02),
         r = hash(id * 5.3 + song);

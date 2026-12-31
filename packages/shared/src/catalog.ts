@@ -281,7 +281,7 @@ export const BUILDINGS: Record<BType, BDef> = {
     water: -2,
     desc: 'La place où toute la ville se retrouve, devant sa mairie. Sol, plantes et monument au choix.',
   }),
-  stadium: b('Stade', 'leisure', 4, 12000, 190, [24], {
+  stadium: b('Stade', 'leisure', 8, 12000, 190, [24], {
     service: 'leisure',
     radius: 26,
     desc: 'Sport, concerts et fierté locale. Une petite ville à lui seul.',

@@ -7,12 +7,11 @@
 import { BUILDINGS, climbs, cx, cy, idx, inMap, joinEstate, LIFT, taken } from '@mandat/shared';
 import { freeHome, supplied } from './city.ts';
 import { apply } from './commands.ts';
-import { canRise } from './crafts.ts';
 import { cells, type Rect, wreck } from './edit.ts';
 import { expropriation, gradeFor } from './estate.ts';
 import { openFile, upgrade } from './files.ts';
 import { ofHamlet } from './hamlets.ts';
-import { allowed, floorsAt, stuck } from './heights.ts';
+import { allowed, floorsAt, stuck, towers } from './heights.ts';
 import { lever } from './levers.ts';
 import { ceiling } from './listing.ts';
 import { locks } from './lots.ts';
@@ -56,7 +55,12 @@ const small = (w: World, c: City, b: Building | undefined): b is Building =>
   (!!b.dead || b.ready <= w.tick);
 /** Height the rules of the town allow here. */
 const height = (w: World, c: City, x: number, y: number, n: number, self = 0) =>
-  Math.min(allowed(w, c, x, y, n), storeys(c), ceiling(w, c, x, y, n, self), canRise(w, c) && c.pop > 380 ? 3 : 2);
+  Math.min(
+    allowed(w, c, x, y, n),
+    storeys(c),
+    ceiling(w, c, x, y, n, self),
+    towers(w, c, 'res', x, y, n, self) ? 3 : 2,
+  );
 /** Largest side of a block here. */
 const side = (c: City) => Math.min(c.plu.lots, c.pop >= WIDE ? 3 : c.pop >= 260 ? 2 : 1);
 

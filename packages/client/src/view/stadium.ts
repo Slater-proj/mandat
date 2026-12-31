@@ -9,98 +9,168 @@ import { type Cover, type P2, type P3, rod, sheet, skin, slab } from './forge.ts
 import { letters } from './venues.ts';
 import { ladder } from './waterworks.ts';
 
-/** The grass one plays on: middle and half sizes. */
-export const FIELD = { x: 0, z: -0.1, w: 0.88, d: 0.51 };
-/** Half sizes of the curve at the foot of the stands, and how square it is: 2 an ellipse, more is boxier. */
-const [RX, RZ, SQUARE] = [1.04, 0.66, 3.6],
-  /** A row of seats: how deep, how much higher than the one in front. */
-  TREAD = 0.058,
+/** What changes from the ground of older games, four cells a side, to a real one: a pitch of ninety metres by sixty-three. */
+interface Size {
+  /** Middle and half sizes of the grass one plays on. */
+  field: { x: number; z: number; w: number; d: number };
+  /** Half sizes of the curve at the foot of the stands, and how square it is: 2 an ellipse, more is boxier. */
+  curve: readonly [number, number, number];
+  rows: number;
+  cols: number;
+  /** The outer wall, counted from the foot. */
+  wall: number;
+  /** Penalty area and goal area, how deep and how wide by half; the spot; the circle; half a goal, its height, its net. */
+  box: readonly [number, number];
+  six: readonly [number, number];
+  spot: number;
+  round: number;
+  goal: readonly [number, number, number];
+  /** Seconds between two passes, and players on the grass. */
+  pace: number;
+  team: number;
+  /** Lamp posts: where, and how high. */
+  mast: readonly [number, number, number];
+}
+const CLOSE: Size = {
+    field: { x: 0, z: -0.1, w: 0.88, d: 0.51 },
+    curve: [1.04, 0.66, 3.6],
+    rows: 10,
+    cols: 160,
+    wall: 0.64,
+    box: [0.27, 0.31],
+    six: [0.1, 0.15],
+    spot: 0.18,
+    round: 0.15,
+    goal: [0.105, 0.09, 0.05],
+    pace: 2.4,
+    team: 14,
+    mast: [1.74, 1.34, 1.42],
+  },
+  REAL: Size = {
+    field: { x: 0, z: -0.95, w: 3.215, d: 2.25 },
+    curve: [3.36, 2.46, 12],
+    rows: 9,
+    cols: 320,
+    wall: 0.53,
+    box: [1.18, 1.44],
+    six: [0.393, 0.654],
+    spot: 0.786,
+    round: 0.654,
+    goal: [0.261, 0.174, 0.12],
+    pace: 6,
+    team: 22,
+    mast: [3.86, 2.95, 2.3],
+  };
+/** A row of seats: how deep, how much higher than the one in front. */
+const TREAD = 0.058,
   RISE = 0.046,
-  ROWS = 10,
   FOOT = 0.075,
-  /** The outer wall, counted from the foot, its height, and half the width of the passage under the front stand. */
-  WALL = 0.64,
+  /** Height of the outer wall, and half the width of the passage under the front stand. */
   TOP = 0.6,
   GAP = 0.1;
 /** Height of a row. */
 const level = (t: number) => FOOT + t * RISE;
-
-// --- The curve ----------------------------------------------------------------------------------
-const FINE = 1440,
-  curve: { x: number; z: number; nx: number; nz: number; s: number }[] = [];
-{
-  let s = 0;
-  for (let i = 0; i <= FINE; i++) {
-    const a = (i / FINE) * Math.PI * 2,
-      [c, q] = [Math.cos(a), Math.sin(a)],
-      r = (Math.abs(c / RX) ** SQUARE + Math.abs(q / RZ) ** SQUARE) ** (-1 / SQUARE),
-      [x, z] = [c * r, q * r],
-      gx = (Math.sign(x) * Math.abs(x / RX) ** (SQUARE - 1)) / RX,
-      gz = (Math.sign(z) * Math.abs(z / RZ) ** (SQUARE - 1)) / RZ,
-      l = Math.hypot(gx, gz),
-      p = { x, z, nx: gx / l, nz: gz / l, s: 0 },
-      o = curve[i - 1];
-    // Lengths are measured halfway up the stands: seats are then about as wide in every row.
-    if (o) s += Math.hypot(p.x + p.nx * 0.3 - o.x - o.nx * 0.3, p.z + p.nz * 0.3 - o.z - o.nz * 0.3);
-    p.s = s;
-    curve.push(p);
-  }
+/** Stairs between two blocks of seats. */
+const aisle = (j: number) => j % 16 === 8;
+interface Seat {
+  x: number;
+  y: number;
+  z: number;
+  a: number;
 }
-const ROUND = curve[FINE].s;
-/** A point `out` cells behind the foot of the stands. `u`: 0 to 1 all the way round, from +x towards the street. */
-function bowl(u: number, out: number): { x: number; z: number; nx: number; nz: number } {
-  const s = (((u % 1) + 1) % 1) * ROUND;
-  let [a, b] = [0, FINE];
-  while (b - a > 1) {
-    const m = (a + b) >> 1;
-    if (curve[m].s <= s) a = m;
-    else b = m;
-  }
-  const [p, q] = [curve[a], curve[b]],
-    f = (s - p.s) / (q.s - p.s || 1),
-    mix = (k: 'x' | 'z' | 'nx' | 'nz') => p[k] + (q[k] - p[k]) * f,
-    [nx, nz] = [mix('nx'), mix('nz')];
-  return { x: mix('x') + nx * out, z: FIELD.z + mix('z') + nz * out, nx, nz };
-}
-/** The stands are cut in the middle of the front, for the passage: from one side of it to the other, all the way round. */
-const HALF = GAP / ROUND,
-  COLS = 160,
-  at = (j: number) => 0.25 + HALF + ((1 - HALF * 2) * j) / COLS,
-  /** Stairs between two blocks of seats. */
-  aisle = (j: number) => j % 16 === 8;
 
-/** Seats in the order they fill: the middle of both long sides first, a little up from the grass. */
-let order: { x: number; y: number; z: number; a: number }[] | undefined;
-/** Seat number `i` of the people who come to watch, or null when it is full. `from`: nobody further left than this. */
-export function berth(i: number, from = -9) {
-  if (!order) {
-    const l: { x: number; y: number; z: number; a: number; rank: number }[] = [];
-    for (let j = 0; j < COLS; j++) {
+/** One ground, with its curve measured once and for all. */
+class Ground {
+  private curve: { x: number; z: number; nx: number; nz: number; s: number }[] = [];
+  private round: number;
+  private half: number;
+  private order: Seat[] | undefined;
+  constructor(readonly size: Size) {
+    const [RX, RZ, SQUARE] = size.curve;
+    let s = 0;
+    for (let i = 0; i <= FINE; i++) {
+      const a = (i / FINE) * Math.PI * 2,
+        [c, q] = [Math.cos(a), Math.sin(a)],
+        r = (Math.abs(c / RX) ** SQUARE + Math.abs(q / RZ) ** SQUARE) ** (-1 / SQUARE),
+        [x, z] = [c * r, q * r],
+        gx = (Math.sign(x) * Math.abs(x / RX) ** (SQUARE - 1)) / RX,
+        gz = (Math.sign(z) * Math.abs(z / RZ) ** (SQUARE - 1)) / RZ,
+        l = Math.hypot(gx, gz),
+        p = { x, z, nx: gx / l, nz: gz / l, s: 0 },
+        o = this.curve[i - 1];
+      // Lengths are measured halfway up the stands: seats are then about as wide in every row.
+      if (o) s += Math.hypot(p.x + p.nx * 0.3 - o.x - o.nx * 0.3, p.z + p.nz * 0.3 - o.z - o.nz * 0.3);
+      p.s = s;
+      this.curve.push(p);
+    }
+    this.round = s;
+    this.half = GAP / s;
+  }
+  /** A point `out` cells behind the foot of the stands. `u`: 0 to 1 all the way round, from +x towards the street. */
+  bowl(u: number, out: number): { x: number; z: number; nx: number; nz: number } {
+    const s = (((u % 1) + 1) % 1) * this.round;
+    let [a, b] = [0, FINE];
+    while (b - a > 1) {
+      const m = (a + b) >> 1;
+      if (this.curve[m].s <= s) a = m;
+      else b = m;
+    }
+    const [p, q] = [this.curve[a], this.curve[b]],
+      f = (s - p.s) / (q.s - p.s || 1),
+      mix = (k: 'x' | 'z' | 'nx' | 'nz') => p[k] + (q[k] - p[k]) * f,
+      [nx, nz] = [mix('nx'), mix('nz')];
+    return { x: mix('x') + nx * out, z: this.size.field.z + mix('z') + nz * out, nx, nz };
+  }
+  /** The stands are cut in the middle of the front, for the passage: from one side of it to the other, all the way round. */
+  at(j: number) {
+    return 0.25 + this.half + ((1 - this.half * 2) * j) / this.size.cols;
+  }
+  /** Seats in the order they fill: the middle of both long sides first, a little up from the grass. */
+  seats() {
+    if (this.order) return this.order;
+    const l: (Seat & { rank: number })[] = [];
+    for (let j = 0; j < this.size.cols; j++) {
       if (aisle(j)) continue;
-      const u = at(j + 0.5),
+      const u = this.at(j + 0.5),
         side = Math.abs((((u % 1) + 1) % 0.5) - 0.25);
-      for (let t = 0; t < ROWS; t++) {
-        const p = bowl(u, t * TREAD + 0.02);
+      for (let t = 0; t < this.size.rows; t++) {
+        const p = this.bowl(u, t * TREAD + 0.02);
         l.push({ x: p.x, z: p.z, y: level(t), a: Math.atan2(-p.nx, -p.nz), rank: side * 4 + Math.abs(t - 3) * 0.09 });
       }
     }
-    order = l.sort((a, b) => a.rank - b.rank || a.x - b.x);
+    return (this.order = l.sort((a, b) => a.rank - b.rank || a.x - b.x));
   }
+}
+const FINE = 2880,
+  grounds: (Ground | undefined)[] = [];
+/** The ground of a stadium of `n` cells a side. */
+export function groundOf(n: number): Ground {
+  const i = n >= 8 ? 1 : 0;
+  return (grounds[i] ??= new Ground(i ? REAL : CLOSE));
+}
+/** Seat number `i` of the people who come to watch, or null when it is full. `from`: nobody further left than this. */
+export function berth(n: number, i: number, from = -9) {
+  const order = groundOf(n).seats();
   if (from < -8) return order[i] ?? null;
   for (const s of order) if (s.x > from && i-- === 0) return s;
   return null;
 }
 /** Those who work on match days: the bench of the coaches, then the people along the way in. */
-export const STEWARDS: readonly [number, number, number][] = [
-  [-0.32, 0.45, Math.PI],
-  [0.32, 0.45, Math.PI],
-  [0.2, 0.44, Math.PI],
-  [-0.2, 0.44, Math.PI],
-  [0.42, 1.57, Math.PI],
-  [-0.42, 1.57, Math.PI],
-  [0.16, 1.32, -0.6],
-  [-0.16, 1.32, 0.6],
-];
+export function stewards(n: number): readonly (readonly [number, number, number])[] {
+  const { field: F, curve, wall } = groundOf(n).size,
+    bench = F.z + F.d + 0.04,
+    gate = F.z + curve[1] + wall;
+  return [
+    [-0.32, bench, Math.PI],
+    [0.32, bench, Math.PI],
+    [0.2, bench - 0.01, Math.PI],
+    [-0.2, bench - 0.01, Math.PI],
+    [0.42, gate + 0.37, Math.PI],
+    [-0.42, gate + 0.37, Math.PI],
+    [0.16, gate + 0.12, -0.6],
+    [-0.16, gate + 0.12, 0.6],
+  ];
+}
 
 /** Colours of the clubs: seats, flags and shirts. The visitors come in white, the keepers in yellow and in black. */
 const CLUBS = ['#c4302b', '#2a6f97', '#2f7d57', '#7a4a9c', '#d9952b'];
@@ -124,6 +194,12 @@ const CONCRETE = '#d9d6cc',
 
 export function stadium(p: Plot) {
   const { k, v } = p,
+    real = p.L >= 4,
+    G = groundOf(p.L * 2),
+    { field: FIELD, rows: ROWS, cols: COLS, wall: WALL, curve: C, box: BOX, six: SIX } = G.size,
+    [RX, RZ] = C,
+    at = (j: number) => G.at(j),
+    bowl = (u: number, out: number) => G.bowl(u, out),
     club = CLUBS[v % CLUBS.length],
     [mx, mz] = [FIELD.x, FIELD.z],
     P = (j: number, out: number, y: number): P3 => {
@@ -149,13 +225,25 @@ export function stadium(p: Plot) {
   // --- Grass ---
   sheet(
     k,
-    Array.from({ length: 96 }, (_, i) => bowl(i / 96, -0.004)).map((q): P2 => [q.x, q.z]),
+    Array.from({ length: COLS }, (_, i) => bowl(i / COLS, -0.004)).map((q): P2 => [q.x, q.z]),
     0.02,
     0.0025,
     '#7ba454',
   );
-  for (let i = 0; i < 12; i++)
-    k.box(mx - 0.92 + (i + 0.5) * (1.84 / 12), 0.0215, mz, 1.84 / 12, 0.004, 1.1, i % 2 ? '#74a84c' : '#83b557', -7);
+  // Mown in bands, as wide as two runs of the machine.
+  const bands = real ? 18 : 12,
+    lawn = FIELD.w * 2 + 0.08;
+  for (let i = 0; i < bands; i++)
+    k.box(
+      mx - lawn / 2 + (i + 0.5) * (lawn / bands),
+      0.0215,
+      mz,
+      lawn / bands,
+      0.004,
+      FIELD.d * 2 + 0.08,
+      i % 2 ? '#74a84c' : '#83b557',
+      -7,
+    );
   const line = (x: number, z: number, w: number, d: number) => k.box(mx + x, 0.0257, mz + z, w, 0.0008, d, LINE),
     arc = (x: number, z: number, r: number, from = 0, len = Math.PI * 2) =>
       k.add(
@@ -166,25 +254,27 @@ export function stadium(p: Plot) {
       );
   const [W, D] = [FIELD.w, FIELD.d];
   line(0, 0, 0.007, D * 2);
-  arc(0, 0, 0.15);
+  arc(0, 0, G.size.round);
   k.cyl(mx, 0.0258, mz, 0.008, 0.008, 0.001, LINE, 12);
   for (const s of [-1, 1]) {
     line(0, s * D, W * 2 + 0.007, 0.007);
     line(s * W, 0, 0.007, D * 2);
     // Penalty area, goal area, spot and arc.
-    line(s * (W - 0.27), 0, 0.007, 0.62);
-    line(s * (W - 0.1), 0, 0.007, 0.3);
+    line(s * (W - BOX[0]), 0, 0.007, BOX[1] * 2);
+    line(s * (W - SIX[0]), 0, 0.007, SIX[1] * 2);
     for (const e of [-1, 1]) {
-      line(s * (W - 0.135), e * 0.31, 0.27, 0.007);
-      line(s * (W - 0.05), e * 0.15, 0.1, 0.007);
+      line(s * (W - BOX[0] / 2), e * BOX[1], BOX[0], 0.007);
+      line(s * (W - SIX[0] / 2), e * SIX[1], SIX[0], 0.007);
       rod(k, [mx + s * W, 0.025, mz + e * D], [mx + s * W, 0.09, mz + e * D], 0.0018, '#f4f1e8', 0.0018, 5);
       k.box(mx + s * W - s * 0.012, 0.074, mz + e * D, 0.022, 0.015, 0.0015, club);
     }
-    k.cyl(mx + s * (W - 0.18), 0.0258, mz, 0.006, 0.006, 0.001, LINE, 10);
-    arc(s * (W - 0.18), 0, 0.15, s > 0 ? Math.PI - 0.93 : -0.93, 1.86);
+    k.cyl(mx + s * (W - G.size.spot), 0.0258, mz, 0.006, 0.006, 0.001, LINE, 10);
+    // The part of the circle around the spot that leaves the penalty area.
+    const open = Math.acos((BOX[0] - G.size.spot) / G.size.round);
+    arc(s * (W - G.size.spot), 0, G.size.round, s > 0 ? Math.PI - open : -open, open * 2);
     // Goal: posts, crossbar, and a net that hangs behind.
     const X = mx + s * W,
-      [g, h, deep] = [0.105, 0.09, 0.05];
+      [g, h, deep] = G.size.goal;
     for (const e of [-1, 1]) {
       rod(k, [X, 0.024, mz + e * g], [X, 0.024 + h, mz + e * g], 0.0036, '#ffffff', 0.0036, 8);
       rod(k, [X, 0.024 + h, mz + e * g], [X + s * deep, 0.026, mz + e * g], 0.0014, '#e6e9e8', 0.0014, 5);
@@ -199,11 +289,12 @@ export function stadium(p: Plot) {
       rod(k, [x, y, mz - g], [x, y, mz + g], 0.0008, '#f4f5f5', 0.0008, 3);
     }
     // Boards of those who pay for the shirts, along the far side and behind the goals.
-    for (let i = 0; i < 4; i++)
+    const ends = Math.floor((D * 1.5) / 0.19);
+    for (let i = 0; i < ends; i++)
       k.box(
         mx + s * (W + 0.07),
         0.022,
-        mz - 0.285 + i * 0.19,
+        mz + (i - (ends - 1) / 2) * 0.19,
         0.006,
         0.036,
         0.18,
@@ -211,13 +302,15 @@ export function stadium(p: Plot) {
         0.12,
       );
     // A bench under its shelter on each side of the way in.
-    const B = s * 0.32;
-    k.box(B, 0.022, 0.512, 0.22, 0.008, 0.05, CONCRETE).box(B, 0.045, 0.517, 0.2, 0.006, 0.022, club);
-    for (const e of [-1, 1]) k.box(B + e * 0.108, 0.03, 0.512, 0.004, 0.075, 0.046, '#a9c3cc');
-    k.box(B, 0.03, 0.535, 0.22, 0.078, 0.004, '#a9c3cc').box(B, 0.105, 0.508, 0.226, 0.006, 0.058, PALE);
+    const B = s * 0.32,
+      Q = mz + D + 0.102;
+    k.box(B, 0.022, Q, 0.22, 0.008, 0.05, CONCRETE).box(B, 0.045, Q + 0.005, 0.2, 0.006, 0.022, club);
+    for (const e of [-1, 1]) k.box(B + e * 0.108, 0.03, Q, 0.004, 0.075, 0.046, '#a9c3cc');
+    k.box(B, 0.03, Q + 0.023, 0.22, 0.078, 0.004, '#a9c3cc').box(B, 0.105, Q - 0.004, 0.226, 0.006, 0.058, PALE);
   }
-  for (let i = 0; i < 9; i++)
-    k.box(mx - 0.76 + i * 0.19, 0.022, mz - D - 0.055, 0.18, 0.036, 0.006, BOARDS[i % 6], 0.12);
+  const along = Math.floor((W * 1.95) / 0.19);
+  for (let i = 0; i < along; i++)
+    k.box(mx + (i - (along - 1) / 2) * 0.19, 0.022, mz - D - 0.055, 0.18, 0.036, 0.006, BOARDS[i % 6], 0.12);
 
   // --- Stands ---
   band(0, FOOT + 0.028, -0.012, FOOT + 0.028, all(CONCRETE));
@@ -376,17 +469,19 @@ export function stadium(p: Plot) {
   if (!whole)
     for (const sx of [-1, 1])
       for (const sz of [-1, 1]) {
-        const [x, z] = [sx * 1.74, mz + sz * 1.34];
+        const [mX, mZ, tall] = G.size.mast,
+          [x, z] = [sx * mX, mz + sz * mZ];
         k.cyl(x, 0.02, z, 0.05, 0.05, 0.03, CONCRETE, 14);
-        rod(k, [x, 0.05, z], [x, 1.42, z], 0.022, '#c9d0d2', 0.012, 12);
-        ladder(k, x + sx * 0.02, z, 0.1, 1.36, sx > 0 ? Math.PI / 2 : -Math.PI / 2);
+        rod(k, [x, 0.05, z], [x, tall, z], 0.022, '#c9d0d2', 0.012, 12);
+        ladder(k, x + sx * 0.02, z, 0.1, tall - 0.06, sx > 0 ? Math.PI / 2 : -Math.PI / 2);
         p.put(x, z, Math.atan2(-x, mz - z), () => {
-          k.box(0, 1.36, 0.02, 0.32, 0.2, 0.012, STEEL).box(0, 1.352, 0.04, 0.34, 0.006, 0.05, DARK);
+          const lift = tall - 1.42;
+          k.box(0, 1.36 + lift, 0.02, 0.32, 0.2, 0.012, STEEL).box(0, 1.352 + lift, 0.04, 0.34, 0.006, 0.05, DARK);
           for (let r = 0; r < 3; r++)
             for (let i = 0; i < 5; i++)
-              k.box(-0.124 + i * 0.062, 1.374 + r * 0.06, 0.036, 0.05, 0.048, 0.022, DARK).box(
+              k.box(-0.124 + i * 0.062, 1.374 + lift + r * 0.06, 0.036, 0.05, 0.048, 0.022, DARK).box(
                 -0.124 + i * 0.062,
-                1.378 + r * 0.06,
+                1.378 + lift + r * 0.06,
                 0.0475,
                 0.042,
                 0.04,
@@ -402,11 +497,29 @@ export function stadium(p: Plot) {
   k.box(0, 0.021, (mz + D + Z) / 2 + 0.03, GAP * 2 - 0.02, 0.003, Z - mz - D - 0.06, '#bdb8aa');
   for (const s of [-1, 1]) {
     // Tickets on both sides, trees between the bays and the wall.
-    const x = s * 0.42;
-    k.box(x, 0.02, 1.45, 0.15, 0.13, 0.09, club).box(x, 0.07, 1.4955, 0.1, 0.05, 0.003, '#cfe6ea', 0.6);
-    k.box(x, 0.062, 1.503, 0.12, 0.006, 0.02, PALE).box(x, 0.15, 1.46, 0.18, 0.012, 0.13, PALE);
+    const x = s * 0.42,
+      T0 = Z + 0.25;
+    k.box(x, 0.02, T0, 0.15, 0.13, 0.09, club).box(x, 0.07, T0 + 0.0455, 0.1, 0.05, 0.003, '#cfe6ea', 0.6);
+    k.box(x, 0.062, T0 + 0.053, 0.12, 0.006, 0.02, PALE).box(x, 0.15, T0 + 0.01, 0.18, 0.012, 0.13, PALE);
+    const parks = s === (v % 2 ? 1 : -1);
+    if (real) {
+      // Room for two hundred cars would take a district: supporters come by bus, and a few find a place here.
+      const deep = p.L - Z;
+      if (parks) p.park(s * 2.2, p.L - 0.65, 3.1, 1.1);
+      else {
+        p.flat(s * 2.2, p.L - 0.75, 3.1, deep - 0.75, '#8dbb62', 1);
+        for (let i = 0; i < 6; i++) {
+          k.tree(s * (0.95 + i * 0.5), p.L - (i % 2 ? 0.45 : 1.05), 0.95, '#6fae55');
+          if (i < 5) k.bench(s * (1.2 + i * 0.5), p.L - 0.75, s > 0 ? -Math.PI / 2 : Math.PI / 2);
+        }
+        k.hedge(s * 2.2, p.L - 0.12, 3, 0.05, 0.05, '#5f9f4f');
+      }
+      for (let i = 0; i < 6; i++) k.tree(s * (0.8 + i * 0.52), Z + 0.3, 0.85, '#5f9f4f');
+      for (const q of [0.24, 1.2, 2.2, 3.2]) p.lamp(s * q, q < 1 ? p.L - 0.5 : Z + 0.42, 0.5);
+      continue;
+    }
     // Cars on the side of the lane, see `Plot.open`; a lawn with benches where one waits for friends on the other.
-    if (s === (v % 2 ? 1 : -1)) p.park(s * 1.22, 1.79, 1.24, 0.34);
+    if (parks) p.park(s * 1.22, 1.79, 1.24, 0.34);
     else {
       for (const q of [0.94, 1.52]) {
         p.flat(s * q, 1.76, 0.5, 0.3, '#8dbb62', 1);
@@ -415,7 +528,6 @@ export function stadium(p: Plot) {
       for (const q of [0.6, 1.23]) k.bench(s * q, 1.76, s > 0 ? -Math.PI / 2 : Math.PI / 2);
     }
     // Close to the wall on the side of the cars: their lane runs in front.
-    const parks = s === (v % 2 ? 1 : -1);
     for (const q of [0.72, 1.12, 1.52]) k.tree(s * q, parks ? 1.33 : 1.42, 0.8, '#5f9f4f');
     p.lamp(s * 0.24, 1.6, 0.5).lamp(s * 1.2, parks ? 1.35 : 1.5, 0.5);
   }

@@ -66,6 +66,7 @@ import { calling, invited } from './speech.ts';
 import { refuge } from './squats.ts';
 import { escort } from './stars.ts';
 import { away } from './strikes.ts';
+import { spend } from './till.ts';
 import { onTrail, trailCall } from './trails.ts';
 import { harden, shift } from './views.ts';
 import { booked, care, hasRoom, isWard } from './wards.ts';
@@ -827,7 +828,7 @@ export function complete(w: World, a: Agent) {
   switch (a.act) {
     case 'eat':
       n.food = clamp(n.food + 62);
-      a.money -= w.age(a) >= ADULT ? 5 : 0;
+      if (w.age(a) >= ADULT) spend(w, a, 5);
       break;
     case 'dog':
       n.fun = clamp(n.fun + 12);
@@ -943,7 +944,7 @@ export function complete(w: World, a: Agent) {
         n.health = clamp(n.health + 38 * well);
         if (well < 0.8) remember(w, a, 'Des heures sur un brancard, faute de lit', -9);
       } else n.health = clamp(n.health + 38);
-      a.money -= 15;
+      spend(w, a, 15);
       break;
     case 'protest':
       c.buzz -= 0.6;

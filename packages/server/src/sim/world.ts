@@ -173,6 +173,7 @@ import type { Squat } from './squats.ts';
 import type { Star } from './stars.ts';
 import { type General, newGeneral } from './tactics.ts';
 import { reached, seedFlora } from './terrain.ts';
+import { newTill, type Till } from './till.ts';
 import type { Walk } from './trails.ts';
 import { loadsOf, type Run } from './trucks.ts';
 import {
@@ -788,6 +789,8 @@ export interface City extends CityV21, CityV22 {
   realty: { index: number; rent: number; empty: number; sales: number };
   /** Inequality of wealth (Gini, 0 to 1) and adults in each class. */
   gini: number;
+  /** Firms, pensions and wages: see till.ts. */
+  till: Till;
   classes: number[];
   /** Money moved by treaties today. */
   deals: { in: number; out: number };
@@ -1567,26 +1570,27 @@ export class World {
     const s = r.chance(0.88) ? p.style : r.int(0, 4),
       e = Math.floor(this.cal.year / 10) * 10,
       c = this.cities[city],
-      grand = c ? Math.min(1, c.pop / 900) : 0;
+      // The first towers of a town are modest; a city of five thousand builds the tallest.
+      grand = c ? clamp((c.pop - 900) / 4000, 0, 1) : 0;
     const f =
       type === 'res'
         ? lv === 1
           ? r.int(1, 2)
           : lv === 2
             ? r.int(3, 5) + (p.green === 0 ? 1 : 0)
-            : r.int(8, 11) + Math.round(grand * 5)
+            : r.int(8, 10) + Math.round(grand * 6)
         : type === 'com'
           ? lv === 1
             ? r.int(1, 2)
             : lv === 2
               ? r.int(3, 4)
-              : r.int(10, 14) + Math.round(grand * 8)
+              : r.int(10, 12) + Math.round(grand * 10)
           : type === 'off'
             ? lv === 1
               ? r.int(2, 3)
               : lv === 2
                 ? r.int(4, 6)
-                : r.int(10, 14) + Math.round(grand * 8)
+                : r.int(10, 12) + Math.round(grand * 10)
             : lv;
     const low = lowest(type, lv),
       floors = !most || !climbs(type) ? f : lv > 2 ? Math.max(low, most) : clamp(f, low, Math.max(low, most));
@@ -2050,6 +2054,7 @@ function migrate29(d: Save) {
   d.v = 30;
   const day = Math.floor(d.tick / TICKS_PER_DAY);
   for (const k of d.wars) k.since ??= (d.beat ?? d.tick) - (day - k.start) * WATCH;
+  for (const c of d.cities) c.till ??= newTill();
 }
 /** v28 to v29: walls remember what they are made of. */
 function migrate28(d: Save) {
@@ -2432,6 +2437,7 @@ export const cityV3 = () => ({
   projects: [] as Project[],
   realty: { index: 1, rent: 15, empty: 0.1, sales: 0 },
   gini: 0.3,
+  till: newTill(),
   classes: [0, 0, 0, 0, 0],
   deals: { in: 0, out: 0 },
   boss: 0,

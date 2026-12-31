@@ -9,26 +9,31 @@ import { grade } from './needs.ts';
 import { mark, remember, setHome } from './people.ts';
 import { local } from './quarters.ts';
 import { clamp } from './rng.ts';
+import { BENEFIT, FLOOR, PENSION, sell, spend } from './till.ts';
 import type { Agent, Building, City, World } from './world.ts';
 import { manor, spread } from './world.ts';
 
 /** Price of one plot of land. */
 export const landPrice = (w: World, i: number, index = w.cities[w.owner[i] - 1]?.realty.index ?? 1) =>
   Math.round((160 + w.value[i] * 16) * index);
+/** Share of a rent the owner keeps, and days of it a buyer pays for. */
+const LET = 0.62,
+  YIELD = 90;
 /** Market price of a building with its land. */
 export function buildingPrice(w: World, b: Building): number {
   const i = w.cellOf(b),
     c = w.cities[b.city];
   if (b.dead) return Math.round(landPrice(w, i, c.realty.index) * b.n * b.n * 0.8);
-  return Math.round(
+  const bricks =
     landPrice(w, i, c.realty.index) * b.n * b.n +
-      (manor(b) ? 1.5 : spread(b)) *
-        (900 + w.value[i] * 14) *
-        b.lv ** 1.4 *
-        (1 + b.q * 0.45) *
-        c.realty.index *
-        (1 - b.wear * 0.004),
-  );
+    (manor(b) ? 1.5 : spread(b)) *
+      (900 + w.value[i] * 14) *
+      b.lv ** 1.4 *
+      (1 + b.q * 0.45) *
+      c.realty.index *
+      (1 - b.wear * 0.004);
+  // A tower is worth the rents it brings in: nobody sells four years of them for one.
+  return Math.round(b.type === 'res' ? Math.max(bricks, fairRent(w, b) * LET * w.cap(b) * YIELD) : bricks);
 }
 /** Rent per adult and per day that the place deserves. */
 export const fairRent = (w: World, b: Building) =>
@@ -50,7 +55,7 @@ export function classOf(w: World, a: Agent): number {
   const v = a.money + a.wage * 45 + (w.age(a) >= RETIRE ? 1800 : 0) + a.owns.length * 4500;
   return v < 2200 ? 0 : v < 7500 ? 1 : v < 17000 ? 2 : v < 42000 ? 3 : 4;
 }
-const income = (w: World, a: Agent) => (a.job ? a.wage : w.age(a) >= RETIRE ? 52 : 22);
+const income = (w: World, a: Agent) => (a.job ? a.wage : w.age(a) >= RETIRE ? PENSION : BENEFIT);
 /** What someone can put into rent every day. */
 export function budgetOf(w: World, a: Agent): number {
   const p = w.agents.get(a.partner),
@@ -71,22 +76,31 @@ export function appeal(w: World, a: Agent, b: Building): number {
     (k > 2 ? (b.lv - 1) * 9 : 0)
   );
 }
-/** Daily cost of a roof for one adult. Owners only pay for upkeep and taxes. */
-export function housingCost(w: World, c: City, a: Agent, h: Building): number {
+/** Pays for a roof, one day and one adult. Owners only pay for upkeep and taxes. Returns the share that could be paid. */
+export function payHome(w: World, c: City, a: Agent, h: Building): number {
   const tax = c.taxes.property * 0.7;
-  if (a.owns.includes(h.id) || (a.partner && w.agents.get(a.partner)?.owns.includes(h.id))) return 5 + tax;
+  if (a.owns.includes(h.id) || (a.partner && w.agents.get(a.partner)?.owns.includes(h.id))) {
+    spend(w, a, 5);
+    a.money -= tax;
+    return 1;
+  }
   const aid = c.policies.includes('housingAid') && classOf(w, a) < 2 ? 0.65 : 1,
     pay = h.ask * aid,
     o = w.agents.get(h.owner);
-  if (o) o.money += pay * 0.62;
-  return pay + tax * 0.5;
+  const due = pay + tax * 0.5,
+    k = clamp((a.money - FLOOR) / due, 0, 1);
+  a.money -= due * k;
+  if (o) o.money += pay * LET * k;
+  // The rest looks after the walls; without an owner to be found, a company lets the place.
+  sell(c, pay * (o ? 1 - LET : 1) * k);
+  return k;
 }
 export function buy(w: World, a: Agent, b: Building, price: number) {
   const seller = w.agents.get(b.owner);
   if (seller) {
     seller.money += price;
     seller.owns = seller.owns.filter((id) => id !== b.id);
-  }
+  } else w.cities[b.city].till.firms += price;
   a.money -= price;
   b.owner = a.id;
   a.owns.push(b.id);
@@ -139,6 +153,7 @@ export function estateDaily(w: World, c: City) {
       // Forced sale.
       const b = w.buildings.get(a.owns[a.owns.length - 1])!;
       a.money += buildingPrice(w, b) * 0.85;
+      c.till.firms -= buildingPrice(w, b) * 0.85;
       b.owner = 0;
       a.owns.pop();
       remember(w, a, 'A dû vendre un bien', -16);

@@ -139,8 +139,9 @@ export function impact(w: World, q: WrathDTO) {
       w.touch(i);
     }
   // Streets that are gone lead nowhere: those on their way think again.
-  for (const [id, t] of [...w.trips]) {
-    if (!through(t.p, x, y, core + 1)) continue;
+  for (const [id, t] of [...w.trips].sort((p, q) => p[0] - q[0])) {
+    // Whoever has arrived is indoors: their last trip is only a memory, which a save does not keep.
+    if (!w.onTheWay(id) || !through(t.p, x, y, core + 1)) continue;
     const a = w.agents.get(id);
     if (a) w.wake(a, w.tick + 1);
     else w.trips.delete(id);

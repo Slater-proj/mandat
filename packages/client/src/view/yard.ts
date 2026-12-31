@@ -703,6 +703,8 @@ export class Yard {
         // A raised blade pushes higher up the trunk: more leverage.
         high: f ? Math.max(0.5, m.body.at(f.lip(m))[1] - m.body.origin[1] + 0.55) : 0.9,
         mass: m.body.m,
+        roof: m.body.origin[1] / METRES + (m.spec.size[1] * 0.95) / METRES,
+        limbs: m.limbs().map((p) => [p[0] / METRES, p[1] / METRES, p[2] / METRES]),
       }),
       w = m.v < 0 ? -1 : 1,
       b = m.body;

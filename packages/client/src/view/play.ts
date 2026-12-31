@@ -20,7 +20,7 @@ import type { Deed } from './crowd.ts';
 import { hash, stroll } from './gaits.ts';
 import { relief } from './kerb.ts';
 import { Kit } from './models.ts';
-import { berth, FIELD, kitOf, STEWARDS } from './stadium.ts';
+import { berth, groundOf, kitOf, stewards } from './stadium.ts';
 import { Seats } from './tribune.ts';
 import {
   AISLE,
@@ -136,7 +136,7 @@ function post(i: number, n: number, F: Field): [number, number] {
     j = i >> 1,
     each = Math.ceil(n / 2);
   // With enough people, the first one of each side keeps the goal.
-  if (n >= 6 && j === 0) return [F.x + team * F.w * 0.95, F.z];
+  if (n >= 6 && j === 0) return [F.x + team * (F.w - Math.min(0.05, F.w * 0.05)), F.z];
   const m = n >= 6 ? each - 1 : each,
     q = n >= 6 ? j - 1 : j,
     line = q % 3,
@@ -203,8 +203,10 @@ export class Match {
       x = lerp(x, gx + s, w);
       z = lerp(z, q.z, w);
     };
-    if (this.chaser(k) === i) near(from, 1 - ramp(HELD, 0.95, f));
-    if (this.chaser(k + 1) === i) near(to, ramp(0, 0.95, f));
+    const holds = this.chaser(k) === i;
+    if (holds) near(from, 1 - ramp(HELD, 0.95, f));
+    // Whoever has the ball plays it before running after it.
+    if (this.chaser(k + 1) === i) near(to, ramp(holds ? HELD : 0, 0.95, f));
     return [x, z];
   }
   player(i: number): Spot {
@@ -308,7 +310,8 @@ export class Play {
   readonly seated = new Set<number>();
   /** Foot of the stairs that lead to the seats of a stadium, on the map. */
   stairs(b: { x: number; y: number; n: number }, id: number) {
-    return outOf(b, this.v.facing(b as never), id % 2 ? 0.045 : -0.045, 0.95);
+    const { field: F, curve, wall } = groundOf(b.n).size;
+    return outOf(b, this.v.facing(b as never), id % 2 ? 0.045 : -0.045, F.z + curve[1] + wall - 0.25);
   }
   /** Tells that this visitor of `b` stands where the game wants them. */
   there(b: number, id: number) {
@@ -446,7 +449,10 @@ export class Play {
   /** People on the grass of a stadium: a match when the team is there, passes between a few otherwise. */
   private team(b: number) {
     const all = this.clubs.get(b)?.size ?? 0;
-    return all < 4 ? all : Math.min(14, all - Math.min(4, all >> 2));
+    return all < 4 ? all : Math.min(this.size(b).team, all - Math.min(4, all >> 2));
+  }
+  private size(b: number) {
+    return groundOf(S.buildings.get(b)?.n ?? 4).size;
   }
   /** Is the stage of a concert up on the grass? */
   private staged(b: number) {
@@ -458,15 +464,17 @@ export class Play {
     if (this.staged(b)) return null;
     const n = this.team(b),
       t = this.v.lived,
-      game = n ? new Match(b, t, n, FIELD, 2.4) : null;
+      { field, pace } = this.size(b),
+      side = S.buildings.get(b)?.n ?? 4,
+      game = n ? new Match(b, t, n, field, pace) : null;
     if (act === STAFF) {
       const i = this.clubs.get(b)?.at(id) ?? -1;
       if (i < 0) return null;
       if (game && i < n) return { ...game.player(i), y: GROUND, kit: kitOf(i, v) };
-      const s = STEWARDS[i - n];
+      const s = stewards(side)[i - n];
       return s ? { x: s[0], z: s[1], y: GROUND, a: s[2], act: i % 2 ? 'note' : 'talk' } : null;
     }
-    const s = berth(this.seats.get(b)?.at(id) ?? -1);
+    const s = berth(side, this.seats.get(b)?.at(id) ?? -1);
     return s && { ...s, climb: true, act: game?.ball.shot && id % 3 ? 'cheer' : id % 9 === 0 ? 'phone' : 'sit' };
   }
   /** Behind the counter, beside the belts, on the line of the range. */
@@ -761,7 +769,7 @@ export class Play {
         const arena = b.type === 'stadium',
           n = !arena ? Math.min(14, all) : this.staged(b.id) ? 0 : this.team(b.id);
         if (!n) break;
-        const q = new Match(b.id, t, n, arena ? FIELD : PITCH, 2.4).ball;
+        const q = new Match(b.id, t, n, arena ? this.size(b.id).field : PITCH, arena ? this.size(b.id).pace : 2.4).ball;
         this.put(
           'football',
           q.x,
